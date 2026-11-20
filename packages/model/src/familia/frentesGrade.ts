@@ -184,6 +184,41 @@ export function celulasSemFrente(
 }
 
 /**
+ * Como `celulasSemFrente`, mas a faixa de espessura do corpo não conta. Uma célula de largura (ou altura) igual a `esp`
+ * (± 0,5 mm) é a faixa de uma divisória, que fica atrás da frente, e não é vão: sai da contagem. `xs` e `zs` são as
+ * posições da grade (como em `gradeDeLinhas`), então há `xs.length - 1` colunas e `zs.length - 1` linhas.
+ */
+export function celulasSemFrenteReais(
+  areas: readonly AreaFrente[],
+  xs: readonly number[],
+  zs: readonly number[],
+  esp: number,
+): number {
+  const numColunas = Math.max(0, xs.length - 1);
+  const numLinhas = Math.max(0, zs.length - 1);
+  const ehFaixa = (inicio: number, fim: number): boolean => Math.abs(fim - inicio - esp) <= TOLERANCIA_MM;
+  const ocupada = new Uint8Array(numColunas * numLinhas);
+  for (const a of areas) {
+    const c0 = Math.max(0, a.c0);
+    const c1 = Math.min(numColunas - 1, a.c1);
+    const r0 = Math.max(0, a.r0);
+    const r1 = Math.min(numLinhas - 1, a.r1);
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) ocupada[r * numColunas + c] = 1;
+    }
+  }
+  let livres = 0;
+  for (let r = 0; r < numLinhas; r++) {
+    for (let c = 0; c < numColunas; c++) {
+      if (ocupada[r * numColunas + c] !== 0) continue;
+      if (ehFaixa(xs[c]!, xs[c + 1]!) || ehFaixa(zs[r]!, zs[r + 1]!)) continue;
+      livres++;
+    }
+  }
+  return livres;
+}
+
+/**
  * Área retangular que cobre exatamente as células selecionadas, ou a mensagem do motivo.
  * Índices não inteiros ou negativos são recusados como 'célula inválida'.
  */

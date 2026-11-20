@@ -1,6 +1,6 @@
 import {
   ativarFrentesPorArea,
-  celulasSemFrente,
+  celulasSemFrenteReais,
   definirFrente,
   gradeDaCaixaria,
   type AberturaFolha,
@@ -85,7 +85,7 @@ function SecaoFrentesAtivas({ cx, grade, medidas }: {
   const [sel, setSel] = useState('');
   const unidades: UnidadeTela[] = useMemo(() => unidadesDaTela(numCol, numLin, frentes), [numCol, numLin, frentes]);
   const unidade = unidades.find((u) => u.area.id === sel);
-  const aviso = textoCelulasSemFrente(celulasSemFrente(frentes.map((f) => f.area), numCol, numLin));
+  const aviso = textoCelulasSemFrente(celulasSemFrenteReais(frentes.map((f) => f.area), grade.xs, grade.zs, medidas.esp));
   const opcoesArea: Array<[string, string]> = [['', 'Escolha uma área'], ...unidades.map((u): [string, string] => [
     u.area.id,
     `${rotuloDaArea(u.area, numCol, numLin)}: ${u.frente ? ROTULO_TIPO_FRENTE[u.frente.tipo] : 'sem frente'}`,

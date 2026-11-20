@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   areasSeSobrepoem,
   celulasSemFrente,
+  celulasSemFrenteReais,
   gradeDeLinhas,
   mesclarCelulas,
   posicoesDaLinha,
@@ -78,6 +79,26 @@ describe('frentesGrade: celulasSemFrente', () => {
   it('grade 3x2 coberta por inteiro e sem a área g2', () => {
     expect(celulasSemFrente(base, 3, 2)).toBe(0);
     expect(celulasSemFrente(base.filter((a) => a.id !== 'g2'), 3, 2)).toBe(2);
+  });
+});
+
+describe('frentesGrade: celulasSemFrenteReais (faixa da espessura não conta)', () => {
+  // Caixa L 800, esp 18, uma divisória vertical: colunas 0 (0 a 391), 1 (391 a 409, a faixa) e 2 (409 a 800).
+  const xs = [0, 391, 409, 800];
+  const zs = [0, 720];
+  it('divisória com as duas colunas cobertas: 0 (a antiga contava 1)', () => {
+    const areas = [p('c0', 0, 0, 0, 0), p('c2', 2, 2, 0, 0)];
+    expect(celulasSemFrenteReais(areas, xs, zs, 18)).toBe(0);
+    expect(celulasSemFrente(areas, 3, 1)).toBe(1);
+  });
+  it('sem nenhuma área: 2 colunas reais (a faixa 1 sai)', () => {
+    expect(celulasSemFrenteReais([], xs, zs, 18)).toBe(2);
+  });
+  it('só a coluna 0 coberta: 1 (a coluna 2 falta)', () => {
+    expect(celulasSemFrenteReais([p('c0', 0, 0, 0, 0)], xs, zs, 18)).toBe(1);
+  });
+  it('faixa de altura igual a esp também sai (prateleira de 18 mm)', () => {
+    expect(celulasSemFrenteReais([], [0, 800], [0, 700, 718, 1000], 18)).toBe(2);
   });
 });
 
