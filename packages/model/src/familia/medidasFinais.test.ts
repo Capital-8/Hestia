@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { criarFamiliaCaixaria } from './caixaria.ts';
+import { tentar } from './expressao.ts';
 import { avisoFaixaMedida, definirMedidaFinal, faixaDaMedida, usarPreviaComoPadrao } from './medidasFinais.ts';
 
 const ERRO = 'a medida precisa estar entre 50 e 10000 mm';
@@ -49,10 +50,14 @@ describe('medidas finais', () => {
     expect(f.tipos.find((t) => t.id === f.tipoPadrao)!.valores.L).toBe(1200);
     expect(f.tipos.find((t) => t.id === 'P600')!.valores.L).toBe(600);
   });
-  it('as peças refletem L: base e topo (estrutura base_topo) têm comprimento L = 1200', () => {
+  it('as peças refletem L: base e topo (estrutura base_topo, passantes) têm 1200 mm com L=1200', () => {
     const f = criarFamiliaCaixaria();
     definirMedidaFinal(f, 'L', 1200);
-    for (const id of ['cx_base', 'cx_topo']) expect(f.pecas.find((p) => p.id === id)!.tamanho[0]).toBe('L');
+    // Passantes: tamanho = L, sem descontar as laterais (1200, não 1200 - 2 x 18 = 1164).
+    for (const id of ['cx_base', 'cx_topo']) {
+      const r = tentar(f.pecas.find((p) => p.id === id)!.tamanho[0]!, { L: 1200 });
+      expect(r.ok && Number(r.valor), id).toBe(1200);
+    }
     expect(f.parametros.find((p) => p.id === 'L')!.padrao).toBe(1200);
   });
 });
