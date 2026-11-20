@@ -1,0 +1,55 @@
+import { definirMedidaFinal, faixaDaMedida } from '@hestia/model';
+import { useEffect, useState, type ReactElement } from 'react';
+import { useFamilia } from './familiaStore.ts';
+
+/** Medidas finais (L, A, P): o `padrao` que o módulo tem ao ser inserido. Cada edição confirmada é um passo de desfazer. */
+
+const CAMPOS = [['L', 'Largura'], ['A', 'Altura'], ['P', 'Profundidade']] as const;
+
+function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): ReactElement | null {
+  const familia = useFamilia((s) => s.historico.atual);
+  const executar = useFamilia((s) => s.executar);
+  const faixa = faixaDaMedida(familia, id);
+  const padrao = faixa === null ? '' : String(faixa.padrao);
+  const [texto, setTexto] = useState(padrao);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => { setTexto(padrao); }, [padrao]);
+  if (faixa === null) return null;
+  const confirmar = (): void => {
+    const n = Number(texto);
+    if (texto.trim() === '' || n === faixa.padrao) { setTexto(padrao); setErro(null); return; }
+    const motivo = executar('Medidas finais', (f) => definirMedidaFinal(f, id, n));
+    setErro(motivo);
+    if (motivo !== null) setTexto(padrao);
+  };
+  return (
+    <div className="fam-ctl">
+      <div className="fam-row"><label htmlFor={`mf-${id}`}>{rotulo} (mm)</label>
+        <input
+          id={`mf-${id}`}
+          className="fam-f"
+          type="number"
+          step={10}
+          value={texto}
+          aria-invalid={erro !== null || undefined}
+          style={erro === null ? undefined : { borderColor: 'var(--danger, #d33)' }}
+          onChange={(e) => setTexto(e.target.value)}
+          onBlur={confirmar}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        />
+      </div>
+      {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+    </div>
+  );
+}
+
+export function FamiliaMedidasFinais(): ReactElement | null {
+  const temMedidas = useFamilia((s) => CAMPOS.some(([id]) => faixaDaMedida(s.historico.atual, id) !== null));
+  if (!temMedidas) return null;
+  return (
+    <div className="fam-grp"><div className="fam-gh">Medidas finais</div>
+      {CAMPOS.map(([id, rotulo]) => <CampoMedida key={id} id={id} rotulo={rotulo} />)}
+      <div className="fam-hint">Estas medidas são as do módulo ao inserir</div>
+    </div>
+  );
+}
