@@ -294,6 +294,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
     ferragens.push({
       id: idUnico('cx_fer_pes', ferragensUsadas),
       nome: 'Pé regulável',
+      codigo: 'pe',
       quantidade: expressaoQuantidadePes(configDePes(cx.rodape)),
     });
   }
