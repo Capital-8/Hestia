@@ -18,3 +18,14 @@ export function instanciaDaPeca(idPeca: string): string | null {
 export function indicesDoGrupo(pecas: readonly { deAninhado?: string | null }[], aninhadoId: string): number[] {
   return pecas.flatMap((p, i) => (aninhadoDaPeca(p) === aninhadoId ? [i] : []));
 }
+
+/** O que um clique numa peça da família significa: peça de módulo aninhado (seleciona o módulo inteiro) ou peça própria. */
+export type AcaoDoClique =
+  | { tipo: 'aninhado'; id: string; somar: boolean }
+  | { tipo: 'peca'; id: string };
+
+/** Clique numa peça: se veio de um aninhado (`deAninhado` não vazio), a ação é o aninhado; senão, a própria peça. `somar` vale Shift ou Ctrl/Cmd. */
+export function acaoDoClique(peca: { id: string; deAninhado?: string | null }, somar: boolean): AcaoDoClique {
+  const aninhado = aninhadoDaPeca(peca);
+  return aninhado !== null ? { tipo: 'aninhado', id: aninhado, somar } : { tipo: 'peca', id: peca.id };
+}

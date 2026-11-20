@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aninhadoDaPeca, indicesDoGrupo, instanciaDaPeca } from './familiaAninhadoSel.ts';
+import { acaoDoClique, aninhadoDaPeca, indicesDoGrupo, instanciaDaPeca } from './familiaAninhadoSel.ts';
 
 describe('indicesDoGrupo', () => {
   const pecas = [{}, { deAninhado: 'a' }, { deAninhado: 'a' }, { deAninhado: 'b' }];
@@ -32,5 +32,18 @@ describe('instanciaDaPeca', () => {
   it('sem / (ou com / no início) devolve null', () => {
     expect(instanciaDaPeca('latE')).toBeNull();
     expect(instanciaDaPeca('/p1')).toBeNull();
+  });
+});
+
+describe('acaoDoClique', () => {
+  it('peça própria vira peça', () => {
+    expect(acaoDoClique({ id: 'latE' }, false)).toEqual({ tipo: 'peca', id: 'latE' });
+    expect(acaoDoClique({ id: 'x', deAninhado: null }, false)).toEqual({ tipo: 'peca', id: 'x' });
+    expect(acaoDoClique({ id: 'x', deAninhado: '' }, false)).toEqual({ tipo: 'peca', id: 'x' });
+  });
+
+  it('peça de aninhado vira aninhado, com o id do aninhado e o modificador', () => {
+    expect(acaoDoClique({ id: 'a/p1', deAninhado: 'a' }, true)).toEqual({ tipo: 'aninhado', id: 'a', somar: true });
+    expect(acaoDoClique({ id: 'a/p1', deAninhado: 'a' }, false)).toEqual({ tipo: 'aninhado', id: 'a', somar: false });
   });
 });

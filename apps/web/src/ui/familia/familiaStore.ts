@@ -40,6 +40,8 @@ export interface FamiliaState {
   /** Valores do Flexionar: fora do histórico, um por parâmetro. */
   valores: Record<string, Valor>;
   sel: string | null;
+  /** Ids dos módulos aninhados selecionados (vários com Shift/Ctrl); a seleção de aninhado não usa `sel`. */
+  aninhadosSel: string[];
   vista: VistaFamilia;
   /** 0..1. */
   explodir: number;
@@ -76,6 +78,7 @@ export interface FamiliaState {
   limparValor: (id: string) => void;
   escolherTipo: (id: string) => void;
   selecionarPeca: (id: string | null) => void;
+  selecionarAninhado: (id: string | null, somar?: boolean) => void;
   novaFamilia: (f: Familia) => void;
   setCatalogo: (c: Catalogo) => void;
   set: (patch: Partial<FamiliaState>) => void;
@@ -101,6 +104,14 @@ const vaoValidoNaFamilia = (f: Familia, vaoId: string | null): string | null => 
   return encontrarVao(f.caixaria.raiz, vaoId) !== null ? vaoId : null;
 };
 
+/** Mantém só os ids de aninhados que ainda existem na família (devolve a mesma lista quando nada sai). */
+const aninhadosSelValidos = (f: Familia, ids: string[]): string[] => {
+  if (ids.length === 0) return ids;
+  const existentes = new Set(Array.isArray(f.aninhados) ? f.aninhados.map((a) => a.id) : []);
+  const validos = ids.filter((id) => existentes.has(id));
+  return validos.length === ids.length ? ids : validos;
+};
+
 const inicial = structuredClone(FAMILIA_ARMARIO);
 const historicoInicial = new HistoricoFamilia<Familia>(inicial);
 
@@ -114,6 +125,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         historico: h,
         versao: s.versao + 1,
         sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : null,
+        aninhadosSel: aninhadosSelValidos(h.atual, s.aninhadosSel),
         vaoSel: vaoValidoNaFamilia(h.atual, s.vaoSel),
       }));
     });
@@ -129,6 +141,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     tipoId,
     valores,
     sel: null,
+    aninhadosSel: [],
     vista: '3d',
     explodir: 0,
     portas: true,
@@ -179,7 +192,15 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       if (!get().historico.atual.tipos.some((t) => t.id === id)) return;
       set({ tipoId: id, valores: {} });
     },
-    selecionarPeca: (id) => set({ sel: id }),
+    selecionarPeca: (id) => set({ sel: id, aninhadosSel: [] }),
+    selecionarAninhado: (id, somar = false) => set((s) => {
+      if (id === null) return { aninhadosSel: [] };
+      // Selecionar módulo aninhado tira a peça própria da seleção (o gizmo e o diálogo seguem o módulo).
+      if (!somar) return { sel: null, aninhadosSel: [id] };
+      const presente = s.aninhadosSel.includes(id);
+      const aninhadosSel = presente ? s.aninhadosSel.filter((x) => x !== id) : [...s.aninhadosSel, id];
+      return { sel: null, aninhadosSel };
+    }),
     novaFamilia: (f) => {
       const novo = new HistoricoFamilia<Familia>(structuredClone(f));
       ligar(novo);
@@ -189,6 +210,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         versao: s.versao + 1,
         ...estado,
         sel: null,
+        aninhadosSel: [],
         vaoSel: null,
         hoverVao: null,
         aninhadoEmEdicao: null,
