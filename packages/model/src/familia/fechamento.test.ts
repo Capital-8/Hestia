@@ -1,33 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { criarFamiliaCaixaria, definirMedidaFinal, desfecharFamilia, fecharFamilia, painelDeFechamento, painelDeFechamentoComo, type LadoFechamento } from './index.ts';
+import { criarFamiliaCaixaria, definirMedidaFinal, desfecharFamilia, fecharFamilia, painelDeFechamento, painelDeFechamentoComo, tentar, type LadoFechamento } from './index.ts';
 
 const lados = (...xs: string[]): LadoFechamento[] => xs as LadoFechamento[];
 const fechs = (f: { pecas: { id: string }[] }): string[] => f.pecas.map((p) => p.id).filter((id) => id.startsWith('fech_'));
 
-describe('painelDeFechamento (E1)', () => {
+/** Medidas de referência do E2: L 800, A 720, P 560, esp 18. */
+const ENV = { L: 800, A: 720, P: 560, esp: 18 };
+
+/** Avalia uma fórmula do fechamento com o avaliador de expressões da família. */
+const avalia = (src: string, env: Record<string, number> = ENV): number => {
+  const r = tentar(src, env);
+  if (!r.ok) throw r.erro;
+  return r.valor as number;
+};
+
+/** Origem e tamanho avaliados (mm) para um ambiente de medidas. */
+const avaliada = (g: { origem: string[]; tamanho: string[] }, env: Record<string, number> = ENV) => ({
+  origem: g.origem.map((x) => avalia(x, env)),
+  tamanho: g.tamanho.map((x) => avalia(x, env)),
+});
+
+describe('painelDeFechamento (E1/E2)', () => {
   it('topo: origem z = A − esp, tamanho [L, P], eixo z', () => {
-    expect(painelDeFechamento('topo', 800, 720, 560, 18)).toEqual({ origem: ['0', '0', '702'], tamanho: ['800', '560'], eixo: 'z' });
+    const g = painelDeFechamento('topo');
+    expect(g.eixo).toBe('z');
+    expect(avaliada(g)).toEqual({ origem: [0, 0, 702], tamanho: [800, 560] });
   });
 
   it('direita: origem x = L − esp, tamanho [P, A], eixo x', () => {
-    expect(painelDeFechamento('direita', 800, 720, 560, 18)).toEqual({ origem: ['782', '0', '0'], tamanho: ['560', '720'], eixo: 'x' });
+    const g = painelDeFechamento('direita');
+    expect(g.eixo).toBe('x');
+    expect(avaliada(g)).toEqual({ origem: [782, 0, 0], tamanho: [560, 720] });
   });
 
   it('esquerda e rodapé: face externa em 0', () => {
-    expect(painelDeFechamento('esquerda', 800, 720, 560, 18)).toEqual({ origem: ['0', '0', '0'], tamanho: ['560', '720'], eixo: 'x' });
-    expect(painelDeFechamento('rodape', 800, 720, 560, 18)).toEqual({ origem: ['0', '0', '0'], tamanho: ['800', '560'], eixo: 'z' });
+    expect(avaliada(painelDeFechamento('esquerda'))).toEqual({ origem: [0, 0, 0], tamanho: [560, 720] });
+    expect(painelDeFechamento('esquerda').eixo).toBe('x');
+    expect(avaliada(painelDeFechamento('rodape'))).toEqual({ origem: [0, 0, 0], tamanho: [800, 560] });
+    expect(painelDeFechamento('rodape').eixo).toBe('z');
   });
 
-  it('painelDeFechamentoComo devolve a peça completa do painel', () => {
-    const p = painelDeFechamentoComo('fech_topo', 'topo', { L: 800, A: 720, P: 560, esp: 18 });
+  it('painelDeFechamentoComo devolve a peça completa do painel, em fórmulas', () => {
+    const p = painelDeFechamentoComo('fech_topo', 'topo');
     expect(p).toEqual({
       id: 'fech_topo', nome: 'Fechamento topo', papel: 'painel', eixo: 'z',
-      origem: ['0', '0', '702'], tamanho: ['800', '560'], espessura: 'esp', material: 'corpo',
+      origem: ['0', '0', 'A - esp'], tamanho: ['L', 'P'], espessura: 'esp', material: 'corpo',
     });
   });
 });
 
-describe('fecharFamilia / desfecharFamilia (E1)', () => {
+describe('fecharFamilia / desfecharFamilia (E1/E2)', () => {
   it('acrescenta fech_topo e fech_esquerda sem mexer nas demais peças', () => {
     const f = criarFamiliaCaixaria();
     const antes = JSON.stringify(f.pecas);
@@ -60,13 +82,14 @@ describe('fecharFamilia / desfecharFamilia (E1)', () => {
     expect(fechs(f)).toEqual(['fech_esquerda']);
   });
 
-  it('com medida final L=1200, a direita usa 1182 e o comando não muda a caixaria', () => {
+  it('com medida final L=1200 sem reaplicar o comando, a direita avalia 1182 e a peça guarda a fórmula', () => {
     const f = criarFamiliaCaixaria();
-    expect(definirMedidaFinal(f, 'L', 1200)).toBeNull();
     const caixariaAntes = JSON.stringify(f.caixaria);
     expect(fecharFamilia(f, lados('direita'))).toBeNull();
-    const direita = f.pecas.find((p) => p.id === 'fech_direita');
-    expect(direita?.origem).toEqual(['1182', '0', '0']);
     expect(JSON.stringify(f.caixaria)).toBe(caixariaAntes);
+    expect(definirMedidaFinal(f, 'L', 1200)).toBeNull();
+    const direita = f.pecas.find((p) => p.id === 'fech_direita');
+    expect(direita?.origem[0]).toBe('L - esp');
+    expect(avalia(direita!.origem[0], { ...ENV, L: 1200 })).toBe(1182);
   });
 });
