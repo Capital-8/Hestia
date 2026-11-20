@@ -6,19 +6,24 @@
 export type EstruturaCaixa = 'base_topo' | 'laterais_passantes' | 'sem_topo' | 'aberta';
 
 export interface RodapeCaixa {
-  tipo: 'nenhum' | 'recuado' | 'pes';
-  /** Altura do rodapé ou dos pés (mm). */
+  /** `sapata`: tábua de MDF em peça única sob o corpo; `roldana`: pés com rodízio (mesma geometria de `pes`). */
+  tipo: 'nenhum' | 'recuado' | 'pes' | 'sapata' | 'roldana';
+  /** Altura do rodapé, da sapata ou dos pés (mm). */
   altura: number;
-  /** Recuo frontal (mm) quando `tipo === 'recuado'`. */
+  /** Recuo frontal (mm) quando `tipo === 'recuado'` ou `'sapata'`. */
   recuo: number;
-  /** Só com `tipo === 'pes'` (opcionais; ausentes = padrão de `caixariaPes.ts`): afastamento dos pés das faces externas (mm). */
+  /** Só com `tipo === 'pes'` ou `'roldana'` (opcionais; ausentes = padrão de `caixariaPes.ts`): afastamento dos pés das faces externas (mm). */
   pesAfastamento?: number;
-  /** Só com `tipo === 'pes'`: passo máximo entre pés na largura (mm). */
+  /** Só com `tipo === 'pes'` ou `'roldana'`: passo máximo entre pés na largura (mm). */
   pesPassoLargura?: number;
-  /** Só com `tipo === 'pes'`: passo máximo entre pés na profundidade (mm). */
+  /** Só com `tipo === 'pes'` ou `'roldana'`: passo máximo entre pés na profundidade (mm). */
   pesPassoProfundidade?: number;
-  /** Só com `tipo === 'pes'`: lado do bloco quadrado de cada pé (mm). */
+  /** Só com `tipo === 'pes'` ou `'roldana'`: lado do bloco quadrado de cada pé (mm). */
   pesLado?: number;
+  /** Só com `tipo === 'sapata'` (padrão `'largura'`): a tábua corre na largura (L) ou na profundidade (P - recuo). */
+  sapataSentido?: 'largura' | 'profundidade';
+  /** Só com `tipo === 'pes'` ou `'roldana'`: id de ferragem do catálogo de pés (`codigo` da ferragem; padrão `pe` ou `pe_roldana_75`). */
+  pesModelo?: string;
 }
 
 export interface FundoCaixa {

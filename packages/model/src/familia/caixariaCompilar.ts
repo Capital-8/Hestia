@@ -13,8 +13,8 @@ import {
   type BordasExternas,
   type CaixaAfim,
 } from './caixariaAfim.ts';
-import { configDePes, expressaoQuantidadePes } from './caixariaPes.ts';
-import { compilarPes } from './caixariaPesCompilar.ts';
+import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
+import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
 import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
@@ -273,7 +273,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const cx = f.caixaria;
   const info = calcularCaixaRaizAfim(cx);
   const pecas = compilarCarcaca(cx, info);
-  pecas.push(...compilarPes(cx));
+  pecas.push(...compilarPes(cx), ...compilarSapata(cx));
   const ferragens: Ferragem[] = [];
 
   const pecasUsadas = new Set(pecas.map((p) => p.id));
@@ -290,14 +290,8 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
     });
   }
 
-  if (cx.rodape.tipo === 'pes' && cx.rodape.altura > 0) {
-    ferragens.push({
-      id: idUnico('cx_fer_pes', ferragensUsadas),
-      nome: 'Pé regulável',
-      codigo: 'pe',
-      quantidade: expressaoQuantidadePes(configDePes(cx.rodape)),
-    });
-  }
+  const ferPes = ferragemDePes(cx);
+  if (ferPes) ferragens.push({ ...ferPes, id: idUnico(ferPes.id, ferragensUsadas) });
 
   return { pecas, ferragens };
 }

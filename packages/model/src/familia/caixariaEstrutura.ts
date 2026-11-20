@@ -12,7 +12,9 @@ import type {
 } from './tiposCaixaria.ts';
 
 const ESTRUTURAS_VALIDAS: readonly EstruturaCaixa[] = ['base_topo', 'laterais_passantes', 'sem_topo', 'aberta'];
-const RODAPES_VALIDOS: readonly RodapeCaixa['tipo'][] = ['nenhum', 'recuado', 'pes'];
+const RODAPES_VALIDOS: readonly RodapeCaixa['tipo'][] = ['nenhum', 'recuado', 'pes', 'sapata', 'roldana'];
+const SENTIDOS_SAPATA: readonly ('largura' | 'profundidade')[] = ['largura', 'profundidade'];
+const PES_MODELO_VALIDO = /^[a-z0-9_]{1,64}$/;
 const FUNDOS_VALIDOS: readonly FundoCaixa['tipo'][] = ['encaixado', 'pregado', 'espesso', 'nenhum'];
 
 function numeroFinito(v: unknown): v is number {
@@ -129,6 +131,10 @@ export function alterarEstruturaCaixaria(
   for (const [campo, rotulo] of camposPes) {
     const v = novoRodape[campo];
     if (v !== undefined && (!numeroFinito(v) || v <= 0)) return `${rotulo} inválido`;
+  }
+  if (novoRodape.sapataSentido !== undefined && !SENTIDOS_SAPATA.includes(novoRodape.sapataSentido)) return 'sentido da sapata inválido';
+  if (novoRodape.pesModelo !== undefined && (typeof novoRodape.pesModelo !== 'string' || !PES_MODELO_VALIDO.test(novoRodape.pesModelo))) {
+    return 'modelo de pé inválido';
   }
 
   const novoFundo: FundoCaixa = { ...cx.fundo, ...patch.fundo };
