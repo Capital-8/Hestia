@@ -11,6 +11,8 @@ import type { TamponamentoCaixa, Vao } from './tiposCaixaria.ts';
  */
 
 const MSG_ESTRUTURA = 'é a estrutura do módulo; mude em Estrutura';
+/** `cx_sapata` (antiga) e `cx_sapata_frente|fundo|esq|dir` (por lados). */
+const ehPecaSapata = (id: string): boolean => /^cx_sapata(_|$)/.test(id);
 const FACES_TAMPONAMENTO: Record<string, keyof TamponamentoCaixa> = {
   cx_tamp_esq: 'esquerda',
   cx_tamp_dir: 'direita',
@@ -70,6 +72,16 @@ export function removerPecaCaixaria(f: Familia, pecaId: string): string | null {
   if (!pecaId.startsWith('cx_') || !f.caixaria) return null;
   const cx = f.caixaria;
 
+  // Sapata: a peça de um lado ou a antiga `cx_sapata` tiram a sapata INTEIRA (todos os lados).
+  if (ehPecaSapata(pecaId)) {
+    if (cx.pecasDesvinculadas) {
+      const resto = cx.pecasDesvinculadas.filter((id) => !ehPecaSapata(id));
+      if (resto.length === 0) delete cx.pecasDesvinculadas;
+      else cx.pecasDesvinculadas = resto;
+    }
+    return alterarEstruturaCaixaria(f, { rodape: { tipo: 'nenhum' } });
+  }
+
   if (cx.pecasDesvinculadas?.includes(pecaId)) {
     const erro = excluirPeca(f, pecaId);
     if (erro !== null) return erro;
@@ -98,7 +110,7 @@ export function removerPecaCaixaria(f: Familia, pecaId: string): string | null {
   }
   const face = FACES_TAMPONAMENTO[pecaId];
   if (face && cx.tamponamentos) return definirTamponamentosCaixaria(f, { ...cx.tamponamentos, [face]: false });
-  if (pecaId.startsWith('cx_rodape') || pecaId === 'cx_sapata') return alterarEstruturaCaixaria(f, { rodape: { tipo: 'nenhum' } });
+  if (pecaId.startsWith('cx_rodape')) return alterarEstruturaCaixaria(f, { rodape: { tipo: 'nenhum' } });
   if (pecaId === 'cx_fundo') return alterarEstruturaCaixaria(f, { fundo: { tipo: 'nenhum' } });
   return desconhecida;
 }

@@ -5,6 +5,9 @@
 
 export type EstruturaCaixa = 'base_topo' | 'laterais_passantes' | 'sem_topo' | 'aberta';
 
+/** Lado da caixaria em que a sapata pode estar (frente, fundo, lateral esquerda ou direita). */
+export type LadoSapata = 'frente' | 'fundo' | 'esquerda' | 'direita';
+
 export interface RodapeCaixa {
   /** `sapata`: tábua de MDF em peça única sob o corpo; `roldana`: pés com rodízio (mesma geometria de `pes`). */
   tipo: 'nenhum' | 'recuado' | 'pes' | 'sapata' | 'roldana';
@@ -20,8 +23,10 @@ export interface RodapeCaixa {
   pesPassoProfundidade?: number;
   /** Só com `tipo === 'pes'` ou `'roldana'`: lado do bloco quadrado de cada pé (mm). */
   pesLado?: number;
-  /** Só com `tipo === 'sapata'` (padrão `'largura'`): a tábua corre na largura (L) ou na profundidade (P - recuo). */
+  /** Só com `tipo === 'sapata'` (padrão `'largura'`): a tábua corre na largura (L) ou na profundidade (P - recuo). Ignorado se houver `sapataLados`. */
   sapataSentido?: 'largura' | 'profundidade';
+  /** Só com `tipo === 'sapata'`: lados com sapata (uma peça por lado). Ausente = sapata antiga, regida por `sapataSentido`. */
+  sapataLados?: LadoSapata[];
   /** Só com `tipo === 'pes'` ou `'roldana'`: id de ferragem do catálogo de pés (`codigo` da ferragem; padrão `pe` ou `pe_roldana_75`). */
   pesModelo?: string;
 }
