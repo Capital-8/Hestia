@@ -6,7 +6,8 @@ export type { AlvoComponente3D };
 
 /*
  * Gizmo de MOVER do módulo aninhado selecionado no visualizador da família (D1c). SÓ HÁ MODO MOVER: redimensionar e
- * girar o aninhado não entram aqui. O gizmo é o do projeto (`GizmoComponente3D`, material com depthTest falso): criado na
+ * girar o aninhado não entram aqui (o anel `girar` nem é criado: `ocultarGiro`, D1e). O pad `mover_xy` move no plano XY.
+ * O gizmo é o do projeto (`GizmoComponente3D`, material com depthTest falso): criado na
  * primeira vez que recebe um alvo e depois só fica oculto. O preview move os meshes do grupo e o gizmo junto; a regra do
  * arrasto (delta e gravação) fica em apps/web, não aqui.
  */
@@ -48,7 +49,7 @@ export class GizmoAninhado {
   definirAlvo(alvo: AlvoComponente3D | null): void {
     if (this.destruido) return;
     if (alvo !== null && this.gizmo === null) {
-      this.gizmo = new GizmoComponente3D();
+      this.gizmo = new GizmoComponente3D({ ocultarGiro: true });
       this.raiz.add(this.gizmo.group);
     }
     this.alvo = alvo;

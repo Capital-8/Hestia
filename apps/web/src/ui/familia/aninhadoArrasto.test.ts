@@ -3,9 +3,12 @@ import {
   EIXO_MUNDO,
   arredondarDeltaMm,
   eixoDaAlca,
+  eixosDoModo,
   passoMm,
   projetarNoEixoM,
   rotuloDoArrasto,
+  rotuloDoPlano,
+  textoDoDeslocamento,
   vetorDoEixo,
 } from './aninhadoArrasto.ts';
 
@@ -32,16 +35,46 @@ describe('arredondarDeltaMm', () => {
 });
 
 describe('eixoDaAlca', () => {
-  it('as alças de mover do gizmo (mover_x e mover_y) devolvem o eixo X e Y', () => {
-    expect(eixoDaAlca('mover_x')).toBe(0);
-    expect(eixoDaAlca('mover_y')).toBe(1);
+  it('as setas de mover (mover_x e mover_y) devolvem o eixo X (0) e Y (1)', () => {
+    expect(eixoDaAlca('mover_x')).toEqual({ tipo: 'eixo', eixo: 0 });
+    expect(eixoDaAlca('mover_y')).toEqual({ tipo: 'eixo', eixo: 1 });
   });
 
-  it('pad central, anel de giro, medidas e alça desconhecida ficam fora: null', () => {
-    expect(eixoDaAlca('mover_xy')).toBeNull();
+  it('o pad central (mover_xy) é o plano XY', () => {
+    expect(eixoDaAlca('mover_xy')).toEqual({ tipo: 'plano' });
+  });
+
+  it('anel de giro, medidas e alças desconhecidas ficam fora: null', () => {
     expect(eixoDaAlca('girar')).toBeNull();
+    expect(eixoDaAlca('x')).toBeNull();
     expect(eixoDaAlca('dim_L')).toBeNull();
     expect(eixoDaAlca('xyz')).toBeNull();
+  });
+});
+
+describe('eixosDoModo', () => {
+  it('eixo move só o seu eixo; o plano XY move X e Y, nunca Z', () => {
+    expect(eixosDoModo({ tipo: 'eixo', eixo: 0 })).toEqual([0]);
+    expect(eixosDoModo({ tipo: 'eixo', eixo: 1 })).toEqual([1]);
+    expect(eixosDoModo({ tipo: 'plano' })).toEqual([0, 1]);
+  });
+});
+
+describe('rótulos do arrasto', () => {
+  it('o rótulo de eixo mostra mm inteiros (Math.round), sem sinal em zero', () => {
+    expect(rotuloDoArrasto(0, 19.6)).toBe('Mover X: +20 mm');
+    expect(rotuloDoArrasto(1, -0.2)).toBe('Mover Y: 0 mm');
+  });
+
+  it('o texto dos eixos com deslocamento omite os eixos parados', () => {
+    expect(textoDoDeslocamento([10, -20, 0])).toBe('X +10 mm, Y -20 mm');
+    expect(textoDoDeslocamento([0, 0, 0])).toBe('0 mm');
+    expect(textoDoDeslocamento([0, 0, -5])).toBe('Z -5 mm');
+  });
+
+  it('o rótulo do pad mostra os dois eixos', () => {
+    expect(rotuloDoPlano([10, -20, 0])).toBe('Mover XY: X +10 mm, Y -20 mm');
+    expect(rotuloDoPlano([0, 0, 0])).toBe('Mover XY: 0 mm');
   });
 });
 

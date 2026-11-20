@@ -14,15 +14,24 @@ export const EIXO_MUNDO: Readonly<Record<EixoAninhado, { x: number; y: number; z
   2: { x: 0, y: 0, z: 1 },
 };
 
+/** Alça de arrasto: um eixo (`mover_x`, `mover_y`) ou o plano XY (pad central `mover_xy`, D1e). */
+export type AlcaArrasto = { tipo: 'eixo'; eixo: EixoAninhado } | { tipo: 'plano' };
+
 /**
- * Eixo de cada alça de mover do gizmo do projeto (`mover_x` = X, `mover_y` = Y). Na família a rotação é 0 e não há
- * espelho, então o eixo é o do mundo direto (não `eixoDoGizmo`). O gizmo NÃO tem alça de Z, e `mover_xy` (pad central),
- * `girar` e as alças de medida ficam de fora: devolvem null e não iniciam arrasto.
+ * Alça de mover do gizmo do projeto: `mover_x` = eixo X, `mover_y` = eixo Y, `mover_xy` = plano XY. Na família a rotação é 0
+ * e não há espelho, então o eixo é o do mundo direto (não `eixoDoGizmo`). O gizmo NÃO tem alça de Z; `girar` e as alças de
+ * medida ficam de fora: devolvem null e não iniciam arrasto.
  */
-export function eixoDaAlca(alca: string): EixoAninhado | null {
-  if (alca === 'mover_x') return 0;
-  if (alca === 'mover_y') return 1;
+export function eixoDaAlca(alca: string): AlcaArrasto | null {
+  if (alca === 'mover_x') return { tipo: 'eixo', eixo: 0 };
+  if (alca === 'mover_y') return { tipo: 'eixo', eixo: 1 };
+  if (alca === 'mover_xy') return { tipo: 'plano' };
   return null;
+}
+
+/** Eixos que o arrasto move: só eles podem receber encaixe (no pad, X e Y; Z nunca). */
+export function eixosDoModo(modo: AlcaArrasto): readonly EixoAninhado[] {
+  return modo.tipo === 'eixo' ? [modo.eixo] : [0, 1];
 }
 
 /** Passo do arrasto em mm: 10 mm; com Shift, 1 mm (mesma convenção do arrasto de componente do projeto). */
@@ -52,8 +61,23 @@ export function vetorDoEixo(eixo: EixoAninhado, valor: number): [number, number,
   return [0, 0, valor];
 }
 
-/** Texto curto da faixa durante o arrasto, ex.: `Mover X: +10 mm`. */
+/** Texto curto da faixa durante o arrasto, ex.: `Mover X: +10 mm`. O valor exibido é arredondado (mm inteiros). */
 export function rotuloDoArrasto(eixo: EixoAninhado, mm: number): string {
-  const sinal = mm > 0 ? '+' : '';
-  return `Mover ${NOME_EIXO[eixo]}: ${sinal}${mm} mm`;
+  const r = Math.round(mm);
+  return `Mover ${NOME_EIXO[eixo]}: ${r > 0 ? '+' : ''}${r} mm`;
+}
+
+/** Texto dos eixos com deslocamento, ex.: `X +10 mm, Y -20 mm`; sem deslocamento → `0 mm`. */
+export function textoDoDeslocamento(deltaMm: readonly [number, number, number]): string {
+  const partes: string[] = [];
+  for (const eixo of [0, 1, 2] as const) {
+    const v = deltaMm[eixo];
+    if (v !== 0) partes.push(`${NOME_EIXO[eixo]} ${v > 0 ? '+' : ''}${Math.round(v)} mm`);
+  }
+  return partes.length === 0 ? '0 mm' : partes.join(', ');
+}
+
+/** Texto da faixa durante o arrasto do pad (plano XY), ex.: `Mover XY: X +10 mm, Y -20 mm`. */
+export function rotuloDoPlano(deltaMm: readonly [number, number, number]): string {
+  return `Mover XY: ${textoDoDeslocamento(deltaMm)}`;
 }
