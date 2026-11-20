@@ -19,7 +19,7 @@ import type {
 } from './tiposVisualizador.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
-import { GizmoAninhado, type AlvoComponente3D } from './gizmoAninhado.ts';
+import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
 
 /*
  * Visualizador 3D da família (three.js). FICHA E3-visual. Não tem teste de unidade (precisa de WebGL): o
@@ -274,6 +274,8 @@ export class VisualizadorFamilia {
   transladarGrupoPreview(indices: readonly number[], dM: [number, number, number]): void { this.gizmoAninhado.transladar(indices, dM, (i) => this.visuais[i]?.mesh); }
   /** Repõe a posição normal (explosão atual) dos meshes e do gizmo. */
   limparPreview(): void { this.definirExplodir(this.fatorExplosao); this.gizmoAninhado.limparDeslocamento(); }
+  /** Guias do encaixe do arrasto (m) sobre a caixa; `caixa` null ou lista vazia escondem. */
+  definirGuiasEncaixe(guias: readonly GuiaVisual[], caixa: CaixaVisual | null): void { this.gizmoAninhado.definirGuiasEncaixe(guias, caixa); }
 
   definirDetalhe(detalhe: NivelDetalhe3d, portas: boolean): void {
     if (this.destruido) return;

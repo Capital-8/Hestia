@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GizmoComponente3D } from '../model3d/gizmoComponente3d.ts';
 import type { AlcaGizmoComponente, AlvoComponente3D } from '../model3d/gizmoComponenteTipos.ts';
+import { GuiasEncaixe, type CaixaVisual, type GuiaVisual } from './guiasEncaixe.ts';
 
-export type { AlvoComponente3D };
+export type { AlvoComponente3D, CaixaVisual, GuiaVisual };
 
 /*
  * Gizmo de MOVER do módulo aninhado selecionado no visualizador da família (D1c). SÓ HÁ MODO MOVER: redimensionar e
@@ -37,12 +38,14 @@ export class GizmoAninhado {
   private readonly camera: THREE.Camera;
   private readonly canvas: HTMLCanvasElement;
   private readonly agendar: () => void;
+  private readonly guias: GuiasEncaixe;
 
   constructor(raiz: THREE.Object3D, camera: THREE.Camera, canvas: HTMLCanvasElement, agendar: () => void) {
     this.raiz = raiz;
     this.camera = camera;
     this.canvas = canvas;
     this.agendar = agendar;
+    this.guias = new GuiasEncaixe(raiz);
   }
 
   /** Mostra o gizmo sobre `alvo` (cria na primeira vez); `null` oculta-o (sem pick). */
@@ -90,6 +93,13 @@ export class GizmoAninhado {
     this.agendar();
   }
 
+  /** Guias do encaixe do arrasto (m) sobre a caixa; `caixa` null ou lista vazia escondem. Não grava nada. */
+  definirGuiasEncaixe(guias: readonly GuiaVisual[], caixa: CaixaVisual | null): void {
+    if (this.destruido) return;
+    this.guias.definirGuias(guias, caixa);
+    this.agendar();
+  }
+
   /** Zera o deslocamento de preview e volta o gizmo ao alvo. */
   limparDeslocamento(): void {
     this.deslocamento.set(0, 0, 0);
@@ -102,5 +112,6 @@ export class GizmoAninhado {
     if (this.gizmo !== null) this.raiz.remove(this.gizmo.group);
     this.gizmo?.destruir();
     this.gizmo = null;
+    this.guias.destruir();
   }
 }
