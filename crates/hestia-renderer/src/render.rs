@@ -689,7 +689,7 @@ mod tests {
         let f = render(&BTreeMap::new(), &BTreeMap::new(), &Map::new(), None, &opcoes(45.0));
         assert_eq!((f.width, f.height, f.triangles), (160, 160, 0));
         assert_eq!(f.rgba.len(), 160 * 160 * 4);
-        assert_eq!(pixel(&f, 5, 5)[2] > pixel(&f, 5, 5)[0], true); // céu azulado
+        assert!(pixel(&f, 5, 5)[2] > pixel(&f, 5, 5)[0]); // céu azulado
     }
 
     #[test]

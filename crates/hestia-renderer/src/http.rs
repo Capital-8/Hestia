@@ -40,6 +40,7 @@ pub fn is_websocket(stream: &TcpStream) -> Option<bool> {
     None
 }
 
+#[cfg(test)]
 pub fn prova_http(token: &str, ts_ms: u64) -> String {
     auth::hmac_hex(token, &format!("hestia-render|{ts_ms}"))
 }
