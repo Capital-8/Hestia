@@ -26,10 +26,68 @@ export interface GradeAfim {
  * entre os extremos da caixa da frente: x de 0 a L; z de `zRodape` (0 sem rodapé) a A.
  */
 
+/** Lado de abertura de uma folha (dobradiça). `ambos` só vale para giro duplo, que ignora o campo. */
+export type AberturaFolha = 'esquerda' | 'direita' | 'ambos';
+
 export interface FrenteModulo {
   id: string;
   area: AreaFrente;
   tipo: 'porta' | 'gavetas' | 'nenhuma';
+  /** Porta: 1 (padrão) ou 2 (giro duplo). Porta de correr: 2 a 4 folhas. */
+  folhas?: number;
+  /** Porta de folha única: lado de abertura (padrão 'esquerda'). Dobradiça fica nesse lado. */
+  abre?: AberturaFolha;
+  /** Porta de correr: as folhas ficam em planos alternados à frente da caixa (padrão false). */
+  correr?: boolean;
+  /** Gavetas: quantas gavetas, de 1 a 12 (padrão 3). */
+  quantidade?: number;
+}
+
+/** Tipo de dobradiça, pela vizinhança da porta na divisória. Abre para novos tipos via `tipoDeDobradicaDoRegistro`. */
+export type TipoDobradica = 'reta' | 'curva' | 'supercurva';
+
+/** Mapa do tipo de dobradiça por vizinhança: chave `'<mesmoLado>-<oposta>'` com `sim` ou `nao`. */
+export type MapaDobradicas = Readonly<Record<string, TipoDobradica>>;
+
+/** Mapa padrão: sem vizinha = reta; vizinha de um lado = curva; vizinhas dos dois lados = supercurva. */
+export const MAPA_DOBRADICAS_PADRAO: MapaDobradicas = {
+  'nao-nao': 'reta',
+  'sim-nao': 'curva',
+  'nao-sim': 'curva',
+  'sim-sim': 'supercurva',
+};
+
+const chaveDobradica = (vizinhaMesmoLado: boolean, vizinhaOposta: boolean): string =>
+  `${vizinhaMesmoLado ? 'sim' : 'nao'}-${vizinhaOposta ? 'sim' : 'nao'}`;
+
+/**
+ * Função que devolve o tipo de dobradiça para um mapa. `vizinhaMesmoLado` é porta sobre a mesma divisória do mesmo lado
+ * da dobradiça; `vizinhaOposta` é porta do outro lado da divisória. Chave ausente no mapa lança erro (mapa incompleto).
+ */
+export function tipoDeDobradicaDoRegistro(
+  mapa: MapaDobradicas,
+): (vizinhaMesmoLado: boolean, vizinhaOposta: boolean) => TipoDobradica {
+  return (vizinhaMesmoLado, vizinhaOposta) => {
+    const chave = chaveDobradica(vizinhaMesmoLado, vizinhaOposta);
+    const tipo = mapa[chave];
+    if (tipo === undefined) throw new Error(`dobradiça sem tipo para ${chave}`);
+    return tipo;
+  };
+}
+
+/** Tipo de dobradiça com o mapa padrão. */
+export const tipoDeDobradica = tipoDeDobradicaDoRegistro(MAPA_DOBRADICAS_PADRAO);
+
+/** Limite (mm, inclusive) de altura para 2 dobradiças por folha. */
+export const LIMITE_DOBRADICAS_2 = 900;
+/** Limite (mm, inclusive) de altura para 3 dobradiças por folha; acima disso são 4. */
+export const LIMITE_DOBRADICAS_3 = 1600;
+
+/** Dobradiças por folha pela altura da folha (mm): até 900 → 2; até 1600 → 3; acima → 4. */
+export function dobradicasPorFolha(alturaMm: number): number {
+  if (alturaMm <= LIMITE_DOBRADICAS_2) return 2;
+  if (alturaMm <= LIMITE_DOBRADICAS_3) return 3;
+  return 4;
 }
 
 export interface RegistroFrentes {
@@ -135,6 +193,42 @@ function arredondarMm(v: number): number {
   return r === 0 ? 0 : r;
 }
 
+const ABERTURAS: readonly AberturaFolha[] = ['esquerda', 'direita', 'ambos'];
+
+/** Motivo de recusa dos campos de porta, gavetas ou nenhuma (null quando válidos). */
+function erroDosCamposDaFrente(frente: FrenteModulo): string | null {
+  if (frente.tipo !== 'porta') {
+    if (frente.folhas !== undefined || frente.abre !== undefined || frente.correr !== undefined) {
+      return 'folhas, abertura e correr só valem para porta';
+    }
+    if (frente.quantidade !== undefined && frente.tipo !== 'gavetas') return 'quantidade só vale para gavetas';
+    const q = frente.quantidade;
+    if (q !== undefined && !(Number.isInteger(q) && q >= 1 && q <= 12)) return 'quantidade de gavetas de 1 a 12';
+    return null;
+  }
+  if (frente.quantidade !== undefined) return 'quantidade só vale para gavetas';
+  if (frente.abre !== undefined && !ABERTURAS.includes(frente.abre)) return 'lado de abertura inválido';
+  const folhas = frente.folhas ?? 1;
+  if (frente.correr === true) {
+    if (!(Number.isInteger(folhas) && folhas >= 2 && folhas <= 4)) return 'porta de correr tem de 2 a 4 folhas';
+    if (frente.abre !== undefined) return 'porta de correr não tem lado de abertura';
+    return null;
+  }
+  if (!(folhas === 1 || folhas === 2)) return 'porta de giro tem 1 ou 2 folhas';
+  if (folhas === 1 && frente.abre === 'ambos') return 'folha única não abre dos dois lados';
+  return null;
+}
+
+/** Cópia da frente com só os campos definidos (sem os opcionais, a frente fica igual à de antes). */
+function copiarFrente(frente: FrenteModulo): FrenteModulo {
+  const nova: FrenteModulo = { id: frente.id, area: { ...frente.area }, tipo: frente.tipo };
+  if (frente.folhas !== undefined) nova.folhas = frente.folhas;
+  if (frente.abre !== undefined) nova.abre = frente.abre;
+  if (frente.correr !== undefined) nova.correr = frente.correr;
+  if (frente.quantidade !== undefined) nova.quantidade = frente.quantidade;
+  return nova;
+}
+
 /**
  * Define (ou substitui pelo mesmo id) uma frente. Valida o conjunto de áreas com as demais frentes.
  * Devolve o motivo do erro ou `null`; em erro, não altera a caixa.
@@ -142,6 +236,8 @@ function arredondarMm(v: number): number {
 export function definirFrente(cx: Caixaria, frente: FrenteModulo, numCol: number, numLin: number): string | null {
   if (!TIPOS_FRENTE.includes(frente.tipo)) return 'tipo de frente inválido';
   if (typeof frente.id !== 'string' || frente.id.length === 0) return 'id da frente inválido';
+  const erroCampos = erroDosCamposDaFrente(frente);
+  if (erroCampos !== null) return erroCampos;
 
   const atuais = cx.frentes?.frentes ?? [];
   const areas = [...atuais.filter((f) => f.id !== frente.id).map((f) => f.area), frente.area];
@@ -149,7 +245,7 @@ export function definirFrente(cx: Caixaria, frente: FrenteModulo, numCol: number
   if (erro !== null) return erro;
 
   const registro = garantirRegistro(cx);
-  const nova: FrenteModulo = { id: frente.id, area: { ...frente.area }, tipo: frente.tipo };
+  const nova = copiarFrente(frente);
   const idx = registro.frentes.findIndex((f) => f.id === frente.id);
   if (idx >= 0) registro.frentes[idx] = nova;
   else registro.frentes.push(nova);

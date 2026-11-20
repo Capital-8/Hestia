@@ -16,7 +16,7 @@ import {
 import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
 import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
-import { compilarFrentes } from './caixariaFrentesCompilar.ts';
+import { compilarFrentesCompleto } from './caixariaFrentesCompilar.ts';
 import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
 import type { Caixaria, Vao } from './tiposCaixaria.ts';
@@ -296,7 +296,11 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const contagemPrateleiras = { total: 0 };
 
   compilarVaoRecursivo(cx.raiz, info.raiz, info.bordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras);
-  if (cx.frentes) pecas.push(...compilarFrentes(cx, ...dimensoesDeFrente(f)));
+  if (cx.frentes) {
+    const frentes = compilarFrentesCompleto(cx, ...dimensoesDeFrente(f), ferragensUsadas);
+    pecas.push(...frentes.pecas);
+    ferragens.push(...frentes.ferragens);
+  }
 
   if (contagemPrateleiras.total > 0) {
     ferragens.push({
