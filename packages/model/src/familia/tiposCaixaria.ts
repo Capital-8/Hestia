@@ -3,6 +3,8 @@
  * resolução 3D). A árvore compila para `pecas[]` e `ferragens[]` existentes e preserva peças/fórmulas customizadas.
  */
 
+import type { RegistroFrentes } from './frentesModulo.ts';
+
 export type EstruturaCaixa = 'base_topo' | 'laterais_passantes' | 'sem_topo' | 'aberta';
 
 /** Lado da caixaria em que a sapata pode estar (frente, fundo, lateral esquerda ou direita). */
@@ -126,6 +128,8 @@ export interface Caixaria {
   raiz: Vao;
   /** Ids de peças geradas (`cx_*`) cujas fórmulas foram editadas manualmente e não devem ser sobrescritas ao sincronizar. */
   pecasDesvinculadas?: string[];
+  /** Registro de frentes do módulo (linhas extras da grade e frentes por área). Ausente = sem frentes. */
+  frentes?: RegistroFrentes;
 }
 
 /** Caixa resolvida em METROS de cada vão da árvore para picking/destaque 3D no editor. */
