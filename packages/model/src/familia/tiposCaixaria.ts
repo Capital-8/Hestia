@@ -6,10 +6,11 @@
 export type EstruturaCaixa = 'base_topo' | 'laterais_passantes' | 'sem_topo' | 'aberta';
 
 export interface RodapeCaixa {
-  tipo: 'nenhum' | 'recuado' | 'pes';
-  /** Altura do rodapé ou dos pés (mm). */
+  /** `sapata`: tábua de MDF em peça única sob o corpo. */
+  tipo: 'nenhum' | 'recuado' | 'pes' | 'sapata';
+  /** Altura do rodapé, da sapata ou dos pés (mm). */
   altura: number;
-  /** Recuo frontal (mm) quando `tipo === 'recuado'`. */
+  /** Recuo frontal (mm) quando `tipo === 'recuado'` ou `'sapata'`. */
   recuo: number;
   /** Só com `tipo === 'pes'` (opcionais; ausentes = padrão de `caixariaPes.ts`): afastamento dos pés das faces externas (mm). */
   pesAfastamento?: number;
@@ -19,6 +20,8 @@ export interface RodapeCaixa {
   pesPassoProfundidade?: number;
   /** Só com `tipo === 'pes'`: lado do bloco quadrado de cada pé (mm). */
   pesLado?: number;
+  /** Só com `tipo === 'sapata'` (padrão `'largura'`): a tábua corre na largura (L) ou na profundidade (P - recuo). */
+  sapataSentido?: 'largura' | 'profundidade';
 }
 
 export interface FundoCaixa {

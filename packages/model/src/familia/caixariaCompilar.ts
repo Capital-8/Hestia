@@ -15,6 +15,7 @@ import {
 } from './caixariaAfim.ts';
 import { configDePes, expressaoQuantidadePes } from './caixariaPes.ts';
 import { compilarPes } from './caixariaPesCompilar.ts';
+import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
 import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
@@ -273,7 +274,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const cx = f.caixaria;
   const info = calcularCaixaRaizAfim(cx);
   const pecas = compilarCarcaca(cx, info);
-  pecas.push(...compilarPes(cx));
+  pecas.push(...compilarPes(cx), ...compilarSapata(cx));
   const ferragens: Ferragem[] = [];
 
   const pecasUsadas = new Set(pecas.map((p) => p.id));

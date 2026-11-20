@@ -98,7 +98,7 @@ export function removerPecaCaixaria(f: Familia, pecaId: string): string | null {
   }
   const face = FACES_TAMPONAMENTO[pecaId];
   if (face && cx.tamponamentos) return definirTamponamentosCaixaria(f, { ...cx.tamponamentos, [face]: false });
-  if (pecaId.startsWith('cx_rodape')) return alterarEstruturaCaixaria(f, { rodape: { tipo: 'nenhum' } });
+  if (pecaId.startsWith('cx_rodape') || pecaId === 'cx_sapata') return alterarEstruturaCaixaria(f, { rodape: { tipo: 'nenhum' } });
   if (pecaId === 'cx_fundo') return alterarEstruturaCaixaria(f, { fundo: { tipo: 'nenhum' } });
   return desconhecida;
 }
