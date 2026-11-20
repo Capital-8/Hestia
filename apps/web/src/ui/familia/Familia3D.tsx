@@ -313,7 +313,7 @@ export function Familia3D({
     visualizadorRef.current?.definirCorte(corteEfetivo);
   }, [corteEfetivo]);
 
-  useGizmoAninhado(visualizadorRef, pecas, explodir);
+  const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
 
   const aoVista = (nome: Vista3D): void => {
     visualizadorRef.current?.vista(nome);
@@ -336,6 +336,11 @@ export function Familia3D({
             aoCorte={(patch) => useFamilia.setState((s) => ({ corte: { ...s.corte, ...patch } }))}
             limites={limites}
           />
+          {arrastoGizmo !== null && (
+            <div className="fam3d-badge" role="status" aria-live="polite">
+              <span className="fam3d-badge-medida">{arrastoGizmo}</span>
+            </div>
+          )}
           {hoverVao !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">
               <span className="fam3d-badge-modo">{ROTULO_MODO_3D[modo3d]}</span>
