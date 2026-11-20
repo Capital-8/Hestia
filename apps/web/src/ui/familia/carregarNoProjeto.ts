@@ -1,11 +1,16 @@
-import { dependenciasDaFamilia, familiaDaBiblioteca, validarFamilia, type Familia, type ProjectStore } from '@hestia/model';
+import { componentesDaFamilia, dependenciasDaFamilia, familiaDaBiblioteca, validarFamilia, type Familia, type ProjectStore } from '@hestia/model';
 
 /*
  * "Carregar no projeto" do editor de famílias: valida com o mesmo validador da interface e grava a família no projeto
  * aberto num único passo de desfazer. A cópia entra no projeto; o histórico do editor continua intacto.
+ *
+ * Conflito de id: se o projeto já tem uma família com o mesmo id e conteúdo DIFERENTE, a gravação é recusada (o
+ * resultado traz `conflito` com quantos módulos a usam) até que quem chama repita com `substituir: true`.
  */
 
-export type ResultadoCarregamento = { ok: true; familia: Familia } | { ok: false; erro: string };
+export type ResultadoCarregamento =
+  | { ok: true; familia: Familia }
+  | { ok: false; erro: string; conflito?: { usados: number } };
 
 /** Motivo (em português) pelo qual a família não pode ser carregada, ou null. Só erros; avisos não bloqueiam. */
 export function validarParaCarregar(familia: Familia): string | null {
@@ -20,9 +25,18 @@ export function faltantes(store: ProjectStore, familia: Familia): Familia[] {
 }
 
 /** Valida e grava a família no projeto aberto. Recusa com a mensagem quando a validação encontra erro. */
-export function carregarNoProjeto(store: ProjectStore, familia: Familia): ResultadoCarregamento {
+export function carregarNoProjeto(store: ProjectStore, familia: Familia, opcoes?: { substituir?: boolean }): ResultadoCarregamento {
   const erro = validarParaCarregar(familia);
   if (erro) return { ok: false, erro };
+  const atual = store.project.componentFamilies?.[familia.id];
+  if (atual !== undefined && !opcoes?.substituir && JSON.stringify(atual) !== JSON.stringify(familia)) {
+    const usados = componentesDaFamilia(store.project, familia.id).length;
+    return {
+      ok: false,
+      erro: `Já existe no projeto uma família diferente com este id (${usados} módulos a usam). Carregar de novo a substitui.`,
+      conflito: { usados },
+    };
+  }
   const copia = structuredClone(familia);
   try {
     store.transaction('Carregar família no projeto', () => {

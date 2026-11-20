@@ -11,6 +11,8 @@ import { Janela } from './FamiliaJanela.tsx';
 import { FamiliaCatalogoChapas } from './FamiliaCatalogoChapas.tsx';
 import { FamiliaCatalogoFerragens } from './FamiliaCatalogoFerragens.tsx';
 import { FamiliaCatalogoFitas } from './FamiliaCatalogoFitas.tsx';
+import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
+import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { problemasDoCatalogo } from './familiaCatalogo.ts';
 import { useFamilia } from './familiaStore.ts';
 import './familiaCatalogo.css';
@@ -35,7 +37,6 @@ export function FamiliaCatalogo(): ReactElement {
   const catalogo = useFamilia((s) => s.catalogo);
   const setCatalogo = useFamilia((s) => s.setCatalogo);
   const [aba, setAba] = useState<Aba>('chapas');
-  const [confirmarRestauro, setConfirmarRestauro] = useState(false);
   const [importacao, setImportacao] = useState<Importacao | null>(null);
   const [erroImportacao, setErroImportacao] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -77,10 +78,11 @@ export function FamiliaCatalogo(): ReactElement {
     setImportacao(null);
   };
 
+  /** Restaura direto; a faixa oferece Desfazer por 8 s, que devolve o catálogo anterior. */
   const restaurar = (): void => {
+    const anterior = structuredClone(catalogo);
     setCatalogo(structuredClone(CATALOGO_PADRAO));
-    setConfirmarRestauro(false);
-    setAviso('Catálogo padrão restaurado.');
+    useAvisoDesfazer.getState().mostrar('Catálogo padrão restaurado.', () => setCatalogo(anterior), 8000);
   };
 
   const exportar = (): void => {
@@ -98,15 +100,7 @@ export function FamiliaCatalogo(): ReactElement {
       titulo="Catálogo de marcenaria"
       larga
       rodape={<>
-        {confirmarRestauro ? (
-          <>
-            <span className="fam-cat-confirma">Restaurar o catálogo padrão?</span>
-            <button className="fam-bt pri" onClick={restaurar}>Restaurar</button>
-            <button className="fam-bt" onClick={() => setConfirmarRestauro(false)}>Cancelar</button>
-          </>
-        ) : (
-          <button className="fam-bt" onClick={() => setConfirmarRestauro(true)}>Restaurar padrão</button>
-        )}
+        <button className="fam-bt" onClick={restaurar}>Restaurar padrão</button>
         <button className="fam-bt" onClick={() => entradaArquivo.current?.click()}>Importar…</button>
         <button className="fam-bt" onClick={exportar}>Exportar…</button>
         <input ref={entradaArquivo} type="file" accept=".json,application/json" hidden onChange={(e) => { void aoEscolherArquivo(e); }} />
@@ -125,6 +119,8 @@ export function FamiliaCatalogo(): ReactElement {
           </button>
         ))}
       </div>
+
+      <FamiliaAvisoDesfazer />
 
       <div className="fam-cat-aviso">Valores de exemplo: confirme medidas e custos com seu fornecedor.</div>
 

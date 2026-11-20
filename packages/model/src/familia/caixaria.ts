@@ -26,8 +26,16 @@ import type {
 const ESTRUTURAS_VALIDAS: readonly EstruturaCaixa[] = ['base_topo', 'laterais_passantes', 'sem_topo', 'aberta'];
 const MODOS_VALIDOS: readonly ModoDivisao[] = ['proporcional', 'fixo_inicio', 'fixo_fim'];
 
+const ID_PADRAO_CAIXARIA = 'fam_caixaria';
+const ID_CAIXARIA_VALIDO = /^[a-z0-9_-]+$/;
+
 function numeroFinito(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** Id pedido pelo chamador, quando é texto de 1 a 64 caracteres só com `[a-z0-9_-]`; caso contrário, o padrão. */
+function idDeCaixaria(id: unknown): string {
+  return typeof id === 'string' && id.length > 0 && id.length <= 64 && ID_CAIXARIA_VALIDO.test(id) ? id : ID_PADRAO_CAIXARIA;
 }
 
 /** Cria uma nova `Familia` paramétrica inicializada com caixaria pronta e validável. */
@@ -37,6 +45,8 @@ export function criarFamiliaCaixaria(opcoes?: {
   A?: number;
   P?: number;
   estrutura?: EstruturaCaixa;
+  /** Id da família (`fam_caixaria` sem ele; id inválido também cai no padrão). */
+  id?: string;
 }): Familia {
   const L = numeroFinito(opcoes?.L) && opcoes.L > 0 ? opcoes.L : 800;
   const A = numeroFinito(opcoes?.A) && opcoes.A > 0 ? opcoes.A : 720;
@@ -50,7 +60,7 @@ export function criarFamiliaCaixaria(opcoes?: {
   const familia: Familia = {
     formato: FAMILIA_FORMATO,
     versao: FAMILIA_VERSAO,
-    id: 'fam_caixaria',
+    id: idDeCaixaria(opcoes?.id),
     nome,
     categoria: 'marcenaria',
     descricao: 'Módulo paramétrico de caixaria com árvore de vãos, prateleiras, divisórias e preenchimentos.',

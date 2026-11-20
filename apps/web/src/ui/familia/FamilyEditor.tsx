@@ -3,6 +3,7 @@ import { useEffect, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { Familia3D } from './Familia3D.tsx';
+import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaDialogos } from './FamiliaDialogos.tsx';
 import { FamiliaFaixa } from './FamiliaFaixa.tsx';
 import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
@@ -76,6 +77,7 @@ function useAtalhos(): void {
 
 export function FamilyEditor(): ReactElement | null {
   const aberta = useFamilia((s) => s.aberta);
+  const dialogo = useFamilia((s) => s.dialogo);
   const familia = useFamilia((s) => s.historico.atual);
   const vista = useFamilia((s) => s.vista);
   const explodir = useFamilia((s) => s.explodir);
@@ -129,6 +131,7 @@ export function FamilyEditor(): ReactElement | null {
         {ferramenta && <span>Ferramenta: {ferramenta}</span>}
         <span style={{ flex: 1 }} /><span>Alterações não carregadas no projeto</span>
       </div>
+      {dialogo === null && <FamiliaAvisoDesfazer flutuante />}
       <FamiliaDialogos />
     </div>
   );

@@ -45,6 +45,14 @@ export function proximoIdDeUsuario(existentes: readonly string[]): string {
   return `fam_usuario_${n}`;
 }
 
+/** Primeiro `fam_caixaria_<n>` livre (n começa em 1) entre os ids já usados. */
+export function proximoIdDeCaixaria(existentes: readonly string[]): string {
+  const usados = new Set(existentes);
+  let n = 1;
+  while (usados.has(`fam_caixaria_${n}`)) n += 1;
+  return `fam_caixaria_${n}`;
+}
+
 const idsAbertos = new Set<string>();
 
 /** Marca um id como usado nesta sessão (cópia criada ou família aberta de arquivo). */
