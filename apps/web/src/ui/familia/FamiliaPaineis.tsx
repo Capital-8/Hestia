@@ -43,6 +43,7 @@ export function NavegadorFamilia(): ReactElement {
   const familia = useFamilia((s) => s.historico.atual);
   const tipoId = useFamilia((s) => s.tipoId);
   const escolherTipo = useFamilia((s) => s.escolherTipo);
+  const aninhadosSel = useFamilia((s) => s.aninhadosSel);
   const projeto = useProject();
   const res = useResolucao();
   const aninhados = Array.isArray(familia.aninhados) ? familia.aninhados : [];
@@ -76,9 +77,10 @@ export function NavegadorFamilia(): ReactElement {
       {aninhados.map((a) => (
         <li
           key={a.id}
-          className="l2 fam-anin-li"
-          title="Editar módulo aninhado"
-          onClick={() => useFamilia.getState().set({ aninhadoEmEdicao: a.id, dialogo: 'aninhado' })}
+          className={`l2 fam-anin-li${aninhadosSel.includes(a.id) ? ' sel' : ''}`}
+          title="Clique: selecionar módulo (Shift ou Ctrl soma). Duplo clique: editar módulo aninhado"
+          onClick={(e) => useFamilia.getState().selecionarAninhado(a.id, e.shiftKey || e.ctrlKey || e.metaKey)}
+          onDoubleClick={() => useFamilia.getState().set({ aninhadoEmEdicao: a.id, dialogo: 'aninhado' })}
         >
           <span>{a.nome}</span>
           <span className="fam-mut">{nomeDaFamilia(familiasVisiveis, a.familiaId)}</span>

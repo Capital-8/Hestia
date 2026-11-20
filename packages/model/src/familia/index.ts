@@ -10,6 +10,7 @@ export * from './caixariaResolver.ts';
 export * from './medidasFinais.ts';
 export * from './alinharAninhados.ts';
 export * from './encaixeAninhados.ts';
+export * from './origemAninhado.ts';
 export * from './expressao.ts';
 export * from './grafo.ts';
 export * from './validar.ts';
