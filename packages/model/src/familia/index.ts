@@ -20,4 +20,5 @@ export { FAMILIA_ARMARIO } from './exemplos.ts';
 export * from './edicao.ts';
 export * from './catalogo.ts';
 export * from './biblioteca/index.ts';
+export * from './frentesGrade.ts';
 export { clonarSeguro, dependenciasDaFamilia } from './dependencias.ts';
