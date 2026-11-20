@@ -3,6 +3,7 @@ export * from './acabamentos.ts';
 export * from './tiposCaixaria.ts';
 export * from './caixaria.ts';
 export * from './caixariaCompilar.ts';
+export * from './caixariaNormalizar.ts';
 export * from './caixariaResolver.ts';
 export * from './expressao.ts';
 export * from './grafo.ts';

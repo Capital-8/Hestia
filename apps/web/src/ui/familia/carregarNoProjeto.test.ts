@@ -41,3 +41,28 @@ describe('carregar traz os módulos aninhados da biblioteca', () => {
     expect(store.project.componentFamilies?.['fam_gaveta']).toBeUndefined();
   }, 30000);
 });
+
+describe('conflito de id no projeto', () => {
+  it('família diferente com o mesmo id é recusada até "substituir"', () => {
+    const store = new ProjectStore(createEmptyProject('teste'));
+    expect(carregarNoProjeto(store, armario()).ok).toBe(true);
+
+    const outra: Familia = { ...armario(), nome: 'Armário alterado' };
+    const recusa = carregarNoProjeto(store, outra);
+    expect(recusa.ok).toBe(false);
+    if (!recusa.ok) {
+      expect(recusa.conflito).toBeDefined();
+      expect(recusa.conflito?.usados).toBe(0);
+      expect(recusa.erro).toContain('Carregar de novo a substitui');
+    }
+    expect(store.project.componentFamilies?.[FAMILIA_ARMARIO.id]?.nome).toBe('Armário baixo');
+
+    const substituida = carregarNoProjeto(store, outra, { substituir: true });
+    expect(substituida.ok).toBe(true);
+    expect(store.project.componentFamilies?.[FAMILIA_ARMARIO.id]?.nome).toBe('Armário alterado');
+
+    // Mesmo conteúdo que já está no projeto: grava sem conflito.
+    const identica = carregarNoProjeto(store, { ...armario(), nome: 'Armário alterado' });
+    expect(identica.ok).toBe(true);
+  });
+});

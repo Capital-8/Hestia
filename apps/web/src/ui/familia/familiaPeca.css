@@ -27,21 +27,6 @@
 .fam-peca-btn:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
 .fam-peca-btn:disabled { opacity: 0.45; cursor: default; }
 
-.fam-peca-confirma {
-  flex-basis: 100%;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-  padding: 3px 4px;
-  font-size: 11px;
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
-  border-radius: 3px;
-}
-.fam-peca-confirma .fam-bt { padding: 1px 7px; }
-
 .fam-aviso-erro {
   margin: 4px 6px;
   padding: 4px 8px;

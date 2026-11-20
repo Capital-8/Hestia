@@ -66,6 +66,11 @@
 .fam-hint { padding: 4px 8px; color: var(--fg-faint); font-size: 11.5px; }
 .fam-msg { margin: 4px 8px; padding: 4px 8px; border-radius: 3px; background: var(--revit-green-soft); color: var(--revit-green); font-size: 11.5px; }
 .fam-msg.erro { background: color-mix(in srgb, var(--danger) 14%, var(--sheet)); color: var(--danger); }
+/* Faixa de desfazer (exclusões sem confirmação): em fluxo nas janelas; flutuante sobre o editor. */
+.fam-aviso-desfazer { display: flex; align-items: center; gap: 8px; margin: 4px 8px; padding: 4px 8px; border-radius: 3px; background: var(--chrome); border: 1px solid var(--line-strong); color: var(--fg-soft); font-size: 11.5px; }
+.fam-aviso-desfazer.flutuante { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 70; margin: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); white-space: nowrap; }
+.fam-aviso-fechar { font: inherit; padding: 0 3px; border: 0; background: none; color: var(--fg-faint); cursor: pointer; }
+.fam-aviso-fechar:hover { color: var(--fg); }
 .fam-msg.aviso { background: color-mix(in srgb, var(--warn) 16%, var(--sheet)); color: var(--warn); }
 
 .fam-tag { font-size: 10px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }

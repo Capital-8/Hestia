@@ -14,6 +14,7 @@ import {
   type CaixaAfim,
 } from './caixariaAfim.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
+import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
 import type { Caixaria, Vao } from './tiposCaixaria.ts';
 
@@ -190,7 +191,10 @@ function compilarVaoRecursivo(
   ferragensUsadas: Set<string>,
   contagemPrateleiras: { total: number },
 ): void {
-  if (vao.preenchimento && vao.preenchimento.tipo !== 'nenhum') {
+  // Rede de segurança (A3): em vão dividido só a porta compila; gavetas etc. atravessariam a divisória.
+  const preenche = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum'
+    && !(estaDividido(vao) && ehPreenchimentoDeFolha(vao.preenchimento));
+  if (preenche && vao.preenchimento) {
     compilarPreenchimento(vao, caixa, bordas, vao.preenchimento, pecas, ferragens, pecasUsadas, ferragensUsadas);
   }
 
@@ -320,6 +324,7 @@ export function sincronizarCaixaria(f: Familia): void {
   garantirParametro(f, { id: 'mat_tampo', nome: 'Material do tampo', tipo: 'material', escopo: 'tipo', padrao: 'mdf25', grupo: 'Material' });
   garantirParametro(f, { id: 'mat_fundo', nome: 'Material do fundo', tipo: 'material', escopo: 'tipo', padrao: 'mdf6', grupo: 'Material' });
 
+  normalizarPreenchimentosDivididos(f.caixaria);
   const { pecas: compiladas, ferragens: ferragensCompiladas } = compilarCaixaria(f);
   const desvinculadas = new Set(f.caixaria.pecasDesvinculadas ?? []);
 

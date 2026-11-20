@@ -6,6 +6,7 @@ import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
+import { novoIdDeCaixaria } from './familiaProjeto.ts';
 import { useFamilia } from './familiaStore.ts';
 import type { DialogoFamilia } from './familiaStore.ts';
 
@@ -122,7 +123,7 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
     if (it.acao === 'refazer') { useFamilia.getState().refazer(); return; }
     if (it.acao === 'carregar') { aoCarregar?.(); return; }
     if (it.acao === 'nova_caixaria') {
-      const nova = criarFamiliaCaixaria();
+      const nova = criarFamiliaCaixaria({ id: novoIdDeCaixaria() });
       const estado = useFamilia.getState();
       estado.novaFamilia(nova);
       estado.set({ modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null, ferramenta: null });
@@ -146,14 +147,18 @@ const ABAS = ['Criar', 'Inserir', 'Modificar', 'Vista', 'Gerenciar'];
 
 export function FamiliaFaixa(): ReactElement {
   const [mensagem, setMensagem] = useState<string | null>(null);
-  const carregar = (): void => {
+  /** Recusa por id já usado no projeto por outra família: o botão Substituir repete o carregamento com `substituir`. */
+  const [substituivel, setSubstituivel] = useState(false);
+  const carregar = (substituir = false): void => {
     const familia = useFamilia.getState().familia();
-    const r = carregarNoProjeto(editor.store, familia);
+    const r = carregarNoProjeto(editor.store, familia, { substituir });
     if (!r.ok) {
       setMensagem(r.erro);
+      setSubstituivel(r.conflito !== undefined);
       return;
     }
     setMensagem(null);
+    setSubstituivel(false);
     useUi.setState((s) => ({
       options: { ...s.options, componentFamilyId: r.familia.id, componentTypeId: null },
     }));
@@ -167,7 +172,12 @@ export function FamiliaFaixa(): ReactElement {
       <nav className="ribbon-tabs" aria-label="Abas do editor de família">
         {ABAS.map((a, i) => <button key={a} className={`rtab${i === 0 ? ' on' : ''}`} disabled={i !== 0} title={i === 0 ? undefined : 'Aba ainda sem painéis'}>{a}</button>)}
       </nav>
-      {mensagem && <div className="fam-msg erro" role="alert">{mensagem}</div>}
+      {mensagem && (
+        <div className="fam-msg erro" role="alert">
+          {mensagem}
+          {substituivel && <button type="button" className="fam-bt" style={{ marginLeft: 8 }} onClick={() => carregar(true)}>Substituir</button>}
+        </div>
+      )}
       <div className="ribbon" role="toolbar" aria-label="Ferramentas da família">
         {PAINEIS.map((p) => (
           <div key={p.id} className="rb-panel" role="group" aria-label={p.titulo}>
