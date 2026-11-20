@@ -1,4 +1,4 @@
-import { idAreaCelula, type AreaFrente, type EixoLinha, type FrenteModulo } from '@hestia/model';
+import { idAreaCelula, type AberturaFolha, type AreaFrente, type EixoLinha, type FrenteModulo } from '@hestia/model';
 
 /*
  * Funções puras da tela de frentes (sem React): rótulos, opções e valores dos campos, e a lista de unidades da grade.
@@ -52,6 +52,17 @@ export function frenteDoTipo(area: AreaFrente, tipo: TipoFrenteTela): FrenteModu
   return frente;
 }
 
+/**
+ * Porta montada pelos campos da tela: correr tem `folhas` de 2 a 4 e sem lado; giro de 1 folha leva o lado de abertura
+ * (padrão esquerda); giro de 2 folhas não leva lado (abre dos dois lados).
+ */
+export function frentePorta(area: AreaFrente, folhas: number, correr: boolean, abre: AberturaFolha | undefined): FrenteModulo {
+  const frente: FrenteModulo = { id: area.id, area: { ...area }, tipo: 'porta', folhas };
+  if (correr) frente.correr = true;
+  else if (folhas === 1) frente.abre = abre ?? 'esquerda';
+  return frente;
+}
+
 /** Primeiro id livre da linha extra do eixo (`linha-x1`, `linha-z2`...), entre os ids já usados. */
 export function novoIdLinha(eixo: EixoLinha, usados: readonly string[]): string {
   let n = 1;
@@ -96,6 +107,15 @@ export function medidasParaGrade(
   };
 }
 
+/** Células (coluna `c`, linha `r`) de uma área, por linha. */
+export function celulasDaArea(area: AreaFrente): Array<{ c: number; r: number }> {
+  const saida: Array<{ c: number; r: number }> = [];
+  for (let r = area.r0; r <= area.r1; r++) {
+    for (let c = area.c0; c <= area.c1; c++) saida.push({ c, r });
+  }
+  return saida;
+}
+
 /** Uma linha da lista da tela: uma área (frente existente ou célula ainda sem frente) e a frente dela, se houver. */
 export interface UnidadeTela {
   area: AreaFrente;
@@ -108,9 +128,7 @@ export function unidadesDaTela(numCol: number, numLin: number, frentes: readonly
   const saida: UnidadeTela[] = [];
   for (const frente of frentes) {
     saida.push({ area: frente.area, frente });
-    for (let r = frente.area.r0; r <= frente.area.r1; r++) {
-      for (let c = frente.area.c0; c <= frente.area.c1; c++) cobertas.add(`${c},${r}`);
-    }
+    for (const { c, r } of celulasDaArea(frente.area)) cobertas.add(`${c},${r}`);
   }
   for (let r = 0; r < numLin; r++) {
     for (let c = 0; c < numCol; c++) {

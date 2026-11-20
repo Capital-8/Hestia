@@ -22,8 +22,10 @@ import {
   SecaoCaixariaBase,
 } from './FamiliaCaixariaBase.tsx';
 import { EditorPreenchimentoVao } from './FamiliaCaixariaPecaCtrl.tsx';
+import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
+import { medidasParaGrade } from './frentesTela.ts';
 import './familiaCaixaria.css';
 
 function OpcoesFerramentaAtiva(): ReactElement | null {
@@ -211,6 +213,7 @@ export function FamiliaCaixariaPainel(): ReactElement {
   const vaoSel = useFamilia((s) => s.vaoSel);
   const res = useResolucao();
   const vaosResolvidos = useMemo(() => (familia.caixaria ? resolverVaosCaixaria(familia, res.env) : []), [familia, res.env]);
+  const medidasGrade = useMemo(() => medidasParaGrade(res.env, familia.parametros), [res.env, familia.parametros]);
 
   if (!familia.caixaria) {
     return (
@@ -238,6 +241,7 @@ export function FamiliaCaixariaPainel(): ReactElement {
       <div className="fam-gh">Caixaria 3D</div>
       <OpcoesFerramentaAtiva />
       <SecaoCaixariaBase cx={cx} />
+      <SecaoFrentes cx={cx} medidas={medidasGrade} />
       {achado ? (
         <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} />
       ) : (

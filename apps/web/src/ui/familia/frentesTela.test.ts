@@ -3,6 +3,7 @@ import type { FrenteModulo } from '@hestia/model';
 import {
   erroValorLinha,
   frenteDoTipo,
+  frentePorta,
   medidasParaGrade,
   novoIdLinha,
   opcoesDoTipo,
@@ -45,6 +46,14 @@ describe('frentesTela: outras funções', () => {
     expect(frenteDoTipo(area, 'porta')).toEqual({ id: 'area-c0-r0', area, tipo: 'porta', folhas: 1 });
     expect(frenteDoTipo(area, 'gavetas')).toEqual({ id: 'area-c0-r0', area, tipo: 'gavetas', quantidade: 3 });
     expect(frenteDoTipo(area, 'nenhuma')).toEqual({ id: 'area-c0-r0', area, tipo: 'nenhuma' });
+  });
+
+  it('frentePorta: correr sem lado, folha única com lado padrão, giro duplo sem lado', () => {
+    const area = { id: 'a', c0: 0, c1: 0, r0: 0, r1: 0 };
+    expect(frentePorta(area, 3, true, 'direita')).toEqual({ id: 'a', area, tipo: 'porta', folhas: 3, correr: true });
+    expect(frentePorta(area, 1, false, undefined)).toEqual({ id: 'a', area, tipo: 'porta', folhas: 1, abre: 'esquerda' });
+    expect(frentePorta(area, 1, false, 'direita')).toEqual({ id: 'a', area, tipo: 'porta', folhas: 1, abre: 'direita' });
+    expect(frentePorta(area, 2, false, 'direita')).toEqual({ id: 'a', area, tipo: 'porta', folhas: 2 });
   });
 
   it('novoIdLinha pega o primeiro número livre do eixo', () => {
