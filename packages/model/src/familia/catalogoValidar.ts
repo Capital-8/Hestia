@@ -89,6 +89,38 @@ function validarFerragem(bruto: Record<string, unknown>, id: string, problemas: 
   }
 
   if (!custoValido(bruto['custo'])) problemas.push(problema('valor', 'custo inválido', ondeDe('ferragem', id, 'custo')));
+
+  validarCamposOpcionaisFerragem(bruto, id, problemas);
+}
+
+/** Dimensão positiva e finita (mm, kg). */
+function positivoFinito(v: unknown): v is number {
+  return numeroFinito(v) && v > 0;
+}
+
+/** Campos opcionais de ferragem (faixa de altura, carga e marcador): ausentes passam; presentes têm de ser válidos. */
+function validarCamposOpcionaisFerragem(bruto: Record<string, unknown>, id: string, problemas: ProblemaCatalogo[]): void {
+  const alturaMin = bruto['alturaMin'];
+  const alturaMax = bruto['alturaMax'];
+  if (alturaMin !== undefined && !positivoFinito(alturaMin)) {
+    problemas.push(problema('valor', 'altura mínima inválida (número maior que 0, em mm)', ondeDe('ferragem', id, 'alturaMin')));
+  }
+  if (alturaMax !== undefined && !positivoFinito(alturaMax)) {
+    problemas.push(problema('valor', 'altura máxima inválida (número maior que 0, em mm)', ondeDe('ferragem', id, 'alturaMax')));
+  }
+  if (positivoFinito(alturaMin) && positivoFinito(alturaMax) && alturaMin > alturaMax) {
+    problemas.push(problema('valor', 'altura mínima maior que a máxima', ondeDe('ferragem', id, 'alturaMax')));
+  }
+
+  const cargaKg = bruto['cargaKg'];
+  if (cargaKg !== undefined && !positivoFinito(cargaKg)) {
+    problemas.push(problema('valor', 'carga inválida (número maior que 0, em kg)', ondeDe('ferragem', id, 'cargaKg')));
+  }
+
+  const ilustrativo = bruto['ilustrativo'];
+  if (ilustrativo !== undefined && typeof ilustrativo !== 'boolean') {
+    problemas.push(problema('valor', 'ilustrativo deve ser verdadeiro ou falso', ondeDe('ferragem', id, 'ilustrativo')));
+  }
 }
 
 type TipoItem = 'chapa' | 'fita' | 'ferragem';

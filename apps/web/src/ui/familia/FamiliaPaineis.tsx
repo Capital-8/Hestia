@@ -24,6 +24,7 @@ import { AtalhosPeca } from './FamiliaPecaAtalhos.tsx';
 import { PAPEIS, rotuloDoPapel } from './familiaPeca.ts';
 import { executarPeca, useAvisoPeca } from './familiaPecaAviso.ts';
 import { Flexionar } from './FamiliaFlexao.tsx';
+import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { FamiliaPromover } from './FamiliaPromover.tsx';
 import { Validacao } from './FamiliaValidacao.tsx';
 import { useFamilia, useResolucao } from './familiaStore.ts';
@@ -179,6 +180,7 @@ export function PropriedadesFamilia(): ReactElement {
     <>
       <AtalhosPeca />
       {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+      <FamiliaMedidasFinais />
       {!somentePeca && (
         <>
           <Flexionar />

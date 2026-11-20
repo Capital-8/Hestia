@@ -1,4 +1,4 @@
-import { criarFamiliaCaixaria, type EstiloPorta } from '@hestia/model';
+import { criarFamiliaCaixaria, usarPreviaComoPadrao, type EstiloPorta } from '@hestia/model';
 import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,7 +22,7 @@ interface Item {
   variantes?: string[];
   abre?: Exclude<DialogoFamilia, null>;
   /** Botões de desfazer/refazer, carregar no projeto ou criar nova caixaria. */
-  acao?: 'desfazer' | 'refazer' | 'carregar' | 'nova_caixaria';
+  acao?: 'desfazer' | 'refazer' | 'carregar' | 'nova_caixaria' | 'base_modulo';
   /** Modo de interação 3D ativado por este botão. */
   modo3d?: ModoInteracao3DFamilia;
   novo?: boolean;
@@ -54,6 +54,7 @@ const PAINEIS: Painel[] = [
       I('Gavetas', 'schedule', { modo3d: 'gavetas', dica: 'Insere conjunto de gavetas no vão clicado no 3D' }),
       I('Tampo', 'slab', { modo3d: 'tampo', dica: 'Clique na face superior no 3D para alternar tampo' }),
       I('Tamponamento', 'wall', { modo3d: 'tamponamento', dica: 'Clique numa face externa no 3D para alternar tamponamento' }),
+      I('Base do módulo', 'footing', { acao: 'base_modulo', dica: 'Mostra o painel da base do módulo (rodapé e pés) nas propriedades' }),
       [
         I('Cabideiro', 'beam', { modo3d: 'cabideiro', dica: 'Insere cabideiro no vão clicado no 3D' }),
         I('Ripado', 'curtain', { modo3d: 'ripado', dica: 'Insere ripado no vão clicado no 3D' }),
@@ -80,6 +81,17 @@ function Menu({ ancora, itens, fechar, escolher }: { ancora: DOMRect; itens: str
     </>,
     document.body,
   );
+}
+
+/** Tira a seleção de peça/vão e leva o foco ao painel da base (`fam-base-painel`), depois que ele for renderizado. */
+function mostrarBaseDoModulo(): void {
+  useFamilia.getState().set({ sel: null, vaoSel: null, ferramenta: null });
+  window.setTimeout(() => {
+    const painel = document.getElementById('fam-base-painel');
+    if (painel === null) return;
+    if (typeof painel.scrollIntoView === 'function') painel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    painel.focus({ preventScroll: true });
+  }, 0);
 }
 
 function aplicarFerramenta(it: Item, nomeVariante?: string): void {
@@ -122,6 +134,7 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
     if (it.acao === 'desfazer') { useFamilia.getState().desfazer(); return; }
     if (it.acao === 'refazer') { useFamilia.getState().refazer(); return; }
     if (it.acao === 'carregar') { aoCarregar?.(); return; }
+    if (it.acao === 'base_modulo') { mostrarBaseDoModulo(); return; }
     if (it.acao === 'nova_caixaria') {
       const nova = criarFamiliaCaixaria({ id: novoIdDeCaixaria() });
       const estado = useFamilia.getState();
@@ -167,6 +180,20 @@ export function FamiliaFaixa(): ReactElement {
     // Depois de ativar a ferramenta: o `start` dela escreve o texto de ajuda, e o sucesso precisa ficar visível.
     useUi.setState({ status: `${r.familia.nome} carregada no projeto.` });
   };
+  const valores = useFamilia((s) => s.valores);
+  const padroes = useFamilia((s) => s.historico.atual.parametros);
+  const previaDifere = (['L', 'A', 'P'] as const).some((id) => {
+    const v = valores[id];
+    const p = padroes.find((x) => x.id === id);
+    return typeof v === 'number' && p !== undefined && v !== p.padrao;
+  });
+  const usarPrevia = (): void => {
+    const s = useFamilia.getState();
+    const motivo = s.executar('Medidas finais', (f) => usarPreviaComoPadrao(f, s.valores));
+    if (motivo !== null) { setMensagem(motivo); setSubstituivel(false); return; }
+    for (const id of ['L', 'A', 'P']) s.limparValor(id);
+    carregar();
+  };
   return (
     <>
       <nav className="ribbon-tabs" aria-label="Abas do editor de família">
@@ -176,6 +203,12 @@ export function FamiliaFaixa(): ReactElement {
         <div className="fam-msg erro" role="alert">
           {mensagem}
           {substituivel && <button type="button" className="fam-bt" style={{ marginLeft: 8 }} onClick={() => carregar(true)}>Substituir</button>}
+        </div>
+      )}
+      {previaDifere && (
+        <div className="fam-msg aviso" role="status">
+          A prévia difere da medida final; carregar usa a medida final.
+          <button type="button" className="fam-bt" style={{ marginLeft: 8 }} onClick={usarPrevia}>Usar prévia como medida final</button>
         </div>
       )}
       <div className="ribbon" role="toolbar" aria-label="Ferramentas da família">
