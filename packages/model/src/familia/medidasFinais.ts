@@ -50,14 +50,3 @@ export function avisoFaixaMedida(f: Familia, id: 'L' | 'A' | 'P', mm: number): s
   if (mm >= faixa.min && mm <= faixa.max) return null;
   return `fora da faixa (${faixa.min}–${faixa.max} mm): o valor será limitado`;
 }
-
-/** Aplica como medida final cada L/A/P numérico de `valores` (a prévia). Devolve o 1º erro. */
-export function usarPreviaComoPadrao(f: Familia, valores: Record<string, unknown>): string | null {
-  for (const id of ['L', 'A', 'P'] as const) {
-    const v = valores[id];
-    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-    const erro = definirMedidaFinal(f, id, v);
-    if (erro !== null) return erro;
-  }
-  return null;
-}

@@ -1,4 +1,4 @@
-import { criarFamiliaCaixaria, definirMedidaFinal, usarPreviaComoPadrao } from '@hestia/model';
+import { criarFamiliaCaixaria, definirMedidaFinal } from '@hestia/model';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useFamilia } from './familiaStore.ts';
 
@@ -19,10 +19,5 @@ describe('medidas finais no store', () => {
     expect(estado().executar('Medidas finais', (f) => definirMedidaFinal(f, 'L', 20))).toBe('a medida precisa estar entre 50 e 10000 mm');
     expect(estado().historico.podeDesfazer).toBe(false);
     expect(padraoL()).toBe(800);
-  });
-  it('prévia vira padrão num passo', () => {
-    estado().set({ valores: { L: 1000 } });
-    expect(estado().executar('Medidas finais', (f) => usarPreviaComoPadrao(f, estado().valores))).toBeNull();
-    expect(padraoL()).toBe(1000);
   });
 });

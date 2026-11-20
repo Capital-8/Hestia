@@ -1,12 +1,12 @@
-import { avisoFaixaMedida, usarPreviaComoPadrao, type Parametro } from '@hestia/model';
-import { useState, type ReactElement } from 'react';
+import type { Parametro } from '@hestia/model';
+import type { ReactElement } from 'react';
 import { agruparParametros, controlesDeFlex, lerEntrada, rotuloDoValor, valorEfetivo, type TipoControle } from './acoes.ts';
+import { parametrosDaPrevia } from './familiaPrevia.ts';
 import { useFamilia } from './familiaStore.ts';
 
-/** Prévia gerada dos parâmetros da família: cada mudança vai para `valores` (fora do histórico, não salva) e reavalia a resolução. */
+/** Prévia gerada dos parâmetros da família: cada mudança vai para `valores` (fora do histórico, não salva) e reavalia a resolução. L, A e P não entram: são editados em Medidas finais. */
 
 const MEDIDAS = ['L', 'A', 'P'] as const;
-const ehMedida = (id: string): id is (typeof MEDIDAS)[number] => (MEDIDAS as readonly string[]).includes(id);
 
 function ControleFlex({ param, controle }: { param: Parametro; controle: TipoControle }): ReactElement {
   const familia = useFamilia((s) => s.historico.atual);
@@ -20,10 +20,6 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
     const v = lerEntrada(param, texto);
     if (v !== null) setValor(param.id, v);
   };
-  const num = typeof valor === 'number' ? valor : Number(valor);
-  const aviso = ehMedida(param.id) ? avisoFaixaMedida(familia, param.id, num) : null;
-  const marca = aviso === null ? undefined : { borderColor: 'var(--danger, #d33)' };
-  const textoAviso = aviso === null ? null : <div className="fam-aviso-erro" role="alert">{aviso}</div>;
   const botao = <button className="fam-reset" title="Voltar ao valor do tipo (limpa o ajuste)" aria-label={`Limpar ${param.nome}`} onClick={() => limparValor(param.id)}>↺</button>;
 
   if (controle === 'slider') {
@@ -31,10 +27,9 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
       <div className="fam-ctl">
         <div className="fam-slider"><label htmlFor={id}>{param.nome}</label>
           <input id={id} type="range" min={param.min} max={param.max} step={param.passo ?? 1} value={Number(valor)} onChange={(e) => setValor(param.id, Number(e.target.value))} />
-          <output style={marca}>{String(valor)}</output>
+          <output>{String(valor)}</output>
         </div>
         {botao}
-        {textoAviso}
       </div>
     );
   }
@@ -64,10 +59,9 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
     return (
       <div className="fam-ctl">
         <div className="fam-row"><label htmlFor={id}>{param.nome}</label>
-          <input id={id} className="fam-f" type="number" min={param.min} max={param.max} step={param.passo ?? (param.tipo === 'inteiro' ? 1 : 'any')} value={Number(valor)} style={marca} onChange={(e) => entrada(e.target.value)} />
+          <input id={id} className="fam-f" type="number" min={param.min} max={param.max} step={param.passo ?? (param.tipo === 'inteiro' ? 1 : 'any')} value={Number(valor)} onChange={(e) => entrada(e.target.value)} />
         </div>
         {botao}
-        {textoAviso}
       </div>
     );
   }
@@ -81,38 +75,34 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   );
 }
 
-export function Flexionar(): ReactElement {
+export function Flexionar(): ReactElement | null {
   const familia = useFamilia((s) => s.historico.atual);
-  const valores = useFamilia((s) => s.valores);
-  const executar = useFamilia((s) => s.executar);
-  const limparValor = useFamilia((s) => s.limparValor);
-  const [erro, setErro] = useState<string | null>(null);
-  const difere = MEDIDAS.some((id) => {
-    const v = valores[id];
-    const p = familia.parametros.find((x) => x.id === id);
-    return typeof v === 'number' && p !== undefined && v !== p.padrao;
-  });
-  const usar = (): void => {
-    const motivo = executar('Medidas finais', (f) => usarPreviaComoPadrao(f, valores));
-    setErro(motivo);
-    if (motivo === null) for (const id of MEDIDAS) limparValor(id);
-  };
-  const controles = controlesDeFlex(familia);
+  const editaveis = new Set(parametrosDaPrevia(familia));
+  const controles = controlesDeFlex(familia).filter((c) => editaveis.has(c.param.id));
+  if (controles.length === 0) return null;
   const grupos = agruparParametros(controles.map((c) => c.param));
   const porId = new Map(controles.map((c) => [c.param.id, c.controle]));
+  const medidas = MEDIDAS.map((id) => familia.parametros.find((p) => p.id === id)).filter((p): p is Parametro => p !== undefined);
   return (
-    <div className="fam-grp"><div className="fam-gh">Prévia (não salva)</div>
+    <div className="fam-grp"><div className="fam-gh">Prévia</div>
       <div className="fam-hint">Valores de teste: não vão para o projeto</div>
-      {grupos.length === 0
-        ? <div className="fam-hint">Esta família não tem parâmetros livres para flexionar.</div>
-        : grupos.map((g) => (
-          <div key={g.grupo}>
-            <div className="fam-gh">{g.grupo}</div>
-            {g.params.map((p) => <ControleFlex key={p.id} param={p} controle={porId.get(p.id)!} />)}
-          </div>
-        ))}
-      <button type="button" className="fam-bt" disabled={!difere} onClick={usar}>Usar estas medidas como padrão</button>
-      {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+      {medidas.length > 0 && (
+        <div>
+          <div className="fam-gh">Dimensões</div>
+          {medidas.map((p) => (
+            <div key={p.id} className="fam-ctl">
+              <div className="fam-row"><span>{p.nome} (mm)</span><output>{String(p.padrao)}</output></div>
+              <div className="fam-hint">edite em Medidas finais</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {grupos.map((g) => (
+        <div key={g.grupo}>
+          <div className="fam-gh">{g.grupo}</div>
+          {g.params.map((p) => <ControleFlex key={p.id} param={p} controle={porId.get(p.id)!} />)}
+        </div>
+      ))}
       <div className="fam-hint">Cada movimento reavalia as fórmulas e valida: peça fora da caixa, dimensão ≤ 0, atravessamento.</div>
     </div>
   );
