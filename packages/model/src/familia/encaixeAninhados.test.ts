@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { transladar, type CaixaMm } from './alinharAninhados.ts';
 import {
   LIMIAR_ENCAIXE_MM,
-  encaixarNoVizinho,
+  encaixarAninhado,
   normalizarRotacao90,
   rotacionarCaixa90,
 } from './encaixeAninhados.ts';
@@ -20,53 +20,53 @@ function expectSemMenosZero(v: readonly number[]): void {
   for (const n of v) expect(Object.is(n, -0)).toBe(false);
 }
 
-describe('encaixarNoVizinho', () => {
+describe('encaixarAninhado', () => {
   it('1. encosta em x a 15 mm e alinha y e z', () => {
-    const r = encaixarNoVizinho(mover('M', [415, 0, 0], [815, 500, 700]), [N]);
+    const r = encaixarAninhado(mover('M', [415, 0, 0], [815, 500, 700]), [N]);
     expect(r.delta).toEqual([-15, 0, 0]);
     expect(r.guias).toContainEqual({ eixo: 'x', tipo: 'encosta', posicao: 400, vizinhoId: 'N' });
   });
 
   it('2. folga de 25 mm (acima do limiar) não encosta', () => {
-    const r = encaixarNoVizinho(mover('M', [425, 0, 0], [825, 500, 700]), [N]);
+    const r = encaixarAninhado(mover('M', [425, 0, 0], [825, 500, 700]), [N]);
     expect(r.delta).toEqual([0, 0, 0]);
     expect(r.guias.some((g) => g.tipo === 'encosta')).toBe(false);
   });
 
   it('3. encosta em x e alinha y pelas duas arestas', () => {
-    const r = encaixarNoVizinho(mover('M', [405, 7, 0], [805, 507, 700]), [N]);
+    const r = encaixarAninhado(mover('M', [405, 7, 0], [805, 507, 700]), [N]);
     expect(r.delta).toEqual([-5, -7, 0]);
   });
 
   it('4. sem sobreposição em y não encosta nem alinha', () => {
-    const r = encaixarNoVizinho(mover('M', [405, 600, 0], [805, 1100, 700]), [N]);
+    const r = encaixarAninhado(mover('M', [405, 600, 0], [805, 1100, 700]), [N]);
     expect(r.delta).toEqual([0, 0, 0]);
     expect(r.guias).toEqual([]);
   });
 
   it('5. encosta em y pela frente (+15) e alinha x e z', () => {
-    const r = encaixarNoVizinho(mover('M', [0, -515, 0], [400, -15, 700]), [N]);
+    const r = encaixarAninhado(mover('M', [0, -515, 0], [400, -15, 700]), [N]);
     expect(r.delta).toEqual([0, 15, 0]);
     expect(r.guias).toContainEqual({ eixo: 'y', tipo: 'encosta', posicao: 0, vizinhoId: 'N' });
   });
 
   it('6. encosta em z por cima (-12)', () => {
-    const r = encaixarNoVizinho(mover('M', [0, 0, 712], [400, 500, 1412]), [N]);
+    const r = encaixarAninhado(mover('M', [0, 0, 712], [400, 500, 1412]), [N]);
     expect(r.delta).toEqual([0, 0, -12]);
   });
 
   it('7. com dois vizinhos, o que está fora do limiar é ignorado', () => {
-    const r1 = encaixarNoVizinho(mover('M', [415, 0, 0], [815, 500, 700]), [N, N2]);
+    const r1 = encaixarAninhado(mover('M', [415, 0, 0], [815, 500, 700]), [N, N2]);
     expect(r1.delta).toEqual([-15, 0, 0]);
     expect(r1.guias.find((g) => g.eixo === 'x')).toEqual({ eixo: 'x', tipo: 'encosta', posicao: 400, vizinhoId: 'N' });
 
-    const r2 = encaixarNoVizinho(mover('M', [590, 0, 0], [990, 500, 700]), [N, N2]);
+    const r2 = encaixarAninhado(mover('M', [590, 0, 0], [990, 500, 700]), [N, N2]);
     expect(r2.delta).toEqual([10, 0, 0]);
     expect(r2.guias).toContainEqual({ eixo: 'x', tipo: 'encosta', posicao: 1000, vizinhoId: 'N2' });
   });
 
   it('8. vence o menor |delta| entre vizinhos', () => {
-    const r = encaixarNoVizinho(mover('M', [407, 0, 0], [807, 500, 700]), [N, N3]);
+    const r = encaixarAninhado(mover('M', [407, 0, 0], [807, 500, 700]), [N, N3]);
     expect(r.delta).toEqual([3, 0, 0]);
     expect(r.guias).toContainEqual({ eixo: 'x', tipo: 'encosta', posicao: 810, vizinhoId: 'N3' });
   });
@@ -79,33 +79,33 @@ describe('encaixarNoVizinho', () => {
       mover('M', [0, 0, 712], [400, 500, 1412]),
     ];
     for (const m of casos) {
-      const r1 = encaixarNoVizinho(m, [N]);
-      const r2 = encaixarNoVizinho(transladar(m, r1.delta), [N]);
+      const r1 = encaixarAninhado(m, [N]);
+      const r2 = encaixarAninhado(transladar(m, r1.delta), [N]);
       expect(r2.delta).toEqual([0, 0, 0]);
     }
   });
 
   it('10. o vizinho com o mesmo id é ignorado; lista vazia dá zero', () => {
-    const r1 = encaixarNoVizinho(N, [N]);
+    const r1 = encaixarAninhado(N, [N]);
     expect(r1.delta).toEqual([0, 0, 0]);
     expect(r1.guias).toEqual([]);
-    const r2 = encaixarNoVizinho(mover('M', [415, 0, 0], [815, 500, 700]), []);
+    const r2 = encaixarAninhado(mover('M', [415, 0, 0], [815, 500, 700]), []);
     expect(r2).toEqual({ delta: [0, 0, 0], guias: [] });
   });
 
   it('11. limiar custom, limiar inválido e caixa inválida', () => {
     const m = mover('M', [425, 0, 0], [825, 500, 700]);
-    expect(encaixarNoVizinho(m, [N], 30).delta).toEqual([-25, 0, 0]);
+    expect(encaixarAninhado(m, [N], 30).delta).toEqual([-25, 0, 0]);
     expect(LIMIAR_ENCAIXE_MM).toBe(20);
-    expect(() => encaixarNoVizinho(m, [N], -1)).toThrow('limiar inválido');
-    expect(() => encaixarNoVizinho(m, [N], Number.NaN)).toThrow('limiar inválido');
-    expect(() => encaixarNoVizinho(mover('M', [900, 0, 0], [800, 500, 700]), [N])).toThrow('caixa inválida');
-    expect(() => encaixarNoVizinho(mover('M', [Number.NaN, 0, 0], [800, 500, 700]), [N])).toThrow('caixa inválida');
+    expect(() => encaixarAninhado(m, [N], -1)).toThrow('limiar inválido');
+    expect(() => encaixarAninhado(m, [N], Number.NaN)).toThrow('limiar inválido');
+    expect(() => encaixarAninhado(mover('M', [900, 0, 0], [800, 500, 700]), [N])).toThrow('caixa inválida');
+    expect(() => encaixarAninhado(mover('M', [Number.NaN, 0, 0], [800, 500, 700]), [N])).toThrow('caixa inválida');
   });
 
   it('nunca devolve -0', () => {
     // Já encostado: a folga é 0 e o delta não pode sair como -0.
-    const r = encaixarNoVizinho(mover('M', [400, 0, 0], [800, 500, 700]), [N]);
+    const r = encaixarAninhado(mover('M', [400, 0, 0], [800, 500, 700]), [N]);
     expect(r.delta).toEqual([0, 0, 0]);
     expectSemMenosZero(r.delta);
   });

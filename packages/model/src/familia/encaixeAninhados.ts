@@ -130,7 +130,7 @@ function escolherCandidato(cs: readonly Candidato[]): Candidato | undefined {
  * vizinho com o mesmo id do móvel é ignorado. Devolve o deslocamento do eixo (0 se não há candidato) e uma guia por
  * eixo com candidato escolhido.
  */
-export function encaixarNoVizinho(
+export function encaixarAninhado(
   movel: CaixaMm,
   vizinhos: readonly CaixaMm[],
   limiar: number = LIMIAR_ENCAIXE_MM,
