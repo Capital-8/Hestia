@@ -1,6 +1,6 @@
-import { configDePes } from './caixariaPes.ts';
-import type { Peca } from './tipos.ts';
-import type { Caixaria } from './tiposCaixaria.ts';
+import { configDePes, expressaoQuantidadePes } from './caixariaPes.ts';
+import type { Ferragem, Peca } from './tipos.ts';
+import type { Caixaria, RodapeCaixa } from './tiposCaixaria.ts';
 
 /*
  * Geometria dos pés do módulo (ficha M-C1b). Três peças `cx_pe_*` com `repetir` e posição em fórmula, que dependem de L, P
@@ -8,6 +8,7 @@ import type { Caixaria } from './tiposCaixaria.ts';
  * Dentro de cada peça: `i` ímpar cai na linha da frente (y = afastamento) ou na coluna esquerda (x = afastamento), `i` par no
  * fundo ou na direita; a estação é `floor((i + 1) / 2)`, e `n / 2` é o número de estações (nx ou nz).
  * Material: `mat_aluminio`, material do projeto (não é chapa): a peça fica sem `chapa`, então não entra no plano de corte.
+ * O tipo `roldana` usa a mesma geometria e quantidade dos pés (ficha M-C2b); só a ferragem muda (`ferragemDePes`).
  * Limite: `repetir` vale até LIMITES.repeticao (64) por peça, ou seja, até 32 estações em cada direção.
  */
 
@@ -17,9 +18,14 @@ export const MATERIAL_PE = 'mat_aluminio';
 /** Número em forma de fórmula (sem notação científica). */
 const txt = (n: number): string => String(Math.round(n * 1e6) / 1e6);
 
-/** Peças `cx_pe_*` do rodapé `pes` (vazio para os demais tipos ou altura zero). */
+/** Rodapé com pés (`pes` ou `roldana`) de altura positiva. */
+export function temPes(rodape: RodapeCaixa): boolean {
+  return (rodape.tipo === 'pes' || rodape.tipo === 'roldana') && rodape.altura > 0;
+}
+
+/** Peças `cx_pe_*` do rodapé `pes` ou `roldana` (vazio para os demais tipos ou altura zero). */
 export function compilarPes(cx: Caixaria): Peca[] {
-  if (cx.rodape.tipo !== 'pes' || !(cx.rodape.altura > 0)) return [];
+  if (!temPes(cx.rodape)) return [];
   const cfg = configDePes(cx.rodape);
   const a = txt(cfg.afastamento);
   const aD = txt(cfg.afastamento + cfg.lado);
@@ -56,4 +62,19 @@ export function compilarPes(cx: Caixaria): Peca[] {
       repetir: `2 * floor(P / ${txt(cfg.passoProfundidade)})`,
     },
   ];
+}
+
+/**
+ * Ferragem dos pés (`cx_fer_pes`), sem id único (quem compila escolhe o id). `codigo` é o id do catálogo de pés: `pesModelo`
+ * quando informado; senão `pe` (pé regulável) ou `pe_roldana_75` (roldana). Quantidade = a regra de `quantidadeDePes`.
+ */
+export function ferragemDePes(cx: Caixaria): Ferragem | null {
+  if (!temPes(cx.rodape)) return null;
+  const roldana = cx.rodape.tipo === 'roldana';
+  return {
+    id: 'cx_fer_pes',
+    nome: roldana ? 'Pé com roldana (rodízio)' : 'Pé regulável',
+    codigo: cx.rodape.pesModelo ?? (roldana ? 'pe_roldana_75' : 'pe'),
+    quantidade: expressaoQuantidadePes(configDePes(cx.rodape)),
+  };
 }
