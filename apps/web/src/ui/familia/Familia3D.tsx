@@ -15,6 +15,7 @@ import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './
 import { acaoDoClique, indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
+import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import './familia3d.css';
 import './familiaCaixaria.css';
 
@@ -311,6 +312,8 @@ export function Familia3D({
   useEffect(() => {
     visualizadorRef.current?.definirCorte(corteEfetivo);
   }, [corteEfetivo]);
+
+  useGizmoAninhado(visualizadorRef, pecas, explodir);
 
   const aoVista = (nome: Vista3D): void => {
     visualizadorRef.current?.vista(nome);
