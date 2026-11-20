@@ -7,6 +7,7 @@ export * from './caixariaPes.ts';
 export * from './caixariaNormalizar.ts';
 export * from './caixariaResolver.ts';
 export * from './medidasFinais.ts';
+export * from './alinharAninhados.ts';
 export * from './expressao.ts';
 export * from './grafo.ts';
 export * from './validar.ts';
