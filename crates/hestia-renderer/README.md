@@ -1,7 +1,8 @@
 # hestia-renderer
 
 Renderizador arquitetônico independente, plugin do Hestia em **processo separado** (protocolo de plugins 1.1,
-`docs/plugins/`). Esta fatia mantém o espelho da cena e valida a conexão; **não desenha ainda**.
+`docs/plugins/`). Mantém o espelho da cena e valida a conexão; desenha um quadro mínimo na CPU (sol, sombra, tonemap) servido em
+`GET /render.png` (mesma porta, com prova do token; `docs/retomada-render-interno-0.2.7.md`).
 
 ```
 cargo run -- --port 47800 --state-file estado.json --control-stdin

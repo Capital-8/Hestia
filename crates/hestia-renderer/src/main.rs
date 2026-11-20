@@ -6,16 +6,19 @@
 //! parte dela.
 
 mod auth;
+mod http;
+mod render;
 mod security;
 mod session;
 mod state;
 
 use auth::{AuthMode, Lockout};
 use security::{Policy, DEFAULT_ORIGINS};
-use session::{run_connection, Cmd, End, Retained};
+use session::{handle_render, run_connection, Cmd, End, Retained};
 use state::State;
 use std::io::{BufRead, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::Arc;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -84,6 +87,21 @@ fn spawn_stdin(tx: mpsc::Sender<Cmd>) {
                 "resync" => Cmd::Resync,
                 "cancel" => Cmd::Cancel(s("target")),
                 "raw" => Cmd::Raw(v["message"].clone()),
+                "render" => {
+                    let o = http::options_from_query(|k| v[k].as_f64().map(|x| x.to_string()).or_else(|| v[k].as_str().map(str::to_owned)));
+                    let out = v["out"].as_str().unwrap_or("quadro.png").to_owned();
+                    let (rtx, rrx) = mpsc::channel::<Result<render::Frame, String>>();
+                    std::thread::spawn(move || match rrx.recv() {
+                        Ok(Ok(f)) => {
+                            let png = render::encode_png(f.width, f.height, &f.rgba);
+                            let ok = std::fs::write(&out, png).is_ok();
+                            event(serde_json::json!({ "event": "rendered", "path": out, "ok": ok, "ms": f.ms as u64, "triangles": f.triangles, "width": f.width, "height": f.height }));
+                        }
+                        Ok(Err(m)) => event(serde_json::json!({ "event": "render_failed", "reason": m })),
+                        Err(_) => {}
+                    });
+                    Cmd::Render(session::RenderJob { opts: o, reply: rtx })
+                }
                 "quit" => Cmd::Quit,
                 _ => continue,
             };
@@ -154,14 +172,37 @@ fn main() {
         }
     };
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
-    listener.set_nonblocking(true).expect("listener não bloqueante");
-    let policy = Policy {
+    let policy = Arc::new(Policy {
         port,
         origins: args.origins.clone(),
         allow_no_origin: args.allow_no_origin,
-    };
+    });
 
     let (tx, rx) = mpsc::channel();
+    // Quem aceita as conexões separa o HTTP de quadros (`/render.png`) do WebSocket do protocolo, na mesma porta.
+    let (conn_tx, conn_rx) = mpsc::channel::<TcpStream>();
+    let ctx = Arc::new(http::HttpCtx {
+        policy: Policy { port, origins: args.origins.clone(), allow_no_origin: args.allow_no_origin },
+        token: mode.token.clone(),
+        jobs: tx.clone(),
+    });
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+            match http::is_websocket(&stream) {
+                Some(true) => {
+                    if conn_tx.send(stream).is_err() {
+                        break;
+                    }
+                }
+                Some(false) => {
+                    let ctx = Arc::clone(&ctx);
+                    std::thread::spawn(move || http::handle(stream, &ctx));
+                }
+                None => {}
+            }
+        }
+    });
     if args.control_stdin {
         spawn_stdin(tx);
     }
@@ -178,17 +219,16 @@ fn main() {
     loop {
         // Fora de uma conexão, `quit` encerra o processo.
         while let Ok(cmd) = rx.try_recv() {
-            if matches!(cmd, Cmd::Quit) {
-                return;
+            match cmd {
+                Cmd::Quit => return,
+                Cmd::Render(job) => handle_render(&state, job),
+                _ => {}
             }
         }
-        let stream = match listener.accept() {
-            Ok((s, _)) => s,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(20));
-                continue;
-            }
-            Err(_) => continue,
+        let stream = match conn_rx.recv_timeout(Duration::from_millis(20)) {
+            Ok(s) => s,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
         };
         // Três falhas seguidas de autenticação: recusa novas conexões por alguns segundos (a porta não responde).
         if lockout.is_locked(std::time::Instant::now()) {

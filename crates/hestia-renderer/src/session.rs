@@ -22,7 +22,26 @@ pub enum Cmd {
     Resync,
     Cancel(String),
     Raw(Value),
+    /// Pedido de um quadro (rota HTTP ou stdin): renderiza o espelho da cena e responde pelo canal.
+    Render(RenderJob),
     Quit,
+}
+
+/// Pedido de quadro e o canal de resposta (quadro pronto ou o motivo de não haver).
+#[derive(Debug)]
+pub struct RenderJob {
+    pub opts: crate::render::Options,
+    pub reply: std::sync::mpsc::Sender<Result<crate::render::Frame, String>>,
+}
+
+/// Renderiza o espelho atual da cena. Sem snapshot do Hestia ainda, devolve o motivo em vez de um quadro vazio.
+pub fn handle_render(state: &State, job: RenderJob) {
+    let result = if !state.scene.has_snapshot {
+        Err("o Hestia ainda não enviou o projeto: conecte e habilite o renderizador em Ferramentas externas".to_owned())
+    } else {
+        Ok(crate::render::render(&state.scene.entities, &state.scene.materials, &state.overrides, state.camera.as_ref(), &job.opts))
+    };
+    let _ = job.reply.send(result);
 }
 
 /// Última sessão conhecida, enviada em `hello.resume` ao reconectar.
@@ -160,6 +179,10 @@ pub fn run_connection(
                 report(state);
                 return End::Quit;
             }
+            if let Cmd::Render(job) = cmd {
+                handle_render(state, job);
+                continue;
+            }
             if let Err(e) = run_cmd(&mut p, cmd) {
                 return finish(state, report, format!("envio: {e}"));
             }
@@ -228,7 +251,7 @@ fn run_cmd(p: &mut Peer, cmd: Cmd) -> Result<(), WsError> {
         }
         Cmd::Cancel(target) => p.send(json!({ "t": "cancel", "target": target })),
         Cmd::Raw(v) => p.send(v),
-        Cmd::Quit => Ok(()),
+        Cmd::Render(_) | Cmd::Quit => Ok(()),
     }
 }
 
