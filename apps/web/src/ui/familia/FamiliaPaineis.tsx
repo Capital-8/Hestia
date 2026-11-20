@@ -14,6 +14,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { familiasParaAninhar, nomeDaFamilia } from './familiaAninhado.ts';
 import { FamiliaCaixariaPainel } from './FamiliaCaixariaPainel.tsx';
+import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
 import { FamiliaCaixariaPecaCtrl } from './FamiliaCaixariaPecaCtrl.tsx';
 import { mm } from './familiaDesenho.ts';
 import { FamiliaFabricacao } from './FamiliaFabricacao.tsx';
@@ -96,6 +97,7 @@ export function NavegadorFamilia(): ReactElement {
           </button>
         </li>
       ))}
+      <FamiliaAlinhar />
       <Li cls="h">▾ Ferragens ({familia.ferragens.length})</Li>
       {familia.ferragens.map((f) => <Li key={f.id} cls="l2">{f.nome}<span className="fam-mut">{f.quantidade}</span></Li>)}
       <Li cls="h">▾ Tipos ({familia.tipos.length})</Li>

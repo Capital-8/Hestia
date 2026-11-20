@@ -19,6 +19,7 @@ import type {
 } from './tiposVisualizador.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
+import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
 
 /*
  * Visualizador 3D da família (three.js). FICHA E3-visual. Não tem teste de unidade (precisa de WebGL): o
@@ -45,8 +46,9 @@ export class VisualizadorFamilia {
   private readonly materiais: Readonly<Record<string, string>>;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
+  private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
   private readonly controles: OrbitControls;
+  private readonly gizmoAninhado: GizmoAninhado;
   private readonly raiz = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
   private readonly geoDisco = new THREE.CylinderGeometry(1, 1, 1, 24);
@@ -86,14 +88,15 @@ export class VisualizadorFamilia {
   constructor(canvas: HTMLCanvasElement, opcoes: OpcoesVisualizador = {}) {
     this.canvas = canvas;
     this.materiais = opcoes.materiais ?? {};
+    this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.localClippingEnabled = true;
     const pixelRatio = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(pixelRatio);
 
-    this.camera.up.set(0, 0, 1);
-    this.controles = new OrbitControls(this.camera, canvas);
+    this.cameraVista.up.set(0, 0, 1);
+    this.controles = new OrbitControls(this.cameraVista, canvas);
     this.controles.enableDamping = false;
     this.controles.addEventListener('change', this.aoMudarControles);
 
@@ -256,6 +259,24 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
+  /** Gizmo de mover do módulo aninhado (só modo mover); `null` oculta. Não inicia arrasto: quem decide é a web. */
+  definirGizmoAninhado(alvo: AlvoComponente3D | null): void { this.gizmoAninhado.definirAlvo(alvo); }
+  /** Id da alça de mover sob o pixel (CSS), ou null. Não altera nada. */
+  pickGizmo(clientX: number, clientY: number): string | null { return this.gizmoAninhado.pick(clientX, clientY); }
+  /** Realça a alça de mover sob o pixel (ou tira o realce). */
+  hoverGizmo(clientX: number, clientY: number): void { this.gizmoAninhado.hover(clientX, clientY); }
+  /** NDC da câmera desta vista para o pixel (CSS). */
+  ndcDoPonteiro(clientX: number, clientY: number): { x: number; y: number } { return this.gizmoAninhado.ndc(clientX, clientY); }
+  camera(): THREE.Camera { return this.cameraVista; }
+  /** Liga/desliga o controle de órbita (desligado durante o arrasto do gizmo). */
+  bloquearOrbita(bloquear: boolean): void { this.controles.enabled = !bloquear; }
+  /** Preview do arrasto: soma `dM` (m) aos meshes de `indices` e ao gizmo. Não grava nada. */
+  transladarGrupoPreview(indices: readonly number[], dM: [number, number, number]): void { this.gizmoAninhado.transladar(indices, dM, (i) => this.visuais[i]?.mesh); }
+  /** Repõe a posição normal (explosão atual) dos meshes e do gizmo. */
+  limparPreview(): void { this.definirExplodir(this.fatorExplosao); this.gizmoAninhado.limparDeslocamento(); }
+  /** Guias do encaixe do arrasto (m) sobre a caixa; `caixa` null ou lista vazia escondem. */
+  definirGuiasEncaixe(guias: readonly GuiaVisual[], caixa: CaixaVisual | null): void { this.gizmoAninhado.definirGuiasEncaixe(guias, caixa); }
+
   definirDetalhe(detalhe: NivelDetalhe3d, portas: boolean): void {
     if (this.destruido) return;
     this.detalhe = detalhe;
@@ -283,11 +304,11 @@ export class VisualizadorFamilia {
     const [x, y, z] = this.esfera.centro;
     const centro = new THREE.Vector3(x, y, z);
     const direcao = DIRECOES_DE_VISTA[nome];
-    const distancia = distanciaDeEnquadramento(this.esfera.raio, this.camera.fov, this.camera.aspect);
-    this.camera.up.set(0, nome === 'planta' ? 1 : 0, nome === 'planta' ? 0 : 1);
-    this.camera.position.copy(centro).addScaledVector(direcao, distancia);
-    this.camera.lookAt(centro);
-    this.camera.updateMatrixWorld();
+    const distancia = distanciaDeEnquadramento(this.esfera.raio, this.cameraVista.fov, this.cameraVista.aspect);
+    this.cameraVista.up.set(0, nome === 'planta' ? 1 : 0, nome === 'planta' ? 0 : 1);
+    this.cameraVista.position.copy(centro).addScaledVector(direcao, distancia);
+    this.cameraVista.lookAt(centro);
+    this.cameraVista.updateMatrixWorld();
     this.controles.target.copy(centro);
     this.controles.update();
     this.agendarDesenho();
@@ -298,8 +319,8 @@ export class VisualizadorFamilia {
     const l = Math.max(1, Math.floor(largura));
     const a = Math.max(1, Math.floor(altura));
     this.renderer.setSize(l, a);
-    this.camera.aspect = l / a;
-    this.camera.updateProjectionMatrix();
+    this.cameraVista.aspect = l / a;
+    this.cameraVista.updateProjectionMatrix();
     this.agendarDesenho();
   }
 
@@ -318,6 +339,7 @@ export class VisualizadorFamilia {
     this.canvas.removeEventListener('pointercancel', this.aoPointerCancel);
     this.controles.removeEventListener('change', this.aoMudarControles);
     this.controles.dispose();
+    this.gizmoAninhado.destruir();
     this.limparPecas();
     this.vaosOverlay.destruir();
     this.raiz.remove(this.vaosOverlay.grupo);
@@ -364,7 +386,7 @@ export class VisualizadorFamilia {
       ((clientX - retangulo.left) / retangulo.width) * 2 - 1,
       -((clientY - retangulo.top) / retangulo.height) * 2 + 1,
     );
-    this.raycaster.setFromCamera(ndc, this.camera);
+    this.raycaster.setFromCamera(ndc, this.cameraVista);
     return true;
   }
 
@@ -394,11 +416,12 @@ export class VisualizadorFamilia {
     this.quadro = requestAnimationFrame(() => {
       this.quadro = null;
       if (this.destruido) return;
-      this.renderer.render(this.cena, this.camera);
+      this.renderer.render(this.cena, this.cameraVista);
     });
   }
 
   private readonly aoMudarControles = (): void => {
+    this.gizmoAninhado.atualizar();
     this.agendarDesenho();
   };
 

@@ -15,6 +15,7 @@ import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './
 import { acaoDoClique, indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
+import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import './familia3d.css';
 import './familiaCaixaria.css';
 
@@ -312,6 +313,8 @@ export function Familia3D({
     visualizadorRef.current?.definirCorte(corteEfetivo);
   }, [corteEfetivo]);
 
+  const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
+
   const aoVista = (nome: Vista3D): void => {
     visualizadorRef.current?.vista(nome);
   };
@@ -333,6 +336,11 @@ export function Familia3D({
             aoCorte={(patch) => useFamilia.setState((s) => ({ corte: { ...s.corte, ...patch } }))}
             limites={limites}
           />
+          {arrastoGizmo !== null && (
+            <div className="fam3d-badge" role="status" aria-live="polite">
+              <span className="fam3d-badge-medida">{arrastoGizmo}</span>
+            </div>
+          )}
           {hoverVao !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">
               <span className="fam3d-badge-modo">{ROTULO_MODO_3D[modo3d]}</span>

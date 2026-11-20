@@ -25,3 +25,65 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+/* Bloco Alinhar e distribuir (FamiliaAlinhar.tsx, D2b). */
+
+.fam-alinhar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0 6px;
+}
+
+.fam-alinhar-titulo {
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.fam-alinhar-linha {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fam-alinhar-eixo {
+  width: 28px;
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.fam-alinhar-btn {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 11px;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--ribbon);
+  color: var(--fg-soft);
+  cursor: pointer;
+}
+
+.fam-alinhar-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.fam-alinhar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.fam-alinhar-select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 11px;
+}
+
+.fam-alinhar-erro {
+  margin: 0;
+  font-size: 11px;
+  color: var(--danger);
+}
