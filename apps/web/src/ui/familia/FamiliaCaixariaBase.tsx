@@ -1,5 +1,7 @@
 import {
   alterarEstruturaCaixaria,
+  alturaPermitidaDoPe,
+  cargaTotalKg,
   configDePes,
   definirTampoCaixaria,
   definirTamponamentosCaixaria,
@@ -15,7 +17,7 @@ import {
 } from '@hestia/model';
 import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useState, type ReactElement } from 'react';
-import { avisoAlturaPes, contagemDePes } from './familiaBasePes.ts';
+import { avisoAlturaPes, comprimentoDaSapata, contagemDePes, itensDePesDoCatalogo, resumoDoPe } from './familiaBasePes.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 
@@ -25,7 +27,12 @@ export const ESTRUTURAS: Array<[EstruturaCaixa, string]> = [
   ['sem_topo', 'Sem topo (travessas)'],
   ['aberta', 'Aberta'],
 ];
-export const RODAPES: Array<[RodapeCaixa['tipo'], string]> = [['nenhum', 'Nenhum'], ['recuado', 'Recuado'], ['pes', 'Pés']];
+export const RODAPES: Array<[RodapeCaixa['tipo'], string]> = [
+  ['nenhum', 'Nenhum'], ['recuado', 'Recuado'], ['pes', 'Pés'], ['sapata', 'Sapata (peça única de MDF)'], ['roldana', 'Pé com roldana (rodízio)'],
+];
+/** Altura (mm) gravada ao escolher o rodapé com altura 0 (ou sem altura): padrões de cada tipo. */
+const ALTURA_INICIAL_RODAPE: Record<RodapeCaixa['tipo'], number> = { nenhum: 0, recuado: 100, pes: 120, sapata: 100, roldana: 75 };
+const SENTIDOS_SAPATA: Array<[NonNullable<RodapeCaixa['sapataSentido']>, string]> = [['largura', 'Largura'], ['profundidade', 'Profundidade']];
 export const FUNDOS: Array<[FundoCaixa['tipo'], string]> = [['encaixado', 'Encaixado'], ['pregado', 'Pregado'], ['espesso', 'Espesso'], ['nenhum', 'Nenhum']];
 export const ESTILOS_PORTA: Array<[EstiloPorta, string]> = [['giro_1', '1 folha'], ['giro_2', '2 folhas'], ['basculante', 'Basculante'], ['correr', 'Correr']];
 export const MONTAGENS_FRENTE: Array<[MontagemFrente, string]> = [['sobreposta', 'Sobreposta'], ['embutida', 'Embutida']];
@@ -72,14 +79,48 @@ function CampoPes({ id, rotulo, valor, montar, aviso }: {
   );
 }
 
-/** Campos da base com rodape `pes`: altura, afastamento, passos e lado do pé, com os valores efetivos (padrão quando o campo falta). */
+/** Seletor do modelo de pé do catálogo (`pesModelo`), com faixa, carga e aviso de medidas ilustrativas do item escolhido. */
+function SeletorModeloPe({ rodape, tipo, quantidade }: { rodape: RodapeCaixa; tipo: 'pes' | 'roldana'; quantidade: number }): ReactElement {
+  const catalogo = useFamilia((s) => s.catalogo);
+  const itens = itensDePesDoCatalogo(catalogo, tipo);
+  const atual = rodape.pesModelo;
+  const item = atual === undefined ? undefined : itens.find((it) => it.id === atual);
+  const opcoes: Array<[string, string]> = [
+    ['', 'Padrão'],
+    ...itens.map((it): [string, string] => [it.id, `${it.nome}${it.ilustrativo ? ' (medidas ilustrativas)' : ''}`]),
+  ];
+  if (atual !== undefined && item === undefined) opcoes.push([atual, atual]);
+  const escolher = (id: string): void => {
+    const escolhido = itens.find((it) => it.id === id);
+    executarPeca('Alterar modelo do pé', (f) => {
+      if (escolhido === undefined) return alterarEstruturaCaixaria(f, { rodape: { pesModelo: undefined } });
+      const alturaAtual = f.caixaria?.rodape.altura ?? 0;
+      return alterarEstruturaCaixaria(f, { rodape: { pesModelo: escolhido.id, altura: alturaPermitidaDoPe(escolhido, alturaAtual) } });
+    });
+  };
+  const resumo = item === undefined ? null : resumoDoPe(item, quantidade);
+  const carga = item === undefined ? null : cargaTotalKg(item, quantidade);
+  return (
+    <>
+      <LinhaSelect id="cx-pes-modelo" rotulo="Modelo do pé (catálogo)" valor={atual ?? ''} opcoes={opcoes} onChange={escolher} />
+      {resumo !== null && <div className="fam-hint">{resumo}</div>}
+      {carga !== null && <div className="fam-hint">Carga total estimada: {carga} kg</div>}
+      {item?.ilustrativo && <div className="fam-msg aviso" role="status">medidas ilustrativas: confirme com o fornecedor</div>}
+    </>
+  );
+}
+
+/** Campos da base com rodape `pes` ou `roldana`: modelo do catálogo, altura, afastamento, passos e lado do pé, com os valores efetivos (padrão quando o campo falta). */
 function BlocoPes({ rodape }: { rodape: RodapeCaixa }): ReactElement {
   const familia = useFamilia((s) => s.historico.atual);
   const cfg = configDePes(rodape);
+  const tipo = rodape.tipo === 'roldana' ? 'roldana' : 'pes';
+  const quantidade = contagemDePes(familia);
   return (
     <>
-      <CampoPes id="cx-pes-altura" rotulo="Altura dos pés (mm)" valor={rodape.altura} aviso={avisoAlturaPes(rodape.altura)}
-        montar={(altura) => ({ altura })} />
+      <SeletorModeloPe rodape={rodape} tipo={tipo} quantidade={quantidade} />
+      <CampoPes id="cx-pes-altura" rotulo="Altura dos pés (mm)" valor={rodape.altura}
+        aviso={tipo === 'pes' ? avisoAlturaPes(rodape.altura) : null} montar={(altura) => ({ altura })} />
       <CampoPes id="cx-pes-afast" rotulo="Afastamento das bordas (mm)" valor={cfg.afastamento}
         montar={(pesAfastamento) => ({ pesAfastamento })} />
       <CampoPes id="cx-pes-passo-l" rotulo="Passo na largura (mm)" valor={cfg.passoLargura}
@@ -88,7 +129,22 @@ function BlocoPes({ rodape }: { rodape: RodapeCaixa }): ReactElement {
         montar={(pesPassoProfundidade) => ({ pesPassoProfundidade })} />
       <CampoPes id="cx-pes-lado" rotulo="Lado do pé (mm)" valor={cfg.lado}
         montar={(pesLado) => ({ pesLado })} />
-      <div className="fam-hint">Pés: {contagemDePes(familia)}</div>
+      <div className="fam-hint">Pés: {quantidade}</div>
+    </>
+  );
+}
+
+/** Campos da base com rodape `sapata`: sentido, altura e recuo, com o comprimento resultante pela medida padrão. */
+function BlocoSapata({ rodape }: { rodape: RodapeCaixa }): ReactElement {
+  const familia = useFamilia((s) => s.historico.atual);
+  const comprimento = comprimentoDaSapata(familia);
+  return (
+    <>
+      <LinhaSelect id="cx-sapata-sentido" rotulo="Sentido da sapata" valor={rodape.sapataSentido ?? 'largura'} opcoes={SENTIDOS_SAPATA}
+        onChange={(sapataSentido) => executarPeca('Alterar sentido da sapata', (f) => alterarEstruturaCaixaria(f, { rodape: { sapataSentido } }))} />
+      <CampoPes id="cx-sapata-altura" rotulo="Altura da sapata (mm)" valor={rodape.altura} montar={(altura) => ({ altura })} />
+      <CampoPes id="cx-sapata-rec" rotulo="Recuo da sapata (mm)" valor={rodape.recuo} montar={(recuo) => ({ recuo })} />
+      {comprimento !== null && <div className="fam-hint">Comprimento da sapata: {comprimento} mm</div>}
     </>
   );
 }
@@ -172,9 +228,15 @@ export function SecaoCaixariaBase({ cx }: { cx: Caixaria }): ReactElement {
       <div id="fam-base-painel" tabIndex={-1}>
         <LinhaSelect id="cx-rodape-tipo" rotulo="Rodapé" valor={cx.rodape.tipo} opcoes={RODAPES}
           onChange={(tipo) => executarPeca('Alterar rodapé', (f) => alterarEstruturaCaixaria(f, {
-            rodape: { tipo, altura: tipo === 'nenhum' ? cx.rodape.altura : (cx.rodape.altura > 0 ? cx.rodape.altura : (tipo === 'pes' ? 120 : 100)), recuo: tipo === 'recuado' ? (cx.rodape.recuo > 0 ? cx.rodape.recuo : 50) : cx.rodape.recuo },
+            rodape: {
+              tipo,
+              altura: tipo === 'nenhum' ? cx.rodape.altura : (cx.rodape.altura > 0 ? cx.rodape.altura : ALTURA_INICIAL_RODAPE[tipo]),
+              recuo: tipo === 'recuado' ? (cx.rodape.recuo > 0 ? cx.rodape.recuo : 50) : cx.rodape.recuo,
+              pesModelo: undefined, // o modelo de pé é de um tipo só (pés ou roldana): ao trocar o rodapé, volta ao Padrão
+            },
           }))} />
-        {cx.rodape.tipo === 'pes' && <BlocoPes rodape={cx.rodape} />}
+        {(cx.rodape.tipo === 'pes' || cx.rodape.tipo === 'roldana') && <BlocoPes rodape={cx.rodape} />}
+        {cx.rodape.tipo === 'sapata' && <BlocoSapata rodape={cx.rodape} />}
         {cx.rodape.tipo === 'recuado' && (
           <>
             <LinhaNumero id="cx-rodape-alt" rotulo="Altura rodapé (mm)" valor={cx.rodape.altura} min={10} step={5}
