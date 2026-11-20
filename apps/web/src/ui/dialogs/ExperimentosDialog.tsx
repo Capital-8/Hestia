@@ -12,6 +12,7 @@ import {
   type MedicaoOperacoes,
 } from '@hestia/geom';
 import { gravarCollabExperimental, useCollabExperimental } from '../../editor/preferenciasCollab.ts';
+import { gravarRenderExterno, useRenderExterno } from '../../editor/preferenciasRenderExterno.ts';
 import { gravarModoSombra, lerModoSombra } from '../../editor/preferenciasKernel.ts';
 import { fmtNum, useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
@@ -105,6 +106,7 @@ export function ExperimentosDialog(): ReactElement {
   const [sombraSalva, setSombraSalva] = useState(lerModoSombra);
   const [diag, setDiag] = useState<DiagnosticoDespacho | null>(diagnosticoDespacho);
   const collabAtivo = useCollabExperimental((s) => s.ativo);
+  const renderExterno = useRenderExterno((s) => s.ativo);
   // As fatias A e B estão sempre ligadas em produção (`configDoDespacho`): o modo sombra vale sempre que o usuário o liga.
   const sombra = sombraSalva;
 
@@ -153,6 +155,16 @@ export function ExperimentosDialog(): ReactElement {
               checked={collabAtivo}
               onChange={(e) => gravarCollabExperimental(e.target.checked)}
             />
+          </div>
+        </div>
+      </div>
+      <div className="hint" style={{ marginBottom: 10 }}>
+        <strong>{t('rx_pref_titulo')}</strong>
+        <p>{t('rx_pref_dica')}</p>
+        <div className="prow">
+          <label htmlFor="exp-render-externo">{t('rx_pref_toggle')}</label>
+          <div>
+            <input id="exp-render-externo" type="checkbox" checked={renderExterno} onChange={(e) => gravarRenderExterno(e.target.checked)} />
           </div>
         </div>
       </div>

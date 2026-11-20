@@ -6,6 +6,7 @@ import { pluginHost } from '../../plugins/appPorts.ts';
 import { gravarToken, lerToken, mensagemDeCausa, tokenNoCofreDoSistema } from '../../plugins/pluginTokens.ts';
 import { capabilityLabel, stateHelp, stateLabel } from '../../plugins/pluginLabels.ts';
 import { Dialog } from './Dialog.tsx';
+import { QuadroRenderExterno } from './QuadroRenderExterno.tsx';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
@@ -79,6 +80,8 @@ function Card({ p, lang }: { p: PluginView; lang: string }): ReactElement {
           {live && p.pending.length > 0 ? <div className="hint">{tx('O plugin pediu e ainda não tem:', 'Requested but not granted:')} {p.pending.map((c) => capabilityLabel(c, lang)).join('; ')}</div> : null}
         </fieldset>
       ) : null}
+
+      {live ? <QuadroRenderExterno p={p} /> : null}
 
       {live ? (
         <div role="group" aria-label={tx('Câmera', 'Camera')} style={{ margin: '8px 0' }}>

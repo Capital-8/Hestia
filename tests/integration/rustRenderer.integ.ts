@@ -9,6 +9,7 @@
  * Nada aqui usa o transporte em memória. A geometria dos elementos é SINTÉTICA (caixas derivadas das paredes reais do
  * projeto): a extração da cena 3D do app não roda em Node; ver docs/plugins/06-validacao-processo-rust.md.
  */
+import { createHmac } from 'node:crypto';
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import net from 'node:net';
@@ -85,7 +86,7 @@ class Renderer {
     return until(what, () => { const s = this.state(); return pred(s) ? s : false; }, ms);
   }
   async kill(): Promise<void> {
-    if (this.proc.exitCode !== null) return;
+    if (this.proc.exitCode !== null || this.proc.signalCode !== null) return;
     const done = new Promise<void>((r) => this.proc.once('exit', () => r()));
     this.proc.kill();
     await done;
@@ -499,6 +500,56 @@ describe('pareamento por token (processo Rust real, protocolo 1.1)', () => {
     await until('conectado depois do bloqueio', () => ok.get('renderer-rust')!.state === 'connected', 15000);
     expect((await r.waitState('autenticado', (x) => x.authenticated)).snapshots).toBeGreaterThanOrEqual(0);
     ok.dispose();
+    await r.kill();
+  });
+});
+
+describe('quadro do renderizador (rota HTTP /render.png, processo Rust real)', () => {
+  const proof = (token: string, ts = Date.now()): string => `${ts}.${createHmac('sha256', token).update(`hestia-render|${ts}`).digest('hex')}`;
+  const start = async (): Promise<{ r: Renderer; token: string; url: string }> => {
+    const file = path.join(tmp, `token-quadro-${procs.length}-${Date.now()}`);
+    const port = await freePort();
+    const r = await new Renderer(tmp, port, ['--token-file', file, '--allow-no-origin']).start();
+    procs.push(r);
+    return { r, token: readFileSync(file, 'utf8').trim(), url: `http://127.0.0.1:${port}` };
+  };
+
+  it('sem projeto no espelho: 409 com o motivo; sem prova do token ou com prova errada: 401', async () => {
+    const { r, token, url } = await start();
+    expect((await fetch(`${url}/render.png?width=64&height=64`)).status).toBe(401);
+    expect((await fetch(`${url}/render.png?width=64&height=64`, { headers: { 'X-Hestia-Proof': proof('f'.repeat(64)) } })).status).toBe(401);
+    expect((await fetch(`${url}/render.png?width=64&height=64`, { headers: { 'X-Hestia-Proof': proof(token, Date.now() - 120_000) } })).status).toBe(401);
+    const sem = await fetch(`${url}/render.png?width=64&height=64`, { headers: { 'X-Hestia-Proof': proof(token) } });
+    expect(sem.status).toBe(409);
+    expect(((await sem.json()) as { error: { code: string } }).error.code).toBe('no_scene');
+    expect((await fetch(`${url}/health`)).status).toBe(200);
+    await r.kill();
+  });
+
+  it('com o projeto pareado: devolve um PNG do tamanho pedido com os triângulos das paredes; a pasta de estado continua sendo só texto', async () => {
+    const { r, token, url } = await start();
+    const store = new ProjectStore(createEmptyProject('pt'));
+    const typeId = store.project.defaults.wallTypeId;
+    store.exec({ type: 'addWall', wall: makeWall({ id: 'w_q1', typeId, levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 5, y: 0 } }) });
+    store.exec({ type: 'addWall', wall: makeWall({ id: 'w_q2', typeId, levelId: 'lv_0', a: { x: 5, y: 0 }, b: { x: 5, y: 4 } }) });
+    const host = makeHost(makeHestia(store).ports, r.port, { policy: 'required', token });
+    hosts.push(host);
+    host.enable('renderer-rust', RENDERER_CAPABILITIES);
+    await r.waitState('snapshot', (x) => x.snapshots === 1);
+    const res = await fetch(`${url}/render.png?width=96&height=64`, { headers: { 'X-Hestia-Proof': proof(token) } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/png');
+    expect(Number(res.headers.get('x-hestia-triangles'))).toBe(24); // duas paredes, 12 triângulos cada
+    const png = Buffer.from(await res.arrayBuffer());
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([96, 64]);
+    // O canal de controle por stdin grava o quadro em arquivo.
+    const out = path.join(tmp, `quadro-${Date.now()}.png`);
+    r.cmd({ cmd: 'render', width: 80, height: 64, out });
+    const ev = await until('quadro gravado', () => r.events.find((e) => e.event === 'rendered'));
+    expect(ev).toMatchObject({ ok: true, width: 80, height: 64, triangles: 24 });
+    expect(statSync(out).size).toBeGreaterThan(80 * 64 * 4);
+    host.dispose();
     await r.kill();
   });
 });
