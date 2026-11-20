@@ -52,7 +52,8 @@ pub fn confere(token: &str, rotulo: &str, nonce_plugin: &str, nonce_host: &str, 
     mac(token, rotulo, nonce_plugin, nonce_host).verify_slice(&bytes).is_ok()
 }
 
-/// HMAC-SHA256 em hexadecimal minúsculo de uma mensagem (usado pela prova da rota HTTP de quadros).
+/// HMAC-SHA256 em hexadecimal minúsculo de uma mensagem (gera a prova da rota HTTP de quadros; usado nos testes).
+#[cfg(test)]
 pub fn hmac_hex(token: &str, msg: &str) -> String {
     let mut m = HmacSha256::new_from_slice(token.trim().as_bytes()).expect("HMAC aceita chave de qualquer tamanho");
     m.update(msg.as_bytes());
@@ -61,7 +62,7 @@ pub fn hmac_hex(token: &str, msg: &str) -> String {
 
 /// Confere o HMAC em hexadecimal em tempo constante.
 pub fn hmac_hex_confere(token: &str, msg: &str, hex: &str) -> bool {
-    if hex.len() % 2 != 0 || !hex.is_ascii() {
+    if !hex.len().is_multiple_of(2) || !hex.is_ascii() {
         return false;
     }
     let Ok(bytes) = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16)).collect::<Result<Vec<u8>, _>>() else { return false };
