@@ -18,7 +18,8 @@ import type { Caixaria } from './tiposCaixaria.ts';
  *
  * Porta de folha única: uma peça `cx_frente_<id>`, folga de 2 mm em volta; a dobradiça fica no lado `abre`.
  * Porta de giro duplo (`folhas` 2): duas peças `cx_frente_<id>_1` e `_2`, metade da largura útil menos 1 mm no centro.
- * Porta de correr: `folhas` peças `cx_frente_<id>_<k>` em planos alternados (y = -esp e y = -2·esp).
+ * Porta de correr: `folhas` peças `cx_frente_<id>_<k>` em planos alternados (y = -esp e y = -2·esp), todas DENTRO da luz
+ * útil U (área − 2 folgas). Cada folha tem F = (U + (N − 1) × 15) / N; passo entre origens = F − 15; a última termina em U.
  * Gavetas: `quantidade` peças `cx_frente_<id>_<k>` (padrão 3), folga de 3 mm entre frentes e nas bordas.
  * Ferragens das portas (`cx_fer_*`): dobradiça por folha (tipo pela vizinhança e quantidade pela altura), puxador por
  * folha e kit de correr. Gavetas não têm ferragem. Sem `cx.frentes`, nada é gerado e a família não muda.
@@ -30,8 +31,8 @@ const FOLGA_GAVETA = 3;
 const GAVETAS_PADRAO = 3;
 /** Folga central entre as duas folhas do giro duplo (mm). */
 const FOLGA_CENTRAL_GIRO = 1;
-/** Sobra de cada folha de correr sobre o passo (mm). */
-const FOLHA_CORRER_SOBRA = 15;
+/** Sobreposição (mm) entre folhas de correr vizinhas: é o trilho onde elas correm. */
+const SOBREPOSICAO_CORRER = 15;
 
 const FITA4 = { n: FITA_CAIXARIA, s: FITA_CAIXARIA, l: FITA_CAIXARIA, o: FITA_CAIXARIA };
 
@@ -145,8 +146,9 @@ function compilarPorta(
   const folhas = frente.folhas ?? 1;
 
   if (frente.correr === true) {
-    const passo = scaleAfim(util, 1 / folhas);
-    const w = texto(addAfim(passo, afim(0, 0, FOLHA_CORRER_SOBRA)), 'L');
+    const folha = scaleAfim(addAfim(util, afim(0, 0, (folhas - 1) * SOBREPOSICAO_CORRER)), 1 / folhas);
+    const passo = subAfim(folha, afim(0, 0, SOBREPOSICAO_CORRER));
+    const w = texto(folha, 'L');
     for (let k = 0; k < folhas; k++) {
       pecas.push(
         pecaDeFrente({

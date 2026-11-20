@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { criarFamiliaCaixaria, dividirVaoEmIguais, garantirCaixaria } from './caixaria.ts';
-import { compilarFrentes } from './caixariaFrentesCompilar.ts';
+import { compilarFrentes, compilarFrentesCompleto } from './caixariaFrentesCompilar.ts';
 import { definirFrente, type FrenteModulo } from './frentesModulo.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { tentar } from './expressao.ts';
@@ -146,5 +146,73 @@ describe('caixariaFrentesCompilar: família sincronizada e medida final', () => 
     const gavetas = ['cx_frente_g1_1', 'cx_frente_g1_2', 'cx_frente_g1_3'].map((id) => peca(f.pecas, id));
     for (const g of gavetas) expect(valores(g.tamanho, L, 900)).toEqual([794, 296]);
     expect(gavetas.map((g) => valores(g.origem, L, 900)[2])).toEqual([3, 302, 601]);
+  });
+});
+
+describe('caixariaFrentesCompilar: porta de correr dentro da luz útil', () => {
+  // Área 0..800, folga 2 → U = 796. Folha F = (U + (N − 1) × 15) / N; passo F − 15; a última termina em 798.
+  const correr = (folhas: number): FrenteModulo => ({ ...frente('c', 'porta', 0, 0, 0, 0), folhas, correr: true });
+
+  const pecasDeCorrer = (folhas: number): Peca[] => {
+    const cx = garantirCaixaria(criarFamiliaCaixaria());
+    expect(definirFrente(cx, correr(folhas), 1, 1)).toBeNull();
+    return compilarFrentes(cx, L, A, P, ESP);
+  };
+
+  it('N = 2: folha 405,5, passo 390,5, origens x 2 e 392,5; a última termina em 798', () => {
+    const pecas = pecasDeCorrer(2);
+    const [f1, f2] = [peca(pecas, 'cx_frente_c_1'), peca(pecas, 'cx_frente_c_2')];
+    expect(valores(f1.tamanho, L, A)).toEqual([405.5, 716]);
+    expect(valores(f2.tamanho, L, A)).toEqual([405.5, 716]);
+    expect(valores(f1.origem, L, A)[0]).toBe(2);
+    expect(valores(f2.origem, L, A)[0]).toBe(392.5);
+    expect(valores(f2.origem, L, A)[0]! + valores(f2.tamanho, L, A)[0]!).toBe(798);
+  });
+
+  it('N = 3: folha 275,333, passo 260,333, origens 2, 262,333 e 522,667; a última termina em 798', () => {
+    const pecas = pecasDeCorrer(3);
+    const folhas = [1, 2, 3].map((k) => peca(pecas, `cx_frente_c_${k}`));
+    expect(valores(folhas[0]!.tamanho, L, A)[0]).toBeCloseTo(275.333, 3);
+    const xs = folhas.map((p) => valores(p.origem, L, A)[0]!);
+    [2, 262.333, 522.667].forEach((esperado, k) => expect(xs[k]).toBeCloseTo(esperado, 3));
+    expect(xs[2]! + valores(folhas[2]!.tamanho, L, A)[0]!).toBeCloseTo(798, 3);
+  });
+
+  it('regressão: para N de 2 a 4 nenhuma folha começa abaixo de x 0 nem passa de x 800', () => {
+    for (const n of [2, 3, 4]) {
+      const pecas = pecasDeCorrer(n);
+      for (let k = 1; k <= n; k++) {
+        const p = peca(pecas, `cx_frente_c_${k}`);
+        const x = valores(p.origem, L, A)[0]!;
+        const w = valores(p.tamanho, L, A)[0]!;
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x + w).toBeLessThanOrEqual(800 + 1e-6);
+      }
+      const ultima = peca(pecas, `cx_frente_c_${n}`);
+      expect(valores(ultima.origem, L, A)[0]! + valores(ultima.tamanho, L, A)[0]!).toBeCloseTo(798, 3);
+    }
+  });
+
+  it('com L 1200 (definirMedidaFinal): U = 1196, N = 2 → folha 605,5 e a última termina em 1198', () => {
+    const f: Familia = criarFamiliaCaixaria();
+    const cx = garantirCaixaria(f);
+    expect(definirFrente(cx, correr(2), 1, 1)).toBeNull();
+    sincronizarCaixaria(f);
+    expect(definirMedidaFinal(f, 'L', 1200)).toBeNull();
+    const f1 = peca(f.pecas, 'cx_frente_c_1');
+    const f2 = peca(f.pecas, 'cx_frente_c_2');
+    expect(valores(f2.tamanho, 1200, A)[0]).toBe(605.5);
+    expect(valores(f2.origem, 1200, A)[0]! + valores(f2.tamanho, 1200, A)[0]!).toBe(1198);
+    expect(valores(f1.origem, 1200, A)[0]).toBe(2);
+  });
+
+  it('puxador = N e kit de correr = 1 para N = 3', () => {
+    const cx = garantirCaixaria(criarFamiliaCaixaria());
+    expect(definirFrente(cx, correr(3), 1, 1)).toBeNull();
+    const { ferragens } = compilarFrentesCompleto(cx, L, A, P, ESP);
+    expect(ferragens.map((g) => [g.nome, valores([g.quantidade], L, A)[0]])).toEqual([
+      ['Kit porta de correr', 1],
+      ['Puxador', 3],
+    ]);
   });
 });

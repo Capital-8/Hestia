@@ -90,16 +90,16 @@ describe('compilarFrentesCompleto: portas', () => {
     [3, 146.4, 289.8, 433.2, 576.6].forEach((esperado, k) => expect(zs[k]).toBeCloseTo(esperado, 6));
   });
 
-  it('correr com 2 folhas: passo 398, largura 413, y -18 e -36, x 2 e 400', () => {
+  it('correr com 2 folhas: largura 405,5, passo 390,5, y -18 e -36, x 2 e 392,5 (a última termina em 798)', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
     expect(definirFrente(cx, frente('c2', 0, 0, 0, 0, { folhas: 2, correr: true }), 1, 1)).toBeNull();
     const { pecas, ferragens } = compilarFrentesCompleto(cx, L, A, P, ESP);
     const f1 = peca(pecas, 'cx_frente_c2_1');
     const f2 = peca(pecas, 'cx_frente_c2_2');
-    expect(valores(f1.tamanho, L, A)).toEqual([413, 716]);
-    expect(valores(f2.tamanho, L, A)).toEqual([413, 716]);
+    expect(valores(f1.tamanho, L, A)).toEqual([405.5, 716]);
+    expect(valores(f2.tamanho, L, A)).toEqual([405.5, 716]);
     expect(valores(f1.origem, L, A)).toEqual([2, -18, 2]);
-    expect(valores(f2.origem, L, A)).toEqual([400, -36, 2]);
+    expect(valores(f2.origem, L, A)).toEqual([392.5, -36, 2]);
     expect(ferragens.map((g) => g.nome)).toEqual(['Kit porta de correr', 'Puxador']);
     expect(valores([ferragens[0]!.quantidade], L, A)).toEqual([1]);
     expect(valores([ferragens[1]!.quantidade], L, A)).toEqual([2]);
