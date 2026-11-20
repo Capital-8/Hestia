@@ -306,3 +306,38 @@ Fatos que vieram só de trecho de resultado de busca (a página não foi aberta 
 Sem fonte pública encontrada: confirmação ao apagar e atalho de desfazer no Promob; passo a passo de criar módulo do zero; seleção de peça dentro do módulo; ferramenta pública de alinhar/distribuir módulos; opinião de marceneiros sobre lista de corte.
 
 Nenhum texto, imagem ou nome de arquivo protegido foi copiado; tudo acima foi descrito com palavras próprias.
+
+
+---
+
+## 9. Decisões do dono e escopo revisado (2026-11-19, rodada 2)
+
+**Escopo: SÓ o editor de famílias/componentes (ambiente 3D que ele já tem). Nada muda no projeto: o que existe no projeto "já está bom".** Isto SUBSTITUI o que as seções 5 e 6 dizem sobre comandos de projeto.
+
+### 9.1 O que sai
+- **Assistente "Módulo em 2 minutos" (F1) e "editar módulo colocado por dentro" (F2): fora.**
+- **Comandos de projeto fora:** `alignComponents`, `distributeComponents`, `closeComponentGaps`, `ComponentGroup.fechamentos` e `regras` novas. O projeto não é tocado.
+
+### 9.2 Respostas às perguntas
+1. **Apagar:** direto, com Ctrl+Z, no editor (e também em "Meus modelos" e catálogo, com confirmação só para família em uso, conforme proposta §7-9). OK.
+2. **Rotação dos módulos aninhados:** só múltiplos de 90° (como hoje). OK.
+3. **Fechamento (tamponamento):** por **comando**, previsível e desfazível; nunca automático ao mover.
+4. **Lateral compartilhada:** ao encostar um módulo no outro **a lateral duplicada FICA** (nas listas de peças e de corte), pois só estão encostados. O **tamponamento entra para englobar toda a face alinhada** do conjunto. Não remover laterais.
+5. **Pés:** padrão de quantidade **configurável** (proposta: 4 nos cantos, +1 a cada 800 mm de largura e 600 mm de profundidade, altura regulável 100 a 150 mm). Opções de tipo de base: pé comum; **pé como PEÇA ÚNICA de MDF em todo o sentido escolhido** (sapata contínua, na largura ou na profundidade); **pé com roldana (rodízio)**; **pés específicos para móveis (armários e similares)**: modelos de catálogo.
+
+### 9.3 Roadmap revisado (só editor)
+
+| Fase | Entrega (dentro do editor de famílias) | Tipo | Depende de | Esforço | Critério de aceite |
+|---|---|---|---|---|---|
+| A1 | Apagar direto + Ctrl+Z (editor, Meus modelos, catálogo); confirmar só família em uso | Correção | nada | P | Delete remove no mesmo evento e `podeDesfazer`; sem `alertdialog` |
+| A2 | `removerPecaCaixaria`: remover porta/prateleira/tampo/tamponamento remove também o preenchimento | Correção | nada | M | Porta removida não volta após `dividirVao`, `alterarEstruturaCaixaria`, `definirTampoCaixaria` |
+| A3 | Dividir vão com preenchimento: empurrar/limpar; compilação segura | Correção | A2 | M | Gaveta não atravessa a divisória (valores do §3.2) |
+| A4 | Ids únicos de família + aviso ao sobrescrever | Correção | nada | P | Duas "Nova caixaria" com ids diferentes |
+| B | Medidas finais (bloco "Medidas finais", "Usar prévia como padrão", aviso de faixa) | Funcionalidade | A4 | M | L=1200 no editor -> 1,2 m colocado |
+| C1 | **Base do módulo:** pés comuns configuráveis (quantidade automática por regra, altura), com geometria, lista e orçamento | Funcionalidade | A3 | M | `cx_pe_*` 4 peças em 800x560 e 6 em 800x600 (regra §3.3) |
+| C2 | **Sapata de MDF contínua** (peça única na largura ou profundidade escolhida), **pé com roldana** e **pés de catálogo para armários** | Funcionalidade | C1 | M | Sapata = 1 peça de comprimento L (ou P); roldana com altura e carga no catálogo |
+| D1 | **Montagem no 3D do editor:** módulos aninhados selecionáveis no 3D, gizmo Mover/Redimensionar (Tab), encaixe no vizinho (encostar frente/fundo/base), guias visuais, grava deslocamento do aninhado | Funcionalidade | nada | M a G | Arrastar um aninhado até 20 mm do outro encosta em 0 mm; um passo de desfazer |
+| D2 | **Alinhar e distribuir** aninhados no editor (frente, fundo, base, topo, esquerda, direita, centro; espaços iguais) | Funcionalidade | D1 | M | Alinhar duas vezes = mesma pose; valores literais |
+| E1 | **Tamponamento por comando "Fechar":** painéis de fechamento (laterais expostas, topo contínuo, rodapé corrido) como peças da PRÓPRIA família, englobando toda a face alinhada do conjunto; lateral duplicada permanece | Funcionalidade, grande | C1, D1 | G | Dois módulos lado a lado: 1 painel de topo contínuo e 1 rodapé corrido; laterais duplicadas mantidas; peças na lista de corte |
+
+Observações: A1 a A4 numa única rodada; B, C e D são independentes entre si; E depende de D e C. Rodar só vitest das pastas `packages/model/src/familia`, `packages/engine/src/componentes`, `apps/web/src/ui/familia`, `packages/render/src/familia`, uma de cada vez, conforme as regras do executor.
