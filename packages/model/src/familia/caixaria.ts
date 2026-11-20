@@ -1,4 +1,5 @@
 import { conectoresDe } from './biblioteca/conectores.ts';
+import { ehPreenchimentoDeFolha, empurrarPreenchimentoParaFilhos } from './caixariaNormalizar.ts';
 import {
   CHAPAS_CAIXARIA,
   avaliarAfim,
@@ -248,6 +249,7 @@ export function dividirVao(
     const idB = gerarId('v', ids.vaos);
     vao.divisao = { eixo, itens: [novoItem] };
     vao.filhos = [{ id: idA }, { id: idB }];
+    empurrarPreenchimentoParaFilhos(vao);
   } else {
     const antigos = vao.divisao.itens;
     const candidatos = [...antigos, novoItem];
@@ -262,7 +264,11 @@ export function dividirVao(
     }
     vao.divisao.itens.splice(indiceInsercao, 0, novoItem);
     const filhos = vao.filhos ?? [];
-    filhos.splice(indiceInsercao + 1, 0, { id: gerarId('v', ids.vaos) });
+    const novoFilho: Vao = { id: gerarId('v', ids.vaos) };
+    // O novo filho copia o preenchimento do irmão imediatamente anterior quando é de folha (gavetas etc.).
+    const anterior = filhos[indiceInsercao]?.preenchimento;
+    if (ehPreenchimentoDeFolha(anterior)) novoFilho.preenchimento = structuredClone(anterior);
+    filhos.splice(indiceInsercao + 1, 0, novoFilho);
     vao.filhos = filhos;
   }
 
@@ -305,6 +311,7 @@ export function dividirVaoEmIguais(
 
   vao.divisao = { eixo, itens };
   vao.filhos = filhos;
+  empurrarPreenchimentoParaFilhos(vao);
   sincronizarCaixaria(f);
   return null;
 }
