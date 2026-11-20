@@ -62,6 +62,7 @@ function useAtalhos(): void {
           e.preventDefault();
           s.set({ modo3d: 'selecionar' });
         }
+        if (s.aninhadosSel.length > 0) s.selecionarAninhado(null);
       } else if (tecla === 'h') {
         e.preventDefault();
         s.set({ modo3d: 'prateleira', ferramenta: null });

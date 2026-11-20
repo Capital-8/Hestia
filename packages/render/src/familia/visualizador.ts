@@ -18,6 +18,7 @@ import type {
   VaoResolvido,
 } from './tiposVisualizador.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
+import { conjuntoDoRealce } from './realceGrupo.ts';
 
 /*
  * Visualizador 3D da família (three.js). FICHA E3-visual. Não tem teste de unidade (precisa de WebGL): o
@@ -59,7 +60,7 @@ export class VisualizadorFamilia {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  private readonly ouvintes = new Set<(indice: number | null) => void>();
+  private readonly ouvintes = new Set<(indice: number | null, somar: boolean) => void>();
   private readonly ouvintesPassarVao = new Set<(hover: HoverVao3D | null) => void>();
   private readonly ouvintesClicarVao = new Set<(clique: CliqueVao3D) => void>();
   private readonly ouvintesClicarFace = new Set<(clique: CliqueFace3D) => void>();
@@ -69,6 +70,8 @@ export class VisualizadorFamilia {
   private pecas: readonly PecaResolvida[] = [];
   private esfera: { centro: [number, number, number]; raio: number } = { centro: [0, 0, 0], raio: 1 };
   private selecionada: number | null = null;
+  /** Peças realçadas como grupo (módulo aninhado selecionado), além da `selecionada`. */
+  private grupoRealce: ReadonlySet<number> = new Set();
   private modoInteracao: ModoInteracao3DFamilia = 'selecionar';
   private fatorExplosao = 0;
   private opacidade = 1;
@@ -153,8 +156,16 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
-  /** `cb` recebe o índice da peça clicada (clique sem arrasto) ou `null` ao clicar no vazio. Devolve a função que cancela. */
-  aoSelecionar(cb: (indice: number | null) => void): () => void {
+  /** Realça um grupo de peças (índices da lista de `definirPecas`) com o mesmo aspecto da seleção; peças ocultas não entram. `[]` limpa. */
+  definirRealceGrupo(indices: readonly number[]): void {
+    if (this.destruido) return;
+    this.grupoRealce = conjuntoDoRealce(indices, this.visuais.length);
+    this.aplicarSelecao();
+    this.agendarDesenho();
+  }
+
+  /** `cb` recebe o índice da peça clicada (clique sem arrasto) ou `null` ao clicar no vazio, e `somar` (Shift ou Ctrl/Cmd no clique). Devolve a função que cancela. */
+  aoSelecionar(cb: (indice: number | null, somar: boolean) => void): () => void {
     this.ouvintes.add(cb);
     return () => {
       this.ouvintes.delete(cb);
@@ -337,7 +348,7 @@ export class VisualizadorFamilia {
   /** Liga/desliga as arestas azuis e o brilho conforme a peça selecionada; marcadores somem no detalhe grosso (menos na selecionada). */
   private aplicarSelecao(): void {
     this.visuais.forEach((visual, indice) => {
-      const ativa = indice === this.selecionada;
+      const ativa = indice === this.selecionada || (this.grupoRealce.has(indice) && visual.mesh.visible);
       visual.arestas.visible = ativa && visual.mesh.visible;
       visual.material.emissive.setHex(ativa ? 0x0e2a4a : 0x000000);
       visual.material.emissiveIntensity = ativa ? 0.5 : 0;
@@ -441,7 +452,8 @@ export class VisualizadorFamilia {
     if (this.modoInteracao === 'selecionar') {
       const indice = this.pecaSob(evento.clientX, evento.clientY);
       this.selecionar(indice);
-      for (const cb of Array.from(this.ouvintes)) cb(indice);
+      const somar = evento.shiftKey || evento.ctrlKey || evento.metaKey;
+      for (const cb of Array.from(this.ouvintes)) cb(indice, somar);
       if (indice === null && this.prepararRaycaster(evento.clientX, evento.clientY)) {
         const clique = this.vaosOverlay.clicarVao(this.raycaster, evento.clientX, evento.clientY);
         this.selecionarVao(clique?.vaoId ?? null);

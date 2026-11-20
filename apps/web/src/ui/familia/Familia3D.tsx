@@ -12,6 +12,7 @@ import { VisualizadorFamilia, type CliqueFace3D, type CliqueVao3D, type ModoInte
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
+import { acaoDoClique, indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import './familia3d.css';
@@ -193,6 +194,7 @@ export function Familia3D({
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const vaoSel = useFamilia((s) => s.vaoSel);
   const hoverVao = useFamilia((s) => s.hoverVao);
+  const aninhadosSel = useFamilia((s) => s.aninhadosSel);
 
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
   const indiceSel = useMemo(() => indiceDaPeca(pecas, sel), [pecas, sel]);
@@ -229,10 +231,17 @@ export function Familia3D({
       return;
     }
     visualizadorRef.current = visualizador;
-    const cancelarSelecao = visualizador.aoSelecionar((indice) => {
+    const cancelarSelecao = visualizador.aoSelecionar((indice, somar) => {
       const peca = indice === null ? undefined : pecasRef.current[indice];
-      onSelRef.current(peca?.id ?? null);
-      if (peca !== undefined) useFamilia.getState().set({ vaoSel: null });
+      if (peca === undefined) {
+        onSelRef.current(null);
+        useFamilia.getState().selecionarAninhado(null);
+        return;
+      }
+      const acao = acaoDoClique(peca, somar);
+      if (acao.tipo === 'aninhado') useFamilia.getState().selecionarAninhado(acao.id, acao.somar);
+      else onSelRef.current(acao.id);
+      useFamilia.getState().set({ vaoSel: null });
     });
     const cancelarHoverVao = visualizador.aoPassarVao((hover) => {
       useFamilia.getState().set({ hoverVao: hover });
@@ -277,9 +286,15 @@ export function Familia3D({
     visualizadorRef.current?.selecionarVao(vaoSel);
   }, [vaoSel]);
 
+  // Também com `aninhadosSel`: clicar num módulo deixa a peça clicada marcada no visualizador; aqui volta a `null`.
   useEffect(() => {
     visualizadorRef.current?.selecionar(indiceSel);
-  }, [indiceSel]);
+  }, [indiceSel, aninhadosSel]);
+
+  useEffect(() => {
+    const indices = Array.from(new Set(aninhadosSel.flatMap((id) => indicesDoGrupo(pecas, id))));
+    visualizadorRef.current?.definirRealceGrupo(indices);
+  }, [pecas, aninhadosSel]);
 
   useEffect(() => {
     visualizadorRef.current?.definirExplodir(explodir);
