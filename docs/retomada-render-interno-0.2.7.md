@@ -60,3 +60,19 @@ cargo run --release -- --port 47800 --allow-origin http://localhost:4810
 | 3 | Janela própria do renderizador (modo `plugin-drives`) com atualização progressiva | usa `camera.set` já existente |
 | 4 | Aceleração por GPU (wgpu) e BVH; path tracing progressivo com denoise | o desenho CPU vira modo de prévia |
 | 5 | Iniciar/parar o processo pelo app Tauri (lista de binários permitidos) e empacotar o binário | decisão de produto/segurança |
+
+## Estado em 2026-11-19, fim do dia
+
+- **Mesclado em `integracao/0.2.7`:** fase 1 do `hestia-renderer` (sol, sombra, ambiente, tonemap, PNG pela CPU, rota `/render.png` com prova HMAC do token) e a preferência "Renderizador externo (experimental)", desligada por padrão. Merges `200ea8fd` e `e380dc9a`.
+- **Portões (Haiku, 2026-11-19):** `cargo test` 15/15; typecheck, eslint, vitest de `apps/web/src/plugins` (141), os 4 `check-*` e `check:ribbon-i18n` passaram; teste de integração `rustRenderer.integ.ts` 20/20. Commit `71a78b6b`: correções triviais do clippy (sem mudança de comportamento).
+- **Segurança (revisão de leitura):** escuta só em 127.0.0.1; Host/Origin validados em WS e HTTP; prova HMAC com janela de 60 s e comparação em tempo constante; `/render.png` limitado a 64..2560 x 64..1600. Ressalvas sem gravidade: a prova pode ser repetida dentro dos 60 s (sem nonce, só loopback) e a rota HTTP não limita tentativas.
+- **Pendências técnicas:** `cargo clippy -D warnings` ainda acusa 7 erros que pedem refatoração (função com 8 argumentos em `render.rs:223`; seis `result_large_err` do `WsError` em `session.rs`/`main.rs`); `rustfmt` não está instalado no toolchain 1.97.1; `i18n.ts` (920 linhas) e `rustRenderer.integ.ts` (555) já passavam de 420 linhas antes do commit.
+- **Inventário GPU:** R2, R3 e R5 já estão na integração pelo port de 2026-10-28; A1b fica fora (WIP inacabado, 5 arquivos em conflito).
+- **Decisão do dono pendente:** iniciar/parar o processo pelo app (hoje o Hestia nunca inicia programas; exigiria comando Tauri com lista de binários permitidos).
+- **Fase 2 (não iniciada, fora do pedido atual):** texturas (`SceneTexture.uri`), normal/rugosidade, sol pela localização do projeto, vários threads.
+
+### Como testar na tela (roteiro)
+1. Servidor do app: já há um `vite` na porta 4810 (`~/hestia-wt/i027-teste`, commit `200ea8fd`, com o renderizador). Abrir `http://127.0.0.1:4810/`.
+2. Renderizador: `cd crates/hestia-renderer && cargo run --release -- --port 47800 --allow-origin http://127.0.0.1:4810` (mostra o token na primeira execução).
+3. No app: Suplementos > Ferramentas externas > Habilitar, colar o token, Salvar token, Conectar. Em Experimentais, ligar "Renderizador externo (experimental)". O cartão passa a mostrar tamanho, azimute e elevação do sol e o botão "Gerar quadro".
+4. Com um projeto aberto (qualquer um fictício), clicar em "Gerar quadro" e conferir a imagem com sol e sombra. Sem projeto no espelho, o servidor responde 409.
