@@ -9,6 +9,7 @@ import {
   type EstiloPorta,
   type EstruturaCaixa,
   type FundoCaixa,
+  type LadoSapata,
   type ModoDivisao,
   type MontagemFrente,
   type RodapeCaixa,
@@ -33,6 +34,7 @@ export const RODAPES: Array<[RodapeCaixa['tipo'], string]> = [
 /** Altura (mm) gravada ao escolher o rodapé com altura 0 (ou sem altura): padrões de cada tipo. */
 const ALTURA_INICIAL_RODAPE: Record<RodapeCaixa['tipo'], number> = { nenhum: 0, recuado: 100, pes: 120, sapata: 100, roldana: 75 };
 const SENTIDOS_SAPATA: Array<[NonNullable<RodapeCaixa['sapataSentido']>, string]> = [['largura', 'Largura'], ['profundidade', 'Profundidade']];
+const LADOS_SAPATA_UI: Array<[LadoSapata, string]> = [['frente', 'Frente'], ['fundo', 'Fundo'], ['esquerda', 'Esquerda'], ['direita', 'Direita']];
 export const FUNDOS: Array<[FundoCaixa['tipo'], string]> = [['encaixado', 'Encaixado'], ['pregado', 'Pregado'], ['espesso', 'Espesso'], ['nenhum', 'Nenhum']];
 export const ESTILOS_PORTA: Array<[EstiloPorta, string]> = [['giro_1', '1 folha'], ['giro_2', '2 folhas'], ['basculante', 'Basculante'], ['correr', 'Correr']];
 export const MONTAGENS_FRENTE: Array<[MontagemFrente, string]> = [['sobreposta', 'Sobreposta'], ['embutida', 'Embutida']];
@@ -134,17 +136,35 @@ function BlocoPes({ rodape }: { rodape: RodapeCaixa }): ReactElement {
   );
 }
 
-/** Campos da base com rodape `sapata`: sentido, altura e recuo, com o comprimento resultante pela medida padrão. */
+/**
+ * Campos da base com rodape `sapata`: lados com sapata (caixas de marcar, uma peça por lado), altura e recuo. Sapata antiga
+ * (sem `sapataLados`) mantém o select de sentido e o comprimento pela medida padrão até marcar um lado.
+ */
 function BlocoSapata({ rodape }: { rodape: RodapeCaixa }): ReactElement {
   const familia = useFamilia((s) => s.historico.atual);
   const comprimento = comprimentoDaSapata(familia);
+  const lados = rodape.sapataLados;
+  const alternarLado = (lado: LadoSapata, marcado: boolean): void => {
+    const atuais = lados ?? [];
+    const novos = LADOS_SAPATA_UI.map(([l]) => l).filter((l) => (l === lado ? marcado : atuais.includes(l)));
+    executarPeca('Alterar sapata', (f) => alterarEstruturaCaixaria(f, { rodape: { sapataLados: novos } }));
+  };
   return (
     <>
-      <LinhaSelect id="cx-sapata-sentido" rotulo="Sentido da sapata" valor={rodape.sapataSentido ?? 'largura'} opcoes={SENTIDOS_SAPATA}
-        onChange={(sapataSentido) => executarPeca('Alterar sentido da sapata', (f) => alterarEstruturaCaixaria(f, { rodape: { sapataSentido } }))} />
+      {LADOS_SAPATA_UI.map(([lado, rotulo]) => (
+        <LinhaCheck key={lado} id={`cx-sapata-${lado}`} rotulo={rotulo} texto="Com sapata" checked={lados?.includes(lado) ?? false}
+          onChange={(marcado) => alternarLado(lado, marcado)} />
+      ))}
+      {lados === undefined && (
+        <>
+          <LinhaSelect id="cx-sapata-sentido" rotulo="Sentido da sapata" valor={rodape.sapataSentido ?? 'largura'} opcoes={SENTIDOS_SAPATA}
+            onChange={(sapataSentido) => executarPeca('Alterar sentido da sapata', (f) => alterarEstruturaCaixaria(f, { rodape: { sapataSentido } }))} />
+          <div className="fam-hint">Sapata antiga: marque os lados acima para trocar pelo modo por lados.</div>
+        </>
+      )}
       <CampoPes id="cx-sapata-altura" rotulo="Altura da sapata (mm)" valor={rodape.altura} montar={(altura) => ({ altura })} />
       <CampoPes id="cx-sapata-rec" rotulo="Recuo da sapata (mm)" valor={rodape.recuo} montar={(recuo) => ({ recuo })} />
-      {comprimento !== null && <div className="fam-hint">Comprimento da sapata: {comprimento} mm</div>}
+      {lados === undefined && comprimento !== null && <div className="fam-hint">Comprimento da sapata: {comprimento} mm</div>}
     </>
   );
 }
