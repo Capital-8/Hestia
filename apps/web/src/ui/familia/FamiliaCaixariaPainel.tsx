@@ -1,17 +1,20 @@
 import {
   alterarDivisaoItem,
+  desfecharFamilia,
   dividirVaoEmIguais,
   encontrarVao,
+  fecharFamilia,
   garantirCaixaria,
   preencherVao,
   removerDivisao,
   resolverVaosCaixaria,
   sincronizarCaixaria,
   type DivisaoItem,
+  type LadoFechamento,
   type ModoDivisao,
   type Vao,
 } from '@hestia/model';
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import {
   ESTILOS_PORTA,
   LinhaNumero,
@@ -158,6 +161,31 @@ function EditorItemDivisao({ vaoId, indice, item, extensaoMm }: { vaoId: string;
   );
 }
 
+const LADOS_FECHAR: [LadoFechamento, string][] = [['esquerda', 'Esquerda'], ['direita', 'Direita'], ['topo', 'Topo'], ['rodape', 'Rodapé']];
+
+/** Fechamento explícito: painéis da própria família nas laterais expostas, topo e rodapé. Nunca roda sozinho. */
+function SecaoFechar(): ReactElement {
+  const [marcados, setMarcados] = useState<LadoFechamento[]>([]);
+  const alternar = (lado: LadoFechamento): void =>
+    setMarcados((atual) => (atual.includes(lado) ? atual.filter((x) => x !== lado) : [...atual, lado]));
+  return (
+    <>
+      <div className="fam-cx-sub">Fechar</div>
+      <div className="fam-cx-pills" style={{ padding: 0 }}>
+        {LADOS_FECHAR.map(([lado, rotulo]) => (
+          <label key={lado} className={`fam-cx-pill${marcados.includes(lado) ? ' on' : ''}`}>
+            <input type="checkbox" checked={marcados.includes(lado)} onChange={() => alternar(lado)} /> {rotulo}
+          </label>
+        ))}
+      </div>
+      <div className="fam-cx-acoes-lin">
+        <button type="button" className="fam-bt" onClick={() => executarPeca('Fechar', (f) => fecharFamilia(f, marcados))}>Aplicar fechamento</button>
+        <button type="button" className="fam-bt" onClick={() => executarPeca('Remover fechamento', (f) => desfecharFamilia(f, marcados))}>Remover fechamento</button>
+      </div>
+    </>
+  );
+}
+
 function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm }: { vao: Vao; pai: Vao | null; extensaoXMm: number; extensaoZMm: number }): ReactElement {
   const preenchimento = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum' ? vao.preenchimento : null;
   const extensaoDiv = vao.divisao?.eixo === 'x' ? extensaoXMm : extensaoZMm;
@@ -242,6 +270,7 @@ export function FamiliaCaixariaPainel(): ReactElement {
       <OpcoesFerramentaAtiva />
       <SecaoCaixariaBase cx={cx} />
       <SecaoFrentes cx={cx} medidas={medidasGrade} />
+      <SecaoFechar />
       {achado ? (
         <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} />
       ) : (
