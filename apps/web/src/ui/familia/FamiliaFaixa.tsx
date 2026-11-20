@@ -1,4 +1,4 @@
-import { criarFamiliaCaixaria, usarPreviaComoPadrao, type EstiloPorta } from '@hestia/model';
+import { criarFamiliaCaixaria, type EstiloPorta } from '@hestia/model';
 import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
@@ -180,20 +180,6 @@ export function FamiliaFaixa(): ReactElement {
     // Depois de ativar a ferramenta: o `start` dela escreve o texto de ajuda, e o sucesso precisa ficar visível.
     useUi.setState({ status: `${r.familia.nome} carregada no projeto.` });
   };
-  const valores = useFamilia((s) => s.valores);
-  const padroes = useFamilia((s) => s.historico.atual.parametros);
-  const previaDifere = (['L', 'A', 'P'] as const).some((id) => {
-    const v = valores[id];
-    const p = padroes.find((x) => x.id === id);
-    return typeof v === 'number' && p !== undefined && v !== p.padrao;
-  });
-  const usarPrevia = (): void => {
-    const s = useFamilia.getState();
-    const motivo = s.executar('Medidas finais', (f) => usarPreviaComoPadrao(f, s.valores));
-    if (motivo !== null) { setMensagem(motivo); setSubstituivel(false); return; }
-    for (const id of ['L', 'A', 'P']) s.limparValor(id);
-    carregar();
-  };
   return (
     <>
       <nav className="ribbon-tabs" aria-label="Abas do editor de família">
@@ -203,12 +189,6 @@ export function FamiliaFaixa(): ReactElement {
         <div className="fam-msg erro" role="alert">
           {mensagem}
           {substituivel && <button type="button" className="fam-bt" style={{ marginLeft: 8 }} onClick={() => carregar(true)}>Substituir</button>}
-        </div>
-      )}
-      {previaDifere && (
-        <div className="fam-msg aviso" role="status">
-          A prévia difere da medida final; carregar usa a medida final.
-          <button type="button" className="fam-bt" style={{ marginLeft: 8 }} onClick={usarPrevia}>Usar prévia como medida final</button>
         </div>
       )}
       <div className="ribbon" role="toolbar" aria-label="Ferramentas da família">
