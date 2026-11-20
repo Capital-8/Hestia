@@ -261,6 +261,27 @@ export function removerFrente(cx: Caixaria, id: string): string | null {
   return null;
 }
 
+/** Id da área de uma célula (coluna `c`, linha `r`), o mesmo formato de `mesclarCelulas`. */
+export const idAreaCelula = (c: number, r: number): string => `area-c${c}-r${r}`;
+
+/**
+ * Ativa o registro de frentes: uma frente de tipo 'nenhuma' por célula da grade `numCol` × `numLin` (sem linhas extras).
+ * Só cria se a caixa ainda não tem `frentes`. Com frente 'nenhuma' a compilação não gera peça, então a família não muda.
+ */
+export function ativarFrentesPorArea(cx: Caixaria, numCol: number, numLin: number): string | null {
+  if (cx.frentes !== undefined) return 'frentes já ativas';
+  if (!Number.isInteger(numCol) || !Number.isInteger(numLin) || numCol < 1 || numLin < 1) return 'grade sem células';
+  const frentes: FrenteModulo[] = [];
+  for (let r = 0; r < numLin; r++) {
+    for (let c = 0; c < numCol; c++) {
+      const id = idAreaCelula(c, r);
+      frentes.push({ id, area: { id, c0: c, c1: c, r0: r, r1: r }, tipo: 'nenhuma' });
+    }
+  }
+  cx.frentes = { linhasExtras: [], frentes };
+  return null;
+}
+
 function valorDeLinhaValido(modo: LinhaFrente['modo'], valor: number): boolean {
   if (!Number.isFinite(valor)) return false;
   if (modo === 'proporcional') return valor > 0 && valor < 1;

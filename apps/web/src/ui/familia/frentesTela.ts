@@ -1,0 +1,122 @@
+import { idAreaCelula, type AreaFrente, type EixoLinha, type FrenteModulo } from '@hestia/model';
+
+/*
+ * Funções puras da tela de frentes (sem React): rótulos, opções e valores dos campos, e a lista de unidades da grade.
+ * Testadas em frentesTela.test.ts. Os rótulos são fixos em português.
+ */
+
+export type TipoFrenteTela = FrenteModulo['tipo'];
+
+export const ROTULO_TIPO_FRENTE: Record<TipoFrenteTela, string> = { porta: 'Porta', gavetas: 'Gavetas', nenhuma: 'Nenhuma' };
+
+/** Quantidade de gavetas de uma frente nova (mesmo padrão do modelo). */
+export const QUANTIDADE_GAVETAS_PADRAO = 3;
+
+/** Medidas usadas para desenhar a grade: as mesmas de `resolverVaosCaixaria` (L 800, A 720, P 560, espessura 18). */
+export interface MedidasGrade {
+  L: number;
+  A: number;
+  P: number;
+  esp: number;
+}
+
+/** Rótulo de uma área pela posição (coluna e linha de 1 em diante). Áreas de toda a largura ou altura dizem 'todas'. */
+export function rotuloDaArea(area: AreaFrente, numCol: number, numLin: number): string {
+  const colunas = area.c0 === area.c1
+    ? `Coluna ${area.c0 + 1}`
+    : area.c0 === 0 && area.c1 === numCol - 1 ? 'Todas as colunas' : `Colunas ${area.c0 + 1} a ${area.c1 + 1}`;
+  const linhas = area.r0 === area.r1
+    ? `linha ${area.r0 + 1}`
+    : area.r0 === 0 && area.r1 === numLin - 1 ? 'todas as linhas' : `linhas ${area.r0 + 1} a ${area.r1 + 1}`;
+  return `${colunas}, ${linhas}`;
+}
+
+/** Opções do campo Folhas por tipo: só a porta tem (1, 2 ou Correr). Gavetas usam quantidade e nenhuma não tem campos. */
+export function opcoesDoTipo(tipo: TipoFrenteTela): readonly string[] {
+  return tipo === 'porta' ? ['1', '2', 'Correr'] : [];
+}
+
+/** Folhas e correr de uma opção de `opcoesDoTipo` (sem diferenciar maiúsculas). Qualquer outro texto vale 1 folha. */
+export function valorDeFolhas(opcao: string): { folhas: number; correr: boolean } {
+  const chave = opcao.trim().toLowerCase();
+  if (chave === 'correr') return { correr: true, folhas: 2 };
+  if (chave === '2') return { folhas: 2, correr: false };
+  return { folhas: 1, correr: false };
+}
+
+/** Frente nova do tipo, com os campos padrão do tipo: porta de 1 folha, gavetas com a quantidade padrão. */
+export function frenteDoTipo(area: AreaFrente, tipo: TipoFrenteTela): FrenteModulo {
+  const frente: FrenteModulo = { id: area.id, area: { ...area }, tipo };
+  if (tipo === 'porta') frente.folhas = 1;
+  if (tipo === 'gavetas') frente.quantidade = QUANTIDADE_GAVETAS_PADRAO;
+  return frente;
+}
+
+/** Primeiro id livre da linha extra do eixo (`linha-x1`, `linha-z2`...), entre os ids já usados. */
+export function novoIdLinha(eixo: EixoLinha, usados: readonly string[]): string {
+  let n = 1;
+  while (usados.includes(`linha-${eixo}${n}`)) n++;
+  return `linha-${eixo}${n}`;
+}
+
+/** Motivo de uma medida de linha nova em mm (fixa a partir da esquerda ou de baixo), dada a medida da grade; `null` se cabe. */
+export function erroValorLinha(valor: number, limite: number): string | null {
+  if (!Number.isFinite(valor)) return 'informe a medida em mm';
+  if (valor <= 0) return 'a linha precisa estar acima de 0 mm';
+  if (valor >= limite) return `a linha precisa ficar dentro da caixa (menos de ${limite} mm)`;
+  return null;
+}
+
+/** Aviso das células sem frente, ou `null` quando não há nenhuma. Não bloqueia nada. */
+export function textoCelulasSemFrente(n: number): string | null {
+  if (n <= 0) return null;
+  return n === 1 ? '1 célula sem frente (fica aberta)' : `${n} células sem frente (ficam abertas)`;
+}
+
+/**
+ * Medidas L, A, P e espessura para a grade: a variável no ambiente da resolução, senão o padrão do parâmetro,
+ * senão o padrão de `resolverVaosCaixaria`. A espessura vem de `esp` ou `corpo.esp` (18 mm quando nenhum).
+ */
+export function medidasParaGrade(
+  env: Record<string, unknown>,
+  parametros: ReadonlyArray<{ id: string; padrao?: unknown }>,
+): MedidasGrade {
+  const numero = (id: string, padrao: number): number => {
+    const bruto = env[id];
+    if (typeof bruto === 'number' && Number.isFinite(bruto)) return bruto;
+    const pa = parametros.find((p) => p.id === id)?.padrao;
+    return typeof pa === 'number' && Number.isFinite(pa) ? pa : padrao;
+  };
+  const espBruta = [env['esp'], env['corpo.esp']].find((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
+  return {
+    L: numero('L', 800),
+    A: numero('A', 720),
+    P: numero('P', 560),
+    esp: typeof espBruta === 'number' ? espBruta : 18,
+  };
+}
+
+/** Uma linha da lista da tela: uma área (frente existente ou célula ainda sem frente) e a frente dela, se houver. */
+export interface UnidadeTela {
+  area: AreaFrente;
+  frente?: FrenteModulo;
+}
+
+/** Unidades da grade: as frentes existentes e, como 1 célula cada, as células que nenhuma frente cobre. Ordem por linha e coluna. */
+export function unidadesDaTela(numCol: number, numLin: number, frentes: readonly FrenteModulo[]): UnidadeTela[] {
+  const cobertas = new Set<string>();
+  const saida: UnidadeTela[] = [];
+  for (const frente of frentes) {
+    saida.push({ area: frente.area, frente });
+    for (let r = frente.area.r0; r <= frente.area.r1; r++) {
+      for (let c = frente.area.c0; c <= frente.area.c1; c++) cobertas.add(`${c},${r}`);
+    }
+  }
+  for (let r = 0; r < numLin; r++) {
+    for (let c = 0; c < numCol; c++) {
+      if (cobertas.has(`${c},${r}`)) continue;
+      saida.push({ area: { id: idAreaCelula(c, r), c0: c, c1: c, r0: r, r1: r } });
+    }
+  }
+  return saida.sort((a, b) => a.area.r0 - b.area.r0 || a.area.c0 - b.area.c0);
+}

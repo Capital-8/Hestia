@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { criarFamiliaCaixaria, dividirVaoEmIguais, garantirCaixaria } from './caixaria.ts';
 import {
+  ativarFrentesPorArea,
   definirFrente,
   definirLinhaExtra,
   gradeDaCaixaria,
@@ -106,5 +107,24 @@ describe('frentesModulo: definirLinhaExtra e removerLinhaExtra', () => {
     expect(removerLinhaExtra(cx, 'l1')).toBeNull();
     expect(cx.frentes?.linhasExtras).toEqual([]);
     expect(removerLinhaExtra(cx, 'l9')).toBe('linha não existe');
+  });
+});
+
+describe('frentesModulo: ativarFrentesPorArea', () => {
+  it('cria uma frente nenhuma por célula, com id da célula', () => {
+    const cx = garantirCaixaria(criarFamiliaCaixaria());
+    expect(ativarFrentesPorArea(cx, 2, 2)).toBeNull();
+    expect(cx.frentes?.linhasExtras).toEqual([]);
+    expect(cx.frentes?.frentes.map((f) => f.id)).toEqual(['area-c0-r0', 'area-c1-r0', 'area-c0-r1', 'area-c1-r1']);
+    expect(cx.frentes?.frentes[3]).toEqual({ id: 'area-c1-r1', area: { id: 'area-c1-r1', c0: 1, c1: 1, r0: 1, r1: 1 }, tipo: 'nenhuma' });
+  });
+
+  it('recusa quando já há frentes e quando a grade é vazia, sem alterar a caixa', () => {
+    const cx = garantirCaixaria(criarFamiliaCaixaria());
+    expect(ativarFrentesPorArea(cx, 0, 2)).toBe('grade sem células');
+    expect(cx.frentes).toBeUndefined();
+    expect(ativarFrentesPorArea(cx, 1, 1)).toBeNull();
+    expect(ativarFrentesPorArea(cx, 2, 2)).toBe('frentes já ativas');
+    expect(cx.frentes?.frentes).toHaveLength(1);
   });
 });
