@@ -8,6 +8,7 @@ import {
   expressaoQuantidadePes,
   quantidadeDePes,
   tentar,
+  validarFamilia,
 } from './index.ts';
 
 describe('quantidadeDePes (padrão: afastamento 50, passo 800 x 600, lado 40)', () => {
@@ -123,5 +124,20 @@ describe('validação dos campos de pés em alterarEstruturaCaixaria', () => {
     expect(alterarEstruturaCaixaria(f, { rodape: { tipo: 'pes', altura: 120, pesPassoLargura: Number.NaN } })).toBe('passo dos pés na largura inválido');
     expect(alterarEstruturaCaixaria(f, { rodape: { tipo: 'pes', altura: 120, pesPassoProfundidade: -1 } })).toBe('passo dos pés na profundidade inválido');
     expect(alterarEstruturaCaixaria(f, { rodape: { tipo: 'pes', altura: 120, pesLado: Number.POSITIVE_INFINITY } })).toBe('lado dos pés inválido');
+  });
+});
+
+describe('compilação dos pés', () => {
+  it('gera cx_pe_cantos, cx_pe_larg e cx_pe_prof; a ferragem usa a expressão literal da contagem', () => {
+    const f = criarFamiliaCaixaria();
+    expect(alterarEstruturaCaixaria(f, { rodape: { tipo: 'pes', altura: 120, recuo: 0 } })).toBeNull();
+    expect(f.pecas.filter((p) => p.id.startsWith('cx_pe_')).map((p) => p.id)).toEqual(['cx_pe_cantos', 'cx_pe_larg', 'cx_pe_prof']);
+    expect(f.ferragens.find((g) => g.id === 'cx_fer_pes')?.quantidade).toBe('4 + 2 * (ceil(L / 800) - 1) + 2 * floor(P / 600)');
+    expect(validarFamilia(f)).toEqual([]);
+  });
+
+  it('sem rodape de pés não há peça cx_pe_*', () => {
+    const f = criarFamiliaCaixaria();
+    expect(f.pecas.some((p) => p.id.startsWith('cx_pe_'))).toBe(false);
   });
 });

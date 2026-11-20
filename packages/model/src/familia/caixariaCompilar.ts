@@ -13,6 +13,8 @@ import {
   type BordasExternas,
   type CaixaAfim,
 } from './caixariaAfim.ts';
+import { configDePes, expressaoQuantidadePes } from './caixariaPes.ts';
+import { compilarPes } from './caixariaPesCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
 import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
@@ -271,6 +273,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const cx = f.caixaria;
   const info = calcularCaixaRaizAfim(cx);
   const pecas = compilarCarcaca(cx, info);
+  pecas.push(...compilarPes(cx));
   const ferragens: Ferragem[] = [];
 
   const pecasUsadas = new Set(pecas.map((p) => p.id));
@@ -291,7 +294,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
     ferragens.push({
       id: idUnico('cx_fer_pes', ferragensUsadas),
       nome: 'Pé regulável',
-      quantidade: 'L >= 900 ? 6 : 4',
+      quantidade: expressaoQuantidadePes(configDePes(cx.rodape)),
     });
   }
 
