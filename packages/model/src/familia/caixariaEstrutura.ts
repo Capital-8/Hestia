@@ -120,6 +120,16 @@ export function alterarEstruturaCaixaria(
   if (!RODAPES_VALIDOS.includes(novoRodape.tipo)) return `tipo de rodapé inválido: “${String(novoRodape.tipo)}”`;
   if (!numeroFinito(novoRodape.altura) || novoRodape.altura < 0) return 'altura do rodapé inválida';
   if (!numeroFinito(novoRodape.recuo) || novoRodape.recuo < 0) return 'recuo do rodapé inválido';
+  const camposPes: Array<[keyof RodapeCaixa, string]> = [
+    ['pesAfastamento', 'afastamento dos pés'],
+    ['pesPassoLargura', 'passo dos pés na largura'],
+    ['pesPassoProfundidade', 'passo dos pés na profundidade'],
+    ['pesLado', 'lado dos pés'],
+  ];
+  for (const [campo, rotulo] of camposPes) {
+    const v = novoRodape[campo];
+    if (v !== undefined && (!numeroFinito(v) || v <= 0)) return `${rotulo} inválido`;
+  }
 
   const novoFundo: FundoCaixa = { ...cx.fundo, ...patch.fundo };
   if (!FUNDOS_VALIDOS.includes(novoFundo.tipo)) return `tipo de fundo inválido: “${String(novoFundo.tipo)}”`;

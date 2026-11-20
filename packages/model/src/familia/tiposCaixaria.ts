@@ -11,6 +11,14 @@ export interface RodapeCaixa {
   altura: number;
   /** Recuo frontal (mm) quando `tipo === 'recuado'`. */
   recuo: number;
+  /** Só com `tipo === 'pes'` (opcionais; ausentes = padrão de `caixariaPes.ts`): afastamento dos pés das faces externas (mm). */
+  pesAfastamento?: number;
+  /** Só com `tipo === 'pes'`: passo máximo entre pés na largura (mm). */
+  pesPassoLargura?: number;
+  /** Só com `tipo === 'pes'`: passo máximo entre pés na profundidade (mm). */
+  pesPassoProfundidade?: number;
+  /** Só com `tipo === 'pes'`: lado do bloco quadrado de cada pé (mm). */
+  pesLado?: number;
 }
 
 export interface FundoCaixa {
