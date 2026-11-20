@@ -76,7 +76,9 @@ function DetalheArea({ area, frente, numCol, numLin }: {
 }
 
 /** Registro de frentes já ativo: escolha da área, detalhe, linhas, mesclagem e aviso das células sem frente. */
-function SecaoFrentesAtivas({ cx, grade }: { cx: Caixaria; grade: { xs: number[]; zs: number[] } }): ReactElement {
+function SecaoFrentesAtivas({ cx, grade, medidas }: {
+  cx: Caixaria; grade: { xs: number[]; zs: number[] }; medidas: MedidasGrade;
+}): ReactElement {
   const numCol = grade.xs.length - 1;
   const numLin = grade.zs.length - 1;
   const frentes = useMemo(() => cx.frentes?.frentes ?? [], [cx]);
@@ -90,7 +92,7 @@ function SecaoFrentesAtivas({ cx, grade }: { cx: Caixaria; grade: { xs: number[]
   ])];
   return (
     <>
-      <SecaoLinhas cx={cx} limiteX={grade.xs[numCol]! - grade.xs[0]!} limiteZ={grade.zs[numLin]! - grade.zs[0]!} />
+      <SecaoLinhas cx={cx} limiteX={grade.xs[numCol]! - grade.xs[0]!} limiteZ={grade.zs[numLin]! - grade.zs[0]!} medidas={medidas} />
       <div className="fam-cx-sub">Áreas da grade</div>
       <LinhaSelect id="fr-area" rotulo="Área" valor={sel} opcoes={opcoesArea} onChange={setSel} />
       {unidade !== undefined && (
@@ -102,7 +104,7 @@ function SecaoFrentesAtivas({ cx, grade }: { cx: Caixaria; grade: { xs: number[]
   );
 }
 
-/** Seção "Frentes": sem registro, o botão ativa uma frente 'nenhuma' por célula; com registro, a edição completa. */
+/** Seção "Frentes": sem registro, o botão ativa uma frente 'nenhuma' por vão (folha); com registro, a edição completa. */
 export function SecaoFrentes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGrade }): ReactElement {
   const grade = useMemo(
     () => gradeDaCaixaria(cx, medidas.L, medidas.A, medidas.P, medidas.esp),
@@ -115,15 +117,15 @@ export function SecaoFrentes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGr
     return (
       <>
         <div className="fam-cx-sub">Frentes</div>
-        <div className="fam-hint">Grade de {numCol} × {numLin} células. Ativar cria uma área por célula, sem frente: a peça não muda.</div>
+        <div className="fam-hint">Grade de {numCol} × {numLin} células. Ativar cria uma área por vão, sem frente: a peça não muda.</div>
         <div className="fam-cx-acoes-lin">
           <button type="button" className="fam-bt" onClick={() => setErro(executarNaCaixaria(
-            'Ativar frentes por área', (cxAtiva) => ativarFrentesPorArea(cxAtiva, numCol, numLin),
+            'Ativar frentes por área', (cxAtiva) => ativarFrentesPorArea(cxAtiva, medidas),
           ))}>Ativar frentes por área</button>
         </div>
         {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
       </>
     );
   }
-  return <SecaoFrentesAtivas cx={cx} grade={grade} />;
+  return <SecaoFrentesAtivas cx={cx} grade={grade} medidas={medidas} />;
 }

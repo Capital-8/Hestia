@@ -95,6 +95,16 @@ export interface RegistroFrentes {
   frentes: FrenteModulo[];
 }
 
+/** Grade em mm: posições de x e z, em ordem crescente. */
+export type GradeMm = { xs: number[]; zs: number[] };
+
+/** Medidas para posicionar a grade (linhas em mm e folhas de frente): `L`, `A` e espessura (padrão 18 mm). */
+export interface MedidasFrentes {
+  L: number;
+  A: number;
+  esp?: number;
+}
+
 const TIPOS_FRENTE: readonly FrenteModulo['tipo'][] = ['porta', 'gavetas', 'nenhuma'];
 const MODOS_LINHA: readonly LinhaFrente['modo'][] = ['proporcional', 'fixo_inicio', 'fixo_fim'];
 
@@ -116,11 +126,25 @@ function posicaoLinhaAfim(linha: LinhaFrente, inicio: Afim, fim: Afim): Afim {
   return subAfim(fim, afim(0, 0, linha.valor));
 }
 
-/** Faces (fórmulas) das divisórias do vão, recursivo pela árvore. `L`, `A` e `esp` só dão a referência de ordem. */
-function coletarDivisoes(vao: Vao, caixa: CaixaAfim, L: number, A: number, esp: number, saida: LinhasAfim): void {
+/**
+ * Faces (fórmulas) das divisórias do vão, recursivo pela árvore. `L`, `A` e `esp` só dão a referência de ordem.
+ * `aoFolha` recebe cada folha (vão sem divisão) com a sua caixa; a grade não o usa.
+ */
+function coletarDivisoes(
+  vao: Vao,
+  caixa: CaixaAfim,
+  L: number,
+  A: number,
+  esp: number,
+  saida: LinhasAfim,
+  aoFolha?: (vao: Vao, caixa: CaixaAfim) => void,
+): void {
   const div = vao.divisao;
   const filhos = vao.filhos;
-  if (!div || !filhos || div.itens.length === 0 || filhos.length !== div.itens.length + 1) return;
+  if (!div || !filhos || div.itens.length === 0 || filhos.length !== div.itens.length + 1) {
+    aoFolha?.(vao, caixa);
+    return;
+  }
 
   const eixoZ = div.eixo === 'z';
   const [a, b] = eixoZ ? [caixa.z0, caixa.z1] : [caixa.x0, caixa.x1];
@@ -134,7 +158,7 @@ function coletarDivisoes(vao: Vao, caixa: CaixaAfim, L: number, A: number, esp: 
   }
   intervalos.forEach(([s0, s1], c) => {
     const sub = eixoZ ? { ...caixa, z0: s0, z1: s1 } : { ...caixa, x0: s0, x1: s1 };
-    coletarDivisoes(filhos[c]!, sub, L, A, esp, saida);
+    coletarDivisoes(filhos[c]!, sub, L, A, esp, saida, aoFolha);
   });
 }
 
@@ -178,8 +202,13 @@ export function gradeDaCaixaria(
   A: number,
   P: number,
   esp: number = ESPESSURA_PADRAO,
-): { xs: number[]; zs: number[] } {
+): GradeMm {
   void P; // Só há divisórias em x e z; a profundidade não entra na grade de frentes.
+  return gradeMm(cx, L, A, esp);
+}
+
+/** Grade em mm (x e z), arredondada. Usada pela grade de frentes e pelas trocas de linha. */
+function gradeMm(cx: Caixaria, L: number, A: number, esp: number): GradeMm {
   const grade = gradeAfimDaCaixaria(cx, L, A, esp);
   return {
     xs: grade.xs.map((a) => arredondarMm(avaliarAfim(a, L, esp))),
@@ -264,19 +293,61 @@ export function removerFrente(cx: Caixaria, id: string): string | null {
 /** Id da área de uma célula (coluna `c`, linha `r`), o mesmo formato de `mesclarCelulas`. */
 export const idAreaCelula = (c: number, r: number): string => `area-c${c}-r${r}`;
 
+/** Folhas da árvore de vãos (mesma recursão de `gradeAfimDaCaixaria`), com o intervalo de cada uma em mm. */
+function folhasDaCaixaria(
+  cx: Caixaria,
+  L: number,
+  A: number,
+  esp: number,
+): { id: string; x0: number; x1: number; z0: number; z1: number }[] {
+  const info = calcularCaixaRaizAfim(cx);
+  const saida: { id: string; x0: number; x1: number; z0: number; z1: number }[] = [];
+  const vazio: LinhasAfim = { xs: [], zs: [] };
+  coletarDivisoes(cx.raiz, info.raiz, L, A, esp, vazio, (vao, caixa) => {
+    saida.push({
+      id: vao.id,
+      x0: avaliarAfim(caixa.x0, L, esp),
+      x1: avaliarAfim(caixa.x1, L, esp),
+      z0: avaliarAfim(caixa.z0, A, esp),
+      z1: avaliarAfim(caixa.z1, A, esp),
+    });
+  });
+  return saida;
+}
+
 /**
- * Ativa o registro de frentes: uma frente de tipo 'nenhuma' por célula da grade `numCol` × `numLin` (sem linhas extras).
- * Só cria se a caixa ainda não tem `frentes`. Com frente 'nenhuma' a compilação não gera peça, então a família não muda.
+ * Células da grade (índices `[primeira, última]`) cujo CENTRO cai dentro de `[a0, a1]`. As faixas das divisórias
+ * (as duas faces de 18 mm) não pertencem a folha nenhuma, então ficam de fora. `null` se nenhuma célula cai dentro.
  */
-export function ativarFrentesPorArea(cx: Caixaria, numCol: number, numLin: number): string | null {
-  if (cx.frentes !== undefined) return 'frentes já ativas';
-  if (!Number.isInteger(numCol) || !Number.isInteger(numLin) || numCol < 1 || numLin < 1) return 'grade sem células';
-  const frentes: FrenteModulo[] = [];
-  for (let r = 0; r < numLin; r++) {
-    for (let c = 0; c < numCol; c++) {
-      const id = idAreaCelula(c, r);
-      frentes.push({ id, area: { id, c0: c, c1: c, r0: r, r1: r }, tipo: 'nenhuma' });
+function intervaloDeCelulas(linhas: readonly number[], a0: number, a1: number): [number, number] | null {
+  let ini = -1;
+  let fim = -1;
+  for (let c = 0; c + 1 < linhas.length; c++) {
+    const centro = (linhas[c]! + linhas[c + 1]!) / 2;
+    if (centro > a0 && centro < a1) {
+      if (ini < 0) ini = c;
+      fim = c;
     }
+  }
+  return ini < 0 ? null : [ini, fim];
+}
+
+/**
+ * Ativa o registro de frentes com UMA área por FOLHA da árvore de vãos (vão sem divisão), id `folha-<idDoVao>`.
+ * Família sem divisões: uma área cobre tudo. Só cria se a caixa ainda não tem `frentes`. Com frente 'nenhuma'
+ * a compilação não gera peça, então a família não muda.
+ */
+export function ativarFrentesPorArea(cx: Caixaria, medidas: MedidasFrentes): string | null {
+  if (cx.frentes !== undefined) return 'frentes já ativas';
+  const esp = medidas.esp ?? ESPESSURA_PADRAO;
+  const grade = gradeMm(cx, medidas.L, medidas.A, esp);
+  const frentes: FrenteModulo[] = [];
+  for (const folha of folhasDaCaixaria(cx, medidas.L, medidas.A, esp)) {
+    const colunas = intervaloDeCelulas(grade.xs, folha.x0, folha.x1);
+    const linhas = intervaloDeCelulas(grade.zs, folha.z0, folha.z1);
+    if (colunas === null || linhas === null) continue; // folha sem célula (largura zero): não vira área
+    const id = `folha-${folha.id}`;
+    frentes.push({ id, area: { id, c0: colunas[0], c1: colunas[1], r0: linhas[0], r1: linhas[1] }, tipo: 'nenhuma' });
   }
   cx.frentes = { linhasExtras: [], frentes };
   return null;
@@ -288,34 +359,94 @@ function valorDeLinhaValido(modo: LinhaFrente['modo'], valor: number): boolean {
   return valor >= 0;
 }
 
+/** Grade em mm com `linhas` como linhas extras (o registro da caixa não muda). */
+function gradeComLinhas(cx: Caixaria, linhas: readonly LinhaFrente[], medidas: MedidasFrentes): GradeMm {
+  const sem = { ...cx, frentes: { linhasExtras: [...linhas], frentes: [] } };
+  return gradeMm(sem, medidas.L, medidas.A, medidas.esp ?? ESPESSURA_PADRAO);
+}
+
+/*
+ * Remapeamento das áreas quando a grade ganha ou perde UMA linha (índices de célula, ver `frentesGrade.ts`).
+ * INSERIR a linha (índice i na grade nova): a célula i-1 vira duas (i-1 e i). Área que atravessa a célula dividida
+ * continua inteira e ganha +1 no fim; índices a partir de i sobem +1.
+ * REMOVER a linha (índice i na grade antiga): as células i-1 e i viram uma (i-1). Índices a partir de i descem −1;
+ * área que tinha células dos dois lados da linha passa a cobrir a célula única (pode sobrepor outra: recusa).
+ */
+function remapearIntervalo(ini: number, fim: number, i: number, inserir: boolean): [number, number] {
+  if (inserir) return [ini >= i ? ini + 1 : ini, fim >= i - 1 ? fim + 1 : fim];
+  return [ini >= i ? ini - 1 : ini, fim >= i ? fim - 1 : fim];
+}
+
+/** Índice da primeira posição em que as duas grades diferem: a linha inserida (em `depois`) ou a removida (em `antes`). */
+function indiceDaMudanca(antes: readonly number[], depois: readonly number[]): number {
+  let k = 0;
+  while (k < antes.length && k < depois.length && antes[k] === depois[k]) k++;
+  return k;
+}
+
+/** Áreas remapeadas de `antes` para `depois`. Eixo com o mesmo número de posições (linha fundida ou fora) fica igual. */
+function remapearAreas(areas: readonly AreaFrente[], antes: GradeMm, depois: GradeMm): AreaFrente[] {
+  const mudouX = antes.xs.length !== depois.xs.length;
+  const mudouZ = antes.zs.length !== depois.zs.length;
+  const iX = indiceDaMudanca(antes.xs, depois.xs);
+  const iZ = indiceDaMudanca(antes.zs, depois.zs);
+  return areas.map((a) => {
+    let { c0, c1, r0, r1 } = a;
+    if (mudouX) [c0, c1] = remapearIntervalo(c0, c1, iX, depois.xs.length > antes.xs.length);
+    if (mudouZ) [r0, r1] = remapearIntervalo(r0, r1, iZ, depois.zs.length > antes.zs.length);
+    return { ...a, c0, c1, r0, r1 };
+  });
+}
+
+/** Grava as linhas e as áreas remapeadas, mantendo a ordem das frentes. */
+function gravarRemapeamento(cx: Caixaria, linhas: LinhaFrente[], areas: readonly AreaFrente[]): void {
+  const registro = garantirRegistro(cx);
+  registro.linhasExtras = linhas;
+  registro.frentes = registro.frentes.map((f, k) => ({ ...f, area: areas[k]! }));
+}
+
 /**
  * Define (ou substitui pelo mesmo id) uma linha extra da grade. `fixo_*` em mm (>= 0);
- * `proporcional` entre 0 e 1 (exclusivos).
+ * `proporcional` entre 0 e 1 (exclusivos). Com frentes, a linha nova é posicionada na grade ATUAL e as áreas são
+ * remapeadas (ver `remapearAreas`): nenhuma frente muda de lugar sem querer. Trocar uma linha de id existente é
+ * remover a antiga e adicionar a nova. Em erro, a caixa não muda.
  */
-export function definirLinhaExtra(cx: Caixaria, linha: LinhaFrente): string | null {
+export function definirLinhaExtra(cx: Caixaria, linha: LinhaFrente, medidas: MedidasFrentes): string | null {
   if (typeof linha.id !== 'string' || linha.id.length === 0) return 'id da linha inválido';
   if (linha.eixo !== 'x' && linha.eixo !== 'z') return 'eixo da linha inválido';
   if (!MODOS_LINHA.includes(linha.modo)) return 'modo da linha inválido';
   if (!valorDeLinhaValido(linha.modo, linha.valor)) return 'valor da linha inválido';
 
-  const registro = garantirRegistro(cx);
-  const nova: LinhaFrente = { id: linha.id, eixo: linha.eixo, modo: linha.modo, valor: linha.valor };
-  const idx = registro.linhasExtras.findIndex((l) => l.id === linha.id);
-  if (idx >= 0) registro.linhasExtras[idx] = nova;
-  else registro.linhasExtras.push(nova);
+  if ((cx.frentes?.linhasExtras ?? []).some((l) => l.id === linha.id)) {
+    const erro = removerLinhaExtra(cx, linha.id, medidas);
+    if (erro !== null) return erro;
+  }
+  const atual = cx.frentes ?? { linhasExtras: [], frentes: [] };
+  const linhas = [...atual.linhasExtras, { id: linha.id, eixo: linha.eixo, modo: linha.modo, valor: linha.valor }];
+  const antes = gradeComLinhas(cx, atual.linhasExtras, medidas);
+  const depois = gradeComLinhas(cx, linhas, medidas);
+  const areas = remapearAreas(atual.frentes.map((f) => f.area), antes, depois);
+  const erro = validarAreas(areas, depois.xs.length - 1, depois.zs.length - 1);
+  if (erro !== null) return erro; // inserir não deve sobrepor; a checagem é a rede de segurança
+  gravarRemapeamento(cx, linhas, areas);
   return null;
 }
 
 /**
- * Remove uma linha extra. CONSERVADOR: enquanto houver qualquer frente no módulo, recusa com
- * 'a linha é usada por uma frente' (a regra exata de uso por área fica para depois). Linha de id
- * inexistente devolve 'linha não existe'.
+ * Remove uma linha extra e remapeia as áreas (inverso de `definirLinhaExtra`). Recusa com
+ * 'remover a linha deixaria áreas sobrepostas' só quando o remapeamento sobrepõe áreas. Linha de id
+ * inexistente devolve 'linha não existe'. Em erro, a caixa não muda.
  */
-export function removerLinhaExtra(cx: Caixaria, id: string): string | null {
+export function removerLinhaExtra(cx: Caixaria, id: string, medidas: MedidasFrentes): string | null {
   const registro = cx.frentes;
-  const idx = registro?.linhasExtras.findIndex((l) => l.id === id) ?? -1;
-  if (!registro || idx < 0) return 'linha não existe';
-  if (registro.frentes.length > 0) return 'a linha é usada por uma frente';
-  registro.linhasExtras.splice(idx, 1);
+  if (!registro || !registro.linhasExtras.some((l) => l.id === id)) return 'linha não existe';
+  const linhas = registro.linhasExtras.filter((l) => l.id !== id);
+  const antes = gradeComLinhas(cx, registro.linhasExtras, medidas);
+  const depois = gradeComLinhas(cx, linhas, medidas);
+  const areas = remapearAreas(registro.frentes.map((f) => f.area), antes, depois);
+  const erro = validarAreas(areas, depois.xs.length - 1, depois.zs.length - 1);
+  if (erro === 'áreas sobrepostas') return 'remover a linha deixaria áreas sobrepostas';
+  if (erro !== null) return erro;
+  gravarRemapeamento(cx, linhas, areas);
   return null;
 }

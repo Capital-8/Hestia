@@ -116,7 +116,7 @@ describe('compilarFrentesCompleto: portas', () => {
 
   it('vizinhança real: duas portas na mesma divisória dão dobradiça curva nas duas', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
-    expect(definirLinhaExtra(cx, { id: 'x400', eixo: 'x', modo: 'fixo_inicio', valor: 400 })).toBeNull();
+    expect(definirLinhaExtra(cx, { id: 'x400', eixo: 'x', modo: 'fixo_inicio', valor: 400 }, { L, A, esp: ESP })).toBeNull();
     expect(definirFrente(cx, frente('e', 0, 0, 0, 0, { abre: 'direita' }), 2, 1)).toBeNull();
     expect(definirFrente(cx, frente('d', 1, 1, 0, 0, { abre: 'esquerda' }), 2, 1)).toBeNull();
     const nomes = compilarFrentesCompleto(cx, L, A, P, ESP).ferragens.map((g) => g.nome);
@@ -125,8 +125,8 @@ describe('compilarFrentesCompleto: portas', () => {
 
   it('vizinhança real: porta com vizinha empilhada e vizinha do outro lado dá supercurva', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
-    expect(definirLinhaExtra(cx, { id: 'x400', eixo: 'x', modo: 'fixo_inicio', valor: 400 })).toBeNull();
-    expect(definirLinhaExtra(cx, { id: 'z360', eixo: 'z', modo: 'fixo_inicio', valor: 360 })).toBeNull();
+    expect(definirLinhaExtra(cx, { id: 'x400', eixo: 'x', modo: 'fixo_inicio', valor: 400 }, { L, A, esp: ESP })).toBeNull();
+    expect(definirLinhaExtra(cx, { id: 'z360', eixo: 'z', modo: 'fixo_inicio', valor: 360 }, { L, A, esp: ESP })).toBeNull();
     expect(definirFrente(cx, frente('esq', 0, 0, 0, 1), 2, 2)).toBeNull();
     expect(definirFrente(cx, frente('meio_a', 1, 1, 0, 0, { abre: 'esquerda' }), 2, 2)).toBeNull();
     expect(definirFrente(cx, frente('meio_b', 1, 1, 1, 1, { abre: 'esquerda' }), 2, 2)).toBeNull();

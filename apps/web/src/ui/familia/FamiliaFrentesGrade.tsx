@@ -1,5 +1,5 @@
 import {
-  definirFrente, definirLinhaExtra, mesclarCelulas, removerFrente, removerLinhaExtra, type Caixaria,
+  definirFrente, definirLinhaExtra, mesclarCelulas, removerFrente, removerLinhaExtra, type Caixaria, type MedidasFrentes,
 } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { executarNaCaixaria } from './frentesEscrita.ts';
@@ -9,8 +9,8 @@ import {
 
 /* Linhas extras da grade (adicionar e remover) e mesclar células em uma área. Só a leitura e a escrita; sem regras novas. */
 
-function CampoNovaLinha({ id, rotulo, eixo, limite }: {
-  id: string; rotulo: string; eixo: 'x' | 'z'; limite: number;
+function CampoNovaLinha({ id, rotulo, eixo, limite, medidas }: {
+  id: string; rotulo: string; eixo: 'x' | 'z'; limite: number; medidas: MedidasFrentes;
 }): ReactElement {
   const [texto, setTexto] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -23,7 +23,7 @@ function CampoNovaLinha({ id, rotulo, eixo, limite }: {
       eixo,
       modo: 'fixo_inicio',
       valor,
-    }));
+    }, medidas));
     setErro(recusa);
     if (recusa === null) setTexto('');
   };
@@ -44,19 +44,24 @@ function CampoNovaLinha({ id, rotulo, eixo, limite }: {
 }
 
 /** Linhas extras: os campos de vertical e horizontal, e a lista das existentes com Remover. */
-export function SecaoLinhas({ cx, limiteX, limiteZ }: { cx: Caixaria; limiteX: number; limiteZ: number }): ReactElement {
+export function SecaoLinhas({ cx, limiteX, limiteZ, medidas }: {
+  cx: Caixaria; limiteX: number; limiteZ: number; medidas: MedidasFrentes;
+}): ReactElement {
   const [erro, setErro] = useState<string | null>(null);
   const linhas = cx.frentes?.linhasExtras ?? [];
   const remover = (id: string): void => {
-    setErro(executarNaCaixaria('Remover linha da grade', (c) => removerLinhaExtra(c, id)));
+    setErro(executarNaCaixaria('Remover linha da grade', (c) => removerLinhaExtra(c, id, medidas)));
   };
   return (
     <>
       <div className="fam-cx-sub">Linhas da grade</div>
       <div className="fam-hint">Medida a partir da esquerda (vertical) ou de baixo (horizontal), em mm.</div>
-      <CampoNovaLinha id="fr-linha-x" rotulo="Nova linha vertical em (mm)" eixo="x" limite={limiteX} />
-      <CampoNovaLinha id="fr-linha-z" rotulo="Nova linha horizontal em (mm)" eixo="z" limite={limiteZ} />
-      <div className="fam-hint">Com frentes, uma linha nova desloca as áreas à direita ou acima dela.</div>
+      <CampoNovaLinha id="fr-linha-x" rotulo="Nova linha vertical em (mm)" eixo="x" limite={limiteX} medidas={medidas} />
+      <CampoNovaLinha id="fr-linha-z" rotulo="Nova linha horizontal em (mm)" eixo="z" limite={limiteZ} medidas={medidas} />
+      <div className="fam-hint">
+        Com frentes, a linha nova divide a área que a atravessa; as áreas à direita ou acima dela são deslocadas.
+        Remover só recusa se as áreas ficarem sobrepostas.
+      </div>
       {linhas.length === 0 && <div className="fam-hint">Sem linhas extras.</div>}
       {linhas.map((l) => (
         <div className="fam-row" key={l.id}>
