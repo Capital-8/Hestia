@@ -30,13 +30,6 @@ export interface AreaFrente {
   r1: number;
 }
 
-export interface RetanguloMm {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-}
-
 /** Tolerância (mm) para considerar duas posições da grade como a mesma linha. */
 const TOLERANCIA_MM = 0.5;
 
@@ -63,42 +56,58 @@ export function gradeDeLinhas(
   linhasX: number[],
   linhasZ: number[],
 ): { xs: number[]; zs: number[] } {
+  const numero = (v: number): { v: number; item: number } => ({ v, item: mm(v) });
   return {
-    xs: eixoDaGrade(extremos.x0, extremos.x1, linhasX),
-    zs: eixoDaGrade(extremos.z0, extremos.z1, linhasZ),
+    xs: ordenarEixo(numero(extremos.x0), numero(extremos.x1), linhasX.map(numero)),
+    zs: ordenarEixo(numero(extremos.z0), numero(extremos.z1), linhasZ.map(numero)),
   };
 }
 
-function eixoDaGrade(inicio: number, fim: number, linhas: readonly number[]): number[] {
-  const lo = Math.min(inicio, fim);
-  const hi = Math.max(inicio, fim);
-  const candidatos: { v: number; extremo: boolean }[] = [
-    { v: inicio, extremo: true },
-    { v: fim, extremo: true },
+/** Posição de uma linha da grade: `v` (número usado para ordenar e fundir) e `item` (o que a grade devolve). */
+export interface PosicaoGrade<T> {
+  v: number;
+  item: T;
+}
+
+/**
+ * Ordena um eixo da grade. `inicio` e `fim` são os extremos (sempre incluídos); as linhas fora dos extremos (além
+ * da tolerância) saem; posições a menos de 0,5 mm umas das outras contam como uma só, preferindo o extremo.
+ * Genérico: o chamador escolhe o `item` devolvido (número, fórmula ou outro), e `v` decide a ordem e a fusão.
+ */
+export function ordenarEixo<T>(
+  inicio: PosicaoGrade<T>,
+  fim: PosicaoGrade<T>,
+  linhas: readonly PosicaoGrade<T>[],
+): T[] {
+  const lo = Math.min(inicio.v, fim.v);
+  const hi = Math.max(inicio.v, fim.v);
+  const candidatos: { p: PosicaoGrade<T>; extremo: boolean }[] = [
+    { p: inicio, extremo: true },
+    { p: fim, extremo: true },
   ];
-  for (const v of linhas) {
-    if (!Number.isFinite(v)) continue;
-    if (v < lo - TOLERANCIA_MM || v > hi + TOLERANCIA_MM) continue;
-    candidatos.push({ v, extremo: false });
+  for (const linha of linhas) {
+    if (!Number.isFinite(linha.v)) continue;
+    if (linha.v < lo - TOLERANCIA_MM || linha.v > hi + TOLERANCIA_MM) continue;
+    candidatos.push({ p: linha, extremo: false });
   }
-  candidatos.sort((a, b) => a.v - b.v || Number(b.extremo) - Number(a.extremo));
-  const saida: { v: number; extremo: boolean }[] = [];
+  candidatos.sort((a, b) => a.p.v - b.p.v || Number(b.extremo) - Number(a.extremo));
+  const saida: { p: PosicaoGrade<T>; extremo: boolean }[] = [];
   for (const cand of candidatos) {
     const ultimo = saida[saida.length - 1];
-    if (!ultimo || cand.v - ultimo.v >= TOLERANCIA_MM) {
+    if (!ultimo || cand.p.v - ultimo.p.v >= TOLERANCIA_MM) {
       saida.push(cand);
     } else if (cand.extremo && !ultimo.extremo) {
       saida[saida.length - 1] = cand;
     }
   }
-  return saida.map((s) => mm(s.v));
+  return saida.map((s) => s.p.item);
 }
 
-/** Retângulo (mm) de uma área; `null` se os índices estiverem fora da grade ou invertidos. */
-export function retanguloDaArea(
+/** Retângulo de uma área com as posições do tipo `T` (mm ou fórmulas); `null` se os índices estiverem fora da grade. */
+export function retanguloDaArea<T = number>(
   area: AreaFrente,
-  grade: { xs: number[]; zs: number[] },
-): RetanguloMm | null {
+  grade: { xs: readonly T[]; zs: readonly T[] },
+): { x0: T; x1: T; z0: T; z1: T } | null {
   const { c0, c1, r0, r1 } = area;
   if (!Number.isInteger(c0) || !Number.isInteger(c1) || !Number.isInteger(r0) || !Number.isInteger(r1)) {
     return null;

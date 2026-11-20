@@ -268,7 +268,10 @@ function compilarVaoRecursivo(
   }
 }
 
-/** Dimensões de referência (mm) de L, A, P e da espessura do corpo, pelos padrões dos parâmetros (usadas pelas frentes). */
+/**
+ * Dimensões de referência (mm) de L, A, P e da espessura do corpo, pelos padrões dos parâmetros. As frentes usam só
+ * L, A e esp, e só para a ordem da grade; as posições e tamanhos delas são fórmulas.
+ */
 function dimensoesDeFrente(f: Familia): [number, number, number, number] {
   const numero = (id: string, padrao: number): number => {
     const v = f.parametros.find((p) => p.id === id)?.padrao;

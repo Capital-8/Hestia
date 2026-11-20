@@ -1,6 +1,22 @@
-import { addAfim, afim, avaliarAfim, calcularCaixaRaizAfim, dividirIntervaloAfim, type CaixaAfim } from './caixariaCompilar.ts';
-import { gradeDeLinhas, posicoesDaLinha, validarAreas, type AreaFrente, type LinhaFrente } from './frentesGrade.ts';
+import {
+  addAfim,
+  afim,
+  avaliarAfim,
+  calcularCaixaRaizAfim,
+  dividirIntervaloAfim,
+  scaleAfim,
+  subAfim,
+  type Afim,
+  type CaixaAfim,
+} from './caixariaCompilar.ts';
+import { ordenarEixo, validarAreas, type AreaFrente, type LinhaFrente, type PosicaoGrade } from './frentesGrade.ts';
 import type { Caixaria, Vao } from './tiposCaixaria.ts';
+
+/** Grade de frentes em fórmulas: posições de `xs` (x) e `zs` (z), em ordem crescente. */
+export interface GradeAfim {
+  xs: Afim[];
+  zs: Afim[];
+}
 
 /*
  * Registro de FRENTES do módulo (B1b): liga a grade pura de `frentesGrade.ts` às divisórias reais da caixa.
@@ -32,15 +48,18 @@ function garantirRegistro(cx: Caixaria): RegistroFrentes {
   return cx.frentes;
 }
 
-/** Posições (mm) das duas faces de cada divisória do vão, recursivo pela árvore. */
-function coletarDivisoes(
-  vao: Vao,
-  caixa: CaixaAfim,
-  L: number,
-  A: number,
-  esp: number,
-  saida: { xs: number[]; zs: number[] },
-): void {
+/** Linhas da grade em fórmula (`Afim`), com a posição de referência de cada uma para ordenar e fundir. */
+type LinhasAfim = { xs: PosicaoGrade<Afim>[]; zs: PosicaoGrade<Afim>[] };
+
+/** Posição, como fórmula, de uma linha extra entre `inicio` e `fim` (mesma regra de `posicoesDaLinha`). */
+function posicaoLinhaAfim(linha: LinhaFrente, inicio: Afim, fim: Afim): Afim {
+  if (linha.modo === 'proporcional') return addAfim(inicio, scaleAfim(subAfim(fim, inicio), linha.valor));
+  if (linha.modo === 'fixo_inicio') return addAfim(inicio, afim(0, 0, linha.valor));
+  return subAfim(fim, afim(0, 0, linha.valor));
+}
+
+/** Faces (fórmulas) das divisórias do vão, recursivo pela árvore. `L`, `A` e `esp` só dão a referência de ordem. */
+function coletarDivisoes(vao: Vao, caixa: CaixaAfim, L: number, A: number, esp: number, saida: LinhasAfim): void {
   const div = vao.divisao;
   const filhos = vao.filhos;
   if (!div || !filhos || div.itens.length === 0 || filhos.length !== div.itens.length + 1) return;
@@ -51,7 +70,9 @@ function coletarDivisoes(
   const destino = eixoZ ? saida.zs : saida.xs;
   const { posicoes, intervalos } = dividirIntervaloAfim(a, b, div.itens);
   for (const p of posicoes) {
-    destino.push(avaliarAfim(p, dimensao, esp), avaliarAfim(addAfim(p, afim(0, 1, 0)), dimensao, esp));
+    for (const face of [p, addAfim(p, afim(0, 1, 0))]) {
+      destino.push({ v: avaliarAfim(face, dimensao, esp), item: face });
+    }
   }
   intervalos.forEach(([s0, s1], c) => {
     const sub = eixoZ ? { ...caixa, z0: s0, z1: s1 } : { ...caixa, x0: s0, x1: s1 };
@@ -60,9 +81,38 @@ function coletarDivisoes(
 }
 
 /**
- * Grade (mm) de frentes da caixa: divisórias do interior MAIS as linhas extras do registro, com os
- * extremos x 0..L e z `zRodape`..A. Sem o campo `frentes`, a grade é só a das divisórias.
- * `esp` é a espessura do corpo (padrão 18 mm); quem chama com outra chapa deve informá-la.
+ * Grade de frentes da caixa como FÓRMULAS (`Afim` em L, A, esp), com os extremos x 0..L e z `zRodape`..A.
+ * Divisórias do interior MAIS as linhas extras do registro. Sem o campo `frentes`, só as divisórias.
+ *
+ * A ordem das linhas e a fusão das que ficam a menos de 0,5 mm são decididas com os valores de referência
+ * (`L`, `A`, `esp`, em geral os padrões dos parâmetros). Depois disso as posições são fórmulas: uma mudança
+ * de medida desloca a linha; a ordem só muda se a medida inverter duas linhas (aí a compilação refaz a grade).
+ */
+export function gradeAfimDaCaixaria(cx: Caixaria, L: number, A: number, esp: number = ESPESSURA_PADRAO): GradeAfim {
+  const info = calcularCaixaRaizAfim(cx);
+  const saida: LinhasAfim = { xs: [], zs: [] };
+  coletarDivisoes(cx.raiz, info.raiz, L, A, esp, saida);
+  const inicioX = afim(0, 0, 0);
+  const fimX = afim(1, 0, 0);
+  const inicioZ = afim(0, 0, info.zRodape);
+  for (const linha of cx.frentes?.linhasExtras ?? []) {
+    if (linha.eixo === 'x') {
+      const item = posicaoLinhaAfim(linha, inicioX, fimX);
+      saida.xs.push({ v: avaliarAfim(item, L, esp), item });
+    } else {
+      const item = posicaoLinhaAfim(linha, inicioZ, fimX);
+      saida.zs.push({ v: avaliarAfim(item, A, esp), item });
+    }
+  }
+  return {
+    xs: ordenarEixo({ v: 0, item: inicioX }, { v: L, item: fimX }, saida.xs),
+    zs: ordenarEixo({ v: info.zRodape, item: inicioZ }, { v: A, item: fimX }, saida.zs),
+  };
+}
+
+/**
+ * Grade (mm) de frentes da caixa, nos valores de `L`, `A` e `esp` dados. Mesma geometria de `gradeAfimDaCaixaria`
+ * avaliada numericamente; `P` não entra (a grade só tem divisórias em x e z). `esp` padrão 18 mm.
  */
 export function gradeDaCaixaria(
   cx: Caixaria,
@@ -72,14 +122,17 @@ export function gradeDaCaixaria(
   esp: number = ESPESSURA_PADRAO,
 ): { xs: number[]; zs: number[] } {
   void P; // Só há divisórias em x e z; a profundidade não entra na grade de frentes.
-  const info = calcularCaixaRaizAfim(cx);
-  const saida = { xs: [] as number[], zs: [] as number[] };
-  coletarDivisoes(cx.raiz, info.raiz, L, A, esp, saida);
-  for (const linha of cx.frentes?.linhasExtras ?? []) {
-    if (linha.eixo === 'x') saida.xs.push(posicoesDaLinha(linha, 0, L));
-    else saida.zs.push(posicoesDaLinha(linha, info.zRodape, A));
-  }
-  return gradeDeLinhas({ x0: 0, x1: L, z0: info.zRodape, z1: A }, saida.xs, saida.zs);
+  const grade = gradeAfimDaCaixaria(cx, L, A, esp);
+  return {
+    xs: grade.xs.map((a) => arredondarMm(avaliarAfim(a, L, esp))),
+    zs: grade.zs.map((a) => arredondarMm(avaliarAfim(a, A, esp))),
+  };
+}
+
+/** Arredonda a 0,001 mm e nunca devolve `-0`. */
+function arredondarMm(v: number): number {
+  const r = Math.round(v * 1000) / 1000;
+  return r === 0 ? 0 : r;
 }
 
 /**
