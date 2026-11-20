@@ -388,3 +388,4 @@ export {
   desvincularPecaCaixaria,
   revincularPecaCaixaria,
 } from './caixariaEstrutura.ts';
+export { removerPecaCaixaria, removerItemDivisao } from './caixariaRemocao.ts';

@@ -1,4 +1,4 @@
-import { FAMILIA_ARMARIO } from '@hestia/model';
+import { FAMILIA_ARMARIO, criarFamiliaCaixaria, preencherVao } from '@hestia/model';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import * as avisoPeca from './familiaPecaAviso.ts';
@@ -47,5 +47,26 @@ describe('excluir peça no editor, direto e com Ctrl+Z', () => {
   it('o módulo de aviso de peça não exporta mais a confirmação', () => {
     expect('pedirExclusao' in avisoPeca).toBe(false);
     expect('cancelarExclusao' in avisoPeca).toBe(false);
+  });
+});
+
+describe('excluir peça gerada pela caixaria', () => {
+  it('remove a porta de vez (não volta) e o desfazer traz as 2 folhas de volta', () => {
+    const base = criarFamiliaCaixaria();
+    expect(preencherVao(base, 'raiz', { tipo: 'porta', estilo: 'giro_2', montagem: 'sobreposta' })).toBeNull();
+    useFamilia.getState().novaFamilia(base);
+    useFamilia.getState().selecionarPeca('cx_porta_raiz_1');
+    const portas = () => useFamilia.getState().familia().pecas.filter((p) => p.id.startsWith('cx_porta'));
+    expect(portas()).toHaveLength(2); // giro_2 = 2 folhas
+    expect(excluirPecaDoEditor('cx_porta_raiz_1')).toBeNull();
+    expect(portas()).toHaveLength(0);
+    expect(useFamilia.getState().familia().caixaria?.raiz.preenchimento).toBeUndefined();
+    useFamilia.getState().desfazer();
+    expect(portas()).toHaveLength(2);
+  });
+
+  it('estrutura do módulo é recusada com a mensagem', () => {
+    useFamilia.getState().novaFamilia(criarFamiliaCaixaria());
+    expect(excluirPecaDoEditor('cx_latE')).toBe('é a estrutura do módulo; mude em Estrutura');
   });
 });

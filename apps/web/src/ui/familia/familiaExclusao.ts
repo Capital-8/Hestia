@@ -1,4 +1,4 @@
-import { excluirPeca } from '@hestia/model';
+import { excluirPeca, removerPecaCaixaria } from '@hestia/model';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -10,7 +10,9 @@ import { useFamilia } from './familiaStore.ts';
 
 export function excluirPecaDoEditor(id: string): string | null {
   const nome = useFamilia.getState().familia().pecas.find((p) => p.id === id)?.nome ?? '';
-  const motivo = executarPeca('Excluir peça', (f) => excluirPeca(f, id));
+  // Peça gerada pela caixaria (`cx_*`): remove a decisão que a gera, senão a sincronização a recriaria.
+  const geradaPelaCaixaria = id.startsWith('cx_') && useFamilia.getState().familia().caixaria !== undefined;
+  const motivo = executarPeca('Excluir peça', (f) => (geradaPelaCaixaria ? removerPecaCaixaria(f, id) : excluirPeca(f, id)));
   if (motivo !== null) return motivo;
   useAvisoDesfazer.getState().mostrar(`Peça “${nome}” excluída. Ctrl+Z desfaz`, () => useFamilia.getState().desfazer());
   return null;
