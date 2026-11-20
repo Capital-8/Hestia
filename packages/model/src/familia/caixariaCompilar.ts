@@ -16,6 +16,7 @@ import {
 import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
 import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
+import { compilarFrentes } from './caixariaFrentesCompilar.ts';
 import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
 import type { Caixaria, Vao } from './tiposCaixaria.ts';
@@ -267,6 +268,17 @@ function compilarVaoRecursivo(
   }
 }
 
+/** Dimensões de referência (mm) de L, A, P e da espessura do corpo, pelos padrões dos parâmetros (usadas pelas frentes). */
+function dimensoesDeFrente(f: Familia): [number, number, number, number] {
+  const numero = (id: string, padrao: number): number => {
+    const v = f.parametros.find((p) => p.id === id)?.padrao;
+    return typeof v === 'number' ? v : padrao;
+  };
+  const chapa = String(f.parametros.find((p) => p.id === 'corpo')?.padrao ?? 'mdf18');
+  const esp = CHAPAS_CAIXARIA.find((c) => c.valor === chapa)?.esp ?? 18;
+  return [numero('L', 800), numero('A', 720), numero('P', 560), esp];
+}
+
 /** Compila a árvore de `Caixaria` da família em peças (`cx_*`) e ferragens (`cx_fer_*`). */
 export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferragem[] } {
   if (!f.caixaria?.raiz) return { pecas: [], ferragens: [] };
@@ -281,6 +293,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const contagemPrateleiras = { total: 0 };
 
   compilarVaoRecursivo(cx.raiz, info.raiz, info.bordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras);
+  if (cx.frentes) pecas.push(...compilarFrentes(cx, ...dimensoesDeFrente(f)));
 
   if (contagemPrateleiras.total > 0) {
     ferragens.push({
