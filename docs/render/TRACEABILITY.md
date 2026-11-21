@@ -1,0 +1,87 @@
+# Rastreabilidade — revisão F0.19 → consolidação F0.22
+
+**Task:** F0.22 · **Data:** 2026-11-21 · **Branch:** `feat/render-enscape-like`
+**Fonte:** `REVISAO-CONSISTENCIA.md` (F0.19), itens C01–C26 e Top 10.
+**Regra:** toda correção desta consolidação cita o código `Cxx` no documento que a implementa. Este arquivo é o
+índice; se um item não estiver aqui, não foi tratado.
+
+Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **ADIADO (v2/F6)** · **PENDENTE (dono no gate)**.
+
+---
+
+## 1. Contradições C01–C26
+
+| Código | Problema (resumo) | Correção aplicada | Onde está escrito | Estado |
+|---|---|---|---|---|
+| **C01** | Qual spec de atmosfera é normativa | V2 + COMPLEMENTO declaradas normativas; v1 marcada histórica; referências de produto atualizadas | notas de topo de `SPEC-ATMOSFERA*`; `PROTOCOLO §3.5`; `UI §7.4`; `FLUXO §5.2/§11`; `CONTRATO §3.6`; `ARQUITETURA §5.4`; `BENCHMARK` cabeçalho; `SCHEMAS §0` | FECHADO (normativo) |
+| **C02** | Codec dos shaders: resolvido ou bloqueante? | Lacuna 4 fechada; nota F0.3 corrigida; `SHADER-CODEC` marcado resolvido | `SHADER-CODEC` topo; `INVENTARIO §2.1`; `SPEC-ATMOSFERA` resumo 8/§6; `TRACEABILITY` | FECHADO |
+| **C03** | Quatro formas de pedir um still | Um schema: `output{dir,basename,width,height,formats[],samples,alpha,layers?}`; `outputs[]` no done; cláusula “F0.2 vence” removida | `SCHEMAS §2`; `PROTOCOLO` topo/§3.6; `FLUXO §6.1`; `BENCHMARK §3.1`; `SPEC-CENA-E-CAPTURA §5.2` | FECHADO (normativo) |
+| **C04** | Exemplo de benchmark inválido no protocolo 1.2 | Exemplo reescrito com pins, `settings` inline, `output` 1.2; sem `scenePath/atmosphere/quality` no topo | `BENCHMARK §3.1`; `SCHEMAS §6`; `fixtures/still.request.json` | FECHADO |
+| **C05** | `capture` × `ultra` × `medium` | Cinco valores canônicos; `capture` ≠ alias de `ultra`; UI/FLUXO/PROTOCOLO/BENCHMARK/F0.16 alinhados | `SCHEMAS §3`; `UI §7.11`; `FLUXO §6.3`; `PROTOCOLO §3.5`; `BENCHMARK §3.1/§5.1`; `SPEC-QUALIDADE §6/§7` | FECHADO |
+| **C06** | F0.16 contradiz F0.13/F0.14 | 4 cascatas; PCSS 4/8/8/8/8 taps; GI off na v1; FXAA v2; TAA só prévia | `SCHEMAS §3.2`; `SPEC-QUALIDADE §7`; `SPEC-GI §6.1`; `SPEC-POST §7.3` | FECHADO |
+| **C07** | Gate F2/F3 impossível sem Enscape | Gate local (golden + revisão + orçamento) separado da paridade (Windows, pós-F4); métricas vs Enscape viram **[P]** | `BENCHMARK §4.3/§9`; `VALIDACAO §1/§2` | FECHADO |
+| **C08** | `r_captureOriginalRes` 0 × 1 | Fixado **0** em todos os protocolos; `SPEC-ATMOSFERA §5.3` corrigida | `BENCHMARK §2.1`; `SCHEMAS §6`; `SPEC-ATMOSFERA §5.3` | FECHADO |
+| **C09** | Quem faz sRGB→linear? | Working space linear-sRGB; GBuffer `Rgba8Unorm` com albedo sRGB + decode EOTF exata no consumo; tint em linear | `SPEC-COLOR-MANAGEMENT §7.2/§7.3`; `CONTRATO §2.4`; `SPEC-MATERIAIS §8.1`; `SCHEMAS §0` | FECHADO (normativo) |
+| **C10** | Still determinístico × auto-exposição | Auto off **ou** EV congelado e registrado; TAA/upscaler off; seed/frameIndex explícitos; `exposureEv` no done | `SCHEMAS §4`; `PROTOCOLO §4.5`; `UI §7.9`; `CONTRATO §4.7`; `BENCHMARK §3.2` | FECHADO |
+| **C11** | Alinhamento do blob: regra × exemplo | Exemplo corrigido: posições 0–35, padding 36–47, índices 48–59, `byteLength` 60 | `CONTRATO §3.3/§9.1` | FECHADO |
+| **C12** | `events.subscribe` ausente no `granted` | Incluído em `granted`; `render.preview` documentado | `PROTOCOLO §2.2` | FECHADO |
+| **C13** | Orçamento de atmosfera 6 × 7 ms | Por preset: ≤3/5/6/6 ms (prévia) e ≤7 ms (capture); gate F3 em `high` | `SCHEMAS §3.2`; `BENCHMARK §5.1/§5.4`; `budgets.json`; `SPEC-ATMOSFERA-V2 §8.6` | FECHADO |
+| **C14** | Ordem de pós: sharpen × bloom | Bloom antes de sharpen em v1 e v2; tonemap depois | `SPEC-POST §9.2` | FECHADO |
+| **C15** | Panorama/vídeo: FLUXO × PROTOCOLO | PROTOCOLO normativo; FLUXO §8 marcado pseudocódigo | `FLUXO §8`; `PROTOCOLO §3.7/§3.8` | FECHADO |
+| **C16** | Camadas na v1 ou v2? | Contrato aceito, implementação v2; v1 recusa `layers` não vazio; teste 20 sai do gate | `CONTRATO §4.4/§8`; `PROTOCOLO §3.6/§4.4/§10`; `SCHEMAS §2.3`; `UI §7.11` | FECHADO |
+| **C17** | Terreno/vegetação/água em três estados | v1 = terreno apenas; grama/água v2/F6; contrato/PLANO/VALIDACAO/BENCHMARK alinhados | `PLANO` fase/portão; `CONTRATO §3.8/§8`; `VALIDACAO §4`; `BENCHMARK §1.1`; `SPEC-TERRENO §7`; `DECISOES-F0 D-ESCOPO-TERRENO` | PENDENTE (ratificação do dono) |
+| **C18** | Nome da cena `.hip` × `.json` | `REF-praca-v1.json` (e `ref-praca.hestia.json` como alias de extensão); nunca `.hip` | `BENCHMARK §3.1/§6`; `SCHEMAS §5/§6`; `fixtures/case.example.json` | FECHADO |
+| **C19** | Horizontes da UI × assets | Enum com os 8 assets + `off` | `SCHEMAS §1.1`; `UI §7.4` | FECHADO |
+| **C20** | “vazio” × `idle` | `idle` é estado; “vazio” é `emptyReason` | `UI §9.9`; `FLUXO §3.2` (inalterado e correto) | FECHADO |
+| **C21** | “1 amostra” | Trocar por `samples: 32` (ou 0) | `ARQUITETURA §9`; `SCHEMAS §2.3` | FECHADO |
+| **C22** | Sem schema JSON canônico de settings | `SCHEMAS.md` + JSON Schemas + fixtures; camelCase; unidades/faixas/defaults; mapeamento `Project.render` | `SCHEMAS §1`; `schemas/render-settings.schema.json`; `fixtures/settings.default.json` | FECHADO (normativo) |
+| **C23** | F0.16 órfã | Referenciada por UI/FLUXO/PROTOCOLO/BENCHMARK/PLANO/SCHEMAS | `PLANO`; `SCHEMAS §0`; `UI §7.11`; `FLUXO §5.2`; `BENCHMARK` cabeçalho | FECHADO |
+| **C24** | Plano desatualizado | Tabela F0.1–F0.23 atualizada; F0.8 absorvida por F0.9; governança criada | `PLANO §Primeira onda`; `TRACEABILITY`; `DESVIOS`; `CHECKLIST-IMPLEMENTACAO` | FECHADO |
+| **C25** | Fórmula da métrica M2 | RGB→linear→XYZ D65→Lab→ΔE2000 | `BENCHMARK §4.1` | FECHADO |
+| **C26** | Resíduos editoriais | Pergunta do `Delete` removida; caixa de `CubePreprocess` anotada; descrições X/Z corrigidas na v1 histórica | `UI §10.2`; `INVENTARIO §2.1/§2.2`; `SPEC-ATMOSFERA §2.3` | FECHADO |
+
+---
+
+## 2. Top 10 → artefato
+
+| # | Correção | Documento(s) | Estado |
+|---:|---|---|---|
+| 1 | Hierarquia normativa | `SCHEMAS §0` + notas de topo das specs | FECHADO |
+| 2 | Schema único de request/response | `SCHEMAS §2` + `schemas/job-*.json` + `fixtures/` | FECHADO |
+| 3 | Schema de settings + taxonomia | `SCHEMAS §1/§3` + `render-settings.schema.json` | FECHADO |
+| 4 | Gate local × paridade | `BENCHMARK §4.3` + `VALIDACAO` | FECHADO |
+| 5 | Escopo terreno/vegetação/água | `DECISOES-F0 D-ESCOPO-TERRENO` + PLANO/CONTRATO/VALIDACAO | PENDENTE (dono) |
+| 6 | Protocolo de benchmark | `BENCHMARK §3.1` + `SCHEMAS §6` | FECHADO |
+| 7 | Cor/GBuffer | `SPEC-COLOR-MANAGEMENT §7` + CONTRATO/MATERIAIS | FECHADO |
+| 8 | Determinismo | `SCHEMAS §4` + PROTOCOLO/UI/CONTRATO | FECHADO |
+| 9 | Backlog de decisões | `DECISOES-F0.md` | FECHADO |
+| 10 | Governança/benchmark | `TRACEABILITY/DESVIOS/CHECKLIST` + `schemas/budgets.json` + fixtures | FECHADO (script de CI = F0.23) |
+
+---
+
+## 3. Riscos R01–R12 → dono
+
+| Risco | Estado após F0.22 | Dono |
+|---|---|---|
+| R01 schema muda depois da F1 | **mitigado**: schema congelado e fixtures | ARQ |
+| R02 paridade exigida sem Enscape | **mitigado**: gate local × paridade | COORD |
+| R03 cena sem vegetação/água | **mitigado por escopo** (v1 = terreno) | DONO/RENDER |
+| R04 WebGPU/budgets web | pendente: medir F1, `budgets.json` web separado | RENDER |
+| R05 still não determinístico | **mitigado**: SCHEMAS §4 | RENDER |
+| R06 contrato muda (terreno/água) | **mitigado**: D-ESCOPO-TERRENO | ARQ |
+| R07 evidência em `/tmp` | pendente: `EVIDENCIAS.md`/scripts (F0.23+) | COORD |
+| R08 FFmpeg | adiado F5 | RENDER |
+| R09 iGPU 4K/32 MP | pendente: baseline real | RENDER |
+| R10 presets divergem do Enscape | **mitigado**: 5 nomes nossos + calibração F1/F2 | RENDER |
+| R11 governança ausente | **mitigado**: 3 docs + budgets/fixtures criados | COORD |
+| R12 docs em edição paralela | coordenador congela o snapshot | COORD |
+
+---
+
+## 4. Checklist de integridade
+
+- [x] C01–C26 têm correção e local.
+- [x] Nenhuma correção depende de um documento que não existe.
+- [x] O script de CI de contratos é explicitamente **F0.23**, não desta task.
+- [x] `REVISAO-CONSISTENCIA.md`, F0.17/18/20/21 e código de produção não foram alterados.
+- [ ] Ratificação do dono no gate F0.

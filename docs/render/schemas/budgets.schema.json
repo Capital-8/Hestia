@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hestia.local/render/schemas/budgets.schema.json",
+  "title": "RenderBudgets",
+  "description": "Estrutura de docs/render/schemas/budgets.json. Os números são a fonte única; este schema só impede quebra de forma.",
+  "type": "object",
+  "required": ["version", "source", "gates", "preview", "sync", "still", "atmosphereMs1080p", "passesMs1080p", "panorama", "video", "web"],
+  "additionalProperties": true,
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "source": { "type": "string" },
+    "kind": { "type": "string" },
+    "note": { "type": "string" },
+    "gates": {
+      "type": "object",
+      "required": ["local", "parity"],
+      "additionalProperties": false,
+      "properties": {
+        "local": { "type": "array", "items": { "type": "string" } },
+        "parity": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "preview": { "type": "object", "additionalProperties": true },
+    "sync": { "type": "object", "additionalProperties": true },
+    "still": { "type": "object", "additionalProperties": true },
+    "atmosphereMs1080p": {
+      "type": "object",
+      "required": ["draft", "medium", "high", "ultra", "capture", "gatePreset"],
+      "additionalProperties": false,
+      "properties": {
+        "draft": { "type": "number", "minimum": 0 },
+        "medium": { "type": "number", "minimum": 0 },
+        "high": { "type": "number", "minimum": 0 },
+        "ultra": { "type": "number", "minimum": 0 },
+        "capture": { "type": "number", "minimum": 0 },
+        "gatePreset": { "type": "string", "enum": ["draft", "medium", "high", "ultra", "capture"] }
+      }
+    },
+    "passesMs1080p": { "type": "object", "additionalProperties": true },
+    "panorama": { "type": "object", "additionalProperties": true },
+    "video": { "type": "object", "additionalProperties": true },
+    "web": { "type": "object", "additionalProperties": true }
+  }
+}

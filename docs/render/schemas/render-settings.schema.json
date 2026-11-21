@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hestia.local/render/schemas/render-settings.schema.json",
+  "title": "RenderSettings",
+  "description": "Objeto completo de settings do renderizador. Ver docs/render/SCHEMAS.md §1. Nomes em camelCase no fio; o Rust converte para snake_case na borda.",
+  "type": "object",
+  "required": ["version", "atmosphere", "quality", "shadows", "ground"],
+  "additionalProperties": true,
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "atmosphere": { "$ref": "#/$defs/atmosphere" },
+    "quality": { "$ref": "#/$defs/quality" },
+    "shadows": { "$ref": "#/$defs/shadows" },
+    "ground": { "$ref": "#/$defs/ground" }
+  },
+  "$defs": {
+    "atmosphere": {
+      "type": "object",
+      "required": ["timeOfDay", "date", "timeZone", "latitude", "longitude", "trueNorthOffset", "sun", "clouds", "wind", "fog", "sky", "exposure", "grade"],
+      "additionalProperties": true,
+      "properties": {
+        "timeOfDay": { "type": "number", "minimum": 0, "maximum": 24, "default": 14.0 },
+        "date": { "type": "string", "format": "date" },
+        "timeZone": { "type": "integer", "minimum": -12, "maximum": 14 },
+        "latitude": { "type": "number", "minimum": -90, "maximum": 90, "default": 0 },
+        "longitude": { "type": "number", "minimum": -180, "maximum": 180, "default": 0 },
+        "trueNorthOffset": { "type": "number", "minimum": -180, "maximum": 180, "default": 0 },
+        "sun": {
+          "type": "object",
+          "required": ["intensity", "moonIntensity", "moonSize", "starBrightness"],
+          "additionalProperties": true,
+          "properties": {
+            "intensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1.0 },
+            "moonIntensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1.0 },
+            "moonSize": { "type": "number", "minimum": 0.5, "maximum": 5, "default": 1.0 },
+            "starBrightness": { "type": "number", "minimum": 0, "maximum": 3, "default": 1.0 }
+          }
+        },
+        "clouds": {
+          "type": "object",
+          "required": ["density", "variety", "cirrus", "contrails", "baseHeight", "thickness", "offsetX", "offsetZ"],
+          "additionalProperties": true,
+          "properties": {
+            "density": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.4 },
+            "variety": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+            "cirrus": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.3 },
+            "contrails": { "type": "integer", "minimum": 0, "maximum": 8, "default": 0 },
+            "baseHeight": { "type": "number", "minimum": 200, "maximum": 5000, "default": 1200 },
+            "thickness": { "type": "number", "minimum": 100, "maximum": 3000, "default": 800 },
+            "offsetX": { "type": "number", "minimum": -20000, "maximum": 20000, "default": 0 },
+            "offsetZ": { "type": "number", "minimum": -20000, "maximum": 20000, "default": 0 }
+          }
+        },
+        "wind": {
+          "type": "object",
+          "required": ["strength", "direction"],
+          "additionalProperties": true,
+          "properties": {
+            "strength": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.3 },
+            "direction": { "type": "number", "minimum": 0, "maximum": 360, "default": 0 }
+          }
+        },
+        "fog": {
+          "type": "object",
+          "required": ["density", "height", "steps"],
+          "additionalProperties": true,
+          "properties": {
+            "density": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+            "height": { "type": "number", "minimum": 1, "maximum": 500, "default": 50 },
+            "steps": { "type": "integer", "minimum": 0, "maximum": 96, "default": 0 }
+          }
+        },
+        "sky": {
+          "type": "object",
+          "required": ["mode", "updateInterval", "horizonPlate", "horizonRotation", "skybox"],
+          "additionalProperties": true,
+          "properties": {
+            "mode": { "type": "string", "enum": ["cubemap", "screen", "hq"], "default": "cubemap" },
+            "updateInterval": { "type": "number", "minimum": 0, "maximum": 2, "default": 0.1 },
+            "horizonPlate": {
+              "type": "string",
+              "enum": ["off", "white", "desert", "forest", "mountains", "site", "town", "urban", "whiteGround"],
+              "default": "off"
+            },
+            "horizonRotation": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+            "skybox": {
+              "type": "object",
+              "required": ["file", "rotation", "brightness", "sunFromBrightest"],
+              "additionalProperties": true,
+              "properties": {
+                "file": { "type": ["string", "null"], "default": null },
+                "rotation": { "type": "number", "minimum": 0, "maximum": 360, "default": 0 },
+                "brightness": { "type": "number", "minimum": 0, "maximum": 2, "default": 1.0 },
+                "sunFromBrightest": { "type": "boolean", "default": true }
+              }
+            }
+          }
+        },
+        "exposure": {
+          "type": "object",
+          "required": ["auto", "target", "ev", "adaptationSpeed"],
+          "additionalProperties": true,
+          "properties": {
+            "auto": { "type": "boolean", "default": true },
+            "target": { "type": "number", "minimum": 0.05, "maximum": 0.95, "default": 0.18 },
+            "ev": { "type": "number", "minimum": -5, "maximum": 5, "default": 0 },
+            "adaptationSpeed": { "type": "number", "minimum": 0.1, "maximum": 10, "default": 2.0 }
+          }
+        },
+        "grade": {
+          "type": "object",
+          "required": ["autoContrast", "saturation", "colorTemperature", "colorTemperatureStrength", "vignette", "bloom", "lensFlare", "chromaticAberration"],
+          "additionalProperties": true,
+          "properties": {
+            "autoContrast": { "type": "boolean", "default": false },
+            "saturation": { "type": "number", "minimum": 0, "maximum": 2, "default": 1.0 },
+            "colorTemperature": { "type": "number", "minimum": 2000, "maximum": 12000, "default": 6500 },
+            "colorTemperatureStrength": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+            "vignette": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+            "bloom": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 },
+            "lensFlare": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.1 },
+            "chromaticAberration": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
+          }
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "required": ["preview", "atmosphere", "shadows", "textures", "capture", "denoise", "temporalAA", "maxFps"],
+      "additionalProperties": true,
+      "properties": {
+        "preview": { "type": "string", "enum": ["draft", "balanced", "high"], "default": "balanced" },
+        "atmosphere": { "type": "string", "enum": ["draft", "medium", "high", "ultra"], "default": "high" },
+        "shadows": { "type": "string", "enum": ["draft", "medium", "high", "ultra"], "default": "high" },
+        "textures": { "type": "string", "enum": ["auto", "2k", "4k", "8k"], "default": "auto" },
+        "capture": { "type": "string", "enum": ["draft", "medium", "high", "ultra", "capture"], "default": "capture" },
+        "denoise": { "type": "boolean", "default": false },
+        "temporalAA": { "type": "boolean", "default": true },
+        "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 }
+      }
+    },
+    "shadows": {
+      "type": "object",
+      "required": ["enabled", "quality", "sharpness", "cloudShadow"],
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "quality": { "type": "string", "enum": ["draft", "medium", "high", "ultra"], "default": "high" },
+        "sharpness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+        "cloudShadow": { "type": "boolean", "default": true }
+      }
+    },
+    "ground": {
+      "type": "object",
+      "required": ["mode", "color", "roughness"],
+      "additionalProperties": true,
+      "properties": {
+        "mode": { "type": "string", "enum": ["project", "plane", "none"], "default": "project" },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "default": "#9d9c96" },
+        "roughness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.95 }
+      }
+    }
+  }
+}

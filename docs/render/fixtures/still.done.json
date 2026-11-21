@@ -1,0 +1,48 @@
+{
+  "$schema": "../schemas/job-done.schema.json",
+  "t": "render.job.done",
+  "seq": 14,
+  "id": "job_01J9Z4K3",
+  "re": "job_01J9Z4K3",
+  "jobId": "job_01J9Z4K3",
+  "kind": "still",
+  "sceneRevision": 42,
+  "settingsHash": "blake3:0000000000000000000000000000000000000000000000000000000000000000",
+  "seed": 42,
+  "frameIndex": 0,
+  "exposureEv": 0.0,
+  "outputs": [
+    {
+      "kind": "color",
+      "format": "png",
+      "path": "/home/u/proj/Renderizacoes/casa_20261120-143000_3840x2160.png",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 4821937,
+      "hash": "blake3:1111111111111111111111111111111111111111111111111111111111111111",
+      "colorSpace": "srgb",
+      "icc": "sRGB2014"
+    },
+    {
+      "kind": "exr",
+      "format": "exr",
+      "path": "/home/u/proj/Renderizacoes/casa_20261120-143000_3840x2160.exr",
+      "width": 3840,
+      "height": 2160,
+      "bytes": 21883942,
+      "hash": "blake3:2222222222222222222222222222222222222222222222222222222222222222",
+      "colorSpace": "linear"
+    }
+  ],
+  "stats": {
+    "ms": 17342,
+    "wallMs": 17342,
+    "gpuMs": 15120,
+    "samples": 64,
+    "triangles": 1000000,
+    "drawCalls": 812,
+    "peakVramMb": 980,
+    "backend": "vulkan",
+    "preset": "capture"
+  }
+}

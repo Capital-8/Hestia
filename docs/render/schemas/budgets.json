@@ -1,0 +1,84 @@
+{
+  "$schema": "https://hestia.local/render/schemas/budgets.schema.json",
+  "version": 1,
+  "source": "docs/render/BENCHMARK.md §5.1/§5.4 (F0.6) e SCHEMAS.md §3.2",
+  "kind": "single-source",
+  "note": "Fonte única dos números de performance. O script de CI (F0.23) lê este arquivo; nenhum documento deve duplicar valores sem citar este path.",
+  "gates": {
+    "local": ["golden interno", "determinismo", "orçamento", "revisão do dono"],
+    "parity": ["SSIM/ΔE vs Enscape (Windows, após F4)"]
+  },
+  "preview": {
+    "1080p": {
+      "fpsTarget": 60,
+      "fpsGate": 30,
+      "frameMsP95Target": 16.7,
+      "frameMsP95Worst": 33.3,
+      "vramMbTarget": 512,
+      "vramMbWorst": 1024,
+      "latencyInputToFrameMsP95": 80,
+      "latencyInputToFrameMsP95Worst": 150,
+      "timeToFirstFrameS": 1.0,
+      "timeToFirstFrameSWorst": 2.0
+    },
+    "cpuCoresTarget": 1,
+    "cpuCoresWorst": 2,
+    "workerBootS": 3.0,
+    "workerBootSWorst": 6.0,
+    "workerRssMbTarget": 300,
+    "workerRssMbWorst": 600
+  },
+  "sync": {
+    "scene1MTrianglesS": 1.5,
+    "scene1MTrianglesSWorst": 3.0,
+    "deltaS": 0.05,
+    "deltaSWorst": 0.15
+  },
+  "still": {
+    "4k": {
+      "preset": "capture",
+      "s": 20,
+      "sWorst": 60,
+      "vramMbTarget": 1536,
+      "vramMbWorst": 3072
+    },
+    "1080p": {
+      "preset": "high",
+      "s": 5,
+      "sWorst": 15
+    }
+  },
+  "atmosphereMs1080p": {
+    "draft": 3.0,
+    "medium": 5.0,
+    "high": 6.0,
+    "ultra": 6.0,
+    "capture": 7.0,
+    "gatePreset": "high"
+  },
+  "passesMs1080p": {
+    "gbufferCulling": 2.0,
+    "shadowsCsm4": 1.5,
+    "directLightingMaterials": 2.5,
+    "ambientIblSsao": 3.0,
+    "skyAtmosphere": 6.0,
+    "postExposureTonemapBloom": 1.0,
+    "uiCompositionSubmit": 1.0,
+    "totalPreview": 16.7
+  },
+  "panorama": {
+    "4096": {
+      "s": 40,
+      "sWorst": 120
+    }
+  },
+  "video": {
+    "encodeFpsTarget": 60,
+    "encodeFpsGate": 30
+  },
+  "web": {
+    "maxSidePx": 4096,
+    "maxMegapixels": 32,
+    "note": "Orçamentos web medidos separadamente na GPU do navegador; não substituem os de desktop."
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "../schemas/case.schema.json",
+  "caseId": "REF-praca-v1@1/S1-frontal/2026-03-21_15:00_nuv0_evmanual",
+  "scene": "REF-praca-v1",
+  "sceneVersion": 1,
+  "sceneSha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "shot": "S1-frontal",
+  "renderer": "hestia",
+  "rendererVersion": "0.1.0",
+  "gitRev": "0000000",
+  "capturedAt": "2026-11-21T00:00:00-03:00",
+  "camera": {
+    "pos": [12, -8, 1.6],
+    "target": [0, 5, 5],
+    "fovYDeg": 60,
+    "near": 0.1,
+    "far": 1000
+  },
+  "sun": { "date": "2026-03-21", "hour": 15.0, "lat": -23.55, "lon": -46.63, "tz": -3, "trueNorthDeg": 0 },
+  "atmosphere": { "cloudDensity": 0, "fogDensity": 0, "autoExposure": false, "exposureEv": 0, "windStrength": 0 },
+  "preset": "capture",
+  "seed": 42,
+  "frameIndex": 0,
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "png": "REF-praca-v1@1_S1-frontal_2026-03-21_15-00_hestia.png",
+    "exr": "REF-praca-v1@1_S1-frontal_2026-03-21_15-00_hestia.exr",
+    "pngSha256": "0000000000000000000000000000000000000000000000000000000000000002",
+    "exrSha256": "0000000000000000000000000000000000000000000000000000000000000003"
+  },
+  "cvars": {},
+  "cvarsExtra": [],
+  "machine": { "os": "Linux", "gpu": "…", "driver": "…", "cpu": "…" }
+}

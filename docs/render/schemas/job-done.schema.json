@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hestia.local/render/schemas/job-done.schema.json",
+  "title": "RenderJobDone",
+  "description": "Resposta terminal de job. Ver docs/render/SCHEMAS.md §2.2.",
+  "type": "object",
+  "required": ["t", "seq", "jobId", "kind", "sceneRevision", "settingsHash", "seed", "outputs", "stats"],
+  "additionalProperties": true,
+  "properties": {
+    "t": { "type": "string", "const": "render.job.done" },
+    "seq": { "type": "integer", "minimum": 1 },
+    "id": { "type": "string" },
+    "re": { "type": "string" },
+    "jobId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "kind": { "type": "string", "enum": ["still", "panorama", "video"] },
+    "sceneRevision": { "type": "integer", "minimum": 0 },
+    "settingsHash": { "type": "string", "pattern": "^blake3:[0-9a-f]{64}$" },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "frameIndex": { "type": "integer", "minimum": 0, "default": 0 },
+    "exposureEv": { "type": "number" },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["kind", "format", "width", "height", "bytes", "hash"],
+        "additionalProperties": true,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["color", "exr", "alpha", "depth", "objectId", "materialId", "panorama", "video", "objectIdMap", "thumbnail"]
+          },
+          "format": { "type": "string", "enum": ["png", "exr", "mp4", "mov", "json"] },
+          "path": { "type": "string", "description": "Desktop." },
+          "handle": { "type": "string", "description": "Web: opfs:/… ou handle de File System Access." },
+          "mime": { "type": "string" },
+          "width": { "type": "integer", "minimum": 1 },
+          "height": { "type": "integer", "minimum": 1 },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "hash": { "type": "string", "pattern": "^blake3:[0-9a-f]{64}$" },
+          "colorSpace": { "type": "string", "enum": ["srgb", "linear"] },
+          "icc": { "type": "string" },
+          "fps": { "type": "integer" },
+          "frames": { "type": "integer" },
+          "durationMs": { "type": "integer" }
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "required": ["ms", "backend"],
+      "additionalProperties": true,
+      "properties": {
+        "ms": { "type": "number", "minimum": 0 },
+        "wallMs": { "type": "number", "minimum": 0 },
+        "gpuMs": { "type": "number", "minimum": 0 },
+        "samples": { "type": "integer", "minimum": 0 },
+        "triangles": { "type": "integer", "minimum": 0 },
+        "drawCalls": { "type": "integer", "minimum": 0 },
+        "peakVramMb": { "type": "number", "minimum": 0 },
+        "backend": { "type": "string", "enum": ["vulkan", "metal", "dx12", "webgpu"] },
+        "preset": { "type": "string", "enum": ["draft", "medium", "high", "ultra", "capture"] }
+      }
+    }
+  }
+}
