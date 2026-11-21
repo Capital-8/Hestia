@@ -121,7 +121,7 @@ payload corrompido, truncado ou reordenado. Qualquer divergência abaixo é de *
 | # | Constante | Valor no shader | `arquivo:linha` | Documento + seção | Status |
 |---:|---|---|---|---|---|
 | Q1 | Enum de `QUALITY_MODE` | `QUALITY_DEFAULT 0`, `QUALITY_HQ 1`, `QUALITY_HQ_CAPTURING 2` | `AlphaClearCoat.glsl:208-210` | `SPEC-QUALIDADE-PRESETS` §1.1, §1.2, §1.4 | OK |
-| Q2 | Contagem de arquivos/diretivas `QUALITY_MODE` | **54 arquivos / 96 diretivas** | `grep -rlE '#if.*QUALITY_MODE'` / `grep -rhE` | `SPEC-QUALIDADE-PRESETS` §1.4 ("50 arquivos … 87 diretivas") | **DIVERGE** — ver §5, D2 |
+| Q2 | Contagem de arquivos/diretivas `QUALITY_MODE` | **54 arquivos / 96 diretivas** | `grep -rlE '#if.*QUALITY_MODE'` / `grep -rhE` | `SPEC-QUALIDADE-PRESETS` §1.4 (dizia "50 arquivos … 87 diretivas") | **CORRIGIDO (F0.37)** — era DIVERGE (D2); a spec agora traz 54/96 |
 | Q3 | Limiar de roughness do GI | `0.4` (HQ) / `0.3` (DEFAULT) | `Gi.glsl:2569` / `:2572` | `SPEC-QUALIDADE-PRESETS` §1.4 | OK |
 
 ---
