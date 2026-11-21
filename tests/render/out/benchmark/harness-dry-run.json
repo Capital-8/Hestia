@@ -3,7 +3,7 @@
   "dryRun": true,
   "measured": false,
   "note": "Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b.",
-  "generatedAt": "2026-11-21T15:16:36.418Z",
+  "generatedAt": "2026-11-21T15:17:13.201Z",
   "harness": {
     "file": "tests/render/benchmark/harness.mjs",
     "mode": "dry-run",
@@ -68,115 +68,8 @@
       "totalPreviewMs": 16.7
     }
   },
-  "scenes": [
-    {
-      "scene": "REF-praca-heavy",
-      "sceneVersion": 1,
-      "file": "scenes/REF-praca-heavy.json",
-      "triangleCount": 23804,
-      "entityCount": 135,
-      "meshCount": 18,
-      "cameraBounds": {
-        "min": [
-          -70,
-          -70,
-          0.1
-        ],
-        "max": [
-          70,
-          70,
-          250
-        ]
-      },
-      "validation": {
-        "errors": 0,
-        "warnings": 0
-      }
-    }
-  ],
-  "shots": [
-    {
-      "scene": "REF-praca-heavy",
-      "shot": "S6-ampla",
-      "caseId": "REF-praca-heavy@1/S6-ampla",
-      "resolution": "1920×1080",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          0,
-          -53.366265,
-          19.305704
-        ],
-        "target": [
-          0,
-          0,
-          6
-        ]
-      },
-      "derived": {
-        "yawDeg": 0,
-        "pitchDeg": -14,
-        "distanceM": 55,
-        "eyeHeightM": 19.306
-      },
-      "cameraInBounds": true
-    },
-    {
-      "scene": "REF-praca-heavy",
-      "shot": "S7-proxima",
-      "caseId": "REF-praca-heavy@1/S7-proxima",
-      "resolution": "1920×1080",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          0,
-          14.054781,
-          5.545285
-        ],
-        "target": [
-          0,
-          24,
-          4.5
-        ]
-      },
-      "derived": {
-        "yawDeg": 0,
-        "pitchDeg": -6,
-        "distanceM": 10,
-        "eyeHeightM": 5.545
-      },
-      "cameraInBounds": true
-    },
-    {
-      "scene": "REF-praca-heavy",
-      "shot": "S8-hero",
-      "caseId": "REF-praca-heavy@1/S8-hero",
-      "resolution": "3840×2160",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          -19.562952,
-          -33.884027,
-          13.316468
-        ],
-        "target": [
-          0,
-          0,
-          5
-        ]
-      },
-      "derived": {
-        "yawDeg": 30,
-        "pitchDeg": -12,
-        "distanceM": 40,
-        "eyeHeightM": 13.316
-      },
-      "cameraInBounds": true
-    }
-  ],
+  "scenes": [],
+  "shots": [],
   "results": {
     "status": "PENDENTE",
     "medianFps": null,
@@ -187,7 +80,7 @@
   },
   "validation": {
     "errors": [
-      "shots.json: cena \"REF-praca-v1\" sem arquivo correspondente em scenes/"
+      "--scene nao-existe: não existe em scenes/ (disponíveis: REF-praca-heavy.json, REF-praca-v1.json)"
     ],
     "warnings": []
   },

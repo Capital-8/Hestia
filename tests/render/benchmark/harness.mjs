@@ -269,6 +269,7 @@ if (shotsDoc) {
   else {
     const idsTodos = new Set(), caseTodos = new Set();
     for (const bloco of shotsDoc.scenes) {
+      if (FILTRO && bloco.scene !== FILTRO) continue; // em modo filtrado, valida só os shots da cena escolhida
       const docCena = porNome.get(bloco.scene);
       if (!docCena) { erros.push(`shots.json: cena "${bloco.scene}" sem arquivo correspondente em scenes/`); continue; }
       if (bloco.sceneVersion !== docCena.reference?.sceneVersion) erros.push(`shots.json: sceneVersion de ${bloco.scene} não casa com a cena`);

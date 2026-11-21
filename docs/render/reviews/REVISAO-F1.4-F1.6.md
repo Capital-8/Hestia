@@ -26,7 +26,7 @@
 
 ### 1.1 Snapshot e hashes
 
-| Arquivo | mtime no fechamento (12:15) | md5 |
+| Arquivo | mtime/md5 lidos (12:15) | md5 |
 |---|---|---|
 | `render-core/src/delta.rs` (core F1.4) | 11:57:47 | `d45be912…b347` |
 | `render-core/src/scene.rs` | 11:57:47 | `77d753b0…22c8` |
@@ -41,9 +41,12 @@
 
 > **Concorrência:** a F1.4 editou `render-core` até 11:59; a integração F1.7 editou `dispatch.rs`, `session.rs`,
 > `host.rs` e `sidecar.rs` até 12:07:55, **depois** do início desta leitura. Tudo abaixo foi reconferido no estado de
-> 12:16 (os hashes acima são do instante 12:15; o autor corrigiu `fmt`/`clippy` às 12:15 e anunciou `mesh.blob` no
-> `hello` — já refletido aqui). Se o autor continuar editando, o parecer precisa ser reexecutado; ele não vale para
-> um workspace posterior sem nova verificação.
+> 12:16 (o autor corrigiu `fmt`/`clippy` às 12:15 e anunciou `mesh.blob` no `hello` — já refletido aqui). `session.rs`
+> e `sidecar.rs` mudaram de novo às 12:16; para esses dois, as **funções nomeadas** são a referência estável e as
+> linhas citadas podem deslocar ±15. Os arquivos de F1.4 “core” (`render-core`, `blob`, `scene_channel`, `state`,
+> `buffer`) e os de F1.6 “core” (`auth`, `security`, `lifecycle`, `log`, `main`) estão congelados desde 11:59. Se o
+> autor continuar editando, o parecer precisa ser reexecutado; ele não vale para um workspace posterior sem nova
+> verificação.
 
 ### 1.2 Comandos
 
@@ -364,7 +367,7 @@ erro. Baixo, vale `?`/erro de sessão.
 - **Fuzz aleatório do cabeçalho:** só os 8 casos dirigidos.
 - **`--bench`/BENCHMARK §3:** o flag não executa benchmark; nada a medir.
 - **Windows/macOS:** `parent_alive` assume vivo; ACL do token não testada (risco já declarado no card).
-- **Fechamento verde:** o workspace de 12:14 não passa em `fmt`/`clippy`; não há como aprovar um gate vermelho.
+- **Fechamento verde:** os gates ficaram verdes em 12:15–12:16 (216 testes), mas `session.rs`/`sidecar.rs` mudaram às 12:16; se mudarem de novo, reexecutar `fmt`/`clippy`/`test` antes de assinar.
 
 ## 8. Veredito
 
