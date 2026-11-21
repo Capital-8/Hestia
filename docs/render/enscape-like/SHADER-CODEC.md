@@ -332,6 +332,12 @@ EOF
 
 ### 5.2 Amostras de verificação (trechos curtos, não o shader)
 
+> **Convenção de `arquivo:linha`.** Salvo anotação `(lógica)`, as citações deste documento e das specs que o tomam
+> por referência usam a **linha física** do texto decodificado — a que `grep -n` devolve. O payload também contém
+> diretivas `#line N 0`, que numeram o arquivo original (linha **lógica**); as duas numerações convivem no mesmo
+> dump e descrevem linhas diferentes. Quem citar a lógica deve marcá-la como tal e, sempre que possível, dar a
+> física ao lado. `SPEC-GI-RT-SOMBRAS` §Convenção é a exceção declarada: usa a lógica por padrão.
+
 `SkyAtmosphere.glsl` (início e fim do corpo decodificado):
 
 ```

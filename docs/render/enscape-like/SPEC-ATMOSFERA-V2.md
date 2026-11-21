@@ -137,7 +137,7 @@ Três permutações do **mesmo** shader (`:158-180` e `:2297-2317`):
 | Símbolo | Valor | Significado | Ref |
 |---|---|---|---|
 | `R_b` | **6360,0 km** | raio do planeta | `AtmosphereLib.glsl:140`, `:283` |
-| `R_t` | **6420,0 km** | topo da atmosfera (60 km) | `:141`, `:284` |
+| `R_t` | **6420,0 km** | topo da atmosfera (60 km) | `:284` (o `6380,0` de `:141` é outra constante, definida e **sem uso** no dump) |
 | `I_sol` | `(1,474000; 1,850400; 1,911980)` | irradiância solar espectral | `:281` |
 | `sunAngularRadius` | `0,004675 rad` | raio aparente p/ terminador | `:282` |
 | `β_R` | `(0,005802; 0,013558; 0,033100) km⁻¹` | espalhamento Rayleigh | `:286` |

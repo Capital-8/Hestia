@@ -2,7 +2,7 @@
 
 **Task:** F0.12 · **Data:** 2026-11-20 · **Branch:** `feat/render-enscape-like`
 **Produto analisado:** Enscape 4.21.0.1088 (pacote `solid_full.bin`, codec de `SHADER-CODEC.md`)
-**Método:** leitura estática de **61 arquivos decodificados nesta task** (de um total de 421 `.glsl` + 7 `.inl/.rgen/.rint/.h` no pacote) com o codec `+0x0A` da F0.9, sem Ghidra, mais `renderer.strings.txt` (CVars) e o contrato de cena do Hestia. Nenhum código de produção foi alterado; nenhum shader foi copiado.
+**Método:** leitura estática de **61 arquivos decodificados nesta task** (de um total de 421 `.glsl` + 9 `.inl/.rgen/.rint/.h` = 430 no pacote) com o codec `+0x0A` da F0.9, sem Ghidra, mais `renderer.strings.txt` (CVars) e o contrato de cena do Hestia. Nenhum código de produção foi alterado; nenhum shader foi copiado.
 **Escopo:** caminho completo material → textura → GBuffer → iluminação PBR → passes alfa/transparentes, com constantes e layout de bits, suficiente para implementar em Rust/WGSL.
 
 > **Convenção de citação.** `arquivo:linha` refere-se à **linha do texto decodificado**. Os arquivos de trabalho desta task estão em `/tmp/opencode/f012/dec/` (extraídos de `/tmp/opencode/enscape/solid_full.bin` com o algoritmo de `SHADER-CODEC.md` §4.4; script `extract_mat.py`). O dump é pré-processado (includes expandidos, `#line` preservado) e os identificadores são `EX_<hash>`; os nomes usados aqui (`albedo`, `roughness`, `f0`, …) são **nossos**, inferidos por assinatura, tipo e uso.
@@ -23,7 +23,7 @@
 9. **Cinco slots de textura por material**: `albedo`, `normal` (com height no alfa), `roughness` (canal R), `mask` (alpha/cutout) e `custom`; mais **matriz UV 2×3 por slot** e um modo **world-space** planar/box (`ModelTexturingConstants.glsl:4-14`, `ModelTexturing.glsl:261-292`, `:211-237`). Texturas são bindless (`texture2D[]` + sampler único) com streaming por mip (`BindlessTexturing.glsl:144-168`). **[C]**
 10. **O material é um registro de 28 bytes** com 4 palavras `packUnorm4x8`, um `uvec2` (emissivo em half3 **ou** parâmetros de grama), cor média + bucket de classificação e um campo não identificado. **Não há altura, AO, clearcoat nem espessura como campos próprios** — o que existe é tipo de material (5 valores), um bit de "vidro fosco" e a escala de displacement. **[C]**
 11. **Transparência não passa pelo GBuffer.** Vidro e água são sombreados num passe *forward* com **camadas de profundidade (até 4)**, refração em espaço de tela com Snell, aberração cromática de 3 % e composição "under" de trás para frente (`AlphaPass.glsl:5310-5330`, `:5645-5649`, `AlphaCompositePass.glsl:3052-3080`). **[C]**
-12. **Clearcoat é um brilho aditivo separado**: passe próprio que lê o GBuffer, filtra por `MATERIAL_CLEARCOAT`, usa **F0 = 0.04 e roughness = 0.005** e soma especular sobre a cena já composta (`AlphaClearCoat.glsl:3228-3299`). Não é uma segunda camada de BRDF no material. **[C]**
+12. **Clearcoat é um brilho aditivo separado**: passe próprio que lê o GBuffer, filtra por `MATERIAL_CLEARCOAT`, usa **F0 = 0.04 e roughness = 0.005** (constantes em `BRDFlib.glsl:225` e `:221`) e soma especular sobre a cena já composta (`AlphaClearCoat.glsl:3228-3299`). Não é uma segunda camada de BRDF no material. **[C]**
 13. **Displacement é parallax occlusion mapping** no espaço UV, até 256 iterações (variante quadtree com mips), lendo a **altura do canal alfa do mapa de normal**, escala `0.25 × material.z` (`Displacement.glsl:1-4`, `FillGBuffer.glsl:3702-3710`). **[C]**
 14. **Custo assimétrico**: material é barato (2 words + 5 lookups bindless), mas o passe alfa com blur de refração custa **16 taps (default) / 48 taps (HQ)** por pixel-camada (`AlphaPass.glsl:5455-5460`) e o POM pode chegar a 256 iterações com até 12 mips (`Displacement.glsl:5-70`). **[C]**
 
@@ -80,7 +80,7 @@ b21..31 = round(2047 · oct.x)
 
 - `oct` = codificação octaédrica **projetiva** (`p = n.xy/(|nx|+|ny|+|nz|)`, com dobra do hemisfério negativo — `GBufferEncoding.glsl:130-135`), decodificada por `v = (px,py,1−|px|−|py|)`, com reflexão quando `v.z<0` (`GBufferEncoding.glsl:114-129`).
 - **Dither de quantização:** se `fwidth(normal) > 1e-6` (superfície com normal variando), soma-se `(rand−0.5)/2048` às coordenadas octaédricas antes de quantizar (`GBufferEncoding.glsl:214-227`). Isso é exatamente ±½ ULP de 11 bits e elimina banding em normais suaves. **Vale copiar a ideia** (é a única "esperteza" do layout que se paga).
-- A roughness é **perceptual**: `α = r²` é calculado no consumo (`AlphaPass.glsl:368-371`), e `r` tem piso de `2e-4` (`AlphaPass.glsl:363-364`).
+- A roughness é **perceptual**: `α = r²` é calculado no consumo (`AlphaPass.glsl:368-370`), e `r` tem piso de `2e-4` (`AlphaPass.glsl:362`).
 - O tipo de material é **lido do byte A da palavra de offset 8** (a mesma que carrega `metal/IOR`, `specular` e o mix de textura), mascarado com `~128` e **clampado a 0..3** (`GBufferEncoding.glsl:278-281`). Logo `MATERIAL_GLASS = 4` **nunca aparece no GBuffer** (é clampado a `SUBSURFACE = 3`); vidro existe só no passe alfa. **[C]**
 - `LIGHTVIEW` troca a normal por `(luz, 0)` e força `MATERIAL_CLEARCOAT → STANDARD` (`FillGBuffer.glsl:4266-4276`).
 
@@ -121,7 +121,7 @@ Emissivo, opacidade de blend, clearcoat e espessura de subsurface **não** têm 
 |---|---|---|
 | roughness perceptual | `r = clamp(textura.r ou padrão, 0…1)` | `FillGBuffer.glsl:4243` |
 | α (GGX) | `α = r²` | `AlphaPass.glsl:368-371` |
-| piso de roughness | `r ≥ 2e-4` | `AlphaPass.glsl:363-364` |
+| piso de roughness | `r ≥ 2e-4` | `AlphaPass.glsl:362` |
 | F0 dielétrico | `F0 = 0.08·specular`, com `specular` default `0.5` ⇒ **0.04** | `BRDFlib.glsl:207`, `:211` |
 | F0 estendido | `specular ≤ 0.5 → 0.08·s`; `specular > 0.5 → 0.16·(1.5·s − 0.5)` (máx. 0.16) | `Gi.glsl:5746-5748` |
 | F0 metálico | `mix(F0_diel, albedo, metal)` | `BRDFlib.glsl:205-212` |
@@ -243,7 +243,7 @@ Tipo de material (`FillGBuffer.glsl:171-175`): `0 STANDARD`, `1 GROUND_GRASS`, `
 | `metal/IOR` | 0.0 (⇒ IOR = 1.0, sem refração; metal 0) | `AlphaPass.glsl:5179` |
 | escala de displacement | `0.25 × material.z` | `Displacement.glsl:1`, `FillGBuffer.glsl:3704` |
 | IOR máximo | 2.5 | `AlphaPass.glsl:2461` |
-| F0 de clearcoat | 0.04 | `AlphaPass.glsl:165` (`0.04` em `BRDFlib.glsl:225`) |
+| F0 de clearcoat | 0.04 | `BRDFlib.glsl:225` (`0.9` do "metal" em `:224`) |
 | roughness de clearcoat | 0.005 | `BRDFlib.glsl:221` |
 | `MASK_OUT_THRESHOLD_FACTOR` | 1.0 | `FillGBuffer.glsl:2930-2932` |
 
@@ -307,7 +307,7 @@ Não há enum de `alphaMode` no shader; a decisão é **geométrica e por passe*
 Dois mecanismos convivem:
 
 1. **No material**: `F0 = mix(0.08·spec, 0.9, metal)` — para clearcoat o "metal" empurra F0 para 0.9 (`BRDFlib.glsl:226-237`).
-2. **Passe dedicado de brilho** (`AlphaClearCoat.glsl:3228-3299`): lê o GBuffer, só aceita `MATERIAL_CLEARCOAT`, reconstrói a normal geométrica, amostra o especular traçado (ou o céu), aplica **Fresnel com F0 = 0.04 e roughness = 0.005** e **soma** ao buffer da cena: `C += F(NdotV) · reflexo`. Não há segunda camada de BRDF no material; é um *gloss overlay*. **[C]**
+2. **Passe dedicado de brilho** (`AlphaClearCoat.glsl:3228-3299`): lê o GBuffer, só aceita `MATERIAL_CLEARCOAT`, reconstrói a normal geométrica, amostra o especular traçado (ou o céu), aplica **Fresnel com F0 = 0.04 e roughness = 0.005** (constantes em `BRDFlib.glsl:225` e `:221`) e **soma** ao buffer da cena: `C += F(NdotV) · reflexo`. Não há segunda camada de BRDF no material; é um *gloss overlay*. **[C]**
    - O CVar `r_alphaClearCoat` escolhe entre esse passe e o "clearcoat estocástico no GI" (`renderer.strings.txt:252959-252960`).
 
 ### 5.5 Subsurface / translucidez
