@@ -333,6 +333,12 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 
 - Bytes são carregados **fora do protocolo** (arquivo no desktop; blob/OPFS no web **[a confirmar]**). O protocolo
   só carrega `uri` + `hash`.
+- **Limite de lado:** a textura é validada contra `hello.render.limits.maxTextureDim` (§7.1). No **web**, acima do
+  efetivo (`min(teto do preset, 4.096, maxTextureDimension2D)`) vale **downscale anunciado** + `stats`, não
+  `asset_too_large`; no **desktop**, acima de `min(8.192, maxTextureDimension2D)` é `asset_too_large`. Detalhe e
+  registro em §7.1.1 (`ARQUITETURA §4.5`, `D-TEXTURA-WEB`).
+- `width`/`height` declarados são conferidos no decode, mas **não substituem** o limite: se o arquivo decodificado
+  exceder o efetivo, vale §7.1.1 — o downscale é do **efetivo usado**, não do valor declarado.
 - `uri` é validada contra a allowlist de raízes do projeto; `..` que escape, symlink externo ou esquema
   desconhecido = `invalid_scene`.
 - Textura ausente no disco: `asset_missing` no job; no preview, o material cai para `color` e o backend emite um
@@ -747,7 +753,7 @@ O backend anuncia em `hello.render.limits`; os valores abaixo são a proposta in
 | Materiais | 20.000 | 5.000 | `invalid_scene` |
 | Texturas | 10.000 | 2.000 | `invalid_scene` |
 | Grupos por malha | 64 | 64 | `invalid_scene` |
-| Dimensão de textura | 8.192 | 4.096 | `asset_too_large` |
+| Dimensão de textura (lado) | `min(8.192, maxTextureDimension2D)` | `min(teto do preset, 4.096, maxTextureDimension2D)` | desktop: `asset_too_large` · web: downscale (§7.1.1) |
 | Snapshot (JSON + blobs) | 512 MiB | 192 MiB | `scene_too_large` |
 | Delta | 32 MiB | 16 MiB | `delta_too_large` |
 | Blob | 512 MiB | 192 MiB | `scene_too_large` |
@@ -755,9 +761,35 @@ O backend anuncia em `hello.render.limits`; os valores abaixo são a proposta in
 | Nome/ID | 200/128 caracteres | idem | `invalid_scene` |
 
 - Limite é **anunciado** e **aplicado**; não há clamp silencioso. Cena acima do limite é erro com detalhe
-  (contagem e limite), para a UI explicar.
-- O host pode pedir limites menores (ex.: preview) via `settings.quality`; o backend respeita o menor.
+  (contagem e limite), para a UI explicar. **Exceção declarada:** dimensão de textura no web, que sofre downscale
+  anunciado (§7.1.1) — decisão `D-TEXTURA-WEB`, opção A.
+- O host pode pedir limites menores (ex.: preview) via `settings.quality`; o backend respeita o menor. No web, o teto
+  do preset entra no efetivo de textura antes do `min` com 4.096 e com `maxTextureDimension2D`.
 - A cena de referência do BENCHMARK (1 M triângulos) cabe com folga; o limite existe para não estourar VRAM.
+
+#### 7.1.1 Textura acima do limite — política única, por backend
+
+Fonte normativa: `ARQUITETURA-RUST §4.5` (limite efetivo, downscale e `stats`) e `DECISOES-TECNICAS-F1 §2.5`
+(`D-TEXTURA-WEB`, opção A). Esta seção **traduz** a política para o contrato de cena; não cria limite, efeito, erro
+nem campo novos.
+
+| Backend | Limite efetivo de lado | Acima do efetivo | Registro |
+|---|---|---|---|
+| **Desktop/sidecar** | `render.limits.maxTextureDim` = `min(8.192, maxTextureDimension2D)` | `asset_too_large` (erro `render.job.error`) com id, dimensão e limite; a textura não sobe | erro com detalhe; preview mantém o `color` do material (§3.5) |
+| **Web/WASM** | `min(teto do preset, 4.096, maxTextureDimension2D)`, anunciado em `hello` (`render.limits.maxTextureDim` = `render.texture.maxDimension`) | **downscale determinístico** para o efetivo, uma vez por `hash`; cena e job continuam | `stats.textures.downscaled[] = {id, hash, from, to}` + aviso na UI |
+
+- O `hash` é dos **bytes do arquivo** (§3.5) e **não muda** com o downscale; `from`/`to` são lados em pixels do
+  **efetivo usado**, não do arquivo.
+- O downscale é **determinístico**: mesmo `hash` + mesmo efetivo ⇒ mesmo `to`. Ele é a **única** exceção ao “limite é
+  aplicado, não clamp”; mesmo assim é **anunciado** (UI + `stats`) — falha silenciosa é proibida. Os demais limites da
+  tabela de §7.1 continuam sendo erro.
+- `maxTextureDimension2D` pode ser **menor** que 4.096 no web; o anunciado é sempre o efetivo, nunca a constante. Um
+  `hello` com `texture.maxDimension` ≠ `limits.maxTextureDim` é inválido (`PROTOCOLO §2.1`).
+- `image/ktx2`/WebP continuam fora da allowlist (§3.5): rejeição de formato é `unsupported` e **não** vira downscale.
+- **Escopo de schema:** `stats` é aberto a chaves de diagnóstico (`SCHEMAS §2.2`) e `textures.downscaled[]` já é
+  normativo (`PROTOCOLO §7.3`); a F0.44 **não** alterou schema nem `stats`. O aviso de downscale **por job**
+  (`done.warnings[]`) não é criado aqui — se o produto exigir, é aditivo e fica com o dono do `SCHEMAS`
+  (`DECISOES-TECNICAS-F1 §4.5`, `L-C2`; pendência C11).
 
 ### 7.2 Validação obrigatória
 
@@ -924,14 +956,15 @@ render (FLUXO §4.2).
 |---|---|---|---|
 | C1 | Contrato de captura (still/panorama/vídeo) | — | **resolvido pela F0.2 final**; o pin está em §4.7 |
 | C2 | Terreno como entidade reservada vs bloco próprio | médio | **Fechado na F0.22:** entidade `kind:"terrain"` + `terrain.entityId` (§3.8); ver `DECISOES-F0 D-TERRENO-ENTIDADE`. Ratificação no gate. |
-| C3 | Textura no web (bytes/OPFS) | médio se web ficar | F0.7 + teste no worker |
+| C3 | Textura no web (bytes/OPFS) | médio se web ficar | **Limite e efeito fechados na F0.44 (§7.1.1):** downscale anunciado, não erro. Resta o transporte dos bytes (blob × OPFS) — F0.7 + teste no worker |
 | C4 | `material.metalness` na UI? | baixo | hoje read-only; campo aceito no contrato |
 | C5 | Patch parcial de entidade | baixo | v2; v1 manda registro completo |
 | C6 | Instancing por hash | médio em cena repetitiva | v2; o cache por hash já evita upload duplicado |
 | C7 | Categorias de visibilidade | médio | v2; precisa de taxonomia do modelo |
-| C8 | Limites exatos por GPU | baixo | anunciar no `hello` e ajustar no benchmark |
+| C8 | Limites exatos por GPU | baixo | anunciar no `hello` e ajustar no benchmark; a política de textura está em §7.1.1 (`maxTextureDimension2D` é o teto do lado) |
 | C9 | `doubleSided`/`normalScale` na UI | baixo | não expostos na v1; contrato aceita |
 | C10 | Cena > 512 MiB | baixo | dividir por projeto/níveis ou recusar com detalhe |
+| C11 | Aviso de downscale **por job** (`done.warnings[]`) | baixo | **não criado na F0.44**: `stats.textures.downscaled[]` já é normativo (`PROTOCOLO §7.3`) e `stats` é aberto (`SCHEMAS §2.2`); se o produto exigir, é aditivo e fica com o dono do `SCHEMAS` (`DECISOES-TECNICAS-F1 §4.5`, `L-C2`) |
 
 ---
 
