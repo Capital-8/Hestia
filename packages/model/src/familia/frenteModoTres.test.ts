@@ -101,6 +101,15 @@ describe('frenteDosMarcados', () => {
     expect(frenteDosMarcados(['v3'], FOLHAS)).toEqual({ id: 'area-c2-r2', c0: 2, c1: 2, r0: 2, r1: 2 });
   });
 
+  it('linha de três vãos (a, m, b nas células 0, 2, 4) com só a e b marcados: mesma linha, a caixa vale inteira (c0 0 a c4)', () => {
+    const LINHA: FolhaVao[] = [
+      { id: 'a', c0: 0, c1: 0, r0: 0, r1: 0 },
+      { id: 'm', c0: 2, c1: 2, r0: 0, r1: 0 },
+      { id: 'b', c0: 4, c1: 4, r0: 0, r1: 0 },
+    ];
+    expect(frenteDosMarcados(['a', 'b'], LINHA)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 4, r0: 0, r1: 0 });
+  });
+
   it('duas diagonais (2 de 4) não formam retângulo, nas duas direções', () => {
     expect(frenteDosMarcados(['v1', 'v3'], FOLHAS)).toBe('os vãos marcados não formam um retângulo');
     expect(frenteDosMarcados(['v2', 'v4'], FOLHAS)).toBe('os vãos marcados não formam um retângulo');

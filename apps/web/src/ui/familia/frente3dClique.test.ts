@@ -77,10 +77,9 @@ describe('clique do modo Frente no 3D', () => {
     expect(estado().familia().caixaria?.frentes?.frentes ?? []).toHaveLength(0);
   });
 
-  it('Enter com v0, v1 e v2 marcados (a linha inteira) cria 1 frente nenhuma cobrindo c0 0 a c4, limpa a marcação e vira um passo de desfazer', () => {
-    const [v0, v1, v2] = folhas();
+  it('Enter com v0 e v2 marcados cria 1 frente nenhuma cobrindo c0 0 a c4 (a faixa do meio entra), limpa a marcação e vira um passo de desfazer', () => {
+    const [v0, , v2] = folhas();
     tratarCliqueFrente({ vaoId: v0!.id, posicaoNormalizada: 0.5 }, {});
-    tratarCliqueFrente({ vaoId: v1!.id, posicaoNormalizada: 0.5 }, {});
     tratarCliqueFrente({ vaoId: v2!.id, posicaoNormalizada: 0.5 }, {});
     expect(confirmarFrente({})).toBeNull();
     const frentes = estado().familia().caixaria?.frentes?.frentes ?? [];
@@ -91,15 +90,6 @@ describe('clique do modo Frente no 3D', () => {
     expect(estado().historico.rotuloDesfazer).toBe('Criar frente');
     expect(estado().desfazer()).toBe(true);
     expect(estado().familia().caixaria?.frentes).toBeUndefined();
-  });
-
-  it('Enter com v0 e v2 marcados e o do meio (v1) de fora recusa: o v1 cai inteiro na caixa e não está marcado', () => {
-    const [v0, , v2] = folhas();
-    tratarCliqueFrente({ vaoId: v0!.id, posicaoNormalizada: 0.5 }, {});
-    tratarCliqueFrente({ vaoId: v2!.id, posicaoNormalizada: 0.5 }, {});
-    expect(confirmarFrente({})).toBe('os vãos marcados não formam um retângulo');
-    expect(estado().familia().caixaria?.frentes?.frentes ?? []).toHaveLength(0);
-    expect(estado().vaosMarcados).toEqual([v0!.id, v2!.id]);
   });
 
   it('Enter com um vão em diagonal marcado recusa com o aviso, não cria frente e mantém a marcação', () => {
