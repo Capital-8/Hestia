@@ -10,10 +10,10 @@ import {
 import { useMemo, useState, type ReactElement } from 'react';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { SecaoLinhas, SecaoMesclar } from './FamiliaFrentesGrade.tsx';
-import { executarNaCaixaria } from './frentesEscrita.ts';
+import { executarNaCaixaria, gravarFolgaFrentes } from './frentesEscrita.ts';
 import {
   frentePorta, frenteDoTipo, opcoesDoTipo, ROTULO_TIPO_FRENTE, QUANTIDADE_GAVETAS_PADRAO, rotuloDaArea, textoCelulasSemFrente,
-  unidadesDaTela, valorDeFolhas, type MedidasGrade, type TipoFrenteTela, type UnidadeTela,
+  unidadesDaTela, valorDaFolha, valorDeFolhas, type MedidasGrade, type TipoFrenteTela, type UnidadeTela,
 } from './frentesTela.ts';
 
 /*
@@ -75,6 +75,33 @@ function DetalheArea({ area, frente, numCol, numLin }: {
   );
 }
 
+/** Campo da folga entre frentes. Sem registro de frentes ele fica desabilitado; grava ao sair do campo ou com Enter. */
+function CampoFolga({ cx }: { cx: Caixaria }): ReactElement {
+  const ativo = cx.frentes !== undefined;
+  const valor = valorDaFolha(cx.frentes?.folga);
+  const [texto, setTexto] = useState(String(valor));
+  const [erro, setErro] = useState<string | null>(null);
+  const confirmar = (): void => {
+    const n = texto.trim() === '' ? Number.NaN : Number(texto);
+    if (n === valor) { setErro(null); return; } // sem mudança: não entra no desfazer
+    setErro(gravarFolgaFrentes(n));
+  };
+  return (
+    <>
+      <div className="fam-row">
+        <label htmlFor="fr-folga">Folga entre frentes (mm)</label>
+        <input id="fr-folga" type="number" min={0} max={10} step={0.5} className="fam-f mono" value={texto}
+          disabled={!ativo} key={valor}
+          onChange={(e) => setTexto(e.target.value)}
+          onBlur={confirmar}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      </div>
+      {!ativo && <div className="fam-hint">Ative as frentes para definir a folga</div>}
+      {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
+    </>
+  );
+}
+
 /** Registro de frentes já ativo: escolha da área, detalhe, linhas, mesclagem e aviso das células sem frente. */
 function SecaoFrentesAtivas({ cx, grade, medidas }: {
   cx: Caixaria; grade: { xs: number[]; zs: number[] }; medidas: MedidasGrade;
@@ -117,6 +144,7 @@ export function SecaoFrentes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGr
     return (
       <>
         <div className="fam-cx-sub">Frentes</div>
+        <CampoFolga cx={cx} />
         <div className="fam-hint">Grade de {numCol} × {numLin} células. Ativar cria uma área por vão, sem frente: a peça não muda.</div>
         <div className="fam-cx-acoes-lin">
           <button type="button" className="fam-bt" onClick={() => setErro(executarNaCaixaria(
@@ -127,5 +155,10 @@ export function SecaoFrentes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGr
       </>
     );
   }
-  return <SecaoFrentesAtivas cx={cx} grade={grade} medidas={medidas} />;
+  return (
+    <>
+      <CampoFolga cx={cx} />
+      <SecaoFrentesAtivas cx={cx} grade={grade} medidas={medidas} />
+    </>
+  );
 }

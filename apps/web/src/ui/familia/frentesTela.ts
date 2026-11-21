@@ -1,4 +1,4 @@
-import { idAreaCelula, type AberturaFolha, type AreaFrente, type EixoLinha, type FrenteModulo } from '@hestia/model';
+import { FOLGA_FRENTES_PADRAO, idAreaCelula, type AberturaFolha, type AreaFrente, type EixoLinha, type FrenteModulo } from '@hestia/model';
 
 /*
  * Funções puras da tela de frentes (sem React): rótulos, opções e valores dos campos, e a lista de unidades da grade.
@@ -76,6 +76,11 @@ export function erroValorLinha(valor: number, limite: number): string | null {
   if (valor <= 0) return 'a linha precisa estar acima de 0 mm';
   if (valor >= limite) return `a linha precisa ficar dentro da caixa (menos de ${limite} mm)`;
   return null;
+}
+
+/** Folga mostrada no campo: a do registro de frentes, ou a padrão (2 mm) quando não há registro ou não há folga gravada. */
+export function valorDaFolha(registroFolga: number | undefined): number {
+  return registroFolga ?? FOLGA_FRENTES_PADRAO;
 }
 
 /** Aviso das células sem frente, ou `null` quando não há nenhuma. Não bloqueia nada. */

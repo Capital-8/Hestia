@@ -10,6 +10,7 @@ import {
   rotuloDaArea,
   textoCelulasSemFrente,
   unidadesDaTela,
+  valorDaFolha,
   valorDeFolhas,
 } from './frentesTela.ts';
 
@@ -88,5 +89,12 @@ describe('frentesTela: outras funções', () => {
     expect(unidades.map((u) => u.area.id)).toEqual(['a-1', 'area-c0-r1', 'area-c1-r1']);
     expect(unidades[0]?.frente).toBe(frente);
     expect(unidades[1]?.frente).toBeUndefined();
+  });
+});
+
+describe('frentesTela: folga entre frentes', () => {
+  it('valorDaFolha: sem registro vale 2; com registro, o próprio valor', () => {
+    expect(valorDaFolha(undefined)).toBe(2);
+    expect(valorDaFolha(4)).toBe(4);
   });
 });

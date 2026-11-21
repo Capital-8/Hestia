@@ -1,4 +1,4 @@
-import { sincronizarCaixaria, type Caixaria } from '@hestia/model';
+import { definirFolgaFrentes, sincronizarCaixaria, type Caixaria } from '@hestia/model';
 import { executarPeca } from './familiaPecaAviso.ts';
 
 /**
@@ -10,6 +10,17 @@ export function executarNaCaixaria(rotulo: string, receita: (cx: Caixaria) => st
     const cx = f.caixaria;
     if (!cx) return 'família sem caixaria';
     const motivo = receita(cx);
+    if (motivo !== null) return motivo;
+    sincronizarCaixaria(f);
+    return null;
+  });
+}
+
+/** Grava a folga entre frentes (0 a 10 mm) com passo de desfazer; a família é recompilada. Devolve o motivo da recusa, ou `null`. */
+export function gravarFolgaFrentes(valor: number): string | null {
+  return executarPeca('Alterar folga das frentes', (f) => {
+    if (!f.caixaria) return 'família sem caixaria';
+    const motivo = definirFolgaFrentes(f.caixaria, valor);
     if (motivo !== null) return motivo;
     sincronizarCaixaria(f);
     return null;
