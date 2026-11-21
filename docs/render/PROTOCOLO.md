@@ -302,6 +302,13 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 
 ## 3. Mensagens
 
+> **Uma única forma de request/done.** As três mensagens de job (`render.still.request`, `render.panorama.request`,
+> `render.video.request`) compartilham o mesmo envelope numerado (`t`, `seq`, `id`, `jobId`), os mesmos pins
+> (`sceneRevision`, `camera`/`cameraRev`, `settings`/`settingsRev`, `settingsHash`), o mesmo `output`/`deadlineMs` e
+> o mesmo terminal (`render.job.done` ou `render.job.error`); muda só o bloco específico do job (`output` no still,
+> `panorama` no panorama, `path` no vídeo). Não existe request/done alternativo nem variante “web”. O 1.2 não ganha
+> mensagem nova com esta decisão.
+
 ### 3.1 `scene.snapshot` (host → plugin)
 
 **Capacidade:** `scene.read` · **Numerada:** sim · **Com blobs:** sim
@@ -1220,6 +1227,10 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 | Fila de jobs | não | não (v1: `busy`) | sim |
 | Luzes na cena | não | vazio | sim |
 | Web worker | não | **sim (decisão A)** | — |
+| Prévia desktop por shm | não | **sim (`preview:"shm"`, ring de 3 slots)** | interop de memória de GPU |
+| Textura web RGBA8 + mips | não | **sim (v1)** | — |
+| KTX2/Basis, BC/ASTC/ETC2, cache OPFS | não | não (v1 recusa `image/ktx2`; sem OPFS) | sim (v2.1/v2.4, com gatilho medido) |
+| Orçamento web (`web.budget`) | não | **sim (anúncio aditivo no `hello`)** | — |
 
 ### 9.4 Divergências em relação ao rascunho F0.5 anterior
 
@@ -1378,3 +1389,10 @@ sidecar → host   render.job.done {kind:"video", outputs:[{kind:"video", format
 | `camera.mode*` | ambos | `camera.write` | sim | não | `mode` |
 
 **Legenda:** H = host (app); P = plugin (sidecar/worker). “Terminal” = encerra o job/sessão.
+
+---
+
+> **Fonte:** `DECISOES-TECNICAS-F1.md` §1 (`D-WEB-BUDGETS`), §2 (`D-TEXTURA-WEB`) e §3 (`D-SHM-IPC`), aplicadas pela
+> **F0.41**. Os blocos `web`, `texture` e `shm` do `hello` são **aditivos** ao perfil 1.2 (§9.1): não criam um
+> segundo handshake, não criam request/done alternativo e não mudam a forma canônica de `settings`, request ou
+> `done`, que segue no `SCHEMAS.md`. Critérios citados: F1-W1…W6 (§1.7), F1-T1…T7 (§2.7) e F1-S1…S8 (§3.6).

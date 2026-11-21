@@ -174,11 +174,17 @@ os passes 1–3 nem o 8.
   a soma de `passesMs1080p` tem de bater com `totalPreview`. Foi essa regra que pegou
   `uiCompositionSubmit: 1,0` × `totalPreview: 16,7` (soma 17,0) e obrigou a reconciliar para
   **0,7** em `schemas/budgets.json` e no espelho de `tests/`, com a nota do `BENCHMARK §5.4` ajustada.
-- **§4** (“F0.23 — check de CI, escopo”) é o contrato do script: itens 1, 2 e 4 da lista estão
-  implementados (validação de fixtures/schemas, validação de `budgets.schema.json`, orçamentos);
-  itens 3 (fixtures TS × Rust por decodificação) e 5 (links relativos dos `*.md`) **não** — o 3
-  depende da F1 (não existe código Rust de contrato ainda) e o 5 é verificação de documentação,
-  não de contrato.
+- **§4** (“F0.23 — check de CI, escopo”) é o contrato do script. Onde estamos:
+  - item 1 (fixtures × schemas) → **implementado** (check 7);
+  - item 2 (`budgets.json` × `budgets.schema.json`) → **implementado** (check 6/7);
+  - item 4 (`SCHEMAS §3` × `budgets.atmosphereMs1080p` × `BENCHMARK §5.1`) → **não implementado**:
+    exigiria parsear tabela markdown normativa dentro do script, o que quebra a cada revisão do doc;
+    o que foi implementado em compensação é a **aritmética de `passesMs1080p`** (soma = `totalPreview`),
+    que é a parte numérica do mesmo item;
+  - item 3 (fixtures TS × Rust por decodificação) → **não implementado**: depende da F1 (ainda não existe
+    `crates/render` nem código de contrato para decodificar);
+  - item 5 (links relativos de `docs/render/*.md`) → **não implementado**: é verificação de documentação,
+    não de contrato (o papel é de `REVISAO-*`/`AUDITORIA-*`).
 - **Item 7/16** (ratificação do dono) e a F0.24 seguem fora do alcance deste portão técnico.
 
 **`DESVIOS.md` (débitos com dono/fase):** cada desvio que muda forma tem eco direto num check —

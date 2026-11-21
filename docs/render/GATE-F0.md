@@ -59,7 +59,7 @@ PARCIAL · 0 ABERTO**. A F0.34 aplicou as correções R2/R3/R4/R6 dessa auditori
 §5 e na §7: **C22** (resíduo do campo `presets`), **C24** (F0.23), **N01 parcial** (12 itens aguardando conferência de
 diff) e **D2** (propagação do layout). Nada disso é reabertura de pesquisa.
 
-### 1.2 Em andamento — retrato de 09:36
+### 1.2 Em andamento — retrato de 09:36, reconferido às 09:44
 
 | Task | O que entrega | Estado no snapshot (09:44) | O que pode mudar |
 |---|---|---|---|
@@ -545,7 +545,8 @@ F0.23 — nenhum deles nasce deste gate e nenhum foi escondido. A assinatura pre
 - [ ] Decisões `D-R-*` mapeadas: `T-V1-052…057` cobrem `D-R-BLOCO`/`SCHEMA-BUMP`/`OUTPUT`/`VALIDACAO`/`IFC`/`SEED`;
       `T-V1-056` cobre override órfão; `T-V1-019` cobre hash de HDRI.
 - [ ] Coluna `Teste:` aplicada em `TRACEABILITY`/`CHECKLIST` pela **F0.38** (regra da `MATRIZ §7`).
-- [ ] `L-11` (wiring de CI) fechada pela F0.23; `L-12` (fixtures) é entrega da própria F1, não condição de assinatura.
+- [ ] `L-11` resolvida no essencial (o `CI.md` e a entrada npm existem); os paths de teste restantes são F1. `L-12`
+      (fixtures) é entrega da própria F1, não condição de assinatura.
 - [ ] Lacunas `L-01…L-10` com dono/fase e sem número inventado; `L-09` (baseline de GPU) e `L-10` (orçamento web)
       viram medição de F1, não critério de assinatura.
 
@@ -567,8 +568,10 @@ npm run typecheck
 npm run lint
 npx vitest run
 npm run build
-# quando o workspace Rust existir (F1):
-cargo fmt --check && cargo clippy -- -D warnings && cargo test
+# Rust: o hestia-renderer já tem cargo; o workspace crates/render entra na F1
+cargo fmt --check --manifest-path crates/hestia-renderer/Cargo.toml
+cargo clippy --manifest-path crates/hestia-renderer/Cargo.toml -- -D warnings
+cargo test --manifest-path crates/hestia-renderer/Cargo.toml
 ```
 
 Mais: revisão do coordenador, nenhum aviso novo além do isento documentado, e smoke visual da view quando ela
