@@ -3,13 +3,22 @@ import {
   afim,
   avaliarAfim,
   calcularCaixaRaizAfim,
+  dimensoesDeFrente,
   dividirIntervaloAfim,
   scaleAfim,
   subAfim,
   type Afim,
   type CaixaAfim,
 } from './caixariaCompilar.ts';
-import { ordenarEixo, validarAreas, type AreaFrente, type LinhaFrente, type PosicaoGrade } from './frentesGrade.ts';
+import {
+  ordenarEixo,
+  retanguloDaArea,
+  validarAreas,
+  type AreaFrente,
+  type LinhaFrente,
+  type PosicaoGrade,
+} from './frentesGrade.ts';
+import type { Familia } from './tipos.ts';
 import type { Caixaria, Vao } from './tiposCaixaria.ts';
 
 /** Grade de frentes em fórmulas: posições de `xs` (x) e `zs` (z), em ordem crescente. */
@@ -93,6 +102,8 @@ export function dobradicasPorFolha(alturaMm: number): number {
 export interface RegistroFrentes {
   linhasExtras: LinhaFrente[];
   frentes: FrenteModulo[];
+  /** Folga (mm) entre frentes vizinhas e entre a frente e a face da caixa; 0 a 10, padrão 2. */
+  folga?: number;
 }
 
 /** Grade em mm: posições de x e z, em ordem crescente. */
@@ -448,5 +459,133 @@ export function removerLinhaExtra(cx: Caixaria, id: string, medidas: MedidasFren
   if (erro === 'áreas sobrepostas') return 'remover a linha deixaria áreas sobrepostas';
   if (erro !== null) return erro;
   gravarRemapeamento(cx, linhas, areas);
+  return null;
+}
+
+/*
+ * Folga e geometria das FRENTES (F1). A frente cobre a área: face externa da caixa recua `folga`; divisória (faixa de
+ * `esp` na grade) é coberta até o meio e recua `folga / 2`; linha extra (sem faixa) recua `folga / 2`. Entre frentes
+ * vizinhas sobra só a `folga`. Tudo em fórmulas (`Afim`), com `esp` como coeficiente.
+ */
+
+/** Folga padrão (mm) entre frentes e até a face da caixa. */
+export const FOLGA_FRENTES_PADRAO = 2;
+/** Maior folga aceita (mm); a menor é 0. */
+export const FOLGA_FRENTES_MAX = 10;
+/** Largura mínima (mm) de cada folha de porta (inclui correr, por folha) e de cada gaveta. */
+export const LARGURA_MINIMA_FRENTE: Readonly<Record<'porta' | 'gavetas', number>> = { porta: 150, gavetas: 150 };
+/** Sobreposição (mm) entre folhas de correr vizinhas: é o trilho onde elas correm. */
+export const SOBREPOSICAO_CORRER = 15;
+/** Folga central (mm) entre as duas folhas do giro duplo. */
+export const FOLGA_CENTRAL_GIRO = 1;
+
+const EPS_AFIM = 1e-9;
+
+/** Retângulo efetivo de uma frente, em fórmulas: x0/x1 em L, z0/z1 em A. */
+export interface RetanguloEfetivo {
+  x0: Afim;
+  x1: Afim;
+  z0: Afim;
+  z1: Afim;
+}
+
+/** Folga do registro (mm); sem o campo, o padrão de 2 mm. */
+export const folgaDoRegistro = (registro: RegistroFrentes | undefined): number => registro?.folga ?? FOLGA_FRENTES_PADRAO;
+
+/** Motivo de recusa da folga (número de 0 a 10 mm) ou `null`. */
+export function validarFolga(folga: number): string | null {
+  return folga >= 0 && folga <= FOLGA_FRENTES_MAX ? null : 'folga inválida';
+}
+
+/** Grava a folga do registro de frentes (cria o registro se preciso). Devolve o motivo do erro ou `null`. */
+export function definirFolgaFrentes(cx: Caixaria, folga: number): string | null {
+  const erro = validarFolga(folga);
+  if (erro === null) garantirRegistro(cx).folga = folga;
+  return erro;
+}
+
+/** Célula k da grade (entre linhas[k] e linhas[k + 1]) é a faixa de uma divisória quando mede exatamente `esp`. */
+const celulasDeDivisoria = (linhas: readonly Afim[]): boolean[] =>
+  linhas.slice(1).map((l, k) => {
+    const d = subAfim(l, linhas[k]!);
+    return Math.abs(d.kD) < EPS_AFIM && Math.abs(d.kE - 1) < EPS_AFIM && Math.abs(d.kC) < EPS_AFIM;
+  });
+
+type TipoBorda = 'externa' | 'divisoria' | 'linha';
+
+/** Tipo de uma borda: externa na face da caixa; divisória se a célula do outro lado é faixa; senão linha. */
+function tipoBorda(faixas: readonly boolean[], face: number, n: number, ini: boolean): TipoBorda {
+  if (ini ? face === 0 : face === n - 2) return 'externa';
+  return faixas[ini ? face - 1 : face + 1] ? 'divisoria' : 'linha';
+}
+
+/** Deslocamento (fórmula) de uma borda: `ini` é x0/z0 (sentido +); `fim` é x1/z1 (sentido −). */
+function deslocamentoDaBorda(tipo: TipoBorda, ini: boolean, folga: number): Afim {
+  const s = ini ? 1 : -1;
+  if (tipo === 'externa') return afim(0, 0, s * folga);
+  if (tipo === 'linha') return afim(0, 0, (s * folga) / 2);
+  return afim(0, -s / 2, (s * folga) / 2); // divisória: até o meio da faixa (esp / 2) e recua folga / 2
+}
+
+/** Retângulo efetivo (regra da folga) de uma área da grade em fórmulas; `null` se a área sai da grade. */
+export function retanguloEfetivo(area: AreaFrente, grade: GradeAfim, folga: number): RetanguloEfetivo | null {
+  const r = retanguloDaArea(area, grade);
+  if (r === null) return null;
+  const fx = celulasDeDivisoria(grade.xs);
+  const fz = celulasDeDivisoria(grade.zs);
+  const nx = grade.xs.length;
+  const nz = grade.zs.length;
+  return {
+    x0: addAfim(r.x0, deslocamentoDaBorda(tipoBorda(fx, area.c0, nx, true), true, folga)),
+    x1: addAfim(r.x1, deslocamentoDaBorda(tipoBorda(fx, area.c1, nx, false), false, folga)),
+    z0: addAfim(r.z0, deslocamentoDaBorda(tipoBorda(fz, area.r0, nz, true), true, folga)),
+    z1: addAfim(r.z1, deslocamentoDaBorda(tipoBorda(fz, area.r1, nz, false), false, folga)),
+  };
+}
+
+/**
+ * Largura (fórmula) de cada folha de uma frente de porta ou gaveta, dada a luz útil `util`. Porta de correr: N folhas
+ * de (U + (N − 1) × 15) / N; giro duplo: duas metades de (U − 1) / 2; porta de folha única e gaveta: U.
+ */
+export function larguraDasFolhas(frente: FrenteModulo, util: Afim): Afim[] {
+  const folhas = frente.folhas ?? 1;
+  if (frente.tipo !== 'porta') return [util];
+  if (frente.correr === true) {
+    return Array<Afim>(folhas).fill(scaleAfim(addAfim(util, afim(0, 0, (folhas - 1) * SOBREPOSICAO_CORRER)), 1 / folhas));
+  }
+  if (folhas !== 2) return [util];
+  const meia = scaleAfim(subAfim(util, afim(0, 0, FOLGA_CENTRAL_GIRO)), 0.5);
+  return [meia, meia];
+}
+
+/**
+ * Recusa a medida `mm` de L, A ou P se alguma folha de porta (ou de correr) ou gaveta ficaria abaixo da largura
+ * mínima. Usa os padrões dos parâmetros, com `mm` no lugar do de `id`. Devolve o motivo ('frente <id> ficaria com
+ * <n> mm (mínimo <min> mm)') ou `null`. Família sem frentes: `null`. Não altera a família.
+ */
+export function validarMedidaFrentes(f: Familia, id: 'L' | 'A' | 'P', mm: number): string | null {
+  const cx = f.caixaria;
+  const registro = cx?.frentes;
+  if (cx === undefined || registro === undefined || registro.frentes.length === 0) return null;
+  const folga = folgaDoRegistro(registro);
+  const erroFolga = validarFolga(folga);
+  if (erroFolga !== null) return erroFolga;
+  const [L0, A0, P0, esp] = dimensoesDeFrente(f);
+  const medidas = { L: L0, A: A0, P: P0 };
+  medidas[id] = mm;
+  const grade = gradeAfimDaCaixaria(cx, medidas.L, medidas.A, esp);
+  for (const frente of registro.frentes) {
+    if (frente.tipo === 'nenhuma') continue;
+    const r = retanguloEfetivo(frente.area, grade, folga);
+    if (r === null) continue;
+    const minimo = LARGURA_MINIMA_FRENTE[frente.tipo];
+    for (const largura of larguraDasFolhas(frente, subAfim(r.x1, r.x0))) {
+      const valor = avaliarAfim(largura, medidas.L, esp);
+      if (valor < minimo) {
+        const texto = String(Math.floor(valor));
+        return `frente ${frente.id} ficaria com ${texto} mm (mínimo ${minimo} mm)`;
+      }
+    }
+  }
   return null;
 }

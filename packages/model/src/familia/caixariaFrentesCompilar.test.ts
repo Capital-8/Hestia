@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { criarFamiliaCaixaria, dividirVaoEmIguais, garantirCaixaria } from './caixaria.ts';
+import { criarFamiliaCaixaria, dividirVao, dividirVaoEmIguais, garantirCaixaria } from './caixaria.ts';
 import { compilarFrentes, compilarFrentesCompleto } from './caixariaFrentesCompilar.ts';
-import { definirFrente, type FrenteModulo } from './frentesModulo.ts';
+import { definirFolgaFrentes, definirFrente, type FrenteModulo } from './frentesModulo.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { tentar } from './expressao.ts';
 import { definirMedidaFinal } from './medidasFinais.ts';
@@ -51,21 +51,23 @@ describe('caixariaFrentesCompilar: compilarFrentes', () => {
     expect(porta.grupo).toBe('a-p1');
   });
 
-  it('gavetas na mesma área: 3 peças, largura 794 com x 3, altura 236 e z 3, 242, 481', () => {
+  it('gavetas na mesma área (folga 2): 3 peças, largura 796 com x 2, altura 237,333 e z 2, 241,333, 480,667', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
     expect(definirFrente(cx, frente('g1', 'gavetas', 0, 0, 0, 0), 1, 1)).toBeNull();
     const pecas = compilarFrentes(cx, L, A, P, ESP);
     expect(pecas.map((p) => p.id)).toEqual(['cx_frente_g1_1', 'cx_frente_g1_2', 'cx_frente_g1_3']);
     for (const p of pecas) {
-      expect(valores(p.tamanho, L, A)).toEqual([794, 236]);
-      expect(valores(p.origem, L, A)[0]).toBe(3);
+      expect(valores(p.tamanho, L, A)[0]).toBe(796);
+      expect(valores(p.tamanho, L, A)[1]).toBeCloseTo(237.333, 3);
+      expect(valores(p.origem, L, A)[0]).toBe(2);
       expect(valores(p.origem, L, A)[1]).toBe(-18);
     }
-    expect(pecas.map((p) => valores(p.origem, L, A)[2])).toEqual([3, 242, 481]);
+    const zs = pecas.map((p) => valores(p.origem, L, A)[2]!);
+    [2, 241.333, 480.667].forEach((esperado, k) => expect(zs[k]).toBeCloseTo(esperado, 3));
     expect(pecas.every((p) => p.papel === 'frente_gaveta' && p.espessura === 'esp')).toBe(true);
   });
 
-  it('área da coluna direita com divisória no meio: faces 391 e 409, largura 387, origem x 411', () => {
+  it('área da coluna direita com divisória no meio: faixa 391..409, largura 397, origem x 401', () => {
     const f = criarFamiliaCaixaria();
     expect(dividirVaoEmIguais(f, 'raiz', 'x', 2)).toBeNull();
     // Grade xs [0, 391, 409, 800]: células 0 (0..391), 1 (faixa da divisória, 391..409) e 2 (409..800).
@@ -73,11 +75,11 @@ describe('caixariaFrentesCompilar: compilarFrentes', () => {
     expect(definirFrente(cx, frente('d1', 'porta', 2, 2, 0, 0), 3, 1)).toBeNull();
     const pecas = compilarFrentes(cx, L, A, P, ESP);
     expect(pecas).toHaveLength(1);
-    expect(valores(pecas[0]!.tamanho, L, A)[0]).toBe(387);
-    expect(valores(pecas[0]!.origem, L, A)[0]).toBe(411);
+    expect(valores(pecas[0]!.tamanho, L, A)[0]).toBe(397);
+    expect(valores(pecas[0]!.origem, L, A)[0]).toBe(401);
   });
 
-  it('a mesma área acompanha outra medida: com L 1200, a divisória vai a 591 e a coluna direita dá 587 e x 611', () => {
+  it('a mesma área acompanha outra medida: com L 1200, a divisória vai a 591 e a coluna direita dá 597 e x 601', () => {
     // L 1200: interior 18..1182 (luz 1146), meio em 18 + 573 = 591; faces 591 e 609. Coluna direita: 609..1200.
     const f = criarFamiliaCaixaria();
     expect(dividirVaoEmIguais(f, 'raiz', 'x', 2)).toBeNull();
@@ -85,8 +87,8 @@ describe('caixariaFrentesCompilar: compilarFrentes', () => {
     expect(definirFrente(cx, frente('d1', 'porta', 2, 2, 0, 0), 3, 1)).toBeNull();
     const pecas = compilarFrentes(cx, 1200, A, P, ESP);
     expect(pecas).toHaveLength(1);
-    expect(valores(pecas[0]!.tamanho, 1200, A)[0]).toBe(587);
-    expect(valores(pecas[0]!.origem, 1200, A)[0]).toBe(611);
+    expect(valores(pecas[0]!.tamanho, 1200, A)[0]).toBe(597);
+    expect(valores(pecas[0]!.origem, 1200, A)[0]).toBe(601);
   });
 
   it('tipo nenhuma: nenhuma peça', () => {
@@ -137,15 +139,19 @@ describe('caixariaFrentesCompilar: família sincronizada e medida final', () => 
     expect(valores(porta.tamanho, L, 900)).toEqual([796, 896]);
   });
 
-  it('gavetas com A 900: altura 296 cada e z 3, 302, 601', () => {
+  it('gavetas com A 900: altura 297,333 cada e z 2, 301,333, 600,667', () => {
     const f: Familia = criarFamiliaCaixaria();
     const cx = garantirCaixaria(f);
     expect(definirFrente(cx, frente('g1', 'gavetas', 0, 0, 0, 0), 1, 1)).toBeNull();
     sincronizarCaixaria(f);
     expect(definirMedidaFinal(f, 'A', 900)).toBeNull();
     const gavetas = ['cx_frente_g1_1', 'cx_frente_g1_2', 'cx_frente_g1_3'].map((id) => peca(f.pecas, id));
-    for (const g of gavetas) expect(valores(g.tamanho, L, 900)).toEqual([794, 296]);
-    expect(gavetas.map((g) => valores(g.origem, L, 900)[2])).toEqual([3, 302, 601]);
+    for (const g of gavetas) {
+      expect(valores(g.tamanho, L, 900)[0]).toBe(796);
+      expect(valores(g.tamanho, L, 900)[1]).toBeCloseTo(297.333, 3);
+    }
+    const zs = gavetas.map((g) => valores(g.origem, L, 900)[2]!);
+    [2, 301.333, 600.667].forEach((esperado, k) => expect(zs[k]).toBeCloseTo(esperado, 3));
   });
 });
 
@@ -214,5 +220,74 @@ describe('caixariaFrentesCompilar: porta de correr dentro da luz útil', () => {
       ['Kit porta de correr', 1],
       ['Puxador', 3],
     ]);
+  });
+});
+
+describe('caixariaFrentesCompilar: folga configurável e largura mínima (F1)', () => {
+  // Divisória no meio (faixa 391..409; colunas 0, 1 = faixa, 2). Borda na face da caixa recua a folga; borda na
+  // divisória cobre metade da faixa (9 mm) e recua folga / 2 (1 mm com folga 2).
+  const duasPortas = (): Familia => {
+    const f = criarFamiliaCaixaria();
+    expect(dividirVaoEmIguais(f, 'raiz', 'x', 2)).toBeNull();
+    const cx = garantirCaixaria(f);
+    expect(definirFrente(cx, frente('pe', 'porta', 0, 0, 0, 0), 3, 1)).toBeNull();
+    expect(definirFrente(cx, frente('pd', 'porta', 2, 2, 0, 0), 3, 1)).toBeNull();
+    return f;
+  };
+
+  it('duas portas com folga padrão 2: esquerda x 2 até 399 (397 mm); direita x 401 até 798 (397 mm)', () => {
+    const f = duasPortas();
+    const pecas = compilarFrentes(f.caixaria!, L, A, P, ESP);
+    const pe = peca(pecas, 'cx_frente_pe');
+    const pd = peca(pecas, 'cx_frente_pd');
+    expect(valores(pe.origem, L, A)[0]).toBe(2);
+    expect(valores(pe.tamanho, L, A)[0]).toBe(397);
+    expect(valores(pd.origem, L, A)[0]).toBe(401);
+    expect(valores(pd.tamanho, L, A)[0]).toBe(397);
+    expect(valores(pd.origem, L, A)[0]! - (valores(pe.origem, L, A)[0]! + valores(pe.tamanho, L, A)[0]!)).toBe(2);
+  });
+
+  it('folga 4 no registro: borda 398 e início 402 (4 mm entre as portas); bordas da caixa também a 4 mm', () => {
+    const f = duasPortas();
+    const cx = f.caixaria!;
+    expect(definirFolgaFrentes(cx, 4)).toBeNull();
+    const pecas = compilarFrentes(cx, L, A, P, ESP);
+    const pe = peca(pecas, 'cx_frente_pe');
+    const pd = peca(pecas, 'cx_frente_pd');
+    expect(valores(pe.origem, L, A)[0]).toBe(4);
+    expect(valores(pe.tamanho, L, A)[0]).toBe(394);
+    expect(valores(pd.origem, L, A)[0]).toBe(402);
+    expect(valores(pd.tamanho, L, A)[0]).toBe(394);
+  });
+
+  it("folga fora de 0 a 10 mm é recusada com 'folga inválida', sem mudar o registro", () => {
+    const cx = garantirCaixaria(criarFamiliaCaixaria());
+    expect(definirFolgaFrentes(cx, -1)).toBe('folga inválida');
+    expect(definirFolgaFrentes(cx, 11)).toBe('folga inválida');
+    expect(definirFolgaFrentes(cx, 0)).toBeNull();
+    expect(definirFolgaFrentes(cx, 10)).toBeNull();
+    expect(cx.frentes?.folga).toBe(10);
+  });
+
+  it("folga inválida no registro recusa a medida final com 'folga inválida' e não grava nada", () => {
+    const f = duasPortas();
+    f.caixaria!.frentes!.folga = -1;
+    sincronizarCaixaria(f);
+    const antes = structuredClone(f);
+    expect(definirMedidaFinal(f, 'L', 1200)).toBe('folga inválida');
+    expect(f).toEqual(antes);
+  });
+
+  it('largura mínima 150: divisória fixa com a face em 118 deixa a coluna esquerda com 124 mm; L 500 é recusado', () => {
+    const f = criarFamiliaCaixaria();
+    expect(dividirVao(f, 'raiz', 'x', 'fixo_inicio', 100)).toBeNull();
+    const cx = garantirCaixaria(f);
+    expect(definirFrente(cx, frente('pe', 'porta', 0, 0, 0, 0), 3, 1)).toBeNull();
+    expect(definirFrente(cx, frente('pd', 'porta', 2, 2, 0, 0), 3, 1)).toBeNull();
+    sincronizarCaixaria(f);
+    const antes = structuredClone(f);
+    // Esquerda: x 2 até 118 + 9 − 1 = 126 → 124 mm (abaixo de 150).
+    expect(definirMedidaFinal(f, 'L', 500)).toBe('frente pe ficaria com 124 mm (mínimo 150 mm)');
+    expect(f).toEqual(antes);
   });
 });
