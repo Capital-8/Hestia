@@ -8,6 +8,8 @@ use tauri_plugin_updater::UpdaterExt;
 
 mod biblioteca;
 mod collab;
+// F1.8: sidecar `hestia-renderer` (spawn sob demanda, token, prévia).
+mod render;
 // SUPLEMENTOS (Fase D): leitura de pasta de suplemento em desenvolvimento.
 mod suplementos;
 
@@ -61,7 +63,7 @@ async fn instalar_atualizacao(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
@@ -81,9 +83,22 @@ pub fn run() {
             collab::collab_iniciar_servidor,
             collab::collab_parar_servidor,
             collab::collab_status_servidor,
+            // F1.8 — sidecar de render (o processo só sobe quando a view chama `render_spawn`).
+            render::render_spawn,
+            render::render_stop,
+            render::render_status,
+            render::render_auth_proof,
+            render::render_preview_frame,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("erro ao iniciar o Hestia");
+
+    app.run(|_app, evento| {
+        // `Drop` do supervisor: nada de filho órfão ao fechar o app (`ARQUITETURA-RUST §3.2`).
+        if matches!(evento, tauri::RunEvent::Exit) {
+            render::encerrar_no_exit();
+        }
+    });
 }

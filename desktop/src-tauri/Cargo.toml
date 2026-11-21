@@ -23,3 +23,11 @@ tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sys-locale = "0.3"
+# F1.8: prova HMAC do token no lado Rust (o token pode nunca chegar ao webview).
+base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+# SIGTERM antes do kill no encerramento do sidecar (`ARQUITETURA-RUST §3.2`).
+libc = "0.2"
