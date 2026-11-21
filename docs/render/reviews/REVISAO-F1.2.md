@@ -1,8 +1,9 @@
 # Parecer independente — F1.2 (`render-protocol`)
 
 - **Repositório:** `/run/media/dennylson/HD_1TB/Projetos/GitHub/Hestia`, branch declarada `feat/render-enscape-like`.
-- **Data do parecer:** 2026-11-21, leitura entre 12:00 e 12:15 (-03). HEAD observado: `05f2228c` (autosave 12:04); o commit
-  de F1.2 é `34bac80e` e os arquivos de `render-protocol/` não mudaram desde 11:31.
+- **Data do parecer:** 2026-11-21, leitura entre 12:00 e 12:18 (-03). O HEAD avançou por autosaves durante a revisão
+  (`05f2228c` às 12:04 → `5345697e` às 12:17); o commit de F1.2 é `34bac80e` e **nenhum arquivo de `render-protocol/`
+  mudou desde 11:31** (mtime de `src/*.rs` entre 11:18 e 11:31), então o parecer vale para o estado atual do crate.
 - **Escopo:** card **F1.2** de `docs/render/PLANO-F1.md`; `PROTOCOLO §1`, `§2`, `§3`, `§7`, `§10`; `SCHEMAS §1/§2`;
   `ARQUITETURA-RUST §2.3/§2.4`; arquivos `crates/render/render-protocol/src/{lib,envelope,hello,render,scene,blob,limits,errors,params}.rs`
   e `tests/{decode,hello_blocks,blob_header,limits}.rs`.
@@ -11,7 +12,7 @@
   mas F1.3/F1.4/F1.5 estão editando `render-core`, `render-service`, `packages/plugin-api` em paralelo.
 - **Escrita:** **nenhum código ou spec foi alterado e nenhum commit foi feito**; este arquivo é a única escrita no repo.
   As sondas rodaram em `/tmp/opencode/probe` (crate descartável que depende de `render-protocol` por path).
-- **Veredito:** **REPROVADO** — 1 bloqueante, 1 alto, 9 médios, 8 baixos. O gate `fmt`/`clippy`/`test` está verde, mas o
+- **Veredito:** **REPROVADO** — 1 bloqueante, 1 alto, 8 médios, 9 baixos. O gate `fmt`/`clippy`/`test` está verde, mas o
   bloqueante é uma invariante de contrato (T-V1-010) que os testes não cobrem.
 
 ## 1. Evidência executada
@@ -123,11 +124,6 @@ sem exigir a reserva antecipada.
   `scene.read` concedido passa. `required_capability` não modela a conjunção. **Correção:** devolver
   `&'static [&'static str]` (ou checar o caso delta explicitamente) e testar delta sem `events.subscribe`.
 
-**M9. `retryable` é livre e não é conferido contra a tabela de §3.13.** `src/render.rs:912-921` valida só `message`;
-  `errors.rs:299-314` já tem `default_retryable()`. Sondado: `{code:"invalid_settings", retryable:true}` é aceito,
-  embora a tabela diga `não`; a UI pode repetir um job que nunca deve ser repetido. **Correção:** exigir
-  `retryable == code.default_retryable()` (ou remover o campo do fio e derivar do código) e testar os 23 códigos.
-
 ### BAIXO
 
 **L1. `Message::scene_blob_bytes` soma `u64` com `.sum()`.** `src/envelope.rs:310-311`: no caminho de `decode` a
@@ -166,6 +162,12 @@ sem exigir a reserva antecipada.
   `tests/blob_header.rs:250-279` (20 mil) usam PRNG fixo e não exercitam 64 MiB/512 MiB nem JSON estruturado profundo;
   a sonda desta revisão (300 mil) não achou panic, mas não é gate. Adicionar um alvo `cargo-fuzz` (ou aumentar e
   versionar o corpus) para `decode` e `BlobHeader::decode`, incluindo arrays numéricos com objeto no meio (B1).
+
+**L9. `retryable` é livre e não é conferido contra a tabela de §3.13.** `src/render.rs:912-921` valida só `message`;
+  `errors.rs:299-314` já tem `default_retryable()`. Sondado: `{code:"invalid_settings", retryable:true}` é aceito,
+  embora a tabela diga `não`. Como `§7.2` chama `retryable` de dica e a UI decide, aceitar não é violação dura; mas o
+  campo contraditório pode fazer a UI repetir um job inválido. Decidir: derivar do código (remover do fio) ou validar
+  a coerência e documentar as exceções contextuais (`io`).
 
 ## 3. Respostas objetivas ao pedido
 
