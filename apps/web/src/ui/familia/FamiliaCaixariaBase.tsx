@@ -40,7 +40,7 @@ export const ESTILOS_PORTA: Array<[EstiloPorta, string]> = [['giro_1', '1 folha'
 export const MONTAGENS_FRENTE: Array<[MontagemFrente, string]> = [['sobreposta', 'Sobreposta'], ['embutida', 'Embutida']];
 export const MODOS_DIVISAO: Array<[ModoDivisao, string]> = [['proporcional', '%'], ['fixo_inicio', 'Início (mm)'], ['fixo_fim', 'Fim (mm)']];
 export const ROTULO_MODO_3D: Record<ModoInteracao3DFamilia, string> = {
-  selecionar: 'Selecionar', prateleira: 'Prateleira', divisoria: 'Divisória', porta: 'Porta',
+  selecionar: 'Selecionar', prateleira: 'Prateleira', divisoria: 'Divisória', frente: 'Frente', porta: 'Porta',
   gavetas: 'Gavetas', cabideiro: 'Cabideiro', ripado: 'Ripado', sapateira: 'Sapateira',
   tampo: 'Tampo', tamponamento: 'Tamponamento', recorte: 'Recorte no tampo',
 };
