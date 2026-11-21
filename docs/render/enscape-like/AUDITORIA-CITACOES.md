@@ -44,7 +44,7 @@ Regras de verificação:
 | Arquivos shader **existentes** | 169 (100 % — 0 inexistentes, 0 placeholder) |
 | Arquivos shader **inexistentes** | 0 |
 | Arquivos do dump **nunca citados** | 261 |
-| Citações com **arquivo de shader nomeado** | 1383 (em faixa física: 1374; só na lógica: 8; fora de faixa: 1) |
+| Citações com **arquivo de shader nomeado** | 1383 (em faixa física: 1374; só na lógica: 8 + 1 shorthand resolvido pela regra da mesma linha; fora de faixa: 1) |
 | Citações **verificadas** (OK + lógicas + fora de faixa = alvo conferido) | **3493** (92,9 %) |
 | — `OK` (arquivo existe e linha em faixa) | 2783 |
 | — `OK_LOGICO` (só na numeração lógica `#line`) | 9 |
@@ -84,7 +84,7 @@ Por família de alvo:
 | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md:331` | `WaterCommon.glsl:14–27` | 20 | linha final 27 > total 20; válido só na numeração lógica (#line) — cabe na região original de WaterCommon.glsl |
 | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md:343` | `FillGBuffer.glsl:4360–4460` | 4456 | linha final 4460 > total 4456 |
 
-Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 existem; nenhum placeholder tipo `Arquivo.glsl`; nenhum nome divergente de caixa).
+Nenhuma citação nomeada de shader aponta para arquivo inexistente (169/169 existem; nenhum placeholder tipo `Arquivo.glsl`; nenhum nome divergente de caixa).
 
 ## 4. Citações ambíguas (alvo não determinável)
 
@@ -987,7 +987,7 @@ Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` =
 
 ## 6. Arquivos citados que não existem
 
-**106 citações** para **10 arquivos** inexistentes (nenhum deles é shader — todos os 165 arquivos de shader citados existem):
+**106 citações** para **10 arquivos** inexistentes (nenhum deles é shader — todos os 169 arquivos de shader citados existem):
 
 | Arquivo citado | Citações | Provável causa |
 |---|---|---|
@@ -1004,7 +1004,7 @@ Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` =
 
 ## 7. Arquivos do dump nunca citados (informativo)
 
-**261 de 430** arquivos de `shaders/` nunca aparecem em citação `Nome.ext:linha` (165 são citados). Não é erro — apenas inventário.
+**261 de 430** arquivos de `shaders/` nunca aparecem em citação `Nome.ext:linha` (169 são citados). Não é erro — apenas inventário.
 
 <details><summary>Lista completa (261)</summary>
 
@@ -1057,9 +1057,9 @@ Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` =
 
 ## 8. Erros sistemáticos e correção sugerida
 
-### 8.1 Convenção **lógica × física** (`#line`) — 8 citações em 4 arquivos
+### 8.1 Convenção **lógica × física** (`#line`) — 9 citações em 5 arquivos
 
-Os shaders descompilados trazem diretivas `#line N` (a **próxima linha física** passa a ser a linha **N** do original). As specs citam, nesses casos, a **numeração original (lógica)**; o total físico do dump é menor. Todas as 8 citações abaixo **só existem na numeração lógica**:
+Os shaders descompilados trazem diretivas `#line N` (a **próxima linha física** passa a ser a linha **N** do original). As specs citam, nesses casos, a **numeração original (lógica)**; o total físico do dump é menor. Todas as 9 citações abaixo **só existem na numeração lógica**:
 
 | Citação | Arquivo (físico) | Correspondência no dump físico |
 |---|---|---|
@@ -1067,8 +1067,9 @@ Os shaders descompilados trazem diretivas `#line N` (a **próxima linha física*
 | `Maplets.glsl:1–78` e `:5–78` (3×) | 70 linhas | físico **1–69** (69 = `#line 79`; lógicos 69–78 = blanks ausentes) |
 | `WaterCommon.glsl:14–27` | 20 linhas | físico **14–17 e 19–20** (18 = `#line 26`; lógicos 18–25 = blanks ausentes) |
 | `TemporalUpscaleCommon.glsl:35–45` | 42 linhas | físico **32–40** (lógicos 44–45 = blanks antes de `#line 47`) |
+| `PathTrace.inl:131–133` (shorthand, alvo pelo arquivo nomeado na linha) | 116 linhas | fora do total físico; cabe na cobertura lógica (`#line`) do `.inl` |
 
-**Correção sugerida:** normalizar essas 8 citações para a **linha física** do dump (coluna da tabela acima) **ou** documentar no `PROTOCOLO`/`INVENTARIO` que citações de shaders com `#line` usam a numeração original e que a conferência deve expandir as diretivas. Atenção: 427 dos 430 shaders têm `#line` — para citações **dentro** do total físico não é possível distinguir as duas convenções, então a normalização preventiva é a saída robusta.
+**Correção sugerida:** normalizar essas 9 citações para a **linha física** do dump (coluna da tabela acima) **ou** documentar no `PROTOCOLO`/`INVENTARIO` que citações de shaders com `#line` usam a numeração original e que a conferência deve expandir as diretivas. Atenção: 427 dos 430 shaders têm `#line` — para citações **dentro** do total físico não é possível distinguir as duas convenções, então a normalização preventiva é a saída robusta.
 
 ### 8.2 `FillGBuffer.glsl:4360-4460` — fora em **ambas** as convenções
 
@@ -1102,7 +1103,7 @@ Ou seja: a extração usada nas specs tinha **≈270 mil linhas**; a atual tem 9
 ## 9. Conclusão
 
 - **3759 citações** varridas em 45 documentos; **169** arquivos de shader distintos citados (169/430 = 39,3% do dump); **261 nunca citados**.
-- **Existência:** 165/165 arquivos de shader citados existem no dump (**0 inexistentes, 0 placeholders, 0 divergências de caixa**). Fora dos shaders, **106 citações** apontam para 10 arquivos ausentes (artefatos não reextraídos + exemplos do three.js).
+- **Existência:** 169/169 arquivos de shader citados existem no dump (**0 inexistentes, 0 placeholders, 0 divergências de caixa**). Fora dos shaders, **106 citações** apontam para 10 arquivos ausentes (artefatos não reextraídos + exemplos do three.js).
 - **Faixa:** 2788 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 9 válidas só na numeração lógica (§8.1).
 - **Ambiguidade:** 160 citações (4,3%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
 - **Verificabilidade: 3493/3759 = 92,9% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2149/2276 = 94,4% (restantes: 127 ambíguas por contexto herdado, 0 arquivos inexistentes).
