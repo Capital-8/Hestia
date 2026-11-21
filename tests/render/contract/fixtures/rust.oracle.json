@@ -678,6 +678,11 @@
       "fatal": false,
       "ok": false
     },
+    "helloContractMissing": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
     "helloDownscaleAnnouncedDesktop": {
       "code": "bad_request",
       "fatal": false,
@@ -867,6 +872,11 @@
       "fatal": false,
       "ok": false
     },
+    "stillFormatsString": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
     "stillJpeg": {
       "code": "unsupported",
       "fatal": false,
@@ -874,6 +884,11 @@
     },
     "stillLayers": {
       "code": "unsupported_feature",
+      "fatal": false,
+      "ok": false
+    },
+    "stillMissingBasename": {
+      "code": "bad_request",
       "fatal": false,
       "ok": false
     },
@@ -896,8 +911,23 @@
       "fatal": false,
       "ok": false
     },
+    "stillProjectionMissing": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "stillProjectionOrtho": {
+      "code": "unsupported_feature",
+      "fatal": false,
+      "ok": false
+    },
     "stillSamplesInvalid": {
       "code": "invalid_settings",
+      "fatal": false,
+      "ok": false
+    },
+    "stillSamplesString": {
+      "code": "bad_request",
       "fatal": false,
       "ok": false
     },
@@ -912,6 +942,11 @@
       "ok": false
     },
     "stillSettingsRevString": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "stillWidthString": {
       "code": "bad_request",
       "fatal": false,
       "ok": false
@@ -937,6 +972,21 @@
       "ok": false
     },
     "welcomeEmpty": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "welcomeHeartbeatZero": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "welcomeRenderNoContract": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "welcomeSceneRevisionString": {
       "code": "bad_request",
       "fatal": false,
       "ok": false

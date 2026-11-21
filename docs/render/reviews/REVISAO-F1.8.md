@@ -251,3 +251,107 @@ em tempo constante e `hello` sem `auth` fail-closed fora de modo dev explícito;
 `render_auth_proof` como caminho padrão (ou `render_token` removido); (4) M2 com `process:allow-restart` removido
 (ou justificado) e `DESVIOS` atualizado; (5) reexecutar `vitest`/`eslint`/`tsc` restrito e, num ambiente com
 `pkg-config`/`libdbus`, `cargo test`/`clippy` do desktop.
+
+---
+
+## 7. Re-revisão 2026-11-21 (correções de B1, A1, M1, M2 e M3)
+
+### 7.1 Snapshot e gates
+
+Arquivos relidos às 12:52–12:58 (o texto abaixo vale para estes hashes):
+
+| Arquivo | mtime | md5 |
+|---|---|---|
+| `apps/web/src/render/supervisor.ts` | 12:50 | `339816b313edb53acb5c3dc4a50cf730` |
+| `apps/web/src/render/supervisor.test.ts` | 12:51 | `11de451f7d9889190aea7141a5d08e81` |
+| `apps/web/src/render/transport.ts` | 12:51 | `e2d29ac74b6a7ca010bbd8d6a1f4b3b1` |
+| `apps/web/src/render/transport.test.ts` | 12:53 | `524bc5b3a3b69b24cb92ebedd88167a4` |
+| `apps/web/src/render/portaTauri.ts` | 12:52 | `65e522c50f7b1c05a6f38ee4f07244a7` |
+| `apps/web/src/render/portaTauri.test.ts` | 12:52 | `51ce6f005d9bd79fd9530ceff59468c3` |
+| `desktop/src-tauri/src/render.rs` | 12:52 | `b4051c6730a7ef433c105229b3dd7d56` |
+| `desktop/src-tauri/src/lib.rs` | 12:52 | `5eb7a157ce9828ca6d46beba7675de53` |
+| `desktop/src-tauri/capabilities/default.json` | 12:52 | `6a2b5da227e3d49decb649b1bc9f873a` |
+| `desktop/src-tauri/tauri.conf.json` | 12:20 | `2603eb11bbe63429b3754ce879af3498` (inalterado) |
+
+| Verificação | Resultado |
+|---|---|
+| `npx vitest run apps/web/src/render` | **exit 0**: 3 arquivos, **34 testes verdes** (12 `supervisor`, 13 `transport`, 9 `portaTauri`) |
+| `npx eslint apps/web/src/render` | **exit 0** |
+| `tsc` restrito (4 fontes + 3 testes, flags de `tsconfig.base.json`) | **exit 0** |
+| `cargo check` (desktop) | **bloqueado pelo ambiente**: primeiro `libdbus-sys`, agora `gdk-pixbuf-sys` — `pkg-config` ausente. Nada do código foi compilado/testado no Rust |
+
+Sondas independentes (fora do repositório, `/tmp/opencode`):
+
+- `probe-f18.mts` (supervisor real, conector que faz `aoFechar` **e** rejeita, `status.rodando=false`):
+  `1ª queda → "reconectando", spawns=1`; após 500 ms: `falha`, `spawns=2`, `crash_loop`. Antes da correção a
+  primeira linha era `falha/crash_loop` com `spawns=1` (§1.4).
+- `probe-f18-transport.mts` (transporte real): handshake rejeitado (`auth_ausente`) + `close` ⇒ `aoFechar=0`;
+  sessão autenticada que cai depois ⇒ `aoFechar=1`. O guarda `falhaNoHandshake` funciona.
+
+### 7.2 Achados da primeira rodada — estado
+
+| Achado | Estado | Evidência no código |
+|---|---|---|
+| **B1** queda contada duas vezes | **Corrigido** | `supervisor.ts:153-155,292,302,321,337-368` (`tentativasConexao`/`ultimaQuedaTratada`, marca antes do primeiro `await`) e `transport.ts:167-168,184-191,342-351` (`falhaNoHandshake` suprime o `close` que acompanha a rejeição). Testes `supervisor.test.ts:249-276` (1 queda ⇒ 1 respawn em 500 ms) e `:278-299` (2 em 60 s ⇒ `crash_loop`, exatamente 2 spawns, terminal). |
+| **A1** prova mútua incompleta | **Corrigido** | `transport.ts:282-295` (`hello` sem `auth`/nonce vazio ⇒ `auth_ausente`, salvo `permitirSemToken:true`); `:311-333` confere `auth.ok.proof` com `assinar('hestia-plugin', …)` e `comparacaoTempoConstante` (`:121-135`). Testes `transport.test.ts:110-132,134-148,150-173,253-259`. |
+| **M1** token exposto ao webview | **Corrigido** | `portaTauri.ts:71-85` usa só `render_auth_proof`; `render.rs:511-529` (`render_token` virou `fn` privada, sem `#[tauri::command]`) e `lib.rs:87-92` (fora do `invoke_handler`). Teste `portaTauri.test.ts:44-54` prova que a porta não chama `render_token`. |
+| **M2** permissão excessiva | **Corrigido** | `capabilities/default.json` sem `process:allow-restart` (ficou `core:default`, `updater:default`, `dialog:default`). |
+| **M3** cópia síncrona da prévia | **Corrigido** | `render.rs:558-575`: `pub async fn render_preview_frame` com `spawn_blocking`, e o contrato “F1.9 confere `frameId`/`HSPV` **antes** de copiar” documentado no doc-comment. |
+
+Não houve regressão nos aceites que já estavam certos: spawn sob demanda, `ready`/`stderr`, reconexão 1/2/4/8/15 s,
+`bye`→2 s→terminate→kill 5 s, singleton/StrictMode, `0600`, nonce de 16 bytes e bytes crus na prévia continuam
+cobertos pelos 34 testes.
+
+### 7.3 Ressalvas remanescentes (nenhuma bloqueante)
+
+- **R1 (teste não prova o comportamento, baixo).** O `falhaNoHandshake` do transporte não tem teste próprio: os
+  dois testes de B1 usam um `Conector` dublê e provam a deduplicação no supervisor. O guarda do `close` foi
+  verificado por sonda (§7.1), não pela suíte; uma regressão nele ficaria mascarada pelo supervisor. Sugestão: um
+  teste em `transport.test.ts` com espião de `aoFechar` em handshake rejeitado (`auth_ausente`/timeout) esperando
+  **0** chamadas.
+- **R2 (teste não prova o comportamento, baixo).** “O token nunca chega ao webview” é garantia **estrutural**
+  (comando não registrado em `lib.rs`), não testada: `portaTauri.test.ts:44-54` só prova que o cliente não invoca
+  `render_token`. Sem um harness Tauri não há como provar a ausência do comando no invoke; registrar a checagem
+  (`grep render_token desktop/src-tauri/src/lib.rs`) em `VALIDACAO.md`/CI resolve.
+- **R3 (baixo).** `TOKEN_MIN_CHARS = 32` (`render.rs:41,523`) continua aceitando token mais curto que os 64 hex de
+  §3.5; o sidecar já recusa no boot, então é só endurecer a leitura do host.
+- **R4 (baixo).** `updater:default` permanece sem chamada do webview (a UI usa `verificar_atualizacao`/
+  `instalar_atualizacao`); remover ou justificar. `process:allow-restart`, o alvo de M2, saiu.
+- **R5 (baixo).** A justificativa da CSP está num comentário de `portaTauri.ts:8-11` (procede: `vite.config.ts:5`
+  usa `vite-plugin-singlefile` e o tema tem script inline), mas o lugar natural é `tauri.conf.json`/`DESVIOS`;
+  `connect-src https:` continua amplo.
+- **R6 (baixo).** `assinadorWebCrypto` segue exportado em `transport.ts:110` e só é usado por testes
+  (`portaTauri.test.ts`, `transport.test.ts`); não há exposição hoje, mas é um caminho morto em produção que
+  aceitaria um token se alguém o ligasse. Marcar como “só teste” ou remover.
+- **R7 (baixo).** L2–L7 da primeira rodada seguem como estavam: `render_token` interno não confere `0600`/symlink;
+  crash antes do `ready` não grava `saida` em `render_status`; `gerarNonce` sem fallback/erro claro; sem watchdog
+  de heartbeat no cliente; `render_status` mantém `protocolo`/`contrato`/`previa` após a saída; `token_created`
+  confia no caminho enviado pelo sidecar.
+- **R8 (baixo).** `DESVIOS.md` (mtime 00:14, não tocado) segue sem a entrada “app não passa `--token-file`” e sem
+  a decisão sobre permissões; `MATRIZ-TESTES-V1.md:122` (T-V1-050) continua descrevendo fixture de features, não o
+  handshake do host.
+- **R9 (limitação).** O Rust do desktop não foi compilado neste ambiente (`pkg-config`/`gdk-pixbuf-sys`); em
+  particular, o `spawn_blocking` de `render_preview_frame` e o `Response` cru não passaram pelo compilador. Pelo
+  fonte do Tauri, `Response` embrulha `InvokeResponseBody::Raw(Vec<u8>)`, que é `Send`, então a construção é
+  compatível — mas a prova fica para o gate E6/CI com as libs do sistema.
+
+### 7.4 Veredito final da re-revisão
+
+| Bloqueante | Alto | Médio | Baixo (ressalvas) |
+|---:|---:|---:|---:|
+| **0** | **0** | **0** | **9** (R1–R9) |
+
+**APROVADO COM RESSALVAS.**
+
+As cinco correções pedidas estão no código, não só no relatório: B1 deduplica por tentativa de conexão e o
+`close` do handshake rejeitado não é uma segunda queda (sonda: 1 crash ⇒ 1 respawn em 500 ms; 2 em 60 s ⇒
+`crash_loop` com 2 spawns); A1 confere a prova `hestia-plugin` em comparação sem curto-circuito e falha fechado
+sem `auth`/nonce; M1 usa `render_auth_proof` e retirou `render_token` do `invoke_handler`; M2 removeu
+`process:allow-restart`; M3 tornou a prévia assíncrona com contrato de `frameId` documentado. Os gates de TS
+fecham verdes (34/34, `eslint` 0, `tsc` restrito 0).
+
+As ressalvas são de cobertura e higiene: o guarda do transporte e a ausência de `render_token` no webview estão
+provados por leitura/sonda, não pela suíte; restam os itens baixos L1–L7, `updater:default`,
+`assinadorWebCrypto` sem uso e `DESVIOS`/matriz desatualizados. Nenhuma delas reabre ciclo de vida, segurança do
+token ou contrato da prévia. Recomenda-se fechar R1/R2 na próxima passagem e rodar `cargo test`/`clippy` com
+`pkg-config` disponível antes do gate E6.

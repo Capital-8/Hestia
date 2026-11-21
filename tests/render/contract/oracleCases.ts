@@ -88,6 +88,12 @@ export function errorCaseFrames(): Record<string, string> {
     stillDeadlineZero: stillRequestFrame((v) => (v.deadlineMs = 0)),
     stillFormatsEmpty: stillRequestFrame((v) => ((v.output as Mutable).formats = [])),
     stillNearInvalid: stillRequestFrame((v) => ((v.camera as Mutable).near = 0)),
+    stillMissingBasename: stillRequestFrame((v) => delete (v.output as Mutable).basename),
+    stillWidthString: stillRequestFrame((v) => ((v.output as Mutable).width = '3840')),
+    stillFormatsString: stillRequestFrame((v) => ((v.output as Mutable).formats = 'png')),
+    stillSamplesString: stillRequestFrame((v) => ((v.output as Mutable).samples = '64')),
+    stillProjectionMissing: stillRequestFrame((v) => delete (v.camera as Mutable).projection),
+    stillProjectionOrtho: stillRequestFrame((v) => ((v.camera as Mutable).projection = 'orthographic')),
     cancelNoJobId: JSON.stringify({ t: 'render.cancel', seq: 1 }),
     cancelOk: JSON.stringify({ t: 'render.cancel', seq: 2, jobId: 'job_1' }),
     progressNoJobIdPhase: JSON.stringify({ t: 'render.job.progress' }),
@@ -99,6 +105,15 @@ export function errorCaseFrames(): Record<string, string> {
     jobErrorOk: JSON.stringify({ t: 'render.job.error', seq: 1, jobId: 'job_1', phase: 'rendering', code: 'io', message: 'x', retryable: true }),
     helloEmpty: JSON.stringify({ t: 'hello', seq: 1 }),
     welcomeEmpty: JSON.stringify({ t: 'welcome', seq: 2 }),
+    welcomeRenderNoContract: (() => {
+      const msg = { t: 'welcome', seq: 2, protocol: '1.2', api: '1.0', sessionId: 's_1', granted: [], denied: [], heartbeatMs: 5000, cameraMode: 'follow-hestia', resumed: false, render: { sceneRevision: 42, settingsRev: 7, outputRoots: [], preview: 'none' } };
+      return JSON.stringify(msg);
+    })(),
+    welcomeSceneRevisionString: (() => {
+      const msg = { t: 'welcome', seq: 2, protocol: '1.2', api: '1.0', sessionId: 's_1', granted: [], denied: [], heartbeatMs: 5000, cameraMode: 'follow-hestia', resumed: false, render: { contract: 'render-scene/1.2', sceneRevision: '42', settingsRev: 7, outputRoots: [], preview: 'none' } };
+      return JSON.stringify(msg);
+    })(),
+    welcomeHeartbeatZero: JSON.stringify({ t: 'welcome', seq: 2, protocol: '1.2', api: '1.0', sessionId: 's_1', granted: [], denied: [], heartbeatMs: 0, cameraMode: 'follow-hestia', resumed: false }),
     panoramaRequest: JSON.stringify({ t: 'render.panorama.request', seq: 1, jobId: 'job_1' }),
     videoRequest: JSON.stringify({ t: 'render.video.request', seq: 1, jobId: 'job_1' }),
     pingNoN: JSON.stringify({ t: 'ping' }),
@@ -121,6 +136,7 @@ export function errorCaseFrames(): Record<string, string> {
 
     // A1 — hello.render completo, como `HelloRender::validate`.
     helloProtocolNot12: helloFrame((render) => (render.protocol = '1.1')),
+    helloContractMissing: helloFrame((render) => delete render.contract),
     helloContract2: helloFrame((render) => (render.contract = 'render-scene/2.0')),
     helloTextureFormatsEmpty: helloFrame((render) => ((render.texture as Mutable).formats = [])),
     helloTextureMaxDimensionMismatch: helloFrame((render) => ((render.texture as Mutable).maxDimension = 4096)),

@@ -194,3 +194,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E2 | Correções F1.7 aplicadas (rebase da câmera, pacer consumindo, jobs, override dono único, pin pending); re-revisão aberta |
 | 2026-11-21 | E2 | Re-revisão: **F1.6 aprovado**, **F1.4 com ressalvas** (snapshot com blob no job, erro terminal do buffer); resíduos em correção |
 | 2026-11-21 | E2 | Correções F1.8 aplicadas (queda deduplicada, prova mútua constante, token fora do webview, `render_preview_frame` async; 34 testes); re-revisão aberta |
+| 2026-11-21 | E2 | Re-revisão F1.7: **com ressalvas**; achado novo A1-RR (job sobrevive à queda do socket e trava a sessão); correção aberta |
