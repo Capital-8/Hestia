@@ -432,9 +432,10 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 
 ## 5. Checklist de assinatura
 
-> **Ratificação de 2026-11-21.** O dono aprovou o pacote de specs (5.1), ratificou terreno = **A** (5.2) e aceitou
-> as ressalvas (5.5). As 12 recomendações de 5.3/5.4 aguardam confirmação explícita; 5.6 aguarda o CI verde da F1
-> (decisão 14 do `PLANO`: corrigir `cargo fmt` e `cargo clippy`).
+> **Ratificação de 2026-11-21.** O dono aprovou o pacote de specs (5.1), ratificou terreno = **A** (5.2), aceitou
+> as ressalvas (5.5) e **confirmou as 12 recomendações** de 5.3/5.4. O débito de CI da F1 fica como **corrigir
+> `cargo fmt` e `cargo clippy`** (decisão 14 do `PLANO`). Falta apenas 5.6 (autorização de início da F1), condicionada
+> ao CI verde.
 
 > Marcar uma caixa = ratificar **a opção recomendada**; para escolher outra, escrever a letra ao lado. A assinatura
 > vale para o snapshot de 2026-11-21 09:36 e para as versões da §4.2; se um arquivo mudar antes do ato, reconferir a
