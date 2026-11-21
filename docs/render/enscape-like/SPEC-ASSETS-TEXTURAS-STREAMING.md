@@ -12,6 +12,25 @@
 
 ---
 
+## Resumo executivo
+
+1. **A textura entra pela cena, como caminho de arquivo.** O renderer não tem catálogo próprio de material: `TextureLoader::GetFullPathOrErrorTexture` resolve o caminho e devolve `TextureDataManager::ErrorTexture` quando falha (`renderer.strings.txt:73125`, `:64292`, `:73127`). **[C]**
+2. **Dois caches, não um.** Em memória, `SceneTextureCache::put(MaterialTextureRequest, CacheEntry)`; em disco, `Cache/Textures/{:016x}.ktx2`, com persistência opcional (`:88200`, `:70434-70435`, `:73791`, `:74066`). **[C]**
+3. **KTX2 é o formato de distribuição e de export**, com transcoder Basis Universal embutido (ETC1S/UASTC, Zstd) (`:51854`, `:51775-51777`, `:74038-74039`). **[C]** contêiner/codec; **[I]** que os 27 assets sejam todos Basis.
+4. **A compressão de upload é uma política de três estados** — sem compressão, DXT1/BC1 ou BC7 — (`m_compressAlbedo`, `:74040-74041`) e **quem escolhe o formato é o loader**, não o material (`getRequestedTexturesFormatResolution`, `:70426`). **[C]**
+5. **Decode, compressão e upload são assíncronos**, com pool limitado e downscale antes do upload (`AsyncTextureLoadManagerNextGen`, `:70553-70568`). **[C]**
+6. **Streaming é residência de mip por textura**, não por material nem por triângulo: `residentBaseMipLevel` + `mipFade` por textura (`SceneTextureMipInfo_Interface.glsl:54-57`; `BindlessTexturing.glsl:196`). **[C]**
+7. **O pedido de mip nasce por cluster de triângulo**, com densidade de texels, penalidade de anisotropia (até 8×), bias e `atomicMin` por textura; ~10 átomos por cluster (2 faces × 5 slots) (`CullTriangleMipRequestEstimation.glsl:1265-1270`, `:1307-1332`). **[C]**
+8. **O orçamento é explícito e multi-frame**: memória livre menos margem em MB, dois algoritmos (greedy / protótipo de dois eixos), limite de mudanças por frame e fade de mip (`:74060-74079`). **[C]**
+9. **Eviction normal é "engrossar o mip"**; despejo de verdade só em notificação de pouca memória. Não há LRU de textura (ao contrário do BVH) (`:70369`, `:70495-70497`). **[I]**
+10. **Bindless é um sampler + `texture2D[]` com `nonuniformEXT`** e 5 handles por material em `std430` (`BindlessTexturing.glsl:144-168`; `ModelTexturing.glsl:717-724`). **[C]**
+11. **Para o Hestia, quase nada muda na v1**: o contrato já é content-addressed (BLAKE3), tem limites e fallback; o que falta é KTX2 (já previsto para v2), orçamento de textura no `OrcamentoVram` e streaming de mip no renderer Rust. **[I]**
+12. **O que não vale copiar**: 5 slots fixos, array bindless único com buckets, `residentBaseMipLevel` ambíguo, três catálogos, cache hexadecimal, dois budgeters e o clamp fixo em 7 mips (§9). **[I]**
+
+---
+
+---
+
 ## 1. Pipeline
 
 ### 1.1 Visão de ponta a ponta
@@ -596,7 +615,7 @@ impl TextureBudget {
 | `solid.bin` (1.248.843.103 B) | descompressão local em `/run/media/dennylson/HD_1TB/f024-work/` | parser de 2.710 registros |
 | `Enscape.Renderer.dll` (28.268.368 B) | registro do pacote | `renderer.strings.txt` (91.492 linhas) |
 | `Enscape.RendererHost.dll`, `Enscape.SceneModel.dll`, `Enscape.RendererApi.dll`, `Enscape.Settings.dll`, `Enscape.FeatureFlags.dll` | idem | contexto de host/settings (pouco usado: crossgen) |
-| `Enscape.AssetDeployment.Adapter.dll`, `Enscape.CustomAssetEditor.dll`, `Enscape.AssetEditing.*.dll`, `Enscape.MaterialDeployment.Adapter.dll` | idem | APIs de catálogo/import/export |
+| `Enscape.AssetDeployment.Adapter.dll`, `Enscape.CustomAssetEditor.dll`, `Enscape.CustomAssetBatchImporter.dll`, `Enscape.AssetEditing.AssetConversion.dll`, `Enscape.AssetEditing.Gltf.dll`, `Enscape.MaterialDeployment.Adapter.dll` | idem | APIs de catálogo/import/export |
 | `BindlessTexturing.glsl`, `ModelTexturing.glsl`, `ModelTexturingConstants.glsl`, `TextureFiltering.glsl`, `TexturingDecl.glsl`, `SceneTextureMipInfo_Interface.glsl`, `MaterialTextureCount.glsl`, `CullTriangleMipRequestEstimation.glsl` (+ `_Interface`) | idem, decodificados `+0x0A` | pipeline de textura |
 | `TextureSets.json` | idem | catálogo de modo artístico |
 | `Enscape.Installer.xml` (631.039 B) | idem | manifesto de assets |

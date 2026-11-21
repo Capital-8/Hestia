@@ -3,7 +3,7 @@
 **Task:** F0.4 · **Data:** 2026-11-20 · **Branch:** `feat/render-enscape-like`
 **Status:** proposta para o gate F0.7. Documento de produto/UI; não altera código.
 **Escopo:** layout, navegação, painel de settings, estados visuais, acessibilidade e i18n da view `render` na v1.
-**Comportamento e persistência:** ver `docs/render/FLUXO.md`. **Campos de atmosfera:** base em `docs/render/enscape-like/SPEC-ATMOSFERA.md` §3. **Metas de desempenho:** `docs/render/BENCHMARK.md`.
+**Comportamento e persistência:** ver `docs/render/FLUXO.md`. **Campos de atmosfera:** `SCHEMAS.md` §1.1 (forma) e `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md` + `SPEC-ATMOSFERA-V2-COMPLEMENTO.md` (modelo físico; a `SPEC-ATMOSFERA` v1 é **histórica**). **Metas de desempenho:** `docs/render/BENCHMARK.md`. **Presets:** `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` (F0.16) e `SCHEMAS.md` §3.
 
 Convenções: **[C]** decisão/evidência já registrada · **[P]** proposta desta task · **[v2]** fora da v1.
 
@@ -451,7 +451,7 @@ Fora da v1: `Space` para "mão livre", `Shift+F` para "primeira pessoa", gravaç
 | Passos da névoa / Fog steps | `fogSteps` | select + número | Auto / 8–96 · Auto | [C] |
 | Modo do céu / Sky mode | `skyMode` | select | Cubemap / Tela / Alta · Cubemap | [C] |
 | Atualização do céu / Sky update | `skyUpdateInterval` | número | 0–2 s · 0,10 | [C] |
-| Placa de horizonte / Horizon plate | `horizonPlate` | select | Desligada / branca / deserto / floresta / montanhas / obra / cidade | [C] |
+| Placa de horizonte / Horizon plate | `horizonPlate` | select | Desligada / branca / deserto / floresta / montanhas / obra (`site`) / cidade (`town`) / urbano (`urban`) / chão branco (`whiteGround`) | [C] |
 | Rotação do horizonte / Horizon rotation | `horizonRotation` | slider | 0–1 (=2π) · 0 | [C] |
 | HDRI / Skybox file | `skyboxFile` | seletor de arquivo | `.hdr`/`.exr` · — | [C] |
 | Rotação do HDRI / HDRI rotation | `skyboxRotation` | ângulo | 0–360° · 0 | [C] |
@@ -578,7 +578,9 @@ Materiais do projeto                          [buscar…]
 
 - O campo de exposição **troca de rótulo e faixa** com o modo: auto → "Alvo"; manual → "Exposição (EV)".
 - O valor manual não é sobrescrito ao alternar; cada modo guarda o seu.
-- A exposição do still usa o mesmo estado da prévia; não há "exposição de captura" separada na v1.
+- Com `deterministic:true`, a exposição do still é **fixada para captura**: se `autoExposure` estiver ligado, o backend
+  converge antes do frame 0 e registra o `exposureEv` no `done`; a UI mostra “exposição fixada para captura” e o EV
+  efetivo ao lado do campo. Fora do still determinístico, a exposição da prévia segue o mesmo estado.
 
 ### 7.10 Qualidade
 
@@ -605,8 +607,8 @@ Materiais do projeto                          [buscar…]
 | Altura / Height | `height` | número | 320–8192 · 1080 | Básico |
 | Travar proporção / Lock aspect | `aspectLock` | toggle | ligado | Básico |
 | Proporção / Aspect | `aspect` | select | 16:9 · 4:3 · 1:1 · 9:16 | Básico |
-| Qualidade / Quality | `captureQuality` | select | Rascunho · Alta · Ultra · Alta | Básico |
-| Formatos / Formats | `outputs` | checkboxes | PNG + EXR | Básico |
+| Qualidade / Quality | `captureQuality` | select | Rascunho · Alta · Ultra · **Captura** (default **Captura**) | Básico |
+| Formatos / Formats | `formats` | checkboxes | PNG + EXR | Básico |
 | Amostras / Samples | `samples` | select | Auto · 32 · 64 · 128 · 256 · 64 | Básico |
 | Alpha / Alpha | `alpha` | toggle | ligado | Avançado |
 | Pasta de destino / Output folder | `folder` | seletor | `<projeto>/Renderizacoes` | Básico |
@@ -619,7 +621,10 @@ Materiais do projeto                          [buscar…]
 
 - Pelo menos um formato; desmarcar o último é impedido com mensagem.
 - A escolha de resolução preenche largura/altura e desabilita os campos; "Personalizada" libera.
-- O resumo abaixo dos campos atualiza ao vivo: `3840×2160 · 16:9 · Ultra · PNG + EXR · 64 amostras · 8,3 MP`.
+- `captureQuality` mapeia para `draft`/`high`/`ultra`/`capture` (SCHEMAS §3.1); default **`capture`**. `medium` existe
+  no schema, mas não é oferecido neste select (F0.16/`SPEC-QUALIDADE-PRESETS` §7).
+- O resumo abaixo dos campos usa o **preset efetivo**, não um rótulo fixo: `3840×2160 · 16:9 · Captura · PNG + EXR ·
+  64 amostras · 8,3 MP`; se o usuário escolher Ultra, o resumo mostra `Ultra`.
 - Acima de 32 MP, aviso amarelo; acima de 64 MP, bloqueio com explicação.
 - O botão "Capturar imagem" da faixa usa estes valores.
 - Não há "captura do viewport" na v1: até o preset Rascunho re-renderiza na resolução pedida; só muda a qualidade (amostras/efeitos).
