@@ -245,8 +245,9 @@ Fluxo (contrato; implementação vem em F1/F4 — esta task não escreve código
    }
    ```
 
-   **Não há** `scenePath`, `atmosphere`, `quality`, `output.path` nem `caseId` no topo do request: a cena está no
-   `sceneRevision`, atmosfera/qualidade vão em `settings`, e `caseId` é metadado do `case.json` (SCHEMAS §6).
+   **Não há** `scenePath`, `atmosphere`, `quality` nem `caseId` no topo do request: a cena está no
+   `sceneRevision`, atmosfera/qualidade vão em `settings`, e o destino é `output.dir` + `output.basename`
+   (`strings`, nunca um caminho único); `caseId` é metadado do `case.json` (SCHEMAS §6).
 3. Worker responde `render.job.progress`… e `render.job.done` com caminho do arquivo + `case.json` preenchido.
 4. Nada de interação humana entre 1 e 3.
 
@@ -556,11 +557,12 @@ Comparar `ultra+RT` vs referência Enscape no mesmo case F2-C1/F3-A1 com limites
 **F1:** §5.1 preview ≥ 30 fps **[O]** · TTF ≤ 2 s **[O]** · sem UI **[O]** · VRAM ≤ 1 GB **[O]** ·
 `budgets.json` + `case.json` do case base existem **[O]**.
 
-**F2:** tabela §4.3 coluna F2 toda **[O]** + relatório visual §4.4 **[O]** + determinismo **[O]**.
+**F2:** portão local F2 (§4.3.1) **[O]** + relatório visual §4.4 **[O]** + determinismo **[O]**; paridade F2
+(§4.3.2) **[P]**.
 
-**F3:** coluna F3 **[O]** + orçamento de atmosfera < 6 ms **[O]**.
+**F3:** portão local F3 (§4.3.1) **[O]** + orçamento de atmosfera ≤ 6 ms em `high` **[O]**; paridade F3 **[P]**.
 
-**F4:** still 4K ≤ 60 s **[O]** + hash único **[O]** + coluna F4 **[O]**.
+**F4:** still 4K `capture` ≤ 60 s **[O]** + hash único **[O]** + portão local F4 **[O]**; paridade 4K **[P]**.
 
 **F5:** coluna F5 **[O]**.
 

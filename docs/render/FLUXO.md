@@ -12,7 +12,10 @@ Documentos de apoio:
 - `docs/render/PLANO-EXECUCAO.md` — decisões congeladas.
 - `docs/render/enscape-like/INVENTARIO.md` — comportamento observado no Enscape.
 - `docs/render/enscape-like/SPEC-CENA-E-CAPTURA.md` — cena, captura, job e protocolo proposto.
-- `docs/render/enscape-like/SPEC-ATMOSFERA.md` — modelo de atmosfera e campos do painel.
+- `docs/render/SCHEMAS.md` — forma canônica de `RenderSettings`, do request e do `Project.render` (§1–§6).
+- `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md` + `SPEC-ATMOSFERA-V2-COMPLEMENTO.md` — modelo de atmosfera e
+  campos do painel (a `SPEC-ATMOSFERA` v1 é **histórica**; não é fonte deste fluxo).
+- `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` — presets e orçamento por preset (F0.16).
 - `docs/render/enscape-like/ANALISE-INSTALADOR.md` — a fonte do frame é a cena, nunca um screenshot.
 - `docs/render/BENCHMARK.md` — metas de fps, tempo de still, memória e determinismo (F0.6).
 - Código atual que este fluxo precisa respeitar: `packages/plugin-api/src/scene.ts` (contrato de cena), `crates/hestia-renderer/src/state.rs` (snapshot/delta), `apps/web/src/editor/openViews.ts` (abas/vistas), `apps/web/src/editor/sessao.ts` (retomada de F5).
@@ -137,7 +140,7 @@ interface RenderSession {
   error: RenderFailure | null;         // escopo session|job + código
   panel: { advanced: boolean; openSections: string[]; width: number };
   gallery: { open: boolean; filter: GalleryFilter; selectedId: string | null };
-  captureDraft: { width: number; height: number; outputs: ('png'|'exr')[]; samples: number };
+  captureDraft: { width: number; height: number; formats: ('png'|'exr')[]; samples: number };
 }
 ```
 
@@ -314,7 +317,7 @@ O que **não** é cena e viaja por outro canal:
 | Dado | Canal | Motivo |
 |---|---|---|
 | Câmera | Sessão / mensagem de câmera | Decisão 2: câmera na sessão |
-| Atmosfera, sol, nuvens, névoa | `render.settings.set` (proposto) | Settings do projeto |
+| Atmosfera, sol, nuvens, névoa | `render.settings.set` (proposto) | Settings do projeto (`SCHEMAS §1`, V2 + Complemento) |
 | Exposição/grade/lente | `render.settings.set` | Settings do projeto |
 | Qualidade de prévia | Sessão | Não suja o projeto |
 | Overrides de material | Mensagem de overrides | Não altera o material do projeto |
@@ -423,28 +426,45 @@ Campo opcional, sem migração obrigatória enquanto ausente (mesmo regime de `v
 ```ts
 interface ProjectRender {
   version: 1;
-  atmosphere: AtmosphereSettings;     // SPEC-ATMOSFERA §4.2
+  atmosphere: AtmosphereSettings;     // SCHEMAS §1.1 (V2 + Complemento)
   quality: {
     atmosphere: 'draft' | 'medium' | 'high' | 'ultra';
     shadows: 'draft' | 'medium' | 'high' | 'ultra';
     textures: 'auto' | '2k' | '4k' | '8k';
+    capture: 'draft' | 'medium' | 'high' | 'ultra' | 'capture'; // default 'capture' (F0.16/SCHEMAS §3)
   };
-  still: {
+  shadows: {                          // SCHEMAS §1.1/§1.2
+    enabled: boolean;
+    quality: 'draft' | 'medium' | 'high' | 'ultra';
+    sharpness: number;
+    cloudShadow: boolean;
+  };
+  ground: {                           // SCHEMAS §1.1/§1.2
+    mode: 'project' | 'plane' | 'none';
+    color: string;                    // #rrggbb
+    roughness: number;
+  };
+  output: {                           // padrões do job; o request sempre envia o valor efetivo
     width: number;                    // px
     height: number;
-    quality: 'draft' | 'high' | 'ultra'; // preset do backend; F0.5 mapeia
-    outputs: Array<'png' | 'exr'>;    // pelo menos 1
-    samples: number;                  // 0 = automático
+    formats: Array<'png' | 'exr'>;    // pelo menos 1
+    samples: number;                  // 0 = automático; 32/64/128/256
     alpha: boolean;
-    denoise: boolean;                 // v1: indisponível; reservado
-    folder?: string;                  // desktop; relativo ao projeto quando possível
-    pattern?: string;
+    dir?: string;                     // desktop; relativo ao projeto quando possível
+    basename?: string;                // sem extensão
   };
   materialOverrides: Record<Id, RenderMaterialOverride>;
   presets?: RenderPreset[];           // reservado para presets do usuário (v2)
-  skybox?: { path: string; hash: string } | null; // D5: empacotamento; a referência fica em atmosphere.sky
 }
 ```
+
+- **Forma canônica:** este bloco segue `SCHEMAS §1.2` (o `SCHEMAS` é dono da forma; aqui fica o comportamento).
+  `quality.preview`/`temporalAA`/`maxFps` são de **sessão** e nunca entram no projeto.
+- **HDRI:** vive em `atmosphere.sky.skybox` (`SCHEMAS §1.2`); não existe `Project.render.skybox` de topo.
+- **Migração (quem migra):** a implementação da F1 (store `Project.render` em TS) migra o antigo `still{width,height,
+  quality,outputs,samples,alpha,denoise,folder,pattern}` para `output{…}` + `quality.capture`; `quality.shadows` é a
+  fonte do bloco `shadows`; leitura tolerante aceita o formato antigo **uma vez** e grava o novo na primeira escrita.
+  Nenhum outro documento deve reintroduzir `Project.render.still`.
 
 - Escritas passam pelo **store de comandos** (`setRender`/`resetRender`, com etiqueta de desfazer), nunca por mutação direta. Um arrasto de slider = **um** passo de desfazer (transação ao soltar).
 - Leitura é tolerante: campo ausente cai no padrão; valor inválido é corrigido e reportado no status.

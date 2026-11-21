@@ -133,8 +133,8 @@ Fonte: `install.xml` (contagem por extensão), `INVENTARIO.md` §1.2/§2.3, `ren
 | **Sem compressão** | `m_compressAlbedo = 0`; formatos que não têm BC disponível | `renderer.strings.txt:74040` |
 | **BC1 / DXT1 ("RGB-DXT1")** | `m_compressAlbedo = 1` — opção barata para albedo opaco | idem |
 | **BC7** | `m_compressAlbedo = 2`; padrão de qualidade quando o dispositivo suporta | idem + `:64287` |
-| **BC7/ASTC/ETC via transcoder** | KTX2 com UASTC/ETC1S → bloco nativo da GPU no upload | `:51861-51862`, `:61909-61911` |
-| **ASTC HDR** | KTX2 HDR (céu/IBL) em GPUs ASTC | `:51698`, `:51787` |
+| **BC7/ASTC/ETC via transcoder** | KTX2 com UASTC/ETC1S → bloco nativo da GPU no upload | `:51861-51862`, `:51909-51911` |
+| **ASTC HDR** | KTX2 HDR (céu/IBL) em GPUs ASTC | `:51787-51788`, `:51861` |
 
 O formato efetivo não é fixo no shader: `getRequestedTexturesFormatResolution` combina o pedido do material com o que o dispositivo aceita (`renderer.strings.txt:70426`, `:70402`). **O material não declara BC1/BC7** — quem declara é o loader. **[C]**
 
@@ -175,7 +175,7 @@ mip            = clamp(floor(mip) + bias, 0, MIP_TAIL_START)       // :1269-1270
 atomicMin(lodRequests[textureIndex], mip)                          // :1327
 ```
 
-- `pixelsPorUnidadeDeMundo` = `(escalaProjeção × alturaViewport) / max(|z_view|, 1e-3)` — isto é, a densidade de pixels por metro naquele ponto (`:1300-1302`).
+- `pixelsPorUnidadeDeMundo` = `(escalaProjeção × alturaViewport) / max(|z_view|, 1e-3)` — isto é, a densidade de pixels por metro naquele ponto (`:1297-1298`).
 - `penalidadeAniso = log2(clamp(1/|N·V|, 1, MAX_ANISOTROPY))`, com `MAX_ANISOTROPY = 8.0` (`:1258-1260`, `:1303`). É a compensação clássica de anisotropia: quanto mais rasante, mais fino o mip pedido.
 - O peso por cluster é limitado (`AVG_WEIGHT_CLAMP = 1024`, `:1305`) e, quando `ESTIMATE_AVERAGE_MIP = 1`, três `atomicAdd` acumulam `mip·peso`, `peso` e contagem — a base do "mip médio" usado pelo budgeter em modo protótipo (`:1262`, `:1330-1332`).
 - **Não há prioridade explícita por material** (nada como "importance" no shader). A única ordenação é a do budgeter (§3.4). **[C]** para a ausência no código analisado.
@@ -223,7 +223,7 @@ atomicMin(lodRequests[textureIndex], mip)                          // :1327
 | Downscale quando a resolução requerida fica abaixo do limiar (`r_textureDownscaleThreshold`); o cálculo é `calculateCappedResolution` ("Texture will be downscaled: … - cat(…) from …"). | `renderer.strings.txt:75049-75050`, `:70414-70415` |
 | Tamanho máximo de lado: `r_sceneTextureMaxSize`. | `renderer.strings.txt:75037` |
 | **Eviction não é despejo**: o caminho normal é **aumentar a base mip** (`reduceMipsUntilWithinBudget`). Despejo real acontece via notificação de pouca memória (`LowMemoryHandler::onLowMemory`, "Received low memory notification"). | `renderer.strings.txt:70369`, `:70495-70497` |
-| Não foi encontrada uma LRU explícita de texturas por bytes (como existe para BVH). O que existe é orçamento por mip + realocação de array. **[?]** | busca por `evict`/`resident` em `renderer.strings.txt` só acha BVH/Aftermath e o streaming | 
+| Não foi encontrada uma LRU explícita de texturas por bytes (como existe para BVH). O que existe é orçamento por mip + realocação de array. **[?]** | busca por `evict`/`resident` em `renderer.strings.txt` só acha BVH/Aftermath e o streaming |
 | Cache em disco é opcional e persistente: `m_textureStreamingPersistentCache` ("will prevent texture cache from being purged on shutdown or crash"), diretório `Cache/Textures`. | `renderer.strings.txt:74066-74067`, `:73791` |
 
 ---
@@ -472,7 +472,7 @@ fn cs_mip_feedback(@builtin(global_invocation_id) gid: vec3<u32>) {
             let aniso = log2(clamp(1.0 / max(abs(dot(cl.normal, cl.view)), 1e-3), 1.0, MAX_ANISO));
             var mip = floor(log2(max(texels_px, 1e-8)) - aniso) + lod_bias;
             mip = clamp(mip, 0.0, f32(d.mips - 1u));
-            atomicMin(&requested_mip[tex], bitcast<u32>(u32(mip)));
+            atomicMin(&requested_mip[tex], u32(mip));
         }
     }
 }
