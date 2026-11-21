@@ -102,4 +102,126 @@ que fala com o host (ver §3).
 - **Motivos de resync.** Os seis valores de `PROTOCOLO §3.3` existem com `snake_case` (`scene.rs:36-46`) e
   `resync_message` numera com `seq` e `id` (`scene_channel.rs:353-364`); `tests/resync.rs:79-116` cobre os seis.
 
-<!-- sec-f14-findings -->
+## 3. F1.4 — achados
+
+### BLOQUEANTE
+
+**B1. O canal de cena não está ligado ao sidecar; o caminho que roda de verdade dá `ack` antes do hash e descarta
+os chunks.** `session.rs:141-147` recebe `WsMessage::Binary`, incrementa `bad_binary` e **ignora** (“remontagem de
+blobs é da F1.4”); `session.rs:288-301` trata `scene.snapshot` com `HostState::record_snapshot`
+(`host.rs:233-240`), que só lê `snapshot["revision"]` e conta `entities`, registra no log “scene.snapshot
+**aplicado**” e devolve `None`; `on_text` então emite `ack` incondicional (`session.rs:253-256`). O manifesto com
+`blobs` é apenas logado (`session.rs:298-300`). `SceneChannel`/`SceneState` só aparecem em `lib.rs` e nos testes
+(`grep` em `render-service/src` não encontra chamada em `session/host/main`). Consequência: um host que siga
+`PROTOCOLO §1.5` recebe `ack` do JSON **antes** de mandar qualquer chunk, os chunks são descartados e o
+renderizador nunca tem cena — exatamente o atalho que o card proíbe. `PROTOCOLO §3.1/§10 #4/#5/#7` e
+`ARQUITETURA §9 #4` não são atendidos pelo binário. O teste `tests/sidecar.rs:285-297` “prova” o contrário ao
+aceitar um snapshot sem `contract`, `sceneHash`, `camera`, `units` ou `axes` — inválido por `CONTRATO-CENA §3.1/§7.2`
+— e só verificar a linha de log.
+**Correção:** ligar `SceneChannel`+`SceneState` ao `session` **agora** (o `ack` só pode sair quando
+`SceneResponse.ack` existir; binário vai para `on_binary`; o `poll_timeout` precisa de um tick de 1 s no laço), ou,
+até o F1.7, **recusar** `scene.snapshot`/`scene.delta` com `unsupported_feature` e **não dar ack**, removendo o log
+“aplicado”. Em qualquer caso, teste ponta a ponta por WebSocket (A5).
+
+**B2. `scene.delta` sem `baseRevision` no processo.** `host.rs:243-248` pega `delta["revision"]` e **sobrescreve**
+`scene_revision`; `session.rs:302-308` dá `ack` e, se faltar `revision`, manda um `scene.resync` sem `id`. Não há
+comparação com a revisão aplicada, não há `revision = base+1`, não há `scene.resync` para delta fora de ordem.
+`CONTRATO-CENA §4.2` (“só vale se `baseRevision` for exatamente a revisão aplicada”), `§4.4` (“deltas
+serializados”) e `PROTOCOLO §10 #6` ficam não atendidos no binário. O módulo `delta.rs:53-62` faz certo, mas ninguém
+o chama. Um delta atrasado é acked e faz a revisão andar para trás/frente sem o estado correspondente; o próximo
+delta “casa” com a revisão do host e diverge do backend sem resync.
+**Correção:** mesma integração de B1; `ack` só depois de `apply_delta` retornar `Applied/Buffered`, e
+`BaseRevisionMismatch` vira `scene.resync` numerado com `id`.
+
+### ALTO
+
+**A1. Snapshot durante job é adiado, mas `PROTOCOLO §6.3` manda recusar com `bad_request` — e deltas já acked são
+descartados em silêncio.** `state.rs:229-240` guarda o snapshot em `deferred_snapshot` e devolve `Buffered` (ack);
+`state.rs:266-277` no terminal comita o snapshot adiado e faz `buffered.clear()`. O teste
+`tests/snapshot_blob.rs:235-255` **fixa** esse comportamento (“snapshot durante job fica adiado”), que contradiz o
+`PROTOCOLO §6.3` (“`scene.snapshot` durante um job é recusado com `bad_request`”) e o `§6.1` (“nunca descarta
+delta”): os deltas bufferizados foram acked e somem; o host acredita em `revision = R+n` e o backend está em `R2`.
+Não há entrada em `DESVIOS.md`. **Correção:** recusar o snapshot no job com `bad_request` (§6.3) e deixar o host
+esperar o terminal; se a deferência for desejada, registrar `DV-NN` e **não** acked os deltas que serão descartados.
+
+**A2. Blob repetido em várias entidades expande a memória sem teto.** `state.rs:310-325` resolve as malhas
+**antes** de `validate_snapshot`; `state.rs:367-381` copia `positions/normals/uvs/indices` para **cada** entidade
+que referencia o blob. O envelope limita os blobs declarados a 512 MiB (`limits.rs:253-271`), mas não o array
+expandido: um blob de 1 M triângulos (~24 MiB) repetido em 1.000 entidades materializa ~24 GiB antes de
+`validate_snapshot` contar triângulos/entidades. `validate_snapshot_bytes` (`validate.rs:470-480`) existe e **não é
+chamado** pelo serviço. Um host que use `binary` em vez de `shared` (ou um host com bug) derruba o sidecar por OOM
+— `ARQUITETURA §7.1` lista DoS como ameaça. **Correção:** decodificar cada `blobId` uma vez e compartilhar
+`Arc<MeshArrays>` (não clonar para `mesh.positions`), e/ou contar os bytes expandidos (`vertexCount`/`indexCount`
+por entidade) contra `max_snapshot_bytes` **antes** de materializar; teste com N entidades no mesmo blob e teto
+baixo.
+
+**A3. O cache por `mesh.hash` nunca libera malha que perdeu referência (delta).** `state.rs:300-307` insere no
+`MeshCache` e nunca remove; `recount_refs` (`:435-449`) recalcula refcounts mas não chama `remove_if_unused`
+(`cache.rs:149-155`) nem `evict_lru`; o cache nasce com `usize::MAX` (`state.rs:142` e `:418`), então a evicção por
+pressão nunca roda. `CONTRATO-CENA §4.3` define a invalidação de `mesh.hash` como “quando nenhuma entidade usa
+mais”. Numa sessão longa de edição (add/remove de entidades com malhas distintas) o RSS cresce monotonicamente e
+não há `cache_lost` porque o cache nunca perde nada — o oposto do previsto. **Correção:** no fim de
+`apply_prepared_delta`, remover hashes com `refs == 0` (ou `retain(refs>0)`), e dar ao cache um teto real com
+`evict_lru` se o card quiser pressão de VRAM; teste “remover a última entidade libera hash e bytes”.
+
+**A4. `hello.render.features` anuncia só `mesh.inline`.** `host.rs:189`; o manifesto declara ainda
+`capabilities` sem `render.control` (`host.rs:150`), embora o `session` aceite `render.settings.set`. `PROTOCOLO
+§2.1` diz que `features` é a lista **efetiva** e que o host **não envia** o que não está nela: mesmo depois de B1
+ser corrigido, um host conforme nunca mandará `mesh.blob`, `mesh.normals`, `mesh.uvs` ou
+`material.metalness`. O comentário “blobs entram quando F1.4/F1.7 estiverem ligados” transforma a entrega de F1.4
+em código inalcançável. **Correção:** anunciar as flags que o backend aceita (`mesh.blob`, `mesh.normals`,
+`mesh.uvs`, materiais) na mesma constante que governa `SceneState`, e `render.control` no manifesto; teste de
+`hello` asserindo a lista.
+
+**A5. Nenhum teste exercita blobs pelo WebSocket — o verde certifica o stub.** `snapshot_blob.rs`,
+`delta_order.rs` e `resync.rs` chamam `SceneChannel` em processo; o único teste de processo (`sidecar.rs`) manda
+um snapshot inline incompleto e verifica “aplicado” (`:285-297`). Não há asserção de `ack` adiado no fio, de
+`scene.resync` por hash errado, de descarte de parcial na desconexão, nem de ≥2 chunks reais. Sem isso, B1/B2
+passam despercebidos por `cargo test`. **Correção:** teste de integração WS com manifesto + 2 chunks (>16 MiB),
+hash errado no último, chunk fora de ordem e queda no meio; asserções de `ack`/`resync`/estado.
+
+### MÉDIO
+
+**M1. Motivos de `scene.resync` trocados.** `scene_channel.rs:305-313` mapeia `BadRequest`/`OutOfOrder` (chunk fora
+de ordem, `seq`/`blobId`/`chunkCount` divergentes) para `ResyncReason::BlobHash`, e `tests/resync.rs:60-75` fixa
+isso; `BlobHash` é o motivo de hash divergente (`PROTOCOLO §3.3`). `state.rs:292` transforma `InvalidScene` no
+`finish_job` em `ResyncReason::Limit`. `scene_channel.rs:324-336` rebaixa `SceneTooLarge` para resync não fatal,
+quando `PROTOCOLO §3.1` diz que `scene_too_large` é fatal (hoje quase inalcançável porque o envelope barra antes,
+mas a classe está invertida). **Correção:** tabela explícita `erro → motivo/fatal` (ordem/manifesto =
+`bad_request` fatal; hash = `blob_hash`; timeout = `blob_timeout`; cache = `cache_lost`; limite **após delta** =
+`limit`; snapshot acima do limite = fatal) e teste por linha.
+
+**M2. Avisos de op ignorada são descartados.** `delta.rs:49-72` só devolve `Vec<SceneWarning>` em
+`apply_delta_atomic_with_warnings`; `state.rs:301` usa `apply_delta_atomic` e joga os avisos fora. `CONTRATO-CENA
+§4.1` manda ignorar **com aviso**; um typo (`entity.updte`) ou uma op futura é acked, a revisão avança e não fica
+registro. **Correção:** usar a variante com avisos, logar em `warn` (sem conteúdo de cena) e expor a contagem em
+`stats`.
+
+**M3. Hash de malha inline não é conferido antes de entrar no cache.** `state.rs:397-405` insere a malha inline
+pelo `mesh.hash` declarado se o formato for válido; só blob passa por `verify_mesh_hash` (`validate.rs:1023-1029`).
+Um hash inline errado envenena o cache e um `shared` posterior resolve geometria errada, contra `CONTRATO-CENA
+§5.1` (“igual = bytes idênticos”). **Correção:** `verify_mesh_hash` também no inline (um BLAKE3 por malha inline;
+o host já o calcula para deduplicar) e recusa `invalid_scene` sem aplicar.
+
+**M4. O teste de perf mede memória, não o fio.** `tests/snapshot_blob.rs:148-186` entrega quadros `Vec<u8>` já
+montados ao canal: não há framing WS, `Value` do snapshot nem `check_scene_total` em jogo. 0,113 s prova
+decode+validação de 1 M triângulos em processo; `T-V1-047` fala do **sync** de 1 M triângulos. **Correção:**
+rotular o número como “in-process” no relatório e deixar o número de fio para o bench do F1.7 (ou um teste de
+integração com WS). O valor está folgado o suficiente para não ser o problema agora.
+
+### BAIXO
+
+- **B1-baixo. `MAX_CHUNKS=32` rígido.** `blob.rs:57`; com `--max-frame-mb 8`, um blob legal de 512 MiB exigiria 64
+  chunks e vira `bad_frame`, embora o `hello` continue anunciando 512 MiB. Derivar de
+  `min(16 MiB, max_binary_frame_bytes)` ou documentar que o flag é só de teste.
+- **B2-baixo. `validate_snapshot_bytes`/`validate_delta_bytes` são API morta no fluxo** (só testes). O total
+  declarado é coberto por `check_scene_total`, mas não há equivalente para o expandido (A2); ligar ou remover para
+  não dar a ilusão de limite aplicado.
+- **B3-baixo. `attach_seq` usa `seq.unwrap_or_default()`** (`scene_channel.rs:340-351`) depois de já ter exigido
+  `seq`; é inofensivo, mas um `0` silencioso mascara um manifesto sem envelope se o chamador mudar.
+- **B4-baixo. Fuzz de cabeçalho é dirigido, não aleatório.** Os 8 casos de `snapshot_blob.rs:85-135` cobrem os
+  campos, mas `PROTOCOLO §10 #16` pede fuzz; um `cargo-fuzz`/proptest de 32 B aleatórios fecharia a lacuna.
+- **B5-baixo. `snapshot_durante_job_fica_adiado` e o comentário de `state.rs:8-10`** documentam a deferência como
+  se fosse o contrato; qualquer leitor futuro a toma por norma. Corrigir junto com A1.
+
+<!-- sec-f16 -->
