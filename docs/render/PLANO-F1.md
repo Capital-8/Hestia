@@ -638,7 +638,7 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 - **Arquivos previstos:** `tests/render/reference/**`; `tests/render/benchmark/{cases-perf.json,baselines/*}`;
   `tests/e2e/perf-browser.mjs` (extensão, comando de `BENCHMARK` Anexo A); `package.json` **não** (script npm é
   F1.19).
-- **Depende de:** F1.10, F1.14 (a cena é publicada cedo; a medição é no fim).
+- **Depende de:** **F1.18a** só do gate F0 (cena/shots não dependem de código); **F1.18b** de F1.10, F1.13 e F1.14.
 - **Testes que fecha:** `T-V1-046`, `T-V1-047`, `T-V1-049`; `F1-P1…P6`; `T-V1-048` **não** (F3).
 - **Risco:** medir em llvmpipe/iGPU e chamar de “referência”; misturar GPUs no mesmo relatório; cena mudar sem bump;
   benchmark rodar com a view em segundo plano; números sem ambiente.
@@ -688,8 +688,9 @@ As semanas abaixo são **relativas** (não promessa de calendário). O que impor
 | **4** | Integração | **F1.7** · **F1.11** · **F1.9 produção** · **F1.12** · **F1.14** (esqueleto → canvas) · **F1.15** (esqueleto → painel) · **F1.17** (web) · **F1.13** (shell, após esqueletos) | A, B, C, D | Preview no canvas, job de fumaça, view integrada |
 | **5** | Medição e fechamento | **F1.18b** (medição) · **F1.19** (CI/contratos/remoção) · revisão independente | E + revisor | Evidência do gate F1 |
 
-> **Regra de slot:** a onda 1 começa com 3 frentes porque F1.2/F1.3 dependem do workspace e F1.12 depende do
-> supervisor. Não se abre card “de reserva” para ocupar slot: a `PLANO-EXECUCAO` manda reduzir, não inventar.
+> **Regra de slot:** a onda 1 começa com 3 frentes porque F1.2/F1.3 dependem do workspace e a view
+> (F1.12–F1.15) depende do serviço. Não se abre card “de reserva” para ocupar slot: a `PLANO-EXECUCAO` manda
+> reduzir, não inventar.
 
 ### 4.2 Dependências (quem bloqueia quem)
 
@@ -712,7 +713,7 @@ As semanas abaixo são **relativas** (não promessa de calendário). O que impor
 | F1.15 | F1.5, F1.16 (esqueleto); F1.13 (integração/CSS) | gate (settings mínimos) | Publica o esqueleto antes de F1.13; final depois do CSS |
 | F1.16 | F0 ratificado | F1.15 | Não depende de Rust; pode começar na onda 1 |
 | F1.17 | F1.1, F1.5, F1.10 | gate web | Web não bloqueia desktop |
-| F1.18 | F1.10, F1.13, F1.14 | gate | Mede o que existe; não “inventa” número |
+| F1.18 | F1.18a: gate F0; F1.18b: F1.10, F1.13, F1.14 | gate | Mede o que existe; a cena não espera código |
 | F1.19 | F1.1–F1.18 | gate | Fechamento, não desenvolvimento |
 
 ### 4.3 Caminho crítico
@@ -1067,7 +1068,7 @@ declarar a F1 como “parcial”), não afrouxar o número.
 
 - [x] Meta, vertical slice e critério objetivo (desktop 1080p/30) separados do que é F2/F4.
 - [x] Cinco frentes com missão, cards e saída.
-- [x] 19 cards com escopo, arquivos, dependências, testes `T-V1-*`, risco e aceite.
+- [x] 19 cards com escopo, arquivos, dependências, testes (`T-V1-*` ou justificativa de build), risco e aceite.
 - [x] Um dono por arquivo compartilhado e handshake de interface para o trabalho paralelo.
 - [x] Ordem, paralelização, caminho crítico e pontos de sincronização.
 - [x] Contrato de não-desvio (P1–P12), placeholders declarados, revisor independente e desvio registrado.
