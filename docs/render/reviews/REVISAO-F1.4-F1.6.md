@@ -54,4 +54,52 @@
 **inválido pelo contrato** (sem `contract`, `sceneHash`, `camera`, `units`, `axes`) e verifica que ele foi
 “aplicado” (ver B1). O verde, portanto, não cobre o caminho de F1.4 exposto ao host.
 
-<!-- sec-f14-ok -->
+## 2. F1.4 — o que está correto (no módulo `SceneChannel`/`SceneState`)
+
+Estes itens **passam** e foram provados por leitura + teste; o problema é que quase nada disso está no processo
+que fala com o host (ver §3).
+
+- **Manifesto antes de alocar.** `scene_channel.rs:166-169` valida **todos** os manifestos antes de criar
+  `PendingScene`; `blob.rs:244-277` recusa `id=0`, `kind≠mesh`, `byteLength=0`, acima de `max_blob_bytes`,
+  `chunks=0/>32`, `byteLength > chunks×16 MiB` e hash fora de `blake3:<64 hex minúsculo>`. Só então
+  `BlobReassembler::new` reserva **exatamente** `byteLength` com `try_reserve_exact` (`blob.rs:302-315`), e o
+  envelope já limitou a soma dos blobs a 512/192 MiB (`envelope.rs:516-518`, `limits.rs:253-271`). Não há
+  alocação guiada por `payloadLen` do atacante antes da validação.
+- **HSR1 antes do payload.** `BlobHeader::decode` checa `len ≥ 32` antes de qualquer leitura e valida magic,
+  `version`, `kind`, `flags` reservados, `reserved=0`, `chunkCount∈1..=32`, `chunkIndex<chunkCount`,
+  `payloadLen ≤ 16 MiB` e `payloadLen == frame.len()-32` (`blob.rs:123-220`). O payload é **empréstimo** do quadro,
+  não cópia (`&frame[32..]`).
+- **Ordem, hash e ack tardio.** `BlobReassembler::push` exige `chunkIndex == next_chunk` e
+  `seq/blobId/chunkCount` iguais ao manifesto (`blob.rs:332-352`); soma parcial nunca passa de `byteLength`
+  (`:357-360`); ao fechar, o tamanho tem de bater e o BLAKE3 do resultado tem de casar (`:367-379`). O ack só é
+  emitido em `SceneResponse::applied`, chamado por `finish` **depois** de `apply_snapshot/apply_delta`
+  (`scene_channel.rs:286-321`). Teste `snapshot_com_blob_so_da_ack_depois_do_hash`
+  (`tests/snapshot_blob.rs:16-46`) verifica `ack == None` em todos os chunks intermediários.
+- **Cena comutada atomicamente — prova.** O caminho é *preparar → validar → comutar*:
+  `apply_snapshot` (`state.rs:227-241`) chama `prepare_snapshot` (`:310-325`), que decodifica blobs, confere
+  `HSM1`+hash de malha (`validate.rs:1023-1029`), materializa arrays e roda `validate_snapshot` **sem tocar** em
+  `mirror`, `meshes`, `camera`, `terrain`, `visibility` ou `overrides`; só `commit_snapshot` (`state.rs:409-433`)
+  constrói um `MeshCache` novo e faz `load_snapshot`. Todos os passos falíveis ocorrem antes da primeira mutação, e
+  `SceneState` é single-thread (o dono chama `on_json/on_binary` em sequência), então não há interleaving que
+  observe meio estado. `tests/snapshot_blob.rs:50-83` corrompe o **último** chunk: o resultado é `bad_blob` +
+  `resync`, `state.has_snapshot()==false`, `revision()==0`; o snapshot de recuperação aplica inteiro.
+  `apply_delta_atomic` (`delta.rs:49-72`) faz o mesmo para delta: `plan_delta` (`:74-121`) simula adds/updates/
+  removes sobre conjuntos de ids e só aplica se **todas** as ops passarem; teste
+  `op_invalida_nao_aplica_nem_a_primeira` (`delta.rs:242-262`).
+- **Delta só com `baseRevision` exata.** `delta.rs:53-62` compara `delta.base_revision != mirror.revision` antes
+  de planejar; `validate.rs:504-519` exige `revision = baseRevision+1`. `tests/delta_order.rs:58-78` cobre base
+  errada (não aplica, pede resync) e base exata (aplica na ordem).
+- **Cabeçalho corrompido não dá panic — prova.** `read_u32` (`blob.rs:223-225`) só é chamado com `len ≥ 32` e
+  offsets fixos ≤ 28; `payload = &frame[32..]` só depois da checagem. `tests/snapshot_blob.rs:85-135` alimenta 8
+  quadros corrompidos (vazio, 31 B, magic errado, `chunkCount=0`, `chunkIndex=9`, `reserved≠0`, `payloadLen=u32::MAX`,
+  `kind=2` com payload) sob `catch_unwind`: nenhum panic, nenhum aplica. O fuzz de `PROTOCOLO §10 #16` está coberto
+  no caso dos 8 quadros; não é fuzz aleatório exaustivo (ver M6).
+- **Buffer 8/64 MiB.** `buffer.rs:47-56` conta deltas e bytes e limpa no estouro; `state.rs:244-259` ack +
+  bufferiza durante job; `:266-298` aplica em ordem no terminal. `tests/delta_order.rs:157-198` enche 8, o nono
+  estoura, `buffered_deltas()==0` e o resync sai **depois** do job.
+- **Timeout de 120 s.** `params.rs:17-18` = `120_000`; `scene_channel.rs:260-274` descarta o parcial e devolve
+  `blob_timeout` não fatal; `tests/resync.rs:14-38` prova 120 999 ms sem ação e 121 000 ms com `BlobTimeout`.
+- **Motivos de resync.** Os seis valores de `PROTOCOLO §3.3` existem com `snake_case` (`scene.rs:36-46`) e
+  `resync_message` numera com `seq` e `id` (`scene_channel.rs:353-364`); `tests/resync.rs:79-116` cobre os seis.
+
+<!-- sec-f14-findings -->
