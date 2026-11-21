@@ -328,9 +328,9 @@ o teto de resolução do preset (`SCHEMAS §3.2`) importa mais no web que no des
 | Mips | gerados no upload (box filter), cadeia completa: `floor(log2(max(w,h))) + 1` níveis | `SPEC-ASSETS §7.3` (box) |
 | Anisotropia | pedir 8 (`SPEC-ASSETS §2.4`); se o backend não expuser, efetivo = 1 e **registrar em `stats`** | **[?]** no web |
 | NPOT | aceito (WebGPU não exige potência de 2); mips seguem a fórmula acima | spec WebGPU |
-| Formato comprimido | recusado na v1 com `unsupported_feature` (mime fora da allowlist) | `CONTRATO §3.5` |
+| Formato comprimido | rejeitado na v1 (mime fora da allowlist); o código exato do erro é do `CONTRATO` | `CONTRATO §3.5` |
 
-**Limite efetivo de lado [P]:**
+**Limite efetivo de lado — web [P]:**
 
 ```
 efetivo = min(teto_do_preset, 4096, adapter.limits.maxTextureDimension2D)
@@ -490,7 +490,7 @@ Justificativa curta: o único número que importa é entrega ponta a ponta. O SH
 cópias, porque o WS paga enquadramento, buffer e *backpressure* — mas só a medição decide. A regra acima impede
 tanto "SHM por dogma" quanto "WS por preguiça".
 
-### 3.5 Ciclo de vida e formato (o que a decisão acrescenta ao §3.8)
+### 3.5 Ciclo de vida e formato (o que a decisão acrescenta ao `ARQUITETURA §3.8`)
 
 Não se redefine o cabeçalho: valem `magic "HSPV"`, `version`, `width`, `height`, `stride`, `format`, `colorSpace`,
 `frameId`, `timestampNs`, `flags` e `writeSeq` do `ARQUITETURA §3.8`. O que esta decisão fecha:

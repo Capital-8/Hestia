@@ -22,9 +22,9 @@ Comandos executados na raiz do repositório. “Normativo” = fora de `REVISAO-
 |---:|---|---|---|
 | 1 | `grep -rn "output\.path" docs/render` | 8 ocorrências: `SPEC-CENA-E-CAPTURA.md:585` (**nota negativa**: “Não há `output.path`/`format` singular no still”), 7 em `REVISAO-CONSISTENCIA.md`/`REVISAO-FINAL-F0.md` | **0 em uso normativo** ✅ |
 | 2 | `grep -rn "ref-praca\.hip" docs/render` | 6: `DESVIOS.md:61` (`DV-43`, migração histórica), `SCHEMAS.md:464` (“**nunca** `ref-praca.hip`”), 4 nas revisões | **0 em uso normativo** ✅ |
-| 3 | `grep -rn "3 cascatas\|três cascatas" docs/render` | 3: `SPEC-QUALIDADE-PRESETS.md:452` (“A versão anterior desta tabela (3 cascatas…) está **substituída**”), 2 nas revisões | **0 em uso normativo** ✅ |
+| 3 | `grep -rn "3 cascatas"` e `grep -rn "três cascatas"` | 3: `SPEC-QUALIDADE-PRESETS.md:452` (“A versão anterior desta tabela (3 cascatas…) está **substituída**”), 2 nas revisões | **0 em uso normativo** ✅ |
 | 4 | `grep -rn "SPEC-ATMOSFERA" UI FLUXO BENCHMARK PROTOCOLO` | UI:6, FLUXO:16–17, BENCHMARK:7–9/73/83/291/472, PROTOCOLO:375. Toda menção à v1 vem com “**histórica**”/“não é fonte”; as demais são à V2/Complemento | ✅ |
-| 5 | `grep -rn "F0\.16\|SPEC-QUALIDADE-PRESETS"` nos 4 docs | UI:6,625; FLUXO:18,434,583; PROTOCOLO:380; BENCHMARK:7 | **citada nos quatro** ✅ (C23) |
+| 5 | `grep -rn "F0.16"` e `"SPEC-QUALIDADE-PRESETS"` nos 4 docs | UI:6,625; FLUXO:18,434,583; PROTOCOLO:380; BENCHMARK:7 | **citada nos quatro** ✅ (C23) |
 | 6 | `settings.preview` / bloco `preview{scale,maxWidth,maxHeight}` | `PROTOCOLO.md:377–379`: “`quality.preview` é sessão… **Não há bloco `preview{scale,maxWidth,maxHeight}`** no settings”. Nenhum exemplo de settings tem o bloco; `quality.preview` (enum) existe em `SCHEMAS §1.1` e no schema | **ausente e declarado como sessão** ✅ (N06) |
 | 7 | `output` no pedido × `outputs[]` no done | `BENCHMARK §3.1:232` (`output`), `FLUXO §6.1:559–560` (“`output` — nunca `outputs`”), `SCHEMAS §0:32` e `§2.1:408`, `PROTOCOLO §3.6:408` e `:457`; `done` com `outputs[]`: `SCHEMAS §2.2:307`, `PROTOCOLO §3.11:691`, `SPEC-CENA §5.2:581` | ✅ |
 
@@ -80,6 +80,13 @@ documento que executa.
 Comparação com a revisão F0.27 (`REVISAO-FINAL-F0 §1`): 8 fechados / 1 ratificar / 14 parciais / 3 abertos → **+15
 fechados, −12 parciais, −3 abertos**. A propagação da F0.28 é real: nenhum dos 6 bloqueantes originais continua na
 forma antiga.
+
+**Sobre a atestação (`TRACEABILITY`/`CHECKLIST`/`DECISOES-F0`):** não encontrei nenhum item marcado **FECHADO** cujo
+documento citado ainda contenha a forma antiga. Os quatro promovidos pela F0.28 fora da lista N01 — C06
+(`BENCHMARK §5.4:405` + `SPEC-GI §6.1:616`), C15 (`FLUXO §8:700`), C22 (`SCHEMAS §1.2:211–213`) e C26 (`UI §10.2:852`)
+— têm diff verificável. Os 12 itens de N01 seguem honestamente como `PARCIAL (F0.28)`; a tabela acima é a
+verificação que faltava, e **cabe ao dono** usá-la para promover cada um. O `CHECKLIST §1` também deixou de dar ✅
+aos itens 4 e 6 (`:18`, `:20`).
 
 ---
 
