@@ -619,7 +619,7 @@ Nenhum ms/passe é observável estaticamente (lacuna L3).
 | SSAO GTAO 4×12 + espacial + upsample | GTAO 4 passos × 8 direções em half-res + bilateral 4×4 + upsample 2×2 | `render-raster` ou `render-post` |
 | IBL do céu + `sunOcclusion` | LUT de céu da F0.10 como IBL; `sunOcclusion` = transmittance de nuvem a partir da LUT | `render-atmosphere` |
 | GI/ReSTIR/path tracing | **não** na v1; ambiente = IBL + SSAO + “bent normal” barato (reconciliado com F0.16 em `docs/render/SCHEMAS.md §3.2`; C06) | — |
-| NRD/DLSS/FSR | **não**; TAA próprio (obrigatório para qualidade) + FXAA opcional | `render-post` |
+| NRD/DLSS/FSR | **não**; TAA próprio **somente na prévia**; **sem AA na v1** (FXAA é v2) | `render-post` |
 
 ### 6.2 v1.5 (SSGI + ReSTIR de luzes analíticas, ainda sem BVH)
 

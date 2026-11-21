@@ -115,7 +115,7 @@ O KTX2 não é "carregado como está": o renderer inicializa o transcoder BasisU
 ### 1.6 Mips
 
 - O pedido de mip é **por textura**, alimentado por um passe de **estimativa por triângulo/cluster** (`CullTriangleMipRequestEstimation.glsl`), e o estado residente é um **deslocamento de base**: `residentBaseMipLevel` + `mipFade` (`SceneTextureMipInfo_Interface.glsl:54-57`; `BindlessTexturing.glsl:137-139`). **[C]**
-- O LOD de amostragem é deslocado: `sourceLod = lod + residentBaseMipLevel` (`BindlessTexturing.glsl:196`). Ou seja, a textura **não é recarregada** ao mudar de LOD: o mesmo objeto GPU tem a cadeia completa e a "base" apenas restringe o intervalo residente. **[C]** para a fórmula, **[I]** para a consequência de memória.
+- O LOD de amostragem é deslocado: `sourceLod = lod + residentBaseMipLevel` (`BindlessTexturing.glsl:196`). A leitura coerente com isso **e** com o setting de carga inicial ("upload only mips N..last", `renderer.strings.txt:74062-74063`) é que o objeto GPU guarda só a sub-cadeia a partir da base, e o shader indexa **dentro** dela. Mudar a base, portanto, exige re-upload parcial — o que é confirmado por `m_textureStreamingMaxMipChangesPerFrame` falar em "base-mip changes/**texture reloads**" (`renderer.strings.txt:74060-74061`). **[C]** para a fórmula e o setting; **[I]** forte para a consequência.
 - O passe de estimativa **limita o pedido a `[0, MIP_TAIL_START]`** com `MIP_TAIL_START = 7` (`CullTriangleMipRequestEstimation.glsl:1250-1251`, `:1270`). Interpretação: pedidos mais grosseiros que o mip 7 caem no "mip tail" e não são individualizados. **[C]** código, **[I]** intenção.
 - Se a GPU não informa o início do mip tail, há fallback explícito (`m_textureStreamingMipTailStartFallback`, `renderer.strings.txt:74024`). **[C]**
 
@@ -226,7 +226,7 @@ atomicMin(lodRequests[textureIndex], mip)                          // :1327
 
 | Fato | Evidência |
 |---|---|
-| A textura **não recarrega** ao trocar de mip: o LOD efetivo é `lod + residentBaseMipLevel` e o `mipFade` injeta viés para suavizar o "pop". | `BindlessTexturing.glsl:196`, `:214-216`, `:244-260` |
+| Trocar a base mip **recarrega** a sub-cadeia ("base-mip changes/texture reloads"); no shader, o LOD efetivo é `lod + residentBaseMipLevel` e o `mipFade` injeta viés para suavizar o "pop" durante a troca. | `BindlessTexturing.glsl:196`, `:214-216`, `:244-260`; `renderer.strings.txt:74060-74061` |
 | Duração do fade em segundos (`m_textureStreamingMipFadeSeconds`), saltos máximos suavizados (`m_textureStreamingMaxMipFadeLevels`); 0 desliga o fade e faz downgrades recarregarem imediatamente. | `renderer.strings.txt:74058-74059`, `:74064-74065` |
 | Carga inicial pode subir só `mips N..último` (`m_textureStreamingInitialBaseMipLevel`); 0 sobe a cadeia inteira. | `renderer.strings.txt:74062-74063` |
 
@@ -381,7 +381,7 @@ Consequência de arquitetura: o Enscape tem **três catálogos independentes** (
 2. **Catálogo separado do projeto** — o Enscape tem três catálogos porque nasceu de produtos diferentes. O Hestia deve ter **um** manifesto (`catalogo.json` já existente) e o projeto referencia `hash`.
 3. **Decode fora da thread de render** — igual ao Enscape, mas com `rayon`/`tokio` no host Rust, sem thread pool próprio por textura.
 4. **Residência explícita por mip** — só no renderer próprio (v2.3). No three.js, delegar ao driver.
-5. **Não copiar** o esquema de 5 slots fixos, os nomes `EX_*`, o `residentBaseMipLevel` como `uint` sem tabela tipada, nem o cache em `Cache/Textures` com nome de arquivo hexadecimal.
+5. **Não copiar** o esquema de 5 slots fixos, os nomes `EX_*`, o `residentBaseMipLevel` como um `uint` que mistura base e offset de LOD, nem o cache em `Cache/Textures` com nome de arquivo hexadecimal.
 
 ### 7.2 Modelo de dados (novo, original)
 
@@ -409,7 +409,7 @@ pub struct TextureDesc {
 }
 ```
 
-- `base_mip` é **por textura** e **monotônico na subida**; descer exige re-upload (diferente do Enscape, que desloca o LOD e mantém a cadeia toda). O Hestia prefere gastar menos VRAM a evitar re-upload: **v2.3 mede** qual dos dois compensa.
+- `base_mip` é **por textura** e **monotônico na subida**; descer exige re-upload — o mesmo compromisso do Enscape, mas com o estado explícito (`state`) em vez de um `uint` chamado "base" que também desloca o LOD. **v2.3 mede** o custo do re-upload contra o de manter a cadeia completa.
 - `layers == 0` é o sentinela de "não alocada" (o Enscape usa `0xFFFFFFFF`; aqui o tipo carrega a intenção).
 
 ### 7.3 Pipeline de asset
@@ -582,7 +582,7 @@ impl TextureBudget {
 | L5 | Array layer vs imagem individual | médio | dump de recursos Vulkan (`r_vmaDumpJson` existe) |
 | L6 | Defaults de orçamento (margem, pesos) | baixo | os settings são persistidos; ler `EnscapeSettings.json` de uma instalação real |
 | L7 | Regras de limpeza do cache persistente | baixo | observar `Cache/Textures` entre execuções |
-| L8 | `residentBaseMipLevel` significa "mip base residente" ou "offset de LOD"? | **médio** | as duas leituras coexistem: `lod + residentBaseMipLevel` (shader) e "upload only mips N..last" (setting). A segunda sugere **offset de armazenamento**. **[?]** |
+| L8 | `residentBaseMipLevel` é "primeiro mip armazenado" ou "offset de LOD"? | baixo | as duas leituras descrevem o mesmo mecanismo (sub-cadeia a partir da base, indexada por `lod + base`); a evidência de "texture reloads" ao mudar a base fecha a interpretação. Resta saber se o re-upload é total ou só dos mips novos. **[I]** forte |
 | L9 | Custos medidos | médio | benchmark no Windows com `r_profiler`/Tracy; no Hestia, benchmark próprio |
 | L10 | Artefatos da F0.25 (`enscape-artifacts/`) indisponíveis nesta task | baixo | reexecutar a verificação de hash quando o diretório existir; os números aqui batem com `SHADER-CODEC.md` §5 (2.710 registros, 1.248.843.103 B) |
 
@@ -592,7 +592,7 @@ impl TextureBudget {
 
 1. **Os 5 slots fixos por material** (`albedo/normal/roughness/mask/custom`) com `uint` e `0xFFFFFFFF` de sentinela. O Hestia tem slots nomeados e `Option`; manter.
 2. **O array bindless único para todas as texturas**, que obriga a "classificação por bucket" e ao fallback de cor média quando a textura não cabe (`SPEC-MATERIAIS-PBR.md` §3.4). Um array por formato (ou `binding_array` com tabela tipada) evita o problema.
-3. **`residentBaseMipLevel` como `uint` sem tabela tipada** e a ambiguidade "base residente vs offset de LOD" (L8). No Hestia, `base_mip` + `state` explícitos.
+3. **`residentBaseMipLevel` como um `uint` que codifica ao mesmo tempo o primeiro mip armazenado e o deslocamento de LOD** (L8). No Hestia, `base_mip` + `state` explícitos.
 4. **Os três catálogos independentes** (produto, modo artístico via `TextureSets.json`, biblioteca cloud). O Hestia deve ter um manifesto e o projeto referenciando hash.
 5. **O cache em `Cache/Textures` com nome `{:016x}.ktx2`** e persistência opcional por setting. Um cache content-addressed com índice legível e política única é mais fácil de depurar e de limpar.
 6. **Dois algoritmos de budgeter em produção** ("greedy byte-gain" e "prototype two-axis"), com um deles chamado de protótipo no próprio nome. Escolher um, medi-lo.

@@ -5,7 +5,13 @@
 **Regra:** toda correção desta consolidação cita o código `Cxx` no documento que a implementa. Este arquivo é o
 índice; se um item não estiver aqui, não foi tratado.
 
-Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **ADIADO (v2/F6)** · **PENDENTE (dono no gate)**.
+Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **PARCIAL (F0.28)** · **ADIADO (v2/F6)** ·
+**PENDENTE (dono no gate)**.
+
+> **Reclassificação F0.28 (N01).** Doze itens estavam declarados FECHADOS sem que o documento citado tivesse o diff.
+> A F0.28 aplicou o diff nesses documentos; até o gate conferir o arquivo citado, eles ficam **PARCIAL (F0.28)**.
+> A coluna “Onde está escrito” aponta a seção que **realmente** fecha cada um; nada é promovido a FECHADO por esta
+> task.
 
 ---
 
@@ -13,11 +19,11 @@ Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **ADIADO (v2/F6)** 
 
 | Código | Problema (resumo) | Correção aplicada | Onde está escrito | Estado |
 |---|---|---|---|---|
-| **C01** | Qual spec de atmosfera é normativa | V2 + COMPLEMENTO declaradas normativas; v1 marcada histórica; referências de produto atualizadas | notas de topo de `SPEC-ATMOSFERA*`; `PROTOCOLO §3.5`; `UI §7.4`; `FLUXO §5.2/§11`; `CONTRATO §3.6`; `ARQUITETURA §5.4`; `BENCHMARK` cabeçalho; `SCHEMAS §0` | FECHADO (normativo) |
+| **C01** | Qual spec de atmosfera é normativa | V2 + COMPLEMENTO declaradas normativas; v1 marcada histórica; referências de produto **substituídas** em UI/FLUXO/BENCHMARK | notas de topo de `SPEC-ATMOSFERA*`; `PROTOCOLO §3.5`; `UI` topo/§7.4; `FLUXO` topo/§5.2/§11; `BENCHMARK` topo/§1.3/§4.1/§7; `SCHEMAS §0` | PARCIAL (F0.28) — diff aplicado; gate confere 0 citações à v1 |
 | **C02** | Codec dos shaders: resolvido ou bloqueante? | Lacuna 4 fechada; nota F0.3 corrigida; `SHADER-CODEC` marcado resolvido | `SHADER-CODEC` topo; `INVENTARIO §2.1`; `SPEC-ATMOSFERA` resumo 8/§6; `TRACEABILITY` | FECHADO |
-| **C03** | Quatro formas de pedir um still | Um schema: `output{dir,basename,width,height,formats[],samples,alpha,layers?}`; `outputs[]` no done; cláusula “F0.2 vence” removida | `SCHEMAS §2`; `PROTOCOLO` topo/§3.6; `FLUXO §6.1`; `BENCHMARK §3.1`; `SPEC-CENA-E-CAPTURA §5.2` | FECHADO (normativo) |
-| **C04** | Exemplo de benchmark inválido no protocolo 1.2 | Exemplo reescrito com pins, `settings` inline, `output` 1.2; sem `scenePath/atmosphere/quality` no topo | `BENCHMARK §3.1`; `SCHEMAS §6`; `fixtures/still.request.json` | FECHADO |
-| **C05** | `capture` × `ultra` × `medium` | Cinco valores canônicos; `capture` ≠ alias de `ultra`; UI/FLUXO/PROTOCOLO/BENCHMARK/F0.16 alinhados | `SCHEMAS §3`; `UI §7.11`; `FLUXO §6.3`; `PROTOCOLO §3.5`; `BENCHMARK §3.1/§5.1`; `SPEC-QUALIDADE §6/§7` | FECHADO |
+| **C03** | Quatro formas de pedir um still | Um schema: `output{dir,basename,width,height,formats[],samples,alpha,layers?}`; `outputs[]` no done; `output` no request em BENCHMARK/FLUXO | `SCHEMAS §2`; `PROTOCOLO` topo/§3.6; `FLUXO §6.1`; `BENCHMARK §3.1` | PARCIAL (F0.28) — diff aplicado; gate confere request |
+| **C04** | Exemplo de benchmark inválido no protocolo 1.2 | Passo 2 do BENCHMARK reescrito com pins, `settings` inline, `output` canônico; sem `scenePath/atmosphere/quality` no topo | `BENCHMARK §3.1` (bloco JSON); `SCHEMAS §6`; `fixtures/still.request.json` | PARCIAL (F0.28) — diff aplicado; gate valida o exemplo |
+| **C05** | `capture` × `ultra` × `medium` | Cinco valores canônicos; `capture` ≠ alias de `ultra`; UI com “Rascunho·Alta·Ultra·Captura” e default Captura; FLUXO/BENCHMARK com 5 valores | `SCHEMAS §3`; `UI §7.11`; `FLUXO §6.3`; `BENCHMARK §3.1/§5.1`; `SPEC-QUALIDADE §6/§7` | PARCIAL (F0.28) — diff aplicado; gate confere os 5 nomes |
 | **C06** | F0.16 contradiz F0.13/F0.14 | 4 cascatas; PCSS 4/8/8/8/8 taps; GI off na v1; FXAA v2; TAA só prévia | `SCHEMAS §3.2`; `SPEC-QUALIDADE §7`; `SPEC-GI §6.1`; `SPEC-POST §7.3` | FECHADO |
 | **C07** | Gate F2/F3 impossível sem Enscape | Gate local (golden + revisão + orçamento) separado da paridade (Windows, pós-F4); métricas vs Enscape viram **[P]** | `BENCHMARK §4.3/§9`; `VALIDACAO §1/§2` | FECHADO |
 | **C08** | `r_captureOriginalRes` 0 × 1 | Fixado **0** em todos os protocolos; `SPEC-ATMOSFERA §5.3` corrigida | `BENCHMARK §2.1`; `SCHEMAS §6`; `SPEC-ATMOSFERA §5.3` | FECHADO |

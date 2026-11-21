@@ -391,6 +391,9 @@ backend reporta `features: ["lights"]` apenas quando suportar. **[v2]**
 - **Still/panorama/vídeo:** o pedido carrega a câmera pinada (pode ser diferente da pose viva se o usuário mudou
   durante o enquadramento). O contrato de captura final está na F0.2 §2/§3/§4; a regra aqui é que a câmera do job
   é explícita, não lê o estado da sessão no meio do job e não altera a câmera do usuário.
+- **Óptica:** o contrato de câmera/lente (projeção, FOV, DOF e exposição de lente) é o de
+  `enscape-like/SPEC-CAMERA-LENTE.md` (F0.20). Na v1 o render consome `projection`, `position`, `target`, `up`,
+  `fovY`, `near`, `far`; DOF/profundidade de campo entra na F4 e campos novos são aditivos (SCHEMAS §1).
 
 ### 3.8 Terreno e ambiente
 
