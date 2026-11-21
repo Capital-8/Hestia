@@ -38,7 +38,7 @@ const EXPECTED = [
 ];
 const WORKSPACE_CRATES = new Set(EXPECTED);
 // Regra 2: serialização/erro são a exceção declarada do `render-protocol`.
-const PROTOCOL_EXTERNAL_ALLOW = new Set(['serde', 'serde_json', 'thiserror']);
+const PROTOCOL_EXTERNAL_ALLOW = new Set(['serde', 'serde_json', 'serde_bytes', 'thiserror']);
 // Regra 5: nada além do serviço pode abrir socket/falar o protocolo de host.
 const HOST_ACCESS_RE = /\b(?:std::net|tungstenite|TcpListener|TcpStream|WebSocket|tokio::net)\b/;
 // Regra 6: qualquer menção a `wgpu` no protocolo (tipo, caminho ou dependência).
