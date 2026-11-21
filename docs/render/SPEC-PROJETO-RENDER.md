@@ -30,8 +30,9 @@ registrada em §2.4 como conflito a resolver — nenhuma terceira forma é inven
 4. **Opcional na leitura, completo na escrita:** arquivo sem `render` abre igual e não é sujado; a semeadura é em
    memória (FLUXO §5.2). A primeira alteração real grava o bloco completo. Campo desconhecido é preservado.
 5. **Duas versões independentes:** `schemaVersion` versiona o **arquivo**; `Project.render.version` versiona o
-   **bloco**. Subir `SCHEMA_VERSION` é decisão do gate (`D-R-SCHEMA-BUMP`), com recomendação de **30 → 31** com
-   migração vazia, para uma versão antiga não apagar settings silenciosamente ao salvar.
+   **bloco**. Como `render` é **aditivo opcional** (ausente = comportamento antigo), a recomendação é **não subir**
+   `SCHEMA_VERSION`; se o gate exigir que uma versão antiga **recuse** o arquivo, sobe 30 → 31 com migração vazia
+   (`D-R-SCHEMA-BUMP`).
 6. **O backend nunca lê `Project.render`:** o host projeta o bloco + sessão para o `settings` canônico do job
    (`SCHEMAS §1`), calcula `settingsHash` e envia inline (`CONTRATO §4.7`). O job não altera o projeto.
 
