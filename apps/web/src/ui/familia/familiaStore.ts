@@ -69,6 +69,10 @@ export interface FamiliaState {
   vaoSel: string | null;
   hoverVao: HoverVao3D | null;
   estiloPorta: EstiloPorta;
+  /** Folhas da porta que o botão Porta põe na frente (família com frentes): 1, 2 ou 3 (3 só em correr). */
+  folhasPorta: 1 | 2 | 3;
+  /** Porta de correr na frente (família com frentes). */
+  correrPorta: boolean;
   alvoPorta: 'inteiro' | 'vao';
   montagemFrente: MontagemFrente;
   qtdGavetas: number;
@@ -175,6 +179,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     vaoSel: null,
     hoverVao: null,
     estiloPorta: 'giro_2',
+    folhasPorta: 1,
+    correrPorta: false,
     alvoPorta: 'inteiro',
     montagemFrente: 'sobreposta',
     qtdGavetas: 1,

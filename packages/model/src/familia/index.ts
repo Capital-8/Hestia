@@ -25,4 +25,5 @@ export * from './frentesGrade.ts';
 export * from './frentesModulo.ts';
 export * from './selecaoVaos.ts';
 export * from './frenteModoTres.ts';
+export * from './frenteDoVao.ts';
 export { clonarSeguro, dependenciasDaFamilia } from './dependencias.ts';

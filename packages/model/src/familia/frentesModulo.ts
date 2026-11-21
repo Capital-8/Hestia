@@ -305,7 +305,7 @@ export function removerFrente(cx: Caixaria, id: string): string | null {
 export const idAreaCelula = (c: number, r: number): string => `area-c${c}-r${r}`;
 
 /** Folhas da árvore de vãos (mesma recursão de `gradeAfimDaCaixaria`), com o intervalo de cada uma em mm. */
-function folhasDaCaixaria(
+export function folhasDaCaixaria(
   cx: Caixaria,
   L: number,
   A: number,

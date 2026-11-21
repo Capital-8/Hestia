@@ -15,6 +15,7 @@ import { Familia3DControles } from './Familia3DControles.tsx';
 import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { acaoDoClique, indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { tratarCliqueFrente } from './frente3dClique.ts';
+import { temFrentesNaFamilia, tratarCliquePortaGavetas } from './frente3dTipo.ts';
 import { medidasParaGrade } from './frentesTela.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -72,28 +73,8 @@ function tratarCliqueVao(clique: CliqueVao3D, env: Record<string, unknown>): voi
     return;
   }
 
-  if (s.modo3d === 'porta') {
-    const erro = executarPeca('Inserir porta no vão', (f) =>
-      preencherVao(f, clique.vaoId, {
-        tipo: 'porta',
-        estilo: s.estiloPorta,
-        montagem: s.montagemFrente,
-        dobradicaLado: clique.ladoHorizontal,
-      }),
-    );
-    if (erro === null) s.set({ vaoSel: clique.vaoId });
-    return;
-  }
-
-  if (s.modo3d === 'gavetas') {
-    const erro = executarPeca('Inserir gavetas no vão', (f) =>
-      preencherVao(f, clique.vaoId, {
-        tipo: 'gavetas',
-        quantidade: s.qtdGavetas,
-        montagem: s.montagemFrente,
-      }),
-    );
-    if (erro === null) s.set({ vaoSel: clique.vaoId });
+  if (s.modo3d === 'porta' || s.modo3d === 'gavetas') {
+    tratarCliquePortaGavetas(clique, env, s.modo3d);
     return;
   }
 
@@ -208,6 +189,7 @@ export function Familia3D({
   const hoverVao = useFamilia((s) => s.hoverVao);
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
   const vaosMarcados = useFamilia((s) => s.vaosMarcados);
+  const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
 
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
   const indiceSel = useMemo(() => indiceDaPeca(pecas, sel), [pecas, sel]);
@@ -321,8 +303,9 @@ export function Familia3D({
   }, [modo3d]);
 
   useEffect(() => {
-    visualizadorRef.current?.definirAlvoPorta(alvoPorta);
-  }, [alvoPorta]);
+    // Com frentes, o alvo fica no vão (folha): o 'módulo inteiro' pegaria o vão maior, não a folha clicada.
+    visualizadorRef.current?.definirAlvoPorta(temFrentes ? 'vao' : alvoPorta);
+  }, [alvoPorta, temFrentes]);
 
   useEffect(() => {
     visualizadorRef.current?.selecionarVao(vaoSel);
@@ -393,7 +376,7 @@ export function Familia3D({
               <span className="fam3d-badge-medida">
                 {Math.round(hoverVao.medidaInicioMm)} mm | {Math.round(hoverVao.medidaFimMm)} mm
               </span>
-              {modo3d === 'porta' && (
+              {modo3d === 'porta' && !temFrentes && (
                 <button
                   type="button"
                   className="fam3d-badge-voltar"

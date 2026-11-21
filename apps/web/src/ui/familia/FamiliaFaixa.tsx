@@ -7,6 +7,7 @@ import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
 import { novoIdDeCaixaria } from './familiaProjeto.ts';
+import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { useFamilia } from './familiaStore.ts';
 import type { DialogoFamilia } from './familiaStore.ts';
 
@@ -41,6 +42,18 @@ const ESTILOS_PORTA_POR_VARIANTE: Readonly<Record<string, EstiloPorta>> = {
   Correr: 'correr',
 };
 
+/**
+ * Estilos da porta quando a família tem frentes: o botão põe folhas e correr na frente do vão. Sem basculante, que não
+ * existe no registro de frentes (fica só no sistema antigo, por vão).
+ */
+const VARIANTES_PORTA_FRENTES: Readonly<Record<string, { folhas: 1 | 2 | 3; correr: boolean }>> = {
+  'Giro (1 folha)': { folhas: 1, correr: false },
+  'Giro duplo (2 folhas)': { folhas: 2, correr: false },
+  'Correr (2 folhas)': { folhas: 2, correr: true },
+  'Correr (3 folhas)': { folhas: 3, correr: true },
+};
+const NOMES_PORTA_FRENTES = Object.keys(VARIANTES_PORTA_FRENTES);
+
 const PAINEIS: Painel[] = [
   {
     id: 'caixaria',
@@ -51,7 +64,7 @@ const PAINEIS: Painel[] = [
       I('Prateleira', 'beam', { modo3d: 'prateleira', dica: 'Clique em um vão no 3D para inserir prateleira horizontal (H)' }),
       I('Divisória', 'column', { modo3d: 'divisoria', dica: 'Clique em um vão no 3D para inserir divisória vertical (V)' }),
       I('Frente', 'front', { modo3d: 'frente', dica: 'Clique nos vãos para marcar (clique de novo desmarca). Enter cria a frente; Esc limpa; Alt+clique cria linha.' }),
-      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'Basculante', 'Correr'], dica: 'Escolhe o estilo de porta e preenche o vão clicado no 3D' }),
+      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'Basculante', 'Correr'], dica: 'Escolhe o estilo da porta. Com frentes, define a frente do vão clicado no 3D; sem frentes, preenche o vão' }),
       I('Gavetas', 'schedule', { modo3d: 'gavetas', dica: 'Insere conjunto de gavetas no vão clicado no 3D' }),
       I('Tampo', 'slab', { modo3d: 'tampo', dica: 'Clique na face superior no 3D para alternar tampo' }),
       I('Tamponamento', 'wall', { modo3d: 'tamponamento', dica: 'Clique numa face externa no 3D para alternar tamponamento' }),
@@ -102,12 +115,24 @@ function aplicarFerramenta(it: Item, nomeVariante?: string): void {
     return;
   }
   if (it.modo3d !== undefined) {
-    const patch: { modo3d: ModoInteracao3DFamilia; ferramenta: null; vaosMarcados: never[]; estiloPorta?: EstiloPorta } = {
+    const patch: {
+      modo3d: ModoInteracao3DFamilia;
+      ferramenta: null;
+      vaosMarcados: never[];
+      estiloPorta?: EstiloPorta;
+      folhasPorta?: 1 | 2 | 3;
+      correrPorta?: boolean;
+    } = {
       modo3d: it.modo3d,
       ferramenta: null,
       vaosMarcados: [],
     };
     if (it.modo3d === 'porta' && nomeVariante !== undefined) {
+      const porFrente = VARIANTES_PORTA_FRENTES[nomeVariante];
+      if (porFrente !== undefined) {
+        patch.folhasPorta = porFrente.folhas;
+        patch.correrPorta = porFrente.correr;
+      }
       const estilo = ESTILOS_PORTA_POR_VARIANTE[nomeVariante];
       if (estilo !== undefined) patch.estiloPorta = estilo;
     }
@@ -120,11 +145,14 @@ function aplicarFerramenta(it: Item, nomeVariante?: string): void {
 function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarregar?: () => void }): ReactElement {
   const ferramenta = useFamilia((s) => s.ferramenta);
   const modo3d = useFamilia((s) => s.modo3d);
+  const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const podeDesfazer = useFamilia((s) => s.historico.podeDesfazer);
   const podeRefazer = useFamilia((s) => s.historico.podeRefazer);
   const rotuloDesfazer = useFamilia((s) => s.historico.rotuloDesfazer);
   const rotuloRefazer = useFamilia((s) => s.historico.rotuloRefazer);
   const [ancora, setAncora] = useState<DOMRect | null>(null);
+  /** Porta com frentes mostra os estilos de frente; sem frentes, os de sempre (por vão). */
+  const variantes = it.modo3d === 'porta' && temFrentes ? NOMES_PORTA_FRENTES : it.variantes;
 
   const on = it.modo3d !== undefined
     ? modo3d === it.modo3d
@@ -144,16 +172,16 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
       estado.set({ modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null, ferramenta: null });
       return;
     }
-    if (it.variantes) setAncora(e.currentTarget.getBoundingClientRect());
+    if (variantes) setAncora(e.currentTarget.getBoundingClientRect());
     else aplicarFerramenta(it);
   };
   return (
     <>
       <button className={`rb-btn ${grande ? 'rb-large' : 'rb-small rb-iconly'}${on ? ' on' : ''}${it.desligado ? ' soon' : ''}`} title={dica} aria-label={it.rotulo} aria-pressed={on || undefined} disabled={desabilitado} onClick={click}>
         <Icon name={it.icone} size={grande ? 28 : 16} />
-        {grande && <span className="rb-lbl">{it.rotulo}{it.variantes ? ' ▾' : ''}{it.novo ? <em className="fam-novo">novo</em> : null}</span>}
+        {grande && <span className="rb-lbl">{it.rotulo}{variantes ? ' ▾' : ''}{it.novo ? <em className="fam-novo">novo</em> : null}</span>}
       </button>
-      {ancora && it.variantes && <Menu ancora={ancora} itens={it.variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(it, v)} />}
+      {ancora && variantes && <Menu ancora={ancora} itens={variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(it, v)} />}
     </>
   );
 }
