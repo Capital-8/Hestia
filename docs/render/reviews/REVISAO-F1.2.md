@@ -202,6 +202,86 @@ sem exigir a reserva antecipada.
 
 ## 4. Veredito
 
-**REPROVADO.** O bloqueante B1 quebra uma invariante explícita de T-V1-010/`PROTOCOLO §1.1` e não é pego pela
-suíte. Corrigindo B1 e A1 (e, no mínimo, M1–M4), o parecer pode migrar para **aprovado com ressalvas**; os gates de
-build já estão verdes. Nenhum arquivo de código ou spec foi tocado e nenhum commit foi criado.
+**REPROVADO (1ª revisão).** O bloqueante B1 quebrava uma invariante explícita de T-V1-010/`PROTOCOLO §1.1` e não era
+pego pela suíte. Corrigindo B1 e A1 (e, no mínimo, M1–M4), o parecer poderia migrar para **aprovado com ressalvas**.
+Nenhum arquivo de código ou spec foi tocado e nenhum commit foi criado.
+
+## 5. Re-revisão 2026-11-21
+
+- **Snapshot:** leitura entre 12:32 e 12:46 (-03), com o working tree em autosaves (`2ed9631a`…); `render-protocol/`
+  tem mtime de 12:25–12:31. Nenhum código/spec foi editado nesta re-revisão; as sondas ficaram em
+  `/tmp/opencode/f12-probe` e `/tmp/opencode/f12-ts-check.mts` (fora do repo).
+- **O que mudou:** `src/envelope.rs`, `src/render.rs`, `src/blob.rs`, `src/hello.rs`, `src/limits.rs`, `src/errors.rs`
+  e os quatro arquivos de teste; `packages/plugin-api/src/renderProtocolCodec.ts` também foi ajustado (B1/A1/M3/M4),
+  mas há itens que ficaram só no Rust (ver R1/R2).
+
+### 5.1 Evidência executada
+
+| Verificação | Resultado |
+|---|---|
+| `cargo fmt -p render-protocol --check` (em `crates/render`) | **verde** |
+| `cargo clippy -p render-protocol --all-targets -- -D warnings` | **verde** |
+| `cargo test -p render-protocol` | **verde: 67 testes** (10 unit + 11 blob_header + 22 decode + 15 hello_blocks + 9 limits), 0 falhas |
+| `npx vitest run tests/render/contract packages/plugin-api` | **verde: 8 arquivos, 182 testes**, 0 falhas |
+| `node scripts/check-render-contracts.mjs --strict` | **APROVADO**: 0 erro, 1 aviso isento, **0 pendente**, 8 ok |
+| Fuzz próprio | 300.000 quadros aleatórios (`decode` + `BlobHeader::decode`) e 100.000 JSONs estruturados (arrays/objetos/`data:image`/`frame`): **0 panics** |
+| Sondas de comportamento | B1, A1, M1–M4 e extras abaixo; `scene.snapshot` com blob `u64::MAX` continua `scene_too_large` sem overflow |
+
+### 5.2 Item a item (código, não relatório)
+
+| Item | Estado | Prova |
+|---|---|---|
+| **B1** arrays mistos/aninhados | **fechado** | `find_image_payload_inner` (`envelope.rs:543-579`) percorre arrays e só pula o escalar numérico; `[0,{png}]`, `[0,{screenshot}]`, `[0,[{bitmap}]]`, `[[0,{image}]]`, `[0,"data:image/…"]`, `[0,1,2,[3,{pixels}]]` → `image_payload_forbidden`; geometria numérica pura continua aceita. Rust `tests/decode.rs:281-300`; TS `renderProtocolCodec.ts:380-398` e `parity.test.ts:296-311` |
+| **A1** `frame`/`totalFrames` no progresso | **fechado para `frame`** | `find_image_payload_for_kind` (`envelope.rs:539-541`) só libera `frame` numérico quando `kind == JobProgress` (`:566`); progresso de vídeo decodifica e faz round-trip (`tests/decode.rs:302-323`); `frame` textual, `frame` em `ping` e em `done` continuam recusados. Ver R3 para `totalFrames` fora do progresso |
+| **M1** `MAX_CHUNKS` derivado | **fechado no nível manifesto/header** | `MAX_CHUNKS = 512 MiB / 1 B` (`blob.rs:57-65`); manifesto/header de 48 chunks × 4 MiB web validam (`tests/blob_header.rs:193-221`); o limite de 32 não existe mais. Ver R5 para o caminho ponta a ponta |
+| **M2** reserva incremental | **fechado** | `BlobReassembler::new` não reserva (`blob.rs:314-327`); `push` reserva só `payload.len()` (`:373`) depois de conferir `total ≤ byteLength`; teste `capacity 0 → 1024` e `< 512 MiB` (`tests/blob_header.rs:223-246`). Ver R4 para o custo de recópia |
+| **M3** `skybox.file` relativo | **fechado** | `validate_skybox_file` (`render.rs:457-474`) recusa vazio/espaço, NUL, `/` inicial, `\`, `:` (drive/UNC/esquema) e segmento `..`; exige `.hdr/.exr`. Sondado `/etc/x.hdr`, `../`, `..\`, `hdri/../../x.hdr`, `file:`, `C:\`, `C:`, `\\server`, `""`, `"   "` → `invalid_settings`; `hdri/praca.hdr`, `x.hdr` → OK. Rust `tests/decode.rs:325-350`; TS `parity.test.ts:323-338` |
+| **M4** `bad_output`/`unsupported` e `dir` | **fechado** | `OutputSpec::validate_for(profile)` (`render.rs:560-616`): `basename`/`dir` inválido → `bad_output`, web acima do teto → `unsupported`, `dir` obrigatório no desktop; `StillRequest::validate` usa `limits.profile` (`:661`). Sondado: traversal e ausência de `dir` no desktop → `bad_output`; web sem `dir` → OK; web 8192×4096 → `unsupported`. Rust `tests/decode.rs:352-373`; TS `parity.test.ts:340-360` |
+| **Extras** | **fechados** | `json_depth_exceeds` não empilha escalares (`limits.rs:203-237`; teste `profundidade_nao_empilha_escalares`); `hello`/`welcome` 1.1 com bloco `render` → `bad_request` (`hello.rs:174-181`, `:527-533`; teste `render_1_2_nao_viaja…`); `downscale:"announced"` no desktop → `bad_request` (`hello.rs:230-236`; teste `desktop_recusa_downscale_announced`); `scene.delta` exige `scene.read` **e** `events.subscribe` (`hello.rs:582-611`; teste `capacidades_bloqueiam_render_sem_concessao`) |
+
+### 5.3 Ressalvas que impedem “aprovado” pleno
+
+**R1 (MÉDIO — paridade TS incompleta).** As três coerções de `hello`/`welcome` acima fecham no Rust, mas **não no
+TS**: `decodeRenderFrame`/`validateHelloRender`/`validateWelcomeRender` (`renderProtocolCodec.ts:271-330`, `:418-455`)
+não olham o `protocol` do envelope nem o backend. Sondado com `vite-node` no código atual:
+`hello` 1.1 + `render` → **OK**, `welcome` 1.1 + `render` → **OK**, `downscale:"announced"` no desktop → **OK**;
+no Rust os três são `bad_request`. Não há teste de paridade para esses casos. É exatamente um item “só no Rust/
+teste”; fechar em F1.5 (mesma checagem no TS + casos em `parity.test.ts`) antes do gate de paridade.
+
+**R2 (MÉDIO — coerência de backend do `hello` ainda não fechada).** `web` + `gpu.backend:"vulkan"` continua aceito
+em Rust e TS (sondado nos dois); `PROTOCOLO §2.1` diz que `web` só aparece no worker WASM. `shm` também não exige
+backend desktop. Foi a parte do M6 que não entrou nesta rodada; corrigir com `web ⇒ backend == webgpu` e
+`shm ⇒ backend desktop` (ou declarar `gpu` como puramente diagnóstico e retirar a regra do §2.1).
+
+**R3 (BAIXO — `totalFrames` fora do progresso).** O critério literal “`frame`/`totalFrames` só no progresso” não
+fecha: `{"t":"ping","totalFrames":150}` é aceito em Rust e TS, porque `totalFrames` nunca esteve em
+`IMAGE_KEY_HINT`; só `frame` é chave proibida (`envelope.rs:526`). `totalFrames` textual com `data:image` é pego
+pelo scan de valor. Se a intenção é proibir os dois nomes fora do progresso, incluir `totalFrames` na lista com a
+mesma exceção numérica e testar `ping.totalFrames` nos dois lados; senão documentar que a regra é só `frame`.
+
+**R4 (BAIXO/MÉDIO — recópia do M2).** A reserva incremental é `try_reserve_exact(payload.len())` a cada chunk
+(`blob.rs:373`); para muitos chunks pequenos, o `Vec` pode realocar e copiar o acumulado a cada `push`, com custo
+O(n²) em bytes. Não é regressão de memória, mas o teste só envia um chunk. Preferir crescimento geométrico limitado
+por `byteLength` (ex.: `max(payload, min(byte_length, capacity*2))`) e um teste de 48/128 chunks com tempo/capacidade.
+
+**R5 (BAIXO — M1 só no manifesto/header).** O teste de 48 chunks valida `BlobManifest::validate` e
+`BlobHeader::decode`, não um `scene.snapshot` completo: um blob de 192 MiB web com qualquer JSON de manifesto continua
+recusado por `check_scene_total` (`json_len + blob > max_snapshot_bytes`). O limite de total é anterior a esta
+correção, mas o cenário “48 chunks de 4 MiB” de ponta a ponta não está provado; usar um blob de 191 MiB ou ajustar a
+semântica de total no §1.7.
+
+**R6 (BAIXO — `dir` no web).** `validate_for(Web)` aceita `dir` presente (só exige no desktop), embora `SCHEMAS §2.3`
+diga “omitido no web”. Não afeta o desktop; decidir se é erro (`bad_output`) ou campo ignorado.
+
+**R7 (BAIXO — `bad_output` como erro de sessão).** `decode` devolve `ProtocolError{code:"bad_output"}` (novo em
+`errors.rs:52-53`), mas `§7.1` lista `bad_output` apenas em `render.job.error`. A borda precisa mapear para
+`render.job.error`; hoje isso está só no comentário. Um teste de borda (ou um tipo de erro job-scoped) evitaria
+que o host emitisse `error{bad_output}` no fio.
+
+### 5.4 Veredito final
+
+**APROVADO COM RESSALVAS.** Os bloqueantes da 1ª revisão e os itens pedidos (B1, A1, M1–M4 e extras) estão
+implementados e verificados no comportamento, não só nos testes; fmt, clippy, 67 testes Rust, 182 testes TS e
+`--strict` estão verdes, e as duas fuzzes não encontraram panic. As ressalvas R1/R2 são de contrato/paridade e devem
+entrar em F1.5/F1.6 antes dos gates correspondentes; R3–R7 são folgas pequenas. Nenhum código/spec foi editado nesta
+re-revisão e nenhum commit foi feito.
