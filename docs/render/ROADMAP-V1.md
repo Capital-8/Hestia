@@ -198,3 +198,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E2 | Re-revisão F1.8: **aprovado com ressalvas** (só baixas); commitado; F1.9 canal de prévia aberta |
 | 2026-11-21 | E4 | Revisor **aprovou F1.18a com ressalvas**: `sceneHash` zerado (A1), `meshCount`/`caseId`/S8 não pinados; correção aberta |
 | 2026-11-21 | E1 | Correções F1.5 aplicadas (UTF-8, campos, hash canônico, hello estrito, oráculo regenerável; 266 testes); re-revisão aberta; Rust ainda aceita hash errado |
+| 2026-11-21 | E2 | Resíduos F1.4 fechados (blob no job recusado antes dos chunks, erro terminal com resync, ack provado, symlink antes da leitura; 252 testes); verificação final aberta |
