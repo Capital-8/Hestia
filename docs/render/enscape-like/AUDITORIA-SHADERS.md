@@ -202,7 +202,8 @@ divergências de *quantidade*, e ambas por subcontagem.
 - **Status (F0.37):** **CORRIGIDO** — `SPEC-QUALIDADE-PRESETS` §Resumo item 3, §1.1 e §1.4 agora publicam
   **54 arquivos / 96 diretivas** com a decomposição (76 + 10 + 5 + 2 + 3), reproduzível com os greps abaixo.
 
-- **Onde:** `SPEC-QUALIDADE-PRESETS` §1.4 (linha 94) e Resumo executivo item 3 (linha 33); ecoado em `SPEC-CPU-MAPPINGS` §3.4.
+- **Onde:** `SPEC-QUALIDADE-PRESETS` §1.4 (linha 94) e Resumo executivo item 3 (linha 33). `SPEC-CPU-MAPPINGS` §3.4
+  cita a mesma evidência **sem** a contagem, então nada a corrigir lá.
 - **Fato:** `grep -rlE '#if.*QUALITY_MODE'` → **54** arquivos; `grep -rhE` → **96** linhas. O comando que a spec diz
   ter usado (`grep '#if.*QUALITY_MODE'`) **não** devolve 87 — devolve 96. Note que 76 das 96 diretivas são da forma
   `#if defined(QUALITY_MODE) && QUALITY_MODE > QUALITY_DEFAULT` e apenas 19 são `#if QUALITY_MODE` literal.
