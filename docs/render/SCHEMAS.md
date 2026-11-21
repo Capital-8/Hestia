@@ -509,7 +509,7 @@ Campos obrigatórios: `caseId`, `scene`, `sceneVersion`, `sceneSha256`, `shot`, 
 | [`schemas/job-request.schema.json`](schemas/job-request.schema.json) | request de still (variantes em §2.1) |
 | [`schemas/job-done.schema.json`](schemas/job-done.schema.json) | resposta `done` |
 | [`schemas/case.schema.json`](schemas/case.schema.json) | metadado de benchmark |
-| [`schemas/budgets.json`](schemas/budgets.json) | fonte única dos orçamentos (espelha BENCHMARK §5.1) |
+| [`schemas/budgets.json`](schemas/budgets.json) | espelho normativo dos orçamentos (BENCHMARK §5.1); a fonte executável consumida pelo harness é `tests/render/benchmark/budgets.json`, e o drift é reprovado pelo check |
 | [`fixtures/settings.default.json`](fixtures/settings.default.json) | settings default canônico |
 | [`fixtures/still.request.json`](fixtures/still.request.json) | request válido (decodifica nos dois lados) |
 | [`fixtures/still.done.json`](fixtures/still.done.json) | resposta válida |
