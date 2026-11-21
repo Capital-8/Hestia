@@ -487,6 +487,10 @@ pixels, uma thread e `wasm32`, não a GPU do usuário.
   (b) decode/upload > 25 % do orçamento de TTF; (c) projeto de referência > 200 texturas distintas; ou (d) mobile na
   v1. Ordem: híbrido (catálogo em KTX2) → KTX2 pleno, nunca "KTX2 direto". Critérios: F1-T1…T7
   (`DECISOES-TECNICAS-F1 §2.7`).
+- **Ponto de reconciliação (dono do `CONTRATO`):** o `CONTRATO §7.1` lista "dimensão de textura > 4096" como
+  `asset_too_large` no web. A decisão mantém o **limite**, mas troca o **efeito** no web por downscale anunciado (o
+  erro continua no desktop > 8192). Até o `CONTRATO` registrar isso em texto, esta seção é a fonte da política; o
+  `hash` e o `mime` dos bytes não mudam em nenhum dos dois casos.
 
 ---
 
@@ -826,3 +830,11 @@ registro §5.5 em todo relatório.
 Vale o §7 do `INVENTARIO.md` e o §“Não copiar” do `PLANO-EXECUCAO.md`. Em resumo: nada de código, shader, LUT,
 textura, modelo, binário ou asset do Enscape; a referência é **comportamento e decomposição**, não implementação.
 A arquitetura acima é original: WGSL/Rust próprios, LUTs geradas pelo nosso código, protocolo definido por nós.
+
+---
+
+> **Fonte:** `DECISOES-TECNICAS-F1.md` §1 (`D-WEB-BUDGETS`), §2 (`D-TEXTURA-WEB`) e §3 (`D-SHM-IPC`), aplicadas pela
+> **F0.41**. Elas fecham, respectivamente: orçamento web próprio e normalizado por pixels (`§4.5`, `§8.1`), textura
+> web RGBA8 + mips na v1 com downscale anunciado (`§4.5`) e shm só para prévia com regra medida de manter/reverter
+> (`§3.8`, `§6.4`). Nenhum número de desktop (`§8.1`) foi alterado; a forma de dados continua no `SCHEMAS.md` e o
+> handshake no `PROTOCOLO.md §2.1`.
