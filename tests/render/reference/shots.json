@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "source": "docs/render/BENCHMARK.md §1.2/§1.4/§5.3 (F0.6, S1–S5); S6–S8: decisão D-STILL-QUALIDADE (2026-11-21), escopo F1.18a",
+  "note": "Fonte única das câmeras/resolução/preset/seed dos shots do benchmark. Não é case.json (metadado por captura); o caseId segue <cena>@<sceneVersion>/<shot> (BENCHMARK §1.5).",
+  "conventions": {
+    "yawDeg": "azimute da direção de visada; 0° = +Y (norte), crescendo para +X (leste). A câmera fica a `distanceM` do alvo na direção oposta à visada.",
+    "pitchDeg": "elevação da linha de visada sobre o horizonte; positiva = olhando para cima.",
+    "camera": "camera.pos/target em metros, formato de docs/render/schemas/case.schema.json (pos/target/fovYDeg/near/far); fovY do contrato = fovYDeg·π/180.",
+    "spec": "valores nominais da especificação; o harness recalcula yaw/pitch/distância/olho a partir de pos/target e aceita desvio ≤ 0,5° (yaw/pitch) e ≤ 0,05 m (olho).",
+    "cameraBounds": "toda câmera precisa ficar dentro de reference.cameraBounds da cena (validado pelo harness; sem hardcode)."
+  },
+  "defaults": {
+    "projection": "perspective",
+    "up": [0, 0, 1],
+    "fovYDeg": 60,
+    "near": 0.1,
+    "far": 1000,
+    "resolution": { "width": 1920, "height": 1080 },
+    "preset": "capture",
+    "seed": 42,
+    "measurement": {
+      "warmup": 5,
+      "runs": 10,
+      "statistics": ["median", "p95"],
+      "previewPreset": "balanced",
+      "source": "docs/render/BENCHMARK.md §5.3 (5 warm-ups descartados + 10 runs; mediana e p95, nunca o melhor run); previewPreset: docs/render/SCHEMAS.md §1 (default de quality.preview; capture não é valor de prévia)"
+    }
+  },
+  "scenes": [
+    {
+      "scene": "REF-praca-v1",
+      "sceneVersion": 1,
+      "file": "scenes/REF-praca-v1.json",
+      "shots": [
+        {
+          "id": "S1-frontal",
+          "caseId": "REF-praca-v1@1/S1-frontal",
+          "use": "caso principal de comparação (BENCHMARK §1.2)",
+          "camera": { "pos": [0, -19.767721, 1.6], "target": [0, 5, 5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "docs/render/BENCHMARK.md §1.2", "yawDeg": 0, "pitchDeg": 8, "distanceM": 25, "eyeHeightM": 1.6 },
+          "resolution": { "width": 1920, "height": 1080 },
+          "preset": "capture",
+          "seed": 42
+        },
+        {
+          "id": "S2-baixa",
+          "caseId": "REF-praca-v1@1/S2-baixa",
+          "use": "sombra no chão, contato (olho 0,8 m)",
+          "camera": { "pos": [-10.793921, -12.793921, 0.8], "target": [0, -2, 0], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "docs/render/BENCHMARK.md §1.2; alvo no chão é escolha da F1.18a — o alvo padrão (0,5,5) é incompatível com olho 0,8 m + pitch −3°", "yawDeg": 45, "pitchDeg": -3, "eyeHeightM": 0.8 },
+          "resolution": { "width": 1920, "height": 1080 },
+          "preset": "capture",
+          "seed": 42
+        },
+        {
+          "id": "S3-alto",
+          "caseId": "REF-praca-v1@1/S3-alto",
+          "use": "céu dominante (atmosfera)",
+          "camera": { "pos": [-15.860386, -22.470995, 19.791639], "target": [0, 5, 5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "docs/render/BENCHMARK.md §1.2", "yawDeg": 30, "pitchDeg": -25, "distanceM": 35 },
+          "resolution": { "width": 1920, "height": 1080 },
+          "preset": "capture",
+          "seed": 42
+        },
+        {
+          "id": "S4-sol-contra",
+          "caseId": "REF-praca-v1@1/S4-sol-contra",
+          "use": "flare, disco solar, silhuetas (contre-jour)",
+          "camera": { "pos": [11.765011, 0.246627, 1.6], "target": [0, 5, 5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "docs/render/BENCHMARK.md §1.2 (yaw = azimuth do sol ± 0°); 292° é aproximação do case base 21/mar 15:00 tz −3 — o case.json recalcula o azimuth exato (T-V1-016)", "yawDeg": 292, "pitchDeg": 15, "eyeHeightM": 1.6 },
+          "resolution": { "width": 1920, "height": 1080 },
+          "preset": "capture",
+          "seed": 42
+        },
+        {
+          "id": "S5-interior",
+          "caseId": "REF-praca-v1@1/S5-interior",
+          "use": "dentro do cubo olhando para a parede — sombra suave, GI (F2/F6)",
+          "camera": { "pos": [0, 5, 1.6], "target": [-15, 5, 1.6], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "docs/render/BENCHMARK.md §1.2 (descrição); pose: escolha da F1.18a. Câmera interna ao cubo: as faces são backfaces (CCW para fora, CONTRATO-CENA §2.3) e ficam recortadas, permitindo enxergar a parede", "yawDeg": 270, "pitchDeg": 0, "distanceM": 15, "eyeHeightM": 1.6 },
+          "resolution": { "width": 1920, "height": 1080 },
+          "preset": "capture",
+          "seed": 42
+        }
+      ]
+    },
+    {
+      "scene": "REF-praca-heavy",
+      "sceneVersion": 1,
+      "file": "scenes/REF-praca-heavy.json",
+      "shots": [
+        {
+          "id": "S6-ampla",
+          "caseId": "REF-praca-heavy@1/S6-ampla",
+          "use": "vista ampla da grelha de colunas e arcos (cena pesada, D-STILL-QUALIDADE)",
+          "camera": { "pos": [0, -53.366265, 19.305704], "target": [0, 0, 6], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "decisão D-STILL-QUALIDADE (F1.18a)", "yawDeg": 0, "pitchDeg": -14, "distanceM": 55 },
+          "resolution": { "width": 1920, "height": 1080 },
+          "preset": "capture",
+          "seed": 42
+        },
+        {
+          "id": "S7-proxima",
+          "caseId": "REF-praca-heavy@1/S7-proxima",
+          "use": "vista próxima de coluna/arco — detalhe de pedra, metal e vidro (D-STILL-QUALIDADE)",
+          "camera": { "pos": [0, 14.054781, 5.545285], "target": [0, 24, 4.5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "decisão D-STILL-QUALIDADE (F1.18a)", "yawDeg": 0, "pitchDeg": -6, "distanceM": 10 },
+          "resolution": { "width": 1920, "height": 1080 },
+          "preset": "capture",
+          "seed": 42
+        },
+        {
+          "id": "S8-hero",
+          "caseId": "REF-praca-heavy@1/S8-hero",
+          "use": "still herói em 4K (3840×2160) para o gate de still da F4 (D-STILL-QUALIDADE)",
+          "camera": { "pos": [-19.562952, -33.884027, 13.316468], "target": [0, 0, 5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "decisão D-STILL-QUALIDADE (F1.18a)", "yawDeg": 30, "pitchDeg": -12, "distanceM": 40 },
+          "resolution": { "width": 3840, "height": 2160 },
+          "preset": "capture",
+          "seed": 42
+        }
+      ]
+    }
+  ]
+}
