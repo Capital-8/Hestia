@@ -46,6 +46,14 @@ pub const CANCEL_STOP_SUBMIT_MS: u64 = 100;
 pub const CANCEL_CONFIRM_MS: u64 = 500;
 // spec: SCHEMAS §2.1/§6 — `deadlineMs` default do job.
 pub const JOB_DEADLINE_DEFAULT_MS: u64 = 300_000;
+// spec: BENCHMARK §5.3 — 5 warm-ups descartados antes dos runs medidos.
+pub const BENCH_WARMUP_FRAMES: u32 = 5;
+// spec: BENCHMARK §5.3 — 10 runs medidos (mediana/p95, nunca o melhor run).
+pub const BENCH_RUNS: u32 = 10;
+// spec: BENCHMARK §1.4 — resolução do comparativo e da prévia 1080p.
+pub const BENCH_DEFAULT_WIDTH: u32 = 1920;
+// spec: BENCHMARK §1.4 — resolução do comparativo e da prévia 1080p.
+pub const BENCH_DEFAULT_HEIGHT: u32 = 1080;
 
 #[cfg(test)]
 mod tests {

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use crate::auth::LOCK_SECONDS;
 use crate::log::{Level, Logger};
+use crate::params::{BENCH_DEFAULT_HEIGHT, BENCH_DEFAULT_WIDTH};
 use crate::security::DEFAULT_ORIGINS;
 
 /// Intervalo de checagem do processo pai.
@@ -39,6 +40,8 @@ pub struct Args {
     pub headless: bool,
     pub bench: bool,
     pub scene_file: Option<PathBuf>,
+    pub bench_width: u32,
+    pub bench_height: u32,
     pub max_frame_mb: u64,
 }
 
@@ -60,6 +63,8 @@ impl Default for Args {
             headless: false,
             bench: false,
             scene_file: None,
+            bench_width: BENCH_DEFAULT_WIDTH,
+            bench_height: BENCH_DEFAULT_HEIGHT,
             max_frame_mb: DEFAULT_MAX_FRAME_MB,
         }
     }
@@ -91,6 +96,7 @@ pub fn usage() -> String {
         "  --headless            sem prévia; só jobs/benchmark",
         "  --bench               modo benchmark (implica headless)",
         "  --scene-file PATH     cena procedural/JSON para benchmark headless",
+        "  --bench-size LxA      resolução do benchmark (padrão 1920x1080)",
         "  --max-frame-mb N      limite de quadro do WebSocket (padrão 64)",
         "  --token-file PATH     token de pareamento (padrão: config do usuário)",
         "  --require-token       exige pareamento (padrão)",
@@ -140,6 +146,11 @@ where
                 a.headless = true;
             }
             "--scene-file" => a.scene_file = Some(value("--scene-file")?.into()),
+            "--bench-size" => {
+                let (width, height) = parse_bench_size(&value("--bench-size")?)?;
+                a.bench_width = width;
+                a.bench_height = height;
+            }
             "--max-frame-mb" => {
                 let mb: u64 = value("--max-frame-mb")?.parse().map_err(|_| "--max-frame-mb precisa de um número")?;
                 if mb == 0 {
@@ -157,6 +168,20 @@ where
 /// Parse de `std::env::args()`.
 pub fn parse_env() -> Result<ParseOutcome, String> {
     parse(std::env::args().skip(1))
+}
+
+/// `--bench-size LxA`: ambos os lados positivos (ex.: `1920x1080`).
+pub fn parse_bench_size(value: &str) -> Result<(u32, u32), String> {
+    let (width, height) = value
+        .split_once(['x', 'X'])
+        .ok_or_else(|| format!("--bench-size {value:?}: esperado LxA (ex.: 1920x1080)"))?;
+    let parse = |lado: &str, nome: &str| {
+        lado.parse::<u32>()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| format!("--bench-size {value:?}: {nome} precisa ser inteiro positivo"))
+    };
+    Ok((parse(width, "largura")?, parse(height, "altura")?))
 }
 
 /// Sinal de encerramento compartilhado entre o laço do host, o vigia do pai e o stdin.
@@ -282,6 +307,8 @@ mod tests {
             "--bench",
             "--scene-file",
             "/tmp/cena.json",
+            "--bench-size",
+            "1280x720",
             "--max-frame-mb",
             "16",
             "--no-require-token",
@@ -295,6 +322,7 @@ mod tests {
         assert_eq!(a.log_level, Level::Debug);
         assert!(a.headless && a.bench, "--bench implica headless");
         assert_eq!(a.scene_file, Some(PathBuf::from("/tmp/cena.json")));
+        assert_eq!((a.bench_width, a.bench_height), (1280, 720));
         assert_eq!(a.max_frame_mb, 16);
         assert!(!a.require_token);
         assert!(a.allow_no_origin);
@@ -308,6 +336,11 @@ mod tests {
         assert!(parse(["--parent-pid".to_owned(), "0".to_owned()]).is_err());
         assert!(parse(["--max-frame-mb".to_owned(), "0".to_owned()]).is_err());
         assert!(parse(["--log-level".to_owned(), "barulhento".to_owned()]).is_err());
+        assert!(parse(["--bench-size".to_owned(), "1920".to_owned()]).is_err());
+        assert!(parse(["--bench-size".to_owned(), "0x1080".to_owned()]).is_err());
+        assert!(parse(["--bench-size".to_owned(), "axb".to_owned()]).is_err());
+        assert_eq!(parse_bench_size("1920x1080").unwrap(), (1920, 1080));
+        assert_eq!(parse_bench_size("640X480").unwrap(), (640, 480));
         assert!(parse(["--atalho-futuro".to_owned()]).is_err());
         assert!(matches!(parse(["-h".to_owned()]).unwrap(), ParseOutcome::Help));
         assert!(!usage().contains("--preview-shm"), "o nome do shm vem por HESTIA_PREVIEW_SHM");

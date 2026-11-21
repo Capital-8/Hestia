@@ -14,16 +14,23 @@ node tests/render/benchmark/harness.mjs
 node tests/render/benchmark/harness.mjs --scene REF-praca-v1
 node tests/render/benchmark/harness.mjs --out tests/render/out/benchmark
 
-# 3. Medição real (F1.18b): ainda pendente, sai com código 2
+# 3. Medição real (F1.18b): sidecar headless, 5 warm-ups + 10 runs por cena/shot
 node tests/render/benchmark/harness.mjs --measure
+node tests/render/benchmark/harness.mjs --measure --bin crates/render/target/release/hestia-renderer
+node tests/render/benchmark/harness.mjs --measure --scene REF-praca-v1 --shot S1-frontal
+node tests/render/benchmark/harness.mjs --measure --baseline   # + baselines/<gpu>.json
 
-# 4. Contratos do render (schemas/fixtures)
+# 4. Testes do harness (exit codes, relatório) — sem GPU
+node --test tests/render/benchmark/harness.test.mjs
+
+# 5. Contratos do render (schemas/fixtures)
 node scripts/check-render-contracts.mjs --strict
 ```
 
-Códigos de saída do harness: `0` = validação ok (dry-run); `1` = cena/shots inválidos (cena
-corrompida, hash errado, `meshCount`/`caseId`/resolução divergentes, câmera fora dos bounds etc.);
-`2` = `--measure` ainda não implementado (F1.18b).
+Códigos de saída do harness: `0` = validação ok (dry-run) ou medição dentro do orçamento;
+`1` = cena/shots inválidos, sidecar ausente/falhou, `bench.result` inválido ou orçamento de
+preview 1080p estourado (p95 ≤ 33,3 ms e ≥ 30 fps, lidos de `budgets.json`); `2` = uso
+incorreto de `--shot`.
 
 ## Entradas versionadas
 
@@ -33,8 +40,10 @@ corrompida, hash errado, `meshCount`/`caseId`/resolução divergentes, câmera f
   `<cena>@<sceneVersion>/<shot>`.
 - `reference/CHANGELOG.md` — histórico de versões, hashes e re-capturas.
 - `benchmark/budgets.json` — fonte única dos números de orçamento (§5.1/§5.4).
+- `benchmark/baselines/<gpu>.json` — baseline 1080p por GPU (gravada por `--measure --baseline`).
 
-Saídas (`tests/render/out/`) são artefatos de run e **não** entram no git (§6). Nada de asset do
+Saídas (`tests/render/out/`) são artefatos de run e **não** entram no git (§6): medição grava
+`run-<gpu>-<cena>-<shot>.json` (bruto + ambiente) e `report.md` (mediana/p95/fps × `budgets.json`). Nada de asset do
 Enscape nesta pasta (§0, Anexo B).
 
 ## O que o dry-run confere (F1.18a)

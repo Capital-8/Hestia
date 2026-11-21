@@ -14,7 +14,7 @@ use render_service::host::{event, init_preview, limits_for, Host, PREVIEW_SHM_EN
 use render_service::lifecycle::{self, Args, ParseOutcome, Shutdown};
 use render_service::log::Logger;
 use render_service::security::bind_addr;
-use render_service::{auth, AuthMode};
+use render_service::{auth, bench, AuthMode};
 use serde_json::json;
 
 fn main() {
@@ -34,10 +34,11 @@ fn run() -> i32 {
         }
     };
 
-    let logger = open_logger(&args);
     if args.bench {
-        logger.info("lifecycle", "modo benchmark (headless)");
+        return run_bench(&args);
     }
+
+    let logger = open_logger(&args);
     if let Some(scene) = &args.scene_file {
         match std::fs::metadata(scene) {
             Ok(meta) => logger.info("lifecycle", &format!("--scene-file {scene:?}: {} bytes (carga de cena é da F1.18)", meta.len())),
@@ -127,6 +128,24 @@ fn run() -> i32 {
         let _ = std::fs::remove_file(path);
     }
     code
+}
+
+/// `--bench`: mede a cena e devolve `0` (ok) ou `1` (sem GPU/cena inválida). Não faz protocolo.
+fn run_bench(args: &Args) -> i32 {
+    let Some(scene) = args.scene_file.as_deref() else {
+        eprintln!("erro: --bench exige --scene-file PATH (cena scene.snapshot, ex.: tests/render/reference/scenes/REF-praca-v1.json)");
+        return 2;
+    };
+    match bench::run(scene, args.bench_width, args.bench_height) {
+        Ok(result) => {
+            event(result.to_json());
+            0
+        }
+        Err(error) => {
+            eprintln!("erro: benchmark: {error}");
+            1
+        }
+    }
 }
 
 /// Abre o log JSONL; sem permissão, cai para um logger desligado (o serviço não morre por log).

@@ -25,6 +25,8 @@ pub mod state;
 #[cfg(feature = "native")]
 pub mod auth;
 #[cfg(feature = "native")]
+pub mod bench;
+#[cfg(feature = "native")]
 pub mod host;
 #[cfg(feature = "native")]
 pub mod job;

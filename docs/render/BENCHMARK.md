@@ -426,6 +426,31 @@ portão; imagem sem número também não.
 `slots`/`stride` só se aplicam ao canal `shm` (3 e `ceil(w×4/256)×256`); `previewScale` é a escala do
 canvas (`0.5…1.0`) e `vramPeakMb` é `0`/`n/a` quando a sonda não tem GPU (frames sintéticos).
 
+#### 5.5.1 Medição F1.18b — 2026-11-21 (referência local)
+
+Comando: `node tests/render/benchmark/harness.mjs --measure --baseline`. Baseline completa em
+`tests/render/benchmark/baselines/amd-radeon-rx-580-2048sp-radv-polaris10.json`.
+
+**Ambiente:** AMD Radeon RX 580 2048SP (RADV POLARIS10), Vulkan, driver radv / Mesa 26.0.8,
+Linux 7.0.0-43, Xeon E5-2650 v4, `gitRev bb93dab7`, binário release de `crates/render`.
+Warm-ups 5 + 10 runs; `settings` = padrão do `render-core` (os passes de PBR/sombra ainda são F2).
+
+| Shot | Resolução | Mediana | p95 | fps | Orçamento |
+|---|---|---:|---:|---:|---|
+| REF-praca-v1/S1-frontal | 1920×1080 | 7,88 ms | 9,04 ms | 126,9 | ok |
+| REF-praca-v1/S2-baixa | 1920×1080 | 7,92 ms | 9,19 ms | 126,2 | ok |
+| REF-praca-v1/S3-alto | 1920×1080 | 5,17 ms | 5,56 ms | 193,5 | ok |
+| REF-praca-v1/S4-sol-contra | 1920×1080 | 6,58 ms | 7,38 ms | 151,9 | ok |
+| REF-praca-v1/S5-interior | 1920×1080 | 6,02 ms | 6,73 ms | 166,1 | ok |
+| REF-praca-heavy/S6-ampla | 1920×1080 | 8,58 ms | 9,69 ms | 116,6 | ok |
+| REF-praca-heavy/S7-proxima | 1920×1080 | 6,14 ms | 6,53 ms | 163,0 | ok |
+| REF-praca-heavy/S8-hero | 3840×2160 | 30,12 ms | 36,95 ms | 33,2 | n/a (fora do gate de preview) |
+
+> **Leitura:** o gate de preview é p95 ≤ 33,3 ms em 1080p; todos os shots 1080p ficam abaixo de
+> 10 ms nesta GPU. O baseline registra `loadAverage` no momento da corrida — os números não valem
+> como comparação entre máquinas sem esse campo. O preset do shot (`capture`) ainda não entra no
+> `settings` efetivo porque a F1 não tem passes sensíveis a preset; a F2 conecta o preset ao job.
+
 ---
 
 ## 6. Estrutura de pastas proposta

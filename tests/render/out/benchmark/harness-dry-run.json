@@ -13,7 +13,7 @@
     "gpu": null,
     "driver": null,
     "version": null,
-    "gitRev": null,
+    "gitRev": "bb93dab7",
     "os": "Linux 7.0.0-43-generic x64",
     "rustc": null,
     "notes": "Registro completo de ambiente (BENCHMARK §5.5) apenas em medição real; dry-run não toca em GPU."
@@ -349,10 +349,10 @@
     "warnings": []
   },
   "pendencias": [
-    "Medição real: GPU/driver/versão do renderer, warm-ups/runs, mediana e p95 por shot (F1.18b).",
+    "Medição real: `node tests/render/benchmark/harness.mjs --measure --baseline` roda o sidecar headless e grava run-*.json/report.md.",
     "`sceneHash` real (HSC1/SHA-256) gravado nas duas cenas e já conferido no dry-run contra o manifesto recomputado; hashes HSM1/HSC1 batem com render-core (§1.3 do parecer).",
     "S4-sol-contra: azimuth solar exato por case (T-V1-016); 292° é aproximação do case base.",
-    "Baselines por GPU em tests/render/benchmark/baselines/ (F1.18b).",
+    "Baselines por GPU em tests/render/benchmark/baselines/ (gravadas por `--measure --baseline`).",
     "Estender tests/e2e/perf-browser.mjs e criar o script npm (F1.19; não faz parte da F1.18a)."
   ]
 }
