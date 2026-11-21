@@ -352,15 +352,17 @@ São três asserções de fio que fecham o item.
 As cinco correções pedidas estão no código, não apenas no relatório: B1 tem `rebase` no `begin_connection` e duas
 provas (in-process e fio com janela de 700 ms); M1 liga `begin_job`/`finish_job` ao laço e o teste de fio exercita
 `accepted`/`busy`/buffer/`cancel`; M2 tem dono único e o override sobrevive a snapshot; M3 aceita `pending`; e os
-baixos L1/L2 foram corrigidos com teste. Os gates fecharam verdes às 12:52 (247/0/2, `fmt` 0, `clippy -D
-warnings` 0) e os quatro alvos seguem verdes no texto final (12:55); o workspace só voltou a ficar vermelho
-por `state.rs`/`sidecar.rs`/`auth.rs` de F1.4/F1.6 depois das 12:54.
+baixos L1/L2 foram corrigidos com teste. Os gates fecharam verdes às 12:52 (247/0/2; `fmt` e
+`clippy -D warnings` em 0) e os quatro alvos seguem verdes no texto final (12:55); o workspace só voltou a ficar
+vermelho por `state.rs`/`sidecar.rs`/`auth.rs` de F1.4/F1.6 depois das 12:54.
 
 O que impede o “aprovado” é o **A1-RR**: um job ativo sobrevive à queda do socket e prende a sessão em `busy`,
 com o snapshot do resume recusado — reproduzido por sonda. Como o job é placeholder declarado (`DV-F17-02`) e a
 F1.11 é a dona do ciclo de vida, isso não reabre o aceite da F1.7, mas precisa de correção (ou registro explícito
-com esse caso) antes da F1.11. A1 (settings) fica aceito como regra + desvio para F1.8, e L6–L9 são acabamento.
+com esse caso) antes da F1.11. O A1 original (settings) fica aceito como regra + desvio para F1.8, e L6–L9 são
+acabamento.
 
 **Condições para o “aprovado”:** (1) encerrar/abortar o job em `End::Closed` (ou em `begin_connection` com job
 ativo) e testar pelo fio; (2) `re` no `job.accepted`; (3) host envia `overrides.state`/`set` no connect (ou remover
-`snapshot.overrides` do contrato); (4) três asserções para L3/L4; (5) reexecutar §7.1 no snapshot final.
+`snapshot.overrides` do contrato); (4) três asserções para L3/L4; (5) reexecutar §7.1 quando F1.4/F1.6
+assentarem, para o workspace voltar a 247/0/2.

@@ -1,5 +1,9 @@
 # Parecer independente — F1.8 (supervisor TS, token no Tauri e ciclo de vida do sidecar)
 
+> **Re-revisão 2026-11-21:** ver **§7** ao final. B1, A1, M1, M2 e M3 foram corrigidos e verificados no
+> código; restam apenas ressalvas baixas (testes e itens L1–L9). **Veredito final: APROVADO COM RESSALVAS.**
+> As seções §1–§6 preservam o parecer original da primeira rodada.
+
 - **Repositório:** `/run/media/dennylson/HD_1TB/Projetos/GitHub/Hestia`, branch declarada
   `feat/render-enscape-like` (lida só de `.git/HEAD`; **não há `git` no `PATH`** deste ambiente, então não foi
   possível provar a branch, diffar contra a base nem garantir por `git status` que specs/fixtures estão intocadas).

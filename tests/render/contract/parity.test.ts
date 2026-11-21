@@ -408,6 +408,11 @@ describe('B3 — settingsHash é conferido contra o canônico', () => {
     const zero = stillDoneFrame((v) => (v.settingsHash = ZERO_HASH));
     expect(codeOf(zero)).toBe('bad_request');
     expect(ORACLE.fixtures['still.done.json']!.reencoded.settingsHash).not.toBe(ZERO_HASH);
+    // Com o hash pinado do job, um `done` divergente é recusado.
+    const pinned = `blake3:${'a'.repeat(64)}`;
+    const done = stillDoneFrame((v) => (v.settingsHash = pinned));
+    expect(decodeRenderFrame(done, 'desktop', pinned).ok).toBe(true);
+    expect(decodeRenderFrame(done, 'desktop', `blake3:${'b'.repeat(64)}`).ok).toBe(false);
   });
 });
 
