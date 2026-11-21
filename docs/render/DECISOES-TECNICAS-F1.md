@@ -564,6 +564,132 @@ com o preview. B é estudo de v2, não tarefa.
 
 ---
 
-<!-- F0.30:CONTINUA -->
+## 4. Entradas para o gate
+
+### 4.1 Texto pronto para o dono ratificar
+
+> **Ratificação `D-WEB-BUDGETS` = B.** O alvo web tem orçamento **próprio**, medido separadamente
+> (`BENCHMARK §5.1`, nota web), normalizado por pixels: canvas de prévia 1920×1080, escala interna adaptativa em
+> `[0,5; 1,0]`, **gate ≥30 fps com escala ≥0,67** e p95 ≤33,3 ms; alvo 60 fps a 1,0. Still e sync têm **teto de 2×
+> o pior caso desktop** (still 4K ≤120 s alvo; duro = `deadlineMs`), still até 4096 px/32 MP. Memória autoimposta
+> (≤256 MiB alvo / ≤384 MiB gate de working set; ≤600 MiB de aba), porque o WebGPU não informa VRAM. Quando estoura:
+> escala → `maxFps=30` → preset `draft` → erro claro; **nunca** WebGL2/CPU. Critério: `§1.7` (F1-W1…W6).
+>
+> **Ratificação `D-TEXTURA-WEB` = A na v1.** Textura web é **RGBA8 + mips** (`rgba8unorm-srgb` em cor,
+> `rgba8unorm` em linear/normal), PNG/JPEG, decode no worker, cache por `texture.id + hash` em memória; **sem**
+> KTX2/BC/ASTC/ETC2 e **sem** OPFS na v1. Limite efetivo = `min(teto do preset, 4096, maxTextureDimension2D)`,
+> anunciado no `hello`; textura acima do efetivo sofre **downscale anunciado** (web) e é registrada em `stats`;
+> desktop acima de 8192 continua `asset_too_large`. KTX2/Basis + OPFS são v2.1/v2.4, com gatilho objetivo medido
+> (working set >256 MiB, decode >25 % do TTF, >200 texturas, ou mobile na v1). Critério: `§2.7` (F1-T1…T7).
+>
+> **Ratificação `D-SHM-IPC` = A.** Shared memory transporta **só frames de prévia** no desktop; cena, câmera,
+> settings, jobs e logs continuam no WebSocket. Ring de 3 slots e cabeçalho do `ARQUITETURA §3.8`, com nome por
+> env (nunca `argv`), `0600`/DACL dono, `stride` múltiplo de 256, seqlock e *latest-wins*. Fallback WS anunciado no
+> `welcome` (`preview: "shm"|"ws"|"none"`), com gatilhos explícitos. A decisão **se mantém medida**: fica SHM se
+> p95 de entrega ≤0,75× o do WS e CPU ≤0,25 core; senão reverte para WS. Critério: `§3.6` (F1-S1…S8).
+
+### 4.2 O que a ratificação autoriza (e o que não autoriza)
+
+| ID | Autoriza | **Não** autoriza |
+|---|---|---|
+| `D-WEB-BUDGETS` | medir e gatear o web com a régua de `§1.4`; UI mostrar escala adaptativa; preset cair para `draft` | mudar `BENCHMARK §5.1` desktop; prometer 60 fps no web; trocar WebGPU por WebGL2/CPU |
+| `D-TEXTURA-WEB` | aceitar PNG/JPEG, decodificar em RGBA8, downscalar acima do efetivo com registro | aceitar `image/ktx2` na v1; alterar `hash`/`mime` do contrato; criar cache OPFS na v1 |
+| `D-SHM-IPC` | criar segmento, mapear, publicar prévia, reverter para WS | transportar cena/pixels de still pelo SHM; mudar mensagens do protocolo 1.2; abrir segmento fora do padrão |
+
+### 4.3 Diff proposto em `DECISOES-F0.md` (não aplicado nesta task)
+
+Como a F0.28 é dona da propagação em `DECISOES`, o diff abaixo é **entrada**, não edição:
+
+| Onde | Hoje | Proposta |
+|---|---|---|
+| `DECISOES-F0 §1`, l. 37 (`D-TEXTURA-WEB`) | status `ADIADA (F1)`; critério "teste de textura web" | status **`FECHADA (v1 = RGBA8; KTX2 v2.1)`**; critério **`DECISOES-TECNICAS-F1 §2.7` (F1-T1…T7)** |
+| `DECISOES-F0 §3`, l. 108 (`D-SHM-IPC`) | `F1 (protótipo)`; sem critério | **`FECHADA (ratificar)`**; dono ARQ; critério **`§3.6` (F1-S1…S8)**; regra de reversão em `§3.4` |
+| `DECISOES-F0 §3`, l. 110 (`D-WEB-BUDGETS`) | `F1`; "orçamentos web" | **`FECHADA (ratificar)`**; dono RENDER; critério **`§1.7` (F1-W1…W6)** |
+| `REVISAO-FINAL-F0 §4` e `§5.4` | três decisões "sem critério"; web still bloqueado | remover as três da lista de bloqueio **após** a ratificação; `§5.4` passa a apontar `DECISOES-TECNICAS-F1 §1.7/§2.7` |
+
+> Enquanto o diff não for aplicado, este documento é a **fonte do critério**; o `DECISOES-F0` continua sendo o
+> registro único de status.
+
+### 4.4 Entradas propostas para `BENCHMARK.md` (F0.28 aplica)
+
+1. **`§5.1`**: acrescentar a tabela web de `§1.4` (ou uma nota remetendo a ela), mantendo a regra "medido separado,
+   não substitui desktop" que já está na nota atual.
+2. **`§5.5`**: estender o registro com `browser`, `browserVersion`, `adapterVendor`, `adapterFeatures[]`,
+   `devicePixelRatio`, `canvasCss`, `effectiveScale`, `effectivePreset`, `transport` (`shm|ws`).
+3. **`§7` (F1)**: acrescentar `F1-W1…W6` (`§1.7`) e `F1-S1…S8` (`§3.6`); marcar que números `[?]` **não** entram no
+   gate antes da medição.
+4. **`§6`**: `tests/render/benchmark/baselines/` passa a aceitar `<browser>-<adapter>.json` além das baselines de
+   desktop.
+5. **`§9`**: checklist de F1 ganha "web: F1-W1/W3 medidos no adaptador de referência; F1-W4 verde".
+6. **`§7` (F4)**: caso de textura (`F4-TX`) apontando para `D-ASSETS-STREAMING`/`SPEC-ASSETS §7.8`.
+
+### 4.5 Entradas propostas para `PROTOCOLO`/`SCHEMAS` (aditivas; dono aplica)
+
+| Item | Proposta | Por quê é aditivo |
+|---|---|---|
+| `stats` de prévia | `previewScale`, `effectivePreset`, `texture_bytes`, `texture_uploads`, `preview_tearing`, `preview_fallback`, `textures.downscaled[]` | `stats` é diagnóstico e campo novo é ignorado por quem não conhece (`PROTOCOLO §9.1`, l. 737) |
+| Aviso de downscale por job | **não** criar campo agora; se o produto exigir, `done.warnings[]` é aditivo e fica com o dono do `SCHEMAS` | evita inventar forma de dados nesta task |
+| `settings.quality.previewScale` | **não** criar; a escala efetiva é do backend e a UI já tem `previewScale` de sessão (`UI §7.11`) | mudança de `SCHEMAS` não é escopo da F0.30 |
+| Mensagem nova de SHM | **nenhuma**; o attach é o primeiro frame e o canal de supervisão já existe (`ARQUITETURA §3.3`) | protocolo 1.2 fica intacto |
+
+---
+
+## 5. Lacunas `[?]` que dependem de medição real
+
+Nenhuma linha abaixo pode virar gate antes de medida e ratificada; enquanto isso, o gate usa apenas os critérios
+relativos/contratuais das §1.7, §2.7 e §3.6.
+
+| ID | Lacuna | Por que depende de medição | Como medir | Dono |
+|---|---|---|---|---|
+| `L-W1` | Qual é o **adaptador web de referência** (e o navegador) | não há número de GPU web no projeto; a régua precisa de sujeito | primeira execução de F1-W1; nomear `web-ref-1` em `baselines/` | RENDER |
+| `L-W2` | Headroom real de 1080p60 no web | depende de driver/browser; o alvo 60 é aspiração | F1-W1 a 1,0 de escala, 10 runs | RENDER |
+| `L-W3` | Tempo de still 4K web (alvo 120 s) | `wasm32` + thread única + encode PNG no browser | F1-W4, 3 resoluções | RENDER |
+| `L-W4` | Memória de aba confiável | `measureUserAgentSpecificMemory` é ruidoso e não universal | comparar com CDP; 5 runs | RENDER |
+| `L-W5` | Custo de decode/mips/upload por textura (1K/2K/4K) | nenhum número no repositório | worker bench; F4-TX | RENDER |
+| `L-W6` | Matriz de features do adaptador (`texture-compression-bc/astc/etc2`, `maxTextureDimension2D`, `maxAnisotropy`) | varia por SO/navegador/GPU; decide se C/B é viável | `adapter.features()`/`limits` em Chrome/Edge/Firefox; planilha no relatório | ARQ |
+| `L-W7` | Se `maxTextureDimension2D < 4096` aparece em algum alvo real | só a matriz responde | idem L-W6 | ARQ |
+| `L-S1` | Ganho real SHM × WS (p95 de entrega, CPU, MB/s) | é a própria regra de manutenção da decisão | F1-S2 | ARQ |
+| `L-S2` | Custo do readback+cópias a 1080p e 1440p | `ARQUITETURA §6.3` só descreve, não mede | F1-S2/S8; 1080p e 1440p | ARQ |
+| `L-S3` | Comportamento do named mapping no Windows (ACL/antivírus) | não há Windows neste ambiente | spike no Win, cedo | ARQ |
+| `L-S4` | Latência adicionada de 8 ms (10 % de 80 ms) é atingível | derivada de orçamento, não medida | F1-S8 | ARQ |
+| `L-C1` | Se `previewScale` precisa ir para `settings` | é decisão de produto/forma de dados | discutir com o dono do `SCHEMAS` após F1-W5 | UI/ARQ |
+| `L-C2` | Se o aviso de downscale precisa de `done.warnings[]` | depende de UX e de auditoria de still | F1-T2 + revisão de UI | UI/ARQ |
+| `L-C3` | Status do WebGPU no Safari como alvo | fora do conjunto testado hoje | smoke manual quando houver build | ARQ |
+
+---
+
+## 6. Rastreabilidade e pronto
+
+### 6.1 Quem consome este documento
+
+| Consumidor | O que usa | Seção |
+|---|---|---|
+| `BENCHMARK §5.1/§5.5/§6/§7/§9` | tabela web, registro de ambiente, baselines, casos F1-W/F1-S | §1.4, §1.6, §3.6, §4.4 |
+| `ARQUITETURA §4.3/§4.4/§6.4/§10` | régua web, política de textura, regra de manter/reverter SHM | §1, §2, §3.4 |
+| `CONTRATO §3.5/§4.3/§7.1` | downscale anunciado vs `asset_too_large`, cache por hash, limite efetivo | §2.5, §2.6 |
+| `PROTOCOLO §2.1/§2.2/§9.1` | `limits.maxTextureDim` efetivo, `preview` anunciado, `stats` aditivo | §1.5, §2.5, §3.5, §4.5 |
+| `SPEC-ASSETS §6.3/§7.3/§7.8` | v1 RGBA8, mips no upload, gatilho KTX2/OPFS | §2.3, §2.6 |
+| `UI §7.11` | escala de prévia, aviso de qualidade adaptativa/downscale | §1.5, §2.5 |
+| `FLUXO §3` | prévia pausada em job, canal `shm\|ws\|none` | §3.2, §3.5 |
+| `REVISAO-FINAL-F0 §4/§5.4` | fecha as três decisões sem critério | §4.1, §4.3 |
+
+### 6.2 Critério de pronto deste documento
+
+- [x] Cada uma das três decisões tem contexto, opções A/B/C, recomendação, custo/risco, dono, fase e critério
+      **testável** com ID.
+- [x] Todo número tem fonte (`BENCHMARK §…`, `ARQUITETURA §…`, `CONTRATO §…`, `SCHEMAS §…`) ou conta explícita
+      marcada **[D]**; o que não tem, está em **[?]** (§5).
+- [x] Nenhuma forma de dados canônica foi redefinida; `SCHEMAS`, presets e `CONTRATO` são citados, não alterados.
+- [x] Existe texto de ratificação (§4.1) e diff proposto, sem aplicar (§4.3).
+- [x] Existe lista de lacunas que dependem de medição real (§5), sem transformá-las em gate prematuro.
+- [ ] **Ratificação do dono** (§4.1) — pendente por definição.
+- [ ] **Aplicação do diff** em `DECISOES-F0` e das entradas em `BENCHMARK` — dono/F0.28, fora desta task.
+
+### 6.3 O que este documento **não** fecha
+
+`D-FPS`, `D-CORES-STATUS`, `D-AJUDA` (UI, F1), `D-ESCOPO-TERRENO` e `D-APROVACAO-SPECS` (dono), `D-ASSETS-STREAMING`
+(F0.24) e a integração de câmera/lente no `SCHEMAS` (F4). Continuam exatamente como estão em `DECISOES-F0` e
+`REVISAO-FINAL-F0 §4`.
+
 
 
