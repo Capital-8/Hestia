@@ -9,6 +9,10 @@
   provar a branch, diffar contra a base nem garantir “specs intocadas”; a revisão foi feita por leitura, execução dos
   gates e oráculos independentes. **Nenhum código ou spec foi editado e nenhum commit foi feito**; este arquivo é a
   única escrita.
+- **Concorrência:** F1.4 estava editando `render-core` em paralelo durante esta revisão. `src/delta.rs` (269 linhas)
+  e o `pub mod delta` de `lib.rs` apareceram às 11:28/11:29, **depois** do início da leitura; o parecer cobre os
+  arquivos de F1.3 (mtimes 11:07–11:22) e apenas registra que `apply_delta_atomic` existe. O build testado às 11:33
+  já incluía `delta.rs` (por isso 10 testes unitários, não 9).
 - **Veredito:** **REPROVADO** (1 bloqueante de matemática de câmera, 2 altos, 7 médios).
 
 ## 1. Evidência executada
@@ -78,9 +82,10 @@ primeiro `/` (e não for unidade Windows tratada como caminho), recusar; manter 
 
 **M3. `entity.materialIds` com material inexistente não é recusado.**
 `validate.rs:512-558` passa `material_ids` a `validate_mesh` só para checar `groups[].materialId`; não valida a
-lista da entidade. Sondado: `materialIds = ["m_inexistente"]` (sem grupo, sem material na coleção) passa.
-`CONTRATO-CENA §3.4` é explícito: “Material referenciado por grupo/entidade e ausente na coleção é
-`invalid_scene`”. Correção: checar cada `entity.material_ids` contra o conjunto de materiais.
+lista da entidade. O novo caminho de F1.4 repete o recorte (`delta.rs:143-156` só olha `mesh.groups`). Sondado:
+`materialIds = ["m_inexistente"]` (sem grupo, sem material na coleção) passa. `CONTRATO-CENA §3.4` é explícito:
+“Material referenciado por grupo/entidade e ausente na coleção é `invalid_scene`”. Correção: checar cada
+`entity.material_ids` contra o conjunto de materiais (snapshot e delta).
 
 **M4. Manifesto `HSC1` é delimitado por `\n` sem escape — colisão de `sceneHash` por `\n` em `id`/`kind`.**
 `hash.rs:257-307` escreve `id`, `kind`, `levelId` e `materialIds` crus, um por linha; `validate.rs:514-521` só
@@ -164,9 +169,10 @@ bits (`0x3f860a92`, conferido). É o L2 já apontado no parecer F1.1/F1.16 e nã
 `mesh.hash-conhecido.json` e `blob.60bytes.json`; `tests/hash.rs` usa um triângulo inline e um blob construído.
 O oráculo do hash existe (verifiquei), mas o artefato versionável que F1.5 vai consumir não.
 
-**L12. `SceneMirror` trata `entity.add` sobre id existente como `update`.** `scene.rs:907-909` insere sem checar;
-`§4.1` diz “id novo; substituir é erro”. `validate_delta` não tem estado, então ninguém recusa. Correção: o
-espelho devolver `false`/issue quando `add` já existe (ou o chamador checar antes).
+**L12. `SceneMirror::apply_delta` (público) trata `entity.add` sobre id existente como `update`.** `scene.rs:907-909`
+insere sem checar; `§4.1` diz “id novo; substituir é erro”. O `apply_delta_atomic` de F1.4 (`delta.rs:110-119`) já
+recusa no caminho novo, mas o método antigo continua público e silencioso. Correção: ou torná-lo privado/`pub(crate)`
+e deixar só o atômico, ou devolver issue quando `add` já existe.
 
 **L13. `depth_reconstruction` ignora o tipo de projeção.** `camera.rs:184-188` devolve `(-b,-a)` também para
 ortho, mas a forma `a/(d−b)` só vale para perspectiva; `view_z_from_ndc` faz o caso ortho separado
