@@ -1,0 +1,44 @@
+{
+  "$comment": "Prova de dente de T-V1-057: settings que a projeção antiga emitia (capture em atmosphere/shadows e denoise true). É para FALHAR contra render-settings.schema.json.",
+  "version": 1,
+  "atmosphere": {
+    "timeOfDay": 14.0,
+    "date": "2026-03-21",
+    "timeZone": -3,
+    "latitude": -23.55,
+    "longitude": -46.63,
+    "trueNorthOffset": 0,
+    "sun": { "intensity": 1.0, "moonIntensity": 1.0, "moonSize": 1.0, "starBrightness": 1.0 },
+    "clouds": {
+      "density": 0.4, "variety": 0.5, "cirrus": 0.3, "contrails": 0,
+      "baseHeight": 1200, "thickness": 800, "offsetX": 0, "offsetZ": 0
+    },
+    "wind": { "strength": 0.3, "direction": 0 },
+    "fog": { "density": 0, "height": 50, "steps": 0 },
+    "sky": {
+      "mode": "cubemap",
+      "updateInterval": 0.1,
+      "horizonPlate": "off",
+      "horizonRotation": 0,
+      "skybox": { "file": null, "rotation": 0, "brightness": 1.0, "sunFromBrightest": true }
+    },
+    "exposure": { "auto": true, "target": 0.18, "ev": 0, "adaptationSpeed": 2.0 },
+    "grade": {
+      "autoContrast": false, "saturation": 1.0,
+      "colorTemperature": 6500, "colorTemperatureStrength": 0,
+      "vignette": 0, "bloom": 0.1, "lensFlare": 0.1, "chromaticAberration": 0
+    }
+  },
+  "quality": {
+    "preview": "balanced",
+    "atmosphere": "capture",
+    "shadows": "capture",
+    "textures": "auto",
+    "capture": "capture",
+    "denoise": true,
+    "temporalAA": true,
+    "maxFps": 60
+  },
+  "shadows": { "enabled": true, "quality": "capture", "sharpness": 0.5, "cloudShadow": true },
+  "ground": { "mode": "project", "color": "#9d9c96", "roughness": 0.95 }
+}

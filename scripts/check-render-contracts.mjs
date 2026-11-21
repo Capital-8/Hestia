@@ -625,8 +625,13 @@ const INSTANCE_PAIRS = [
   ['tests/render/benchmark/budgets.json', 'docs/render/schemas/budgets.schema.json'],
 ];
 
-const REQUEST_FIXTURES = ['docs/render/fixtures/still.request.json', 'tests/render/fixtures/still-request.json'];
-const DONE_FIXTURES = ['docs/render/fixtures/still.done.json'];
+// Prova de dente (T-V1-057/T-R19): estas instâncias têm de ser **recusadas** pelo schema. Se alguma
+// validar, o gate falha — é o que impede um validador permissivo de passar despercebido.
+const INVALID_INSTANCE_PAIRS = [
+  ['tests/render/contract/invalid/render-settings.invalid-quality.json', 'docs/render/schemas/render-settings.schema.json'],
+];
+
+const REQUEST_FIXTURES = ['docs/render/fixtures/still.request.json', 'tests/render/fixtures/still-request.json'];const DONE_FIXTURES = ['docs/render/fixtures/still.done.json'];
 // SCHEMAS §2.1: `t`, `seq`, `jobId`, `sceneRevision`, `camera`, `settings`, `output` (+ pins opcionais).
 const REQUEST_REQUIRED_CANON = ['t', 'seq', 'jobId', 'sceneRevision', 'camera', 'settings', 'output'];
 const DONE_OUTPUT_ITEM_REQUIRED = ['kind', 'format', 'width', 'height', 'bytes', 'hash'];
@@ -837,6 +842,34 @@ function checkSchemasAndFixtures() {
       error(check, `${fixture} não valida contra ${schema}: ${head}${more}`, fixture);
     } else {
       pairsOk++;
+    }
+  }
+
+  // 7.2.b Prova de dente: instância inválida precisa FALHAR de forma observável.
+  let invalidOk = 0;
+  for (const [fixture, schema] of INVALID_INSTANCE_PAIRS) {
+    if (!existsSync(abs(fixture))) {
+      pending(check, `${fixture} ainda não existe`, fixture);
+      continue;
+    }
+    if (!existsSync(abs(schema))) {
+      pending(check, `${schema} ainda não existe`, schema);
+      continue;
+    }
+    let entry;
+    let data;
+    try {
+      entry = schemaEntry(schema);
+      data = JSON.parse(readFileSync(abs(fixture), 'utf8'));
+    } catch (err) {
+      error(check, `não consegui ler ${fixture} × ${schema}: ${err.message}`, fixture);
+      continue;
+    }
+    const errs = validateInstance(entry, data);
+    if (errs.length === 0) {
+      error(check, `${fixture} deveria ser RECUSADA por ${schema} (prova de dente), mas validou`, fixture);
+    } else {
+      invalidOk++;
     }
   }
 
