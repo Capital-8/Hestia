@@ -151,8 +151,8 @@ da tabela. Essa regra é o que impede a opção B de virar opção C por omissã
 **Memória — por que 256 MiB e não "o que a GPU aguentar":** o WebGPU não informa VRAM (§1.1). O número tem que ser
 um teto de projeto, verificável por contador. 256 MiB é o teto que o Hestia já usa para geometria
 (`packages/render/src/gpu/orcamento.ts`, `SPEC-ASSETS §6.1`) e cabe no orçamento desktop de 512 MB com folga para
-alvos/passes. Estourar o teto **não** derruba a sessão: aciona o degrau de LRU/`base_mip` (SPEC-ASSETS §3.4) e o
-contador fica visível em `stats`.
+alvos/passes. Estourar o teto **não** derruba a sessão: aciona o degrau de LRU/`base_mip` (`SPEC-ASSETS §3.4/§7.6`)
+e o contador fica visível em `stats`.
 
 ### 1.5 Fallback quando estoura (degraus, nesta ordem)
 
@@ -338,9 +338,9 @@ efetivo = min(teto_do_preset, 4096, adapter.limits.maxTextureDimension2D)
 
 - O valor vai no `hello.render.limits.maxTextureDim` (campo já existente, `PROTOCOLO §2.1`) para o host validar
   **antes** de enviar.
-- `ultra`/`capture` pedem 8K (`SCHEMAS §3.2`) e no web caem para o efetivo; o preset continua `ultra`/`capture`,
-  mas o efetivo de textura é registrado em `stats` (é o "qualidade ajustada à GPU do navegador" de
-  `ARQUITETURA §4.4`).
+- `ultra`/`capture` pedem 8K (`SCHEMAS §3.2`) e no web caem para o efetivo; o preset **nominal** continua
+  `ultra`/`capture`, mas o efetivo de textura é registrado em `stats` (é o "qualidade ajustada à GPU do navegador"
+  de `ARQUITETURA §4.4`).
 
 **Textura acima do efetivo — política (assimétrica e explícita):**
 
@@ -379,13 +379,13 @@ conjunto não pode estourar F1-W2.
 
 | ID | Teste | Passa se |
 |---|---|---|
-| F1-T1 | cena web com 20 texturas 2K (cor+normal+roughness) | 20 uploads únicos; working set ≤256 MiB; **0 ms** de decode na main thread (contador); 1º frame não espera textura; TTF ≤3,0 s (F1-W2) |
-| F1-T2 | textura 8192² no projeto | web: downscale para 4096 com entrada única em `stats.textures.downscaled` e aviso; desktop: carrega 8192; 9000² → `asset_too_large` nos dois |
+| F1-T1 | cena web com **8** texturas 2K (cor+normal+roughness; 8 × 21,33 = 170,7 MiB **[D]**, cabendo alvos/buffers nos 256 MiB) | 8 uploads únicos; working set ≤256 MiB **sem** evicção; **0 ms** de decode na main thread (contador); 1º frame não espera textura; TTF ≤3,0 s (F1-W2) |
+| F1-T2 | texturas 8192² e 9000² no projeto | web: 8192² → downscale para 4096 com entrada única em `stats.textures.downscaled` e aviso; 9000² → também downscale no web (política da §2.5). Desktop: 8192² carrega; 9000² → `asset_too_large` |
 | F1-T3 | dois `texture.id` com o **mesmo** hash | `texture_uploads == 1` e `texture_cache_hits == 1` (cache por hash, `CONTRATO §4.3`) |
 | F1-T4 | textura ausente no disco | preview cai para `color`, 1 aviso por hash; still → `asset_missing` (`CONTRATO §3.5`) |
-| F1-T5 | textura NPOT 1000×700 | renderiza sem artefato; `mipLevelCount = 11` (`floor(log2(1000))+1`); sem validação de `wgpu` |
-| F1-T6 | pressão: 300 MiB de textura pedidos | sem `device.lost`; `base_mip`/LRU atuam; `stats.texture_bytes` ≤ teto; frame p95 ≤33,3 ms (F1-W1) |
-| F1-T7 | KTX2 enviado na v1 | `unsupported_feature` com detalhe (allowlist de `mime`), sem panic |
+| F1-T5 | textura NPOT 1000×700 | renderiza sem artefato; `mipLevelCount = 10` (`floor(log2(1000)) + 1`); sem validação de `wgpu` |
+| F1-T6 | pressão: 20 texturas 2K (426 MiB **[D]**) | sem `device.lost`; `base_mip`/LRU atuam até `stats.texture_bytes` ≤256 MiB; frame p95 ≤33,3 ms (F1-W1) |
+| F1-T7 | KTX2 enviado na v1 | erro de contrato com detalhe (mime fora da allowlist), sem panic; o **código exato** do erro fica com o `CONTRATO`, o teste exige rejeição determinística |
 
 F1-T1/T3/T5 rodam no worker web; F1-T2/T4 têm a metade desktop no teste de contrato (Rust) e a metade web no
 harness de F1. Nenhum teste exige imagem de referência: são contadores e erros de contrato.
@@ -404,7 +404,7 @@ harness de F1. Nenhum teste exige imagem de referência: são contadores e erros
 
 **Dono:** ARQ (contrato e limites) com RENDER na implementação do upload. **Fase:** decisão fechada na F1 (A);
 KTX2/OPFS são v2.1/v2.4 com gatilho medido. O caso de benchmark de textura é da F4 (`D-ASSETS-STREAMING`,
-`DECISOES-F0 §3`).
+`DECISOES-F0 §3.1`).
 
 ---
 
@@ -429,11 +429,11 @@ O que falta — e é o que a `REVISAO §4` cobra: **critério de aceite** (latê
 explícita de **quando SHM compensa** e **quando se reverte** para WS. A `ARQUITETURA §6.4` desenha; não fecha o
 "pronto".
 
-Conta que ancora a discussão **[D]**: 1920×1080×4 B = 7,91 MiB/frame; a 30 fps = **237 MiB/s**, a 60 fps =
-**474 MiB/s**. O teto documentado do WS é ~250 MB/s (`ARQUITETURA §6.4`) — ou seja, o WS comporta **um** preview
-1080p30 e **não** comporta 1080p60 (1,9× o teto) nem 1440p60 (~885 MB/s). Isso não prova que SHM é necessária (o WS
-pode ser otimizado), mas mostra que o caminho de socket é o gargalo previsível do preview desktop quando o alvo é
-60 fps.
+Conta que ancora a discussão **[D]**: 1920×1080×4 B = 7,91 MiB/frame (8,29 MB); a 30 fps = **237 MiB/s**
+(≈249 MB/s), a 60 fps = **474 MiB/s**. O teto documentado do WS é ~250 MB/s (`ARQUITETURA §6.4`) — ou seja, o WS
+comporta **um** preview 1080p30 e **não** comporta 1080p60 (1,9× o teto) nem 1440p60 (~885 MB/s). Isso não prova que
+SHM é necessária (o WS pode ser otimizado), mas mostra que o caminho de socket é o gargalo previsível do preview
+desktop quando o alvo é 60 fps.
 
 ### 3.2 O que trafega (e o que nunca trafega)
 

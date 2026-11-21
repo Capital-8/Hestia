@@ -81,3 +81,91 @@ fechados, −12 parciais, −3 abertos**. A propagação da F0.28 é real: nenhu
 forma antiga.
 
 ---
+## 3. Regressões e resíduos encontrados
+
+Nenhum é “regressão de conteúdo” no sentido de reintroduzir `output.path`/`ref-praca.hip`/3 cascatas. São
+**contradições internas e resíduos de status** que sobrevivem ao diff e que o gate precisa decidir.
+
+### R1 — `uiCompositionSubmit`: 0,7 × 1,0 → a soma dos passes não fecha (alto)
+
+Três números para o mesmo item:
+
+- `BENCHMARK §5.4:410` → `UI/composição/submit | ≤ 0,7`;
+- `BENCHMARK §5.4:413–414` → “o valor de `uiCompositionSubmit` (**1,0 ms**) será reconciliado com esta linha pela
+  F0.23” — a nota contradiz a própria tabela acima dela;
+- `schemas/budgets.json:66` → `"uiCompositionSubmit": 1.0` com `"totalPreview": 16.7` (linha 67); a soma real é
+  **17,0 ms** (2,0+1,5+2,5+3,0+6,0+1,0+1,0).
+
+O `check-render-contracts` compara `docs` × `tests` (ambos 1.0) e **não pega** a aritmética nem a divergência com o
+BENCHMARK. `SCHEMAS §9` chama `budgets.json` de “fonte única”. Resultado: a fonte única está errada em 0,3 ms e a
+tabela que ela espelha está certa. **O `CHECKLIST` item 13 (`:27`) já registra isso como pendente** — logo, não é
+falso positivo desta auditoria.
+
+### R2 — `previewQuality` mapeia para `medium`, que não existe no enum de prévia (médio)
+
+`SCHEMAS §3.1:361`: “`previewQuality` da UI (`Rascunho`/`Equilibrada`/`Alta`) mapeia para `draft`/**`medium`**/`high`”.
+Mas `SCHEMAS §1.1:179` define `quality.preview` como `draft | **balanced** | high`, e
+`schemas/render-settings.schema.json:132` tem `enum: ["draft","balanced","high"]`. `fixtures/settings.default.json`
+usa `"preview": "balanced"`. Um implementador que siga §3.1 envia `medium` e recebe `invalid_settings` (§1.3).
+Correção: `medium` → `balanced` na linha 361.
+
+### R3 — `SPEC-QUALIDADE-PRESETS §6` reintroduz `Project.render.still` (médio; mantém C22 PARCIAL)
+
+`SPEC-QUALIDADE-PRESETS.md:406` (normativa para presets, por `SCHEMAS §0:21`):
+
+> “`Project.render.still.quality` = `capture` (padrão) ou `draft/high/ultra` (`FLUXO.md:435`); `captureQuality`
+> (`UI.md:608`)…”
+
+`SCHEMAS §1.2:219` diz “**Nenhum outro documento reabre `Project.render.still`**” e `FLUXO §5.2:468` repete. Além da
+forma extinta, as referências de linha estão defasadas (hoje `FLUXO:434` é `capture` e `UI:610` é `captureQuality`).
+É a mesma classe do N07/C22, agora dentro da spec de presets.
+
+### R4 — `SPEC-PROJETO-RENDER` (F0.29) cita como “conflito aberto” texto que a F0.28 já corrigiu (médio)
+
+`SPEC-PROJETO-RENDER.md §2.4:213–228` lista C-R1, C-R2, C-R3, C-R8 e C-R9 com evidências que **não existem mais**:
+
+| Conflito | Evidência citada | Estado atual |
+|---|---|---|
+| C-R1 (`:220`) | “`FLUXO §5.2` … `still{…}`, `materialOverrides` e `skybox` de topo, **sem** `shadows`, `ground`, `output`” | `FLUXO §5.2:427–459` **tem** `shadows`, `ground`, `output` e **não tem** `still`/`skybox` |
+| C-R2 (`:221`) | “`FLUXO §5.2` usa `still.folder`/`still.pattern`” | `FLUXO §5.2:448–456` usa `output.dir`/`output.basename` |
+| C-R3 (`:222`) | “`FLUXO §5.2` cria um `skybox{path,hash}` de topo” | `FLUXO §5.2:464` “**não existe** `Project.render.skybox` de topo” |
+| C-R8 (`:227`) | “`PROTOCOLO §3.5` ensina `settings.preview{…}`” | `PROTOCOLO §3.5:378` “**Não há** bloco `preview{…}`” |
+| C-R9 (`:228`) | “`FLUXO §5.1` põe ‘Exposição, cor, lente’ em `Project.render`” | `FLUXO §5.1:405–408` separa exposição/cor (projeto) de lente/câmera (sessão) |
+
+A F0.29 foi gravada às `09:23`, **depois** do `FLUXO` (`09:18`) e do `PROTOCOLO` (`09:15`): leu um snapshot anterior.
+Enquanto não for atualizada, um leitor do gate vê “cinco conflitos abertos” onde há zero — e a spec é a que propõe
+a forma canônica de `Project.render`. **Não é falha da F0.28; é dívida criada pela paralelização** e precisa ser
+fechada por quem é dono da F0.29.
+
+### R5 — F0.23 continua aberta e o `--strict` reprova (alto para o gate)
+
+- `docs/render/CI.md`: **não existe** (`ls` → “Arquivo ou diretório inexistente”).
+- `package.json`: **sem** `check:render-contracts` (`grep` → 0).
+- `node scripts/check-render-contracts.mjs --strict` → **REPROVADO**, exit 1, por
+  `apps/web/src/ui/render/LiveRenderOverlay.tsx:293`. O próprio script imprime “isento: overlay legado de prévia” e
+  **mesmo assim** conta o aviso como reprovação em `--strict` (l. 141 → `warn`, l. 616 → strict promove `aviso`).
+- O script **parseia** os fixtures de `docs/` (`:471–474`) mas **não os valida contra os JSON Schemas**; confere só
+  campos mínimos de fixtures de `tests/`. O critério 1 do `CHECKLIST §4:84` (“validar `docs/render/fixtures/*` contra
+  `docs/render/schemas/*.schema.json`”) **não está implementado**.
+- `tests/render/benchmark/request.schema.json:6` mantém `"x-status": "provisorio-ate-F0.22"` (N09).
+
+### R6 — Status de tarefas paralelas desatualizado nos documentos de governança (médio)
+
+- `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` (Task **F0.24**) **existe** (mtime `09:16`), mas `PLANO:73` diz
+  “F0.24 | **a fazer**” e `ESTADO-ATUAL §3.2:52` diz “**não entregue**”.
+- `PLANO §Primeira onda` termina em F0.24; **não lista** F0.25, F0.28, F0.29 nem F0.30. `ESTADO-ATUAL:41` lista a
+  F0.28, mas não F0.29/F0.30.
+- `DECISOES-F0 §3.1:118` exige que `D-ASSETS-STREAMING` entregue a spec com orçamento/regra; a spec existe, mas o
+  status da decisão não foi atualizado.
+
+### R7 — Resíduos editoriais de baixo impacto
+
+1. `fixtures/still.request.json:2` e `fixtures/case.example.json:2` usam `"$schema"` apontando para o **schema de
+   instância** (`../schemas/job-request.schema.json`). `$schema` deve apontar para o **metasschema**; o correto seria
+   `$schema` = draft 2020-12 e a referência ao contrato em outra chave (ou nada).
+2. `BENCHMARK §3.1:251` descreve o `done` como “caminho do arquivo + `case.json` preenchido”, sem citar `outputs[]`;
+   não contradiz, mas é a única descrição de `done` no BENCHMARK que não usa o nome canônico.
+3. `SCHEMAS §10:522–526` mantém os cinco critérios de pronto **desmarcados**, inclusive “UI, PROTOCOLO, FLUXO,
+   BENCHMARK e F0.16 usam os mesmos nomes e os cinco valores” — que esta auditoria considera cumprido (fora R2).
+
+---
