@@ -4,6 +4,7 @@ export type ModoInteracao3DFamilia =
   | 'selecionar'
   | 'prateleira'
   | 'divisoria'
+  | 'frente'
   | 'porta'
   | 'gavetas'
   | 'cabideiro'

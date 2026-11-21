@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { encaixeNaDivisoria, fantasmaDaFrente, frenteDoClique, type FolhaVao } from './frenteModoTres.ts';
+import {
+  decisaoDoClique,
+  encaixeNaDivisoria,
+  fantasmaDaFrente,
+  folhaDoVaoNaGrade,
+  frenteDoClique,
+  type FolhaVao,
+} from './frenteModoTres.ts';
 
 /*
  * Caixa L 800, A 720, esp 18, com divisória vertical em 391..409 e prateleira em 351..369.
@@ -59,5 +66,40 @@ describe('encaixeNaDivisoria', () => {
 
   it('sem divisórias, -1 permanece -1', () => {
     expect(encaixeNaDivisoria(-1, [], 6)).toBe(-1);
+  });
+});
+
+describe('decisaoDoClique', () => {
+  it('primeiro clique cria a frente do vão', () => {
+    expect(decisaoDoClique(null, 'v1')).toBe('criar');
+  });
+
+  it('segundo clique em outro vão cria a frente entre os dois', () => {
+    expect(decisaoDoClique('v1', 'v2')).toBe('criar-entre');
+  });
+
+  it('Escape (sem vão) cancela o primeiro clique', () => {
+    expect(decisaoDoClique('v1', null)).toBe('cancelar');
+    expect(decisaoDoClique(null, null)).toBe('cancelar');
+  });
+
+  it('clicar de novo no mesmo vão equivale a um clique só', () => {
+    expect(decisaoDoClique('v1', 'v1')).toBe('criar');
+  });
+});
+
+describe('folhaDoVaoNaGrade', () => {
+  it('vão entre a divisória e a direita, embaixo: coluna 1, linha 0', () => {
+    expect(folhaDoVaoNaGrade({ id: 'v2', x0: 409, x1: 800, z0: 0, z1: 351 }, GRADE))
+      .toEqual({ id: 'v2', c0: 2, c1: 2, r0: 0, r1: 0 });
+  });
+
+  it('vão da esquerda em cima: coluna 0, linha 2', () => {
+    expect(folhaDoVaoNaGrade({ id: 'v3', x0: 0, x1: 391, z0: 369, z1: 720 }, GRADE))
+      .toEqual({ id: 'v3', c0: 0, c1: 0, r0: 2, r1: 2 });
+  });
+
+  it('vão fora da grade não tem célula', () => {
+    expect(folhaDoVaoNaGrade({ id: 'x', x0: 900, x1: 1000, z0: 0, z1: 100 }, GRADE)).toBeNull();
   });
 });

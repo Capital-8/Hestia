@@ -26,6 +26,19 @@ export interface FantasmaDaFrente {
   z1: number;
 }
 
+/** O que o clique significa no modo Frente: primeiro clique, segundo em outro vão ou cancelamento (Escape). */
+export type DecisaoCliqueFrente = 'criar' | 'criar-entre' | 'cancelar';
+
+/**
+ * Decide o que fazer com um clique: sem vão inicial é o primeiro clique ('criar'); em outro vão, a frente cobre os
+ * dois ('criar-entre'); `vaoId` nulo é o Escape ('cancelar'). Repetir o mesmo vão equivale a um clique só.
+ */
+export function decisaoDoClique(inicio: string | null, vaoId: string | null): DecisaoCliqueFrente {
+  if (vaoId === null) return 'cancelar';
+  if (inicio === null || inicio === vaoId) return 'criar';
+  return 'criar-entre';
+}
+
 /** Tolerância (mm) para reconhecer a faixa de uma divisória, a mesma da grade. */
 const TOLERANCIA_MM = 0.5;
 const ERRO_VAO = 'vão não existe';
@@ -94,6 +107,38 @@ export function frenteDoClique(
 
   const area = mesclarCelulas(celulas);
   return typeof area === 'string' ? ERRO_RETANGULO : area;
+}
+
+/** Retângulo de um vão em mm no plano da frente (x de largura, z de altura). */
+export interface VaoMm {
+  id: string;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+
+/**
+ * Células da grade cujo CENTRO cai dentro do vão (mm). Um vão folha sem linhas extras ocupa uma célula só; com linhas
+ * extras, ocupa todas as células que ele cobre. `null` se nenhuma célula cai dentro (vão sem área na grade).
+ */
+export function folhaDoVaoNaGrade(vao: VaoMm, grade: { xs: number[]; zs: number[] }): FolhaVao | null {
+  const intervalo = (linhas: readonly number[], inicio: number, fim: number): [number, number] | null => {
+    let c0 = -1;
+    let c1 = -1;
+    for (let k = 0; k + 1 < linhas.length; k++) {
+      const centro = (linhas[k]! + linhas[k + 1]!) / 2;
+      if (centro > inicio && centro < fim) {
+        if (c0 < 0) c0 = k;
+        c1 = k;
+      }
+    }
+    return c0 < 0 ? null : [c0, c1];
+  };
+  const colunas = intervalo(grade.xs, vao.x0, vao.x1);
+  const linhas = intervalo(grade.zs, vao.z0, vao.z1);
+  if (colunas === null || linhas === null) return null;
+  return { id: vao.id, c0: colunas[0], c1: colunas[1], r0: linhas[0], r1: linhas[1] };
 }
 
 /** Célula `k` (entre `linhas[k]` e `linhas[k + 1]`) é faixa de divisória quando mede `esp`. */
