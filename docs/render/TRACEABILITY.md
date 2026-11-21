@@ -86,7 +86,7 @@ Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **PARCIAL (F0.28)**
 
 ## 4. Checklist de integridade
 
-- [x] C01–C26 têm correção e local.
+- [x] C01–C26 têm correção e local; os 12 itens de N01 ficam **PARCIAL (F0.28)** até o gate conferir o diff.
 - [x] Nenhuma correção depende de um documento que não existe.
 - [x] O script de CI de contratos é explicitamente **F0.23**, não desta task.
 - [x] `REVISAO-CONSISTENCIA.md`, F0.17/18/20/21 e código de produção não foram alterados.

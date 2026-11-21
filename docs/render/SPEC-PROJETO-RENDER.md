@@ -206,4 +206,252 @@ indicado, não desta spec.
 | **C-R8** | `PROTOCOLO §3.5` ensina `settings.preview{scale,maxWidth,maxHeight}`, que não existe no SCHEMAS (N06). Se `preview` fosse persistido, seria uma quarta forma. | `REVISAO-FINAL-F0.md` N06 (l. 143–150); `PROTOCOLO.md` §3.5 | `preview` é **sessão**; não entra em `Project.render` nem no `settings` canônico. O exemplo do PROTOCOLO deve ser corrigido (dono F0.28/ARQ). `quality.preview` continua sendo o preset canônico. |
 | **C-R9** | `FLUXO §5.1` põe “Exposição, cor, lente” em `Project.render`; o CONTRATO trata câmera/lente como sessão e só exposição/grade como settings. | `FLUXO.md` l. 405; `CONTRATO §3.7`; `SCHEMAS §1` | Persistir exposição (`atmosphere.exposure`) e cor/grade (`atmosphere.grade`); **lente/câmera** (FOV, projeção, near/far) fica na sessão. Corrigir a linha do FLUXO. |
 
+---
+
+## 3. Defaults e opcionalidade
+
+### 3.1 Presença do bloco
+
+| Situação no arquivo | Leitura | Escrita |
+|---|---|---|
+| `render` ausente (todo arquivo ≤ 30 e todo projeto novo que nunca abriu o render) | **Válido.** O host semeia settings **em memória** e não cria a chave. | Nada é gravado ao abrir, navegar ou capturar. A primeira alteração real de settings grava o bloco completo. |
+| `render` presente e válido | Lido, completado com defaults por leitura e usado como configuração efetiva. | Substituído por objeto completo a cada comando. |
+| `render` presente e parcial (arquivo editado à mão ou versão futura) | Campos ausentes caem no default; o resto vale. | A primeira escrita normaliza para o objeto completo. |
+| `render` presente e inválido (não é objeto) | Bloco ignorado com aviso; o projeto **abre**. A semeadura em memória vale. | Só grava quando o usuário alterar settings; aí o bloco é substituído por um válido. |
+| `render` com `version` maior que a suportada | Bloco preservado **cru**; não é interpretado; UI em modo somente leitura com aviso. | **Não sobrescrever** enquanto o usuário não pedir reset explícito. |
+
+> O regime é o mesmo de `graphics`/`view3d` (`graphicsOf(p)` devolve o padrão quando ausente), mas com uma diferença:
+> **a semeadura não vira arquivo sozinha**. Isso cumpre `FLUXO §5.2` l. 453–461 e evita que abrir a view suje o
+> projeto (e o histórico de desfazer).
+
+### 3.2 Defaults explícitos × defaults de host
+
+Os valores canônicos de cada campo são os de **`SCHEMAS §1.1`** (l. 103–191) e **não são repetidos aqui**. A tabela
+abaixo diz apenas **qual default se aplica quando o bloco não existe** e **quem depende do host**.
+
+| Bloco | Quando ausente, a semeadura usa | Fonte | Depende do host/versão? |
+|---|---|---|---|
+| `version` | `1` | `SCHEMAS §8` | Não |
+| `atmosphere` | Todos os defaults de `SCHEMAS §1.1`. `timeOfDay = 14.0`; `date = hoje`; `timeZone = fuso do sistema`; `latitude/longitude = 0/0`; `trueNorthOffset` derivado de `localizacao.norteVerdadeiro` | `SCHEMAS §1.1`; `FLUXO §5.2` l. 455–457 | **Sim** para `date`, `timeZone` e `trueNorthOffset` no momento da semeadura; depois de gravados, são valores concretos do projeto |
+| `quality` | `atmosphere = high`, `shadows = high`, `textures = auto`, `capture = capture`, `denoise = false` | `SCHEMAS §1.1` l. 178–182 | Não |
+| `shadows` | `enabled = true`, `quality = high`, `sharpness = 0.5`, `cloudShadow = true` | `SCHEMAS §1.1` l. 185–188 | Não |
+| `ground` | `mode = project`, `color = #9d9c96`, `roughness = 0.95` | `SCHEMAS §1.1` l. 189–191 | Não (o **efetivo** pode cair para `plane` se não houver terreno; §5) |
+| `output` | `width = 1920`, `height = 1080`, `formats = ["png","exr"]`, `samples = 64`, `alpha = true`, `dir = <projeto>/Renderizacoes` (desktop), `basename = null` (gerado no job) | `FLUXO §5.2` l. 459; `UI §7.11`; `SCHEMAS §2.3` | **Sim** para `dir` (desktop/web) e para a existência de encoder de EXR; o job valida |
+| `materialOverrides` | `{}` | `CONTRATO §3.10` | Não |
+
+Regras:
+
+1. **Default de schema ≠ default de semeadura.** O SCHEMAS define o valor canônico de um campo quando ele existe;
+   a semeadura é a escolha de produto do primeiro uso (por exemplo, `samples = 64` é seed do FLUXO, não default
+   normativo do `output`).
+2. **Campos de host só são materializados na primeira escrita.** `date = hoje`, `timeZone` do sistema e
+   `trueNorthOffset` derivado são calculados na sessão; depois de gravados, são dados do projeto e não mudam sozinhos
+   ao abrir noutro dia ou noutro fuso.
+3. **Campo derivado não é persistido.** Azimute/elevação do sol, `exposureEv` adaptado, `settingsHash`, resolução
+   efetiva depois de limite do host e `frameIndex` **não** entram no bloco; são calculados no job (`SCHEMAS §4`).
+4. **`output.dir` é a única dependência de máquina.** Ausente/inválido noutro host → a UI pede a pasta e mantém o
+   default; **não** se grava caminho de outra máquina por cima sem ação do usuário (FLUXO §5.2 l. 451).
+5. **`trueNorthOffset`:** ver C-R7/`D-R-SEED`. Recomendação: `graus(localizacao.norteVerdadeiro)`, mesmo sentido
+   (horário a partir de +y), sem somar 180°; se `localizacao` ausente, `0` (o default do SCHEMAS).
+
+### 3.3 Opcionalidade dentro do bloco
+
+- **Quando presente, o bloco é completo na escrita.** `atmosphere`, `quality` (subconjunto), `shadows`, `ground`,
+  `output` e `materialOverrides` são gravados inteiros, com todos os campos exigidos pelo schema. Isso evita um
+  “objeto meio preenchido” que dependeria da versão do programa para ser lido.
+- **Na leitura, subconjunto é aceito.** Um `render` com só `atmosphere` é válido e completa o resto com defaults;
+  é o caso de arquivo editado à mão ou de versão futura que removeu um bloco.
+- **`null` não é valor de bloco.** `render: null`, `atmosphere: null` etc. são inválidos (não “desligado”); a
+  validação trata como campo inválido e aplica o default (§5).
+- **`materialOverrides` vazio não é gravado como `null`.** `{}` é o estado “sem substituições”; remover todas as
+  substituições pode deixar `{}` (forma canônica) ou remover a chave do mapa, mas nunca `null`.
+- **`presets` não existe na v1.** Presets embutidos são código; presets do usuário são v2 e entram como campo
+  aditivo próprio (`D-PRESETS-USUARIO`). Não criar um array reservado vazio que ninguém lê (ver `D-R-PRESETS`).
+
+---
+
+## 4. Versionamento
+
+### 4.1 Três versões, três donos
+
+| Versão | Onde | Dono | O que significa |
+|---|---|---|---|
+| `Project.schemaVersion` | topo do arquivo | modelo (`SCHEMA_VERSION`) | Compatibilidade do **arquivo** inteiro; `migrateProject` recusa versão maior que a do programa |
+| `Project.render.version` | bloco de render | esta spec / `SCHEMAS §8` | Compatibilidade do **bloco**; aditivo dentro da major |
+| `settings.version` | objeto de fio | `SCHEMAS §1/§8` | Compatibilidade do **objeto de settings** enviado no job |
+
+Nunca usar uma para substituir a outra. `settings.version` não é gravado no projeto; `Project.render.version` não é
+enviado no job (o `settings` enviado tem o seu próprio `version`).
+
+### 4.2 Quando subir `SCHEMA_VERSION`
+
+**Sobe** (`N → N+1`, com `migrations[N]` e teste) quando:
+
+1. um campo novo é **obrigatório** (arquivo antigo não o tem e a leitura não consegue inferir um default seguro);
+2. um campo é **removido ou renomeado**, ou muda de **semântica/unidade**;
+3. um campo é opcional, mas a ausência dele num leitor antigo causaria **perda silenciosa** de dados que o usuário
+   editou — o caso de `Project.render`.
+
+**Não sobe** quando:
+
+1. o campo é opcional e aditivo, ausente = comportamento anterior, e o leitor antigo simplesmente ignora;
+2. o campo é derivado/recalculável e não representa escolha do usuário;
+3. o dado vive fora do arquivo (sessão, galeria, cache).
+
+> Há uma tensão real com `docs/handoff/regras-gerais.md` l. 5 (“não incremente `SCHEMA_VERSION`; campos novos devem
+> ser opcionais”). Essa regra existe para campos de modelo em que ignorar é inofensivo. `Project.render` é diferente:
+> um programa v30 que abrir um arquivo com render e salvar **apaga** atmosfera/qualidade/saída sem avisar. Por isso a
+> recomendação é subir para **31** com migração vazia (`31: (raw) => ({ ...raw })`), como já foi feito em 24 → 25,
+> 25 → 26 e 29 → 30 por motivo equivalente. Decisão: `D-R-SCHEMA-BUMP`.
+
+### 4.3 Regra de migração `vN → vN+1`
+
+1. Acrescentar `N: (raw) => …` em `migrations` (`migrate.ts`), com comentário do que entrou e por quê.
+2. A migração **não reescreve dados que não precisam mudar**. Para um bloco novo opcional, devolver `{ ...raw }`.
+3. Atualizar `SCHEMA_VERSION`, o cabeçalho de versões em `types.ts` e as asserções de versão nos testes
+   (`esquema.test.ts`, `esquema30.test.ts` e o novo `esquema31.test.ts`).
+4. `migrateProject` continua recusando `v > SCHEMA_VERSION` com `SchemaError` (“mais novo que este programa”).
+5. A cadeia é **cumulativa**: um arquivo v1 chega a v31 passando por todas as migrações; nenhuma migração pode
+   depender de a anterior ter rodado “recentemente”.
+6. A migração é **idempotente** na prática: rodar `migrateProject` sobre a saída de `migrateProject` não muda nada.
+7. O bloco `render` **não** é criado pela migração. Arquivo antigo continua sem `render`; a semeadura é em memória.
+
+### 4.4 Evolução de `Project.render.version`
+
+- **Major 1, aditivo:** campo novo opcional, enum novo em campo opcional, campo que não muda o significado dos
+  existentes. Não sobe `version`; quem não conhece ignora.
+- **Sobe `version`:** campo removido/renomeado, unidade alterada, default que muda o resultado, semântica de um campo
+  existente alterada. Exige migração do bloco e negociação (não é leitura tolerante).
+- **Versão futura desconhecida (`render.version > 1`):** preservar o objeto cru, não projetar para o job, mostrar
+  aviso “configuração de render de uma versão mais nova” e **não sobrescrever** ao salvar (FLUXO §5.6 l. 523).
+- **Versão menor/ausente:** `version` ausente é tratado como `1` (arquivo editado à mão); `version: 0` ou não inteiro
+  é inválido (§5).
+
+### 4.5 Retrocompatibilidade de arquivos antigos
+
+| Arquivo | Resultado |
+|---|---|
+| `schemaVersion ≤ 30`, sem `render` | Abre; `render` continua `undefined`; nenhuma escrita forçada; geometria/editor idênticos |
+| `schemaVersion = 31`, com `render: 1` | Abre; bloco lido e completado; round-trip preserva |
+| `schemaVersion = 31`, sem `render` | Abre; sem bloco; semeadura em memória |
+| `schemaVersion > 31` | `SchemaError`: “Arquivo de versão X é mais novo que este programa (31)” |
+| `schemaVersion ≤ 31`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, job usa defaults ou bloqueia com aviso |
+
+O round-trip de um arquivo antigo **não deve** introduzir `render`. O round-trip de um arquivo novo **deve** preservar
+o bloco byte a byte em termos de JSON (mesma ordem de chaves não é exigida; igualdade profunda de valores é).
+
+---
+
+## 5. Validação
+
+### 5.1 Fonte de faixas, unidades e tipos
+
+- **Faixas, unidades, enums e defaults:** `SCHEMAS §1.1` (l. 103–191) e `SCHEMAS §2.3` (output). Esta spec **não**
+  repete números; se a faixa mudar, muda lá e a validação acompanha.
+- **Unidades:** metros, graus (settings), horas decimais, EV, K, ms, px (`SCHEMAS §7`). O bloco de projeto usa as
+  mesmas unidades do fio; não há conversão ao gravar.
+- **Cores:** `#rrggbb` sRGB, decodificação exata (`CONTRATO §2.4`; `SCHEMAS §7`).
+- **Números:** `f64` no JSON é aceito; o backend converte para `f32`. `NaN`/`Inf` são inválidos (`SCHEMAS §7`;
+  `CONTRATO §7.2`).
+- **JSON Schema:** `docs/render/schemas/render-settings.schema.json` valida o **objeto de fio**. O bloco de projeto
+  não tem schema próprio na v1; a projeção `render + sessão → settings` é o que se valida contra esse schema
+  (§5.5). Se o gate quiser schema próprio, ele deve ser **derivado** de `SCHEMAS §1.2`, não uma cópia divergente.
+
+### 5.2 Política de carregamento (arquivo) × validação de job (fio)
+
+São **duas camadas** com políticas diferentes, e isso não é contradição:
+
+| Camada | Política | Por quê |
+|---|---|---|
+| **Carregar o projeto** | **Tolerante.** Campo ausente → default; campo inválido → default + aviso; campo desconhecido → preservado. **Nunca** impede abrir o projeto por causa de `render`. | Um projeto não pode ficar inacessível porque um slider ficou fora da faixa; FLUXO §5.2 l. 450 |
+| **Enviar um job** | **Estrita.** Settings completo, faixa exata, sem clamp silencioso; violação = `invalid_settings` (`SCHEMAS §1.3` l. 209–214). | O job não pode “quase” renderizar; o resultado tem de ser reproduzível |
+
+Tabela de casos na **leitura do arquivo**:
+
+| Caso | Ação | Código de aviso |
+|---|---|---|
+| `render` não é objeto | Ignora o bloco; semeadura em memória | `render-block-invalid` |
+| `version` ausente | Assume `1` | — |
+| `version` não inteiro/< 1 | Bloco inválido: ignora e usa default | `render-version-invalid` |
+| `version` > suportada | Preserva cru, não interpreta, UI somente leitura | `render-version-newer` |
+| Campo conhecido com tipo errado | Substitui **aquele campo** pelo default; mantém o resto | `render-field-invalid` (com caminho) |
+| Número fora da faixa | Substitui pelo default; **não** faz clamp para o limite | `render-field-invalid` |
+| `NaN`/`Inf` | Substitui pelo default | `render-field-invalid` |
+| Enum desconhecido em campo opcional | Default + aviso | `render-field-invalid` |
+| Enum desconhecido em campo obrigatório | Default + aviso (arquivo abre); se o usuário enviar o valor cru no job, o backend recusa | `render-field-invalid` |
+| Campo desconhecido (em qualquer nível) | Ignora semanticamente, **preserva no objeto** para o round-trip | — (sem aviso) |
+| `ground.mode = "project"` sem terreno no projeto | Mantém `"project"` (escolha do usuário); o efetivo cai para `plane` no render | `render-ground-no-terrain` |
+| Override com `materialId` inexistente | Mantém o override (órfão), aviso; nunca apaga sozinho | `render-override-orphan` |
+| `output.width`/`height` acima do limite do host | Mantém o valor; aviso no painel; o job recusa com `invalid_settings`/limite | `render-output-limit` |
+| `output.formats` vazio | Default `["png"]`? **Não.** É inválido: aplica o default da semeadura e avisa | `render-field-invalid` |
+| `output.formats` com formato não suportado pelo host | Mantém; o job recusa; aviso ao capturar | `render-output-unsupported` |
+
+Regras:
+
+1. **Sem clamp silencioso.** “Corrigir” significa **voltar ao default**, não aproximar do limite. O usuário vê o
+   aviso e o valor default; nunca um valor que ele não digitou.
+2. **Aviso não é erro de abertura.** `migrateProject` só lança `SchemaError` por problemas do arquivo raiz
+   (sem versão, versão futura, campos obrigatórios ausentes). Problemas de `render` são issues de validação.
+3. **Preservação de desconhecidos é obrigatória.** O normalizador do bloco deve fazer *merge* sobre o objeto cru
+   (`{ ...cru, ...defaults, atmosphere: { ...cru.atmosphere, ...defaultsAtmosphere } }`) e nunca reconstruir por
+   whitelist. `normalizarMaterial` (`materialBlocks.ts` l. 167) é um precedente de normalização que **descarta**
+   desconhecidos em alguns blocos; **não** copiar esse comportamento para `render`.
+4. **O bloco preservado cru não é usado no job** enquanto `version` for desconhecida; nesse caso a UI não oferece
+   captura ou usa defaults explícitos com aviso.
+
+### 5.3 Superfície de erros
+
+- **Modelo:** `ValidationIssue { severity, code, message, elementId? }` (`validate.ts` l. 24–33). Os códigos de render
+  começam com `render-` e são estáveis para teste/filtro. `severity: 'warning'` para o que não impede; `'error'`
+  apenas para inconsistência que o usuário precisa resolver antes de capturar (ex.: `output` sem formato).
+- **Abertura:** `migrateProject` devolve o projeto mesmo com issues de render; o chamador (`abrirProjeto`,
+  `controller.load`) exibe o resumo de avisos no status, não um diálogo de falha.
+- **Comando:** `setRender` valida o objeto **candidato completo** e **recusa** (lança erro pt-BR, não altera o
+  projeto) se algum campo estiver fora da faixa. É o mesmo padrão de `applyProjectGraphics`/`refuse`
+  (`graphicsCommands.ts` l. 57–71).
+- **Job:** validação estrita no host antes de enviar e revalidação no backend; erro `invalid_settings` com o caminho
+  do campo (`SCHEMAS §1.3`; `PROTOCOLO §9`).
+
+### 5.4 “Campo desconhecido não quebra”
+
+Teste obrigatório em três níveis:
+
+1. **Topo do bloco:** `render: { …, futureBlock: { … } }` → abre, preserva `futureBlock`, projeta só o conhecido.
+2. **Dentro de um bloco conhecido:** `atmosphere: { …, futureAtmosphereField: 123 }` → preserva, não usa.
+3. **Dentro de um override:** `materialOverrides.m1.futureParam: true` → preserva, não usa.
+
+O round-trip (`serializeProject` → `migrateProject`) deve devolver os três. Se o campo desconhecido for um objeto com
+chaves `__proto__`/`constructor`, a política de segurança do projeto (rejeitar chaves proibidas) vale antes da
+preservação; não é um caso de render.
+
+### 5.5 Projeção para o fio (o teste que fecha a paridade)
+
+O host monta o `settings` do job assim:
+
+```
+settings = {
+  version: 1,
+  atmosphere: project.render.atmosphere,                 // mesmo conteúdo
+  quality: {
+    preview: session.quality.preview,                    // sessão
+    atmosphere: project.render.quality.atmosphere,
+    shadows: project.render.quality.shadows,
+    textures: project.render.quality.textures,
+    capture: project.render.quality.capture,
+    denoise: project.render.quality.denoise,
+    temporalAA: session.quality.temporalAA,              // sessão
+    maxFps: session.quality.maxFps,                      // sessão
+  },
+  shadows: project.render.shadows,
+  ground: project.render.ground,
+}
+output = { ...project.render.output, ...effectiveJobOutput }
+```
+
+- A projeção é **pura** e testável sem GPU.
+- `settingsHash` é BLAKE3 do JSON canônico **do settings projetado** (`CONTRATO §5.4`), não do `Project.render`.
+- O mesmo `Project.render` + a mesma sessão deve produzir o mesmo hash em TS e em Rust.
+- `output.dir`/`basename` efetivos são os do job; o padrão do projeto só entra quando o usuário não escolheu outro.
+
 <!-- F0.29-CONTINUA -->
+
