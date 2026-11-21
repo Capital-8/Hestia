@@ -49,7 +49,7 @@
         "materialIds": [
           "m_ref_piso"
         ],
-        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
         "mesh": {
           "hash": "blake3:a45fe68ad742029cfdeaaa7558922d8ebe50763209d3fd0eead483b93c16c8fc",
           "vertexCount": 4,

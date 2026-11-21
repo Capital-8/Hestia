@@ -49,7 +49,7 @@
         "materialIds": [
           "m_hv_piso"
         ],
-        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
         "mesh": {
           "hash": "blake3:c62d7526b8f5aa185250fb0955bf63a9bdd3ba37bcb711c281abf9ba2593ab29",
           "vertexCount": 441,
@@ -1761,7 +1761,7 @@
         "materialIds": [
           "m_hv_vidro"
         ],
-        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
         "mesh": {
           "hash": "blake3:d990c1dfeca83d720274334eb74212d514420dd3eb8f7d9d16eff13b23877ef4",
           "vertexCount": 615,
@@ -1791,7 +1791,7 @@
         "materialIds": [
           "m_hv_vidro"
         ],
-        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
         "mesh": {
           "hash": "blake3:02fa1383f072ecb6e95a7803a2ca049ca301e0a77fdee92e6057dc51a8e68c54",
           "vertexCount": 615,

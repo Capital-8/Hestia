@@ -4,7 +4,7 @@
 - **Branch declarada:** `feat/render-enscape-like` (lida só de `.git/HEAD`; **não há `git` no `PATH`** deste
   ambiente — `git: comando não encontrado` —, então não foi possível provar a branch por comando, diffar contra a
   base nem garantir “specs intocadas” por `git status`).
-- **Data do parecer:** 2026-11-21.
+- **Data do parecer:** 2026-11-21 (fechamento 12:13; hashes do §1.1 em 12:10).
 - **Dois snapshots, porque o workspace se moveu durante a revisão:**
   1. **12:00–12:02 — F1.4/F1.6 “core”.** `delta/scene/validate` congelados desde 11:59; `scene_channel`, `state` e
      `buffer` congelados; `auth/host/lifecycle/log/main` congelados; gates **verdes**.
@@ -64,7 +64,7 @@
 |---|---|
 | `cargo fmt --all -- --check` | **exit 1**: diffs em `dispatch.rs`, `session.rs`, `lib.rs`, `overrides.rs`, `tests/{settings_invalid,heartbeat,sidecar}.rs` |
 | `cargo clippy --workspace --all-targets -- -D warnings` | **exit 101**: 4 × `clippy::result_large_err` em `session.rs:65/70/80/91` (`send_value`, `send_numbered`, `flush`/`acknowledge`, `send_ack` — `WsError` é grande); `render-service` não compila com `-D warnings` |
-| `cargo test --workspace` | **exit 0** às 12:08 com 194 verdes, 0 falhas, 1 ignorado — mas foi antes dos últimos diffs de `session.rs`; reexecutar |
+| `cargo test --workspace` | **exit 0** às 12:13: **216 verdes, 0 falhas, 1 ignorado** (inclui os testes novos de F1.7: `heartbeat`, `settings_invalid`, `sidecar` com settings/overrides/resume) |
 | `cargo test --release -p render-service --test snapshot_blob -- --ignored` | não reexecutado após 12:07; o “core” de F1.4 não mudou desde 12:01 (0,113 s) |
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0 (não depende desses arquivos) |
 

@@ -316,7 +316,7 @@ class Cena {
   }
 }
 
-const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const translate = (x, y, z) => [...I.slice(0, 12), x, y, z, 1];
 const shotOf = (sceneName) => SHOTS.scenes.find((s) => s.scene === sceneName).shots[0];
 

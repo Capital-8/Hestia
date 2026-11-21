@@ -3,7 +3,7 @@
   "dryRun": true,
   "measured": false,
   "note": "Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b.",
-  "generatedAt": "2026-11-21T15:13:53.278Z",
+  "generatedAt": "2026-11-21T15:14:30.457Z",
   "harness": {
     "file": "tests/render/benchmark/harness.mjs",
     "mode": "dry-run",
@@ -73,9 +73,9 @@
       "scene": "REF-praca-heavy",
       "sceneVersion": 1,
       "file": "scenes/REF-praca-heavy.json",
-      "triangleCount": 20764,
+      "triangleCount": 23804,
       "entityCount": 135,
-      "meshCount": 15,
+      "meshCount": 18,
       "cameraBounds": {
         "min": [
           -70,
@@ -89,7 +89,7 @@
         ]
       },
       "validation": {
-        "errors": 4,
+        "errors": 0,
         "warnings": 0
       }
     },
@@ -97,9 +97,9 @@
       "scene": "REF-praca-v1",
       "sceneVersion": 1,
       "file": "scenes/REF-praca-v1.json",
-      "triangleCount": 1112,
+      "triangleCount": 1114,
       "entityCount": 5,
-      "meshCount": 4,
+      "meshCount": 5,
       "cameraBounds": {
         "min": [
           -35,
@@ -113,7 +113,7 @@
         ]
       },
       "validation": {
-        "errors": 2,
+        "errors": 0,
         "warnings": 0
       }
     }
@@ -345,14 +345,7 @@
     "evaluation": "PENDENTE (dry-run): em F1.18b compara mediana ≥ fpsGate e p95 ≤ frameMsP95Worst lidos de budgets.json (fpsGate=30, frameMsP95Worst=33.3)"
   },
   "validation": {
-    "errors": [
-      "[REF-praca-heavy.json] e_hv_piso: transform com 16 números finitos exigidos",
-      "[REF-praca-heavy.json] e_hv_vidro_leste: transform com 16 números finitos exigidos",
-      "[REF-praca-heavy.json] e_hv_vidro_sul: transform com 16 números finitos exigidos",
-      "[REF-praca-heavy.json] reference.triangleCount 23804 != recalculado 20764",
-      "[REF-praca-v1.json] e_ref_piso: transform com 16 números finitos exigidos",
-      "[REF-praca-v1.json] reference.triangleCount 1114 != recalculado 1112"
-    ],
+    "errors": [],
     "warnings": []
   },
   "pendencias": [
