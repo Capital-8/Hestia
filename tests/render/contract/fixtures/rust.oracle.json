@@ -944,8 +944,7 @@
   },
   "featureCases": {
     "stillFeaturesHello": {
-      "code": "unsupported_feature",
-      "ok": false
+      "ok": true
     },
     "stillLayersMinimalHello": {
       "code": "unsupported_feature",
