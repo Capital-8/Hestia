@@ -304,6 +304,10 @@ const migrations: Record<number, Migration> = {
 
 import { normalizeProjectMeshes } from './meshArrays.ts';
 
+// `Project.render` (F1.16) é aditivo e opcional: `D-R-SCHEMA-BUMP = A` mantém `SCHEMA_VERSION = 30`, não existe
+// migração 30 → 31 e a migração **não** semeia o bloco. O `{ ...base, ...p }` abaixo preserva `render` (inclusive
+// desconhecidos e um bloco de versão futura, que só é lido em modo tolerante/read-only).
+
 export class SchemaError extends Error {}
 
 /** Valida e migra um JSON qualquer para o esquema atual. Lança SchemaError se inválido. */

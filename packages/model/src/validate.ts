@@ -17,6 +17,7 @@ import { profileError } from './profile.ts';
 import { wallBaseElevation, wallTopElevation } from './queries.ts';
 import { viewRangeIssues } from './viewRange.ts';
 import { graphicsIssues, graphicsOf, levelGraphicsOf, sectionGraphicsOf, view3dOf } from './graphics.ts';
+import { renderIssues } from './renderSettings.ts';
 import { sectionRefIssues, sectionViewIssue } from './sectionView.ts';
 import { projectSheets } from './sheet.ts';
 import { viewSourceIssue } from './sheetCommands.ts';
@@ -306,6 +307,7 @@ export function validateProject(p: Project): ValidationIssue[] {
   const openings = elements.filter(isOpening);
   return [
     ...graphicsProblems(p),
+    ...renderIssues(p),
     ...viewProblems(p),
     ...sheetProblems(p),
     ...areaPlanProblems(p),

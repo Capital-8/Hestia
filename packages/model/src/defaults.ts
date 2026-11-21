@@ -231,5 +231,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     roomCategories: roomCategories(activeLang),
     colorSchemes: [],
     defaults: { wallTypeId: 'wt_alv14', doorTypeId: 'ot_p80', windowTypeId: 'ot_j120', wallHeight: 2.8 },
+    // `render` não é semeado: projeto novo nasce sem o bloco e a semeadura é em memória (F1.16;
+    // `SPEC-PROJETO-RENDER §3.1`). Só a primeira alteração real grava `Project.render`.
   };
 }

@@ -169,6 +169,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Alterar a vista 3D';
     case 'resetView3D':
       return 'Restaurar a vista 3D';
+    case 'setRender':
+      return 'Alterar configurações de render';
+    case 'resetRender':
+      return 'Restaurar configurações de render';
     case 'setViewHidden':
       return 'Ocultar na vista';
     case 'setSectionAnnotations':

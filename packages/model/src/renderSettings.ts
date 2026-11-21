@@ -1,0 +1,961 @@
+/* eslint-disable max-lines */
+/**
+ * `Project.render` — modelo de produto do renderizador (F1.16).
+ *
+ * Forma: **exatamente** `SCHEMAS §1.2` / `SPEC-PROJETO-RENDER §2`: `version`, `atmosphere`, `quality`
+ * (só as chaves de projeto), `shadows`, `ground`, `output` (padrões) e `materialOverrides`. Não existe
+ * `still`, `presets`, `skybox` de topo nem `quality.preview` no arquivo. O bloco é **opcional**: ausente =
+ * leitura tolerante com semeadura em memória, e a semeadura **não** vira arquivo sozinha.
+ *
+ * Duas políticas convivem (`D-R-VALIDACAO`):
+ * - **arquivo**: tolerante — campo inválido vira o default + aviso `render-*`, sem clamp; desconhecidos são
+ *   preservados no objeto (a escrita parte do cru, ver `renderCommands.ts`);
+ * - **fio**: estrita — `renderSettingsOf` projeta o `settings` completo e recusa valor fora de faixa.
+ *
+ * O hash é BLAKE3 do JSON canônico do settings projetado (`CONTRATO-CENA §5.4`), não do `Project.render`.
+ */
+
+import { blake3OfText } from './blake3.ts';
+import { localizacaoDe } from './localizacao.ts';
+import type { Id, Project } from './types.ts';
+import type { ValidationIssue } from './validate.ts';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tipos (forma canônica de `SCHEMAS §1`/§1.2)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Presets de qualidade de captura (`SCHEMAS §3`): `capture` não é alias de `ultra`. */
+export type RenderQualityPreset = 'draft' | 'medium' | 'high' | 'ultra' | 'capture';
+/** Preset de prévia (sessão): `medium` não é valor de prévia. */
+export type RenderPreviewPreset = 'draft' | 'balanced' | 'high';
+/** Qualidade de textura (projeto). */
+export type RenderTextureQuality = 'auto' | '2k' | '4k' | '8k';
+export type RenderSkyMode = 'cubemap' | 'screen' | 'hq';
+export type RenderHorizonPlate = 'off' | 'white' | 'desert' | 'forest' | 'mountains' | 'site' | 'town' | 'urban' | 'whiteGround';
+export type RenderGroundMode = 'project' | 'plane' | 'none';
+export type RenderFormat = 'png' | 'exr';
+/** 0 = auto; 1 não é válido (`SCHEMAS §2.3`, C21). */
+export type RenderSamples = 0 | 32 | 64 | 128 | 256;
+/** Limite de FPS da prévia (sessão); 0 = ilimitado. */
+export type RenderMaxFps = 0 | 30 | 60;
+
+export interface RenderSkybox {
+  /** Caminho relativo do `.hdr`/`.exr`; `null` = nenhum. */
+  file: string | null;
+  rotation: number;
+  brightness: number;
+  sunFromBrightest: boolean;
+  /** `blake3:…` do arquivo (D-R-HDRI-HASH = A). Aditivo; ausente = não calculado. */
+  hash?: string;
+}
+
+export interface RenderSunSettings {
+  intensity: number;
+  moonIntensity: number;
+  moonSize: number;
+  starBrightness: number;
+}
+
+export interface RenderCloudSettings {
+  density: number;
+  variety: number;
+  cirrus: number;
+  contrails: number;
+  baseHeight: number;
+  thickness: number;
+  offsetX: number;
+  offsetZ: number;
+}
+
+export interface RenderWindSettings {
+  strength: number;
+  direction: number;
+}
+
+export interface RenderFogSettings {
+  density: number;
+  height: number;
+  /** 0 = auto; 8…96 = passos fixos. */
+  steps: number;
+}
+
+export interface RenderSkySettings {
+  mode: RenderSkyMode;
+  updateInterval: number;
+  horizonPlate: RenderHorizonPlate;
+  horizonRotation: number;
+  skybox: RenderSkybox;
+}
+
+export interface RenderExposureSettings {
+  auto: boolean;
+  target: number;
+  ev: number;
+  adaptationSpeed: number;
+}
+
+export interface RenderGradeSettings {
+  autoContrast: boolean;
+  saturation: number;
+  colorTemperature: number;
+  colorTemperatureStrength: number;
+  vignette: number;
+  bloom: number;
+  lensFlare: number;
+  chromaticAberration: number;
+}
+
+/** `settings.atmosphere` inteiro; o mesmo conteúdo em projeto e fio (`SCHEMAS §1`). */
+export interface RenderAtmosphere {
+  timeOfDay: number;
+  date: string;
+  timeZone: number;
+  latitude: number;
+  longitude: number;
+  trueNorthOffset: number;
+  sun: RenderSunSettings;
+  clouds: RenderCloudSettings;
+  wind: RenderWindSettings;
+  fog: RenderFogSettings;
+  sky: RenderSkySettings;
+  exposure: RenderExposureSettings;
+  grade: RenderGradeSettings;
+}
+
+/** `settings.quality` completo (fio). */
+export interface RenderQualitySettings {
+  preview: RenderPreviewPreset;
+  atmosphere: RenderQualityPreset;
+  shadows: RenderQualityPreset;
+  textures: RenderTextureQuality;
+  capture: RenderQualityPreset;
+  denoise: boolean;
+  temporalAA: boolean;
+  maxFps: RenderMaxFps;
+}
+
+/** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
+export interface ProjectRenderQuality {
+  atmosphere: RenderQualityPreset;
+  shadows: RenderQualityPreset;
+  textures: RenderTextureQuality;
+  capture: RenderQualityPreset;
+  denoise: boolean;
+}
+
+export interface RenderShadowsSettings {
+  enabled: boolean;
+  quality: RenderQualityPreset;
+  sharpness: number;
+  cloudShadow: boolean;
+}
+
+export interface RenderGroundSettings {
+  mode: RenderGroundMode;
+  /** `#rrggbb` sRGB. */
+  color: string;
+  roughness: number;
+}
+
+/** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
+export interface RenderTextureMapping {
+  scaleMeters: number;
+  rotationDeg: number;
+  offsetMeters: [number, number];
+  repeat: boolean;
+}
+
+/** Override persistido (`D-R-OVERRIDE` = A): quatro campos; `params` fica fora da v1. */
+export interface RenderMaterialOverride {
+  color?: string;
+  gloss?: number;
+  opacity?: number;
+  textureMapping?: RenderTextureMapping;
+}
+
+/** Padrões de saída (`SCHEMAS §1.2/§2.3`): o job sempre envia o valor efetivo. */
+export interface RenderOutputDefaults {
+  width: number;
+  height: number;
+  formats: RenderFormat[];
+  samples: RenderSamples;
+  alpha: boolean;
+  /** Pasta de destino; dependente da máquina. Ausente = o host decide. */
+  dir?: string;
+  /** Nome-base literal, sem extensão e sem separador. */
+  basename?: string;
+  /** Macro de nome (`<projeto>_<data>…`), expandida no job (D-R-OUTPUT = B). */
+  basenamePattern?: string;
+}
+
+/** Bloco persistido do projeto. */
+export interface ProjectRender {
+  version: 1;
+  atmosphere: RenderAtmosphere;
+  quality: ProjectRenderQuality;
+  shadows: RenderShadowsSettings;
+  ground: RenderGroundSettings;
+  output: RenderOutputDefaults;
+  materialOverrides: Record<Id, RenderMaterialOverride>;
+}
+
+/** `settings` canônico projetado para o fio/job. */
+export interface RenderSettings {
+  version: 1;
+  atmosphere: RenderAtmosphere;
+  quality: RenderQualitySettings;
+  shadows: RenderShadowsSettings;
+  ground: RenderGroundSettings;
+}
+
+/** Qualidade que a sessão fornece (nunca vai para o arquivo). */
+export interface RenderSessionSettings {
+  quality?: {
+    preview?: RenderPreviewPreset;
+    temporalAA?: boolean;
+    maxFps?: RenderMaxFps;
+  };
+}
+
+/** Dados que a semeadura não pode tirar do projeto (máquina/dia/fuso/localização do host). */
+export interface RenderSeedHost {
+  /** `YYYY-MM-DD`; ausente = hoje local. */
+  date?: string;
+  /** Horas; ausente = fuso do sistema. */
+  timeZone?: number;
+  /** Graus; ausente = 0 (default do SCHEMAS). */
+  latitude?: number;
+  longitude?: number;
+  /** Pasta de saída; ausente = `output.dir` omitido (web/portável). */
+  outputDir?: string;
+}
+
+/** Patch profundo dos comandos (arrays substituem, objetos mesclam). */
+export type RenderDeepPartial<T> = T extends ReadonlyArray<unknown>
+  ? T
+  : T extends object
+    ? { [K in keyof T]?: RenderDeepPartial<T[K]> }
+    : T;
+
+export const RENDER_BLOCK_VERSION = 1 as const;
+export const RENDER_SETTINGS_VERSION = 1 as const;
+export const SUPPORTED_RENDER_BLOCK_VERSION = 1;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Defaults (`SCHEMAS §1.1`) e semeadura
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const DEFAULT_RENDER_SUN: RenderSunSettings = { intensity: 1, moonIntensity: 1, moonSize: 1, starBrightness: 1 };
+export const DEFAULT_RENDER_CLOUDS: RenderCloudSettings = { density: 0.4, variety: 0.5, cirrus: 0.3, contrails: 0, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0 };
+export const DEFAULT_RENDER_WIND: RenderWindSettings = { strength: 0.3, direction: 0 };
+export const DEFAULT_RENDER_FOG: RenderFogSettings = { density: 0, height: 50, steps: 0 };
+export const DEFAULT_RENDER_SKYBOX: RenderSkybox = { file: null, rotation: 0, brightness: 1, sunFromBrightest: true };
+export const DEFAULT_RENDER_SKY: RenderSkySettings = { mode: 'cubemap', updateInterval: 0.1, horizonPlate: 'off', horizonRotation: 0, skybox: DEFAULT_RENDER_SKYBOX };
+export const DEFAULT_RENDER_EXPOSURE: RenderExposureSettings = { auto: true, target: 0.18, ev: 0, adaptationSpeed: 2 };
+export const DEFAULT_RENDER_GRADE: RenderGradeSettings = {
+  autoContrast: false,
+  saturation: 1,
+  colorTemperature: 6500,
+  colorTemperatureStrength: 0,
+  vignette: 0,
+  bloom: 0.1,
+  lensFlare: 0.1,
+  chromaticAberration: 0,
+};
+
+/** Atmosfera com os defaults explícitos; os campos de host entram em `seedRender`. */
+export const DEFAULT_RENDER_ATMOSPHERE: RenderAtmosphere = {
+  timeOfDay: 14,
+  date: '2000-01-01',
+  timeZone: 0,
+  latitude: 0,
+  longitude: 0,
+  trueNorthOffset: 0,
+  sun: DEFAULT_RENDER_SUN,
+  clouds: DEFAULT_RENDER_CLOUDS,
+  wind: DEFAULT_RENDER_WIND,
+  fog: DEFAULT_RENDER_FOG,
+  sky: DEFAULT_RENDER_SKY,
+  exposure: DEFAULT_RENDER_EXPOSURE,
+  grade: DEFAULT_RENDER_GRADE,
+};
+
+export const DEFAULT_PROJECT_RENDER_QUALITY: ProjectRenderQuality = {
+  atmosphere: 'high',
+  shadows: 'high',
+  textures: 'auto',
+  capture: 'capture',
+  denoise: false,
+};
+
+export const DEFAULT_RENDER_SHADOWS: RenderShadowsSettings = { enabled: true, quality: 'high', sharpness: 0.5, cloudShadow: true };
+export const DEFAULT_RENDER_GROUND: RenderGroundSettings = { mode: 'project', color: '#9d9c96', roughness: 0.95 };
+export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
+export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
+
+export const RENDER_QUALITY_PRESETS: readonly RenderQualityPreset[] = ['draft', 'medium', 'high', 'ultra', 'capture'];
+export const RENDER_PREVIEW_PRESETS: readonly RenderPreviewPreset[] = ['draft', 'balanced', 'high'];
+export const RENDER_TEXTURE_QUALITIES: readonly RenderTextureQuality[] = ['auto', '2k', '4k', '8k'];
+export const RENDER_GROUND_MODES: readonly RenderGroundMode[] = ['project', 'plane', 'none'];
+export const RENDER_SKY_MODES: readonly RenderSkyMode[] = ['cubemap', 'screen', 'hq'];
+export const RENDER_HORIZON_PLATES: readonly RenderHorizonPlate[] = ['off', 'white', 'desert', 'forest', 'mountains', 'site', 'town', 'urban', 'whiteGround'];
+export const RENDER_FORMATS: readonly RenderFormat[] = ['png', 'exr'];
+export const RENDER_SAMPLES: readonly RenderSamples[] = [0, 32, 64, 128, 256];
+export const RENDER_MAX_FPS: readonly RenderMaxFps[] = [0, 30, 60];
+
+/** Data local de hoje em `YYYY-MM-DD` (sem UTC, para não trocar o dia no fuso do usuário). */
+function todayIso(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Fuso do sistema em horas inteiras (UTC−3 ⇒ −3). */
+function systemTimeZone(): number {
+  return -Math.round(new Date().getTimezoneOffset() / 60);
+}
+
+/** Graus de `localizacao.norteVerdadeiro` (rad, horário a partir de +y), mesmo sentido e sem somar 180° (D-R-SEED). */
+export function trueNorthOffsetSeed(p: Pick<Project, 'localizacao'>): number {
+  const rad = localizacaoDe(p).norteVerdadeiro;
+  const deg = (rad * 180) / Math.PI;
+  // Normaliza o ângulo para a faixa do campo (−180…180] sem inverter o sentido.
+  const wrapped = (((deg + 180) % 360) + 360) % 360 - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
+const clone = <T>(x: T): T => {
+  if (Array.isArray(x)) return x.map(clone) as T;
+  if (x !== null && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, clone(v)])) as T;
+  return x;
+};
+
+/**
+ * Semeadura em memória do bloco ausente/inválido. Não grava nada no projeto e não é chamada por
+ * `migrateProject`/`createEmptyProject` (abrir/navegar/capturar não sujam o arquivo).
+ */
+export function seedRender(p: Pick<Project, 'localizacao'>, host: RenderSeedHost = {}): ProjectRender {
+  const atmosphere = clone(DEFAULT_RENDER_ATMOSPHERE);
+  atmosphere.date = host.date ?? todayIso();
+  atmosphere.timeZone = host.timeZone ?? systemTimeZone();
+  atmosphere.latitude = host.latitude ?? 0;
+  atmosphere.longitude = host.longitude ?? 0;
+  atmosphere.trueNorthOffset = trueNorthOffsetSeed(p);
+  const output = clone(DEFAULT_RENDER_OUTPUT);
+  if (host.outputDir !== undefined) output.dir = host.outputDir;
+  return {
+    version: RENDER_BLOCK_VERSION,
+    atmosphere,
+    quality: clone(DEFAULT_PROJECT_RENDER_QUALITY),
+    shadows: clone(DEFAULT_RENDER_SHADOWS),
+    ground: clone(DEFAULT_RENDER_GROUND),
+    output,
+    materialOverrides: {},
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Leitura tolerante: normalização com aviso por campo (sem clamp)
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface NormalizeCtx {
+  /** Caminhos inválidos, na ordem em que aparecem, sem repetir. */
+  invalid: string[];
+}
+
+const markInvalid = (ctx: NormalizeCtx, path: string): void => {
+  if (!ctx.invalid.includes(path)) ctx.invalid.push(path);
+};
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+function objectOf(raw: unknown, fallback: object, path: string, ctx: NormalizeCtx): Record<string, unknown> {
+  if (raw === undefined) return fallback as Record<string, unknown>;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return fallback as Record<string, unknown>;
+  }
+  return raw;
+}
+
+function numOf(raw: unknown, def: number, min: number, max: number, path: string, ctx: NormalizeCtx): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= min && raw <= max) return raw;
+  if (raw !== undefined) markInvalid(ctx, path);
+  return def;
+}
+
+function intOf(raw: unknown, def: number, min: number, max: number, path: string, ctx: NormalizeCtx): number {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= min && raw <= max) return raw;
+  if (raw !== undefined) markInvalid(ctx, path);
+  return def;
+}
+
+function boolOf(raw: unknown, def: boolean, path: string, ctx: NormalizeCtx): boolean {
+  if (typeof raw === 'boolean') return raw;
+  if (raw !== undefined) markInvalid(ctx, path);
+  return def;
+}
+
+function enumOf<T extends string>(raw: unknown, values: readonly T[], def: T, path: string, ctx: NormalizeCtx): T {
+  if (typeof raw === 'string' && (values as readonly string[]).includes(raw)) return raw as T;
+  if (raw !== undefined) markInvalid(ctx, path);
+  return def;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const BASENAME_RE = /^[A-Za-z0-9._-]{1,120}$/;
+const HASH_RE = /^blake3:[0-9a-f]{64}$/;
+
+function isDateString(v: string): boolean {
+  if (!DATE_RE.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number) as [number, number, number];
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function dateOf(raw: unknown, def: string, path: string, ctx: NormalizeCtx): string {
+  if (typeof raw === 'string' && isDateString(raw)) return raw;
+  if (raw !== undefined) markInvalid(ctx, path);
+  return def;
+}
+
+function colorOf(raw: unknown, def: string, path: string, ctx: NormalizeCtx): string {
+  if (typeof raw === 'string' && COLOR_RE.test(raw)) return raw.toLowerCase();
+  if (raw !== undefined) markInvalid(ctx, path);
+  return def;
+}
+
+/** Texto opcional: `undefined` = ausente (válido); qualquer não-string = inválido e omitido. */
+function optionalText(raw: unknown, path: string, ctx: NormalizeCtx): string | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw === 'string') return raw;
+  markInvalid(ctx, path);
+  return undefined;
+}
+
+function normalizeSun(raw: unknown, path: string, ctx: NormalizeCtx): RenderSunSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_SUN, path, ctx);
+  return {
+    ...s,
+    intensity: numOf(s.intensity, 1, 0, 2, `${path}.intensity`, ctx),
+    moonIntensity: numOf(s.moonIntensity, 1, 0, 2, `${path}.moonIntensity`, ctx),
+    moonSize: numOf(s.moonSize, 1, 0.5, 5, `${path}.moonSize`, ctx),
+    starBrightness: numOf(s.starBrightness, 1, 0, 3, `${path}.starBrightness`, ctx),
+  };
+}
+
+function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderCloudSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_CLOUDS, path, ctx);
+  return {
+    ...s,
+    density: numOf(s.density, 0.4, 0, 1, `${path}.density`, ctx),
+    variety: numOf(s.variety, 0.5, 0, 1, `${path}.variety`, ctx),
+    cirrus: numOf(s.cirrus, 0.3, 0, 1, `${path}.cirrus`, ctx),
+    contrails: intOf(s.contrails, 0, 0, 8, `${path}.contrails`, ctx),
+    baseHeight: numOf(s.baseHeight, 1200, 200, 5000, `${path}.baseHeight`, ctx),
+    thickness: numOf(s.thickness, 800, 100, 3000, `${path}.thickness`, ctx),
+    offsetX: numOf(s.offsetX, 0, -20000, 20000, `${path}.offsetX`, ctx),
+    offsetZ: numOf(s.offsetZ, 0, -20000, 20000, `${path}.offsetZ`, ctx),
+  };
+}
+
+function normalizeWind(raw: unknown, path: string, ctx: NormalizeCtx): RenderWindSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_WIND, path, ctx);
+  return {
+    ...s,
+    strength: numOf(s.strength, 0.3, 0, 1, `${path}.strength`, ctx),
+    direction: numOf(s.direction, 0, 0, 360, `${path}.direction`, ctx),
+  };
+}
+
+function normalizeFog(raw: unknown, path: string, ctx: NormalizeCtx): RenderFogSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_FOG, path, ctx);
+  const stepsRaw = s.steps;
+  const steps =
+    stepsRaw === undefined
+      ? 0
+      : typeof stepsRaw === 'number' && Number.isInteger(stepsRaw) && (stepsRaw === 0 || (stepsRaw >= 8 && stepsRaw <= 96))
+        ? stepsRaw
+        : (markInvalid(ctx, `${path}.steps`), 0);
+  return {
+    ...s,
+    density: numOf(s.density, 0, 0, 1, `${path}.density`, ctx),
+    height: numOf(s.height, 50, 1, 500, `${path}.height`, ctx),
+    steps,
+  };
+}
+
+function normalizeSkybox(raw: unknown, path: string, ctx: NormalizeCtx): RenderSkybox {
+  const s = objectOf(raw, DEFAULT_RENDER_SKYBOX, path, ctx);
+  const fileRaw = s.file;
+  let file: string | null = null;
+  if (fileRaw === null) file = null;
+  else if (typeof fileRaw === 'string' && fileRaw.length > 0) file = fileRaw;
+  else if (fileRaw !== undefined) markInvalid(ctx, `${path}.file`);
+  const out: RenderSkybox = {
+    ...s,
+    file,
+    rotation: numOf(s.rotation, 0, 0, 360, `${path}.rotation`, ctx),
+    brightness: numOf(s.brightness, 1, 0, 2, `${path}.brightness`, ctx),
+    sunFromBrightest: boolOf(s.sunFromBrightest, true, `${path}.sunFromBrightest`, ctx),
+  };
+  delete out.hash;
+  const hash = optionalText(s.hash, `${path}.hash`, ctx);
+  if (hash !== undefined) {
+    if (HASH_RE.test(hash)) out.hash = hash;
+    else markInvalid(ctx, `${path}.hash`);
+  }
+  return out;
+}
+
+function normalizeSky(raw: unknown, path: string, ctx: NormalizeCtx): RenderSkySettings {
+  const s = objectOf(raw, DEFAULT_RENDER_SKY, path, ctx);
+  return {
+    ...s,
+    mode: enumOf(s.mode, RENDER_SKY_MODES, 'cubemap', `${path}.mode`, ctx),
+    updateInterval: numOf(s.updateInterval, 0.1, 0, 2, `${path}.updateInterval`, ctx),
+    horizonPlate: enumOf(s.horizonPlate, RENDER_HORIZON_PLATES, 'off', `${path}.horizonPlate`, ctx),
+    horizonRotation: numOf(s.horizonRotation, 0, 0, 1, `${path}.horizonRotation`, ctx),
+    skybox: normalizeSkybox(s.skybox, `${path}.skybox`, ctx),
+  };
+}
+
+function normalizeExposure(raw: unknown, path: string, ctx: NormalizeCtx): RenderExposureSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_EXPOSURE, path, ctx);
+  return {
+    ...s,
+    auto: boolOf(s.auto, true, `${path}.auto`, ctx),
+    target: numOf(s.target, 0.18, 0.05, 0.95, `${path}.target`, ctx),
+    ev: numOf(s.ev, 0, -5, 5, `${path}.ev`, ctx),
+    adaptationSpeed: numOf(s.adaptationSpeed, 2, 0.1, 10, `${path}.adaptationSpeed`, ctx),
+  };
+}
+
+function normalizeGrade(raw: unknown, path: string, ctx: NormalizeCtx): RenderGradeSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_GRADE, path, ctx);
+  return {
+    ...s,
+    autoContrast: boolOf(s.autoContrast, false, `${path}.autoContrast`, ctx),
+    saturation: numOf(s.saturation, 1, 0, 2, `${path}.saturation`, ctx),
+    colorTemperature: numOf(s.colorTemperature, 6500, 2000, 12000, `${path}.colorTemperature`, ctx),
+    colorTemperatureStrength: numOf(s.colorTemperatureStrength, 0, 0, 1, `${path}.colorTemperatureStrength`, ctx),
+    vignette: numOf(s.vignette, 0, 0, 1, `${path}.vignette`, ctx),
+    bloom: numOf(s.bloom, 0.1, 0, 1, `${path}.bloom`, ctx),
+    lensFlare: numOf(s.lensFlare, 0.1, 0, 1, `${path}.lensFlare`, ctx),
+    chromaticAberration: numOf(s.chromaticAberration, 0, 0, 1, `${path}.chromaticAberration`, ctx),
+  };
+}
+
+function normalizeAtmosphere(raw: unknown, path: string, ctx: NormalizeCtx, host: RenderSeedHost, p: Pick<Project, 'localizacao'>): RenderAtmosphere {
+  const s = objectOf(raw, DEFAULT_RENDER_ATMOSPHERE, path, ctx);
+  return {
+    ...s,
+    timeOfDay: numOf(s.timeOfDay, 14, 0, 24, `${path}.timeOfDay`, ctx),
+    date: dateOf(s.date, host.date ?? todayIso(), `${path}.date`, ctx),
+    timeZone: intOf(s.timeZone, host.timeZone ?? systemTimeZone(), -12, 14, `${path}.timeZone`, ctx),
+    latitude: numOf(s.latitude, host.latitude ?? 0, -90, 90, `${path}.latitude`, ctx),
+    longitude: numOf(s.longitude, host.longitude ?? 0, -180, 180, `${path}.longitude`, ctx),
+    trueNorthOffset: numOf(s.trueNorthOffset, trueNorthOffsetSeed(p), -180, 180, `${path}.trueNorthOffset`, ctx),
+    sun: normalizeSun(s.sun, `${path}.sun`, ctx),
+    clouds: normalizeClouds(s.clouds, `${path}.clouds`, ctx),
+    wind: normalizeWind(s.wind, `${path}.wind`, ctx),
+    fog: normalizeFog(s.fog, `${path}.fog`, ctx),
+    sky: normalizeSky(s.sky, `${path}.sky`, ctx),
+    exposure: normalizeExposure(s.exposure, `${path}.exposure`, ctx),
+    grade: normalizeGrade(s.grade, `${path}.grade`, ctx),
+  };
+}
+
+function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx): ProjectRenderQuality {
+  const s = objectOf(raw, DEFAULT_PROJECT_RENDER_QUALITY, path, ctx);
+  return {
+    ...s,
+    atmosphere: enumOf(s.atmosphere, RENDER_QUALITY_PRESETS, 'high', `${path}.atmosphere`, ctx),
+    shadows: enumOf(s.shadows, RENDER_QUALITY_PRESETS, 'high', `${path}.shadows`, ctx),
+    textures: enumOf(s.textures, RENDER_TEXTURE_QUALITIES, 'auto', `${path}.textures`, ctx),
+    capture: enumOf(s.capture, RENDER_QUALITY_PRESETS, 'capture', `${path}.capture`, ctx),
+    denoise: boolOf(s.denoise, false, `${path}.denoise`, ctx),
+  };
+}
+
+function normalizeShadows(raw: unknown, path: string, ctx: NormalizeCtx): RenderShadowsSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_SHADOWS, path, ctx);
+  return {
+    ...s,
+    enabled: boolOf(s.enabled, true, `${path}.enabled`, ctx),
+    quality: enumOf(s.quality, RENDER_QUALITY_PRESETS, 'high', `${path}.quality`, ctx),
+    sharpness: numOf(s.sharpness, 0.5, 0, 1, `${path}.sharpness`, ctx),
+    cloudShadow: boolOf(s.cloudShadow, true, `${path}.cloudShadow`, ctx),
+  };
+}
+
+function normalizeGround(raw: unknown, path: string, ctx: NormalizeCtx): RenderGroundSettings {
+  const s = objectOf(raw, DEFAULT_RENDER_GROUND, path, ctx);
+  return {
+    ...s,
+    mode: enumOf(s.mode, RENDER_GROUND_MODES, 'project', `${path}.mode`, ctx),
+    color: colorOf(s.color, '#9d9c96', `${path}.color`, ctx),
+    roughness: numOf(s.roughness, 0.95, 0, 1, `${path}.roughness`, ctx),
+  };
+}
+
+function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): RenderFormat[] {
+  if (raw === undefined) return [...DEFAULT_RENDER_OUTPUT.formats];
+  if (Array.isArray(raw) && raw.length > 0) {
+    const out: RenderFormat[] = [];
+    for (const v of raw) {
+      if (v === 'png' || v === 'exr') {
+        if (!out.includes(v)) out.push(v);
+      } else {
+        markInvalid(ctx, `${path}.formats`);
+      }
+    }
+    if (out.length > 0) return out;
+  } else {
+    markInvalid(ctx, `${path}.formats`);
+  }
+  return [...DEFAULT_RENDER_OUTPUT.formats];
+}
+
+function normalizeOutput(raw: unknown, path: string, ctx: NormalizeCtx): RenderOutputDefaults {
+  const s = objectOf(raw, DEFAULT_RENDER_OUTPUT, path, ctx);
+  let width = intOf(s.width, 1920, 320, 8192, `${path}.width`, ctx);
+  let height = intOf(s.height, 1080, 320, 8192, `${path}.height`, ctx);
+  if (width * height > 64_000_000) {
+    // Acima de 64 MP não é aproximado do limite: volta ao par de defaults.
+    markInvalid(ctx, `${path}.width`);
+    width = 1920;
+    height = 1080;
+  }
+  const out: RenderOutputDefaults = {
+    ...s,
+    width,
+    height,
+    formats: normalizeFormats(s.formats, path, ctx),
+    samples: (() => {
+      const v = s.samples === undefined ? 64 : s.samples;
+      if (typeof v === 'number' && (RENDER_SAMPLES as readonly number[]).includes(v)) return v as RenderSamples;
+      markInvalid(ctx, `${path}.samples`);
+      return 64;
+    })(),
+    alpha: boolOf(s.alpha, true, `${path}.alpha`, ctx),
+  };
+  // Opcionais: o spread trouxe o cru; só voltam ao resultado se forem válidos.
+  delete out.dir;
+  delete out.basename;
+  delete out.basenamePattern;
+  const dir = optionalText(s.dir, `${path}.dir`, ctx);
+  if (dir !== undefined && dir.trim() !== '') out.dir = dir;
+  const basename = optionalText(s.basename, `${path}.basename`, ctx);
+  if (basename !== undefined) {
+    if (BASENAME_RE.test(basename) && !basename.includes('..')) out.basename = basename;
+    else markInvalid(ctx, `${path}.basename`);
+  }
+  const pattern = optionalText(s.basenamePattern, `${path}.basenamePattern`, ctx);
+  if (pattern !== undefined) {
+    if (pattern.trim() !== '') out.basenamePattern = pattern;
+    else markInvalid(ctx, `${path}.basenamePattern`);
+  }
+  return out;
+}
+
+function normalizeTextureMapping(raw: unknown, path: string, ctx: NormalizeCtx): RenderTextureMapping | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  const offsetRaw = raw.offsetMeters;
+  let offsetMeters: [number, number] = [0, 0];
+  if (offsetRaw !== undefined) {
+    if (Array.isArray(offsetRaw) && offsetRaw.length === 2 && offsetRaw.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      offsetMeters = [offsetRaw[0] as number, offsetRaw[1] as number];
+    } else markInvalid(ctx, `${path}.offsetMeters`);
+  }
+  return {
+    ...raw,
+    scaleMeters: numOf(raw.scaleMeters, 1, 0.0001, 1e6, `${path}.scaleMeters`, ctx),
+    rotationDeg: numOf(raw.rotationDeg, 0, -360, 360, `${path}.rotationDeg`, ctx),
+    offsetMeters,
+    repeat: boolOf(raw.repeat, true, `${path}.repeat`, ctx),
+  };
+}
+
+function normalizeOverride(raw: unknown, path: string, ctx: NormalizeCtx): RenderMaterialOverride {
+  const s = objectOf(raw, {}, path, ctx);
+  const out: RenderMaterialOverride = { ...s };
+  // Os opcionais inválidos não podem ficar no resultado por causa do spread do cru.
+  delete out.color;
+  delete out.gloss;
+  delete out.opacity;
+  delete out.textureMapping;
+  if (s.color !== undefined) {
+    if (typeof s.color === 'string' && COLOR_RE.test(s.color)) out.color = s.color.toLowerCase();
+    else markInvalid(ctx, `${path}.color`);
+  }
+  if (s.gloss !== undefined) {
+    if (typeof s.gloss === 'number' && Number.isFinite(s.gloss) && s.gloss >= 0 && s.gloss <= 1) out.gloss = s.gloss;
+    else markInvalid(ctx, `${path}.gloss`);
+  }
+  if (s.opacity !== undefined) {
+    if (typeof s.opacity === 'number' && Number.isFinite(s.opacity) && s.opacity >= 0 && s.opacity <= 1) out.opacity = s.opacity;
+    else markInvalid(ctx, `${path}.opacity`);
+  }
+  const mapping = normalizeTextureMapping(s.textureMapping, `${path}.textureMapping`, ctx);
+  if (mapping !== undefined) out.textureMapping = mapping;
+  return out;
+}
+
+function normalizeOverrides(raw: unknown, path: string, ctx: NormalizeCtx): Record<Id, RenderMaterialOverride> {
+  if (raw === undefined) return {};
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return {};
+  }
+  const entries: Array<[Id, RenderMaterialOverride]> = [];
+  for (const [id, value] of Object.entries(raw)) {
+    if (id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
+    if (!isObject(value)) {
+      markInvalid(ctx, `${path}.${id}`);
+      continue;
+    }
+    entries.push([id, normalizeOverride(value, `${path}.${id}`, ctx)]);
+  }
+  return Object.fromEntries(entries);
+}
+
+/** Normaliza um bloco de versão suportada preservando campos desconhecidos em todos os níveis. */
+function normalizeRender(
+  raw: Record<string, unknown>,
+  p: Pick<Project, 'localizacao'>,
+  host: RenderSeedHost,
+  ctx: NormalizeCtx,
+): ProjectRender {
+  return {
+    ...raw,
+    version: RENDER_BLOCK_VERSION,
+    atmosphere: normalizeAtmosphere(raw.atmosphere, 'render.atmosphere', ctx, host, p),
+    quality: normalizeProjectQuality(raw.quality, 'render.quality', ctx),
+    shadows: normalizeShadows(raw.shadows, 'render.shadows', ctx),
+    ground: normalizeGround(raw.ground, 'render.ground', ctx),
+    output: normalizeOutput(raw.output, 'render.output', ctx),
+    materialOverrides: normalizeOverrides(raw.materialOverrides, 'render.materialOverrides', ctx),
+  } as ProjectRender;
+}
+
+/** Resultado da normalização de um bloco cru: o bloco efetivo e os caminhos inválidos (para aviso/recusa). */
+export interface NormalizedRender {
+  render: ProjectRender;
+  invalid: string[];
+}
+
+/**
+ * Normaliza um bloco cru de versão suportada. Preserva os desconhecidos em todos os níveis; campos
+ * conhecidos inválidos viram default e entram em `invalid` (a escrita usa a lista para recusar).
+ */
+export function normalizeRenderBlock(raw: Record<string, unknown>, p: Pick<Project, 'localizacao'>, host: RenderSeedHost = {}): NormalizedRender {
+  const ctx: NormalizeCtx = { invalid: [] };
+  return { render: normalizeRender(raw, p, host, ctx), invalid: ctx.invalid };
+}
+
+/** Situação do bloco no arquivo (`SPEC-PROJETO-RENDER §3.1`). */
+export type RenderBlockStatus = 'absent' | 'invalid' | 'newer' | 'ok';
+
+/** Versão declarada do bloco, ou `NaN` quando não é inteiro. Ausente = 1. */
+function declaredVersion(raw: Record<string, unknown>): number {
+  const v = raw.version;
+  if (v === undefined) return RENDER_BLOCK_VERSION;
+  return typeof v === 'number' && Number.isInteger(v) ? v : NaN;
+}
+
+/** Classifica o bloco cru sem interpretar campos de versão futura. */
+export function renderBlockStatus(p: Pick<Project, 'render'>): RenderBlockStatus {
+  const raw: unknown = p.render;
+  if (raw === undefined) return 'absent';
+  if (!isObject(raw)) return 'invalid';
+  const v = declaredVersion(raw);
+  if (Number.isNaN(v) || v < 1) return 'invalid';
+  if (v > SUPPORTED_RENDER_BLOCK_VERSION) return 'newer';
+  return 'ok';
+}
+
+/**
+ * Bloco efetivo para leitura/UI. Ausente, inválido ou de versão futura devolve a semeadura em memória;
+ * nunca escreve no projeto. Campos inválidos viram default (o chamador vê a lista em `renderIssues`).
+ */
+export function renderOf(p: Pick<Project, 'render' | 'localizacao'>, host: RenderSeedHost = {}): ProjectRender {
+  if (renderBlockStatus(p) !== 'ok') return seedRender(p, host);
+  const raw = p.render as unknown as Record<string, unknown>;
+  return normalizeRenderBlock(raw, p, host).render;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Projeção estrita para o fio (`settings` completo) e hash canônico
+// ─────────────────────────────────────────────────────────────────────────────
+
+const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
+  timeOfDay: a.timeOfDay,
+  date: a.date,
+  timeZone: a.timeZone,
+  latitude: a.latitude,
+  longitude: a.longitude,
+  trueNorthOffset: a.trueNorthOffset,
+  sun: { intensity: a.sun.intensity, moonIntensity: a.sun.moonIntensity, moonSize: a.sun.moonSize, starBrightness: a.sun.starBrightness },
+  clouds: {
+    density: a.clouds.density,
+    variety: a.clouds.variety,
+    cirrus: a.clouds.cirrus,
+    contrails: a.clouds.contrails,
+    baseHeight: a.clouds.baseHeight,
+    thickness: a.clouds.thickness,
+    offsetX: a.clouds.offsetX,
+    offsetZ: a.clouds.offsetZ,
+  },
+  wind: { strength: a.wind.strength, direction: a.wind.direction },
+  fog: { density: a.fog.density, height: a.fog.height, steps: a.fog.steps },
+  sky: {
+    mode: a.sky.mode,
+    updateInterval: a.sky.updateInterval,
+    horizonPlate: a.sky.horizonPlate,
+    horizonRotation: a.sky.horizonRotation,
+    // `hash` é metadado do projeto, não campo do settings de fio.
+    skybox: { file: a.sky.skybox.file, rotation: a.sky.skybox.rotation, brightness: a.sky.skybox.brightness, sunFromBrightest: a.sky.skybox.sunFromBrightest },
+  },
+  exposure: { auto: a.exposure.auto, target: a.exposure.target, ev: a.exposure.ev, adaptationSpeed: a.exposure.adaptationSpeed },
+  grade: {
+    autoContrast: a.grade.autoContrast,
+    saturation: a.grade.saturation,
+    colorTemperature: a.grade.colorTemperature,
+    colorTemperatureStrength: a.grade.colorTemperatureStrength,
+    vignette: a.grade.vignette,
+    bloom: a.grade.bloom,
+    lensFlare: a.grade.lensFlare,
+    chromaticAberration: a.grade.chromaticAberration,
+  },
+});
+
+function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPreviewPreset; temporalAA: boolean; maxFps: RenderMaxFps } {
+  const q = session.quality ?? {};
+  const preview = q.preview ?? DEFAULT_RENDER_SESSION_QUALITY.preview;
+  const temporalAA = q.temporalAA ?? DEFAULT_RENDER_SESSION_QUALITY.temporalAA;
+  const maxFps = q.maxFps ?? DEFAULT_RENDER_SESSION_QUALITY.maxFps;
+  if (!(RENDER_PREVIEW_PRESETS as readonly string[]).includes(preview)) {
+    throw new Error(`Sessão de render inválida em "quality.preview": ${String(preview)}.`);
+  }
+  if (typeof temporalAA !== 'boolean') throw new Error(`Sessão de render inválida em "quality.temporalAA": ${String(temporalAA)}.`);
+  if (!(RENDER_MAX_FPS as readonly number[]).includes(maxFps)) {
+    throw new Error(`Sessão de render inválida em "quality.maxFps": ${String(maxFps)}.`);
+  }
+  return { preview, temporalAA, maxFps };
+}
+
+/**
+ * Projeta `Project.render` + sessão no `settings` canônico do job (`SCHEMAS §1/§1.2`, `SPEC §5.5`).
+ *
+ * É estrita: bloco de versão futura **não é projetado** (a UI fica somente leitura e a captura bloqueia) e
+ * valor inválido de sessão lança em vez de ser ajustado. O resultado contém só campos conhecidos: os
+ * desconhecidos do arquivo ficam no bloco cru, nunca no fio.
+ */
+export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, session: RenderSessionSettings = {}, host: RenderSeedHost = {}): RenderSettings {
+  if (renderBlockStatus(p) === 'newer') {
+    throw new Error('Configuração de render de uma versão mais nova: não é possível projetar o settings (somente leitura).');
+  }
+  const render = renderOf(p, host);
+  const sq = sessionQualityOf(session);
+  return {
+    version: RENDER_SETTINGS_VERSION,
+    atmosphere: projectAtmosphere(render.atmosphere),
+    quality: {
+      preview: sq.preview,
+      atmosphere: render.quality.atmosphere,
+      shadows: render.quality.shadows,
+      textures: render.quality.textures,
+      capture: render.quality.capture,
+      denoise: render.quality.denoise,
+      temporalAA: sq.temporalAA,
+      maxFps: sq.maxFps,
+    },
+    shadows: { enabled: render.shadows.enabled, quality: render.shadows.quality, sharpness: render.shadows.sharpness, cloudShadow: render.shadows.cloudShadow },
+    ground: { mode: render.ground.mode, color: render.ground.color, roughness: render.ground.roughness },
+  };
+}
+
+/**
+ * JSON canônico: chaves ordenadas, `-0` → `0`, só números finitos. É a forma que o hash cobre
+ * (`CONTRATO-CENA §5.4`); string exata para comparar com o lado Rust.
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null) return 'null';
+  switch (typeof value) {
+    case 'boolean':
+      return value ? 'true' : 'false';
+    case 'number':
+      if (!Number.isFinite(value)) throw new Error('JSON canônico não aceita NaN/Infinity.');
+      return Object.is(value, -0) ? '0' : JSON.stringify(value);
+    case 'string':
+      return JSON.stringify(value);
+    case 'object': {
+      if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v === undefined ? null : v)).join(',')}]`;
+      const obj = value as Record<string, unknown>;
+      const keys = Object.keys(obj)
+        .filter((k) => obj[k] !== undefined)
+        .sort();
+      return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(',')}}`;
+    }
+    default:
+      throw new Error(`JSON canônico não aceita ${typeof value}.`);
+  }
+}
+
+/** `settingsHash` = `blake3:<64 hex>` do JSON canônico do settings projetado. */
+export function renderSettingsHash(settings: RenderSettings): string {
+  return `blake3:${blake3OfText(canonicalJson(settings))}`;
+}
+
+/** Atalho: projeta e calcula o hash na mesma chamada (puro; não toca no projeto). */
+export function renderSettingsHashOf(p: Pick<Project, 'render' | 'localizacao'>, session: RenderSessionSettings = {}, host: RenderSeedHost = {}): string {
+  return renderSettingsHash(renderSettingsOf(p, session, host));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Validação tolerante do arquivo (`render-*` em `validateProject`)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const renderIssue = (code: string, message: string): ValidationIssue => ({ severity: 'warning', code, message });
+
+export function hasTerrain(p: Pick<Project, 'elements'>): boolean {
+  return Object.values(p.elements).some((e) => e?.kind === 'terrain');
+}
+
+/**
+ * Problemas do bloco `Project.render` (leitura tolerante): o projeto abre sempre; cada campo inválido vira
+ * o default com um aviso e **nunca** é aproximado do limite. Ausente = sem problemas.
+ */
+export function renderIssues(p: Pick<Project, 'render' | 'localizacao' | 'elements' | 'materials'>, host: RenderSeedHost = {}): ValidationIssue[] {
+  const status = renderBlockStatus(p);
+  if (status === 'absent') return [];
+  if (status === 'invalid') {
+    const raw = p.render as unknown;
+    if (!isObject(raw)) {
+      return [renderIssue('render-block-invalid', 'A configuração de render não é um objeto válido; o padrão será usado em memória.')];
+    }
+    return [renderIssue('render-version-invalid', 'A versão da configuração de render é inválida; o padrão será usado em memória.')];
+  }
+  if (status === 'newer') {
+    return [renderIssue('render-version-newer', 'A configuração de render é de uma versão mais nova; ela foi preservada e não será interpretada.')];
+  }
+  const raw = p.render as unknown as Record<string, unknown>;
+  const normalized = normalizeRenderBlock(raw, p, host);
+  const out: ValidationIssue[] = normalized.invalid.map((path) =>
+    renderIssue('render-field-invalid', `Configuração de render inválida em "${path}"; foi usado o padrão.`),
+  );
+  if (normalized.render.ground.mode === 'project' && !hasTerrain(p)) {
+    out.push(renderIssue('render-ground-no-terrain', 'O terreno está em "project", mas o projeto não tem terreno; o render usará um plano.'));
+  }
+  for (const id of Object.keys(normalized.render.materialOverrides)) {
+    if (!p.materials[id]) out.push(renderIssue('render-override-orphan', `Há uma substituição de material para "${id}", que não existe no projeto; ela foi mantida.`));
+  }
+  return out;
+}

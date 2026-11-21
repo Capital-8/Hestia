@@ -93,6 +93,8 @@ import {
   resetSectionGraphics,
   resetView3D,
 } from './graphicsCommands.ts';
+import { applyRender, resetRender } from './renderCommands.ts';
+import type { ProjectRender, RenderDeepPartial } from './renderSettings.ts';
 
 import { newId } from './ids.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
@@ -258,6 +260,8 @@ export type Command =
   | { type: 'resetLevelGraphics'; levelId: Id }
   | { type: 'setView3D'; patch: DeepPartial<View3DSettings> }
   | { type: 'resetView3D' }
+  | { type: 'setRender'; patch: RenderDeepPartial<ProjectRender> }
+  | { type: 'resetRender' }
   | { type: 'setViewHidden'; target: ViewHiddenTarget; hidden: ViewHidden | undefined }
   | { type: 'setSectionAnnotations'; sectionId: Id; annotations: SectionAnnotations | undefined }
   | { type: 'setSectionLevelExtent'; sectionId: Id; levelId: Id; extent: SectionLevelExtent | undefined }
@@ -811,6 +815,12 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'resetView3D':
       resetView3D(p);
+      break;
+    case 'setRender':
+      applyRender(p, c.patch);
+      break;
+    case 'resetRender':
+      resetRender(p);
       break;
     case 'setViewHidden':
       applyViewHidden(p, c.target, c.hidden, lang);

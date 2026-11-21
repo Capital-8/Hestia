@@ -27,6 +27,7 @@ import type { Catalogo } from './familia/catalogo.ts';
 import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
 import type { AreaPlan, ColorScheme, RoomCategory } from './areaPlan.ts';
+import type { ProjectRender } from './renderSettings.ts';
 import type { DxfLayerStyle } from './dxfLayerStyle.ts';
 import type { CadDrawing } from './cad.ts';
 import type { CopyLink } from './copyLink.ts';
@@ -1110,6 +1111,13 @@ export interface Project {
   view3dPoints?: View3DPoint[];
   /** Gráficos do corte e da elevação (decisão 0015); ausente = padrão. */
   sectionGraphics?: ViewGraphics;
+  /**
+   * Configuração de render persistida (F1.16, `SCHEMAS §1.2`): atmosfera, qualidade de projeto, sombras,
+   * terreno, padrões de saída e overrides. **Opcional**: ausente = nunca configurado; a semeadura é só em
+   * memória e a primeira alteração real grava o bloco completo. `Project.render.version` versiona o bloco,
+   * independente do `schemaVersion` do arquivo (que continua 30 — `D-R-SCHEMA-BUMP = A`).
+   */
+  render?: ProjectRender;
   /** Pranchas (decisão 0022); ausente = nenhuma. */
   sheets?: Sheet[];
   /** Grades de eixos (Revit: Grid); ausente = nenhuma. Ver `grid.ts`. */

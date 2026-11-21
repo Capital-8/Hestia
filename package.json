@@ -17,6 +17,7 @@
     "ifc:quality": "npx vite-node scripts/ifc-quality/quality.mts",
     "ifc:compare": "npx vite-node scripts/ifc-quality/compare.mts",
     "check": "npm run lint && npm run typecheck && npm run test",
+    "check:render-contracts": "node scripts/check-render-contracts.mjs --strict",
     "e2e": "node tests/e2e/flow.mjs",
     "test:responsivo": "node tests/e2e/responsivo.mjs --strict",
     "test:visual": "node tests/e2e/escadas.mjs && node tests/e2e/vista-planta.mjs && node tests/e2e/escadas-closeup.mjs",

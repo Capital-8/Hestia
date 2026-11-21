@@ -10,7 +10,7 @@
 
 import type { Element, Generic, Id, IfcProperty, Level, Project } from '@hestia/model';
 import { t as tr, type Lang } from '../i18n.ts';
-import { HESTIA_ELEMENT_PSET, HESTIA_PROJECT_PSET, HESTIA_VERSION, isHestiaPset, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
+import { HESTIA_ELEMENT_PSET, HESTIA_PROJECT_PSET, HESTIA_VERSION, isHestiaPset, portableRenderOf, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
 import { bodyOf } from './geometry.ts';
 import { makeGeneric } from './genericElement.ts';
 import type { IfcFile } from './ifc.ts';
@@ -38,6 +38,8 @@ export interface HestiaProjectData {
   graphics?: Project['graphics'];
   view3d?: Project['view3d'];
   sectionGraphics?: Project['sectionGraphics'];
+  /** `Project.render` portátil (D-R-IFC): sem `output.dir`; ausente = não inventa. */
+  render?: Project['render'];
 }
 
 /** Elemento com pset privado: id STEP do produto e registro nativo. */
@@ -173,6 +175,8 @@ function projectDataOf(f: IfcFile, pset: StepEntity): HestiaProjectData {
   if (view3d) data.view3d = view3d;
   const sectionGraphics = parseJson<Project['sectionGraphics']>(values.get('SectionGraphicsJSON'));
   if (sectionGraphics) data.sectionGraphics = sectionGraphics;
+  const render = parseJson<Project['render']>(values.get('RenderJSON'));
+  if (render) data.render = render;
   return data;
 }
 
@@ -212,6 +216,7 @@ export function applyHestiaProject(p: Project, data: HestiaProjectData | null): 
   if (data.graphics) p.graphics = data.graphics;
   if (data.view3d) p.view3d = data.view3d;
   if (data.sectionGraphics) p.sectionGraphics = data.sectionGraphics;
+  if (data.render) p.render = portableRenderOf(data.render);
 }
 
 /**

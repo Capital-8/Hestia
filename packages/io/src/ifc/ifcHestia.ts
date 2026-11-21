@@ -14,7 +14,7 @@
  * arquivo continua determinístico.
  */
 
-import type { Element, Id, Project } from '@hestia/model';
+import type { Element, Id, Project, ProjectRender, RenderOutputDefaults } from '@hestia/model';
 import { gid, type IfcCtx } from './ifcCtx.ts';
 import { ifcGuid } from './ifcGuid.ts';
 import { int, list, OMIT, ref, stepString } from './ifcStep.ts';
@@ -146,6 +146,17 @@ function elementPset(sink: HestiaSink, el: Element, product: number): void {
 /** Mapas de tipo do projeto que voltam no `TypesJSON` (os que o projeto tiver). */
 const TYPE_KEYS = ['wallTypes', 'floorTypes', 'slabTypes', 'ceilingTypes', 'roofTypes', 'stairTypes', 'openingTypes', 'gridTypes', 'mullionTypes', 'curtainPanelTypes'] as const;
 
+/**
+ * `RenderJSON` — subconjunto **portátil** de `Project.render` (D-R-IFC = A): o bloco inteiro menos
+ * `output.dir`, que é caminho de máquina. `basename`/`basenamePattern` são literais/macros e viajam.
+ * Idempotente: aplicado no export e de novo no import, garante que `output.dir` nunca volta de um IFC.
+ */
+export function portableRenderOf(render: ProjectRender): ProjectRender {
+  if (!render || typeof render !== 'object' || !render.output || typeof render.output !== 'object') return render;
+  const { dir: _dir, ...output } = render.output;
+  return { ...render, output: output as RenderOutputDefaults };
+}
+
 /** `Pset_Hestia_Project`: versão do formato, esquema e o esqueleto do projeto (sem elementos) em JSON. */
 function projectPset(sink: HestiaSink, p: Project, project: number): void {
   const types: Record<string, unknown> = {};
@@ -169,6 +180,8 @@ function projectPset(sink: HestiaSink, p: Project, project: number): void {
     property(sink, 'GraphicsJSON', longText(JSON.stringify(p.graphics ?? null))),
     property(sink, 'View3DJSON', longText(JSON.stringify(p.view3d ?? null))),
     property(sink, 'SectionGraphicsJSON', longText(JSON.stringify(p.sectionGraphics ?? null))),
+    // `Project.render` viaja no pset privado, sem `output.dir` (máquina). Ausente = não inventa.
+    ...(p.render ? [property(sink, 'RenderJSON', longText(JSON.stringify(portableRenderOf(p.render))))] : []),
   ];
   const pset = sink.add('IFCPROPERTYSET', [gid('hestia:project'), OMIT, stepString(HESTIA_PROJECT_PSET), OMIT, list(props)]);
   sink.add('IFCRELDEFINESBYPROPERTIES', [gid('hestiarel:project'), OMIT, OMIT, OMIT, list([ref(project)]), ref(pset)]);
