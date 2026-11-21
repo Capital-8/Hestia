@@ -59,3 +59,54 @@ a magnitude. `SPEC-CAMERA §4.4` e o card falam de jitter subpixel.
 **Correção:** declarar a unidade (px) e converter na borda (`ndc = 2·px/viewport`), ou fazer `taa_grid_jitter`
 receber o viewport e devolver NDC; adicionar asserção de magnitude (ex.: `jitter(0) = (-0,375 px, -0,375 px)` e
 `ndc.x = -0,75/width`).
+
+### MÉDIO
+
+**M1. `indexCount` não múltiplo de 3 é aceito; triângulos são contados por truncamento.**
+`validate.rs:617-668` confere `indices.len() == indexCount` e índices `< vertexCount`, mas não
+`index_count % 3 == 0`; `validate.rs:306-317` soma `index_count / 3` (floor). Sondado: malha inline com
+`indexCount = 2` e `indices = [0,1]` passa como válida. `CONTRATO-CENA §2.3` diz “índices em grupos de 3” e
+`§3.3` exige contagem coerente. Correção: recusar `index_count % 3 != 0` e `indices.len() % 3 != 0` (inline e
+blob), com teste.
+
+**M2. `is_safe_texture_uri` é denylist e aceita esquema desconhecido (`file:` etc.).**
+`validate.rs:231-243` só bloqueia `data/http/https/blob/javascript/ftp`. Sondado: `file:///etc/passwd`,
+`smb://host/x` e `C:\Windows\x.png` retornam `true`. `CONTRATO-CENA §3.5/§7.2` exige recusar “esquema
+desconhecido”; o renderer lê arquivo local, então o erro é fail-open. Correção: se houver `scheme:` antes do
+primeiro `/` (e não for unidade Windows tratada como caminho), recusar; manter a allowlist de raízes no host
+(F1.7). Ampliar `helpers_de_hash_e_uri` (`tests/validate.rs`) com `file:`/`smb:`/UNC.
+
+**M3. `entity.materialIds` com material inexistente não é recusado.**
+`validate.rs:512-558` passa `material_ids` a `validate_mesh` só para checar `groups[].materialId`; não valida a
+lista da entidade. Sondado: `materialIds = ["m_inexistente"]` (sem grupo, sem material na coleção) passa.
+`CONTRATO-CENA §3.4` é explícito: “Material referenciado por grupo/entidade e ausente na coleção é
+`invalid_scene`”. Correção: checar cada `entity.material_ids` contra o conjunto de materiais.
+
+**M4. Manifesto `HSC1` é delimitado por `\n` sem escape — colisão de `sceneHash` por `\n` em `id`/`kind`.**
+`hash.rs:257-307` escreve `id`, `kind`, `levelId` e `materialIds` crus, um por linha; `validate.rs:514-521` só
+limita o **tamanho** do id, sem recusar controles. Sondado: entidade `(id="a", kind="b\nc")` e entidade
+`(id="a\nb", kind="c")` produzem o **mesmo** `sceneHash`. `kind` é “texto livre” (`§3.2`), então é entrada
+plausível. Correção: recusar `\n`/`\r`/controles em `id`/`kind`/`levelId`/`materialIds`, ou trocar o manifesto
+por campos com prefixo de tamanho/JSON canônico (como o `HSM1` já faz).
+
+**M5. Gramática textual do `HSC1` não está fixada no contrato e não tem fixture-oráculo.**
+`hash.rs:309-392` define separadores e ordem de `canonicalMaterial`/`canonicalTerrain`/`canonicalLight` que o
+`CONTRATO-CENA §5.3` só descreve por pseudocódigo (`canonicalMaterial(m)` etc.), sem separadores nem ordem de
+campos; `canonical16` junta com `,` (`hash.rs:309-315`), escolha não documentada. A fixture
+`tests/render/fixtures/scene-snapshot.small.json:13` traz `sceneHash` **todo zero**, então nenhum teste pina o
+hash de cena (T-V1-004 só prova permutação/exclusões). Risco direto para F1.5/T-V1-007: o TS pode produzir outro
+texto e outro SHA-256. Correção: fixar o texto (ou o algoritmo) em `CONTRATO-CENA §5.3` e criar fixture com
+`sceneSha256` conhecido, gerado fora do crate (como o do triângulo).
+
+**M6. `DeltaOp` desconhecida derruba o delta inteiro em vez de “ignorar com aviso”.**
+`scene.rs:836-864` é enum internamente etiquetado sem variante de fallback; sondado: `{"op":"visibility.update"}`
+falha no `serde` (`unknown variant`), então o chamador perde o delta. `CONTRATO-CENA §4.1` manda ignorar com
+aviso quando a feature não foi anunciada (só `unsupported_contract` quando o major muda). Correção: variante
+`#[serde(other)] Unknown` (ou decodificar as ops uma a uma) + warning; teste com op fictícia.
+
+**M7. Código de erro `unsupported_feature` onde o contrato pede `unsupported`.**
+`validate.rs:19-46` não tem `Unsupported`; `validate.rs:835-842` devolve `UnsupportedFeature` para `mime` fora da
+allowlist e `validate.rs:570-577` idem para `topology` ≠ `triangles`. `CONTRATO-CENA §3.3/§7.3` diz
+“`unsupported`” (formato), distinto de `unsupported_feature` (campo de feature não anunciada,
+`PROTOCOLO §3.13`). A UI/host classifica diferente. Correção: acrescentar `IssueCode::Unsupported` (= 
+`"unsupported"`) e usá-lo nesses dois casos; `mask`/`slot`/ortho continuam `unsupported_feature`.
