@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hestia.local/render/benchmark/request.schema.json",
+  "title": "RenderStillRequest (provisório)",
+  "description": "PROVISÓRIO até a F0.22 ratificar a forma canônica. Alinhado a docs/render/PROTOCOLO.md §3.6 e docs/render/SCHEMAS.md §2 (F0.22); se houver divergência, SCHEMAS.md vence e este arquivo deve ser atualizado. Só still; panorama/vídeo são variantes fora deste schema de benchmark. Nunca aceita payload de imagem.",
+  "x-status": "provisorio-ate-F0.22",
+  "x-note": "A F0.22 já publicou SCHEMAS.md e docs/render/schemas/job-request.schema.json; este schema existe para o harness de benchmark e deve ser substituído/linkado quando o gate F0 congelar a fonte. Não duplicar nomes: camelCase no fio.",
+  "type": "object",
+  "required": ["t", "seq", "jobId", "sceneRevision", "camera", "settings", "output"],
+  "additionalProperties": true,
+  "properties": {
+    "t": { "type": "string", "const": "render.still.request" },
+    "seq": { "type": "integer", "minimum": 1 },
+    "id": { "type": "string", "maxLength": 64 },
+    "jobId": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "sceneRevision": { "type": "integer", "minimum": 0 },
+    "cameraRev": { "type": "integer", "minimum": 0 },
+    "camera": { "$ref": "#/$defs/camera" },
+    "settingsRev": { "type": "integer", "minimum": 0 },
+    "settings": { "$ref": "../../../docs/render/schemas/render-settings.schema.json" },
+    "settingsHash": { "type": "string", "pattern": "^blake3:[0-9a-f]{64}$" },
+    "output": { "$ref": "#/$defs/output" },
+    "deterministic": { "type": "boolean", "default": true },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 42 },
+    "deadlineMs": { "type": "integer", "minimum": 1, "maximum": 900000, "default": 300000 }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "object",
+      "required": ["x", "y", "z"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "required": ["projection", "position", "target", "up", "fovY"],
+      "additionalProperties": true,
+      "properties": {
+        "projection": { "type": "string", "const": "perspective" },
+        "position": { "$ref": "#/$defs/vec3" },
+        "target": { "$ref": "#/$defs/vec3" },
+        "up": { "$ref": "#/$defs/vec3" },
+        "fovY": { "type": "number", "exclusiveMinimum": 0, "maximum": 2.0943951 },
+        "orthoHeight": { "type": "number", "minimum": 0, "default": 0 },
+        "near": { "type": "number", "exclusiveMinimum": 0, "default": 0.1 },
+        "far": { "type": "number", "exclusiveMinimum": 0, "default": 1000 }
+      }
+    },
+    "output": {
+      "type": "object",
+      "required": ["basename", "width", "height", "formats"],
+      "additionalProperties": true,
+      "properties": {
+        "dir": { "type": "string", "description": "Desktop apenas; omitido no web (handle no done)." },
+        "basename": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,120}$" },
+        "width": { "type": "integer", "minimum": 320, "maximum": 8192 },
+        "height": { "type": "integer", "minimum": 320, "maximum": 8192 },
+        "formats": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["png", "exr"] }
+        },
+        "samples": { "type": "integer", "enum": [0, 32, 64, 128, 256], "default": 0 },
+        "alpha": { "type": "boolean", "default": false },
+        "layers": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["alpha", "depth", "objectId", "materialId"] },
+          "default": [],
+          "description": "v1 exige [] (C16); camadas são v2."
+        },
+        "layerFormat": { "type": "string", "enum": ["exr", "png"], "default": "exr" },
+        "objectIdMap": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

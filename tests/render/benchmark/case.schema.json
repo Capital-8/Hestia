@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hestia.local/render/benchmark/case.schema.json",
+  "title": "BenchmarkCase",
+  "description": "Metadado de um caso de benchmark; mesmo schema para Enscape e Hestia. Espelho de docs/render/schemas/case.schema.json (F0.22, SCHEMAS §5). Editar a fonte primeiro.",
+  "type": "object",
+  "required": ["caseId", "scene", "sceneVersion", "sceneSha256", "shot", "renderer", "rendererVersion", "capturedAt", "camera", "sun", "atmosphere", "preset", "seed", "output", "machine"],
+  "additionalProperties": true,
+  "properties": {
+    "caseId": { "type": "string", "minLength": 1 },
+    "scene": { "type": "string", "minLength": 1 },
+    "sceneVersion": { "type": "integer", "minimum": 1 },
+    "sceneSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "shot": { "type": "string", "pattern": "^S[1-9][0-9]*(-[a-z-]+)?$" },
+    "renderer": { "type": "string", "enum": ["enscape", "hestia"] },
+    "rendererVersion": { "type": "string" },
+    "gitRev": { "type": "string" },
+    "capturedAt": { "type": "string", "format": "date-time" },
+    "camera": {
+      "type": "object",
+      "required": ["pos", "target", "fovYDeg"],
+      "additionalProperties": true,
+      "properties": {
+        "pos": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "target": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "fovYDeg": { "type": "number", "exclusiveMinimum": 0, "maximum": 120 },
+        "near": { "type": "number", "exclusiveMinimum": 0 },
+        "far": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "sun": {
+      "type": "object",
+      "required": ["date", "hour", "lat", "lon", "tz", "trueNorthDeg"],
+      "additionalProperties": true,
+      "properties": {
+        "date": { "type": "string", "format": "date" },
+        "hour": { "type": "number", "minimum": 0, "maximum": 24 },
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+        "tz": { "type": "number", "minimum": -12, "maximum": 14 },
+        "trueNorthDeg": { "type": "number", "minimum": -180, "maximum": 180 }
+      }
+    },
+    "atmosphere": {
+      "type": "object",
+      "required": ["cloudDensity", "fogDensity", "autoExposure", "exposureEv"],
+      "additionalProperties": true,
+      "properties": {
+        "cloudDensity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "fogDensity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "autoExposure": { "type": "boolean" },
+        "exposureEv": { "type": "number", "minimum": -5, "maximum": 5 },
+        "windStrength": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
+      }
+    },
+    "preset": { "type": "string", "enum": ["draft", "medium", "high", "ultra", "capture"] },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "frameIndex": { "type": "integer", "minimum": 0, "default": 0 },
+    "output": {
+      "type": "object",
+      "required": ["width", "height", "png", "pngSha256"],
+      "additionalProperties": true,
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "png": { "type": "string" },
+        "exr": { "type": "string" },
+        "pngSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "exrSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "cvars": { "type": "object", "additionalProperties": true },
+    "cvarsExtra": { "type": "array", "items": { "type": "string" }, "default": [] },
+    "machine": {
+      "type": "object",
+      "required": ["os"],
+      "additionalProperties": true,
+      "properties": {
+        "os": { "type": "string" },
+        "gpu": { "type": "string" },
+        "driver": { "type": "string" },
+        "cpu": { "type": "string" }
+      }
+    }
+  }
+}

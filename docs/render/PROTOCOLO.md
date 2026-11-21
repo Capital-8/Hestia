@@ -526,7 +526,8 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 - Progresso usa `unit: "faces"` ou `unit: "strips"`; `fraction` cobre faces + costura + encode.
 - Panorama usa a mesma qualidade de captura do still; não é upscale de preview (F0.2 §3, R1).
 - Um job por instância; cancelar remove o `.part` do panorama.
-- **[F5]** a implementação entra depois do still/galeria; o contrato 1.2 já é final.
+- **[F5]** a implementação entra depois do still/galeria; o contrato 1.2 já é final. **Este documento é normativo
+  para a forma do panorama**; `FLUXO.md §8.1` é pseudocódigo de produto (C15).
 
 ### 3.8 `render.video.request` (host → plugin)
 
@@ -608,7 +609,8 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 - `path` é o **VideoPath** do Hestia (não o XML do Enscape); `keyframes` é a forma pública.
 - Áudio/mux de fontes de som é **[v2]** (F0.2 cita áudio no Enscape, mas o modelo do Hestia ainda não tem fontes).
 - Cancelar para o encoder, fecha o `.part` e remove o parcial; `done` só depois de `fsync`/rename.
-- **[F5]** a implementação entra depois do still/galeria; o contrato 1.2 já é final.
+- **[F5]** a implementação entra depois do still/galeria; o contrato 1.2 já é final. **Este documento é normativo
+  para a forma do vídeo**; `FLUXO.md §8.2` é pseudocódigo de produto (C15).
 
 ### 3.9 `render.job.accepted` (plugin → host) — opcional
 
@@ -860,8 +862,8 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 |---|---|---|
 | PNG (still) | sim | 8 bits, sRGB, ICC `sRGB2014` quando disponível (F0.2 §2.4), alpha opcional, sem tempo |
 | EXR (still) | sim | half/float linear, alpha opcional; sem clamp; sem `DateTime`; HDR bruto quando pedido |
-| Camadas alpha/depth/objectId/materialId | contrato 1.2 | EXR por padrão; PNG se `layerFormat:"png"`; UI v1 desabilita, produção v2 (F0.2 §2.4) |
-| JSON `objectId → cor` | contrato 1.2 | `output.objectIdMap`; F0.2 `r_screenshotLayeredIdJsonExport` |
+| Camadas alpha/depth/objectId/materialId | contrato 1.2 / implementação v2 | EXR por padrão; PNG se `layerFormat:"png"`; **v1 recusa `layers` não vazio com `unsupported_feature`** (C16) |
+| JSON `objectId → cor` | contrato 1.2 / implementação v2 | `output.objectIdMap`; v1 recusa |
 | Panorama | contrato 1.2 / F5 | equiretangular 2:1, PNG ou EXR, `width` 2048/4096, estéreo opcional (F0.2 §3) |
 | Vídeo | contrato 1.2 / F5 | MP4/MOV, H.264/HEVC, `bitrate` Email…Lossless; encode incremental (F0.2 §4) |
 | JPEG | v2 | still |
@@ -881,6 +883,12 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 - **Still:** mesmo `sceneRevision` + câmera + `settingsHash` + `seed` + `deterministic:true` ⇒ **mesmo arquivo**
   (EXR byte a byte; PNG com pixels idênticos, metadados de tempo removidos), no mesmo backend/GPU/driver.
 - **Still:** `frameIndex = 0`; TAA desligado; sem upscaler; sem dithering variável; ordem de primitivas estável.
+- **Still — exposição (C10):** `autoExposure=false` **ou** EV convergido/congelado antes do frame 0 e registrado no
+  `done.exposureEv`; a UI mostra “exposição fixada para captura”. Não há “exposição da prévia” valendo para o still
+  sem registro.
+- **Still — tempo/vento:** `timeOfDay`, `windStrength`, `windDirection` e offsets de nuvem são os do settings
+  pinado; nada de auto-scroll durante o job.
+- **Still — prova:** `seed`, `frameIndex`, `exposureEv` e `settingsHash` vão no `done` (SCHEMAS §2.2).
 - **Panorama:** mesmos pins + `width`/`stereo`/`yawOffset` ⇒ mesmo conjunto de faces e mesma costura; sem
   dependência de preview.
 - **Vídeo:** mesmo `path` (spline/fps/duração) + pins + `seed` ⇒ mesmo frame em cada `t`; exposição automática
@@ -1171,7 +1179,8 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 
 ### 9.4 Divergências em relação ao rascunho F0.5 anterior
 
-A F0.2 final venceu nos pontos abaixo; o restante da arquitetura foi preservado.
+A F0.2 final define o **comportamento** de captura; o `SCHEMAS.md` define a **forma**. O restante da arquitetura foi
+preservado.
 
 | Ponto | Rascunho F0.5 anterior | F0.2 final / 1.2 | Resolução |
 |---|---|---|---|
@@ -1182,13 +1191,17 @@ A F0.2 final venceu nos pontos abaixo; o restante da arquitetura foi preservado.
 | Formatos do still | F0.2 tabela `format` singular | 1.2 usa `formats[]` (PNG + EXR no mesmo job) | pelo menos um; F0.2 §2.4 já prevê os dois |
 | `kind` de saída | F0.2 lista color/alpha/depth/IDs/exr/video | 1.2 acrescenta `panorama` e `objectIdMap` | aditivo; necessário para o job de panorama e o JSON de IDs |
 | Settings de captura | F0.2 põe width/height/samples/format/layers em `RenderSettings` | 1.2 separa `quality.capture` (settings) de `output` (job) | job carrega resolução/formato/amostras/camadas; settings guarda qualidade/atmosfera |
-| Exposição/alpha | F0.2 em `RenderSettings.exposure_ev`/`transparent_background` | 1.2 exposição em `atmosphere` (SPEC-ATMOSFERA); alpha em `output.alpha` | mesma semântica, donos diferentes |
+| Exposição/alpha | F0.2 em `RenderSettings.exposure_ev`/`transparent_background` | 1.2 exposição em `atmosphere.exposure` (SCHEMAS §1.1); alpha em `output.alpha` | mesma semântica, donos diferentes |
 | Fase inicial | `queued` só v2 | `queued` na máquina do job | `queued` é admissão transitória na v1; fila é v2 |
 | `accepted` | estado opcional da UI | F0.2 tem `render.job.accepted` como mensagem | 1.2 mantém `accepted` opcional; o primeiro progress também implica aceite |
-| Camadas | v2 | contrato com `layers` (F0.2 §2.4) | contrato 1.2 aceita `layers`; UI v1 desabilita, produção v2 |
+| Camadas | v2 | contrato com `layers` (F0.2 §2.4) | contrato 1.2 aceita `layers`; **implementação v2**; v1 recusa (C16) |
 | Panorama/vídeo | fora do contrato | mensagens definidas (F0.2 §3/§4) | contrato 1.2 completo; desktop F5, web v2 |
 | Formato de panorama | indefinido | F0.2 deixa em aberto | 1.2 exige `png`/`exr` equiretangular 2:1 |
 | `sceneRevision` no request | opcional | F0.2 fixa cena por princípio (§5.1) | obrigatório em still/panorama/vídeo |
+| Forma canônica | exemplos divergentes entre F0.2/FLUXO/BENCHMARK | `SCHEMAS.md §2` | `output` no pedido, `outputs[]` no done; sem `scenePath`/`quality` no topo (C03/C04) |
+| Taxonomia de qualidade | 3/4/5 valores por documento | `draft/medium/high/ultra/capture` | `capture` é preset de captura, não alias de `ultra` (C05) |
+| Camadas na v1 | “contrato 1.2, UI desabilita” | contrato aceito, **implementação v2** | v1 recusa `layers` não vazio (C16) |
+| Exposição no still | herdada da prévia | auto off ou EV congelado/registrado | `done.exposureEv` prova (C10) |
 
 ---
 
@@ -1215,7 +1228,7 @@ A F0.2 final venceu nos pontos abaixo; o restante da arquitetura foi preservado.
 | 17 | Token errado 3× | bloqueio, sem vazar cena |
 | 18 | Determinismo 3× (still) | hash único por arquivo |
 | 19 | Still 4K re-renderizado | resolução real, sem upscale de preview (F0.2 R1) |
-| 20 | Still com layers/objectIdMap | EXR/PNG por camada + JSON, sem pixels no fio |
+| ~~20~~ | ~~Still com layers/objectIdMap~~ | **v2 — fora do gate F1/F4**; a v1 recusa `layers` não vazio (C16) |
 | 21 | Panorama 4096 PNG/EXR | 6 faces, costura 2:1, `done` com `kind:"panorama"` |
 | 22 | Panorama estéreo | 12 faces, arquivo e progresso por face/faixa |
 | 23 | Vídeo 1080p30 5 s MP4 | frames progressivos, `.part`, sem frames em disco |

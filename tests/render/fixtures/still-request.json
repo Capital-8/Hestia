@@ -1,0 +1,90 @@
+{
+  "$schema": "../benchmark/request.schema.json",
+  "t": "render.still.request",
+  "seq": 1,
+  "id": "bench_fixture_S1-frontal",
+  "jobId": "bench_fixture_S1-frontal",
+  "sceneRevision": 1,
+  "cameraRev": 1,
+  "camera": {
+    "projection": "perspective",
+    "position": { "x": 12, "y": -8, "z": 1.6 },
+    "target": { "x": 0, "y": 5, "z": 1.6 },
+    "up": { "x": 0, "y": 0, "z": 1 },
+    "fovY": 1.0471976,
+    "orthoHeight": 0,
+    "near": 0.1,
+    "far": 1000
+  },
+  "settingsRev": 1,
+  "settings": {
+    "version": 1,
+    "atmosphere": {
+      "timeOfDay": 15.0,
+      "date": "2026-03-21",
+      "timeZone": -3,
+      "latitude": -23.55,
+      "longitude": -46.63,
+      "trueNorthOffset": 0,
+      "sun": { "intensity": 1.0, "moonIntensity": 1.0, "moonSize": 1.0, "starBrightness": 1.0 },
+      "clouds": {
+        "density": 0,
+        "variety": 0.5,
+        "cirrus": 0,
+        "contrails": 0,
+        "baseHeight": 1200,
+        "thickness": 800,
+        "offsetX": 0,
+        "offsetZ": 0
+      },
+      "wind": { "strength": 0, "direction": 0 },
+      "fog": { "density": 0, "height": 50, "steps": 0 },
+      "sky": {
+        "mode": "cubemap",
+        "updateInterval": 0.1,
+        "horizonPlate": "off",
+        "horizonRotation": 0,
+        "skybox": { "file": null, "rotation": 0, "brightness": 1.0, "sunFromBrightest": true }
+      },
+      "exposure": { "auto": false, "target": 0.18, "ev": 0, "adaptationSpeed": 2.0 },
+      "grade": {
+        "autoContrast": false,
+        "saturation": 1.0,
+        "colorTemperature": 6500,
+        "colorTemperatureStrength": 0,
+        "vignette": 0,
+        "bloom": 0.1,
+        "lensFlare": 0.1,
+        "chromaticAberration": 0
+      }
+    },
+    "quality": {
+      "preview": "balanced",
+      "atmosphere": "high",
+      "shadows": "high",
+      "textures": "auto",
+      "capture": "capture",
+      "denoise": false,
+      "temporalAA": true,
+      "maxFps": 60
+    },
+    "shadows": { "enabled": true, "quality": "high", "sharpness": 0.5, "cloudShadow": true },
+    "ground": { "mode": "project", "color": "#9d9c96", "roughness": 0.95 }
+  },
+  "settingsHash": "blake3:0000000000000000000000000000000000000000000000000000000000000000",
+  "output": {
+    "dir": "/tmp/hestia-render-bench",
+    "basename": "fixture_S1-frontal_1920x1080",
+    "width": 1920,
+    "height": 1080,
+    "formats": ["png", "exr"],
+    "samples": 64,
+    "alpha": false,
+    "layers": [],
+    "layerFormat": "exr",
+    "objectIdMap": false
+  },
+  "deterministic": true,
+  "seed": 42,
+  "deadlineMs": 300000
+}

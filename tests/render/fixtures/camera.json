@@ -1,0 +1,10 @@
+{
+  "projection": "perspective",
+  "position": { "x": 12, "y": -8, "z": 1.6 },
+  "target": { "x": 0, "y": 5, "z": 1.6 },
+  "up": { "x": 0, "y": 0, "z": 1 },
+  "fovY": 1.0471976,
+  "orthoHeight": 0,
+  "near": 0.1,
+  "far": 1000
+}

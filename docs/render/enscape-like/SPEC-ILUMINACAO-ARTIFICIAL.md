@@ -87,7 +87,7 @@ Sem Ghidra. Sem decompilação do C++.
     `renderer.strings.txt:253556`; `ReSTIRLightCommon.inl:44–57`, com o discriminante `0xFFFF` no high word do
     campo empacotado); (b) radiância adicionada no path tracing com correção
     `L_e·(1 − metal·(1−rough)^k)` (`PathTrace.glsl:18232–18237`, `MULTIBOUNCE_EMISSIVE_CORRECTION` default `0.0`);
-    (c) `EmissiveMask` para **MIS** no GI, evitando contar duas vezes (`EmissiveDrawIndirect.glsl:3440–3444`,
+    (c) `EmissiveMask` para **MIS** no GI, evitando contar duas vezes (`EmissiveDrawIndirect.glsl:3460–3462`,
     `Gi.glsl:6288–6298`); (d) "glow" de tela (`r_emissive`, `renderer.strings.txt:253068`).
 14. **O "Light View" é uma visualização false-color de iluminância/luminância**, com legenda e exposição forçada
     (`LightViewLegend.glsl:708–716`, `ToneMapping.glsl:1139–1144`), e o preset default do Enscape fixa a faixa em
@@ -400,7 +400,7 @@ float ies(vec3 L, in mat3 toLight, sampler2DArray tex, float index) {
   de emissão do proxy (cone/normal do retângulo) é a **coluna 0** da matriz (`Light.glsl:4723`, `:4131`), o
   "para cima" do perfil IES é o eixo de emissão. É um lat-long **não convencional** (o usual é Z para cima).
 - **[C]** `textureLod(..., 0.0)` → sempre mip 0, sem anisotropia: um perfil de 64×64 já é suficiente.
-- **[C]** O índice é `(colorIes >> 24) & 0xFF` (`Light.glsl:4841`, `LightsTiledShading.glsl:5519`), e `255`
+- **[C]** O índice é `(colorIes >> 24) & 0xFF` (`Light.glsl:4841`, `LightsTiledShading.glsl:5580`), e `255`
   significa "sem IES" (`Light.glsl:4790`: `if (iesIndex != 255u)`). O multiplicador nunca é aplicado ao difuso
   separadamente: o IES **substitui** o falloff de cone e multiplica o resultado inteiro (`:4804`:
   `contrib *= shadow * ies * cone * W · lightColor`). **[I]** Isso significa que o IES já deve estar normalizado
@@ -481,16 +481,16 @@ ao longo do eixo (`LightCullCamIntersections.glsl:1461–1492`); `r_tiledLightCu
 ### 5.3 Passe 3: contagem por forma
 
 **[C]** Um workgroup por tile; cada invocação varre `ceil(nLights/workgroup)` luzes, lê o byte de visibilidade e o
-`LightShape` (uint8 em textura, `LightFillTiles.glsl:1622–1627`), conta por forma em `shared uvec4` e faz
-`atomicAdd` em 4 contadores (`:1670–1680`). Depois:
+`LightShape` (uint8 em textura, `LightFillTiles.glsl:1637–1643`), conta por forma em `shared uvec4`
+(`:1649–1650`, `:1664–1676`) e faz `atomicAdd` em 4 contadores. Depois:
 
-- `imageStore` do contador em `LightCountPerTile{Point,Line,Rect,Disc}` (`:1686–1720`);
-- `atomicAdd` no `DispatchCommandPerEmitShape` (dispatch indireto por forma, `:1690`);
+- `imageStore` do contador em `LightCountPerTile{Point,Line,Rect,Disc}` (`:1679–1721`);
+- `atomicAdd` no `DispatchCommandPerEmitShape` (dispatch indireto por forma, `:1682`);
 - grava o índice da luz em `LightIndicesPerTile[tile·cap + slot]`, com `slot` **contíguo por forma**
-  (point→line→rect→disc) e **descarte se `slot >= cap`** (`:1730–1746`).
+  (point→line→rect→disc) e **descarte se `slot >= cap`** (`:1712–1727`).
 
 O `cap` é o `params.maxLightsPerTile` (= `MAX_LIGHTS`), e as texturas de contagem são `r32ui`
-(`:1602–1605`).
+(`:1603–1606`).
 
 ### 5.4 Passe 4: shading em um workgroup por tile
 
@@ -646,7 +646,7 @@ mecanismo**.
 
 | Enscape | Hestia v1.5 | Justificativa |
 |---|---|---|
-| Point/spot/hemi com 1/d² + janela `(1−(d/R)⁴)²` | **igual** — é barato e correto | `Light.glsl:3847–3853`, `:4199–4206` |
+| Point/spot/hemi com 1/d² + janela `(1−(d/R)⁴)²` | **igual** — é barato e correto | `Light.glsl:3847–3853`, `:4091–4094` |
 | Raio derivado por raycast (`r_lightRaycast*`) | **não**: `range` explícito do contrato (`CONTRATO-CENA.md:344`) clampado por cena | custo CPU/qualidade de preview |
 | Cone com `smoothstep(1.5t)` | **cone com `inner`/`outer` explícitos** (contrato já tem `innerConeDeg`/`outerConeDeg`) → `smoothstep` entre `cos(outer)` e `cos(inner)` | melhor controle, sem constante mágica |
 | LTC (area lights) | **adiar**; área vira 1 point light no centro com `range` equivalente e um aviso `approx` na feature list | LTC exige as tabelas e um passe de área |
@@ -871,9 +871,9 @@ artificial: usar `Rgba16Float` com `clamp(0, 65504)` documentado, ou `Rgba32Floa
 | 1 | 7 emissores; esfera = point com `dims.x>0` | **confirmado** | `Light.glsl:4020–4024`, `:3146–3149`, `:4189–4196` |
 | 2 | Registro de 32 B + `PositionRadius` 16 B | **confirmado** | `LightsTiledShadingCommon_Interface.glsl:54–62`, `LightsTiledShading.glsl:5484–5487` |
 | 3 | Intensidade e raio em half; cor em RGBA8 com IES no alfa | **confirmado** | `Light.glsl:1034–1035`, `:4840–4841` |
-| 4 | Teto de 1,5 m de meia-extensão | **confirmado** | `Light.glsl:4025`, `:4055–4058` |
-| 5 | 1/d² + janela `(1−(d/R)⁴)²` | **confirmado** | `Light.glsl:4199–4206`, `:3847–3853` |
-| 6 | Normalização de área `1/(4πA)`, `1/(πr²)`, `1/(4πr²)`, `1/(4πL)` | **confirmado** (fórmula) / **inferido** (unidade) | `Light.glsl:4145`, `:4179`, `:4082`, `:4090` |
+| 4 | Teto de 1,5 m de meia-extensão | **confirmado** | `Light.glsl:4025`, `:4060–4062` |
+| 5 | 1/d² + janela `(1−(d/R)⁴)²` | **confirmado** | `Light.glsl:4091–4094`, `:3847–3853` |
+| 6 | Normalização de área `1/(4πA)`, `1/(πr²)`, `1/(4πr²)`, `1/(4πL)` | **confirmado** (fórmula) / **inferido** (unidade) | `Light.glsl:4139`, `:4174`, `:4078`, `:4104` |
 | 7 | LTC 64×64, `(rough, sqrt(1−NV))`, 4+4 canais, aproximação esférica | **confirmado** | `AreaLightIntegrationLtc.glsl:4`, `:24–58`, `:92–109` |
 | 8 | Modo 2 = 32 amostras | **confirmado** | `AreaLightIntegration.glsl:139` |
 | 9 | IES = LM-63 + lat-long com eixo X polar, índice 8 bits, 255 = nenhum | **confirmado** | `renderer.strings.txt:251849–251870`, `Light.glsl:4327–4336`, `:4790` |
@@ -881,7 +881,7 @@ artificial: usar `Rgba16Float` com `clamp(0, 65504)` documentado, ou `Rgba32Floa
 | 11 | 4 taps, raio `0,01d`/`0,007d`, `saturate(·(3−2NL))` | **confirmado** | `Light.glsl:4585–4601`, `:4724` |
 | 12 | Hemi = 2 luzes/layer de cube array | **confirmado** | `Light.glsl:4627–4630`, `ShadowMapDebug.glsl:744` |
 | 13 | Tiles 64 px, 32 slices, 256 luzes, 16×16 threads, 4 dispatches, overflow em lotes | **confirmado** | `LightsTiledShading.glsl:4790`, `:4794`, `:5455`, `:5757–5764`; `LightsTiledCommon.glsl:313–319` |
-| 14 | Culling = rasterização de proxy + bitmask de 32 slices + byte por tile | **confirmado** | `LightsRasterizeToTiles.glsl:1790–1810`, `:1898–1909` |
+| 14 | Culling = rasterização de proxy + bitmask de 32 slices + byte por tile | **confirmado** | `LightsRasterizeToTiles.glsl:1833–1841`, `:1882–1891` |
 | 15 | Raio derivado por raycast CPU | **inferido forte** (só CVars + nomes) | `renderer.strings.txt:253559–253581` |
 | 16 | `r_areaLightShading` default = 1 (LTC) | **inferido** (a descrição põe LTC como opção "para formas selecionadas") | `renderer.strings.txt:253686` |
 | 17 | Emissivo no ReSTIR/MIS/correção multi-bounce | **confirmado** | `ReSTIRLightCommon.inl:44–57`, `PathTrace.glsl:18232–18237`, `Gi.glsl:6288–6298` |
