@@ -318,7 +318,7 @@ O que **não** é cena e viaja por outro canal:
 |---|---|---|
 | Câmera | Sessão / mensagem de câmera | Decisão 2: câmera na sessão |
 | Atmosfera, sol, nuvens, névoa | `render.settings.set` (proposto) | Settings do projeto (`SCHEMAS §1`, V2 + Complemento) |
-| Exposição/grade/lente | `render.settings.set` | Settings do projeto |
+| Exposição/grade | `render.settings.set` | Settings do projeto; **lente** (FOV, projeção, near/far, DOF) vai na câmera de sessão (C-R9) |
 | Qualidade de prévia | Sessão | Não suja o projeto |
 | Overrides de material | Mensagem de overrides | Não altera o material do projeto |
 | Pedido de still | `render.still.request` | Job |
@@ -405,7 +405,7 @@ Regras herdadas (F0.2/§5 e protocolo 1.1):
 | Dado | Onde | Vai para o arquivo do projeto? | Sobrevive a F5? | Observação |
 |---|---|---|---|---|
 | Atmosfera, sol, nuvens, névoa | `Project.render` | Sim | Sim | Decisão 2 |
-| Exposição, cor, lente | `Project.render` | Sim | Sim | Settings do projeto |
+| Exposição, cor | `Project.render` | Sim | Sim | Settings do projeto. **Lente não é projeto**: FOV/projeção/near/far/DOF vivem na câmera de sessão (C-R9) |
 | Qualidade (presets do projeto) | `Project.render` | Sim | Sim | Preview temporário fica na sessão |
 | Overrides de material | `Project.render` | Sim | Sim | Por id do material |
 | Padrões de saída (resolução, formatos) | `Project.render` | Sim | Sim | Última escolha vira padrão |

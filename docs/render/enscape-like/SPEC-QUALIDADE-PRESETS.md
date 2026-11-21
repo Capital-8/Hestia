@@ -403,7 +403,7 @@ Já definidos e **não** derivados do Enscape: `BENCHMARK.md:294-309` (fps, VRAM
 | # | Enscape | Hestia (já especificado) | Status v1/v2 |
 |---|---|---|---|
 | 1 | 4 presets da UI `draft/medium/high/ultra` (`renderer.strings.txt:247604-247607`) | `Project.render.quality.atmosphere` e `.shadows` = `draft/medium/high/ultra` (`FLUXO.md:428-429`); selects `atmosphereQuality` (`UI.md:589`) e `shadowQuality` (`UI.md:487`, já ancorado em `r_sunShadowResolution`) | **v1** |
-| 2 | `RenderQuality` → `sys_spec` (`settings-ascii.txt:22667`) | `Project.render.still.quality` = `capture` (padrão) ou `draft/high/ultra` (`FLUXO.md:435`); `captureQuality` (`UI.md:608`); **unificação resolvida**: `capture` é o preset de captura, `ultra` é o teto de comparação (C05) | **v1** |
+| 2 | `RenderQuality` → `sys_spec` (`settings-ascii.txt:22667`) | `Project.render.quality.capture` = `capture` (padrão) ou `draft/high/ultra` (`FLUXO.md:434`); `captureQuality` (`UI.md:610`); **unificação resolvida**: `capture` é o preset de captura, `ultra` é o teto de comparação (C05). *Forma substituída (R3): a versão anterior dizia `Project.render.still.quality`, proibida por `SCHEMAS §1.2`; o caminho canônico é `Project.render.quality.capture`.* | **v1** |
 | 3 | `r_forceQualityMode` (runtime, §1.6) | só no protocolo de benchmark (`BENCHMARK.md:122`, `:148`) | **v1 interno** (não expor na UI) |
 | 4 | CVar `QUALITY_MODE` 0/1/2 (§1.4) | equivalente interno do Hestia: nº de taps por preset (§7) | **v1** |
 | 5 | Subsample automático por FPS (`r_subsampleAutomatic` `:252779`) | `previewQuality` Rascunho/Equilibrada/Alta (`UI.md:587`) + refinamento automático ao parar a câmera (`UI.md:596`) | **v1** |

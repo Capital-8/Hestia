@@ -353,12 +353,13 @@ format,codec,keyframes[]}` (a câmera é o `path`) e usa `output.width/height/fo
 | Valor | Onde aparece | TAA | Upscaler | Objetivo |
 |---|---|---|---|---|
 | `draft` | prévia, captura opcional | não | sim (preview) | interativo mínimo |
-| `medium` | prévia, atmosfera/sombras | sim (prévia) | sim (preview) | prévia padrão |
+| `medium` | atmosfera/sombras (a prévia usa `balanced`, valor equivalente) | sim (prévia) | sim (preview) | prévia padrão |
 | `high` | prévia, still 1080p | sim (prévia) | não | padrão de projeto |
 | `ultra` | comparação interativa | sim (prévia) | não | teto visual sem regra de captura |
 | `capture` | still/panorama/vídeo | **não** | **não** | determinismo da captura |
 
-- `previewQuality` da UI (`Rascunho`/`Equilibrada`/`Alta`) mapeia para `draft`/`medium`/`high`.
+- `previewQuality` da UI (`Rascunho`/`Equilibrada`/`Alta`) mapeia para `draft`/`balanced`/`high` (R2: o enum de
+  `quality.preview` é `draft | balanced | high` — `medium` **não** é valor de prévia).
 - `captureQuality` da UI oferece `Rascunho`/`Alta`/`Ultra`/`Captura` = `draft`/`high`/`ultra`/`capture`, default
   **`Captura`**. `medium` existe no schema e no protocolo, mas não é oferecido nesse select.
 - O **benchmark** usa `capture` no still de referência (não `ultra`) — BENCHMARK §3.1/§5.1.

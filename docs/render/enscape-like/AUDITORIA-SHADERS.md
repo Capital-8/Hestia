@@ -71,7 +71,7 @@ payload corrompido, truncado ou reordenado. Qualquer divergência abaixo é de *
 | M2 | `F0` dielétrico padrão (specular 0.5) | `0.04` | `AlphaCommon.glsl:228` | `SPEC-MATERIAIS-PBR` §2.1 | OK |
 | M3 | Piso de roughness | `2e-4` | `AlphaPass.glsl:362` | `SPEC-MATERIAIS-PBR` §2.1 | **DIVERGE** — spec cita `:363-364`; o `max()` está em `:362` |
 | M4 | `α = r²` | `r * r` | `AlphaPass.glsl:368-370` | `SPEC-MATERIAIS-PBR` §2.1, §2.2 | OK |
-| M5 | Clearcoat: `roughness 0.005` / `F0 0.04` | `0.005` / `0.04` | `AlphaClearCoat.glsl:1323` / `:1327` (repetidos em `:1805`/`:1809`) | `SPEC-MATERIAIS-PBR` §5.4 | **DIVERGE** — spec cita `:3228-3299` (é o `main()`, não as constantes) |
+| M5 | `F0`/roughness de clearcoat | `0.9` / `0.04` / `0.005` | `BRDFlib.glsl:224-225` (`0.005` em `:221`, sob `AREA_LIGHT_MODE`) | `SPEC-MATERIAIS-PBR` §2.2 (tabela), §5.4 | **DIVERGE** — a tabela cita `AlphaPass.glsl:165` (que vale `0.8`) e §5.4 cita `:3228-3299` (o `main()`), não as constantes (ver §5, D3) |
 
 ### 2.3 GI / sombras (9)
 
@@ -171,7 +171,7 @@ erro factual; o quinto é referência cruzada externa e está corretamente quali
 | `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) | `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` | 4 valores: `32` (`:5790`, panorama), `128` (`:5793`), `32` (`:5804`, difuso), `64` (`:5809`); 7 ocorrências no arquivo | OK |
 | GI: limiar 0.3 → 0.4 e iterações 2 → 8 | `SPEC-QUALIDADE-PRESETS:86,89` | `Gi.glsl:2572/2569`; `Gi.glsl:3617/3614` e `PathTrace.glsl:13045/13042` | OK |
 | Rejeição aleatória só em DEFAULT | `SPEC-CPU-MAPPINGS:251` | `Gi.glsl:6150-6156` | OK |
-| 4 cascatas CSM | `SPEC-GI-RT-SOMBRAS:81` | `SunLightConfig.glsl:3` = `4` (o mesmo define aparece em 7 dumps por inclusão) | OK |
+| 4 cascatas CSM | `SPEC-GI-RT-SOMBRAS:81` | `SunLightConfig.glsl:3` = `4` (o mesmo define aparece em 20 dumps, por inclusão) | OK |
 | Sombra de nuvem: 100 passos, 4 limiares de τ | `SPEC-ATMOSFERA-V2` §2.5, §2.6 | `CloudShadow.glsl:1912` = `100.0`; `AtmosphereLib.glsl:138` = `0.5, 10.2, 40, 80` | OK |
 | Marcha de nuvem 120/80 passos | `SPEC-ATMOSFERA-V2` §1.1 | `SkyAtmosphere.glsl:1474` = `120.0`, `:1478` = `80.0` | OK |
 | Auto-exposição: 64 bins, `0.03`, `0.556`, percentis 0.4/0.995, `1.2`, `1.5`, +4 stops | `SPEC-ATMOSFERA-V2` §5.2; `SPEC-COLOR-MANAGEMENT` §1 | `AutoExposure.glsl:664`, `:662`, `:663`, `:814`, `:815`, `:650`, `:657`, `:818` | OK |
