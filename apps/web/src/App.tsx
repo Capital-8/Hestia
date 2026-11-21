@@ -17,6 +17,7 @@ import { Dock } from './ui/Dock.tsx';
 import { FileMenu } from './ui/FileMenu.tsx';
 import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
+import { LiveRenderOverlay } from './ui/render/LiveRenderOverlay.tsx';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';
 import { TelaDeAbertura } from './ui/home/TelaDeAbertura.tsx';
 import { useKernelPendente } from './editor/kernelPendente.ts';
@@ -483,6 +484,7 @@ export function App(): ReactElement {
       <LoteRumosDialog />
       <FileMenu />
       <IfcImportOverlay />
+      <LiveRenderOverlay />
       <FamilyEditor />
       <OrcamentoProjeto />
       <PaletaMoveis />

@@ -4,6 +4,7 @@ import { ES_MISC_UI } from '../../areas/misc-ui.ts';
 import { ES_SCHEDULES_EXTRA } from '../../areas/schedules-extra.ts';
 import { ES_CANVAS_VIEWPORT } from '../../areas/canvas-viewport.ts';
 import { ES_PACKAGES_RENDER } from '../../areas/packages-render.ts';
+import { ES_RENDER } from '../../areas/render.ts';
 import { ES_DIALOGS_STAIRS } from '../../areas/dialogs-stairs.ts';
 import { ES_PACKAGES_ENGINE_SCHEDULES } from '../../areas/packages-engine-schedules.ts';
 import { ES_CANVAS_SHEET } from '../../areas/canvas-sheet.ts';
@@ -67,6 +68,7 @@ export const ES_ALL = {
   ...ES_SCHEDULES_EXTRA,
   ...ES_CANVAS_VIEWPORT,
   ...ES_PACKAGES_RENDER,
+  ...ES_RENDER,
   ...ES_DIALOGS_STAIRS,
   ...ES_PACKAGES_ENGINE_SCHEDULES,
   ...ES_CANVAS_SHEET,

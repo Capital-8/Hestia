@@ -15,6 +15,7 @@ import { perimeterActions } from '../../editor/perimeter.ts';
 import { addSheetAction } from '../../editor/sheetActions.ts';
 import { sheetsPerLevelAction } from '../../editor/sheetInsert.ts';
 import { setSnap, toggleRoofProjection, useUi, type DialogKind, type UiState } from '../../editor/state.ts';
+import { useRenderLive } from '../../editor/renderLive.ts';
 import { transfer } from '../../editor/transfer.ts';
 import { alternarMassaNaVista, massaVisivelNaVista } from '../../editor/viewVisibility.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
@@ -420,6 +421,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
   },
   view3d: { label: t('Vista 3D', '3D View'), icon: 'cube', run: () => activateView({ kind: '3d' }) },
+  renderLive: { label: t('Renderizar', 'Render'), icon: 'cube', run: () => useRenderLive.getState().abrir() },
   genElevations: {
     label: t('Elevação', 'Elevation'),
     icon: 'plan',

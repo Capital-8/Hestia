@@ -1644,6 +1644,23 @@ export class ModelScene {
     return box;
   }
 
+  /**
+   * Modo de apresentação do render ao vivo: esconde o que é de edição (datum dos níveis, grade, picking, realces e
+   * eixos da origem) e deixa só a construção do usuário. O chão e o modelo continuam. `false` devolve a visibilidade.
+   */
+  modoApresentacao(ligado: boolean): void {
+    const partes = [
+      this.niveis3d,
+      this.grid,
+      this.pickLayer,
+      this.realces.camada,
+      this.realceCortina.camada,
+      this.realceSub.camada,
+      this.eixosOrigem.group,
+    ];
+    for (const o of partes) o.visible = !ligado;
+  }
+
   fit(): void {
     if (this.caixaEnquadramento.isEmpty()) {
       this.orbit.target.set(0, 0, 1);

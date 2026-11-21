@@ -4,6 +4,7 @@ import { PL_MISC_UI } from '../../areas/misc-ui.ts';
 import { PL_SCHEDULES_EXTRA } from '../../areas/schedules-extra.ts';
 import { PL_CANVAS_VIEWPORT } from '../../areas/canvas-viewport.ts';
 import { PL_PACKAGES_RENDER } from '../../areas/packages-render.ts';
+import { PL_RENDER } from '../../areas/render.ts';
 import { PL_DIALOGS_STAIRS } from '../../areas/dialogs-stairs.ts';
 import { PL_PACKAGES_ENGINE_SCHEDULES } from '../../areas/packages-engine-schedules.ts';
 import { PL_CANVAS_SHEET } from '../../areas/canvas-sheet.ts';
@@ -67,6 +68,7 @@ export const PL_ALL = {
   ...PL_SCHEDULES_EXTRA,
   ...PL_CANVAS_VIEWPORT,
   ...PL_PACKAGES_RENDER,
+  ...PL_RENDER,
   ...PL_DIALOGS_STAIRS,
   ...PL_PACKAGES_ENGINE_SCHEDULES,
   ...PL_CANVAS_SHEET,

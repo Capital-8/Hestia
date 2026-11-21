@@ -1,3 +1,119 @@
-/** Textos de `packages/render` (prefixo `rn_`). */
-export const PT_RENDER = {} as const;
-export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {};
+/** Textos de `packages/render` (prefixo `rn_`) e do render ao vivo (prefixo `rl_`). */
+export const PT_RENDER = {
+  rl_title: 'Render ao vivo',
+  rl_live: 'Ao vivo',
+  rl_sun: 'Sol',
+  rl_azimuth: 'Azimute',
+  rl_elevation: 'Elevação',
+  rl_exposure: 'Exposição',
+  rl_quality: 'Qualidade',
+  rl_draft: 'Rascunho',
+  rl_high: 'Alta',
+  rl_save: 'Salvar PNG',
+  rl_close: 'Fechar',
+  rl_hint: 'Arraste para orbitar · botão direito para deslocar · roda para ampliar',
+  rl_loading: 'Montando a cena…',
+  rl_ready: 'Pronto',
+} as const;
+
+export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rl_title: 'Live render',
+  rl_live: 'Live',
+  rl_sun: 'Sun',
+  rl_azimuth: 'Azimuth',
+  rl_elevation: 'Elevation',
+  rl_exposure: 'Exposure',
+  rl_quality: 'Quality',
+  rl_draft: 'Draft',
+  rl_high: 'High',
+  rl_save: 'Save PNG',
+  rl_close: 'Close',
+  rl_hint: 'Drag to orbit · right-drag to pan · wheel to zoom',
+  rl_loading: 'Building the scene…',
+  rl_ready: 'Ready',
+};
+
+export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rl_title: 'Render en vivo',
+  rl_live: 'En vivo',
+  rl_sun: 'Sol',
+  rl_azimuth: 'Acimut',
+  rl_elevation: 'Elevación',
+  rl_exposure: 'Exposición',
+  rl_quality: 'Calidad',
+  rl_draft: 'Borrador',
+  rl_high: 'Alta',
+  rl_save: 'Guardar PNG',
+  rl_close: 'Cerrar',
+  rl_hint: 'Arrastra para orbitar · botón derecho para desplazar · rueda para ampliar',
+  rl_loading: 'Montando la escena…',
+  rl_ready: 'Listo',
+};
+
+export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rl_title: 'Live-Render',
+  rl_live: 'Live',
+  rl_sun: 'Sonne',
+  rl_azimuth: 'Azimut',
+  rl_elevation: 'Höhe',
+  rl_exposure: 'Belichtung',
+  rl_quality: 'Qualität',
+  rl_draft: 'Entwurf',
+  rl_high: 'Hoch',
+  rl_save: 'PNG speichern',
+  rl_close: 'Schließen',
+  rl_hint: 'Ziehen zum Umkreisen · Rechtsziehen zum Verschieben · Rad zum Zoomen',
+  rl_loading: 'Szene wird aufgebaut…',
+  rl_ready: 'Bereit',
+};
+
+export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rl_title: 'Rendu en direct',
+  rl_live: 'En direct',
+  rl_sun: 'Soleil',
+  rl_azimuth: 'Azimut',
+  rl_elevation: 'Élévation',
+  rl_exposure: 'Exposition',
+  rl_quality: 'Qualité',
+  rl_draft: 'Brouillon',
+  rl_high: 'Haute',
+  rl_save: 'Enregistrer PNG',
+  rl_close: 'Fermer',
+  rl_hint: 'Glisser pour orbiter · clic droit pour déplacer · molette pour zoomer',
+  rl_loading: 'Construction de la scène…',
+  rl_ready: 'Prêt',
+};
+
+export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rl_title: 'Rendering dal vivo',
+  rl_live: 'Dal vivo',
+  rl_sun: 'Sole',
+  rl_azimuth: 'Azimut',
+  rl_elevation: 'Elevazione',
+  rl_exposure: 'Esposizione',
+  rl_quality: 'Qualità',
+  rl_draft: 'Bozza',
+  rl_high: 'Alta',
+  rl_save: 'Salva PNG',
+  rl_close: 'Chiudi',
+  rl_hint: 'Trascina per orbitare · tasto destro per spostare · rotella per zoom',
+  rl_loading: 'Composizione della scena…',
+  rl_ready: 'Pronto',
+};
+
+export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rl_title: 'Render na żywo',
+  rl_live: 'Na żywo',
+  rl_sun: 'Słońce',
+  rl_azimuth: 'Azymut',
+  rl_elevation: 'Wysokość',
+  rl_exposure: 'Ekspozycja',
+  rl_quality: 'Jakość',
+  rl_draft: 'Szkic',
+  rl_high: 'Wysoka',
+  rl_save: 'Zapisz PNG',
+  rl_close: 'Zamknij',
+  rl_hint: 'Przeciągnij, aby obrócić · prawy przycisk, aby przesunąć · kółko, aby powiększyć',
+  rl_loading: 'Budowanie sceny…',
+  rl_ready: 'Gotowe',
+};
