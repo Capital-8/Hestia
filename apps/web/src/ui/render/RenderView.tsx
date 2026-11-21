@@ -1,0 +1,275 @@
+/**
+ * Composição da view Render (F1.13/F1.14; `UI §2`/`§4`). Palco inteiro: canvas + HUD + painel de
+ * settings, sem docks, sem barra de opções e sem gizmos. A aba é singleton (`editor/openViews.ts`).
+ *
+ * A sessão real (F1.12) é ligada por `render/integracao/sessaoView.ts`: abrir a aba sobe o
+ * supervisor/backend, faz `hello`/`welcome`, envia snapshot/settings/câmera e espera o primeiro frame;
+ * fechar manda `bye`. `sessao`/`capacidades` continuam aceitos por props para teste/override.
+ *
+ * Nenhum estilo inline: toda a folha é `renderView.css` (classes `rv-*`/`rp-*`; tokens do app).
+ */
+
+import { useEffect, useMemo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import {
+  DEFAULT_RENDER_OUTPUT,
+  RENDER_DESKTOP_LIMITS,
+  renderBlockStatus,
+  renderOf,
+  type ProjectRender,
+  type RenderDeepPartial,
+} from '@hestia/model';
+import { editor, useProject } from '../../editor/controller.ts';
+import { useT } from '../../editor/i18n.ts';
+import {
+  alternarGaleriaRender,
+  alternarPausaRender,
+  capturarRender,
+  fecharGaleriaRender,
+  larguraPainel,
+  useRenderView,
+} from '../../editor/renderView.ts';
+import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
+import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
+import { cameraInicial } from '../../render/camera/orbit.ts';
+import { RenderStage, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
+import { RenderPanel, type RenderPanelRender, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
+import type { RenderPanelSession } from './panel/QualitySection.tsx';
+import type { RenderPanelCapabilities } from './panel/OutputSection.tsx';
+import './renderView.css';
+
+/** O que a composição aceita de fora (teste/override); em produção a integração fornece tudo. */
+export interface RenderViewProps {
+  sessao?: RenderStageSessao;
+  capacidades?: RenderStageCapacidades;
+  painelStatus?: RenderPanelStatus;
+  painelCapabilities?: RenderPanelCapabilities;
+  /** A aba Render é a ativa? Inativa mantém sessão/backend e só pausa a prévia (`UI §3.4`). */
+  ativa?: boolean;
+}
+
+const statusDoPainel = (state: RenderPanelStatus['state'], backend: RenderPanelStatus['backend'], message: string): RenderPanelStatus => ({ state, backend, message });
+
+/** Só o primeiro paint, antes do efeito de abertura: nenhuma ação, nenhuma cena inventada. */
+const SESSAO_PENDENTE: RenderStageSessao = {
+  primeiroFrameApresentado: () => undefined,
+  definirCamera: () => undefined,
+  cameraAtual: () => cameraInicial(null),
+  cameraInicialDaSessao: () => cameraInicial(null),
+  caixaDaCenaAtual: () => null,
+  definirModo: () => undefined,
+};
+
+export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus, painelCapabilities, ativa = true }: RenderViewProps): ReactElement {
+  const { t } = useT();
+  const projeto = useProject();
+  const s = useRenderView();
+  const render = useMemo(() => renderOf(projeto), [projeto]);
+  const somenteLeitura = renderBlockStatus(projeto) === 'newer';
+  const integracao = useMemo(() => integracaoRenderView(), []);
+  const capacidades = capacidadesProp ?? capacidadesDoStage(s.capacidades);
+  const sessaoEfetiva = sessao ?? integracao.sessaoOuNula();
+  // M3: puxador do painel; a largura vive na casca e é salva junto com a sessão (280–420 px).
+  const arrastePainel = useRef<{ x: number; width: number } | null>(null);
+  const definirLarguraPainel = (width: number): void => {
+    useRenderView.setState((cur) => ({ panel: { ...cur.panel, width: larguraPainel(width) } }));
+  };
+  const puxarPainel = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    arrastePainel.current = { x: e.clientX, width: s.panel.width };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const moverPuxador = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    const inicio = arrastePainel.current;
+    if (!inicio) return;
+    definirLarguraPainel(inicio.width + (inicio.x - e.clientX));
+  };
+  const soltarPuxador = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    arrastePainel.current = null;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+  };
+  const estiloRaiz = { '--rp-width': `${s.panel.width}px` } as CSSProperties;
+
+  // Abre a sessão ao entrar na aba; trocar de vista **não** fecha (`UI §3.4`): a prévia só pausa.
+  // A galeria não monta palco, então ali a sessão nem começa (M4: `preparing` → timeout de 60 s).
+  useEffect(() => {
+    if (!deveAbrirSessaoDaView({ gallery: s.gallery })) {
+      integracao.abaInativa();
+      return;
+    }
+    integracao.abrir();
+    if (ativa) integracao.abaAtiva();
+    else integracao.abaInativa();
+    return () => integracao.abaInativa();
+  }, [integracao, s.gallery, ativa]);
+
+  const acoes = useMemo(() => integracao.acoes(), [integracao]);
+  const registrarAcoes = useRenderView((state) => state.registrarAcoes);
+  useEffect(() => {
+    registrarAcoes(acoes);
+    return () => useRenderView.getState().registrarAcoes(null);
+  }, [acoes, registrarAcoes]);
+
+  const mensagem = s.message
+    ?? (s.gallery
+      ? t('rv_status_gallery')
+      : s.state === 'preparing'
+        ? t('rv_status_preparing')
+        : s.state === 'rendering-still'
+          ? t('rv_status_rendering')
+          : s.state === 'paused'
+            ? t('rv_status_paused')
+            : s.state === 'preview'
+              ? t('rv_status_live')
+              : t('rv_status_idle'));
+
+  // Backend do HUD vem das capacidades reais (perfil), não de um rótulo fixo (M1/F1.13).
+  const backendHud: RenderHudBackend = s.backend === 'ready'
+    ? capacidades.perfil === 'web' ? 'wasm' : 'nativo'
+    : 'indisponivel';
+  const capturaBloqueada = s.backend !== 'ready'
+    ? t('rv_capture_blocked_backend')
+    : s.state === 'rendering-still' ? t('rv_capture_blocked_rendering') : null;
+
+  const textosHud: RenderHudTextos = {
+    modos: { orbit: t('rv_nav_orbit'), fly: t('rv_nav_fly') },
+    backends: { nativo: t('rv_status_backend_native'), wasm: t('rv_status_backend_wasm'), indisponivel: t('rv_status_backend_absent') },
+    pausar: t('rv_session_pause'),
+    retomar: t('rv_session_resume'),
+    galeria: t('rv_gallery_open'),
+    capturar: t('rv_capture_still'),
+    hud: t('rv_aria_hud'),
+    acoes: t('rv_aria_hud_actions'),
+    norte: t('rv_aria_north'),
+    palco: t('rv_aria_stage'),
+    canvas: t('rv_aria_canvas'),
+  };
+
+  const onProject = (patch: RenderDeepPartial<ProjectRender>, label: string): void => {
+    editor.store.exec({ type: 'setRender', patch }, label);
+    integracao.atualizarSettings();
+  };
+  const onUi = (patch: Partial<RenderPanelUiState>): void => {
+    useRenderView.setState((cur) => ({
+      panel: {
+        ...cur.panel,
+        ...patch,
+        openSections: patch.openSections ? [...patch.openSections] : cur.panel.openSections,
+      },
+    }));
+  };
+  const onSession = (patch: Partial<RenderPanelSession>): void => {
+    useRenderView.setState((cur) => ({ panelSession: { ...cur.panelSession, ...patch } }));
+    integracao.atualizarSettings();
+  };
+  const onResetSection = (section: 'quality' | 'output'): void => {
+    if (section === 'quality') {
+      useRenderView.setState({ panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 } });
+      integracao.atualizarSettings();
+      return;
+    }
+    editor.store.exec({ type: 'setRender', patch: { output: { ...DEFAULT_RENDER_OUTPUT, formats: [...DEFAULT_RENDER_OUTPUT.formats] } } }, t('rv_panel_title'));
+    integracao.atualizarSettings();
+  };
+  const onResetAll = (): void => {
+    editor.store.exec({ type: 'resetRender' });
+    useRenderView.setState({ panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 } });
+    integracao.atualizarSettings();
+  };
+
+  if (s.gallery) {
+    return (
+      <section className="rv-root rv-gallery" aria-label={t('rv_aria_gallery')} role="region">
+        <header className="rv-gallery-head">
+          <h2 className="rv-gallery-title">{t('rv_gallery_title')}</h2>
+          <button type="button" className="rv-btn" onClick={() => fecharGaleriaRender()}>
+            {t('rv_gallery_back')}
+          </button>
+        </header>
+        <div className="rv-gallery-empty">
+          <p className="rv-gallery-empty-title">{t('rv_gallery_empty_title')}</p>
+          <p className="rv-gallery-empty-body">{t('rv_gallery_empty_body')}</p>
+          <button
+            type="button"
+            className="rv-btn rv-btn-primary"
+            onClick={() => {
+              fecharGaleriaRender();
+              capturarRender();
+            }}
+          >
+            {t('rv_gallery_cta')}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality };
+  const status = painelStatus ?? statusDoPainel(s.state, s.backend, mensagem);
+  const capabilities = painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true };
+  const ui: RenderPanelUiState = { advanced: s.panel.advanced, openSections: s.panel.openSections };
+
+  const dicas = {
+    contexto: t(s.navMode === 'orbit' ? 'rv_hud_tip_orbit' : 'rv_hud_tip_fly'),
+    atalhos: t('rv_hud_shortcuts'),
+  };
+
+  return (
+    <section className="rv-root" style={estiloRaiz} aria-label={t('rv_aria_stage')} role="region">
+      <div className="rv-main">
+        <RenderStage
+          sessao={sessaoEfetiva ?? SESSAO_PENDENTE}
+          capacidades={capacidades}
+          ativa={ativa}
+          previa={integracao.previa()}
+          hud={{
+            modo: s.navMode,
+            fps: 0,
+            largura: capacidades.largura,
+            altura: capacidades.altura,
+            backend: backendHud,
+            dicas,
+            dicasVisiveis: true,
+            pausado: s.paused,
+            textos: textosHud,
+            onPausar: alternarPausaRender,
+            onGaleria: alternarGaleriaRender,
+            onCapturar: capturarRender,
+            capturaBloqueada,
+          }}
+        />
+      </div>
+      <div
+        className="rp-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('rv_panel_resize')}
+        aria-valuemin={280}
+        aria-valuemax={420}
+        aria-valuenow={s.panel.width}
+        tabIndex={0}
+        onPointerDown={puxarPainel}
+        onPointerMove={moverPuxador}
+        onPointerUp={soltarPuxador}
+        onPointerCancel={soltarPuxador}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          e.preventDefault();
+          definirLarguraPainel(s.panel.width + (e.key === 'ArrowLeft' ? 10 : -10));
+        }}
+      />
+      <RenderPanel
+        render={painelRender}
+        session={s.panelSession}
+        status={status}
+        capabilities={capabilities}
+        ui={ui}
+        readOnly={somenteLeitura}
+        onProject={onProject}
+        onSession={onSession}
+        onPreview={() => undefined}
+        onUi={onUi}
+        onResetSection={onResetSection}
+        onResetAll={onResetAll}
+      />
+    </section>
+  );
+}

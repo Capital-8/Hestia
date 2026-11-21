@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { FaceLayerTarget, FaceSlot, Id } from '@hestia/model';
-import { planKindOf, type PlanKind } from './openViews.ts';
+import { planKindOf, type ActiveViewFields, type PlanKind } from './openViews.ts';
 import { findPane, type PaneId, type PaneView } from './panes.ts';
 import { usePanes } from './paneStore.ts';
 import { useUi } from './state.ts';
@@ -43,14 +43,22 @@ export function fieldsOfView(v: PaneView, fallbackLevelId: Id): PaneViewFields {
   }
 }
 
-/** Os campos de vista de um estado da interface (descarta o resto). */
-export function pickViewFields(s: PaneViewFields): PaneViewFields {
-  return { view: s.view, levelId: s.levelId, sectionId: s.sectionId, sheetId: s.sheetId, planKind: s.planKind, areaPlanId: s.areaPlanId, faceView: s.faceView ?? null };
+/** Os campos de vista de um estado da interface (descarta o resto). Render não é vista de painel: cai na planta. */
+export function pickViewFields(s: ActiveViewFields): PaneViewFields {
+  return {
+    view: s.view === 'render' ? 'plan' : s.view,
+    levelId: s.levelId,
+    sectionId: s.sectionId,
+    sheetId: s.sheetId,
+    planKind: s.planKind ?? 'floor',
+    areaPlanId: s.areaPlanId ?? null,
+    faceView: s.faceView ?? null,
+  };
 }
 
 /** Estado da interface com a vista sobreposta pela do painel (leituras do canvas de um painel inativo). */
-export function withViewFields<T extends PaneViewFields>(ui: T, f: PaneViewFields): T {
-  return { ...ui, ...f };
+export function withViewFields<T extends ActiveViewFields>(ui: T, f: PaneViewFields): T {
+  return { ...ui, ...f } as T;
 }
 
 /**

@@ -153,6 +153,26 @@ describe('supervisor do sidecar', () => {
     expect(estado.previa).toBe('none');
   });
 
+  it('entrega quadros binários de prévia só aos assinantes, sem contar como mensagem', async () => {
+    let aoBinario: ((bytes: Uint8Array) => void) | undefined;
+    const conector: Conector = async (opcoes) => {
+      aoBinario = opcoes.aoBinario;
+      return new TransporteFalso();
+    };
+    const { supervisor } = criar({ conector });
+    await supervisor.iniciar();
+
+    const recebidos: Uint8Array[] = [];
+    const cancelar = supervisor.aoBinario((bytes) => recebidos.push(bytes));
+    aoBinario?.(new Uint8Array([1, 2, 3]));
+    expect(recebidos).toHaveLength(1);
+    expect(supervisor.estado().mensagens).toBe(0);
+
+    cancelar();
+    aoBinario?.(new Uint8Array([4]));
+    expect(recebidos).toHaveLength(1);
+  });
+
   it('uma instância por view: iniciar/parar são contados por referência', async () => {
     const { porta, relogio, supervisor } = criar();
     await supervisor.iniciar();
@@ -164,6 +184,39 @@ describe('supervisor do sidecar', () => {
     await relogio.avancar(0);
     expect(porta.pararChamadas).toBe(1);
     expect(supervisor.estado().fase).toBe('parada');
+  });
+
+  it('A2: reabrir durante `encerrando` espera o teardown e sobe uma geração nova', async () => {
+    class PortaLenta extends PortaFalsa {
+      private liberar: (() => void) | null = null;
+      override async parar(): Promise<void> {
+        this.pararChamadas += 1;
+        if (!this.liberar) await new Promise<void>((resolve) => { this.liberar = resolve; });
+      }
+      soltar(): void {
+        this.liberar?.();
+      }
+    }
+    const porta = new PortaLenta();
+    const { supervisor, relogio } = criar({ porta });
+    await supervisor.iniciar();
+    await supervisor.parar();
+
+    const avanco = relogio.avancar(0);
+    await assentar();
+    expect(supervisor.estado().fase).toBe('encerrando');
+
+    const reabrir = supervisor.iniciar();
+    await assentar();
+    // Ainda aguardando o `bye`/terminate: não devolve cedo nem falha.
+    expect(supervisor.estado().fase).toBe('encerrando');
+
+    porta.soltar();
+    await avanco;
+    await reabrir;
+    expect(supervisor.estado().fase).toBe('pronta');
+    expect(porta.iniciarChamadas).toBe(2);
+    expect(porta.pararChamadas).toBe(1);
   });
 
   it('StrictMode: parar e iniciar no mesmo tick não mata o sidecar', async () => {

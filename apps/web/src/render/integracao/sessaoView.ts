@@ -1,0 +1,429 @@
+/**
+ * Integração da view Render com a `RenderSession` (F1.13/F1.14; `FLUXO §3.1`, `UI §5`).
+ *
+ * Liga o que faltava no palco: abre a sessão quando a aba entra (supervisor → `hello`/`welcome` →
+ * snapshot/settings/câmera → primeiro frame), espelha o snapshot na casca (`editor/renderView.ts`) e
+ * devolve as capacidades reais (`previa`, buffer, features, WebGPU) ao `RenderStage`. Fechar a aba
+ * manda `bye`; abrir de novo reaproveita a câmera e o painel (A3, `sessionStorage`).
+ *
+ * Nada é redesenhado por frame: a câmera vai direto à sessão, e a casca só muda em transições de
+ * estado (`assinar` da sessão), como manda o risco declarado da F1.12.
+ */
+
+import type { PreviewChannel, RenderCamera } from '@hestia/plugin-api';
+import { editor } from '../../editor/controller.ts';
+import {
+  perfilDoHost,
+  useRenderView,
+  webgpuDisponivel,
+  type RenderPerfil,
+  type RenderViewActions,
+  type RenderViewBackendId,
+  type RenderViewCapacidades,
+} from '../../editor/renderView.ts';
+import { lerCascaRender, guardarCascaRender } from '../../editor/renderViewSessao.ts';
+import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
+import { RenderSessionStore, type OpcoesSessaoRender } from '../session/store.ts';
+import type { RenderSessionSnapshot } from '../session/types.ts';
+import type { RenderStageCapacidades, RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
+import { montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { planejarPrevia } from './planoPrevia.ts';
+
+const INTERVALO_CENA_MS = 400;
+
+function backendDaCasca(estado: RenderSessionSnapshot['backend']['estado']): RenderViewBackendId {
+  switch (estado) {
+    case 'pronta':
+      return 'ready';
+    case 'iniciando':
+      return 'preparing';
+    case 'falha':
+      return 'failed';
+    default:
+      return 'absent';
+  }
+}
+
+/** Capacidades efetivas do snapshot (o `hello` já projetado pela sessão); nunca `previa: 'none'`. */
+export function capacidadesDaSessao(snap: RenderSessionSnapshot, perfil: RenderPerfil): RenderViewCapacidades {
+  const plano = planejarPrevia({
+    anunciado: snap.backend.previa,
+    nomeShm: snap.backend.nomeShm ?? null,
+    desktop: perfil === 'desktop',
+  });
+  return {
+    perfil,
+    previa: plano.previa,
+    nomeShm: plano.nomeShm,
+    motivoPrevia: plano.motivo,
+    largura: snap.backend.largura ?? 1920,
+    altura: snap.backend.altura ?? 1080,
+    features: snap.backend.features ?? [],
+    webgpu: perfil === 'desktop' ? true : snap.backend.webgpu ?? webgpuDisponivel(),
+  };
+}
+
+/** `RenderViewCapacidades` → contrato do palco (F1.14). */
+export function capacidadesDoStage(c: RenderViewCapacidades): RenderStageCapacidades {
+  return {
+    perfil: c.perfil,
+    previa: c.previa,
+    largura: c.largura,
+    altura: c.altura,
+    features: c.features,
+    webgpu: c.webgpu,
+    motivoPrevia: c.motivoPrevia,
+  };
+}
+
+export interface OpcoesIntegracao {
+  /** Sessão injetada (teste); default = `RenderSessionStore` real. */
+  criarSessao?: (perfil: RenderPerfil) => RenderSessionStore;
+  perfil?: RenderPerfil;
+  /** Opções extra da sessão (relógio/teste). */
+  opcoesSessao?: OpcoesSessaoRender;
+  /** Debounce do snapshot quando o projeto muda (default 400 ms). */
+  intervaloCenaMs?: number;
+  /** Debounce da gravação da casca/câmera (default 250 ms; F5 sempre grava na hora). */
+  intervaloPersistenciaMs?: number;
+  /** Alvo de `pagehide`/`beforeunload` (teste); default = `globalThis` quando tiver ouvintes. */
+  janela?: JanelaEventos | null;
+  /** F1.17: no web o quadro vem do worker WebGPU; sem ele a sessão não deve esperar 60 s. */
+  temWorkerWeb?: boolean;
+}
+
+/** O mínimo de `Window` usado para gravar a casca no F5 (injetável no teste em Node). */
+export interface JanelaEventos {
+  addEventListener(tipo: string, ouvinte: () => void): void;
+  removeEventListener(tipo: string, ouvinte: () => void): void;
+}
+
+function janelaPadrao(): JanelaEventos | null {
+  const w = globalThis as unknown as Partial<JanelaEventos>;
+  return typeof w.addEventListener === 'function' && typeof w.removeEventListener === 'function'
+    ? (w as JanelaEventos)
+    : null;
+}
+
+/** M4: a galeria não monta palco, então abrir sessão ali só levaria a `preparing` → timeout. */
+export function deveAbrirSessaoDaView(estado: { gallery: boolean }): boolean {
+  return !estado.gallery;
+}
+
+/**
+ * M6/F1.17: hoje o navegador não tem worker WASM/WebGPU que chame `apresentarQuadro`; sem isso o
+ * `preparing` só termina em timeout de 60 s. Melhor dizer `unsupported` de imediato (DV-73).
+ */
+export function motivoSessaoIndisponivel(perfil: RenderPerfil, temWorker: boolean): string | null {
+  return perfil === 'web' && !temWorker ? 'worker_webgpu_ausente' : null;
+}
+
+/** Dono do ciclo abrir/fechar da view; uma instância por app (a câmera sobrevive ao fechar a aba). */
+export class IntegracaoRenderView {
+  private store: RenderSessionStore | null = null;
+  private adaptador: RenderStageSessao | null = null;
+  private assinatura: (() => void) | null = null;
+  private assinaturaCasca: (() => void) | null = null;
+  private assinaturaProjeto: (() => void) | null = null;
+  private timerCena: ReturnType<typeof setTimeout> | null = null;
+  private timerPersistencia: ReturnType<typeof setTimeout> | null = null;
+  private revisao = 1;
+  private aberto = false;
+  private jaAbriu = false;
+  private capturaPendente = false;
+  private readonly perfil: RenderPerfil;
+  private readonly criarSessao: (perfil: RenderPerfil) => RenderSessionStore;
+  private readonly intervaloCenaMs: number;
+  private readonly intervaloPersistenciaMs: number;
+  private readonly janela: JanelaEventos | null;
+  private readonly sessaoInjetada: boolean;
+  private readonly temWorkerWeb: boolean;
+  private readonly aoPaginaSair = (): void => this.persistir();
+
+  constructor(opcoes: OpcoesIntegracao = {}) {
+    this.perfil = opcoes.perfil ?? perfilDoHost();
+    this.criarSessao = opcoes.criarSessao ?? ((perfil) => new RenderSessionStore({ ...opcoes.opcoesSessao, perfil, viewId: 'render', nomeShm: null }));
+    this.intervaloCenaMs = opcoes.intervaloCenaMs ?? INTERVALO_CENA_MS;
+    this.intervaloPersistenciaMs = opcoes.intervaloPersistenciaMs ?? 250;
+    this.janela = opcoes.janela === undefined ? janelaPadrao() : opcoes.janela;
+    this.sessaoInjetada = opcoes.criarSessao !== undefined;
+    this.temWorkerWeb = opcoes.temWorkerWeb === true;
+  }
+
+  /** Abre a sessão (idempotente). Chamado no efeito de montagem da view. */
+  abrir(): void {
+    if (this.aberto) return;
+    if (!this.sessaoInjetada) {
+      const motivo = motivoSessaoIndisponivel(this.perfil, this.temWorkerWeb);
+      if (motivo) {
+        // M6/DV-73: sem worker F1.17 no web, `preparing` iria a timeout de 60 s com canvas escuro.
+        useRenderView.setState({ state: 'error', backend: 'absent', message: `render no navegador exige o worker WebGPU (F1.17): ${motivo}` });
+        return;
+      }
+    }
+    this.aberto = true;
+    this.restaurarCasca();
+    const casca = lerCascaRender();
+    const store = this.store ?? this.criarSessao(this.perfil);
+    this.store = store;
+    this.assinatura = store.assinar((snap) => this.espelhar(snap));
+    // B1: o painel/navegação não notificam a sessão; assina a casca e grava coalescida.
+    this.assinaturaCasca = useRenderView.subscribe((s, antes) => {
+      if (!this.aberto) return;
+      if (s.navMode !== antes.navMode || s.panel !== antes.panel || s.panelSession !== antes.panelSession) {
+        this.agendarPersistencia();
+      }
+    });
+    this.janela?.addEventListener('pagehide', this.aoPaginaSair);
+    this.janela?.addEventListener('beforeunload', this.aoPaginaSair);
+
+    const camera = this.jaAbriu ? store.cameraAtual() : casca?.camera ?? undefined;
+    let settings;
+    try {
+      settings = montarSettingsDoProjeto(editor.project, useRenderView.getState().panelSession);
+    } catch (erro) {
+      useRenderView.setState({ state: 'error', message: erro instanceof Error ? erro.message : String(erro) });
+      return;
+    }
+    const cena = montarCenaDoProjeto(editor.project, {
+      camera: camera ?? cameraInicial(null),
+      revision: this.revisao,
+      projectId: editor.pastaNaBiblioteca,
+    });
+    useRenderView.setState({ elements: cena.entities.length });
+    this.assinaturaProjeto = editor.store.subscribe(() => this.agendarCena());
+    this.jaAbriu = true;
+    void store.abrir({
+      cena,
+      settings,
+      ...(camera ? { camera } : {}),
+      captureDraft: rascunhoDeCaptura(editor.project),
+    });
+  }
+
+  /** Fecha a view: `bye` no supervisor e persistência da casca/câmera para a próxima abertura. */
+  fechar(): void {
+    if (!this.aberto) return;
+    this.aberto = false;
+    this.capturaPendente = false;
+    this.persistir();
+    this.cancelarPersistencia();
+    if (this.timerCena !== null) {
+      clearTimeout(this.timerCena);
+      this.timerCena = null;
+    }
+    this.assinaturaProjeto?.();
+    this.assinaturaProjeto = null;
+    this.assinaturaCasca?.();
+    this.assinaturaCasca = null;
+    this.janela?.removeEventListener('pagehide', this.aoPaginaSair);
+    this.janela?.removeEventListener('beforeunload', this.aoPaginaSair);
+    // M5: sem isso cada abrir/fechar deixa um ouvinte de snapshot no `Set` da sessão.
+    this.assinatura?.();
+    this.assinatura = null;
+    // Fechar a aba não pode ser adiado: um still vivo é cancelado (`render.cancel`) e a sessão manda `bye`.
+    // A confirmação (A3/E6) acontece antes, em `fecharAbaRender`.
+    this.store?.fechar({ confirmar: true });
+  }
+
+  /**
+   * Trocar de vista não encerra nada (`UI §3.4`): o backend continua pronto e a prévia pausa com
+   * motivo `inactive`. `abaAtiva()` retoma quando a aba volta a ser a ativa.
+   */
+  abaInativa(): void {
+    if (!this.aberto) return;
+    this.persistir();
+    this.store?.abaInativa();
+  }
+
+  abaAtiva(): void {
+    if (!this.aberto) return;
+    this.store?.abaAtiva();
+  }
+
+  /** Encerramento definitivo (logout/teste): solta também os ouvintes da sessão. */
+  destruir(): void {
+    this.fechar();
+    this.store?.destruir();
+    this.store = null;
+    this.adaptador = null;
+    this.jaAbriu = false;
+  }
+
+  /** Settings do painel mudaram: projeta de novo e envia pela sessão (sem gravar no projeto). */
+  atualizarSettings(): void {
+    const store = this.store;
+    if (!store) return;
+    try {
+      const settings = montarSettingsDoProjeto(editor.project, useRenderView.getState().panelSession);
+      store.definirSettings(settings);
+    } catch {
+      // Bloco de versão mais nova: o painel já está em somente leitura; nada a enviar.
+    }
+  }
+
+  /** Contrato do palco (F1.14): sessão real, sem dublê. Identidade estável (o palco não recria o canal). */
+  sessao(): RenderStageSessao {
+    const store = this.store;
+    if (!store) throw new Error('a integração da view Render não foi aberta');
+    this.adaptador ??= {
+      primeiroFrameApresentado: () => store.primeiroFrameApresentado(),
+      definirCamera: (camera: RenderCamera) => this.definirCamera(camera),
+      cameraAtual: () => store.cameraAtual(),
+      cameraInicialDaSessao: () => store.cameraInicialDaSessao(),
+      caixaDaCenaAtual: () => store.caixaDaCenaAtual(),
+      definirModo: (modo) => store.definirModo(modo),
+      abaOculta: () => store.abaOculta(),
+      abaVisivel: () => store.abaVisivel(),
+    };
+    return this.adaptador;
+  }
+
+  /** `true` quando a sessão já foi criada (primeiro render acontece antes do efeito de abertura). */
+  sessaoOuNula(): RenderStageSessao | null {
+    return this.store ? this.sessao() : null;
+  }
+
+  /** Fonte da prévia: sem criador de segmento no app (`DV-71`), o plano é `ws` com motivo. */
+  previa(): RenderStagePrevia {
+    const c = useRenderView.getState().capacidades;
+    return {
+      nomeShm: c.previa === 'shm' ? c.nomeShm : null,
+      aoMudancaCanal: (canal, motivo) => this.registrarMudancaCanal(canal, motivo),
+    };
+  }
+
+  /** DV-71: uma queda de canal precisa deixar rastro (log + `data-motivo-previa`), não sumir. */
+  private registrarMudancaCanal(canal: PreviewChannel, motivo: string | null): void {
+    const s = useRenderView.getState();
+    const efetivo = canal === 'none' ? 'ws' : canal;
+    if (s.capacidades.previa !== efetivo || s.capacidades.motivoPrevia !== motivo) {
+      useRenderView.setState({ capacidades: { ...s.capacidades, previa: efetivo, motivoPrevia: motivo } });
+    }
+    if (motivo) globalThis.console?.info?.('[render] prévia em fallback', efetivo, motivo);
+  }
+
+  /** Ações da faixa/HUD ligadas à sessão (nenhuma delas grava no projeto). */
+  acoes(): RenderViewActions {
+    return {
+      enquadrar: () => {
+        const store = this.store;
+        if (!store) return;
+        const caixa = store.caixaDaCenaAtual();
+        if (!caixa) return;
+        this.definirCamera(enquadrarCaixa(store.cameraAtual(), caixa));
+      },
+      reporCamera: () => this.definirCamera(this.store?.cameraInicialDaSessao() ?? cameraInicial(null)),
+      capturar: () => {
+        const store = this.store;
+        // M4: o CTA da galeria chama isto antes de o palco existir; guarda para o primeiro `preview`.
+        if (!store || store.estado() === 'preparing' || store.estado() === 'idle') {
+          this.capturaPendente = true;
+          return;
+        }
+        store.iniciarStill();
+      },
+      pausar: () => this.store?.pausar(),
+      retomar: () => this.store?.retomar(),
+      abrirGaleria: () => this.store?.abrirGaleria(),
+      fecharGaleria: () => this.store?.fecharGaleria(),
+      precisaConfirmacaoFechamento: () => this.store?.precisaConfirmacaoFechamento() ?? false,
+      fecharSessao: () => this.fechar(),
+    };
+  }
+
+  /** `true` quando a sessão existe e a captura é permitida (backend pronto, cena/settings pinados). */
+  podeCapturar(): boolean {
+    const s = this.store?.snapshot();
+    return !!s && s.backend.estado === 'pronta' && (s.state === 'preview' || s.state === 'paused' || s.state === 'done');
+  }
+
+  private definirCamera(camera: RenderCamera): void {
+    this.store?.definirCamera(camera);
+    this.agendarPersistencia();
+  }
+
+  private agendarPersistencia(): void {
+    if (!this.aberto || this.timerPersistencia !== null) return;
+    this.timerPersistencia = setTimeout(() => {
+      this.timerPersistencia = null;
+      if (this.aberto) this.persistir();
+    }, this.intervaloPersistenciaMs);
+  }
+
+  private cancelarPersistencia(): void {
+    if (this.timerPersistencia === null) return;
+    clearTimeout(this.timerPersistencia);
+    this.timerPersistencia = null;
+  }
+
+  private restaurarCasca(): void {
+    const casca = lerCascaRender();
+    if (!casca) return;
+    useRenderView.setState({
+      navMode: casca.navMode,
+      panel: { ...casca.panel, openSections: [...casca.panel.openSections] },
+      panelSession: { ...casca.panelSession },
+    });
+  }
+
+  private persistir(): void {
+    const s = useRenderView.getState();
+    const camera = this.store?.cameraAtual();
+    guardarCascaRender({
+      navMode: s.navMode,
+      panel: { ...s.panel, openSections: [...s.panel.openSections] },
+      panelSession: { ...s.panelSession },
+      ...(camera ? { camera } : {}),
+    });
+  }
+
+  private agendarCena(): void {
+    if (!this.aberto || this.timerCena !== null) return;
+    this.timerCena = setTimeout(() => {
+      this.timerCena = null;
+      if (!this.aberto || !this.store) return;
+      this.revisao += 1;
+      const cena = montarCenaDoProjeto(editor.project, {
+        camera: this.store.cameraAtual(),
+        revision: this.revisao,
+        projectId: editor.pastaNaBiblioteca,
+      });
+      this.store.definirCena(cena);
+    }, this.intervaloCenaMs);
+  }
+
+  private espelhar(snap: RenderSessionSnapshot): void {
+    const s = useRenderView.getState();
+    const etapa = snap.state === 'preparing' ? `Preparando: ${snap.etapa ?? '...'}` : null;
+    useRenderView.setState({
+      state: snap.state,
+      backend: backendDaCasca(snap.backend.estado),
+      paused: snap.state === 'paused',
+      message: snap.error ? snap.error.message : etapa,
+      capacidades: capacidadesDaSessao(snap, this.perfil),
+    });
+    // A galeria pode ter sido aberta antes de a sessão chegar em `preview` (faixa/atalho): aplica a
+    // pausa de galeria só agora, sem tocar numa pausa manual (`FLUXO §3.2`).
+    if (s.gallery && snap.state === 'preview' && snap.pauseReason === null) this.store?.abrirGaleria();
+    // M4: captura pedida na galeria (sem palco ainda) dispara quando o backend fica pronto.
+    if (this.capturaPendente && snap.state === 'preview' && snap.backend.estado === 'pronta') {
+      this.capturaPendente = false;
+      this.store?.iniciarStill();
+    }
+  }
+}
+
+let instancia: IntegracaoRenderView | null = null;
+
+/** Integração singleton da view; o App só tem uma aba Render (`viewTabActions`). */
+export function integracaoRenderView(): IntegracaoRenderView {
+  instancia ??= new IntegracaoRenderView();
+  return instancia;
+}
+
+/** Só teste/teardown: esquece a instância para não vazar sessão entre arquivos. */
+export function esquecerIntegracaoRenderView(): void {
+  instancia?.destruir();
+  instancia = null;
+}

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- ciclo de vida do sidecar: iniciar/parar, reconexão e o teardown aguardável (A2). */
 /**
  * Supervisor do sidecar de render no webview desktop (F1.8; `ARQUITETURA-RUST §3.2/§3.6/§3.7`).
  *
@@ -45,6 +46,8 @@ export interface EstadoSupervisor {
   protocolo: string | null;
   contrato: string | null;
   previa: string | null;
+  /** `hello.render.features` (F1.13/F1.14); vazio antes do handshake. */
+  features: string[]; largura: number; altura: number; webgpu: boolean | null;
   mensagens: number;
   diagnostico: DiagnosticoSidecar | null;
 }
@@ -87,6 +90,8 @@ export type Conector = (opcoes: {
   url: string;
   assinar: Assinador;
   aoMensagem: (mensagem: Record<string, unknown>) => void;
+  /** Quadro binário de prévia no fallback `ws` (F1.9/F1.14). */
+  aoBinario?: (bytes: Uint8Array) => void;
   aoFechar: (fechamento: Fechamento) => void;
 }) => Promise<Transporte>;
 
@@ -99,6 +104,9 @@ export const BACKOFF_CRASH_MS = 500;
 /** Linhas de `stderr` guardadas para o relatório de erro (`§3.6`). */
 export const MAX_LINHAS_STDERR = 200;
 
+/** Capacidades do `hello` que o supervisor guarda para a UI (F1.13/F1.14). */
+const CAPACIDADES_INICIAIS = { features: [] as string[], largura: 1920, altura: 1080, webgpu: null as boolean | null };
+
 const ESTADO_INICIAL: EstadoSupervisor = {
   fase: 'parada',
   tentativa: 0,
@@ -108,6 +116,7 @@ const ESTADO_INICIAL: EstadoSupervisor = {
   protocolo: null,
   contrato: null,
   previa: null,
+  ...CAPACIDADES_INICIAIS,
   mensagens: 0,
   diagnostico: null,
 };
@@ -140,6 +149,7 @@ export class SupervisorRender {
   private estadoAtual: EstadoSupervisor = { ...ESTADO_INICIAL };
   private readonly ouvintes = new Set<(estado: EstadoSupervisor) => void>();
   private readonly ouvintesMensagem = new Set<(mensagem: Record<string, unknown>) => void>();
+  private readonly ouvintesBinario = new Set<(bytes: Uint8Array) => void>();
 
   private transporte: Transporte | null = null;
   private referencias = 0;
@@ -148,6 +158,9 @@ export class SupervisorRender {
   private desligando = false;
   private timerEncerramento: unknown = null;
   private timerReconexao: unknown = null;
+  /** A2: teardown em curso; `iniciar()` espera para não cair em `sem_conexao` sem retry. */
+  private encerramento: Promise<void> | null = null;
+  private concluirEncerramento: (() => void) | null = null;
   private crashes: number[] = [];
   private ultimoErro: string | null = null;
   /** Identifica cada tentativa de conexão; uma queda só pode ser tratada uma vez por tentativa. */
@@ -179,12 +192,26 @@ export class SupervisorRender {
     return () => this.ouvintesMensagem.delete(ouvinte);
   }
 
+  /**
+   * Quadros binários do fallback `ws` (F1.9/F1.14). Aditivo: não altera o estado observável nem
+   * conta como mensagem; quem não assina não vê diferença. O consumidor valida `HSR1`/tamanho.
+   */
+  aoBinario(ouvinte: (bytes: Uint8Array) => void): () => void {
+    this.ouvintesBinario.add(ouvinte);
+    return () => this.ouvintesBinario.delete(ouvinte);
+  }
+
   /** Abre a view: sobe o sidecar se preciso e conecta. Idempotente por referência. */
   async iniciar(): Promise<void> {
     this.referencias += 1;
     if (this.timerEncerramento !== null) {
       this.relogio.clearTimeout(this.timerEncerramento);
       this.timerEncerramento = null;
+    }
+    // A2: reabrir durante `encerrando` não pode devolver cedo e deixar `enviar()` sem transporte.
+    // Espera o `bye`/terminate terminar e então sobe uma geração nova.
+    if (this.estadoAtual.fase === 'encerrando' && this.encerramento) {
+      await this.encerramento;
     }
     if (this.estadoAtual.fase === 'iniciando' || this.estadoAtual.fase === 'conectando' || this.estadoAtual.fase === 'pronta' || this.estadoAtual.fase === 'reconectando' || this.estadoAtual.fase === 'encerrando') {
       return;
@@ -260,7 +287,7 @@ export class SupervisorRender {
       return;
     }
     this.cancelarTimers();
-    this.definir({ fase: 'iniciando', proximaTentativaMs: null, porta: null, pid: null, protocolo: null, contrato: null, previa: null });
+    this.definir({ fase: 'iniciando', proximaTentativaMs: null, porta: null, pid: null, protocolo: null, contrato: null, previa: null, ...CAPACIDADES_INICIAIS });
 
     try {
       const pronto = await this.porta.iniciar();
@@ -299,6 +326,7 @@ export class SupervisorRender {
         url: `ws://127.0.0.1:${porta}`,
         assinar: (rotulo, noncePlugin, nonceHost) => this.porta.assinar(rotulo, noncePlugin, nonceHost),
         aoMensagem: (mensagem) => this.contarMensagem(mensagem),
+        aoBinario: (bytes) => this.contarBinario(bytes),
         aoFechar: (fechamento) => this.aoFecharTransporte(fechamento, geracao, tentativa),
       });
 
@@ -316,6 +344,10 @@ export class SupervisorRender {
         protocolo: transporte.hello.protocolo,
         contrato: transporte.hello.contrato,
         previa: transporte.hello.previa,
+        features: [...(transporte.hello.features ?? [])],
+        largura: transporte.hello.largura ?? 1920,
+        altura: transporte.hello.altura ?? 1080,
+        webgpu: transporte.hello.webgpu ?? null,
       });
     } catch (erro) {
       await this.tratarQueda(erro, tentativa);
@@ -330,6 +362,17 @@ export class SupervisorRender {
         ouvinte(mensagem);
       } catch {
         // Idem: o consumidor não derruba o supervisor.
+      }
+    }
+  }
+
+  /** Repassa o quadro binário sem tocar no estado (o caminho de prévia não pode notificar a UI). */
+  private contarBinario(bytes: Uint8Array): void {
+    for (const ouvinte of this.ouvintesBinario) {
+      try {
+        ouvinte(bytes);
+      } catch {
+        // Um apresentador com defeito não derruba o ciclo de vida do sidecar.
       }
     }
   }
@@ -461,35 +504,43 @@ export class SupervisorRender {
     this.parando = true;
     this.cancelarTimers();
     this.geracao += 1;
+    this.encerramento = new Promise<void>((resolve) => {
+      this.concluirEncerramento = resolve;
+    });
     this.definir({ fase: 'encerrando', proximaTentativaMs: null });
 
-    const transporte = this.transporte;
-    this.transporte = null;
-    if (transporte) {
-      try {
-        transporte.bye('view_closed');
-      } catch {
-        // A conexão já tinha caído; o `render_stop` abaixo ainda encerra o processo.
+    try {
+      const transporte = this.transporte;
+      this.transporte = null;
+      if (transporte) {
+        try {
+          transporte.bye('view_closed');
+        } catch {
+          // A conexão já tinha caído; o `render_stop` abaixo ainda encerra o processo.
+        }
       }
+
+      // O Rust espelha `bye` + terminate ≤ 2 s + kill após 5 s.
+      await this.porta.parar().catch(() => undefined);
+      this.definir({
+        fase: 'parada',
+        tentativa: 0,
+        porta: null,
+        pid: null,
+        protocolo: null,
+        contrato: null,
+        previa: null,
+        ...CAPACIDADES_INICIAIS,
+        mensagens: 0,
+        diagnostico: null,
+      });
+    } finally {
+      this.parando = false;
+      this.desligando = false;
+      this.concluirEncerramento?.();
+      this.concluirEncerramento = null;
+      this.encerramento = null;
     }
-
-    // O Rust espelha `bye` + terminate ≤ 2 s + kill após 5 s.
-    await this.porta.parar().catch(() => undefined);
-    this.definir({
-      fase: 'parada',
-      tentativa: 0,
-      porta: null,
-      pid: null,
-      protocolo: null,
-      contrato: null,
-      previa: null,
-      mensagens: 0,
-      diagnostico: null,
-    });
-
-    this.parando = false;
-    this.desligando = false;
-    if (this.referencias > 0) void this.executarInicio();
   }
 }
 

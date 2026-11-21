@@ -10,6 +10,7 @@ import { t as tRibbon, txt, type RibbonPanel, type RibbonTab, type RibbonTabId }
 import { PanelView } from './ribbon/parts.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
 import { contextTab, pasteLevelsTab, perimeterTab } from './ribbon/context.ts';
+import { RenderBlockedPanel, RenderRibbonPanels, renderRibbonTab } from './ribbon/renderTab.tsx';
 import { ConfirmCancelPanel } from './ribbon/ConfirmCancelPanel.tsx';
 import { DrawGalleryPanel, isGalleryDrawTool } from './ribbon/DrawGalleryPanel.tsx';
 import { P_PROPS } from './ribbon/panelsShared.ts';
@@ -85,13 +86,15 @@ export function Ribbon(): ReactElement {
   // A prévia do Colar alinhado manda na aba contextual: vale mais que o perímetro e que a seleção.
   const pasteTab = useMemo(() => (pastePreview ? pasteLevelsTab(pastePreview) : null), [pastePreview]);
   const pTab = useMemo(() => (pasteTab ? null : perim.active ? perimeterTab(perim.target, perim.editing) : null), [pasteTab, perim.active, perim.target, perim.editing]);
+  // View Render: a faixa contextual é dela e nenhuma ferramenta de modelagem entra (UI §3.2/U1).
+  const renderTab = useMemo(() => (ctx.view === 'render' ? renderRibbonTab(lang) : null), [ctx.view, lang]);
   const faceTab = useMemo(
-    () => (pasteTab || pTab || ctx.view !== 'face' ? null : { key: 'faceStudio', label: tRibbon('Modificar | Estúdio da Face', 'Modify | Face Studio') }),
-    [pasteTab, pTab, ctx.view],
+    () => (pasteTab || pTab || renderTab || ctx.view !== 'face' ? null : { key: 'faceStudio', label: tRibbon('Modificar | Estúdio da Face', 'Modify | Face Studio') }),
+    [pasteTab, pTab, renderTab, ctx.view],
   );
-  const ctxTab = useMemo(() => (pasteTab || pTab || faceTab ? null : contextTab(ctx.tool, ctx.selection, ctx.p)), [pasteTab, pTab, faceTab, ctx.tool, ctx.selection, ctx.p]);
-  const key = pasteTab?.key ?? pTab?.key ?? faceTab?.key ?? ctxTab?.key ?? null;
-  const ctxLabel = pasteTab?.tab.label ?? pTab?.label ?? faceTab?.label ?? ctxTab?.tab.label;
+  const ctxTab = useMemo(() => (pasteTab || pTab || renderTab || faceTab ? null : contextTab(ctx.tool, ctx.selection, ctx.p)), [pasteTab, pTab, renderTab, faceTab, ctx.tool, ctx.selection, ctx.p]);
+  const key = renderTab?.key ?? pasteTab?.key ?? pTab?.key ?? faceTab?.key ?? ctxTab?.key ?? null;
+  const ctxLabel = renderTab?.tab.label ?? pasteTab?.tab.label ?? pTab?.label ?? faceTab?.label ?? ctxTab?.tab.label;
 
   // A aba contextual é selecionada sozinha quando nasce (ou quando o assunto muda) e, ao sumir, devolve a aba de antes.
   useEffect(() => {
@@ -101,7 +104,7 @@ export function Ribbon(): ReactElement {
   }, [key]);
 
   const activeId: RibbonTabId = ribbon === 'ctx' && !key ? ribbonBack : ribbon;
-  const active: RibbonTab | undefined = activeId === 'ctx' ? (pasteTab?.tab ?? ctxTab?.tab) : fixedTab(activeId, pluginPanels);
+  const active: RibbonTab | undefined = activeId === 'ctx' ? (renderTab?.tab ?? pasteTab?.tab ?? ctxTab?.tab) : fixedTab(activeId, pluginPanels);
   // Escolher uma aba com a faixa recolhida abre o corpo (como no Revit): o toque na aba também revela os painéis.
   const select = (id: RibbonTabId): void => {
     useUi.setState({ ribbon: id });
@@ -109,6 +112,11 @@ export function Ribbon(): ReactElement {
   };
 
   const panelItems = (): FitItem[] => {
+    if (renderTab) {
+      return activeId === 'ctx'
+        ? [{ key: 'render', priority: 2, node: <RenderRibbonPanels /> }]
+        : [{ key: 'render-bloqueado', priority: 2, node: <RenderBlockedPanel onBack={() => select('ctx')} /> }];
+    }
     if (activeId === 'ctx' && pasteTab && pastePreview) {
       const niveis = ctx.p.levels.filter((l) => pastePreview.levelIds.includes(l.id)).map((l) => l.name);
       const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id), node: <PanelView panel={panel} ctx={ctx} lang={lang} /> }));

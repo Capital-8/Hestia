@@ -1,0 +1,48 @@
+/**
+ * Ponte projeto → contrato de cena/settings da sessão (F1.13): o snapshot usa a projeção existente
+ * (`sceneSync`/`sceneExport`), o settings é o canônico do fio e o rascunho espelha `output`.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { createEmptyProject, makeWall, renderOf } from '@hestia/model';
+import { cameraInicial } from '../camera/orbit.ts';
+import { montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+
+const CAMERA = cameraInicial(null);
+
+function projeto() {
+  const p = createEmptyProject();
+  p.elements.w1 = { ...makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 1 };
+  return p;
+}
+
+describe('cena/settings do projeto para a sessão de render', () => {
+  it('monta o snapshot com projectId/revisão/câmera e as entidades do projeto', () => {
+    const cena = montarCenaDoProjeto(projeto(), { camera: CAMERA, revision: 7, projectId: 'prj-1' });
+    expect(cena.projectId).toBe('prj-1');
+    expect(cena.revision).toBe(7);
+    expect(cena.camera).toEqual(CAMERA);
+    expect(cena.entities.map((e) => e.id)).toEqual(['w1']);
+    expect(cena.units).toEqual({ length: 'm', angle: 'rad' });
+    expect(cena.axes.up).toBe('z');
+  });
+
+  it('projeta settings estritos com a qualidade de sessão do painel', () => {
+    const settings = montarSettingsDoProjeto(projeto(), { preview: 'draft', previewScale: 100, temporalAA: false, maxFps: 30 });
+    expect(settings.version).toBe(1);
+    expect(settings.quality.preview).toBe('draft');
+    expect(settings.quality.temporalAA).toBe(false);
+    expect(settings.quality.maxFps).toBe(30);
+    expect(settings.quality.denoise).toBe(false);
+  });
+
+  it('rascunho de captura espelha o output do projeto (sem clamp)', () => {
+    const p = projeto();
+    const esperado = renderOf(p).output;
+    const rascunho = rascunhoDeCaptura(p);
+    expect(rascunho.width).toBe(esperado.width);
+    expect(rascunho.height).toBe(esperado.height);
+    expect(rascunho.samples).toBe(esperado.samples);
+    expect(rascunho.formats).toEqual(esperado.formats);
+  });
+});

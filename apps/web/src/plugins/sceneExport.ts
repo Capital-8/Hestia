@@ -1,17 +1,18 @@
 import * as THREE from 'three';
-import type { Project } from '@hestia/model';
+import { meshHashOf, type Project } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
 import type { TexturasCatalogo } from '@hestia/io';
 import { texturasDoMaterial } from './sceneTexturas.ts';
 
-/** Hash FNV-1a de 32 bits sobre posições e índices: igual = geometria igual (o plugin reaproveita o que já tem). */
-function hashMesh(pos: number[], idx: number[]): string {
-  let h = 0x811c9dc5;
-  for (const n of pos) { h = Math.imul(h ^ Math.round(n * 1e6), 0x01000193); }
-  for (const n of idx) { h = Math.imul(h ^ n, 0x01000193); }
-  return (h >>> 0).toString(16) + ':' + pos.length;
+/**
+ * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
+ * hash real `HSM1`/BLAKE3 (`CONTRATO-CENA §5.1`). O renderizador recusa hash fora do formato.
+ */
+function malhaDoContrato(pos: number[], idx: number[], materialId: string | null): SceneMesh {
+  const groups = [{ start: 0, count: idx.length, materialId }];
+  return { vertexCount: pos.length / 3, indexCount: idx.length, positions: pos, indices: idx, groups, hash: meshHashOf({ positions: pos, indices: idx, groups }) };
 }
 
 interface Range { id: string; start: number; count: number }
@@ -21,7 +22,7 @@ interface Range { id: string; start: number; count: number }
  * modelo traz `userData.ranges` (faixas de índice por elemento); só elas entram. Malhas instanciadas, datum, chão,
  * grade e realces não têm faixas e ficam de fora.
  */
-export function extractElementMeshes(root: THREE.Object3D): Map<string, SceneMesh> {
+export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: string) => string | null = () => null): Map<string, SceneMesh> {
   root.updateMatrixWorld(true);
   const acc = new Map<string, { pos: number[]; idx: number[]; remap: Map<string, number> }>();
   const v = new THREE.Vector3();
@@ -50,9 +51,7 @@ export function extractElementMeshes(root: THREE.Object3D): Map<string, SceneMes
     }
   });
   const out = new Map<string, SceneMesh>();
-  for (const [id, a] of acc) {
-    out.set(id, { positions: a.pos, indices: a.idx, groups: [{ start: 0, count: a.idx.length, materialId: null }], hash: hashMesh(a.pos, a.idx) });
-  }
+  for (const [id, a] of acc) out.set(id, malhaDoContrato(a.pos, a.idx, materialIdOf(id)));
   return out;
 }
 
@@ -67,7 +66,12 @@ function materialIdsOf(p: Project, e: Typed): string[] {
 
 /** Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`). */
 export function buildSceneContent(project: Project, root: THREE.Object3D | null, texturas: { catalogo: TexturasCatalogo | null; base: string } = { catalogo: null, base: '' }): SceneContent {
-  const meshes = root ? extractElementMeshes(root) : new Map<string, SceneMesh>();
+  const materialPrincipal = new Map<string, string | null>();
+  for (const el of Object.values(project.elements)) {
+    const e = el as unknown as Typed;
+    materialPrincipal.set(e.id, materialIdsOf(project, e)[0] ?? null);
+  }
+  const meshes = root ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null) : new Map<string, SceneMesh>();
   const entities: SceneEntity[] = [];
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;

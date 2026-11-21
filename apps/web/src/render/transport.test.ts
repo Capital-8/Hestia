@@ -15,6 +15,7 @@ type Ouvinte = (evento: unknown) => void;
 /** WebSocket de mentira: o teste entrega `hello`/`auth.ok` e confere o que saiu. */
 class SocketFalso {
   readyState = 0;
+  binaryType = 'blob';
   enviados: string[] = [];
   fechamento: { codigo: number; motivo: string } | null = null;
   private ouvintes = new Map<string, Ouvinte[]>();
@@ -48,6 +49,11 @@ class SocketFalso {
 
   entregar(mensagem: unknown): void {
     this.emitir('message', { data: typeof mensagem === 'string' ? mensagem : JSON.stringify(mensagem) });
+  }
+
+  /** Quadro binário cru (prévia de fallback, `kind=2`). */
+  entregarBinario(bytes: Uint8Array): void {
+    this.emitir('message', { data: bytes });
   }
 
   private emitir(tipo: string, evento: unknown): void {
@@ -87,9 +93,11 @@ describe('transporte do sidecar', () => {
 
     socket.abrir();
     socket.entregar(HELLO);
-    await vi.waitFor(() => expect(socket.enviados).toHaveLength(1));
+    // O `hello` é numerado: o cliente confirma com `ack` antes de qualquer outra mensagem.
+    await vi.waitFor(() => expect(socket.enviados).toHaveLength(2));
+    expect(JSON.parse(socket.enviados[0] ?? '{}')).toEqual({ t: 'ack', ack: 1 });
 
-    const auth = JSON.parse(socket.enviados[0] ?? '{}') as { t: string; nonce: string; proof: string };
+    const auth = JSON.parse(socket.enviados[1] ?? '{}') as { t: string; nonce: string; proof: string };
     expect(auth.t).toBe('auth');
     expect(auth.nonce).toMatch(/^[A-Za-z0-9+/]{22}==$/);
     expect(chamadas).toHaveLength(1);
@@ -178,10 +186,10 @@ describe('transporte do sidecar', () => {
     const pendente = conectar({ url: 'ws://127.0.0.1:1', assinar: assinadorFalso(chamadas), criarSocket: criado(socket) });
     socket.abrir();
     socket.entregar(HELLO);
-    await vi.waitFor(() => expect(socket.enviados).toHaveLength(1));
-    socket.entregar({ t: 'ping', n: 3 });
     await vi.waitFor(() => expect(socket.enviados).toHaveLength(2));
-    expect(JSON.parse(socket.enviados[1] ?? '{}')).toEqual({ t: 'pong', n: 3 });
+    socket.entregar({ t: 'ping', n: 3 });
+    await vi.waitFor(() => expect(socket.enviados).toHaveLength(3));
+    expect(JSON.parse(socket.enviados[2] ?? '{}')).toEqual({ t: 'pong', n: 3 });
     socket.entregar({ t: 'auth.ok', proof: 'prova:hestia-plugin' });
     await expect(pendente).resolves.toBeTruthy();
   });
@@ -256,5 +264,34 @@ describe('transporte do sidecar', () => {
     expect(comparacaoTempoConstante(base, `${'A'.repeat(42)}B=`)).toBe(false);
     expect(comparacaoTempoConstante(base, `${'A'.repeat(42)}B`)).toBe(false);
     expect(comparacaoTempoConstante('', '')).toBe(true);
+  });
+});
+
+describe('quadros binários de prévia (F1.9)', () => {
+  it('pede arraybuffer e encaminha binário cru sem JSON, com preview ws no hello', async () => {
+    const socket = new SocketFalso();
+    const binarios: Uint8Array[] = [];
+    const pendente = conectar({
+      url: 'ws://127.0.0.1:1',
+      assinar: assinadorFalso([]),
+      criarSocket: criado(socket),
+      aoBinario: (bytes) => binarios.push(bytes),
+      permitirSemToken: true,
+    });
+    socket.abrir();
+    socket.entregar({ ...HELLO, auth: undefined, render: { ...HELLO.render, preview: 'ws' } });
+    const transporte = await pendente;
+
+    expect(transporte.hello.previa).toBe('ws');
+    expect(socket.binaryType).toBe('arraybuffer');
+
+    const quadro = new Uint8Array([1, 2, 3, 4, 5]);
+    socket.entregarBinario(quadro);
+    expect(binarios).toHaveLength(1);
+    expect(Array.from(binarios[0] ?? [])).toEqual([1, 2, 3, 4, 5]);
+
+    // Texto continua no caminho de sempre (o binário não engole o JSON).
+    transporte.enviar({ t: 'ping', n: 1 });
+    expect(JSON.parse(socket.enviados.at(-1) ?? '{}')).toEqual({ t: 'ping', n: 1 });
   });
 });

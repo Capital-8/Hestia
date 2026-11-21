@@ -1,0 +1,195 @@
+/**
+ * HUD do canvas Render (F1.14; `UI §5.1`).
+ *
+ * O HUD é **estado/navegação**, não edição: linha 1 com modo, resolução da prévia, fps (média
+ * móvel de 1 s) e backend; linhas 2–3 com dicas contextuais e atalhos; botões de pausar, galeria e
+ * capturar no canto inferior direito. Tudo é apresentação: nenhum callback fala com o backend — a
+ * composição (`RenderView`) liga na sessão (F1.12).
+ *
+ * Os rótulos vêm por `textos` (i18n `rv_*` da composição); sem eles, o HUD mantém os padrões PT
+ * usados nos testes de contrato. Não há CSS inline (`UI §1.6`): só classes `rv-*` da folha.
+ */
+
+import type { ReactElement } from 'react';
+import type { RenderNavMode } from '../../render/session/types.ts';
+
+/** Backend visível na linha 1; o rótulo do produto não é nome de fio (`UI §3.5`). */
+export type RenderHudBackend = 'nativo' | 'wasm' | 'indisponivel';
+
+/** As duas linhas de dica que mudam com o modo (`UI §5.1`). */
+export interface RenderHudDicas {
+  /** Linha 2: dica contextual do modo. */
+  contexto: string;
+  /** Linha 3: atalhos gerais. */
+  atalhos: string;
+}
+
+/** Rótulos localizados do HUD (a composição passa `t('rv_*')`; defaults abaixo). */
+export interface RenderHudTextos {
+  modos?: Partial<Record<RenderNavMode, string>>;
+  backends?: Partial<Record<RenderHudBackend, string>>;
+  pausar?: string;
+  retomar?: string;
+  galeria?: string;
+  capturar?: string;
+  hud?: string;
+  acoes?: string;
+  norte?: string;
+  palco?: string;
+  canvas?: string;
+}
+
+/** Dicas padrão por modo; a composição sobrescreve por i18n (`rv_*`). */
+export const DICAS_PADRAO: Record<RenderNavMode, RenderHudDicas> = {
+  orbit: {
+    contexto: 'Arraste: orbitar · direito: deslocar · roda: zoom',
+    atalhos: '1/2: modo · F: enquadrar · Home: repor · ?: atalhos',
+  },
+  fly: {
+    contexto: 'WASD: mover · Q/E: descer/subir · Shift: acelerar · mouse: olhar · Esc: sair',
+    atalhos: '1/2: modo · F: enquadrar · Home: repor · ?: atalhos',
+  },
+};
+
+export const ROTULO_MODO: Record<RenderNavMode, string> = {
+  orbit: 'Órbita',
+  fly: 'Voo',
+};
+
+export const ROTULO_BACKEND: Record<RenderHudBackend, string> = {
+  nativo: 'Nativo',
+  wasm: 'WASM',
+  indisponivel: 'Indisponível',
+};
+
+const TEXTOS_PADRAO: Required<Omit<RenderHudTextos, 'modos' | 'backends'>> = {
+  pausar: 'Pausar prévia',
+  retomar: 'Retomar prévia',
+  galeria: 'Abrir galeria de renderização',
+  capturar: 'Capturar imagem',
+  hud: 'HUD do render',
+  acoes: 'Ações da prévia',
+  norte: 'Norte',
+  palco: 'Palco de renderização',
+  canvas: 'Prévia de renderização ao vivo',
+};
+
+/** Resolução do buffer de prévia, não o tamanho CSS (`UI §5.1`). */
+export function formatarResolucao(largura: number, altura: number): string {
+  const l = Number.isFinite(largura) && largura > 0 ? Math.round(largura) : 0;
+  const a = Number.isFinite(altura) && altura > 0 ? Math.round(altura) : 0;
+  return `${l}×${a}`;
+}
+
+/** Fps arredondado para inteiro, como no HUD; valor inválido não vira `NaN`. */
+export function formatarFps(fps: number): string {
+  const valor = Number.isFinite(fps) && fps > 0 ? Math.round(fps) : 0;
+  return `${valor} fps`;
+}
+
+export interface RenderHudProps {
+  modo: RenderNavMode;
+  /** Média móvel de 1 s, medida fora do caminho de render (`F1.14`). */
+  fps: number;
+  /** Resolução da prévia (buffer real). */
+  largura: number;
+  altura: number;
+  backend: RenderHudBackend;
+  /** Sobrescreve uma ou ambas as linhas; sem isto, usa `DICAS_PADRAO[modo]`. */
+  dicas?: Partial<RenderHudDicas>;
+  /** Em repouso (6 s) as linhas 2–3 somem (`UI §5.1`); o palco controla o temporizador. */
+  dicasVisiveis?: boolean;
+  /** Modo Voo: velocidade atual (m/s) aparece na linha 1 (`UI §5.1`). */
+  velocidade?: number | null;
+  pausado?: boolean;
+  /** Rótulos i18n; ausentes caem nos padrões PT do contrato. */
+  textos?: RenderHudTextos;
+  onPausar?: () => void;
+  onGaleria?: () => void;
+  onCapturar?: () => void;
+  /** Motivo curto exibido no `title` do botão de captura quando ele está bloqueado. */
+  capturaBloqueada?: string | null;
+}
+
+export function RenderHud(props: RenderHudProps): ReactElement {
+  const {
+    modo,
+    fps,
+    largura,
+    altura,
+    backend,
+    dicas,
+    dicasVisiveis = true,
+    velocidade,
+    pausado = false,
+    textos,
+    onPausar,
+    onGaleria,
+    onCapturar,
+    capturaBloqueada,
+  } = props;
+
+  const efetivas: RenderHudDicas = { ...DICAS_PADRAO[modo], ...dicas };
+  const txt = { ...TEXTOS_PADRAO, ...textos };
+  const rotuloModo = textos?.modos?.[modo] ?? ROTULO_MODO[modo];
+  const rotuloBackend = textos?.backends?.[backend] ?? ROTULO_BACKEND[backend];
+  const rotuloPausa = pausado ? txt.retomar : txt.pausar;
+  const mostrarVelocidade = modo === 'fly' && typeof velocidade === 'number' && Number.isFinite(velocidade);
+
+  return (
+    <>
+      <div className="rv-hud" role="group" aria-label={txt.hud} data-modo={modo} data-pausado={pausado}>
+        <div className="rv-hud-estado">
+          <span className="rv-hud-dot" aria-hidden="true" />
+          <span className="rv-hud-modo">{rotuloModo}</span>
+          <span className="rv-hud-resolucao">{formatarResolucao(largura, altura)}</span>
+          <span className="rv-hud-fps">{formatarFps(fps)}</span>
+          {mostrarVelocidade ? <span className="rv-hud-velocidade">{velocidade.toFixed(1)} m/s</span> : null}
+          <span className="rv-hud-backend">{rotuloBackend}</span>
+        </div>
+
+        {dicasVisiveis ? (
+          <>
+            <p className="rv-hud-dica">{efetivas.contexto}</p>
+            <p className="rv-hud-atalhos">{efetivas.atalhos}</p>
+          </>
+        ) : null}
+      </div>
+
+      {/* Ações no canto inferior direito (`UI §5.1`), fora da caixa de estado: alvo de 32 px (44 no toque). */}
+      <div className="rv-hud-acoes" role="group" aria-label={txt.acoes}>
+        <button
+          type="button"
+          className="rv-hud-btn"
+          aria-label={rotuloPausa}
+          aria-pressed={pausado}
+          title={rotuloPausa}
+          disabled={!onPausar}
+          onClick={onPausar}
+        >
+          <span aria-hidden="true">{pausado ? '▶' : '❚❚'}</span>
+        </button>
+        <button
+          type="button"
+          className="rv-hud-btn"
+          aria-label={txt.galeria}
+          title={txt.galeria}
+          disabled={!onGaleria}
+          onClick={onGaleria}
+        >
+          <span aria-hidden="true">▦</span>
+        </button>
+        <button
+          type="button"
+          className="rv-hud-btn"
+          aria-label={txt.capturar}
+          title={capturaBloqueada ?? txt.capturar}
+          disabled={!onCapturar || !!capturaBloqueada}
+          onClick={onCapturar}
+        >
+          <span aria-hidden="true">◉</span>
+        </button>
+      </div>
+    </>
+  );
+}

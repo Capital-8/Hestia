@@ -40,6 +40,13 @@ const R: Record<string, string> = {
   roomsep: p('s1', 'M3 3H29V29H3Z') + p('bl', 'M7 11H25V25H7Z') + p('ln', 'M1 18H31'),
   // Seleção e edição
   select: p('s1', 'M8 3V24L13 19L16.5 27L19.8 25.6L16.5 18.2L23 18Z'),
+  // Câmera (aba Render): corpo com viewfinder, lente e clarão.
+  render:
+    p('s2', 'M3 10H11L13.5 6.5H18.5L21 10H29V27H3Z') +
+    '<circle class="ic-s1" cx="16" cy="18.5" r="6"/>' +
+    p('ac', 'M16 12.5A6 6 0 1 1 16 24.5A6 6 0 1 1 16 12.5Z') +
+    '<circle class="ic-fa" cx="16" cy="18.5" r="2.4"/>' +
+    p('ln', 'M23 13.5H26'),
   move: p('s1', 'M11 11H21V21H11Z') + p('ln', 'M16 7V11M16 21V25M7 16H11M21 16H25') + p('fa', 'M16 2L12 7H20ZM16 30L12 25H20ZM2 16L7 12V20ZM30 16L25 12V20Z'),
   copy: p('s3', 'M3 3H19V19H3Z') + p('s1', 'M12 12H28V28H12Z') + p('ac', 'M20 15V25M15 20H25'),
   rotate: p('s1', 'M12 12H20V20H12Z', 'transform="rotate(20 16 16)"') + p('ac', 'M27 16A11 11 0 1 1 21.5 6.5') + p('ac', 'M17 7L21.5 6.5L19.5 2.5'),
@@ -190,6 +197,9 @@ const P: Record<string, string> = {
   file: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4M4 20l1-4',
   chevron: 'M9 6l6 6-6 6',
+  play: p('ac', 'M8 4L27 16L8 28Z'),
+  pause: p('ac', 'M7 5H12V27H7ZM20 5H25V27H20Z'),
+  home: p('ln2', 'M3 15L16 4L29 15M6 13V28H26V13M12 28V19H20V28'),
   up: 'M6 14l6-6 6 6M12 8v12',
   down: 'M6 10l6 6 6-6M12 16V4',
   close: 'M6 6l12 12M18 6 6 18',

@@ -4,6 +4,7 @@ import { editor } from './editor/controller.ts';
 import { transfer } from './editor/transfer.ts';
 import { useProjetoDerivado } from './editor/projetoDerivado.ts';
 import { useUi } from './editor/state.ts';
+import { chromeDoEditorVisivel, renderViewAtiva, teclaDaViewRender } from './editor/renderView.ts';
 import { useI18n } from './editor/i18n.ts';
 import { atalhoAtual } from './editor/shortcutConfig.ts';
 import { guardarSessao, lerSessao, limparSessao } from './editor/sessao.ts';
@@ -17,7 +18,8 @@ import { Dock } from './ui/Dock.tsx';
 import { FileMenu } from './ui/FileMenu.tsx';
 import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
-import { LiveRenderOverlay } from './ui/render/LiveRenderOverlay.tsx';
+import { RenderView } from './ui/render/RenderView.tsx';
+import { integracaoRenderView } from './render/integracao/sessaoView.ts';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';
 import { TelaDeAbertura } from './ui/home/TelaDeAbertura.tsx';
 import { useKernelPendente } from './editor/kernelPendente.ts';
@@ -285,13 +287,32 @@ function Dialogs(): ReactElement | null {
  */
 function Palco(): ReactElement {
   const openViews = useUi((s) => s.openViews);
+  const vista = useUi((s) => s.view);
+  const renderAtivo = renderViewAtiva({ view: vista, openViews });
+  const renderAberto = openViews.some((v) => v.kind === 'render');
   // O painel ativo acompanha a vista ativa do app.
   useEffect(() => startPaneSync(), []);
   // Sem nenhuma aba válida, a área de desenho mostra o estado vazio (o navegador continua acessível).
   const semVistas = useProjetoDerivado((p) => !openViews.some((v) => tabOf(p, v) !== null));
+  if (renderAtivo) {
+    return (
+      <main className="stage stage-render">
+        <ViewTabs />
+        {/* Palco inteiro: sem tutorial, sem ViewControlBar, sem PaneGrid e sem presença de colaboração (UI §4). */}
+        <RenderView />
+      </main>
+    );
+  }
   return (
     <main className="stage">
       <ViewTabs />
+      {/* A1/`UI §3.4`: trocar de vista não desmonta a view Render; ela fica oculta, a sessão/backend
+          continuam vivos e a prévia só pausa até a aba voltar. Fechar (`×`) passa por `closeTab`. */}
+      {renderAberto && (
+        <div className="rv-aba-oculta" hidden aria-hidden="true">
+          <RenderView ativa={false} />
+        </div>
+      )}
       {/* O tutorial fica numa faixa própria acima da área de desenho (não cobre a planta nem recebe o clique). */}
       <div style={{ position: 'relative', minHeight: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
         <Tutorial />
@@ -315,6 +336,7 @@ export function App(): ReactElement {
   const tela = useUi((s) => s.tela);
   // Estado da vista: é o que a sessão da aba devolve depois de um F5 (projeto + vista + aba + nível).
   const vista = useUi((s) => s.view);
+  const renderAtivo = useUi((s) => renderViewAtiva(s));
   const nivelAtivo = useUi((s) => s.levelId);
   const planKind = useUi((s) => s.planKind);
   const areaPlanId = useUi((s) => s.areaPlanId);
@@ -394,6 +416,11 @@ export function App(): ReactElement {
     if (tela === 'home' && !restaurando) limparSessao();
   }, [tela, restaurando]);
 
+  // Sair do editor (tela de projetos) é encerramento da view, não troca de vista: manda `bye`.
+  useEffect(() => {
+    if (tela !== 'editor') integracaoRenderView().fechar();
+  }, [tela]);
+
   useEffect(() => {
     // A tela inicial de projetos é quem decide o que abrir (continuar o não salvo, um projeto da pasta ou um modelo).
     // Antes, o programa abria direto no último projeto do autosave.
@@ -417,7 +444,18 @@ export function App(): ReactElement {
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
       // Na tela de projetos não há documento aberto: nenhum atalho do editor vale ali.
-      if (useUi.getState().tela === 'home' || dialog || familiaAberta || caixaTextoAberta || typing) return;
+      if (useUi.getState().tela === 'home' || dialog || familiaAberta || caixaTextoAberta) return;
+      // A view Render é dona do teclado (órbita/voo, 1/2, F/Home); os atalhos globais de salvar/
+      // desfazer/refazer e ajuda continuam do app (`UI §6.4`). Precisa vir **antes** do filtro de
+      // campos: Ctrl+S com o foco num campo do painel não pode abrir o "Salvar página" (M7).
+      if (renderViewAtiva(useUi.getState())) {
+        const acao = teclaDaViewRender(e, typing);
+        if (acao === 'ignorar') return;
+        const tratou = editor.key(e);
+        if (tratou || acao === 'prevent') e.preventDefault();
+        return;
+      }
+      if (typing) return;
       if (t?.tagName === 'BUTTON' && e.key === 'Enter') return;
       if (t?.tagName === 'SELECT' || t?.tagName === 'BUTTON') {
         t.blur();
@@ -462,17 +500,18 @@ export function App(): ReactElement {
       <IconDefs />
       <TitleBar />
       <Ribbon />
-      <OptionsBar />
-      <div className="workspace" style={{ gridTemplateColumns: `${widths.left}px minmax(0, 1fr) ${widths.right}px` }}>
-        <Dock side="left" />
+      {/* View Render: opções, docks, gizmos e controles de edição saem do DOM (UI §4), não só ficam transparentes. */}
+      {chromeDoEditorVisivel(renderAtivo ? 'render' : vista) && <OptionsBar />}
+      <div className="workspace" style={{ gridTemplateColumns: renderAtivo ? 'minmax(0, 1fr)' : `${widths.left}px minmax(0, 1fr) ${widths.right}px` }}>
+        {!renderAtivo && <Dock side="left" />}
         <Palco />
-        <Dock side="right" />
-        {narrow && (propsOpen || browserOpen) && (
+        {!renderAtivo && <Dock side="right" />}
+        {!renderAtivo && narrow && (propsOpen || browserOpen) && (
           <div className="dock-scrim" aria-hidden="true" onPointerDown={() => useUi.setState({ propsOpen: false, browserOpen: false })} />
         )}
       </div>
       <StatusBar />
-      <PluginPanels /> {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
+      {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
       <Dialogs />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
       <TextDialog />
@@ -484,7 +523,6 @@ export function App(): ReactElement {
       <LoteRumosDialog />
       <FileMenu />
       <IfcImportOverlay />
-      <LiveRenderOverlay />
       <FamilyEditor />
       <OrcamentoProjeto />
       <PaletaMoveis />

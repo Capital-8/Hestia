@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject, makeWall } from '@hestia/model';
 import { editor } from './controller.ts';
 import { DEFAULT_OPTIONS, useUi } from './state.ts';
-import { activateView, openFaceStudioTab, tabOf } from './viewTabActions.ts';
+import { activateView, closeTab, openFaceStudioTab, tabOf } from './viewTabActions.ts';
+import { abrirGaleriaRender, useRenderView } from './renderView.ts';
 
 /** Projeto vazio e opções padrão: o modo de perímetro abre pela ferramenta Piso. */
 function iniciar(): void {
@@ -41,6 +42,66 @@ describe('activateView com o modo de perímetro aberto', () => {
     useUi.setState({ openViews: [] });
     activateView({ kind: 'plan', levelId });
     expect(useUi.getState().openViews).toEqual([{ kind: 'plan', levelId }]);
+  });
+
+  it('Renderizar abre exatamente uma aba Render, mesmo repetindo a ação', () => {
+    activateView({ kind: 'render' });
+    activateView({ kind: 'render' });
+    expect(useUi.getState().view).toBe('render');
+    expect(useUi.getState().openViews.filter((v) => v.kind === 'render')).toHaveLength(1);
+    expect(tabOf(editor.project, { kind: 'render' })).toEqual({ icon: 'render', label: 'Render' });
+  });
+
+  it('fechar a aba Render devolve o editor à planta e reabrir preserva o estado da casca', () => {
+    activateView({ kind: 'render' });
+    useRenderView.setState({ navMode: 'fly', paused: true });
+    closeTab({ kind: 'render' });
+    expect(useUi.getState().view).toBe('plan');
+    expect(useUi.getState().openViews.some((v) => v.kind === 'render')).toBe(false);
+    activateView({ kind: 'render' });
+    expect(useRenderView.getState().navMode).toBe('fly');
+    expect(useRenderView.getState().paused).toBe(true);
+  });
+
+  it('A3: fechar a aba com still vivo só acontece depois da confirmação', () => {
+    activateView({ kind: 'render' });
+    let fechou = 0;
+    useRenderView.setState({
+      actions: {
+        enquadrar: () => undefined,
+        reporCamera: () => undefined,
+        capturar: () => undefined,
+        pausar: () => undefined,
+        retomar: () => undefined,
+        precisaConfirmacaoFechamento: () => true,
+        fecharSessao: () => { fechou += 1; },
+      },
+    });
+    const global = globalThis as { confirm?: (mensagem: string) => boolean };
+    const antes = global.confirm;
+    global.confirm = () => false;
+    try {
+      closeTab({ kind: 'render' });
+      expect(useUi.getState().openViews.some((v) => v.kind === 'render')).toBe(true);
+      expect(fechou).toBe(0);
+
+      global.confirm = () => true;
+      closeTab({ kind: 'render' });
+      expect(useUi.getState().openViews.some((v) => v.kind === 'render')).toBe(false);
+      expect(fechou).toBe(1);
+    } finally {
+      global.confirm = antes;
+      useRenderView.setState({ actions: null });
+    }
+  });
+
+  it('a galeria abre a view Render e cai no modo galeria', () => {
+    useRenderView.setState({ gallery: false });
+    activateView({ kind: 'render' });
+    abrirGaleriaRender();
+    expect(useUi.getState().view).toBe('render');
+    expect(useRenderView.getState().gallery).toBe(true);
+    expect(useRenderView.getState().paused).toBe(true);
   });
 
   it('openFaceStudioTab abre a aba do estúdio da face quando o elemento existe e é pintável', () => {

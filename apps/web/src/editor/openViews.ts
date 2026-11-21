@@ -15,11 +15,13 @@ export type OpenView =
   | { kind: '3d' }
   | { kind: 'section'; viewId: Id }
   | { kind: 'sheet'; sheetId: Id }
-  | { kind: 'face'; elementId: Id; face: FaceSlot; layer: FaceLayerTarget };
+  | { kind: 'face'; elementId: Id; face: FaceSlot; layer: FaceLayerTarget }
+  /** View Render: palco inteiro, singleton (`viewKey` = `render`). */
+  | { kind: 'render' };
 
 /** Campos de vista da interface que determinam a vista ativa (subconjunto de `UiState`). */
 export interface ActiveViewFields {
-  view: 'plan' | '3d' | 'section' | 'sheet' | 'face';
+  view: 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
   levelId: Id;
   sectionId: Id | null;
   sheetId: Id | null;
@@ -55,6 +57,8 @@ export function viewKey(v: OpenView): string {
       return `sheet:${v.sheetId}`;
     case 'face':
       return `face:${v.elementId}:${v.face}:${v.layer}`;
+    case 'render':
+      return 'render';
   }
 }
 
@@ -139,5 +143,7 @@ export function activeViewOf(ui: ActiveViewFields): OpenView | null {
       return ui.sheetId ? { kind: 'sheet', sheetId: ui.sheetId } : null;
     case 'face':
       return ui.faceView ? { kind: 'face', elementId: ui.faceView.elementId, face: ui.faceView.face, layer: ui.faceView.layer } : null;
+    case 'render':
+      return { kind: 'render' };
   }
 }

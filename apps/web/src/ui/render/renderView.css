@@ -1,0 +1,624 @@
+/* View Render (F1.13). Classes `rv-*` da composição e `rp-*` do painel (F1.15).
+   Tokens do app; nenhum estilo inline. A F1.14/F1.15 só consome estas classes. */
+
+/* Palco: abas + view; sem a terceira linha (barra de controle de vista) do editor. */
+.stage.stage-render {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.rv-root {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  color: var(--fg);
+  overflow: hidden;
+}
+
+.rv-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+/* A1: a view Render continua montada ao trocar de vista (sessão/backend vivos), só invisível. */
+.rv-aba-oculta[hidden] {
+  display: none;
+}
+
+/* Palco: o canvas tem buffer 1920×1080 e o CSS só escala a exibição (F1.14). */
+.rv-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #0e1116;
+}
+
+.rv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0e1116;
+  outline: none;
+}
+
+.rv-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* HUD flutuante: fundo quase opaco (nunca só opacidade), sem reservar espaço. */
+.rv-hud {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  max-width: min(560px, calc(100% - 28px));
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: var(--r);
+  background: rgb(16 20 26 / 86%);
+  box-shadow: var(--shadow);
+  color: #f4f7fa;
+  pointer-events: none;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.rv-hud-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font: 11px var(--font-mono);
+}
+
+.rv-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #59d67a;
+}
+
+.rv-hud[data-pausado='true'] .rv-hud-dot {
+  background: #d8b64a;
+}
+
+.rv-hud-modo,
+.rv-hud-backend {
+  font-weight: 600;
+}
+
+.rv-hud-dica,
+.rv-hud-atalhos {
+  margin: 0;
+  color: #d7dee8;
+  font-size: 11px;
+}
+
+.rv-hud-atalhos {
+  color: #aab6c4;
+}
+
+/* Ações no canto inferior direito (UI §5.1), separadas da caixa de estado. */
+.rv-hud-acoes {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+/* Alvo mínimo de 32×32 px (UI §6.5); 44×44 no toque. */
+.rv-hud-btn {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: var(--r);
+  background: rgb(16 20 26 / 86%);
+  color: #f4f7fa;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+@media (pointer: coarse) {
+  .rv-hud-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* Chip de orientação (M4/F1.14): norte do projeto no canto superior direito. */
+.rv-chip {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  display: inline-grid;
+  min-width: 28px;
+  min-height: 28px;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 999px;
+  background: rgb(16 20 26 / 86%);
+  color: #f4f7fa;
+  font: 600 11px var(--font-mono);
+  pointer-events: none;
+}
+
+.rv-hud-btn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 20%);
+}
+
+.rv-hud-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-hud-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.rv-pendente {
+  margin: 0;
+  padding: 4px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
+.rv-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.rv-btn:hover {
+  border-color: var(--accent);
+}
+
+.rv-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-btn-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+/* Galeria (vazia na F1): tela cheia dentro da view, sem janela nova. */
+.rv-gallery {
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 16px;
+  overflow: auto;
+}
+
+.rv-gallery-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rv-gallery-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rv-gallery-empty {
+  display: flex;
+  flex: 1;
+  min-height: 220px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  text-align: center;
+  padding: 24px;
+}
+
+.rv-gallery-empty-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.rv-gallery-empty-body {
+  margin: 0 0 8px;
+  max-width: 52ch;
+  color: var(--fg-soft);
+  font-size: 12px;
+}
+
+/* ── Painel de settings (rp-*; F1.15 só consome) ───────────────────────── */
+
+.rp-panel {
+  display: flex;
+  width: var(--rp-width, 320px);
+  min-width: 280px;
+  max-width: 420px;
+  flex: 0 0 var(--rp-width, 320px);
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+/* M3/UI §2.3: puxador vertical entre o palco e o painel (280–420 px, largura salva na sessão). */
+.rp-resizer {
+  width: 6px;
+  flex: 0 0 6px;
+  cursor: col-resize;
+  border: 0;
+  background: transparent;
+  touch-action: none;
+}
+
+.rp-resizer:hover,
+.rp-resizer:focus-visible {
+  background: var(--line-strong);
+  outline: none;
+}
+
+.rp-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.rp-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rp-segmented {
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+
+.rp-seg {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: var(--sheet);
+  color: var(--fg-soft);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.rp-seg[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.rp-reset {
+  border: 0;
+  background: none;
+  color: var(--fg-soft);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.rp-reset:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+.rp-reset:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.rp-banner {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.rp-sections {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.rp-section {
+  border-bottom: 1px solid var(--line);
+}
+
+.rp-section-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 8px;
+}
+
+.rp-section-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rp-section-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+}
+
+.rp-section-toggle:disabled {
+  cursor: default;
+}
+
+.rp-chevron {
+  color: var(--fg-faint);
+  font-size: 10px;
+}
+
+.rp-phase {
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--fg-soft);
+  font-size: 10px;
+}
+
+.rp-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
+.rp-section-reason {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0 10px 8px;
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
+.rp-section.is-disabled .rp-section-title {
+  color: var(--fg-soft);
+}
+
+.rp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rp-field.is-disabled {
+  opacity: 0.7;
+}
+
+.rp-field-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
+.rp-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.rp-scope {
+  color: var(--fg-faint);
+  font-size: 10px;
+}
+
+.rp-input,
+.rp-select {
+  width: 100%;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+}
+
+.rp-input:focus,
+.rp-select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.rp-number {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rp-unit {
+  color: var(--fg-faint);
+  font-size: 11px;
+}
+
+.rp-toggle,
+.rp-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--fg-soft);
+}
+
+.rp-error {
+  margin: 0;
+  color: var(--danger, #b42318);
+  font-size: 11px;
+}
+
+.rp-warn {
+  margin: 0;
+  color: var(--warn, #8a6100);
+  font-size: 11px;
+}
+
+.rp-hint {
+  margin: 0;
+  color: var(--fg-faint);
+  font-size: 11px;
+}
+
+.rp-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+  font-size: 11px;
+}
+
+.rp-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fg-faint);
+}
+
+.rp-status[data-state='preview'] .rp-status-dot,
+.rp-status[data-state='done'] .rp-status-dot {
+  background: #2f9e44;
+}
+
+.rp-status[data-state='error'] .rp-status-dot {
+  background: #c92a2a;
+}
+
+.rp-status-state {
+  font-weight: 600;
+}
+
+.rp-status-backend,
+.rp-status-message {
+  color: var(--fg-soft);
+}
+
+/* Estreito (UI §2.2): o painel vira folha inferior; o canvas continua dono do resto. */
+@media (max-width: 899px) {
+  .rv-root {
+    flex-direction: column;
+  }
+
+  .rp-panel {
+    width: auto;
+    max-width: none;
+    flex: 0 0 45vh;
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .rp-resizer {
+    display: none;
+  }
+}
+
+/* Status da view Render: mensagem à esquerda, backend/cena à direita; sem controles de edição. */
+.statusbar-render .msg {
+  flex: 1;
+}
+
+/* Selo v2 dos comandos de Panorama/Vídeo (`UI §3.2`). */
+.rb-v2 {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 6px;
+  background: var(--fg-soft);
+  color: var(--panel);
+  font: 9px var(--font-mono);
+  font-style: normal;
+}
+
+.rb-btn {
+  position: relative;
+}
+
+.rb-soon {
+  cursor: default;
+}
+
+.rb-blocked-text {
+  max-width: 46ch;
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
+/* Ponto de status da aba Render (`UI §3.4`). */
+.vtab-dot {
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--fg-faint);
+}
+
+.vtab-dot[data-state='preview'] {
+  background: #2f9e44;
+}
+
+.vtab-dot[data-state='paused'] {
+  background: #d8b64a;
+}
+
+.vtab-dot[data-state='preparing'],
+.vtab-dot[data-state='rendering-still'] {
+  background: var(--accent);
+}

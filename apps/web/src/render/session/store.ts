@@ -1,0 +1,259 @@
+/**
+ * API pública da `RenderSession` (F1.12; `FLUXO §3.1/§3.2/§3.3`).
+ *
+ * O estado, o snapshot e os efeitos da máquina vivem em `storeBase.ts` (limite de linhas). Aqui
+ * ficam só as ações que a view/painel chamam: abrir, câmera, pausas, settings, cena, still e
+ * fechamento. Nenhuma ação de câmera notifica a UI.
+ */
+
+import { renderSettingsHash, type RenderCamera, type RenderSettings, type SceneDelta, type SceneSnapshot } from '@hestia/plugin-api';
+import { cameraInicial } from '../camera/orbit.ts';
+import { fechamentoPrecisaConfirmacao, PODE_CAPTURAR } from './machine.ts';
+import { cameraValida, copiarCamera, normalizarCaminhoSaida, rascunhoPadrao } from './helpers.ts';
+import { RenderSessionBase, type OpcoesSessaoRender } from './storeBase.ts';
+import { ErroSessaoRender, falhaDe, type RenderCaptureDraft, type RenderNavMode, type RenderSessionState } from './types.ts';
+
+export { PAUSA_OCULTA_MS } from './controlePausas.ts';
+export { INTERVALO_CAMERA_MS } from './cameraSender.ts';
+export { ErroSessaoRender };
+export type { OpcoesSessaoRender };
+
+export interface OpcoesAbertura {
+  cena: SceneSnapshot;
+  settings: RenderSettings;
+  settingsRev?: number;
+  camera?: RenderCamera;
+  cameraRev?: number;
+  captureDraft?: Partial<RenderCaptureDraft>;
+}
+
+export type ResultadoFechamento = 'fechado' | 'confirmar';
+
+export class RenderSessionStore extends RenderSessionBase {
+  // ── abertura / preparação ────────────────────────────────────────────────
+
+  /** Abre a sessão. Sem geometria fica `idle` e **não** sobe backend (`FLUXO §3.3`). */
+  async abrir(opcoes: OpcoesAbertura): Promise<void> {
+    this.encerrando = false;
+    this.geracao += 1;
+    this.limparTimers();
+    this.controle.limpar();
+    this.canal.substituir(opcoes.cena);
+    this.cameraDeCasa = cameraInicial(this.canal.caixaAtual());
+    this.camera = opcoes.camera && cameraValida(opcoes.camera) ? copiarCamera(opcoes.camera) : copiarCamera(this.cameraDeCasa);
+    this.cameraRev = opcoes.cameraRev ?? 1;
+    this.settings = opcoes.settings;
+    this.settingsRev = opcoes.settingsRev ?? 1;
+    this.settingsHash = renderSettingsHash(opcoes.settings);
+    this.captureDraft = { ...rascunhoPadrao(), ...opcoes.captureDraft, formats: [...(opcoes.captureDraft?.formats ?? ['png'])] };
+    // R1: a raiz é canonicalizada já na abertura; caminho relativo é recusado na preparação.
+    if (this.captureDraft.dir) {
+      const normalizado = normalizarCaminhoSaida(this.captureDraft.dir);
+      if (normalizado) this.captureDraft.dir = normalizado;
+    }
+    this.outputRoots = [];
+    this.resultado = null;
+    this.erro = null;
+    this.etapa = null;
+    this.frames = 0;
+    this.firstFrameAt = null;
+    // Caixa vazia mas com entidades = cena anunciada sem malha ainda (view Render sem a cena 3D montada):
+    // o backend sobe e desenha o ambiente; a geometria chega em `scene.delta`/próximo snapshot.
+    const temCena = this.canal.cenaAtual() !== null && (this.canal.caixaAtual() !== null || (this.canal.cenaAtual()?.entities.length ?? 0) > 0);
+    this.notificar();
+    await this.aplicarEvento({ tipo: 'abrir', temCena });
+  }
+
+  /** “Iniciar”/“Tentar de novo” depois de cancelar a preparação. */
+  async iniciar(): Promise<void> {
+    await this.aplicarEvento({ tipo: 'iniciar' });
+  }
+
+  async cancelarPreparacao(): Promise<void> {
+    this.geracao += 1;
+    this.primeiraFrame?.resolver();
+    await this.aplicarEvento({ tipo: 'cancelar-preparacao' });
+  }
+
+  /** F1.14 avisa quando o primeiro frame foi apresentado no canvas. */
+  primeiroFrameApresentado(): void {
+    // M2: um frame antes da preparação (ou durante um job) não resolve o sinal de boot.
+    if (this.estadoAtual !== 'preparing' && this.estadoAtual !== 'preview') return;
+    this.frames += 1;
+    const primeiro = this.firstFrameAt === null;
+    if (primeiro) this.firstFrameAt = this.relogio.agora();
+    this.primeiraFrame?.resolver();
+    if (primeiro) this.notificar();
+  }
+
+  // ── câmera e modo ────────────────────────────────────────────────────────
+
+  /** Atualiza a câmera **sem notificar**: um frame de navegação não pode redesenhar o React. */
+  definirCamera(camera: RenderCamera): void {
+    if (this.estadoAtual === 'rendering-still' || !cameraValida(camera)) return;
+    this.camera = copiarCamera(camera);
+    if (this.estadoAtual === 'done') this.aplicarEvento({ tipo: 'navegar' });
+    this.envioCamera.agendar();
+  }
+
+  definirModo(modo: RenderNavMode): void {
+    if (modo === this.navMode) return;
+    this.navMode = modo;
+    this.notificar();
+  }
+
+  // ── pausas ───────────────────────────────────────────────────────────────
+
+  pausar(): void {
+    this.pausas.pausar();
+  }
+
+  retomar(): void {
+    this.pausas.retomar();
+  }
+
+  abaOculta(): void {
+    this.pausas.abaOculta();
+  }
+
+  abaVisivel(): void {
+    this.pausas.abaVisivel();
+  }
+
+  abaInativa(): void {
+    this.pausas.abaInativa();
+  }
+
+  abaAtiva(): void {
+    this.pausas.abaAtiva();
+  }
+
+  abrirGaleria(): void {
+    this.pausas.abrirGaleria();
+  }
+
+  fecharGaleria(): void {
+    this.pausas.fecharGaleria();
+  }
+
+  // ── settings, cena e deltas ──────────────────────────────────────────────
+
+  /** Aplica settings completos; no still o painel está travado (`FLUXO §3.8`). */
+  definirSettings(settings: RenderSettings, revisao?: number): boolean {
+    if (this.estadoAtual === 'rendering-still' || !settings) return false;
+    this.settings = settings;
+    this.settingsRev = revisao ?? this.settingsRev + 1;
+    this.settingsHash = renderSettingsHash(settings);
+    if (this.estadoAtual === 'done') this.aplicarEvento({ tipo: 'ajuste' });
+    if ((this.estadoAtual === 'preview' || this.estadoAtual === 'paused') && this.backendInfo.estado === 'pronta') {
+      this.transporte.enviar({ t: 'render.settings.set', settingsRev: this.settingsRev, settings });
+    }
+    this.notificar();
+    return true;
+  }
+
+  /** Cena nova do host: durante o still fica pendente e é aplicada ao voltar (`FLUXO §3.8`). */
+  definirCena(cena: SceneSnapshot): void {
+    this.canal.definir(cena);
+  }
+
+  /** Delta de cena; revisão fora de ordem pede `scene.resync` (`FLUXO §4.4`). */
+  aplicarDelta(delta: SceneDelta): void {
+    this.canal.aplicarDelta(delta);
+  }
+
+  // ── still ────────────────────────────────────────────────────────────────
+
+  /** Captura: congela câmera/cena/settings num pedido com pins (`FLUXO §6.1`). */
+  iniciarStill(patch?: Partial<RenderCaptureDraft>): string | null {
+    if (!PODE_CAPTURAR.has(this.estadoAtual) || this.controle.jobAtual()) return null;
+    if (patch?.dir !== undefined) {
+      // R1: trocar de pasta depois de abrir não pode furar a allowlist do `welcome`.
+      const normalizado = normalizarCaminhoSaida(patch.dir);
+      if (!normalizado) return this.recusarPastaSaida(`pasta de saída precisa ser absoluta e sem '..' acima da raiz: ${patch.dir}`);
+      if (!this.pastaSaidaPermitida(normalizado)) {
+        const raizes = this.outputRoots.join(', ') || 'nenhuma';
+        return this.recusarPastaSaida(`pasta de saída fora de welcome.render.outputRoots: ${normalizado} (raízes: ${raizes})`);
+      }
+      patch = { ...patch, dir: normalizado };
+    }
+    if (patch) this.captureDraft = { ...this.captureDraft, ...patch, formats: [...(patch.formats ?? this.captureDraft.formats)] };
+    void this.aplicarEvento({ tipo: 'still-pedido' });
+    return this.controle.jobAtual()?.jobId ?? null;
+  }
+
+  private recusarPastaSaida(mensagem: string): null {
+    this.definirFalha(falhaDe(new ErroSessaoRender('bad_output', mensagem, false), 'job'));
+    return null;
+  }
+
+  /** Cancelamento idempotente; a UI só considera concluído no terminal (`FLUXO §3.5`). */
+  cancelarStill(): void {
+    this.controle.cancelar();
+  }
+
+  retomarErro(): void {
+    const transicao = this.aplicarEvento({ tipo: 'tentar-de-novo' });
+    this.limparErroForaDoEstado();
+    void transicao;
+  }
+
+  retentarStill(): void {
+    const transicao = this.aplicarEvento({ tipo: 'retry-still' });
+    this.limparErroForaDoEstado();
+    void transicao;
+  }
+
+  dispensarErro(): void {
+    const transicao = this.aplicarEvento({ tipo: 'dispensar-erro' });
+    if (this.estadoAtual !== 'error') {
+      this.erro = null;
+      this.controle.limpar();
+      this.notificar();
+    }
+    void transicao;
+  }
+
+  voltarParaPrevia(): void {
+    this.aplicarEvento({ tipo: 'voltar-previa' });
+  }
+
+  // ── fechamento ───────────────────────────────────────────────────────────
+
+  precisaConfirmacaoFechamento(): boolean {
+    return fechamentoPrecisaConfirmacao(this.estadoAtual, this.controle.temJob());
+  }
+
+  /** `confirmar` só é aceito depois da UI perguntar (`E6`). */
+  fechar(opcoes: { confirmar?: boolean } = {}): ResultadoFechamento {
+    if (this.precisaConfirmacaoFechamento() && !opcoes.confirmar) return 'confirmar';
+    const jobVivo = this.controle.jobAtual();
+    this.encerrando = true;
+    this.geracao += 1;
+    this.limparTimers();
+    this.controle.limpar();
+    if (jobVivo && !jobVivo.terminal) this.transporte.enviar({ t: 'render.cancel', jobId: jobVivo.jobId });
+    this.estadoAtual = 'idle';
+    this.pausa = null;
+    this.resultado = null;
+    this.erro = null;
+    this.etapa = null;
+    this.canal.limpar();
+    this.primeiraFrame?.resolver();
+    this.primeiraFrame = null;
+    this.backendInfo = { estado: 'ausente', protocolo: null, contrato: null, previa: null };
+    this.notificar();
+    void this.desligarBackend();
+    return 'fechado';
+  }
+
+  /** Teardown de teste/logout: fecha à força e solta os ouvintes. */
+  destruir(): void {
+    this.fechar({ confirmar: true });
+    this.transporte.soltar();
+    this.ouvintes.clear();
+  }
+}
+
+/** Tipo do estado para consumidores que só leem (F1.13/F1.14). */
+export type EstadoRenderSession = RenderSessionState;

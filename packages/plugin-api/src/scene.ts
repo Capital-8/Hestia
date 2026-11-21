@@ -19,6 +19,10 @@ export const SCENE_AXES: SceneAxes = { up: 'z', handedness: 'right', east: 'x', 
 
 /** Malha triangulada. `groups` divide o índice por material (um grupo = uma chamada de desenho). */
 export interface SceneMesh {
+  /** Nº de vértices (obrigatório no fio: o Rust recusa malha inline com 0). */
+  vertexCount: number;
+  /** Nº de índices (3 por triângulo). */
+  indexCount: number;
   positions: number[];
   /** Normais por vértice (opcional; o plugin pode recalcular). */
   normals?: number[];
@@ -113,10 +117,16 @@ export interface SceneSnapshot {
   revision: number;
   units: SceneUnits;
   axes: SceneAxes;
+  /** Contrato do fio (`render-scene/1.2`); obrigatório no Rust. */
+  contract?: string;
+  /** Hash canônico da cena (`{algo:'sha256', value}`); obrigatório no Rust. */
+  sceneHash?: { algo: string; value: string };
   entities: SceneEntity[];
   materials: SceneMaterial[];
   textures: SceneTexture[];
   camera: SceneCamera;
+  /** Terreno (geometria/fallback); obrigatório no Rust. */
+  terrain?: { planeFallback?: { color: string; roughness: number } };
   /** Substituições de visualização deste plugin, por id do material de origem. */
   overrides: Record<MaterialId, ViewMaterialOverride>;
 }

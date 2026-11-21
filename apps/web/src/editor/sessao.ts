@@ -13,7 +13,7 @@ import type { FaceLayerTarget, FaceSlot, Id } from '@hestia/model';
 
 const CHAVE = 'hestia.sessao';
 
-export type VistaDaSessao = 'plan' | '3d' | 'section' | 'sheet' | 'face';
+export type VistaDaSessao = 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
 
 /** Aba de vista aberta (mesmo formato de `OpenView`), guardada como JSON simples. */
 export type AbaDaSessao =
@@ -21,7 +21,8 @@ export type AbaDaSessao =
   | { kind: '3d' }
   | { kind: 'section'; viewId: Id }
   | { kind: 'sheet'; sheetId: Id }
-  | { kind: 'face'; elementId: Id; face: FaceSlot; layer: FaceLayerTarget };
+  | { kind: 'face'; elementId: Id; face: FaceSlot; layer: FaceLayerTarget }
+  | { kind: 'render' };
 
 /** Tudo o que volta ao recarregar. */
 export interface Sessao {
@@ -53,6 +54,8 @@ function abaValida(valor: unknown): AbaDaSessao | null {
   switch (o.kind) {
     case '3d':
       return { kind: '3d' };
+    case 'render':
+      return { kind: 'render' };
     case 'plan':
       return typeof o.levelId === 'string'
         ? { kind: 'plan', levelId: o.levelId, ...(typeof o.planKind === 'string' ? { planKind: o.planKind } : {}), ...(typeof o.areaPlanId === 'string' ? { areaPlanId: o.areaPlanId } : {}) }
@@ -83,7 +86,7 @@ export function sessaoValida(valor: unknown): Sessao | null {
   if (!valor || typeof valor !== 'object') return null;
   const o = valor as Record<string, unknown>;
   const view = o.view;
-  const vistas: VistaDaSessao[] = ['plan', '3d', 'section', 'sheet', 'face'];
+  const vistas: VistaDaSessao[] = ['plan', '3d', 'section', 'sheet', 'face', 'render'];
   if (typeof view !== 'string' || !vistas.includes(view as VistaDaSessao)) return null;
   if (typeof o.levelId !== 'string' || o.levelId === '') return null;
   if (typeof o.planKind !== 'string') return null;

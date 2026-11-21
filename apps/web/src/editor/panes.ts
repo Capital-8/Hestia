@@ -16,8 +16,11 @@ import type { CameraDaPrevia } from './pastePreview.ts';
 /** Identificador de painel: estável durante a sessão, único no layout. */
 export type PaneId = string;
 
-/** Qual vista o painel mostra. Reaproveita `OpenView` (planta por nível, 3D, corte/elevação, prancha). */
-export type PaneView = OpenView;
+/**
+ * Qual vista o painel mostra. Reaproveita `OpenView` (planta por nível, 3D, corte/elevação, prancha), menos a
+ * view Render: ela é palco inteiro e não entra na grade multitelas.
+ */
+export type PaneView = Exclude<OpenView, { kind: 'render' }>;
 
 /**
  * Estilo visual do painel, independente dos outros. Todo campo é opcional: ausente = herda do projeto (o que a vista

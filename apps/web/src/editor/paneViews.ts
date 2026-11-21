@@ -1,13 +1,13 @@
 import { areaPlansOf, projectSheets, type Project } from '@hestia/model';
 import { t, type Lang } from './i18n.ts';
-import { sameView, viewKey, type OpenView } from './openViews.ts';
-import { MAX_PANES } from './panes.ts';
+import { sameView, viewKey } from './openViews.ts';
+import { MAX_PANES, type PaneView } from './panes.ts';
 import { tabOf } from './viewTabActions.ts';
 
-/** Uma vista escolhível no seletor do painel. */
+/** Uma vista escolhível no seletor do painel (Render não entra: é palco inteiro). */
 export interface PaneViewOption {
   key: string;
-  view: OpenView;
+  view: PaneView;
   label: string;
 }
 
@@ -18,7 +18,7 @@ export interface PaneViewGroup {
   options: PaneViewOption[];
 }
 
-const opcao = (p: Project, view: OpenView): PaneViewOption[] => {
+const opcao = (p: Project, view: PaneView): PaneViewOption[] => {
   const tab = tabOf(p, view);
   return tab ? [{ key: viewKey(view), view, label: tab.label }] : [];
 };
@@ -44,9 +44,9 @@ export function listPaneViews(p: Project, lang: Lang): PaneViewGroup[] {
  * Vistas diversas para um layout pronto: a ativa primeiro, depois o 3D (se não for a ativa), o primeiro corte ou elevação
  * do projeto, outra planta de piso; completa com as abertas (que ainda existem) e, por fim, repete a ativa até `MAX_PANES`.
  */
-export function viewsForPreset(p: Project, active: OpenView, openViews: readonly OpenView[]): OpenView[] {
-  const out: OpenView[] = [active];
-  const add = (v: OpenView | undefined): void => {
+export function viewsForPreset(p: Project, active: PaneView, openViews: readonly PaneView[]): PaneView[] {
+  const out: PaneView[] = [active];
+  const add = (v: PaneView | undefined): void => {
     if (v && tabOf(p, v) !== null && !out.some((x) => sameView(x, v))) out.push(v);
   };
   add({ kind: '3d' });

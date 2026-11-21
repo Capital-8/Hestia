@@ -3,6 +3,13 @@ export * from './permissions.ts';
 export * from './manifest.ts';
 export * from './scene.ts';
 export * from './protocol.ts';
+// F1.5: contraparte TS do perfil 1.2 do renderizador (arquivo novo; `protocol.ts`/`scene.ts` intactos).
+export * from './renderProtocol.ts';
+export * from './renderProtocolValidators.ts';
+export * from './renderProtocolMessages.ts';
+export * from './renderProtocolShape.ts';
+export * from './renderProtocolCodec.ts';
+export * from './renderHash.ts';
 export * from './transport.ts';
 export * from './hostPorts.ts';
 export * from './sceneSync.ts';

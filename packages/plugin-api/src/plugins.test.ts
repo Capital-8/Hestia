@@ -5,7 +5,7 @@ import {
 } from './index.ts';
 
 const cam = (x: number): SceneCamera => ({ projection: 'perspective', target: { x: 0, y: 0, z: 0 }, position: { x, y: -10, z: 8 }, up: { x: 0, y: 0, z: 1 }, fovY: 0.8, orthoHeight: 20, near: 0.1, far: 1000 });
-const wall = (id: string, hash = 'h1'): SceneEntity => ({ id, kind: 'wall', transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], visible: true, mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], groups: [{ start: 0, count: 3, materialId: 'mat1' }], hash } });
+const wall = (id: string, hash = 'h1'): SceneEntity => ({ id, kind: 'wall', transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], visible: true, mesh: { vertexCount: 3, indexCount: 3, positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], groups: [{ start: 0, count: 3, materialId: 'mat1' }], hash } });
 
 /** Portas em memória: o "editor" falso. */
 function fakePorts() {

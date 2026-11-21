@@ -11,11 +11,11 @@ import { createSimilarTarget, startCreateSimilar } from '../../editor/createSimi
 import { resetDock, setDock } from '../../editor/dockActions.ts';
 import type { DockLayout, DockPanel } from '../../editor/dockLayout.ts';
 import { editThinLines, thinLinesOn } from '../../editor/graphicsActions.ts';
+import { abrirGaleriaRender } from '../../editor/renderView.ts';
 import { perimeterActions } from '../../editor/perimeter.ts';
 import { addSheetAction } from '../../editor/sheetActions.ts';
 import { sheetsPerLevelAction } from '../../editor/sheetInsert.ts';
 import { setSnap, toggleRoofProjection, useUi, type DialogKind, type UiState } from '../../editor/state.ts';
-import { useRenderLive } from '../../editor/renderLive.ts';
 import { transfer } from '../../editor/transfer.ts';
 import { alternarMassaNaVista, massaVisivelNaVista } from '../../editor/viewVisibility.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
@@ -421,7 +421,16 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
   },
   view3d: { label: t('Vista 3D', '3D View'), icon: 'cube', run: () => activateView({ kind: '3d' }) },
-  renderLive: { label: t('Renderizar', 'Render'), icon: 'cube', run: () => useRenderLive.getState().abrir() },
+  // “Renderizar” abre (ou ativa) a única aba Render; o overlay legado não é mais caminho de produção (F1.13).
+  renderLive: { label: t('Renderizar', 'Render'), icon: 'render', run: () => activateView({ kind: 'render' }) },
+  renderGallery: {
+    label: t('Galeria de renderização', 'Render Gallery'),
+    icon: 'sheet',
+    run: () => {
+      activateView({ kind: 'render' });
+      abrirGaleriaRender();
+    },
+  },
   genElevations: {
     label: t('Elevação', 'Elevation'),
     icon: 'plan',

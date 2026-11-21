@@ -14,7 +14,7 @@ import type { PastePreviewState } from './pasteLevels/types.ts';
 import type { ProgressoImportacao } from './ifcImport.ts';
 import { fmtNum, useI18n, type TextLike } from './i18n.ts';
 
-export type ViewKind = 'plan' | '3d' | 'section' | 'sheet' | 'face';
+export type ViewKind = 'plan' | '3d' | 'section' | 'sheet' | 'face' | 'render';
 export type ThemePref = 'system' | 'light' | 'dark';
 
 export type FaceStudioShape =

@@ -745,7 +745,7 @@ export class Editor {
         t.move(info);
         if (useCollab.getState().mode !== 'off') {
           collabManager.publishPresence({
-            view: ui.view,
+            view: ui.view === 'render' ? 'plan' : ui.view,
             levelId: ui.levelId,
             sectionId: ui.sectionId,
             sheetId: ui.sheetId,
@@ -1064,7 +1064,7 @@ export class Editor {
     }
     // Pré-aquece o 3D atrás do diálogo: quando o usuário clicar em "Pré-visualizar", a cena já está montada.
     const st = useUi.getState();
-    guardarOrigemDoColar({ view: st.view, levelId: st.levelId, sectionId: st.sectionId, planKind: st.planKind, areaPlanId: st.areaPlanId });
+    guardarOrigemDoColar({ view: st.view === 'render' ? 'plan' : st.view, levelId: st.levelId, sectionId: st.sectionId, planKind: st.planKind, areaPlanId: st.areaPlanId });
     limparPreviaPreparada();
     // Primeiro o diálogo aparece; o 3D começa a montar atrás dele no quadro seguinte (assim o clique não trava).
     useUi.setState({ dialog: 'selectLevels', dialogArg: null });
@@ -1129,7 +1129,7 @@ export class Editor {
     const preview: PastePreviewState = {
       levelIds: niveis,
       count: transfer.elementCount(clip) * niveis.length,
-      originView: origem?.view ?? st.view,
+      originView: origem?.view ?? (st.view === 'render' ? 'plan' : st.view),
       originLevelId: origem?.levelId ?? st.levelId,
       originSectionId: origem?.sectionId ?? st.sectionId,
       originPlanKind: origem?.planKind ?? st.planKind,

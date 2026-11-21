@@ -9,6 +9,7 @@ const V3D: OpenView = { kind: '3d' };
 const SEC: OpenView = { kind: 'section', viewId: 'sv_1' };
 const SHEET: OpenView = { kind: 'sheet', sheetId: 'sh_1' };
 const FACE: OpenView = { kind: 'face', elementId: 'w_1', face: 'sideExt', layer: 'all' };
+const RENDER: OpenView = { kind: 'render' };
 
 describe('chave e comparação de vistas', () => {
   it('cada tipo de vista tem chave própria', () => {
@@ -17,6 +18,15 @@ describe('chave e comparação de vistas', () => {
     expect(viewKey(SEC)).toBe('section:sv_1');
     expect(viewKey(SHEET)).toBe('sheet:sh_1');
     expect(viewKey(FACE)).toBe('face:w_1:sideExt:all');
+    expect(viewKey(RENDER)).toBe('render');
+  });
+
+  it('a view Render tem chave estável e é singleton na lista', () => {
+    expect(sameView(RENDER, { kind: 'render' })).toBe(true);
+    const uma = addView([T0], RENDER);
+    expect(uma).toEqual([T0, RENDER]);
+    expect(addView(uma, { kind: 'render' })).toBe(uma);
+    expect(uma.filter((v) => v.kind === 'render')).toHaveLength(1);
   });
 
   it('planta de nível diferente não é a mesma vista', () => {
@@ -54,6 +64,10 @@ describe('fechar sem efeitos (closeView)', () => {
 
   it('fechar o 3D quando é a única aba deixa a lista vazia (sem vizinha)', () => {
     expect(closeView([V3D], V3D, V3D)).toEqual({ list: [], activate: null });
+  });
+
+  it('fechar a aba Render ativa devolve a vizinha da esquerda', () => {
+    expect(closeView([T0, V3D, RENDER], RENDER, RENDER)).toEqual({ list: [T0, V3D], activate: V3D });
   });
 
   it('fechar a ativa devolve a vizinha da direita para ativar', () => {
@@ -156,6 +170,10 @@ describe('vista ativa (activeViewOf)', () => {
     expect(activeViewOf({ ...base, view: 'face' })).toBeNull();
     expect(activeViewOf({ ...base, view: 'face', faceView: { elementId: 'w_1', face: 'sideExt', layer: 'all' } })).toEqual(FACE);
   });
+
+  it('Render não depende de id', () => {
+    expect(activeViewOf({ ...base, view: 'render' })).toEqual(RENDER);
+  });
 });
 
 describe('planta de cobertura (planKind)', () => {
@@ -236,5 +254,14 @@ describe('estado de vistas abertas no store (sessão)', () => {
     const before = useUi.getState().openViews;
     useUi.setState({ selection: ['x'], tool: 'wall' });
     expect(useUi.getState().openViews).toBe(before);
+  });
+
+  it('a view Render entra uma vez e reativá-la não duplica a aba', () => {
+    useUi.setState({ view: 'render' });
+    const uma = useUi.getState().openViews;
+    expect(uma).toEqual([T0, RENDER]);
+    useUi.setState({ view: '3d' });
+    useUi.setState({ view: 'render' });
+    expect(useUi.getState().openViews).toEqual([T0, RENDER, V3D]);
   });
 });

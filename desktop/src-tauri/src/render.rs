@@ -179,6 +179,25 @@ pub fn configurar_ambiente_previa(variaveis: Vec<(String, String)>) {
     destino.extend(variaveis.into_iter().filter(|(chave, _)| PERMITIDAS.contains(&chave.as_str())));
 }
 
+/// Origin (`scheme://host[:port]`) da webview atual, para a allowlist do sidecar.
+///
+/// No app empacotado a origem é `tauri://localhost`; no `tauri dev` o CLI serve o front em
+/// `http://127.0.0.1:<porta>`, que não está na allowlist estática. Passar a origem real evita
+/// abrir a allowlist para qualquer porta de loopback.
+fn origem_de_url(url: &tauri::Url) -> Option<String> {
+    let host = url.host_str()?;
+    Some(match url.port() {
+        Some(porta) => format!("{}://{}:{}", url.scheme(), host, porta),
+        None => format!("{}://{}", url.scheme(), host),
+    })
+}
+
+fn origem_da_webview(app: &AppHandle) -> Option<String> {
+    let janela = app.get_webview_window("main")?;
+    let url = janela.url().ok()?;
+    origem_de_url(&url)
+}
+
 /// Inicia o sidecar sob demanda e devolve o `ready`. Idempotente: com processo vivo, devolve o mesmo.
 fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     let _trava = trava_spawn();
@@ -236,6 +255,12 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // O `tauri dev` serve o front em `http://127.0.0.1:<porta>` (origem diferente de
+    // `tauri://localhost` no app empacotado). O sidecar recebe o Origin real da webview;
+    // sem isso o handshake é 403 e a view fica preta em desenvolvimento.
+    if let Some(origem) = origem_da_webview(app) {
+        comando.arg("--allow-origin").arg(origem);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

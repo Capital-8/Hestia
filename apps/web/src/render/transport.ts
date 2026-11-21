@@ -20,6 +20,13 @@ export interface HelloResumo {
   previa: CanalPrevia;
   nonce: string;
   versaoBackend: string | null;
+  /** `hello.render.features` (F1.13/F1.14); vazio quando o backend não anuncia. */
+  features?: string[];
+  /** Buffer real da prévia: `shm.preview.max*` ou 1920×1080 da v1. */
+  largura?: number;
+  altura?: number;
+  /** `true`/`false` só quando o bloco web do `hello` informar; `null` no desktop. */
+  webgpu?: boolean | null;
 }
 
 /** Prova HMAC: `rotulo` é `hestia-host` (nós) ou `hestia-plugin` (o sidecar). */
@@ -28,6 +35,8 @@ export type Assinador = (rotulo: 'hestia-host' | 'hestia-plugin', noncePlugin: s
 /** O mínimo de `WebSocket` que o transporte usa (permite um dublê nos testes). */
 export interface SocketLike {
   readonly readyState: number;
+  /** `arraybuffer` garante que quadros binários de prévia cheguem como `ArrayBuffer` (F1.9). */
+  binaryType?: string;
   addEventListener(tipo: string, ouvinte: (evento: never) => void): void;
   removeEventListener?(tipo: string, ouvinte: (evento: never) => void): void;
   send(dados: string): void;
@@ -54,6 +63,11 @@ export interface OpcoesConexao {
    */
   permitirSemToken?: boolean;
   aoMensagem?: (mensagem: Record<string, unknown>) => void;
+  /**
+   * Quadro binário do sidecar (prévia de fallback, `kind=2`). Só chega aqui no canal `ws`
+   * (`F1.9`); o consumidor decide o que fazer com os bytes, sem JSON no meio.
+   */
+  aoBinario?: (bytes: Uint8Array) => void;
   aoFechar?: (fechamento: Fechamento) => void;
 }
 
@@ -86,6 +100,10 @@ function textoDe(erro: unknown): string {
 
 function objeto(valor: unknown): Record<string, unknown> | null {
   return valor !== null && typeof valor === 'object' && !Array.isArray(valor) ? (valor as Record<string, unknown>) : null;
+}
+
+function numeroPositivo(valor: unknown): number | null {
+  return typeof valor === 'number' && Number.isFinite(valor) && valor > 0 ? valor : null;
 }
 
 function canal(valor: unknown): CanalPrevia {
@@ -156,6 +174,7 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
     let socket: SocketLike;
     try {
       socket = criar(opcoes.url);
+      if (socket && 'binaryType' in socket) socket.binaryType = 'arraybuffer';
     } catch (erro) {
       reject(new ErroTransporte('sem_socket', `não foi possível abrir ${opcoes.url}: ${textoDe(erro)}`));
       return;
@@ -235,6 +254,12 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
 
     const aoMensagemSocket = (evento: { data: unknown }): void => {
       const bruto = evento.data;
+      // Prévia de fallback (F1.9): binário puro, sem `data:image` e sem JSON (`PROTOCOLO §1.1`).
+      if (bruto instanceof ArrayBuffer || ArrayBuffer.isView(bruto)) {
+        const bytes = bruto instanceof ArrayBuffer ? new Uint8Array(bruto) : new Uint8Array(bruto.buffer, bruto.byteOffset, bruto.byteLength);
+        opcoes.aoBinario?.(bytes);
+        return;
+      }
       if (typeof bruto !== 'string') return;
       let mensagem: Record<string, unknown>;
       try {
@@ -251,6 +276,12 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
       if (mensagem.t === 'ping') {
         enviarBruto({ t: 'pong', n: mensagem.n });
         if (estagio !== 'pronto') return;
+      }
+
+      // Toda mensagem numerada do sidecar (hello, job.*, resync, error) precisa de ack; sem isso
+      // o `ack_timeout` mata a conexão em 5 s antes de a sessão chegar ao primeiro frame.
+      if (typeof mensagem.seq === 'number' && mensagem.t !== 'ack' && mensagem.t !== 'pong') {
+        enviarBruto({ t: 'ack', ack: mensagem.seq });
       }
 
       if (estagio === 'pronto') {
@@ -272,12 +303,21 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
         const render = objeto(mensagem.render);
         const manifesto = objeto(mensagem.manifest);
         const auth = objeto(mensagem.auth);
+        const shm = objeto(objeto(render?.shm)?.preview);
+        const web = objeto(render?.web);
+        const features = Array.isArray(render?.features)
+          ? render.features.filter((f): f is string => typeof f === 'string')
+          : [];
         hello = {
           protocolo: typeof render?.protocol === 'string' ? render.protocol : '1.2',
           contrato: typeof render?.contract === 'string' ? render.contract : null,
           previa: canal(render?.preview),
           nonce: typeof auth?.nonce === 'string' ? auth.nonce : '',
           versaoBackend: typeof manifesto?.version === 'string' ? manifesto.version : null,
+          features,
+          largura: numeroPositivo(shm?.maxWidth) ?? 1920,
+          altura: numeroPositivo(shm?.maxHeight) ?? 1080,
+          webgpu: web ? web.webgpu === true || web.gpu === 'webgpu' : null,
         };
         if (!auth || hello.nonce === '') {
           if (opcoes.permitirSemToken === true) {

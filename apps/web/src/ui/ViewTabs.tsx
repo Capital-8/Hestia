@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useProject } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { activeViewOf, sameView, viewKey } from '../editor/openViews.ts';
+import { renderViewAtiva, useRenderView } from '../editor/renderView.ts';
 import { activateView, closeTab, dropMissingViews, tabOf } from '../editor/viewTabActions.ts';
 import { useT } from '../editor/i18n.ts';
 import { useNarrow } from './useNarrow.ts';
@@ -14,6 +15,8 @@ export function ViewTabs(): ReactElement {
   const { t } = useT();
   const active = activeViewOf(s);
   const narrow = useNarrow();
+  const renderAtivo = renderViewAtiva(s);
+  const renderState = useRenderView((st) => st.state);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -32,6 +35,7 @@ export function ViewTabs(): ReactElement {
       label: t.label,
       icon: t.icon,
       active: active !== null && sameView(active, v),
+      renderState: v.kind === 'render' ? renderState : null,
       onClick: () => activateView(v),
       onClose: () => closeTab(v),
     }];
@@ -107,7 +111,7 @@ export function ViewTabs(): ReactElement {
     });
     if (containerRef.current) ro.observe(containerRef.current);
     return () => ro.disconnect();
-  }, [allTabs.length, p.levels, s.openViews]);
+  }, [allTabs.length, p.levels, s.openViews, renderAtivo]);
 
   const activeIndex = allTabs.findIndex((tab) => tab.active);
   let visibleTabs = allTabs;
@@ -148,6 +152,7 @@ export function ViewTabs(): ReactElement {
           <div key={tab.key} style={{ display: 'inline-flex', alignItems: 'flex-end' }}>
             <button className="vtab">
               <Icon name={tab.icon} size={14} /> <span className="vtab-label">{tab.label}</span>
+              {tab.renderState ? <span className="vtab-dot" aria-hidden="true" /> : null}
             </button>
             <span style={{ width: 20 }} />
           </div>
@@ -163,6 +168,7 @@ export function ViewTabs(): ReactElement {
             onClick={tab.onClick}
           >
             <Icon name={tab.icon} size={14} /> <span className="vtab-label">{tab.label}</span>
+            {tab.renderState ? <span className="vtab-dot" data-state={tab.renderState} aria-hidden="true" /> : null}
           </button>
           <button
             type="button"
@@ -223,15 +229,17 @@ export function ViewTabs(): ReactElement {
 
       <span style={{ flex: 1, minWidth: 4 }} />
 
-      <div className="vtab-controls" ref={controlsRef}>
-        <PaneLayoutMenu />
-        <button className="ibtn" onClick={() => useUi.setState({ propsOpen: !s.propsOpen, ...(narrow && !s.propsOpen ? { browserOpen: false } : {}) })} title={t('shc_viewtabs_toggle_props')} aria-pressed={s.propsOpen}>
-          <Icon name="edit" size={16} />
-        </button>
-        <button className="ibtn" onClick={() => useUi.setState({ browserOpen: !s.browserOpen, ...(narrow && !s.browserOpen ? { propsOpen: false } : {}) })} title={t('shc_viewtabs_toggle_browser')} aria-pressed={s.browserOpen}>
-          <Icon name="levels" size={16} />
-        </button>
-      </div>
+      {!renderAtivo && (
+        <div className="vtab-controls" ref={controlsRef}>
+          <PaneLayoutMenu />
+          <button className="ibtn" onClick={() => useUi.setState({ propsOpen: !s.propsOpen, ...(narrow && !s.propsOpen ? { browserOpen: false } : {}) })} title={t('shc_viewtabs_toggle_props')} aria-pressed={s.propsOpen}>
+            <Icon name="edit" size={16} />
+          </button>
+          <button className="ibtn" onClick={() => useUi.setState({ browserOpen: !s.browserOpen, ...(narrow && !s.browserOpen ? { propsOpen: false } : {}) })} title={t('shc_viewtabs_toggle_browser')} aria-pressed={s.browserOpen}>
+            <Icon name="levels" size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

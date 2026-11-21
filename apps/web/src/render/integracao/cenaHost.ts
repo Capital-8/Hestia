@@ -1,0 +1,115 @@
+/**
+ * Ponte projeto → contrato de cena da sessão de render (F1.13 ligando F1.12/F1.14).
+ *
+ * A cena é a **mesma** `SceneSnapshot` de `packages/plugin-api/src/scene.ts`, montada a partir da
+ * projeção que os plugins já usam (`plugins/sceneExport.ts`) — não existe segunda forma de cena.
+ * Sem a malha da cena 3D montada (a view Render é palco inteiro e não tem um `Object3D` do editor),
+ * as entidades vão com `mesh: null`; o backend recebe a lista completa e a geometria entra quando a
+ * extração da cena viva for ligada (dívida declarada em `docs/render/DESVIOS.md`, `DV-72`).
+ *
+ * O settings é o canônico do fio (`renderSettingsOf`, F1.16): o painel só contribui com a qualidade de
+ * sessão (preset/TAA/maxFps), nunca com campos do projeto. O rascunho de captura espelha `output`.
+ */
+
+import {
+  RENDER_CONTRACT,
+  SCENE_AXES,
+  SCENE_UNITS,
+  type RenderCamera,
+  type RenderSettings,
+  type SceneSnapshot,
+  type StillFormat,
+} from '@hestia/plugin-api';
+import { RENDER_DESKTOP_LIMITS, renderOf, renderSettingsOf, type Project } from '@hestia/model';
+import { ModelScene } from '@hestia/render';
+import type { Object3D } from 'three';
+import { editor } from '../../editor/controller.ts';
+import { texturas3d } from '../../editor/texturas3d.ts';
+import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
+import { buildSceneContent } from '../../plugins/sceneExport.ts';
+import type { RenderCaptureDraft } from '../session/types.ts';
+import type { RenderViewSessionState } from '../../editor/renderView.ts';
+
+export interface OpcoesCena {
+  camera: RenderCamera;
+  /** Contador que cresce a cada cena publicada (nunca volta atrás na mesma sessão). */
+  revision: number;
+  /** Identificador estável do projeto (pasta da biblioteca ou nome). */
+  projectId?: string | null;
+}
+
+/**
+ * Cena de onde o render extrai as malhas: a vista 3D viva quando existe (mais barata) ou uma `ModelScene`
+ * headless montada a partir do projeto (abertura fria, DV-72). A headless é cacheada por projeto: o
+ * `update` só roda quando o projeto muda.
+ */
+let headless: { projeto: Project; cena: ModelScene } | null = null;
+
+function cenaFonte(p: Project): Object3D | null {
+  const viva = lerCena3D()?.scene;
+  if (viva) return viva;
+  try {
+    if (!headless || headless.projeto !== p) {
+      const cena = new ModelScene({ moveis: { sincrono: true } });
+      cena.texturas = texturas3d;
+      const niveis = p.levels.map((l) => editor.resolved(l.id));
+      cena.update(p, niveis, { edges: false, shadows: true, dark: false });
+      headless = { projeto: p, cena };
+    }
+    return headless.cena.scene;
+  } catch {
+    return null;
+  }
+}
+
+/** Cena do projeto para `scene.snapshot`/`definirCena`. Nunca lança: projeto vazio vira cena vazia. */
+export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
+  // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
+  const conteudo = buildSceneContent(p, cenaFonte(p));
+  return {
+    contract: RENDER_CONTRACT,
+    projectId: opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`,
+    projectName: p.name,
+    revision: opcoes.revision,
+    units: SCENE_UNITS,
+    axes: SCENE_AXES,
+    // O hash de cena é validado no formato pelo Rust; a cena viva do Hestia ainda não tem
+    // canonicalizador TS (F1.5 cobre settings). Valor válido + DV-74 até F2.
+    sceneHash: { algo: 'sha256', value: '0'.repeat(64) },
+    entities: conteudo.entities,
+    materials: conteudo.materials,
+    textures: conteudo.textures,
+    camera: opcoes.camera,
+    terrain: { planeFallback: { color: '#9d9c96', roughness: 0.95 } },
+    overrides: {},
+  };
+}
+
+/** Settings do fio a partir do projeto + preferências de sessão do painel. Pode lançar em bloco `newer`. */
+export function montarSettingsDoProjeto(p: Project, sessao: RenderViewSessionState): RenderSettings {
+  return renderSettingsOf(
+    p,
+    {
+      quality: {
+        preview: sessao.preview,
+        temporalAA: sessao.temporalAA,
+        maxFps: sessao.maxFps,
+      },
+    },
+    { limits: RENDER_DESKTOP_LIMITS },
+  );
+}
+
+/** Rascunho de captura (`output` do projeto); o painel ajusta depois com `iniciarStill(patch)`. */
+export function rascunhoDeCaptura(p: Project): Partial<RenderCaptureDraft> {
+  const output = renderOf(p).output;
+  return {
+    width: output.width,
+    height: output.height,
+    formats: output.formats.map((f) => f as StillFormat),
+    samples: output.samples,
+    alpha: output.alpha,
+    ...(output.dir ? { dir: output.dir } : {}),
+    ...(output.basename ? { basename: output.basename } : {}),
+  };
+}

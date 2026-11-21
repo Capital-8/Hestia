@@ -1,5 +1,7 @@
 import type { ReactElement } from 'react';
 import { formatQuantity } from '@hestia/model';
+import { useProject } from '../editor/controller.ts';
+import { renderViewAtiva, useRenderView } from '../editor/renderView.ts';
 import { useUi } from '../editor/state.ts';
 import { useAtalhos } from '../editor/shortcutConfig.ts';
 import { resolveText, useT, type Dict } from '../editor/i18n.ts';
@@ -30,7 +32,43 @@ const SNAP: Record<string, keyof Dict> = {
   grid: 'shc_snap_grid',
 };
 
+/** Status da view Render (`UI §3.5`): mensagem, cena e backend; nada de coordenadas, snap ou edição. */
+function RenderStatusBar(): ReactElement {
+  const { t } = useT();
+  const s = useRenderView();
+  const p = useProject();
+  const mensagem = s.message
+    ?? (s.gallery
+      ? t('rv_status_gallery')
+      : s.state === 'preparing'
+        ? t('rv_status_preparing')
+        : s.state === 'rendering-still'
+          ? t('rv_status_rendering')
+          : s.state === 'paused'
+            ? t('rv_status_paused')
+            : s.state === 'preview'
+              ? t('rv_status_live')
+              : t('rv_status_idle'));
+  const backendNome = s.backend === 'ready'
+    ? s.capacidades.perfil === 'web' ? t('rv_status_backend_wasm') : t('rv_status_backend_native')
+    : t('rv_status_backend_absent');
+  const backend = t('rv_status_backend', { name: backendNome });
+  const elementos = Object.keys(p.elements).length;
+  return (
+    <footer className="statusbar statusbar-render" role="status">
+      <span className="msg" aria-live="polite" title={mensagem}>{mensagem}</span>
+      <span className="mono">{backend}</span>
+      {elementos > 0 ? <span className="mono">{t('rv_status_elements', { n: elementos })}</span> : null}
+    </footer>
+  );
+}
+
 export function StatusBar(): ReactElement {
+  const renderAtivo = useUi((s) => renderViewAtiva(s));
+  return renderAtivo ? <RenderStatusBar /> : <EditorStatusBar />;
+}
+
+function EditorStatusBar(): ReactElement {
   const units = useUnits();
   const { t, lang } = useT();
   const uiStatus = useUi((s) => s.status);

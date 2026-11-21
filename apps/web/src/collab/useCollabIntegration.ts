@@ -60,6 +60,8 @@ export function useCollabIntegration(view: ViewKind, levelId: Id, sectionId: Id 
 
   useEffect(() => {
     if (collabMode === 'off') return;
-    collabManager.publishPresence({ view, levelId, sectionId, sheetId, selection });
+    // Render não é vista colaborativa (UI §4): publica a planta como fallback, sem inventar uma quarta vista.
+    const viewPublicada = view === 'render' ? 'plan' : view;
+    collabManager.publishPresence({ view: viewPublicada, levelId, sectionId, sheetId, selection });
   }, [collabMode, view, levelId, sectionId, sheetId, selection]);
 }

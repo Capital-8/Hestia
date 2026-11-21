@@ -37,7 +37,9 @@ export function newPane(id: PaneId, view: PaneView): Pane {
 
 /** Vista de um painel a partir dos campos da interface; planta do nível quando os campos não definem vista (sem id de corte/prancha). */
 export function viewOfFields(f: ActiveViewFields): PaneView {
-  return activeViewOf(f) ?? { kind: 'plan', levelId: f.levelId };
+  const view = activeViewOf(f);
+  // Render não é vista de painel: usa a planta do nível como fallback quando a view ativa é o palco de render.
+  return !view || view.kind === 'render' ? { kind: 'plan', levelId: f.levelId } : view;
 }
 
 /** Layout inicial: um painel `p1` ativo, com a vista dada. */
@@ -123,7 +125,8 @@ export const usePanes = create<PanesState>((set, get) => {
     syncActiveView: (f) => {
       const { layout } = get();
       const view = activeViewOf(f);
-      if (!view) return;
+      // Render é palco inteiro, não é vista de painel: não reescreve o painel ativo (a grade volta na aba anterior).
+      if (!view || view.kind === 'render') return;
       const next = withPaneView(layout, layout.activeId, view);
       if (next !== layout) set({ layout: next });
     },
@@ -135,7 +138,7 @@ export const usePanes = create<PanesState>((set, get) => {
     setPaneView: (paneId, view) => aplica((l) => layoutTreeOps.setView(l, paneId, view)),
     setPaneStyle: (paneId, patch) => aplica((l) => layoutTreeOps.setStyle(l, paneId, patch)),
     applyPreset: (preset) => {
-      const abertas = useUi.getState().openViews;
+      const abertas = useUi.getState().openViews.filter((v): v is PaneView => v.kind !== 'render');
       aplica((l) => {
         const ativa = findPane(l, l.activeId)?.view;
         if (!ativa) return l;

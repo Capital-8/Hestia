@@ -140,3 +140,5 @@ export * from './furniture/index.ts';
 export * from './facePaint.ts';
 export * from './collabTypes.ts';
 export * from './collabHistory.ts';
+export * from './blake3.ts';
+export * from './meshHash.ts';

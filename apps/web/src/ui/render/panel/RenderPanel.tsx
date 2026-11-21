@@ -1,0 +1,245 @@
+/**
+ * Painel de settings da view Render — esqueleto mínimo da F1.15 (`UI §7.1`/`§7.12`).
+ *
+ * Publica props tipadas para a composição de F1.13 e **não** fala WebSocket, não lê o projeto e não
+ * grava: toda escrita chega como patch em `onProject` (que a F1.16 transforma em um comando/undo) e
+ * todo ajuste de sessão vai por `onSession` (F1.12 envia ao backend). Abrir, navegar ou alternar seção
+ * não chama nenhum dos dois — logo não grava `Project.render`.
+ *
+ * Habilitado na F1: Qualidade (sessão) e Saída (projeto). Atmosfera/Iluminação/Sombras/Texturas/
+ * Terreno/Câmera são acordeões desabilitados com motivo e fase (`T-V1-051`).
+ */
+
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { useT } from '../../../editor/i18n.ts';
+import { DEFAULT_RENDER_OUTPUT, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { createPreviewScheduler } from './commit.ts';
+import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
+import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
+import { FUTURE_SECTIONS, RenderSection, type RenderPanelSectionId } from './RenderSection.tsx';
+import { countChanged, requestReset } from './reset.ts';
+
+/** Estado da máquina da view que o painel precisa conhecer (`FLUXO §3.2`). */
+export type RenderPanelState = 'idle' | 'preparing' | 'preview' | 'rendering-still' | 'paused' | 'done' | 'error';
+export type RenderPanelBackend = 'ready' | 'preparing' | 'absent' | 'failed';
+
+export interface RenderPanelStatus {
+  state: RenderPanelState;
+  backend: RenderPanelBackend;
+  message: string;
+}
+
+/** Preferências de UI do painel; a sessão guarda (`FLUXO §3.1`), não o projeto. */
+export interface RenderPanelUiState {
+  advanced: boolean;
+  openSections: readonly RenderPanelSectionId[];
+}
+
+export const DEFAULT_PANEL_UI: RenderPanelUiState = { advanced: false, openSections: ['quality', 'output'] };
+
+/** Abre/fecha uma seção mantendo a ordem de abertura (estado de sessão, `UI §7.12`). */
+export function nextOpenSections(current: readonly RenderPanelSectionId[], id: RenderPanelSectionId): RenderPanelSectionId[] {
+  return current.includes(id) ? current.filter((section) => section !== id) : [...current, id];
+}
+
+export interface RenderPanelRender {
+  output: ProjectRender['output'];
+  quality: ProjectRender['quality'];
+}
+
+export interface RenderPanelProps {
+  /** Leitura efetiva (`renderOf`, F1.16); pode ser a semeadura em memória. */
+  render: RenderPanelRender;
+  session: RenderPanelSession;
+  status: RenderPanelStatus;
+  capabilities: RenderPanelCapabilities;
+  ui: RenderPanelUiState;
+  /** Bloco de versão mais nova: somente leitura, sem escrita (`D-R-SCHEMA-BUMP`). */
+  readOnly?: boolean;
+  /** Um gesto = um patch = um undo (F1.16). */
+  onProject: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
+  /** Ajuste de sessão; não grava e não envia por aqui (F1.12). */
+  onSession: (patch: Partial<RenderPanelSession>) => void;
+  /** Prévia contínua (debounce 80 ms, ≤20/s); nunca grava no projeto. */
+  onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
+  onUi: (patch: Partial<RenderPanelUiState>) => void;
+  /** Confirmação do reset (`UI §7.1`/`§7.12`); default usa `window.confirm` quando existe. */
+  confirmReset?: (message: string) => boolean;
+  onResetSection?: (section: 'quality' | 'output') => void;
+  onResetAll?: () => void;
+}
+
+/** Campos comparados com o padrão para decidir a confirmação do reset (`UI §7.12`). */
+const OUTPUT_RESET_KEYS = ['width', 'height', 'formats', 'samples', 'alpha', 'dir'] as const;
+const SESSION_RESET_KEYS = ['preview', 'previewScale', 'temporalAA', 'maxFps'] as const;
+
+/** Sem `confirmReset`, usa o diálogo nativo; fora do browser (SSR/teste) não há o que perguntar. */
+const nativeConfirm = (message: string): boolean =>
+  typeof globalThis.confirm === 'function' ? globalThis.confirm(message) : true;
+
+const STATE_LABELS: Record<RenderPanelState, string> = {
+  idle: 'Parado',
+  preparing: 'Preparando',
+  preview: 'Prévia',
+  'rendering-still': 'Renderizando',
+  paused: 'Pausado',
+  done: 'Concluído',
+  error: 'Erro',
+};
+
+const BACKEND_LABELS: Record<RenderPanelBackend, string> = {
+  ready: 'Renderizador pronto',
+  preparing: 'Renderizador preparando',
+  absent: 'Renderizador indisponível',
+  failed: 'Renderizador falhou',
+};
+
+/** Motivo que bloqueia o painel inteiro, ou `null` quando os campos podem ser usados. */
+export function panelBlockReason(status: RenderPanelStatus, readOnly?: boolean): string | null {
+  if (readOnly) return 'Configuração de uma versão mais nova: somente leitura.';
+  if (status.backend === 'absent') return 'Renderizador indisponível.';
+  if (status.backend === 'failed') return 'O renderizador falhou; reabra a view para tentar de novo.';
+  if (status.backend === 'preparing') return status.message || 'Preparando o renderizador…';
+  if (status.state === 'rendering-still') return 'Captura em andamento.';
+  return null;
+}
+
+export function RenderPanel(props: RenderPanelProps): ReactElement {
+  const { render, session, status, capabilities, ui, readOnly, confirmReset, onProject, onSession, onPreview, onUi, onResetSection, onResetAll } = props;
+  const { t } = useT();
+  const blockReason = panelBlockReason(status, readOnly);
+  const open = new Set(ui.openSections);
+
+  const previewRef = useRef(onPreview);
+  previewRef.current = onPreview;
+  const scheduler = useMemo(
+    () => createPreviewScheduler<RenderDeepPartial<ProjectRender>>((patch) => previewRef.current?.(patch)),
+    [],
+  );
+  useEffect(() => () => scheduler.cancel(), [scheduler]);
+
+  const toggle = (id: RenderPanelSectionId): void => {
+    onUi({ openSections: nextOpenSections(ui.openSections, id) });
+  };
+
+  // M3: reset total sempre confirma; reset de seção confirma acima de 3 campos alterados.
+  const changedQuality = countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS);
+  const changedOutput = countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS);
+  const confirm = confirmReset ?? nativeConfirm;
+  const resetSection = (section: 'quality' | 'output'): void => {
+    if (blockReason) return;
+    const changed = section === 'quality' ? changedQuality : changedOutput;
+    if (!requestReset('section', changed, confirm)) return;
+    onResetSection?.(section);
+  };
+  const resetAll = (): void => {
+    if (blockReason) return;
+    if (!requestReset('all', changedQuality + changedOutput, confirm)) return;
+    onResetAll?.();
+  };
+  // L9: nada de prévia pendente depois do commit.
+  const commitProject = (patch: RenderDeepPartial<ProjectRender>, label: string): void => {
+    scheduler.cancel();
+    onProject(patch, label);
+  };
+
+  return (
+    <aside className="rp-panel" aria-label={t('rv_panel_aria')}>
+      <header className="rp-header">
+        <h2 className="rp-title">{t('rv_panel_title')}</h2>
+        <div className="rp-segmented" role="group" aria-label={t('rv_panel_detail')}>
+          <button type="button" aria-pressed={!ui.advanced} className="rp-seg" onClick={() => onUi({ advanced: false })}>
+            {t('rv_panel_basic')}
+          </button>
+          <button type="button" aria-pressed={ui.advanced} className="rp-seg" onClick={() => onUi({ advanced: true })}>
+            {t('rv_panel_advanced')}
+          </button>
+        </div>
+        <button
+          type="button"
+          className="rp-reset"
+          aria-label={t('rv_panel_reset_all')}
+          title={blockReason ?? t('rv_panel_reset_all')}
+          aria-disabled={blockReason ? true : undefined}
+          disabled={!!blockReason}
+          onClick={resetAll}
+        >
+          {t('rv_panel_reset_all_short')}
+        </button>
+      </header>
+
+      {blockReason ? (
+        <p className="rp-banner" role="note">
+          {blockReason}
+        </p>
+      ) : null}
+
+      <div className="rp-sections">
+        <RenderSection
+          id="quality"
+          title="Qualidade"
+          open={open.has('quality')}
+          enabled
+          onToggle={() => toggle('quality')}
+          onReset={() => resetSection('quality')}
+          resetLabel="Restaurar qualidade"
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <QualitySection
+            session={session}
+            advanced={ui.advanced}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onChange={onSession}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="output"
+          title="Saída"
+          open={open.has('output')}
+          enabled
+          onToggle={() => toggle('output')}
+          onReset={() => resetSection('output')}
+          resetLabel="Restaurar saída"
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <OutputSection
+            output={render.output}
+            capture={render.quality.capture}
+            capabilities={capabilities}
+            advanced={ui.advanced}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
+            onResetField={commitProject}
+          />
+        </RenderSection>
+
+        {FUTURE_SECTIONS.map((section) => (
+          <RenderSection
+            key={section.id}
+            id={section.id}
+            title={section.title}
+            phase={section.phase}
+            reason={section.reason}
+            enabled={false}
+            open={false}
+            onToggle={() => undefined}
+          />
+        ))}
+      </div>
+
+      <footer className="rp-status" role="status" aria-live="polite" data-state={status.state} data-backend={status.backend}>
+        <span className="rp-status-dot" aria-hidden="true" />
+        <span className="rp-status-state">{STATE_LABELS[status.state]}</span>
+        <span className="rp-status-backend">{BACKEND_LABELS[status.backend]}</span>
+        <span className="rp-status-message">{status.message}</span>
+      </footer>
+    </aside>
+  );
+}
+
+/** Estado inicial de UI para a sessão (F1.13) — exportado para não duplicar o literal. */
+export const PANEL_DEFAULTS = { session: DEFAULT_PANEL_SESSION, ui: DEFAULT_PANEL_UI } as const;

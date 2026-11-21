@@ -1,0 +1,544 @@
+/* eslint-disable max-lines -- palco com apresentação, entrada de câmera, visibilidade e HUD no mesmo contrato. */
+/**
+ * Palco da view Render — canvas, HUD e apresentação (F1.14; `UI §2.4`/`§5`).
+ *
+ * Publica o contrato que a F1.13 importa: um `<section class="rv-stage">` com o `<canvas
+ * class="rv-canvas">` no buffer real da prévia (1920×1080 na F1; o CSS só escala a exibição) e o
+ * `RenderHud`. A composição continua sendo da F1.13; este arquivo não edita `RenderView.tsx`, nem
+ * a folha `renderView.css`.
+ *
+ * Três ganchos são publicados por `ref` e por `criarGanchosStage` (testável sem DOM):
+ * - `primeiroFrameApresentado` é chamado **uma vez por sessão**, quando um quadro foi realmente
+ *   desenhado no canvas (TTF);
+ * - `definirCamera` entrega a pose da navegação à sessão (F1.12 coalesce a 30 Hz);
+ * - `montarEntradaCamera` delega ao dono do teclado/ponteiro (F1.12, `camera/input.ts`).
+ * `apresentarQuadro` é o gancho do web/F1.17 (frame vindo do worker).
+ *
+ * O caminho de frame não toca no React: o controlador (`render/present`) desenha, mede fps e
+ * chama `primeiroFrameApresentado`; o componente só recebe fps a ≤10 Hz e a resolução quando muda.
+ */
+
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
+import type { PreviewChannel, RenderCamera } from '@hestia/plugin-api';
+import type { Caixa3 } from '../../render/camera/orbit.ts';
+import {
+  emCampoEditavel,
+  montarEntradaCamera as montarEntradaCameraPadrao,
+  type AcoesEntradaCamera,
+  type AlvoCamera,
+  type EntradaCamera,
+  type JanelaCamera,
+} from '../../render/camera/input.ts';
+import type { QuadroPrevia } from '../../render/preview/channel.ts';
+import type { RenderNavMode } from '../../render/session/types.ts';
+import { supervisorDaView } from '../../render/supervisor.ts';
+import { criarApresentacaoDesktop } from '../../render/present/desktop.ts';
+import { criarApresentacaoWeb } from '../../render/present/web.ts';
+import type { ControladorApresentacao } from '../../render/present/controlador.ts';
+import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho } from '../../render/present/frame.ts';
+import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
+
+/**
+ * O que o palco consome da sessão F1.12. É estrutural: `RenderSessionStore` já satisfaz sem
+ * adaptador (inclusive `abaOculta`/`abaVisivel`), e um dublê de teste também.
+ */
+export interface RenderStageSessao {
+  /** `true` no primeiro quadro desenhado no canvas (`FLUXO §3.2`, TTF). */
+  primeiroFrameApresentado(): void;
+  definirCamera(camera: RenderCamera): void;
+  cameraAtual(): RenderCamera;
+  cameraInicialDaSessao(): RenderCamera;
+  caixaDaCenaAtual(): Caixa3 | null;
+  definirModo(modo: RenderNavMode): void;
+  /** Pausa automática por aba oculta (`FLUXO §3.2`). */
+  abaOculta?(): void;
+  abaVisivel?(): void;
+}
+
+/** Capacidades efetivas do backend para o palco (o `hello` já projetado pela sessão). */
+export interface RenderStageCapacidades {
+  perfil: 'desktop' | 'web';
+  /** Canal negociado (`PROTOCOLO §2.1`); o palco o abre e anuncia, sem trocar o `welcome`. */
+  previa: PreviewChannel;
+  /** Buffer real da prévia — a F1.13 só escala a exibição (`ARQUITETURA-RUST §3.8`). */
+  largura: number;
+  altura: number;
+  /** `hello.render.features` anunciadas (`T-V1-050`). */
+  features: readonly string[];
+  /** Web sem WebGPU fica `unsupported` (`F1.17`); o palco não decide o fallback. */
+  webgpu?: boolean;
+  /** DV-71: motivo do fallback `ws` (`shm_sem_nome`, `canal_none`, `hello_pendente`…). */
+  motivoPrevia?: string | null;
+}
+
+/** Fonte/canal de prévia injetada pela composição (F1.13/F1.17). */
+export interface RenderStagePrevia {
+  /** Nome do segmento `HESTIA_PREVIEW_SHM`; ausente = o canal anuncia `shm_indisponivel` e cai para ws. */
+  nomeShm?: string | null;
+  /** Leitura do slot pelo comando Tauri; default = supervisor da view. */
+  quadroPrevia?: (nome: string) => Promise<Uint8Array | null>;
+  /** Quadros binários do fallback WS; devolve o cancelamento da assinatura. */
+  assinarBinario?: (ouvinte: (bytes: Uint8Array) => void) => () => void;
+  /** Queda anunciada do canal (`preview_fallback`). */
+  aoMudancaCanal?: (canal: PreviewChannel, motivo: string | null) => void;
+}
+
+/** Ações da view (pausa/galeria/captura/ajuda) usadas pelo teclado do canvas. */
+export interface RenderStageAcoes {
+  aoPausar?: () => void;
+  aoGaleria?: () => void;
+  aoCapturar?: () => void;
+  aoAjuda?: () => void;
+  aoEscapar?: () => void;
+}
+
+/** Fábrica da entrada de câmera (F1.12); injetável em teste. */
+export type MontarEntradaCamera = (
+  alvo: AlvoCamera,
+  janela: JanelaCamera,
+  acoes: AcoesEntradaCamera,
+  modoInicial?: RenderNavMode,
+) => EntradaCamera;
+
+/** Ganchos publicados para F1.13 (câmera/entrada) e F1.17 (frame do worker). */
+export interface RenderStageGanchos {
+  primeiroFrameApresentado(): void;
+  definirCamera(camera: RenderCamera): void;
+  montarEntradaCamera: MontarEntradaCamera;
+  /** Apresenta um quadro vindo de fora do canal (web/F1.17). */
+  apresentarQuadro(quadro: QuadroPrevia): void;
+}
+
+export interface DependenciasStage {
+  /** Default: `montarEntradaCamera` de `render/camera/input.ts` (F1.12). */
+  montarEntrada?: MontarEntradaCamera;
+  /** Injetável em teste; default Canvas2D sobre o `<canvas>`. */
+  criarApresentador?: (canvas: CanvasDesenho) => ApresentadorPrevia | null;
+  /** Relógio do medidor de fps (teste). */
+  agora?: () => number;
+  /** Apresentação externa (gancho `apresentarQuadro`). */
+  apresentarQuadro?: (quadro: QuadroPrevia) => void;
+}
+
+/** Liga os ganchos à sessão sem tocar no DOM (unidade testável do contrato). */
+export function criarGanchosStage(sessao: RenderStageSessao, deps: DependenciasStage = {}): RenderStageGanchos {  const montar = deps.montarEntrada ?? montarEntradaCameraPadrao;
+  return {
+    primeiroFrameApresentado: () => sessao.primeiroFrameApresentado(),
+    definirCamera: (camera: RenderCamera) => sessao.definirCamera(camera),
+    montarEntradaCamera: (alvo, janela, acoes, modoInicial) => montar(alvo, janela, acoes, modoInicial),
+    apresentarQuadro: (quadro: QuadroPrevia) => deps.apresentarQuadro?.(quadro),
+  };
+}
+
+export interface RenderStageProps {
+  sessao: RenderStageSessao;
+  capacidades: RenderStageCapacidades;
+  /** Estado do HUD; fps/resolução/backend são substituídos pelos valores medidos. */
+  hud: RenderHudProps;
+  /** Aba ativa? Trocar de vista mantém a sessão, mas a prévia pausa (`UI §3.4`). */
+  ativa?: boolean;
+  /** Fonte da prévia; default = supervisor `shm` da view. */
+  previa?: RenderStagePrevia;
+  /** Ações da view usadas pelo teclado (as mesmas da faixa/HUD). */
+  acoes?: RenderStageAcoes;
+  /** View dona do supervisor/segmento; default `render` (singleton). */
+  viewId?: string;
+  deps?: DependenciasStage;
+  /** Ganchos para F1.13/F1.17; React 19 aceita `ref` como prop comum. */
+  ref?: Ref<RenderStageGanchos>;
+}
+
+interface ResolucaoQuadro {
+  largura: number;
+  altura: number;
+}
+
+/** Efeitos do ciclo de visibilidade da aba (injetáveis no teste). */
+export interface EfeitosVisibilidade {
+  pausar(): void;
+  retomar(): void;
+  abaOculta?(): void;
+  abaVisivel?(): void;
+}
+
+/**
+ * M1/R1: no web sem WebGPU não se cria Canvas2D — o contexto 2D inviabilizaria o `OffscreenCanvas`
+ * da F1.17 e o estado correto é `unsupported`. A fábrica nem é chamada.
+ */
+export function apresentadorParaStage(
+  capacidades: Pick<RenderStageCapacidades, 'perfil' | 'webgpu'>,
+  criar: () => ApresentadorPrevia | null,
+): ApresentadorPrevia | null {
+  if (capacidades.perfil === 'web' && capacidades.webgpu === false) return null;
+  return criar();
+}
+
+/**
+ * Reação a `visibilitychange` (M1): ocultar pausa; voltar só retoma a prévia se ela não foi pausada
+ * pelo usuário. A sessão recebe o evento sempre, para que ela decida o próprio estado.
+ */
+export function aplicarVisibilidade(
+  oculto: boolean,
+  pausadoPeloUsuario: boolean,
+  efeitos: EfeitosVisibilidade,
+): void {
+  if (oculto) {
+    efeitos.pausar();
+    efeitos.abaOculta?.();
+    return;
+  }
+  if (!pausadoPeloUsuario) efeitos.retomar();
+  efeitos.abaVisivel?.();
+}
+
+export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const controladorRef = useRef<ControladorApresentacao | null>(null);
+  const apresentadorRef = useRef<ApresentadorPrevia | null>(null);
+  const entradaRef = useRef<EntradaCamera | null>(null);
+  const loopRef = useRef<{ iniciar(): void; parar(): void } | null>(null);
+  const resolucaoRef = useRef<ResolucaoQuadro | null>(null);
+  const modoRef = useRef<RenderNavMode>(hud.modo);
+  const ocultaRef = useRef(false);
+  const sessaoRef = useRef(sessao);
+  const hudRef = useRef(hud);
+  const acoesRef = useRef(acoes);
+  const previaRef = useRef(previa);
+  const depsRef = useRef(deps);
+  const capacidadesRef = useRef(capacidades);
+  const ativaRef = useRef(ativa);
+  sessaoRef.current = sessao;
+  hudRef.current = hud;
+  acoesRef.current = acoes;
+  previaRef.current = previa;
+  depsRef.current = deps;
+  capacidadesRef.current = capacidades;
+  ativaRef.current = ativa;
+
+  const [fps, setFps] = useState(0);
+  const [velocidade, setVelocidade] = useState<number | null>(null);
+  const [modo, setModo] = useState<RenderNavMode>(hud.modo);
+  const [resolucaoQuadro, setResolucaoQuadro] = useState<ResolucaoQuadro | null>(null);
+  const [canalEfetivo, setCanalEfetivo] = useState<PreviewChannel>(capacidades.previa);
+  const [dicasVisiveis, setDicasVisiveis] = useState(hud.dicasVisiveis ?? true);
+  const [apresentadorAusente, setApresentadorAusente] = useState(false);
+  // M4 (UI §5.1): em repouso (6 s sem atividade) as linhas 2–3 somem; qualquer gesto as traz de volta.
+  const [repouso, setRepouso] = useState(false);
+
+  const ganchos = useMemo(
+    () =>
+      criarGanchosStage(sessao, {
+        ...(deps?.montarEntrada ? { montarEntrada: deps.montarEntrada } : {}),
+        apresentarQuadro: (quadro) => controladorRef.current?.apresentar(quadro),
+      }),
+    [sessao, deps?.montarEntrada],
+  );
+  useImperativeHandle(ref, () => ganchos, [ganchos]);
+
+  // Apresentação: abre o canal uma vez por sessão; redimensionar o canvas não recria o canal.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const depsAtuais = depsRef.current;
+    const dimensoes = capacidadesRef.current;
+    const criar = (): ApresentadorPrevia | null =>
+      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ?? criarApresentadorCanvas2d(canvas);
+    const apresentador = apresentadorParaStage(dimensoes, criar);
+    if (!apresentador) {
+      setApresentadorAusente(true);
+      return;
+    }
+    apresentadorRef.current = apresentador;
+    setApresentadorAusente(false);
+
+    const fonte = previaRef.current;
+    const comum = {
+      apresentador,
+      sessao: sessaoRef.current,
+      aoFps: (valor: number) => {
+        setFps((anterior) => (Math.abs(anterior - valor) < 0.5 ? anterior : valor));
+        const base = entradaRef.current?.velocidadeBase();
+        const emVoo = entradaRef.current?.modo() === 'fly';
+        setVelocidade((anterior) => {
+          if (!emVoo) return anterior === null ? anterior : null;
+          return typeof base === 'number' && Number.isFinite(base) && base !== anterior ? base : anterior;
+        });
+      },
+      aoCanal: (canal: PreviewChannel, motivo: string | null) => {
+        setCanalEfetivo(canal);
+        fonte?.aoMudancaCanal?.(canal, motivo);
+      },
+      aoQuadroDesenhado: (quadro: QuadroPrevia) => {
+        const atual = resolucaoRef.current;
+        if (atual && atual.largura === quadro.width && atual.altura === quadro.height) return;
+        const proxima = { largura: quadro.width, altura: quadro.height };
+        resolucaoRef.current = proxima;
+        setResolucaoQuadro(proxima);
+      },
+      ...(depsAtuais?.agora ? { agora: depsAtuais.agora } : {}),
+    };
+
+    const controlador =
+      dimensoes.perfil === 'web'
+        ? criarApresentacaoWeb({ canvas: canvas as unknown as CanvasDesenho, webgpu: dimensoes.webgpu, ...comum })
+        : criarApresentacaoDesktop({
+            canal: dimensoes.previa,
+            nomeShm: fonte?.nomeShm ?? null,
+            largura: dimensoes.largura,
+            altura: dimensoes.altura,
+            viewId,
+            ...(fonte?.quadroPrevia ? { quadroPrevia: fonte.quadroPrevia } : {}),
+            ...(fonte?.assinarBinario ? { assinarBinario: fonte.assinarBinario } : {}),
+            ...comum,
+          });
+
+    if (!controlador) {
+      setApresentadorAusente(true);
+      apresentador.destruir();
+      return;
+    }
+    controladorRef.current = controlador;
+    controlador.iniciar();
+    return () => {
+      controlador.parar();
+      controladorRef.current = null;
+      apresentadorRef.current = null;
+      apresentador.destruir();
+    };
+  }, [
+    sessao,
+    capacidades.perfil,
+    capacidades.previa,
+    capacidades.webgpu,
+    capacidades.largura,
+    capacidades.altura,
+    viewId,
+    // M2: sem o nome do segmento o canal cai em `ws` e não volta quando o nome aparece.
+    previa?.nomeShm,
+  ]);
+
+  // Buffer real: mudar o tamanho da janela/DPR não toca no canal; só ajusta o canvas.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (canvas.width !== capacidades.largura) canvas.width = capacidades.largura;
+    if (canvas.height !== capacidades.altura) canvas.height = capacidades.altura;
+    apresentadorRef.current?.redimensionar(capacidades.largura, capacidades.altura);
+  }, [capacidades.largura, capacidades.altura]);
+
+  // Pausa automática por aba oculta: para o polling e retoma sem recriar o canal.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const efeitos: EfeitosVisibilidade = {
+      pausar: () => controladorRef.current?.pausar(),
+      retomar: () => controladorRef.current?.retomar(),
+      abaOculta: () => sessaoRef.current.abaOculta?.(),
+      abaVisivel: () => sessaoRef.current.abaVisivel?.(),
+    };
+    const aoMudar = (): void => {
+      const oculta = document.visibilityState === 'hidden';
+      ocultaRef.current = oculta;
+      aplicarVisibilidade(oculta, hudRef.current.pausado === true, efeitos);
+    };
+    document.addEventListener('visibilitychange', aoMudar);
+    // Montagem já com a aba oculta não pode deixar o polling rodando.
+    if (document.visibilityState === 'hidden') {
+      ocultaRef.current = true;
+      aplicarVisibilidade(true, hudRef.current.pausado === true, efeitos);
+    }
+    return () => document.removeEventListener('visibilitychange', aoMudar);
+  }, []);
+
+  // Repouso do HUD: 6 s sem gesto escondem as dicas; a linha de estado continua (`UI §5.1`).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let ultimoAcordar = 0;
+    const acordar = (): void => {
+      // R5: `pointermove` chega a 60–120 Hz; rearmar o timer a cada evento é churn desnecessário.
+      const agora = Date.now();
+      if (agora - ultimoAcordar < 250) return;
+      ultimoAcordar = agora;
+      setRepouso(false);
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => setRepouso(true), 6_000);
+    };
+    acordar();
+    const eventos: Array<keyof WindowEventMap> = ['pointermove', 'pointerdown', 'keydown', 'wheel'];
+    for (const evento of eventos) window.addEventListener(evento, acordar, { passive: true });
+    return () => {
+      if (timer !== null) clearTimeout(timer);
+      for (const evento of eventos) window.removeEventListener(evento, acordar);
+    };
+  }, []);
+
+  // A2 (F1.14): o sidecar reiniciou/reconectou → a fonte abre uma geração nova e aceita `frameId` menor.
+  useEffect(() => {
+    if (capacidades.perfil !== 'desktop') return;
+    const supervisor = supervisorDaView(viewId);
+    let jaPronta = supervisor.estado().fase === 'pronta';
+    return supervisor.aoMudar((estado) => {
+      if (estado.fase === 'pronta') {
+        if (jaPronta) controladorRef.current?.reiniciarFonte();
+        jaPronta = true;
+      } else if (estado.fase === 'falha' || estado.fase === 'parada') {
+        jaPronta = false;
+      }
+    });
+  }, [capacidades.perfil, viewId]);
+
+  // Botão/HUD de pausa e aba ativa: espelha o estado da sessão no polling.
+  useEffect(() => {
+    const controlador = controladorRef.current;
+    if (!controlador) return;
+    if (!ativa || hud.pausado) controlador.pausar();
+    else if (!ocultaRef.current) controlador.retomar();
+  }, [hud.pausado, sessao, ativa]);
+
+  useEffect(() => {
+    setModo(hud.modo);
+  }, [hud.modo]);
+
+  useEffect(() => {
+    setDicasVisiveis(hud.dicasVisiveis ?? true);
+  }, [hud.dicasVisiveis]);
+
+  // Câmera: entrada de órbita/voo no canvas; o canvas só captura teclas quando focado.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof window === 'undefined') return;
+    const requisitarQuadro = (window as Window).requestAnimationFrame?.bind(window);
+    const cancelarQuadro = (window as Window).cancelAnimationFrame?.bind(window);
+
+    const acoesEntrada: AcoesEntradaCamera = {
+      camera: () => sessaoRef.current.cameraAtual(),
+      modo: () => modoRef.current,
+      cameraInicial: () => sessaoRef.current.cameraInicialDaSessao(),
+      caixa: () => sessaoRef.current.caixaDaCenaAtual(),
+      aoCamera: (camera) => ganchos.definirCamera(camera),
+      aoModo: (novo) => {
+        modoRef.current = novo;
+        setModo(novo);
+        sessaoRef.current.definirModo(novo);
+        if (novo === 'fly') loopRef.current?.iniciar();
+        else loopRef.current?.parar();
+      },
+      aoPausar: () => {
+        if (acoesRef.current?.aoPausar) acoesRef.current.aoPausar();
+        else hudRef.current.onPausar?.();
+      },
+      aoGaleria: () => {
+        if (acoesRef.current?.aoGaleria) acoesRef.current.aoGaleria();
+        else hudRef.current.onGaleria?.();
+      },
+      aoCapturar: () => {
+        if (acoesRef.current?.aoCapturar) acoesRef.current.aoCapturar();
+        else hudRef.current.onCapturar?.();
+      },
+      aoAjuda: () => {
+        if (acoesRef.current?.aoAjuda) acoesRef.current.aoAjuda();
+        else setDicasVisiveis((visivel) => !visivel);
+      },
+      aoEscapar: () => acoesRef.current?.aoEscapar?.(),
+    };
+
+    const entrada = ganchos.montarEntradaCamera(canvas as unknown as AlvoCamera, window as unknown as JanelaCamera, acoesEntrada, modoRef.current);
+    entradaRef.current = entrada;
+    if (ativaRef.current && typeof document !== 'undefined' && document.activeElement !== canvas && !emCampoEditavel(document.activeElement)) {
+      canvas.focus();
+    }
+
+    let quadro = 0;
+    let rodando = false;
+    const relogio = (): number =>
+      typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+    let anterior = relogio();
+    const passo = (agora: number): void => {
+      const dt = Math.max(0, Math.min(50, agora - anterior));
+      anterior = agora;
+      const entradaAtual = entradaRef.current;
+      entradaAtual?.aoQuadro(dt);
+      // Fora do Voo nada consome `dt` (`input.ts` retorna cedo): segurar o rAF evita acordar a
+      // thread a 60 Hz à toa em Órbita (B2).
+      if (!requisitarQuadro || entradaAtual?.modo() !== 'fly') {
+        rodando = false;
+        quadro = 0;
+        return;
+      }
+      quadro = requisitarQuadro(passo);
+    };
+    const iniciar = (): void => {
+      if (rodando || !requisitarQuadro) return;
+      rodando = true;
+      anterior = relogio();
+      quadro = requisitarQuadro(passo);
+    };
+    const parar = (): void => {
+      rodando = false;
+      if (quadro !== 0 && cancelarQuadro) cancelarQuadro(quadro);
+      quadro = 0;
+    };
+    loopRef.current = { iniciar, parar };
+    if (modoRef.current === 'fly') iniciar();
+
+    return () => {
+      parar();
+      loopRef.current = null;
+      entrada.desmontar();
+      entradaRef.current = null;
+      entrada.soltarTudo();
+    };
+  }, [sessao, ganchos]);
+
+  useEffect(() => {
+    modoRef.current = hud.modo;
+    entradaRef.current?.definirModo(hud.modo);
+    if (hud.modo === 'fly') loopRef.current?.iniciar();
+    else loopRef.current?.parar();
+  }, [hud.modo]);
+
+  const larguraHud = resolucaoQuadro?.largura ?? capacidades.largura;
+  const alturaHud = resolucaoQuadro?.altura ?? capacidades.altura;
+  const backendHud: RenderHudBackend = apresentadorAusente ? 'indisponivel' : hud.backend;
+  const onPausar = hud.onPausar ?? acoes?.aoPausar;
+  const onGaleria = hud.onGaleria ?? acoes?.aoGaleria;
+  const onCapturar = hud.onCapturar ?? acoes?.aoCapturar;
+
+  return (
+    <section
+      className="rv-stage"
+      aria-label={hud.textos?.palco ?? 'Palco de renderização'}
+      data-perfil={capacidades.perfil}
+      data-previa={capacidades.previa}
+      data-canal={canalEfetivo}
+      data-webgpu={capacidades.webgpu === undefined ? undefined : String(capacidades.webgpu)}
+      data-motivo-previa={capacidades.motivoPrevia ?? undefined}
+    >
+      <canvas
+        ref={canvasRef}
+        className="rv-canvas"
+        width={capacidades.largura}
+        height={capacidades.altura}
+        tabIndex={0}
+        aria-label={hud.textos?.canvas ?? 'Prévia de renderização ao vivo'}
+      />
+      {/* Chip de orientação (M4): norte do projeto; o repouso de 6 s esconde só as dicas. */}
+      <span className="rv-chip" aria-label={hud.textos?.norte ?? 'Norte'} title={hud.textos?.norte ?? 'Norte'}>
+        N
+      </span>
+      <RenderHud
+        {...hud}
+        modo={modo}
+        fps={fps}
+        largura={larguraHud}
+        altura={alturaHud}
+        backend={backendHud}
+        dicasVisiveis={dicasVisiveis && !repouso}
+        velocidade={modo === 'fly' ? velocidade ?? hud.velocidade ?? null : null}
+        {...(onPausar ? { onPausar } : {})}
+        {...(onGaleria ? { onGaleria } : {})}
+        {...(onCapturar ? { onCapturar } : {})}
+      />
+    </section>
+  );
+}

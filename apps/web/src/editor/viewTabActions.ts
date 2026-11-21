@@ -3,10 +3,11 @@ import { openAreaPlan } from './areaPlanActions.ts';
 import { editor } from './controller.ts';
 import { t, useI18n } from './i18n.ts';
 import { activeViewOf, addView, closeView, levelToRelease, planKindOf, removeView, type OpenView } from './openViews.ts';
+import { fecharAbaRender, useRenderView } from './renderView.ts';
 import { useUi } from './state.ts';
 
 /** Rótulo e ícone de uma aba; null quando a vista não existe mais no projeto (nível, corte ou prancha excluídos). */
-export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube' | 'section' | 'elevation'; label: string } | null {
+export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube' | 'section' | 'elevation' | 'render'; label: string } | null {
   const lang = useI18n.getState().lang;
   switch (v.kind) {
     case 'plan': {
@@ -34,6 +35,8 @@ export function tabOf(p: Project, v: OpenView): { icon: 'plan' | 'roof' | 'cube'
       if (!isFacePaintableElement(el)) return null;
       return { icon: 'elevation', label: `Face · ${v.face}` };
     }
+    case 'render':
+      return { icon: 'render', label: t(lang, 'rv_tab_render') };
   }
 }
 
@@ -75,6 +78,11 @@ function navega(v: OpenView): boolean {
       if (editor.perimetro.bloqueiaNavegacao()) return false;
       useUi.setState({ view: 'face', faceView: { elementId: v.elementId, face: v.face, layer: v.layer } });
       return true;
+    case 'render':
+      // A view Render é palco inteiro; o modo de perímetro aberto continua recusando trocar de vista.
+      if (editor.perimetro.bloqueiaNavegacao()) return false;
+      useUi.setState({ view: 'render' });
+      return true;
   }
 }
 
@@ -103,12 +111,23 @@ export function activateView(v: OpenView): void {
  */
 export function closeTab(target: OpenView): void {
   const s = useUi.getState();
-  const r = closeView(s.openViews, target, activeViewOf(s));
+  // `×`/faixa: se houver still vivo, pergunta antes de descartar (`UI §3.4`/E6). Trocar de vista
+  // não passa por aqui — a sessão continua viva e a prévia só pausa.
+  if (target.kind === 'render' && !fecharAbaRender()) return;
+  const ativa = activeViewOf(s);
+  const renderAtiva = ativa?.kind === 'render' && target.kind === 'render';
+  const r = closeView(s.openViews, target, ativa);
   useUi.setState({ openViews: r.list });
+  // Reabrir a aba devolve o mesmo estado da casca (painel, navegação e pausa); só a galeria fecha.
+  if (target.kind === 'render') useRenderView.setState({ gallery: false });
   const level = levelToRelease(target);
   if (level) releaseLevel(level);
   if (r.activate) activateView(r.activate);
-  else if (r.list.length === 0) useUi.setState({ selection: [], hover: null });
+  else if (r.list.length === 0) {
+    useUi.setState({ selection: [], hover: null });
+    // Fechar a última aba Render devolve o editor à planta do nível atual (não deixa a vista ativa sem aba).
+    if (renderAtiva) activateView({ kind: 'plan', levelId: s.levelId });
+  }
 }
 
 /** Mantém em openViews só as vistas que o projeto ainda tem. Lista vazia é um estado válido (estado vazio na área de desenho). */

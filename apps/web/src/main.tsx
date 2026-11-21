@@ -16,6 +16,18 @@ instalarConsentimentoAnalytics();
 installAppShell();
 installRecentCommands();
 
+// Depuração (só DEV): qualquer erro de runtime aparece na tela em vez de deixar a webview branca.
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  const mostrar = (msg: string): void => {
+    const el = document.createElement('pre');
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;color:#900;padding:24px;white-space:pre-wrap;font:13px monospace';
+    el.textContent = `ERRO DE RUNTIME\n\n${msg}`;
+    document.body.appendChild(el);
+  };
+  window.addEventListener('error', (e) => mostrar(`${e.message}\n${e.filename}:${e.lineno}:${e.colno}\n${e.error?.stack ?? ''}`));
+  window.addEventListener('unhandledrejection', (e) => mostrar(`Promise rejeitada: ${String((e.reason as { stack?: string })?.stack ?? e.reason)}`));
+}
+
 createRoot(document.getElementById('root')!).render(<App />);
 
 // Kernel Rust sempre ativo em produção (decisão do dono de 2026-11-06): fatias A e B do v2 (0047 §12, 0050) e kernel v1 (booleanas e offset). Só em DEV a URL (`?kernel=ts`, `?kernelFatias=`) desliga, para depuração. `resolveLevel` passa a pedir o nível ao Rust
