@@ -40,17 +40,19 @@
 
 Dois snapshots, porque o workspace se moveu:
 
-| Verificação | Snapshot A (12:16–12:22) | Snapshot B (12:30) |
+| Verificação | Snapshot A (12:16–12:22) | Snapshot B (12:29–12:32, texto final) |
 |---|---|---|
-| `cargo fmt --all -- --check` | **exit 0** | **exit 1** — diffs em `state.rs` (F1.4), `render-protocol/src/hello.rs` (F1.6); **nenhum** nos 5 arquivos de F1.7 |
-| `cargo clippy --workspace --all-targets -- -D warnings` | **exit 0** | **exit 101** — `auth.rs` (`TokenCarregado` sem `Debug` / derive), `render-protocol` (`decode_value_with` morto); nada de F1.7 |
-| `cargo test --workspace` | **exit 0**: **216 verdes, 0 falhas, 1 ignorado** | **exit 101** (não compila por `auth.rs`/`render-protocol`) |
-| `cargo test -p render-service --test camera_rate --test settings_invalid --test heartbeat` | **exit 0**: 6 + 9 + 5, 0 falhas | não executável até os cards vizinhos compilarem |
+| `cargo fmt --all -- --check` | **exit 0** | **exit 1** — só `render-service/tests/sidecar.rs` (assinatura de `common::snapshot_message` mudou, F1.4); **nenhum** nos 5 arquivos de F1.7 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | **exit 0** | **exit 101** — `render-protocol/tests/blob_header.rs:220` (`assert!` constante, F1.3) e `render-service/src/state.rs:118` (`impl Default` derivável, F1.4); nada de F1.7 |
+| `cargo test --workspace` | **exit 0**: **216 verdes, 0 falhas, 1 ignorado** | **exit 101** — o workspace não compila porque `sidecar.rs` passa `&Value` onde `snapshot_message` agora espera `&SceneSnapshot` (F1.4) |
+| `cargo test -p render-service --test camera_rate --test settings_invalid --test heartbeat` | **exit 0**: 6 + 9 + 5, 0 falhas | **exit 0**: 6 + 5 + 9, 0 falhas (reexecutado às 12:29) |
+| `cargo check --workspace --all-targets` | **exit 0** | **exit 101** só por `tests/sidecar.rs` (lib e binário compilam) |
 
-Leitura correta: os gates verdes de A cobrem o código de F1.7 de 12:13/12:16; a edição de 12:26 em
-`dispatch.rs`/`session.rs` é pequena (id do resync, `scene_warnings`) e foi lida, mas **não tem gate verde próprio**.
-O vermelho de B é de F1.3/F1.4/F1.6, não deste card — porém impede assinar "gates verdes" para o snapshot final.
-**O autor precisa reexecutar `fmt`/`clippy`/`test` depois que as edições concorrentes assentarem.**
+Leitura correta: os gates verdes de A cobrem o código de F1.7 de 12:13/12:16; a edição de 12:26–12:27 em
+`dispatch.rs`/`session.rs` é pequena (id do resync, `scene_warnings`) e foi lida — **não** tem `cargo test --workspace`
+verde próprio, porque o vermelho atual é de F1.3/F1.4/F1.6 (`sidecar.rs`, `blob_header`, `state.rs`). Nenhuma falha
+de gate aponta para os cinco arquivos deste card. Ainda assim, não assino "workspace verde" no texto final:
+**o autor precisa reexecutar `fmt`/`clippy`/`test` depois que as edições concorrentes assentarem.**
 
 ### 1.3 Sonda independente — o relógio da câmera entre conexões
 
@@ -115,8 +117,8 @@ Nenhuma pose é aplicada depois da reconexão — nem aos 300 s do relógio novo
 #### M1. O ciclo de job de F1.7 não está ligado ao laço de controle
 
 - **Onde:** `dispatch.rs:562-587` (`begin_job`/`finish_job`) só é chamado por testes; `session.rs` não chama nenhum
-  dos dois. `render.cancel` sempre responde `unknown_job` (`session.rs:477-491`) e `render.still.request` sempre
-  responde `unsupported_feature` depois de conferir os pins (`session.rs:493-520`).
+  dos dois. `render.cancel` sempre responde `unknown_job` (`session.rs:477-489`) e `render.still.request` sempre
+  responde `unsupported_feature` depois de conferir os pins (`session.rs:491-520`).
 - **Consequência:** `busy`, `note_scene_buffered` e a aplicação dos deltas no terminal são inalcançáveis no serviço
   real; T-V1-002/T-V1-008 só são provados no nível de `Dispatch`/`SceneState`. Como jobs entram na F1.11, isso pode
   ser fronteira aceita — mas o card lista "pins de job" no escopo de F1.7, então precisa de entrada em `DESVIOS`
@@ -152,11 +154,11 @@ Nenhuma pose é aplicada depois da reconexão — nem aos 300 s do relógio novo
 - **L2. `ack_timeout` de 20 s, não 5 s** (`dispatch.rs:686-701`, `heartbeat.interval_ms() * 4`):
   `PROTOCOLO §6.2`/`ARQUITETURA §6.2` dizem 5 s (120 s para cena com blobs). A justificativa está no comentário,
   mas não em `DESVIOS`. Alinhar ou registrar.
-- **L3. Precedência e forma dos erros de still** (`session.rs:493-520`, `job_error_json` em `session.rs:~800`):
+- **L3. Precedência e forma dos erros de still** (`session.rs:491-520`, `job_error_json` em `session.rs:811`):
   pins são conferidos **antes** de `validate_against_hello`; `settingsHash` informado sem settings aplicado devolve
   `bad_request` (`dispatch.rs:663-671`) em vez de `stale_settings`; e `"re": null` aparece quando o request não tem
   `id`. Nada disso quebra hoje; documentar a precedência para F1.11.
-- **L4. Replies do 1.1 sem correlação/com ack indevido** (`overrides.rs:124-126` + `session.rs:561-571`):
+- **L4. Replies do 1.1 sem correlação/com ack indevido** (`overrides.rs:124-126` + `session.rs:587-611`):
   `overrides.state` devolve `{t, seq, overrides}` sem `re`; `camera.mode` e `event.connection` são tratados como
   numerados que exigem `ack` (`LegacyKind::requires_ack`, `dispatch.rs:434-436`). Inofensivo, mas é dívida de
   paridade com o 1.1.
@@ -173,7 +175,7 @@ Nenhuma pose é aplicada depois da reconexão — nem aos 300 s do relógio novo
 | 3 | Overrides `set/clear/state` sem mudar snapshot, revisão ou `sceneHash` | **OK** no invariante; **M2** na integração (dois mapas) |
 | 4 | Fase `preview` só com primeira cena **e** settings; cena em job não antecipa | **OK** (`refresh_phase`, `note_scene_applied`, `note_scene_buffered`); falta o teste do caso bufferizado (L5) |
 | 5 | `begin_job`/`finish_job`, delta no terminal, `stale_*`/`busy`, `settingsHash`= `bad_request`, `resume_mismatch`, `poll_timeout` sem job | **Parcial**: pins, `settingsHash`, `resume_mismatch` e `poll_timeout` corretos e testados; o ciclo de job só existe no nível de `Dispatch` (**M1**); pin de câmera com ressalva (**M3**) |
-| 6 | `cargo fmt --check`, `clippy -D warnings`, `test --workspace`, testes de `camera_rate`/`settings_invalid`/`heartbeat` | **Verde no snapshot A** (216/0/1; 6+9+5 nos alvos). Snapshot B vermelho por F1.3/F1.4/F1.6 (não por F1.7) |
+| 6 | `cargo fmt --check`, `clippy -D warnings`, `test --workspace`, testes de `camera_rate`/`settings_invalid`/`heartbeat` | **Verde no snapshot A** (216/0/1; 6+9+5 nos alvos, reexecutados verdes às 12:29). Snapshot B vermelho **só** por `tests/sidecar.rs`, `tests/blob_header.rs` e `state.rs` (F1.3/F1.4/F1.6) |
 | 7 | Corridas: pose antiga, settings fora de ordem, override no hash, job terminal sem `finish_job`, heartbeat bloqueado, `unwrap` externo | Pose antiga: **OK**; settings: thread única, sem corrida; override: **OK** no hash; `finish_job`: **M1**; heartbeat: **OK** (`tick` não olha job); `unwrap`/`expect` em entrada externa: **nenhum** nos 5 arquivos (só em `#[cfg(test)]`) |
 | 8 | Severidade e veredito | **REPROVADO** (1 bloqueante, 1 alto) |
 
