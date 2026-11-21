@@ -4,6 +4,26 @@
   "source": "docs/render/BENCHMARK.md §5.4; docs/render/enscape-like/SPEC-POST-AA-LENTE.md §9.2; docs/render/SCHEMAS.md §3.2",
   "status": "Ordem canônica dos passes na v1. Os orçamentos por passe vivem em docs/render/schemas/budgets.json (§passesMs1080p); este arquivo só fixa a ordem e as dependências.",
   "statusNote": "Criado pela F0.23. Se a F0.22 criar um equivalente, este arquivo deve ser substituído por um link, não duplicado.",
+  "reconciliacao": {
+    "ordem": {
+      "fonte": "docs/render/enscape-like/SPEC-POST-AA-LENTE.md §9.2 (v1: composite(sky+light) → ssao → dof → bloom.down → bloom.up → sharpen → tonemap → encode)",
+      "conferidoEm": "2026-11-21 (F0.23)",
+      "resultado": "stages.scene + stages.post batem com §9.2 e com os 5 orçamentos de BENCHMARK §5.4 (GBuffer 2,0 / sombras 1,5 / luz direta 2,5 / ambiente 3,0 / céu 6,0)."
+    },
+    "bench54": {
+      "fonte": "docs/render/BENCHMARK.md §5.4",
+      "nota": "§5.4 é tabela de custo (as linhas somam o totalPreview de 16,7 ms), não ordem de pipeline. Na tabela, Céu/atmosfera aparece depois de GI/ambiente; no grafo ele vai antes de direct-lighting-materials e ambient-ibl-ssao porque escreve sky.color/sky.irradiance, que ambos leem (SPEC §9.2: composite(sky + light) → ssao). Reordenar o grafo pela tabela quebraria as leituras.",
+      "linhasSemNo": {
+        "UI/composição/submit": "0,7 ms (passesMs1080p.uiCompositionSubmit) — orçamento de apresentação; não é nó do grafo e não entra em passes[].",
+        "Total preview": "16,7 ms — soma das linhas; conferida pelo check aritmético de scripts/check-render-contracts.mjs."
+      },
+      "nosSemLinha": [
+        "dof (entra no total de pós ≤ 1,0 ms)",
+        "sharpen (entra no total de pós ≤ 1,0 ms)",
+        "encode (escrita de arquivo; fora do frame time da prévia)"
+      ]
+    }
+  },
   "stages": {
     "scene": [
       "gbuffer-culling",

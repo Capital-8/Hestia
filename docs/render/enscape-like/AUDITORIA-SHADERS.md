@@ -165,7 +165,7 @@ erro factual; o quinto é referência cruzada externa e está corretamente quali
 |---|---|---|---|
 | **430** shaders, sendo 421 `.glsl` + 3 `.inl` + 3 `.rgen` + 2 `.h` + 1 `.rint` | `SHADER-CODEC` §Resumo | 430 = 421+3+3+2+1 | OK |
 | "421 `.glsl` + **7** `.inl/.rgen/.rint/.h`" | `SPEC-MATERIAIS-PBR:5` | 421 + **9** = 430 | **DIVERGE** (D6) |
-| **50 arquivos / 87 diretivas** `#if.*QUALITY_MODE` | `SPEC-QUALIDADE-PRESETS:33,94` | **54 arquivos / 96 diretivas** | **DIVERGE** (D2) |
+| **50 arquivos / 87 diretivas** `#if.*QUALITY_MODE` | `SPEC-QUALIDADE-PRESETS:33,94` | **54 arquivos / 96 diretivas** | **CORRIGIDO (F0.37)** — antes **DIVERGE** (D2); a spec hoje diz 54/96 |
 | `QUALITY_MODE` = 0/1/2, definido em `AlphaClearCoat.glsl:208-210` | `SPEC-QUALIDADE-PRESETS:33` | idêntico | OK |
 | Taps PCSS 8 (HQ) / 4 (default) em `SunShadow.glsl:885/897` | `SPEC-QUALIDADE-PRESETS:33,437` | `:885` = 8, `:897` = 4 | OK |
 | Mesmos 8/4 em `SkyAtmosphere.glsl:967-984`, `Fog.glsl:971-984`, `ShadowMapShader.glsl:1038-1051`, `SkyboxLighting.glsl:2159-2172`, `SunLight.glsl:1084-1097` | `SPEC-QUALIDADE-PRESETS:85` | conferidos: `#if QUALITY_MODE > DEFAULT` → 8, `#else` → 4 em todos | OK |
@@ -198,6 +198,9 @@ divergências de *quantidade*, e ambas por subcontagem.
   parte como "constante não usada".
 
 ### D2 — `QUALITY_MODE`: 50 arquivos / 87 diretivas contra 54 / 96
+
+- **Status (F0.37):** **CORRIGIDO** — `SPEC-QUALIDADE-PRESETS` §Resumo item 3, §1.1 e §1.4 agora publicam
+  **54 arquivos / 96 diretivas** com a decomposição (76 + 10 + 5 + 2 + 3), reproduzível com os greps abaixo.
 
 - **Onde:** `SPEC-QUALIDADE-PRESETS` §1.4 (linha 94) e Resumo executivo item 3 (linha 33); ecoado em `SPEC-CPU-MAPPINGS` §3.4.
 - **Fato:** `grep -rlE '#if.*QUALITY_MODE'` → **54** arquivos; `grep -rhE` → **96** linhas. O comando que a spec diz

@@ -4,6 +4,9 @@
 **Fonte:** `REVISAO-CONSISTENCIA.md` (F0.19), itens C01–C26 e Top 10.
 **Regra:** toda correção desta consolidação cita o código `Cxx` no documento que a implementa. Este arquivo é o
 índice; se um item não estiver aqui, não foi tratado.
+**F0.38 (amarração à matriz):** a coluna **Teste** liga cada linha a `MATRIZ-TESTES-V1.md` (`T-V1-*`; `G-*` quando
+o caso é golden). `—` não significa “sem teste no projeto”: significa **linha de recurso sem teste**, listada com
+dono e fase na §5. A cobertura inversa (teste sem linha) está na §6. Contagens conferidas na §6.3.
 
 Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **PARCIAL (F0.28)** · **ADIADO (v2/F6)** ·
 **PENDENTE (dono no gate)**.
