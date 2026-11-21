@@ -492,9 +492,9 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 
 ### 5.6 Autorizar F1
 
-- [ ] Autorizar o início da **F1** nos termos da §6, com o primeiro commit condicionado aos itens 6.1–6.5.
-- [ ] Autorizar a ordem de F1 do `ESTADO-ATUAL §3` (item 4): workspace/crates Rust → fronteiras → envelope/auth → ciclo
-      do sidecar → shell da view `render` → scaffolding de benchmark.
+- [x] Autorizar o início da **F1** nos termos da §6, com o primeiro commit condicionado aos itens 6.1–6.5. *(autorizado em 2026-11-21)*
+- [x] Autorizar a ordem de F1 do `ESTADO-ATUAL §3` (item 4): workspace/crates Rust → fronteiras → envelope/auth → ciclo
+      do sidecar → shell da view `render` → scaffolding de benchmark. *(autorizado em 2026-11-21)*
 
 ### 5.7 Assinatura
 
