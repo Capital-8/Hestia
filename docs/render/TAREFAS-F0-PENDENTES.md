@@ -1,5 +1,18 @@
 # Tarefas F0 pendentes — prompts prontos para relançar
 
+> **STATUS (F0.37, 2026-11-21): documento HISTÓRICO.** Os prompts abaixo foram **executados** e estão mantidos aqui
+> apenas como registro do escopo original:
+>
+> - **F0.24 — entregue** (`enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md`, registrada em `PLANO-EXECUCAO` e
+>   `ESTADO-ATUAL`);
+> - **F0.25 — entregue** (reextração em `/run/media/dennylson/HD_1TB/enscape-artifacts/`, ver
+>   `enscape-like/ARTEFATOS-EXTRACAO.md`);
+> - **F0.23 — em entrega**: existem `scripts/check-render-contracts.mjs`, `tests/render/{benchmark,fixtures}` e a
+>   entrada npm `check:render-contracts` (`package.json`); ainda faltavam `docs/render/CI.md` e o fechamento do gate
+>   (`--strict` verde) no momento desta atualização — acompanhar em `PLANO-EXECUCAO`/`ESTADO-ATUAL`, não aqui.
+>
+> Não relançar estas tasks sem checar antes os estados acima.
+
 Estas duas tasks foram interrompidas pelo desligamento e não entregaram arquivos.
 Relançar como subagente `general`, modelo `opencode-go/deepseek-v4.1-flash`,
 sem Ghidra, sem commit, sem alterar código de produção.

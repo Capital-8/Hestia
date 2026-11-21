@@ -10,24 +10,24 @@ Legenda: **[F0]** gate F0 · **[F1]** … · **[P]** paridade (Windows, pós-F4)
 
 ## 1. Gate F0 — bloqueadores
 
-| # | Item | Fonte normativa | Verificação | Estado |
-|---:|---|---|---|---|
-| 1 | Hierarquia de specs declarada (atmosfera/presets/cor/codec) | `SCHEMAS §0`; notas de topo | grep “NORMATIVO/HISTÓRICO” nas specs | ✅ F0.22 |
-| 2 | Request/response de job congelados | `SCHEMAS §2`; `schemas/job-*.json` | fixtures decodificam em TS e Rust | ✅ F0.22 (teste na F1) |
-| 3 | `RenderSettings` canônico | `SCHEMAS §1`; `fixtures/settings.default.json` | schema válido; `settingsHash` estável | ✅ F0.22 |
-| 4 | Taxonomia de qualidade (5 valores) | `SCHEMAS §3` | UI/PROTOCOLO/FLUXO/BENCHMARK usam os mesmos nomes | ⏳ F0.28 (diff aplicado; conferir no gate) |
-| 5 | Presets reconciliados (4 cascatas, PCSS, GI off, FXAA v2) | `SCHEMAS §3.2`; F0.16 §7 | tabela única | ✅ F0.22 |
-| 6 | Gate local × paridade | `BENCHMARK §4.3.1/§4.3.2`; `VALIDACAO` | [O]/[P] separados | ⏳ F0.28 (diff aplicado; conferir no gate) |
-| 7 | Escopo terreno/vegetação/água | `DECISOES-F0 D-ESCOPO-TERRENO` | PLANO/CONTRATO/VALIDACAO iguais | ⏳ ratificação do dono |
-| 8 | Protocolo de benchmark válido | `BENCHMARK §3.1`; `SCHEMAS §6` | validador 1.2 aceita o exemplo | ✅ F0.28 |
-| 9 | Cor/GBuffer decididos | `SPEC-COLOR-MANAGEMENT §7`; `CONTRATO §2.4` | um caminho só | ✅ F0.22 |
-| 10 | Determinismo do still | `SCHEMAS §4` | 3× → 1 hash | ✅ F0.22 (teste na F4) |
-| 11 | Backlog de decisões consolidado | `DECISOES-F0.md` | nenhuma decisão de gate sem dono | ✅ F0.22 |
-| 12 | Governança criada | `TRACEABILITY/DESVIOS/CHECKLIST` | links válidos | ✅ F0.22 |
-| 13 | `budgets.json` como fonte única | `schemas/budgets.json` | BENCHMARK §5.1/§5.4 com os mesmos números | ⏳ F0.28/F0.23 (reconciliar `uiCompositionSubmit`) |
-| 14 | Schemas de `case.json` + fixtures | `schemas/case.schema.json`; `fixtures/` | exemplo válido | ✅ F0.22 |
-| 15 | Script de CI de contratos | `CHECKLIST §4`; `CI.md` | roda schemas + fixtures | ⏳ **F0.23 (entregue parcial: script + fixtures; falta `CI.md`/npm)** |
-| 16 | Aprovação formal do dono | `DECISOES-F0 §5` | registro no gate | ⏳ gate F0 |
+| # | Item | Fonte normativa | Verificação | Teste (F0.38) | Estado |
+|---:|---|---|---|---|---|
+| 1 | Hierarquia de specs declarada (atmosfera/presets/cor/codec) | `SCHEMAS §0`; notas de topo | grep “NORMATIVO/HISTÓRICO” nas specs | — (grep/revisão; C01/C23) | ✅ F0.22 |
+| 2 | Request/response de job congelados | `SCHEMAS §2`; `schemas/job-*.json` | fixtures decodificam em TS e Rust | T-V1-006, T-V1-007 · G-02, G-03 | ✅ F0.22 (teste na F1) |
+| 3 | `RenderSettings` canônico | `SCHEMAS §1`; `fixtures/settings.default.json` | schema válido; `settingsHash` estável | T-V1-007, T-V1-009 · G-02 | ✅ F0.22 |
+| 4 | Taxonomia de qualidade (5 valores) | `SCHEMAS §3` | UI/PROTOCOLO/FLUXO/BENCHMARK usam os mesmos nomes | T-V1-006, T-V1-026, T-V1-050 · G-12 | ⏳ F0.28 (diff aplicado; conferir no gate) |
+| 5 | Presets reconciliados (4 cascatas, PCSS, GI off, FXAA v2) | `SCHEMAS §3.2`; F0.16 §7 | tabela única | T-V1-026 | ✅ F0.22 |
+| 6 | Gate local × paridade | `BENCHMARK §4.3.1/§4.3.2`; `VALIDACAO` | [O]/[P] separados | — (revisão); T-V1-058…060 [P] | ⏳ F0.28 (diff aplicado; conferir no gate) |
+| 7 | Escopo terreno/vegetação/água | `DECISOES-F0 D-ESCOPO-TERRENO` | PLANO/CONTRATO/VALIDACAO iguais | T-V1-038, T-V1-039 · G-10 | ⏳ ratificação do dono |
+| 8 | Protocolo de benchmark válido | `BENCHMARK §3.1`; `SCHEMAS §6` | validador 1.2 aceita o exemplo | T-V1-006 · G-03 | ✅ F0.28 |
+| 9 | Cor/GBuffer decididos | `SPEC-COLOR-MANAGEMENT §7`; `CONTRATO §2.4` | um caminho só | T-V1-024, T-V1-029, T-V1-031, T-V1-032 · G-06, G-07 | ✅ F0.22 |
+| 10 | Determinismo do still | `SCHEMAS §4` | 3× → 1 hash | T-V1-011, T-V1-012, T-V1-013 | ✅ F0.22 (teste na F4) |
+| 11 | Backlog de decisões consolidado | `DECISOES-F0.md` | nenhuma decisão de gate sem dono | — (revisão do backlog) | ✅ F0.22 |
+| 12 | Governança criada | `TRACEABILITY/DESVIOS/CHECKLIST` | links válidos | — (links/IDs; L-11) | ✅ F0.22 |
+| 13 | `budgets.json` como fonte única | `schemas/budgets.json` | BENCHMARK §5.1/§5.4 com os mesmos números | T-V1-048 (consumo); reconciliação — | ⏳ F0.28/F0.23 (reconciliar `uiCompositionSubmit`) |
+| 14 | Schemas de `case.json` + fixtures | `schemas/case.schema.json`; `fixtures/` | exemplo válido | T-V1-006 · G-03 | ✅ F0.22 |
+| 15 | Script de CI de contratos | `CHECKLIST §4`; `CI.md` | roda schemas + fixtures | — (L-11; F0.23) | ⏳ **F0.23 (entregue parcial: script + fixtures; falta `CI.md`/npm)** |
+| 16 | Aprovação formal do dono | `DECISOES-F0 §5` | registro no gate | — (registro no gate) | ⏳ gate F0 |
 
 > O gate F0 **não fecha** com os itens 7, 15 e 16 pendentes. O item 15 é a F0.23; o 7 e o 16 são do dono.
 

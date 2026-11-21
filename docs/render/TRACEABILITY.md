@@ -125,7 +125,7 @@ linha abaixo tem dono e fase, e segue a regra “sem teste não fecha” do `CHE
 
 ### 6.1 Testes da matriz sem linha `Cxx`
 
-Trinta testes nascem de `FEATURES`, `FLUXO`, `BENCHMARK` ou de spec direta, e não de uma contradição Cxx. **Nenhum
+Trinta e um testes nascem de `FEATURES`, `FLUXO`, `BENCHMARK` ou de spec direta, e não de uma contradição Cxx. **Nenhum
 é órfão de projeto** (todos citam spec na matriz); são órfãos apenas desta tabela. Não foram inventadas linhas Cxx
 para absorvê-los.
 
@@ -159,7 +159,7 @@ fase; nenhuma fecha gate por omissão.
 | Lacunas `L-*` | 14 | 14 (`L-01…L-14`, §6 da matriz) | ✅ |
 | Linhas Cxx com teste | — | 21 de 26 | informativo |
 | Linhas do Top 10 com teste | — | 8 de 10 | informativo |
-| Testes sem linha Cxx | — | 30 (ancorados na §6.1) | informativo |
+| Testes sem linha Cxx | — | 31 (ancorados na §6.1) | informativo |
 | Testes sem nenhuma âncora | 0 | 0 | ✅ |
 
 > A matriz **não** foi editada pela F0.38; os números acima são a leitura do snapshot da F0.33.
