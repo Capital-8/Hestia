@@ -1,6 +1,6 @@
 # Auditoria mecânica de citações `Arquivo.ext:linha` — F0.40
 
-> **Data:** 2026-11-21 11:25:23 · **Docs varridos:** `docs/render/**/*.md` (45 arquivos) · **Dump:** `enscape-artifacts/shaders/` (430 arquivos) e `enscape-artifacts/strings/` (2) · **Total de citações:** 3759
+> **Data:** 2026-11-21 11:30:50 · **Docs varridos:** `docs/render/**/*.md` (46 arquivos) · **Dump:** `enscape-artifacts/shaders/` (430 arquivos) e `enscape-artifacts/strings/` (2) · **Total de citações:** 3776
 >
 > Varredura 100 % mecânica (script ad hoc fora do repo; nenhum documento foi alterado; nenhuma dependência adicionada). Verificação de existência/faixa — **sem** julgamento semântico, exceto onde indicado (convenção de numeração, §8).
 
@@ -10,7 +10,7 @@
 
 | Padrão | Exemplo | Qtde |
 |---|---|---|
-| `Nome.ext:linha[-linha2]` (com listas `N,N`) | `FogUpsample.glsl:2249–2252` | 1984 |
+| `Nome.ext:linha[-linha2]` (com listas `N,N`) | `FogUpsample.glsl:2249–2252` | 2001 |
 | `` `Nome.ext` linha N `` / `` `Nome` linha N `` | `` `Fog.glsl` linha 2 `` | 2 |
 | `` `NOME:linha` `` (documento/shader **sem extensão**; sigla resolvida por igualdade ou prefixo único, p. ex. `SPEC-POST` → `SPEC-POST-AA-LENTE.md`) | `` `UI:6` ``, `` `FLUXO §5.2:427` ``, `` `ToneMapping:1291` `` | 137 |
 | `` `:linha` `` (shorthand: herda a última citação nomeada anterior no mesmo documento) | `` `:2341` `` | 1472 |
@@ -32,8 +32,8 @@ Regras de verificação:
 
 | Métrica | Valor |
 |---|---|
-| **Citações encontradas** | **3759** |
-| — `full` | 1984 |
+| **Citações encontradas** | **3776** |
+| — `full` | 2001 |
 | — `docnoext` | 137 |
 | — `short` | 1472 |
 | — `stringsnoext` | 140 |
@@ -45,13 +45,13 @@ Regras de verificação:
 | Arquivos shader **inexistentes** | 0 |
 | Arquivos do dump **nunca citados** | 261 |
 | Citações com **arquivo de shader nomeado** | 1383 (em faixa física: 1374; só na lógica: 8 + 1 shorthand resolvido pela regra da mesma linha; fora de faixa: 1) |
-| Citações **verificadas** (OK + lógicas + fora de faixa = alvo conferido) | **3493** (92,9 %) |
-| — `OK` (arquivo existe e linha em faixa) | 2783 |
+| Citações **verificadas** (OK + lógicas + fora de faixa = alvo conferido) | **3510** (93,0 %) |
+| — `OK` (arquivo existe e linha em faixa) | 2800 |
 | — `OK_LOGICO` (só na numeração lógica `#line`) | 9 |
 | — `OK_STRINGS` (em faixa no dump de strings atual) | 5 |
 | — `FORA_FAIXA` (arquivo existe, linha fora) | 190 |
 | — `FORA_FAIXA_STRINGS` (fora do dump atual de strings) | 506 |
-| Citações **ambíguas** (alvo não determinável) | 160 (4,3 %) |
+| Citações **ambíguas** (alvo não determinável) | 160 (4,2 %) |
 | Citações para **arquivo inexistente** | 106 (2,8 %) |
 
 Por família de alvo:
@@ -59,9 +59,9 @@ Por família de alvo:
 | Família | Total | OK | Lógico | Fora de faixa | Inexistente | Ambígua |
 |---|---|---|---|---|---|---|
 | shader | 2276 | 2139 | 9 | 1 | 0 | 127 |
-| md | 428 | 411 | 0 | 0 | 0 | 17 |
+| md | 431 | 414 | 0 | 0 | 0 | 17 |
 | strings | 889 | 196 | 0 | 693 | 0 | 0 |
-| repo | 51 | 42 | 0 | 2 | 0 | 7 |
+| repo | 65 | 56 | 0 | 2 | 0 | 7 |
 | js | 5 | 0 | 0 | 0 | 5 | 0 |
 | json | 3 | 0 | 0 | 0 | 3 | 0 |
 | xml | 66 | 0 | 0 | 0 | 66 | 0 |
@@ -1102,11 +1102,11 @@ Ou seja: a extração usada nas specs tinha **≈270 mil linhas**; a atual tem 9
 
 ## 9. Conclusão
 
-- **3759 citações** varridas em 45 documentos; **169** arquivos de shader distintos citados (169/430 = 39,3% do dump); **261 nunca citados**.
+- **3776 citações** varridas em 46 documentos; **169** arquivos de shader distintos citados (169/430 = 39,3% do dump); **261 nunca citados**.
 - **Existência:** 169/169 arquivos de shader citados existem no dump (**0 inexistentes, 0 placeholders, 0 divergências de caixa**). Fora dos shaders, **106 citações** apontam para 10 arquivos ausentes (artefatos não reextraídos + exemplos do three.js).
-- **Faixa:** 2788 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 9 válidas só na numeração lógica (§8.1).
-- **Ambiguidade:** 160 citações (4,3%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
-- **Verificabilidade: 3493/3759 = 92,9% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2149/2276 = 94,4% (restantes: 127 ambíguas por contexto herdado, 0 arquivos inexistentes).
+- **Faixa:** 2805 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 9 válidas só na numeração lógica (§8.1).
+- **Ambiguidade:** 160 citações (4,2%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
+- **Verificabilidade: 3510/3776 = 93,0% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2149/2276 = 94,4% (restantes: 127 ambíguas por contexto herdado, 0 arquivos inexistentes).
 - Não há erros de extração nos specs para shader: a varredura mecânica de existência **passa em 100%**; os problemas restantes são de **convenção de numeração** (§8.1/§8.3) e de **autossuficiência das citações shorthand** (§8.4).
 
 ---
