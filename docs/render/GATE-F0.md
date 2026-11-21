@@ -451,27 +451,27 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 ### 5.2 Ratificar o escopo de terreno
 
 - [x] **`D-ESCOPO-TERRENO` = A** — v1 = terreno apenas; grama/água = v2/F6 (recomendado). *(ratificado em 2026-11-21)*
-- [ ] `D-ESCOPO-TERRENO` = B — incluir grama/água na v1. **Exige**, antes de código: campos no contrato, fase/portão
+- [x] `D-ESCOPO-TERRENO` = B — incluir grama/água na v1. **Exige**, antes de código: campos no contrato, fase/portão
       próprios e caso de benchmark (`DECISOES-F0 §1.1`; §3.3 deste dossiê).
 
 ### 5.3 Ratificar as 9 decisões de `Project.render`
 
-- [ ] `D-R-BLOCO` = **A** (bloco opcional composto pelo `SCHEMAS §1.2`).
-- [ ] `D-R-SCHEMA-BUMP` = **A** (manter 30) · ou B (30 → 31) se o gate exigir recusa explícita.
-- [ ] `D-R-OUTPUT` = **B** (`basenamePattern?` aditivo) · fallback A se o `SCHEMAS` for congelado.
-- [ ] `D-R-HDRI-HASH` = **A** (`atmosphere.sky.skybox.hash?`).
-- [ ] `D-R-OVERRIDE` = **A** (`CONTRATO §3.10`, quatro campos, um tipo).
-- [ ] `D-R-VALIDACAO` = **A** (leitura tolerante + fio estrito).
-- [ ] `D-R-IFC` = **A** (`RenderJSON` opcional, sem `output.dir`).
-- [ ] `D-R-SEED` = **A** (graus, mesmo sentido, sem +180°; ausente = 0).
-- [ ] `D-R-PRESETS` = **A** (sem campo `presets` na v1; remover o reservado de `FLUXO`/`SCHEMAS`).
+- [x] `D-R-BLOCO` = **A** (bloco opcional composto pelo `SCHEMAS §1.2`).
+- [x] `D-R-SCHEMA-BUMP` = **A** (manter 30) · ou B (30 → 31) se o gate exigir recusa explícita.
+- [x] `D-R-OUTPUT` = **B** (`basenamePattern?` aditivo) · fallback A se o `SCHEMAS` for congelado.
+- [x] `D-R-HDRI-HASH` = **A** (`atmosphere.sky.skybox.hash?`).
+- [x] `D-R-OVERRIDE` = **A** (`CONTRATO §3.10`, quatro campos, um tipo).
+- [x] `D-R-VALIDACAO` = **A** (leitura tolerante + fio estrito).
+- [x] `D-R-IFC` = **A** (`RenderJSON` opcional, sem `output.dir`).
+- [x] `D-R-SEED` = **A** (graus, mesmo sentido, sem +180°; ausente = 0).
+- [x] `D-R-PRESETS` = **A** (sem campo `presets` na v1; remover o reservado de `FLUXO`/`SCHEMAS`).
 
 ### 5.4 Ratificar as 3 decisões técnicas da F1
 
-- [ ] `D-WEB-BUDGETS` = **B** (régua própria, normalizada por pixels; texto literal em `DECISOES-F0 §7.2`).
-- [ ] `D-TEXTURA-WEB` = **A na v1** (RGBA8 + mips; KTX2/OPFS = v2.1, com gatilho medido).
-- [ ] `D-SHM-IPC` = **A** (SHM só prévia, com regra medida de manter/reverter).
-- [ ] Aceitar o texto de `DECISOES-TECNICAS-F1 §4.2`: a ratificação **não** autoriza mudar a régua desktop, prometer
+- [x] `D-WEB-BUDGETS` = **B** (régua própria, normalizada por pixels; texto literal em `DECISOES-F0 §7.2`).
+- [x] `D-TEXTURA-WEB` = **A na v1** (RGBA8 + mips; KTX2/OPFS = v2.1, com gatilho medido).
+- [x] `D-SHM-IPC` = **A** (SHM só prévia, com regra medida de manter/reverter).
+- [x] Aceitar o texto de `DECISOES-TECNICAS-F1 §4.2`: a ratificação **não** autoriza mudar a régua desktop, prometer
       60 fps no web, trocar WebGPU por WebGL2/CPU, aceitar `image/ktx2` na v1, criar OPFS na v1, levar cena/still
       pelo SHM, mudar mensagens do protocolo 1.2 ou abrir segmento fora do padrão.
 
