@@ -113,7 +113,7 @@ física, sombras PCSS e paridade com o Enscape. Esses números **não** entram n
 11. CI com contratos, fronteiras, Rust (fmt/clippy/test), wasm check, TS (typecheck/lint/vitest/build) e o check
     `--strict`.
 
-**Fica explicitamente para a F2 (não “sobra” da F1):**
+**Fica explicitamente para depois da F1 (F2/F3/F4 — não “sobra” da F1):**
 
 | Item | Fase | Por quê |
 |---|---|---|
@@ -885,7 +885,8 @@ O consolidado da F1 é a soma dos blocos + tabela de placeholders + tabela de de
 4. HUD mostra modo, 1920×1080, fps real e backend (`nativo`); status mostra “Render ao vivo”.
 5. Órbita com mouse; voo com `WASD/QE/Shift`; `W` não cria parede; `F` enquadra; `Home` repõe.
 6. Câmera do render não altera a vista 3D nem marca o projeto como alterado.
-7. Painel: mudar qualidade de prévia/escala e resolução de saída; aplicar em ≤300 ms; um slider = um undo.
+7. Painel: mudar qualidade de prévia/escala (aplica ao vivo em ≤300 ms; um slider = um undo) e resolução de saída
+   (atualiza o rascunho do job; não re-renderiza a prévia).
 8. Abrir as seções de Atmosfera/Sombras/Terreno: desabilitadas com motivo e fase; nenhum campo “fantasma”.
 9. **Capturar imagem** (1920×1080, samples 32): progresso por fase ≤10 Hz; `done`; abrir o PNG e mostrar
    resolução exata, sem HUD, sem overlay; conferir hash no `done`.
