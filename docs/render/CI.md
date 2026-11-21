@@ -52,14 +52,15 @@ Notas:
 | `cargo test` | PASSA | 8 testes |
 | `npm run typecheck` | PASSA | local precisa de `NODE_OPTIONS=--max-old-space-size=8192`; sem isso o `tsc` estoura o heap desta máquina |
 | `npm run lint` | **REPROVA** | eslint + `check-boundaries` + `check-parity` + `check-props-density` passam; reprova em `scripts/check-units.mjs`: `apps/web/src/ui/render/LiveRenderOverlay.tsx` tem 1 formatação solta (base 0). Arquivo **não tocado** pela F0.23 (`git diff` vazio nele) — dívida pré-existente |
-| `npx vitest run` | PASSA | ver `§1.1a` |
-| `npm run build` | PASSA | ver `§1.1a` |
+| `npx vitest run` | **REPROVA (local)** | 16.902 testes: 20–24 arquivos reprovando (números variam entre execuções) em áreas alheias à F0.23 — `packages/engine` (junções/fuzz), `packages/render` (plano/3D), `ifc-export`, escadas, atalhos, prévias de aberturas. `tests/contratoLixo.test.ts` reprova por `spawnSync git ENOENT` (o `git` desta máquina está fora do PATH; em CI existe). **Nenhum teste referencia** `tests/render/*`, `docs/render/*` ou o script |
+| `npm run build` | ver `§1.1a` | `vite build` sem `NODE_OPTIONS` aborta (heap); com heap ampliado na §1.1a |
 | `check-render-contracts` (relatório) | PASSA — exit 0 | 0 erro, 1 aviso isento, 6 pendentes, 7 ok |
 | `check-render-contracts --strict` | PASSA — exit 0 | mesma saída; política em §3 |
 
-> Os vermelhos (`fmt`, `clippy`, `check-units`) são **dívida pré-existente ao F0.23** e ficam registrados
-> aqui para o dono decidir no gate: ou o gate F0 manda formatar/limpar (fora do escopo desta task, que não
-> toca código de produção), ou ele é assinado com ressalva escrita. Este documento não os esconde.
+> Os vermelhos (`fmt`, `clippy`, `check-units`, `vitest`, `build` sem heap) são **dívida/ambiente
+> pré-existentes ao F0.23** e ficam registrados aqui para o dono decidir no gate: ou o gate F0 manda
+> formatar/limpar (fora do escopo desta task, que não toca código de produção), ou ele é assinado com
+> ressalva escrita. Este documento não os esconde.
 
 <a id="sec-1-1a"></a>
 

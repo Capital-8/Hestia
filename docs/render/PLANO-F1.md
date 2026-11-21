@@ -503,14 +503,19 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 - **Frente:** D · **Dono sugerido:** UI (DS-F).
 - **Escopo:** store próprio da sessão (`FLUXO §3.1/§3.2`), fora de `UiState` e de `DialogKind`, com as transições
   de `§3.3`: `idle/preparing/preview/rendering-still/paused/done/error`, pausas por `user/hidden/inactive/gallery`,
-  câmera da sessão (não do projeto), modo `orbit`/`fly`, `sceneRevision`, `pendingDeltas` e `job`. Entrada de
-  órbita/voo com posse de teclado (`UI §6.3/§6.4`); `W` não cria parede nem dispara atalho do editor; `F`/`Home`.
-- **Arquivos previstos:** `apps/web/src/render/session/{store.ts,machine.ts,types.ts}`;
+  câmera da sessão (não do projeto), modo `orbit`/`fly`, `sceneRevision`, `pendingDeltas` e `job`. Ações
+  `startStill`/`cancelStill` montam `render.still.request` com os pins (cena/câmera/settings/output), tratam
+  `accepted`/`progress` (≤10 Hz, monotônico)/`done`/`error`, timeout e corrida done×cancel. `start` sobe o backend
+  via supervisor, faz o hello/welcome, envia snapshot/settings/câmera e espera o primeiro frame; `close` faz `bye`
+  e encerra. Entrada de órbita/voo com posse de teclado (`UI §6.3/§6.4`); `W` não cria parede nem dispara atalho
+  do editor; `F`/`Home`.
+- **Arquivos previstos:** `apps/web/src/render/session/{store.ts,machine.ts,types.ts,job.ts,boot.ts}`;
   `apps/web/src/render/camera/{orbit.ts,fly.ts,input.ts}`;
   `apps/web/src/render/session/*.test.ts`; `apps/web/src/render/camera/*.test.ts`.
-- **Depende de:** F1.8.
-- **Testes que fecha:** `T-V1-037` (órbita/voo, sem sujar projeto nem câmera 3D); `E1`, `E2`, `E3` na parte de
-  estados/pausa; `T-V1-008` na parte de `rendering-still`/`done`.
+- **Depende de:** F1.5 (tipos do request), F1.8 (transporte/supervisor).
+- **Testes que fecha:** `T-V1-037` (órbita/voo, sem sujar projeto nem câmera 3D); `T-V1-008` (job/pins/
+  cancelamento no host); `T-V1-010` na parte “não envia pixel” do request; `E1`, `E2`, `E3` na parte de
+  estados/pausa.
 - **Risco:** store da sessão entrar em `UiState` e re-renderizar React por frame; câmera vazar para o projeto;
   atalhos presos; pausa automática não retomar; duas sessões por aba.
 - **Aceite:** transições da §3.3 cobertas por teste; câmera não altera a vista 3D nem marca o projeto; pausa
