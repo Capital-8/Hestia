@@ -1,6 +1,6 @@
 # Auditoria mecânica de citações `Arquivo.ext:linha` — F0.40
 
-> **Data:** 2026-11-21 11:12:51 · **Docs varridos:** `docs/render/**/*.md` (45 arquivos) · **Dump:** `enscape-artifacts/shaders/` (430 arquivos) e `enscape-artifacts/strings/` (2) · **Total de citações:** 3746
+> **Data:** 2026-11-21 11:25:23 · **Docs varridos:** `docs/render/**/*.md` (45 arquivos) · **Dump:** `enscape-artifacts/shaders/` (430 arquivos) e `enscape-artifacts/strings/` (2) · **Total de citações:** 3759
 >
 > Varredura 100 % mecânica (script ad hoc fora do repo; nenhum documento foi alterado; nenhuma dependência adicionada). Verificação de existência/faixa — **sem** julgamento semântico, exceto onde indicado (convenção de numeração, §8).
 
@@ -10,7 +10,7 @@
 
 | Padrão | Exemplo | Qtde |
 |---|---|---|
-| `Nome.ext:linha[-linha2]` (com listas `N,N`) | `FogUpsample.glsl:2249–2252` | 1971 |
+| `Nome.ext:linha[-linha2]` (com listas `N,N`) | `FogUpsample.glsl:2249–2252` | 1984 |
 | `` `Nome.ext` linha N `` / `` `Nome` linha N `` | `` `Fog.glsl` linha 2 `` | 2 |
 | `` `NOME:linha` `` (documento/shader **sem extensão**; sigla resolvida por igualdade ou prefixo único, p. ex. `SPEC-POST` → `SPEC-POST-AA-LENTE.md`) | `` `UI:6` ``, `` `FLUXO §5.2:427` ``, `` `ToneMapping:1291` `` | 137 |
 | `` `:linha` `` (shorthand: herda a última citação nomeada anterior no mesmo documento) | `` `:2341` `` | 1472 |
@@ -32,8 +32,8 @@ Regras de verificação:
 
 | Métrica | Valor |
 |---|---|
-| **Citações encontradas** | **3746** |
-| — `full` | 1971 |
+| **Citações encontradas** | **3759** |
+| — `full` | 1984 |
 | — `docnoext` | 137 |
 | — `short` | 1472 |
 | — `stringsnoext` | 140 |
@@ -44,33 +44,33 @@ Regras de verificação:
 | Arquivos shader **existentes** | 169 (100 % — 0 inexistentes, 0 placeholder) |
 | Arquivos shader **inexistentes** | 0 |
 | Arquivos do dump **nunca citados** | 261 |
-| Citações com **arquivo de shader nomeado** | 1375 (em faixa física: 1366; só na lógica: 8; fora de faixa: 1) |
-| Citações **verificadas** (OK + lógicas + fora de faixa = alvo conferido) | **3482** (93,0 %) |
-| — `OK` (arquivo existe e linha em faixa) | 2773 |
-| — `OK_LOGICO` (só na numeração lógica `#line`) | 8 |
+| Citações com **arquivo de shader nomeado** | 1383 (em faixa física: 1374; só na lógica: 8; fora de faixa: 1) |
+| Citações **verificadas** (OK + lógicas + fora de faixa = alvo conferido) | **3493** (92,9 %) |
+| — `OK` (arquivo existe e linha em faixa) | 2783 |
+| — `OK_LOGICO` (só na numeração lógica `#line`) | 9 |
 | — `OK_STRINGS` (em faixa no dump de strings atual) | 5 |
 | — `FORA_FAIXA` (arquivo existe, linha fora) | 190 |
 | — `FORA_FAIXA_STRINGS` (fora do dump atual de strings) | 506 |
-| Citações **ambíguas** (alvo não determinável) | 163 (4,4 %) |
-| Citações para **arquivo inexistente** | 101 (2,7 %) |
+| Citações **ambíguas** (alvo não determinável) | 160 (4,3 %) |
+| Citações para **arquivo inexistente** | 106 (2,8 %) |
 
 Por família de alvo:
 
 | Família | Total | OK | Lógico | Fora de faixa | Inexistente | Ambígua |
 |---|---|---|---|---|---|---|
-| shader | 2266 | 2129 | 8 | 1 | 0 | 128 |
-| md | 430 | 411 | 0 | 0 | 0 | 19 |
+| shader | 2276 | 2139 | 9 | 1 | 0 | 127 |
+| md | 428 | 411 | 0 | 0 | 0 | 17 |
 | strings | 889 | 196 | 0 | 693 | 0 | 0 |
 | repo | 51 | 42 | 0 | 2 | 0 | 7 |
 | js | 5 | 0 | 0 | 0 | 5 | 0 |
 | json | 3 | 0 | 0 | 0 | 3 | 0 |
-| xml | 61 | 0 | 0 | 0 | 61 | 0 |
+| xml | 66 | 0 | 0 | 0 | 66 | 0 |
 | txt | 32 | 0 | 0 | 0 | 32 | 0 |
 | indeterminada (sem contexto) | 9 | 0 | 0 | 0 | 0 | 9 |
 
 ## 3. Problemas — citações com arquivo de shader nomeado (escopo principal)
 
-9 de 1375 citações nomeadas de shader não conferem na numeração **física** do dump atual:
+9 de 1383 citações nomeadas de shader não conferem na numeração **física** do dump atual:
 
 | Documento:citação | Arquivo citado | Total físico | Motivo |
 |---|---|---|---|
@@ -88,7 +88,7 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 
 ## 4. Citações ambíguas (alvo não determinável)
 
-**163** citações — shorthand/prosa cujo arquivo-alvo não pode ser resolvido mecanicamente. Causas observadas:
+**160** citações — shorthand/prosa cujo arquivo-alvo não pode ser resolvido mecanicamente. Causas observadas:
 
 1. **Contexto herdado excedido** (a linha citada é maior que o arquivo da última citação nomeada anterior): o arquivo real costuma estar em **outra coluna/linha da tabela** — a herança falha. É o caso dos shorthands de tabela (ex.: `:929` logo após `SkyCache_Interface.glsl:…`, quando a linha pertence a outro shader da mesma tabela; `:5790` após `SPEC-CPU-MAPPINGS.md`, quando é `Gi.glsl:5790`). A regra "arquivo nomeado na mesma linha" confirma só quando a linha cabe no arquivo mencionado (senão cairia em alvo errado).
 2. **Sem nenhuma citação nomeada anterior** no documento: 9 ocorrências — 6 são **prosa que não é citação de arquivo** (linhas da HUD em `UI.md`, «Linha 1/2/3») e 3 são shorthand isolado em `SPEC-TERRENO-VEGETACAO-AGUA.md:32` (o arquivo do G-buffer só aparece depois, com número).
@@ -101,15 +101,15 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2-COMPLEMENTO.md` | 20 |
 | `docs/render/enscape-like/SPEC-ILUMINACAO-ARTIFICIAL.md` | 19 |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md` | 16 |
-| `docs/render/enscape-like/AUDITORIA-SHADERS.md` | 13 |
-| `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md` | 12 |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md` | 11 |
+| `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md` | 11 |
 | `docs/render/enscape-like/SPEC-TERRENO-VEGETACAO-AGUA.md` | 9 |
 | `docs/render/UI.md` | 6 |
 | `docs/render/AUDITORIA-F0.28.md` | 3 |
 | `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` | 2 |
 | `docs/render/enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` | 1 |
 
-<details><summary>Lista completa (163)</summary>
+<details><summary>Lista completa (160)</summary>
 
 | Documento:citação | Número | Contexto herdado (total) | Trecho |
 |---|---|---|---|
@@ -122,8 +122,6 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 | `docs/render/UI.md:245` | `2–3` | `—` (None) | - Em repouso por 6 s, as linhas 2–3 somem e fica só a linha 1; qualquer movimento/tecla volta. Preferência "se |
 | `docs/render/UI.md:245` | `1` | `—` (None) | - Em repouso por 6 s, as linhas 2–3 somem e fica só a linha 1; qualquer movimento/tecla volta. Preferência "se |
 | `docs/render/UI.md:248` | `1` | `—` (None) | - Em modo Voo, um pequeno indicador de velocidade (m/s) aparece na linha 1. |
-| `docs/render/enscape-like/AUDITORIA-SHADERS.md:170` | `885` | `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` (494) | \| Taps PCSS 8 (HQ) / 4 (default) em `SunShadow.glsl:885/897` \| `SPEC-QUALIDADE-PRESETS:33,437` \| `:885` = 8 |
-| `docs/render/enscape-like/AUDITORIA-SHADERS.md:170` | `897` | `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` (494) | \| Taps PCSS 8 (HQ) / 4 (default) em `SunShadow.glsl:885/897` \| `SPEC-QUALIDADE-PRESETS:33,437` \| `:885` = 8 |
 | `docs/render/enscape-like/AUDITORIA-SHADERS.md:172` | `5790` | `docs/render/enscape-like/SPEC-CPU-MAPPINGS.md` (492) | \| `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) \| `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` \ |
 | `docs/render/enscape-like/AUDITORIA-SHADERS.md:172` | `5793` | `docs/render/enscape-like/SPEC-CPU-MAPPINGS.md` (492) | \| `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) \| `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` \ |
 | `docs/render/enscape-like/AUDITORIA-SHADERS.md:172` | `5804` | `docs/render/enscape-like/SPEC-CPU-MAPPINGS.md` (492) | \| `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) \| `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` \ |
@@ -211,7 +209,6 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:215` | `605–619` | `INVENTARIO.md` (589) | \| Meia-res / checkerboard \| `HALF_RES`, `DENOISER == DENOISER_*_CHECKER_BOARD` \| `samplePos` remapeado (`:6 |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:238` | `495–514` | `GiIndirect.glsl` (123) | 6. empacota o resultado para o denoiser conforme `DENOISER_TYPE` (`:495–514`): RELAX recebe |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:298` | `3346–3351` | `ReSTIRLightCommon.inl` (102) | dump `:3346–3351`). |
-| `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:326` | `131–133` | `PathTrace.inl` (116) | em `PathTrace.inl:42` (terceiro `out` do shade) e é somado em `:131–133`. |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:497` | `215–220` | `TemporalUpscaleCommon.glsl` (42) | \| Histórico \| Catmull-Rom (`CATMULL_HISTORY 1`) ou bilinear \| `:38–41`, `:215–220` \| |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:498` | `178–186` | `TemporalUpscaleCommon.glsl` (42) | \| Reprojeção \| por `VelocityTex` se disponível, senão por matriz + profundidade máxima do 3×3 \| `:178–186`, |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:498` | `154–173` | `TemporalUpscaleCommon.glsl` (42) | \| Reprojeção \| por `VelocityTex` se disponível, senão por matriz + profundidade máxima do 3×3 \| `:178–186`, |
@@ -990,11 +987,11 @@ Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` =
 
 ## 6. Arquivos citados que não existem
 
-**101 citações** para **10 arquivos** inexistentes (nenhum deles é shader — todos os 165 arquivos de shader citados existem):
+**106 citações** para **10 arquivos** inexistentes (nenhum deles é shader — todos os 165 arquivos de shader citados existem):
 
 | Arquivo citado | Citações | Provável causa |
 |---|---|---|
-| `install.xml` | 45 | artefato da extração original (ver `ARTEFATOS-EXTRACAO.md`); **não reextraído** — o dump atual só tem `shaders/`, `strings/`, `solid_full.bin`, `MANIFEST.md` |
+| `install.xml` | 50 | artefato da extração original (ver `ARTEFATOS-EXTRACAO.md`); **não reextraído** — o dump atual só tem `shaders/`, `strings/`, `solid_full.bin`, `MANIFEST.md` |
 | `settings-u16.txt` | 29 | extração anterior em UTF-16; não reextraída (só `settings-ascii.txt`) |
 | `sunGlare.xml` | 15 | artefato XML da extração original, não reextraído |
 | `TextureSets.json` | 3 | arquivo de exemplo do three.js (não faz parte do repo) |
@@ -1098,17 +1095,17 @@ Ou seja: a extração usada nas specs tinha **≈270 mil linhas**; a atual tem 9
 
 ### 8.4 Shorthand em tabelas — arquivo do alvo em outra coluna
 
-154 das 163 ambíguas herdaram um arquivo que **não** é o alvo (a linha citada o excede). Em tabelas `| arquivo | … | :linha |` a herança funciona; quando o arquivo só aparece na primeira linha de um bloco, falha.
+151 das 160 ambíguas herdaram um arquivo que **não** é o alvo (a linha citada o excede). Em tabelas `| arquivo | … | :linha |` a herança funciona; quando o arquivo só aparece na primeira linha de um bloco, falha.
 
 **Correção sugerida:** (a) repetir o `Nome.ext:` em cada citação de tabela (custa ~30 caracteres) — torna a citação auto-contida e auditável mecanicamente; ou (b) padronizar no `PROTOCOLO` que toda citação shorthand deve ser precedida, na mesma linha, pelo `Nome.ext` do alvo. As 137 citações `` `NOME:linha` `` sem extensão já resolvidas mostram que a convenção `sigla` + `:` funciona quando o prefixo é único — vale explicitá-la também no `PROTOCOLO` (e evitar siglas ambíguas, p. ex. `PLANO` hoje bate em `PLANO-EXECUCAO.md` e `PLANO-F1.md`).
 
 ## 9. Conclusão
 
-- **3746 citações** varridas em 45 documentos; **169** arquivos de shader distintos citados (169/430 = 39,3% do dump); **261 nunca citados**.
-- **Existência:** 165/165 arquivos de shader citados existem no dump (**0 inexistentes, 0 placeholders, 0 divergências de caixa**). Fora dos shaders, **101 citações** apontam para 10 arquivos ausentes (artefatos não reextraídos + exemplos do three.js).
-- **Faixa:** 2778 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 8 válidas só na numeração lógica (§8.1).
-- **Ambiguidade:** 163 citações (4,4%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
-- **Verificabilidade: 3482/3746 = 93,0% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2138/2266 = 94,4% (restantes: 128 ambíguas por contexto herdado, 0 arquivos inexistentes).
+- **3759 citações** varridas em 45 documentos; **169** arquivos de shader distintos citados (169/430 = 39,3% do dump); **261 nunca citados**.
+- **Existência:** 165/165 arquivos de shader citados existem no dump (**0 inexistentes, 0 placeholders, 0 divergências de caixa**). Fora dos shaders, **106 citações** apontam para 10 arquivos ausentes (artefatos não reextraídos + exemplos do three.js).
+- **Faixa:** 2788 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 9 válidas só na numeração lógica (§8.1).
+- **Ambiguidade:** 160 citações (4,3%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
+- **Verificabilidade: 3493/3759 = 92,9% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2149/2276 = 94,4% (restantes: 127 ambíguas por contexto herdado, 0 arquivos inexistentes).
 - Não há erros de extração nos specs para shader: a varredura mecânica de existência **passa em 100%**; os problemas restantes são de **convenção de numeração** (§8.1/§8.3) e de **autossuficiência das citações shorthand** (§8.4).
 
 ---
