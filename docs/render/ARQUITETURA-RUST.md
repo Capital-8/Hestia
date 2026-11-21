@@ -437,6 +437,57 @@ Limites e regras:
   implementação web só entra na v2; no desktop seguem F5/F0.2.
 - **Falha de desempenho** não muda o alvo: a resposta é baixar qualidade/resolução no web, não remover o web.
 
+### 4.5 Orçamento web e textura web (`D-WEB-BUDGETS` = B; `D-TEXTURA-WEB` = A v1)
+
+**Orçamento próprio, medido separado, normalizado por pixels.** O web **não** herda a régua de desktop do `§8.1`;
+ele tem a sua, medida separadamente (BENCHMARK §5.1, nota web) e normalizada por pixels — porque o web controla
+pixels, uma thread e `wasm32`, não a GPU do usuário.
+
+| Item | Web v1 | Status |
+|---|---|---|
+| Canvas de prévia | **1920×1080**, DPR fixado em **1,0** | gate |
+| Escala interna | adaptativa em **[0,5; 1,0]** (`stats.previewScale`) | gate |
+| fps / frame time | **≥30 fps com escala ≥0,67**; alvo 60 a 1,0; **p95 ≤33,3 ms** na escala efetiva | gate |
+| Teto relativo | nenhum item pior que **2× o pior caso desktop** equivalente | regra |
+| TTF após sync | ≤2,0 s alvo / ≤3,0 s gate | gate |
+| Sync snapshot 1 M tri | ≤3,0 s alvo / ≤6,0 s gate (2×) | alvo |
+| Still 4K `capture` | ≤120 s alvo (2×); duro = `deadlineMs` (default 300 s) | gate |
+| Working set de GPU | ≤**256 MiB** alvo / ≤**384 MiB** gate (contadores do renderer) | gate |
+| Memória da aba | ≤300 MiB ocioso / ≤600 MiB pico | alvo |
+| Still máximo | **4096 px/lado, 32 MP**; acima = `unsupported` | gate (contratual) |
+| CPU no preview | ≤1 core (thread única) | alvo |
+
+- **Memória é autoimposta.** WebGPU não informa VRAM: o teto é verificado por `texture_bytes`, `target_bytes` e
+  `preview_bytes`, com `device.lost` como único sinal externo. Estourar o teto aciona LRU/`base_mip`; nunca
+  `device.lost` por escolha nossa.
+- **Degraus de fallback, nesta ordem:** (1) reduzir a **escala interna** 1,0 → 0,75 → 0,67 → 0,5 mantendo o canvas;
+  (2) aplicar o preset de prévia **`draft`** (SCHEMAS §3.2); (3) travar **`quality.maxFps = 30`** (campo existente);
+  (4) se ainda assim não sustentar (ou still acima de 4096/32 MP), **erro claro** (`unsupported` com detalhe).
+  **Nunca** trocar para WebGL2/CPU. Nada disso cria campo novo em `settings`; a escala efetiva e o preset efetivo
+  vão em `stats` (aditivo).
+- **Medição:** `requestAnimationFrame` + `performance.now()` no worker (5 warm-ups, 10 runs, mediana e p95);
+  `timestamp-query` só se o adaptador tiver, senão tempo de CPU do submit — nunca fingir timestamp de GPU.
+  Critérios: F1-W1…W6 (`DECISOES-TECNICAS-F1 §1.7`); adaptador web de referência é um slot nomeado, preenchido na
+  primeira medição e versionado em `tests/render/benchmark/baselines/`.
+
+**Textura web na v1 = RGBA8 + mips, sem compressão.**
+
+| Item | Regra |
+|---|---|
+| Formato | cor/emissivo `rgba8unorm-srgb`; normal/roughness/metalness/máscara `rgba8unorm`; `rgba32float` proibido como material; HDR/IBL de material fora da v1 web |
+| Entrada | **PNG/JPEG** apenas (allowlist do contrato v1); `image/ktx2`/WebP continuam **v2** |
+| Mips | gerados no upload (box), cadeia completa `floor(log2(max(w,h))) + 1`; NPOT aceito |
+| Decode | no **worker**, nunca na main thread; **≤2 uploads por frame**; o 1º frame usa o `color` do material como placeholder e não espera textura |
+| Cache | por **`texture.id + hash`** em memória: dois ids com o mesmo hash compartilham uma textura de GPU |
+| Fora da v1 | **KTX2/Basis, BC/ETC2/ASTC e cache OPFS** — nenhum é pré-requisito |
+| Limite efetivo | `min(teto do preset, 4096, maxTextureDimension2D)`, **anunciado no `hello`** (`render.texture.maxDimension` = `render.limits.maxTextureDim`) |
+| Acima do efetivo | **downscale anunciado** (uma vez por hash) + aviso na UI; registro em `stats.textures.downscaled[] = {id, hash, from, to}`; o `hash` dos bytes **não** muda. Desktop >8192 continua `asset_too_large` |
+
+- **Gatilhos de v2** (KTX2/Basis e OPFS só entram com medição registrada): (a) working set de textura > 256 MiB;
+  (b) decode/upload > 25 % do orçamento de TTF; (c) projeto de referência > 200 texturas distintas; ou (d) mobile na
+  v1. Ordem: híbrido (catálogo em KTX2) → KTX2 pleno, nunca "KTX2 direto". Critérios: F1-T1…T7
+  (`DECISOES-TECNICAS-F1 §2.7`).
+
 ---
 
 ## 5. Fronteira TypeScript/Rust
@@ -551,8 +602,10 @@ job, progresso, cancelamento, métricas e logs do backend.
 | Uso na v1 | controle, cena, fallback de prévia | prévia no desktop |
 
 **Decisão [P]:** controle e cena sempre por WebSocket; prévia no desktop por shm + IPC; prévia no web direto no
-canvas. O fallback WS para prévia existe para navegador comum e para testes, mas não é o caminho de produção.
-O F1 mede o custo real do readback+IPC e pode reverter para WS binário se o ganho não justificar a complexidade.
+canvas. O shm carrega **só** frames de prévia — câmera, settings, `scene.snapshot/delta`, jobs e logs nunca passam
+por ele (`§3.8`). O fallback WS para prévia existe para navegador comum e para testes, mas não é o caminho de
+produção. O F1 mede o custo real do readback+IPC (A×C, mesma máquina): mantém-se o shm com `p95` de entrega
+≤ 0,75 × o do WS **e** CPU do canal ≤ 0,25 core; senão reverte-se para WS binário (`§3.8`, F1-S2).
 
 ### 6.5 Formato de frame
 
@@ -665,6 +718,13 @@ caminho + hash.
 | Boot até primeiro frame | ≤ 3,0 s | ≤ 6,0 s | serviço |
 | Atmosfera (LUTs+nuvens+fog+tonemap) | ≤ 3/5/6/6 ms por preset (`draft`…`ultra`) | ≤ 10 ms; `capture` ≤ 7 ms | atmosfera + pós |
 
+**Web (WASM/WebGPU) tem régua própria**, medida separadamente e normalizada por pixels — os números acima são
+**desktop** e não se aplicam ao navegador. Resumo: canvas 1920×1080 com DPR 1,0, escala interna `[0,5; 1,0]`,
+**gate ≥30 fps com escala ≥0,67** e p95 ≤33,3 ms; alvo 60 fps a 1,0; TTF ≤2,0/3,0 s; still 4K ≤120 s (duro =
+`deadlineMs`); working set ≤256 MiB alvo / ≤384 MiB gate; aba ≤300/600 MiB; nenhum item pior que **2×** o pior
+caso desktop. Tabela completa e degraus de fallback: `§4.5`; critérios F1-W1…W6 em
+`DECISOES-TECNICAS-F1 §1.7`.
+
 ### 8.2 Instrumentação
 
 - `tracing` com spans: `render.frame`, `render.pass.gbuffer`, `render.pass.shadow`, `render.pass.sky`,
@@ -726,7 +786,7 @@ registro §5.5 em todo relatório.
 
 | # | Risco/decisão | Impacto | Encaminhamento |
 |---|---|---|---|
-| A1 | Prévia desktop via shm + IPC é complexa | alto no F1 | protótipo mínimo no início da F1; fallback WS binário |
+| A1 | Prévia desktop via shm + IPC é complexa | alto no F1 | protótipo mínimo no início da F1; fallback WS binário; regra medida de manter/reverter em `§3.8`/`§6.4` (F1-S2) |
 | A2 | Protocolo binário adiciona casos de borda | médio | fixtures + fuzz do cabeçalho; ack com timeout longo |
 | A3 | WebGPU/limites variam por navegador | alto se web for mantido | anunciar limites no `welcome`; testar Chrome/Edge/Firefox |
 | A4 | Web com limites de GPU/adaptação | médio | decisão A; limites anunciados; qualidade ajustada por adaptador; sem desktop-only |
