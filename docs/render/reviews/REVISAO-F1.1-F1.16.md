@@ -10,6 +10,8 @@
 - **Limitação:** `git` não existe no `PATH` deste ambiente. Não foi possível diffar a branch nem provar
   “nenhum arquivo de spec tocado”; isso precisa ser conferido no commit (`git status --short docs/render crates/render`
   vazio de specs). A revisão foi feita por leitura direta, execução dos gates e fixtures.
+- **Adendo:** a re-revisão de 2026-11-21 (11:45) está na **§7**; o veredito final lá atualiza a §5 para
+  **aprovado com ressalvas**.
 
 ## 1. Evidência executada
 
@@ -196,3 +198,74 @@ quatro campos do `CONTRATO §3.10`. Fixtures conferem.
   isso não cobre os defeitos de F1.16 acima (o script valida forma/fixtures, não o modelo TS).
 - A fixture `tests/render/contract/invalid/project.render.out-of-range.json` é usada apenas para leitura tolerante; ela
   **não** substitui o teste negativo de fio exigido por T-V1-057.
+
+## 7. Adendo — Re-revisão 2026-11-21 (11:45)
+
+Re-revisão feita no código, não no relatório do subagente. Snapshot 11:40–11:45; F1.3/F1.4 ainda editavam
+`render-core`/`render-service` em paralelo.
+
+### 7.1 Evidência executada agora
+
+| Verificação | Resultado |
+|---|---|
+| `node scripts/check-render-boundaries.mjs` | **8/8 regras ok**, exit 0 |
+| `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, 0 erro; `1/1 inválida(s) recusada(s) (prova de dente)` |
+| `cargo test -p render-protocol` | **58 testes**, 0 falhas (10 lib + 9 blob_header + 18 decode + 13 hello_blocks + 8 limits) |
+| `cargo clippy -p render-protocol --no-deps --all-targets -- -D warnings` | **verde** |
+| `cargo check --target wasm32 ... -p render-service --no-default-features --features web` | **verde** |
+| `vitest packages/model packages/io` | **2376 passed**, 16 skipped (213 arquivos) |
+| `vitest` render (4 arquivos) | **40 passed** |
+| `tsc -p tsconfig.json --noEmit` (4 GB heap) | **verde** |
+| `eslint` dos arquivos de F1.16 | **verde** |
+| `cargo fmt --all --check` / `cargo clippy --workspace` / `cargo test --workspace` | **vermelhos** só em F1.3/F1.4 em edição (ver §7.4) |
+
+### 7.2 Correções verificadas
+
+- **B1 — resolvido.** `crates/render/render-protocol/Cargo.toml` não tem mais `blake3`; `blob.rs:25` faz
+  `pub use render_core::blake3_hex;` e não há `blake3::hash` próprio. Fronteiras 8/8 e 58 testes do protocolo verdes.
+- **B2 — resolvido.** `RenderQualityLevel` (l.28-33) restringe `quality.atmosphere`, `quality.shadows`,
+  `shadows.quality`; `capture` ficou só em `quality.capture`. `denoiseOf` (l.626-631) força `false` + aviso, e a projeção
+  (l.926-933) grava `denoise:false`. Sonda: arquivo com `capture/denoise:true` gera 4 `render-field-invalid`, projeta
+  `high/high/high`, `capture`, `denoise:false`; comando `setRender` recusa (`renderCommands.test.ts:66-69`); o settings
+  projetado valida contra o schema real (`schemaErrors(settings) === []`).
+- **A1 — resolvido.** `normalizeAtmosphere` usa `seedAtmosphere(p, host)` (l.361-369/554). Sonda com `render` só de
+  `output` ou só de `quality`: `date=2026-03-21`, `timeZone=-3`, `trueNorthOffset=90` (host fixo + norte π/2).
+- **M1 — resolvido, com ressalva.** `isRelativeSkyboxPath` (l.452-463) recusa absoluto, drive, `..` e extensão fora de
+  `.hdr/.exr/.ktx2`; inválido vira `null` + `render-field-invalid` (sonda: `/etc/x.hdr`, `C:\x.hdr`, `../x.hdr`, `.png`).
+  **Ressalva:** `.ktx2` não está na `SCHEMAS §1.1` (`.hdr`/`.exr`) e KTX2 é v2; o teste l.332 até canoniza `.ktx2`.
+  Ou sai da allowlist, ou o dono do SCHEMAS ratifica o aditivo.
+- **M2 — resolvido.** `portableRenderOf` (l.153-169) remove `dir` e também `basename`/`basenamePattern` quando não são
+  nomes portáteis; teste novo exporta/importa com `/etc/passwd` e `C:\...` e prova que não voltam.
+- **M3 — resolvido.** `pixelOf` (l.430-434) mantém >8192/>64 MP; `renderIssues` (l.1000-1031) emite
+  `render-output-limit` e `render-output-unsupported` conforme `host.limits` (desktop/web). Sonda: 9000 px preservado +
+  aviso; 7680×4320 com `RENDER_WEB_LIMITS` + EXR gera os dois avisos sem alterar o valor.
+- **M4 — resolvido.** `tests/render/contract/invalid/render-settings.invalid-quality.json` entrou em
+  `INVALID_INSTANCE_PAIRS` (`check-render-contracts.mjs:628-632`) e o gate reporta “1/1 inválida recusada”; o teste
+  `renderSettings.test.ts:292` valida a mesma fixture contra o schema real e exige erro.
+
+### 7.3 Ressalvas remanescentes (não bloqueiam o card)
+
+- **R-A (baixa/média) — `.ktx2` no skybox:** `SKYBOX_EXT_RE` (`renderSettings.ts:452`) aceita `.ktx2`, contra
+  `SCHEMAS.md:146` (`.hdr`/`.exr`) e a decisão de v1 sem KTX2. Remover a extensão ou ratificar no SCHEMAS.
+- **R-B (baixa) — IFC e `skybox.file` absoluto:** `portableRenderOf` filtra `basename`/`basenamePattern`, mas não
+  `atmosphere.sky.skybox.file`; um `RenderJSON` externo com `/etc/x.hdr` é reexportado (sonda confirmou). O modelo
+  sanitiza na leitura, então o risco é só de portabilidade até F1.11. Filtrar no mesmo ponto.
+- **R-C (baixa) — dívidas anteriores:** o check 4 continua cobrindo só 4 `params.rs` (L1), e o
+  `#[allow(clippy::approx_constant)]` segue com justificativa incorreta (L2). Não foram pedidos nesta rodada.
+- **R-D (processo) — gate Rust do workspace:** `cargo fmt` (12 diffs em `render-core/src/{scene,validate}.rs` e
+  `render-service/src/*`, `tests/sidecar.rs`), `cargo clippy` (`manual_is_multiple_of` em
+  `render-core/src/validate.rs:619`) e `cargo test` (`t_v1_001_material_textura_e_transform`, webp, em
+  `render-core/tests/validate.rs:193`; e `ErrorMessage.code/message/fatal` em `render-service`) estão vermelhos por
+  trabalho de F1.3/F1.4 em edição (mtime 11:41–11:43), fora de F1.1/F1.16. Nenhum diff está em `params.rs` ou no
+  protocolo; o protocolo isolado está verde. Reexecutar o workspace quando F1.4 fechar.
+- A limitação de `git` da §1 continua: não foi possível provar “specs não tocadas”; conferir no commit.
+
+### 7.4 Veredito final
+
+**Aprovado com ressalvas.**
+
+- **B1, B2, A1, M1–M4: resolvidos e provados** por código, testes e sondas independentes.
+- As ressalvas R-A/R-B são correções pequenas e não invalidam a forma nem o fio; R-C é dívida já registrada; R-D é
+  trabalho concorrente de F1.3/F1.4 e precisa fechar antes do gate do workspace.
+- F1.1 e F1.16 podem seguir; antes do próximo commit, o mínimo é tirar `.ktx2` da allowlist (ou ratificar no SCHEMAS)
+  e filtrar `skybox.file` no `portableRenderOf`. Reexecutar fmt/clippy/test do workspace quando F1.4 fechar.
