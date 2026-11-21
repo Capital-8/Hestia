@@ -145,7 +145,7 @@ Três consequências diretas:
 
 - `const float EX_459252203544729681 = 30.6` — `Color.glsl:3`, replicado em cada TU que o usa (`SkyAtmosphere.glsl:1239`, `Fog.glsl:1377`, `SunLight.glsl:2122`, …).
 - **Escrita** (físico → buffer): `clamp(L/30,6, 0, 65504)` — céu `SkyAtmosphere.glsl:2814`; sol `SunLight.glsl:2393,2557`; `sunglobal.glsl:1878`.
-- **Leitura** (buffer → físico): `L·30,6` — `ToneMapping.glsl:1294`.
+- **Leitura** (buffer → físico): `L·30,6` — `ToneMapping.glsl:1294` chama `EX_2203302589521065044`, cuja definição multiplica por 30,6 (`:728-738`; constante em `:636`).
 - **Histograma de exposição**: construído sobre `luminância(cena·30,6)` — `HistogramPrefetch.glsl:1161,1165`.
 - Consequência: **toda a cadeia de exposição e tonemap é invariante a um fator global**, desde que 30,6 apareça nas duas pontas. Ele é uma constante de calibração, não uma unidade física. O valor 30,6 não tem derivação no código **[?]**.
 
@@ -172,7 +172,7 @@ Três consequências diretas:
 | 0 | Entrada | `Scene` (HDR, unidades de buffer, `textureLod(...,0)`) | `:1281` |
 | 1 | Aberração (opcional) | 5 taps radiais, pesos `(0,4;0;0)…(0;0;0,4)` via `.zyx`, soma 1 por canal | `:1263-1281` |
 | 2 | Bloom (opcional) | `c ← c·(1−k) + Bloom`, `k = params.bloomIntensity` | `:1290-1292` |
-| 3 | Escala | `c ← c · 30,6` (sem clamp aqui) | `:1294` |
+| 3 | Escala | `c ← c · 30,6` (sem clamp aqui) | `:1294` (chamada; produto em `:728-738`) |
 | 4 | Para XYZ | `XYZ = M_sRGB→XYZ · c` (D65: 0,4124564… ) | `:1295`; `Color.glsl:134-138` |
 | 5 | Compressão de croma | `XYZ.xy ← XYZ.xy · (0,6 + 0,4·smoothstep(−0,15; 0,2; XYZ.xy))` | `:1296` |
 | 6 | Volta | `c = M_XYZ→sRGB · XYZ` | `:1297`; `Color.glsl:139-143` |

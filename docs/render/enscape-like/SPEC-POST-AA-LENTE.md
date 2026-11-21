@@ -321,7 +321,7 @@ Sem detecção de borda, sem peso de luma, sem clamp superior. Um único float d
 |---|---|---|
 | **Aberração** (5 taps) | deslocamento radial `(uv−0,5)·(1 − ((i−2,5)/5)·k)`, `i = 0…4`; pesos por canal de uma tabela fixa aplicada como `.zyx` (leque espectral R↔B, soma 1) | `1263–1272` |
 | **Bloom** | `c·(1 − bloomIntensity) + Bloom` | `1291` |
-| **Escala** | `c·30,6` (constante `EX_459252203544729681`) e clamp ±65504 | `1294`; `Color.glsl:3–4,83–94` |
+| **Escala** | `c·30,6` (constante `EX_459252203544729681`; o clamp ±65504 pertence ao lado da **escrita**) | `1294` (chamada; produto em `728–738`); `Color.glsl:3–4,83–94` |
 | **Boost de croma** | `XYZ = M·c`; `XYZ.xy ·= 0,6 + 0,4·smoothstep(−0,15; 0,2; XYZ.xy)`, volta com `M⁻¹` | `1295–1297`; `Color.glsl:134–143` |
 | **Exposição** | `c ·= exposure` | `1298` |
 | **Vinheta** | `v = 1 − smoothstep(inner, outer, |2·(uv−0,5)·aspecto|)`; `c ·= v` | `1300–1301`; `1190–1194` |

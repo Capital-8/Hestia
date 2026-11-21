@@ -29,7 +29,7 @@ decodificação em `/tmp/opencode/f13/dec/` e recorte do arquivo principal (sem 
 3. **A luz solar indireta nunca é “hardcoded”:** o termo ambiente do GI é
    `sunOcclusion * vec3(1.474,1.8504,1.91198) * vec3(98242.79, 69954.40, 66475.01) * 1e-7 * (1+ambient) +
    0.06 * luminância(tonemap(sky))` — números que casam com a atmosfera da F0.10 (`GiCommon.glsl:97–101`).
-4. **PCSS real, com dois tamanhos de busca de bloqueadores:** 8 *gather4* (`SunShadow.glsl:51–62`) ou 16 taps
+4. **PCSS real, com dois tamanhos de busca de bloqueadores:** 8 *gather4* (`SunShadow.glsl:51–62`, linha lógica) ou 16 taps
    simples (`:64–74`), penumbra `texelWorld · contactHardening · |d_recv−d_block| / lightSize` (`:14–17`) limitada a
    `0.1 · cascadeExtent / lightSize` (`:18–20`); filtro de 16 taps em espiral (`:100–101`) ou 8/4 taps sem PCSS
    (`:127–131`), com jitter de 3 texels (`:47`).
@@ -119,7 +119,7 @@ explícito. Segunda passada aceita qualquer cascata que contenha o ponto (sem ma
 
 `SunShadow.glsl`:
 
-| Item | Valor/forma | Linha |
+| Item | Valor/forma | Linha (lógica) |
 |---|---|---|
 | Raio fixo da fonte em texels de cascata | `LIGHT_RADIUS_FIXED = 2.0` | `:7` |
 | Penumbra | `texelWorld.z · contactHardening · |z_recv − z_block| / lightSize.xy` | `:14–17` |
@@ -132,6 +132,11 @@ explícito. Segunda passada aceita qualquer cascata que contenha o ponto (sem ma
 | Correção de overblur | `PCSS_OVERBLUR_FIX` + `USE_GATHER4_FILTER` | `:106–107`, `:145–148` |
 | Viés de receptor em reverse-Z | `z += clamp(dot(offset, normalSlope), 0, N)` | `:138–143` |
 | Média de bloqueadores | `blkSum / blkCount` (evita NaN quando 0) | `:65`, `:100–101` |
+
+> **Numeração desta tabela:** as linhas são **lógicas** (as do `#line 0`), conforme a convenção de evidência acima.
+> Para conferir com `grep -n` no dump, os equivalentes **físicos** são: `:7` → `:1791-1792`, `:19` → `:1805`,
+> `:47` → `:1822`, `:51` → `:1826`, `:100-101` → `:1877-1878`. As demais citações físicas deste documento
+> (ex.: `:885`/`:897` em `SunShadow.glsl`) já vêm do dump e não usam esta tabela.
 
 O `contactHardening` vem de `1 + 0.8·saturate(1 − 1.5·sunOcclusion.g)` (`SunLight.glsl:112`,
 `PathTrace.glsl:319–322`, `RTSunLight.rgen:91–93`): **quanto mais ocluso o pixel pelo céu, mais dura a sombra** —
