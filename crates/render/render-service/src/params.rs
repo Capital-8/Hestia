@@ -16,6 +16,8 @@ pub const BYE_GRACE_MS: u64 = 2_000;
 pub const KILL_AFTER_MS: u64 = 5_000;
 // spec: ARQUITETURA-RUST §6.2 — timeout do ack de cena com blobs.
 pub const SCENE_ACK_TIMEOUT_MS: u64 = 120_000;
+// spec: PROTOCOLO §6.2 — timeout do ack de mensagem numerada (sem ser cena com blobs).
+pub const ACK_TIMEOUT_MS: u64 = 5_000;
 // spec: PROTOCOLO §6.3 — buffer de deltas durante um job (quantidade).
 pub const DELTA_BUFFER_MAX_DELTAS: usize = 8;
 // spec: PROTOCOLO §6.3 — buffer de deltas durante um job (bytes).

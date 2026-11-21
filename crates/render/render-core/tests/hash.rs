@@ -1,11 +1,11 @@
 //! Hashes de cena — `T-V1-003`, `T-V1-004` e `T-V1-005`.
 //!
 //! Fixture de malha conhecida: triângulo com grupo, codificação `HSM1` de `CONTRATO-CENA §5.1`
-//! (32 B de cabeçalho + 36 B de posições + 12 B de índices + 12 B de grupo com material curto).
+//! (32 B de cabeçalho + 36 B de posições + 12 B de índices + 20 B de grupo com `m_concreto`).
 //! O hash pinado abaixo é o oráculo do fluxo canônico: mudar qualquer byte muda o valor, e o TS de
 //! F1.5 precisa reproduzi-lo (T-V1-007).
 
-use render_core::hash::{blake3_tagged, mesh_hash, scene_hash, sha256_hex, texture_hash};
+use render_core::hash::{blake3_tagged, mesh_hash, scene_hash, scene_manifest, sha256_hex, texture_hash};
 use render_core::limits::Limits;
 use render_core::math::Mat4;
 use render_core::scene::{BinaryAttribute, BinaryLayout, MeshBinary, MeshGroup, SceneEntity, SceneMesh, SceneSnapshot, SceneTexture, TextureMapping};
@@ -15,6 +15,13 @@ const SNAPSHOT_JSON: &str = include_str!("../../../../tests/render/fixtures/scen
 
 /// `HSM1` do triângulo de fixture — `blake3:` + 64 hex (T-V1-003).
 const TRIANGLE_HASH: &str = "blake3:5990ca1833d1e2e027785809a6830ce0203724a17f7467443640b83c698eafec";
+
+/// Manifesto `HSC1` da fixture `scene-snapshot.small.json`, gerado **fora do crate** por uma
+/// implementação JS independente da gramática fixada em `hash.rs` (oráculo de T-V1-007/F1.5).
+const SCENE_MANIFEST_ORACLE: &str = "HSC1\ne_triangulo\nwall\nl_terreo\n3f800000,00000000,00000000,00000000,00000000,3f800000,00000000,00000000,00000000,00000000,3f800000,00000000,00000000,00000000,00000000,3f800000\n1\nblake3:0000000000000000000000000000000000000000000000000000000000000000\nm_concreto\nm_concreto\n#b8b4aa\n3e800000\n3f800000\n00000000\nopaque\n0\n3f800000\n\n3f800000:00000000:00000000:00000000:1\nnull\nnull\n#9d9c96\n3f733333\n";
+
+/// SHA-256 do manifesto acima, também calculado fora do crate (oráculo real, não a fixture zerada).
+const SCENE_HASH_ORACLE: &str = "b9d827d55496009cac97f967da4779182372e7e164cf052d5599a8184f9f83d4";
 
 fn triangle_mesh() -> SceneMesh {
     SceneMesh {
@@ -232,6 +239,47 @@ fn t_v1_004_hash_de_cena_e_permutacao_e_exclusoes() {
     let mut hidden = original.clone();
     hidden.entities[0].visible = false;
     assert_ne!(scene_hash(&hidden), hash, "visible entra no hash de cena (§5.3)");
+}
+
+#[test]
+fn t_v1_004_manifesto_hsc1_tem_gramatica_fixada_e_oraculo_externo() {
+    let snapshot = snapshot();
+    assert_eq!(
+        scene_manifest(&snapshot),
+        SCENE_MANIFEST_ORACLE,
+        "a gramática HSC1 (separadores, ordem, escape) é normativa para o TS de F1.5"
+    );
+    assert_eq!(scene_hash(&snapshot), SCENE_HASH_ORACLE, "SHA-256 do manifesto de fixture");
+    assert_eq!(snapshot.scene_hash.value, SCENE_HASH_ORACLE, "a fixture carrega o hash real, não 64 zeros");
+    assert_eq!(snapshot.scene_hash.algo, "sha256");
+}
+
+#[test]
+fn t_v1_004_newline_e_virgula_nos_textos_nao_colidem_o_hsc1() {
+    // Sem escape, `id="a", kind="b\nc"` e `id="a\nb", kind="c"` produziriam o mesmo manifesto.
+    let base = snapshot();
+    let mut a = base.clone();
+    a.entities[0].id = "a".to_owned();
+    a.entities[0].kind = "b\nc".to_owned();
+    let mut b = base.clone();
+    b.entities[0].id = "a\nb".to_owned();
+    b.entities[0].kind = "c".to_owned();
+    assert_ne!(scene_hash(&a), scene_hash(&b), "newline em id/kind não pode colidir");
+    assert_ne!(scene_manifest(&a), scene_manifest(&b));
+    assert!(scene_manifest(&a).contains("b\\nc"), "newline é escapado no manifesto");
+    assert!(!scene_manifest(&a).contains("b\nc"), "nenhum newline cru dentro do campo");
+
+    // A vírgula separa materialIds; sem escape, ["a,b"] e ["a","b"] colidiriam.
+    let mut c = base.clone();
+    c.entities[0].material_ids = vec!["a,b".to_owned()];
+    let mut d = base.clone();
+    d.entities[0].material_ids = vec!["a".to_owned(), "b".to_owned()];
+    assert_ne!(scene_hash(&c), scene_hash(&d), "vírgula em materialId não pode colidir");
+
+    // Escape é reversível/não ambíguo: barra invertida literal ≠ escape de newline.
+    let mut e = base.clone();
+    e.entities[0].kind = "b\\nc".to_owned();
+    assert_ne!(scene_hash(&a), scene_hash(&e));
 }
 
 #[test]

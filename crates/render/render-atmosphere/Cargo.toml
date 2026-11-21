@@ -9,3 +9,5 @@ description = "Atmosfera do renderizador Hestia: céu, sol, nuvens, névoa e LUT
 [dependencies]
 render-core = { path = "../render-core" }
 render-raster = { path = "../render-raster", default-features = false }
+# Pipeline de céu reexportado do raster (mesmo `wgpu`; nenhuma versão paralela).
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "webgpu", "wgsl"] }

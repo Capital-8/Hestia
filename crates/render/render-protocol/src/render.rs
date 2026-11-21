@@ -379,6 +379,16 @@ pub struct SettingsSetMsg {
 }
 
 impl RenderSettings {
+    /// Hash canônico do settings do fio (`CONTRATO-CENA §5.4`, via `render-core`).
+    ///
+    /// Usado para conferir `settingsHash` no recebimento (`SCHEMAS §1.3`/`PROTOCOLO §3.6`) e
+    /// exposto para o teste e para o serviço não reimplementarem a forma canônica.
+    #[must_use]
+    pub fn canonical_hash(&self) -> String {
+        let wire = serde_json::to_value(self).expect("RenderSettings serializa sem falha");
+        render_core::blake3_tagged(render_core::canonical_json(&wire).as_bytes())
+    }
+
     /// Faixa/tipo são recusados com `invalid_settings`, sem clamp (`SCHEMAS §1.3`).
     pub fn validate(&self) -> Result<(), ProtocolError> {
         if self.version != 1 {
@@ -654,6 +664,15 @@ impl StillRequest {
         if let Some(hash) = &self.settings_hash {
             if !valid_blake3(hash) {
                 return Err(ProtocolError::bad_request("settingsHash is not blake3:<64 hex>"));
+            }
+            // `SCHEMAS §1.3`/`PROTOCOLO §3.6`: hash presente tem de casar com o canônico do
+            // settings. O hash zero cai aqui também. A forma canônica é a de `render-core`
+            // (`CONTRATO-CENA §5.4`), a mesma que o TS usa em `renderSettingsHash`.
+            let canonical = self.settings.canonical_hash();
+            if hash != &canonical {
+                return Err(ProtocolError::bad_request(format!(
+                    "settingsHash does not match canonical settings ({canonical})"
+                )));
             }
         }
         self.camera.validate()?;

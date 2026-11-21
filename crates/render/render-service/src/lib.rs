@@ -3,5 +3,50 @@
 //! É o único crate que conhece todos os passes e o único que fala com o host
 //! (`ARQUITETURA-RUST §2.4` regra 5). A lib é compartilhada pelo sidecar nativo
 //! (feature `native`, padrão) e pelo worker web (feature `web`).
+//!
+//! - [`scene_channel`] — `scene.snapshot`/`scene.delta` como unidade lógica com blobs (`PROTOCOLO §1.5`);
+//! - [`state`] — cena aplicada, cache por `mesh.hash` e deltas adiados durante job;
+//! - [`buffer`] — fila limitada de deltas durante o job (8 / 64 MiB);
+//! - [`dispatch`] — thread `control`: `seq`/`ack`, janela de 8, câmera 30 Hz, pins e fases;
+//! - [`settings`] — settings sem clamp, `settingsHash` canônico e *last-wins*;
+//! - [`overrides`] — overrides read-only, fora do snapshot e do hash;
+//! - [`heartbeat`] — `ping` de 5 s independente de job.
 
+pub mod buffer;
+pub mod dispatch;
+pub mod frame_graph;
+pub mod heartbeat;
+pub mod overrides;
 pub mod params;
+pub mod scene_channel;
+pub mod settings;
+pub mod state;
+
+#[cfg(feature = "native")]
+pub mod auth;
+#[cfg(feature = "native")]
+pub mod host;
+#[cfg(feature = "native")]
+pub mod job;
+#[cfg(feature = "native")]
+pub mod lifecycle;
+#[cfg(feature = "native")]
+pub mod log;
+#[cfg(feature = "native")]
+pub mod preview;
+#[cfg(feature = "native")]
+pub mod preview_render;
+#[cfg(feature = "native")]
+pub mod security;
+#[cfg(feature = "native")]
+pub mod session;
+
+#[cfg(feature = "native")]
+pub use auth::AuthMode;
+pub use buffer::{BufferPush, DeltaBuffer};
+pub use dispatch::{CameraDecision, CameraGate, CameraPose, Dispatch, DispatchStats, Inbound, JobPins, LegacyKind, PinError, Sequencer, SessionPhase, Tick};
+pub use heartbeat::{Heartbeat, HeartbeatAction};
+pub use overrides::{parse_override, OverrideChange, OverrideStore};
+pub use scene_channel::{resync_message, SceneChannel, SceneResponse};
+pub use settings::{AppliedSettings, HostSettingsPacer, SettingsChange, SettingsState};
+pub use state::{mesh_bytes, used_hashes, web_state, ApplyError, ApplyOutcome, BlobSet, JobOutcome, SceneState};

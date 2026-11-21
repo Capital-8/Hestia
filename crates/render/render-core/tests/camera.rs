@@ -5,7 +5,7 @@
 //! (T-V1-034), média do jitter exata a 1e-6 (T-V1-035) e erro **relativo** de 1e-4 na
 //! reconstrução de profundidade (fecha a lacuna L-05 por faixa near/far).
 
-use render_core::camera::{taa_grid_jitter, Camera};
+use render_core::camera::{taa_grid_jitter, taa_grid_jitter_ndc, Camera};
 use render_core::math::Vec3;
 use render_core::params::{CAMERA_FOV_AXIS_V1, CAMERA_FOV_Y_DEFAULT, DEPTH_RELATIVE_EPSILON, TAA_JITTER_SAMPLES};
 
@@ -68,11 +68,13 @@ fn t_v1_034_fov_por_eixo_e_default_vertical() {
 fn t_v1_035_media_dos_jitters_e_a_projecao_base() {
     let camera = fixture_camera();
     let base = camera.projection_matrix(ASPECT, true).expect("projeção base");
+    const WIDTH: u32 = 1920;
+    const HEIGHT: u32 = 1080;
 
     let mut sum = [0.0_f64; 16];
     let mut changed = 0;
     for index in 0..TAA_JITTER_SAMPLES as u32 {
-        let jitter = taa_grid_jitter(index);
+        let jitter = taa_grid_jitter_ndc(index, WIDTH, HEIGHT).expect("viewport válido");
         let jittered = camera.jittered_projection_matrix(ASPECT, jitter, true).expect("projeção jitterizada");
         if jittered != base {
             changed += 1;
@@ -91,10 +93,83 @@ fn t_v1_035_media_dos_jitters_e_a_projecao_base() {
     // Reprodução/picking usam a versão não jitterizada: `jittered(0)` nunca é a base por acidente.
     let view_pos = Vec3::new(1.0, -2.0, -6.0);
     let unjittered = camera.project_view_to_ndc(view_pos, ASPECT, true).expect("projeção");
-    let jittered = camera.jittered_projection_matrix(ASPECT, taa_grid_jitter(3), true).expect("projeção jitter");
+    let jittered = camera
+        .jittered_projection_matrix(ASPECT, taa_grid_jitter_ndc(3, WIDTH, HEIGHT).expect("viewport"), true)
+        .expect("projeção jitter");
     let clip = jittered.mul_vec4([view_pos.x, view_pos.y, view_pos.z, 1.0]);
     let jittered_ndc = Vec3::new(clip[0] / clip[3], clip[1] / clip[3], clip[2] / clip[3]);
     assert!(!jittered_ndc.approx_eq(unjittered, 1e-7));
+}
+
+#[test]
+fn t_v1_035_jitter_e_subpixel_na_magnitude() {
+    // Unidade declarada: `taa_grid_jitter` é PIXELS, com grade ±0,375 px.
+    assert_eq!(taa_grid_jitter(0), [-0.375, -0.375]);
+    assert_eq!(taa_grid_jitter(15), [0.375, 0.375]);
+
+    const WIDTH: u32 = 1920;
+    const HEIGHT: u32 = 1080;
+    let ndc = taa_grid_jitter_ndc(0, WIDTH, HEIGHT).expect("viewport");
+    // 0,375 px em NDC = 0,75/largura (o span NDC é 2).
+    assert!((ndc[0] - (-0.75 / WIDTH as f32)).abs() < 1e-9, "ndc.x = {}", ndc[0]);
+    assert!((ndc[1] - (-0.75 / HEIGHT as f32)).abs() < 1e-9, "ndc.y = {}", ndc[1]);
+
+    // Magnitude medida na projeção: o deslocamento NDC corresponde a 0,375 px, não a 18,75% da tela.
+    let camera = fixture_camera();
+    let view_pos = Vec3::new(1.0, -2.0, -6.0);
+    let base = camera.project_view_to_ndc(view_pos, ASPECT, true).expect("base");
+    let jittered_matrix = camera.jittered_projection_matrix(ASPECT, ndc, true).expect("jitter");
+    let clip = jittered_matrix.mul_vec4([view_pos.x, view_pos.y, view_pos.z, 1.0]);
+    let jittered = Vec3::new(clip[0] / clip[3], clip[1] / clip[3], clip[2] / clip[3]);
+    let delta_ndc = (jittered.x - base.x).abs();
+    let delta_px = delta_ndc * WIDTH as f32 / 2.0;
+    assert!(delta_ndc < 1e-3, "jitter não pode ser 0,375 NDC (18,75% da tela): {delta_ndc}");
+    assert!((delta_px - 0.375).abs() < 1e-4, "deslocamento = {delta_px} px, esperado 0,375 px");
+}
+
+#[test]
+fn t_v1_033_view_projection_do_mundo_para_clip_na_ordem_p_v() {
+    // Câmera em (0,0,0) olhando +Y com up +Z (mundo Z-up): o ponto (0,2,0) está 2 m à frente.
+    let camera = Camera::look_at(Vec3::ZERO, Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let projection = camera.projection_matrix(1.0, true).expect("P");
+    let view = camera.view_matrix().expect("V");
+    let vp = camera.view_projection(1.0, true).expect("P·V");
+
+    let world = [0.0, 2.0, 0.0, 1.0];
+    let clip = vp.mul_vec4(world);
+    assert!(clip[3].is_finite() && clip[3] > 0.0, "w deve ser a profundidade de câmera, não 0: {clip:?}");
+    assert!((clip[3] - 2.0).abs() < 1e-5, "w = {} (esperado 2)", clip[3]);
+    let ndc = Vec3::new(clip[0] / clip[3], clip[1] / clip[3], clip[2] / clip[3]);
+    assert!(ndc.is_finite(), "NDC finito: {ndc:?}");
+    assert!(ndc.x.abs() < 1e-6 && ndc.y.abs() < 1e-6, "alvo no centro: {ndc:?}");
+    assert!((0.0..=1.0).contains(&ndc.z), "reverse-Z em [0,1]: {}", ndc.z);
+    assert!((ndc.z - 0.0499).abs() < 1e-3, "ndc.z = {} (esperado ≈ 0,0499)", ndc.z);
+
+    // A composição é exatamente P·V: aplicar V e depois P dá o mesmo clip.
+    let view_clip = projection.mul_vec4(view.mul_vec4(world));
+    for (a, b) in clip.iter().zip(view_clip) {
+        assert!((a - b).abs() < 1e-5, "P·V difere de P(V·p): {clip:?} × {view_clip:?}");
+    }
+
+    // Um ponto deslocado também cai dentro do frustum (não há troca de eixos).
+    let side = vp.mul_vec4([0.5, 2.0, 0.0, 1.0]);
+    let side_ndc = side[0] / side[3];
+    assert!(side[3] > 0.0 && side_ndc > 0.0 && side_ndc < 1.0, "x lateral em NDC = {side_ndc}");
+}
+
+#[test]
+fn t_v1_036_camera_default_e_valida() {
+    let camera = Camera::default();
+    assert!(camera.validate().is_ok(), "default válido: {:?}", camera.validate());
+    assert!(camera.view_matrix().is_some(), "default tem matriz de visão");
+    let basis = camera.basis().expect("base do default");
+    assert!(basis.forward.approx_eq(Vec3::new(0.0, 1.0, 0.0), 1e-6), "forward = {:?}", basis.forward);
+    assert!(basis.right.approx_eq(Vec3::new(1.0, 0.0, 0.0), 1e-6), "right = {:?}", basis.right);
+
+    // `look_at` herda os defaults e continua válido sem sobrescrever target/up.
+    let looked = Camera::look_at(Vec3::ZERO, Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    assert!(looked.validate().is_ok());
+    assert!(looked.view_projection(ASPECT, true).is_some());
 }
 
 #[test]

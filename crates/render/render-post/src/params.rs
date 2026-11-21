@@ -1,39 +1,55 @@
-//! Formato e limites de saída da imagem.
+//! Parâmetros do `tonemap`.
 //!
-//! Números de `ARQUITETURA-RUST §4.3`/§9 #7 e `PLANO-F1 §1.2`: a captura re-renderiza na
-//! resolução pedida e o still de fumaça da F1 é 1920×1080 com 32 amostras. Todo número não
-//! estrutural tem `spec:` no comentário imediatamente acima (check 4 do CI).
+//! Subconjunto declarado de `ToneParams` (`SPEC-POST-AA-LENTE §9.3`): a F1 não faz exposição
+//! automática, bloom, grade nem aberração; só exposição manual, saturação e vinheta. A lista
+//! completa é F2/F3 e não vira campo morto aqui.
+//!
+//! Nenhum número estrutural novo: a exposição vem de `settings.atmosphere.exposure` e os pesos
+//! do ACES ficam no WGSL, não em constante Rust.
 
-// spec: ARQUITETURA-RUST §4.3 — lado máximo do still no desktop.
-pub const STILL_MAX_SIDE_DESKTOP: u32 = 8_192;
-// spec: ARQUITETURA-RUST §4.3 — lado máximo do still no web v1.
-pub const STILL_MAX_SIDE_WEB: u32 = 4_096;
-// spec: ARQUITETURA-RUST §4.3 — teto de pixels do still no desktop.
-pub const STILL_MAX_PIXELS_DESKTOP: u64 = 64_000_000;
-// spec: ARQUITETURA-RUST §4.3/§4.4 — teto de pixels do still no web v1.
-pub const STILL_MAX_PIXELS_WEB: u64 = 32_000_000;
-// spec: ARQUITETURA-RUST §9 #7 / PLANO-F1 §1.2 — resolução do still de fumaça da F1.
-pub const STILL_SMOKE_WIDTH: u32 = 1_920;
-// spec: ARQUITETURA-RUST §9 #7 / PLANO-F1 §1.2 — resolução do still de fumaça da F1.
-pub const STILL_SMOKE_HEIGHT: u32 = 1_080;
-// spec: ARQUITETURA-RUST §9 #7 — amostras do still de fumaça (`1` não é valor válido, C21).
-pub const STILL_SMOKE_SAMPLES: u32 = 32;
-// spec: ARQUITETURA-RUST §3.9 / PROTOCOLO §3.11 — PNG do still é 8-bit sRGB.
-pub const PNG_BIT_DEPTH: u8 = 8;
+use bytemuck::{Pod, Zeroable};
+
+/// Uniform do passe de tonemap (16 bytes, `std140`-compatível).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct ToneParams {
+    /// Multiplicador linear: `1/(1,2·2^EV)` (`SPEC-POST §9.3`); EV maior escurece a cena.
+    pub exposure: f32,
+    /// 0 = cinza, 1 = original.
+    pub saturation: f32,
+    /// 0 = sem vinheta, 1 = escurece os cantos.
+    pub vignette: f32,
+    pub _pad: f32,
+}
+
+impl ToneParams {
+    /// Deriva do settings sem clamp (a validação de `SCHEMAS §1` já recusou fora de faixa).
+    #[must_use]
+    pub fn from_settings(settings: &render_core::settings::RenderSettings) -> Self {
+        let ev = settings.atmosphere.exposure.ev as f32;
+        Self {
+            // spec: SPEC-POST-AA-LENTE §9.3 — multiplicador linear `1/(1,2·2^EV)` (B5).
+            exposure: 1.0 / (1.2 * ev.exp2()),
+            saturation: settings.atmosphere.grade.saturation as f32,
+            vignette: settings.atmosphere.grade.vignette as f32,
+            _pad: 0.0,
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
-    // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.
-    #![allow(clippy::assertions_on_constants)]
-
     use super::*;
 
     #[test]
-    fn fumaca_cabe_no_teto_web_e_no_desktop() {
-        let pixels = u64::from(STILL_SMOKE_WIDTH) * u64::from(STILL_SMOKE_HEIGHT);
-        assert!(pixels <= STILL_MAX_PIXELS_WEB);
-        assert!(STILL_MAX_PIXELS_WEB <= STILL_MAX_PIXELS_DESKTOP);
-        assert!(STILL_SMOKE_WIDTH <= STILL_MAX_SIDE_WEB);
-        assert_eq!(PNG_BIT_DEPTH, 8);
+    fn ev_zero_aplica_a_escala_de_1_2_da_spec() {
+        let mut settings = render_core::settings::RenderSettings::default();
+        settings.atmosphere.exposure.ev = 0.0;
+        // spec: SPEC-POST-AA-LENTE §9.3 — EV 0 → 1/(1,2·1) = 0,833… (B5).
+        assert!((ToneParams::from_settings(&settings).exposure - 1.0 / 1.2).abs() < 1e-6);
+        settings.atmosphere.exposure.ev = 1.0;
+        // spec: SPEC-POST-AA-LENTE §9.3 — EV maior escurece: 1/(1,2·2).
+        let expected = 1.0 / (1.2 * 2.0);
+        assert!((ToneParams::from_settings(&settings).exposure - expected).abs() < 1e-6);
     }
 }

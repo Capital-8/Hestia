@@ -24,6 +24,16 @@ pub const WEB_WORKING_SET_LIMIT_MIB: u32 = 384;
 pub const PREVIEW_VRAM_TARGET_MB: u32 = 512;
 // spec: ARQUITETURA-RUST §8.1 — VRAM no pior caso da prévia 1080p no desktop.
 pub const PREVIEW_VRAM_LIMIT_MB: u32 = 1_024;
+// spec: SPEC-CAMERA-LENTE §4.2/§4.3 — reverse-Z: a profundidade limpa é o far (`d = 0`).
+pub const DEPTH_CLEAR_REVERSE_Z: f32 = 0.0;
+// spec: SPEC-POST-AA-LENTE §9.2 — triângulo de tela cheia sem buffer de vértices (3 vértices).
+pub const FULLSCREEN_TRIANGLE_VERTICES: u32 = 3;
+// spec: SPEC-CAMERA-LENTE §4.1 — seis planos de frustum em espaço de mundo.
+pub const FRUSTUM_PLANE_COUNT: usize = 6;
+// spec: CONTRATO-CENA §3.7 — oito cantos de um AABB local.
+pub const AABB_CORNER_COUNT: usize = 8;
+// spec: SPEC-ATMOSFERA §3 — a irradiância da F1 é um valor médio (1×1), não uma LUT (F3).
+pub const SKY_IRRADIANCE_SIDE: u32 = 1;
 
 #[cfg(test)]
 mod tests {

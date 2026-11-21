@@ -12,10 +12,12 @@
 //! - [`hash`] — BLAKE3/SHA-256 e JSON canônico (`§5`);
 //! - [`validate`] — validação sem clamp (`§7.2`);
 //! - [`limits`] — limites anunciados (`§7.1`);
-//! - [`cache`] — cache de malha por hash com refcount/LRU (`§3.3`).
+//! - [`cache`] — cache de malha por hash com refcount/LRU (`§3.3`);
+//! - [`delta`] — aplicação atômica de `SceneDelta` sobre `baseRevision` exata (`§4`).
 
 pub mod cache;
 pub mod camera;
+pub mod delta;
 pub mod hash;
 pub mod limits;
 pub mod math;
@@ -24,7 +26,9 @@ pub mod scene;
 pub mod settings;
 pub mod validate;
 
-pub use camera::{taa_grid_jitter, Camera, CameraBasis, Projection};
+pub use cache::MeshCache;
+pub use camera::{taa_grid_jitter, taa_grid_jitter_ndc, Camera, CameraBasis, Projection};
+pub use delta::{apply_delta_atomic, apply_delta_atomic_with_warnings, DeltaError};
 pub use hash::{
     blake3_hex, blake3_tagged, canonical_json, canonical_number, file_hash, mesh_hash, scene_hash, scene_manifest, settings_hash, sha256_hex, texture_hash,
 };

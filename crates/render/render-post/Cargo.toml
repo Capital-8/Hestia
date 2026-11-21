@@ -10,3 +10,8 @@ description = "Pós-processamento do renderizador Hestia: exposição, tonemap, 
 [dependencies]
 render-core = { path = "../render-core" }
 render-raster = { path = "../render-raster", default-features = false }
+# Mesmo `wgpu` do raster (o tonemap é um passe de tela cheia).
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "webgpu", "wgsl"] }
+bytemuck = { version = "1", features = ["derive"] }
+# PNG 8-bit sRGB do still/preview (ARQUITETURA-RUST §3.9).
+png = "0.17"

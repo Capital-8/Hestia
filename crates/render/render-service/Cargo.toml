@@ -19,7 +19,14 @@ required-features = ["native"]
 [features]
 default = ["native"]
 # socket, token, arquivos, logs em disco, supervisão (ARQUITETURA-RUST §2.5).
-native = ["render-raster/desktop"]
+native = [
+    "render-raster/desktop",
+    "dep:base64",
+    "dep:getrandom",
+    "dep:hmac",
+    "dep:sha2",
+    "dep:tungstenite",
+]
 # sem `std::net`, sem filesystem; entrada por `postMessage`, saída por handles (ARQUITETURA-RUST §2.5).
 web = ["render-raster/web"]
 
@@ -29,3 +36,12 @@ render-protocol = { path = "../render-protocol" }
 render-raster = { path = "../render-raster", default-features = false }
 render-atmosphere = { path = "../render-atmosphere" }
 render-post = { path = "../render-post" }
+# O frame graph monta uniforms e o readback do `ldr.linear`.
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "webgpu", "wgsl"] }
+bytemuck = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = { version = "0.22", optional = true }
+getrandom = { version = "0.2", optional = true }
+hmac = { version = "0.12", optional = true }
+sha2 = { version = "0.10", optional = true }
+tungstenite = { version = "0.24", optional = true }

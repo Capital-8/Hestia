@@ -1,0 +1,258 @@
+//! Pipelines e bind groups do raster.
+//!
+//! Um único uniform de frame (`FrameUniforms`) serve todos os passeios de tela cheia e o GBuffer.
+//! A geometria é **assada em espaço de mundo no upload** (redução declarada da F1): o pipeline de
+//! GBuffer não tem uniform por draw, o que elimina um bind group por entidade. Trocar o
+//! `transform` de uma entidade gera novo upload (chave inclui a matriz); o contrato da F1 não
+//! exige animação de transform.
+//!
+//! Bindings fixos (WGSL + layout em um só lugar):
+//! - grupo 0, binding 0: `FrameUniforms`;
+//! - grupo 1: `0` albedo, `1` normal, `2` profundidade, `3` céu, `4` irradiância do céu.
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::gbuffer::{FrameTargets, GBUFFER_COLOR_FORMAT, GBUFFER_DEPTH_FORMAT, GBUFFER_NORMAL_FORMAT, HDR_FORMAT};
+use crate::params::FULLSCREEN_TRIANGLE_VERTICES;
+use crate::upload::Vertex;
+
+pub const GBUFFER_SHADER: &str = include_str!("shaders/gbuffer.wgsl");
+pub const SCREEN_SHADER: &str = include_str!("shaders/screen.wgsl");
+
+/// Uniform de frame, 256 bytes, `std140`-compatível.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct FrameUniforms {
+    pub view_proj: [[f32; 4]; 4],
+    pub inv_view_proj: [[f32; 4]; 4],
+    pub camera_pos: [f32; 4],
+    pub sun_dir: [f32; 4],
+    pub sun_color: [f32; 4],
+    pub sky_zenith: [f32; 4],
+    pub sky_horizon: [f32; 4],
+    /// `(a, b)` de `z_view = a/(d−b)` e dois slots livres.
+    pub depth_ab: [f32; 4],
+    /// `(ambiente, ev, 0, 0)`.
+    pub lighting: [f32; 4],
+    /// `(largura, altura, 1/largura, 1/altura)`.
+    pub screen: [f32; 4],
+}
+
+/// Layout e pipelines do raster.
+pub struct RasterPipelines {
+    pub gbuffer: wgpu::RenderPipeline,
+    pub sky: wgpu::RenderPipeline,
+    pub direct: wgpu::RenderPipeline,
+    pub ambient: wgpu::RenderPipeline,
+    pub frame_layout: wgpu::BindGroupLayout,
+    pub textures_layout: wgpu::BindGroupLayout,
+}
+
+impl RasterPipelines {
+    #[must_use]
+    pub fn new(device: &wgpu::Device) -> Self {
+        let gbuffer_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.gbuffer"),
+            source: wgpu::ShaderSource::Wgsl(GBUFFER_SHADER.into()),
+        });
+        let screen_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.screen"),
+            source: wgpu::ShaderSource::Wgsl(SCREEN_SHADER.into()),
+        });
+
+        let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.frame"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<FrameUniforms>() as u64),
+                },
+                count: None,
+            }],
+        });
+        let texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let textures_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.textures"),
+            entries: &[
+                texture_entry(0),
+                texture_entry(1),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                texture_entry(3),
+                texture_entry(4),
+            ],
+        });
+
+        let gbuffer_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.gbuffer.layout"),
+            bind_group_layouts: &[Some(&frame_layout)],
+            immediate_size: 0,
+        });
+        let screen_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.screen.layout"),
+            bind_group_layouts: &[Some(&frame_layout), Some(&textures_layout)],
+            immediate_size: 0,
+        });
+        // O céu escreve `sky.color`: não pode ter a mesma textura no bind group do passe.
+        let sky_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.sky.layout"),
+            bind_group_layouts: &[Some(&frame_layout)],
+            immediate_size: 0,
+        });
+
+        let gbuffer = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.gbuffer.pipeline"),
+            layout: Some(&gbuffer_layout),
+            vertex: wgpu::VertexState {
+                module: &gbuffer_module,
+                entry_point: Some("vs_gbuffer"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(Vertex::layout())],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                strip_index_format: None,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: Some(wgpu::Face::Back),
+                unclipped_depth: false,
+                polygon_mode: wgpu::PolygonMode::Fill,
+                conservative: false,
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: GBUFFER_DEPTH_FORMAT,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &gbuffer_module,
+                entry_point: Some("fs_gbuffer"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[
+                    Some(wgpu::ColorTargetState::from(GBUFFER_COLOR_FORMAT)),
+                    Some(wgpu::ColorTargetState::from(GBUFFER_NORMAL_FORMAT)),
+                ],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let screen_pipeline = |label: &'static str, entry: &'static str, blend: Option<wgpu::BlendState>, layout: &wgpu::PipelineLayout| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(layout),
+                vertex: wgpu::VertexState {
+                    module: &screen_module,
+                    entry_point: Some("vs_screen"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &screen_module,
+                    entry_point: Some(entry),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: HDR_FORMAT,
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let additive = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+        };
+
+        Self {
+            gbuffer,
+            sky: screen_pipeline("hestia.sky.pipeline", "fs_sky", None, &sky_layout),
+            direct: screen_pipeline("hestia.direct.pipeline", "fs_direct", Some(additive), &screen_layout),
+            ambient: screen_pipeline("hestia.ambient.pipeline", "fs_ambient", Some(additive), &screen_layout),
+            frame_layout,
+            textures_layout,
+        }
+    }
+
+    /// Bind group do uniform de frame.
+    #[must_use]
+    pub fn frame_bind_group(&self, device: &wgpu::Device, buffer: &wgpu::Buffer) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.frame.bind"),
+            layout: &self.frame_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        })
+    }
+
+    /// Bind group das texturas de um frame.
+    #[must_use]
+    pub fn texture_bind_group(&self, device: &wgpu::Device, targets: &FrameTargets) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.textures.bind"),
+            layout: &self.textures_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_color.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_normal.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_depth_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&targets.sky_color.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&targets.sky_irradiance.view),
+                },
+            ],
+        })
+    }
+}
+
+/// Vértices do triângulo de tela cheia (nenhum buffer é criado; o shader usa `vertex_index`).
+pub const FULLSCREEN_VERTICES: u32 = FULLSCREEN_TRIANGLE_VERTICES;

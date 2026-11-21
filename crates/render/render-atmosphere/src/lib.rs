@@ -1,6 +1,91 @@
 //! Atmosfera do renderizador Hestia.
 //!
 //! Céu, sol, nuvens, névoa e LUTs. Depende do `GpuContext` de `render-raster`, mas não de
-//! `render-post` (`ARQUITETURA-RUST §2.2`/§2.4 regra 4). Na F1 é um stub declarado.
+//! `render-post` (`ARQUITETURA-RUST §2.2`/§2.4 regra 4).
+//!
+//! **Stub declarado da F1 (`PLANO-F1` F1.10):** não há LUT, nuvem, névoa física nem
+//! transmittance/inscatter. O nó `sky-atmosphere` executa o pipeline de gradiente analítico +
+//! disco solar de `render-raster` e publica uma irradiância média 1×1. A atmosfera física é F3;
+//! até lá, `sky.transmittance`/`sky.inscatter` são **não produzidos** e isso está na tabela de
+//! desvios da F1 — nenhum nó foi removido da ordem canônica.
 
-pub mod params;
+use render_core::settings::RenderSettings;
+use render_core::Vec3;
+use render_raster::RasterPipelines;
+
+/// Parâmetros do céu reduzido da F1.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SkyParams {
+    /// Direção do sol (mundo, normalizada, Z-up).
+    pub sun_direction: [f32; 3],
+    /// Cor/intensidade do sol em linear.
+    pub sun_color: [f32; 3],
+    pub zenith: [f32; 3],
+    pub horizon: [f32; 3],
+    /// Irradiância média do céu usada pelo ambiente (sem IBL).
+    pub irradiance: [f32; 3],
+}
+
+impl SkyParams {
+    /// Deriva o céu reduzido de `settings.atmosphere` — sem LUT e sem física de F3.
+    #[must_use]
+    pub fn from_settings(settings: &RenderSettings) -> Self {
+        let hour = settings.atmosphere.time_of_day as f32;
+        let north = settings.atmosphere.true_north_offset.to_radians() as f32;
+        // Arco solar simples: nasce 6h, culmina 12h, se põe 18h. Declarado como modelo da F1.
+        let day = ((hour - 6.0) / 12.0).clamp(0.0, 1.0);
+        let azimuth = day * std::f32::consts::PI + north;
+        let elevation = (day * std::f32::consts::PI).sin() * 1.05;
+        let direction = [elevation.cos() * azimuth.cos(), elevation.cos() * azimuth.sin(), elevation.sin()];
+        let sun_direction = Vec3::new(direction[0], direction[1], direction[2])
+            .try_normalized()
+            .unwrap_or(Vec3::new(0.0, 0.0, 1.0));
+        let intensity = settings.atmosphere.sun.intensity as f32;
+        let sun_color = [2.5 * intensity, 2.4 * intensity, 2.2 * intensity];
+        let zenith = [0.22, 0.42, 0.78];
+        let horizon = [0.68, 0.78, 0.92];
+        let irradiance = [
+            horizon[0] * 0.65 + zenith[0] * 0.35,
+            horizon[1] * 0.65 + zenith[1] * 0.35,
+            horizon[2] * 0.65 + zenith[2] * 0.35,
+        ];
+        Self {
+            sun_direction: [sun_direction.x, sun_direction.y, sun_direction.z],
+            sun_color,
+            zenith,
+            horizon,
+            irradiance,
+        }
+    }
+
+    /// Pipeline que executa o nó `sky-atmosphere` (o shader mora no raster).
+    #[must_use]
+    pub fn sky_pipeline<'a>(&self, pipelines: &'a RasterPipelines) -> &'a wgpu::RenderPipeline {
+        &pipelines.sky
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sol_esta_acima_ao_meio_dia_e_abaixo_a_meia_noite() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.time_of_day = 12.0;
+        let noon = SkyParams::from_settings(&settings);
+        assert!(noon.sun_direction[2] > 0.8, "sol do meio-dia = {:?}", noon.sun_direction);
+        settings.atmosphere.time_of_day = 0.0;
+        let midnight = SkyParams::from_settings(&settings);
+        assert!(midnight.sun_direction[2] <= 0.0, "sol da meia-noite = {:?}", midnight.sun_direction);
+    }
+
+    #[test]
+    fn irradiancia_fica_entre_horizonte_e_zenite() {
+        let sky = SkyParams::from_settings(&RenderSettings::default());
+        for channel in 0..3 {
+            assert!(sky.irradiance[channel] >= sky.zenith[channel]);
+            assert!(sky.irradiance[channel] <= sky.horizon[channel]);
+        }
+    }
+}

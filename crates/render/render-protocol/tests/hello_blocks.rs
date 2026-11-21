@@ -8,6 +8,14 @@ use render_protocol::{
     ProtocolError, ProtocolLimits, ProtocolRange, ProtocolVersion, WelcomeRender,
 };
 
+/// Pedido da fixture `docs/` sem o hash zero (R4/R3): hash presente é conferido contra o
+/// canônico, e a fixture normativa ainda não foi corrigida pelo dono de `docs/`.
+fn still_request_frame() -> String {
+    let mut value: serde_json::Value = serde_json::from_str(STILL_REQUEST).unwrap();
+    value.as_object_mut().unwrap().remove("settingsHash");
+    serde_json::to_string(&value).unwrap()
+}
+
 const HELLO_DESKTOP: &str = r#"{
   "t": "hello",
   "seq": 1,
@@ -315,7 +323,7 @@ fn capacidades_bloqueiam_render_sem_concessao() {
     assert_eq!(required_capability(MessageKind::JobDone), None);
     assert_eq!(required_capability(MessageKind::JobProgress), None);
 
-    let request = decode_str(STILL_REQUEST, &limits()).unwrap();
+    let request = decode_str(&still_request_frame(), &limits()).unwrap();
     assert!(request.check_capability(&["render.still".to_owned()]).is_ok());
     assert_eq!(
         request.check_capability(&["render.control".to_owned()]).unwrap_err().code,
@@ -340,7 +348,7 @@ fn capacidades_bloqueiam_render_sem_concessao() {
 #[test]
 fn feature_nao_anunciada_e_recusada_na_metade_rust() {
     let (_, minimal) = hello(HELLO_MINIMAL);
-    let mut message = decode_str(STILL_REQUEST, &limits()).unwrap();
+    let mut message = decode_str(&still_request_frame(), &limits()).unwrap();
     message.validate_against_hello(&minimal).unwrap();
 
     let Message::StillRequest(request) = &mut message else {
@@ -349,7 +357,7 @@ fn feature_nao_anunciada_e_recusada_na_metade_rust() {
     request.output.layers.push(render_protocol::render::Layer::Depth);
     assert_eq!(message.validate_against_hello(&minimal).unwrap_err().code, ErrorCode::UnsupportedFeature);
 
-    let mut message = decode_str(STILL_REQUEST, &limits()).unwrap();
+    let mut message = decode_str(&still_request_frame(), &limits()).unwrap();
     let Message::StillRequest(request) = &mut message else {
         panic!("expected still")
     };
@@ -360,7 +368,7 @@ fn feature_nao_anunciada_e_recusada_na_metade_rust() {
     with_denoise.features.push("quality.denoise".to_owned());
     message.validate_against_hello(&with_denoise).unwrap();
 
-    let mut message = decode_str(STILL_REQUEST, &limits()).unwrap();
+    let mut message = decode_str(&still_request_frame(), &limits()).unwrap();
     let Message::StillRequest(request) = &mut message else {
         panic!("expected still")
     };

@@ -1,0 +1,595 @@
+//! Frame graph mínimo da F1 na ordem canônica de `docs/render/render-frame-graph.json`.
+//!
+//! Este é o único crate que conhece **todos** os passes (`ARQUITETURA-RUST §2.4` regra 5). A
+//! ordem abaixo é literalmente a de `passes[]`; o teste `frame_graph_order` falha se o JSON, o
+//! enum ou a execução divergirem. Nenhum nó é removido ou reordenado.
+//!
+//! Implementação reduzida e declarada (`PLANO-F1` F1.10):
+//! - `shadows-csm` — **no-op** (CSM real é F2); lê `gbuffer.depth`, não escreve `shadow.csm`;
+//! - `sky-atmosphere` — gradiente analítico + disco solar, sem LUT/nuvem/névoa (F3); a
+//!   irradiância média 1×1 é escrita por `queue.write_texture`, **sem** segundo render pass (M3);
+//! - `direct-lighting-materials` — um directional Lambert, sem BRDF final (F2);
+//! - `ambient-ibl-ssao` — ambiente hemisférico constante, sem IBL/SSAO (F2/F3);
+//! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op por alias de alvo** (a F1 não move
+//!   pixel de pós além do tonemap); `tonemap` executa; `encode` é fora do frame time.
+//!
+//! Aliasing declarado: `hdr.direct` e `hdr.ambient` são a mesma alocação com mistura aditiva;
+//! por isso `dof`/`sharpen` são alias e não exigem cópia. Isso mantém o custo por frame no
+//! orçamento de 1080p sem criar passe fora do grafo.
+
+use std::time::Instant;
+
+use render_atmosphere::SkyParams;
+use render_core::scene::SceneSnapshot;
+use render_core::settings::RenderSettings;
+use render_core::Camera;
+use render_post::{ToneParams, TonemapPass};
+use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
+use render_raster::{cull, srgb_hex_to_linear, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, RasterPipelines, LDR_FORMAT};
+use wgpu::util::DeviceExt;
+
+/// Ordem canônica de `render-frame-graph.json` (`passes[].id`, F0.23). **Não reordene.**
+pub const PASS_ORDER: [&str; 11] = [
+    "gbuffer-culling",
+    "shadows-csm",
+    "sky-atmosphere",
+    "direct-lighting-materials",
+    "ambient-ibl-ssao",
+    "dof",
+    "bloom-down",
+    "bloom-up",
+    "sharpen",
+    "tonemap",
+    "encode",
+];
+
+/// O que aconteceu com um nó neste frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PassStatus {
+    /// Executou trabalho de GPU neste frame.
+    Executed,
+    /// No-op declarado da F1; o motivo vai no relatório.
+    NoOp(&'static str),
+    /// Não pertence ao frame time (encode de arquivo).
+    OutsideFrame,
+}
+
+/// Registro de um nó no frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PassRun {
+    pub id: &'static str,
+    pub status: PassStatus,
+}
+
+impl PassRun {
+    const fn new(id: &'static str, status: PassStatus) -> Self {
+        Self { id, status }
+    }
+}
+
+/// Estatísticas do frame (vão para o relatório de benchmark, nunca para o protocolo).
+#[derive(Debug, Clone)]
+pub struct FrameStats {
+    pub width: u32,
+    pub height: u32,
+    pub adapter: GpuInfo,
+    pub draw_calls: u32,
+    pub culled: usize,
+    pub vertices: u64,
+    pub skipped_binary: usize,
+    pub skipped_meshless: usize,
+    pub upload_bytes: u64,
+    pub working_set_mib: u64,
+    pub within_target: bool,
+    pub within_limit: bool,
+    pub cpu_ms: f64,
+    pub passes: Vec<PassRun>,
+}
+
+/// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
+#[derive(Debug, Clone)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+    pub stats: FrameStats,
+}
+
+/// Falha de um frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FrameError {
+    Gpu(String),
+    InvalidCamera(String),
+    EmptyFrame,
+}
+
+impl std::fmt::Display for FrameError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Gpu(message) => write!(f, "gpu: {message}"),
+            Self::InvalidCamera(message) => write!(f, "câmera inválida: {message}"),
+            Self::EmptyFrame => write!(f, "frame sem pixels"),
+        }
+    }
+}
+
+impl std::error::Error for FrameError {}
+
+impl From<GpuError> for FrameError {
+    fn from(error: GpuError) -> Self {
+        Self::Gpu(error.to_string())
+    }
+}
+
+/// Grafo persistente: device, alvos, pipelines, cache de malhas e readback.
+pub struct FrameGraph {
+    gpu: GpuContext,
+    targets: FrameTargets,
+    pipelines: RasterPipelines,
+    uploader: MeshUploader,
+    frame_uniform: wgpu::Buffer,
+    frame_bind: wgpu::BindGroup,
+    texture_bind: wgpu::BindGroup,
+    tonemap: TonemapPass,
+    tonemap_uniform_bind: wgpu::BindGroup,
+    tonemap_texture_bind: wgpu::BindGroup,
+    readback: wgpu::Buffer,
+    width: u32,
+    height: u32,
+}
+
+impl FrameGraph {
+    /// Cria o grafo assíncrono (usado pelo worker web).
+    pub async fn new_async(width: u32, height: u32) -> Result<Self, FrameError> {
+        let gpu = GpuContext::new().await?;
+        Ok(Self::from_gpu(gpu, width, height))
+    }
+
+    /// Cria o grafo bloqueante (sidecar nativo, testes e benchmark).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new(width: u32, height: u32) -> Result<Self, FrameError> {
+        let gpu = GpuContext::new_blocking()?;
+        Ok(Self::from_gpu(gpu, width, height))
+    }
+
+    fn from_gpu(mut gpu: GpuContext, width: u32, height: u32) -> Self {
+        let width = width.max(1);
+        let height = height.max(1);
+        let targets = FrameTargets::new(&mut gpu, width, height);
+        let pipelines = RasterPipelines::new(&gpu.device);
+        let frame_uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("hestia.frame.uniform"),
+            contents: bytemuck::bytes_of(&zero_uniforms(width, height)),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        gpu.account_buffer(std::mem::size_of::<FrameUniforms>() as u64);
+        let frame_bind = pipelines.frame_bind_group(&gpu.device, &frame_uniform);
+        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
+        let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
+        let tonemap_texture_bind = tonemap.texture_bind_group(&gpu.device, &targets);
+        let readback = create_readback(&gpu.device, width, height);
+        gpu.account_buffer(readback.size());
+        Self {
+            gpu,
+            targets,
+            pipelines,
+            uploader: MeshUploader::new(),
+            frame_uniform,
+            frame_bind,
+            texture_bind,
+            tonemap,
+            tonemap_uniform_bind,
+            tonemap_texture_bind,
+            readback,
+            width,
+            height,
+        }
+    }
+
+    #[must_use]
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    #[must_use]
+    pub fn adapter(&self) -> &GpuInfo {
+        &self.gpu.info
+    }
+
+    /// Redimensiona os alvos (sem recriar o device nem os pipelines).
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let width = width.max(1);
+        let height = height.max(1);
+        if width == self.width && height == self.height {
+            return;
+        }
+        self.gpu.texture_bytes = 0;
+        self.targets = FrameTargets::new(&mut self.gpu, width, height);
+        self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
+        self.tonemap_texture_bind = self.tonemap.texture_bind_group(&self.gpu.device, &self.targets);
+        self.readback = create_readback(&self.gpu.device, width, height);
+        self.width = width;
+        self.height = height;
+    }
+
+    /// Executa um frame completo, na ordem de [`PASS_ORDER`].
+    pub fn run_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
+        let started = Instant::now();
+        camera.validate().map_err(FrameError::InvalidCamera)?;
+        let aspect = self.width as f32 / self.height as f32;
+        let view = camera.view_matrix().ok_or_else(|| FrameError::InvalidCamera("view singular".to_owned()))?;
+        let projection = camera
+            .projection_matrix(aspect, true)
+            .ok_or_else(|| FrameError::InvalidCamera("projeção singular".to_owned()))?;
+        let view_projection = projection.mul_mat4(&view);
+        let inv_view_projection = view_projection
+            .inverse()
+            .ok_or_else(|| FrameError::InvalidCamera("view-projection sem inversa".to_owned()))?;
+        let (depth_a, depth_b) = camera.depth_reconstruction(true);
+        let sky = SkyParams::from_settings(settings);
+
+        let upload = self.uploader.upload_scene(&mut self.gpu, scene);
+        let frustum = render_raster::Frustum::from_view_projection(&view_projection);
+        let culling = cull(&upload.entities, &frustum);
+
+        let uniforms = FrameUniforms {
+            view_proj: mat4_to_uniform(&view_projection),
+            inv_view_proj: mat4_to_uniform(&inv_view_projection),
+            camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
+            sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], 0.0],
+            sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
+            sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
+            sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
+            depth_ab: [depth_a, depth_b, 0.0, 0.0],
+            lighting: [AMBIENT_STRENGTH, settings.atmosphere.exposure.ev as f32, 0.0, 0.0],
+            screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
+        };
+        self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
+        self.tonemap.update(&self.gpu.queue, ToneParams::from_settings(settings));
+
+        let mut passes = Vec::with_capacity(PASS_ORDER.len());
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("hestia.frame") });
+
+        // 1. gbuffer-culling
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("gbuffer-culling"),
+                color_attachments: &[
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: &self.targets.gbuffer_color.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    }),
+                    Some(wgpu::RenderPassColorAttachment {
+                        view: &self.targets.gbuffer_normal.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    }),
+                ],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.targets.gbuffer_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipelines.gbuffer);
+            pass.set_bind_group(0, &self.frame_bind, &[]);
+            for entity in &culling.visible {
+                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
+                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
+            }
+            passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
+        }
+
+        // 2. shadows-csm: no-op declarado (CSM 4 cascatas é F2).
+        passes.push(PassRun::new("shadows-csm", PassStatus::NoOp("CSM real é F2; sem mapa de sombra na F1")));
+
+        // 3. sky-atmosphere: gradiente analítico + disco solar; irradiância média 1×1.
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("sky-atmosphere"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.targets.sky_color.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipelines.sky);
+            pass.set_bind_group(0, &self.frame_bind, &[]);
+            pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+        }
+        // `sky.irradiance` é escrito por transferência de fila (1×1), não por um segundo render
+        // pass: o nó continua sendo um só e a GPU não vê passe fora do grafo (M3/F1.10).
+        let irradiance_texel = [sky.irradiance[0], sky.irradiance[1], sky.irradiance[2], 1.0];
+        self.gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.targets.sky_irradiance.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytemuck::cast_slice(&irradiance_texel),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * 4),
+                rows_per_image: Some(1),
+            },
+            wgpu::Extent3d {
+                width: SKY_IRRADIANCE_SIDE,
+                height: SKY_IRRADIANCE_SIDE,
+                depth_or_array_layers: 1,
+            },
+        );
+        passes.push(PassRun::new("sky-atmosphere", PassStatus::Executed));
+
+        // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("direct-lighting-materials"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.targets.hdr.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipelines.direct);
+            pass.set_bind_group(0, &self.frame_bind, &[]);
+            pass.set_bind_group(1, &self.texture_bind, &[]);
+            pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+        }
+        passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("ambient-ibl-ssao"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.targets.hdr.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipelines.ambient);
+            pass.set_bind_group(0, &self.frame_bind, &[]);
+            pass.set_bind_group(1, &self.texture_bind, &[]);
+            pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+        }
+        passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
+
+        // 6–9. Pós no-op declarados: alvos são aliases, não há passe nem cópia.
+        passes.push(PassRun::new("dof", PassStatus::NoOp("hdr.dof é alias de hdr; DOF real é F4")));
+        passes.push(PassRun::new("bloom-down", PassStatus::NoOp("bloom é F3/F4; hdr.bloom não é alocado na F1")));
+        passes.push(PassRun::new("bloom-up", PassStatus::NoOp("bloom é F3/F4; hdr.bloom não é alocado na F1")));
+        passes.push(PassRun::new("sharpen", PassStatus::NoOp("hdr.sharp é alias de hdr; sharpen real é F2")));
+
+        // 10. tonemap (HDR → ldr.linear).
+        self.tonemap
+            .render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &self.tonemap_texture_bind);
+        passes.push(PassRun::new("tonemap", PassStatus::Executed));
+
+        // 11. encode: fora do frame time (a chamada é de quem consome o frame).
+        passes.push(PassRun::new("encode", PassStatus::OutsideFrame));
+
+        self.gpu.queue.submit(Some(encoder.finish()));
+        let pixels = self.read_ldr()?;
+
+        self.gpu.buffer_bytes = self.uploader.resident_bytes() + self.readback.size() + std::mem::size_of::<FrameUniforms>() as u64;
+        let stats = FrameStats {
+            width: self.width,
+            height: self.height,
+            adapter: self.gpu.info.clone(),
+            draw_calls: culling.draw_calls(),
+            culled: culling.culled,
+            vertices: culling.visible.iter().map(|entity| u64::from(entity.mesh.index_count)).sum(),
+            skipped_binary: upload.skipped_binary,
+            skipped_meshless: upload.skipped_meshless,
+            upload_bytes: upload.upload_bytes,
+            working_set_mib: self.gpu.working_set_mib(),
+            within_target: self.gpu.within_target(),
+            within_limit: self.gpu.within_limit(),
+            cpu_ms: started.elapsed().as_secs_f64() * 1000.0,
+            passes,
+        };
+        Ok(Frame {
+            width: self.width,
+            height: self.height,
+            pixels,
+            stats,
+        })
+    }
+
+    fn read_ldr(&self) -> Result<Vec<u8>, FrameError> {
+        let padded = padded_bytes_per_row(self.width);
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.readback"),
+        });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.targets.ldr.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(self.height),
+                },
+            },
+            wgpu::Extent3d {
+                width: self.width,
+                height: self.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.gpu.queue.submit(Some(encoder.finish()));
+
+        let slice = self.readback.slice(..);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        self.gpu
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+        receiver
+            .recv()
+            .map_err(|error| FrameError::Gpu(error.to_string()))?
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+
+        let data = slice.get_mapped_range().map_err(|error| FrameError::Gpu(error.to_string()))?;
+        let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize * 4);
+        for row in 0..self.height as usize {
+            let start = row * padded as usize;
+            pixels.extend_from_slice(&data[start..start + self.width as usize * 4]);
+        }
+        drop(data);
+        self.readback.unmap();
+        if pixels.is_empty() {
+            return Err(FrameError::EmptyFrame);
+        }
+        Ok(pixels)
+    }
+}
+
+/// `run_frame(scene, camera, settings) -> frame` sobre um grafo já criado.
+///
+/// O grafo carrega o device e o cache de malhas; criá-lo por frame desperdiçaria o `GpuContext`.
+pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
+    graph.run_frame(scene, camera, settings)
+}
+
+/// Força do ambiente hemisférico (constante declarada da F1; sem IBL/SSAO).
+const AMBIENT_STRENGTH: f32 = 0.35;
+
+fn padded_bytes_per_row(width: u32) -> u32 {
+    let bytes = width * 4;
+    let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    bytes.div_ceil(align) * align
+}
+
+fn create_readback(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Buffer {
+    let padded = padded_bytes_per_row(width);
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("hestia.readback"),
+        size: u64::from(padded) * u64::from(height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    })
+}
+
+fn zero_uniforms(width: u32, height: u32) -> FrameUniforms {
+    FrameUniforms {
+        view_proj: [[0.0; 4]; 4],
+        inv_view_proj: [[0.0; 4]; 4],
+        camera_pos: [0.0; 4],
+        sun_dir: [0.0, 0.0, 1.0, 0.0],
+        sun_color: [1.0, 1.0, 1.0, 1.0],
+        sky_zenith: [0.2, 0.4, 0.8, 1.0],
+        sky_horizon: [0.7, 0.8, 0.9, 1.0],
+        depth_ab: [-1.0, -1.0, 0.0, 0.0],
+        lighting: [AMBIENT_STRENGTH, 0.0, 0.0, 0.0],
+        screen: [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32],
+    }
+}
+
+fn mat4_to_uniform(matrix: &render_core::Mat4) -> [[f32; 4]; 4] {
+    [
+        [matrix.0[0], matrix.0[1], matrix.0[2], matrix.0[3]],
+        [matrix.0[4], matrix.0[5], matrix.0[6], matrix.0[7]],
+        [matrix.0[8], matrix.0[9], matrix.0[10], matrix.0[11]],
+        [matrix.0[12], matrix.0[13], matrix.0[14], matrix.0[15]],
+    ]
+}
+
+/// Endereço dos tipos usados pelo exemplo/teste que precisam só do formato de saída.
+pub const FRAME_LDR_FORMAT: wgpu::TextureFormat = LDR_FORMAT;
+
+/// Cor linear de um `#rrggbb` (reexport de conveniência para hosts que montam uniformes).
+#[must_use]
+pub fn linear_color(hex: &str) -> [f32; 3] {
+    srgb_hex_to_linear(hex)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ordem_do_grafo_e_identica_ao_json() {
+        let raw = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../docs/render/render-frame-graph.json"));
+        let json: serde_json::Value = serde_json::from_str(raw).expect("JSON válido");
+        let passes: Vec<String> = json["passes"]
+            .as_array()
+            .expect("passes[]")
+            .iter()
+            .map(|pass| pass["id"].as_str().expect("id").to_owned())
+            .collect();
+        assert_eq!(passes, PASS_ORDER.to_vec(), "ordem de passes diverge do JSON");
+        let staged: Vec<String> = ["scene", "post"]
+            .iter()
+            .flat_map(|stage| {
+                json["stages"][stage]
+                    .as_array()
+                    .expect("stages")
+                    .iter()
+                    .map(|id| id.as_str().unwrap().to_owned())
+            })
+            .collect();
+        assert_eq!(staged, passes, "stages.scene + stages.post ≠ passes[]");
+    }
+
+    #[test]
+    fn no_op_da_f1_estao_declarados_na_ordem() {
+        let declared = ["shadows-csm", "dof", "bloom-down", "bloom-up", "sharpen"];
+        for id in declared {
+            assert!(PASS_ORDER.contains(&id), "{id} sumiu do grafo");
+        }
+        assert_eq!(PASS_ORDER.len(), 11);
+        assert_eq!(PASS_ORDER[10], "encode");
+    }
+}

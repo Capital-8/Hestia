@@ -22,7 +22,17 @@ fn decode_ok(text: &str) -> Message {
 }
 
 fn request_value() -> Value {
-    serde_json::from_str(STILL_REQUEST).unwrap()
+    let mut value: Value = serde_json::from_str(STILL_REQUEST).unwrap();
+    // A fixture normativa em `docs/` ainda carrega o hash zero (R4, dono docs/F0.22). O protocolo
+    // confere o hash contra o canônico (R3), então os testes que não são sobre hash partem de um
+    // pedido sem o campo (= "não pinado"), como um host real que ainda não pinou o settings.
+    value.as_object_mut().unwrap().remove("settingsHash");
+    value
+}
+
+/// Pedido da fixture sem `settingsHash`, serializado para os testes que decodificam texto.
+fn request_text() -> String {
+    serde_json::to_string(&request_value()).unwrap()
 }
 
 fn decode_value(value: &Value) -> Result<Message, render_protocol::ProtocolError> {
@@ -35,7 +45,7 @@ fn decode_value_with(value: &Value, limits: &ProtocolLimits) -> Result<Message, 
 
 #[test]
 fn still_request_decodifica_e_re_serializa_canonicamente() {
-    let message = decode_ok(STILL_REQUEST);
+    let message = decode_ok(&request_text());
     let Message::StillRequest(request) = &message else {
         panic!("expected render.still.request");
     };
@@ -184,6 +194,24 @@ fn mensagem_com_campo_invalido_vira_bad_request() {
 
     let mut value = request_value();
     value["outputs"] = json!([]);
+    assert_eq!(decode_value(&value).unwrap_err().code, ErrorCode::BadRequest);
+}
+
+#[test]
+fn settings_hash_precisa_casar_com_o_canonico() {
+    let mut value = request_value();
+    let settings: RenderSettings = serde_json::from_value(value["settings"].clone()).unwrap();
+    let canonical = settings.canonical_hash();
+    assert!(canonical.starts_with("blake3:"));
+    value["settingsHash"] = json!(canonical);
+    decode_value(&value).unwrap();
+
+    let mut value = request_value();
+    value["settingsHash"] = json!(format!("blake3:{}", "a".repeat(64)));
+    assert_eq!(decode_value(&value).unwrap_err().code, ErrorCode::BadRequest);
+
+    let mut value = request_value();
+    value["settingsHash"] = json!(format!("blake3:{}", "0".repeat(64)));
     assert_eq!(decode_value(&value).unwrap_err().code, ErrorCode::BadRequest);
 }
 
@@ -450,7 +478,7 @@ fn done_sem_outputs_e_pedido_com_outputs_sao_recusados() {
 
 #[test]
 fn capacidades_do_render_sao_conferidas() {
-    let message = decode_ok(STILL_REQUEST);
+    let message = decode_ok(&request_text());
     message.check_capability(&["scene.read".to_owned()]).unwrap_err();
     message.check_capability(&["render.still".to_owned(), "render.control".to_owned()]).unwrap();
 }

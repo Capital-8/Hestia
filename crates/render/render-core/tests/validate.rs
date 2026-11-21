@@ -1,12 +1,17 @@
 //! Validação de cena sem clamp — `T-V1-001`; limites de `CONTRATO-CENA §7`.
 //!
 //! A fixture canônica é `tests/render/fixtures/scene-snapshot.small.json` (mensagem `scene.snapshot`
-//! com o snapshot de `render-scene/1.2` dentro). O hash zero da fixture é proposital: a conferência
-//! de BLAKE3 de malha acontece no canal de blob (T-V1-003/T-V1-005), não na validação estrutural.
+//! com o snapshot de `render-scene/1.2` dentro). O hash zero da **malha** na fixture é proposital: a
+//! conferência de BLAKE3 de malha acontece no canal de blob (T-V1-003/T-V1-005), não na validação
+//! estrutural. O `sceneHash` da fixture é o SHA-256 real de `HSC1` (oráculo de T-V1-004/F1.5).
 
+use render_core::delta::apply_delta_atomic_with_warnings;
 use render_core::limits::{Backend, Limits};
 use render_core::math::Mat4;
-use render_core::scene::{AlphaMode, ColorSpace, DeltaOp, MaterialTexture, SceneDelta, SceneMaterial, SceneMirror, SceneSnapshot, SceneTexture, TextureSlot};
+use render_core::scene::{
+    AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, MaterialTexture, MeshBinary, SceneDelta, SceneMaterial, SceneMirror, SceneSnapshot,
+    SceneTexture, TextureSlot, Topology,
+};
 use render_core::validate::{
     has_valid_blake3, is_safe_texture_uri, validate_delta, validate_delta_bytes, validate_snapshot, validate_snapshot_bytes, IssueCode, TexturePolicy,
     WarningCode,
@@ -190,7 +195,16 @@ fn t_v1_001_material_textura_e_transform() {
         mime: "image/webp".to_owned(),
         ..texture("t_webp")
     });
-    assert!(codes(&webp).contains(&IssueCode::UnsupportedFeature));
+    assert!(codes(&webp).contains(&IssueCode::Unsupported), "mime fora da allowlist é `unsupported` (§7.3)");
+    assert!(!codes(&webp).contains(&IssueCode::UnsupportedFeature));
+
+    let mut unknown_topology = snapshot();
+    unknown_topology.entities[0].mesh.as_mut().expect("malha").topology = Topology::Unsupported;
+    assert!(
+        codes(&unknown_topology).contains(&IssueCode::Unsupported),
+        "topology ≠ triangles é `unsupported` (§3.3)"
+    );
+    assert_eq!(IssueCode::Unsupported.as_str(), "unsupported");
 
     let mut dup_entity = snapshot();
     let clone = dup_entity.entities[0].clone();
@@ -405,6 +419,198 @@ fn espelho_tipado_reproduz_comportamento_do_state_rs() {
 }
 
 #[test]
+fn t_v1_001_index_count_multiplo_de_tres_inline_e_blob() {
+    // Inline: indexCount = 2 com indices de 2 elementos passava por truncamento (2/3 = 0 triângulos).
+    let mut inline = snapshot();
+    {
+        let mesh = inline.entities[0].mesh.as_mut().expect("malha");
+        mesh.index_count = 2;
+        mesh.indices = vec![0, 1];
+    }
+    let report = desktop_report(&inline);
+    assert!(
+        report.issues.iter().any(|issue| issue.field == "entities.mesh.indexCount"),
+        "indexCount 2 não é múltiplo de 3: {:?}",
+        report.issues
+    );
+    assert!(
+        report.issues.iter().any(|issue| issue.field == "entities.mesh.indices"),
+        "indices com 2 elementos também é recusado: {:?}",
+        report.issues
+    );
+
+    // Binário: a contagem vem do JSON, não do array; a regra de grupos de 3 vale igual.
+    let mut binary = snapshot();
+    {
+        let mesh = binary.entities[0].mesh.as_mut().expect("malha");
+        mesh.index_count = 4;
+        mesh.vertex_count = 3;
+        mesh.positions = Vec::new();
+        mesh.normals = Vec::new();
+        mesh.uvs = Vec::new();
+        mesh.indices = Vec::new();
+        mesh.groups = Vec::new();
+        mesh.binary = Some(MeshBinary {
+            blob_id: 1,
+            byte_length: 64,
+            layout: BinaryLayout {
+                positions: Some(BinaryAttribute {
+                    offset: 0,
+                    kind: "f32x3".to_owned(),
+                }),
+                indices: Some(BinaryAttribute {
+                    offset: 48,
+                    kind: "u32".to_owned(),
+                }),
+                ..BinaryLayout::default()
+            },
+        });
+    }
+    assert!(
+        desktop_report(&binary).issues.iter().any(|issue| issue.field == "entities.mesh.indexCount"),
+        "indexCount 4 no blob é recusado"
+    );
+
+    // Múltiplo de 3 continua válido (3 índices = 1 triângulo).
+    let mut valid = snapshot();
+    valid.entities[0].mesh.as_mut().expect("malha").index_count = 3;
+    assert!(desktop_report(&valid).is_valid());
+}
+
+#[test]
+fn t_v1_001_material_ids_da_entidade_precisa_existir_na_colecao() {
+    let mut orphan = snapshot();
+    orphan.entities[0].material_ids = vec!["m_inexistente".to_owned()];
+    let report = desktop_report(&orphan);
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|issue| issue.field == "entities.materialIds" && issue.id.as_deref() == Some("e_triangulo")),
+        "materialIds órfão é invalid_scene (§3.4): {:?}",
+        report.issues
+    );
+
+    // Um material existente continua aceito.
+    let mut valid = snapshot();
+    valid.entities[0].material_ids = vec!["m_concreto".to_owned()];
+    assert!(desktop_report(&valid).is_valid());
+}
+
+#[test]
+fn delta_com_visibility_update_ignora_com_aviso_e_aplica_o_resto() {
+    let json = r#"{"baseRevision":1,"revision":2,"ops":[
+        {"op":"visibility.update","hiddenLevels":["l_terreo"],"hiddenCategories":["wall"]},
+        {"op":"entity.remove","id":"e_triangulo"}
+    ]}"#;
+    let delta: SceneDelta = serde_json::from_str(json).expect("visibility.update (v2) é preservada no tipo");
+
+    let report = validate_delta(&delta, 1, &Limits::desktop());
+    assert!(report.is_valid(), "op futura não invalida o delta: {:?}", report.issues);
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.code == WarningCode::IgnoredDeltaOp && warning.message.contains("visibility.update") && warning.message.contains("v2")),
+        "aviso nomeia visibility.update/v2: {:?}",
+        report.warnings
+    );
+
+    let snapshot = snapshot();
+    let mut mirror = SceneMirror::new();
+    mirror.load_snapshot(&snapshot);
+    let warnings = apply_delta_atomic_with_warnings(&mut mirror, &delta, &Limits::desktop()).expect("aplica o resto");
+    assert_eq!(warnings.len(), 1, "um aviso por op ignorada: {warnings:?}");
+    assert_eq!(mirror.revision, 2, "revisão do delta avança");
+    assert!(!mirror.entities.contains_key("e_triangulo"), "entity.remove depois da op ignorada foi aplicado");
+
+    // O payload cru é preservado ao re-serializar (contagem de bytes do serviço/resync).
+    let round = serde_json::to_value(&delta).expect("serializa");
+    assert_eq!(round["ops"][0]["op"], "visibility.update");
+    assert_eq!(round["ops"][0]["hiddenLevels"][0], "l_terreo");
+    assert_eq!(round["ops"][1]["op"], "entity.remove");
+}
+
+#[test]
+fn delta_com_op_inventada_ignora_com_aviso_e_aplica_o_resto() {
+    let json = r#"{"baseRevision":1,"revision":2,"ops":[
+        {"op":"future.teleport","target":"e_triangulo","meters":3},
+        {"op":"entity.remove","id":"e_triangulo"}
+    ]}"#;
+    let delta: SceneDelta = serde_json::from_str(json).expect("op desconhecida não derruba o delta");
+    let report = validate_delta(&delta, 1, &Limits::desktop());
+    assert!(report.is_valid(), "op desconhecida é aviso, não erro: {:?}", report.issues);
+    assert!(
+        report.warnings.iter().any(|warning| warning.code == WarningCode::IgnoredDeltaOp
+            && warning.message.contains("future.teleport")
+            && warning.message.contains("desconhecida")),
+        "aviso nomeia a op inventada: {:?}",
+        report.warnings
+    );
+
+    let mut mirror = SceneMirror::new();
+    mirror.load_snapshot(&snapshot());
+    let warnings = apply_delta_atomic_with_warnings(&mut mirror, &delta, &Limits::desktop()).expect("aplica o resto");
+    assert_eq!(warnings.len(), 1);
+    assert!(!mirror.entities.contains_key("e_triangulo"));
+    assert_eq!(mirror.revision, 2);
+
+    // Fio de volta preserva a op desconhecida inteira.
+    let round = serde_json::to_value(&delta).expect("serializa");
+    assert_eq!(round["ops"][0]["op"], "future.teleport");
+    assert_eq!(round["ops"][0]["meters"], 3);
+}
+
+#[test]
+fn delta_light_v2_tambem_e_ignorada_com_aviso() {
+    let delta = SceneDelta {
+        base_revision: 1,
+        revision: 2,
+        ops: vec![DeltaOp::LightRemove { id: "l_1".to_owned() }],
+    };
+    let report = validate_delta(&delta, 1, &Limits::desktop());
+    assert!(report.is_valid(), "light.* é v2: ignorada, não erro: {:?}", report.issues);
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.code == WarningCode::IgnoredDeltaOp && warning.message.contains("lights")),
+        "aviso consistente com visibility.update: {:?}",
+        report.warnings
+    );
+
+    let mut mirror = SceneMirror::new();
+    mirror.load_snapshot(&snapshot());
+    let warnings = apply_delta_atomic_with_warnings(&mut mirror, &delta, &Limits::desktop()).expect("aplica");
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(mirror.revision, 2);
+}
+
+#[test]
+fn delta_com_op_malformada_nao_aplica_nada() {
+    // Campo obrigatório ausente: a decodificação falha e o delta inteiro não é aplicado.
+    let missing = r#"{"baseRevision":1,"revision":2,"ops":[
+        {"op":"entity.remove","id":"e_triangulo"},
+        {"op":"entity.add"}
+    ]}"#;
+    let error = serde_json::from_str::<SceneDelta>(missing).expect_err("entity.add sem entity é malformada");
+    assert!(error.to_string().contains("entity"), "erro aponta o campo: {error}");
+
+    // Tipo errado no payload também é malformada (não vira op ignorada).
+    let wrong_type = r#"{"baseRevision":1,"revision":2,"ops":[{"op":"entity.remove","id":123}]}"#;
+    assert!(serde_json::from_str::<SceneDelta>(wrong_type).is_err());
+
+    // Nada é aplicado: nem a op válida anterior, nem a malformada (atomicidade de §4.2).
+    let mut mirror = SceneMirror::new();
+    mirror.load_snapshot(&snapshot());
+    assert_eq!(mirror.revision, 1);
+    assert!(mirror.entities.contains_key("e_triangulo"));
+    assert!(serde_json::from_str::<SceneDelta>(missing).is_err());
+    assert_eq!(mirror.revision, 1);
+    assert!(mirror.entities.contains_key("e_triangulo"), "nenhuma op da mensagem foi aplicada");
+}
+
+#[test]
 fn helpers_de_hash_e_uri() {
     assert!(has_valid_blake3("blake3:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
     assert!(!has_valid_blake3("sha256:0123"));
@@ -414,4 +620,17 @@ fn helpers_de_hash_e_uri() {
     assert!(!is_safe_texture_uri("../fora/parede.png"));
     assert!(!is_safe_texture_uri("data:image/png;base64,AA"));
     assert!(!is_safe_texture_uri("https://exemplo/parede.png"));
+
+    // Esquema desconhecido é recusado (§3.5/§7.2), não é fail-open.
+    assert!(!is_safe_texture_uri("file:///etc/passwd"));
+    assert!(!is_safe_texture_uri("smb://host/x.png"));
+    assert!(!is_safe_texture_uri("blob:https://exemplo/uuid"));
+    assert!(!is_safe_texture_uri("javascript:alert(1)"));
+    assert!(!is_safe_texture_uri("\\\\host\\share\\x.png"), "UNC escapa da raiz");
+    assert!(!is_safe_texture_uri("//host/share/x.png"), "UNC POSIX");
+    // Unidade Windows é caminho, não esquema; a raiz permitida é conferida no host (F1.7).
+    assert!(is_safe_texture_uri("C:\\proj\\textures\\parede.png"));
+    assert!(is_safe_texture_uri("C:/proj/textures/parede.png"));
+    // Dois-pontos dentro de um segmento não é esquema.
+    assert!(is_safe_texture_uri("textures/a:b.png"));
 }

@@ -833,34 +833,190 @@ pub struct SceneDelta {
 }
 
 /// Operação de delta (`§4.1`). `terrain.update` fica fora: terreno muda por `entity.update`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "op")]
+///
+/// **Política para op ignorada (`§4.1`):** op de feature de fase futura (`visibility.update`) ou
+/// desconhecida **não derruba o delta**: ela é preservada em [`DeltaOp::Ignored`] com o nome e o
+/// payload do fio, ignorada na aplicação e reportada como aviso por
+/// [`crate::validate::validate_delta`]. O restante do delta é validado e aplicado normalmente; uma
+/// op **malformada** (campo obrigatório ausente/tipo errado) falha a decodificação e, como o delta é
+/// atômico (`§4.2`), nada é aplicado.
+#[derive(Debug, Clone, PartialEq)]
 pub enum DeltaOp {
-    #[serde(rename = "entity.add")]
-    EntityAdd { entity: SceneEntity },
-    #[serde(rename = "entity.update")]
-    EntityUpdate { entity: SceneEntity },
-    #[serde(rename = "entity.remove")]
-    EntityRemove { id: String },
-    #[serde(rename = "material.add")]
-    MaterialAdd { material: SceneMaterial },
-    #[serde(rename = "material.update")]
-    MaterialUpdate { material: SceneMaterial },
-    #[serde(rename = "material.remove")]
-    MaterialRemove { id: String },
-    #[serde(rename = "texture.add")]
-    TextureAdd { texture: SceneTexture },
-    #[serde(rename = "texture.update")]
-    TextureUpdate { texture: SceneTexture },
-    #[serde(rename = "texture.remove")]
-    TextureRemove { id: String },
+    EntityAdd {
+        entity: SceneEntity,
+    },
+    EntityUpdate {
+        entity: SceneEntity,
+    },
+    EntityRemove {
+        id: String,
+    },
+    MaterialAdd {
+        material: SceneMaterial,
+    },
+    MaterialUpdate {
+        material: SceneMaterial,
+    },
+    MaterialRemove {
+        id: String,
+    },
+    TextureAdd {
+        texture: SceneTexture,
+    },
+    TextureUpdate {
+        texture: SceneTexture,
+    },
+    TextureRemove {
+        id: String,
+    },
     /// **[v2]** — aceito no tipo e recusado sem a feature `lights`.
-    #[serde(rename = "light.add")]
-    LightAdd { light: SceneLight },
-    #[serde(rename = "light.update")]
-    LightUpdate { light: SceneLight },
-    #[serde(rename = "light.remove")]
-    LightRemove { id: String },
+    LightAdd {
+        light: SceneLight,
+    },
+    LightUpdate {
+        light: SceneLight,
+    },
+    LightRemove {
+        id: String,
+    },
+    /// Op conhecida de fase futura ou desconhecida: ignorada com aviso (`§4.1`).
+    ///
+    /// `op` é o tag do fio; `payload` guarda os demais campos crus para que re-serializar o delta
+    /// (contagem de bytes do serviço) e um `resync` posterior não percam o conteúdo original.
+    Ignored {
+        op: String,
+        payload: serde_json::Map<String, serde_json::Value>,
+    },
+}
+
+impl Serialize for DeltaOp {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        match self {
+            Self::EntityAdd { entity } => {
+                map.serialize_entry("op", "entity.add")?;
+                map.serialize_entry("entity", entity)?;
+            }
+            Self::EntityUpdate { entity } => {
+                map.serialize_entry("op", "entity.update")?;
+                map.serialize_entry("entity", entity)?;
+            }
+            Self::EntityRemove { id } => {
+                map.serialize_entry("op", "entity.remove")?;
+                map.serialize_entry("id", id)?;
+            }
+            Self::MaterialAdd { material } => {
+                map.serialize_entry("op", "material.add")?;
+                map.serialize_entry("material", material)?;
+            }
+            Self::MaterialUpdate { material } => {
+                map.serialize_entry("op", "material.update")?;
+                map.serialize_entry("material", material)?;
+            }
+            Self::MaterialRemove { id } => {
+                map.serialize_entry("op", "material.remove")?;
+                map.serialize_entry("id", id)?;
+            }
+            Self::TextureAdd { texture } => {
+                map.serialize_entry("op", "texture.add")?;
+                map.serialize_entry("texture", texture)?;
+            }
+            Self::TextureUpdate { texture } => {
+                map.serialize_entry("op", "texture.update")?;
+                map.serialize_entry("texture", texture)?;
+            }
+            Self::TextureRemove { id } => {
+                map.serialize_entry("op", "texture.remove")?;
+                map.serialize_entry("id", id)?;
+            }
+            Self::LightAdd { light } => {
+                map.serialize_entry("op", "light.add")?;
+                map.serialize_entry("light", light)?;
+            }
+            Self::LightUpdate { light } => {
+                map.serialize_entry("op", "light.update")?;
+                map.serialize_entry("light", light)?;
+            }
+            Self::LightRemove { id } => {
+                map.serialize_entry("op", "light.remove")?;
+                map.serialize_entry("id", id)?;
+            }
+            Self::Ignored { op, payload } => {
+                map.serialize_entry("op", op)?;
+                for (key, value) in payload {
+                    map.serialize_entry(key, value)?;
+                }
+            }
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for DeltaOp {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut object = match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::Object(map) => map,
+            _ => return Err(<D::Error as serde::de::Error>::custom("op de delta deve ser um objeto com \"op\"")),
+        };
+        let tag = object
+            .get("op")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| <D::Error as serde::de::Error>::missing_field("op"))?
+            .to_owned();
+        Ok(match tag.as_str() {
+            "entity.add" => Self::EntityAdd {
+                entity: take_op_field(&mut object, "entity")?,
+            },
+            "entity.update" => Self::EntityUpdate {
+                entity: take_op_field(&mut object, "entity")?,
+            },
+            "entity.remove" => Self::EntityRemove {
+                id: take_op_field(&mut object, "id")?,
+            },
+            "material.add" => Self::MaterialAdd {
+                material: take_op_field(&mut object, "material")?,
+            },
+            "material.update" => Self::MaterialUpdate {
+                material: take_op_field(&mut object, "material")?,
+            },
+            "material.remove" => Self::MaterialRemove {
+                id: take_op_field(&mut object, "id")?,
+            },
+            "texture.add" => Self::TextureAdd {
+                texture: take_op_field(&mut object, "texture")?,
+            },
+            "texture.update" => Self::TextureUpdate {
+                texture: take_op_field(&mut object, "texture")?,
+            },
+            "texture.remove" => Self::TextureRemove {
+                id: take_op_field(&mut object, "id")?,
+            },
+            "light.add" => Self::LightAdd {
+                light: take_op_field(&mut object, "light")?,
+            },
+            "light.update" => Self::LightUpdate {
+                light: take_op_field(&mut object, "light")?,
+            },
+            "light.remove" => Self::LightRemove {
+                id: take_op_field(&mut object, "id")?,
+            },
+            // Inclui `visibility.update` (v2 conhecida) e qualquer op de versão futura: o
+            // contrato manda ignorar com aviso, não recusar o delta inteiro (`§4.1`).
+            _ => {
+                object.remove("op");
+                Self::Ignored { op: tag, payload: object }
+            }
+        })
+    }
+}
+
+fn take_op_field<T: serde::de::DeserializeOwned, E: serde::de::Error>(
+    object: &mut serde_json::Map<String, serde_json::Value>,
+    key: &'static str,
+) -> Result<T, E> {
+    let value = object.remove(key).ok_or_else(|| <E as serde::de::Error>::missing_field(key))?;
+    serde_json::from_value(value).map_err(<E as serde::de::Error>::custom)
 }
 
 /// Espelho da cena do processo — a forma tipada do antigo `state.rs` do protótipo.
@@ -922,8 +1078,8 @@ impl SceneMirror {
                 DeltaOp::TextureRemove { id } => {
                     self.textures.remove(id);
                 }
-                // v2: o espelho da v1 não guarda luzes e o contrato manda ignorar com aviso.
-                DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. } => {}
+                // v2/desconhecida: o contrato manda ignorar com aviso (`§4.1`); não altera o espelho.
+                DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. } | DeltaOp::Ignored { .. } => {}
             }
         }
         self.revision = delta.revision;

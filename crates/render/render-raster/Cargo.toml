@@ -15,3 +15,15 @@ web = []
 
 [dependencies]
 render-core = { path = "../render-core" }
+# GPU portátil (Vulkan/GLES no desktop, WebGPU no worker) — ARQUITETURA-RUST §4.2.
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "webgpu", "wgsl"] }
+# `Pod` dos uniforms/vértices; nenhum layout manual duplicado.
+bytemuck = { version = "1", features = ["derive"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# `block_on` do `GpuContext::new_blocking` no sidecar nativo.
+pollster = "1"
+
+[dev-dependencies]
+# Leitura do grafo canônico no teste de ordem (sem dependência nova de produção).
+serde_json = "1"

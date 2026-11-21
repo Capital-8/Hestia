@@ -20,7 +20,10 @@ pub enum IssueCode {
     InvalidScene,
     InvalidSettings,
     UnsupportedContract,
+    /// Feature/campo de versão futura anunciada como não suportada (`PROTOCOLO §3.13`).
     UnsupportedFeature,
+    /// Formato/topologia/mime fora da allowlist da v1 (`CONTRATO-CENA §3.3/§7.3`).
+    Unsupported,
     AssetTooLarge,
     AssetMissing,
     SceneTooLarge,
@@ -36,6 +39,7 @@ impl IssueCode {
             Self::InvalidSettings => "invalid_settings",
             Self::UnsupportedContract => "unsupported_contract",
             Self::UnsupportedFeature => "unsupported_feature",
+            Self::Unsupported => "unsupported",
             Self::AssetTooLarge => "asset_too_large",
             Self::AssetMissing => "asset_missing",
             Self::SceneTooLarge => "scene_too_large",
@@ -87,6 +91,7 @@ pub enum WarningCode {
     VisibilityFiltered,
     UnsupportedMaterialField,
     OrphanOverride,
+    IgnoredDeltaOp,
 }
 
 impl WarningCode {
@@ -100,6 +105,7 @@ impl WarningCode {
             Self::VisibilityFiltered => "unsupported_feature",
             Self::UnsupportedMaterialField => "unsupported_feature",
             Self::OrphanOverride => "orphan_override",
+            Self::IgnoredDeltaOp => "unsupported_feature",
         }
     }
 }
@@ -225,21 +231,47 @@ pub fn has_valid_sha256_hex(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// URI de textura: relativa ao projeto ou absoluta sob raiz permitida; nunca esquema de dados
-/// (`CONTRATO-CENA §3.5`). A allowlist de raízes é do host (F1.7); aqui ficam as recusas objetivas.
+/// URI de textura: caminho relativo ao projeto ou absoluto sob raiz permitida; **nenhum esquema
+/// de URI** (`CONTRATO-CENA §3.5/§7.2`: esquema desconhecido = `invalid_scene`). A allowlist de
+/// raízes é do host (F1.7); aqui ficam as recusas objetivas.
+///
+/// Regras:
+/// - vazio/NUL e segmento `..` são recusados;
+/// - caminho UNC (`//host/share` ou `\\host\share`) é recusado (escapa da raiz do projeto);
+/// - qualquer `esquema:` antes do primeiro separador é recusado (`file:`, `smb:`, `data:`, …);
+/// - `C:\...`/`C:/...` é unidade Windows, tratada como **caminho** (a raiz é conferida no host).
 #[must_use]
 pub fn is_safe_texture_uri(uri: &str) -> bool {
     if uri.is_empty() || uri.contains('\0') {
         return false;
     }
-    let lower = uri.to_ascii_lowercase();
-    if ["data:", "http:", "https:", "blob:", "javascript:", "ftp:"]
-        .iter()
-        .any(|scheme| lower.starts_with(scheme))
-    {
+    if uri.starts_with("//") || uri.starts_with("\\\\") {
+        return false;
+    }
+    if has_uri_scheme(uri) {
         return false;
     }
     !uri.split(['/', '\\']).any(|segment| segment == "..")
+}
+
+/// Há um `esquema:` antes do primeiro `/`/`\` (exceto unidade Windows `X:`).
+fn has_uri_scheme(uri: &str) -> bool {
+    let Some(colon) = uri.find(':') else {
+        return false;
+    };
+    let first_separator = uri.find(['/', '\\']).unwrap_or(usize::MAX);
+    if colon > first_separator {
+        return false;
+    }
+    if is_windows_drive(uri, colon) {
+        return false;
+    }
+    true
+}
+
+/// `X:` com `X` ASCII alfabético (caminho Windows, não esquema).
+fn is_windows_drive(uri: &str, colon: usize) -> bool {
+    colon == 1 && uri.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
 }
 
 fn text_len(value: &str) -> usize {
@@ -473,6 +505,28 @@ pub fn validate_delta(delta: &SceneDelta, applied_revision: u64, limits: &Limits
     }
     let mut seen = BTreeSet::new();
     for (index, op) in delta.ops.iter().enumerate() {
+        if let DeltaOp::Ignored { op, .. } = op {
+            let detail = if op == "visibility.update" {
+                "visibility.update é v2 (filtros por nível/categoria); ignorada com aviso"
+            } else {
+                "op desconhecida; ignorada com aviso"
+            };
+            report.push_warning(SceneWarning::new(
+                WarningCode::IgnoredDeltaOp,
+                format!("ops[{index}]"),
+                None,
+                format!("{detail}: {op:?} (CONTRATO-CENA §4.1)"),
+            ));
+            continue;
+        }
+        if matches!(op, DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. }) {
+            report.push_warning(SceneWarning::new(
+                WarningCode::IgnoredDeltaOp,
+                format!("ops[{index}]"),
+                None,
+                "op light.* é v2 (feature lights); ignorada com aviso (CONTRATO-CENA §4.1)".to_owned(),
+            ));
+        }
         let key = match op {
             DeltaOp::EntityAdd { entity } | DeltaOp::EntityUpdate { entity } => format!("entity:{}", entity.id),
             DeltaOp::EntityRemove { id } => format!("entity:{id}"),
@@ -482,6 +536,7 @@ pub fn validate_delta(delta: &SceneDelta, applied_revision: u64, limits: &Limits
             DeltaOp::TextureRemove { id } => format!("texture:{id}"),
             DeltaOp::LightAdd { light } | DeltaOp::LightUpdate { light } => format!("light:{}", light.id),
             DeltaOp::LightRemove { id } => format!("light:{id}"),
+            DeltaOp::Ignored { .. } => unreachable!("op ignorada tratada acima"),
         };
         if !seen.insert(key.clone()) {
             report.push(field_issue(
@@ -527,6 +582,16 @@ fn validate_entity(report: &mut ValidationReport, entity: &SceneEntity, limits: 
             "kind é obrigatório e não pode ser vazio",
         ));
     }
+    for material_id in &entity.material_ids {
+        if !material_ids.contains(material_id.as_str()) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.materialIds",
+                Some(id.to_owned()),
+                format!("material {material_id:?} da entidade não existe no snapshot (CONTRATO-CENA §3.4)"),
+            ));
+        }
+    }
     if let Some(name) = &entity.name {
         if text_len(name) > limits.name_max_chars {
             report.push(Issue::new(
@@ -569,12 +634,23 @@ fn validate_mesh(report: &mut ValidationReport, mesh: &SceneMesh, entity: &Scene
     }
     if mesh.topology != Topology::Triangles {
         report.push(Issue::new(
-            IssueCode::UnsupportedFeature,
+            IssueCode::Unsupported,
             "entities.mesh.topology",
             Some(id.to_owned()),
-            "só topology triangles na v1 (CONTRATO-CENA §3.3)",
+            "só topology triangles na v1 (CONTRATO-CENA §3.3: outro valor = unsupported)",
         ));
         return;
+    }
+    if !mesh.index_count.is_multiple_of(3) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.mesh.indexCount",
+            Some(id.to_owned()),
+            format!(
+                "indexCount = {} não é múltiplo de 3; índices vêm em grupos de 3 (CONTRATO-CENA §2.3)",
+                mesh.index_count
+            ),
+        ));
     }
     if mesh.vertex_count > limits.max_vertices_per_mesh {
         report.push(Issue::new(
@@ -655,6 +731,14 @@ fn validate_mesh(report: &mut ValidationReport, mesh: &SceneMesh, entity: &Scene
                 "entities.mesh.indices",
                 Some(id.to_owned()),
                 format!("indices tem {} elementos; esperado indexCount = {}", mesh.indices.len(), mesh.index_count),
+            ));
+        }
+        if !mesh.indices.len().is_multiple_of(3) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.mesh.indices",
+                Some(id.to_owned()),
+                format!("indices tem {} elementos; precisa ser múltiplo de 3 (CONTRATO-CENA §2.3)", mesh.indices.len()),
             ));
         }
         if let Some((position, index)) = mesh.indices.iter().enumerate().find(|(_, i)| **i >= mesh.vertex_count) {
@@ -834,10 +918,10 @@ fn validate_texture(report: &mut ValidationReport, texture: &SceneTexture, limit
     }
     if !matches!(texture.mime.as_str(), "image/png" | "image/jpeg") {
         report.push(Issue::new(
-            IssueCode::UnsupportedFeature,
+            IssueCode::Unsupported,
             "textures.mime",
             Some(id.to_owned()),
-            format!("mime {:?} fora da allowlist v1 (png/jpeg)", texture.mime),
+            format!("mime {:?} fora da allowlist v1 (png/jpeg); formato desconhecido = unsupported", texture.mime),
         ));
     }
     if !has_valid_blake3(&texture.hash) {

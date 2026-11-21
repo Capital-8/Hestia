@@ -82,6 +82,12 @@ impl<V> MeshCache<V> {
         true
     }
 
+    /// Consulta sem adquirir referência e sem tocar no LRU (leitura de diagnóstico).
+    #[must_use]
+    pub fn peek(&self, hash: &str) -> Option<&V> {
+        self.entries.get(hash).map(|entry| &entry.value)
+    }
+
     /// Consulta sem adquirir referência, atualizando o LRU.
     pub fn get(&mut self, hash: &str) -> Option<&V> {
         self.clock += 1;
@@ -113,9 +119,25 @@ impl<V> MeshCache<V> {
         self.entries.get(hash).map_or(0, |e| e.refs)
     }
 
+    /// Define o refcount depois de reconstruir o cache a partir da cena aplicada
+    /// (`CONTRATO-CENA §4.3`: uma referência por entidade que usa o hash).
+    pub fn set_refs(&mut self, hash: &str, refs: u32) {
+        if let Some(entry) = self.entries.get_mut(hash) {
+            entry.refs = refs;
+        }
+    }
+
     #[must_use]
     pub fn contains(&self, hash: &str) -> bool {
         self.entries.contains_key(hash)
+    }
+
+    /// Hashes presentes, ordenados (diagnóstico e reconstrução de refcounts).
+    #[must_use]
+    pub fn hashes(&self) -> Vec<&String> {
+        let mut hashes: Vec<&String> = self.entries.keys().collect();
+        hashes.sort();
+        hashes
     }
 
     /// Remove o hash; devolve o valor. Usado quando a última entidade sai.
@@ -168,6 +190,20 @@ mod tests {
         assert_eq!(cache.len(), 1);
         assert_eq!(cache.total_bytes(), 10);
         assert_eq!(cache.get("blake3:aa"), Some(&vec![1_u8; 10]));
+    }
+
+    #[test]
+    fn refcount_reconstruido_marca_uso() {
+        let mut cache = MeshCache::new(1024);
+        cache.insert("a", 1, 10);
+        cache.insert("b", 2, 10);
+        cache.set_refs("a", 2);
+        assert_eq!(cache.refs("a"), 2);
+        assert_eq!(cache.refs("b"), 0);
+        let hashes: Vec<&str> = cache.hashes().into_iter().map(String::as_str).collect();
+        assert_eq!(hashes, vec!["a", "b"]);
+        // Com refs > 0, `a` não é vítima do LRU mesmo sob pressão.
+        assert_eq!(cache.evict_lru(0), vec!["b".to_owned()]);
     }
 
     #[test]

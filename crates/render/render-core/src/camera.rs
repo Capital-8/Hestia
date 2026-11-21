@@ -67,7 +67,9 @@ impl Default for Camera {
         Self {
             projection: Projection::Perspective,
             position: Vec3::new(0.0, 0.0, 0.0),
-            target: Vec3::new(0.0, 0.0, -1.0),
+            // Olhando para +Y (norte) com `up = +Z` (mundo Z-up, `§2.2`): a pose é válida pela
+            // própria `validate()`. `target` em −Z com `up = +Z` seria antiparalelo e degenerado.
+            target: Vec3::new(0.0, 1.0, 0.0),
             up: Vec3::new(0.0, 0.0, 1.0),
             fov_y: CAMERA_FOV_Y_DEFAULT,
             ortho_height: 0.0,
@@ -232,9 +234,10 @@ impl Camera {
         }
     }
 
-    /// Projeção com **jitter de TAA**. `jitter_ndc` é o deslocamento em unidades NDC (o chamador
-    /// converte pixels com `2·px/largura`). A média de [`taa_grid_jitter`] sobre 16 amostras é zero,
-    /// então a média das projeções é a projeção base.
+    /// Projeção com **jitter de TAA**. `jitter_ndc` é o deslocamento em unidades **NDC**; para a
+    /// grade subpixel em pixels use [`taa_grid_jitter`] (px) + [`taa_grid_jitter_ndc`] (converte na
+    /// borda com `ndc = 2·px/viewport`). A média da grade NDC sobre 16 amostras é zero, então a
+    /// média das projeções é a projeção base.
     #[must_use]
     pub fn jittered_projection_matrix(&self, aspect: f32, jitter_ndc: [f32; 2], reverse_z: bool) -> Option<Mat4> {
         if !jitter_ndc[0].is_finite() || !jitter_ndc[1].is_finite() {
@@ -247,10 +250,12 @@ impl Camera {
         Some(m)
     }
 
-    /// `view · projection`.
+    /// `projection · view` (mundo → clip). A ordem importa: `Mat4::mul_vec4` é `M·v` e
+    /// `(a·b)·v == a·(b·v)`; compor `view · projection` aplicaria a projeção antes da vista e
+    /// produziria `w` inválido.
     #[must_use]
     pub fn view_projection(&self, aspect: f32, reverse_z: bool) -> Option<Mat4> {
-        Some(self.view_matrix()?.mul_mat4(&self.projection_matrix(aspect, reverse_z)?))
+        Some(self.projection_matrix(aspect, reverse_z)?.mul_mat4(&self.view_matrix()?))
     }
 
     /// Reprojetar um ponto de visão para NDC (`w` dividido).
@@ -359,17 +364,35 @@ impl Camera {
     }
 }
 
-/// Jitter de TAA da amostra `index` (0…15), em unidades **NDC**.
+/// Jitter de TAA da amostra `index` (0…15), em **pixels** (unidade subpixel, não NDC).
 ///
-/// Grade 4×4 simétrica (`CONTRATO-CENA §3.7` não define a grade; a decisão de TAA é v2 e aqui ela é
-/// só matemática declarada): média exata = `[0, 0]`, o que faz a média das projeções coincidir com a
-/// projeção base (T-V1-035).
+/// Grade 4×4 simétrica cobrindo **±0,375 px** em cada eixo (`SPEC-CAMERA §4.4`: jitter subpixel).
+/// A média exata em pixels é `[0, 0]`; a conversão para NDC é feita por
+/// [`taa_grid_jitter_ndc`] e depende do viewport. Usar o valor em pixels diretamente como NDC
+/// deslocaria a projeção por uma fração enorme da tela (0,375 NDC = 18,75% da largura).
+///
+/// Grade declarada aqui porque `CONTRATO-CENA §3.7` não fixa a grade de TAA (a decisão de TAA é
+/// v2); a única propriedade exigida na v1 é a média zero (T-V1-035).
 #[must_use]
 pub fn taa_grid_jitter(index: u32) -> [f32; 2] {
     let i = (index as usize) % TAA_JITTER_SAMPLES;
     let x = (i % 4) as f32;
     let y = (i / 4) as f32;
     [(x - 1.5) * 0.25, (y - 1.5) * 0.25]
+}
+
+/// Jitter de TAA da amostra `index` convertido para **NDC** no viewport dado.
+///
+/// `ndc = 2·px/lado` (o span NDC é 2 ao longo de `width`/`height`), como `SPEC-CAMERA §4.4`
+/// espera ao consumir [`Camera::jittered_projection_matrix`]. Devolve `None` para viewport de lado
+/// zero (não há conversão definida).
+#[must_use]
+pub fn taa_grid_jitter_ndc(index: u32, width: u32, height: u32) -> Option<[f32; 2]> {
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let jitter = taa_grid_jitter(index);
+    Some([2.0 * jitter[0] / width as f32, 2.0 * jitter[1] / height as f32])
 }
 
 #[cfg(test)]
@@ -386,5 +409,14 @@ mod tests {
         }
         assert!(sum[0].abs() < 1e-7, "soma x = {}", sum[0]);
         assert!(sum[1].abs() < 1e-7, "soma y = {}", sum[1]);
+    }
+
+    #[test]
+    fn jitter_e_subpixel_em_pixels_e_converte_para_ndc() {
+        assert_eq!(taa_grid_jitter(0), [-0.375, -0.375]);
+        let ndc = taa_grid_jitter_ndc(0, 1920, 1080).expect("viewport não nulo");
+        assert!((ndc[0] - (-0.75 / 1920.0)).abs() < 1e-9, "ndc.x = {}", ndc[0]);
+        assert!((ndc[1] - (-0.75 / 1080.0)).abs() < 1e-9, "ndc.y = {}", ndc[1]);
+        assert!(taa_grid_jitter_ndc(0, 0, 1080).is_none());
     }
 }

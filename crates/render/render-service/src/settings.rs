@@ -1,0 +1,290 @@
+//! Settings do serviço: validação sem clamp, `settingsHash` canônico e *last-wins*
+//! (`PROTOCOLO §3.5/§6.1`, `SCHEMAS §1`).
+//!
+//! Regras aplicadas aqui:
+//!
+//! - o objeto chega **completo** (replace) já validado pelo decodificador do protocolo; o serviço
+//!   revalida no modelo do `render-core` (fonte única do `settingsHash`) e **nunca** corrige um
+//!   valor: faixa/tipo/`NaN`/`Inf` voltam como `invalid_settings` e o último settings aplicado
+//!   permanece intacto (`SCHEMAS §1.3`);
+//! - `quality.denoise` é reservado e volta como `unsupported_feature` (F6), também sem clamp;
+//! - `settingsRev ≤` aplicado é **ignorado** (duplicata/atraso); salto é aceito porque o objeto é
+//!   completo;
+//! - o host limita a **20/s** com debounce de **80 ms** ([`HostSettingsPacer::try_send`], que
+//!   consome a mudança); o backend aplica o último que chegar, porque uma mensagem atrasada não
+//!   pode reaquecer um passe antigo.
+
+use render_core::settings::RenderSettings as CoreSettings;
+use render_protocol::limits::{SETTINGS_DEBOUNCE_MS, SETTINGS_MAX_PER_SECOND};
+use render_protocol::{ProtocolError, RenderSettings};
+
+/// Settings aplicados na sessão (não no job: cada job pina a própria cópia).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppliedSettings {
+    pub revision: u32,
+    /// `settingsHash` de `CONTRATO-CENA §5.4`: `blake3:<64 hex>` do JSON canônico.
+    pub hash: String,
+    /// Objeto completo, usado pelos pins do job e por quem for montar a cena.
+    pub settings: RenderSettings,
+    pub applied_at_ms: u64,
+}
+
+/// Resultado de um `render.settings.set`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsChange {
+    /// Aplicado; `hash` é o `settingsHash` canônico.
+    Applied { revision: u32, hash: String },
+    /// `settingsRev` não é maior que o aplicado; o estado não mudou.
+    IgnoredOlder { requested: u32, applied: u32 },
+}
+
+/// Estado dos settings da sessão (o job não lê daqui: recebe a cópia pinada).
+#[derive(Debug, Default, Clone)]
+pub struct SettingsState {
+    applied: Option<AppliedSettings>,
+    applied_count: u64,
+    ignored_count: u64,
+}
+
+impl SettingsState {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Valida e aplica o objeto completo. Erro nunca altera o estado.
+    pub fn apply(&mut self, revision: u32, settings: RenderSettings, now_ms: u64) -> Result<SettingsChange, ProtocolError> {
+        // `PROTOCOLO §3.5`: `settingsRev ≤` aplicado é **ignorado** (duplicata/atraso), e o
+        // corpo nem precisa ser válido — um objeto velho não pode gerar `invalid_settings` nem
+        // reaquecer um passe. Por isso a checagem de revisão vem **antes** da validação (`L1`).
+        if let Some(current) = &self.applied {
+            if revision <= current.revision {
+                self.ignored_count = self.ignored_count.saturating_add(1);
+                return Ok(SettingsChange::IgnoredOlder {
+                    requested: revision,
+                    applied: current.revision,
+                });
+            }
+        }
+
+        // O decodificador já validou; a revalidação garante o mesmo veredito em qualquer borda
+        // (web, testes, chamada direta) e mantém o `unsupported_feature` do denoise.
+        settings.validate()?;
+        let core = to_core(&settings)?;
+        let issues = core.validate();
+        if let Some(issue) = issues.first() {
+            return Err(ProtocolError::invalid_settings(format!("{}: {}", issue.field, issue.message)));
+        }
+        let hash = core.settings_hash();
+
+        self.applied = Some(AppliedSettings {
+            revision,
+            hash: hash.clone(),
+            settings,
+            applied_at_ms: now_ms,
+        });
+        self.applied_count = self.applied_count.saturating_add(1);
+        Ok(SettingsChange::Applied { revision, hash })
+    }
+
+    #[must_use]
+    pub fn current(&self) -> Option<&AppliedSettings> {
+        self.applied.as_ref()
+    }
+
+    #[must_use]
+    pub fn revision(&self) -> Option<u32> {
+        self.applied.as_ref().map(|applied| applied.revision)
+    }
+
+    #[must_use]
+    pub fn hash(&self) -> Option<&str> {
+        self.applied.as_ref().map(|applied| applied.hash.as_str())
+    }
+
+    #[must_use]
+    pub fn applied_count(&self) -> u64 {
+        self.applied_count
+    }
+
+    #[must_use]
+    pub fn ignored_count(&self) -> u64 {
+        self.ignored_count
+    }
+}
+
+/// Converte o tipo de fio para o modelo canônico do `render-core`. Campo/tipo incompatível é
+/// `invalid_settings` (fail-closed), nunca um valor corrigido.
+fn to_core(settings: &RenderSettings) -> Result<CoreSettings, ProtocolError> {
+    let value = serde_json::to_value(settings).map_err(|error| ProtocolError::invalid_settings(format!("settings: {error}")))?;
+    serde_json::from_value(value).map_err(|error| ProtocolError::invalid_settings(format!("settings: {error}")))
+}
+
+/// Portão do **host** para `render.settings.set` (`PROTOCOLO §3.5/§6.1`).
+///
+/// O backend não precisa dele (aplica o último); o supervisor usa a mesma regra para não mandar
+/// mais de 20 por segundo e para agrupar mudanças num debounce de 80 ms. A implementação fica
+/// aqui para que o número e o teste sejam únicos no workspace Rust.
+///
+/// `try_send` **consome a mudança**: sem `change_id` novo, o mesmo settings não é reenviado, por
+/// mais que o intervalo de 50 ms já tenha vencido (`A1`).
+#[derive(Debug, Clone)]
+pub struct HostSettingsPacer {
+    last_sent_ms: Option<u64>,
+    last_sent_change: Option<u64>,
+    debounce_ms: u64,
+    min_interval_ms: u64,
+}
+
+impl Default for HostSettingsPacer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl HostSettingsPacer {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            last_sent_ms: None,
+            last_sent_change: None,
+            debounce_ms: SETTINGS_DEBOUNCE_MS,
+            min_interval_ms: 1_000 / u64::from(SETTINGS_MAX_PER_SECOND),
+        }
+    }
+
+    /// `true` somente quando: (a) `change_id` ainda não foi enviada, (b) o debounce de 80 ms desde
+    /// `changed_at_ms` venceu e (c) o teto de 20/s permite. Quando devolve `true`, a mudança é
+    /// registrada como enviada — chamadas repetidas com o mesmo `change_id` devolvem `false`
+    /// mesmo muito depois (`A1`).
+    pub fn try_send(&mut self, change_id: u64, changed_at_ms: u64, now_ms: u64) -> bool {
+        if self.last_sent_change == Some(change_id) {
+            return false;
+        }
+        if now_ms.saturating_sub(changed_at_ms) < self.debounce_ms {
+            return false;
+        }
+        match self.last_sent_ms {
+            Some(last) if now_ms.saturating_sub(last) < self.min_interval_ms => false,
+            _ => {
+                self.last_sent_ms = Some(now_ms);
+                self.last_sent_change = Some(change_id);
+                true
+            }
+        }
+    }
+
+    /// Última mudança efetivamente consumida (diagnóstico e teste de paridade com o supervisor).
+    #[must_use]
+    pub fn last_sent_change(&self) -> Option<u64> {
+        self.last_sent_change
+    }
+
+    #[must_use]
+    pub fn debounce_ms(&self) -> u64 {
+        self.debounce_ms
+    }
+
+    #[must_use]
+    pub fn min_interval_ms(&self) -> u64 {
+        self.min_interval_ms
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use render_core::settings::RenderSettings as Core;
+
+    fn wire() -> RenderSettings {
+        serde_json::from_value(Core::default().to_wire_value()).expect("default é settings válido")
+    }
+
+    #[test]
+    fn primeiro_settings_vira_hash_canonico_e_repeticoes_sao_ignoradas() {
+        let mut state = SettingsState::new();
+        let settings = wire();
+        let expected = render_core::settings_hash(&Core::default());
+        match state.apply(7, settings.clone(), 10).unwrap() {
+            SettingsChange::Applied { revision, hash } => {
+                assert_eq!(revision, 7);
+                assert_eq!(hash, expected);
+            }
+            other => panic!("esperava aplicado, veio {other:?}"),
+        }
+        assert!(matches!(
+            state.apply(7, settings.clone(), 20).unwrap(),
+            SettingsChange::IgnoredOlder { requested: 7, applied: 7 }
+        ));
+        assert!(matches!(state.apply(6, settings, 30).unwrap(), SettingsChange::IgnoredOlder { .. }));
+        assert_eq!(state.applied_count(), 1);
+        assert_eq!(state.ignored_count(), 2);
+        assert_eq!(state.revision(), Some(7));
+    }
+
+    #[test]
+    fn settings_fora_da_faixa_nao_aplica_nem_clampa() {
+        let mut state = SettingsState::new();
+        state.apply(1, wire(), 0).unwrap();
+        let mut bad = wire();
+        bad.atmosphere.time_of_day = 25.0;
+        let error = state.apply(2, bad, 1).expect_err("timeOfDay 25 é inválido");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+        assert_eq!(state.revision(), Some(1), "o último válido continua aplicado");
+        assert_eq!(state.applied_count(), 1);
+    }
+
+    #[test]
+    fn denoise_e_unsupported_feature_sem_aplicar() {
+        let mut state = SettingsState::new();
+        let mut settings = wire();
+        settings.quality.denoise = true;
+        let error = state.apply(1, settings, 0).expect_err("denoise é F6");
+        assert_eq!(error.code, render_protocol::ErrorCode::UnsupportedFeature);
+        assert!(state.current().is_none());
+    }
+
+    #[test]
+    fn rev_antigo_invalido_e_ignorado_antes_da_validacao() {
+        let mut state = SettingsState::new();
+        state.apply(5, wire(), 0).unwrap();
+        let mut bad = wire();
+        bad.atmosphere.time_of_day = 25.0;
+        assert!(matches!(
+            state.apply(5, bad.clone(), 10).unwrap(),
+            SettingsChange::IgnoredOlder { requested: 5, applied: 5 }
+        ));
+        assert!(matches!(
+            state.apply(4, bad, 20).unwrap(),
+            SettingsChange::IgnoredOlder { requested: 4, applied: 5 }
+        ));
+        assert_eq!(state.revision(), Some(5), "rev antigo não vira invalid_settings");
+        assert_eq!(state.applied_count(), 1);
+        assert_eq!(state.ignored_count(), 2);
+    }
+
+    #[test]
+    fn pacer_do_host_respeita_80ms_20_por_segundo_e_consome_a_mudanca() {
+        let mut pacer = HostSettingsPacer::new();
+        assert_eq!(pacer.debounce_ms(), 80);
+        assert_eq!(pacer.min_interval_ms(), 50);
+        assert!(!pacer.try_send(1, 1_000, 1_050), "debounce de 80 ms ainda não venceu");
+        assert!(pacer.try_send(1, 1_000, 1_080));
+        assert_eq!(pacer.last_sent_change(), Some(1));
+        assert!(!pacer.try_send(1, 1_000, 1_600), "a mesma mudança não é reenviada (A1)");
+        assert!(!pacer.try_send(2, 0, 1_100), "50 ms desde o último envio");
+        assert!(pacer.try_send(2, 0, 1_130));
+        assert_eq!(pacer.last_sent_change(), Some(2));
+
+        let mut sent = 0;
+        let mut pacer = HostSettingsPacer::new();
+        for change in 0..20 {
+            if pacer.try_send(change, 0, 1_000 + change * 50) {
+                sent += 1;
+            }
+        }
+        assert_eq!(sent, 20, "20 envios no primeiro segundo");
+        assert!(!pacer.try_send(20, 0, 1_999), "a 21ª mudança ainda cai na janela de 50 ms");
+        assert!(pacer.try_send(20, 0, 2_000), "o segundo seguinte libera de novo");
+    }
+}

@@ -17,6 +17,32 @@
 //!
 //! O manifesto `HSC1` usa **bits** de `f32` em hex (`to_bits`), nunca impressão decimal de float:
 //! é a regra explícita de `§5.3` para `canonical16` e evita divergência entre plataformas.
+//!
+//! ## Gramática fixa do manifesto `HSC1` (`§5.3`)
+//!
+//! O texto é a concatenação exata abaixo (UTF-8), sem espaços e sem newline final extra:
+//!
+//! ```text
+//! "HSC1\n"
+//! entidades ordenadas por id (bytes UTF-8), cada uma:
+//!   <id>\n<kind>\n<levelId|"">\n<canonical16(transform)>\n<"1"|"0">\n
+//!   <mesh.hash|"null">\n<materialIds ordenados, unidos por ",">\n
+//! materiais ordenados por id, cada um:
+//!   <id>\n<color>\n<gloss>\n<opacity>\n<metalness>\n<alphaMode>\n<"1"|"0">\n
+//!   <normalScale>\n<"slot:textureId" ordenados, unidos por ",">\n
+//!   <scaleMeters>:<rotationDeg>:<offsetX>:<offsetY>:<"1"|"0">\n
+//! texturas ordenadas por id, cada uma: <id>\n<hash>\n<colorSpace>\n
+//! terreno: <entityId|"null">\n<meshHash|"null">\n<color>\n<roughness>\n
+//! luzes ordenadas por id (v2), cada uma: id, kind, x,y,z, direção, cor, intensidade, unidade,
+//!   range, cones, width, height, castShadow — um campo por linha, `null` para ausentes.
+//! ```
+//!
+//! **Campos de texto são escapados** com `\\`, `\n`, `\r`, `\t`, `\,` e `\uXXXX` para os demais
+//! controles C0/DEL. Sem isso, `id = "a", kind = "b\nc"` e `id = "a\nb", kind = "c"` colidiriam no
+//! mesmo `sceneHash` (o `\n` é o separador do manifesto). A gramática é parte do contrato de
+//! paridade com o TS de F1.5: mudar separador, escape ou ordem é mudança de versão do hash.
+//! `canonical16` e os `f32` usam 8 dígitos hex minúsculos de `to_bits()`; listas usam `,` como
+//! separador (por isso a vírgula é escapada nos textos que entram em lista).
 
 use crate::params::{BLAKE3_PREFIX, MESH_HASH_VERSION, SCENE_HASH_ALGO};
 use crate::scene::{MeshGroup, MeshParts, SceneHash, SceneLight, SceneMaterial, SceneSnapshot, TextureMapping};
@@ -253,6 +279,9 @@ pub fn scene_hash_field(snapshot: &SceneSnapshot) -> SceneHash {
 }
 
 /// Manifesto textual conferível (útil em debug e no teste de paridade).
+///
+/// A gramática exata (separadores, ordem e escape) está documentada no cabeçalho do módulo; é
+/// **normativa** para a paridade com o TS de F1.5, não um detalhe de implementação.
 #[must_use]
 pub fn scene_manifest(snapshot: &SceneSnapshot) -> String {
     let mut out = String::from("HSC1\n");
@@ -260,19 +289,27 @@ pub fn scene_manifest(snapshot: &SceneSnapshot) -> String {
     let mut entities: Vec<_> = snapshot.entities.iter().collect();
     entities.sort_by(|a, b| a.id.as_bytes().cmp(b.id.as_bytes()));
     for entity in entities {
-        out.push_str(&entity.id);
+        write_field(&mut out, &entity.id);
         out.push('\n');
-        out.push_str(&entity.kind);
+        write_field(&mut out, &entity.kind);
         out.push('\n');
-        out.push_str(entity.level_id.as_deref().unwrap_or(""));
+        write_field(&mut out, entity.level_id.as_deref().unwrap_or(""));
         out.push('\n');
         out.push_str(&canonical16(&entity.transform.0));
         out.push('\n');
         out.push(if entity.visible { '1' } else { '0' });
         out.push('\n');
-        out.push_str(entity.mesh.as_ref().map_or("null", |m| m.hash.as_str()));
+        write_field(&mut out, entity.mesh.as_ref().map_or("null", |m| m.hash.as_str()));
         out.push('\n');
-        let mut material_ids: Vec<&str> = entity.material_ids.iter().map(String::as_str).collect();
+        let mut material_ids: Vec<String> = entity
+            .material_ids
+            .iter()
+            .map(|id| {
+                let mut escaped = String::new();
+                write_field(&mut escaped, id);
+                escaped
+            })
+            .collect();
         material_ids.sort_unstable();
         out.push_str(&material_ids.join(","));
         out.push('\n');
@@ -287,11 +324,11 @@ pub fn scene_manifest(snapshot: &SceneSnapshot) -> String {
     let mut textures: Vec<_> = snapshot.textures.iter().collect();
     textures.sort_by(|a, b| a.id.as_bytes().cmp(b.id.as_bytes()));
     for texture in textures {
-        out.push_str(&texture.id);
+        write_field(&mut out, &texture.id);
         out.push('\n');
-        out.push_str(&texture.hash);
+        write_field(&mut out, &texture.hash);
         out.push('\n');
-        out.push_str(texture.color_space.as_str());
+        write_field(&mut out, texture.color_space.as_str());
         out.push('\n');
     }
 
@@ -304,6 +341,24 @@ pub fn scene_manifest(snapshot: &SceneSnapshot) -> String {
     }
 
     out
+}
+
+/// Escreve um campo textual com escape sem ambiguidade (`\`, `\n`, `\r`, `\t`, `\,`, C0/DEL).
+///
+/// O escape é normativo para o `HSC1`: sem ele, um `\n` dentro de `id`/`kind`/`materialId` mudaria
+/// a segmentação do manifesto e permitiria colisão de `sceneHash`.
+fn write_field(out: &mut String, value: &str) {
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ',' => out.push_str("\\,"),
+            c if (c as u32) < 0x20 || c == '\u{7f}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
 }
 
 fn canonical16(values: &[f32; 16]) -> String {
@@ -330,12 +385,20 @@ fn canonical_texture_mapping(mapping: &TextureMapping) -> String {
 }
 
 fn canonical_material(material: &SceneMaterial) -> String {
-    let mut textures: Vec<String> = material.textures.iter().map(|t| format!("{}:{}", t.slot.as_str(), t.texture_id)).collect();
+    let mut textures: Vec<String> = material
+        .textures
+        .iter()
+        .map(|texture| {
+            let mut escaped = String::new();
+            write_field(&mut escaped, &texture.texture_id);
+            format!("{}:{}", texture.slot.as_str(), escaped)
+        })
+        .collect();
     textures.sort_unstable();
     let mut out = String::new();
-    out.push_str(&material.id);
+    write_field(&mut out, &material.id);
     out.push('\n');
-    out.push_str(&material.color);
+    write_field(&mut out, &material.color);
     out.push('\n');
     out.push_str(&f32_hex(material.gloss));
     out.push('\n');
@@ -358,37 +421,54 @@ fn canonical_material(material: &SceneMaterial) -> String {
 
 fn canonical_terrain(snapshot: &SceneSnapshot) -> String {
     let terrain = &snapshot.terrain;
-    format!(
-        "{}\n{}\n{}\n{}\n",
-        terrain.entity_id.as_deref().unwrap_or("null"),
-        terrain.mesh_hash.as_deref().unwrap_or("null"),
-        terrain.plane_fallback.color,
-        f32_hex(terrain.plane_fallback.roughness),
-    )
+    let mut out = String::new();
+    write_field(&mut out, terrain.entity_id.as_deref().unwrap_or("null"));
+    out.push('\n');
+    write_field(&mut out, terrain.mesh_hash.as_deref().unwrap_or("null"));
+    out.push('\n');
+    write_field(&mut out, &terrain.plane_fallback.color);
+    out.push('\n');
+    out.push_str(&f32_hex(terrain.plane_fallback.roughness));
+    out.push('\n');
+    out
 }
 
 fn canonical_light(light: &SceneLight) -> String {
     let direction = light
         .direction
         .map_or_else(|| "null".to_owned(), |d| format!("{},{},{}", f32_hex(d.x), f32_hex(d.y), f32_hex(d.z)));
-    format!(
-        "{}\n{}\n{},{},{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n",
-        light.id,
-        light.kind.as_str(),
+    let mut out = String::new();
+    write_field(&mut out, &light.id);
+    out.push('\n');
+    write_field(&mut out, light.kind.as_str());
+    out.push('\n');
+    out.push_str(&format!(
+        "{},{},{}\n",
         f32_hex(light.position.x),
         f32_hex(light.position.y),
-        f32_hex(light.position.z),
-        direction,
-        light.color,
-        f32_hex(light.intensity),
-        light.unit,
-        light.range.map_or_else(|| "null".to_owned(), f32_hex),
-        light.inner_cone_deg.map_or_else(|| "null".to_owned(), f32_hex),
-        light.outer_cone_deg.map_or_else(|| "null".to_owned(), f32_hex),
-        light.width.map_or_else(|| "null".to_owned(), f32_hex),
-        light.height.map_or_else(|| "null".to_owned(), f32_hex),
-        if light.cast_shadow { '1' } else { '0' },
-    )
+        f32_hex(light.position.z)
+    ));
+    out.push_str(&direction);
+    out.push('\n');
+    write_field(&mut out, &light.color);
+    out.push('\n');
+    out.push_str(&f32_hex(light.intensity));
+    out.push('\n');
+    write_field(&mut out, &light.unit);
+    out.push('\n');
+    out.push_str(&light.range.map_or_else(|| "null".to_owned(), f32_hex));
+    out.push('\n');
+    out.push_str(&light.inner_cone_deg.map_or_else(|| "null".to_owned(), f32_hex));
+    out.push('\n');
+    out.push_str(&light.outer_cone_deg.map_or_else(|| "null".to_owned(), f32_hex));
+    out.push('\n');
+    out.push_str(&light.width.map_or_else(|| "null".to_owned(), f32_hex));
+    out.push('\n');
+    out.push_str(&light.height.map_or_else(|| "null".to_owned(), f32_hex));
+    out.push('\n');
+    out.push(if light.cast_shadow { '1' } else { '0' });
+    out.push('\n');
+    out
 }
 
 // ---------------------------------------------------------------------------
