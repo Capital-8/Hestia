@@ -166,3 +166,5 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E0 | Gate F0 ratificado; F1 autorizada |
 | 2026-11-21 | E1 | F1.1 concluída (workspace, fronteiras, fmt/clippy); F1.2/F1.3 em execução |
 | 2026-11-21 | E1/E3 | F1.16 concluída antecipadamente (`Project.render`, migração, IFC; 2030 testes verdes); revisão independente iniciada |
+| 2026-11-21 | E1 | F1.3 concluída (`render-core`: câmera reverse-Z, hashes BLAKE3/SHA-256, 39 testes); revisão independente iniciada |
+| 2026-11-21 | E1 | F1.2 concluída (`render-protocol`: envelope 1.2, 18 mensagens, fuzz 30k, 58 testes); F1.4 aberta |
