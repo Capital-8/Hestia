@@ -398,3 +398,98 @@ manifesto+chunks+hash errado (é o que separa “passa nos testes” de “passa
 `hello` e testando a lista; (5) F1.6 A1 fail-closed e M1/M2 corrigidos; (6) reexecutar os gates de §1.2 no
 snapshot final, porque `host.rs`/`session.rs` mudaram às 12:13–12:15.
 
+---
+
+## 9. Re-revisão 2026-11-21
+
+**Escopo:** verificar **no código** (não no relatório) as correções pedidas ao §8, no snapshot de
+**12:36–12:48**. O workspace voltou a ser editado durante a re-revisão (12:40–12:47: `state.rs`, `session.rs`,
+`dispatch.rs`, testes); os gates abaixo são do **último estado estável**, às 12:47–12:48. Não editei código; sem
+commit.
+
+| Arquivo | mtime | md5 |
+|---|---|---|
+| `render-service/src/state.rs` | 12:40:28 | `b5dcc291…29b2` |
+| `render-service/src/scene_channel.rs` | 12:25:20 | `1379d49c…6a5e` |
+| `render-service/src/auth.rs` | 12:29:42 | `d5758e54…2ab6` |
+| `render-service/src/session.rs` | 12:47:06 | `2a17e7d1…ac9e` |
+| `render-service/src/host.rs` | 12:26:51 | `cb2ed26c…0bde` |
+| `render-service/src/dispatch.rs` | 12:44:38 | `2c1c03f2…3b63` |
+| `render-service/tests/sidecar.rs` | 12:45:38 | `a4679967…eb13` |
+| `render-service/tests/snapshot_blob.rs` | 12:28:03 | `a92dd7df…0cae` |
+| `render-service/tests/delta_order.rs` | 12:35:10 | `3adbea18…08cf` |
+
+### 9.1 Gates (última execução, 12:47–12:48)
+
+| Verificação | Resultado |
+|---|---|
+| `cargo fmt --all -- --check` | **exit 0** |
+| `cargo clippy --workspace --all-targets -- -D warnings` | **exit 0** |
+| `cargo test --workspace` | **exit 0**: **247 verdes, 0 falhas, 2 ignorados** (os dois gates de perf) |
+| `cargo test --release -p render-service -- --ignored --nocapture` | **exit 0**: **1 M triângulos pelo WS: 0,262 s**; in-process: **0,113 s** (ambos ≤ 3,0 s) |
+| `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0: 0 erros, 1 aviso isento, **0 pendentes**, 8 ok |
+
+> Durante a re-revisão houve um **vermelho transitório**: às 12:44 o teste `ping_pre_auth_nao_segura_o_slot_unico`
+> falhou (o deadline fechava em 5 s, mas o cliente tungstenite não via o `error`/`not_handshaken` antes do
+> fechamento). O autor mexeu em `session.rs`/`sidecar.rs` e o teste passou às 12:46; a execução de 12:47 está verde.
+> Isso mostra que a correção de M2-F16 é **sensível ao fechamento**; vale um teste com `close` explícito e flush.
+
+### 9.2 Item por item
+
+| Item pedido | Estado | Evidência no código/teste | Residual |
+|---|---|---|---|
+| **F1.4 B1** — snapshot no job → `bad_request`; delta acked preservado | **fechado no inline; parcial no blob** | `state.rs:253-257` (`JobActive` antes de preparar); `scene_channel.rs:335-348` → `bad_request`; `delta_order.rs:229` e `snapshot_blob.rs:239` provam buffer preservado e aplicação no terminal | `scene_channel.on_json` (`:142-188`) **não** olha `state.job_active()`: um snapshot **com blobs** durante job vira `PendingScene`, recebe até 512 MiB de chunks e só em `finish` (`:293-310`) recebe `bad_request`. Sem teste com blob no job |
+| **A1** — dedup por `mesh.hash` + teto antes de validar | **fechado** | dedup `state.rs:386-419` (`compartilhar`); cap `state.rs:332-340` com `expanded_snapshot_bytes` (`:539-558`); testes `snapshot_blob.rs:279` (50 entidades/1 hash, cache ≤ 1 KB) e `:313` (`scene_too_large` antes de materializar) | O teste de “24 GiB” é **proporcional** (50 cópias de ~152 B com teto de 1 KB), não a cena literal; a invariante é a mesma, mas não há escala de 1 M tri |
+| **A2** — liberar hash sem referência / eviction | **fechado** | `release_unused` `state.rs:506-511` + `evict_lru` `:318-323`; `cache_capacity` = `max_snapshot_bytes` (`:521-525`); teste `snapshot_blob.rs:354` (remove a última entidade → cache 0) | Eviction **sob pressão** com hash em uso não tem teste próprio; `evict_lru` só remove `refs==0`, correto |
+| **M1** — motivos de resync | **fechado** | `fail_blob` `scene_channel.rs:314-324` (ordem/manifesto = `bad_request` **fatal**, só hash = `blob_hash`); `scene_too_large` `:302-307`; `finish_job` não inventa `limit` (`state.rs:288-317`); testes `resync.rs:63` e `delta_order.rs:275` | Nenhum |
+| **M2** — avisos propagados | **fechado** | `PreparedSnapshot.warnings`/`SceneState.warnings` (`state.rs:226-235`, `:332-353`); `SceneResponse.warnings` (`scene_channel.rs:327-332`); log/contador na sessão (`session.rs:746-760`); teste `delta_order.rs:308` | Nenhum |
+| **M3** — hash inline conferido | **fechado** | `state.rs:433-449` (`verify_mesh_hash` antes do cache); teste `snapshot_blob.rs:374` | Nenhum |
+| **M4** — perf pelo fio | **fechado** | `sidecar.rs:712` (ignored), 0,262 s; in-process 0,113 s | Teste é `#[ignore]` por desenho (gate de fase), não CI |
+| **M5** — `scene.resync` com `id` | **fechado** | `resync_json(reason, id)` `session.rs:777-779`; `Dispatch::next_resync_id` `dispatch.rs:679-681`; teste de fio `sidecar.rs:667` | Nenhum |
+| **M6** — WS real manifesto+chunks+hash errado | **fechado com ressalva** | `sidecar.rs:638` (2 chunks, ack final) e `:667` (hash errado → `blob_hash` + `id`) | O primeiro teste **não prova** que o ack foi retido: ele lê o ack **depois** de mandar os chunks; um ack precoce com o mesmo `seq` passaria. Só o `wait_log("aguardando N chunks")` indica o estado. Falta um `read` com timeout curto **antes** dos chunks (ou `assert` de ausência de ack na janela). Também não há WS para delta com blob nem chunk fora de ordem |
+| **M7** — `hello.features` completo | **fechado** | `host.rs:174-184` (7 flags) usado em `build_hello` (`:209`); teste `sidecar.rs:233-244` assere as 7 | Lista é estática; um recurso novo em `SceneState` pode divergir sem teste de derivação |
+| **F1.6 A1** — chmod fail-closed, symlink/hardlink, 256 bits | **fechado** | token exato `auth.rs:271` (`token_valido`); chmod falho → erro + remoção (`:176-186`); `symlink_metadata` + `nlink` (`:200-213`); rechecagem de modo (`:220-235`); testes `:358` e `:373` | O `read_to_string` (`:165`) acontece **antes** de `conferir_arquivo` (`:175`): um symlink/FIFO é lido (e pode bloquear) antes de ser recusado. Não há checagem de `uid`/`euid` (o fail-closed do `chmod` cobre o caso de outro dono) |
+| **F1.6 M1** — token exatamente 256 bits | **fechado** | `auth.rs:170-172` exige `TOKEN_HEX_CHARS`; teste `:335` recusa 32 hex | Nenhum |
+| **F1.6 M2** — deadline pré-auth, `bye` só conexão | **fechado** | deadline absoluto `session.rs:166` (não renovado por `ping`; `note_seen` só após `authed`, `:177/:198`); `bye` pré-auth → `End::Closed` (`:285-290`); testes `sidecar.rs:742` e `:782` | O teste falhou por alguns minutos (12:44–12:45) e passou após o ajuste; o fechamento deve ser explícito (`close` + flush) para não depender de timing |
+| **F1.6 M3** — `permission_denied` por `welcome.granted` | **fechado** | `session.rs:383-392` + `hello::required_capabilities` (`hello.rs:586-611`); teste `sidecar.rs:807` (settings sem `render.control` → ack + `permission_denied` não fatal) | Antes do `welcome`, `granted=None` e nada é checado; é o esperado, mas um host que nunca manda `welcome` não é barrado por capacidade |
+
+### 9.3 Correções que só existem no teste ou não fecham o comportamento
+
+1. **B1 no blob.** O `bad_request` só sai **depois** de todos os chunks; o JSON de um snapshot com blobs é aceito
+   como pendente durante o job (`scene_channel.rs:142-188`). Não há teste de snapshot **com blobs** durante job.
+   Para fechar: `if state.job_active()` no `on_json` (antes de `PendingScene`) ou um `reject` explícito no
+   `session`; teste com manifesto+1 chunk e asserção de que o chunk não é consumido.
+2. **Deltas acked após um delta inválido no terminal.** `finish_job` drena o buffer e, no primeiro erro, faz
+   `break` (`state.rs:293-307`): os deltas **posteriores, já acked**, são descartados e não há `scene.resync`; o
+   `JobOutcome.error` ainda não tem chamador (`Dispatch::finish_job` sem uso até F1.11). Teste atual tem só um
+   delta inválido. Para fechar: no erro terminal, descartar o resto e pedir `scene.resync` (ou validar
+   estruturalmente no `apply_delta` antes de bufferizar).
+3. **Ack tardio no teste de WS.** `sidecar.rs:638` não distingue ack tardio de ack imediato; reforçar com leitura
+   curta antes dos chunks.
+4. **Symlink/hardlink lidos antes da recusa** (`auth.rs:165` × `:175`): mover `conferir_arquivo` para antes de
+   `read_to_string` (ou abrir com `O_NOFOLLOW`).
+5. **Perf “24 GiB”** é proxy de 1 KB; se o gate quiser a escala real, medir com 1 M tri × N entidades e RSS
+   (o teste atual prova a dedup, não o pico).
+
+### 9.4 Veredito final
+
+| Card | Situação | Veredito |
+|---|---|---|
+| **F1.4** | B1/A1/A2/M1–M7 implementados e testados; gates verdes; restam o blob no job (parcial), o descarte de deltas acked após erro terminal e a fragilidade do teste de ack no WS | **COM RESSALVAS** |
+| **F1.6** | A1, M1, M2 e M3 implementados com testes reais; gates verdes; restam observações de ordem do check de link e do fechamento pré-auth | **APROVADO** |
+
+**F1.4 com ressalvas** porque as correções pedidas fecham o caminho normal (e destruíram a classe de bug do
+snapshot meio aplicado/ack antes do hash), mas dois comportamentos ainda não fecham: a recusa de snapshot **com
+blobs** durante job só ocorre após o recebimento, e um erro terminal em delta bufferizado pode descartar deltas
+já acked sem resync. Nenhum dos dois corrompe a cena aplicada; ambos precisam de teste de regressão e de uma
+decisão explícita (recusar no JSON e resync no terminal).
+
+**F1.6 aprovado** porque os três controles de segurança pedidos (0600 fail-closed, recusa de symlink/hardlink,
+token de 256 bits) e os três de sessão (deadline pré-auth, `bye` pré-auth, `permission_denied`) estão no código e
+cobertos por testes de processo; as observações restantes são de robustez/ordem, não de contrato.
+
+**Ressalvas para o gate da F1 (não bloqueiam F1.6):** (1) recusar cena com blob no `on_json` quando
+`job_active`; (2) no erro terminal do buffer, pedir `scene.resync` e não descartar acked em silêncio; (3) teste WS
+com leitura curta antes dos chunks; (4) mover `conferir_arquivo` para antes do `read_to_string`. Reexecutar os
+gates se `session.rs`/`dispatch.rs` mudarem depois de 12:47.
+
