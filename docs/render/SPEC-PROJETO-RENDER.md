@@ -5,7 +5,7 @@
 depende de ratificação do dono no gate F0. **Não implementa código** e **não substitui** nenhum documento normativo.
 **Fonte da forma dos dados:** [`SCHEMAS.md §1/§1.2`](SCHEMAS.md). Este documento é dono apenas de **onde o bloco
 vive, como é lido/gravado/migrado e o que é projeto × sessão**. Se houver divergência com outro documento, ela está
-registrada em §2.4 como conflito a resolver — nenhuma terceira forma é inventada aqui.
+registrada em §2.4 como conflito (com o estado de cada um em 2026-11-21) — nenhuma terceira forma é inventada aqui.
 
 **Irmãos consultados:** [`SCHEMAS.md`](SCHEMAS.md) (forma), [`CONTRATO-CENA.md`](CONTRATO-CENA.md) (cena e overrides),
 [`FLUXO.md`](FLUXO.md) (produto e persistência), [`ARQUITETURA-RUST.md`](ARQUITETURA-RUST.md) (fronteira TS/Rust),
@@ -141,8 +141,8 @@ interface ProjectRender {
 
 Regras de composição:
 
-1. **Nada de `still`, `quality` duplicado, `skybox` de topo, `presets` solto.** Essas formas do `FLUXO §5.2` são
-   conflitos registrados em §2.4/C-R1 e C-R3; `presets` é tratado em `D-R-PRESETS`; a forma canônica é `SCHEMAS §1.2`.
+1. **Nada de `still`, `quality` duplicado, `skybox` de topo, `presets` solto.** Essas formas do `FLUXO §5.2` **eram**
+   conflitos (C-R1/C-R3, fechados pela F0.28 — ver §2.4); `presets` é tratado em `D-R-PRESETS`; a forma canônica é `SCHEMAS §1.2`.
 2. **`atmosphere` tem o mesmo conteúdo nos dois lados** (projeto e fio), conforme `SCHEMAS §1.2` l. 206–207.
 3. **`quality` persistido é o subconjunto de projeto.** `preview`, `temporalAA` e `maxFps` são de sessão e **nunca**
    aparecem no arquivo (`SCHEMAS §1.2` l. 199).
@@ -608,7 +608,8 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 | `apps/web/src/editor/*` (store/autosave/abrir) | nada especial: o `spread` já preserva; garantir que nenhum sanitizador descarte `render`; UI grava por comando | UI | F1/F3 |
 | `apps/web/src/ui/render/*` (painel) | ler `renderOf`, escrever `setRender`; nenhum campo de sessão no projeto | UI | F1/F3 |
 | `packages/plugin-api/src/scene.ts`/`protocol.ts` | **não** entra `render`; o fio continua `settings` | ARQ | F1 |
-| `docs/render/FLUXO.md §5.1/§5.2/§5.6` | alinhar à §2.1 e a C-R1/C-R2/C-R4/C-R9 | dono F0.28 | gate |
+| `docs/render/FLUXO.md §5.1/§5.2` | **já alinhado** (F0.28/F0.34): §5.1 sem “lente”; §5.2 com `shadows`/`ground`/`output` e sem `still`/`skybox` de topo (C-R1/C-R2/C-R3/C-R9 fechados) | — | fechado |
+| `docs/render/FLUXO.md §5.6` | alinhar `schemaVersion` à decisão `D-R-SCHEMA-BUMP` (C-R4) | dono FLUXO | gate |
 | `docs/render/SCHEMAS.md §1.2` | se aprovado `D-R-HDRI-HASH`/`D-R-OUTPUT`, ajustar a tabela (aditivo) | dono SCHEMAS/F0.22 | gate |
 
 > **Fora do escopo desta task:** `types.ts`, `migrate.ts`, `SCHEMAS.md`, `DECISOES-F0.md`, `TRACEABILITY.md`,

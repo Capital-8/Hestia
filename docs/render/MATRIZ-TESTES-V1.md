@@ -186,7 +186,8 @@ O CI roda do mais barato/determinístico para o mais caro. Nenhum estágio lento
 **Notas de execução**
 
 - `node scripts/check-render-contracts.mjs --strict` **existe** (F0.23, entregue parcial) e é o único comando de
-  contrato pronto hoje. `CI.md` e o wiring npm dos estágios 1–4 **não existem**; por isso `[?]` e dono COORD/F0.23.
+  contrato pronto neste snapshot. `CI.md` e o wiring npm dos estágios 1–4 **não existem neste snapshot**; por isso
+  `[?]` e dono COORD/F0.23.
 - O estágio 0 valida os fixtures de `docs/render/fixtures/`; a cópia para `tests/render/contract/fixtures/` é F1
   (`CHECKLIST §2.1`) e deve ser validada quando existir.
 - Perf nunca é “melhor run”: 5 warm-up, 10 runs, mediana e p95 (`BENCHMARK §5.3`). Relatório sem GPU/driver/versão
@@ -259,10 +260,10 @@ Nenhuma lacuna é “aprovada por omissão”: ou fecha no gate, ou o critério 
 | C03 | 006, 008 | `output` × `outputs[]` |
 | C04 | 006, 007 | Request de benchmark válido |
 | C05 | 006, 026, 050 | Cinco valores de qualidade |
-| C06 | 026, 029, 030 | CSM/PCSS, AA, ordem de pós |
+| C06 | 026, 035, 050 | CSM/PCSS, TAA/jitter, AA/FXAA off |
 | C07 | 058, 059, 060 | Local × paridade |
 | C08 | 040, 041, 042 | `r_captureOriginalRes = 0` |
-| C09 | 024, 029, 032 | Cor/GBuffer |
+| C09 | 024, 029, 031, 032 | Cor/GBuffer/EXR |
 | C10 | 011, 012, 013 | Determinismo/exposição |
 | C11 | 005 | Blob alinhado |
 | C12 | 008 | `events.subscribe`/handshake |

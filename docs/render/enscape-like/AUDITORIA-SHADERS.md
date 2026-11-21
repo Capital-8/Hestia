@@ -24,8 +24,9 @@
 ## 0. Resultado em uma linha
 
 Das **40** constantes auditadas: **34 OK**, **5 DIVERGE** (todas por referência; em uma delas a linha citada
-contém outro valor), **1 NÃO ENCONTRADO** (esperado: FOV não é constante de shader). O codec e o inventário de 430
-arquivos se **reproduzem exatamente**; as contagens de `QUALITY_MODE` das specs, não (50/87 contra 54/96 reais).
+contém outro valor), **1 NÃO ENCONTRADO** (esperado: FOV não é constante de shader) e **0 NÃO CITADA** — todas as 40
+são citadas por pelo menos uma spec. O codec e o inventário de 430 arquivos se **reproduzem exatamente**; as
+contagens de `QUALITY_MODE` das specs, não (50/87 contra 54/96 reais).
 
 ---
 
@@ -60,7 +61,7 @@ payload corrompido, truncado ou reordenado. Qualquer divergência abaixo é de *
 | A6 | `g_M` | `0.800000` | `AtmosphereLib.glsl:290` | `SPEC-ATMOSFERA-V2` §2.1 | OK |
 | A7 | `μ_s,min` | `-0.207912` | `AtmosphereLib.glsl:294` | `SPEC-ATMOSFERA-V2` §2.1 | OK |
 | A8 | Escala HDR (física→buffer) | `30.6` | `Fog.glsl:1377`; `ToneMapping.glsl:636` | `SPEC-ATMOSFERA-V2` §2.1; `SPEC-COLOR-MANAGEMENT` §3.2 | **DIVERGE** — valor certo, mas a leitura `c · 30.6` está em `:1295`; `:1294` é a chamada de clamp (ver §5, D5) |
-| A9 | Dimensões das LUTs | `256`, `64`, `32` | `AtmosphereLib.glsl:183-185` | `SPEC-ATMOSFERA-V2` §3 | OK |
+| A9 | Dimensões das LUTs | `256`, `64`, `32`, `128`, `16` | `AtmosphereLib.glsl:183-190` (256×64 T, 256×128×32 S, 64×16 E) | `SPEC-ATMOSFERA-V2` §3 | OK |
 | A10 | Limiares de τ da sombra de nuvem | `float[](0.5, 10.2, 40.0, 80.0)` | `AtmosphereLib.glsl:138` | `SPEC-ATMOSFERA-V2` §2.6 | OK |
 
 ### 2.2 Materiais / PBR (5)
@@ -172,8 +173,8 @@ erro factual; o quinto é referência cruzada externa e está corretamente quali
 | GI: limiar 0.3 → 0.4 e iterações 2 → 8 | `SPEC-QUALIDADE-PRESETS:86,89` | `Gi.glsl:2572/2569`; `Gi.glsl:3617/3614` e `PathTrace.glsl:13045/13042` | OK |
 | Rejeição aleatória só em DEFAULT | `SPEC-CPU-MAPPINGS:251` | `Gi.glsl:6150-6156` | OK |
 | 4 cascatas CSM | `SPEC-GI-RT-SOMBRAS:81` | `SunLightConfig.glsl:3` = `4` (o mesmo define aparece em 20 dumps, por inclusão) | OK |
-| Sombra de nuvem: 100 passos, 4 limiares de τ | `SPEC-ATMOSFERA-V2` §2.5, §2.6 | `CloudShadow.glsl:1912` = `100.0`; `AtmosphereLib.glsl:138` = `0.5, 10.2, 40, 80` | OK |
-| Marcha de nuvem 120/80 passos | `SPEC-ATMOSFERA-V2` §1.1 | `SkyAtmosphere.glsl:1474` = `120.0`, `:1478` = `80.0` | OK |
+| Sombra de nuvem: 100 passos, 4 limiares de τ | `SPEC-ATMOSFERA-V2` §2.6 | `CloudShadow.glsl:1912` = `100.0`; `AtmosphereLib.glsl:138` = `0.5, 10.2, 40, 80` | OK |
+| Marcha de nuvem 120/80 passos | `SPEC-ATMOSFERA-V2` §2.5 | `SkyAtmosphere.glsl:1474` = `120.0`, `:1478` = `80.0` | OK |
 | Auto-exposição: 64 bins, `0.03`, `0.556`, percentis 0.4/0.995, `1.2`, `1.5`, +4 stops | `SPEC-ATMOSFERA-V2` §5.2; `SPEC-COLOR-MANAGEMENT` §1 | `AutoExposure.glsl:664`, `:662`, `:663`, `:814`, `:815`, `:650`, `:657`, `:818` | OK |
 | `NUM_DOF_SAMPLES 49` | `SPEC-POST-AA-LENTE` §Resumo | `DofCommon.glsl:17` | OK |
 
