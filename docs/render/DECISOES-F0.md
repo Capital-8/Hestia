@@ -76,7 +76,7 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 
 | ID estável | Aliases | Decisão | Status | Dono |
 |---|---|---|---|---|
-| `D-ESCOPO-TERRENO` | C17, F0.15 §7 | **v1 = terreno apenas** (entidade + `ground.mode` project/plane/none). **Grama e água = v2/F6.** | **FECHADA por proposta F0.22; ratificação do dono no gate F0** | DONO |
+| `D-ESCOPO-TERRENO` | C17, F0.15 §7 | **v1 = terreno apenas** (entidade + `ground.mode` project/plane/none). **Grama e água = v2/F6.** | **RATIFICADA pelo dono em 2026-11-21 (opção A)** | DONO |
 
 - Escrito em PLANO (fase/portão), CONTRATO §3.8/§8, VALIDACAO §4 e BENCHMARK §1.1.
 - Se o dono escolher a opção B (grama/água na v1), a decisão exige: campos `water`/`vegetation`/`terrain.layers`
