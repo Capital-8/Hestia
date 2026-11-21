@@ -41,6 +41,7 @@ procedurais/gerados pelo projeto; imagens do Enscape só entram na paridade **[P
 - **Fase:** F1 (serviço/protocolo/view), F2 (PBR/sombras/terreno), F3 (atmosfera), F4 (still/galeria).
 - **Dono:** ARQ (contrato/modelo/protocolo), RENDER (renderer/passes), UI (view/galeria), IO (IFC), COORD
   (CI/gate/benchmark).
+- **Fora da v1:** fase futura (v2/F5/F6) apenas informativa; **não** é gate nem entra no CI da v1.
 - **Abreviações:** `COLOR` = `SPEC-COLOR-MANAGEMENT` · `CAMERA` = `SPEC-CAMERA-LENTE` · `GI` =
   `SPEC-GI-RT-SOMBRAS` · `MATERIAIS` = `SPEC-MATERIAIS-PBR` · `POST` = `SPEC-POST-AA-LENTE` · `ATMOSFERA-V2` =
   `SPEC-ATMOSFERA-V2` · `COMPLEMENTO` = `SPEC-ATMOSFERA-V2-COMPLEMENTO` · `SPEC-CENA` = `SPEC-CENA-E-CAPTURA` ·
@@ -63,6 +64,9 @@ do teste. Rodar um ID fora do estágio é smoke, não gate.
 
 > **Como ler o “Spec”.** A seção citada é a que fecha o critério, não a única que descreve o comportamento. Quando a
 > forma do dado e o comportamento estão em documentos diferentes, a célula cita os dois.
+>
+> **Saída esperada + tolerância.** A coluna “Critério e tolerância” é a saída esperada com o limite; quando a saída é
+> arquivo, o critério inclui hash/bytes/resolução. O comando é o do estágio correspondente na §4.
 
 | ID | Área | Spec (arquivo §) | Tipo | Fixture / entrada | Critério e tolerância | Dono | Fase | Gate | Fora da v1 |
 |---|---|---|---|---|---|---|---|---|---|
