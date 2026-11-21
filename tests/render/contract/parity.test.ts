@@ -57,7 +57,10 @@ const decodeOk = (frame: string) => {
 };
 
 const reencoded = (frame: string): Record<string, unknown> => JSON.parse(encodeRenderFrame(decodeOk(frame))) as Record<string, unknown>;
-const HASH_RE = /^blake3:[0-9a-f]{64}$/;
+const codeOf = (frame: string): string | null => {
+  const result = decodeRenderFrame(frame);
+  return result.ok ? null : result.code;
+};
 const ZERO_HASH = `blake3:${'0'.repeat(64)}`;
 
 describe('T-V1-007 — settings canônico e settingsHash iguais ao Rust', () => {
@@ -292,7 +295,7 @@ describe('T-V1-051 — metade TS: feature não anunciada é erro, não fallback'
   it('A5: featureCases do oráculo são exercitados, não mortos', () => {
     const cases = featureCaseFrames();
     for (const [name, expected] of Object.entries(ORACLE.featureCases)) {
-      const frame = cases[name];
+      const frame = cases[name]!;
       expect(frame, `caso ${name} sem construção no TS`).toBeDefined();
       const hello = (JSON.parse(frame.hello) as { render: HelloRender }).render;
       const issues = validateStillAgainstHello(JSON.parse(frame.request), hello);
@@ -317,7 +320,7 @@ describe('B1 — limite em bytes UTF-8 e tipo de cena estrutural', () => {
     const frame = JSON.stringify({ t: 'render.cancel', seq: 1, jobId: 'job_1', note: '😀'.repeat(300_000) });
     expect(frame.length).toBeLessThan(1024 * 1024);
     expect(utf8ByteLength(frame)).toBeGreaterThan(1024 * 1024);
-    expect(decodeRenderFrame(frame).ok ? null : decodeRenderFrame(frame).code).toBe('bad_frame');
+    expect(codeOf(frame)).toBe('bad_frame');
   });
 
   it('"scene.snapshot" dentro de string num ping não vira orçamento de 64 MiB', () => {
@@ -342,7 +345,7 @@ describe('B1 — limite em bytes UTF-8 e tipo de cena estrutural', () => {
     expect(scanTopLevelType('{"t":42}')).toBeNull();
     // O `t` é lido antes do fechamento; JSON truncado continua recusado no parse.
     expect(scanTopLevelType('{"t":"scene.snapshot"')).toBe('scene.snapshot');
-    expect(decodeRenderFrame('{"t":"scene.snapshot"').ok ? null : decodeRenderFrame('{"t":"scene.snapshot"').code).toBe('bad_frame');
+    expect(codeOf('{"t":"scene.snapshot"')).toBe('bad_frame');
   });
 });
 
@@ -377,22 +380,22 @@ describe('B3 — settingsHash é conferido contra o canônico', () => {
     const good = stillRequestFrame();
     expect(decodeRenderFrame(good).ok).toBe(true);
     const wrong = stillRequestFrame((v) => (v.settingsHash = `blake3:${'a'.repeat(64)}`), { refreshHash: false });
-    expect(decodeRenderFrame(wrong).ok ? null : decodeRenderFrame(wrong).code).toBe('bad_request');
+    expect(codeOf(wrong)).toBe('bad_request');
     const zero = stillRequestFrame((v) => (v.settingsHash = ZERO_HASH), { refreshHash: false });
-    expect(decodeRenderFrame(zero).ok ? null : decodeRenderFrame(zero).code).toBe('bad_request');
+    expect(codeOf(zero)).toBe('bad_request');
     const absent = stillRequestFrame((v) => delete v.settingsHash, { refreshHash: false });
     expect(decodeRenderFrame(absent).ok).toBe(true);
     // A cópia de docs ainda tem hash zero: o codec a recusa, como exige SCHEMAS §1.3.
     const docsZero = JSON.parse(docsFixtureText('still.request.json')) as Record<string, unknown>;
     expect(docsZero.settingsHash).toBe(ZERO_HASH);
-    expect(decodeRenderFrame(docsFixtureText('still.request.json')).ok ? null : decodeRenderFrame(docsFixtureText('still.request.json')).code).toBe('bad_request');
+    expect(codeOf(docsFixtureText('still.request.json'))).toBe('bad_request');
   });
 
   it('mudar o settings muda o hash exigido (não é validação de formato)', () => {
     const base = JSON.parse(stillRequestFrame()) as Record<string, unknown>;
     const baseHash = base.settingsHash;
     (base.settings as Record<string, unknown>).atmosphere = { ...((base.settings as Record<string, unknown>).atmosphere as object), timeOfDay: 14.5 };
-    expect(decodeRenderFrame(JSON.stringify(base)).ok ? null : decodeRenderFrame(JSON.stringify(base)).code).toBe('bad_request');
+    expect(codeOf(JSON.stringify(base))).toBe('bad_request');
     const refreshed = stillRequestFrame((v) => {
       (v.settings as Record<string, unknown>).atmosphere = { ...((v.settings as Record<string, unknown>).atmosphere as object), timeOfDay: 14.5 };
     });
@@ -403,7 +406,7 @@ describe('B3 — settingsHash é conferido contra o canônico', () => {
   it('done com hash zero é recusado; fixture corrigida passa', () => {
     expect(decodeRenderFrame(stillDoneFrame()).ok).toBe(true);
     const zero = stillDoneFrame((v) => (v.settingsHash = ZERO_HASH));
-    expect(decodeRenderFrame(zero).ok ? null : decodeRenderFrame(zero).code).toBe('bad_request');
+    expect(codeOf(zero)).toBe('bad_request');
     expect(ORACLE.fixtures['still.done.json']!.reencoded.settingsHash).not.toBe(ZERO_HASH);
   });
 });

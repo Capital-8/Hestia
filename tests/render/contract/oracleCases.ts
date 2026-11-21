@@ -9,7 +9,6 @@
 import { fixtureJson, stillDoneFrame, stillRequestFrame } from './helpers.ts';
 
 type Mutable = Record<string, unknown>;
-const ZERO_HASH = `blake3:${'0'.repeat(64)}`;
 
 function helloFrame(mutate: (render: Mutable) => void, fixture = 'hello.render.features.json'): string {
   const raw = fixtureJson<Mutable>(fixture);
