@@ -432,6 +432,7 @@ interface ProjectRender {
     shadows: 'draft' | 'medium' | 'high' | 'ultra';
     textures: 'auto' | '2k' | '4k' | '8k';
     capture: 'draft' | 'medium' | 'high' | 'ultra' | 'capture'; // default 'capture' (F0.16/SCHEMAS §3)
+    denoise: boolean;                 // v1 sempre false; reservado (F6)
   };
   shadows: {                          // SCHEMAS §1.1/§1.2
     enabled: boolean;

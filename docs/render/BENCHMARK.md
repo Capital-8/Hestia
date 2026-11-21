@@ -405,7 +405,7 @@ portão; imagem sem número também não.
 | Sombras (CSM **4** cascatas) | ≤ 1,5 |
 | Luz direta + materiais | ≤ 2,5 |
 | GI/ambiente (F2: aproximação) | ≤ 3,0 |
-| Céu/atmosfera | ≤ 6,0 (`high`; SCHEMAS §3.2) |
+| Céu/atmosfera | ≤ 6,0 em `high` (≤ 3/5/6/6 por preset; `capture` ≤ 7; SCHEMAS §3.2) |
 | Pós (exposição+tonemap+bloom) | ≤ 1,0 |
 | UI/composição/submit | ≤ 0,7 |
 | **Total preview** | **≤ 16,7 ms** (soma dos passes) |

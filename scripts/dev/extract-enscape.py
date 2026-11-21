@@ -102,12 +102,12 @@ def find_solid_header(mm: mmap.mmap) -> tuple[int, list[tuple[int, int, int, int
                     ]
                     # consistência: o stripe 0 começa logo após a tabela e os
                     # offsets são monotônicos e cabem no arquivo.
-                    if entries[0][2] == table_end - start and all(
-                        entries[i][2] + entries[i][3] == entries[i + 1][2]
-                        for i in range(nstripes - 1)
-                    ):
-                        total = sum(e[1] for e in entries)
-                        if total > best_total and entries[-1][2] + entries[-1][3] <= size:
+                        if entries[0][2] == table_end - start and all(
+                            entries[i][2] + entries[i][3] == entries[i + 1][2]
+                            for i in range(nstripes - 1)
+                        ):
+                            total = sum(e[1] for e in entries)
+                            if total > best_total and entries[-1][2] + entries[-1][3] <= size - start:
                             best_total = total
                             best = (start, entries)
         start = mm.find(SOLID_MAGIC, start + 1)

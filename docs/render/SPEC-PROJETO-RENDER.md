@@ -155,7 +155,7 @@ Regras de composição:
 | `quality.atmosphere`, `quality.shadows`, `quality.textures`, `quality.capture`, `quality.denoise` | `Project.render.quality` | **Sim** | `SCHEMAS §1.2` l. 198 |
 | `shadows.*` | `Project.render.shadows` | **Sim** | `SCHEMAS §1.2` l. 200 |
 | `ground.*` | `Project.render.ground` | **Sim** | `SCHEMAS §1.2` l. 201 |
-| Padrões de `output` (`width`, `height`, `formats`, `samples`, `alpha`, `dir`, `basename`) | `Project.render.output` | **Sim** (com ressalvas de portabilidade) | `SCHEMAS §1.2` l. 202 |
+| Padrões de `output` (`width`, `height`, `formats`, `samples`, `alpha`; `dir`/`basename` quando definidos) | `Project.render.output` | **Sim** (com ressalvas de portabilidade) | `SCHEMAS §1.2` l. 202 |
 | `materialOverrides` | `Project.render.materialOverrides` | **Sim** | `SCHEMAS §1.2` l. 203; `CONTRATO §3.10` |
 | Presets embutidos (`draft`…`capture`) | Código; aplicam patch nos blocos persistidos | Não (o **valor aplicado** persiste em `quality.*`) | `FLUXO §5.1`; `SCHEMAS §3` |
 | Presets do usuário | v2 (`D-PRESETS-USUARIO`) | Não na v1 | `DECISOES-F0 §3` |
@@ -202,7 +202,7 @@ indicado, não desta spec.
 | ID | Conflito | Evidência | Resolução proposta |
 |---|---|---|---|
 | **C-R1** | O `FLUXO §5.2` define um `ProjectRender` com `quality{atmosphere,shadows,textures}`, `still{…}`, `materialOverrides` e `skybox` de topo, **sem** `shadows`, `ground` ou `output` no nível do projeto. É a “terceira forma” do N07. | `FLUXO.md` l. 419–447; `REVISAO-FINAL-F0.md` N07 (l. 152–158); `SCHEMAS §1.2` | **SCHEMAS vence.** `FLUXO §5.2` passa a mostrar só a composição da §2.1 (ou aponta para esta spec). Dono: F0.28/FLUXO. |
-| **C-R2** | `SCHEMAS §1.2` mapeia `output.dir`/`basename` para `Project.render.output`; `FLUXO §5.2` usa `still.folder`/`still.pattern`, e a UI usa macro `"<projeto>_<data>_<L>x<A>"`, que **não** é um `basename` válido (§2.3: `[A-Za-z0-9._-]{1,120}`, sem extensão). | `SCHEMAS §1.2` l. 202 e §2.3 l. 322–323; `FLUXO.md` l. 440–441; `UI §7.11` | Manter `output.dir`/`basename` como **padrões efetivos**; macro é sessão/UI e expande no job. Se o dono quiser persistir a macro, acrescentar `output.basenamePattern` **opcional** ao SCHEMAS (aditivo, sem terceira forma). Ver `D-R-OUTPUT`. |
+| **C-R2** | `SCHEMAS §1.2` mapeia `output.dir`/`basename` para `Project.render.output`; `FLUXO §5.2` usa `still.folder`/`still.pattern`, e a UI usa macro `"<projeto>_<data>_<L>x<A>"`, que **não** é um `basename` válido (`SCHEMAS §2.3`: `[A-Za-z0-9._-]{1,120}`, sem extensão). | `SCHEMAS §1.2` l. 202 e `SCHEMAS §2.3` l. 322–323; `FLUXO.md` l. 440–441; `UI §7.11` | Manter `output.dir`/`basename` como **padrões efetivos**; macro é sessão/UI e expande no job. Se o dono quiser persistir a macro, acrescentar `output.basenamePattern` **opcional** ao SCHEMAS (aditivo, sem terceira forma). Ver `D-R-OUTPUT`. |
 | **C-R3** | `SCHEMAS §1.2` põe o HDRI em `atmosphere.sky.skybox` (com `file/rotation/brightness/sunFromBrightest`), mas **não tem `hash`**; `D-HDRI` exige “caminho relativo + hash”; `FLUXO §5.2` cria um `skybox{path,hash}` de topo. | `SCHEMAS §1.2` l. 204; `DECISOES-F0 D-HDRI`; `FLUXO.md` l. 445 e §5.5 | **SCHEMAS vence na localização.** Acrescentar `hash?: "blake3:…"` **dentro** de `atmosphere.sky.skybox` (aditivo) e remover o `skybox` de topo do FLUXO. Ver `D-R-HDRI-HASH`. |
 | **C-R4** | `FLUXO §5.6` diz que `schemaVersion` “só sobe quando a primeira escrita acontecer”. Isso não é implementável com um inteiro único gravado em todo save: o arquivo sempre leva a versão do programa. | `FLUXO.md` l. 522; `migrate.ts` l. 316–322 | Trocar por: “a versão sobe **uma vez**, quando a capacidade entra; o arquivo sempre grava a versão atual; o bloco fica ausente até a primeira escrita”. Ver `D-R-SCHEMA-BUMP`. |
 | **C-R5** | `CONTRATO §3.10` define override com `color/gloss/opacity/textureMapping` (+ `params` experimental); `packages/model/src/pluginData.ts` tem `ViewMaterialOverrideData` com `color/opacity/gloss/params`, **sem** `textureMapping`. | `CONTRATO-CENA.md` l. 444–462; `pluginData.ts` l. 10–16 | `Project.render.materialOverrides` usa a forma do `CONTRATO §3.10` (v1: quatro campos; sem `params`). Overrides de plugin continuam em `Project.plugins.viewOverrides`. Ver `D-R-OVERRIDE`. |
@@ -241,7 +241,7 @@ abaixo diz apenas **qual default se aplica quando o bloco não existe** e **quem
 | `quality` | `atmosphere = high`, `shadows = high`, `textures = auto`, `capture = capture`, `denoise = false` | `SCHEMAS §1.1` l. 178–182 | Não |
 | `shadows` | `enabled = true`, `quality = high`, `sharpness = 0.5`, `cloudShadow = true` | `SCHEMAS §1.1` l. 185–188 | Não |
 | `ground` | `mode = project`, `color = #9d9c96`, `roughness = 0.95` | `SCHEMAS §1.1` l. 189–191 | Não (o **efetivo** pode cair para `plane` se não houver terreno; §5) |
-| `output` | `width = 1920`, `height = 1080`, `formats = ["png","exr"]`, `samples = 64`, `alpha = true`, `dir = <projeto>/Renderizacoes` (desktop), `basename = null` (gerado no job) | `FLUXO §5.2` l. 459; `UI §7.11`; `SCHEMAS §2.3` | **Sim** para `dir` (desktop/web) e para a existência de encoder de EXR; o job valida |
+| `output` | `width = 1920`, `height = 1080`, `formats = ["png","exr"]`, `samples = 64`, `alpha = true`, `dir = <projeto>/Renderizacoes` (desktop), `basename` ausente (o job gera um nome válido) | `FLUXO §5.2` l. 459; `UI §7.11`; `SCHEMAS §2.3` | **Sim** para `dir` (desktop/web) e para a existência de encoder de EXR; o job valida |
 | `materialOverrides` | `{}` | `CONTRATO §3.10` | Não |
 
 Regras:
@@ -343,7 +343,7 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 | `schemaVersion ≤ 31`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, job usa defaults ou bloqueia com aviso |
 
 O round-trip de um arquivo antigo **não deve** introduzir `render`. O round-trip de um arquivo novo **deve** preservar
-o bloco byte a byte em termos de JSON (mesma ordem de chaves não é exigida; igualdade profunda de valores é).
+o bloco sem perda (igualdade profunda de valores; a ordem das chaves não é exigida).
 
 ---
 
@@ -388,7 +388,7 @@ Tabela de casos na **leitura do arquivo**:
 | `ground.mode = "project"` sem terreno no projeto | Mantém `"project"` (escolha do usuário); o efetivo cai para `plane` no render | `render-ground-no-terrain` |
 | Override com `materialId` inexistente | Mantém o override (órfão), aviso; nunca apaga sozinho | `render-override-orphan` |
 | `output.width`/`height` acima do limite do host | Mantém o valor; aviso no painel; o job recusa com `invalid_settings`/limite | `render-output-limit` |
-| `output.formats` vazio | Default `["png"]`? **Não.** É inválido: aplica o default da semeadura e avisa | `render-field-invalid` |
+| `output.formats` vazio | Inválido: aplica o default da semeadura (`["png","exr"]`) e avisa | `render-field-invalid` |
 | `output.formats` com formato não suportado pelo host | Mantém; o job recusa; aviso ao capturar | `render-output-unsupported` |
 
 Regras:
@@ -401,8 +401,8 @@ Regras:
    (`{ ...cru, ...defaults, atmosphere: { ...cru.atmosphere, ...defaultsAtmosphere } }`) e nunca reconstruir por
    whitelist. `normalizarMaterial` (`materialBlocks.ts` l. 167) é um precedente de normalização que **descarta**
    desconhecidos em alguns blocos; **não** copiar esse comportamento para `render`.
-4. **O bloco preservado cru não é usado no job** enquanto `version` for desconhecida; nesse caso a UI não oferece
-   captura ou usa defaults explícitos com aviso.
+4. **O bloco preservado cru não é usado no job** enquanto `version` for desconhecida; nesse caso a UI **bloqueia a
+   captura** e oferece “Redefinir configurações de render”. Não se projeta o objeto cru nem se sobrescreve o arquivo.
 
 ### 5.3 Superfície de erros
 
@@ -488,8 +488,8 @@ output = { ...project.render.output, ...effectiveJobOutput }
    `extras` de glTF. Se viajar, viaja no pset privado, com o mesmo shape da §2.1.
 4. **Campos desconhecidos sobrevivem** ao round-trip de projeto e ao `RenderJSON` do IFC (mesma política da §5.4).
 5. **Formato sem lugar para `render`** declara a perda: a UI de exportação mostra “as configurações de render não
-   são exportadas neste formato” quando o projeto tiver `render` e o formato for glTF/família/catálogo. Não é erro;
-   é transparência.
+   são exportadas neste formato” quando o projeto tiver `render` e o formato for família/catálogo ou um futuro export
+   de projeto em glTF. Não é erro; é transparência.
 6. **Arquivos de saída** (PNG/EXR) não embutem `Project.render`; os metadados de determinismo são os do `done`
    (`settingsHash`, `exposureEv`, `seed`), não uma cópia do projeto (`SCHEMAS §2.2/§4`).
 
@@ -511,7 +511,8 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 | `tests/render/contract/fixtures/project.render.ifc.json` | subconjunto portátil para o `RenderJSON` | F1 |
 
 > As fixtures normativas continuam em `docs/render/fixtures/`; a F1 copia para `tests/render/contract/fixtures/`
-> (`CHECKLIST §2.1`; `ARQUITETURA-RUST.md §5.4`) e o check da F0.23 valida as duas cópias.
+> (`CHECKLIST §2.1`; `ARQUITETURA-RUST.md §5.4`). O check da F0.23 deve validá-las quando a cópia existir; hoje ele
+> valida só parte dos `required` e não valida as fixtures de `docs/` contra os schemas (N09 da `REVISAO-FINAL-F0.md`).
 
 ### 7.2 Matriz de testes
 
@@ -595,7 +596,7 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 |---|---|---|---|---|---|
 | **D-R-BLOCO** | Adotar `Project.render` | **A:** bloco opcional composto por `SCHEMAS §1.2` (atmosfera, qualidade de projeto, sombras, terreno, output, overrides) · **B:** settings só de sessão (contradiz a decisão 2 do PLANO) · **C:** bloco com a terceira forma do FLUXO §5.2 | **A** | DONO/ARQ | **Sim, v1** |
 | **D-R-SCHEMA-BUMP** | Subir `SCHEMA_VERSION` ao introduzir render | **A:** 30 → 31 com migração vazia (programa antigo recusa; não apaga settings) · **B:** manter 30 (aditivo; programa antigo abre e descarta render ao salvar) | **A**, com a regra da §4.2 | DONO/ARQ | **Sim, v1** |
-| **D-R-OUTPUT** | O que `Project.render.output` guarda | **A:** `width/height/formats/samples/alpha` + `dir`/`basename` efetivos como padrão; macro de nome é sessão · **B:** acrescentar `output.basenamePattern` opcional ao SCHEMAS e persistir a macro · **C:** só `width/height/formats/samples/alpha` (SCHEMAS §1.2 ajustado) | **B** se o produto quiser “última escolha vira padrão” com macro; **A** se o gate preferir não tocar no SCHEMAS | ARQ/UI | Sim (forma) |
+| **D-R-OUTPUT** | O que `Project.render.output` guarda | **A:** `width/height/formats/samples/alpha` + `dir`/`basename` efetivos como padrão; macro de nome é sessão · **B:** acrescentar `output.basenamePattern` opcional ao SCHEMAS e persistir a macro · **C:** só `width/height/formats/samples/alpha` (SCHEMAS §1.2 ajustado) | **B** para cumprir “a última escolha vira padrão” com o campo de nome da UI; **A** é o fallback se o gate congelar o SCHEMAS | ARQ/UI | Sim (forma) |
 | **D-R-HDRI-HASH** | Onde fica o `hash` do HDRI | **A:** `atmosphere.sky.skybox.hash?` (aditivo, mesma árvore) · **B:** `skybox{path,hash}` de topo (terceira forma) · **C:** sem hash | **A** | ARQ/UI | Sim (D-HDRI) |
 | **D-R-OVERRIDE** | Forma do override persistido | **A:** `CONTRATO §3.10` (color, gloss, opacity, textureMapping; `params` fica fora da v1) · **B:** `ViewMaterialOverrideData` do pluginData (sem textureMapping) · **C:** dois tipos | **A**; overrides de plugin continuam em `Project.plugins.viewOverrides` | ARQ/RENDER | Sim |
 | **D-R-IFC** | `render` no IFC | **A:** `RenderJSON` opcional no `Pset_Hestia_Project`, subconjunto portátil · **B:** não levar (perda declarada) | **A** | IO/ARQ | Não bloqueia F1; bloqueia paridade IFC |
@@ -611,8 +612,8 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
   escolher entre “não mexer na versão” e “não deixar uma versão antiga apagar settings”. A recomendação é a segunda,
   como já se fez nas versões 24–26 e 29–30.
 - **D-R-OUTPUT** e **D-R-HDRI-HASH** são os dois únicos pontos em que a recomendação pode exigir um ajuste **aditivo**
-  no `SCHEMAS §1.2`. Se o gate preferir congelar o SCHEMAS como está, valem as opções A, com a macro e o hash
-  tratados como sessão/derivados e a perda declarada — nunca uma terceira forma.
+  no `SCHEMAS §1.2`. Se o gate preferir congelar o SCHEMAS como está, valem os fallbacks: `basename` literal e macro
+  só de sessão (`D-R-OUTPUT`, opção A) e hash derivado/ausente (`D-R-HDRI-HASH`, opção C) — nunca uma terceira forma.
 - **D-R-IFC** não bloqueia o still; bloqueia a promessa de round-trip completo por IFC. Se ficar para F4, o bloco
   continua no JSON e a UI avisa que o IFC não o leva.
 
