@@ -4,9 +4,9 @@ import { mesclarCelulas, retanguloDaArea, type AreaFrente } from './frentesGrade
 /*
  * Regras puras do modo "Frente" no 3D (F3D-1): sem tela, sem estado.
  *
- * Dois cliques em vãos da grade (ou um só) definem a área da frente. A seleção percorre a linha (ou a coluna) dos
- * vãos escolhidos e inclui as células intermediárias: a faixa de uma divisória que fica ENTRE dois vãos entra na
- * área, pois a frente cobre a divisória até o meio (F1). Vãos em diagonal não formam retângulo.
+ * Os vãos marcados (F3D-3) definem a área da frente. A seleção percorre a linha (ou a coluna) dos vãos escolhidos e
+ * inclui as células intermediárias: a faixa de uma divisória que fica ENTRE dois vãos entra na área, pois a frente
+ * cobre a divisória até o meio (F1). Vãos em diagonal não formam retângulo.
  */
 
 /** Vão folha da árvore já posicionado na grade: retângulo inclusivo de células. */
@@ -26,23 +26,20 @@ export interface FantasmaDaFrente {
   z1: number;
 }
 
-/** O que o clique significa no modo Frente: primeiro clique, segundo em outro vão ou cancelamento (Escape). */
-export type DecisaoCliqueFrente = 'criar' | 'criar-entre' | 'cancelar';
+/** O que o clique significa no modo Frente: marcar o vão, criar uma linha (Alt) ou nada (sem vão). */
+export type DecisaoCliqueFrente = 'marcar' | 'linha' | 'nada';
 
-/**
- * Decide o que fazer com um clique: sem vão inicial é o primeiro clique ('criar'); em outro vão, a frente cobre os
- * dois ('criar-entre'); `vaoId` nulo é o Escape ('cancelar'). Repetir o mesmo vão equivale a um clique só.
- */
-export function decisaoDoClique(inicio: string | null, vaoId: string | null): DecisaoCliqueFrente {
-  if (vaoId === null) return 'cancelar';
-  if (inicio === null || inicio === vaoId) return 'criar';
-  return 'criar-entre';
+/** Clique sem Alt marca o vão (a marcação acumula); Alt+clique cria a linha horizontal; sem vão não faz nada. */
+export function decisaoDoClique(vaoId: string | null, alt: boolean): DecisaoCliqueFrente {
+  if (vaoId === null) return 'nada';
+  return alt ? 'linha' : 'marcar';
 }
 
 /** Tolerância (mm) para reconhecer a faixa de uma divisória, a mesma da grade. */
 const TOLERANCIA_MM = 0.5;
 const ERRO_VAO = 'vão não existe';
-const ERRO_RETANGULO = 'a seleção não forma um retângulo';
+const ERRO_NENHUM = 'nenhum vão marcado';
+const ERRO_RETANGULO = 'os vãos marcados não formam um retângulo';
 const ERRO_AREA = 'área fora da grade';
 
 /** Arredonda a 0,001 mm e nunca devolve `-0`. */
@@ -51,62 +48,45 @@ function mm(v: number): number {
   return r === 0 ? 0 : r;
 }
 
-/** Todas as células de uma folha, na ordem coluna a coluna. */
-function celulasDaFolha(folha: FolhaVao): { c: number; r: number }[] {
-  const celulas: { c: number; r: number }[] = [];
-  for (let r = folha.r0; r <= folha.r1; r++) {
-    for (let c = folha.c0; c <= folha.c1; c++) celulas.push({ c, r });
-  }
-  return celulas;
-}
-
-/** Área de uma folha isolada; a própria folha já é retangular. */
-function areaDaFolha(folha: FolhaVao): AreaFrente | string {
-  const area = mesclarCelulas(celulasDaFolha(folha));
-  return typeof area === 'string' ? ERRO_RETANGULO : area;
-}
-
 /**
- * Células que a seleção dos dois vãos percorre, ou `null` se eles não estão na mesma linha (ou coluna).
- * Mesma linha: todas as colunas entre os dois, incluindo as faixas de divisória do meio. Mesma coluna: idem em z.
+ * Área da frente que cobre os vãos marcados. Vãos numa mesma faixa (todos com a mesma linha, ou todos com a mesma
+ * coluna da grade) formam retângulo: a área vai do primeiro ao último, incluindo os vãos e as divisórias entre eles.
+ * Vãos de faixas diferentes (em diagonal, ou em L) não formam retângulo e são recusados. Repetir um id não muda nada.
  */
-function celulasEntre(a: FolhaVao, b: FolhaVao): { c: number; r: number }[] | null {
-  const mesmaLinha = a.r0 === b.r0 && a.r1 === b.r1;
-  const mesmaColuna = a.c0 === b.c0 && a.c1 === b.c1;
-  if (!mesmaLinha && !mesmaColuna) return null;
-  const c0 = Math.min(a.c0, b.c0);
-  const c1 = Math.max(a.c1, b.c1);
-  const r0 = Math.min(a.r0, b.r0);
-  const r1 = Math.max(a.r1, b.r1);
+export function frenteDosMarcados(ids: readonly string[], folhas: readonly FolhaVao[]): AreaFrente | string {
+  if (ids.length === 0) return ERRO_NENHUM;
+  const porId = new Map(folhas.map((folha) => [folha.id, folha]));
+  const marcadas: FolhaVao[] = [];
+  for (const id of ids) {
+    const folha = porId.get(id);
+    if (folha === undefined) return ERRO_VAO;
+    marcadas.push(folha);
+  }
+  const primeira = marcadas[0]!;
+  const mesmaLinha = marcadas.every((f) => f.r0 === primeira.r0 && f.r1 === primeira.r1);
+  const mesmaColuna = marcadas.every((f) => f.c0 === primeira.c0 && f.c1 === primeira.c1);
+  if (!mesmaLinha && !mesmaColuna) return ERRO_RETANGULO;
+
+  const c0 = Math.min(...marcadas.map((f) => f.c0));
+  const c1 = Math.max(...marcadas.map((f) => f.c1));
+  const r0 = Math.min(...marcadas.map((f) => f.r0));
+  const r1 = Math.max(...marcadas.map((f) => f.r1));
   const celulas: { c: number; r: number }[] = [];
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) celulas.push({ c, r });
   }
-  return celulas;
+  const area = mesclarCelulas(celulas);
+  return typeof area === 'string' ? ERRO_RETANGULO : area;
 }
 
-/**
- * Área que a frente deve ocupar a partir de um clique (`vaoIdFim` nulo) ou de dois cliques em vãos da grade.
- * Dois vãos alinhados percorrem a linha/coluna inteira entre eles; a faixa da divisória no meio vira célula de faixa.
- * Vãos em diagonal, ou id desconhecido, devolvem o motivo da recusa.
- */
+/** Área da frente de um clique (`vaoIdFim` nulo) ou de dois vãos: caso particular de `frenteDosMarcados`. */
 export function frenteDoClique(
   vaoIdInicio: string,
   vaoIdFim: string | null,
   folhas: FolhaVao[],
 ): AreaFrente | string {
-  const porId = new Map(folhas.map((folha) => [folha.id, folha]));
-  const inicio = porId.get(vaoIdInicio);
-  if (inicio === undefined) return ERRO_VAO;
-  if (vaoIdFim === null || vaoIdFim === vaoIdInicio) return areaDaFolha(inicio);
-
-  const fim = porId.get(vaoIdFim);
-  if (fim === undefined) return ERRO_VAO;
-  const celulas = celulasEntre(inicio, fim);
-  if (celulas === null) return ERRO_RETANGULO;
-
-  const area = mesclarCelulas(celulas);
-  return typeof area === 'string' ? ERRO_RETANGULO : area;
+  const ids = vaoIdFim === null || vaoIdFim === vaoIdInicio ? [vaoIdInicio] : [vaoIdInicio, vaoIdFim];
+  return frenteDosMarcados(ids, folhas);
 }
 
 /** Retângulo de um vão em mm no plano da frente (x de largura, z de altura). */
