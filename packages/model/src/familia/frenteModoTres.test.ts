@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { encaixeNaDivisoria, fantasmaDaFrente, frenteDoClique, type FolhaVao } from './frenteModoTres.ts';
+
+/*
+ * Caixa L 800, A 720, esp 18, com divisória vertical em 391..409 e prateleira em 351..369.
+ * Grade: xs [0, 391, 409, 800] e zs [0, 351, 369, 720].
+ * Colunas: 0 = 0..391, 1 = faixa 391..409, 2 = 409..800. Linhas: 0 = 0..351, 1 = faixa 351..369, 2 = 369..720.
+ */
+const GRADE = { xs: [0, 391, 409, 800], zs: [0, 351, 369, 720] };
+const ESP = 18;
+
+const FOLHAS: FolhaVao[] = [
+  { id: 'v1', c0: 0, c1: 0, r0: 0, r1: 0 },
+  { id: 'v2', c0: 2, c1: 2, r0: 0, r1: 0 },
+  { id: 'v3', c0: 2, c1: 2, r0: 2, r1: 2 },
+];
+
+describe('frenteDoClique', () => {
+  it('um clique: a área é a própria folha (coluna 0, linha 0)', () => {
+    expect(frenteDoClique('v1', null, FOLHAS)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 0, r0: 0, r1: 0 });
+  });
+
+  it('dois cliques na mesma linha: cobre da coluna 0 à 2; a coluna 1 é faixa e entra como célula de faixa', () => {
+    // A coluna 1 (391..409) não é vão, mas fica ENTRE os dois cliques: a frente cobre a divisória até o meio (F1),
+    // então a área é o retângulo cheio c0 0..2 e não um par de colunas soltas.
+    expect(frenteDoClique('v1', 'v2', FOLHAS)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 2, r0: 0, r1: 0 });
+  });
+
+  it('dois cliques em diagonal não formam retângulo', () => {
+    expect(frenteDoClique('v1', 'v3', FOLHAS)).toBe('a seleção não forma um retângulo');
+  });
+
+  it('vão desconhecido no início ou no fim é recusado', () => {
+    expect(frenteDoClique('nao', null, FOLHAS)).toBe('vão não existe');
+    expect(frenteDoClique('v1', 'nao', FOLHAS)).toBe('vão não existe');
+  });
+});
+
+describe('fantasmaDaFrente', () => {
+  it('coluna 0, linha 0: borda direita 391 + 9 - 1 = 399; externas recuam 2; topo na prateleira 351 + 9 - 1 = 359', () => {
+    const area = { id: 'area-c0-r0', c0: 0, c1: 0, r0: 0, r1: 0 };
+    // F1: face externa recua a folga (2 mm, padrão) e não estende; divisória avança esp/2 (9) e recua folga/2 (1).
+    expect(fantasmaDaFrente(area, GRADE, ESP)).toEqual({ x0: 2, x1: 399, z0: 2, z1: 359 });
+  });
+});
+
+describe('encaixeNaDivisoria', () => {
+  it('355 encosta em 351 (4 <= 6)', () => {
+    expect(encaixeNaDivisoria(355, [351], 6)).toBe(351);
+  });
+
+  it('500 fica longe de 351 e arredonda a 1 mm', () => {
+    expect(encaixeNaDivisoria(500, [351], 6)).toBe(500);
+  });
+
+  it('357,4 está a 6,4 de 351 (fora da tolerância 6) e arredonda para 357', () => {
+    expect(encaixeNaDivisoria(357.4, [351], 6)).toBe(357);
+  });
+
+  it('sem divisórias, -1 permanece -1', () => {
+    expect(encaixeNaDivisoria(-1, [], 6)).toBe(-1);
+  });
+});

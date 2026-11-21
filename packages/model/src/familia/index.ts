@@ -24,4 +24,5 @@ export * from './biblioteca/index.ts';
 export * from './frentesGrade.ts';
 export * from './frentesModulo.ts';
 export * from './selecaoVaos.ts';
+export * from './frenteModoTres.ts';
 export { clonarSeguro, dependenciasDaFamilia } from './dependencias.ts';
