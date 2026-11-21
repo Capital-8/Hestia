@@ -7,7 +7,9 @@
 //   3. ordem de passes: render-frame-graph.json contra a lista canônica;
 //   4. constantes com proveniência: número mágico exige `fonte:`/`spec:`;
 //   5. features/flags: features renderer-only têm flag anunciada;
-//   6. fixtures e budgets: JSON válido, campos obrigatórios e budgets sem drift.
+//   6. fixtures e budgets: JSON válido, campos obrigatórios e budgets sem drift;
+//   7. schemas e fixtures: `$ref` resolve, instância valida contra o JSON Schema e a
+//      forma canônica de SCHEMAS.md §2 (`output` no pedido, `outputs[]` no done).
 //
 // Uso:
 //   node scripts/check-render-contracts.mjs            # relatório; avisos não reprovam
@@ -16,6 +18,8 @@
 //
 // Regra da F0: artefato planejado que ainda não existe é `pendente`, nunca erro.
 // `--strict` promove `aviso` a erro, mas mantém `pendente` como aviso (a F1 ainda não começou).
+// Exceção declarada em `--strict`: aviso **isento** (débito registrado, ex. overlay legado que a F1
+// substitui) fica visível no relatório e não reprova; aviso novo reprova. Ver docs/render/CI.md §3.
 // Sem dependências: Node puro (fs/path/url).
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';

@@ -110,7 +110,7 @@ não material e não preferência do editor. Isso segue `SCHEMAS §1.2` (l. 193�
 ```ts
 /** Pseudocódigo de composição. O dono dos campos, tipos, unidades, faixas e defaults é SCHEMAS §1/§1.1. */
 interface ProjectRender {
-  /** Versão do bloco. Espelha `settings.version` (hoje 1). Ver §4. */
+  /** Versão do bloco. Alinhada inicialmente a `settings.version` (hoje 1), mas evolui com o bloco. Ver §4. */
   version: 1;
 
   /** SCHEMAS §1 — bloco `atmosphere` inteiro (tempo, local, sol, nuvens, vento, névoa, céu, exposição, grade). */
@@ -205,8 +205,8 @@ Regras de composição:
 5. **Escrita completa e atômica.** Toda escrita grava o objeto completo com todos os blocos persistidos; não existe
    patch parcial no arquivo (mesmo regime de `settings`, `SCHEMAS §1.3`). Leitura aceita subconjunto e completa com
    defaults (§3).
-6. **Um gesto = um desfazer.** Arrastar um slider grava **um** comando `setRender` ao soltar, com etiqueta de
-   histórico (FLUXO §5.2 l. 449). Nada de mutação direta de `Project.render`.
+6. **Um gesto = um desfazer.** Arrastar um slider ou aplicar um preset grava **um** comando `setRender` ao soltar/aplicar,
+   com etiqueta de histórico (FLUXO §5.2 l. 449). Nada de mutação direta de `Project.render`.
 7. **Ausente ≠ `null`.** Ausente significa “nunca configurado”; `null` não é uma forma válida do bloco. Resetar
    remove a chave (`resetRender`), voltando ao estado “ausente”.
 
@@ -361,7 +361,7 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 | `schemaVersion ≤ 30`, sem `render` | Abre; `render` continua `undefined`; nenhuma escrita forçada; geometria/editor idênticos |
 | `schemaVersion = 30`, com `render: 1` (sem bump) | Abre; bloco lido e completado; round-trip preserva. Um leitor v30 antigo também preserva o campo desconhecido no `spread`, mas **não o interpreta** |
 | `schemaVersion = 31`, com `render: 1` (se o bump for aprovado) | Abre; bloco lido e completado; round-trip preserva |
-| `schemaVersion = 31`, sem `render` | Abre; sem bloco; semeadura em memória |
+| `schemaVersion = 31`, sem `render` (se o bump for aprovado) | Abre; sem bloco; semeadura em memória |
 | `schemaVersion > SCHEMA_VERSION` | `SchemaError`: “Arquivo de versão X é mais novo que este programa (valor atual de `SCHEMA_VERSION`)” |
 | `schemaVersion` era 30 e o programa é 31, com `render: 1` | Abre; bloco lido; round-trip preserva (o bump não reescreve o bloco) |
 | `schemaVersion ≤ SCHEMA_VERSION`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, captura bloqueada com aviso |
@@ -495,7 +495,7 @@ output = { ...project.render.output, ...effectiveJobOutput }
 | Formato / caminho | O que é | `render` hoje | Regra proposta |
 |---|---|---|---|
 | **JSON do projeto** (`.hestia.json`, biblioteca, autosave) | documento completo | preservado por `serializeProject`/`migrateProject` **se existir** (o `spread` de topo preserva) | **Preserva integralmente**, inclusive campos desconhecidos. `output.dir` é mantido, mas é marcado como dependente da máquina |
-| **IFC** (`Pset_Hestia_Project`) | compartilhamento BIM com o registro nativo Hestia | **perdido**: `projectPset` grava settings/tipos/materiais/níveis/defaults/vistas/pranchas/grades/gráficos/view3d, mas não render (`ifcHestia.ts` l. 149–175) | Acrescentar `RenderJSON` **opcional**; importar se presente; ausente = `undefined` (não inferir de `view3d`). Levar o **subconjunto portátil** (sem `output.dir`/`basename` de máquina). Ver `D-R-IFC` |
+| **IFC** (`Pset_Hestia_Project`) | compartilhamento BIM com o registro nativo Hestia | **perdido**: `projectPset` grava settings/tipos/materiais/níveis/defaults/vistas/pranchas/grades/gráficos/view3d, mas não render (`ifcHestia.ts` l. 149–175) | Acrescentar `RenderJSON` **opcional** (propriedade aditiva; `HESTIA_VERSION` não precisa subir); importar se presente; ausente = `undefined` (não inferir de `view3d`). Levar o **subconjunto portátil** (sem `output.dir`/`basename` de máquina). Ver `D-R-IFC` |
 | **glTF/GLB/OBJ/DAE/FBX/SKP** | importação de **móveis** (`packages/io/src/furniture`) | não se aplica | **Ignora `render`.** Não há exportação de projeto em glTF hoje; se houver no futuro, `render` não vai em `extras` na v1 |
 | **`hestia-familia`** | arquivo de famílias de componentes (ADR 0049) | não se aplica | **Ignora `render`.** O arquivo carrega famílias/tipos/materiais; não é projeto |
 | **`hestia-catalogo`** | catálogo de chapas/fitas/ferragens | não se aplica | **Ignora `render`** |
