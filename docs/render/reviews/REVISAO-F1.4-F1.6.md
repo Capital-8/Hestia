@@ -48,7 +48,7 @@
 | `cargo check -p render-service --no-default-features --features web` | **exit 0** (feature `native` isola socket/token; `ARQUITETURA §9` #2) |
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0: 0 erros, 1 aviso isento (`LiveRenderOverlay.tsx`), 1 pendente (`apps/web/src/render`), 8 ok |
 
-**Leitura crítica dos gates:** os quatro primeiros estão verdes, mas **nenhum deles exercita o binário
+**Leitura crítica dos gates:** os gates estão verdes, mas **nenhum deles exercita o binário
 `hestia-renderer` recebendo um blob pelo WebSocket**. `snapshot_blob.rs`, `delta_order.rs` e `resync.rs` chamam
 `SceneChannel`/`SceneState` **em processo**; `sidecar.rs` fala WebSocket, porém só manda um snapshot inline
 **inválido pelo contrato** (sem `contract`, `sceneHash`, `camera`, `units`, `axes`) e verifica que ele foi
@@ -77,7 +77,7 @@ que fala com o host (ver §3).
   (`tests/snapshot_blob.rs:16-46`) verifica `ack == None` em todos os chunks intermediários.
 - **Cena comutada atomicamente — prova.** O caminho é *preparar → validar → comutar*:
   `apply_snapshot` (`state.rs:227-241`) chama `prepare_snapshot` (`:310-325`), que decodifica blobs, confere
-  `HSM1`+hash de malha (`validate.rs:1023-1029`), materializa arrays e roda `validate_snapshot` **sem tocar** em
+  `HSM1`+hash de malha (`validate.rs:1033-1039`), materializa arrays e roda `validate_snapshot` **sem tocar** em
   `mirror`, `meshes`, `camera`, `terrain`, `visibility` ou `overrides`; só `commit_snapshot` (`state.rs:409-433`)
   constrói um `MeshCache` novo e faz `load_snapshot`. Todos os passos falíveis ocorrem antes da primeira mutação, e
   `SceneState` é single-thread (o dono chama `on_json/on_binary` em sequência), então não há interleaving que
@@ -93,7 +93,7 @@ que fala com o host (ver §3).
   offsets fixos ≤ 28; `payload = &frame[32..]` só depois da checagem. `tests/snapshot_blob.rs:85-135` alimenta 8
   quadros corrompidos (vazio, 31 B, magic errado, `chunkCount=0`, `chunkIndex=9`, `reserved≠0`, `payloadLen=u32::MAX`,
   `kind=2` com payload) sob `catch_unwind`: nenhum panic, nenhum aplica. O fuzz de `PROTOCOLO §10 #16` está coberto
-  no caso dos 8 quadros; não é fuzz aleatório exaustivo (ver M6).
+  no caso dos 8 quadros; não é fuzz aleatório exaustivo (ver L4).
 - **Buffer 8/64 MiB.** `buffer.rs:47-56` conta deltas e bytes e limpa no estouro; `state.rs:244-259` ack +
   bufferiza durante job; `:266-298` aplica em ordem no terminal. `tests/delta_order.rs:157-198` enche 8, o nono
   estoura, `buffered_deltas()==0` e o resync sai **depois** do job.
@@ -115,9 +115,9 @@ blobs é da F1.4”); `session.rs:288-301` trata `scene.snapshot` com `HostState
 (`grep` em `render-service/src` não encontra chamada em `session/host/main`). Consequência: um host que siga
 `PROTOCOLO §1.5` recebe `ack` do JSON **antes** de mandar qualquer chunk, os chunks são descartados e o
 renderizador nunca tem cena — exatamente o atalho que o card proíbe. `PROTOCOLO §3.1/§10 #4/#5/#7` e
-`ARQUITETURA §9 #4` não são atendidos pelo binário. O teste `tests/sidecar.rs:285-297` “prova” o contrário ao
-aceitar um snapshot sem `contract`, `sceneHash`, `camera`, `units` ou `axes` — inválido por `CONTRATO-CENA §3.1/§7.2`
-— e só verificar a linha de log.
+`ARQUITETURA §9 #4` não são atendidos pelo binário. O teste `tests/sidecar.rs:285-297` não cobre o critério:
+ele aceita um snapshot sem `contract`, `sceneHash`, `camera`, `units` ou `axes` — inválido por `CONTRATO-CENA
+§3.1/§7.2` — e só verifica a linha de log.
 **Correção:** ligar `SceneChannel`+`SceneState` ao `session` **agora** (o `ack` só pode sair quando
 `SceneResponse.ack` existir; binário vai para `on_binary`; o `poll_timeout` precisa de um tick de 1 s no laço), ou,
 até o F1.7, **recusar** `scene.snapshot`/`scene.delta` com `unsupported_feature` e **não dar ack**, removendo o log
@@ -183,7 +183,7 @@ hash errado no último, chunk fora de ordem e queda no meio; asserções de `ack
 ### MÉDIO
 
 **M1. Motivos de `scene.resync` trocados.** `scene_channel.rs:305-313` mapeia `BadRequest`/`OutOfOrder` (chunk fora
-de ordem, `seq`/`blobId`/`chunkCount` divergentes) para `ResyncReason::BlobHash`, e `tests/resync.rs:60-75` fixa
+de ordem, `seq`/`blobId`/`chunkCount` divergentes) para `ResyncReason::BlobHash`, e `tests/resync.rs:62-75` fixa
 isso; `BlobHash` é o motivo de hash divergente (`PROTOCOLO §3.3`). `state.rs:292` transforma `InvalidScene` no
 `finish_job` em `ResyncReason::Limit`. `scene_channel.rs:324-336` rebaixa `SceneTooLarge` para resync não fatal,
 quando `PROTOCOLO §3.1` diz que `scene_too_large` é fatal (hoje quase inalcançável porque o envelope barra antes,
@@ -198,7 +198,7 @@ registro. **Correção:** usar a variante com avisos, logar em `warn` (sem conte
 `stats`.
 
 **M3. Hash de malha inline não é conferido antes de entrar no cache.** `state.rs:397-405` insere a malha inline
-pelo `mesh.hash` declarado se o formato for válido; só blob passa por `verify_mesh_hash` (`validate.rs:1023-1029`).
+pelo `mesh.hash` declarado se o formato for válido; só blob passa por `verify_mesh_hash` (`validate.rs:1033-1039`).
 Um hash inline errado envenena o cache e um `shared` posterior resolve geometria errada, contra `CONTRATO-CENA
 §5.1` (“igual = bytes idênticos”). **Correção:** `verify_mesh_hash` também no inline (um BLAKE3 por malha inline;
 o host já o calcula para deduplicar) e recusa `invalid_scene` sem aplicar.
@@ -244,7 +244,7 @@ integração com WS). O valor está folgado o suficiente para não ser o problem
   `token_created` com o **caminho** (`main.rs:161-163`). `tests/sidecar.rs:262-310` assere 64 hex, `0600` e
   ausência do valor em stdout/stderr/log.
 - **Flags e `ready`.** `lifecycle.rs:109-155` aceita `--port/--parent-pid/--log-file/--log-level/--headless/--bench/
-  --scene-file/--max-frame-mb` além das do 1.1; `usage()` e `tests/lifecycle.rs:304-314` provam que
+  --scene-file/--max-frame-mb` além das do 1.1; `usage()` e `lifecycle.rs:304-314` provam que
   `--preview-shm` **não** existe (nome do shm vem de `HESTIA_PREVIEW_SHM`, `host.rs:31-34/59-110`). `ready` é uma
   linha JSON com `t`, `port`, `pid`, `version`, `protocol`, `contract`, `preview`, `headless`
   (`main.rs:92-103`); `tests/sidecar.rs:253-260` confere porta > 0, pid do filho e versão.
@@ -286,7 +286,7 @@ estender `last_seen` com `ping` antes de `authed`, e tratar `bye` pré-auth como
 processo; teste de conexão muda + tentativa legítima.
 
 **M3-F16. Capacidades concedidas não são conferidas.** O `dispatch` aceita `render.settings.set`,
-`camera.update` etc. sem olhar `welcome.granted`; `Message::check_capability` existe (`envelope.rs:316-319`) e não
+`camera.update` etc. sem olhar `welcome.granted`; `Message::check_capability` existe (`envelope.rs:317-319`) e não
 é chamado; o `session` guarda `session_id` mas não a lista (`:273-287`). `PROTOCOLO §2.3/§8` (“cada mensagem
 confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforcement no lado Rust. Também não chama
 `validate_against_hello` para settings (`layers`, `denoise`). **Correção:** guardar `granted` no `Peer` e checar
@@ -324,7 +324,7 @@ antes do dispatch; teste de mensagem negada.
 | Ack antes do hash | **Sim** | `session.rs:288-301` + ack em `:253-256` (B1); no módulo o ack é tardio (`scene_channel.rs:286-321`) |
 | Delta aplicado parcialmente | **Não no módulo / sim no binário** | `delta.rs:49-72` planeja tudo antes; `host.rs:243-248` aceita qualquer base (B2) |
 | Buffer sem limite | **Não** | `buffer.rs:47-56` com 8/64 MiB; teste `delta_order.rs:157-198` |
-| `unwrap` em entrada externa | **Não** | `blob.rs` indexa só após `len ≥ 32`; `expect` em `auth.rs:35/52` é RNG/HMAC (HMAC é infalível); `unreachable!` em `validate.rs:531` é guardado pelo `if let` anterior |
+| `unwrap` em entrada externa | **Não** | `blob.rs` indexa só após `len ≥ 32`; `expect` em `auth.rs:35/52` é RNG/HMAC (HMAC é infalível); `unreachable!` em `validate.rs:539` é guardado pelo `if let` anterior |
 
 **Nota sobre o `unwrap`:** `getrandom::getrandom(...).expect(...)` (`auth.rs:35`) é o único ponto que pode abortar o
 processo por falha de sistema (RNG indisponível); não é entrada do host, mas derruba o sidecar em vez de responder
