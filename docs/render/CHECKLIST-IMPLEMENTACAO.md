@@ -84,9 +84,10 @@ Legenda: **[F0]** gate F0 · **[F1]** … · **[P]** paridade (Windows, pós-F4)
 
 ---
 
-## 4. F0.23 — check de CI (escopo, não implementado aqui)
+## 4. F0.23 — check de CI (escopo; entregue na F0.23 — ver `CI.md §2`)
 
-O script fica para a F0.23, mas o contrato dele é:
+O contrato do script, entregue na F0.23 como `scripts/check-render-contracts.mjs` + `docs/render/CI.md` +
+entrada npm `check:render-contracts` (confirmado na F0.43, `--strict` APROVADO), é:
 
 > **Teste (F0.38):** nenhum item desta seção tem ID `T-V1-*` — é infraestrutura (L-11/F0.23). O conteúdo que ele
 > valida já tem teste: T-V1-006, T-V1-007, T-V1-009 (fixtures e schemas), T-V1-048 (orçamento), T-V1-050 (flags) e

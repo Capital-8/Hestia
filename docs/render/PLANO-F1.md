@@ -93,9 +93,9 @@ dispara uma captura de fumaça que vira arquivo — sem screenshot, sem pixel no
 física, sombras PCSS e paridade com o Enscape. Esses números **não** entram na F1 e **não** podem ser usados como
 “já resolvidos” na F2/F3/F4: cada fase remede o seu (`BENCHMARK §5.1`).
 
-### 1.3 O que existe ao final (e o que fica para F2)
+### 1.3 O que existe ao final (e o que fica para depois)
 
-**Existe e é utilizável no desktop Linux:**
+**Existe e é utilizável ao final (desktop; web onde indicado):**
 
 1. Workspace `crates/render` com as sete crates da `ARQUITETURA §2.1` (sem `render-rt`), features `native`/`web` e
    `render-service --no-default-features --features web` compilando para `wasm32-unknown-unknown`.
@@ -628,9 +628,10 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 ### F1.18 — Benchmark: cena de referência, casos, baselines e harness
 
 - **Frente:** E · **Dono sugerido:** COORD/RENDER (MIMO + DS-F).
-- **Escopo:** criar `tests/render/reference/scenes/REF-praca-v1.json` (piso, cubo, esfera, parede, cilindro),
-  `shots.json` S1–S5, `CHANGELOG.md`, `cases-perf.json` e o harness que lê `tests/render/benchmark/budgets.json`
-  (nunca hardcode): `npm run perf:browser -- --view render --case REF-praca-v1@1/S1-frontal` (estender o
+- **Escopo:** **F1.18a (onda 1)** = criar `tests/render/reference/scenes/REF-praca-v1.json` (piso, cubo, esfera,
+  parede, cilindro), `shots.json` S1–S5, `CHANGELOG.md` e o esqueleto do harness; **F1.18b (onda 5)** = medir e
+  registrar baselines. O harness lê `tests/render/benchmark/budgets.json` (nunca hardcode):
+  `npm run perf:browser -- --view render --case REF-praca-v1@1/S1-frontal` (estender o
   `tests/e2e/perf-browser.mjs` existente), 5 warm-ups + 10 runs, mediana/p95, registro `§5.5`, saída em
   `tests/render/out/benchmark/`. Criar baselines por GPU em `baselines/` (desktop e `web-ref-1`). Medir
   `T-V1-049` com `scripts/medir-gpu-memoria.mjs`.
