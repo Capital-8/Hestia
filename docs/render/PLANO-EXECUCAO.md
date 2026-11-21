@@ -18,7 +18,8 @@
 10. **Validação visual:** revisão do dono durante a implementação; a paridade com o Enscape fica para o **gate final no Windows**, após F4 (materiais + atmosfera + pós + still). Não tentar rodar o Enscape no Linux.
 11. **Governança da implementação:** `TRACEABILITY.md`, `DESVIOS.md`, `CHECKLIST-IMPLEMENTACAO.md` e o check de CI de contratos entram **no gate F0, depois do mapeamento e antes da F1** — não durante o mapeamento.
 12. **Hierarquia normativa (F0.22):** para atmosfera valem `SPEC-ATMOSFERA-V2` + `SPEC-ATMOSFERA-V2-COMPLEMENTO` (a v1 é histórica); para presets vale `SPEC-QUALIDADE-PRESETS` (F0.16); para cor vale `SPEC-COLOR-MANAGEMENT` (F0.18); para forma de dados vale `SCHEMAS.md`; para comportamento de captura vale `SPEC-CENA-E-CAPTURA` (F0.2). As decisões consolidadas estão em `DECISOES-F0.md` e os desvios em `DESVIOS.md`.
-13. **Escopo de terreno (C17):** a v1 entrega **terreno apenas**; grama e água ficam para **v2/F6**. A ratificação do dono é explícita no gate F0 (ver `DECISOES-F0.md` → `D-ESCOPO-TERRENO`).
+13. **Escopo de terreno (C17):** a v1 entrega **terreno apenas**; grama e água ficam para **v2/F6**. **Ratificado pelo dono em 2026-11-21 (opção A).**
+14. **Débito de CI da F1:** `cargo fmt` e `cargo clippy` reprovam no `hestia-renderer` (pré-existente). Decisão do dono em 2026-11-21: **corrigir os dois** antes do primeiro commit da F1; o `CI.md` deve sair de “ressalva” para “verde”.
 
 ## Modelos permitidos (somente OpenCode Go)
 

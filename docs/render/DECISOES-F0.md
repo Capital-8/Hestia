@@ -180,7 +180,12 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | ID | Pergunta | Opções | Recomendação | Bloqueia? |
 |---|---|---|---|---|
 | `D-ESCOPO-TERRENO` | grama/água na v1? | A: só terreno (recomendado) · B: v1 com grama/água | **A** | Sim, se o dono não ratificar A ou B |
-| `D-APROVACAO-SPECS` | As specs estão aprovadas? | aprovar · aprovar com ressalvas · rejeitar | aprovar após F0.28 (propagação) e F0.23 (CI) | Sim |
+| `D-APROVACAO-SPECS` | As specs estão aprovadas? | aprovar · aprovar com ressalvas · rejeitar | **APROVADO pelo dono em 2026-11-21**, com as ressalvas declaradas (C22/C24 parciais, N01 em conferência) e a condição de CI da F1 (decisão 14 do `PLANO`) | Sim |
+
+> **Ratificação de 2026-11-21.** O dono ratificou: `D-ESCOPO-TERRENO` = **A** (v1 só terreno) e `D-APROVACAO-SPECS` =
+> **aprovar** o pacote com as ressalvas. As 12 decisões de §7.1/§7.2 seguem **pendentes de confirmação explícita**
+> (recomendações registradas; ver `GATE-F0 §5.3/§5.4`). O débito de CI da F1 (`cargo fmt` + `cargo clippy`) foi
+> decidido como **corrigir os dois** (decisão 14 do `PLANO`).
 
 > **Pendências incorporadas pela F0.35.** As 12 decisões de §7.1/§7.2 tramitam no **mesmo gate** e não são
 > repetidas aqui: 9 bloqueiam a fase indicada e 3 não bloqueiam (`D-R-IFC`, `D-R-SEED`, `D-R-PRESETS`). Somadas às

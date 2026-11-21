@@ -432,20 +432,24 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 
 ## 5. Checklist de assinatura
 
+> **Ratificação de 2026-11-21.** O dono aprovou o pacote de specs (5.1), ratificou terreno = **A** (5.2) e aceitou
+> as ressalvas (5.5). As 12 recomendações de 5.3/5.4 aguardam confirmação explícita; 5.6 aguarda o CI verde da F1
+> (decisão 14 do `PLANO`: corrigir `cargo fmt` e `cargo clippy`).
+
 > Marcar uma caixa = ratificar **a opção recomendada**; para escolher outra, escrever a letra ao lado. A assinatura
 > vale para o snapshot de 2026-11-21 09:36 e para as versões da §4.2; se um arquivo mudar antes do ato, reconferir a
 > impressão digital.
 
 ### 5.1 Aprovar o pacote de specs
 
-- [ ] **`D-APROVACAO-SPECS` = aprovar** o pacote da §4.2 como referência normativa da v1, com as ressalvas da §5.5.
+- [x] **`D-APROVACAO-SPECS` = aprovar** o pacote da §4.2 como referência normativa da v1, com as ressalvas da §5.5. *(ratificado em 2026-11-21)*
 - [ ] Ratificar a **hierarquia normativa** (`PLANO` decisão 12): atmosfera = V2 + Complemento; presets = F0.16;
       cor = F0.18; forma = `SCHEMAS`; captura = `SPEC-CENA-E-CAPTURA`.
 - [ ] Ratificar a **`MATRIZ-TESTES-V1`** como proposta operacional (60 testes; lacunas `L-01…L-14` com dono/fase).
 
 ### 5.2 Ratificar o escopo de terreno
 
-- [ ] **`D-ESCOPO-TERRENO` = A** — v1 = terreno apenas; grama/água = v2/F6 (recomendado).
+- [x] **`D-ESCOPO-TERRENO` = A** — v1 = terreno apenas; grama/água = v2/F6 (recomendado). *(ratificado em 2026-11-21)*
 - [ ] `D-ESCOPO-TERRENO` = B — incluir grama/água na v1. **Exige**, antes de código: campos no contrato, fase/portão
       próprios e caso de benchmark (`DECISOES-F0 §1.1`; §3.3 deste dossiê).
 
@@ -472,17 +476,17 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 
 ### 5.5 Aceitar as ressalvas registradas
 
-- [ ] **C22** — forma canônica fechada; resíduo declarado: o campo `presets` reservado em `SCHEMAS §1.2` e
+- [x] **C22** — forma canônica fechada; resíduo declarado: o campo `presets` reservado em `SCHEMAS §1.2` e
       `FLUXO §5.2`/`§10.2` (D8) sai com `D-R-PRESETS`. Não é reabertura de desenho.
-- [ ] **C24** — `PLANO`/`ESTADO` refletem F0.24/F0.25/F0.28/F0.29; a F0.23 está **entregue** no snapshot
+- [x] **C24** — `PLANO`/`ESTADO` refletem F0.24/F0.25/F0.28/F0.29; a F0.23 está **entregue** no snapshot
       (`CI.md` existe desde 09:41, npm existe, `--strict` verde). Resíduo: `CHECKLIST` item 15 (09:40) e
       `TRACEABILITY` C24 (09:39) ainda dizem “falta `CI.md`/npm” — reconciliação textual, não trabalho novo.
-- [ ] **N01 parcial** — os 12 itens de `TRACEABILITY` continuam **PARCIAL (F0.28)**; a verificação de diff é a
+- [x] **N01 parcial** — os 12 itens de `TRACEABILITY` continuam **PARCIAL (F0.28)**; a verificação de diff é a
       `AUDITORIA-F0.28 §2` + a coluna `Teste:` da F0.38. A aprovação **não** promove nada a FECHADO sem conferência.
-- [ ] **D2 pendente** — `D2` (alias de `D-LAYOUT-PALCO`, `DECISOES-F0 §1`) está **FECHADA** na decisão, mas
+- [x] **D2 pendente** — `D2` (alias de `D-LAYOUT-PALCO`, `DECISOES-F0 §1`) está **FECHADA** na decisão, mas
       `FLUXO §10.2` ainda a lista como aberta; a F0.37 propaga. Não confundir com o achado homônimo `D2` da
       `AUDITORIA-SHADERS` §5 (contagem `QUALITY_MODE` 50/87 → 54/96), que é outro tema.
-- [ ] **F0.23/36/37/38 [em andamento]** — ciente de que esses estados podem mudar até o ato e de que a §6.4 precisa
+- [x] **F0.23/36/37/38 [em andamento]** — ciente de que esses estados podem mudar até o ato e de que a §6.4 precisa
       estar verde antes do primeiro commit de F1.
 
 ### 5.6 Autorizar F1
