@@ -489,10 +489,12 @@ pixels, uma thread e `wasm32`, não a GPU do usuário.
   (b) decode/upload > 25 % do orçamento de TTF; (c) projeto de referência > 200 texturas distintas; ou (d) mobile na
   v1. Ordem: híbrido (catálogo em KTX2) → KTX2 pleno, nunca "KTX2 direto". Critérios: F1-T1…T7
   (`DECISOES-TECNICAS-F1 §2.7`).
-- **Ponto de reconciliação (dono do `CONTRATO`):** o `CONTRATO §7.1` lista "dimensão de textura > 4096" como
-  `asset_too_large` no web. A decisão mantém o **limite**, mas troca o **efeito** no web por downscale anunciado (o
-  erro continua no desktop > 8192). Até o `CONTRATO` registrar isso em texto, esta seção é a fonte da política; o
-  `hash` e o `mime` dos bytes não mudam em nenhum dos dois casos.
+- **Fonte normativa da política de textura:** `CONTRATO-CENA §7.1.1` (registrada na F0.44). Desktop:
+  `min(8.192, maxTextureDimension2D)` com `asset_too_large` acima do efetivo; web: `min(teto do preset, 4.096,
+  maxTextureDimension2D)` com **downscale anunciado** — os mesmos números das tabelas desta seção, que permanecem
+  como orçamento web. Esta seção segue como a **referência técnica** do limite efetivo, do downscale e de
+  `stats.textures.downscaled[]` (é o que `§7.1.1` cita); o `hash` e o `mime` dos bytes não mudam em nenhum dos dois
+  casos.
 
 ---
 

@@ -176,16 +176,16 @@ backend (CONTRATO-CENA §7). O protocolo não substitui a validação de cena.
       "maxVerticesPerMesh": 16000000,
       "maxSnapshotBytes": 536870912,
       "maxDeltaBytes": 33554432,
-      "maxTextureDim": 8192
+      "maxTextureDim": 4096
     },
     "texture": {
-      "maxDimension": 8192,
+      "maxDimension": 4096,
       "formats": ["rgba8unorm", "rgba8unorm-srgb"],
       "mips": "generated",
       "compressed": false,
       "decode": "worker",
       "cache": "id+hash",
-      "downscale": "reject"
+      "downscale": "announced"
     },
     "web": {
       "budget": "web-v1",

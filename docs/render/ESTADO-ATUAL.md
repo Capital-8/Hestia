@@ -12,8 +12,9 @@ normativa (F0.22) foi entregue e criou os documentos de governança; a propagaç
 aplicou as correções 1–8 e 10 da `REVISAO-FINAL-F0.md` em `BENCHMARK`, `FLUXO`, `UI` e `SCHEMAS`/`PROTOCOLO`.
 Depois vieram a F0.29 (`SPEC-PROJETO-RENDER`), a F0.30 (`DECISOES-TECNICAS-F1`), a F0.31
 (`AUDITORIA-F0.28`), a F0.32 (`AUDITORIA-SHADERS`), a F0.33 (`MATRIZ-TESTES-V1`) e a F0.34 (correções
-R2/R3/R4/R6 da auditoria). A F0.23 está **entregue parcial**: script e fixtures existem; faltam `CI.md`
-e a entrada npm. Falta o gate F0 formal.
+R2/R3/R4/R6 da auditoria). A F0.23 está **entregue**: script, fixtures, `docs/render/CI.md` e a entrada npm
+`check:render-contracts` existem; `node scripts/check-render-contracts.mjs --strict` → **APROVADO** (exit 0;
+0 erro, 1 aviso isento, 6 pendentes, 7 ok), com a ressalva de `cargo fmt`/`clippy` em `CI.md §1.1`. Falta o gate F0 formal.
 
 ## 2. Entregas concluídas
 
@@ -39,7 +40,7 @@ e a entrada npm. Falta o gate F0 formal.
 | F0.20 Câmera/lente/projeção | `enscape-like/SPEC-CAMERA-LENTE.md` | ✅ |
 | F0.21 Iluminação artificial | `enscape-like/SPEC-ILUMINACAO-ARTIFICIAL.md` | ✅ (parecer registrado: v1 sem luzes; v1.5/v2 — `DECISOES-F0 §3.1`) |
 | F0.22 Consolidação normativa | `DECISOES-F0.md`, `SCHEMAS.md`, `TRACEABILITY.md`, `DESVIOS.md`, `CHECKLIST-IMPLEMENTACAO.md`, `schemas/`, `fixtures/` | ✅ |
-| F0.23 CI de contratos | `scripts/check-render-contracts.mjs`, `render-frame-graph.json`, `tests/render/*` | **parcial** — falta `CI.md` e entrada npm |
+| F0.23 CI de contratos | `scripts/check-render-contracts.mjs`, `render-frame-graph.json`, `tests/render/*`, `docs/render/CI.md`, `package.json` (`check:render-contracts`) | ✅ **entregue** (confirmado na F0.43: `--strict` APROVADO, exit 0) — ressalva: `cargo fmt`/`clippy` reprovam (`CI.md §1.1`) |
 | F0.24 Assets/texturas/streaming | `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` | ✅ (F0.34 registrou a entrega) |
 | F0.25 Reextração de artefatos | `/run/media/dennylson/HD_1TB/enscape-artifacts/` (`MANIFEST.md`, `shaders/`, `strings/`, `solid_full.bin`); `scripts/dev/extract-enscape.py` | ✅ |
 | F0.28 Propagação documental | `BENCHMARK.md`, `FLUXO.md`, `UI.md`, `SCHEMAS.md`, `PROTOCOLO.md`, `CONTRATO-CENA.md`, `TRACEABILITY.md`, `CHECKLIST-IMPLEMENTACAO.md`, `DECISOES-F0.md`, `PLANO-EXECUCAO.md` | ✅ |
