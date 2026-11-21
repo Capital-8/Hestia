@@ -292,6 +292,68 @@ describe('T-V1-051 — metade TS: feature não anunciada é erro, não fallback'
   });
 });
 
+describe('F1.2 (pós-revisão) — B1/A1/M3/M4 em paridade', () => {
+  it('B1: array misto/aninhado não esconde chave nem data:image/*', () => {
+    const values: unknown[] = [
+      [0, { png: 'AAAA' }],
+      [0, { screenshot: 'data:image/png;base64,AAAA' }],
+      [0, [{ bitmap: 'AA' }]],
+      [[0, { image: 'x' }]],
+      [0, 'data:image/png;base64,AAAA'],
+    ];
+    for (const x of values) {
+      expect(findRenderImagePayload({ x })).not.toBeNull();
+      const result = decodeRenderFrame(JSON.stringify({ t: 'ping', n: 1, x }));
+      expect(result.ok ? null : result.code).toBe('image_payload_forbidden');
+    }
+    expect(findRenderImagePayload({ x: [0, 1, 2, 3] })).toBeNull();
+    expect(decodeRenderFrame(JSON.stringify({ t: 'ping', n: 1, x: [0, 1, 2, 3] })).ok).toBe(true);
+  });
+
+  it('A1: progresso de vídeo com frame/totalFrames decodifica; frame fora do progresso continua proibido', () => {
+    const progress = JSON.stringify({ t: 'render.job.progress', jobId: 'job_v', phase: 'encoding', unit: 'frames', frame: 1, totalFrames: 150, fraction: 0.01 });
+    const result = decodeRenderFrame(progress);
+    expect(result.ok).toBe(true);
+    const ping = decodeRenderFrame(JSON.stringify({ t: 'ping', n: 1, frame: 1 }));
+    expect(ping.ok ? null : ping.code).toBe('image_payload_forbidden');
+    const textual = decodeRenderFrame(JSON.stringify({ t: 'render.job.progress', jobId: 'job_v', phase: 'encoding', frame: 'data:image/png;base64,AAAA' }));
+    expect(textual.ok ? null : textual.code).toBe('image_payload_forbidden');
+  });
+
+  it('M3: skybox.file relativo .hdr/.exr; absoluto, .. e esquema recusados', () => {
+    const withFile = (file: string): string =>
+      stillRequestFrame((v) => {
+        const atmosphere = (v.settings as Record<string, unknown>).atmosphere as Record<string, unknown>;
+        const sky = atmosphere.sky as Record<string, unknown>;
+        sky.skybox = { ...(sky.skybox as Record<string, unknown>), file };
+      });
+    for (const file of ['/etc/x.hdr', '../x.hdr', 'file:///etc/x.hdr', 'C:\\x.exr', 'hdri/../../x.hdr', '']) {
+      const result = decodeRenderFrame(withFile(file));
+      expect(result.ok ? null : result.code).toBe('invalid_settings');
+    }
+    for (const file of ['hdri/praca.hdr', 'hdri/noite.EXR']) {
+      const result = decodeRenderFrame(withFile(file));
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+    }
+  });
+
+  it('M4: basename/dir usam bad_output; resolução web acima do teto é unsupported', () => {
+    const badName = decodeRenderFrame(stillRequestFrame((v) => ((v.output as Record<string, unknown>).basename = '../escape')));
+    expect(badName.ok ? null : badName.code).toBe('bad_output');
+    const noDir = decodeRenderFrame(stillRequestFrame((v) => delete (v.output as Record<string, unknown>).dir));
+    expect(noDir.ok ? null : noDir.code).toBe('bad_output');
+    const web = stillRequestFrame((v) => {
+      delete (v.output as Record<string, unknown>).dir;
+      (v.output as Record<string, unknown>).width = 8192;
+      (v.output as Record<string, unknown>).height = 4096;
+    });
+    const above = decodeRenderFrame(web, 'web');
+    expect(above.ok ? null : above.code).toBe('unsupported');
+    const webOk = stillRequestFrame((v) => delete (v.output as Record<string, unknown>).dir);
+    expect(decodeRenderFrame(webOk, 'web').ok).toBe(true);
+  });
+});
+
 describe('T-V1-057 — canônico/hash do Project.render projetado', () => {
   it('projeta o fixture, decodifica como settings.set e mantém o hash estável', () => {
     const project = migrateProject(fixtureJson('project.render.full.json'));
