@@ -149,8 +149,10 @@ esperar o terminal; se a deferência for desejada, registrar `DV-NN` e **não** 
 que referencia o blob. O envelope limita os blobs declarados a 512 MiB (`limits.rs:253-271`), mas não o array
 expandido: um blob de 1 M triângulos (~24 MiB) repetido em 1.000 entidades materializa ~24 GiB antes de
 `validate_snapshot` contar triângulos/entidades. `validate_snapshot_bytes` (`validate.rs:470-480`) existe e **não é
-chamado** pelo serviço. Um host que use `binary` em vez de `shared` (ou um host com bug) derruba o sidecar por OOM
-— `ARQUITETURA §7.1` lista DoS como ameaça. **Correção:** decodificar cada `blobId` uma vez e compartilhar
+chamado** pelo serviço. `CONTRATO-CENA §3.3` manda a segunda entidade usar `shared: true`, mas nada no código impede
+o mesmo `blobId` repetido; um host que use `binary` em vez de `shared` (ou um host com bug) derruba o sidecar por
+OOM — `ARQUITETURA §7.1` lista DoS como ameaça e o limite de 16 M vértices/50 M índices é **por malha**, não
+limita a soma expandida. **Correção:** decodificar cada `blobId` uma vez e compartilhar
 `Arc<MeshArrays>` (não clonar para `mesh.positions`), e/ou contar os bytes expandidos (`vertexCount`/`indexCount`
 por entidade) contra `max_snapshot_bytes` **antes** de materializar; teste com N entidades no mesmo blob e teto
 baixo.
@@ -158,8 +160,9 @@ baixo.
 **A3. O cache por `mesh.hash` nunca libera malha que perdeu referência (delta).** `state.rs:300-307` insere no
 `MeshCache` e nunca remove; `recount_refs` (`:435-449`) recalcula refcounts mas não chama `remove_if_unused`
 (`cache.rs:149-155`) nem `evict_lru`; o cache nasce com `usize::MAX` (`state.rs:142` e `:418`), então a evicção por
-pressão nunca roda. `CONTRATO-CENA §4.3` define a invalidação de `mesh.hash` como “quando nenhuma entidade usa
-mais”. Numa sessão longa de edição (add/remove de entidades com malhas distintas) o RSS cresce monotonicamente e
+pressão nunca roda. `CONTRATO-CENA §4.3` define a invalidação como “quando nenhuma entidade usa mais”, e `§3.3` é
+explícito: “Remover a última entidade que usa um hash **libera o buffer** (LRU sob pressão)”. Numa sessão longa de
+edição (add/remove de entidades com malhas distintas) o RSS cresce monotonicamente e
 não há `cache_lost` porque o cache nunca perde nada — o oposto do previsto. **Correção:** no fim de
 `apply_prepared_delta`, remover hashes com `refs == 0` (ou `retain(refs>0)`), e dar ao cache um teto real com
 `evict_lru` se o card quiser pressão de VRAM; teste “remover a última entidade libera hash e bytes”.
@@ -305,7 +308,9 @@ antes do dispatch; teste de mensagem negada.
   projeto em **telemetria**, não no log local, mas `0600` é barato e coerente com o token.
 - **L9. `preview: "none"` no desktop sem shm.** `host.rs:75-110` devolve `None` quando `HESTIA_PREVIEW_SHM` falta;
   o fallback do desktop é `ws` (`PROTOCOLO §2.1/§3.8`), que é da F1.9 — mas o `hello` já fecha a decisão. Anotar
-  que o `welcome.render.preview` terá de corrigir, ou anunciar `ws`.
+  que o `welcome.render.preview` terá de corrigir, ou anunciar `ws`. **Registro exigido pelo card:** `ARQUITETURA
+  §3.3` ainda lista `--preview-shm`, enquanto `§3.8` manda o nome por `HESTIA_PREVIEW_SHM`; o binário escolheu o env
+  (lado mais restritivo, como o card autoriza), mas a divergência das duas seções não está em `DESVIOS.md`.
 - **L10. `ready` sem `stats`** (`PROTOCOLO §7.3`); `--port` não é restrito a 1024–65535; `--allow-origin` aceita
   qualquer valor sem o aviso que `--allow-no-origin` recebe (`lifecycle.rs:122` vs `main.rs:60-63`); no não-Linux
   `parent_alive` devolve `true` (`lifecycle.rs:200-210`, limitação declarada no card).

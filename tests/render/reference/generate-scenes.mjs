@@ -177,9 +177,9 @@ function hsm1Hash({ positions, normals, uvs, indices, groups }) {
   const u32 = (v) => { buf.writeUInt32LE(v >>> 0, o); o += 4; };
   u32(1); // version
   u32(vc); u32(ic); u32(flags); u32(groups.length); u32(0); u32(0); // indexType=0, reserved=0
-  for (const v of positions) { buf.writeFloat32LE(v, o); o += 4; }
-  if (normals) for (const v of normals) { buf.writeFloat32LE(v, o); o += 4; }
-  if (uvs) for (const v of uvs) { buf.writeFloat32LE(v, o); o += 4; }
+  for (const v of positions) { buf.writeFloatLE(v, o); o += 4; }
+  if (normals) for (const v of normals) { buf.writeFloatLE(v, o); o += 4; }
+  if (uvs) for (const v of uvs) { buf.writeFloatLE(v, o); o += 4; }
   for (const v of indices) { buf.writeUInt32LE(v, o); o += 4; }
   for (const { g, id, pad } of groupBytes) {
     buf.writeUInt32LE(g.start, o); o += 4;
