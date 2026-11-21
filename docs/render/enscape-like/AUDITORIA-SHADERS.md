@@ -292,7 +292,8 @@ Números:
   (esperado)**. Nenhum **valor afirmado** pelas specs divergiu: Rayleigh, Mie, raios 6360/6420, ozônio, μ_min, 30.6,
   LUTs, F0/roughness/IOR, cascatas, PCSS 8/4, `MAX_INTERSECTIONS` 32/64/128, bloom 0.15, DOF 49, ACES, dither, água
   0.02033/1.33/7.6/−0.6 e reverse-Z estão todos presentes e corretos nos bytes atuais.
-- **Contagens:** 2 de 14 alegações quantitativas estão subestimadas (D2: 50/87 → 54/96; D6: 428 → 430). O resto
+- **Contagens:** 2 de 14 alegações quantitativas estão subestimadas (D2: 50/87 → 54/96 — **corrigido na F0.37**;
+  D6: 428 → 430 — pendente na `SPEC-MATERIAIS-PBR`). O resto
   (430, 421, 4 cascatas, 100 passos, 64 bins, 49 taps, 8/4 taps) confere.
 
 **O que isso significa para as decisões:** nenhuma escolha de *design* do Hestia muda por causa desta auditoria. As

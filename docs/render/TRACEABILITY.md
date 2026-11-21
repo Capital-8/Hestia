@@ -70,20 +70,23 @@ Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **PARCIAL (F0.28)**
 
 ## 3. Riscos R01–R12 → dono
 
-| Risco | Estado após F0.22 | Dono |
-|---|---|---|
-| R01 schema muda depois da F1 | **mitigado**: schema congelado e fixtures | ARQ |
-| R02 paridade exigida sem Enscape | **mitigado**: gate local × paridade | COORD |
-| R03 cena sem vegetação/água | **mitigado por escopo** (v1 = terreno) | DONO/RENDER |
-| R04 WebGPU/budgets web | pendente: medir F1, `budgets.json` web separado | RENDER |
-| R05 still não determinístico | **mitigado**: SCHEMAS §4 | RENDER |
-| R06 contrato muda (terreno/água) | **mitigado**: D-ESCOPO-TERRENO | ARQ |
-| R07 evidência em `/tmp` | pendente: `EVIDENCIAS.md`/scripts (F0.23+) | COORD |
-| R08 FFmpeg | adiado F5 | RENDER |
-| R09 iGPU 4K/32 MP | pendente: baseline real | RENDER |
-| R10 presets divergem do Enscape | **mitigado**: 5 nomes nossos + calibração F1/F2 | RENDER |
-| R11 governança ausente | **mitigado**: 3 docs + budgets/fixtures criados | COORD |
-| R12 docs em edição paralela | coordenador congela o snapshot | COORD |
+| Risco | Estado após F0.22 | Teste (F0.38) | Dono |
+|---|---|---|---|
+| R01 schema muda depois da F1 | **mitigado**: schema congelado e fixtures | T-V1-007 | ARQ |
+| R02 paridade exigida sem Enscape | **mitigado**: gate local × paridade | — (regra de gate; C07) | COORD |
+| R03 cena sem vegetação/água | **mitigado por escopo** (v1 = terreno) | — (escopo v1; C17/T-V1-038) | DONO/RENDER |
+| R04 WebGPU/budgets web | pendente: medir F1, `budgets.json` web separado | — (L-10) | RENDER |
+| R05 still não determinístico | **mitigado**: SCHEMAS §4 | T-V1-011, T-V1-012, T-V1-013 | RENDER |
+| R06 contrato muda (terreno/água) | **mitigado**: D-ESCOPO-TERRENO | T-V1-038, T-V1-039 · G-10 | ARQ |
+| R07 evidência em `/tmp` | pendente: `EVIDENCIAS.md`/scripts (F0.23+) | — (L-11; scripts de evidência) | COORD |
+| R08 FFmpeg | adiado F5 | — (F5) | RENDER |
+| R09 iGPU 4K/32 MP | pendente: baseline real | — (L-09) | RENDER |
+| R10 presets divergem do Enscape | **mitigado**: 5 nomes nossos + calibração F1/F2 | T-V1-058…060 [P] | RENDER |
+| R11 governança ausente | **mitigado**: 3 docs + budgets/fixtures criados | — (governança; revisão) | COORD |
+| R12 docs em edição paralela | coordenador congela o snapshot | — (processo; SHA/snapshot) | COORD |
+
+> `—` nesta tabela = risco de processo/escopo, não recurso de produto; o dono continua na última coluna. Nenhum
+> risco é gate de pixel; os que têm teste usam os IDs já mapeados em `MATRIZ §7.2`.
 
 ---
 
