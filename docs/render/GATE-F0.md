@@ -295,4 +295,133 @@ diff) e **D2** (propagação do layout). Nada disso é reabertura de pesquisa.
 
 ---
 
+## 3. `D-ESCOPO-TERRENO` — a decisão de produto
+
+**Pergunta:** a v1 anuncia **grama e água**, ou entrega **terreno apenas** e deixa vegetação/água para v2/F6?
+
+**Registro:** `DECISOES-F0 §1.1` (alias C17, F0.15 §7) · **Dono:** DONO · **Status:** FECHADA por proposta F0.22,
+**ratificação do dono no gate F0**.
+
+### 3.1 As duas opções
+
+| | **A — v1 = terreno apenas** (recomendada) | **B — incluir grama/água na v1** |
+|---|---|---|
+| Escopo da v1 | Entidade `kind:"terrain"` + `ground.mode` = `project`/`plane`/`none` | Tudo de A **mais** vegetação/grama e água |
+| Contrato | `CONTRATO §3.8` e `§8` já fechados; `SCHEMAS §1.2` **não tem** `water`/`vegetation`/`terrain.layers` | Exige **três** artefatos antes de qualquer código: campos `water`/`vegetation`/`terrain.layers` no contrato, **fase/portão próprios** e **caso de benchmark** (`DECISOES-F0 §1.1`) |
+| Fase | F2 (terreno) / F6 (vegetação e água) | Nova fatia dentro de F1–F4 + fase/portão próprios |
+| Benchmark | `BENCHMARK §1.1`: a cena de referência **não tem** vegetação/água | Precisa de cena e caso novos, com orçamento e golden próprios |
+| UI | `ground.mode` + cor/roughness (`UI §7`) | Painel novo (densidade, espécies, água), estados e defaults |
+| Validação | `VALIDACAO §4` lista terreno/vegetação/água como **fora** da validação | Sai de “fora”; entra em F2/F3 e no gate de paridade |
+| Desvios | `DV-01` e `DV-20` registram a ausência de propósito | `DV-01`/`DV-20` são reescritos; a ausência deixa de ser desvio |
+| Matriz de testes | `T-V1-038/039` cobrem terreno; §8 marca água/grama como fora da v1 | Cresce o escopo de `T-V1-038/039` + testes novos + goldens |
+| Custo | **zero agora**; já está escrito em PLANO/CONTRATO/VALIDACAO/BENCHMARK | Reabrir contrato, UI, benchmark, validação e matriz **antes** da F1; risco de churn de schema durante a F1 |
+| Risco | Cena do usuário com grama/água aparece sem esses elementos; mitigado por UI + `DV-01` declarado | Escopo da v1 cresce sem cena de referência, sem orçamento e sem gate — exatamente a dívida que o gate existe para evitar |
+
+### 3.2 Recomendação: **A**
+
+Razões, todas verificáveis nos documentos:
+
+1. **O contrato não tem os campos.** `SCHEMAS §1.2` mapeia atmosfera, qualidade, sombras, terreno, output e overrides;
+   não há `water`, `vegetation` nem `terrain.layers`. B obriga a mexer na fonte de forma antes da F1.
+2. **Não há gate nem caso de benchmark.** A cena `REF-praca-v1` é piso/cubo/esfera/parede/cilindro (`MATRIZ §3`,
+   G-01) e `BENCHMARK §1.1` não tem vegetação/água. Sem caso, não há critério de aceite.
+3. **A infraestrutura de alpha-test pode existir no renderer, mas não é feature anunciada** (`DECISOES-F0 §1.1`).
+   Implementar o passe não é o mesmo que prometer grama/água.
+4. **A v1 já tem escopo suficiente:** still + galeria, orbit/fly, terreno, materiais read-only + overrides (PLANO).
+   Água/grama são qualidade opcional de F6, junto com BVH/RT.
+
+### 3.3 O que muda no plano se o dono escolher **B**
+
+Nesta ordem, **antes de código**:
+
+1. `SCHEMAS §1.2/§1.3` + `schemas/render-settings.schema.json` + fixtures: campos de água/vegetação/layers.
+2. `CONTRATO-CENA §3.8/§8`: entidades/`terrain.layers`, parâmetros e limites.
+3. `PLANO` decisão 13 + fase/portão próprios; `VALIDACAO §4` deixa de listar como fora.
+4. `BENCHMARK §1.1` + caso/golden/orçamento; `MATRIZ-TESTES-V1` ganha testes e `T-V1-038/039` mudam de escopo.
+5. `DESVIOS` (`DV-01`, `DV-20`) reescritos; `TRACEABILITY` R03 e `C17` mudam de estado.
+
+> **Regra do registro:** “**Não** se declara v1 com grama/água sem esses três” (campos, fase/portão, caso de
+> benchmark) — `DECISOES-F0 §1.1`. Escolher B sem 1–4 é escolher uma promessa sem critério.
+
+**Texto de assinatura (A):** “Ratifico `D-ESCOPO-TERRENO` = **A**: a v1 entrega terreno apenas; grama e água ficam
+para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.”
+
+---
+
+## 4. `D-APROVACAO-SPECS` — o que “aprovar” significa
+
+**Pergunta:** o dono aprova o pacote de specs congeladas como referência normativa da v1?
+
+**Opções:** **aprovar** · **aprovar com ressalvas** · **rejeitar**.
+**Recomendação do registro:** **aprovar**, depois da propagação F0.28 (**feita**) e da F0.23 (**em andamento** —
+§6.1). As ressalvas de §5/§7 não impedem a aprovação; elas passam a ser **condições registradas**, não surpresas.
+
+### 4.1 O que a assinatura significa (e o que não significa)
+
+1. **Congela a referência.** A versão listada em §4.2 é a que a F1 implementa. Mudar uma spec depois disso exige
+   **entrada em `DESVIOS.md`** (`DV-NN`, com motivo/fase/dono) ou decisão nova com ID no `DECISOES-F0.md` — nunca
+   edição silenciosa.
+2. **Não é atestação de perfeição.** Aprovar aceita o pacote **com** as ressalvas registradas (C22/C24, N01 parcial,
+   D2 pendente — §5.5). N01 continua “PARCIAL (F0.28)” até a conferência de diff; a aprovação não promove nada a
+   FECHADO por si.
+3. **Forma × comportamento.** Aprovar não transfere dono: forma de dados continua em `SCHEMAS.md`; comportamento de
+   captura em `SPEC-CENA-E-CAPTURA`; atmosfera em V2+Complemento; presets em F0.16; cor em F0.18.
+4. **Não amplia escopo.** Aprovar não autoriza v2/F5/F6, nem paridade Enscape/Windows, nem números de desempenho
+   fora dos gates de fase.
+5. **Habilita a F1 condicional.** A autorização de F1 vale nos termos da §6; o primeiro commit espera os itens verdes.
+
+> **Mudança de spec depois da assinatura:** abrir `DV-NN` **antes** do código, atualizar `SCHEMAS`/fixtures e só então
+> implementar (`DESVIOS §5`). “Quase implementar” não é desvio; é bug.
+
+### 4.2 Specs congeladas — versão, data e papel
+
+| Documento | Task | Data | Papel no gate |
+|---|---|---|---|
+| `SCHEMAS.md` (+ `schemas/`, `fixtures/`) | F0.22 | 2026-11-21 | **Normativo para forma** (nomes, tipos, unidades, faixas, defaults) |
+| `CONTRATO-CENA.md` | F0.5 | 2026-11-20 | Normativo para cena, limites e comportamento do backend |
+| `PROTOCOLO.md` | F0.5 | 2026-11-20 | Normativo para mensagens, erros e ciclo do job |
+| `ARQUITETURA-RUST.md` | F0.5 | 2026-11-20 | Normativo para arquitetura, IPC e fronteiras |
+| `SPEC-CENA-E-CAPTURA.md` | F0.2 | 2026-11-20 | Normativo para comportamento de captura |
+| `SPEC-ATMOSFERA-V2.md` | F0.10 | 2026-11-21 | **Normativo para atmosfera** |
+| `SPEC-ATMOSFERA-V2-COMPLEMENTO.md` | F0.11 | 2026-11-21 | **Normativo; prevalece sobre a V2 onde divergir** |
+| `SPEC-QUALIDADE-PRESETS.md` | F0.16 | 2026-11-20 | **Normativo para presets** |
+| `SPEC-COLOR-MANAGEMENT.md` | F0.18 | 2026-11-21 | **Normativo para cor/GBuffer** |
+| `SPEC-MATERIAIS-PBR.md` | F0.12 | 2026-11-20 | Normativo para materiais/PBR |
+| `SPEC-GI-RT-SOMBRAS.md` | F0.13 | 2026-11-20 | Normativo para GI/sombras da v1 |
+| `SPEC-POST-AA-LENTE.md` | F0.14 | 2026-11-20 | Normativo para pós/AA/lente |
+| `SPEC-TERRENO-VEGETACAO-AGUA.md` | F0.15 | 2026-11-20 | Normativo para terreno; grama/água = v2 (C17) |
+| `SPEC-CPU-MAPPINGS.md` | F0.17 | 2026-11-21 | Fonte dos defaults de fábrica e rótulos |
+| `SPEC-CAMERA-LENTE.md` | F0.20 | 2026-11-21 | Câmera/lente/projeção |
+| `SPEC-ILUMINACAO-ARTIFICIAL.md` | F0.21 | 2026-11-21 | Parecer: v1 sem luzes; v1.5/v2 |
+| `SPEC-ASSETS-TEXTURAS-STREAMING.md` | F0.24 | 2026-11-21 | Assets/texturas/streaming; orçamento de textura na F4 |
+| `SHADER-CODEC.md` | F0.9 | 2026-11-20 | Formato/codec dos shaders (C02 fechado) |
+| `INVENTARIO.md` | F0.1 | 2026-11-20 | Inventário/CVars de referência |
+| `SPEC-ATMOSFERA.md` | F0.3 | 2026-11-20 | **Histórico** — não é fonte |
+| `FLUXO.md` | F0.4 | 2026-11-20 | Comportamento/estado de produto |
+| `UI.md` | F0.4 | 2026-11-20 | Campos, estados e textos da view |
+| `BENCHMARK.md` | F0.6 | 2026-11-20 | Casos, orçamentos, gates de fase |
+| `VALIDACAO.md` | F0.6 | 2026-11-20 | Validação local × paridade Windows |
+| `DECISOES-F0.md` | F0.22/F0.35 | 2026-11-21 | **Registro único de decisões** |
+| `DESVIOS.md` | F0.22 | 2026-11-21 | Desvios conscientes com dono/fase |
+| `TRACEABILITY.md` | F0.22 | 2026-11-21 | Índice C01–C26 (F0.38 em andamento) |
+| `CHECKLIST-IMPLEMENTACAO.md` | F0.22 | 2026-11-21 | Índice operacional do gate (F0.38 em andamento) |
+| `PLANO-EXECUCAO.md` | F0.22 | 2026-11-21 | Fases, portões, modelos e regras |
+| `SPEC-PROJETO-RENDER.md` | F0.29 | 2026-11-21 | **Proposta** — vira normativa com `D-R-*` ratificadas |
+| `DECISOES-TECNICAS-F1.md` | F0.30 | 2026-11-21 | **Proposta** — vira normativa com `D-WEB-BUDGETS`/`D-TEXTURA-WEB`/`D-SHM-IPC` |
+| `MATRIZ-TESTES-V1.md` | F0.33 | 2026-11-21 | **Proposta operacional** — 60 testes; ratificar junto |
+| `REVISAO-FINAL-F0.md` · `AUDITORIA-F0.28.md` · `AUDITORIA-SHADERS.md` | F0.27/F0.31/F0.32 | 2026-11-21 | Auditorias (insumo, não norma) |
+
+**Impressão digital do snapshot** (mtime — reconferir no ato da assinatura; outros documentos podem ter mudado):
+
+| Arquivo | mtime | Arquivo | mtime |
+|---|---|---|---|
+| `SCHEMAS.md` | 21/11 09:30 | `DECISOES-F0.md` | 21/11 09:34 |
+| `FLUXO.md` | 21/11 09:30 | `MATRIZ-TESTES-V1.md` | 21/11 09:34 |
+| `UI.md` | 21/11 09:15 | `SPEC-PROJETO-RENDER.md` | 21/11 09:32 |
+| `BENCHMARK.md` | 21/11 09:32 | `DECISOES-TECNICAS-F1.md` | 21/11 09:28 |
+| `PROTOCOLO.md` / `CONTRATO-CENA.md` | 21/11 09:15 | `TRACEABILITY.md` | 21/11 09:19 |
+| `ARQUITETURA-RUST.md` | 21/11 00:18 | `CHECKLIST-IMPLEMENTACAO.md` | 21/11 09:16 |
+
+---
+
 <!-- F0.39:CONTINUA -->
