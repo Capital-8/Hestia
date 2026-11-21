@@ -8,8 +8,8 @@
 - **Dois snapshots, porque o workspace se moveu durante a revisão:**
   1. **12:00–12:02 — F1.4/F1.6 “core”.** `delta/scene/validate` congelados desde 11:59; `scene_channel`, `state` e
      `buffer` congelados; `auth/host/lifecycle/log/main` congelados; gates **verdes**.
-  2. **12:07–12:10 — integração F1.7.** `dispatch.rs` (novo), `session.rs` e `host.rs` foram reescritos às
-     12:04–12:07 para ligar `SceneChannel`/`SceneState` ao serviço. É esse estado que fecha o parecer — e é ele que
+  2. **12:04–12:14 — integração F1.7.** `dispatch.rs` (novo), `session.rs` e `host.rs` foram reescritos entre
+     12:04 e 12:13 para ligar `SceneChannel`/`SceneState` ao serviço. É esse estado que fecha o parecer — e é ele que
      **reprova os gates** (§1.2). O F1.4 “core” não mudou depois de 11:59:12; o que mudou foi quem o chama.
 - **Escopo:** cards **F1.4** e **F1.6** de `docs/render/PLANO-F1.md`; `PROTOCOLO §1.4/§1.5/§2/§3.1–§3.3/§6/§7.1/
   §8/§10`, `ARQUITETURA-RUST §3.2–§3.6/§3.8/§6.4/§9`, `CONTRATO-CENA §3.3/§4/§5/§7`. Lido:
@@ -58,7 +58,7 @@
 | `cargo check -p render-service --no-default-features --features web` | **exit 0** (`ARQUITETURA §9` #2) |
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0: 0 erros, 1 isento, 1 pendente, 8 ok |
 
-**No fechamento (12:10), com a integração F1.7 em andamento:**
+**No fechamento (12:13–12:14), com a integração F1.7 em andamento:**
 
 | Verificação | Resultado |
 |---|---|
@@ -69,7 +69,7 @@
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0 (não depende desses arquivos) |
 
 **Leitura crítica:** os gates verdes de 12:00 não cobriam o caminho de F1.4 no binário (o `session` antigo dava ack
-antes do hash — ver D1/D2 no §2.3). Os gates de 12:10 estão **vermelhos por causa da própria correção**, ainda em andamento.
+antes do hash — ver D1/D2 no §2.3). Os gates de 12:14 estão **vermelhos por causa da própria correção**, ainda em andamento.
 Nenhum teste, em nenhum dos snapshots, exercita um blob HSR1 pelo WebSocket: `snapshot_blob.rs`, `delta_order.rs` e
 `resync.rs` chamam `SceneChannel` em processo, e `sidecar.rs` só manda snapshot **inline**. O verde de testes,
 portanto, não cobre a parte mais arriscada do card.
@@ -317,24 +317,24 @@ confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforce
 
 ### BAIXO
 
-- **L6. Segunda conexão fica na fila, não é recusada.** `host.rs:305-326` atende uma por vez, mas o backlog do
+- **L7. Segunda conexão fica na fila, não é recusada.** `host.rs:305-326` atende uma por vez, mas o backlog do
   `TcpListener` guarda a segunda e a serve quando a primeira fecha; `PROTOCOLO §1.7/§8` diz “segunda recusada”.
   Aceitar-e-fechar (ou `503`) quando `serve` está ativo.
-- **L7. `--bench` e `--scene-file` são stubs.** `lifecycle.rs:138-148` só liga `headless`; `main.rs:38-50` apenas
+- **L8. `--bench` e `--scene-file` são stubs.** `lifecycle.rs:138-148` só liga `headless`; `main.rs:38-50` apenas
   faz `stat` do arquivo. `PROTOCOLO §7.3` espera `case.json` do `--bench` (BENCHMARK §3). Declarar dívida do F1.18
   ou implementar.
-- **L8. Log nasce com a permissão do umask.** `log.rs:286-288` abre sem `0600`; as linhas incluem caminhos
+- **L9. Log nasce com a permissão do umask.** `log.rs:286-288` abre sem `0600`; as linhas incluem caminhos
   (`main.rs:43`) e `token_created` loga o caminho do token (`:163`). `ARQUITETURA §3.6` proíbe caminho absoluto de
   projeto em **telemetria**, não no log local, mas `0600` é barato e coerente com o token.
-- **L9. `preview: "none"` no desktop sem shm.** `host.rs:75-110` devolve `None` quando `HESTIA_PREVIEW_SHM` falta;
+- **L10. `preview: "none"` no desktop sem shm.** `host.rs:75-110` devolve `None` quando `HESTIA_PREVIEW_SHM` falta;
   o fallback do desktop é `ws` (`PROTOCOLO §2.1/§3.8`), que é da F1.9 — mas o `hello` já fecha a decisão. Anotar
   que o `welcome.render.preview` terá de corrigir, ou anunciar `ws`. **Registro exigido pelo card:** `ARQUITETURA
   §3.3` ainda lista `--preview-shm`, enquanto `§3.8` manda o nome por `HESTIA_PREVIEW_SHM`; o binário escolheu o env
   (lado mais restritivo, como o card autoriza), mas a divergência das duas seções não está em `DESVIOS.md`.
-- **L10. `ready` sem `stats`** (`PROTOCOLO §7.3`); `--port` não é restrito a 1024–65535; `--allow-origin` aceita
+- **L11. `ready` sem `stats`** (`PROTOCOLO §7.3`); `--port` não é restrito a 1024–65535; `--allow-origin` aceita
   qualquer valor sem o aviso que `--allow-no-origin` recebe (`lifecycle.rs:122` vs `main.rs:60-63`); no não-Linux
   `parent_alive` devolve `true` (`lifecycle.rs:200-210`, limitação declarada no card).
-- **L11. Corrida de criação do token.** Dois sidecars no mesmo `--token-file`: `create_new` faz o segundo falhar
+- **L12. Corrida de criação do token.** Dois sidecars no mesmo `--token-file`: `create_new` faz o segundo falhar
   com “não foi possível gravar”; o supervisor (F1.8) não tem retry específico para isso. Vale mensagem acionável.
 
 ## 6. Atalhos procurados (checklist do pedido)
@@ -364,14 +364,14 @@ erro. Baixo, vale `?`/erro de sessão.
 - **Fuzz aleatório do cabeçalho:** só os 8 casos dirigidos.
 - **`--bench`/BENCHMARK §3:** o flag não executa benchmark; nada a medir.
 - **Windows/macOS:** `parent_alive` assume vivo; ACL do token não testada (risco já declarado no card).
-- **Fechamento verde:** o workspace de 12:10 não passa em `fmt`/`clippy`; não há como aprovar um gate vermelho.
+- **Fechamento verde:** o workspace de 12:14 não passa em `fmt`/`clippy`; não há como aprovar um gate vermelho.
 
 ## 8. Veredito
 
 | Card | Bloqueante | Alto | Médio | Baixo | Veredito |
 |---|---:|---:|---:|---:|---|
 | **F1.4** | 1 (B1) | 3 (A1–A3) | 6 (M1–M6) | 6 (L1–L6) | **REPROVADO** |
-| **F1.6** | 0 | 1 (A1-F16) | 3 (M1–M3) | 6 (L6–L11) | **COM RESSALVAS** |
+| **F1.6** | 0 | 1 (A1-F16) | 3 (M1–M3) | 6 (L7–L12) | **COM RESSALVAS** |
 
 **Conjunto: REPROVADO.** A F1.4 tem um canal de cena tecnicamente sólido — manifesto antes de alocar, HSR1 antes
 do payload, ordem, BLAKE3, ack tardio, comutação atômica, base exata, buffer 8/64 MiB e timeout de 120 s — e, desde
