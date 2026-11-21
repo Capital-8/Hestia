@@ -46,6 +46,7 @@
         }
       }
     },
+    "output": false,
     "stats": {
       "type": "object",
       "required": ["ms", "backend"],

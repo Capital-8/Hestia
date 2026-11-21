@@ -23,9 +23,9 @@
 
 ## 0. Resultado em uma linha
 
-Das **40** constantes auditadas: **35 OK**, **4 DIVERGE** (todas por referência de linha, nenhuma por valor),
-**1 NÃO ENCONTRADO**. O codec e o inventário de 430 arquivos se **reproduzem exatamente**; as contagens de
-`QUALITY_MODE` das specs, não (50/87 contra 54/96 reais).
+Das **40** constantes auditadas: **34 OK**, **5 DIVERGE** (todas por referência de linha, **nenhuma por valor**),
+**1 NÃO ENCONTRADO** (esperado: FOV não é constante de shader). O codec e o inventário de 430 arquivos se
+**reproduzem exatamente**; as contagens de `QUALITY_MODE` das specs, não (50/87 contra 54/96 reais).
 
 ---
 
@@ -59,7 +59,7 @@ payload corrompido, truncado ou reordenado. Qualquer divergência abaixo é de *
 | A5 | `β_M,ext` | `vec3(0.004440, 0.004440, 0.004440)` | `AtmosphereLib.glsl:289` | `SPEC-ATMOSFERA-V2` §2.1 | OK |
 | A6 | `g_M` | `0.800000` | `AtmosphereLib.glsl:290` | `SPEC-ATMOSFERA-V2` §2.1 | OK |
 | A7 | `μ_s,min` | `-0.207912` | `AtmosphereLib.glsl:294` | `SPEC-ATMOSFERA-V2` §2.1 | OK |
-| A8 | Escala HDR (física→buffer) | `30.6` | `Fog.glsl:1377`; `ToneMapping.glsl:636` | `SPEC-ATMOSFERA-V2` §2.1; `SPEC-COLOR-MANAGEMENT` §3.2 | OK (valor); uso em `:1295`, não `:1294` (ver §5, D6) |
+| A8 | Escala HDR (física→buffer) | `30.6` | `Fog.glsl:1377`; `ToneMapping.glsl:636` | `SPEC-ATMOSFERA-V2` §2.1; `SPEC-COLOR-MANAGEMENT` §3.2 | **DIVERGE** — valor certo, mas a leitura `c · 30.6` está em `:1295`; `:1294` é a chamada de clamp (ver §5, D5) |
 | A9 | Dimensões das LUTs | `256`, `64`, `32` | `AtmosphereLib.glsl:183-185` | `SPEC-ATMOSFERA-V2` §3 | OK |
 | A10 | Limiares de τ da sombra de nuvem | `float[](0.5, 10.2, 40.0, 80.0)` | `AtmosphereLib.glsl:138` | `SPEC-ATMOSFERA-V2` §2.5 | OK |
 

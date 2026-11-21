@@ -19,12 +19,33 @@
     "settings": { "$ref": "render-settings.schema.json" },
     "settingsHash": { "type": "string", "pattern": "^blake3:[0-9a-f]{64}$" },
     "output": { "$ref": "#/$defs/output" },
+    "outputs": false,
     "panorama": { "$ref": "#/$defs/panorama" },
     "path": { "$ref": "#/$defs/videoPath" },
     "deterministic": { "type": "boolean", "default": true },
     "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "default": 42 },
     "deadlineMs": { "type": "integer", "minimum": 1, "maximum": 900000, "default": 300000 }
   },
+  "allOf": [
+    {
+      "if": { "required": ["t"], "properties": { "t": { "const": "render.still.request" } } },
+      "then": { "properties": { "output": { "required": ["basename", "width", "height", "formats"] } } }
+    },
+    {
+      "if": { "required": ["t"], "properties": { "t": { "const": "render.panorama.request" } } },
+      "then": {
+        "required": ["panorama"],
+        "properties": { "output": { "required": ["basename", "width", "height", "format"] } }
+      }
+    },
+    {
+      "if": { "required": ["t"], "properties": { "t": { "const": "render.video.request" } } },
+      "then": {
+        "required": ["path"],
+        "properties": { "output": { "required": ["basename", "width", "height", "format"] } }
+      }
+    }
+  ],
   "$defs": {
     "vec3": {
       "type": "object",
