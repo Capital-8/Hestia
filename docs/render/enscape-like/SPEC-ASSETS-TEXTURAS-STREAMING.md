@@ -24,7 +24,7 @@ MaterialTextureRequest  ───────► TextureDataManager (dedup por c
    │                                      │
    │                                      ▼
    │                            TextureLoader::GetFullPathOrErrorTexture
-   │                                      │  (não existe → invalidTexture.png)
+   │                                      │  (não existe → ErrorTexture)
    │                                      ▼
    │                            ImageLoader (PNG/JPEG/TGA/DDS/EXR/KTX2)
    │                                      │  KTX2 → transcoder BasisU
@@ -77,7 +77,7 @@ Ou seja: **download/import é responsabilidade do host**; o renderer só vê um 
 | DDS | `TextureLoader::getDDSTextureFromImageLoader`, `ImageLoader::saveDDS`, `Failed to decode DDS`, `bc7decomp::unpack_bc7()` | `renderer.strings.txt:73126`, `:73607-73624` |
 | KTX2 | `readEncryptedImage`/`[KTX2]` + transcoder **Basis Universal** embutido (`basist::basisu_transcoder_init`) | `renderer.strings.txt:73625-73626`, `:51854` |
 | EXR/HDR | `OpenEXR`/`OpenImageIO` no host (`INVENTARIO.md` §1.4); no renderer, `convertHDRtoLDR` antes de comprimir | `renderer.strings.txt:73565` |
-| Só-comprimido | `ImageLoader::uncompressDataIfOnlyCompressed` — pede "UASTC texture data decompression requested" quando o arquivo só tem blocos comprimidos | `renderer.strings.txt:73602-73605` |
+| Só-comprimido | `ImageLoader::uncompressDataIfOnlyCompressed` — pede "UASTC texture data decompression requested" quando o arquivo só tem blocos comprimidos | `renderer.strings.txt:73604-73605` |
 
 O KTX2 não é "carregado como está": o renderer inicializa o transcoder BasisU (`renderer.strings.txt:51854`) e transcode para o formato de GPU escolhido. Os erros de transcode aparecem como "Transcoding failed to ASTC HDR on slice %u!" / "Transcoding failed to BC7 on slice %u!" (`:51861-51862`). **[C]**
 
@@ -87,13 +87,13 @@ O KTX2 não é "carregado como está": o renderer inicializa o transcoder BasisU
 |---|---|
 | Política de compressão de textura de material é um **setting**: `m_compressAlbedo` — "0 - no compression, 1 - RGB-DXT1 compression, 2 - BC7" | `renderer.strings.txt:74040-74041` |
 | BC7 pode não existir no dispositivo: "Texture compression BC7 not available" | `renderer.strings.txt:64287` |
-| A compressão real é `detail::compressTextureData`; formato não suportado → "Compression not implemented for format: {}" | `renderer.strings.txt:73131`, `:73133` |
+| A compressão real é `detail::compressTextureData`; formato não suportado → "Compression not implemented for format: {}" | `renderer.strings.txt:73131-73132` |
 | O loader **decide formato e resolução** antes do upload (`getRequestedTexturesFormatResolution`) e avisa quando não há formato comprimido compatível | `renderer.strings.txt:70426`, `:70402` |
 | Se o cache não tem a versão comprimida, cai para a fonte: "[TextureCache] … could not be loaded (…), falling back to source …" | `renderer.strings.txt:70400` |
 | O upload é assíncrono, em thread própria, com limite de threads ocupadas (`waitForAvailableLoadingThread`; "Active texture load wait time exceeded!") | `renderer.strings.txt:70553-70554` |
 | Antes do upload há manipulação de formato/escala (`applyTextureTaskFormatAndScaleManipulations`, "Downscaled texture: ") | `renderer.strings.txt:70556-70557` |
 | Upload usa o alocador VMA (`vma map memory failed`, tag `TextureUpload`) | `renderer.strings.txt:70566-70568` |
-| Se a fonte tem menos mips que o alvo, os mips faltantes não são inventados: "Source texture has less mip levels then target texture, skipping" | `renderer.strings.txt:70566` |
+| Se a fonte tem menos mips que o alvo, os mips faltantes não são inventados: "Source texture has less mip levels then target texture, skipping" | `renderer.strings.txt:70565` |
 
 ### 1.6 Mips
 
@@ -219,7 +219,7 @@ atomicMin(lodRequests[textureIndex], mip)                          // :1327
 |---|---|
 | Teto de texturas de cena: "Reached limit of N allowed scene textures, M request(s) ignored". O valor de N é runtime (não encontrado como constante). | `renderer.strings.txt:70420-70421` |
 | Texturas de cena são alocadas em **array com camadas overallocadas** (`r_textureArrayOverallocation`); se a alocação falha, há retry **sem** overallocation. | `renderer.strings.txt:75059-75060`, `:71896-71897` |
-| Resolução base cresce com a memória de GPU: `r_baseTextureBaseResolutionExponent` default **9 = 512**; `r_forceTextureBaseResolutionExponent` força um valor. | `renderer.strings.txt:75051-75054` |
+| Resolução base cresce com a memória de GPU: `r_baseTextureBaseResolutionExponent` default **9 = 512**; `r_forceTextureBaseResolutionExponent` força um valor. | `renderer.strings.txt:75051-75052`, `:75061-75062` |
 | Downscale quando a resolução requerida fica abaixo do limiar (`r_textureDownscaleThreshold`); o cálculo é `calculateCappedResolution` ("Texture will be downscaled: … - cat(…) from …"). | `renderer.strings.txt:75049-75050`, `:70414-70415` |
 | Tamanho máximo de lado: `r_sceneTextureMaxSize`. | `renderer.strings.txt:75037` |
 | **Eviction não é despejo**: o caminho normal é **aumentar a base mip** (`reduceMipsUntilWithinBudget`). Despejo real acontece via notificação de pouca memória (`LowMemoryHandler::onLowMemory`, "Received low memory notification"). | `renderer.strings.txt:70369`, `:70495-70497` |

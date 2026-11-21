@@ -355,14 +355,14 @@ portão; imagem sem número também não.
 | Preview 1080p — frame time p95 | ≤ 16,7 ms | ≤ 33,3 ms | F1 | **[O]** |
 | Preview — latência input→frame p95 | ≤ 80 ms | ≤ 150 ms | F2 | **[O]** |
 | Preview — *time-to-first-frame* após sync de cena | ≤ 1,0 s | ≤ 2,0 s | F1 | **[O]** |
-| Still 4K (preset `ultra`, cena base) | ≤ 20 s | ≤ 60 s em GPU integrada | F4 | **[O]** |
+| Still 4K (preset `capture`, cena base) | ≤ 20 s | ≤ 60 s em GPU integrada | F4 | **[O]** |
 | Still 1080p (preset `high`) | ≤ 5 s | ≤ 15 s | F4 | **[R]** |
 | Sync de cena (1 M triângulos, snapshot cheio) | ≤ 1,5 s | ≤ 3,0 s | F1 | **[O]** |
 | Sync de delta (≤ 10 % da cena alterada) | ≤ 50 ms p95 | ≤ 150 ms | F2 | **[R]** |
 | Memória de vídeo — preview 1080p | ≤ 512 MB | ≤ 1,0 GB | F1 | **[O]** |
 | Memória — still 4K | ≤ 1,5 GB | ≤ 3,0 GB | F4 | **[O]** |
 | Memória RSS do worker (idle) | ≤ 300 MB | ≤ 600 MB | F1 | **[R]** |
-| Atmosfera (LUTs+nuvens+fog+tonemap) | < 6 ms @1080p | < 10 ms | F3 | **[O]** (SPEC-ATMOSFERA §4.5) |
+| Atmosfera @1080p — **por preset** | ≤ 3 / 5 / 6 / 6 ms (`draft`/`medium`/`high`/`ultra`) | ≤ 7 ms (`capture`, still) | F3 (gate em `high`) | **[O]** (SCHEMAS §3.2) |
 | Boot do worker até primeiro frame | ≤ 3,0 s | ≤ 6,0 s | F1 | **[R]** |
 | Panorama 4096 (F5) | ≤ 40 s | ≤ 120 s | F5 | **[O]** |
 | Vídeo 1080p30 — throughput | ≥ 60 fps de encode | ≥ 30 fps | F5 | **[O]** |
@@ -401,13 +401,16 @@ portão; imagem sem número também não.
 | Passe | ms @1080p (GPU ref.) |
 |---|---|
 | GBuffer + culling | ≤ 2,0 |
-| Sombras (CSM 3 cascatas) | ≤ 1,5 |
+| Sombras (CSM **4** cascatas) | ≤ 1,5 |
 | Luz direta + materiais | ≤ 2,5 |
 | GI/ambiente (F2: aproximação) | ≤ 3,0 |
-| Céu/atmosfera | ≤ 6,0 (SPEC-ATMOSFERA §4.5) |
+| Céu/atmosfera | ≤ 6,0 (`high`; SCHEMAS §3.2) |
 | Pós (exposição+tonemap+bloom) | ≤ 1,0 |
-| UI/composição/submit | ≤ 1,0 |
-| **Total preview** | **≤ 16,7 ms** |
+| UI/composição/submit | ≤ 0,7 |
+| **Total preview** | **≤ 16,7 ms** (soma dos passes) |
+
+> A soma dos passes fecha exatamente o total de 16,7 ms. `schemas/budgets.json` é o espelho numérico (§9 do
+> `SCHEMAS`); o valor de `uiCompositionSubmit` (1,0 ms) será reconciliado com esta linha pela F0.23.
 
 ### 5.5 Registro de ambiente (obrigatório em todo relatório de perf)
 
@@ -464,7 +467,8 @@ ficam **fora do git** (local/CI artifact), com SHA-256 no `case.json` para prova
 
 ## 7. Casos de teste por fase
 
-`[O]` = obrigatório no portão. Os cases são derivados da matriz da SPEC-ATMOSFERA §5.2 e estendidos por fase.
+`[O]` = obrigatório no portão **local** (§4.3.1). `[P]` = paridade com o Enscape (Windows, pós-F4; §4.3.2). Os
+cases são derivados da matriz da `SPEC-ATMOSFERA-V2` §5.2 e estendidos por fase.
 
 ### F1 — preview (serviço + protocolo + view `render`)
 
@@ -481,11 +485,11 @@ ficam **fora do git** (local/CI artifact), com SHA-256 no `case.json` para prova
 
 | ID | Case | Métricas |
 |---|---|---|
-| F2-C1 | `S1-frontal`, 21/mar 15:00, sol alto | SSIM ≥ 0,90; ΔE P95 difusos ≤ 6; IoU céu ≥ 0,95 **[O]** |
-| F2-C2 | `S2-baixa`, sombra longa da parede | IoU sombra ≥ 0,85; ΔE chão ≤ 8 **[O]** |
-| F2-C3 | `S5-interior` (GI suave) | ΔE P95 ≤ 8; sem banding visual **[O]** |
-| F2-C4 | Esfera metálica + especular | ΔE P95 ≤ 8; highlight na posição correta (Δ ≤ 8 px) **[R]** |
-| F2-C5 | Point light 1000 lm (caso F2-L) | falloff: P50/P99 ±0,3 stop **[R]** |
+| F2-C1 | `S1-frontal`, 21/mar 15:00, sol alto | SSIM golden ≥ 0,98 **[O]**; SSIM ≥ 0,90, ΔE P95 difusos ≤ 6 e IoU céu ≥ 0,95 **vs Enscape [P]** |
+| F2-C2 | `S2-baixa`, sombra longa da parede | golden do caso **[O]**; IoU sombra ≥ 0,85 e ΔE chão ≤ 8 **vs Enscape [P]** |
+| F2-C3 | `S5-interior` (GI suave) | sem banding visual **[O]**; ΔE P95 ≤ 8 **vs Enscape [P]** |
+| F2-C4 | Esfera metálica + especular | ΔE P95 ≤ 8; highlight na posição correta (Δ ≤ 8 px) **vs Enscape [P]** |
+| F2-C5 | Point light 1000 lm (caso F2-L) | falloff: P50/P99 ±0,3 stop **vs Enscape [P]** |
 | F2-C6 | Latência input→pixel | p95 ≤ 150 ms **[O]** |
 | F2-C7 | Determinismo 3× | hash único **[O]** |
 
@@ -493,20 +497,20 @@ ficam **fora do git** (local/CI artifact), com SHA-256 no `case.json` para prova
 
 | ID | Case | Métricas |
 |---|---|---|
-| F3-A1 | `S3-alto` céu limpo, 21/mar, 08/12/15/18h | ΔE céu P95 ≤ 4; perfil ≤ 8 %; hist ≥ 0,85 **[O]** |
-| F3-A2 | `S4-sol-contra` (disco) | diâmetro ±5 %; pico ±15 % **[O]** |
-| F3-A3 | Nuvens 30 % e 60 % | ΔE céu P95 ≤ 6; tendências monotônicas **[O]** |
-| F3-A4 | Névoa 0,3 / 30 m | ΔE horizonte ≤ 5; perfil ≤ 8 % **[O]** |
-| F3-A5 | Adaptação de exposição (corte de 4 stops) | EV ±0,3; meia-vida ±25 % **[O]** |
-| F3-A6 | Céu no reflexo da esfera/metal | coerência com céu direto (±10 % luminância) **[R]** |
-| F3-A7 | Orçamento de passes (§5.4) | atmosfera < 6 ms @1080p **[O]** |
-| F3-A8 | 21/jun e lat 0 (sol alto extremo) | mesmos limites de A1 **[R]** |
+| F3-A1 | `S3-alto` céu limpo, 21/mar, 08/12/15/18h | golden do caso **[O]**; ΔE céu P95 ≤ 4, perfil ≤ 8 % e hist ≥ 0,85 **vs Enscape [P]** |
+| F3-A2 | `S4-sol-contra` (disco) | diâmetro ±5 %; pico ±15 % **vs Enscape [P]** |
+| F3-A3 | Nuvens 30 % e 60 % | golden do caso **[O]**; ΔE céu P95 ≤ 6 e tendências monotônicas **vs Enscape [P]** |
+| F3-A4 | Névoa 0,3 / 30 m | golden do caso **[O]**; ΔE horizonte ≤ 5 e perfil ≤ 8 % **vs Enscape [P]** |
+| F3-A5 | Adaptação de exposição (corte de 4 stops) | golden do caso **[O]**; EV ±0,3 e meia-vida ±25 % **vs Enscape [P]** |
+| F3-A6 | Céu no reflexo da esfera/metal | coerência com céu direto (±10 % luminância) **vs Enscape [P]** |
+| F3-A7 | Orçamento de passes (§5.4) | atmosfera ≤ 6 ms @1080p em `high` (≤ 3/5/6/6 ms por preset; `capture` ≤ 7 ms) **[O]** |
+| F3-A8 | 21/jun e lat 0 (sol alto extremo) | mesmos limites de A1 **vs Enscape [P]** |
 
 ### F4 — still 4K + galeria
 
 | ID | Case | Métricas |
 |---|---|---|
-| F4-S1 | Still 4K `S1-frontal`, preset `ultra` | ≤ 60 s (alvo 20 s) **[O]**; SSIM ≥ 0,90 vs Enscape 4K **[O]** |
+| F4-S1 | Still 4K `S1-frontal`, preset `capture` | ≤ 60 s (alvo 20 s) **[O]**; SSIM ≥ 0,90 **vs Enscape 4K [P]** |
 | F4-S2 | Still 4K determinístico 3× | hash idêntico **[O]** |
 | F4-S3 | Galeria: 6 stills, ordenação/miniatura | thumbnail ≤ 500 ms; sem UI na imagem **[O]** |
 | F4-S4 | Memória no still 4K | ≤ 3,0 GB **[O]** |
@@ -520,7 +524,7 @@ ficam **fora do git** (local/CI artifact), com SHA-256 no `case.json` para prova
 | F5-P1 | Panorama 4096 (equirec) de `S1-frontal` | ≤ 120 s; sem costura visível (heat map na emenda ≤ ΔE 4) **[O]** |
 | F5-P2 | Mesma cena, 2 panoramas idênticos | hash idêntico **[O]** |
 | F5-V1 | Vídeo 1080p30, 5 s, câmera fixa | throughput ≥ 30 fps **[O]**; sem frame preto **[O]** |
-| F5-V2 | Vídeo com movimento orbital | SSIM frame a frame vs Enscape ≥ 0,85 em 10 frames amostrados **[R]** |
+| F5-V2 | Vídeo com movimento orbital | SSIM frame a frame vs Enscape ≥ 0,85 em 10 frames amostrados **[P]** |
 | F5-V3 | Progresso de vídeo | eventos de progresso regulares (≤ 1 s de intervalo) **[O]** |
 
 ### F6 (opcional, v2) — BVH/RT/denoise/upscalers
