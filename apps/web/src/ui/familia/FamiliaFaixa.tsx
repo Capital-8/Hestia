@@ -50,7 +50,7 @@ const PAINEIS: Painel[] = [
       I('Selecionar', 'select', { modo3d: 'selecionar', dica: 'Seleciona peças ou vãos no 3D (Esc)' }),
       I('Prateleira', 'beam', { modo3d: 'prateleira', dica: 'Clique em um vão no 3D para inserir prateleira horizontal (H)' }),
       I('Divisória', 'column', { modo3d: 'divisoria', dica: 'Clique em um vão no 3D para inserir divisória vertical (V)' }),
-      I('Frente', 'front', { modo3d: 'frente', dica: 'Clique em um vão no 3D para criar a frente vazia; dois cliques em vãos diferentes cobrem os vãos entre eles' }),
+      I('Frente', 'front', { modo3d: 'frente', dica: 'Clique nos vãos para marcar (clique de novo desmarca). Enter cria a frente; Esc limpa; Alt+clique cria linha.' }),
       I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'Basculante', 'Correr'], dica: 'Escolhe o estilo de porta e preenche o vão clicado no 3D' }),
       I('Gavetas', 'schedule', { modo3d: 'gavetas', dica: 'Insere conjunto de gavetas no vão clicado no 3D' }),
       I('Tampo', 'slab', { modo3d: 'tampo', dica: 'Clique na face superior no 3D para alternar tampo' }),
@@ -102,10 +102,10 @@ function aplicarFerramenta(it: Item, nomeVariante?: string): void {
     return;
   }
   if (it.modo3d !== undefined) {
-    const patch: { modo3d: ModoInteracao3DFamilia; ferramenta: null; frenteVaoInicio: null; estiloPorta?: EstiloPorta } = {
+    const patch: { modo3d: ModoInteracao3DFamilia; ferramenta: null; vaosMarcados: never[]; estiloPorta?: EstiloPorta } = {
       modo3d: it.modo3d,
       ferramenta: null,
-      frenteVaoInicio: null,
+      vaosMarcados: [],
     };
     if (it.modo3d === 'porta' && nomeVariante !== undefined) {
       const estilo = ESTILOS_PORTA_POR_VARIANTE[nomeVariante];
