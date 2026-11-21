@@ -53,7 +53,7 @@ Notas:
 | `npm run typecheck` | PASSA | local precisa de `NODE_OPTIONS=--max-old-space-size=8192`; sem isso o `tsc` estoura o heap desta máquina |
 | `npm run lint` | **REPROVA** | eslint + `check-boundaries` + `check-parity` + `check-props-density` passam; reprova em `scripts/check-units.mjs`: `apps/web/src/ui/render/LiveRenderOverlay.tsx` tem 1 formatação solta (base 0). Arquivo **não tocado** pela F0.23 (`git diff` vazio nele) — dívida pré-existente |
 | `npx vitest run` | **REPROVA (local)** | 16.902 testes: 20–24 arquivos reprovando (números variam entre execuções) em áreas alheias à F0.23 — `packages/engine` (junções/fuzz), `packages/render` (plano/3D), `ifc-export`, escadas, atalhos, prévias de aberturas. `tests/contratoLixo.test.ts` reprova por `spawnSync git ENOENT` (o `git` desta máquina está fora do PATH; em CI existe). **Nenhum teste referencia** `tests/render/*`, `docs/render/*` ou o script |
-| `npm run build` | ver `§1.1a` | `vite build` sem `NODE_OPTIONS` aborta (heap); com heap ampliado na §1.1a |
+| `npm run build` | PASSA com heap ampliado | sem `NODE_OPTIONS` o `vite build` aborta (exit 134, heap); com `NODE_OPTIONS=--max-old-space-size=10240` → `✓ built in 52.64s` + wasm copiado |
 | `check-render-contracts` (relatório) | PASSA — exit 0 | 0 erro, 1 aviso isento, 6 pendentes, 7 ok |
 | `check-render-contracts --strict` | PASSA — exit 0 | mesma saída; política em §3 |
 
@@ -69,8 +69,8 @@ Notas:
 | Comando | Exit | Resumo |
 |---|---:|---|
 | `npm run lint` | 1 | ver a linha acima: só `check-units` reprova |
-| `npx vitest run` | 0 | suíte verde |
-| `npm run build` | 0 | bundle gerado |
+| `npx vitest run` | 1 | 20–24 arquivos / 27–34 testes em áreas alheias + `contratoLixo` sem `git` no PATH (16.835 passando) |
+| `npm run build` | 0 | só com `NODE_OPTIONS=--max-old-space-size=10240` (ver §1.1) |
 
 ---
 

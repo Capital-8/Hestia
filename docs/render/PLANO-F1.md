@@ -155,7 +155,9 @@ física, sombras PCSS e paridade com o Enscape. Esses números **não** entram n
    `effectivePreset`; o gate exige ≥0,67, não a média.
 7. **Sem clamp silencioso.** Valor fora de faixa é erro (`invalid_settings`/`bad_output`), não “ajuste”.
 8. **Sem feature prometida sem caminho real.** `hello.render.features` anuncia só o que funciona ponta a ponta
-   (`FEATURES §4.2`); o subconjunto v1 fecha ao longo de F1–F4.
+   (`FEATURES §4.2`); o subconjunto v1 fecha ao longo de F1–F4. Na F1, `T-V1-050` fecha a **consistência**
+   (`features` anunciadas ⊆ implementadas + lista canônica sem typo); a presença das 11 flags citadas na matriz é
+   critério de **fim da v1 (F4)**, não da F1.
 
 ---
 
@@ -720,7 +722,7 @@ As semanas abaixo são **relativas** (não promessa de calendário). O que impor
 | F1.9 | F1.6, F1.8 | F1.14 | Decisão do canal antes do canvas |
 | F1.10 | F1.3, F1.4, F1.18a | F1.11, F1.14, F1.17, F1.18b | Raster antes de preview/still |
 | F1.11 | F1.7, F1.10 | gate (still de fumaça) | Não bloqueia a view, mas bloqueia o item 10 do gate |
-| F1.12 | F1.8 | F1.13, F1.14 | Sessão antes da aba/canvas |
+| F1.12 | F1.5, F1.8 | F1.13, F1.14 | Sessão antes da aba/canvas |
 | F1.13 | F1.12 + esqueletos F1.14/F1.15 | F1.14/F1.15 (integração), F1.18b | Dono único do shell/CSS; esqueletos não dependem dele |
 | F1.14 | F1.9, F1.10, F1.12 | F1.18b | Canvas/HUD antes da medição; esqueleto só precisa de F1.12 |
 | F1.15 | F1.5, F1.16 (esqueleto); F1.13 (integração/CSS) | gate (settings mínimos) | Publica o esqueleto antes de F1.13; final depois do CSS |
@@ -1088,7 +1090,7 @@ declarar a F1 como “parcial”), não afrouxar o número.
 - [x] Portão com demo, suíte, benchmark, checklist do dono e decisão.
 - [x] Riscos (sidecar Linux, WebGPU/WASM, auth, performance) com mitigação e dono.
 - [x] Lista do que não entra na F1, com motivo e fase.
-- [x] Nenhum arquivo existente alterado; nenhum commit; nenhuma rota/campo inventado.
+- [x] Nenhum arquivo existente alterado por esta task; nenhum commit; nenhuma rota/campo inventado.
 
 ### 9.4 Próximo passo operacional
 
