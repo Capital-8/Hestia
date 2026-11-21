@@ -502,8 +502,10 @@ Não se redefine o cabeçalho: valem `magic "HSPV"`, `version`, `width`, `height
    O nome carrega `pid` + `nonce` de 128 bits (`ARQUITETURA §3.8`) e **não** é dado de protocolo: o backend recusa
    qualquer nome que não seja o esperado (nada de nome vindo de mensagem).
 4. **Attach e unlink.** O app cria; o sidecar abre e valida tamanho/magic/versão **antes** de mapear; o app dá
-   `unlink` no nome após o primeiro `preview.attached` (POSIX mantém o mapeamento válido). Resultado: não fica
-   segmento órfão em `/dev/shm`, mesmo com crash (Windows: o named mapping morre com o último handle).
+   `unlink` no nome após o **primeiro frame publicado** (POSIX mantém o mapeamento válido). Não há mensagem nova de
+   protocolo: o sinal de attach é o primeiro frame com `frameId` válido, e o canal de supervisão por `stdout` já
+   existe (`ARQUITETURA §3.3`). Resultado: não fica segmento órfão em `/dev/shm`, mesmo com crash (Windows: o named
+   mapping morre com o último handle).
 5. **Publicação.** Escritor: `writeSeq` ímpar → escreve pixels/header → `writeSeq` par → publica `frameId`
    (`Release`). Leitor: lê `writeSeq` antes/depois, descarta se ímpar ou mudou (seqlock); usa o **último**
    `frameId`, ignora os intermediários. Frame descartado incrementa `preview_tearing` (não derruba nada).
@@ -513,9 +515,9 @@ Não se redefine o cabeçalho: valem `magic "HSPV"`, `version`, `width`, `height
    `stride == ceil(w×4/256)×256`; `w×h` dentro do limite de 1080p; `format ∈ {RGBA8, BGRA8}`; `colorSpace ∈
    {srgb, linear}`. Segmento inválido = fallback WS + `stats.preview_fallback = "shm_invalid"`. Nunca abrir
    segmento de outro usuário/processo (`ARQUITETURA §10-A7`).
-8. **Fallback (gatilhos explícitos).** `welcome` anuncia `shm`; vira `ws` se: criação falhar; attach não confirmar
-   em **2 s**; header/tamanho divergir; **≥3 frames rasgados em 5 s**; ou `HESTIA_PREVIEW=ws` (debug). `none` é
-   headless. O caminho escolhido é sempre visível (`welcome.render.preview` + `stats`).
+8. **Fallback (gatilhos explícitos).** `welcome` anuncia `shm`; vira `ws` se: criação falhar; o **primeiro frame**
+   não for publicado em **2 s**; header/tamanho divergir; **≥3 frames rasgados em 5 s**; ou `HESTIA_PREVIEW=ws`
+   (debug). `none` é headless. O caminho escolhido é sempre visível (`welcome.render.preview` + `stats`).
 
 ### 3.6 Critério de aceite testável (F1-S)
 

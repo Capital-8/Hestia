@@ -614,8 +614,9 @@ const counts = {
 };
 const failed = counts.error > 0 || (STRICT && counts.warn > 0);
 
-const avisoLabel = counts.warnExempt > 0 ? `${counts.warn} novo(s)/${counts.warnExempt} isento(s)` : `${counts.warn}`;
-console.log(`\nResumo: ${counts.error} erro(s), ${counts.warnExempt || counts.warn ? `${avisoLabel} aviso(s)` : '0 aviso(s')}, ${counts.pending} pendente(s), ${counts.ok} ok.`.replace('0 aviso(s)', '0 aviso(s)'));
+const warnTotal = counts.warn + counts.warnExempt;
+const warnLabel = counts.warnExempt > 0 ? `${warnTotal} (isento ${counts.warnExempt})` : `${warnTotal}`;
+console.log(`\nResumo: ${counts.error} erro(s), ${warnLabel} aviso(s), ${counts.pending} pendente(s), ${counts.ok} ok.`);
 if (counts.pending > 0) {
   console.log('Pendente = artefato planejado que ainda não existe; não reprova na F0.');
 }
