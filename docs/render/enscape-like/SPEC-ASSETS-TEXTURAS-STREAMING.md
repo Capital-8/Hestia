@@ -132,13 +132,13 @@ Fonte: `install.xml` (contagem por extensão), `INVENTARIO.md` §1.2/§2.3, `ren
 |---|---|---|
 | **Sem compressão** | `m_compressAlbedo = 0`; formatos que não têm BC disponível | `renderer.strings.txt:74040` |
 | **BC1 / DXT1 ("RGB-DXT1")** | `m_compressAlbedo = 1` — opção barata para albedo opaco | idem |
-| **BC7** | `m_compressAlbedo = 2`; padrão de qualidade quando o dispositivo suporta | idem + `:64286` |
+| **BC7** | `m_compressAlbedo = 2`; padrão de qualidade quando o dispositivo suporta | idem + `:64287` |
 | **BC7/ASTC/ETC via transcoder** | KTX2 com UASTC/ETC1S → bloco nativo da GPU no upload | `:51861-51862`, `:61909-61911` |
 | **ASTC HDR** | KTX2 HDR (céu/IBL) em GPUs ASTC | `:51698`, `:51787` |
 
 O formato efetivo não é fixo no shader: `getRequestedTexturesFormatResolution` combina o pedido do material com o que o dispositivo aceita (`renderer.strings.txt:70426`, `:70402`). **O material não declara BC1/BC7** — quem declara é o loader. **[C]**
 
-Detalhe útil para o Hestia: quando o dispositivo **não** tem BC7, o Enscape degrada (mensagem em `:64286`) em vez de falhar. **[C]** para o comportamento, **[?]** para a ordem exata de fallback (BC7→BC1→RGBA8 não está em string).
+Detalhe útil para o Hestia: quando o dispositivo **não** tem BC7, o Enscape degrada (mensagem em `:64287`) em vez de falhar. **[C]** para o comportamento, **[?]** para a ordem exata de fallback (BC7→BC1→RGBA8 não está em string).
 
 ### 2.4 Anisotropia e filtragem
 
@@ -146,9 +146,9 @@ Detalhe útil para o Hestia: quando o dispositivo **não** tem BC7, o Enscape de
 |---|---|
 | Anisotropia máxima configurável por textura de cena: `r_sceneTextureMaxAnisotropy` — "Maximum anisotropy used for …" | `renderer.strings.txt:75027-75028` |
 | A **estimativa de mip** usa `MAX_ANISOTROPY = 8.0` e penaliza o LOD por `log2(clamp(1/|N·V|,1,8))` | `CullTriangleMipRequestEstimation.glsl:1258-1260`, `:1303` |
-| Filtragem de material é a do sampler único (`Sampler LinearRepeat` etc., `renderer.strings.txt:71858-71862`) | `BindlessTexturing.glsl:145`, `:168` |
+| Filtragem de material é a do sampler único (`Sampler LinearClampToEdge`, `Sampler LinearRepeat`, `Sampler NearestClampToEdge`, `Sampler NearestRepeat` estão registrados em `renderer.strings.txt:71853-71860`) | `BindlessTexturing.glsl:145`, `:168` |
 | Existem dois filtros bicúbicos prontos, usados em passes específicos (panorama/upscale), **não** no material: Catmull-Rom 9 taps e B-spline/Catmull-Rom 4 taps | `TextureFiltering.glsl:16-44`, `:54-74` |
-| Viés global de LOD: `r_textureLodBias` — "Offsetting the texture mip level. Makes textures appear sharper" | `renderer.strings.txt:74481`, `:74482` |
+| Viés global de LOD: `r_textureLodBias` (nome em `:74481`; descrição próxima — "Offsetting the texture mip level. Makes textures appear sharper" em `:74474`, pareamento aproximado porque o bloco de CVars não é estritamente alternado, `INVENTARIO.md` §3) | `renderer.strings.txt:74481`, `:74474` |
 
 ## 3. Streaming e residência
 

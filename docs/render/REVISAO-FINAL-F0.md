@@ -304,6 +304,8 @@ assinatura:
 | View shell `OpenView{kind:'render'}` + ribbon + status + `RenderSession` | **Sim, com cautela** | `UI §2`, `FLUXO §3` | não implementar painel de settings antes da correção 4/8 |
 | Harness de benchmark (scaffolding + leitura de `budgets.json`) | **Sim** | `BENCHMARK §5–§6` | **não rodar** o request do §3.1 antes da correção 1 |
 | Raster: GBuffer + CSM 4 cascatas + PBR direto + tonemap | **Sim** | `SCHEMAS §3.2`, `DV-11` | usar 4 cascatas e ingestão linear desde o início |
+| Atmosfera WGSL (LUTs, céu, nuvens, névoa) | **Sim, com cautela** | `SCHEMAS §1`, `SPEC-ATMOSFERA-V2` + `COMPLEMENTO` | a fonte normativa já existe; o que falta é só a propagação em UI/FLUXO/BENCHMARK (correção 7) |
+| Still job + encode PNG/EXR | **Sim, com cautela** | `SCHEMAS §2` e `§4` | contrato do backend já é válido; o **aceite de benchmark** espera a correção 1 |
 | `check-render-contracts` no CI | **Sim** | correção 9 | rodar não-estrito até decidir a isenção do overlay legado |
 
 ### 5.4 O que continua bloqueado

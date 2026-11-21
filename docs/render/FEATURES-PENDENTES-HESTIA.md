@@ -89,7 +89,7 @@ ligada sem teste é o mesmo que uma feature quebrada.
 | **Renderer** | O passe/caminho existe e produz imagem | `crates/render` (planejado), `crates/hestia-renderer` |
 | **Teste** | Há teste automatizado do comportamento (não só do tipo) | `tests/render/**`; teste unitário no crate |
 | **Flag** | Token canônico anunciado pelo backend (bloco de capacidades ou equivalente) | §3 deste documento |
-| **Fase** | Primeira fase em que a linha pode ficar `completo` | `PLANO-EXECUCAO.md` §Fases |
+| **Fase** | Fase-alvo do **renderer**; o parêntese diz o que fecha depois e adia o estado `completo` | `PLANO-EXECUCAO.md` §Fases |
 | **Dono** | Quem fecha a linha | `DECISOES-F0.md` legenda |
 | **Estado** | `completo` ou `renderer-only` (derivado; nunca editado à mão) | §1.1 |
 
