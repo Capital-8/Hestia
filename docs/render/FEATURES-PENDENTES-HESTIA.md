@@ -304,7 +304,7 @@ renderer; o parêntese registra o que atrasa o `completo`.
 
 - `material.shadingModel` (vidro) depende de `material.ior` + `material.transmission` + `material.alphaCutoff`.
 - `material.alphaCutoff` é pré-requisito de `vegetation` (alpha test) e de folhagem em geral.
-- `water` depende do passe transparente (o mesmo de `shadingModel` vidro) e de `light.units` para o sol.
+- `water` depende do passe transparente (o mesmo de `shadingModel` vidro) e de `settings.atmosphere` para o sol.
 - `light.area` depende de `light.units` (radiância) e de LUT LTC gerada por nós.
 - `light.ies` depende de `light.units` e do parser LM-63; `light.shadows` depende de `light.point`/`light.spot`.
 - `camera.twoPoint` depende de `camera.fovAxis` (aspect/eixo) e do lens shift; `camera.ortho` depende de um
@@ -422,7 +422,7 @@ renderer; o parêntese registra o que atrasa o `completo`.
 | **F26-L3** | Flags guarda-chuva (`lights`, `ortho`, `displacement`) × flags granulares desta matriz. | `PROTOCOLO` linha 172; `CONTRATO §6.2`; §3 deste documento | Host e backend podem anunciar conjuntos diferentes; UI consulta o token errado. | ARQ | F1 |
 | **F26-L4** | `displacement` (contrato) × `material.height` (esta matriz e SPEC-MATERIAIS). | `CONTRATO §6.2`; `SPEC-MATERIAIS §4.3` | Duas flags para o mesmo caminho; alias sem prazo vira dívida permanente. | ARQ | F1 |
 | **F26-L5** | `shadingModel` × `Material.category`: a categoria é texto livre de até 32 caracteres e não é enum de shading. | `types.ts` (`category`); `SPEC-MATERIAIS §4.1` (5 tipos) | `category: "glass"` não pode dirigir o passe transparente sem um enum estável. | RENDER/ARQ | v2 |
-| **F26-L6** | Câmera do render não persiste no projeto: o modelo só tem `SheetView3DCamera` (prancha). Não há decisão sobre salvar vistas do render. | `sheet.ts`; `CONTRATO §3.7` (câmera de sessão); `PLANO` decisão 2 | Vista salva do render pode ficar só na sessão; presets de câmera viram [v2] sem dono. `[?]` | UI/ARQ | v2 |
+| **F26-L6** | Câmera do render não persiste no projeto: o modelo só tem `SheetView3DCamera` (prancha). Não há decisão sobre salvar vistas do render. | `sheet.ts`; `CONTRATO §3.7` (câmera de sessão); `PLANO` decisão 2 | Vista salva do render pode ficar só na sessão; presets de câmera viram v2 sem dono. `[?]` | UI/ARQ | v2 |
 | **F26-L7** | Forma da água: elemento próprio × malha + material. `SPEC-TERRENO §8.4` propõe material + malha; o contrato não tem `water`. | `SPEC-TERRENO §7/§8.4`; `CONTRATO §8` | Se for elemento, precisa de `kind` e migração; se for material, precisa de `shadingModel` + `transmission`. | ARQ/RENDER | v2 |
 | **F26-L8** | `alphaCutoff` por material × visibilidade por instância do Enscape. | `SPEC-MATERIAIS §4.1/§5.1` | Folhagem pode precisar de opacidade por instância (LOD/fade) além do cutoff. | RENDER | v2 |
 | **F26-L9** | O tipo TS do snapshot está atrás do `CONTRATO`: sem `terrain`, `lights`, `metalness`, `alphaMode`, `normalScale`; com `projection: "orthographic"` e `orthoHeight` que o CONTRATO trata como v2. | `packages/plugin-api/src/scene.ts`; `CONTRATO §3.4/§3.6/§3.8` | Paridade TS×Rust quebra no primeiro fixture; a coluna `Snapshot` fica `parcial` em várias linhas. | ARQ | F1 |
@@ -437,7 +437,7 @@ renderer; o parêntese registra o que atrasa o `completo`.
 
 1. **F26-L1** é bloqueador de v1: aprovar `Project.render` (ou declarar que settings serão só de sessão, o que
    contradiz a decisão 2 do PLANO).
-2. **F26-L2** precisa de número: `cd` ou `lm` no fio; a outra unidade fica na importação.
+2. **F26-L2** precisa de decisão: `cd` ou `lm` no fio; a outra unidade fica na importação.
 3. **F26-L13** precisa de fase: v1.5 é marco de produto ou as luzes ficam todas na v2?
 4. **F26-L3/L4** precisam de um mapa de alias com prazo (uma fase), senão o check de flags passa a mentir.
 
@@ -450,7 +450,7 @@ renderer; o parêntese registra o que atrasa o `completo`.
 `scripts/check-render-contracts.mjs` (check `features-e-flags`):
 
 1. Procura o **primeiro** cabeçalho de tabela com uma célula que case `/feature/i` **e** outra que case `/flag/i`.
-2. Percorre as linhas **contíguas** seguintes (para no primeiro `|` que não abre linha).
+2. Percorre as linhas **contíguas** seguintes (para na primeira linha que não começa com `|`).
 3. Para cada linha cujo texto contenha `renderer-only`, exige que a célula da coluna `Flag` não esteja vazia nem
    seja `—`/`-`/`n/a`.
 4. Se não houver nenhuma linha `renderer-only`, emite aviso ("revisar se o escopo mudou").
@@ -484,6 +484,8 @@ node scripts/check-render-contracts.mjs --strict
   revisão humana e gate de fase; a tabela é a fonte.
 - `--strict` promove aviso a erro; na F0, artefato planejado ausente continua `pendente`. Este arquivo não é
   artefato ausente: ele é a fonte da checagem.
+- Na F0, o `--strict` ainda pode reprovar por aviso **pré-existente** de outro check (ex.: `toBlob` no overlay
+  legado de prévia); isso não é erro deste documento. O critério desta matriz é a linha `features-e-flags`.
 
 ### 8.4 O que fazer quando a feature ficar pronta
 
@@ -498,7 +500,7 @@ node scripts/check-render-contracts.mjs --strict
 ## 9. Critérios de pronto desta task
 
 - [x] Definição de pronto explícita (modelo + migração + UI + snapshot + renderer + teste + flag).
-- [x] Matriz com as 35 features mínimas, cobrindo materiais, luzes, água, terreno, vegetação, câmera, settings e pós.
+- [x] Matriz com as 35 features acordadas, cobrindo materiais, luzes, água, terreno, vegetação, câmera, settings e pós.
 - [x] Nomes canônicos de flag, com reconciliação dos tokens atuais.
 - [x] Regras de UI/modelo/default/fixture.
 - [x] Ordem por fase com justificativa e dependências.

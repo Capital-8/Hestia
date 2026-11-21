@@ -97,7 +97,7 @@ O KTX2 não é "carregado como está": o renderer inicializa o transcoder BasisU
 
 ### 1.6 Mips
 
-- O pedido de mip é **por textura**, alimentado por um passe de **estimativa por triângulo/cluster** (`CullTriangleMipRequestEstimation.glsl`), e o estado residente é um **deslocamento de base**: `residentBaseMipLevel` + `mipFade` (`SceneTextureMipInfo_Interface.glsl:15-19`; `BindlessTexturing.glsl:137-139`). **[C]**
+- O pedido de mip é **por textura**, alimentado por um passe de **estimativa por triângulo/cluster** (`CullTriangleMipRequestEstimation.glsl`), e o estado residente é um **deslocamento de base**: `residentBaseMipLevel` + `mipFade` (`SceneTextureMipInfo_Interface.glsl:54-57`; `BindlessTexturing.glsl:137-139`). **[C]**
 - O LOD de amostragem é deslocado: `sourceLod = lod + residentBaseMipLevel` (`BindlessTexturing.glsl:196`). Ou seja, a textura **não é recarregada** ao mudar de LOD: o mesmo objeto GPU tem a cadeia completa e a "base" apenas restringe o intervalo residente. **[C]** para a fórmula, **[I]** para a consequência de memória.
 - O passe de estimativa **limita o pedido a `[0, MIP_TAIL_START]`** com `MIP_TAIL_START = 7` (`CullTriangleMipRequestEstimation.glsl:1250-1251`, `:1270`). Interpretação: pedidos mais grosseiros que o mip 7 caem no "mip tail" e não são individualizados. **[C]** código, **[I]** intenção.
 - Se a GPU não informa o início do mip tail, há fallback explícito (`m_textureStreamingMipTailStartFallback`, `renderer.strings.txt:74024`). **[C]**
@@ -157,7 +157,7 @@ Detalhe útil para o Hestia: quando o dispositivo **não** tem BC7, o Enscape de
 | Fato | Evidência | Confiança |
 |---|---|---|
 | A residência é **por textura de cena** (uma entrada por textura única), não por material nem por triângulo. Cada material referencia até 5 texturas por `uint` em `TextureHandles` (`5 × materialIndex + slot`). | `ModelTexturing.glsl:717-724`, `:163-169` | **[C]** |
-| O estado por textura é **2 campos**: `residentBaseMipLevel` (uint) e `mipFade` (float), em `sceneTextureMipInfos[]`. | `SceneTextureMipInfo_Interface.glsl:15-19`; `BindlessTexturing.glsl:154-159` | **[C]** |
+| O estado por textura é **2 campos**: `residentBaseMipLevel` (uint) e `mipFade` (float), em `sceneTextureMipInfos[]`. | `SceneTextureMipInfo_Interface.glsl:54-57`; `BindlessTexturing.glsl:154-159` | **[C]** |
 | Cada textura tem dimensão original guardada em GPU (`SceneTextureOriginalDimensions`, `uvec2` por textura) para a estimativa de LOD. | `CullTriangleMipRequestEstimation.glsl:1213-1216`, `:1314` | **[C]** |
 | Os pedidos de LOD vivem em **um `uint` por textura** (`SceneTextureLODRequests`), agregados por `atomicMin`. | `BindlessTexturing.glsl:147-152`, `:198`; `CullTriangleMipRequestEstimation.glsl:1234-1237`, `:1327` | **[C]** |
 | Há um segundo buffer de residência, separado, para texturas usadas por **shadow maps** (`SceneTextureShadowResidency`, 1 bit por textura). | `BindlessTexturing.glsl:161-166`, `:201` | **[C]** |
@@ -177,7 +177,7 @@ atomicMin(lodRequests[textureIndex], mip)                          // :1327
 
 - `pixelsPorUnidadeDeMundo` = `(escalaProjeção × alturaViewport) / max(|z_view|, 1e-3)` — isto é, a densidade de pixels por metro naquele ponto (`:1300-1302`).
 - `penalidadeAniso = log2(clamp(1/|N·V|, 1, MAX_ANISOTROPY))`, com `MAX_ANISOTROPY = 8.0` (`:1258-1260`, `:1303`). É a compensação clássica de anisotropia: quanto mais rasante, mais fino o mip pedido.
-- O peso por cluster é limitado (`AVG_WEIGHT_CLAMP = 1024`) e, quando `ESTIMATE_AVERAGE_MIP = 1`, três `atomicAdd` acumulam `mip·peso`, `peso` e contagem — a base do "mip médio" usado pelo budgeter em modo protótipo (`:1262`, `:1328-1333`).
+- O peso por cluster é limitado (`AVG_WEIGHT_CLAMP = 1024`, `:1305`) e, quando `ESTIMATE_AVERAGE_MIP = 1`, três `atomicAdd` acumulam `mip·peso`, `peso` e contagem — a base do "mip médio" usado pelo budgeter em modo protótipo (`:1262`, `:1330-1332`).
 - **Não há prioridade explícita por material** (nada como "importance" no shader). A única ordenação é a do budgeter (§3.4). **[C]** para a ausência no código analisado.
 
 ### 3.3 Feedback: GPU → CPU
@@ -268,7 +268,7 @@ layout(set=shared_SceneTextures, binding = auto) uniform texture2D SceneTextures
 - O tamanho do array de descritores é um limite de dispositivo; o Enscape trata o estouro na **alocação** ("Reached limit of N allowed scene textures") e tem uma textura *dummy* para índices inválidos (`SceneTextureManagementBindless::DummyTexture`, `renderer.strings.txt:70397`). **[C]**
 - Existe um mecanismo de **classificação/bucket** de texturas e uso de cor média quando a textura não cabe, documentado em `SPEC-MATERIAIS-PBR.md` §3.4 (`TEXTURE_CLASSIFICATION_BUCKETS`, `AVG_TEXTURE_COLOR`). **[C]**
 - Custo por amostra: 1 fetch de descritor + 1 amostra; o `nonuniformEXT` impede que o compilador hoiste o descritor, então cada acesso paga a indireção. **[I]** (consequência conhecida do modelo; não medida aqui).
-- O passe de estimativa custa, por cluster: 2 faces × 5 slots, com `atomicMin` por slot — ou seja, até **10 átomos por cluster**, não por triângulo (`CullTriangleMipRequestEstimation.glsl:1307-1327`). O nome do arquivo fala em "triangle", mas o laço externo é por cluster (`:1276-1290`, `:1306`). **[C]**
+- O passe de estimativa custa, por cluster: 2 faces × 5 slots, com `atomicMin` por slot — ou seja, até **10 átomos por cluster**, não por triângulo (`CullTriangleMipRequestEstimation.glsl:1307-1327`). O nome do arquivo fala em "triangle", mas o laço externo é por cluster (`:1272-1290`, `:1307`). **[C]**
 
 ## 5. Cache, invalidação, catálogo × projeto
 
