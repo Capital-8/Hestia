@@ -82,10 +82,10 @@ dispara uma captura de fumaça que vira arquivo — sem screenshot, sem pixel no
 | 6 | VRAM da prévia | ≤ 1,0 GB (alvo 512 MB) | `T-V1-049` + contadores do renderer | **gate** |
 | 7 | RSS do serviço ocioso | ≤ 600 MB (alvo 300) | `T-V1-049` | **gate** |
 | 8 | Boot até primeiro frame | ≤ 6,0 s (alvo 3,0) | `T-V1-047`; medido do spawn ao primeiro frame | **gate** |
-| 9 | Estabilidade | 5 min orbitando, VRAM/RSS ±5 %, 0 `device.lost` | `F1-P6`, `F1-S1` | **gate** |
+| 9 | Estabilidade | 5 min orbitando (F1-P6) e 10 min de canal (F1-S1), VRAM/RSS ±5 %, 0 `device.lost` | `F1-P6`, `F1-S1` | **gate** |
 | 10 | Still de fumaça 1080p/32 | PNG válido, resolução exata, `done` com hash; sem pixels no fio | `ARQUITETURA §9 #7`; `T-V1-008`, `T-V1-010`; `PROTOCOLO §10 #10` como smoke | **gate** |
 | 11 | Handshake + auth | token 0600, `hello/welcome 1.2`, 3 falhas = bloqueio | `T-V1-050`; `PROTOCOLO §10 #1,#17` | **gate** |
-| 12 | Fechar a view | ≤ 2 s, sem processo/worker/segmento órfão | `F1-S4`, `E6`; inspeção de `ps`/`/dev/shm` | **gate** |
+| 12 | Fechar a view | ≤ 2 s no caminho limpo (kill em ≤5 s); sem processo/worker/segmento órfão | `F1-S4`, `E6`; inspeção de `ps`/`/dev/shm` | **gate** |
 | 13 | Web v1 (decisão A) | worker + WebGPU, preview 1080p a ≥30 fps com escala ≥0,67 | `F1-W1…W3`, `F1-W5/W6`; `F1-W4` como fumaça (ver §1.4); `T-V1-046/049` variante web | **gate web** (ver §1.4) |
 | 14 | Nenhum artefato do Enscape | 0 shader/LUT/textura/binário importado | revisão do gate; `INVENTARIO §7` | **gate** |
 
@@ -164,7 +164,7 @@ física, sombras PCSS e paridade com o Enscape. Esses números **não** entram n
 | Slot | Frente | Missão | Cards | Saída física |
 |---|---|---|---|---|
 | **A** | Workspace Rust + fronteiras | Criar o workspace, o núcleo de cena/matemática/hash, o raster mínimo e o frame graph. Nada de UI ou socket. | F1.1, F1.3, F1.10, F1.11 | `crates/render/{render-core,render-raster,render-post}`, `render-frame-graph` no serviço |
-| **B** | Protocolo, envelope e auth | Uma definição Rust + uma TS do mesmo contrato 1.2; handshake, limites, erros, blobs e paridade. | F1.2, F1.4, F1.5 | `render-protocol`, `packages/plugin-api/src/renderProtocol.ts`, fixtures |
+| **B** | Protocolo, envelope e auth | Uma definição Rust + uma TS do mesmo contrato 1.2; handshake, auth (contrato HMAC/nonces), limites, erros, blobs e paridade. | F1.2, F1.4, F1.5 | `render-protocol`, `packages/plugin-api/src/renderProtocol.ts`, fixtures |
 | **C** | Sidecar e ciclo de vida | Processo nativo, token, supervisão, dispatch, câmera/settings, prévia e jobs. | F1.6, F1.7, F1.8, F1.9 | `render-service` (host), `apps/web/src/render/{supervisor,preview}`, Tauri |
 | **D** | View `render`, shell, painel e canvas | Sessão, aba, faixa, status, canvas/HUD, painel mínimo e `Project.render`. | F1.12–F1.16 | `apps/web/src/render/**`, `apps/web/src/ui/render/**`, `packages/model` |
 | **E** | Benchmark, scaffolding e CI | Cena/casos, baselines, harness, contratos e workflow. | F1.17, F1.18 | `tests/render/**`, `scripts/**`, `.github/workflows/ci.yml` |
@@ -893,7 +893,8 @@ O consolidado da F1 é a soma dos blocos + tabela de placeholders + tabela de de
 9. **Capturar imagem** (1920×1080, samples 32): progresso por fase ≤10 Hz; `done`; abrir o PNG e mostrar
    resolução exata, sem HUD, sem overlay; conferir hash no `done`.
 10. Cancelar uma segunda captura no meio: `.part` some; volta à prévia; galeria sem item.
-11. Fechar a aba: backend encerra em ≤2 s; `ps`/`/dev/shm` sem órfão; reabrir funciona.
+11. Fechar a aba: backend encerra em ≤2 s no caminho limpo (kill em ≤5 s); `ps`/`/dev/shm` sem órfão; reabrir
+    funciona.
 12. (Se web) abrir a view no navegador de referência: worker sobe, WebGPU, preview e still de fumaça; sem WebGPU,
     estado `unsupported` claro.
 

@@ -194,7 +194,8 @@ O CI roda do mais barato/determinístico para o mais caro. Nenhum estágio lento
 
 **Notas de execução**
 
-- `node scripts/check-render-contracts.mjs --strict` **existe** (F0.23, entregue parcial) e é o único comando de
+- `node scripts/check-render-contracts.mjs --strict` **existe** (F0.23 — entregue; confirmado na F0.43:
+  `CI.md` + npm `check:render-contracts` presentes, `--strict` APROVADO) e é o único comando de
   contrato pronto neste snapshot. `CI.md` e o wiring npm dos estágios 1–4 **não existem neste snapshot**; por isso
   `[?]` e dono COORD/F0.23.
 - O estágio 0 valida os fixtures de `docs/render/fixtures/`; a cópia para `tests/render/contract/fixtures/` é F1
