@@ -444,6 +444,10 @@ O round-trip (`serializeProject` → `migrateProject`) deve devolver os três. S
 chaves `__proto__`/`constructor`, a política de segurança do projeto (rejeitar chaves proibidas) vale antes da
 preservação; não é um caso de render.
 
+> **Escrita preserva desconhecidos.** `applyRender` parte do objeto **cru** `p.render` (ou da semeadura, quando
+> ausente) e faz *merge* do patch + defaults; **não** parte do objeto normalizado devolvido por `renderOf`. Assim,
+> mexer um slider não apaga um campo que esta versão não conhece. `renderOf` é para leitura/UI; a escrita usa o cru.
+
 ### 5.5 Projeção para o fio (o teste que fecha a paridade)
 
 O host monta o `settings` do job assim:
