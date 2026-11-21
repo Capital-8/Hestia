@@ -110,3 +110,107 @@ allowlist e `validate.rs:570-577` idem para `topology` ≠ `triangles`. `CONTRAT
 “`unsupported`” (formato), distinto de `unsupported_feature` (campo de feature não anunciada,
 `PROTOCOLO §3.13`). A UI/host classifica diferente. Correção: acrescentar `IssueCode::Unsupported` (= 
 `"unsupported"`) e usá-lo nesses dois casos; `mask`/`slot`/ortho continuam `unsupported_feature`.
+
+### BAIXO
+
+**L1. Defaults programáticos divergem da tabela.** `settings.rs:121-139`: `Atmosphere::default()` usa
+`time_zone = 0` e `date = "2026-03-21"`, mas `SCHEMAS §1.1` diz default “sistema” e “hoje”. Não afeta o fio
+(objeto completo é obrigatório; não há `serde(default)`), só quem criar settings do zero. Correção: documentar a
+limitação ou semear no host (como já apontado para F1.16).
+
+**L2. Comentário do teste de malha erra o tamanho do grupo.** `tests/hash.rs:3-5` fala “12 B de grupo” e total
+92 B; com `m_concreto` (10 B) o registro é 8+2+10 = 20 B (sem padding) e o fluxo tem **100 B** (confirmado pelo
+oráculo manual). O valor pinado está certo; o comentário induz a erro em quem portar para TS.
+
+**L3. Padding do `materialId` é ambíguo e não é exercitado.** `hash.rs:210-220` arredonda o **registro inteiro**
+(8+2+len) para múltiplo de 4; `CONTRATO-CENA §5.1` diz apenas “padding até múltiplo de 4” logo após o material,
+o que também aceita “padding só do material”. Nenhum teste fixa bytes com `materialId` de comprimento ímpar
+(`m_outro`, 7 B, só é usado para provar que o hash *muda*). Correção: escrever a regra no contrato e pinar um
+vetor com id ímpar (ex.: `"m"`).
+
+**L4. Grupos com lacuna são aceitos.** `validate.rs:677-729` checa limites e sobreposição, não cobertura de
+`[0, indexCount)`. Sondado: `indexCount = 6` com grupos `[0,2)` e `[4,2)` passa, embora `§2.3` diga “particiona”.
+Triângulos sem grupo ficam sem material definido (default silencioso). Correção: exigir cobertura contígua ou
+declarar explicitamente que lacuna = material default.
+
+**L5. `sceneHash` só é validado na forma, nunca contra o conteúdo.** `validate.rs:273-279` checa `algo`/64 hex;
+um hash errado (sondei 64 zeros sobre a fixture) passa. `§5.3` chama o campo de “prova de integridade”. Não é
+erro de validação estrutural (o custo é O(cena)), mas falta um ponto dono da conferência — hoje nenhum card de
+F1.3 o faz. Correção: documentar que F1.4/F1.7 confere, ou expor `verify_scene_hash` com teste.
+
+**L6. `f64` fora da faixa de `f32` por underflow é aceito como 0.** `§7.3` manda recusar valor não representável;
+`1e-50` decodifica para `0.0f32` sem issue (overflow vira `inf` e é pego por `is_finite`). Correção: decodificar
+`f64` e conferir `value as f32` finito **e** `value != 0 quando value != 0` (ou usar `serde` com validação).
+
+**L7. `canonical_number` diverge do `Number::toString` em raros doubles de 17 dígitos.**
+`hash.rs:128-143`: 1 em 20.096 doubles aleatórios divergiu (1.059.438.285.926.254,2 → Rust `.3`, JS `.2`; ambos
+round-trip). Nos 70.000 valores da faixa dos settings não houve divergência, então o risco prático é baixo; mas
+`§5.4` exige paridade exata. Correção: formatador com semântica ES (Ryu/Grisu “shortest + closest”) e teste
+diferencial contra `node`/vetores fixos.
+
+**L8. Câmera ortográfica retorna `invalid_scene` em vez de `unsupported_feature`.** `camera.rs:334-336` e
+`validate.rs:365-367`: ortho é v2/feature `ortho` (`§3.7`, `§6.2`), então o código de recusa deveria distinguir
+feature não anunciada de cena inválida.
+
+**L9. O texto de risco da F1.3 contradiz o `§5.3`.** `PLANO-F1.md:313` lista “hash incluir `transform`/`name` por
+engano” como risco, mas `CONTRATO-CENA §5.3` **inclui** `canonical16(e.transform)` no manifesto (o código está
+certo: inclui `transform`, exclui `name`). O risco deveria citar só `name`/`câmera`/`overrides`.
+
+**L10. Justificativa do `#[allow(clippy::approx_constant)]` continua incorreta.** `params.rs:61-64` afirma que
+divergir “na 8ª casa quebraria hash/fixture”, mas `1.0471976_f32` e `std::f32::consts::FRAC_PI_3` têm os mesmos
+bits (`0x3f860a92`, conferido). É o L2 já apontado no parecer F1.1/F1.16 e não foi corrigido.
+
+**L11. Fixtures nomeadas na matriz não existem; testes montam em código.** `MATRIZ-TESTES-V1.md:75/77` pede
+`mesh.hash-conhecido.json` e `blob.60bytes.json`; `tests/hash.rs` usa um triângulo inline e um blob construído.
+O oráculo do hash existe (verifiquei), mas o artefato versionável que F1.5 vai consumir não.
+
+**L12. `SceneMirror` trata `entity.add` sobre id existente como `update`.** `scene.rs:907-909` insere sem checar;
+`§4.1` diz “id novo; substituir é erro”. `validate_delta` não tem estado, então ninguém recusa. Correção: o
+espelho devolver `false`/issue quando `add` já existe (ou o chamador checar antes).
+
+**L13. `depth_reconstruction` ignora o tipo de projeção.** `camera.rs:184-188` devolve `(-b,-a)` também para
+ortho, mas a forma `a/(d−b)` só vale para perspectiva; `view_z_from_ndc` faz o caso ortho separado
+(`camera.rs:283-298`). Ortho é v2, mas o parâmetro público fica armado para uso errado. Correção: ramificar ou
+documentar “só perspectiva”.
+
+**L14. Malha binária aceita contagens zero.** `validate.rs:617` só exige `vertexCount/indexCount > 0` na forma
+inline; com `binary` presente, `§3.3` (“inteiros > 0”) não é aplicado. Correção: exigir > 0 quando não é
+`shared`.
+
+## 3. O que está correto (verificado, não tautológico)
+
+- **Reverse-Z**: `depth_coefficients`/`projection_matrix` e a reconstrução `z = a/(d−b)` batem com
+  `SPEC-CAMERA §4.3` (`a = −nf/(f−n)`, `b = −n/(f−n)`); `d=1 → near` e `d=0 → far` em ambas as codificações
+  (declaradas por parâmetro, sem escolha silenciosa). A sonda numérica e T-V1-036 confirmam.
+- **FOV por eixo**: `fovY` é o único escalar, `tan(fovX/2) = tan(fovY/2)·aspect` e `m[0] = 1/(t·aspect)`,
+  `m[5] = 1/t` (T-V1-034); `fovAxis = "vertical"` anunciado.
+- **Matriz de visão**: RH, frente em −Z, translação `−dot`; conferi numericamente que o alvo da fixture cai em
+  `(0,0,−17,69)` e a posição em `(0,0,0)` — sem sinal invertido. `Mat4::inverse` e `determinant` conferem com
+  `M·M⁻¹ ≈ I` (erro 1,9e−9) e `det·det⁻¹ = 1`.
+- **Hash de malha**: fluxo `HSM1` byte a byte (cabeçalho, flags, posições/normais/uvs/índices, grupo com
+  `u16 len` e padding) reproduzido **fora do crate** dá exatamente o pino `5990ca18…afec`; 1 bit muda o hash;
+  inline e blob dão o mesmo hash; `transform`/`visible`/`name` não entram.
+- **Hash de settings**: o canônico JS e o Rust são idênticos para a fixture, e o BLAKE3 do texto JS bate com o
+  pino `59aec544…18f7`. `1.0 → 1`, `1e21 → 1e+21`, `1e-7 → 1e-7`, `-0.0 → 0`. Ordem de chaves é **normalizada**
+  (não altera o hash, como manda §5.4), e 1 bit altera o hash de settings e de cena.
+- **Settings**: `f64` no núcleo, camelCase no fio via um único `rename_all` (snake_case **não** é aceito —
+  sondado), campos/faixas/defaults da tabela `SCHEMAS §1.1` conferem (exceto L1), `version` aceita `1.0`,
+  campo desconhecido é ignorado e não entra no hash.
+- **Validação**: sem clamp (teste prova que `gloss = 1,5` continua 1,5), `NaN`/`Inf` recusados em transform,
+  posições, normais, UVs, AABB, material, câmera, terreno, overrides e settings; AABB errado é aviso +
+  recomputo; limites anunciados viram erro com campo/id; textura web tem downscale anunciado e desktop
+  `asset_too_large`.
+- **`SceneMirror`**: aplica delta só com `baseRevision` exata, atualiza revisão e **cobre `texture.update`**
+  (`scene.rs:919-921`; teste `espelho_tipado_reproduz_comportamento_do_state_rs`).
+- **Fronteiras**: `render-core` só depende de `blake3`, `sha2`, `serde`, `serde_json`; sem GPU/IO/rede.
+
+## 4. Fechamento
+
+- **Aceite do card:** hashes de malha/settings batem com oráculos independentes; 1 bit muda hash; inline = blob;
+  `NaN`/`Inf` recusados; FOV/reverse-Z dentro das tolerâncias. **Parcialmente atendido:** falta oráculo do
+  `sceneHash` (M5) e a câmera tem o bloqueante B1.
+- **Gate:** fmt, clippy, testes, workspace e contratos `--strict` verdes — mas os testes não cobrem
+  `view_projection`, a magnitude do jitter nem a câmera default, que é onde estão B1/A1/A2.
+- **Recomendação:** corrigir **B1** antes do merge; A1/A2 e M1–M7 no mesmo ciclo; M5 e L3 precisam de decisão de
+  contrato (dono de `CONTRATO-CENA §5.1/§5.3`) antes de F1.5.
+- **Veredito final:** **REPROVADO**.
