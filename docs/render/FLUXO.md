@@ -476,7 +476,7 @@ interface ProjectRender {
 - `latitude/longitude = 0/0` (o projeto guarda UTM, não geodésica);
 - `trueNorthOffset` = `localizacao.norteVerdadeiro` convertido para graus, se existir;
 - qualidade `high` de atmosfera/sombras, prévia `balanced`;
-- still 1920×1080, qualidade `high`, PNG+EXR, 64 amostras, alpha ligado.
+- saída 1920×1080, `quality.capture = capture`, PNG+EXR, 64 amostras, alpha ligado (`output{…}`).
 
 A gravação em `Project.render` só acontece na primeira alteração real de settings; abrir a view, navegar e capturar não sujam o projeto por si sós.
 
@@ -555,7 +555,8 @@ Regras:
 4. A UI verifica o destino:
    - desktop: pasta escolhida (padrão `<projeto>/Renderizacoes`), cria se faltar;
    - web: diretório via File System Access; se indisponível/negado, marca "baixar ao concluir".
-5. Envia `render.still.request { jobId, camera, settings, outputs }`.
+5. Envia `render.still.request { jobId, sceneRevision, cameraRev, camera, settingsRev, settings, output, deterministic, seed, deadlineMs }`
+   (`output` — nunca `outputs`; forma em `SCHEMAS §2.1/§6`).
 6. `render.job.accepted` → `rendering-still`; a prévia suspende e o canvas congela no último quadro.
 
 ### 6.2 Resolução e limites
@@ -578,7 +579,7 @@ Regras:
 
 | Parâmetro | v1 |
 |---|---|
-| Qualidade de captura | Preset de captura do backend (o benchmark usa `ultra`; o contrato do F0.2 usa `Capture` — o F0.5 unifica) |
+| Qualidade de captura | `settings.quality.capture` com os **5 valores canônicos** `draft/medium/high/ultra/capture`; default **`capture`**. `capture` ≠ alias de `ultra`; o benchmark usa `capture` (`SCHEMAS §3`; `SPEC-QUALIDADE-PRESETS` §7 — F0.16) |
 | Amostras | `0 = automático` ou 32/64/128/256 |
 | Denoise | Indisponível (F6); campo reservado e desabilitado |
 | Upscalers (FSR/DLSS) | Indisponível na v1 |
@@ -695,10 +696,14 @@ Fases do backend (F0.2 §5.2): `queued → preparing → building_bvh → render
 
 ## 8. v2 — panorama e vídeo (não implementar)
 
+> **Pseudocódigo.** As mensagens desta seção são **ilustrativas**; o normativo é `PROTOCOLO §3.7/§3.8` (e `SCHEMAS
+> §2.1` para a forma). Em caso de divergência, vale o protocolo.
+
 ### 8.1 Panorama
 
 - Entrada: botão "Panorama" na faixa (desabilitado na v1 com selo v2).
-- Pedido futuro: `render.panorama.request { jobId, camera, width, stereo, format, outputs }` (F0.2 §5.2).
+- Pedido futuro: `render.panorama.request { jobId, camera, output { width, height, format, alpha } }` (F0.2 §5.2;
+  `PROTOCOLO §3.7`).
 - Resolução: 4K/8K por face ou largura final; mono/estéreo (topo/base).
 - Progresso: faces renderizadas + stitch + encode; mesmas regras de cancelamento.
 - Galeria: tipo `panorama`, visualizador 360° (arrastar para olhar), não só miniatura.
@@ -761,7 +766,7 @@ Fases do backend (F0.2 §5.2): `queued → preparing → building_bvh → render
 - [ ] A saída tem **exatamente** a resolução pedida, independente do tamanho da janela.
 - [ ] O still não usa o framebuffer do viewport (verificável por log/flag do backend).
 - [ ] Nenhum overlay, HUD, gizmo ou cursor aparece na imagem final.
-- [ ] 3840×2160 PNG + EXR, preset Ultra no caso de referência, conclui no orçamento do F0.6, com alpha quando ligado.
+- [ ] 3840×2160 PNG + EXR, preset **`capture`** no caso de referência, conclui no orçamento do F0.6, com alpha quando ligado.
 - [ ] Duas capturas idênticas geram EXR com o mesmo hash e PNG com os mesmos pixels.
 - [ ] Progresso mostra fase + % + ETA; atualiza ≤10 Hz; não muda o layout.
 - [ ] Cancelar remove arquivos parciais e volta à prévia com mensagem; a galeria não ganha item.
@@ -851,7 +856,7 @@ D1 foi resolvido pela decisão A e fica listado apenas para rastreabilidade; as 
 | Câmera na sessão, ambiente no projeto | `PLANO-EXECUCAO.md` decisão 2 |
 | Orbit + fly na v1 | `PLANO-EXECUCAO.md` decisão 4 |
 | Materiais somente leitura + overrides | `PLANO-EXECUCAO.md` decisão 5 |
-| Campos de atmosfera e faixas | `SPEC-ATMOSFERA.md` §3.1–3.2 |
+| Campos de atmosfera e faixas | `SPEC-ATMOSFERA-V2.md` + `SPEC-ATMOSFERA-V2-COMPLEMENTO.md`; `SCHEMAS.md` §1.1 |
 | Backend Rust/WASM e escopo web | `PLANO-EXECUCAO.md` decisões 6–8 (decisão A) |
 | Aba/vista e sessão de F5 | `openViews.ts`, `sessao.ts`, `ViewTabs.tsx` |
 | Galeria fora do projeto, IndexedDB | decisão desta task; prática já usada em `geometryCache`/`supStore` |

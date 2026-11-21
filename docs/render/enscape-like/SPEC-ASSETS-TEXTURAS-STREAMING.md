@@ -2,7 +2,7 @@
 
 **Task:** F0.24 · **Data:** 2026-11-21 · **Branch:** `feat/render-enscape-like` (HEAD `be360461`)
 **Produto analisado:** Enscape 4.21.0.1088 (`Enscape-4.21.0.1088.exe`, SHA-256 `df339605…cfa6`)
-**Método:** descompressão local do pacote Solid (formato de `SHADER-CODEC.md` §1: registro `[616 B header][payload]`), extração **seletiva** de 14 DLLs, 19 `.glsl` e 2 JSON para um diretório de trabalho fora do repositório, e leitura estática (`strings`) — **sem Ghidra**.
+**Método:** descompressão local do pacote Solid (formato de `SHADER-CODEC.md` §1: registro `[616 B header][payload]`), extração **seletiva** de 12 DLLs, 33 `.glsl` e 2 JSON para um diretório de trabalho fora do repositório, e leitura estática (`strings`) — **sem Ghidra**.
 **Escopo:** caminho de asset/textura do Enscape — descoberta, import, decode, compressão, upload, mips, streaming, bindless, cache — e o mapa para o Hestia.
 **Não-escopo:** código de produção do Hestia (nada foi alterado), cópia de assets/shaders.
 
@@ -48,7 +48,7 @@ Cada seta tem símbolo correspondente nas seções seguintes. A **ordem** é ded
 
 | Etapa | Evidência | Confiança |
 |---|---|---|
-| A cena do CAD entrega **caminho de arquivo por slot**; o renderer não varre o disco atrás de texturas. O loader recebe o caminho e devolve a textura ou o *error texture*. | `TextureLoader::GetFullPathOrErrorTexture`, `getTextureFromFile` — `renderer.strings.txt:73127-73128` | **[C]** |
+| A cena do CAD entrega **caminho de arquivo por slot**; o loader recebe o caminho e devolve a textura ou o *error texture*. Não há evidência de varredura de diretório em busca de texturas. | `TextureLoader::GetFullPathOrErrorTexture`, `getTextureFromFile` — `renderer.strings.txt:73127-73128` | **[C]** para a API; **[I]** para a ausência de varredura |
 | Textura inexistente é erro **logado e substituído**, não fatal: "Texture loading - does not exist: " (`:73125`); o fallback é a textura de erro do gerenciador (`TextureDataManager::ErrorTexture`, `:64292`) e o material de erro `Enscape/Standard/invalidMaterial.png` (`:64317`) | `renderer.strings.txt:73125`, `:64292`, `:64317` | **[C]** |
 | Dedup em memória por textura já carregada: `findTextureIfLoaded` antes de `loadTextureIntoLoader` | `renderer.strings.txt:64288-64289` | **[C]** |
 | Recarga quando a textura existe **sem mipmaps** e o pedido exige mipmaps: "' already loaded but without mipmaps, reloading with mipmaps." | `renderer.strings.txt:64290` | **[C]** |
@@ -122,7 +122,7 @@ Fonte: `install.xml` (contagem por extensão), `INVENTARIO.md` §1.2/§2.3, `ren
 
 ### 2.2 Compressão em repouso (arquivo)
 
-- **KTX2 é o contêiner de escolha para distribuição**: os 27 `.ktx2` são Basis Universal (ETC1S ou UASTC) e podem ter supercompressão **Zstd** — o encoder embutido expõe "KTX2 UASTC supercompression: %u", "KTX2 Zstd supercompression level: %i", "KTX2 sRGB transfer func: %u" (`renderer.strings.txt:51775-51777`). **[C]**
+- **KTX2 é o contêiner de escolha para distribuição**: os 27 `.ktx2` usam o contêiner KTX2, e o pacote traz o encoder/transcoder **Basis Universal** (ETC1S/UASTC) com supercompressão **Zstd** — **[C]** para o contêiner e o codec presente; **[I]** para todos os 27 serem Basis — o encoder embutido expõe "KTX2 UASTC supercompression: %u", "KTX2 Zstd supercompression level: %i", "KTX2 sRGB transfer func: %u" (`renderer.strings.txt:51775-51777`).
 - Exportação de textura do produto usa o mesmo caminho: `m_ktx2Export` — "If enabled, textures will be supercompressed using Basis Universal library" — e `m_ktx2ExportBumpEnabled` inclui o slot de bump (`renderer.strings.txt:74038-74039`, `:74028-74029`). **[C]**
 - DDS é lido como arquivo já comprimido (BC1/BC5/BC7) ou half/float RGBA; o suporte é estreito por desenho ("only supports RGBA/BGRA 32bpp, RGBA HALF float, or RGBA FLOAT", `renderer.strings.txt:52069`). **[C]**
 
@@ -160,7 +160,7 @@ Detalhe útil para o Hestia: quando o dispositivo **não** tem BC7, o Enscape de
 | O estado por textura é **2 campos**: `residentBaseMipLevel` (uint) e `mipFade` (float), em `sceneTextureMipInfos[]`. | `SceneTextureMipInfo_Interface.glsl:54-57`; `BindlessTexturing.glsl:154-159` | **[C]** |
 | Cada textura tem dimensão original guardada em GPU (`SceneTextureOriginalDimensions`, `uvec2` por textura) para a estimativa de LOD. | `CullTriangleMipRequestEstimation.glsl:1213-1216`, `:1314` | **[C]** |
 | Os pedidos de LOD vivem em **um `uint` por textura** (`SceneTextureLODRequests`), agregados por `atomicMin`. | `BindlessTexturing.glsl:147-152`, `:198`; `CullTriangleMipRequestEstimation.glsl:1234-1237`, `:1327` | **[C]** |
-| Há um segundo buffer de residência, separado, para texturas usadas por **shadow maps** (`SceneTextureShadowResidency`, 1 bit por textura). | `BindlessTexturing.glsl:161-166`, `:201` | **[C]** |
+| Há um segundo buffer de residência, separado, para texturas usadas por **shadow maps** (`SceneTextureShadowResidency`, um `uint` por textura usado como flag 0/1). | `BindlessTexturing.glsl:161-166`, `:201` | **[C]** |
 
 ### 3.2 Como o pedido nasce (por triângulo/cluster)
 
@@ -222,7 +222,7 @@ atomicMin(lodRequests[textureIndex], mip)                          // :1327
 | Resolução base cresce com a memória de GPU: `r_baseTextureBaseResolutionExponent` default **9 = 512**; `r_forceTextureBaseResolutionExponent` força um valor. | `renderer.strings.txt:75051-75052`, `:75061-75062` |
 | Downscale quando a resolução requerida fica abaixo do limiar (`r_textureDownscaleThreshold`); o cálculo é `calculateCappedResolution` ("Texture will be downscaled: … - cat(…) from …"). | `renderer.strings.txt:75049-75050`, `:70414-70415` |
 | Tamanho máximo de lado: `r_sceneTextureMaxSize`. | `renderer.strings.txt:75037` |
-| **Eviction não é despejo**: o caminho normal é **aumentar a base mip** (`reduceMipsUntilWithinBudget`). Despejo real acontece via notificação de pouca memória (`LowMemoryHandler::onLowMemory`, "Received low memory notification"). | `renderer.strings.txt:70369`, `:70495-70497` |
+| **Eviction não é despejo**: o caminho normal é **aumentar a base mip** (`reduceMipsUntilWithinBudget`). Despejo real acontece via notificação de pouca memória (`LowMemoryHandler::onLowMemory`, "Received low memory notification"). **[I]** | `renderer.strings.txt:70369`, `:70495-70497` |
 | Não foi encontrada uma LRU explícita de texturas por bytes (como existe para BVH). O que existe é orçamento por mip + realocação de array. **[?]** | busca por `evict`/`resident` em `renderer.strings.txt` só acha BVH/Aftermath e o streaming |
 | Cache em disco é opcional e persistente: `m_textureStreamingPersistentCache` ("will prevent texture cache from being purged on shutdown or crash"), diretório `Cache/Textures`. | `renderer.strings.txt:74066-74067`, `:73791` |
 
@@ -277,7 +277,7 @@ layout(set=shared_SceneTextures, binding = auto) uniform texture2D SceneTextures
 | Camada | Chave | Onde vive | Evidência |
 |---|---|---|---|
 | **Cache de textura de cena** (decodificada/comprimida, pronta para upload) | `MaterialTextureRequest` + `CacheEntry` | memória, por sessão | `SceneTextureCache::put(const MaterialTextureRequest&, const CacheEntry&)` — RTTI em `renderer.strings.txt:88200`, `:90484` |
-| **Cache persistente em disco** | hash de 64 bits → `{:016x}.ktx2` | `Cache/Textures` sob a instalação | `renderer.strings.txt:70434-70435`, `:73791` |
+| **Cache persistente em disco** | id/hash de 64 bits → `{:016x}.ktx2` | `Cache/Textures` sob a instalação | `renderer.strings.txt:70434-70435`, `:73791` |
 
 Regras que o próprio código registra:
 
@@ -349,7 +349,7 @@ Consequência de arquitetura: o Enscape tem **três catálogos independentes** (
 | Prioridade | Item | Por quê |
 |---|---|---|
 | **Agora (v1)** | nada a mudar no pipeline de textura | o gargalo atual é geometria/qualidade, não I/O de textura; o contrato já cobre hash, limites e fallback |
-| **v2.1** | KTX2 no contrato + transcode no renderer Rust | reduz memória de GPU em 3–4× em albedo e normal; já previsto em `CONTRATO-CENA.md:714` |
+| **v2.1** | KTX2 no contrato + transcode no renderer Rust | reduz memória de GPU em até 4× (BC7) ou 8× (BC1) no albedo; já previsto em `CONTRATO-CENA.md:714` |
 | **v2.2** | Mips gerados no upload + orçamento de textura no `OrcamentoVram` | primeira metade do streaming, sem feedback |
 | **v2.3** | Streaming por mip (feedback + budgeter) | só depois de existir renderer Rust desenhando; no three.js não há como controlar residência de mip |
 | **v2.4** | Cache em disco por hash (OPFS) | ganho de tempo de abertura em projeto grande |
@@ -424,7 +424,7 @@ Em vez do array único de `texture2D[]` com `nonuniformEXT` do Enscape, dois cam
 | Caminho | Quando | Como |
 |---|---|---|
 | **Array de camadas homogêneo** | todas as texturas no mesmo formato/tamanho de array | `texture_2d_array<f32>` com um descritor; `layer` no descritor de material |
-| **binding_array** | formatos mistos | `binding_array<texture_2d<f32>>` (wgpu ≥ 25 / WebGPU) |
+| **binding_array** | formatos mistos | `binding_array<texture_2d<f32>>` (recurso recente do wgpu/WebGPU; confirmar na versão fixada do workspace) |
 
 ```rust
 // render-raster: tabela de descritores enviada como storage buffer.
@@ -478,7 +478,7 @@ fn cs_mip_feedback(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 ```
 
-```wgsl
+```text
 // Passo 2 (host, Rust): orçamento determinístico, não no shader.
 // 1. lê requested_mip[] (readback com anel de 2–3 frames)
 // 2. ordena por ganho de bytes = Σ (tamanho do mip atual − tamanho do mip pedido)
@@ -541,7 +541,7 @@ impl TextureBudget {
 |---|---|---|
 | Textura é identificada por caminho de arquivo vindo da cena; loader resolve e cai em textura de erro | **confirmado** | `TextureLoader::GetFullPathOrErrorTexture`, mensagem "does not exist" |
 | Cache de textura de cena usa `MaterialTextureRequest` como chave | **confirmado** (assinatura RTTI) | `SceneTextureCache::put(...)` |
-| Cache em disco usa hash de 64 bits em `Cache/Textures` | **confirmado** | `{:016x}.ktx2`, `Cache/Textures` |
+| Cache em disco usa um id/hash de 64 bits no nome, em `Cache/Textures` | **confirmado** para o nome/formato; **[?]** se o id é hash de conteúdo | `{:016x}.ktx2`, `Cache/Textures` |
 | Compressão de albedo é 0/BC1/BC7 por setting | **confirmado** | `m_compressAlbedo` |
 | KTX2 é transcodificado por Basis Universal no upload | **confirmado** | `basist::basisu_transcoder_init`, erros de transcode |
 | Formato de GPU é decidido pelo loader, não pelo material | **confirmado** | `getRequestedTexturesFormatResolution` |
@@ -567,7 +567,7 @@ impl TextureBudget {
 | L7 | Regras de limpeza do cache persistente | baixo | observar `Cache/Textures` entre execuções |
 | L8 | `residentBaseMipLevel` significa "mip base residente" ou "offset de LOD"? | **médio** | as duas leituras coexistem: `lod + residentBaseMipLevel` (shader) e "upload only mips N..last" (setting). A segunda sugere **offset de armazenamento**. **[?]** |
 | L9 | Custos medidos | médio | benchmark no Windows com `r_profiler`/Tracy; no Hestia, benchmark próprio |
-| L10 | Artefatos da F0.25 (`enscape-artifacts/`) indisponíveis nesta task | baixo | reexecutar a verificação de hash quando o diretório existir; os números aqui batem com `INVENTARIO.md` (2.710 registros, 1.248.843.103 B) |
+| L10 | Artefatos da F0.25 (`enscape-artifacts/`) indisponíveis nesta task | baixo | reexecutar a verificação de hash quando o diretório existir; os números aqui batem com `SHADER-CODEC.md` §5 (2.710 registros, 1.248.843.103 B) |
 
 ---
 
@@ -600,7 +600,7 @@ impl TextureBudget {
 | `BindlessTexturing.glsl`, `ModelTexturing.glsl`, `ModelTexturingConstants.glsl`, `TextureFiltering.glsl`, `TexturingDecl.glsl`, `SceneTextureMipInfo_Interface.glsl`, `MaterialTextureCount.glsl`, `CullTriangleMipRequestEstimation.glsl` (+ `_Interface`) | idem, decodificados `+0x0A` | pipeline de textura |
 | `TextureSets.json` | idem | catálogo de modo artístico |
 | `Enscape.Installer.xml` (631.039 B) | idem | manifesto de assets |
-| 19 `.glsl` extraídos (inclui os `AssetCanvas*`, `*TextureIntersector`, `PathSpaceFiltering*` que casaram com o filtro de nome) | idem | triagem; só os 8 acima foram usados como evidência |
+| 33 `.glsl` extraídos (inclui os `AssetCanvas*`, `*TextureIntersector`, `PathSpaceFiltering*` que casaram com o filtro de nome) | idem | triagem; só os 8 acima foram usados como evidência |
 
 ### 10.2 Comandos reproduzíveis
 
@@ -623,7 +623,10 @@ import mmap, struct
 m = mmap.mmap(open('solid.bin','rb').fileno(), 0, access=mmap.ACCESS_READ)
 MAG, H = b'\x20\x00\x28\x63', 0
 while H + 616 <= len(m):
-    if m[H:H+4] != MAG: H = m.find(MAG, H); continue
+    if m[H:H+4] != MAG:
+        H = m.find(MAG, H)
+        if H < 0: break
+        continue
     size, = struct.unpack('<I', m[H+4:H+8])
     name = m[H+40:H+340].split(b'\x00')[0].decode('latin1')
     if name.endswith(('.glsl','.dll')) or name.endswith('.json'):
