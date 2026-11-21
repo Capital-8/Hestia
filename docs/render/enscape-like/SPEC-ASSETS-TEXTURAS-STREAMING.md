@@ -29,8 +29,6 @@
 
 ---
 
----
-
 ## 1. Pipeline
 
 ### 1.1 Visão de ponta a ponta

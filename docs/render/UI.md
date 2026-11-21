@@ -704,7 +704,7 @@ Materiais do projeto                          [buscar…]
 
 ## 9. Estados visuais
 
-### 9.1 Vazio (`idle`)
+### 9.1 Vazio (`idle` + `emptyReason`)
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -718,7 +718,7 @@ Materiais do projeto                          [buscar…]
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- Dois casos: projeto vazio (sem CTA de tentar) e projeção vazia (com "Tentar novamente").
+- Dois casos de `emptyReason`: `noGeometry` (projeto vazio, sem CTA de tentar) e `projectionEmpty` (com "Tentar novamente").
 - Nenhum backend é iniciado.
 - O painel fica visível, mas desabilitado, para o usuário entender o que existirá.
 
@@ -814,7 +814,7 @@ Materiais do projeto                          [buscar…]
 
 | Estado | Canvas | HUD | Painel | Faixa | Status |
 |---|---|---|---|---|---|
-| `idle` | vazio/neutro | oculto | desabilitado | Capturar off | "Render não iniciado" |
+| `idle` | vazio/neutro | oculto | desabilitado | Capturar off | "Render não iniciado · {emptyReason}" |
 | `preparing` | etapas | oculto | desabilitado | Capturar off | "Montando a cena…" |
 | `preview` | ao vivo | completo | ativo | tudo | "Render ao vivo" |
 | `rendering-still` | congelado + progresso | reduzido | desabilitado | Cancelar | "Renderizando 4K…" |
@@ -822,7 +822,9 @@ Materiais do projeto                          [buscar…]
 | `done` | resultado | mínimo | ativo (volta à prévia ao editar) | Capturar on | "Still pronto" |
 | `error` (sessão) | cartão | oculto | desabilitado | Retry/Fechar | mensagem curta |
 | `error` (job) | último quadro + banner | reduzido | desabilitado | Retry/Detalhes | mensagem curta |
-| vazio | cartão | oculto | desabilitado | Capturar off | "Nada para renderizar" |
+
+> `idle` é **um** estado; o “vazio” é a variante `emptyReason` (`noGeometry` ou `projectionEmpty`) exibida no canvas e
+> no status. Não existe uma nona linha “vazio” na matriz (C20).
 
 ---
 
@@ -847,7 +849,7 @@ Materiais do projeto                          [buscar…]
 - Ajustar: `Tab` até o campo, setas, `Enter`.
 - Capturar: `Ctrl+Enter`; cancelar: `Tab` até "Cancelar", `Enter`.
 - Galeria: `G`, setas entre cards, `Enter` para abrir, `Esc` para voltar.
-- Fechar: `Tab` até a aba, `Delete`? Não: usar o `×` focável ou a faixa "Fechar render".
+- Fechar: `Tab` até a aba e `Enter` no `×` focável, ou `Tab` até a faixa e `Enter` em "Fechar render".
 
 ### 10.3 Movimento e contraste
 

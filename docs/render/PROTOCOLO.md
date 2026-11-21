@@ -363,8 +363,7 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
       "maxFps": 60
     },
     "shadows": { "enabled": true, "quality": "high", "sharpness": 0.5, "cloudShadow": true },
-    "ground": { "mode": "project", "color": "#9d9c96", "roughness": 0.95 },
-    "preview": { "scale": 1.0, "maxWidth": 1920, "maxHeight": 1080 }
+    "ground": { "mode": "project", "color": "#9d9c96", "roughness": 0.95 }
   }
 }
 ```
@@ -375,8 +374,11 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 - `atmosphere` é o `AtmosphereSettings` de **`SCHEMAS.md §1.1`**, cujo modelo físico é
   `SPEC-ATMOSFERA-V2` + `SPEC-ATMOSFERA-V2-COMPLEMENTO` (normativas; a v1 é histórica — C01). Inclui exposição/grade.
   Não duplique campos aqui.
-- `quality.preview` é sessão; `quality.atmosphere`/`shadows`/`textures` são projeto (FLUXO §5.1).
-- `quality.capture` é o preset de captura: `draft|medium|high|ultra|capture` (SCHEMAS §3). O job de
+- `quality.preview` é sessão; `quality.atmosphere`/`shadows`/`textures`/`capture` são projeto (FLUXO §5.1/§5.2). Não
+  há bloco `preview{scale,maxWidth,maxHeight}` no settings: a escala/limite da prévia é estado de sessão e não viaja
+  no fio (o `quality.preview` é só o enum de preset, escopo sessão — `SCHEMAS §1.2`).
+- `quality.capture` é o preset de captura: `draft|medium|high|ultra|capture` (SCHEMAS §3; `SPEC-QUALIDADE-PRESETS` §7,
+  F0.16). O job de
   still/panorama/vídeo usa **`capture`** por padrão; `ultra` é o teto de comparação e **não** é alias de `capture`
   (C05). Resolução, amostras, formatos, alpha e camadas são do **job** (`output`), não do settings — o settings
   guarda qualidade, atmosfera, exposição e grade. `quality.denoise` fica reservado (F6); na v1 é `false`.

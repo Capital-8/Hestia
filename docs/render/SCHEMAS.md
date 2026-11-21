@@ -97,8 +97,10 @@ canônico (chaves ordenadas, números em forma canônica; ver CONTRATO-CENA §5.
 
 ### 1.1 Tabela de campos, unidades, faixas e defaults
 
-> **Fonte das faixas:** UI §7.4–§7.11 e as specs de atmosfera. Onde a UI e a spec divergiam, vale a faixa da spec
-> física e a UI é ajustada. Defaults são **nossos** (não são defaults do Enscape — ver `SPEC-QUALIDADE-PRESETS §5`).
+> **Fonte das faixas:** UI §7.4–§7.11 e as specs de atmosfera. Os **defaults de fábrica** e a correção do rótulo
+> `RenderQuality = 2` vêm de `enscape-like/SPEC-CPU-MAPPINGS.md` (F0.17); esta tabela fixa a forma e as faixas.
+> Onde a UI e a spec divergiam, vale a faixa da spec física e a UI é ajustada. Defaults são **nossos** (não são
+> defaults do Enscape — ver `SPEC-QUALIDADE-PRESETS §5`).
 
 #### Atmosfera — tempo e local
 
@@ -205,6 +207,16 @@ canônico (chaves ordenadas, números em forma canônica; ver CONTRATO-CENA §5.
 
 > `Project.render` é o **documento de produto**; `settings` é o **objeto de fio**. O bloco `atmosphere` tem o mesmo
 > conteúdo nos dois. O backend não lê `Project.render`: recebe `settings` inline no job (CONTRATO-CENA §4.7).
+>
+> **`Project.render` não tem `still`, `skybox` de topo nem `quality.preview`.** A estrutura de produto é
+> `atmosphere`, `quality{atmosphere,shadows,textures,capture}`, `shadows`, `ground`, `output`, `materialOverrides`
+> (e `presets` reservado), como no `FLUXO §5.2`.
+>
+> **Quem migra:** a implementação da F1 (store `Project.render` em TS) migra o antigo
+> `still{width,height,quality,outputs,samples,alpha,denoise,folder,pattern}` para `output{width,height,formats,
+> samples,alpha,dir?,basename?}` + `quality.capture`, e move o `skybox` de topo para `atmosphere.sky.skybox`.
+> Leitura tolerante aceita o formato antigo uma vez e grava o novo na primeira escrita. Nenhum outro documento
+> reabre `Project.render.still`.
 
 ### 1.3 Validação
 
