@@ -177,3 +177,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E2 | F1.6 sidecar concluída (token 0600, loopback, `ready`, log JSONL, 39 testes); F1.5 paridade aberta |
 | 2026-11-21 | E2 | F1.4 canal de cena concluída (snapshot/delta atômicos, resync; 1 M tri em **0,194 s**); F1.7 dispatch aberta |
 | 2026-11-21 | E1 | Correções F1.1/F1.16 **aprovadas e commitadas** (`.ktx2` e `skybox.file` fechados); F1.3 aguarda re-revisão |
+| 2026-11-21 | E1 | Re-revisão F1.3: **aprovado com ressalvas** (`P·V`, câmera, jitter e eixos confirmados); falta política de `DeltaOp` e gramática no CONTRATO |

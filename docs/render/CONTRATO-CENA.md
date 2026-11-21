@@ -681,6 +681,12 @@ sha256(
   `normalScale`, a lista ordenada de `{slot, textureId}` e o `textureMapping` canônico; `canonicalLight` (v2)
   inclui `id`, `kind`, posição/direção, cor, intensidade/unidade, range/cones e `castShadow`.
 - `canonical16` formata cada `f32` com `to_bits()` em hex (não decimal), para não depender de impressão de float.
+- **Escape do manifesto:** campos textuais (`id`, `kind`, `levelId`, `materialId`, `colorSpace`, `hash`) são
+  escapados com `\\`, `\n`, `\r`, `\t`, `\,` e `\uXXXX` para os demais controles C0/DEL. Sem isso,
+  `id = "a", kind = "b\nc"` e `id = "a\nb", kind = "c"` colidiriam no mesmo `sceneHash`.
+- **Separadores:** `\n` entre campos, `,` entre itens de lista (por isso a vírgula é escapada nos textos). A ordem
+  é por bytes UTF-8 (`id`), sem espaço e sem newline final extra. Mudar separador, escape ou ordem é **mudança de
+  versão do hash** e exige atualizar fixtures dos dois lados.
 - `sceneHash` no snapshot é `{ "algo": "sha256", "value": "<hex>" }`.
 - O host pode enviar `projectId` diferente com a mesma cena; o hash continua igual (útil para comparar cópias).
 
