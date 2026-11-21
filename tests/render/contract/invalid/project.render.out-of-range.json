@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 30,
+  "name": "Fixture render fora de faixa",
+  "levels": [
+    { "id": "lv_0", "name": "Térreo", "elevation": 0, "viewRange": { "top": 2.3, "cut": 1.2, "bottom": 0, "depth": 0, "direction": "down" } }
+  ],
+  "materials": {
+    "mat_fixture": {
+      "id": "mat_fixture",
+      "name": "Concreto aparente",
+      "color": "#8f9296",
+      "hatch": "cross",
+      "gloss": 0.1,
+      "opacity": 1,
+      "cost": 0,
+      "unit": "m3"
+    }
+  },
+  "wallTypes": {},
+  "openingTypes": {},
+  "elements": {},
+  "nextOrder": 1,
+  "defaults": { "wallTypeId": "wt_alv14", "doorTypeId": "ot_p80", "windowTypeId": "ot_j120", "wallHeight": 2.8 },
+  "settings": { "joinTolerance": 0.02, "showTags": false, "debugJoins": false, "detail": "medium" },
+  "views": [],
+  "render": {
+    "version": 1,
+    "futureBlock": { "kept": true },
+    "atmosphere": {
+      "timeOfDay": 99,
+      "timeZone": 2.5,
+      "latitude": 200,
+      "longitude": "oeste",
+      "trueNorthOffset": 720,
+      "sun": { "intensity": "1", "moonIntensity": 3, "moonSize": 0.1, "starBrightness": null },
+      "clouds": { "density": 2, "contrails": 9, "baseHeight": 100, "thickness": 9000 },
+      "wind": { "strength": -1, "direction": 400 },
+      "fog": { "density": 5, "height": 0, "steps": 5 },
+      "sky": { "mode": "space", "updateInterval": 3, "horizonPlate": "moon" },
+      "exposure": { "auto": "yes", "target": 1.5, "ev": 12, "adaptationSpeed": 0 },
+      "grade": { "saturation": 5, "colorTemperature": 500, "bloom": -1 }
+    },
+    "quality": { "atmosphere": "high", "shadows": "medium", "textures": "16k", "capture": "max", "denoise": "no" },
+    "shadows": { "enabled": "true", "quality": "ultra", "sharpness": 2, "cloudShadow": 1 },
+    "ground": { "mode": "grass", "color": "#12345", "roughness": 9 },
+    "output": { "width": 9000, "height": 640, "formats": ["png", "jpg"], "samples": 1, "alpha": "maybe", "basename": "../saida.png" },
+    "materialOverrides": {
+      "mat_fixture": { "color": "red", "gloss": 2, "opacity": -1, "textureMapping": "x", "futureParam": true }
+    }
+  }
+}

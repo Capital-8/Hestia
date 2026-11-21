@@ -1,0 +1,167 @@
+# Roadmap até a V1 testável
+
+**Definição de V1:** abrir a view **Render** no Hestia, navegar em órbita/voo, capturar **still 4K sem screenshot**
+(PNG sRGB e EXR linear), ver o resultado na **galeria**, com atmosfera/PBR/sombras/pós no fluxo do Enscape e
+materiais somente leitura + overrides de render. Material editável, walk, panorama e vídeo são v2+.
+
+**Regra de atualização:** cada etapa concluída é marcada aqui **e** anunciada com parecer curto no chat.
+Etapa só fecha com o critério de teste cumprido — não com “código escrito”.
+
+| Etapa | Nome | Fase | Estado |
+|---|---|---|---|
+| **E0** | Gate F0 e governança | F0 | ✅ **concluída em 2026-11-21** |
+| **E1** | Fundação Rust e contratos | F1 | 🔄 **em andamento** |
+| **E2** | Serviço, sidecar e canal de cena | F1 | ⏳ |
+| **E3** | Primeira prévia dentro do Hestia | F1 | ⏳ |
+| **E4** | Fechamento da F1 | F1 | ⏳ |
+| **E5** | Raster PBR, sombras e tonemap | F2 | ⏳ |
+| **E6** | Atmosfera, sol e nuvens | F3 | ⏳ |
+| **E7** | Pós, still 4K/EXR e galeria | F4 | ⏳ **= V1** |
+| **E8** | Panorama e vídeo | F5 | v2 |
+| **E9** | RT, denoise e upscalers | F6 | v2 |
+
+---
+
+## E0 — Gate F0 e governança ✅
+
+**O que foi feito:** 44 documentos (24.548 linhas), 430 shaders decodificados, 26 contradições resolvidas,
+14 decisões ratificadas, 60 testes especificados, CI de contratos verde, `PLANO-F1` com 19 cards.
+
+**Teste de saída:** `node scripts/check-render-contracts.mjs --strict` → exit 0; specs aprovadas; escopo de terreno
+= A; qualidade desktop = alvo; still 4K/EXR antes da galeria.
+
+**Modelos:** DS-F (núcleo/consolidação), MIMO (CI/fixtures).
+
+---
+
+## E1 — Fundação Rust e contratos (F1.1–F1.5)
+
+**O que será feito:**
+
+- **F1.1** workspace `crates/render` (7 crates, features native/web), fronteiras, `fmt`/`clippy` — ✅.
+- **F1.2** `render-protocol`: envelope 1.2, mensagens, limite de 32 B, erros, `hello` com blocos opcionais.
+- **F1.3** `render-core`: cena, câmera reverse-Z, `RenderSettings`, hashes BLAKE3/SHA-256, validação sem clamp.
+- **F1.4** canal de cena: blob, snapshot/delta, resync, backpressure.
+- **F1.5** paridade TS×Rust das formas (fixtures decodificam dos dois lados).
+
+**Como testar:** `cargo test` nas 7 crates; fixtures de `docs/render/fixtures/` decodificam e re-serializam;
+1 bit muda o hash; mensagem com pixel é recusada; nenhum tipo `wgpu` em `render-protocol`.
+
+**Aceite:** CI Rust verde; paridade TS×Rust verde; sem UI ainda.
+
+**Modelos:** DS-F (F1.2/F1.3/F1.4), MIMO (F1.5 e fixtures).
+
+---
+
+## E2 — Serviço, sidecar e canal de cena (F1.6–F1.10)
+
+**O que será feito:**
+
+- **F1.6** sidecar: processo, token/HMAC, ciclo de vida, shutdown limpo.
+- **F1.7** dispatch de cena/câmera/settings para o serviço.
+- **F1.8** supervisor no app (spawn, health, restart, logs).
+- **F1.9** prévia: **WebSocket primeiro**; SHM só se p95 não bater ≤8 ms.
+- **F1.10** raster mínimo + frame graph na ordem canônica (11 passes).
+
+**Como testar:** frame gerado **offscreen** em PNG (sem UI), cena de referência pequena; ordem de passes conferida;
+serviço sobe/cai/volta; câmera muda o frame.
+
+**Aceite:** primeiro frame real do Rust; sem screenshot; sem pixel no fio.
+
+**Modelos:** DS-F (F1.6/F1.7/F1.8/F1.10), MIMO (scripts/health).
+
+---
+
+## E3 — Primeira prévia dentro do Hestia (F1.11–F1.16)
+
+**O que será feito:**
+
+- **F1.12** sessão de render (estado, pausa, retomada, erro).
+- **F1.13** shell da view: aba `render`, palco inteiro, painel, CSS/tokens.
+- **F1.14** canvas + HUD (órbita/voo, fps, resolução).
+- **F1.15** painel mínimo (qualidade/saída; resto desabilitado).
+- **F1.11** still de fumaça 1080p/32 com PNG e escrita atômica.
+- **F1.16** `Project.render` no modelo + migração + IFC — 🔄 (antecipada).
+
+**Como testar (marco 2):** **abrir a aba Render no Hestia e ver a prévia ao vivo**, orbitar, voar, pausar,
+capturar um still de fumaça e reabrir o projeto com os settings preservados.
+
+**Aceite:** preview 1080p ≥30 fps no desktop; still 1080p/32 sem screenshot; abrir a view não suja o projeto.
+
+**Modelos:** DS-F (canvas/sessão), MIMO (shell/painel/CSS), FREE (fixtures).
+
+---
+
+## E4 — Fechamento da F1 (F1.17–F1.19)
+
+**O que será feito:**
+
+- **F1.17** web/WASM: prévia (fora do caminho crítico; não bloqueia desktop).
+- **F1.18b** medição: cena pequena + **cena pesada**, baselines por GPU, relatório com ambiente.
+- **F1.19** CI final, contratos, fronteiras, remoção do protótipo antigo.
+
+**Como testar:** demo de 12 passos do `PLANO-F1`; benchmark com GPU/driver/versão; `--strict` verde; sem
+`LiveRenderOverlay` no caminho de produção.
+
+**Aceite:** gate F1 — preview 1080p/30 fps, still de fumaça, benchmark reproduzível, desvios declarados.
+
+**Modelos:** MIMO (benchmark/CI), DS-F (remoção e revisão final).
+
+---
+
+## E5 — Raster PBR, sombras e tonemap (F2)
+
+**O que será feito:** GBuffer, materiais PBR, normal map, alpha, **4 cascatas CSM + PCSS (8/4 taps)**, luz
+direta/ambiente, tonemap ACES, navegação estável, presets draft/medium/high/ultra.
+
+**Como testar:** cena de referência com sombras e materiais; comparar com golden interno; medir fps na cena pesada;
+mudar hora/preset e ver diferença coerente.
+
+**Aceite:** cena estável e rápida; sombras e tonemap corretos; sem screenshot.
+
+**Modelos:** DS-F (todo o hot path), MIMO (fixtures/golden).
+
+---
+
+## E6 — Atmosfera, sol e nuvens (F3)
+
+**O que será feito:** Bruneton (LUTs, Rayleigh/Mie, ozônio), posição solar, nuvens, HDRI skybox, névoa/aerial,
+painel de atmosfera completo.
+
+**Como testar:** mudar hora/data/localização e ver céu/sol coerentes; LUTs com dimensões corretas; nascer/pôr do sol;
+HDRI com relink; golden de atmosfera.
+
+**Aceite:** aprovação visual do dono para céu e iluminação natural.
+
+**Modelos:** DS-F (atmosfera), MIMO (painel).
+
+---
+
+## E7 — Pós, still 4K/EXR e galeria (F4) — **V1**
+
+**O que será feito:** bloom, DOF, motion blur, sharpen, TAA (só prévia), **still 4K determinístico** com preset
+`capture`, até **256 amostras**, **EXR linear** obrigatório na validação, PNG sRGB para entrega; galeria com
+miniaturas, metadados, abrir, excluir e exportar.
+
+**Como testar:** still 1×/2×/4× (nunca screenshot); 3 execuções → mesmo hash; EXR abre com HDR; galeria sobrevive
+a fechar/reabrir; exportar e comparar.
+
+**Aceite (V1):** still 4K sem screenshot + EXR + galeria + aprovação do dono. **Aqui a V1 está testável.**
+
+**Modelos:** DS-F (pós/still), MIMO (galeria/UI).
+
+---
+
+## E8/E9 — Depois da V1
+
+- **E8** panorama equirretangular + vídeo (v2).
+- **E9** RT/GI/ReSTIR, denoise, upscalers, área/IES, água/grama, walk e edição de material (v2/F5/F6).
+
+---
+
+## Registro de atualizações
+
+| Data | Etapa | Evento |
+|---|---|---|
+| 2026-11-21 | E0 | Gate F0 ratificado; F1 autorizada |
+| 2026-11-21 | E1 | F1.1 concluída (workspace, fronteiras, fmt/clippy); F1.2/F1.3 em execução |
