@@ -90,7 +90,7 @@ Nenhuma pose é aplicada depois da reconexão — nem aos 300 s do relógio novo
 - **Por que é bloqueante:** `hello.resume` + reconexão do supervisor (1/2/4/8/15 s, `ARQUITETURA §3.7`) é caminho
   normal, não exceção; qualquer queda de socket ou reabertura de view congela a navegação. O `End::Closed` mantém o
   processo vivo justamente para reconectar (`host.rs:389-401`), então o defeito é atingido no uso real.
-- **Correção:** adicionar `CameraGate::rebase(now_ms)` zerando `next_apply_us = now_ms * 1_000` (mantendo
+- **Correção:** adicionar `CameraGate::rebase(now_ms)` reiniciando `next_apply_us = now_ms * 1_000` (mantendo
   `last`/`last_rev`, limpando `pending`) e chamá-lo em `begin_connection`; alternativa: guardar o instante de
   origem do gate e passar sempre o tempo relativo à conexão. Teste de regressão: `offer` em 600_000, `begin_connection(0)`,
   `offer(rev+1, 16)` ⇒ `Applied`; e um teste de fio (sidecar) que envia `camera.update` **depois** do reconnect.
@@ -207,8 +207,9 @@ Nenhuma pose é aplicada depois da reconexão — nem aos 300 s do relógio novo
 - **Caminho de fio da câmera:** `sidecar.rs` testa settings/overrides/`camera.set`/pins/resume, mas **não** envia
   `camera.update` nem reconecta com câmera — o que teria pego B1.
 - **Integração real com F1.8/F1.10/F1.11** (host, renderer, máquina de job): fora do escopo desta fatia.
-- **Snapshot B:** o workspace estava sendo editado por F1.3/F1.4/F1.6 até 12:30; gates vermelhos são desses cards.
-  Se `dispatch.rs`/`session.rs` mudarem de novo, reexecutar §1.2 antes de assinar.
+- **Snapshot B:** o workspace estava sendo editado por F1.3/F1.4/F1.6 até 12:32 (`sidecar.rs`, `blob_header.rs`,
+  `state.rs`); os gates vermelhos são desses cards, não de F1.7. Se `dispatch.rs`/`session.rs` mudarem de novo,
+  reexecutar §1.2 antes de assinar.
 - **Windows/macOS:** sem ambiente para testar.
 
 ## 6. Veredito
