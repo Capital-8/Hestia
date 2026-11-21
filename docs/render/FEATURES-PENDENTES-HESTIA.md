@@ -165,3 +165,89 @@ essas linhas são `parcial`, não `sim` (**F26-L9**).
 | Pós — TAA | `não` | `— (sessão)` | `sim (temporalAA)` | `— (sessão)` | `não` | `não` | `post.taa` | v1 (prévia) / v2 (histórico) | RENDER | renderer-only |
 | Pós — motion blur | `não` | `— (sessão)` | `não` | `— (sessão)` | `não` | `não` | `post.motionBlur` | v2/F5 | RENDER | renderer-only |
 | Pós — FXAA | `não` | `— (sessão)` | `não` | `— (sessão)` | `não` | `não` | `post.fxaa` | v2 | RENDER | renderer-only |
+
+---
+
+## 3. Flags canônicas
+
+### 3.1 Regras de nome
+
+1. **Forma:** `namespace.subcapacidade`, tudo minúsculo antes do ponto; depois do ponto, camelCase quando a
+   capacidade tem duas palavras (`camera.twoPoint`, `material.alphaCutoff`, `post.motionBlur`).
+2. **Um token = uma capacidade.** Nada de guarda-chuva (`lights` não é flag de nenhuma linha desta matriz) e nada
+   de token que signifique coisas diferentes em fases diferentes.
+3. **A flag é promessa do renderer**, não do schema nem da UI. `material.ior` só liga quando o passe transparente
+   usa o IOR de verdade; `camera.ortho` só liga quando a matriz e o LOD ortográfico funcionam.
+4. **O mesmo token** aparece no `hello.render.features`, no teste, no fixture e nesta tabela. Teste que compara
+   string é obrigatório; token com typo é feature invisível.
+5. **Aditivo dentro do major.** Flag nova entra em minor; flag não some sem fase de alias. Alias fica **uma**
+   fase, com aviso, e nunca é usado por UI/teste novo.
+6. **Flag ausente = campo opcional ignorado com aviso** (`unsupported_feature`, CONTRATO §6.2); campo obrigatório
+   sem flag = erro, não clamp.
+
+### 3.2 Tabela por namespace
+
+| Namespace | Flags | Onde anunciar | Observação |
+|---|---|---|---|
+| `material.` | `material.alpha`, `material.metalness`, `material.normalScale`, `material.emissive`, `material.ior`, `material.transmission`, `material.specular`, `material.height`, `material.alphaCutoff`, `material.shadingModel` | `hello.render.features` | `alpha` cobre opaque/blend; `alphaCutoff` cobre mask. `height` substitui o token legado `displacement`. |
+| `light.` | `light.point`, `light.spot`, `light.units`, `light.shadows`, `light.area`, `light.ies`, `light.hemi` | `hello.render.features` | Granular por forma. `lights` é alias de família, não flag efetiva. |
+| `water` / `water.` | `water`, `water.refraction`, `water.caustics` | `hello.render.features` | `water` = superfície base (normais + Fresnel + absorção). `refraction` e `caustics` são sub-capacidades. |
+| `terrain.` | `terrain.plane`, `terrain.layers` | `hello.render.features` | `plane` cobre project/plane/none; `layers` cobre splat/blend. |
+| `vegetation` | `vegetation` | `hello.render.features` | Inclui scatter, alpha test e vento; sub-flags só se o benchmark exigir. |
+| `camera.` | `camera.fovAxis`, `camera.ortho`, `camera.twoPoint`, `camera.stereo` | `hello.render.features` | `fovAxis` cobre eixo do FOV + aspect explícito. `stereo` é captura (F5), não prévia. |
+| `quality.` / `output.` | `quality.presets`, `quality.upscale`, `output.resolution` | `features` ou bloco `capabilities` **[?]** | São aceitação de settings, não campos de cena. Ver **F26-L10**. |
+| `post.` | `post.bloom`, `post.dof`, `post.taa`, `post.motionBlur`, `post.fxaa` | `features` ou bloco `capabilities` **[?]** | Pós é renderer-first: não depende de modelo/snapshot. Ver **F26-L10**. |
+
+> **Total:** 35 flags. Nenhuma linha da §2 usa alias na coluna `Flag`. Os tokens `panorama`, `video`, `layers`,
+> `mesh.*`, `ktx2`, `rt`, `instancing`, `lod` e `visibility.filter` continuam válidos no PROTOCOLO e **não** são
+> redefinidos aqui; `panorama`/`video`/`layers` têm contrato próprio na F0.2/F0.5.
+
+### 3.3 Reconciliação com os tokens atuais
+
+| Token atual | Onde está | Canônico nesta matriz | Ação na F1 |
+|---|---|---|---|
+| `lights` | `CONTRATO-CENA §6.2`; `UI §7.5` | `light.point` + `light.spot` (+ `light.hemi`, `light.area`, `light.ies`, `light.units`, `light.shadows`) | Anunciar os granulares; manter `lights` como alias de família **só** na v1.5 e remover na v2. |
+| `ortho` | `CONTRATO-CENA §6.2` | `camera.ortho` | Renomear; alias `ortho` por uma fase. |
+| `displacement` | `CONTRATO-CENA §6.2`; `UI §7.7` | `material.height` | Renomear; alias `displacement` por uma fase. O campo do material é `height` (SPEC-MATERIAIS §4.3). |
+| `material.alpha` | `PROTOCOLO`; `CONTRATO §6.2` | `material.alpha` (sem mudança) | Separar `material.alphaCutoff` quando `mask` entrar (v2). |
+| `material.metalness` | `PROTOCOLO`; `CONTRATO §6.2` | `material.metalness` (sem mudança) | Nenhuma; só falta UI (D-METALNESS-UI). |
+| `terrain.plane` | `PROTOCOLO`; `CONTRATO §6.2` | `terrain.plane` (sem mudança) | Nenhuma. |
+| `panorama`, `video`, `layers` | `PROTOCOLO` | fora desta matriz | Não renomear; têm contrato de job/captura. |
+
+### 3.4 Alias e compatibilidade
+
+- O backend **pode** anunciar `lights` e `light.point` juntos por uma fase; o teste novo sempre lê o granular.
+- Alias nunca aparece em UI, fixture novo ou teste novo. Se aparecer, é dívida e o check de contratos deve
+  acusar na revisão (não no script atual, que só valida a presença da flag).
+- Remoção de alias é mudança de major de `hello.render.features`; a fase de remoção está na tabela acima.
+
+---
+
+## 4. Regras de habilitação
+
+1. **UI só liga com modelo + renderer.** Enquanto um dos dois falta, o controle fica desabilitado **com motivo e
+   próximo passo**, como "Luzes artificiais" em `UI §7.5` ("O modelo ainda não tem luminárias") e
+   "Ortográfica v2". Cinza sem explicação é regressão de produto.
+2. **Sem dado real = desligado.** A flag não liga por existir schema, botão ou fixture. Ela liga quando o caminho
+   real (projeto → snapshot → renderer → arquivo) funciona. Feature sem dado real fica desligada, não "ligada
+   com fallback silencioso".
+3. **Fixture sintética é permitida.** `tests/render/fixtures/**` pode conter cena/material/luz sintéticos para
+   exercitar o renderer. A fixture é declarada no teste (nome/`case.json`/comentário), **nunca** é copiada para
+   `Project`, nunca vira default e nunca é apresentada como benchmark de produto. Padrão glTF de `alphaCutoff`
+   (0.5) é valor de teste, não valor gravado.
+4. **Sem default hardcoded em projeto real.** Nenhuma migração escreve `emissive = 0`, `ior = 1.5`,
+   `specular = 0.5` ou `alphaCutoff = 0.5` no arquivo do usuário. Campo ausente significa "default do renderer";
+   defaults do renderer vivem no schema de settings ou em constantes com `fonte:`/`spec:` (check §4). O projeto
+   só ganha o campo quando o usuário o define.
+5. **Ordem de ligação:** renderer → teste → flag → UI. A UI pode ser construída antes, atrás de estado
+   desabilitado, mas não pode gravar dado nem anunciar flag.
+6. **Flag desligada não quebra cena.** Campo opcional é ignorado com aviso; campo obrigatório é
+   `unsupported_feature`/erro explícito. Nunca clamp silencioso (SCHEMAS §1.3).
+7. **Uma linha por capacidade.** Se duas features compartilham passe, continuam duas linhas e duas flags (ex.:
+   `material.ior` e `material.transmission`); o teste pode ser compartilhado, a flag não.
+8. **Toda feature nova entra aqui antes do código.** Sem linha, não há flag; sem flag, o check reprova e a
+   feature não pode ser anunciada. A tabela é o backlog executável, não um relatório pós-fato.
+9. **Não apagar linha para "passar no check".** `renderer-only` é estado, não escopo. Se a feature saiu do
+   produto, a linha vira `ADIADA` na §7 com decisão e data; não desaparece.
+10. **Sem dependência de asset do Enscape.** Golden, textura, LUT e perfil IES são nossos; o critério de aceite
+    nunca é "igual ao arquivo X do Enscape". A paridade visual é gate separado (BENCHMARK §4.3).
