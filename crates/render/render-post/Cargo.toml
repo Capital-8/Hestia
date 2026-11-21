@@ -1,0 +1,12 @@
+[package]
+name = "render-post"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Pós-processamento do renderizador Hestia: exposição, tonemap, bloom, grade e encode de imagem."
+
+# Sem feature de plataforma: o encode é o mesmo; só o destino da escrita muda (ARQUITETURA-RUST §2.5).
+[dependencies]
+render-core = { path = "../render-core" }
+render-raster = { path = "../render-raster", default-features = false }

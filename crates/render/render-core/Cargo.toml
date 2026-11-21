@@ -1,0 +1,9 @@
+[package]
+name = "render-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Núcleo do renderizador Hestia: cena, câmera, settings, matemática e hash (sem GPU, IO ou rede)."
+
+[dependencies]

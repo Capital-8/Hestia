@@ -1,0 +1,2 @@
+# Mesma largura usada em `crates/hestia-renderer/rustfmt.toml`.
+max_width = 160

@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "render-core",
+    "render-protocol",
+    "render-raster",
+    "render-atmosphere",
+    "render-post",
+    "render-service",
+    "render-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false

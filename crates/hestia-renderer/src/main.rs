@@ -126,7 +126,11 @@ fn main() {
         match auth::carregar_ou_criar(&path) {
             Ok(t) => {
                 if t.criado {
-                    eprintln!("Token de pareamento gerado (mostrado só agora; cole-o em Ferramentas externas, no Hestia):\n{}\nArquivo: {}", t.token, path.display());
+                    eprintln!(
+                        "Token de pareamento gerado (mostrado só agora; cole-o em Ferramentas externas, no Hestia):\n{}\nArquivo: {}",
+                        t.token,
+                        path.display()
+                    );
                     event(serde_json::json!({ "event": "token_created", "path": path.display().to_string() }));
                 }
                 AuthMode { token: Some(t.token) }
@@ -200,6 +204,9 @@ fn main() {
         let _ = stream.set_nodelay(true);
         let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
 
+        // Dívida mecânica da F1.1: `ErrorResponse` tem 136 B; boxear mudaria a assinatura exigida por
+        // `accept_hdr_with_config`. O lint fica silenciado aqui até a migração para `render-service` (F1.6).
+        #[allow(clippy::result_large_err)]
         let check = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
             let h = |k: &str| req.headers().get(k).and_then(|v| v.to_str().ok());
             match policy.check(h("host"), h("origin")) {

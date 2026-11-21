@@ -1,0 +1,31 @@
+[package]
+name = "render-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Frame graph, jobs e hosts do renderizador Hestia (sidecar nativo e worker web)."
+
+[lib]
+name = "render_service"
+path = "src/lib.rs"
+
+# O binário é do host nativo. No build web (`--no-default-features --features web`) só a lib entra.
+[[bin]]
+name = "hestia-renderer"
+path = "src/main.rs"
+required-features = ["native"]
+
+[features]
+default = ["native"]
+# socket, token, arquivos, logs em disco, supervisão (ARQUITETURA-RUST §2.5).
+native = ["render-raster/desktop"]
+# sem `std::net`, sem filesystem; entrada por `postMessage`, saída por handles (ARQUITETURA-RUST §2.5).
+web = ["render-raster/web"]
+
+[dependencies]
+render-core = { path = "../render-core" }
+render-protocol = { path = "../render-protocol" }
+render-raster = { path = "../render-raster", default-features = false }
+render-atmosphere = { path = "../render-atmosphere" }
+render-post = { path = "../render-post" }

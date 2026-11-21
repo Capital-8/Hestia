@@ -12,6 +12,10 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 use tungstenite::{Error as WsError, Message, WebSocket};
 
+// Dívida mecânica da F1.1: `tungstenite::Error` ocupa 136 B e o clippy pede `Box<...>`, mas boxear mudaria as
+// assinaturas do protótipo 1.1 (proibido nesta task). O lint fica silenciado por função até a migração para
+// `render-service` na F1.6.
+
 /// Comandos de controle (stdin do processo): são o que o "usuário do renderizador" faria na interface dele.
 #[derive(Debug)]
 pub enum Cmd {
@@ -76,6 +80,7 @@ struct Peer {
 }
 
 impl Peer {
+    #[allow(clippy::result_large_err)]
     fn send(&mut self, mut v: Value) -> Result<(), WsError> {
         let t = v["t"].as_str().unwrap_or_default().to_owned();
         if NUMBERED_TO_HOST.contains(&t.as_str()) {
@@ -212,6 +217,7 @@ fn finish(state: &mut State, report: &dyn Fn(&State), reason: String) -> End {
     End::Closed(reason)
 }
 
+#[allow(clippy::result_large_err)]
 fn run_cmd(p: &mut Peer, cmd: Cmd) -> Result<(), WsError> {
     match cmd {
         Cmd::SetMode(mode) => p.send(json!({ "t": "camera.mode.set", "mode": mode })),
@@ -233,6 +239,7 @@ fn run_cmd(p: &mut Peer, cmd: Cmd) -> Result<(), WsError> {
 }
 
 /// Trata um quadro do host. `Ok(false)` = encerrar a conexão.
+#[allow(clippy::result_large_err)]
 fn handle(p: &mut Peer, state: &mut State, retained: &mut Retained, mode: &AuthMode, lockout: &mut Lockout, txt: &str) -> Result<bool, WsError> {
     let Ok(m) = serde_json::from_str::<Value>(txt) else {
         state.errors.push(json!({ "code": "bad_frame", "message": "JSON inválido recebido do host" }));
@@ -335,6 +342,7 @@ fn strings(v: &Value) -> Vec<String> {
 }
 
 /// Registra e envia `error auth_failed` (fatal). O chamador encerra a conexão.
+#[allow(clippy::result_large_err)]
 fn auth_fail(p: &mut Peer, state: &mut State, message: &str) -> Result<(), WsError> {
     let error = json!({ "code": "auth_failed", "message": message, "fatal": true });
     state.errors.push(error.clone());
@@ -342,6 +350,7 @@ fn auth_fail(p: &mut Peer, state: &mut State, message: &str) -> Result<(), WsErr
 }
 
 /// Confere a prova do host (`auth`) e responde com a nossa (`auth.ok`). Prova errada conta para o bloqueio.
+#[allow(clippy::result_large_err)]
 fn on_auth(p: &mut Peer, state: &mut State, mode: &AuthMode, lockout: &mut Lockout, m: &Value) -> Result<bool, WsError> {
     let token = mode.token.as_deref().unwrap_or_default();
     let (nonce_host, proof) = (m["nonce"].as_str().unwrap_or_default(), m["proof"].as_str().unwrap_or_default());

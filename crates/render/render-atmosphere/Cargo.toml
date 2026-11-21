@@ -1,0 +1,11 @@
+[package]
+name = "render-atmosphere"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Atmosfera do renderizador Hestia: céu, sol, nuvens, névoa e LUTs."
+
+[dependencies]
+render-core = { path = "../render-core" }
+render-raster = { path = "../render-raster", default-features = false }

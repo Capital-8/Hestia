@@ -1,0 +1,10 @@
+[package]
+name = "render-protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Única definição Rust do perfil de protocolo 1.2 do renderizador (sem GPU)."
+
+[dependencies]
+render-core = { path = "../render-core" }

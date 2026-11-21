@@ -68,7 +68,11 @@ impl Default for Lockout {
 impl Lockout {
     /// `lock_seconds` é a duração do bloqueio (o padrão é `LOCK_SECONDS`; `--lock-seconds` existe para os testes).
     pub fn new(lock_seconds: u64) -> Self {
-        Self { failures: 0, locked_until: None, lock: Duration::from_secs(lock_seconds) }
+        Self {
+            failures: 0,
+            locked_until: None,
+            lock: Duration::from_secs(lock_seconds),
+        }
     }
 
     pub fn is_locked(&self, now: Instant) -> bool {
@@ -119,7 +123,10 @@ pub fn carregar_ou_criar(path: &Path) -> Result<TokenCarregado, String> {
         Ok(s) => {
             let t = s.trim().to_owned();
             if t.len() < 32 {
-                return Err(format!("o token em {} tem menos de 32 caracteres (128 bits); apague o arquivo para gerar outro", path.display()));
+                return Err(format!(
+                    "o token em {} tem menos de 32 caracteres (128 bits); apague o arquivo para gerar outro",
+                    path.display()
+                ));
             }
             Ok(TokenCarregado { token: t, criado: false })
         }
@@ -161,7 +168,10 @@ mod tests {
         let p = prova(&t, "hestia-host", &np, &nh);
         assert!(confere(&t, "hestia-host", &np, &nh, &p));
         assert!(!confere(&gerar_token(), "hestia-host", &np, &nh, &p), "token diferente");
-        assert!(!confere(&t, "hestia-plugin", &np, &nh, &p), "rótulo diferente: a prova do host não vale como a do plugin");
+        assert!(
+            !confere(&t, "hestia-plugin", &np, &nh, &p),
+            "rótulo diferente: a prova do host não vale como a do plugin"
+        );
         assert!(!confere(&t, "hestia-host", &novo_nonce(), &nh, &p), "nonce do plugin diferente (repetição)");
         assert!(!confere(&t, "hestia-host", &np, &novo_nonce(), &p), "nonce do host diferente");
         assert!(!confere(&t, "hestia-host", &np, &nh, "lixo!!"), "base64 inválido");
