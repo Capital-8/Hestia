@@ -1,48 +1,42 @@
 import { FITA_CAIXARIA, addAfim, afim, avaliarAfim, formatarAfim, idUnico, limparId, scaleAfim, subAfim, type Afim } from './caixariaAfim.ts';
-import { retanguloDaArea } from './frentesGrade.ts';
 import {
+  FOLGA_CENTRAL_GIRO,
   LIMITE_DOBRADICAS_2,
   LIMITE_DOBRADICAS_3,
+  SOBREPOSICAO_CORRER,
+  folgaDoRegistro,
   gradeAfimDaCaixaria,
+  larguraDasFolhas,
+  retanguloEfetivo,
   tipoDeDobradica,
   type FrenteModulo,
+  type RetanguloEfetivo,
 } from './frentesModulo.ts';
 import type { Ferragem, Peca } from './tipos.ts';
 import type { Caixaria } from './tiposCaixaria.ts';
 
 /*
- * Compilação das FRENTES do módulo (B2 e C): cada `FrenteModulo` de tipo 'porta' ou 'gavetas' vira peças de frente dentro
- * do retângulo da sua área (grade de `gradeAfimDaCaixaria`). Frente sobreposta: y = -esp, à frente do corpo.
+ * Compilação das FRENTES do módulo (B2, C e F1): cada `FrenteModulo` de tipo 'porta' ou 'gavetas' vira peças de frente
+ * dentro do retângulo efetivo da sua área (`retanguloEfetivo`, em `frentesModulo.ts`). Frente sobreposta: y = -esp.
  * Área inválida ou tipo 'nenhuma' não gera peça (a validação fica em `definirFrente`).
  * As posições e os tamanhos são FÓRMULAS (texto) em L, A e esp: acompanham a medida final e o valor do parâmetro.
  *
- * Porta de folha única: uma peça `cx_frente_<id>`, folga de 2 mm em volta; a dobradiça fica no lado `abre`.
- * Porta de giro duplo (`folhas` 2): duas peças `cx_frente_<id>_1` e `_2`, metade da largura útil menos 1 mm no centro.
+ * Bordas (F1): a frente cobre a área MAIS metade da espessura de cada divisória vizinha; na face externa da caixa não
+ * estende. A folga (`cx.frentes.folga`, padrão 2 mm, 0 a 10) recua cada borda e é a sobra entre frentes vizinhas.
+ *
+ * Porta de folha única: uma peça `cx_frente_<id>`; a dobradiça fica no lado `abre`.
+ * Porta de giro duplo (`folhas` 2): duas peças `cx_frente_<id>_1` e `_2`, metade da luz útil menos 1 mm no centro.
  * Porta de correr: `folhas` peças `cx_frente_<id>_<k>` em planos alternados (y = -esp e y = -2·esp), todas DENTRO da luz
- * útil U (área − 2 folgas). Cada folha tem F = (U + (N − 1) × 15) / N; passo entre origens = F − 15; a última termina em U.
- * Gavetas: `quantidade` peças `cx_frente_<id>_<k>` (padrão 3), folga de 3 mm entre frentes e nas bordas.
+ * útil U. Cada folha tem F = (U + (N − 1) × 15) / N; passo entre origens = F − 15; a última termina em U.
+ * Gavetas: `quantidade` peças `cx_frente_<id>_<k>` (padrão 3), com a folga entre elas e nas bordas.
  * Ferragens das portas (`cx_fer_*`): dobradiça por folha (tipo pela vizinhança e quantidade pela altura), puxador por
  * folha e kit de correr. Gavetas não têm ferragem. Sem `cx.frentes`, nada é gerado e a família não muda.
  * P não entra: as frentes ficam no plano y = -esp e a grade só tem divisórias em x e z.
  */
 
-const FOLGA_PORTA = 2;
-const FOLGA_GAVETA = 3;
 const GAVETAS_PADRAO = 3;
-/** Folga central entre as duas folhas do giro duplo (mm). */
-const FOLGA_CENTRAL_GIRO = 1;
-/** Sobreposição (mm) entre folhas de correr vizinhas: é o trilho onde elas correm. */
-const SOBREPOSICAO_CORRER = 15;
 
 const FITA4 = { n: FITA_CAIXARIA, s: FITA_CAIXARIA, l: FITA_CAIXARIA, o: FITA_CAIXARIA };
-
-/** Retângulo de uma área em fórmulas: `x0`, `x1` em L; `z0`, `z1` em A. */
-interface RetanguloAfim {
-  x0: Afim;
-  x1: Afim;
-  z0: Afim;
-  z1: Afim;
-}
 
 /** Valores de referência (mm) e espessura, só para decidir se uma peça tem tamanho positivo. */
 interface Referencia {
@@ -124,11 +118,11 @@ function pecaDeFrente(p: PecaFrente): Peca {
   };
 }
 
-/** Porta de giro (uma ou duas folhas) ou de correr. Peças e ferragens só saem se a área tem espaço para as folgas. */
+/** Porta de giro (uma ou duas folhas) ou de correr, dentro do retângulo efetivo `r`. Sem espaço, não gera nada. */
 function compilarPorta(
   frente: FrenteModulo,
   id: string,
-  r: RetanguloAfim,
+  r: RetanguloEfetivo,
   ref: Referencia,
   portas: readonly FrenteModulo[],
   ferragensUsadas: Set<string>,
@@ -136,19 +130,18 @@ function compilarPorta(
   ferragens: Ferragem[],
 ): void {
   const grupo = frente.area.id;
-  const x0 = addAfim(r.x0, afim(0, 0, FOLGA_PORTA));
-  const z0 = addAfim(r.z0, afim(0, 0, FOLGA_PORTA));
-  const util = subAfim(subAfim(r.x1, r.x0), afim(0, 0, 2 * FOLGA_PORTA));
-  const altura = subAfim(subAfim(r.z1, r.z0), afim(0, 0, 2 * FOLGA_PORTA));
+  const x0 = r.x0;
+  const util = subAfim(r.x1, r.x0);
+  const altura = subAfim(r.z1, r.z0);
   if (!positivo(util, 'L', ref) || !positivo(altura, 'A', ref)) return;
-  const zTexto = texto(z0, 'A');
+  const zTexto = texto(r.z0, 'A');
   const hTexto = texto(altura, 'A');
   const folhas = frente.folhas ?? 1;
 
   if (frente.correr === true) {
-    const folha = scaleAfim(addAfim(util, afim(0, 0, (folhas - 1) * SOBREPOSICAO_CORRER)), 1 / folhas);
-    const passo = subAfim(folha, afim(0, 0, SOBREPOSICAO_CORRER));
-    const w = texto(folha, 'L');
+    const [folha] = larguraDasFolhas(frente, util);
+    const passo = subAfim(folha!, afim(0, 0, SOBREPOSICAO_CORRER));
+    const w = texto(folha!, 'L');
     for (let k = 0; k < folhas; k++) {
       pecas.push(
         pecaDeFrente({
@@ -173,12 +166,12 @@ function compilarPorta(
   }
 
   // Giro: folha única (dobradiça em `abre`) ou dupla (uma folha de cada lado, dobradiças nas bordas externas).
-  const meia = scaleAfim(subAfim(util, afim(0, 0, FOLGA_CENTRAL_GIRO)), 0.5);
+  const [meia] = larguraDasFolhas(frente, util);
   const folhasGiro: { sufixo: string; nome: string; x: Afim; w: Afim; lado: Lado }[] =
     folhas === 2
       ? [
-          { sufixo: '_1', nome: 'Porta esquerda', x: x0, w: meia, lado: 'esquerda' },
-          { sufixo: '_2', nome: 'Porta direita', x: addAfim(x0, addAfim(meia, afim(0, 0, FOLGA_CENTRAL_GIRO))), w: meia, lado: 'direita' },
+          { sufixo: '_1', nome: 'Porta esquerda', x: x0, w: meia!, lado: 'esquerda' },
+          { sufixo: '_2', nome: 'Porta direita', x: addAfim(x0, addAfim(meia!, afim(0, 0, FOLGA_CENTRAL_GIRO))), w: meia!, lado: 'direita' },
         ]
       : [{ sufixo: '', nome: 'Porta', x: x0, w: util, lado: frente.abre === 'direita' ? 'direita' : 'esquerda' }];
 
@@ -206,24 +199,25 @@ function compilarPorta(
   ferragens.push(novaFerragem(`cx_fer_puxador_frente_${id}`, 'Puxador', String(folhas), ferragensUsadas));
 }
 
-function pecasGavetas(id: string, grupo: string, r: RetanguloAfim, ref: Referencia, n: number): Peca[] {
-  const largura = subAfim(subAfim(r.x1, r.x0), afim(0, 0, 2 * FOLGA_GAVETA));
-  // Altura de cada gaveta: (espaço da área − (n + 1) folgas) / n. Em fórmula, para acompanhar A e L.
-  const espaco = subAfim(subAfim(r.z1, r.z0), afim(0, 0, (n + 1) * FOLGA_GAVETA));
+/** Gavetas da área `r`: `n` peças empilhadas, com `folga` entre elas e nas bordas (a borda já vem em `r`). */
+function pecasGavetas(id: string, grupo: string, r: RetanguloEfetivo, ref: Referencia, n: number, folga: number): Peca[] {
+  const largura = subAfim(r.x1, r.x0);
+  // Altura de cada gaveta: (altura útil − (n − 1) folgas) / n. Em fórmula, para acompanhar A e L.
+  const espaco = subAfim(subAfim(r.z1, r.z0), afim(0, 0, (n - 1) * folga));
   if (!positivo(largura, 'L', ref) || !positivo(espaco, 'A', ref)) return [];
   const altura = `(${texto(espaco, 'A')}) / ${n}`;
-  const passo = `(${entreParenteses(altura)} + ${FOLGA_GAVETA})`;
-  const primeira = addAfim(r.z0, afim(0, 0, FOLGA_GAVETA));
+  const passo = `(${entreParenteses(altura)} + ${folga})`;
+  const primeira = texto(r.z0, 'A');
   const pecas: Peca[] = [];
   for (let k = 1; k <= n; k++) {
-    const z = k === 1 ? texto(primeira, 'A') : `${texto(primeira, 'A')} + ${k - 1} * ${passo}`;
+    const z = k === 1 ? primeira : `${primeira} + ${k - 1} * ${passo}`;
     pecas.push(
       pecaDeFrente({
         id: `cx_frente_${id}_${k}`,
         nome: `Frente de gaveta ${k}`,
         papel: 'frente_gaveta',
         grupo,
-        x: texto(addAfim(r.x0, afim(0, 0, FOLGA_GAVETA)), 'L'),
+        x: texto(r.x0, 'L'),
         y: '-esp',
         z,
         w: texto(largura, 'L'),
@@ -237,8 +231,8 @@ function pecasGavetas(id: string, grupo: string, r: RetanguloAfim, ref: Referenc
 
 /**
  * Peças e ferragens de frente de `cx` (L, A, P e `esp` em mm). Sem `cx.frentes` devolve listas vazias. Cada frente usa a
- * grade da caixa e o retângulo da sua área, em fórmulas. `L`, `A` e `esp` também dão a referência para a ordem da grade
- * (ver `gradeAfimDaCaixaria`); área fora da grade ou sem espaço para a folga não gera peça nem ferragem.
+ * grade da caixa e o retângulo efetivo da sua área, em fórmulas. `L`, `A` e `esp` também dão a referência para a ordem da
+ * grade (ver `gradeAfimDaCaixaria`); área fora da grade ou sem espaço para a folga não gera peça nem ferragem.
  * `ferragensUsadas` evita ids repetidos com as demais ferragens `cx_fer_*` da caixaria.
  */
 export function compilarFrentesCompleto(
@@ -255,17 +249,18 @@ export function compilarFrentesCompleto(
   const registro = cx.frentes;
   if (!registro || registro.frentes.length === 0) return { pecas, ferragens };
   const ref: Referencia = { L, A, esp };
+  const folga = folgaDoRegistro(registro);
   const grade = gradeAfimDaCaixaria(cx, L, A, esp);
   const portas = registro.frentes.filter((f) => f.tipo === 'porta');
   for (const frente of registro.frentes) {
     if (frente.tipo === 'nenhuma') continue;
-    const r = retanguloDaArea(frente.area, grade);
+    const r = retanguloEfetivo(frente.area, grade, folga);
     if (!r) continue;
     const id = limparId(frente.id);
     if (frente.tipo === 'porta') {
       compilarPorta(frente, id, r, ref, portas, ferragensUsadas, pecas, ferragens);
     } else {
-      pecas.push(...pecasGavetas(id, frente.area.id, r, ref, frente.quantidade ?? GAVETAS_PADRAO));
+      pecas.push(...pecasGavetas(id, frente.area.id, r, ref, frente.quantidade ?? GAVETAS_PADRAO, folga));
     }
   }
   return { pecas, ferragens };

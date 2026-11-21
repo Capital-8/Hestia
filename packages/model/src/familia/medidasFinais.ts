@@ -1,4 +1,5 @@
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
+import { validarMedidaFrentes } from './frentesModulo.ts';
 import type { Familia } from './tipos.ts';
 
 /*
@@ -25,6 +26,8 @@ export function definirMedidaFinal(f: Familia, id: 'L' | 'A' | 'P', mm: number):
   }
   const p = ehMedida(id) ? f.parametros.find((x) => x.id === id) : undefined;
   if (p === undefined) return `parâmetro “${String(id)}” não existe`;
+  const recusa = validarMedidaFrentes(f, id, mm);
+  if (recusa !== null) return recusa;
   const base = FAIXA_BASE[id];
   p.padrao = mm;
   p.min = Math.min(p.min ?? base.min, mm);
