@@ -55,7 +55,7 @@ Montei um crate descartável **fora do repositório** (`/tmp/opencode/f15-oracle
 |---|---|
 | `settingsCanonical` do Rust × oráculo | **idêntico** |
 | `settingsHash` do Rust × oráculo | **idêntico** (`blake3:59aec544…18f7`) |
-| Re-encode tipado dos 5 fixtures reais (`settings.set` sintético incluído) | **idêntico** (deep-equal) |
+| Re-encode tipado dos 5 fixtures reais + `settings.set` sintético | **idêntico** (deep-equal) |
 | 16 `errorCases` do oráculo × códigos/fatal do Rust | **0 divergências** |
 | `canonical_number`: `1.0`, `1e21`, `1e-7`, `1e-6` | `1`, `1e+21`, `1e-7`, `0.000001`; igual ao `canonicalJson` TS |
 
