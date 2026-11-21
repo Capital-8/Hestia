@@ -219,7 +219,7 @@ indicado, não desta spec.
 | **C-R1** | O `FLUXO §5.2` define um `ProjectRender` com `quality{atmosphere,shadows,textures}`, `still{…}`, `materialOverrides` e `skybox` de topo, **sem** `shadows`, `ground` ou `output` no nível do projeto. É a “terceira forma” do N07. | `FLUXO.md` l. 419–447; `REVISAO-FINAL-F0.md` N07 (l. 152–158); `SCHEMAS §1.2` | **SCHEMAS vence.** `FLUXO §5.2` passa a mostrar só a composição da §2.1 (ou aponta para esta spec). Dono: F0.28/FLUXO. |
 | **C-R2** | `SCHEMAS §1.2` mapeia `output.dir`/`basename` para `Project.render.output`; `FLUXO §5.2` usa `still.folder`/`still.pattern`, e a UI usa macro `"<projeto>_<data>_<L>x<A>"`, que **não** é um `basename` válido (`SCHEMAS §2.3`: `[A-Za-z0-9._-]{1,120}`, sem extensão). | `SCHEMAS §1.2` l. 202 e `SCHEMAS §2.3` l. 322–323; `FLUXO.md` l. 440–441; `UI §7.11` | Manter `output.dir`/`basename` como **padrões efetivos**; macro é sessão/UI e expande no job. Se o dono quiser persistir a macro, acrescentar `output.basenamePattern` **opcional** ao SCHEMAS (aditivo, sem terceira forma). Ver `D-R-OUTPUT`. |
 | **C-R3** | `SCHEMAS §1.2` põe o HDRI em `atmosphere.sky.skybox` (com `file/rotation/brightness/sunFromBrightest`), mas **não tem `hash`**; `D-HDRI` exige “caminho relativo + hash”; `FLUXO §5.2` cria um `skybox{path,hash}` de topo. | `SCHEMAS §1.2` l. 204; `DECISOES-F0 D-HDRI`; `FLUXO.md` l. 445 e §5.5 | **SCHEMAS vence na localização.** Acrescentar `hash?: "blake3:…"` **dentro** de `atmosphere.sky.skybox` (aditivo) e remover o `skybox` de topo do FLUXO. Ver `D-R-HDRI-HASH`. |
-| **C-R4** | `FLUXO §5.6` diz que `schemaVersion` “só sobe quando a primeira escrita acontecer”. Isso não é implementável com um inteiro único gravado em todo save: o arquivo sempre leva a versão do programa. | `FLUXO.md` l. 522; `migrate.ts` l. 316–322 | Trocar por: “a versão sobe **uma vez**, quando a capacidade entra; o arquivo sempre grava a versão atual; o bloco fica ausente até a primeira escrita”. Ver `D-R-SCHEMA-BUMP`. |
+| **C-R4** | `FLUXO §5.6` diz que `schemaVersion` “só sobe quando a primeira escrita acontecer”. Isso não é implementável com um inteiro único gravado em todo save: o arquivo sempre leva a versão do programa. | `FLUXO.md` l. 522; `migrate.ts` l. 316–322 | Trocar por: “se houver bump, ele sobe **uma vez**, quando a capacidade entra; o arquivo sempre grava a versão atual; o bloco fica ausente até a primeira escrita; se não houver bump, o campo é aditivo e o arquivo continua na versão atual”. Ver `D-R-SCHEMA-BUMP`. |
 | **C-R5** | `CONTRATO §3.10` define override com `color/gloss/opacity/textureMapping` (+ `params` experimental); `packages/model/src/pluginData.ts` tem `ViewMaterialOverrideData` com `color/opacity/gloss/params`, **sem** `textureMapping`. | `CONTRATO-CENA.md` l. 444–462; `pluginData.ts` l. 10–16 | `Project.render.materialOverrides` usa a forma do `CONTRATO §3.10` (v1: quatro campos; sem `params`). Overrides de plugin continuam em `Project.plugins.viewOverrides`. Ver `D-R-OVERRIDE`. |
 | **C-R6** | O exportador IFC grava `SettingsJSON`, tipos, materiais, níveis, defaults, vistas, pranchas, grades, gráficos e `view3d`, mas **não** `render`: um round-trip IFC perde o bloco. | `packages/io/src/ifc/ifcHestia.ts` l. 149–175; `ifcImport/hestia.ts` l. 26–41 e 199–215 | Acrescentar `RenderJSON` opcional ao `Pset_Hestia_Project` (subconjunto portátil, sem `output.dir`) e lê-lo no import. Ver `D-R-IFC`. |
 | **C-R7** | O seed de `trueNorthOffset` a partir de `localizacao.norteVerdadeiro` não tem convenção de sinal documentada: `localizacao` usa **radianos, horário a partir de +y**; `SCHEMAS` usa **graus** sem dizer o sentido. | `localizacao.ts` l. 10–11 e 28–39; `SCHEMAS §1.1` l. 112 | Definir `trueNorthOffset = graus(norteVerdadeiro)` **com o mesmo sentido** (horário a partir de +y), documentado no SCHEMAS; não somar 180°. Ver `D-R-SEED`. |
@@ -332,7 +332,7 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 1. Acrescentar `N: (raw) => …` em `migrations` (`migrate.ts`), com comentário do que entrou e por quê.
 2. A migração **não reescreve dados que não precisam mudar**. Para um bloco novo opcional, devolver `{ ...raw }`.
 3. Atualizar `SCHEMA_VERSION`, o cabeçalho de versões em `types.ts` e as asserções de versão nos testes
-   (`esquema.test.ts`, `esquema30.test.ts` e o novo `esquema31.test.ts`).
+   (`esquema.test.ts`, `esquema30.test.ts` e, se o bump for aprovado, o novo `esquema31.test.ts`).
 4. `migrateProject` continua recusando `v > SCHEMA_VERSION` com `SchemaError` (“mais novo que este programa”).
 5. A cadeia é **cumulativa**: um arquivo v1 chega a vN passando por todas as migrações; nenhuma migração pode
    depender de a anterior ter rodado “recentemente”.
@@ -361,9 +361,9 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 | `schemaVersion = 30`, com `render: 1` (sem bump) | Abre; bloco lido e completado; round-trip preserva. Um leitor v30 antigo também preserva o campo desconhecido no `spread`, mas **não o interpreta** |
 | `schemaVersion = 31`, com `render: 1` (se o bump for aprovado) | Abre; bloco lido e completado; round-trip preserva |
 | `schemaVersion = 31`, sem `render` | Abre; sem bloco; semeadura em memória |
-| `schemaVersion > 31` | `SchemaError`: “Arquivo de versão X é mais novo que este programa (31)” |
+| `schemaVersion > SCHEMA_VERSION` | `SchemaError`: “Arquivo de versão X é mais novo que este programa (30 ou 31, conforme o gate)” |
 | `schemaVersion` era 30 e o programa é 31, com `render: 1` | Abre; bloco lido; round-trip preserva (o bump não reescreve o bloco) |
-| `schemaVersion ≤ 31`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, captura bloqueada com aviso |
+| `schemaVersion ≤ SCHEMA_VERSION`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, captura bloqueada com aviso |
 
 O round-trip de um arquivo antigo **não deve** introduzir `render`. O round-trip de um arquivo novo **deve** preservar
 o bloco sem perda (igualdade profunda de valores; a ordem das chaves não é exigida).
@@ -548,8 +548,9 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 | **T-R1** | Round-trip completo | `project.render.full.json` → `serializeProject` → `migrateProject` | igualdade profunda; `schemaVersion` final; nenhum campo perdido | F1 |
 | **T-R2** | Desconhecido preservado | campos futuros no topo, na atmosfera e no override | round-trip devolve os três; projeção os ignora | F1 |
 | **T-R3** | Ausência não escreve | projeto v30 sem `render`; abrir view, navegar, capturar (mock) | `render` continua `undefined`; `serializeProject` não contém `"render"` | F1 |
-| **T-R4** | Migração v30 → v31 | `project.render.legacy-v30.json` | `schemaVersion = 31`; `render` ausente; resto idêntico; idempotente | F1 |
-| **T-R5** | Versão futura | `schemaVersion = 32` | `SchemaError` com mensagem de programa antigo | F1 |
+| **T-R4** | Sem bump (recomendado) | `project.render.legacy-v30.json` → `migrateProject` | continua `schemaVersion = 30`; `render` ausente; resto idêntico; idempotente | F1 |
+| **T-R4b** | Bump v30 → v31 (se aprovado) | `project.render.legacy-v30.json` | `schemaVersion = 31`; `render` ausente; resto idêntico; idempotente | F1 |
+| **T-R5** | Versão futura | `schemaVersion = 99` | `SchemaError` com mensagem de programa antigo | F1 |
 | **T-R6** | `render.version` futura | `render.version = 2` | abre; bloco cru preservado; `renderOf` não interpreta; aviso `render-version-newer` | F1 |
 | **T-R7** | Defaults | projeto sem `render` com data/fuso fixos no teste | settings efetivo = `settings.default.json` (campos de host controlados); `trueNorthOffset` derivado como C-R7 | F1 |
 | **T-R8** | Leitura parcial | `project.render.partial.json` | completa com defaults por bloco; não grava até comando | F1 |
@@ -567,7 +568,8 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 
 ### 7.3 Comandos e portões
 
-- Modelo: `npx vitest run packages/model/src/renderSettings.test.ts packages/model/src/esquema31.test.ts`.
+- Modelo: `npx vitest run packages/model/src/renderSettings.test.ts packages/model/src/esquema.test.ts`.
+- Se o bump for aprovado: `npx vitest run packages/model/src/esquema30.test.ts packages/model/src/esquema31.test.ts`.
 - IO: `npx vitest run packages/io/src/ifc/ifcRender.test.ts` (nome proposto).
 - F1: `npm run typecheck`, `npm run lint`, `npx vitest run`; Rust: `cargo test -p render-protocol` (paridade).
 - O teste **T-R3** é o portão contra “abrir a view suja o projeto”; o **T-R14/T-R15** são o portão contra uma
@@ -584,7 +586,7 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 | `packages/model/src/types.ts` | declarar `Project.render?: ProjectRender` e reexportar os tipos; **não** mudar os tipos existentes | ARQ | F1 |
 | `packages/model/src/renderSettings.ts` (novo) | `ProjectRender`, `RenderOutputDefaults`, `RenderMaterialOverride`, `DEFAULT_RENDER_*`, `renderOf(p)`, `renderSettingsOf(p, session)`, `renderIssues(render, p)`, `seedRender(p, host)` | ARQ/RENDER | F1 |
 | `packages/model/src/renderCommands.ts` (novo) + `commands.ts` | união `setRender`/`resetRender`; `applyRender`/`resetRender` no padrão de `graphicsCommands.ts`; etiquetas de histórico | ARQ/UI | F1 |
-| `packages/model/src/migrate.ts` + `types.ts` | `SCHEMA_VERSION = 31`; `migrations[30] = (raw) => ({ ...raw })`; comentário da versão; nenhum dado reescrito | ARQ | F1 |
+| `packages/model/src/migrate.ts` + `types.ts` | **Sem mudança obrigatória.** Se `D-R-SCHEMA-BUMP` aprovar o bump: `SCHEMA_VERSION = 31`; `migrations[30] = (raw) => ({ ...raw })`; comentário da versão; nenhum dado reescrito | ARQ | F1 |
 | `packages/model/src/defaults.ts` | **não** semear `render` em `createEmptyProject`; projeto novo nasce sem bloco | ARQ | F1 |
 | `packages/model/src/validate.ts` | chamar `renderIssues` e devolver os códigos `render-*` | ARQ | F1 |
 | `packages/model/src/index.ts` | reexportar tipos/funções | ARQ | F1 |
@@ -602,7 +604,7 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 ### 8.2 Critérios de aceite da F1 para `Project.render`
 
 1. `Project.render` é opcional no tipo e ausente em `createEmptyProject`.
-2. Arquivo v30 sem render migra para v31 sem criar o bloco e sem alterar qualquer outro dado.
+2. Arquivo v30 sem render continua v30 (ou vira v31, se o bump for aprovado) sem criar o bloco e sem alterar qualquer outro dado.
 3. Arquivo com render completo faz round-trip profundo, inclusive campos desconhecidos nos três níveis.
 4. Abrir a view, navegar e capturar **não** grava `render`; a primeira alteração real grava o objeto completo.
 5. Um slider = um comando = um passo de desfazer; patch inválido não altera o projeto.
@@ -622,7 +624,7 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 | ID | Tema | Opções | Recomendação | Dono | Bloqueia? |
 |---|---|---|---|---|---|
 | **D-R-BLOCO** | Adotar `Project.render` | **A:** bloco opcional composto por `SCHEMAS §1.2` (atmosfera, qualidade de projeto, sombras, terreno, output, overrides) · **B:** settings só de sessão (contradiz a decisão 2 do PLANO) · **C:** bloco com a terceira forma do FLUXO §5.2 | **A** | DONO/ARQ | **Sim, v1** |
-| **D-R-SCHEMA-BUMP** | Subir `SCHEMA_VERSION` ao introduzir render | **A:** 30 → 31 com migração vazia (programa antigo recusa; não apaga settings) · **B:** manter 30 (aditivo; programa antigo abre e descarta render ao salvar) | **A**, com a regra da §4.2 | DONO/ARQ | **Sim, v1** |
+| **D-R-SCHEMA-BUMP** | Subir `SCHEMA_VERSION` ao introduzir render | **A:** manter 30 (aditivo; o `migrateProject`/`serializeProject` atuais preservam o campo desconhecido; leitor antigo abre e não interpreta) · **B:** 30 → 31 com migração vazia (leitor antigo recusa; sem perda silenciosa) | **A**, pela regra da §4.2 e pela convenção de `docs/handoff/regras-gerais.md`; **B** só se o gate exigir recusa explícita de arquivos com render | DONO/ARQ | **Sim, v1** |
 | **D-R-OUTPUT** | O que `Project.render.output` guarda | **A:** `width/height/formats/samples/alpha` + `dir`/`basename` efetivos como padrão; macro de nome é sessão · **B:** acrescentar `output.basenamePattern` opcional ao SCHEMAS e persistir a macro · **C:** só `width/height/formats/samples/alpha` (SCHEMAS §1.2 ajustado) | **B** para cumprir “a última escolha vira padrão” com o campo de nome da UI; **A** é o fallback se o gate congelar o SCHEMAS | ARQ/UI | Sim (forma) |
 | **D-R-HDRI-HASH** | Onde fica o `hash` do HDRI | **A:** `atmosphere.sky.skybox.hash?` (aditivo, mesma árvore) · **B:** `skybox{path,hash}` de topo (terceira forma) · **C:** sem hash | **A** | ARQ/UI | Sim (D-HDRI) |
 | **D-R-OVERRIDE** | Forma do override persistido | **A:** `CONTRATO §3.10` (color, gloss, opacity, textureMapping; `params` fica fora da v1) · **B:** `ViewMaterialOverrideData` do pluginData (sem textureMapping) · **C:** dois tipos | **A**; overrides de plugin continuam em `Project.plugins.viewOverrides` | ARQ/RENDER | Sim |
@@ -635,9 +637,10 @@ Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo sã
 
 - **D-R-BLOCO** é o fecho de **F26-L1**; sem ele a F1 não tem onde persistir e a decisão “presets no projeto” não se
   cumpre.
-- **D-R-SCHEMA-BUMP** conflita de propósito com a regra geral de `docs/handoff/regras-gerais.md`; o dono precisa
-  escolher entre “não mexer na versão” e “não deixar uma versão antiga apagar settings”. A recomendação é a segunda,
-  como já se fez nas versões 24–26 e 29–30.
+- **D-R-SCHEMA-BUMP** segue a regra da §4.2: sem bump, o `spread` de `migrateProject` preserva `render` e um leitor
+  antigo apenas não o interpreta. O bump 30 → 31 só se justifica se o gate quiser **recusa explícita** de arquivos
+  com render (por exemplo, para não abrir uma cena ignorando a config salva). Se o dono escolher o bump, a migração é
+  vazia e o teste `esquema31.test.ts` prova que nada além da versão mudou.
 - **D-R-OUTPUT** e **D-R-HDRI-HASH** são os dois únicos pontos em que a recomendação pode exigir um ajuste **aditivo**
   no `SCHEMAS §1.2`. Se o gate preferir congelar o SCHEMAS como está, valem os fallbacks: `basename` literal e macro
   só de sessão (`D-R-OUTPUT`, opção A) e hash derivado/ausente (`D-R-HDRI-HASH`, opção C) — nunca uma terceira forma.
