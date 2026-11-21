@@ -88,7 +88,7 @@ ligada sem teste é o mesmo que uma feature quebrada.
 | **Snapshot** | O campo existe **e tem efeito** no fio: `CONTRATO-CENA.md` **e** `packages/plugin-api/src/scene.ts` | `CONTRATO-CENA` §3/§6; `scene.ts` |
 | **Renderer** | O passe/caminho existe e produz imagem | `crates/render` (planejado), `crates/hestia-renderer` |
 | **Teste** | Há teste automatizado do comportamento (não só do tipo) | `tests/render/**`; teste unitário no crate |
-| **Flag** | Token canônico anunciado em `hello.render.features` (ou bloco equivalente) | §3 deste documento |
+| **Flag** | Token canônico anunciado pelo backend (bloco de capacidades ou equivalente) | §3 deste documento |
 | **Fase** | Primeira fase em que a linha pode ficar `completo` | `PLANO-EXECUCAO.md` §Fases |
 | **Dono** | Quem fecha a linha | `DECISOES-F0.md` legenda |
 | **Estado** | `completo` ou `renderer-only` (derivado; nunca editado à mão) | §1.1 |

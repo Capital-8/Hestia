@@ -49,7 +49,7 @@ Cada seta tem símbolo correspondente nas seções seguintes. A **ordem** é ded
 | Etapa | Evidência | Confiança |
 |---|---|---|
 | A cena do CAD entrega **caminho de arquivo por slot**; o renderer não varre o disco atrás de texturas. O loader recebe o caminho e devolve a textura ou o *error texture*. | `TextureLoader::GetFullPathOrErrorTexture`, `getTextureFromFile` — `renderer.strings.txt:73127-73128` | **[C]** |
-| Textura inexistente é erro **logado e substituído**, não fatal: "Texture loading - does not exist: " e fallback `Enscape/Standard/invalidTexture.png` (`:73391`) | `renderer.strings.txt:73122`, `:73391` | **[C]** |
+| Textura inexistente é erro **logado e substituído**, não fatal: "Texture loading - does not exist: " (`:73125`); o fallback é a textura de erro do gerenciador (`TextureDataManager::ErrorTexture`, `:64292`) e o material de erro `Enscape/Standard/invalidMaterial.png` (`:64317`) | `renderer.strings.txt:73125`, `:64292`, `:64317` | **[C]** |
 | Dedup em memória por textura já carregada: `findTextureIfLoaded` antes de `loadTextureIntoLoader` | `renderer.strings.txt:64288-64289` | **[C]** |
 | Recarga quando a textura existe **sem mipmaps** e o pedido exige mipmaps: "' already loaded but without mipmaps, reloading with mipmaps." | `renderer.strings.txt:64290` | **[C]** |
 | Textura de erro própria do `TextureDataManager` (`ErrorTexture`) | `renderer.strings.txt:64292` | **[C]** |
@@ -86,7 +86,7 @@ O KTX2 não é "carregado como está": o renderer inicializa o transcoder BasisU
 | Fato | Evidência |
 |---|---|
 | Política de compressão de textura de material é um **setting**: `m_compressAlbedo` — "0 - no compression, 1 - RGB-DXT1 compression, 2 - BC7" | `renderer.strings.txt:74040-74041` |
-| BC7 pode não existir no dispositivo: "Texture compression BC7 not available" | `renderer.strings.txt:64286` |
+| BC7 pode não existir no dispositivo: "Texture compression BC7 not available" | `renderer.strings.txt:64287` |
 | A compressão real é `detail::compressTextureData`; formato não suportado → "Compression not implemented for format: {}" | `renderer.strings.txt:73131`, `:73133` |
 | O loader **decide formato e resolução** antes do upload (`getRequestedTexturesFormatResolution`) e avisa quando não há formato comprimido compatível | `renderer.strings.txt:70426`, `:70402` |
 | Se o cache não tem a versão comprimida, cai para a fonte: "[TextureCache] … could not be loaded (…), falling back to source …" | `renderer.strings.txt:70400` |

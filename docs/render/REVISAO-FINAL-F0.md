@@ -42,9 +42,10 @@ base nesses três arquivos aprovaria documentos que ainda ensinam a forma errada
 ~1 dia** (10 correções abaixo, todas de propagação/atestação). Sem ela, a F1 codificaria o request do `BENCHMARK`,
 o `Project.render` do `FLUXO` e o painel do `UI` — três formas que o `SCHEMAS` já substituiu.
 
-**Resumo dos números:** 26 itens — 9 fechados, 1 fechado com ratificação pendente, 13 parciais, 3 abertos.
-Além disso: 12 contradições novas, 3 caminhos exigidos e ausentes, 4 decisões de F1 sem critério numérico e
-1 tarefa (F0.24) sem dono no registro de decisões.
+**Resumo dos números:** 26 itens — 8 fechados, 1 fechado com ratificação pendente, 14 parciais, 3 abertos.
+Além disso: 13 contradições novas, 3 caminhos exigidos e ausentes, 3 decisões de F1 sem critério numérico
+(`D-WEB-BUDGETS`, `D-TEXTURA-WEB`, `D-SHM-IPC`), 3 decisões de UI sem critério e 1 tarefa (F0.24) sem dono no
+registro de decisões.
 
 ---
 
@@ -89,7 +90,7 @@ contradiz) · **ABERTO** (a correção não chegou ao documento que a executa).
 Nenhuma delas existia na F0.19; todas nascem da F0.22/F0.23 ter criado uma fonte nova sem atualizar (ou sem
 reconciliar) os documentos antigos.
 
-### N01 — A atestação de governança é falsa em 10 itens (crítico para o gate)
+### N01 — A atestação de governança é falsa em 12 itens (crítico para o gate)
 
 `TRACEABILITY.md §1` (l. 16–41) e `CHECKLIST-IMPLEMENTACAO.md §1` (l. 15–27) marcam como fechados itens cujo
 documento citado não foi alterado:
@@ -191,7 +192,7 @@ O aviso é conhecido e legítimo (overlay legado a ser substituído na F1), mas 
 
 ### N12 — Os orçamentos por passe somam mais que o total
 
-`schema/budgets.json → passesMs1080p`: 2,0 + 1,5 + 2,5 + 3,0 + 6,0 + 1,0 + 1,0 = **17,0 ms**, contra
+`schemas/budgets.json → passesMs1080p`: 2,0 + 1,5 + 2,5 + 3,0 + 6,0 + 1,0 + 1,0 = **17,0 ms**, contra
 `totalPreview: 16,7`. O mesmo erro está em `BENCHMARK §5.4` (l. 341–350). Nenhum teste pega isso; o check valida
 estrutura, não aritmética.
 
