@@ -26,12 +26,14 @@ Legenda: **[F0]** gate F0 · **[F1]** … · **[P]** paridade (Windows, pós-F4)
 | 10 | Determinismo do still | `SCHEMAS §4` | 3× → 1 hash | T-V1-011, T-V1-012, T-V1-013 | ✅ F0.22 (teste na F4) |
 | 11 | Backlog de decisões consolidado | `DECISOES-F0.md` | nenhuma decisão de gate sem dono | — (revisão do backlog) | ✅ F0.22 |
 | 12 | Governança criada | `TRACEABILITY/DESVIOS/CHECKLIST` | links válidos | — (links/IDs; L-11) | ✅ F0.22 |
-| 13 | `budgets.json` como fonte única | `schemas/budgets.json` | BENCHMARK §5.1/§5.4 com os mesmos números | T-V1-048 (consumo); reconciliação — | ⏳ F0.28/F0.23 (reconciliar `uiCompositionSubmit`) |
+| 13 | `budgets.json` como fonte única | `schemas/budgets.json` | BENCHMARK §5.1/§5.4 com os mesmos números | T-V1-048 (consumo); reconciliação — | ✅ F0.23 (R1 reconciliado: `uiCompositionSubmit` = 0,7 em `budgets.json`, `tests/render` e `BENCHMARK §5.4`; soma 16,7 fecha) |
 | 14 | Schemas de `case.json` + fixtures | `schemas/case.schema.json`; `fixtures/` | exemplo válido | T-V1-006 · G-03 | ✅ F0.22 |
-| 15 | Script de CI de contratos | `CHECKLIST §4`; `CI.md` | roda schemas + fixtures | — (L-11; F0.23) | ⏳ **F0.23 (entregue parcial: script + fixtures; falta `CI.md`/npm)** |
+| 15 | Script de CI de contratos | `CHECKLIST §4`; `CI.md` | roda schemas + fixtures | — (L-11; F0.23) | ✅ **F0.23 (entregue; confirmado na F0.43): `CI.md` + entrada npm `check:render-contracts` existem; `node scripts/check-render-contracts.mjs --strict` → APROVADO (exit 0, 0 erro, 1 aviso isento, 6 pendentes, 7 ok, 8/8 fixtures válidos); ressalva: `cargo fmt`/`clippy` reprovam — dívida pré-existente, `CI.md §1.1`** |
 | 16 | Aprovação formal do dono | `DECISOES-F0 §5` | registro no gate | — (registro no gate) | ⏳ gate F0 |
 
-> O gate F0 **não fecha** com os itens 7, 15 e 16 pendentes. O item 15 é a F0.23; o 7 e o 16 são do dono.
+> O gate F0 **não fecha** sem os itens 7 e 16, que são do dono. O item 15 foi entregue pela F0.23
+> (`CI.md` + entrada npm; `--strict` APROVADO, exit 0) — confirmado na F0.43; resta a ressalva de
+> `cargo fmt`/`clippy` registrada em `CI.md §1.1` para o dono ratificar no gate.
 
 ---
 
