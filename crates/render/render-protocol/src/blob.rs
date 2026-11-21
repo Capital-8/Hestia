@@ -17,12 +17,12 @@
 //!
 //! Nada aqui conhece GPU, textura ou caminho: só bytes, contadores e BLAKE3 do resultado.
 
-use std::fmt::Write as _;
-
 use serde::{Deserialize, Serialize};
 
 use crate::errors::ProtocolError;
 use crate::limits::{ProtocolLimits, MAX_BINARY_FRAME_BYTES};
+// O hash é do `render-core` (`ARQUITETURA-RUST §2.4` regra 2): o protocolo só reexporta.
+pub use render_core::blake3_hex;
 
 /// Tamanho fixo do cabeçalho.
 // spec: PROTOCOLO §1.4 — cabeçalho de 32 bytes.
@@ -388,16 +388,6 @@ impl BlobReassembler {
     pub fn into_bytes(self) -> Vec<u8> {
         self.buffer
     }
-}
-
-/// BLAKE3 em hexadecimal minúsculo (64 caracteres).
-pub fn blake3_hex(bytes: &[u8]) -> String {
-    let hash = blake3::hash(bytes);
-    let mut out = String::with_capacity(64);
-    for byte in hash.as_bytes() {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
 }
 
 #[cfg(test)]

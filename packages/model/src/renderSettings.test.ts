@@ -4,6 +4,7 @@ import {
   DEFAULT_PROJECT_RENDER_QUALITY,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SESSION_QUALITY,
+  RENDER_WEB_LIMITS,
   SCHEMA_VERSION,
   canonicalJson,
   createEmptyProject,
@@ -34,6 +35,66 @@ const canonicalSettingsFixture = (): RenderSettings => {
   const { $schema: _schema, ...settings } = raw;
   return settings as unknown as RenderSettings;
 };
+
+/** Nó mínimo do JSON Schema draft 2020-12 usado pelo `render-settings.schema.json`. */
+interface SchemaNode {
+  $ref?: string;
+  type?: string | string[];
+  const?: unknown;
+  enum?: unknown[];
+  required?: string[];
+  properties?: Record<string, SchemaNode>;
+  items?: SchemaNode;
+  uniqueItems?: boolean;
+  minimum?: number;
+  maximum?: number;
+  pattern?: string;
+  additionalProperties?: boolean | SchemaNode;
+  $defs?: Record<string, SchemaNode>;
+}
+
+const settingsSchema = readRepo('docs/render/schemas/render-settings.schema.json') as SchemaNode;
+
+/**
+ * Validador mínimo (type/enum/const/required/faixas/pattern/items/$ref) para o teste provar o settings
+ * projetado contra o schema versionado, sem dependência nova. O gate `check-render-contracts --strict`
+ * faz a mesma validação nas fixtures.
+ */
+function schemaErrors(value: unknown, schema: SchemaNode = settingsSchema, root: SchemaNode = settingsSchema, at = '$'): string[] {
+  if (schema.$ref) {
+    const name = schema.$ref.replace('#/$defs/', '');
+    const target = root.$defs?.[name];
+    return target ? schemaErrors(value, target, root, at) : [`${at}: $ref não resolve (${schema.$ref})`];
+  }
+  const errors: string[] = [];
+  if (schema.const !== undefined && JSON.stringify(value) !== JSON.stringify(schema.const)) errors.push(`${at}: fora de const`);
+  if (schema.enum && !schema.enum.some((option) => JSON.stringify(option) === JSON.stringify(value))) errors.push(`${at}: fora do enum`);
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actual = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value === 'number' && Number.isInteger(value) ? 'integer' : typeof value;
+    if (!types.some((type) => type === actual || (type === 'number' && actual === 'integer'))) return [...errors, `${at}: tipo ${types.join('|')} esperado, achou ${actual}`];
+  }
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) errors.push(`${at}: abaixo do mínimo`);
+    if (schema.maximum !== undefined && value > schema.maximum) errors.push(`${at}: acima do máximo`);
+  }
+  if (typeof value === 'string' && schema.pattern && !new RegExp(schema.pattern).test(value)) errors.push(`${at}: não casa com o pattern`);
+  if (Array.isArray(value)) {
+    if (schema.uniqueItems && new Set(value.map((item) => JSON.stringify(item))).size !== value.length) errors.push(`${at}: itens repetidos`);
+    if (schema.items) value.forEach((item, index) => errors.push(...schemaErrors(item, schema.items, root, `${at}[${index}]`)));
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const object = value as Record<string, unknown>;
+    for (const key of schema.required ?? []) if (!(key in object)) errors.push(`${at}.${key}: obrigatório`);
+    for (const [key, sub] of Object.entries(schema.properties ?? {})) {
+      if (key in object) errors.push(...schemaErrors(object[key], sub, root, `${at}.${key}`));
+    }
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(object)) if (!(key in (schema.properties ?? {}))) errors.push(`${at}.${key}: propriedade extra`);
+    }
+  }
+  return errors;
+}
 
 describe('Project.render — presença, defaults e semeadura (T-V1-053/T-V1-055/T-R7/T-R8)', () => {
   it('projeto novo nasce sem render e a semeadura é só em memória', () => {
@@ -118,7 +179,7 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(paths.some((m) => m.includes('render.output.samples'))).toBe(true);
 
     const r = renderOf(p, HOST);
-    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 → 1920; 1 sample → 64.
+    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 é preservado (aviso render-output-limit); 1 sample → 64.
     expect(r.atmosphere.timeOfDay).toBe(14);
     expect(r.atmosphere.latitude).toBe(0);
     expect(r.atmosphere.longitude).toBe(0);
@@ -133,7 +194,8 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(r.shadows.sharpness).toBe(0.5);
     expect(r.ground.mode).toBe('project');
     expect(r.ground.color).toBe('#9d9c96');
-    expect(r.output.width).toBe(1920);
+    expect(r.output.width).toBe(9000);
+    expect(codes).toContain('render-output-limit');
     // `jpg` não é formato da v1: é descartado com aviso; o `png` válido permanece.
     expect(r.output.formats).toEqual(['png']);
     expect(r.output.samples).toBe(64);
@@ -174,19 +236,95 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(futuro.render).toEqual({ ...render, version: 2 });
   });
 
-  it('output vazio ou acima de 64 MP volta ao default (sem clamp)', () => {
+  it('output acima do limite do host é preservado com aviso, sem clamp (T-R18)', () => {
     const p = createEmptyProject();
     (p as unknown as Record<string, unknown>).render = { version: 1, output: { formats: [], width: 8192, height: 8192 } };
     const r = renderOf(p);
     expect(r.output.formats).toEqual(['png', 'exr']);
-    expect(r.output.width).toBe(1920);
-    expect(r.output.height).toBe(1080);
-    const codes = renderIssues(p).filter((i) => i.code === 'render-field-invalid').map((i) => i.message);
-    expect(codes.some((m) => m.includes('render.output.formats'))).toBe(true);
-    expect(codes.some((m) => m.includes('render.output.width'))).toBe(true);
+    expect(r.output.width).toBe(8192);
+    expect(r.output.height).toBe(8192);
+    const issues = renderIssues(p);
+    const paths = issues.filter((i) => i.code === 'render-field-invalid').map((i) => i.message);
+    expect(paths.some((m) => m.includes('render.output.formats'))).toBe(true);
+    expect(issues.some((i) => i.code === 'render-output-limit')).toBe(true);
+
+    // 7680×4320 preserva no host web (4096/lado, 32 MP) e o job recusaria: só aviso, zero clamp.
+    (p as unknown as Record<string, unknown>).render = { version: 1, output: { width: 7680, height: 4320, formats: ['png'] } };
+    const hostWeb = { ...HOST, limits: RENDER_WEB_LIMITS };
+    expect(renderOf(p, hostWeb).output).toMatchObject({ width: 7680, height: 4320 });
+    expect(renderIssues(p, hostWeb).some((i) => i.code === 'render-output-limit')).toBe(true);
+
+    // 9000 no desktop também preserva (o schema/job recusa; o arquivo não perde o valor).
+    (p as unknown as Record<string, unknown>).render = { version: 1, output: { width: 9000, height: 640, formats: ['png'] } };
+    expect(renderOf(p).output.width).toBe(9000);
+    expect(renderIssues(p).some((i) => i.code === 'render-output-limit')).toBe(true);
+
+    // Formato conhecido que o host não aceita: mantém e avisa `render-output-unsupported`.
+    (p as unknown as Record<string, unknown>).render = { version: 1, output: { formats: ['exr'] } };
+    expect(renderIssues(p, { ...HOST, limits: RENDER_WEB_LIMITS }).some((i) => i.code === 'render-output-unsupported')).toBe(true);
+    expect(renderOf(p, { ...HOST, limits: RENDER_WEB_LIMITS }).output.formats).toEqual(['exr']);
   });
 
-  it('terreno ausente e override órfão avisam sem apagar (T-R11/T-R12)', () => {    const p = createEmptyProject();
+  it('B2: capture/denoise do arquivo abrem com aviso e nunca chegam ao fio', () => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = {
+      version: 1,
+      quality: { atmosphere: 'capture', shadows: 'capture', textures: 'auto', capture: 'capture', denoise: true },
+      shadows: { quality: 'capture' },
+    };
+    const issues = renderIssues(p, HOST);
+    const invalid = issues.filter((i) => i.code === 'render-field-invalid').map((i) => i.message);
+    expect(invalid.some((m) => m.includes('render.quality.atmosphere'))).toBe(true);
+    expect(invalid.some((m) => m.includes('render.quality.shadows'))).toBe(true);
+    expect(invalid.some((m) => m.includes('render.quality.denoise'))).toBe(true);
+    expect(invalid.some((m) => m.includes('render.shadows.quality'))).toBe(true);
+
+    const r = renderOf(p, HOST);
+    expect(r.quality).toMatchObject({ atmosphere: 'high', shadows: 'high', capture: 'capture', denoise: false });
+    expect(r.shadows.quality).toBe('high');
+
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality).toMatchObject({ atmosphere: 'high', shadows: 'high', capture: 'capture', denoise: false });
+    expect(settings.shadows.quality).toBe('high');
+    // O settings projetado valida contra o schema versionado.
+    expect(schemaErrors(settings)).toEqual([]);
+    // Prova de dente: a fixture com o que a projeção antiga emitia é recusada de forma observável.
+    expect(schemaErrors(fixture('invalid/render-settings.invalid-quality.json')).length).toBeGreaterThan(0);
+  });
+
+  it('A1: bloco sem atmosphere semeia data/fuso/norte do host (SPEC §3.2/D-R-SEED)', () => {
+    const p = createEmptyProject();
+    p.localizacao = { origemE: 0, origemN: 0, cotaZero: 0, norteVerdadeiro: Math.PI / 2 };
+    for (const render of [{ version: 1, output: { width: 2560 } }, { version: 1, quality: { atmosphere: 'ultra' } }]) {
+      (p as unknown as Record<string, unknown>).render = render;
+      expect(renderIssues(p, HOST).filter((i) => i.code === 'render-field-invalid')).toEqual([]);
+      const r = renderOf(p, HOST);
+      expect(r.atmosphere.date).toBe('2026-03-21');
+      expect(r.atmosphere.timeZone).toBe(-3);
+      expect(r.atmosphere.trueNorthOffset).toBe(90);
+    }
+  });
+
+  it('M1: skybox.file exige caminho relativo com extensão .hdr/.exr', () => {
+    const p = createEmptyProject();
+    const fileIssues = (): string[] =>
+      renderIssues(p, HOST)
+        .filter((i) => i.code === 'render-field-invalid')
+        .map((i) => i.message);
+    for (const file of ['hdri/praca.hdr', 'hdri/noite.EXR']) {
+      (p as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { sky: { skybox: { file } } } };
+      expect(renderOf(p, HOST).atmosphere.sky.skybox.file).toBe(file);
+      expect(fileIssues().some((m) => m.includes('render.atmosphere.sky.skybox.file'))).toBe(false);
+    }
+    for (const file of ['/home/u/x.hdr', 'C:\\x.hdr', '../x.hdr', 'hdri/x.png', 'ceu.ktx2', '']) {
+      (p as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { sky: { skybox: { file } } } };
+      expect(renderOf(p, HOST).atmosphere.sky.skybox.file).toBe(null);
+      expect(fileIssues().some((m) => m.includes('render.atmosphere.sky.skybox.file'))).toBe(true);
+    }
+  });
+
+  it('terreno ausente e override órfão avisam sem apagar (T-R11/T-R12)', () => {
+    const p = createEmptyProject();
     p.materials = {};
     (p as unknown as Record<string, unknown>).render = {
       version: 1,
@@ -244,7 +382,9 @@ describe('Project.render — projeção estrita e hash canônico (T-V1-057/T-R14
   it('hash do settings default é o vetor canônico fixo (paridade Rust fecha na F1.5)', () => {
     const p = createEmptyProject();
     const settings = renderSettingsOf(p, {}, { date: '2026-03-21', timeZone: -3, latitude: -23.55, longitude: -46.63 });
-    // Valor fixo: qualquer mudança de forma/canonização muda o hash e reprova. O mesmo vetor vai ao lado Rust.
+    // Valor fixo: qualquer mudança de forma/canonização muda o hash e reprova.
+    // F1.16 entrega só o lado TS, mais a prova de dente da fixture inválida (ver check-render-contracts);
+    // a paridade TS↔Rust com vetor canônico compartilhado (JSON + hash) fica registrada para a F1.5.
     expect(renderSettingsHash(settings)).toBe('blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7');
   });
 

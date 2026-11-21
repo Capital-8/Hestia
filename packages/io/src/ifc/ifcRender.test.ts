@@ -27,6 +27,29 @@ describe('IFC — RenderJSON portátil no Pset_Hestia_Project (T-V1-057/T-R16)',
     expect(text).toContain('casa_20261121_3840x2160');
   });
 
+  it('sanitiza caminhos absolutos no subconjunto portátil: basename, basenamePattern e skybox.file (M2)', () => {
+    const p = fullProject();
+    p.render!.output.basename = '/etc/passwd';
+    p.render!.output.basenamePattern = 'C:\\Users\\u\\<projeto>_<data>';
+    p.render!.atmosphere.sky.skybox.file = '/etc/segredo.hdr';
+    const portable = portableRenderOf(p.render!);
+    expect(portable.output.basename).toBeUndefined();
+    expect(portable.output.basenamePattern).toBeUndefined();
+    expect(portable.output.dir).toBeUndefined();
+    expect(portable.atmosphere.sky.skybox.file).toBeNull();
+    // O caminho relativo válido do fixture continua viajando.
+    expect(portableRenderOf(fullProject().render!).atmosphere.sky.skybox.file).toBe('hdri/praca.hdr');
+    const text = exportIfc(p, GEO);
+    expect(text).not.toContain('passwd');
+    expect(text).not.toContain('<projeto>');
+    expect(text).not.toContain('segredo.hdr');
+    const imported = importIfc(text, undefined, undefined, 'pt').project;
+    expect(imported.render!.output.basename).toBeUndefined();
+    expect(imported.render!.output.basenamePattern).toBeUndefined();
+    expect(imported.render!.output.dir).toBeUndefined();
+    expect(imported.render!.atmosphere.sky.skybox.file).toBeNull();
+  });
+
   it('import devolve o subconjunto e nunca restaura output.dir', () => {
     const p = fullProject();
     const text = exportIfc(p, GEO);

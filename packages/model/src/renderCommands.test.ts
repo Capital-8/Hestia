@@ -62,6 +62,11 @@ describe('comandos setRender/resetRender — atômicos, um passo de desfazer (T-
     expect(() => s.exec(setRender({ output: { samples: 1 as never } }))).toThrow(/render\.output\.samples/);
     expect(() => s.exec(setRender({ ground: { color: 'red' } }))).toThrow(/render\.ground\.color/);
     expect(() => s.exec(setRender({ atmosphere: { sky: { mode: 'space' as never } } }))).toThrow(/render\.atmosphere\.sky\.mode/);
+    // `capture` só existe em quality.capture; `denoise` é reservado (sempre false) na v1.
+    expect(() => s.exec(setRender({ quality: { atmosphere: 'capture' as never } }))).toThrow(/render\.quality\.atmosphere/);
+    expect(() => s.exec(setRender({ quality: { shadows: 'capture' as never } }))).toThrow(/render\.quality\.shadows/);
+    expect(() => s.exec(setRender({ shadows: { quality: 'capture' as never } }))).toThrow(/render\.shadows\.quality/);
+    expect(() => s.exec(setRender({ quality: { denoise: true } }))).toThrow(/render\.quality\.denoise/);
     expect(serializeProject(s.project)).toBe(before);
   });
 

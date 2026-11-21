@@ -147,14 +147,44 @@ function elementPset(sink: HestiaSink, el: Element, product: number): void {
 const TYPE_KEYS = ['wallTypes', 'floorTypes', 'slabTypes', 'ceilingTypes', 'roofTypes', 'stairTypes', 'openingTypes', 'gridTypes', 'mullionTypes', 'curtainPanelTypes'] as const;
 
 /**
- * `RenderJSON` — subconjunto **portátil** de `Project.render` (D-R-IFC = A): o bloco inteiro menos
- * `output.dir`, que é caminho de máquina. `basename`/`basenamePattern` são literais/macros e viajam.
- * Idempotente: aplicado no export e de novo no import, garante que `output.dir` nunca volta de um IFC.
+ * Nome portátil: sem caminho absoluto, sem separador, sem unidade de disco e sem `..` (`SPEC §6.2`;
+ * `SCHEMAS §2.3`). Vazio também não viaja.
+ */
+function isPortableName(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '' && !value.startsWith('/') && !value.startsWith('\\') && !/^[A-Za-z]:/.test(value) && !/[\\/]/.test(value) && !value.includes('..');
+}
+
+/**
+ * Caminho portátil para o IFC: relativo, sem unidade de disco, sem UNC e sem `..` (`SPEC §6.2`).
+ * Aceita subdiretórios (`hdri/praca.hdr`), ao contrário de `isPortableName`.
+ */
+function isPortableRelativePath(value: string): boolean {
+  return value.trim() !== '' && !value.startsWith('/') && !value.startsWith('\\') && !/^[A-Za-z]:/.test(value) && !value.split(/[\\/]/).some((part) => part === '..');
+}
+
+/**
+ * `RenderJSON` — subconjunto **portátil** de `Project.render` (D-R-IFC = A): o bloco inteiro menos os
+ * caminhos de máquina (`output.dir`) e os nomes que contenham caminho absoluto/separador/`..`
+ * (`basename`/`basenamePattern`), além de `atmosphere.sky.skybox.file` absoluto (vira `null`).
+ * Idempotente: aplicado no export e de novo no import, garante que nenhum caminho absoluto volta de um IFC.
  */
 export function portableRenderOf(render: ProjectRender): ProjectRender {
   if (!render || typeof render !== 'object' || !render.output || typeof render.output !== 'object') return render;
-  const { dir: _dir, ...output } = render.output;
-  return { ...render, output: output as RenderOutputDefaults };
+  const output: RenderOutputDefaults = { ...render.output };
+  delete output.dir;
+  if (!isPortableName(output.basename)) delete output.basename;
+  if (!isPortableName(output.basenamePattern)) delete output.basenamePattern;
+  const atmosphere = render.atmosphere;
+  const sky = atmosphere?.sky;
+  const skybox = sky?.skybox;
+  if (skybox && typeof skybox.file === 'string' && !isPortableRelativePath(skybox.file)) {
+    return {
+      ...render,
+      output,
+      atmosphere: { ...atmosphere, sky: { ...sky, skybox: { ...skybox, file: null } } },
+    };
+  }
+  return { ...render, output };
 }
 
 /** `Pset_Hestia_Project`: versão do formato, esquema e o esqueleto do projeto (sem elementos) em JSON. */

@@ -26,6 +26,11 @@ import type { ValidationIssue } from './validate.ts';
 
 /** Presets de qualidade de captura (`SCHEMAS §3`): `capture` não é alias de `ultra`. */
 export type RenderQualityPreset = 'draft' | 'medium' | 'high' | 'ultra' | 'capture';
+/**
+ * Nível de qualidade de projeto (`SCHEMAS §1.1`): `atmosphere`, `shadows` e `shadows.quality` aceitam
+ * só estes quatro valores; `capture` é exclusivo de `quality.capture`.
+ */
+export type RenderQualityLevel = 'draft' | 'medium' | 'high' | 'ultra';
 /** Preset de prévia (sessão): `medium` não é valor de prévia. */
 export type RenderPreviewPreset = 'draft' | 'balanced' | 'high';
 /** Qualidade de textura (projeto). */
@@ -125,8 +130,8 @@ export interface RenderAtmosphere {
 /** `settings.quality` completo (fio). */
 export interface RenderQualitySettings {
   preview: RenderPreviewPreset;
-  atmosphere: RenderQualityPreset;
-  shadows: RenderQualityPreset;
+  atmosphere: RenderQualityLevel;
+  shadows: RenderQualityLevel;
   textures: RenderTextureQuality;
   capture: RenderQualityPreset;
   denoise: boolean;
@@ -136,8 +141,8 @@ export interface RenderQualitySettings {
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
 export interface ProjectRenderQuality {
-  atmosphere: RenderQualityPreset;
-  shadows: RenderQualityPreset;
+  atmosphere: RenderQualityLevel;
+  shadows: RenderQualityLevel;
   textures: RenderTextureQuality;
   capture: RenderQualityPreset;
   denoise: boolean;
@@ -145,7 +150,7 @@ export interface ProjectRenderQuality {
 
 export interface RenderShadowsSettings {
   enabled: boolean;
-  quality: RenderQualityPreset;
+  quality: RenderQualityLevel;
   sharpness: number;
   cloudShadow: boolean;
 }
@@ -217,6 +222,21 @@ export interface RenderSessionSettings {
   };
 }
 
+/** Limites de saída anunciados pelo host (`SCHEMAS §2.3`; `SPEC §5.2`/T-R18). Nunca fazem clamp. */
+export interface RenderHostLimits {
+  /** Lado máximo por eixo (desktop 8192; web 4096). */
+  maxSide: number;
+  /** Teto em megapixels (desktop 64; web 32). */
+  maxMegapixels: number;
+  /** Formatos que o host aceita; ausente = todos os da v1 (`png`, `exr`). */
+  formats?: readonly RenderFormat[];
+}
+
+/** Limites do host desktop (`SCHEMAS §2.3`). */
+export const RENDER_DESKTOP_LIMITS: RenderHostLimits = { maxSide: 8192, maxMegapixels: 64 };
+/** Limites do host web (`SCHEMAS §2.3`): 4096/lado, 32 MP e só PNG na v1. */
+export const RENDER_WEB_LIMITS: RenderHostLimits = { maxSide: 4096, maxMegapixels: 32, formats: ['png'] };
+
 /** Dados que a semeadura não pode tirar do projeto (máquina/dia/fuso/localização do host). */
 export interface RenderSeedHost {
   /** `YYYY-MM-DD`; ausente = hoje local. */
@@ -228,6 +248,8 @@ export interface RenderSeedHost {
   longitude?: number;
   /** Pasta de saída; ausente = `output.dir` omitido (web/portável). */
   outputDir?: string;
+  /** Limites de saída do host; ausente = desktop (`SCHEMAS §2.3`). */
+  limits?: RenderHostLimits;
 }
 
 /** Patch profundo dos comandos (arrays substituem, objetos mesclam). */
@@ -294,6 +316,7 @@ export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height
 export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
 
 export const RENDER_QUALITY_PRESETS: readonly RenderQualityPreset[] = ['draft', 'medium', 'high', 'ultra', 'capture'];
+export const RENDER_QUALITY_LEVELS: readonly RenderQualityLevel[] = ['draft', 'medium', 'high', 'ultra'];
 export const RENDER_PREVIEW_PRESETS: readonly RenderPreviewPreset[] = ['draft', 'balanced', 'high'];
 export const RENDER_TEXTURE_QUALITIES: readonly RenderTextureQuality[] = ['auto', '2k', '4k', '8k'];
 export const RENDER_GROUND_MODES: readonly RenderGroundMode[] = ['project', 'plane', 'none'];
@@ -332,16 +355,25 @@ const clone = <T>(x: T): T => {
 };
 
 /**
- * Semeadura em memória do bloco ausente/inválido. Não grava nada no projeto e não é chamada por
- * `migrateProject`/`createEmptyProject` (abrir/navegar/capturar não sujam o arquivo).
+ * Atmosfera de semeadura: defaults do `SCHEMAS §1.1` com os campos de host (dia/fuso/norte) vindos de
+ * `seedRender` — nunca a sentinela `2000-01-01/0/0` (`SPEC §3.2`, `D-R-SEED`).
  */
-export function seedRender(p: Pick<Project, 'localizacao'>, host: RenderSeedHost = {}): ProjectRender {
+function seedAtmosphere(p: Pick<Project, 'localizacao'>, host: RenderSeedHost): RenderAtmosphere {
   const atmosphere = clone(DEFAULT_RENDER_ATMOSPHERE);
   atmosphere.date = host.date ?? todayIso();
   atmosphere.timeZone = host.timeZone ?? systemTimeZone();
   atmosphere.latitude = host.latitude ?? 0;
   atmosphere.longitude = host.longitude ?? 0;
   atmosphere.trueNorthOffset = trueNorthOffsetSeed(p);
+  return atmosphere;
+}
+
+/**
+ * Semeadura em memória do bloco ausente/inválido. Não grava nada no projeto e não é chamada por
+ * `migrateProject`/`createEmptyProject` (abrir/navegar/capturar não sujam o arquivo).
+ */
+export function seedRender(p: Pick<Project, 'localizacao'>, host: RenderSeedHost = {}): ProjectRender {
+  const atmosphere = seedAtmosphere(p, host);
   const output = clone(DEFAULT_RENDER_OUTPUT);
   if (host.outputDir !== undefined) output.dir = host.outputDir;
   return {
@@ -391,6 +423,16 @@ function intOf(raw: unknown, def: number, min: number, max: number, path: string
   return def;
 }
 
+/**
+ * Pixel de saída: abaixo de 320 ou não inteiro é inválido (default + aviso). Acima de 8192/64 MP o
+ * valor é **mantido** — o aviso vem de `render-output-limit` e o job recusa (`SPEC §5.2`, T-R18).
+ */
+function pixelOf(raw: unknown, def: number, path: string, ctx: NormalizeCtx): number {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 320) return raw;
+  if (raw !== undefined) markInvalid(ctx, path);
+  return def;
+}
+
 function boolOf(raw: unknown, def: boolean, path: string, ctx: NormalizeCtx): boolean {
   if (typeof raw === 'boolean') return raw;
   if (raw !== undefined) markInvalid(ctx, path);
@@ -407,6 +449,18 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const BASENAME_RE = /^[A-Za-z0-9._-]{1,120}$/;
 const HASH_RE = /^blake3:[0-9a-f]{64}$/;
+const SKYBOX_EXT_RE = /\.(?:hdr|exr)$/i;
+
+/**
+ * `skybox.file` é caminho **relativo** com extensão de HDRI (`SCHEMAS §1.1`; `SPEC §2.3` item 3):
+ * recusa absoluto, unidade de disco, `..` e extensão fora de `.hdr/.exr` (`.ktx2` é v2).
+ */
+function isRelativeSkyboxPath(value: string): boolean {
+  if (value.trim() === '') return false;
+  if (value.startsWith('/') || value.startsWith('\\') || /^[A-Za-z]:/.test(value)) return false;
+  if (value.split(/[\\/]/).some((part) => part === '..')) return false;
+  return SKYBOX_EXT_RE.test(value);
+}
 
 function isDateString(v: string): boolean {
   if (!DATE_RE.test(v)) return false;
@@ -492,7 +546,7 @@ function normalizeSkybox(raw: unknown, path: string, ctx: NormalizeCtx): RenderS
   const fileRaw = s.file;
   let file: string | null = null;
   if (fileRaw === null) file = null;
-  else if (typeof fileRaw === 'string' && fileRaw.length > 0) file = fileRaw;
+  else if (typeof fileRaw === 'string' && isRelativeSkyboxPath(fileRaw)) file = fileRaw;
   else if (fileRaw !== undefined) markInvalid(ctx, `${path}.file`);
   const out: RenderSkybox = {
     ...s,
@@ -549,7 +603,8 @@ function normalizeGrade(raw: unknown, path: string, ctx: NormalizeCtx): RenderGr
 }
 
 function normalizeAtmosphere(raw: unknown, path: string, ctx: NormalizeCtx, host: RenderSeedHost, p: Pick<Project, 'localizacao'>): RenderAtmosphere {
-  const s = objectOf(raw, DEFAULT_RENDER_ATMOSPHERE, path, ctx);
+  // Ausente = semeadura do host, nunca a sentinela `2000-01-01`/0/0 (`SPEC §3.2`, `D-R-SEED`).
+  const s = objectOf(raw, seedAtmosphere(p, host), path, ctx);
   return {
     ...s,
     timeOfDay: numOf(s.timeOfDay, 14, 0, 24, `${path}.timeOfDay`, ctx),
@@ -568,15 +623,22 @@ function normalizeAtmosphere(raw: unknown, path: string, ctx: NormalizeCtx, host
   };
 }
 
+/** `denoise` é reservado na v1 (`SCHEMAS §1.1`): qualquer valor diferente de `false` avisa e volta a `false`. */
+function denoiseOf(raw: unknown, path: string, ctx: NormalizeCtx): boolean {
+  if (raw === undefined || raw === false) return false;
+  markInvalid(ctx, path);
+  return false;
+}
+
 function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx): ProjectRenderQuality {
   const s = objectOf(raw, DEFAULT_PROJECT_RENDER_QUALITY, path, ctx);
   return {
     ...s,
-    atmosphere: enumOf(s.atmosphere, RENDER_QUALITY_PRESETS, 'high', `${path}.atmosphere`, ctx),
-    shadows: enumOf(s.shadows, RENDER_QUALITY_PRESETS, 'high', `${path}.shadows`, ctx),
+    atmosphere: enumOf(s.atmosphere, RENDER_QUALITY_LEVELS, 'high', `${path}.atmosphere`, ctx),
+    shadows: enumOf(s.shadows, RENDER_QUALITY_LEVELS, 'high', `${path}.shadows`, ctx),
     textures: enumOf(s.textures, RENDER_TEXTURE_QUALITIES, 'auto', `${path}.textures`, ctx),
     capture: enumOf(s.capture, RENDER_QUALITY_PRESETS, 'capture', `${path}.capture`, ctx),
-    denoise: boolOf(s.denoise, false, `${path}.denoise`, ctx),
+    denoise: denoiseOf(s.denoise, `${path}.denoise`, ctx),
   };
 }
 
@@ -585,7 +647,7 @@ function normalizeShadows(raw: unknown, path: string, ctx: NormalizeCtx): Render
   return {
     ...s,
     enabled: boolOf(s.enabled, true, `${path}.enabled`, ctx),
-    quality: enumOf(s.quality, RENDER_QUALITY_PRESETS, 'high', `${path}.quality`, ctx),
+    quality: enumOf(s.quality, RENDER_QUALITY_LEVELS, 'high', `${path}.quality`, ctx),
     sharpness: numOf(s.sharpness, 0.5, 0, 1, `${path}.sharpness`, ctx),
     cloudShadow: boolOf(s.cloudShadow, true, `${path}.cloudShadow`, ctx),
   };
@@ -621,18 +683,10 @@ function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): Render
 
 function normalizeOutput(raw: unknown, path: string, ctx: NormalizeCtx): RenderOutputDefaults {
   const s = objectOf(raw, DEFAULT_RENDER_OUTPUT, path, ctx);
-  let width = intOf(s.width, 1920, 320, 8192, `${path}.width`, ctx);
-  let height = intOf(s.height, 1080, 320, 8192, `${path}.height`, ctx);
-  if (width * height > 64_000_000) {
-    // Acima de 64 MP não é aproximado do limite: volta ao par de defaults.
-    markInvalid(ctx, `${path}.width`);
-    width = 1920;
-    height = 1080;
-  }
   const out: RenderOutputDefaults = {
     ...s,
-    width,
-    height,
+    width: pixelOf(s.width, 1920, `${path}.width`, ctx),
+    height: pixelOf(s.height, 1080, `${path}.height`, ctx),
     formats: normalizeFormats(s.formats, path, ctx),
     samples: (() => {
       const v = s.samples === undefined ? 64 : s.samples;
@@ -873,7 +927,8 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
       shadows: render.quality.shadows,
       textures: render.quality.textures,
       capture: render.quality.capture,
-      denoise: render.quality.denoise,
+      // v1 reserva denoise (`SCHEMAS §1.1`; `Quality::validate` no Rust recusa `true`): nunca vai `true` no fio.
+      denoise: false,
       temporalAA: sq.temporalAA,
       maxFps: sq.maxFps,
     },
@@ -951,6 +1006,29 @@ export function renderIssues(p: Pick<Project, 'render' | 'localizacao' | 'elemen
   const out: ValidationIssue[] = normalized.invalid.map((path) =>
     renderIssue('render-field-invalid', `Configuração de render inválida em "${path}"; foi usado o padrão.`),
   );
+  // `SPEC §5.2`/T-R18: acima do limite do host o valor é **mantido** (sem clamp); o job recusa.
+  const limits = host.limits ?? RENDER_DESKTOP_LIMITS;
+  const { width, height, formats } = normalized.render.output;
+  const overSide = width > limits.maxSide || height > limits.maxSide;
+  const overPixels = width * height > limits.maxMegapixels * 1_000_000;
+  if (overSide || overPixels) {
+    out.push(
+      renderIssue(
+        'render-output-limit',
+        `A saída ${width}×${height} excede o limite deste host (${limits.maxSide} px/lado, ${limits.maxMegapixels} MP); o valor foi mantido e o job será recusado.`,
+      ),
+    );
+  }
+  const supported = limits.formats ?? RENDER_FORMATS;
+  const unsupported = formats.filter((format) => !supported.includes(format));
+  if (unsupported.length > 0) {
+    out.push(
+      renderIssue(
+        'render-output-unsupported',
+        `O host não aceita o(s) formato(s) ${unsupported.join(', ')}; o valor foi mantido e o job será recusado.`,
+      ),
+    );
+  }
   if (normalized.render.ground.mode === 'project' && !hasTerrain(p)) {
     out.push(renderIssue('render-ground-no-terrain', 'O terreno está em "project", mas o projeto não tem terreno; o render usará um plano.'));
   }
