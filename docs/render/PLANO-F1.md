@@ -122,7 +122,7 @@ física, sombras PCSS e paridade com o Enscape. Esses números **não** entram n
 | Tonemap ACES + exposição automática + bloom/grade | F2/F3/F4 | F1 usa tonemap mínimo, sem prometer a cadeia final |
 | Terreno (project/plane/none), LOD e fallback | F2 | `terrain.plane` **não** é anunciada na F1 |
 | Atmosfera física (LUTs, sol, nuvens, névoa, IBL) | F3 | Painel de atmosfera fica desabilitado com motivo |
-| Still 4K, EXR, camadas, galeria, miniaturas | F4 | F1 entrega só o job de fumaça 1080p/32 |
+| Still 4K, EXR, camadas, galeria, miniaturas | F4 (web: só fumaça `F1-W4`) | F1 entrega só o job de fumaça 1080p/32 no desktop |
 | Determinismo 3× e golden | F2/F4 | Exige shading final; na F1 o hash do still de fumaça é informativo |
 | Navegação walk/colisão, câmera ortográfica, DOF | v2/F4 | Fora do contrato da v1 |
 
@@ -278,9 +278,9 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 - **Arquivos previstos:** `crates/render/render-protocol/src/{lib.rs,envelope.rs,render.rs,scene.rs,blob.rs,errors.rs,limits.rs}`;
   `crates/render/render-protocol/tests/{decode.rs,blob_header.rs,limits.rs}`.
 - **Depende de:** F1.1.
-- **Testes que fecha:** `T-V1-006`, `T-V1-009`, `T-V1-010`, `T-V1-050`, `T-V1-051` na metade Rust (decodificação,
-  recusa de pixels, `layers`/`objectIdMap` e feature não anunciada); `PROTOCOLO §10` #1, #2, #16 (fuzz do cabeçalho
-  sem panic/alocação absurda).
+- **Testes que fecha:** `T-V1-006`, `T-V1-009`, `T-V1-010`, `T-V1-050` na parte de formas de `hello.render`
+  (token/prova são F1.6), `T-V1-051` na metade Rust (recusa de pixels, `layers`/`objectIdMap` e feature não
+  anunciada); `PROTOCOLO §10` #1, #2, #16 (fuzz do cabeçalho sem panic/alocação absurda).
 - **Risco:** duplicar o envelope do 1.1; mensagem nova sem capability; `serde` aceitar campo proibido por engano;
   limite aplicado **depois** do parse.
 - **Aceite:** fixtures de `docs/render/fixtures/` decodificam e re-serializam de forma canônica; mensagem inválida
@@ -342,8 +342,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   (reexportar); `tests/render/contract/fixtures/*` (cópias + `camera.json`, `scene-snapshot.small.json`,
   `still-request.json` já existentes em `tests/render/fixtures/`); `tests/render/contract/{parity.test.ts,helpers.ts}`.
 - **Depende de:** F1.2 (formas), F1.3 (hash).
-- **Testes que fecha:** `T-V1-006`, `T-V1-007`, `T-V1-009`, `T-V1-010`, `T-V1-050`, `T-V1-051` na metade TS;
-  `T-V1-057` na parte de canônico/hash TS×Rust.
+- **Testes que fecha:** `T-V1-006`, `T-V1-007`, `T-V1-009`, `T-V1-010`, `T-V1-050` na parte de UI/capacidades e
+  formas (token é F1.6), `T-V1-051` na metade TS; `T-V1-057` na parte de canônico/hash TS×Rust.
 - **Risco:** terceira forma de settings; fixture copiada divergir de `docs/`; `index.ts` conflitar com export
   existente; teste que só compara string.
 - **Aceite:** o mesmo fixture decodifica dos dois lados sem campo “ignorado por engano”; `settingsHash` de
@@ -613,8 +613,9 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `apps/web/src/render/worker/bridge.ts`, `apps/web/src/render/webgpu/{capabilities.ts,textures.ts}`;
   `tests/render/wasm/*.test.ts`; fixture de `hello.render.features`.
 - **Depende de:** F1.1, F1.5, F1.10.
-- **Testes que fecha:** `F1-W1…W6`; `F1-T1`, `F1-T3`, `F1-T5`; `T-V1-050` no worker; `T-V1-046/049` variante web;
-  `T-V1-042` só na metade “>4096 = `unsupported`” (a metade desktop é F4).
+- **Testes que fecha:** `F1-W1…W3`, `F1-W5/W6`; `F1-W4` como fumaça (conclui no `deadlineMs`, hash estável em 2
+  execuções do mesmo navegador; golden/3×/galeria são F4); `F1-T1`, `F1-T3`, `F1-T5`; `T-V1-050` no worker;
+  `T-V1-046/049` variante web; `T-V1-042` **smoke** da metade “>4096 = `unsupported`” (o ID fecha em F4).
 - **Risco:** adaptador sem WebGPU; `maxTextureDimension2D < 4096`; thread única competindo com decode; heap
   `wasm32`; `device.lost`; usar o web para “compensar” atraso do desktop.
 - **Aceite:** worker sobe e desenha em WebGPU; `hello` anuncia limites efetivos; preview ≥30 fps com escala ≥0,67
@@ -907,7 +908,7 @@ O consolidado da F1 é a soma dos blocos + tabela de placeholders + tabela de de
 | 10 | `node scripts/check-render-contracts.mjs --strict` | schemas, fixtures, pixels, passes, features, orçamentos |
 | 11 | `npm run perf:browser -- --view render --case REF-praca-v1@1/S1-frontal --out tests/render/out/benchmark` | `F1-P1…P4` |
 | 12 | `npm run test:perf` (caso `render-preview`) | p95 contra `budgets.json` × 1,2 |
-| 13 | e2e de órbita/fly e fechamento | `T-V1-037`, `E3`, `E6` |
+| 13 | `node tests/e2e/orbit-fly.mjs` (a criar na F1) | `T-V1-037`, `E3`, `E6` |
 
 **Ordem:** 10 → 1–9 → 11–13 (contrato antes de número). Falha curta para no primeiro vermelho.
 **Fora do CI:** `cargo bench` é relatório, não gate (`ARQUITETURA §8.4`); `F1-P6` (5 min) roda no gate, não em todo

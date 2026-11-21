@@ -109,7 +109,7 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | `D-M2` | C25 | Fórmula do ΔE | RGB→linear→XYZ D65→Lab→ΔE2000 | BENCHMARK §4.1 |
 | `D-RESIDUOS` | C26 | Resíduos editoriais | Corrigidos os três apontados | UI §10.2; INVENTARIO §2.1/§2.2 |
 | `D-PRESETS-FONTE` | C23 | F0.16 órfã em UI/FLUXO/PROTOCOLO/BENCHMARK | **`SPEC-QUALIDADE-PRESETS` (F0.16) citada nos quatro** | SCHEMAS §0; UI topo/§7.11; FLUXO topo/§5.2/§6.3; PROTOCOLO §3.5; BENCHMARK topo/§5.1 |
-| `D-F0.23-PARCIAL` | C24 | Estado real da F0.23 | **Entregue parcial**: script + fixtures existem; falta `CI.md`/npm | PLANO §Primeira onda; ESTADO-ATUAL §3 |
+| `D-F0.23-PARCIAL` | C24 | Estado real da F0.23 | **Entregue** (F0.43): script + fixtures + `docs/render/CI.md` + npm `check:render-contracts`; `--strict` → APROVADO (exit 0) — ressalva: `cargo fmt`/`clippy` reprovam (`CI.md §1.1`) | PLANO §Primeira onda; ESTADO-ATUAL §3 |
 
 > **Atestação F0.28 (N01).** Os itens de §2 que dependiam de documento de produto — `C01`, `C03`, `C04`, `C05`,
 > `C07`, `C10`, `C13`, `C18`, `C19`, `C20`, `C23`, `C25` — ficam **PARCIAL (F0.28)** até o gate conferir o diff no
