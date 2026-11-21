@@ -769,9 +769,10 @@ O backend anuncia em `hello.render.limits`; os valores abaixo são a proposta in
 
 #### 7.1.1 Textura acima do limite — política única, por backend
 
-Fonte normativa: `ARQUITETURA-RUST §4.5` (limite efetivo, downscale e `stats`) e `DECISOES-TECNICAS-F1 §2.5`
-(`D-TEXTURA-WEB`, opção A). Esta seção **traduz** a política para o contrato de cena; não cria limite, efeito, erro
-nem campo novos.
+**Norma: esta seção (`§7.1.1`)** — política única, explícita para os **dois backends** (desktop e web, tabela abaixo).
+**Referência técnica:** `ARQUITETURA-RUST §4.5` (limite efetivo, downscale e `stats`), que se declara referência e
+aponta para cá. **Decisão:** `DECISOES-TECNICAS-F1 §2.5` (`D-TEXTURA-WEB`, opção A). Esta seção **traduz** a política
+para o contrato de cena; não cria limite, efeito, erro nem campo novos.
 
 | Backend | Limite efetivo de lado | Acima do efetivo | Registro |
 |---|---|---|---|

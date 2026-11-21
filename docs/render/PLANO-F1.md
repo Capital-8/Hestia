@@ -216,6 +216,7 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 | `crates/hestia-renderer/**` | F1.1 (fmt/clippy), F1.19 (remoção) | F1.6 só lê como referência | Protótipo só sai quando o novo passar os mesmos testes (`ARQUITETURA §2.6`) |
 | `packages/plugin-api/src/protocol.ts`, `scene.ts` | **intocados** | ninguém | 1.1 continua válido; 1.2 entra em arquivo novo |
 | `packages/plugin-api/src/renderProtocol.ts`, `index.ts` | F1.5 | ninguém | Uma única porta de exportação TS |
+| `packages/plugin-api/src/sceneSync.ts` | F1.12 | ninguém | Só extensão aditiva para a cena do render; o contrato 1.1 não muda |
 | `packages/model/src/{types,renderSettings,renderCommands,migrate,validate,defaults,index}.ts` | F1.16 | ninguém | `packages/io/src/ifc/**` idem |
 | `apps/web/src/editor/state.ts`, `openViews.ts`, `viewTabActions.ts`, `sessao.ts` | F1.13 | ninguém | `ViewKind`/`OpenView{kind:'render'}` |
 | `apps/web/src/App.tsx`, `apps/web/src/ui/ViewTabs.tsx`, `apps/web/src/ui/Ribbon.tsx` | F1.13 | ninguém | Aba, faixa contextual, status |
@@ -369,7 +370,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   token HMAC, nonces, lockout, uma conexão. Acrescentar `--port 0`, `--parent-pid`, `--log-file`, `--log-level`,
   `--headless`, `--bench`, `--scene-file`, `--max-frame-mb`; `ready` em uma linha JSON no stdout; rotação de log
   10 MB × 5. O host novo **nasce sem imprimir o token**: o protótipo hoje o imprime em `main.rs`, o que contraria
-  `ARQUITETURA §3.5/§3.6`; no serviço novo só existe o evento `token_created`, nunca o valor. Não implementar
+  `ARQUITETURA §3.5/§3.6`; no serviço novo só existe o evento `token_created`, nunca o valor. O `hello` anuncia
+  `render.limits` e os blocos `texture`/`shm` quando aplicáveis (o `web` é do worker, F1.17). Não implementar
   `--preview-shm` do `§3.3`: o nome do segmento vai por `HESTIA_PREVIEW_SHM` (`§3.8`; `DECISOES-TECNICAS-F1 §3.5`);
   a divergência entre as duas seções fica registrada no relatório, resolvida pelo lado mais restritivo.
 - **Arquivos previstos:** `crates/render/render-service/src/{main.rs,host.rs,auth.rs,security.rs,session.rs,log.rs,lifecycle.rs}`;
@@ -516,8 +518,9 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `startStill`/`cancelStill` montam `render.still.request` com os pins (cena/câmera/settings/output), tratam
   `accepted`/`progress` (≤10 Hz, monotônico)/`done`/`error`, timeout e corrida done×cancel. `start` sobe o backend
   via supervisor, faz o hello/welcome, envia snapshot/settings/câmera e espera o primeiro frame; `close` faz `bye`
-  e encerra. Entrada de órbita/voo com posse de teclado (`UI §6.3/§6.4`); `W` não cria parede nem dispara atalho
-  do editor; `F`/`Home`.
+  e encerra. Reutiliza a projeção de cena existente (`packages/plugin-api/src/sceneSync.ts`) — não cria uma segunda
+  forma de snapshot. Entrada de órbita/voo com posse de teclado (`UI §6.3/§6.4`); `W` não cria parede nem dispara
+  atalho do editor; `F`/`Home`.
 - **Arquivos previstos:** `apps/web/src/render/session/{store.ts,machine.ts,types.ts,job.ts,boot.ts}`;
   `apps/web/src/render/camera/{orbit.ts,fly.ts,input.ts}`;
   `apps/web/src/render/session/*.test.ts`; `apps/web/src/render/camera/*.test.ts`.
@@ -585,7 +588,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   prévia, escala, TAA, `maxFps`) e Saída (resolução, formatos PNG, amostras 32/64, alpha, pasta) + status. Atmosfera,
   Iluminação, Sombras, Texturas, Terreno e Câmera aparecem como acordeões **desabilitados com motivo e fase**
   (“Atmosfera — F3”, “Sombras — F2”, “Terreno — F2”). Convenções de `§7.2`: sem clamp, erro abaixo do campo, um
-  arrasto = um undo, reset por campo/seção, estado de seção na sessão. Debounce de 80 ms e ≤20/s no envio.
+  arrasto = um undo, reset por campo/seção, estado de seção na sessão. Debounce de 80 ms e ≤20/s no envio; a
+  escrita no projeto é `setRender` (F1.16) e o envio ao backend é da sessão (F1.12) — o painel não fala WebSocket.
 - **Arquivos previstos:** `apps/web/src/ui/render/panel/{RenderPanel.tsx,RenderSection.tsx,QualitySection.tsx,OutputSection.tsx,fields.tsx}`;
   testes de painel (`panel.test.tsx`, `output-limits.test.ts`).
 - **Depende de:** F1.5 (tipos) e F1.16 (`renderOf`/`setRender`) para o **esqueleto**; F1.13 para as classes/CSS e a
