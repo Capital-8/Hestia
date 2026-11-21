@@ -917,9 +917,59 @@ function checkSchemasAndFixtures() {
     }
   }
 
+  // 7.5 Cópias docs × tests: as duas famílias do benchmark têm de concordar na forma.
+  const COPY_PAIRS = [
+    {
+      what: 'required do request',
+      docs: 'docs/render/schemas/job-request.schema.json',
+      tests: 'tests/render/benchmark/request.schema.json',
+      pick: (data) => [...(data.required ?? [])].sort(),
+    },
+    {
+      what: 'required do case',
+      docs: 'docs/render/schemas/case.schema.json',
+      tests: 'tests/render/benchmark/case.schema.json',
+      pick: (data) => [...(data.required ?? [])].sort(),
+    },
+    {
+      what: 'chaves de topo do still request',
+      docs: 'docs/render/fixtures/still.request.json',
+      tests: 'tests/render/fixtures/still-request.json',
+      pick: (data) => Object.keys(data).sort(),
+    },
+  ];
+  let copiesOk = 0;
+  for (const copy of COPY_PAIRS) {
+    if (!existsSync(abs(copy.docs)) || !existsSync(abs(copy.tests))) {
+      pending(check, `cópia incompleta (${copy.docs} × ${copy.tests}); nada a comparar`, copy.tests);
+      continue;
+    }
+    let fromDocs;
+    let fromTests;
+    try {
+      fromDocs = copy.pick(JSON.parse(readFileSync(abs(copy.docs), 'utf8')));
+      fromTests = copy.pick(JSON.parse(readFileSync(abs(copy.tests), 'utf8')));
+    } catch (err) {
+      error(check, `não consegui comparar as cópias de ${copy.what}: ${err.message}`, copy.tests);
+      continue;
+    }
+    if (JSON.stringify(fromDocs) !== JSON.stringify(fromTests)) {
+      error(
+        check,
+        `cópias divergem em ${copy.what}: docs=[${fromDocs.join(', ')}] × tests=[${fromTests.join(', ')}]`,
+        copy.tests,
+      );
+    } else {
+      copiesOk++;
+    }
+  }
+
   const clean = results.every((r) => !(r.check === check && r.severity === 'error'));
   if (clean && schemaCount > 0 && pairsOk > 0) {
-    ok(check, `${schemaCount} schema(s) com $ref resolvível; ${pairsOk}/${INSTANCE_PAIRS.length} fixture(s) válido(s); forma canônica §2 conferida`);
+    ok(
+      check,
+      `${schemaCount} schema(s) com $ref resolvível; ${pairsOk}/${INSTANCE_PAIRS.length} fixture(s) válido(s); forma canônica §2 e ${copiesOk}/${COPY_PAIRS.length} cópia(s) docs×tests conferida(s)`,
+    );
   }
 }
 

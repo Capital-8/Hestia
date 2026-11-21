@@ -115,7 +115,7 @@ do teste. Rodar um ID fora do estágio é smoke, não gate.
 | **T-V1-047** | Performance — sync | `BENCHMARK §5.1`; `CHECKLIST §2.2` | perf | `perf.sync-1m.json` | TTF ≤ 2,0 s (alvo 1,0); boot ≤ 6,0 s (alvo 3,0); snapshot 1 M tri ≤ 3,0 s (alvo 1,5); delta ≤ 150 ms p95 (alvo 50) | RENDER | F1 | local | — |
 | **T-V1-048** | Performance — atmosfera | `BENCHMARK §5.1/§5.4`; `SCHEMAS §3.2`; `budgets.json` | perf | `budgets.atmosfera` por preset | ≤ 3/5/6/6/7 ms @1080p; gate em `high` ≤ 6 ms; `capture` ≤ 7 ms; `budgets.json` é fonte única; timestamps, mediana de 120 frames | RENDER | F3 | local | — |
 | **T-V1-049** | Performance — memória | `BENCHMARK §5.1/§5.2` | perf | `perf.memoria.json` | Prévia VRAM ≤ 1,0 GB (alvo 512 MB); RSS do worker ≤ 600 MB (alvo 300); pico por `scripts/medir-gpu-memoria.mjs`; memória do still 4K fica em T-V1-041 | RENDER | F1 | local | orçamento web separado (R04) |
-| **T-V1-050** | Flags/features | `FEATURES §3.2/§5.2`; `PROTOCOLO §2.2` | schema | `hello.render.features.json` (a criar) | 35 flags canônicas; token do fixture/teste = tabela; v1 anuncia só o subset (alpha, metalness, normalScale, fovAxis, terrain.plane, quality.presets, output.resolution, quality.upscale, post.bloom, post.dof, post.taa); alias (`lights`, `ortho`, `displacement`) fora de fixture novo | ARQ | F1 | local | 24 demais flags = v2/F5/F6 |
+| **T-V1-050** | Flags/features | `FEATURES §3.2/§5.2`; `PROTOCOLO §2.2` | schema | `hello.render.features.json` (a criar) | `hello`/`welcome` 1.2 com `events.subscribe` e `render.preview`; 35 flags canônicas; token do fixture/teste = tabela; v1 anuncia só o subset (alpha, metalness, normalScale, fovAxis, terrain.plane, quality.presets, output.resolution, quality.upscale, post.bloom, post.dof, post.taa); alias (`lights`, `ortho`, `displacement`) fora de fixture novo | ARQ | F1 | local | 24 demais flags = v2/F5/F6 |
 | **T-V1-051** | Flags/features | `FEATURES §4 #6`; `PROTOCOLO §7` | schema | `feature.nao-anunciada.json` | Campo de feature não anunciada ⇒ `unsupported_feature`; nenhum fallback silencioso; flag com typo fica invisível e o check de contrato reprova; campo obrigatório sem flag = erro, não clamp | RENDER | F1 | local | — |
 | **T-V1-052** | Migração `Project.render` | `SPEC-PROJETO-RENDER §7.2 T-R1/T-R2` | unit | `project.render.full.json` (F1) | Igualdade profunda no round-trip; `schemaVersion` final; desconhecidos preservados nos três níveis; projeção os ignora; nenhum campo perdido | ARQ | F1 | local | — |
 | **T-V1-053** | Migração `Project.render` | `SPEC-PROJETO-RENDER §7.2 T-R3` | unit | `project.render.legacy-v30.json` (F1) | Abrir view, navegar e capturar (mock) mantém `render === undefined`; `serializeProject` não contém `"render"`; resto idêntico | ARQ | F1 | local | — |
@@ -237,8 +237,8 @@ Nenhuma lacuna é “aprovada por omissão”: ou fecha no gate, ou o critério 
 | **L-08** | T-V1-044 | Formato/tamanho máximo da miniatura (FLUXO diz ~320 px, não dá bytes) | UI | F4 | fixar WebP/JPEG e teto |
 | **L-09** | T-V1-046…049 | GPU/driver de referência e baseline por máquina (R09 aberto) | RENDER/COORD | F1 | registrar baseline em `benchmark/baselines/` |
 | **L-10** | T-V1-042, 046 | Orçamentos web separados (R04 aberto) | RENDER | F1/F4 | medir no browser e criar bloco web |
-| **L-11** | Todos os estágios 1–4 | `CI.md`, scripts npm e paths de teste ainda não existem (F0.23) | COORD | F0.23 | fechar com o script da F0.23 |
-| **L-12** | 001…005, 015, 020…023, 033…036, 044, 050, 052…057 | Fixtures ainda não criadas (snapshot/delta/hash/blob/LUT/BRDF/normal/alpha/câmera/galeria/flags/`project.render`) | ARQ/RENDER/UI | F1 | criar em `tests/render/fixtures/` e versionar |
+| **L-11** | Estágios 0–4 (wiring) | `CI.md`, scripts npm e paths de teste ainda não existem (F0.23) | COORD | F0.23 | fechar com o script da F0.23 |
+| **L-12** | 001…005, 015, 020…023, 033…036, 044, 050, 052…057 | Fixtures e schema de cena ainda não criados (snapshot/delta/hash/blob/LUT/BRDF/normal/alpha/câmera/galeria/flags/`project.render`) | ARQ/RENDER/UI | F1 | criar em `tests/render/fixtures/` e versionar |
 | **L-13** | T-V1-007, 057 | Canonicalização JSON (ordem de chaves/números) TS×Rust | ARQ | F1 | fixture com hash fixo nos dois lados |
 | **L-14** | C20 (estados `idle`/`empty`) | Teste de estado da view para “vazio” × `idle` não está nesta matriz | UI | F1 | adicionar em E1/E2 ou aceitar como fora do escopo de render |
 
@@ -262,7 +262,7 @@ Nenhuma lacuna é “aprovada por omissão”: ou fecha no gate, ou o critério 
 |---|---|---|
 | C01 | 015, 019 | Hierarquia da atmosfera V2 |
 | C02 | — | Documental (codec resolvido) |
-| C03 | 006, 008 | `output` × `outputs[]` |
+| C03 | 006, 007 | `output` × `outputs[]` |
 | C04 | 006, 007 | Request de benchmark válido |
 | C05 | 006, 026, 050 | Cinco valores de qualidade |
 | C06 | 026, 035, 050 | CSM/PCSS, TAA/jitter, AA/FXAA off |
@@ -271,7 +271,7 @@ Nenhuma lacuna é “aprovada por omissão”: ou fecha no gate, ou o critério 
 | C09 | 024, 029, 031, 032 | Cor/GBuffer/EXR |
 | C10 | 011, 012, 013 | Determinismo/exposição |
 | C11 | 005 | Blob alinhado |
-| C12 | 008 | `events.subscribe`/handshake |
+| C12 | 050 | `events.subscribe`/`render.preview` no handshake |
 | C13 | 048 | Orçamento de atmosfera |
 | C14 | 030 | Bloom antes de sharpen; tonemap depois |
 | C15 | — | Panorama/vídeo = F5 |
@@ -289,7 +289,7 @@ Nenhuma lacuna é “aprovada por omissão”: ou fecha no gate, ou o critério 
 
 ### 7.2 Top 10 e riscos
 
-- Top 10: 2 → 007; 4 → 058…060; 6 → 006; 8 → 011…013; 10 → 050/051.
+- Top 10: 2 → 007; 4 → 058…060; 6 → 006; 8 → 011…014; 10 → 050/051.
 - R01 (schema muda) → 007; R04 (web) → L-10; R05 (still não determinístico) → 011…013; R09 (iGPU 4K) → L-09;
   R12 (docs em paralelo) → esta matriz é o snapshot congelado do gate.
 
