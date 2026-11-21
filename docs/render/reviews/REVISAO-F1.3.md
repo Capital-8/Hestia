@@ -224,3 +224,78 @@ inline; com `binary` presente, `§3.3` (“inteiros > 0”) não é aplicado. Co
 - **Recomendação:** corrigir **B1** antes do merge; A1/A2 e M1–M7 no mesmo ciclo; M5 e L3 precisam de decisão de
   contrato (dono de `CONTRATO-CENA §5.1/§5.3`) antes de F1.5.
 - **Veredito final:** **REPROVADO**.
+
+## 5. Re-revisão 2026-11-21 (correções da F1.3)
+
+**Snapshot:** 2026-11-21 ~11:55 (-03), lido direto do disco (`git` continua ausente). F1.4 seguia mexendo em
+`delta.rs`/`render-service`; os gates abaixo foram rodados no estado observado e os arquivos de F1.4 só entram na
+conta quando o próprio gate os cobre.
+
+| Gate | Resultado |
+|---|---|
+| `cargo fmt --check` (workspace `crates/render`) | **verde** (exit 0; sem diffs) |
+| `cargo clippy -p render-core --all-targets -- -D warnings` | **verde** |
+| `cargo test -p render-core` | **verde**: 52 testes (15 unit + 7 câmera + 9 hash + 7 settings + 14 validação), 0 falhas |
+| `cargo check --workspace --all-targets` | **verde** |
+| `node scripts/check-render-contracts.mjs --strict` | **APROVADO**: 0 erros, 1 aviso isento, 1 pendente |
+| Oráculo independente do `sceneHash` | manifesto HSC1 reconstruído em **Python** (gramática do cabeçalho de `hash.rs`) = oráculo do teste **byte a byte**; `sha256` = `b9d827…83d4` = `sceneHash` da fixture |
+| Oráculo independente do hash de malha | `HSM1` manual (100 B) = `5990ca18…afec` (inalterado) |
+| Sondas de câmera | `view_projection`: `w = 2`, `ndc.z = 0,049905`; default: `validate = Ok`, `forward = +Y`, `right = +X`, `up = +Z`; jitter: `±0,375 px` → `±0,00039 NDC` → `0,375 px` medidos |
+
+### 5.1 Convenção de eixos — **não há troca, e a premissa “mundo Y-up” não procede**
+
+O alerta de revisão supõe que o contrato fala mundo Y-up. **O contrato diz o contrário**, e o código nova está
+coerente com ele:
+
+- `docs/render/CONTRATO-CENA.md:34` e `:97`: “**+X leste, +Y norte, +Z cima**”; `:102`: “**Sem ‘Y para cima’ em
+  nenhum ponto do contrato**. Conversão, se houver, é do importador, não do render.”
+- `docs/render/enscape-like/SPEC-CAMERA-LENTE.md:414`: “Up do mundo **+Y**” é a convenção **do Enscape**;
+  “**Hestia é Z-up** ⇒ conversão obrigatória na importação”; `:772-773`: `(x,y,z)_enscape → (x,−z,y)_hestia`,
+  “nenhum shader deve conhecer Y-up”.
+- `camera.rs:65-78`: `target = (0,1,0)` é **direção de mundo** (+Y = norte) com `up = (0,0,1)` (+Z = cima). Isso é
+  Z-up correto, não Y-up: a sonda mostra o alvo em espaço de visão `(0,0,−1)` e o ponto `(0,1,5)` em `(0,5,−1)`
+  — frente em **−Z** preservada (`camera.rs:8/122-141`), `right = +X` (leste), `up = +Z`.
+- O teste `t_v1_036_camera_default_e_valida` (`tests/camera.rs:161`) fixa `forward = +Y` e `right = +X`; o teste
+  `t_v1_033_view_projection_do_mundo_para_clip_na_ordem_p_v` (`tests/camera.rs:131`) confirma
+  `P·V`, `w > 0`, alvo no centro e `ndc.z ≈ 0,0499`.
+
+**Conclusão:** A1 **corrigido**, sem bloqueante de eixos. Se o time quisesse adotar Y-up, a correção estaria
+errada (o `up` teria de ser +Y e o alvo não poderia ser +Y); mas essa mudança exigiria mudar o `CONTRATO-CENA §2.2`
+e todo o importador, o que não aconteceu.
+
+### 5.2 Status item a item
+
+| Item | Status | Evidência no código/teste |
+|---|---|---|
+| **B1** `view_projection` | **CORRIGIDO** | `camera.rs:257-259` faz `P·V`; sonda `w=2`, `ndc.z=0,049905`; teste `t_v1_033_view_projection…` (`tests/camera.rs:131-160`) |
+| **A1** default válido | **CORRIGIDO** | `camera.rs:65-78`; `validate=Ok`, `basis`/`view_matrix=Some`; teste `:161-174` |
+| **A2** jitter px/NDC | **CORRIGIDO** | `camera.rs:377-399` (`taa_grid_jitter` em px, `taa_grid_jitter_ndc` com `2·px/lado`); teste `:105-129` mede `0,375 px` e rejeita `0,375 NDC` |
+| **M1** `indexCount%3` | **CORRIGIDO** | `validate.rs:619-627` + testes inline e blob (`tests/validate.rs:421-477`) |
+| **M2** URI fail-closed | **CORRIGIDO** | `validate.rs:242-271`: qualquer `esquema:` e UNC recusados; `C:\` tratado como caminho; sonda `file:`/`smb:` = `false`; teste `:532-562` |
+| **M3** `materialIds` órfão | **CORRIGIDO no snapshot** | `validate.rs:560-570`; teste `:480-497`. **Residual (F1.4, fora do escopo):** `delta.rs:143-156` ainda só checa `mesh.groups` |
+| **M4** escape do HSC1 | **CORRIGIDO** | `hash.rs:346-362` (`\\`, `\n`, `\r`, `\t`, `\,`, C0/DEL); teste de colisão `tests/hash.rs:258-285`; oráculo Python independente |
+| **M5** gramática/oráculo | **ORÁCULO CORRIGIDO; texto normativo pendente** | oráculo real em `tests/hash.rs:19-24` e fixture com hash real; a gramática está no cabeçalho de `hash.rs:21-45`, mas `CONTRATO-CENA §5.3` **não** foi atualizado com escape/separadores |
+| **M6** op desconhecida | **PARCIAL — desvio consciente** | `scene.rs:837-841/872-930`: recusa atômica na decodificação, sem aplicação parcial; **mas** `§4.1` manda ignorar com aviso, e `visibility.update` (op v2 conhecida, `§4.1` linha 509) é recusada enquanto `light.*` é ignorada |
+| **M7** `unsupported` × `unsupported_feature` | **CORRIGIDO** | `IssueCode::Unsupported` (`validate.rs:26/42`) usado em topology (`:612`) e mime (`:896`); teste `:197-206` |
+
+### 5.3 Ressalvas que impedem “aprovado” pleno
+
+1. **M5 — contrato ainda não é a fonte da gramática.** O oráculo Rust/Python fecha a paridade *se* o TS copiar o
+   escape de vírgula/controle. Como `CONTRATO-CENA §5.3` continua com `e.id + "\n" + …` cru, um implementador de
+   F1.5 que leia só o contrato erra o hash. **Correção:** levar o bloco de `hash.rs:21-45` para `§5.3` (ou registrar
+   a decisão em `DESVIOS.md`) antes de F1.5. Severidade residual: **média** (documentação/paridade).
+2. **M6 — política diverge do `§4.1` e é inconsistente.** Recusar é atômico e seguro, mas o contrato manda
+   “ignorar com aviso” para op de feature não anunciada; além disso `visibility.update` é uma op **conhecida** v2
+   e deveria seguir o mesmo caminho de `light.*` (ignorada com aviso), não virar erro de decode. **Correção:**
+   variante `VisibilityUpdate` conhecida + `Unknown` com aviso no planejador, ou atualizar `§4.1`/`DESVIOS` e
+   alinhar `light.*`. Severidade residual: **média**.
+3. **Baixos ainda abertos (não pedidos nesta rodada):** L3 (padding de `materialId` ambíguo e sem vetor ímpar),
+   L4 (grupos com lacuna), L5 (`sceneHash` não reconferido), L8 (ortho devolve `invalid_scene`), L6 (underflow
+   `f64→f32`), L7 (tie-break raro do `canonical_number`).
+
+### 5.4 Veredito final
+
+**COM RESSALVAS.** B1, A1, A2 e M1–M4/M7 estão corrigidos e comprovados por teste + sonda independente; não há
+troca de convenção de eixos (Hestia permanece Z-up, visão em −Z). Restam M5 (texto normativo) e M6 (política de op
+desconhecida), ambos de documentação/decisão, não de matemática — por isso não é “reprovado”, mas também não é
+“aprovado” enquanto F1.5 não tiver a gramática no contrato e a política de delta não estiver alinhada.
