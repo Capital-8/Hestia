@@ -252,39 +252,41 @@ depois que F1.3/F1.4/F1.6 assentarem.
 | `render-service/src/settings.rs` | 12:41:00 | `48fb31e324d08f14ea1dc87ad33a8eed` |
 | `render-service/src/overrides.rs` | 12:40:04 | `8724171883f50b8b45af6e43c03c305e` |
 | `render-service/src/heartbeat.rs` | 11:58:27 | `7eba7d4b03ea23c90d5c3fc9a6df9ab7` |
-| `render-service/src/state.rs` | 12:40:28 | `b5dcc29106530666b19b790b12ca29b2` |
+| `render-service/src/state.rs` | 12:54:16 | `6276253e09173743ac27e19989977129` |
 | `render-service/tests/camera_rate.rs` | 12:44:39 | `43a300c0945e0311130af8dac232e8f9` |
 | `render-service/tests/settings_invalid.rs` | 12:44:39 | `a469b7bd843e87f2a52381b26021d3ee` |
 | `render-service/tests/heartbeat.rs` | 12:43:38 | `b508d9b4309006ba62f7ea88e697679d` |
-| `render-service/tests/sidecar.rs` | 12:45:38 | `a467996761165b455faa4e86ac31eb13` |
+| `render-service/tests/sidecar.rs` | 12:54:36 | `109e5f635646773bb1c041e60a642ff8` |
 
 | Verificação | Resultado (12:52–12:57) |
 |---|---|
-| `cargo fmt --all -- --check` | **exit 0** |
-| `cargo clippy --workspace --all-targets --offline -- -D warnings` | **exit 0** |
-| `cargo test --workspace --offline` | **exit 0**: **247 verdes, 0 falhas, 2 ignorados** (ambos `T-V1-047`, gate de perf que roda em `--release -- --ignored`) |
-| `--test camera_rate` | **8 verdes**, 0 falhas |
-| `--test settings_invalid` | **11 verdes**, 0 falhas |
-| `--test heartbeat` | **7 verdes**, 0 falhas |
-| `--test sidecar` | **14 verdes**, 1 ignorado (`T-V1-047`), 5,51 s |
+| `cargo fmt --all -- --check` | **exit 0** às 12:52 (texto de F1.7); **exit 1** às 12:55, só `tests/sidecar.rs:227` (F1.4) |
+| `cargo clippy --workspace --all-targets --offline -- -D warnings` | **exit 0** às 12:52; **exit 101** às 12:55, só `state.rs:313` (F1.4) e `auth.rs:410/424` (F1.6) |
+| `cargo test --workspace --offline` | **exit 0** às 12:52: **247 verdes, 0 falhas, 2 ignorados** (`T-V1-047`); **exit 101** às 12:55 (`auth.rs` de teste sem `Debug`, F1.6) |
+| `--test camera_rate` | **8 verdes**, 0 falhas (12:55) |
+| `--test settings_invalid` | **11 verdes**, 0 falhas (12:55) |
+| `--test heartbeat` | **7 verdes**, 0 falhas (12:55) |
+| `--test sidecar` | **14 verdes**, 1 ignorado (`T-V1-047`), 5,29 s (12:55) |
 
-Os gates de 12:16–12:22 (§1.2) ficam como histórico; o snapshot desta re-revisão é o de cima, e o workspace não
-mudou entre 12:47 e 12:57.
+Os gates de 12:16–12:22 (§1.2) ficam como histórico. Os quatro alvos de F1.7 estão verdes no **texto final**
+(12:55). O `cargo test --workspace` só deixou de fechar às 12:55 porque F1.4/F1.6 editaram `state.rs`,
+`sidecar.rs` e `auth.rs` depois do run verde de 12:52; nenhuma falha de gate aponta para os cinco arquivos de F1.7
+(sem alteração desde 12:47).
 
 ### 7.2 Item a item — o que foi verificado no código
 
 | Item pedido | Código (produção) | Teste | Situação |
 |---|---|---|---|
-| **B1** `CameraGate::rebase` no `begin_connection` | `dispatch.rs:333-343` (`rebase`), `544-548` (`begin_connection` chama `camera.rebase`); `session.rs:118` segue com `begin_connection(0)` e `Peer.started` em `session.rs:122` | in-process: `camera_rate.rs:149-172` (600 s → `begin_connection(0)` → 16 ms ⇒ `Applied`, e o teto de 30 Hz continua); fio: `sidecar.rs:832-872` (sessão antiga de ~1,2 s, reconexão, `cameraRev 2` aplicado em < 700 ms) | **corrigido em produção**, com as duas provas pedidas. Sem o rebase, `next_apply_us` ficaria em ~1,23 s e o teste de 700 ms falharia |
+| **B1** `CameraGate::rebase` no `begin_connection` | `dispatch.rs:333-343` (`rebase`), `544-548` (`begin_connection` chama `camera.rebase`); `session.rs:118` segue com `begin_connection(0)` e `Peer.started` em `session.rs:122` | in-process: `camera_rate.rs:149-172` (600 s → `begin_connection(0)` → 16 ms ⇒ `Applied`, e o teto de 30 Hz continua); fio: `sidecar.rs:877-921` (sessão antiga de ~1,2 s, reconexão, `cameraRev 2` aplicado em < 700 ms) | **corrigido em produção**, com as duas provas pedidas. Sem o rebase, `next_apply_us` ficaria em ~1,23 s e o teste de 700 ms falharia |
 | **A1** `HostSettingsPacer::try_send` consome a mudança | `settings.rs:160-175` (`last_sent_change`); 20/s + 80 ms mantidos | unitário `settings.rs:267-289` (mesmo `change_id` não reenvia nem em 1,6 s; 20 envios/s; 21ª espera) | **regra corrigida**, porém **sem remetente de produção** — o único caller é o teste. Registrado em `docs/RENDER-DESVIOS-F1.7.md:9` (`DV-F17-01`, dono F1.8/SUPERVISOR) |
-| **M1** `begin_job`/`finish_job` no `session.rs` | `session.rs:534-604` (still: pins → capacidade → `begin_job` → `job.accepted`); `session.rs:483-533` (cancel: `finish_job`, aplica buffer, `resync` se preciso, `cancelled`) | fio: `sidecar.rs:903-1011` — `accepted`, segundo still `busy`, delta acked+bufferizado, `cancel` aplica `[8]`, still pinando 8 admitido depois | **corrigido em produção e no fio**. O terminal automático (`done`/`progress`) é `DV-F17-02` (F1.11); ver A1-RR desta re-revisão para a queda de conexão |
-| **M2** `OverrideStore` dono único; override sobrevive a snapshot | `dispatch.rs:636-670` (`set`/`clear`/`replace` + `sync_overrides`), `state.rs:200-204` (`set_overrides`), `state.rs:490-494` (`commit_snapshot` **não** copia `snapshot.overrides`); `session.rs:862` reespelha após cena aplicada | `settings_invalid.rs:246-267` (override no `SceneState`, snapshot 2 não apaga); fio `sidecar.rs:500-512` (override sem reaplicar snapshot) | **corrigido em produção**; ressalva L7 abaixo |
+| **M1** `begin_job`/`finish_job` no `session.rs` | `session.rs:534-604` (still: pins → capacidade → `begin_job` → `job.accepted`); `session.rs:483-533` (cancel: `finish_job`, aplica buffer, `resync` se preciso, `cancelled`) | fio: `sidecar.rs:948-1056` — `accepted`, segundo still `busy`, delta acked+bufferizado, `cancel` aplica `[8]`, still pinando 8 admitido depois | **corrigido em produção e no fio**. O terminal automático (`done`/`progress`) é `DV-F17-02` (F1.11); ver A1-RR desta re-revisão para a queda de conexão |
+| **M2** `OverrideStore` dono único; override sobrevive a snapshot | `dispatch.rs:636-670` (`set`/`clear`/`replace` + `sync_overrides`), `state.rs:205-213` (`set_overrides`), `state.rs:513-517` (`commit_snapshot` **não** copia `snapshot.overrides`); `session.rs:862` reespelha após cena aplicada | `settings_invalid.rs:246-267` (override no `SceneState`, snapshot 2 não apaga); fio `sidecar.rs:532-544` (override sem reaplicar snapshot) | **corrigido em produção**; ressalva L7 abaixo |
 | **M3** pin aceita `last` **ou** `pending` | `dispatch.rs:345-357` (`accepted_revision`/`accepts_revision`), `729-738` (`check_pins` usa `accepts_revision`) | `settings_invalid.rs:269-308` (rev 2 pendente ⇒ pin OK; rev 3 ⇒ `stale_camera` com `applied: 2`) | **corrigido em produção** |
 | **L1** `settingsRev` antes da validação | `settings.rs:55-68` (checagem de rev antes de `validate`) | `settings.rs:247-264` (rev 5/4 inválido ⇒ `IgnoredOlder`, sem `invalid_settings`) | **corrigido** |
 | **L2** `ack_timeout` 5 s | `params.rs:20` (`ACK_TIMEOUT_MS = 5_000`), `dispatch.rs:766-781` | `heartbeat.rs:98-112` (4,999 s não, 5,001 s sim, mesmo com heartbeat de 1 s) | **corrigido** |
 | **L3** `job.error` sem `re` | `session.rs:908-926` (`re` só quando existe `id`) | **sem teste**: os job errors do `sidecar.rs` sempre têm `id` | **corrigido no código, não coberto** |
 | **L4** `camera.mode`/`event.connection` sem ack; `overrides.state` com `re` | `dispatch.rs:459-475` (`requires_ack`), `session.rs:656-668` (consome `seq` sem ack), `session.rs:698-705` (`re` no estado) | `heartbeat.rs:114-124` testa só o predicado `requires_ack`; o consumo de `seq` sem ack e o `re` **não** têm teste | **corrigido no código, parcialmente não coberto** |
-| **L5** lacunas de teste | — | `camera_rate.rs:174-212` cobre delta bufferizado × fase; `sidecar.rs:832-872` cobre câmera pós-reconnect | **fechado** (a lacuna que restou é a de A1 desta re-revisão) |
+| **L5** lacunas de teste | — | `camera_rate.rs:174-212` cobre delta bufferizado × fase; `sidecar.rs:877-921` cobre câmera pós-reconnect | **fechado** (a lacuna que restou é a de A1 desta re-revisão) |
 
 ### 7.3 Achados da re-revisão
 
@@ -297,7 +299,7 @@ mudou entre 12:47 e 12:57.
   `job_active = true`, `scene.job_active = true`, `check_pins` de um still novo ⇒ `Err(Busy)`.
 - **Impacto:** depois de qualquer queda de socket durante um job, (a) todo `render.still.request` responde `busy`
   para sempre; (b) todo delta é bufferizado e o `resync` de overflow fica “para o terminal” que nunca chega; (c) o
-  snapshot do `hello.resume` é recusado por `ApplyError::JobActive` (`state.rs:258-260`), então até o resync da cena
+  snapshot do `hello.resume` é recusado por `ApplyError::JobActive` (`state.rs:259-262`), então até o resync da cena
   falha. Só reiniciar o processo resolve.
 - **Correção:** tratar `End::Closed` (ou o início de `begin_connection` com job ativo) como terminal: `finish_job`
   (aplicando/descartando o buffer) e log; alternativa mínima é `abort_job` sem aplicar. Teste de fio: still
@@ -309,11 +311,11 @@ mudou entre 12:47 e 12:57.
 
 `session.rs:586-603` monta `JobAcceptedMsg` com `envelope: Default::default()`. O `PROTOCOLO §3.6` diz que, em
 respostas (`accepted`/`done`/`error`), `re` ecoa o `id` do request, e o exemplo de `§3.9` mostra `id = jobId`. O
-`sidecar.rs:940-942` só confere `jobId`. Correção: `envelope.re = request.envelope.id.clone()` (e `id = jobId`).
+`sidecar.rs:985-986` só confere `jobId`. Correção: `envelope.re = request.envelope.id.clone()` (e `id = jobId`).
 
 #### L7 (BAIXO/RESSALVA) — `snapshot.overrides` vira payload morto
 
-`commit_snapshot` não copia mais `snapshot.overrides` (`state.rs:490-494`), por decisão registrada em
+`commit_snapshot` não copia mais `snapshot.overrides` (`state.rs:513-517`), por decisão registrada em
 `DV-F17-03`. O invariante de M2 fica correto, mas abrir um projeto com overrides no snapshot só os mostra depois
 que o host mandar `overrides.state`/`set`; o contrato do host (F1.8) precisa garantir esse envio no connect.
 
@@ -350,7 +352,9 @@ São três asserções de fio que fecham o item.
 As cinco correções pedidas estão no código, não apenas no relatório: B1 tem `rebase` no `begin_connection` e duas
 provas (in-process e fio com janela de 700 ms); M1 liga `begin_job`/`finish_job` ao laço e o teste de fio exercita
 `accepted`/`busy`/buffer/`cancel`; M2 tem dono único e o override sobrevive a snapshot; M3 aceita `pending`; e os
-baixos L1/L2 foram corrigidos com teste. Os gates fecham verdes (247/0/2, `fmt` 0, `clippy -D warnings` 0).
+baixos L1/L2 foram corrigidos com teste. Os gates fecharam verdes às 12:52 (247/0/2, `fmt` 0, `clippy -D
+warnings` 0) e os quatro alvos seguem verdes no texto final (12:55); o workspace só voltou a ficar vermelho
+por `state.rs`/`sidecar.rs`/`auth.rs` de F1.4/F1.6 depois das 12:54.
 
 O que impede o “aprovado” é o **A1-RR**: um job ativo sobrevive à queda do socket e prende a sessão em `busy`,
 com o snapshot do resume recusado — reproduzido por sonda. Como o job é placeholder declarado (`DV-F17-02`) e a
