@@ -1,6 +1,7 @@
 # Registro único de decisões — gate F0 (F0.22)
 
 **Task:** F0.22 (consolidação normativa) · **Data:** 2026-11-21 · **Branch:** `feat/render-enscape-like`
+**Atualização:** F0.35 (incorporação das propostas F0.29/F0.30) · 2026-11-21 — ver §7.
 **Corrige:** item 9 do Top 10 e §2.2/§2.4 da `REVISAO-CONSISTENCIA.md` (C23/C24; duplicidades U5/D8, U13/D2,
 D5/D14/U9, D9/camadas).
 **Regra:** este é o **registro único**. Os IDs originais (`D*`, `U*`, `C*`, `A*`, `G*`) continuam válidos como
@@ -12,8 +13,36 @@ Legenda de status:
 - **ADIADA** — fora da v1, com dono e fase.
 - **PENDENTE (dono)** — só o dono decide; bloqueia o gate se não houver ratificação.
 
+> **Vocabulário único (F0.35).** A partir da §7 o status usa três valores, equivalentes aos anteriores:
+> **`ratificada`** = FECHADA (inclui “FECHADA (ratificar)” já confirmada pelo dono); **`pendente de ratificação`** =
+> proposta fechada com desenho pronto, faltando só o “sim” do dono (= “FECHADA (ratificar)”); **`aberta`** = sem
+> desenho fechado ou adiada com fase/dono (= ADIADA/PENDENTE). As tabelas de §1–§3 mantêm a grafia original.
+
 Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **UI** = produto/UI;
-**RENDER** = time de render; **COORD** = coordenador do plano.
+**RENDER** = time de render; **COORD** = coordenador do plano; **IO** = import/export.
+
+---
+
+## 0. Sumário e contagem de pendências (F0.35)
+
+| § | Conteúdo | IDs |
+|---|---|---|
+| 1 | Decisões que fecham o gate F0 | `D-LAYOUT-PALCO` … `D-PRESET-MAPA` (16) |
+| 1.1 | Escopo de terreno/vegetação/água | `D-ESCOPO-TERRENO` |
+| 2 | Decisões fechadas por consolidação normativa | `D-ATMOSFERA-NORMATIVA` … `D-F0.23-PARCIAL` (21) |
+| 3 | Decisões adiadas (dono e fase) | 18 IDs (as três da F1 saíram para §7.2) |
+| 4 | Duplicidades resolvidas | 8 pares |
+| 5 | Pendências do dono no gate | `D-ESCOPO-TERRENO`, `D-APROVACAO-SPECS` |
+| 6 | Critérios de pronto do registro | checklist |
+| 7 | **Incorporações F0.35** — `Project.render` (9 × `D-R-*`), F1 técnica (3 × `D-*`), conflitos `C-R1…C-R9` | 12 + 9 conflitos |
+
+**Contagem de pendências de ratificação: 14.**
+- **12 novas** (§7): 9 `D-R-*` + `D-WEB-BUDGETS` + `D-TEXTURA-WEB` + `D-SHM-IPC`. Dessas, **9 bloqueiam** a fase
+  indicada (`D-R-BLOCO`, `D-R-SCHEMA-BUMP`, `D-R-OUTPUT`, `D-R-HDRI-HASH`, `D-R-OVERRIDE`, `D-R-VALIDACAO`,
+  `D-WEB-BUDGETS`, `D-TEXTURA-WEB`, `D-SHM-IPC`) e **3 não bloqueiam** (`D-R-IFC`, `D-R-SEED`, `D-R-PRESETS`).
+- **2 pré-existentes** (§5): `D-ESCOPO-TERRENO` e `D-APROVACAO-SPECS`, ambas bloqueantes.
+- Conflitos `C-R*` ainda abertos no snapshot de 2026-11-21: **C-R4, C-R5, C-R6, C-R7, C-R9** (5); resolvidos:
+  C-R1, C-R2, C-R8; parcial: C-R3 (localização corrigida, falta `hash`). Detalhe em §7.3.
 
 ---
 
@@ -34,10 +63,13 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | `D-MATERIAIS-ORDEM` | U6 | Ordem dos materiais | **Uso na cena**, depois nome | FECHADA | UI | UI §7.7 |
 | `D-SAFE-FRAME` | U11 | Safe frame automático | **Automático** sempre que o aspecto diferir, com toggle | FECHADA | UI | UI §7.9 |
 | `D-TERRENO-ENTIDADE` | C2 | Terreno: entidade × bloco | **Entidade `kind:"terrain"`** (como o exemplo), com `terrain.entityId` | FECHADA | RENDER/ARQ | CONTRATO §3.2/§3.8 |
-| `D-TEXTURA-WEB` | C3 | Textura no web (bytes/OPFS) | **Definir no F1** com teste no worker; risco registrado | ADIADA (F1) | ARQ | ARQUITETURA §4; teste de textura web |
 | `D-LIMITES-GPU` | C8 | Limites exatos por GPU | **Anunciar no `hello`** e calibrar no F1/F2 | FECHADA (ratificar) | ARQ | CONTRATO §7.1, PROTOCOLO §2.1 |
 | `D-WEBGPU` | A3, A4 | WebGPU: limites e qualidade | **Anunciar limites; sem fallback silencioso; medir cedo** | FECHADA (ratificar) | ARQ | ARQUITETURA §4.4, BENCHMARK §5.1 |
 | `D-PRESET-MAPA` | G1, G4 | Rótulo de `RenderQuality` e mapa dos presets | **Adotar os 5 nomes canônicos** (`draft/medium/high/ultra/capture`) e a tabela F0.16 §7 reconciliada; o rótulo do Enscape não dirige o Hestia | FECHADA | RENDER | SCHEMAS §3 + SPEC-QUALIDADE §7 |
+
+> **Movidas na F0.35.** `D-TEXTURA-WEB` deixou esta tabela (era `ADIADA (F1)`) e virou decisão fechada em §7.2;
+> `D-WEB-BUDGETS` e `D-SHM-IPC` saíram de §3 pelo mesmo motivo. As linhas antigas ficam registradas aqui como
+> histórico do gate, sem duplicar a decisão.
 
 ### 1.1 Escopo de terreno/vegetação/água (C17)
 

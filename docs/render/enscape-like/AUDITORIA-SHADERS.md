@@ -23,9 +23,9 @@
 
 ## 0. Resultado em uma linha
 
-Das **40** constantes auditadas: **34 OK**, **5 DIVERGE** (todas por referência de linha, **nenhuma por valor**),
-**1 NÃO ENCONTRADO** (esperado: FOV não é constante de shader). O codec e o inventário de 430 arquivos se
-**reproduzem exatamente**; as contagens de `QUALITY_MODE` das specs, não (50/87 contra 54/96 reais).
+Das **40** constantes auditadas: **34 OK**, **5 DIVERGE** (todas por referência; em uma delas a linha citada
+contém outro valor), **1 NÃO ENCONTRADO** (esperado: FOV não é constante de shader). O codec e o inventário de 430
+arquivos se **reproduzem exatamente**; as contagens de `QUALITY_MODE` das specs, não (50/87 contra 54/96 reais).
 
 ---
 
@@ -208,15 +208,18 @@ divergências de *quantidade*, e ambas por subcontagem.
 - **Correção sugerida:** substituir por "54 arquivos, 96 diretivas (76 com `defined(...) && > DEFAULT`, 10 `> DEFAULT`,
   5 `== HQ_CAPTURING`, 2 `== DEFAULT`, 3 outras)".
 
-### D3 — Clearcoat: `F0`/`roughness` citados em `AlphaClearCoat.glsl:3228-3299`
+### D3 — Clearcoat: a tabela cita `AlphaPass.glsl:165` (que vale `0.8`) e §5.4 cita o `main()`
 
-- **Onde:** `SPEC-MATERIAIS-PBR` §5.4 e Resumo item 12.
-- **Fato:** as constantes são `0.005` em `:1323` e `0.04` em `:1327` (repetidas em `:1805`/`:1809`, outro include do
-  mesmo dump). `:3228-3299` é o `main()` do passe, onde os valores são **usados**, não definidos.
-- **Impacto:** médio para quem for reimplementar: a faixa citada não mostra os números; um leitor que confie na
-  citação conclui que os valores "não estão no shader". A conclusão da spec (clearcoat aditivo com F0 0.04 e
-  roughness 0.005) está **correta**.
-- **Correção sugerida:** citar `:1323` e `:1327` para as constantes e `:3228-3299` para o passe.
+- **Onde:** `SPEC-MATERIAIS-PBR` §2.2 tabela (linhas 246-247) e §5.4 + Resumo item 12.
+- **Fato:** `AlphaPass.glsl:165` é `const float <id> = 0.8;` (albedo do white mode). Os valores do clearcoat estão em
+  `BRDFlib.glsl:224` (`0.9`), `:225` (`0.04`) e `:221` (`0.005`, sob `AREA_LIGHT_MODE`), replicados no include de
+  `AlphaClearCoat.glsl:1323-1327`. A faixa `:3228-3299`, citada no Resumo e em §5.4, é o `main()` do passe — onde os
+  valores são **usados**, não definidos.
+- **Impacto:** **alto para quem reimplementa**. A tabela manda ler `0.04` em `AlphaPass.glsl:165` e o arquivo diz
+  `0.8`; é o único caso desta auditoria em que a referência aponta para um **valor diferente**, não só para outra
+  linha. A conclusão da spec (clearcoat aditivo, F0 0.04, roughness 0.005) continua **correta** — só a âncora está
+  errada.
+- **Correção sugerida:** `F0`/roughness de clearcoat → `BRDFlib.glsl:221,224,225`; `:3228-3299` só para o passe.
 
 ### D4 — Piso de roughness em `AlphaPass.glsl:363-364`
 
@@ -277,17 +280,17 @@ Números:
   idênticos ao `MANIFEST`. Codec do `SHADER-CODEC` §4.4 **reproduzido**.
 - **Citações de arquivo:** 1 338 ocorrências, 175 nomes distintos, **170 existem**; as 5 restantes são
   placeholder/negação/abreviação/referência externa — **0 links quebrados reais**.
-- **Constantes:** **34 OK**, **5 DIVERGE (só linha)**, **1 NÃO ENCONTRADO (esperado)**. Nenhum **valor** físico
-  divergiu: Rayleigh, Mie, raios 6360/6420, ozônio, μ_min, 30.6, LUTs, F0/roughness/IOR, cascatas, PCSS 8/4,
-  `MAX_INTERSECTIONS` 32/64/128, bloom 0.15, DOF 49, ACES, dither, água 0.02033/1.33/7.6/−0.6 e reverse-Z estão
-  todos presentes e corretos nos bytes atuais.
+- **Constantes:** **34 OK**, **5 DIVERGE** (referência; só D3 aponta para um valor diferente), **1 NÃO ENCONTRADO
+  (esperado)**. Nenhum **valor afirmado** pelas specs divergiu: Rayleigh, Mie, raios 6360/6420, ozônio, μ_min, 30.6,
+  LUTs, F0/roughness/IOR, cascatas, PCSS 8/4, `MAX_INTERSECTIONS` 32/64/128, bloom 0.15, DOF 49, ACES, dither, água
+  0.02033/1.33/7.6/−0.6 e reverse-Z estão todos presentes e corretos nos bytes atuais.
 - **Contagens:** 2 de 14 alegações quantitativas estão subestimadas (D2: 50/87 → 54/96; D6: 428 → 430). O resto
   (430, 421, 4 cascatas, 100 passos, 64 bins, 49 taps, 8/4 taps) confere.
 
 **O que isso significa para as decisões:** nenhuma escolha de *design* do Hestia muda por causa desta auditoria. As
 5 divergências são de **referência** (linha errada, contagem desatualizada), não de modelo. O risco real é
 operacional: alguém que reimplemente clearcoat (D3) ou PCSS (D7) olhando a linha citada **não encontra o número** e
-pode descartar uma evidência válida. Corrigir D1–D7 é trabalho de edição de texto (≈ 12 linhas em 5 documentos),
+pode descartar uma evidência válida. Corrigir D1–D7 é trabalho de edição de texto (≈ 12 linhas em 4 documentos),
 sem reextração e sem novo dump.
 
 **Veredito:** **reproduzível** para valores e para o codec; **parcialmente reproduzível** para `arquivo:linha`
