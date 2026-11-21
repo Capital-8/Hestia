@@ -577,7 +577,7 @@ com o preview. B é estudo de v2, não tarefa.
 > `[0,5; 1,0]`, **gate ≥30 fps com escala ≥0,67** e p95 ≤33,3 ms; alvo 60 fps a 1,0. Still e sync têm **teto de 2×
 > o pior caso desktop** (still 4K ≤120 s alvo; duro = `deadlineMs`), still até 4096 px/32 MP. Memória autoimposta
 > (≤256 MiB alvo / ≤384 MiB gate de working set; ≤600 MiB de aba), porque o WebGPU não informa VRAM. Quando estoura:
-> escala → `maxFps=30` → preset `draft` → erro claro; **nunca** WebGL2/CPU. Critério: `§1.7` (F1-W1…W6).
+> escala → preset `draft` → `maxFps=30` → erro claro; **nunca** WebGL2/CPU. Critério: `§1.7` (F1-W1…W6).
 >
 > **Ratificação `D-TEXTURA-WEB` = A na v1.** Textura web é **RGBA8 + mips** (`rgba8unorm-srgb` em cor,
 > `rgba8unorm` em linear/normal), PNG/JPEG, decode no worker, cache por `texture.id + hash` em memória; **sem**
