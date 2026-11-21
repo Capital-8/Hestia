@@ -169,6 +169,11 @@ Regras de composição:
 | Job, progresso, `outputs[]`, `settingsHash`, `exposureEv` do done | `RenderSession` / galeria | **Não** | `CONTRATO §4.7`; `FLUXO §5.4` |
 | Miniatura do projeto | `Project.thumbnail` | Sim, mas **não é render** | `FLUXO §5.1` |
 
+> **Presets (esclarecimento).** O preset escolhido **não** é gravado como um id/nome separado: o que persiste são os
+> valores canônicos que ele aplicou em `quality.*` (e, se o preset tocar atmosfera, em `atmosphere.*`). Isso cumpre a
+> decisão 2 do PLANO (“presets no projeto”) sem criar um campo `presets` que ninguém lê; presets nomeados do usuário
+> são `D-PRESETS-USUARIO` (v2).
+
 > **Exposição (esclarecimento).** A task fala em “exposição de prévia” como sessão. O que é sessão é o **valor
 > adaptado** que a prévia converge e o estado transitório de adaptação; a **escolha** (`auto`, `target`, `ev`,
 > `adaptationSpeed`) é configuração de atmosfera e persiste (`SCHEMAS §1.2`; `UI §7.9`: “a exposição do still usa o

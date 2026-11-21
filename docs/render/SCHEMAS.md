@@ -209,7 +209,7 @@ canônico (chaves ordenadas, números em forma canônica; ver CONTRATO-CENA §5.
 > conteúdo nos dois. O backend não lê `Project.render`: recebe `settings` inline no job (CONTRATO-CENA §4.7).
 >
 > **`Project.render` não tem `still`, `skybox` de topo nem `quality.preview`.** A estrutura de produto é
-> `atmosphere`, `quality{atmosphere,shadows,textures,capture}`, `shadows`, `ground`, `output`, `materialOverrides`
+> `atmosphere`, `quality{atmosphere,shadows,textures,capture,denoise}`, `shadows`, `ground`, `output`, `materialOverrides`
 > (e `presets` reservado), como no `FLUXO §5.2`.
 >
 > **Quem migra:** a implementação da F1 (store `Project.render` em TS) migra o antigo

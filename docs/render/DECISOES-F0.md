@@ -143,7 +143,7 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | ID | Pergunta | Opções | Recomendação | Bloqueia? |
 |---|---|---|---|---|
 | `D-ESCOPO-TERRENO` | grama/água na v1? | A: só terreno (recomendado) · B: v1 com grama/água | **A** | Sim, se o dono não ratificar A ou B |
-| `D-APROVACAO-SPECS` | As specs estão aprovadas? | aprovar · aprovar com ressalvas · rejeitar | aprovar após F0.22/F0.23 | Sim |
+| `D-APROVACAO-SPECS` | As specs estão aprovadas? | aprovar · aprovar com ressalvas · rejeitar | aprovar após F0.28 (propagação) e F0.23 (CI) | Sim |
 
 > Nenhuma outra decisão de gate está aberta sem dono. As decisões de §2 são normativas por esta task; as de §3 têm
 > fase e dono, mas não bloqueiam F1.

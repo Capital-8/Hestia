@@ -102,12 +102,15 @@ def find_solid_header(mm: mmap.mmap) -> tuple[int, list[tuple[int, int, int, int
                     ]
                     # consistência: o stripe 0 começa logo após a tabela e os
                     # offsets são monotônicos e cabem no arquivo.
-                        if entries[0][2] == table_end - start and all(
-                            entries[i][2] + entries[i][3] == entries[i + 1][2]
-                            for i in range(nstripes - 1)
+                    if entries[0][2] == table_end - start and all(
+                        entries[i][2] + entries[i][3] == entries[i + 1][2]
+                        for i in range(nstripes - 1)
+                    ):
+                        total = sum(e[1] for e in entries)
+                        if (
+                            total > best_total
+                            and entries[-1][2] + entries[-1][3] <= size - start
                         ):
-                            total = sum(e[1] for e in entries)
-                            if total > best_total and entries[-1][2] + entries[-1][3] <= size - start:
                             best_total = total
                             best = (start, entries)
         start = mm.find(SOLID_MAGIC, start + 1)
@@ -136,11 +139,13 @@ def decompress_solid(installer: str, dest_bin: str) -> str:
             )
             with open(dest_bin, "wb") as out:
                 for i, (unc_off, unc_size, comp_off, comp_size) in enumerate(entries):
+                    # offsets da tabela são relativos ao início do cabeçalho
+                    base = hdr_off + comp_off
                     d = zlib.decompressobj()
                     consumed = 0
                     produced = 0
                     while not d.eof:
-                        chunk = mm[comp_off + consumed : comp_off + consumed + CHUNK]
+                        chunk = mm[base + consumed : base + consumed + CHUNK]
                         if not chunk:
                             raise SystemExit(f"stripe {i}: fim inesperado do arquivo")
                         data = d.decompress(chunk)
