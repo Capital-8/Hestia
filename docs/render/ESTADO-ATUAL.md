@@ -6,12 +6,14 @@
 
 ## 1. Onde paramos
 
-O mapeamento do Enscape está completo, exceto a F0.24 (assets/texturas/streaming),
-que caiu antes de entregar. A consolidação normativa (F0.22) foi entregue e criou
-os documentos de governança; a propagação documental (F0.28) aplicou as correções
-1–8 e 10 da `REVISAO-FINAL-F0.md` em `BENCHMARK`, `FLUXO`, `UI` e `SCHEMAS`/`PROTOCOLO`.
-A F0.23 está **entregue parcial**: script e fixtures existem; faltam `CI.md` e a
-entrada npm. Falta o gate F0 formal.
+O mapeamento do Enscape está completo: a F0.24 (assets/texturas/streaming) foi entregue em
+`enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` e a F0.25 reextraiu os artefatos. A consolidação
+normativa (F0.22) foi entregue e criou os documentos de governança; a propagação documental (F0.28)
+aplicou as correções 1–8 e 10 da `REVISAO-FINAL-F0.md` em `BENCHMARK`, `FLUXO`, `UI` e `SCHEMAS`/`PROTOCOLO`.
+Depois vieram a F0.29 (`SPEC-PROJETO-RENDER`), a F0.30 (`DECISOES-TECNICAS-F1`), a F0.31
+(`AUDITORIA-F0.28`), a F0.32 (`AUDITORIA-SHADERS`), a F0.33 (`MATRIZ-TESTES-V1`) e a F0.34 (correções
+R2/R3/R4/R6 da auditoria). A F0.23 está **entregue parcial**: script e fixtures existem; faltam `CI.md`
+e a entrada npm. Falta o gate F0 formal.
 
 ## 2. Entregas concluídas
 
@@ -38,7 +40,15 @@ entrada npm. Falta o gate F0 formal.
 | F0.21 Iluminação artificial | `enscape-like/SPEC-ILUMINACAO-ARTIFICIAL.md` | ✅ (parecer registrado: v1 sem luzes; v1.5/v2 — `DECISOES-F0 §3.1`) |
 | F0.22 Consolidação normativa | `DECISOES-F0.md`, `SCHEMAS.md`, `TRACEABILITY.md`, `DESVIOS.md`, `CHECKLIST-IMPLEMENTACAO.md`, `schemas/`, `fixtures/` | ✅ |
 | F0.23 CI de contratos | `scripts/check-render-contracts.mjs`, `render-frame-graph.json`, `tests/render/*` | **parcial** — falta `CI.md` e entrada npm |
+| F0.24 Assets/texturas/streaming | `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` | ✅ (F0.34 registrou a entrega) |
+| F0.25 Reextração de artefatos | `/run/media/dennylson/HD_1TB/enscape-artifacts/` (`MANIFEST.md`, `shaders/`, `strings/`, `solid_full.bin`); `scripts/dev/extract-enscape.py` | ✅ |
 | F0.28 Propagação documental | `BENCHMARK.md`, `FLUXO.md`, `UI.md`, `SCHEMAS.md`, `PROTOCOLO.md`, `CONTRATO-CENA.md`, `TRACEABILITY.md`, `CHECKLIST-IMPLEMENTACAO.md`, `DECISOES-F0.md`, `PLANO-EXECUCAO.md` | ✅ |
+| F0.29 `Project.render` | `SPEC-PROJETO-RENDER.md` | ✅ proposta (conflitos da §2.4 reclassificados na F0.34) |
+| F0.30 Decisões técnicas da F1 | `DECISOES-TECNICAS-F1.md` | ✅ |
+| F0.31 Auditoria da F0.28 | `AUDITORIA-F0.28.md` | ✅ |
+| F0.32 Auditoria de shaders | `enscape-like/AUDITORIA-SHADERS.md` | ✅ |
+| F0.33 Matriz de testes v1 | `MATRIZ-TESTES-V1.md` | ✅ proposta operacional |
+| F0.34 Correções da auditoria | `SCHEMAS.md`, `enscape-like/SPEC-QUALIDADE-PRESETS.md`, `SPEC-PROJETO-RENDER.md`, `FLUXO.md`, `PLANO-EXECUCAO.md`, `ESTADO-ATUAL.md` | ✅ (R2/R3/R4/R6; R1/R5 seguem na F0.23) |
 
 ## 3. Pendências para o gate F0
 
@@ -49,14 +59,13 @@ entrada npm. Falta o gate F0 formal.
      o script valida invariantes (still só de cena, protocolo sem pixels, ordem
      de passes, constantes com `fonte:`, flags de feature); falta validar os
      fixtures de `docs/` contra os schemas e decidir a isenção do overlay legado.
-2. **F0.24 — assets/texturas/streaming** (não entregue):
-   - `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md`.
+2. **F0.24 — assets/texturas/streaming** (**entregue**):
+   - `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` — entregue; status registrado na F0.34.
    - Dono/critério: `D-ASSETS-STREAMING` em `DECISOES-F0 §3/§3.1` (RENDER; F0 spec / F4 orçamento; não bloqueia F1).
-   - Pode ser reexecutada a partir das strings/shaders já extraídos.
-3. **Gate F0:** revisar `REVISAO-FINAL-F0.md` (C01–C26), conferir o diff da
-   F0.28 nos documentos citados (os 12 itens de N01 seguem **PARCIAL** até a
-   conferência), aprovar `DECISOES-F0.md` (inclui `D-ESCOPO-TERRENO`) e atualizar
-   `PLANO-EXECUCAO.md`.
+   - Baseada na reextração da F0.25 (`/run/media/dennylson/HD_1TB/enscape-artifacts/`); reprodutível por `scripts/dev/extract-enscape.py`.
+3. **Gate F0:** revisar `REVISAO-FINAL-F0.md` (C01–C26) — a conferência independente está em
+   `AUDITORIA-F0.28.md` (F0.31) e as correções R2/R3/R4/R6 foram aplicadas na F0.34 —, aprovar
+   `DECISOES-F0.md` (inclui `D-ESCOPO-TERRENO`) e manter `PLANO-EXECUCAO.md` sincronizado.
 4. **F1** só começa depois do gate. Ordem sugerida: workspace/crates Rust,
    fronteiras, envelope/auth, ciclo do sidecar, shell da view `render`,
    scaffolding de benchmark.
@@ -69,12 +78,15 @@ entrada npm. Falta o gate F0 formal.
   F0.18 para cor; `SCHEMAS.md` para forma de dados.
 - Gate local (golden + orçamento) separado do gate de paridade Enscape/Windows.
 
-## 5. Artefatos efêmeros em `/tmp` (podem ter sido perdidos)
+## 5. Artefatos de extração (`/tmp` → cópia durável)
 
 - `/tmp/opencode/enscape/` — instalador extraído (`solid_full.bin`, DLLs, strings).
 - `/tmp/opencode/f09/all/` — 430 shaders decodificados (21 MB).
-- Se perdidos: reextrair do instalador original com o codec
-  `payload = b"CR" + (byte − 0x0A)` documentado em `enscape-like/SHADER-CODEC.md`.
+- **Cópia durável da F0.25:** `/run/media/dennylson/HD_1TB/enscape-artifacts/` (`MANIFEST.md`, `shaders/`,
+  `strings/`, `solid_full.bin`) — é a fonte usada pela F0.32.
+- Se os temporários forem perdidos: reextrair do instalador original com o codec
+  `payload = b"CR" + (byte − 0x0A)` documentado em `enscape-like/SHADER-CODEC.md` e o script
+  `scripts/dev/extract-enscape.py`.
 
 ## 6. Protótipo antigo (não é a view final)
 

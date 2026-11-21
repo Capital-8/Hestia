@@ -410,8 +410,9 @@ portão; imagem sem número também não.
 | UI/composição/submit | ≤ 0,7 |
 | **Total preview** | **≤ 16,7 ms** (soma dos passes) |
 
-> A soma dos passes fecha exatamente o total de 16,7 ms. `schemas/budgets.json` é o espelho numérico (§9 do
-> `SCHEMAS`); o valor de `uiCompositionSubmit` (1,0 ms) será reconciliado com esta linha pela F0.23.
+> A soma dos passes fecha exatamente o total de 16,7 ms (2,0+1,5+2,5+3,0+6,0+1,0+0,7). `schemas/budgets.json` é
+> o espelho numérico (§9 do `SCHEMAS`); `uiCompositionSubmit` foi reconciliado para **0,7** pela F0.23 e o
+> `scripts/check-render-contracts.mjs` reprova se a soma dos passes divergir do `totalPreview` declarado.
 
 ### 5.5 Registro de ambiente (obrigatório em todo relatório de perf)
 

@@ -61,7 +61,7 @@ payload corrompido, truncado ou reordenado. Qualquer divergência abaixo é de *
 | A7 | `μ_s,min` | `-0.207912` | `AtmosphereLib.glsl:294` | `SPEC-ATMOSFERA-V2` §2.1 | OK |
 | A8 | Escala HDR (física→buffer) | `30.6` | `Fog.glsl:1377`; `ToneMapping.glsl:636` | `SPEC-ATMOSFERA-V2` §2.1; `SPEC-COLOR-MANAGEMENT` §3.2 | **DIVERGE** — valor certo, mas a leitura `c · 30.6` está em `:1295`; `:1294` é a chamada de clamp (ver §5, D5) |
 | A9 | Dimensões das LUTs | `256`, `64`, `32` | `AtmosphereLib.glsl:183-185` | `SPEC-ATMOSFERA-V2` §3 | OK |
-| A10 | Limiares de τ da sombra de nuvem | `float[](0.5, 10.2, 40.0, 80.0)` | `AtmosphereLib.glsl:138` | `SPEC-ATMOSFERA-V2` §2.5 | OK |
+| A10 | Limiares de τ da sombra de nuvem | `float[](0.5, 10.2, 40.0, 80.0)` | `AtmosphereLib.glsl:138` | `SPEC-ATMOSFERA-V2` §2.6 | OK |
 
 ### 2.2 Materiais / PBR (5)
 
@@ -94,8 +94,8 @@ payload corrompido, truncado ou reordenado. Qualquer divergência abaixo é de *
 | P1 | Atenuação do céu no downsample do bloom | `0.15` | `BlurDownsample.glsl:952` | `SPEC-POST-AA-LENTE` §2.1, §2.2 | OK |
 | P2 | `NUM_DOF_SAMPLES` | `49` | `DofCommon.glsl:17` | `SPEC-POST-AA-LENTE` §3.5 | OK |
 | P3 | Dither de 8 bits | `floor(c*256 + n) * (1/255)` | `ToneMapping.glsl:1164` | `SPEC-POST-AA-LENTE` §6.1 (tabela do tonemap) | OK |
-| P4 | Escala interna do ACES (Hill) | `2.0` | `ToneMapping.glsl:1187` | `SPEC-COLOR-MANAGEMENT` §3.3 | OK |
-| P5 | `M_in` sRGB→ACEScg (Hill) | `0.59719 … 0.83777` | `ToneMapping.glsl:1171-1174` | `SPEC-COLOR-MANAGEMENT` §3.3 | OK |
+| P4 | Escala interna do ACES (Hill) | `2.0` | `ToneMapping.glsl:1187` | `SPEC-COLOR-MANAGEMENT` §4.1 | OK |
+| P5 | `M_in` sRGB→ACEScg (Hill) | `0.59719 … 0.83777` | `ToneMapping.glsl:1171-1174` | `SPEC-COLOR-MANAGEMENT` §4.1 | OK |
 | P6 | `BB_SIGMA` do TAA | `1.0` | `TemporalAA.glsl:1481` | `SPEC-POST-AA-LENTE` §5.2 (passo 6) | OK |
 
 ### 2.5 Água (5)
@@ -230,7 +230,7 @@ divergências de *quantidade*, e ambas por subcontagem.
 
 ### D5 — `30.6` lido em `:1294`, mas a multiplicação está em `:1295`
 
-- **Onde:** `SPEC-COLOR-MANAGEMENT` §3.2 (linha 148) e tabela §3.3 (linha 175).
+- **Onde:** `SPEC-COLOR-MANAGEMENT` §3.2 (linha 148) e tabela §4.1 (linha 175).
 - **Fato:** `:1294` chama a função de clamp (`EX_2203302589521065044`); `:1295` é `<const 30.6> * c`. A definição da
   constante em `Color.glsl:3` / `ToneMapping.glsl:636` / `Fog.glsl:1377` está correta.
 - **Impacto:** baixo, mas essa tabela é o "âncora" de calibração de exposição — um off-by-one ali obriga a reabrir o
@@ -294,5 +294,5 @@ pode descartar uma evidência válida. Corrigir D1–D7 é trabalho de edição 
 sem reextração e sem novo dump.
 
 **Veredito:** **reproduzível** para valores e para o codec; **parcialmente reproduzível** para `arquivo:linha`
-(34/40 exatos, 39/40 acháveis com uma busca por valor). Recomenda-se padronizar a numeração física (D7) antes de
-congelar as specs como normativas.
+(34/40 exatos; dos 6 restantes, 5 se confirmam buscando o valor e 1 — FOV — é ausência esperada, não erro).
+Recomenda-se padronizar a numeração física (D7) antes de congelar as specs como normativas.

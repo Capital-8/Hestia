@@ -49,6 +49,9 @@ Um critério só é considerado coberto quando: (a) a linha tem fixture existent
 CI ou no gate local; (c) a falha aponta o ID; (d) a tolerância é numérica ou explicitamente `[?]`. Golden novo ou
 atualizado exige entrada no `CHANGELOG` de `tests/render/reference/` (`BENCHMARK §1.5`).
 
+**Comando por teste.** Cada ID aparece na coluna “Testes” de exatamente um estágio da §4; esse é o comando oficial
+do teste. Rodar um ID fora do estágio é smoke, não gate.
+
 ---
 
 ## 2. Tabela principal
@@ -73,7 +76,7 @@ atualizado exige entrada no `CHANGELOG` de `tests/render/reference/` (`BENCHMARK
 | **T-V1-013** | Determinismo | `SCHEMAS §4`; `PROTOCOLO §4.5`; C10 | hash | `still.exposicao.auto-off.json`, `auto-fixo.json` | `auto=false` **ou** EV congelado antes do frame 0; `exposureEv` no `done`; duas capturas não divergem por adaptação; UI mostra “exposição fixada para captura” | RENDER | F4 | local | — |
 | **T-V1-014** | Determinismo | `SCHEMAS §4`; `SPEC-GI §7.7` | hash | `scene.ordem-A.json`, `scene.ordem-B.json` | Ordem de desenho estável (índices, não hash map); permutar inserção com mesmo `sceneHash` ⇒ mesmo hash; sem dither variável no still | RENDER | F2 | local | — |
 | **T-V1-015** | Atmosfera — LUTs | `SPEC-ATMOSFERA-V2 §3.1–3.4/§8.6`; `COMPLEMENTO §6 #15` | unit+perf | `luts.golden.bin` (gerado pelo projeto) | Dimensões 256×64 RGBA32F, 64×16, 256×128×32, 128³ R8, weather 512², cirrus 1024²; mapeamento UV confere texel conhecido; boot < 500 ms; nenhum asset do Enscape | RENDER | F3 | local | — |
-| **T-V1-016** | Atmosfera — sol/hora | `SPEC-ATMOSFERA-V2 §1.3/§2.2/§10 #11`; `CPU-MAPPINGS §2.3` | unit | `shots.json` S1–S5 × 4 horas × 2 datas | Altitude/azimute < 0,5° vs SPA; disco com raio 0,52° e terminador 0,004675; `sun.intensity` não altera o disco; sem `NaN`; tolerância local do disco `[?]` | RENDER | F3 | local | diâmetro/pico vs Enscape = T-V1-059 [P] |
+| **T-V1-016** | Atmosfera — sol/hora | `SPEC-ATMOSFERA-V2 §1.3/§2.2/§10 #11`; `CPU-MAPPINGS §2.3` | unit | `shots.json` S1–S5 × 4 horas × 2 datas | Altitude/azimute < 0,5° vs SPA; disco com raio 0,52° e terminador 0,004675; `sun.intensity` não altera o disco (inferido na spec); sem `NaN`; tolerância local do disco `[?]` | RENDER | F3 | local | diâmetro/pico vs Enscape = T-V1-059 [P] |
 | **T-V1-017** | Atmosfera — exposição | `SPEC-ATMOSFERA-V2 §5.2`; `SPEC-POST §9.2` | unit | `exposure.casos.json` (EV −4…+4) | 64 bins (0,03 EV, offset 0,556); percentis 40/99,5; `EV=log2(L)+3`; +4 stops noturno; clamp 1,5; `a^3,75` ao escurecer; golden próprio, tolerância `[?]` | RENDER | F3 | local | — |
 | **T-V1-018** | Atmosfera — nuvens | `SPEC-ATMOSFERA-V2 §4.1–4.4`; `BENCHMARK §7 F3-A3` | golden | REF-praca/S3, density 0/0,3/0,6, `wind.strength=0` | Cobertura monotônica; 0 % não gera nuvem; sombra de nuvem só em pixels sombreados; tempo/seed congelados; sem `NaN`; SSIM/ΔE local `[?]` | RENDER | F3 | local | — |
 | **T-V1-019** | Atmosfera — névoa/horizonte | `SPEC-ATMOSFERA-V2 §6/§7.2`; `COMPLEMENTO §4.4/§5.2`; `SCHEMAS §1.1` | unit+schema | `settings.nevoa.json`; `skybox.hdr` próprio + hash | Passos 8/16/32/64/64 por preset; `fog.density=0` é no-op; `horizonPlate` 8 assets + `off`; `uv.y=0,455−2·asin(y)`; HDRI ausente ⇒ céu procedural + aviso; hash do HDRI estável | RENDER | F3 | local | horizonte panorâmico = v2 |
@@ -175,9 +178,9 @@ O CI roda do mais barato/determinístico para o mais caro. Nenhum estágio lento
 | Estágio | O que roda | Testes | Comando | Quando |
 |---|---|---|---|---|
 | **0 — Contratos** | Schemas, fixtures, orçamentos, flags, links | 001, 006, 007, 009, 010, 050, 051, 052…057 | `node scripts/check-render-contracts.mjs --strict` · `npx vitest run tests/render/contract` `[?]` · `cargo test -p render-protocol` `[?]` | todo PR que toca `docs/render/`, `packages/model`, `packages/plugin-api` ou `crates/render*` |
-| **1 — Rápido** | Unit/schema/hash, sem GPU | 002…005, 008, 012…014, 020, 021, 026, 033…036, 052…056 | `npx vitest run tests/render/unit` `[?]` · `cargo test -p render-core -p render-atmosphere -p render-post` `[?]` | todo PR de código de render; < 5 min |
-| **2 — Médio** | Golden interno, comparação com tolerância | 011, 015, 018, 022…025, 027, 028, 030, 032, 038…045 | `cargo test -p render-raster --features golden` `[?]` · `npx vitest run tests/render/golden` `[?]` · `npx vite-node scripts/compare-render.mts --golden …` `[?]` | merge para a branch de fase; nightly |
-| **3 — Lento (perf)** | fps, frame time, VRAM, still, atmosfera | 046…049, 040…042 | `npm run test:perf` · `npm run perf:browser -- --view render --case REF-praca-v1@1/S1-frontal --out tests/render/out/benchmark` · `cargo bench -p hestia-renderer` | label `perf`; gate de fase; nunca em todo push |
+| **1 — Rápido** | Unit/schema/hash, sem GPU | 002…005, 008, 012…014, 016, 017, 019, 020, 021, 026, 029, 031, 033…036, 052…056 | `npx vitest run tests/render/unit` `[?]` · `cargo test -p render-core -p render-atmosphere -p render-post` `[?]` | todo PR de código de render; < 5 min |
+| **2 — Médio** | Golden interno, comparação com tolerância | 011, 015, 018, 022…025, 027, 028, 030, 032, 038, 039 | `cargo test -p render-raster --features golden` `[?]` · `npx vitest run tests/render/golden` `[?]` · `npx vite-node scripts/compare-render.mts --golden …` `[?]` | merge para a branch de fase; nightly |
+| **3 — Lento (perf)** | fps, frame time, VRAM, still, atmosfera | 040…042, 046…049 | `npm run test:perf` · `npm run perf:browser -- --view render --case REF-praca-v1@1/S1-frontal --out tests/render/out/benchmark` · `cargo bench -p hestia-renderer` | label `perf`; gate de fase; nunca em todo push |
 | **4 — Lento (e2e)** | View, job, galeria, orbit/fly | 037, 043…045 | `node tests/e2e/render-still.mjs` `[?]` · `node tests/e2e/render-gallery.mjs` `[?]` · `node tests/e2e/orbit-fly.mjs` `[?]` | gate F4; nightly |
 
 **Notas de execução**

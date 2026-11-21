@@ -63,7 +63,7 @@
     "ambientIblSsao": 3.0,
     "skyAtmosphere": 6.0,
     "postExposureTonemapBloom": 1.0,
-    "uiCompositionSubmit": 1.0,
+    "uiCompositionSubmit": 0.7,
     "totalPreview": 16.7
   },
   "panorama": {
