@@ -831,7 +831,7 @@ palco inteiro na v1); ambos ficam listados aqui apenas para rastreabilidade. As 
 | ID | Decisão | Opções | Recomendação F0.4 | Fase |
 |---|---|---|---|---|
 | D1 | Web suportado? | desktop-only / WASM completo / WASM só prévia | **Resolvido (decisão A, 2026-11-20):** WASM na v1 para prévia + still + galeria; vídeo/camadas EXR/IDs web na v2 | — |
-| D2 | Aba Render ocupa o palco inteiro? | sim / painel dividido | **Sim** (uma sessão, um canvas, um painel) | F1 |
+| D2 | Aba Render ocupa o palco inteiro? | sim / painel dividido | **Sim** (uma sessão, um canvas, um painel) — **fechada pela F0.37** (`D-LAYOUT-PALCO`, `DECISOES-F0 §1`; `UI §2`/`UI §13` já declaram palco inteiro) | — (fechada F0.37; implementação em F1) |
 | D3 | Still sobrevive a trocar de aba? | cancela / continua em segundo plano | **Cancela com confirmação** na v1 | F1 |
 | D4 | Backend morno entre aberturas? | para / 60 s | **Para** na v1; medir no F0.6 | F1 |
 | D5 | Onde vive o HDRI | cópia no projeto / referência externa | Cópia em `<projeto>/Render/` com hash | F3 |

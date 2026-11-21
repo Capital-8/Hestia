@@ -483,7 +483,7 @@ pixels, uma thread e `wasm32`, não a GPU do usuário.
 | Cache | por **`texture.id + hash`** em memória: dois ids com o mesmo hash compartilham uma textura de GPU |
 | Fora da v1 | **KTX2/Basis, BC/ETC2/ASTC e cache OPFS** — nenhum é pré-requisito |
 | Limite efetivo | `min(teto do preset, 4096, maxTextureDimension2D)`, **anunciado no `hello`** (`render.texture.maxDimension` = `render.limits.maxTextureDim`) |
-| Acima do efetivo | **downscale anunciado** (uma vez por hash) + aviso na UI; registro em `stats.textures.downscaled[] = {id, hash, from, to}`; o `hash` dos bytes **não** muda. Desktop >8192 continua `asset_too_large` |
+| Acima do efetivo | **downscale anunciado** (uma vez por hash) + aviso na UI; registro em `stats.textures.downscaled[] = {id, hash, from, to}`; o `hash` dos bytes **não** muda. Desktop acima do efetivo (`min(8.192, maxTextureDimension2D)`) continua `asset_too_large` |
 
 - **Gatilhos de v2** (KTX2/Basis e OPFS só entram com medição registrada): (a) working set de textura > 256 MiB;
   (b) decode/upload > 25 % do orçamento de TTF; (c) projeto de referência > 200 texturas distintas; ou (d) mobile na

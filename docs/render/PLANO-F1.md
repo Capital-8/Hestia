@@ -653,4 +653,417 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   build); script de fronteiras no CI; nenhum aviso novo sem isenção documentada; protótipo removido só com
   paridade provada; relatório de conformidade da F1 anexado ao gate.
 
-<!-- FIM-PARCIAL -->
+---
+
+## 4. Ordem, paralelização e caminho crítico
+
+### 4.1 Ondas de execução
+
+As semanas abaixo são **relativas** (não promessa de calendário). O que importa é a ordem e o que pode rodar junto.
+
+| Onda | Objetivo | Cards em paralelo | Slot ocupado | Saída que destrava |
+|---|---|---|---|---|
+| **0** | Fechar a F0 | F0.23 (`--strict`/`CI.md`), ratificações, F0.39–F0.41 | — | F1 autorizada |
+| **1** | Fundação | **F1.1** (dono do workspace) · **F1.16** (modelo TS, não depende de Rust) · **F1.18a** (cena `REF-praca-v1` + `shots.json` + esqueleto do harness) | A, D, E | Workspace, `Project.render` e cena de referência |
+| **2** | Contratos e núcleo | **F1.2** · **F1.3** · **F1.5** (começa quando F1.2 publica as formas) · **F1.12** (store contra transporte mockado só para teste; integração real depois) | A, B, D | Protocolo 1.2, cena/hash/câmera, paridade |
+| **3** | Serviço | **F1.4** · **F1.6** · **F1.8** (após F1.6) · **F1.10** (após F1.3/F1.4 + cena) · **F1.9 spike** (após F1.6/F1.8) | A, B, C, E | Canal de cena, sidecar, supervisor, raster mínimo |
+| **4** | Integração | **F1.7** · **F1.11** · **F1.9 produção** · **F1.14** (esqueleto → canvas) · **F1.15** (esqueleto → painel) · **F1.17** (web) · **F1.13** (shell, após esqueletos) | A, B, C, D | Preview no canvas, job de fumaça, view integrada |
+| **5** | Medição e fechamento | **F1.18b** (medição) · **F1.19** (CI/contratos/remoção) · revisão independente | E + revisor | Evidência do gate F1 |
+
+> **Regra de slot:** a onda 1 começa com 3 frentes porque F1.2/F1.3 dependem do workspace e F1.12 depende do
+> supervisor. Não se abre card “de reserva” para ocupar slot: a `PLANO-EXECUCAO` manda reduzir, não inventar.
+
+### 4.2 Dependências (quem bloqueia quem)
+
+| Card | Depende de | Bloqueia | Observação |
+|---|---|---|---|
+| F1.1 | gate F0 | **todos os Rust** | Cria também os `params.rs` que o check 4 espera |
+| F1.2 | F1.1 | F1.4, F1.5, F1.6, F1.7 | Formas antes de qualquer dispatch |
+| F1.3 | F1.1 | F1.4, F1.7, F1.10 | Hash/câmera/settings são base do resto |
+| F1.4 | F1.2, F1.3 | F1.7, F1.10 | Snapshot aplicado é pré-condição de frame |
+| F1.5 | F1.2, F1.3 | F1.15, F1.17, F1.19 | Paridade antes da UI e do web |
+| F1.6 | F1.1, F1.2 | F1.7, F1.8, F1.9 | Processo/token antes de dispatch/prévia |
+| F1.7 | F1.4, F1.6 | F1.11 | Câmera/settings antes do job |
+| F1.8 | F1.6 | F1.9, F1.12 | Supervisor antes da sessão |
+| F1.9 | F1.6, F1.8 | F1.14 | Decisão do canal antes do canvas |
+| F1.10 | F1.3, F1.4, F1.18a | F1.11, F1.14, F1.17, F1.18b | Raster antes de preview/still |
+| F1.11 | F1.7, F1.10 | gate (still de fumaça) | Não bloqueia a view, mas bloqueia o item 10 do gate |
+| F1.12 | F1.8 | F1.13, F1.14 | Sessão antes da aba/canvas |
+| F1.13 | F1.12 + esqueletos F1.14/F1.15 | F1.14/F1.15 (integração), F1.18b | Dono único do shell/CSS |
+| F1.14 | F1.9, F1.10, F1.12 | F1.18b | Canvas/HUD antes da medição |
+| F1.15 | F1.5, F1.13, F1.16 | gate (settings mínimos) | Painel depois do modelo e do CSS |
+| F1.16 | F0 ratificado | F1.15 | Não depende de Rust; pode começar na onda 1 |
+| F1.17 | F1.1, F1.5, F1.10 | gate web | Web não bloqueia desktop |
+| F1.18 | F1.10, F1.13, F1.14 | gate | Mede o que existe; não “inventa” número |
+| F1.19 | F1.1–F1.18 | gate | Fechamento, não desenvolvimento |
+
+### 4.3 Caminho crítico
+
+```
+F1.1 → F1.3 → F1.4 → F1.7 → F1.10 → F1.11 → F1.14 → F1.13 → F1.18 → F1.19 → gate F1
+        ↑
+      F1.2 ──────────────┘  (paralelo, mas no caminho de F1.4/F1.7)
+```
+
+- **10 elos** no caminho mais longo. Qualquer atraso em F1.1, F1.3, F1.4, F1.7, F1.10 ou F1.14 empurra o gate.
+- **F1.2** corre em paralelo com F1.3, mas também é crítico para F1.4/F1.6: os dois precisam fechar na mesma onda.
+- **F1.16** e **F1.18a** são a válvula de escape: começam na onda 1 e não dependem do workspace. Se o Rust atrasar,
+  o modelo e a cena não param.
+- **F1.17 (web)** pode andar em paralelo a partir da onda 3; ele **não** está no caminho crítico do desktop, mas é
+  gate web na §1.4. Se o adaptador de referência faltar, o desvio é declarado no gate — não se usa o web para
+  “segurar” a data do desktop.
+- **F1.15 (painel)** não está no caminho crítico do preview: a view pode abrir com painel mínimo (qualidade/saída)
+  e as seções desabilitadas. O gate aceita painel mínimo; o painel completo é F3/F4.
+
+### 4.4 O que pode rodar junto (regra prática)
+
+| Grupo | Cards | Por que não conflitam |
+|---|---|---|
+| G1 | F1.2 + F1.3 + F1.16 + F1.18a | Arquivos/crates distintos; F1.16 é TS/model, F1.18a é fixture |
+| G2 | F1.4 + F1.6 + F1.5 | F1.4/F1.6 no serviço; F1.5 no `plugin-api`/fixtures |
+| G3 | F1.7 + F1.8 + F1.10 | Serviço (dispatch), app (supervisor) e raster |
+| G4 | F1.9 + F1.12 + F1.15 (esqueleto) + F1.17 | Prévia, sessão, painel e web em subpastas distintas |
+| G5 | F1.11 + F1.14 + F1.13 + F1.18b | Job, canvas, shell e medição; F1.13 é o único dono do shell |
+| G6 | F1.19 + revisão independente | CI e revisor não editam os mesmos arquivos |
+
+**Nunca em paralelo:**
+
+- dois cards editando o mesmo arquivo compartilhado da §3.0;
+- F1.13 e qualquer outro card em `App.tsx`/`state.ts`/`ViewTabs`/`Ribbon`;
+- F1.16 e outro card em `packages/model`/`packages/io`;
+- F1.19 e alguém em `package.json`/workflow/`check-render-contracts`;
+- duas medições de performance na mesma GPU ao mesmo tempo (contamina o número).
+
+### 4.5 Ordem de merge sugerida
+
+1. F1.1 (workspace) — sem ela, nada compila no CI.
+2. F1.2, F1.3, F1.5, F1.16 — contratos e modelo; habilitam testes dos demais.
+3. F1.4, F1.6, F1.8 — cena e processo.
+4. F1.7, F1.10, F1.9 — dispatch, frame e prévia.
+5. F1.12, F1.11 — sessão e job.
+6. F1.14, F1.15, F1.13 — canvas, painel e shell (F1.13 pode ter um merge inicial de esqueleto e um final).
+7. F1.17 — web.
+8. F1.18, F1.19 — medição e CI.
+9. Gate F1.
+
+> O merge do esqueleto de F1.13 **não** é o merge da task: ele só existe para os imports compilarem e é marcado como
+> “esqueleto” no relatório. O aceite de F1.13 só fecha no merge final, com a view funcionando.
+
+### 4.6 Pontos de sincronização (obrigatórios)
+
+| Ponto | Quando | O que se decide | Quem participa |
+|---|---|---|---|
+| **S0** | fim da onda 0 | Gate F0 fechado; contratos congelados; nenhum card aberto | Coordenador + dono |
+| **S1** | fim da onda 1 | Workspace compila e fronteiras passam; cena `REF-praca-v1` publicada; `Project.render` com tipos | A, D, E |
+| **S2** | meio da onda 3 | Spike shm × ws medido; decisão de manter/reverter registrada | C + coordenador |
+| **S3** | fim da onda 3 | Snapshot 1 M tri e primeiro frame no serviço; protocolo/paridade verdes | A, B, C |
+| **S4** | meio da onda 4 | Preview no canvas + job de fumaça; UI mínima instalada | C, D |
+| **S5** | fim da onda 4 | Congelamento de código; só correção de gate | Todos |
+| **S6** | onda 5 | Medição, revisão independente e decisão do dono | Coordenador + revisor + dono |
+
+---
+
+## 5. Contrato de não-desvio
+
+### 5.1 Proibições (reprovam o card, não “viram dívida”)
+
+| # | Proibição | Fonte | Como se detecta |
+|---:|---|---|---|
+| P1 | Still a partir de screenshot/`canvas.toBlob`/`toDataURL`/`captureStream`/`drawImage` | `SPEC-CENA §2.3`; `ARQUITETURA §3.9`; `CI.md` check 1 | check 1 + inspeção do job; re-render na resolução pedida |
+| P2 | Pixel de cena/still no protocolo; `data:image/*`; campo `png/jpeg/image/frame/pixels/bitmap/screenshot` | `PROTOCOLO §1.1/§4.1`; `CI.md` check 2 | check 2 + `image_payload_forbidden`; `T-V1-010` |
+| P3 | Reordenar, remover ou duplicar passe do frame graph | `render-frame-graph.json`; `SPEC-POST §9.2`; `CI.md` check 3 | check 3; grafo versionado; `T-V1-030` só em F4 |
+| P4 | Fallback silencioso (WebGL2/CPU no web; WS sem anunciar quando `shm` falha; preset “efetivo” sem `stats`) | `ARQUITETURA §4.3/§4.4`; `DECISOES-TECNICAS-F1 §1.5/§3.5` | `welcome.preview`, `stats.preview_fallback`, `stats.effectivePreset`, `F1-W5` |
+| P5 | Anunciar feature que não funciona ponta a ponta | `FEATURES §4.2`; `PROTOCOLO §2.1` | `T-V1-050/051`; revisão do `hello` contra a tabela de features |
+| P6 | Clamp silencioso de settings/caminho/resolução | `SCHEMAS §1.3`; `CONTRATO §7.2` | `T-V1-009`; erro claro em vez de ajuste |
+| P7 | Inventar campo de fio, mensagem, rota ou arquivo fora de `SCHEMAS`/`PROTOCOLO`/`ARQUITETURA` | `PLANO §“Regras de integração”` | paridade de fixtures + revisão de diff |
+| P8 | Copiar shader/LUT/textura/binário/asset do Enscape ou de terceiros sem licença | `PLANO §“Não copiar”`; `BENCHMARK §8-R7` | revisão do gate; `NOTICE`; SHA-256 de origem |
+| P9 | Dependência nova sem decisão (GPU, codec, compressão, rede) | `ARQUITETURA §2/§10` | revisão de `Cargo.toml`/`package.json`; “por que precisa” no relatório |
+| P10 | Ajustar spec/doc para “fechar” código, ou editar arquivo de outro dono | §3.0; `CI.md §3` | revisão de diff; dono do arquivo aprova |
+| P11 | Logar token, pixels, conteúdo de cena ou caminho absoluto em telemetria | `ARQUITETURA §3.6/§7.4` | inspeção de log; teste de token |
+| P12 | Deixar o job alterar cena, câmera da sessão ou `Project.render` | `PROTOCOLO §5.2 #12`; `CONTRATO §4.7` | pins + teste de job; `T-R3` |
+
+> “Dívida” só existe para o que a spec permite adiar (ex.: `shading-csm` no-op na F1, painel de atmosfera
+> desabilitado). **Atalho não é dívida**: é desvio, e desvio sem `DESVIOS.md` não passa no gate (`CI.md §3`).
+
+### 5.2 Relatório de conformidade (por task e consolidado)
+
+Cada task entrega um bloco curto, no template:
+
+```md
+### Conformidade — F1.x
+- Escopo executado: ...
+- Arquivos tocados: ...
+- Testes: T-V1-xxx (verde; comando + saída), F1-Pn (se houver)
+- Proibições P1–P12: OK / N/A / desvio (id)
+- Placeholders declarados: nó → o que falta → fase de fechamento
+- Números: (se houver) ambiente §5.5 + mediana/p95
+- Desvios: nenhum / DV-xx (dono, fase, mitigação)
+- Riscos abertos: ...
+```
+
+O consolidado da F1 é a soma dos blocos + tabela de placeholders + tabela de desvios + evidência do gate (§6).
+**Nada de “conforme” sem comando.**
+
+### 5.3 Placeholders permitidos na F1 (declarados, não escondidos)
+
+| Nó/área | Implementação F1 | Fecha em | Evidência exigida |
+|---|---|---|---|
+| `shadows-csm` | no-op declarado (sem sombra projetada) | F2 | `SCHEMAS §3.2`; orçamento medido em F2 |
+| `sky-atmosphere` | gradiente/sol simples, sem LUT/nuvens/névoa | F3 | `T-V1-015/016/018/019` ficam para F3 |
+| `direct-lighting-materials` | um directional, sem BRDF PBR final | F2 | `T-V1-020…025` ficam para F2 |
+| `ambient-ibl-ssao` | ambiente constante, sem IBL/GTAO | F2 | `T-V1-030/032` só em F4 (cor final) |
+| `dof`/`bloom-*`/`sharpen` | no-op na ordem canônica | F3/F4 | check 3 continua verde |
+| `render-atmosphere` crate | stub sem LUT | F3 | `ARQUITETURA §2.2` (folha não conhece serviço) |
+| Painel Atmosfera/Sombras/Terreno | acordeão desabilitado com motivo/fase | F2/F3 | `UI §7.2` (desabilitado com motivo), `T-V1-051` |
+| Web still 4K | fumaça até 4096/32 MP; sem EXR | F4/v2 | `T-V1-042` metade web; F4 completa |
+
+**Regra:** placeholder sem linha nesta tabela é **implementação incompleta escondida** e reprova na revisão.
+
+### 5.4 Revisor independente
+
+- **Quem:** alguém que **não** implementou o card nem é dono do arquivo. Pode ser o coordenador (DS-F) ou outro
+  subagente de revisão, mas nunca o autor. Não cria subagente dentro de subagente; o coordenador designa.
+- **O que faz, nesta ordem:**
+  1. roda o portão do card e confere os IDs de teste;
+  2. inspeciona o **fio** (mensagens, `ws_preview_bytes`, `done.outputs[].path`, ausência de pixel);
+  3. inspeciona a **imagem** do still (resolução real, sem UI, sem overlay);
+  4. lê o diff contra a §5.1 (P1–P12) e a §3.0 (propriedade de arquivo);
+  5. confere o relatório de conformidade (§5.2) e a tabela de placeholders (§5.3);
+  6. emite **parecer**: `aprovado`, `aprovado com ressalva` (desvio registrado) ou `reprovado` (motivo + arquivo).
+- **Poder de veto:** reprova merge que viole P1–P12, mesmo com testes verdes. “Teste passou” não absolve atalho.
+- **Independência:** o revisor não conserta o código no mesmo card; aponta e devolve. Correção é do autor.
+- **Frequência:** todo card tem revisão; o gate tem revisão consolidada com pelo menos um revisor que não tocou
+  nos arquivos centrais (F1.1/F1.4/F1.10/F1.13).
+
+### 5.5 Desvio: como registrar e quando parar
+
+1. O autor **para** e escreve o desvio: o que a spec pede, o que o código faz, por que, impacto, dono, fase.
+2. Se o desvio muda forma de dados, ele **não** entra no código antes de `DESVIOS.md` (regra de ouro do `CI.md §3`).
+3. O coordenador decide: corrigir agora, aceitar com ressalva no gate, ou reverter.
+4. Nada de “exceção no script” sem entrada no `DESVIOS.md`; isenção no check ⇔ débito com dono/fase.
+5. Desvio de performance não vira “orçamento novo”; vira **reprovação** ou **redução de escopo** ratificada.
+
+### 5.6 Cenários de bloqueio (o que NÃO fazer)
+
+| Situação | Resposta correta | Resposta proibida |
+|---|---|---|
+| GPU do desktop não sustenta 1080p30 | medir, reduzir resolução/qualidade **declarada**, reportar; se não houver número, gate vermelho | “passa com 25 fps” ou medir em outra máquina sem registrar |
+| WebGPU ausente na máquina de teste | view `unsupported`; gate web fica pendente com desvio datado | cair para WebGL2/CPU |
+| `shm` falha/perde 25 % | reverter para WS, atualizar `welcome`, registrar `DESVIOS` | manter shm “porque o desenho previa” |
+| Fixture não decodifica no Rust | corrigir contrato/implementação | “o TS é a fonte e o Rust ignora” |
+| Check 4 reprova `params.rs` | comentar `fonte:`/`spec:` | remover o arquivo para o check não ver |
+| Obra sem cena de referência | usar `REF-praca-v1` (F1.18a) | medir com cubo de demo e chamar de gate |
+| Sem tempo para o still de fumaça | gate vermelho no item 10 | “still é F4, então não precisa” (o item 10 é da F1) |
+
+---
+
+## 6. Portão da F1
+
+### 6.1 Demo (roteiro de 12 passos, apresentada pelo dono da fase)
+
+1. Abrir um projeto com a `REF-praca-v1` (ou projeto real não vazio).
+2. **Vista ▸ Renderizar** → exatamente uma aba Render; sem janela de SO; docks/opções/gizmos ausentes.
+3. Primeiro feedback em ≤100 ms; etapas nomeadas (backend, cena, primeiro quadro), sem % falso.
+4. HUD mostra modo, 1920×1080, fps real e backend (`nativo`); status mostra “Render ao vivo”.
+5. Órbita com mouse; voo com `WASD/QE/Shift`; `W` não cria parede; `F` enquadra; `Home` repõe.
+6. Câmera do render não altera a vista 3D nem marca o projeto como alterado.
+7. Painel: mudar qualidade de prévia/escala e resolução de saída; aplicar em ≤300 ms; um slider = um undo.
+8. Abrir as seções de Atmosfera/Sombras/Terreno: desabilitadas com motivo e fase; nenhum campo “fantasma”.
+9. **Capturar imagem** (1920×1080, samples 32): progresso por fase ≤10 Hz; `done`; abrir o PNG e mostrar
+   resolução exata, sem HUD, sem overlay; conferir hash no `done`.
+10. Cancelar uma segunda captura no meio: `.part` some; volta à prévia; galeria sem item.
+11. Fechar a aba: backend encerra em ≤2 s; `ps`/`/dev/shm` sem órfão; reabrir funciona.
+12. (Se web) abrir a view no navegador de referência: worker sobe, WebGPU, preview e still de fumaça; sem WebGPU,
+    estado `unsupported` claro.
+
+### 6.2 Suíte automatizada (comandos e o que cada um prova)
+
+| # | Comando | Prova |
+|---:|---|---|
+| 1 | `cargo fmt --check --manifest-path crates/render/Cargo.toml` | estilo do workspace |
+| 2 | `cargo clippy --manifest-path crates/render/Cargo.toml -- -D warnings` | lints como erro |
+| 3 | `cargo test --manifest-path crates/render/Cargo.toml` | unitários/integração Rust |
+| 4 | `cargo check --target wasm32-unknown-unknown -p render-service --no-default-features --features web` | núcleo não puxa socket |
+| 5 | `node scripts/check-render-boundaries.mjs` | regras da `ARQUITETURA §2.4` |
+| 6 | `npm run typecheck` | contratos TS |
+| 7 | `npm run lint` | eslint + checks existentes |
+| 8 | `npx vitest run` | unitários TS (inclui paridade/modelo/sessão) |
+| 9 | `npm run build` | bundle web |
+| 10 | `node scripts/check-render-contracts.mjs --strict` | schemas, fixtures, pixels, passes, features, orçamentos |
+| 11 | `npm run perf:browser -- --view render --case REF-praca-v1@1/S1-frontal --out tests/render/out/benchmark` | `F1-P1…P4` |
+| 12 | `npm run test:perf` (caso `render-preview`) | p95 contra `budgets.json` × 1,2 |
+| 13 | e2e de órbita/fly e fechamento | `T-V1-037`, `E3`, `E6` |
+
+**Ordem:** 10 → 1–9 → 11–13 (contrato antes de número). Falha curta para no primeiro vermelho.
+**Fora do CI:** `cargo bench` é relatório, não gate (`ARQUITETURA §8.4`); `F1-P6` (5 min) roda no gate, não em todo
+push.
+
+### 6.3 Evidência de benchmark (o que o dono vê)
+
+Para cada número: `BENCHMARK §5.5` completo (GPU, driver, SO, rustc, `gitRev`, preset, resolução, runs, warm-ups)
++ `medianFps`, `p95FrameMs`, `vramPeakMb`, `notes`. Anexos:
+
+- `tests/render/out/benchmark/<case>_preview.json` (5 warm-ups, 10 runs, mediana/p95/p99);
+- `..._sync.json` (1 M tri, TTF, boot);
+- `..._mem.json` (VRAM/RSS; `scripts/medir-gpu-memoria.mjs`);
+- `..._preview_shm.json` e `..._preview_ws.json` (A×C; só se o shm for mantido ou para provar a reversão);
+- `baselines/<gpu>.json` e, se web, `baselines/web-ref-1.json`;
+- relatório visual simples do preview/still (sem golden de imagem na F1).
+
+**Regra:** número sem ambiente é inválido; número com a view em segundo plano é inválido; número de outra GPU
+misturado no mesmo relatório é inválido.
+
+### 6.4 O que o dono revisa (checklist de aceite)
+
+| Área | O que olhar | Reprova se |
+|---|---|---|
+| Escopo | A F1 entrega preview + view + still de fumaça; nada de 4K/galeria/atmosfera final | Alguém apresentar F2/F3 como “já pronto” |
+| Preview | 1080p, ≥30 fps mediano, p95 ≤33,3 ms, HUD honesto | Número sem ambiente, canvas CSS escalado, view em fundo |
+| Imagem | Primeiro frame com a cena real; sem UI na captura | Cubo de demo; overlay/gizmo no PNG |
+| Still | 1080p/32, re-render, path+hash, `.part` limpo | Screenshot, upscale de preview, arquivo sobrescrito |
+| Protocolo | Nenhum pixel; `hello/welcome` 1.2; erros claros | `data:image`, campo de pixel, mensagem nova sem contrato |
+| Auth | Token 0600, sem token em argv/log/tela; lockout | Token impresso/armazenado em `localStorage` |
+| Ciclo de vida | Fechar ≤2 s, sem órfão; crash com 1 retry | Processo zumbi, segmento órfão, loop de restart |
+| UI | Aba única, faixa, status, seções desabilitadas com motivo | Modal, overlay legado, campos mortos |
+| Persistência | Abrir/navegar/capturar não grava; um slider = um undo | Projeto sujo ao abrir; `render` semeado |
+| Conformidade | P1–P12, placeholders declarados, desvios com dono/fase | “Conforme” sem comando; desvio escondido |
+| Web | `F1-W` medido no `web-ref-1`; `unsupported` sem WebGPU | Fallback WebGL2/CPU; escala <0,67 escondida |
+| Repositório | Nenhum asset do Enscape; nenhuma spec editada | Shader/textura/LUT de terceiros; doc ajustada ao código |
+
+### 6.5 Decisão do gate
+
+| Resultado | Condição | Consequência |
+|---|---|---|
+| **Aprovado** | Itens 1–12 e 14 verdes; web verde ou desvio aceito; revisão independente sem veto | F1 fecha; F2 pode começar |
+| **Aprovado com ressalva** | Só itens não bloqueantes (ex.: web pendente de máquina) e desvio escrito com dono/prazo | F1 fecha para desktop; ressalva entra no `ESTADO-ATUAL`/`DESVIOS` |
+| **Reprovado** | Qualquer item 1–12/14 vermelho, P1–P12 violado, ou número sem evidência | Não abre F2; corrige e reavalia |
+
+**Não existe “aprovado por cansaço”.** Se o gate não fecha, a resposta é reduzir escopo **antes** de começar (ou
+declarar a F1 como “parcial”), não afrouxar o número.
+
+### 6.6 Artefatos de saída do gate
+
+- relatório consolidado da F1 (conformidade + placeholders + desvios + benchmark);
+- tabela de IDs `T-V1-*` verdes com comando e saída;
+- registro de ambiente de cada medição;
+- lista de arquivos/crates removidos (protótipo) e o que ficou como referência;
+- decisão assinada pelo dono (aprovado/ressalva/reprovado).
+
+---
+
+## 7. Riscos e mitigação
+
+| # | Risco | Impacto | Sinal/limiar | Mitigação | Dono |
+|---:|---|---|---|---|---|
+| R1 | **Sidecar no Linux** não apresenta GPU na webview (WebKitGTK sem WebGPU) | Alto: preview “preto” mesmo com sidecar OK | Canvas sem frame; `device.lost`/`unsupported` no console | Render no sidecar; apresentação por WebGL2/Canvas2D (`putImageData`), que é só upload/desenho; `ARQUITETURA §3.8`; testar no primeiro dia da F1.9 | C/D |
+| R2 | `/dev/shm` pequeno, `noexec` ou permissão | Alto: shm inválido, fallback constante | `shm_invalid`; `preview_tearing` | Validar tamanho/magic/stride antes do `mmap`; `0600`; nome com `pid+nonce`; fallback WS anunciado; `F1-S4/S5` | C |
+| R3 | Órfão do sidecar/segmento | Médio: GPU presa, lixo em `/dev/shm` | `ps`/`ls /dev/shm` após fechar | `--parent-pid`; `Drop` do supervisor; unlink após o 1º frame; `F1-S4`; `E6` | C |
+| R4 | **WebGPU/WASM** indisponível ou limitado | Alto para o gate web | `navigator.gpu` ausente; `maxTextureDimension2D < 4096`; `device.lost` | Anunciar limites efetivos; degraus (escala → `draft` → `maxFps=30` → erro); `unsupported` sem WebGL2; `F1-W/T` | D/A |
+| R5 | Heap `wasm32` + thread única | Alto: still web estoura/atrasa | OOM/lentidão; `measureUserAgentSpecificMemory` | Teto 4096/32 MP; encode streaming; ≤2 uploads/frame; sem OPFS/KTX2 na v1; `deadlineMs` | A/D |
+| R6 | **Auth**: token em stdout/log/argv, corrida de primeira execução | Alto (segurança) | Token visível; 401 intermitente | Remover print do token (F1.6); arquivo `0600`; Tauri lê; nunca `localStorage`; lockout; `T-V1-050` | C |
+| R7 | `Origin`/`Host` frouxo ou dev mode esquecido | Alto (processo local lê cena) | Conexão aceita de origem estranha | Allowlist; `--no-require-token` só dev e avisado; teste de recusa antes do `hello`; `PROTOCOLO §8` | C |
+| R8 | **Performance** do preview: readback + 2 cópias + upload | Alto: 30 fps difícil com PBR futuro | p95 >33,3 ms; CPU >1 core | Medir A×C cedo; *latest-wins*; ring 3; não compor no React; perfil de passes; F1 usa shading reduzido, F2 remede | C/A |
+| R9 | iGPU/llvmpipe como “máquina de referência” | Alto: número irreal ou vermelho injusto | `F1-P1` varia muito; sem GPU no runner | Baseline por GPU; gate em máquina nomeada; CI só smoke; nunca misturar | E |
+| R10 | Protocolo/blob: alocar antes de validar, ack travar, ordem | Médio/alto: crash/OOM | pico de memória; `bad_blob`; ack timeout | Limites antes do parse; hash no fim; canal bounded; `T-V1-005`; fuzz | B/A |
+| R11 | **UI**: React re-render por frame, arquivos compartilhados | Médio: fps e conflitos | fps cai com HUD; merge quebrado | Sessão fora de `UiState`; canvas imperativo; um dono por arquivo; handshake §3.1 | D |
+| R12 | Overlay legado (`LiveRenderOverlay`, WebGL2/`toBlob`) sobrevive | Alto: screenshot/fonte errada | check 1 isento não sai | F1.13 remove do caminho; F1.19 confirma isenção removida; `UI §14` | D/E |
+| R13 | `Project.render`: terceira forma, bump sem decisão, projeto sujo | Alto: dados do usuário | round-trip falha; `serializeProject` com `render` | `SPEC-PROJETO-RENDER §2/§8.2`; sem semear; leitura tolerante; `T-V1-052…057` | D |
+| R14 | **Escopo**: F1 virar F2/F3 (“já que estamos aqui”) | Alto: atrasa gate e cria dívida | cards com BRDF/LUT/galeria | §1.3/§8; placeholders declarados; revisor veta P5/P7 | Coordenador |
+| R15 | CI: “pendente” virar erro ao criar diretório incompleto | Médio: pipeline vermelho | check 4/6/7 | F1.1 cria `params.rs` com fonte; F1.19 ajusta paths e ordem; `CI.md §3` | E |
+| R16 | Gate sem máquina WebGPU de referência | Médio: gate web indefinido | `L-W1` aberto | Nomear `web-ref-1` na 1ª medição; se não houver, ressalva datada — não “web pronto” | Coordenador |
+| R17 | Perda de contexto entre subagentes | Médio: retrabalho | cards repetindo decisão | Interfaces §2.2 + relatório de conformidade + handoff no branch | Coordenador |
+
+### 7.1 Riscos que **não** se mitigam na F1 (e por quê)
+
+- **Assinatura/antivírus no Windows** (`ARQUITETURA §10-A6`): não há Windows no ambiente; entra no gate Windows
+  pós-F4. A mitigação agora é não depender de nada exclusivo do Linux no código.
+- **Paridade visual com o Enscape** (`BENCHMARK §8-R1`): é portão de paridade, pós-F4, em Windows licenciado. A F1
+  não tenta “aproximar” a imagem.
+- **Determinismo cross-GPU**: comparar imagem, não hash (`PROTOCOLO §4.5`). A F1 só mede o mesmo build/GPU.
+
+---
+
+## 8. O que **não** entra na F1
+
+| Item | Fase | Motivo (curto) |
+|---|---|---|
+| Still 4K, EXR, alpha, camadas, `objectIdMap` | F4/v2 | O gate da F1 é preview; still de fumaça é 1080p/32 e PNG. Camadas são recusadas na v1 (C16) |
+| Galeria, miniaturas, persistência de capturas | F4 | Depende de still final e de IndexedDB; a F1 pode abrir o modo com estado vazio honesto |
+| Atmosfera física (LUTs, sol/SPA, nuvens, névoa, IBL, horizonte) | F3 | Painel desabilitado com motivo; nó existe como stub declarado |
+| PBR (BRDF/F0/normal/alpha blend), CSM/PCSS, tonemap ACES, bloom/grade | F2/F3/F4 | A F1 prova pipeline/câmera/perf; o shading final é F2 |
+| Terreno, `terrain.plane`, LOD, fallback de piso | F2 | `terrain.plane` não é anunciada na F1; `ground.mode` fica desabilitado |
+| Overrides de material **renderizados** | F2 | O contrato/mensagem existe; a F1 não anuncia a feature |
+| Determinismo 3× do still, golden, SSIM/ΔE | F2/F4 | Sem shading final e sem golden; hash da F1 é informativo |
+| Panorama, vídeo, áudio, motion blur | F5 | Contrato 1.2 existe; implementação é F5 (desktop) / v2 (web) |
+| Walk/colisão, câmera ortográfica, two-point, estéreo, DOF | v2/F4/F5 | Fora do contrato v1; `UI §15` e `CONTRATO §3.7` |
+| RT/BVH/ReSTIR, denoise, FSR/DLSS/XeSS, FXAA, TAA com histórico | F6/v2 | GI v1 é IBL+GTAO; captura v1 é sem AA (`SCHEMAS §3.2`) |
+| KTX2/Basis, BC/ASTC/ETC2, OPFS no web | v2.1/v2.4 | `D-TEXTURA-WEB = A`; gatilho medido (`DECISOES-TECNICAS-F1 §2.3`) |
+| Presets do usuário, restaurar câmera/settings da galeria, backend “morno” | v2/F4 | `D-PRESETS-USUARIO`, D7, D4; a v1 para o backend ao fechar |
+| Split de painéis, segunda janela, mobile/Safari | v2 | Palco inteiro e um canvas na v1 (`FLUXO D2`, `UI §15`) |
+| Paridade com Enscape e calibração de presets | pós-F4 (Windows) | `BENCHMARK §4.3.2`; não há Enscape no Linux |
+| Migração/limpeza de todos os débitos de UI legada | F4 | A F1 remove o overlay do caminho; o restante da UI antiga é F4 |
+
+> A lista acima é **escopo**, não “talvez”. Se um card precisar de um item dela para fechar o gate, o coordenador
+> reduz o gate ou renegocia a fase — não antecipa silenciosamente.
+
+---
+
+## 9. Rastreabilidade, decisões abertas e próximo passo
+
+### 9.1 De onde vem cada parte deste plano
+
+| Seção deste plano | Fonte normativa |
+|---|---|
+| Meta e vertical slice | `PLANO-EXECUCAO §“Fases e portões”`; `FLUXO §2/§3`; `UI §2/§3` |
+| Critério 1080p/30, TTF, sync, VRAM | `BENCHMARK §5.1/§5.3/§7 F1`; `MATRIZ T-V1-046/047/049` |
+| Workspace, crates, features, fronteiras | `ARQUITETURA §2` |
+| Sidecar, token, loopback, logs, crash | `ARQUITETURA §3`; `PROTOCOLO §8` |
+| Prévia shm/ws, seqlock, fallback | `ARQUITETURA §3.8/§6.3/§6.4`; `DECISOES-TECNICAS-F1 §3` |
+| Envelope, mensagens, erros, limites | `PROTOCOLO §1–§7/§9` |
+| Cena, câmera, hashes, deltas | `CONTRATO-CENA §3–§5/§7` |
+| Settings, output, presets, determinismo | `SCHEMAS §1–§4` |
+| View, painel, HUD, estados, i18n | `UI §2–§12/§14`; `FLUXO §3/§9` |
+| `Project.render` e migração | `SPEC-PROJETO-RENDER §2/§5/§7/§8` |
+| Flags e features | `FEATURES-PENDENTES-HESTIA §3–§5` |
+| Web (decisão A), régua e textura | `ARQUITETURA §4`; `DECISOES-TECNICAS-F1 §1/§2` |
+| Contratos, checagens e gate | `CI.md §1–§5`; `MATRIZ §4`; `CHECKLIST §2` |
+| Não copiar / licença | `PLANO §“Não copiar”`; `BENCHMARK §8-R7`; `INVENTARIO §7` |
+
+### 9.2 Decisões que **continuam abertas** (e não podem ser resolvidas por código)
+
+| ID | O que falta | Quando fecha | Dono |
+|---|---|---|---|
+| `L-W1`/`L-W6` | Qual é o adaptador/navegador web de referência e sua matriz de features | Primeira execução de `F1-W1`; baseline `web-ref-1` | RENDER/ARQ |
+| `L-S1` | O shm realmente ganha ≥25 % e ≤0,25 core | Spike S2 (meio da F1) | ARQ |
+| `D-R-SCHEMA-BUMP` | Manter 30 ou subir para 31 (recomendação A) | Gate F0 | DONO/ARQ |
+| `D-R-OUTPUT` | Guardar `basenamePattern` ou só valores efetivos | Gate F0 | ARQ/UI |
+| `D-CORES-STATUS`/`D-AJUDA`/`D-FPS` | Cores de status, ajuda, fps sempre visível | F1 (UI), mas não bloqueiam preview | UI |
+| Divergência `apps/web/src/render/**` × `apps/web/src/ui/render/**` | Qual caminho o check da F0.23 passa a considerar | F1.19, com o coordenador | COORD |
+| Gate web sem máquina | Ressalva datada ou bloqueio | Gate F1 | DONO |
+
+### 9.3 Definição de pronto **deste plano** (F0.42)
+
+- [x] Meta, vertical slice e critério objetivo (desktop 1080p/30) separados do que é F2/F4.
+- [x] Cinco frentes com missão, cards e saída.
+- [x] 19 cards com escopo, arquivos, dependências, testes `T-V1-*`, risco e aceite.
+- [x] Um dono por arquivo compartilhado e handshake de interface para o trabalho paralelo.
+- [x] Ordem, paralelização, caminho crítico e pontos de sincronização.
+- [x] Contrato de não-desvio (P1–P12), placeholders declarados, revisor independente e desvio registrado.
+- [x] Portão com demo, suíte, benchmark, checklist do dono e decisão.
+- [x] Riscos (sidecar Linux, WebGPU/WASM, auth, performance) com mitigação e dono.
+- [x] Lista do que não entra na F1, com motivo e fase.
+- [x] Nenhum arquivo existente alterado; nenhum commit; nenhuma rota/campo inventado.
+
+### 9.4 Próximo passo operacional
+
+1. O dono fecha a F0 (F0.23 `--strict`, ratificações de §0.1).
+2. O coordenador abre as branches `render/f1-*`, publica as interfaces da §2.2 e agenda o **S0**.
+3. Onda 1: F1.1 + F1.16 + F1.18a. Nada de UI/serviço antes de o workspace e a cena existirem.
+4. No **S1**, se o workspace não compilar ou a cena não estiver versionada, a F1 **para** e o gate F0 é reaberto.
+5. No **S2**, a decisão do shm é tomada por número; a partir daí, F1.14 pode escolher o caminho de apresentação.
+6. No **S5**, congelamento; no **S6**, revisão independente e decisão do dono.
+
+> **Resumo em uma linha:** a F1 entrega o **vertical slice do preview** com contrato, sidecar, view e medição —
+> e nada além disso. O que for de imagem bonita, still 4K, galeria ou atmosfera fica para a fase dona, com o número
+> remedido, não herdado.
+
