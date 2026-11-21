@@ -17,7 +17,8 @@ explícitos para o renderizador.
 > **Integra F0.44, 2026-11-21.** Política **única** de limite de textura (§7.1.1), explícita por backend: desktop
 > acima do limite da GPU = `asset_too_large`; web acima do efetivo
 > (`min(teto do preset, 4.096, maxTextureDimension2D)`) = **downscale anunciado** + registro em `stats`, nunca erro de
-> cena nem falha silenciosa. Fonte normativa: `ARQUITETURA-RUST §4.5` e `DECISOES-TECNICAS-F1 §2.5` (`D-TEXTURA-WEB`,
+> cena nem falha silenciosa. **Norma:** `§7.1.1` desta (política única dos dois backends — desktop e web);
+> **referência técnica:** `ARQUITETURA-RUST §4.5`; **decisão:** `DECISOES-TECNICAS-F1 §2.5` (`D-TEXTURA-WEB`,
 > opção A). Nenhum schema, campo de `stats` ou código de produção foi alterado.
 
 Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 · **[a confirmar]** gate F0.7.

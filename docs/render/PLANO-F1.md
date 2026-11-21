@@ -501,7 +501,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 - **Depende de:** F1.7, F1.10.
 - **Testes que fecha:** `T-V1-008` (pins/`busy`/progresso/cancelamento), `T-V1-010` (sem pixels no `done`),
   `T-V1-009` (paths/`bad_output` e `layers`); `ARQUITETURA §9` #7; `PROTOCOLO §10` #10–#14 como smoke.
-  `T-V1-043` é F4: rodar antes é smoke, não gate.
+  O **arquivo/hash** do still de fumaça não tem ID `T-V1` (T-V1-040 é F4): a evidência é `ARQUITETURA §9 #7` +
+  inspeção do PNG. `T-V1-043` é F4: rodar antes é smoke, não gate.
 - **Risco:** still ler framebuffer da prévia; encode bloquear o render thread; sobrescrever arquivo existente;
   `.part` ficar para trás; progresso mentir (não monotônico).
 - **Aceite:** PNG 1920×1080 real, sem UI, com hash no `done`; cancelar no meio não deixa `.part`; job não altera
@@ -592,8 +593,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   escrita no projeto é `setRender` (F1.16) e o envio ao backend é da sessão (F1.12) — o painel não fala WebSocket.
 - **Arquivos previstos:** `apps/web/src/ui/render/panel/{RenderPanel.tsx,RenderSection.tsx,QualitySection.tsx,OutputSection.tsx,fields.tsx}`;
   testes de painel (`panel.test.tsx`, `output-limits.test.ts`).
-- **Depende de:** F1.5 (tipos) e F1.16 (`renderOf`/`setRender`) para o **esqueleto**; F1.13 para as classes/CSS e a
-  conclusão. O esqueleto publica props + corpo vazio e não edita CSS.
+- **Depende de:** F1.5 (tipos) e F1.16 (`renderOf`/`setRender`) para o **esqueleto**; F1.12 (envio) e F1.13
+  (classes/CSS) para a conclusão. O esqueleto publica props + corpo vazio e não edita CSS.
 - **Testes que fecha:** `T-V1-009` (valor inválido → erro, sem clamp), `T-V1-051` (feature não anunciada fica
   desabilitada com motivo), `E3` na parte “settings em ≤300 ms”, `T-V1-050` na parte de UI que lê capacidades.
 - **Risco:** painel gravar no projeto ao abrir (T-R3); slider gerar undo por tick; campo fora do `SCHEMAS`;
@@ -738,7 +739,7 @@ As semanas abaixo são **relativas** (não promessa de calendário). O que impor
 | F1.12 | F1.5, F1.8 | F1.13, F1.14 | Sessão antes da aba/canvas |
 | F1.13 | F1.12 + esqueletos F1.14/F1.15 | F1.14/F1.15 (integração), F1.18b | Dono único do shell/CSS; esqueletos não dependem dele |
 | F1.14 | F1.9, F1.10, F1.12 | F1.18b | Canvas/HUD antes da medição; esqueleto só precisa de F1.12 |
-| F1.15 | F1.5, F1.16 (esqueleto); F1.13 (integração/CSS) | gate (settings mínimos) | Publica o esqueleto antes de F1.13; final depois do CSS |
+| F1.15 | F1.5, F1.16 (esqueleto); F1.12, F1.13 (integração/CSS) | gate (settings mínimos) | Publica o esqueleto antes de F1.13; final depois do CSS |
 | F1.16 | F0 ratificado | F1.15 | Não depende de Rust; pode começar na onda 1 |
 | F1.17 | F1.1, F1.5, F1.10 | gate web | Web não bloqueia desktop |
 | F1.18 | F1.18a: gate F0; F1.18b: F1.10, F1.13, F1.14 | gate | Mede o que existe; a cena não espera código |

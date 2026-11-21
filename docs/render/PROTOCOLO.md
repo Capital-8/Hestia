@@ -352,10 +352,33 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 {
   "t": "scene.delta",
   "seq": 8,
-  "delta": { "baseRevision": 42, "revision": 43, "ops": [ … ] },
-  "blobs": [ … ]
+  "delta": {
+    "baseRevision": 42,
+    "revision": 43,
+    "ops": [
+      {
+        "op": "entity.update",
+        "entity": {
+          "id": "e_parede",
+          "kind": "wall",
+          "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 2,0,0,1],
+          "mesh": { "hash": "blake3:4a1b…", "shared": true },
+          "materialIds": ["m_concreto"],
+          "visible": true
+        }
+      },
+      {
+        "op": "material.update",
+        "material": { "id": "m_concreto", "name": "Concreto", "color": "#c8c4ba", "gloss": 0.4, "opacity": 1.0 }
+      }
+    ]
+  }
 }
 ```
+
+> **F0.46:** o exemplo é **JSON válido** (parseia como está). O conteúdo é o de `CONTRATO-CENA §9.2` — op `entity.update`
+> + `material.update` reais, sem inventar ops novas. `blobs` é **opcional** e fica de fora deste exemplo (forma de blob:
+> `§3.1`; ack de delta com blob: §1.5 abaixo). A forma completa das ops segue em `CONTRATO-CENA §4.1`.
 
 - Regras de revisão, ops e cache: CONTRATO-CENA §4.
 - Delta vazio é proibido; o host coalesce ~300 ms.
