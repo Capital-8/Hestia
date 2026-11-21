@@ -60,7 +60,7 @@
     "shadows": { "enabled": true, "quality": "high", "sharpness": 0.5, "cloudShadow": true },
     "ground": { "mode": "project", "color": "#9d9c96", "roughness": 0.95 }
   },
-  "settingsHash": "blake3:0000000000000000000000000000000000000000000000000000000000000000",
+  "settingsHash": "blake3:bfe7043b82f480df5aa7d29538feb60d6a5dcfef4c3f68c5de8a9010e70214e5",
   "output": {
     "dir": "/home/u/proj/Renderizacoes",
     "basename": "casa_20261120-143000_3840x2160",
