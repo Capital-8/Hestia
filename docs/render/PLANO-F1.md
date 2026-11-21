@@ -1078,6 +1078,7 @@ declarar a F1 como “parcial”), não afrouxar o número.
 | `D-CORES-STATUS`/`D-AJUDA`/`D-FPS` | Cores de status, ajuda, fps sempre visível | F1 (UI), mas não bloqueiam preview | UI |
 | Divergência `apps/web/src/render/**` × `apps/web/src/ui/render/**` | Qual caminho o check da F0.23 passa a considerar | F1.19, com o coordenador | COORD |
 | Gate web sem máquina | Ressalva datada ou bloqueio | Gate F1 | DONO |
+| Escopo de `T-V1-050` na F1 | Consistência (`features ⊆ implementado`) ou as 11 flags da matriz já na F1 | Gate F0/F1 (este plano adota a consistência; a lista completa é fim da v1) | ARQ/COORD |
 
 ### 9.3 Definição de pronto **deste plano** (F0.42)
 

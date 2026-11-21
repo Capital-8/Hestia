@@ -42,6 +42,11 @@ Notas:
   ```
 
 - `cargo bench` **não** é gate (ruidoso): é relatório (`ARQUITETURA-RUST §9`, tabela de orçamentos).
+- **Memória local:** `npm run typecheck` e `npm run build` estouram o heap padrão nesta máquina;
+  use `NODE_OPTIONS=--max-old-space-size=8192` (typecheck) e `10240` (build). No `ci.yml` o build já
+  roda com `NODE_OPTIONS: --max-old-space-size=4096`.
+- **`git` no PATH:** `tests/contratoLixo.test.ts` e o relatório de evidência (`git rev-parse`) exigem
+  `git` no `PATH`; nesta máquina ele está em `/home/dennylson/.local/opt/git/usr/bin` (em CI existe).
 
 ### 1.1 Estado conhecido no fechamento da F0.23 (2026-11-21)
 
