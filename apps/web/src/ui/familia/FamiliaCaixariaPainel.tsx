@@ -25,6 +25,7 @@ import {
   SecaoCaixariaBase,
 } from './FamiliaCaixariaBase.tsx';
 import { EditorPreenchimentoVao } from './FamiliaCaixariaPecaCtrl.tsx';
+import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
@@ -39,6 +40,8 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const montagemFrente = useFamilia((s) => s.montagemFrente);
   const qtdGavetas = useFamilia((s) => s.qtdGavetas);
+  /** Com frentes, a inclusão é pela faixa: o painel não põe porta no módulo inteiro nem usa o estilo por vão. */
+  const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const set = useFamilia.getState().set;
   if (modo3d === 'selecionar') return null;
 
@@ -69,7 +72,10 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
             onChange={(v) => set({ recuoFrentePadrao: v })} />
         </>
       )}
-      {modo3d === 'porta' && (
+      {modo3d === 'porta' && temFrentes && (
+        <div className="fam-hint">Com frentes, a porta vem da faixa: escolha folhas e correr no botão Porta e clique na frente no 3D.</div>
+      )}
+      {modo3d === 'porta' && !temFrentes && (
         <>
           <LinhaSelect id="cx-tool-porta-est" rotulo="Estilo" valor={estiloPorta} opcoes={ESTILOS_PORTA} onChange={(v) => set({ estiloPorta: v })} />
           <LinhaSelect id="cx-tool-porta-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
@@ -102,7 +108,7 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
           </div>
           <LinhaNumero id="cx-tool-gav-qtd" rotulo="Quantidade" valor={qtdGavetas} min={1} max={24}
             onChange={(v) => Number.isInteger(v) && set({ qtdGavetas: v })} />
-          <LinhaSelect id="cx-tool-gav-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
+          {!temFrentes && <LinhaSelect id="cx-tool-gav-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />}
         </>
       )}
       <div className="fam-cx-acoes-lin">
