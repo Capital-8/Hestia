@@ -745,6 +745,7 @@ caso desktop. Tabela completa e degraus de fallback: `§4.5`; critérios F1-W1�
   `render.pass.fog`, `render.pass.post`, `render.job`, `render.job.phase`, `render.job.panorama.face`,
   `render.job.video.frame`, `render.encode`, `render.io`, `scene.apply`, `scene.upload`.
 - Contadores: `frame_time_ms`, `gpu_pass_ms{pass}`, `vram_bytes`, `blob_bytes`, `preview_dropped`,
+  `preview_tearing`, `preview_scale`, `preview_fallback`, `texture_bytes`, `texture_uploads`, `texture_downscaled`,
   `scene_triangles`, `draw_calls`, `job_ms{phase}`, `video_frames`, `video_encode_ms`, `panorama_faces`.
 - GPU timestamps por passe quando `timestamp-query` existir; senão, tempo de CPU do submit + estimativa.
 - `stats` no `ready`, no `job.done` e a cada 5 s em `debug` (nunca por frame no protocolo).

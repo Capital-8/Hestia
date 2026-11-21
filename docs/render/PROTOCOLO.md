@@ -300,6 +300,9 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 | 1.2 | 2.x | sem interseção de major: `unsupported_version` fatal |
 
 - A escolha é sempre a maior versão comum do **mesmo major**.
+- Blocos aditivos não mudam a negociação: um `hello` 1.2 **sem** `texture`/`web`/`shm` é válido e resulta no
+  comportamento 1.2 anterior (textura ≤ `limits.maxTextureDim`, prévia só `ws`/`none`); um `hello` com os blocos não
+  promove a versão nem exige capability nova.
 - `render.contract` tem negociação separada; um plugin 1.2 com contrato 2.0 e host 1.2 é
   `unsupported_contract` (fatal para a view, não para o app).
 - O host deve mostrar “Renderizador incompatível” antes de enviar cena; não há downgrade silencioso.

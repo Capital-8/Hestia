@@ -108,7 +108,7 @@ A forma canônica coberta pelo check 7 (`SCHEMAS.md §2`):
 | **erro** | violação de contrato **hoje**: forma errada, ordem errada, JSON inválido, drift, `$ref` quebrado, número sem proveniência | **sim**, sempre (`exit 1`) |
 | **aviso (não isento)** | problema real, mas ainda sem contrato fechado (ex.: schema fora do draft 2020-12) | não no relatório; **sim em `--strict`** |
 | **aviso (isento)** | **débito declarado**: já revisado, com dono/fase, registrado no script (`SCENE_SOURCE_ALLOW`) e nesta seção | não; continua visível no relatório |
-| **pendente** | artefato planejado que ainda não existe (`crates/render/**`, `apps/web/src/render/**`, `params.rs` da F1/F2) | **nunca** na F0; vira erro/ok quando a artefato existir |
+| **pendente** | artefato planejado que ainda não existe (`crates/render/**`, `apps/web/src/render/**`, `params.rs` da F1/F2) | **nunca** na F0; vira erro/ok quando o artefato existir |
 | **ok** | verificação executada e passou | — |
 
 **Política explícita do `--strict` (a escolhida para o gate F0):** *0 avisos novos **ou** isenção
@@ -170,10 +170,12 @@ os passes 1–3 nem o 8.
   `npm run check:render-contracts` + o check 7 (`validacao-de-schemas`), que valida
   `docs/render/fixtures/*` contra `docs/render/schemas/*.schema.json` e compara as cópias
   `docs/` × `tests/`.
-- **Item 13** (`budgets.json` como fonte única): fecha com o check aritmético do check 6 —
+- **Item 13** (`budgets.json` como fonte única): **fecha em parte** com o check aritmético do check 6 —
   a soma de `passesMs1080p` tem de bater com `totalPreview`. Foi essa regra que pegou
   `uiCompositionSubmit: 1,0` × `totalPreview: 16,7` (soma 17,0) e obrigou a reconciliar para
   **0,7** em `schemas/budgets.json` e no espelho de `tests/`, com a nota do `BENCHMARK §5.4` ajustada.
+  A conferência *linha a linha* de `BENCHMARK §5.1`/`§5.4` contra as seções do JSON continua **manual**
+  (§4 item 4 abaixo).
 - **§4** (“F0.23 — check de CI, escopo”) é o contrato do script. Onde estamos:
   - item 1 (fixtures × schemas) → **implementado** (check 7);
   - item 2 (`budgets.json` × `budgets.schema.json`) → **implementado** (check 6/7);
