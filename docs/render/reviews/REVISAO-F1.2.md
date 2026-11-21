@@ -50,8 +50,8 @@
 ### ALTO
 
 **A1. `render.job.progress` com `frame`/`totalFrames` (§3.10, vídeo) é sempre recusado como payload de imagem.**
-`src/envelope.rs:526` inclui `"frame"` em `IMAGE_KEY_HINT` e `:468` varre **toda** mensagem, antes de saber o tipo
-semanticamente; `src/render.rs:713-716` declara `frame`/`total_frames` justamente no progresso. Sondado: um
+`src/envelope.rs:526` inclui `"frame"` em `IMAGE_KEY_HINT` e `:468` varre **toda** mensagem sem exceção por tipo;
+`src/render.rs:713-716` declara `frame`/`total_frames` justamente no progresso. Sondado: um
 `JobProgressMsg` construído pelo próprio crate com `frame:1,totalFrames:150` serializa e, ao voltar para `decode`,
 falha com `image_payload_forbidden ($.frame)`. **O conflito não está documentado como reservado até F5**: `PROTOCOLO §3.10`
 (l. 743) apresenta os campos como forma corrente, o card F1.2 fecha `render.job.progress`, e não há nota em `DESVIOS.md`
@@ -71,9 +71,10 @@ alinhar manifesto/header/teste. Teste com 48 chunks e `byteLength` válido.
 
 **M2. `BlobReassembler::new` reserva o `byteLength` inteiro (até 512 MiB) a partir de um manifesto de ~200 B.**
 `src/blob.rs:302-315` valida e depois faz `try_reserve_exact(capacity)`; o teste `tests/blob_header.rs:161` até pina
-`buffer_capacity() == data.len()`. Isso cumpre “validar antes de reservar”, mas cria amplificação: um único JSON
-pequeno força 512 MiB (192 MiB no web) antes de qualquer chunk, contra o risco “memória do blob estourar” e o §10 #16
-(“sem alocação absurda”). **Correção:** reservar incrementalmente (`reserve` pelo tamanho do chunk, com teto
+`buffer_capacity() == data.len()`. Isso cumpre “validar antes de reservar”, mas cria amplificação de **capacidade**:
+um único JSON pequeno reserva 512 MiB (192 MiB no web) antes de qualquer chunk; no desktop é virtual (só vira RSS ao
+escrever), mas no wasm a reserva conta no teto de memória e pode falhar antes de o blob chegar. Fica contra o risco
+“memória do blob estourar” e o §10 #16 (“sem alocação absurda”). **Correção:** reservar incrementalmente (`reserve` pelo tamanho do chunk, com teto
 `byteLength`) ou limitar a reserva inicial a um chunk; ajustar o teste para provar que o teto nunca é ultrapassado,
 sem exigir a reserva antecipada.
 
