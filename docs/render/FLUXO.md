@@ -825,7 +825,8 @@ Fases do backend (F0.2 §5.2): `queued → preparing → building_bvh → render
 
 ### 10.2 Decisões abertas
 
-D1 foi resolvido pela decisão A e fica listado apenas para rastreabilidade; as demais seguem abertas.
+D1 foi resolvido pela decisão A e D2 foi **fechada pela F0.37** (alias `D-LAYOUT-PALCO`, `DECISOES-F0 §1`:
+palco inteiro na v1); ambos ficam listados aqui apenas para rastreabilidade. As demais seguem abertas.
 
 | ID | Decisão | Opções | Recomendação F0.4 | Fase |
 |---|---|---|---|---|

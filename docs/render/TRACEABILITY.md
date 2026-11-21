@@ -113,7 +113,7 @@ linha abaixo tem dono e fase, e segue a regra “sem teste não fecha” do `CHE
 | **C02** — codec de shaders | Decisão documental já resolvida (`SHADER-CODEC`); não há comportamento de render separado a medir | ARQ | F0 (gate) | Revisão do documento no gate; nenhum ID novo necessário |
 | **C15** — panorama/vídeo | Contrato de F5, fora da v1 (`MATRIZ §8`); o teste nasce com o contrato de F5 | RENDER | F5 | Casos próprios de F5; não reciclar `T-V1-*` |
 | **C20** — `idle` × `emptyReason` | Lacuna **L-14**: teste de estado da view não está na matriz (não é pixel de render) | UI | F1 | Adicionar em E1/E2 (L-14) ou aceitar por escrito fora do escopo de render |
-| **C24** — plano/CI desatualizado | Lacuna **L-11**: wiring de CI é a F0.23, não comportamento do renderer | COORD | F0.23 | Script + `CI.md` da F0.23; smoke de contrato depois |
+| **C24** — plano/CI desatualizado | Lacuna **L-11** fechada: o wiring de CI (F0.23) entregou `CI.md` + npm e o `--strict` aprova; reconciliação textual na F0.43 — não é comportamento do renderer, por isso sem teste | COORD | F0 (gate) | ✅ F0.43 — `CI.md`/npm existem, `--strict` APROVADO (exit 0); gate confere `PLANO`/`ESTADO-ATUAL` |
 | **C26** — resíduos editoriais | Correção textual (UI/INVENTARIO/spec histórica); a prova é leitura, não execução | COORD | F0 (gate) | Revisão do gate, arquivo a arquivo |
 | **Top 10 #1** — hierarquia normativa | Precedência entre documentos é regra editorial; nenhum teste executa precedência | COORD | F0 (gate) | `grep` “NORMATIVO/HISTÓRICO” + revisão (`CHECKLIST §1 #1`) |
 | **Top 10 #9** — backlog de decisões | Conteúdo de `DECISOES-F0.md`; verificação é revisão do dono | ARQ/COORD | F0 (gate) | Revisão do gate (`CHECKLIST §1 #11`) |
