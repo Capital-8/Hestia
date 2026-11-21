@@ -85,7 +85,7 @@ dispara uma captura de fumaça que vira arquivo — sem screenshot, sem pixel no
 | 10 | Still de fumaça 1080p/32 | PNG válido, resolução exata, `done` com hash; sem pixels no fio | `ARQUITETURA §9 #7`; `T-V1-008`, `T-V1-010`; `PROTOCOLO §10 #10` como smoke | **gate** |
 | 11 | Handshake + auth | token 0600, `hello/welcome 1.2`, 3 falhas = bloqueio | `T-V1-050`; `PROTOCOLO §10 #1,#17` | **gate** |
 | 12 | Fechar a view | ≤ 2 s, sem processo/worker/segmento órfão | `F1-S4`, `E6`; inspeção de `ps`/`/dev/shm` | **gate** |
-| 13 | Web v1 (decisão A) | worker + WebGPU, preview 1080p a ≥30 fps com escala ≥0,67 | `F1-W1…W4`; `T-V1-046/049` variante web | **gate web** (ver §1.4) |
+| 13 | Web v1 (decisão A) | worker + WebGPU, preview 1080p a ≥30 fps com escala ≥0,67 | `F1-W1…W3`, `F1-W5/W6`; `F1-W4` como fumaça (ver §1.4); `T-V1-046/049` variante web | **gate web** (ver §1.4) |
 | 14 | Nenhum artefato do Enscape | 0 shader/LUT/textura/binário importado | revisão do gate; `INVENTARIO §7` | **gate** |
 
 **Fora do critério da F1:** still 4K, determinismo 3× do still, EXR/alpha, galeria, imagem golden, atmosfera
@@ -129,8 +129,12 @@ física, sombras PCSS e paridade com o Enscape. Esses números **não** entram n
 ### 1.4 Gate desktop × gate web (como não misturar)
 
 - O portão **da fase** é o desktop: itens 1–12 e 14 da §1.2. É o que o dono vê na demo.
-- O web é alvo da v1 (decisão A) e tem gate **próprio** (`F1-W1…W4`, mais `F1-T1/T3/T5` para textura). Ele é medido
-  no adaptador web de referência `web-ref-1`, registrado em `tests/render/benchmark/baselines/` (`L-W1`).
+- O web é alvo da v1 (decisão A) e tem gate **próprio** (`F1-W1…W3` e `F1-W5/W6`, mais `F1-T1/T3/T5` para
+  textura). Ele é medido no adaptador web de referência `web-ref-1`, registrado em
+  `tests/render/benchmark/baselines/` (`L-W1`).
+- **`F1-W4` na F1 é fumaça de capacidade, não qualidade:** o still 4K web precisa concluir dentro do `deadlineMs` e
+  produzir arquivo em OPFS/download com hash em 2 execuções do mesmo navegador. Golden, determinismo 3× e galeria
+  continuam F4; não se promete EXR nem camadas no web.
 - **Regra de honestidade:** um gate web verde não compensa desktop vermelho, e vice-versa. Se não houver máquina
   WebGPU de referência no momento do gate, o dono pode aceitar a F1 **condicionalmente** com desvio escrito
   (`DESVIOS.md`) e prazo — nunca “web pronto” por omissão.
@@ -212,7 +216,9 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 | `apps/web/src/App.tsx`, `apps/web/src/ui/ViewTabs.tsx`, `apps/web/src/ui/Ribbon.tsx` | F1.13 | ninguém | Aba, faixa contextual, status |
 | `apps/web/src/editor/i18n/areas/render.ts` | F1.13 | ninguém | Chaves `rv_*`; outros cards pedem ao dono |
 | `apps/web/src/ui/render/RenderView.tsx`, `renderView.css` | F1.13 | F1.14/F1.15 só usam classes | Folha única e composição |
-| `apps/web/src/render/**` | F1.8/F1.9/F1.12/F1.17 por subpasta | ninguém | Runtime (supervisor, prévia, sessão, worker) |
+| `apps/web/src/render/**` | F1.8/F1.9/F1.12/F1.14/F1.17 por subpasta | ninguém | Runtime (supervisor, prévia, sessão, apresentação, worker) |
+| `apps/web/src/ui/render/{RenderStage,RenderHud}.tsx` | F1.14 | ninguém | Canvas/HUD |
+| `apps/web/src/ui/render/panel/**` | F1.15 | ninguém | Painel mínimo |
 | `desktop/src-tauri/src/lib.rs`, `render.rs`, `tauri.conf.json`, `capabilities/default.json` | F1.8 | ninguém | Sidecar `externalBin` + comando de token/prévia |
 | `scripts/check-render-contracts.mjs`, `.github/workflows/ci.yml`, `package.json` (scripts) | F1.19 | ninguém | Wiring final |
 | `scripts/check-render-boundaries.mjs` | F1.1 | F1.19 (só wiring) | Regras da `ARQUITETURA §2.4` |

@@ -49,7 +49,7 @@ R2/R3/R4/R6 da auditoria). A F0.23 está **entregue**: script, fixtures, `docs/r
 | F0.31 Auditoria da F0.28 | `AUDITORIA-F0.28.md` | ✅ |
 | F0.32 Auditoria de shaders | `enscape-like/AUDITORIA-SHADERS.md` | ✅ |
 | F0.33 Matriz de testes v1 | `MATRIZ-TESTES-V1.md` | ✅ proposta operacional |
-| F0.34 Correções da auditoria | `SCHEMAS.md`, `enscape-like/SPEC-QUALIDADE-PRESETS.md`, `SPEC-PROJETO-RENDER.md`, `FLUXO.md`, `PLANO-EXECUCAO.md`, `ESTADO-ATUAL.md` | ✅ (R2/R3/R4/R6; R1/R5 seguem na F0.23) |
+| F0.34 Correções da auditoria | `SCHEMAS.md`, `enscape-like/SPEC-QUALIDADE-PRESETS.md`, `SPEC-PROJETO-RENDER.md`, `FLUXO.md`, `PLANO-EXECUCAO.md`, `ESTADO-ATUAL.md` | ✅ (R2/R3/R4/R6; R1 reconciliado e R5 fechado pela F0.23 — confirmado na F0.43) |
 
 ## 3. Pendências para o gate F0
 

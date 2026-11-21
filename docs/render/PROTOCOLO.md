@@ -211,13 +211,17 @@ backend (CONTRATO-CENA §7). O protocolo não substitui a validação de cena.
 - `render.protocol` é o perfil que o plugin fala; `render.contract` é o contrato de cena (CONTRATO-CENA §6).
 - `features` é a lista efetiva (não a desejada). O host não envia o que não está nela, exceto para testar fallback.
 - `limits` são os do backend (desktop/web); o host usa para validar antes de enviar e para desabilitar campos.
-- `texture.maxDimension` é o limite **efetivo** de lado: `min(teto do preset, 4096 no web, maxTextureDimension2D)`.
-  É o **mesmo** limite que `limits.maxTextureDim` (que continua sendo o usado na validação de cena); os dois devem
-  coincidir e a divergência torna o `hello` inválido — não existem dois números para o mesmo limite.
-  `texture.formats` é a allowlist efetiva de upload (v1: RGBA8 com e sem
-  sRGB); `compressed:false` + `cache:"id+hash"` dizem que não há KTX2/BC/ASTC nem cache OPFS na v1. `downscale`
-  (`reject` no desktop, `announced` no web) informa o que acontece acima do limite — é política, não campo novo de
-  `settings`; o valor efetivo de cada textura vai em `stats`.
+- `texture.maxDimension` é o limite **efetivo** de lado: `min(teto do preset, 4096 no web, maxTextureDimension2D)`;
+  a política única por backend está em `CONTRATO-CENA §7.1.1`. É o **mesmo** limite que `limits.maxTextureDim`
+  (que continua sendo o usado na validação de cena); os dois devem coincidir e a divergência torna o `hello`
+  inválido — não existem dois números para o mesmo limite. `texture.formats` é a allowlist efetiva de upload (v1:
+  RGBA8 com e sem sRGB); `compressed:false` + `cache:"id+hash"` dizem que não há KTX2/BC/ASTC nem cache OPFS na v1.
+  `downscale` (`reject` no desktop, `announced` no web) informa o que acontece acima do limite — é política, não
+  campo novo de `settings`; o valor efetivo de cada textura vai em `stats`. O exemplo acima é ilustrativo e agrega
+  os blocos opcionais dos dois backends (`shm` de desktop, `web` do worker WASM); por ter bloco `web`, ele mostra o
+  efetivo **web** em `limits.maxTextureDim`/`texture.maxDimension` (4096, `downscale:"announced"`), enquanto um
+  hello desktop mostraria `min(8.192, maxTextureDimension2D)` e `"reject"` — os demais `limits` do exemplo são os
+  valores de referência do desktop (CONTRATO-CENA §7.1).
 - `texture`, `web` e `shm` são **opcionais e aditivos** (§9.1): ausência = comportamento do 1.2 sem esta revisão
   (textura ≤ `limits.maxTextureDim`, orçamento web não anunciado, canal só por `preview`). Um host 1.2 que os
   conhece usa-os; um host 1.1 os ignora.
@@ -838,7 +842,7 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 | `stale_camera` | `cameraRev` ≠ pose pinada | sim (reenviar) |
 | `stale_settings` | `settingsRev` ≠ settings pinados | sim (reenviar) |
 | `asset_missing` | textura/HDRI ausente | sim (religar) |
-| `asset_too_large` | textura acima do limite | não (reduzir) |
+| `asset_too_large` | textura acima do limite **no desktop** (`min(8.192, maxTextureDimension2D)`; no web valem downscale anunciado + `stats`, CONTRATO-CENA §7.1.1) | não (reduzir) |
 | `busy` | já há job ativo | sim |
 | `unsupported` | feature/formato não suportado | não |
 | `unsupported_feature` | campo de feature não anunciada | não |
