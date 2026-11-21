@@ -87,7 +87,7 @@ Montei um crate descartável **fora do repositório** (`/tmp/opencode/f15-oracle
   `unsupported_feature`; caminho/nome inválido → `bad_output` (alinhado ao Rust atual).
 - Nada de pixels: chaves de imagem e `data:image/*` são varridas inclusive em arrays mistos; `frame` numérico é
   permitido **só** em `render.job.progress`, como no Rust.
-- Códigos fatais e `retryable`/`effetive` de job conferem com o Rust; `bad_output` foi adicionado dos dois lados.
+- Códigos fatais e `retryable`/`effective` de job conferem com o Rust; `bad_output` foi adicionado dos dois lados.
 - Reexport por `index.ts` não colide: não há segundo `Backend`, `ProtocolRange`, `RenderSettings`, `Phase` etc. no
   `plugin-api`; o tsc restrito compila.
 
@@ -134,7 +134,7 @@ existir** (`:464-466`). Resultado: o mesmo inválido gera código diferente.
 | `{"t":"ping"}` sem `n` / `{"t":"ack"}` sem `ack` | **ok** | `bad_request` |
 
 O último item também expõe divergência de **conjunto de tipos**: `RENDER_MESSAGE_TYPES` inclui panorama/vídeo, e o
-Rust `MessageKind` não os conhece (`envelope.rs:104-124`; `render.rs:621` diz “panorama/vídeo são F5”). O card
+Rust `MessageKind` não os conhece (`envelope.rs:36-56` e `:104-124`; `render.rs:621` diz “panorama/vídeo são F5”). O card
 pede “requests de job”; hoje o TS aceita uma forma que o oráculo recusa e nenhum teste cobre.
 
 **Correção:** validar campo/tipo obrigatório por mensagem (tabela de forma ou schema runtime), com defaults
@@ -190,8 +190,8 @@ O TS só valida `protocol`, formato do `contract`, inteiros positivos de `limits
 obrigatório), `:246` (`deadlineMs` obrigatório).
 
 - `CONTRATO-CENA §3.7` (linha 401): `near`/`far` ausentes → backend usa `0,1`/`1000`; o Rust tem
-  `default_near/default_far/default_ortho?` (`render.rs:75-117`) e aceita o pedido sem eles. O TS devolve
-  `bad_request`.
+  `#[serde(default)]` em `orthoHeight` e `default_near`/`default_far` (`render.rs:72-78`) e aceita o pedido sem
+  eles. O TS devolve `bad_request`.
 - `SCHEMAS §2.3` (linha 338): `samples` é opcional, `0 = auto`; o Rust usa `#[serde(default)]`; o TS exige o campo.
 - `PROTOCOLO §3.6` (linha 526): `deadlineMs` default `300000`; o Rust usa `default_deadline`; o TS devolve
   `invalid_settings` quando ausente.
