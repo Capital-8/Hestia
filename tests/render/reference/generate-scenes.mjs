@@ -380,8 +380,8 @@ function buildPracaHeavy() {
   cena.addMaterial({ id: 'm_hv_pedra', name: 'Pedra difusa (albedo 0,5)', color: '#BCBCBC', gloss: 0.35, opacity: 1 });
   cena.addMaterial({ id: 'm_hv_parede', name: 'Parede difusa (albedo 0,4)', color: '#AAAAAA', gloss: 0.1, opacity: 1 });
   cena.addMaterial({ id: 'm_hv_vidro', name: 'Vidro', color: '#cfe8f2', gloss: 0.95, opacity: 0.35, alphaMode: 'blend', doubleSided: true });
-  cena.addMaterial({ id: 'm_hv_metal', name: 'Metal 1.0', color: '#c8ccd2', gloss: 0.9, metalness: 1 });
-  cena.addMaterial({ id: 'm_hv_grade', name: 'Grade metálica (dupla face)', color: '#c8ccd2', gloss: 0.9, metalness: 1, doubleSided: true });
+  cena.addMaterial({ id: 'm_hv_metal', name: 'Metal 1.0', color: '#c8ccd2', gloss: 0.9, opacity: 1, metalness: 1 });
+  cena.addMaterial({ id: 'm_hv_grade', name: 'Grade metálica (dupla face)', color: '#c8ccd2', gloss: 0.9, opacity: 1, metalness: 1, doubleSided: true });
 
   // Piso 60×60 segmentado 20×20
   const piso = cena.addMesh(gridPlane({ origin: [-30, -30, 0], u: [60, 0, 0], v: [0, 60, 0], segU: 20, segV: 20 }), 'm_hv_piso');
@@ -500,7 +500,9 @@ function stringify(v, indent = 0) {
     if (keys.length === 0) return '{}';
     return `{\n${keys.map((k) => `${padIn}${JSON.stringify(k)}: ${stringify(v[k], indent + 1)}`).join(',\n')}\n${pad}}`;
   }
-  return JSON.stringify(v);
+  const s = JSON.stringify(v);
+  if (s === undefined) throw new Error(`valor undefined na cena (chave inválida): ${String(v)}`);
+  return s;
 }
 
 // ---------------------------------------------------------------- escrita
