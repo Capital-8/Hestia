@@ -453,5 +453,177 @@ output = { ...project.render.output, ...effectiveJobOutput }
 - O mesmo `Project.render` + a mesma sessão deve produzir o mesmo hash em TS e em Rust.
 - `output.dir`/`basename` efetivos são os do job; o padrão do projeto só entra quando o usuário não escolheu outro.
 
-<!-- F0.29-CONTINUA -->
+---
+
+## 6. Import/export
+
+### 6.1 Matriz
+
+| Formato / caminho | O que é | `render` hoje | Regra proposta |
+|---|---|---|---|
+| **JSON do projeto** (`.hestia.json`, biblioteca, autosave) | documento completo | preservado por `serializeProject`/`migrateProject` **se existir** (o `spread` de topo preserva) | **Preserva integralmente**, inclusive campos desconhecidos. `output.dir` é mantido, mas é marcado como dependente da máquina |
+| **IFC** (`Pset_Hestia_Project`) | compartilhamento BIM com o registro nativo Hestia | **perdido**: `projectPset` grava settings/tipos/materiais/níveis/defaults/vistas/pranchas/grades/gráficos/view3d, mas não render (`ifcHestia.ts` l. 149–175) | Acrescentar `RenderJSON` **opcional**; importar se presente; ausente = `undefined` (não inferir de `view3d`). Levar o **subconjunto portátil** (sem `output.dir`/`basename` de máquina). Ver `D-R-IFC` |
+| **glTF/GLB/OBJ/DAE/FBX/SKP** | importação de **móveis** (`packages/io/src/furniture`) | não se aplica | **Ignora `render`.** Não há exportação de projeto em glTF hoje; se houver no futuro, `render` não vai em `extras` na v1 |
+| **`hestia-familia`** | arquivo de famílias de componentes (ADR 0049) | não se aplica | **Ignora `render`.** O arquivo carrega famílias/tipos/materiais; não é projeto |
+| **`hestia-catalogo`** | catálogo de chapas/fitas/ferragens | não se aplica | **Ignora `render`** |
+| **`hestia-componentes`** / biblioteca de tipos | tipos de abertura/componentes | não se aplica | **Ignora `render`** |
+| **DXF / CAD / PDF** | desenho/prancha | não se aplica | **Ignora `render`** |
+| **Galeria (IndexedDB)** | metadados de capturas | não se aplica | Guarda um **resumo** de settings da captura (`FLUXO §5.4`), não o `Project.render`; não é fonte para reabrir settings na v1 (`D-RESTAURAR-CAPTURA` é v2) |
+| **Snapshot/delta de cena** | protocolo do renderizador | não se aplica | **Nunca** carrega `render`; o backend recebe `settings` inline (`SCHEMAS §1.2` l. 206; `CONTRATO §4.7`) |
+
+### 6.2 Regras de comportamento
+
+1. **Importar não inventa.** Um IFC sem `RenderJSON`, um glTF de móvel ou uma família **não** geram `render` a partir
+   de `view3d.sunAzimuth`, da UI ou de defaults de sessão. O bloco só nasce de um bloco explícito ou da primeira
+   alteração do usuário.
+2. **IFC é formato de compartilhamento, não de máquina.** `RenderJSON` não leva `output.dir`/`basename` se eles
+   contiverem caminho absoluto; o receptor usa o default do seu host. Se o dono preferir preservar tudo, o import
+   deve ignorar caminho inexistente com aviso, nunca bloquear.
+3. **Exportar não traduz.** `render` não vira `Pset_Hestia_*` público, não vira propriedade IFC padrão e não vira
+   `extras` de glTF. Se viajar, viaja no pset privado, com o mesmo shape da §2.1.
+4. **Campos desconhecidos sobrevivem** ao round-trip de projeto e ao `RenderJSON` do IFC (mesma política da §5.4).
+5. **Formato sem lugar para `render`** declara a perda: a UI de exportação mostra “as configurações de render não
+   são exportadas neste formato” quando o projeto tiver `render` e o formato for glTF/família/catálogo. Não é erro;
+   é transparência.
+6. **Arquivos de saída** (PNG/EXR) não embutem `Project.render`; os metadados de determinismo são os do `done`
+   (`settingsHash`, `exposureEv`, `seed`), não uma cópia do projeto (`SCHEMAS §2.2/§4`).
+
+---
+
+## 7. Testes obrigatórios
+
+Todos são de **modelo/IO**, sem GPU. A F1 cria os arquivos; os nomes abaixo são o contrato de teste.
+
+### 7.1 Fixtures
+
+| Fixture | Papel | Onde |
+|---|---|---|
+| `docs/render/fixtures/settings.default.json` | settings canônico default (já existe) | normativo, F0.22 |
+| `tests/render/contract/fixtures/project.render.full.json` | projeto com `render` completo + campo desconhecido aninhado | F1 |
+| `tests/render/contract/fixtures/project.render.partial.json` | só `atmosphere` + `output` (leitura tolerante) | F1 |
+| `tests/render/contract/fixtures/project.render.legacy-v30.json` | projeto v30 sem `render` | F1 |
+| `tests/render/contract/invalid/project.render.out-of-range.json` | faixa/tipo/`NaN`/enum inválidos | F1 (pasta separada para não parecer normativa) |
+| `tests/render/contract/fixtures/project.render.ifc.json` | subconjunto portátil para o `RenderJSON` | F1 |
+
+> As fixtures normativas continuam em `docs/render/fixtures/`; a F1 copia para `tests/render/contract/fixtures/`
+> (`CHECKLIST §2.1`; `ARQUITETURA-RUST.md §5.4`) e o check da F0.23 valida as duas cópias.
+
+### 7.2 Matriz de testes
+
+| ID | Teste | Entrada | Asserção | Fase |
+|---|---|---|---|---|
+| **T-R1** | Round-trip completo | `project.render.full.json` → `serializeProject` → `migrateProject` | igualdade profunda; `schemaVersion` final; nenhum campo perdido | F1 |
+| **T-R2** | Desconhecido preservado | campos futuros no topo, na atmosfera e no override | round-trip devolve os três; projeção os ignora | F1 |
+| **T-R3** | Ausência não escreve | projeto v30 sem `render`; abrir view, navegar, capturar (mock) | `render` continua `undefined`; `serializeProject` não contém `"render"` | F1 |
+| **T-R4** | Migração v30 → v31 | `project.render.legacy-v30.json` | `schemaVersion = 31`; `render` ausente; resto idêntico; idempotente | F1 |
+| **T-R5** | Versão futura | `schemaVersion = 32` | `SchemaError` com mensagem de programa antigo | F1 |
+| **T-R6** | `render.version` futura | `render.version = 2` | abre; bloco cru preservado; `renderOf` não interpreta; aviso `render-version-newer` | F1 |
+| **T-R7** | Defaults | projeto sem `render` com data/fuso fixos no teste | settings efetivo = `settings.default.json` (campos de host controlados); `trueNorthOffset` derivado como C-R7 | F1 |
+| **T-R8** | Leitura parcial | `project.render.partial.json` | completa com defaults por bloco; não grava até comando | F1 |
+| **T-R9** | Inválido não derruba | `project.render.out-of-range.json` | abre; issues `render-field-invalid`; campos viram default; nenhum clamp | F1 |
+| **T-R10** | Bloco não-objeto | `render: "x"` / `render: []` | abre; aviso `render-block-invalid`; semeadura em memória | F1 |
+| **T-R11** | Terreno ausente | `ground.mode = "project"`, sem `Terrain` | valor persistido continua `"project"`; efetivo `plane`; aviso `render-ground-no-terrain` | F1 |
+| **T-R12** | Override órfão | override para material removido | mantido; aviso `render-override-orphan`; captura ignora | F1 |
+| **T-R13** | Comando atômico | `setRender` com um campo inválido | lança; `Project.render` não muda; um comando válido = um passo de desfazer | F1 |
+| **T-R14** | Projeção/hash | `render` + sessão fixas | `settings` projetado valida contra `render-settings.schema.json`; `settingsHash` estável entre execuções | F1 |
+| **T-R15** | Paridade TS × Rust | `project.render.full.json` | TS (`renderOf` + projeção) e Rust (`render-protocol`) decodificam o **mesmo JSON** e produzem o mesmo settings canônico/hash | F1 (paridade real pós-F4 no Windows) |
+| **T-R16** | IFC round-trip | projeto com `render` → `exportIfc`/`withHestiaPsets` → `readHestia`/`applyHestiaProject` | `RenderJSON` presente; subconjunto portátil igual; `output.dir` não volta; ausência = `undefined` | F1/F4 |
+| **T-R17** | Formatos que ignoram | glTF de móvel, `hestia-familia`, `hestia-catalogo` | import não cria `render`; export não falha por existir `render` | F1 |
+| **T-R18** | Limite de host | `output` 8K num host web | carrega e preserva; aviso `render-output-limit`; job recusa sem clamp | F1/F4 |
+| **T-R19** | Schemas | settings projetado | valida contra o JSON Schema; fixture inválida é recusada pelo schema (prova de que o teste tem dente) | F1 |
+
+### 7.3 Comandos e portões
+
+- Modelo: `npx vitest run packages/model/src/renderSettings.test.ts packages/model/src/esquema31.test.ts`.
+- IO: `npx vitest run packages/io/src/ifc/ifcRender.test.ts` (nome proposto).
+- F1: `npm run typecheck`, `npm run lint`, `npx vitest run`; Rust: `cargo test -p render-protocol` (paridade).
+- O teste **T-R3** é o portão contra “abrir a view suja o projeto”; o **T-R14/T-R15** são o portão contra uma
+  terceira forma de settings.
+
+---
+
+## 8. Mapa de implementação
+
+### 8.1 Arquivos e responsáveis
+
+| Arquivo | Mudança proposta | Dono | Fase |
+|---|---|---|---|
+| `packages/model/src/types.ts` | declarar `Project.render?: ProjectRender` e reexportar os tipos; **não** mudar os tipos existentes | ARQ | F1 |
+| `packages/model/src/renderSettings.ts` (novo) | `ProjectRender`, `RenderOutputDefaults`, `RenderMaterialOverride`, `DEFAULT_RENDER_*`, `renderOf(p)`, `renderSettingsOf(p, session)`, `renderIssues(render, p)`, `seedRender(p, host)` | ARQ/RENDER | F1 |
+| `packages/model/src/renderCommands.ts` (novo) + `commands.ts` | união `setRender`/`resetRender`; `applyRender`/`resetRender` no padrão de `graphicsCommands.ts`; etiquetas de histórico | ARQ/UI | F1 |
+| `packages/model/src/migrate.ts` + `types.ts` | `SCHEMA_VERSION = 31`; `migrations[30] = (raw) => ({ ...raw })`; comentário da versão; nenhum dado reescrito | ARQ | F1 |
+| `packages/model/src/defaults.ts` | **não** semear `render` em `createEmptyProject`; projeto novo nasce sem bloco | ARQ | F1 |
+| `packages/model/src/validate.ts` | chamar `renderIssues` e devolver os códigos `render-*` | ARQ | F1 |
+| `packages/model/src/index.ts` | reexportar tipos/funções | ARQ | F1 |
+| `packages/io/src/ifc/ifcHestia.ts` | `RenderJSON` opcional no `Pset_Hestia_Project` (subconjunto portátil) | IO/ARQ | F1/F4 |
+| `packages/io/src/ifcImport/hestia.ts` | `render?: Project['render']` em `HestiaProjectData`; aplicar em `applyHestiaProject`; validar com a mesma política | IO/ARQ | F1/F4 |
+| `apps/web/src/editor/*` (store/autosave/abrir) | nada especial: o `spread` já preserva; garantir que nenhum sanitizador descarte `render`; UI grava por comando | UI | F1/F3 |
+| `apps/web/src/ui/render/*` (painel) | ler `renderOf`, escrever `setRender`; nenhum campo de sessão no projeto | UI | F1/F3 |
+| `packages/plugin-api/src/scene.ts`/`protocol.ts` | **não** entra `render`; o fio continua `settings` | ARQ | F1 |
+| `docs/render/FLUXO.md §5.1/§5.2/§5.6` | alinhar à §2.1 e a C-R1/C-R2/C-R4/C-R9 | dono F0.28 | gate |
+| `docs/render/SCHEMAS.md §1.2` | se aprovado `D-R-HDRI-HASH`/`D-R-OUTPUT`, ajustar a tabela (aditivo) | dono SCHEMAS/F0.22 | gate |
+
+> **Fora do escopo desta task:** `types.ts`, `migrate.ts`, `SCHEMAS.md`, `DECISOES-F0.md`, `TRACEABILITY.md`,
+> `CHECKLIST-IMPLEMENTACAO.md` e qualquer arquivo das F0.23/F0.24/F0.25/F0.28. A tabela acima é plano, não alteração.
+
+### 8.2 Critérios de aceite da F1 para `Project.render`
+
+1. `Project.render` é opcional no tipo e ausente em `createEmptyProject`.
+2. Arquivo v30 sem render migra para v31 sem criar o bloco e sem alterar qualquer outro dado.
+3. Arquivo com render completo faz round-trip profundo, inclusive campos desconhecidos nos três níveis.
+4. Abrir a view, navegar e capturar **não** grava `render`; a primeira alteração real grava o objeto completo.
+5. Um slider = um comando = um passo de desfazer; patch inválido não altera o projeto.
+6. A projeção `render + sessão → settings` valida contra `render-settings.schema.json` e tem `settingsHash` estável.
+7. O mesmo fixture decodifica em TS e Rust com o mesmo settings canônico/hash (paridade F1).
+8. IFC round-trip preserva o subconjunto portátil; glTF/família/catálogo ignoram sem erro.
+9. `npm run typecheck`, `npm run lint` e `npx vitest run` passam; o check da F0.23 continua verde.
+10. As decisões da §9 estão ratificadas no gate F0 (sem editar `DECISOES-F0.md` nesta task).
+
+---
+
+## 9. Decisões propostas (para o dono ratificar no gate F0)
+
+> Nenhuma decisão abaixo está registrada em `DECISOES-F0.md`; esta task **não** edita aquele arquivo. Os IDs são
+> locais à F0.29 e devem ser incorporados ao registro pelo dono/coordenador.
+
+| ID | Tema | Opções | Recomendação | Dono | Bloqueia? |
+|---|---|---|---|---|---|
+| **D-R-BLOCO** | Adotar `Project.render` | **A:** bloco opcional composto por `SCHEMAS §1.2` (atmosfera, qualidade de projeto, sombras, terreno, output, overrides) · **B:** settings só de sessão (contradiz a decisão 2 do PLANO) · **C:** bloco com a terceira forma do FLUXO §5.2 | **A** | DONO/ARQ | **Sim, v1** |
+| **D-R-SCHEMA-BUMP** | Subir `SCHEMA_VERSION` ao introduzir render | **A:** 30 → 31 com migração vazia (programa antigo recusa; não apaga settings) · **B:** manter 30 (aditivo; programa antigo abre e descarta render ao salvar) | **A**, com a regra da §4.2 | DONO/ARQ | **Sim, v1** |
+| **D-R-OUTPUT** | O que `Project.render.output` guarda | **A:** `width/height/formats/samples/alpha` + `dir`/`basename` efetivos como padrão; macro de nome é sessão · **B:** acrescentar `output.basenamePattern` opcional ao SCHEMAS e persistir a macro · **C:** só `width/height/formats/samples/alpha` (SCHEMAS §1.2 ajustado) | **B** se o produto quiser “última escolha vira padrão” com macro; **A** se o gate preferir não tocar no SCHEMAS | ARQ/UI | Sim (forma) |
+| **D-R-HDRI-HASH** | Onde fica o `hash` do HDRI | **A:** `atmosphere.sky.skybox.hash?` (aditivo, mesma árvore) · **B:** `skybox{path,hash}` de topo (terceira forma) · **C:** sem hash | **A** | ARQ/UI | Sim (D-HDRI) |
+| **D-R-OVERRIDE** | Forma do override persistido | **A:** `CONTRATO §3.10` (color, gloss, opacity, textureMapping; `params` fica fora da v1) · **B:** `ViewMaterialOverrideData` do pluginData (sem textureMapping) · **C:** dois tipos | **A**; overrides de plugin continuam em `Project.plugins.viewOverrides` | ARQ/RENDER | Sim |
+| **D-R-IFC** | `render` no IFC | **A:** `RenderJSON` opcional no `Pset_Hestia_Project`, subconjunto portátil · **B:** não levar (perda declarada) | **A** | IO/ARQ | Não bloqueia F1; bloqueia paridade IFC |
+| **D-R-SEED** | Seed de `trueNorthOffset` | **A:** graus(`localizacao.norteVerdadeiro`), mesmo sentido, sem +180° · **B:** 0 fixo · **C:** gravar no projeto ao abrir | **A**; **nunca** C (abrir não escreve) | ARQ/UI | Não |
+| **D-R-PRESETS** | Presets do usuário na v1 | **A:** só embutidos; `presets` não existe até a v2 · **B:** array reservado vazio já na v1 | **A** (evita campo morto; `D-PRESETS-USUARIO` é v2) | UI/ARQ | Não |
+| **D-R-VALIDACAO** | Política de arquivo inválido | **A:** tolerante (default + aviso, abre) e fio estrito · **B:** recusar o projeto · **C:** preservar inválido sem corrigir | **A**; a §5.2 é a regra | ARQ | Sim (comportamento) |
+
+### 9.1 Notas de ratificação
+
+- **D-R-BLOCO** é o fecho de **F26-L1**; sem ele a F1 não tem onde persistir e a decisão “presets no projeto” não se
+  cumpre.
+- **D-R-SCHEMA-BUMP** conflita de propósito com a regra geral de `docs/handoff/regras-gerais.md`; o dono precisa
+  escolher entre “não mexer na versão” e “não deixar uma versão antiga apagar settings”. A recomendação é a segunda,
+  como já se fez nas versões 24–26 e 29–30.
+- **D-R-OUTPUT** e **D-R-HDRI-HASH** são os dois únicos pontos em que a recomendação pode exigir um ajuste **aditivo**
+  no `SCHEMAS §1.2`. Se o gate preferir congelar o SCHEMAS como está, valem as opções A, com a macro e o hash
+  tratados como sessão/derivados e a perda declarada — nunca uma terceira forma.
+- **D-R-IFC** não bloqueia o still; bloqueia a promessa de round-trip completo por IFC. Se ficar para F4, o bloco
+  continua no JSON e a UI avisa que o IFC não o leva.
+
+---
+
+## 10. Critérios de pronto desta task (F0.29)
+
+- [x] `Project.render` especificado por composição, sem redefinir a forma de `SCHEMAS §1`.
+- [x] Projeto × sessão separados, incluindo a distinção entre exposição persistida e EV adaptado de sessão.
+- [x] Defaults, opcionalidade e dependências de host documentados.
+- [x] Regra de `SCHEMA_VERSION` (obrigatório × aditivo) e migração `vN → vN+1`.
+- [x] Validação em duas camadas (arquivo tolerante, fio estrito) e política de campo desconhecido.
+- [x] Import/export por formato, com o que preserva e o que ignora.
+- [x] Testes obrigatórios, incluindo round-trip, migração, defaults, fixture inválida e paridade TS × Rust.
+- [x] Mapa de implementação com dono, fase e critérios de aceite.
+- [x] Decisões propostas com ID, opções e recomendação — sem editar `DECISOES-F0.md`.
+- [x] Conflitos registrados (C-R1…C-R9) — sem inventar terceira forma.
+
 

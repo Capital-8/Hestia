@@ -401,19 +401,7 @@ def main() -> int:
     decompress_solid(installer, solid_path)
 
     log("parse do pacote + decodificação dos shaders…")
-    shader_stats = extract_shaders_with_resync(solid_path, os.path.join(dest, "shaders"))
-    shader_stats["files"]  # noqa: B018
-    # contagens do pacote inteiro (reparse leve só para o manifesto)
-    with open(solid_path, "rb") as f:
-        mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
-        try:
-            n_records = 0
-            for _ in records(mm):
-                n_records += 1
-        finally:
-            mm.close()
-    shader_stats["records"] = n_records
-
+    shader_stats = extract_shaders(solid_path, os.path.join(dest, "shaders"))
     log(f"shaders decodificados: {shader_stats['shaders']} (esperado {EXPECTED_SHADERS})")
     if shader_stats["shaders"] != EXPECTED_SHADERS:
         log(
