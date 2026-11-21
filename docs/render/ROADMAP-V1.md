@@ -180,3 +180,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E1 | Re-revisão F1.3: **aprovado com ressalvas** (`P·V`, câmera, jitter e eixos confirmados); falta política de `DeltaOp` e gramática no CONTRATO |
 | 2026-11-21 | E1 | F1.3 M6 fechado (op desconhecida/v2 ignorada com aviso, sem aplicação parcial; 55 testes); gramática HSC1 movida para `CONTRATO §5.3` |
 | 2026-11-21 | E1 | F1.5 paridade concluída (hash idêntico `59aec544…`, fixtures deep-equal, 178 testes); E1 com código completo, faltam pareceres |
+| 2026-11-21 | E2 | F1.7 dispatch concluída (câmera 60→30, settings 20/s, overrides sem hash, pins/job; 216 testes); revisão aberta |

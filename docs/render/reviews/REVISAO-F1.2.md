@@ -1,0 +1,202 @@
+# Parecer independente — F1.2 (`render-protocol`)
+
+- **Repositório:** `/run/media/dennylson/HD_1TB/Projetos/GitHub/Hestia`, branch declarada `feat/render-enscape-like`.
+- **Data do parecer:** 2026-11-21, leitura entre 12:00 e 12:15 (-03). HEAD observado: `05f2228c` (autosave 12:04); o commit
+  de F1.2 é `34bac80e` e os arquivos de `render-protocol/` não mudaram desde 11:31.
+- **Escopo:** card **F1.2** de `docs/render/PLANO-F1.md`; `PROTOCOLO §1`, `§2`, `§3`, `§7`, `§10`; `SCHEMAS §1/§2`;
+  `ARQUITETURA-RUST §2.3/§2.4`; arquivos `crates/render/render-protocol/src/{lib,envelope,hello,render,scene,blob,limits,errors,params}.rs`
+  e `tests/{decode,hello_blocks,blob_header,limits}.rs`.
+- **Limitação:** `git` não está no `PATH` padrão; usei `/home/dennylson/.local/opt/git/usr/bin/git` apenas para HEAD/status.
+  Não é possível garantir “specs intocadas” sem diff da base: o commit de F1.2 toca só `render-protocol` (14 arquivos),
+  mas F1.3/F1.4/F1.5 estão editando `render-core`, `render-service`, `packages/plugin-api` em paralelo.
+- **Escrita:** **nenhum código ou spec foi alterado e nenhum commit foi feito**; este arquivo é a única escrita no repo.
+  As sondas rodaram em `/tmp/opencode/probe` (crate descartável que depende de `render-protocol` por path).
+- **Veredito:** **REPROVADO** — 1 bloqueante, 1 alto, 9 médios, 8 baixos. O gate `fmt`/`clippy`/`test` está verde, mas o
+  bloqueante é uma invariante de contrato (T-V1-010) que os testes não cobrem.
+
+## 1. Evidência executada
+
+| Verificação | Resultado |
+|---|---|
+| `cargo fmt -p render-protocol --check` (em `crates/render`) | **verde** |
+| `cargo clippy -p render-protocol --all-targets -- -D warnings` | **verde** |
+| `cargo test -p render-protocol` | **verde: 58 testes** (10 unit + 9 blob_header + 18 decode + 13 hello_blocks + 8 limits), 0 falhas |
+| `node scripts/check-render-contracts.mjs --strict` | **APROVADO**: 0 erro, 1 aviso isento, 1 pendente, 8 ok |
+| Fixtures de `docs/render/fixtures/` | `still.request.json` e `still.done.json` decodificam e re-serializam; só `$schema` é descartado. `case.example.json` é recusado de propósito (não é mensagem do envelope) |
+| Fixtures de F1.5 (`tests/render/contract/fixtures/hello.render.*.json`) | os três `hello` decodificam no Rust; `camera.json` não é mensagem (sem `t`) |
+| Fuzz próprio (fora do repo) | 300.000 quadros aleatórios em `decode` + `BlobHeader::decode` com manifesto pendente: **0 panics** |
+| Limite de quadro | `64 MiB + 1` é recusado em **14,6 µs** (`check_text_frame`, antes do parse); nenhuma reserva proporcional ao quadro |
+| Blob acima do limite | `byteLength = 999_999_999_999` e `u64::MAX` → `scene_too_large` antes de `try_reserve_exact`; dois blobs de 300 MB → `scene_too_large` sem overflow |
+| Sondas de contrato | ver §2 (pixels em array, `frame` de progresso, `skybox.file`, hello 1.1 + `render`, `retryable` incoerente) |
+| Memória do parse | frame de cena de 7,5 MB (1,5 M números) tem pico de **~100–140 MB** no processo (13–19×) antes do gate de profundidade |
+
+## 2. Achados
+
+### BLOQUEANTE
+
+**B1. `find_image_payload` pula qualquer array cujo primeiro elemento é número — e com isso aceita chaves proibidas
+  e `data:image/*` dentro do array.** `src/envelope.rs:545-553`: `if items.first().is_some_and(Value::is_number) {
+  return None; }`. Sondado fora do repo:
+  `{"t":"ping","n":1,"x":[0,{"png":"AAAA"}]}` → **aceito**; `{"t":"ping","n":1,"x":[0,{"screenshot":"data:image/png;base64,AAAA"}]}`
+  → **aceito**; sem o `0` na frente, ambos são recusados com `image_payload_forbidden`. Isso viola `PROTOCOLO §1.1`
+  (“as chaves `png`, `jpeg`, … continuam valendo”), o aceite do card (“`image_payload_forbidden` dispara para …
+  `data:image/*`”) e **T-V1-010** (“em qualquer profundidade”); o teste `tests/decode.rs:261-275` só cobre objeto/valor,
+  nunca array. **Correção:** não abandonar o array; iterar os elementos e só pular o **escalar numérico** (sem
+  `format!` de caminho para número), recursando em objeto/array. Teste novo: `[0,{"png":…}]`, `[0,{"x":"data:image/…"}]`,
+  `[0,[{"bitmap":…}]]`. O codec TS de F1.5 tem o mesmo atalho (`renderProtocolCodec.ts:363-365`) — corrigir os dois e
+  pôr o caso na fixture de paridade.
+
+### ALTO
+
+**A1. `render.job.progress` com `frame`/`totalFrames` (§3.10, vídeo) é sempre recusado como payload de imagem.**
+`src/envelope.rs:526` inclui `"frame"` em `IMAGE_KEY_HINT` e `:468` varre **toda** mensagem, antes de saber o tipo
+semanticamente; `src/render.rs:713-716` declara `frame`/`total_frames` justamente no progresso. Sondado: um
+`JobProgressMsg` construído pelo próprio crate com `frame:1,totalFrames:150` serializa e, ao voltar para `decode`,
+falha com `image_payload_forbidden ($.frame)`. **O conflito não está documentado como reservado até F5**: `PROTOCOLO §3.10`
+(l. 743) apresenta os campos como forma corrente, o card F1.2 fecha `render.job.progress`, e não há nota em `DESVIOS.md`
+nem em `DECISOES-TECNICAS-F1.md` dizendo que `frame` fica reservado. Sem correção, o vídeo de F5 nasce sem progresso
+decodificável. **Correção:** permitir `frame`/`totalFrames` **numéricos** quando `kind == JobProgress`
+(exceção explícita no scanner, nunca para `data:image`/string), ou remover os campos do tipo e registrar a reserva em
+`PROTOCOLO §3.10` + `DESVIOS`; teste de ida-e-volta do progresso de vídeo. O TS repete o mesmo bloqueio.
+
+### MÉDIO
+
+**M1. `MAX_CHUNKS = 32` é um limite inventado que recusa chunking legal.** `src/blob.rs:57`, aplicado em `:158-160`,
+`:263-265` e `BlobManifest::validate`. `PROTOCOLO §1.4` só limita `payloadLen ≤ 16 MiB`; não há teto de `chunkCount`.
+Um blob de 192 MiB web em chunks de 4 MiB (48 chunks) — chunking plausível para progresso/latência — é recusado com
+`bad_request`; um de 512 MiB com 32 chunks de 8 MiB também (a checagem `byteLength ≤ chunks × 16 MiB` exige chunks
+cheios). **Correção:** derivar o teto de `byteLength`/tamanho mínimo de chunk, ou fixar o teto em `PROTOCOLO §1.7` e
+alinhar manifesto/header/teste. Teste com 48 chunks e `byteLength` válido.
+
+**M2. `BlobReassembler::new` reserva o `byteLength` inteiro (até 512 MiB) a partir de um manifesto de ~200 B.**
+`src/blob.rs:302-315` valida e depois faz `try_reserve_exact(capacity)`; o teste `tests/blob_header.rs:161` até pina
+`buffer_capacity() == data.len()`. Isso cumpre “validar antes de reservar”, mas cria amplificação: um único JSON
+pequeno força 512 MiB (192 MiB no web) antes de qualquer chunk, contra o risco “memória do blob estourar” e o §10 #16
+(“sem alocação absurda”). **Correção:** reservar incrementalmente (`reserve` pelo tamanho do chunk, com teto
+`byteLength`) ou limitar a reserva inicial a um chunk; ajustar o teste para provar que o teto nunca é ultrapassado,
+sem exigir a reserva antecipada.
+
+**M3. `settings.atmosphere.sky.skybox.file` aceita caminho absoluto, `..` e URI, embora `SCHEMAS §1.1` exija
+  “caminho relativo `.hdr`/`.exr`”.** `src/render.rs:409-414` só confere a extensão (case-insensitive). Sondado:
+  `/etc/passwd.hdr`, `../../secret.hdr`, `file:///etc/x.hdr` e `C:\Windows\x.exr` passam na validação e viram
+  `render.still.request` válido. É fail-open para quem for abrir o HDRI (F1.4/F1.7). **Correção:** recusar `\`, `:`
+  (esquema/unidade), prefixo `/`, segmentos `..` e NUL; exigir relativo e extensão minúscula; testar os quatro casos.
+
+**M4. A validação de `output` devolve `invalid_settings` para o que o contrato chama de `bad_output`/`unsupported`,
+  e ignora o perfil (desktop exige `dir`).** `src/render.rs:532-539` mapeia `basename` inválido (inclusive `../escape`)
+  para `invalid_settings`; `tests/decode.rs:228-230` pina esse código. `MATRIZ-TESTES-V1` T-V1-009 e `PROTOCOLO §7.2`
+  pedem `bad_output` para path traversal/nome inválido, e `SCHEMAS §2.3`/`§3.6` pedem `unsupported` para resolução
+  acima do teto web. Além disso `output.dir` é `Option` e `src/render.rs:564-568` aceita ausência mesmo no perfil
+  desktop (`ProtocolLimits.profile == Desktop`), embora `SCHEMAS §2.3` o exija no desktop. **Correção:** separar
+  validação estrutural de admissão de job: `OutputSpec::validate(profile)` com `dir` obrigatório no desktop e erros
+  `bad_output`/`unsupported` no ponto que emite `render.job.error`; no decode, no mínimo não rotular traversal como
+  `invalid_settings`.
+
+**M5. `json_depth_exceeds` empilha todo escalar e faz o pico de memória crescer com o número de nós, não com a
+  profundidade.** `src/limits.rs:200-221` faz `stack.push` de cada filho, inclusive números de geometria. Medido:
+  frame de cena de 7,5 MB (1,5 M números) → **~100–140 MB** de RSS (13–19×) antes de chegar ao gate; extrapolando o
+  teto de 64 MiB, ~1 GB. O card exige limite **antes de alocar** e o §10 #16 fala em “sem alocação absurda”.
+  **Correção:** empilhar só `Array`/`Object` (escalar não aumenta profundidade) e/ou fazer o gate com iteradores;
+  adicionar teste de RSS/orçamento com array numérico grande. Observação: `serde_json::Value` + `from_value` ainda
+  duplicam a representação — vale medir e documentar o pico, ou decodificar direto no tipo.
+
+**M6. `hello`/`welcome` não conferem coerência com a versão negociada nem com o backend.** `src/hello.rs:212-257`
+  valida `render.protocol == "1.2"` isoladamente: um `hello` com `protocol{min:1.1,max:1.1}` **e** bloco `render` 1.2
+  é aceito (sondado), contrariando `PROTOCOLO §2.4` (1.1/1.1 = sem `render.*`). `src/hello.rs:519-531` aceita
+  `welcome.protocol:"1.1"` com `render` (sondado). O bloco `web` também não exige backend WASM (`gpu.backend:"webgpu"`),
+  e `texture.downscale:"announced"` é aceito num hello desktop sem `web` (`:225-238`), embora `PROTOCOLO §2.1` diga
+  `reject` no desktop e `announced` no web (sondado). **Correção:** validar `render.protocol ≤ protocol.max`,
+  `welcome.render` só com protocolo 1.2, `web` ⇔ `gpu.backend == webgpu`, `shm` ⇒ backend desktop, e
+  `downscale == reject` quando não há `web`; testar cada incoerência.
+
+**M7. Tipos de fio duplicam `render-core` com precisão e tabela de faixas próprias.** `src/render.rs:41-72`
+  reimplementa `Vec3`/`Camera` em `f64`; `:350-358` reimplementa `RenderSettings` (e `:372-444` repete as faixas).
+  `render-core/src/camera.rs:40` e `settings.rs:22` já têm os mesmos tipos em `f32`. Hoje há conversão em
+  `render-service/src/settings.rs:114`, com risco de drift entre as duas tabelas e de `f64` válido virar `inf` em
+  `f32` (ex.: posição `1e300` passa no protocolo). O card fala em “única definição Rust do perfil 1.2” e F1.3 em
+  “tipos tipados”; a divisão DTO×modelo é defensável, mas precisa ser declarada e ter um teste de equivalência de
+  faixas/campos. **Correção:** usar `render_core::{Camera, RenderSettings}` na borda (com `serde` já camelCase) ou
+  congelar a conversão com teste de campo a campo e checar representabilidade em `f32`.
+
+**M8. `check_capability` de `scene.delta` só exige `scene.read`, mas `PROTOCOLO §3.2` exige também
+  `events.subscribe`.** `src/hello.rs:570-578` devolve uma única capacidade por mensagem; um delta com apenas
+  `scene.read` concedido passa. `required_capability` não modela a conjunção. **Correção:** devolver
+  `&'static [&'static str]` (ou checar o caso delta explicitamente) e testar delta sem `events.subscribe`.
+
+**M9. `retryable` é livre e não é conferido contra a tabela de §3.13.** `src/render.rs:912-921` valida só `message`;
+  `errors.rs:299-314` já tem `default_retryable()`. Sondado: `{code:"invalid_settings", retryable:true}` é aceito,
+  embora a tabela diga `não`; a UI pode repetir um job que nunca deve ser repetido. **Correção:** exigir
+  `retryable == code.default_retryable()` (ou remover o campo do fio e derivar do código) e testar os 23 códigos.
+
+### BAIXO
+
+**L1. `Message::scene_blob_bytes` soma `u64` com `.sum()`.** `src/envelope.rs:310-311`: no caminho de `decode` a
+  validação dos manifestos vem antes, então não estoura; mas a função é pública e um chamador com mensagem não
+  validada pode entrar em panic de overflow em debug. Usar `saturating_add`/`try_fold`.
+
+**L2. Datas impossíveis passam.** `src/render.rs:461-473` checa forma e `mês 1..12`/`dia 1..31`; `2026-02-31` é aceito,
+  embora `SCHEMAS §1.1` diga “data válida”. Validar dias por mês/bissexto ou trocar a mensagem para “forma”.
+
+**L3. Checagens de feature em `validate_against_hello` são inalcançáveis pelo fio.** `src/envelope.rs:326-334`
+  testa `layers`/`objectIdMap`/`denoise`, mas `src/render.rs:430-431` e `:555-560` já recusam esses valores antes
+  (`unsupported_feature`). O teste `tests/hello_blocks.rs:307-327` só consegue exercitar mutando o struct depois do
+  decode; T-V1-051 “feature não anunciada” não é provado por uma mensagem real. Ou remover a duplicata, ou deixar a
+  recusa de `layers` para a camada de job e manter a checagem de feature no decode.
+
+**L4. Serialização “canônica” é só do Rust e não normaliza número.** `src/envelope.rs:297-305` é compacto, ordena
+  campos de struct, ordena chaves de `Value` (BTreeMap) e remove `$schema`, mas `1000` (f64) vira `1000.0` e o fixture
+  não volta byte a byte; o TS `JSON.stringify` emite `1000` e preserva ordem de inserção. Se F1.5 comparar bytes, vai
+  divergir. Definir “canônico” (semântico × byte) e, se for byte, usar o mesmo formatador de número dos dois lados.
+
+**L5. `unsupported_contract` não é fatal no Rust, embora `§7.1` o liste na camada de sessão fatal.** `src/errors.rs:84-87`
+  e `tests/hello_blocks.rs:239` fixam `fatal:false`. É coerente com `§2.4` (“fatal para a view, não para o app”) e com
+  o TS, mas os dois documentos divergem; registrar a interpretação em `PROTOCOLO §7.1`.
+
+**L6. `preview:"shm"` exige o bloco `shm`, embora `§2.1` diga que a ausência dos blocos é válida.** `src/hello.rs:248-250`
+  recusa `preview:"shm"` sem `shm.preview`; `§2.1` diz “ausência = … canal só por `preview`” e `§2.2` só confirma shm se
+  o bloco veio. Decidir: ou a ausência com `preview:"shm"` é válida e o host confirma `ws`, ou o texto de §2.1 precisa
+  dizer que `shm` é obrigatório nesse caso.
+
+**L7. `render.job.progress` aceita `seq` e `output.dir` não tem perfil; campos de vídeo do `done` não são exigidos.**
+  `src/envelope.rs:508-510` só exige `seq` para numeradas, mas não proíbe em transiente; `src/render.rs:564-568` deixa
+  `dir` opcional (ver M4); `OutputFile` não exige `fps`/`frames`/`durationMs` para `kind:"video"` nem proíbe `path` e
+  `handle` juntos. São folgas de F5/F1.4; documentar ou apertar.
+
+**L8. Cobertura de borda/fuzz é determinística e não roda no CI.** Os fuzz de `tests/limits.rs:102-118` (10 mil) e
+  `tests/blob_header.rs:250-279` (20 mil) usam PRNG fixo e não exercitam 64 MiB/512 MiB nem JSON estruturado profundo;
+  a sonda desta revisão (300 mil) não achou panic, mas não é gate. Adicionar um alvo `cargo-fuzz` (ou aumentar e
+  versionar o corpus) para `decode` e `BlobHeader::decode`, incluindo arrays numéricos com objeto no meio (B1).
+
+## 3. Respostas objetivas ao pedido
+
+1. **Envelope 1.2:** `t`, `seq`/`id`/`re` e os 18 `MessageKind` estão completos para o escopo do card; `ack`/`ping`/
+   `pong`/`bye`/`error` e `render.job.progress` não exigem `seq`; campo desconhecido é ignorado e some na
+   re-serialização. Ressalvas: `frame` (A1) e a definição de “canônico” (L4).
+2. **Handshake:** `hello`/`welcome`, negociação por major, `render-scene/1.x`, `check_capability` e os blocos
+   `texture`/`web`/`shm` opcionais existem; a ausência é válida (`tests/hello_blocks.rs:178-185`) e a união
+   `web`+`shm` é recusada (`:196-205`). Ressalvas: coerência de versão/backend (M6) e `events.subscribe` (M8).
+3. **Decodificação:** a ordem é tamanho → tipo (scan acima de 1 MiB) → JSON → profundidade → tipo → limite de controle
+   → pixels → settings → payload; o quadro de 64 MiB+1 é recusado antes do parse (14,6 µs) e o manifesto de blob é
+   validado antes de reservar. Ressalvas: o pico do `Value`/profundidade (M5) e a reserva antecipada do blob (M2).
+4. **Pixels:** a lista inclui `png/jpeg/jpg/webp/image/frame/pixels/bitmap/screenshot` e `data:image/*`, em qualquer
+   profundidade de objeto — **exceto** dentro de array iniciado por número (B1, bloqueante) e exceto o falso positivo
+   `frame` de progresso (A1).
+5. **Erros:** a tabela de `§3.13` está completa em `JobErrorCode` (23 códigos + `Other`), com `default_retryable`
+   correto; `bad_request`/`bad_frame`/`invalid_settings`/`unsupported_feature` são emitidos. Ressalvas: `retryable`
+   livre (M9), `bad_output`/`unsupported` colapsados em `invalid_settings` (M4) e `unsupported_contract` (L5).
+6. **Blob 32 B:** `HSR1`, versão 1, kind 1/2, flags, `seq`, `blobId`, `chunkIndex`/`chunkCount`, `payloadLen` e
+   `reserved` batem com §1.4; remontagem em ordem, BLAKE3 no fim e `bad_blob` não fatal estão testados. Ressalvas:
+   teto de 32 chunks (M1) e reserva cheia (M2).
+7. **Testes/gates:** `fmt`, `clippy -D warnings` e `test` verdes (58); fuzz próprio sem panic; nenhuma fixture de
+   `docs/` recusada. O panic/`unwrap` do código de produção não existe (`unwrap` só em `#[cfg(test)]`), e não há
+   tipo `wgpu` nem I/O no crate. O que falha é a **cobertura** das invariantes de B1/A1.
+8. **Conflito `frame` × progresso de vídeo:** **não está documentado como reservado até F5**. `PROTOCOLO §3.10`
+   (l. 743) o apresenta como campo corrente, `JobProgressMsg` o implementa, e não há nota em `DESVIOS.md`/
+   `DECISOES-TECNICAS-F1.md`; hoje o próprio crate não decodifica o que serializa. Precisa de decisão explícita
+   antes de F5 (A1).
+
+## 4. Veredito
+
+**REPROVADO.** O bloqueante B1 quebra uma invariante explícita de T-V1-010/`PROTOCOLO §1.1` e não é pego pela
+suíte. Corrigindo B1 e A1 (e, no mínimo, M1–M4), o parecer pode migrar para **aprovado com ressalvas**; os gates de
+build já estão verdes. Nenhum arquivo de código ou spec foi tocado e nenhum commit foi criado.
