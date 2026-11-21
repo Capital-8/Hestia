@@ -179,7 +179,8 @@ erro factual; o quinto é referência cruzada externa e está corretamente quali
 | `NUM_DOF_SAMPLES 49` | `SPEC-POST-AA-LENTE` §Resumo | `DofCommon.glsl:17` | OK |
 
 **Leitura:** o núcleo numérico das specs está correto. As duas contagens erradas (D2 e D6) são as únicas
-divergências de *quantidade*, e ambas por subcontagem.
+divergências de *quantidade*, e ambas por subcontagem. *(D2 corrigido na F0.37; D6 segue pendente na
+`SPEC-MATERIAIS-PBR`.)*
 
 ---
 
