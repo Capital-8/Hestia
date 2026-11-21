@@ -609,9 +609,9 @@ const DONE_OUTPUT_ITEM_REQUIRED = ['kind', 'format', 'width', 'height', 'bytes',
 
 const schemaCache = new Map();
 function schemaEntry(relPath) {
-  const key = abs(relPath);
+  const key = path.isAbsolute(relPath) ? relPath : abs(relPath);
   if (schemaCache.has(key)) return schemaCache.get(key);
-  const entry = { file: relPath, dir: path.dirname(key), schema: JSON.parse(readFileSync(key, 'utf8')) };
+  const entry = { file: rel(key), dir: path.dirname(key), schema: JSON.parse(readFileSync(key, 'utf8')) };
   schemaCache.set(key, entry);
   return entry;
 }

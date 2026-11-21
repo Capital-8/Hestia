@@ -170,7 +170,7 @@ Observações de contrato:
 - Nada aqui cria campo novo em `settings`. `quality.preview`, `quality.maxFps` e `quality.temporalAA` já existem
   (`SCHEMAS §1`). A **escala efetiva** é diagnóstico do backend e vai em `stats` (aditivo, ignorado por quem não
   conhece — `PROTOCOLO §9.1`).
-- A UI já expõe "Escala da prévia 50/75/100 %" (`UI §7.11`) como campo de **sessão**. Se o produto quiser
+- A UI já expõe "Escala da prévia 50/75/100 %" (`UI §7.10`) como campo de **sessão**. Se o produto quiser
   esse controle no fio, é campo aditivo em `settings.quality` — **decisão do dono do `SCHEMAS`, não desta task**
   (registrado em §5).
 - Sem "clamp silencioso" em resolução de still: o comportamento é erro claro (`CONTRATO §7.1`). Em textura a regra
@@ -321,9 +321,9 @@ o teto de resolução do preset (`SCHEMAS §3.2`) importa mais no web que no des
 
 | Item | Regra | Base |
 |---|---|---|
-| Cor (albedo/emissivo) | `rgba8unorm-srgb`; amostragem decodifica sRGB→linear no hardware | `SCHEMAS §0`; `D-COR-GBUFFER` |
+| Cor (albedo/emissivo) | `rgba8unorm-srgb`; amostragem decodifica sRGB→linear no hardware | `DECISOES-F0 §2` (`D-COR-GBUFFER`); `SPEC-COLOR-MANAGEMENT §7.2` |
 | Normal / roughness / metalness / máscara | `rgba8unorm` (linear, sem transferência) | `CONTRATO §3.5` (`colorSpace`) |
-| HDR/IBL de material | **não** na v1 web; `rgba16float` só para alvo/LUT interno | `ARQUITETURA §4.3` |
+| HDR/IBL de material | **não** na v1 web; `rgba16float` só para alvo/LUT interno | `ARQUITETURA §4.2/§4.3` |
 | `rgba32float` | proibido como material (exigiria `float32-filterable`) | spec WebGPU |
 | Mips | gerados no upload (box filter), cadeia completa: `floor(log2(max(w,h))) + 1` níveis | `SPEC-ASSETS §7.3` (box) |
 | Anisotropia | pedir 8 (`SPEC-ASSETS §2.4`); se o backend não expuser, efetivo = 1 e **registrar em `stats`** | **[?]** no web |
@@ -430,10 +430,10 @@ explícita de **quando SHM compensa** e **quando se reverte** para WS. A `ARQUIT
 "pronto".
 
 Conta que ancora a discussão **[D]**: 1920×1080×4 B = 7,91 MiB/frame (8,29 MB); a 30 fps = **237 MiB/s**
-(≈249 MB/s), a 60 fps = **474 MiB/s**. O teto documentado do WS é ~250 MB/s (`ARQUITETURA §6.4`) — ou seja, o WS
-comporta **um** preview 1080p30 e **não** comporta 1080p60 (1,9× o teto) nem 1440p60 (~885 MB/s). Isso não prova que
-SHM é necessária (o WS pode ser otimizado), mas mostra que o caminho de socket é o gargalo previsível do preview
-desktop quando o alvo é 60 fps.
+(≈249 MB/s), a 60 fps = **474 MiB/s** (≈497 MB/s). O teto documentado do WS é ~250 MB/s (`ARQUITETURA §6.4`) — ou
+seja, o WS comporta **um** preview 1080p30 e **não** comporta 1080p60 (≈2× o teto) nem 1440p60 (~844 MiB/s
+≈ 885 MB/s). Isso não prova que SHM é necessária (o WS pode ser otimizado), mas mostra que o caminho de socket é o
+gargalo previsível do preview desktop quando o alvo é 60 fps.
 
 ### 3.2 O que trafega (e o que nunca trafega)
 
@@ -635,7 +635,7 @@ Como a F0.28 é dona da propagação em `DECISOES`, o diff abaixo é **entrada**
 |---|---|---|
 | `stats` de prévia | `previewScale`, `effectivePreset`, `texture_bytes`, `texture_uploads`, `preview_tearing`, `preview_fallback`, `textures.downscaled[]` | `stats` é diagnóstico e campo novo é ignorado por quem não conhece (`PROTOCOLO §9.1`) |
 | Aviso de downscale por job | **não** criar campo agora; se o produto exigir, `done.warnings[]` é aditivo e fica com o dono do `SCHEMAS` | evita inventar forma de dados nesta task |
-| `settings.quality.previewScale` | **não** criar; a escala efetiva é do backend e a UI já tem `previewScale` de sessão (`UI §7.11`) | mudança de `SCHEMAS` não é escopo da F0.30 |
+| `settings.quality.previewScale` | **não** criar; a escala efetiva é do backend e a UI já tem `previewScale` de sessão (`UI §7.10`) | mudança de `SCHEMAS` não é escopo da F0.30 |
 | Mensagem nova de SHM | **nenhuma**; o attach é o primeiro frame e o canal de supervisão já existe (`ARQUITETURA §3.3`) | protocolo 1.2 fica intacto |
 
 ---
@@ -675,7 +675,7 @@ relativos/contratuais das §1.7, §2.7 e §3.6.
 | `CONTRATO §3.5/§4.3/§7.1` | downscale anunciado vs `asset_too_large`, cache por hash, limite efetivo | §2.5, §2.6 |
 | `PROTOCOLO §2.1/§2.2/§9.1` | `limits.maxTextureDim` efetivo, `preview` anunciado, `stats` aditivo | §1.4, §2.5, §3.5, §4.5 |
 | `SPEC-ASSETS §6.3/§7.3/§7.8` | v1 RGBA8, mips no upload, gatilho KTX2/OPFS | §2.3, §2.6 |
-| `UI §7.11` | escala de prévia, aviso de qualidade adaptativa/downscale | §1.5, §2.5 |
+| `UI §7.10` | escala de prévia, aviso de qualidade adaptativa/downscale | §1.5, §2.5 |
 | `FLUXO §3` | prévia pausada em job, canal `shm\|ws\|none` | §3.2, §3.5 |
 | `REVISAO-FINAL-F0 §4/§5.4` | fecha as três decisões sem critério | §4.1, §4.3 |
 
