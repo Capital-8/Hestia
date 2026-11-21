@@ -53,7 +53,7 @@ documento que executa.
 | **C03** | **FECHADO** | `BENCHMARK §3.1:216–218` “request **na forma canônica de `SCHEMAS §6`**… `output{dir,basename,width,height,formats[]…}`”; `FLUXO §6.1:559–560` “`output` — nunca `outputs`”; `SCHEMAS §0:32` | — |
 | **C04** | **FECHADO** | `BENCHMARK §3.1:220–250` bloco JSON com pins + `settings` inline + `output`; `:248` “**Não há** `scenePath`, `atmosphere`, `quality` nem `caseId` no topo” | — |
 | **C05** | **FECHADO** | `SCHEMAS §0:36–38` “cinco valores canônicos… `capture` **não é** alias de `ultra`”; `UI §7.11:610` “Rascunho · Alta · Ultra · **Captura** (default **Captura**)”; `BENCHMARK §3.1:209` e `§5.1:359` com `capture` | resíduo de `preview` em §3.1 (ver R2) |
-| **C06** | **FECHADO** | `SCHEMAS §3.2` “Cascatas CSM **4**” em todos os presets; `BENCHMARK §5.4:405` “Sombras (CSM **4** cascatas)”; `SPEC-GI §6.1:619` “CSM 4 cascatas… **sem AA na v1** (FXAA é v2)”; `SPEC-QUALIDADE §7:452` nota de substituição | — |
+| **C06** | **FECHADO** | `SCHEMAS §3.2` “Cascatas CSM **4**” em todos os presets; `BENCHMARK §5.4:405` “Sombras (CSM **4** cascatas)”; `SPEC-GI §6.1:616` “CSM 4 cascatas” e `:621` “**sem AA na v1** (FXAA é v2)”; `SPEC-QUALIDADE §7:452` nota de substituição | — |
 | **C07** | **FECHADO** | `BENCHMARK §4.3:303–308` “Há **dois portões independentes** (C07)… Paridade [P]… **pós-F4**. Não bloqueia fase nenhuma”; tabela `§4.3.1` só com golden local **[O]**; `§4.3.2` toda vs Enscape **[P]/[R]**; `§7:489–508` e `§9:560–565` idem | — |
 | **C08** | **FECHADO** | `BENCHMARK §2.1:128` “`r_captureOriginalRes 0`”; `SCHEMAS §6`; `SPEC-ATMOSFERA §5.3` (histórica) | — |
 | **C09** | **FECHADO** | `SCHEMAS §0:22` “Para **cor/GBuffer**: `SPEC-COLOR-MANAGEMENT.md` (F0.18) §7.2/§7.3”; `CONTRATO §2.4`; `SPEC-MATERIAIS §8.1` | — |
@@ -120,22 +120,27 @@ Correção: `medium` → `balanced` na linha 361.
 forma extinta, as referências de linha estão defasadas (hoje `FLUXO:434` é `capture` e `UI:610` é `captureQuality`).
 É a mesma classe do N07/C22, agora dentro da spec de presets.
 
-### R4 — `SPEC-PROJETO-RENDER` (F0.29) cita como “conflito aberto” texto que a F0.28 já corrigiu (médio)
+### R4 — `SPEC-PROJETO-RENDER` (F0.29) lista como “conflito aberto” quatro textos que a F0.28 já corrigiu (médio)
 
-`SPEC-PROJETO-RENDER.md §2.4:213–228` lista C-R1, C-R2, C-R3, C-R8 e C-R9 com evidências que **não existem mais**:
+`SPEC-PROJETO-RENDER.md §2.4:213–228` abre dizendo que os conflitos “**não são resolvidos por esta task**”. Para
+metade deles, o conflito **já não existe**:
 
-| Conflito | Evidência citada | Estado atual |
+| Conflito | Evidência citada na F0.29 | Estado atual (F0.28 aplicada) |
 |---|---|---|
-| C-R1 (`:220`) | “`FLUXO §5.2` … `still{…}`, `materialOverrides` e `skybox` de topo, **sem** `shadows`, `ground`, `output`” | `FLUXO §5.2:427–459` **tem** `shadows`, `ground`, `output` e **não tem** `still`/`skybox` |
+| C-R1 (`:220`) | “`FLUXO §5.2` … `still{…}`, `materialOverrides` e `skybox` de topo, **sem** `shadows`, `ground`, `output`” | `FLUXO §5.2:427–459` **tem** `shadows`, `ground`, `output`; **não tem** `still`/`skybox` |
 | C-R2 (`:221`) | “`FLUXO §5.2` usa `still.folder`/`still.pattern`” | `FLUXO §5.2:448–456` usa `output.dir`/`output.basename` |
 | C-R3 (`:222`) | “`FLUXO §5.2` cria um `skybox{path,hash}` de topo” | `FLUXO §5.2:464` “**não existe** `Project.render.skybox` de topo” |
 | C-R8 (`:227`) | “`PROTOCOLO §3.5` ensina `settings.preview{…}`” | `PROTOCOLO §3.5:378` “**Não há** bloco `preview{…}`” |
-| C-R9 (`:228`) | “`FLUXO §5.1` põe ‘Exposição, cor, lente’ em `Project.render`” | `FLUXO §5.1:405–408` separa exposição/cor (projeto) de lente/câmera (sessão) |
+
+**C-R9 continua real** e é um achado próprio: `FLUXO §5.1:406` ainda lista “Exposição, cor, **lente**” como
+`Project.render`, enquanto `CONTRATO §3.7` e `SCHEMAS §1.2` tratam lente/câmera como **sessão**. C-R4 (bump de
+`schemaVersion` em `FLUXO §5.6:543`), C-R5 (`CONTRATO §3.10` × `pluginData.ts`), C-R6 (IFC sem `render`) e C-R7
+(sinal de `trueNorthOffset`) também estão corretos.
 
 A F0.29 foi gravada às `09:23`, **depois** do `FLUXO` (`09:18`) e do `PROTOCOLO` (`09:15`): leu um snapshot anterior.
-Enquanto não for atualizada, um leitor do gate vê “cinco conflitos abertos” onde há zero — e a spec é a que propõe
-a forma canônica de `Project.render`. **Não é falha da F0.28; é dívida criada pela paralelização** e precisa ser
-fechada por quem é dono da F0.29.
+Enquanto não for atualizada, o leitor do gate vê “conflitos abertos” onde quatro já foram fechados — e a spec é a
+que propõe a forma oficial de `Project.render`. **Não é falha da F0.28; é dívida criada pela paralelização** e
+precisa ser fechada por quem é dono da F0.29 (e C-R9, por quem é dono do `FLUXO`).
 
 ### R5 — F0.23 continua aberta e o `--strict` reprova (alto para o gate)
 
@@ -165,7 +170,7 @@ fechada por quem é dono da F0.29.
    `$schema` = draft 2020-12 e a referência ao contrato em outra chave (ou nada).
 2. `BENCHMARK §3.1:251` descreve o `done` como “caminho do arquivo + `case.json` preenchido”, sem citar `outputs[]`;
    não contradiz, mas é a única descrição de `done` no BENCHMARK que não usa o nome canônico.
-3. `SCHEMAS §10:522–526` mantém os cinco critérios de pronto **desmarcados**, inclusive “UI, PROTOCOLO, FLUXO,
+3. `SCHEMAS §10:522–528` mantém os cinco critérios de pronto **desmarcados**, inclusive “UI, PROTOCOLO, FLUXO,
    BENCHMARK e F0.16 usam os mesmos nomes e os cinco valores” — que esta auditoria considera cumprido (fora R2).
 
 ---
@@ -216,7 +221,7 @@ fechada por quem é dono da F0.29.
 | Web still + OPFS com orçamento | `D-WEB-BUDGETS` tem **proposta** em F0.30 (`:131–170`), não ratificada; `DECISOES-F0 §3:110` ainda sem critério | DONO/RENDER |
 | Textura web (bytes/OPFS × handle) | `D-TEXTURA-WEB` idem (F0.30 §2, proposta) | ARQ |
 | Vegetação/água | C17 pendente de ratificação | DONO |
-| F4 DOF / câmera fotográfica | `SCHEMAS §1` não tem campo de DOF/exposição de lente; `CONTRATO §3.7` não cita `SPEC-CAMERA-LENTE` | ARQ |
+| F4 DOF / câmera fotográfica | `SCHEMAS §1` não tem campo de DOF/abertura; `CONTRATO §3.7:395` já cita `SPEC-CAMERA-LENTE`, mas a forma de fio não foi estendida | ARQ |
 | `Project.render` como forma oficial | F0.29 é **PROPOSTA** e ainda lista conflitos que não existem (R4) | dono da F0.29 |
 
 ### 4.5 O gate pode ser reapresentado **hoje**?
@@ -263,9 +268,10 @@ reabrir pesquisa, refazer spec ou tocar código.
    (`FLUXO.md:434`, `UI.md:610`). Fecha o resíduo de C22 e elimina a terceira forma de persistência.
 4. **R2 — `SCHEMAS §3.1:361`:** trocar `medium` por `balanced` no mapeamento de `previewQuality`. Uma linha; evita
    `invalid_settings` na primeira implementação do painel.
-5. **R4 — atualizar `SPEC-PROJETO-RENDER §2.4`:** marcar C-R1/R2/R3/R8/R9 como **resolvidos pela F0.28** (ou reescrever
-   as evidências), deixando abertos só C-R4/R5/R6/R7, que são reais. Sem isso a spec que propõe a forma oficial de
-   `Project.render` contradiz o estado atual do `FLUXO`/`PROTOCOLO`.
+5. **R4 — atualizar `SPEC-PROJETO-RENDER §2.4`:** marcar C-R1/R2/R3/R8 como **resolvidos pela F0.28** (ou reescrever
+   as evidências) e manter abertos só C-R4/R5/R6/R7, que são reais; tratar C-R9 no `FLUXO §5.1:406` (remover
+   “lente” do que persiste em `Project.render`). Sem isso a spec que propõe a forma oficial de `Project.render`
+   contradiz o estado atual do `FLUXO`/`PROTOCOLO`.
 
 **Risco de não fazer:** o gate seria reapresentado com um portão de CI que reprova, um orçamento que soma 17,0 ms
 para um total de 16,7 ms e duas specs (presets e `Project.render`) ensinando uma forma de settings que o `SCHEMAS`

@@ -362,7 +362,7 @@ downscale preserva o projeto; o anúncio + `stats` preservam a explicabilidade d
 | Caminho | `File/ArrayBuffer` → `decode` → mips → `Queue::write_texture` (`ARQUITETURA §6.3`) | idem |
 | Crítico para o 1º frame? | **não**: o 1º frame usa o `color` do material como placeholder; a textura entra depois | idem |
 | Ritmo | no máximo **2 uploads por frame**; frame nunca espera decode | ajustável |
-| Pronto | cena de referência 100 % texturizada ≤ **2× o TTF** (≤4 s) **[P]** | idem |
+| Pronto | cena de referência 100 % texturizada ≤ **2× o TTF alvo** (≤4 s) **[P]** | idem |
 | Cache GPU | por `texture.id + hash`, em memória (`CONTRATO §4.3`) | idem |
 | Cache de bytes | cache HTTP do browser (o `uri` é o mesmo) | — |
 | Cache OPFS | **não** | `<hash>/<decoderVersion>/<formato>/<mips>`, LRU por bytes, quota via `navigator.storage.estimate()` |
@@ -673,7 +673,7 @@ relativos/contratuais das §1.7, §2.7 e §3.6.
 | `BENCHMARK §5.1/§5.5/§6/§7/§9` | tabela web, registro de ambiente, baselines, casos F1-W/F1-S | §1.4, §1.6, §3.6, §4.4 |
 | `ARQUITETURA §4.3/§4.4/§6.4/§10` | régua web, política de textura, regra de manter/reverter SHM | §1, §2, §3.4 |
 | `CONTRATO §3.5/§4.3/§7.1` | downscale anunciado vs `asset_too_large`, cache por hash, limite efetivo | §2.5, §2.6 |
-| `PROTOCOLO §2.1/§2.2/§9.1` | `limits.maxTextureDim` efetivo, `preview` anunciado, `stats` aditivo | §1.5, §2.5, §3.5, §4.5 |
+| `PROTOCOLO §2.1/§2.2/§9.1` | `limits.maxTextureDim` efetivo, `preview` anunciado, `stats` aditivo | §1.4, §2.5, §3.5, §4.5 |
 | `SPEC-ASSETS §6.3/§7.3/§7.8` | v1 RGBA8, mips no upload, gatilho KTX2/OPFS | §2.3, §2.6 |
 | `UI §7.11` | escala de prévia, aviso de qualidade adaptativa/downscale | §1.5, §2.5 |
 | `FLUXO §3` | prévia pausada em job, canal `shm\|ws\|none` | §3.2, §3.5 |
