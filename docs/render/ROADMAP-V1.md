@@ -170,3 +170,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E1 | F1.2 concluída (`render-protocol`: envelope 1.2, 18 mensagens, fuzz 30k, 58 testes); F1.4 aberta |
 | 2026-11-21 | E1 | Revisor **reprovou** F1.1/F1.16 (fronteira `blake3`, preset `capture` inválido, seed de atmosfera); correções em execução |
 | 2026-11-21 | F0 | F0.40 concluída: 3.776 citações, 169/430 shaders citados e **100% existentes**; 93% verificáveis; 693 citações de strings usam offsets da extração anterior (evidência histórica; regra: re-grep por conteúdo) |
+| 2026-11-21 | E1 | Revisor **reprovou** F1.3: `view_projection` com `V·P` (bloqueante), default de câmera inválido e jitter em unidade errada; correções em execução |
