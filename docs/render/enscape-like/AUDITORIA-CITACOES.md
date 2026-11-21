@@ -34,6 +34,7 @@ Regras de verificação:
 |---|---|
 | **Citações encontradas** | **3746** |
 | — `full` | 1971 |
+| — `docnoext` | 137 |
 | — `short` | 1472 |
 | — `stringsnoext` | 140 |
 | — `spacevar` | 6 |
