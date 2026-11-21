@@ -1,15 +1,16 @@
 /**
  * F1.5 — paridade TS×Rust do protocolo 1.2 (`T-V1-006/007/009/010/050/051/057`).
  *
- * O mesmo fixture é decodificado/re-serializado no TS (`renderProtocol.ts`, arquivo novo) e comparado
- * com `fixtures/rust.oracle.json`, produzido pelo Rust (`render-protocol`/`render-core`): re-encode
- * tipado, settings canônico/hash e código de erro. O hash é **recalculado** aqui (`@hestia/model`),
- * não comparado como string solta: mudar um byte do fixture muda o hash e reprova.
+ * O mesmo quadro de `oracleCases.ts` é decodificado/re-serializado no TS e comparado com
+ * `fixtures/rust.oracle.json`, regenerável por `npx vite-node scripts/gen-render-oracle.mts`
+ * (Rust real: `render-protocol::decode_str` + `render-core::settings_hash`). O hash é
+ * **recalculado** aqui (`@hestia/model`), não comparado como string solta.
  */
 
 import { describe, expect, it } from 'vitest';
 import {
   RENDER_BLAKE3_RE,
+  RENDER_REQUIRED_CAPABILITY,
   RENDER_V1_FEATURES,
   checkRenderCapability,
   decodeRenderFrame,
@@ -17,6 +18,8 @@ import {
   findRenderImagePayload,
   jobErrorEffective,
   jobErrorRetryable,
+  scanTopLevelType,
+  utf8ByteLength,
   validateHelloRender,
   validateRenderSettings,
   validateStillAgainstHello,
@@ -31,7 +34,21 @@ import {
   renderSettingsOf,
   type RenderSettings as ModelRenderSettings,
 } from '@hestia/model';
-import { FIXTURES, ORACLE, defaultSettings, docsFixtureText, fixtureJson, fixtureText, leafPaths, settingsSetFrame, sharedFixtureText, sortDeep, stillDoneFrame, stillRequestFrame } from './helpers.ts';
+import {
+  FIXTURES,
+  ORACLE,
+  defaultSettings,
+  docsFixtureText,
+  fixtureJson,
+  fixtureText,
+  leafPaths,
+  settingsSetFrame,
+  sharedFixtureText,
+  sortDeep,
+  stillDoneFrame,
+  stillRequestFrame,
+} from './helpers.ts';
+import { errorCaseFrames, featureCaseFrames } from './oracleCases.ts';
 
 const decodeOk = (frame: string) => {
   const result = decodeRenderFrame(frame);
@@ -40,51 +57,8 @@ const decodeOk = (frame: string) => {
 };
 
 const reencoded = (frame: string): Record<string, unknown> => JSON.parse(encodeRenderFrame(decodeOk(frame))) as Record<string, unknown>;
-
-function caseFrame(name: keyof typeof ORACLE.errorCases): string {
-  switch (name) {
-    case 'settingsValid':
-      return settingsSetFrame();
-    case 'settingsTimeOfDay25':
-      return settingsSetFrame({ ...defaultSettings(), atmosphere: { ...(defaultSettings().atmosphere as object), timeOfDay: 25 } });
-    case 'settingsNaN':
-      return settingsSetFrame().replace('"latitude":-23.55', '"latitude":NaN');
-    case 'settingsInvalidQuality':
-      return settingsSetFrame(fixtureJson<Record<string, unknown>>('../invalid/render-settings.invalid-quality.json'));
-    case 'settingsDenoise': {
-      const settings = defaultSettings();
-      (settings.quality as Record<string, unknown>).denoise = true;
-      return settingsSetFrame(settings);
-    }
-    case 'settingsMaxFps45': {
-      const settings = defaultSettings();
-      (settings.quality as Record<string, unknown>).maxFps = 45;
-      return settingsSetFrame(settings);
-    }
-    case 'settingsMissing':
-      return JSON.stringify({ t: 'render.settings.set', seq: 1, settingsRev: 1 });
-    case 'stillLayers':
-      return stillRequestFrame((v) => ((v.output as Record<string, unknown>).layers = ['alpha']));
-    case 'stillObjectIdMap':
-      return stillRequestFrame((v) => ((v.output as Record<string, unknown>).objectIdMap = true));
-    case 'stillJpeg':
-      return stillRequestFrame((v) => ((v.output as Record<string, unknown>).formats = ['jpeg']));
-    case 'stillWithOutputs':
-      return stillRequestFrame((v) => (v.outputs = []));
-    case 'doneWithOutput':
-      return stillDoneFrame((v) => (v.output = {}));
-    case 'stillPixels':
-      return stillRequestFrame((v) => (v.watermark = { png: 'data:image/png;base64,AAAA' }));
-    case 'stillDataUri':
-      return stillRequestFrame((v) => (v.note = 'data:image/png;base64,AAAA'));
-    case 'unknownType':
-      return '{"t":"render.nope","seq":1}';
-    case 'invalidJson':
-      return '{';
-    default:
-      throw new Error(`caso sem construção: ${name}`);
-  }
-}
+const HASH_RE = /^blake3:[0-9a-f]{64}$/;
+const ZERO_HASH = `blake3:${'0'.repeat(64)}`;
 
 describe('T-V1-007 — settings canônico e settingsHash iguais ao Rust', () => {
   it('decodifica settings.default.json e reproduz o objeto do oráculo sem perder campo', () => {
@@ -132,7 +106,10 @@ describe('T-V1-007 — settings canônico e settingsHash iguais ao Rust', () => 
 });
 
 describe('T-V1-006 — request/done decodificam e re-serializam nos dois lados', () => {
-  const fixtures = ['still.request.json', 'still.done.json', 'hello.render.features.json', 'hello.render.minimal.json', 'hello.render.web.json'] as const;
+  const fixtures = [
+    'still.request.json', 'still.done.json', 'still.request.unknown.json',
+    'hello.render.features.json', 'hello.render.minimal.json', 'hello.render.web.json',
+  ] as const;
 
   for (const fixture of fixtures) {
     it(`${fixture}: re-encode TS idêntico ao Rust, sem $schema/$comment`, () => {
@@ -166,22 +143,43 @@ describe('T-V1-006 — request/done decodificam e re-serializam nos dois lados',
     expect(validateRenderSettings(settings)).toEqual([]);
   });
 
-  it('as cópias de docs/render/fixtures não divergem da fonte', () => {
-    for (const name of ['settings.default.json', 'still.request.json', 'still.done.json', 'case.example.json']) {
+  it('as cópias de docs/render/fixtures só divergem no settingsHash corrigido (B3)', () => {
+    for (const name of ['settings.default.json', 'case.example.json']) {
       expect(fixtureText(name), name).toBe(docsFixtureText(name));
+    }
+    for (const name of ['still.request.json', 'still.done.json']) {
+      const ours = fixtureJson<Record<string, unknown>>(name);
+      const docs = JSON.parse(docsFixtureText(name)) as Record<string, unknown>;
+      expect(docs.settingsHash, `${name}: docs ainda carrega hash zero`).toBe(ZERO_HASH);
+      expect(ours.settingsHash, `${name}: cópia de teste corrigida`).toBe('blake3:bfe7043b82f480df5aa7d29538feb60d6a5dcfef4c3f68c5de8a9010e70214e5');
+      // Prova que a única diferença é o hash: trocar o nosso pelo zero reproduz o arquivo de docs.
+      ours.settingsHash = ZERO_HASH;
+      expect(ours).toEqual(docs);
     }
     expect(fixtureText('still-request.json')).toBe(sharedFixtureText('still-request.json'));
     expect(fixtureText('camera.json')).toBe(sharedFixtureText('camera.json'));
     expect(fixtureText('scene-snapshot.small.json')).toBe(sharedFixtureText('scene-snapshot.small.json'));
   });
+
+  it('M1: re-encode é tipado e descarta campo desconhecido como o serde', () => {
+    const encoded = reencoded(fixtureText('still.request.unknown.json'));
+    expect(encoded).not.toHaveProperty('futureField');
+    expect(encoded.output).not.toHaveProperty('futureOutput');
+    expect(encoded.settings).not.toHaveProperty('futureBlock');
+    expect(encoded.camera).not.toHaveProperty('futureCamera');
+    expect(sortDeep(encoded)).toEqual(sortDeep(ORACLE.fixtures['still.request.unknown.json']!.reencoded));
+  });
 });
 
 describe('T-V1-009 — mesmo inválido, mesmo código (sem clamp)', () => {
-  const cases = Object.keys(ORACLE.errorCases) as Array<keyof typeof ORACLE.errorCases>;
+  const frames = errorCaseFrames();
+  const cases = Object.keys(ORACLE.errorCases);
 
   for (const name of cases) {
     it(`${name} → ${ORACLE.errorCases[name]!.ok ? 'ok' : ORACLE.errorCases[name]!.code}`, () => {
-      const result = decodeRenderFrame(caseFrame(name));
+      const frame = frames[name];
+      expect(frame, `caso ${name} sem construção no TS`).toBeTypeOf('string');
+      const result = decodeRenderFrame(frame!);
       const expected = ORACLE.errorCases[name]!;
       expect(result.ok).toBe(expected.ok);
       if (!expected.ok) {
@@ -290,9 +288,196 @@ describe('T-V1-051 — metade TS: feature não anunciada é erro, não fallback'
     (request.output as Record<string, unknown>).height = 4096;
     expect(validateStillAgainstHello(request, web.render)[0]?.code).toBe('unsupported');
   });
+
+  it('A5: featureCases do oráculo são exercitados, não mortos', () => {
+    const cases = featureCaseFrames();
+    for (const [name, expected] of Object.entries(ORACLE.featureCases)) {
+      const frame = cases[name];
+      expect(frame, `caso ${name} sem construção no TS`).toBeDefined();
+      const hello = (JSON.parse(frame.hello) as { render: HelloRender }).render;
+      const issues = validateStillAgainstHello(JSON.parse(frame.request), hello);
+      expect(issues.length === 0, name).toBe(expected.ok);
+      if (!expected.ok) expect(issues[0]?.code, name).toBe(expected.code);
+    }
+  });
 });
 
-describe('F1.2 (pós-revisão) — B1/A1/M3/M4 em paridade', () => {
+describe('B1 — limite em bytes UTF-8 e tipo de cena estrutural', () => {
+  it('quadro de 1,4 MB com "á" é bad_frame (medido em bytes, não UTF-16)', () => {
+    const frame = errorCaseFrames().controlFrameUtf8OverLimit;
+    expect(frame!.length).toBeLessThan(1024 * 1024);
+    expect(utf8ByteLength(frame!)).toBeGreaterThan(1024 * 1024);
+    const result = decodeRenderFrame(frame!);
+    expect(result.ok ? null : result.code).toBe('bad_frame');
+    expect(result.ok ? null : result.fatal).toBe(true);
+    expect(ORACLE.errorCases.controlFrameUtf8OverLimit!.code).toBe('bad_frame');
+  });
+
+  it('emoji também conta 4 bytes (1,2 MB de string vira control frame)', () => {
+    const frame = JSON.stringify({ t: 'render.cancel', seq: 1, jobId: 'job_1', note: '😀'.repeat(300_000) });
+    expect(frame.length).toBeLessThan(1024 * 1024);
+    expect(utf8ByteLength(frame)).toBeGreaterThan(1024 * 1024);
+    expect(decodeRenderFrame(frame).ok ? null : decodeRenderFrame(frame).code).toBe('bad_frame');
+  });
+
+  it('"scene.snapshot" dentro de string num ping não vira orçamento de 64 MiB', () => {
+    const frame = errorCaseFrames().controlFrameSceneText;
+    expect(scanTopLevelType(frame!)).toBe('ping');
+    const result = decodeRenderFrame(frame!);
+    expect(result.ok ? null : result.code).toBe('bad_frame');
+    expect(result.ok ? null : result.fatal).toBe(true);
+  });
+
+  it('scene.snapshot real acima de 1 MiB passa (detecção estrutural do t)', () => {
+    const frame = errorCaseFrames().sceneLargeFrame;
+    expect(utf8ByteLength(frame!)).toBeGreaterThan(1024 * 1024);
+    expect(scanTopLevelType(frame!)).toBe('scene.snapshot');
+    expect(decodeRenderFrame(frame!).ok).toBe(true);
+    expect(ORACLE.errorCases.sceneLargeFrame!.ok).toBe(true);
+  });
+
+  it('scan do topo ignora t aninhado e aceita chave escapada', () => {
+    expect(scanTopLevelType('{"note":{"t":"scene.snapshot"},"t":"ping"}')).toBe('ping');
+    expect(scanTopLevelType('{"\\u0074":"scene.delta"}')).toBe('scene.delta');
+    expect(scanTopLevelType('{"t":42}')).toBeNull();
+    expect(scanTopLevelType('{"t":"scene.snapshot"')).toBeNull();
+  });
+});
+
+describe('B2 — forma obrigatória por mensagem', () => {
+  it('cancel/progress/accepted/error/hello/welcome sem campos obrigatórios → bad_request', () => {
+    const frames = errorCaseFrames();
+    for (const name of ['cancelNoJobId', 'progressNoJobIdPhase', 'acceptedNoJobId', 'jobErrorNoCode', 'jobErrorNoRetryable', 'helloEmpty', 'welcomeEmpty', 'pingNoN', 'ackNoAck']) {
+      const result = decodeRenderFrame(frames[name]!);
+      expect(result.ok ? null : result.code, name).toBe('bad_request');
+    }
+  });
+
+  it('tipos errados de revisão/seed/deterministic → bad_request', () => {
+    const frames = errorCaseFrames();
+    for (const name of ['stillSceneRevisionString', 'stillSeedString', 'stillDeterministicString', 'stillCameraRevString', 'stillSettingsRevString']) {
+      const result = decodeRenderFrame(frames[name]!);
+      expect(result.ok ? null : result.code, name).toBe('bad_request');
+    }
+  });
+
+  it('panorama/vídeo são unknown_type (F5), como o MessageKind do Rust', () => {
+    const frames = errorCaseFrames();
+    for (const name of ['panoramaRequest', 'videoRequest']) {
+      const result = decodeRenderFrame(frames[name]!);
+      expect(result.ok ? null : result.code, name).toBe('unknown_type');
+    }
+  });
+});
+
+describe('B3 — settingsHash é conferido contra o canônico', () => {
+  it('hash correto passa; hash errado/zero e fixture de docs com zero são recusados', () => {
+    const good = stillRequestFrame();
+    expect(decodeRenderFrame(good).ok).toBe(true);
+    const wrong = stillRequestFrame((v) => (v.settingsHash = `blake3:${'a'.repeat(64)}`), { refreshHash: false });
+    expect(decodeRenderFrame(wrong).ok ? null : decodeRenderFrame(wrong).code).toBe('bad_request');
+    const zero = stillRequestFrame((v) => (v.settingsHash = ZERO_HASH), { refreshHash: false });
+    expect(decodeRenderFrame(zero).ok ? null : decodeRenderFrame(zero).code).toBe('bad_request');
+    const absent = stillRequestFrame((v) => delete v.settingsHash, { refreshHash: false });
+    expect(decodeRenderFrame(absent).ok).toBe(true);
+    // A cópia de docs ainda tem hash zero: o codec a recusa, como exige SCHEMAS §1.3.
+    const docsZero = JSON.parse(docsFixtureText('still.request.json')) as Record<string, unknown>;
+    expect(docsZero.settingsHash).toBe(ZERO_HASH);
+    expect(decodeRenderFrame(docsFixtureText('still.request.json')).ok ? null : decodeRenderFrame(docsFixtureText('still.request.json')).code).toBe('bad_request');
+  });
+
+  it('mudar o settings muda o hash exigido (não é validação de formato)', () => {
+    const base = JSON.parse(stillRequestFrame()) as Record<string, unknown>;
+    const baseHash = base.settingsHash;
+    (base.settings as Record<string, unknown>).atmosphere = { ...((base.settings as Record<string, unknown>).atmosphere as object), timeOfDay: 14.5 };
+    expect(decodeRenderFrame(JSON.stringify(base)).ok ? null : decodeRenderFrame(JSON.stringify(base)).code).toBe('bad_request');
+    const refreshed = stillRequestFrame((v) => {
+      (v.settings as Record<string, unknown>).atmosphere = { ...((v.settings as Record<string, unknown>).atmosphere as object), timeOfDay: 14.5 };
+    });
+    expect((JSON.parse(refreshed) as Record<string, unknown>).settingsHash).not.toBe(baseHash);
+    expect(decodeRenderFrame(refreshed).ok).toBe(true);
+  });
+
+  it('done com hash zero é recusado; fixture corrigida passa', () => {
+    expect(decodeRenderFrame(stillDoneFrame()).ok).toBe(true);
+    const zero = stillDoneFrame((v) => (v.settingsHash = ZERO_HASH));
+    expect(decodeRenderFrame(zero).ok ? null : decodeRenderFrame(zero).code).toBe('bad_request');
+    expect(ORACLE.fixtures['still.done.json']!.reencoded.settingsHash).not.toBe(ZERO_HASH);
+  });
+});
+
+describe('A1 — validateHelloRender cobre o HelloRender::validate', () => {
+  it('contract 2.0, formats vazio, canvas 0x0, limites, gpu e features vazias são recusados', () => {
+    const frames = errorCaseFrames();
+    const names = [
+      'helloProtocolNot12', 'helloContract2', 'helloTextureFormatsEmpty', 'helloTextureMaxDimensionMismatch',
+      'helloDownscaleAnnouncedDesktop', 'helloGpuEmpty', 'helloFeatureEmpty', 'helloFeaturesMissing',
+      'helloLimitsAboveSession', 'helloShmSlots', 'helloWebCanvasZero', 'helloWebScaleInverted',
+      'helloWebFallbackBad', 'helloWebMaxStillDim',
+    ];
+    for (const name of names) {
+      const message = JSON.parse(frames[name]!) as { render: unknown };
+      expect(validateHelloRender(message.render).length, name).toBeGreaterThan(0);
+    }
+    const webZero = JSON.parse(frames.helloWebCanvasZero!) as { render: unknown };
+    expect(validateHelloRender(webZero.render, 'web').length).toBeGreaterThan(0);
+  });
+
+  it('hello web válido continua ok nos dois perfis', () => {
+    const web = (decodeOk(fixtureText('hello.render.web.json')) as { render: HelloRender }).render;
+    expect(validateHelloRender(web, 'web')).toEqual([]);
+  });
+});
+
+describe('A2 — defaults do serde são aceitos e materializados', () => {
+  it('still sem near/far/orthoHeight/samples/deadline/deterministic/seed decodifica', () => {
+    const message = decodeOk(errorCaseFrames().stillNoDefaults!);
+    const encoded = JSON.parse(encodeRenderFrame(message)) as Record<string, unknown>;
+    expect(encoded.camera).toMatchObject({ orthoHeight: 0, near: 0.1, far: 1000 });
+    expect(encoded.output).toMatchObject({ samples: 0, alpha: true });
+    expect(encoded).toMatchObject({ deterministic: true, seed: 42, deadlineMs: 300_000 });
+    expect(ORACLE.errorCases.stillNoDefaults!.ok).toBe(true);
+  });
+
+  it('camera.update sem os defaults também decodifica', () => {
+    const camera = (fixtureJson<Record<string, unknown>>(FIXTURES.stillRequest).camera as Record<string, unknown>);
+    delete camera.orthoHeight;
+    delete camera.near;
+    delete camera.far;
+    const frame = JSON.stringify({ t: 'camera.update', seq: 1, cameraRev: 2, origin: 'hestia', camera });
+    const encoded = JSON.parse(encodeRenderFrame(decodeOk(frame))) as Record<string, unknown>;
+    expect(encoded.camera).toMatchObject({ orthoHeight: 0, near: 0.1, far: 1000 });
+  });
+});
+
+describe('A3 — profundidade antes do tipo, seq u32 e id em code points', () => {
+  it('{"t":"render.nope", deep:40} é bad_frame fatal (não unknown_type)', () => {
+    const result = decodeRenderFrame(errorCaseFrames().unknownDeep!);
+    expect(result.ok ? null : result.code).toBe('bad_frame');
+    expect(result.ok ? null : result.fatal).toBe(true);
+  });
+
+  it('seq acima de u32 é bad_request', () => {
+    const result = decodeRenderFrame(errorCaseFrames().seqAboveU32!);
+    expect(result.ok ? null : result.code).toBe('bad_request');
+  });
+
+  it('id com 33 emojis passa; 65 é bad_request (chars, não UTF-16)', () => {
+    expect(decodeRenderFrame(errorCaseFrames().idEmoji33!).ok).toBe(true);
+    const long = decodeRenderFrame(errorCaseFrames().idEmoji65!);
+    expect(long.ok ? null : long.code).toBe('bad_request');
+  });
+});
+
+describe('A4 — mapa de capacidades exportado não mente para scene.delta', () => {
+  it('scene.delta exige scene.read + events.subscribe no mapa e no helper', () => {
+    expect(RENDER_REQUIRED_CAPABILITY['scene.delta']).toEqual(['scene.read', 'events.subscribe']);
+    expect(checkRenderCapability('scene.delta', ['scene.read'])[0]?.code).toBe('permission_denied');
+    expect(checkRenderCapability('scene.delta', ['scene.read', 'events.subscribe'])).toEqual([]);
+  });
+});
+
+describe('F1.2 (pós-revisão) — metade TS (M3/M4 sem caso de oráculo dedicado)', () => {
   it('B1: array misto/aninhado não esconde chave nem data:image/*', () => {
     const values: unknown[] = [
       [0, { png: 'AAAA' }],
