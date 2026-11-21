@@ -355,3 +355,25 @@ não vale para o `ws` (o caminho real do desktop); **M9** deixa o `navMode` do t
 e do F5. **Para virar “aprovado”:** fechar a integração quando `renderAberto` ficar falso sem aba,
 parar o desenho no pause do `ws`, espelhar `navMode` no snapshot e cobrir A1/A4 com teste de
 `Palco`/`load`; M10/b1/b2 podem ser dívida declarada.
+
+---
+
+## Fechamento 2026-11-21 — A4, M8 e M9
+
+**Veredito da integração: APROVADA (com baixos M10/b1–b4 declarados como dívida).**
+
+- **A4 (alto) fechado.** `IntegracaoRenderView` guarda a geração do projeto e detecta a troca no
+  gancho do `load` (`sessaoView.ts:411-415`): `trocarProjeto()` faz `fechar()` (bye, cancela
+  `timerCena`, assinatura de cena e `pagehide`), limpa a casca (b5) e zera `jaAbriu`/`revisao`.
+  `fechar()` espelha o snapshot final `idle`/`absent` antes de soltar o ouvinte. Troca de vista
+  continua só pausando (A1). Teste: `sessaoView.test.ts` A4 (`editor.load` ⇒ `fecharChamadas=1`,
+  `idle`; troca de vista ⇒ 0).
+- **M8 fechado.** `ControladorApresentacao.desenvolver` recusa quadros com `pausado`
+  (`controlador.ts:193-198`); o `ultimoFrameId` fica no último desenhado, então ao retomar o
+  próximo quadro novo aparece. Teste: `controlador.test.ts` (2/3 em pausa não desenham; 4 desenha).
+- **M9 fechado.** `espelhar` copia `snap.navMode` (`sessaoView.ts:437-439`); `abrir` semeia a
+  sessão com o modo da casca antes do primeiro snapshot; `RenderStage.tsx:493-499` leva o modo da
+  faixa à sessão. Teste: `definirModo('fly')` ⇒ casca e F5 em `fly`; reabrir não volta a `orbit`.
+
+**Gates:** vitest dos 4 arquivos — 65 testes, exit 0; eslint dos 5 arquivos — exit 0; `tsc -p
+tsconfig.json --noEmit` — exit 0. Sem commit pelo autor da correção (feito pelo coordenador).

@@ -302,6 +302,48 @@ describe('ciclo de vida da aba (B1/A1/A3/M2/M4/M5/M6)', () => {
     expect(a.backend.fecharChamadas).toBe(0);
   });
 
+  it('A4: novo projeto fecha a sessão com bye; trocar de vista antes não fechou', async () => {
+    const a = montar();
+    atual = a.integracao;
+    await chegarNaPrevia(a);
+
+    // A1 continua valendo: troca de vista só pausa.
+    a.integracao.abaInativa();
+    await assentar();
+    expect(a.backend.fecharChamadas).toBe(0);
+
+    // Novo/abrir projeto: `load` muda a geração e zera `openViews`; a sessão não pode sobreviver.
+    editor.load(createEmptyProject(), 'outro.hestia.json');
+    await assentar();
+    expect(useUi.getState().openViews.some((v) => v.kind === 'render')).toBe(false);
+    expect(a.backend.fecharChamadas).toBe(1);
+    expect(a.store.estado()).toBe('idle');
+    expect(useRenderView.getState().state).toBe('idle');
+    expect(useRenderView.getState().backend).toBe('absent');
+  });
+
+  it('M9: navMode trocado pelo teclado chega à casca e ao F5, sem voltar ao órbita', async () => {
+    const storage = new StorageFalso();
+    (globalThis as { sessionStorage?: Storage }).sessionStorage = storage as unknown as Storage;
+    const janela = new JanelaFalsa();
+    const a = montar(HELLO, 'desktop', { janela, intervaloPersistenciaMs: 0 });
+    atual = a.integracao;
+    await chegarNaPrevia(a);
+    expect(useRenderView.getState().navMode).toBe('orbit');
+
+    // Caminho do teclado: `RenderStage.aoModo` → `sessao.definirModo` → snapshot → casca.
+    a.integracao.sessao().definirModo('fly');
+    expect(useRenderView.getState().navMode).toBe('fly');
+    janela.disparar('pagehide');
+    expect(lerCascaRender()?.navMode).toBe('fly');
+
+    // Reabrir com a casca em voo: o snapshot inicial (`orbit`) não pode sobrescrever o F5.
+    a.integracao.fechar();
+    a.store.definirModo('orbit');
+    a.integracao.abrir();
+    expect(useRenderView.getState().navMode).toBe('fly');
+  });
+
   it('M5: fechar cancela a assinatura do snapshot (não vaza ouvinte por ciclo)', async () => {
     let cancelamentos = 0;
     class StoreContado extends RenderSessionStore {

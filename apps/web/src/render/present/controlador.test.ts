@@ -355,6 +355,45 @@ describe('ControladorApresentacao', () => {
     controlador.parar();
   });
 
+  it('M8: quadro que chega com a prévia pausada não é desenhado; retomar aceita o próximo novo', () => {
+    let entregar: ((bytes: Uint8Array) => void) | null = null;
+    const tela = apresentador();
+    const alvo = sessao();
+    const controlador = new ControladorApresentacao({
+      canal: 'ws',
+      largura: 8,
+      altura: 2,
+      assinarBinario: (ouvinte) => {
+        entregar = ouvinte;
+        return () => {
+          entregar = null;
+        };
+      },
+      apresentador: tela,
+      sessao: alvo,
+      aoFps: () => {},
+      agora: () => 0,
+      ...agendaHud(),
+    });
+    controlador.iniciar();
+    entregar!(quadroWsBytes(1));
+    expect(tela.desenhar).toHaveBeenCalledTimes(1);
+
+    // Aba oculta/pausa manual: o `ws` continua empurrando, mas nada vira upload de pixel.
+    controlador.pausar();
+    entregar!(quadroWsBytes(2));
+    entregar!(quadroWsBytes(3));
+    expect(tela.desenhar).toHaveBeenCalledTimes(1);
+    expect(controlador.apresentar(quadro(9))).toBe(false);
+
+    // Ao voltar, o primeiro quadro novo aparece; nada de quadro velho represado.
+    controlador.retomar();
+    entregar!(quadroWsBytes(4));
+    expect(tela.desenhar).toHaveBeenCalledTimes(2);
+    expect((tela.desenhar.mock.calls[1]?.[0] as QuadroApresentavel | undefined)?.frameId).toBe(4);
+    controlador.parar();
+  });
+
   it('no fallback ws desenha os quadros binários recebidos pela assinatura', () => {
     let entregar: ((bytes: Uint8Array) => void) | null = null;
     const tela = apresentador();

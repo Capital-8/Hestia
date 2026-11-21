@@ -192,6 +192,10 @@ export class ControladorApresentacao {
 
   private desenvolver(quadro: QuadroPrevia): boolean {
     if (!this.iniciado) return false;
+    // M8/A1: com a aba oculta ou a prévia pausada o `ws` continua empurrando quadros; nenhum vira
+    // upload de pixel. `ultimoFrameId` fica no último desenhado, então ao retomar o próximo quadro
+    // novo (id maior) aparece — e não um quadro velho represado.
+    if (this.pausado) return false;
     const geracao = quadro.geracao ?? this.ultimaGeracao;
     if (geracao < this.ultimaGeracao) return false;
     if (geracao === this.ultimaGeracao && this.ultimoFrameId !== null && quadro.frameId <= this.ultimoFrameId) {

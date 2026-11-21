@@ -21,7 +21,7 @@ import {
   type RenderViewBackendId,
   type RenderViewCapacidades,
 } from '../../editor/renderView.ts';
-import { lerCascaRender, guardarCascaRender } from '../../editor/renderViewSessao.ts';
+import { lerCascaRender, guardarCascaRender, limparCascaRender } from '../../editor/renderViewSessao.ts';
 import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
 import { RenderSessionStore, type OpcoesSessaoRender } from '../session/store.ts';
 import type { RenderSessionSnapshot } from '../session/types.ts';
@@ -128,6 +128,8 @@ export class IntegracaoRenderView {
   private timerCena: ReturnType<typeof setTimeout> | null = null;
   private timerPersistencia: ReturnType<typeof setTimeout> | null = null;
   private revisao = 1;
+  /** A4: geração do projeto da sessão aberta; mudou = o projeto anterior deixou de valer. */
+  private geracaoDoProjeto = -1;
   private aberto = false;
   private jaAbriu = false;
   private capturaPendente = false;
@@ -161,11 +163,22 @@ export class IntegracaoRenderView {
         return;
       }
     }
+    // A4/b5: a aba pode ter ficado fechada enquanto o projeto era trocado; câmera e cena do
+    // documento anterior não valem para este (a casca guardada é global).
+    if (this.jaAbriu && editor.geracaoDoProjeto !== this.geracaoDoProjeto) {
+      this.jaAbriu = false;
+      this.revisao = 1;
+      limparCascaRender();
+    }
+    this.geracaoDoProjeto = editor.geracaoDoProjeto;
     this.aberto = true;
     this.restaurarCasca();
     const casca = lerCascaRender();
     const store = this.store ?? this.criarSessao(this.perfil);
     this.store = store;
+    // M9: a casca é dona da preferência de navegação; semeia a sessão antes do primeiro snapshot
+    // para o `orbit` padrão não sobrescrever um `fly` restaurado do F5.
+    store.definirModo(useRenderView.getState().navMode);
     this.assinatura = store.assinar((snap) => this.espelhar(snap));
     // B1: o painel/navegação não notificam a sessão; assina a casca e grava coalescida.
     this.assinaturaCasca = useRenderView.subscribe((s, antes) => {
@@ -218,12 +231,27 @@ export class IntegracaoRenderView {
     this.assinaturaCasca = null;
     this.janela?.removeEventListener('pagehide', this.aoPaginaSair);
     this.janela?.removeEventListener('beforeunload', this.aoPaginaSair);
-    // M5: sem isso cada abrir/fechar deixa um ouvinte de snapshot no `Set` da sessão.
-    this.assinatura?.();
-    this.assinatura = null;
     // Fechar a aba não pode ser adiado: um still vivo é cancelado (`render.cancel`) e a sessão manda `bye`.
     // A confirmação (A3/E6) acontece antes, em `fecharAbaRender`.
+    // M5/A4: o `fechar` ainda espelha o snapshot final (`idle`/`absent`) na casca; só depois o ouvinte sai.
     this.store?.fechar({ confirmar: true });
+    this.assinatura?.();
+    this.assinatura = null;
+    // A casca não pode continuar anunciando cena/contagem do projeto fechado.
+    useRenderView.setState({ elements: null });
+  }
+
+  /**
+   * A4: `editor.load` substitui o projeto e zera `openViews` sem passar por `closeTab`. Sem isto a
+   * sessão seguiria aberta com câmera/settings do documento anterior, sem `bye`, e a cena nova iria
+   * por baixo. A câmera guardada na casca também é do projeto antigo (b5): cai fora.
+   */
+  private trocarProjeto(): void {
+    this.fechar();
+    this.geracaoDoProjeto = editor.geracaoDoProjeto;
+    this.jaAbriu = false;
+    this.revisao = 1;
+    limparCascaRender();
   }
 
   /**
@@ -379,7 +407,13 @@ export class IntegracaoRenderView {
   }
 
   private agendarCena(): void {
-    if (!this.aberto || this.timerCena !== null) return;
+    if (!this.aberto) return;
+    // A4: `editor.load` já incrementou a geração e emitiu no store; o projeto anterior deixou de valer.
+    if (editor.geracaoDoProjeto !== this.geracaoDoProjeto) {
+      this.trocarProjeto();
+      return;
+    }
+    if (this.timerCena !== null) return;
     this.timerCena = setTimeout(() => {
       this.timerCena = null;
       if (!this.aberto || !this.store) return;
@@ -400,6 +434,9 @@ export class IntegracaoRenderView {
       state: snap.state,
       backend: backendDaCasca(snap.backend.estado),
       paused: snap.state === 'paused',
+      // M9: o teclado muda o modo direto na sessão; o snapshot é o único caminho de volta à casca
+      // (ribbon/F5), sem notificação por frame — `definirModo` só notifica quando muda.
+      navMode: snap.navMode,
       message: snap.error ? snap.error.message : etapa,
       capacidades: capacidadesDaSessao(snap, this.perfil),
     });

@@ -493,6 +493,9 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   useEffect(() => {
     modoRef.current = hud.modo;
     entradaRef.current?.definirModo(hud.modo);
+    // M9: a faixa também muda o modo direto na casca; leva à sessão para o snapshot (e o F5) não
+    // voltarem ao valor antigo na próxima notificação.
+    sessaoRef.current.definirModo(hud.modo);
     if (hud.modo === 'fly') loopRef.current?.iniciar();
     else loopRef.current?.parar();
   }, [hud.modo]);
