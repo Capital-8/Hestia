@@ -11,17 +11,18 @@
   única escrita.
 - **Concorrência:** F1.4 estava editando `render-core` em paralelo durante esta revisão. `src/delta.rs` (269 linhas)
   e o `pub mod delta` de `lib.rs` apareceram às 11:28/11:29, **depois** do início da leitura; o parecer cobre os
-  arquivos de F1.3 (mtimes 11:07–11:22) e apenas registra que `apply_delta_atomic` existe. O build testado às 11:33
-  já incluía `delta.rs` (por isso 10 testes unitários, não 9).
+  arquivos de F1.3 (mtimes 11:07–11:22) e apenas registra que `apply_delta_atomic` existe. O build testado incluiu
+  `delta.rs` (39 testes na primeira passagem; 43 na re-execução final) e o `cargo fmt --check` do workspace só ficou
+  vermelho por causa dos arquivos de F1.4.
 - **Veredito:** **REPROVADO** (1 bloqueante de matemática de câmera, 2 altos, 7 médios).
 
 ## 1. Evidência executada
 
 | Verificação | Resultado |
 |---|---|
-| `cargo fmt --check` (em `crates/render`) | **verde** (sem saída) |
-| `cargo clippy -p render-core --all-targets -- -D warnings` | **verde** |
-| `cargo test -p render-core` | **verde**: 39 testes (10 unit + 4 câmera + 7 hash + 7 settings + 11 validação), 0 falhas |
+| `cargo fmt --check` (em `crates/render`) | **verde nos arquivos de F1.3** (`rustfmt --check` explícito em `src/{camera,hash,scene,settings,validate,math,limits,params}.rs` + os 4 testes); o `cargo fmt --check` do workspace ficou **vermelho** às 11:36 só por `render-core/src/delta.rs:241` e `render-service/*` — arquivos de F1.4 criados em paralelo (mtime 11:28+), fora deste escopo |
+| `cargo clippy -p render-core --all-targets -- -D warnings` | **verde** (inclui `delta.rs`) |
+| `cargo test -p render-core` | **verde** na primeira passagem: 39 testes; **verde** na re-execução final: **43** (14 unit + 4 câmera + 7 hash + 7 settings + 11 validação), 0 falhas — o delta de 39→43 é o `delta.rs` de F1.4 |
 | `cargo check --workspace --all-targets` | **verde** |
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**: 0 erros, 1 aviso isento (`LiveRenderOverlay.tsx`), 1 pendente (`apps/web/src/render`) |
 | Oráculo do hash de malha | fluxo `HSM1` montado **à mão** (100 B) e hasheado fora do crate ⇒ `5990ca18…afec`, igual ao pino do teste |
@@ -215,8 +216,9 @@ inline; com `binary` presente, `§3.3` (“inteiros > 0”) não é aplicado. Co
 - **Aceite do card:** hashes de malha/settings batem com oráculos independentes; 1 bit muda hash; inline = blob;
   `NaN`/`Inf` recusados; FOV/reverse-Z dentro das tolerâncias. **Parcialmente atendido:** falta oráculo do
   `sceneHash` (M5) e a câmera tem o bloqueante B1.
-- **Gate:** fmt, clippy, testes, workspace e contratos `--strict` verdes — mas os testes não cobrem
-  `view_projection`, a magnitude do jitter nem a câmera default, que é onde estão B1/A1/A2.
+- **Gate:** clippy, testes (43), workspace e contratos `--strict` verdes; fmt verde nos arquivos de F1.3 (o
+  vermelho do workspace é de `delta.rs`/`render-service`, F1.4). Os testes não cobrem `view_projection`, a
+  magnitude do jitter nem a câmera default, que é onde estão B1/A1/A2.
 - **Recomendação:** corrigir **B1** antes do merge; A1/A2 e M1–M7 no mesmo ciclo; M5 e L3 precisam de decisão de
   contrato (dono de `CONTRATO-CENA §5.1/§5.3`) antes de F1.5.
 - **Veredito final:** **REPROVADO**.
