@@ -541,6 +541,8 @@ job, progresso, cancelamento, métricas e logs do backend.
   não inventa campo que a UI não conhece. Campo novo é aditivo e ignorado por quem não conhece (PROTOCOLO §9).
 - Os fixtures de `docs/render/fixtures/` são a base do teste de paridade; na F1 eles são copiados para
   `tests/render/contract/fixtures/` e decodificados pelos dois lados (C22).
+- O `hello` da F1 tem fixture com os blocos `texture`/`web`/`shm` **e** fixture sem eles: a ausência é válida
+  (aditivo) e o host 1.2 não pode exigir campo novo de plugin antigo.
 
 ---
 
@@ -684,6 +686,9 @@ caminho + hash.
 8. Sem `eval`, sem shell, sem `Command::new` a partir de dados do protocolo, sem download.
 9. Uma conexão e um job por instância; rate limit de câmera/settings/progresso.
 10. Versão do sidecar confere com a do app; binário só é executado do diretório de recursos do app.
+11. Segmento de prévia: `0600`/DACL só-dono, nome com `pid`+`nonce` recebido por env (nunca por mensagem),
+    tamanho e `stride` validados **antes** do `mmap`, `unlink` após o primeiro frame; segmento inválido = fallback
+    WS + `stats.preview_fallback`, nunca `panic` (`§3.8`, A7).
 
 ### 7.3 Web
 

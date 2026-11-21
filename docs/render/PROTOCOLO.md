@@ -39,8 +39,8 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
    fração monotônica; a UI não depende de string de fase para o layout. `queued` dura só a admissão na v1.
 7. Captura **re-renderiza** a cena na resolução e qualidade pedidas (`Capture`), nunca é upscale de screenshot do
    viewport; preview pode usar escala/upscale, captura não.
-8. Compatibilidade: host/plugin 1.1 não veem `render.*`; 1.2 negocia, anuncia `render.contract`, `features` e
-   `limits` no `hello`, e a UI se adapta.
+8. Compatibilidade: host/plugin 1.1 não veem `render.*`; 1.2 negocia, anuncia `render.contract`, `features`,
+   `limits` (e os blocos aditivos `texture`/`web`/`shm`) no `hello`, e a UI se adapta.
 9. Segurança: loopback, `Origin`/`Host`, token, limites antes do parse, caminhos em allowlist, sem execução de
    binário pelo web.
 
