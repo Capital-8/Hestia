@@ -788,8 +788,8 @@ registro §5.5 em todo relatório.
 |---|---|---|---|
 | A1 | Prévia desktop via shm + IPC é complexa | alto no F1 | protótipo mínimo no início da F1; fallback WS binário; regra medida de manter/reverter em `§3.8`/`§6.4` (F1-S2) |
 | A2 | Protocolo binário adiciona casos de borda | médio | fixtures + fuzz do cabeçalho; ack com timeout longo |
-| A3 | WebGPU/limites variam por navegador | alto se web for mantido | anunciar limites no `welcome`; testar Chrome/Edge/Firefox |
-| A4 | Web com limites de GPU/adaptação | médio | decisão A; limites anunciados; qualidade ajustada por adaptador; sem desktop-only |
+| A3 | WebGPU/limites variam por navegador | alto se web for mantido | anunciar os limites **efetivos** no `hello` (`render.limits`/`render.texture`, PROTOCOLO §2.1) e confirmar o canal no `welcome`; testar Chrome/Edge/Firefox |
+| A4 | Web com limites de GPU/adaptação | médio | decisão A; limites efetivos no `hello`; qualidade ajustada por adaptador (`§4.5`); sem desktop-only |
 | A5 | Determinismo cross-GPU não é byte-a-byte | médio | comparar imagem, não byte; hashes só no mesmo ambiente |
 | A6 | Sidecar bloqueado por antivírus/assinatura no Windows | médio | assinar/notarizar; testar instalador cedo |
 | A7 | Shm com permissão errada | alto (segurança) | nome com nonce, `0600`, validação de tamanho, limpeza no crash |
