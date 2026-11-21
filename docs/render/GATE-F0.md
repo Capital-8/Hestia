@@ -411,6 +411,10 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 | `MATRIZ-TESTES-V1.md` | F0.33 | 2026-11-21 | **Proposta operacional** — 60 testes; ratificar junto |
 | `REVISAO-FINAL-F0.md` · `AUDITORIA-F0.28.md` · `AUDITORIA-SHADERS.md` | F0.27/F0.31/F0.32 | 2026-11-21 | Auditorias (insumo, não norma) |
 
+> **Título e efeito da assinatura.** `CONTRATO-CENA`, `PROTOCOLO`, `ARQUITETURA-RUST`, `FLUXO` e `UI` carregam no topo
+> “proposta para o gate F0.7”. A assinatura da §5.1 é o ato que os promove a **normativos para a v1**; o texto deles
+> não muda por causa disso.
+
 **Impressão digital do snapshot** (mtime — reconferir no ato da assinatura; outros documentos podem ter mudado):
 
 | Arquivo | mtime | Arquivo | mtime |
@@ -481,8 +485,8 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 ### 5.6 Autorizar F1
 
 - [ ] Autorizar o início da **F1** nos termos da §6, com o primeiro commit condicionado aos itens 6.1–6.5.
-- [ ] Autorizar a ordem de F1 do `ESTADO-ATUAL §3.4`: workspace/crates Rust → fronteiras → envelope/auth → ciclo do
-      sidecar → shell da view `render` → scaffolding de benchmark.
+- [ ] Autorizar a ordem de F1 do `ESTADO-ATUAL §3` (item 4): workspace/crates Rust → fronteiras → envelope/auth → ciclo
+      do sidecar → shell da view `render` → scaffolding de benchmark.
 
 ### 5.7 Assinatura
 
@@ -520,9 +524,9 @@ aviso novo. O snapshot já cumpre quase tudo; falta o documento que o próprio s
 
 ### 6.2 Registro de F0.24/F0.25/F0.29
 
-- [ ] **F0.24** — `SPEC-ASSETS-TEXTURAS-STREAMING.md` entregue, com dono/critério em `D-ASSETS-STREAMING`
+- [x] **F0.24** — `SPEC-ASSETS-TEXTURAS-STREAMING.md` entregue, com dono/critério em `D-ASSETS-STREAMING`
       (`DECISOES-F0 §3/§3.1`); registrada em `PLANO`/`ESTADO`. **Feito no snapshot.**
-- [ ] **F0.25** — artefatos duráveis em `/run/media/dennylson/HD_1TB/enscape-artifacts/` + extrator; registrada em
+- [x] **F0.25** — artefatos duráveis em `/run/media/dennylson/HD_1TB/enscape-artifacts/` + extrator; registrada em
       `PLANO`/`ESTADO`. **Feito no snapshot.**
 - [ ] **F0.29** — `SPEC-PROJETO-RENDER` deixa de ser “proposta” quando as 9 decisões `D-R-*` da §5.3 forem
       ratificadas; a forma oficial passa a ser a de `SCHEMAS §1.2` (não a do `FLUXO §5.2` antigo nem a de terceiros).
@@ -618,6 +622,6 @@ Nada disto bloqueia F1–F4 e nada disto está sendo aprovado agora (`C07`, `D-G
 4. Registrar o commit/data na §5.7 e arquivar este dossiê como a ata do gate F0.
 
 > **Uma frase:** o pacote está pronto para decisão; o que resta é o “sim” do dono (14 itens, 12 com recomendação
-> fechada), o `CI.md` da F0.23 e a propagação das três tasks em andamento. Nenhuma dessas pendências exige nova
+> fechada), o `CI.md` da F0.23 e a propagação das quatro tasks em andamento. Nenhuma dessas pendências exige nova
 > pesquisa do Enscape, nova spec ou código de produção.
 
