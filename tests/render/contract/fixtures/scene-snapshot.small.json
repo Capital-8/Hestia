@@ -1,0 +1,59 @@
+{
+  "$schema": "../../../docs/render/schemas/case.schema.json",
+  "_comment": "Fixture mínima de scene.snapshot (render-scene/1.2) sem assets proprietários. Não é um case.json; o $schema acima é apenas referência de formato e deve ser removido se a fixture for validada como snapshot.",
+  "t": "scene.snapshot",
+  "seq": 1,
+  "snapshot": {
+    "contract": "render-scene/1.2",
+    "projectId": "p_fixture",
+    "projectName": "Fixture F0.23",
+    "revision": 1,
+    "units": { "length": "m", "angle": "rad" },
+    "axes": { "up": "z", "handedness": "right", "east": "x", "north": "y" },
+    "sceneHash": { "algo": "sha256", "value": "b9d827d55496009cac97f967da4779182372e7e164cf052d5599a8184f9f83d4" },
+    "entities": [
+      {
+        "id": "e_triangulo",
+        "kind": "wall",
+        "name": "Triângulo de fixture",
+        "levelId": "l_terreo",
+        "materialIds": ["m_concreto"],
+        "transform": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+        "mesh": {
+          "hash": "blake3:0000000000000000000000000000000000000000000000000000000000000000",
+          "vertexCount": 3,
+          "indexCount": 3,
+          "topology": "triangles",
+          "positions": [0, 0, 0, 1, 0, 0, 0, 1, 0],
+          "normals": [0, 0, 1, 0, 0, 1, 0, 0, 1],
+          "indices": [0, 1, 2],
+          "groups": [{ "start": 0, "count": 3, "materialId": "m_concreto" }],
+          "aabb": [0, 0, 0, 1, 1, 0]
+        },
+        "visible": true
+      }
+    ],
+    "materials": [
+      { "id": "m_concreto", "name": "Concreto (fixture)", "color": "#b8b4aa", "gloss": 0.25, "opacity": 1.0 }
+    ],
+    "textures": [],
+    "lights": [],
+    "camera": {
+      "projection": "perspective",
+      "position": { "x": 12, "y": -8, "z": 1.6 },
+      "target": { "x": 0, "y": 5, "z": 1.6 },
+      "up": { "x": 0, "y": 0, "z": 1 },
+      "fovY": 1.0471976,
+      "orthoHeight": 0,
+      "near": 0.1,
+      "far": 1000
+    },
+    "terrain": {
+      "entityId": null,
+      "planeFallback": { "color": "#9d9c96", "roughness": 0.95 }
+    },
+    "visibility": { "mode": "all", "hiddenLevels": [], "hiddenCategories": [] },
+    "overrides": {}
+  },
+  "blobs": []
+}

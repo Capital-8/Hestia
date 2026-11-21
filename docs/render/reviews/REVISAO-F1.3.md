@@ -14,7 +14,9 @@
   arquivos de F1.3 (mtimes 11:07–11:22) e apenas registra que `apply_delta_atomic` existe. O build testado incluiu
   `delta.rs` (39 testes na primeira passagem; 43 na re-execução final) e o `cargo fmt --check` do workspace só ficou
   vermelho por causa dos arquivos de F1.4.
-- **Veredito:** **REPROVADO** (1 bloqueante de matemática de câmera, 2 altos, 7 médios).
+- **Veredito da 1ª revisão:** **REPROVADO** (1 bloqueante, 2 altos, 7 médios).
+- **Re-revisão 2026-11-21:** correções verificadas no código; **veredito final: COM RESSALVAS** — ver §5. Não há
+  troca de convenção de eixos (a premissa “mundo Y-up” não procede; `CONTRATO-CENA §2.2` fixa **Z-up**).
 
 ## 1. Evidência executada
 

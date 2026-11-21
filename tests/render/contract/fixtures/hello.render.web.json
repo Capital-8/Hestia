@@ -1,0 +1,42 @@
+{
+  "$comment": "F1.5/T-V1-050: hello.render 1.2 do worker web — bloco aditivo `web` (ARQUITETURA §4.5) + `texture` com downscale anunciado. Não combina com `shm` (PROTOCOLO §2.1).",
+  "t": "hello",
+  "seq": 1,
+  "protocol": { "min": "1.1", "max": "1.2" },
+  "manifest": { "id": "hestia.render", "version": "0.1.0" },
+  "render": {
+    "protocol": "1.2",
+    "contract": "render-scene/1.2",
+    "features": ["mesh.inline", "mesh.blob", "material.metalness", "terrain.plane", "layers"],
+    "limits": {
+      "maxEntities": 50000,
+      "maxTriangles": 10000000,
+      "maxVerticesPerMesh": 4000000,
+      "maxSnapshotBytes": 201326592,
+      "maxDeltaBytes": 16777216,
+      "maxTextureDim": 4096
+    },
+    "texture": {
+      "maxDimension": 4096,
+      "formats": ["rgba8unorm", "rgba8unorm-srgb"],
+      "mips": "generated",
+      "compressed": false,
+      "decode": "worker",
+      "cache": "id+hash",
+      "downscale": "announced"
+    },
+    "web": {
+      "budget": "web-v1",
+      "canvas": { "width": 1920, "height": 1080, "dpr": 1.0 },
+      "scale": { "min": 0.5, "gate": 0.67, "max": 1.0 },
+      "fps": { "gate": 30, "target": 60 },
+      "frameP95Ms": 33.3,
+      "memory": { "workingSetTargetMiB": 256, "workingSetGateMiB": 384, "tabIdleMiB": 300, "tabPeakMiB": 600 },
+      "maxStillDim": 4096,
+      "maxStillMp": 32,
+      "fallback": ["scale", "preset:draft", "maxFps:30", "error"]
+    },
+    "preview": "none",
+    "gpu": { "adapter": "GPU", "vendor": "Vendor", "backend": "webgpu" }
+  }
+}

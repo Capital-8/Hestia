@@ -1,0 +1,54 @@
+{
+  "$comment": "F1.5/T-V1-050: hello.render 1.2 do desktop com os blocos aditivos válidos (texture + shm). shm e web são mutuamente exclusivos (PROTOCOLO §2.1); o bloco web tem fixture própria (hello.render.web.json). As 35 flags canônicas ficam em FEATURES-PENDENTES-HESTIA; aqui vai o subset anunciável na v1.",
+  "t": "hello",
+  "seq": 1,
+  "protocol": { "min": "1.1", "max": "1.2" },
+  "manifest": { "id": "hestia.render", "version": "0.1.0" },
+  "auth": { "nonce": "0123456789abcdef0123456789abcdef" },
+  "render": {
+    "protocol": "1.2",
+    "contract": "render-scene/1.2",
+    "features": [
+      "mesh.inline",
+      "mesh.blob",
+      "mesh.normals",
+      "mesh.uvs",
+      "material.metalness",
+      "material.alpha",
+      "terrain.plane",
+      "layers",
+      "panorama",
+      "video"
+    ],
+    "limits": {
+      "maxEntities": 200000,
+      "maxTriangles": 50000000,
+      "maxVerticesPerMesh": 16000000,
+      "maxSnapshotBytes": 536870912,
+      "maxDeltaBytes": 33554432,
+      "maxTextureDim": 8192
+    },
+    "texture": {
+      "maxDimension": 8192,
+      "formats": ["rgba8unorm", "rgba8unorm-srgb"],
+      "mips": "generated",
+      "compressed": false,
+      "decode": "worker",
+      "cache": "id+hash",
+      "downscale": "reject"
+    },
+    "shm": {
+      "preview": {
+        "slots": 3,
+        "strideAlign": 256,
+        "maxWidth": 1920,
+        "maxHeight": 1080,
+        "header": "HSPV",
+        "version": 1,
+        "unlinkAfterFirstFrame": true
+      }
+    },
+    "preview": "shm",
+    "gpu": { "adapter": "GPU", "vendor": "Vendor", "backend": "vulkan" }
+  }
+}

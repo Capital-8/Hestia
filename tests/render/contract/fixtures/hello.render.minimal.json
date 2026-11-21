@@ -1,0 +1,21 @@
+{
+  "$comment": "F1.5/T-V1-050: hello.render 1.2 mínimo — sem texture/web/shm. A ausência dos blocos aditivos é válida e significa o comportamento 1.2 sem esta revisão (PROTOCOLO §2.1/§9.1).",
+  "t": "hello",
+  "seq": 1,
+  "protocol": { "min": "1.1", "max": "1.2" },
+  "manifest": { "id": "hestia.render", "version": "0.1.0" },
+  "render": {
+    "protocol": "1.2",
+    "contract": "render-scene/1.2",
+    "features": ["mesh.inline"],
+    "limits": {
+      "maxEntities": 1000,
+      "maxTriangles": 100000,
+      "maxVerticesPerMesh": 100000,
+      "maxSnapshotBytes": 1048576,
+      "maxDeltaBytes": 1048576,
+      "maxTextureDim": 2048
+    },
+    "preview": "none"
+  }
+}
