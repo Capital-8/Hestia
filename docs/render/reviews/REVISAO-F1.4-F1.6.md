@@ -26,23 +26,24 @@
 
 ### 1.1 Snapshot e hashes
 
-| Arquivo | mtime (snapshot 1) | md5 |
+| Arquivo | mtime no fechamento (12:10) | md5 |
 |---|---|---|
-| `render-core/src/delta.rs` | 11:57:47 | `d45be912…b347` |
+| `render-core/src/delta.rs` (core F1.4) | 11:57:47 | `d45be912…b347` |
 | `render-core/src/scene.rs` | 11:57:47 | `77d753b0…22c8` |
 | `render-core/src/validate.rs` | 11:59:12 | `14c22a38…31d3` |
 | `render-protocol/src/blob.rs` | 11:31 | `fc7d579f…e8f1` |
 | `render-service/src/scene_channel.rs` | 11:36:58 | `ac18917a…e697` |
 | `render-service/src/state.rs` | 11:45:51 | `2fc03fdc…2448` |
-| `render-service/src/host.rs` | 12:04:40 | `ea278c8f…8f63` |
-| `render-service/src/session.rs` | 12:07:55 | `a323766b…19fa` |
-| `render-service/src/dispatch.rs` | 12:07:36 | `60019bb9…eea` |
+| `render-service/src/host.rs` (integração) | 12:04:40 | `ea278c8f…8f63` |
+| `render-service/src/session.rs` (integração) | 12:07:55 | `a323766b…19fa` |
+| `render-service/src/dispatch.rs` (novo, integração) | 12:07:36 | `60019bb9…eea` |
 | `render-service/tests/sidecar.rs` | 12:07:08 | `81e6e931…9e21` |
 
 > **Concorrência:** a F1.4 editou `render-core` até 11:59; a integração F1.7 editou `dispatch.rs`, `session.rs`,
 > `host.rs` e `sidecar.rs` até 12:07:55, **depois** do início desta leitura. Tudo abaixo foi reconferido no estado de
-> 12:10. Se o autor continuar editando depois disso, o parecer precisa ser reexecutado; ele não vale para um
-> workspace posterior sem nova verificação.
+> 12:10 (os hashes acima são desse instante; `session.rs` e `sidecar.rs` voltaram a mudar às 12:11–12:12 com testes
+> de F1.7, fora deste snapshot). Se o autor continuar editando, o parecer precisa ser reexecutado; ele não vale para
+> um workspace posterior sem nova verificação.
 
 ### 1.2 Comandos
 
@@ -266,8 +267,8 @@ asserções de `ack`/`resync`/estado. (É a lacuna que deixou B1/B2 antigos pass
 - **Token.** `TOKEN_BYTES=32`/`TOKEN_HEX_CHARS=64` (`params.rs:23-28`), gerado no primeiro boot (`auth.rs:156-191`),
   cria com `mode(0o600)` (`:186-191`) e reaplica `0600` no boot seguinte. O valor não tem `Debug`
   (`auth.rs:122-126`, teste `:298-305`), não há flag de token (só `--token-file`), e o stdout recebe apenas
-  `token_created` com o **caminho** (`main.rs:161-163`). `tests/sidecar.rs:288-305` assere 64 hex, `0600` e
-  ausência do valor em stdout/stderr/log.
+  `token_created` com o **caminho** (`main.rs:161-163`). `ready_handshake_snapshot_bye_sem_vazar_token`
+  (`tests/sidecar.rs:278`) assere 64 hex, `0600` e ausência do valor em stdout/stderr/log.
 - **Flags e `ready`.** `lifecycle.rs:109-155` aceita
   `--port/--parent-pid/--log-file/--log-level/--headless/--bench/--scene-file/--max-frame-mb` além das do 1.1;
   `usage()` e os testes de `lifecycle.rs:304-314` provam que `--preview-shm` **não** existe (nome do shm vem de
@@ -278,8 +279,8 @@ asserções de `ack`/`resync`/estado. (É a lacuna que deixou B1/B2 antigos pass
   `log.rs:351-365` força rotação e verifica que `.3` não existe com `keep=3`. Falha de escrita não derruba o
   processo (`log.rs:236-244`).
 - **`--parent-pid` e `bye`.** `lifecycle.rs:198-228` sonda o pai a cada 500 ms e chama `shutdown`;
-  `session.rs:149-153` manda `bye` e sai. `tests/sidecar.rs:406-415` mata o pai e exige exit 0; `:322-324` prova
-  que `bye` encerra com código 0 e sem órfão (o `Drop` do teste só mata se ainda estiver vivo).
+  `session.rs:149-153` manda `bye` e sai. `tests/sidecar.rs:406-415` mata o pai e exige exit 0; o mesmo teste de
+  `ready_handshake` (`:278`) prova que `bye` encerra com código 0 e sem órfão (o `Drop` do teste só mata se ainda estiver vivo).
 - **`hello` com `render.limits` e blocos.** `host.rs:154-198` publica `limits` do backend, `texture` RGBA8 e
   `shm.preview` quando o env é válido; `web` fica `None` (F1.17). `tests/sidecar.rs:216-224` e `:383-404` conferem
   `limits.maxEntities`, `preview`/`shm` (3 slots, stride 256, HSPV v1, unlink) e ausência de `web`.
@@ -344,8 +345,8 @@ confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforce
 
 | Atalho | Resultado | Onde |
 |---|---|---|
-| Teste sem asserção real | **Não** (mas falta e2e de blob) | Testes de módulo têm asserções reais; `sidecar.rs` agora valida snapshot completo (`:278-315`); nenhum blob por WS (M6) |
-| Token em log/stdout/argv/protocolo | **Não** | Busca em `log.rs`/`main.rs`/`session.rs`: só o **caminho** em `token_created`; `AuthMode` redige; sem flag de token; teste `sidecar.rs:288-316` |
+| Teste sem asserção real | **Não** (mas falta e2e de blob) | Testes de módulo têm asserções reais; `sidecar.rs` agora valida snapshot completo (`:278`); nenhum blob por WS (M6) |
+| Token em log/stdout/argv/protocolo | **Não** | Busca em `log.rs`/`main.rs`/`session.rs`: só o **caminho** em `token_created`; `AuthMode` redige; sem flag de token; teste `sidecar.rs:278` |
 | Permissão não reaplicada | **Sim** | `auth.rs:169-171` engole falha do `chmod` (A1-F16) |
 | Origem aceita por engano | **Não** | `security.rs:82-106` compara por igualdade; `null`/desconhecida = `403` antes do `hello` (`sidecar.rs:332-354`) |
 | Ack antes do hash | **Não no snapshot final** | Corrigido às 12:05 (`session.rs:662-669`); existia em 12:02 (B1 antigo, §2.3) e continua **sem teste e2e** |
