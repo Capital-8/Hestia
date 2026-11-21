@@ -163,11 +163,11 @@ física, sombras PCSS e paridade com o Enscape. Esses números **não** entram n
 
 | Slot | Frente | Missão | Cards | Saída física |
 |---|---|---|---|---|
-| **A** | Workspace Rust + fronteiras | Criar o workspace, o núcleo de cena/matemática/hash, o raster mínimo e o frame graph. Nada de UI ou socket. | F1.1, F1.3, F1.10, F1.11 | `crates/render/{render-core,render-raster,render-post}`, `render-frame-graph` no serviço |
+| **A** | Workspace Rust + fronteiras | Criar o workspace, o núcleo de cena/matemática/hash, o raster mínimo e o frame graph. Nada de UI ou socket. | F1.1, F1.3, F1.10, F1.11, F1.17 (com D) | `crates/render/{render-core,render-raster,render-post}`, `render-frame-graph` no serviço |
 | **B** | Protocolo, envelope e auth | Uma definição Rust + uma TS do mesmo contrato 1.2; handshake, auth (contrato HMAC/nonces), limites, erros, blobs e paridade. | F1.2, F1.4, F1.5 | `render-protocol`, `packages/plugin-api/src/renderProtocol.ts`, fixtures |
 | **C** | Sidecar e ciclo de vida | Processo nativo, token, supervisão, dispatch, câmera/settings, prévia e jobs. | F1.6, F1.7, F1.8, F1.9 | `render-service` (host), `apps/web/src/render/{supervisor,preview}`, Tauri |
-| **D** | View `render`, shell, painel e canvas | Sessão, aba, faixa, status, canvas/HUD, painel mínimo e `Project.render`. | F1.12–F1.16 | `apps/web/src/render/**`, `apps/web/src/ui/render/**`, `packages/model` |
-| **E** | Benchmark, scaffolding e CI | Cena/casos, baselines, harness, contratos e workflow. | F1.17, F1.18 | `tests/render/**`, `scripts/**`, `.github/workflows/ci.yml` |
+| **D** | View `render`, shell, painel e canvas | Sessão, aba, faixa, status, canvas/HUD, painel mínimo e `Project.render`. | F1.12–F1.16 (+ F1.17 com A) | `apps/web/src/render/**`, `apps/web/src/ui/render/**`, `packages/model` |
+| **E** | Benchmark, scaffolding e CI | Cena/casos, baselines, harness, contratos e workflow. | F1.18, F1.19 | `tests/render/**`, `scripts/**`, `.github/workflows/ci.yml` |
 
 ### 2.1 Concorrência
 
@@ -187,6 +187,7 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 | Interface | Dono | Contrato | Consumidores |
 |---|---|---|---|
 | Envelope/mensagens 1.2 | B | `PROTOCOLO §1/§2/§3`; nomes exatos; `seq`/`ack`; limites antes do parse | A, C, D |
+| Auth (HMAC/nonces/lockout) | B (contrato) + C (implementação) | `ARQUITETURA §3.5`; `PROTOCOLO §8`; token 0600, nunca em argv/log | C, D |
 | `settings` canônico | B (Rust) + D (TS) | `SCHEMAS §1`; camelCase no fio; `settingsHash` BLAKE3 do JSON canônico | A, C, D |
 | Snapshot/delta e blobs | B/A | `CONTRATO-CENA §3/§4/§5`; cabeçalho de 32 B (`PROTOCOLO §1.4`) | A, C |
 | Canal de prévia | C | `welcome.render.preview ∈ {shm,ws,none}`; cabeçalho `HSPV`; *latest-wins* | D |
