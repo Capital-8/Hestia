@@ -474,8 +474,9 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 
 - [ ] **C22** — forma canônica fechada; resíduo declarado: o campo `presets` reservado em `SCHEMAS §1.2` e
       `FLUXO §5.2`/`§10.2` (D8) sai com `D-R-PRESETS`. Não é reabertura de desenho.
-- [ ] **C24** — `PLANO`/`ESTADO` refletem F0.24/F0.25/F0.28/F0.29; a F0.23 fecha com `CI.md` + npm (npm já existe
-      no snapshot; `CI.md` ainda não — §6.1).
+- [ ] **C24** — `PLANO`/`ESTADO` refletem F0.24/F0.25/F0.28/F0.29; a F0.23 está **entregue** no snapshot
+      (`CI.md` existe desde 09:41, npm existe, `--strict` verde). Resíduo: `CHECKLIST` item 15 (09:40) e
+      `TRACEABILITY` C24 (09:39) ainda dizem “falta `CI.md`/npm” — reconciliação textual, não trabalho novo.
 - [ ] **N01 parcial** — os 12 itens de `TRACEABILITY` continuam **PARCIAL (F0.28)**; a verificação de diff é a
       `AUDITORIA-F0.28 §2` + a coluna `Teste:` da F0.38. A aprovação **não** promove nada a FECHADO sem conferência.
 - [ ] **D2 pendente** — `D2` (alias de `D-LAYOUT-PALCO`, `DECISOES-F0 §1`) está **FECHADA** na decisão, mas
@@ -511,18 +512,21 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 
 ### 6.1 F0.23 — CI de contratos `--strict`
 
-| Item | Estado em 09:36 | Condição para F1 |
+| Item | Estado em 09:44 | Condição para F1 |
 |---|---|---|
 | `scripts/check-render-contracts.mjs` | existe; roda sem dependências novas | permanecer verde |
-| `node scripts/check-render-contracts.mjs --strict` | **APROVADO** — 0 erros, 1 aviso **isento** (overlay legado), 6 pendentes, 7 ok | verde no commit e em todo PR que toque `docs/render/`, `packages/*` ou `crates/render*` |
+| `node scripts/check-render-contracts.mjs --strict` | **APROVADO** (exit 0) — 0 erros, 1 aviso **isento** (overlay legado), 6 pendentes, 7 ok | verde no commit e em todo PR que toque `docs/render/`, `packages/*` ou `crates/render*` |
 | `package.json` → `check:render-contracts` | **existe** (`--strict`) | usado no portão |
-| `docs/render/CI.md` | **ausente**; o script cita `CI.md §3` na saída | **criar** e documentar erro × aviso × isento × pendente |
-| Validação de fixtures de `docs/` contra schemas | **implementada** no snapshot (8/8 válidos) | manter |
+| `docs/render/CI.md` | **existe** (09:41); §1 comandos, §2 checks, §3 política do `--strict`, §1.1 estado conhecido | manter atualizado; é a prova documental do portão |
+| Validação de fixtures de `docs/` contra schemas | **implementada** (8/8 válidos) | manter |
 | `x-status: provisorio-ate-F0.22` | **removido** | — |
-| Isenção do `LiveRenderOverlay.tsx:293` | declarada no script e no relatório | política explícita: 0 avisos **ou** isenção documentada em `CI.md` |
+| Isenção do `LiveRenderOverlay.tsx:293` | documentada no script e no `CI.md §3`; sai sozinha na F1 | política explícita: 0 avisos **ou** isenção documentada |
+| **Rust: `cargo fmt --check` / `cargo clippy -D warnings`** | **REPROVAM** no `crates/hestia-renderer` (dívida pré-existente; `cargo test` passa, 8 testes) — `CI.md §1.1` | **decisão do dono:** corrigir antes do primeiro commit de F1 **ou** aceitar por escrito como dívida com dono/prazo |
 
-**A condição é objetiva:** `CI.md` existe, o comando está no `package.json` e o `--strict` sai com exit 0 **sem**
-aviso novo. O snapshot já cumpre quase tudo; falta o documento que o próprio script cita.
+**A condição do check está cumprida; a do portão completo, não.** `CI.md` existe, o comando está no `package.json` e o
+`--strict` sai com exit 0 sem aviso novo. Mas o próprio `CI.md §1.1` declara dois vermelhos de Rust **anteriores** à
+F0.23 — nenhum deles nasce deste gate e nenhum foi escondido. A assinatura precisa dizer o que fazer com eles, senão
+“verde” não é verdade no primeiro commit de F1 (§6.5).
 
 ### 6.2 Registro de F0.24/F0.25/F0.29
 
@@ -571,6 +575,12 @@ Mais: revisão do coordenador, nenhum aviso novo além do isento documentado, e 
 existir. **Não** são condição de F1: medir o orçamento web (F1-W), o resultado do spike SHM (F1-S) e qualquer
 comparação com o Enscape (paridade, §7.2).
 
+> **Ponto de atenção do portão (Rust).** Os comandos `cargo fmt --check`, `cargo clippy -D warnings` e `cargo test`
+> do `crates/hestia-renderer` **já existem** e os dois primeiros **reprovam** por dívida pré-existente (`CI.md §1.1`).
+> Para o primeiro commit de F1 não basta “estar verde no check”: a assinatura deve escolher **(a)** corrigir a
+> formatação/clippy antes do commit ou **(b)** aceitar por escrito a dívida, com dono e prazo. O que não se aceita é
+> declarar o portão verde ignorando dois comandos vermelhos.
+
 ---
 
 ## 7. Riscos residuais
@@ -579,7 +589,8 @@ comparação com o Enscape (paridade, §7.2).
 
 | Risco | Impacto | Mitigação | Dono |
 |---|---|---|---|
-| **`CI.md` ausente** enquanto o check já o cita | instrução de CI sem dono; `--strict` verde mas não explicável | F0.23 cria o documento (§6.1) | COORD/F0.23 |
+| **Dívida de Rust no portão** | `cargo fmt`/`clippy` reprovam no `hestia-renderer` antes da F1; “verde” fica falso | corrigir ou aceitar por escrito com dono/prazo (§6.5) | DONO/COORD |
+| **C24 textual / item 15** | `CHECKLIST` (09:40) e `TRACEABILITY` (09:39) dizem “falta `CI.md`/npm”, mas `CI.md` existe desde 09:41 | reconciliar os dois textos; não é trabalho técnico | F0.38/COORD |
 | **Propagação D2/D8** | `FLUXO §10.2` ainda lista D2 aberta; `D8` diz “campo `presets` reservado”, contra `D-R-PRESETS` | F0.37 propaga D2; `D-R-PRESETS` remove o reservado | F0.37/UI/ARQ |
 | **N01 parcial (12 itens)** | gate aprovar com base em auditoria, não em diff | `AUDITORIA-F0.28 §2` como verificação + coluna `Teste:` (F0.38) | COORD/F0.38 |
 | **C24 / status em paralelo** | `PLANO`/`ESTADO`/`CHECKLIST` divergirem durante o gate | assinatura contra o snapshot da §4.2; F0.38 sincroniza | COORD |
@@ -620,10 +631,10 @@ Nada disto bloqueia F1–F4 e nada disto está sendo aprovado agora (`C07`, `D-G
 1. **Ler** §2.0 (12 recomendações), §3.1 (terreno) e §4.1 (o que aprovar significa).
 2. **Assinar** a §5 — em bloco para as 12 decisões técnicas; explicitamente para `D-ESCOPO-TERRENO` e
    `D-APROVACAO-SPECS`.
-3. **Reconferir** a §6.1 (`CI.md`) e a §6.4 (F0.36/37/38) antes do primeiro commit de F1.
+3. **Reconferir** a §6.1 (dívida de Rust) e a §6.4 (F0.36/37/38) antes do primeiro commit de F1.
 4. Registrar o commit/data na §5.7 e arquivar este dossiê como a ata do gate F0.
 
 > **Uma frase:** o pacote está pronto para decisão; o que resta é o “sim” do dono (14 itens, 12 com recomendação
-> fechada), o `CI.md` da F0.23 e a propagação das quatro tasks em andamento. Nenhuma dessas pendências exige nova
-> pesquisa do Enscape, nova spec ou código de produção.
+> fechada), a reconciliação do C24 e a decisão sobre os dois vermelhos de Rust que o `CI.md` já declarou. Nenhuma
+> dessas pendências exige nova pesquisa do Enscape ou nova spec; a dívida de Rust é formatação/lint, não desenho.
 

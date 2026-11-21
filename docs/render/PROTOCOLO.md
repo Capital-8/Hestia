@@ -178,6 +178,29 @@ backend (CONTRATO-CENA §7). O protocolo não substitui a validação de cena.
       "maxDeltaBytes": 33554432,
       "maxTextureDim": 8192
     },
+    "texture": {
+      "maxDimension": 8192,
+      "formats": ["rgba8unorm", "rgba8unorm-srgb"],
+      "mips": "generated",
+      "compressed": false,
+      "decode": "worker",
+      "cache": "id+hash",
+      "downscale": "reject"
+    },
+    "web": {
+      "budget": "web-v1",
+      "canvas": { "width": 1920, "height": 1080, "dpr": 1.0 },
+      "scale": { "min": 0.5, "gate": 0.67, "max": 1.0 },
+      "fps": { "gate": 30, "target": 60 },
+      "frameP95Ms": 33.3,
+      "memory": { "workingSetTargetMiB": 256, "workingSetGateMiB": 384, "tabIdleMiB": 300, "tabPeakMiB": 600 },
+      "maxStillDim": 4096,
+      "maxStillMp": 32,
+      "fallback": ["scale", "preset:draft", "maxFps:30", "error"]
+    },
+    "shm": {
+      "preview": { "slots": 3, "strideAlign": 256, "maxWidth": 1920, "maxHeight": 1080, "header": "HSPV", "version": 1, "unlinkAfterFirstFrame": true }
+    },
     "preview": "shm",
     "gpu": { "adapter": "…", "vendor": "…", "backend": "vulkan|metal|dx12|webgpu" }
   }
@@ -188,6 +211,20 @@ backend (CONTRATO-CENA §7). O protocolo não substitui a validação de cena.
 - `render.protocol` é o perfil que o plugin fala; `render.contract` é o contrato de cena (CONTRATO-CENA §6).
 - `features` é a lista efetiva (não a desejada). O host não envia o que não está nela, exceto para testar fallback.
 - `limits` são os do backend (desktop/web); o host usa para validar antes de enviar e para desabilitar campos.
+- `texture.maxDimension` é o limite **efetivo** de lado: `min(teto do preset, 4096 no web, maxTextureDimension2D)`.
+  Deve ser **igual** a `limits.maxTextureDim`; se divergirem, o `hello` é inválido e o host não abre a view
+  (não há dois números para o mesmo limite). `texture.formats` é a allowlist efetiva de upload (v1: RGBA8 com e sem
+  sRGB); `compressed:false` + `cache:"id+hash"` dizem que não há KTX2/BC/ASTC nem cache OPFS na v1. `downscale`
+  (`reject` no desktop, `announced` no web) informa o que acontece acima do limite — é política, não campo novo de
+  `settings`; o valor efetivo de cada textura vai em `stats`.
+- `web` só aparece quando o backend é o worker WASM: reafirma os limites da régua própria (`ARQUITETURA §4.5`) para
+  a UI anunciar escala/qualidade adaptativa sem inventar constante no cliente. O host **não** usa `web` para
+  validar cena (isso é `limits`); usa para exibir aviso e para saber em que degrau de fallback está. A ordem de
+  `fallback` é a mesma de `ARQUITETURA §4.5` (escala → `draft` → `maxFps=30` → erro claro).
+- `shm` só aparece quando `preview:"shm"` (desktop). `shm.preview` descreve o segmento: **3 slots**, `stride`
+  múltiplo de 256, prévia ≤1920×1080, cabeçalho `HSPV` v1, `unlink` após o primeiro frame
+  (`ARQUITETURA §3.8`). Não é um segundo handshake: é o mesmo `hello`, e `preview` continua sendo o campo único que
+  escolhe o canal (`shm`/`ws`/`none`).
 - `preview`: `shm` (desktop), `ws` (fallback), `none` (headless/web com canvas direto).
 - `gpu` é diagnóstico; a UI pode mostrar no “Sobre”/erro, não é requisito.
 
@@ -1107,6 +1144,11 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 ### 7.3 Diagnóstico
 
 - `stats` no `done` e no `ready`: versão, backend, GPU, limites, VRAM, tempo por fase.
+- **Diagnóstico de prévia/textura (aditivo, ignorado por quem não conhece — §9.1):** `previewScale` (escala efetiva
+  0,5–1,0), `effectivePreset`, `texture_bytes`, `texture_uploads`, `preview_tearing`, `preview_fallback`
+  (`"shm_invalid"` inclusive), `textures.downscaled[] = {id, hash, from, to}`. Nenhum desses campos entra em
+  `settings` nem muda a forma do `done`; são registro do **efetivo** (a forma canônica de `stats` continua a do
+  `SCHEMAS.md §2.2`, que é aberta a chaves de diagnóstico).
 - `--bench` grava `case.json` com `renderer:"hestia"`, `gitRev`, `preset`, `seed`, hashes (BENCHMARK §3.3).
 - Logs JSONL (§ARQUITETURA 3.6) com `jobId`/`frameId`; nunca conteúdo de cena.
 

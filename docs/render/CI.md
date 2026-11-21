@@ -51,15 +51,15 @@ Notas:
 | `cargo clippy -- -D warnings` | **REPROVA** | 6 erros `result_large_err` (`src/session.rs:345`, `src/main.rs:203`, …) |
 | `cargo test` | PASSA | 8 testes |
 | `npm run typecheck` | PASSA | local precisa de `NODE_OPTIONS=--max-old-space-size=8192`; sem isso o `tsc` estoura o heap desta máquina |
-| `npm run lint` | PASSA | eslint ignora `scripts/**` e `docs/**` |
+| `npm run lint` | **REPROVA** | eslint + `check-boundaries` + `check-parity` + `check-props-density` passam; reprova em `scripts/check-units.mjs`: `apps/web/src/ui/render/LiveRenderOverlay.tsx` tem 1 formatação solta (base 0). Arquivo **não tocado** pela F0.23 (`git diff` vazio nele) — dívida pré-existente |
 | `npx vitest run` | PASSA | ver `§1.1a` |
 | `npm run build` | PASSA | ver `§1.1a` |
 | `check-render-contracts` (relatório) | PASSA — exit 0 | 0 erro, 1 aviso isento, 6 pendentes, 7 ok |
 | `check-render-contracts --strict` | PASSA — exit 0 | mesma saída; política em §3 |
 
-> Os dois vermelhos de Rust são **dívida pré-existente ao F0.23** e ficam registrados aqui para o dono
-> decidir no gate: ou a F0 fecha mandando formatar/limpar (fora do escopo desta task, que não toca
-> código de produção), ou o gate F0 aceita com ressalva escrita. Este documento não os esconde.
+> Os vermelhos (`fmt`, `clippy`, `check-units`) são **dívida pré-existente ao F0.23** e ficam registrados
+> aqui para o dono decidir no gate: ou o gate F0 manda formatar/limpar (fora do escopo desta task, que não
+> toca código de produção), ou ele é assinado com ressalva escrita. Este documento não os esconde.
 
 <a id="sec-1-1a"></a>
 
@@ -67,7 +67,7 @@ Notas:
 
 | Comando | Exit | Resumo |
 |---|---:|---|
-| `npm run lint` | 0 | sem erros |
+| `npm run lint` | 1 | ver a linha acima: só `check-units` reprova |
 | `npx vitest run` | 0 | suíte verde |
 | `npm run build` | 0 | bundle gerado |
 
