@@ -243,6 +243,10 @@ divergências de *quantidade*, e ambas por subcontagem.
 
 ### D6 — Inventário: "421 + 7" não fecha com 430
 
+- **Status (F0.37):** **PENDENTE** — `SPEC-MATERIAIS-PBR:5` ainda diz "421 `.glsl` + 7"; o arquivo está sob a F0.36
+  nesta rodada, então a correção ("421 + 9 = 430") fica para ela. Confirmado no dump: 421 `.glsl` + 3 `.inl` +
+  3 `.rgen` + 2 `.h` + 1 `.rint` = **430**.
+
 - **Onde:** `SPEC-MATERIAIS-PBR:5` ("de um total de 421 `.glsl` + 7 `.inl/.rgen/.rint/.h`").
 - **Fato:** os não-`.glsl` são **9** (3 `.inl`, 3 `.rgen`, 2 `.h`, 1 `.rint`), como o `SHADER-CODEC` já registra.
   `421 + 7 = 428`.

@@ -93,4 +93,73 @@ Legenda de estado: **FECHADO** · **FECHADO (normativo)** · **PARCIAL (F0.28)**
 - [x] Nenhuma correção depende de um documento que não existe.
 - [x] O script de CI de contratos é explicitamente **F0.23**, não desta task.
 - [x] `REVISAO-CONSISTENCIA.md`, F0.17/18/20/21 e código de produção não foram alterados.
+- [x] F0.38: coluna **Teste** aplicada a C01–C26 e ao Top 10; `—` resolvido na §5 (dono + fase).
+- [x] F0.38: nenhum teste da matriz sem âncora documental; os sem linha `Cxx` estão na §6.1.
+- [x] F0.38: contagens 60 testes / 12 goldens / 14 lacunas conferidas na matriz (F0.33 intocada).
 - [ ] Ratificação do dono no gate F0.
+
+---
+
+## 5. Recursos sem teste — dono e fase (F0.38)
+
+`—` na coluna **Teste** das §1–§2 significa que **nenhum `T-V1-*` cobre a linha**. Não é aprovação tácita: cada
+linha abaixo tem dono e fase, e segue a regra “sem teste não fecha” do `CHECKLIST-IMPLEMENTACAO.md`.
+
+| Recurso | Por que não tem teste | Dono | Fase | Como fecha |
+|---|---|---|---|---|
+| **C02** — codec de shaders | Decisão documental já resolvida (`SHADER-CODEC`); não há comportamento de render separado a medir | ARQ | F0 (gate) | Revisão do documento no gate; nenhum ID novo necessário |
+| **C15** — panorama/vídeo | Contrato de F5, fora da v1 (`MATRIZ §8`); o teste nasce com o contrato de F5 | RENDER | F5 | Casos próprios de F5; não reciclar `T-V1-*` |
+| **C20** — `idle` × `emptyReason` | Lacuna **L-14**: teste de estado da view não está na matriz (não é pixel de render) | UI | F1 | Adicionar em E1/E2 (L-14) ou aceitar por escrito fora do escopo de render |
+| **C24** — plano/CI desatualizado | Lacuna **L-11**: wiring de CI é a F0.23, não comportamento do renderer | COORD | F0.23 | Script + `CI.md` da F0.23; smoke de contrato depois |
+| **C26** — resíduos editoriais | Correção textual (UI/INVENTARIO/spec histórica); a prova é leitura, não execução | COORD | F0 (gate) | Revisão do gate, arquivo a arquivo |
+| **Top 10 #1** — hierarquia normativa | Precedência entre documentos é regra editorial; nenhum teste executa precedência | COORD | F0 (gate) | `grep` “NORMATIVO/HISTÓRICO” + revisão (`CHECKLIST §1 #1`) |
+| **Top 10 #9** — backlog de decisões | Conteúdo de `DECISOES-F0.md`; verificação é revisão do dono | ARQ/COORD | F0 (gate) | Revisão do gate (`CHECKLIST §1 #11`) |
+
+> **Riscos não são recursos de produto.** `MATRIZ §7.2` liga R01→T-V1-007, R04→L-10, R05→T-V1-011…013, R09→L-09 e
+> R12→matriz/SHA. R02/R03/R06/R07/R08/R10/R11 são de processo e não têm teste de comportamento; continuam sob o dono
+> da §3.
+
+---
+
+## 6. Órfãos nos dois sentidos (F0.38)
+
+### 6.1 Testes da matriz sem linha `Cxx`
+
+Trinta testes nascem de `FEATURES`, `FLUXO`, `BENCHMARK` ou de spec direta, e não de uma contradição Cxx. **Nenhum
+é órfão de projeto** (todos citam spec na matriz); são órfãos apenas desta tabela. Não foram inventadas linhas Cxx
+para absorvê-los.
+
+| Teste(s) | Tema | Âncora fora das linhas Cxx | Veredito |
+|---|---|---|---|
+| T-V1-001…004 | Contrato de cena (snapshot/delta/hashes/blob) | `CONTRATO-CENA §3–§5`; FEATURES §2 (Snapshot); G-04 | ancorado — sem Cxx |
+| T-V1-008 | Job: pins, `stale_*`, `busy`, progresso | `PROTOCOLO §3.6/§3.10/§5` | ancorado — sem Cxx |
+| T-V1-010 | Protocolo sem pixels | `PROTOCOLO §4.1`; `SPEC-CENA §5.1` | ancorado — sem Cxx |
+| T-V1-014 | Ordem de desenho | Top 10 #8; R05; `SPEC-GI §7.7` | ancorado — Top 10, não Cxx |
+| T-V1-016…018 | Atmosfera: sol/hora, exposição, nuvens | `SPEC-ATMOSFERA-V2`; C01 (V2 normativa); L-01/L-02 | ancorado — C01 indireto |
+| T-V1-020…023, T-V1-025 | PBR: BRDF, F0, normal map, alpha, override | FEATURES §6.1; L-03/L-12 | ancorado — sem Cxx |
+| T-V1-027, T-V1-028 | Sombras: acne e contato | `SPEC-GI §7.8`; BENCHMARK §7 F2; L-04 | ancorado — sem Cxx |
+| T-V1-033, T-V1-034, T-V1-036 | Câmera: unproject, FOV, reverse-Z | FEATURES §6.4; L-05/L-12 | ancorado — sem Cxx |
+| T-V1-037 | Orbit/fly | `FLUXO §9 E3`; `UI §6.1` | ancorado — sem Cxx |
+| T-V1-043 | Still — integridade do arquivo | `FLUXO §9 E4`; `PROTOCOLO §5.3` | ancorado — sem Cxx |
+| T-V1-044, T-V1-045 | Galeria: item/thumb e persistência | `FLUXO §5.4/§9 E5`; G-11; L-08 | ancorado — sem Cxx |
+| T-V1-046, T-V1-047, T-V1-049 | Performance: prévia, sync, memória | `BENCHMARK §5.1–§5.3`; `CHECKLIST §2.2`; L-09 | ancorado — sem Cxx |
+| T-V1-052…054, T-V1-056 | Migração `Project.render` | `SPEC-PROJETO-RENDER §7.2` (T-R1…T-R16); C22 indireto; L-12/L-13 | ancorado — C22 indireto |
+
+### 6.2 Recursos sem teste
+
+Sete linhas: **C02, C15, C20, C24, C26** (5 de 26 Cxx) e **Top 10 #1 e #9** (2 de 10). Todas na §5 com dono e
+fase; nenhuma fecha gate por omissão.
+
+### 6.3 Contagens (matriz F0.33 × rastreabilidade)
+
+| Item | Esperado | Verificado em 2026-11-21 | Status |
+|---|---:|---|---|
+| Testes `T-V1-*` | 60 | 60 IDs únicos em 60 linhas da tabela principal; sem lacuna 001–060 | ✅ |
+| Goldens `G-*` | 12 | 12 (`G-01…G-12`, §3 da matriz) | ✅ |
+| Lacunas `L-*` | 14 | 14 (`L-01…L-14`, §6 da matriz) | ✅ |
+| Linhas Cxx com teste | — | 21 de 26 | informativo |
+| Linhas do Top 10 com teste | — | 8 de 10 | informativo |
+| Testes sem linha Cxx | — | 30 (ancorados na §6.1) | informativo |
+| Testes sem nenhuma âncora | 0 | 0 | ✅ |
+
+> A matriz **não** foi editada pela F0.38; os números acima são a leitura do snapshot da F0.33.
