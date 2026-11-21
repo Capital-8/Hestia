@@ -14,6 +14,12 @@ explícitos para o renderizador.
 > **Forma de dados:** `docs/render/SCHEMAS.md §2` (C03). **Comportamento:** F0.2. Não existe mais precedência
 > circular “a F0.2 vence” sobre a forma; a F0.2 continua dona do comportamento de captura.
 
+> **Integra F0.44, 2026-11-21.** Política **única** de limite de textura (§7.1.1), explícita por backend: desktop
+> acima do limite da GPU = `asset_too_large`; web acima do efetivo
+> (`min(teto do preset, 4.096, maxTextureDimension2D)`) = **downscale anunciado** + registro em `stats`, nunca erro de
+> cena nem falha silenciosa. Fonte normativa: `ARQUITETURA-RUST §4.5` e `DECISOES-TECNICAS-F1 §2.5` (`D-TEXTURA-WEB`,
+> opção A). Nenhum schema, campo de `stats` ou código de produção foi alterado.
+
 Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 · **[a confirmar]** gate F0.7.
 
 ---
@@ -36,7 +42,8 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
 7. A cena é **imutável** no backend durante um job (still/panorama/vídeo): deltas que chegam são confirmados e
    aplicados depois do estado terminal; a captura usa a **tupla pinada** `(sceneRevision, camera, settings)` (§4.7).
 8. Limites são anunciados pelo backend (`hello.render.limits`) e validados antes de subir para a GPU; cena acima do
-   limite é erro claro, não clamp silencioso.
+   limite é erro claro, não clamp silencioso. **Exceção única:** a dimensão de textura no web — acima do efetivo sofre
+   downscale **anunciado** (§7.1.1), nunca erro de cena nem falha silenciosa.
 
 ---
 
