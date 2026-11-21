@@ -269,60 +269,61 @@ point otherwise), (2) stochastic reference"* (`renderer.strings.txt:253686`). O 
 
 | Modo | O que roda | Onde | Custo/luz/pixel |
 |---|---|---|---|
-| 0 nearest point | analítico por forma + `0.08` empírico | `Light.glsl:4127–4159` (rect), `:4217–4240` (line), `:4161–4184` (disc), `:4064–4125` (sphere) | ~30 ALU |
-| **1 LTC** (default) | 2–3 `texture()` + forma vetorial | `AreaLightIntegrationLtc.glsl:1–505` | 2–3 fetches + ~60 ALU |
-| 2 estocástico | **32 amostras** + BRDF IS | `AreaLightIntegration.glsl:139–279` | 32 × (amostra + shadow + BRDF) |
+| 0 nearest point | analítico por forma + `0.08` empírico | `Light.glsl:4064–4283` (sphere `:4064`, rect `:4127`, disc `:4161`, line `:4217`) | ~30 ALU |
+| **1 LTC** (default) | 2–3 `texture()` + forma vetorial | `AreaLightIntegrationLtc.glsl:1–430` | 2–3 fetches + ~60 ALU |
+| 2 estocástico | **32 amostras** + BRDF IS | `AreaLightIntegration.glsl:123–232` | 32 × (amostra + shadow + BRDF) |
 
-### 2.2 Modo 0 — ponto mais próximo (com analítico para esfera e linha)
+### 2.2 Modo 0 — aproximações analíticas
 
 - **Esfera** (`Light.glsl:4064`): `r = dims.x`, `invR² = 1/max(0.001,r²)`, `cosMax = sqrt(saturate(r²/d²))`;
-  se `N·L < cosMax` usa a forma fechada com `acos`/`atan` (o "cono esférico"):
-  `difuso = (cosMax²·(N·L·acos(y) − x·z) + atan(z/x)) / (π·r²)` (`:4077–4086`), senão cai para
-  `invR²·N·L` (`:4088`). Normalização final `1/(4π·r²)` (`:4082`).
-- **Retângulo** (`:4127`): **não** usa o ponto mais próximo; usa a aproximação de *closest point* + integral de
-  ângulo sólido por 5 direções (4 vértices + centro), `E = Ω · 0.2 · Σ saturate(N·(vᵢ−p))` (`:4157–4164`) e
-  normaliza por `1/(4π·w·h)` (`:4145`).
-- **Linha** (`:4217`): forma fechada de cápsula (`:4185–4214`) + `1/(4π·L)`.
-- **Disco** (`:4161`): ponto mais próximo no plano + `1/(π·r²)`.
-- **[C]** O `0.08` em `Light.glsl:4013` e `:4159` é uma constante empírica de calibração (não física) —
-  um bom indício de que o modo 0 é "arte", não referência.
+  se `N·L < cosMax` usa a forma fechada com `acos`/`atan` (o "cone esférico"):
+  `difuso = (cosMax²·(N·L·acos(y) − x·z) + atan(z/x)) / (π·r²)` (`:4070–4076`), senão cai para
+  `invR²·N·L` (`:4096`). Normalização final `1/(4π·r²)` (`:4078`).
+- **Retângulo** (`:4127`): um "ponto mais próximo" é usado só para escolher `L` (`:3980`), e a irradiância vem
+  de uma integral de ângulo sólido por **5 direções** (4 vértices + centro),
+  `E = Ω · 0.2 · Σ saturate(N·(vᵢ−p))` (`Light.glsl:3857–3866`) — normaliza por `1/(4π·w·h)` (`:4139`).
+- **Linha** (`:4217`): forma fechada de cápsula (`:3944–3974`) + `1/(4π·L)` (`:4104–4109`).
+- **Disco** (`:4161`): clamp de horizonte `saturate(L·(−N))` com `d²/(r²)+1` no denominador
+  (`:3994–4013`) + `1/(π·r²)` (`:4174`).
+- **[C]** O `0.08` em `Light.glsl:3982` (rect) e `:4013` (line) é uma constante empírica de calibração
+  (não física) — um bom indício de que o modo 0 é "arte", não referência.
 
 ### 2.3 Modo 1 — LTC
 
-**Tabelas.** `layout(binding) uniform sampler2D LtcMat; sampler2D LtcAmp` (`AreaLightIntegrationLtc.glsl:23–24`),
+**Tabelas.** `layout(binding) uniform sampler2D LtcMat; sampler2D LtcAmp` (`AreaLightIntegrationLtc.glsl:54–55`),
 carregadas de `Enscape/Common/ltc_mat64.dds` e `ltc_amp64.dds` (`renderer.strings.txt:242801–242802`).
-`N = 64.0`; `scale = (N−1)/N`; `bias = 0.5/N` (`AreaLightIntegrationLtc.glsl:25–27`) — meio texel, para que o
-filtro bilinear não puxe a borda. Em iOS a amplitude é multiplicada por 10 (`:29–33`).
+`N = 64.0`; `scale = (N−1)/N`; `bias = 0.5/N` (`AreaLightIntegrationLtc.glsl:56–58`) — meio texel, para que o
+filtro bilinear não puxe a borda. Em iOS a amplitude é multiplicada por 10 (`:59–63`).
 
 **Coordenada.** `uv = (roughness, sqrt(1 − saturate(N·V))) · scale + bias`
-(`AreaLightIntegrationLtc.glsl:35–40`). Consequência **[I]**: a tabela é indexada por **rugosidade perceptual**
+(`AreaLightIntegrationLtc.glsl:66–71`). Consequência **[I]**: a tabela é indexada por **rugosidade perceptual**
 (não α) e por **N·V**, não por ângulo.
 
-**Matriz.** `M = mat3(vec3(t.x,0,t.y), vec3(0,1,0), vec3(t.z,0,t.w))` (`:41–48`) — 4 canais, com o eixo
-tangente fixo em 1. É exatamente a parametrização de Heitz et al. (2016).
+**Matriz.** `M = mat3(vec3(t.x,0,t.y), vec3(0,1,0), vec3(t.z,0,t.w))` (`:72–77`) — 4 canais, com o eixo
+tangente fixo em 1. É a parametrização de Heitz et al. (2016).
 
-**Amplitude de 4 canais** (`AreaLightIntegrationLtc.glsl:41–58`):
+**Amplitude de 4 canais** (`AreaLightIntegrationLtc.glsl:83–93`):
 
 | Canal | Uso |
 |---|---|
 | `x` | multiplica a integral especular (amplitude) |
 | `y` | termo de Fresnel: `F = x·f0 + (1−f0)·y` |
 | `z` | multiplica o termo difuso |
-| `w` | **só na aproximação esférica**: amplitude do termo de borda, indexada por `(z·0.5+0.5, |ΣVᵢ|)` (`:296–305`) |
+| `w` | **só na aproximação esférica**: amplitude do termo de borda, indexada por `(z·0.5+0.5, |ΣVᵢ|)` (`:306–311`) |
 
-**Integral da forma.** Com `LTC_USE_SPHERIC_APPROX 1` (`:4`), os 4 vértices são transformados por `M` e
-normalizados, e o resultado é `|Σ cross(vᵢ, vᵢ₊₁) · w(θ)|` (`:283–305`), onde `w` é a aproximação racional de
-`θ/sin θ` (polinômios em `|cos|`, `:92–109`). A magnitude é convertida em `uv` e o `amp.w` é buscado (`:301`).
+**Integral da forma.** Com `LTC_USE_SPHERIC_APPROX 1` (`:3`), os 4 vértices são transformados por `M` e
+normalizados, e o resultado é `|Σ cross(vᵢ, vᵢ₊₁) · w(θ)|` (`:260–281`), onde `w` é a aproximação racional de
+`θ/sin θ` (polinômios em `|cos|`, `:94–113`). A magnitude é convertida em `uv` e o `amp.w` é buscado (`:310`).
 O caminho "polígono exato", com 16 casos de corte no plano `z=0` e soma de ângulos, está sob
-`#if LTC_USE_SPHERIC_APPROX == 0` (`:118–228`) — **código morto na build atual [C]**.
+`#if LTC_USE_SPHERIC_APPROX == 0` (`:115–228`) — **código morto na build atual [C]**.
 
-**Onde é chamado.** `EX_8236162417009412741` (especular+difuso, `:355`) e `EX_6989781345105328409`
-(variante que devolve `(difuso, especular, E)` para o caminho "clareza/transmissão", `:400`). Nos dois, os
+**Onde é chamado.** `EX_8236162417009412741` (especular+difuso, `:284`) e `EX_6989781345105328409`
+(variante que devolve `(difuso, especular, E)` para o caminho "clareza/transmissão", `:404`). Nos dois, os
 vértices do retângulo são montados com os eixos do proxy e a **meia-extensão** (`Light.glsl:4151–4157`).
 
 **Espelho.** Para `roughness ≈ 0` a matriz `M` degenera; o caminho usa `1/(Q·cos)`, onde
-`Q = |det M| / |M⁻ᵀ·n|` calculado sem inverter (`AreaLightIntegrationLtc.glsl:450–466`) — um truque para
-evitar a inversa explícita. O especular é então dividido por `4·(R·L)` (`AreaLightIntegration.glsl:263`).
+`Q = |det M| / |M⁻ᵀ·n|` calculado sem inverter (`AreaLightIntegrationLtc.glsl:384–400`) — um truque para
+evitar a inversa explícita. O especular é então dividido por `4·(R·L)` (`AreaLightIntegration.glsl:216`).
 
 **Clamps de rugosidade** (`Light.glsl:4027–4033`):
 
@@ -335,20 +336,20 @@ evitar a inversa explícita. O especular é então dividido por `4·(R·L)` (`Ar
 
 ### 2.4 Modo 2 — referência estocástica (32 amostras)
 
-`AreaLightIntegration.glsl:139–149`: `const int = 32`, laço com `samplePos` por forma e peso `dA` por forma
-(`:160–186`):
+`AreaLightIntegration.glsl:123–131`: `const int = 32` (`:127`), laço com `samplePos` por forma e peso `dA` por
+forma (`:158–181`):
 
 | Forma | Amostragem | `dA/dω` |
 |---|---|---|
-| rect | uniforme no retângulo (`u¹¹·(2,2)−1`) | `4·w·h·(N·L)/d²` |
-| line | 1D estratificado (`i/32`) + jitter | `2·|L×T|·(2L)/d²` |
-| disc | disco uniforme (`sqrt(u), 2πu`) | `π·r²·(N·L)/d²` |
-| sphere | direção uniforme na esfera, corrigida para o hemisfério visível (`:112–147`) | `r²·(1/2π)/d²` |
+| rect | uniforme no retângulo (`u¹¹·(2,2)−1`, `:132–136`) | `4·w·h·(N·L)/d²` (`:158–163`) |
+| line | 1D estratificado (`i/32`) + jitter (`:137–142`) | `2·|L×T|·(2L)/d²` (`:164–170`) |
+| disc | disco uniforme (`sqrt(u), 2πu`, `:143–149`) | `π·r²·(N·L)/d²` (`:171–176`) |
+| sphere | direção uniforme na esfera, corrigida para o hemisfério visível (`:84–120`) | `r²·(1/2π)/d²` (`:177–181`) |
 
 Depois, **segundo passo de importância por BRDF** só para o especular (rect/disc/sphere, não line):
-GGX sample → reflexão → teste de visibilidade geométrica (retângulo por plano+UV `:17–40`, disco por
-planos+raio `:49–71`, esfera por cone `:72–86`) → `especular += BRDF / (4·(R·L))` (`:250–266`).
-Divisão final por 32 e por π (`:277–279`).
+GGX sample → reflexão → teste de visibilidade geométrica (retângulo por plano+UV `:10–32`, disco por
+planos+raio `:38–50`, esfera por cone `:34–36`) → `especular += BRDF / (4·(R·L))` (`:214–218`).
+Divisão final por 32 e por π (`:230–231`).
 
 **[C]** É o único caminho que amostra a **área** de verdade — usado como referência, não em produção
 (`r_areaLightShading = 2`).
@@ -359,7 +360,7 @@ Divisão final por 32 e por π (`:277–279`).
 - **[C]** Referência: 32 iterações, cada uma com amostra + (no caminho especular) teste de interseção → ~2 ordens
   de grandeza mais caro. `[I]` é o "modo de captura" para validar LTC.
 - **[I]** O custo real depende de quantas luzes de área passam pelo culling por pixel: no tiled shading o custo é
-  `O(luzes_do_tile)` por pixel, com o laço em `Light.glsl:4285` e o `for` em `LightsTiledShading.glsl:5586`.
+  `O(luzes_do_tile)` por pixel, com o laço em `LightsTiledShading.glsl:5544` e o `for` de lotes em `:5757`.
 
 ---
 
@@ -396,7 +397,7 @@ float ies(vec3 L, in mat3 toLight, sampler2DArray tex, float index) {
 ```
 
 - **[C]** O eixo polar é **X local** (`asin(d.x)`), e o azimute gira em torno de X (`atan(z,−y)`). Como o eixo
-  de emissão do proxy (cone/normal do retângulo) é a **coluna 0** da matriz (`Light.glsl:4788`, `:4129`), o
+  de emissão do proxy (cone/normal do retângulo) é a **coluna 0** da matriz (`Light.glsl:4723`, `:4131`), o
   "para cima" do perfil IES é o eixo de emissão. É um lat-long **não convencional** (o usual é Z para cima).
 - **[C]** `textureLod(..., 0.0)` → sempre mip 0, sem anisotropia: um perfil de 64×64 já é suficiente.
 - **[C]** O índice é `(colorIes >> 24) & 0xFF` (`Light.glsl:4841`, `LightsTiledShading.glsl:5519`), e `255`
@@ -461,16 +462,16 @@ Os nomes de recurso estão listados em bloco em `renderer.strings.txt:246292–2
 
 **[C]** O vertex shader de `LightsRasterizeToTiles`:
 
-- centro do proxy em clip space, expandido pelo raio (`:1752–1760`);
+- centro do proxy em clip space, expandido pelo raio (`:1743–1757`);
 - **bitmask de slices**: `slice = floor(32·log2(1 + (−z−near)/(far−near)))`
-  (`LightsTiledCommon.glsl:648–656`, `:7376242140713349787`), e um `uint` com os bits do intervalo
-  `[z−r, z+r]` (`LightsRasterizeToTiles.glsl:1796–1810`);
-- para spot, o "raio" é `sqrt((L/2)² + (W/2)²)` do cone (`:1774–1781`) — bounding sphere do frustum do cone;
-- bbox de tela via 4 cantos projetados + `CLIP_TO_BB` com os 8 cantos do volume (`:1830–1859`);
-- descarte se o proxy está inteiro atrás do near (`:1808`).
+  (`LightsTiledCommon.glsl:651–655`), e um `uint` com os bits do intervalo `[z−r, z+r]`
+  (`LightsRasterizeToTiles.glsl:1833–1841`);
+- para spot, o "raio" é `sqrt((L/2)² + (W/2)²)` do cone (`:1767–1772`) — bounding sphere do frustum do cone;
+- bbox de tela via 4 cantos projetados (`:1784–1791`) + `CLIP_TO_BB` com os 8 cantos do volume (`:1816–1831`);
+- descarte se o proxy está inteiro atrás do near (`:1844`).
 
 O fragment shader grava **1 byte por (tile, luz)**: `128` se o bitmask de geometria do tile cruza o bitmask da
-luz, senão `1` (`:1898–1909`). Isto é oclusão **por tile**, não por pixel — a granularidade é o tile de 64 px.
+luz, senão `1` (`:1882–1891`). Isto é oclusão **por tile**, não por pixel — a granularidade é o tile de 64 px.
 
 **[C]** O proxy é **escalado** quando perto o suficiente para conter a câmera:
 `scale = clamp((r + Δscreen)/r, 1, r_tiledLightCullingMaxScale)` + `0.05` para não-point, com deslocamento
@@ -496,33 +497,33 @@ O `cap` é o `params.maxLightsPerTile` (= `MAX_LIGHTS`), e as texturas de contag
 **[C]** `layout(local_size_x = TLS_GROUPSIZE=16, local_size_y = 16)` (`LightsTiledShading.glsl:5455`,
 `LightsTiledShading_Interface.glsl:6`), ou seja **256 threads**, um workgroup por tile de 64×64 px
 (`gl_WorkGroupID.x` = índice do tile vindo de `TileIndicesBuffer`, `gl_WorkGroupID.yz` = sub-bloco,
-`:5699–5702`). Arrays em `shared`: posições+raio (`vec4`), cor, dims, matriz 3×3 e shadow id
+`:5700–5701`). Arrays em `shared`: posições+raio (`vec4`), cor, dims, matriz 3×3 e shadow id
 (`:5500–5506`), com `barrier()` antes e depois do carregamento (`:5513`, `:5537`).
 
-O laço por luz (`:5578–5693`):
+O laço por luz (`:5544–5693`):
 
-1. `L`, `d`, `N·L` (`:5582–5586`);
-2. dims + eixo + `cosOuter` (`:5588–5599`);
-3. teste de cone/culling (`EX_3732634181064259975`, `LightsTiledCommon.glsl:888–897`:
-   `d < R && cos > cosOuter`);
-4. teste de "luz atrás da superfície" `dot(N, lightPos + N·maxHalf − p) > 0` (`:5611–5613`);
-5. **shadow map** (4 taps) + **SS shadows** opcionais (`:5624–5646`);
-6. IES + cone (`:5645–5665`);
-7. janela `(1−(d/R)⁴)²` (`:5656`);
-8. shading por forma (LTC/nearest), `1/π`, `+=` (`:5674–5690`).
+1. `L`, `d`, `N·L` (`:5546–5551`);
+2. dims + eixo + `cosOuter` (`:5552–5561`);
+3. teste de cone/culling (`EX_3732634181064259975`, `LightsTiledCommon.glsl:888–896`:
+   `d < R && cos > cosOuter`) em `:5564`;
+4. teste de "luz atrás da superfície" `dot(N, lightPos + N·maxHalf − p) > 0` (`:5568–5569`);
+5. **shadow map** (4 taps) + **SS shadows** opcionais (`:5611–5646`);
+6. IES + cone (`:5600–5605` e `:5582–5598`);
+7. janela `(1−(d/R)⁴)²` (`:5608`);
+8. shading por forma (LTC/nearest), `1/π`, `+=` (`:5655–5690`).
 
 `imageStore` **aditivo** no `LightBuffer` com `clampToMaxHalfFloat` (`:5768–5769`) — o passe roda **4 vezes**,
-uma por `EMIT_SHAPE` (`:5666–5686`), cada uma com sua contagem e seu offset inicial.
+uma por `EMIT_SHAPE` (`:5655–5671`), cada uma com sua contagem e seu offset inicial (`:5736–5753`).
 
 ### 5.5 Overflow e limites
 
 - **[C]** Até **256 luzes por tile** simultâneas no `shared`; acima disso o `main` **repete o workgroup em
-  lotes** (`for (offset = MAX_LIGHTS; offset < count; offset += MAX_LIGHTS)`, `:5757–5764`). Cada lote
+  lotes** (`for (offset = MAX_LIGHTS; offset < count; offset += MAX_LIGHTS)`, `:5757–5760`). Cada lote
   recarrega o `shared` (2 `barrier()`), então o custo cresce em degraus.
 - **[C]** O `LightIndicesPerTile` é limitado por `maxLightsPerTile`, então **o excedente é descartado na
-  contagem** (`LightFillTiles.glsl:1742–1745`) — o número efetivo de luzes por tile é `min(count, 256)`.
+  contagem** (`LightFillTiles.glsl:1723–1727`) — o número efetivo de luzes por tile é `min(count, 256)`.
 - **[C]** O caminho `LIGHTCOUNT` (define) troca o shading por um contador de luzes (usa
-  `LIGHT_NORMALIZATION_COUNT 64.0`, `LightsTiledCommon.glsl:311`), alimentando
+  `LIGHT_NORMALIZATION_COUNT 64.0`, `LightsTiledCommon.glsl:323`), alimentando
   `r_tiledLightCountDebug` (*"1 = tile, 2 = cluster"*, `renderer.strings.txt:253625–253626`) e
   `r_tiledLightCullingDebug` (*"0 = point lights, 1 = spot lights, 2 = hemi lights"*, `:253623–253624`).
 - **[C]** `LIGHTS_PER_TILE_DIM 16` (`LightsTiledCommon.glsl:313–315`) só é usado no debug
@@ -552,25 +553,25 @@ uma por `EMIT_SHAPE` (`:5666–5686`), cada uma com sua contagem e seu offset in
 | hemisférica | `samplerCubeArrayShadow` | **2 luzes por layer**, espelhadas por `id & 1` | `id` (layer = `id/2`) |
 | spot | `sampler2DArrayShadow` | 1 layer | `id` |
 
-Âncoras: `Light.glsl:4563–4578` (defines), `:4627–4630` (hemi: `transpose`, espelho,
-`id /= 2`), `ShadowMapDebug.glsl:744` (debug confirma `layer = id/2`), `Light.glsl:4716–4719`
+Âncoras: `Light.glsl:4558–4572` (defines: padding e `SHADOW_SAMPLER_TYPE`), `:4627–4630` (hemi: `transpose`,
+espelho, `id /= 2`), `ShadowMapDebug.glsl:744` (debug confirma `layer = id/2`), `Light.glsl:4667–4669`
 (spot projeta para `(x/−z, y/−z) · −1/xyToPos`).
 
 **[C]** `NO_SHADOWMAP = 0xFFFF` (`Light.glsl:161`) → até 65 534 shadow maps. `PositionRadius.w` = raio, usado
-como `far` do mapa (`:4722`).
+como `far` do mapa (`LightsTiledShading.glsl:5564`, `:4767`).
 
 ### 6.2 Render do mapa
 
 **[C]** `ShadowMapShader.glsl` desenha geometria estática e animada por luz; parâmetros por luz:
 `mat4[2]` (view/proj), `mat4` do mundo, near/far, `bias` e `normalBias`
-(`Shadowmap_Interface.glsl:9–21`). O fragment shader aplica:
+(`Shadowmap_Interface.glsl:53–66`). O fragment shader aplica:
 
 ```
 depth = 1 − ((−z) − near)/(far − near);              // LINEAR_DEPTH normalizado
 bias   = depth − bias · (1/131072) − slope · normalBias;   // slope = |dFdx|,|dFdy|
 ```
 
-(`ShadowMapShader.glsl:3058–3076`), isto é **profundidade linear normalizada + bias escalado pela inclinação**,
+(`ShadowMapShader.glsl:3061–3064`), isto é **profundidade linear normalizada + bias escalado pela inclinação**,
 além do *polygon offset* de estado (`r_shadowOffsetFactor`/`Units`, `r_shadowOffsetDynamic` —
 `renderer.strings.txt:253581`… ver `:253580–253584`; descrições *"Polygon Offset Units/Factor for artificial
 light shadow maps"*).
@@ -587,15 +588,15 @@ for i in 0..3: shadow += saturate(tap · (3 − 2·N·L));
 return shadow / 4;
 ```
 
-- **[C]** `saturate(tap · (3 − 2·N·L))` (`:4724`) — em `N·L = 1` é identidade; em grazing o fator chega a 3 e
-  satura, o que **escurece a penumbra de contato**. É um remendo de bias, não física.
-- **[C]** Bias de profundidade: `depth = (|z| − near)/(R − near) + normalOffset·0.0025` (`:4690–4700`), com
+- **[C]** `saturate(tap · (3 − 2·N·L))` (`:4663`/`:4669`) — em `N·L = 1` é identidade; em grazing o fator chega
+  a 3 e satura, o que **escurece a penumbra de contato**. É um remendo de bias, não física.
+- **[C]** Bias de profundidade: `depth = (|z| − near)/(R − near) + normalOffset·0.0025` (`:4655–4661`), com
   `normalOffset` decodificado do `GeometricNormals` (`EX_6255172576392924711`, `:3097–3103`) — ou seja, o offset
   é proporcional à **inclinação da normal geométrica**, não à distância.
-- **[C]** `REVERSE_Z` inverte o cálculo (`:4633–4635`).
+- **[C]** `REVERSE_Z` inverte o cálculo (`:4656–4658`).
 - **[C]** Sombras de tela (`SS_SHADOWS`) complementam: *"if shadow map > 0.001"* faz um march de **8 passos**
-  (16 com `SS_SHADOWS > 1`) com jitter e clip de frustum (`Light.glsl:4451–4462`, `:4798–4808`), com um
-  `GRASS_SHADOW_FADE` (`:4519–4528`) para grama.
+  (16 com `SS_SHADOWS > 1`, `:4360–4368`) com jitter e clip de frustum (`:4438–4448`, aplicado em `:4770–4777`),
+  com um `GRASS_SHADOW_FADE` (`:4518–4530`) para grama.
 
 ### 6.4 Orçamento de atualização
 

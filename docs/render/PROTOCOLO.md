@@ -7,11 +7,13 @@ Este documento define o **perfil 1.2**, aditivo: blobs binários de cena e mensa
 negociável e nada do que existe quebra.
 **Irmãos:** [CONTRATO-CENA.md](CONTRATO-CENA.md) (campos da cena), [ARQUITETURA-RUST.md](ARQUITETURA-RUST.md)
 (workspace, transporte de prévia, segurança), [BENCHMARK.md](BENCHMARK.md) (jobs de referência),
-`enscape-like/SPEC-CENA-E-CAPTURA.md` (**F0.2 final**, fonte do contrato de captura).
+[SCHEMAS.md](SCHEMAS.md) (**forma canônica** de settings, request e `done`),
+`enscape-like/SPEC-CENA-E-CAPTURA.md` (**F0.2 final**, comportamento de captura).
 
-> **Integra F0.2 final, 2026-11-20.** A `SPEC-CENA-E-CAPTURA.md` foi concluída e é a fonte do contrato de captura.
+> **Integra F0.2 final, 2026-11-20.** A `SPEC-CENA-E-CAPTURA.md` foi concluída e é a fonte do **comportamento** de captura.
 > Esta revisão incorpora still/panorama/vídeo, alinha nomes e fases e registra as divergências da versão anterior.
-> Onde houver conflito, a F0.2 vence.
+> **Forma de dados:** `SCHEMAS.md §2` (C03/C04). Em conflito de **forma**, vale o `SCHEMAS.md`; em **comportamento**,
+> vale a F0.2. Não existe mais a cláusula circular “a F0.2 vence” sobre o fio.
 >
 > **Mudanças desta revisão:** `render.settings.set` (antes `settings.update`), `render.job.error` (antes
 > `render.error`), `render.panorama.request`/`render.video.request`, `sceneRevision` em todo job, fases `queued` e
@@ -201,7 +203,7 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
   "protocol": "1.2",
   "api": "1.0",
   "sessionId": "s_…",
-  "granted": ["scene.read", "camera.read", "camera.write", "overrides.write", "render.control", "render.still", "render.panorama", "render.video"],
+  "granted": ["scene.read", "events.subscribe", "camera.read", "camera.write", "overrides.write", "render.control", "render.still", "render.panorama", "render.video", "render.preview"],
   "denied": [],
   "heartbeatMs": 5000,
   "cameraMode": "follow-hestia",
@@ -222,6 +224,9 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
   uma raiz. No web, `outputRoots` é vazio e o job usa handle. A lista é fixa por sessão; se o usuário escolher uma
   pasta fora dela, o host usa a pasta padrão ou reinicia o sidecar com a nova raiz — adicionar raiz a quente é
   **[v2]**.
+- `events.subscribe` é necessário para `scene.delta` e `camera.update`; por isso aparece em `granted` (C12).
+  `render.preview` só é concedido quando o canal de prévia é `ws` (fallback); no desktop com `shm` e no web com
+  `OffscreenCanvas` ele não é necessário.
 - O campo `welcome.render.preview` confirma o canal escolhido (`shm`, `ws`, `none`).
 - Se `granted` não tiver `render.still`, o host não deve pedir still; se pedir, `permission_denied`.
 
@@ -346,7 +351,8 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
   "seq": 11,
   "settingsRev": 7,
   "settings": {
-    "atmosphere": { "…": "SPEC-ATMOSFERA §3/§4.2" },
+    "version": 1,
+    "atmosphere": { "…": "RenderSettings.atmosphere completo — SCHEMAS §1.1 (V2 + Complemento)" },
     "quality": {
       "preview": "balanced",
       "atmosphere": "high",
@@ -363,14 +369,17 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 }
 ```
 
-- `settings` é **completo** na v1 (replace), não patch. É pequeno (< 16 KiB) e evita ambiguidade de merge.
+- `settings` é **completo** na v1 (replace), não patch. É pequeno (< 16 KiB) e evita ambiguidade de merge. A forma
+  canônica é `SCHEMAS.md §1`; o exemplo acima é abreviado.
 - `settingsRev` cresce; `≤` último é ignorado; salto é aceito (o objeto é completo).
-- `atmosphere` é o `AtmosphereSettings` da SPEC-ATMOSFERA (inclui exposição/grade). Não duplique campos aqui.
+- `atmosphere` é o `AtmosphereSettings` de **`SCHEMAS.md §1.1`**, cujo modelo físico é
+  `SPEC-ATMOSFERA-V2` + `SPEC-ATMOSFERA-V2-COMPLEMENTO` (normativas; a v1 é histórica — C01). Inclui exposição/grade.
+  Não duplique campos aqui.
 - `quality.preview` é sessão; `quality.atmosphere`/`shadows`/`textures` são projeto (FLUXO §5.1).
-- `quality.capture` é o preset de captura (`draft|low|medium|high|capture`); o job de still/panorama/vídeo usa
-  `capture` por padrão, mas o request pode fixar outro preset. `quality.denoise` fica reservado (F6); na v1 é
-  `false`. Resolução, amostras, formatos, alpha e camadas são do **job** (`output`), não do settings — o settings
-  guarda qualidade, atmosfera, exposição e grade.
+- `quality.capture` é o preset de captura: `draft|medium|high|ultra|capture` (SCHEMAS §3). O job de
+  still/panorama/vídeo usa **`capture`** por padrão; `ultra` é o teto de comparação e **não** é alias de `capture`
+  (C05). Resolução, amostras, formatos, alpha e camadas são do **job** (`output`), não do settings — o settings
+  guarda qualidade, atmosfera, exposição e grade. `quality.denoise` fica reservado (F6); na v1 é `false`.
 - `ground.mode` (`project`/`plane`/`none`) é setting; a geometria do terreno é cena (CONTRATO-CENA §3.8).
 - Campo desconhecido é ignorado; valor fora da faixa é `render.job.error{invalid_settings}` (não clamp).
 - Debounce do host: 80 ms; máximo 20/s. O backend aplica o último; mudanças pesadas (HDRI, modo do céu)
@@ -427,21 +436,24 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 | `output.formats` | `png`, `exr` na v1; pelo menos um; `jpeg` é v2 |
 | `output.samples` | `0` = auto, ou 32/64/128/256 |
 | `output.alpha` | bool; PNG com alpha, EXR com A |
-| `output.layers` | `alpha`, `depth`, `objectId`, `materialId`; contrato pronto, UI v1 desabilita (F0.2 §2.4) |
-| `output.layerFormat` | `exr` (padrão) ou `png` (forçado); F0.2 `r_screenshotLayeredForcePngLayerOutput` |
-| `output.objectIdMap` | bool; grava JSON `objectId → cor` (F0.2 `r_screenshotLayeredIdJsonExport`) |
+| `output.layers` | `alpha`, `depth`, `objectId`, `materialId`; **contrato aceito, implementação v2** — na v1 o backend recusa lista não vazia com `unsupported_feature` (C16) |
+| `output.layerFormat` | `exr` (padrão) ou `png` (forçado); só com `layers` não vazio; F0.2 `r_screenshotLayeredForcePngLayerOutput` |
+| `output.objectIdMap` | bool; grava JSON `objectId → cor`; só com `layers` contendo `objectId`; v1 recusa |
 | `deterministic` | default `true`; `frameIndex=0`, sem TAA, seed fixa |
 | `seed` | default 42; determinístico por job; não use `jobId` como seed |
 | `deadlineMs` | default 300000; máximo 900000 |
+
+> **Exposição (C10).** Com `deterministic:true`, o backend exige `settings.atmosphere.exposure.auto=false` **ou**
+> congela o EV convergido antes do frame 0; o EV efetivo vai em `done.exposureEv`. Sem isso, o job é recusado com
+> `invalid_settings` (ver SCHEMAS §4).
 
 - O backend valida tudo **antes** de aceitar; `sceneRevision`/settings/câmera inválidos = `render.job.error`, sem
   começar a renderizar.
 - Se houver um job ativo: `render.job.error{code:"busy", retryable:true}`; não enfileira na v1.
 - `jobId` é a correlação estável do job. Em respostas (`accepted`, `done`, `error`), `re` ecoa o `id` do
   `render.still.request` (que é o próprio `jobId`); `id` da resposta pode repetir o `jobId` para facilitar o log.
-- `output` (singular) é o **spec do job**; `outputs[]` no `done` é o **resultado**. A F0.2 usa as duas formas
-  (tabela §5.2 com `output`, struct §5.3 com `outputs`); o 1.2 adota `output` no pedido e `outputs[]` no resultado,
-  registrado em §9.4.
+- `output` (singular) é o **spec do job**; `outputs[]` no `done` é o **resultado**. A forma canônica está em
+  `SCHEMAS.md §2.3`; a F0.2 §5.2 descreve o **comportamento** (C03).
 - No **web**, `output.dir` é omitido; o backend grava em `Renderizacoes/` no OPFS e devolve `handle` no `done`
   (PROTOCOLO §4.3). No desktop, `output.dir` é obrigatório.
 - O request é idempotente por `jobId`: repetir o mesmo `jobId` enquanto ativo é `busy`; depois de terminal, é

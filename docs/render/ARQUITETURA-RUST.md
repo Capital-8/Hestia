@@ -6,14 +6,17 @@
 zero-copy, segurança e orçamentos de performance. Os contratos de dados ficam em
 [CONTRATO-CENA.md](CONTRATO-CENA.md) e as mensagens em [PROTOCOLO.md](PROTOCOLO.md).
 **Documentos de contexto:** [PLANO-EXECUCAO.md](PLANO-EXECUCAO.md), [BENCHMARK.md](BENCHMARK.md),
-[FLUXO.md](FLUXO.md), [UI.md](UI.md), `enscape-like/INVENTARIO.md`, `enscape-like/SPEC-ATMOSFERA.md`,
-`enscape-like/SPEC-CENA-E-CAPTURA.md` (**F0.2 final**, fonte do contrato de captura).
+[FLUXO.md](FLUXO.md), [UI.md](UI.md), [SCHEMAS.md](SCHEMAS.md) (forma canônica de settings/job),
+`enscape-like/INVENTARIO.md`, `enscape-like/SPEC-ATMOSFERA-V2.md` + `enscape-like/SPEC-ATMOSFERA-V2-COMPLEMENTO.md`
+(**normativas para atmosfera**; a v1 é histórica), `enscape-like/SPEC-CENA-E-CAPTURA.md` (**F0.2 final**, comportamento
+de captura).
 **Regra de material:** este documento descreve **comportamento e arquitetura**. Nada de código, shader, LUT, textura,
 modelo ou binário do Enscape é copiado ou reutilizado.
 
-> **Integra F0.2 final, 2026-11-20.** A `SPEC-CENA-E-CAPTURA.md` foi concluída e é a fonte do contrato de captura.
+> **Integra F0.2 final, 2026-11-20.** A `SPEC-CENA-E-CAPTURA.md` foi concluída e é a fonte do **comportamento** de captura.
 > Esta revisão ajusta jobs/arquivos para still, panorama e vídeo, encode PNG/EXR/FFmpeg, cancelamento e
-> determinismo. Onde houver conflito, a F0.2 vence.
+> determinismo. **Forma de dados:** [SCHEMAS.md](SCHEMAS.md) §2 (C03). Onde a F0.2 e o protocolo divergirem em forma,
+> vale o `SCHEMAS.md`; em comportamento, vale a F0.2.
 >
 > **Mudanças desta revisão:** §3.9 (saída e jobs), §6.1/§6.3 (threads e zero-copy de vídeo/panorama), §8.1
 > (orçamentos F5) e §10 (riscos de FFmpeg/WebCodecs).
@@ -308,7 +311,7 @@ arquivo (PROTOCOLO §5):
 
 | Job | O que faz | Encode | Saída |
 |---|---|---|---|
-| **Still** | re-renderiza a cena na resolução/qualidade `Capture`; não é screenshot/upscale | PNG 8-bit sRGB + ICC; EXR half/float linear; camadas EXR/PNG; JSON de IDs | `.png`, `.exr`, `_layer.*`, `_objectId.json` |
+| **Still** | re-renderiza a cena na resolução/qualidade `capture`; não é screenshot/upscale | PNG 8-bit sRGB + ICC; EXR half/float linear; camadas **v2** (v1 recusa `layers` não vazio) | `.png`, `.exr`; camadas/JSON só na v2 |
 | **Panorama** (F5) | 6 faces de cubemap (12 estéreo), normaliza e costura equiretangular 2:1 | PNG/EXR | `pano.png`/`pano.exr`, 2048/4096 de largura |
 | **Vídeo** (F5) | avalia a spline em `t=frame/fps`, renderiza cada frame, lê por PBO, codifica em streaming | FFmpeg (H.264/HEVC) no sidecar nativo | `.mp4`/`.mov`, bitrate Email…Lossless |
 
@@ -452,8 +455,10 @@ job, progresso, cancelamento, métricas e logs do backend.
   cada fixture é decodificada pelos dois lados e o resultado é comparado.
 - O TS é dono do **envelope** e da negociação; o Rust **revalida** tudo e nunca confia no host. Mensagem inválida
   do host vira `bad_request`, não panic.
-- Tipos de settings vêm de `SPEC-ATMOSFERA`/`FLUXO`; o Rust não inventa campo que a UI não conhece. Campo novo é
-  aditivo e ignorado por quem não conhece (PROTOCOLO §9).
+- Tipos de settings vêm de `docs/render/SCHEMAS.md §1` (camelCase no fio; snake_case interno) e do `FLUXO`; o Rust
+  não inventa campo que a UI não conhece. Campo novo é aditivo e ignorado por quem não conhece (PROTOCOLO §9).
+- Os fixtures de `docs/render/fixtures/` são a base do teste de paridade; na F1 eles são copiados para
+  `tests/render/contract/fixtures/` e decodificados pelos dois lados (C22).
 
 ---
 
@@ -626,14 +631,14 @@ caminho + hash.
 | Time-to-first-frame após sync | ≤ 1,0 s | ≤ 2,0 s | serviço + raster |
 | Sync de snapshot 1 M tri | ≤ 1,5 s | ≤ 3,0 s | protocolo + core + raster |
 | Sync de delta ≤ 10 % | ≤ 50 ms p95 | ≤ 150 ms | core + raster |
-| Still 4K `ultra` | ≤ 20 s | ≤ 60 s (iGPU) | todos |
+| Still 4K `capture` | ≤ 20 s | ≤ 60 s (iGPU) | todos |
 | Still 1080p `high` | ≤ 5 s | ≤ 15 s | todos |
 | Panorama 4096 (F5) | ≤ 40 s | ≤ 120 s | serviço + raster + pós |
 | Vídeo 1080p30 — encode (F5) | ≥ 60 fps | ≥ 30 fps | encode + io |
 | VRAM preview 1080p | ≤ 512 MB | ≤ 1,0 GB | raster + atmosfera |
 | RSS do worker idle | ≤ 300 MB | ≤ 600 MB | serviço |
 | Boot até primeiro frame | ≤ 3,0 s | ≤ 6,0 s | serviço |
-| Atmosfera (LUTs+nuvens+fog+tonemap) | < 6 ms | < 10 ms | atmosfera + pós |
+| Atmosfera (LUTs+nuvens+fog+tonemap) | ≤ 3/5/6/6 ms por preset (`draft`…`ultra`) | ≤ 10 ms; `capture` ≤ 7 ms | atmosfera + pós |
 
 ### 8.2 Instrumentação
 
@@ -682,7 +687,7 @@ registro §5.5 em todo relatório.
 | 4 | Sidecar sobe, faz handshake com token e aplica snapshot | teste de integração (já existe base) |
 | 5 | Sync de 1 M triângulos dentro do orçamento | BENCHMARK F1-P3 |
 | 6 | Preview 1080p ≥ 30 fps e sem UI | BENCHMARK F1-P1/P4 |
-| 7 | Job de still de fumaça (1080p, 1 amostra) grava PNG e não põe pixels no protocolo | teste de job + inspeção do fio (still completo é F4) |
+| 7 | Job de still de fumaça (1080p, `samples: 32`) grava PNG e não põe pixels no protocolo | teste de job + inspeção do fio (still completo é F4); `1 amostra` não é valor válido (C21) |
 | 8 | Cancelamento e crash/restart não deixam arquivo parcial | teste de caos |
 | 9 | Web v1 abre worker, desenha em WebGPU e grava still em OPFS/download | smoke manual + teste wasm |
 | 10 | Nenhum artefato do Enscape no repositório | revisão do gate |

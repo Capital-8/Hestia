@@ -290,7 +290,7 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 | `gloss` | sim | 0 fosco … 1 espelhado; `roughness = 1 - gloss` |
 | `opacity` | sim | 0…1; multiplica alpha |
 | `metalness` | aceito (default 0) | 0 dielétrico … 1 metálico; a UI não edita na v1 |
-| `alphaMode` | `opaque`/`blend` | `mask` é **[v2]**; `blend` entra no passe transparente |
+| `alphaMode` | `opaque`/`blend` | `mask` é **[v2]**; `blend` entra no passe transparente. **Não** usar `mask` como “grama v1” (C17) |
 | `doubleSided` | sim | desliga culling de face |
 | `normalScale` | sim | multiplicador da normal map |
 | `emissive`/`emissiveStrength` | **[v2]** | se vier na v1, é ignorado com aviso |
@@ -416,6 +416,8 @@ geometria.
 - Se `mode = project` e não há terreno, o backend cai em `plane` com aviso (`terrain_missing`), como na UI.
 - O plano é “infinito” para efeito de horizonte; o backend o limita ao `far` da câmera e não gera sombra própria
   além do necessário.
+- **Escopo v1 (C17):** só o terreno entra. Grama/vegetação e água são **v2/F6**, sem campos neste contrato e sem
+  caso de benchmark; o renderer pode ter infraestrutura de alpha-test, mas ela não é feature anunciada na v1.
 - “Contexto do entorno” (prédios vizinhos) é **[v2]** e não entra no contrato v1.
 
 ### 3.9 Visibilidade e níveis
@@ -571,7 +573,7 @@ confere.
 | `cameraRev` + `camera` | `camera.update`/snapshot | posição, target, up, projeção, `fovY`, near/far | não afeta o job; `cameraRev` divergente = `stale_camera` |
 | `settingsRev` + `settings` | `render.settings.set` | atmosfera, qualidade (`capture`), sombras, terreno, exposição/grade | não afeta o job; `settingsRev` divergente = `stale_settings` |
 | `output` | request | resolução, formato, amostras, alpha, camadas, destino | não muda no meio; cancelar/refazer |
-| `seed`/`deterministic` | request | jitter, frame index, exposição | fixos; ver PROTOCOLO §4.5 |
+| `seed`/`deterministic` | request | jitter, frame index, exposição | fixos; ver PROTOCOLO §4.5 e SCHEMAS §4 |
 
 Regras:
 
@@ -587,9 +589,12 @@ Regras:
    equiretangular (F0.2 §3).
 6. **Vídeo:** mesma cena/settings; a câmera é o `VideoPath` (keyframes), avaliado em `t = frame/fps`; exposição
    automática desligada ou fixa por job para evitar flicker (F0.2 §4, R5).
-7. **Sem mutação:** nenhum job escreve em entidades, materiais, texturas, câmera da sessão ou `Project.render`.
+7. **Still determinístico (C10):** `autoExposure=false` **ou** EV convergido/congelado antes do frame 0 e registrado
+   em `exposureEv` no `done`; TAA e upscaler desligados; `frameIndex=0`; `seed` explícito. A UI mostra “exposição
+   fixada para captura”. Duas capturas iguais não podem divergir por adaptação.
+8. **Sem mutação:** nenhum job escreve em entidades, materiais, texturas, câmera da sessão ou `Project.render`.
    A única escrita é nos arquivos de saída (`.part` → rename) e nos metadados do job.
-8. **Falha de pino:** `stale_scene`/`stale_camera`/`stale_settings` são erros de job, não corrompem a cena; a UI
+9. **Falha de pino:** `stale_scene`/`stale_camera`/`stale_settings` são erros de job, não corrompem a cena; a UI
    atualiza os pins e reenvia.
 
 ---
@@ -712,6 +717,8 @@ sha256(
 - O host consulta `features` e **não envia** o que o backend não suporta, exceto para testar fallback (aí o
   backend ignora com aviso).
 - Feature não anunciada + campo obrigatório = `unsupported_feature`; campo opcional = ignora com aviso.
+- **v1 não anuncia** `water`, `vegetation` nem `terrain.layers` (C17); eles entram na v2/F6 junto com os campos e
+  o caso de benchmark. `alphaMode: "mask"` continua **[v2]** (§3.4) e não é usado para “grama v1”.
 
 ---
 
@@ -784,6 +791,7 @@ O backend anuncia em `hello.render.limits`; os valores abaixo são a proposta in
 | Overrides (cor/gloss/opacidade/mapeamento) | sim | — | persistido no projeto |
 | Câmera perspectiva | sim | — | ortho v2 |
 | Terreno project/plane/none | sim | — | surroundings v2 |
+| Grama/vegetação/água | não | sim (v2/F6) | **v1 = terreno apenas** (C17); sem `water`/`vegetation`/`terrain.layers` no contrato v1 |
 | Luzes artificiais | não (array vazio) | sim | modelo ainda não tem luminárias |
 | Emissivo / alpha mask / metalness map | não | sim | metalness escalar já é aceito |
 | Visibilidade por nível/categoria | não | sim | `visible` por entidade já vale |
@@ -905,7 +913,7 @@ render (FLUXO §4.2).
 | # | Pendência | Impacto | Encaminhamento |
 |---|---|---|---|
 | C1 | Contrato de captura (still/panorama/vídeo) | — | **resolvido pela F0.2 final**; o pin está em §4.7 |
-| C2 | Terreno como entidade reservada vs bloco próprio | médio | decidir na F1; o exemplo usa entidade `kind:"terrain"` |
+| C2 | Terreno como entidade reservada vs bloco próprio | médio | **Fechado na F0.22:** entidade `kind:"terrain"` + `terrain.entityId` (§3.8); ver `DECISOES-F0 D-TERRENO-ENTIDADE`. Ratificação no gate. |
 | C3 | Textura no web (bytes/OPFS) | médio se web ficar | F0.7 + teste no worker |
 | C4 | `material.metalness` na UI? | baixo | hoje read-only; campo aceito no contrato |
 | C5 | Patch parcial de entidade | baixo | v2; v1 manda registro completo |
