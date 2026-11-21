@@ -59,6 +59,8 @@ export interface FamiliaState {
   /** Última ação de ferramenta clicada na faixa (a faixa ainda não executa nada). */
   ferramenta: string | null;
   modo3d: ModoInteracao3DFamilia;
+  /** Primeiro vão clicado no modo Frente, à espera do segundo clique (Escape cancela). */
+  frenteVaoInicio: string | null;
   vaoSel: string | null;
   hoverVao: HoverVao3D | null;
   estiloPorta: EstiloPorta;
@@ -154,6 +156,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     cavilhas: false,
     ferramenta: null,
     modo3d: 'selecionar',
+    frenteVaoInicio: null,
     vaoSel: null,
     hoverVao: null,
     estiloPorta: 'giro_2',

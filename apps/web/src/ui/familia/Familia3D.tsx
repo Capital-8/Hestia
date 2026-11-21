@@ -4,6 +4,7 @@ import {
   definirTamponamentosCaixaria,
   dividirVao,
   dividirVaoEmIguais,
+  gradeDaCaixaria,
   preencherVao,
   resolverVaosCaixaria,
   type Familia,
@@ -13,6 +14,8 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { acaoDoClique, indicesDoGrupo } from './familiaAninhadoSel.ts';
+import { tratarCliqueFrente } from './frente3dClique.ts';
+import { medidasParaGrade } from './frentesTela.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
@@ -28,6 +31,7 @@ const ROTULO_MODO_3D: Record<ModoInteracao3DFamilia, string> = {
   selecionar: 'Selecionar',
   prateleira: 'Prateleira',
   divisoria: 'Divisória',
+  frente: 'Frente',
   porta: 'Porta',
   gavetas: 'Gavetas',
   cabideiro: 'Cabideiro',
@@ -38,12 +42,17 @@ const ROTULO_MODO_3D: Record<ModoInteracao3DFamilia, string> = {
   recorte: 'Recorte',
 };
 
-function tratarCliqueVao(clique: CliqueVao3D): void {
+function tratarCliqueVao(clique: CliqueVao3D, env: Record<string, unknown>): void {
   const s = useFamilia.getState();
   const fam = s.familia();
 
   if (s.modo3d === 'selecionar') {
     if (fam.caixaria) s.set({ vaoSel: clique.vaoId });
+    return;
+  }
+
+  if (s.modo3d === 'frente') {
+    tratarCliqueFrente(clique, env);
     return;
   }
 
@@ -188,6 +197,7 @@ export function Familia3D({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const visualizadorRef = useRef<VisualizadorFamilia | null>(null);
   const pecasRef = useRef(pecas);
+  const envRef = useRef(env);
   const onSelRef = useRef(onSel);
   const [indisponivel, setIndisponivel] = useState(false);
 
@@ -211,10 +221,20 @@ export function Familia3D({
     const bruto = env['esp'];
     return typeof bruto === 'number' && Number.isFinite(bruto) && bruto > 0 ? bruto : 18;
   }, [env]);
+  const gradeFrentes = useMemo(() => {
+    const cx = familia.caixaria;
+    if (cx === undefined) return null;
+    const medidas = medidasParaGrade(env, familia.parametros ?? []);
+    return gradeDaCaixaria(cx, medidas.L, medidas.A, medidas.P, medidas.esp);
+  }, [familia, env]);
 
   useEffect(() => {
     pecasRef.current = pecas;
   }, [pecas]);
+
+  useEffect(() => {
+    envRef.current = env;
+  }, [env]);
 
   useEffect(() => {
     onSelRef.current = onSel;
@@ -247,7 +267,7 @@ export function Familia3D({
     const cancelarHoverVao = visualizador.aoPassarVao((hover) => {
       useFamilia.getState().set({ hoverVao: hover });
     });
-    const cancelarCliqueVao = visualizador.aoClicarVao(tratarCliqueVao);
+    const cancelarCliqueVao = visualizador.aoClicarVao((clique) => tratarCliqueVao(clique, envRef.current));
     const cancelarCliqueFace = visualizador.aoClicarFaceExterna(tratarCliqueFace);
     const observador = new ResizeObserver((entradas) => {
       const entrada = entradas[0];
@@ -278,6 +298,15 @@ export function Familia3D({
   useEffect(() => {
     visualizadorRef.current?.definirModoInteracao(modo3d, espessuraPadrao);
   }, [modo3d, espessuraPadrao]);
+
+  useEffect(() => {
+    visualizadorRef.current?.definirGradeFrentes(gradeFrentes);
+  }, [gradeFrentes]);
+
+  useEffect(() => {
+    if (modo3d === 'frente') return;
+    if (useFamilia.getState().frenteVaoInicio !== null) useFamilia.getState().set({ frenteVaoInicio: null });
+  }, [modo3d]);
 
   useEffect(() => {
     visualizadorRef.current?.definirAlvoPorta(alvoPorta);

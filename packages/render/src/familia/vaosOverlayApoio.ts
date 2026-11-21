@@ -1,4 +1,5 @@
 import type { PecaResolvida } from '@hestia/engine';
+import { fantasmaDaFrente, folhaDoVaoNaGrade } from '@hestia/model';
 import * as THREE from 'three';
 import type {
   FaceExternaCaixa,
@@ -51,6 +52,8 @@ export const COR_FANTASMA = 0x10b981;
 export const COR_FANTASMA_ARESTA = 0x059669;
 export const COR_FANTASMA_IMA = 0x06b6d4;
 export const COR_FANTASMA_IMA_ARESTA = 0x0e7490;
+export const COR_FANTASMA_FRENTE = 0x94a3b8;
+export const COR_FANTASMA_FRENTE_ARESTA = 0x64748b;
 export const COR_FACE_HOVER = 0x0078d4;
 export const COR_SETA_FRENTE = 0x64748b;
 
@@ -59,7 +62,7 @@ export function modoUsaFaceExterna(modo: ModoInteracao3DFamilia): boolean {
 }
 
 export function modoUsaChapaFantasma(modo: ModoInteracao3DFamilia): boolean {
-  return modo === 'prateleira' || modo === 'divisoria';
+  return modo === 'prateleira' || modo === 'divisoria' || modo === 'frente';
 }
 
 export function eixoDoModo(modo: ModoInteracao3DFamilia): 'x' | 'z' {
@@ -327,4 +330,51 @@ export function atualizarBlocoChapaFantasma(
   chapaFantasma.material.opacity = noCentro ? 0.6 : 0.46;
   chapaFantasma.materialArestas.color.setHex(noCentro ? COR_FANTASMA_IMA_ARESTA : COR_FANTASMA_ARESTA);
   chapaFantasma.grupo.visible = true;
+}
+
+/**
+ * Desenha a FRENTE FANTASMA no plano da frente da caixa: retângulo da área da frente (regra da F1, via
+ * `fantasmaDaFrente`), cinza translúcido e fino, no lugar da chapa de 18 mm. `frenteY` é o plano da face (metros).
+ */
+export function atualizarBlocoFantasmaFrente(
+  bloco: BlocoVisual,
+  vao: VaoResolvido,
+  grade: { xs: number[]; zs: number[] },
+  espessuraPadraoMm: number,
+  frenteY: number,
+): void {
+  const folha = folhaDoVaoNaGrade(
+    {
+      id: vao.id,
+      x0: vao.min[0] * 1000,
+      x1: vao.max[0] * 1000,
+      z0: vao.min[2] * 1000,
+      z1: vao.max[2] * 1000,
+    },
+    grade,
+  );
+  if (folha === null) {
+    bloco.grupo.visible = false;
+    return;
+  }
+  const fantasma = fantasmaDaFrente(
+    { id: folha.id, c0: folha.c0, c1: folha.c1, r0: folha.r0, r1: folha.r1 },
+    grade,
+    espessuraPadraoMm,
+  );
+  if (typeof fantasma === 'string') {
+    bloco.grupo.visible = false;
+    return;
+  }
+  const x0 = fantasma.x0 / 1000;
+  const x1 = fantasma.x1 / 1000;
+  const z0 = fantasma.z0 / 1000;
+  const z1 = fantasma.z1 / 1000;
+  const espessura = 0.002;
+  bloco.grupo.position.set((x0 + x1) / 2, frenteY, (z0 + z1) / 2);
+  bloco.grupo.scale.set(Math.max(1e-4, x1 - x0), espessura, Math.max(1e-4, z1 - z0));
+  bloco.material.color.setHex(COR_FANTASMA_FRENTE);
+  bloco.material.opacity = 0.4;
+  bloco.materialArestas.color.setHex(COR_FANTASMA_FRENTE_ARESTA);
+  bloco.grupo.visible = true;
 }
