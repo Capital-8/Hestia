@@ -477,8 +477,9 @@ WebSocket, não de "zero-copy". Prometer zero-copy seria falso e está vetado (`
 **A**, com uma **regra de decisão medida** no spike do início da F1 (`ARQUITETURA §10-A1`):
 
 - **Manter SHM** se, no benchmark A×C (mesma máquina, 1080p, 120 frames), `p95` de entrega do frame
-  (`readback → presente no canvas`) for **≤ 0,75 × o p95 do WS** (≥25 % melhor) **e** o custo de CPU do canal for
-  **≤ 0,25 core** (1/4 do orçamento de 1 core de `BENCHMARK §5.1`).
+  (`readback → presente no canvas`) for **≤ 0,75 × o p95 do WS** (≥25 % melhor) **e** o custo de CPU do **mecanismo**
+  for **≤ 0,25 core** (o **pipeline total** de prévia tem orçamento separado de **≤1,0 core**, incluindo as cópias
+  obrigatórias; leitura ratificada em 2026-11-21, `DV-68`).
 - **Reverter para C** se SHM não atingir os 25 % **ou** se o spike produzir um defeito bloqueante de classe
   "frame rasgado", "segmento órfão" ou "permissão negada" sem correção simples. Reverter é barato: o `welcome` já
   anuncia `preview: "ws"` e a UI não muda.
@@ -505,14 +506,20 @@ Não se redefine o cabeçalho: valem `magic "HSPV"`, `version`, `width`, `height
    `argv` — `argv` é visível em `ps` e a regra de segredo em `argv` já vale para o token (`ARQUITETURA §7.2` #4).
    O nome carrega `pid` + `nonce` de 128 bits (`ARQUITETURA §3.8`) e **não** é dado de protocolo: o backend recusa
    qualquer nome que não seja o esperado (nada de nome vindo de mensagem).
-4. **Attach e unlink.** O app cria; o sidecar abre e valida tamanho/magic/versão **antes** de mapear; o app dá
-   `unlink` no nome após o **primeiro frame publicado** (POSIX mantém o mapeamento válido). Não há mensagem nova de
-   protocolo: o sinal de attach é o primeiro frame com `frameId` válido, e o canal de supervisão por `stdout` já
-   existe (`ARQUITETURA §3.3`). Resultado: não fica segmento órfão em `/dev/shm`, mesmo com crash (Windows: o named
-   mapping morre com o último handle).
-5. **Publicação.** Escritor: `writeSeq` ímpar → escreve pixels/header → `writeSeq` par → publica `frameId`
-   (`Release`). Leitor: lê `writeSeq` antes/depois, descarta se ímpar ou mudou (seqlock); usa o **último**
-   `frameId`, ignora os intermediários. Frame descartado incrementa `preview_tearing` (não derruba nada).
+4. **Attach e unlink.** O app cria; o sidecar abre e valida tamanho/magic/versão **antes** de mapear; o
+   **escritor (sidecar)** dá `unlink` no nome após o **primeiro frame publicado** (POSIX mantém o mapeamento
+   válido). Dono decidido na revisão F1.9 (MÉDIO-1): o `DV-37` permite que o sidecar crie o segmento, e nesse
+   caminho só ele sabe que o 1º frame existiu; o app que criou apenas mantém o handle. O leitor precisa anexar
+   antes do primeiro `publish` (o supervisor garante a ordem); attach tardio por nome é recusado por desenho. Não
+   há mensagem nova de protocolo: o sinal de attach é o primeiro frame com `frameId` válido, e o canal de
+   supervisão por `stdout` já existe (`ARQUITETURA §3.3`). Resultado: não fica segmento órfão em `/dev/shm`, mesmo
+   com crash (Windows: o named mapping morre com o último handle).
+5. **Publicação.** Escritor: `writeSeq` ímpar → barreira `Release` → escreve pixels/header → barreira `Release` →
+   `writeSeq` par (a barreira fica **antes** do marcador par; em aarch64 sem ela o leitor poderia ver o par antes
+   dos pixels). Leitor: lê `writeSeq` antes/depois com `fence(Acquire)` nas duas pontas, descarta se ímpar ou
+   mudou (seqlock); usa o **último** `frameId`, ignora os intermediários. Frame **perdido** (duas passadas
+   rasgadas) incrementa `preview_tearing`; passada rasgada recuperada incrementa `preview_torn_attempts` — os
+   dois são expostos no `stats` do leitor e nenhum derruba a sessão.
 6. **Teardown.** Fechar a view ou o sidecar encerra a escrita; o app fecha os handles; o supervisor (`ARQUITETURA
    §3.7`) garante que o sidecar não sobrevive à sessão. Sem `Drop` implícito: a limpeza é o unlink do passo 4.
 7. **Security.** Permissão `0600`/DACL só-dono; tamanho conferido contra o esperado (rejeita antes do `mmap`);
@@ -528,7 +535,7 @@ Não se redefine o cabeçalho: valem `magic "HSPV"`, `version`, `width`, `height
 | ID | Teste | Passa se |
 |---|---|---|
 | F1-S1 | preview 1080p, 10 min orbitando | `preview_tearing == 0`; nenhum frame servido com idade >2 frames; RSS/VRAM estáveis ±5 % (`BENCHMARK F1-P6`) |
-| F1-S2 | benchmark SHM × WS (mesma máquina, mesmo caso, 120 frames, 5 warm-ups) | SHM `p95` de entrega **≤ 0,75 ×** WS `p95`; CPU do canal **≤ 0,25 core**; MB/s registrado — senão a decisão reverte para C |
+| F1-S2 | benchmark SHM × WS (mesma máquina, mesmo caso, 120 frames, 5 warm-ups) | SHM `p95` de entrega **≤ 0,75 ×** WS `p95`; CPU do **mecanismo** ≤ 0,25 core e **pipeline total** ≤1,0 core; MB/s registrado — senão a decisão reverte para C |
 | F1-S3 | preview = `shm` | **0 byte** de pixel de prévia no WebSocket (`ws_preview_bytes == 0`), verificado por contador e por inspeção do fio |
 | F1-S4 | fechar a view e matar o sidecar com `SIGKILL` durante o preview | nenhum `hestia-render-preview-*` remanescente (Linux) / handle 0 (Windows); reabrir cria nome novo e funciona |
 | F1-S5 | apontar o sidecar para um segmento de tamanho errado e para um nome fora do padrão | rejeita **antes** do `mmap`, cai para WS, `stats.preview_fallback = "shm_invalid"`, sem panic |
@@ -546,7 +553,7 @@ registrar o motivo em `DESVIOS`.
 - 5 warm-ups descartados, 10 runs, 120 frames por run (`BENCHMARK §5.3`); mesmo preset e resolução; registro de
   ambiente de `BENCHMARK §5.5` (+ `transport: shm|ws`, `slots`, `stride`, `previewScale`).
 - Comparação A×C no **mesmo build** e na mesma máquina; nunca comparar SHM de uma máquina com WS de outra.
-- Custo de CPU: medir o processo do app **e** o sidecar; o canal não pode consumir mais de 0,25 core.
+- Custo de CPU: medir o processo do app **e** o sidecar; o **mecanismo** do canal ≤0,25 core e o **pipeline total** de prévia ≤1,0 core (`DV-68`, ratificado em 2026-11-21).
 - Saída em `tests/render/out/benchmark/<case>_preview_shm.json` e `_preview_ws.json` (`BENCHMARK §6`).
 
 ### 3.8 Custo e risco
@@ -590,7 +597,7 @@ com o preview. B é estudo de v2, não tarefa.
 > settings, jobs e logs continuam no WebSocket. Ring de 3 slots e cabeçalho do `ARQUITETURA §3.8`, com nome por
 > env (nunca `argv`), `0600`/DACL dono, `stride` múltiplo de 256, seqlock e *latest-wins*. Fallback WS anunciado no
 > `welcome` (`preview: "shm"|"ws"|"none"`), com gatilhos explícitos. A decisão **se mantém medida**: fica SHM se
-> p95 de entrega ≤0,75× o do WS e CPU ≤0,25 core; senão reverte para WS. Critério: `§3.6` (F1-S1…S8).
+> p95 de entrega ≤0,75× o do WS, CPU do **mecanismo** ≤0,25 core e **pipeline total** ≤1,0 core; senão reverte para WS. Critério: `§3.6` (F1-S1…S8).
 
 ### 4.2 O que a ratificação autoriza (e o que não autoriza)
 

@@ -15,6 +15,8 @@
   idênticos** (mtime mudou às 12:50; SHA-256 antes = depois, ver §1.1) — é o teste pedido em §1.2, não edição.
 - **Regra de julgamento:** o documento dono do assunto vence; onde card e `BENCHMARK`/`CONTRATO` divergem,
   o contrato vence. F1.18a é *fixture + esqueleto*; medição é F1.18b (não punida aqui, só cobrada na forma).
+- **Verificação final:** 2026-11-21, 13:05–13:12 — correções de A1/M1–M3/L1–L7 conferidas **no código e por
+  sonda**, com o veredito final no **§6**. O §5 é o veredito da revisão original (13:00).
 
 ## 1. Evidência
 
@@ -173,7 +175,7 @@ absorve a política. Pode ficar para F1.19, mas `§6` os lista como commitados.
 - JSON inline 371 KB << 64 MiB; malhas inline ≤ 441 vértices (limite sugerido 4096).
 - Sem luz artificial (`lights: []`), sem textura, sem asset do Enscape em nenhum artefato.
 
-## 5. Veredito
+## 5. Veredito da revisão original (13:00) — superado pelo §6
 
 | Bloqueante | Alto | Médio | Baixo |
 |---:|---:|---:|---:|
@@ -197,3 +199,109 @@ os campos de ambiente de `§5.5` (nulos e marcados como exemplo, como deve ser n
 **Observações de processo:** `docs/render/ROADMAP-V1.md:185` já registra “F1.18a concluída” antes deste parecer —
 com as ressalvas acima, a linha deveria dizer “concluída, aguardando revisão”. `check-render-contracts --strict`
 não cobre `reference/scenes/`/`shots.json`; a inclusão é F1.19 e não foi cobrada aqui.
+
+## 6. Verificação final — 2026-11-21 (13:05–13:12)
+
+Reconferência das correções pedidas no §5, **no código e por sonda** (não no relatório do autor). Nada foi
+editado no repositório além deste arquivo; sondas em `/tmp/opencode/f118a` (cópia isolada da árvore).
+
+### 6.1 Arquivos no snapshot final
+
+| Arquivo | md5 | mtime |
+|---|---|---|
+| `reference/scenes/REF-praca-v1.json` | `791dc4b08a0dbd2b85a3e40ceab525fa` | 13:06 |
+| `reference/scenes/REF-praca-heavy.json` | `0d77c81daee7d5a0eea12841206105d0` | 13:06 |
+| `reference/shots.json` (v2) | `9d35d84e463165d728a4b7c57cc8b169` | 13:04 |
+| `reference/generate-scenes.mjs` | `1fe1eec787a2a3cc554dee85483cc54a` | 13:01 |
+| `reference/scene-manifest.mjs` (novo) | `55ee9020bf634e59cd6b3a7c636a9c58` | 13:04 |
+| `benchmark/harness.mjs` | `ddc63853ea4bcfb83db6a7ffcd9a2e1e` | 13:04 |
+| `reference/CHANGELOG.md` | `76d6582ba5efeb838aa92e607823e8b8` | 13:04 |
+| `tests/render/README.md` + `reference/scenes/README.md` | `05f2c8be…` / `2827044b…` | 13:04 |
+
+### 6.2 Gates (todos reexecutados)
+
+| Verificação | Resultado |
+|---|---|
+| Gerador 2× → `sha256sum` das cenas | **bytes idênticos** entre as corridas **e iguais ao estado do repo** (`9ca06cce…` v1, `493f5dca…` heavy) |
+| Harness dry-run 2× (`--out` distintos) | **exit 0** nas duas; `diff` dos `harness-dry-run.json` → **idênticos** (`generatedAt: null`) |
+| `SOURCE_DATE_EPOCH=1700000000` 2× | relatórios **idênticos**; `generatedAt` = `2023-11-14T22:13:20.000Z` |
+| `harness.mjs --measure` | **exit 2** |
+| `check-render-contracts.mjs --strict` | **exit 0**, `RESULTADO: APROVADO` |
+| `sceneHash` conferido pelo Rust (crate descartável, `render-core`) | v1 `cc065965…f574f3`; heavy `2e13c289…bfaebc` — **iguais aos gravados e estáveis 2×** |
+| Porte JS × oráculo Rust da fixture | manifesto da fixture **byte-idêntico** ao `SCENE_MANIFEST_ORACLE`; SHA-256 `b9d827d5…f9f83d4` = `SCENE_HASH_ORACLE` |
+
+### 6.3 Item a item
+
+1. **A1 — fechado.** `scene-manifest.mjs:1-97` implementa o HSC1 (escape, `f32::to_bits()` em 8 hex, ordem
+   por bytes UTF-8, `canonicalMaterial`/`canonicalTerrain`); `generate-scenes.mjs:15,286,305` **calcula**
+   `sceneHashField(snapshot)` — nenhum literal `cc0659…`/`2e13c2…` em `.mjs`; `harness.mjs:187-195` recomputa e
+   **reprova 64 zeros** (`:193`) e divergência (`:195`). Valores idênticos ao `scene_hash()` do Rust e às
+   fixtures de `render-core/tests/hash.rs`. Sondas 17 (zero) e 18 (1 hex trocado) → exit 1.
+2. **M1 — fechado.** `harness.mjs:184-185` exige `reference.meshCount` e compara com as malhas inline
+   recalculadas. Sonda 04 (`6` vs `5`) → exit 1; sonda 27 (ausente) → exit 1.
+3. **M2 — fechado.** `harness.mjs:254-258` exige `caseId === <cena>@<sceneVersion>/<shot>`. Sonda 09 (`@9`) →
+   exit 1; sonda 14 (bloco com `sceneVersion` 2) → exit 1; sonda 20 (`file` inexistente) → exit 1.
+4. **M3 — fechado.** `harness.mjs:36-39` pina `MEDICAO_PIN {5,10}` e `S8-hero` 3840×2160; `:355` valida
+   `defaults.preset` no enum. Sondas 12 (S8→1080p), 13 (3+3), 19 (`cinema`) → exit 1.
+5. **Baixos — fechados, com uma exceção.**
+   - Pitch de S1: registrado em `shots.json:40` e `CHANGELOG.md:57-59` (distância autoritativa; 7,816° → dentro
+     de 0,5°).
+   - FOV/near/far: `generate-scenes.mjs:277-299` lê do shot (`fovY = fovYDeg·π/180`, sem hardcode);
+     `harness.mjs:232-246` compara pose, `fovY`, `near`/`far` do snapshot com o 1º shot (sondas 21, 28b, 29,
+     31 → exit 1; **`up` não é comparado**, ver R1).
+   - Câmera do snapshot × bounds: `harness.mjs:202-204` (sonda 11 com x=500 → exit 1).
+   - Cena sem shot: `harness.mjs:325-329` (sonda 10 → exit 1); isso também fecha o antigo L4 (toda cena precisa
+     de bloco, e o bloco é conferido contra `reference.scene`).
+   - `generatedAt`: `harness.mjs:372-380` só com `SOURCE_DATE_EPOCH` (§6.2).
+   - S6/S8 dentro do piso: y = −29,5 ∈ [−30, 30]; derivados batem (S6 yaw 0/pitch −14/30,403 m; S8 yaw 30/
+     pitch −12/34,825 m) e CHANGELOG §“v2” registra a mudança só de câmera (sem bump).
+   - READMEs: `tests/render/README.md` e `reference/scenes/README.md` existem e descrevem saídas 0/1/2 e bump.
+   - “20k–50k”: registrado como escolha da task em `CHANGELOG.md:43-45`.
+
+**Sondas de corrupção:** 32 execuções (31 classes) — JSON inválido; `triangleCount`/`entityCount`/`meshCount` mentindo (e
+ausente); vértice movido sem rehash; hash de malha adulterado; id duplicado; câmera de shot fora dos bounds;
+`caseId @9`; `sceneVersion` divergente; `file` inexistente; cena sem bloco; `snapshot.camera` fora dos bounds,
+pos==target e `fovY`/`near`/`far` divergentes do shot; S8→1080p; 3+3; `defaults.preset`/preset de shot fora do
+enum; seed não inteira; grupo com material inexistente; grupos não contíguos; índice fora de `[0,vc)`; normals
+com tamanho errado; `sceneHash` zerado/errado; S6 removido; cena sem `materials` → **todas exit 1**.
+
+### 6.4 Ressalvas residuais (novas, todas baixas)
+
+- **R1 (baixo) — `up` da câmera não é conferido.** `generate-scenes.mjs:295` lê `defaults.up`, mas
+  `harness.mjs:232-246` compara só pos/target/`fovY`/`near`/`far`. Sonda: `defaults.up = [0,1,0]` + cena
+  regerada → **exit 0** (o `axes.up: "z"` do snapshot fica contraditório com a câmera). Correção: comparar
+  `snapshot.camera.up` com `defaults.up` (e exigir `up` não paralelo à visada).
+- **R2 (baixo) — o pin do S8 é por nome; apagar o S8 não falha.** `REQUISITOS_SHOT` (`harness.mjs:37-39`) só
+  dispara se `S8-hero` existir; sonda removendo S8 → **exit 0** (a cena perde o 4K sem erro). O conjunto S1–S8
+  não é exigido em lugar nenhum. Correção: exigir o conjunto de shots por cena (ou marcar `required: true`).
+- **R3 (baixo) — o porte HSC1 não tem teste-oráculo no repo.** `scene-manifest.mjs` é importado **pelo gerador
+  e pelo harness** (`:15` e `harness.mjs:19`): um erro no porte muda os dois lados de forma consistente e o
+  dry-run continua verde. Os valores atuais foram provados **externamente** (fixture `b9d827…` e as duas cenas
+  contra o `render-core`, §6.2), mas falta o teste commitado (ex.: `sceneHashHex(fixture) === b9d827…`).
+- **R4 (baixo) — o relatório não publica `sceneHash` por cena.** `harness.mjs:314` registra
+  `scene`/`sceneVersion`/contagens, não o hash; a baseline da F1.18b vai precisar dele para provar identidade
+  de conteúdo.
+- **R5 (baixo) — cena sem `materials`/`entities` aborta com `TypeError`** (`harness.mjs:132`): exit 1 correto,
+  mas o diagnóstico é stack trace em vez de erro de validação. Vale um guard antes de montar os `Set`.
+
+Nenhuma delas reabre A1/M1–M3 nem bloqueia a F1.18b; são acabamento de teste e de relatório.
+
+### 6.5 Veredito final — F1.18a
+
+| Bloqueante | Alto | Médio | Baixo |
+|---:|---:|---:|---:|
+| **0** | **0** | **0** | **5** (R1–R5) |
+
+**APROVADO COM RESSALVAS (só baixas).**
+
+As correções pedidas estão no código, não no relatório: `sceneHash` real HSC1/SHA-256 calculado por
+`scene-manifest.mjs` e **idêntico ao oráculo Rust** (`cc0659…f574f3` / `2e13c2…bfaebc`), estável em duas
+corridas; `meshCount`, `caseId`×`sceneVersion`, S8-4K, 5+10, `defaults.preset`, pose/FOV/near/far do snapshot,
+bounds, cena sem shot e `generatedAt` reprodutível **todos reprovam por sonda**; gerador e harness continuam
+determinísticos (bytes e relatório idênticos 2×); `--measure` = 2, `--strict` = 0. Restam cinco baixos de
+cobertura (R1 up, R2 conjunto de shots, R3 teste-oráculo do porte, R4 `sceneHash` no relatório, R5 guard de
+estrutura), que podem fechar na F1.18b/F1.19 sem reabrir o aceite desta task.
+
+**Condições (não bloqueantes):** (1) conferir `up` e exigir o conjunto S1–S8 no harness; (2) commitar o teste
+do oráculo HSC1 (`b9d827…`) para o porte JS; (3) incluir `sceneHash` em `scenes[]` do relatório antes de gravar
+baselines.

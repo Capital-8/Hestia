@@ -1,0 +1,12 @@
+{
+  "$comment": "T-V1-010: payloads que nunca podem viajar no fio. Consumido por apps/web/src/render/session/job.test.ts.",
+  "forbiddenKeys": ["png", "jpeg", "jpg", "image", "frame", "pixels", "bitmap", "screenshot"],
+  "payloads": [
+    { "data": "data:image/png;base64,iVBORw0KGgo=" },
+    { "output": { "png": "AAAA" } },
+    { "nested": [{ "pixels": [0, 0, 0, 255] }] },
+    { "result": { "bitmap": "AAAA", "screenshot": "data:image/jpeg;base64,/9j/4AAQ" } },
+    { "frame": 12 },
+    { "jpeg": "AAAA", "image": "AAAA" }
+  ]
+}

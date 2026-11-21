@@ -26,7 +26,7 @@ não cópia parcial.
 | ID | Desvio | Enscape | Hestia | Motivo | Fase |
 |---|---|---|---|---|---|
 | `DV-10` | **Working space e escala HDR** | linear em `radiance/30,6` | **linear-sRGB, 1.0 = 1 cd/m²** | evitar calibração arbitrária; simplifica exposição | v1 |
-| `DV-11` | **GBuffer** | albedo sRGB em word0, decode `pow(2.2)` | `Rgba8Unorm` com albedo sRGB, decode **EOTF exata**, tint em linear | correta e uma vez; C09 | v1 |
+| `DV-11` | **GBuffer** | albedo sRGB em word0, decode `pow(2.2)` | `Rgba8UnormSrgb` com albedo sRGB 8-bit: encode na escrita e decode **EOTF do hardware** na leitura, tint em linear (corrigido na revisão da F1.10, M1) | correta e uma vez; C09; `SPEC-COLOR-MANAGEMENT §7.2` | v1 |
 | `DV-12` | **CSM** | 4 cascatas + mapa global | **4 cascatas**, sem mapa global na v1 | orçamento e simplicidade | v1 |
 | `DV-13` | **PCSS** | 4/8 taps por `QUALITY_MODE` | **4+4 a 8+8** por preset, 1024²–4096² | qualidade por preset; C06 | v1 |
 | `DV-14` | **Nuvens e céu** | passos por modo (80/120/220) | passos por preset (24–160) | orçamento interativo vs still | v1 |
@@ -39,6 +39,43 @@ não cópia parcial.
 | `DV-21` | **Texturas** | array/streaming proprietário | PNG/JPEG + cache por hash; KTX2 v2 | simplicidade e licença | v1 |
 | `DV-22` | **Denoise** | NRD | denoiser próprio (SVGF/à-trous) na v2 | não linkar NRD | v2/F6 |
 
+## 2.1 Placeholders declarados da F1 (F1.10)
+
+A F1 entrega o raster mínimo com os nós na **ordem canônica** e implementação reduzida. Cada linha
+abaixo é o que a F1.10 realmente faz; a coluna "fecha em" é a fase que substitui o placeholder. A
+fonte de produto é `PLANO-F1 §5.3`; nenhum nó foi removido ou reordenado (check 3).
+
+| ID | Nó/área | Implementação F1 | Fecha em | Dono | Evidência |
+|---|---|---|---|---|---|
+| `DV-50` | `shadows-csm` | **no-op**: não escreve `shadow.csm`, não há mapa de sombra projetada | F2 | RENDER | `render-service/src/frame_graph.rs` registra `PassStatus::NoOp`; `SCHEMAS §3.2` |
+| `DV-51` | `sky-atmosphere` | gradiente analítico + disco solar; **sem LUT, nuvem, transmittance/inscatter ou névoa física**; irradiância média 1×1 | F3 | RENDER | `render-raster/src/shaders/screen.wgsl` (`fs_sky`); `render-atmosphere/src/lib.rs` (stub) |
+| `DV-52` | `direct-lighting-materials` | **um** directional Lambert; sem GGX/Smith/Schlick, sem normal map, sem alpha blend | F2 | RENDER | `fs_direct`; `SPEC-MATERIAIS-PBR` |
+| `DV-53` | `ambient-ibl-ssao` | ambiente **hemisférico simples**: `0,35·(0,5+0,5·hemi)` (≈0,175–0,35 conforme a normal); sem IBL/GTAO/bent normal. Não é constante pura — o texto antigo dizia “0,35” (B6) | F2/F3 | RENDER | `fs_ambient`; `SPEC-GI-RT-SOMBRAS` |
+| `DV-54` | `dof`/`bloom-down`/`bloom-up`/`sharpen` | **no-op por alias de alvo**; nenhum passe de pós além do tonemap | F3/F4 | RENDER | `PASS_ORDER` mantém os 4 IDs; `PassStatus::NoOp` por frame |
+| `DV-55` | `hdr.direct`/`hdr.ambient`/`hdr.dof`/`hdr.bloom`/`hdr.sharp` | **aliasing declarado**: `direct` limpa, `ambient` soma aditivo na mesma alocação; `dof`/`sharpen` são alias, `bloom` não é alocado | F2/F3 | RENDER | `render-raster/src/gbuffer.rs` (doc do `FrameTargets`) |
+| `DV-56` | Upload de malha | geometria **assada em mundo** no upload (chave = hash + **assinatura do material efetivo** + transform; cor/gloss/opacidade/texturas invalidam — A1); um material por malha (primeiro grupo); escala não-uniforme não corrigida | F2 | RENDER | `render-raster/src/upload.rs` |
+| `DV-57` | `tonemap`/`encode` | ACES (Narkowicz) + exposição manual `1/(1,2·2^EV)` + saturação/vinheta; sem exposição automática/bloom/grade; `ldr.linear` é RGBA8 e o `encode` aplica OETF sRGB + dither de ½ LSB fora do frame time | F2/F4 | RENDER | `render-post/src/{tonemap.rs,lib.rs}`; `SPEC-POST-AA-LENTE §9.3` |
+| `DV-58` | `gbuffer-culling` | `double_sided` é aceito no contrato e **ignorado**: o pipeline culla sempre `Face::Back`, então material de face dupla visto por trás desaparece (M2) | F2 | RENDER | `render-raster/src/pipeline.rs` (`cull_mode`); `upload.rs` não lê o flag |
+| `DV-59` | `direct-lighting-materials` | `textures`/`texture_mapping` são aceitos e **ignorados** no shading; o material texturizado vira a cor chapada de `color` (M2). O upload de textura é F1.11 e a amostragem é F2 | F2 (amostragem) / F1.11 (upload) | RENDER | `Vertex` só leva `albedo`/`roughness`; `fs_direct` não amostra textura |
+| `DV-60` | `T-V1-046`/`F1-P1` | O número da F1.10 é o frame graph **offscreen** 1920×1080 + readback, não a view `render` em primeiro plano com canvas real (método de `T-V1-046/F1-P1`). `F1-P1`/`T-V1-046` seguem **abertos** até a medição da view | F1.14 | RENDER | `render-service/examples/frame_bench.rs`; `F1.10-RELATORIO §4` |
+| `DV-61` | `read_ldr` no wasm | readback **síncrono** (`map_async` + `poll(wait_indefinitely)` + `recv`) trava no backend WebGPU (poll é no-op); `cargo check` wasm passa, runtime não foi provado (A3/`T-V1-050` web) | F1.17 | RENDER | `render-service/src/frame_graph.rs::read_ldr` |
+| `DV-62` | `T-V1-049` | 72 MiB é **working set próprio estimado** (texturas+buffers do renderer), não pico de VRAM do driver; `T-V1-049` só fecha com `scripts/medir-gpu-memoria.mjs`/`perf.memoria.json` (M4) | F1.14 | RENDER | `GpuContext::working_set_mib`; `frame_bench` |
+| `DV-63` | Seqlock do canal de prévia | Barreiras `Release`/`Acquire` explícitas no escritor e no leitor (`begin_write_seq`/`end_write_seq` + `fence(Acquire)`) | Código corrigido por construção; **execução provada só em x86-64** (TSO). Aarch64 não foi executado nesta máquina, embora o crate não restrinja arquitetura | Validação em arm64 (CI/hardware) até F1.14 | RENDER | `preview/header.rs`; `preview/shm.rs`; revisão F1.9 MÉDIO-4 |
+| `DV-67` | cache de malha | **sem evicção**: cada `(mesh, assinatura de material, transform)` distinto fica residente até o processo terminar; trocar de cena no mesmo grafo cresce sem limite (M5). LRU com orçamento de `ARQUITETURA-RUST §8.1` é F2/F4 | F2/F4 | RENDER | `render-raster/src/upload.rs` (`MeshUploader::cache`) |
+| `DV-64` | evidência do gate | O PNG de F1.10 vive em `tests/render/out/` (ignorado pelo git); o artefato é **regenerável** e o comando/hash ficam no relatório (B10) | permanente (v1) | RENDER | `.gitignore:17`; `F1.10-RELATORIO §3` |
+| `DV-65` | still: amostragem | O still da F1 renderiza **1 raster por job** (sem laço de amostras, jitter ou acumulação). O `output.samples` do pedido é aceito, mas `done.stats.samples` reporta **1** (valor efetivo), não o eco de 32 (M1 da revisão F1.11) | F2/F4 (acumulação) | RENDER | `job/still.rs` (`samples: Some(1)`); `still_smoke.rs` |
+| `DV-66` | still: latência do cancel | `render.cancel` marca o token e faz `join` da thread do job na thread `control`; o frame em curso não é interrompido por tile/passe, então a resposta de `cancelled` pode passar de 500 ms num frame 4K/encode lento (M5 da revisão F1.11). O `.part` é removido antes do terminal | F2 (cancel por tile/passe) | RENDER | `job/mod.rs::ActiveJob::cancel`; `job/still.rs` (pontos seguros antes/depois do render) |
+| `DV-68` | **leitura de CPU do SHM** | Regra ratificada em **2026-11-21** com **dois orçamentos**: (a) **mecanismo do transporte ≤0,25 core** — medido 0,035, limite conservador 0,167; (b) **pipeline total de prévia ≤1,0 core** — medido 0,267, incluindo as cópias obrigatórias de 0,232 comuns a SHM e WS. SHM **mantido**; WS (1,154 core) fica como fallback. Zero-copy (superfície nativa/GPU interop) é o alvo de desempenho futuro, após o gate F1 | ratificada; revisar no gate F1 | ARQ/RENDER | `F1.9-CORRECOES-REVISAO.md`; `REVISAO-F1.9.md §“Verificação final”`; `tests/render/out/benchmark/preview_{shm,ws}.json` |
+| `DV-69` | **macOS no planejamento do SHM** | `plan` usa `cfg!(unix)` e anuncia SHM em macOS, mas `/dev/shm` não existe lá; o fallback real é `ws`. Windows já é resolvido por `plan_com(..., shm_suportado=false)`; macOS precisa da mesma checagem de plataforma | até F1.14 | RENDER | `preview/mod.rs::plan`; revisão F1.9 MÉDIO-2 |
+| `DV-70` | **precondição de attach do SHM** | O sidecar cria o segmento se o nome não existir (`DV-37`), mas a precondição “leitor anexa antes do 1º `publish`” não é imposta por ele; o criador/registro no app é F1.14. Sem isso, o anexo tardio é recusado por desenho | F1.14 | ARQ/APP | `preview/shm.rs`; `DV-37` |
+| `DV-71` | **ponte Tauri para criar/registrar o segmento SHM** | O app criaria `hestia-render-preview-<pid>-<nonce>` e o registro da fonte antes do spawn (`§3.5` #1, `DV-70`) | `render.rs` tem `registrar_fonte_previa`/`configurar_ambiente_previa` como `#[allow(dead_code)]` e **nenhum comando** no `invoke_handler`; o webview não consegue criar o segmento. A view anuncia `ws` (nunca `none` silencioso) via `render/integracao/planoPrevia.ts` | F1.14 (correção) | ARQ/APP | `desktop/src-tauri/src/render.rs`; `apps/web/src/render/integracao/planoPrevia.ts`; revisão F1.14 M2 |
+| `DV-72` | **cena sem malha na abertura fria** | O snapshot deveria levar sempre a geometria da cena viva (`extractElementMeshes`) | **Resolvido em 2026-11-21**: quando a vista 3D não está montada, `cenaHost` constrói uma `ModelScene` headless a partir do projeto (`editor.resolved` por nível) e extrai as malhas; a cena viva continua sendo preferida quando existe. A headless fica cacheada por identidade de projeto | — | APP/RENDER | `apps/web/src/render/integracao/cenaHost.ts` |
+| `DV-73` | **worker WASM/WebGPU do render no navegador** | A F1.17 deveria entregar quadros por `OffscreenCanvas`/`apresentarQuadro`; sem esse worker, a apresentação web (`canal: 'none'`) nunca produz o primeiro frame | Até a F1.17 existir, a integração recusa a sessão no perfil web **sem** worker com `worker_webgpu_ausente` (estado `error`), em vez de ficar 60 s em `preparing` e terminar em timeout com canvas escuro. No desktop nada muda | F1.17 | APP/RENDER | `apps/web/src/render/integracao/sessaoView.ts`; `present/web.ts`; revisão da integração M6 |
+
+> `T-V1-030` (imagem final) **não** é fechado aqui: é F4. Os IDs `T-V1-033/034/036` fecham na parte de
+> câmera/GPU desta card; a paridade de imagem continua F4.
+> `T-V1-046` e `T-V1-049` também **não** fecham nesta card (DV-60/DV-62).
+
 ## 3. Desvios de protocolo/forma
 
 | ID | Desvio | Antes (rascunho) | Agora | Motivo | Fase |
@@ -50,6 +87,7 @@ não cópia parcial.
 | `DV-34` | **`accepted` opcional** | mensagem própria | opcional; progresso implica aceite | compatibilidade | v1 |
 | `DV-35` | **Settings completo (replace)** | patch | replace na v1; patch v2 | evita merge ambíguo | v1 |
 | `DV-36` | **`layers` vazio na v1** | “contrato 1.2, UI desabilita” | backend **recusa** não vazio | C16 | v1 |
+| `DV-37` | **Criador do segmento de prévia** | app cria antes do spawn (`§3.5` #1) | sidecar **anexa** e, se o nome não existir, cria com `0600` validado | ponte até o criador Tauri entrar (F1.14); nome/nonce/permissão continuam os do contrato | v1 |
 
 ## 4. Desvios de governança
 
@@ -73,3 +111,5 @@ não cópia parcial.
 5. Citar o `Cxx`/decisão que o autoriza, quando houver.
 
 > Desvio não é licença para “quase implementar”: ou está aqui com dono/fase, ou é bug.
+| `DV-74` | Hash de cena no host | A cena viva do Hestia envia `sceneHash` com formato válido (`sha256` + 64 hex), mas o canonicalizador TS da cena ainda não existe; o valor não é conferido contra o conteúdo. O Rust valida apenas o formato (`render-core/src/validate.rs`). Implementar o hash canônico TS×Rust em F1.5/F2 | F2 | ARQ/RENDER | `apps/web/src/render/integracao/cenaHost.ts`; `packages/plugin-api/src/scene.ts` |
+| `DV-75` | **Malha do fio: `vertexCount`/`indexCount` e hash HSM1** | `SceneMesh` do contrato exige contagens e hash `blake3:<64hex>`; o export antigo mandava hash FNV (`"72939735:2376"`) e omitia as contagens | **Corrigido em 2026-11-21**: `packages/model/src/meshHash.ts` implementa o fluxo `HSM1` (paridade com `render-core/tests/hash.rs`) e `sceneExport` preenche `vertexCount`, `indexCount`, grupo com o material principal e hash real. Sem isso o Rust recusava todo snapshot com geometria (`invalid scene`) e a prévia ficava em `preparing` | — | RENDER | `packages/model/src/meshHash.ts`; `apps/web/src/plugins/sceneExport.ts`; `packages/plugin-api/src/scene.ts` |

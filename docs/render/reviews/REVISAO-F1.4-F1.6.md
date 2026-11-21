@@ -21,8 +21,8 @@
   arquivo.
 - **Regra de julgamento:** prevalece o documento dono do assunto (`PLANO-F1 §0`), nunca “o código que já existe”.
   Onde card e `PROTOCOLO` divergem, o `PROTOCOLO` vence.
-- **Re-revisão 2026-11-21:** ver **§9**. O veredito final (F1.4 **com ressalvas**, F1.6 **aprovado**) substitui o
-  veredito da 1ª revisão do §8.
+- **Re-revisão 2026-11-21:** ver **§9**. O veredito daquele snapshot (F1.4 com ressalvas, F1.6 aprovado) foi
+  substituído pela **Verificação final** do **§10**: F1.4 **aprovado** nos resíduos, com a ressalva de gate do §10.1.
 
 ## 1. Evidência
 
@@ -492,4 +492,57 @@ cobertos por testes de processo; as observações restantes são de robustez/ord
 `job_active`; (2) no erro terminal do buffer, pedir `scene.resync` e não descartar acked em silêncio; (3) teste WS
 com leitura curta antes dos chunks; (4) mover `conferir_arquivo` para antes do `read_to_string`. Reexecutar os
 gates se `session.rs`/`dispatch.rs` mudarem depois de 12:47.
+
+---
+
+## 10. Verificação final 2026-11-21
+
+**Escopo:** os cinco resíduos de F1.4 do §9, verificados **no código** no snapshot de 12:54–13:12. O F1.9
+(`preview/`) estava sendo escrito em paralelo (12:54–13:09) e é o único motivo de `fmt`/`clippy` vermelhos no
+fechamento; `cargo test` compila e passa. Não editei código; sem commit.
+
+| Arquivo | mtime | md5 |
+|---|---|---|
+| `render-service/src/scene_channel.rs` | 12:54:22 | `8cd66cee…aad49` |
+| `render-service/src/auth.rs` | 12:55:47 | `cb1d10eb…be60c` |
+| `render-service/src/state.rs` | 13:05:51 | `42c8f34a…07baa` |
+| `render-service/src/session.rs` | 13:05:36 | `567d140e…69074` |
+| `render-service/tests/snapshot_blob.rs` | 12:57:24 | `6d6ff6c7…16629` |
+| `render-service/tests/delta_order.rs` | 12:55:20 | `e57790be…36e58` |
+| `render-service/tests/sidecar.rs` | 13:04:05 | `0d21fcf5…4023e` |
+
+### 10.1 Gates (13:10–13:12)
+
+| Verificação | Resultado |
+|---|---|
+| `cargo fmt --all -- --check` | **exit 1**: F1.9 em `preview/{mod,shm,ws}.rs` e `examples/preview_spike.rs`, **mais um diff de formatação em `host.rs:14`** (F1.6, só quebra de import). `rustfmt --check` nos arquivos de F1.4 e nos demais de F1.6 (`state`, `scene_channel`, `auth`, `session`, `snapshot_blob`, `delta_order`, `resync`, `sidecar`) → **limpo** |
+| `cargo clippy --workspace --all-targets -- -D warnings` | **exit 101**: 2 × `clippy::needless_borrow` em `preview/shm.rs:650/657` (F1.9). Nenhum diagnóstico em F1.4/F1.6; `cargo test` compila |
+| `cargo test --workspace` | **exit 0**: **284 verdes, 0 falhas, 2 ignorados** (os dois gates de perf) |
+| `cargo test --release -p render-service -- --ignored --nocapture` | **exit 0**: **1 M triângulos pelo WS: 0,352 s**; in-process: **0,146 s** (≤ 3,0 s) |
+| `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0: 0 erros, 1 isento, 0 pendentes, 8 ok |
+
+> O gate **global** não está verde por causa do F1.9 em edição; não é regressão de F1.4. A assinatura da fase
+> continua condicionada a reexecutar `fmt`/`clippy` (e testes) quando `preview/` fechar. O que este parecer
+> aprova é o **F1.4** no snapshot acima, com os arquivos de F1.4 limpos e a suíte completa verde.
+
+### 10.2 Resíduos do §9
+
+| # | Item | Estado | Evidência no código/teste |
+|---|---|---|---|
+| 1 | `on_json` recusa snapshot no job antes de manifesto/`PendingScene` | **fechado** | `scene_channel.rs:152-157` checa `job_active && SceneSnapshot` **antes** do `match`/`attach_seq`/validação; o teste `snapshot_blob.rs:280` prova `pending_seq()==None`, chunk órfão = `BadRequest`, delta acked ainda no buffer e aplicado no terminal. O caso inline continua coberto em `snapshot_blob.rs:239` |
+| 2 | `finish_job` preserva posteriores e emite resync coerente; snapshot limpa a cadeia | **fechado** | `state.rs:312-359`: no erro, `break` e os itens restantes são **reempilhados** em `buffered`; se sobra delta acked, `resync = BaseRevisionMismatch` (e `error` como diagnóstico); teste `delta_order.rs:276` (2 deltas, 1 inválido, 1 preservado, resync). `commit_snapshot` limpa `buffered` (`state.rs:512-514`) e o mesmo teste prova `buffered_deltas()==0` após o snapshot novo |
+| 3 | Janela curta antes dos chunks prova ausência de ack precoce | **fechado** | helper `recv_json_during` (`sidecar.rs:219-241`) com timeout de 50 ms e janela de 400 ms; usado em `sidecar.rs:685-695` antes dos chunks; assere que nenhum `ack` de seq 2 nem `error` chega. Só depois envia os chunks e lê o ack |
+| 4 | Metadados antes da leitura; não-regular recusado | **fechado** | `auth.rs:164-175`: `symlink_metadata` + `conferir_arquivo` **antes** de `read_to_string`; `conferir_arquivo` (`:209-222`) recusa symlink, não-regular e `nlink>1`; testes `auth.rs:401` (symlink para diretório prova a ordem) e `:418` (diretório recusado sem leitura) |
+| 5 | Opcionais: evicção sob pressão; `close`+flush pré-auth | **fechado** | `snapshot_blob.rs:420` prova que o LRU não remove hash em uso mesmo acima de `cache_capacity`; `Peer::fechar` (`session.rs:103-107`) envia `Close` + `flush`, chamado no deadline pré-auth (`session.rs:201-207`); teste `sidecar.rs:786` verde |
+
+### 10.3 Veredito final de F1.4
+
+**F1.4: APROVADO** nos resíduos. Os cinco itens estão implementados no código e cobertos por teste; a suíte
+completa está **284/0** (2 ignorados de perf), o perf de 1 M triângulos está **0,352 s pelo WS** e **0,146 s
+in-process**, e o `--strict` está **APROVADO**. O `fmt`/`clippy` do workspace estão vermelhos por F1.9 (`preview/*`, `examples/preview_spike.rs`) e por **um diff de
+formatação em `host.rs:14`** (F1.6; só import); os arquivos de F1.4 estão limpos; a assinatura do gate da fase deve
+reexecutar os três quando `preview/` fechar, mas isso não reabre nenhum resíduo de F1.4.
+
+**F1.6:** permanece **aprovado** como no §9; nenhuma das mudanças desta verificação tocou `auth.rs`/`session.rs` de
+forma a reabrir A1/M1–M3 (o fechamento pré-auth agora é explícito com `close`+flush).
 

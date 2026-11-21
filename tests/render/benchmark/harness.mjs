@@ -3,9 +3,12 @@
 //   node tests/render/benchmark/harness.mjs --scene <nome>   # valida uma cena (descoberta no diretório, sem hardcode)
 //   node tests/render/benchmark/harness.mjs --out <dir>      # diretório de saída (padrão tests/render/out/benchmark/)
 //   node tests/render/benchmark/harness.mjs --measure        # ainda não implementado (F1.18b) → sai com código 2
-// Regras: budgets.json é a fonte única dos números (BENCHMARK §5.1/§5.4; nunca hardcode); o relatório
-// segue o registro de ambiente de BENCHMARK §5.5 (GPU/driver/versão/preset/resolução/warm-ups/runs/
-// mediana/p95). Em dry-run o relatório sai marcado como exemplo (`kind: "example"`, `dryRun: true`).
+// Regras: budgets.json é a fonte única dos números de orçamento (BENCHMARK §5.1/§5.4; nunca hardcode);
+// constantes de ESPECIFICAÇÃO ficam pinadas aqui, como TOL_* (5 warm-ups + 10 runs de §5.3, S8 4K de
+// D-STILL-QUALIDADE, enums de preset/seed). O relatório segue o registro de ambiente de BENCHMARK §5.5
+// (GPU/driver/versão/preset/resolução/warm-ups/runs/mediana/p95). Em dry-run o relatório sai marcado
+// como exemplo (`kind: "example"`, `dryRun: true`) e é reprodutível byte a byte (`generatedAt` só com
+// SOURCE_DATE_EPOCH; sem relógio de parede).
 // Saída: <out>/harness-dry-run.json (artefato de run, fora do git — BENCHMARK §6).
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
@@ -13,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blake3Hex } from '../../../packages/model/src/blake3.ts';
+import { sceneHashHex } from '../reference/scene-manifest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
@@ -25,8 +29,14 @@ const DEFAULT_OUT = path.join(ROOT, 'tests', 'render', 'out', 'benchmark');
 const TOL_GRAUS = 0.5;
 const TOL_METROS = 0.05;
 const TOL_DIST_M = 0.1;
+const TOL_POSE_M = 1e-6;
 const PRESETS = new Set(['draft', 'medium', 'high', 'ultra', 'capture']);
 const MAX_SEED = 4294967295;
+// Constantes de especificação (não são orçamento): BENCHMARK §5.3 e D-STILL-QUALIDADE.
+const MEDICAO_PIN = { warmup: 5, runs: 10 };
+const REQUISITOS_SHOT = {
+  'REF-praca-heavy/S8-hero': { width: 3840, height: 2160, motivo: 'S8 herói 4K (D-STILL-QUALIDADE)' },
+};
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -171,11 +181,26 @@ function validarCena(doc, arquivo) {
 
   if (ref?.triangleCount != null && ref.triangleCount !== tris) push(`reference.triangleCount ${ref.triangleCount} != recalculado ${tris}`);
   if (ref?.entityCount != null && ref.entityCount !== s.entities.length) push('reference.entityCount diverge');
+  if (ref?.meshCount == null) push('reference.meshCount ausente');
+  else if (ref.meshCount !== hashesInline.size) push(`reference.meshCount ${ref.meshCount} != malhas inline recalculadas ${hashesInline.size}`);
+
+  // sceneHash (HSC1/SHA-256, CONTRATO-CENA §5.3): recomputado pelo mesmo porte do render-core.
+  const declared = s.sceneHash;
+  let hashCalculado = null;
+  try { hashCalculado = sceneHashHex(s); } catch { hashCalculado = null; }
+  if (declared?.algo !== 'sha256') push(`snapshot.sceneHash.algo = ${declared?.algo}; esperado sha256`);
+  if (!/^[0-9a-f]{64}$/.test(declared?.value ?? '')) push('snapshot.sceneHash.value fora do formato (64 hex minúsculos)');
+  else if (declared.value === '0'.repeat(64)) push('snapshot.sceneHash zerado: não pina conteúdo (CONTRATO-CENA §5.3)');
+  else if (!hashCalculado) push('snapshot.sceneHash não conferível: snapshot estruturalmente inválido para o manifesto HSC1');
+  else if (declared.value !== hashCalculado) push(`snapshot.sceneHash ${declared.value.slice(0, 8)}… não bate com o manifesto HSC1 (${hashCalculado.slice(0, 8)}…)`);
+
   const cam = s.camera;
   if (!cam || cam.projection !== 'perspective' || !(cam.near > 0) || !(cam.near < cam.far) || !(cam.fovY > 0 && cam.fovY < Math.PI)) {
     push('snapshot.camera inválida (perspective, 0 < near < far, 0 < fovY < π)');
   } else if (cam.position.x === cam.target.x && cam.position.y === cam.target.y && cam.position.z === cam.target.z) {
     push('snapshot.camera: position == target');
+  } else if (ref?.cameraBounds && !dentroDe([cam.position.x, cam.position.y, cam.position.z], ref.cameraBounds)) {
+    push(`snapshot.camera.position (${cam.position.x}, ${cam.position.y}, ${cam.position.z}) fora de reference.cameraBounds`);
   }
   return { errs, warns, ref, tris, entities: s.entities.length, meshes: hashesInline.size };
 }
@@ -198,6 +223,27 @@ function validarShots(bloco, cenaDoc) {
   const push = (m) => errs.push(`[shots.json:${bloco.scene}] ${m}`);
   const bounds = cenaDoc?.reference?.cameraBounds;
   if (!bounds) { push('cena de referência sem reference.cameraBounds'); return { errs, linhas: [] }; }
+  if (!Array.isArray(bloco.shots) || !bloco.shots.length) { push('cena sem nenhum shot (BENCHMARK §6 exige cobertura de todas as cenas)'); return { errs, linhas: [] }; }
+
+  // O gerador deriva a câmera do snapshot do primeiro shot da cena: aqui a fonte dupla é conferida.
+  const camSnap = cenaDoc.snapshot?.camera;
+  const primeira = bloco.shots[0].camera;
+  const defs = shotsDoc?.defaults ?? {};
+  if (camSnap && primeira) {
+    const alvo = {
+      pos: primeira.pos, target: primeira.target,
+      fovY: ((primeira.fovYDeg ?? defs.fovYDeg) * Math.PI) / 180,
+      near: primeira.near ?? defs.near, far: primeira.far ?? defs.far,
+    };
+    const posSnap = [camSnap.position?.x, camSnap.position?.y, camSnap.position?.z];
+    const tgtSnap = [camSnap.target?.x, camSnap.target?.y, camSnap.target?.z];
+    if (posSnap.some((v, i) => !(Math.abs(v - alvo.pos[i]) <= TOL_POSE_M))) push(`snapshot.camera.position difere do primeiro shot ${bloco.shots[0].id}`);
+    if (tgtSnap.some((v, i) => !(Math.abs(v - alvo.target[i]) <= TOL_POSE_M))) push(`snapshot.camera.target difere do primeiro shot ${bloco.shots[0].id}`);
+    if (!(Math.abs(camSnap.fovY - alvo.fovY) <= TOL_POSE_M)) push(`snapshot.camera.fovY ${camSnap.fovY} != fovYDeg·π/180 (${alvo.fovY}) do primeiro shot`);
+    if (!(Math.abs(camSnap.near - alvo.near) <= TOL_POSE_M) || !(Math.abs(camSnap.far - alvo.far) <= TOL_POSE_M)) {
+      push(`snapshot.camera.near/far (${camSnap.near}/${camSnap.far}) diferem do primeiro shot (${alvo.near}/${alvo.far})`);
+    }
+  }
   const vistos = new Set(), caseVistos = new Set();
   const linhas = [];
   for (const sh of bloco.shots) {
@@ -205,6 +251,11 @@ function validarShots(bloco, cenaDoc) {
     vistos.add(sh.id);
     if (caseVistos.has(sh.caseId)) push(`caseId duplicado: ${sh.caseId}`);
     caseVistos.add(sh.caseId);
+    const casoEsperado = `${bloco.scene}@${bloco.sceneVersion}/${sh.id}`;
+    if (typeof sh.caseId !== 'string' || !sh.caseId) push(`${sh.id}: caseId ausente`);
+    else if (sh.caseId !== casoEsperado) {
+      push(`${sh.id}: caseId "${sh.caseId}" != "${casoEsperado}" (BENCHMARK Anexo A: <cena>@<sceneVersion>/<shot>)`);
+    }
     const cam = sh.camera, spec = sh.spec ?? {};
     const nums = [...(cam?.pos ?? []), ...(cam?.target ?? [])];
     if (nums.length !== 6 || nums.some((x) => !Number.isFinite(x))) { push(`${sh.id}: camera.pos/target com 3 números finitos cada`); continue; }
@@ -213,6 +264,10 @@ function validarShots(bloco, cenaDoc) {
     if (!(cam.near > 0) || !(cam.near < cam.far) || !(cam.fovYDeg > 0 && cam.fovYDeg < 180)) push(`${sh.id}: near/far/fovYDeg inválidos`);
     const res = sh.resolution ?? {};
     if (!(res.width >= 1) || !(res.height >= 1)) push(`${sh.id}: resolution inválida`);
+    const req = REQUISITOS_SHOT[`${bloco.scene}/${sh.id}`];
+    if (req && (res.width !== req.width || res.height !== req.height)) {
+      push(`${sh.id}: resolução ${res.width}×${res.height} != ${req.width}×${req.height} — ${req.motivo}`);
+    }
     if (!PRESETS.has(sh.preset)) push(`${sh.id}: preset "${sh.preset}" fora do enum (SCHEMAS §3)`);
     if (!Number.isInteger(sh.seed) || sh.seed < 0 || sh.seed > MAX_SEED) push(`${sh.id}: seed fora de [0, 2³²−1]`);
     const d = yawPitchDe(cam.pos, cam.target);
@@ -267,6 +322,11 @@ const shotLinhas = [];
 if (shotsDoc) {
   if (!Array.isArray(shotsDoc.scenes)) erros.push('shots.json: campo scenes[] ausente');
   else {
+    const cenasComShot = new Set(shotsDoc.scenes.map((b) => b.scene));
+    for (const arquivo of cenasArquivos) {
+      const nome = arquivo.replace(/\.json$/, '');
+      if (!cenasComShot.has(nome)) erros.push(`shots.json: cena "${nome}" de scenes/ não tem bloco de shots (cena sem shot)`);
+    }
     const idsTodos = new Set(), caseTodos = new Set();
     for (const bloco of shotsDoc.scenes) {
       if (FILTRO && bloco.scene !== FILTRO) continue; // em modo filtrado, valida só os shots da cena escolhida
@@ -288,10 +348,18 @@ if (shotsDoc) {
     }
   }
 }
-if (shotsDoc?.defaults?.measurement) {
-  const m = shotsDoc.defaults.measurement;
-  if (!(m.warmup >= 1) || !(m.runs >= 1)) erros.push('shots.json: measurement.warmup/runs devem ser ≥ 1');
-} else erros.push('shots.json: defaults.measurement ausente (warm-up/runs, BENCHMARK §5.3)');
+{
+  const def = shotsDoc?.defaults;
+  if (!def) erros.push('shots.json: defaults ausente (preset/seed/medição, BENCHMARK §3.2/§5.3)');
+  else {
+    if (!PRESETS.has(def.preset)) erros.push(`shots.json: defaults.preset "${def.preset}" fora do enum (SCHEMAS §3)`);
+    const m = def.measurement;
+    if (!m) erros.push('shots.json: defaults.measurement ausente (warm-up/runs, BENCHMARK §5.3)');
+    else if (m.warmup !== MEDICAO_PIN.warmup || m.runs !== MEDICAO_PIN.runs) {
+      erros.push(`shots.json: measurement ${m.warmup}+${m.runs} != ${MEDICAO_PIN.warmup}+${MEDICAO_PIN.runs} (pinado por BENCHMARK §5.3)`);
+    }
+  }
+}
 
 // ---------------------------------------------------------------- relatório (§5.5)
 
@@ -301,12 +369,15 @@ try { gitRev = execSync('git rev-parse --short HEAD', { cwd: ROOT, stdio: ['igno
 const prev = budgets?.preview?.['1080p'] ?? {};
 const passes = budgets?.passesMs1080p ?? {};
 const medida = shotsDoc?.defaults?.measurement ?? {};
+// Sem relógio de parede: `SOURCE_DATE_EPOCH` (segundos) ou omitido — dry-run reprodutível byte a byte.
+const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;
+const generatedAt = /^\d+$/.test(sourceDateEpoch ?? '') ? new Date(Number(sourceDateEpoch) * 1000).toISOString() : null;
 const relatorio = {
   kind: 'example',
   dryRun: true,
   measured: false,
-  note: 'Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b.',
-  generatedAt: new Date().toISOString(),
+  note: 'Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b. `generatedAt` é null para manter o dry-run reprodutível (defina SOURCE_DATE_EPOCH para datar).',
+  generatedAt,
   harness: { file: 'tests/render/benchmark/harness.mjs', mode: 'dry-run', scenesDir: 'tests/render/reference/scenes' },
   environment: {
     gpu: null,
@@ -354,7 +425,7 @@ const relatorio = {
   validation: { errors: erros, warnings: avisos },
   pendencias: [
     'Medição real: GPU/driver/versão do renderer, warm-ups/runs, mediana e p95 por shot (F1.18b).',
-    'sceneHash das duas cenas em zeros: canonicalMaterial (CONTRATO-CENA §5.3) sem formato fechado — calcular com render-core (F1.3) antes da F1.18b.',
+    '`sceneHash` real (HSC1/SHA-256) gravado nas duas cenas e já conferido no dry-run contra o manifesto recomputado; hashes HSM1/HSC1 batem com render-core (§1.3 do parecer).',
     'S4-sol-contra: azimuth solar exato por case (T-V1-016); 292° é aproximação do case base.',
     'Baselines por GPU em tests/render/benchmark/baselines/ (F1.18b).',
     'Estender tests/e2e/perf-browser.mjs e criar o script npm (F1.19; não faz parte da F1.18a).',

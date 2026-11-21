@@ -134,6 +134,69 @@ export function errorCaseFrames(): Record<string, string> {
     controlFrameSceneText: JSON.stringify({ t: 'ping', n: 1, note: '"scene.snapshot"'.repeat(80_000) }),
     sceneLargeFrame: JSON.stringify({ t: 'scene.snapshot', seq: 1, snapshot: {}, note: 'x'.repeat(1_200_000) }),
 
+    // R1 — `t` duplicado: o scanner vê o primeiro, o parse fica com o último (como o serde).
+    // O Rust reaplica o limite de controle com o tipo desserializado; o TS tem de fazer igual.
+    controlFrameDuplicateT: `{"t":"scene.snapshot","note":"${'x'.repeat(1_200_000)}","t":"ping","n":1}`,
+    controlFrameDuplicateTCancel: `{"t":"scene.snapshot","note":"${'x'.repeat(1_200_000)}","t":"render.cancel","seq":1,"jobId":"job_1"}`,
+
+    // R2 — tipos/enums opcionais do terminal `done` que o serde já recusa.
+    doneBadPreset: stillDoneFrame((v) => ((v.stats as Mutable).preset = 'invented')),
+    doneMimeNumber: stillDoneFrame((v) => (((v.outputs as Mutable[])[0]! as Mutable).mime = 5)),
+    doneFpsString: stillDoneFrame((v) => (((v.outputs as Mutable[])[0]! as Mutable).fps = 'x')),
+    doneColorSpaceNumber: stillDoneFrame((v) => (((v.outputs as Mutable[])[0]! as Mutable).colorSpace = 42)),
+    doneFramesString: stillDoneFrame((v) => (((v.outputs as Mutable[])[0]! as Mutable).frames = 'x')),
+
+    // R3 — `settingsHash` errado/zero no recebimento do Rust (não só formato).
+    stillWrongHash: stillRequestFrame((v) => (v.settingsHash = `blake3:${'a'.repeat(64)}`), { refreshHash: false }),
+    stillZeroHash: stillRequestFrame((v) => (v.settingsHash = `blake3:${'0'.repeat(64)}`), { refreshHash: false }),
+
+    // R6 — `null` em `Option<T>` é ausência no serde (o TS passa a aceitar no recebimento).
+    stillNullOptionals: stillRequestFrame((v) => {
+      v.cameraRev = null;
+      v.settingsRev = null;
+      v.settingsHash = null;
+    }, { refreshHash: false }),
+    helloNullOptionals: helloFrame((render) => {
+      render.texture = null;
+      render.shm = null;
+      render.web = null;
+      render.preview = 'none';
+    }),
+    // R6 (fechamento) — os demais `Option<T>` do serde: `done`, `progress`, `job.error`,
+    // `accepted`, `hello.render.gpu`, envelope, `bye`, `blobs` e `output.dir`.
+    doneNullOptionals: stillDoneFrame((v) => {
+      v.exposureEv = null;
+      const stats = v.stats as Mutable;
+      stats.wallMs = null;
+      stats.gpuMs = null;
+      stats.peakVramMb = null;
+      stats.samples = null;
+      stats.triangles = null;
+      stats.drawCalls = null;
+      stats.preset = null;
+      const output = (v.outputs as Mutable[])[0]!;
+      output.path = null;
+      output.handle = 'blob_1';
+    }),
+    donePathNullNoHandle: stillDoneFrame((v) => (((v.outputs as Mutable[])[0]! as Mutable).path = null)),
+    doneNullMs: stillDoneFrame((v) => ((v.stats as Mutable).ms = null)),
+    doneNullSeed: stillDoneFrame((v) => (v.seed = null)),
+    progressNullOptionals: JSON.stringify({
+      t: 'render.job.progress', jobId: 'job_1', phase: 'rendering',
+      unit: null, done: null, total: null, fraction: null, etaMs: null, samplesDone: null,
+      totalFrames: null, face: null, strip: null,
+    }),
+    progressFrameNull: JSON.stringify({ t: 'render.job.progress', jobId: 'job_1', phase: 'rendering', frame: null }),
+    jobErrorNullOptionals: JSON.stringify({
+      t: 'render.job.error', seq: 1, jobId: null, phase: null, code: 'io', message: 'x', retryable: true, detail: null,
+    }),
+    acceptedNullOptionals: JSON.stringify({ t: 'render.job.accepted', seq: 1, jobId: 'job_1', kind: 'still', sceneRevision: 1, estimatedMs: null }),
+    helloGpuNull: helloFrame((render) => (render.gpu = null)),
+    byeReasonNull: JSON.stringify({ t: 'bye', reason: null }),
+    envelopeNullOptionals: JSON.stringify({ t: 'render.cancel', seq: 1, id: null, re: null, jobId: 'job_1' }),
+    sceneBlobsNull: JSON.stringify({ t: 'scene.snapshot', seq: 1, snapshot: {}, blobs: null }),
+    stillDirNull: stillRequestFrame((v) => ((v.output as Mutable).dir = null)),
+
     // A1 — hello.render completo, como `HelloRender::validate`.
     helloProtocolNot12: helloFrame((render) => (render.protocol = '1.1')),
     helloContractMissing: helloFrame((render) => delete render.contract),

@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "source": "docs/render/BENCHMARK.md §1.2/§1.4/§5.3 (F0.6, S1–S5); S6–S8: decisão D-STILL-QUALIDADE (2026-11-21), escopo F1.18a",
+  "version": 2,
+  "source": "docs/render/BENCHMARK.md §1.2/§1.4/§5.3 (F0.6, S1–S5); S6–S8: decisão D-STILL-QUALIDADE (2026-11-21), escopo F1.18a. v2: S6/S8 com olho dentro do piso 60×60 e nota do pitch de S1 (revisão F1.18a)",
   "note": "Fonte única das câmeras/resolução/preset/seed dos shots do benchmark. Não é case.json (metadado por captura); o caseId segue <cena>@<sceneVersion>/<shot> (BENCHMARK §1.5).",
   "conventions": {
     "yawDeg": "azimute da direção de visada; 0° = +Y (norte), crescendo para +X (leste). A câmera fica a `distanceM` do alvo na direção oposta à visada.",
@@ -37,7 +37,7 @@
           "caseId": "REF-praca-v1@1/S1-frontal",
           "use": "caso principal de comparação (BENCHMARK §1.2)",
           "camera": { "pos": [0, -19.767721, 1.6], "target": [0, 5, 5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
-          "spec": { "source": "docs/render/BENCHMARK.md §1.2", "yawDeg": 0, "pitchDeg": 8, "distanceM": 25, "eyeHeightM": 1.6 },
+          "spec": { "source": "docs/render/BENCHMARK.md §1.2", "yawDeg": 0, "pitchDeg": 8, "distanceM": 25, "eyeHeightM": 1.6, "note": "distância 25 m é a grandeza autoritativa em S1; o pitch derivado é 7,816° (alvo (0,5,5), olho 1,6 m), desvio de 0,184° do nominal 8° e dentro da tolerância de 0,5°. Honrar 8° exigiria 24,43 m, fora da tolerância de 0,1 m da distância." },
           "resolution": { "width": 1920, "height": 1080 },
           "preset": "capture",
           "seed": 42
@@ -92,9 +92,9 @@
         {
           "id": "S6-ampla",
           "caseId": "REF-praca-heavy@1/S6-ampla",
-          "use": "vista ampla da grelha de colunas e arcos (cena pesada, D-STILL-QUALIDADE)",
-          "camera": { "pos": [0, -53.366265, 19.305704], "target": [0, 0, 6], "fovYDeg": 60, "near": 0.1, "far": 1000 },
-          "spec": { "source": "decisão D-STILL-QUALIDADE (F1.18a)", "yawDeg": 0, "pitchDeg": -14, "distanceM": 55 },
+          "use": "vista ampla da grelha de colunas e arcos (cena pesada, D-STILL-QUALIDADE); olho sobre o piso 60×60",
+          "camera": { "pos": [0, -29.5, 13.355176], "target": [0, 0, 6], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "decisão D-STILL-QUALIDADE (F1.18a); posição revista para o olho ficar dentro do piso 60×60 (y ∈ [−30, 30])", "yawDeg": 0, "pitchDeg": -14, "distanceM": 30.4 },
           "resolution": { "width": 1920, "height": 1080 },
           "preset": "capture",
           "seed": 42
@@ -112,9 +112,9 @@
         {
           "id": "S8-hero",
           "caseId": "REF-praca-heavy@1/S8-hero",
-          "use": "still herói em 4K (3840×2160) para o gate de still da F4 (D-STILL-QUALIDADE)",
-          "camera": { "pos": [-19.562952, -33.884027, 13.316468], "target": [0, 0, 5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
-          "spec": { "source": "decisão D-STILL-QUALIDADE (F1.18a)", "yawDeg": 30, "pitchDeg": -12, "distanceM": 40 },
+          "use": "still herói em 4K (3840×2160) para o gate de still da F4 (D-STILL-QUALIDADE); olho sobre o piso 60×60",
+          "camera": { "pos": [-17.031833, -29.5, 12.240456], "target": [0, 0, 5], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+          "spec": { "source": "decisão D-STILL-QUALIDADE (F1.18a); posição revista para o olho ficar dentro do piso 60×60 (y ∈ [−30, 30])", "yawDeg": 30, "pitchDeg": -12, "distanceM": 34.8 },
           "resolution": { "width": 3840, "height": 2160 },
           "preset": "capture",
           "seed": 42

@@ -15,16 +15,19 @@
 - **Regra de julgamento:** o documento dono do assunto vence (PLANO-F1 §0). Onde card e `PROTOCOLO` divergem, o
   `PROTOCOLO` vence.
 - **Re-revisão 2026-11-21 (12:49–12:57):** correções de B1/A1/M1/M2/M3 e dos baixos conferidas **no código e nos
-  testes** (não no relatório do autor). Gates finais: `fmt` 0, `clippy -D warnings` 0, `cargo test --workspace`
-  **247 verdes / 0 falhas / 2 ignorados**. Veredito final: **COM RESSALVAS** — §7 (o §6 fica como registro da
-  revisão original).
+  testes**. Naquele snapshot: `fmt` 0, `clippy -D warnings` 0, `cargo test --workspace` **247 verdes / 0 falhas /
+  2 ignorados**; veredito **com ressalvas** por A1-RR — §7.
+- **Verificação final 2026-11-21 (13:07–13:11):** resíduos de §7 (A1-RR, L6–L9) conferidos no código e no fio;
+  alvos de F1.7 verdes (8 + 13 + 7 + 17, 1 ignorado). Veredito final desta revisão: **APROVADO (F1.7)** — §8; o
+  §6/§7 ficam como histórico. Ressalva externa: `fmt`/`clippy`/`test --workspace` estão vermelhos por **F1.9**
+  (`preview/*`, `host.rs`, `examples/preview_spike.rs`) no instante da leitura; reexecutar antes do gate de fase.
 - **Concorrência:** outros cards editaram o workspace durante esta revisão. `state.rs` foi reescrito às 12:23–12:24
   (F1.4), `render-protocol` às 12:25–12:26 (F1.3) e `auth.rs`/`hello.rs` por volta das 12:27 (F1.6). Os arquivos de
   F1.7 mudaram **duas** vezes: `dispatch.rs`/`session.rs` à 12:13/12:16 (estado do snapshot A) e de novo à
   12:26:38/12:27:11 (id do `scene.resync`, avisos de cena e integração F1.4). As cinco funções de F1.7 foram
   relidas depois dessa segunda edição; os achados abaixo valem para o texto de 12:32. Onde a linha exata pode ter
-  deslocado, cito também o nome da função. A **re-revisão (§7)** usa o snapshot de 12:44–12:47, posterior às
-  correções.
+  deslocado, cito também o nome da função. A **re-revisão (§7)** usa o snapshot de 12:44–12:47 e a
+  **verificação final (§8)** o de 13:01–13:06, posteriores às correções (F1.7 mudou de novo às 13:05:36–13:05:54).
 
 ## 1. Evidência
 
@@ -347,7 +350,7 @@ São três asserções de fio que fecham o item.
 |---:|---:|---:|---:|
 | **0** | **1** (A1-RR) | **0** | **4** (L6–L9) |
 
-**COM RESSALVAS.**
+**COM RESSALVAS (superado por §8).**
 
 As cinco correções pedidas estão no código, não apenas no relatório: B1 tem `rebase` no `begin_connection` e duas
 provas (in-process e fio com janela de 700 ms); M1 liga `begin_job`/`finish_job` ao laço e o teste de fio exercita
@@ -366,3 +369,73 @@ acabamento.
 ativo) e testar pelo fio; (2) `re` no `job.accepted`; (3) host envia `overrides.state`/`set` no connect (ou remover
 `snapshot.overrides` do contrato); (4) três asserções para L3/L4; (5) reexecutar §7.1 quando F1.4/F1.6
 assentarem, para o workspace voltar a 247/0/2.
+
+## 8. Verificação final 2026-11-21
+
+### 8.1 Snapshot e gates
+
+| Arquivo | mtime | md5 |
+|---|---|---|
+| `render-service/src/dispatch.rs` | 13:05:54 | `39578958bfea7bda42d35ea96b129f8e` |
+| `render-service/src/session.rs` | 13:05:36 | `567d140ea23d5aab560de8b6d7469074` |
+| `render-service/src/settings.rs` | 12:41:00 | `48fb31e324d08f14ea1dc87ad33a8eed` |
+| `render-service/src/overrides.rs` | 13:05:36 | `f4b99414305ec7f53fc34b9c6ddec885` |
+| `render-service/src/heartbeat.rs` | 11:58:27 | `7eba7d4b03ea23c90d5c3fc9a6df9ab7` |
+| `render-service/src/state.rs` | 13:05:51 | `42c8f34a0a7ac92a75cfc137f3d07baa` |
+| `render-service/tests/camera_rate.rs` | 13:01:15 | `8e1a729f9cf29a2d391edd1c6bf090e4` |
+| `render-service/tests/settings_invalid.rs` | 13:06:02 | `605ae686b8699d009a1c8d4e969ff0a1` |
+| `render-service/tests/heartbeat.rs` | 12:43:38 | `b508d9b4309006ba62f7ea88e697679d` |
+| `render-service/tests/sidecar.rs` | 13:04:05 | `0d21fcf59c0ba52708d4420d3c04023e` |
+
+| Verificação | Resultado |
+|---|---|
+| `cargo test --test camera_rate --test settings_invalid --test heartbeat --test sidecar` | **exit 0** (13:09): 8 + 13 + 7 + 17 verdes; 1 ignorado (`T-V1-047`) no `sidecar` |
+| `cargo fmt --all -- --check` | **exit 1** (13:08 e 13:11) — só `preview/{mod,shm,ws}.rs`, `host.rs` e `examples/preview_spike.rs` (F1.9, em edição) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | **exit 101** (13:08 e 13:11) — só `preview/shm.rs` (`len` morto, `&bytes`) e `examples/preview_spike.rs:124` (`0x5hm_u64`), F1.9 |
+| `cargo test --workspace --offline` | **exit 101** (13:08 e 13:11) — não compila pelo `E0716`/example de `preview` (F1.9) |
+
+Os três comandos de workspace estavam vermelhos **apenas** por F1.9 no instante da leitura; nenhum arquivo de F1.7
+aparece em `fmt`/`clippy` e os quatro alvos do card passam. O gate de fase exige a reexecução desses três comandos
+depois que F1.9 assentar (mesma ressalva que F1.4/F1.6 impuseram em §1.2/§7.1).
+
+### 8.2 Item a item — resíduos de §7
+
+| Item | Código | Teste | Situação |
+|---|---|---|---|
+| **A1-RR** — job não sobrevive à queda | `run_connection` chama `abort_job` em `End::Closed` (`session.rs:123-129`); `begin_connection(scene, now)` chama `abort_job` como cinto de segurança (`dispatch.rs:549-555`, `560-562`); `abort_job` = `finish_job` (aplica o buffer acked) | `sidecar.rs:1063-1143` (`job_ativo_nao_sobrevive_a_queda_do_socket`): job aceito → socket cai sem `cancel` → reconecta → log `job encerrado por queda da conexão` → **novo still `accepted`**, sem `busy` | **corrigido em produção e no fio**. O teste não lê `job_active` (não há API de fio para isso), mas prova o efeito: sem o abort, o still novo receberia `busy` / o snapshot do resume seria recusado |
+| **L6** — `job.accepted` com `re`/`id` | `session.rs:629-637`: `id = jobId`, `re = request.id` (ausente, nunca `null`, quando o pedido não tem `id`) | `sidecar.rs:987` (M1) e `1128` (A1-RR) conferem `re` | **corrigido e testado** |
+| **L7** — `snapshot.overrides` adotado sem sobrescrever o host | `state.rs:528` guarda o mapa do snapshot; `take_snapshot_overrides` (`state.rs:216-218`) consome uma vez; `Dispatch::adopt_snapshot_overrides` (`dispatch.rs:689-696`) semeia o store; `OverrideStore::adopt` (`overrides.rs:100-114`) **pula chave existente** (host vence) e respeita o teto de 4096 | `settings_invalid.rs:344-399` (`snapshot_semeia_overrides_sem_sobrescrever_o_host`): 2 entram, host sobrescreve `m_host`, snapshot 2 só adiciona `m_novo`, `m_host` continua `#abcdef`, mapa consumido não readota | **corrigido e testado**; o campo deixou de ser payload morto sem criar segunda verdade |
+| **L3/L4** — `re`/`ack`/precedência | `job_error_json` sem `re` quando não há `id` (`session.rs:1000-1016`); `requires_ack` sem `camera.mode`/`event.connection` (`dispatch.rs:459-475`); `seq` consumido sem ack (`session.rs:705-716`); `re` em `overrides.state` (`session.rs:748-755`) | `settings_invalid.rs:231-298` (precedência busy → cena → câmera → settingsRev → hash) e `sidecar.rs:1149-1204` (erro sem `id` sem `re`; `camera.mode`/`event.connection` sem ack; `overrides.state` com `re` e ack) | **corrigido e testado** (unidade + fio) |
+| **L8** — erro terminal com `resync` no `detail` | `job_terminal_error` (`session.rs:964-986`) mapeia `InvalidScene`/`Limit`/`NoSnapshot`/`BaseRevisionMismatch`/`MissingBlob`/`CacheLost` para código de §3.13 e põe `detail.resync`; o `cancel` usa isso no lugar de `cancelled` (`session.rs:556-570`) | `sidecar.rs:1209-1278` (`terminal_com_delta_invalido_propaga_erro_no_fio`): delta inválido no terminal ⇒ `scene.resync{base_revision_mismatch}` + `render.job.error{stale_scene, detail.resync}`, nunca `cancelled` | **corrigido e testado** |
+| **A1 (pacer)** — segue `DV-F17-01` | `try_send` em `settings.rs:160-175`; **nenhum caller de produção** (grep por `try_send` só acha a definição e os testes) | teste unitário `settings.rs:267-289` | **mantido como regra + desvio** (`docs/RENDER-DESVIOS-F1.7.md:9`, dono F1.8); nenhum remetente inventado |
+
+### 8.3 Observações residuais (não bloqueantes)
+
+- **`scene_limit` fora de §3.13.** O braço `ApplyError::Limit` de `job_terminal_error` emite
+  `{"code":"scene_limit"}`, que não está na tabela de `PROTOCOLO §3.13` (os demais — `invalid_scene`,
+  `stale_scene`, `asset_missing`, `internal` — estão). O caminho exige um delta bufferizado que estoure limite no
+  terminal e não tem teste. Correção: usar `invalid_scene`/`internal`, ou registrar `scene_limit` no §3.13.
+- **Terminal na queda não tem peer para `resync`.** É o comportamento documentado em `DV-F17-02`: o buffer é
+  aplicado e, se falhar, o próximo delta do host recebe `base_revision_mismatch`. Aceitável na F1.7; a F1.11 pode
+  mandar o resync no reconnect.
+- **Gate de workspace.** Reexecutar `fmt`/`clippy`/`test --workspace` quando F1.9 terminar; hoje o vermelho é
+  integralmente de `preview/*`, `host.rs` e `examples/preview_spike.rs` (F1.9).
+- **A1 (pacer)** continua dívida declarada de F1.8, não defeito de F1.7.
+
+### 8.4 Veredito final de F1.7
+
+| Bloqueante | Alto | Médio | Baixo | Desvio declarado |
+|---:|---:|---:|---:|---|
+| **0** | **0** | **0** | **1** (`scene_limit`) | **1** (`DV-F17-01`, F1.8) |
+
+**APROVADO (F1.7).**
+
+Todos os resíduos apontados em §7 foram fechados no código, não apenas no teste: A1-RR aborta o job na queda e na
+reconexão, com prova de fio; `job.accepted` carrega `id`/`re`; `snapshot.overrides` é adotado sem sobrescrever o
+host e sem readoção; L3/L4 têm prova de unidade e de fio; e o terminal com buffer inválido propaga `stale_scene`
+com `resync` no `detail` em vez de `cancelled`. O pacer de settings segue como `DV-F17-01` para F1.8, sem remetente
+inventado. Os quatro alvos do card estão verdes (8/13/7/17 + 1 ignorado).
+
+A única ressalva é externa ao card: no instante desta leitura, `fmt`/`clippy`/`test --workspace` estão vermelhos por
+`preview/shm.rs`/`host.rs` de **F1.9**, em edição; nenhum arquivo de F1.7 aparece nas falhas. A assinatura do gate
+de fase deve reexecutar os três comandos quando F1.9 assentar. O resíduo `scene_limit` é baixo e não muda o aceite.

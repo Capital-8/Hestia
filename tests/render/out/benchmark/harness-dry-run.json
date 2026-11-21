@@ -2,8 +2,8 @@
   "kind": "example",
   "dryRun": true,
   "measured": false,
-  "note": "Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b.",
-  "generatedAt": "2026-11-21T15:17:41.003Z",
+  "note": "Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b. `generatedAt` é null para manter o dry-run reprodutível (defina SOURCE_DATE_EPOCH para datar).",
+  "generatedAt": null,
   "harness": {
     "file": "tests/render/benchmark/harness.mjs",
     "mode": "dry-run",
@@ -264,8 +264,8 @@
       "camera": {
         "pos": [
           0,
-          -53.366265,
-          19.305704
+          -29.5,
+          13.355176
         ],
         "target": [
           0,
@@ -276,8 +276,8 @@
       "derived": {
         "yawDeg": 0,
         "pitchDeg": -14,
-        "distanceM": 55,
-        "eyeHeightM": 19.306
+        "distanceM": 30.403,
+        "eyeHeightM": 13.355
       },
       "cameraInBounds": true
     },
@@ -317,9 +317,9 @@
       "seed": 42,
       "camera": {
         "pos": [
-          -19.562952,
-          -33.884027,
-          13.316468
+          -17.031833,
+          -29.5,
+          12.240456
         ],
         "target": [
           0,
@@ -330,8 +330,8 @@
       "derived": {
         "yawDeg": 30,
         "pitchDeg": -12,
-        "distanceM": 40,
-        "eyeHeightM": 13.316
+        "distanceM": 34.825,
+        "eyeHeightM": 12.24
       },
       "cameraInBounds": true
     }
@@ -350,7 +350,7 @@
   },
   "pendencias": [
     "Medição real: GPU/driver/versão do renderer, warm-ups/runs, mediana e p95 por shot (F1.18b).",
-    "sceneHash das duas cenas em zeros: canonicalMaterial (CONTRATO-CENA §5.3) sem formato fechado — calcular com render-core (F1.3) antes da F1.18b.",
+    "`sceneHash` real (HSC1/SHA-256) gravado nas duas cenas e já conferido no dry-run contra o manifesto recomputado; hashes HSM1/HSC1 batem com render-core (§1.3 do parecer).",
     "S4-sol-contra: azimuth solar exato por case (T-V1-016); 292° é aproximação do case base.",
     "Baselines por GPU em tests/render/benchmark/baselines/ (F1.18b).",
     "Estender tests/e2e/perf-browser.mjs e criar o script npm (F1.19; não faz parte da F1.18a)."

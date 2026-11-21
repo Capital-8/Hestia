@@ -307,9 +307,14 @@ sidecar (render) → shm ring (3 slots) → comando Tauri `render_preview_frame`
   perdida. Frame descartado incrementa `preview_tearing` em `stats` e não derruba a sessão.
 - O comando Tauri devolve `tauri::ipc::Response` com bytes crus (sem base64/JSON). A UI compara `frameId` e só
   reenvia ao canvas quando mudou.
-- **Unlink:** o app dá `unlink` no nome após o **primeiro frame publicado** (POSIX mantém o mapeamento válido).
-  Resultado: não fica segmento órfão em `/dev/shm`, mesmo com crash; no Windows o named mapping morre com o último
-  handle. Sem mensagem nova de protocolo: o sinal de attach é o primeiro frame com `frameId` válido.
+- **Unlink:** o **escritor (sidecar)** dá `unlink` no nome após o **primeiro frame publicado** (POSIX mantém o
+  mapeamento válido). A decisão de dono é a da revisão F1.9 (MÉDIO-1): com a ponte `DV-37`, o sidecar pode ser o
+  criador, e é ele que sabe que o 1º frame existiu; o app que criou apenas mantém o handle. O leitor tem de
+  anexar **antes** do primeiro `publish` (o supervisor garante a ordem). Resultado: não fica segmento órfão em
+  `/dev/shm`, mesmo com crash; no Windows o named mapping morre com o último handle. Sem mensagem nova de
+  protocolo: o sinal de attach é o primeiro frame com `frameId` válido.
+- **Cabeçalho:** 256 B por slot (`HEADER_BYTES`), não ~40 B: o slot e o `stride` ficam múltiplos de 256 e os
+  bytes restantes são reserva até a v2; os offsets dos campos são o contrato com `channel.ts`.
 - Fallback: se o shm não estiver disponível (ex.: navegador comum + sidecar externo), a prévia usa quadros
   binários no WebSocket (PROTOCOLO §1.4; formato em `§6.5`). O caminho é escolhido no `welcome`
   (`preview: "shm"|"ws"|"none"`).
@@ -326,8 +331,8 @@ sidecar (render) → shm ring (3 slots) → comando Tauri `render_preview_frame`
 
 **Regra de manter ou reverter (medida, não dogmática) [P]:** o spike do início da F1 compara A (shm) × C (WebSocket
 binário) na mesma máquina, 1080p, 120 frames, 5 warm-ups descartados. **Mantém-se o shm** se o `p95` de entrega
-(`readback → presente no canvas`) for **≤ 0,75 × o p95 do WS** (≥ 25 % melhor) **e** o custo de CPU do canal for
-**≤ 0,25 core**. **Reverte-se para C** se qualquer um falhar, ou se aparecer defeito bloqueante de classe "frame
+(`readback → presente no canvas`) for **≤ 0,75 × o p95 do WS** (≥ 25 % melhor) **e** o custo de CPU do **mecanismo**
+for **≤ 0,25 core** (com **pipeline total ≤1,0 core**; `DV-68`, ratificado em 2026-11-21). **Reverte-se para C** se qualquer um falhar, ou se aparecer defeito bloqueante de classe "frame
 rasgado", "segmento órfão" ou "permissão negada" sem correção simples — reverter é barato, porque o `welcome` já
 anuncia `preview: "ws"` e a UI não muda. Critério medido: F1-S2 (`DECISOES-TECNICAS-F1 §3.6`).
 
@@ -615,7 +620,7 @@ job, progresso, cancelamento, métricas e logs do backend.
 canvas. O shm carrega **só** frames de prévia — câmera, settings, `scene.snapshot/delta`, jobs e logs nunca passam
 por ele (`§3.8`). O fallback WS para prévia existe para navegador comum e para testes, mas não é o caminho de
 produção. O F1 mede o custo real do readback+IPC (A×C, mesma máquina): mantém-se o shm com `p95` de entrega
-≤ 0,75 × o do WS **e** CPU do canal ≤ 0,25 core; senão reverte-se para WS binário (`§3.8`, F1-S2).
+≤ 0,75 × o do WS **e** CPU do **mecanismo** ≤ 0,25 core (**pipeline total ≤1,0 core**); senão reverte-se para WS binário (`§3.8`, F1-S2).
 
 ### 6.5 Formato de frame
 

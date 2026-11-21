@@ -1,0 +1,29 @@
+{
+  "$comment": "T-V1-008: pins do pedido de still (cena/câmera/settings/output). Consumido por apps/web/src/render/session/store.test.ts.",
+  "sceneRevision": 3,
+  "cameraRev": 1,
+  "settingsRev": 1,
+  "settingsHash": "blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7",
+  "camera": {
+    "projection": "perspective",
+    "position": { "x": 12, "y": -18, "z": 10 },
+    "target": { "x": 0, "y": 0, "z": 0 },
+    "up": { "x": 0, "y": 0, "z": 1 },
+    "fovY": 0.8726646259971648,
+    "orthoHeight": 0,
+    "near": 0.1,
+    "far": 1000
+  },
+  "output": {
+    "dir": "/tmp/render",
+    "basename": "teste",
+    "width": 1920,
+    "height": 1080,
+    "formats": ["png"],
+    "samples": 32,
+    "alpha": false,
+    "layers": [],
+    "layerFormat": "exr",
+    "objectIdMap": false
+  }
+}

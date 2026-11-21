@@ -18,7 +18,7 @@
       "Grelha de 35 colunas instanciadas (mesh.shared), 30 arcos em meia-circunferência e 28 vergas retas; piso 20×20; duas fachadas de vidro; esferas, treliça, escadas, grades e bancos em metal.",
       "Vidro: alphaMode blend, opacity 0,35, doubleSided (CONTRATO-CENA §3.4). Metal: metalness 1,0. Luzes permanecem [] na v1 (§3.6).",
       "Albedos lineares → sRGB exato (CONTRATO-CENA §2.4): piso 0,25 → #898989; pedra 0,5 → #BCBCBC; parede 0,4 → #AAAAAA.",
-      "sceneHash com zeros pelo mesmo motivo de REF-praca-v1 (canonicalMaterial sem formato fechado); hashes de malha BLAKE3 reais (HSM1)."
+      "sceneHash real: SHA-256 do manifesto HSC1 (render-core como oráculo), como em REF-praca-v1; hashes de malha BLAKE3 reais (HSM1)."
     ]
   },
   "snapshot": {
@@ -38,7 +38,7 @@
     },
     "sceneHash": {
       "algo": "sha256",
-      "value": "0000000000000000000000000000000000000000000000000000000000000000"
+      "value": "2e13c289b693d1d88271f984ddd47556b9f4370fc3606a2ce3b9e3305bbfaebc"
     },
     "entities": [
       {
@@ -2564,8 +2564,8 @@
       "projection": "perspective",
       "position": {
         "x": 0,
-        "y": -53.366265,
-        "z": 19.305704
+        "y": -29.5,
+        "z": 13.355176
       },
       "target": {
         "x": 0,
@@ -2577,7 +2577,7 @@
         "y": 0,
         "z": 1
       },
-      "fovY": 1.0471976,
+      "fovY": 1.0471975511965976,
       "orthoHeight": 0,
       "near": 0.1,
       "far": 1000

@@ -417,10 +417,14 @@ portão; imagem sem número também não.
 ### 5.5 Registro de ambiente (obrigatório em todo relatório de perf)
 
 ```json
-{ "gpu": "", "driver": "", "os": "", "rustc": "", "gitRev": "",
+{ "gpu": "", "driver": "", "os": "", "kernel": "", "cpu": "", "rustc": "", "gitRev": "",
   "preset": "", "resolution": "", "runs": 10, "warmup": 5,
-  "medianFps": 0, "p95FrameMs": 0, "vramPeakMb": 0, "notes": "" }
+  "medianFps": 0, "p95FrameMs": 0, "vramPeakMb": 0, "slots": 3, "stride": 0,
+  "previewScale": 1.0, "notes": "" }
 ```
+
+`slots`/`stride` só se aplicam ao canal `shm` (3 e `ceil(w×4/256)×256`); `previewScale` é a escala do
+canvas (`0.5…1.0`) e `vramPeakMb` é `0`/`n/a` quando a sonda não tem GPU (frames sintéticos).
 
 ---
 

@@ -3,14 +3,16 @@
 // Gera scenes/REF-praca-v1.json (BENCHMARK §1.1) e scenes/REF-praca-heavy.json (cena pesada,
 // 20k–50k triângulos) — geometria 100% procedural, sem textura/asset externo e nada do Enscape.
 // Hash de malha: BLAKE3 real sobre a codificação canônica HSM1 (CONTRATO-CENA §5.1), com o
-// mesmo blake3.ts usado pelo modelo TS (packages/model). `sceneHash` fica com zeros: o formato
-// byte a byte de `canonicalMaterial` (CONTRATO-CENA §5.3) ainda não está fechado — calcular com
-// render-core antes da F1.18b (registrado no CHANGELOG e nos `reference.notes`).
-// A câmera inicial de cada snapshot vem do primeiro shot de scenes em shots.json (fonte única).
+// mesmo blake3.ts usado pelo modelo TS (packages/model). `sceneHash`: SHA-256 do manifesto HSC1
+// (CONTRATO-CENA §5.3), calculado por scene-manifest.mjs — porte do `scene_hash` do render-core,
+// conferido contra o crate (oráculo) e contra o vetor de `render-core/tests/hash.rs`.
+// A câmera inicial de cada snapshot vem do primeiro shot da cena em shots.json (fonte única):
+// pos/target/up e fovY/near/far são lidos de `camera` (fovY = fovYDeg·π/180), sem hardcode.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blake3Hex } from '../../../packages/model/src/blake3.ts';
+import { sceneHashField } from './scene-manifest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCENES_DIR = path.join(HERE, 'scenes');
@@ -269,8 +271,38 @@ class Cena {
     return t;
   }
 
-  doc(camera) {
+  doc(shot) {
     const { scene, sceneVersion, source, projectId, projectName, cameraBounds, notes } = this.meta;
+    const cam = shot.camera;
+    const defaults = SHOTS.defaults;
+    const fovYDeg = cam.fovYDeg ?? defaults.fovYDeg;
+    const snapshot = {
+      contract: 'render-scene/1.2',
+      projectId,
+      projectName,
+      revision: 1,
+      units: { length: 'm', angle: 'rad' },
+      axes: { up: 'z', handedness: 'right', east: 'x', north: 'y' },
+      sceneHash: { algo: 'sha256', value: '' }, // preenchido abaixo (HSC1 não inclui sceneHash)
+      entities: this.entities,
+      materials: this.materials,
+      textures: [],
+      lights: [],
+      camera: {
+        projection: 'perspective',
+        position: { x: cam.pos[0], y: cam.pos[1], z: cam.pos[2] },
+        target: { x: cam.target[0], y: cam.target[1], z: cam.target[2] },
+        up: { x: defaults.up[0], y: defaults.up[1], z: defaults.up[2] },
+        fovY: (fovYDeg * Math.PI) / 180,
+        orthoHeight: 0,
+        near: cam.near ?? defaults.near,
+        far: cam.far ?? defaults.far,
+      },
+      terrain: { entityId: null, planeFallback: { color: '#9d9c96', roughness: 0.95 } },
+      visibility: { mode: 'all', hiddenLevels: [], hiddenCategories: [] },
+      overrides: {},
+    };
+    snapshot.sceneHash = sceneHashField(snapshot);
     return {
       t: 'scene.snapshot',
       seq: 1,
@@ -285,32 +317,7 @@ class Cena {
         cameraBounds: { min: cameraBounds[0], max: cameraBounds[1] },
         notes,
       },
-      snapshot: {
-        contract: 'render-scene/1.2',
-        projectId,
-        projectName,
-        revision: 1,
-        units: { length: 'm', angle: 'rad' },
-        axes: { up: 'z', handedness: 'right', east: 'x', north: 'y' },
-        sceneHash: { algo: 'sha256', value: '0'.repeat(64) },
-        entities: this.entities,
-        materials: this.materials,
-        textures: [],
-        lights: [],
-        camera: {
-          projection: 'perspective',
-          position: { x: camera.pos[0], y: camera.pos[1], z: camera.pos[2] },
-          target: { x: camera.target[0], y: camera.target[1], z: camera.target[2] },
-          up: { x: 0, y: 0, z: 1 },
-          fovY: 1.0471976,
-          orthoHeight: 0,
-          near: 0.1,
-          far: 1000,
-        },
-        terrain: { entityId: null, planeFallback: { color: '#9d9c96', roughness: 0.95 } },
-        visibility: { mode: 'all', hiddenLevels: [], hiddenCategories: [] },
-        overrides: {},
-      },
+      snapshot,
       blobs: [],
     };
   }
@@ -335,7 +342,7 @@ function buildPracaV1() {
       "Interpretação registrada: 'parede em z = −15' (BENCHMARK §1.1) é lida como x = −15 (oeste), porque +Z é o eixo para cima (CONTRATO-CENA §2.2); a parede fica a oeste, onde a sombra longa da manhã (cases 08:00) a alcança.",
       'A §1.1 não fixa espessura da parede (0,3 m) nem roughness do cilindro (gloss 0,2 = difuso áspero); escolhas da F1.18a registradas aqui.',
       'Albedos lineares convertidos para sRGB exato (CONTRATO-CENA §2.4): 0,25 → #898989; 0,5 → #BCBCBC.',
-      'sceneHash com zeros: o formato byte a byte de canonicalMaterial (CONTRATO-CENA §5.3) não está fechado; calcular com render-core (F1.3) antes da F1.18b. Hashes de malha são BLAKE3 reais sobre HSM1 (§5.1).',
+      'sceneHash real: SHA-256 do manifesto HSC1 (CONTRATO-CENA §5.3), calculado por scene-manifest.mjs e conferido contra `scene_hash()` do render-core. Hashes de malha são BLAKE3 reais sobre HSM1 (§5.1).',
     ],
   });
   cena.addMaterial({ id: 'm_ref_piso', name: 'Piso difuso áspero (albedo 0,25)', color: '#898989', gloss: 0.2, opacity: 1 });
@@ -373,7 +380,7 @@ function buildPracaHeavy() {
       'Grelha de 35 colunas instanciadas (mesh.shared), 30 arcos em meia-circunferência e 28 vergas retas; piso 20×20; duas fachadas de vidro; esferas, treliça, escadas, grades e bancos em metal.',
       'Vidro: alphaMode blend, opacity 0,35, doubleSided (CONTRATO-CENA §3.4). Metal: metalness 1,0. Luzes permanecem [] na v1 (§3.6).',
       'Albedos lineares → sRGB exato (CONTRATO-CENA §2.4): piso 0,25 → #898989; pedra 0,5 → #BCBCBC; parede 0,4 → #AAAAAA.',
-      'sceneHash com zeros pelo mesmo motivo de REF-praca-v1 (canonicalMaterial sem formato fechado); hashes de malha BLAKE3 reais (HSM1).',
+      'sceneHash real: SHA-256 do manifesto HSC1 (render-core como oráculo), como em REF-praca-v1; hashes de malha BLAKE3 reais (HSM1).',
     ],
   });
   cena.addMaterial({ id: 'm_hv_piso', name: 'Piso difuso áspero (albedo 0,25)', color: '#898989', gloss: 0.2, opacity: 1 });
@@ -509,7 +516,7 @@ function stringify(v, indent = 0) {
 
 mkdirSync(SCENES_DIR, { recursive: true });
 for (const cena of [buildPracaV1(), buildPracaHeavy()]) {
-  const camera = shotOf(cena.meta.scene).camera;
+  const camera = shotOf(cena.meta.scene);
   const doc = cena.doc(camera);
   const file = path.join(SCENES_DIR, `${cena.meta.scene}.json`);
   writeFileSync(file, `${stringify(doc)}\n`);

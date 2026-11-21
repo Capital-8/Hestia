@@ -12,6 +12,7 @@ import {
   RENDER_BLAKE3_RE,
   RENDER_REQUIRED_CAPABILITY,
   RENDER_V1_FEATURES,
+  blake3OfText,
   checkRenderCapability,
   decodeRenderFrame,
   encodeRenderFrame,
@@ -41,6 +42,7 @@ import {
   docsFixtureText,
   fixtureJson,
   fixtureText,
+  invalidFixtureText,
   leafPaths,
   settingsSetFrame,
   sharedFixtureText,
@@ -62,6 +64,8 @@ const codeOf = (frame: string): string | null => {
   return result.ok ? null : result.code;
 };
 const ZERO_HASH = `blake3:${'0'.repeat(64)}`;
+/** Hash canônico do `settings` de `still.request.json`/`still.done.json` (R4). */
+const STILL_CANONICAL_HASH = 'blake3:bfe7043b82f480df5aa7d29538feb60d6a5dcfef4c3f68c5de8a9010e70214e5';
 
 describe('T-V1-007 — settings canônico e settingsHash iguais ao Rust', () => {
   it('decodifica settings.default.json e reproduz o objeto do oráculo sem perder campo', () => {
@@ -146,18 +150,13 @@ describe('T-V1-006 — request/done decodificam e re-serializam nos dois lados',
     expect(validateRenderSettings(settings)).toEqual([]);
   });
 
-  it('as cópias de docs/render/fixtures só divergem no settingsHash corrigido (B3)', () => {
-    for (const name of ['settings.default.json', 'case.example.json']) {
+  it('as fixtures de docs/render/fixtures são byte a byte iguais às cópias de teste (R4)', () => {
+    for (const name of ['settings.default.json', 'case.example.json', 'still.request.json', 'still.done.json']) {
       expect(fixtureText(name), name).toBe(docsFixtureText(name));
     }
     for (const name of ['still.request.json', 'still.done.json']) {
-      const ours = fixtureJson<Record<string, unknown>>(name);
-      const docs = JSON.parse(docsFixtureText(name)) as Record<string, unknown>;
-      expect(docs.settingsHash, `${name}: docs ainda carrega hash zero`).toBe(ZERO_HASH);
-      expect(ours.settingsHash, `${name}: cópia de teste corrigida`).toBe('blake3:bfe7043b82f480df5aa7d29538feb60d6a5dcfef4c3f68c5de8a9010e70214e5');
-      // Prova que a única diferença é o hash: trocar o nosso pelo zero reproduz o arquivo de docs.
-      ours.settingsHash = ZERO_HASH;
-      expect(ours).toEqual(docs);
+      // O hash normativo não é mais o zero: é o canônico do settings do pedido.
+      expect((JSON.parse(fixtureText(name)) as Record<string, unknown>).settingsHash, name).toBe(STILL_CANONICAL_HASH);
     }
     expect(fixtureText('still-request.json')).toBe(sharedFixtureText('still-request.json'));
     expect(fixtureText('camera.json')).toBe(sharedFixtureText('camera.json'));
@@ -376,19 +375,23 @@ describe('B2 — forma obrigatória por mensagem', () => {
 });
 
 describe('B3 — settingsHash é conferido contra o canônico', () => {
-  it('hash correto passa; hash errado/zero e fixture de docs com zero são recusados', () => {
+  it('hash correto passa; hash errado/zero e fixture inválida separada são recusados', () => {
     const good = stillRequestFrame();
     expect(decodeRenderFrame(good).ok).toBe(true);
     const wrong = stillRequestFrame((v) => (v.settingsHash = `blake3:${'a'.repeat(64)}`), { refreshHash: false });
     expect(codeOf(wrong)).toBe('bad_request');
     const zero = stillRequestFrame((v) => (v.settingsHash = ZERO_HASH), { refreshHash: false });
     expect(codeOf(zero)).toBe('bad_request');
+    expect(ORACLE.errorCases.stillWrongHash?.code).toBe('bad_request');
+    expect(ORACLE.errorCases.stillZeroHash?.code).toBe('bad_request');
     const absent = stillRequestFrame((v) => delete v.settingsHash, { refreshHash: false });
     expect(decodeRenderFrame(absent).ok).toBe(true);
-    // A cópia de docs ainda tem hash zero: o codec a recusa, como exige SCHEMAS §1.3.
-    const docsZero = JSON.parse(docsFixtureText('still.request.json')) as Record<string, unknown>;
-    expect(docsZero.settingsHash).toBe(ZERO_HASH);
-    expect(codeOf(docsFixtureText('still.request.json'))).toBe('bad_request');
+    // R4: a fixture normativa de `docs/` agora carrega o hash canônico e decodifica.
+    expect(codeOf(docsFixtureText('still.request.json'))).toBeNull();
+    // Prova de dente: a fixture inválida separada difere só no hash (zero) e continua recusada.
+    const invalid = invalidFixtureText('still.request.zero-hash.json');
+    expect((JSON.parse(invalid) as Record<string, unknown>).settingsHash).toBe(ZERO_HASH);
+    expect(codeOf(invalid)).toBe('bad_request');
   });
 
   it('mudar o settings muda o hash exigido (não é validação de formato)', () => {
@@ -546,6 +549,129 @@ describe('F1.2 (pós-revisão) — metade TS (M3/M4 sem caso de oráculo dedicad
     expect(above.ok ? null : above.code).toBe('unsupported');
     const webOk = stillRequestFrame((v) => delete (v.output as Record<string, unknown>).dir);
     expect(decodeRenderFrame(webOk, 'web').ok).toBe(true);
+  });
+});
+
+describe('R1 — t duplicado não contorna o limite de controle', () => {
+  it('{"t":"scene.snapshot", …, "t":"ping"/"render.cancel"} de 1,2 MB é bad_frame fatal', () => {
+    const frames = errorCaseFrames();
+    for (const name of ['controlFrameDuplicateT', 'controlFrameDuplicateTCancel'] as const) {
+      const frame = frames[name]!;
+      expect(utf8ByteLength(frame), name).toBeGreaterThan(1024 * 1024);
+      expect(scanTopLevelType(frame), name).toBe('scene.snapshot');
+      const result = decodeRenderFrame(frame);
+      expect(result.ok ? null : result.code, name).toBe('bad_frame');
+      expect(result.ok ? null : result.fatal, name).toBe(true);
+      expect(ORACLE.errorCases[name]!.code, name).toBe('bad_frame');
+    }
+  });
+
+  it('cena real de 1,2 MB (sem t duplicado) continua ok', () => {
+    expect(decodeRenderFrame(errorCaseFrames().sceneLargeFrame!).ok).toBe(true);
+    expect(ORACLE.errorCases.sceneLargeFrame!.ok).toBe(true);
+  });
+});
+
+describe('R2 — tipos/enums opcionais do done valem o mesmo código do Rust', () => {
+  it('preset/mime/fps/colorSpace/frames inválidos são bad_request nos dois lados', () => {
+    const frames = errorCaseFrames();
+    const names = ['doneBadPreset', 'doneMimeNumber', 'doneFpsString', 'doneColorSpaceNumber', 'doneFramesString'] as const;
+    for (const name of names) {
+      const result = decodeRenderFrame(frames[name]!);
+      expect(result.ok ? null : result.code, name).toBe('bad_request');
+      expect(ORACLE.errorCases[name]!.code, name).toBe('bad_request');
+    }
+  });
+
+  it('done válido (preset/strings/u32 corretos) continua aceito', () => {
+    expect(decodeRenderFrame(stillDoneFrame()).ok).toBe(true);
+    expect(ORACLE.fixtures['still.done.json']!.decoded).toBe('render.job.done');
+  });
+});
+
+describe('R5 — decode materializa os defaults, não só o encode', () => {
+  it('still sem defaults devolve near/far/orthoHeight/samples/deadline já preenchidos', () => {
+    const message = decodeOk(errorCaseFrames().stillNoDefaults!) as unknown as Record<string, unknown>;
+    expect(message.camera).toMatchObject({ orthoHeight: 0, near: 0.1, far: 1000 });
+    expect(message.output).toMatchObject({ samples: 0, alpha: true });
+    expect(message).toMatchObject({ deterministic: true, seed: 42, deadlineMs: 300_000 });
+    expect(message).not.toHaveProperty('futureField');
+  });
+});
+
+describe('R6 — null em Option<T> é ausência, como no serde', () => {
+  it('cameraRev/settingsRev/settingsHash null decodificam e somem do objeto', () => {
+    const message = decodeOk(errorCaseFrames().stillNullOptionals!) as unknown as Record<string, unknown>;
+    expect(message).not.toHaveProperty('cameraRev');
+    expect(message).not.toHaveProperty('settingsRev');
+    expect(message).not.toHaveProperty('settingsHash');
+    expect(ORACLE.errorCases.stillNullOptionals!.ok).toBe(true);
+  });
+
+  it('hello.render.texture/web/shm null são ausência', () => {
+    const result = decodeRenderFrame(errorCaseFrames().helloNullOptionals!);
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    const render = (decodeOk(errorCaseFrames().helloNullOptionals!) as unknown as { render: Record<string, unknown> }).render;
+    expect(render).not.toHaveProperty('texture');
+    expect(render).not.toHaveProperty('shm');
+    expect(render).not.toHaveProperty('web');
+    expect(ORACLE.errorCases.helloNullOptionals!.ok).toBe(true);
+  });
+
+  it('done: exposureEv/stats/outputs[].path null somem; path null com handle é ausência', () => {
+    const message = decodeOk(errorCaseFrames().doneNullOptionals!) as unknown as Record<string, unknown>;
+    expect(message).not.toHaveProperty('exposureEv');
+    const stats = message.stats as Record<string, unknown>;
+    for (const key of ['wallMs', 'gpuMs', 'peakVramMb', 'samples', 'triangles', 'drawCalls', 'preset']) {
+      expect(stats, key).not.toHaveProperty(key);
+    }
+    const output = (message.outputs as Record<string, unknown>[])[0]!;
+    expect(output).not.toHaveProperty('path');
+    expect(output.handle).toBe('blob_1');
+    expect(ORACLE.errorCases.doneNullOptionals!.ok).toBe(true);
+  });
+
+  it('progress/job.error/accepted/hello.gpu/bye/envelope/blobs null são ausência', () => {
+    const frames = errorCaseFrames();
+    const names = [
+      'progressNullOptionals', 'jobErrorNullOptionals', 'acceptedNullOptionals', 'helloGpuNull',
+      'byeReasonNull', 'envelopeNullOptionals', 'sceneBlobsNull',
+    ];
+    for (const name of names) {
+      expect(decodeRenderFrame(frames[name]!).ok, name).toBe(true);
+      expect(ORACLE.errorCases[name]!.ok, name).toBe(true);
+    }
+    const progress = decodeOk(frames.progressNullOptionals!) as unknown as Record<string, unknown>;
+    for (const key of ['unit', 'done', 'total', 'fraction', 'etaMs', 'samplesDone', 'totalFrames', 'face', 'strip']) {
+      expect(progress, key).not.toHaveProperty(key);
+    }
+    // `frame` não é ausência: o scan de pixels recusa `frame` não numérico.
+    expect(codeOf(frames.progressFrameNull!)).toBe('image_payload_forbidden');
+    expect(ORACLE.errorCases.progressFrameNull!.code).toBe('image_payload_forbidden');
+    expect(decodeOk(frames.envelopeNullOptionals!) as unknown as Record<string, unknown>).not.toHaveProperty('re');
+    const hello = decodeOk(frames.helloGpuNull!) as unknown as { render: Record<string, unknown> };
+    expect(hello.render).not.toHaveProperty('gpu');
+    expect(ORACLE.errorCases.acceptedNullOptionals!.ok).toBe(true);
+    expect(ORACLE.errorCases.jobErrorNullOptionals!.ok).toBe(true);
+  });
+
+  it('null só é ausência em Option<T>: stats.ms/seed e path null sem handle continuam bad_request', () => {
+    const frames = errorCaseFrames();
+    for (const name of ['doneNullMs', 'doneNullSeed', 'donePathNullNoHandle']) {
+      expect(codeOf(frames[name]!), name).toBe('bad_request');
+      expect(ORACLE.errorCases[name]!.code, name).toBe('bad_request');
+    }
+    expect(ORACLE.errorCases.donePathNullNoHandle!.ok).toBe(false);
+    // `output.dir` é `Option<String>`: `null` é ausência e o desktop recusa por falta de dir.
+    expect(codeOf(frames.stillDirNull!)).toBe('bad_output');
+    expect(ORACLE.errorCases.stillDirNull!.code).toBe('bad_output');
+  });
+});
+
+describe('R8 — BLAKE3 do plugin-api contra vetores públicos', () => {
+  it('vazio e "abc" batem com os vetores da especificação BLAKE3', () => {
+    expect(blake3OfText('')).toBe('af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262');
+    expect(blake3OfText('abc')).toBe('6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85');
   });
 });
 

@@ -78,7 +78,7 @@
   },
   {
     "arquivo": "apps/web/src/ui/Icon.tsx",
-    "linha": 110,
+    "linha": 117,
     "tipo": "string",
     "texto": "<circle cx=\"16\" cy=\"16\" r=\"13\" fill=\"url(#ic-esfera-volume)\"/>",
     "fonte": "materialSphere: '<circle cx=\"16\" cy=\"16\" r=\"13\" fill=\"#0b3a78\"/>' + `<path fill=\"#62b8f5\" d=\"${ESFERA_XADREZ}\"/>` + '<circle cx=\"16\" cy=\"16\" r=\"13\" fill=\"url(#ic-esfera-volume)\"/>'"
@@ -127,10 +127,10 @@
   },
   {
     "arquivo": "apps/web/src/ui/Ribbon.tsx",
-    "linha": 89,
+    "linha": 92,
     "tipo": "string",
     "texto": "Modificar | Estúdio da Face",
-    "fonte": "() => (pasteTab || pTab || ctx.view !== 'face' ? null : { key: 'faceStudio', label: tRibbon('Modificar | Estúdio da Face', 'Modify | Face Studio') }),"
+    "fonte": "() => (pasteTab || pTab || renderTab || ctx.view !== 'face' ? null : { key: 'faceStudio', label: tRibbon('Modificar | Estúdio da Face', 'Modify | Face Studio') }),"
   },
   {
     "arquivo": "apps/web/src/ui/StairProperties.tsx",
@@ -176,91 +176,91 @@
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 106,
+    "linha": 107,
     "tipo": "string",
     "texto": "Arraste no 3D · R gira 90° · Alt solta encaixe · Esc cancela",
     "fonte": "const DRAG_STATUS_COMPONENTE = 'Arraste no 3D · R gira 90° · Alt solta encaixe · Esc cancela';"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 977,
+    "linha": 978,
     "tipo": "string",
     "texto": "Mover livre no piso/parede · R gira · Alt livre",
     "fonte": "mover_xy: 'Mover livre no piso/parede · R gira · Alt livre',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 978,
+    "linha": 979,
     "tipo": "string",
     "texto": "Deslizar lateralmente (Shift precisão 1 mm)",
     "fonte": "mover_x: 'Deslizar lateralmente (Shift precisão 1 mm)',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 979,
+    "linha": 980,
     "tipo": "string",
     "texto": "Deslizar frente/trás (Shift precisão 1 mm)",
     "fonte": "mover_y: 'Deslizar frente/trás (Shift precisão 1 mm)',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 980,
+    "linha": 981,
     "tipo": "string",
     "texto": "Arraste no anel para girar (15° · Alt livre · clique gira 90°)",
     "fonte": "girar: 'Arraste no anel para girar (15° · Alt livre · clique gira 90°)',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 981,
+    "linha": 982,
     "tipo": "string",
     "texto": "Largura (L): arraste para ajustar ou clique para digitar mm",
     "fonte": "dim_L: 'Largura (L): arraste para ajustar ou clique para digitar mm',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 982,
+    "linha": 983,
     "tipo": "string",
     "texto": "Profundidade (P): arraste para ajustar ou clique para digitar mm",
     "fonte": "dim_P: 'Profundidade (P): arraste para ajustar ou clique para digitar mm',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 983,
+    "linha": 984,
     "tipo": "string",
     "texto": "Altura (A): arraste para ajustar ou clique para digitar mm",
     "fonte": "dim_A: 'Altura (A): arraste para ajustar ou clique para digitar mm',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 1362,
+    "linha": 1363,
     "tipo": "template",
     "texto": "Rotação:",
     "fonte": "useUi.setState({ status: `Rotação: ${graus}° · Alt rotação livre · Esc cancela` });"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 1362,
+    "linha": 1363,
     "tipo": "template",
     "texto": "° · Alt rotação livre · Esc cancela",
     "fonte": "useUi.setState({ status: `Rotação: ${graus}° · Alt rotação livre · Esc cancela` });"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 1370,
+    "linha": 1371,
     "tipo": "string",
     "texto": "Mover componente",
     "fonte": "'Mover componente',"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 1381,
+    "linha": 1382,
     "tipo": "template",
     "texto": "mm · Shift precisão 1 mm · Esc cancela",
     "fonte": "useUi.setState({ status: `Deslocamento: ${Math.round(deslocM * 1000)} mm · Shift precisão 1 mm · Esc cancela` });"
   },
   {
     "arquivo": "apps/web/src/ui/ViewportCanvas.tsx",
-    "linha": 1437,
+    "linha": 1438,
     "tipo": "template",
     "texto": "· Shift precisão 1 mm · Alt solta encaixe · Esc cancela",
     "fonte": "useUi.setState({ status: `${paramKey}: ${Math.round(novaMm)} mm${sufixoSnap} · Shift precisão 1 mm · Alt solta encaixe · Esc cancela` });"
@@ -5040,6 +5040,454 @@
     "fonte": "export function copiaDoTipo(t: GridType, suffix = '(cópia)'): GridType {"
   },
   {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 45,
+    "tipo": "string",
+    "texto": "Arraste: orbitar · direito: deslocar · roda: zoom",
+    "fonte": "contexto: 'Arraste: orbitar · direito: deslocar · roda: zoom',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 49,
+    "tipo": "string",
+    "texto": "WASD: mover · Q/E: descer/subir · Shift: acelerar · mouse: olhar · Esc: sair",
+    "fonte": "contexto: 'WASD: mover · Q/E: descer/subir · Shift: acelerar · mouse: olhar · Esc: sair',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 55,
+    "tipo": "string",
+    "texto": "Órbita",
+    "fonte": "orbit: 'Órbita',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 62,
+    "tipo": "string",
+    "texto": "Indisponível",
+    "fonte": "indisponivel: 'Indisponível',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 66,
+    "tipo": "string",
+    "texto": "Pausar prévia",
+    "fonte": "pausar: 'Pausar prévia',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 67,
+    "tipo": "string",
+    "texto": "Retomar prévia",
+    "fonte": "retomar: 'Retomar prévia',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 68,
+    "tipo": "string",
+    "texto": "Abrir galeria de renderização",
+    "fonte": "galeria: 'Abrir galeria de renderização',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 71,
+    "tipo": "string",
+    "texto": "Ações da prévia",
+    "fonte": "acoes: 'Ações da prévia',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 73,
+    "tipo": "string",
+    "texto": "Palco de renderização",
+    "fonte": "palco: 'Palco de renderização',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderHud.tsx",
+    "linha": 74,
+    "tipo": "string",
+    "texto": "Prévia de renderização ao vivo",
+    "fonte": "canvas: 'Prévia de renderização ao vivo',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderStage.tsx",
+    "linha": 485,
+    "tipo": "string",
+    "texto": "Palco de renderização",
+    "fonte": "aria-label={hud.textos?.palco ?? 'Palco de renderização'}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/RenderStage.tsx",
+    "linha": 497,
+    "tipo": "string",
+    "texto": "Prévia de renderização ao vivo",
+    "fonte": "aria-label={hud.textos?.canvas ?? 'Prévia de renderização ao vivo'}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 65,
+    "tipo": "string",
+    "texto": "Informe um caminho absoluto (ex.: /home/projeto/Renderizacoes).",
+    "fonte": "return /^(?:\\/|[A-Za-z]:[\\\\/])/.test(value) ? null : 'Informe um caminho absoluto (ex.: /home/projeto/Renderizacoes).';"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 102,
+    "tipo": "string",
+    "texto": "Alterar formatos de saída",
+    "fonte": "onCommit({ output: { formats } }, 'Alterar formatos de saída');"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 109,
+    "tipo": "string",
+    "texto": "Resolução",
+    "fonte": "label=\"Resolução\""
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 121,
+    "tipo": "template",
+    "texto": "Resolução",
+    "fonte": "if (resolution) commitSize(resolution.width, resolution.height, `Resolução ${resolution.label}`);"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 125,
+    "tipo": "string",
+    "texto": "Restaurar resolução",
+    "fonte": "? () => onResetField({ output: { width: DEFAULT_RENDER_OUTPUT.width, height: DEFAULT_RENDER_OUTPUT.height } }, 'Restaurar resolução')"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 142,
+    "tipo": "string",
+    "texto": "Alterar largura da saída",
+    "fonte": "onCommit={(width) => commitSize(width, output.height, 'Alterar largura da saída')}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 144,
+    "tipo": "string",
+    "texto": "Restaurar largura",
+    "fonte": "onReset={onResetField ? () => onResetField({ output: { width: DEFAULT_RENDER_OUTPUT.width } }, 'Restaurar largura') : undefined}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 158,
+    "tipo": "string",
+    "texto": "Alterar altura da saída",
+    "fonte": "onCommit={(height) => commitSize(output.width, height, 'Alterar altura da saída')}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 160,
+    "tipo": "string",
+    "texto": "Restaurar altura",
+    "fonte": "onReset={onResetField ? () => onResetField({ output: { height: DEFAULT_RENDER_OUTPUT.height } }, 'Restaurar altura') : undefined}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 183,
+    "tipo": "string",
+    "texto": "Alterar amostras da saída",
+    "fonte": "onCommit={(samples) => onCommit({ output: { samples } }, 'Alterar amostras da saída')}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 194,
+    "tipo": "string",
+    "texto": "Alterar alpha da saída",
+    "fonte": "onCommit={(alpha) => onCommit({ output: { alpha } }, 'Alterar alpha da saída')}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 207,
+    "tipo": "string",
+    "texto": "A pasta de destino só existe no renderizador desktop.",
+    "fonte": "disabledReason={capabilities.outputDir ? disabledReason : 'A pasta de destino só existe no renderizador desktop.'}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 211,
+    "tipo": "string",
+    "texto": "Alterar pasta de saída",
+    "fonte": "onCommit({ output: { dir: dir === '' ? undefined : dir } }, 'Alterar pasta de saída');"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/OutputSection.tsx",
+    "linha": 213,
+    "tipo": "string",
+    "texto": "Restaurar pasta de saída",
+    "fonte": "onReset={onResetField ? () => onResetField({ output: { dir: undefined } }, 'Restaurar pasta de saída') : undefined}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/QualitySection.tsx",
+    "linha": 64,
+    "tipo": "string",
+    "texto": "Qualidade da prévia",
+    "fonte": "label=\"Qualidade da prévia\""
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/QualitySection.tsx",
+    "linha": 68,
+    "tipo": "string",
+    "texto": "Afeta só a interação; o still usa o preset de captura e as amostras de Saída.",
+    "fonte": "hint=\"Afeta só a interação; o still usa o preset de captura e as amostras de Saída.\""
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/QualitySection.tsx",
+    "linha": 78,
+    "tipo": "string",
+    "texto": "Escala da prévia",
+    "fonte": "label=\"Escala da prévia\""
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/QualitySection.tsx",
+    "linha": 89,
+    "tipo": "string",
+    "texto": "Acumulação temporal",
+    "fonte": "label=\"Acumulação temporal\""
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 83,
+    "tipo": "string",
+    "texto": "Prévia",
+    "fonte": "preview: 'Prévia',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 86,
+    "tipo": "string",
+    "texto": "Concluído",
+    "fonte": "done: 'Concluído',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 93,
+    "tipo": "string",
+    "texto": "Renderizador indisponível",
+    "fonte": "absent: 'Renderizador indisponível',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 99,
+    "tipo": "string",
+    "texto": "Configuração de uma versão mais nova: somente leitura.",
+    "fonte": "if (readOnly) return 'Configuração de uma versão mais nova: somente leitura.';"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 100,
+    "tipo": "string",
+    "texto": "Renderizador indisponível.",
+    "fonte": "if (status.backend === 'absent') return 'Renderizador indisponível.';"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 101,
+    "tipo": "string",
+    "texto": "O renderizador falhou; reabra a view para tentar de novo.",
+    "fonte": "if (status.backend === 'failed') return 'O renderizador falhou; reabra a view para tentar de novo.';"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 199,
+    "tipo": "string",
+    "texto": "Saída",
+    "fonte": "title=\"Saída\""
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderPanel.tsx",
+    "linha": 204,
+    "tipo": "string",
+    "texto": "Restaurar saída",
+    "fonte": "resetLabel=\"Restaurar saída\""
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderSection.tsx",
+    "linha": 24,
+    "tipo": "string",
+    "texto": "Atmosfera — F3: sol, nuvens, névoa e céu físico entram na fase 3.",
+    "fonte": "{ id: 'atmosphere', title: 'Atmosfera', phase: 'F3', reason: 'Atmosfera — F3: sol, nuvens, névoa e céu físico entram na fase 3.' },"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderSection.tsx",
+    "linha": 25,
+    "tipo": "string",
+    "texto": "Iluminação",
+    "fonte": "{ id: 'lighting', title: 'Iluminação', phase: 'F3', reason: 'Iluminação — F3: IBL e exposição da atmosfera entram na fase 3.' },"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderSection.tsx",
+    "linha": 25,
+    "tipo": "string",
+    "texto": "Iluminação — F3: IBL e exposição da atmosfera entram na fase 3.",
+    "fonte": "{ id: 'lighting', title: 'Iluminação', phase: 'F3', reason: 'Iluminação — F3: IBL e exposição da atmosfera entram na fase 3.' },"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderSection.tsx",
+    "linha": 28,
+    "tipo": "string",
+    "texto": "Terreno — F2: modos projeto/plano/nenhum entram na fase 2.",
+    "fonte": "{ id: 'ground', title: 'Terreno e contexto', phase: 'F2', reason: 'Terreno — F2: modos projeto/plano/nenhum entram na fase 2.' },"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderSection.tsx",
+    "linha": 29,
+    "tipo": "string",
+    "texto": "Câmera e exposição",
+    "fonte": "{ id: 'camera', title: 'Câmera e exposição', phase: 'F2', reason: 'Câmera e exposição — F2: exposição automática e DOF entram na fase 2.' },"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/RenderSection.tsx",
+    "linha": 29,
+    "tipo": "string",
+    "texto": "Câmera e exposição — F2: exposição automática e DOF entram na fase 2.",
+    "fonte": "{ id: 'camera', title: 'Câmera e exposição', phase: 'F2', reason: 'Câmera e exposição — F2: exposição automática e DOF entram na fase 2.' },"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/fields.tsx",
+    "linha": 35,
+    "tipo": "string",
+    "texto": "sessão",
+    "fonte": "{scope ? <span className=\"rp-scope\">{scope === 'session' ? 'sessão' : 'projeto'}</span> : null}"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/fields.tsx",
+    "linha": 108,
+    "tipo": "string",
+    "texto": "Informe um número inteiro.",
+    "fonte": "if (n === null) return setError('Informe um número inteiro.');"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/fields.tsx",
+    "linha": 109,
+    "tipo": "template",
+    "texto": "O valor mínimo é",
+    "fonte": "if (min !== undefined && n < min) return setError(`O valor mínimo é ${min}.`);"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/fields.tsx",
+    "linha": 110,
+    "tipo": "template",
+    "texto": "O valor máximo é",
+    "fonte": "if (max !== undefined && n > max) return setError(`O valor máximo é ${max}.`);"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 46,
+    "tipo": "template",
+    "texto": "A resolução precisa ter lados inteiros a partir de",
+    "fonte": "return { level: 'error', message: `A resolução precisa ter lados inteiros a partir de ${MIN_OUTPUT_SIDE} px.` };"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 51,
+    "tipo": "template",
+    "texto": "px por lado. O valor não foi ajustado; reduza para continuar.",
+    "fonte": "message: `Este host limita ${limits.maxSide} px por lado. O valor não foi ajustado; reduza para continuar.`,"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 58,
+    "tipo": "template",
+    "texto": "MP deste host. O valor não foi ajustado; reduza para continuar.",
+    "fonte": "message: `${width}×${height} passa de ${limits.maxMegapixels} MP deste host. O valor não foi ajustado; reduza para continuar.`,"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 62,
+    "tipo": "template",
+    "texto": "MP; acima de",
+    "fonte": "return { level: 'warning', message: `${width}×${height} usa ${mega(width, height)} MP; acima de ${WARN_MEGAPIXELS} MP o still demora mais.` };"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 62,
+    "tipo": "template",
+    "texto": "MP o still demora mais.",
+    "fonte": "return { level: 'warning', message: `${width}×${height} usa ${mega(width, height)} MP; acima de ${WARN_MEGAPIXELS} MP o still demora mais.` };"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 69,
+    "tipo": "template",
+    "texto": "precisa ser um número inteiro.",
+    "fonte": "if (!Number.isInteger(value)) return `A ${label} precisa ser um número inteiro.`;"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 70,
+    "tipo": "template",
+    "texto": "mínima é",
+    "fonte": "if (value < MIN_OUTPUT_SIDE) return `A ${label} mínima é ${MIN_OUTPUT_SIDE} px.`;"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 71,
+    "tipo": "template",
+    "texto": "; o valor não foi ajustado.",
+    "fonte": "if (value > limits.maxSide) return `Este host limita ${limits.maxSide} px de ${label}; o valor não foi ajustado.`;"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 85,
+    "tipo": "string",
+    "texto": "Escolha pelo menos um formato.",
+    "fonte": "return formats.length === 0 ? 'Escolha pelo menos um formato.' : null;"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 135,
+    "tipo": "template",
+    "texto": ": formato ainda não produzido nesta fase.",
+    "fonte": "? `${format.toUpperCase()} — ${phase}: formato ainda não produzido nesta fase.`"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 136,
+    "tipo": "template",
+    "texto": "não é anunciado por este host.",
+    "fonte": ": `${format.toUpperCase()} não é anunciado por este host.`,"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 147,
+    "tipo": "string",
+    "texto": "Amostra não anunciada por este host.",
+    "fonte": "? { value: samples, label, disabled: true, reason: 'Amostra não anunciada por este host.' }"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/limits.ts",
+    "linha": 169,
+    "tipo": "string",
+    "texto": "Média",
+    "fonte": "medium: 'Média',"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/reset.ts",
+    "linha": 30,
+    "tipo": "string",
+    "texto": "Restaurar todos os settings do render? Esta ação pode ser desfeita com um “Desfazer”.",
+    "fonte": "? 'Restaurar todos os settings do render? Esta ação pode ser desfeita com um “Desfazer”.'"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/reset.ts",
+    "linha": 31,
+    "tipo": "template",
+    "texto": "Restaurar esta seção?",
+    "fonte": ": `Restaurar esta seção? ${changed} campos alterados serão revertidos.`;"
+  },
+  {
+    "arquivo": "apps/web/src/ui/render/panel/reset.ts",
+    "linha": 31,
+    "tipo": "template",
+    "texto": "campos alterados serão revertidos.",
+    "fonte": ": `Restaurar esta seção? ${changed} campos alterados serão revertidos.`;"
+  },
+  {
     "arquivo": "apps/web/src/ui/ribbon/context.ts",
     "linha": 123,
     "tipo": "string",
@@ -5083,56 +5531,56 @@
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 94,
+    "linha": 95,
     "tipo": "string",
     "texto": "encaixado na parede",
     "fonte": "? 'encaixado na parede'"
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 96,
+    "linha": 97,
     "tipo": "string",
     "texto": "colado no móvel",
     "fonte": "? 'colado no móvel'"
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 97,
+    "linha": 98,
     "tipo": "string",
     "texto": "mova até parede ou móvel",
     "fonte": ": 'mova até parede ou móvel';"
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 110,
+    "linha": 111,
     "tipo": "string",
     "texto": "Nível ativo não encontrado para inserir o módulo.",
     "fonte": "useUi.setState({ status: 'Nível ativo não encontrado para inserir o módulo.' });"
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 117,
+    "linha": 118,
     "tipo": "template",
     "texto": "Família não encontrada:",
     "fonte": "useUi.setState({ status: `Família não encontrada: ${familiaId}.` });"
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 153,
+    "linha": 154,
     "tipo": "template",
     "texto": ": mova sobre a planta ou 3D para posicionar · R gira 90° · Esc cancela",
     "fonte": "status: `${familia.nome}: mova sobre a planta ou 3D para posicionar · R gira 90° · Esc cancela`,"
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 247,
+    "linha": 251,
     "tipo": "string",
     "texto": "Não foi possível inserir o módulo.",
     "fonte": "useUi.setState({ status: e instanceof Error ? e.message : 'Não foi possível inserir o módulo.' });"
   },
   {
     "arquivo": "apps/web/src/ui/viewport/inserirBloco.ts",
-    "linha": 256,
+    "linha": 260,
     "tipo": "template",
     "texto": "inserido · clique para colocar outro ou Esc para concluir",
     "fonte": "? `${cur.familia.nome} inserido · clique para colocar outro ou Esc para concluir`"
@@ -5153,14 +5601,14 @@
   },
   {
     "arquivo": "apps/web/src/editor/arrasto3d.ts",
-    "linha": 111,
+    "linha": 113,
     "tipo": "string",
     "texto": "O arrasto precisa de ao menos um componente.",
     "fonte": "if (ids.length === 0) throw new Error('O arrasto precisa de ao menos um componente.');"
   },
   {
     "arquivo": "apps/web/src/editor/arrasto3d.ts",
-    "linha": 122,
+    "linha": 124,
     "tipo": "string",
     "texto": "Componente do arrasto não existe:",
     "fonte": "if (!isComponent(e)) throw new Error('Componente do arrasto não existe: ' + id);"

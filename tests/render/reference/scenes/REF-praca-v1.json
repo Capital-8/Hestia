@@ -18,7 +18,7 @@
       "Interpretação registrada: 'parede em z = −15' (BENCHMARK §1.1) é lida como x = −15 (oeste), porque +Z é o eixo para cima (CONTRATO-CENA §2.2); a parede fica a oeste, onde a sombra longa da manhã (cases 08:00) a alcança.",
       "A §1.1 não fixa espessura da parede (0,3 m) nem roughness do cilindro (gloss 0,2 = difuso áspero); escolhas da F1.18a registradas aqui.",
       "Albedos lineares convertidos para sRGB exato (CONTRATO-CENA §2.4): 0,25 → #898989; 0,5 → #BCBCBC.",
-      "sceneHash com zeros: o formato byte a byte de canonicalMaterial (CONTRATO-CENA §5.3) não está fechado; calcular com render-core (F1.3) antes da F1.18b. Hashes de malha são BLAKE3 reais sobre HSM1 (§5.1)."
+      "sceneHash real: SHA-256 do manifesto HSC1 (CONTRATO-CENA §5.3), calculado por scene-manifest.mjs e conferido contra `scene_hash()` do render-core. Hashes de malha são BLAKE3 reais sobre HSM1 (§5.1)."
     ]
   },
   "snapshot": {
@@ -38,7 +38,7 @@
     },
     "sceneHash": {
       "algo": "sha256",
-      "value": "0000000000000000000000000000000000000000000000000000000000000000"
+      "value": "cc06596577b0ac524373b9184b4561d160aeacd7fd9eb8e34998467f86f574f3"
     },
     "entities": [
       {
@@ -298,7 +298,7 @@
         "y": 0,
         "z": 1
       },
-      "fovY": 1.0471976,
+      "fovY": 1.0471975511965976,
       "orthoHeight": 0,
       "near": 0.1,
       "far": 1000

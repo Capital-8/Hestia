@@ -229,11 +229,15 @@ backend (CONTRATO-CENA §7). O protocolo não substitui a validação de cena.
   a UI anunciar escala/qualidade adaptativa sem inventar constante no cliente. O host **não** usa `web` para
   validar cena (isso é `limits`); usa para exibir aviso e para saber em que degrau de fallback está. A ordem de
   `fallback` é a mesma de `ARQUITETURA §4.5` (escala → `draft` → `maxFps=30` → erro claro).
-- `shm` só aparece quando `preview:"shm"` (desktop). `shm.preview` descreve o segmento: **3 slots**, `stride`
-  múltiplo de 256, prévia ≤1920×1080, cabeçalho `HSPV` v1, `unlink` após o primeiro frame
-  (`ARQUITETURA §3.8`). Não é um segundo handshake: é o mesmo `hello`, e `preview` continua sendo o campo único que
-  escolhe o canal (`shm`/`ws`/`none`).
-- `preview`: `shm` (desktop), `ws` (fallback), `none` (headless/web com canvas direto).
+- `shm` só aparece quando `preview:"shm"` (desktop). `shm.preview` descreve o segmento: **3 slots**,
+  `stride` múltiplo de 256, prévia ≤1920×1080, cabeçalho `HSPV` v1 com **256 B por slot** (campos em
+  `ARQUITETURA §3.8`; os bytes restantes são reserva até a v2, e o slot começa 256-alinhado), `unlink` após o
+  primeiro frame (`ARQUITETURA §3.8`; na v1 quem executa o `unlink` é o **escritor/sidecar**, decisão do
+  `MÉDIO-1` da revisão F1.9). Não é um segundo handshake: é o mesmo `hello`, e `preview` continua sendo o campo
+  único que escolhe o canal (`shm`/`ws`/`none`).
+- `preview`: `shm` (desktop com segmento válido), `ws` (fallback **anunciado** — inclusive quando o nome do
+  segmento está ausente/inválido ou a plataforma não tem `shm`, `§3.5` #8), `none` (headless ou
+  `HESTIA_PREVIEW=none`).
 - `gpu` é diagnóstico; a UI pode mostrar no “Sobre”/erro, não é requisito.
 
 ### 2.2 `welcome` (host → plugin)

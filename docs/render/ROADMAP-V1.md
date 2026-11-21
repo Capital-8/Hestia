@@ -182,7 +182,7 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E1 | F1.5 paridade concluída (hash idêntico `59aec544…`, fixtures deep-equal, 178 testes); E1 com código completo, faltam pareceres |
 | 2026-11-21 | E2 | F1.7 dispatch concluída (câmera 60→30, settings 20/s, overrides sem hash, pins/job; 216 testes); revisão aberta |
 | 2026-11-21 | E2 | Revisor **reprovou F1.4** (snapshot em job adiado × `bad_request`, blob duplicado sem teto, cache sem liberação) e **F1.6 com ressalvas** (chmod fail-open); correções em execução |
-| 2026-11-21 | E4 | F1.18a concluída: `REF-praca-v1` 1.114 tri, `REF-praca-heavy` 23.804 tri, S1–S8 (S8 4K), harness dry-run determinístico; `sceneHash` real fica para F1.18b |
+| 2026-11-21 | E4 | F1.18a concluída: `REF-praca-v1` 1.114 tri, `REF-praca-heavy` 23.804 tri, S1–S8 (S8 4K), harness dry-run determinístico; revisão fechou A1/M1–M3 e baixos (`sceneHash` HSC1 real conferido no `render-core`, câmeras dentro do piso) |
 | 2026-11-21 | E1 | Revisor **reprovou F1.2**: bypass de pixel em array (`[0,{png}]`) e `frame` do progresso recusado; correções protocolo+TS em execução |
 | 2026-11-21 | E2 | F1.8 supervisor concluída (spawn sob demanda, token via Tauri, reconexão, 25 testes TS, E2E manual ok); revisão aberta; `cargo check` do desktop bloqueado por libdbus no host |
 | 2026-11-21 | E2 | Revisor **reprovou F1.7**: câmera congelada após reconexão (`CameraGate` sem rebase) e pacer de settings não ligado; correções em execução |
@@ -199,3 +199,34 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E4 | Revisor **aprovou F1.18a com ressalvas**: `sceneHash` zerado (A1), `meshCount`/`caseId`/S8 não pinados; correção aberta |
 | 2026-11-21 | E1 | Correções F1.5 aplicadas (UTF-8, campos, hash canônico, hello estrito, oráculo regenerável; 266 testes); re-revisão aberta; Rust ainda aceita hash errado |
 | 2026-11-21 | E2 | Resíduos F1.4 fechados (blob no job recusado antes dos chunks, erro terminal com resync, ack provado, symlink antes da leitura; 252 testes); verificação final aberta |
+| 2026-11-21 | E4 | F1.18a ressalvas fechadas (`sceneHash` real `cc0659…`/`2e13c2…`, `meshCount`/`caseId`/S8 pinados, 16 sondas exit 1); verificação final aberta |
+| 2026-11-21 | E1 | Re-revisão F1.5 **reprovada estreito**: `t` duplicado contorna limite (R1) e `done/stats` inválido passa (R2); Rust ainda aceita `settingsHash` errado (R3); correções abertas |
+| 2026-11-21 | E1 | R1–R3 fechados; R6/R4 aplicados (null por caminho, fixtures `bfe704…`, 301 testes, oráculo 102/6); verificação final aberta |
+| 2026-11-21 | E3 | F1.15 esqueleto do painel concluído (Qualidade/Saída, futuras desabilitadas, 21 testes); revisão aberta |
+| 2026-11-21 | E1 | F1.5 **aprovada sem ressalvas** (R6/R4 fechados, oráculo 102/6, `--strict` verde); F1.12 sessão aberta |
+| 2026-11-21 | E2 | **F1.10 primeiro frame**: 1920×1080 RGBA8, SHA-256 `59ff6da8…`, 73 fps medianos / p95 16,69 ms na RX 580 Vulkan, 72 MiB, 11 passes na ordem; revisão aberta |
+| 2026-11-21 | E3 | Revisor **reprovou F1.15**: Enter/Esc com duplo commit, reset ignora bloqueio e EXR ligado por padrão; correções em execução |
+| 2026-11-21 | E2 | Revisor **aprovou F1.10 com ressalvas**: cache de material obsoleto (A1), bench offscreen (A2), readback síncrono (A3); correções/DVs abertos |
+| 2026-11-21 | E3 | Correções F1.15 aplicadas (Enter/Esc, reset bloqueado, só PNG na F1, erro visível, confirmação; 35 testes); re-revisão aberta |
+| 2026-11-21 | E3 | F1.12 sessão concluída (7 estados, pausas, câmera 30 Hz, still com pins, 76 testes); revisão aberta |
+| 2026-11-21 | E2 | Re-revisão **aprovou F1.10 com baixas**: PNG 2,33 MB explicado pelo dither, bytes reprodutíveis, 312 testes, 7,43 ms mediana; F1.14 esqueleto aberto |
+| 2026-11-21 | E3 | Revisor **reprovou F1.12**: `welcome` esperado na direção errada (start trava 60 s), delta em preparing, testes unitários frágeis; correções abertas |
+| 2026-11-21 | E2 | F1.9 concluída: **SHM mantido** (p95 4,69 ms vs 40,07 ms WS; CPU 0,158 vs 1,15 core), soak 10 min sem tearing; revisão aberta |
+| 2026-11-21 | E3 | F1.14 esqueleto concluído (`RenderStage`/`RenderHud`, 13 testes); F1.13 shell aberta |
+| 2026-11-21 | E2 | F1.11 still **aprovado c/ baixas**: PNG 1920×1080 `samples 32`, 1.895.405 B (chunk sRGB), blake3 `edf80c…b0279d`, determinístico 3×; `done` sem pixels, escrita atômica |
+| 2026-11-21 | E3 | Correções F1.12 aplicadas (`welcome` host→plugin, delta em preparing/error, cache LRU, testes de pins/pixels/orbit-fly; 92 testes); re-revisão aberta |
+| 2026-11-21 | E2 | Revisor **aprovou F1.9 com ressalvas**: decisão SHM se sustenta, mas throughput WS (752 MB/s) e `plan → none` precisam de correção; correções abertas |
+| 2026-11-21 | E3 | Re-revisão **aprovou F1.12 com ressalvas** (`welcome` host→plugin, delta, cache, pin; 92 testes); R1–R3 em correção |
+| 2026-11-21 | E3 | Resíduos F1.12 fechados (dir/outputRoots canonicalizado, cache no snapshot pendente, done×cancel; 100 testes, tsc global 0); verificação final aberta |
+| 2026-11-21 | E2 | Revisor **reprovou F1.11**: cancel após `done` troca terminal e deixa PNG órfão, cancel não idempotente, `done` vira `stale_scene`; correções abertas |
+| 2026-11-21 | E3 | **F1.12 aprovada** (R1–R3 fechados; 100 testes, tsc global 0); F1.14 canvas real aberto |
+| 2026-11-21 | E2 | Correções F1.9 aplicadas (WS re-medido 497,6 MB/s; `plan→ws`; seqlock/fence; soak 5400 frames); verificação final aberta |
+| 2026-11-21 | E2 | Correções F1.11 aplicadas (done vence cancel tardio, cancel idempotente, sRGB chunk, sem fallback `/tmp`; 9/9 + sidecar 16); re-revisão aberta |
+| 2026-11-21 | E2 | Sidecar verde: helper `auth_handshake` alinhado a `preview="ws"`; `cargo test --workspace` exit 0; re-revisão F1.11 aberta |
+| 2026-11-21 | E3 | Revisor **aprovou F1.14 com ressalvas**: preview não abre sem sessão (A1), frameId sem reset após restart (A2), lerSlot compacto (M3); correções abertas |
+| 2026-11-21 | E3 | Revisor **aprovou F1.13 com ressalvas**: shell completo, mas sessão não ligada (A1), Ctrl+S/Z/Y mortos (A2) e F5 sem restaurar painel (A3); integração aberta |
+| 2026-11-21 | E3 | Correções F1.14 aplicadas (frameId por geração, pausa respeitada, payload compacto, lows; 104 testes); re-revisão aberta |
+| 2026-11-21 | E3 | Revisor **reprovou a integração**: F5 não persiste (B1), trocar de vista encerra sessão (A1), reopen rápido falha (A2), fechar com still sem confirmação (A3); correções abertas |
+| 2026-11-21 | E3 | Kit de teste manual criado (`check-render-env.mjs`, `TESTE-MANUAL-F1.md`); caminho navegador depende de F1.17 — preparação desktop aberta |
+| 2026-11-21 | E2 | Resíduos F1.7 fechados (job encerra na queda, `re` no accepted, overrides adotados, L3/L4 testes; 257 testes); verificação final aberta |
+| 2026-11-21 | E4 | F1.18a **aprovada com baixas** (hashes reais, 32 corrupções exit 1, dry-run determinístico); F1.10 raster mínimo aberta |

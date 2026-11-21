@@ -617,6 +617,10 @@
       "fatal": false,
       "ok": false
     },
+    "acceptedNullOptionals": {
+      "kind": "render.job.accepted",
+      "ok": true
+    },
     "acceptedOk": {
       "kind": "render.job.accepted",
       "ok": true
@@ -640,6 +644,10 @@
       "fatal": false,
       "ok": false
     },
+    "byeReasonNull": {
+      "kind": "bye",
+      "ok": true
+    },
     "cancelNoJobId": {
       "code": "bad_request",
       "fatal": false,
@@ -648,6 +656,16 @@
     "cancelOk": {
       "kind": "render.cancel",
       "ok": true
+    },
+    "controlFrameDuplicateT": {
+      "code": "bad_frame",
+      "fatal": true,
+      "ok": false
+    },
+    "controlFrameDuplicateTCancel": {
+      "code": "bad_frame",
+      "fatal": true,
+      "ok": false
     },
     "controlFrameSceneText": {
       "code": "bad_frame",
@@ -659,10 +677,58 @@
       "fatal": true,
       "ok": false
     },
+    "doneBadPreset": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "doneColorSpaceNumber": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "doneFpsString": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "doneFramesString": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "doneMimeNumber": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "doneNullMs": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "doneNullOptionals": {
+      "kind": "render.job.done",
+      "ok": true
+    },
+    "doneNullSeed": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "donePathNullNoHandle": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
     "doneWithOutput": {
       "code": "bad_request",
       "fatal": false,
       "ok": false
+    },
+    "envelopeNullOptionals": {
+      "kind": "render.cancel",
+      "ok": true
     },
     "errorNoFatal": {
       "code": "bad_request",
@@ -708,10 +774,18 @@
       "fatal": false,
       "ok": false
     },
+    "helloGpuNull": {
+      "kind": "hello",
+      "ok": true
+    },
     "helloLimitsAboveSession": {
       "code": "bad_request",
       "fatal": false,
       "ok": false
+    },
+    "helloNullOptionals": {
+      "kind": "hello",
+      "ok": true
     },
     "helloProtocolNot12": {
       "code": "bad_request",
@@ -777,6 +851,10 @@
       "fatal": false,
       "ok": false
     },
+    "jobErrorNullOptionals": {
+      "kind": "render.job.error",
+      "ok": true
+    },
     "jobErrorOk": {
       "kind": "render.job.error",
       "ok": true
@@ -795,13 +873,26 @@
       "kind": "ping",
       "ok": true
     },
+    "progressFrameNull": {
+      "code": "image_payload_forbidden",
+      "fatal": false,
+      "ok": false
+    },
     "progressNoJobIdPhase": {
       "code": "bad_request",
       "fatal": false,
       "ok": false
     },
+    "progressNullOptionals": {
+      "kind": "render.job.progress",
+      "ok": true
+    },
     "progressOk": {
       "kind": "render.job.progress",
+      "ok": true
+    },
+    "sceneBlobsNull": {
+      "kind": "scene.snapshot",
       "ok": true
     },
     "sceneLargeFrame": {
@@ -867,6 +958,11 @@
       "fatal": false,
       "ok": false
     },
+    "stillDirNull": {
+      "code": "bad_output",
+      "fatal": false,
+      "ok": false
+    },
     "stillFormatsEmpty": {
       "code": "invalid_settings",
       "fatal": false,
@@ -898,6 +994,10 @@
       "ok": false
     },
     "stillNoDefaults": {
+      "kind": "render.still.request",
+      "ok": true
+    },
+    "stillNullOptionals": {
       "kind": "render.still.request",
       "ok": true
     },
@@ -952,6 +1052,16 @@
       "ok": false
     },
     "stillWithOutputs": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "stillWrongHash": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "stillZeroHash": {
       "code": "bad_request",
       "fatal": false,
       "ok": false
