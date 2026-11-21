@@ -228,11 +228,11 @@ Re-revisão feita no código, não no relatório do subagente. Snapshot 11:40–
   (l.926-933) grava `denoise:false`. Sonda: arquivo com `capture/denoise:true` gera 4 `render-field-invalid`, projeta
   `high/high/high`, `capture`, `denoise:false`; comando `setRender` recusa (`renderCommands.test.ts:66-69`); o settings
   projetado valida contra o schema real (`schemaErrors(settings) === []`).
-- **A1 — resolvido.** `normalizeAtmosphere` usa `seedAtmosphere(p, host)` (l.361-369/554). Sonda com `render` só de
+- **A1 — resolvido.** `normalizeAtmosphere` usa `seedAtmosphere(p, host)` (l.361-369/605-607). Sonda com `render` só de
   `output` ou só de `quality`: `date=2026-03-21`, `timeZone=-3`, `trueNorthOffset=90` (host fixo + norte π/2).
 - **M1 — resolvido, com ressalva.** `isRelativeSkyboxPath` (l.452-463) recusa absoluto, drive, `..` e extensão fora de
   `.hdr/.exr/.ktx2`; inválido vira `null` + `render-field-invalid` (sonda: `/etc/x.hdr`, `C:\x.hdr`, `../x.hdr`, `.png`).
-  **Ressalva:** `.ktx2` não está na `SCHEMAS §1.1` (`.hdr`/`.exr`) e KTX2 é v2; o teste l.332 até canoniza `.ktx2`.
+  **Ressalva:** `.ktx2` não está na `SCHEMAS §1.1` (`.hdr`/`.exr`) e KTX2 é v2; o teste l.308/314 até canoniza `.ktx2`.
   Ou sai da allowlist, ou o dono do SCHEMAS ratifica o aditivo.
 - **M2 — resolvido.** `portableRenderOf` (l.153-169) remove `dir` e também `basename`/`basenamePattern` quando não são
   nomes portáteis; teste novo exporta/importa com `/etc/passwd` e `C:\...` e prova que não voltam.
