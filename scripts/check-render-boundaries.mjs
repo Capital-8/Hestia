@@ -326,4 +326,4 @@ if (errors.length > 0) {
   console.error(`\nFronteiras: ${errors.length} erro(s) — reprovado.`);
   process.exit(1);
 }
-console.log(`\nFronteiras: ${passes.length}/8 regras ok, 0 erro(s).`);
+console.log(`\nFronteiras: ${passes.filter((item) => item.rule >= 1).length}/8 regras ok, 0 erro(s).`);
