@@ -41,8 +41,9 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
   indicada (`D-R-BLOCO`, `D-R-SCHEMA-BUMP`, `D-R-OUTPUT`, `D-R-HDRI-HASH`, `D-R-OVERRIDE`, `D-R-VALIDACAO`,
   `D-WEB-BUDGETS`, `D-TEXTURA-WEB`, `D-SHM-IPC`) e **3 não bloqueiam** (`D-R-IFC`, `D-R-SEED`, `D-R-PRESETS`).
 - **2 pré-existentes** (§5): `D-ESCOPO-TERRENO` e `D-APROVACAO-SPECS`, ambas bloqueantes.
-- Conflitos `C-R*` ainda abertos no snapshot de 2026-11-21: **C-R4, C-R5, C-R6, C-R7, C-R9** (5); resolvidos:
-  C-R1, C-R2, C-R8; parcial: C-R3 (localização corrigida, falta `hash`). Detalhe em §7.3.
+- Conflitos `C-R*` no snapshot de 2026-11-21: **abertos C-R4, C-R5, C-R6, C-R7** (4); **resolvidos** C-R1, C-R2,
+  C-R8, C-R9; **parcial** C-R3 (localização corrigida, falta `hash`). Detalhe em §7.3. (C-R9 foi corrigido pela
+  F0.34 durante a janela desta task; a premissa “C-R9 real” valia no início, não no snapshot final.)
 
 ---
 
@@ -260,8 +261,8 @@ cena/still pelo SHM; mudar mensagens do protocolo 1.2; abrir segmento fora do pa
 ### 7.3 Conflitos `C-R1…C-R9` — estado real
 
 > **Método:** conferência direta nos arquivos em 2026-11-21 (grep + leitura das linhas citadas), **não** confiança no
-> texto da proposta. `FLUXO.md` está sendo editado pela F0.34 em paralelo; onde o conflito dependia do FLUXO, o
-> estado abaixo é o do snapshot e deve ser reconferido no gate.
+> texto da proposta. `FLUXO.md` e `SCHEMAS.md` estão sendo editados pela F0.34 em paralelo; o estado abaixo é o do
+> snapshot final (09:34), que já absorveu a correção de C-R9. Reconferir no gate.
 
 | ID | Conflito | Estado real (snapshot 2026-11-21) | Encaminhamento |
 |---|---|---|---|
@@ -273,11 +274,11 @@ cena/still pelo SHM; mudar mensagens do protocolo 1.2; abrir segmento fora do pa
 | **C-R6** | IFC não grava `render` | **Real**: `Pset_Hestia_Project` grava `SettingsJSON`, tipos, materiais, níveis, defaults, vistas, pranchas, grids, gráficos e `View3DJSON`, mas **não** `RenderJSON`. | `D-R-IFC` (A: `RenderJSON` opcional) |
 | **C-R7** | sinal/unidade de `trueNorthOffset` | **Real**: `localizacao.ts` l. 10–11 usa **radianos, horário a partir de +y**; o `SCHEMAS §1.1` usa **graus** e não diz o sentido. | `D-R-SEED` (A) + documentar o sentido no `SCHEMAS` |
 | **C-R8** | `PROTOCOLO §3.5` ensinava `settings.preview{scale,maxWidth,maxHeight}` | **Resolvido**: o `PROTOCOLO §3.5` agora afirma que **não há** bloco `preview{...}` no settings e que a escala é sessão (`UI §7.10`). | nenhuma correção pendente |
-| **C-R9** | `FLUXO §5.1` põe “Exposição, cor, lente” em `Project.render` | **Real**: `FLUXO §5.1` (l. 408) ainda manda lente/câmera para `Project.render`, embora `CONTRATO §3.7` e `D-CAMERA-PERSISTE` tratem câmera/lente como sessão. | corrigir a linha do FLUXO (dono F0.28/FLUXO; não está no escopo R2/R3/R4/R6 da F0.34); persistir só `atmosphere.exposure`/`atmosphere.grade` |
+| **C-R9** | `FLUXO §5.1` põe “Exposição, cor, lente” em `Project.render` | **Resolvido durante a janela desta task**: a F0.34 reescreveu `FLUXO §5.1` (l. 408) para “Exposição, cor” e deixou explícito que **lente não é projeto** (FOV/projeção/near/far/DOF na câmera de sessão, citando C-R9). A premissa “C-R9 real” era verdadeira no início da task e deixou de ser no snapshot final. | nenhuma correção pendente |
 
-**Saldo:** 3 resolvidos (C-R1, C-R2, C-R8), 1 parcial (C-R3), 5 reais (C-R4, C-R5, C-R6, C-R7, C-R9). Dos cinco
-reais, **dois são de documento** (C-R4, dono F0.34; C-R9, dono F0.28) e **três são de forma de dados/IO** (C-R5,
-C-R6, C-R7), cobertos por `D-R-OVERRIDE`, `D-R-IFC` e `D-R-SEED`.
+**Saldo:** 4 resolvidos (C-R1, C-R2, C-R8, C-R9), 1 parcial (C-R3), 4 reais (C-R4, C-R5, C-R6, C-R7). Dos quatro
+reais, **um é de documento** (C-R4, dono F0.34) e **três são de forma de dados/IO** (C-R5, C-R6, C-R7), cobertos
+por `D-R-OVERRIDE`, `D-R-IFC` e `D-R-SEED`.
 
 ### 7.4 Propagação pendente (não editada por esta task)
 
@@ -299,7 +300,8 @@ dono/F0.28:
 
 - [x] As 9 decisões `D-R-*` têm ID, título, decisão, dono, fase, status, critério, evidência e dependências.
 - [x] `D-WEB-BUDGETS`, `D-TEXTURA-WEB` e `D-SHM-IPC` trazem opção recomendada, critério `F1-*` e texto de ratificação.
-- [x] `C-R1…C-R9` conferidos no arquivo, não no texto da proposta; C-R9 confirmado real.
+- [x] `C-R1…C-R9` conferidos no arquivo, não no texto da proposta; C-R9 estava real no início e foi corrigido pela
+      F0.34 durante a task (registrado em §7.3).
 - [x] Nenhum ID novo duplica decisão existente; `D-ESCOPO-TERRENO`, `D-HDRI`, `D-CAMADAS`, `D-CAMERA-PERSISTE` e
       `D-PRESETS-USUARIO` são **referenciados**.
 - [x] `SCHEMAS.md` não foi redefinido; campos aditivos propostos ficam com o dono do `SCHEMAS`.
