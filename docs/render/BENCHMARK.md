@@ -3,13 +3,16 @@
 **Task:** F0.6 · **Data:** 2026-11-20 · **Branch:** `feat/render-enscape-like`
 **Escopo:** apenas este documento. Nenhum script, código de produção ou asset é criado por esta task.
 **Documentos irmãos:** `PLANO-EXECUCAO.md` (fases/portões), `enscape-like/INVENTARIO.md` (CVars e passes),
-`enscape-like/SPEC-CENA-E-CAPTURA.md` (captura no Enscape), `enscape-like/SPEC-ATMOSFERA.md` (§5 = matriz e
-métricas de atmosfera, reutilizadas aqui e generalizadas para todas as fases).
+`enscape-like/SPEC-CENA-E-CAPTURA.md` (captura no Enscape), `SCHEMAS.md` §5/§6 (forma do `case.json` e do request),
+`enscape-like/SPEC-QUALIDADE-PRESETS.md` (F0.16 — presets e orçamento por preset), `enscape-like/SPEC-ATMOSFERA-V2.md`
++ `enscape-like/SPEC-ATMOSFERA-V2-COMPLEMENTO.md` (matriz e métricas de atmosfera; a `SPEC-ATMOSFERA` v1 é
+**histórica** e não é fonte deste documento).
 **Regra de material:** nada de shaders, LUTs, texturas, código ou binários do Enscape. As *capturas de referência*
 são imagens geradas pelo próprio Enscape em máquina do projeto, usadas **somente** para comparação numérica;
 ver §6 (o que é commitado) e §8 (risco legal/operacional).
 
-Legenda de status: **[O]** obrigatório no portão da fase · **[R]** recomendado (relatório) · **[F]** futuro (v2).
+Legenda de status: **[O]** obrigatório no portão **local** da fase (golden interno, Linux) · **[P]** paridade com o
+Enscape (Windows, pós-F4; **não** bloqueia F1–F4) · **[R]** recomendado (relatório) · **[F]** futuro (v2).
 
 ---
 
@@ -67,7 +70,8 @@ Cada *shot* tem ID `REF-<cena>-<id>` e congela câmera+FOV. Shots da cena base:
 
 ### 1.3 Sol / data / hora / local
 
-Parâmetros congelados por caso (mesmos campos do painel da SPEC-ATMOSFERA §3.1):
+Parâmetros congelados por caso (campos de `SCHEMAS §1.1`; modelo físico em `SPEC-ATMOSFERA-V2` + `COMPLEMENTO`;
+o painel segue `UI §7.4`):
 
 | Campo | Valor padrão | Observação |
 |---|---|---|
@@ -76,7 +80,7 @@ Parâmetros congelados por caso (mesmos campos do painel da SPEC-ATMOSFERA §3.1
 | Latitude/longitude | −23,55 / −46,63 (São Paulo) | e 0,0 / 0,0 nos casos “equador” |
 | Norte verdadeiro | 0° | fixo |
 | `sunIntensity` | 1,0 (físico) | |
-| `autoExposure` | **off** (EV manual 0) no comparativo principal; 1 caso `on` de sanidade | evita mascarar erro de céu (R3 da SPEC-ATMOSFERA) |
+| `autoExposure` | **off** (EV manual 0) no comparativo principal; 1 caso `on` de sanidade | evita mascarar erro de céu (R3 da SPEC-ATMOSFERA-V2) |
 | Nuvens | 0 % no caso base; 30 % e 60 % nos casos F3 | `cloudDensity` 0 / 0,3 / 0,6 |
 | Névoa | `fogDensity` 0 no base; 0,3 / altura 30 m em caso F3 | |
 
@@ -161,23 +165,31 @@ r_screenshot <path-sem-extensao>
   "caseId": "REF-praca-v1@1/S1-frontal/2026-03-21_15:00_nuv0_evmanual",
   "scene": "REF-praca-v1",
   "sceneVersion": 1,
-  "sceneSha256": "…",
+  "sceneSha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "shot": "S1-frontal",
   "renderer": "enscape",
   "rendererVersion": "4.21.0.1088",
+  "gitRev": "be360461",
   "capturedAt": "2026-11-20T14:03:11-03:00",
-  "camera": { "pos": [x, y, z], "target": [x, y, z], "fovYDeg": 60, "near": 0.1, "far": 1000 },
+  "camera": { "pos": [12, -8, 1.6], "target": [0, 5, 1.6], "fovYDeg": 60, "near": 0.1, "far": 1000 },
   "sun": { "date": "2026-03-21", "hour": 15.0, "lat": -23.55, "lon": -46.63, "tz": -3, "trueNorthDeg": 0 },
   "atmosphere": { "cloudDensity": 0.0, "fogDensity": 0.0, "autoExposure": false, "exposureEv": 0.0 },
+  "preset": "capture",
+  "seed": 42,
+  "frameIndex": 0,
   "output": { "width": 1920, "height": 1080, "png": "…_enscape.png", "exr": "…_enscape.exr",
-              "pngSha256": "…", "exrSha256": "…" },
+              "pngSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+              "exrSha256": "0000000000000000000000000000000000000000000000000000000000000000" },
   "cvars": { "r_forceQualityMode": "high", "r_dlss": 0, "r_fsr": 0, "r_screenshotRawHdr": 1 },
   "machine": { "os": "Windows 11", "gpu": "…", "driver": "…", "cpu": "…" },
   "cvarsExtra": []
 }
 ```
 
-O `case.json` é **o artefato versionado**; as imagens apontadas por ele são regeneráveis (§6).
+O `case.json` é **o artefato versionado**; as imagens apontadas por ele são regeneráveis (§6). O exemplo acima é
+**válido contra `schemas/case.schema.json`**: `preset`, `seed`, `frameIndex` e `gitRev` são os campos do schema que
+faltavam na versão antiga deste documento (os SHA-256 são placeholders de 64 dígitos; o valor real é calculado no
+caso). O `preset` do lado Hestia é `capture` (§3.1); o do Enscape é o preset equivalente registrado em `cvars`.
 
 ---
 

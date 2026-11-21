@@ -535,8 +535,128 @@ impl TextureBudget {
 
 ## 8. Confiança e lacunas
 
-_(a preencher)_
+### 8.1 Nível de confiança por afirmação
+
+| Afirmação | Nível | Base |
+|---|---|---|
+| Textura é identificada por caminho de arquivo vindo da cena; loader resolve e cai em textura de erro | **confirmado** | `TextureLoader::GetFullPathOrErrorTexture`, mensagem "does not exist" |
+| Cache de textura de cena usa `MaterialTextureRequest` como chave | **confirmado** (assinatura RTTI) | `SceneTextureCache::put(...)` |
+| Cache em disco usa hash de 64 bits em `Cache/Textures` | **confirmado** | `{:016x}.ktx2`, `Cache/Textures` |
+| Compressão de albedo é 0/BC1/BC7 por setting | **confirmado** | `m_compressAlbedo` |
+| KTX2 é transcodificado por Basis Universal no upload | **confirmado** | `basist::basisu_transcoder_init`, erros de transcode |
+| Formato de GPU é decidido pelo loader, não pelo material | **confirmado** | `getRequestedTexturesFormatResolution` |
+| Streaming por mip existe e é alimentado por pedido por cluster | **confirmado** | shader `CullTriangleMipRequestEstimation` + buffers |
+| Budgeter tem 2 modos e margem em MB | **confirmado** | `m_textureStreamingBudgetMode`, `...SafetyMarginMB` |
+| Eviction normal = engrossar mip; despejo só em low memory | **inferido forte** | `reduceMipsUntilWithinBudget` + `LowMemoryHandler`; nenhuma LRU de textura encontrada |
+| Texturas de cena vivem em array com camadas overallocadas | **inferido forte** | `r_textureArrayOverallocation` + retry sem overallocation; o shader só mostra `texture2D[]` |
+| Limite N de texturas de cena | **desconhecido** | só a mensagem com placeholder |
+| Ordem de fallback de formato | **desconhecido** | só "BC7 not available" |
+| Formato usado para normal/mask | **desconhecido** | nenhuma string; há menção a bump no cache/export |
+| Custo real (ms) de decode/compress/upload/streaming | **desconhecido** | análise estática; precisa executar |
+
+### 8.2 Lacunas
+
+| ID | Lacuna | Impacto para o Hestia | Como fechar |
+|---|---|---|---|
+| L1 | Campos de `MaterialTextureRequest` | baixo (nosso contrato usa hash) | decompilar `SceneTextureCache::put`/`TextureDataManager` (Ghidra, fora desta task) |
+| L2 | Valor de N em "allowed scene textures" | baixo | rodar o Enscape com `r_textureStreamingMipDebug` e olhar o log |
+| L3 | Cadeia de fallback BC7→BC1→RGBA8 | médio | instrumentar `getRequestedTexturesFormatResolution` em execução |
+| L4 | Compressão de normal/mask | médio | idem; ou inspecionar o cache `Cache/Textures/*.ktx2` gerado |
+| L5 | Array layer vs imagem individual | médio | dump de recursos Vulkan (`r_vmaDumpJson` existe) |
+| L6 | Defaults de orçamento (margem, pesos) | baixo | os settings são persistidos; ler `EnscapeSettings.json` de uma instalação real |
+| L7 | Regras de limpeza do cache persistente | baixo | observar `Cache/Textures` entre execuções |
+| L8 | `residentBaseMipLevel` significa "mip base residente" ou "offset de LOD"? | **médio** | as duas leituras coexistem: `lod + residentBaseMipLevel` (shader) e "upload only mips N..last" (setting). A segunda sugere **offset de armazenamento**. **[?]** |
+| L9 | Custos medidos | médio | benchmark no Windows com `r_profiler`/Tracy; no Hestia, benchmark próprio |
+| L10 | Artefatos da F0.25 (`enscape-artifacts/`) indisponíveis nesta task | baixo | reexecutar a verificação de hash quando o diretório existir; os números aqui batem com `INVENTARIO.md` (2.710 registros, 1.248.843.103 B) |
+
+---
 
 ## 9. O que NÃO copiar
 
-_(a preencher)_
+1. **Os 5 slots fixos por material** (`albedo/normal/roughness/mask/custom`) com `uint` e `0xFFFFFFFF` de sentinela. O Hestia tem slots nomeados e `Option`; manter.
+2. **O array bindless único para todas as texturas**, que obriga a "classificação por bucket" e ao fallback de cor média quando a textura não cabe (`SPEC-MATERIAIS-PBR.md` §3.4). Um array por formato (ou `binding_array` com tabela tipada) evita o problema.
+3. **`residentBaseMipLevel` como `uint` sem tabela tipada** e a ambiguidade "base residente vs offset de LOD" (L8). No Hestia, `base_mip` + `state` explícitos.
+4. **Os três catálogos independentes** (produto, modo artístico via `TextureSets.json`, biblioteca cloud). O Hestia deve ter um manifesto e o projeto referenciando hash.
+5. **O cache em `Cache/Textures` com nome `{:016x}.ktx2`** e persistência opcional por setting. Um cache content-addressed com índice legível e política única é mais fácil de depurar e de limpar.
+6. **Dois algoritmos de budgeter em produção** ("greedy byte-gain" e "prototype two-axis"), com um deles chamado de protótipo no próprio nome. Escolher um, medi-lo.
+7. **O clamp fixo `MIP_TAIL_START = 7`** no passe de estimativa. É um número mágico que limita a granularidade do feedback; no Hestia, o limite deve ser derivado do número de mips da textura.
+8. **O buffer separado de "shadow residency"** e o *pin* de máscaras por N frames. No Hestia, prioridade é um campo da tabela de residência.
+9. **O protocolo HTTP da biblioteca de assets** (`AssetDeployment.Adapter`). Se o Hestia tiver catálogo remoto, ele já tem um (`catalogo.json` + bucket) e não precisa do formato do Enscape.
+10. **Qualquer asset, textura, shader, LUT, `.ktx2`, `.dds`, `.raw` ou modelo do Enscape.** Vale o mesmo de `INVENTARIO.md` §7: este documento descreve **comportamento e arquitetura**, e toda implementação no Hestia é original.
+
+---
+
+## 10. Evidências
+
+### 10.1 Arquivos analisados nesta task
+
+| Arquivo | Origem | Uso |
+|---|---|---|
+| `Enscape-4.21.0.1088.exe` | instalador | container Solid (`SHADER-CODEC.md` §1) |
+| `solid.bin` (1.248.843.103 B) | descompressão local em `/run/media/dennylson/HD_1TB/f024-work/` | parser de 2.710 registros |
+| `Enscape.Renderer.dll` (28.268.368 B) | registro do pacote | `renderer.strings.txt` (91.492 linhas) |
+| `Enscape.RendererHost.dll`, `Enscape.SceneModel.dll`, `Enscape.RendererApi.dll`, `Enscape.Settings.dll`, `Enscape.FeatureFlags.dll` | idem | contexto de host/settings (pouco usado: crossgen) |
+| `Enscape.AssetDeployment.Adapter.dll`, `Enscape.CustomAssetEditor.dll`, `Enscape.AssetEditing.*.dll`, `Enscape.MaterialDeployment.Adapter.dll` | idem | APIs de catálogo/import/export |
+| `BindlessTexturing.glsl`, `ModelTexturing.glsl`, `ModelTexturingConstants.glsl`, `TextureFiltering.glsl`, `TexturingDecl.glsl`, `SceneTextureMipInfo_Interface.glsl`, `MaterialTextureCount.glsl`, `CullTriangleMipRequestEstimation.glsl` (+ `_Interface`) | idem, decodificados `+0x0A` | pipeline de textura |
+| `TextureSets.json` | idem | catálogo de modo artístico |
+| `Enscape.Installer.xml` (631.039 B) | idem | manifesto de assets |
+| 19 `.glsl` extraídos (inclui os `AssetCanvas*`, `*TextureIntersector`, `PathSpaceFiltering*` que casaram com o filtro de nome) | idem | triagem; só os 8 acima foram usados como evidência |
+
+### 10.2 Comandos reproduzíveis
+
+```bash
+# 1) descomprimir o Solid (8 stripes zlib) a partir do instalador
+python3 - <<'EOF'
+import zlib
+d = open('Enscape-4.21.0.1088.exe','rb').read()
+m = d.find(b'SolidHD\x00') + 16 + 8          # header + count; ver SHADER-CODEC §1
+pos, out = m + 264, open('solid.bin','wb')
+for _ in range(8):
+    z = zlib.decompressobj(); chunk = d[pos:pos+250_000_000]
+    out.write(z.decompress(chunk)); pos += len(chunk) - len(z.unused_data)
+EOF
+
+# 2) parse sequencial dos registros [616 B header][payload]
+python3 - <<'EOF'
+import mmap, struct
+m = mmap.mmap(open('solid.bin','rb').fileno(), 0, access=mmap.ACCESS_READ)
+MAG, H = b'\x20\x00\x28\x63', 0
+while H + 616 <= len(m):
+    if m[H:H+4] != MAG: H = m.find(MAG, H); continue
+    size, = struct.unpack('<I', m[H+4:H+8])
+    name = m[H+40:H+340].split(b'\x00')[0].decode('latin1')
+    if name.endswith(('.glsl','.dll')) or name.endswith('.json'):
+        pay = m[H+616:H+616+size]
+        if pay[:2] == b'CR': pay = bytes((b+10) & 0xFF for b in pay[2:])
+        open(name,'wb').write(pay)
+    H += 616 + size
+EOF
+
+# 3) strings com linha (base de todas as citações deste doc)
+strings -n 5 Enscape.Renderer.dll > renderer.strings.txt
+grep -n "SceneTextureCache::put\|TextureMipBudgeter\|readEncryptedImage" renderer.strings.txt
+
+# 4) CVars e settings de streaming
+grep -n "^m_textureStreaming\|^m_compress\|^r_sceneTexture\|^r_texture" renderer.strings.txt
+```
+
+### 10.3 Âncoras de linha principais
+
+| Assunto | Local |
+|---|---|
+| `TextureDataManager` (ctor, dedup, erro, reload sem mip) | `renderer.strings.txt:64284-64293` |
+| `TextureLoader` (path→textura, DDS, uncompressed) | `renderer.strings.txt:73125-73129` |
+| `AsyncTextureLoadManagerNextGen` (thread, downscale, compress, upload) | `renderer.strings.txt:70553-70568` |
+| `SceneTextureManagementBase`/`NextGen` (requests, budget, resolução, cache) | `renderer.strings.txt:70383-70435` |
+| Settings de streaming/compressão | `renderer.strings.txt:74018-74081` |
+| CVars `r_sceneTexture*` / `r_texture*` | `renderer.strings.txt:74481`, `:75027-75079` |
+| Diretório de cache | `renderer.strings.txt:73791` |
+| Bindless + LOD + fade | `BindlessTexturing.glsl:144-262` |
+| Handles e slots | `ModelTexturing.glsl:163-169`, `:717-724` |
+| Estimativa de mip por cluster | `CullTriangleMipRequestEstimation.glsl:1249-1270`, `:1307-1332` |
+| Estado de residência por textura | `SceneTextureMipInfo_Interface.glsl:54-57` |
+| Filtros bicúbicos | `TextureFiltering.glsl:16-74` |
+| Catálogo de modo artístico | `TextureSets.json:1-40` |
+| APIs de asset cloud/import | `Enscape.AssetDeployment.Adapter.strings.txt:303-489`; `Enscape.CustomAssetEditor.strings.txt` |
+| Contrato Hestia de textura/cache | `docs/render/CONTRATO-CENA.md:305-330`, `:517-527`, `:714`, `:738-740`, `:799` |
+| Provedor three.js + catálogo | `apps/web/src/editor/texturas3d.ts:20-116`; `apps/web/src/editor/texturasOnline.ts:81-122`; `packages/io/src/texturasCatalogo.ts:120-178` |
