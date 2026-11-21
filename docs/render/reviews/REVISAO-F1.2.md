@@ -12,8 +12,10 @@
   mas F1.3/F1.4/F1.5 estão editando `render-core`, `render-service`, `packages/plugin-api` em paralelo.
 - **Escrita:** **nenhum código ou spec foi alterado e nenhum commit foi feito**; este arquivo é a única escrita no repo.
   As sondas rodaram em `/tmp/opencode/probe` (crate descartável que depende de `render-protocol` por path).
-- **Veredito:** **REPROVADO** — 1 bloqueante, 1 alto, 8 médios, 9 baixos. O gate `fmt`/`clippy`/`test` está verde, mas o
-  bloqueante é uma invariante de contrato (T-V1-010) que os testes não cobrem.
+- **Veredito da 1ª revisão:** **REPROVADO** — 1 bloqueante, 1 alto, 8 médios, 9 baixos. O gate `fmt`/`clippy`/`test`
+  estava verde, mas o bloqueante era uma invariante de contrato (T-V1-010) que os testes não cobriam.
+- **Re-revisão 2026-11-21:** **APROVADO COM RESSALVAS** — B1, A1, M1–M4 e os extras pedidos fecham no código e nos
+  testes; restam duas folgas de contrato e a paridade TS incompleta. Ver §5 (o §2–§4 fica como histórico).
 
 ## 1. Evidência executada
 

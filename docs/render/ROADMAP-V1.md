@@ -189,3 +189,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E2 | Correções F1.4/F1.6 aplicadas (snapshot em job, dedup/teto, eviction, chmod fail-closed; 238 testes; WS 0,241 s); re-revisão aberta |
 | 2026-11-21 | E1 | Correções F1.2 aplicadas (bypass de array, `frame` só em progresso, chunks, blob incremental, skybox, `bad_output`; 67 testes Rust + 182 TS); re-revisão aberta |
 | 2026-11-21 | E1 | Revisor **reprovou F1.5**: limite em UTF-16, campos obrigatórios não validados e `settingsHash` sem conferência canônica; correções TS em execução |
+| 2026-11-21 | E2 | Revisor **reprovou F1.8**: queda contada duas vezes no handshake (sem retry), prova `auth.ok` não conferida, token exposto ao webview; correções em execução |

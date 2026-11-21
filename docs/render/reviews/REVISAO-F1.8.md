@@ -90,7 +90,7 @@ Ou seja: **um** crash na preparação vira `crash_loop` terminal, sem a tentativ
   automático de 500 ms. A mensagem ainda diz “caiu duas vezes em menos de 60 s” para um crash só.
 - **Por que é bloqueante:** é exatamente o caminho “crash na preparação” de `ARQUITETURA-RUST §3.7` e o aceite
   “crash não entra em loop / uma tentativa” do card. Reproduzido pela sonda (§1.4); os testes atuais não pegam
-  porque o `Conector` falso só rejeita e nunca chama `aoFechar` (`supervisor.test.ts:232-240`).
+  porque o `Conector` falso só rejeita e nunca chama `aoFechar` (`supervisor.test.ts:219-243`).
 - **Correção:** deduplicar a queda por tentativa de conexão. Opções: (a) em `conectar`, marcar `houveFalha` e não
   chamar `opcoes.aoFechar` quando o próprio handshake já falhou (`fechado_antes_do_handshake`/timeout); (b) no
   supervisor, guardar `geracaoDaQueda`/`tratandoQueda` e ignorar a segunda chamada para a mesma geração; (c) contar
@@ -130,7 +130,7 @@ Ou seja: **um** crash na preparação vira `crash_loop` terminal, sem a tentativ
   é desnecessário para o handshake.
 - **Correção:** inverter a ordem (tentar `render_auth_proof` e usar `render_token` só como fallback de
   desenvolvimento), ou remover `render_token` do `invoke_handler`. Manter o teste de paridade HMAC entre Rust e
-  WebCrypto em `portaTauri.test.ts:52-62`.
+  WebCrypto em `portaTauri.test.ts:43-53`.
 
 #### M2. `process:allow-restart` é permissão a mais para o webview
 
@@ -183,7 +183,7 @@ Ou seja: **um** crash na preparação vira `crash_loop` terminal, sem a tentativ
 | # | Item | Veredito |
 |---:|---|---|
 | 1 | Spawn sob demanda (nunca no boot), leitura do `ready`, token pelo comando Tauri e não `localStorage` | **OK**: `lib.rs` não inicia nada no boot; `iniciar` só é chamado por `SupervisorRender.iniciar`; `render.rs:476-481`; token nunca em `localStorage` (grep + teste) |
-| 2 | Conexão WS + reconexão 1/2/4/8/15 s | **OK**: `supervisor.ts:94,347-365`, testado em `supervisor.test.ts:169-200` |
+| 2 | Conexão WS + reconexão 1/2/4/8/15 s | **OK**: `supervisor.ts:94,347-365`, testado em `supervisor.test.ts:180-217` |
 | 3 | `bye` + terminate ≤ 2 s + kill após 5 s | **OK por leitura** (`supervisor.ts:443-454`, `render.rs:384-426`); não executável (`cargo` bloqueado por ambiente) |
 | 4 | Backoff de crash (1 tentativa; 2 em 60 s = erro) | **B1**: a primeira queda em handshake conta duas vezes e vira erro |
 | 5 | `stderr` 200 linhas + código de saída no diagnóstico | **OK** (`render.rs:30-32,261-275`, `supervisor.ts:374-386`); ressalva L3 |
