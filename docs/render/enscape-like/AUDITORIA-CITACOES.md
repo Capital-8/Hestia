@@ -1,6 +1,6 @@
 # Auditoria mecânica de citações `Arquivo.ext:linha` — F0.40
 
-> **Data:** 2026-11-21 10:38:53 · **Docs varridos:** `docs/render/**/*.md` (44 arquivos) · **Dump:** `enscape-artifacts/shaders/` (430 arquivos) e `enscape-artifacts/strings/` (2) · **Total de citações:** 3609
+> **Data:** 2026-11-21 11:12:51 · **Docs varridos:** `docs/render/**/*.md` (45 arquivos) · **Dump:** `enscape-artifacts/shaders/` (430 arquivos) e `enscape-artifacts/strings/` (2) · **Total de citações:** 3746
 >
 > Varredura 100 % mecânica (script ad hoc fora do repo; nenhum documento foi alterado; nenhuma dependência adicionada). Verificação de existência/faixa — **sem** julgamento semântico, exceto onde indicado (convenção de numeração, §8).
 
@@ -12,6 +12,7 @@
 |---|---|---|
 | `Nome.ext:linha[-linha2]` (com listas `N,N`) | `FogUpsample.glsl:2249–2252` | 1971 |
 | `` `Nome.ext` linha N `` / `` `Nome` linha N `` | `` `Fog.glsl` linha 2 `` | 2 |
+| `` `NOME:linha` `` (documento/shader **sem extensão**; sigla resolvida por igualdade ou prefixo único, p. ex. `SPEC-POST` → `SPEC-POST-AA-LENTE.md`) | `` `UI:6` ``, `` `FLUXO §5.2:427` ``, `` `ToneMapping:1291` `` | 137 |
 | `` `:linha` `` (shorthand: herda a última citação nomeada anterior no mesmo documento) | `` `:2341` `` | 1472 |
 | `` `strings:linha` `` (alias sem extensão → `renderer.strings.txt`) | `` `strings:259158` `` | 140 |
 | `` `Nome.ext` NNNN–NNNN `` (fora das crases, **só com faixa**) | `` `renderer.strings.txt` 252893–252894 `` | 6 |
@@ -20,45 +21,46 @@
 
 Regras de verificação:
 
-1. **Arquivo:** casamento por nome base no dump (exato → por caixa → sugestão difflib); para `.md`/código, busca no repo (sem `node_modules`) e nos artefatos.
+1. **Arquivo:** casamento por nome base no dump (exato → por caixa → sugestão difflib); para `.md`/código, busca no repo (sem `node_modules`) e nos artefatos; para siglas sem extensão, `NOME.md` → prefixo único (preferindo `docs/render/`) → `NOME.glsl`.
 2. **Linhas:** `1 ≤ linha ≤ total de linhas` (fim da faixa também conferido).
 3. **Shaders com diretiva `#line`:** além do total físico, calcula-se a **cobertura em numeração lógica** (próxima linha = N da diretiva; lacunas = linhas em branco removidas na descompilação) — citação que só cabe aí é marcada `OK_LOGICO` (§8.1).
-4. **Shorthand `:N`:** herda o arquivo da última citação nomeada anterior no mesmo documento. Se `N` excede o arquivo herdado, o contexto provavelmente aponta para outro arquivo → **ambígua** (não se inventa alvo). Se `N` é maior que qualquer shader/doc do projeto (> 20,867 linhas), o alvo só pode ser um **dump de strings** (convenção dos próprios documentos) → conferido contra `renderer.strings.txt` atual (§8.3).
-5. Falsos positivos eliminados na extração: `` `curl.png` 128×128 ``, `` `still.4x.json` 7680×4320 ``, `` `.glsl` 421 `` (dimensões/contagens, não linhas) — a variante com espaço exige faixa `N–N`.
+4. **Shorthand `:N`:** (a) se `N` é maior que qualquer shader/doc do projeto (> 20,867 linhas), o alvo só pode ser um **dump de strings** (convenção dos próprios documentos) → conferido contra `renderer.strings.txt` atual (§8.3); (b) senão, se um arquivo (com extensão) é nomeado **na mesma linha antes do shorthand** e a linha cabe nele, esse é o alvo; (c) senão herda a última citação nomeada anterior no mesmo documento — se a linha o excede, o contexto provavelmente aponta para outro arquivo → **ambígua** (não se inventa alvo).
+5. Falsos positivos eliminados na extração: `` `curl.png` 128×128 ``, `` `still.4x.json` 7680×4320 ``, `` `.glsl` 421 `` (dimensões/contagens, não linhas — a variante com espaço exige faixa `N–N`) e `` `samples: 32` `` (anotação campo:valor — a variante sem extensão exige `NOME:NNN` colado).
+6. O próprio `AUDITORIA-CITACOES.md` é **excluído** da varredura (não auditar o relatório). Os `docs/` são editados por outras tasks em paralelo — os números valem para o snapshot da data do cabeçalho.
 
 ## 2. Totais
 
 | Métrica | Valor |
 |---|---|
-| **Citações encontradas** | **3609** |
+| **Citações encontradas** | **3746** |
 | — `full` | 1971 |
 | — `short` | 1472 |
 | — `stringsnoext` | 140 |
 | — `spacevar` | 6 |
 | — `prosafile` | 2 |
 | — `prosa` | 18 |
-| **Arquivos distintos citados (shaders)** | **165** de 430 |
-| Arquivos shader **existentes** | 165 (100 % — 0 inexistentes, 0 placeholder) |
+| **Arquivos distintos citados (shaders)** | **169** de 430 |
+| Arquivos shader **existentes** | 169 (100 % — 0 inexistentes, 0 placeholder) |
 | Arquivos shader **inexistentes** | 0 |
-| Arquivos do dump **nunca citados** | 265 |
-| Citações com **arquivo de shader nomeado** | 1373 (em faixa física: 1364; só na lógica: 8; fora de faixa: 1) |
-| Citações **verificadas** (OK + lógicas + fora de faixa = alvo conferido) | **3348** (92,8 %) |
-| — `OK` (arquivo existe e linha em faixa) | 2639 |
+| Arquivos do dump **nunca citados** | 261 |
+| Citações com **arquivo de shader nomeado** | 1375 (em faixa física: 1366; só na lógica: 8; fora de faixa: 1) |
+| Citações **verificadas** (OK + lógicas + fora de faixa = alvo conferido) | **3482** (93,0 %) |
+| — `OK` (arquivo existe e linha em faixa) | 2773 |
 | — `OK_LOGICO` (só na numeração lógica `#line`) | 8 |
 | — `OK_STRINGS` (em faixa no dump de strings atual) | 5 |
 | — `FORA_FAIXA` (arquivo existe, linha fora) | 190 |
 | — `FORA_FAIXA_STRINGS` (fora do dump atual de strings) | 506 |
-| Citações **ambíguas** (alvo não determinável) | 160 (4,4 %) |
-| Citações para **arquivo inexistente** | 101 (2,8 %) |
+| Citações **ambíguas** (alvo não determinável) | 163 (4,4 %) |
+| Citações para **arquivo inexistente** | 101 (2,7 %) |
 
 Por família de alvo:
 
 | Família | Total | OK | Lógico | Fora de faixa | Inexistente | Ambígua |
 |---|---|---|---|---|---|---|
-| shader | 2268 | 2125 | 8 | 1 | 0 | 134 |
-| md | 284 | 276 | 0 | 0 | 0 | 8 |
-| strings | 893 | 200 | 0 | 693 | 0 | 0 |
-| repo | 54 | 43 | 0 | 2 | 0 | 9 |
+| shader | 2266 | 2129 | 8 | 1 | 0 | 128 |
+| md | 430 | 411 | 0 | 0 | 0 | 19 |
+| strings | 889 | 196 | 0 | 693 | 0 | 0 |
+| repo | 51 | 42 | 0 | 2 | 0 | 7 |
 | js | 5 | 0 | 0 | 0 | 5 | 0 |
 | json | 3 | 0 | 0 | 0 | 3 | 0 |
 | xml | 61 | 0 | 0 | 0 | 61 | 0 |
@@ -67,7 +69,7 @@ Por família de alvo:
 
 ## 3. Problemas — citações com arquivo de shader nomeado (escopo principal)
 
-9 de 1373 citações nomeadas de shader não conferem na numeração **física** do dump atual:
+9 de 1375 citações nomeadas de shader não conferem na numeração **física** do dump atual:
 
 | Documento:citação | Arquivo citado | Total físico | Motivo |
 |---|---|---|---|
@@ -85,48 +87,53 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 
 ## 4. Citações ambíguas (alvo não determinável)
 
-**160** citações — shorthand/prosa cujo arquivo-alvo não pode ser resolvido mecanicamente. Causas observadas:
+**163** citações — shorthand/prosa cujo arquivo-alvo não pode ser resolvido mecanicamente. Causas observadas:
 
-1. **Contexto herdado excedido** (a linha citada é maior que o arquivo da última citação nomeada anterior): o arquivo real costuma estar em **outra coluna/linha da tabela** — a herança falha. É o caso dos shorthands de tabela (ex.: `:929` logo após `SkyCache_Interface.glsl:…`, quando a linha pertence a outro shader da mesma tabela).
-2. **Sem nenhuma citação nomeada anterior** no documento (shorthand isolado no início de seção).
-3. **Nome de documento abreviado** no texto (`` `CHECKLIST` ``, `` `PLANO` ``, `` `DECISOES-…` ``) sem o sufixo `.md` — alvo provável é o `.md` correspondente, mas a herança não o encontra.
-4. **Prosa que não é citação de arquivo** (linhas da HUD em `UI.md`, «linha 1/2/3»).
+1. **Contexto herdado excedido** (a linha citada é maior que o arquivo da última citação nomeada anterior): o arquivo real costuma estar em **outra coluna/linha da tabela** — a herança falha. É o caso dos shorthands de tabela (ex.: `:929` logo após `SkyCache_Interface.glsl:…`, quando a linha pertence a outro shader da mesma tabela; `:5790` após `SPEC-CPU-MAPPINGS.md`, quando é `Gi.glsl:5790`). A regra "arquivo nomeado na mesma linha" confirma só quando a linha cabe no arquivo mencionado (senão cairia em alvo errado).
+2. **Sem nenhuma citação nomeada anterior** no documento: 9 ocorrências — 6 são **prosa que não é citação de arquivo** (linhas da HUD em `UI.md`, «Linha 1/2/3») e 3 são shorthand isolado em `SPEC-TERRENO-VEGETACAO-AGUA.md:32` (o arquivo do G-buffer só aparece depois, com número).
+3. ~~Nome de documento abreviado~~ — **resolvido**: as 137 citações `` `NOME:linha` `` sem extensão (`UI:6`, `FLUXO §5.2:427`, `CONTRATO §9.1:844–847`, `ToneMapping:1291`…) foram casadas por igualdade/prefixo único e **todas conferem** (§2).
 
 | Documento | Ambíguas |
 |---|---|
-| `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md` | 34 |
+| `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md` | 36 |
 | `docs/render/enscape-like/SPEC-POST-AA-LENTE.md` | 26 |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2-COMPLEMENTO.md` | 20 |
-| `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md` | 20 |
 | `docs/render/enscape-like/SPEC-ILUMINACAO-ARTIFICIAL.md` | 19 |
-| `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md` | 13 |
-| `docs/render/AUDITORIA-F0.28.md` | 9 |
+| `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md` | 16 |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md` | 13 |
+| `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md` | 12 |
 | `docs/render/enscape-like/SPEC-TERRENO-VEGETACAO-AGUA.md` | 9 |
 | `docs/render/UI.md` | 6 |
+| `docs/render/AUDITORIA-F0.28.md` | 3 |
 | `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` | 2 |
-| `docs/render/enscape-like/AUDITORIA-SHADERS.md` | 1 |
 | `docs/render/enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` | 1 |
 
-<details><summary>Lista completa (160)</summary>
+<details><summary>Lista completa (163)</summary>
 
 | Documento:citação | Número | Contexto herdado (total) | Trecho |
 |---|---|---|---|
-| `docs/render/AUDITORIA-F0.28.md:57` | `621` | `SHADER-CODEC.md` (466) | \| **C06** \| **FECHADO** \| `SCHEMAS §3.2` “Cascatas CSM **4**” em todos os presets; `BENCHMARK §5.4:405` “So |
-| `docs/render/AUDITORIA-F0.28.md:65` | `513` | `SHADER-CODEC.md` (466) | \| **C14** \| **FECHADO** \| `SPEC-POST §9.2:516` “… → bloom → sharpen → tonemap → fxaa → encode”; `:513` “blo |
-| `docs/render/AUDITORIA-F0.28.md:71` | `827` | `SHADER-CODEC.md` (466) | \| **C20** \| **FECHADO** \| `UI §9.9:817` `idle` com “`{emptyReason}`”; `:827` “`idle` é **um** estado… Não e |
-| `docs/render/AUDITORIA-F0.28.md:74` | `625` | `SHADER-CODEC.md` (466) | \| **C23** \| **FECHADO** \| `UI:6` e `:625`; `FLUXO:18`, `:434`, `:583`; `PROTOCOLO:380`; `BENCHMARK:7` — tod |
-| `docs/render/AUDITORIA-F0.28.md:74` | `583` | `SHADER-CODEC.md` (466) | \| **C23** \| **FECHADO** \| `UI:6` e `:625`; `FLUXO:18`, `:434`, `:583`; `PROTOCOLO:380`; `BENCHMARK:7` — tod |
 | `docs/render/AUDITORIA-F0.28.md:119` | `361` | `schemas/render-settings.schema.json` (164) | Correção: `medium` → `balanced` na linha 361. |
 | `docs/render/AUDITORIA-F0.28.md:161` | `471–474` | `apps/web/src/ui/render/LiveRenderOverlay.tsx` (347) | - O script **parseia** os fixtures de `docs/` (`:471–474`) mas **não os valida contra os JSON Schemas**; confe |
-| `docs/render/AUDITORIA-F0.28.md:199` | `411` | `fixtures/case.example.json` (35) | \| F0.30 — `DECISOES-TECNICAS-F1` \| **em andamento** — arquivo termina com `<!-- F0.30:CONTINUA -->` (`:411`) |
-| `docs/render/AUDITORIA-F0.28.md:231` | `131–170` | `fixtures/case.example.json` (35) | \| Web still + OPFS com orçamento \| `D-WEB-BUDGETS` tem **proposta** em F0.30 (`:131–170`), não ratificada; ` |
+| `docs/render/AUDITORIA-F0.28.md:199` | `411` | `docs/render/ESTADO-ATUAL.md` (97) | \| F0.30 — `DECISOES-TECNICAS-F1` \| **em andamento** — arquivo termina com `<!-- F0.30:CONTINUA -->` (`:411`) |
 | `docs/render/UI.md:240` | `1` | `—` (None) | - **Linha 1 (estado):** modo, resolução da prévia, fps (média móvel de 1 s), backend. |
 | `docs/render/UI.md:241` | `2` | `—` (None) | - **Linha 2 (dica contextual):** muda com o modo: |
 | `docs/render/UI.md:244` | `3` | `—` (None) | - **Linha 3 (atalhos gerais):** `1/2` modo · `F` enquadrar · `Home` repor · `?` ajuda. |
 | `docs/render/UI.md:245` | `2–3` | `—` (None) | - Em repouso por 6 s, as linhas 2–3 somem e fica só a linha 1; qualquer movimento/tecla volta. Preferência "se |
 | `docs/render/UI.md:245` | `1` | `—` (None) | - Em repouso por 6 s, as linhas 2–3 somem e fica só a linha 1; qualquer movimento/tecla volta. Preferência "se |
 | `docs/render/UI.md:248` | `1` | `—` (None) | - Em modo Voo, um pequeno indicador de velocidade (m/s) aparece na linha 1. |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:170` | `885` | `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` (494) | \| Taps PCSS 8 (HQ) / 4 (default) em `SunShadow.glsl:885/897` \| `SPEC-QUALIDADE-PRESETS:33,437` \| `:885` = 8 |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:170` | `897` | `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` (494) | \| Taps PCSS 8 (HQ) / 4 (default) em `SunShadow.glsl:885/897` \| `SPEC-QUALIDADE-PRESETS:33,437` \| `:885` = 8 |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:172` | `5790` | `docs/render/enscape-like/SPEC-CPU-MAPPINGS.md` (492) | \| `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) \| `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` \ |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:172` | `5793` | `docs/render/enscape-like/SPEC-CPU-MAPPINGS.md` (492) | \| `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) \| `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` \ |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:172` | `5804` | `docs/render/enscape-like/SPEC-CPU-MAPPINGS.md` (492) | \| `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) \| `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` \ |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:172` | `5809` | `docs/render/enscape-like/SPEC-CPU-MAPPINGS.md` (492) | \| `MAX_INTERSECTIONS` 32/64 (DEFAULT) e 128 (HQ) \| `SPEC-QUALIDADE-PRESETS:87-88`, `SPEC-CPU-MAPPINGS:251` \ |
 | `docs/render/enscape-like/AUDITORIA-SHADERS.md:228` | `3228–3299` | `BRDFlib.glsl` (478) | - **Correção sugerida:** `F0`/roughness de clearcoat → `BRDFlib.glsl:221,224,225`; `:3228-3299` só para o pass |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:264` | `1826` | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md` (550) | `GATHER4_BLOCKER_SEARCH` em `:1826` físico; `:99-101` (lógica) = `SAMPLE_ARRAY`/`MAX_SAMPLES` em `:1877-1878`  |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:264` | `1877–1878` | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md` (550) | `GATHER4_BLOCKER_SEARCH` em `:1826` físico; `:99-101` (lógica) = `SAMPLE_ARRAY`/`MAX_SAMPLES` em `:1877-1878`  |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:265` | `885` | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md` (550) | Já `:885`/`:897` (taps) e `:884-897` são **físicas**. Os dois sistemas aparecem em documentos diferentes para  |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:265` | `897` | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md` (550) | Já `:885`/`:897` (taps) e `:884-897` são **físicas**. Os dois sistemas aparecem em documentos diferentes para  |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:265` | `884–897` | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md` (550) | Já `:885`/`:897` (taps) e `:884-897` são **físicas**. Os dois sistemas aparecem em documentos diferentes para  |
+| `docs/render/enscape-like/AUDITORIA-SHADERS.md:268` | `1792` | `docs/render/enscape-like/SPEC-MATERIAIS-PBR.md` (550) | da Poisson disk e pode concluir que a spec está errada, quando o valor existe em `:1792`. É exatamente o tipo  |
 | `docs/render/enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md:343` | `120–178` | `packages/io/src/texturasCatalogo.ts` (174) | \| Esquema do catálogo \| `packages/io/src/texturasCatalogo.ts:15`, `:120-178` \| itens com `mapas.{cor,normal |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2-COMPLEMENTO.md:181` | `929–931` | `SkyCache_Interface.glsl` (63) | \| `mat4` \| **view-proj do frame anterior**, aplicada a uma **direção** (`w=0`) \| `:929-931` \| |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2-COMPLEMENTO.md:182` | `948` | `SkyCache_Interface.glsl` (63) | \| `vec2` \| tamanho do `LastSkyCache` (usado para clampar e escalar UV) \| `:948` \| |
@@ -160,15 +167,10 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:220` | `2664` | `AtmosphereLib.glsl` (780) | \| múltiplo espalhamento \| `15e−8 · MOON · (0,3;0,375;0,45) · I_sol · Y_rgb · (0,8+1,5·max(0,h−0,1))` \| `:14 |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:221` | `2630` | `AtmosphereLib.glsl` (780) | \| lua nas nuvens \| fase em `−μ`, `2,902e−6 = 0,26/(128 km·0,7)` \| `:2630`, `:2671` \| |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:221` | `2671` | `AtmosphereLib.glsl` (780) | \| lua nas nuvens \| fase em `−μ`, `2,902e−6 = 0,26/(128 km·0,7)` \| `:2630`, `:2671` \| |
-| `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:225` | `1912` | `AtmosphereLib.glsl` (780) | `CloudShadow.glsl`: **100 passos** (`:1912`, laço em `:1930-1943`), origem = ponto **subsolar no solo** (`mat4 |
-| `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:225` | `1930–1943` | `AtmosphereLib.glsl` (780) | `CloudShadow.glsl`: **100 passos** (`:1912`, laço em `:1930-1943`), origem = ponto **subsolar no solo** (`mat4 |
-| `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:225` | `1951` | `AtmosphereLib.glsl` (780) | `CloudShadow.glsl`: **100 passos** (`:1912`, laço em `:1930-1943`), origem = ponto **subsolar no solo** (`mat4 |
-| `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:225` | `1935–1942` | `AtmosphereLib.glsl` (780) | `CloudShadow.glsl`: **100 passos** (`:1912`, laço em `:1930-1943`), origem = ponto **subsolar no solo** (`mat4 |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:440` | `1115–1118` | `AtmosphereLib.glsl` (780) | - **Horizon plate:** `uv.x = rotação + atan2(x,z)/2π` (0…1 = 2π, confirmado por `:1115-1118`), `uv.y = 0,455 − |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:440` | `2286–2295` | `AtmosphereLib.glsl` (780) | - **Horizon plate:** `uv.x = rotação + atan2(x,z)/2π` (0…1 = 2π, confirmado por `:1115-1118`), `uv.y = 0,455 − |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:440` | `2596–2608` | `AtmosphereLib.glsl` (780) | - **Horizon plate:** `uv.x = rotação + atan2(x,z)/2π` (0…1 = 2π, confirmado por `:1115-1118`), `uv.y = 0,455 − |
 | `docs/render/enscape-like/SPEC-ATMOSFERA-V2.md:489` | `1464–1481` | `ToneMapping.glsl` (1335) | \| Qualidade \| `atmosphere_quality` \| draft / medium / high / ultra \| 80–120 segmentos de nuvem; 5–14 passo |
-| `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:84` | `955–958` | `TextureExportConversion.glsl` (713) | - `VideoColorConversionApprox.glsl` converte Y/UV → RGB com matriz **BT.709 limited range** e offsets fixos `( |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:172` | `1281` | `RestirLightsCombine.glsl` (1193) | \| 0 \| Entrada \| `Scene` (HDR, unidades de buffer, `textureLod(...,0)`) \| `:1281` \| |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:173` | `1263–1281` | `RestirLightsCombine.glsl` (1193) | \| 1 \| Aberração (opcional) \| 5 taps radiais, pesos `(0,4;0;0)…(0;0;0,4)` via `.zyx`, soma 1 por canal \| `: |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:174` | `1290–1292` | `RestirLightsCombine.glsl` (1193) | \| 2 \| Bloom (opcional) \| `c ← c·(1−k) + Bloom`, `k = params.bloomIntensity` \| `:1290-1292` \| |
@@ -197,14 +199,16 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:212` | `823–830` | `AutoExposureCommon.glsl` (27) | \| Adaptação \| `mix` em `log2(exposição)`; `a ← a^3,75` quando o alvo escurece \| `:823-830` \| |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:213` | `845` | `AutoExposureCommon.glsl` (27) | \| Manual \| `EV = log2(B²·100/(p·q))` ⇒ mesma `1/(1,2·2^EV)`; `B` = brilho-alvo, `p`/`q` = parâmetros de câme |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:214` | `853–854` | `AutoExposureCommon.glsl` (27) | \| Saídas \| `ExposureLevelsTex` (RGBA32F) e `LinearExposureTex` (R16F = `0,5/exposição`) \| `:853-854` \| |
+| `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:223` | `1309` | `docs/render/enscape-like/SPEC-POST-AA-LENTE.md` (838) | - **Não faz white balance adaptativo**: o tint é um `vec4` autorado por parâmetro, não derivado da cena (`:130 |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:268` | `1311` | `Color.glsl` (228) | \| **I8** \| Auto-contraste opera em valores **já codificados em sRGB** e depois o dither quantiza \| `:1311`  |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:268` | `1314` | `Color.glsl` (228) | \| **I8** \| Auto-contraste opera em valores **já codificados em sRGB** e depois o dither quantiza \| `:1311`  |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:268` | `1161` | `Color.glsl` (228) | \| **I8** \| Auto-contraste opera em valores **já codificados em sRGB** e depois o dither quantiza \| `:1311`  |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:269` | `1159–1169` | `Color.glsl` (228) | \| **I9** \| Dither é **±1 LSB** (`n ∈ [−1,1]` × 1/255), não ±½ LSB, e `floor` permite 257 níveis \| `:1159-11 |
 | `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:270` | `1296` | `Color.glsl` (228) | \| **I10** \| Compressão de croma com limiar **absoluto pré-exposição** \| `:1296` \| baixa/média \| Dessatura |
+| `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:275` | `1187` | `docs/render/enscape-like/SPEC-POST-AA-LENTE.md` (838) | \| **I15** \| `saturate` dentro do ACES + HSV depois \| `:1187,1309` \| baixa \| Realces > 1 perdem matiz ante |
+| `docs/render/enscape-like/SPEC-COLOR-MANAGEMENT.md:275` | `1309` | `docs/render/enscape-like/SPEC-POST-AA-LENTE.md` (838) | \| **I15** \| `saturate` dentro do ACES + HSV depois \| `:1187,1309` \| baixa \| Realces > 1 perdem matiz ante |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:215` | `605–619` | `INVENTARIO.md` (589) | \| Meia-res / checkerboard \| `HALF_RES`, `DENOISER == DENOISER_*_CHECKER_BOARD` \| `samplePos` remapeado (`:6 |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:238` | `495–514` | `GiIndirect.glsl` (123) | 6. empacota o resultado para o denoiser conforme `DENOISER_TYPE` (`:495–514`): RELAX recebe |
-| `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:297` | `3344` | `ReSTIRLightCommon.inl` (102) | (`ReSTIRCommon.glsl` dump `:3344`), roughness mínima de area light `14e-4`/`32e-4` (ou `√0.001` em outro perfi |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:298` | `3346–3351` | `ReSTIRLightCommon.inl` (102) | dump `:3346–3351`). |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:326` | `131–133` | `PathTrace.inl` (116) | em `PathTrace.inl:42` (terceiro `out` do shade) e é somado em `:131–133`. |
 | `docs/render/enscape-like/SPEC-GI-RT-SOMBRAS.md:497` | `215–220` | `TemporalUpscaleCommon.glsl` (42) | \| Histórico \| Catmull-Rom (`CATMULL_HISTORY 1`) ou bilinear \| `:38–41`, `:215–220` \| |
@@ -276,32 +280,12 @@ Nenhuma citação nomeada de shader aponta para arquivo inexistente (165/165 exi
 
 ## 5. Citações de dumps de strings (fora do escopo shader, mesma varredura)
 
-Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` = **7,517 linhas**. Citações conferidas: 200 em faixa, **693 fora de faixa** (as specs citam uma extração anterior — §8.3).
+Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` = **7,517 linhas**. Citações conferidas: 196 em faixa, **693 fora de faixa** (as specs citam uma extração anterior — §8.3).
 
 | Arquivo citado | Fora de faixa | Observação |
 |---|---|---|
-| `renderer.strings.txt` | 475 | extração anterior (~270 mil linhas); atual = 91.492 |
+| `renderer.strings.txt` | 619 | extração anterior (~270 mil linhas); atual = 91.492 |
 | `settings-ascii.txt` | 74 | extração anterior (≥22.702 linhas); atual = 7.517 |
-| `SPEC-ATMOSFERA-V2.md` | 17 | ver §8.3 |
-| `CONTRATO-CENA.md` | 16 | ver §8.3 |
-| `Light.glsl` | 15 | ver §8.3 |
-| `INVENTARIO.md` | 14 | ver §8.3 |
-| `ToneMapping.glsl` | 13 | ver §8.3 |
-| `UI.md` | 12 | ver §8.3 |
-| `Gi.glsl` | 10 | ver §8.3 |
-| `BENCHMARK.md` | 9 | ver §8.3 |
-| `FsrReactiveMask.glsl` | 8 | ver §8.3 |
-| `PathTrace.inl` | 5 | ver §8.3 |
-| `MapletFormat.glsl` | 5 | ver §8.3 |
-| `SkyAtmosphere.glsl` | 4 | ver §8.3 |
-| `NRDWrapper.glsl` | 4 | ver §8.3 |
-| `FLUXO.md` | 3 | ver §8.3 |
-| `renderer.strings.txt (implícito)` | 2 | extração anterior (~270 mil linhas); atual = 91.492 |
-| `SPEC-ATMOSFERA-V2-COMPLEMENTO.md` | 2 | ver §8.3 |
-| `SunShadow.glsl` | 2 | ver §8.3 |
-| `SunGlare.glsl` | 1 | ver §8.3 |
-| `ReSTIRLightCommon.inl` | 1 | ver §8.3 |
-| `RestirPresample.glsl` | 1 | ver §8.3 |
 
 <details><summary>Lista completa (693)</summary>
 
@@ -1022,9 +1006,9 @@ Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` =
 
 ## 7. Arquivos do dump nunca citados (informativo)
 
-**265 de 430** arquivos de `shaders/` nunca aparecem em citação `Nome.ext:linha` (165 são citados). Não é erro — apenas inventário.
+**261 de 430** arquivos de `shaders/` nunca aparecem em citação `Nome.ext:linha` (165 são citados). Não é erro — apenas inventário.
 
-<details><summary>Lista completa (265)</summary>
+<details><summary>Lista completa (261)</summary>
 
 `AlphaClearCoatPass_Interface.glsl` · `AlphaDebugDepth.glsl` · `AlphaOcclusionDebugDraw.glsl` · `AlphaOcclusionDebugDraw_Interface.glsl` · `Alphapass_Interface.glsl` · `AreaLightIntegrationClosestPoint.glsl`
 `ArtModeBlendContourLines.glsl` · `ArtModeContour.glsl` · `ArtModeContourCommon.glsl` · `ArtModeDownsampleContourLines.glsl` · `ArtModeDrawHatching.glsl` · `ArtModeDrawWatercolor.glsl`
@@ -1048,29 +1032,28 @@ Dump atual: `renderer.strings.txt` = **91,492 linhas** · `settings-ascii.txt` =
 `GenerateAlphaOcclusion_Interface.glsl` · `GiAlphaTracingHitShader.glsl` · `GiAttributes.glsl` · `GiAttributes_Interface.glsl` · `GiCombinedTexProcIntersector.glsl` · `GiIndirect_Interface.glsl`
 `GiInvalidate.glsl` · `GiInvalidate_Interface.glsl` · `GiMaskTextureIntersector.glsl` · `GiMaskedTracing.glsl` · `GiMaskedTracingHitShader.glsl` · `GiMaskedTracingMode.glsl`
 `GiOverlay_Interface.glsl` · `GiProceduralMaskIntersector.glsl` · `Gi_Interface.glsl` · `GrassInstanceBufferFilling_Interface.glsl` · `GrassOffsetCalculation_Interface.glsl` · `HWRTTransparentAnyHit.glsl`
-`HWRTTransparentAnyHitWithoutOpacity.glsl` · `HeightmapCopyNormalmap.glsl` · `HeightmapCopyNormalmap_Interface.glsl` · `HeightmapGenNormalmap_Interface.glsl` · `HeightmapGenQuadTree.glsl` · `HeightmapGenQuadTree_Interface.glsl`
-`ImGui.glsl` · `ImageRGBAToBufferRGB.glsl` · `IndirectDrawCommand_Interface.glsl` · `Interface_Common.glsl` · `InvalidValueDetector.glsl` · `InvalidValueDetector_Interface.glsl`
-`LayeredAccumulatorComp_Interface.glsl` · `LightCountDebug_Interface.glsl` · `LightCullCamIntersections_Interface.glsl` · `LightFillTiles_Interface.glsl` · `LightViewLegend_Interface.glsl` · `LightVisibility.glsl`
-`LightVisibility_Interface.glsl` · `Light_Interface.glsl` · `LightmapAccess.glsl` · `LightsRasterizeToTiles_Interface.glsl` · `LightsWriteDrawCommands_Interface.glsl` · `MapletCopyAfterDilation.glsl`
-`MapletDilation.glsl` · `MapletRendererVertexShader.glsl` · `MapletShader_Interface.glsl` · `MaterialTextureCount.glsl` · `MeshletBBDebugTrace.glsl` · `MeshletBBDebugTrace_Interface.glsl`
-`MeshletBBRayQueriesCommon_Interface.glsl` · `MeshletBBRayQueriesTracing.glsl` · `MeshletBBRayQueriesTracing_Interface.glsl` · `Min16FloatDecl.glsl` · `Min16IntDecl.glsl` · `MiniMap.glsl`
-`MiniMap_Interface.glsl` · `ModelEntityData_Interface.glsl` · `ModelVertexFetch.glsl` · `ModelVertexFetch_Interface.glsl` · `MotionBlurClassify_Interface.glsl` · `MotionBlurFilter_Interface.glsl`
-`Noesis.glsl` · `Noesis_Interface.glsl` · `Outlines_Interface.glsl` · `PanoramaNormalize.glsl` · `PanoramaStitch_Interface.glsl` · `PathSpaceFiltering.glsl`
-`PathSpaceFilteringDebug_Interface.glsl` · `PathSpaceFilteringLib.glsl` · `PathSpaceFilteringTransitionFrame.glsl` · `PathSpaceFiltering_Interface.glsl` · `PieChart.glsl` · `PieChart_Interface.glsl`
-`Poisson.glsl` · `PrepareNvDenoiserInputs.glsl` · `PrepareUnbiasedReSTIRInputs.glsl` · `RTShadowsAttributes.glsl` · `RTShadowsAttributes_Interface.glsl` · `RTShadowsMaskTextureIntersector.glsl`
-`RTShadowsMaskedTracing.glsl` · `RTShadowsMaskedTracingHitShader.glsl` · `RTSunLightLib.glsl` · `RTSunLight_Interface.glsl` · `Random.glsl` · `ReSTIRBRDFImportanceSample.rgen`
-`ReSTIRFiltering.glsl` · `ReSTIRFiltering_Interface.glsl` · `ReSTIRIntersectShapes.rint` · `ReSTIRLightIndexSampling.glsl` · `ReblurTransform_Interface.glsl` · `ResolveAlphaOcclusionData.glsl`
-`ResolveAlphaOcclusionData_Interface.glsl` · `RestirBrdfDownsample.glsl` · `RestirBrdfDownsample_Interface.glsl` · `RestirLightsPrepare_Interface.glsl` · `RestirPresample_Interface.glsl` · `SSAO_Interface.glsl`
-`ScreenSpaceMouse.glsl` · `SectionBoxPreview_Interface.glsl` · `SectionBoxShading.glsl` · `SectionPlanesCommon.glsl` · `SectionPlanes_Interface.glsl` · `SelectionHighlight.glsl`
-`SelectionHighlightBlending.glsl` · `SelectionHighlightBlending_Interface.glsl` · `SelectionHighlight_Interface.glsl` · `SelectionOutline.glsl` · `SelectionOutlines_Interface.glsl` · `SelectionRectangle.glsl`
-`SelectionRectangle_Interface.glsl` · `ShaderDebugMessages.glsl` · `ShaderLib.glsl` · `ShadowMapDebug_Interface.glsl` · `Simple2D.glsl` · `Simple2D_Interface.glsl`
-`SimplexNoise.glsl` · `SkyboxLighting_Interface.glsl` · `SsCommon.glsl` · `SsaoSpatial_Interface.glsl` · `StereoRecycler_Interface.glsl` · `Stereo_Interface.glsl`
-`SunGlareVisibility_Interface.glsl` · `SunGlare_Interface.glsl` · `SunLightLib.glsl` · `SunLight_Interface.glsl` · `SunShadowFilter_Interface.glsl` · `SunShadowMultiply_Interface.glsl`
-`SunShadowTotalVariance.glsl` · `SunShadowTotalVariance_Interface.glsl` · `SunmapsDebug.glsl` · `SunmapsDebug_Interface.glsl` · `SurfaceAreaEstimation_Interface.glsl` · `SwrtUpdateAnimation_Interface.glsl`
-`SwrtUpdateBillboards.glsl` · `Swrt_Interface.glsl` · `TemporalAA_Interface.glsl` · `TexturingDecl.glsl` · `ThreadGroupTiling.glsl` · `ToneMapping_Interface.glsl`
-`TriangleClusterCullingCommon_Interface.glsl` · `UI.glsl` · `VegetationTransform.glsl` · `VegetationTransform_Interface.glsl` · `Vegetation_Defines.inl` · `VelocityWriteBack.glsl`
-`VideoColorConversion_Interface.glsl` · `VirtualCameraRenderer_Interface.glsl` · `WriteCheckpoint.glsl` · `WriteCheckpoint_Interface.glsl` · `copyCubemap.glsl` · `ffx_a.h`
-`ffx_spd.h`
+`HWRTTransparentAnyHitWithoutOpacity.glsl` · `HeightmapCopyNormalmap_Interface.glsl` · `HeightmapGenNormalmap_Interface.glsl` · `HeightmapGenQuadTree_Interface.glsl` · `ImGui.glsl` · `ImageRGBAToBufferRGB.glsl`
+`IndirectDrawCommand_Interface.glsl` · `Interface_Common.glsl` · `InvalidValueDetector.glsl` · `InvalidValueDetector_Interface.glsl` · `LayeredAccumulatorComp_Interface.glsl` · `LightCountDebug_Interface.glsl`
+`LightCullCamIntersections_Interface.glsl` · `LightFillTiles_Interface.glsl` · `LightViewLegend_Interface.glsl` · `LightVisibility.glsl` · `LightVisibility_Interface.glsl` · `Light_Interface.glsl`
+`LightmapAccess.glsl` · `LightsRasterizeToTiles_Interface.glsl` · `LightsWriteDrawCommands_Interface.glsl` · `MapletCopyAfterDilation.glsl` · `MapletDilation.glsl` · `MapletRendererVertexShader.glsl`
+`MapletShader_Interface.glsl` · `MaterialTextureCount.glsl` · `MeshletBBDebugTrace.glsl` · `MeshletBBDebugTrace_Interface.glsl` · `MeshletBBRayQueriesCommon_Interface.glsl` · `MeshletBBRayQueriesTracing_Interface.glsl`
+`Min16FloatDecl.glsl` · `Min16IntDecl.glsl` · `MiniMap.glsl` · `MiniMap_Interface.glsl` · `ModelEntityData_Interface.glsl` · `ModelVertexFetch.glsl`
+`ModelVertexFetch_Interface.glsl` · `MotionBlurClassify_Interface.glsl` · `MotionBlurFilter_Interface.glsl` · `Noesis.glsl` · `Noesis_Interface.glsl` · `Outlines_Interface.glsl`
+`PanoramaNormalize.glsl` · `PanoramaStitch_Interface.glsl` · `PathSpaceFiltering.glsl` · `PathSpaceFilteringDebug_Interface.glsl` · `PathSpaceFilteringLib.glsl` · `PathSpaceFilteringTransitionFrame.glsl`
+`PathSpaceFiltering_Interface.glsl` · `PieChart.glsl` · `PieChart_Interface.glsl` · `Poisson.glsl` · `PrepareNvDenoiserInputs.glsl` · `PrepareUnbiasedReSTIRInputs.glsl`
+`RTShadowsAttributes.glsl` · `RTShadowsAttributes_Interface.glsl` · `RTShadowsMaskTextureIntersector.glsl` · `RTShadowsMaskedTracing.glsl` · `RTShadowsMaskedTracingHitShader.glsl` · `RTSunLightLib.glsl`
+`RTSunLight_Interface.glsl` · `Random.glsl` · `ReSTIRBRDFImportanceSample.rgen` · `ReSTIRFiltering.glsl` · `ReSTIRFiltering_Interface.glsl` · `ReSTIRIntersectShapes.rint`
+`ReSTIRLightIndexSampling.glsl` · `ReblurTransform_Interface.glsl` · `ResolveAlphaOcclusionData.glsl` · `ResolveAlphaOcclusionData_Interface.glsl` · `RestirBrdfDownsample.glsl` · `RestirBrdfDownsample_Interface.glsl`
+`RestirLightsPrepare_Interface.glsl` · `RestirPresample_Interface.glsl` · `SSAO_Interface.glsl` · `ScreenSpaceMouse.glsl` · `SectionBoxPreview_Interface.glsl` · `SectionBoxShading.glsl`
+`SectionPlanesCommon.glsl` · `SectionPlanes_Interface.glsl` · `SelectionHighlight.glsl` · `SelectionHighlightBlending.glsl` · `SelectionHighlightBlending_Interface.glsl` · `SelectionHighlight_Interface.glsl`
+`SelectionOutline.glsl` · `SelectionOutlines_Interface.glsl` · `SelectionRectangle.glsl` · `SelectionRectangle_Interface.glsl` · `ShaderDebugMessages.glsl` · `ShaderLib.glsl`
+`ShadowMapDebug_Interface.glsl` · `Simple2D.glsl` · `Simple2D_Interface.glsl` · `SimplexNoise.glsl` · `SkyboxLighting_Interface.glsl` · `SsCommon.glsl`
+`SsaoSpatial_Interface.glsl` · `StereoRecycler_Interface.glsl` · `Stereo_Interface.glsl` · `SunGlareVisibility_Interface.glsl` · `SunGlare_Interface.glsl` · `SunLightLib.glsl`
+`SunLight_Interface.glsl` · `SunShadowFilter_Interface.glsl` · `SunShadowMultiply_Interface.glsl` · `SunShadowTotalVariance.glsl` · `SunShadowTotalVariance_Interface.glsl` · `SunmapsDebug.glsl`
+`SunmapsDebug_Interface.glsl` · `SurfaceAreaEstimation_Interface.glsl` · `SwrtUpdateAnimation_Interface.glsl` · `SwrtUpdateBillboards.glsl` · `Swrt_Interface.glsl` · `TemporalAA_Interface.glsl`
+`TexturingDecl.glsl` · `ThreadGroupTiling.glsl` · `ToneMapping_Interface.glsl` · `TriangleClusterCullingCommon_Interface.glsl` · `UI.glsl` · `VegetationTransform_Interface.glsl`
+`Vegetation_Defines.inl` · `VelocityWriteBack.glsl` · `VideoColorConversion_Interface.glsl` · `VirtualCameraRenderer_Interface.glsl` · `WriteCheckpoint.glsl` · `WriteCheckpoint_Interface.glsl`
+`copyCubemap.glsl` · `ffx_a.h` · `ffx_spd.h`
 
 </details>
 
@@ -1114,15 +1097,17 @@ Ou seja: a extração usada nas specs tinha **≈270 mil linhas**; a atual tem 9
 
 ### 8.4 Shorthand em tabelas — arquivo do alvo em outra coluna
 
-151 das 160 ambíguas herdaram um arquivo que **não** é o alvo (a linha citada o excede). Em tabelas `| arquivo | … | :linha |` a herança funciona; quando o arquivo só aparece na primeira linha de um bloco, falha. **Correção sugerida:** repetir o `Nome.ext:` em cada citação de tabela (custo ~30 caracteres) — torna a citação auto-contida e auditável mecanicamente.
+154 das 163 ambíguas herdaram um arquivo que **não** é o alvo (a linha citada o excede). Em tabelas `| arquivo | … | :linha |` a herança funciona; quando o arquivo só aparece na primeira linha de um bloco, falha.
+
+**Correção sugerida:** (a) repetir o `Nome.ext:` em cada citação de tabela (custa ~30 caracteres) — torna a citação auto-contida e auditável mecanicamente; ou (b) padronizar no `PROTOCOLO` que toda citação shorthand deve ser precedida, na mesma linha, pelo `Nome.ext` do alvo. As 137 citações `` `NOME:linha` `` sem extensão já resolvidas mostram que a convenção `sigla` + `:` funciona quando o prefixo é único — vale explicitá-la também no `PROTOCOLO` (e evitar siglas ambíguas, p. ex. `PLANO` hoje bate em `PLANO-EXECUCAO.md` e `PLANO-F1.md`).
 
 ## 9. Conclusão
 
-- **3609 citações** varridas em 44 documentos; **165** arquivos de shader distintos citados (165/430 = 38,4% do dump); **265 nunca citados**.
+- **3746 citações** varridas em 45 documentos; **169** arquivos de shader distintos citados (169/430 = 39,3% do dump); **261 nunca citados**.
 - **Existência:** 165/165 arquivos de shader citados existem no dump (**0 inexistentes, 0 placeholders, 0 divergências de caixa**). Fora dos shaders, **101 citações** apontam para 10 arquivos ausentes (artefatos não reextraídos + exemplos do three.js).
-- **Faixa:** 2644 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 8 válidas só na numeração lógica (§8.1).
-- **Ambiguidade:** 160 citações (4,4%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
-- **Verificabilidade: 3348/3609 = 92,8% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2134/2268 = 94,1% (restantes: 134 ambíguas por contexto herdado, 0 arquivos inexistentes).
+- **Faixa:** 2778 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 8 válidas só na numeração lógica (§8.1).
+- **Ambiguidade:** 163 citações (4,4%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
+- **Verificabilidade: 3482/3746 = 93,0% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2138/2266 = 94,4% (restantes: 128 ambíguas por contexto herdado, 0 arquivos inexistentes).
 - Não há erros de extração nos specs para shader: a varredura mecânica de existência **passa em 100%**; os problemas restantes são de **convenção de numeração** (§8.1/§8.3) e de **autossuficiência das citações shorthand** (§8.4).
 
 ---
