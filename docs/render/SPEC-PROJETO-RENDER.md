@@ -310,8 +310,8 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 
 1. um campo novo é **obrigatório** (arquivo antigo não o tem e a leitura não consegue inferir um default seguro);
 2. um campo é **removido ou renomeado**, ou muda de **semântica/unidade**;
-3. um campo é opcional, mas a ausência dele num leitor antigo causaria **perda silenciosa** de dados que o usuário
-   editou — o caso de `Project.render`.
+3. o formato deixa de ser legível por um leitor antigo sem perda (por exemplo, um campo obrigatório novo ou uma
+   reestruturação que um leitor antigo não consegue preservar).
 
 **Não sobe** quando:
 
@@ -319,23 +319,28 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 2. o campo é derivado/recalculável e não representa escolha do usuário;
 3. o dado vive fora do arquivo (sessão, galeria, cache).
 
-> Há uma tensão real com `docs/handoff/regras-gerais.md` l. 5 (“não incremente `SCHEMA_VERSION`; campos novos devem
-> ser opcionais”). Essa regra existe para campos de modelo em que ignorar é inofensivo. `Project.render` é diferente:
-> um programa v30 que abrir um arquivo com render e salvar **apaga** atmosfera/qualidade/saída sem avisar. Por isso a
-> recomendação é subir para **31** com migração vazia (`31: (raw) => ({ ...raw })`), como já foi feito em 24 → 25,
-> 25 → 26 e 29 → 30 por motivo equivalente. Decisão: `D-R-SCHEMA-BUMP`.
+> **Aplicação a `Project.render`.** O bloco é opcional e aditivo: arquivo sem ele abre igual, e o `migrateProject`
+> atual preserva campos de topo desconhecidos (`{ ...base, ...p }`, `migrate.ts` l. 341), assim como
+> `serializeProject` os grava. Portanto um leitor v30 que abrir um arquivo v30 **com** `render` não perde o bloco ao
+> salvar; ele apenas não o interpreta. Pela regra acima, a recomendação é **não subir** `SCHEMA_VERSION` (continua 30),
+> como manda `docs/handoff/regras-gerais.md` l. 5 e como já ocorreu com `graphics`/`view3d`. Se o gate quiser que uma
+> versão antiga **recuse** o arquivo (em vez de abri-lo sem mostrar a config de render), aí sim sobe para **31** com
+> migração vazia (`31: (raw) => ({ ...raw })`). Decisão: `D-R-SCHEMA-BUMP`.
 
-### 4.3 Regra de migração `vN → vN+1`
+### 4.3 Regra de migração `vN → vN+1` (se o bump for aprovado)
 
 1. Acrescentar `N: (raw) => …` em `migrations` (`migrate.ts`), com comentário do que entrou e por quê.
 2. A migração **não reescreve dados que não precisam mudar**. Para um bloco novo opcional, devolver `{ ...raw }`.
 3. Atualizar `SCHEMA_VERSION`, o cabeçalho de versões em `types.ts` e as asserções de versão nos testes
    (`esquema.test.ts`, `esquema30.test.ts` e o novo `esquema31.test.ts`).
 4. `migrateProject` continua recusando `v > SCHEMA_VERSION` com `SchemaError` (“mais novo que este programa”).
-5. A cadeia é **cumulativa**: um arquivo v1 chega a v31 passando por todas as migrações; nenhuma migração pode
+5. A cadeia é **cumulativa**: um arquivo v1 chega a vN passando por todas as migrações; nenhuma migração pode
    depender de a anterior ter rodado “recentemente”.
 6. A migração é **idempotente** na prática: rodar `migrateProject` sobre a saída de `migrateProject` não muda nada.
 7. O bloco `render` **não** é criado pela migração. Arquivo antigo continua sem `render`; a semeadura é em memória.
+
+> **Se o bump não for aprovado**, não há `migrations[30]`: a única mudança é declarar `Project.render?: ProjectRender`.
+> Arquivo v30 com ou sem render continua v30; o teste de migração v30 → v30 (identidade) prova que nada foi reescrito.
 
 ### 4.4 Evolução de `Project.render.version`
 
@@ -353,10 +358,12 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 | Arquivo | Resultado |
 |---|---|
 | `schemaVersion ≤ 30`, sem `render` | Abre; `render` continua `undefined`; nenhuma escrita forçada; geometria/editor idênticos |
-| `schemaVersion = 31`, com `render: 1` | Abre; bloco lido e completado; round-trip preserva |
+| `schemaVersion = 30`, com `render: 1` (sem bump) | Abre; bloco lido e completado; round-trip preserva. Um leitor v30 antigo também preserva o campo desconhecido no `spread`, mas **não o interpreta** |
+| `schemaVersion = 31`, com `render: 1` (se o bump for aprovado) | Abre; bloco lido e completado; round-trip preserva |
 | `schemaVersion = 31`, sem `render` | Abre; sem bloco; semeadura em memória |
 | `schemaVersion > 31` | `SchemaError`: “Arquivo de versão X é mais novo que este programa (31)” |
-| `schemaVersion ≤ 31`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, job usa defaults ou bloqueia com aviso |
+| `schemaVersion` era 30 e o programa é 31, com `render: 1` | Abre; bloco lido; round-trip preserva (o bump não reescreve o bloco) |
+| `schemaVersion ≤ 31`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, captura bloqueada com aviso |
 
 O round-trip de um arquivo antigo **não deve** introduzir `render`. O round-trip de um arquivo novo **deve** preservar
 o bloco sem perda (igualdade profunda de valores; a ordem das chaves não é exigida).
