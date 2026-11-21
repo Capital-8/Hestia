@@ -468,6 +468,27 @@ function deepEqual(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+// 6.4.1 A soma dos passes tem de fechar com o total declarado (BENCHMARK §5.4: "soma dos passes").
+// Pegou o caso real em que `uiCompositionSubmit` ficou em 1,0 com `totalPreview` 16,7 (soma 17,0).
+function checkPassesArithmetic(data, relPath, check) {
+  const passes = data?.passesMs1080p;
+  if (!passes || typeof passes !== 'object') return;
+  const total = passes.totalPreview;
+  if (typeof total !== 'number') {
+    error(check, 'passesMs1080p sem `totalPreview` numérico', relPath);
+    return;
+  }
+  const entries = Object.entries(passes).filter(([key, value]) => key !== 'totalPreview' && typeof value === 'number');
+  const sum = entries.reduce((acc, [, value]) => acc + value, 0);
+  if (Math.abs(sum - total) > 1e-9) {
+    error(
+      check,
+      `soma dos passes = ${Number(sum.toFixed(3))} ms, mas totalPreview = ${total} ms (passesMs1080p; BENCHMARK §5.4)`,
+      relPath,
+    );
+  }
+}
+
 function checkFixturesAndBudgets() {
   const check = 'fixtures-e-budgets';
 
@@ -572,8 +593,10 @@ function checkFixturesAndBudgets() {
             error(check, `drift em budgets.${section}: tests/render/benchmark difere de docs/render/schemas`, 'tests/render/benchmark/budgets.json');
           }
         }
+        checkPassesArithmetic(docsBudgets, docsBudgetsPath, check);
       }
     }
+    checkPassesArithmetic(budgets, 'tests/render/benchmark/budgets.json', check);
   }
 
   if (parsed.size > 0 && results.every((r) => !(r.check === check && r.severity === 'error'))) {

@@ -30,7 +30,7 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | 1 | Decisões que fecham o gate F0 | `D-LAYOUT-PALCO` … `D-PRESET-MAPA` (16) |
 | 1.1 | Escopo de terreno/vegetação/água | `D-ESCOPO-TERRENO` |
 | 2 | Decisões fechadas por consolidação normativa | `D-ATMOSFERA-NORMATIVA` … `D-F0.23-PARCIAL` (21) |
-| 3 | Decisões adiadas (dono e fase) | 18 IDs (as três da F1 saíram para §7.2) |
+| 3 | Decisões adiadas (dono e fase) | 19 IDs (as duas da F1 saíram para §7.2) |
 | 4 | Duplicidades resolvidas | 8 pares |
 | 5 | Pendências do dono no gate | `D-ESCOPO-TERRENO`, `D-APROVACAO-SPECS` |
 | 6 | Critérios de pronto do registro | checklist |
@@ -196,3 +196,112 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 - [ ] `D-ESCOPO-TERRENO` está escrito em PLANO, CONTRATO e VALIDACAO.
 - [ ] Não há dois IDs para o mesmo tema (§4).
 - [ ] O dono ratificou §5 no gate F0.
+
+---
+
+## 7. Incorporações F0.35 — `Project.render` e decisões técnicas da F1
+
+> **Fontes incorporadas (não reescritas):** `SPEC-PROJETO-RENDER.md` §2.1/§2.4/§9 (F0.29) e
+> `DECISOES-TECNICAS-F1.md` §1–§4 (F0.30). **Forma de dados:** continua sendo `SCHEMAS.md`; nenhum campo é
+> redefinido aqui — quando a proposta pede campo aditivo (`skybox.hash`, `output.basenamePattern`), o dono é o
+> `SCHEMAS` e a decisão fica **pendente** até ele aplicar. **Nada nesta seção altera código de produção.**
+
+### 7.1 `Project.render` — as 9 decisões `D-R-*`
+
+| ID | Título | Decisão (opção recomendada) | Dono | Fase | Status | Critério de aceite | Evidência · dependências |
+|---|---|---|---|---|---|---|---|
+| `D-R-BLOCO` | Adotar `Project.render` | **A:** bloco **opcional** composto por `SCHEMAS §1.2` (atmosfera, qualidade de projeto, sombras, terreno, output, overrides). B (settings só de sessão) e C (terceira forma do `FLUXO §5.2`) rejeitadas. | DONO/ARQ | F1 | **pendente de ratificação** (bloqueia v1) | `SPEC §8.2` itens 1–10; **T-R1/T-R2/T-R3**: round-trip profundo, desconhecido preservado, abrir a view **não** grava | `SPEC-PROJETO-RENDER §2.1/§2.3/§8.2` · `SCHEMAS §1.2` (forma) · fecha **F26-L1** · dep.: `D-R-SCHEMA-BUMP`, `D-R-VALIDACAO`, `D-R-PRESETS` |
+| `D-R-SCHEMA-BUMP` | Subir `SCHEMA_VERSION`? | **A: manter 30** — aditivo; o `spread` de `migrateProject` preserva o campo e leitor antigo ignora. **B: 30 → 31** com migração vazia **só** se o gate exigir recusa explícita de arquivo com `render`. | DONO/ARQ | F1 | **pendente de ratificação** (bloqueia v1) | **T-R4** (sem bump: continua 30, idempotente, resto idêntico); **T-R4b** se B (nada além da versão muda) | `SPEC §4.2/§9.1` · `FLUXO §5.6` (C-R4) · `migrate.ts` · dep.: `D-R-BLOCO` |
+| `D-R-OUTPUT` | O que `output` guarda | **B (recomendada):** `width/height/formats/samples/alpha` + `dir`/`basename` efetivos e **`basenamePattern?` opcional aditivo** no `SCHEMAS`; a macro é sessão/UI e expande no job. **A** é o fallback se o `SCHEMAS` for congelado (macro só de sessão, `basename` literal). | ARQ/UI | F1 | **pendente de ratificação** (bloqueia a forma) | **T-R18** (8K em host web preserva, avisa e o job recusa sem clamp); `basename` obedece `SCHEMAS §2.3` (sem extensão); macro nunca vira `basename` | `SPEC §2.4/C-R2/§9` · `SCHEMAS §1.2/§2.3` · `UI §7.11` · dep.: dono do `SCHEMAS` para o campo aditivo |
+| `D-R-HDRI-HASH` | Onde fica o `hash` do HDRI | **A:** `atmosphere.sky.skybox.hash?` (`blake3:…`, aditivo, mesma árvore). B (`skybox{path,hash}` de topo) e C (sem hash) rejeitadas. | ARQ/UI | F1 | **pendente de ratificação** (bloqueia `D-HDRI`) | Round-trip preserva `hash`; **nenhum** `skybox` de topo; arquivo ausente → “HDRI ausente” + “Religar…” sem bloquear a abertura | `SPEC §2.4/C-R3/§9` · `SCHEMAS §1.1/§1.2` · `FLUXO §5.5` · dep.: `D-HDRI`; aditivo no `SCHEMAS §1.1` |
+| `D-R-OVERRIDE` | Forma do override persistido | **A:** `CONTRATO §3.10` (`color`, `gloss`, `opacity`, `textureMapping`); `params` fora da v1. Overrides de plugin continuam em `Project.plugins.viewOverrides`. B (sem `textureMapping`) e C (dois tipos) rejeitadas. | ARQ/RENDER | F1 | **pendente de ratificação** (bloqueia a forma) | **T-R12** (override órfão mantido + aviso `render-override-orphan`); quatro campos; um tipo só | `SPEC §2.1/§2.4/C-R5/§9` · `CONTRATO §3.10` · `pluginData.ts` · corrige **C-R5** |
+| `D-R-IFC` | `render` no IFC | **A:** `RenderJSON` opcional em `Pset_Hestia_Project`, subconjunto portátil **sem** `output.dir`. B (não levar) é perda declarada e exige aviso da UI. | IO/ARQ | F1/F4 | **pendente de ratificação** (não bloqueia F1; bloqueia a paridade IFC) | **T-R16** (round-trip IFC preserva o subconjunto; `output.dir` não volta; ausência = `undefined`) | `SPEC §2.4/C-R6/§6.1/§9` · `ifcHestia.ts` · `ifcImport/hestia.ts` · corrige **C-R6** |
+| `D-R-SEED` | Seed de `trueNorthOffset` | **A:** `graus(localizacao.norteVerdadeiro)`, **mesmo sentido** (horário a partir de +y), **sem somar 180°**; `localizacao` ausente = `0`. **C** (gravar ao abrir) vetada: abrir não escreve. | ARQ/UI | F1 | **pendente de ratificação** (não bloqueia) | **T-R7** (seed determinístico com data/fuso fixos; abrir/navegar não grava); sentido documentado no `SCHEMAS` | `SPEC §3.2 item 5/§9` · `localizacao.ts` l. 10–11 · `SCHEMAS §1.1` · corrige **C-R7** |
+| `D-R-PRESETS` | Presets do usuário na v1 | **A:** só embutidos; o campo `presets` **não existe** até a v2 — o que persiste são os valores canônicos aplicados em `quality.*`. B (array reservado vazio) rejeitada por criar campo morto. | UI/ARQ | v1 (decisão) / v2 (feature) | **pendente de ratificação** (não bloqueia) | Nenhum array reservado vazio; preset aplicado não vira id/nome no arquivo | `SPEC §3.3/§9` · `FLUXO §5.1` · `SCHEMAS §1.2` · **referencia** `D-PRESETS-USUARIO` (§3) — não recriar |
+| `D-R-VALIDACAO` | Política de arquivo inválido | **A:** leitura de arquivo **tolerante** (default + aviso, o projeto abre) e **fio estrito**; a §5.2 é a regra. B (recusar o projeto) e C (preservar inválido sem corrigir) rejeitadas. | ARQ | F1 | **pendente de ratificação** (bloqueia o comportamento) | **T-R9/T-R10** (abre com `render-*` issues, sem clamp) e **T-R13** (comando atômico; inválido não altera o projeto) | `SPEC §5.1/§5.2/§9` · `SCHEMAS §1.2` · dep.: `D-R-BLOCO` |
+
+**Leitura de bloqueio:** 6 das 9 bloqueiam a fase (`D-R-BLOCO`, `D-R-SCHEMA-BUMP`, `D-R-OUTPUT`, `D-R-HDRI-HASH`,
+`D-R-OVERRIDE`, `D-R-VALIDACAO`); 3 não bloqueiam (`D-R-IFC`, `D-R-SEED`, `D-R-PRESETS`). Nenhuma delas duplica
+`D-ESCOPO-TERRENO` (terreno segue em §1.1) nem `D-CAMADAS`/`D-CAMERA-PERSISTE` (continuam em §1).
+
+### 7.2 Decisões técnicas da F1 (F0.30)
+
+| ID | Título | Decisão (opção recomendada) | Dono | Fase | Status | Critério de aceite | Evidência · dependências |
+|---|---|---|---|---|---|---|---|
+| `D-WEB-BUDGETS` | Orçamento do alvo web (WASM/WebGPU) | **B:** régua **própria**, medida separada e normalizada por pixels — canvas de prévia 1920×1080, escala interna em `[0,5; 1,0]`, **gate ≥30 fps com escala ≥0,67** e p95 ≤33,3 ms (alvo 60 a 1,0); still/sync com **teto de 2×** o pior caso desktop (4K ≤120 s alvo; duro = `deadlineMs`); memória autoimposta (≤256 MiB alvo / ≤384 MiB gate; aba ≤600 MiB). Estouro: escala → preset `draft` → `maxFps=30` → erro claro; **nunca** WebGL2/CPU. | RENDER | F1 (gate F1-W) / F4 (still) | **pendente de ratificação** (status anterior: “F1”, sem régua) | **F1-W1…W6** (`§1.7`): fps+p95+escala, TTF, memória, still 4K determinístico, degraus, 5000 px → `unsupported` | `DECISOES-TECNICAS-F1 §1/§1.7/§4.1` · `BENCHMARK §5.1` (nota web) · dep.: `D-LIMITES-GPU`; `L-W1` (adaptador de referência) |
+| `D-TEXTURA-WEB` | Formato, compressão e cache de textura no web | **A na v1:** RGBA8 + mips (`rgba8unorm-srgb` em cor, `rgba8unorm` em linear/normal), PNG/JPEG, decode **no worker**, cache por `texture.id + hash` em memória; **sem** KTX2/BC/ASTC/ETC2 e **sem** OPFS. Efetivo = `min(teto do preset, 4096, maxTextureDimension2D)`, anunciado no `hello`; acima do efetivo = **downscale anunciado** + `stats.textures.downscaled[]`; desktop >8192 continua `asset_too_large`. **C** é o caminho de v2.1, com gatilho medido; B rejeitada na v1. | ARQ (RENDER no upload) | F1 (v1) / v2.1 (KTX2, OPFS) | **pendente de ratificação** (status anterior: `ADIADA (F1)`) | **F1-T1…T7** (`§2.7`): 8 texturas 2K ≤256 MiB sem evicção, downscale registrado, cache por hash, ausente/missing, NPOT, pressão sem `device.lost`, KTX2 recusado | `DECISOES-TECNICAS-F1 §2/§2.7/§4.1` · `CONTRATO §3.5/§7.1` · `SPEC-ASSETS §6.3` · dep.: `D-ASSETS-STREAMING` (F4-TX) |
+| `D-SHM-IPC` | Transporte desktop app ↔ sidecar | **A:** SHM transporta **só frames de prévia**; cena, câmera, settings, jobs e logs continuam no WebSocket. Ring de 3 slots e header do `ARQUITETURA §3.8`; nome por **env** (nunca `argv`), `0600`/DACL dono, `stride` múltiplo de 256, seqlock, *latest-wins*; fallback WS anunciado (`shm`, `ws` ou `none`). **Regra medida:** mantém SHM se p95 de entrega ≤0,75× o do WS **e** CPU ≤0,25 core; senão **reverte para WS**. B (SHM para blobs) fora da v1. | ARQ (app/Tauri) | F1 (spike 1–2 dias) | **pendente de ratificação** (status anterior: “F1 (protótipo)”, sem critério) | **F1-S1…S8** (`§3.6`): sem tearing, A×C com ganho ≥25 %, 0 byte de pixel no WS, sem segmento órfão, rejeição antes do `mmap`, sync ≤3 s, fallback idêntico, latência ≤8 ms p95 | `DECISOES-TECNICAS-F1 §3/§3.4/§3.6/§4.1` · `ARQUITETURA §3.8/§6.4` · dep.: `L-S1` (ganho real medido) |
+
+**Textos de ratificação (fonte: `DECISOES-TECNICAS-F1 §4.1`).** O dono ratifica literalmente:
+
+> **`D-WEB-BUDGETS` = B.** O alvo web tem orçamento próprio, medido separadamente, normalizado por pixels: canvas de
+> prévia 1920×1080, escala interna adaptativa em `[0,5; 1,0]`, gate ≥30 fps com escala ≥0,67 e p95 ≤33,3 ms; alvo
+> 60 fps a 1,0. Still e sync têm teto de 2× o pior caso desktop (still 4K ≤120 s alvo; duro = `deadlineMs`), still
+> até 4096 px/32 MP. Memória autoimposta (≤256 MiB alvo / ≤384 MiB gate de working set; ≤600 MiB de aba), porque o
+> WebGPU não informa VRAM. Quando estoura: escala → preset `draft` → `maxFps=30` → erro claro; **nunca** WebGL2/CPU.
+
+> **`D-TEXTURA-WEB` = A na v1.** Textura web é RGBA8 + mips (`rgba8unorm-srgb` em cor, `rgba8unorm` em
+> linear/normal), PNG/JPEG, decode no worker, cache por `texture.id + hash` em memória; sem KTX2/BC/ASTC/ETC2 e sem
+> OPFS na v1. Limite efetivo = `min(teto do preset, 4096, maxTextureDimension2D)`, anunciado no `hello`; textura
+> acima do efetivo sofre downscale anunciado (web) e é registrada em `stats`; desktop acima de 8192 continua
+> `asset_too_large`. KTX2/Basis + OPFS são v2.1/v2.4, com gatilho objetivo medido (working set >256 MiB, decode
+> acima de 25 % do TTF, mais de 200 texturas, ou mobile na v1).
+
+> **`D-SHM-IPC` = A.** Shared memory transporta só frames de prévia no desktop; cena, câmera, settings, jobs e logs
+> continuam no WebSocket. Ring de 3 slots e cabeçalho do `ARQUITETURA §3.8`, com nome por env (nunca `argv`),
+> `0600`/DACL dono, `stride` múltiplo de 256, seqlock e *latest-wins*. Fallback WS anunciado no `welcome`, com
+> gatilhos explícitos. A decisão **se mantém medida**: fica SHM se p95 de entrega ≤0,75× o do WS e CPU ≤0,25 core;
+> senão reverte para WS.
+
+**O que a ratificação não autoriza** (`DECISOES-TECNICAS-F1 §4.2`): mudar a régua desktop; prometer 60 fps no web;
+trocar WebGPU por WebGL2/CPU; aceitar `image/ktx2` na v1; alterar `hash`/`mime`; criar cache OPFS na v1; transportar
+cena/still pelo SHM; mudar mensagens do protocolo 1.2; abrir segmento fora do padrão.
+
+### 7.3 Conflitos `C-R1…C-R9` — estado real
+
+> **Método:** conferência direta nos arquivos em 2026-11-21 (grep + leitura das linhas citadas), **não** confiança no
+> texto da proposta. `FLUXO.md` está sendo editado pela F0.34 em paralelo; onde o conflito dependia do FLUXO, o
+> estado abaixo é o do snapshot e deve ser reconferido no gate.
+
+| ID | Conflito | Estado real (snapshot 2026-11-21) | Encaminhamento |
+|---|---|---|---|
+| **C-R1** | `FLUXO §5.2` definia uma “terceira forma” (`still`, `quality{...}`, `skybox` de topo) | **Resolvido no FLUXO**: §5.2 já mostra `atmosphere`, `quality`, `shadows`, `ground`, `output` e `materialOverrides`; não há `still`. Resta o campo reservado `presets?:` na interface, que contraria `D-R-PRESETS`. | F0.34 conferir; `presets` sai com `D-R-PRESETS` |
+| **C-R2** | `still.folder`/`still.pattern` × `output.dir`/`basename`; macro inválida como `basename` | **Resolvido no FLUXO** (`still.*` não aparece mais; §5.2 usa `output`). A persistência da macro continua em aberto: o `SCHEMAS §1.2` só tem `dir`/`basename`. | `D-R-OUTPUT` (B pede `basenamePattern?` aditivo; A é o fallback) |
+| **C-R3** | HDRI sem `hash`; `skybox{path,hash}` de topo no FLUXO | **Parcial**: a localização está corrigida (`SCHEMAS §1.2` mapeia para `Project.render.atmosphere.sky.skybox`; o FLUXO não tem mais `skybox` de topo), mas o `SCHEMAS §1.1` **não tem** o campo `hash`. | `D-R-HDRI-HASH` (A: `hash?` dentro de `skybox`) |
+| **C-R4** | `schemaVersion` “só sobe quando a primeira escrita acontecer” | **Real**: `FLUXO §5.6` (l. 543) ainda diz exatamente isso; não é implementável com um inteiro gravado em todo save. | corrigir `FLUXO §5.6` (dono F0.34) + `D-R-SCHEMA-BUMP` |
+| **C-R5** | override do `CONTRATO §3.10` × `ViewMaterialOverrideData` | **Real**: `pluginData.ts` tem `color/opacity/gloss/params`, **sem** `textureMapping`. | `D-R-OVERRIDE` (A: forma do CONTRATO na v1) |
+| **C-R6** | IFC não grava `render` | **Real**: `Pset_Hestia_Project` grava `SettingsJSON`, tipos, materiais, níveis, defaults, vistas, pranchas, grids, gráficos e `View3DJSON`, mas **não** `RenderJSON`. | `D-R-IFC` (A: `RenderJSON` opcional) |
+| **C-R7** | sinal/unidade de `trueNorthOffset` | **Real**: `localizacao.ts` l. 10–11 usa **radianos, horário a partir de +y**; o `SCHEMAS §1.1` usa **graus** e não diz o sentido. | `D-R-SEED` (A) + documentar o sentido no `SCHEMAS` |
+| **C-R8** | `PROTOCOLO §3.5` ensinava `settings.preview{scale,maxWidth,maxHeight}` | **Resolvido**: o `PROTOCOLO §3.5` agora afirma que **não há** bloco `preview{...}` no settings e que a escala é sessão (`UI §7.10`). | nenhuma correção pendente |
+| **C-R9** | `FLUXO §5.1` põe “Exposição, cor, lente” em `Project.render` | **Real**: `FLUXO §5.1` (l. 408) ainda manda lente/câmera para `Project.render`, embora `CONTRATO §3.7` e `D-CAMERA-PERSISTE` tratem câmera/lente como sessão. | corrigir a linha do FLUXO (dono F0.34); persistir só `atmosphere.exposure`/`atmosphere.grade` |
+
+**Saldo:** 3 resolvidos (C-R1, C-R2, C-R8), 1 parcial (C-R3), 5 reais (C-R4, C-R5, C-R6, C-R7, C-R9). Dos cinco
+reais, **dois são de documento** (C-R4 e C-R9, dono F0.34/FLUXO) e **três são de forma de dados/IO** (C-R5, C-R6,
+C-R7), cobertos por `D-R-OVERRIDE`, `D-R-IFC` e `D-R-SEED`.
+
+### 7.4 Propagação pendente (não editada por esta task)
+
+`TRACEABILITY.md` e `CHECKLIST-IMPLEMENTACAO.md` **precisam** de ajuste por causa dos novos IDs, mas ficam para o
+dono/F0.28:
+
+| Arquivo · seção | Hoje | Ajuste necessário |
+|---|---|---|
+| `TRACEABILITY.md §3` (R04) | “pendente: medir F1, `budgets.json` web separado” | apontar `D-WEB-BUDGETS` (§7.2) e `DECISOES-TECNICAS-F1 §1.7`; o risco passa de “sem régua” a “régua pendente de ratificação” |
+| `TRACEABILITY.md §3` (R09/R10) e §1 | sem referência a textura web/SHM | acrescentar linha para `D-TEXTURA-WEB` (C3) e `D-SHM-IPC` (A1/A2) com o critério de §7.2 |
+| `CHECKLIST §2.3` | “Web still sem orçamento web (A5/R04 ainda aberto)” | substituir por “orçamento web definido em `D-WEB-BUDGETS`; falta ratificar e medir F1-W1/W4” |
+| `CHECKLIST §1` item 11 | “Backlog consolidado — ✅ F0.22” | acrescentar “+ F0.35: 12 decisões incorporadas, 14 pendências com dono” |
+| `TRACEABILITY.md` (novo) | não existe seção para F0.29/F0.30 | criar §5 “Decisões incorporadas F0.35” com `D-R-*` e os IDs `F1-W*`/`F1-T*`/`F1-S*` |
+
+> **Não** é necessário mexer no `CHECKLIST` por causa de `F1-W*`: os casos pertencem ao `BENCHMARK §7`, que a F0.30
+> já mapeou em `§4.4`. A dependência real é só a lista de bloqueios web (§2.3) e o item 11.
+
+### 7.5 Critérios de pronto desta incorporação (F0.35)
+
+- [x] As 9 decisões `D-R-*` têm ID, título, decisão, dono, fase, status, critério, evidência e dependências.
+- [x] `D-WEB-BUDGETS`, `D-TEXTURA-WEB` e `D-SHM-IPC` trazem opção recomendada, critério `F1-*` e texto de ratificação.
+- [x] `C-R1…C-R9` conferidos no arquivo, não no texto da proposta; C-R9 confirmado real.
+- [x] Nenhum ID novo duplica decisão existente; `D-ESCOPO-TERRENO`, `D-HDRI`, `D-CAMADAS`, `D-CAMERA-PERSISTE` e
+      `D-PRESETS-USUARIO` são **referenciados**.
+- [x] `SCHEMAS.md` não foi redefinido; campos aditivos propostos ficam com o dono do `SCHEMAS`.
+- [ ] Ratificação do dono das 12 entradas de §7.1/§7.2.
+- [ ] Propagação de §7.4 aplicada pelo dono/F0.28.
