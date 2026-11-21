@@ -1,8 +1,8 @@
 # `Project.render` — persistência do render no modelo Hestia (F0.29)
 
 **Task:** F0.29 · **Data:** 2026-11-21 · **Branch:** `feat/render-enscape-like`
-**Status:** **PROPOSTA** — o desenho abaixo fecha a lacuna **F26-L1** (`FEATURES-PENDENTES-HESTIA.md §7`) e depende de
-ratificação do dono no gate F0. **Não implementa código** e **não substitui** nenhum documento normativo.
+**Status:** **PROPOSTA** — o desenho abaixo propõe fechar a lacuna **F26-L1** (`FEATURES-PENDENTES-HESTIA.md §7`) e
+depende de ratificação do dono no gate F0. **Não implementa código** e **não substitui** nenhum documento normativo.
 **Fonte da forma dos dados:** [`SCHEMAS.md §1/§1.2`](SCHEMAS.md). Este documento é dono apenas de **onde o bloco
 vive, como é lido/gravado/migrado e o que é projeto × sessão**. Se houver divergência com outro documento, ela está
 registrada em §2.4 como conflito a resolver — nenhuma terceira forma é inventada aqui.
@@ -121,8 +121,13 @@ interface ProjectRender {
   /** SCHEMAS §1 — bloco `ground` inteiro. */
   ground: RenderSettings['ground'];
 
-  /** SCHEMAS §1.2/§2.3 — padrões de saída; o job sempre envia o valor efetivo. Ver §2.4/C-R2. */
-  output: Pick<RenderOutput, 'width' | 'height' | 'formats' | 'samples' | 'alpha' | 'dir' | 'basename'>;
+  /** SCHEMAS §1.2/§2.3 — padrões de saída; o job sempre envia o valor efetivo. Ver §2.4/C-R2 e D-R-OUTPUT. */
+  output: Pick<RenderOutput, 'width' | 'height' | 'formats' | 'samples' | 'alpha'> & {
+    /** Pasta de destino; dependente da máquina (desktop). Ausente no web ou quando nunca escolhida. */
+    dir?: string;
+    /** Nome-base literal; ausente = gerado no job. Macro de nome é sessão/UI (C-R2). */
+    basename?: string;
+  };
 
   /** CONTRATO §3.10 — substituições por id de material. Ver §2.4/C-R5. */
   materialOverrides: Record<Id, RenderMaterialOverride>;
@@ -131,8 +136,8 @@ interface ProjectRender {
 
 Regras de composição:
 
-1. **Nada de `still`, `quality.quality`, `skybox` de topo, `presets` solto.** Essas formas do `FLUXO §5.2` são
-   conflitos registrados em §2.3/C-R1, C-R3 e C-R8; a forma canônica é `SCHEMAS §1.2`.
+1. **Nada de `still`, `quality` duplicado, `skybox` de topo, `presets` solto.** Essas formas do `FLUXO §5.2` são
+   conflitos registrados em §2.4/C-R1 e C-R3; `presets` é tratado em `D-R-PRESETS`; a forma canônica é `SCHEMAS §1.2`.
 2. **`atmosphere` tem o mesmo conteúdo nos dois lados** (projeto e fio), conforme `SCHEMAS §1.2` l. 206–207.
 3. **`quality` persistido é o subconjunto de projeto.** `preview`, `temporalAA` e `maxFps` são de sessão e **nunca**
    aparecem no arquivo (`SCHEMAS §1.2` l. 199).
@@ -164,7 +169,7 @@ Regras de composição:
 | Job, progresso, `outputs[]`, `settingsHash`, `exposureEv` do done | `RenderSession` / galeria | **Não** | `CONTRATO §4.7`; `FLUXO §5.4` |
 | Miniatura do projeto | `Project.thumbnail` | Sim, mas **não é render** | `FLUXO §5.1` |
 
-> **Exposição (esclarecimento).** O task fala em “exposição de prévia” como sessão. O que é sessão é o **valor
+> **Exposição (esclarecimento).** A task fala em “exposição de prévia” como sessão. O que é sessão é o **valor
 > adaptado** que a prévia converge e o estado transitório de adaptação; a **escolha** (`auto`, `target`, `ev`,
 > `adaptationSpeed`) é configuração de atmosfera e persiste (`SCHEMAS §1.2`; `UI §7.9`: “a exposição do still usa o
 > mesmo estado da prévia; não há ‘exposição de captura’ separada na v1”). O still com `deterministic:true` congela ou

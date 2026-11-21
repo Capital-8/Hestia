@@ -79,9 +79,10 @@ def sha256_file(path: str) -> str:
 def find_solid_header(mm: mmap.mmap) -> tuple[int, list[tuple[int, int, int, int]]]:
     """Acha o melhor cabeçalho SolidHD: (offset, [(unc_off, unc_size, comp_off, comp_size)]).
 
-    O instalador contém o pacote principal e alguns blobs aninhados dentro de
-    payloads; escolhe o candidato com a maior soma de tamanhos descomprimidos e
-    valida que a tabela é consistente com o próprio arquivo.
+    Os offsets da tabela são **relativos ao início do cabeçalho**. O instalador
+    contém o pacote principal e alguns blobs aninhados dentro de payloads;
+    escolhe o candidato com a maior soma de tamanhos descomprimidos e valida que
+    a tabela é consistente com o próprio arquivo.
     """
     size = len(mm)
     best: tuple[int, list[tuple[int, int, int, int]]] | None = None
