@@ -722,6 +722,8 @@ F1.1 → F1.3 → F1.4 → F1.7 → F1.10 → F1.11 → F1.14 → F1.13 → F1.1
 ```
 
 - **10 elos** no caminho mais longo. Qualquer atraso em F1.1, F1.3, F1.4, F1.7, F1.10 ou F1.14 empurra o gate.
+- **F1.14 também depende de F1.12** (sessão), que segue por F1.6→F1.8 num ramo mais curto. Se F1.12 atrasar, ela
+  entra no caminho crítico e o gate anda junto — por isso a sessão não é “detalhe de UI”.
 - **F1.2** corre em paralelo com F1.3, mas também é crítico para F1.4/F1.6: os dois precisam fechar na mesma onda.
 - **F1.16** e **F1.18a** são a válvula de escape: começam na onda 1 e não dependem do workspace. Se o Rust atrasar,
   o modelo e a cena não param.
@@ -798,7 +800,7 @@ F1.1 → F1.3 → F1.4 → F1.7 → F1.10 → F1.11 → F1.14 → F1.13 → F1.1
 | P11 | Logar token, pixels, conteúdo de cena ou caminho absoluto em telemetria | `ARQUITETURA §3.6/§7.4` | inspeção de log; teste de token |
 | P12 | Deixar o job alterar cena, câmera da sessão ou `Project.render` | `PROTOCOLO §5.2 #12`; `CONTRATO §4.7` | pins + teste de job; `T-R3` |
 
-> “Dívida” só existe para o que a spec permite adiar (ex.: `shading-csm` no-op na F1, painel de atmosfera
+> “Dívida” só existe para o que a spec permite adiar (ex.: `shadows-csm` no-op na F1, painel de atmosfera
 > desabilitado). **Atalho não é dívida**: é desvio, e desvio sem `DESVIOS.md` não passa no gate (`CI.md §3`).
 
 ### 5.2 Relatório de conformidade (por task e consolidado)

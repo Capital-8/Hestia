@@ -241,7 +241,7 @@ Nenhuma lacuna é “aprovada por omissão”: ou fecha no gate, ou o critério 
 | **L-08** | T-V1-044 | Formato/tamanho máximo da miniatura (FLUXO diz ~320 px, não dá bytes) | UI | F4 | fixar WebP/JPEG e teto |
 | **L-09** | T-V1-046…049 | GPU/driver de referência e baseline por máquina (R09 aberto) | RENDER/COORD | F1 | registrar baseline em `benchmark/baselines/` |
 | **L-10** | T-V1-042, 046 | Orçamentos web separados (R04 aberto) | RENDER | F1/F4 | medir no browser e criar bloco web |
-| **L-11** | Estágios 0–4 (wiring) | `CI.md`, scripts npm e paths de teste ainda não existem (F0.23) | COORD | F0.23 | fechar com o script da F0.23 |
+| **L-11** | Estágios 0–4 (wiring) | `CI.md` e entrada npm `check:render-contracts` **existentes** desde a F0.23 (F0.43 confirmou `--strict` APROVADO, exit 0); os paths de teste restantes (`tests/render/contract/fixtures`) são F1 | COORD | F0.23/F1 | resolvida no essencial — comandos e política em `CI.md §1–§3` |
 | **L-12** | 001…005, 015, 020…023, 033…036, 044, 050, 052…057 | Fixtures e schema de cena ainda não criados (snapshot/delta/hash/blob/LUT/BRDF/normal/alpha/câmera/galeria/flags/`project.render`) | ARQ/RENDER/UI | F1 | criar em `tests/render/fixtures/` e versionar |
 | **L-13** | T-V1-007, 057 | Canonicalização JSON (ordem de chaves/números) TS×Rust | ARQ | F1 | fixture com hash fixo nos dois lados |
 | **L-14** | C20 (estados `idle`/`empty`) | Teste de estado da view para “vazio” × `idle` não está nesta matriz | UI | F1 | adicionar em E1/E2 ou aceitar como fora do escopo de render |
