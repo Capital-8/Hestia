@@ -33,8 +33,9 @@ a divergência vira lacuna na §7.
    `aparencia.opacidade` e `aparencia.cor` (`materialBlocks.ts`), mas não `emissive`, `ior`, `specular`, `height`,
    `alphaCutoff` nem `shadingModel`. `Terrain` e `TerrainRegion` existem e têm `materialId`, mas não há camadas
    com *splat*. Não existe elemento `Light` nem `Water`.
-4. **O snapshot de fio tem três superfícies que divergem:** `CONTRATO-CENA.md` (documento), `packages/plugin-api/
-   src/scene.ts` (tipo TS real) e o schema JSON. O TS **não** tem `terrain`, `lights`, `metalness`, `alphaMode`
+4. **O snapshot de fio tem duas implementações que divergem:** `CONTRATO-CENA.md` (documento) e
+   `packages/plugin-api/src/scene.ts` (tipo TS real); os schemas JSON cobrem settings/job, não a cena. O TS **não**
+   tem `terrain`, `lights`, `metalness`, `alphaMode`
    nem `normalScale`; tem `projection: "orthographic"` e `orthoHeight`, que o CONTRATO trata como v2 ignorado.
    A coluna `Snapshot` marca `parcial` onde isso ocorre (**F26-L9**).
 5. **Unidades de luz são uma contradição aberta:** `CONTRATO-CENA §3.6` diz `lm` para point/spot e `cd` para
@@ -263,10 +264,13 @@ contrato (forma) → modelo → migração/compatibilidade → renderer → test
 ```
 
 O contrato é o que mais custa mudar depois (R01); o modelo toca arquivo do usuário; o renderer pode ser
-construído atrás de flag; a UI sem renderer é promessa quebrada. Por isso a fase de uma feature é a fase em que
-**todas** as colunas podem ficar `sim`, não a fase em que o shader fica bonito.
+construído atrás de flag; a UI sem renderer é promessa quebrada. Por isso a fase do `completo` é a **mais tardia**
+das colunas aplicáveis, não a fase em que o shader fica bonito. A coluna `Fase` da §2 registra a fase do
+renderer; o parêntese registra o que atrasa o `completo`.
 
 ### 5.2 O que entra em cada fase
+
+> **Entra nesta fase** = o caminho de renderer. A linha só fica `completo` quando o parêntese da §2 fechar.
 
 | Fase | Entra nesta fase | Fica de fora | Por quê | Portão |
 |---|---|---|---|---|

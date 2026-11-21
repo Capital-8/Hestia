@@ -152,11 +152,123 @@ Detalhe útil para o Hestia: quando o dispositivo **não** tem BC7, o Enscape de
 
 ## 3. Streaming e residência
 
-_(a preencher)_
+### 3.1 Unidade de residência
+
+| Fato | Evidência | Confiança |
+|---|---|---|
+| A residência é **por textura de cena** (uma entrada por textura única), não por material nem por triângulo. Cada material referencia até 5 texturas por `uint` em `TextureHandles` (`5 × materialIndex + slot`). | `ModelTexturing.glsl:717-724`, `:163-169` | **[C]** |
+| O estado por textura é **2 campos**: `residentBaseMipLevel` (uint) e `mipFade` (float), em `sceneTextureMipInfos[]`. | `SceneTextureMipInfo_Interface.glsl:15-19`; `BindlessTexturing.glsl:154-159` | **[C]** |
+| Cada textura tem dimensão original guardada em GPU (`SceneTextureOriginalDimensions`, `uvec2` por textura) para a estimativa de LOD. | `CullTriangleMipRequestEstimation.glsl:1213-1216`, `:1314` | **[C]** |
+| Os pedidos de LOD vivem em **um `uint` por textura** (`SceneTextureLODRequests`), agregados por `atomicMin`. | `BindlessTexturing.glsl:147-152`, `:198`; `CullTriangleMipRequestEstimation.glsl:1234-1237`, `:1327` | **[C]** |
+| Há um segundo buffer de residência, separado, para texturas usadas por **shadow maps** (`SceneTextureShadowResidency`, 1 bit por textura). | `BindlessTexturing.glsl:161-166`, `:201` | **[C]** |
+
+### 3.2 Como o pedido nasce (por triângulo/cluster)
+
+O passe `CullTriangleMipRequestEstimation.glsl` é um compute que percorre **clusters de triângulos** e, para cada cluster, as **duas faces** (frente/verso) e os **5 slots** de textura (`CullTriangleMipRequestEstimation.glsl:1249`, `:1307-1313`). Para cada textura:
+
+```
+texSize        = max(originalDim.x, originalDim.y)                 // :1265-1266
+texelsNoMundo  = worldUvLength * texSize * texelDensity            // :1267-1268, :1323-1325
+texelsPorPixel = texelsNoMundo / pixelsPorUnidadeDeMundo           // :1268
+mip            = log2(texelsPorPixel) - penalidadeAniso            // :1268
+mip            = clamp(floor(mip) + bias, 0, MIP_TAIL_START)       // :1269-1270
+atomicMin(lodRequests[textureIndex], mip)                          // :1327
+```
+
+- `pixelsPorUnidadeDeMundo` = `(escalaProjeção × alturaViewport) / max(|z_view|, 1e-3)` — isto é, a densidade de pixels por metro naquele ponto (`:1300-1302`).
+- `penalidadeAniso = log2(clamp(1/|N·V|, 1, MAX_ANISOTROPY))`, com `MAX_ANISOTROPY = 8.0` (`:1258-1260`, `:1303`). É a compensação clássica de anisotropia: quanto mais rasante, mais fino o mip pedido.
+- O peso por cluster é limitado (`AVG_WEIGHT_CLAMP = 1024`) e, quando `ESTIMATE_AVERAGE_MIP = 1`, três `atomicAdd` acumulam `mip·peso`, `peso` e contagem — a base do "mip médio" usado pelo budgeter em modo protótipo (`:1262`, `:1328-1333`).
+- **Não há prioridade explícita por material** (nada como "importance" no shader). A única ordenação é a do budgeter (§3.4). **[C]** para a ausência no código analisado.
+
+### 3.3 Feedback: GPU → CPU
+
+| Fato | Evidência |
+|---|---|
+| O buffer de pedidos é lido de volta com **anel** de readbacks; se o anel enche, novos pedidos não são enfileirados ("Stalled LOD request readbacks, ring depth reached N"). | `renderer.strings.txt:70388` |
+| Nomes dos buffers de readback por textura: `lodRequestsPerTextureReadback`, `shadowResidencyReadback`, `lodAvgAccumReadback`; há também `lodRequestValidationBuffer`. | `renderer.strings.txt:70383`, `:70389-70392` |
+| O pós-processamento do frame transforma pedidos em mudanças de base mip: `SceneTextureManagementNextGen::postUpdate`. | `renderer.strings.txt:70384` |
+| Existe validação cruzada opcional entre a estimativa e o acesso real (`m_lodRequestEstimationValidation` — "Validate LOD Request estimation against materialtexturebinding access"). | `renderer.strings.txt:74018-74019` |
+| Máscaras de sombra podem ser **fixadas no mip mais grosseiro** por N frames após escreverem o shadow map (`m_shadowMaskResidencyFrames`). | `renderer.strings.txt:74020-74021` |
+| Sombras podem ser excluídas do streaming (`m_textureStreamingMaskShadowMode` = 1). | `renderer.strings.txt:74070-74071` |
+
+### 3.4 Orçamento
+
+| Peça | Evidência |
+|---|---|
+| Orçamento = memória de GPU **disponível menos margem** (`m_textureStreamingMemorySafetyMarginMB`); pode ser sobrescrito em debug (`m_textureStreamingAvailableMemoryOverrideMB`). | `renderer.strings.txt:74074-74079` |
+| Dois algoritmos: `m_textureStreamingBudgetMode` = 0 "greedy byte-gain heap", 1 "prototype two-axis (average mip + access count)". | `renderer.strings.txt:74068-74069` |
+| Peso entre acesso e ganho de bytes: `m_streamingBudgetAccessWeight`. | `renderer.strings.txt:74072-74073` |
+| Implementações: `TextureMipBudgeter::ComputePrototypeBudget`, `detail::reduceMipsUntilWithinBudget`, `mipRequestBudgetingGreedy`, `reserveMemoryAndAdjustQualityIfRequired`. | `renderer.strings.txt:70369-70375`, `:70393-70398` |
+| Mensagens de resultado: "budget met using average mips", "budget met by reducing mips", "budget could not be met: budget … cost …", "Mip request budgeting reduced the mip requests of N textures (available: …, safety margin: …)". | `renderer.strings.txt:70370-70375`, `:70394-70395` |
+| Nível de qualidade global sobe/desce conforme a pressão: "Increased scene texture quality level to …" / "Reduced …". | `renderer.strings.txt:70410-70411` |
+| Orçamento é **multi-frame**: suavização de pedidos (`m_streamingSmoothingFrames`), limite de mudanças de base por frame (`m_textureStreamingMaxMipChangesPerFrame`). | `renderer.strings.txt:74030-74031`, `:74060-74061` |
+| `m_textureStreamingBudgeting` desliga tudo e usa o feedback cru; `m_textureStreaming` liga/desliga o streaming. | `renderer.strings.txt:74032-74033`, `:74076-74077` |
+| GI difusa pode ou não dirigir pedidos de mip (`m_textureStreamingDiffuseGiLodRequests`; a descrição explica que bounces pedem mips grossos). | `renderer.strings.txt:74080-74081` |
+
+### 3.5 Transições (fade) e carga inicial
+
+| Fato | Evidência |
+|---|---|
+| A textura **não recarrega** ao trocar de mip: o LOD efetivo é `lod + residentBaseMipLevel` e o `mipFade` injeta viés para suavizar o "pop". | `BindlessTexturing.glsl:196`, `:214-216`, `:244-260` |
+| Duração do fade em segundos (`m_textureStreamingMipFadeSeconds`), saltos máximos suavizados (`m_textureStreamingMaxMipFadeLevels`); 0 desliga o fade e faz downgrades recarregarem imediatamente. | `renderer.strings.txt:74058-74059`, `:74064-74065` |
+| Carga inicial pode subir só `mips N..último` (`m_textureStreamingInitialBaseMipLevel`); 0 sobe a cadeia inteira. | `renderer.strings.txt:74062-74063` |
+
+### 3.6 Limites, downscale e eviction
+
+| Mecanismo | Evidência |
+|---|---|
+| Teto de texturas de cena: "Reached limit of N allowed scene textures, M request(s) ignored". O valor de N é runtime (não encontrado como constante). | `renderer.strings.txt:70420-70421` |
+| Texturas de cena são alocadas em **array com camadas overallocadas** (`r_textureArrayOverallocation`); se a alocação falha, há retry **sem** overallocation. | `renderer.strings.txt:75059-75060`, `:71896-71897` |
+| Resolução base cresce com a memória de GPU: `r_baseTextureBaseResolutionExponent` default **9 = 512**; `r_forceTextureBaseResolutionExponent` força um valor. | `renderer.strings.txt:75051-75054` |
+| Downscale quando a resolução requerida fica abaixo do limiar (`r_textureDownscaleThreshold`); o cálculo é `calculateCappedResolution` ("Texture will be downscaled: … - cat(…) from …"). | `renderer.strings.txt:75049-75050`, `:70414-70415` |
+| Tamanho máximo de lado: `r_sceneTextureMaxSize`. | `renderer.strings.txt:75037` |
+| **Eviction não é despejo**: o caminho normal é **aumentar a base mip** (`reduceMipsUntilWithinBudget`). Despejo real acontece via notificação de pouca memória (`LowMemoryHandler::onLowMemory`, "Received low memory notification"). | `renderer.strings.txt:70369`, `:70495-70497` |
+| Não foi encontrada uma LRU explícita de texturas por bytes (como existe para BVH). O que existe é orçamento por mip + realocação de array. **[?]** | busca por `evict`/`resident` em `renderer.strings.txt` só acha BVH/Aftermath e o streaming | 
+| Cache em disco é opcional e persistente: `m_textureStreamingPersistentCache` ("will prevent texture cache from being purged on shutdown or crash"), diretório `Cache/Textures`. | `renderer.strings.txt:74066-74067`, `:73791` |
+
+---
 
 ## 4. Bindless, arrays e limites
 
-_(a preencher)_
+### 4.1 Declaração
+
+```glsl
+// BindlessTexturing.glsl:144-146
+#extension GL_EXT_nonuniform_qualifier: enable
+layout(binding = auto) uniform sampler SceneTextureSampler;
+layout(set=shared_SceneTextures, binding = auto) uniform texture2D SceneTextures[];
+```
+
+- **Um sampler para todas as texturas** e um **array de descritores** `texture2D[]` (bindless por índice). **[C]**
+- O acesso usa `nonuniformEXT(id)`: o índice varia por invocação, então o backend precisa de `GL_EXT_nonuniform_qualifier` / `descriptorIndexing`. **[C]**
+- O set é nomeado (`shared_SceneTextures`), sinal de que é montado uma vez e compartilhado entre passes. **[I]**
+
+### 4.2 Handles
+
+| Fato | Evidência |
+|---|---|
+| 5 `uint` por material em `TextureHandles[]` (`std430`), na ordem albedo, normal, roughness, mask, custom. | `ModelTexturing.glsl:717-724`, `:163-169` |
+| `0xFFFFFFFF` = ausente; testes de validade separam o caminho `WCS_ACTIVE` (16 bits baixos). | `ModelTexturing.glsl:163`, `:180-182` |
+| O shader também tem `SceneTextureOriginalDimensions[]` (dimensão), `TextureTransformsBuffer` (30 floats/material = 5 slots × `mat3x2`), `WcsTypesBuffer` (2 bits/slot) e `TextureHandles` — todos `std430`/`std140`. | `ModelTexturing.glsl:483-517`, `:700-724`; `CullTriangleMipRequestEstimation.glsl:1196-1216` |
+| Amostragem é encapsulada: `SAMPLER(id) → sampler2D(SceneTextures[nonuniformEXT(id)], SceneTextureSampler)`. | `BindlessTexturing.glsl:168` |
+
+### 4.3 LOD e filtragem no shader
+
+| Função | Papel | Evidência |
+|---|---|---|
+| `textureQueryLod` | LOD implícito real da amostragem (usado para realimentar o pedido) | `BindlessTexturing.glsl:182` |
+| `textureSize` | dimensão por nível | `:188-191` |
+| `textureLod` com pedido | amostra explícita **e** registra `atomicMin` | `:208-219` |
+| `texture` implícito | amostra com `mipFade` somado + bias opcional (`TEXTURE_LOD_BIAS`) | `:237-262` |
+| `textureQueryLevels` | número de mips | `:232-235` |
+| iOS | calcula LOD manualmente com `dFdx/dFdy` (não há `textureQueryLod`) | `:172-183` |
+
+### 4.4 Limites e custo
+
+- O tamanho do array de descritores é um limite de dispositivo; o Enscape trata o estouro na **alocação** ("Reached limit of N allowed scene textures") e tem uma textura *dummy* para índices inválidos (`SceneTextureManagementBindless::DummyTexture`, `renderer.strings.txt:70397`). **[C]**
+- Existe um mecanismo de **classificação/bucket** de texturas e uso de cor média quando a textura não cabe, documentado em `SPEC-MATERIAIS-PBR.md` §3.4 (`TEXTURE_CLASSIFICATION_BUCKETS`, `AVG_TEXTURE_COLOR`). **[C]**
+- Custo por amostra: 1 fetch de descritor + 1 amostra; o `nonuniformEXT` impede que o compilador hoiste o descritor, então cada acesso paga a indireção. **[I]** (consequência conhecida do modelo; não medida aqui).
+- O passe de estimativa custa, por cluster: 2 faces × 5 slots, com `atomicMin` por slot — ou seja, até **10 átomos por cluster**, não por triângulo (`CullTriangleMipRequestEstimation.glsl:1307-1327`). O nome do arquivo fala em "triangle", mas o laço externo é por cluster (`:1276-1290`, `:1306`). **[C]**
 
 ## 5. Cache, invalidação, catálogo × projeto
 
