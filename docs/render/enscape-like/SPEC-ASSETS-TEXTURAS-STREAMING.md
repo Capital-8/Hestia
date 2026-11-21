@@ -272,7 +272,44 @@ layout(set=shared_SceneTextures, binding = auto) uniform texture2D SceneTextures
 
 ## 5. Cache, invalidação, catálogo × projeto
 
-_(a preencher)_
+### 5.1 Duas camadas de cache no Enscape
+
+| Camada | Chave | Onde vive | Evidência |
+|---|---|---|---|
+| **Cache de textura de cena** (decodificada/comprimida, pronta para upload) | `MaterialTextureRequest` + `CacheEntry` | memória, por sessão | `SceneTextureCache::put(const MaterialTextureRequest&, const CacheEntry&)` — RTTI em `renderer.strings.txt:88200`, `:90484` |
+| **Cache persistente em disco** | hash de 64 bits → `{:016x}.ktx2` | `Cache/Textures` sob a instalação | `renderer.strings.txt:70434-70435`, `:73791` |
+
+Regras que o próprio código registra:
+
+- **Não se cacheia sem mip info**: "Missing mip level information for caching" (`:70430`).
+- **Há teto de mips**: "Number of mip levels too high (…, maximum supported mip count is …)" (`:70431-70432`).
+- **Bump tem tipo próprio**: "Attempting to store bump map with UNDEFINED type in cache" (`:70433`).
+- Se o cache não tem a variante comprimida, o loader usa a fonte: "[TextureCache] … could not be loaded (…), falling back to source …" (`:70400-70401`).
+- O cache persistente só sobrevive a shutdown/crash com `m_textureStreamingPersistentCache` (`:74066-74067`). Sem isso, `Cache/Textures` é limpo. **[C]** para o setting, **[I]** para o ciclo de limpeza.
+
+### 5.2 Invalidação
+
+| Gatilho | Efeito | Evidência |
+|---|---|---|
+| Material troca parâmetros/textura | `MaterialDataManagerBase::switchMaterialParameters`; recarga em massa `reloadAllMaterials` | `renderer.strings.txt:64315`, `:64217-64218`, `:64318` |
+| Conjunto de texturas de cena muda | o gerenciador reconta e realoca: "Scene texture count changed from: …" | `renderer.strings.txt:70424` |
+| Formato/resolução requeridos mudam | `getRequestedTexturesFormatResolution` → possível re-upload/compressão | `renderer.strings.txt:70426` |
+| Pressão de memória | reduz mips; em low memory, `LowMemoryHandler::onLowMemory` | `renderer.strings.txt:70369`, `:70495-70497` |
+| Dispositivo sem o formato | degrada (BC7 → outro) | `renderer.strings.txt:64287`, `:70402` |
+
+Não foi encontrada uma **chave de cache explícita** (path+hash) em string: `MaterialTextureRequest` é uma struct de `world` e a chave é o próprio objeto. O hash de 64 bits aparece só no **nome do arquivo KTX2** do cache em disco. **[C]** para os fatos, **[?]** para os campos exatos de `MaterialTextureRequest`.
+
+### 5.3 Catálogo × projeto
+
+| Origem | O que é | Como chega | Evidência |
+|---|---|---|---|
+| **Produto** | texturas do renderer (`SystemData/Textures/**`: atmosfera, água, grama, LTC, horizonte, ícones) | instaladas junto com o renderer | `Enscape.Installer.xml:2135-2180`; `INVENTARIO.md` §2.3 |
+| **Catálogo de modo artístico** | `TextureSets.json` com conjuntos nomeados (Debug, Pen, Watercolor…) e `hatchVegetation` | arquivo embarcado, lido pelo renderer; troca por `am_quickSwitchTextureSets` | `TextureSets.json:1-40`, `renderer.strings.txt:68672-68681`, `:75171` |
+| **Biblioteca de assets (cloud)** | assets/materiais publicados, com id, grupo, provedor de conteúdo, miniatura e versão de formato | `Enscape.AssetDeployment.Adapter` (HTTP: `GetAssetsAsync`, `RequestDownloadUrlsAsync`, `DownloadAsync`) | `Enscape.AssetDeployment.Adapter.strings.txt:303-397`, `:434-489` |
+| **Projeto (CAD)** | texturas que o usuário aplicou nos materiais | caminho de arquivo no `MaterialTextureRequest`; loader resolve | §1.2 |
+| **Export web/standalone** | todas as texturas de cena **reexportadas** numa resolução fixa | `web_textureResolution` — "Resolution that all scene textures exported to web standalones have to use" | `renderer.strings.txt:73800-73801` |
+
+Consequência de arquitetura: o Enscape tem **três catálogos independentes** (produto, modo artístico, biblioteca cloud) e um **quarto conjunto**, o projeto. Nada disso é unificado num "asset database" único; a unificação é feita pelo caminho de arquivo. **[I]** (deduzido da separação das APIs; não há um tipo `AssetId` compartilhado entre renderer e projeto).
 
 ## 6. Mapa Enscape → Hestia
 
