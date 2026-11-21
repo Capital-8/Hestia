@@ -268,7 +268,9 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 - `events.subscribe` é necessário para `scene.delta` e `camera.update`; por isso aparece em `granted` (C12).
   `render.preview` só é concedido quando o canal de prévia é `ws` (fallback); no desktop com `shm` e no web com
   `OffscreenCanvas` ele não é necessário.
-- O campo `welcome.render.preview` confirma o canal escolhido (`shm`, `ws`, `none`).
+- O campo `welcome.render.preview` confirma o canal escolhido (`shm`, `ws`, `none`). `shm` só pode ser confirmado se
+  o `hello` trouxe `shm.preview`; se o host não suportar o segmento (ou a criação falhar), confirma `ws` mesmo que o
+  plugin tenha oferecido `shm`, e a UI não muda de estado.
 - Se `granted` não tiver `render.still`, o host não deve pedir still; se pedir, `permission_denied`.
 
 ### 2.3 Capacidades novas

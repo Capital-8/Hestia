@@ -710,7 +710,10 @@ caminho + hash.
 
 ## 8. Performance
 
-### 8.1 Orçamentos (fonte: BENCHMARK §5.1)
+### 8.1 Orçamentos desktop (fonte: BENCHMARK §5.1)
+
+**Esta tabela é do desktop.** O web tem régua própria (`§4.5`), medida separadamente e normalizada por pixels; os
+números abaixo não valem para navegador.
 
 | Item | Alvo | Pior caso | Dono |
 |---|---|---|---|
