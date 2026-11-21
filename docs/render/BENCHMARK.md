@@ -203,17 +203,50 @@ protocolo). Estado congelado durante o job:
 
 | Estado | Origem | Durante o benchmark |
 |---|---|---|
-| Cena | `scene.snapshot` do projeto `ref-praca.hip` (gerado a partir da §1.1) | imutável |
-| Câmera | par do job (§1.2) | imutável (navegador desligado) |
-| Atmosfera | `AtmosphereSettings` do caso | imutável |
-| Qualidade | preset do caso (`draft/medium/high/ultra`) | imutável |
+| Cena | `scene.snapshot` de `tests/render/reference/scenes/REF-praca-v1.json` (formato Hestia; **nunca** `.hip`), pinada por `sceneRevision` | imutável |
+| Câmera | par do job (§1.2), pinada por `cameraRev` | imutável (navegador desligado) |
+| Atmosfera | `settings.atmosphere` do caso (`SCHEMAS §1.1`; V2 + Complemento), pinada por `settingsRev`/`settingsHash` | imutável |
+| Qualidade | `settings.quality.capture` — `draft`/`medium`/`high`/`ultra`/`capture`; o caso usa **`capture`** (§5.1) | imutável |
 | UI | — | **ausente**: nenhum overlay, gizmo, grade ou cursor na saída |
 | Sessão | — | sem câmera de sessão, sem estado salvo influenciando |
 
 Fluxo (contrato; implementação vem em F1/F4 — esta task não escreve código):
 
 1. Subir worker (`hestia-renderer` sidecar) em modo benchmark: `--headless --bench`.
-2. Enviar `render.still.request` com `{ caseId, scenePath, camera, atmosphere, quality, output: { width, height, formats: ["png","exr"], path } , deterministic: true }`.
+2. Enviar `render.still.request` **na forma canônica de `SCHEMAS §6`** — pins `sceneRevision`/`cameraRev`/`settingsRev`,
+   `settings` inline, `output{dir,basename,width,height,formats[],samples,alpha,layers?}`,
+   `deterministic`/`seed`/`deadlineMs`:
+
+   ```json
+   {
+     "t": "render.still.request",
+     "seq": 1,
+     "id": "bench_REF-praca-v1_S1-frontal",
+     "jobId": "bench_REF-praca-v1_S1-frontal",
+     "sceneRevision": 1,
+     "cameraRev": 1,
+     "camera": { "…": "shot S1-frontal; CONTRATO §3.7" },
+     "settingsRev": 1,
+     "settings": { "…": "SCHEMAS §1, com quality.capture = capture" },
+     "settingsHash": "blake3:…",
+     "output": {
+       "dir": "tests/render/out/still",
+       "basename": "REF-praca-v1@1_S1-frontal_2026-03-21_15-00",
+       "width": 1920,
+       "height": 1080,
+       "formats": ["png", "exr"],
+       "samples": 64,
+       "alpha": false,
+       "layers": []
+     },
+     "deterministic": true,
+     "seed": 42,
+     "deadlineMs": 300000
+   }
+   ```
+
+   **Não há** `scenePath`, `atmosphere`, `quality`, `output.path` nem `caseId` no topo do request: a cena está no
+   `sceneRevision`, atmosfera/qualidade vão em `settings`, e `caseId` é metadado do `case.json` (SCHEMAS §6).
 3. Worker responde `render.job.progress`… e `render.job.done` com caminho do arquivo + `case.json` preenchido.
 4. Nada de interação humana entre 1 e 3.
 
@@ -234,7 +267,7 @@ Fluxo (contrato; implementação vem em F1/F4 — esta task não escreve código
 ### 3.3 Saídas
 
 - `<caseId>_hestia.png` + `.exr` (mesma resolução/OETF do lado Enscape).
-- `case.json` idêntico em schema ao §2.4, com `renderer: "hestia"` + `gitRev`, `preset`, `seed`.
+- `case.json` idêntico em schema ao §2.4, com `renderer: "hestia"`, `gitRev`, `preset`, `seed` e `frameIndex`.
 - Em preview (F1): não há arquivo de referência; a saída é a medição de fps/latência (§5).
 
 ---
@@ -249,12 +282,12 @@ Ferramenta planejada (F1+, fora desta task): `scripts/compare-render.mts` + lib 
 | # | Métrica | Definição operacional | Onde |
 |---|---|---|---|
 | M1 | **SSIM** | 11×11 janela gaussiana, canal Y (BT.709), média global e por região (céu/chão) | imagem inteira |
-| M2 | **ΔE 2000** | RGB→linear→sRGB→XYZ D65→Lab→ΔE2000; reportar **média, P95, máx** | por região |
+| M2 | **ΔE 2000** | RGB→linear→XYZ D65→Lab→ΔE2000; reportar **média, P95, máx** | por região |
 | M3 | **Histograma de luminância** | 64 bins log2 de `L = 0.2126R+0.7152G+0.0722B` (linear); distância de Bhattacharyya + diferença de percentis P1/P50/P99 (em stops) | imagem inteira |
 | M4 | **Máscara de céu** | céu = pixels acima do horizonte; no Enscape derivado por limiar + morfologia sobre o EXR/luminância; no Hestia por buffer de profundidade/ID exportado (`r_screenshotLayered` ↔ camada `depth` do Hestia) | IoU entre as duas máscaras |
 | M5 | **Máscara de sombra** | sombra direta = região onde `L < τ · mediana(L)` na área iluminada do piso (τ = 0,45) + fronteira | IoU + ΔE na interseção |
 | M6 | **Diferença visual** | heat map ΔE2000 (escala fixa 0–10) + painel lado a lado + recorte das 3 piores janelas 64×64 | relatório humano |
-| M7 | **Perfil vertical de luminância** | coluna central, elevação 0–90° em passos de 2°, erro relativo | SPEC-ATMOSFERA §5.4 |
+| M7 | **Perfil vertical de luminância** | coluna central, elevação 0–90° em passos de 2°, erro relativo | `SPEC-ATMOSFERA-V2` §5.4 |
 | M8 | **Disco solar** | diâmetro em px (½ do limiar de saturação) e pico de luminância | caso `S4-sol-contra` |
 | M9 | **EV convergido** | valor de exposição em 60 frames após mudança de 4 stops | caso de adaptação (F3) |
 
@@ -266,28 +299,43 @@ salvas como PNG de máscara em `tests/render/reference/regions/` (commitado, 1 c
 
 ### 4.3 Limites de aceite por fase
 
-Valores **[O]** fecham o portão; **[R]** vão no relatório. Baseline “aceitável” calibrada na F2 e reforçada em F3/F4.
+Há **dois portões independentes** (C07):
+
+- **Portão local [O]** — roda em Linux, sem Enscape: regressão contra o *golden* interno do Hestia, determinismo,
+  orçamento da fase e revisão visual. É o que fecha F2/F3/F4.
+- **Paridade [P]** — comparação com imagem do Enscape, somente na máquina Windows e **pós-F4**. Não bloqueia fase
+  nenhuma; entra no relatório de paridade.
+
+#### 4.3.1 Portão local [O]
 
 | Métrica | F1 preview | F2 PBR/sombras | F3 atmosfera | F4 still/galeria | F5 panorama/vídeo |
 |---|---|---|---|---|---|
-| SSIM global (vs Enscape) | — (sem ref.) | ≥ 0,90 **[O]** | ≥ 0,85 **[O]** | ≥ 0,90 **[O]** | ≥ 0,85 por frame amostrado **[O]** |
-| SSIM regressão (vs golden próprio) | ≥ 0,98 **[O]** | ≥ 0,98 **[O]** | ≥ 0,97 **[O]** | ≥ 0,98 **[O]** | ≥ 0,97 **[O]** |
-| ΔE2000 P95 — céu | — | ≤ 6 **[R]** | ≤ 4 (limpo) / ≤ 6 (nublado) **[O]** | ≤ 5 **[O]** | ≤ 6 **[R]** |
-| ΔE2000 P95 — materiais difusos | — | ≤ 6 **[O]** | ≤ 8 **[R]** | ≤ 6 **[O]** | ≤ 8 **[R]** |
-| ΔE2000 P95 — sombra/chão | — | ≤ 8 **[O]** | ≤ 8 **[R]** | ≤ 8 **[O]** | — |
-| Perfil vertical (M7) | — | — | ≤ 8 % acima de 5° **[O]** | ≤ 8 % **[O]** | — |
-| Histograma (M3) Bhattacharyya | — | ≥ 0,90 **[R]** | ≥ 0,85 **[O]** | ≥ 0,90 **[O]** | ≥ 0,85 **[R]** |
-| Percentis P1/P50/P99 | — | ±0,3 stop **[R]** | ±0,4 stop **[O]** | ±0,3 stop **[O]** | ±0,5 stop **[R]** |
-| IoU máscara de céu (M4) | — | ≥ 0,95 **[O]** | ≥ 0,95 **[O]** | ≥ 0,95 **[O]** | ≥ 0,90 **[R]** |
-| IoU máscara de sombra (M5) | — | ≥ 0,85 **[O]** | ≥ 0,80 **[R]** | ≥ 0,85 **[O]** | — |
-| Disco solar (M8) | — | — | diâmetro ±5 %, pico ±15 % **[O]** | idem **[O]** | — |
-| EV convergido (M9) | — | — | ±0,3 EV **[O]** | ±0,3 EV **[O]** | — |
-| Diferença visual (M6) | — | sem defeito estrutural **[O]** | sem defeito estrutural **[O]** | idem **[O]** | idem **[O]** |
+| SSIM regressão vs **golden do Hestia** | ≥ 0,98 **[O]** | ≥ 0,98 **[O]** | ≥ 0,97 **[O]** | ≥ 0,98 **[O]** | ≥ 0,97 **[O]** |
 | Determinismo (§3.2) | 3/3 hash iguais **[O]** | **[O]** | **[O]** | **[O]** | **[O]** |
+| Orçamento da fase (§5) | preview ≥ 30 fps / p95 ≤ 33,3 ms **[O]** | passes §5.4 **[O]** | atmosfera ≤ 6 ms em `high` **[O]** | still 4K `capture` ≤ 60 s **[O]** | panorama/vídeo §5.1 **[O]** |
+| Sem UI na imagem | — | **[O]** | **[O]** | **[O]** | **[O]** |
+| Revisão visual (§4.4) | — | **[O]** | **[O]** | **[O]** | **[O]** |
 
-> **Calibração:** se F2 estourar sistematicamente um limite por limitação conhecida (ex.: GI ausente), o limite é
-> ajustado **uma única vez**, com entrada justificada no `CHANGELOG` de `tests/render/reference/` — nunca por
-> exceção avulsa em cima de um run.
+#### 4.3.2 Paridade [P] — Windows, pós-F4
+
+| Métrica | F2 PBR/sombras | F3 atmosfera | F4 still/galeria | F5 panorama/vídeo |
+|---|---|---|---|---|
+| SSIM global vs Enscape | ≥ 0,90 **[P]** | ≥ 0,85 **[P]** | ≥ 0,90 **[P]** | ≥ 0,85 por frame amostrado **[P]** |
+| ΔE2000 P95 — céu | ≤ 6 **[R]** | ≤ 4 (limpo) / ≤ 6 (nublado) **[P]** | ≤ 5 **[P]** | ≤ 6 **[R]** |
+| ΔE2000 P95 — materiais difusos | ≤ 6 **[P]** | ≤ 8 **[R]** | ≤ 6 **[P]** | ≤ 8 **[R]** |
+| ΔE2000 P95 — sombra/chão | ≤ 8 **[P]** | ≤ 8 **[R]** | ≤ 8 **[P]** | — |
+| Perfil vertical (M7) | — | ≤ 8 % acima de 5° **[P]** | ≤ 8 % **[P]** | — |
+| Histograma (M3) Bhattacharyya | ≥ 0,90 **[R]** | ≥ 0,85 **[P]** | ≥ 0,90 **[P]** | ≥ 0,85 **[R]** |
+| Percentis P1/P50/P99 | ±0,3 stop **[R]** | ±0,4 stop **[P]** | ±0,3 stop **[P]** | ±0,5 stop **[R]** |
+| IoU máscara de céu (M4) | ≥ 0,95 **[P]** | ≥ 0,95 **[P]** | ≥ 0,95 **[P]** | ≥ 0,90 **[R]** |
+| IoU máscara de sombra (M5) | ≥ 0,85 **[P]** | ≥ 0,80 **[R]** | ≥ 0,85 **[P]** | — |
+| Disco solar (M8) | — | diâmetro ±5 %, pico ±15 % **[P]** | idem **[P]** | — |
+| EV convergido (M9) | — | ±0,3 EV **[P]** | ±0,3 EV **[P]** | — |
+| Diferença visual (M6) | sem defeito estrutural **[P]** | sem defeito estrutural **[P]** | idem **[P]** | idem **[P]** |
+
+> **Calibração:** se um limite **[P]** estourar sistematicamente por limitação conhecida (ex.: GI ausente), o limite é
+> ajustado **uma única vez**, com entrada justificada no `CHANGELOG` de `tests/render/reference/` — nunca por exceção
+> avulsa em cima de um run. Nenhum **[P]** fecha fase local: F2/F3/F4 fecham pela §4.3.1.
 
 ### 4.4 Diferença visual obrigatória
 

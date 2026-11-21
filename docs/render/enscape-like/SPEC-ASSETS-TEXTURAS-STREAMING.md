@@ -75,7 +75,7 @@ Ou seja: **download/import é responsabilidade do host**; o renderer só vê um 
 |---|---|---|
 | PNG / JPEG / TGA / outros | FreeImage via `TextureUtils::handleFreeImageError`; `libpng`/`jpeg` no host | `renderer.strings.txt:71841-71842`; `INVENTARIO.md` §1.4 |
 | DDS | `TextureLoader::getDDSTextureFromImageLoader`, `ImageLoader::saveDDS`, `Failed to decode DDS`, `bc7decomp::unpack_bc7()` | `renderer.strings.txt:73126`, `:73607-73624` |
-| KTX2 | `readEncryptedImage`/`[KTX2]` + transcoder **Basis Universal** embutido (`basist::basisu_transcoder_init`) | `renderer.strings.txt:73612-73629`, `:51854` |
+| KTX2 | `readEncryptedImage`/`[KTX2]` + transcoder **Basis Universal** embutido (`basist::basisu_transcoder_init`) | `renderer.strings.txt:73625-73626`, `:51854` |
 | EXR/HDR | `OpenEXR`/`OpenImageIO` no host (`INVENTARIO.md` §1.4); no renderer, `convertHDRtoLDR` antes de comprimir | `renderer.strings.txt:73565` |
 | Só-comprimido | `ImageLoader::uncompressDataIfOnlyCompressed` — pede "UASTC texture data decompression requested" quando o arquivo só tem blocos comprimidos | `renderer.strings.txt:73602-73605` |
 
@@ -321,8 +321,8 @@ Consequência de arquitetura: o Enscape tem **três catálogos independentes** (
 | Cache por hash | `CONTRATO-CENA.md:517`, `:523-527` | chave `texture.id + texture.hash`; dois ids com mesmo hash compartilham a GPU texture; `material.update` não invalida textura; LRU sob pressão de VRAM |
 | Limites | `CONTRATO-CENA.md:738`, `:740` | 10.000 texturas (desktop) / 2.000 (web); lado 8.192 / 4.096 |
 | KTX2 | `CONTRATO-CENA.md:714`, `:799` | reservado para **v2** ("textura comprimida"); v1 é PNG/JPEG |
-| Provedor de texturas 3D (three.js) | `apps/web/src/editor/texturas3d.ts:26-116` | carrega sob demanda, no máximo **3 downloads simultâneos** (`:13`), uma vez por sessão, com estado `carregando/erro/ok`; sobe `versao` para a vista refazer materiais |
-| Catálogo online | `apps/web/src/editor/texturasOnline.ts:4-10`, `:110-160` | `catalogo.json` no GitHub Pages com fallback para o bucket R2; valida `versao`; cache de módulo; erros de rede/formato |
+| Provedor de texturas 3D (three.js) | `apps/web/src/editor/texturas3d.ts:20-116` | carrega sob demanda, no máximo **3 downloads simultâneos** (`:13`), uma vez por sessão, com estado `carregando/erro/ok`; sobe `versao` para a vista refazer materiais |
+| Catálogo online | `apps/web/src/editor/texturasOnline.ts:4-10`, `:81-122` | `catalogo.json` no GitHub Pages com fallback para o bucket R2; valida `versao`; cache de módulo; erros de rede/formato |
 | Esquema do catálogo | `packages/io/src/texturasCatalogo.ts:15`, `:120-178` | itens com `mapas.{cor,normal,rugosidade}`, `bytes`, `hashes`, `icone`; `mapasDaTextura` monta URLs absolutas e usa **ETag ou caminho** como hash |
 | Preparação de mapa | `packages/render/src/model3d/texturas3d.ts:231-237` | `RepeatWrapping`, cor em `SRGBColorSpace`, normal/roughness em `NoColorSpace`, `anisotropy = 8` |
 | Projeção triplanar | `packages/render/src/model3d/texturas3d.ts:211-229` | injeta triplanar no shader padrão do three (cor/normal/roughness) |
@@ -609,8 +609,9 @@ impl TextureBudget {
 python3 - <<'EOF'
 import zlib
 d = open('Enscape-4.21.0.1088.exe','rb').read()
-m = d.find(b'SolidHD\x00') + 16 + 8          # header + count; ver SHADER-CODEC §1
-pos, out = m + 264, open('solid.bin','wb')
+sig = d.find(b'SolidHD\x00')
+m = sig + 12                                  # magic 0x20121111; ver SHADER-CODEC §1
+pos, out = m + 264, open('solid.bin','wb')    # 8 stripes x 32 B de cabeçalho
 for _ in range(8):
     z = zlib.decompressobj(); chunk = d[pos:pos+250_000_000]
     out.write(z.decompress(chunk)); pos += len(chunk) - len(z.unused_data)
