@@ -276,7 +276,6 @@ if (shotsDoc) {
       if (!existsSync(arquivoCena)) erros.push(`shots.json: file inexistente para ${bloco.scene} (${bloco.file})`);
       else if (docCena.reference?.scene !== bloco.scene) erros.push(`shots.json: ${bloco.file} declara cena diferente`);
       const v = validarShots(bloco, docCena, arquivoCena);
-      for (const e of v.errs) if (idsTodos.has(e)) continue;
       erros.push(...v.errs);
       shotLinhas.push(...v.linhas);
       for (const sh of bloco.shots ?? []) {
