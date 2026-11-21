@@ -190,6 +190,7 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 |---|---|---|---|
 | Envelope/mensagens 1.2 | B | `PROTOCOLO §1/§2/§3`; nomes exatos; `seq`/`ack`; limites antes do parse | A, C, D |
 | Auth (HMAC/nonces/lockout) | B (contrato) + C (implementação) | `ARQUITETURA §3.5`; `PROTOCOLO §8`; token 0600, nunca em argv/log | C, D |
+| `hello.render` / `welcome.render` | B + C + D (web) | `PROTOCOLO §2.1/§2.2`; blocos `texture`/`web`/`shm` opcionais e aditivos; ausência válida | A, C, D |
 | `settings` canônico | B (Rust) + D (TS) | `SCHEMAS §1`; camelCase no fio; `settingsHash` BLAKE3 do JSON canônico | A, C, D |
 | Snapshot/delta e blobs | B/A | `CONTRATO-CENA §3/§4/§5`; cabeçalho de 32 B (`PROTOCOLO §1.4`) | A, C |
 | Canal de prévia | C | `welcome.render.preview ∈ {shm,ws,none}`; cabeçalho `HSPV`; *latest-wins* | D |
@@ -277,10 +278,11 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 - **Escopo:** implementar a única definição Rust do perfil 1.2: envelope `PROTOCOLO §1.1`, handshake/negociação
   `§2`, mensagens `scene.*`, `camera.update`, `render.settings.set`, `render.still.request`, `render.cancel`,
   `render.job.{accepted,progress,done,error}`, `ack/ping/pong/bye/error` reaproveitados; cabeçalho binário de 32 B
-  (`§1.4`); validação de limites **antes de alocar** (`§1.7`); tabela de erros de `§3.13`/`§7.1`. Nada de GPU, path
-  ou regra de render.
-- **Arquivos previstos:** `crates/render/render-protocol/src/{lib.rs,envelope.rs,render.rs,scene.rs,blob.rs,errors.rs,limits.rs}`;
-  `crates/render/render-protocol/tests/{decode.rs,blob_header.rs,limits.rs}`.
+  (`§1.4`); blocos opcionais `hello.render.texture`/`web`/`shm` (PROTOCOLO §2.1; `ARQUITETURA §5.4`), com fixture
+  **com** e **sem** eles (a ausência é válida); validação de limites **antes de alocar** (`§1.7`); tabela de erros de
+  `§3.13`/`§7.1`. Nada de GPU, path ou regra de render.
+- **Arquivos previstos:** `crates/render/render-protocol/src/{lib.rs,envelope.rs,render.rs,scene.rs,blob.rs,errors.rs,limits.rs,hello.rs}`;
+  `crates/render/render-protocol/tests/{decode.rs,blob_header.rs,limits.rs,hello_blocks.rs}`.
 - **Depende de:** F1.1.
 - **Testes que fecha:** `T-V1-006`, `T-V1-009`, `T-V1-010`, `T-V1-050` na parte de formas de `hello.render`
   (token/prova são F1.6), `T-V1-051` na metade Rust (recusa de pixels, `layers`/`objectIdMap` e feature não
@@ -339,12 +341,15 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 
 - **Frente:** B · **Dono sugerido:** ARQ (DS-F) + MIMO para fixtures.
 - **Escopo:** criar a contraparte TS do perfil 1.2 em arquivo **novo**, sem editar `protocol.ts`/`scene.ts`:
-  tipos de `render.settings.set`, requests de job, `render.job.*`, `hello.render`/`welcome.render`, códigos de erro
-  e capacidades. Copiar `docs/render/fixtures/` para `tests/render/contract/fixtures/` e montar o teste de paridade
-  (decodificar/re-serializar os mesmos JSON nos dois lados, comparar settings canônico/hash e erro).
+  tipos de `render.settings.set`, requests de job, `render.job.*`, `hello.render`/`welcome.render` (incluindo
+  `texture`/`web`/`shm` opcionais), códigos de erro e capacidades. Copiar `docs/render/fixtures/` para
+  `tests/render/contract/fixtures/` e montar o teste de paridade (decodificar/re-serializar os mesmos JSON nos dois
+  lados, comparar settings canônico/hash e erro), com fixtures `hello.render.features.json` (com os blocos) e
+  `hello.render.minimal.json` (sem eles).
 - **Arquivos previstos:** `packages/plugin-api/src/renderProtocol.ts` (novo); `packages/plugin-api/src/index.ts`
   (reexportar); `tests/render/contract/fixtures/*` (cópias + `camera.json`, `scene-snapshot.small.json`,
-  `still-request.json` já existentes em `tests/render/fixtures/`); `tests/render/contract/{parity.test.ts,helpers.ts}`.
+  `still-request.json` já existentes em `tests/render/fixtures/` + `hello.render.*.json`);
+  `tests/render/contract/{parity.test.ts,helpers.ts}`.
 - **Depende de:** F1.2 (formas), F1.3 (hash).
 - **Testes que fecha:** `T-V1-006`, `T-V1-007`, `T-V1-009`, `T-V1-010`, `T-V1-050` na parte de UI/capacidades e
   formas (token é F1.6), `T-V1-051` na metade TS; `T-V1-057` na parte de canônico/hash TS×Rust.
@@ -433,7 +438,9 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   warm-ups, com marcas `timestampNs`/`performance.now()`; decidir pela regra medida de
   `DECISOES-TECNICAS-F1 §3.4`. Se mantiver A: ring de 3 slots, cabeçalho `HSPV`, `stride` múltiplo de 256, nome por
   env `HESTIA_PREVIEW_SHM`, `0600`, seqlock, *latest-wins*, unlink após o primeiro frame, validação antes do `mmap`,
-  fallback `ws` anunciado e `stats.preview_fallback`. Se reverter: remover o caminho shm do build e registrar.
+  fallback `ws` anunciado e `stats.preview_fallback`. Anunciar no `hello`/`welcome` pelo ponto de F1.6:
+  `preview` e, quando shm, `render.shm.preview {slots, strideAlign, maxWidth, maxHeight, header, version,
+  unlinkAfterFirstFrame}` (PROTOCOLO §2.1). Se reverter: remover o caminho shm do build e registrar.
 - **Arquivos previstos:** `crates/render/render-service/src/preview/{mod.rs,shm.rs,ws.rs,header.rs}`;
   `apps/web/src/render/preview/channel.ts`; usa o comando `render_preview_frame` já exposto por F1.8 (não edita
   `desktop/src-tauri/src/render.rs`); `tests/render/out/benchmark/<case>_preview_{shm,ws}.json` (saída gerada, fora
@@ -624,7 +631,9 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `unsupported`, sem WebGL2/CPU); limites conservadores anunciados no `hello` (`min(preset, 4096,
   maxTextureDimension2D)`); textura RGBA8 + mips com decode no worker, ≤2 uploads/frame, cache por `id+hash`,
   downscale **anunciado** acima do efetivo; degraus de fallback (escala → `draft` → `maxFps=30` → erro) com
-  `stats.previewScale`/`effectivePreset`; still ≤4096 px/lado e 32 MP para OPFS/download (fumaça).
+  `stats.previewScale`/`effectivePreset`; `hello.render.web` com orçamento/canvas/escala/fps/memória/fallback e
+  `hello.render.texture` com o efetivo (`maxDimension = limits.maxTextureDim`); still ≤4096 px/lado e 32 MP para
+  OPFS/download (fumaça).
 - **Arquivos previstos:** `crates/render/render-wasm/src/lib.rs`; `apps/web/src/render/worker/render.worker.ts`,
   `apps/web/src/render/worker/bridge.ts`, `apps/web/src/render/webgpu/{capabilities.ts,textures.ts}`;
   `tests/render/wasm/*.test.ts`; fixture de `hello.render.features`.
