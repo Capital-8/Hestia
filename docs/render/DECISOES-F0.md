@@ -310,5 +310,12 @@ dono/F0.28:
 - [x] Nenhum ID novo duplica decisão existente; `D-ESCOPO-TERRENO`, `D-HDRI`, `D-CAMADAS`, `D-CAMERA-PERSISTE` e
       `D-PRESETS-USUARIO` são **referenciados**.
 - [x] `SCHEMAS.md` não foi redefinido; campos aditivos propostos ficam com o dono do `SCHEMAS`.
-- [ ] Ratificação do dono das 12 entradas de §7.1/§7.2.
+- [x] Ratificação do dono das 12 entradas de §7.1/§7.2. *(2026-11-21)*
 - [ ] Propagação de §7.4 aplicada pelo dono/F0.28.
+
+### 7.6 Decisões de qualidade (2026-11-21)
+
+| ID | Decisão | Consequência | Status |
+|---|---|---|---|
+| `D-QUALIDADE-ALVO` | **Desktop é o alvo de qualidade.** O web é **prévia**, sem promessa de paridade visual; a régua web de §7.2 continua valendo para o que o navegador conseguir | Nenhuma feature de qualidade pode ser rebaixada para caber no web; o gate de paridade Enscape é desktop/Windows | **ratificada** |
+| `D-STILL-QUALIDADE` | **Still 4K + EXR antes da galeria.** Default do still = preset **`capture`**; teto de **256 amostras**; still de validação sempre em **EXR linear** (PNG é entrega, não prova); benchmark ganha **cena pesada** além da cena pequena | Reordena a F4 (still 4K/EXR → galeria); a F1 mantém o still de fumaça 1080p como prova funcional | **ratificada** |

@@ -20,6 +20,8 @@
 12. **Hierarquia normativa (F0.22):** para atmosfera valem `SPEC-ATMOSFERA-V2` + `SPEC-ATMOSFERA-V2-COMPLEMENTO` (a v1 é histórica); para presets vale `SPEC-QUALIDADE-PRESETS` (F0.16); para cor vale `SPEC-COLOR-MANAGEMENT` (F0.18); para forma de dados vale `SCHEMAS.md`; para comportamento de captura vale `SPEC-CENA-E-CAPTURA` (F0.2). As decisões consolidadas estão em `DECISOES-F0.md` e os desvios em `DESVIOS.md`.
 13. **Escopo de terreno (C17):** a v1 entrega **terreno apenas**; grama e água ficam para **v2/F6**. **Ratificado pelo dono em 2026-11-21 (opção A).**
 14. **Débito de CI da F1:** `cargo fmt` e `cargo clippy` reprovam no `hestia-renderer` (pré-existente). Decisão do dono em 2026-11-21: **corrigir os dois** antes do primeiro commit da F1; o `CI.md` deve sair de “ressalva” para “verde”.
+15. **Alvo de qualidade (2026-11-21):** **desktop é o alvo de qualidade**; o web é **prévia**, sem promessa de paridade visual. Nenhuma feature de qualidade é rebaixada para caber no navegador.
+16. **Qualidade do still (2026-11-21):** **still 4K + EXR antes da galeria**; default do still = preset `capture`; teto de **256 amostras**; still de validação em **EXR linear**; benchmark com **cena pesada** além da pequena. A F1 mantém o still de fumaça 1080p como prova funcional.
 
 ## Modelos permitidos (somente OpenCode Go)
 
@@ -40,7 +42,7 @@
 | F1 | Serviço Rust + protocolo + view `render` + preview | Preview 1080p/30fps |
 | F2 | Raster PBR + sombras + tonemap + navegação | Cena estável e rápida |
 | F3 | Atmosfera (céu/sol/nuvens/aerial) + painel | Aprovação visual |
-| F4 | Pós + still + galeria | Still 4K sem screenshot |
+| F4 | Pós + still 4K (EXR) + galeria | Still 4K sem screenshot; 4K/EXR **antes** da galeria |
 | F5 | Panorama + vídeo | Formatos e progresso |
 | F6 | BVH/RT/denoise/upscalers | Qualidade alta opcional |
 
