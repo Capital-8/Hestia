@@ -199,9 +199,11 @@ export class VisualizadorFamilia {
   }
 
   /** Define se `porta` no 3D aplica no módulo inteiro (cobrindo divisórias) ou só no sub-vão clicado. */
-  definirAlvoPorta(alvo: 'inteiro' | 'vao'): void {
-    if (this.destruido) return;
-    this.vaosOverlay.definirAlvoPorta(alvo);
+  definirAlvoPorta(alvo: 'inteiro' | 'vao'): void { if (!this.destruido) this.vaosOverlay.definirAlvoPorta(alvo); }
+
+  /** Grade de frentes (mm) do modo Frente no 3D; usada para desenhar a frente fantasma. */
+  definirGradeFrentes(grade: { xs: number[]; zs: number[] } | null): void {
+    if (!this.destruido) this.vaosOverlay.definirGradeFrentes(grade);
   }
 
   /** Realça o vão com `vaoId` (ou limpa o destaque quando `null`). */

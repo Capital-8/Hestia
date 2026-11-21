@@ -16,6 +16,7 @@ import {
   COR_SETA_FRENTE,
   FACES_EXTERNAS,
   atualizarBlocoChapaFantasma,
+  atualizarBlocoFantasmaFrente,
   calcularPontoLocalNoVao,
   calcularPosicaoNoVao,
   criarBlocoVisual,
@@ -97,6 +98,7 @@ export class VaosOverlay {
   private modo: ModoInteracao3DFamilia = 'selecionar';
   private alvoPorta: 'inteiro' | 'vao' = 'inteiro';
   private espessuraPadraoMm = 18;
+  private gradeFrentes: { xs: number[]; zs: number[] } | null = null;
   private vaoSelecionadoId: string | null = null;
   private hoverVaoAtual: HoverVao3D | null = null;
   private hoverFaceAtual: FaceExternaCaixa | null = null;
@@ -189,6 +191,9 @@ export class VaosOverlay {
     this.alvoPorta = alvo;
   }
 
+  /** Grade de frentes (mm) usada pelo fantasma do modo Frente; `null` desliga o fantasma. */
+  definirGradeFrentes(grade: { xs: number[]; zs: number[] } | null): void { this.gradeFrentes = grade; }
+
   /** Configura o modo de interação e a espessura padrão (mm) da chapa fantasma. */
   definirModo(modo: ModoInteracao3DFamilia, espessuraPadraoMm: number): void {
     if (this.destruido) return;
@@ -275,13 +280,13 @@ export class VaosOverlay {
     this.highlightHoverVao.grupo.visible = true;
 
     if (modoUsaChapaFantasma(this.modo)) {
-      atualizarBlocoChapaFantasma(
-        this.chapaFantasma,
-        resultado.vao,
-        resultado.hover.eixo,
-        resultado.hover.posicaoNormalizada,
-        this.espessuraPadraoMm,
-      );
+      if (this.modo === 'frente' && this.gradeFrentes !== null) {
+        const frenteY = (this.limitesPecas?.min[1] ?? resultado.vao.min[1]) - 0.002;
+        atualizarBlocoFantasmaFrente(this.chapaFantasma, resultado.vao, this.gradeFrentes, this.espessuraPadraoMm, frenteY);
+      } else {
+        const { eixo, posicaoNormalizada } = resultado.hover;
+        atualizarBlocoChapaFantasma(this.chapaFantasma, resultado.vao, eixo, posicaoNormalizada, this.espessuraPadraoMm);
+      }
     } else {
       this.chapaFantasma.grupo.visible = false;
     }
