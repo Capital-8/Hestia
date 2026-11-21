@@ -289,13 +289,10 @@ export class VaosOverlay {
     this.posicionarBlocoEmCaixa(this.highlightHoverVao, resultado.vao.min, resultado.vao.max);
     this.highlightHoverVao.grupo.visible = true;
 
-    // No modo Frente o fantasma é o das marcas (MarcasFrenteOverlay), não o do vão sob o cursor.
-    if (modoUsaChapaFantasma(this.modo) && this.modo !== 'frente') {
-      const { eixo, posicaoNormalizada } = resultado.hover;
-      atualizarBlocoChapaFantasma(this.chapaFantasma, resultado.vao, eixo, posicaoNormalizada, this.espessuraPadraoMm);
-    } else {
-      this.chapaFantasma.grupo.visible = false;
-    }
+    // No modo Frente, o fantasma do vão sob o cursor e o do conjunto marcado são do MarcasFrenteOverlay.
+    if (this.modo === 'frente') this.marcas.atualizarHover(resultado.vao, this.vaos, this.vaosMarcados, this.gradeFrentes, this.espessuraPadraoMm, this.limitesPecas?.min[1] ?? null);
+    else if (modoUsaChapaFantasma(this.modo)) atualizarBlocoChapaFantasma(this.chapaFantasma, resultado.vao, resultado.hover.eixo, resultado.hover.posicaoNormalizada, this.espessuraPadraoMm);
+    else this.chapaFantasma.grupo.visible = false;
 
     const mudouHoverVao =
       hoverVaoAnterior === null ||
@@ -409,6 +406,7 @@ export class VaosOverlay {
     this.hoverVaoAtual = null;
     this.highlightHoverVao.grupo.visible = false;
     this.chapaFantasma.grupo.visible = false;
+    this.marcas.esconderHover();
   }
 
   private aplicarFaceHover(face: FaceExternaCaixa | null): void {

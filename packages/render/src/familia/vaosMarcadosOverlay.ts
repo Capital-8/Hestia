@@ -18,6 +18,8 @@ import {
 
 const COR_FANTASMA_INVALIDO = 0xef4444;
 const COR_FANTASMA_INVALIDO_ARESTA = 0xb91c1c;
+const COR_HOVER_FRENTE = 0xcbd5e1;
+const COR_HOVER_FRENTE_ARESTA = 0x94a3b8;
 const ESPESSURA_FANTASMA_M = 0.002;
 
 type GradeMm = { xs: number[]; zs: number[] };
@@ -82,13 +84,52 @@ export class MarcasFrenteOverlay {
   private readonly geoArestas: THREE.EdgesGeometry;
   private readonly realces = new Map<string, BlocoVisual>();
   private readonly fantasma: BlocoVisual;
+  private readonly hover: BlocoVisual;
 
   constructor(geoCaixa: THREE.BufferGeometry, geoArestas: THREE.EdgesGeometry) {
     this.geoCaixa = geoCaixa;
     this.geoArestas = geoArestas;
     this.grupo.name = 'frente_marcados';
     this.fantasma = criarBlocoVisual(geoCaixa, geoArestas, 'frente_marcados_fantasma', COR_FANTASMA_FRENTE, 0.4, COR_FANTASMA_FRENTE_ARESTA, 0.9);
-    this.grupo.add(this.fantasma.grupo);
+    this.hover = criarBlocoVisual(geoCaixa, geoArestas, 'frente_hover', COR_HOVER_FRENTE, 0.4, COR_HOVER_FRENTE_ARESTA, 0.9);
+    this.grupo.add(this.fantasma.grupo, this.hover.grupo);
+  }
+
+  /**
+   * Fantasma da frente do vão sob o cursor (cinza claro). Aparece só enquanto esse vão NÃO está marcado: sem marcação
+   * é o único fantasma do modo Frente; com marcação, some sobre os vãos já marcados (que ficam em azul).
+   */
+  atualizarHover(
+    vao: VaoResolvido,
+    vaos: readonly VaoResolvido[],
+    marcados: readonly string[],
+    grade: GradeMm | null,
+    espessuraMm: number,
+    baseY: number | null,
+  ): void {
+    if (grade === null || marcados.includes(vao.id)) {
+      this.hover.grupo.visible = false;
+      return;
+    }
+    const area = frenteDosMarcados([vao.id], folhasDaGrade(vaos, grade));
+    const fantasma = typeof area === 'string' ? null : fantasmaDaFrente(area, grade, espessuraMm);
+    if (fantasma === null || typeof fantasma === 'string') {
+      this.hover.grupo.visible = false;
+      return;
+    }
+    const y = (baseY ?? vao.min[1]) - 0.002;
+    posicionarPlaca(
+      this.hover,
+      { x0: fantasma.x0 / 1000, x1: fantasma.x1 / 1000, z0: fantasma.z0 / 1000, z1: fantasma.z1 / 1000 },
+      y,
+      COR_HOVER_FRENTE,
+      COR_HOVER_FRENTE_ARESTA,
+    );
+  }
+
+  /** Esconde o fantasma do vão sob o cursor (o cursor saiu dos vãos). */
+  esconderHover(): void {
+    this.hover.grupo.visible = false;
   }
 
   /**
@@ -146,6 +187,7 @@ export class MarcasFrenteOverlay {
     for (const bloco of this.realces.values()) descartarBlocoVisual(bloco);
     this.realces.clear();
     descartarBlocoVisual(this.fantasma);
+    descartarBlocoVisual(this.hover);
     this.grupo.clear();
   }
 
