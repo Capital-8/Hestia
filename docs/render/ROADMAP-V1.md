@@ -174,3 +174,5 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E1 | Correções de F1.1/F1.16 aplicadas (fronteira, preset, seed, IFC, limites, prova de dente); re-revisão aberta |
 | 2026-11-21 | E1 | Re-revisão **aprovou com ressalvas** F1.1/F1.16 (B1/B2/A1/M1–M4 resolvidos); faltam `.ktx2` e `skybox.file` absoluto no IFC |
 | 2026-11-21 | E1 | Correções da F1.3 aplicadas (`P·V`, default, jitter px/NDC, 7 médios; 52 testes); re-revisão aberta com foco na convenção de eixos |
+| 2026-11-21 | E2 | F1.6 sidecar concluída (token 0600, loopback, `ready`, log JSONL, 39 testes); F1.5 paridade aberta |
+| 2026-11-21 | E2 | F1.4 canal de cena concluída (snapshot/delta atômicos, resync; 1 M tri em **0,194 s**); F1.7 dispatch aberta |
