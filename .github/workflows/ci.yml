@@ -18,6 +18,38 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
 
+  # Renderizador (F1): workspace Rust próprio, contratos de cena e fronteiras. Os testes de GPU
+  # declaram a ausência de adaptador e passam (o job não depende de runner com GPU).
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            crates/render/target
+          key: cargo-render-${{ runner.os }}-${{ hashFiles('crates/render/Cargo.lock') }}
+      - run: cargo fmt --check
+        working-directory: crates/render
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+        working-directory: crates/render
+      - run: cargo test --workspace
+        working-directory: crates/render
+      - run: cargo check --workspace --target wasm32-unknown-unknown
+        working-directory: crates/render
+      - run: npm ci
+      - run: npm run check:render-contracts
+      - run: npm run check:render-boundaries
+
   # Desempenho: limites relativos a uma tarefa-base, rodados isolados. Não bloqueia o merge enquanto a
   # medida em runner compartilhado não estiver estável (ver docs/08 §9); o resultado aparece no job.
   perf:

@@ -4,7 +4,20 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', 'node_modules/**', 'test-results/**', 'tests/e2e/**', 'tests/perf/**/*.mjs', 'scripts/**', 'docs/revit_ui_reference/**', 'docs/**'] },
+  {
+    ignores: [
+      '**/dist/**',
+      'node_modules/**',
+      'test-results/**',
+      'tests/e2e/**',
+      'tests/perf/**/*.mjs',
+      'scripts/**',
+      'docs/revit_ui_reference/**',
+      'docs/**',
+      // Alvos Rust (Tauri e crates): JS gerado pelo codegen/tauri-build, nunca é fonte nossa.
+      '**/target/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -22,6 +35,8 @@ export default tseslint.config(
     },
   },
   { files: ['**/*.test.ts'], rules: { 'max-lines': 'off' } },
+  // Ferramental de benchmark do render roda em Node (Buffer/process/console).
+  { files: ['tests/render/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   // Gerado a partir de crates/geom-wasm/schema/cena-v*.json (scripts/gerar-esquema-kernel.mjs): cresce com o esquema.
   { files: ['**/*.gerado.ts'], rules: { 'max-lines': 'off' } },
 );

@@ -6,6 +6,7 @@
  * anunciou; o que não foi anunciado fica desabilitado com motivo (`T-V1-051`).
  */
 
+import { fmtNum, useI18n } from '../../../editor/i18n.ts';
 import {
   RENDER_FORMATS,
   RENDER_SAMPLES,
@@ -37,7 +38,8 @@ export interface Choice<T> {
   reason?: string;
 }
 
-const mega = (width: number, height: number): string => ((width * height) / 1_000_000).toFixed(1).replace('.', ',');
+/** Megapixels com uma casa, no idioma da UI (`units-ok`: formatação centralizada em `fmtNum`). */
+const mega = (width: number, height: number): string => fmtNum((width * height) / 1_000_000, 1, useI18n.getState().lang);
 
 /** Problema de tamanho do par largura×altura: nunca ajusta o valor, só explica a recusa. */
 export function outputProblem(size: { width: number; height: number }, limits: RenderHostLimits): LimitMessage | null {

@@ -148,7 +148,7 @@ describe('RenderStage — HUD composto com props da F1.13', () => {
       hud: hud({ modo: 'fly', velocidade: 2.25, dicas: { contexto: 'dica-contexto-x', atalhos: 'atalhos-y' } }),
     });
     expect(markup).toContain('Voo');
-    expect(markup).toContain('2.3 m/s');
+    expect(markup).toContain('2,3 m/s');
     expect(markup).toContain('dica-contexto-x');
     expect(markup).toContain('atalhos-y');
   });

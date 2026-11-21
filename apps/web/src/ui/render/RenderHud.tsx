@@ -11,6 +11,7 @@
  */
 
 import type { ReactElement } from 'react';
+import { fmtNum, useI18n } from '../../editor/i18n.ts';
 import type { RenderNavMode } from '../../render/session/types.ts';
 
 /** Backend visível na linha 1; o rótulo do produto não é nome de fio (`UI §3.5`). */
@@ -87,6 +88,12 @@ export function formatarFps(fps: number): string {
   return `${valor} fps`;
 }
 
+/** Velocidade do voo em m/s com uma casa, no idioma ativo (`units-ok`: `fmtNum`). */
+export function formatarVelocidade(mps: number): string {
+  const valor = Number.isFinite(mps) ? mps : 0;
+  return `${fmtNum(valor, 1, useI18n.getState().lang)} m/s`;
+}
+
 export interface RenderHudProps {
   modo: RenderNavMode;
   /** Média móvel de 1 s, medida fora do caminho de render (`F1.14`). */
@@ -144,7 +151,7 @@ export function RenderHud(props: RenderHudProps): ReactElement {
           <span className="rv-hud-modo">{rotuloModo}</span>
           <span className="rv-hud-resolucao">{formatarResolucao(largura, altura)}</span>
           <span className="rv-hud-fps">{formatarFps(fps)}</span>
-          {mostrarVelocidade ? <span className="rv-hud-velocidade">{velocidade.toFixed(1)} m/s</span> : null}
+          {mostrarVelocidade ? <span className="rv-hud-velocidade">{formatarVelocidade(velocidade)}</span> : null}
           <span className="rv-hud-backend">{rotuloBackend}</span>
         </div>
 

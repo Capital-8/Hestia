@@ -94,21 +94,11 @@ function walkJsonKeys(node, visitor, trail = '$') {
 
 const SCENE_SOURCE_ROOTS = [
   { path: 'crates/render', kind: 'dir', phase: 'F1' },
-  { path: 'crates/hestia-renderer', kind: 'dir', phase: 'atual' },
   { path: 'apps/web/src/render', kind: 'dir', phase: 'F1' },
   { path: 'apps/web/src/ui/render', kind: 'dir', phase: 'atual' },
   { path: 'packages/plugin-api/src/protocol.ts', kind: 'file', phase: 'atual' },
   { path: 'packages/plugin-api/src/scene.ts', kind: 'file', phase: 'atual' },
 ];
-
-// Dívida declarada: overlay legado desenha a prévia em canvas, mas não é fonte de still.
-// A F1 substitui pela view render; até lá, só avisa.
-const SCENE_SOURCE_ALLOW = new Map([
-  [
-    'apps/web/src/ui/render/LiveRenderOverlay.tsx',
-    'overlay legado de prévia; substituído pela view render na F1 — não é fonte de still',
-  ],
-]);
 
 const SCENE_SOURCE_PATTERNS = [
   { re: /\btoDataURL\s*\(/, label: 'toDataURL' },
@@ -135,7 +125,6 @@ function checkSceneSource() {
     for (const file of files) {
       scanned++;
       const relFile = rel(file);
-      const allow = SCENE_SOURCE_ALLOW.get(relFile);
       const lines = readFileSync(file, 'utf8').split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -144,8 +133,7 @@ function checkSceneSource() {
           if (pattern.needsCanvas && !/canvas|offscreen|domElement/i.test(line)) continue;
           const where = `${relFile}:${i + 1}`;
           const message = `${pattern.label} no caminho de render; still deve re-renderizar, não copiar canvas`;
-          if (allow) warn(check, `${message} — isento: ${allow}`, where, { exempt: true });
-          else error(check, message, where);
+          error(check, message, where);
         }
       }
     }
@@ -505,6 +493,9 @@ function checkFixturesAndBudgets() {
     'tests/render/fixtures/still-request.json',
     'tests/render/fixtures/camera.json',
     'tests/render/fixtures/scene-snapshot.small.json',
+    'tests/render/reference/scenes/REF-praca-v1.json',
+    'tests/render/reference/scenes/REF-praca-heavy.json',
+    'tests/render/reference/shots.json',
   ];
   const parsed = new Map();
   for (const file of jsonFiles) {
@@ -546,6 +537,72 @@ function checkFixturesAndBudgets() {
         error(check, `snapshot sem "${key}"`, 'tests/render/fixtures/scene-snapshot.small.json');
       }
     }
+  }
+
+  // 6.2b Cenas de referência e shots do benchmark (F1.18a): o que a medição vai consumir.
+  const PRESETS = ['draft', 'medium', 'high', 'ultra', 'capture'];
+  const shotsDoc = parsed.get('tests/render/reference/shots.json');
+  const cenasRef = [
+    'tests/render/reference/scenes/REF-praca-v1.json',
+    'tests/render/reference/scenes/REF-praca-heavy.json',
+  ];
+  for (const file of cenasRef) {
+    const doc = parsed.get(file);
+    if (!doc) continue;
+    const expected = file.split('/').pop().replace(/\.json$/, '');
+    const ref = doc.reference ?? {};
+    const snap = doc.snapshot ?? {};
+    if (doc.t !== 'scene.snapshot') error(check, 'cena de referência sem t=scene.snapshot', file);
+    if (snap.contract !== 'render-scene/1.2') error(check, 'snapshot.contract != render-scene/1.2', file);
+    if (ref.scene !== expected) error(check, `reference.scene "${ref.scene}" != "${expected}"`, file);
+    if (!Number.isInteger(ref.sceneVersion) || ref.sceneVersion < 1) error(check, 'reference.sceneVersion inválido', file);
+    if (Array.isArray(snap.entities) && ref.entityCount !== snap.entities.length) {
+      error(check, `entityCount ${ref.entityCount} != ${snap.entities.length}`, file);
+    }
+    // Malhas `shared` são instâncias: contam triângulos, mas não entram na contagem de malhas únicas.
+    const porHash = new Map();
+    let triangulos = 0;
+    for (const e of snap.entities ?? []) {
+      const m = e.mesh;
+      if (!m) continue;
+      if (!/^blake3:[0-9a-f]{64}$/.test(m.hash ?? '')) {
+        error(check, `entity ${e.id}: hash não é blake3:<64 hex>`, file);
+        continue;
+      }
+      if (m.shared) {
+        const inline = porHash.get(m.hash);
+        if (!inline) error(check, `entity ${e.id}: mesh.shared referencia hash inexistente`, file);
+        else triangulos += Math.floor(inline.indexCount / 3);
+        continue;
+      }
+      porHash.set(m.hash, m);
+      triangulos += Math.floor((m.indices?.length ?? 0) / 3);
+      if (m.vertexCount !== m.positions?.length / 3) error(check, `entity ${e.id}: vertexCount != positions/3`, file);
+      if (m.indexCount !== m.indices?.length) error(check, `entity ${e.id}: indexCount != indices.length`, file);
+    }
+    if (ref.meshCount !== porHash.size) error(check, `meshCount ${ref.meshCount} != ${porHash.size}`, file);
+    if (ref.triangleCount !== triangulos) error(check, `triangleCount ${ref.triangleCount} != ${triangulos}`, file);
+    if (snap.sceneHash?.value === '0'.repeat(64)) error(check, 'sceneHash zerado (64 zeros) é recusado pelo render-core', file);
+  }
+  if (shotsDoc) {
+    if (!(shotsDoc.version >= 2)) error(check, 'shots.json version < 2', 'tests/render/reference/shots.json');
+    const vistos = new Set();
+    for (const cena of shotsDoc.scenes ?? []) {
+      const prefixo = `${cena.scene}@${cena.sceneVersion}/`;
+      if (!existsSync(abs('tests/render/reference/' + cena.file))) {
+        error(check, `shots.json aponta cena ausente: ${cena.file}`, 'tests/render/reference/shots.json');
+      }
+      for (const shot of cena.shots ?? []) {
+        if (shot.caseId !== `${prefixo}${shot.id}`) error(check, `caseId ${shot.caseId} != ${prefixo}${shot.id}`, 'tests/render/reference/shots.json');
+        if (vistos.has(shot.caseId)) error(check, `caseId duplicado: ${shot.caseId}`, 'tests/render/reference/shots.json');
+        vistos.add(shot.caseId);
+        if (!PRESETS.includes(shot.preset)) error(check, `preset inválido em ${shot.caseId}: ${shot.preset}`, 'tests/render/reference/shots.json');
+        const r = shot.resolution ?? {};
+        if (!(r.width >= 320 && r.height >= 320)) error(check, `resolução inválida em ${shot.caseId}`, 'tests/render/reference/shots.json');
+        if (!Number.isInteger(shot.seed)) error(check, `seed ausente em ${shot.caseId}`, 'tests/render/reference/shots.json');
+      }
+    }
+    if (vistos.size === 0) error(check, 'shots.json sem shots', 'tests/render/reference/shots.json');
   }
 
   // 6.3 case.schema.json e request.schema.json têm `required` e `$defs` coerentes.
