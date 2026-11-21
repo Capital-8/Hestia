@@ -165,3 +165,4 @@ a fechar/reabrir; exportar e comparar.
 |---|---|---|
 | 2026-11-21 | E0 | Gate F0 ratificado; F1 autorizada |
 | 2026-11-21 | E1 | F1.1 concluída (workspace, fronteiras, fmt/clippy); F1.2/F1.3 em execução |
+| 2026-11-21 | E1/E3 | F1.16 concluída antecipadamente (`Project.render`, migração, IFC; 2030 testes verdes); revisão independente iniciada |
