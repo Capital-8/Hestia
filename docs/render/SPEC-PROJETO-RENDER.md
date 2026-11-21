@@ -65,6 +65,10 @@ registrada em §2.4 como conflito a resolver — nenhuma terceira forma é inven
 - **`Project.view3d`** (`graphics.ts` l. 120–138) é a vista 3D do editor (estilo, sol azimute/elevação, sombras de
   viewport). **Não é** a atmosfera do renderizador; reutilizá-lo criaria uma segunda fonte de verdade para sol e sombra.
 - **`Project.thumbnail`** é o card da tela inicial (FLUXO §5.1) e **não** é still do render.
+- **`Material`** (`types.ts` l. 66–91) é o material do projeto: `id`, `name`, `color`, `hatch`, `gloss`, `opacity`,
+  `cost`, `unit` e blocos opcionais (`identidade`, `graficos`, `aparencia`, `fisico`, `termico`, `category`). Os
+  overrides do render são uma camada **por cima** dele (`CONTRATO §3.10`) e não alteram esse registro; o export/import
+  de materiais continua levando só o material do projeto.
 
 ### 1.2 Onde os settings de render estão hoje
 
@@ -146,6 +150,11 @@ Regras de composição:
    (`layers` não vazio = `unsupported_feature`, `SCHEMAS §2.3`).
 5. **`materialOverrides` não entra em `settings`** (`SCHEMAS §1.2` l. 203) e não altera `Project.materials`
    (`CONTRATO §3.10` l. 457–460).
+
+> **Nota sobre o `version` do bloco.** `SCHEMAS §1.2` não lista `settings.version` no mapeamento; o `version: 1` de
+> `ProjectRender` é metadado **do bloco** (não um campo de settings) e existe para o bloco poder viajar sozinho no
+> `RenderJSON` do IFC e evoluir sem depender do `schemaVersion` do arquivo. Se o gate rejeitar, o fallback é não ter
+> `version` próprio e usar só `schemaVersion`; não é uma terceira forma de settings. Ratificação em `D-R-BLOCO`.
 
 ### 2.2 Projeto × sessão
 
@@ -267,8 +276,9 @@ Regras:
 ### 3.3 Opcionalidade dentro do bloco
 
 - **Quando presente, o bloco é completo na escrita.** `atmosphere`, `quality` (subconjunto), `shadows`, `ground`,
-  `output` e `materialOverrides` são gravados inteiros, com todos os campos exigidos pelo schema. Isso evita um
-  “objeto meio preenchido” que dependeria da versão do programa para ser lido.
+  `output` e `materialOverrides` são gravados inteiros, com todos os campos exigidos pelo shape do projeto — em
+  `output`, `dir`/`basename` são opcionais e os demais obrigatórios. Isso evita um “objeto meio preenchido” que
+  dependeria da versão do programa para ser lido.
 - **Na leitura, subconjunto é aceito.** Um `render` com só `atmosphere` é válido e completa o resto com defaults;
   é o caso de arquivo editado à mão ou de versão futura que removeu um bloco.
 - **`null` não é valor de bloco.** `render: null`, `atmosphere: null` etc. são inválidos (não “desligado”); a
