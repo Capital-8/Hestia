@@ -4,7 +4,7 @@
 - **Branch declarada:** `feat/render-enscape-like` (lida só de `.git/HEAD`; **não há `git` no `PATH`** deste
   ambiente — `git: comando não encontrado` —, então não foi possível provar a branch por comando, diffar contra a
   base nem garantir “specs intocadas” por `git status`).
-- **Data do parecer:** 2026-11-21 (fechamento 12:13; hashes do §1.1 em 12:10).
+- **Data do parecer:** 2026-11-21 (fechamento 12:14; hashes do §1.1 em 12:13).
 - **Dois snapshots, porque o workspace se moveu durante a revisão:**
   1. **12:00–12:02 — F1.4/F1.6 “core”.** `delta/scene/validate` congelados desde 11:59; `scene_channel`, `state` e
      `buffer` congelados; `auth/host/lifecycle/log/main` congelados; gates **verdes**.
@@ -26,7 +26,7 @@
 
 ### 1.1 Snapshot e hashes
 
-| Arquivo | mtime no fechamento (12:10) | md5 |
+| Arquivo | mtime no fechamento (12:13) | md5 |
 |---|---|---|
 | `render-core/src/delta.rs` (core F1.4) | 11:57:47 | `d45be912…b347` |
 | `render-core/src/scene.rs` | 11:57:47 | `77d753b0…22c8` |
@@ -35,15 +35,15 @@
 | `render-service/src/scene_channel.rs` | 11:36:58 | `ac18917a…e697` |
 | `render-service/src/state.rs` | 11:45:51 | `2fc03fdc…2448` |
 | `render-service/src/host.rs` (integração) | 12:04:40 | `ea278c8f…8f63` |
-| `render-service/src/session.rs` (integração) | 12:07:55 | `a323766b…19fa` |
-| `render-service/src/dispatch.rs` (novo, integração) | 12:07:36 | `60019bb9…eea` |
-| `render-service/tests/sidecar.rs` | 12:07:08 | `81e6e931…9e21` |
+| `render-service/src/session.rs` (integração) | 12:13:31 | `df4c5914…bb06` |
+| `render-service/src/dispatch.rs` (novo, integração) | 12:13:17 | `2e766cd7…3ebc8` |
+| `render-service/tests/sidecar.rs` | 12:13:18 | `c867c7bc…06e1a` |
 
 > **Concorrência:** a F1.4 editou `render-core` até 11:59; a integração F1.7 editou `dispatch.rs`, `session.rs`,
 > `host.rs` e `sidecar.rs` até 12:07:55, **depois** do início desta leitura. Tudo abaixo foi reconferido no estado de
-> 12:10 (os hashes acima são desse instante; `session.rs` e `sidecar.rs` voltaram a mudar às 12:11–12:12 com testes
-> de F1.7, fora deste snapshot). Se o autor continuar editando, o parecer precisa ser reexecutado; ele não vale para
-> um workspace posterior sem nova verificação.
+> 12:14 (os hashes acima são do instante 12:13; o autor adicionou testes de F1.7 às 12:11–12:13, já incluídos). Se o
+> autor continuar editando, o parecer precisa ser reexecutado; ele não vale para um workspace posterior sem nova
+> verificação.
 
 ### 1.2 Comandos
 
@@ -92,7 +92,7 @@ portanto, não cobre a parte mais arriscada do card.
   `seq/blobId/chunkCount` iguais ao manifesto (`blob.rs:332-352`); a soma parcial nunca passa de `byteLength`
   (`:357-360`); ao fechar, o tamanho tem de bater e o BLAKE3 do resultado tem de casar (`:367-379`). O `ack` é um
   campo de `SceneResponse`, preenchido por `finish` **depois** de `apply_snapshot/apply_delta`
-  (`scene_channel.rs:286-321`), e o `session` só o envia em `emit_scene_response` (`session.rs:662-669`). Teste
+  (`scene_channel.rs:286-321`), e o `session` só o envia em `emit_scene_response` (`session.rs:667-676`). Teste
   `snapshot_com_blob_so_da_ack_depois_do_hash` (`tests/snapshot_blob.rs:16-46`).
 - **Cena comutada atomicamente — prova.** `apply_snapshot` (`state.rs:227-241`) chama `prepare_snapshot`
   (`:310-325`), que decodifica blobs, confere `HSM1`+hash de malha (`validate.rs:1033-1039`), materializa arrays e
@@ -116,8 +116,8 @@ portanto, não cobre a parte mais arriscada do card.
   estoura, `buffered_deltas()==0` e o resync sai **depois** do job.
 - **Timeout de 120 s.** `params.rs:17-18` = `120_000`; `scene_channel.rs:260-274` descarta o parcial e devolve
   `blob_timeout` não fatal; `tests/resync.rs:14-38` prova 120 999 ms sem ação e 121 000 ms com `BlobTimeout`.
-  Agora o `dispatch` realmente chama `poll_timeout` a cada tique (`dispatch.rs:658-671`), e o `session` usa esse
-  `Tick` (`session.rs:194-222`).
+  Agora o `dispatch` realmente chama `poll_timeout` a cada tique (`dispatch.rs:671-684`), e o `session` usa esse
+  `Tick` (`session.rs:198-226`).
 - **Motivos de resync.** Os seis valores de `PROTOCOLO §3.3` existem com `snake_case`
   (`render-protocol/src/scene.rs:36-46`); `resync_message` numera com `seq` e `id` (`scene_channel.rs:355-364`);
   `tests/resync.rs:79-116` cobre os seis.
@@ -125,10 +125,10 @@ portanto, não cobre a parte mais arriscada do card.
 ### 2.2 A integração que chegou às 12:05 (e que a versão de 12:00 não tinha)
 
 No snapshot 1 o binário **não** usava o canal (defeitos D1/D2 desta revisão, reproduzidos abaixo); na versão de
-12:07 ele usa: `session.rs:115` cria `SceneChannel` por conexão; `:175-180` manda binário para `on_binary`;
-`:333-336` manda `scene.snapshot/delta` para `on_scene` e **não** dá o ack genérico; `on_scene` (`:593-618`) usa
-`channel.on_json`; `emit_scene_response` (`:662-689`) só emite `ack` quando o canal manda; `dispatch.tick`
-(`dispatch.rs:658-671`) chama `poll_timeout`; `channel.discard_pending()` no fechamento (`session.rs:182-188`).
+12:07 ele usa: `session.rs:114` cria `SceneChannel` por conexão; `:179-186` manda binário para `on_binary`;
+`:335-339` manda `scene.snapshot/delta` para `on_scene` e **não** dá o ack genérico; `on_scene` (`:598-625`) usa
+`channel.on_json`; `emit_scene_response` (`:667-698`) só emite `ack` quando o canal manda; `dispatch.tick`
+(`dispatch.rs:671-684`) chama `poll_timeout`; `channel.discard_pending()` no fechamento (`session.rs:184-192`).
 Isso corrige, em código, o `ack` antes do hash e a ausência de `baseRevision` — mas **sem teste e2e de blob** e
 com os gates vermelhos (§1.2), então não é “aprovado” por presença de código.
 
@@ -139,12 +139,9 @@ com os gates vermelhos (§1.2), então não é “aprovado” por presença de c
   sobrescrevia `revision`; binário era ignorado (`bad_binary`). O teste de processo aceitava um snapshot **sem**
   `contract`, `sceneHash`, `camera`, `units` e `axes`. Não vale mais para o código atual; fica registrado porque
   foi o defeito que motivou a reescrita e porque a mesma classe pode voltar se o `session` for refeito.
-- **Residual R1 — `scene.resync` sem `id`.** `resync_json` (`session.rs:695-697`) emite `{t,reason}` e o
+- **Residual R1 — `scene.resync` sem `id`.** `resync_json` (`session.rs:703-705`) emite `{t,reason}` e o
   `send_numbered` põe `seq`, mas **não** o `id` de `PROTOCOLO §3.3` (“`id` permite cancelar um resync pendente”).
   `resync_message` já faz certo; o `session` não o usa. **Médio.**
-- **Residual R2 — `ack` depois de `error` fatal.** `on_scene` (`session.rs:605-616`) envia o `error` e, se houver
-  `seq`, um `ack` **antes** de fechar por `fatal`. Ack de mensagem recusada não deveria sair, sobretudo fatal.
-  **Baixo.**
 
 ## 3. F1.4 — achados
 
@@ -221,12 +218,12 @@ decode+validação de 1 M triângulos em processo; `T-V1-047` fala do **sync** d
 rotular o número como “in-process” no relatório e deixar o número de fio para o bench do F1.7 (ou teste de
 integração com WS). O valor está folgado o suficiente para não ser o problema agora.
 
-**M5. `scene.resync` sai sem `id`.** `session.rs:695-697` (ver R1 em §2.3). **Correção:** usar
+**M5. `scene.resync` sai sem `id`.** `session.rs:703-705` (ver R1 em §2.3). **Correção:** usar
 `resync_message(reason, seq, format!("rs_{n}"))` e um contador no `Dispatch`; teste de forma no fio.
 
 **M6. Nenhum teste ponta a ponta exercita blobs pelo WebSocket.** `snapshot_blob.rs`, `delta_order.rs` e
 `resync.rs` são em processo; `sidecar.rs` agora manda um snapshot **válido** (bom), mas sem `blobs` e sem
-`Message::Binary` (`tests/sidecar.rs:203` ainda faz `panic!("binário inesperado")`). Não há asserção de `ack`
+`Message::Binary` (`tests/sidecar.rs:198-208` ainda faz `panic!("binário inesperado")`). Não há asserção de `ack`
 adiado no fio, `resync` por hash errado, descarte de parcial na queda, nem ≥2 chunks reais. **Correção:** teste de
 integração WS com manifesto + 2 chunks (>16 MiB), hash errado no último, chunk fora de ordem e queda no meio;
 asserções de `ack`/`resync`/estado. (É a lacuna que deixou D1/D2 passarem por `cargo test`.)
@@ -248,7 +245,6 @@ asserções de `ack`/`resync`/estado. (É a lacuna que deixou D1/D2 passarem por
 - **L6. Stub morto de cena em `host.rs`.** `HostState::record_snapshot/record_delta` (`host.rs:233-248`) não são
   mais chamados pelo `session`, mas continuam públicos e testados (`host.rs:489-500`), com o log “aplicado” sem
   validação. Remover para não reabrir a porta que gerou D1.
-- **L7. `ack` após `error` fatal** (R2 em §2.3): `session.rs:605-616`.
 
 ## 4. F1.6 — o que está correto
 
@@ -256,33 +252,33 @@ asserções de `ack`/`resync`/estado. (É a lacuna que deixou D1/D2 passarem por
   `bind_addr`; não existe flag de host. `security.rs:117-124` cobre `0.0.0.0`/LAN como não-loopback. `--port 0` é
   o padrão (`lifecycle.rs:48-49`), e a porta real vai no `ready`.
 - **`Origin`/`Host` antes do `hello`.** A checagem roda no callback do handshake (`host.rs:337-370`) e devolve
-  `403` sem abrir o WebSocket; `tests/sidecar.rs:332-354` manda um GET cru com `Origin: https://evil.example` e
+  `403` sem abrir o WebSocket; `tests/sidecar.rs:343-365` manda um GET cru com `Origin: https://evil.example` e
   assere `403` **e** ausência de `hello` na resposta. `Policy::check` (`security.rs:82-106`) exige `Host` exatamente
   `127.0.0.1:<porta>`/`localhost:<porta>`/`[::1]:<porta>` e `Origin` por igualdade na allowlist; sem `Origin` só
   entra com `--allow-no-origin`.
 - **HMAC, nonces e lockout.** `auth.rs:51-70` calcula HMAC-SHA256 sobre `"hestia-host|nonce_plugin|nonce_host"` e
   verifica em tempo constante (`verify_slice`); `auth.rs:242-249` pina o vetor RFC 4231. `Lockout`
   (`auth.rs:85-113`) bloqueia após 3 falhas por `LOCK_SECONDS` e zera no sucesso; `host.rs:317-322` recusa antes do
-  handshake enquanto bloqueado. `tests/sidecar.rs:356-381` prova 3 falhas → recusa → expiração → sucesso.
+  handshake enquanto bloqueado. `tests/sidecar.rs:367-392` prova 3 falhas → recusa → expiração → sucesso.
 - **Token.** `TOKEN_BYTES=32`/`TOKEN_HEX_CHARS=64` (`params.rs:23-28`), gerado no primeiro boot (`auth.rs:156-191`),
   cria com `mode(0o600)` (`:186-191`) e reaplica `0600` no boot seguinte. O valor não tem `Debug`
   (`auth.rs:122-126`, teste `:298-305`), não há flag de token (só `--token-file`), e o stdout recebe apenas
   `token_created` com o **caminho** (`main.rs:161-163`). `ready_handshake_snapshot_bye_sem_vazar_token`
-  (`tests/sidecar.rs:278`) assere 64 hex, `0600` e ausência do valor em stdout/stderr/log.
+  (`tests/sidecar.rs:289`) assere 64 hex, `0600` e ausência do valor em stdout/stderr/log.
 - **Flags e `ready`.** `lifecycle.rs:109-155` aceita
   `--port/--parent-pid/--log-file/--log-level/--headless/--bench/--scene-file/--max-frame-mb` além das do 1.1;
   `usage()` e os testes de `lifecycle.rs:304-314` provam que `--preview-shm` **não** existe (nome do shm vem de
   `HESTIA_PREVIEW_SHM`, `host.rs:31-34/59-110`). `ready` é uma linha JSON com `t`, `port`, `pid`, `version`,
-  `protocol`, `contract`, `preview`, `headless` (`main.rs:92-103`); `tests/sidecar.rs:278-286` confere porta > 0,
+  `protocol`, `contract`, `preview`, `headless` (`main.rs:92-103`); `tests/sidecar.rs:289-297` confere porta > 0,
   pid do filho e versão.
 - **Rotação de log.** `log.rs:247-273` mantém atual + `.1..4` com 10 MiB cada (`params.rs:33-36`); teste
   `log.rs:351-365` força rotação e verifica que `.3` não existe com `keep=3`. Falha de escrita não derruba o
   processo (`log.rs:236-244`).
 - **`--parent-pid` e `bye`.** `lifecycle.rs:198-228` sonda o pai a cada 500 ms e chama `shutdown`;
-  `session.rs:149-153` manda `bye` e sai. `tests/sidecar.rs:406-415` mata o pai e exige exit 0; o mesmo teste de
-  `ready_handshake` (`:278`) prova que `bye` encerra com código 0 e sem órfão (o `Drop` do teste só mata se ainda estiver vivo).
+  `session.rs:153-157` manda `bye` e sai. `tests/sidecar.rs:417-426` mata o pai e exige exit 0; o mesmo teste de
+  `ready_handshake` (`:289`) prova que `bye` encerra com código 0 e sem órfão (o `Drop` do teste só mata se ainda estiver vivo).
 - **`hello` com `render.limits` e blocos.** `host.rs:154-198` publica `limits` do backend, `texture` RGBA8 e
-  `shm.preview` quando o env é válido; `web` fica `None` (F1.17). `tests/sidecar.rs:224-236` e `:383-404` conferem
+  `shm.preview` quando o env é válido; `web` fica `None` (F1.17). `tests/sidecar.rs:225-237` e `:394-415` conferem
   `limits.maxEntities`, `preview`/`shm` (3 slots, stride 256, HSPV v1, unlink) e ausência de `web`.
 
 ## 5. F1.6 — achados
@@ -305,18 +301,18 @@ e nunca é usado no carregamento. Um arquivo editado à mão (ou criado por vers
 aviso. **Correção:** exigir exatamente `TOKEN_HEX_CHARS` (ou `token_valido`) e mensagem que mande apagar o arquivo.
 
 **M2-F16. `ping` pré-auth mantém a única conexão viva para sempre; `bye` pré-auth mata o processo.**
-`session.rs:259-273` permite `ack|ping|pong|bye|error` antes da prova; `:148-215` renova `last_seen`/heartbeat a
+`session.rs:262-277` permite `ack|ping|pong|bye|error` antes da prova; `:148-215` renova `last_seen`/heartbeat a
 cada quadro e não há prazo de autenticação (o heartbeat só fecha por silêncio). Qualquer cliente que passe `Origin`
 (inclusive uma página do dev server/Tauri) ocupa o slot único indefinidamente sem token, e o app legítimo não
-reconecta; `bye` antes do `auth` retorna `End::Quit` (`session.rs:470-473`). **Correção:** deadline de pré-auth
+reconecta; `bye` antes do `auth` retorna `End::Quit` (`session.rs:475-478`). **Correção:** deadline de pré-auth
 (5 s, como o handshake), não estender a janela com `ping` antes de `authed`, e tratar `bye` pré-auth como
 fechamento de conexão, não do processo; teste de conexão muda + tentativa legítima.
 
 **M3-F16. Capacidades concedidas não são conferidas.** O `dispatch` aceita `render.settings.set`,
 `camera.update` etc. sem olhar `welcome.granted`; `Message::check_capability` existe (`envelope.rs:317-319`) e não
-é chamado; o `session` guarda `session_id` mas não a lista (`:370-386`). `PROTOCOLO §2.3/§8` (“cada mensagem
+é chamado; o `session` guarda `session_id` mas não a lista (`:375-390`). `PROTOCOLO §2.3/§8` (“cada mensagem
 confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforcement no lado Rust. Só
-`render.still.request` passa por `validate_against_hello` (`session.rs:438`); settings com `layers`/`denoise` não.
+`render.still.request` passa por `validate_against_hello` (`session.rs:446`); settings com `layers`/`denoise` não.
 **Correção:** guardar `granted` no `Peer` e checar antes do dispatch; teste de mensagem negada.
 
 ### BAIXO
@@ -345,12 +341,12 @@ confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforce
 
 | Atalho | Resultado | Onde |
 |---|---|---|
-| Teste sem asserção real | **Não** (mas falta e2e de blob) | Testes de módulo têm asserções reais; `sidecar.rs` agora valida snapshot completo (`:278`); nenhum blob por WS (M6) |
+| Teste sem asserção real | **Não** (mas falta e2e de blob) | Testes de módulo têm asserções reais; `sidecar.rs` agora valida snapshot completo (`:289`); nenhum blob por WS (M6) |
 | Token em log/stdout/argv/protocolo | **Não** | Busca em `log.rs`/`main.rs`/`session.rs`: só o **caminho** em `token_created`; `AuthMode` redige; sem flag de token; teste `sidecar.rs:278` |
 | Permissão não reaplicada | **Sim** | `auth.rs:169-171` engole falha do `chmod` (A1-F16) |
 | Origem aceita por engano | **Não** | `security.rs:82-106` compara por igualdade; `null`/desconhecida = `403` antes do `hello` (`sidecar.rs:332-354`) |
-| Ack antes do hash | **Não no snapshot final** | Corrigido às 12:05 (`session.rs:662-669`); existia em 12:02 (D1, §2.3) e continua **sem teste e2e** |
-| Delta aplicado parcialmente | **Não** | `delta.rs:49-72` planeja tudo antes; `channel.on_json` checa `baseRevision`; o defeito antigo (`host.rs:243-248`) saiu do caminho (`session.rs:333-336`) |
+| Ack antes do hash | **Não no snapshot final** | Corrigido às 12:05 (`session.rs:667-676`); existia em 12:02 (D1, §2.3) e continua **sem teste e2e** |
+| Delta aplicado parcialmente | **Não** | `delta.rs:49-72` planeja tudo antes; `channel.on_json` checa `baseRevision`; o defeito antigo (`host.rs:243-248`) saiu do caminho (`session.rs:335-339`) |
 | Buffer sem limite | **Não** | `buffer.rs:47-56` com 8/64 MiB; teste `delta_order.rs:157-198`; mas B1 descarta o buffer no snapshot adiado |
 | `unwrap` em entrada externa | **Não** | `blob.rs` indexa só após `len ≥ 32`; `expect` em `auth.rs:35/52` é RNG/HMAC (HMAC é infalível); `unreachable!` em `validate.rs:539` é guardado pelo `if let` anterior |
 
@@ -374,7 +370,7 @@ erro. Baixo, vale `?`/erro de sessão.
 
 | Card | Bloqueante | Alto | Médio | Baixo | Veredito |
 |---|---:|---:|---:|---:|---|
-| **F1.4** | 1 (B1) | 3 (A1–A3) | 6 (M1–M6) | 7 (L1–L7) | **REPROVADO** |
+| **F1.4** | 1 (B1) | 3 (A1–A3) | 6 (M1–M6) | 6 (L1–L6) | **REPROVADO** |
 | **F1.6** | 0 | 1 (A1-F16) | 3 (M1–M3) | 6 (L6–L11) | **COM RESSALVAS** |
 
 **Conjunto: REPROVADO.** A F1.4 tem um canal de cena tecnicamente sólido — manifesto antes de alocar, HSR1 antes

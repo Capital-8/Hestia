@@ -3,7 +3,7 @@
   "dryRun": true,
   "measured": false,
   "note": "Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b.",
-  "generatedAt": "2026-11-21T15:14:30.457Z",
+  "generatedAt": "2026-11-21T15:14:56.224Z",
   "harness": {
     "file": "tests/render/benchmark/harness.mjs",
     "mode": "dry-run",
@@ -114,6 +114,19 @@
       },
       "validation": {
         "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "scene": "_tmp-bad",
+      "sceneVersion": null,
+      "file": "scenes/_tmp-bad.json",
+      "triangleCount": null,
+      "entityCount": null,
+      "meshCount": null,
+      "cameraBounds": null,
+      "validation": {
+        "errors": 1,
         "warnings": 0
       }
     }
@@ -345,7 +358,9 @@
     "evaluation": "PENDENTE (dry-run): em F1.18b compara mediana ≥ fpsGate e p95 ≤ frameMsP95Worst lidos de budgets.json (fpsGate=30, frameMsP95Worst=33.3)"
   },
   "validation": {
-    "errors": [],
+    "errors": [
+      "[_tmp-bad.json] snapshot.contract != render-scene/1.2"
+    ],
     "warnings": []
   },
   "pendencias": [
