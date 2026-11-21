@@ -130,8 +130,8 @@ essas linhas são `parcial`, não `sim` (**F26-L9**).
 
 | Feature | Modelo | Migração | UI | Snapshot | Renderer | Teste | Flag | Fase | Dono | Estado |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Material — alpha blend | `parcial (opacity; sem alphaMode)` | `— (opacity já existe)` | `parcial (slider opacity; sem alphaMode)` | `parcial (CONTRATO sim; TS sem alphaMode)` | `não` | `não` | `material.alpha` | v1 | RENDER/UI | renderer-only |
-| Material — metalness | `parcial (aparencia.metal)` | `— (campo opcional já existe)` | `não (D-METALNESS-UI v2)` | `parcial (CONTRATO sim; TS sem)` | `não` | `não` | `material.metalness` | v1 (UI v2) | RENDER/UI | renderer-only |
+| Material — alpha blend | `sim (opacity)` | `— (opacity já existe)` | `sim (slider opacity)` | `parcial (CONTRATO sim; TS sem alphaMode)` | `não` | `não` | `material.alpha` | v1 | RENDER/UI | renderer-only |
+| Material — metalness | `sim (aparencia.metal)` | `— (campo opcional já existe)` | `não (D-METALNESS-UI v2)` | `parcial (CONTRATO sim; TS sem)` | `não` | `não` | `material.metalness` | v1 (UI v2) | RENDER/UI | renderer-only |
 | Material — normalScale | `não` | `não` | `não (D-DOUBLE-SIDED-UI v2)` | `parcial (CONTRATO sim; TS sem)` | `não` | `não` | `material.normalScale` | v1 (UI v2) | RENDER/UI | renderer-only |
 | Emissivo — cor + intensidade | `não` | `não` | `não` | `não (v2 em §3.4)` | `não` | `não` | `material.emissive` | v2 (como luz: F6) | RENDER/UI | renderer-only |
 | IOR (vidro/água) | `não` | `não` | `não` | `não` | `não` | `não` | `material.ior` | v2 | RENDER | renderer-only |
@@ -275,6 +275,10 @@ construído atrás de flag; a UI sem renderer é promessa quebrada. Por isso a f
 | **v2** | `material.emissive`, `material.ior`, `material.transmission`, `material.specular`, `material.height`, `material.alphaCutoff`, `material.shadingModel` (vidro), `light.area`, `light.ies`, `light.hemi`, `water`, `terrain.layers`, `vegetation`, `camera.ortho`, `camera.twoPoint` | refração/caustics, clearcoat/subsurface, FSR/DLSS, emissivo como luz | Cada uma exige contrato + modelo + migração + UI + caso de benchmark. Agrupar materiais (emissivo/specular/ior/shadingModel) amortiza uma única mudança de `MaterialGpu`; vidro/água/vegetação compartilham o passe transparente e o alpha test. LTC e IES são caros, mas não são RT. | Gate v2 + caso por feature; still determinístico preservado |
 | **F5** | `camera.stereo` | estéreo na prévia e no still | Estéreo é variante de **captura** (panorama/vídeo), não de cena. `SPEC-CAMERA §7.4` exige que não vaze para o still; o job declara o modo. | Costura/progresso do panorama/vídeo; still sem estéreo por default |
 | **F6** | `water.refraction`, `water.caustics`, `material.shadingModel` (clearcoat/subsurface), `material.emissive` como luz (ReSTIR/MIS), `quality.upscale` (FSR/DLSS/XeSS) | — | Dependem de RT/BVH, leitura de cor/profundidade da cena ou histórico temporal. Só depois de F4/F5 estáveis, com orçamento medido; são qualidade opcional. | Benchmark F6; orçamento e determinismo do still |
+
+> **Fase com parêntese.** `v1 (UI v2)` significa: o renderer entra na v1, mas a linha só fica `completo` quando a
+> UI fechar na v2. O mesmo vale para `v2/F5`, `v1 (still) / v2 (UI)` e `v1 (escala) / F6 (upscalers)`. A fase
+> externa é a do renderer; a do parêntese é a do `completo`.
 
 > **Conflito a resolver antes da v1.5 (F26-L13).** `CONTRATO-CENA §8` diz que luzes artificiais são **v2**;
 > `SPEC-ILUMINACAO §7.2` propõe uma **v1.5** com point/spot analíticos. As duas leituras são compatíveis se a
@@ -453,7 +457,9 @@ Por isso a tabela da §2 é a **única** tabela `Feature × Flag` do documento e
 
 ### 8.2 Invariantes para editar
 
-1. **Cabeçalho:** `Feature` e `Flag` presentes, com esses nomes.
+1. **Cabeçalho:** `Feature` e `Flag` presentes, com esses nomes. A **tabela de colunas da §1.2** não pode ter a
+   palavra "feature" na mesma linha em que aparece `**Flag**`: o script aceita qualquer linha, não só o
+   cabeçalho, e passaria a ler a legenda em vez da matriz.
 2. **Contiguidade:** nenhuma linha em branco, comentário ou `---` no meio da tabela.
 3. **Estado:** o token é `renderer-only` (com hífen) ou `completo`; não inventar `renderer only`, `renderer_only`
    ou `parcial`.

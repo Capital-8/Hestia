@@ -272,8 +272,8 @@ de F1 (`D-WEB-BUDGETS`, `D-TEXTURA-WEB`, `D-SHM-IPC`) e por **ratificação** em
 
 ### 5.1 O que aprovar (técnico, condicionado)
 
-Aprovar como **base técnica** — não como “pacote fechado” — desde que N01/N03/N05/N07 sejam corrigidos antes da
-assinatura:
+Aprovar como **base técnica** — não como “pacote fechado” — desde que as correções 1–9 da §6 estejam aplicadas
+(N01/N03/N05/N06/N07/N09/N11) antes da assinatura:
 
 - [x] F0.1 inventário, F0.2 cena/captura, F0.3 atmosfera v1 (histórica), F0.9 codec, F0.10/F0.11 atmosfera V2 +
       complemento.
@@ -312,9 +312,8 @@ assinatura:
 
 | Frente | Bloqueio | Documento que fecha |
 |---|---|---|
-| Still job + encode PNG/EXR | C03/C04/C10 + N03/N05 | `BENCHMARK §3.1`, `FLUXO §6.1`, `UI §7.9` |
-| Painel de settings | C05/C22 + N06/N07 | `UI §7.11`, `PROTOCOLO §3.5`, `SCHEMAS §1.2` |
-| Atmosfera WGSL | C01/C13 (propagação) | `FLUXO`/`UI`/`BENCHMARK` + BENCHMARK §5.1 |
+| **Aceite** de still/benchmark (rodar o caso de referência) | C04 + N03/N05 | `BENCHMARK §3.1/§2.4` |
+| Painel de settings (UI final) | C05/C22 + N06/N07 | `UI §7.11`, `PROTOCOLO §3.5`, `SCHEMAS §1.2` |
 | Web still + OPFS | `D-WEB-BUDGETS`, `D-TEXTURA-WEB` | `DECISOES-F0 §3` (critério) |
 | Benchmark de paridade F2/F3 | C07 | `BENCHMARK §4.3/§9` |
 | Vegetação/água | C17 (ratificação) | `DECISOES-F0 §5` |
@@ -326,11 +325,12 @@ assinatura:
 
 Todas são documentais; nenhuma exige nova análise do Enscape. Referências de linha do snapshot atual.
 
-1. **`BENCHMARK §3.1` (l. 201–206) + §2.4 (l. 159–178): request e `case.json` válidos.**
+1. **`BENCHMARK §3.1` (l. 194–206) + §2.4 (l. 159–178): request, cena e `case.json` válidos.**
    Substituir o passo 2 pelo request de `SCHEMAS §6` (pins `sceneRevision/cameraRev/settingsRev`, `settings` inline,
    `output{dir,basename,width,height,formats[]}`, `deterministic/seed/deadlineMs`); remover `scenePath`,
-   `atmosphere`, `quality`, `output.path`, `caseId`. Acrescentar `preset`, `seed`, `frameIndex`, `gitRev` ao exemplo
-   de `case.json`. Fecha C04, C18 (parcial), N03, N05.
+   `atmosphere`, `quality`, `output.path`, `caseId`; trocar `ref-praca.hip` por `REF-praca-v1.json` (l. 194).
+   Acrescentar `preset`, `seed`, `frameIndex`, `gitRev` ao exemplo de `case.json`.
+   Fecha C04, C18 e N03/N05.
 
 2. **`BENCHMARK §4.3` (l. 259–274) e §9 (l. 492–501): separar portão local × paridade.**
    Renomear a coluna para “SSIM vs Enscape **[P]** (Windows, pós-F4)”, manter “SSIM regressão vs golden **[O]**” e
@@ -346,9 +346,10 @@ Todas são documentais; nenhuma exige nova análise do Enscape. Referências de 
    (não “Ultra” fixo); still mostra “exposição fixada para captura” quando `deterministic:true` e registra o EV.
    Fecha C05 (parcial) e C10.
 
-5. **`BENCHMARK §5.1` (l. 292–309), `§5.4` (l. 339–350), `§4.1` (l. 240) e `§7` (l. 442/449): números e métrica.**
+5. **`BENCHMARK §5.1` (l. 292–309), `§5.4` (l. 339–350), `§4.1` (l. 240) e `§7` (l. 442/449) + `SPEC-GI §6.1` (l. 622): números e métrica.**
    Orçamento por preset (`draft/medium/high/ultra` ≤ 3/5/6/6 ms; `capture` ≤ 7 ms), “CSM **4** cascatas”, still 4K
-   com preset **`capture`** (não `ultra`), M2 = RGB→linear→XYZ D65→Lab→ΔE2000. Fecha C06 (resíduo), C13, C25 e N12.
+   com preset **`capture`** (não `ultra`), M2 = RGB→linear→XYZ D65→Lab→ΔE2000; na tabela da `SPEC-GI §6.1`, trocar
+   “FXAA opcional” por “sem AA na v1 (FXAA é v2)”. Fecha C06, C13, C25 e N12.
 
 6. **`TRACEABILITY §1` (l. 14–41), `CHECKLIST §1` (l. 15–32) e `DECISOES-F0 §2`: atestação verdadeira.**
    Reclassificar como PARCIAL os 12 itens de N01, apontar a linha/seção que **realmente** fecha cada um e remover o
