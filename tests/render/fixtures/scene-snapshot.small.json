@@ -10,7 +10,7 @@
     "revision": 1,
     "units": { "length": "m", "angle": "rad" },
     "axes": { "up": "z", "handedness": "right", "east": "x", "north": "y" },
-    "sceneHash": { "algo": "sha256", "value": "0000000000000000000000000000000000000000000000000000000000000000" },
+    "sceneHash": { "algo": "sha256", "value": "b9d827d55496009cac97f967da4779182372e7e164cf052d5599a8184f9f83d4" },
     "entities": [
       {
         "id": "e_triangulo",
