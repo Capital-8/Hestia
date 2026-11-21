@@ -273,7 +273,7 @@ Fluxo: o usuário digita um pedido; o suplemento envia o contexto mínimo (por `
 | `apps/web/src/ui/ribbon` | `tabsSoon.ts`, `actions.ts`, `model.ts`, `commandSearch.ts` | `commands`, `ribbon` |
 | `apps/web/src/ui` e `editor/state.ts`, `App.tsx` | diálogos e painéis de plugin, `DialogKind` | `dialogs`, `panels`, `schedules`, `checks` |
 | `desktop/src-tauri/src` | `suplementos.rs` (pasta/arquivos), token no cofre; `biblioteca.rs` é o modelo | instalar, external |
-| `crates/hestia-renderer` | só segue `hello` 1.x/1.1; sem mudança de API | external |
+| `crates/hestia-renderer` | **removido na F1**; substituído por `crates/render` (`render-service`, protocolo 1.2) | — |
 
 ## 11. Divisão de trabalho em fases
 Regra anti-conflito: cada fase é **dona** dos arquivos listados e só **acrescenta** nos arquivos compartilhados abaixo, numa linha/bloco marcado `// SUPLEMENTOS:`; os compartilhados são `packages/plugin-api/src/index.ts` (só linhas `export *`), `packages/model/src/commands.ts` (só a união `Command`; dona: C), `apps/web/src/editor/state.ts` (só `DialogKind`; dona: B) e `apps/web/src/App.tsx` (só um `case`; dona: B). Ordem: B antes de C e D; C e D em paralelo depois de B; E, F, G, H em paralelo depois de C e D; I por último.

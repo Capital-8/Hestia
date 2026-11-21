@@ -39,6 +39,11 @@ Legenda: **[F0]** gate F0 · **[F1]** … · **[P]** paridade (Windows, pós-F4)
 
 ## 2. F1 — serviço, protocolo e view
 
+> **Estado em 2026-11-21:** os itens desta seção foram entregues na F1 (evidência por card em
+> `ROADMAP-V1.md` e `docs/render/reviews/`). Continuam **abertos**: F1.17 (worker web), F1.18b
+> (medição) e F1.19 (gate/CI). As caixas abaixo ficam como registro do plano original; não marcar
+> um item sem o teste/evidência correspondente.
+
 ### 2.1 Contratos antes do código
 
 - [ ] Fixtures de `docs/render/fixtures/` copiadas para `tests/render/contract/fixtures/`. — **Teste:** T-V1-006, T-V1-007 (validam a cópia); a cópia é pré-requisito, não teste.

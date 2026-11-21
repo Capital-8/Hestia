@@ -1,5 +1,10 @@
 # Validação com o processo Rust separado
 
+> **Histórico (2026-11-21):** `crates/hestia-renderer` foi **removido** na F1 e substituído por
+> `crates/render` (`render-service`), com os testes de integração em
+> `crates/render/render-service/tests/sidecar.rs` e `preview_render.rs`. Este documento fica como
+> registro da validação que abriu o caminho (protocolo 1.1 → 1.2).
+
 **Estado:** a troca de mensagens entre o Hestia e um processo Rust separado está validada por WebSocket real em loopback.
 **Isto NÃO é o renderizador completo:** o processo mantém o espelho da cena e prova o protocolo; **não desenha**. A geometria
 de um projeto real ainda não foi validada (ver "Próximo passo").

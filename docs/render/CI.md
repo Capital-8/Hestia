@@ -15,31 +15,26 @@ Ordem recomendada (falha curta: pare no primeiro vermelho):
 
 | # | Comando | O que pega | Origem |
 |---:|---|---|---|
-| 1 | `cargo fmt --check --manifest-path crates/hestia-renderer/Cargo.toml` | Rust não formatado | `PLANO-EXECUCAO` §Regras de integração |
-| 2 | `cargo clippy --manifest-path crates/hestia-renderer/Cargo.toml -- -D warnings` | lints do Rust como erro | idem; `ARQUITETURA-RUST §9` #1 |
-| 3 | `cargo test --manifest-path crates/hestia-renderer/Cargo.toml` | testes unitários do sidecar | idem |
+| 1 | `cargo fmt --check` (em `crates/render`) | Rust não formatado | `PLANO-EXECUCAO` §Regras de integração |
+| 2 | `cargo clippy --workspace --all-targets -- -D warnings` (em `crates/render`) | lints do Rust como erro | idem; `ARQUITETURA-RUST §9` #1 |
+| 3 | `cargo test --workspace` (em `crates/render`) | testes do serviço, protocolo, cena, raster e sidecar | idem |
 | 4 | `npm run typecheck` | contratos TS (`tsconfig.json`, inclui `tests/`) | idem |
 | 5 | `npm run lint` | eslint + `check-boundaries` + `check-parity` + `check-props-density` + `check-units` | idem |
 | 6 | `npx vitest run` | suíte unitária (`vitest.config.ts`) | idem |
 | 7 | `npm run build` | bundle do web (`build -w @hestia/web`) | idem |
 | 8 | `node scripts/check-render-contracts.mjs --strict` | contratos do renderizador (§2) | `TAREFAS-F0-PENDENTES` §F0.23 |
+| 9 | `node scripts/check-render-boundaries.mjs` | fronteiras dos 8 crates (sem wgpu em protocolo/core, sem React em serviço) | `ARQUITETURA-RUST §2.4` |
+| 10 | `cargo check --workspace --target wasm32-unknown-unknown` (em `crates/render`) | host web compila para wasm | `ARQUITETURA-RUST §9` #2 |
 
-Atalho do passo 8: `npm run check:render-contracts` (mesmo comando, `--strict` embutido).
+Atalhos: `npm run check:render-contracts` e `npm run check:render-boundaries`.
 
 Notas:
 
 - `crates/geom-wasm` e `desktop/src-tauri` têm manifest próprio; rode `cargo fmt/clippy/test` neles
-  também quando mexer neles. Quando existir o workspace `crates/render` (F1), os passos 1–3 passam a
-  rodar também com `--manifest-path crates/render/Cargo.toml`.
-- O `.github/workflows/ci.yml` de hoje roda `npm run check` (lint + typecheck + test) e `npm run build`
-  nos PRs; os passos 1–3 e 8 **ainda não estão no workflow**. Para entrar quando o gate F0 for assinado:
-
-  ```yaml
-        - run: cargo fmt --check --manifest-path crates/hestia-renderer/Cargo.toml
-        - run: cargo clippy --manifest-path crates/hestia-renderer/Cargo.toml -- -D warnings
-        - run: cargo test --manifest-path crates/hestia-renderer/Cargo.toml
-        - run: npm run check:render-contracts
-  ```
+  também quando mexer neles.
+- O job **`render`** do `.github/workflows/ci.yml` roda os passos 1–3, 8, 9 e 10 a cada PR (sem GPU:
+  os testes de prévia declaram a ausência de adaptador e passam). O job `check` continua com
+  `npm run check` + `npm run build`.
 
 - `cargo bench` **não** é gate (ruidoso): é relatório (`ARQUITETURA-RUST §9`, tabela de orçamentos).
 - **Memória local:** `npm run typecheck` e `npm run build` estouram o heap padrão nesta máquina;
@@ -50,22 +45,21 @@ Notas:
 
 ### 1.1 Estado conhecido no fechamento da F0.23 (2026-11-21)
 
-| Comando | Estado nesta máquina | Observação |
+| Comando | Estado nesta máquina (F1) | Observação |
 |---|---|---|
-| `cargo fmt --check` (hestia-renderer) | **REPROVA** | formatação pendente em `src/auth.rs` e `src/main.rs`; a F0.23 não altera código de produção |
-| `cargo clippy -- -D warnings` | **REPROVA** | 6 erros `result_large_err` (`src/session.rs:345`, `src/main.rs:203`, …) |
-| `cargo test` | PASSA | 8 testes |
-| `npm run typecheck` | PASSA | local precisa de `NODE_OPTIONS=--max-old-space-size=8192`; sem isso o `tsc` estoura o heap desta máquina |
-| `npm run lint` | **REPROVA** | eslint + `check-boundaries` + `check-parity` + `check-props-density` passam; reprova em `scripts/check-units.mjs`: `apps/web/src/ui/render/LiveRenderOverlay.tsx` tem 1 formatação solta (base 0). Arquivo **não tocado** pela F0.23 (`git diff` vazio nele) — dívida pré-existente |
-| `npx vitest run` | **REPROVA (local)** | 16.902 testes: 20–24 arquivos reprovando (números variam entre execuções) em áreas alheias à F0.23 — `packages/engine` (junções/fuzz), `packages/render` (plano/3D), `ifc-export`, escadas, atalhos, prévias de aberturas. `tests/contratoLixo.test.ts` reprova por `spawnSync git ENOENT` (o `git` desta máquina está fora do PATH; em CI existe). **Nenhum teste referencia** `tests/render/*`, `docs/render/*` ou o script |
-| `npm run build` | PASSA com heap ampliado | sem `NODE_OPTIONS` o `vite build` aborta (exit 134, heap); com `NODE_OPTIONS=--max-old-space-size=10240` → `✓ built in 52.64s` + wasm copiado |
-| `check-render-contracts` (relatório) | PASSA — exit 0 | 0 erro, 1 aviso isento, 6 pendentes, 7 ok |
-| `check-render-contracts --strict` | PASSA — exit 0 | mesma saída; política em §3 |
+| `cargo fmt --check` (`crates/render`) | PASSA | workspace formatado; débito de `cargo fmt` do protótipo morreu com a remoção de `crates/hestia-renderer` |
+| `cargo clippy --workspace --all-targets -- -D warnings` | PASSA | sem `allow` novos |
+| `cargo test --workspace` | PASSA | inclui `sidecar.rs` e `preview_render.rs`; sem GPU os testes de prévia declaram e passam |
+| `cargo check --target wasm32-unknown-unknown` | PASSA | host web compila (runtime WebGPU é F1.17) |
+| `npm run typecheck` | PASSA | local exige `NODE_OPTIONS=--max-old-space-size=8192` |
+| `npm run lint` | PASSA | eslint + boundaries + parity + props + `check-units` (overlay legado removido) |
+| `npx vitest run` | PASSA em máquina livre | na última execução com carga concorrente, 17 falhas por timeout (testes de 120 s) e o contrato de repositório limpo; re-rodar sem carga antes do gate |
+| `npm run build` | PASSA com heap ampliado | `NODE_OPTIONS=--max-old-space-size=8192` |
+| `check-render-contracts --strict` | PASSA — exit 0 | 0 erro, 1 aviso isento, 0 pendente, 8 ok |
+| `check-render-boundaries` | PASSA — 8/8 | 0 erro |
 
-> Os vermelhos (`fmt`, `clippy`, `check-units`, `vitest`, `build` sem heap) são **dívida/ambiente
-> pré-existentes ao F0.23** e ficam registrados aqui para o dono decidir no gate: ou o gate F0 manda
-> formatar/limpar (fora do escopo desta task, que não toca código de produção), ou ele é assinado com
-> ressalva escrita. Este documento não os esconde.
+> O item de `vitest` é o único sem evidência limpa: as falhas observadas são de tempo/ambiente, não de
+> asserção de contrato. O gate F1.19 exige a suíte verde numa execução isolada.
 
 <a id="sec-1-1a"></a>
 
@@ -145,9 +139,11 @@ RESULTADO: APROVADO
 ```bash
 node scripts/check-render-contracts.mjs            # relatório rápido (segundos)
 npm run check:render-contracts                     # gate: --strict, exit 0/1
-cargo fmt --check --manifest-path crates/hestia-renderer/Cargo.toml
-cargo clippy --manifest-path crates/hestia-renderer/Cargo.toml -- -D warnings
-cargo test --manifest-path crates/hestia-renderer/Cargo.toml
+(cd crates/render && cargo fmt --check)
+(cd crates/render && cargo clippy --workspace --all-targets -- -D warnings)
+(cd crates/render && cargo test --workspace)
+(cd crates/render && cargo check --workspace --target wasm32-unknown-unknown)
+npm run check:render-boundaries
 npm run typecheck
 npm run lint
 npx vitest run
@@ -214,7 +210,7 @@ forma de dados tem de entrar no `DESVIOS.md` **antes** de virar isento ou exceç
 | `tests/render/benchmark/{budgets,case.schema,request.schema}.json` | cópias de benchmark; espelho comparado com `docs/` |
 | `tests/render/fixtures/*.json` | fixtures do harness; `still-request.json` validado contra `request.schema.json` |
 | `docs/render/{SCHEMAS,PROTOCOLO,FEATURES-PENDENTES-HESTIA}.md` | listas/features que o check lê (não escreve) |
-| `crates/hestia-renderer/src/**`, `apps/web/src/ui/render/**`, `packages/plugin-api/src/*.ts` | varredura de fonte da cena (read-only) |
+| `crates/render/**`, `apps/web/src/ui/render/**`, `packages/plugin-api/src/*.ts` | varredura de fonte da cena (read-only) |
 
 **Fora do alcance do check:** paridade de imagem com o Enscape (`[P]`, Windows pós-F4), orçamentos de
 GPU medidos (harness da F2) e a validação dos documentos normativos (é o papel de

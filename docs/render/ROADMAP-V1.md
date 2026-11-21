@@ -10,10 +10,10 @@ Etapa só fecha com o critério de teste cumprido — não com “código escrit
 | Etapa | Nome | Fase | Estado |
 |---|---|---|---|
 | **E0** | Gate F0 e governança | F0 | ✅ **concluída em 2026-11-21** |
-| **E1** | Fundação Rust e contratos | F1 | 🔄 **em andamento** |
-| **E2** | Serviço, sidecar e canal de cena | F1 | ⏳ |
-| **E3** | Primeira prévia dentro do Hestia | F1 | ⏳ |
-| **E4** | Fechamento da F1 | F1 | ⏳ |
+| **E1** | Fundação Rust e contratos | F1 | ✅ **concluída em 2026-11-21** |
+| **E2** | Serviço, sidecar e canal de cena | F1 | ✅ **concluída em 2026-11-21** |
+| **E3** | Primeira prévia dentro do Hestia | F1 | ✅ **concluída em 2026-11-21** |
+| **E4** | Fechamento da F1 | F1 | 🔄 **em andamento (F1.18b/F1.19)** |
 | **E5** | Raster PBR, sombras e tonemap | F2 | ⏳ |
 | **E6** | Atmosfera, sol e nuvens | F3 | ⏳ |
 | **E7** | Pós, still 4K/EXR e galeria | F4 | ⏳ **= V1** |
