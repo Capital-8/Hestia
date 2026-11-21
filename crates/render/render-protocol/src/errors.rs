@@ -48,6 +48,9 @@ pub enum ErrorCode {
     /// Código de nível de job (`render.job.error`) para recusas de resolução/feature que chegam
     /// pela borda de validação, como o `unsupported` de `SCHEMAS §2.3`.
     Unsupported,
+    /// Caminho/nome de saída inválido (`SCHEMAS §2.3`, `PROTOCOLO §3.13`). A borda transforma em
+    /// `render.job.error{code:"bad_output"}`; nunca é fatal para a sessão.
+    BadOutput,
 }
 
 impl ErrorCode {
@@ -77,6 +80,7 @@ impl ErrorCode {
             Self::RateLimited => "rate_limited",
             Self::InvalidSettings => "invalid_settings",
             Self::Unsupported => "unsupported",
+            Self::BadOutput => "bad_output",
         }
     }
 
@@ -121,6 +125,7 @@ impl FromStr for ErrorCode {
             "rate_limited" => Self::RateLimited,
             "invalid_settings" => Self::InvalidSettings,
             "unsupported" => Self::Unsupported,
+            "bad_output" => Self::BadOutput,
             _ => return Err(()),
         })
     }
@@ -190,6 +195,10 @@ impl ProtocolError {
 
     pub fn invalid_settings(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::InvalidSettings, message)
+    }
+
+    pub fn bad_output(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::BadOutput, message)
     }
 
     pub fn internal(message: impl Into<String>) -> Self {

@@ -69,6 +69,20 @@ fn profundidade_json_e_32() {
 }
 
 #[test]
+fn profundidade_nao_empilha_escalares() {
+    // M5: um array grande de números tem profundidade 2 e não vira um monte de nós na pilha.
+    let big = serde_json::Value::Array((0..100_000_u64).map(serde_json::Value::from).collect());
+    assert_eq!(json_depth(&big, MAX_JSON_DEPTH), 2);
+    assert!(!json_depth_exceeds(&big, 2));
+    assert!(json_depth_exceeds(&serde_json::json!([[0]]), 2));
+
+    let mixed = serde_json::json!({"a": [0, 1, {"b": [2, 3, {"c": 4}]}]});
+    assert_eq!(json_depth(&mixed, MAX_JSON_DEPTH), 6);
+    assert!(!json_depth_exceeds(&mixed, 6));
+    assert!(json_depth_exceeds(&mixed, 5));
+}
+
+#[test]
 fn total_de_snapshot_e_delta_usa_o_perfil() {
     let desktop = ProtocolLimits::desktop();
     let web = ProtocolLimits::web();

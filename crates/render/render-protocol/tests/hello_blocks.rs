@@ -230,6 +230,26 @@ fn hello_invalido_vira_bad_request_sem_panic() {
 }
 
 #[test]
+fn render_1_2_nao_viaja_quando_a_negociacao_maxima_e_1_1() {
+    let mut hello = serde_json::from_str::<serde_json::Value>(HELLO_DESKTOP).unwrap();
+    hello["protocol"]["max"] = serde_json::json!("1.1");
+    assert_eq!(decode_str(&hello.to_string(), &limits()).unwrap_err().code, ErrorCode::BadRequest);
+
+    let mut welcome = serde_json::from_str::<serde_json::Value>(WELCOME).unwrap();
+    welcome["protocol"] = serde_json::json!("1.1");
+    assert_eq!(decode_str(&welcome.to_string(), &limits()).unwrap_err().code, ErrorCode::BadRequest);
+}
+
+#[test]
+fn desktop_recusa_downscale_announced() {
+    let mut desktop = serde_json::from_str::<serde_json::Value>(HELLO_DESKTOP).unwrap();
+    desktop["render"]["texture"]["downscale"] = serde_json::json!("announced");
+    assert_eq!(decode_str(&desktop.to_string(), &limits()).unwrap_err().code, ErrorCode::BadRequest);
+    // O web continua aceitando `announced`.
+    hello(HELLO_WEB);
+}
+
+#[test]
 fn contrato_e_negociados_separadamente() {
     let desktop = hello(HELLO_DESKTOP).1;
     let mut contract_2 = serde_json::from_str::<serde_json::Value>(HELLO_DESKTOP).unwrap();
@@ -301,6 +321,20 @@ fn capacidades_bloqueiam_render_sem_concessao() {
         request.check_capability(&["render.control".to_owned()]).unwrap_err().code,
         ErrorCode::PermissionDenied
     );
+
+    // M8: `scene.delta` exige `scene.read` E `events.subscribe` (`PROTOCOLO §3.2`).
+    let delta = decode_str(
+        r#"{"t":"scene.delta","seq":8,"delta":{"baseRevision":42,"revision":43,"ops":[{"op":"entity.update"}]}}"#,
+        &limits(),
+    )
+    .unwrap();
+    assert_eq!(
+        delta.check_capability(&["scene.read".to_owned()]).unwrap_err().code,
+        ErrorCode::PermissionDenied
+    );
+    delta
+        .check_capability(&["scene.read".to_owned(), "events.subscribe".to_owned(), "camera.read".to_owned()])
+        .unwrap();
 }
 
 #[test]

@@ -158,7 +158,8 @@ fn remontagem_em_ordem_confere_hash_e_recusa_fora_de_ordem() {
     let data = b"mesh-bytes";
     let m = manifest(data, 3);
     let mut reassembler = BlobReassembler::new(m.clone(), &limits()).unwrap();
-    assert_eq!(reassembler.buffer_capacity(), data.len());
+    // M2: o manifesto não reserva o `byteLength` antecipadamente; a reserva é por chunk.
+    assert_eq!(reassembler.buffer_capacity(), 0);
 
     let chunk = |index: u32, flags: u16, len: u32| BlobHeader {
         version: HEADER_VERSION,
@@ -184,8 +185,64 @@ fn remontagem_em_ordem_confere_hash_e_recusa_fora_de_ordem() {
         assert_eq!(complete, index == 2);
     }
     assert_eq!(reassembler.bytes(), data);
+    assert_eq!(reassembler.buffer_capacity(), data.len());
     assert!(reassembler.is_complete());
     assert_eq!(reassembler.push(&chunk(2, FLAG_LAST_CHUNK, 2), &[]).unwrap_err().code, ErrorCode::BadRequest);
+}
+
+#[test]
+fn chunking_legal_de_48_chunks_nao_e_recusado() {
+    // M1: 192 MiB web em chunks de 4 MiB = 48 chunks; o teto de 32 recusava isso.
+    let web = ProtocolLimits::web();
+    let forty_eight_mib = 4 * 1_048_576_u64;
+    let m = BlobManifest {
+        id: 1,
+        kind: "mesh".to_owned(),
+        byte_length: 48 * forty_eight_mib,
+        chunks: 48,
+        hash: format!("blake3:{}", "0".repeat(64)),
+        seq: 7,
+    };
+    assert_eq!(m.byte_length, web.max_blob_bytes);
+    m.validate(&web).unwrap();
+
+    let header = BlobHeader {
+        chunk_count: 48,
+        chunk_index: 0,
+        payload_len: 4,
+        flags: 0,
+        ..base_header(4)
+    };
+    let frame = header_bytes(&header, b"mesh");
+    let (decoded, payload) = BlobHeader::decode(&frame, &web, Some(&m)).unwrap();
+    assert_eq!(decoded.chunk_count, 48);
+    assert_eq!(payload, b"mesh");
+    const { assert!(MAX_CHUNKS >= 48) };
+}
+
+#[test]
+fn reserva_e_incremental_e_nunca_maior_que_o_blob() {
+    // M2: manifesto de 512 MiB não pode reservar 512 MiB antes do primeiro chunk.
+    let m = BlobManifest {
+        id: 1,
+        kind: "mesh".to_owned(),
+        byte_length: 512 * 1_048_576,
+        chunks: 128,
+        hash: format!("blake3:{}", "0".repeat(64)),
+        seq: 7,
+    };
+    let mut reassembler = BlobReassembler::new(m, &limits()).unwrap();
+    assert_eq!(reassembler.buffer_capacity(), 0);
+
+    let header = BlobHeader {
+        chunk_count: 128,
+        chunk_index: 0,
+        payload_len: 1024,
+        ..base_header(1024)
+    };
+    reassembler.push(&header, &[0_u8; 1024]).unwrap();
+    assert_eq!(reassembler.buffer_capacity(), 1024);
+    assert!(reassembler.buffer_capacity() < 512 * 1_048_576);
 }
 
 #[test]

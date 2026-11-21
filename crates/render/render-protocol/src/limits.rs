@@ -79,6 +79,10 @@ pub const MAX_OUTPUT_DIM: u32 = 8_192;
 // spec: SCHEMAS §2.3/PROTOCOLO §3.6 — 64 MP.
 pub const MAX_OUTPUT_PIXELS: u64 = 64_000_000;
 
+/// Maior lado de um still/panorama/vídeo no web v1.
+// spec: SCHEMAS §2.3/PROTOCOLO §3.6 — web ≤ 4096 px por lado.
+pub const MAX_OUTPUT_DIM_WEB: u32 = 4_096;
+
 /// Teto de pixels no web v1.
 // spec: PROTOCOLO §3.6/ARQUITETURA §4.5 — 32 MP no web v1.
 pub const MAX_OUTPUT_PIXELS_WEB: u64 = 32_000_000;
@@ -196,7 +200,12 @@ pub fn check_control_frame(bytes: usize, limits: &ProtocolLimits) -> Result<(), 
     Ok(())
 }
 
-/// `true` quando a profundidade de `value` passa de `max` (iterativo; nunca recursivo).
+fn is_container(value: &Value) -> bool {
+    matches!(value, Value::Array(_) | Value::Object(_))
+}
+
+/// `true` quando a profundidade de `value` passa de `max` (iterativo; nunca recursivo nem empilha
+/// escalares — um array de 1,5 M de números não pode custar memória proporcional aos elementos).
 pub fn json_depth_exceeds(value: &Value, max: usize) -> bool {
     let mut stack = vec![(value, 1_usize)];
     while let Some((node, depth)) = stack.pop() {
@@ -205,12 +214,19 @@ pub fn json_depth_exceeds(value: &Value, max: usize) -> bool {
         }
         match node {
             Value::Array(items) => {
-                for item in items {
+                // Um filho qualquer (inclusive escalar) já ocupa `depth + 1`.
+                if depth == max && !items.is_empty() {
+                    return true;
+                }
+                for item in items.iter().filter(|item| is_container(item)) {
                     stack.push((item, depth + 1));
                 }
             }
             Value::Object(map) => {
-                for item in map.values() {
+                if depth == max && !map.is_empty() {
+                    return true;
+                }
+                for item in map.values().filter(|item| is_container(item)) {
                     stack.push((item, depth + 1));
                 }
             }
@@ -222,7 +238,7 @@ pub fn json_depth_exceeds(value: &Value, max: usize) -> bool {
 
 /// Profundidade máxima real de `value` (limitada por `max`, para diagnóstico).
 pub fn json_depth(value: &Value, max: usize) -> usize {
-    let mut deepest = 0_usize;
+    let mut deepest = 1_usize;
     let mut stack = vec![(value, 1_usize)];
     while let Some((node, depth)) = stack.pop() {
         deepest = deepest.max(depth);
@@ -231,12 +247,18 @@ pub fn json_depth(value: &Value, max: usize) -> usize {
         }
         match node {
             Value::Array(items) => {
-                for item in items {
+                if !items.is_empty() {
+                    deepest = deepest.max(depth + 1);
+                }
+                for item in items.iter().filter(|item| is_container(item)) {
                     stack.push((item, depth + 1));
                 }
             }
             Value::Object(map) => {
-                for item in map.values() {
+                if !map.is_empty() {
+                    deepest = deepest.max(depth + 1);
+                }
+                for item in map.values().filter(|item| is_container(item)) {
                     stack.push((item, depth + 1));
                 }
             }

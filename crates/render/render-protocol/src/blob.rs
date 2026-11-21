@@ -20,7 +20,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::errors::ProtocolError;
-use crate::limits::{ProtocolLimits, MAX_BINARY_FRAME_BYTES};
+use crate::limits::{ProtocolLimits, MAX_BINARY_FRAME_BYTES, MAX_BLOB_BYTES_DESKTOP};
 // O hash é do `render-core` (`ARQUITETURA-RUST §2.4` regra 2): o protocolo só reexporta.
 pub use render_core::blake3_hex;
 
@@ -52,9 +52,17 @@ pub const KIND_SCENE: u8 = 1;
 // spec: PROTOCOLO §1.4 — kind 2 = prévia.
 pub const KIND_PREVIEW: u8 = 2;
 
-/// Maior `chunkCount` possível: teto de 512 MiB em chunks de 16 MiB.
-// spec: PROTOCOLO §1.3/§1.7 — 512 MiB / 16 MiB por quadro.
-pub const MAX_CHUNKS: u32 = 32;
+/// Menor payload legal de um chunk (não há mínimo na spec; 1 byte é o piso do `payloadLen`).
+// spec: PROTOCOLO §1.4 — `payloadLen` é contado em bytes; não há mínimo declarado.
+pub const MIN_CHUNK_BYTES: u64 = 1;
+
+/// Maior `chunkCount` derivado do limite real: 512 MiB de blob / 1 byte por chunk.
+///
+/// `PROTOCOLO §1.4` não fixa teto de `chunkCount`; só limita `payloadLen ≤ 16 MiB` e o blob a
+/// `§1.7`. O teto de 32 recusava chunking legal (192 MiB web em 4 MiB = 48 chunks), então ele é
+/// derivado do blob máximo, não inventado.
+// spec: PROTOCOLO §1.3/§1.4/§1.7 — blob 512 MiB, `payloadLen` em bytes.
+pub const MAX_CHUNKS: u32 = MAX_BLOB_BYTES_DESKTOP as u32 / MIN_CHUNK_BYTES as u32;
 
 /// `kind` do cabeçalho binário.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,17 +306,18 @@ pub struct BlobReassembler {
 }
 
 impl BlobReassembler {
-    /// Valida o manifesto e reserva o buffer exato; nunca reserva acima do limite do perfil.
+    /// Valida o manifesto e começa **sem** reservar o `byteLength` inteiro.
+    ///
+    /// Um manifesto de ~200 B não pode reservar 512 MiB antes do primeiro chunk (amplificação de
+    /// capacidade, sobretudo no wasm): a reserva é incremental em [`Self::push`], sempre com
+    /// `payload.len()` e nunca acima de `byteLength` (validado antes de crescer).
     pub fn new(manifest: BlobManifest, limits: &ProtocolLimits) -> Result<Self, ProtocolError> {
         manifest.validate(limits)?;
-        let capacity = usize::try_from(manifest.byte_length).map_err(|_| ProtocolError::scene_too_large("blob byteLength does not fit memory"))?;
-        let mut buffer = Vec::new();
-        buffer
-            .try_reserve_exact(capacity)
-            .map_err(|_| ProtocolError::internal("could not reserve the blob buffer"))?;
+        // `usize` precisa caber no perfil, mas nenhuma alocação acontece aqui.
+        usize::try_from(manifest.byte_length).map_err(|_| ProtocolError::scene_too_large("blob byteLength does not fit memory"))?;
         Ok(Self {
             manifest,
-            buffer,
+            buffer: Vec::new(),
             next_chunk: 0,
             complete: false,
         })
@@ -358,6 +367,11 @@ impl BlobReassembler {
         if total as u64 > self.manifest.byte_length {
             return Err(ProtocolError::bad_blob("chunks exceed byteLength"));
         }
+        // Reserva exata pelo chunk: o teto é `byteLength` (já conferido acima), nunca o manifesto
+        // inteiro. Falha de alocação vira `internal`, sem panic.
+        self.buffer
+            .try_reserve_exact(payload.len())
+            .map_err(|_| ProtocolError::internal("could not reserve the blob buffer"))?;
         self.buffer.extend_from_slice(payload);
         self.next_chunk += 1;
 

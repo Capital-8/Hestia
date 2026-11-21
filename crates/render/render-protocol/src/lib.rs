@@ -26,8 +26,8 @@ pub use blob::{BlobHeader, BlobKind, BlobManifest, BlobReassembler, FLAG_LAST_CH
 pub use envelope::{decode, decode_str, find_image_payload, AckMsg, ByeMsg, Envelope, ErrorMessage, Message, MessageKind, PingMsg, PongMsg};
 pub use errors::{ErrorCode, JobErrorCode, ProtocolError};
 pub use hello::{
-    check_capability, negotiate_contract, negotiate_protocol, parse_contract, required_capability, HelloMsg, HelloRender, PreviewChannel, ProtocolRange,
-    ProtocolVersion, WelcomeMsg, WelcomeRender,
+    check_capability, negotiate_contract, negotiate_protocol, parse_contract, required_capabilities, required_capability, HelloMsg, HelloRender,
+    PreviewChannel, ProtocolRange, ProtocolVersion, WelcomeMsg, WelcomeRender,
 };
 pub use limits::ProtocolLimits;
 pub use render::{

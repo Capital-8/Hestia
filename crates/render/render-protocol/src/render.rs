@@ -12,7 +12,10 @@ use serde_json::Value;
 use crate::blob::valid_blake3;
 use crate::envelope::Envelope;
 use crate::errors::ProtocolError;
-use crate::limits::{DEFAULT_JOB_DEADLINE_MS, MAX_BASENAME_CHARS, MAX_JOB_DEADLINE_MS, MAX_JOB_ID_CHARS, MAX_OUTPUT_DIM, MAX_OUTPUT_PIXELS, MIN_OUTPUT_DIM};
+use crate::limits::{
+    LimitProfile, DEFAULT_JOB_DEADLINE_MS, MAX_BASENAME_CHARS, MAX_JOB_DEADLINE_MS, MAX_JOB_ID_CHARS, MAX_OUTPUT_DIM, MAX_OUTPUT_DIM_WEB, MAX_OUTPUT_PIXELS,
+    MAX_OUTPUT_PIXELS_WEB, MIN_OUTPUT_DIM,
+};
 
 fn default_true() -> bool {
     true
@@ -39,6 +42,10 @@ fn default_layer_format() -> LayerFormat {
 }
 
 /// Vetor 3D do fio (metros na cena).
+///
+/// Dívida declarada de F1.7: este DTO repete `render-core::Camera` em `f64`; o modelo usa `f32`.
+/// A conversão da borda (`render-service::settings`) deve continuar congelada por teste de
+/// equivalência até a unificação (M7 da revisão de F1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Vec3 {
     pub x: f64,
@@ -347,6 +354,10 @@ pub struct GroundSettings {
 }
 
 /// `RenderSettings` completo (replace, não patch).
+///
+/// Dívida declarada de F1.7: duplica `render-core::RenderSettings` (e as faixas de validação) em
+/// `f64`; o modelo usa `f32` (`render-core/src/settings.rs`). A borda converte hoje
+/// (`render-service/src/settings.rs`), com risco de drift — unificar na F1.7 (M7).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RenderSettings {
@@ -407,10 +418,7 @@ impl RenderSettings {
         range("sky.updateInterval", a.sky.update_interval, 0.0, 2.0)?;
         range("sky.horizonRotation", a.sky.horizon_rotation, 0.0, 1.0)?;
         if let Some(file) = &a.sky.skybox.file {
-            let lower = file.to_ascii_lowercase();
-            if !(lower.ends_with(".hdr") || lower.ends_with(".exr")) {
-                return Err(ProtocolError::invalid_settings("sky.skybox.file must be .hdr or .exr"));
-            }
+            validate_skybox_file(file)?;
         }
         range("sky.skybox.rotation", a.sky.skybox.rotation, 0.0, 360.0)?;
         range("sky.skybox.brightness", a.sky.skybox.brightness, 0.0, 2.0)?;
@@ -442,6 +450,27 @@ impl RenderSettings {
         range("ground.roughness", self.ground.roughness, 0.0, 1.0)?;
         Ok(())
     }
+}
+
+/// `skybox.file` é caminho **relativo** `.hdr`/`.exr` (`SCHEMAS §1.1`; mesma regra do modelo em
+/// `packages/model/src/renderSettings.ts`): recusa absoluto, `..`, unidade/UNC, esquema e NUL.
+fn validate_skybox_file(file: &str) -> Result<(), ProtocolError> {
+    let invalid = file.trim().is_empty()
+        || file.contains('\0')
+        || file.starts_with('/')
+        || file.contains('\\')
+        || file.contains(':')
+        || file.split('/').any(|part| part == "..");
+    if invalid {
+        return Err(ProtocolError::invalid_settings(
+            "sky.skybox.file must be a relative path without '..', drive, UNC or scheme",
+        ));
+    }
+    let lower = file.to_ascii_lowercase();
+    if !(lower.ends_with(".hdr") || lower.ends_with(".exr")) {
+        return Err(ProtocolError::invalid_settings("sky.skybox.file must be .hdr or .exr"));
+    }
+    Ok(())
 }
 
 fn range(name: &str, value: f64, min: f64, max: f64) -> Result<(), ProtocolError> {
@@ -528,14 +557,24 @@ pub struct OutputSpec {
 }
 
 impl OutputSpec {
+    /// Valida contra o perfil desktop (compatibilidade): `dir` é obrigatório (`SCHEMAS §2.3`).
     pub fn validate(&self) -> Result<(), ProtocolError> {
+        self.validate_for(LimitProfile::Desktop)
+    }
+
+    /// Valida forma e admissão por perfil (`SCHEMAS §2.3`, `PROTOCOLO §3.13`).
+    ///
+    /// Nome/caminho inválido é `bad_output` (camada de job, nunca `invalid_settings`); resolução
+    /// acima do teto web é `unsupported`; faixas genéricas continuam `invalid_settings`. O desktop
+    /// exige `dir`; no web ele é omitido.
+    pub fn validate_for(&self, profile: LimitProfile) -> Result<(), ProtocolError> {
         if self.basename.is_empty()
             || self.basename.chars().count() > MAX_BASENAME_CHARS
             || !self.basename.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
             || self.basename.contains("..")
             || self.basename == "."
         {
-            return Err(ProtocolError::invalid_settings("output.basename must match [A-Za-z0-9._-]{1,120} without '..'"));
+            return Err(ProtocolError::bad_output("output.basename must match [A-Za-z0-9._-]{1,120} without '..'"));
         }
         if !(MIN_OUTPUT_DIM..=MAX_OUTPUT_DIM).contains(&self.width) || !(MIN_OUTPUT_DIM..=MAX_OUTPUT_DIM).contains(&self.height) {
             return Err(ProtocolError::invalid_settings(format!(
@@ -545,6 +584,12 @@ impl OutputSpec {
         let pixels = u64::from(self.width) * u64::from(self.height);
         if pixels > MAX_OUTPUT_PIXELS {
             return Err(ProtocolError::invalid_settings("output exceeds 64 MP"));
+        }
+        if profile == LimitProfile::Web && (self.width > MAX_OUTPUT_DIM_WEB || self.height > MAX_OUTPUT_DIM_WEB || pixels > MAX_OUTPUT_PIXELS_WEB) {
+            return Err(ProtocolError::new(
+                crate::errors::ErrorCode::Unsupported,
+                "output resolution is above hello.render.web.maxStillDim/maxStillMp",
+            ));
         }
         if self.formats.is_empty() {
             return Err(ProtocolError::invalid_settings("output.formats needs at least one format"));
@@ -561,9 +606,12 @@ impl OutputSpec {
         if self.layer_format == LayerFormat::Png {
             return Err(ProtocolError::invalid_settings("output.layerFormat requires layers"));
         }
+        if profile == LimitProfile::Desktop && self.dir.is_none() {
+            return Err(ProtocolError::bad_output("output.dir is required on the desktop profile"));
+        }
         if let Some(dir) = &self.dir {
             if dir.is_empty() || dir.contains('\0') {
-                return Err(ProtocolError::invalid_settings("output.dir is empty or has NUL"));
+                return Err(ProtocolError::bad_output("output.dir is empty or has NUL"));
             }
         }
         Ok(())
@@ -596,7 +644,7 @@ pub struct StillRequest {
 }
 
 impl StillRequest {
-    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+    pub(crate) fn validate(&self, limits: &crate::limits::ProtocolLimits) -> Result<(), ProtocolError> {
         validate_job_id(&self.job_id)?;
         if let Some(id) = &self.envelope.id {
             if id != &self.job_id {
@@ -610,7 +658,7 @@ impl StillRequest {
         }
         self.camera.validate()?;
         self.settings.validate()?;
-        self.output.validate()?;
+        self.output.validate_for(limits.profile)?;
         if self.deadline_ms == 0 || self.deadline_ms > MAX_JOB_DEADLINE_MS {
             return Err(ProtocolError::invalid_settings(format!("deadlineMs must be 1..={MAX_JOB_DEADLINE_MS}")));
         }

@@ -173,7 +173,12 @@ pub struct HelloMsg {
 
 impl HelloMsg {
     pub(crate) fn validate(&self, limits: &ProtocolLimits) -> Result<(), ProtocolError> {
-        self.protocol.validate()?;
+        let (_, negotiated_max) = self.protocol.validate()?;
+        if self.render.is_some() && negotiated_max < ProtocolVersion::v1_2() {
+            // `PROTOCOLO §2.4`: 1.1/1.1 não anuncia `render.*`; o bloco 1.2 não pode viajar num
+            // hello que só negocia 1.1.
+            return Err(ProtocolError::bad_request("hello with render block must negotiate protocol >= 1.2"));
+        }
         if !self.manifest.is_object() {
             return Err(ProtocolError::bad_request("hello.manifest must be an object"));
         }
@@ -224,6 +229,10 @@ impl HelloRender {
 
         if let Some(texture) = &self.texture {
             texture.validate(self.limits.max_texture_dim)?;
+            if self.web.is_none() && texture.downscale != TextureDownscale::Reject {
+                // `PROTOCOLO §2.1`: `announced` é só do worker web; desktop recusa.
+                return Err(ProtocolError::bad_request("desktop hello requires texture.downscale = reject"));
+            }
         }
         if let Some(web) = &self.web {
             web.validate()?;
@@ -517,7 +526,11 @@ pub struct WelcomeMsg {
 
 impl WelcomeMsg {
     pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
-        ProtocolVersion::from_str(&self.protocol).map_err(|_| ProtocolError::bad_request("welcome.protocol is not major.minor"))?;
+        let version = ProtocolVersion::from_str(&self.protocol).map_err(|_| ProtocolError::bad_request("welcome.protocol is not major.minor"))?;
+        if self.render.is_some() && version < ProtocolVersion::v1_2() {
+            // `PROTOCOLO §2.4`: `welcome.render` só existe quando a sessão negociou 1.2.
+            return Err(ProtocolError::bad_request("welcome with render block must be protocol >= 1.2"));
+        }
         if self.api.is_empty() || self.session_id.is_empty() {
             return Err(ProtocolError::bad_request("welcome.api/sessionId is empty"));
         }
@@ -566,25 +579,35 @@ impl WelcomeRender {
     }
 }
 
-/// Capacidade exigida por uma mensagem, quando houver (`PROTOCOLO §2.3`).
-pub fn required_capability(kind: MessageKind) -> Option<&'static str> {
+/// Concessões exigidas por uma mensagem (`PROTOCOLO §2.3`, `§3.2`).
+///
+/// `scene.delta` exige **duas**: `scene.read` e `events.subscribe`; as demais mensagens exigem uma
+/// ou nenhuma. Vazio significa sem exigência.
+pub fn required_capabilities(kind: MessageKind) -> &'static [&'static str] {
     match kind {
-        MessageKind::SceneSnapshot | MessageKind::SceneDelta | MessageKind::SceneResync => Some("scene.read"),
-        MessageKind::CameraUpdate => Some("camera.read"),
-        MessageKind::RenderSettingsSet | MessageKind::RenderCancel => Some("render.control"),
-        MessageKind::RenderStillRequest => Some("render.still"),
-        _ => None,
+        MessageKind::SceneDelta => &["scene.read", "events.subscribe"],
+        MessageKind::SceneSnapshot | MessageKind::SceneResync => &["scene.read"],
+        MessageKind::CameraUpdate => &["camera.read"],
+        MessageKind::RenderSettingsSet | MessageKind::RenderCancel => &["render.control"],
+        MessageKind::RenderStillRequest => &["render.still"],
+        _ => &[],
     }
+}
+
+/// Primeira capacidade exigida (compatibilidade); use [`required_capabilities`] quando a
+/// mensagem puder exigir uma conjunção.
+pub fn required_capability(kind: MessageKind) -> Option<&'static str> {
+    required_capabilities(kind).first().copied()
 }
 
 /// Recusa com `permission_denied` quando a mensagem exige uma concessão ausente.
 pub fn check_capability(kind: MessageKind, granted: &[String]) -> Result<(), ProtocolError> {
-    match required_capability(kind) {
-        Some(capability) if !granted.iter().any(|g| g == capability) => {
-            Err(ProtocolError::permission_denied(format!("{} requires capability {capability}", kind.as_str())))
+    for capability in required_capabilities(kind) {
+        if !granted.iter().any(|g| g == capability) {
+            return Err(ProtocolError::permission_denied(format!("{} requires capability {capability}", kind.as_str())));
         }
-        _ => Ok(()),
     }
+    Ok(())
 }
 
 /// Recusa usada quando o hello anuncia uma feature ausente no pedido.

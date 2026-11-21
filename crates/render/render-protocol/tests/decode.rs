@@ -29,6 +29,10 @@ fn decode_value(value: &Value) -> Result<Message, render_protocol::ProtocolError
     decode(&serde_json::to_vec(value).unwrap(), &limits())
 }
 
+fn decode_value_with(value: &Value, limits: &ProtocolLimits) -> Result<Message, render_protocol::ProtocolError> {
+    decode(&serde_json::to_vec(value).unwrap(), limits)
+}
+
 #[test]
 fn still_request_decodifica_e_re_serializa_canonicamente() {
     let message = decode_ok(STILL_REQUEST);
@@ -227,7 +231,7 @@ fn output_invalido_segue_o_schema() {
 
     let mut value = request_value();
     value["output"]["basename"] = json!("../escape");
-    assert_eq!(decode_value(&value).unwrap_err().code, ErrorCode::InvalidSettings);
+    assert_eq!(decode_value(&value).unwrap_err().code, ErrorCode::BadOutput);
 
     let mut value = request_value();
     value["output"]["formats"] = json!(["jpeg"]);
@@ -272,6 +276,100 @@ fn pixels_sao_proibidos_em_qualquer_chave() {
     value["thumbnail"] = json!("data:image/jpeg;base64,AAAA");
     let error = decode_value(&value).unwrap_err();
     assert_eq!(error.code, ErrorCode::ImagePayloadForbidden);
+}
+
+#[test]
+fn pixels_em_array_misto_e_aninhado_nao_escapam() {
+    // B1: array iniciado por número não pode esconder objeto/string de imagem nem em profundidade.
+    let frames = [
+        json!({"t":"ping","n":1,"x":[0,{"png":"AAAA"}]}),
+        json!({"t":"ping","n":1,"x":[0,{"screenshot":"data:image/png;base64,AAAA"}]}),
+        json!({"t":"ping","n":1,"x":[0,[{"bitmap":"AA"}]]}),
+        json!({"t":"ping","n":1,"x":[[0,{"image":"x"}]]}),
+        json!({"t":"ping","n":1,"x":[0,"data:image/png;base64,AAAA"]}),
+        json!({"t":"ping","n":1,"x":[0,1,2,[3,{"pixels":"AA"}]]}),
+    ];
+    for frame in frames {
+        let error = decode_value(&frame).unwrap_err();
+        assert_eq!(error.code, ErrorCode::ImagePayloadForbidden, "frame {frame}");
+    }
+
+    // Geometria numérica pura continua aceita.
+    let geometry = json!({"t":"ping","n":1,"x":[0,1,2,3.5,4]});
+    decode_value(&geometry).unwrap();
+}
+
+#[test]
+fn progresso_de_video_com_frame_e_total_frames_decodifica() {
+    // A1: `frame`/`totalFrames` são forma corrente de §3.10, não payload de imagem.
+    let frame = json!({
+        "t":"render.job.progress","jobId":"job_video","phase":"encoding","unit":"frames",
+        "frame":1,"totalFrames":150,"fraction":0.006
+    });
+    let message = decode_value(&frame).unwrap();
+    let Message::JobProgress(progress) = &message else {
+        panic!("expected progress")
+    };
+    assert_eq!(progress.frame, Some(1));
+    assert_eq!(progress.total_frames, Some(150));
+    let encoded = message.encode_canonical().unwrap();
+    assert_eq!(decode(&encoded, &limits()).unwrap(), message);
+
+    // Fora do progresso, `frame` continua proibido; no progresso, `frame` textual/data URI também.
+    let ping = json!({"t":"ping","n":1,"frame":1});
+    assert_eq!(decode_value(&ping).unwrap_err().code, ErrorCode::ImagePayloadForbidden);
+    let textual = json!({"t":"render.job.progress","jobId":"job_video","phase":"encoding","frame":"data:image/png;base64,AAAA"});
+    assert_eq!(decode_value(&textual).unwrap_err().code, ErrorCode::ImagePayloadForbidden);
+}
+
+#[test]
+fn skybox_file_so_aceita_caminho_relativo_hdr_exr() {
+    let mut request;
+    for bad in [
+        "/etc/x.hdr",
+        "../secret.hdr",
+        "..\\secret.hdr",
+        "hdri/../../x.hdr",
+        "file:///etc/x.hdr",
+        "C:\\Windows\\x.exr",
+        "C:x.hdr",
+        "\\\\server\\x.hdr",
+        "",
+        "   ",
+    ] {
+        request = request_value();
+        request["settings"]["atmosphere"]["sky"]["skybox"]["file"] = json!(bad);
+        let error = decode_value(&request).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidSettings, "path {bad:?}");
+    }
+    for good in ["hdri/praca.hdr", "hdri/noite.EXR", "x.hdr"] {
+        request = request_value();
+        request["settings"]["atmosphere"]["sky"]["skybox"]["file"] = json!(good);
+        decode_value(&request).unwrap_or_else(|error| panic!("path {good:?} should decode: {error}"));
+    }
+}
+
+#[test]
+fn output_usa_bad_output_unsupported_e_dir_por_perfil() {
+    let mut desktop = request_value();
+    desktop["output"]["basename"] = json!("../escape");
+    assert_eq!(decode_value(&desktop).unwrap_err().code, ErrorCode::BadOutput);
+
+    let mut sem_dir = request_value();
+    sem_dir["output"].as_object_mut().unwrap().remove("dir");
+    assert_eq!(decode_value(&sem_dir).unwrap_err().code, ErrorCode::BadOutput);
+
+    let mut dir_vazio = request_value();
+    dir_vazio["output"]["dir"] = json!("");
+    assert_eq!(decode_value(&dir_vazio).unwrap_err().code, ErrorCode::BadOutput);
+
+    // Web: `dir` é omitido, mas a resolução acima de 4096/32 MP é `unsupported`.
+    let mut web = request_value();
+    web["output"].as_object_mut().unwrap().remove("dir");
+    decode_value_with(&web, &ProtocolLimits::web()).unwrap();
+    web["output"]["width"] = json!(8192);
+    web["output"]["height"] = json!(4096);
+    assert_eq!(decode_value_with(&web, &ProtocolLimits::web()).unwrap_err().code, ErrorCode::Unsupported);
 }
 
 #[test]
@@ -367,7 +465,7 @@ fn envelope_tem_helpers_estaveis() {
     assert_eq!(envelope.seq, Some(1));
     assert_eq!(Phase::new("queued").as_str(), Phase::QUEUED);
     let output = OutputSpec {
-        dir: None,
+        dir: Some("out".to_owned()),
         basename: "a".to_owned(),
         width: 320,
         height: 320,

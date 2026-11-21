@@ -353,7 +353,7 @@ impl Message {
             Self::SceneResync(m) => m.validate(),
             Self::CameraUpdate(m) => m.validate(),
             Self::SettingsSet(m) => m.validate(),
-            Self::StillRequest(m) => m.validate(),
+            Self::StillRequest(m) => m.validate(limits),
             Self::RenderCancel(m) => m.validate(),
             Self::JobAccepted(m) => m.validate(),
             Self::JobProgress(m) => m.validate(),
@@ -465,7 +465,7 @@ fn decode_value(value: Value, json_len: usize, limits: &ProtocolLimits) -> Resul
         limits::check_control_frame(json_len, limits).map_err(correlate)?;
     }
 
-    if let Some(path) = find_image_payload(&value) {
+    if let Some(path) = find_image_payload_for_kind(kind, &value) {
         return Err(correlate(ProtocolError::image_payload_forbidden(&path)));
     }
 
@@ -525,12 +525,23 @@ fn preview(value: &str) -> String {
 
 const IMAGE_KEY_HINT: &[&str] = &["png", "jpeg", "jpg", "webp", "image", "frame", "pixels", "bitmap", "screenshot"];
 
-/// Procura chave/valor de imagem em qualquer ponto do JSON (`PROTOCOLO §1.1`).
+/// Procura chave/valor de imagem em qualquer ponto do JSON (`PROTOCOLO §1.1`, T-V1-010).
 ///
-/// Vetores numéricos (geometria) são pulados para não varrer milhões de elementos. A
-/// profundidade já foi limitada a 32, então a recursão é segura.
+/// Não abandona arrays (nem os que começam com número): só os escalares numéricos são pulados,
+/// sem alocar caminho, porque geometria não carrega payload de imagem. Objetos e arrays são
+/// varridos em qualquer profundidade; a profundidade já foi limitada a 32.
 pub fn find_image_payload(value: &Value) -> Option<String> {
-    fn walk(value: &Value, path: &str, depth: usize) -> Option<String> {
+    find_image_payload_inner(value, false)
+}
+
+/// Igual a [`find_image_payload`], mas permite `frame`/`totalFrames` **numéricos** no progresso
+/// de vídeo (`PROTOCOLO §3.10`); `data:image/*` e `frame` textual continuam proibidos.
+fn find_image_payload_for_kind(kind: MessageKind, value: &Value) -> Option<String> {
+    find_image_payload_inner(value, kind == MessageKind::JobProgress)
+}
+
+fn find_image_payload_inner(value: &Value, allow_progress_frame: bool) -> Option<String> {
+    fn walk(value: &Value, path: &str, depth: usize, allow_progress_frame: bool) -> Option<String> {
         if depth > MAX_JSON_DEPTH {
             return None;
         }
@@ -542,21 +553,21 @@ pub fn find_image_payload(value: &Value) -> Option<String> {
                     None
                 }
             }
-            Value::Array(items) => {
-                if items.first().is_some_and(Value::is_number) {
+            Value::Array(items) => items.iter().enumerate().find_map(|(index, item)| {
+                // Escalar numérico (geometria) não pode esconder um objeto irmão.
+                if item.is_number() {
                     return None;
                 }
-                items
-                    .iter()
-                    .enumerate()
-                    .find_map(|(index, item)| walk(item, &format!("{path}[{index}]"), depth + 1))
-            }
+                walk(item, &format!("{path}[{index}]"), depth + 1, allow_progress_frame)
+            }),
             Value::Object(map) => {
                 for (key, item) in map {
-                    if IMAGE_KEY_HINT.iter().any(|hint| key.eq_ignore_ascii_case(hint)) {
+                    let is_image_key = IMAGE_KEY_HINT.iter().any(|hint| key.eq_ignore_ascii_case(hint));
+                    let is_progress_frame = allow_progress_frame && key.eq_ignore_ascii_case("frame") && item.is_number();
+                    if is_image_key && !is_progress_frame {
                         return Some(format!("{path}.{key}"));
                     }
-                    if let Some(found) = walk(item, &format!("{path}.{key}"), depth + 1) {
+                    if let Some(found) = walk(item, &format!("{path}.{key}"), depth + 1, allow_progress_frame) {
                         return Some(found);
                     }
                 }
@@ -565,5 +576,5 @@ pub fn find_image_payload(value: &Value) -> Option<String> {
             _ => None,
         }
     }
-    walk(value, "$", 1)
+    walk(value, "$", 1, allow_progress_frame)
 }
