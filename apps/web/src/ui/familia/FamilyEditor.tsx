@@ -24,6 +24,7 @@ const DICAS_MODO_3D: Readonly<Record<ModoInteracao3DFamilia, string>> = {
   selecionar: 'Modo 3D: Selecionar — clique em uma peça ou vão para inspecionar (H = Prateleira, V = Divisória)',
   prateleira: 'Modo 3D: Prateleira — passe o mouse dentro de um vão e clique para inserir (Esc volta para Selecionar)',
   divisoria: 'Modo 3D: Divisória — passe o mouse dentro de um vão e clique para inserir (Esc volta para Selecionar)',
+  frente: 'Modo 3D: Frente — um clique cria a frente vazia; dois cliques em vãos diferentes cobrem o meio (Esc cancela o primeiro clique)',
   porta: 'Modo 3D: Porta — passe o mouse sobre um vão e clique para preencher (Esc volta para Selecionar)',
   gavetas: 'Modo 3D: Gavetas — passe o mouse sobre um vão e clique para inserir conjunto de gavetas (Esc volta para Selecionar)',
   cabideiro: 'Modo 3D: Cabideiro — clique em um vão para inserir cabideiro (Esc volta para Selecionar)',
@@ -58,17 +59,22 @@ function useAtalhos(): void {
 
       if (e.altKey || s.dialogo !== null) return;
       if (e.key === 'Escape') {
+        if (s.modo3d === 'frente' && s.frenteVaoInicio !== null) {
+          e.preventDefault();
+          s.set({ frenteVaoInicio: null });
+          return;
+        }
         if (s.modo3d !== 'selecionar') {
           e.preventDefault();
-          s.set({ modo3d: 'selecionar' });
+          s.set({ modo3d: 'selecionar', frenteVaoInicio: null });
         }
         if (s.aninhadosSel.length > 0) s.selecionarAninhado(null);
       } else if (tecla === 'h') {
         e.preventDefault();
-        s.set({ modo3d: 'prateleira', ferramenta: null });
+        s.set({ modo3d: 'prateleira', ferramenta: null, frenteVaoInicio: null });
       } else if (tecla === 'v') {
         e.preventDefault();
-        s.set({ modo3d: 'divisoria', ferramenta: null });
+        s.set({ modo3d: 'divisoria', ferramenta: null, frenteVaoInicio: null });
       }
     };
     window.addEventListener('keydown', onKey);
