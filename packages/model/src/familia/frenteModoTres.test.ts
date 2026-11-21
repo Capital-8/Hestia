@@ -4,6 +4,7 @@ import {
   encaixeNaDivisoria,
   fantasmaDaFrente,
   folhaDoVaoNaGrade,
+  frenteDosMarcados,
   frenteDoClique,
   type FolhaVao,
 } from './frenteModoTres.ts';
@@ -16,10 +17,15 @@ import {
 const GRADE = { xs: [0, 391, 409, 800], zs: [0, 351, 369, 720] };
 const ESP = 18;
 
+/*
+ * Grade 2x2 de vãos com faixas: v1 = (c0, r0), v2 = (c2, r0), v3 = (c2, r2), v4 = (c0, r2). A célula c1 e a r1 são as
+ * faixas das divisórias; ali não há vão.
+ */
 const FOLHAS: FolhaVao[] = [
   { id: 'v1', c0: 0, c1: 0, r0: 0, r1: 0 },
   { id: 'v2', c0: 2, c1: 2, r0: 0, r1: 0 },
   { id: 'v3', c0: 2, c1: 2, r0: 2, r1: 2 },
+  { id: 'v4', c0: 0, c1: 0, r0: 2, r1: 2 },
 ];
 
 describe('frenteDoClique', () => {
@@ -33,8 +39,8 @@ describe('frenteDoClique', () => {
     expect(frenteDoClique('v1', 'v2', FOLHAS)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 2, r0: 0, r1: 0 });
   });
 
-  it('dois cliques em diagonal não formam retângulo', () => {
-    expect(frenteDoClique('v1', 'v3', FOLHAS)).toBe('a seleção não forma um retângulo');
+  it('dois vãos em diagonal não formam retângulo', () => {
+    expect(frenteDoClique('v1', 'v3', FOLHAS)).toBe('os vãos marcados não formam um retângulo');
   });
 
   it('vão desconhecido no início ou no fim é recusado', () => {
@@ -69,22 +75,68 @@ describe('encaixeNaDivisoria', () => {
   });
 });
 
+describe('frenteDosMarcados', () => {
+  it('nenhum vão marcado: recusado (Enter sem marcação não chega aqui)', () => {
+    expect(frenteDosMarcados([], FOLHAS)).toBe('nenhum vão marcado');
+  });
+
+  it('um vão marcado: a própria folha (c0 0, linha 0)', () => {
+    expect(frenteDosMarcados(['v1'], FOLHAS)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 0, r0: 0, r1: 0 });
+  });
+
+  it('v1 e v2 na mesma linha: c0 0 a c2 2 (a faixa do meio entra); a ordem da marcação não muda nada', () => {
+    expect(frenteDosMarcados(['v1', 'v2'], FOLHAS)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 2, r0: 0, r1: 0 });
+    expect(frenteDosMarcados(['v2', 'v1'], FOLHAS)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 2, r0: 0, r1: 0 });
+  });
+
+  it('v2 e v3 na mesma coluna: c2 2, linhas 0 a 2 (a prateleira do meio entra)', () => {
+    expect(frenteDosMarcados(['v2', 'v3'], FOLHAS)).toEqual({ id: 'area-c2-r0', c0: 2, c1: 2, r0: 0, r1: 2 });
+  });
+
+  it('2x2 com os quatro marcados: área c0 0 a c2 2, linhas r0 0 a r2 2 (faixas das divisórias incluídas)', () => {
+    expect(frenteDosMarcados(['v1', 'v2', 'v3', 'v4'], FOLHAS)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 2, r0: 0, r1: 2 });
+  });
+
+  it('um vão só num canto da grade 2x2: a própria folha (c2, r2)', () => {
+    expect(frenteDosMarcados(['v3'], FOLHAS)).toEqual({ id: 'area-c2-r2', c0: 2, c1: 2, r0: 2, r1: 2 });
+  });
+
+  it('linha de três vãos (a, m, b nas células 0, 2, 4) com só a e b marcados: mesma linha, a caixa vale inteira (c0 0 a c4)', () => {
+    const LINHA: FolhaVao[] = [
+      { id: 'a', c0: 0, c1: 0, r0: 0, r1: 0 },
+      { id: 'm', c0: 2, c1: 2, r0: 0, r1: 0 },
+      { id: 'b', c0: 4, c1: 4, r0: 0, r1: 0 },
+    ];
+    expect(frenteDosMarcados(['a', 'b'], LINHA)).toEqual({ id: 'area-c0-r0', c0: 0, c1: 4, r0: 0, r1: 0 });
+  });
+
+  it('duas diagonais (2 de 4) não formam retângulo, nas duas direções', () => {
+    expect(frenteDosMarcados(['v1', 'v3'], FOLHAS)).toBe('os vãos marcados não formam um retângulo');
+    expect(frenteDosMarcados(['v2', 'v4'], FOLHAS)).toBe('os vãos marcados não formam um retângulo');
+  });
+
+  it('três de quatro (L) não formam retângulo: o quarto vão cai dentro da caixa', () => {
+    expect(frenteDosMarcados(['v1', 'v2', 'v3'], FOLHAS)).toBe('os vãos marcados não formam um retângulo');
+    expect(frenteDosMarcados(['v1', 'v2', 'v4'], FOLHAS)).toBe('os vãos marcados não formam um retângulo');
+  });
+
+  it('id desconhecido é recusado', () => {
+    expect(frenteDosMarcados(['v1', 'nao'], FOLHAS)).toBe('vão não existe');
+  });
+});
+
 describe('decisaoDoClique', () => {
-  it('primeiro clique cria a frente do vão', () => {
-    expect(decisaoDoClique(null, 'v1')).toBe('criar');
+  it('clique sem Alt marca o vão', () => {
+    expect(decisaoDoClique('v1', false)).toBe('marcar');
   });
 
-  it('segundo clique em outro vão cria a frente entre os dois', () => {
-    expect(decisaoDoClique('v1', 'v2')).toBe('criar-entre');
+  it('Alt+clique cria a linha, sem marcar', () => {
+    expect(decisaoDoClique('v1', true)).toBe('linha');
   });
 
-  it('Escape (sem vão) cancela o primeiro clique', () => {
-    expect(decisaoDoClique('v1', null)).toBe('cancelar');
-    expect(decisaoDoClique(null, null)).toBe('cancelar');
-  });
-
-  it('clicar de novo no mesmo vão equivale a um clique só', () => {
-    expect(decisaoDoClique('v1', 'v1')).toBe('criar');
+  it('clique fora de vão (sem id) não faz nada', () => {
+    expect(decisaoDoClique(null, false)).toBe('nada');
+    expect(decisaoDoClique(null, true)).toBe('nada');
   });
 });
 

@@ -31,6 +31,8 @@ export interface HoverVao3D {
 export interface CliqueVao3D extends HoverVao3D {
   /** Lado aproximado onde clicou dentro do vão (útil para lado da dobradiça na porta de 1 folha). */
   ladoHorizontal: 'esquerda' | 'direita';
+  /** Alt pressionado no clique (modo Frente: cria a linha horizontal em vez de marcar o vão). */
+  alt?: boolean;
 }
 
 export interface CliqueFace3D {

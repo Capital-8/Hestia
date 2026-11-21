@@ -16,6 +16,7 @@ import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './
 import { acaoDoClique, indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { tratarCliqueFrente } from './frente3dClique.ts';
 import { medidasParaGrade } from './frentesTela.ts';
+import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
@@ -206,6 +207,7 @@ export function Familia3D({
   const vaoSel = useFamilia((s) => s.vaoSel);
   const hoverVao = useFamilia((s) => s.hoverVao);
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
+  const vaosMarcados = useFamilia((s) => s.vaosMarcados);
 
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
   const indiceSel = useMemo(() => indiceDaPeca(pecas, sel), [pecas, sel]);
@@ -227,6 +229,11 @@ export function Familia3D({
     const medidas = medidasParaGrade(env, familia.parametros ?? []);
     return gradeDaCaixaria(cx, medidas.L, medidas.A, medidas.P, medidas.esp);
   }, [familia, env]);
+  /** Aviso quando os vãos marcados no modo Frente não formam retângulo (o fantasma fica vermelho). */
+  const avisoMarcas = useMemo(
+    () => (gradeFrentes === null ? null : avisoDaMarcacao(vaosMarcados, vaos, gradeFrentes)),
+    [vaosMarcados, vaos, gradeFrentes],
+  );
 
   useEffect(() => {
     pecasRef.current = pecas;
@@ -304,8 +311,13 @@ export function Familia3D({
   }, [gradeFrentes]);
 
   useEffect(() => {
+    visualizadorRef.current?.definirVaosMarcados(vaosMarcados);
+  }, [vaosMarcados]);
+
+  // Sair do modo Frente limpa a marcação (ela só existe nesse modo).
+  useEffect(() => {
     if (modo3d === 'frente') return;
-    if (useFamilia.getState().frenteVaoInicio !== null) useFamilia.getState().set({ frenteVaoInicio: null });
+    if (useFamilia.getState().vaosMarcados.length > 0) useFamilia.getState().limparMarcados();
   }, [modo3d]);
 
   useEffect(() => {
@@ -368,6 +380,11 @@ export function Familia3D({
           {arrastoGizmo !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">
               <span className="fam3d-badge-medida">{arrastoGizmo}</span>
+            </div>
+          )}
+          {avisoMarcas !== null && (
+            <div className="fam3d-badge fam3d-badge-aviso" role="alert">
+              <span className="fam3d-badge-medida">{avisoMarcas}</span>
             </div>
           )}
           {hoverVao !== null && (

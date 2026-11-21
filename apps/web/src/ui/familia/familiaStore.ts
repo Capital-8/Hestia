@@ -14,6 +14,7 @@ import { resolverFamilia, type ResolucaoFamilia } from '@hestia/engine';
 import type { HoverVao3D, ModoInteracao3DFamilia } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
 import { create } from 'zustand';
+import { marcarOuDesmarcar } from './frenteMarcas.ts';
 
 /**
  * Estado do editor de famílias. Fica FORA do projeto: abrir ou ocultar a aba não mexe no projeto aberto, e a família em
@@ -59,8 +60,12 @@ export interface FamiliaState {
   /** Última ação de ferramenta clicada na faixa (a faixa ainda não executa nada). */
   ferramenta: string | null;
   modo3d: ModoInteracao3DFamilia;
-  /** Primeiro vão clicado no modo Frente, à espera do segundo clique (Escape cancela). */
-  frenteVaoInicio: string | null;
+  /** Vãos marcados no modo Frente, na ordem da marcação; Enter cria a frente que os cobre, Escape limpa. */
+  vaosMarcados: string[];
+  /** Marca ou desmarca um vão do modo Frente (acumula). */
+  marcarVao: (id: string) => void;
+  /** Esvazia a marcação do modo Frente. */
+  limparMarcados: () => void;
   vaoSel: string | null;
   hoverVao: HoverVao3D | null;
   estiloPorta: EstiloPorta;
@@ -106,6 +111,13 @@ const vaoValidoNaFamilia = (f: Familia, vaoId: string | null): string | null => 
   return encontrarVao(f.caixaria.raiz, vaoId) !== null ? vaoId : null;
 };
 
+/** Mantém só os vãos marcados que ainda existem na família (devolve a mesma lista quando nada sai). */
+const marcadosValidos = (f: Familia, ids: string[]): string[] => {
+  if (ids.length === 0) return ids;
+  const validos = ids.filter((id) => vaoValidoNaFamilia(f, id) !== null);
+  return validos.length === ids.length ? ids : validos;
+};
+
 /** Mantém só os ids de aninhados que ainda existem na família (devolve a mesma lista quando nada sai). */
 const aninhadosSelValidos = (f: Familia, ids: string[]): string[] => {
   if (ids.length === 0) return ids;
@@ -129,6 +141,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : null,
         aninhadosSel: aninhadosSelValidos(h.atual, s.aninhadosSel),
         vaoSel: vaoValidoNaFamilia(h.atual, s.vaoSel),
+        vaosMarcados: marcadosValidos(h.atual, s.vaosMarcados),
       }));
     });
   };
@@ -156,7 +169,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     cavilhas: false,
     ferramenta: null,
     modo3d: 'selecionar',
-    frenteVaoInicio: null,
+    vaosMarcados: [],
+    marcarVao: (id) => set((s) => ({ vaosMarcados: marcarOuDesmarcar(s.vaosMarcados, id) })),
+    limparMarcados: () => set({ vaosMarcados: [] }),
     vaoSel: null,
     hoverVao: null,
     estiloPorta: 'giro_2',

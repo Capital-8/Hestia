@@ -4,34 +4,37 @@ import {
   definirFrente,
   definirLinhaExtra,
   encaixeNaDivisoria,
-  folhaDoVaoNaGrade,
-  frenteDoClique,
+  frenteDosMarcados,
   gradeDaCaixaria,
   resolverVaosCaixaria,
   sincronizarCaixaria,
   type AreaFrente,
   type Caixaria,
   type Familia,
-  type FolhaVao,
   type VaoResolvido,
 } from '@hestia/model';
 import { executarPeca } from './familiaPecaAviso.ts';
+import { folhasDosVaos } from './frenteMarcas.ts';
 import { useFamilia } from './familiaStore.ts';
 import { medidasParaGrade, novoIdLinha, type MedidasGrade } from './frentesTela.ts';
 
+export { marcarOuDesmarcar } from './frenteMarcas.ts';
+
 /*
- * Clique do modo "Frente" no 3D (F3D-2): o primeiro clique cria a frente vazia ('nenhuma') do vão; o segundo, em
- * outro vão, cria a frente que cobre os vãos entre os dois (F3D-1). Cada criação é UM passo de desfazer.
+ * Modo "Frente" no 3D (F3D-3): clicar num vão MARCA o vão (clicar de novo desmarca) e as marcas acumulam. Enter cria a
+ * frente ('nenhuma') que cobre todos os vãos marcados, num passo de desfazer, e limpa a marcação. Alt+clique cria a
+ * linha horizontal na altura clicada, sem marcar o vão.
  *
- * A área é calculada na grade FÍSICA (só divisórias, sem linhas extras) para que dois vãos lado a lado continuem na
- * mesma linha mesmo depois de o primeiro clique gravar uma linha horizontal. Depois a área é expandida para a grade
- * real (com as linhas extras), sem deixar buraco.
+ * A área é calculada na grade FÍSICA (só divisórias, sem linhas extras) para que vãos lado a lado continuem na mesma
+ * linha mesmo depois de uma linha horizontal ser gravada. Depois a área é expandida para a grade real (com as linhas
+ * extras), sem deixar buraco.
  */
 
-/** O que o clique do 3D entrega ao modo Frente (o restante do `CliqueVao3D` não importa aqui). */
+/** O que o clique do 3D entrega ao modo Frente. `alt` é a tecla Alt no momento do clique. */
 export interface CliqueFrente3D {
   vaoId: string;
   posicaoNormalizada: number;
+  alt?: boolean;
 }
 
 type GradeMm = { xs: number[]; zs: number[] };
@@ -48,23 +51,8 @@ function gradeFisica(cx: Caixaria, medidas: MedidasGrade): GradeMm {
 }
 
 /** Vãos folha resolvidos como células da grade física (um vão sem divisão ocupa uma célula). */
-function folhasDaFamilia(f: Familia, env: Record<string, unknown>, grade: GradeMm): FolhaVao[] {
-  const folhas: FolhaVao[] = [];
-  for (const vao of resolverVaosCaixaria(f, env)) {
-    if (!vao.folha) continue;
-    const folha = folhaDoVaoNaGrade(
-      {
-        id: vao.id,
-        x0: vao.min[0] * 1000,
-        x1: vao.max[0] * 1000,
-        z0: vao.min[2] * 1000,
-        z1: vao.max[2] * 1000,
-      },
-      grade,
-    );
-    if (folha !== null) folhas.push(folha);
-  }
-  return folhas;
+function folhasDaFamilia(f: Familia, env: Record<string, unknown>, grade: GradeMm) {
+  return folhasDosVaos(resolverVaosCaixaria(f, env), grade);
 }
 
 /** Índice da linha da grade real que coincide com a posição da grade física. */
@@ -92,8 +80,8 @@ function centrosDeDivisoria(linhas: readonly number[], esp: number): number[] {
 }
 
 /**
- * Cria a linha horizontal no meio do vão, na altura clicada: encaixa na divisória mais próxima (até 6 mm) e, se já
- * houver linha ali, não cria nada. `null` quando não precisa criar (ou deu certo).
+ * Cria a linha horizontal na altura clicada: encaixa na divisória mais próxima (até 6 mm) e, se já houver linha ali,
+ * não cria nada. `null` quando não precisa criar (ou deu certo).
  */
 function criarLinhaDoClique(
   cx: Caixaria,
@@ -117,37 +105,46 @@ function criarLinhaDoClique(
 }
 
 /**
- * Aplica o clique no modo Frente. Devolve o motivo da recusa (com aviso já publicado) ou `null`. O primeiro clique
- * grava uma frente 'nenhuma' no vão e fica pendente; o segundo, em outro vão, grava a frente que cobre o meio.
+ * Aplica o clique no modo Frente: marca (ou desmarca) o vão; com Alt, cria a linha horizontal. Devolve o motivo da
+ * recusa (com aviso já publicado) ou `null`. Clique fora de vão não faz nada.
  */
 export function tratarCliqueFrente(clique: CliqueFrente3D, env: Record<string, unknown>): string | null {
   const s = useFamilia.getState();
-  const inicio = s.frenteVaoInicio;
-  const decisao = decisaoDoClique(inicio, clique.vaoId);
-  if (decisao === 'cancelar') {
-    s.set({ frenteVaoInicio: null });
+  const decisao = decisaoDoClique(clique.vaoId, clique.alt === true);
+  if (decisao === 'nada') return null;
+  if (decisao === 'marcar') {
+    s.marcarVao(clique.vaoId);
     return null;
   }
 
-  const motivo = executarPeca('Criar frente', (f) => {
+  return executarPeca('Criar linha', (f) => {
     const cx = f.caixaria;
     if (!cx) return 'família sem caixaria';
     const medidas = medidasParaGrade(env, f.parametros ?? []);
     const vao = resolverVaosCaixaria(f, env).find((item) => item.id === clique.vaoId);
     if (vao === undefined) return 'vão não existe';
+    const erro = criarLinhaDoClique(cx, vao, clique.posicaoNormalizada, medidas);
+    if (erro === null) sincronizarCaixaria(f);
+    return erro;
+  });
+}
 
+/**
+ * Enter no modo Frente: cria a frente 'nenhuma' que cobre os vãos marcados (um passo de desfazer) e limpa a marcação.
+ * Sem marcação não faz nada. Marcação que não forma retângulo recusa com aviso e mantém a marcação para ajuste.
+ */
+export function confirmarFrente(env: Record<string, unknown>): string | null {
+  const s = useFamilia.getState();
+  const marcados = s.vaosMarcados;
+  if (marcados.length === 0) return null;
+
+  const motivo = executarPeca('Criar frente', (f) => {
+    const cx = f.caixaria;
+    if (!cx) return 'família sem caixaria';
+    const medidas = medidasParaGrade(env, f.parametros ?? []);
     const fisica = gradeFisica(cx, medidas);
-    const areaFisica = frenteDoClique(
-      clique.vaoId,
-      decisao === 'criar-entre' ? inicio : null,
-      folhasDaFamilia(f, env, fisica),
-    );
+    const areaFisica = frenteDosMarcados(marcados, folhasDaFamilia(f, env, fisica));
     if (typeof areaFisica === 'string') return areaFisica;
-
-    if (decisao === 'criar') {
-      const erroLinha = criarLinhaDoClique(cx, vao, clique.posicaoNormalizada, medidas);
-      if (erroLinha !== null) return erroLinha;
-    }
 
     const atual = gradeDaCaixaria(cx, medidas.L, medidas.A, medidas.P, medidas.esp);
     const area = expandirArea(areaFisica, fisica, atual);
@@ -161,10 +158,6 @@ export function tratarCliqueFrente(clique: CliqueFrente3D, env: Record<string, u
     return null;
   });
 
-  if (motivo === null) {
-    s.set({ frenteVaoInicio: decisao === 'criar' ? clique.vaoId : null, vaoSel: clique.vaoId });
-  } else {
-    s.set({ frenteVaoInicio: null });
-  }
+  if (motivo === null) s.limparMarcados();
   return motivo;
 }

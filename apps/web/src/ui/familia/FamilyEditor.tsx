@@ -8,7 +8,8 @@ import { FamiliaDialogos } from './FamiliaDialogos.tsx';
 import { FamiliaFaixa } from './FamiliaFaixa.tsx';
 import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
 import { FamiliaVista } from './FamiliaVista.tsx';
-import { useFamilia, useResolucao, type DetalheFamilia, type VistaFamilia } from './familiaStore.ts';
+import { confirmarFrente } from './frente3dClique.ts';
+import { resolucaoCorrente, useFamilia, useResolucao, type DetalheFamilia, type VistaFamilia } from './familiaStore.ts';
 import './familia.css';
 
 /**
@@ -24,7 +25,7 @@ const DICAS_MODO_3D: Readonly<Record<ModoInteracao3DFamilia, string>> = {
   selecionar: 'Modo 3D: Selecionar — clique em uma peça ou vão para inspecionar (H = Prateleira, V = Divisória)',
   prateleira: 'Modo 3D: Prateleira — passe o mouse dentro de um vão e clique para inserir (Esc volta para Selecionar)',
   divisoria: 'Modo 3D: Divisória — passe o mouse dentro de um vão e clique para inserir (Esc volta para Selecionar)',
-  frente: 'Modo 3D: Frente — um clique cria a frente vazia; dois cliques em vãos diferentes cobrem o meio (Esc cancela o primeiro clique)',
+  frente: 'Modo 3D: Frente — clique nos vãos para marcar (clique de novo desmarca); Enter cria a frente; Esc limpa; Alt+clique cria linha',
   porta: 'Modo 3D: Porta — passe o mouse sobre um vão e clique para preencher (Esc volta para Selecionar)',
   gavetas: 'Modo 3D: Gavetas — passe o mouse sobre um vão e clique para inserir conjunto de gavetas (Esc volta para Selecionar)',
   cabideiro: 'Modo 3D: Cabideiro — clique em um vão para inserir cabideiro (Esc volta para Selecionar)',
@@ -59,22 +60,25 @@ function useAtalhos(): void {
 
       if (e.altKey || s.dialogo !== null) return;
       if (e.key === 'Escape') {
-        if (s.modo3d === 'frente' && s.frenteVaoInicio !== null) {
+        if (s.modo3d === 'frente' && s.vaosMarcados.length > 0) {
           e.preventDefault();
-          s.set({ frenteVaoInicio: null });
+          s.limparMarcados();
           return;
         }
         if (s.modo3d !== 'selecionar') {
           e.preventDefault();
-          s.set({ modo3d: 'selecionar', frenteVaoInicio: null });
+          s.set({ modo3d: 'selecionar', vaosMarcados: [] });
         }
         if (s.aninhadosSel.length > 0) s.selecionarAninhado(null);
+      } else if (e.key === 'Enter' && s.modo3d === 'frente') {
+        e.preventDefault();
+        confirmarFrente(resolucaoCorrente().env);
       } else if (tecla === 'h') {
         e.preventDefault();
-        s.set({ modo3d: 'prateleira', ferramenta: null, frenteVaoInicio: null });
+        s.set({ modo3d: 'prateleira', ferramenta: null, vaosMarcados: [] });
       } else if (tecla === 'v') {
         e.preventDefault();
-        s.set({ modo3d: 'divisoria', ferramenta: null, frenteVaoInicio: null });
+        s.set({ modo3d: 'divisoria', ferramenta: null, vaosMarcados: [] });
       }
     };
     window.addEventListener('keydown', onKey);
