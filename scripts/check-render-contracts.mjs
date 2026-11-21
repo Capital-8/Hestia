@@ -582,6 +582,325 @@ function checkFixturesAndBudgets() {
 }
 
 // ---------------------------------------------------------------------------
+// 7. Schemas e fixtures — $ref resolvível, instância válida e forma canônica (SCHEMAS §2).
+// ---------------------------------------------------------------------------
+
+const SCHEMAS_DIR = 'docs/render/schemas';
+
+// Pares fixture → schema. O par é explícito (e não derivado do `$schema`) porque
+// scene-snapshot.small.json aponta para case.schema.json só como referência de formato
+// (ver o `_comment` do próprio arquivo) e não é um case.json.
+const INSTANCE_PAIRS = [
+  ['docs/render/fixtures/settings.default.json', 'docs/render/schemas/render-settings.schema.json'],
+  ['docs/render/fixtures/still.request.json', 'docs/render/schemas/job-request.schema.json'],
+  ['docs/render/fixtures/still.done.json', 'docs/render/schemas/job-done.schema.json'],
+  ['docs/render/fixtures/case.example.json', 'docs/render/schemas/case.schema.json'],
+  ['docs/render/fixtures/case.example.json', 'tests/render/benchmark/case.schema.json'],
+  ['tests/render/fixtures/still-request.json', 'tests/render/benchmark/request.schema.json'],
+  ['docs/render/schemas/budgets.json', 'docs/render/schemas/budgets.schema.json'],
+  ['tests/render/benchmark/budgets.json', 'docs/render/schemas/budgets.schema.json'],
+];
+
+const REQUEST_FIXTURES = ['docs/render/fixtures/still.request.json', 'tests/render/fixtures/still-request.json'];
+const DONE_FIXTURES = ['docs/render/fixtures/still.done.json'];
+// SCHEMAS §2.1: `t`, `seq`, `jobId`, `sceneRevision`, `camera`, `settings`, `output` (+ pins opcionais).
+const REQUEST_REQUIRED_CANON = ['t', 'seq', 'jobId', 'sceneRevision', 'camera', 'settings', 'output'];
+const DONE_OUTPUT_ITEM_REQUIRED = ['kind', 'format', 'width', 'height', 'bytes', 'hash'];
+
+const schemaCache = new Map();
+function schemaEntry(relPath) {
+  const key = abs(relPath);
+  if (schemaCache.has(key)) return schemaCache.get(key);
+  const entry = { file: relPath, dir: path.dirname(key), schema: JSON.parse(readFileSync(key, 'utf8')) };
+  schemaCache.set(key, entry);
+  return entry;
+}
+
+function deref(entry, ref) {
+  if (ref.startsWith('#')) return { entry, pointer: ref.slice(1) };
+  const [file, pointer = ''] = ref.split('#');
+  return { entry: schemaEntry(path.resolve(entry.dir, file)), pointer };
+}
+
+function pointerGet(entry, pointer) {
+  if (!pointer || pointer === '/' || pointer === '#/') return entry.schema;
+  let cur = entry.schema;
+  for (const raw of pointer.replace(/^\//, '').split('/')) {
+    const token = decodeURIComponent(raw).replace(/~1/g, '/').replace(/~0/g, '~');
+    if (cur === null || typeof cur !== 'object' || !(token in cur)) return undefined;
+    cur = cur[token];
+  }
+  return cur;
+}
+
+// `null` se o $ref resolve; senão a explicação do problema.
+function refProblem(entry, ref) {
+  let target;
+  let pointer;
+  try {
+    ({ entry: target, pointer } = deref(entry, ref));
+  } catch (err) {
+    return `não resolve (${err.code ?? err.message})`;
+  }
+  if (pointerGet(target, pointer) === undefined) return `não resolve (ponteiro "${pointer || '/'}" ausente em ${target.file})`;
+  return null;
+}
+
+function collectRefs(schema) {
+  const refs = [];
+  walkJsonKeys(schema, (key, value) => {
+    if (key === '$ref' && typeof value === 'string') refs.push(value);
+  });
+  return refs;
+}
+
+function typeOf(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value) || value instanceof Uint8Array) return 'array';
+  if (Number.isInteger(value)) return 'integer';
+  return typeof value;
+}
+
+// Subconjunto draft 2020-12 usado pelos schemas do projeto: type/enum/const, required,
+// properties/additionalProperties, items, faixas, pattern, allOf/anyOf/oneOf/if-then-else e $ref.
+// `format` é ignorado de propósito (sem dependência externa); o resto do formato é checado pelos checks 1–6.
+function validateInstance(entry, value, schema = entry.schema, at = '$') {
+  const errs = [];
+  if (schema === true || schema === undefined) return errs;
+  if (schema === false) {
+    errs.push(`${at}: schema "false" rejeita qualquer valor`);
+    return errs;
+  }
+  const add = (m) => errs.push(`${at}: ${m}`);
+
+  if (typeof schema.$ref === 'string') {
+    const problem = refProblem(entry, schema.$ref);
+    if (problem) {
+      add(`$ref "${schema.$ref}" ${problem}`);
+      return errs;
+    }
+    const target = deref(entry, schema.$ref);
+    return validateInstance(target.entry, value, pointerGet(target.entry, target.pointer), at);
+  }
+
+  if (Array.isArray(schema.allOf)) for (const sub of schema.allOf) errs.push(...validateInstance(entry, value, sub, at));
+  if (Array.isArray(schema.anyOf) && !schema.anyOf.some((sub) => validateInstance(entry, value, sub, at).length === 0)) {
+    add('nenhuma alternativa de anyOf aceita o valor');
+  }
+  if (Array.isArray(schema.oneOf)) {
+    const valid = schema.oneOf.filter((sub) => validateInstance(entry, value, sub, at).length === 0).length;
+    if (valid !== 1) add(`oneOf com ${valid} alternativas válidas (esperado 1)`);
+  }
+  if (schema.if) {
+    const branch = validateInstance(entry, value, schema.if, at).length === 0 ? schema.then : schema.else;
+    if (branch) errs.push(...validateInstance(entry, value, branch, at));
+  }
+
+  if (schema.const !== undefined && JSON.stringify(value) !== JSON.stringify(schema.const)) {
+    add(`esperado ${JSON.stringify(schema.const)}, achou ${JSON.stringify(value)}`);
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.some((opt) => JSON.stringify(opt) === JSON.stringify(value))) {
+    add(`${JSON.stringify(value)} fora do enum ${JSON.stringify(schema.enum)}`);
+  }
+
+  if (schema.type) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actual = typeOf(value);
+    const okType = types.some((t) => (t === 'number' ? actual === 'number' || actual === 'integer' : t === actual));
+    if (!okType) {
+      add(`tipo ${types.join('|')} esperado, achou ${actual}`);
+      return errs;
+    }
+  }
+
+  if (typeof value === 'string') {
+    if (schema.minLength !== undefined && value.length < schema.minLength) add(`comprimento ${value.length} < minLength ${schema.minLength}`);
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) add(`comprimento ${value.length} > maxLength ${schema.maxLength}`);
+    if (schema.pattern && !new RegExp(schema.pattern).test(value)) add(`${JSON.stringify(value)} não casa com ${schema.pattern}`);
+  }
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) add(`${value} < minimum ${schema.minimum}`);
+    if (schema.maximum !== undefined && value > schema.maximum) add(`${value} > maximum ${schema.maximum}`);
+    if (schema.exclusiveMinimum !== undefined && value <= schema.exclusiveMinimum) add(`${value} <= exclusiveMinimum ${schema.exclusiveMinimum}`);
+    if (schema.exclusiveMaximum !== undefined && value >= schema.exclusiveMaximum) add(`${value} >= exclusiveMaximum ${schema.exclusiveMaximum}`);
+    if (schema.multipleOf !== undefined && value % schema.multipleOf !== 0) add(`${value} não é múltiplo de ${schema.multipleOf}`);
+  }
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) add(`${value.length} itens < minItems ${schema.minItems}`);
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) add(`${value.length} itens > maxItems ${schema.maxItems}`);
+    if (schema.uniqueItems && new Set(value.map((v) => JSON.stringify(v))).size !== value.length) add('uniqueItems violado');
+    if (schema.items) value.forEach((item, i) => errs.push(...validateInstance(entry, item, schema.items, `${at}[${i}]`)));
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of schema.required ?? []) {
+      if (!(key in value)) add(`falta o campo obrigatório "${key}"`);
+    }
+    for (const [key, sub] of Object.entries(schema.properties ?? {})) {
+      if (!(key in value)) continue;
+      if (sub === false) add(`campo "${key}" proibido pela forma canônica`);
+      else errs.push(...validateInstance(entry, value[key], sub, `${at}.${key}`));
+    }
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(value)) {
+        if (!(key in (schema.properties ?? {}))) add(`propriedade extra "${key}"`);
+      }
+    } else if (schema.additionalProperties && schema.additionalProperties !== true) {
+      for (const key of Object.keys(value)) {
+        if (key in (schema.properties ?? {})) continue;
+        errs.push(...validateInstance(entry, value[key], schema.additionalProperties, `${at}.${key}`));
+      }
+    }
+  }
+  return errs;
+}
+
+function checkSchemasAndFixtures() {
+  const check = 'validacao-de-schemas';
+
+  // 7.1 Meta: todo `docs/render/schemas/*.schema.json` abre, declara draft 2020-12 e tem $ref resolvível.
+  let schemaCount = 0;
+  if (!existsSync(abs(SCHEMAS_DIR))) {
+    pending(check, `${SCHEMAS_DIR} ainda não existe (planejado F1); nada a verificar`, SCHEMAS_DIR);
+  } else {
+    for (const name of readdirSync(abs(SCHEMAS_DIR)).sort()) {
+      if (!name.endsWith('.schema.json')) continue;
+      const relPath = `${SCHEMAS_DIR}/${name}`;
+      let entry;
+      try {
+        entry = schemaEntry(relPath);
+      } catch (err) {
+        error(check, `JSON inválido em ${relPath}: ${err.message}`, relPath);
+        continue;
+      }
+      schemaCount++;
+      if (entry.schema.$schema !== 'https://json-schema.org/draft/2020-12/schema') {
+        warn(check, `${name} sem "$schema" draft 2020-12 (achou ${JSON.stringify(entry.schema.$schema ?? null)})`, relPath);
+      }
+      if (!entry.schema.type && !entry.schema.properties && !entry.schema.required) {
+        warn(check, `${name} sem type/properties/required na raiz; forma não verificável`, relPath);
+      }
+      for (const ref of collectRefs(entry.schema)) {
+        const problem = refProblem(entry, ref);
+        if (problem) error(check, `$ref "${ref}" ${problem}`, relPath);
+      }
+    }
+  }
+
+  // 7.2 Instância: cada fixture é validada contra o JSON Schema do seu par.
+  let pairsOk = 0;
+  for (const [fixture, schema] of INSTANCE_PAIRS) {
+    if (!existsSync(abs(fixture))) {
+      pending(check, `${fixture} ainda não existe`, fixture);
+      continue;
+    }
+    if (!existsSync(abs(schema))) {
+      pending(check, `${schema} ainda não existe`, schema);
+      continue;
+    }
+    let entry;
+    let data;
+    try {
+      entry = schemaEntry(schema);
+      data = JSON.parse(readFileSync(abs(fixture), 'utf8'));
+    } catch (err) {
+      error(check, `não consegui ler ${fixture} × ${schema}: ${err.message}`, fixture);
+      continue;
+    }
+    const errs = validateInstance(entry, data);
+    if (errs.length > 0) {
+      const head = errs.slice(0, 3).join(' | ');
+      const more = errs.length > 3 ? ` (+${errs.length - 3})` : '';
+      error(check, `${fixture} não valida contra ${schema}: ${head}${more}`, fixture);
+    } else {
+      pairsOk++;
+    }
+  }
+
+  // 7.3 Forma canônica de SCHEMAS §2: `output` singular no pedido, `outputs[]` no done.
+  for (const relPath of REQUEST_FIXTURES) {
+    if (!existsSync(abs(relPath))) {
+      pending(check, `${relPath} ainda não existe`, relPath);
+      continue;
+    }
+    const data = parseJson(relPath, check);
+    if (!data) continue;
+    const missing = REQUEST_REQUIRED_CANON.filter((key) => !(key in data));
+    if (missing.length) error(check, `pedido sem campo canônico de SCHEMAS §2.1: ${missing.join(', ')}`, relPath);
+    if ('outputs' in data) error(check, 'pedido com "outputs"; SCHEMAS §2.1 usa "output" singular', relPath);
+    if (data.output !== undefined && (typeof data.output !== 'object' || Array.isArray(data.output))) {
+      error(check, '"output" do pedido não é objeto', relPath);
+    }
+  }
+  for (const relPath of DONE_FIXTURES) {
+    if (!existsSync(abs(relPath))) {
+      pending(check, `${relPath} ainda não existe`, relPath);
+      continue;
+    }
+    const data = parseJson(relPath, check);
+    if (!data) continue;
+    if ('output' in data) error(check, 'done com "output" singular; SCHEMAS §2.2 usa outputs[]', relPath);
+    if (!Array.isArray(data.outputs) || data.outputs.length === 0) {
+      error(check, 'done sem outputs[] (pelo menos um item)', relPath);
+      continue;
+    }
+    data.outputs.forEach((item, i) => {
+      const missing = DONE_OUTPUT_ITEM_REQUIRED.filter((key) => !(key in (item ?? {})));
+      if (missing.length) error(check, `outputs[${i}] sem: ${missing.join(', ')}`, relPath);
+    });
+  }
+
+  // 7.3.b Os próprios schemas declaram a forma canônica.
+  const schemaRequired = [
+    ['docs/render/schemas/job-request.schema.json', 'output', 'outputs'],
+    ['tests/render/benchmark/request.schema.json', 'output', 'outputs'],
+    ['docs/render/schemas/job-done.schema.json', 'outputs', 'output'],
+  ];
+  for (const [relPath, mustHave, mustNotHave] of schemaRequired) {
+    if (!existsSync(abs(relPath))) {
+      pending(check, `${relPath} ainda não existe`, relPath);
+      continue;
+    }
+    let entry;
+    try {
+      entry = schemaEntry(relPath);
+    } catch {
+      continue; // JSON inválido já reportado em 7.1/6.x
+    }
+    if (!(entry.schema.required ?? []).includes(mustHave)) {
+      error(check, `schema sem "${mustHave}" em required (forma canônica de SCHEMAS §2)`, relPath);
+    }
+    const forbidden = entry.schema.properties?.[mustNotHave];
+    if (forbidden !== undefined && forbidden !== false) {
+      error(check, `schema aceita "${mustNotHave}" como objeto; SCHEMAS §2 proíbe no ${mustHave === 'output' ? 'done' : 'pedido'}`, relPath);
+    }
+  }
+
+  // 7.4 Espelho case.schema.json: docs × tests, ignorando $id/$schema/description.
+  const mirror = ['docs/render/schemas/case.schema.json', 'tests/render/benchmark/case.schema.json'];
+  if (mirror.every((f) => existsSync(abs(f)))) {
+    const normalize = (relPath) => {
+      const copy = { ...schemaEntry(relPath).schema };
+      delete copy.$id;
+      delete copy.$schema;
+      delete copy.description;
+      return JSON.stringify(copy);
+    };
+    try {
+      if (normalize(mirror[0]) !== normalize(mirror[1])) {
+        error(check, 'case.schema.json difere de docs/render/schemas/case.schema.json (espelho sem sincronia)', mirror[1]);
+      }
+    } catch (err) {
+      error(check, `não consegui comparar os espelhos de case.schema.json: ${err.message}`, mirror[1]);
+    }
+  }
+
+  const clean = results.every((r) => !(r.check === check && r.severity === 'error'));
+  if (clean && schemaCount > 0 && pairsOk > 0) {
+    ok(check, `${schemaCount} schema(s) com $ref resolvível; ${pairsOk}/${INSTANCE_PAIRS.length} fixture(s) válido(s); forma canônica §2 conferida`);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Execução
 // ---------------------------------------------------------------------------
 
@@ -591,6 +910,7 @@ checkPassOrder();
 checkConstantProvenance();
 checkFeaturesAndFlags();
 checkFixturesAndBudgets();
+checkSchemasAndFixtures();
 
 const order = { error: 0, warn: 1, pending: 2, ok: 3 };
 results.sort((a, b) => order[a.severity] - order[b.severity]);

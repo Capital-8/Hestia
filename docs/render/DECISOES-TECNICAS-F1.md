@@ -168,9 +168,9 @@ e o contador fica visível em `stats`.
 Observações de contrato:
 
 - Nada aqui cria campo novo em `settings`. `quality.preview`, `quality.maxFps` e `quality.temporalAA` já existem
-  (`SCHEMAS §1`, l. 179–186). A **escala efetiva** é diagnóstico do backend e vai em `stats` (aditivo, ignorado por
-  quem não conhece — `PROTOCOLO §9.1`).
-- A UI já expõe "Escala da prévia 50/75/100 %" (`UI §7.11`, l. 590) como campo de **sessão**. Se o produto quiser
+  (`SCHEMAS §1`). A **escala efetiva** é diagnóstico do backend e vai em `stats` (aditivo, ignorado por quem não
+  conhece — `PROTOCOLO §9.1`).
+- A UI já expõe "Escala da prévia 50/75/100 %" (`UI §7.11`) como campo de **sessão**. Se o produto quiser
   esse controle no fio, é campo aditivo em `settings.quality` — **decisão do dono do `SCHEMAS`, não desta task**
   (registrado em §5).
 - Sem "clamp silencioso" em resolução de still: o comportamento é erro claro (`CONTRATO §7.1`). Em textura a regra
@@ -468,6 +468,10 @@ WebSocket, não de "zero-copy". Prometer zero-copy seria falso e está vetado (`
 *Contras:* joga 237–474 MiB/s no socket; o teto de ~250 MB/s fica colado no requisito; perde o *latest-wins* barato
   (o WS tem framing e backpressure próprios).
 
+> **Pipe (named pipe / Unix socket) é variante de C**, não uma quarta opção: é *stream* como o WS, sem enquadramento
+> JSON, mas ainda paga cópia e serialização no SO; não muda a conta de 237 MiB/s e não tem canal de anúncio no
+> `welcome`. Se o spike quiser comparar, entra como **C2** no mesmo benchmark, com o mesmo critério de F1-S2.
+
 ### 3.4 Recomendação
 
 **A**, com uma **regra de decisão medida** no spike do início da F1 (`ARQUITETURA §10-A1`):
@@ -493,8 +497,8 @@ Não se redefine o cabeçalho: valem `magic "HSPV"`, `version`, `width`, `height
 
 1. **Criação (app, antes do spawn).** O app calcula o tamanho para a prévia máxima da sessão (1080p):
    `3 × (1920 × 1080 × 4) + 3 × header` = **23,7 MiB + headers** **[D]**. Tamanho **fixo** por sessão; mudar a
-   resolução da prévia exige segmento novo + `preview.reconfigure` (**v2**) ou restart do sidecar (v1).
-2. **Strider alinhado a 256.** `stride = ceil(width × 4 / 256) × 256` **[D]**, para o consumidor poder usar
+   resolução da prévia exige segmento novo (v1: restart do sidecar; redimensionar a quente é **v2**).
+2. **Stride alinhado a 256.** `stride = ceil(width × 4 / 256) × 256` **[D]**, para o consumidor poder usar
    `copyBufferToTexture` (que exige `bytesPerRow` múltiplo de 256) além de `writeTexture`. O `stride` já está no
    cabeçalho; 1920×4 = 7680 = 30 × 256 (sem padding), 1366×4 = 5464 → 5632.
 3. **Passagem do nome.** Nome vai ao sidecar por **variável de ambiente** (`HESTIA_PREVIEW_SHM`), **nunca** por
@@ -602,10 +606,12 @@ Como a F0.28 é dona da propagação em `DECISOES`, o diff abaixo é **entrada**
 
 | Onde | Hoje | Proposta |
 |---|---|---|
-| `DECISOES-F0 §1`, l. 37 (`D-TEXTURA-WEB`) | status `ADIADA (F1)`; critério "teste de textura web" | status **`FECHADA (v1 = RGBA8; KTX2 v2.1)`**; critério **`DECISOES-TECNICAS-F1 §2.7` (F1-T1…T7)** |
-| `DECISOES-F0 §3`, l. 108 (`D-SHM-IPC`) | `F1 (protótipo)`; sem critério | **`FECHADA (ratificar)`**; dono ARQ; critério **`§3.6` (F1-S1…S8)**; regra de reversão em `§3.4` |
-| `DECISOES-F0 §3`, l. 110 (`D-WEB-BUDGETS`) | `F1`; "orçamentos web" | **`FECHADA (ratificar)`**; dono RENDER; critério **`§1.7` (F1-W1…W6)** |
+| `DECISOES-F0 §1` (`D-TEXTURA-WEB`) | status `ADIADA (F1)`; critério "teste de textura web" | status **`FECHADA (v1 = RGBA8; KTX2 v2.1)`**; critério **`DECISOES-TECNICAS-F1 §2.7` (F1-T1…T7)** |
+| `DECISOES-F0 §3` (`D-SHM-IPC`) | `F1 (protótipo)`; sem critério | **`FECHADA (ratificar)`**; dono ARQ; critério **`§3.6` (F1-S1…S8)**; regra de reversão em `§3.4` |
+| `DECISOES-F0 §3` (`D-WEB-BUDGETS`) | `F1`; "orçamentos web" | **`FECHADA (ratificar)`**; dono RENDER; critério **`§1.7` (F1-W1…W6)** |
 | `REVISAO-FINAL-F0 §4` e `§5.4` | três decisões "sem critério"; web still bloqueado | remover as três da lista de bloqueio **após** a ratificação; `§5.4` passa a apontar `DECISOES-TECNICAS-F1 §1.7/§2.7` |
+
+> Referência por **ID/seção**, não por linha: a F0.28 está propagando `DECISOES-F0` em paralelo e as linhas mudam.
 
 > Enquanto o diff não for aplicado, este documento é a **fonte do critério**; o `DECISOES-F0` continua sendo o
 > registro único de status.
@@ -627,7 +633,7 @@ Como a F0.28 é dona da propagação em `DECISOES`, o diff abaixo é **entrada**
 
 | Item | Proposta | Por quê é aditivo |
 |---|---|---|
-| `stats` de prévia | `previewScale`, `effectivePreset`, `texture_bytes`, `texture_uploads`, `preview_tearing`, `preview_fallback`, `textures.downscaled[]` | `stats` é diagnóstico e campo novo é ignorado por quem não conhece (`PROTOCOLO §9.1`, l. 737) |
+| `stats` de prévia | `previewScale`, `effectivePreset`, `texture_bytes`, `texture_uploads`, `preview_tearing`, `preview_fallback`, `textures.downscaled[]` | `stats` é diagnóstico e campo novo é ignorado por quem não conhece (`PROTOCOLO §9.1`) |
 | Aviso de downscale por job | **não** criar campo agora; se o produto exigir, `done.warnings[]` é aditivo e fica com o dono do `SCHEMAS` | evita inventar forma de dados nesta task |
 | `settings.quality.previewScale` | **não** criar; a escala efetiva é do backend e a UI já tem `previewScale` de sessão (`UI §7.11`) | mudança de `SCHEMAS` não é escopo da F0.30 |
 | Mensagem nova de SHM | **nenhuma**; o attach é o primeiro frame e o canal de supervisão já existe (`ARQUITETURA §3.3`) | protocolo 1.2 fica intacto |

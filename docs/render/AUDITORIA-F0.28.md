@@ -169,3 +169,118 @@ fechada por quem é dono da F0.29.
    BENCHMARK e F0.16 usam os mesmos nomes e os cinco valores” — que esta auditoria considera cumprido (fora R2).
 
 ---
+## 4. Checklist do gate F0 — estado em 2026-11-21
+
+### 4.1 O que aprovar (técnico)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| F0.1–F0.22 como base (inventário, cena/captura, atmosfera V2+Complemento, materiais, GI, pós, terreno, presets, CPU, cor, câmera, iluminação) | **pronto** | §2 desta auditoria; `CHECKLIST §1` itens 1–3, 5, 9–12, 14 |
+| F0.28 — propagação documental (`BENCHMARK`, `FLUXO`, `UI`, `SCHEMAS`, `PROTOCOLO`, `CONTRATO`, `SPEC-GI`, `TRACEABILITY`, `CHECKLIST`, `DECISOES`, `PLANO`, `ESTADO`) | **pronto com ressalvas** | §1 (7/7 verificações mecânicas) e §2 (23 fechados); ressalvas R1–R3 |
+| F0.23 — CI de contratos | **não pronto** | R5 |
+| F0.24 — `SPEC-ASSETS-TEXTURAS-STREAMING` | **entregue** (`09:16`), status não refletido | `PLANO:73` e `ESTADO §3.2:52` ainda dizem “a fazer/não entregue” |
+| F0.25 — reextração | **entregue** (`/run/media/dennylson/HD_1TB/enscape-artifacts/` com `MANIFEST.md`, `shaders/`, `strings/`, 1,2 GB) | não registrada em `PLANO`/`ESTADO` |
+| F0.29 — `SPEC-PROJETO-RENDER` | **entregue como PROPOSTA**, com conflitos desatualizados | R4 |
+| F0.30 — `DECISOES-TECNICAS-F1` | **em andamento** — arquivo termina com `<!-- F0.30:CONTINUA -->` (`:411`) | R4/§3 |
+
+### 4.2 O que ratificar (dono)
+
+- [ ] `D-ESCOPO-TERRENO` = **A** (v1 = terreno; grama/água v2/F6) — `DECISOES-F0 §1.1:46`.
+- [ ] Hierarquia normativa — `PLANO` decisão 12 (`:20`) e `SCHEMAS §0:15–22`.
+- [ ] `D-GATE-LOCAL` — `BENCHMARK §4.3:303–339` (já escrito; ratificação formal).
+- [ ] `D-LIMITES-GPU` e `D-WEBGPU` — `DECISOES-F0 §1:38–39`.
+- [ ] `D-PRESET-MAPA` — `DECISOES-F0 §1:40`.
+- [ ] `D-APROVACAO-SPECS` — `DECISOES-F0 §5:146`; só depois de R1/R2/R3 e da F0.23.
+
+### 4.3 O que pode começar em paralelo (F1)
+
+| Frente | Pode começar? | Por quê |
+|---|---|---|
+| Workspace `crates/render` + `render-core` | **Sim** | `ARQUITETURA §2`; tipos podem ser gerados de `render-settings.schema.json` |
+| `scripts/check-render-boundaries.mjs` | **Sim** | barato, independente de settings |
+| Envelope/auth/ack/heartbeat do protocolo | **Sim** | `PROTOCOLO §1–§2`; C12 fechado |
+| Sidecar: spawn, token, logs, `ready`, crash/restart | **Sim** | `ARQUITETURA §3` |
+| View shell `OpenView{kind:'render'}` + ribbon + status + `RenderSession` | **Sim** | `UI §2`, `FLUXO §3` |
+| **Painel de settings** | **Sim** (mudou em relação à F0.27) | C05 e C22 núcleo fechados; `SCHEMAS §1.2` = `FLUXO §5.2`; resta R2 (1 linha) |
+| Harness de benchmark (scaffolding + `budgets.json`) | **Sim** | `BENCHMARK §5–§6`; request do §3.1 agora é válido |
+| Raster: GBuffer + CSM 4 + PBR + tonemap | **Sim** | `SCHEMAS §3.2`; ingestão linear |
+| Atmosfera WGSL (LUTs, céu, nuvens, névoa) | **Sim** | V2 + Complemento normativas; propagação feita |
+| Still job + encode PNG/EXR | **Sim** | `SCHEMAS §2/§4` |
+| `check-render-contracts` no CI | **Sim, em modo relatório** | `--strict` ainda reprova (R5) |
+
+### 4.4 O que continua bloqueado
+
+| Frente | Bloqueio | Quem fecha |
+|---|---|---|
+| **Reapresentação do gate** | F0.23 (R5) + F0.29/F0.30 + ratificações de §4.2 | COORD/DONO |
+| Web still + OPFS com orçamento | `D-WEB-BUDGETS` tem **proposta** em F0.30 (`:131–170`), não ratificada; `DECISOES-F0 §3:110` ainda sem critério | DONO/RENDER |
+| Textura web (bytes/OPFS × handle) | `D-TEXTURA-WEB` idem (F0.30 §2, proposta) | ARQ |
+| Vegetação/água | C17 pendente de ratificação | DONO |
+| F4 DOF / câmera fotográfica | `SCHEMAS §1` não tem campo de DOF/exposição de lente; `CONTRATO §3.7` não cita `SPEC-CAMERA-LENTE` | ARQ |
+| `Project.render` como forma oficial | F0.29 é **PROPOSTA** e ainda lista conflitos que não existem (R4) | dono da F0.29 |
+
+### 4.5 O gate pode ser reapresentado **hoje**?
+
+# NÃO.
+
+Não por causa da F0.28 — a propagação está feita e verificada. O gate não pode ser reapresentado hoje porque:
+
+1. **F0.23 não fechou**: `CI.md` ausente, entrada npm ausente, `--strict` reprovando, fixtures de `docs/` não
+   validados contra os schemas (`CHECKLIST §1` item 15; `PLANO:76` coloca a F0.23 **antes** da aprovação formal).
+2. **F0.25 e F0.24 estão entregues mas não registradas** em `PLANO`/`ESTADO` — o pacote que o dono assinaria não é o
+   pacote que existe.
+3. **F0.29 está em conflito com o próprio diff da F0.28** (R4) e a F0.30 está **incompleta** (`CONTINUA`).
+4. **Ratificações de §4.2 pendentes** — em especial `D-ESCOPO-TERRENO` e `D-APROVACAO-SPECS`.
+
+O que falta, em ordem: R5 → R1 → R3 → R2 → R4 → sincronizar status (R6) → ratificar §4.2. Com R1–R4 corrigidos e a
+F0.23 fechada, **a F0.28 não é mais o obstáculo**; o gate vira decisão do dono.
+
+---
+
+## 5. Veredito
+
+# F0.28: PRONTO COM RESSALVAS · Gate F0: NÃO PRONTO HOJE
+
+**Sobre o diff da F0.28:** ele é **real e substancial**. As sete verificações mecânicas passam; os três arquivos que a
+F0.27 apontava como não propagados (`BENCHMARK`, `FLUXO`, `UI`) foram corrigidos de fato; `TRACEABILITY` deixou de
+atestar FECHADO sem diff (os 12 itens de N01 estão explicitamente `PARCIAL (F0.28)`); C01–C26 saíram de
+8/1/14/3 para **23 fechados / 1 ratificar / 2 parciais / 0 abertos**.
+
+**As ressalvas são pontuais, não estruturais:** uma soma de orçamento (R1), um enum de prévia (R2), uma linha da spec
+de presets que reintroduz `Project.render.still` (R3) e uma spec paralela com evidência velha (R4). Nenhuma exige
+reabrir pesquisa, refazer spec ou tocar código.
+
+### As 5 correções restantes, por prioridade
+
+1. **Fechar a F0.23 e o registro (R5 + R6).** Criar `docs/render/CI.md`; adicionar `npm run check:render-contracts`;
+   decidir a política do `--strict` (isenção explícita **ou** 0 avisos) e implementá-la no script, para que
+   `--strict` passe; validar `docs/render/fixtures/*` contra `docs/render/schemas/*.json` (hoje só parseia); remover
+   `x-status: provisorio-ate-F0.22`; atualizar `PLANO`/`ESTADO` para F0.24/F0.25/F0.28/F0.29/F0.30.
+   *Sem isso o gate não tem portão técnico.*
+2. **R1 — reconciliar `uiCompositionSubmit`.** `budgets.json:66` → `0.7` (e o espelho em `tests/`), remover a nota
+   `BENCHMARK §5.4:413–414` que ainda fala em 1,0 ms. Fecha N12 e o `CHECKLIST` item 13.
+3. **R3 — remover `Project.render.still.quality` de `SPEC-QUALIDADE-PRESETS §6` #2** e atualizar as referências
+   (`FLUXO.md:434`, `UI.md:610`). Fecha o resíduo de C22 e elimina a terceira forma de persistência.
+4. **R2 — `SCHEMAS §3.1:361`:** trocar `medium` por `balanced` no mapeamento de `previewQuality`. Uma linha; evita
+   `invalid_settings` na primeira implementação do painel.
+5. **R4 — atualizar `SPEC-PROJETO-RENDER §2.4`:** marcar C-R1/R2/R3/R8/R9 como **resolvidos pela F0.28** (ou reescrever
+   as evidências), deixando abertos só C-R4/R5/R6/R7, que são reais. Sem isso a spec que propõe a forma oficial de
+   `Project.render` contradiz o estado atual do `FLUXO`/`PROTOCOLO`.
+
+**Risco de não fazer:** o gate seria reapresentado com um portão de CI que reprova, um orçamento que soma 17,0 ms
+para um total de 16,7 ms e duas specs (presets e `Project.render`) ensinando uma forma de settings que o `SCHEMAS`
+proíbe. É exatamente o tipo de erro que a F0.22/F0.28 existiram para eliminar.
+
+---
+
+## 6. Limitações desta auditoria
+
+- Sem `git` no PATH: autoria do diff inferida por conteúdo + mtime; nenhuma linha de código de produção foi revisada.
+- Li integralmente `REVISAO-FINAL-F0`, `BENCHMARK`, `FLUXO`, `UI` (seções citadas), `SCHEMAS`, `PROTOCOLO` (§3.5/§3.6),
+  `CONTRATO-CENA` (seções citadas), `TRACEABILITY`, `CHECKLIST`, `DECISOES-F0`, `PLANO`, `ESTADO-ATUAL`,
+  `VALIDACAO`, `SPEC-GI` §6.1, `SPEC-QUALIDADE` §6/§7, `SPEC-POST` §9.2, `SPEC-PROJETO-RENDER` §2.1/§2.4 e
+  `DECISOES-TECNICAS-F1` §0–§2.9. Não reli integralmente `ARQUITETURA-RUST` nem `INVENTARIO`; as citações desses
+  vêm de trechos localizados por `grep` e da revisão anterior, e estão marcadas como tal.
+- As tarefas F0.23/F0.25/F0.29/F0.30 estavam em execução durante esta auditoria (mtimes `09:16–09:23`); os estados
+  de §4 são um retrato do instante da leitura, não um veredito sobre o trabalho delas.
+- Este arquivo não altera nenhum documento revisado e não faz commit.
