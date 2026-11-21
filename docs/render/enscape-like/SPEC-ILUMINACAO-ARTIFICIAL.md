@@ -166,7 +166,7 @@ Consequências de precisão **[C]**:
 
 ### 1.3 Unidades e intensidade
 
-- **[C]** Para pontuais a atenuação é **1/d²** (`Light.glsl:4199–4206`: `invDist2 = 1/max(0.001, d²)`,
+- **[C]** Para pontuais a atenuação é **1/d²** (`Light.glsl:4091–4094`: `invDist2 = 1/max(0.001, d²)`,
   `E = max(0,N·L)·invDist2`), o BRDF difuso é `albedo·(1−metal)/π` (o `M_1_PI` é aplicado no fim,
   `Light.glsl:4759`) e o resultado final é `(albedo(1−m)·difuso + especular)·1/π·cor·I·W·sombra`. Isso é
   Lambert com **I em candela** (cd) — consistente com os nomes `Lumen per Lamp`/`Candela Multiplier` do parser
@@ -211,13 +211,13 @@ serializado (daí `…ForceRecalculation`). Não há shader para isso: os raios 
 "lightRaycast" no pacote). **[?]** o número de raios, o percentil default e a função `f` exata.
 
 O uso no shader é só o raio final: `W(d) = (1 − (d²/R²)²)²` = `(1 − (d/R)⁴)²`
-(`Light.glsl:3847–3853`, aplicado em `:4078`, `:4112`, `:5656`) e o corte duro `d² > R² → fora`
-(`Light.glsl:4729–4733`).
+(`Light.glsl:3847–3853`, aplicado em `Light.glsl:4803` e em `LightsTiledShading.glsl:5608`) e o corte duro
+`d² > R² → fora` (`Light.glsl:4715–4718`).
 
 ### 1.5 Falloff de cone
 
 **[C]** `cos(meio-ângulo)` vem de `unpackUnorm4x8(dimsTypeAngle).z` + `HALF_ANGLE_PADDING`
-(`Light.glsl:4788`; padding `0.009` para spot em `:4560`, `0.0` para os demais em `:4565`). A queda é:
+(`Light.glsl:4722`; padding `0.009` para spot em `:4560`, `0.0` para os demais em `:4563`). A queda é:
 
 ```glsl
 // spot, Light.glsl:4799-4801
@@ -238,8 +238,8 @@ cone = smoothstep(t);          // t*t*(3-2t), Light.glsl:248-251
 
 **[C]** `r_tiledLightShading` — *"Use tiled shading for artificial lighting"* (`renderer.strings.txt:253637`).
 Quando desligado, o Enscape desenha os **proxies de luz** como geometria aditiva: o `main` de `Light.glsl`
-(linhas `4820–4905`) roda por fragmento do proxy, usa `early_fragment_tests`, escreve `vec4(luz,1)` num alvo
-`rgba16f` (`Light.glsl:4828`, `LightsTiledShading.glsl:5464`) e o `PositionRadius`/`radius` faz o recorte.
+(linhas `4837–4905`) roda por fragmento do proxy, usa `early_fragment_tests`, escreve `vec4(luz,1)` num alvo
+`rgba16f` (`Light.glsl:4835`, `LightsTiledShading.glsl:5464`) e o `PositionRadius`/`radius` faz o recorte.
 Os mesmos dois caminhos existem para lightmap (`DrawLightMap.glsl:10493`) e para ReSTIR.
 
 ### 1.7 Presets e orçamento observáveis (não são os do Hestia)

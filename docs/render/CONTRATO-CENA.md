@@ -9,9 +9,10 @@ explícitos para o renderizador.
 (mensagens, framing e job), [FLUXO.md](FLUXO.md) §4 (contrato de alto nível), [BENCHMARK.md](BENCHMARK.md)
 (cena de referência e orçamentos).
 
-> **Integra F0.2 final, 2026-11-20.** A `SPEC-CENA-E-CAPTURA.md` foi concluída e é a fonte do contrato de captura.
+> **Integra F0.2 final, 2026-11-20.** A `SPEC-CENA-E-CAPTURA.md` foi concluída e é a fonte do **comportamento** de captura.
 > Esta revisão acrescenta o **pin do job** (§4.7): cena + câmera + settings congelados, captura sem alterar a cena.
-> Onde houver conflito, a F0.2 vence.
+> **Forma de dados:** `docs/render/SCHEMAS.md §2` (C03). **Comportamento:** F0.2. Não existe mais precedência
+> circular “a F0.2 vence” sobre a forma; a F0.2 continua dona do comportamento de captura.
 
 Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 · **[a confirmar]** gate F0.7.
 
@@ -106,9 +107,14 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
 
 ### 2.4 Cores e texturas
 
-- Cor de material/luz: `#rrggbb` em **sRGB**. O backend lineariza na ingestão; uniforms e shaders trabalham em
-  linear.
-- Textura de cor: `colorSpace: "srgb"` (padrão). Normal/roughness/outros: `colorSpace: "linear"`.
+**Decisão única (C09), normativa em `SPEC-COLOR-MANAGEMENT.md §7.2/§7.3`:**
+
+- Cor de material/luz: `#rrggbb` em **sRGB**. A ingestão decodifica com a **EOTF sRGB exata** para **linear-sRGB D65**,
+  que é o espaço de trabalho de uniforms, shaders, IBL e GI. Nada de `pow(2.2)` como atalho de shading.
+- O GBuffer pode guardar o albedo **sRGB-encoded** (`Rgba8Unorm`) por banda; nesse caso **todo** consumidor aplica a
+  EOTF exata e faz o produto tint × textura **em linear**. O GBuffer não é um domínio de cor independente.
+- Textura de cor: `colorSpace: "srgb"`. Normal/roughness/outros: `colorSpace: "linear"`.
+- Textura de cor é decodificada uma vez; mips de albedo são gerados em espaço **linear** (não sobre bytes gama).
 - `opacity` e `alphaMode` são independentes: `opacity` multiplica o alpha; `alphaMode` decide o passe.
 - Sem `data:` e sem base64. Textura é sempre um `uri` endereçável + `hash`; os bytes não viajam no JSON.
 
@@ -238,7 +244,7 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 | `indices` | obrigatório; `u32`; cada índice < `vertexCount` |
 | `groups` | opcional; se presente, particiona os índices; material deve existir |
 | `aabb` | opcional; local; se presente, deve conter todos os vértices |
-| `binary.layout` | offsets em bytes, alinhados a 16; sem sobreposição; dentro de `byteLength` |
+| `binary.layout` | offsets em bytes, alinhados a **16**; sem sobreposição; dentro de `byteLength`. `byteLength` não precisa ser múltiplo de 16, mas cada offset sim (C11) |
 | `binary.blobId` | id do blob no manifesto da mensagem (§4.1) |
 
 - **Malha compartilhada:** se duas entidades usam o mesmo `hash`, a segunda pode enviar
@@ -824,10 +830,10 @@ render (FLUXO §4.2).
           "topology": "triangles",
           "binary": {
             "blobId": 1,
-            "byteLength": 48,
+            "byteLength": 60,
             "layout": {
               "positions": { "offset": 0, "type": "f32x3" },
-              "indices": { "offset": 36, "type": "u32" }
+              "indices": { "offset": 48, "type": "u32" }
             }
           },
           "groups": [{ "start": 0, "count": 3, "materialId": "m_concreto" }]
@@ -857,7 +863,7 @@ render (FLUXO §4.2).
     "visibility": { "mode": "all", "hiddenLevels": [], "hiddenCategories": [] }
   },
   "blobs": [
-    { "id": 1, "byteLength": 48, "chunks": 1, "hash": "blake3:4a1b…" }
+    { "id": 1, "byteLength": 60, "chunks": 1, "hash": "blake3:4a1b…" }
   ]
 }
 ```

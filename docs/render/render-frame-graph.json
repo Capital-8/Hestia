@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "contract": "render-scene/1.2",
+  "source": "docs/render/BENCHMARK.md §5.4; docs/render/enscape-like/SPEC-POST-AA-LENTE.md §9.2; docs/render/SCHEMAS.md §3.2",
+  "status": "Ordem canônica dos passes na v1. Os orçamentos por passe vivem em docs/render/schemas/budgets.json (§passesMs1080p); este arquivo só fixa a ordem e as dependências.",
+  "statusNote": "Criado pela F0.23. Se a F0.22 criar um equivalente, este arquivo deve ser substituído por um link, não duplicado.",
+  "stages": {
+    "scene": [
+      "gbuffer-culling",
+      "shadows-csm",
+      "sky-atmosphere",
+      "direct-lighting-materials",
+      "ambient-ibl-ssao"
+    ],
+    "post": [
+      "dof",
+      "bloom-down",
+      "bloom-up",
+      "sharpen",
+      "tonemap",
+      "encode"
+    ]
+  },
+  "passes": [
+    {
+      "id": "gbuffer-culling",
+      "budgetMs": 2.0,
+      "reads": [],
+      "writes": [
+        "gbuffer.color",
+        "gbuffer.normal",
+        "gbuffer.depth"
+      ],
+      "note": "Culling CPU + GBuffer. Albedo sRGB com decode EOTF exata no consumo (DV-11)."
+    },
+    {
+      "id": "shadows-csm",
+      "budgetMs": 1.5,
+      "reads": [
+        "gbuffer.depth"
+      ],
+      "writes": [
+        "shadow.csm"
+      ],
+      "note": "4 cascatas em todos os presets; sem mapa global na v1 (DV-12)."
+    },
+    {
+      "id": "sky-atmosphere",
+      "budgetMs": 6.0,
+      "reads": [],
+      "writes": [
+        "sky.color",
+        "sky.transmittance",
+        "sky.inscatter",
+        "sky.irradiance"
+      ],
+      "note": "LUTs, nuvens, fog/aerial; orçamento por preset em SCHEMAS §3.2 (gate F3 em high = 6 ms)."
+    },
+    {
+      "id": "direct-lighting-materials",
+      "budgetMs": 2.5,
+      "reads": [
+        "gbuffer.color",
+        "gbuffer.normal",
+        "gbuffer.depth",
+        "shadow.csm",
+        "sky.irradiance"
+      ],
+      "writes": [
+        "hdr.direct"
+      ],
+      "note": "PBR direto + materiais; emissivo/alpha conforme SPEC-MATERIAIS."
+    },
+    {
+      "id": "ambient-ibl-ssao",
+      "budgetMs": 3.0,
+      "reads": [
+        "gbuffer.color",
+        "gbuffer.normal",
+        "gbuffer.depth",
+        "sky.color"
+      ],
+      "writes": [
+        "hdr.ambient"
+      ],
+      "note": "IBL do céu + GTAO/bent normal. GI/ReSTIR/path tracing ficam para v2/F6 (DV-02)."
+    },
+    {
+      "id": "dof",
+      "budgetMs": null,
+      "reads": [
+        "hdr.direct",
+        "hdr.ambient"
+      ],
+      "writes": [
+        "hdr.dof"
+      ],
+      "note": "Profundidade de campo da lente; sem orçamento próprio na F0.6 — entra no total de pós. Parâmetros em SPEC-CAMERA-LENTE."
+    },
+    {
+      "id": "bloom-down",
+      "budgetMs": null,
+      "reads": [
+        "hdr.dof"
+      ],
+      "writes": [
+        "bloom.down"
+      ],
+      "note": "Bloom antes de sharpen (C14/DV-18); sem orçamento isolado, compartilha pós (≤ 1,0 ms)."
+    },
+    {
+      "id": "bloom-up",
+      "budgetMs": null,
+      "reads": [
+        "bloom.down"
+      ],
+      "writes": [
+        "hdr.bloom"
+      ],
+      "note": "Recombinação do bloom; sem ganho de exposição próprio. Compartilha o orçamento de pós."
+    },
+    {
+      "id": "sharpen",
+      "budgetMs": null,
+      "reads": [
+        "hdr.dof",
+        "hdr.bloom"
+      ],
+      "writes": [
+        "hdr.sharp"
+      ],
+      "note": "Sharpen depois do bloom; nunca depois do tonemap. Compartilha o orçamento de pós."
+    },
+    {
+      "id": "tonemap",
+      "budgetMs": null,
+      "reads": [
+        "hdr.sharp"
+      ],
+      "writes": [
+        "ldr.linear"
+      ],
+      "note": "ACES Hill + exposição/grade; sem /30,6 (DV-15). Compartilha o orçamento de pós (≤ 1,0 ms)."
+    },
+    {
+      "id": "encode",
+      "budgetMs": 0.0,
+      "reads": [
+        "ldr.linear"
+      ],
+      "writes": [
+        "file.png",
+        "file.exr"
+      ],
+      "note": "sRGB/EXR + dither; escrita fora do protocolo e fora do frame time. No still, o job re-renderiza na resolução pedida."
+    }
+  ],
+  "deferred": [
+    {
+      "id": "taa",
+      "phase": "v2"
+    },
+    {
+      "id": "motionblur",
+      "phase": "v2"
+    },
+    {
+      "id": "fxaa",
+      "phase": "v2",
+      "note": "Fallback sem TAA na v1 é 'sem AA' (C06)."
+    }
+  ]
+}

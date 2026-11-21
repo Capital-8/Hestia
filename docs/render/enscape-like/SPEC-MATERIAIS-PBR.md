@@ -415,7 +415,7 @@ O original paga 12 B/px com três palavras empacotadas de 32 bits. Proponho **o 
 
 | Alvo | Formato `wgpu` | Conteúdo | Bytes |
 |---|---|---|---:|
-| `g0_albedo` | `Rgba8Unorm` | `rgb` = albedo **sRGB-encoded** (linearizar no shader, como o original), `a` = cobertura de cutout/blend | 4 |
+| `g0_albedo` | `Rgba8Unorm` | `rgb` = albedo **codificado em sRGB**; **todo consumidor decodifica com a EOTF sRGB exata** (não `pow(2.2)`) e faz o produto de tint **em linear** (`SPEC-COLOR-MANAGEMENT §7.2/§7.3`; C09), `a` = cobertura de cutout/blend | 4 |
 | `g1_normal` | `Rg16Snorm` | normal octaédrica 16+16 (≈ 1/32767, 5 bits melhor que o original) | 4 |
 | `g2_pbr` | `Rgba8Unorm` | `r` = roughness, `g` = metalness, `b` = IOR normalizado [1…2.5]→[0…1], `a` = **shading model** (0..4) + bit de flags | 4 |
 | `depth` | `Depth32Float` (reverse-Z) | profundidade | 4 |
@@ -423,6 +423,12 @@ O original paga 12 B/px com três palavras empacotadas de 32 bits. Proponho **o 
 | `g3_ids` (opcional, debug/captura) | `R32Uint` | `materialId` (24b) + `objectId` (8b) | 4 |
 
 Vantagens sobre o original: nenhum decodificador de bits, nada de dither de quantização (16 bits bastam) e nenhuma *storage texture* de inteiros (no `wgpu` elas exigem `StorageTextureAccess` e têm lista de formatos menor que a de um *render target* comum). Desvantagem: `Rg16Snorm` não carrega roughness junto — `g2` resolve, ao custo de 4 B/px que o original economizava.
+
+> **Decisão de cor (C09).** O working space é **linear-sRGB D65**; a cor de material (`#rrggbb`) é sRGB e é
+> decodificada na ingestão para toda a matemática de luz. O GBuffer guarda albedo **sRGB-encoded** por banda, mas
+> **não** é um domínio de shading: cada consumidor aplica a EOTF exata e multiplica tint/textura em linear. Um patch
+> de cinza 18 % e uma textura sRGB devem produzir o mesmo resultado no preview e no still. Detalhe em
+> `SPEC-COLOR-MANAGEMENT.md §7.2/§7.3`; a regra de contrato está em `CONTRATO-CENA.md §2.4`.
 
 **Variante econômica (8 B/px)** se a banda apertar: `g0_albedo` (`Rgba8Unorm`) + **um** `R32Uint` no esquema do original (normal 11+11, roughness 8, modelo 2). Aí voltamos a precisar do decodificador — é o trade-off explícito: 12 B/px legível × 8 B/px empacotado. **Medir antes de decidir**; num alvo 1080p a diferença é ~8 MB por alvo de GBuffer.
 
