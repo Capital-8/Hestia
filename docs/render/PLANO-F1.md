@@ -1,8 +1,9 @@
 # Plano de implementação da F1 — serviço, protocolo e view `render`
 
 **Task:** F0.42 · **Data:** 2026-11-21 · **Branch:** `feat/render-enscape-like`
-**Status:** proposta de planejamento. **Não autoriza código** antes da ratificação do gate F0 e do fechamento da
-F0.23 (`--strict`).
+**Status:** proposta de planejamento. **Não autoriza código** antes da aprovação formal do gate F0. A F0.23 já foi
+entregue com `--strict` APROVADO (confirmado na F0.43); resta a assinatura do gate e a ressalva de `cargo
+fmt`/`clippy` de `CI.md §1.1`, tratada no F1.1.
 **Objetivo da fase (PLANO-EXECUCAO §“Fases e portões”):** serviço Rust + protocolo + view `render` + preview, com
 portão **preview 1080p a 30 fps no desktop**. Still completo, galeria, atmosfera e paridade **não** são o foco.
 **Este documento não altera** spec, schema, fixture, código, `CI.md`, `DECISOES-F0.md`, `TRACEABILITY.md`,
@@ -23,10 +24,10 @@ portão **preview 1080p a 30 fps no desktop**. Still completo, galeria, atmosfer
 | # | Pré-condição | Onde está | Por que bloqueia |
 |---:|---|---|---|
 | 1 | Gate F0 assinado pelo dono | `GATE-F0.md §6` | A F1 consome specs ainda “proposta” |
-| 2 | F0.23 entregue com `--strict` verde e `CI.md` | `CI.md §3/§4`; `TAREFAS-F0-PENDENTES` | Sem o check, “sem screenshot / sem pixels / ordem de passes” não é verificável |
+| 2 | F0.23 entregue com `--strict` verde e `CI.md` | `CI.md §3/§4`; `ESTADO-ATUAL §3` | **Atendida** (confirmado na F0.43: 0 erro, 1 aviso isento, 6 pendentes, 7 ok). A ressalva de `cargo fmt`/`clippy` vira dívida do F1.1 |
 | 3 | `D-R-BLOCO`, `D-R-SCHEMA-BUMP`, `D-R-OUTPUT`, `D-R-HDRI-HASH`, `D-R-OVERRIDE`, `D-R-VALIDACAO` ratificadas | `DECISOES-F0 §7.1`; `SPEC-PROJETO-RENDER §9` | Sem isso a UI não tem onde persistir e a F1 vira “settings só de sessão” (contra a decisão 2 do PLANO) |
 | 4 | `D-WEB-BUDGETS`, `D-TEXTURA-WEB`, `D-SHM-IPC` ratificadas | `DECISOES-F0 §7.2`; `DECISOES-TECNICAS-F1 §4.1` | Definem régua web, textura e transporte da prévia |
-| 5 | Tarefas F0.23/F0.39/F0.40/F0.41 encerradas | `PLANO-EXECUCAO`/`ESTADO-ATUAL` | Arquivos compartilhados e governança não podem ter dois donos |
+| 5 | Tarefas F0.39/F0.40/F0.41 encerradas | `PLANO-EXECUCAO`/`ESTADO-ATUAL` | Arquivos compartilhados e governança não podem ter dois donos |
 
 > Se qualquer item acima falhar, a F1 **não começa**. “Começar pelo código enquanto o gate fecha” é exatamente o
 > atalho que o `CHECKLIST-IMPLEMENTACAO §3` e o `CI.md §3` proíbem.
@@ -1075,7 +1076,7 @@ declarar a F1 como “parcial”), não afrouxar o número.
 
 ### 9.4 Próximo passo operacional
 
-1. O dono fecha a F0 (F0.23 `--strict`, ratificações de §0.1).
+1. O dono fecha a F0 (aprovação formal; a F0.23 já está entregue) e ratifica §0.1.
 2. O coordenador abre as branches `render/f1-*`, publica as interfaces da §2.2 e agenda o **S0**.
 3. Onda 1: F1.1 + F1.16 + F1.18a. Nada de UI/serviço antes de o workspace e a cena existirem.
 4. No **S1**, se o workspace não compilar ou a cena não estiver versionada, a F1 **para** e o gate F0 é reaberto.
