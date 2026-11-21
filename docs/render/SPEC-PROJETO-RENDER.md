@@ -130,7 +130,7 @@ interface ProjectRender {
   output: Pick<RenderOutput, 'width' | 'height' | 'formats' | 'samples' | 'alpha'> & {
     /** Pasta de destino; dependente da máquina (desktop). Ausente no web ou quando nunca escolhida. */
     dir?: string;
-    /** Nome-base literal; ausente = gerado no job. Macro de nome é sessão/UI (C-R2). */
+    /** Nome-base literal; ausente = gerado no job. Macro de nome é sessão/UI (C-R2). Se D-R-OUTPUT=B, entra `basenamePattern?`. */
     basename?: string;
   };
 
@@ -167,6 +167,7 @@ Regras de composição:
 | `ground.*` | `Project.render.ground` | **Sim** | `SCHEMAS §1.2` l. 201 |
 | Padrões de `output` (`width`, `height`, `formats`, `samples`, `alpha`; `dir`/`basename` quando definidos) | `Project.render.output` | **Sim** (com ressalvas de portabilidade) | `SCHEMAS §1.2` l. 202 |
 | `materialOverrides` | `Project.render.materialOverrides` | **Sim** | `SCHEMAS §1.2` l. 203; `CONTRATO §3.10` |
+| Preset aplicado (ex.: `capture` em `quality.capture`) | `Project.render.quality.*` (valores canônicos que o preset define) | **Sim**, como valores; não como id/nome | `SCHEMAS §1.2`; `SCHEMAS §3` |
 | Presets embutidos (`draft`…`capture`) | Código; aplicam patch nos blocos persistidos | Não (o **valor aplicado** persiste em `quality.*`) | `FLUXO §5.1`; `SCHEMAS §3` |
 | Presets do usuário | v2 (`D-PRESETS-USUARIO`) | Não na v1 | `DECISOES-F0 §3` |
 | `quality.preview` (Rascunho/Equilibrada/Alta) | `RenderSession` | **Não** | `SCHEMAS §1.2` l. 199 |
@@ -361,7 +362,7 @@ enviado no job (o `settings` enviado tem o seu próprio `version`).
 | `schemaVersion = 30`, com `render: 1` (sem bump) | Abre; bloco lido e completado; round-trip preserva. Um leitor v30 antigo também preserva o campo desconhecido no `spread`, mas **não o interpreta** |
 | `schemaVersion = 31`, com `render: 1` (se o bump for aprovado) | Abre; bloco lido e completado; round-trip preserva |
 | `schemaVersion = 31`, sem `render` | Abre; sem bloco; semeadura em memória |
-| `schemaVersion > SCHEMA_VERSION` | `SchemaError`: “Arquivo de versão X é mais novo que este programa (30 ou 31, conforme o gate)” |
+| `schemaVersion > SCHEMA_VERSION` | `SchemaError`: “Arquivo de versão X é mais novo que este programa (valor atual de `SCHEMA_VERSION`)” |
 | `schemaVersion` era 30 e o programa é 31, com `render: 1` | Abre; bloco lido; round-trip preserva (o bump não reescreve o bloco) |
 | `schemaVersion ≤ SCHEMA_VERSION`, `render.version > 1` | Abre em modo tolerante: bloco cru preservado, UI somente leitura, captura bloqueada com aviso |
 
