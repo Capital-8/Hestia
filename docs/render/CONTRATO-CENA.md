@@ -807,6 +807,7 @@ nem campo novos.
 | `revision` não crescente | `bad_request` (protocolo) |
 | `contract` major desconhecido | `unsupported_contract` |
 | URI fora da allowlist | `invalid_scene` |
+| Textura acima do efetivo de lado | desktop: `asset_too_large`; web: **downscale anunciado** + `stats` (§7.1.1) |
 | Textura ausente no disco | `asset_missing` (job) / aviso (preview) |
 
 - A validação roda antes do upload; nada de “sobe e vê se quebra”.

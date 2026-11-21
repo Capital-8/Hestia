@@ -235,7 +235,7 @@ mesmo fluxo da galeria.
 | Bytes ficam **fora do protocolo** (`uri` + `hash` BLAKE3); web por blob/OPFS — este último marcado "a confirmar" | `CONTRATO §3.5`, l. 327; `PROTOCOLO §1.3` |
 | Cache por `texture.id + hash`; dois ids com o mesmo hash compartilham a textura de GPU | `CONTRATO §4.3` |
 | v1 = PNG/JPEG + cache por hash; **KTX2 é v2** | `DESVIOS §DV-21`; `SPEC-ASSETS §6.3` (v2.1) |
-| Limites: desktop 10.000 texturas / 8192 px; web 2.000 / 4096 px; cena web > limite = erro | `CONTRATO §7.1` |
+| Limites (**estado anterior à decisão desta seção**, pré-F0.44): desktop 10.000 texturas / 8192 px; web 2.000 / 4096 px; cena web > limite = erro | `CONTRATO §7.1` (hoje: §7.1.1 — ver §2.5) |
 | Presets pedem base de textura 512 / 2K / 4K / 8K / 4K–8K | `SCHEMAS §3.2` |
 | `OrcamentoVram` hoje conta **só geometria**, teto 256 MiB | `SPEC-ASSETS §6.1` |
 | KTX2+Basis reduz memória de GPU em até 4× (BC7) / 8× (BC1), estimativa da própria spec | `SPEC-ASSETS §6.3` |
