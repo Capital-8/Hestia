@@ -101,6 +101,10 @@ entrada npm `check:render-contracts` (confirmado na F0.43, `--strict` APROVADO),
 5. Verificar links relativos de `docs/render/*.md` e paths citados.
 6. Rodar no gate F0, antes da F1, e em todo PR que toque `docs/render/` ou `crates/render/`.
 
+> **F0.43:** o que o script cobre hoje está em `CI.md §2` (7 checks, `--strict` APROVADO). A checagem de
+> links (item 5) ainda não está no script, e nenhum workflow de `.github/workflows/` referencia
+> `check:render-contracts` — os itens 5 e 6 seguem abertos.
+
 ---
 
 ## 5. Definição de pronto da F0.22

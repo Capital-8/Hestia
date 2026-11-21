@@ -224,7 +224,7 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 | `scripts/check-render-contracts.mjs`, `.github/workflows/ci.yml`, `package.json` (scripts) | F1.19 | ninguém | Wiring final |
 | `scripts/check-render-boundaries.mjs` | F1.1 | F1.19 (só wiring) | Regras da `ARQUITETURA §2.4` |
 | `tests/render/contract/**` | F1.5 | ninguém | Fixtures copiadas de `docs/render/fixtures/` |
-| `tests/render/reference/**`, `tests/render/benchmark/**` | F1.18 | F1.19 (só baselines) | Cena, shots, baselines |
+| `tests/render/reference/**`, `tests/render/benchmark/**` | F1.18 | ninguém | Cena, shots, baselines (F1.19 só lê) |
 | `docs/render/**` | **ninguém na F1** | — | Specs não se ajustam ao código; `CI.md` só é atualizado pela F1.19 **após** a F0.23 fechar, com o coordenador |
 
 ### 3.1 Handshake de interface para trabalho paralelo
@@ -262,9 +262,9 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `CI.md` passa a “ok” quando os `params.rs` existirem.
 - **Risco:** workspace com `Cargo.lock` duplicado; feature `web` puxar `std::net`; alvo `wasm32` ausente no CI;
   “consertar” clippy mudando assinatura pública sem teste.
-- **Aceite:** `cargo fmt --check`, `clippy -D warnings`, `test` e `check --target wasm32-unknown-unknown -p
-  render-service --no-default-features --features web` verdes; script de fronteiras falha de propósito quando se
-  injeta uma dependência proibida; nenhum arquivo de spec tocado.
+- **Aceite:** `cargo fmt --check`, `clippy -D warnings`, `test` e `check --manifest-path crates/render/Cargo.toml
+  --target wasm32-unknown-unknown -p render-service --no-default-features --features web` verdes; script de
+  fronteiras falha de propósito quando se injeta uma dependência proibida; nenhum arquivo de spec tocado.
 
 ---
 
@@ -904,7 +904,7 @@ O consolidado da F1 é a soma dos blocos + tabela de placeholders + tabela de de
 | 1 | `cargo fmt --check --manifest-path crates/render/Cargo.toml` | estilo do workspace |
 | 2 | `cargo clippy --manifest-path crates/render/Cargo.toml -- -D warnings` | lints como erro |
 | 3 | `cargo test --manifest-path crates/render/Cargo.toml` | unitários/integração Rust |
-| 4 | `cargo check --target wasm32-unknown-unknown -p render-service --no-default-features --features web` | núcleo não puxa socket |
+| 4 | `cargo check --manifest-path crates/render/Cargo.toml --target wasm32-unknown-unknown -p render-service --no-default-features --features web` | núcleo não puxa socket |
 | 5 | `node scripts/check-render-boundaries.mjs` | regras da `ARQUITETURA §2.4` |
 | 6 | `npm run typecheck` | contratos TS |
 | 7 | `npm run lint` | eslint + checks existentes |
