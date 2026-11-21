@@ -301,7 +301,7 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `crates/render/render-core/src/params.rs` (fontes: `CONTRATO §7.1`, `SCHEMAS §1.1`).
 - **Depende de:** F1.1.
 - **Testes que fecha:** `T-V1-001` (Rust), `T-V1-003`, `T-V1-004`, `T-V1-005`, `T-V1-033`, `T-V1-034`,
-  `T-V1-036`; metade de `T-V1-007` (`settingsHash`).
+  `T-V1-035`, `T-V1-036`; metade de `T-V1-007` (`settingsHash`).
 - **Risco:** JSON canônico divergir do TS (`1` × `1.0`, ordem de chaves); `f32` perder precisão perto da origem;
   validação rejeitar cena válida do Hestia; hash incluir `transform`/`name` por engano.
 - **Aceite:** hashes batem com as fixtures; 1 bit alterado muda o hash; inline e blob do mesmo conteúdo dão o mesmo
@@ -369,7 +369,7 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 - **Depende de:** F1.1, F1.2.
 - **Testes que fecha:** `T-V1-050` (handshake/token); `PROTOCOLO §10` #1 e #17; `ARQUITETURA §9` #4 (handshake +
   snapshot). Crash/restart não tem ID na matriz: dívida declarada, verificada no gate por inspeção.
-- **Risco (Linux):** diretório de config/log fora do XDG; token com permissão errada; `0600` ignorado em FS sem
+- **Risco:** (Linux) diretório de config/log fora do XDG; token com permissão errada; `0600` ignorado em FS sem
   suporte; órfão ao fechar; stdout virar “protocolo” por acidente; `--preview-shm` aparecer por engano; antivírus/ACL
   só no Windows (risco diferido).
 - **Aceite:** sidecar sobe sob demanda e imprime `ready` com porta/pid/versão; token 256 bits em arquivo `0600`,
@@ -683,7 +683,7 @@ As semanas abaixo são **relativas** (não promessa de calendário). O que impor
 | **1** | Fundação | **F1.1** (dono do workspace) · **F1.16** (modelo TS, não depende de Rust) · **F1.18a** (cena `REF-praca-v1` + `shots.json` + esqueleto do harness) | A, D, E | Workspace, `Project.render` e cena de referência |
 | **2** | Contratos e núcleo | **F1.2** · **F1.3** · **F1.5** (começa quando F1.2 publica as formas) | A, B | Protocolo 1.2, cena/hash/câmera, paridade |
 | **3** | Serviço | **F1.4** · **F1.6** · **F1.8** (após F1.6) · **F1.10** (após F1.3/F1.4 + cena) · **F1.9 spike** (após F1.6/F1.8) | A, B, C, E | Canal de cena, sidecar, supervisor, raster mínimo |
-| **4** | Integração | **F1.7** · **F1.11** · **F1.9 produção** · **F1.14** (esqueleto → canvas) · **F1.15** (esqueleto → painel) · **F1.17** (web) · **F1.13** (shell, após esqueletos) | A, B, C, D | Preview no canvas, job de fumaça, view integrada |
+| **4** | Integração | **F1.7** · **F1.11** · **F1.9 produção** · **F1.12** · **F1.14** (esqueleto → canvas) · **F1.15** (esqueleto → painel) · **F1.17** (web) · **F1.13** (shell, após esqueletos) | A, B, C, D | Preview no canvas, job de fumaça, view integrada |
 | **5** | Medição e fechamento | **F1.18b** (medição) · **F1.19** (CI/contratos/remoção) · revisão independente | E + revisor | Evidência do gate F1 |
 
 > **Regra de slot:** a onda 1 começa com 3 frentes porque F1.2/F1.3 dependem do workspace e F1.12 depende do

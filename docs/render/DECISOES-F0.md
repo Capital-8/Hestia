@@ -113,8 +113,9 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 
 > **Atestação F0.28 (N01).** Os itens de §2 que dependiam de documento de produto — `C01`, `C03`, `C04`, `C05`,
 > `C07`, `C10`, `C13`, `C18`, `C19`, `C20`, `C23`, `C25` — ficam **PARCIAL (F0.28)** até o gate conferir o diff no
-> arquivo citado. A F0.28 aplicou o diff; não promoveu nenhum a FECHADO. `C24` fica **PARCIAL** enquanto a F0.23 não
-> entregar `CI.md`/npm; `C17` continua pendente de ratificação do dono.
+> arquivo citado. A F0.28 aplicou o diff; não promoveu nenhum a FECHADO. `C24` ficava **PARCIAL** enquanto a F0.23
+> não entregava `CI.md`/npm — condição cumprida e reconciliada a **FECHADO** na F0.43 (`CI.md` + npm existem,
+> `--strict` APROVADO, exit 0); `C17` continua pendente de ratificação do dono.
 
 ---
 
