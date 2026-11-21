@@ -179,8 +179,8 @@ diff) e **D2** (propagação do layout). Nada disso é reabertura de pesquisa.
 - **Opções:** **A** `CONTRATO §3.10` (`color`, `gloss`, `opacity`, `textureMapping`; `params` fora da v1) ·
   B `ViewMaterialOverrideData` sem `textureMapping` · C dois tipos.
 - **Recomendação:** **A**; overrides de plugin continuam em `Project.plugins.viewOverrides`.
-- **Se não ratificar:** C-R5 permanece real; o override do projeto e o do plugin divergem; perde-se o mapeamento de
-  textura que a UI já oferece.
+- **Se não ratificar:** C-R5 permanece real; o override do projeto e o do plugin divergem; perde-se o `textureMapping`
+  que o `CONTRATO §3.10` prevê.
 - **Critério de aceite:** **T-R12** (override órfão mantido + aviso `render-override-orphan`); quatro campos; **um**
   tipo só (T-V1-025/T-V1-056).
 - **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §2.1/§2.4/C-R5/§9` · `CONTRATO §3.10` · `pluginData.ts`.
@@ -211,7 +211,7 @@ diff) e **D2** (propagação do layout). Nada disso é reabertura de pesquisa.
   `undefined`); em `MATRIZ-TESTES-V1`: `T-V1-057`.
 - **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §2.4/C-R6/§6.1/§9` · `ifcHestia.ts` ·
   `ifcImport/hestia.ts`.
-- **Bloqueia F1/v1?** **Não**; bloqueia a **paridade/circularidade IFC** (F1/F4).
+- **Bloqueia F1/v1?** **Não**; bloqueia a **portabilidade/round-trip IFC** (F1/F4).
 
 #### `D-R-SEED` — seed de `trueNorthOffset`
 

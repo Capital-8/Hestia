@@ -286,23 +286,48 @@ O sidecar desenha offscreen; a webview precisa ver o frame. A v1 usa **memória 
 sidecar (render) → shm ring (3 slots) → comando Tauri `render_preview_frame` → ArrayBuffer → WebGPU/Canvas
 ```
 
-- Nome do segmento: `hestia-render-preview-<pid>-<nonce>`; criado pelo **app** e passado ao sidecar; permissão do
-  usuário; tamanho fixo (3 × `w*h*4` + cabeçalho). **[P]**
+- **Escopo:** o shm transporta **só frames de prévia**. Cena, câmera, settings, jobs, progresso, `stats` e logs
+  continuam exclusivamente no WebSocket (`§6.4`); still/panorama/vídeo continuam em arquivo (`§3.9`).
+- Nome do segmento: `hestia-render-preview-<pid>-<nonce>` (nonce de 128 bits); criado pelo **app** e passado ao
+  sidecar por variável de ambiente (`HESTIA_PREVIEW_SHM`), **nunca** por `argv` (visível em `ps`; `§7.2` #4).
+  O backend recusa nome que não seja o esperado: nada de nome vindo de mensagem. Permissão `0600`/DACL só-dono.
+  Tamanho **fixo por sessão**: `3 × (w × h × 4) + 3 × header` (1080p = 23,7 MiB + headers); mudar a resolução da
+  prévia exige segmento novo (v1: restart do sidecar; redimensionar a quente é **[v2]**).
 - Cabeçalho de slot: `magic "HSPV"`, `version u8`, `width u32`, `height u32`, `stride u32`, `format u8`
   (`RGBA8`/`BGRA8`), `colorSpace u8` (`srgb`/`linear`), `frameId u64`, `timestampNs u64`, `flags u16`,
   `writeSeq u32` (seqlock), `reserved`.
-- O sidecar escreve no slot livre e publica `frameId`; o app lê o **último** frame e descarta os intermediários
-  (*latest-wins*). Não há fila: prévia atrasada é prévia perdida.
+- `stride = ceil(width × 4 / 256) × 256` — múltiplo de **256** para o consumidor poder usar
+  `copyBufferToTexture` (que exige `bytesPerRow` alinhado) além de `writeTexture`. 1920×4 = 7680 (sem padding);
+  1366×4 = 5464 → 5632. O `stride` do cabeçalho é validado contra essa fórmula antes do `mmap`.
+- O sidecar escreve no slot livre com `writeSeq` **ímpar**, grava pixels/header, fecha com `writeSeq` **par** e
+  publica `frameId` (`Release`). O app lê `writeSeq` antes/depois e descarta o slot se ímpar ou mudou; usa o
+  **último** `frameId` e ignora os intermediários (*latest-wins*). Não há fila nem ack: prévia atrasada é prévia
+  perdida. Frame descartado incrementa `preview_tearing` em `stats` e não derruba a sessão.
 - O comando Tauri devolve `tauri::ipc::Response` com bytes crus (sem base64/JSON). A UI compara `frameId` e só
   reenvia ao canvas quando mudou.
+- **Unlink:** o app dá `unlink` no nome após o **primeiro frame publicado** (POSIX mantém o mapeamento válido).
+  Resultado: não fica segmento órfão em `/dev/shm`, mesmo com crash; no Windows o named mapping morre com o último
+  handle. Sem mensagem nova de protocolo: o sinal de attach é o primeiro frame com `frameId` válido.
 - Fallback: se o shm não estiver disponível (ex.: navegador comum + sidecar externo), a prévia usa quadros
-  binários no WebSocket (PROTOCOLO §1.4). O caminho é escolhido no `welcome` (`preview: "shm"|"ws"|"none"`).
+  binários no WebSocket (PROTOCOLO §1.4; formato em `§6.5`). O caminho é escolhido no `welcome`
+  (`preview: "shm"|"ws"|"none"`).
+- **Gatilhos explícitos de fallback:** vira `ws` se a criação do segmento falhar; se o primeiro frame não for
+  publicado em **2 s**; se header/tamanho divergirem; se houver **≥3 frames rasgados em 5 s**; ou com
+  `HESTIA_PREVIEW=ws` (debug). `none` é headless. O caminho e o motivo ficam em `welcome.render.preview` e em
+  `stats.preview_fallback` (`"shm_invalid"` quando o segmento é recusado).
 - **Apresentação não é render:** a webview do desktop pode não ter WebGPU (ex.: WebKitGTK). Nesse caso, o canvas
   apresenta o buffer por WebGL2 ou Canvas2D (`putImageData`) — só upload/desenho, sem passes de render. O render
   continua no sidecar nativo; WebGPU só é pré-requisito do renderer **WASM** no web.
 - **[v2]** interop de memória de GPU (D3D12/Vulkan external memory → WebGPU) para eliminar o readback; hoje a
   WebGPU não expõe import de textura externa de forma portátil. Até lá, o custo é 1 readback + 1 cópia + 1 upload
   por frame, medido no F1.
+
+**Regra de manter ou reverter (medida, não dogmática) [P]:** o spike do início da F1 compara A (shm) × C (WebSocket
+binário) na mesma máquina, 1080p, 120 frames, 5 warm-ups descartados. **Mantém-se o shm** se o `p95` de entrega
+(`readback → presente no canvas`) for **≤ 0,75 × o p95 do WS** (≥ 25 % melhor) **e** o custo de CPU do canal for
+**≤ 0,25 core**. **Reverte-se para C** se qualquer um falhar, ou se aparecer defeito bloqueante de classe "frame
+rasgado", "segmento órfão" ou "permissão negada" sem correção simples — reverter é barato, porque o `welcome` já
+anuncia `preview: "ws"` e a UI não muda. Critério medido: F1-S2 (`DECISOES-TECNICAS-F1 §3.6`).
 
 ### 3.9 Jobs, encode e arquivos (F0.2 final)
 
@@ -359,9 +384,9 @@ Regras de arquitetura:
 - Sem `shaderc`, sem `spirv-cross`, sem `naga` em runtime além do que o `wgpu` já faz para validar WGSL.
 - Recursos: `timestamp-query` é opcional (se o adaptador não tiver, o profiling cai para CPU); `shader-f16` não é
   pré-requisito; `subgroups` não é usado na v1.
-- Limites conservadores: textura ≤ 4096 (ou o `maxTextureDimension2D` do adaptador, o menor), buffer ≤ 256 MB
-  (default da WebGPU), 1 fila, sem `push constants` (usar uniform buffer), sem `storage` em vertex stage quando o
-  adaptador não permitir.
+- Limites conservadores: textura ≤ **`min(teto do preset, 4096, adapter.limits.maxTextureDimension2D)`** (o efetivo
+  anunciado no `hello`, não a constante), buffer ≤ 256 MB (default da WebGPU), 1 fila, sem `push constants` (usar
+  uniform buffer), sem `storage` em vertex stage quando o adaptador não permitir.
 
 ### 4.3 Limitações e o que muda
 
