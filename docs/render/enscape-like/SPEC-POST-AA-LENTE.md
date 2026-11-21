@@ -507,14 +507,18 @@ Todos os passes em `wgpu` compute (8×8) salvo tonemap/FXAA, que podem ser fragm
 
 ```
 composite(sky + light) → ssao → dof → bloom.down ×N → bloom.up ×N
-                        → sharpen → tonemap → [fxaa] → encode
+                        → sharpen → tonemap → encode
 ```
 
-v2 insere `motionblur` antes do `taa`, e `taa` antes do `sharpen`:
+v2 insere `motionblur` antes do `taa`, e `taa` antes do `bloom`; **bloom continua antes do sharpen** (C14):
 
 ```
-... → dof → motionblur → taa → sharpen → bloom → tonemap → fxaa → encode
+... → dof → motionblur → taa → bloom → sharpen → tonemap → fxaa → encode
 ```
+
+> **Ordem canônica (C14).** A v1 e a v2 usam **bloom → sharpen → tonemap**. A formulação anterior da v2
+> (`sharpen → bloom`) inverte a ordem do Enscape e da v1 e foi corrigida. FXAA só existe na v2 (fallback sem TAA);
+> na v1 o caminho termina em `tonemap → encode`.
 
 Cada nó declara `reads`/`writes` de textura para o frame graph do `render-service` fazer aliasing de memória (o Enscape reusa `DofFilterTemp`, `CocTilesPingPong` — `strings:247122–247135`).
 

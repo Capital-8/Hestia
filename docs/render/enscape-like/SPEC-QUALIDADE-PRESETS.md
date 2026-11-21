@@ -456,7 +456,10 @@ Já definidos e **não** derivados do Enscape: `BENCHMARK.md:294-309` (fps, VRAM
 
 **Nomes de campo no Hestia:** `previewQuality` (Rascunho/Equilibrada/Alta) governa a interação; `atmosphereQuality` e `shadowQuality` são por-subsistema; `captureQuality` governa o still (`UI.md:587-608`). O preset acima é o **alvo canônico** que os três selects devem projetar.
 
-**Pendências desta tabela (não inventar valores):** resolução de `r_sunShadowResolution` em px, nº de cascatas por preset, fator de subsample, limiar MB de upscale e o rótulo do `sys_spec` — todos **não encontrado** nas fontes; calibrar por medição em F1/F2 (`BENCHMARK.md:331-337`) e fechar G1.
+**Pendências desta tabela (não inventar valores):** resolução de `r_sunShadowResolution` em px, fator de subsample,
+limiar MB de upscale e o rótulo do `sys_spec` — todos **não encontrado** nas fontes; calibrar por medição em F1/F2
+(`BENCHMARK.md:331-337`). **Resolvido na F0.22:** cascatas (4), taps de PCSS por preset, GI v1 (desligada), AA/FXAA
+e a taxonomia `capture` × `ultra` — ver `docs/render/SCHEMAS.md §3`.
 
 ---
 
@@ -464,10 +467,10 @@ Já definidos e **não** derivados do Enscape: `BENCHMARK.md:294-309` (fps, VRAM
 
 | ID | Lacuna | Impacto | Por que não fechou | Como fechar |
 |---|---|---|---|---|
-| **G1** | Rótulo do `RenderQuality = 2` (Medium pela enum A `:253551` ou High pela UI/enum B `:254075`) e mapa inteiro↔rótulo dos 4 botões | **alto** (a tabela §7 depende do rótulo) | dois enums concorrentes, donos não provados; UI tem 4 chaves, enum A tem 5 valores | executar o Enscape e ler `sys_spec` ao trocar o preset, ou ler IL do `DefaultRenderQuality`/`RenderQuality` (`settings-ascii.txt:22104`) |
+| **G1** | Rótulo do `RenderQuality = 2` (Medium pela enum A `:253551` ou High pela UI/enum B `:254075`) e mapa inteiro↔rótulo dos 4 botões | **alto** (a tabela §7 depende do rótulo) | dois enums concorrentes, donos não provados; UI tem 4 chaves, enum A tem 5 valores | executar o Enscape e ler `sys_spec` ao trocar o preset — **não bloqueia o Hestia**: adotamos 5 nomes próprios (`DECISOES-F0 D-PRESET-MAPA`) |
 | **G2** | Fator numérico UI%→uniforme (`FogHeight 70` → ? m; `SunPower 80` → ? ; `Bloom 15` → 0,15?) | **alto** (paridade visual) | a conversão é CPU (`Enscape.Renderer.dll`), sem literal no shader | leitura de IL (não Ghidra: `ilspycmd`/`monodis`) na rotina que monta os params, ou captura com valores conhecidos |
 | **G3** | Dono do enum `"-1: Default, 0: Draft…4: Capture"` (`:253551`) | médio | pool de strings com deslocamentos verificados (§ aviso) | idem G1 |
-| **G4** | Tabela preset→lista de CVars (o que cada preset liga/desliga) | **alto** | não existe como string; é código | IL/`GetCVar` em execução |
+| **G4** | Tabela preset→lista de CVars (o que cada preset liga/desliga) | **alto** | não existe como string; é código | **Resolvido para o Hestia (F0.22):** a tabela §7 é a nossa, reconciliada com F0.13/F0.14; não copiar a tabela do Enscape |
 | **G5** | Defaults numéricos de todos os CVars | médio (UX) | registro sem defaults (`INVENTARIO.md:255`) | IL do `Enscape.Settings.dll` ou dump `GetCVar` |
 | **G6** | `GodraysDensity → r_fog` (ou é `FogHeight` que seta os dois?) | médio | alinhamento de pool, sem literal | idem G2 |
 | **G7** | Números de limite (resolução de sombra, `r_maxNumberOfShadowMaps`, VRAM, contagem de luzes) | médio | descrições sem número | execução + `r_*` de debug (`fb_showRt`, `r_profiler`) |

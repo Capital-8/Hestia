@@ -34,8 +34,8 @@ Sem Ghidra. Sem decompilação do C++.
    sistema: cor de 8 bits e intensidade de 11 bits de mantissa.
 3. **A atenuação de pontuais é fisicamente correta (1/d²) com janela de raio** `(1 − (d/R)⁴)²`
    (`Light.glsl:4046–4054` + `Light.glsl:3847–3853`), mas **não há atenuação 1/d² para área**: a radiância é
-   `P/(medida)` — `1/(4π·w·h)` para retângulo (`Light.glsl:4145`), `1/(4π·L)` para linha (`Light.glsl:4090–4093`),
-   `1/(π·r²)` para disco (`Light.glsl:4179`) e `1/(4π·r²)` para esfera (`Light.glsl:4082`).
+   `P/(medida)` — `1/(4π·w·h)` para retângulo (`Light.glsl:4139`), `1/(4π·L)` para linha (`Light.glsl:4104–4109`),
+   `1/(π·r²)` para disco (`Light.glsl:4174`) e `1/(4π·r²)` para esfera (`Light.glsl:4078`).
 4. **O raio de influência não é um parâmetro do usuário — é derivado.** `r_lightMaxRange` limita
    (`renderer.strings.txt:253561`), `r_lightRadiusAdjustment`/`r_initialLightRadiusAdjustment` reescalam
    (`:253563`, `:253565`) e uma família de `r_lightRaycast*` (`:253567–253581`) **dispara raios contra a cena**
@@ -61,7 +61,7 @@ Sem Ghidra. Sem decompilação do C++.
    lat-long no frame local da luz, com o eixo X do proxy como eixo polar**
    (`Light.glsl:4327–4336`): `uv = ((atan(z,−y)/π + 1)/2, asin(x)/π + 1/2)`, índice = 8 bits do alfa da cor.
    Não há nenhum `.ies` no manifesto — os perfis vêm do CAD (`INVENTARIO.md:245`).
-9. **O spot é um `cos` de meio-ângulo em 8 bits** (`unpackUnorm4x8(dims).z`, `Light.glsl:4788`) com
+9. **O spot é um `cos` de meio-ângulo em 8 bits** (`unpackUnorm4x8(dims).z`, `Light.glsl:4722`) com
    `HALF_ANGLE_PADDING = 0.009` (`Light.glsl:4560`) e queda `smoothstep(saturate(1.5·t))` — que **cria um cone
    interno implícito em 2/3 do caminho** (`Light.glsl:4799–4801`). A hemisférica usa a mesma forma com
    normalização `(2cos − cosOuter)/(1 − cosOuter)` (`Light.glsl:4793`).
@@ -107,21 +107,21 @@ Todos os caminhos (proxy geometry, tiled compute, lightmap) compartilham uma ún
 | # | Emissor | Discriminante | Proxy | Campos próprios | Radiância / atenuação | Sombra | Debug |
 |---|---|---|---|---|---|---|---|
 | 1 | **Point** | `POINT_LIGHT_MASK 0x01000000` (`Light.glsl:4021`) e `dims.x == 0` (`:4189`) | esfera unitária | I, R, cor | `I·N·L/d² · W(d)` | cube array 6 faces | `r_drawLightVolumes=1` `:252852` |
-| 2 | **Sphere (área)** | mesmo `0x01000000` e `dims.x > 0` (`:4189–4196`) | esfera de raio r | + r | `P/(4πr²) · ∫` (`:4082`) | cube array | idem |
+| 2 | **Sphere (área)** | mesmo `0x01000000` e `dims.x > 0` (`:4189–4196`) | esfera de raio r | + r | `P/(4πr²) · ∫` (`:4078`) | cube array | idem |
 | 3 | **Spot** | coluna 0 do proxy é o eixo; `#ifdef SPOTLIGHT` (`Light.glsl:4559`) | cone | I, R, cos(out), cor, IES | `I·N·L/d² · W · cone` | 2D array 1 layer | `=2` |
 | 4 | **Hemisférica** | `#ifdef HEMILIGHT` (`:4559`) | hemisfério | I, R, ângulo, cor, IES | `I·N·L/d² · W · cone(2cos)` | cube array, **2 luzes/layer** | `=3` |
-| 5 | **Line** | `LINE_LIGHT_MASK 0x02000000` (`:4022`) | cilindro | `dims = (L/1.5, r/1.5)` | `P/(4πL) · ∫` (`:4090–4093`) | 2D array | — |
-| 6 | **Rect** | `RECT_LIGHT_MASK 0x03000000` (`:4023`) | caixa | `dims = (w/1.5, h/1.5)` | `P/(4π·w·h)` (`:4145`) | 2D array | — |
-| 7 | **Disc** | `DISC_LIGHT_MASK 0x04000000` (`:4024`) | cilindro | `dims.x = r/1.5` | `P/(π·r²)` (`:4179`) | 2D array | — |
+| 5 | **Line** | `LINE_LIGHT_MASK 0x02000000` (`:4022`) | cilindro | `dims = (L/1.5, r/1.5)` | `P/(4πL) · ∫` (`:4104–4109`) | 2D array | — |
+| 6 | **Rect** | `RECT_LIGHT_MASK 0x03000000` (`:4023`) | caixa | `dims = (w/1.5, h/1.5)` | `P/(4π·w·h)` (`:4139`) | 2D array | — |
+| 7 | **Disc** | `DISC_LIGHT_MASK 0x04000000` (`:4024`) | cilindro | `dims.x = r/1.5` | `P/(π·r²)` (`:4174`) | 2D array | — |
 
 Notas:
 
 - **[C] Os limites de forma são duros.** `MAX_AREA_LIGHT_SIZE 1.5` (`Light.glsl:4025`, `LightLib.glsl:2130`) é o
-  fator de `unpackUnorm4x8(dims).xy` (`Light.glsl:4055–4058`), e os eixos do proxy são **normalizados** no vertex
-  shader (`Light.glsl:1036–1038`). Logo: **retângulo máximo 3 m × 3 m**, disco de raio 1,5 m, linha de 3 m.
+  fator de `unpackUnorm4x8(dims).xy` (`Light.glsl:4060–4062`), e os eixos do proxy são **normalizados** no vertex
+  shader (`Light.glsl:1052–1054`). Logo: **retângulo máximo 3 m × 3 m**, disco de raio 1,5 m, linha de 3 m.
   Acima disso não há codificação — é um teto de projeto, não uma escolha estética.
 - **[C] O discriminante `mirror`** é o bit 31 do mesmo campo (`LIGHT_MIRROR_BIT 0x80000000`, `Light.glsl:4024`).
-  Ele **não** é um tipo: em superfícies lisas (`roughness < MIRROR_ROUGHNESS_THRESHOLD = 0.25`, `Light.glsl:1174`,
+  Ele **não** é um tipo: em superfícies lisas (`roughness < MIRROR_ROUGHNESS_THRESHOLD = 0.25`, `Light.glsl:189`,
   `:1179–1182`) só luzes com esse bit contribuem especular — as demais têm o especular zerado
   (`LightsTiledShading.glsl:5682–5685`). Em outras palavras: luzes "de preenchimento" não aparecem em espelhos.
 - **[C] Os três tipos "clássicos" têm nomes de classe serializados** (`PointLight`, `SpotLight`,
@@ -149,8 +149,8 @@ struct Light {          // 32 B, 8 × uint
 mais um `vec4` em buffer `std140` `PositionRadius` com `xyz = posição` e `w = raio`
 (`LightsTiledShading.glsl:5484–5487`, `:5531`, decodificado em `DrawLightMap.glsl:10349–10350`).
 Total **[C]** 48 B/luz. O vertex shader dos proxies mostra o mesmo packing pelos atributos
-`uvec3 lightData` + `uint shadowmapIndex` + `vec2 shadowXyToPosIn` (`Light.glsl:1018–1029`), com
-`intensityRadiusSqr = unpackHalf2x16(lightData.y)` e `dimensionsTypeAngle = lightData.z` (`:1034–1035`).
+`uvec3 lightData` + `uint shadowmapIndex` + `vec2 shadowXyToPosIn` (`Light.glsl:1031–1038`), com
+`intensityRadiusSqr = unpackHalf2x16(lightData.y)` e `dimensionsTypeAngle = lightData.z` (`:1055–1056`).
 
 Consequências de precisão **[C]**:
 

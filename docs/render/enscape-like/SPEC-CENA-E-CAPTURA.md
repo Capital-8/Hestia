@@ -271,7 +271,8 @@ padrão de callback e o estado `isCapturing` deixam claro que não há espera bl
 
 - `r_captureResolution` — descrição: **"Screenshot or Video resolution"** (`renderer.strings.txt` 252893–252894).
 - `r_captureOriginalRes` — **"If true, the current screen resolution is taken for captures."** (252887–252888).
-  Ou seja, o padrão é **não** usar a resolução da tela.
+  Ou seja, o padrão é **não** usar a resolução da tela. **Hestia: fixado `r_captureOriginalRes 0` em todos os
+  protocolos (C08)** — a captura usa `output.width/height`, nunca a janela.
 - `r_showCaptureSafeFrame` — **"Render with the aspect ratio of configured capture resolution"** (252860–252861):
   o viewport consegue pré-visualizar o enquadramento, mas é só guia.
 - `r_captureRecacheFrames` (253073): há frames de re-cache específicos de captura.
@@ -571,14 +572,18 @@ frame) e codificar em streaming, sem materializar todos os frames em disco por p
 | Sentido | Tipo | Concessão | Corpo |
 |---|---|---|---|
 | host→plugin | `render.settings.set` | `render.control` | `settings` (qualidade, formato, denoise, exposure…) |
-| host→plugin | `render.still.request` | `render.still` | `jobId`, `camera`, `settings`, `output{path,format,layers}` |
-| host→plugin | `render.panorama.request` | `render.panorama` | `jobId`, `camera`, `width`, `stereo`, `format`, `output` |
-| host→plugin | `render.video.request` | `render.video` | `jobId`, `path` (keyframes), `fps`, `bitrate`, `settings`, `output` |
+| host→plugin | `render.still.request` | `render.still` | `jobId`, `sceneRevision`, `cameraRev?`, `camera`, `settingsRev?`, `settings`, `settingsHash?`, `output{dir?,basename,width,height,formats[],samples,alpha,layers?}`, `deterministic?`, `seed?`, `deadlineMs?` |
+| host→plugin | `render.panorama.request` | `render.panorama` | os mesmos pins/settings + `panorama{width,height,stereo,yawOffsetDeg,format,pixelCopyRatio?}` + `output` |
+| host→plugin | `render.video.request` | `render.video` | os mesmos pins/settings + `path{fps,durationSeconds,bitrate,format,codec,keyframes[]}` + `output` |
 | host→plugin | `render.cancel` | `render.control` | `jobId` |
 | plugin→host | `render.job.accepted` | — | `jobId`, `estimatedMs?` |
 | plugin→host | `render.job.progress` | — | `jobId`, `phase`, `done`, `total`, `fraction`, `etaMs?` |
-| plugin→host | `render.job.done` | — | `jobId`, `outputs[]`, `stats{ms, samples, triangles}` |
+| plugin→host | `render.job.done` | — | `jobId`, `kind`, `sceneRevision`, `settingsHash`, `seed`, `frameIndex`, `exposureEv`, `outputs[]`, `stats` |
 | plugin→host | `render.job.error` | — | `jobId`, `code`, `message`, `retryable` |
+
+> **Forma canônica (C03/C04).** A tabela acima é a do `SCHEMAS.md §2`; `output` é o **pedido** e `outputs[]` é o
+> **resultado**. Não há `output.path`/`format` singular no still. `render.settings.set` leva o `RenderSettings`
+> completo de `SCHEMAS.md §1` (não um `{ "…": … }`). As regras de comportamento continuam sendo as desta spec.
 
 Fases de progresso (nomes estáveis, para a UI não depender de strings):
 
@@ -603,17 +608,24 @@ Regras:
 ### 5.3 Estruturas (Rust, alinhadas ao contrato de cena existente)
 
 ```rust
+// Forma conceitual; o fio canônico é camelCase em docs/render/SCHEMAS.md §1–§2.
 pub struct RenderSettings {
-    pub quality: Quality,          // Draft | Low | Medium | High | Capture
-    pub width: u32,
+    pub atmosphere: AtmosphereSettings, // SCHEMAS §1; modelo na SPEC-ATMOSFERA-V2 + COMPLEMENTO
+    pub quality: Quality,               // draft | medium | high | ultra | capture (SCHEMAS §3)
+    pub shadows: ShadowSettings,
+    pub ground: GroundSettings,
+    pub preview: PreviewSettings,       // sessão; não vai para o projeto
+}
+
+pub struct OutputSpec {                 // pedido (singular)
+    pub dir: Option<String>,            // desktop; omitido no web
+    pub basename: String,
+    pub width: u32,                     // 320…8192, ≤ 64 MP
     pub height: u32,
-    pub samples: u32,              // 0 = auto
-    pub denoise: bool,
-    pub transparent_background: bool,
-    pub exposure_ev: f32,
-    pub format: StillFormat,       // Png | Exr | Jpeg
-    pub layers: LayerFlags,        // DEPTH | OBJECT_ID | MATERIAL_ID | ALPHA
-    pub color_space: ColorSpace,   // Srgb | Linear
+    pub formats: Vec<StillFormat>,      // Png | Exr; ≥ 1
+    pub samples: u32,                   // 0 = auto, ou 32/64/128/256
+    pub alpha: bool,
+    pub layers: Vec<Layer>,             // v1: vazio
 }
 
 pub struct CameraSpec {
@@ -627,9 +639,16 @@ pub struct CameraSpec {
 
 pub struct StillRequest {
     pub job_id: String,
+    pub scene_revision: u64,
+    pub camera_rev: Option<u64>,
     pub camera: CameraSpec,
+    pub settings_rev: Option<u64>,
     pub settings: RenderSettings,
-    pub outputs: Vec<OutputSpec>,  // caminho absoluto permitido + formato
+    pub settings_hash: Option<String>,
+    pub output: OutputSpec,        // singular no pedido
+    pub deterministic: bool,       // default true
+    pub seed: u32,                 // default 42
+    pub deadline_ms: u32,          // default 300_000
 }
 
 pub struct VideoPath {
@@ -817,6 +836,11 @@ Resultado: `capimage4.json` (12,6 KB), pseudocódigo em §2.6. Com o checkpoint 
 ---
 
 ## 7. Lacunas e riscos
+
+> **Atualização F0.22.** As lacunas 1–11 abaixo são de análise do Enscape e **não bloqueiam o Hestia**: o contrato de
+> captura foi congelado em `docs/render/SCHEMAS.md §2` e o comportamento em §5. As que afetam o produto (formato de
+> panorama, GOP/bitrate, ICC/tonemap) estão cobertas por `PROTOCOLO §3.7/§3.8` e `SPEC-COLOR-MANAGEMENT`. A cena de
+> referência é `REF-praca-v1.json` (nunca `.hip`).
 
 | # | Lacuna/risco | Impacto | Como fechar |
 |---|---|---|---|

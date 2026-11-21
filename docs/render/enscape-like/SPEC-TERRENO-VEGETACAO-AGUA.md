@@ -7,6 +7,12 @@
 renderer. **Sem Ghidra.** Nenhum código de produção foi alterado; nenhum shader, modelo, textura ou binário do
 Enscape é copiado ou reutilizado.
 
+> **Escopo Hestia v1 (F0.22 — C17):** **v1 = terreno apenas** (entidade `kind:"terrain"` + `ground.mode`
+> project/plane/none). **Grama e água = v2/F6.** A proposta da F0.22 foi adotada como recomendação; o dono ratifica
+> no gate F0 (`DECISOES-F0.md` → `D-ESCOPO-TERRENO`). A infraestrutura de alpha-test pode existir no renderer, mas
+> **não é feature anunciada** na v1; sem `water`/`vegetation`/`terrain.layers` no contrato e sem caso de benchmark,
+> não há “v1 mínimo” de grama/água.
+
 > **Convenção de citação.** `arquivo:linha` aponta para o dump **pré-processado** em `/tmp/opencode/f09/all/`
 > (includes expandidos, símbolos renomeados). Os nomes originais se perdem (`EX_<hash>`); os nomes usados aqui
 > (`GrassPosition`, `pivot`, `fadeDist`, …) são **nossos**, inferidos por assinatura, tipos e uso.
@@ -599,9 +605,9 @@ Estado atual do contrato: terreno é entidade de malha com `meshHash` e fallback
 |---|---|---|---|
 | Terreno = malha + material | **sim** — já é o modelo do Hestia (TIN com regiões, `docs/terreno/ESTADO.md`) | — | nenhum shader novo |
 | Grama por *instancing* sobre um raster ancorado na câmera | **não** | **sim** — mas por *scatter* em espaço de mundo com orçamento fixo de instâncias | §8.2: o esquema do Enscape depende de G-buffer completo + pass de posições por frame; em v1 o custo não cabe ao lado do alvo de 30 fps/512 MB |
-| Grama como material *alpha-tested* no G-buffer | **sim** (infra) | **sim** | o `render-raster` já precisa de alpha-test para folhagem |
+| Grama como material *alpha-tested* no G-buffer | **não** na v1 (feature v2/F6; a infra de alpha-test pode existir, mas não é anunciada) | **sim** | C17: sem campo `vegetation` no contrato nem gate/caso de benchmark |
 | Vento por ruído (2 escalas) | **v2** | **sim** | barato, mas exige `time` no contrato de preview para determinismo |
-| Água (normal map + Fresnel + refração + absorção) | **sim, versão mínima**: plano/malha, normal map, Fresnel, cor de absorção, reflexo do céu | **v2**: refração com cena, caustics, cromatismo, sombra do fundo | o mínimo de água é 1 passe e não exige scene-color |
+| Água (normal map + Fresnel + refração + absorção) | **não** (v2/F6) | **sim** em duas etapas: `water_forward` (sem scene-color) e depois refração/caustics | C17: v1 = terreno apenas; sem `water` no contrato nem gate/caso |
 | Caustics de textura | **v2** | **sim** | precisa de fundo + profundidade |
 | `heightTexture` + POM | **v2** | **sim** | `displacement` já é feature **[v2]** no contrato (`CONTRATO-CENA.md:702`) |
 | Horizonte panorâmico | **não** | **sim** (`r_horizonPlate` equivalente) | o v1 usa plano neutro + atmosfera |
@@ -617,9 +623,9 @@ Tudo aqui é **proposta** — nenhuma linha de código de produção é alterada
 
 ### 8.1 Terreno
 
-1. **Dados** (`render-core`): a malha do terreno já chega como entidade (`CONTRATO-CENA.md:395-413`). Acrescentar
-   ao snapshot, **opcionalmente**, uma `grassMask` (uma textura R8 ou um campo por vértice) e
-   `terrainLayers[]` (`{albedo, normal, tiling, roughness}`) para o material composto.
+1. **Dados** (`render-core`): a malha do terreno já chega como entidade (`CONTRATO-CENA.md:395-413`). Para a **v2/F6**,
+   acrescentar ao snapshot, **opcionalmente**, uma `grassMask` (uma textura R8 ou um campo por vértice) e
+   `terrainLayers[]` (`{albedo, normal, tiling, roughness}`) para o material composto. **Não** faz parte da v1 (C17).
 2. **Shading** (`render-raster`, novo `terrain.wgsl`): 1 a 4 camadas, peso por `slope` (já calculado como em
    `GrassPosition.glsl:3324-3328`) e por altura normalizada; **triplanar** nas encostas para não esticar UV.
    Sem tesselação na v1; LOD é o do meshlet/cluster existente.
