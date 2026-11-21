@@ -182,3 +182,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E1 | F1.5 paridade concluída (hash idêntico `59aec544…`, fixtures deep-equal, 178 testes); E1 com código completo, faltam pareceres |
 | 2026-11-21 | E2 | F1.7 dispatch concluída (câmera 60→30, settings 20/s, overrides sem hash, pins/job; 216 testes); revisão aberta |
 | 2026-11-21 | E2 | Revisor **reprovou F1.4** (snapshot em job adiado × `bad_request`, blob duplicado sem teto, cache sem liberação) e **F1.6 com ressalvas** (chmod fail-open); correções em execução |
+| 2026-11-21 | E4 | F1.18a concluída: `REF-praca-v1` 1.114 tri, `REF-praca-heavy` 23.804 tri, S1–S8 (S8 4K), harness dry-run determinístico; `sceneHash` real fica para F1.18b |

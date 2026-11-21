@@ -44,7 +44,7 @@
   `data:image/*`”) e **T-V1-010** (“em qualquer profundidade”); o teste `tests/decode.rs:261-275` só cobre objeto/valor,
   nunca array. **Correção:** não abandonar o array; iterar os elementos e só pular o **escalar numérico** (sem
   `format!` de caminho para número), recursando em objeto/array. Teste novo: `[0,{"png":…}]`, `[0,{"x":"data:image/…"}]`,
-  `[0,[{"bitmap":…}]]`. O codec TS de F1.5 tem o mesmo atalho (`renderProtocolCodec.ts:363-365`) — corrigir os dois e
+  `[0,[{"bitmap":…}]]`. O codec TS de F1.5 tem o mesmo atalho (`renderProtocolCodec.ts:357`) — corrigir os dois e
   pôr o caso na fixture de paridade.
 
 ### ALTO
@@ -185,7 +185,7 @@ sem exigir a reserva antecipada.
    `frame` de progresso (A1).
 5. **Erros:** a tabela de `§3.13` está completa em `JobErrorCode` (23 códigos + `Other`), com `default_retryable`
    correto; `bad_request`/`bad_frame`/`invalid_settings`/`unsupported_feature` são emitidos. Ressalvas: `retryable`
-   livre (M9), `bad_output`/`unsupported` colapsados em `invalid_settings` (M4) e `unsupported_contract` (L5).
+   livre (L9), `bad_output`/`unsupported` colapsados em `invalid_settings` (M4) e `unsupported_contract` (L5).
 6. **Blob 32 B:** `HSR1`, versão 1, kind 1/2, flags, `seq`, `blobId`, `chunkIndex`/`chunkCount`, `payloadLen` e
    `reserved` batem com §1.4; remontagem em ordem, BLAKE3 no fim e `bad_blob` não fatal estão testados. Ressalvas:
    teto de 32 chunks (M1) e reserva cheia (M2).
