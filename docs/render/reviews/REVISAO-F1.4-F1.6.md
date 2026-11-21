@@ -224,4 +224,93 @@ integração com WS). O valor está folgado o suficiente para não ser o problem
 - **L5. `snapshot_durante_job_fica_adiado` e o comentário de `state.rs:8-10`** documentam a deferência como
   se fosse o contrato; qualquer leitor futuro a toma por norma. Corrigir junto com A1.
 
-<!-- sec-f16 -->
+## 4. F1.6 — o que está correto
+
+- **Bind só em `127.0.0.1`.** `security.rs:27-29` fixa `Ipv4Addr::LOCALHOST` e `host.rs:290-294` só usa
+  `bind_addr`; não existe flag de host. `security.rs:117-124` cobre `0.0.0.0`/LAN como não-loopback. `--port 0` é
+  o padrão (`lifecycle.rs:48-49`), e a porta real vai no `ready`.
+- **`Origin`/`Host` antes do `hello`.** A checagem roda no callback do handshake
+  (`host.rs:337-370`) e devolve `403` sem abrir o WebSocket; `tests/sidecar.rs:314-336` manda um GET cru com
+  `Origin: https://evil.example` e assere `403` **e** ausência de `hello` na resposta. `Policy::check`
+  (`security.rs:82-106`) exige `Host` exatamente `127.0.0.1:<porta>`/`localhost:<porta>`/`[::1]:<porta>` e `Origin`
+  por igualdade na allowlist; sem `Origin` só entra com `--allow-no-origin`.
+- **HMAC, nonces e lockout.** `auth.rs:51-70` calcula HMAC-SHA256 sobre `"hestia-host|nonce_plugin|nonce_host"` e
+  verifica em tempo constante (`verify_slice`); `auth.rs:242-249` pina o vetor RFC 4231. `Lockout`
+  (`auth.rs:85-113`) bloqueia após 3 falhas por `LOCK_SECONDS` e zera no sucesso; `host.rs:317-322` recusa antes do
+  handshake enquanto bloqueado. `tests/sidecar.rs:338-363` prova 3 falhas → recusa → expiração → sucesso.
+- **Token.** `TOKEN_BYTES=32`/`TOKEN_HEX_CHARS=64` (`params.rs:23-28`), gerado no primeiro boot
+  (`auth.rs:156-191`), cria com `mode(0o600)` (`:186-191`) e reaplica `0600` no boot seguinte. O valor não tem
+  `Debug` (`auth.rs:122-126`, teste `:298-305`), não há flag de token (só `--token-file`), e o stdout recebe apenas
+  `token_created` com o **caminho** (`main.rs:161-163`). `tests/sidecar.rs:262-310` assere 64 hex, `0600` e
+  ausência do valor em stdout/stderr/log.
+- **Flags e `ready`.** `lifecycle.rs:109-155` aceita `--port/--parent-pid/--log-file/--log-level/--headless/--bench/
+  --scene-file/--max-frame-mb` além das do 1.1; `usage()` e `tests/lifecycle.rs:304-314` provam que
+  `--preview-shm` **não** existe (nome do shm vem de `HESTIA_PREVIEW_SHM`, `host.rs:31-34/59-110`). `ready` é uma
+  linha JSON com `t`, `port`, `pid`, `version`, `protocol`, `contract`, `preview`, `headless`
+  (`main.rs:92-103`); `tests/sidecar.rs:253-260` confere porta > 0, pid do filho e versão.
+- **Rotação de log.** `log.rs:247-273` mantém atual + `.1..4` com 10 MiB cada (`params.rs:33-36`); teste
+  `log.rs:351-365` força rotação com limites pequenos e verifica que `.3` não existe com `keep=3`. Falha de escrita
+  não derruba o processo (`log.rs:236-244`).
+- **`--parent-pid` e `bye`.** `lifecycle.rs:198-228` sonda o pai a cada 500 ms e chama `shutdown`; `run_connection`
+  manda `bye` e sai (`session.rs:127-131`). `tests/sidecar.rs:388-397` mata o pai e exige exit 0; `:299-302` prova
+  que `bye` encerra com código 0 e sem órfão (o `Drop` do teste só mata se ainda estiver vivo).
+- **`hello` com `render.limits` e blocos.** `host.rs:154-198` publica `limits` do backend, `texture` RGBA8 e
+  `shm.preview` quando o env é válido; `web` fica `None` (F1.17). `tests/sidecar.rs:214-224` e `:366-386` conferem
+  `limits.maxEntities`, `preview`/`shm` (3 slots, stride 256, HSPV v1, unlink) e ausência de `web`.
+
+## 5. F1.6 — achados
+
+### ALTO
+
+**A1-F16. Falha ao reaplicar `0600` é engolida; o serviço segue com token possivelmente legível por outros.**
+`auth.rs:169-171` faz `let _ = restringe(path);` e devolve `Ok` mesmo se o `chmod` falhar; `restringe`
+(`:201-205`) só é chamado no caminho de arquivo existente. `ARQUITETURA §3.5/§7.2 #4` exige `0600`. Com o caminho
+padrão (dentro do home do usuário) o `chmod` normalmente funciona; o risco vira real com `--token-file` apontando
+para diretório compartilhado ou arquivo pré-existente de outro dono — a leitura pode funcionar e o `chmod` não, e o
+sidecar autentica com um token que o atacante conhece. **Correção:** tratar falha de `chmod` como erro de start
+(fail closed), conferir dono (`metadata.uid() == euid`) e recusar symlink/hardlink; logar `error` sem o valor.
+
+### MÉDIO
+
+**M1-F16. O arquivo existente aceita token de 128 bits.** `auth.rs:163` aceita qualquer hexadecimal com **≥32**
+caracteres, embora o contrato peça 256 bits (`ARQUITETURA §3.5`) e o próprio `token_valido` (`:213-216`) exija 64 —
+e nunca é usado no carregamento. Um arquivo editado à mão (ou criado por versão antiga) enfraquece o pareamento sem
+aviso. **Correção:** exigir exatamente `TOKEN_HEX_CHARS` (ou `token_valido`) e mensagem que mande apagar o arquivo.
+
+**M2-F16. `ping` pré-auth mantém a única conexão viva para sempre; `bye` pré-auth mata o processo.**
+`session.rs:197-210` permite `ack|ping|pong|bye|error` antes da prova; `:133-171` renova `last_seen` a cada quadro
+e não há prazo de autenticação (heartbeat só fecha por silêncio). Qualquer cliente que passe `Origin` (inclusive uma
+página do dev server/Tauri) ocupa o slot único indefinidamente sem token, e o app legítimo não reconecta; `bye`
+antes do `auth` retorna `End::Quit` (`:334-338`). **Correção:** deadline de pré-auth (5 s, como o handshake), não
+estender `last_seen` com `ping` antes de `authed`, e tratar `bye` pré-auth como fechamento de conexão, não do
+processo; teste de conexão muda + tentativa legítima.
+
+**M3-F16. Capacidades concedidas não são conferidas.** O `dispatch` aceita `render.settings.set`,
+`camera.update` etc. sem olhar `welcome.granted`; `Message::check_capability` existe (`envelope.rs:316-319`) e não
+é chamado; o `session` guarda `session_id` mas não a lista (`:273-287`). `PROTOCOLO §2.3/§8` (“cada mensagem
+confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforcement no lado Rust. Também não chama
+`validate_against_hello` para settings (`layers`, `denoise`). **Correção:** guardar `granted` no `Peer` e checar
+antes do dispatch; teste de mensagem negada.
+
+### BAIXO
+
+- **L6. Segunda conexão fica na fila, não é recusada.** `host.rs:305-326` atende uma por vez, mas o backlog do
+  `TcpListener` guarda a segunda e a serve quando a primeira fecha; `PROTOCOLO §1.7/§8` diz “segunda recusada”.
+  Aceitar-e-fechar (ou `503`) quando `serve` está ativo.
+- **L7. `--bench` e `--scene-file` são stubs.** `lifecycle.rs:138-148` só liga `headless`; `main.rs:38-50` apenas
+  faz `stat` do arquivo. `PROTOCOLO §7.3` espera `case.json` do `--bench` (BENCHMARK §3). Declarar dívida do F1.18
+  ou implementar.
+- **L8. Log nasce com a permissão do umask.** `log.rs:286-288` abre sem `0600`; as linhas incluem caminhos
+  (`main.rs:43`) e `token_created` loga o caminho do token (`:163`). `ARQUITETURA §3.6` proíbe caminho absoluto de
+  projeto em **telemetria**, não no log local, mas `0600` é barato e coerente com o token.
+- **L9. `preview: "none"` no desktop sem shm.** `host.rs:75-110` devolve `None` quando `HESTIA_PREVIEW_SHM` falta;
+  o fallback do desktop é `ws` (`PROTOCOLO §2.1/§3.8`), que é da F1.9 — mas o `hello` já fecha a decisão. Anotar
+  que o `welcome.render.preview` terá de corrigir, ou anunciar `ws`.
+- **L10. `ready` sem `stats`** (`PROTOCOLO §7.3`); `--port` não é restrito a 1024–65535; `--allow-origin` aceita
+  qualquer valor sem o aviso que `--allow-no-origin` recebe (`lifecycle.rs:122` vs `main.rs:60-63`); no não-Linux
+  `parent_alive` devolve `true` (`lifecycle.rs:200-210`, limitação declarada no card).
+- **L11. Corrida de criação do token.** Dois sidecars no mesmo `--token-file`: `create_new` faz o segundo falhar
+  com “não foi possível gravar”; o supervisor (F1.8) não tem retry específico para isso. Baixo, mas vale mensagem
+  acionável.
+
+<!-- sec-shortcuts -->
