@@ -172,3 +172,5 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | F0 | F0.40 concluída: 3.776 citações, 169/430 shaders citados e **100% existentes**; 93% verificáveis; 693 citações de strings usam offsets da extração anterior (evidência histórica; regra: re-grep por conteúdo) |
 | 2026-11-21 | E1 | Revisor **reprovou** F1.3: `view_projection` com `V·P` (bloqueante), default de câmera inválido e jitter em unidade errada; correções em execução |
 | 2026-11-21 | E1 | Correções de F1.1/F1.16 aplicadas (fronteira, preset, seed, IFC, limites, prova de dente); re-revisão aberta |
+| 2026-11-21 | E1 | Re-revisão **aprovou com ressalvas** F1.1/F1.16 (B1/B2/A1/M1–M4 resolvidos); faltam `.ktx2` e `skybox.file` absoluto no IFC |
+| 2026-11-21 | E1 | Correções da F1.3 aplicadas (`P·V`, default, jitter px/NDC, 7 médios; 52 testes); re-revisão aberta com foco na convenção de eixos |
