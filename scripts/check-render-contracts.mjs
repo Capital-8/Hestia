@@ -607,18 +607,23 @@ for (const result of results) {
 
 const counts = {
   error: results.filter((r) => r.severity === 'error').length,
-  warn: results.filter((r) => r.severity === 'warn').length,
+  warn: results.filter((r) => r.severity === 'warn' && !r.exempt).length,
+  warnExempt: results.filter((r) => r.severity === 'warn' && r.exempt).length,
   pending: results.filter((r) => r.severity === 'pending').length,
   ok: results.filter((r) => r.severity === 'ok').length,
 };
 const failed = counts.error > 0 || (STRICT && counts.warn > 0);
 
-console.log(`\nResumo: ${counts.error} erro(s), ${counts.warn} aviso(s), ${counts.pending} pendente(s), ${counts.ok} ok.`);
+const avisoLabel = counts.warnExempt > 0 ? `${counts.warn} novo(s)/${counts.warnExempt} isento(s)` : `${counts.warn}`;
+console.log(`\nResumo: ${counts.error} erro(s), ${counts.warnExempt || counts.warn ? `${avisoLabel} aviso(s)` : '0 aviso(s')}, ${counts.pending} pendente(s), ${counts.ok} ok.`.replace('0 aviso(s)', '0 aviso(s)'));
 if (counts.pending > 0) {
   console.log('Pendente = artefato planejado que ainda não existe; não reprova na F0.');
 }
+if (counts.warnExempt > 0) {
+  console.log(`Isento = débito declarado (${counts.warnExempt}); visível no relatório e não reprova no --strict (ver docs/render/CI.md §3).`);
+}
 if (STRICT && counts.warn > 0) {
-  console.log('Modo strict: avisos contam como reprovação.');
+  console.log('Modo strict: aviso NÃO isento conta como reprovação.');
 }
 console.log(failed ? 'RESULTADO: REPROVADO' : 'RESULTADO: APROVADO');
 

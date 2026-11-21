@@ -408,5 +408,160 @@ KTX2/OPFS são v2.1/v2.4 com gatilho medido. O caso de benchmark de textura é d
 
 ---
 
+## 3. `D-SHM-IPC` — transporte desktop entre app e sidecar (shared memory × socket × pipe)
+
+### 3.1 Contexto
+
+| Fato | Fonte |
+|---|---|
+| Controle e cena **sempre** por WebSocket; prévia desktop por **shm + IPC**; prévia web direto no canvas | `ARQUITETURA §6.4` (decisão **[P]**) |
+| Desenho do canal: ring de **3 slots**, cabeçalho `HSPV` (magic/version/width/height/stride/format/colorSpace/frameId/timestampNs/flags/`writeSeq` seqlock) | `ARQUITETURA §3.8` |
+| Nome `hestia-render-preview-<pid>-<nonce>`, criado pelo **app**, tamanho fixo, permissão do usuário | `ARQUITETURA §3.8` |
+| *Latest-wins*: sem fila, sem ack; prévia atrasada é prévia perdida | `ARQUITETURA §3.8`; `PROTOCOLO §1.6` |
+| Fallback WS binário existe e é anunciado em `welcome.render.preview = shm\|ws\|none` | `ARQUITETURA §3.8`; `PROTOCOLO §2.2` |
+| WS a 1080p30 RGBA ≈ **250 MB/s** | `ARQUITETURA §6.4` |
+| Custo real do caminho: **1 readback + 2 cópias + 1 upload** por frame; "zero-copy" entre processos não existe | `ARQUITETURA §6.3` |
+| Riscos registrados: complexidade (A1), permissão errada (A7) | `ARQUITETURA §10` |
+| Orçamento de latência input→frame: p95 ≤80 ms (alvo), ≤150 ms (pior) | `BENCHMARK §5.1` |
+| Custo de CPU no preview: ≤1 core (alvo), ≤2 (pior) | `BENCHMARK §5.1` |
+
+O que falta — e é o que a `REVISAO §4` cobra: **critério de aceite** (latência, fallback, plataformas) e a regra
+explícita de **quando SHM compensa** e **quando se reverte** para WS. A `ARQUITETURA §6.4` desenha; não fecha o
+"pronto".
+
+Conta que ancora a discussão **[D]**: 1920×1080×4 B = 7,91 MiB/frame; a 30 fps = **237 MiB/s**, a 60 fps =
+**474 MiB/s**. O teto documentado do WS é ~250 MB/s (`ARQUITETURA §6.4`) — ou seja, o WS comporta **um** preview
+1080p30 e **não** comporta 1080p60 (1,9× o teto) nem 1440p60 (~885 MB/s). Isso não prova que SHM é necessária (o WS
+pode ser otimizado), mas mostra que o caminho de socket é o gargalo previsível do preview desktop quando o alvo é
+60 fps.
+
+### 3.2 O que trafega (e o que nunca trafega)
+
+| Dado | Canal | Por quê |
+|---|---|---|
+| Frames de prévia (RGBA8/BGRA8, 1 frame por slot) | **SHM** (desktop) | alto volume, descartável, tolera perda |
+| Câmera, settings, `scene.snapshot/delta`, blobs de malha | **WebSocket** | precisa de ordem, ack, hash e auditoria |
+| Progresso, erros, `stats`, logs | **WebSocket** | baixo volume, numerado |
+| Still/panorama/vídeo (arquivo) | **fora dos dois** (disco/handle + hash) | `PROTOCOLO §4.1` |
+| Pixels de cena/`data:image` | **nunca** (nem WS nem SHM) | `PROTOCOLO §1.1`; `ARQUITETURA §7.4` |
+
+O SHM **não** elimina o readback: o frame nasce na GPU do sidecar, é lido para CPU, copiado para o segmento, lido
+pelo app e reenviado ao canvas (`ARQUITETURA §6.3/§3.8`). O ganho vem de **enquadramento, cópia e fila** do
+WebSocket, não de "zero-copy". Prometer zero-copy seria falso e está vetado (`ARQUITETURA §6.3`).
+
+### 3.3 Opções
+
+**A — SHM só para a prévia; cena/controle no WS (como desenhado).**
+*Prós:* mantém o protocolo intacto; remove o canal de maior volume do socket; fallback WS já existe e é anunciado;
+  é o desenho que o `ARQUITETURA §6.4` já escolheu.
+*Contras:* complexidade média (nome, permissão, seqlock, limpeza); só funciona com sidecar na mesma máquina
+  (sempre é o caso no desktop); mais um modo de falha (segmento inválido/permissão).
+
+**B — SHM também para blobs de cena (malha).**
+*Prós:* elimina a cópia do snapshot de 1 M triângulos (que tem orçamento de 1,5 s/3,0 s, `BENCHMARK §5.1`).
+*Contras:* muda o contrato do blob (o manifesto teria que referenciar um segmento, hoje `blobId` + chunks,
+  `PROTOCOLO §1.4/§1.5`); dois canais para o mesmo dado; `ack`/hash teriam que ser redefinidos. É mudança de
+  protocolo, não otimização local.
+
+**C — Sem SHM: prévia por WS binário (`kind=2`, `ARQUITETURA §6.5`).**
+*Prós:* um caminho só; depuração trivial; nenhuma permissão de SO.
+*Contras:* joga 237–474 MiB/s no socket; o teto de ~250 MB/s fica colado no requisito; perde o *latest-wins* barato
+  (o WS tem framing e backpressure próprios).
+
+### 3.4 Recomendação
+
+**A**, com uma **regra de decisão medida** no spike do início da F1 (`ARQUITETURA §10-A1`):
+
+- **Manter SHM** se, no benchmark A×C (mesma máquina, 1080p, 120 frames), `p95` de entrega do frame
+  (`readback → presente no canvas`) for **≤ 0,75 × o p95 do WS** (≥25 % melhor) **e** o custo de CPU do canal for
+  **≤ 0,25 core** (1/4 do orçamento de 1 core de `BENCHMARK §5.1`).
+- **Reverter para C** se SHM não atingir os 25 % **ou** se o spike produzir um defeito bloqueante de classe
+  "frame rasgado", "segmento órfão" ou "permissão negada" sem correção simples. Reverter é barato: o `welcome` já
+  anuncia `preview: "ws"` e a UI não muda.
+- **B fica fora da v1.** Só entra como estudo de v2 se o sync de cena estourar o pior caso (`>3,0 s`) com ≥30 % do
+  tempo em cópia de socket **e** blob >192 MiB (limite web, `CONTRATO §7.1`) — e aí é mudança de protocolo, com
+  negociação de versão (`PROTOCOLO §9`).
+
+Justificativa curta: o único número que importa é entrega ponta a ponta. O SHM pode ganhar mesmo sem eliminar
+cópias, porque o WS paga enquadramento, buffer e *backpressure* — mas só a medição decide. A regra acima impede
+tanto "SHM por dogma" quanto "WS por preguiça".
+
+### 3.5 Ciclo de vida e formato (o que a decisão acrescenta ao §3.8)
+
+Não se redefine o cabeçalho: valem `magic "HSPV"`, `version`, `width`, `height`, `stride`, `format`, `colorSpace`,
+`frameId`, `timestampNs`, `flags` e `writeSeq` do `ARQUITETURA §3.8`. O que esta decisão fecha:
+
+1. **Criação (app, antes do spawn).** O app calcula o tamanho para a prévia máxima da sessão (1080p):
+   `3 × (1920 × 1080 × 4) + 3 × header` = **23,7 MiB + headers** **[D]**. Tamanho **fixo** por sessão; mudar a
+   resolução da prévia exige segmento novo + `preview.reconfigure` (**v2**) ou restart do sidecar (v1).
+2. **Strider alinhado a 256.** `stride = ceil(width × 4 / 256) × 256` **[D]**, para o consumidor poder usar
+   `copyBufferToTexture` (que exige `bytesPerRow` múltiplo de 256) além de `writeTexture`. O `stride` já está no
+   cabeçalho; 1920×4 = 7680 = 30 × 256 (sem padding), 1366×4 = 5464 → 5632.
+3. **Passagem do nome.** Nome vai ao sidecar por **variável de ambiente** (`HESTIA_PREVIEW_SHM`), **nunca** por
+   `argv` — `argv` é visível em `ps` e a regra de segredo em `argv` já vale para o token (`ARQUITETURA §7.2` #4).
+   O nome carrega `pid` + `nonce` de 128 bits (`ARQUITETURA §3.8`) e **não** é dado de protocolo: o backend recusa
+   qualquer nome que não seja o esperado (nada de nome vindo de mensagem).
+4. **Attach e unlink.** O app cria; o sidecar abre e valida tamanho/magic/versão **antes** de mapear; o app dá
+   `unlink` no nome após o primeiro `preview.attached` (POSIX mantém o mapeamento válido). Resultado: não fica
+   segmento órfão em `/dev/shm`, mesmo com crash (Windows: o named mapping morre com o último handle).
+5. **Publicação.** Escritor: `writeSeq` ímpar → escreve pixels/header → `writeSeq` par → publica `frameId`
+   (`Release`). Leitor: lê `writeSeq` antes/depois, descarta se ímpar ou mudou (seqlock); usa o **último**
+   `frameId`, ignora os intermediários. Frame descartado incrementa `preview_tearing` (não derruba nada).
+6. **Teardown.** Fechar a view ou o sidecar encerra a escrita; o app fecha os handles; o supervisor (`ARQUITETURA
+   §3.7`) garante que o sidecar não sobrevive à sessão. Sem `Drop` implícito: a limpeza é o unlink do passo 4.
+7. **Security.** Permissão `0600`/DACL só-dono; tamanho conferido contra o esperado (rejeita antes do `mmap`);
+   `stride == ceil(w×4/256)×256`; `w×h` dentro do limite de 1080p; `format ∈ {RGBA8, BGRA8}`; `colorSpace ∈
+   {srgb, linear}`. Segmento inválido = fallback WS + `stats.preview_fallback = "shm_invalid"`. Nunca abrir
+   segmento de outro usuário/processo (`ARQUITETURA §10-A7`).
+8. **Fallback (gatilhos explícitos).** `welcome` anuncia `shm`; vira `ws` se: criação falhar; attach não confirmar
+   em **2 s**; header/tamanho divergir; **≥3 frames rasgados em 5 s**; ou `HESTIA_PREVIEW=ws` (debug). `none` é
+   headless. O caminho escolhido é sempre visível (`welcome.render.preview` + `stats`).
+
+### 3.6 Critério de aceite testável (F1-S)
+
+| ID | Teste | Passa se |
+|---|---|---|
+| F1-S1 | preview 1080p, 10 min orbitando | `preview_tearing == 0`; nenhum frame servido com idade >2 frames; RSS/VRAM estáveis ±5 % (`BENCHMARK F1-P6`) |
+| F1-S2 | benchmark SHM × WS (mesma máquina, mesmo caso, 120 frames, 5 warm-ups) | SHM `p95` de entrega **≤ 0,75 ×** WS `p95`; CPU do canal **≤ 0,25 core**; MB/s registrado — senão a decisão reverte para C |
+| F1-S3 | preview = `shm` | **0 byte** de pixel de prévia no WebSocket (`ws_preview_bytes == 0`), verificado por contador e por inspeção do fio |
+| F1-S4 | fechar a view e matar o sidecar com `SIGKILL` durante o preview | nenhum `hestia-render-preview-*` remanescente (Linux) / handle 0 (Windows); reabrir cria nome novo e funciona |
+| F1-S5 | apontar o sidecar para um segmento de tamanho errado e para um nome fora do padrão | rejeita **antes** do `mmap`, cai para WS, `stats.preview_fallback = "shm_invalid"`, sem panic |
+| F1-S6 | sync de 1 M triângulos com preview SHM ligado | sync ≤3,0 s (pior caso `BENCHMARK §5.1`) — prova que a prévia não roubou o caminho de controle |
+| F1-S7 | `HESTIA_PREVIEW=ws` | mesmo frame entregue (byte-a-byte, é o mesmo readback), só o transporte muda; UI não muda de estado |
+| F1-S8 | latência adicionada pelo canal | ≤ **8 ms** p95 (**10 %** do orçamento de 80 ms de input→frame, `BENCHMARK §5.1`) **[D]** |
+
+F1-S2 é o teste que **fecha a decisão**: se falhar, o resultado não é "ajustar o número", é adotar a opção C e
+registrar o motivo em `DESVIOS`.
+
+### 3.7 Como medir
+
+- Marcas de tempo nos dois lados: `timestampNs` no cabeçalho do slot (escrita) e `performance.now()` no consumidor
+  (leitura + presente). Reportar `p50/p95/p99` de entrega, não só média.
+- 5 warm-ups descartados, 10 runs, 120 frames por run (`BENCHMARK §5.3`); mesmo preset e resolução; registro de
+  ambiente de `BENCHMARK §5.5` (+ `transport: shm|ws`, `slots`, `stride`, `previewScale`).
+- Comparação A×C no **mesmo build** e na mesma máquina; nunca comparar SHM de uma máquina com WS de outra.
+- Custo de CPU: medir o processo do app **e** o sidecar; o canal não pode consumir mais de 0,25 core.
+- Saída em `tests/render/out/benchmark/<case>_preview_shm.json` e `_preview_ws.json` (`BENCHMARK §6`).
+
+### 3.8 Custo e risco
+
+| Risco | Impacto | Mitigação |
+|---|---|---|
+| Frame rasgado lido pelo consumidor | alto (artefato visual) | seqlock + validação antes/depois; contador `preview_tearing`; F1-S1 |
+| Segmento órfão após crash | médio (lixo em `/dev/shm`) | unlink após attach; F1-S4 |
+| Permissão frouxa (outro usuário lê a cena) | alto (segurança) | `0600`/DACL dono; nonce 128 bits; F1-S5 |
+| Complexidade atrasa a F1 | alto (`ARQUITETURA §10-A1`) | spike curto no início; fallback WS pronto; regra de reversão |
+| Windows: antivírus/ACL bloqueiam o mapping | médio | testar cedo no Win; fallback WS anunciado |
+| `stride` errado quebra o upload | médio | padding 256 + teste unitário de `ceil` (1366, 1920, 1000) |
+
+### 3.9 Dono e fase
+
+**Dono:** ARQ (transporte e segurança) com o dono do app no lado Tauri. **Fase:** protótipo no **início da F1**
+(spike de 1–2 dias), decisão ratificada no meio da F1 com F1-S2 medido; o resto do aceite (S1, S3–S8) fecha junto
+com o preview. B é estudo de v2, não tarefa.
+
+---
+
 <!-- F0.30:CONTINUA -->
+
 
