@@ -10,7 +10,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blake3Hex } from '../../packages/model/src/blake3.ts';
+import { blake3Hex } from '../../../packages/model/src/blake3.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCENES_DIR = path.join(HERE, 'scenes');

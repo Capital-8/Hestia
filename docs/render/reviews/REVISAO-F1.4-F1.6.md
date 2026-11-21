@@ -85,9 +85,9 @@ que fala com o host (ver §3).
   `resync`, `state.has_snapshot()==false`, `revision()==0`; o snapshot de recuperação aplica inteiro.
   `apply_delta_atomic` (`delta.rs:49-72`) faz o mesmo para delta: `plan_delta` (`:74-121`) simula adds/updates/
   removes sobre conjuntos de ids e só aplica se **todas** as ops passarem; teste
-  `op_invalida_nao_aplica_nem_a_primeira` (`delta.rs:242-262`).
+  `op_invalida_nao_aplica_nem_a_primeira` (`delta.rs:242-261`).
 - **Delta só com `baseRevision` exata.** `delta.rs:53-62` compara `delta.base_revision != mirror.revision` antes
-  de planejar; `validate.rs:504-519` exige `revision = baseRevision+1`. `tests/delta_order.rs:58-78` cobre base
+  de planejar; `validate.rs:484-501` exige `revision = baseRevision+1`. `tests/delta_order.rs:58-78` cobre base
   errada (não aplica, pede resync) e base exata (aplica na ordem).
 - **Cabeçalho corrompido não dá panic — prova.** `read_u32` (`blob.rs:223-225`) só é chamado com `len ≥ 32` e
   offsets fixos ≤ 28; `payload = &frame[32..]` só depois da checagem. `tests/snapshot_blob.rs:85-135` alimenta 8
@@ -99,8 +99,8 @@ que fala com o host (ver §3).
   estoura, `buffered_deltas()==0` e o resync sai **depois** do job.
 - **Timeout de 120 s.** `params.rs:17-18` = `120_000`; `scene_channel.rs:260-274` descarta o parcial e devolve
   `blob_timeout` não fatal; `tests/resync.rs:14-38` prova 120 999 ms sem ação e 121 000 ms com `BlobTimeout`.
-- **Motivos de resync.** Os seis valores de `PROTOCOLO §3.3` existem com `snake_case` (`scene.rs:36-46`) e
-  `resync_message` numera com `seq` e `id` (`scene_channel.rs:353-364`); `tests/resync.rs:79-116` cobre os seis.
+- **Motivos de resync.** Os seis valores de `PROTOCOLO §3.3` existem com `snake_case` (`render-protocol/src/scene.rs:36-46`) e
+  `resync_message` numera com `seq` e `id` (`scene_channel.rs:355-364`); `tests/resync.rs:79-116` cobre os seis.
 
 ## 3. F1.4 — achados
 
@@ -313,4 +313,57 @@ antes do dispatch; teste de mensagem negada.
   com “não foi possível gravar”; o supervisor (F1.8) não tem retry específico para isso. Baixo, mas vale mensagem
   acionável.
 
-<!-- sec-shortcuts -->
+## 6. Atalhos procurados (checklist do pedido)
+
+| Atalho | Resultado | Onde |
+|---|---|---|
+| Teste sem asserção real | **Sim** | `sidecar.rs:285-297` aceita snapshot inválido e só olha a linha “aplicado”; nenhum teste de blob por WS (A5) |
+| Token em log/stdout/argv/protocolo | **Não** | Busca em `log.rs`/`main.rs`/`session.rs`: só o **caminho** em `token_created`; `AuthMode` redige; sem flag de token; teste `sidecar.rs:304-310` |
+| Permissão não reaplicada | **Sim** | `auth.rs:169-171` engole falha do `chmod` (A1-F16) |
+| Origem aceita por engano | **Não** | `security.rs:82-106` compara por igualdade; `null`/desconhecida = `403` antes do `hello` (`sidecar.rs:314-336`) |
+| Ack antes do hash | **Sim** | `session.rs:288-301` + ack em `:253-256` (B1); no módulo o ack é tardio (`scene_channel.rs:286-321`) |
+| Delta aplicado parcialmente | **Não no módulo / sim no binário** | `delta.rs:49-72` planeja tudo antes; `host.rs:243-248` aceita qualquer base (B2) |
+| Buffer sem limite | **Não** | `buffer.rs:47-56` com 8/64 MiB; teste `delta_order.rs:157-198` |
+| `unwrap` em entrada externa | **Não** | `blob.rs` indexa só após `len ≥ 32`; `expect` em `auth.rs:35/52` é RNG/HMAC (HMAC é infalível); `unreachable!` em `validate.rs:531` é guardado pelo `if let` anterior |
+
+**Nota sobre o `unwrap`:** `getrandom::getrandom(...).expect(...)` (`auth.rs:35`) é o único ponto que pode abortar o
+processo por falha de sistema (RNG indisponível); não é entrada do host, mas derruba o sidecar em vez de responder
+erro. Baixo, vale `?`/erro de sessão.
+
+## 7. O que não foi possível verificar
+
+- **Branch/diff:** sem `git`, não há como provar que specs/fixtures não foram tocadas nesta entrega nem comparar
+  com a base. A revisão é por leitura + gates no snapshot do §1.1.
+- **Blob ponta a ponta:** não existe teste WS com chunks; B1/A5 são por leitura e pelo teste de processo.
+- **GPU/prévia real, `device.lost`, readback, shm mapeado:** fora do escopo desta fatia (F1.9/F1.10) e sem
+  dispositivo neste ambiente.
+- **Fuzz aleatório do cabeçalho:** só os 8 casos dirigidos.
+- **`--bench`/BENCHMARK §3:** o flag não executa benchmark; nada a medir.
+- **Windows/macOS:** `parent_alive` assume vivo; ACL do token não testada (risco já declarado no card).
+
+## 8. Veredito
+
+| Card | Bloqueante | Alto | Médio | Baixo | Veredito |
+|---|---:|---:|---:|---:|---|
+| **F1.4** | 2 (B1, B2) | 5 (A1–A5) | 4 (M1–M4) | 5 (L1–L5) | **REPROVADO** |
+| **F1.6** | 0 | 1 (A1-F16) | 3 (M1–M3) | 6 (L6–L11) | **COM RESSALVAS** |
+
+**Conjunto: REPROVADO.** A F1.4 entrega um canal de cena tecnicamente correto e bem testado **no módulo**, mas o
+binário `hestia-renderer` não o usa: o caminho vivo dá `ack` antes do hash, ignora os chunks e aceita delta sem
+`baseRevision` (B1/B2). Enquanto isso não for corrigido — ligando o canal ou **recusando** cena até o F1.7 — o card
+não pode fechar, porque o critério de aceite (“snapshot meio aplicado é impossível”, “delta só com base exata”) só
+vale para código que o host não alcança. Os altos A2/A3 (memória expandida e cache sem liberação) têm de entrar
+antes de qualquer cena real de 1 M triângulos; A4 (features) decide se o caminho de blob é anunciável; A5 é a
+evidência que faltou para o verde significar algo.
+
+A F1.6 está bem mais perto: bind, `Origin`/`Host` antes do `hello`, HMAC/nonces/lockout, token `0600` sem vazamento,
+flags, `ready`, rotação, `--parent-pid` e `bye` estão implementados e testados de verdade. O que impede o “aprovado”
+é a falha de `chmod` engolida (A1-F16, controle obrigatório que pode ficar sem efeito) e o slot único segurável por
+`ping` pré-auth (M2-F16); o resto é robustez/contrato (capacidades, 128 bits, log, `--bench`).
+
+**Condições para a re-revisão:** (1) B1/B2 corrigidos **com teste WS** de manifesto+chunks+hash errado; (2) A1 com
+decisão registrada (`bad_request` no job, preferencialmente); (3) A2/A3 com teto de memória e liberação de cache
+provados por teste; (4) A4/A5 fechados; (5) F1.6 A1 fail-closed e M1/M2 corrigidos; (6) reexecutar os gates
+do §1.2 no novo snapshot.
+
+

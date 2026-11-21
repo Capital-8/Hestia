@@ -13,6 +13,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+/** Fonte normativa das fixtures copiadas (`docs/render/fixtures`), relativa à raiz do repo. */
+export const DOCS_FIXTURES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../docs/render/fixtures');
+/** Fixtures de cena/câmera/benchmark compartilhadas em `tests/render/fixtures`. */
+export const SHARED_FIXTURES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures');
 
 /** Nome estável das fixtures de protocolo compartilhadas. */
 export const FIXTURES = {
@@ -31,6 +35,16 @@ export const FIXTURES = {
 
 export function fixtureText(name: string): string {
   return readFileSync(path.join(FIXTURES_DIR, name), 'utf8');
+}
+
+/** Byte a byte da cópia em `tests/render/contract/fixtures` e da fonte em `docs/render/fixtures`. */
+export function docsFixtureText(name: string): string {
+  return readFileSync(path.join(DOCS_FIXTURES_DIR, name), 'utf8');
+}
+
+/** Byte a byte da fonte em `tests/render/fixtures` (câmera, snapshot, benchmark). */
+export function sharedFixtureText(name: string): string {
+  return readFileSync(path.join(SHARED_FIXTURES_DIR, name), 'utf8');
 }
 
 export function fixtureJson<T = unknown>(name: string): T {

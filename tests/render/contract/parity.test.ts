@@ -31,7 +31,7 @@ import {
   renderSettingsOf,
   type RenderSettings as ModelRenderSettings,
 } from '@hestia/model';
-import { FIXTURES, ORACLE, defaultSettings, fixtureJson, fixtureText, leafPaths, settingsSetFrame, sortDeep, stillDoneFrame, stillRequestFrame } from './helpers.ts';
+import { FIXTURES, ORACLE, defaultSettings, docsFixtureText, fixtureJson, fixtureText, leafPaths, settingsSetFrame, sharedFixtureText, sortDeep, stillDoneFrame, stillRequestFrame } from './helpers.ts';
 
 const decodeOk = (frame: string) => {
   const result = decodeRenderFrame(frame);
@@ -164,6 +164,15 @@ describe('T-V1-006 — request/done decodificam e re-serializam nos dois lados',
     expect(settings.shadows.cloudShadow).toBe(true);
     expect(settings.ground.color).toBe('#9d9c96');
     expect(validateRenderSettings(settings)).toEqual([]);
+  });
+
+  it('as cópias de docs/render/fixtures não divergem da fonte', () => {
+    for (const name of ['settings.default.json', 'still.request.json', 'still.done.json', 'case.example.json']) {
+      expect(fixtureText(name), name).toBe(docsFixtureText(name));
+    }
+    expect(fixtureText('still-request.json')).toBe(sharedFixtureText('still-request.json'));
+    expect(fixtureText('camera.json')).toBe(sharedFixtureText('camera.json'));
+    expect(fixtureText('scene-snapshot.small.json')).toBe(sharedFixtureText('scene-snapshot.small.json'));
   });
 });
 
