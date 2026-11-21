@@ -1,0 +1,970 @@
+//! Validação de cena e de delta (`CONTRATO-CENA §7.2`) — **sem clamp**.
+//!
+//! Toda recusa é uma mensagem tipada com `code`, campo e id; nenhuma função “corrige” o valor. A
+//! única escrita derivada é o AABB recomputado, que `§7.2` declara como **aviso**, não erro.
+//!
+//! Ordem ao reportar: contrato → limites → identidade → geometria → materiais/texturas → câmera/
+//! terreno/visibilidade. O relatório acumula tudo; o chamador decide abortar no primeiro erro
+//! (protocolo) ou explicar todos (UI).
+
+use crate::limits::Limits;
+use crate::params::{SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON};
+use crate::scene::{AlphaMode, DeltaOp, SceneDelta, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology, VisibilityMode};
+use crate::settings::is_hex_color;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+/// Código de erro do fio (`PROTOCOLO §3.13` / `SCHEMAS §1.3`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IssueCode {
+    InvalidScene,
+    InvalidSettings,
+    UnsupportedContract,
+    UnsupportedFeature,
+    AssetTooLarge,
+    AssetMissing,
+    SceneTooLarge,
+    DeltaTooLarge,
+    BadRequest,
+}
+
+impl IssueCode {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidScene => "invalid_scene",
+            Self::InvalidSettings => "invalid_settings",
+            Self::UnsupportedContract => "unsupported_contract",
+            Self::UnsupportedFeature => "unsupported_feature",
+            Self::AssetTooLarge => "asset_too_large",
+            Self::AssetMissing => "asset_missing",
+            Self::SceneTooLarge => "scene_too_large",
+            Self::DeltaTooLarge => "delta_too_large",
+            Self::BadRequest => "bad_request",
+        }
+    }
+}
+
+/// Uma recusa: nunca um valor ajustado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Issue {
+    pub code: IssueCode,
+    pub field: String,
+    pub id: Option<String>,
+    pub message: String,
+}
+
+impl Issue {
+    #[must_use]
+    pub fn new(code: IssueCode, field: impl Into<String>, id: Option<String>, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            field: field.into(),
+            id,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for Issue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.id {
+            Some(id) => write!(f, "{}: {} ({id}): {}", self.code.as_str(), self.field, self.message),
+            None => write!(f, "{}: {}: {}", self.code.as_str(), self.field, self.message),
+        }
+    }
+}
+
+impl std::error::Error for Issue {}
+
+/// Código de aviso: o dado é aceito, mas algo foi ignorado/recomputado (nunca silencioso).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WarningCode {
+    AabbRecomputed,
+    TerrainMissing,
+    TextureDownscaled,
+    UnsupportedLights,
+    VisibilityFiltered,
+    UnsupportedMaterialField,
+    OrphanOverride,
+}
+
+impl WarningCode {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AabbRecomputed => "aabb_recomputed",
+            Self::TerrainMissing => "terrain_missing",
+            Self::TextureDownscaled => "texture_downscaled",
+            Self::UnsupportedLights => "unsupported_feature",
+            Self::VisibilityFiltered => "unsupported_feature",
+            Self::UnsupportedMaterialField => "unsupported_feature",
+            Self::OrphanOverride => "orphan_override",
+        }
+    }
+}
+
+/// Aviso de cena.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceneWarning {
+    pub code: WarningCode,
+    pub field: String,
+    pub id: Option<String>,
+    pub message: String,
+}
+
+impl SceneWarning {
+    #[must_use]
+    pub fn new(code: WarningCode, field: impl Into<String>, id: Option<String>, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            field: field.into(),
+            id,
+            message: message.into(),
+        }
+    }
+}
+
+/// Política de textura acima do efetivo (`CONTRATO-CENA §7.1.1`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TexturePolicy {
+    /// Desktop/sidecar: `asset_too_large`, a textura não sobe.
+    #[default]
+    RejectTooLarge,
+    /// Web/WASM: downscale determinístico + registro em aviso/`stats`.
+    DownscaleAnnounced,
+}
+
+/// Resultado de uma validação: erros, avisos e AABBs recomputados.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ValidationReport {
+    pub issues: Vec<Issue>,
+    pub warnings: Vec<SceneWarning>,
+    pub recomputed_aabbs: BTreeMap<String, [f32; 6]>,
+}
+
+impl ValidationReport {
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.issues.is_empty()
+    }
+
+    pub fn push(&mut self, issue: Issue) {
+        self.issues.push(issue);
+    }
+
+    pub fn push_warning(&mut self, warning: SceneWarning) {
+        self.warnings.push(warning);
+    }
+
+    /// Consome o relatório: `Ok(())` ou a lista de erros (avisos ficam de fora).
+    pub fn into_result(self) -> Result<(), Vec<Issue>> {
+        if self.issues.is_empty() {
+            Ok(())
+        } else {
+            Err(self.issues)
+        }
+    }
+
+    #[must_use]
+    pub fn first_error(&self) -> Option<&Issue> {
+        self.issues.first()
+    }
+}
+
+fn field_issue(code: IssueCode, field: impl Into<String>, message: impl Into<String>) -> Issue {
+    Issue::new(code, field, None, message)
+}
+
+fn finite_f32(report: &mut ValidationReport, field: &str, value: f32, id: Option<&str>) {
+    if !value.is_finite() {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            field,
+            id.map(str::to_owned),
+            format!("{field} = {value} (NaN/Inf recusado)"),
+        ));
+    }
+}
+
+fn check_range(report: &mut ValidationReport, field: &str, value: f32, min: f32, max: f32, id: Option<&str>) {
+    finite_f32(report, field, value, id);
+    if value.is_finite() && (value < min || value > max) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            field,
+            id.map(str::to_owned),
+            format!("{field} = {value} fora de [{min}, {max}] (sem clamp)"),
+        ));
+    }
+}
+
+fn check_slice_finite(report: &mut ValidationReport, field: &str, values: &[f32], id: Option<&str>) {
+    if let Some((index, value)) = values.iter().enumerate().find(|(_, v)| !v.is_finite()) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            format!("{field}[{index}]"),
+            id.map(str::to_owned),
+            format!("valor {value} não é finito (NaN/Inf recusado)"),
+        ));
+    }
+}
+
+/// `blake3:` + 64 hex (`CONTRATO-CENA §5.1/§5.2`).
+#[must_use]
+pub fn has_valid_blake3(value: &str) -> bool {
+    let Some(hex) = value.strip_prefix("blake3:") else {
+        return false;
+    };
+    hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// SHA-256 hexagonal de 64 dígitos (sem prefixo), como o `sceneHash` de `§5.3`.
+#[must_use]
+pub fn has_valid_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// URI de textura: relativa ao projeto ou absoluta sob raiz permitida; nunca esquema de dados
+/// (`CONTRATO-CENA §3.5`). A allowlist de raízes é do host (F1.7); aqui ficam as recusas objetivas.
+#[must_use]
+pub fn is_safe_texture_uri(uri: &str) -> bool {
+    if uri.is_empty() || uri.contains('\0') {
+        return false;
+    }
+    let lower = uri.to_ascii_lowercase();
+    if ["data:", "http:", "https:", "blob:", "javascript:", "ftp:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+    {
+        return false;
+    }
+    !uri.split(['/', '\\']).any(|segment| segment == "..")
+}
+
+fn text_len(value: &str) -> usize {
+    value.chars().count()
+}
+
+/// Valida um snapshot inteiro. Não aloca GPU, não decodifica blob (use [`validate_mesh_binary`]
+/// quando os bytes estiverem remontados) e não altera nada.
+#[must_use]
+pub fn validate_snapshot(snapshot: &SceneSnapshot, limits: &Limits, policy: TexturePolicy) -> ValidationReport {
+    let mut report = ValidationReport::default();
+
+    match snapshot.contract_major() {
+        Some(major) if major == SCENE_CONTRACT_MAJOR => {}
+        _ => report.push(field_issue(
+            IssueCode::UnsupportedContract,
+            "contract",
+            format!("contract = {:?}; a v1 suporta major {SCENE_CONTRACT_MAJOR}", snapshot.contract),
+        )),
+    }
+    if snapshot.units.length != "m" || snapshot.units.angle != "rad" {
+        report.push(field_issue(IssueCode::InvalidScene, "units", "unidades da v1 são m/rad (CONTRATO-CENA §2.1)"));
+    }
+    if snapshot.axes.up != "z" || snapshot.axes.handedness != "right" || snapshot.axes.east != "x" || snapshot.axes.north != "y" {
+        report.push(field_issue(
+            IssueCode::InvalidScene,
+            "axes",
+            "eixos da v1 são +Z cima, destro, +X leste, +Y norte (CONTRATO-CENA §2.2)",
+        ));
+    }
+    if !snapshot.scene_hash.is_sha256() || !has_valid_sha256_hex(&snapshot.scene_hash.value) {
+        report.push(field_issue(
+            IssueCode::InvalidScene,
+            "sceneHash",
+            "sceneHash deve ser {algo: sha256, value: 64 hex} (CONTRATO-CENA §5.3)",
+        ));
+    }
+
+    let max_entities = usize::try_from(limits.max_entities).unwrap_or(usize::MAX);
+    let max_materials = usize::try_from(limits.max_materials).unwrap_or(usize::MAX);
+    let max_textures = usize::try_from(limits.max_textures).unwrap_or(usize::MAX);
+    for (field, actual, max) in [
+        ("entities", snapshot.entities.len(), max_entities),
+        ("materials", snapshot.materials.len(), max_materials),
+        ("textures", snapshot.textures.len(), max_textures),
+    ] {
+        if actual > max {
+            report.push(field_issue(
+                IssueCode::InvalidScene,
+                field,
+                format!("{actual} itens excedem o limite de {max} (CONTRATO-CENA §7.1)"),
+            ));
+        }
+    }
+
+    let mesh_hashes: BTreeSet<&str> = snapshot.entities.iter().filter_map(|e| e.mesh.as_ref().map(|m| m.hash.as_str())).collect();
+    if mesh_hashes.len() > usize::try_from(limits.max_meshes).unwrap_or(usize::MAX) {
+        report.push(field_issue(
+            IssueCode::InvalidScene,
+            "entities.mesh.hash",
+            format!("{} malhas distintas excedem o limite de {}", mesh_hashes.len(), limits.max_meshes),
+        ));
+    }
+    let triangles: u64 = snapshot
+        .entities
+        .iter()
+        .filter_map(|e| e.mesh.as_ref())
+        .map(|m| {
+            if m.index_count > 0 {
+                u64::from(m.index_count / 3)
+            } else {
+                (m.indices.len() / 3) as u64
+            }
+        })
+        .sum();
+    if triangles > u64::from(limits.max_triangles) {
+        report.push(field_issue(
+            IssueCode::InvalidScene,
+            "entities.mesh.indexCount",
+            format!("{triangles} triângulos excedem o limite de {}", limits.max_triangles),
+        ));
+    }
+
+    let material_ids: BTreeSet<&str> = snapshot.materials.iter().map(|m| m.id.as_str()).collect();
+    let texture_ids: BTreeSet<&str> = snapshot.textures.iter().map(|t| t.id.as_str()).collect();
+
+    let mut seen_entities = BTreeSet::new();
+    for entity in &snapshot.entities {
+        if !seen_entities.insert(entity.id.as_str()) {
+            report.push(field_issue(
+                IssueCode::InvalidScene,
+                "entities.id",
+                format!("id {:?} duplicado no snapshot", entity.id),
+            ));
+        }
+        validate_entity(&mut report, entity, limits, &material_ids);
+    }
+
+    let mut seen_materials = BTreeSet::new();
+    for material in &snapshot.materials {
+        if !seen_materials.insert(material.id.as_str()) {
+            report.push(field_issue(
+                IssueCode::InvalidScene,
+                "materials.id",
+                format!("id {:?} duplicado no snapshot", material.id),
+            ));
+        }
+        validate_material(&mut report, material, limits, &texture_ids);
+    }
+
+    let mut seen_textures = BTreeSet::new();
+    for texture in &snapshot.textures {
+        if !seen_textures.insert(texture.id.as_str()) {
+            report.push(field_issue(
+                IssueCode::InvalidScene,
+                "textures.id",
+                format!("id {:?} duplicado no snapshot", texture.id),
+            ));
+        }
+        validate_texture(&mut report, texture, limits, policy);
+    }
+
+    if let Err(message) = snapshot.camera.validate() {
+        report.push(field_issue(IssueCode::InvalidScene, "camera", message));
+    }
+
+    validate_terrain(&mut report, snapshot);
+    if snapshot.visibility.mode != VisibilityMode::All || !snapshot.visibility.hidden_levels.is_empty() || !snapshot.visibility.hidden_categories.is_empty() {
+        report.push_warning(SceneWarning::new(
+            WarningCode::VisibilityFiltered,
+            "visibility",
+            None,
+            "filtro por nível/categoria é v2; a v1 ignora os filtros e respeita apenas entity.visible",
+        ));
+    }
+    if !snapshot.lights.is_empty() {
+        report.push_warning(SceneWarning::new(
+            WarningCode::UnsupportedLights,
+            "lights",
+            None,
+            "lights é v2 e a v1 não anuncia a feature; a cena continua, as luzes são ignoradas (CONTRATO-CENA §3.6)",
+        ));
+    }
+    for (material_id, over) in &snapshot.overrides {
+        if !material_ids.contains(material_id.as_str()) {
+            report.push_warning(SceneWarning::new(
+                WarningCode::OrphanOverride,
+                "overrides",
+                Some(material_id.clone()),
+                "override órfão: material não existe na cena; ignorado e preservado no host",
+            ));
+        }
+        if let Some(color) = &over.color {
+            if !is_hex_color(color) {
+                report.push(Issue::new(
+                    IssueCode::InvalidScene,
+                    format!("overrides.{material_id}.color"),
+                    Some(material_id.clone()),
+                    format!("color = {color:?} não é #rrggbb"),
+                ));
+            }
+        }
+        if let Some(gloss) = over.gloss {
+            check_range(&mut report, &format!("overrides.{material_id}.gloss"), gloss, 0.0, 1.0, Some(material_id));
+        }
+        if let Some(opacity) = over.opacity {
+            check_range(&mut report, &format!("overrides.{material_id}.opacity"), opacity, 0.0, 1.0, Some(material_id));
+        }
+        if let Some(mapping) = &over.texture_mapping {
+            finite_f32(
+                &mut report,
+                &format!("overrides.{material_id}.textureMapping.scaleMeters"),
+                mapping.scale_meters,
+                Some(material_id),
+            );
+            finite_f32(
+                &mut report,
+                &format!("overrides.{material_id}.textureMapping.rotationDeg"),
+                mapping.rotation_deg,
+                Some(material_id),
+            );
+            check_slice_finite(
+                &mut report,
+                &format!("overrides.{material_id}.textureMapping.offsetMeters"),
+                &mapping.offset_meters,
+                Some(material_id),
+            );
+        }
+    }
+
+    report
+}
+
+/// Bytes de snapshot (JSON + blobs) contra o limite anunciado (`§7.1`).
+#[must_use]
+pub fn validate_snapshot_bytes(byte_len: u64, limits: &Limits) -> ValidationReport {
+    let mut report = ValidationReport::default();
+    if byte_len > limits.max_snapshot_bytes {
+        report.push(field_issue(
+            IssueCode::SceneTooLarge,
+            "snapshot.bytes",
+            format!("{byte_len} bytes excedem o limite de {} (CONTRATO-CENA §7.1)", limits.max_snapshot_bytes),
+        ));
+    }
+    report
+}
+
+/// Delta contra a revisão aplicada (`§4.2`): `baseRevision` exata, `revision = base + 1`, não vazio.
+#[must_use]
+pub fn validate_delta(delta: &SceneDelta, applied_revision: u64, limits: &Limits) -> ValidationReport {
+    let mut report = ValidationReport::default();
+    if delta.base_revision != applied_revision {
+        report.push(field_issue(
+            IssueCode::BadRequest,
+            "baseRevision",
+            format!(
+                "baseRevision = {} difere da revisão aplicada {applied_revision}; pedir scene.resync",
+                delta.base_revision
+            ),
+        ));
+    }
+    if delta.revision != delta.base_revision.saturating_add(1) {
+        report.push(field_issue(
+            IssueCode::BadRequest,
+            "revision",
+            format!("revision = {} deve ser baseRevision + 1", delta.revision),
+        ));
+    }
+    if delta.ops.is_empty() {
+        report.push(field_issue(IssueCode::InvalidScene, "ops", "delta vazio é proibido (CONTRATO-CENA §4.2)"));
+    }
+    let mut seen = BTreeSet::new();
+    for (index, op) in delta.ops.iter().enumerate() {
+        let key = match op {
+            DeltaOp::EntityAdd { entity } | DeltaOp::EntityUpdate { entity } => format!("entity:{}", entity.id),
+            DeltaOp::EntityRemove { id } => format!("entity:{id}"),
+            DeltaOp::MaterialAdd { material } | DeltaOp::MaterialUpdate { material } => format!("material:{}", material.id),
+            DeltaOp::MaterialRemove { id } => format!("material:{id}"),
+            DeltaOp::TextureAdd { texture } | DeltaOp::TextureUpdate { texture } => format!("texture:{}", texture.id),
+            DeltaOp::TextureRemove { id } => format!("texture:{id}"),
+            DeltaOp::LightAdd { light } | DeltaOp::LightUpdate { light } => format!("light:{}", light.id),
+            DeltaOp::LightRemove { id } => format!("light:{id}"),
+        };
+        if !seen.insert(key.clone()) {
+            report.push(field_issue(
+                IssueCode::InvalidScene,
+                format!("ops[{index}]"),
+                format!("{key} aparece mais de uma vez no mesmo delta (CONTRATO-CENA §4.4)"),
+            ));
+        }
+    }
+    let _ = limits; // o tamanho é medido por `validate_delta_bytes` antes do parse (PROTOCOLO §1.7).
+    report
+}
+
+/// Bytes de delta contra o limite anunciado (`§7.1`).
+#[must_use]
+pub fn validate_delta_bytes(byte_len: u64, limits: &Limits) -> ValidationReport {
+    let mut report = ValidationReport::default();
+    if byte_len > limits.max_delta_bytes {
+        report.push(field_issue(
+            IssueCode::DeltaTooLarge,
+            "delta.bytes",
+            format!("{byte_len} bytes excedem o limite de {} (CONTRATO-CENA §7.1)", limits.max_delta_bytes),
+        ));
+    }
+    report
+}
+
+fn validate_entity(report: &mut ValidationReport, entity: &SceneEntity, limits: &Limits, material_ids: &BTreeSet<&str>) {
+    let id = entity.id.as_str();
+    if id.is_empty() || text_len(id) > limits.id_max_chars {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.id",
+            Some(id.to_owned()),
+            format!("id vazio ou com mais de {} caracteres (CONTRATO-CENA §3.2)", limits.id_max_chars),
+        ));
+    }
+    if entity.kind.is_empty() {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.kind",
+            Some(id.to_owned()),
+            "kind é obrigatório e não pode ser vazio",
+        ));
+    }
+    if let Some(name) = &entity.name {
+        if text_len(name) > limits.name_max_chars {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.name",
+                Some(id.to_owned()),
+                format!("name tem {} caracteres; limite {}", text_len(name), limits.name_max_chars),
+            ));
+        }
+    }
+    if !entity.transform.is_finite() {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.transform",
+            Some(id.to_owned()),
+            "transform tem NaN ou Inf",
+        ));
+    } else if entity.transform.determinant().abs() < TRANSFORM_DETERMINANT_EPSILON {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.transform",
+            Some(id.to_owned()),
+            "transform degenerada (determinante 0) é recusada (CONTRATO-CENA §7.2)",
+        ));
+    }
+    if let Some(mesh) = &entity.mesh {
+        validate_mesh(report, mesh, entity, limits, material_ids);
+    }
+}
+
+fn validate_mesh(report: &mut ValidationReport, mesh: &SceneMesh, entity: &SceneEntity, limits: &Limits, material_ids: &BTreeSet<&str>) {
+    let id = entity.id.as_str();
+    if !mesh.has_valid_hash_shape() {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.mesh.hash",
+            Some(id.to_owned()),
+            format!("hash {:?} não é blake3:<64 hex> (CONTRATO-CENA §5.1)", mesh.hash),
+        ));
+    }
+    if mesh.topology != Topology::Triangles {
+        report.push(Issue::new(
+            IssueCode::UnsupportedFeature,
+            "entities.mesh.topology",
+            Some(id.to_owned()),
+            "só topology triangles na v1 (CONTRATO-CENA §3.3)",
+        ));
+        return;
+    }
+    if mesh.vertex_count > limits.max_vertices_per_mesh {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.mesh.vertexCount",
+            Some(id.to_owned()),
+            format!(
+                "vertexCount = {} excede o limite de {} (CONTRATO-CENA §7.1)",
+                mesh.vertex_count, limits.max_vertices_per_mesh
+            ),
+        ));
+    }
+    if mesh.index_count > limits.max_triangles {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.mesh.indexCount",
+            Some(id.to_owned()),
+            format!(
+                "indexCount = {} excede o limite de {} (CONTRATO-CENA §7.1)",
+                mesh.index_count, limits.max_triangles
+            ),
+        ));
+    }
+
+    if let Some(binary) = &mesh.binary {
+        if binary.byte_length > limits.max_snapshot_bytes {
+            report.push(Issue::new(
+                IssueCode::SceneTooLarge,
+                "entities.mesh.binary.byteLength",
+                Some(id.to_owned()),
+                format!("blob de {} bytes excede o limite de {}", binary.byte_length, limits.max_snapshot_bytes),
+            ));
+        }
+        if let Err(message) = binary.validate_layout(mesh.vertex_count, mesh.index_count) {
+            report.push(Issue::new(IssueCode::InvalidScene, "entities.mesh.binary.layout", Some(id.to_owned()), message));
+        }
+    }
+
+    // `shared: true` envia só o hash: arrays vazios não são erro, o cache resolve (§3.3).
+    if !mesh.shared && mesh.binary.is_none() {
+        if mesh.vertex_count == 0 || mesh.index_count == 0 {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.mesh.vertexCount",
+                Some(id.to_owned()),
+                "vertexCount e indexCount devem ser > 0 em malha inline (CONTRATO-CENA §3.3)",
+            ));
+        }
+        let expected_positions = mesh.vertex_count as usize * 3;
+        if mesh.positions.len() != expected_positions {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.mesh.positions",
+                Some(id.to_owned()),
+                format!("positions tem {} floats; esperado 3 × vertexCount = {expected_positions}", mesh.positions.len()),
+            ));
+        }
+        if !mesh.normals.is_empty() && mesh.normals.len() != expected_positions {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.mesh.normals",
+                Some(id.to_owned()),
+                format!("normals tem {} floats; esperado 3 × vertexCount = {expected_positions}", mesh.normals.len()),
+            ));
+        }
+        let expected_uvs = mesh.vertex_count as usize * 2;
+        if !mesh.uvs.is_empty() && mesh.uvs.len() != expected_uvs {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.mesh.uvs",
+                Some(id.to_owned()),
+                format!("uvs tem {} floats; esperado 2 × vertexCount = {expected_uvs}", mesh.uvs.len()),
+            ));
+        }
+        if mesh.indices.len() != mesh.index_count as usize {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.mesh.indices",
+                Some(id.to_owned()),
+                format!("indices tem {} elementos; esperado indexCount = {}", mesh.indices.len(), mesh.index_count),
+            ));
+        }
+        if let Some((position, index)) = mesh.indices.iter().enumerate().find(|(_, i)| **i >= mesh.vertex_count) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                format!("entities.mesh.indices[{position}]"),
+                Some(id.to_owned()),
+                format!("índice {index} ≥ vertexCount {} (CONTRATO-CENA §7.2)", mesh.vertex_count),
+            ));
+        }
+    }
+
+    check_slice_finite(report, "entities.mesh.positions", &mesh.positions, Some(id));
+    check_slice_finite(report, "entities.mesh.normals", &mesh.normals, Some(id));
+    check_slice_finite(report, "entities.mesh.uvs", &mesh.uvs, Some(id));
+    if let Some(aabb) = mesh.aabb {
+        check_slice_finite(report, "entities.mesh.aabb", &aabb, Some(id));
+    }
+
+    if mesh.groups.len() > usize::try_from(limits.max_groups).unwrap_or(usize::MAX) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "entities.mesh.groups",
+            Some(id.to_owned()),
+            format!("{} grupos excedem o limite de {}", mesh.groups.len(), limits.max_groups),
+        ));
+    }
+    let mut spans = Vec::new();
+    for (index, group) in mesh.groups.iter().enumerate() {
+        let end = u64::from(group.start) + u64::from(group.count);
+        if end > u64::from(mesh.index_count) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                format!("entities.mesh.groups[{index}]"),
+                Some(id.to_owned()),
+                format!(
+                    "faixa {}+{} termina em {end}, além de indexCount {}",
+                    group.start, group.count, mesh.index_count
+                ),
+            ));
+        }
+        if group.count == 0 {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                format!("entities.mesh.groups[{index}].count"),
+                Some(id.to_owned()),
+                "grupo vazio não particiona índices",
+            ));
+        }
+        if let Some(material_id) = &group.material_id {
+            if !material_ids.contains(material_id.as_str()) {
+                report.push(Issue::new(
+                    IssueCode::InvalidScene,
+                    format!("entities.mesh.groups[{index}].materialId"),
+                    Some(id.to_owned()),
+                    format!("material {material_id:?} não existe no snapshot (CONTRATO-CENA §3.4)"),
+                ));
+            }
+        }
+        spans.push((u64::from(group.start), end, index));
+    }
+    spans.sort_by_key(|s| s.0);
+    for pair in spans.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "entities.mesh.groups",
+                Some(id.to_owned()),
+                format!("grupos {} e {} se sobrepõem (CONTRATO-CENA §2.3/§7.2)", pair[0].2, pair[1].2),
+            ));
+        }
+    }
+
+    // AABB não contém os vértices: aviso + recomputa, nunca falha de cena (§7.2).
+    if mesh.positions.len() >= 3 && mesh.positions.len().is_multiple_of(3) {
+        let points: Vec<crate::math::Vec3> = mesh
+            .positions
+            .chunks_exact(3)
+            .map(|c| crate::math::Vec3::new(c[0], c[1], c[2]))
+            .filter(|p| p.is_finite())
+            .collect();
+        if let (Some(computed), Some(declared)) = (crate::math::Mat4::bounds_of_points(&points), mesh.aabb) {
+            if !aabb_contains(declared, computed) {
+                report.push_warning(SceneWarning::new(
+                    WarningCode::AabbRecomputed,
+                    "entities.mesh.aabb",
+                    Some(id.to_owned()),
+                    "AABB declarado não contém os vértices; recomputado a partir das posições (CONTRATO-CENA §7.2)",
+                ));
+                report.recomputed_aabbs.insert(id.to_owned(), computed);
+            }
+        }
+    }
+}
+
+fn aabb_contains(declared: [f32; 6], actual: [f32; 6]) -> bool {
+    let epsilon = 1e-5;
+    (0..3).all(|axis| declared[axis] <= actual[axis] + epsilon) && (3..6).all(|axis| declared[axis] >= actual[axis] - epsilon)
+}
+
+fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, limits: &Limits, texture_ids: &BTreeSet<&str>) {
+    let id = material.id.as_str();
+    if id.is_empty() || text_len(id) > limits.id_max_chars {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "materials.id",
+            Some(id.to_owned()),
+            "id vazio ou longo demais",
+        ));
+    }
+    if let Some(name) = &material.name {
+        if text_len(name) > limits.name_max_chars {
+            report.push(Issue::new(IssueCode::InvalidScene, "materials.name", Some(id.to_owned()), "name longo demais"));
+        }
+    }
+    if !is_hex_color(&material.color) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "materials.color",
+            Some(id.to_owned()),
+            format!("color = {:?} não é #rrggbb (CONTRATO-CENA §7.3)", material.color),
+        ));
+    }
+    check_range(report, "materials.gloss", material.gloss, 0.0, 1.0, Some(id));
+    check_range(report, "materials.opacity", material.opacity, 0.0, 1.0, Some(id));
+    check_range(report, "materials.metalness", material.metalness, 0.0, 1.0, Some(id));
+    finite_f32(report, "materials.normalScale", material.normal_scale, Some(id));
+    if material.alpha_mode == AlphaMode::Mask {
+        report.push(Issue::new(
+            IssueCode::UnsupportedFeature,
+            "materials.alphaMode",
+            Some(id.to_owned()),
+            "alphaMode mask é v2 (C17); a v1 aceita opaque/blend",
+        ));
+    }
+    if material.emissive.is_some() || material.emissive_strength.is_some() {
+        report.push_warning(SceneWarning::new(
+            WarningCode::UnsupportedMaterialField,
+            "materials.emissive",
+            Some(id.to_owned()),
+            "emissivo é v2; ignorado com aviso (CONTRATO-CENA §3.4)",
+        ));
+    }
+    let mapping = &material.texture_mapping;
+    finite_f32(report, "materials.textureMapping.scaleMeters", mapping.scale_meters, Some(id));
+    finite_f32(report, "materials.textureMapping.rotationDeg", mapping.rotation_deg, Some(id));
+    check_slice_finite(report, "materials.textureMapping.offsetMeters", &mapping.offset_meters, Some(id));
+    for (index, texture) in material.textures.iter().enumerate() {
+        if texture.slot == TextureSlot::Unsupported {
+            report.push(Issue::new(
+                IssueCode::UnsupportedFeature,
+                format!("materials.textures[{index}].slot"),
+                Some(id.to_owned()),
+                "slot de textura fora de color/normal/roughness é v2 (CONTRATO-CENA §3.4)",
+            ));
+        }
+        if !texture_ids.contains(texture.texture_id.as_str()) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                format!("materials.textures[{index}].textureId"),
+                Some(id.to_owned()),
+                format!("textura {:?} não existe no snapshot (CONTRATO-CENA §7.2)", texture.texture_id),
+            ));
+        }
+    }
+}
+
+fn validate_texture(report: &mut ValidationReport, texture: &SceneTexture, limits: &Limits, policy: TexturePolicy) {
+    let id = texture.id.as_str();
+    if id.is_empty() || text_len(id) > limits.id_max_chars {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "textures.id",
+            Some(id.to_owned()),
+            "id vazio ou longo demais",
+        ));
+    }
+    if !matches!(texture.mime.as_str(), "image/png" | "image/jpeg") {
+        report.push(Issue::new(
+            IssueCode::UnsupportedFeature,
+            "textures.mime",
+            Some(id.to_owned()),
+            format!("mime {:?} fora da allowlist v1 (png/jpeg)", texture.mime),
+        ));
+    }
+    if !has_valid_blake3(&texture.hash) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "textures.hash",
+            Some(id.to_owned()),
+            format!("hash {:?} não é blake3:<64 hex>", texture.hash),
+        ));
+    }
+    if !is_safe_texture_uri(&texture.uri) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "textures.uri",
+            Some(id.to_owned()),
+            format!("uri {:?} viola a allowlist (data:/esquema/.. escape)", texture.uri),
+        ));
+    }
+    for (field, value) in [("textures.width", texture.width), ("textures.height", texture.height)] {
+        let Some(value) = value else { continue };
+        if value == 0 {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                field,
+                Some(id.to_owned()),
+                "dimensão declarada não pode ser 0",
+            ));
+            continue;
+        }
+        if value > limits.max_texture_dim {
+            match policy {
+                TexturePolicy::RejectTooLarge => report.push(Issue::new(
+                    IssueCode::AssetTooLarge,
+                    field,
+                    Some(id.to_owned()),
+                    format!(
+                        "{value} excede o limite efetivo de {} no desktop (CONTRATO-CENA §7.1.1)",
+                        limits.max_texture_dim
+                    ),
+                )),
+                TexturePolicy::DownscaleAnnounced => report.push_warning(SceneWarning::new(
+                    WarningCode::TextureDownscaled,
+                    field,
+                    Some(id.to_owned()),
+                    format!(
+                        "{value} → {} (downscale determinístico anunciado, CONTRATO-CENA §7.1.1)",
+                        limits.max_texture_dim
+                    ),
+                )),
+            }
+        }
+    }
+}
+
+fn validate_terrain(report: &mut ValidationReport, snapshot: &SceneSnapshot) {
+    if !is_hex_color(&snapshot.terrain.plane_fallback.color) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "terrain.planeFallback.color",
+            None,
+            "cor do plano de fallback não é #rrggbb",
+        ));
+    }
+    check_range(
+        report,
+        "terrain.planeFallback.roughness",
+        snapshot.terrain.plane_fallback.roughness,
+        0.0,
+        1.0,
+        None,
+    );
+    let Some(entity_id) = &snapshot.terrain.entity_id else {
+        return;
+    };
+    let Some(entity) = snapshot.entities.iter().find(|e| &e.id == entity_id) else {
+        report.push_warning(SceneWarning::new(
+            WarningCode::TerrainMissing,
+            "terrain.entityId",
+            Some(entity_id.clone()),
+            "entidade de terreno ausente; o backend cai em ground.mode = plane com aviso (CONTRATO-CENA §3.8)",
+        ));
+        return;
+    };
+    if entity.kind != "terrain" {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "terrain.entityId",
+            Some(entity_id.clone()),
+            "terrain.entityId deve apontar para uma entidade kind = \"terrain\"",
+        ));
+    }
+    if let Some(mesh_hash) = &snapshot.terrain.mesh_hash {
+        let actual = entity.mesh.as_ref().map(|m| m.hash.as_str());
+        if actual != Some(mesh_hash.as_str()) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "terrain.meshHash",
+                Some(entity_id.clone()),
+                "meshHash do terreno não casa com a malha da entidade (CONTRATO-CENA §3.8)",
+            ));
+        }
+    }
+}
+
+/// Confere o BLAKE3 de uma malha contra o hash declarado (`CONTRATO-CENA §5.1`).
+///
+/// É chamado **depois** de remontar o blob/chunks (F1.4); a validação estrutural não confere hash
+/// porque a fixture de contrato usa hash zero de propósito (T-V1-001).
+pub fn verify_mesh_hash(parts: &crate::scene::MeshParts<'_>, declared: &str) -> Result<(), Issue> {
+    let computed = crate::hash::mesh_hash(parts);
+    if computed == declared {
+        Ok(())
+    } else {
+        Err(Issue::new(
+            IssueCode::InvalidScene,
+            "mesh.hash",
+            None,
+            format!("hash declarado {declared} difere do conteúdo ({computed})"),
+        ))
+    }
+}
+
+/// Decodifica e confere um blob inteiro (layout + tamanho + hash), devolvendo os arrays.
+pub fn validate_mesh_binary(mesh: &SceneMesh, blob: &[u8]) -> Result<crate::scene::MeshArrays, Issue> {
+    let arrays = mesh
+        .decode_blob(blob)
+        .map_err(|message| Issue::new(IssueCode::InvalidScene, "mesh.binary", None, message))?;
+    verify_mesh_hash(&arrays.parts(&mesh.groups), &mesh.hash)?;
+    Ok(arrays)
+}

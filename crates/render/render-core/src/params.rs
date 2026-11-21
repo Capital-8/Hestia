@@ -48,6 +48,44 @@ pub const NAME_MAX_CHARS: usize = 200;
 pub const ID_MAX_CHARS: usize = 128;
 // spec: SCHEMAS §4/§7 — `seed` default da captura determinística.
 pub const SEED_DEFAULT: u32 = 42;
+// spec: CONTRATO-CENA §6.1 — contrato de cena da v1 (`major.minor`).
+pub const SCENE_CONTRACT: &str = "render-scene/1.2";
+// spec: CONTRATO-CENA §6.1 — major suportado; outro major = `unsupported_contract`.
+pub const SCENE_CONTRACT_MAJOR: u32 = 1;
+// spec: CONTRATO-CENA §5.3 — algoritmo do `sceneHash` (casa com o BENCHMARK).
+pub const SCENE_HASH_ALGO: &str = "sha256";
+// spec: CONTRATO-CENA §5.1 — versão do fluxo canônico "HSM1".
+pub const MESH_HASH_VERSION: u32 = 1;
+// spec: CONTRATO-CENA §5.1/§5.2 — prefixo comum de hash de malha e textura.
+pub const BLAKE3_PREFIX: &str = "blake3:";
+// spec: CONTRATO-CENA §3.7 — `fovY` default da v1 (60° = 1.0471976 rad; o literal vem da fixture).
+// O valor é o do fio (fixture), não `FRAC_PI_3`: divergir na 8ª casa quebraria hash/fixture.
+#[allow(clippy::approx_constant)]
+pub const CAMERA_FOV_Y_DEFAULT: f32 = 1.047_197_6;
+// spec: CONTRATO-CENA §3.7 — `near` default quando ausente.
+pub const CAMERA_NEAR_DEFAULT: f32 = 0.1;
+// spec: CONTRATO-CENA §3.7 — `far` default quando ausente.
+pub const CAMERA_FAR_DEFAULT: f32 = 1000.0;
+// spec: CONTRATO-CENA §3.7 / UI §7.10 — faixa de FOV da UI em graus (a validação de cena só exige finito e 0 < fovY < π).
+pub const CAMERA_FOV_DEG_UI_MIN: f32 = 20.0;
+// spec: CONTRATO-CENA §3.7 / UI §7.10 — faixa de FOV da UI em graus.
+pub const CAMERA_FOV_DEG_UI_MAX: f32 = 120.0;
+// spec: CONTRATO-CENA §3.7 — eixo do único escalar de FOV na v1 (T-V1-034: eixo na UI é v2).
+pub const CAMERA_FOV_AXIS_V1: &str = "vertical";
+// spec: CONTRATO-CENA §7.2 — determinante 0 (matriz degenerada) é `invalid_scene`; épsilon só evita ruído de `f32`.
+pub const TRANSFORM_DETERMINANT_EPSILON: f64 = 1e-12;
+// spec: MATRIZ-TESTES-V1 L-05 + SPEC-CAMERA §4.3 — épsilon relativo da reconstrução de profundidade (reverse-Z).
+pub const DEPTH_RELATIVE_EPSILON: f64 = 1e-4;
+// spec: MATRIZ-TESTES-V1 T-V1-035 — número de amostras do jitter de TAA (média exata = projeção base).
+pub const TAA_JITTER_SAMPLES: usize = 16;
+// spec: SCHEMAS §2.3 — lado máximo de saída no desktop.
+pub const OUTPUT_MAX_SIDE_DESKTOP: u32 = 8_192;
+// spec: SCHEMAS §2.3 — lado máximo de saída no web v1.
+pub const OUTPUT_MAX_SIDE_WEB: u32 = 4_096;
+// spec: SCHEMAS §2.3 — amostras válidas do still (1 não é válido, C21).
+pub const OUTPUT_SAMPLES_AUTO: u32 = 0;
+// spec: SCHEMAS §2.3 — amostras válidas do still (C21).
+pub const OUTPUT_SAMPLES_VALID: [u32; 4] = [32, 64, 128, 256];
 
 #[cfg(test)]
 mod tests {

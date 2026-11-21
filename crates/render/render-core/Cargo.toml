@@ -7,3 +7,10 @@ publish.workspace = true
 description = "Núcleo do renderizador Hestia: cena, câmera, settings, matemática e hash (sem GPU, IO ou rede)."
 
 [dependencies]
+# BLAKE3 de `CONTRATO-CENA §5.1/§5.2/§5.4`: hash de malha, textura, arquivo e settings.
+blake3 = { version = "1.8", default-features = false, features = ["std"] }
+# SHA-256 de `CONTRATO-CENA §5.3`: `sceneHash` (casa com `sceneSha256` do BENCHMARK).
+sha2 = "0.10"
+# Forma de dados de `SCHEMAS §1`; camelCase no fio, snake_case no Rust.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

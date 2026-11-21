@@ -3,5 +3,43 @@
 //! Concentra dados, matemática, cena, settings e hashing. Por contrato
 //! (`ARQUITETURA-RUST §2.2`/§2.3) não conhece GPU, socket nem arquivo, e não depende de
 //! nenhum outro crate do workspace.
+//!
+//! Mapa dos módulos:
+//! - [`math`] — `Vec3`/`Mat4` em ordem de colunas (`CONTRATO-CENA §2.5`);
+//! - [`camera`] — perspectiva, reverse-Z, FOV por eixo e jitter de TAA (`§3.7`);
+//! - [`scene`] — tipos de `§3`, delta de `§4` e o espelho tipado da cena;
+//! - [`settings`] — `RenderSettings` de `SCHEMAS §1`, camelCase↔snake_case na borda;
+//! - [`hash`] — BLAKE3/SHA-256 e JSON canônico (`§5`);
+//! - [`validate`] — validação sem clamp (`§7.2`);
+//! - [`limits`] — limites anunciados (`§7.1`);
+//! - [`cache`] — cache de malha por hash com refcount/LRU (`§3.3`).
 
+pub mod cache;
+pub mod camera;
+pub mod hash;
+pub mod limits;
+pub mod math;
 pub mod params;
+pub mod scene;
+pub mod settings;
+pub mod validate;
+
+pub use camera::{taa_grid_jitter, Camera, CameraBasis, Projection};
+pub use hash::{
+    blake3_hex, blake3_tagged, canonical_json, canonical_number, file_hash, mesh_hash, scene_hash, scene_manifest, settings_hash, sha256_hex, texture_hash,
+};
+pub use limits::{Backend, Limits};
+pub use math::{Mat4, Vec3};
+pub use scene::{
+    AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, LightKind, MaterialOverride, MaterialTexture, MeshArrays, MeshBinary, MeshGroup, MeshParts,
+    PlaneFallback, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot, SceneTexture, SceneUnits, Terrain,
+    TextureMapping, TextureSlot, Topology, Visibility, VisibilityMode,
+};
+pub use settings::{
+    Atmosphere, CaptureQuality, Clouds, Exposure, Fog, Grade, Ground, GroundMode, HorizonPlate, PreviewQuality, Quality, QualityLevel, RenderSettings, Shadows,
+    Sky, SkyMode, Skybox, Sun, TextureQuality, Wind,
+};
+pub use validate::{
+    has_valid_blake3, is_safe_texture_uri, validate_delta, validate_delta_bytes, validate_mesh_binary, validate_snapshot, validate_snapshot_bytes,
+    verify_mesh_hash, Issue, IssueCode, SceneWarning, TexturePolicy, ValidationReport, WarningCode,
+};

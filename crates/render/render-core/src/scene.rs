@@ -1,0 +1,979 @@
+//! Cena do renderizador: formas de `CONTRATO-CENA §3` em tipos Rust.
+//!
+//! O fio é **camelCase**; o Rust usa **snake_case** e converte na borda (`SCHEMAS §0.3`). Campos
+//! desconhecidos são ignorados (`SCHEMAS §1.3`: aditivo), campos obrigatórios ausentes são erro de
+//! decodificação — não há preenchimento silencioso de `transform`, `visible` ou `id`.
+//!
+//! Nada aqui valida faixas: `validate` é o único lugar de recusa (sem clamp, `CONTRATO-CENA §7.2`).
+//! Hash também não é conferido na decodificação: a integridade do BLAKE3 é verificada no canal de
+//! blob (`§5.1`, F1.4), porque a fixture de contrato carrega hash zero de propósito.
+
+use crate::camera::Camera;
+use crate::math::{Mat4, Vec3};
+use crate::params::{BLAKE3_PREFIX, SCENE_CONTRACT, SCENE_HASH_ALGO};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::BTreeMap;
+
+fn one() -> f32 {
+    1.0
+}
+
+/// `RenderSceneSnapshot` (`CONTRATO-CENA §3.1`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSnapshot {
+    pub contract: String,
+    pub project_id: String,
+    #[serde(default)]
+    pub project_name: String,
+    pub revision: u64,
+    pub units: SceneUnits,
+    pub axes: SceneAxes,
+    pub scene_hash: SceneHash,
+    pub entities: Vec<SceneEntity>,
+    #[serde(default)]
+    pub materials: Vec<SceneMaterial>,
+    #[serde(default)]
+    pub textures: Vec<SceneTexture>,
+    #[serde(default)]
+    pub lights: Vec<SceneLight>,
+    pub camera: Camera,
+    pub terrain: Terrain,
+    #[serde(default)]
+    pub visibility: Visibility,
+    #[serde(default)]
+    pub overrides: BTreeMap<String, MaterialOverride>,
+}
+
+impl SceneSnapshot {
+    /// Major do `contract` declarado (`render-scene/1.2` → `1`).
+    #[must_use]
+    pub fn contract_major(&self) -> Option<u32> {
+        self.contract.strip_prefix("render-scene/")?.split('.').next()?.parse().ok()
+    }
+
+    /// Contrato da v1 (`CONTRATO-CENA §6.1`)?
+    #[must_use]
+    pub fn is_v1_contract(&self) -> bool {
+        self.contract == SCENE_CONTRACT
+    }
+}
+
+/// Unidades de `§2.1`: metro e radiano, fixos na v1.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SceneUnits {
+    pub length: String,
+    pub angle: String,
+}
+
+impl Default for SceneUnits {
+    fn default() -> Self {
+        Self {
+            length: "m".to_owned(),
+            angle: "rad".to_owned(),
+        }
+    }
+}
+
+/// Eixos de `§2.2`: destro, +X leste, +Y norte, +Z cima.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SceneAxes {
+    pub up: String,
+    pub handedness: String,
+    pub east: String,
+    pub north: String,
+}
+
+impl Default for SceneAxes {
+    fn default() -> Self {
+        Self {
+            up: "z".to_owned(),
+            handedness: "right".to_owned(),
+            east: "x".to_owned(),
+            north: "y".to_owned(),
+        }
+    }
+}
+
+/// Hash de conteúdo da cena (`§5.3`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SceneHash {
+    pub algo: String,
+    pub value: String,
+}
+
+impl SceneHash {
+    #[must_use]
+    pub fn sha256(value: String) -> Self {
+        Self {
+            algo: SCENE_HASH_ALGO.to_owned(),
+            value,
+        }
+    }
+
+    #[must_use]
+    pub fn is_sha256(&self) -> bool {
+        self.algo == SCENE_HASH_ALGO
+    }
+}
+
+/// Entidade de cena (`§3.2`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneEntity {
+    pub id: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_id: Option<String>,
+    #[serde(default)]
+    pub material_ids: Vec<String>,
+    pub transform: Mat4,
+    #[serde(default)]
+    pub mesh: Option<SceneMesh>,
+    pub visible: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aabb: Option<[f32; 6]>,
+}
+
+impl SceneEntity {
+    /// Entidade mínima válida: identidade, sem material, sem malha, visível.
+    #[must_use]
+    pub fn new(id: impl Into<String>, kind: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            kind: kind.into(),
+            name: None,
+            level_id: None,
+            material_ids: Vec::new(),
+            transform: Mat4::IDENTITY,
+            mesh: None,
+            visible: true,
+            aabb: None,
+        }
+    }
+
+    /// Malha efetiva (inline ou blob já remontado) para o hash.
+    #[must_use]
+    pub fn mesh_parts(&self) -> Option<MeshParts<'_>> {
+        self.mesh.as_ref().map(SceneMesh::parts)
+    }
+}
+
+/// Topologia da v1 (`§2.3`). Outro valor decodifica como `Unsupported` para a validação recusar com
+/// `unsupported` em vez de o parser mentir.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Topology {
+    #[default]
+    Triangles,
+    Unsupported,
+}
+
+impl Topology {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Triangles => "triangles",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+impl Serialize for Topology {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for Topology {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Ok(if raw == "triangles" { Self::Triangles } else { Self::Unsupported })
+    }
+}
+
+/// Malha da entidade (`§3.3`), inline ou binária.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneMesh {
+    pub hash: String,
+    #[serde(default)]
+    pub vertex_count: u32,
+    #[serde(default)]
+    pub index_count: u32,
+    #[serde(default)]
+    pub topology: Topology,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub positions: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub normals: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uvs: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub indices: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<MeshGroup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary: Option<MeshBinary>,
+    #[serde(default)]
+    pub shared: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aabb: Option<[f32; 6]>,
+}
+
+impl SceneMesh {
+    /// Malha só com hash (`shared: true`), resolvida pelo cache da mensagem/sessão.
+    #[must_use]
+    pub fn shared(hash: impl Into<String>) -> Self {
+        Self {
+            hash: hash.into(),
+            shared: true,
+            ..Self::default()
+        }
+    }
+
+    /// Arrays + grupos na forma canônica de hash (`§5.1`).
+    #[must_use]
+    pub fn parts(&self) -> MeshParts<'_> {
+        MeshParts {
+            vertex_count: self.vertex_count,
+            index_count: self.index_count,
+            positions: &self.positions,
+            normals: &self.normals,
+            uvs: &self.uvs,
+            indices: &self.indices,
+            groups: &self.groups,
+        }
+    }
+
+    /// Remonta a malha a partir do blob (`§3.3`/`§5.1`), conferindo alinhamento e limites.
+    ///
+    /// `blob` é o conteúdo **depois** de remontar chunks (`PROTOCOLO §1.5`), ainda sem hash: a
+    /// conferência do BLAKE3 vem depois, no canal (F1.4).
+    pub fn decode_blob(&self, blob: &[u8]) -> Result<MeshArrays, String> {
+        let binary = self.binary.as_ref().ok_or_else(|| "mesh.binary ausente".to_owned())?;
+        binary.decode(blob, self.vertex_count, self.index_count)
+    }
+}
+
+/// Grupo de índices (`§2.3`), com `materialId` nulo quando o host não sabe o material.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeshGroup {
+    pub start: u32,
+    pub count: u32,
+    #[serde(default)]
+    pub material_id: Option<String>,
+}
+
+/// Layout binário de uma malha (`§3.3`). Offsets em **bytes**, alinhados a 16 (C11).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeshBinary {
+    pub blob_id: u64,
+    pub byte_length: u64,
+    pub layout: BinaryLayout,
+}
+
+/// Um atributo do blob. `type` é declarado no fio e conferido contra o esperado do campo.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BinaryAttribute {
+    pub offset: u64,
+    #[serde(rename = "type", default)]
+    pub kind: String,
+}
+
+/// Layout dos arrays dentro do blob (`§3.3`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BinaryLayout {
+    #[serde(default)]
+    pub positions: Option<BinaryAttribute>,
+    #[serde(default)]
+    pub normals: Option<BinaryAttribute>,
+    #[serde(default)]
+    pub uvs: Option<BinaryAttribute>,
+    #[serde(default)]
+    pub indices: Option<BinaryAttribute>,
+}
+
+impl BinaryLayout {
+    /// Atributos declarados, na ordem canônica do fluxo de hash.
+    #[must_use]
+    pub fn attributes(&self) -> [(MeshAttribute, Option<&BinaryAttribute>); 4] {
+        [
+            (MeshAttribute::Positions, self.positions.as_ref()),
+            (MeshAttribute::Normals, self.normals.as_ref()),
+            (MeshAttribute::Uvs, self.uvs.as_ref()),
+            (MeshAttribute::Indices, self.indices.as_ref()),
+        ]
+    }
+}
+
+/// Atributo de malha e seu tamanho em bytes por elemento.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeshAttribute {
+    Positions,
+    Normals,
+    Uvs,
+    Indices,
+}
+
+impl MeshAttribute {
+    /// Tipo declarado esperado no `layout` (`f32x3`, `f32x2`, `u32`).
+    #[must_use]
+    pub const fn expected_type(self) -> &'static str {
+        match self {
+            Self::Positions | Self::Normals => "f32x3",
+            Self::Uvs => "f32x2",
+            Self::Indices => "u32",
+        }
+    }
+
+    /// Bytes por elemento (`f32x3` = 12, `f32x2` = 8, `u32` = 4).
+    #[must_use]
+    pub const fn stride(self) -> u64 {
+        match self {
+            Self::Positions | Self::Normals => 12,
+            Self::Uvs => 8,
+            Self::Indices => 4,
+        }
+    }
+
+    /// Bytes por vértice/índice em `f32` equivalentes, para montar o vetor.
+    #[must_use]
+    pub const fn components(self) -> usize {
+        match self {
+            Self::Positions | Self::Normals => 3,
+            Self::Uvs => 2,
+            Self::Indices => 1,
+        }
+    }
+}
+
+fn read_f32(blob: &[u8], offset: u64, len: usize) -> Result<Vec<f32>, String> {
+    let start = usize::try_from(offset).map_err(|_| "offset fora de usize".to_owned())?;
+    let end = start.checked_add(len * 4).ok_or_else(|| "offset+len estourou usize".to_owned())?;
+    let bytes = blob
+        .get(start..end)
+        .ok_or_else(|| format!("blob curto: precisa de {end} bytes, tem {}", blob.len()))?;
+    Ok(bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+}
+
+fn read_u32(blob: &[u8], offset: u64, len: usize) -> Result<Vec<u32>, String> {
+    let start = usize::try_from(offset).map_err(|_| "offset fora de usize".to_owned())?;
+    let end = start.checked_add(len * 4).ok_or_else(|| "offset+len estourou usize".to_owned())?;
+    let bytes = blob
+        .get(start..end)
+        .ok_or_else(|| format!("blob curto: precisa de {end} bytes, tem {}", blob.len()))?;
+    Ok(bytes.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+}
+
+impl MeshBinary {
+    /// Offset máximo válido para um atributo de `count` elementos.
+    #[must_use]
+    pub fn required_len(&self, attribute: MeshAttribute, count: u32) -> u64 {
+        attribute.stride() * u64::from(count)
+    }
+
+    /// Valida o layout: offset alinhado a 16, sem sobreposição, dentro de `byteLength`.
+    pub fn validate_layout(&self, vertex_count: u32, index_count: u32) -> Result<(), String> {
+        let mut spans: Vec<(u64, u64, MeshAttribute)> = Vec::new();
+        for (attribute, decl) in self.layout.attributes() {
+            let Some(decl) = decl else { continue };
+            if decl.offset % 16 != 0 {
+                return Err(format!("binary.layout.{:?}.offset = {} não é múltiplo de 16 (C11)", attribute, decl.offset));
+            }
+            if !decl.kind.is_empty() && decl.kind != attribute.expected_type() {
+                return Err(format!(
+                    "binary.layout.{:?}.type = {:?}, esperado {:?}",
+                    attribute,
+                    decl.kind,
+                    attribute.expected_type()
+                ));
+            }
+            let count = match attribute {
+                MeshAttribute::Positions | MeshAttribute::Normals | MeshAttribute::Uvs => vertex_count,
+                MeshAttribute::Indices => index_count,
+            };
+            let len = self.required_len(attribute, count);
+            let end = decl
+                .offset
+                .checked_add(len)
+                .ok_or_else(|| format!("binary.layout.{attribute:?} estourou u64"))?;
+            if end > self.byte_length {
+                return Err(format!(
+                    "binary.layout.{attribute:?} termina em {end}, além de byteLength = {}",
+                    self.byte_length
+                ));
+            }
+            spans.push((decl.offset, end, attribute));
+        }
+        spans.sort_by_key(|s| s.0);
+        for pair in spans.windows(2) {
+            if pair[0].1 > pair[1].0 {
+                return Err(format!("binary.layout: {:?} e {:?} se sobrepõem", pair[0].2, pair[1].2));
+            }
+        }
+        if self.layout.positions.is_none() {
+            return Err("binary.layout.positions é obrigatório".to_owned());
+        }
+        if index_count > 0 && self.layout.indices.is_none() {
+            return Err("binary.layout.indices é obrigatório quando indexCount > 0".to_owned());
+        }
+        Ok(())
+    }
+
+    /// Decodifica o blob para os arrays do fluxo canônico.
+    pub fn decode(&self, blob: &[u8], vertex_count: u32, index_count: u32) -> Result<MeshArrays, String> {
+        self.validate_layout(vertex_count, index_count)?;
+        let byte_length = usize::try_from(self.byte_length).map_err(|_| "byteLength fora de usize".to_owned())?;
+        if blob.len() < byte_length {
+            return Err(format!("blob tem {} bytes, byteLength declara {byte_length}", blob.len()));
+        }
+        let offsets = &self.layout;
+        let positions_decl = offsets.positions.as_ref().ok_or_else(|| "positions ausente".to_owned())?;
+        let positions = read_f32(blob, positions_decl.offset, vertex_count as usize * 3)?;
+        let normals = match &offsets.normals {
+            Some(decl) => read_f32(blob, decl.offset, vertex_count as usize * 3)?,
+            None => Vec::new(),
+        };
+        let uvs = match &offsets.uvs {
+            Some(decl) => read_f32(blob, decl.offset, vertex_count as usize * 2)?,
+            None => Vec::new(),
+        };
+        let indices = match &offsets.indices {
+            Some(decl) => read_u32(blob, decl.offset, index_count as usize)?,
+            None => Vec::new(),
+        };
+        Ok(MeshArrays {
+            positions,
+            normals,
+            uvs,
+            indices,
+        })
+    }
+}
+
+/// Arrays remontados de um blob (o que o hash canônico enxerga).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MeshArrays {
+    pub positions: Vec<f32>,
+    pub normals: Vec<f32>,
+    pub uvs: Vec<f32>,
+    pub indices: Vec<u32>,
+}
+
+impl MeshArrays {
+    /// Arrays + grupos, para o hash e o upload.
+    #[must_use]
+    pub fn parts<'a>(&'a self, groups: &'a [MeshGroup]) -> MeshParts<'a> {
+        MeshParts {
+            vertex_count: (self.positions.len() / 3) as u32,
+            index_count: self.indices.len() as u32,
+            positions: &self.positions,
+            normals: &self.normals,
+            uvs: &self.uvs,
+            indices: &self.indices,
+            groups,
+        }
+    }
+}
+
+/// Visão canônica da geometria para o hash de `CONTRATO-CENA §5.1`.
+#[derive(Debug, Clone, Copy)]
+pub struct MeshParts<'a> {
+    pub vertex_count: u32,
+    pub index_count: u32,
+    pub positions: &'a [f32],
+    pub normals: &'a [f32],
+    pub uvs: &'a [f32],
+    pub indices: &'a [u32],
+    pub groups: &'a [MeshGroup],
+}
+
+/// Canal de textura da v1 (`§3.4`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextureSlot {
+    Color,
+    Normal,
+    Roughness,
+    Unsupported,
+}
+
+impl TextureSlot {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Color => "color",
+            Self::Normal => "normal",
+            Self::Roughness => "roughness",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+impl Serialize for TextureSlot {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for TextureSlot {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "color" => Self::Color,
+            "normal" => Self::Normal,
+            "roughness" => Self::Roughness,
+            _ => Self::Unsupported,
+        })
+    }
+}
+
+/// Referência de textura de um material (`§3.4`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaterialTexture {
+    pub slot: TextureSlot,
+    pub texture_id: String,
+}
+
+/// Mapeamento de textura em metros/graus (`§3.4`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextureMapping {
+    #[serde(default = "one")]
+    pub scale_meters: f32,
+    #[serde(default)]
+    pub rotation_deg: f32,
+    #[serde(default)]
+    pub offset_meters: [f32; 2],
+    #[serde(default = "yes")]
+    pub repeat: bool,
+}
+
+pub(crate) fn yes() -> bool {
+    true
+}
+
+impl Default for TextureMapping {
+    fn default() -> Self {
+        Self {
+            scale_meters: 1.0,
+            rotation_deg: 0.0,
+            offset_meters: [0.0, 0.0],
+            repeat: true,
+        }
+    }
+}
+
+/// Modo de alpha (`§3.4`). `mask` é v2: o tipo aceita para a validação recusar com motivo.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AlphaMode {
+    #[default]
+    Opaque,
+    Blend,
+    Mask,
+}
+
+impl AlphaMode {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Opaque => "opaque",
+            Self::Blend => "blend",
+            Self::Mask => "mask",
+        }
+    }
+}
+
+/// Material read-only (`§3.4`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneMaterial {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub color: String,
+    pub gloss: f32,
+    #[serde(default = "one")]
+    pub opacity: f32,
+    #[serde(default)]
+    pub metalness: f32,
+    #[serde(default)]
+    pub alpha_mode: AlphaMode,
+    #[serde(default)]
+    pub double_sided: bool,
+    #[serde(default = "one")]
+    pub normal_scale: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub textures: Vec<MaterialTexture>,
+    #[serde(default)]
+    pub texture_mapping: TextureMapping,
+    /// **[v2]** — aceito e ignorado com aviso na v1 (`§3.4`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emissive: Option<String>,
+    /// **[v2]** — aceito e ignorado com aviso na v1 (`§3.4`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emissive_strength: Option<f32>,
+}
+
+impl SceneMaterial {
+    /// Material default do renderer (`§2.3`: cinza neutro, roughness 0,8).
+    #[must_use]
+    pub fn renderer_default() -> Self {
+        Self {
+            id: String::new(),
+            name: None,
+            color: "#808080".to_owned(),
+            gloss: 0.2,
+            opacity: 1.0,
+            metalness: 0.0,
+            alpha_mode: AlphaMode::Opaque,
+            double_sided: false,
+            normal_scale: 1.0,
+            textures: Vec::new(),
+            texture_mapping: TextureMapping::default(),
+            emissive: None,
+            emissive_strength: None,
+        }
+    }
+}
+
+/// Espaço de cor da textura (`§2.4/§3.5`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorSpace {
+    #[default]
+    Srgb,
+    Linear,
+}
+
+impl ColorSpace {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Srgb => "srgb",
+            Self::Linear => "linear",
+        }
+    }
+}
+
+/// Textura declarada; os bytes viajam fora do protocolo (`§3.5`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneTexture {
+    pub id: String,
+    pub mime: String,
+    pub hash: String,
+    pub uri: String,
+    #[serde(default)]
+    pub color_space: ColorSpace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+}
+
+/// Tipo de luz **[v2]**; na v1 `lights` é sempre vazio (`§3.6`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LightKind {
+    #[default]
+    Point,
+    Spot,
+    Area,
+    Unsupported,
+}
+
+impl LightKind {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Point => "point",
+            Self::Spot => "spot",
+            Self::Area => "area",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+impl Serialize for LightKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for LightKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "point" => Self::Point,
+            "spot" => Self::Spot,
+            "area" => Self::Area,
+            _ => Self::Unsupported,
+        })
+    }
+}
+
+/// Luz artificial **[v2]** (`§3.6`); tipada agora para o hash não depender de JSON cru.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneLight {
+    pub id: String,
+    pub kind: LightKind,
+    #[serde(default)]
+    pub position: Vec3,
+    #[serde(default)]
+    pub direction: Option<Vec3>,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub intensity: f32,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub range: Option<f32>,
+    #[serde(default)]
+    pub inner_cone_deg: Option<f32>,
+    #[serde(default)]
+    pub outer_cone_deg: Option<f32>,
+    #[serde(default)]
+    pub width: Option<f32>,
+    #[serde(default)]
+    pub height: Option<f32>,
+    #[serde(default)]
+    pub cast_shadow: bool,
+}
+
+/// Terreno do projeto (`§3.8`). O **modo** é setting; isto é só a geometria/fallback.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Terrain {
+    #[serde(default)]
+    pub entity_id: Option<String>,
+    #[serde(default)]
+    pub mesh_hash: Option<String>,
+    #[serde(default)]
+    pub plane_fallback: PlaneFallback,
+}
+
+/// Parâmetros do plano neutro quando `ground.mode = "plane"` (`§3.8`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaneFallback {
+    pub color: String,
+    pub roughness: f32,
+}
+
+impl Default for PlaneFallback {
+    fn default() -> Self {
+        Self {
+            color: "#9d9c96".to_owned(),
+            roughness: 0.95,
+        }
+    }
+}
+
+/// Modo de visibilidade (`§3.9`). `filtered` é v2.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VisibilityMode {
+    #[default]
+    All,
+    Filtered,
+}
+
+/// Visibilidade (`§3.9`); na v1 informativa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Visibility {
+    #[serde(default)]
+    pub mode: VisibilityMode,
+    #[serde(default)]
+    pub hidden_levels: Vec<String>,
+    #[serde(default)]
+    pub hidden_categories: Vec<String>,
+}
+
+impl Default for Visibility {
+    fn default() -> Self {
+        Self {
+            mode: VisibilityMode::All,
+            hidden_levels: Vec::new(),
+            hidden_categories: Vec::new(),
+        }
+    }
+}
+
+/// Override de material (`§3.10`): não altera a cena, só o shading.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaterialOverride {
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub gloss: Option<f32>,
+    #[serde(default)]
+    pub opacity: Option<f32>,
+    #[serde(default)]
+    pub texture_mapping: Option<TextureMapping>,
+    #[serde(default)]
+    pub params: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+/// Delta de cena (`§4.1`): registros completos, `baseRevision` exata.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneDelta {
+    pub base_revision: u64,
+    pub revision: u64,
+    pub ops: Vec<DeltaOp>,
+}
+
+/// Operação de delta (`§4.1`). `terrain.update` fica fora: terreno muda por `entity.update`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op")]
+pub enum DeltaOp {
+    #[serde(rename = "entity.add")]
+    EntityAdd { entity: SceneEntity },
+    #[serde(rename = "entity.update")]
+    EntityUpdate { entity: SceneEntity },
+    #[serde(rename = "entity.remove")]
+    EntityRemove { id: String },
+    #[serde(rename = "material.add")]
+    MaterialAdd { material: SceneMaterial },
+    #[serde(rename = "material.update")]
+    MaterialUpdate { material: SceneMaterial },
+    #[serde(rename = "material.remove")]
+    MaterialRemove { id: String },
+    #[serde(rename = "texture.add")]
+    TextureAdd { texture: SceneTexture },
+    #[serde(rename = "texture.update")]
+    TextureUpdate { texture: SceneTexture },
+    #[serde(rename = "texture.remove")]
+    TextureRemove { id: String },
+    /// **[v2]** — aceito no tipo e recusado sem a feature `lights`.
+    #[serde(rename = "light.add")]
+    LightAdd { light: SceneLight },
+    #[serde(rename = "light.update")]
+    LightUpdate { light: SceneLight },
+    #[serde(rename = "light.remove")]
+    LightRemove { id: String },
+}
+
+/// Espelho da cena do processo — a forma tipada do antigo `state.rs` do protótipo.
+///
+/// `load_snapshot` + `apply_delta` têm o **mesmo comportamento observável** de
+/// `crates/hestia-renderer/src/state.rs`: delta só aplica se `baseRevision == revision` atual;
+/// operação desconhecida é ignorada; `revision` do delta vira a nova revisão. A diferença
+/// deliberada é `texture.update`, que o protótipo ignorava e o contrato `§4.1` define.
+#[derive(Debug, Clone, Default)]
+pub struct SceneMirror {
+    pub project_id: String,
+    pub project_name: String,
+    pub revision: u64,
+    pub entities: BTreeMap<String, SceneEntity>,
+    pub materials: BTreeMap<String, SceneMaterial>,
+    pub textures: BTreeMap<String, SceneTexture>,
+    pub has_snapshot: bool,
+}
+
+impl SceneMirror {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Substitui o espelho pelo snapshot (aplicação atômica: constrói e troca).
+    pub fn load_snapshot(&mut self, snapshot: &SceneSnapshot) {
+        self.project_id = snapshot.project_id.clone();
+        self.project_name = snapshot.project_name.clone();
+        self.revision = snapshot.revision;
+        self.entities = snapshot.entities.iter().map(|e| (e.id.clone(), e.clone())).collect();
+        self.materials = snapshot.materials.iter().map(|m| (m.id.clone(), m.clone())).collect();
+        self.textures = snapshot.textures.iter().map(|t| (t.id.clone(), t.clone())).collect();
+        self.has_snapshot = true;
+    }
+
+    /// Aplica um delta; `false` quando não parte da revisão corrente (o chamador pede resync).
+    pub fn apply_delta(&mut self, delta: &SceneDelta) -> bool {
+        if !self.has_snapshot || delta.base_revision != self.revision {
+            return false;
+        }
+        for op in &delta.ops {
+            match op {
+                DeltaOp::EntityAdd { entity } | DeltaOp::EntityUpdate { entity } => {
+                    self.entities.insert(entity.id.clone(), entity.clone());
+                }
+                DeltaOp::EntityRemove { id } => {
+                    self.entities.remove(id);
+                }
+                DeltaOp::MaterialAdd { material } | DeltaOp::MaterialUpdate { material } => {
+                    self.materials.insert(material.id.clone(), material.clone());
+                }
+                DeltaOp::MaterialRemove { id } => {
+                    self.materials.remove(id);
+                }
+                DeltaOp::TextureAdd { texture } | DeltaOp::TextureUpdate { texture } => {
+                    self.textures.insert(texture.id.clone(), texture.clone());
+                }
+                DeltaOp::TextureRemove { id } => {
+                    self.textures.remove(id);
+                }
+                // v2: o espelho da v1 não guarda luzes e o contrato manda ignorar com aviso.
+                DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. } => {}
+            }
+        }
+        self.revision = delta.revision;
+        true
+    }
+
+    /// Resumo de uma entidade para o relatório (`state.rs::entity_summary`).
+    #[must_use]
+    pub fn entity_summary(entity: &SceneEntity) -> serde_json::Value {
+        let (vertices, triangles, mesh_hash) = match &entity.mesh {
+            Some(mesh) => (mesh.positions.len() / 3, mesh.indices.len() / 3, serde_json::Value::String(mesh.hash.clone())),
+            None => (0, 0, serde_json::Value::Null),
+        };
+        serde_json::json!({
+            "kind": entity.kind,
+            "levelId": entity.level_id,
+            "materialIds": entity.material_ids,
+            "vertices": vertices,
+            "triangles": triangles,
+            "meshHash": mesh_hash,
+        })
+    }
+
+    /// Relatório de cena equivalente ao do protótipo (`state.rs::report().scene`).
+    #[must_use]
+    pub fn report_scene(&self) -> serde_json::Value {
+        let entities: BTreeMap<&str, serde_json::Value> = self.entities.iter().map(|(id, e)| (id.as_str(), Self::entity_summary(e))).collect();
+        let materials: BTreeMap<&str, serde_json::Value> = self
+            .materials
+            .iter()
+            .map(|(id, m)| (id.as_str(), serde_json::to_value(m).unwrap_or(serde_json::Value::Null)))
+            .collect();
+        serde_json::json!({
+            "projectId": self.project_id,
+            "projectName": self.project_name,
+            "revision": self.revision,
+            "entities": entities,
+            "materials": materials,
+            "textures": self.textures.len(),
+        })
+    }
+}
+
+impl SceneMesh {
+    /// Prefixo aceito de hash de malha (`blake3:` + 64 hex).
+    #[must_use]
+    pub fn has_valid_hash_shape(&self) -> bool {
+        let Some(hex) = self.hash.strip_prefix(BLAKE3_PREFIX) else {
+            return false;
+        };
+        hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    }
+}
