@@ -3,7 +3,7 @@
 - **Repositório:** `/run/media/dennylson/HD_1TB/Projetos/GitHub/Hestia`, branch declarada
   `feat/render-enscape-like` (lida só de `.git/HEAD`; **não há `git` no `PATH`** deste ambiente, então não foi
   possível provar a branch, diffar contra a base nem garantir por `git status` que specs/fixtures estão intocadas).
-- **Data do parecer:** 2026-11-21, entre 12:10 e 12:32. Snapshot final lido às 12:30.
+- **Data do parecer:** 2026-11-21, entre 12:10 e 12:32. Snapshot final lido às 12:32.
 - **Escopo:** card **F1.7** de `docs/render/PLANO-F1.md`; `docs/render/PROTOCOLO.md` §1.7, §3.1–§3.7, §3.13, §3.14,
   §6.1–§6.3, §7.1–§7.2, §10 #6/#8/#9; `docs/render/ARQUITETURA-RUST.md` §3.4, §3.7, §6.1–§6.2;
   `docs/render/CONTRATO-CENA.md` §3.10, §4.6/§4.7, §5.3/§5.4. Código:
@@ -17,24 +17,24 @@
 - **Concorrência:** outros cards editaram o workspace durante esta revisão. `state.rs` foi reescrito às 12:23–12:24
   (F1.4), `render-protocol` às 12:25–12:26 (F1.3) e `auth.rs`/`hello.rs` por volta das 12:27 (F1.6). Os arquivos de
   F1.7 mudaram **duas** vezes: `dispatch.rs`/`session.rs` à 12:13/12:16 (estado do snapshot A) e de novo à
-  12:26:30/12:26:38 (id do `scene.resync` e avisos de cena, integração F1.4). As cinco funções de F1.7 foram
-  relidas depois dessa segunda edição; os achados abaixo valem para o texto de 12:30. Onde a linha exata pode ter
+  12:26:38/12:27:11 (id do `scene.resync`, avisos de cena e integração F1.4). As cinco funções de F1.7 foram
+  relidas depois dessa segunda edição; os achados abaixo valem para o texto de 12:32. Onde a linha exata pode ter
   deslocado, cito também o nome da função.
 
 ## 1. Evidência
 
-### 1.1 Arquivos e hashes (12:30)
+### 1.1 Arquivos e hashes (12:32)
 
 | Arquivo | mtime | md5 |
 |---|---|---|
-| `render-service/src/dispatch.rs` | 12:26:38 | `6672a865…63cbc80` |
-| `render-service/src/session.rs` | 12:26:30 | `423ddeff…0982380` |
-| `render-service/src/settings.rs` | 11:58:58 | `008a9276…7a6556893e7b00132d8f846b0` |
-| `render-service/src/heartbeat.rs` | 11:58:27 | `7eba7d4b…03ea23c90d5c3fc9a6df9ab7` |
-| `render-service/src/overrides.rs` | 12:13:17 | `a39b5344…1183b2bee50eeae16aa0dfc1` |
-| `render-service/tests/camera_rate.rs` | 12:06 | `c7a894ff…a3022fc3b27137eef2c7a` |
-| `render-service/tests/settings_invalid.rs` | 12:07 | `7238faa0…e0f86a839240` |
-| `render-service/tests/heartbeat.rs` | 12:07 | `b953e43c…4fd4f3772ece34` |
+| `render-service/src/dispatch.rs` | 12:26:38 | `6672a865e66b34bd52599644963cbc80` |
+| `render-service/src/session.rs` | 12:27:11 | `af6cf68c2415641cbe35a3bb6c96668b` |
+| `render-service/src/settings.rs` | 11:58:58 | `008a9276a6556893e7b00132d8f846b0` |
+| `render-service/src/heartbeat.rs` | 11:58:27 | `7eba7d4b03ea23c90d5c3fc9a6df9ab7` |
+| `render-service/src/overrides.rs` | 12:13:17 | `a39b53441183b2bee50eeae16aa0dfc1` |
+| `render-service/tests/camera_rate.rs` | 12:12:30 | `c7a894ff944a3022fc3b27137eef2c7a` |
+| `render-service/tests/settings_invalid.rs` | 12:13:18 | `7238faa0548b275d2930cef86a839240` |
+| `render-service/tests/heartbeat.rs` | 12:13:18 | `b953e43c9f80713bbc4fd4f3772ece34` |
 
 ### 1.2 Gates
 
