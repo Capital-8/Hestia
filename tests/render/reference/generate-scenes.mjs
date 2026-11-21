@@ -486,6 +486,23 @@ function buildPracaHeavy() {
   return cena;
 }
 
+/** JSON com arrays numéricos em linha única (estilo fixtures); chave/ordem estáveis → determinístico. */
+function stringify(v, indent = 0) {
+  const pad = '  '.repeat(indent);
+  const padIn = '  '.repeat(indent + 1);
+  if (Array.isArray(v)) {
+    if (v.length === 0) return '[]';
+    if (v.every((x) => typeof x === 'number')) return `[${v.join(', ')}]`;
+    return `[\n${v.map((x) => padIn + stringify(x, indent + 1)).join(',\n')}\n${pad}]`;
+  }
+  if (v && typeof v === 'object') {
+    const keys = Object.keys(v);
+    if (keys.length === 0) return '{}';
+    return `{\n${keys.map((k) => `${padIn}${JSON.stringify(k)}: ${stringify(v[k], indent + 1)}`).join(',\n')}\n${pad}}`;
+  }
+  return JSON.stringify(v);
+}
+
 // ---------------------------------------------------------------- escrita
 
 mkdirSync(SCENES_DIR, { recursive: true });
@@ -493,7 +510,7 @@ for (const cena of [buildPracaV1(), buildPracaHeavy()]) {
   const camera = shotOf(cena.meta.scene).camera;
   const doc = cena.doc(camera);
   const file = path.join(SCENES_DIR, `${cena.meta.scene}.json`);
-  writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+  writeFileSync(file, `${stringify(doc)}\n`);
   console.log(
     `${cena.meta.scene}: ${doc.reference.triangleCount} triângulos, ${doc.reference.entityCount} entidades, `
     + `${doc.reference.meshCount} malhas distintas → ${path.relative(process.cwd(), file)}`,
