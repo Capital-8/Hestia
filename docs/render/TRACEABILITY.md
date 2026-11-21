@@ -119,8 +119,8 @@ linha abaixo tem dono e fase, e segue a regra “sem teste não fecha” do `CHE
 | **Top 10 #9** — backlog de decisões | Conteúdo de `DECISOES-F0.md`; verificação é revisão do dono | ARQ/COORD | F0 (gate) | Revisão do gate (`CHECKLIST §1 #11`) |
 
 > **Riscos não são recursos de produto.** `MATRIZ §7.2` liga R01→T-V1-007, R04→L-10, R05→T-V1-011…013, R09→L-09 e
-> R12→matriz/SHA. R02/R03/R06/R07/R08/R10/R11 são de processo e não têm teste de comportamento; continuam sob o dono
-> da §3.
+> R12→matriz/SHA; a §3 acrescenta R06→T-V1-038/039 e R10→T-V1-058…060 [P]. R02, R03, R07, R08 e R11 são de
+> processo/escopo e não têm teste de comportamento; continuam sob o dono da §3.
 
 ---
 
@@ -128,9 +128,9 @@ linha abaixo tem dono e fase, e segue a regra “sem teste não fecha” do `CHE
 
 ### 6.1 Testes da matriz sem linha `Cxx`
 
-Trinta e um testes nascem de `FEATURES`, `FLUXO`, `BENCHMARK` ou de spec direta, e não de uma contradição Cxx. **Nenhum
-é órfão de projeto** (todos citam spec na matriz); são órfãos apenas desta tabela. Não foram inventadas linhas Cxx
-para absorvê-los.
+Trinta e um testes nascem de `FEATURES`, `FLUXO`, `BENCHMARK` ou de spec direta, e não de uma contradição Cxx.
+**Nenhum é órfão de projeto** (todos citam spec na matriz); são órfãos apenas desta tabela. Não foram inventadas
+linhas Cxx para absorvê-los.
 
 | Teste(s) | Tema | Âncora fora das linhas Cxx | Veredito |
 |---|---|---|---|

@@ -87,8 +87,8 @@ Legenda: **[F0]** gate F0 · **[F1]** … · **[P]** paridade (Windows, pós-F4)
 O script fica para a F0.23, mas o contrato dele é:
 
 > **Teste (F0.38):** nenhum item desta seção tem ID `T-V1-*` — é infraestrutura (L-11/F0.23). O conteúdo que ele
-> valida já tem teste: T-V1-006, T-V1-007, T-V1-009 (fixtures e schemas), T-V1-048 (orçamento), T-V1-050 (flags) e T-V1-057
-> (canônico/hash). A checagem de links (item 5) é a única sem teste de comportamento.
+> valida já tem teste: T-V1-006, T-V1-007, T-V1-009 (fixtures e schemas), T-V1-048 (orçamento), T-V1-050 (flags) e
+> T-V1-057 (canônico/hash). A checagem de links (item 5) é a única sem teste de comportamento.
 
 1. Validar `docs/render/fixtures/settings.default.json`, `still.request.json`, `still.done.json`,
    `case.example.json` contra `docs/render/schemas/*.schema.json`.

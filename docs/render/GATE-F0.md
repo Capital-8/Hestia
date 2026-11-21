@@ -94,4 +94,205 @@ diff) e **D2** (propagação do layout). Nada disso é reabertura de pesquisa.
 
 ---
 
+## 2. Brief por decisão — as 12 pendências de `DECISOES-F0 §7`
+
+### 2.0 Sumário para ratificação em bloco
+
+| ID | Tema em uma linha | Recomendação | Bloqueia |
+|---|---|---|---|
+| `D-R-BLOCO` | `Project.render` como bloco opcional do `SCHEMAS §1.2` | **A** | F1/v1 |
+| `D-R-SCHEMA-BUMP` | manter `SCHEMA_VERSION` 30 ou subir para 31 | **A** (manter 30) | F1/v1 |
+| `D-R-OUTPUT` | o que `Project.render.output` guarda (macro do nome?) | **B** (A é fallback) | F1/v1 |
+| `D-R-HDRI-HASH` | onde fica o `hash` do HDRI | **A** (`skybox.hash?`) | F1 (D-HDRI) |
+| `D-R-OVERRIDE` | forma do override persistido | **A** (`CONTRATO §3.10`) | F1/v1 |
+| `D-R-VALIDACAO` | arquivo inválido: tolerar ou recusar | **A** (tolerante + fio estrito) | F1/v1 |
+| `D-R-IFC` | `render` no IFC | **A** (`RenderJSON` opcional) | Não (paridade IFC) |
+| `D-R-SEED` | seed de `trueNorthOffset` | **A** (graus, mesmo sentido) | Não |
+| `D-R-PRESETS` | campo `presets` na v1 | **A** (só embutidos) | Não |
+| `D-WEB-BUDGETS` | régua de desempenho do alvo web | **B** (própria, por pixels) | F1-W/F4 |
+| `D-TEXTURA-WEB` | formato/compressão/cache de textura no web | **A** (RGBA8 + mips) | F1 web |
+| `D-SHM-IPC` | transporte da prévia desktop | **A** (SHM só prévia, com regra medida) | Spike F1 |
+
+> **Nenhuma linha tem opção “sem decisão”.** Todas as 12 são “proposta fechada com desenho pronto”; o que falta é o
+> “sim” do dono (`DECISOES-F0 §0`, vocabulário `pendente de ratificação`).
+
+### 2.1 `Project.render` — as 9 decisões `D-R-*`
+
+#### `D-R-BLOCO` — adotar `Project.render`
+
+- **Pergunta:** o projeto persiste ambiente, qualidade, sombras, terreno, saída e overrides num bloco **opcional**
+  `Project.render`, composto pelo `SCHEMAS §1.2`?
+- **Opções:** **A** bloco opcional composto (atmosfera, qualidade de projeto, sombras, terreno, output, overrides) ·
+  B settings só de sessão (contradiz a decisão 2 do `PLANO`) · C a terceira forma que o `FLUXO §5.2` tinha.
+- **Recomendação:** **A**.
+- **Se não ratificar:** a F1 não tem onde persistir ambiente/qualidade/overrides; a decisão 2 do `PLANO`
+  (“persistência no projeto”) fica sem forma e o conflito C-R1/N07 volta a ficar aberto.
+- **Critério de aceite:** `SPEC-PROJETO-RENDER §8.2` itens 1–10; testes **T-R1/T-R2/T-R3** (round-trip profundo,
+  desconhecido preservado, abrir a view **não** grava). Em `MATRIZ-TESTES-V1`: `T-V1-052…057`.
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §2.1/§2.3/§8.2/§9` · `SCHEMAS §1.2`.
+- **Bloqueia F1/v1?** **Sim.**
+
+#### `D-R-SCHEMA-BUMP` — subir `SCHEMA_VERSION`?
+
+- **Pergunta:** introduzir `render` mantém `SCHEMA_VERSION = 30` ou sobe para 31?
+- **Opções:** **A** manter 30 (aditivo; o `spread` de `migrateProject` preserva o campo e leitor antigo ignora) ·
+  B 30 → 31 com migração vazia (só se o gate exigir recusa explícita de arquivo com `render`).
+- **Recomendação:** **A**.
+- **Se não ratificar:** `migrateProject`/`serializeProject` ficam sem regra para arquivos com/sem `render`; T-R4 e
+  T-R4b não têm qual rodar, e o C-R4 (`FLUXO §5.6`) permanece sem implementação possível.
+- **Critério de aceite:** **T-R4** (continua 30, idempotente, resto idêntico); **T-R4b** só se B (nada além da versão
+  muda). Em `MATRIZ-TESTES-V1`: `T-V1-054`.
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §4.2/§9.1` · `FLUXO §5.6` (C-R4) · `migrate.ts`.
+- **Bloqueia F1/v1?** **Sim.**
+
+#### `D-R-OUTPUT` — o que `output` guarda
+
+- **Pergunta:** o `output` persistido guarda só tamanho/formatos ou também a macro do nome do arquivo?
+- **Opções:** **A** `width/height/formats/samples/alpha` + `dir`/`basename` efetivos, macro só de sessão (fallback se
+  o `SCHEMAS` for congelado) · **B** acrescentar `basenamePattern?` **aditivo** ao `SCHEMAS` e persistir a macro ·
+  C só `width/height/formats/samples/alpha` (exige ajustar o `SCHEMAS §1.2`).
+- **Recomendação:** **B**; **A** é o fallback declarado. C não cumpre “a última escolha vira padrão”.
+- **Se não ratificar:** a UI perde o padrão de nome (A) ou o `SCHEMAS` ganha campo sem dono (B); o C-R2 continua
+  parcial e o job pode receber macro como `basename` literal.
+- **Critério de aceite:** **T-R18** (8K em host web preserva, avisa e o job recusa sem clamp); `basename` obedece
+  `SCHEMAS §2.3` (sem extensão); macro **nunca** vira `basename`.
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §2.4/C-R2/§9` · `SCHEMAS §1.2/§2.3` · `UI §7.11`.
+- **Bloqueia F1/v1?** **Sim** (bloqueia a forma).
+
+#### `D-R-HDRI-HASH` — onde fica o `hash` do HDRI
+
+- **Pergunta:** o `hash` BLAKE3 do HDRI mora dentro de `atmosphere.sky.skybox`?
+- **Opções:** **A** `atmosphere.sky.skybox.hash?` (`blake3:…`, aditivo, mesma árvore) · B `skybox{path,hash}` de topo
+  (terceira forma) · C sem hash.
+- **Recomendação:** **A**.
+- **Se não ratificar:** `D-HDRI` fica sem prova de identidade do arquivo; C-R3 continua parcial e o “Religar…” não
+  tem como detectar que o HDRI mudou.
+- **Critério de aceite:** round-trip preserva `hash`; **nenhum** `skybox` de topo; arquivo ausente → “HDRI ausente” +
+  “Religar…” sem bloquear a abertura (T-V1-019).
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §2.4/C-R3/§9` · `SCHEMAS §1.1/§1.2` · `FLUXO §5.5`.
+- **Bloqueia F1/v1?** **Sim** (bloqueia `D-HDRI`).
+
+#### `D-R-OVERRIDE` — forma do override persistido
+
+- **Pergunta:** o override de material do projeto usa a forma do `CONTRATO §3.10` (com `textureMapping`) ou a do
+  `pluginData`?
+- **Opções:** **A** `CONTRATO §3.10` (`color`, `gloss`, `opacity`, `textureMapping`; `params` fora da v1) ·
+  B `ViewMaterialOverrideData` sem `textureMapping` · C dois tipos.
+- **Recomendação:** **A**; overrides de plugin continuam em `Project.plugins.viewOverrides`.
+- **Se não ratificar:** C-R5 permanece real; o override do projeto e o do plugin divergem; perde-se o mapeamento de
+  textura que a UI já oferece.
+- **Critério de aceite:** **T-R12** (override órfão mantido + aviso `render-override-orphan`); quatro campos; **um**
+  tipo só (T-V1-025/T-V1-056).
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §2.1/§2.4/C-R5/§9` · `CONTRATO §3.10` · `pluginData.ts`.
+- **Bloqueia F1/v1?** **Sim.**
+
+#### `D-R-VALIDACAO` — política de arquivo inválido
+
+- **Pergunta:** um `Project.render` inválido impede o projeto de abrir ou abre com defaults e aviso?
+- **Opções:** **A** leitura de arquivo **tolerante** (default + aviso; o projeto abre) e **fio estrito** (job recusa
+  sem clamp) · B recusar o projeto · C preservar o inválido sem corrigir.
+- **Recomendação:** **A**; a `SPEC-PROJETO-RENDER §5.2` é a regra.
+- **Se não ratificar:** o comportamento de abertura e de erro fica indefinido; T-R9/T-R10/T-R13 não têm política, e a
+  F1 corre o risco de “clamp silencioso” ou de projeto que não abre por um slider corrompido.
+- **Critério de aceite:** **T-R9/T-R10** (abre com issues `render-*`, sem clamp) e **T-R13** (comando atômico;
+  inválido não altera o projeto).
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §5.1/§5.2/§9` · `SCHEMAS §1.2`.
+- **Bloqueia F1/v1?** **Sim** (bloqueia o comportamento).
+
+#### `D-R-IFC` — `render` no IFC
+
+- **Pergunta:** o IFC leva o bloco de render no `Pset_Hestia_Project`?
+- **Opções:** **A** `RenderJSON` opcional, subconjunto portátil **sem** `output.dir` · B não levar (perda declarada,
+  com aviso da UI).
+- **Recomendação:** **A**.
+- **Se não ratificar:** C-R6 continua real; o round-trip IFC perde a configuração de render sem que a perda esteja
+  declarada na UI.
+- **Critério de aceite:** **T-R16** (round-trip IFC preserva o subconjunto; `output.dir` não volta; ausência =
+  `undefined`); em `MATRIZ-TESTES-V1`: `T-V1-057`.
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §2.4/C-R6/§6.1/§9` · `ifcHestia.ts` ·
+  `ifcImport/hestia.ts`.
+- **Bloqueia F1/v1?** **Não**; bloqueia a **paridade/circularidade IFC** (F1/F4).
+
+#### `D-R-SEED` — seed de `trueNorthOffset`
+
+- **Pergunta:** como derivar `trueNorthOffset` da localização do projeto?
+- **Opções:** **A** `graus(localizacao.norteVerdadeiro)`, mesmo sentido (horário a partir de +y), **sem somar 180°**;
+  ausente = `0` · B `0` fixo (registrada na `SPEC-PROJETO-RENDER §9`) · C gravar no projeto ao abrir (vetada: abrir
+  não escreve).
+- **Recomendação:** **A**; **C nunca**.
+- **Se não ratificar:** C-R7 continua real (radianos na origem × graus no `SCHEMAS`, sentido não documentado); o norte
+  do render pode sair espelhado e o T-R7 fica sem critério.
+- **Critério de aceite:** **T-R7** (seed determinístico com data/fuso fixos; abrir/navegar não grava); sentido
+  documentado no `SCHEMAS` (T-V1-055).
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §3.2 item 5/§9` · `localizacao.ts` l. 10–11 · `SCHEMAS §1.1`.
+- **Bloqueia F1/v1?** **Não.**
+
+#### `D-R-PRESETS` — presets do usuário na v1
+
+- **Pergunta:** existe campo `presets` no `Project.render` da v1?
+- **Opções:** **A** só embutidos; o campo **não existe** até a v2 — o que persiste são os valores canônicos em
+  `quality.*` · B array reservado vazio já na v1.
+- **Recomendação:** **A**; `D-PRESETS-USUARIO` (`DECISOES-F0 §3`) é a decisão de v2 e não deve ser recriada.
+- **Se não ratificar:** cria-se campo morto (B) ou o `FLUXO §5.2`/`SCHEMAS §1.2` continuam citando `presets`
+  reservado, contrariando a decisão; preset aplicado vira id/nome no arquivo sem feature que o leia.
+- **Critério de aceite:** nenhum array reservado vazio; preset aplicado **não** vira id/nome no arquivo. Ao ratificar,
+  remover `presets` de `FLUXO §5.2`/`§10.2` (D8) e de `SCHEMAS §1.2`.
+- **Evidência:** `DECISOES-F0 §7.1` · `SPEC-PROJETO-RENDER §3.3/§9` · `FLUXO §5.1/§5.2` · `SCHEMAS §1.2`.
+- **Bloqueia F1/v1?** **Não.**
+
+### 2.2 Decisões técnicas da F1 (F0.30)
+
+> O texto literal de ratificação das três está em `DECISOES-F0 §7.2`; o dono pode assiná-lo como está. O que a
+> ratificação **não** autoriza está listado em `DECISOES-TECNICAS-F1 §4.2` (não mudar a régua desktop, não prometer
+> 60 fps no web, não trocar WebGPU por WebGL2/CPU, não aceitar `image/ktx2` na v1, não criar OPFS na v1, não levar
+> cena/still pelo SHM).
+
+#### `D-WEB-BUDGETS` — orçamento do alvo web (WASM/WebGPU)
+
+- **Pergunta:** qual régua de fps/memória/tempo vale para a prévia e o still no navegador?
+- **Opções:** A paridade estrita com o desktop · **B** régua própria, medida separada e **normalizada por pixels**
+  (canvas 1920×1080, escala interna em `[0,5; 1,0]`, gate ≥30 fps com escala ≥0,67 e p95 ≤33,3 ms; still/sync com
+  teto de 2× o pior caso desktop; memória ≤256/≤384 MiB, aba ≤600 MiB; estouro: escala → `draft` → `maxFps=30` →
+  erro claro, **nunca** WebGL2/CPU) · C sem régua de fps.
+- **Recomendação:** **B**. C é explicitamente rejeitada (“prévia” sem fps não é prévia).
+- **Se não ratificar:** o aceite do web v1 fica sem régua (R04/L-10); `F1-W1…W6` não têm gate e a F1 não consegue
+  distinguir “lento” de “quebrado”.
+- **Critério de aceite:** **F1-W1…W6** (`DECISOES-TECNICAS-F1 §1.7`): fps+p95+escala, TTF, memória, still 4K
+  determinístico, degraus, 5000 px → `unsupported`. Em `MATRIZ`: `T-V1-046/049` variante web.
+- **Evidência:** `DECISOES-F0 §7.2` · `DECISOES-TECNICAS-F1 §1/§1.7/§4.1` · `BENCHMARK §5.1` (nota web).
+- **Bloqueia F1/v1?** **Sim** (gate F1-W; still web no F4).
+
+#### `D-TEXTURA-WEB` — formato, compressão e cache de textura no web
+
+- **Pergunta:** qual formato/compressão/cache de textura a v1 web usa?
+- **Opções:** **A** RGBA8 + mips na v1 (`rgba8unorm-srgb` em cor, `rgba8unorm` em linear/normal; PNG/JPEG; decode no
+  worker; cache por `texture.id + hash` em memória; sem KTX2/BC/ASTC/ETC2 e sem OPFS) · B KTX2/Basis já na v1 ·
+  C híbrido (RGBA8 no projeto + KTX2 no catálogo), caminho de v2.1.
+- **Recomendação:** **A na v1**, **C** como caminho de v2.1 com gatilho medido; **B** rejeitada na v1.
+- **Se não ratificar:** não há regra de limite efetivo (`min(teto do preset, 4096, maxTextureDimension2D)`) nem de
+  downscale anunciado; uma textura acima do teto falha silenciosamente ou estoura a memória, e `image/ktx2` pode
+  entrar na v1 por acidente.
+- **Critério de aceite:** **F1-T1…T7** (`§2.7`): 8 texturas 2K ≤256 MiB sem evicção, downscale registrado em
+  `stats.textures.downscaled[]`, cache por hash, ausente/missing, NPOT, pressão sem `device.lost`, KTX2 recusado.
+- **Evidência:** `DECISOES-F0 §7.2` · `DECISOES-TECNICAS-F1 §2/§2.7/§4.1` · `CONTRATO §3.5/§7.1` ·
+  `SPEC-ASSETS §6.3`.
+- **Bloqueia F1/v1?** **Sim** (v1 web; o orçamento de textura completa é F4).
+
+#### `D-SHM-IPC` — transporte desktop app ↔ sidecar
+
+- **Pergunta:** os frames de prévia viajam por memória compartilhada ou pelo WebSocket?
+- **Opções:** **A** SHM transporta **só frames de prévia** (ring de 3 slots, header do `ARQUITETURA §3.8`, nome por
+  env, `0600`/DACL dono, `stride` múltiplo de 256, seqlock, *latest-wins*, fallback WS anunciado) · B SHM também para
+  blobs de cena (muda o protocolo) · C só WS binário (pipe/Unix socket é variante C2).
+- **Recomendação:** **A**, com **regra medida**: mantém SHM se p95 de entrega ≤0,75× o do WS **e** CPU ≤0,25 core;
+  senão reverte para WS. **B fica fora da v1.**
+- **Se não ratificar:** o canal de prévia fica indefinido; ou se joga 237–474 MiB/s no socket (`ARQUITETURA §6.4`),
+  ou se muda o contrato de blob sem decisão.
+- **Critério de aceite:** **F1-S1…S8** (`§3.6`): sem tearing, A×C com ganho ≥25 %, 0 byte de pixel no WS, sem
+  segmento órfão, rejeição antes do `mmap`, sync ≤3 s, fallback idêntico, latência ≤8 ms p95.
+- **Evidência:** `DECISOES-F0 §7.2` · `DECISOES-TECNICAS-F1 §3/§3.4/§3.6/§4.1` · `ARQUITETURA §3.8/§6.4`.
+- **Bloqueia F1/v1?** **Sim** (spike de 1–2 dias no início da F1).
+
+---
+
 <!-- F0.39:CONTINUA -->
