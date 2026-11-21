@@ -69,7 +69,7 @@
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0 (não depende desses arquivos) |
 
 **Leitura crítica:** os gates verdes de 12:00 não cobriam o caminho de F1.4 no binário (o `session` antigo dava ack
-antes do hash — ver §3.0). Os gates de 12:10 estão **vermelhos por causa da própria correção**, ainda em andamento.
+antes do hash — ver D1/D2 no §2.3). Os gates de 12:10 estão **vermelhos por causa da própria correção**, ainda em andamento.
 Nenhum teste, em nenhum dos snapshots, exercita um blob HSR1 pelo WebSocket: `snapshot_blob.rs`, `delta_order.rs` e
 `resync.rs` chamam `SceneChannel` em processo, e `sidecar.rs` só manda snapshot **inline**. O verde de testes,
 portanto, não cobre a parte mais arriscada do card.
@@ -124,7 +124,7 @@ portanto, não cobre a parte mais arriscada do card.
 
 ### 2.2 A integração que chegou às 12:05 (e que a versão de 12:00 não tinha)
 
-No snapshot 1 o binário **não** usava o canal (achado B1/B2 desta revisão, reproduzido abaixo); na versão de
+No snapshot 1 o binário **não** usava o canal (defeitos D1/D2 desta revisão, reproduzidos abaixo); na versão de
 12:07 ele usa: `session.rs:115` cria `SceneChannel` por conexão; `:175-180` manda binário para `on_binary`;
 `:333-336` manda `scene.snapshot/delta` para `on_scene` e **não** dá o ack genérico; `on_scene` (`:593-618`) usa
 `channel.on_json`; `emit_scene_response` (`:662-689`) só emite `ack` quando o canal manda; `dispatch.tick`
@@ -134,7 +134,7 @@ com os gates vermelhos (§1.2), então não é “aprovado” por presença de c
 
 ### 2.3 Correções observadas (e o que era o defeito)
 
-- **B1/B2 do snapshot 1 — ack antes do hash e delta sem base.** Em 12:02, `session.rs` antigo fazia
+- **D1/D2 do snapshot 1 — ack antes do hash e delta sem base.** Em 12:02, `session.rs` antigo fazia
   `HostState::record_snapshot` (`host.rs:233-240`) + `ack` incondicional e `record_delta` (`host.rs:243-248`)
   sobrescrevia `revision`; binário era ignorado (`bad_binary`). O teste de processo aceitava um snapshot **sem**
   `contract`, `sceneHash`, `camera`, `units` e `axes`. Não vale mais para o código atual; fica registrado porque
@@ -229,7 +229,7 @@ integração com WS). O valor está folgado o suficiente para não ser o problem
 `Message::Binary` (`tests/sidecar.rs:203` ainda faz `panic!("binário inesperado")`). Não há asserção de `ack`
 adiado no fio, `resync` por hash errado, descarte de parcial na queda, nem ≥2 chunks reais. **Correção:** teste de
 integração WS com manifesto + 2 chunks (>16 MiB), hash errado no último, chunk fora de ordem e queda no meio;
-asserções de `ack`/`resync`/estado. (É a lacuna que deixou B1/B2 antigos passarem por `cargo test`.)
+asserções de `ack`/`resync`/estado. (É a lacuna que deixou D1/D2 passarem por `cargo test`.)
 
 ### BAIXO
 
@@ -247,7 +247,7 @@ asserções de `ack`/`resync`/estado. (É a lacuna que deixou B1/B2 antigos pass
   fosse o contrato; qualquer leitor futuro a toma por norma. Corrigir junto com B1.
 - **L6. Stub morto de cena em `host.rs`.** `HostState::record_snapshot/record_delta` (`host.rs:233-248`) não são
   mais chamados pelo `session`, mas continuam públicos e testados (`host.rs:489-500`), com o log “aplicado” sem
-  validação. Remover para não reabrir a porta que gerou B1.
+  validação. Remover para não reabrir a porta que gerou D1.
 - **L7. `ack` após `error` fatal** (R2 em §2.3): `session.rs:605-616`.
 
 ## 4. F1.6 — o que está correto
@@ -282,7 +282,7 @@ asserções de `ack`/`resync`/estado. (É a lacuna que deixou B1/B2 antigos pass
   `session.rs:149-153` manda `bye` e sai. `tests/sidecar.rs:406-415` mata o pai e exige exit 0; o mesmo teste de
   `ready_handshake` (`:278`) prova que `bye` encerra com código 0 e sem órfão (o `Drop` do teste só mata se ainda estiver vivo).
 - **`hello` com `render.limits` e blocos.** `host.rs:154-198` publica `limits` do backend, `texture` RGBA8 e
-  `shm.preview` quando o env é válido; `web` fica `None` (F1.17). `tests/sidecar.rs:216-224` e `:383-404` conferem
+  `shm.preview` quando o env é válido; `web` fica `None` (F1.17). `tests/sidecar.rs:224-236` e `:383-404` conferem
   `limits.maxEntities`, `preview`/`shm` (3 slots, stride 256, HSPV v1, unlink) e ausência de `web`.
 
 ## 5. F1.6 — achados
@@ -349,7 +349,7 @@ confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforce
 | Token em log/stdout/argv/protocolo | **Não** | Busca em `log.rs`/`main.rs`/`session.rs`: só o **caminho** em `token_created`; `AuthMode` redige; sem flag de token; teste `sidecar.rs:278` |
 | Permissão não reaplicada | **Sim** | `auth.rs:169-171` engole falha do `chmod` (A1-F16) |
 | Origem aceita por engano | **Não** | `security.rs:82-106` compara por igualdade; `null`/desconhecida = `403` antes do `hello` (`sidecar.rs:332-354`) |
-| Ack antes do hash | **Não no snapshot final** | Corrigido às 12:05 (`session.rs:662-669`); existia em 12:02 (B1 antigo, §2.3) e continua **sem teste e2e** |
+| Ack antes do hash | **Não no snapshot final** | Corrigido às 12:05 (`session.rs:662-669`); existia em 12:02 (D1, §2.3) e continua **sem teste e2e** |
 | Delta aplicado parcialmente | **Não** | `delta.rs:49-72` planeja tudo antes; `channel.on_json` checa `baseRevision`; o defeito antigo (`host.rs:243-248`) saiu do caminho (`session.rs:333-336`) |
 | Buffer sem limite | **Não** | `buffer.rs:47-56` com 8/64 MiB; teste `delta_order.rs:157-198`; mas B1 descarta o buffer no snapshot adiado |
 | `unwrap` em entrada externa | **Não** | `blob.rs` indexa só após `len ≥ 32`; `expect` em `auth.rs:35/52` é RNG/HMAC (HMAC é infalível); `unreachable!` em `validate.rs:539` é guardado pelo `if let` anterior |
