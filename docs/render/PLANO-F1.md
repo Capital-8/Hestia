@@ -225,7 +225,7 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 | `scripts/check-render-contracts.mjs`, `.github/workflows/ci.yml`, `package.json` (scripts) | F1.19 | ninguém | Wiring final |
 | `scripts/check-render-boundaries.mjs` | F1.1 | F1.19 (só wiring) | Regras da `ARQUITETURA §2.4` |
 | `tests/render/contract/**` | F1.5 | ninguém | Fixtures copiadas de `docs/render/fixtures/` |
-| `tests/render/reference/**`, `tests/render/benchmark/**` | F1.18 | ninguém | Cena, shots, baselines (F1.19 só lê) |
+| `tests/render/reference/**`, `tests/render/benchmark/**` | F1.18 | ninguém | Cena, shots, baselines (F1.19 só lê); `budgets.json` é fonte **lida**, não ajustada à medição |
 | `docs/render/**` | **ninguém na F1** | — | Specs não se ajustam ao código; `CI.md` só é atualizado pela F1.19 **após** a F0.23 fechar, com o coordenador |
 
 ### 3.1 Handshake de interface para trabalho paralelo
@@ -388,7 +388,7 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   último), overrides read-only (`overrides.set/clear/state`), recusa de `camera.set` no modo `follow-hestia`,
   validação de settings com `invalid_settings`/`unsupported_feature`, e transição para `preview` só quando a
   primeira cena + settings estão aplicados.
-- **Arquivos previstos:** `crates/render/render-service/src/{session.rs,dispatch.rs,heartbeat.rs,settings.rs,overrides.rs}`;
+- **Arquivos previstos:** `crates/render/render-service/src/{dispatch.rs,heartbeat.rs,settings.rs,overrides.rs}`;
   testes `crates/render/render-service/tests/{camera_rate.rs,settings_invalid.rs,heartbeat.rs}`.
 - **Depende de:** F1.4, F1.6.
 - **Testes que fecha:** `T-V1-002` (delta durante job), `T-V1-008` (pins/`stale_*`/`busy` no serviço),
@@ -406,10 +406,13 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
 - **Escopo:** supervisor no webview desktop: spawn sob demanda (nunca no boot), leitura do `ready`, leitura do
   token pelo comando Tauri (nunca `localStorage`), conexão WS, reconexão 1/2/4/8/15 s, `bye` + terminate ≤2 s +
   kill após 5 s, backoff de crash (1 tentativa; 2 em 60 s = erro), captura de `stderr` (200 linhas) e estado para
-  a UI. Empacotar o binário como `externalBin` e declarar a permissão mínima.
+  a UI. Empacotar o binário como `externalBin` e declarar a permissão mínima. Incluir o comando genérico
+  `render_preview_frame(name) -> bytes` (`tauri::ipc::Response`, sem base64/JSON, sem conhecer o formato do slot);
+  o consumidor decide se usa (F1.9/F1.14).
 - **Arquivos previstos:** `apps/web/src/render/supervisor.ts`, `apps/web/src/render/transport.ts`;
-  `desktop/src-tauri/src/render.rs` (comandos `render_token`, `render_ready`/spawn), `desktop/src-tauri/src/lib.rs`,
-  `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/capabilities/default.json`.
+  `desktop/src-tauri/src/render.rs` (comandos `render_token`, spawn/ready e `render_preview_frame`),
+  `desktop/src-tauri/src/lib.rs`, `desktop/src-tauri/tauri.conf.json`,
+  `desktop/src-tauri/capabilities/default.json`.
 - **Depende de:** F1.6.
 - **Testes que fecha:** `T-V1-050` (handshake do lado do host); `ARQUITETURA §9` #4. Crash/restart e fechamento
   ≤2 s são verificados no gate (`E6`), sem ID na matriz.
@@ -430,9 +433,9 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   env `HESTIA_PREVIEW_SHM`, `0600`, seqlock, *latest-wins*, unlink após o primeiro frame, validação antes do `mmap`,
   fallback `ws` anunciado e `stats.preview_fallback`. Se reverter: remover o caminho shm do build e registrar.
 - **Arquivos previstos:** `crates/render/render-service/src/preview/{mod.rs,shm.rs,ws.rs,header.rs}`;
-  `apps/web/src/render/preview/channel.ts`; `desktop/src-tauri/src/render.rs` (comando
-  `render_preview_frame` → `tauri::ipc::Response` cru); `tests/render/out/benchmark/<case>_preview_{shm,ws}.json`
-  (saída gerada, fora do git).
+  `apps/web/src/render/preview/channel.ts`; usa o comando `render_preview_frame` já exposto por F1.8 (não edita
+  `desktop/src-tauri/src/render.rs`); `tests/render/out/benchmark/<case>_preview_{shm,ws}.json` (saída gerada, fora
+  do git).
 - **Depende de:** F1.6, F1.8.
 - **Testes que fecha:** `F1-S1…S8`; `T-V1-046` na parte de transporte; `T-V1-049` na memória da prévia.
 - **Risco:** frame rasgado; segmento órfão após `SIGKILL`; `/dev/shm` pequeno ou montado `noexec`; permissão
