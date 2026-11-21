@@ -79,7 +79,7 @@ atualizado exige entrada no `CHANGELOG` de `tests/render/reference/` (`BENCHMARK
 | **T-V1-019** | Atmosfera — névoa/horizonte | `SPEC-ATMOSFERA-V2 §6/§7.2`; `COMPLEMENTO §4.4/§5.2`; `SCHEMAS §1.1` | unit+schema | `settings.nevoa.json`; `skybox.hdr` próprio + hash | Passos 8/16/32/64/64 por preset; `fog.density=0` é no-op; `horizonPlate` 8 assets + `off`; `uv.y=0,455−2·asin(y)`; HDRI ausente ⇒ céu procedural + aviso; hash do HDRI estável | RENDER | F3 | local | horizonte panorâmico = v2 |
 | **T-V1-020** | PBR — BRDF | `SPEC-MATERIAIS §2.2` | unit | `brdf.golden.json` (NdotV/L/H fixos) | D GGX com `β=α²`, V Smith height-correlated, F Schlick; `1/π` aplicado **uma** vez; `spec=0` em `NdotL=0`; energia monotônica; golden próprio, tolerância `[?]` | RENDER | F2 | local | multis scatter/LTC = v2/F6 |
 | **T-V1-021** | PBR — F0 | `SPEC-MATERIAIS §2.2/§4.3`; `FEATURES §6.1` | unit | `f0.casos.json` metal 0/0,5/1; specular 0/0,5/1 | `metal=0` ⇒ F0 = 0,04 ± 1e-4; `metal=1` ⇒ difusa 0 e F0 = albedo; specular 0,5⇒0,04, 0⇒0, 1⇒0,16 (clamp); curva monotônica | RENDER | F2 | local | — |
-| **T-V1-022** | PBR — normal map | `SPEC-MATERIAIS §2.4`; `COLOR §7.2 #12`; `FEATURES §6.1` | unit+golden | `normal.esfera.png` própria (DirectX) | Decode `2c−1` com `z=|z|`; escala 0 = normal geométrica, 1 = normal do mapa; converter DirectX→OpenGL no import; `NaN`/`Inf` rejeitado; silhueta não muda | RENDER | F2 | local | — |
+| **T-V1-022** | PBR — normal map | `SPEC-MATERIAIS §2.4`; `COLOR §7.2 #12`; `FEATURES §6.1` | unit+golden | `normal.esfera.png` própria (DirectX) | Decode `2c−1` com `z=abs(z)`; escala 0 = normal geométrica, 1 = normal do mapa; converter DirectX→OpenGL no import; `NaN`/`Inf` rejeitado; silhueta não muda | RENDER | F2 | local | — |
 | **T-V1-023** | PBR — alpha | `SPEC-MATERIAIS §5.1–5.3`; `FEATURES §6.1` | unit+schema | `alpha.casos.json` opacity 0/0,5/1 | `opacity=1` no passe opaco; `0<opacity<1` no transparente; `material.alpha` anunciada; `material.alphaCutoff`/mask **não** anunciada na v1; 3× hash com `opacity=0,5` | RENDER | F2 | local | `alphaCutoff`/vidro = v2 |
 | **T-V1-024** | PBR — textura sRGB | `COLOR §7.2 #4/#7`, `§7.3 #1–2`, `§7.4 T5` | unit | `gray18.png`, `srgb.ramp.png`, `checker1m.png` | Albedo sRGB→linear exato (`*_SRGB`, nunca `pow(2.2)`); normal/roughness lineares; produto de dois 0,5-sRGB = 0,04581 (não 0,25); mips gerados em linear | RENDER | F2 | local | — |
 | **T-V1-025** | PBR — override | `CONTRATO-CENA §3.10`; `FEATURES §6.1` | unit+golden | `override.casos.json` + REF-praca | Override muda o shading e **não** o snapshot/`meshHash`/material base; órfão ignorado com aviso; reset volta ao baseline; `params` fora dos 4 campos é ignorado; 3× hash | RENDER | F2 | local | `params` livre = v2 |
@@ -118,3 +118,202 @@ atualizado exige entrada no `CHANGELOG` de `tests/render/reference/` (`BENCHMARK
 | **T-V1-058** | Paridade — 4K | `BENCHMARK §4.3.2 F4` | golden | Enscape 4K REF-praca/S1 (fora do git, SHA-256 no `case.json`) | SSIM ≥ 0,90; ΔE P95 céu ≤ 5, difusos ≤ 6, sombra/chão ≤ 8; histograma ≥ 0,90; P1/P50/P99 ± 0,3 stop; IoU céu ≥ 0,95 | RENDER/COORD | F4 | parity | — |
 | **T-V1-059** | Paridade — atmosfera | `BENCHMARK §4.3.2 F3`; `§7 F3-A1–A4` | golden | Enscape S3/S4, 4 horas, nuvens 30/60, névoa | SSIM ≥ 0,85; ΔE céu ≤ 4 limpo / ≤ 6 nublado; perfil ≤ 8 % acima de 5°; hist ≥ 0,85; percentis ± 0,4 stop; disco ± 5 % diâmetro e ± 15 % pico; EV ± 0,3; IoU céu ≥ 0,95 | RENDER | F3 | parity | — |
 | **T-V1-060** | Paridade — PBR/sombras | `BENCHMARK §4.3.2 F2`; `§7 F2-C1–C4` | golden | Enscape S1/S2/S5 + esfera metálica | SSIM ≥ 0,90; ΔE difusos ≤ 6; sombra/chão ≤ 8; IoU sombra ≥ 0,85; highlight Δ ≤ 8 px; sem defeito estrutural na revisão | RENDER/COORD | F2 | parity | — |
+
+### 2.1 Cobertura mínima → teste
+
+| Exigência da v1 | Onde está coberta |
+|---|---|
+| Contrato de cena/snapshot | T-V1-001…005 |
+| Request/done (schema + round-trip TS×Rust) | T-V1-006, 007 |
+| Determinismo (3 hashes, seed, frameIndex, exposição) | T-V1-011…014 |
+| Atmosfera (LUTs/dimensões, sol/hora, nuvens) | T-V1-015…019 |
+| PBR (BRDF, F0, normal map, alpha) | T-V1-020…025 |
+| Sombras/CSM 4 cascatas | T-V1-026…028 |
+| Tone mapping/cor (cinza 18 %, textura sRGB, EXR) | T-V1-024, 029…032 |
+| Câmera (reverse-Z, FOV, orbit/fly) | T-V1-033…037 |
+| Terreno | T-V1-038, 039 |
+| Still 1×/2×/4× (nunca screenshot) | T-V1-040…043 |
+| Galeria (round-trip, thumbnails) | T-V1-044, 045 |
+| Performance (preview/still) | T-V1-046…049 |
+| Flags/features | T-V1-050, 051 |
+| Protocolo sem pixels | T-V1-010 |
+| Migração `Project.render` | T-V1-052…057 |
+| Paridade (informativa até o Windows) | T-V1-058…060 |
+
+---
+
+## 3. Golden set mínimo
+
+Sem assets proprietários: tudo abaixo é procedural, gerado pelo projeto ou metadado textual. Imagens de referência
+do Enscape **não** entram neste conjunto; só no portão de paridade, fora do git.
+
+| Golden | Conteúdo | O que prova | Versionado? |
+|---|---|---|---|
+| **G-01** `REF-praca-v1.json` + `shots.json` | Piso, cubo, esfera, parede, cilindro; S1–S5; sol/data/hora; FOV 60° | Geometria, BRDF, sombra longa, céu dominante, disco solar, interior; base de quase todo golden | sim |
+| **G-02** `settings.default.json` | `RenderSettings` canônico default | `settingsHash` estável, defaults, schema | sim |
+| **G-03** `still.request.json` / `still.done.json` / `case.example.json` | Job de referência 1920×1080 `capture`; done com `outputs[]`; metadado de case | Forma do fio, round-trip, `output` × `outputs[]`, determinismo | sim |
+| **G-04** `scene-snapshot.small.json` + `camera.json` + `blob.60bytes.json` | Snapshot pequeno, câmera, blob alinhado | Contrato de cena, hashes, offsets (C11) | sim |
+| **G-05** `project.render.full/partial/legacy-v30/ifc/out-of-range.json` | Render completo com desconhecidos; parcial; v30 sem bloco; subconjunto IFC; inválidos | Migração, defaults, tolerância, IFC, prova de dente do schema | sim |
+| **G-06** `gray18.png` + `srgb.ramp.png` + `checker1m.png` | Patch 18 %, rampa sRGB, xadrez 1 m | Encode/decode, textura sRGB, produto linear, mip/filtro, ΔE | sim |
+| **G-07** `exr.hdr.exr` | EXR linear próprio com pico > 1,0 | HDR, sem clamp, sem `inf`/`NaN`, chromaticities | sim |
+| **G-08** `luts.golden.bin` + `brdf.golden.json` + `exposure.casos.json` | Texels das LUTs, amostras de BRDF, casos de EV | Dimensões/mapeamento das LUTs, BRDF, auto-exposição — gerados pelo nosso código, nunca payload do Enscape | sim |
+| **G-09** `acne.plano-inclinado` + `shadow.contato` | Plano inclinado 4K; S2 com sombra de contato; cloud shadow on/off | Acne, cascatas, penumbra, sombra de nuvem | sim (1080p/4K só local) |
+| **G-10** `terrain.mesh` 2 LODs + `ground.project/plane/none` | Terreno e três modos de piso | Terreno, fallback, horizonte, LOD | sim |
+| **G-11** `gallery.6-stills` | 6 stills (1×, 2×, 4×, alpha, PNG+EXR, captura antiga) | Galeria, miniaturas, ordenação, “ausente”, round-trip | sim (metadados + thumbs) |
+| **G-12** `hello.render.features.json` | `hello`/`welcome` com as 35 flags | Flags canônicas, subset v1, alias, typo | sim |
+
+**Regra de ouro do golden:** PNG 1080p ≤ ~2 MB por caso (`BENCHMARK §6`); 4K só quando o caso exige (T-V1-041/042),
+e sem virar “hero” de release no git. Golden novo/atualizado exige `CHANGELOG` e bump de `sceneVersion` quando a
+geometria/materiais mudarem (`BENCHMARK §1.5`).
+
+---
+
+## 4. Ordem de execução no CI
+
+O CI roda do mais barato/determinístico para o mais caro. Nenhum estágio lento compensa um contrato quebrado.
+
+| Estágio | O que roda | Testes | Comando | Quando |
+|---|---|---|---|---|
+| **0 — Contratos** | Schemas, fixtures, orçamentos, flags, links | 001, 006, 007, 009, 010, 050, 051, 052…057 | `node scripts/check-render-contracts.mjs --strict` · `npx vitest run tests/render/contract` `[?]` · `cargo test -p render-protocol` `[?]` | todo PR que toca `docs/render/`, `packages/model`, `packages/plugin-api` ou `crates/render*` |
+| **1 — Rápido** | Unit/schema/hash, sem GPU | 002…005, 008, 012…014, 020, 021, 026, 033…036, 052…056 | `npx vitest run tests/render/unit` `[?]` · `cargo test -p render-core -p render-atmosphere -p render-post` `[?]` | todo PR de código de render; < 5 min |
+| **2 — Médio** | Golden interno, comparação com tolerância | 011, 015, 018, 022…025, 027, 028, 030, 032, 038…045 | `cargo test -p render-raster --features golden` `[?]` · `npx vitest run tests/render/golden` `[?]` · `npx vite-node scripts/compare-render.mts --golden …` `[?]` | merge para a branch de fase; nightly |
+| **3 — Lento (perf)** | fps, frame time, VRAM, still, atmosfera | 046…049, 040…042 | `npm run test:perf` · `npm run perf:browser -- --view render --case REF-praca-v1@1/S1-frontal --out tests/render/out/benchmark` · `cargo bench -p hestia-renderer` | label `perf`; gate de fase; nunca em todo push |
+| **4 — Lento (e2e)** | View, job, galeria, orbit/fly | 037, 043…045 | `node tests/e2e/render-still.mjs` `[?]` · `node tests/e2e/render-gallery.mjs` `[?]` · `node tests/e2e/orbit-fly.mjs` `[?]` | gate F4; nightly |
+
+**Notas de execução**
+
+- `node scripts/check-render-contracts.mjs --strict` **existe** (F0.23, entregue parcial) e é o único comando de
+  contrato pronto hoje. `CI.md` e o wiring npm dos estágios 1–4 **não existem**; por isso `[?]` e dono COORD/F0.23.
+- O estágio 0 valida os fixtures de `docs/render/fixtures/`; a cópia para `tests/render/contract/fixtures/` é F1
+  (`CHECKLIST §2.1`) e deve ser validada quando existir.
+- Perf nunca é “melhor run”: 5 warm-up, 10 runs, mediana e p95 (`BENCHMARK §5.3`). Relatório sem GPU/driver/versão
+  (`§5.5`) é inválido.
+- Falha de golden por mudança intencional exige `CHANGELOG`; falha de hash nunca é “atualizar golden”.
+
+---
+
+## 5. Portão local × paridade
+
+| Portão | Ambiente | O que roda | Testes | Fecha fase? |
+|---|---|---|---|---|
+| **Local [O]** | Linux, GPU local, sem Enscape | Estágios 0–4, exceto `parity`; golden interno, determinismo, orçamento, revisão visual | 001…057 | **Sim** (F1–F4) |
+| **Paridade [P]** | Windows com Enscape licenciado, pós-F4 | Captura Enscape do mesmo `case.json`; SSIM/ΔE/histograma/máscaras | 058…060 | **Não**; entra no relatório de paridade |
+| **Web (decisão A)** | Navegador, GPU do browser | Still ≤ 4096 px/lado e 32 MP; orçamentos medidos separadamente | 042, 046 (variante web) | Não substitui desktop |
+
+- **O que só existe no Windows:** captura do Enscape, métricas vs Enscape (SSIM, ΔE, M4/M5, M8), calibração de
+  presets contra a referência. Nada disso bloqueia F1–F4 (C07; `BENCHMARK §4.3.1/§4.3.2`).
+- **O que o Linux não faz:** rodar Enscape; comparar imagem do Enscape em gate. O Linux faz golden interno,
+  determinismo, orçamento, protocolo e e2e de navegador.
+- **Imagens do Enscape:** fora do git, com SHA-256 no `case.json`; o gate local falha se um teste `local` tentar ler
+  `tests/render/reference/images/` (`CHECKLIST §3`).
+- **Calibração:** um limite `[P]` que estoure por limitação conhecida (ex.: GI ausente) é ajustado **uma vez**, com
+  `CHANGELOG`; nunca por exceção em cima de um run (`BENCHMARK §4.3.2`).
+
+---
+
+## 6. Lacunas
+
+Testes que ainda **não** têm fixture, tolerância numérica ou ferramenta. `[?]` na tabela principal aponta para cá.
+Nenhuma lacuna é “aprovada por omissão”: ou fecha no gate, ou o critério não entra na v1.
+
+| ID | Teste(s) | O que falta | Dono | Fase | Como fecha |
+|---|---|---|---|---|---|
+| **L-01** | T-V1-016 | Tolerância local do disco solar (a spec só dá o valor 0,52°, não a faixa) | RENDER | F3 | calibrar no golden interno e registrar o número |
+| **L-02** | T-V1-018 | SSIM/ΔE local para nuvens 0/30/60 % | RENDER | F3 | golden + limite documentado |
+| **L-03** | T-V1-020 | Tolerância do golden de BRDF | RENDER | F2 | congelar golden e definir épsilon |
+| **L-04** | T-V1-027, 028 | Métrica de “sem acne” e de penumbra (hoje só “sem defeito visível”) | RENDER | F2/F3 | máscara + SSIM/ΔE por região |
+| **L-05** | T-V1-036 | Tolerância de reconstrução de profundidade | RENDER | F1 | definir épsilon por faixa near/far |
+| **L-06** | T-V1-039 | Métrica de crack de LOD | RENDER | F2 | teste de silhueta/heat map com limite |
+| **L-07** | T-V1-042 | Orçamento do still 4× (BENCHMARK só fixa 4K) | RENDER | F4 | medir e propor limite no gate |
+| **L-08** | T-V1-044 | Formato/tamanho máximo da miniatura (FLUXO diz ~320 px, não dá bytes) | UI | F4 | fixar WebP/JPEG e teto |
+| **L-09** | T-V1-046…049 | GPU/driver de referência e baseline por máquina (R09 aberto) | RENDER/COORD | F1 | registrar baseline em `benchmark/baselines/` |
+| **L-10** | T-V1-042, 046 | Orçamentos web separados (R04 aberto) | RENDER | F1/F4 | medir no browser e criar bloco web |
+| **L-11** | Todos os estágios 1–4 | `CI.md`, scripts npm e paths de teste ainda não existem (F0.23) | COORD | F0.23 | fechar com o script da F0.23 |
+| **L-12** | 001…005, 015, 020…023, 033…036, 044, 050, 052…057 | Fixtures ainda não criadas (snapshot/delta/hash/blob/LUT/BRDF/normal/alpha/câmera/galeria/flags/`project.render`) | ARQ/RENDER/UI | F1 | criar em `tests/render/fixtures/` e versionar |
+| **L-13** | T-V1-007, 057 | Canonicalização JSON (ordem de chaves/números) TS×Rust | ARQ | F1 | fixture com hash fixo nos dois lados |
+| **L-14** | C20 (estados `idle`/`empty`) | Teste de estado da view para “vazio” × `idle` não está nesta matriz | UI | F1 | adicionar em E1/E2 ou aceitar como fora do escopo de render |
+
+---
+
+## 7. Relação com `TRACEABILITY` e `CHECKLIST`
+
+1. **Fonte do ID.** Cada linha desta matriz nasce de um critério de spec/CHECKLIST/TRACEABILITY. O ID `T-V1-xxx` é
+   estável: renomear teste é mudar a linha, não reciclar o número.
+2. **Onde o ID aparece.** Na revisão do gate, `TRACEABILITY.md` ganha uma coluna `Teste` nas linhas Cxx e o
+   `CHECKLIST-IMPLEMENTACAO.md` ganha `Teste:` no item correspondente. Esta task **não** edita esses arquivos; a
+   coluna é aplicada pelo dono/coordenador (F0.31/F0.22).
+3. **Regra de órfão.** Teste sem Cxx/feature é órfão e não entra na v1; critério sem teste é lacuna (§6) e não fecha
+   gate. O check de contrato pode listar IDs órfãos, mas não substitui a revisão.
+4. **Rastreabilidade de fase.** O mesmo ID pode rodar em mais de uma fase (ex.: determinismo), mas o gate é o da
+   coluna `Fase`; rodar antes é smoke, não aprovação.
+
+### 7.1 Mapa Cxx → teste
+
+| Código | Teste(s) | Observação |
+|---|---|---|
+| C01 | 015, 019 | Hierarquia da atmosfera V2 |
+| C02 | — | Documental (codec resolvido) |
+| C03 | 006, 008 | `output` × `outputs[]` |
+| C04 | 006, 007 | Request de benchmark válido |
+| C05 | 006, 026, 050 | Cinco valores de qualidade |
+| C06 | 026, 029, 030 | CSM/PCSS, AA, ordem de pós |
+| C07 | 058, 059, 060 | Local × paridade |
+| C08 | 040, 041, 042 | `r_captureOriginalRes = 0` |
+| C09 | 024, 029, 032 | Cor/GBuffer |
+| C10 | 011, 012, 013 | Determinismo/exposição |
+| C11 | 005 | Blob alinhado |
+| C12 | 008 | `events.subscribe`/handshake |
+| C13 | 048 | Orçamento de atmosfera |
+| C14 | 030 | Bloom antes de sharpen; tonemap depois |
+| C15 | — | Panorama/vídeo = F5 |
+| C16 | 009 | `layers` recusado na v1 |
+| C17 | 038, 039 | Terreno v1; vegetação/água v2 |
+| C18 | 006, 007 | `REF-praca-v1.json`, nunca `.hip` |
+| C19 | 019 | 8 horizon plates + `off` |
+| C20 | — (L-14) | `idle` × `emptyReason` |
+| C21 | 006 | `samples` sem “1 amostra” |
+| C22 | 006, 007, 055, 057 | Settings canônico e projeção |
+| C23 | 026, 050 | F0.16 reconciliada |
+| C24 | — (L-11) | Plano/CI |
+| C25 | 032, 058 | Fórmula M2/ΔE2000 |
+| C26 | — | Editorial |
+
+### 7.2 Top 10 e riscos
+
+- Top 10: 2 → 007; 4 → 058…060; 6 → 006; 8 → 011…013; 10 → 050/051.
+- R01 (schema muda) → 007; R04 (web) → L-10; R05 (still não determinístico) → 011…013; R09 (iGPU 4K) → L-09;
+  R12 (docs em paralelo) → esta matriz é o snapshot congelado do gate.
+
+---
+
+## 8. Fora da v1 (informativo)
+
+Não entram no gate F1–F4; a coluna “Fora da v1” da tabela só registra a fase futura. Nenhuma flag correspondente é
+anunciada na v1 (`FEATURES §5.2`).
+
+| Item | Fase | Por que não é v1 |
+|---|---|---|
+| Panorama 4096, estéreo, costura | F5 | Contrato próprio; sem gate/caso na v1 |
+| Vídeo, motion blur, progresso por frame | F5 | Encoder/FFmpeg; fora do still |
+| `layers`/`objectIdMap`, EXR de camadas | v2 | C16: contrato aceito, implementação v2 |
+| Água, vegetação/grama, `terrain.layers` | v2/F6 | C17: v1 = terreno apenas |
+| Câmera ortográfica, two-point, estéreo | v2/F5 | Exige LOD/culling e captura próprios |
+| FXAA, TAA com histórico, upscalers (FSR/DLSS/XeSS) | v2/F6 | Captura v1 é sem AA; FXAA é v2 |
+| RT/ReSTIR/path tracing, denoise NRD | v2/F6 | GI v1 é IBL+GTAO; orçamento e BVH |
+| Emissivo, IOR, transmissão, specular, height, alphaCutoff, clearcoat/subsurface | v2 | Exigem campo + migração + passe |
+| Luzes de área/IES/hemisférica, LTC | v2 | Sem caso de benchmark na v1 |
+| LUT/CC 3D, lens star, art mode | v2 | Pós v1 mínimo |
+
+---
+
+## 9. Critérios de pronto desta task (F0.33)
+
+- [x] 60 testes com ID, spec, fixture, critério/tolerância, dono, fase e gate.
+- [x] Cobertura mínima da v1 mapeada (§2.1).
+- [x] Golden set mínimo sem asset proprietário (§3).
+- [x] Ordem de CI rápido → médio → lento com comandos (§4).
+- [x] Portão local × paridade separado (§5).
+- [x] Lacunas com dono e fase, sem tolerância inventada (§6).
+- [x] Regra de rastreabilidade `TRACEABILITY`/`CHECKLIST` (§7).
+- [x] Nenhum arquivo existente alterado; nenhum commit.
+

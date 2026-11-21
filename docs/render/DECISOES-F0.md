@@ -68,8 +68,8 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | `D-PRESET-MAPA` | G1, G4 | Rótulo de `RenderQuality` e mapa dos presets | **Adotar os 5 nomes canônicos** (`draft/medium/high/ultra/capture`) e a tabela F0.16 §7 reconciliada; o rótulo do Enscape não dirige o Hestia | FECHADA | RENDER | SCHEMAS §3 + SPEC-QUALIDADE §7 |
 
 > **Movidas na F0.35.** `D-TEXTURA-WEB` deixou esta tabela (era `ADIADA (F1)`) e virou decisão fechada em §7.2;
-> `D-WEB-BUDGETS` e `D-SHM-IPC` saíram de §3 pelo mesmo motivo. As linhas antigas ficam registradas aqui como
-> histórico do gate, sem duplicar a decisão.
+> `D-WEB-BUDGETS` e `D-SHM-IPC` saíram de §3 pelo mesmo motivo. O status anterior de cada uma está registrado em
+> §7.2, sem duplicar a decisão.
 
 ### 1.1 Escopo de terreno/vegetação/água (C17)
 
@@ -137,11 +137,14 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | `D-VISIBILIDADE` | C7 | Categorias de visibilidade | v2 | ARQ |
 | `D-DOUBLE-SIDED-UI` | C9 | `doubleSided`/`normalScale` na UI | v2 | UI |
 | `D-CENA-GRANDE` | C10 (contrato) | Cena > 512 MiB | v2 | ARQ |
-| `D-SHM-IPC` | A1, A2 | Shm/IPC e protocolo binário | F1 (protótipo) | ARQ |
 | `D-FFMPEG` | A11 | FFmpeg: licença, build, codecs | F5 | RENDER |
-| `D-WEB-BUDGETS` | A5/R04 | Orçamentos web | F1 | RENDER |
 | `D-ASSETS-STREAMING` | F0.24 | Assets, texturas e streaming | F0 (spec) / F4 (orçamento) | RENDER |
 | `D-ILUMINACAO-ARTIFICIAL` | F0.21 | Iluminação artificial, area lights, IES e emissivos | v2 (v1.5 opcional) | RENDER |
+
+> **Movidas na F0.35 (de adiadas a pendentes de ratificação).** `D-SHM-IPC` (era “F1 (protótipo)”) e
+> `D-WEB-BUDGETS` (era “F1”) estão agora em §7.2 com opção recomendada, critério testável e texto de ratificação.
+> `D-TEXTURA-WEB` saiu de §1 pelo mesmo motivo. As três continuam **abertas** até a ratificação do dono, mas já não
+> são “sem critério”.
 
 ### 3.1 Critério das decisões abertas da F0.24 e F0.21
 
@@ -177,7 +180,11 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | `D-ESCOPO-TERRENO` | grama/água na v1? | A: só terreno (recomendado) · B: v1 com grama/água | **A** | Sim, se o dono não ratificar A ou B |
 | `D-APROVACAO-SPECS` | As specs estão aprovadas? | aprovar · aprovar com ressalvas · rejeitar | aprovar após F0.28 (propagação) e F0.23 (CI) | Sim |
 
-> Nenhuma outra decisão de gate está aberta sem dono. As decisões de §2 são normativas por esta task; as de §3 têm
+> **Pendências incorporadas pela F0.35.** As 12 decisões de §7.2 tramitam no **mesmo gate** e não são repetidas
+> aqui: 9 bloqueiam a fase indicada e 3 não bloqueiam (`D-R-IFC`, `D-R-SEED`, `D-R-PRESETS`). Somadas às duas desta
+> tabela, o gate tem **14 pendências de ratificação**, todas com dono e critério.
+
+> Nenhuma decisão de gate está aberta **sem dono**. As decisões de §2 são normativas por esta task; as de §3 têm
 > fase e dono, mas não bloqueiam F1.
 
 ---

@@ -92,11 +92,11 @@ payload corrompido, truncado ou reordenado. Qualquer divergência abaixo é de *
 | # | Constante | Valor no shader | `arquivo:linha` | Documento + seção | Status |
 |---:|---|---|---|---|---|
 | P1 | Atenuação do céu no downsample do bloom | `0.15` | `BlurDownsample.glsl:952` | `SPEC-POST-AA-LENTE` §2.1, §2.2 | OK |
-| P2 | `NUM_DOF_SAMPLES` | `49` | `DofCommon.glsl:17` | `SPEC-POST-AA-LENTE` §3 (`Resumo` item 2) | OK |
-| P3 | Dither de 8 bits | `floor(c*256 + n) * (1/255)` | `ToneMapping.glsl:1164` | `SPEC-POST-AA-LENTE` §4 (tabela do tonemap) | OK |
+| P2 | `NUM_DOF_SAMPLES` | `49` | `DofCommon.glsl:17` | `SPEC-POST-AA-LENTE` §3.5 | OK |
+| P3 | Dither de 8 bits | `floor(c*256 + n) * (1/255)` | `ToneMapping.glsl:1164` | `SPEC-POST-AA-LENTE` §6.1 (tabela do tonemap) | OK |
 | P4 | Escala interna do ACES (Hill) | `2.0` | `ToneMapping.glsl:1187` | `SPEC-COLOR-MANAGEMENT` §3.3 | OK |
 | P5 | `M_in` sRGB→ACEScg (Hill) | `0.59719 … 0.83777` | `ToneMapping.glsl:1171-1174` | `SPEC-COLOR-MANAGEMENT` §3.3 | OK |
-| P6 | `BB_SIGMA` do TAA | `1.0` | `TemporalAA.glsl:1481` | `SPEC-POST-AA-LENTE` §5 (passo 6) | OK |
+| P6 | `BB_SIGMA` do TAA | `1.0` | `TemporalAA.glsl:1481` | `SPEC-POST-AA-LENTE` §5.2 (passo 6) | OK |
 
 ### 2.5 Água (5)
 
@@ -198,7 +198,7 @@ divergências de *quantidade*, e ambas por subcontagem.
 
 ### D2 — `QUALITY_MODE`: 50 arquivos / 87 diretivas contra 54 / 96
 
-- **Onde:** `SPEC-QUALIDADE-PRESETS` §1.4 (linha 94) e §1.1 (linha 33); ecoado em `SPEC-CPU-MAPPINGS` §3.4.
+- **Onde:** `SPEC-QUALIDADE-PRESETS` §1.4 (linha 94) e Resumo executivo item 3 (linha 33); ecoado em `SPEC-CPU-MAPPINGS` §3.4.
 - **Fato:** `grep -rlE '#if.*QUALITY_MODE'` → **54** arquivos; `grep -rhE` → **96** linhas. O comando que a spec diz
   ter usado (`grep '#if.*QUALITY_MODE'`) **não** devolve 87 — devolve 96. Note que 76 das 96 diretivas são da forma
   `#if defined(QUALITY_MODE) && QUALITY_MODE > QUALITY_DEFAULT` e apenas 19 são `#if QUALITY_MODE` literal.
@@ -250,10 +250,10 @@ divergências de *quantidade*, e ambas por subcontagem.
 - **Onde:** `SPEC-GI-RT-SOMBRAS` §Convenção (linhas 12-14) declara usar a **linha lógica** do `#line`;
   `SPEC-QUALIDADE-PRESETS`, `SPEC-CAMERA-LENTE`, `SPEC-MATERIAIS-PBR` e `SPEC-COLOR-MANAGEMENT` usam a **linha
   física** do dump (e não declaram isso).
-- **Fato:** em `SunShadow.glsl`, `:7` (lógica) = `LIGHT_RADIUS_FIXED` em `:1792` físico; `:51` (lógica) = `:1826`
-  físico; `:101` (lógica) = `:1878` físico. Já `:885`/`:897` (taps) e `:884-897` são **físicas**. Os dois sistemas
-  aparecem em documentos diferentes para o mesmo arquivo, e ambos os números "existem" no arquivo — só descrevem
-  linhas diferentes.
+- **Fato:** em `SunShadow.glsl`, `:7` (lógica) = `LIGHT_RADIUS_FIXED` em `:1792` físico; `:51` (lógica) =
+  `GATHER4_BLOCKER_SEARCH` em `:1826` físico; `:99-101` (lógica) = `SAMPLE_ARRAY`/`MAX_SAMPLES` em `:1877-1878` físico.
+  Já `:885`/`:897` (taps) e `:884-897` são **físicas**. Os dois sistemas aparecem em documentos diferentes para o mesmo
+  arquivo, e ambos os números "existem" no arquivo — só descrevem linhas diferentes.
 - **Impacto:** **médio-alto para reprodutibilidade**. Um auditor que faça `sed -n '7p' SunShadow.glsl` vê uma entrada
   da Poisson disk e pode concluir que a spec está errada, quando o valor existe em `:1792`. É exatamente o tipo de
   falso negativo que esta task devia eliminar.
