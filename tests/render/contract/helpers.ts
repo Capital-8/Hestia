@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderSettingsHash, type RenderSettings as ModelRenderSettings } from '@hestia/model';
 
 export const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 /** Fonte normativa das fixtures copiadas (`docs/render/fixtures`), relativa à raiz do repo. */
@@ -82,10 +83,19 @@ export function settingsSetFrame(settings: Record<string, unknown> = defaultSett
 }
 
 /** `render.still.request` base (docs) sem `$schema`, opcionalmente alterado por um caso. */
-export function stillRequestFrame(mutate?: (value: Record<string, unknown>) => void): string {
+export function stillRequestFrame(mutate?: (value: Record<string, unknown>) => void, options: { refreshHash?: boolean } = {}): string {
   const raw = fixtureJson<Record<string, unknown>>(FIXTURES.stillRequest);
   delete raw.$schema;
   mutate?.(raw);
+  // O hash do fixture acompanha o settings mutado; casos que provam hash errado passam
+  // `refreshHash:false` e escrevem o valor depois.
+  if (options.refreshHash !== false && typeof raw.settings === 'object' && raw.settings !== null) {
+    try {
+      raw.settingsHash = renderSettingsHash(raw.settings as unknown as ModelRenderSettings);
+    } catch {
+      // Settings inválido é recusado pelo validador; não mascarar com erro de hash.
+    }
+  }
   return JSON.stringify(raw);
 }
 

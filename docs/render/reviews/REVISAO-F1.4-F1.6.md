@@ -21,6 +21,8 @@
   arquivo.
 - **Regra de julgamento:** prevalece o documento dono do assunto (`PLANO-F1 §0`), nunca “o código que já existe”.
   Onde card e `PROTOCOLO` divergem, o `PROTOCOLO` vence.
+- **Re-revisão 2026-11-21:** ver **§9**. O veredito final (F1.4 **com ressalvas**, F1.6 **aprovado**) substitui o
+  veredito da 1ª revisão do §8.
 
 ## 1. Evidência
 
@@ -369,7 +371,7 @@ erro. Baixo, vale `?`/erro de sessão.
 - **Windows/macOS:** `parent_alive` assume vivo; ACL do token não testada (risco já declarado no card).
 - **Fechamento verde:** os gates ficaram verdes em 12:15–12:16 (216 testes), mas `session.rs`/`sidecar.rs` mudaram às 12:16; se mudarem de novo, reexecutar `fmt`/`clippy`/`test` antes de assinar.
 
-## 8. Veredito
+## 8. Veredito da 1ª revisão (12:16 — superado pelo §9)
 
 | Card | Bloqueante | Alto | Médio | Baixo | Veredito |
 |---|---:|---:|---:|---:|---|
