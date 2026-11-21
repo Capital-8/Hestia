@@ -13,7 +13,7 @@
   e o `pub mod delta` de `lib.rs` apareceram às 11:28/11:29, **depois** do início da leitura; o parecer cobre os
   arquivos de F1.3 (mtimes 11:07–11:22) e apenas registra que `apply_delta_atomic` existe. O build testado incluiu
   `delta.rs` (39 testes na primeira passagem; 43 na re-execução final) e o `cargo fmt --check` do workspace só ficou
-  vermelho por causa dos arquivos de F1.4.
+  vermelho por causa dos arquivos de F1.4 **na 1ª passagem** (na re-revisão de §5 está verde).
 - **Veredito da 1ª revisão:** **REPROVADO** (1 bloqueante, 2 altos, 7 médios).
 - **Re-revisão 2026-11-21:** correções verificadas no código; **veredito final: COM RESSALVAS** — ver §5. Não há
   troca de convenção de eixos (a premissa “mundo Y-up” não procede; `CONTRATO-CENA §2.2` fixa **Z-up**).
@@ -223,7 +223,7 @@ inline; com `binary` presente, `§3.3` (“inteiros > 0”) não é aplicado. Co
   magnitude do jitter nem a câmera default, que é onde estão B1/A1/A2.
 - **Recomendação:** corrigir **B1** antes do merge; A1/A2 e M1–M7 no mesmo ciclo; M5 e L3 precisam de decisão de
   contrato (dono de `CONTRATO-CENA §5.1/§5.3`) antes de F1.5.
-- **Veredito final:** **REPROVADO**.
+- **Veredito da 1ª passagem:** **REPROVADO** (superado pela re-revisão do §5).
 
 ## 5. Re-revisão 2026-11-21 (correções da F1.3)
 
@@ -244,7 +244,7 @@ conta quando o próprio gate os cobre.
 
 ### 5.1 Convenção de eixos — **não há troca, e a premissa “mundo Y-up” não procede**
 
-O alerta de revisão supõe que o contrato fala mundo Y-up. **O contrato diz o contrário**, e o código nova está
+O alerta de revisão supõe que o contrato fala mundo Y-up. **O contrato diz o contrário**, e o código novo está
 coerente com ele:
 
 - `docs/render/CONTRATO-CENA.md:34` e `:97`: “**+X leste, +Y norte, +Z cima**”; `:102`: “**Sem ‘Y para cima’ em

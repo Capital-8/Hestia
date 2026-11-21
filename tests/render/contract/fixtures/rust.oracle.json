@@ -1,0 +1,598 @@
+{
+  "settingsCanonical": "{\"atmosphere\":{\"clouds\":{\"baseHeight\":1200,\"cirrus\":0.3,\"contrails\":0,\"density\":0.4,\"offsetX\":0,\"offsetZ\":0,\"thickness\":800,\"variety\":0.5},\"date\":\"2026-03-21\",\"exposure\":{\"adaptationSpeed\":2,\"auto\":true,\"ev\":0,\"target\":0.18},\"fog\":{\"density\":0,\"height\":50,\"steps\":0},\"grade\":{\"autoContrast\":false,\"bloom\":0.1,\"chromaticAberration\":0,\"colorTemperature\":6500,\"colorTemperatureStrength\":0,\"lensFlare\":0.1,\"saturation\":1,\"vignette\":0},\"latitude\":-23.55,\"longitude\":-46.63,\"sky\":{\"horizonPlate\":\"off\",\"horizonRotation\":0,\"mode\":\"cubemap\",\"skybox\":{\"brightness\":1,\"file\":null,\"rotation\":0,\"sunFromBrightest\":true},\"updateInterval\":0.1},\"sun\":{\"intensity\":1,\"moonIntensity\":1,\"moonSize\":1,\"starBrightness\":1},\"timeOfDay\":14,\"timeZone\":-3,\"trueNorthOffset\":0,\"wind\":{\"direction\":0,\"strength\":0.3}},\"ground\":{\"color\":\"#9d9c96\",\"mode\":\"project\",\"roughness\":0.95},\"quality\":{\"atmosphere\":\"high\",\"capture\":\"capture\",\"denoise\":false,\"maxFps\":60,\"preview\":\"balanced\",\"shadows\":\"high\",\"temporalAA\":true,\"textures\":\"auto\"},\"shadows\":{\"cloudShadow\":true,\"enabled\":true,\"quality\":\"high\",\"sharpness\":0.5},\"version\":1}",
+  "settingsHash": "blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7",
+  "settingsHashInteger": "blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7",
+  "settingsHashVersionFloat": "blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7",
+  "fixtures": {
+    "hello.render.features.json": {
+      "decoded": "hello",
+      "reencoded": {
+        "auth": {
+          "nonce": "0123456789abcdef0123456789abcdef"
+        },
+        "manifest": {
+          "id": "hestia.render",
+          "version": "0.1.0"
+        },
+        "protocol": {
+          "max": "1.2",
+          "min": "1.1"
+        },
+        "render": {
+          "contract": "render-scene/1.2",
+          "features": [
+            "mesh.inline",
+            "mesh.blob",
+            "mesh.normals",
+            "mesh.uvs",
+            "material.metalness",
+            "material.alpha",
+            "terrain.plane",
+            "layers",
+            "panorama",
+            "video"
+          ],
+          "gpu": {
+            "adapter": "GPU",
+            "backend": "vulkan",
+            "vendor": "Vendor"
+          },
+          "limits": {
+            "maxDeltaBytes": 33554432,
+            "maxEntities": 200000,
+            "maxSnapshotBytes": 536870912,
+            "maxTextureDim": 8192,
+            "maxTriangles": 50000000,
+            "maxVerticesPerMesh": 16000000
+          },
+          "preview": "shm",
+          "protocol": "1.2",
+          "shm": {
+            "preview": {
+              "header": "HSPV",
+              "maxHeight": 1080,
+              "maxWidth": 1920,
+              "slots": 3,
+              "strideAlign": 256,
+              "unlinkAfterFirstFrame": true,
+              "version": 1
+            }
+          },
+          "texture": {
+            "cache": "id+hash",
+            "compressed": false,
+            "decode": "worker",
+            "downscale": "reject",
+            "formats": [
+              "rgba8unorm",
+              "rgba8unorm-srgb"
+            ],
+            "maxDimension": 8192,
+            "mips": "generated"
+          }
+        },
+        "seq": 1,
+        "t": "hello"
+      }
+    },
+    "hello.render.minimal.json": {
+      "decoded": "hello",
+      "reencoded": {
+        "manifest": {
+          "id": "hestia.render",
+          "version": "0.1.0"
+        },
+        "protocol": {
+          "max": "1.2",
+          "min": "1.1"
+        },
+        "render": {
+          "contract": "render-scene/1.2",
+          "features": [
+            "mesh.inline"
+          ],
+          "limits": {
+            "maxDeltaBytes": 1048576,
+            "maxEntities": 1000,
+            "maxSnapshotBytes": 1048576,
+            "maxTextureDim": 2048,
+            "maxTriangles": 100000,
+            "maxVerticesPerMesh": 100000
+          },
+          "preview": "none",
+          "protocol": "1.2"
+        },
+        "seq": 1,
+        "t": "hello"
+      }
+    },
+    "hello.render.web.json": {
+      "decoded": "hello",
+      "reencoded": {
+        "manifest": {
+          "id": "hestia.render",
+          "version": "0.1.0"
+        },
+        "protocol": {
+          "max": "1.2",
+          "min": "1.1"
+        },
+        "render": {
+          "contract": "render-scene/1.2",
+          "features": [
+            "mesh.inline",
+            "mesh.blob",
+            "material.metalness",
+            "terrain.plane",
+            "layers"
+          ],
+          "gpu": {
+            "adapter": "GPU",
+            "backend": "webgpu",
+            "vendor": "Vendor"
+          },
+          "limits": {
+            "maxDeltaBytes": 16777216,
+            "maxEntities": 50000,
+            "maxSnapshotBytes": 201326592,
+            "maxTextureDim": 4096,
+            "maxTriangles": 10000000,
+            "maxVerticesPerMesh": 4000000
+          },
+          "preview": "none",
+          "protocol": "1.2",
+          "texture": {
+            "cache": "id+hash",
+            "compressed": false,
+            "decode": "worker",
+            "downscale": "announced",
+            "formats": [
+              "rgba8unorm",
+              "rgba8unorm-srgb"
+            ],
+            "maxDimension": 4096,
+            "mips": "generated"
+          },
+          "web": {
+            "budget": "web-v1",
+            "canvas": {
+              "dpr": 1.0,
+              "height": 1080,
+              "width": 1920
+            },
+            "fallback": [
+              "scale",
+              "preset:draft",
+              "maxFps:30",
+              "error"
+            ],
+            "fps": {
+              "gate": 30,
+              "target": 60
+            },
+            "frameP95Ms": 33.3,
+            "maxStillDim": 4096,
+            "maxStillMp": 32,
+            "memory": {
+              "tabIdleMiB": 300,
+              "tabPeakMiB": 600,
+              "workingSetGateMiB": 384,
+              "workingSetTargetMiB": 256
+            },
+            "scale": {
+              "gate": 0.67,
+              "max": 1.0,
+              "min": 0.5
+            }
+          }
+        },
+        "seq": 1,
+        "t": "hello"
+      }
+    },
+    "settings.set.json": {
+      "decoded": "render.settings.set",
+      "reencoded": {
+        "seq": 11,
+        "settings": {
+          "atmosphere": {
+            "clouds": {
+              "baseHeight": 1200.0,
+              "cirrus": 0.3,
+              "contrails": 0,
+              "density": 0.4,
+              "offsetX": 0.0,
+              "offsetZ": 0.0,
+              "thickness": 800.0,
+              "variety": 0.5
+            },
+            "date": "2026-03-21",
+            "exposure": {
+              "adaptationSpeed": 2.0,
+              "auto": true,
+              "ev": 0.0,
+              "target": 0.18
+            },
+            "fog": {
+              "density": 0.0,
+              "height": 50.0,
+              "steps": 0
+            },
+            "grade": {
+              "autoContrast": false,
+              "bloom": 0.1,
+              "chromaticAberration": 0.0,
+              "colorTemperature": 6500.0,
+              "colorTemperatureStrength": 0.0,
+              "lensFlare": 0.1,
+              "saturation": 1.0,
+              "vignette": 0.0
+            },
+            "latitude": -23.55,
+            "longitude": -46.63,
+            "sky": {
+              "horizonPlate": "off",
+              "horizonRotation": 0.0,
+              "mode": "cubemap",
+              "skybox": {
+                "brightness": 1.0,
+                "file": null,
+                "rotation": 0.0,
+                "sunFromBrightest": true
+              },
+              "updateInterval": 0.1
+            },
+            "sun": {
+              "intensity": 1.0,
+              "moonIntensity": 1.0,
+              "moonSize": 1.0,
+              "starBrightness": 1.0
+            },
+            "timeOfDay": 14.0,
+            "timeZone": -3,
+            "trueNorthOffset": 0.0,
+            "wind": {
+              "direction": 0.0,
+              "strength": 0.3
+            }
+          },
+          "ground": {
+            "color": "#9d9c96",
+            "mode": "project",
+            "roughness": 0.95
+          },
+          "quality": {
+            "atmosphere": "high",
+            "capture": "capture",
+            "denoise": false,
+            "maxFps": 60,
+            "preview": "balanced",
+            "shadows": "high",
+            "temporalAA": true,
+            "textures": "auto"
+          },
+          "shadows": {
+            "cloudShadow": true,
+            "enabled": true,
+            "quality": "high",
+            "sharpness": 0.5
+          },
+          "version": 1
+        },
+        "settingsRev": 7,
+        "t": "render.settings.set"
+      }
+    },
+    "still.done.json": {
+      "decoded": "render.job.done",
+      "reencoded": {
+        "exposureEv": 0.0,
+        "frameIndex": 0,
+        "id": "job_01J9Z4K3",
+        "jobId": "job_01J9Z4K3",
+        "kind": "still",
+        "outputs": [
+          {
+            "bytes": 4821937,
+            "colorSpace": "srgb",
+            "format": "png",
+            "hash": "blake3:1111111111111111111111111111111111111111111111111111111111111111",
+            "height": 2160,
+            "icc": "sRGB2014",
+            "kind": "color",
+            "path": "/home/u/proj/Renderizacoes/casa_20261120-143000_3840x2160.png",
+            "width": 3840
+          },
+          {
+            "bytes": 21883942,
+            "colorSpace": "linear",
+            "format": "exr",
+            "hash": "blake3:2222222222222222222222222222222222222222222222222222222222222222",
+            "height": 2160,
+            "kind": "exr",
+            "path": "/home/u/proj/Renderizacoes/casa_20261120-143000_3840x2160.exr",
+            "width": 3840
+          }
+        ],
+        "re": "job_01J9Z4K3",
+        "sceneRevision": 42,
+        "seed": 42,
+        "seq": 14,
+        "settingsHash": "blake3:0000000000000000000000000000000000000000000000000000000000000000",
+        "stats": {
+          "backend": "vulkan",
+          "drawCalls": 812,
+          "gpuMs": 15120.0,
+          "ms": 17342.0,
+          "peakVramMb": 980.0,
+          "preset": "capture",
+          "samples": 64,
+          "triangles": 1000000,
+          "wallMs": 17342.0
+        },
+        "t": "render.job.done"
+      }
+    },
+    "still.request.json": {
+      "decoded": "render.still.request",
+      "reencoded": {
+        "camera": {
+          "far": 1000.0,
+          "fovY": 1.0471976,
+          "near": 0.1,
+          "orthoHeight": 0.0,
+          "position": {
+            "x": 12.0,
+            "y": -8.0,
+            "z": 1.6
+          },
+          "projection": "perspective",
+          "target": {
+            "x": 0.0,
+            "y": 5.0,
+            "z": 1.6
+          },
+          "up": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0
+          }
+        },
+        "cameraRev": 11,
+        "deadlineMs": 300000,
+        "deterministic": true,
+        "id": "job_01J9Z4K3",
+        "jobId": "job_01J9Z4K3",
+        "output": {
+          "alpha": true,
+          "basename": "casa_20261120-143000_3840x2160",
+          "dir": "/home/u/proj/Renderizacoes",
+          "formats": [
+            "png",
+            "exr"
+          ],
+          "height": 2160,
+          "layerFormat": "exr",
+          "layers": [],
+          "objectIdMap": false,
+          "samples": 64,
+          "width": 3840
+        },
+        "sceneRevision": 42,
+        "seed": 42,
+        "seq": 12,
+        "settings": {
+          "atmosphere": {
+            "clouds": {
+              "baseHeight": 1200.0,
+              "cirrus": 0.0,
+              "contrails": 0,
+              "density": 0.0,
+              "offsetX": 0.0,
+              "offsetZ": 0.0,
+              "thickness": 800.0,
+              "variety": 0.5
+            },
+            "date": "2026-03-21",
+            "exposure": {
+              "adaptationSpeed": 2.0,
+              "auto": false,
+              "ev": 0.0,
+              "target": 0.18
+            },
+            "fog": {
+              "density": 0.0,
+              "height": 50.0,
+              "steps": 0
+            },
+            "grade": {
+              "autoContrast": false,
+              "bloom": 0.1,
+              "chromaticAberration": 0.0,
+              "colorTemperature": 6500.0,
+              "colorTemperatureStrength": 0.0,
+              "lensFlare": 0.1,
+              "saturation": 1.0,
+              "vignette": 0.0
+            },
+            "latitude": -23.55,
+            "longitude": -46.63,
+            "sky": {
+              "horizonPlate": "off",
+              "horizonRotation": 0.0,
+              "mode": "cubemap",
+              "skybox": {
+                "brightness": 1.0,
+                "file": null,
+                "rotation": 0.0,
+                "sunFromBrightest": true
+              },
+              "updateInterval": 0.1
+            },
+            "sun": {
+              "intensity": 1.0,
+              "moonIntensity": 1.0,
+              "moonSize": 1.0,
+              "starBrightness": 1.0
+            },
+            "timeOfDay": 15.0,
+            "timeZone": -3,
+            "trueNorthOffset": 0.0,
+            "wind": {
+              "direction": 0.0,
+              "strength": 0.0
+            }
+          },
+          "ground": {
+            "color": "#9d9c96",
+            "mode": "project",
+            "roughness": 0.95
+          },
+          "quality": {
+            "atmosphere": "high",
+            "capture": "capture",
+            "denoise": false,
+            "maxFps": 60,
+            "preview": "balanced",
+            "shadows": "high",
+            "temporalAA": true,
+            "textures": "auto"
+          },
+          "shadows": {
+            "cloudShadow": true,
+            "enabled": true,
+            "quality": "high",
+            "sharpness": 0.5
+          },
+          "version": 1
+        },
+        "settingsHash": "blake3:0000000000000000000000000000000000000000000000000000000000000000",
+        "settingsRev": 7,
+        "t": "render.still.request"
+      }
+    }
+  },
+  "errorCases": {
+    "doneWithOutput": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "invalidJson": {
+      "code": "bad_frame",
+      "fatal": true,
+      "ok": false
+    },
+    "settingsDenoise": {
+      "code": "unsupported_feature",
+      "fatal": false,
+      "ok": false
+    },
+    "settingsInvalidQuality": {
+      "code": "invalid_settings",
+      "fatal": false,
+      "ok": false
+    },
+    "settingsMaxFps45": {
+      "code": "invalid_settings",
+      "fatal": false,
+      "ok": false
+    },
+    "settingsMissing": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "settingsNaN": {
+      "code": "bad_frame",
+      "fatal": true,
+      "ok": false
+    },
+    "settingsTimeOfDay25": {
+      "code": "invalid_settings",
+      "fatal": false,
+      "ok": false
+    },
+    "settingsValid": {
+      "kind": "render.settings.set",
+      "ok": true
+    },
+    "stillDataUri": {
+      "code": "image_payload_forbidden",
+      "fatal": false,
+      "ok": false
+    },
+    "stillJpeg": {
+      "code": "unsupported",
+      "fatal": false,
+      "ok": false
+    },
+    "stillLayers": {
+      "code": "unsupported_feature",
+      "fatal": false,
+      "ok": false
+    },
+    "stillObjectIdMap": {
+      "code": "unsupported_feature",
+      "fatal": false,
+      "ok": false
+    },
+    "stillPixels": {
+      "code": "image_payload_forbidden",
+      "fatal": false,
+      "ok": false
+    },
+    "stillWithOutputs": {
+      "code": "bad_request",
+      "fatal": false,
+      "ok": false
+    },
+    "unknownType": {
+      "code": "unknown_type",
+      "fatal": false,
+      "ok": false
+    }
+  },
+  "featureCases": {
+    "stillFeaturesHello": {
+      "ok": true
+    },
+    "stillMinimalHello": {
+      "ok": true
+    },
+    "stillWebHello": {
+      "ok": true
+    },
+    "webTooLarge": {
+      "code": "unsupported",
+      "ok": false
+    }
+  },
+  "helloFeatures": {
+    "features": [
+      "mesh.inline",
+      "mesh.blob",
+      "mesh.normals",
+      "mesh.uvs",
+      "material.metalness",
+      "material.alpha",
+      "terrain.plane",
+      "layers",
+      "panorama",
+      "video"
+    ],
+    "preview": "shm",
+    "shm": true,
+    "texture": true,
+    "web": false
+  },
+  "helloMinimal": {
+    "features": [
+      "mesh.inline"
+    ],
+    "preview": "none",
+    "shm": false,
+    "texture": false,
+    "web": false
+  }
+}
