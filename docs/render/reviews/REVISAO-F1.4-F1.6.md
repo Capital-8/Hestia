@@ -211,17 +211,17 @@ integração com WS). O valor está folgado o suficiente para não ser o problem
 
 ### BAIXO
 
-- **B1-baixo. `MAX_CHUNKS=32` rígido.** `blob.rs:57`; com `--max-frame-mb 8`, um blob legal de 512 MiB exigiria 64
+- **L1. `MAX_CHUNKS=32` rígido.** `blob.rs:57`; com `--max-frame-mb 8`, um blob legal de 512 MiB exigiria 64
   chunks e vira `bad_frame`, embora o `hello` continue anunciando 512 MiB. Derivar de
   `min(16 MiB, max_binary_frame_bytes)` ou documentar que o flag é só de teste.
-- **B2-baixo. `validate_snapshot_bytes`/`validate_delta_bytes` são API morta no fluxo** (só testes). O total
+- **L2. `validate_snapshot_bytes`/`validate_delta_bytes` são API morta no fluxo** (só testes). O total
   declarado é coberto por `check_scene_total`, mas não há equivalente para o expandido (A2); ligar ou remover para
   não dar a ilusão de limite aplicado.
-- **B3-baixo. `attach_seq` usa `seq.unwrap_or_default()`** (`scene_channel.rs:340-351`) depois de já ter exigido
+- **L3. `attach_seq` usa `seq.unwrap_or_default()`** (`scene_channel.rs:340-351`) depois de já ter exigido
   `seq`; é inofensivo, mas um `0` silencioso mascara um manifesto sem envelope se o chamador mudar.
-- **B4-baixo. Fuzz de cabeçalho é dirigido, não aleatório.** Os 8 casos de `snapshot_blob.rs:85-135` cobrem os
+- **L4. Fuzz de cabeçalho é dirigido, não aleatório.** Os 8 casos de `snapshot_blob.rs:85-135` cobrem os
   campos, mas `PROTOCOLO §10 #16` pede fuzz; um `cargo-fuzz`/proptest de 32 B aleatórios fecharia a lacuna.
-- **B5-baixo. `snapshot_durante_job_fica_adiado` e o comentário de `state.rs:8-10`** documentam a deferência como
+- **L5. `snapshot_durante_job_fica_adiado` e o comentário de `state.rs:8-10`** documentam a deferência como
   se fosse o contrato; qualquer leitor futuro a toma por norma. Corrigir junto com A1.
 
 <!-- sec-f16 -->
