@@ -88,27 +88,31 @@ fn main() {
 
     let mut feature_cases = BTreeMap::new();
     for (name, case) in &input.feature_cases {
-        let hello_limits = if case.profile == "web" { ProtocolLimits::web() } else { ProtocolLimits::desktop() };
-        let hello = match decode_str(&case.hello, &hello_limits) {
-            Ok(Message::Hello(message)) => message.render.unwrap_or_else(|| {
-                eprintln!("hello de {name} não tem bloco render");
-                exit(4);
-            }),
+        // `validate_against_hello` no Rust é chamado sobre a mensagem tipada, sem repetir o
+        // `decode` (que já recusa layers/objectIdMap na v1). O TS compara a mesma função.
+        let hello = match serde_json::from_str::<Message>(&case.hello) {
+            Ok(Message::Hello(message)) => match message.render {
+                Some(render) => render,
+                None => {
+                    eprintln!("hello de {name} não tem bloco render");
+                    exit(4);
+                }
+            },
             Ok(_) => {
                 eprintln!("hello de {name} não é hello");
                 exit(4);
             }
             Err(err) => {
-                eprintln!("hello de {name} não decodifica: {}", err.code);
+                eprintln!("hello de {name} não desserializa: {err}");
                 exit(4);
             }
         };
-        let entry = match decode_str(&case.request, &hello_limits) {
+        let entry = match serde_json::from_str::<Message>(&case.request) {
             Ok(message) => match message.validate_against_hello(&hello) {
                 Ok(()) => json!({ "ok": true }),
                 Err(err) => json!({ "ok": false, "code": err.code.as_str() }),
             },
-            Err(err) => json!({ "ok": false, "code": err.code.as_str() }),
+            Err(_) => json!({ "ok": false, "code": "bad_request" }),
         };
         feature_cases.insert(name.clone(), entry);
     }

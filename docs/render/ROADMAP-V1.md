@@ -192,3 +192,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E2 | Revisor **reprovou F1.8**: queda contada duas vezes no handshake (sem retry), prova `auth.ok` não conferida, token exposto ao webview; correções em execução |
 | 2026-11-21 | E1 | Re-revisão **aprovou F1.2 com ressalvas** (B1/A1/M1–M4 fechados; 67 testes, fuzz 300k); commitado; R1–R3 ficam em F1.5 |
 | 2026-11-21 | E2 | Correções F1.7 aplicadas (rebase da câmera, pacer consumindo, jobs, override dono único, pin pending); re-revisão aberta |
+| 2026-11-21 | E2 | Re-revisão: **F1.6 aprovado**, **F1.4 com ressalvas** (snapshot com blob no job, erro terminal do buffer); resíduos em correção |
