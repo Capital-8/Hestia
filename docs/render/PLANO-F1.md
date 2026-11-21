@@ -544,7 +544,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   caminho de render e sem `console.log` por frame.
 - **Arquivos previstos:** `apps/web/src/ui/render/{RenderStage.tsx,RenderHud.tsx}`;
   `apps/web/src/render/present/{desktop.ts,web.ts,frame.ts,fps.ts}`; testes de `fps`/`frameId`/apresentação.
-- **Depende de:** F1.9, F1.10, F1.12.
+- **Depende de:** F1.9, F1.10, F1.12 para a implementação; o **esqueleto** de `RenderStage` (props + corpo vazio)
+  depende só de F1.12 e é publicado antes de F1.13.
 - **Testes que fecha:** `T-V1-046` (fps/p95 no canvas real), `T-V1-049` (memória da prévia), `F1-P4` (0 px de UI
   na imagem), `T-V1-037` na parte de navegação; `T-V1-047` na parte de TTF observado na view.
 - **Risco:** WebKitGTK sem WebGPU — precisa do caminho WebGL2/Canvas2D; `putImageData` custar caro; frame antigo
@@ -564,7 +565,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   arrasto = um undo, reset por campo/seção, estado de seção na sessão. Debounce de 80 ms e ≤20/s no envio.
 - **Arquivos previstos:** `apps/web/src/ui/render/panel/{RenderPanel.tsx,RenderSection.tsx,QualitySection.tsx,OutputSection.tsx,fields.tsx}`;
   testes de painel (`panel.test.tsx`, `output-limits.test.ts`).
-- **Depende de:** F1.5 (tipos), F1.16 (`renderOf`/`setRender`), F1.13 (classe/CSS).
+- **Depende de:** F1.5 (tipos) e F1.16 (`renderOf`/`setRender`) para o **esqueleto**; F1.13 para as classes/CSS e a
+  conclusão. O esqueleto publica props + corpo vazio e não edita CSS.
 - **Testes que fecha:** `T-V1-009` (valor inválido → erro, sem clamp), `T-V1-051` (feature não anunciada fica
   desabilitada com motivo), `E3` na parte “settings em ≤300 ms”, `T-V1-050` na parte de UI que lê capacidades.
 - **Risco:** painel gravar no projeto ao abrir (T-R3); slider gerar undo por tick; campo fora do `SCHEMAS`;
@@ -678,7 +680,7 @@ As semanas abaixo são **relativas** (não promessa de calendário). O que impor
 |---|---|---|---|---|
 | **0** | Fechar a F0 | F0.23 (`--strict`/`CI.md`), ratificações, F0.39–F0.41 | — | F1 autorizada |
 | **1** | Fundação | **F1.1** (dono do workspace) · **F1.16** (modelo TS, não depende de Rust) · **F1.18a** (cena `REF-praca-v1` + `shots.json` + esqueleto do harness) | A, D, E | Workspace, `Project.render` e cena de referência |
-| **2** | Contratos e núcleo | **F1.2** · **F1.3** · **F1.5** (começa quando F1.2 publica as formas) · **F1.12** (store contra transporte mockado só para teste; integração real depois) | A, B, D | Protocolo 1.2, cena/hash/câmera, paridade |
+| **2** | Contratos e núcleo | **F1.2** · **F1.3** · **F1.5** (começa quando F1.2 publica as formas) | A, B | Protocolo 1.2, cena/hash/câmera, paridade |
 | **3** | Serviço | **F1.4** · **F1.6** · **F1.8** (após F1.6) · **F1.10** (após F1.3/F1.4 + cena) · **F1.9 spike** (após F1.6/F1.8) | A, B, C, E | Canal de cena, sidecar, supervisor, raster mínimo |
 | **4** | Integração | **F1.7** · **F1.11** · **F1.9 produção** · **F1.14** (esqueleto → canvas) · **F1.15** (esqueleto → painel) · **F1.17** (web) · **F1.13** (shell, após esqueletos) | A, B, C, D | Preview no canvas, job de fumaça, view integrada |
 | **5** | Medição e fechamento | **F1.18b** (medição) · **F1.19** (CI/contratos/remoção) · revisão independente | E + revisor | Evidência do gate F1 |
@@ -702,9 +704,9 @@ As semanas abaixo são **relativas** (não promessa de calendário). O que impor
 | F1.10 | F1.3, F1.4, F1.18a | F1.11, F1.14, F1.17, F1.18b | Raster antes de preview/still |
 | F1.11 | F1.7, F1.10 | gate (still de fumaça) | Não bloqueia a view, mas bloqueia o item 10 do gate |
 | F1.12 | F1.8 | F1.13, F1.14 | Sessão antes da aba/canvas |
-| F1.13 | F1.12 + esqueletos F1.14/F1.15 | F1.14/F1.15 (integração), F1.18b | Dono único do shell/CSS |
-| F1.14 | F1.9, F1.10, F1.12 | F1.18b | Canvas/HUD antes da medição |
-| F1.15 | F1.5, F1.13, F1.16 | gate (settings mínimos) | Painel depois do modelo e do CSS |
+| F1.13 | F1.12 + esqueletos F1.14/F1.15 | F1.14/F1.15 (integração), F1.18b | Dono único do shell/CSS; esqueletos não dependem dele |
+| F1.14 | F1.9, F1.10, F1.12 | F1.18b | Canvas/HUD antes da medição; esqueleto só precisa de F1.12 |
+| F1.15 | F1.5, F1.16 (esqueleto); F1.13 (integração/CSS) | gate (settings mínimos) | Publica o esqueleto antes de F1.13; final depois do CSS |
 | F1.16 | F0 ratificado | F1.15 | Não depende de Rust; pode começar na onda 1 |
 | F1.17 | F1.1, F1.5, F1.10 | gate web | Web não bloqueia desktop |
 | F1.18 | F1.10, F1.13, F1.14 | gate | Mede o que existe; não “inventa” número |

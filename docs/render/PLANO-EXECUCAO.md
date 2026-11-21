@@ -69,7 +69,7 @@
 | F0.20 | feito | DS-F | `enscape-like/SPEC-CAMERA-LENTE.md` |
 | F0.21 | feito | DS-F | `enscape-like/SPEC-ILUMINACAO-ARTIFICIAL.md` — parecer: v1 sem luzes; v1.5/v2 (`DECISOES-F0 §3.1`) |
 | F0.22 | feito | DS-F | `SCHEMAS.md`, `DECISOES-F0.md`, `TRACEABILITY.md`, `DESVIOS.md`, `CHECKLIST-IMPLEMENTACAO.md`, `schemas/`, `fixtures/` + consolidação dos 16 docs |
-| F0.23 | **entregue parcial** (F0.28) | MIMO/DS-F | check de CI de contratos: valida `schemas/` + `fixtures/` e paridade TS/Rust; `docs/render/CI.md` — script e fixtures existem; faltam `CI.md` e entrada npm |
+| F0.23 | **entregue** (confirmado na F0.43) | MIMO/DS-F | check de CI de contratos: valida `schemas/` + `fixtures/` e paridade TS/Rust; `docs/render/CI.md` + entrada npm `check:render-contracts` existem; `--strict` → APROVADO (exit 0, 0 erro, 1 aviso isento, 6 pendentes, 7 ok); ressalva: `cargo fmt`/`clippy` reprovam (`CI.md §1.1`) |
 | F0.24 | entregue (F0.34) | DS-F | `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` — dono/critério em `DECISOES-F0` (`D-ASSETS-STREAMING`); não bloqueia F1 |
 | F0.25 | entregue | DS-F | reextração dos artefatos em `/run/media/dennylson/HD_1TB/enscape-artifacts/` (`MANIFEST.md`, `shaders/`, `strings/`, `solid_full.bin`); extrator `scripts/dev/extract-enscape.py` |
 | F0.28 | entregue | DS-F | propagação documental (`BENCHMARK`, `FLUXO`, `UI`, `SCHEMAS`, `PROTOCOLO`, `CONTRATO-CENA`, `TRACEABILITY`, `CHECKLIST-IMPLEMENTACAO`, `DECISOES-F0`, `PLANO-EXECUCAO`, `ESTADO-ATUAL`) |
@@ -81,7 +81,7 @@
 | F0.34 | entregue | DS-F | correções R2/R3/R4/R6 da F0.31 (`SCHEMAS`, `SPEC-QUALIDADE-PRESETS`, `SPEC-PROJETO-RENDER`, `FLUXO`, `PLANO-EXECUCAO`, `ESTADO-ATUAL`) |
 
 > **Referência normativa de presets:** `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` (F0.16), reconciliada com F0.13/F0.14 em `SCHEMAS.md §3.2`. Nenhum outro documento define presets.
-> **Ordem do gate:** F0.22 (consolidação) → F0.28 (propagação documental) → F0.23 (CI de contratos) → aprovação formal do dono → F1. As correções R2/R3/R4/R6 da F0.31 foram aplicadas na F0.34; a F0.23 segue pendente de `CI.md` e entrada npm.
+> **Ordem do gate:** F0.22 (consolidação) → F0.28 (propagação documental) → F0.23 (CI de contratos) → aprovação formal do dono → F1. As correções R2/R3/R4/R6 da F0.31 foram aplicadas na F0.34; a F0.23 foi **entregue** (`CI.md` + entrada npm; `--strict` APROVADO, exit 0 — confirmado na F0.43) e o que resta no gate é a aprovação formal do dono (item 16) com a ressalva de `cargo fmt`/`clippy` de `CI.md §1.1`.
 
 ## Regras de integração
 
