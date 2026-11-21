@@ -1,0 +1,365 @@
+{
+  "kind": "example",
+  "dryRun": true,
+  "measured": false,
+  "note": "Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b.",
+  "generatedAt": "2026-11-21T15:13:53.278Z",
+  "harness": {
+    "file": "tests/render/benchmark/harness.mjs",
+    "mode": "dry-run",
+    "scenesDir": "tests/render/reference/scenes"
+  },
+  "environment": {
+    "gpu": null,
+    "driver": null,
+    "version": null,
+    "gitRev": null,
+    "os": "Linux 7.0.0-43-generic x64",
+    "rustc": null,
+    "notes": "Registro completo de ambiente (BENCHMARK §5.5) apenas em medição real; dry-run não toca em GPU."
+  },
+  "config": {
+    "preset": "capture",
+    "previewPreset": "balanced",
+    "resolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "warmup": 5,
+    "runs": 10,
+    "seed": 42,
+    "statistics": [
+      "median",
+      "p95"
+    ],
+    "measurementSource": "docs/render/BENCHMARK.md §5.3 (5 warm-ups descartados + 10 runs; mediana e p95, nunca o melhor run); previewPreset: docs/render/SCHEMAS.md §1 (default de quality.preview; capture não é valor de prévia)"
+  },
+  "budgets": {
+    "file": "tests/render/benchmark/budgets.json",
+    "version": 1,
+    "source": "docs/render/BENCHMARK.md §5.1/§5.4 (F0.6); espelho de docs/render/schemas/budgets.json (F0.22)",
+    "preview1080p": {
+      "fpsTarget": 60,
+      "fpsGate": 30,
+      "frameMsP95Target": 16.7,
+      "frameMsP95Worst": 33.3,
+      "vramMbTarget": 512,
+      "vramMbWorst": 1024,
+      "latencyInputToFrameMsP95": 80,
+      "latencyInputToFrameMsP95Worst": 150,
+      "timeToFirstFrameS": 1,
+      "timeToFirstFrameSWorst": 2
+    },
+    "passesMs1080p": {
+      "gbufferCulling": 2,
+      "shadowsCsm4": 1.5,
+      "directLightingMaterials": 2.5,
+      "ambientIblSsao": 3,
+      "skyAtmosphere": 6,
+      "postExposureTonemapBloom": 1,
+      "uiCompositionSubmit": 0.7,
+      "totalPreview": 16.7
+    },
+    "gates": {
+      "fpsGate": 30,
+      "frameMsP95Worst": 33.3,
+      "timeToFirstFrameSWorst": 2,
+      "vramMbWorst": 1024,
+      "totalPreviewMs": 16.7
+    }
+  },
+  "scenes": [
+    {
+      "scene": "REF-praca-heavy",
+      "sceneVersion": 1,
+      "file": "scenes/REF-praca-heavy.json",
+      "triangleCount": 20764,
+      "entityCount": 135,
+      "meshCount": 15,
+      "cameraBounds": {
+        "min": [
+          -70,
+          -70,
+          0.1
+        ],
+        "max": [
+          70,
+          70,
+          250
+        ]
+      },
+      "validation": {
+        "errors": 4,
+        "warnings": 0
+      }
+    },
+    {
+      "scene": "REF-praca-v1",
+      "sceneVersion": 1,
+      "file": "scenes/REF-praca-v1.json",
+      "triangleCount": 1112,
+      "entityCount": 5,
+      "meshCount": 4,
+      "cameraBounds": {
+        "min": [
+          -35,
+          -35,
+          0.1
+        ],
+        "max": [
+          35,
+          35,
+          200
+        ]
+      },
+      "validation": {
+        "errors": 2,
+        "warnings": 0
+      }
+    }
+  ],
+  "shots": [
+    {
+      "scene": "REF-praca-v1",
+      "shot": "S1-frontal",
+      "caseId": "REF-praca-v1@1/S1-frontal",
+      "resolution": "1920×1080",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          0,
+          -19.767721,
+          1.6
+        ],
+        "target": [
+          0,
+          5,
+          5
+        ]
+      },
+      "derived": {
+        "yawDeg": 0,
+        "pitchDeg": 7.816,
+        "distanceM": 25,
+        "eyeHeightM": 1.6
+      },
+      "cameraInBounds": true
+    },
+    {
+      "scene": "REF-praca-v1",
+      "shot": "S2-baixa",
+      "caseId": "REF-praca-v1@1/S2-baixa",
+      "resolution": "1920×1080",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          -10.793921,
+          -12.793921,
+          0.8
+        ],
+        "target": [
+          0,
+          -2,
+          0
+        ]
+      },
+      "derived": {
+        "yawDeg": 45,
+        "pitchDeg": -3,
+        "distanceM": 15.286,
+        "eyeHeightM": 0.8
+      },
+      "cameraInBounds": true
+    },
+    {
+      "scene": "REF-praca-v1",
+      "shot": "S3-alto",
+      "caseId": "REF-praca-v1@1/S3-alto",
+      "resolution": "1920×1080",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          -15.860386,
+          -22.470995,
+          19.791639
+        ],
+        "target": [
+          0,
+          5,
+          5
+        ]
+      },
+      "derived": {
+        "yawDeg": 30,
+        "pitchDeg": -25,
+        "distanceM": 35,
+        "eyeHeightM": 19.792
+      },
+      "cameraInBounds": true
+    },
+    {
+      "scene": "REF-praca-v1",
+      "shot": "S4-sol-contra",
+      "caseId": "REF-praca-v1@1/S4-sol-contra",
+      "resolution": "1920×1080",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          11.765011,
+          0.246627,
+          1.6
+        ],
+        "target": [
+          0,
+          5,
+          5
+        ]
+      },
+      "derived": {
+        "yawDeg": 292,
+        "pitchDeg": 15,
+        "distanceM": 13.137,
+        "eyeHeightM": 1.6
+      },
+      "cameraInBounds": true
+    },
+    {
+      "scene": "REF-praca-v1",
+      "shot": "S5-interior",
+      "caseId": "REF-praca-v1@1/S5-interior",
+      "resolution": "1920×1080",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          0,
+          5,
+          1.6
+        ],
+        "target": [
+          -15,
+          5,
+          1.6
+        ]
+      },
+      "derived": {
+        "yawDeg": 270,
+        "pitchDeg": 0,
+        "distanceM": 15,
+        "eyeHeightM": 1.6
+      },
+      "cameraInBounds": true
+    },
+    {
+      "scene": "REF-praca-heavy",
+      "shot": "S6-ampla",
+      "caseId": "REF-praca-heavy@1/S6-ampla",
+      "resolution": "1920×1080",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          0,
+          -53.366265,
+          19.305704
+        ],
+        "target": [
+          0,
+          0,
+          6
+        ]
+      },
+      "derived": {
+        "yawDeg": 0,
+        "pitchDeg": -14,
+        "distanceM": 55,
+        "eyeHeightM": 19.306
+      },
+      "cameraInBounds": true
+    },
+    {
+      "scene": "REF-praca-heavy",
+      "shot": "S7-proxima",
+      "caseId": "REF-praca-heavy@1/S7-proxima",
+      "resolution": "1920×1080",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          0,
+          14.054781,
+          5.545285
+        ],
+        "target": [
+          0,
+          24,
+          4.5
+        ]
+      },
+      "derived": {
+        "yawDeg": 0,
+        "pitchDeg": -6,
+        "distanceM": 10,
+        "eyeHeightM": 5.545
+      },
+      "cameraInBounds": true
+    },
+    {
+      "scene": "REF-praca-heavy",
+      "shot": "S8-hero",
+      "caseId": "REF-praca-heavy@1/S8-hero",
+      "resolution": "3840×2160",
+      "preset": "capture",
+      "seed": 42,
+      "camera": {
+        "pos": [
+          -19.562952,
+          -33.884027,
+          13.316468
+        ],
+        "target": [
+          0,
+          0,
+          5
+        ]
+      },
+      "derived": {
+        "yawDeg": 30,
+        "pitchDeg": -12,
+        "distanceM": 40,
+        "eyeHeightM": 13.316
+      },
+      "cameraInBounds": true
+    }
+  ],
+  "results": {
+    "status": "PENDENTE",
+    "medianFps": null,
+    "p95FrameMs": null,
+    "vramPeakMb": null,
+    "runs": [],
+    "evaluation": "PENDENTE (dry-run): em F1.18b compara mediana ≥ fpsGate e p95 ≤ frameMsP95Worst lidos de budgets.json (fpsGate=30, frameMsP95Worst=33.3)"
+  },
+  "validation": {
+    "errors": [
+      "[REF-praca-heavy.json] e_hv_piso: transform com 16 números finitos exigidos",
+      "[REF-praca-heavy.json] e_hv_vidro_leste: transform com 16 números finitos exigidos",
+      "[REF-praca-heavy.json] e_hv_vidro_sul: transform com 16 números finitos exigidos",
+      "[REF-praca-heavy.json] reference.triangleCount 23804 != recalculado 20764",
+      "[REF-praca-v1.json] e_ref_piso: transform com 16 números finitos exigidos",
+      "[REF-praca-v1.json] reference.triangleCount 1114 != recalculado 1112"
+    ],
+    "warnings": []
+  },
+  "pendencias": [
+    "Medição real: GPU/driver/versão do renderer, warm-ups/runs, mediana e p95 por shot (F1.18b).",
+    "sceneHash das duas cenas em zeros: canonicalMaterial (CONTRATO-CENA §5.3) sem formato fechado — calcular com render-core (F1.3) antes da F1.18b.",
+    "S4-sol-contra: azimuth solar exato por case (T-V1-016); 292° é aproximação do case base.",
+    "Baselines por GPU em tests/render/benchmark/baselines/ (F1.18b).",
+    "Estender tests/e2e/perf-browser.mjs e criar o script npm (F1.19; não faz parte da F1.18a)."
+  ]
+}
