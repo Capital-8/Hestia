@@ -313,11 +313,225 @@ Consequência de arquitetura: o Enscape tem **três catálogos independentes** (
 
 ## 6. Mapa Enscape → Hestia
 
-_(a preencher)_
+### 6.1 O que o Hestia já tem
+
+| Peça | Onde | O que faz hoje |
+|---|---|---|
+| Contrato de textura | `docs/render/CONTRATO-CENA.md:305-330` | `id`, `mime`, `hash` (BLAKE3 dos bytes), `uri`, `colorSpace`, `width`/`height`; bytes **fora** do protocolo; `uri` validada contra raízes do projeto; ausência → `asset_missing` + fallback para `color` |
+| Cache por hash | `CONTRATO-CENA.md:517`, `:523-527` | chave `texture.id + texture.hash`; dois ids com mesmo hash compartilham a GPU texture; `material.update` não invalida textura; LRU sob pressão de VRAM |
+| Limites | `CONTRATO-CENA.md:738`, `:740` | 10.000 texturas (desktop) / 2.000 (web); lado 8.192 / 4.096 |
+| KTX2 | `CONTRATO-CENA.md:714`, `:799` | reservado para **v2** ("textura comprimida"); v1 é PNG/JPEG |
+| Provedor de texturas 3D (three.js) | `apps/web/src/editor/texturas3d.ts:26-116` | carrega sob demanda, no máximo **3 downloads simultâneos** (`:13`), uma vez por sessão, com estado `carregando/erro/ok`; sobe `versao` para a vista refazer materiais |
+| Catálogo online | `apps/web/src/editor/texturasOnline.ts:4-10`, `:110-160` | `catalogo.json` no GitHub Pages com fallback para o bucket R2; valida `versao`; cache de módulo; erros de rede/formato |
+| Esquema do catálogo | `packages/io/src/texturasCatalogo.ts:15`, `:120-178` | itens com `mapas.{cor,normal,rugosidade}`, `bytes`, `hashes`, `icone`; `mapasDaTextura` monta URLs absolutas e usa **ETag ou caminho** como hash |
+| Preparação de mapa | `packages/render/src/model3d/texturas3d.ts:231-237` | `RepeatWrapping`, cor em `SRGBColorSpace`, normal/roughness em `NoColorSpace`, `anisotropy = 8` |
+| Projeção triplanar | `packages/render/src/model3d/texturas3d.ts:211-229` | injeta triplanar no shader padrão do three (cor/normal/roughness) |
+| Orçamento de VRAM | `packages/render/src/gpu/orcamento.ts:9-52` | contabilidade por chave, teto padrão **256 MiB**; hoje só geometria |
+| Plano Rust | `docs/render/ARQUITETURA-RUST.md:502` | "Textura: arquivo → decode (worker) → `Queue::write_texture`; 1 decode + 1 upload; cache por hash" |
+| Renderer Rust | `crates/hestia-renderer/README.md:1-8` | espelho de cena; **não desenha ainda** |
+
+### 6.2 Diferenças que importam
+
+| Conceito Enscape | Hestia hoje | Consequência |
+|---|---|---|
+| 5 slots fixos por material (`albedo/normal/roughness/mask/custom`) em `uint[5×N]` | `textures[]` com slot nomeado (`color/normal/roughness`; demais v2) | Hestia é mais flexível; **não** adotar array de 5 |
+| Chave de cache = objeto `MaterialTextureRequest` | chave = `texture.id + hash` (BLAKE3) | Hestia já é melhor: hash de conteúdo é estável entre projetos |
+| Textura **sempre** em GPU (array bindless) | three.js: uma `THREE.Texture` por mapa, upload gerenciado pelo driver | v1 está OK; streaming só faz sentido quando houver renderer próprio (Rust/WebGPU) |
+| Streaming por mip com `residentBaseMipLevel` | não existe; `generateMipmaps` do three | v2/F5 |
+| Compressão BC7/BC1/ASTC no upload | não existe; PNG/JPEG → RGBA8 | v2: KTX2 (já previsto no contrato) |
+| Orçamento de textura acoplado ao tracker de GPU | `OrcamentoVram` só conta geometria | estender para texturas quando houver upload próprio |
+| Catálogo cloud de assets + catálogo de modo artístico | catálogo JSON + bucket R2 (já content-addressed por ETag) | Hestia tem **um** catálogo; melhor que três |
+| Cache persistente em `Cache/Textures` | nada (só cache HTTP do navegador) | v2: OPFS/IndexedDB por hash |
+| Export web re-encoda texturas numa resolução | não existe | só quando houver export standalone |
+
+### 6.3 Ordem recomendada para o Hestia
+
+| Prioridade | Item | Por quê |
+|---|---|---|
+| **Agora (v1)** | nada a mudar no pipeline de textura | o gargalo atual é geometria/qualidade, não I/O de textura; o contrato já cobre hash, limites e fallback |
+| **v2.1** | KTX2 no contrato + transcode no renderer Rust | reduz memória de GPU em 3–4× em albedo e normal; já previsto em `CONTRATO-CENA.md:714` |
+| **v2.2** | Mips gerados no upload + orçamento de textura no `OrcamentoVram` | primeira metade do streaming, sem feedback |
+| **v2.3** | Streaming por mip (feedback + budgeter) | só depois de existir renderer Rust desenhando; no three.js não há como controlar residência de mip |
+| **v2.4** | Cache em disco por hash (OPFS) | ganho de tempo de abertura em projeto grande |
+
+---
 
 ## 7. Proposta original (Rust/WGSL)
 
-_(a preencher)_
+### 7.1 Princípios (o que aproveitamos do Enscape e o que não)
+
+1. **Conteúdo endereçado por hash** — o Hestia já faz (`blake3` dos bytes); é melhor que o caminho de arquivo do Enscape. Mantém.
+2. **Catálogo separado do projeto** — o Enscape tem três catálogos porque nasceu de produtos diferentes. O Hestia deve ter **um** manifesto (`catalogo.json` já existente) e o projeto referencia `hash`.
+3. **Decode fora da thread de render** — igual ao Enscape, mas com `rayon`/`tokio` no host Rust, sem thread pool próprio por textura.
+4. **Residência explícita por mip** — só no renderer próprio (v2.3). No three.js, delegar ao driver.
+5. **Não copiar** o esquema de 5 slots fixos, os nomes `EX_*`, o `residentBaseMipLevel` como `uint` sem tabela tipada, nem o cache em `Cache/Textures` com nome de arquivo hexadecimal.
+
+### 7.2 Modelo de dados (novo, original)
+
+```rust
+// render-core: identificadores e descritores — sem GPU, sem IO.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TextureHash(pub [u8; 32]);          // BLAKE3 dos bytes do arquivo
+
+#[derive(Clone, Copy, Debug)]
+pub enum TextureSemantic { ColorSrgb, Linear, Normal }
+
+#[derive(Clone, Copy, Debug)]
+pub enum TextureFormat { Bc1, Bc7, Rgba8Srgb, Rgba8Linear, Bc5 }
+
+pub struct TextureDesc {
+    pub hash: TextureHash,
+    pub semantic: TextureSemantic,
+    pub width: u32,
+    pub height: u32,
+    pub mips: u32,
+    pub format: TextureFormat,
+    pub layers: u16,          // 0 = ainda não alocado
+    pub base_mip: u8,         // residência atual
+    pub state: Residency,     // Absent | Base | Full
+}
+```
+
+- `base_mip` é **por textura** e **monotônico na subida**; descer exige re-upload (diferente do Enscape, que desloca o LOD e mantém a cadeia toda). O Hestia prefere gastar menos VRAM a evitar re-upload: **v2.3 mede** qual dos dois compensa.
+- `layers == 0` é o sentinela de "não alocada" (o Enscape usa `0xFFFFFFFF`; aqui o tipo carrega a intenção).
+
+### 7.3 Pipeline de asset
+
+```
+[projeto] uri + hash ──► AssetStore (disco/OPFS) ──► verifica hash
+                                   │
+                     ┌─────────────┴──────────────┐
+                     ▼                            ▼
+              já decodificado?              decode (worker)
+                     │                            │
+                     │                     image/ktx2 → RGBA8
+                     │                            │
+                     │                     mips (box filter)
+                     │                            │
+                     │                     compressão (BC7/BC1)   [v2.1]
+                     ▼                            ▼
+              upload (Queue::write_texture) ──► GPU
+```
+
+- **v1**: `image` (PNG/JPEG) → `Rgba8` + mips; compressão nenhuma. É o que o three.js faz hoje, mas com hash e cache.
+- **v2.1**: KTX2 no projeto; o host **pré-comprime** no build do catálogo (fora do runtime) e o renderer só transcode/sobe. Motivo: BC7 em runtime custa dezenas de ms por textura e não é determinístico entre máquinas.
+- **v2.4**: `AssetStore` = diretório content-addressed (`<hash>.ktx2`) com LRU em bytes e verificação de hash na leitura.
+
+### 7.4 Layout na GPU
+
+Em vez do array único de `texture2D[]` com `nonuniformEXT` do Enscape, dois caminhos:
+
+| Caminho | Quando | Como |
+|---|---|---|
+| **Array de camadas homogêneo** | todas as texturas no mesmo formato/tamanho de array | `texture_2d_array<f32>` com um descritor; `layer` no descritor de material |
+| **binding_array** | formatos mistos | `binding_array<texture_2d<f32>>` (wgpu ≥ 25 / WebGPU) |
+
+```rust
+// render-raster: tabela de descritores enviada como storage buffer.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct TextureGpuDesc {
+    pub layer: u32,       // índice no array / binding
+    pub base_mip: u32,    // residência (0 = cadeia completa)
+    pub size: [u32; 2],
+    pub flags: u32,       // bit0 = sRGB, bit1 = normal, bit2 = ausente
+}
+```
+
+- **Fallback**: um descritor `flags = ausente` aponta para a camada 0, que é branco (cor), `(0.5,0.5,1)` (normal) ou 1.0 (roughness). Uma textura só, sempre residente — equivalente ao `DummyTexture` do Enscape, mas sem depender de índice inválido.
+- **Materiais** referenciam **índices de slot tipados** (`Option<u32>`), não um array fixo de 5. Sem `0xFFFFFFFF`.
+
+### 7.5 Streaming (v2.3) — esboço WGSL
+
+```wgsl
+// Passo 1: estimativa por cluster (compute), original.
+// Entrada: clusters (instância, cluster), AABB, ids de material por face,
+//          tabela de materiais → slots, tabela de texturas (dimensão, base_mip).
+// Saída:   requested_mip[tex_index] (u32) e avg_mip[tex_index] (2 × u32).
+@compute @workgroup_size(64)
+fn cs_mip_feedback(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let c = gid.x;
+    if (c >= cluster_count) { return; }
+    let cl = clusters[c];
+    if (cl.visible == 0u) { return; }
+
+    // densidade de pixels por unidade de mundo no centro do cluster
+    let center_world = (cl.bb_min + cl.bb_max) * 0.5;
+    let clip = view_proj * vec4<f32>(center_world, 1.0);
+    let z = max(abs(clip.z), 1e-3);
+    let px_per_world = proj_scale * viewport_h / z;
+
+    for (var face = 0u; face < 2u; face++) {
+        let mat = mat_for_face(cl, face);
+        for (var slot = 0u; slot < SLOT_COUNT; slot++) {
+            let tex = material_slot(mat, slot);
+            if (tex == NO_TEXTURE) { continue; }
+            let d = tex_desc[tex];
+            let texels_world = cl.world_uv_len[face] * f32(max(d.size.x, d.size.y));
+            let texels_px = texels_world / max(px_per_world, 1e-6);
+            let aniso = log2(clamp(1.0 / max(abs(dot(cl.normal, cl.view)), 1e-3), 1.0, MAX_ANISO));
+            var mip = floor(log2(max(texels_px, 1e-8)) - aniso) + lod_bias;
+            mip = clamp(mip, 0.0, f32(d.mips - 1u));
+            atomicMin(&requested_mip[tex], bitcast<u32>(u32(mip)));
+        }
+    }
+}
+```
+
+```wgsl
+// Passo 2 (host, Rust): orçamento determinístico, não no shader.
+// 1. lê requested_mip[] (readback com anel de 2–3 frames)
+// 2. ordena por ganho de bytes = Σ (tamanho do mip atual − tamanho do mip pedido)
+// 3. aplica até caber em `budget_bytes` (livre − margem)
+// 4. limita mudanças por frame; agenda uploads na fila de transfer
+```
+
+Decisões explícitas que **diferenciam** do Enscape:
+
+- O budgeter fica **no host**, não no renderer: é testável sem GPU e determinístico (o Enscape tem dois algoritmos e um "prototype" no meio do caminho).
+- Sem `mipFade` no shader na v1 do streaming: o custo de um `max()` por amostra não se paga em cena arquitetônica (texturas grandes, pouca troca de LOD). Se houver popping, entra depois como bias por textura.
+- Sem "shadow residency" separado: máscaras de sombra são um caso de **prioridade fixa** na tabela (peso 0 no budgeter), não um buffer à parte.
+
+### 7.6 Orçamento e eviction
+
+```rust
+pub struct TextureBudget {
+    pub cap_bytes: u64,        // teto explícito (padrão: 512 MiB desktop / 128 MiB web)
+    pub margin_bytes: u64,     // headroom (padrão 64 MiB)
+    pub max_changes_per_frame: u32, // padrão 8
+    pub max_unloads_per_frame: u32, // padrão 2
+}
+
+impl TextureBudget {
+    /// Sobe base_mip até caber; nunca mexe em textura fixada (máscaras).
+    /// Se ainda não couber, despeja as não-fixadas com menor `last_used`.
+    pub fn enforce(&mut self, textures: &mut [TextureDesc], last_used: &[u64]) { /* … */ }
+}
+```
+
+- **Ordem de sacrifício**: (1) texturas não referenciadas por nenhum material vivo; (2) maior `base_mip` possível (mip mais grosso); (3) despejo completo por LRU. O Enscape faz (1) e (2), mas o despejo real só aparece em `LowMemoryHandler`.
+- **Fade-in** só na subida de resolução (nunca na descida), porque descida com fade mostra detalhe que não existe mais.
+
+### 7.7 Cache e invalidação
+
+| Evento | Ação |
+|---|---|
+| `texture.add`/`update` com hash novo | agenda decode+upload; hash antigo fica em cache até LRU |
+| `texture.update` com mesmo hash | no-op |
+| `material.update` | não toca em textura (contrato §4.3) |
+| `scene.resync` | remove texturas não referenciadas; mantém cache |
+| pressão de VRAM | `TextureBudget::enforce` |
+| troca de projeto | cache de GPU limpo; cache de disco (por hash) preservado |
+
+### 7.8 Etapas e critério de aceite
+
+| Etapa | Entrega | Aceite |
+|---|---|---|
+| M1 | `TextureDesc` + `AssetStore` + decode PNG/JPEG + mips | mesma imagem em 3 tamanhos, hash estável, sem decode duplicado |
+| M2 | Upload + tabela `TextureGpuDesc` + fallback | material sem textura renderiza branco/normal correto; nenhuma validação de `wgpu` |
+| M3 (v2.1) | KTX2 BC7/BC1 + pré-compressão no catálogo | VRAM de albedo 4K cai ≥ 3× vs RGBA8; sem artefato visível em 1:1 |
+| M4 (v2.2) | Orçamento + `base_mip` | cena de 1 M triângulos não passa do teto; nenhum pop acima de 1 mip |
+| M5 (v2.3) | Feedback por cluster + budgeter | 60 fps em 1080p na cena de referência; `requested_mip` converge em ≤ 3 frames |
 
 ## 8. Confiança e lacunas
 
