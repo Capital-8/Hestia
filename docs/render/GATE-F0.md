@@ -496,6 +496,12 @@ para v2/F6, conforme `DECISOES-F0 §1.1`, `PLANO` decisão 13 e `VALIDACAO §4`.
 - [x] Autorizar a ordem de F1 do `ESTADO-ATUAL §3` (item 4): workspace/crates Rust → fronteiras → envelope/auth → ciclo
       do sidecar → shell da view `render` → scaffolding de benchmark. *(autorizado em 2026-11-21)*
 
+### 5.7 Decisões de qualidade (2026-11-21)
+
+- [x] **`D-QUALIDADE-ALVO`** — desktop é o alvo de qualidade; o web é prévia, sem promessa de paridade visual.
+- [x] **`D-STILL-QUALIDADE`** — still 4K + EXR **antes** da galeria; default `capture`; teto de 256 amostras; still de
+      validação em EXR; benchmark com cena pesada além da pequena. *(F1 mantém o still de fumaça 1080p como prova funcional.)*
+
 ### 5.7 Assinatura
 
 | Campo | Preenchimento |
