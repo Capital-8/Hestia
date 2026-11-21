@@ -14,6 +14,10 @@
   `/tmp/opencode/probe`, fora do repositório.
 - **Regra de julgamento:** o documento dono do assunto vence (PLANO-F1 §0). Onde card e `PROTOCOLO` divergem, o
   `PROTOCOLO` vence.
+- **Re-revisão 2026-11-21 (12:49–12:56):** correções de B1/A1/M1/M2/M3 e dos baixos conferidas **no código e nos
+  testes** (não no relatório do autor). Gates finais: `fmt` 0, `clippy -D warnings` 0, `cargo test --workspace`
+  **247 verdes / 0 falhas / 2 ignorados**. Veredito final: **COM RESSALVAS** — §7 (o §6 fica como registro da
+  revisão original).
 - **Concorrência:** outros cards editaram o workspace durante esta revisão. `state.rs` foi reescrito às 12:23–12:24
   (F1.4), `render-protocol` às 12:25–12:26 (F1.3) e `auth.rs`/`hello.rs` por volta das 12:27 (F1.6). Os arquivos de
   F1.7 mudaram **duas** vezes: `dispatch.rs`/`session.rs` à 12:13/12:16 (estado do snapshot A) e de novo à
@@ -212,13 +216,13 @@ Nenhuma pose é aplicada depois da reconexão — nem aos 300 s do relógio novo
   reexecutar §1.2 antes de assinar.
 - **Windows/macOS:** sem ambiente para testar.
 
-## 6. Veredito
+## 6. Veredito da revisão original (12:32)
 
 | Bloqueante | Alto | Médio | Baixo |
 |---:|---:|---:|---:|
 | **1** (B1) | **1** (A1) | **3** (M1–M3) | **5** (L1–L5) |
 
-**REPROVADO.**
+**REPROVADO.** (Superado pela re-revisão de 2026-11-21, §7.)
 
 A F1.7 está bem construída no que é puro estado: o portão de câmera é *latest-wins* de verdade, settings têm
 validação dupla sem clamp e hash canônico, overrides são read-only e isolados do snapshot/hash, a fase só vira

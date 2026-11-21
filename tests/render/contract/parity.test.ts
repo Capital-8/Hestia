@@ -340,7 +340,9 @@ describe('B1 — limite em bytes UTF-8 e tipo de cena estrutural', () => {
     expect(scanTopLevelType('{"note":{"t":"scene.snapshot"},"t":"ping"}')).toBe('ping');
     expect(scanTopLevelType('{"\\u0074":"scene.delta"}')).toBe('scene.delta');
     expect(scanTopLevelType('{"t":42}')).toBeNull();
-    expect(scanTopLevelType('{"t":"scene.snapshot"')).toBeNull();
+    // O `t` é lido antes do fechamento; JSON truncado continua recusado no parse.
+    expect(scanTopLevelType('{"t":"scene.snapshot"')).toBe('scene.snapshot');
+    expect(decodeRenderFrame('{"t":"scene.snapshot"').ok ? null : decodeRenderFrame('{"t":"scene.snapshot"').code).toBe('bad_frame');
   });
 });
 
