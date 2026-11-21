@@ -365,7 +365,7 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `ARQUITETURA §3.5/§3.6`; no serviço novo só existe o evento `token_created`, nunca o valor. Não implementar
   `--preview-shm` do `§3.3`: o nome do segmento vai por `HESTIA_PREVIEW_SHM` (`§3.8`; `DECISOES-TECNICAS-F1 §3.5`);
   a divergência entre as duas seções fica registrada no relatório, resolvida pelo lado mais restritivo.
-- **Arquivos previstos:** `crates/render/render-service/src/{main.rs,host.rs,auth.rs,security.rs,log.rs,supervisor.rs}`;
+- **Arquivos previstos:** `crates/render/render-service/src/{main.rs,host.rs,auth.rs,security.rs,session.rs,log.rs,lifecycle.rs}`;
   `crates/render/render-service/Cargo.toml` (feature `native`); `crates/hestia-renderer/src/{auth,security,session,main}.rs`
   apenas como **referência de leitura** (não editar comportamento; remoção só em F1.19).
 - **Depende de:** F1.1, F1.2.
@@ -437,6 +437,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `desktop/src-tauri/src/render.rs`); `tests/render/out/benchmark/<case>_preview_{shm,ws}.json` (saída gerada, fora
   do git).
 - **Depende de:** F1.6, F1.8.
+- **Integração:** F1.6 deixa no host um ponto único `preview::init(sink)`; F1.9 implementa o sink e não edita
+  `host.rs`. Se o ponto não existir, o dono de F1.6 aplica a linha de chamada — F1.9 não edita arquivo de outro dono.
 - **Testes que fecha:** `F1-S1…S8`; `T-V1-046` na parte de transporte; `T-V1-049` na memória da prévia.
 - **Risco:** frame rasgado; segmento órfão após `SIGKILL`; `/dev/shm` pequeno ou montado `noexec`; permissão
   frouxa; `stride` errado quebrar upload; decisão tomada por preferência, não por medida.
@@ -461,6 +463,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `crates/render/render-atmosphere/src/lib.rs` (stub declarado, sem LUT);
   `crates/render/render-raster/tests/{camera_projection.rs,frame_graph_order.rs}`.
 - **Depende de:** F1.3, F1.4; cena `REF-praca-v1` publicada por F1.18 (esqueleto).
+- **Integração:** expõe `run_frame(scene, camera, settings) -> frame`; F1.7/F1.9 chamam. F1.10 não edita
+  `dispatch.rs`/`host.rs` (donos F1.7/F1.6).
 - **Testes que fecha:** `T-V1-046`, `T-V1-047` (TTF/sync), `T-V1-049` (VRAM), `F1-P1…P4`; `T-V1-033/034/036` na
   parte de GPU; `T-V1-030` **não** (F4).
 - **Risco:** o “provisório” virar arquitetura paralela; llvmpipe/iGPU não sustentar 1080p; reverse-Z divergir;
@@ -481,7 +485,7 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `render.job.error{cancelled}`. Recusar `layers`/`objectIdMap` com `unsupported_feature` (C16) e caminho fora da
   allowlist com `bad_output`. Fumaça = 1920×1080, `samples: 32`.
 - **Arquivos previstos:** `crates/render/render-service/src/job/{mod.rs,still.rs,state.rs,cancel.rs,output.rs}`;
-  `crates/render/render-post/src/{encode_png.rs,params.rs}`;
+  `crates/render/render-post/src/{encode_png.rs}`;
   `crates/render/render-service/tests/{still_smoke.rs,cancel.rs,path_guard.rs}`.
 - **Depende de:** F1.7, F1.10.
 - **Testes que fecha:** `T-V1-008` (pins/`busy`/progresso/cancelamento), `T-V1-010` (sem pixels no `done`),
