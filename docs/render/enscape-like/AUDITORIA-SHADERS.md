@@ -26,7 +26,7 @@
 Das **40** constantes auditadas: **34 OK**, **5 DIVERGE** (todas por referência; em uma delas a linha citada
 contém outro valor), **1 NÃO ENCONTRADO** (esperado: FOV não é constante de shader) e **0 NÃO CITADA** — todas as 40
 são citadas por pelo menos uma spec. O codec e o inventário de 430 arquivos se **reproduzem exatamente**; as
-contagens de `QUALITY_MODE` das specs, não (50/87 contra 54/96 reais).
+contagens de `QUALITY_MODE` das specs, não (50/87 contra 54/96 reais — D2 corrigido na F0.37).
 
 ---
 
