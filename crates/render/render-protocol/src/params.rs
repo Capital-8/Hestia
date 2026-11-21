@@ -1,38 +1,25 @@
-//! Enquadramento e limites do fio (perfil 1.2).
+//! Nomes históricos de enquadramento/limites (F1.1) — agora **re-exportados**.
 //!
-//! Os limites são aplicados **antes** do parse/alocação (`PROTOCOLO §1.7`). Todo número
-//! não estrutural tem `spec:` no comentário imediatamente acima (check 4 do CI).
+//! A fonte única é [`crate::limits`] e [`crate::blob`]; este módulo só mantém os nomes usados
+//! pelos primeiros consumidores e pelos testes de contrato. Nenhum valor é definido duas vezes.
 
-// spec: PROTOCOLO §1.3/§1.7 — quadro de controle em texto JSON.
-pub const CONTROL_FRAME_MAX_BYTES: usize = 1024 * 1024;
-// spec: PROTOCOLO §1.3/§1.7 — cena inline em texto JSON (exceção do 1.1).
-pub const INLINE_SCENE_FRAME_MAX_BYTES: usize = 64 * 1024 * 1024;
-// spec: PROTOCOLO §1.3/§1.7 — quadro binário (blob de cena ou prévia de fallback).
-pub const BINARY_FRAME_MAX_BYTES: usize = 16 * 1024 * 1024;
-// spec: PROTOCOLO §1.7 — profundidade máxima do JSON.
-pub const JSON_MAX_DEPTH: u8 = 32;
-// spec: PROTOCOLO §1.7/§6.2 — mensagens numeradas em voo.
-pub const NUMBERED_WINDOW: u8 = 8;
-// spec: PROTOCOLO §1.4 — cabeçalho binário little-endian.
-pub const BLOB_HEADER_BYTES: usize = 32;
-// spec: PROTOCOLO §1.4 — `magic` do cabeçalho binário: bytes `H S R 1`.
-pub const BLOB_MAGIC: [u8; 4] = *b"HSR1";
-// spec: PROTOCOLO §1.4 — `version` do cabeçalho binário.
-pub const BLOB_VERSION: u8 = 1;
-// spec: PROTOCOLO §1.4 — `kind` de blob de cena.
-pub const BLOB_KIND_SCENE: u8 = 1;
-// spec: PROTOCOLO §1.4 — `kind` de prévia de fallback.
-pub const BLOB_KIND_PREVIEW: u8 = 2;
-// spec: PROTOCOLO §1.5 — ack de cena com blobs tem timeout maior que o ack comum.
-pub const BLOB_ACK_TIMEOUT_MS: u64 = 120_000;
-// spec: PROTOCOLO §6.1 — `camera.update` no máximo 30 Hz.
-pub const CAMERA_MAX_HZ: u32 = 30;
-// spec: PROTOCOLO §6.1 — `render.settings.set` no máximo 20/s.
-pub const SETTINGS_MAX_PER_SECOND: u32 = 20;
-// spec: PROTOCOLO §6.1 — debounce de settings.
-pub const SETTINGS_DEBOUNCE_MS: u64 = 80;
-// spec: PROTOCOLO §6.1/§3.10 — `render.job.progress` no máximo 10 Hz.
-pub const JOB_PROGRESS_MAX_HZ: u32 = 10;
+// Fonte única: módulo `limits`.
+pub use crate::limits::{
+    ACK_TIMEOUT_MS, BLOB_ACK_TIMEOUT_MS, CAMERA_MAX_HZ, JOB_PROGRESS_MAX_HZ, MAX_BINARY_FRAME_BYTES, MAX_CONTROL_FRAME_BYTES, MAX_SCENE_FRAME_BYTES,
+    SETTINGS_DEBOUNCE_MS, SETTINGS_MAX_PER_SECOND,
+};
+pub use crate::limits::{
+    MAX_CONTROL_FRAME_BYTES as CONTROL_FRAME_MAX_BYTES, MAX_JSON_DEPTH as JSON_MAX_DEPTH, MAX_SCENE_FRAME_BYTES as INLINE_SCENE_FRAME_MAX_BYTES,
+};
+// Fonte única: módulo `blob`.
+pub use crate::blob::{
+    HEADER_LEN as BLOB_HEADER_BYTES, HEADER_MAGIC as BLOB_MAGIC, HEADER_VERSION as BLOB_VERSION, KIND_PREVIEW as BLOB_KIND_PREVIEW,
+    KIND_SCENE as BLOB_KIND_SCENE,
+};
+
+/// Janela de mensagens numeradas em voo.
+// spec: PROTOCOLO §1.7/§6.2 — 8 mensagens.
+pub const NUMBERED_WINDOW: u8 = crate::limits::MAX_CONTROL_IN_FLIGHT as u8;
 
 #[cfg(test)]
 mod tests {

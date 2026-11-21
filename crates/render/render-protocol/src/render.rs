@@ -1,0 +1,928 @@
+//! Mensagens `render.*` e tipos de fio do job (`PROTOCOLO §3.4`–`§3.13`, `SCHEMAS §1`–`§2`).
+//!
+//! Forma canônica em camelCase **no fio** (`SCHEMAS §1`); o Rust mantém snake_case e converte na
+//! borda. Nenhum campo de imagem/pixel existe aqui e nenhum validator toca disco ou GPU: `output.dir`
+//! e `path` são apenas strings opacas que outra camada canonicaliza contra a allowlist.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::blob::valid_blake3;
+use crate::envelope::Envelope;
+use crate::errors::ProtocolError;
+use crate::limits::{DEFAULT_JOB_DEADLINE_MS, MAX_BASENAME_CHARS, MAX_JOB_DEADLINE_MS, MAX_JOB_ID_CHARS, MAX_OUTPUT_DIM, MAX_OUTPUT_PIXELS, MIN_OUTPUT_DIM};
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_seed() -> u32 {
+    render_core::params::SEED_DEFAULT
+}
+
+fn default_deadline() -> u32 {
+    DEFAULT_JOB_DEADLINE_MS
+}
+
+fn default_near() -> f64 {
+    0.1
+}
+
+fn default_far() -> f64 {
+    1000.0
+}
+
+fn default_layer_format() -> LayerFormat {
+    LayerFormat::Exr
+}
+
+/// Vetor 3D do fio (metros na cena).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Vec3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+/// Projeção da câmera. `orthographic` é **[v2]** e é recusada na v1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Projection {
+    Perspective,
+    Orthographic,
+}
+
+/// Câmera pinada do job / `camera.update` (`CONTRATO-CENA §3.7`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Camera {
+    pub projection: Projection,
+    pub position: Vec3,
+    pub target: Vec3,
+    pub up: Vec3,
+    pub fov_y: f64,
+    #[serde(default)]
+    pub ortho_height: f64,
+    #[serde(default = "default_near")]
+    pub near: f64,
+    #[serde(default = "default_far")]
+    pub far: f64,
+}
+
+impl Camera {
+    pub fn validate(&self) -> Result<(), ProtocolError> {
+        if self.projection != Projection::Perspective {
+            return Err(ProtocolError::unsupported_feature(
+                "camera.projection orthographic is v2; v1 only renders perspective",
+            ));
+        }
+        for (name, value) in [
+            ("position.x", self.position.x),
+            ("position.y", self.position.y),
+            ("position.z", self.position.z),
+            ("target.x", self.target.x),
+            ("target.y", self.target.y),
+            ("target.z", self.target.z),
+            ("up.x", self.up.x),
+            ("up.y", self.up.y),
+            ("up.z", self.up.z),
+            ("fovY", self.fov_y),
+            ("orthoHeight", self.ortho_height),
+            ("near", self.near),
+            ("far", self.far),
+        ] {
+            if !value.is_finite() {
+                return Err(ProtocolError::bad_request(format!("camera.{name} is not finite")));
+            }
+        }
+        if self.position == self.target {
+            return Err(ProtocolError::bad_request("camera.position equals camera.target"));
+        }
+        if self.up == (Vec3 { x: 0.0, y: 0.0, z: 0.0 }) {
+            return Err(ProtocolError::bad_request("camera.up is the zero vector"));
+        }
+        if !(0.0..=2.094_395_1).contains(&self.fov_y) || self.fov_y == 0.0 {
+            return Err(ProtocolError::bad_request("camera.fovY outside (0, 120deg]"));
+        }
+        if self.ortho_height < 0.0 {
+            return Err(ProtocolError::bad_request("camera.orthoHeight is negative"));
+        }
+        if self.near <= 0.0 || self.far <= self.near {
+            return Err(ProtocolError::bad_request("camera.near/far invalid"));
+        }
+        Ok(())
+    }
+}
+
+/// `camera.update` (30 Hz, latest-wins; `PROTOCOLO §3.4`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraUpdateMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub camera: Camera,
+    pub camera_rev: u32,
+    pub origin: CameraOrigin,
+}
+
+/// Quem dirige a câmera.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CameraOrigin {
+    Hestia,
+    Plugin,
+}
+
+// ---------------------------------------------------------------------------
+// Settings (`SCHEMAS §1`)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewQuality {
+    Draft,
+    Balanced,
+    High,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AtmosphereQuality {
+    Draft,
+    Medium,
+    High,
+    Ultra,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShadowsQuality {
+    Draft,
+    Medium,
+    High,
+    Ultra,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextureQuality {
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "2k")]
+    K2,
+    #[serde(rename = "4k")]
+    K4,
+    #[serde(rename = "8k")]
+    K8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CapturePreset {
+    Draft,
+    Medium,
+    High,
+    Ultra,
+    Capture,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroundMode {
+    Project,
+    Plane,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkyMode {
+    Cubemap,
+    Screen,
+    Hq,
+}
+
+/// Placa de horizonte: 8 assets do inventário + `off` (`SCHEMAS §1.1`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HorizonPlate {
+    Off,
+    White,
+    Desert,
+    Forest,
+    Mountains,
+    Site,
+    Town,
+    Urban,
+    WhiteGround,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SunSettings {
+    pub intensity: f64,
+    pub moon_intensity: f64,
+    pub moon_size: f64,
+    pub star_brightness: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudSettings {
+    pub density: f64,
+    pub variety: f64,
+    pub cirrus: f64,
+    pub contrails: i64,
+    pub base_height: f64,
+    pub thickness: f64,
+    pub offset_x: f64,
+    pub offset_z: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindSettings {
+    pub strength: f64,
+    pub direction: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FogSettings {
+    pub density: f64,
+    pub height: f64,
+    pub steps: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkyboxSettings {
+    /// Caminho relativo `.hdr`/`.exr`; bytes ficam fora do fio.
+    pub file: Option<String>,
+    pub rotation: f64,
+    pub brightness: f64,
+    pub sun_from_brightest: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkySettings {
+    pub mode: SkyMode,
+    pub update_interval: f64,
+    pub horizon_plate: HorizonPlate,
+    pub horizon_rotation: f64,
+    pub skybox: SkyboxSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExposureSettings {
+    pub auto: bool,
+    pub target: f64,
+    pub ev: f64,
+    pub adaptation_speed: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GradeSettings {
+    pub auto_contrast: bool,
+    pub saturation: f64,
+    pub color_temperature: f64,
+    pub color_temperature_strength: f64,
+    pub vignette: f64,
+    pub bloom: f64,
+    pub lens_flare: f64,
+    pub chromatic_aberration: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AtmosphereSettings {
+    pub time_of_day: f64,
+    pub date: String,
+    pub time_zone: i64,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub true_north_offset: f64,
+    pub sun: SunSettings,
+    pub clouds: CloudSettings,
+    pub wind: WindSettings,
+    pub fog: FogSettings,
+    pub sky: SkySettings,
+    pub exposure: ExposureSettings,
+    pub grade: GradeSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QualitySettings {
+    pub preview: PreviewQuality,
+    pub atmosphere: AtmosphereQuality,
+    pub shadows: ShadowsQuality,
+    pub textures: TextureQuality,
+    pub capture: CapturePreset,
+    pub denoise: bool,
+    #[serde(rename = "temporalAA")]
+    pub temporal_aa: bool,
+    pub max_fps: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShadowSettings {
+    pub enabled: bool,
+    pub quality: ShadowsQuality,
+    pub sharpness: f64,
+    pub cloud_shadow: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroundSettings {
+    pub mode: GroundMode,
+    pub color: String,
+    pub roughness: f64,
+}
+
+/// `RenderSettings` completo (replace, não patch).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderSettings {
+    pub version: u32,
+    pub atmosphere: AtmosphereSettings,
+    pub quality: QualitySettings,
+    pub shadows: ShadowSettings,
+    pub ground: GroundSettings,
+}
+
+/// `render.settings.set` (host → plugin; `PROTOCOLO §3.5`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsSetMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub settings_rev: u32,
+    pub settings: RenderSettings,
+}
+
+impl RenderSettings {
+    /// Faixa/tipo são recusados com `invalid_settings`, sem clamp (`SCHEMAS §1.3`).
+    pub fn validate(&self) -> Result<(), ProtocolError> {
+        if self.version != 1 {
+            return Err(ProtocolError::invalid_settings(format!("settings.version {} is not 1", self.version)));
+        }
+        let a = &self.atmosphere;
+        range("timeOfDay", a.time_of_day, 0.0, 24.0)?;
+        validate_date(&a.date)?;
+        int_range("timeZone", a.time_zone, -12, 14)?;
+        range("latitude", a.latitude, -90.0, 90.0)?;
+        range("longitude", a.longitude, -180.0, 180.0)?;
+        range("trueNorthOffset", a.true_north_offset, -180.0, 180.0)?;
+
+        range("sun.intensity", a.sun.intensity, 0.0, 2.0)?;
+        range("sun.moonIntensity", a.sun.moon_intensity, 0.0, 2.0)?;
+        range("sun.moonSize", a.sun.moon_size, 0.5, 5.0)?;
+        range("sun.starBrightness", a.sun.star_brightness, 0.0, 3.0)?;
+
+        range("clouds.density", a.clouds.density, 0.0, 1.0)?;
+        range("clouds.variety", a.clouds.variety, 0.0, 1.0)?;
+        range("clouds.cirrus", a.clouds.cirrus, 0.0, 1.0)?;
+        int_range("clouds.contrails", a.clouds.contrails, 0, 8)?;
+        range("clouds.baseHeight", a.clouds.base_height, 200.0, 5000.0)?;
+        range("clouds.thickness", a.clouds.thickness, 100.0, 3000.0)?;
+        range("clouds.offsetX", a.clouds.offset_x, -20_000.0, 20_000.0)?;
+        range("clouds.offsetZ", a.clouds.offset_z, -20_000.0, 20_000.0)?;
+
+        range("wind.strength", a.wind.strength, 0.0, 1.0)?;
+        range("wind.direction", a.wind.direction, 0.0, 360.0)?;
+
+        range("fog.density", a.fog.density, 0.0, 1.0)?;
+        range("fog.height", a.fog.height, 1.0, 500.0)?;
+        if a.fog.steps != 0 && !(8..=96).contains(&a.fog.steps) {
+            return Err(ProtocolError::invalid_settings("settings.fog.steps must be 0 (auto) or 8..=96"));
+        }
+
+        range("sky.updateInterval", a.sky.update_interval, 0.0, 2.0)?;
+        range("sky.horizonRotation", a.sky.horizon_rotation, 0.0, 1.0)?;
+        if let Some(file) = &a.sky.skybox.file {
+            let lower = file.to_ascii_lowercase();
+            if !(lower.ends_with(".hdr") || lower.ends_with(".exr")) {
+                return Err(ProtocolError::invalid_settings("sky.skybox.file must be .hdr or .exr"));
+            }
+        }
+        range("sky.skybox.rotation", a.sky.skybox.rotation, 0.0, 360.0)?;
+        range("sky.skybox.brightness", a.sky.skybox.brightness, 0.0, 2.0)?;
+
+        range("exposure.target", a.exposure.target, 0.05, 0.95)?;
+        range("exposure.ev", a.exposure.ev, -5.0, 5.0)?;
+        range("exposure.adaptationSpeed", a.exposure.adaptation_speed, 0.1, 10.0)?;
+
+        range("grade.saturation", a.grade.saturation, 0.0, 2.0)?;
+        range("grade.colorTemperature", a.grade.color_temperature, 2000.0, 12_000.0)?;
+        range("grade.colorTemperatureStrength", a.grade.color_temperature_strength, 0.0, 1.0)?;
+        range("grade.vignette", a.grade.vignette, 0.0, 1.0)?;
+        range("grade.bloom", a.grade.bloom, 0.0, 1.0)?;
+        range("grade.lensFlare", a.grade.lens_flare, 0.0, 1.0)?;
+        range("grade.chromaticAberration", a.grade.chromatic_aberration, 0.0, 1.0)?;
+
+        if self.quality.denoise {
+            return Err(ProtocolError::unsupported_feature("quality.denoise is reserved (F6); v1 requires false"));
+        }
+        if !matches!(self.quality.max_fps, 0 | 30 | 60) {
+            return Err(ProtocolError::invalid_settings("quality.maxFps must be 0, 30 or 60"));
+        }
+
+        range("shadows.sharpness", self.shadows.sharpness, 0.0, 1.0)?;
+
+        if !is_hex_color(&self.ground.color) {
+            return Err(ProtocolError::invalid_settings("ground.color must be #rrggbb"));
+        }
+        range("ground.roughness", self.ground.roughness, 0.0, 1.0)?;
+        Ok(())
+    }
+}
+
+fn range(name: &str, value: f64, min: f64, max: f64) -> Result<(), ProtocolError> {
+    if !value.is_finite() || !(min..=max).contains(&value) {
+        return Err(ProtocolError::invalid_settings(format!("settings.{name} = {value} outside {min}..={max}")));
+    }
+    Ok(())
+}
+
+fn int_range(name: &str, value: i64, min: i64, max: i64) -> Result<(), ProtocolError> {
+    if !(min..=max).contains(&value) {
+        return Err(ProtocolError::invalid_settings(format!("settings.{name} = {value} outside {min}..={max}")));
+    }
+    Ok(())
+}
+
+fn validate_date(date: &str) -> Result<(), ProtocolError> {
+    let bytes = date.as_bytes();
+    let shaped = bytes.len() == 10 && bytes[4] == b'-' && bytes[7] == b'-' && bytes.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit());
+    if !shaped {
+        return Err(ProtocolError::invalid_settings("settings.atmosphere.date must be YYYY-MM-DD"));
+    }
+    let month: u32 = date[5..7].parse().unwrap_or(0);
+    let day: u32 = date[8..10].parse().unwrap_or(0);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Err(ProtocolError::invalid_settings("settings.atmosphere.date is not a calendar date"));
+    }
+    Ok(())
+}
+
+fn is_hex_color(color: &str) -> bool {
+    color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+// ---------------------------------------------------------------------------
+// Job still
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StillFormat {
+    Png,
+    Exr,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Layer {
+    Alpha,
+    Depth,
+    ObjectId,
+    MaterialId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerFormat {
+    Exr,
+    Png,
+}
+
+/// `output` do pedido (`SCHEMAS §2.3`). `outputs[]` só existe no `done`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputSpec {
+    /// Desktop; omitido no web (`dir` é opaco aqui: allowlist/canonicalização é outra camada).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    pub basename: String,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub formats: Vec<StillFormat>,
+    #[serde(default)]
+    pub samples: u32,
+    #[serde(default)]
+    pub alpha: bool,
+    #[serde(default)]
+    pub layers: Vec<Layer>,
+    #[serde(default = "default_layer_format")]
+    pub layer_format: LayerFormat,
+    #[serde(default)]
+    pub object_id_map: bool,
+}
+
+impl OutputSpec {
+    pub fn validate(&self) -> Result<(), ProtocolError> {
+        if self.basename.is_empty()
+            || self.basename.chars().count() > MAX_BASENAME_CHARS
+            || !self.basename.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            || self.basename.contains("..")
+            || self.basename == "."
+        {
+            return Err(ProtocolError::invalid_settings("output.basename must match [A-Za-z0-9._-]{1,120} without '..'"));
+        }
+        if !(MIN_OUTPUT_DIM..=MAX_OUTPUT_DIM).contains(&self.width) || !(MIN_OUTPUT_DIM..=MAX_OUTPUT_DIM).contains(&self.height) {
+            return Err(ProtocolError::invalid_settings(format!(
+                "output.width/height outside {MIN_OUTPUT_DIM}..={MAX_OUTPUT_DIM}"
+            )));
+        }
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        if pixels > MAX_OUTPUT_PIXELS {
+            return Err(ProtocolError::invalid_settings("output exceeds 64 MP"));
+        }
+        if self.formats.is_empty() {
+            return Err(ProtocolError::invalid_settings("output.formats needs at least one format"));
+        }
+        if !matches!(self.samples, 0 | 32 | 64 | 128 | 256) {
+            return Err(ProtocolError::invalid_settings("output.samples must be 0, 32, 64, 128 or 256"));
+        }
+        if !self.layers.is_empty() {
+            return Err(ProtocolError::unsupported_feature("output.layers is contract-only in v1 and is refused (C16)"));
+        }
+        if self.object_id_map {
+            return Err(ProtocolError::unsupported_feature("output.objectIdMap is v2 and is refused in v1 (C16)"));
+        }
+        if self.layer_format == LayerFormat::Png {
+            return Err(ProtocolError::invalid_settings("output.layerFormat requires layers"));
+        }
+        if let Some(dir) = &self.dir {
+            if dir.is_empty() || dir.contains('\0') {
+                return Err(ProtocolError::invalid_settings("output.dir is empty or has NUL"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Request de still (`SCHEMAS §2.1`); panorama/vídeo são F5.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StillRequest {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+    pub scene_revision: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_rev: Option<u32>,
+    pub camera: Camera,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_rev: Option<u32>,
+    pub settings: RenderSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_hash: Option<String>,
+    pub output: OutputSpec,
+    #[serde(default = "default_true")]
+    pub deterministic: bool,
+    #[serde(default = "default_seed")]
+    pub seed: u32,
+    #[serde(default = "default_deadline")]
+    pub deadline_ms: u32,
+}
+
+impl StillRequest {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)?;
+        if let Some(id) = &self.envelope.id {
+            if id != &self.job_id {
+                return Err(ProtocolError::bad_request("jobId must equal the envelope id"));
+            }
+        }
+        if let Some(hash) = &self.settings_hash {
+            if !valid_blake3(hash) {
+                return Err(ProtocolError::bad_request("settingsHash is not blake3:<64 hex>"));
+            }
+        }
+        self.camera.validate()?;
+        self.settings.validate()?;
+        self.output.validate()?;
+        if self.deadline_ms == 0 || self.deadline_ms > MAX_JOB_DEADLINE_MS {
+            return Err(ProtocolError::invalid_settings(format!("deadlineMs must be 1..={MAX_JOB_DEADLINE_MS}")));
+        }
+        Ok(())
+    }
+}
+
+fn validate_job_id(job_id: &str) -> Result<(), ProtocolError> {
+    if job_id.is_empty()
+        || job_id.chars().count() > MAX_JOB_ID_CHARS
+        || !job_id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
+    {
+        return Err(ProtocolError::bad_request("jobId must be 1..=64 of [A-Za-z0-9._:-]"));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Job protocol
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobKind {
+    Still,
+    Panorama,
+    Video,
+}
+
+/// Fase do job. Desconhecida é preservada (enum extensível, `PROTOCOLO §9.1 #6`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Phase(String);
+
+impl Phase {
+    pub const QUEUED: &'static str = "queued";
+    pub const PREPARING: &'static str = "preparing";
+    pub const BUILDING_BVH: &'static str = "building_bvh";
+    pub const RENDERING: &'static str = "rendering";
+    pub const DENOISING: &'static str = "denoising";
+    pub const ENCODING: &'static str = "encoding";
+    pub const WRITING: &'static str = "writing";
+    pub const DONE: &'static str = "done";
+
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(value.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_known(&self) -> bool {
+        matches!(
+            self.0.as_str(),
+            Self::QUEUED | Self::PREPARING | Self::BUILDING_BVH | Self::RENDERING | Self::DENOISING | Self::ENCODING | Self::WRITING | Self::DONE
+        )
+    }
+}
+
+impl fmt::Display for Phase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// `render.job.accepted` (plugin → host, opcional).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobAcceptedMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+    pub kind: JobKind,
+    pub scene_revision: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_ms: Option<u64>,
+}
+
+/// `render.job.progress` (transiente, ≤ 10 Hz).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobProgressMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+    pub phase: Phase,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fraction: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eta_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub samples_done: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_frames: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strip: Option<u64>,
+}
+
+/// Um arquivo de `outputs[]` (`SCHEMAS §2.2`). Sem pixels: caminho/handle + hash + bytes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputFile {
+    /// `color`, `exr`, `alpha`, `depth`, `objectId`, `materialId`, `panorama`, `video`,
+    /// `objectIdMap`, `thumbnail`; desconhecido é preservado (extensível).
+    pub kind: String,
+    pub format: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+    pub hash: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_space: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fps: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+impl OutputFile {
+    fn validate(&self) -> Result<(), ProtocolError> {
+        if self.kind.is_empty() || self.format.is_empty() {
+            return Err(ProtocolError::bad_request("outputs[].kind/format is empty"));
+        }
+        if self.path.is_none() && self.handle.is_none() {
+            return Err(ProtocolError::bad_request("outputs[] needs path (desktop) or handle (web)"));
+        }
+        if self.width == 0 || self.height == 0 {
+            return Err(ProtocolError::bad_request("outputs[].width/height is zero"));
+        }
+        if !valid_blake3(&self.hash) {
+            return Err(ProtocolError::bad_request("outputs[].hash is not blake3:<64 hex>"));
+        }
+        Ok(())
+    }
+}
+
+/// Backend de `stats`/`hello.gpu`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Backend {
+    Vulkan,
+    Metal,
+    Dx12,
+    Webgpu,
+}
+
+/// `stats` do `done` (diagnóstico; chaves extras são ignoradas).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stats {
+    pub ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub samples: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triangles: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draw_calls: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak_vram_mb: Option<f64>,
+    pub backend: Backend,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<CapturePreset>,
+}
+
+/// `render.job.done` (terminal, plugin → host).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobDoneMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+    pub kind: JobKind,
+    pub scene_revision: u32,
+    pub settings_hash: String,
+    pub seed: u32,
+    #[serde(default)]
+    pub frame_index: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposure_ev: Option<f64>,
+    pub outputs: Vec<OutputFile>,
+    pub stats: Stats,
+}
+
+/// `render.job.error` (terminal do job, sempre não fatal).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobErrorMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<Phase>,
+    pub code: crate::errors::JobErrorCode,
+    pub message: String,
+    pub retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Value>,
+}
+
+/// `render.cancel` (host → plugin; idempotente).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderCancelMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+}
+
+impl CameraUpdateMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        self.camera.validate()
+    }
+}
+
+impl SettingsSetMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        self.settings.validate()
+    }
+}
+
+impl JobAcceptedMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)
+    }
+}
+
+impl JobProgressMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)?;
+        if let Some(fraction) = self.fraction {
+            if !fraction.is_finite() || !(0.0..=1.0).contains(&fraction) {
+                return Err(ProtocolError::bad_request("progress.fraction outside 0..=1"));
+            }
+        }
+        if let (Some(done), Some(total)) = (self.done, self.total) {
+            if done > total {
+                return Err(ProtocolError::bad_request("progress.done is above total"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl JobDoneMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)?;
+        if !valid_blake3(&self.settings_hash) {
+            return Err(ProtocolError::bad_request("done.settingsHash is not blake3:<64 hex>"));
+        }
+        if let Some(ev) = self.exposure_ev {
+            if !ev.is_finite() {
+                return Err(ProtocolError::bad_request("done.exposureEv is not finite"));
+            }
+        }
+        if self.outputs.is_empty() {
+            return Err(ProtocolError::bad_request("done.outputs is empty"));
+        }
+        for output in &self.outputs {
+            output.validate()?;
+        }
+        if !self.stats.ms.is_finite() || self.stats.ms < 0.0 {
+            return Err(ProtocolError::bad_request("done.stats.ms is invalid"));
+        }
+        for value in [self.stats.wall_ms, self.stats.gpu_ms, self.stats.peak_vram_mb].into_iter().flatten() {
+            if !value.is_finite() || value < 0.0 {
+                return Err(ProtocolError::bad_request("done.stats has a negative or NaN timing"));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl JobErrorMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if let Some(job_id) = &self.job_id {
+            validate_job_id(job_id)?;
+        }
+        if self.message.is_empty() || self.message.len() > 4_096 {
+            return Err(ProtocolError::bad_request("render.job.error message is empty or too long"));
+        }
+        Ok(())
+    }
+}
+
+impl RenderCancelMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)
+    }
+}
