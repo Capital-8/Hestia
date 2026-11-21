@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 30,
+  "name": "Fixture render parcial",
+  "levels": [
+    { "id": "lv_0", "name": "Térreo", "elevation": 0, "viewRange": { "top": 2.3, "cut": 1.2, "bottom": 0, "depth": 0, "direction": "down" } }
+  ],
+  "materials": {},
+  "wallTypes": {},
+  "openingTypes": {},
+  "elements": {},
+  "nextOrder": 1,
+  "defaults": { "wallTypeId": "wt_alv14", "doorTypeId": "ot_p80", "windowTypeId": "ot_j120", "wallHeight": 2.8 },
+  "settings": { "joinTolerance": 0.02, "showTags": false, "debugJoins": false, "detail": "medium" },
+  "views": [],
+  "render": {
+    "version": 1,
+    "atmosphere": { "timeOfDay": 18, "futureOnlyHere": true },
+    "output": { "width": 2560, "height": 1440 }
+  }
+}
