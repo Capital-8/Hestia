@@ -26,8 +26,12 @@ const SHOTS_FILE = path.join(ROOT, 'tests', 'render', 'reference', 'shots.json')
 const BUDGETS_FILE = path.join(ROOT, 'tests', 'render', 'benchmark', 'budgets.json');
 const DEFAULT_OUT = path.join(ROOT, 'tests', 'render', 'out', 'benchmark');
 const BASELINES_DIR = path.join(ROOT, 'tests', 'render', 'benchmark', 'baselines');
+/** Alvos Rust de `crates/<crate>/target` não podem ficar no repo (contrato); o build usa o cache do usuário. */
+const TARGET_EXTERNO =
+  process.env.HESTIA_RENDER_TARGET_DIR ||
+  path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'hestia-render-target');
 const BIN_CANDIDATES = [
-  path.join(ROOT, 'crates', 'render', 'target', 'release', 'hestia-renderer'),
+  path.join(TARGET_EXTERNO, 'release', 'hestia-renderer'),
   path.join(ROOT, 'desktop', 'src-tauri', 'target', 'debug', 'hestia-renderer'),
 ];
 

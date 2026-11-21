@@ -1,4 +1,4 @@
-# `tests/render/` — benchmark de referência (F1.18a)
+# `tests/render/` — benchmark de referência (F1.18)
 
 Como rodar e o que é versionado. Dono do assunto: `docs/render/BENCHMARK.md` (§1 cenas/shots,
 §5 medição, §6 estrutura de pastas); contrato da cena em `docs/render/CONTRATO-CENA.md`.
@@ -15,8 +15,11 @@ node tests/render/benchmark/harness.mjs --scene REF-praca-v1
 node tests/render/benchmark/harness.mjs --out tests/render/out/benchmark
 
 # 3. Medição real (F1.18b): sidecar headless, 5 warm-ups + 10 runs por cena/shot
+#    O binário sai fora do repo (regra 5): scripts/dev/build-render-sidecar.sh usa
+#    ${XDG_CACHE_HOME:-~/.cache}/hestia-render-target. O harness procura lá primeiro;
+#    HESTIA_RENDER_TARGET_DIR (ou --bin) fixa outro alvo.
+bash scripts/dev/build-render-sidecar.sh
 node tests/render/benchmark/harness.mjs --measure
-node tests/render/benchmark/harness.mjs --measure --bin crates/render/target/release/hestia-renderer
 node tests/render/benchmark/harness.mjs --measure --scene REF-praca-v1 --shot S1-frontal
 node tests/render/benchmark/harness.mjs --measure --baseline   # + baselines/<gpu>.json
 

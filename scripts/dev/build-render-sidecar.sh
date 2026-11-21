@@ -16,7 +16,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PAQUETE="render-service"
 BIN="hestia-renderer"
 CRATES="$ROOT/crates/render"
-SAIDA="$CRATES/target/release/$BIN"
+# Regra 5 do contrato: nada de `crates/*/target` dentro do repo. O alvo vai para o cache do usuário
+# (ou para HESTIA_RENDER_TARGET_DIR, quando o CI/dev quiser fixar).
+export CARGO_TARGET_DIR="${HESTIA_RENDER_TARGET_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/hestia-render-target}"
+SAIDA="$CARGO_TARGET_DIR/release/$BIN"
 BINARIES="$ROOT/desktop/src-tauri/binaries"
 CONF="$ROOT/desktop/src-tauri/tauri.conf.json"
 CHECK=0
@@ -50,6 +53,7 @@ fi
 ALVO="$BINARIES/$BIN-$TRIPLE"
 info "triple: $TRIPLE"
 info "alvo:   $ALVO"
+info "target: $CARGO_TARGET_DIR"
 
 # 3. externalBin no tauri.conf.json -------------------------------------------
 if [ -f "$CONF" ]; then
