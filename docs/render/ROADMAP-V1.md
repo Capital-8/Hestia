@@ -230,3 +230,5 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E3 | Kit de teste manual criado (`check-render-env.mjs`, `TESTE-MANUAL-F1.md`); caminho navegador depende de F1.17 — preparação desktop aberta |
 | 2026-11-21 | E2 | Resíduos F1.7 fechados (job encerra na queda, `re` no accepted, overrides adotados, L3/L4 testes; 257 testes); verificação final aberta |
 | 2026-11-21 | E4 | F1.18a **aprovada com baixas** (hashes reais, 32 corrupções exit 1, dry-run determinístico); F1.10 raster mínimo aberta |
+| 2026-11-21 | E3 | **Prévia ao vivo no desktop**: corrigidos Origin da webview, `ack`/`seq` do host, hash de malha HSM1/BLAKE3 + `vertexCount`/`indexCount` (o Rust recusava toda cena com geometria), loop de prévia 30 Hz e cena headless na abertura fria. Canvas desenha a casa/orbitra; still de fumaça ok |
+| 2026-11-21 | E1/E2/E3 | Baseline F1 commitado em três blocos (núcleo Rust, app/integração e docs/benchmark); `--strict` APROVADO; tsc 0; transferência de F1.18b/F1.19 em curso |
