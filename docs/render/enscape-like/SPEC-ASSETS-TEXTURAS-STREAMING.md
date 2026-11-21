@@ -2,7 +2,7 @@
 
 **Task:** F0.24 · **Data:** 2026-11-21 · **Branch:** `feat/render-enscape-like` (HEAD `be360461`)
 **Produto analisado:** Enscape 4.21.0.1088 (`Enscape-4.21.0.1088.exe`, SHA-256 `df339605…cfa6`)
-**Método:** descompressão local do pacote Solid (formato de `SHADER-CODEC.md` §1: registro `[616 B header][payload]`), extração **seletiva** de 12 DLLs, 33 `.glsl` e 2 JSON para um diretório de trabalho fora do repositório, e leitura estática (`strings`) — **sem Ghidra**.
+**Método:** descompressão local do pacote Solid (formato de `SHADER-CODEC.md` §1: registro `[616 B header][payload]`), extração **seletiva** de 12 DLLs, 33 `.glsl`, 1 JSON e 1 XML para um diretório de trabalho fora do repositório, e leitura estática (`strings`) — **sem Ghidra**.
 **Escopo:** caminho de asset/textura do Enscape — descoberta, import, decode, compressão, upload, mips, streaming, bindless, cache — e o mapa para o Hestia.
 **Não-escopo:** código de produção do Hestia (nada foi alterado), cópia de assets/shaders.
 
@@ -661,7 +661,28 @@ grep -n "SceneTextureCache::put\|TextureMipBudgeter\|readEncryptedImage" rendere
 grep -n "^m_textureStreaming\|^m_compress\|^r_sceneTexture\|^r_texture" renderer.strings.txt
 ```
 
-### 10.3 Âncoras de linha principais
+### 10.3 Cobertura dos termos investigados
+
+| Termo pedido | Onde apareceu | Situação |
+|---|---|---|
+| `TextureDataManager` | `renderer.strings.txt:64284-64293`, `:89111-89113` | encontrado (gerenciador de texturas por caminho, com thread de load) |
+| `SceneTextureCache` | `renderer.strings.txt:70429`, `:88200`, `:90484` | encontrado (cache em memória chaveado por `MaterialTextureRequest`) |
+| `MaterialTextureRequest` | RTTI em `renderer.strings.txt:88200`, `:90484` | encontrado como **tipo**; campos não visíveis sem decompilação (L1) |
+| `TextureUtils` | `renderer.strings.txt:71830-71849`, `:73558-73612` | encontrado (`ImageLoader`, `BasisUExporterImpl`, `saveTextureToFile`) |
+| `ImageLoader` | `renderer.strings.txt:73605-73626`, `:88668` | encontrado (DDS, KTX2, imagem criptografada) |
+| `readKTX2` | `renderer.strings.txt:88668-88669`, `:91310-91311` | encontrado como `TextureUtils::ImageLoader::readKTX2(ifstream&, uint, uint)` |
+| `BindlessTexturing` | `BindlessTexturing.glsl` (288 linhas) | encontrado como **shader**; nenhuma string no DLL |
+| `TextureFiltering` | `TextureFiltering.glsl` (76 linhas) | encontrado como **shader**; filtros bicúbicos |
+| `ModelTexturing` | `ModelTexturing.glsl` (746 linhas) | encontrado como **shader**; slots, UV, handles |
+| `TextureCompression` | `renderer.strings.txt:64287`, `:73131-73132`, `:74040-74041` | **nome literal não existe**; o conceito está em `compressTextureData`/`m_compressAlbedo` |
+| `GPUTexture` | `renderer.strings.txt:71697` (`TextureBase::...GPUMemory`), `:88221-88225` (`GPUMemoryPool`) | **nome literal não existe**; a camada é `rhi::TextureBase`/`GPUResourceAllocator` |
+| `GPUMemory` | `renderer.strings.txt:71916`, `:71924`, `:71993` (`[GPUMEM]`), `:88221` (`GPUMemoryPool`) | encontrado como **tracker**, não como tipo de textura |
+| `AssetDeployment` | `Enscape.AssetDeployment.Adapter.dll` (+ `.strings.txt`) | encontrado no **host**, não no renderer |
+| `CustomAssetEditor` | `Enscape.CustomAssetEditor.dll/.exe` (+ `.strings.txt`) | encontrado no **host** (import/export de assets) |
+| `ContentTooling` | — | **não encontrado** (nem string, nem DLL, nem shader) |
+| `SceneTextureManagement` | `renderer.strings.txt:70383-70429` | encontrado (`Base` e `NextGen`) |
+
+### 10.4 Âncoras de linha principais
 
 | Assunto | Local |
 |---|---|
