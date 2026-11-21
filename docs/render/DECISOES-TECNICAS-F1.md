@@ -15,7 +15,7 @@
 
 | Marca | Significado |
 |---|---|
-| **[M]** | **medido** e registrado; a fonte é citada (`BENCHMARK §…`, `ARQUITETURA §…`) |
+| **[M]** | **número documentado** com fonte (`BENCHMARK §…`, `ARQUITETURA §…`); pode ser orçamento ou medição já registrada |
 | **[D]** | **derivado** por aritmética de um número **[M]** (a conta aparece na linha) |
 | **[C]** | decisão de **contrato/especificação** já ratificada em outro documento (não é medida) |
 | **[P]** | **proposta** desta task; vira requisito quando o dono ratificar na §4 |
@@ -111,8 +111,8 @@ Restrições técnicas do alvo (não são números de produto, são do WebGPU):
 **B.** Razões, em ordem de peso:
 
 1. **A aritmética dá o piso.** 1080p = 2.073.600 px; 720p = 921.600 px → **44,4 %** dos pixels **[D]**. Se o
-   desktop fecha 16,7 ms a 1080p (`BENCHMARK §5.1`), o mesmo custo/pixel a 720p custa ~7,4 ms **[D]** — folga de
-   ~4,5× sobre o pior caso de 33,3 ms. O piso 720p não é "generoso": é o ponto em que o web ainda tem margem para
+   orçamento desktop é 16,7 ms a 1080p (`BENCHMARK §5.1`), o mesmo custo/pixel a 720p custa ~7,4 ms **[D]** — folga
+   de ~4,5× sobre o pior caso de 33,3 ms. O piso 720p não é "generoso": é o ponto em que o web ainda tem margem para
    pagar a thread única e o overhead do browser.
 2. **O teto de 2× é defensável.** Still 4K desktop ≤60 s no pior caso (`BENCHMARK §5.1`) → web ≤120 s **[D]** dá
    espaço para `wasm32`/uma thread sem prometer paridade que a arquitetura não tem; o limite duro continua sendo o
@@ -135,8 +135,8 @@ gate depois de medido e ratificado (§5).
 | Preview — resolução interna máxima | 1080p de canvas real | **1920×1080**, DPR do canvas fixado em **1,0** | evita orçamento dependente de tela **[P]** · gate |
 | Preview — escala efetiva mínima | n/a | **0,5** (960×540); abaixo disso, `unsupported` com motivo | piso de legibilidade **[P]** · gate |
 | Time-to-first-frame após sync | ≤1,0 s / ≤2,0 s | **≤2,0 s alvo / ≤3,0 s gate** | pior caso desktop **[D]** · gate |
-| Sync snapshot 1 M triângulos | ≤1,5 s / ≤3,0 s | **≤3,0 s alvo / ≤6,0 s gate** (2×) | pior caso desktop **[D]** · alvo |
-| Still 4K (3840×2160, `capture`) | ≤20 s / ≤60 s | **≤120 s alvo** (2×); duro = `deadlineMs` (default 300 s) | **[D]** + `SCHEMAS §2.1` · gate |
+| Sync snapshot 1 M triângulos | ≤1,5 s / ≤3,0 s | **≤3,0 s alvo / ≤6,0 s gate** (2×) | pior caso desktop **[D]** · alvo (fora do gate F1) |
+| Still 4K (3840×2160, `capture`) | ≤20 s / ≤60 s | **≤120 s alvo** (2×); duro = `deadlineMs` (default 300 s) | **[D]** + `SCHEMAS §2.1` · gate F1-W4 |
 | Memória de GPU do renderer (working set) | ≤512 MB / ≤1,0 GB | **≤256 MiB alvo / ≤384 MiB gate** | alinhado ao `OrcamentoVram` de 256 MiB (`SPEC-ASSETS §6.1`) **[C]** · gate |
 | Memória do worker/aba (RSS) | ≤300 MB ocioso / ≤600 MB | **≤300 MiB ocioso / ≤600 MiB pico** | mesma régua do desktop **[P]** · alvo |
 | Snapshot / delta / blob | 512 / 32 / 512 MiB | **192 / 16 / 192 MiB** | `CONTRATO §7.1`; `PROTOCOLO §1.7` **[C]** · gate (já contratual) |

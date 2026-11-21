@@ -40,3 +40,44 @@ Comandos executados na raiz do repositório. “Normativo” = fora de `REVISAO-
 | Cabeçalhos/seções | Numeração de `##`/`###` íntegra nos 11 documentos conferidos; sem seção duplicada ou tabela truncada |
 
 ---
+## 2. C01–C26 — estado real, com evidência no arquivo
+
+Legenda: **FECHADO** = a forma antiga não existe mais em documento normativo · **FECHADO (ratificar)** = só falta
+assinatura do dono · **PARCIAL** = o núcleo foi corrigido, mas há resíduo normativo · **ABERTO** = não chegou ao
+documento que executa.
+
+| ID | Estado | Evidência (documento + seção/linha + citação curta) | Resíduo |
+|---|---|---|---|
+| **C01** | **FECHADO** | `FLUXO.md:17` “a `SPEC-ATMOSFERA` v1 é **histórica**; não é fonte deste fluxo”; `UI.md:6` idem; `BENCHMARK.md:8–9` idem; `PROTOCOLO.md:375` “a v1 é histórica — C01”; `SCHEMAS §0:19–20` | nenhum (`grep` do item 1.4) |
+| **C02** | **FECHADO** | `SHADER-CODEC.md:3` “**STATUS: RESOLVIDO (C02)**… lacuna bloqueante nº 4… **fechada**”; `INVENTARIO §2.1` nota F0.3 | — |
+| **C03** | **FECHADO** | `BENCHMARK §3.1:216–218` “request **na forma canônica de `SCHEMAS §6`**… `output{dir,basename,width,height,formats[]…}`”; `FLUXO §6.1:559–560` “`output` — nunca `outputs`”; `SCHEMAS §0:32` | — |
+| **C04** | **FECHADO** | `BENCHMARK §3.1:220–250` bloco JSON com pins + `settings` inline + `output`; `:248` “**Não há** `scenePath`, `atmosphere`, `quality` nem `caseId` no topo” | — |
+| **C05** | **FECHADO** | `SCHEMAS §0:36–38` “cinco valores canônicos… `capture` **não é** alias de `ultra`”; `UI §7.11:610` “Rascunho · Alta · Ultra · **Captura** (default **Captura**)”; `BENCHMARK §3.1:209` e `§5.1:359` com `capture` | resíduo de `preview` em §3.1 (ver R2) |
+| **C06** | **FECHADO** | `SCHEMAS §3.2` “Cascatas CSM **4**” em todos os presets; `BENCHMARK §5.4:405` “Sombras (CSM **4** cascatas)”; `SPEC-GI §6.1:619` “CSM 4 cascatas… **sem AA na v1** (FXAA é v2)”; `SPEC-QUALIDADE §7:452` nota de substituição | — |
+| **C07** | **FECHADO** | `BENCHMARK §4.3:303–308` “Há **dois portões independentes** (C07)… Paridade [P]… **pós-F4**. Não bloqueia fase nenhuma”; tabela `§4.3.1` só com golden local **[O]**; `§4.3.2` toda vs Enscape **[P]/[R]**; `§7:489–508` e `§9:560–565` idem | — |
+| **C08** | **FECHADO** | `BENCHMARK §2.1:128` “`r_captureOriginalRes 0`”; `SCHEMAS §6`; `SPEC-ATMOSFERA §5.3` (histórica) | — |
+| **C09** | **FECHADO** | `SCHEMAS §0:22` “Para **cor/GBuffer**: `SPEC-COLOR-MANAGEMENT.md` (F0.18) §7.2/§7.3”; `CONTRATO §2.4`; `SPEC-MATERIAIS §8.1` | — |
+| **C10** | **FECHADO** | `UI §7.9:581–584` “a exposição do still é **fixada para captura**… a UI mostra ‘exposição fixada para captura’ e o EV efetivo”; `SCHEMAS §1.1:171–173`; `PROTOCOLO §3.6:448` | — |
+| **C11** | **FECHADO** | `CONTRATO §9.1:844–847` “`byteLength`: 60… índices `offset: 48`”; `§3.3` | — |
+| **C12** | **FECHADO** | `PROTOCOLO §2.2:206` `granted` inclui `events.subscribe`; `:227` “por isso aparece em `granted` (C12)” | — |
+| **C13** | **FECHADO** | `BENCHMARK §5.1:366` “≤ 3 / 5 / 6 / 6 ms (`draft`/`medium`/`high`/`ultra`)… ≤ 7 ms (`capture`)”; `§5.4:408` e `§7:507`; `SCHEMAS §3.2`; `budgets.json` `atmosphereMs1080p` | aritmética de passes (R1, não é C13) |
+| **C14** | **FECHADO** | `SPEC-POST §9.2:516` “… → bloom → sharpen → tonemap → fxaa → encode”; `:513` “bloom continua antes do sharpen (C14)” | — |
+| **C15** | **FECHADO** | `FLUXO §8:700–701` “**Pseudocódigo**… o normativo é `PROTOCOLO §3.7/§3.8`”; `§8.1:706` e `§8.2:717` usam `output`; `PROTOCOLO §3.7/§3.8` | — |
+| **C16** | **FECHADO** | `SCHEMAS §2.3` “`layers`… **v1 exige `[]`** (C16)”; `PROTOCOLO §3.6:441`; `CONTRATO §8`; `UI §7.11:615` camadas desabilitadas | — |
+| **C17** | **FECHADO (ratificar)** | `DECISOES-F0 §1.1:46` “v1 = terreno apenas… **ratificação do dono no gate F0**”; `PLANO` decisão 13; `CONTRATO §8:722` “**v1 não anuncia** `water`, `vegetation`…” | falta assinatura do dono |
+| **C18** | **FECHADO** | `BENCHMARK §3.1:206` “`REF-praca-v1.json` (formato Hestia; **nunca** `.hip`)”; `SCHEMAS §5:464` “nunca `ref-praca.hip`” | — |
+| **C19** | **FECHADO** | `UI §7.4:454` “Desligada / branca / deserto / floresta / montanhas / obra (`site`) / cidade (`town`) / urbano (`urban`) / chão branco (`whiteGround`)”; `SCHEMAS §1.1:144,151–152` “8 assets… além de `off`” | — |
+| **C20** | **FECHADO** | `UI §9.9:817` `idle` com “`{emptyReason}`”; `:826` “`idle` é **um** estado… Não existe uma nona linha”; `FLUXO §3.2:153` “Também é o estado do projeto vazio” | — |
+| **C21** | **FECHADO** | `ARQUITETURA §9:690` “Job de still de fumaça (1080p, `samples: 32`)… `1 amostra` não é valor válido (C21)”; `SCHEMAS §2.3` “**1 não é válido**” | — |
+| **C22** | **PARCIAL** | `SCHEMAS §1.2:211–213` “`Project.render` **não tem** `still`, `skybox` de topo nem `quality.preview`… como no `FLUXO §5.2`”; `PROTOCOLO §3.5:377–379` sem bloco `preview`; `FLUXO §5.2:427–459` coerente | **`SPEC-QUALIDADE-PRESETS §6` #2:406 ainda diz `Project.render.still.quality`** — forma que `SCHEMAS §1.2:219` proíbe reabrir (R3) |
+| **C23** | **FECHADO** | `UI:6` e `:625`; `FLUXO:18`, `:434`, `:583`; `PROTOCOLO:380`; `BENCHMARK:7` — todos citam `SPEC-QUALIDADE-PRESETS` (F0.16) | — |
+| **C24** | **PARCIAL** | `PLANO:72` “F0.23 **entregue parcial**… faltam `CI.md` e entrada npm”; `ESTADO-ATUAL §3:45–51` idem | F0.23 aberta; `PLANO`/`ESTADO` não refletem F0.24/0.25/0.29 (R6) |
+| **C25** | **FECHADO** | `BENCHMARK §4.1:286` “M2 ΔE 2000 — RGB→linear→XYZ D65→Lab→ΔE2000” (sem o passo `sRGB` antigo) | — |
+| **C26** | **FECHADO** | `UI §10.2:852` “Fechar: `Tab` até a aba e `Enter` no `×` focável” (a pergunta “`Delete`? Não…” foi removida); `INVENTARIO §2.1/§2.2` anotados | — |
+
+**Contagem:** 23 FECHADO · 1 FECHADO (ratificar) · 2 PARCIAL · **0 ABERTO**.
+Comparação com a revisão F0.27 (`REVISAO-FINAL-F0 §1`): 8 fechados / 1 ratificar / 14 parciais / 3 abertos → **+15
+fechados, −12 parciais, −3 abertos**. A propagação da F0.28 é real: nenhum dos 6 bloqueantes originais continua na
+forma antiga.
+
+---
