@@ -1,5 +1,4 @@
 import type { PecaResolvida } from '@hestia/engine';
-import { fantasmaDaFrente, folhaDoVaoNaGrade } from '@hestia/model';
 import * as THREE from 'three';
 import type {
   FaceExternaCaixa,
@@ -332,49 +331,3 @@ export function atualizarBlocoChapaFantasma(
   chapaFantasma.grupo.visible = true;
 }
 
-/**
- * Desenha a FRENTE FANTASMA no plano da frente da caixa: retângulo da área da frente (regra da F1, via
- * `fantasmaDaFrente`), cinza translúcido e fino, no lugar da chapa de 18 mm. `frenteY` é o plano da face (metros).
- */
-export function atualizarBlocoFantasmaFrente(
-  bloco: BlocoVisual,
-  vao: VaoResolvido,
-  grade: { xs: number[]; zs: number[] },
-  espessuraPadraoMm: number,
-  frenteY: number,
-): void {
-  const folha = folhaDoVaoNaGrade(
-    {
-      id: vao.id,
-      x0: vao.min[0] * 1000,
-      x1: vao.max[0] * 1000,
-      z0: vao.min[2] * 1000,
-      z1: vao.max[2] * 1000,
-    },
-    grade,
-  );
-  if (folha === null) {
-    bloco.grupo.visible = false;
-    return;
-  }
-  const fantasma = fantasmaDaFrente(
-    { id: folha.id, c0: folha.c0, c1: folha.c1, r0: folha.r0, r1: folha.r1 },
-    grade,
-    espessuraPadraoMm,
-  );
-  if (typeof fantasma === 'string') {
-    bloco.grupo.visible = false;
-    return;
-  }
-  const x0 = fantasma.x0 / 1000;
-  const x1 = fantasma.x1 / 1000;
-  const z0 = fantasma.z0 / 1000;
-  const z1 = fantasma.z1 / 1000;
-  const espessura = 0.002;
-  bloco.grupo.position.set((x0 + x1) / 2, frenteY, (z0 + z1) / 2);
-  bloco.grupo.scale.set(Math.max(1e-4, x1 - x0), espessura, Math.max(1e-4, z1 - z0));
-  bloco.material.color.setHex(COR_FANTASMA_FRENTE);
-  bloco.material.opacity = 0.4;
-  bloco.materialArestas.color.setHex(COR_FANTASMA_FRENTE_ARESTA);
-  bloco.grupo.visible = true;
-}
