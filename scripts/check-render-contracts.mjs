@@ -1002,7 +1002,7 @@ function checkSchemasAndFixtures() {
   if (clean && schemaCount > 0 && pairsOk > 0) {
     ok(
       check,
-      `${schemaCount} schema(s) com $ref resolvível; ${pairsOk}/${INSTANCE_PAIRS.length} fixture(s) válido(s); forma canônica §2 e ${copiesOk}/${COPY_PAIRS.length} cópia(s) docs×tests conferida(s)`,
+      `${schemaCount} schema(s) com $ref resolvível; ${pairsOk}/${INSTANCE_PAIRS.length} fixture(s) válido(s); ${invalidOk}/${INVALID_INSTANCE_PAIRS.length} inválida(s) recusada(s) (prova de dente); forma canônica §2 e ${copiesOk}/${COPY_PAIRS.length} cópia(s) docs×tests conferida(s)`,
     );
   }
 }
