@@ -225,4 +225,188 @@ mesmo fluxo da galeria.
 
 ---
 
+## 2. `D-TEXTURA-WEB` — formato, compressão e cache de textura no web
+
+### 2.1 Contexto
+
+| Fato | Fonte |
+|---|---|
+| v1 aceita **PNG/JPEG**; `image/webp` e `image/ktx2` são **v2** (allowlist de `mime`) | `CONTRATO §3.5`; `CONTRATO §6.2` (feature `ktx2` = v2) |
+| Bytes ficam **fora do protocolo** (`uri` + `hash` BLAKE3); web por blob/OPFS — este último marcado "a confirmar" | `CONTRATO §3.5`, l. 327; `PROTOCOLO §1.3` |
+| Cache por `texture.id + hash`; dois ids com o mesmo hash compartilham a textura de GPU | `CONTRATO §4.3` |
+| v1 = PNG/JPEG + cache por hash; **KTX2 é v2** | `DESVIOS §DV-21`; `SPEC-ASSETS §6.3` (v2.1) |
+| Limites: desktop 10.000 texturas / 8192 px; web 2.000 / 4096 px; cena web > limite = erro | `CONTRATO §7.1` |
+| Presets pedem base de textura 512 / 2K / 4K / 8K / 4K–8K | `SCHEMAS §3.2` |
+| `OrcamentoVram` hoje conta **só geometria**, teto 256 MiB | `SPEC-ASSETS §6.1` |
+| KTX2+Basis reduz memória de GPU em até 4× (BC7) / 8× (BC1), estimativa da própria spec | `SPEC-ASSETS §6.3` |
+| Cena de referência **não tem texturas em F1–F2**; F3 usa xadrez procedural 1 m para filtro/mip | `BENCHMARK §1.1` |
+
+O que falta decidir: **com o que a GPU web é alimentada** (RGBA8 ou bloco comprimido), **quando** converter,
+**quanto custa** decodificar, **se** o decode vai para OPFS, **qual** é o limite efetivo de lado e **o que
+acontece** com textura acima dele. A `REVISAO §4` é precisa: "critério 'teste de textura web' é vago; falta
+decidir bytes/OPFS × handle, orçamento de memória e o que acontece com textura > 4096/lado".
+
+Restrições do alvo (WebGPU, não números de produto):
+
+- Compressão de textura é **feature opcional** do adaptador: `texture-compression-bc`, `texture-compression-etc2`,
+  `texture-compression-astc` (especificação WebGPU; `wgpu` expõe em `adapter.features()`). **BC não é núcleo** —
+  existe no D3D12/Vulkan de desktop, mas não é garantido; ETC2/ASTC variam por plataforma. Nenhum formato comprimido
+  pode ser pré-requisito.
+- `rgba8unorm`/`rgba8unorm-srgb` são núcleo e filtráveis. `rgba16float` é filtrável no núcleo; `rgba32float` exige
+  `float32-filterable` (não assumido) — por isso HDR no web v1 fica restrito a alvos internos, não a material.
+- `maxTextureDimension2D` é consultável e pode ser **menor** que 4096; o anúncio no `hello` deve ser o **efetivo**,
+  não a constante (`PROTOCOLO §2.1`; `ARQUITETURA §4.2`).
+- Sem threads (`SharedArrayBuffer` não garantido, `ARQUITETURA §4.3`): decode e upload competem com o frame no
+  mesmo event loop do worker.
+
+### 2.2 Opções
+
+**A — RGBA8 + mips na v1 (sem compressão).** PNG/JPEG → decode no worker → `rgba8unorm-srgb` (cor) ou
+`rgba8unorm` (linear/normal) → mips gerados no upload → cache em memória por hash.
+*Prós:* zero dependência de feature; um caminho só; casa com o contrato v1 e com `DV-21`; testável hoje; a cena de
+referência nem tem textura em F1–F2 (`BENCHMARK §1.1`).
+*Contras:* memória alta (4096² + mips = **85,3 MiB** **[D]**, ver §2.4); o teto de 256 MiB limita a ~12 texturas 2K
+**[D]**; decode de PNG no worker custa CPU e pode atrasar o primeiro frame.
+
+**B — KTX2 + Basis Universal já na v1.** Pré-comprimir no catálogo, transcode no load para BC7/BC1/ASTC/ETC2
+conforme `adapter.features()`, com RGBA8 como último recurso.
+*Prós:* melhor memória (até 4–8× segundo `SPEC-ASSETS §6.3`); tira o decode zlib do runtime.
+*Contras:* exige mudar o contrato v1 (`image/ktx2` é v2), subir o transcoder para o `.wasm`, criar 4 caminhos de
+formato + fallback e um modo de falha novo ("transcode failed"); nada disso é preciso para passar F1-W1…W6.
+
+**C — Híbrido:** RGBA8 para textura de projeto (contrato intacto) + KTX2 **só** para assets do próprio Hestia
+(catálogo/horizontes) e **só** quando o adaptador anunciar o formato.
+*Prós:* ganha memória onde o Hestia controla o asset; não mexe no contrato do projeto.
+*Contras:* dois pipelines de upload; o asset do catálogo precisa de build KTX2 e versionamento; ainda é trabalho de
+v2.
+
+### 2.3 Recomendação
+
+**A na v1**, com **C como caminho de v2.1** e B rejeitada para a v1. Motivos:
+
+1. **Contrato:** `image/ktx2` está declarado v2 em dois lugares (`CONTRATO §3.5` e `§6.2`) e a v1 é PNG/JPEG
+   (`DV-21`). Aceitar KTX2 na v1 seria redefinir forma de dados — fora do escopo desta task e sem ganho de gate.
+2. **Nenhum gate de F1 depende de compressão:** a cena de referência não tem textura em F1–F2 e F3 usa xadrez
+   procedural (`BENCHMARK §1.1`). A compressão é otimização de memória para projeto grande, que é caso de **F4/v2**
+   (o próprio `D-ASSETS-STREAMING` põe o caso de benchmark de textura na F4).
+3. **Custo/benefício desfavorável agora:** o pipeline comprimido precisa de 4 formatos + fallback + teste de
+   transcode, num alvo de thread única, para resolver um problema que só aparece com muitas texturas. O risco de
+   regressão supera o ganho antes de existir medição de memória real.
+4. **Gatilho objetivo para mudar** (não é "quando doer"): adotar C (e depois B) quando **qualquer** condição for
+   medida e registrada:
+   - (a) o working set de textura da cena de referência em `high` passar de **256 MiB** (teto de §1.4);
+   - (b) o tempo de primeira abertura gasto em decode/upload passar de **25 % do orçamento de TTF** (F1-W2);
+   - (c) o projeto de referência passar de **200 texturas** distintas;
+   - (d) mobile/Android virar alvo de v1 (onde ETC2/ASTC são o caminho natural).
+   Quando (a)–(d) disparar, a ordem é **C → B**, nunca "B direto".
+
+### 2.4 Orçamento de memória por textura (por que 4096 dói)
+
+Bytes de uma textura 2D com cadeia completa de mips = `w · h · 4 · 4/3` (RGBA8 + ~33 % de mips) **[D]**:
+
+| Lado | Sem mips | Com mips (4/3) | Quantas cabem em 256 MiB |
+|---:|---:|---:|---:|
+| 512² | 1,0 MiB | 1,33 MiB | ~192 |
+| 1024² | 4,0 MiB | 5,33 MiB | ~48 |
+| 2048² | 16,0 MiB | 21,33 MiB | ~12 |
+| 4096² | 64,0 MiB | **85,33 MiB** | **~3** |
+| 8192² | 256,0 MiB | 341,33 MiB | 0 (acima do teto e do limite web) |
+
+Leitura: no web, **uma** textura 4K de cor ocupa 1/3 do orçamento de 256 MiB. Um material PBR típico com
+cor+normal+roughness em 2K custa **64 MiB** (3 × 21,33) **[D]** — só cabem 4 materiais texturizados. É por isso que
+o teto de resolução do preset (`SCHEMAS §3.2`) importa mais no web que no desktop, e por que o degrau de memória da
+§1.5 (#5) reduz `base_mip` antes de derrubar a sessão.
+
+### 2.5 Regras de formato e upload
+
+| Item | Regra | Base |
+|---|---|---|
+| Cor (albedo/emissivo) | `rgba8unorm-srgb`; amostragem decodifica sRGB→linear no hardware | `SCHEMAS §0`; `D-COR-GBUFFER` |
+| Normal / roughness / metalness / máscara | `rgba8unorm` (linear, sem transferência) | `CONTRATO §3.5` (`colorSpace`) |
+| HDR/IBL de material | **não** na v1 web; `rgba16float` só para alvo/LUT interno | `ARQUITETURA §4.3` |
+| `rgba32float` | proibido como material (exigiria `float32-filterable`) | spec WebGPU |
+| Mips | gerados no upload (box filter), cadeia completa: `floor(log2(max(w,h))) + 1` níveis | `SPEC-ASSETS §7.3` (box) |
+| Anisotropia | pedir 8 (`SPEC-ASSETS §2.4`); se o backend não expuser, efetivo = 1 e **registrar em `stats`** | **[?]** no web |
+| NPOT | aceito (WebGPU não exige potência de 2); mips seguem a fórmula acima | spec WebGPU |
+| Formato comprimido | recusado na v1 com `unsupported_feature` (mime fora da allowlist) | `CONTRATO §3.5` |
+
+**Limite efetivo de lado [P]:**
+
+```
+efetivo = min(teto_do_preset, 4096, adapter.limits.maxTextureDimension2D)
+```
+
+- O valor vai no `hello.render.limits.maxTextureDim` (campo já existente, `PROTOCOLO §2.1`) para o host validar
+  **antes** de enviar.
+- `ultra`/`capture` pedem 8K (`SCHEMAS §3.2`) e no web caem para o efetivo; o preset continua `ultra`/`capture`,
+  mas o efetivo de textura é registrado em `stats` (é o "qualidade ajustada à GPU do navegador" de
+  `ARQUITETURA §4.4`).
+
+**Textura acima do efetivo — política (assimétrica e explícita):**
+
+| Alvo | Fonte > limite | Ação | Registro |
+|---|---|---|---|
+| Desktop | > 8192 px | `asset_too_large` (erro) | `render.job.error`, detalhe id/dimensão/limite |
+| Web | > efetivo | **downscale anunciado** para o efetivo (uma vez por hash) | `stats.textures.downscaled[] = {id, hash, from, to}` + aviso na UI ao abrir o projeto |
+
+Por que não o mesmo comportamento: recusar a cena inteira no web por uma textura 8K tornaria o projeto
+"desktop-only" — o oposto da decisão A (`ARQUITETURA §4.4`: "não há desktop-only como fallback de escopo"). O
+downscale preserva o projeto; o anúncio + `stats` preservam a explicabilidade do still. **Nunca** é silencioso e
+**nunca** altera o `hash` do arquivo (o hash é dos bytes, `CONTRATO §3.5`); o registro é do **efetivo** usado.
+
+### 2.6 Decode, custo e cache
+
+| Item | v1 | v2 |
+|---|---|---|
+| Onde decodifica | **worker**, nunca na main thread (`ARQUITETURA §5.3` #10) | idem |
+| Caminho | `File/ArrayBuffer` → `decode` → mips → `Queue::write_texture` (`ARQUITETURA §6.3`) | idem |
+| Crítico para o 1º frame? | **não**: o 1º frame usa o `color` do material como placeholder; a textura entra depois | idem |
+| Ritmo | no máximo **2 uploads por frame**; frame nunca espera decode | ajustável |
+| Pronto | cena de referência 100 % texturizada ≤ **2× o TTF** (≤4 s) **[P]** | idem |
+| Cache GPU | por `texture.id + hash`, em memória (`CONTRATO §4.3`) | idem |
+| Cache de bytes | cache HTTP do browser (o `uri` é o mesmo) | — |
+| Cache OPFS | **não** | `<hash>/<decoderVersion>/<formato>/<mips>`, LRU por bytes, quota via `navigator.storage.estimate()` |
+
+Por que OPFS fica para v2: guardar RGBA8 decodificado é 3–5× o PNG e estoura quota; guardar o PNG duplica o cache
+HTTP sem ganho medido; e o ganho real (abertura de projeto grande) só existe com KTX2 — que é v2.1
+(`SPEC-ASSETS §6.3`, itens v2.1/v2.4). O gatilho de OPFS é o mesmo (b): tempo de abertura acima de 25 % do TTF.
+
+**Custo de decode:** **[?]** — medir `ms` por textura em 1K/2K/4K no worker (decode + mips + upload), com a cena
+de textura de F4 (`D-ASSETS-STREAMING`). O que já é critério hoje: decode **não** pode bloquear frame (F1-T1) e o
+conjunto não pode estourar F1-W2.
+
+### 2.7 Critério de aceite testável (F1-T)
+
+| ID | Teste | Passa se |
+|---|---|---|
+| F1-T1 | cena web com 20 texturas 2K (cor+normal+roughness) | 20 uploads únicos; working set ≤256 MiB; **0 ms** de decode na main thread (contador); 1º frame não espera textura; TTF ≤3,0 s (F1-W2) |
+| F1-T2 | textura 8192² no projeto | web: downscale para 4096 com entrada única em `stats.textures.downscaled` e aviso; desktop: carrega 8192; 9000² → `asset_too_large` nos dois |
+| F1-T3 | dois `texture.id` com o **mesmo** hash | `texture_uploads == 1` e `texture_cache_hits == 1` (cache por hash, `CONTRATO §4.3`) |
+| F1-T4 | textura ausente no disco | preview cai para `color`, 1 aviso por hash; still → `asset_missing` (`CONTRATO §3.5`) |
+| F1-T5 | textura NPOT 1000×700 | renderiza sem artefato; `mipLevelCount = 11` (`floor(log2(1000))+1`); sem validação de `wgpu` |
+| F1-T6 | pressão: 300 MiB de textura pedidos | sem `device.lost`; `base_mip`/LRU atuam; `stats.texture_bytes` ≤ teto; frame p95 ≤33,3 ms (F1-W1) |
+| F1-T7 | KTX2 enviado na v1 | `unsupported_feature` com detalhe (allowlist de `mime`), sem panic |
+
+F1-T1/T3/T5 rodam no worker web; F1-T2/T4 têm a metade desktop no teste de contrato (Rust) e a metade web no
+harness de F1. Nenhum teste exige imagem de referência: são contadores e erros de contrato.
+
+### 2.8 Custo e risco
+
+| Risco | Impacto | Mitigação |
+|---|---|---|
+| 4K RGBA8 derruba o orçamento de 256 MiB | alto (web lento/instável) | teto de preset + `base_mip` + downscale anunciado; medir F1-T6 |
+| Downscale mascarar diferença desktop×web no still | médio | registrar `from/to` por hash em `stats`; o relatório de still web lista os downscales |
+| Decode no worker competir com o frame (thread única) | médio | fila com limite de 2 uploads/frame + placeholder; medir F1-T1 |
+| OPFS virar requisito cedo | baixo | explicitamente v2; gatilho (b) |
+| `maxTextureDimension2D < 4096` em algum adaptador | baixo | anunciar o efetivo, não a constante; teste F1-T2 com limite forçado |
+
+### 2.9 Dono e fase
+
+**Dono:** ARQ (contrato e limites) com RENDER na implementação do upload. **Fase:** decisão fechada na F1 (A);
+KTX2/OPFS são v2.1/v2.4 com gatilho medido. O caso de benchmark de textura é da F4 (`D-ASSETS-STREAMING`,
+`DECISOES-F0 §3`).
+
+---
+
 <!-- F0.30:CONTINUA -->
+

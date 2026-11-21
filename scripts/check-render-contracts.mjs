@@ -46,11 +46,12 @@ const rel = (file) => path.relative(ROOT, file).split(path.sep).join('/');
 const read = (relPath) => readFileSync(abs(relPath), 'utf8');
 
 const results = [];
-function add(severity, check, message, file) {
-  results.push({ severity, check, message, file: file ?? null });
+function add(severity, check, message, file, exempt = false) {
+  results.push({ severity, check, message, file: file ?? null, exempt });
 }
 const ok = (check, message) => add('ok', check, message);
-const warn = (check, message, file) => add('warn', check, message, file);
+// `exempt` = débito declarado (ver DESVIOS.md / CI.md §3): visível no relatório, não reprova em --strict.
+const warn = (check, message, file, opts) => add('warn', check, message, file, opts?.exempt === true);
 const pending = (check, message, file) => add('pending', check, message, file);
 const error = (check, message, file) => add('error', check, message, file);
 
@@ -142,7 +143,7 @@ function checkSceneSource() {
           if (pattern.needsCanvas && !/canvas|offscreen|domElement/i.test(line)) continue;
           const where = `${relFile}:${i + 1}`;
           const message = `${pattern.label} no caminho de render; still deve re-renderizar, não copiar canvas`;
-          if (allow) warn(check, `${message} — isento: ${allow}`, where);
+          if (allow) warn(check, `${message} — isento: ${allow}`, where, { exempt: true });
           else error(check, message, where);
         }
       }
