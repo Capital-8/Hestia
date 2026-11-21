@@ -49,9 +49,9 @@ function mm(v: number): number {
 }
 
 /**
- * Área da frente que cobre os vãos marcados. Vãos numa mesma faixa (todos com a mesma linha, ou todos com a mesma
- * coluna da grade) formam retângulo: a área vai do primeiro ao último, incluindo os vãos e as divisórias entre eles.
- * Vãos de faixas diferentes (em diagonal, ou em L) não formam retângulo e são recusados. Repetir um id não muda nada.
+ * Área da frente que cobre os vãos marcados: a caixa envolvente deles (células c0..c1, r0..r1, com as divisórias do
+ * meio). Válida só se todo vão folha inteiro dentro dessa caixa estiver marcado; senão, recusada. Repetir um id não
+ * muda nada.
  */
 export function frenteDosMarcados(ids: readonly string[], folhas: readonly FolhaVao[]): AreaFrente | string {
   if (ids.length === 0) return ERRO_NENHUM;
@@ -62,15 +62,17 @@ export function frenteDosMarcados(ids: readonly string[], folhas: readonly Folha
     if (folha === undefined) return ERRO_VAO;
     marcadas.push(folha);
   }
-  const primeira = marcadas[0]!;
-  const mesmaLinha = marcadas.every((f) => f.r0 === primeira.r0 && f.r1 === primeira.r1);
-  const mesmaColuna = marcadas.every((f) => f.c0 === primeira.c0 && f.c1 === primeira.c1);
-  if (!mesmaLinha && !mesmaColuna) return ERRO_RETANGULO;
-
   const c0 = Math.min(...marcadas.map((f) => f.c0));
   const c1 = Math.max(...marcadas.map((f) => f.c1));
   const r0 = Math.min(...marcadas.map((f) => f.r0));
   const r1 = Math.max(...marcadas.map((f) => f.r1));
+  // A caixa envolvente é a frente; qualquer vão que caiba inteiro nela precisa estar marcado, senão a frente cobriria
+  // um vão que não foi escolhido. Assim linha, coluna e bloco valem; diagonal, L e três de quatro são recusados.
+  const marcados = new Set(ids);
+  for (const folha of folhas) {
+    const inteiro = folha.c0 >= c0 && folha.c1 <= c1 && folha.r0 >= r0 && folha.r1 <= r1;
+    if (inteiro && !marcados.has(folha.id)) return ERRO_RETANGULO;
+  }
   const celulas: { c: number; r: number }[] = [];
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) celulas.push({ c, r });
