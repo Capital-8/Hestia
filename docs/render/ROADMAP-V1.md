@@ -185,3 +185,4 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E4 | F1.18a concluída: `REF-praca-v1` 1.114 tri, `REF-praca-heavy` 23.804 tri, S1–S8 (S8 4K), harness dry-run determinístico; `sceneHash` real fica para F1.18b |
 | 2026-11-21 | E1 | Revisor **reprovou F1.2**: bypass de pixel em array (`[0,{png}]`) e `frame` do progresso recusado; correções protocolo+TS em execução |
 | 2026-11-21 | E2 | F1.8 supervisor concluída (spawn sob demanda, token via Tauri, reconexão, 25 testes TS, E2E manual ok); revisão aberta; `cargo check` do desktop bloqueado por libdbus no host |
+| 2026-11-21 | E2 | Revisor **reprovou F1.7**: câmera congelada após reconexão (`CameraGate` sem rebase) e pacer de settings não ligado; correções em execução |
