@@ -1073,13 +1073,13 @@ Os shaders descompilados trazem diretivas `#line N` (a **próxima linha física*
 
 ### 8.2 `FillGBuffer.glsl:4360-4460` — fora em **ambas** as convenções
 
-`SPEC-MATERIAIS-PBR.md:343` cita o fim 4460; o dump atual tem **4456** linhas e o máximo da numeração lógica do arquivo é 738 (directivas `#line` de funções). Provável causa: a citação veio de uma versão do arquivo com ≥4460 linhas (extração anterior/reextração). **Correção sugerida:** reconfere no dump atual e ajusta o fim para ≤4460 → 4456, ou marca `[?]` até reextração estável.
+`SPEC-MATERIAIS-PBR.md:343` cita o fim 4460; o dump atual tem **4456** linhas e o máximo da numeração lógica do arquivo é 738 (diretivas `#line` de funções). Provável causa: a citação veio de uma versão do arquivo com ≥4460 linhas (extração anterior/reextração). **Correção sugerida:** reconfere no dump atual e ajusta o fim para ≤4460 → 4456, ou marca `[?]` até reextração estável.
 
-### 8.3 Dumps de strings — a specs citam uma **extração anterior**
+### 8.3 Dumps de strings — as specs citam uma **extração anterior**
 
 Evidências (âncoras conferidas por conteúdo no dump atual):
 
-| Onde a specs cita | Conteúdo | Linha no dump atual | Δ |
+| Onde a spec cita | Conteúdo | Linha no dump atual | Δ |
 |---|---|---|---|
 | `renderer.strings.txt:64292` | `TextureDataManager::ErrorTexture` | 64292 | **0** |
 | `renderer.strings.txt:73125–73127` | `TextureLoader::GetFullPathOrErrorTexture` | 73127 | **0** |
@@ -1104,7 +1104,7 @@ Ou seja: a extração usada nas specs tinha **≈270 mil linhas**; a atual tem 9
 
 - **3776 citações** varridas em 46 documentos; **169** arquivos de shader distintos citados (169/430 = 39,3% do dump); **261 nunca citados**.
 - **Existência:** 169/169 arquivos de shader citados existem no dump (**0 inexistentes, 0 placeholders, 0 divergências de caixa**). Fora dos shaders, **106 citações** apontam para 10 arquivos ausentes (artefatos não reextraídos + exemplos do three.js).
-- **Faixa:** 2805 citações em faixa; 696 fora de faixa (das quais 506 são o problema sistemático de strings §8.3 e 1 é o `FillGBuffer` §8.2); 9 válidas só na numeração lógica (§8.1).
+- **Faixa:** 2805 citações em faixa; 696 fora de faixa (das quais 693 são o problema sistemático de strings §8.3; 1 é o `FillGBuffer` §8.2; 2 são códigos `.ts` do repo); 9 válidas só na numeração lógica (§8.1).
 - **Ambiguidade:** 160 citações (4,2%) com alvo não determinável mecanicamente (shorthand sem contexto/incorreto, §8.4).
 - **Verificabilidade: 3510/3776 = 93,0% das citações são verificáveis (arquivo determinado e faixa conferida)** — no escopo exclusivamente de shader: 2149/2276 = 94,4% (restantes: 127 ambíguas por contexto herdado, 0 arquivos inexistentes).
 - Não há erros de extração nos specs para shader: a varredura mecânica de existência **passa em 100%**; os problemas restantes são de **convenção de numeração** (§8.1/§8.3) e de **autossuficiência das citações shorthand** (§8.4).
