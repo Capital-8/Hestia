@@ -193,7 +193,7 @@ function yawPitchDe(pos, target) {
   };
 }
 
-function validarShots(bloco, cenaDoc, arquivo) {
+function validarShots(bloco, cenaDoc) {
   const errs = [];
   const push = (m) => errs.push(`[shots.json:${bloco.scene}] ${m}`);
   const bounds = cenaDoc?.reference?.cameraBounds;
@@ -275,7 +275,7 @@ if (shotsDoc) {
       const arquivoCena = path.join(SCENES_DIR, path.basename(bloco.file ?? ''));
       if (!existsSync(arquivoCena)) erros.push(`shots.json: file inexistente para ${bloco.scene} (${bloco.file})`);
       else if (docCena.reference?.scene !== bloco.scene) erros.push(`shots.json: ${bloco.file} declara cena diferente`);
-      const v = validarShots(bloco, docCena, arquivoCena);
+      const v = validarShots(bloco, docCena);
       erros.push(...v.errs);
       shotLinhas.push(...v.linhas);
       for (const sh of bloco.shots ?? []) {

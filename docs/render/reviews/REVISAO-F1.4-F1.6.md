@@ -4,7 +4,7 @@
 - **Branch declarada:** `feat/render-enscape-like` (lida só de `.git/HEAD`; **não há `git` no `PATH`** deste
   ambiente — `git: comando não encontrado` —, então não foi possível provar a branch por comando, diffar contra a
   base nem garantir “specs intocadas” por `git status`).
-- **Data do parecer:** 2026-11-21 (fechamento 12:14; hashes do §1.1 em 12:13).
+- **Data do parecer:** 2026-11-21 (fechamento 12:16; hashes do §1.1 em 12:15).
 - **Dois snapshots, porque o workspace se moveu durante a revisão:**
   1. **12:00–12:02 — F1.4/F1.6 “core”.** `delta/scene/validate` congelados desde 11:59; `scene_channel`, `state` e
      `buffer` congelados; `auth/host/lifecycle/log/main` congelados; gates **verdes**.
@@ -26,7 +26,7 @@
 
 ### 1.1 Snapshot e hashes
 
-| Arquivo | mtime no fechamento (12:13) | md5 |
+| Arquivo | mtime no fechamento (12:15) | md5 |
 |---|---|---|
 | `render-core/src/delta.rs` (core F1.4) | 11:57:47 | `d45be912…b347` |
 | `render-core/src/scene.rs` | 11:57:47 | `77d753b0…22c8` |
@@ -34,16 +34,16 @@
 | `render-protocol/src/blob.rs` | 11:31 | `fc7d579f…e8f1` |
 | `render-service/src/scene_channel.rs` | 11:36:58 | `ac18917a…e697` |
 | `render-service/src/state.rs` | 11:45:51 | `2fc03fdc…2448` |
-| `render-service/src/host.rs` (integração) | 12:04:40 | `ea278c8f…8f63` |
+| `render-service/src/host.rs` (integração) | 12:15:16 | `55a55d27…c373` |
 | `render-service/src/session.rs` (integração) | 12:13:31 | `df4c5914…bb06` |
 | `render-service/src/dispatch.rs` (novo, integração) | 12:13:17 | `2e766cd7…3ebc8` |
 | `render-service/tests/sidecar.rs` | 12:13:18 | `c867c7bc…06e1a` |
 
 > **Concorrência:** a F1.4 editou `render-core` até 11:59; a integração F1.7 editou `dispatch.rs`, `session.rs`,
 > `host.rs` e `sidecar.rs` até 12:07:55, **depois** do início desta leitura. Tudo abaixo foi reconferido no estado de
-> 12:14 (os hashes acima são do instante 12:13; o autor adicionou testes de F1.7 às 12:11–12:13, já incluídos). Se o
-> autor continuar editando, o parecer precisa ser reexecutado; ele não vale para um workspace posterior sem nova
-> verificação.
+> 12:16 (os hashes acima são do instante 12:15; o autor corrigiu `fmt`/`clippy` às 12:15 e anunciou `mesh.blob` no
+> `hello` — já refletido aqui). Se o autor continuar editando, o parecer precisa ser reexecutado; ele não vale para
+> um workspace posterior sem nova verificação.
 
 ### 1.2 Comandos
 
@@ -58,19 +58,19 @@
 | `cargo check -p render-service --no-default-features --features web` | **exit 0** (`ARQUITETURA §9` #2) |
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0: 0 erros, 1 isento, 1 pendente, 8 ok |
 
-**No fechamento (12:13–12:14), com a integração F1.7 em andamento:**
+**No fechamento (12:15–12:16), com a integração F1.7 já compilando:**
 
 | Verificação | Resultado |
 |---|---|
-| `cargo fmt --all -- --check` | **exit 1**: diffs em `dispatch.rs`, `session.rs`, `lib.rs`, `overrides.rs`, `tests/{settings_invalid,heartbeat,sidecar}.rs` |
-| `cargo clippy --workspace --all-targets -- -D warnings` | **exit 101**: 4 × `clippy::result_large_err` em `session.rs:65/70/80/91` (`send_value`, `send_numbered`, `flush`/`acknowledge`, `send_ack` — `WsError` é grande); `render-service` não compila com `-D warnings` |
-| `cargo test --workspace` | **exit 0** às 12:13: **216 verdes, 0 falhas, 1 ignorado** (inclui os testes novos de F1.7: `heartbeat`, `settings_invalid`, `sidecar` com settings/overrides/resume) |
-| `cargo test --release -p render-service --test snapshot_blob -- --ignored` | não reexecutado após 12:07; o “core” de F1.4 não mudou desde 12:01 (0,113 s) |
+| `cargo fmt --all -- --check` | **exit 0** (o diff de 12:10 foi corrigido às 12:15) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | **exit 0**; os 4 × `result_large_err` de `session.rs:64/69/79/90` foram tratados às 12:15 |
+| `cargo test --workspace` | **exit 0** às 12:16: **216 verdes, 0 falhas, 1 ignorado** (inclui os testes novos de F1.7: `heartbeat`, `settings_invalid`, `sidecar` com settings/overrides/resume) |
+| `cargo test --release -p render-service --test snapshot_blob -- --ignored` | **exit 0** em 12:01 (0,113 s); o “core” de F1.4 não mudou desde então |
 | `node scripts/check-render-contracts.mjs --strict` | **APROVADO**, exit 0 (não depende desses arquivos) |
 
 **Leitura crítica:** os gates verdes de 12:00 não cobriam o caminho de F1.4 no binário (o `session` antigo dava ack
-antes do hash — ver D1/D2 no §2.3). Os gates de 12:14 estão **vermelhos por causa da própria correção**, ainda em andamento.
-Nenhum teste, em nenhum dos snapshots, exercita um blob HSR1 pelo WebSocket: `snapshot_blob.rs`, `delta_order.rs` e
+antes do hash — ver D1/D2 no §2.3); às 12:15 o workspace voltou a ficar verde **com** o canal ligado. Ainda assim,
+nenhum teste, em nenhum dos snapshots, exercita um blob HSR1 pelo WebSocket: `snapshot_blob.rs`, `delta_order.rs` e
 `resync.rs` chamam `SceneChannel` em processo, e `sidecar.rs` só manda snapshot **inline**. O verde de testes,
 portanto, não cobre a parte mais arriscada do card.
 
@@ -182,13 +182,6 @@ cache nunca perde nada — o oposto do previsto. **Correção:** no fim de `appl
 `refs == 0` (ou `retain(refs>0)`), e dar ao cache um teto real com `evict_lru` se o card quiser pressão de VRAM;
 teste “remover a última entidade libera hash e bytes”.
 
-**A3. `hello.render.features` anuncia só `mesh.inline`.** `host.rs:189`; o manifesto agora inclui
-`render.control` (`host.rs:150`, corrigido às 12:04), mas `features` continua sem `mesh.blob`, `mesh.normals`,
-`mesh.uvs` ou materiais. `PROTOCOLO §2.1` diz que `features` é a lista **efetiva** e que o host **não envia** o que
-não está nela: o canal aceita blobs desde 12:05, mas um host conforme nunca os mandará. O comentário “blobs entram
-quando F1.4/F1.7 estiverem ligados” (agora ligados) precisa sair junto com a flag. **Correção:** anunciar as flags
-que o backend aceita na mesma constante que governa `SceneState`, e testar a lista no `hello` de processo.
-
 ### MÉDIO
 
 **M1. Motivos de `scene.resync` trocados.** `scene_channel.rs:305-313` mapeia `BadRequest`/`OutOfOrder` (chunk fora
@@ -228,6 +221,13 @@ adiado no fio, `resync` por hash errado, descarte de parcial na queda, nem ≥2 
 integração WS com manifesto + 2 chunks (>16 MiB), hash errado no último, chunk fora de ordem e queda no meio;
 asserções de `ack`/`resync`/estado. (É a lacuna que deixou D1/D2 passarem por `cargo test`.)
 
+**M7. `hello.render.features` ainda é menor que o backend aceita.** `host.rs:190` agora anuncia
+`mesh.inline` **e** `mesh.blob` (corrigido às 12:15 — era o bloqueio de A3), mas continua sem `mesh.normals`,
+`mesh.uvs`, `material.metalness`, `material.alpha` e `terrain.plane` que `SceneState`/`validate` aceitam. `PROTOCOLO
+§2.1` diz que `features` é a lista **efetiva** e que o host **não envia** o que não está nela: um host conforme
+omitirá normais/UVs/metalness, e a prévia fica sem eles. **Correção:** derivar as flags da mesma constante que
+governa `SceneState` e testar a lista no `hello` de processo (o de 12:15 não tem teste da lista).
+
 ### BAIXO
 
 - **L1. `MAX_CHUNKS=32` rígido.** `blob.rs:57`; com `--max-frame-mb 8`, um blob legal de 512 MiB exigiria 64
@@ -248,17 +248,17 @@ asserções de `ack`/`resync`/estado. (É a lacuna que deixou D1/D2 passarem por
 
 ## 4. F1.6 — o que está correto
 
-- **Bind só em `127.0.0.1`.** `security.rs:27-29` fixa `Ipv4Addr::LOCALHOST` e `host.rs:290-294` só usa
+- **Bind só em `127.0.0.1`.** `security.rs:27-29` fixa `Ipv4Addr::LOCALHOST` e `host.rs:291-295` só usa
   `bind_addr`; não existe flag de host. `security.rs:117-124` cobre `0.0.0.0`/LAN como não-loopback. `--port 0` é
   o padrão (`lifecycle.rs:48-49`), e a porta real vai no `ready`.
-- **`Origin`/`Host` antes do `hello`.** A checagem roda no callback do handshake (`host.rs:337-370`) e devolve
+- **`Origin`/`Host` antes do `hello`.** A checagem roda no callback do handshake (`host.rs:338-371`) e devolve
   `403` sem abrir o WebSocket; `tests/sidecar.rs:343-365` manda um GET cru com `Origin: https://evil.example` e
   assere `403` **e** ausência de `hello` na resposta. `Policy::check` (`security.rs:82-106`) exige `Host` exatamente
   `127.0.0.1:<porta>`/`localhost:<porta>`/`[::1]:<porta>` e `Origin` por igualdade na allowlist; sem `Origin` só
   entra com `--allow-no-origin`.
 - **HMAC, nonces e lockout.** `auth.rs:51-70` calcula HMAC-SHA256 sobre `"hestia-host|nonce_plugin|nonce_host"` e
   verifica em tempo constante (`verify_slice`); `auth.rs:242-249` pina o vetor RFC 4231. `Lockout`
-  (`auth.rs:85-113`) bloqueia após 3 falhas por `LOCK_SECONDS` e zera no sucesso; `host.rs:317-322` recusa antes do
+  (`auth.rs:85-113`) bloqueia após 3 falhas por `LOCK_SECONDS` e zera no sucesso; `host.rs:318-323` recusa antes do
   handshake enquanto bloqueado. `tests/sidecar.rs:367-392` prova 3 falhas → recusa → expiração → sucesso.
 - **Token.** `TOKEN_BYTES=32`/`TOKEN_HEX_CHARS=64` (`params.rs:23-28`), gerado no primeiro boot (`auth.rs:156-191`),
   cria com `mode(0o600)` (`:186-191`) e reaplica `0600` no boot seguinte. O valor não tem `Debug`
@@ -317,7 +317,7 @@ confere a concessão; `permission_denied` sem vazar detalhe”) fica sem enforce
 
 ### BAIXO
 
-- **L7. Segunda conexão fica na fila, não é recusada.** `host.rs:305-326` atende uma por vez, mas o backlog do
+- **L7. Segunda conexão fica na fila, não é recusada.** `host.rs:306-327` atende uma por vez, mas o backlog do
   `TcpListener` guarda a segunda e a serve quando a primeira fecha; `PROTOCOLO §1.7/§8` diz “segunda recusada”.
   Aceitar-e-fechar (ou `503`) quando `serve` está ativo.
 - **L8. `--bench` e `--scene-file` são stubs.** `lifecycle.rs:138-148` só liga `headless`; `main.rs:38-50` apenas
@@ -370,17 +370,17 @@ erro. Baixo, vale `?`/erro de sessão.
 
 | Card | Bloqueante | Alto | Médio | Baixo | Veredito |
 |---|---:|---:|---:|---:|---|
-| **F1.4** | 1 (B1) | 3 (A1–A3) | 6 (M1–M6) | 6 (L1–L6) | **REPROVADO** |
+| **F1.4** | 1 (B1) | 2 (A1–A2) | 7 (M1–M7) | 6 (L1–L6) | **REPROVADO** |
 | **F1.6** | 0 | 1 (A1-F16) | 3 (M1–M3) | 6 (L7–L12) | **COM RESSALVAS** |
 
 **Conjunto: REPROVADO.** A F1.4 tem um canal de cena tecnicamente sólido — manifesto antes de alocar, HSR1 antes
 do payload, ordem, BLAKE3, ack tardio, comutação atômica, base exata, buffer 8/64 MiB e timeout de 120 s — e, desde
 12:05, ele está **ligado** ao `session` (o defeito de ack-antes-do-hash e de delta sem base que existia às 12:02 foi
 corrigido). O que impede o aceite agora é (a) o snapshot durante job ser adiado em vez de recusado, com deltas
-acked descartados (B1); (b) a expansão de blob por entidade sem teto de memória (A1); (c) o cache que nunca libera
-hash sem referência (A2); (d) `hello.features` sem `mesh.blob`, tornando o caminho de blob inalcançável por um host
-conforme (A3); e (e) **os gates vermelhos no fechamento** — `fmt` e `clippy -D warnings` (4 × `result_large_err` em
-`session.rs:65/70/80/91`), o que sozinho já impede qualquer aprovação (PLANO §1.2 #1).
+acked descartados (B1); (b) a expansão de blob por entidade sem teto de memória (A1); e (c) o cache que nunca
+libera hash sem referência (A2). `mesh.blob` entrou no `hello` às 12:15 e os gates voltaram a ficar **verdes**
+(`fmt` 0, `clippy -D warnings` 0, 216 testes), então o que resta é substância, não forma: B1/A1/A2 são defeitos de
+contrato/robustez que precisam de teste de regressão.
 
 A F1.6 está bem mais perto: bind, `Origin`/`Host` antes do `hello`, HMAC/nonces/lockout, token `0600` sem
 vazamento, flags, `ready`, rotação, `--parent-pid` e `bye` estão implementados e testados de verdade. O que impede
@@ -388,7 +388,8 @@ o “aprovado” é a falha de `chmod` engolida (A1-F16, controle obrigatório q
 segurável por `ping` pré-auth (M2-F16); o resto é robustez/contrato (capacidades, 128 bits, log, `--bench`).
 
 **Condições para a re-revisão:** (1) B1 com `bad_request` no job (ou `DV` registrado e sem descartar deltas
-acked); (2) A1/A2 com teto de memória e liberação de cache provados por teste; (3) A3 anunciando `mesh.blob` e as
-demais flags aceitas; (4) M6 com teste WS de manifesto+chunks+hash errado; (5) F1.6 A1 fail-closed e M1/M2
-corrigidos; (6) F1.7 concluído e os gates de §1.2 **verdes** no novo snapshot, com este parecer reexecutado.
+acked); (2) A1/A2 com teto de memória e liberação de cache provados por teste; (3) M6 com teste WS de
+manifesto+chunks+hash errado (é o que separa “passa nos testes” de “passa no fio”); (4) M7 completando as flags do
+`hello` e testando a lista; (5) F1.6 A1 fail-closed e M1/M2 corrigidos; (6) reexecutar os gates de §1.2 no
+snapshot final, porque `host.rs`/`session.rs` mudaram às 12:13–12:15.
 

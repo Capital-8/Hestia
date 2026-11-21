@@ -3,7 +3,7 @@
   "dryRun": true,
   "measured": false,
   "note": "Relatório de EXEMPLO gerado em dry-run pela F1.18a: nenhuma medição foi feita e não há GPU neste modo. Medição real (GPU/driver/mediana/p95) é F1.18b.",
-  "generatedAt": "2026-11-21T15:14:56.224Z",
+  "generatedAt": "2026-11-21T15:16:36.418Z",
   "harness": {
     "file": "tests/render/benchmark/harness.mjs",
     "mode": "dry-run",
@@ -92,181 +92,9 @@
         "errors": 0,
         "warnings": 0
       }
-    },
-    {
-      "scene": "REF-praca-v1",
-      "sceneVersion": 1,
-      "file": "scenes/REF-praca-v1.json",
-      "triangleCount": 1114,
-      "entityCount": 5,
-      "meshCount": 5,
-      "cameraBounds": {
-        "min": [
-          -35,
-          -35,
-          0.1
-        ],
-        "max": [
-          35,
-          35,
-          200
-        ]
-      },
-      "validation": {
-        "errors": 0,
-        "warnings": 0
-      }
-    },
-    {
-      "scene": "_tmp-bad",
-      "sceneVersion": null,
-      "file": "scenes/_tmp-bad.json",
-      "triangleCount": null,
-      "entityCount": null,
-      "meshCount": null,
-      "cameraBounds": null,
-      "validation": {
-        "errors": 1,
-        "warnings": 0
-      }
     }
   ],
   "shots": [
-    {
-      "scene": "REF-praca-v1",
-      "shot": "S1-frontal",
-      "caseId": "REF-praca-v1@1/S1-frontal",
-      "resolution": "1920×1080",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          0,
-          -19.767721,
-          1.6
-        ],
-        "target": [
-          0,
-          5,
-          5
-        ]
-      },
-      "derived": {
-        "yawDeg": 0,
-        "pitchDeg": 7.816,
-        "distanceM": 25,
-        "eyeHeightM": 1.6
-      },
-      "cameraInBounds": true
-    },
-    {
-      "scene": "REF-praca-v1",
-      "shot": "S2-baixa",
-      "caseId": "REF-praca-v1@1/S2-baixa",
-      "resolution": "1920×1080",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          -10.793921,
-          -12.793921,
-          0.8
-        ],
-        "target": [
-          0,
-          -2,
-          0
-        ]
-      },
-      "derived": {
-        "yawDeg": 45,
-        "pitchDeg": -3,
-        "distanceM": 15.286,
-        "eyeHeightM": 0.8
-      },
-      "cameraInBounds": true
-    },
-    {
-      "scene": "REF-praca-v1",
-      "shot": "S3-alto",
-      "caseId": "REF-praca-v1@1/S3-alto",
-      "resolution": "1920×1080",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          -15.860386,
-          -22.470995,
-          19.791639
-        ],
-        "target": [
-          0,
-          5,
-          5
-        ]
-      },
-      "derived": {
-        "yawDeg": 30,
-        "pitchDeg": -25,
-        "distanceM": 35,
-        "eyeHeightM": 19.792
-      },
-      "cameraInBounds": true
-    },
-    {
-      "scene": "REF-praca-v1",
-      "shot": "S4-sol-contra",
-      "caseId": "REF-praca-v1@1/S4-sol-contra",
-      "resolution": "1920×1080",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          11.765011,
-          0.246627,
-          1.6
-        ],
-        "target": [
-          0,
-          5,
-          5
-        ]
-      },
-      "derived": {
-        "yawDeg": 292,
-        "pitchDeg": 15,
-        "distanceM": 13.137,
-        "eyeHeightM": 1.6
-      },
-      "cameraInBounds": true
-    },
-    {
-      "scene": "REF-praca-v1",
-      "shot": "S5-interior",
-      "caseId": "REF-praca-v1@1/S5-interior",
-      "resolution": "1920×1080",
-      "preset": "capture",
-      "seed": 42,
-      "camera": {
-        "pos": [
-          0,
-          5,
-          1.6
-        ],
-        "target": [
-          -15,
-          5,
-          1.6
-        ]
-      },
-      "derived": {
-        "yawDeg": 270,
-        "pitchDeg": 0,
-        "distanceM": 15,
-        "eyeHeightM": 1.6
-      },
-      "cameraInBounds": true
-    },
     {
       "scene": "REF-praca-heavy",
       "shot": "S6-ampla",
@@ -359,7 +187,7 @@
   },
   "validation": {
     "errors": [
-      "[_tmp-bad.json] snapshot.contract != render-scene/1.2"
+      "shots.json: cena \"REF-praca-v1\" sem arquivo correspondente em scenes/"
     ],
     "warnings": []
   },
