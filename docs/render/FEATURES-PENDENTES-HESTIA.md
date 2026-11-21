@@ -251,3 +251,151 @@ essas linhas são `parcial`, não `sim` (**F26-L9**).
    produto, a linha vira `ADIADA` na §7 com decisão e data; não desaparece.
 10. **Sem dependência de asset do Enscape.** Golden, textura, LUT e perfil IES são nossos; o critério de aceite
     nunca é "igual ao arquivo X do Enscape". A paridade visual é gate separado (BENCHMARK §4.3).
+
+---
+
+## 5. Ordem por fase
+
+### 5.1 A dependência que manda na ordem
+
+```
+contrato (forma) → modelo → migração/compatibilidade → renderer → teste → UI → flag
+```
+
+O contrato é o que mais custa mudar depois (R01); o modelo toca arquivo do usuário; o renderer pode ser
+construído atrás de flag; a UI sem renderer é promessa quebrada. Por isso a fase de uma feature é a fase em que
+**todas** as colunas podem ficar `sim`, não a fase em que o shader fica bonito.
+
+### 5.2 O que entra em cada fase
+
+| Fase | Entra nesta fase | Fica de fora | Por quê | Portão |
+|---|---|---|---|---|
+| **v1** (F1–F4) | `material.alpha`, `material.metalness`, `material.normalScale`, `camera.fovAxis`, `terrain.plane`, `quality.presets`, `output.resolution`, `quality.upscale` (só escala de prévia), `post.bloom`, `post.dof` (still), `post.taa` (prévia) | emissivo, ior, transmissão, specular, height, alphaCutoff, shadingModel, luzes, água, camadas de terreno, vegetação, ortho, two-point, estéreo, upscalers, motion blur, FXAA | A v1 já promete still 4K + prévia 1080p/30 (CHECKLIST §2/§3) sem aumentar a superfície do contrato. Essas features usam campos que o CONTRATO 1.2 ou os settings já têm, ou são internas do pós. O único trabalho de modelo é `Project.render` (**F26-L1**) e campos opcionais de material. | F4: still 4K `capture` ≤ 60 s; prévia 1080p ≥ 30 fps; 3× 1 hash |
+| **v1.5** | `light.point`, `light.spot`, `light.units`, `light.shadows` (spot) | área, IES, hemisférica, emissivo como luz | `SPEC-ILUMINACAO §7.2`: luz analítica 1/d² + janela em forward+ 2D, sem BVH. É barato, correto e desbloqueia interior/noturno antes do RT. Exige elemento `Light`, ativação do contrato de luzes e um caso de benchmark. | Testes de energia/cone/sombra + caso noturno; sem regressão no still diurno |
+| **v2** | `material.emissive`, `material.ior`, `material.transmission`, `material.specular`, `material.height`, `material.alphaCutoff`, `material.shadingModel` (vidro), `light.area`, `light.ies`, `light.hemi`, `water`, `terrain.layers`, `vegetation`, `camera.ortho`, `camera.twoPoint` | refração/caustics, clearcoat/subsurface, FSR/DLSS, emissivo como luz | Cada uma exige contrato + modelo + migração + UI + caso de benchmark. Agrupar materiais (emissivo/specular/ior/shadingModel) amortiza uma única mudança de `MaterialGpu`; vidro/água/vegetação compartilham o passe transparente e o alpha test. LTC e IES são caros, mas não são RT. | Gate v2 + caso por feature; still determinístico preservado |
+| **F5** | `camera.stereo` | estéreo na prévia e no still | Estéreo é variante de **captura** (panorama/vídeo), não de cena. `SPEC-CAMERA §7.4` exige que não vaze para o still; o job declara o modo. | Costura/progresso do panorama/vídeo; still sem estéreo por default |
+| **F6** | `water.refraction`, `water.caustics`, `material.shadingModel` (clearcoat/subsurface), `material.emissive` como luz (ReSTIR/MIS), `quality.upscale` (FSR/DLSS/XeSS) | — | Dependem de RT/BVH, leitura de cor/profundidade da cena ou histórico temporal. Só depois de F4/F5 estáveis, com orçamento medido; são qualidade opcional. | Benchmark F6; orçamento e determinismo do still |
+
+> **Conflito a resolver antes da v1.5 (F26-L13).** `CONTRATO-CENA §8` diz que luzes artificiais são **v2**;
+> `SPEC-ILUMINACAO §7.2` propõe uma **v1.5** com point/spot analíticos. As duas leituras são compatíveis se a
+> v1.5 for um marco de produto dentro do minor 1.x, mas o dono precisa ratificar antes de a flag `light.point`
+> ser anunciada. Enquanto não houver ratificação, a fase efetiva é **v2**.
+
+### 5.3 Por que não antecipar
+
+| Feature | Se antecipar para v1 | Consequência |
+|---|---|---|
+| `material.emissive` | Precisa de campo no modelo, migração e UI; sem isso a flag não liga e a UI não pode gravar. | Contrato e arquivo do usuário mudam antes do still estar estável; R01/R06. |
+| `material.ior` + `transmission` | Exige passe transparente ordenado e `MaterialGpu` novo. | Atrasa o still 4K e o determinismo (C10) sem ganho no caso diurno. |
+| `light.area` + `light.ies` | Exige LTC própria e parser LM-63; sombras locais em atlas. | Custo alto e sem caso de benchmark na v1; vira "feature de demo". |
+| `water` + `vegetation` | Exige alpha test, scatter, vento determinístico e caso próprio (C17). | Muda o escopo ratificado (D-ESCOPO-TERRENO) e o orçamento de F1–F4. |
+| `camera.ortho` | Exige permutação de LOD/culling, não só matriz (SPEC-CAMERA §2.3). | Quebra o LOD do raster e o orçamento; melhor depois do caminho perspectiva estável. |
+| `post.fxaa` | A v1 usa "sem AA" na captura; FXAA é v2 (SCHEMAS §3.2). | Mascararia custo de TAA e mudaria o hash do still sem decisão. |
+
+### 5.4 Dependências entre linhas
+
+- `material.shadingModel` (vidro) depende de `material.ior` + `material.transmission` + `material.alphaCutoff`.
+- `material.alphaCutoff` é pré-requisito de `vegetation` (alpha test) e de folhagem em geral.
+- `water` depende do passe transparente (o mesmo de `shadingModel` vidro) e de `light.units` para o sol.
+- `light.area` depende de `light.units` (radiância) e de LUT LTC gerada por nós.
+- `light.ies` depende de `light.units` e do parser LM-63; `light.shadows` depende de `light.point`/`light.spot`.
+- `camera.twoPoint` depende de `camera.fovAxis` (aspect/eixo) e do lens shift; `camera.ortho` depende de um
+  caminho de LOD sem divisão por distância.
+- `post.motionBlur` depende de velocity; `post.taa` (histórico) depende de jitter + velocity; `quality.upscale`
+  (F6) depende do histórico de `post.taa`.
+- `terrain.layers` depende de `terrain.plane` (a entidade e o modo já existem) e de `material.*` para as camadas.
+
+---
+
+## 6. Critérios de aceite por feature
+
+> **Como ler.** Cada item é uma asserção que um teste consegue negar. `[unit]` = teste numérico/unitário no crate
+> ou no TS; `[schema]` = validação de contrato; `[golden]` = imagem de referência própria; `[hash]` = 3
+> execuções com 1 hash; `[perf]` = orçamento medido; `[compat]` = arquivo antigo carrega; `[ui]` = teste de
+> estado da view. Nenhum critério compara com arquivo do Enscape.
+
+### 6.1 Materiais
+
+- **`material.alpha`** — `[schema]` `opacity` fora de 0…1 = `invalid_scene`; `[unit]` `opacity=1` vai ao passe
+  opaco e `0<opacity<1` ao transparente; `[hash]` still com `opacity=0.5` é idêntico em 3 execuções.
+- **`material.metalness`** — `[unit]` `metal=0` ⇒ F0 = 0.04 ± 1e-4; `metal=1` ⇒ difusa 0 e F0 = albedo;
+  `[compat]` projeto sem `aparencia.metal` carrega com metal 0.
+- **`material.normalScale`** — `[unit]` escala 0 devolve a normal geométrica e 1 a normal do mapa; `[golden]`
+  esfera com checker não muda de silhueta; `[schema]` `NaN`/`Inf` é rejeitado.
+- **`material.emissive`** — `[unit]` passe aditivo grava `linear(emissive) × strength` **sem** 1/π; `[hash]`
+  `strength=0` reproduz o baseline; `[golden]` fachada noturna legível; `[schema]` emissivo não entra no GBuffer.
+- **`material.ior`** — `[unit]` Snell confere para 1.0/1.33/1.52; `[schema]` fora de 1…2.5 = `invalid_scene`;
+  `[golden]` dois IORs produzem offsets de refração distintos.
+- **`material.transmission`** — `[unit]` 0 = opaco e 1 = transmissão total; `[perf]` white furnace devolve ≤ 1;
+  `[schema]` espessura negativa é rejeitada.
+- **`material.specular`** — `[unit]` 0.5 ⇒ 0.04, 0 ⇒ 0, 1 ⇒ 0.16 (clamp); curva monotônica; `[compat]` ausente
+  = 0.5 sem gravar no projeto.
+- **`material.height`** — `[unit]` POM altera só o UV, não a posição; `[hash]` sem mapa de altura é no-op;
+  `[perf]` custo antes/depois medido; `[schema]` escala 0 = no-op.
+- **`material.alphaCutoff`** — `[unit]` cutoff 0.5 descarta alpha < 0.5; 0 e 1 são casos-limite válidos;
+  `[golden]` folhagem sem halo em rasante; `[schema]` `mask` fora da v1 = `unsupported_feature`.
+- **`material.shadingModel`** — `[unit]` vidro vai ao passe transparente e **não** escreve GBuffer opaco;
+  clearcoat soma um segundo lobe; `[schema]` enum desconhecido = `unsupported_feature`; `[compat]` ausente =
+  `standard`.
+
+### 6.2 Luzes
+
+- **`light.point`** — `[unit]` 1 cd a 1 m sobre plano perpendicular = 1 lx; `[unit]` `W(R)=0` e não há degrau
+  entre `0,99R` e `1,01R`; `[schema]` `range ≤ 0` é inválido.
+- **`light.spot`** — `[unit]` `inner=outer` produz borda dura; `inner=0` produz `smoothstep`; erro de cone
+  ≤ 0,1°; `[golden]` spot em parede sem *banding*.
+- **`light.units`** — `[unit]` conversão cd↔lm com ângulo sólido e área `radiance = Φ/(π·A)`; `[schema]` `unit`
+  desconhecido = `unsupported_feature`; `[unit]` 1/π aplicado **uma** vez.
+- **`light.shadows`** — `[unit]` ligar/desligar muda só pixels sombreados; 4 taps Poisson; `[perf]` atualiza
+  ≤ N mapas por frame; `[hash]` still 3× com sombra local é idêntico.
+- **`light.area`** — `[perf]` white furnace ≤ 1 e erro < 3 % contra 4096 amostras para `roughness ≥ 0,1`;
+  `[unit]` LUT LTC é gerada por nós (hash + `fonte:`); `[schema]` tamanho sem o teto de 1,5 m do Enscape.
+- **`light.ies`** — `[unit]` perfil isotrópico reproduz exatamente uma point de mesma intensidade;
+  `[schema]` LM-63 inválido = erro; perfil normalizado com máximo 1; `[unit]` sem o sentinela 255.
+- **`light.hemi`** — `[unit]` irradiância de hemisfério dentro de 1 % do analítico; `[schema]` ângulo em
+  `(0, π)`; `[golden]` transição sem costura no horizonte.
+
+### 6.3 Água, terreno e vegetação
+
+- **`water`** — `[unit]` Fresnel rasante → 1, IOR 1.33, absorção `exp(-σd)`; `[hash]` normais animadas
+  determinísticas com `t` congelado; `[perf]` 1 passe sem ler a cor da cena.
+- **`water.refraction`** — `[unit]` UV refratado é clampado à tela; fundo na frente da água cai para o UV do
+  fragmento; `[hash]` `refraction=false` reproduz a base; `[unit]` web não anuncia a flag.
+- **`water.caustics`** — `[unit]` sem fundo não há caustics; intensidade 0 reproduz a base; `[unit]` textura é
+  nossa (não do Enscape); atenuação por profundidade monotônica.
+- **`terrain.plane`** — `[unit]` `project`/`plane`/`none` produzem as três imagens; `[schema]` sem terreno cai
+  em `plane` com `terrain_missing`; `[perf]` plano não gera sombra própria; `[golden]` horizonte limitado ao far.
+- **`terrain.layers`** — `[unit]` 1 a 4 camadas com pesos somando 1; máscaras de inclinação/altura; triplanar
+  nas encostas; `[schema]` peso 0 não gera `NaN`; `[golden]` transição sem costura.
+- **`vegetation`** — `[hash]` scatter determinístico por `(tileSeed, t)`; `[perf]` instâncias ≤ orçamento;
+  `[unit]` rejeição por inclinação/máscara; `[golden]` alpha test sem halo; `[hash]` vento com `t` fixo.
+
+### 6.4 Câmera
+
+- **`camera.fovAxis`** — `[unit]` FOV 60° horizontal ≠ 60° vertical com o mesmo aspect; roundtrip
+  `tanX = tanY · aspect` com erro < 1e-6; `[compat]` `fovY` default não muda.
+- **`camera.ortho`** — `[unit]` esfera projetada tem o mesmo tamanho a 1 m e a 100 m; `orthoHeight` mapeia a
+  altura do mundo; `[schema]` `orthoHeight ≤ 0` é inválido; `[perf]` LOD não divide por distância.
+- **`camera.twoPoint`** — `[unit]` arestas verticais do mundo ficam paralelas em NDC (Δx < 1e-4); pitch vira
+  `shift.y`; `|shift| ≤ 1`; `[schema]` ortho + shift é inválido.
+- **`camera.stereo`** — `[unit]` offset de cada olho = IPD/2; `[hash]` still sem estéreo por default;
+  `[unit]` panorama estéreo monta 12 vistas; `[ui]` modo não vaza para a prévia.
+
+### 6.5 Settings e pós
+
+- **`quality.presets`** — `[schema]` os 5 valores batem com `SCHEMAS §3.2`; `capture` desliga TAA/upscaler;
+  `[schema]` preset desconhecido = `invalid_settings`; `[hash]` `settingsHash` estável.
+- **`output.resolution`** — `[schema]` 320…8192 e ≤ 64 MP (web ≤ 4096/lado e 32 MP); aviso > 32 MP;
+  `[unit]` `width`/`height` do `done` iguais ao pedido.
+- **`quality.upscale`** — `[hash]` `previewScale` 50/75/100 não altera o arquivo final; `capture` não usa
+  upscaler; `[schema]` upscaler ausente na v1 = `unsupported_feature`.
+- **`post.bloom`** — `[unit]` `bloom=0` não altera a imagem; bloom roda **antes** de sharpen; `[hash]` 3×;
+  `[perf]` número de mips dentro do orçamento.
+- **`post.dof`** — `[unit]` CoC = 0 na distância focal; só pixels fora do foco mudam; `[perf]` 33 taps na v1;
+  `[hash]` still determinístico; `[ui]` sem controle de foco até a v2.
+- **`post.taa`** — `[unit]` média de 16 jitters = `proj_unjittered` (erro < 1e-6); `capture` desliga;
+  `[golden]` sem ghost em câmera parada; `[unit]` reset ao cortar câmera.
+- **`post.motionBlur`** — `[unit]` câmera estática produz imagem idêntica; `[unit]` câmera em movimento gera
+  vetores não nulos; `[schema]` still não usa; `[golden]` vídeo sem *smear*.
+- **`post.fxaa`** — `[unit]` borda de 1 px muda; `[golden]` área plana com SSIM ≥ 0,99; `capture` não usa;
+  `[schema]` não é fallback da v1 (SCHEMAS §3.2).

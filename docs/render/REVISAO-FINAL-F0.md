@@ -81,3 +81,162 @@ contradiz) · **ABERTO** (a correção não chegou ao documento que a executa).
 | **C24** | **PARCIAL** | `PLANO §Primeira onda` lista F0.1–F0.24; governança e `schemas/` criados | `PLANO` l. 72 marca F0.23 “a fazer”, mas `scripts/check-render-contracts.mjs`, `render-frame-graph.json`, `tests/render/{benchmark,fixtures}` existem; `ESTADO-ATUAL` l. 40–42 diz “não entregue”. F0.24 não tem dono no registro de decisões |
 | **C25** | **ABERTO** | — | `BENCHMARK §4.1` l. 240 mantém “RGB→linear→sRGB→XYZ D65→Lab”, a fórmula que a própria revisão mandou remover. `TRACEABILITY` l. 40 declara fechado |
 | **C26** | **PARCIAL** | `INVENTARIO §2.1` l. 165 e §2.2 l. 295–296 anotados; `SPEC-ATMOSFERA §2.3` l. 265 corrigida | `UI §10.2` l. 845 mantém “`Delete`? Não: usar o `×`…” |
+
+---
+
+## 2. Contradições novas introduzidas pela consolidação
+
+Nenhuma delas existia na F0.19; todas nascem da F0.22/F0.23 ter criado uma fonte nova sem atualizar (ou sem
+reconciliar) os documentos antigos.
+
+### N01 — A atestação de governança é falsa em 10 itens (crítico para o gate)
+
+`TRACEABILITY.md §1` (l. 16–41) e `CHECKLIST-IMPLEMENTACAO.md §1` (l. 15–27) marcam como fechados itens cujo
+documento citado não foi alterado:
+
+| Item declarado | Documento citado | Estado real |
+|---|---|---|
+| C01 → `UI §7.4`, `FLUXO §5.2/§11`, `BENCHMARK` | UI l. 6; FLUXO l. 15/426/834; BENCHMARK l. 6/70/347/407 | ainda v1 |
+| C03 → `FLUXO §6.1`, `BENCHMARK §3.1` | FLUXO l. 538; BENCHMARK l. 204 | ainda `outputs`/`output.path` |
+| C04 → `BENCHMARK §3.1` | BENCHMARK l. 204 | request inválido |
+| C05 → `UI §7.11`, `FLUXO §6.3`, `BENCHMARK §3.1/§5.1` | UI l. 608; FLUXO l. 561; BENCHMARK l. 197/298 | 3/4 valores, `ultra` |
+| C07 → `BENCHMARK §4.3/§9` | BENCHMARK l. 261–274, 495–499 | [O] vs Enscape |
+| C10 → `UI §7.9` | UI l. 581 | exposição herdada |
+| C13 → `BENCHMARK §5.1/§5.4` | BENCHMARK l. 305/347 | < 6 ms único |
+| C18 → `BENCHMARK §3.1` | BENCHMARK l. 194 | `.hip` |
+| C19 → `UI §7.4` | UI l. 454 | 6 + off |
+| C20 → `UI §9.9` | UI l. 812/820 | “vazio” como estado |
+| C23 → UI/FLUXO/PROTOCOLO/BENCHMARK | grep: nenhuma citação | órfã nesses quatro |
+| C25 → `BENCHMARK §4.1` | BENCHMARK l. 240 | fórmula antiga |
+
+`CHECKLIST §1` ainda dá ✅ a “UI/PROTOCOLO/FLUXO/BENCHMARK usam os mesmos nomes” (item 4) e a “[O]/[P] separados”
+(item 6). Ambas as verificações falham hoje. **Impacto:** o gate seria decidido com informações incorretas.
+**Correção:** reclassificar como PARCIAL os itens acima e só promover a FECHADO após o diff no documento citado.
+
+### N02 — O topo da SPEC-ATMOSFERA afirma uma propagação que não existe
+
+`SPEC-ATMOSFERA` l. 5: “Referências de produto (`PROTOCOLO`, `UI`, `FLUXO`, `CONTRATO`, `ARQUITETURA`, `BENCHMARK`)
+já apontam para a V2.” Verdadeiro para PROTOCOLO/CONTRATO/ARQUITETURA; **falso** para UI, FLUXO e BENCHMARK (N01).
+Uma nota de status não pode servir de prova de propagação.
+
+### N03 — `output.path` sobrevive no BENCHMARK contra o SCHEMAS
+
+`BENCHMARK §3.1` l. 204: `output: { width, height, formats, path }` no mesmo request que ainda leva `scenePath`,
+`atmosphere` e `quality` no topo. `SCHEMAS §6` l. 447–448 diz explicitamente: “**Não há** `scenePath`, `atmosphere`,
+`quality` nem `caseId` no topo do request.” São duas instruções normativas opostas; a do BENCHMARK é a que um
+implementador do harness lê primeiro.
+
+### N04 — A “fonte única” dos orçamentos cita um documento que não contém os números
+
+`schemas/budgets.json` l. 4: `"source": "docs/render/BENCHMARK.md §5.1/§5.4 (F0.6) e SCHEMAS.md §3.2"`. O BENCHMARK
+não contém orçamento por preset (l. 305: um único `< 6 ms`), não tem `capture` a 7 ms e ainda diz “CSM 3 cascatas”
+(l. 344). O arquivo espelho em `tests/render/benchmark/budgets.json` repete a citação. **Inversão de fonte:** o
+derivado (budgets) está correto e o citado (BENCHMARK) está errado.
+
+### N05 — O `case.json` do BENCHMARK não valida contra o schema novo
+
+`BENCHMARK §2.4` (l. 159–178) não tem `preset` nem `seed`; `schemas/case.schema.json` exige ambos (e
+`gitRev` é opcional). O exemplo do próprio BENCHMARK seria recusado pelo `case.schema.json` que a F0.22 publicou.
+`SCHEMAS §5` (l. 405–406) lista os campos obrigatórios — inclusive `preset` e `seed` — mas não atualiza o exemplo.
+
+### N06 — `settings.preview` existe no PROTOCOLO e não existe no SCHEMAS
+
+`PROTOCOLO §3.5` l. 367 acrescenta ao settings:
+`"preview": { "scale": 1.0, "maxWidth": 1920, "maxHeight": 1080 }`.
+O `SCHEMAS §1` (l. 52–96) não tem esse bloco, `fixtures/settings.default.json` não o tem e o schema só o aceita
+porque usa `additionalProperties: true`. Resultado: o campo é **silenciosamente ignorado** pelo contrato
+(“campo desconhecido é ignorado”, SCHEMAS §1.3 l. 211). Ou o preview entra no schema como sessão, ou sai do exemplo
+do PROTOCOLO — hoje o exemplo ensina um campo morto.
+
+### N07 — `Project.render` continua com uma terceira forma
+
+`SCHEMAS §1.2` (l. 195–207) mapeia `settings.shadows.*` → `Project.render.shadows`, `settings.ground.*` →
+`Project.render.ground` e `output.*` → `Project.render.output`. O `FLUXO §5.2` (l. 424–446) define `ProjectRender`
+com `quality{atmosphere,shadows,textures}`, `still{width,height,quality,outputs,samples,…}`, `materialOverrides` e
+`skybox` — **sem** `shadows`, `ground` ou `output` no nível do projeto. É a mesma classe de problema do C22, agora
+entre o schema canônico e o documento de persistência.
+
+### N08 — A tabela reconciliada da F0.16 cita como prova as linhas que estão erradas
+
+`SPEC-QUALIDADE §6` l. 406 cita `FLUXO.md:435` e `UI.md:608` como se já estivessem reconciliados. Essas linhas são
+exatamente as que ainda têm 3 valores e default “Alta” (N01). A reconciliação é real no §7, mas a nota de §6 cria
+uma referência circular que faria um leitor concluir que o FLUXO/UI já foram atualizados.
+
+### N09 — Schemas duplicados e marcados “provisórios” depois da consolidação
+
+`tests/render/benchmark/request.schema.json` l. 6–7: `"x-status": "provisorio-ate-F0.22"` e “deve ser substituído
+quando o gate F0 congelar a fonte”. A F0.22 **já congelou** a fonte (`docs/render/schemas/job-request.schema.json`).
+Além disso há duas cópias de `case.schema.json`, `request.schema.json` e `budgets.json`; o check da F0.23 compara
+**somente** `budgets` e apenas campos `required` dos schemas — as fixtures de `docs/` nem são validadas contra os
+schemas. O espelho pode divergir sem reprovar.
+
+### N10 — O frame graph manda TAA para v2, o SCHEMAS usa TAA na v1
+
+`render-frame-graph.json` → `deferred`: `taa` em `v2`. `SCHEMAS §3.2` (l. 363) e `SPEC-POST §7.3` (l. 448) dão TAA
+na prévia da v1. Se o frame graph é só o caminho de captura, deve dizer isso; como está, é uma terceira resposta
+para “TAA entra na v1?”.
+
+### N11 — A F0.23 está pela metade e o portão em `--strict` reprova
+
+Existem `scripts/check-render-contracts.mjs`, `render-frame-graph.json`, `tests/render/benchmark/*` e
+`tests/render/fixtures/*`. **Não existem** `docs/render/CI.md` nem script npm; o `package.json` não tem entrada
+para o check. Execução local:
+
+- `node scripts/check-render-contracts.mjs` → 0 erros, 1 aviso, 7 pendentes, **APROVADO**;
+- `node scripts/check-render-contracts.mjs --strict` → **REPROVADO** (exit 1) por
+  `apps/web/src/ui/render/LiveRenderOverlay.tsx:293` (`toBlob` no caminho de render).
+
+O aviso é conhecido e legítimo (overlay legado a ser substituído na F1), mas o gate não definiu se ele é isento.
+`PLANO` l. 72 e `ESTADO-ATUAL` l. 40–42 ainda dizem que a F0.23 “não foi entregue”.
+
+### N12 — Os orçamentos por passe somam mais que o total
+
+`schema/budgets.json → passesMs1080p`: 2,0 + 1,5 + 2,5 + 3,0 + 6,0 + 1,0 + 1,0 = **17,0 ms**, contra
+`totalPreview: 16,7`. O mesmo erro está em `BENCHMARK §5.4` (l. 341–350). Nenhum teste pega isso; o check valida
+estrutura, não aritmética.
+
+### N13 — Specs novas órfãs (F0.17, F0.20, F0.21)
+
+`SPEC-CPU-MAPPINGS`, `SPEC-CAMERA-LENTE` e `SPEC-ILUMINACAO-ARTIFICIAL` só são citadas por `PLANO` e
+`ESTADO-ATUAL`. Em especial:
+
+- o contrato de câmera é `CONTRATO §3.7` (l. 366–385), que **não** cita `SPEC-CAMERA-LENTE`, embora a spec diga
+  “define o contrato de câmera do renderer”;
+- os defaults/faixas de `SCHEMAS §1.1` não citam `SPEC-CPU-MAPPINGS`, que é a fonte dos defaults de fábrica e da
+  correção do rótulo `RenderQuality = 2`;
+- `ESTADO-ATUAL` l. 35 registra a F0.21 como “✅ (parecer pendente)”, e nenhum documento de produto consome a spec de
+  iluminação artificial (que é v2, mas deveria estar em `DESVIOS`/`DECISOES`).
+
+---
+
+## 3. Links e caminhos
+
+### 3.1 Links Markdown
+
+**0 links quebrados** em `docs/render/**` (verificação automática de todos os `[texto](alvo)`). Os três achados do
+verificador são falsos positivos dentro de code spans (`IEnscape::[vtable+0xb0](…)` em `REVISAO-CONSISTENCIA` e
+`SPEC-CENA-E-CAPTURA`).
+
+### 3.2 Caminhos citados que não existem
+
+| Caminho | Citado em | Situação |
+|---|---|---|
+| `docs/render/CI.md` | `PLANO` l. 72; `ESTADO-ATUAL` l. 42; `TAREFAS-F0-PENDENTES` §F0.23 | **exigido agora** (entrega da F0.23); ausente |
+| `docs/render/FEATURES-PENDENTES-HESTIA.md` | `scripts/check-render-contracts.mjs` (check `features-e-flags`); `TAREFAS-F0-PENDENTES` §F0.23 | **exigido agora**; ausente. O script registra PENDENTE e diz que a F0.22 registrou o backlog no `CHECKLIST`, mas o `CHECKLIST` não tem essa tabela |
+| `docs/render/enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` | `PLANO` l. 73; `TAREFAS-F0-PENDENTES` §F0.24 | F0.24 não entregue; sem dono em `DECISOES-F0` |
+| `tests/render/reference/**` (cenas, shots, regions, cases, CHANGELOG) | `BENCHMARK §6` l. 364–388 | planejado para F1/F2 — **não é erro** |
+| `tests/render/contract/fixtures/` | `ARQUITETURA §5.4`; `PROTOCOLO §9.1` | planejado para F1 — não é erro |
+| `scripts/compare-render.mts` | `BENCHMARK §4` l. 233; Anexo A l. 522 | planejado para F2+ — não é erro |
+| `crates/render/**` (7 crates), `apps/web/src/render/**`, `renderSession.ts`, `render.worker.ts`, `renderView.css`, `i18n/areas/render-view.ts` | `ARQUITETURA`, `FLUXO`, `UI` | planejado para F1 — não é erro |
+
+**Caminhos que passaram a existir e os documentos ainda negam:** `scripts/check-render-contracts.mjs`,
+`docs/render/render-frame-graph.json` e `tests/render/*` (ver N11). A distinção “planejado” × “exigido agora” está
+correta em todos os outros casos.
+
+### 3.3 Caminhos duplicados para o mesmo artefato
+
+- `tests/render/benchmark/budgets.json` (ARQUITETURA l. 673, BENCHMARK §6) × `docs/render/schemas/budgets.json`
+  (SCHEMAS §9 l. 499). Hoje o script exige igualdade, mas o SCHEMAS ainda diz “até a F1, esta pasta é a fonte” e o
+  teste/ARQ chamam a cópia de “fonte única”. Escolher uma e rebaixar a outra a espelho declarado.
+- `tests/render/benchmark/{case,request}.schema.json` × `docs/render/schemas/{case,job-request}.schema.json`
+  (N09).
