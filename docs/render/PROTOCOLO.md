@@ -212,11 +212,15 @@ backend (CONTRATO-CENA §7). O protocolo não substitui a validação de cena.
 - `features` é a lista efetiva (não a desejada). O host não envia o que não está nela, exceto para testar fallback.
 - `limits` são os do backend (desktop/web); o host usa para validar antes de enviar e para desabilitar campos.
 - `texture.maxDimension` é o limite **efetivo** de lado: `min(teto do preset, 4096 no web, maxTextureDimension2D)`.
-  Deve ser **igual** a `limits.maxTextureDim`; se divergirem, o `hello` é inválido e o host não abre a view
-  (não há dois números para o mesmo limite). `texture.formats` é a allowlist efetiva de upload (v1: RGBA8 com e sem
+  É o **mesmo** limite que `limits.maxTextureDim` (que continua sendo o usado na validação de cena); os dois devem
+  coincidir e a divergência torna o `hello` inválido — não existem dois números para o mesmo limite.
+  `texture.formats` é a allowlist efetiva de upload (v1: RGBA8 com e sem
   sRGB); `compressed:false` + `cache:"id+hash"` dizem que não há KTX2/BC/ASTC nem cache OPFS na v1. `downscale`
   (`reject` no desktop, `announced` no web) informa o que acontece acima do limite — é política, não campo novo de
   `settings`; o valor efetivo de cada textura vai em `stats`.
+- `texture`, `web` e `shm` são **opcionais e aditivos** (§9.1): ausência = comportamento do 1.2 sem esta revisão
+  (textura ≤ `limits.maxTextureDim`, orçamento web não anunciado, canal só por `preview`). Um host 1.2 que os
+  conhece usa-os; um host 1.1 os ignora.
 - `web` só aparece quando o backend é o worker WASM: reafirma os limites da régua própria (`ARQUITETURA §4.5`) para
   a UI anunciar escala/qualidade adaptativa sem inventar constante no cliente. O host **não** usa `web` para
   validar cena (isso é `limits`); usa para exibir aviso e para saber em que degrau de fallback está. A ordem de
@@ -478,7 +482,7 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 | `settingsHash` | opcional; se presente e não casar com o hash canônico, `bad_request` |
 | `output.dir` | absoluto, sob uma raiz de `welcome.render.outputRoots` (desktop); proibido no web |
 | `output.basename` | `[A-Za-z0-9._-]{1,120}`, sem separador, sem `..`, sem extensão |
-| `output.width/height` | 320…8192, ≤ 64 MP; aviso > 32 MP na UI |
+| `output.width/height` | 320…8192, ≤ 64 MP; aviso > 32 MP na UI. **Web v1:** ≤4096 px/lado e 32 MP (`hello.render.web.maxStillDim/maxStillMp`); acima disso = `unsupported` com detalhe — nunca clamp silencioso |
 | `output.formats` | `png`, `exr` na v1; pelo menos um; `jpeg` é v2 |
 | `output.samples` | `0` = auto, ou 32/64/128/256 |
 | `output.alpha` | bool; PNG com alpha, EXR com A |

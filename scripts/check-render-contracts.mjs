@@ -13,7 +13,7 @@
 //
 // Uso:
 //   node scripts/check-render-contracts.mjs            # relatório; avisos não reprovam
-//   node scripts/check-render-contracts.mjs --strict   # gate: avisos também reprovam
+//   node scripts/check-render-contracts.mjs --strict   # gate: aviso não isento reprova
 //   node scripts/check-render-contracts.mjs --json     # saída legível + JSON no fim
 //
 // Regra da F0: artefato planejado que ainda não existe é `pendente`, nunca erro.
@@ -34,10 +34,11 @@ const HELP = process.argv.includes('--help') || process.argv.includes('-h');
 if (HELP) {
   console.log(`Uso: node scripts/check-render-contracts.mjs [--strict] [--json]
 
-  --strict  avisos também reprovam (use no gate F0)
+  --strict  gate F0: aviso NÃO isento reprova (isenção documentada em docs/render/CI.md §3)
   --json    imprime um resumo JSON no final
 
-Artefato planejado ausente é "pendente" e não reprova na F0.`);
+Artefato planejado ausente é "pendente" e não reprova na F0.
+Débito declarado como isento continua visível no relatório, mas não reprova.`);
   process.exit(0);
 }
 

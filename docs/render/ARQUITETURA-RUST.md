@@ -45,7 +45,9 @@ Legenda: **[C]** decidido no plano · **[P]** proposta desta task · **[v2]** fo
    `argv`, sem execução de binário pelo web, caminhos de saída em allowlist. **[C]/[P]**
 8. Performance é medida com os mesmos números do [BENCHMARK.md](BENCHMARK.md): preview 1080p ≥ 30 fps (alvo 60),
    sync de 1 M triângulos ≤ 1,5 s (pior caso 3 s), still 4K ≤ 20 s (pior caso 60 s), panorama 4096 ≤ 40 s
-   (pior caso 120 s), vídeo 1080p30 ≥ 30 fps de encode, VRAM de preview ≤ 512 MB.
+   (pior caso 120 s), vídeo 1080p30 ≥ 30 fps de encode, VRAM de preview ≤ 512 MB. **No web a régua é própria**
+   (`§4.5`): medida separadamente, normalizada por pixels (gate ≥30 fps com escala ≥0,67) e com teto de 2× o pior
+   caso desktop; os números acima são só do desktop e não se aplicam ao navegador.
 
 ---
 
