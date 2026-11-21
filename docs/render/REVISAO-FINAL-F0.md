@@ -240,3 +240,165 @@ correta em todos os outros casos.
   teste/ARQ chamam a cópia de “fonte única”. Escolher uma e rebaixar a outra a espelho declarado.
 - `tests/render/benchmark/{case,request}.schema.json` × `docs/render/schemas/{case,job-request}.schema.json`
   (N09).
+
+---
+
+## 4. Decisões que bloqueiam F1 e ainda não têm dono/critério
+
+`DECISOES-F0.md` fez o principal: nenhuma linha de §1–§3 está sem dono. O problema restante é **critério** (ou
+existência) nas decisões que a própria F1 precisa consumir.
+
+| ID / tema | Onde | Fase declarada | Dono | O que falta para desbloquear |
+|---|---|---|---|---|
+| `D-WEB-BUDGETS` | `DECISOES-F0 §3` l. 103 | **F1** | RENDER | Não há número-alvo nem critério de pronto para **preview web** (fps, ms, VRAM) nem para still web. O `CONTRATO §7.1` só dá limites de tamanho (4096 px/32 MP). Sem orçamento, o aceite do web v1 (decisão A/PLANO 8) não tem régua |
+| `D-TEXTURA-WEB` | `DECISOES-F0 §1` l. 37 | **ADIADA (F1)** | ARQ | Critério “teste de textura web” é vago: falta decidir bytes/OPFS × handle, orçamento de memória e o que acontece com textura > 4096/lado. É prévia web da F1, não v2 |
+| `D-SHM-IPC` | `DECISOES-F0 §3` l. 101 | **F1 (protótipo)** | ARQ | Sem critério de aceite (latência, fallback, plataformas). A `ARQUITETURA §4` desenha, mas o registro de decisão não fecha o “pronto” |
+| `D-ESCOPO-TERRENO` | `DECISOES-F0 §5` l. 129 | gate F0 | DONO | Ratificar A (recomendado) ou B; se B, criar campos `water`/`vegetation`/`terrain.layers`, fase/gate e caso de benchmark antes de qualquer código |
+| `D-APROVACAO-SPECS` | `DECISOES-F0 §5` l. 130 | gate F0 | DONO | Só pode ser exercida **depois** de N01/N03/N05/N07 corrigidos; hoje o pacote aprovado não é o pacote executável |
+| **F0.24 — assets/texturas/streaming** | `PLANO` l. 73; `ESTADO-ATUAL` l. 46–48 | F0 | **sem linha em `DECISOES-F0`** | Criar `D-ASSETS-STREAMING` com dono, fase e critério. A v1 usa PNG/JPEG + cache (`DV-21`), então não bloqueia a prévia; bloqueia o orçamento de textura e a F4 |
+| `D-LIMITES-GPU`, `D-WEBGPU` | `DECISOES-F0 §1` l. 38–39 | F0 (ratificar) | ARQ | Ratificar os números de `CONTRATO §7.1` e o “sem fallback silencioso”; o critério existe, falta o registro |
+| `D-FPS`, `D-CORES-STATUS`, `D-AJUDA` | `DECISOES-F0 §3` l. 92–94 | **F1** | UI | Sem critério de pronto; são pequenos, mas entram no layout da view e não podem ficar “abertos sem definição” na F1 |
+| Câmera/lente (F0.20) | `SPEC-CAMERA-LENTE`; `CONTRATO §3.7` | F1/F4 | — | `CONTRATO §3.7` não cita a spec; DOF/exposição não têm campo no `SCHEMAS`. Não bloqueia a prévia (órbita/fly usa `fov/near/far`), bloqueia F4 (DOF) |
+| Iluminação artificial (F0.21) | `SPEC-ILUMINACAO-ARTIFICIAL`; `ESTADO-ATUAL` l. 35 | v2 | — | “Parecer pendente” sem data. Não bloqueia F1 (v1 sem luzes), mas precisa de `DESVIOS`/`DECISOES` para não virar dívida não declarada |
+
+**Leitura:** o gate não está travado por falta de dono — está travado por **critério não escrito** em três decisões
+de F1 (`D-WEB-BUDGETS`, `D-TEXTURA-WEB`, `D-SHM-IPC`) e por **ratificação** em duas (`D-ESCOPO-TERRENO`,
+`D-APROVACAO-SPECS`). A F0.24 é a única tarefa sem registro de decisão.
+
+---
+
+## 5. Checklist do gate F0
+
+### 5.1 O que aprovar (técnico, condicionado)
+
+Aprovar como **base técnica** — não como “pacote fechado” — desde que N01/N03/N05/N07 sejam corrigidos antes da
+assinatura:
+
+- [x] F0.1 inventário, F0.2 cena/captura, F0.3 atmosfera v1 (histórica), F0.9 codec, F0.10/F0.11 atmosfera V2 +
+      complemento.
+- [x] F0.12 materiais/PBR, F0.13 GI/RT/sombras, F0.14 pós/AA/lente, F0.15 terreno/vegetação/água,
+      F0.16 presets, F0.17 CPU mappings, F0.18 cor, F0.20 câmera/lente, F0.21 iluminação artificial.
+- [x] `SCHEMAS.md` + `schemas/` + `fixtures/` como fonte de **forma**; `CONTRATO-CENA`, `PROTOCOLO` e
+      `ARQUITETURA` como fonte de **comportamento/arquitetura**.
+- [ ] `BENCHMARK`, `UI` e `FLUXO` atualizados para a fonte única (correções 1–5 e 7 abaixo).
+
+### 5.2 O que ratificar (dono)
+
+- [ ] `D-ESCOPO-TERRENO` = **A** (v1 = terreno; grama/água v2/F6).
+- [ ] Hierarquia normativa do `PLANO` decisão 12 (l. 20): V2 + Complemento; F0.16; F0.18; `SCHEMAS` para forma.
+- [ ] `D-GATE-LOCAL` (gate local × paridade) — já escrito em `VALIDACAO` e `budgets.json`, mas o **BENCHMARK**
+      precisa refletir (C07).
+- [ ] `D-LIMITES-GPU` e `D-WEBGPU` (números de `CONTRATO §7.1`; sem fallback silencioso).
+- [ ] `D-PRESET-MAPA` (5 nomes próprios; o rótulo do Enscape não dirige o Hestia).
+- [ ] `D-APROVACAO-SPECS` — **somente depois** da F0.28 documental.
+
+### 5.3 O que pode começar em paralelo (F1)
+
+| Frente | Pode começar? | Depende de | Observação |
+|---|---|---|---|
+| Workspace `crates/render` + `render-core` (tipos, math, hash) | **Sim** | nada além de `ARQUITETURA §2` | tipos de settings podem ser gerados de `schemas/render-settings.schema.json` |
+| `scripts/check-render-boundaries.mjs` | **Sim** | `ARQUITETURA §2.4` | barato; evita dívida de fronteira |
+| `render-protocol` envelope/auth/ack/heartbeat | **Sim** | protocolo 1.1 + `PROTOCOLO §1–§2` | não depende de settings/output; C12 já fechado |
+| Sidecar: spawn, token, logs, `ready`, crash/restart | **Sim** | `ARQUITETURA §3` | independente de render |
+| View shell `OpenView{kind:'render'}` + ribbon + status + `RenderSession` | **Sim, com cautela** | `UI §2`, `FLUXO §3` | não implementar painel de settings antes da correção 4/8 |
+| Harness de benchmark (scaffolding + leitura de `budgets.json`) | **Sim** | `BENCHMARK §5–§6` | **não rodar** o request do §3.1 antes da correção 1 |
+| Raster: GBuffer + CSM 4 cascatas + PBR direto + tonemap | **Sim** | `SCHEMAS §3.2`, `DV-11` | usar 4 cascatas e ingestão linear desde o início |
+| `check-render-contracts` no CI | **Sim** | correção 9 | rodar não-estrito até decidir a isenção do overlay legado |
+
+### 5.4 O que continua bloqueado
+
+| Frente | Bloqueio | Documento que fecha |
+|---|---|---|
+| Still job + encode PNG/EXR | C03/C04/C10 + N03/N05 | `BENCHMARK §3.1`, `FLUXO §6.1`, `UI §7.9` |
+| Painel de settings | C05/C22 + N06/N07 | `UI §7.11`, `PROTOCOLO §3.5`, `SCHEMAS §1.2` |
+| Atmosfera WGSL | C01/C13 (propagação) | `FLUXO`/`UI`/`BENCHMARK` + BENCHMARK §5.1 |
+| Web still + OPFS | `D-WEB-BUDGETS`, `D-TEXTURA-WEB` | `DECISOES-F0 §3` (critério) |
+| Benchmark de paridade F2/F3 | C07 | `BENCHMARK §4.3/§9` |
+| Vegetação/água | C17 (ratificação) | `DECISOES-F0 §5` |
+| F4 DOF / câmera fotográfica | F0.20 não integrada ao `SCHEMAS` | `CONTRATO §3.7`, `SCHEMAS §1` |
+
+---
+
+## 6. Top 10 correções restantes (ordem de impacto)
+
+Todas são documentais; nenhuma exige nova análise do Enscape. Referências de linha do snapshot atual.
+
+1. **`BENCHMARK §3.1` (l. 201–206) + §2.4 (l. 159–178): request e `case.json` válidos.**
+   Substituir o passo 2 pelo request de `SCHEMAS §6` (pins `sceneRevision/cameraRev/settingsRev`, `settings` inline,
+   `output{dir,basename,width,height,formats[]}`, `deterministic/seed/deadlineMs`); remover `scenePath`,
+   `atmosphere`, `quality`, `output.path`, `caseId`. Acrescentar `preset`, `seed`, `frameIndex`, `gitRev` ao exemplo
+   de `case.json`. Fecha C04, C18 (parcial), N03, N05.
+
+2. **`BENCHMARK §4.3` (l. 259–274) e §9 (l. 492–501): separar portão local × paridade.**
+   Renomear a coluna para “SSIM vs Enscape **[P]** (Windows, pós-F4)”, manter “SSIM regressão vs golden **[O]**” e
+   remover `[O]` de toda métrica que dependa de imagem do Enscape em F2/F3/F4. Fecha C07.
+
+3. **`FLUXO §5.2` (l. 424–446), `§6.1` (l. 538), `§6.3` (l. 561) e `§8` (l. 676–700): uma forma só.**
+   `output` no request (nunca `outputs`), 5 presets, `capture` default, `ProjectRender` com `shadows`/`ground`/
+   `output` iguais ao `SCHEMAS §1.2`, e nota “pseudocódigo; normativo é `PROTOCOLO §3.7/§3.8`” em §8.
+   Fecha C03 (parcial), C05 (parcial), C15, N07.
+
+4. **`UI §7.11` (l. 608, 622) e `§7.9` (l. 581): captura e exposição.**
+   `captureQuality` = “Rascunho · Alta · Ultra · **Captura**”, default **Captura**; resumo com o preset efetivo
+   (não “Ultra” fixo); still mostra “exposição fixada para captura” quando `deterministic:true` e registra o EV.
+   Fecha C05 (parcial) e C10.
+
+5. **`BENCHMARK §5.1` (l. 292–309), `§5.4` (l. 339–350), `§4.1` (l. 240) e `§7` (l. 442/449): números e métrica.**
+   Orçamento por preset (`draft/medium/high/ultra` ≤ 3/5/6/6 ms; `capture` ≤ 7 ms), “CSM **4** cascatas”, still 4K
+   com preset **`capture`** (não `ultra`), M2 = RGB→linear→XYZ D65→Lab→ΔE2000. Fecha C06 (resíduo), C13, C25 e N12.
+
+6. **`TRACEABILITY §1` (l. 14–41), `CHECKLIST §1` (l. 15–32) e `DECISOES-F0 §2`: atestação verdadeira.**
+   Reclassificar como PARCIAL os 12 itens de N01, apontar a linha/seção que **realmente** fecha cada um e remover o
+   ✅ dos itens 4 e 6 do CHECKLIST até o diff existir. Não promover nada a FECHADO sem conferir o arquivo citado.
+   Fecha N01/N02 e C24 (parcial).
+
+7. **`UI §7.4` (l. 454), `§9.9` (l. 806–820), `§10.2` (l. 845) e cabeçalhos de `UI`/`FLUXO`/`BENCHMARK`:**
+   enum de horizonte com os 8 assets + `off`; `idle` + `emptyReason` (remover a nona linha “vazio”); remover a
+   pergunta do `Delete`; trocar as referências à `SPEC-ATMOSFERA` v1 por V2/Complemento + `SCHEMAS §1`.
+   Fecha C01 (propagação), C19, C20, C26.
+
+8. **`SCHEMAS §1.2` (l. 193–207) + `PROTOCOLO §3.5` (l. 353–368): settings × projeto.**
+   Remover `settings.preview{scale,maxWidth,maxHeight}` do exemplo (ou declará-lo bloco de sessão em `SCHEMAS §1` e
+   no schema); alinhar a tabela de `Project.render` à estrutura real do `FLUXO §5.2` (ou vice-versa) e dizer quem
+   migra. Fecha C22 e N06/N07.
+
+9. **F0.23 — fechar o portão de CI:** criar `docs/render/CI.md`; adicionar `npm run check:render-contracts`; decidir
+   a isenção do aviso `LiveRenderOverlay.tsx:293` (ou removê-lo na F1); fazer o check comparar **fixtures e schemas**
+   de `docs/` com as cópias de `tests/` e validá-los contra os JSON Schemas (hoje não valida); corrigir
+   `x-status: provisorio-ate-F0.22`. Fecha N09/N11.
+
+10. **`PLANO` (l. 71–76), `ESTADO-ATUAL` (l. 9–11, 38–54) e órfãs:** marcar F0.23 como “entregue parcial” (script +
+    fixtures; falta CI.md/npm), dar dono/critério à F0.24 (`D-ASSETS-STREAMING`), citar `SPEC-CAMERA-LENTE` no
+    `CONTRATO §3.7` e `SPEC-CPU-MAPPINGS` no `SCHEMAS §1.1`; registrar o parecer da F0.21. Fecha C24 e N13.
+
+---
+
+## 7. Condição de reapresentação
+
+O gate pode ser reapresentado quando:
+
+1. as correções 1–9 estiverem aplicadas (a 10 pode ir junto);
+2. `node scripts/check-render-contracts.mjs --strict` tiver política explícita — ou 0 avisos, ou isenção documentada
+   — e o comando estiver no `package.json`;
+3. `TRACEABILITY` não tiver nenhum FECHADO cujo documento citado ainda contenha a forma antiga;
+4. o dono ratificar §5.2 (com `D-ESCOPO-TERRENO` = A ou B).
+
+**Estimativa:** 1 dia de trabalho documental (F0.28), sem código de produção e sem nova extração do Enscape.
+**Risco de não fazer:** a F1 implementa três formas de request/settings (BENCHMARK, FLUXO, UI) e só descobre no
+primeiro teste de paridade TS/Rust — exatamente o retrabalho que a F0.22 existiu para evitar.
+
+---
+
+## 8. Evidência de método (resumo)
+
+| Verificação | Resultado |
+|---|---|
+| Links Markdown em `docs/render/**` | 0 quebrados (3 falsos positivos em code span) |
+| Caminhos de código existentes citados na revisão anterior | todos existem |
+| `node scripts/check-render-contracts.mjs` | 0 erros, 1 aviso, 7 pendentes — APROVADO |
+| `node scripts/check-render-contracts.mjs --strict` | REPROVADO (exit 1) — aviso `LiveRenderOverlay.tsx:293` |
+| Fixtures de `docs/` validadas contra `docs/schemas/` | **não** — o script só valida JSON e campos de `tests/` |
+| `budgets.json` docs × tests | iguais nas seções numéricas (comparação do script) |
+| Mtimes | `UI` 23:13, `BENCHMARK` 23:18, `FLUXO` 23:18 (não tocados pela F0.22, 00:10–00:19) |
+
+> Este documento não altera specs, não cria código e não faz commit. É insumo para a decisão do dono no gate F0.

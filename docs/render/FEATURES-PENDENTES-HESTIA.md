@@ -399,3 +399,101 @@ construído atrás de flag; a UI sem renderer é promessa quebrada. Por isso a f
   vetores não nulos; `[schema]` still não usa; `[golden]` vídeo sem *smear*.
 - **`post.fxaa`** — `[unit]` borda de 1 px muda; `[golden]` área plana com SSIM ≥ 0,99; `capture` não usa;
   `[schema]` não é fallback da v1 (SCHEMAS §3.2).
+
+---
+
+## 7. Lacunas e decisões abertas
+
+> Nenhuma lacuna abaixo é resolvida por esta task. Elas existem para o gate F0 e para a F1 não descobrirem o
+> problema no meio do código. `[?]` = não há evidência suficiente nos documentos lidos.
+
+| ID | Lacuna | Evidência | Impacto | Dono | Fase |
+|---|---|---|---|---|---|
+| **F26-L1** | `Project.render` não existe no modelo, mas `SCHEMAS §1.2` mapeia atmosfera, qualidade, sombras, terreno, saída e overrides para ele. | `packages/model/src/types.ts` (sem `render`); `SCHEMAS §1.2` | **Bloqueia a v1**: sem o bloco, settings não persistem e a decisão "presets no projeto" não se cumpre. | ARQ | v1 |
+| **F26-L2** | Unidade de luz: `CONTRATO §3.6` diz `lm` para point/spot e `cd` para área; `SPEC-ILUMINACAO §8.1` recomenda `cd` para pontuais e `cd/m²` para área, com `lm` só na importação. | `CONTRATO-CENA §3.6`; `SPEC-ILUMINACAO §7.4/§8.1` | Duas conversões diferentes para o mesmo campo; energia errada por fator de ângulo sólido. | ARQ | v1.5 |
+| **F26-L3** | Flags guarda-chuva (`lights`, `ortho`, `displacement`) × flags granulares desta matriz. | `PROTOCOLO` linha 172; `CONTRATO §6.2`; §3 deste documento | Host e backend podem anunciar conjuntos diferentes; UI consulta o token errado. | ARQ | F1 |
+| **F26-L4** | `displacement` (contrato) × `material.height` (esta matriz e SPEC-MATERIAIS). | `CONTRATO §6.2`; `SPEC-MATERIAIS §4.3` | Duas flags para o mesmo caminho; alias sem prazo vira dívida permanente. | ARQ | F1 |
+| **F26-L5** | `shadingModel` × `Material.category`: a categoria é texto livre de até 32 caracteres e não é enum de shading. | `types.ts` (`category`); `SPEC-MATERIAIS §4.1` (5 tipos) | `category: "glass"` não pode dirigir o passe transparente sem um enum estável. | RENDER/ARQ | v2 |
+| **F26-L6** | Câmera do render não persiste no projeto: o modelo só tem `SheetView3DCamera` (prancha). Não há decisão sobre salvar vistas do render. | `sheet.ts`; `CONTRATO §3.7` (câmera de sessão); `PLANO` decisão 2 | Vista salva do render pode ficar só na sessão; presets de câmera viram [v2] sem dono. `[?]` | UI/ARQ | v2 |
+| **F26-L7** | Forma da água: elemento próprio × malha + material. `SPEC-TERRENO §8.4` propõe material + malha; o contrato não tem `water`. | `SPEC-TERRENO §7/§8.4`; `CONTRATO §8` | Se for elemento, precisa de `kind` e migração; se for material, precisa de `shadingModel` + `transmission`. | ARQ/RENDER | v2 |
+| **F26-L8** | `alphaCutoff` por material × visibilidade por instância do Enscape. | `SPEC-MATERIAIS §4.1/§5.1` | Folhagem pode precisar de opacidade por instância (LOD/fade) além do cutoff. | RENDER | v2 |
+| **F26-L9** | O tipo TS do snapshot está atrás do `CONTRATO`: sem `terrain`, `lights`, `metalness`, `alphaMode`, `normalScale`; com `projection: "orthographic"` e `orthoHeight` que o CONTRATO trata como v2. | `packages/plugin-api/src/scene.ts`; `CONTRATO §3.4/§3.6/§3.8` | Paridade TS×Rust quebra no primeiro fixture; a coluna `Snapshot` fica `parcial` em várias linhas. | ARQ | F1 |
+| **F26-L10** | Canal das flags de pós/qualidade: `hello.render.features` × bloco `capabilities` separado. | `PROTOCOLO §2.2`; `SCHEMAS §1` | Se for `features`, o host pode desabilitar UI de pós por engano; se for `capabilities`, o check atual não lê. `[?]` | ARQ | F1 |
+| **F26-L11** | A grama projeta sombra? A spec não encontra caminho `GRASS` no shadow map e marca **[I]** "não projeta". | `SPEC-TERRENO §9 L6` | Muda o custo e o golden de campo aberto; precisa de decisão antes do caso de vegetação. | RENDER | v2 |
+| **F26-L12** | Nome do estéreo: `camera.stereo` (SBS de câmera) × `panorama.stereo` (campo do job de panorama). | `SPEC-CAMERA §2.5/§6`; `SCHEMAS §2.1` | Dois "stereo" com semânticas diferentes; o host pode ligar o errado. | ARQ | F5 |
+| **F26-L13** | Fase das luzes: `CONTRATO §8` diz v2; `SPEC-ILUMINACAO §7.2` propõe v1.5. | `CONTRATO §8`; `SPEC-ILUMINACAO §7.2` | Muda o gate e o caso de benchmark; sem ratificação, a flag `light.point` não liga. | ARQ/DONO | antes da v1.5 |
+| **F26-L14** | Formas de área: o contrato só tem `kind: "area"`; a spec tem rect/line/disc/sphere. | `CONTRATO §3.6`; `SPEC-ILUMINACAO §1.1` | Sem enum de forma, `light.area` não distingue LTC de aproximação; UI não sabe o que oferecer. | ARQ | v2 |
+| **F26-L15** | Textura emissiva: o Enscape não a suporta no glTF e o contrato não tem slot; `emissive` desta matriz é cor + intensidade. | `SPEC-MATERIAIS §4.3`; `SPEC-ILUMINACAO §4.1` | Se o produto exigir letreiro/textura emissiva, é linha nova (e flag nova), não um detalhe de `material.emissive`. `[?]` | RENDER | v2 |
+
+### 7.1 Decisões que o gate F0 precisa tomar
+
+1. **F26-L1** é bloqueador de v1: aprovar `Project.render` (ou declarar que settings serão só de sessão, o que
+   contradiz a decisão 2 do PLANO).
+2. **F26-L2** precisa de número: `cd` ou `lm` no fio; a outra unidade fica na importação.
+3. **F26-L13** precisa de fase: v1.5 é marco de produto ou as luzes ficam todas na v2?
+4. **F26-L3/L4** precisam de um mapa de alias com prazo (uma fase), senão o check de flags passa a mentir.
+
+---
+
+## 8. Alinhamento com o check F0.23
+
+### 8.1 O que o script faz com este arquivo
+
+`scripts/check-render-contracts.mjs` (check `features-e-flags`):
+
+1. Procura o **primeiro** cabeçalho de tabela com uma célula que case `/feature/i` **e** outra que case `/flag/i`.
+2. Percorre as linhas **contíguas** seguintes (para no primeiro `|` que não abre linha).
+3. Para cada linha cujo texto contenha `renderer-only`, exige que a célula da coluna `Flag` não esteja vazia nem
+   seja `—`/`-`/`n/a`.
+4. Se não houver nenhuma linha `renderer-only`, emite aviso ("revisar se o escopo mudou").
+5. Se não achar o cabeçalho, emite aviso de formato não reconhecido.
+
+Por isso a tabela da §2 é a **única** tabela `Feature × Flag` do documento e é contígua. As tabelas da §1, §3,
+§5 e §7 não têm as duas células no cabeçalho.
+
+### 8.2 Invariantes para editar
+
+1. **Cabeçalho:** `Feature` e `Flag` presentes, com esses nomes.
+2. **Contiguidade:** nenhuma linha em branco, comentário ou `---` no meio da tabela.
+3. **Estado:** o token é `renderer-only` (com hífen) ou `completo`; não inventar `renderer only`, `renderer_only`
+   ou `parcial`.
+4. **Flag:** uma flag canônica por linha, entre crases, sem vírgula, sem alias, sem `—`.
+5. **Sem pipe em célula:** `point/spot`, não `point | spot`; o `|` quebra a contagem de colunas.
+6. **Linha nova = flag nova = critério novo na §6.** A ordem é renderer → teste → flag → UI.
+7. **Não mover a tabela** para depois de outra tabela `Feature × Flag`; o script lê a primeira.
+
+### 8.3 Comando e resultado esperado
+
+```bash
+node scripts/check-render-contracts.mjs --strict
+```
+
+- Esperado neste documento: `N feature(s) renderer-only com flag declarada` (N = 35), sem erro de
+  `features-e-flags`.
+- O script **não** valida: alias, fase, dono, critério de aceite, unidade ou existência do modelo. Esses são
+  revisão humana e gate de fase; a tabela é a fonte.
+- `--strict` promove aviso a erro; na F0, artefato planejado ausente continua `pendente`. Este arquivo não é
+  artefato ausente: ele é a fonte da checagem.
+
+### 8.4 O que fazer quando a feature ficar pronta
+
+1. Trocar as células `não`/`parcial` por `sim` **com a evidência** (teste, fixture, UI, migração).
+2. Rodar o teste da §6 e o check de contratos.
+3. Só então trocar `Estado` para `completo` e ligar a flag.
+4. Se a flag mudar de nome, atualizar §3, `PROTOCOLO`, fixtures e o teste **no mesmo PR**; alias só por uma fase.
+5. Se a feature sair do produto, marcar `ADIADA` na §7 com dono/data; não apagar a linha.
+
+---
+
+## 9. Critérios de pronto desta task
+
+- [x] Definição de pronto explícita (modelo + migração + UI + snapshot + renderer + teste + flag).
+- [x] Matriz com as 35 features mínimas, cobrindo materiais, luzes, água, terreno, vegetação, câmera, settings e pós.
+- [x] Nomes canônicos de flag, com reconciliação dos tokens atuais.
+- [x] Regras de UI/modelo/default/fixture.
+- [x] Ordem por fase com justificativa e dependências.
+- [x] Critério de aceite testável por feature.
+- [x] Lacunas marcadas com ID, dono e fase; incerto marcado `[?]`.
+- [x] Nenhum código de produção alterado; nenhum commit.
+- [x] Tabela compatível com o check `features-e-flags` (flag não vazia em toda linha `renderer-only`).
+- [ ] Ratificação do dono em F26-L1, F26-L2 e F26-L13 antes da v1/v1.5.
