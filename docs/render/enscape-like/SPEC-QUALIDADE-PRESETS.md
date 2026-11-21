@@ -91,7 +91,7 @@ Leitura: `sys_spec` é um **tier de hardware 0..3** (0/1 = baixo, 2 = médio/alt
 | GI/PathTrace — nº de iterações | 2 | — | **8** | `Gi.glsl:3613-3618`, `PathTrace.glsl:13041-13046` |
 | Alpha (clearcoat) | recusa precoce só em `idx == −1` | `idx <= 0` quando `QUALITY_MODE > DEFAULT && !FULL_RES` | — | `AlphaClearCoat.glsl:3275` |
 
-Total: **50 arquivos** declaram/usam `QUALITY_MODE` (grep `#if.*QUALITY_MODE`), com **87** diretivas.
+Total: **54 arquivos** declaram/usam `QUALITY_MODE` (grep `#if.*QUALITY_MODE` no dump dos 430 shaders), com **96** diretivas — **76** `#if defined(QUALITY_MODE) && QUALITY_MODE > QUALITY_DEFAULT`, **10** `#if QUALITY_MODE > QUALITY_DEFAULT`, **5** `== QUALITY_HQ_CAPTURING`, **2** `== QUALITY_DEFAULT` e **3** outras (`!= DEFAULT`, `> DEFAULT && !FULL_RES`, `defined(DIFFUSE) && …`). Correção da D2 da `AUDITORIA-SHADERS.md` (versão anterior: 50 arquivos / 87 diretivas).
 
 ### 1.5 Nuvens, céu e GI: o que **não** é controlado por preset
 

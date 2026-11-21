@@ -135,8 +135,9 @@ explícito. Segunda passada aceita qualquer cascata que contenha o ponto (sem ma
 
 > **Numeração desta tabela:** as linhas são **lógicas** (as do `#line 0`), conforme a convenção de evidência acima.
 > Para conferir com `grep -n` no dump, os equivalentes **físicos** são: `:7` → `:1791-1792`, `:19` → `:1805`,
-> `:47` → `:1822`, `:51` → `:1826`, `:100-101` → `:1877-1878`. As demais citações físicas deste documento
-> (ex.: `:885`/`:897` em `SunShadow.glsl`) já vêm do dump e não usam esta tabela.
+> `:47` → `:1822`, `:51` → `:1826`, `:100-101` → `:1877-1878`. Fora desta tabela vale a convenção do topo:
+> `Arquivo.glsl:linha` é **lógica**; quando a origem não é atribuível a um arquivo, a citação aparece como
+> `Arquivo.glsl (dump L)`, com `L` **físico**.
 
 O `contactHardening` vem de `1 + 0.8·saturate(1 − 1.5·sunOcclusion.g)` (`SunLight.glsl:112`,
 `PathTrace.glsl:319–322`, `RTSunLight.rgen:91–93`): **quanto mais ocluso o pixel pelo céu, mais dura a sombra** —
