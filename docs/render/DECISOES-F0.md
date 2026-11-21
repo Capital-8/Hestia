@@ -56,25 +56,32 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 
 | ID estável | Aliases | Tema | Decisão | Onde |
 |---|---|---|---|---|
-| `D-ATMOSFERA-NORMATIVA` | C01 | Qual spec de atmosfera vence | **V2 + COMPLEMENTO normativas**; v1 histórica | SCHEMAS §0; notas de topo das 3 specs |
+| `D-ATMOSFERA-NORMATIVA` | C01 | Qual spec de atmosfera vence | **V2 + COMPLEMENTO normativas**; v1 histórica | SCHEMAS §0; notas de topo das 3 specs; UI/FLUXO/BENCHMARK (topo) |
 | `D-SHADER-CODEC` | C02 | Codec dos shaders | **Resolvido** (F0.9, `CR` + `+0x0A`); lacuna 4 fechada | SHADER-CODEC; INVENTARIO §2.1; SPEC-ATMOSFERA §6 |
 | `D-JOB-SCHEMA` | C03, C04 | Request/response de job | **Um schema**: `output` no pedido, `outputs[]` no `done`, pins obrigatórios | SCHEMAS §2; PROTOCOLO §3.6; FLUXO §6.1; BENCHMARK §3.1 |
-| `D-QUALIDADE-5` | C05, C06 | Taxonomia `capture` × `ultra` | **5 valores canônicos**; `capture` não é alias de `ultra` | SCHEMAS §3; UI §7.11; FLUXO §6.3; F0.16 §7 |
+| `D-QUALIDADE-5` | C05, C06 | Taxonomia `capture` × `ultra` | **5 valores canônicos**; `capture` não é alias de `ultra` | SCHEMAS §3; UI §7.11; FLUXO §6.3; BENCHMARK §3.1/§5.1; SPEC-QUALIDADE §7 (F0.16) |
 | `D-PRESET-RECONCILIA` | C06 | F0.16 × F0.13/F0.14 | **4 cascatas**, PCSS 4/8/8/8/8 taps por preset, GI off na v1, FXAA v2 | SCHEMAS §3.2; F0.16 §7; F0.13 §6.1; F0.14 §7.3 |
-| `D-GATE-LOCAL` | C07 | Gate local × paridade | **Dois gates**: local (golden + revisão + orçamento) e paridade (Windows pós-F4) | BENCHMARK §4.3; VALIDACAO §1/§2 |
+| `D-GATE-LOCAL` | C07 | Gate local × paridade | **Dois gates**: local (golden + revisão + orçamento) e paridade (Windows pós-F4) | BENCHMARK §4.3.1/§4.3.2/§9; VALIDACAO §1/§2 |
 | `D-EXPOSICAO-STILL` | C10 | Still determinístico × auto-exposição | **Auto off ou EV congelado e registrado**; `exposureEv` no `done` | SCHEMAS §4; PROTOCOLO §4.5; UI §7.9; CONTRATO §4.7 |
 | `D-COR-GBUFFER` | C09 | Ingestão linear × GBuffer sRGB | **Working space linear-sRGB**; GBuffer `Rgba8Unorm` com albedo sRGB e decode **EOTF exata** no consumo; tint em linear | SCHEMAS §0; SPEC-COLOR-MANAGEMENT §7.2/§7.3; CONTRATO §2.4; SPEC-MATERIAIS §8.1 |
 | `D-ALINHAMENTO-BLOB` | C11 | Offsets alinhados a 16 | Exemplo corrigido: posições 0–35, padding até 48, índices em 48, `byteLength` 60 | CONTRATO §3.3/§9.1 |
 | `D-CAPACIDADES` | C12 | `events.subscribe` no `welcome` | **Incluído** em `granted`; `render.preview` quando aplicável | PROTOCOLO §2.2 |
-| `D-ORCAMENTO-ATMOSFERA` | C13 | 6 ms × 7 ms | **≤ 6 ms** para `draft`…`ultra` (gate F3 em `high`); **≤ 7 ms** para `capture` | SCHEMAS §3.2; BENCHMARK §5.1/§5.4 |
+| `D-ORCAMENTO-ATMOSFERA` | C13 | 6 ms × 7 ms | **≤ 6 ms** para `draft`…`ultra` (gate F3 em `high`); **≤ 7 ms** para `capture` | SCHEMAS §3.2; BENCHMARK §5.1/§5.4/§7 |
 | `D-ORDEM-POS` | C14 | Sharpen × bloom | **Bloom antes de sharpen** em v1 e v2; tonemap depois | SPEC-POST §9.2 |
 | `D-PANORAMA-VIDEO-FIO` | C15 | Shapes de panorama/vídeo | PROTOCOLO é normativo; FLUXO §8 é **pseudocódigo** | FLUXO §8; PROTOCOLO §3.7/§3.8 |
 | `D-CENA-REF` | C18 | `.hip` × `.json` | `REF-praca-v1.json` (formato Hestia) | BENCHMARK §3.1/§6 |
 | `D-HORIZONTES` | C19 | Opções de horizonte na UI | Enum = os **8 assets** + `off` | SCHEMAS §1.1; UI §7.4 |
-| `D-ESTADO-VAZIO` | C20 | “vazio” × `idle` | `idle` é o estado; “vazio” é variante (`emptyReason`) | UI §9.9 |
+| `D-ESTADO-VAZIO` | C20 | “vazio” × `idle` | `idle` é o estado; “vazio” é variante (`emptyReason`) | UI §9.9/§9.1 |
 | `D-AMOSTRAS` | C21 | “1 amostra” | Não existe; usar `samples: 32` ou `0` | SCHEMAS §2.3; ARQUITETURA §9 |
-| `D-M2` | C25 | Fórmula do ΔE | RGB→linear→XYZ D65→Lab | BENCHMARK §4.1 |
+| `D-M2` | C25 | Fórmula do ΔE | RGB→linear→XYZ D65→Lab→ΔE2000 | BENCHMARK §4.1 |
 | `D-RESIDUOS` | C26 | Resíduos editoriais | Corrigidos os três apontados | UI §10.2; INVENTARIO §2.1/§2.2 |
+| `D-PRESETS-FONTE` | C23 | F0.16 órfã em UI/FLUXO/PROTOCOLO/BENCHMARK | **`SPEC-QUALIDADE-PRESETS` (F0.16) citada nos quatro** | SCHEMAS §0; UI topo/§7.11; FLUXO topo/§5.2/§6.3; PROTOCOLO §3.5; BENCHMARK topo/§5.1 |
+| `D-F0.23-PARCIAL` | C24 | Estado real da F0.23 | **Entregue parcial**: script + fixtures existem; falta `CI.md`/npm | PLANO §Primeira onda; ESTADO-ATUAL §3 |
+
+> **Atestação F0.28 (N01).** Os itens de §2 que dependiam de documento de produto — `C01`, `C03`, `C04`, `C05`,
+> `C07`, `C10`, `C13`, `C18`, `C19`, `C20`, `C23`, `C25` — ficam **PARCIAL (F0.28)** até o gate conferir o diff no
+> arquivo citado. A F0.28 aplicou o diff; não promoveu nenhum a FECHADO. `C24` fica **PARCIAL** enquanto a F0.23 não
+> entregar `CI.md`/npm; `C17` continua pendente de ratificação do dono.
 
 ---
 
@@ -101,6 +108,15 @@ Legenda de dono: **DONO** = dono do produto; **ARQ** = arquitetura/protocolo; **
 | `D-SHM-IPC` | A1, A2 | Shm/IPC e protocolo binário | F1 (protótipo) | ARQ |
 | `D-FFMPEG` | A11 | FFmpeg: licença, build, codecs | F5 | RENDER |
 | `D-WEB-BUDGETS` | A5/R04 | Orçamentos web | F1 | RENDER |
+| `D-ASSETS-STREAMING` | F0.24 | Assets, texturas e streaming | F0 (spec) / F4 (orçamento) | RENDER |
+| `D-ILUMINACAO-ARTIFICIAL` | F0.21 | Iluminação artificial, area lights, IES e emissivos | v2 (v1.5 opcional) | RENDER |
+
+### 3.1 Critério das decisões abertas da F0.24 e F0.21
+
+| ID | Critério de pronto |
+|---|---|
+| `D-ASSETS-STREAMING` | `SPEC-ASSETS-TEXTURAS-STREAMING.md` entregue com orçamento de memória/VRAM por classe de textura, regra para textura > 4096 px/lado e a estratégia da v1 (PNG/JPEG + cache, DV-21) separada do streaming da v2; caso de benchmark de textura na F4. **Não bloqueia** a prévia/F1 |
+| `D-ILUMINACAO-ARTIFICIAL` | **Parecer registrado:** v1 **sem** luzes artificiais (`lights` vazio no contrato); v1.5 = SSGI + luzes analíticas (sem BVH); v2/F6 = IES, emissivos e ReSTIR. Critério: `CONTRATO §3.6` mantém `lights: []` na v1 e a `SPEC-ILUMINACAO-ARTIFICIAL §7` é seguida; reavaliar no F6 |
 
 > **Atenção:** `C10` é ambíguo na revisão (orçamento de canvas × cena > 512 MiB). Neste registro, o ID estável
 > `D-CENA-GRANDE` usa o alias `C10 (contrato)`; o ID `D-EXPOSICAO-STILL` usa o alias `C10 (determinismo)`.

@@ -67,13 +67,13 @@
 | F0.18 | feito | DS-F | `enscape-like/SPEC-COLOR-MANAGEMENT.md` (**normativa para cor**) |
 | F0.19 | feito | DS-F | `docs/render/REVISAO-CONSISTENCIA.md` (revisão, não normativa) |
 | F0.20 | feito | DS-F | `enscape-like/SPEC-CAMERA-LENTE.md` |
-| F0.21 | feito | DS-F | `enscape-like/SPEC-ILUMINACAO-ARTIFICIAL.md` |
+| F0.21 | feito | DS-F | `enscape-like/SPEC-ILUMINACAO-ARTIFICIAL.md` — parecer: v1 sem luzes; v1.5/v2 (`DECISOES-F0 §3.1`) |
 | F0.22 | feito | DS-F | `SCHEMAS.md`, `DECISOES-F0.md`, `TRACEABILITY.md`, `DESVIOS.md`, `CHECKLIST-IMPLEMENTACAO.md`, `schemas/`, `fixtures/` + consolidação dos 16 docs |
-| F0.23 | a fazer | MIMO/DS-F | check de CI de contratos: valida `schemas/` + `fixtures/` e paridade TS/Rust; `docs/render/CI.md` |
-| F0.24 | a fazer | DS-F | `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` |
+| F0.23 | **entregue parcial** (F0.28) | MIMO/DS-F | check de CI de contratos: valida `schemas/` + `fixtures/` e paridade TS/Rust; `docs/render/CI.md` — script e fixtures existem; faltam `CI.md` e entrada npm |
+| F0.24 | a fazer | DS-F | `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` — dono/critério em `DECISOES-F0` (`D-ASSETS-STREAMING`); não bloqueia F1 |
 
 > **Referência normativa de presets:** `docs/render/enscape-like/SPEC-QUALIDADE-PRESETS.md` (F0.16), reconciliada com F0.13/F0.14 em `SCHEMAS.md §3.2`. Nenhum outro documento define presets.
-> **Ordem do gate:** F0.22 (consolidação) → F0.23 (CI de contratos) → aprovação formal do dono → F1.
+> **Ordem do gate:** F0.22 (consolidação) → F0.28 (propagação documental) → F0.23 (CI de contratos) → aprovação formal do dono → F1.
 
 ## Regras de integração
 

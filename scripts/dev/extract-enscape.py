@@ -211,66 +211,46 @@ def extract_shaders(solid_path: str, dest_dir: str) -> dict:
     with open(solid_path, "rb") as f:
         mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
         try:
-            for H, rec_size, name, md5 in records(mm):
-                if stats["records"] == 0 and H != 0:
-                    pass
-                stats["records"] += 1
-                ext = os.path.splitext(name)[1].lower()
-                payload = mm[H + REC_HEADER_LEN : H + REC_HEADER_LEN + rec_size]
-                is_cr = payload[:2] == CODEC_PREFIX
-
-                if ext in SHADER_EXTS:
-                    if not is_cr:
-                        stats["ext_without_cr"].append(name)
-                        continue
-                    if hashlib.md5(payload).digest() != md5:
-                        stats["md5_mismatch"] += 1
-                    text = decode_shader(payload)
-                    if any(b not in PRINTABLE for b in set(text)):
-                        stats["non_printable"] += 1
-                    # nomes duplicados (flags=2, entradas de patch): 2º conteúdo
-                    # ganha sufixo para não sobrescrever.
-                    out_name = name
-                    n = 2
-                    while os.path.exists(os.path.join(dest_dir, out_name)):
-                        base, e = os.path.splitext(name)
-                        out_name = f"{base}__dup{n}{e}"
-                        n += 1
-                    with open(os.path.join(dest_dir, out_name), "wb") as out:
-                        out.write(text)
-                    stats["shaders"] += 1
-                    stats["bytes"] += len(text)
-                    stats["by_ext"][ext] = stats["by_ext"].get(ext, 0) + 1
-                    stats["files"].append(
-                        (out_name, len(text), hashlib.sha256(text).hexdigest())
-                    )
-                elif is_cr:
-                    stats["cr_outside_ext"].append(name)
-
-            stats["resyncs"] = next(iter([0]))  # preenchido abaixo
-        finally:
-            mm.close()
-    return stats
-
-
-def extract_shaders_with_resync(solid_path: str, dest_dir: str) -> dict:
-    """Wrapper para capturar o nº de ressincronizações do parser."""
-    # (o generator devolve resyncs no final; reexecuta o parse para contá-lo)
-    with open(solid_path, "rb") as f:
-        mm = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
-        try:
             gen = records(mm)
-            resyncs = 0
-            while True:
-                try:
-                    next(gen)
-                except StopIteration as e:
-                    resyncs = e.value or 0
-                    break
+            try:
+                while True:
+                    H, rec_size, name, md5 = next(gen)
+                    stats["records"] += 1
+                    ext = os.path.splitext(name)[1].lower()
+                    payload = mm[H + REC_HEADER_LEN : H + REC_HEADER_LEN + rec_size]
+                    is_cr = payload[:2] == CODEC_PREFIX
+
+                    if ext in SHADER_EXTS:
+                        if not is_cr:
+                            stats["ext_without_cr"].append(name)
+                            continue
+                        if hashlib.md5(payload).digest() != md5:
+                            stats["md5_mismatch"] += 1
+                        text = decode_shader(payload)
+                        if any(b not in PRINTABLE for b in set(text)):
+                            stats["non_printable"] += 1
+                        # nomes duplicados (flags=2, entradas de patch): 2º conteúdo
+                        # ganha sufixo para não sobrescrever.
+                        out_name = name
+                        n = 2
+                        while os.path.exists(os.path.join(dest_dir, out_name)):
+                            base, e = os.path.splitext(name)
+                            out_name = f"{base}__dup{n}{e}"
+                            n += 1
+                        with open(os.path.join(dest_dir, out_name), "wb") as out:
+                            out.write(text)
+                        stats["shaders"] += 1
+                        stats["bytes"] += len(text)
+                        stats["by_ext"][ext] = stats["by_ext"].get(ext, 0) + 1
+                        stats["files"].append(
+                            (out_name, len(text), hashlib.sha256(text).hexdigest())
+                        )
+                    elif is_cr:
+                        stats["cr_outside_ext"].append(name)
+            except StopIteration as e:
+                stats["resyncs"] = e.value or 0
         finally:
             mm.close()
-    stats = extract_shaders(solid_path, dest_dir)
-    stats["resyncs"] = resyncs
     return stats
 
 
