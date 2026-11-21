@@ -53,13 +53,14 @@ R2/R3/R4/R6 da auditoria). A F0.23 está **entregue**: script, fixtures, `docs/r
 
 ## 3. Pendências para o gate F0
 
-1. **F0.23 — check de CI de contratos** (**entregue parcial**):
+1. **F0.23 — check de CI de contratos** (**entregue**; confirmado na F0.43):
    - `scripts/check-render-contracts.mjs` (Node puro, sem dependências novas) — **existe**;
-   - `docs/render/CI.md` — **ausente**; entrada `npm run check:render-contracts` — **ausente**.
-   - `schemas/` e `fixtures/` já existem em `docs/render/` (criados pela F0.22);
-     o script valida invariantes (still só de cena, protocolo sem pixels, ordem
-     de passes, constantes com `fonte:`, flags de feature); falta validar os
-     fixtures de `docs/` contra os schemas e decidir a isenção do overlay legado.
+   - `docs/render/CI.md` — **existe**; entrada `npm run check:render-contracts` — **existe**.
+   - `schemas/` e `fixtures/` (F0.22) são validados: 8/8 fixtures válidos contra os schemas; a isenção
+     do overlay legado está decidida e documentada em `CI.md §3`.
+   - `node scripts/check-render-contracts.mjs --strict` → **APROVADO** (exit 0; 0 erro, 1 aviso isento,
+     6 pendentes de artefatos planejados para F1, 7 ok).
+   - Resta para o gate decidir: a ressalva de `cargo fmt`/`clippy` (dívida pré-existente, `CI.md §1.1`).
 2. **F0.24 — assets/texturas/streaming** (**entregue**):
    - `enscape-like/SPEC-ASSETS-TEXTURAS-STREAMING.md` — entregue; status registrado na F0.34.
    - Dono/critério: `D-ASSETS-STREAMING` em `DECISOES-F0 §3/§3.1` (RENDER; F0 spec / F4 orçamento; não bloqueia F1).

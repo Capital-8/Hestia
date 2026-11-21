@@ -208,7 +208,7 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 |---|---|---|---|
 | `crates/render/Cargo.toml` (workspace) | F1.1 | ninguém | Membros criados de uma vez; card posterior edita só o manifest da própria crate |
 | `crates/render/render-*/Cargo.toml` | card da crate | ninguém | Dependências da crate |
-| `crates/hestia-renderer/**` | F1.1 (fmt/clippy), F1.6 (migração), F1.19 (remoção) | ninguém | Protótipo só sai quando o novo passar os mesmos testes (`ARQUITETURA §2.6`) |
+| `crates/hestia-renderer/**` | F1.1 (fmt/clippy), F1.19 (remoção) | F1.6 só lê como referência | Protótipo só sai quando o novo passar os mesmos testes (`ARQUITETURA §2.6`) |
 | `packages/plugin-api/src/protocol.ts`, `scene.ts` | **intocados** | ninguém | 1.1 continua válido; 1.2 entra em arquivo novo |
 | `packages/plugin-api/src/renderProtocol.ts`, `index.ts` | F1.5 | ninguém | Uma única porta de exportação TS |
 | `packages/model/src/{types,renderSettings,renderCommands,migrate,validate,defaults,index}.ts` | F1.16 | ninguém | `packages/io/src/ifc/**` idem |
@@ -230,12 +230,15 @@ Estas interfaces são acordadas **antes** da primeira linha e não mudam sem pas
 
 Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não travar nem duplicar arquivo:
 
-1. **F1.14** publica `RenderStage` (canvas/HUD) e **F1.15** publica `RenderPanel` com props tipadas e corpo vazio
-   no **primeiro commit** de cada uma (esqueleto que compila).
+1. **F1.14 (esqueleto)** publica `RenderStage` (canvas/HUD) e **F1.15 (esqueleto)** publica `RenderPanel` com props
+   tipadas e corpo vazio no **primeiro commit** de cada uma (esqueleto que compila). O esqueleto de F1.14 depende só
+   de F1.12; o de F1.15 depende só de F1.5/F1.16 — nenhum dos dois depende de F1.13.
 2. **F1.13** cria `RenderView.tsx`, a folha `renderView.css` e as classes de `UI §2.4`, e importa os dois
    componentes. A partir daí, só F1.13 edita a composição e o CSS; F1.14/F1.15 só editam os próprios arquivos.
-3. Se faltar uma classe, F1.14/F1.15 pedem a F1.13; **nada de CSS inline** (`UI §1.6`).
-4. O contrato de props é o de `FLUXO §3.1` (sessão) e `SCHEMAS §1` (settings). Nome de campo de fio não nasce na
+3. A **conclusão** de F1.15 depende das classes publicadas por F1.13; isso é integração, não ciclo: o esqueleto de
+   F1.15 já existe antes de F1.13 começar e não tem CSS próprio.
+4. Se faltar uma classe, F1.14/F1.15 pedem a F1.13; **nada de CSS inline** (`UI §1.6`).
+5. O contrato de props é o de `FLUXO §3.1` (sessão) e `SCHEMAS §1` (settings). Nome de campo de fio não nasce na
    UI: vem do schema.
 
 ---
@@ -356,16 +359,19 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `render-service` (feature `native`) preservando o comportamento já testado: bind só em `127.0.0.1`, `Origin`/`Host`,
   token HMAC, nonces, lockout, uma conexão. Acrescentar `--port 0`, `--parent-pid`, `--log-file`, `--log-level`,
   `--headless`, `--bench`, `--scene-file`, `--max-frame-mb`; `ready` em uma linha JSON no stdout; rotação de log
-  10 MB × 5. **Remover a impressão do token no stdout** do protótipo (hoje `main.rs` imprime o token; contraria
-  `ARQUITETURA §3.5/§3.6`): só o evento `token_created`, nunca o valor.
+  10 MB × 5. O host novo **nasce sem imprimir o token**: o protótipo hoje o imprime em `main.rs`, o que contraria
+  `ARQUITETURA §3.5/§3.6`; no serviço novo só existe o evento `token_created`, nunca o valor. Não implementar
+  `--preview-shm` do `§3.3`: o nome do segmento vai por `HESTIA_PREVIEW_SHM` (`§3.8`; `DECISOES-TECNICAS-F1 §3.5`);
+  a divergência entre as duas seções fica registrada no relatório, resolvida pelo lado mais restritivo.
 - **Arquivos previstos:** `crates/render/render-service/src/{main.rs,host.rs,auth.rs,security.rs,log.rs,supervisor.rs}`;
   `crates/render/render-service/Cargo.toml` (feature `native`); `crates/hestia-renderer/src/{auth,security,session,main}.rs`
-  como referência de migração (remoção só em F1.19).
+  apenas como **referência de leitura** (não editar comportamento; remoção só em F1.19).
 - **Depende de:** F1.1, F1.2.
 - **Testes que fecha:** `T-V1-050` (handshake/token); `PROTOCOLO §10` #1 e #17; `ARQUITETURA §9` #4 (handshake +
   snapshot). Crash/restart não tem ID na matriz: dívida declarada, verificada no gate por inspeção.
 - **Risco (Linux):** diretório de config/log fora do XDG; token com permissão errada; `0600` ignorado em FS sem
-  suporte; órfão ao fechar; stdout virar “protocolo” por acidente; antivírus/ACL só no Windows (risco diferido).
+  suporte; órfão ao fechar; stdout virar “protocolo” por acidente; `--preview-shm` aparecer por engano; antivírus/ACL
+  só no Windows (risco diferido).
 - **Aceite:** sidecar sobe sob demanda e imprime `ready` com porta/pid/versão; token 256 bits em arquivo `0600`,
   **nunca** em argv/log/protocolo; origem desconhecida recusada antes do `hello`; 3 falhas = 10 s de bloqueio;
   `--parent-pid` encerra o filho; fechar limpo não deixa processo.
@@ -423,7 +429,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   fallback `ws` anunciado e `stats.preview_fallback`. Se reverter: remover o caminho shm do build e registrar.
 - **Arquivos previstos:** `crates/render/render-service/src/preview/{mod.rs,shm.rs,ws.rs,header.rs}`;
   `apps/web/src/render/preview/channel.ts`; `desktop/src-tauri/src/render.rs` (comando
-  `render_preview_frame` → `tauri::ipc::Response` cru); `tests/render/benchmark/preview/*.json`.
+  `render_preview_frame` → `tauri::ipc::Response` cru); `tests/render/out/benchmark/<case>_preview_{shm,ws}.json`
+  (saída gerada, fora do git).
 - **Depende de:** F1.6, F1.8.
 - **Testes que fecha:** `F1-S1…S8`; `T-V1-046` na parte de transporte; `T-V1-049` na memória da prévia.
 - **Risco:** frame rasgado; segmento órfão após `SIGKILL`; `/dev/shm` pequeno ou montado `noexec`; permissão
@@ -577,7 +584,7 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   (`D-R-SCHEMA-BUMP = A`, salvo ratificação em contrário); `render.version` futura preservada crua com aviso;
   `RenderJSON` portátil no IFC (sem `output.dir`) conforme `D-R-IFC`.
 - **Arquivos previstos:** `packages/model/src/{renderSettings.ts,renderCommands.ts,types.ts,migrate.ts,validate.ts,defaults.ts,index.ts}`;
-  `packages/io/src/ifc/{ifcHestia.ts,ifcImport/hestia.ts}`;
+  `packages/io/src/ifc/ifcHestia.ts`, `packages/io/src/ifcImport/hestia.ts`;
   `tests/render/contract/fixtures/{project.render.full.json,project.render.partial.json,project.render.legacy-v30.json,project.render.ifc.json}`;
   `tests/render/contract/invalid/project.render.out-of-range.json`; testes em `packages/model/src/*.test.ts`.
 - **Depende de:** F0 ratificado (D-R-*).
@@ -624,8 +631,8 @@ Componentes da view são desenvolvidos em paralelo à sessão/shell. Para não t
   `tests/render/out/benchmark/`. Criar baselines por GPU em `baselines/` (desktop e `web-ref-1`). Medir
   `T-V1-049` com `scripts/medir-gpu-memoria.mjs`.
 - **Arquivos previstos:** `tests/render/reference/**`; `tests/render/benchmark/{cases-perf.json,baselines/*}`;
-  `tests/e2e/perf-browser.mjs` (extensão); `scripts/render-bench.mjs` (orquestração, se necessário);
-  `package.json` **não** (script npm é F1.19).
+  `tests/e2e/perf-browser.mjs` (extensão, comando de `BENCHMARK` Anexo A); `package.json` **não** (script npm é
+  F1.19).
 - **Depende de:** F1.10, F1.14 (a cena é publicada cedo; a medição é no fim).
 - **Testes que fecha:** `T-V1-046`, `T-V1-047`, `T-V1-049`; `F1-P1…P6`; `T-V1-048` **não** (F3).
 - **Risco:** medir em llvmpipe/iGPU e chamar de “referência”; misturar GPUs no mesmo relatório; cena mudar sem bump;
