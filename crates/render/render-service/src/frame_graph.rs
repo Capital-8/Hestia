@@ -313,6 +313,7 @@ impl FrameGraph {
             .upload_scene_with(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice());
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
+        let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
@@ -379,13 +380,8 @@ impl FrameGraph {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipelines.gbuffer);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            for entity in &culling.visible {
-                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
-            }
+            // F2.2: um draw por grupo de índices, com o material do grupo (`first_instance`).
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &culling.visible);
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
         }
 

@@ -1,5 +1,5 @@
-//! A1: a chave do cache de malha inclui o material efetivo; editar a cor/gloss do mesmo id
-//! precisa gerar upload novo (e não reutilizar o albedo assado no vértice).
+//! A1 (F2.2): o material não entra no vértice. Editar a cor/gloss do mesmo id não reenvia a malha,
+//! mas precisa mudar a entrada da tabela de materiais (nunca reutilizar o valor velho).
 //!
 //! O teste usa o adaptador real quando existe e é **pulado** sem adaptador (`GpuError::NoAdapter`),
 //! porque CI headless pode não ter Vulkan/GLES.
@@ -32,9 +32,19 @@ fn mudar_cor_do_mesmo_material_gera_upload_novo() {
 
     scene.materials[0].color = "#ff0000".to_owned();
     let recolored = uploader.upload_scene(&mut gpu, &scene);
-    assert!(recolored.upload_bytes > 0, "mudar a cor deve gerar upload novo (A1)");
+    assert_eq!(recolored.upload_bytes, 0, "a malha não muda: o material saiu do vértice (F2.2)");
+    // #ff0000 decodificado pela EOTF exata é (1, 0, 0) em linear.
+    assert!(
+        recolored.materials.iter().any(|entry| entry.gpu.color == [1.0, 0.0, 0.0, 1.0]),
+        "a tabela de materiais deve trazer a cor nova (A1)"
+    );
 
     scene.materials[0].gloss = 0.9;
     let reglossed = uploader.upload_scene(&mut gpu, &scene);
-    assert!(reglossed.upload_bytes > 0, "mudar o gloss deve gerar upload novo (A1)");
+    assert_eq!(reglossed.upload_bytes, 0);
+    // gloss 0,9 ⇒ roughness 1 − 0,9 = 0,1 (f32: 0,1 ± 1e-6).
+    assert!(
+        reglossed.materials.iter().any(|entry| (entry.gpu.params[0] - 0.1).abs() < 1e-6),
+        "a tabela de materiais deve trazer o roughness novo (A1)"
+    );
 }
