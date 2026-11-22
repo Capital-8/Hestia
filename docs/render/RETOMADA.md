@@ -74,3 +74,12 @@ ver `LUMINARIA.md`) → E10 → E11 (V1). Detalhe em `PLANO-ONDAS.md` e `PLANO-F
 - Comandos pesados só por `~/hestia-tools/pesado.sh`; vigia de memória: `setsid -f nohup bash ~/hestia-tools/vigia-memoria.sh 500`.
 - Cada comando Bash começa com `. ~/hestia-tools/env.sh && ` (senão `git` e `node` não são achados).
 - O coordenador revisa o diff, abre as imagens, commita no worktree e faz `git merge --no-ff` na branch principal.
+
+## 7. Política de modelos (decisão do dono, 2026-11-22)
+
+- **Trabalho complexo** (cards de Rust/WGSL/TS, revisão de imagem): só `opencode-go/deepseek-v4.1-flash` e `opencode-go/qwen3.8-flash`
+  (cadeia `deepseek,qwen`). Revisão de imagem: `~/hestia-tools/revisar-imagem.sh` (os dois em paralelo; vale quando concordam).
+  Piloto de imagem de 2026-11-22: ambos 11/11; glm errou o lado das sombras e minimax não viu uma emenda de brilho.
+- **Trabalho mecânico** (tradução em lote, formatação, boilerplate, renomear): glm-5.3-flash, minimax-m3.1-flash, mimo-v2.6-flash podem entrar.
+- Claude (Haiku/Sonnet) só em caso limite: defeito visual sutil, divergência entre os dois flash, risco alto. `deepseek-v4-pro`, Fable e Opus: nunca.
+- Padrão de card: flash implementa até o portão passar (`go-ficha-commit-render.sh`), dupla de flash audita as imagens, coordenador revisa e mescla.
