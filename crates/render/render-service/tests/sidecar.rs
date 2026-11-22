@@ -211,8 +211,9 @@ fn read_timeout(ws: &Ws) -> Option<Duration> {
     }
 }
 
+/// 20 s: o still completo agora roda RT por amostra jitterada e leva ~5 s em máquina carregada.
 fn set_timeout(ws: &Ws) {
-    set_read_timeout(ws, Some(Duration::from_secs(5)));
+    set_read_timeout(ws, Some(Duration::from_secs(20)));
 }
 
 /// Confirma quadros numerados do sidecar (`PROTOCOLO §1.1`): `hello`, terminais de job e

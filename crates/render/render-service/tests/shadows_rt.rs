@@ -23,7 +23,9 @@ use render_service::frame_graph::{Frame, FrameGraph, PassStatus};
 const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
 /// Hash FNV-1a do frame de referência sem RT (`REF-praca-v1`, 320×180, prévia padrão), igual ao da
 /// principal `feat/render-enscape-like` (conferido no merge): sem RT a imagem não pode mudar.
-const HASH_REFERENCIA_SEM_RT: u64 = 0x3c0c_6416_84cf_d506;
+/// O valor é do primeiro frame da principal, já com o TAA (F4.5) do merge (o RT fica desligado no
+/// preset `balanced`).
+const HASH_REFERENCIA_SEM_RT: u64 = 0x8db2_a7b8_8279_ec7f;
 
 /// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
 /// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em
@@ -70,6 +72,10 @@ fn settings_sol_em(elevation_deg: f64) -> RenderSettings {
     settings.atmosphere.true_north_offset = (std::f64::consts::PI - day_pi).to_degrees();
     settings.ground.mode = GroundMode::None;
     settings.shadows.enabled = true;
+    // O TAA (F4.5) jitteriza a projeção a cada frame: a máscara do RT muda de frame para frame
+    // por construção. Os testes de RT medem a máscara de um frame, então o padrão fixo é o sem
+    // jitter (o mesmo do F4.3 antes do merge).
+    settings.quality.temporal_aa = false;
     settings
 }
 

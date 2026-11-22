@@ -17,7 +17,7 @@ use render_core::Camera as CoreCamera;
 use render_protocol::render::{Backend, CapturePreset, JobDoneMsg, OutputFile, Stats, StillFormat};
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Message, Phase, RenderSettings, StillRequest};
 
-use crate::frame_graph::{Frame, FrameGraph};
+use crate::frame_graph::{Frame, FrameError, FrameGraph};
 use crate::job::output::{write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::{CancelToken, StillError};
@@ -52,10 +52,14 @@ impl StillRenderer for GpuStillRenderer {
             return Err(StillError::Cancelled);
         }
         let mut graph = FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?;
-        // Still = captura: o plano de sombra é `QualityPlan::for_capture` (F2.4).
+        // Still = captura: o plano de sombra é `QualityPlan::for_capture` (F2.4). O cancelamento é
+        // conferido entre as amostras jitteradas (o RT roda uma vez por amostra).
         let frame = graph
-            .run_capture_frame(scene, camera, settings)
-            .map_err(|error| StillError::from_gpu(error.to_string()))?;
+            .run_capture_frame_cancellable(scene, camera, settings, &|| cancel.is_cancelled())
+            .map_err(|error| match error {
+                FrameError::Cancelled => StillError::Cancelled,
+                other => StillError::from_gpu(other.to_string()),
+            })?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }

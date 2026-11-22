@@ -165,6 +165,8 @@ pub enum FrameError {
     Gpu(String),
     InvalidCamera(String),
     EmptyFrame,
+    /// Still cancelado entre amostras jitteradas (`render.cancel` do job, F1.11).
+    Cancelled,
 }
 
 impl std::fmt::Display for FrameError {
@@ -173,6 +175,7 @@ impl std::fmt::Display for FrameError {
             Self::Gpu(message) => write!(f, "gpu: {message}"),
             Self::InvalidCamera(message) => write!(f, "câmera inválida: {message}"),
             Self::EmptyFrame => write!(f, "frame sem pixels"),
+            Self::Cancelled => write!(f, "frame cancelado"),
         }
     }
 }
@@ -376,12 +379,28 @@ impl FrameGraph {
     /// exposição automática mede o EV no primeiro quadro e o reutiliza nos demais, para a média não
     /// oscilar com a adaptação de cada amostra.
     pub fn run_capture_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
+        self.run_capture_frame_cancellable(scene, camera, settings, &|| false)
+    }
+
+    /// Como [`Self::run_capture_frame`], mas consulta `cancel` **entre as amostras**: o job do still
+    /// (F1.11) encerra em ≤ 2 s depois do `render.cancel` mesmo com o RT em 8 raios por amostra.
+    /// Devolve [`FrameError::Cancelled`] sem terminar as amostras restantes.
+    pub fn run_capture_frame_cancellable(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Frame, FrameError> {
         let plan = QualityPlan::for_capture(settings);
         let samples = CAPTURE_JITTER_SAMPLES;
         let mut sums: Vec<u32> = Vec::new();
         let mut last = None;
         let mut frozen_ev = None;
         for index in 0..samples {
+            if cancel() {
+                return Err(FrameError::Cancelled);
+            }
             let options = FrameOptions {
                 sample: Some(sample_index(index)),
                 taa_on: false,
