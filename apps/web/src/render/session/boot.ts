@@ -66,6 +66,14 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
     const fio = transiente || mensagem.seq !== undefined ? mensagem : { ...mensagem, seq: ++sequencia };
     supervisor.enviar(fio);
   };
+  // Cada processo/conexão nova do sidecar começa a numeração em 1 (`Sequencer::last_rx = 0`): sem zerar aqui, reabrir
+  // a view depois de um `bye` mandava `seq 1022` a um sidecar novo e a sessão morria com `out_of_order`.
+  let cancelarReinicio: (() => void) | null = null;
+  const vigiarReinicio = (): void => {
+    cancelarReinicio ??= supervisor.aoMudar((estado) => {
+      if (estado.fase === 'iniciando' || estado.fase === 'conectando') sequencia = 0;
+    });
+  };
   const hello = (): RenderHelloResumo | null => {
     const estado = supervisor.estado();
     if (!estado.protocolo) return null;
@@ -84,6 +92,8 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
       const fase = supervisor.estado().fase;
       if (iniciado && (fase === 'pronta' || fase === 'iniciando' || fase === 'conectando' || fase === 'reconectando')) return;
       iniciado = true;
+      sequencia = 0;
+      vigiarReinicio();
       if (fase === 'falha') await supervisor.reiniciar();
       else await supervisor.iniciar();
     },
@@ -101,6 +111,8 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
     fechar: async () => {
       if (!iniciado) return;
       iniciado = false;
+      cancelarReinicio?.();
+      cancelarReinicio = null;
       await supervisor.parar();
     },
   };
