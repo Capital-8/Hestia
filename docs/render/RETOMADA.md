@@ -83,3 +83,24 @@ ver `LUMINARIA.md`) → E10 → E11 (V1). Detalhe em `PLANO-ONDAS.md` e `PLANO-F
 - **Trabalho mecânico** (tradução em lote, formatação, boilerplate, renomear): glm-5.3-flash, minimax-m3.1-flash, mimo-v2.6-flash podem entrar.
 - Claude (Haiku/Sonnet) só em caso limite: defeito visual sutil, divergência entre os dois flash, risco alto. `deepseek-v4-pro`, Fable e Opus: nunca.
 - Padrão de card: flash implementa até o portão passar (`go-ficha-commit-render.sh`), dupla de flash audita as imagens, coordenador revisa e mescla.
+
+## 8. Estado de 2026-11-22 (fim da sessão, por limite do Claude)
+
+**Mesclado na `feat/render-enscape-like` (local, sem push):** F2.2 materiais GPU, F2.5 GTAO, F2.6b auto-exposição (recalibrada), F4.1/F4.2 BVH em compute
+(117,8 Mrays/s primários, 182,8 Mrays/s sombras na RX 580; ver `BENCHMARK-RT.md`), oráculo auditado, E6a e E6a2 (céu físico 4D na CPU; metas de zênite/difusa da ficha NÃO atingidas — é a física da SPEC,
+calibrar visualmente na E6b), F2.9 navegação, L1/L2/L3 da Luminária (modelo, conversão para cd/cd·m⁻², catálogo de 8 famílias), painel Render nos 7 idiomas, `render-atmosphere` otimizado no perfil dev.
+O portão de integração completo (fmt, clippy, `cargo test --workspace`, contratos, fronteiras) passou depois da F2.2; depois dele entraram só TS (i18n, L3), E6a2 e o perfil dev: rodar de novo antes de seguir.
+
+**Frentes abertas, agora com OpenCode Go (deepseek-v4.1-flash → qwen3.8-flash), trabalho parcial de agentes Claude já commitado como WIP:**
+| Card | Worktree / branch | Ficha de retomada | Log |
+|---|---|---|---|
+| F4.5 jitter + TAA | `~/hestia-wt/render-f25` / `render/w4-taa` | `ficha-w5-taa-retomada.md` | scratchpad `ficha-w5-taa.log` |
+| F4.3 sombra RT do sol | `~/hestia-wt/render-f41` / `render/w4-rtsombra` | `ficha-w5-rtsombra-retomada.md` | `ficha-w5-rtsombra.log` |
+| F2.2b texturas no sidecar | `~/hestia-wt/render-f22` / `render/w4-f22b` | `ficha-w5-texturas-retomada.md` | `ficha-w5-texturas.log` |
+| HUD/palco nos 7 idiomas | `~/hestia-wt/render-i18n` / `render/w4-i18n-hud` | `ficha-w4-i18n-hud.md` (glm, mecânico) | `ficha-w4-i18n-hud.log` |
+Cada lane (`go-ficha-commit-render.sh`, `PORTAO_LEVE=1`) só commita se o portão passar; ao sair, o coordenador revisa o diff, mescla com `--no-ff` e roda o portão completo.
+Incidente: encerrei por engano o daemon `opencode-pty` do executor glm da HUD (PID 155414); se a HUD falhar, relançar a ficha.
+
+**Próximos cards (flash faz, dupla deepseek+qwen audita imagem com `revisar-imagem.sh`):** reconstruir o app (`npm run build` + `npx tauri dev`, fora do vigia pesado) e capturar telas reais = checkpoint visual 1;
+E6b (céu físico na GPU, LUTs em compute, com calibração visual do dono); F2.10 (medição, goldens, relatório `BENCHMARK §4.4`); L4 (menu Sistemas ▸ Elétrico ▸ Luminária, Biblioteca, propriedades Fotometria, 7 idiomas), L5, L6;
+contrato `render-scene/1.3` + exportação `lights` (L2b); depois E8 (GI híbrido), E9 (luzes e vidro), E10, E11.
