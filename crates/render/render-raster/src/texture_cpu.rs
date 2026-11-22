@@ -1,0 +1,531 @@
+//! Texturas do lado CPU: decode PNG → RGBA8, cadeia de mips e cache LRU.
+//!
+//! Este módulo **não conhece `wgpu`**: entrega bytes prontos para o upload do F2.2. A cor de
+//! textura chega em sRGB (`SPEC-COLOR-MANAGEMENT §1.2`) e os mips de albedo são gerados em
+//! **linear** (`SPEC-COLOR-MANAGEMENT §7.3`, passo 1): decodifica pela EOTF exata, reduz e
+//! reencoda uma única vez pela OETF exata (`SPEC-COLOR-MANAGEMENT §7.2`, item 4). Dados
+//! lineares (roughness, máscaras) e normais têm mips por média simples; normais são
+//! renormalizadas (`PLANO-F2 §2.2`). Nunca `pow(2.2)`.
+//!
+//! O cache é LRU por uso com orçamento em bytes (fecha `DV-67` para texturas).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::upload::srgb_to_linear;
+
+/// Imagem RGBA8 pronta para upload, linha a linha e sem padding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CpuImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Como a cadeia de mips trata os canais RGB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MipKind {
+    /// Cor sRGB: decodifica, reduz em linear e reencoda (EOTF/OETF exatas).
+    SrgbColor,
+    /// Dado linear (roughness, máscara, …): média simples.
+    LinearData,
+    /// Normal map: média, renormalização e reencode em `[0,255]`.
+    Normal,
+}
+
+/// Falha ao obter uma textura na CPU.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TextureError {
+    Decode(String),
+    Unsupported(String),
+    Empty,
+}
+
+impl std::fmt::Display for TextureError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Decode(message) => write!(f, "decode: {message}"),
+            Self::Unsupported(message) => write!(f, "não suportado: {message}"),
+            Self::Empty => write!(f, "imagem vazia"),
+        }
+    }
+}
+
+impl std::error::Error for TextureError {}
+
+// spec: SPEC-COLOR-MANAGEMENT §7.2 (canal 8-bit normalizado)
+const BYTE_MAX: f32 = 255.0;
+// spec: SPEC-COLOR-MANAGEMENT §7.2 (OETF sRGB exata; a EOTF vem de `upload::srgb_to_linear`)
+const SRGB_EOTF_SLOPE: f32 = 12.92;
+// spec: SPEC-COLOR-MANAGEMENT §7.2 (OETF sRGB exata)
+const SRGB_EOTF_OFFSET: f32 = 0.055;
+// spec: SPEC-COLOR-MANAGEMENT §7.2 (OETF sRGB exata)
+const SRGB_EOTF_SCALE: f32 = 1.055;
+// spec: SPEC-COLOR-MANAGEMENT §7.2 (OETF sRGB exata)
+const SRGB_OETF_KNEE: f32 = 0.003_130_8;
+// spec: SPEC-COLOR-MANAGEMENT §7.2 (OETF sRGB exata)
+const SRGB_OETF_INV_GAMMA: f32 = 1.0 / 2.4;
+// spec: PLANO-F2 §2.2 (normal map: [0,255] ↔ [-1,1])
+const NORMAL_DECODE_SCALE: f32 = 2.0;
+// spec: PLANO-F2 §2.2 (normal map: [0,255] ↔ [-1,1])
+const NORMAL_DECODE_BIAS: f32 = 1.0;
+// spec: PLANO-F2 §2.2 (normal map: [-1,1] ↔ [0,255])
+const NORMAL_ENCODE_HALF: f32 = 0.5;
+// spec: PLANO-F2 §2.2 (comprimento degenerado cai no +Z declarado)
+const NORMAL_EPSILON: f32 = 1e-6;
+
+/// OETF sRGB exata: `c <= 0,0031308 → 12,92·c`, senão `1,055·c^(1/2,4) − 0,055`.
+fn linear_to_srgb(value: f32) -> f32 {
+    if value <= SRGB_OETF_KNEE {
+        SRGB_EOTF_SLOPE * value
+    } else {
+        SRGB_EOTF_SCALE * value.powf(SRGB_OETF_INV_GAMMA) - SRGB_EOTF_OFFSET
+    }
+}
+
+fn decode_error(error: png::DecodingError) -> TextureError {
+    TextureError::Decode(error.to_string())
+}
+
+/// Decodifica um PNG 8-bit (cinza, cinza+alfa, paleta, RGB ou RGBA) para RGBA8.
+///
+/// `Transformations::EXPAND` expande paleta e `tRNS`; cinza vira `R=G=B` e a ausência de alfa
+/// vira 255. PNG de 16 bits é recusado como [`TextureError::Unsupported`].
+pub fn decode_png_rgba8(bytes: &[u8]) -> Result<CpuImage, TextureError> {
+    let mut decoder = png::Decoder::new(bytes);
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().map_err(decode_error)?;
+    let (header_width, header_height, bit_depth) = {
+        let info = reader.info();
+        (info.width, info.height, info.bit_depth)
+    };
+    if bit_depth == png::BitDepth::Sixteen {
+        return Err(TextureError::Unsupported("png de 16 bits".to_owned()));
+    }
+    if header_width == 0 || header_height == 0 {
+        return Err(TextureError::Empty);
+    }
+
+    let mut buffer = vec![0_u8; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut buffer).map_err(decode_error)?;
+    if frame.width == 0 || frame.height == 0 {
+        return Err(TextureError::Empty);
+    }
+    let data = &buffer[..frame.buffer_size()];
+    let mut rgba = Vec::with_capacity(frame.width as usize * frame.height as usize * 4);
+    match frame.color_type {
+        png::ColorType::Grayscale => {
+            for &value in data {
+                rgba.extend_from_slice(&[value, value, value, u8::MAX]);
+            }
+        }
+        png::ColorType::GrayscaleAlpha => {
+            for pixel in data.chunks_exact(2) {
+                rgba.extend_from_slice(&[pixel[0], pixel[0], pixel[0], pixel[1]]);
+            }
+        }
+        png::ColorType::Rgb => {
+            for pixel in data.chunks_exact(3) {
+                rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], u8::MAX]);
+            }
+        }
+        png::ColorType::Rgba => rgba.extend_from_slice(data),
+        png::ColorType::Indexed => {
+            return Err(TextureError::Unsupported("paleta não expandida".to_owned()));
+        }
+    }
+    Ok(CpuImage {
+        width: frame.width,
+        height: frame.height,
+        rgba,
+    })
+}
+
+/// Cadeia de mips; o nível 0 é cópia da base e a cadeia termina em 1×1.
+#[must_use]
+pub fn mip_chain(base: &CpuImage, kind: MipKind) -> Vec<CpuImage> {
+    let mut chain = vec![base.clone()];
+    if base.width == 0 || base.height == 0 {
+        return chain;
+    }
+    let mut current = base.clone();
+    while current.width > 1 || current.height > 1 {
+        current = downsample(&current, kind);
+        chain.push(current.clone());
+    }
+    chain
+}
+
+/// Reduz um nível: `max(1, floor(w/2))` × `max(1, floor(h/2))`, bloco 2×2 com borda repetida.
+fn downsample(src: &CpuImage, kind: MipKind) -> CpuImage {
+    let width = (src.width / 2).max(1);
+    let height = (src.height / 2).max(1);
+    let mut rgba = vec![0_u8; width as usize * height as usize * 4];
+    for y in 0..height {
+        for x in 0..width {
+            let sx0 = 2 * x;
+            let sx1 = (2 * x + 1).min(src.width - 1);
+            let sy0 = 2 * y;
+            let sy1 = (2 * y + 1).min(src.height - 1);
+            let samples = [texel(src, sx0, sy0), texel(src, sx1, sy0), texel(src, sx0, sy1), texel(src, sx1, sy1)];
+            let out = match kind {
+                MipKind::SrgbColor => mip_srgb(&samples),
+                MipKind::LinearData => mip_linear(&samples),
+                MipKind::Normal => mip_normal(&samples),
+            };
+            let offset = (y as usize * width as usize + x as usize) * 4;
+            rgba[offset..offset + 4].copy_from_slice(&out);
+        }
+    }
+    CpuImage { width, height, rgba }
+}
+
+fn texel(image: &CpuImage, x: u32, y: u32) -> [u8; 4] {
+    let offset = (y as usize * image.width as usize + x as usize) * 4;
+    [image.rgba[offset], image.rgba[offset + 1], image.rgba[offset + 2], image.rgba[offset + 3]]
+}
+
+fn mip_linear(samples: &[[u8; 4]; 4]) -> [u8; 4] {
+    [
+        mean_channel(samples, 0),
+        mean_channel(samples, 1),
+        mean_channel(samples, 2),
+        mean_channel(samples, 3),
+    ]
+}
+
+fn mip_srgb(samples: &[[u8; 4]; 4]) -> [u8; 4] {
+    [
+        mean_srgb_channel(samples, 0),
+        mean_srgb_channel(samples, 1),
+        mean_srgb_channel(samples, 2),
+        mean_channel(samples, 3),
+    ]
+}
+
+fn mip_normal(samples: &[[u8; 4]; 4]) -> [u8; 4] {
+    let mut sum = [0.0_f32; 3];
+    for sample in samples {
+        for (accumulator, channel) in sum.iter_mut().zip(&sample[..3]) {
+            *accumulator += f32::from(*channel) / BYTE_MAX * NORMAL_DECODE_SCALE - NORMAL_DECODE_BIAS;
+        }
+    }
+    // spec: PLANO-F2 §2.2 (média do bloco 2×2 antes da renormalização)
+    let mut vector = [sum[0] / 4.0, sum[1] / 4.0, sum[2] / 4.0];
+    let length = (vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]).sqrt();
+    if length < NORMAL_EPSILON {
+        // spec: PLANO-F2 §2.2 (normal degenerada → +Z declarado)
+        vector = [0.0, 0.0, 1.0];
+    } else {
+        vector = [vector[0] / length, vector[1] / length, vector[2] / length];
+    }
+    let encode = |value: f32| -> u8 { ((value * NORMAL_ENCODE_HALF + NORMAL_ENCODE_HALF) * BYTE_MAX).round().clamp(0.0, BYTE_MAX) as u8 };
+    [encode(vector[0]), encode(vector[1]), encode(vector[2]), mean_channel(samples, 3)]
+}
+
+fn mean_srgb_channel(samples: &[[u8; 4]; 4], channel: usize) -> u8 {
+    // spec: SPEC-COLOR-MANAGEMENT §7.3 (média de 4 amostras em linear)
+    let linear = samples.iter().map(|sample| srgb_to_linear(f32::from(sample[channel]) / BYTE_MAX)).sum::<f32>() / 4.0;
+    let encoded = linear_to_srgb(linear);
+    (encoded * BYTE_MAX).round().clamp(0.0, BYTE_MAX) as u8
+}
+
+fn mean_channel(samples: &[[u8; 4]; 4], channel: usize) -> u8 {
+    mean_byte([samples[0][channel], samples[1][channel], samples[2][channel], samples[3][channel]])
+}
+
+/// Média simples de quatro bytes, arredondando o meio para cima.
+fn mean_byte(values: [u8; 4]) -> u8 {
+    // spec: SPEC-COLOR-MANAGEMENT §7.2 (média de 4 amostras, meio sobe)
+    let sum: u32 = values.iter().map(|&value| u32::from(value)).sum();
+    ((sum + 2) / 4) as u8
+}
+
+struct CacheEntry {
+    chain: Arc<Vec<CpuImage>>,
+    cost: u64,
+    last_used: u64,
+}
+
+/// Cache LRU de cadeias de mips com orçamento em bytes.
+pub struct TextureCache {
+    budget_bytes: u64,
+    bytes: u64,
+    clock: u64,
+    entries: HashMap<String, CacheEntry>,
+}
+
+impl TextureCache {
+    #[must_use]
+    pub fn new(budget_bytes: u64) -> Self {
+        Self {
+            budget_bytes,
+            bytes: 0,
+            clock: 0,
+            entries: HashMap::new(),
+        }
+    }
+
+    /// Insere/substitui uma cadeia. Devolve `false` (sem mudança) se ela sozinha exceder o
+    /// orçamento; caso contrário evicta as entradas menos recentemente usadas.
+    pub fn insert(&mut self, key: &str, chain: Arc<Vec<CpuImage>>) -> bool {
+        let cost: u64 = chain.iter().map(|image| image.rgba.len() as u64).sum();
+        if cost > self.budget_bytes {
+            return false;
+        }
+        if let Some(previous) = self.entries.remove(key) {
+            self.bytes -= previous.cost;
+        }
+        while self.bytes + cost > self.budget_bytes {
+            let Some(oldest) = self.entries.iter().min_by_key(|(_, entry)| entry.last_used).map(|(key, _)| key.clone()) else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&oldest) {
+                self.bytes -= removed.cost;
+            }
+        }
+        self.clock += 1;
+        self.entries.insert(
+            key.to_owned(),
+            CacheEntry {
+                chain,
+                cost,
+                last_used: self.clock,
+            },
+        );
+        self.bytes += cost;
+        true
+    }
+
+    /// Busca e marca a cadeia como usada agora.
+    pub fn get(&mut self, key: &str) -> Option<Arc<Vec<CpuImage>>> {
+        self.clock += 1;
+        let now = self.clock;
+        let entry = self.entries.get_mut(key)?;
+        entry.last_used = now;
+        Some(Arc::clone(&entry.chain))
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Soma de `rgba.len()` de todos os níveis de todas as cadeias residentes.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png_bytes(width: u32, height: u32, color: png::ColorType, depth: png::BitDepth, data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, width, height);
+            encoder.set_color(color);
+            encoder.set_depth(depth);
+            let mut writer = encoder.write_header().expect("header PNG");
+            writer.write_image_data(data).expect("dados PNG");
+        }
+        out
+    }
+
+    fn chain_with_bytes(bytes: usize) -> Arc<Vec<CpuImage>> {
+        Arc::new(vec![CpuImage {
+            width: 1,
+            height: 1,
+            rgba: vec![0; bytes],
+        }])
+    }
+
+    #[test]
+    fn decode_rgba_preserva_os_bytes() {
+        let png = png_bytes(2, 1, png::ColorType::Rgba, png::BitDepth::Eight, &[10, 20, 30, 40, 50, 60, 70, 80]);
+        let image = decode_png_rgba8(&png).expect("RGBA 8-bit");
+        assert_eq!(
+            image,
+            CpuImage {
+                width: 2,
+                height: 1,
+                rgba: vec![10, 20, 30, 40, 50, 60, 70, 80],
+            }
+        );
+    }
+
+    #[test]
+    fn decode_rgb_preenche_alfa_com_255() {
+        let png = png_bytes(2, 1, png::ColorType::Rgb, png::BitDepth::Eight, &[1, 2, 3, 4, 5, 6]);
+        let image = decode_png_rgba8(&png).expect("RGB 8-bit");
+        assert_eq!(image.rgba, vec![1, 2, 3, 255, 4, 5, 6, 255]);
+    }
+
+    #[test]
+    fn decode_cinza_replica_nos_tres_canais() {
+        let png = png_bytes(2, 1, png::ColorType::Grayscale, png::BitDepth::Eight, &[7, 200]);
+        let image = decode_png_rgba8(&png).expect("cinza 8-bit");
+        assert_eq!(image.rgba, vec![7, 7, 7, 255, 200, 200, 200, 255]);
+    }
+
+    #[test]
+    fn decode_cinza_com_alfa_preserva_o_alfa() {
+        let png = png_bytes(2, 1, png::ColorType::GrayscaleAlpha, png::BitDepth::Eight, &[5, 100, 200, 50]);
+        let image = decode_png_rgba8(&png).expect("cinza+alfa 8-bit");
+        assert_eq!(image.rgba, vec![5, 5, 5, 100, 200, 200, 200, 50]);
+    }
+
+    #[test]
+    fn decode_paleta_expande_para_rgb() {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, 2, 1);
+            encoder.set_color(png::ColorType::Indexed);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_palette(vec![10, 20, 30, 40, 50, 60]);
+            let mut writer = encoder.write_header().expect("header PNG");
+            writer.write_image_data(&[0, 1]).expect("índices");
+        }
+        let image = decode_png_rgba8(&out).expect("paleta 8-bit");
+        assert_eq!(image.rgba, vec![10, 20, 30, 255, 40, 50, 60, 255]);
+    }
+
+    #[test]
+    fn decode_png_de_16_bits_e_unsupported() {
+        let png = png_bytes(1, 1, png::ColorType::Grayscale, png::BitDepth::Sixteen, &[0, 255]);
+        assert_eq!(decode_png_rgba8(&png), Err(TextureError::Unsupported("png de 16 bits".to_owned())));
+    }
+
+    #[test]
+    fn decode_bytes_invalidos_e_erro_de_decode() {
+        assert!(matches!(decode_png_rgba8(&[]), Err(TextureError::Decode(_))));
+        assert!(matches!(decode_png_rgba8(b"isto nao e um png"), Err(TextureError::Decode(_))));
+    }
+
+    #[test]
+    fn mip_srgb_mede_em_linear_e_reencoda() {
+        // Preto e branco alternados: média linear = 0,5; OETF(0,5)·255 = 187,5 → 188.
+        let base = CpuImage {
+            width: 2,
+            height: 2,
+            rgba: vec![0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255],
+        };
+        let chain = mip_chain(&base, MipKind::SrgbColor);
+        assert_eq!(chain.len(), 2);
+        assert_eq!((chain[1].width, chain[1].height), (1, 1));
+        assert_eq!(chain[1].rgba, vec![188, 188, 188, 255]);
+        assert_eq!(chain[0], base, "nível 0 é cópia da base");
+    }
+
+    #[test]
+    fn mip_linear_usa_media_simples() {
+        // 127,5 arredonda o meio para cima → 128.
+        let base = CpuImage {
+            width: 2,
+            height: 2,
+            rgba: vec![0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255],
+        };
+        let chain = mip_chain(&base, MipKind::LinearData);
+        assert_eq!(chain[1].rgba, vec![128, 128, 128, 255]);
+    }
+
+    #[test]
+    fn mip_normal_renormaliza_o_vetor() {
+        // (128,128,255) → n ≈ (0,00392, 0,00392, 1,0); reencode volta a (128,128,255).
+        let texel = [128_u8, 128, 255, 255];
+        let base = CpuImage {
+            width: 2,
+            height: 2,
+            rgba: [texel, texel, texel, texel].concat(),
+        };
+        let chain = mip_chain(&base, MipKind::Normal);
+        assert_eq!(chain[1].rgba, vec![128, 128, 255, 255]);
+    }
+
+    #[test]
+    fn mip_dimensoes_param_em_1x1() {
+        let dimensions = |width, height| {
+            let base = CpuImage {
+                width,
+                height,
+                rgba: vec![0; width as usize * height as usize * 4],
+            };
+            mip_chain(&base, MipKind::LinearData)
+                .iter()
+                .map(|image| (image.width, image.height))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(dimensions(8, 4), vec![(8, 4), (4, 2), (2, 1), (1, 1)]);
+        assert_eq!(dimensions(5, 3), vec![(5, 3), (2, 1), (1, 1)]);
+        assert_eq!(dimensions(1, 1), vec![(1, 1)]);
+    }
+
+    #[test]
+    fn mip_borda_impar_em_3x1_le_apenas_x_0_e_1() {
+        // 3×1 → 1×1. O único destino (0,0) lê o bloco (2x, 2y)..(2x+1, 2y+1) = x∈{0,1},
+        // y∈{0,0} (h=1 limita y a h-1). O terceiro texel (200) não entra: a borda repetida
+        // só aparece quando o destino tem mais de um texel naquela dimensão. Média = 0.
+        let base = CpuImage {
+            width: 3,
+            height: 1,
+            rgba: vec![0, 0, 0, 255, 0, 0, 0, 255, 200, 200, 200, 255],
+        };
+        let chain = mip_chain(&base, MipKind::LinearData);
+        assert_eq!((chain[1].width, chain[1].height), (1, 1));
+        assert_eq!(chain[1].rgba, vec![0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn mip_borda_repetida_em_1x2_da_media_100() {
+        // 1×2 → 1×1: largura 1 repete x (0,0) e y percorre {0,1}. Bloco efetivo
+        // (0, 0, 200, 200) / 4 = 100 (o texel de baixo se repete na horizontal).
+        let base = CpuImage {
+            width: 1,
+            height: 2,
+            rgba: vec![0, 0, 0, 255, 200, 200, 200, 255],
+        };
+        let chain = mip_chain(&base, MipKind::LinearData);
+        assert_eq!(chain[1].rgba, vec![100, 100, 100, 255]);
+    }
+
+    #[test]
+    fn cache_lru_respeita_orcamento_e_substitui_chave() {
+        let mut cache = TextureCache::new(1000);
+        assert!(cache.is_empty());
+        assert_eq!(cache.bytes(), 0);
+
+        let a = chain_with_bytes(400);
+        let b = chain_with_bytes(400);
+        let c = chain_with_bytes(400);
+        assert!(cache.insert("A", Arc::clone(&a)));
+        assert!(cache.insert("B", Arc::clone(&b)));
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.bytes(), 800);
+
+        // A passa a ser o mais recente; C (400) cabe ao evictar B.
+        assert!(cache.get("A").is_some());
+        assert!(cache.insert("C", Arc::clone(&c)));
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.bytes(), 800);
+        assert!(cache.get("A").is_some());
+        assert!(cache.get("C").is_some());
+        assert!(cache.get("B").is_none(), "B é o menos recentemente usado");
+
+        let d = chain_with_bytes(2000);
+        assert!(!cache.insert("D", d), "cadeia maior que o orçamento não entra");
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.bytes(), 800);
+
+        // Reinserir A com 200 bytes substitui a cadeia antiga e acerta os bytes.
+        assert!(cache.insert("A", chain_with_bytes(200)));
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.bytes(), 600);
+    }
+}

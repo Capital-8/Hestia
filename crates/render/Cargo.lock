@@ -932,6 +932,7 @@ name = "render-raster"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "png",
  "pollster",
  "render-core",
  "serde_json",
