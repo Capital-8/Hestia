@@ -5,7 +5,8 @@
 //! enum ou a execução divergirem. Nenhum nó é removido ou reordenado.
 //!
 //! Implementação reduzida e declarada (`PLANO-F1` F1.10):
-//! - `shadows-csm` — **no-op** (CSM real é F2); lê `gbuffer.depth`, não escreve `shadow.csm`;
+//! - `shadows-csm` — CSM de 4 cascatas + PCSS (F2.4). Executa com `shadows.enabled`; sem sombra
+//!   ele declara `NoOp("sombras desligadas")`. O plano vem de `QualityPlan` (prévia ou captura);
 //! - `sky-atmosphere` — gradiente analítico + disco solar, sem LUT/nuvem/névoa (F3); a
 //!   irradiância média 1×1 é escrita por `queue.write_texture`, **sem** segundo render pass (M3);
 //! - `gbuffer-culling` — GBuffer v2 (5 alvos de cor + profundidade; velocidade usa `prev_view_proj`);
@@ -23,10 +24,14 @@ use std::time::Instant;
 use render_atmosphere::SkyParams;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
-use render_core::{Camera, Mat4};
+use render_core::{Camera, Mat4, QualityPlan};
 use render_post::{ToneParams, TonemapPass};
 use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
-use render_raster::{cull, srgb_hex_to_linear, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, RasterPipelines, LDR_FORMAT};
+use render_raster::shadow::ShadowParams;
+use render_raster::{
+    build_shadow_frame, cull, light_tan, srgb_hex_to_linear, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, RasterPipelines,
+    ShadowMap, LDR_FORMAT,
+};
 use wgpu::util::DeviceExt;
 
 /// Ordem canônica de `render-frame-graph.json` (`passes[].id`, F0.23). **Não reordene.**
@@ -82,6 +87,8 @@ pub struct FrameStats {
     pub height: u32,
     pub adapter: GpuInfo,
     pub draw_calls: u32,
+    /// Draw calls do passe de sombra (todas as cascatas, depois do culling de luz).
+    pub shadow_draw_calls: u32,
     pub culled: usize,
     pub vertices: u64,
     pub skipped_binary: usize,
@@ -138,6 +145,8 @@ pub struct FrameGraph {
     frame_uniform: wgpu::Buffer,
     frame_bind: wgpu::BindGroup,
     texture_bind: wgpu::BindGroup,
+    /// `shadow.csm` (F2.4); recriado só quando resolução ou cascatas mudam.
+    shadow: ShadowMap,
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
     tonemap_texture_bind: wgpu::BindGroup,
@@ -175,6 +184,9 @@ impl FrameGraph {
         gpu.account_buffer(std::mem::size_of::<FrameUniforms>() as u64);
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &frame_uniform);
         let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        // Mapa de sombra mínimo (1 cascata de 1²) só para o grupo 2 existir; com sombra ligada o
+        // `ensure` do frame o troca pelo tamanho do plano.
+        let shadow = ShadowMap::new(&mut gpu, &pipelines, 1, 1);
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
         let tonemap_texture_bind = tonemap.texture_bind_group(&gpu.device, &targets);
@@ -188,6 +200,7 @@ impl FrameGraph {
             frame_uniform,
             frame_bind,
             texture_bind,
+            shadow,
             tonemap,
             tonemap_uniform_bind,
             tonemap_texture_bind,
@@ -223,6 +236,8 @@ impl FrameGraph {
         }
         self.gpu.texture_bytes = 0;
         self.targets = FrameTargets::new(&mut self.gpu, width, height);
+        // `texture_bytes` foi zerado: o `shadow.csm` continua vivo e volta a ser contado.
+        self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.tonemap_texture_bind = self.tonemap.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
@@ -230,8 +245,18 @@ impl FrameGraph {
         self.height = height;
     }
 
-    /// Executa um frame completo, na ordem de [`PASS_ORDER`].
+    /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
     pub fn run_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
+        self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_preview(settings))
+    }
+
+    /// Executa um frame de **captura** (still): o plano é `QualityPlan::for_capture`.
+    pub fn run_capture_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
+        self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_capture(settings))
+    }
+
+    /// Frame com plano explícito: sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
+    pub fn run_frame_with_plan(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings, plan: &QualityPlan) -> Result<Frame, FrameError> {
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
         let aspect = self.width as f32 / self.height as f32;
@@ -249,6 +274,17 @@ impl FrameGraph {
         let upload = self.uploader.upload_scene(&mut self.gpu, scene);
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
+
+        // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
+        // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
+        let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
+        let scene_bounds = upload.entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
+        let shadow_frame = if shadows_enabled {
+            self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
+            build_shadow_frame(camera, aspect, sky.sun_direction, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
+        } else {
+            None
+        };
 
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
         let prev_view_projection = self.prev_view_proj.unwrap_or(view_projection);
@@ -309,8 +345,20 @@ impl FrameGraph {
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
         }
 
-        // 2. shadows-csm: no-op declarado (CSM 4 cascatas é F2).
-        passes.push(PassRun::new("shadows-csm", PassStatus::NoOp("CSM real é F2; sem mapa de sombra na F1")));
+        // 2. shadows-csm (F2.4): depth-only por cascata. Sem cascatas, o uniform desliga a sombra.
+        let shadow_params = ShadowParams {
+            plan: plan.shadow,
+            light_tan: light_tan(settings.shadows.sharpness),
+        };
+        let shadow_draw_calls = self
+            .shadow
+            .render(&self.gpu, &mut encoder, &self.pipelines, shadow_params, shadow_frame.as_ref(), &upload.entities);
+        let shadow_status = match (shadow_frame.is_some(), shadows_enabled) {
+            (true, _) => PassStatus::Executed,
+            (false, false) => PassStatus::NoOp("sombras desligadas"),
+            (false, true) => PassStatus::NoOp("câmera sem cascatas válidas"),
+        };
+        passes.push(PassRun::new("shadows-csm", shadow_status));
         // 2b. shadows-rt: no-op declarado (sombra RT do sol sobre o BVH é F4/E7; F2.0 ampliou o grafo).
         passes.push(PassRun::new("shadows-rt", PassStatus::NoOp("sombra RT sobre o BVH é a etapa E7 (F4)")));
 
@@ -381,6 +429,8 @@ impl FrameGraph {
             pass.set_pipeline(&self.pipelines.direct);
             pass.set_bind_group(0, &self.frame_bind, &[]);
             pass.set_bind_group(1, &self.texture_bind, &[]);
+            // `shadow.csm` e o uniform de cascatas (grupo 2, F2.4).
+            pass.set_bind_group(2, self.shadow.sample_bind_group(), &[]);
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
@@ -445,12 +495,14 @@ impl FrameGraph {
         self.gpu.queue.submit(Some(encoder.finish()));
         let pixels = self.read_ldr()?;
 
-        self.gpu.buffer_bytes = self.uploader.resident_bytes() + self.readback.size() + std::mem::size_of::<FrameUniforms>() as u64;
+        self.gpu.buffer_bytes =
+            self.uploader.resident_bytes() + self.readback.size() + std::mem::size_of::<FrameUniforms>() as u64 + self.shadow.buffer_bytes();
         let stats = FrameStats {
             width: self.width,
             height: self.height,
             adapter: self.gpu.info.clone(),
             draw_calls: culling.draw_calls(),
+            shadow_draw_calls,
             culled: culling.culled,
             vertices: culling.visible.iter().map(|entity| u64::from(entity.mesh.index_count)).sum(),
             skipped_binary: upload.skipped_binary,
@@ -581,6 +633,11 @@ fn zero_uniforms(width: u32, height: u32) -> FrameUniforms {
         prev_view_proj: [[0.0; 4]; 4],
         jitter: [0.0; 4],
     }
+}
+
+/// União de dois AABBs `[min xyz, max xyz]` (base do volume de profundidade da luz).
+fn union_bounds(a: [f32; 6], b: [f32; 6]) -> [f32; 6] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2]), a[3].max(b[3]), a[4].max(b[4]), a[5].max(b[5])]
 }
 
 fn mat4_to_uniform(matrix: &render_core::Mat4) -> [[f32; 4]; 4] {

@@ -13,7 +13,7 @@
 //! | # | Nó | Implementação F1 |
 //! |---:|---|---|
 //! | 1 | `gbuffer-culling` | culling CPU + GBuffer v2 (5 alvos de cor + profundidade) |
-//! | 2 | `shadows-csm` | **no-op declarado** (CSM real é F2) |
+//! | 2 | `shadows-csm` | CSM de 4 cascatas + PCSS (F2.4, `shadow.rs`); no-op só com `shadows.enabled = false` |
 //! | 3 | `sky-atmosphere` | gradiente analítico + disco solar, sem LUT |
 //! | 4 | `direct-lighting-materials` | um directional Lambert, sem BRDF final |
 //! | 5 | `ambient-ibl-ssao` | ambiente hemisférico constante, sem IBL/SSAO |
@@ -29,6 +29,7 @@ pub mod octahedral;
 pub mod params;
 pub mod pipeline;
 pub mod readback;
+pub mod shadow;
 pub mod texture_cpu;
 pub mod upload;
 
@@ -39,6 +40,7 @@ pub use gbuffer::{
 };
 pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use pipeline::{FrameUniforms, RasterPipelines, FULLSCREEN_VERTICES};
+pub use shadow::{build_shadow_frame, light_tan, ShadowFrame, ShadowMap, SHADOW_DEPTH_FORMAT};
 pub use texture_cpu::{decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MeshUploader, SceneUpload, UploadedEntity, Vertex};
 
