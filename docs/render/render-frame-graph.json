@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "contract": "render-scene/1.2",
   "source": "docs/render/BENCHMARK.md §5.4; docs/render/enscape-like/SPEC-POST-AA-LENTE.md §9.2; docs/render/SCHEMAS.md §3.2",
   "status": "Ordem canônica dos passes na v1. Os orçamentos por passe vivem em docs/render/schemas/budgets.json (§passesMs1080p); este arquivo só fixa a ordem e as dependências.",
@@ -22,21 +22,32 @@
         "sharpen (entra no total de pós ≤ 1,0 ms)",
         "encode (escrita de arquivo; fora do frame time da prévia)"
       ]
+    },
+    "revisao2026_11_21": {
+      "fonte": "docs/render/ROADMAP-V1.md (revisão de 2026-11-21) e PLANO-F2 §2.1; DESVIOS DV-77",
+      "resultado": "Grafo ampliado de 11 para 18 passes: entram shadows-rt, gi-trace, gi-denoise, alpha-pass, motion-blur, taa e exposure; taa e motion-blur saem de `deferred`. Os novos nascem como no-op declarado e acendem na etapa indicada em `note`. Os orçamentos de schemas/budgets.json não mudam (os novos passes não têm linha própria até serem medidos)."
     }
   },
   "stages": {
     "scene": [
       "gbuffer-culling",
       "shadows-csm",
+      "shadows-rt",
       "sky-atmosphere",
       "direct-lighting-materials",
-      "ambient-ibl-ssao"
+      "gi-trace",
+      "gi-denoise",
+      "ambient-ibl-ssao",
+      "alpha-pass"
     ],
     "post": [
       "dof",
+      "motion-blur",
+      "taa",
       "bloom-down",
       "bloom-up",
       "sharpen",
+      "exposure",
       "tonemap",
       "encode"
     ]
@@ -47,11 +58,14 @@
       "budgetMs": 2.0,
       "reads": [],
       "writes": [
-        "gbuffer.color",
-        "gbuffer.normal",
+        "gbuffer.albedo",
+        "gbuffer.normalRough",
+        "gbuffer.material",
+        "gbuffer.geomNormal",
+        "gbuffer.velocity",
         "gbuffer.depth"
       ],
-      "note": "Culling CPU + GBuffer. Albedo sRGB com decode EOTF exata no consumo (DV-11)."
+      "note": "Culling CPU + GBuffer v2 (PLANO-F2 §2.1): albedo sRGB (decode EOTF exata, DV-11), normal+roughness, material, normal geométrica, velocidade e profundidade reverse-Z."
     },
     {
       "id": "shadows-csm",
@@ -62,7 +76,20 @@
       "writes": [
         "shadow.csm"
       ],
-      "note": "4 cascatas em todos os presets; sem mapa global na v1 (DV-12)."
+      "note": "CSM de 4 cascatas com PCSS por preset (SCHEMAS §3.2). F2."
+    },
+    {
+      "id": "shadows-rt",
+      "budgetMs": null,
+      "reads": [
+        "gbuffer.depth",
+        "gbuffer.geomNormal",
+        "bvh.scene"
+      ],
+      "writes": [
+        "shadow.rt"
+      ],
+      "note": "Sombra do sol por cone sobre o BVH em compute, híbrida min(RT, CSM), com denoise de sombra. F4 (E7). No-op até lá."
     },
     {
       "id": "sky-atmosphere",
@@ -74,59 +101,139 @@
         "sky.inscatter",
         "sky.irradiance"
       ],
-      "note": "LUTs, nuvens, fog/aerial; orçamento por preset em SCHEMAS §3.2 (gate F3 em high = 6 ms)."
+      "note": "Céu físico (Bruneton): gradiente analítico na F1; LUTs e IBL na F3."
     },
     {
       "id": "direct-lighting-materials",
       "budgetMs": 2.5,
       "reads": [
-        "gbuffer.color",
-        "gbuffer.normal",
+        "gbuffer.albedo",
+        "gbuffer.normalRough",
+        "gbuffer.material",
         "gbuffer.depth",
         "shadow.csm",
+        "shadow.rt",
         "sky.irradiance"
       ],
       "writes": [
         "hdr.direct"
       ],
-      "note": "PBR direto + materiais; emissivo/alpha conforme SPEC-MATERIAIS."
+      "note": "Sol + luzes locais + PBR GGX. Luzes locais e emissivo na F6."
+    },
+    {
+      "id": "gi-trace",
+      "budgetMs": null,
+      "reads": [
+        "gbuffer.normalRough",
+        "gbuffer.geomNormal",
+        "gbuffer.depth",
+        "hdr.history",
+        "sky.color",
+        "bvh.scene",
+        "radiance.cache"
+      ],
+      "writes": [
+        "gi.diffuse.raw",
+        "gi.specular.raw"
+      ],
+      "note": "GI híbrida: traço em tela e, no miss, no BVH (compute); cache de radiância no bounce secundário. F5 (E8). No-op até lá."
+    },
+    {
+      "id": "gi-denoise",
+      "budgetMs": null,
+      "reads": [
+        "gi.diffuse.raw",
+        "gi.specular.raw",
+        "gbuffer.normalRough",
+        "gbuffer.depth",
+        "gbuffer.velocity",
+        "gi.history"
+      ],
+      "writes": [
+        "gi.diffuse",
+        "gi.specular"
+      ],
+      "note": "Denoise temporal + espacial próprio (difuso e especular separados). F5 (E8). No-op até lá."
     },
     {
       "id": "ambient-ibl-ssao",
       "budgetMs": 3.0,
       "reads": [
-        "gbuffer.color",
-        "gbuffer.normal",
+        "gbuffer.albedo",
+        "gbuffer.normalRough",
+        "gbuffer.material",
         "gbuffer.depth",
-        "sky.color"
+        "sky.color",
+        "gi.diffuse",
+        "gi.specular"
       ],
       "writes": [
         "hdr.ambient"
       ],
-      "note": "IBL do céu + GTAO/bent normal. GI/ReSTIR/path tracing ficam para v2/F6 (DV-02)."
+      "note": "Ambiente: IBL + GTAO (F2/F3) e, na F5, reaplica BRDF × AO sobre o GI denoisado."
+    },
+    {
+      "id": "alpha-pass",
+      "budgetMs": null,
+      "reads": [
+        "hdr.ambient",
+        "gbuffer.depth",
+        "sky.color",
+        "shadow.csm"
+      ],
+      "writes": [
+        "hdr.alpha"
+      ],
+      "note": "Vidro, água e alpha blend ordenados por objeto, com refração em tela. F6 (E9). No-op até lá."
     },
     {
       "id": "dof",
       "budgetMs": null,
       "reads": [
         "hdr.direct",
-        "hdr.ambient"
+        "hdr.ambient",
+        "hdr.alpha"
       ],
       "writes": [
         "hdr.dof"
       ],
-      "note": "Profundidade de campo da lente; sem orçamento próprio na F0.6 — entra no total de pós. Parâmetros em SPEC-CAMERA-LENTE."
+      "note": "Profundidade de campo da lente; sem orçamento próprio — entra no total de pós. Parâmetros em SPEC-CAMERA-LENTE. F7."
+    },
+    {
+      "id": "motion-blur",
+      "budgetMs": null,
+      "reads": [
+        "hdr.dof",
+        "gbuffer.velocity"
+      ],
+      "writes": [
+        "hdr.mb"
+      ],
+      "note": "Motion blur (McGuire-lite). F7 (E10). No-op até lá."
+    },
+    {
+      "id": "taa",
+      "budgetMs": null,
+      "reads": [
+        "hdr.mb",
+        "gbuffer.velocity",
+        "taa.history"
+      ],
+      "writes": [
+        "hdr.taa"
+      ],
+      "note": "TAA próprio (bbox 3×3, histórico Catmull-Rom); obrigatório na prévia a partir da E7; desligado na captura (determinismo). No-op até lá."
     },
     {
       "id": "bloom-down",
       "budgetMs": null,
       "reads": [
-        "hdr.dof"
+        "hdr.taa"
       ],
       "writes": [
         "bloom.down"
       ],
-      "note": "Bloom antes de sharpen (C14/DV-18); sem orçamento isolado, compartilha pós (≤ 1,0 ms)."
+      "note": "Bloom: downsample de 13 taps com média de Karis. F7."
     },
     {
       "id": "bloom-up",
@@ -137,30 +244,43 @@
       "writes": [
         "hdr.bloom"
       ],
-      "note": "Recombinação do bloom; sem ganho de exposição próprio. Compartilha o orçamento de pós."
+      "note": "Bloom: upsample tent 3×3 com mistura. F7."
     },
     {
       "id": "sharpen",
       "budgetMs": null,
       "reads": [
-        "hdr.dof",
+        "hdr.taa",
         "hdr.bloom"
       ],
       "writes": [
         "hdr.sharp"
       ],
-      "note": "Sharpen depois do bloom; nunca depois do tonemap. Compartilha o orçamento de pós."
+      "note": "Sharpen unsharp de 5 taps sobre o HDR linear (depois do bloom, C14). F7."
     },
     {
-      "id": "tonemap",
+      "id": "exposure",
       "budgetMs": null,
       "reads": [
         "hdr.sharp"
       ],
       "writes": [
+        "exposure.ev"
+      ],
+      "note": "Auto-exposição por histograma de 64 bins (percentis 40 %/99,5 %, adaptação em log2); no still, EV congelado. F2.6. No-op até lá (exposição manual no uniform do tonemap)."
+    },
+    {
+      "id": "tonemap",
+      "budgetMs": null,
+      "reads": [
+        "hdr.sharp",
+        "hdr.bloom",
+        "exposure.ev"
+      ],
+      "writes": [
         "ldr.linear"
       ],
-      "note": "ACES Hill + exposição/grade; sem /30,6 (DV-15). Compartilha o orçamento de pós (≤ 1,0 ms)."
+      "note": "ACES Hill (toneMapScale explícito) + grade em linear + vinheta; um único encode sRGB no encode. Narkowicz na F1 (DV-57)."
     },
     {
       "id": "encode",
@@ -172,18 +292,10 @@
         "file.png",
         "file.exr"
       ],
-      "note": "sRGB/EXR + dither; escrita fora do protocolo e fora do frame time. No still, o job re-renderiza na resolução pedida."
+      "note": "Escrita de arquivo (PNG sRGB + ICC, EXR linear); fora do frame time da prévia."
     }
   ],
   "deferred": [
-    {
-      "id": "taa",
-      "phase": "v2"
-    },
-    {
-      "id": "motionblur",
-      "phase": "v2"
-    },
     {
       "id": "fxaa",
       "phase": "v2",

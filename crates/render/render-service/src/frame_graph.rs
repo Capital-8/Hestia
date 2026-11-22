@@ -29,16 +29,23 @@ use render_raster::{cull, srgb_hex_to_linear, FrameTargets, FrameUniforms, GpuCo
 use wgpu::util::DeviceExt;
 
 /// Ordem canônica de `render-frame-graph.json` (`passes[].id`, F0.23). **Não reordene.**
-pub const PASS_ORDER: [&str; 11] = [
+pub const PASS_ORDER: [&str; 18] = [
     "gbuffer-culling",
     "shadows-csm",
+    "shadows-rt",
     "sky-atmosphere",
     "direct-lighting-materials",
+    "gi-trace",
+    "gi-denoise",
     "ambient-ibl-ssao",
+    "alpha-pass",
     "dof",
+    "motion-blur",
+    "taa",
     "bloom-down",
     "bloom-up",
     "sharpen",
+    "exposure",
     "tonemap",
     "encode",
 ];
@@ -302,6 +309,8 @@ impl FrameGraph {
 
         // 2. shadows-csm: no-op declarado (CSM 4 cascatas é F2).
         passes.push(PassRun::new("shadows-csm", PassStatus::NoOp("CSM real é F2; sem mapa de sombra na F1")));
+        // 2b. shadows-rt: no-op declarado (sombra RT do sol sobre o BVH é F4/E7; F2.0 ampliou o grafo).
+        passes.push(PassRun::new("shadows-rt", PassStatus::NoOp("sombra RT sobre o BVH é a etapa E7 (F4)")));
 
         // 3. sky-atmosphere: gradiente analítico + disco solar; irradiância média 1×1.
         {
@@ -373,6 +382,9 @@ impl FrameGraph {
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
+        // 4b. gi-trace e gi-denoise: no-ops declarados (GI híbrida é a etapa E8/F5).
+        passes.push(PassRun::new("gi-trace", PassStatus::NoOp("GI híbrida (tela + BVH) é a etapa E8 (F5)")));
+        passes.push(PassRun::new("gi-denoise", PassStatus::NoOp("denoise do GI é a etapa E8 (F5)")));
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ambient-ibl-ssao"),
@@ -396,12 +408,29 @@ impl FrameGraph {
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
+        // 5b. alpha-pass: no-op declarado (vidro/água/alpha blend ordenados é a etapa E9/F6).
+        passes.push(PassRun::new("alpha-pass", PassStatus::NoOp("vidro, água e alpha blend são a etapa E9 (F6)")));
 
-        // 6–9. Pós no-op declarados: alvos são aliases, não há passe nem cópia.
-        passes.push(PassRun::new("dof", PassStatus::NoOp("hdr.dof é alias de hdr; DOF real é F4")));
-        passes.push(PassRun::new("bloom-down", PassStatus::NoOp("bloom é F3/F4; hdr.bloom não é alocado na F1")));
-        passes.push(PassRun::new("bloom-up", PassStatus::NoOp("bloom é F3/F4; hdr.bloom não é alocado na F1")));
-        passes.push(PassRun::new("sharpen", PassStatus::NoOp("hdr.sharp é alias de hdr; sharpen real é F2")));
+        // Pós no-op declarados: alvos são aliases, não há passe nem cópia.
+        passes.push(PassRun::new("dof", PassStatus::NoOp("hdr.dof é alias de hdr; DOF real é a etapa E10 (F7)")));
+        passes.push(PassRun::new("motion-blur", PassStatus::NoOp("motion blur é a etapa E10 (F7)")));
+        passes.push(PassRun::new(
+            "taa",
+            PassStatus::NoOp("TAA próprio é a etapa E7 (F4); velocidade e jitter chegam no GBuffer v2"),
+        ));
+        passes.push(PassRun::new(
+            "bloom-down",
+            PassStatus::NoOp("bloom é a etapa E10 (F7); hdr.bloom não é alocado"),
+        ));
+        passes.push(PassRun::new("bloom-up", PassStatus::NoOp("bloom é a etapa E10 (F7); hdr.bloom não é alocado")));
+        passes.push(PassRun::new(
+            "sharpen",
+            PassStatus::NoOp("hdr.sharp é alias de hdr; sharpen real é a etapa E10 (F7)"),
+        ));
+        passes.push(PassRun::new(
+            "exposure",
+            PassStatus::NoOp("auto-exposição por histograma é o F2.6; a exposição manual vive no uniform do tonemap"),
+        ));
 
         // 10. tonemap (HDR → ldr.linear).
         self.tonemap
@@ -585,11 +614,24 @@ mod tests {
 
     #[test]
     fn no_op_da_f1_estao_declarados_na_ordem() {
-        let declared = ["shadows-csm", "dof", "bloom-down", "bloom-up", "sharpen"];
+        let declared = [
+            "shadows-csm",
+            "shadows-rt",
+            "gi-trace",
+            "gi-denoise",
+            "alpha-pass",
+            "dof",
+            "motion-blur",
+            "taa",
+            "bloom-down",
+            "bloom-up",
+            "sharpen",
+            "exposure",
+        ];
         for id in declared {
             assert!(PASS_ORDER.contains(&id), "{id} sumiu do grafo");
         }
-        assert_eq!(PASS_ORDER.len(), 11);
-        assert_eq!(PASS_ORDER[10], "encode");
+        assert_eq!(PASS_ORDER.len(), 18);
+        assert_eq!(PASS_ORDER[17], "encode");
     }
 }

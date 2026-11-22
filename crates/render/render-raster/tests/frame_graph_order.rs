@@ -18,7 +18,7 @@ fn graph() -> serde_json::Value {
 fn etapa_de_cena_bate_com_o_json_em_id_ordem_e_dependencias() {
     let graph = graph();
     let passes = graph["passes"].as_array().expect("passes[]");
-    assert_eq!(passes.len(), 11, "o grafo canônico tem 11 passes");
+    assert_eq!(passes.len(), 18, "o grafo canônico tem 18 passes (ampliado na F2.0)");
 
     let scene_stage = graph["stages"]["scene"].as_array().expect("stages.scene");
     assert_eq!(scene_stage.len(), SCENE_STAGE.len());

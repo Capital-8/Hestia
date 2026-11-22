@@ -45,17 +45,29 @@ pub struct PassSpec {
     pub writes: &'static [&'static str],
 }
 
-/// Os cinco nós de `stages.scene`, na ordem de `render-frame-graph.json`.
-pub const SCENE_STAGE: [PassSpec; 5] = [
+/// Os nove nós de `stages.scene`, na ordem de `render-frame-graph.json` (gerados do JSON; F2.0).
+pub const SCENE_STAGE: [PassSpec; 9] = [
     PassSpec {
         id: "gbuffer-culling",
         reads: &[],
-        writes: &["gbuffer.color", "gbuffer.normal", "gbuffer.depth"],
+        writes: &[
+            "gbuffer.albedo",
+            "gbuffer.normalRough",
+            "gbuffer.material",
+            "gbuffer.geomNormal",
+            "gbuffer.velocity",
+            "gbuffer.depth",
+        ],
     },
     PassSpec {
         id: "shadows-csm",
         reads: &["gbuffer.depth"],
         writes: &["shadow.csm"],
+    },
+    PassSpec {
+        id: "shadows-rt",
+        reads: &["gbuffer.depth", "gbuffer.geomNormal", "bvh.scene"],
+        writes: &["shadow.rt"],
     },
     PassSpec {
         id: "sky-atmosphere",
@@ -64,13 +76,59 @@ pub const SCENE_STAGE: [PassSpec; 5] = [
     },
     PassSpec {
         id: "direct-lighting-materials",
-        reads: &["gbuffer.color", "gbuffer.normal", "gbuffer.depth", "shadow.csm", "sky.irradiance"],
+        reads: &[
+            "gbuffer.albedo",
+            "gbuffer.normalRough",
+            "gbuffer.material",
+            "gbuffer.depth",
+            "shadow.csm",
+            "shadow.rt",
+            "sky.irradiance",
+        ],
         writes: &["hdr.direct"],
     },
     PassSpec {
+        id: "gi-trace",
+        reads: &[
+            "gbuffer.normalRough",
+            "gbuffer.geomNormal",
+            "gbuffer.depth",
+            "hdr.history",
+            "sky.color",
+            "bvh.scene",
+            "radiance.cache",
+        ],
+        writes: &["gi.diffuse.raw", "gi.specular.raw"],
+    },
+    PassSpec {
+        id: "gi-denoise",
+        reads: &[
+            "gi.diffuse.raw",
+            "gi.specular.raw",
+            "gbuffer.normalRough",
+            "gbuffer.depth",
+            "gbuffer.velocity",
+            "gi.history",
+        ],
+        writes: &["gi.diffuse", "gi.specular"],
+    },
+    PassSpec {
         id: "ambient-ibl-ssao",
-        reads: &["gbuffer.color", "gbuffer.normal", "gbuffer.depth", "sky.color"],
+        reads: &[
+            "gbuffer.albedo",
+            "gbuffer.normalRough",
+            "gbuffer.material",
+            "gbuffer.depth",
+            "sky.color",
+            "gi.diffuse",
+            "gi.specular",
+        ],
         writes: &["hdr.ambient"],
+    },
+    PassSpec {
+        id: "alpha-pass",
+        reads: &["hdr.ambient", "gbuffer.depth", "sky.color", "shadow.csm"],
+        writes: &["hdr.alpha"],
     },
 ];
 
@@ -79,12 +137,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stage_de_cena_tem_cinco_nos_sem_repeticao() {
-        assert_eq!(SCENE_STAGE.len(), 5);
+    fn stage_de_cena_tem_nove_nos_sem_repeticao() {
+        assert_eq!(SCENE_STAGE.len(), 9);
         for pair in SCENE_STAGE.windows(2) {
             assert_ne!(pair[0].id, pair[1].id);
         }
         assert_eq!(SCENE_STAGE[0].id, "gbuffer-culling");
-        assert_eq!(SCENE_STAGE[4].id, "ambient-ibl-ssao");
+        assert_eq!(SCENE_STAGE[7].id, "ambient-ibl-ssao");
+        assert_eq!(SCENE_STAGE[8].id, "alpha-pass");
     }
 }
