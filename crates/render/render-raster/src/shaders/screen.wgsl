@@ -2,8 +2,12 @@
 // ambient-ibl-ssao. O `ambient` também compõe o fundo do céu onde a profundidade é far (0,0 no
 // reverse-Z), e a soma direta+ambiente é aditiva na mesma alocação HDR (aliasing declarado).
 //
-// Reduções da F1 (ver DESVIOS.md): céu é gradiente analítico + disco solar, sem LUT; a luz é um
-// directional Lambert; o ambiente é uma constante hemisférica (sem IBL/SSAO).
+// Reduções da F1 (ver DESVIOS.md): céu é gradiente analítico + disco solar, sem LUT; o ambiente é
+// uma constante hemisférica (sem IBL/SSAO).
+//
+// F2.3 (PBR direto): `fs_direct` usa GGX + Smith + Schlick com a difusa `albedo·(1−metal)`; metal
+// não tem difusa e reflete a própria cor. `fs_ambient` soma o reflexo do céu analítico (sem o disco
+// solar) pelo envBRDF de Karis. Espelho CPU em `brdf.rs`; números em `params.rs`.
 // `gbuffer_albedo` é um alvo `Rgba8UnormSrgb`: `textureLoad` devolve o albedo já decodificado para
 // linear (M1/DV-11), então o produto de luz acontece em linear sem `pow(2.2)` extra.
 //
@@ -87,9 +91,14 @@ fn sky_direction(pixel: vec2<f32>) -> vec3<f32> {
     return normalize(world.xyz / world.w - frame.camera_pos.xyz);
 }
 
-fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
+// Gradiente do céu sem o sol (usado pelo reflexo ambiente do F2.3).
+fn sky_radiance_sem_sol(dir: vec3<f32>) -> vec3<f32> {
     let t = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
-    var color = mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, pow(t, 0.65));
+    return mix(frame.sky_horizon.rgb, frame.sky_zenith.rgb, pow(t, 0.65));
+}
+
+fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
+    var color = sky_radiance_sem_sol(dir);
     let sun_cos = max(dot(dir, normalize(frame.sun_dir.xyz)), 0.0);
     // Disco + halo: números do modelo reduzido da F1, não uma LUT de atmosfera.
     let disk = smoothstep(0.9995, 0.99985, sun_cos);
@@ -102,6 +111,59 @@ fn sky_radiance(dir: vec3<f32>) -> vec3<f32> {
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
     return vec4<f32>(sky_radiance(dir), 1.0);
+}
+
+// --- PBR direto (F2.3): espelho de `brdf.rs`; os números são os de `params.rs` ----------------
+const PI: f32 = 3.14159265358979;
+// spec: SPEC-MATERIAIS-PBR §2.1 — piso de roughness perceptual antes de α = r² (`ROUGHNESS_FLOOR`).
+const ROUGHNESS_FLOOR: f32 = 2e-4;
+// spec: SPEC-MATERIAIS-PBR §2.1 — F0 dielétrico = 0,08·specular (`DIELECTRIC_F0_SCALE`).
+const DIELECTRIC_F0_SCALE: f32 = 0.08;
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis (`ENV_BRDF_KARIS_C0`, `_C1`, `_EXP`, `_AB`).
+const KARIS_C0: vec4<f32> = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
+const KARIS_C1: vec4<f32> = vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+const KARIS_EXP: f32 = 9.28;
+const KARIS_AB: vec2<f32> = vec2<f32>(-1.04, 1.04);
+// spec: SPEC-COLOR-MANAGEMENT §7.2 — teto do `Rgba16Float` (`HDR_F16_MAX`).
+const HDR_F16_MAX: f32 = 65504.0;
+
+fn alpha_from_roughness(roughness: f32) -> f32 {
+    let r = max(roughness, ROUGHNESS_FLOOR);
+    return r * r;
+}
+
+// D_GGX com 1/π (normalização de GGX); `alpha` = r².
+fn d_ggx(n_dot_h: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let d = n_dot_h * n_dot_h * (a2 - 1.0) + 1.0;
+    return a2 / (PI * d * d);
+}
+
+// V de Smith correlado, já com o 1/4 do denominador.
+fn v_smith_ggx_correlated(n_dot_l: f32, n_dot_v: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let lambda_v = n_dot_l * sqrt(n_dot_v * n_dot_v * (1.0 - a2) + a2);
+    let lambda_h = n_dot_v * sqrt(n_dot_l * n_dot_l * (1.0 - a2) + a2);
+    return 0.5 / (lambda_v + lambda_h);
+}
+
+fn f_schlick(v_dot_h: f32, f0: vec3<f32>) -> vec3<f32> {
+    let x = 1.0 - v_dot_h;
+    let x2 = x * x;
+    return f0 + (vec3<f32>(1.0) - f0) * (x2 * x2 * x);
+}
+
+// F0 = mix(0,08·specular, albedo, metalness): specular 0,5 ⇒ 0,04; metal 1 ⇒ albedo.
+fn f0_de(albedo: vec3<f32>, metalness: f32, specular: f32) -> vec3<f32> {
+    return mix(vec3<f32>(DIELECTRIC_F0_SCALE * specular), albedo, metalness);
+}
+
+// Fator de BRDF ambiental (Karis): F0·AB.x + AB.y, por canal.
+fn env_brdf_karis(f0: vec3<f32>, roughness: f32, ndotv: f32) -> vec3<f32> {
+    let r4 = roughness * KARIS_C0 + KARIS_C1;
+    let a004 = min(r4.x * r4.x, exp2(-KARIS_EXP * ndotv)) * r4.x + r4.y;
+    let ab = KARIS_AB * a004 + r4.zw;
+    return f0 * ab.x + vec3<f32>(ab.y);
 }
 
 fn linear_depth(depth: f32) -> f32 {
@@ -259,14 +321,22 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     let normal = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+    let roughness = textureLoad(gbuffer_normal_rough, coord, 0).w;
     let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
+    let material = textureLoad(gbuffer_material, coord, 0);
+    let metalness = material.r;
+    let specular = material.g;
+    let world = world_from_depth(in.position.xy, depth);
     let sun = normalize(frame.sun_dir.xyz);
+    let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_l = max(dot(normal, sun), 0.0);
+    let n_dot_v = max(dot(normal, view), 1e-4);
+    let n_dot_h = max(dot(normal, normalize(sun + view)), 0.0);
+    let v_dot_h = max(dot(view, normalize(sun + view)), 0.0);
     // Sombra do sol (F2.4): só multiplica o termo do sol. Sol abaixo do horizonte não é sombreado
     // (o `n·l` já zera a luz direta nesse caso).
     var visibility = 1.0;
     if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u) {
-        let world = world_from_depth(in.position.xy, depth);
         // Normal geométrica voltada para o sol: é ela que dá o bias por normal.
         var geom = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
         if (dot(geom, sun) < 0.0) {
@@ -274,9 +344,20 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         }
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
     }
-    // Lambert sem BRDF final (F2); a irradiância do céu entra só como preenchimento declarado.
+    // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez.
+    // PBR direto: Lo = sun·π·NdotL·(difusa/π + D·V·F). O `1/π` do D já está na normalização de GGX;
+    // a difusa sai igual à F1 (π/π) e só o especular ganha o π do sol.
+    let alpha = alpha_from_roughness(roughness);
+    let f0 = f0_de(albedo, metalness, specular);
+    let diffuse = albedo * (1.0 - metalness);
+    let spec_brdf = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, n_dot_v, alpha) * f_schlick(v_dot_h, f0);
+    // A sombra multiplica só este termo do sol.
+    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility);
+    // A irradiância do céu entra só como preenchimento difuso declarado (F1, inalterado).
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;
-    let direct = albedo * (frame.sun_color.rgb * (n_dot_l * visibility) + sky_fill);
+    // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).
+    let spec_radiance = min(sun_term * (PI * spec_brdf), vec3<f32>(HDR_F16_MAX));
+    let direct = diffuse * (sun_term + sky_fill) + spec_radiance;
     // Atenuação atmosférica mínima por distância, para o horizonte não ficar chapado.
     let distance = linear_depth(depth);
     let haze = 1.0 - exp(-distance * 0.0025);
@@ -293,9 +374,21 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(textureLoad(sky_color, coord, 0).rgb, 1.0);
     }
     let normal = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+    let roughness = textureLoad(gbuffer_normal_rough, coord, 0).w;
     let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
+    let material = textureLoad(gbuffer_material, coord, 0);
+    let metalness = material.r;
     let irradiance = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb;
     let hemi = 0.5 + 0.5 * clamp(normal.z, -1.0, 1.0);
     let ambient = irradiance * (frame.lighting.x * (0.5 + 0.5 * hemi));
-    return vec4<f32>(albedo * ambient, 1.0);
+    // Metal não tem difusa: a parte difusa ambiente sai só do dielétrico (metal = 0 ⇒ inalterado).
+    let diffuse = albedo * (1.0 - metalness) * ambient;
+    // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis; oclusão = 1 por ora.
+    let world = world_from_depth(in.position.xy, depth);
+    let view = normalize(frame.camera_pos.xyz - world);
+    let n_dot_v = max(dot(normal, view), 1e-4);
+    let sky_reflection = sky_radiance_sem_sol(reflect(-view, normal));
+    let f0 = f0_de(albedo, metalness, material.g);
+    let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v);
+    return vec4<f32>(diffuse + specular, 1.0);
 }

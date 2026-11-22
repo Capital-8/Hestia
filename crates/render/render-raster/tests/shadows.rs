@@ -56,7 +56,8 @@ fn push_box(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, min: [f32; 3], m
                 albedo: ALBEDO,
                 roughness: 0.8,
                 metalness: 0.0,
-                specular: 0.5,
+                // F2.3: specular 0 (F0 = 0) mantém a medição da sombra só na difusa, como na F2.4.
+                specular: 0.0,
             });
         }
         // Triângulos (0,1,2) e (0,2,3); se a normal do enrolamento aponta para dentro, inverte.

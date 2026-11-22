@@ -51,6 +51,23 @@ pub const SHADOW_PENUMBRA_MAX_TEXELS: f32 = 24.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.3 — contact hardening sem oclusão do céu na F2 (fator neutro 1).
 pub const SHADOW_CONTACT_HARDENING: f32 = 1.0;
 
+// --- PBR direto (F2.3: GGX + Smith + Schlick, metal e reflexo do céu) -------------------------
+
+// spec: SPEC-MATERIAIS-PBR §2.1 — piso de roughness perceptual (r ≥ 2e-4) antes de α = r².
+pub const ROUGHNESS_FLOOR: f32 = 2e-4;
+// spec: SPEC-MATERIAIS-PBR §2.1 — F0 dielétrico = 0,08·specular (specular 0,5 ⇒ 0,04).
+pub const DIELECTRIC_F0_SCALE: f32 = 0.08;
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis (UE4 mobile): c0 de r4 = r·c0 + c1.
+pub const ENV_BRDF_KARIS_C0: [f32; 4] = [-1.0, -0.0275, -0.572, 0.022];
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis (UE4 mobile): c1 de r4 = r·c0 + c1.
+pub const ENV_BRDF_KARIS_C1: [f32; 4] = [1.0, 0.0425, 1.04, -0.04];
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis: expoente de exp2(−9,28·NdotV).
+pub const ENV_BRDF_KARIS_EXP: f32 = 9.28;
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis: par (−1,04; 1,04) que escala a0.
+pub const ENV_BRDF_KARIS_AB: [f32; 2] = [-1.04, 1.04];
+// spec: SPEC-COLOR-MANAGEMENT §7.2 — alvo HDR `Rgba16Float`: teto 65504 (f16); um realce quase espelhado é limitado a ele.
+pub const HDR_F16_MAX: f32 = 65_504.0;
+
 // spec: ARQUITETURA-RUST §8.1 — VRAM alvo da prévia 1080p no desktop.
 pub const PREVIEW_VRAM_TARGET_MB: u32 = 512;
 // spec: ARQUITETURA-RUST §8.1 — VRAM no pior caso da prévia 1080p no desktop.
