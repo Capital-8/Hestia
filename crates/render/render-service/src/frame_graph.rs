@@ -24,10 +24,12 @@
 use std::time::Instant;
 
 use render_atmosphere::SkyParams;
-use render_core::scene::SceneSnapshot;
+use render_core::scene::{SceneHash, SceneSnapshot};
 use render_core::settings::RenderSettings;
-use render_core::{Camera, Mat4, QualityPlan};
-use render_post::{ToneParams, TonemapPass};
+use render_core::{Camera, Mat4, QualityPlan, Tier, Vec3};
+use render_post::params::TAA_CAMERA_JUMP_M;
+use render_post::taa_cpu::{jitter_ndc, sample_index};
+use render_post::{TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
@@ -102,6 +104,10 @@ pub struct FrameStats {
     pub terrain_missing: bool,
     /// Passe de AO (F2.5): sempre executado; resolução e direções vêm de `QualityPlan.ao`.
     pub ao: AoRun,
+    /// `taa` (F4.5) executou neste frame (preset com AA temporal e `temporalAA` ligado).
+    pub taa: bool,
+    /// Amostras acumuladas: 1 na prévia; `CAPTURE_JITTER_SAMPLES` no still.
+    pub samples: u32,
     pub working_set_mib: u64,
     pub within_target: bool,
     pub within_limit: bool,
@@ -165,6 +171,22 @@ pub struct FrameGraph {
     prev_view_proj: Option<Mat4>,
     /// GTAO, filtro, upsample e SH9 do céu (F2.5).
     ao: AoPass,
+    /// TAA próprio (F4.5): pipeline, uniform e dois históricos em ping-pong.
+    taa: TaaPass,
+    /// Bind groups do `tonemap` que leem cada histórico do TAA.
+    taa_tonemap_binds: [wgpu::BindGroup; 2],
+    /// `false` depois de um frame sem TAA, de resize ou de corte: o próximo frame não lê histórico.
+    taa_valid: bool,
+    /// Hash da cena do último frame (corte de cena reinicia o histórico).
+    taa_scene: Option<SceneHash>,
+    /// Posição da câmera do último frame (salto maior que `TAA_CAMERA_JUMP_M` reinicia o histórico).
+    taa_camera: Option<Vec3>,
+    /// Índice de jitter do próximo frame de prévia com TAA (cicla em `TAA_HALTON_SAMPLES`).
+    jitter_frame: u32,
+    /// `view_proj` sem jitter do frame anterior (reprojeção do céu no TAA).
+    prev_unjittered_vp: Option<Mat4>,
+    /// Jitter (NDC) do frame anterior, junto de `prev_view_proj` (que já leva o jitter).
+    prev_jitter: Option<[f32; 2]>,
 }
 
 impl FrameGraph {
@@ -187,6 +209,7 @@ impl FrameGraph {
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
         let ao = AoPass::new(&mut gpu, &pipelines);
+        let taa = TaaPass::new(&mut gpu, &targets);
         let frame_uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.frame.uniform"),
             contents: bytemuck::bytes_of(&zero_uniforms(width, height)),
@@ -201,6 +224,7 @@ impl FrameGraph {
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
         let tonemap_texture_bind = tonemap.texture_bind_group(&gpu.device, &targets);
+        let taa_tonemap_binds = taa_tonemap_binds(&gpu.device, &tonemap, &taa);
         let readback = create_readback(&gpu.device, width, height);
         gpu.account_buffer(readback.size());
         Self {
@@ -220,6 +244,14 @@ impl FrameGraph {
             height,
             prev_view_proj: None,
             ao,
+            taa,
+            taa_tonemap_binds,
+            taa_valid: false,
+            taa_scene: None,
+            taa_camera: None,
+            jitter_frame: 0,
+            prev_unjittered_vp: None,
+            prev_jitter: None,
         }
     }
 
@@ -252,6 +284,10 @@ impl FrameGraph {
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.tonemap_texture_bind = self.tonemap.texture_bind_group(&self.gpu.device, &self.targets);
+        // Históricos do TAA novos: o próximo frame com TAA reinicia (sem ler histórico velho).
+        self.taa.resize(&mut self.gpu, &self.targets);
+        self.taa_tonemap_binds = taa_tonemap_binds(&self.gpu.device, &self.tonemap, &self.taa);
+        self.taa_valid = false;
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
         self.height = height;
@@ -262,13 +298,55 @@ impl FrameGraph {
         self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_preview(settings))
     }
 
-    /// Executa um frame de **captura** (still): o plano é `QualityPlan::for_capture`.
+    /// Executa um frame de **captura** (still): `CAPTURE_JITTER_SAMPLES` frames jitterados (sem TAA,
+    /// determinístico: a sequência recomeça em 1 a cada chamada), média em LDR arredondada.
     pub fn run_capture_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
-        self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_capture(settings))
+        let plan = QualityPlan::for_capture(settings);
+        let samples = CAPTURE_JITTER_SAMPLES;
+        let mut sums: Vec<u32> = Vec::new();
+        let mut last = None;
+        for index in 0..samples {
+            let frame = self.render_once(scene, camera, settings, &plan, Some(sample_index(index)), false)?;
+            if sums.is_empty() {
+                sums = vec![0; frame.pixels.len()];
+            }
+            for (sum, value) in sums.iter_mut().zip(&frame.pixels) {
+                *sum += u32::from(*value);
+            }
+            last = Some(frame);
+        }
+        let mut frame = last.ok_or(FrameError::EmptyFrame)?;
+        // Média por inteiro, arredondada para a metade para cima: exata e determinística.
+        frame.pixels = sums.iter().map(|sum| ((sum * 2 + samples) / (2 * samples)) as u8).collect();
+        frame.stats.samples = samples;
+        Ok(frame)
     }
 
     /// Frame com plano explícito: sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
+    /// O TAA (F4.5) roda com preset ≥ medium e `temporalAA` ligado; nesse caso a projeção jittera.
     pub fn run_frame_with_plan(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings, plan: &QualityPlan) -> Result<Frame, FrameError> {
+        let taa_on = taa_enabled(settings, plan);
+        let sample = if taa_on {
+            let index = sample_index(self.jitter_frame);
+            self.jitter_frame = self.jitter_frame.wrapping_add(1);
+            Some(index)
+        } else {
+            None
+        };
+        self.render_once(scene, camera, settings, plan, sample, taa_on)
+    }
+
+    /// Um frame do grafo. `sample` é o índice 1-based de Halton do jitter (`None`: sem jitter);
+    /// `taa_on` liga o passe `taa` e a leitura do histórico.
+    fn render_once(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        sample: Option<u32>,
+        taa_on: bool,
+    ) -> Result<Frame, FrameError> {
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
         let aspect = self.width as f32 / self.height as f32;
@@ -302,10 +380,14 @@ impl FrameGraph {
             None
         };
 
+        // Jitter (F4.5) desloca a projeção em NDC; o GBuffer remove esse deslocamento na velocidade.
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
-        let prev_view_projection = self.prev_view_proj.unwrap_or(view_projection);
+        let jitter = sample.map_or([0.0, 0.0], |index| jitter_ndc(index, self.width, self.height));
+        let jittered_vp = apply_jitter(&view_projection, jitter);
+        let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
+        let prev_jitter = self.prev_jitter.unwrap_or(jitter);
         let uniforms = FrameUniforms {
-            view_proj: mat4_to_uniform(&view_projection),
+            view_proj: mat4_to_uniform(&jittered_vp),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
             camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
             sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], 0.0],
@@ -315,10 +397,20 @@ impl FrameGraph {
             depth_ab: [depth_a, depth_b, 0.0, 0.0],
             lighting: [AMBIENT_STRENGTH, settings.atmosphere.exposure.ev as f32, 0.0, 0.0],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
-            prev_view_proj: mat4_to_uniform(&prev_view_projection),
-            jitter: [0.0; 4],
+            prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
+            jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
         };
-        self.prev_view_proj = Some(view_projection);
+        // Histórico do TAA: reinicia sem histórico válido, em corte de cena e em salto de câmera.
+        let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
+        let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
+        let reset = !self.taa_valid || camera_jump || scene_cut;
+        // Reprojeção do céu: `prev · inv(cur)` sem jitter (o céu não escreve velocidade no GBuffer).
+        let reproj = self.prev_unjittered_vp.unwrap_or(view_projection).mul_mat4(&inv_view_projection);
+        self.prev_view_proj = Some(jittered_vp);
+        self.prev_jitter = Some(jitter);
+        self.prev_unjittered_vp = Some(view_projection);
+        self.taa_scene = Some(scene.scene_hash.clone());
+        self.taa_camera = Some(camera.position);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         self.tonemap.update(&self.gpu.queue, ToneParams::from_settings(settings));
 
@@ -488,10 +580,17 @@ impl FrameGraph {
         // Pós no-op declarados: alvos são aliases, não há passe nem cópia.
         passes.push(PassRun::new("dof", PassStatus::NoOp("hdr.dof é alias de hdr; DOF real é a etapa E10 (F7)")));
         passes.push(PassRun::new("motion-blur", PassStatus::NoOp("motion blur é a etapa E10 (F7)")));
-        passes.push(PassRun::new(
-            "taa",
-            PassStatus::NoOp("TAA próprio é a etapa E7 (F4); velocidade e jitter chegam no GBuffer v2"),
-        ));
+        // taa (F4.5): entre motion-blur e bloom-down; lê o HDR do frame e o histórico, escreve o novo.
+        if taa_on {
+            self.taa.update(
+                &self.gpu.queue,
+                TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj)),
+            );
+            self.taa.render(&mut encoder);
+            passes.push(PassRun::new("taa", PassStatus::Executed));
+        } else {
+            passes.push(PassRun::new("taa", PassStatus::NoOp("AA temporal desligado neste preset (draft ou captura)")));
+        }
         passes.push(PassRun::new(
             "bloom-down",
             PassStatus::NoOp("bloom é a etapa E10 (F7); hdr.bloom não é alocado"),
@@ -507,14 +606,19 @@ impl FrameGraph {
         ));
 
         // 10. tonemap (HDR → ldr.linear).
-        self.tonemap
-            .render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &self.tonemap_texture_bind);
+        let tonemap_input = if taa_on {
+            &self.taa_tonemap_binds[self.taa.newest()]
+        } else {
+            &self.tonemap_texture_bind
+        };
+        self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, tonemap_input);
         passes.push(PassRun::new("tonemap", PassStatus::Executed));
 
         // 11. encode: fora do frame time (a chamada é de quem consome o frame).
         passes.push(PassRun::new("encode", PassStatus::OutsideFrame));
 
         self.gpu.queue.submit(Some(encoder.finish()));
+        self.taa_valid = taa_on;
         let pixels = self.read_ldr()?;
 
         self.gpu.buffer_bytes =
@@ -532,6 +636,8 @@ impl FrameGraph {
             upload_bytes: upload.upload_bytes,
             terrain_missing: ground.terrain_missing,
             ao: ao_run,
+            taa: taa_on,
+            samples: 1,
             working_set_mib: self.gpu.working_set_mib(),
             within_target: self.gpu.within_target(),
             within_limit: self.gpu.within_limit(),
@@ -662,6 +768,35 @@ fn zero_uniforms(width: u32, height: u32) -> FrameUniforms {
 /// União de dois AABBs `[min xyz, max xyz]` (base do volume de profundidade da luz).
 fn union_bounds(a: [f32; 6], b: [f32; 6]) -> [f32; 6] {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2]), a[3].max(b[3]), a[4].max(b[4]), a[5].max(b[5])]
+}
+
+/// AA temporal ligado: preset `medium`, `high` ou `ultra` (ou prévia equivalente) e `temporalAA`.
+fn taa_enabled(settings: &RenderSettings, plan: &QualityPlan) -> bool {
+    settings.quality.temporal_aa && matches!(plan.tier, Tier::Medium | Tier::High | Tier::Ultra)
+}
+
+/// Desloca a view-projection em NDC: `x_clip += jx·w_clip` (linha 0 += jx·linha 3), ou seja, o NDC
+/// da projeção anda exatamente `jx`. Matriz em coluna-major, como `Mat4`.
+fn apply_jitter(matrix: &Mat4, jitter: [f32; 2]) -> Mat4 {
+    let mut out = matrix.0;
+    for column in 0..4 {
+        out[column * 4] += jitter[0] * matrix.0[column * 4 + 3];
+        out[column * 4 + 1] += jitter[1] * matrix.0[column * 4 + 3];
+    }
+    Mat4(out)
+}
+
+fn distance(a: Vec3, b: Vec3) -> f32 {
+    ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
+}
+
+/// Bind groups do `tonemap` para cada histórico do TAA (o tonemap lê o mais recente).
+fn taa_tonemap_binds(device: &wgpu::Device, tonemap: &TonemapPass, taa: &TaaPass) -> [wgpu::BindGroup; 2] {
+    let [first, second] = taa.history_views();
+    [
+        tonemap.texture_bind_group_for_view(device, first),
+        tonemap.texture_bind_group_for_view(device, second),
+    ]
 }
 
 fn mat4_to_uniform(matrix: &render_core::Mat4) -> [[f32; 4]; 4] {

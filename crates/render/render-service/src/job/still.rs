@@ -199,10 +199,9 @@ pub fn run_still(
                 ms: wall_ms,
                 wall_ms: Some(wall_ms),
                 gpu_ms: None,
-                // M1: o grafo da F1 renderiza **um** raster (sem laço de amostras/jitter). O
-                // campo reporta o valor efetivo, não o pedido — `DESVIOS.md` F1.11 registra o
-                // 1 spp da F1.
-                samples: Some(1),
+                // F4.5: o still acumula N frames jitterados (média em LDR). O campo reporta o
+                // valor efetivo (N), não o pedido.
+                samples: Some(u64::from(frame.stats.samples)),
                 triangles: Some(frame.stats.vertices / 3),
                 draw_calls: Some(u64::from(frame.stats.draw_calls)),
                 peak_vram_mb: Some(frame.stats.working_set_mib as f64),

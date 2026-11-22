@@ -65,6 +65,10 @@ fn previa_com_sombra_e_deterministica_em_tres_frames() {
         }
     };
     let (snapshot, settings) = scene_and_settings();
+    // F4.5: com TAA ligado cada frame tem jitter próprio (acumula); o teste de determinismo de
+    // quadros seguidos mede o caminho sem jitter. O determinismo do TAA está em `tests/taa.rs`.
+    let mut settings = settings;
+    settings.quality.temporal_aa = false;
     let first = hash_of(&graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame 1").pixels);
     let second = hash_of(&graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame 2").pixels);
     let third = hash_of(&graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame 3").pixels);

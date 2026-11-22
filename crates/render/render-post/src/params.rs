@@ -43,6 +43,61 @@ impl ToneParams {
     }
 }
 
+/// Amostras da sequência de jitter do TAA (Halton(2,3), índices `1..=8`, ciclando).
+// spec: ROADMAP-V1 E7 (F4.5) — jitter de TAA com 8 amostras por ciclo (ficha F4.5 §1).
+pub const TAA_HALTON_SAMPLES: u32 = 8;
+/// Quantas amostras jitteradas o still acumula (média determinística). O `QualityPlan` ainda não
+/// tem esse campo, então vale o 16 da ficha F4.5 §3.
+// spec: ficha F4.5 §3 — still acumula N = 16 frames jitterados quando o QualityPlan não define N.
+pub const CAPTURE_JITTER_SAMPLES: u32 = 16;
+/// Largura do bounding box do histórico em desvios-padrão (`mean ± σ·stddev`, em YCoCg).
+// spec: SPEC-POST-AA-LENTE §5.2 passo 6 — BB_SIGMA = 1,0 (clamp de variância, não min/max).
+pub const TAA_BB_SIGMA: f32 = 1.0;
+/// Peso do frame novo quando a câmera está parada (histórico domina; acumula o sub-pixel).
+// spec: SPEC-POST-AA-LENTE §9.7 — peso do frame novo com histórico dominante (ficha F4.5 §2: α = 0,1).
+pub const TAA_ALPHA_STILL: f32 = 0.1;
+/// Acréscimo do peso do frame novo por pixel de movimento (velocidade em px).
+// spec: SPEC-POST-AA-LENTE §9.7 — peso do frame novo cresce com o movimento (ficha F4.5 §2).
+pub const TAA_ALPHA_PER_PX: f32 = 0.1;
+/// Teto do peso do frame novo, atingido com movimento rápido.
+// spec: SPEC-POST-AA-LENTE §9.7 — teto do feedback; valor escolhido pelo Hestia (ficha F4.5 §2).
+pub const TAA_ALPHA_MAX: f32 = 0.5;
+/// Rejeição do histórico quando a profundidade muda mais que esta fração da profundidade atual.
+// spec: ficha F4.5 §2 — rejeição por mudança de profundidade (10 % relativo).
+pub const TAA_DEPTH_REJECT_REL: f32 = 0.1;
+/// Salto de câmera (em metros entre frames) que reinicia o histórico.
+// spec: ficha F4.5 §2 — teletransporte de câmera > limiar (2 m por frame; decisão do Hestia).
+pub const TAA_CAMERA_JUMP_M: f32 = 2.0;
+
+/// Uniform do passe `taa` (112 B = 3 × vec4 + mat4, `std140`-compatível).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct TaaParams {
+    /// `(largura, altura, 1/largura, 1/altura)`.
+    pub size: [f32; 4],
+    /// `(α parado, α por px de movimento, α máximo, σ do bounding box)`.
+    pub alpha: [f32; 4],
+    /// `(a, b)` de `z = −a/(d − b)`, rejeição relativa de profundidade, `reset` (1 = sem histórico).
+    pub depth: [f32; 4],
+    /// Reprojeção do céu (profundidade far, sem velocidade do GBuffer): `prev_unj · inv(cur_unj)`.
+    pub reproj: [[f32; 4]; 4],
+}
+
+impl TaaParams {
+    /// Parâmetros do frame: `depth_ab` é o `(a, b)` de `Camera::depth_reconstruction`.
+    #[must_use]
+    pub fn new(width: u32, height: u32, depth_ab: (f32, f32), reset: bool, reproj: [[f32; 4]; 4]) -> Self {
+        let w = width.max(1) as f32;
+        let h = height.max(1) as f32;
+        Self {
+            size: [w, h, 1.0 / w, 1.0 / h],
+            alpha: [TAA_ALPHA_STILL, TAA_ALPHA_PER_PX, TAA_ALPHA_MAX, TAA_BB_SIGMA],
+            depth: [depth_ab.0, depth_ab.1, TAA_DEPTH_REJECT_REL, if reset { 1.0 } else { 0.0 }],
+            reproj,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,6 +106,12 @@ mod tests {
     fn uniforme_tem_16_bytes_como_o_shader() {
         // spec: SPEC-POST-AA-LENTE §9.3 — uniform de 16 B (4 × f32), mesmo layout de `struct Tone` no WGSL.
         assert_eq!(std::mem::size_of::<ToneParams>(), 16);
+    }
+
+    #[test]
+    fn uniforme_do_taa_tem_112_bytes_como_o_shader() {
+        // spec: ficha F4.5 §2 — uniform do TAA: 3 × vec4 + mat4 (112 B), mesmo layout de `struct Taa`.
+        assert_eq!(std::mem::size_of::<TaaParams>(), 112);
     }
 
     #[test]

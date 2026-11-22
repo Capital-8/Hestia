@@ -112,12 +112,18 @@ impl TonemapPass {
     /// Bind group que lê o HDR do frame (`@group(1)`).
     #[must_use]
     pub fn texture_bind_group(&self, device: &wgpu::Device, targets: &FrameTargets) -> wgpu::BindGroup {
+        self.texture_bind_group_for_view(device, &targets.hdr.view)
+    }
+
+    /// Bind group que lê uma view HDR qualquer (o HDR do frame ou a saída do TAA).
+    #[must_use]
+    pub fn texture_bind_group_for_view(&self, device: &wgpu::Device, view: &wgpu::TextureView) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.tonemap.texture.bind"),
             layout: &self.texture_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: wgpu::BindingResource::TextureView(&targets.hdr.view),
+                resource: wgpu::BindingResource::TextureView(view),
             }],
         })
     }
