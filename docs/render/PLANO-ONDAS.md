@@ -22,6 +22,13 @@ modelo e o que fecha cada onda. **Não há datas**: só tamanho relativo (S/M/L/
    bloom, sharpen) assim que o TAA existir (fim da onda 5), em paralelo ao GI. Encurta uma onda no total, mas viola
    "uma ficha Rust por vez" e pesa na RAM; só vale com a guarda e os worktrees funcionando bem.
 
+## 1b. Regra do dono sobre modelos (2026-11-21)
+
+**Tudo que envolve analisar ou julgar imagem (comparação, métricas SSIM/ΔE, goldens, relatórios visuais, revisão de checkpoint, ajuste de bias/penumbra olhando o PNG) é feito por modelo forte: Haiku 5.5 high no mínimo, Sonnet 5.5 quando
+o risco é alto. Modelos flash (`deepseek`, `mimo`, `glm`, `qwen`, `minimax`) nunca.** Motivo: um erro nessa matemática contamina todos os checkpoints, e os flash não enxergam imagem. O flash continua valendo para Rust de CPU com teste literal
+(BVH, texturas, parser IES, EXR), TS de interface e scripts sem análise de imagem. Primeira aplicação: a ferramenta `render-compare` foi tirada do `mimo` e entregue ao Haiku; o **oráculo** (path tracer de referência), que é a "verdade" dos checkpoints, passa por
+**auditoria obrigatória de modelo forte** antes de ser integrado.
+
 ## 2. Legenda
 
 **C** coordenador (especifica, revisa, integra, roda gates, olha imagens) · **S\*** Sonnet 5.5 medium (**cada ficha com
