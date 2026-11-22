@@ -82,6 +82,46 @@ export function parseOutputSide(text: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+/** Lê um decimal (aceita vírgula ou ponto); `null` = inválido (sem arredondar). */
+export function parseDecimal(text: string): number | null {
+  const clean = text.trim();
+  if (!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(clean)) return null;
+  const n = Number(clean.replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+export interface DecimalParseResult {
+  /** Valor válido para commit; `null` quando o texto é inválido ou está fora da faixa. */
+  value: number | null;
+  error: string | null;
+}
+
+const decimalLabel = (value: number): string => String(value).replace('.', ',');
+
+/** Texto → valor + erro, sem clamp: fora da faixa devolve `value: null` (nunca aproxima). */
+export function decimalProblem(
+  text: string,
+  min: number | undefined,
+  max: number | undefined,
+  label: string,
+  validate?: (value: number) => string | null,
+): DecimalParseResult {
+  const value = parseDecimal(text);
+  if (value === null) return { value: null, error: 'Informe um número.' };
+  if (min !== undefined && value < min) return { value: null, error: `${label}: o valor mínimo é ${decimalLabel(min)}.` };
+  if (max !== undefined && value > max) return { value: null, error: `${label}: o valor máximo é ${decimalLabel(max)}.` };
+  const custom = validate?.(value) ?? null;
+  if (custom) return { value: null, error: custom };
+  return { value, error: null };
+}
+
+/** Cor sRGB no formato `#rrggbb` (`SCHEMAS §1.1`); o `#` é obrigatório. */
+export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function colorProblem(value: string): string | null {
+  return COLOR_RE.test(value.trim()) ? null : 'Informe a cor no formato #rrggbb (ex.: #9d9c96).';
+}
+
 /** Pelo menos um formato (`UI §7.11`). */
 export function formatProblem(formats: readonly RenderFormat[]): string | null {
   return formats.length === 0 ? 'Escolha pelo menos um formato.' : null;
