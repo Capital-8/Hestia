@@ -96,6 +96,12 @@ impl TonemapPass {
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&params));
     }
 
+    /// Copia o multiplicador de exposição medido na GPU (`exposure`, bytes 0..4 de `source`) para
+    /// o campo `exposure` do uniform, no mesmo encoder, antes do `render`.
+    pub fn copy_exposure_from(&self, encoder: &mut wgpu::CommandEncoder, source: &wgpu::Buffer) {
+        encoder.copy_buffer_to_buffer(source, 0, &self.uniform, 0, 4);
+    }
+
     /// Bind group do uniform (`@group(0)`).
     #[must_use]
     pub fn uniform_bind_group(&self, device: &wgpu::Device) -> wgpu::BindGroup {
