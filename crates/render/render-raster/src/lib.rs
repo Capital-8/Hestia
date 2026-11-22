@@ -30,6 +30,7 @@ pub mod octahedral;
 pub mod params;
 pub mod pipeline;
 pub mod readback;
+pub mod rt;
 pub mod shadow;
 pub mod texture_cpu;
 pub mod upload;
