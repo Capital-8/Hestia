@@ -142,9 +142,10 @@ GBuffer como entidade comum; sem grama/água (`DV-01`).
 
 ## 4. Ordem de execução
 
-1. **F2.0** → **F2.1** (a base que não pode ser refeita).
-2. **F2.2 → F2.3** (a imagem deixa de ser Lambert; já dá para olhar). *Em paralelo (MIMO):* decode/mips de textura.
-3. **F2.4** (sombras, maior impacto visual) e **F2.6** (exposição/tonemap) em paralelo — arquivos distintos.
+1. **F2.0** → **F2.1** (a base que não pode ser refeita). F2.0 concluído em 2026-11-21 (grafo de 18 passes).
+2. **F2.4 sombras logo depois do F2.1** (decisão de 2026-11-21: maior salto visual pelo menor custo; só depende do GBuffer;
+   o dono quer ver melhora cedo). *Em paralelo (lateral):* decode/mips de textura e `QualityPlan`.
+3. **F2.2 → F2.3** materiais, texturas e PBR (a imagem deixa de ser Lambert) e **F2.6** exposição/tonemap — arquivos distintos.
 4. **F2.5** ambiente/AO.
 5. **F2.7/F2.8/F2.9** (painel, terreno, navegação), sem tocar no caminho quente.
 6. **F2.10**: medição, goldens e **checkpoint visual 1**. Só depois a E6 começa.
