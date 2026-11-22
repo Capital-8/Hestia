@@ -298,9 +298,9 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
           <RenderSection
             key={section.id}
             id={section.id}
-            title={t(section.title as keyof Dict)}
+            title={t(section.title)}
             phase={section.phase}
-            reason={t(section.reason as keyof Dict)}
+            reason={t(section.reason)}
             enabled={false}
             open={false}
             onToggle={() => undefined}

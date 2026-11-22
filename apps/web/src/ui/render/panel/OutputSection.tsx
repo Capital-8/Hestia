@@ -189,6 +189,7 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
       {advanced ? (
         <ToggleField
           id="rp-alpha"
+          /* Canal alfa: termo técnico invariável nos 7 idiomas (como Denoise/Bloom/JPEG). */
           label="Alpha"
           scope="project"
           checked={output.alpha}

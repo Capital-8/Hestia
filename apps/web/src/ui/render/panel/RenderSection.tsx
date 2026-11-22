@@ -8,7 +8,7 @@
  */
 
 import type { ReactElement, ReactNode } from 'react';
-import { useT } from '../../../editor/i18n.ts';
+import { useT, type Dict } from '../../../editor/i18n.ts';
 
 /** Seções do painel na ordem de `UI §7.1`. */
 export type RenderPanelSectionId = 'atmosphere' | 'lighting' | 'shadows' | 'textures' | 'ground' | 'camera' | 'quality' | 'output';
@@ -17,10 +17,10 @@ export type RenderPanelSectionId = 'atmosphere' | 'lighting' | 'shadows' | 'text
 export interface FutureSection {
   id: Extract<RenderPanelSectionId, 'atmosphere' | 'lighting' | 'textures'>;
   /** Chave i18n do título (`render.future.*.title`). */
-  title: string;
+  title: keyof Dict;
   phase: 'F2' | 'F3';
   /** Chave i18n do motivo (`render.future.*.reason`). */
-  reason: string;
+  reason: keyof Dict;
 }
 
 /** Sombras, terreno e câmera/exposição já têm corpo (F2.7); aqui ficam só as fases seguintes. */

@@ -36,6 +36,7 @@ import { criarApresentacaoDesktop } from '../../render/present/desktop.ts';
 import { criarApresentacaoWeb } from '../../render/present/web.ts';
 import type { ControladorApresentacao } from '../../render/present/controlador.ts';
 import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho } from '../../render/present/frame.ts';
+import { useT } from '../../editor/i18n.ts';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
 
 /**
@@ -192,6 +193,7 @@ export function aplicarVisibilidade(
 }
 
 export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
+  const { t } = useT();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controladorRef = useRef<ControladorApresentacao | null>(null);
   const apresentadorRef = useRef<ApresentadorPrevia | null>(null);
@@ -510,7 +512,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   return (
     <section
       className="rv-stage"
-      aria-label={hud.textos?.palco ?? 'Palco de renderização'}
+      aria-label={hud.textos?.palco ?? t('rv_aria_stage')}
       data-perfil={capacidades.perfil}
       data-previa={capacidades.previa}
       data-canal={canalEfetivo}
@@ -523,10 +525,10 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         width={capacidades.largura}
         height={capacidades.altura}
         tabIndex={0}
-        aria-label={hud.textos?.canvas ?? 'Prévia de renderização ao vivo'}
+        aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
       />
       {/* Chip de orientação (M4): norte do projeto; o repouso de 6 s esconde só as dicas. */}
-      <span className="rv-chip" aria-label={hud.textos?.norte ?? 'Norte'} title={hud.textos?.norte ?? 'Norte'}>
+      <span className="rv-chip" aria-label={hud.textos?.norte ?? t('rv_aria_north')} title={hud.textos?.norte ?? t('rv_aria_north')}>
         N
       </span>
       <RenderHud
