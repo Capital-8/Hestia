@@ -84,6 +84,33 @@ export type CameraMode = 'follow-hestia' | 'plugin-drives';
 
 export interface Vec3 { x: number; y: number; z: number }
 
+/** Tipos de `SceneLight` (`CONTRATO-CENA §3.6`, v2); `unsupported` é lido do fio, nunca emitido pelo host. */
+export type SceneLightKind = 'point' | 'spot' | 'area' | 'unsupported';
+
+/** Luz artificial da cena: espelho exato de `render-core::SceneLight` em camelCase. */
+export interface SceneLight {
+  id: string;
+  kind: SceneLightKind;
+  /** Posição em metros, eixos do projeto (Z para cima). */
+  position: Vec3;
+  /** Só spot e área; vetor unitário do eixo do feixe. */
+  direction?: Vec3;
+  /** Cor de tint em sRGB, `#rrggbb`. */
+  color: string;
+  /** Na unidade de `unit`: `cd` (pontual/spot) ou `cd/m2` (área). */
+  intensity: number;
+  unit: string;
+  /** Raio de influência em metros; ausente = derivado pelo renderizador. */
+  range?: number;
+  /** Spot: cone interno e externo em graus. */
+  innerConeDeg?: number;
+  outerConeDeg?: number;
+  /** Área: largura e altura do emissor em metros. */
+  width?: number;
+  height?: number;
+  castShadow: boolean;
+}
+
 export interface SceneCamera {
   projection: 'perspective' | 'orthographic';
   /** Ponto para onde a câmera olha (m). */
@@ -124,6 +151,8 @@ export interface SceneSnapshot {
   entities: SceneEntity[];
   materials: SceneMaterial[];
   textures: SceneTexture[];
+  /** Luzes artificiais (v2); ausente = nenhuma, como nos snapshots anteriores. */
+  lights?: SceneLight[];
   camera: SceneCamera;
   /** Terreno (geometria/fallback); obrigatório no Rust. */
   terrain?: { planeFallback?: { color: string; roughness: number } };
