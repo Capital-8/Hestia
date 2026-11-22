@@ -9,13 +9,14 @@
  */
 
 import type { SceneCamera, SceneEntity, SceneSnapshot, Vec3 } from '@hestia/plugin-api';
+import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
 
 export interface Caixa3 {
   min: Vec3;
   max: Vec3;
 }
 
-export interface OpcoesOrbita {
+export interface OpcoesOrbita extends OpcoesPiso {
   /** rad/px do arrasto (`UI §6.1`); 0,006 ≈ 120 px por 45°. */
   sensibilidade?: number;
   /** Limite da distância ao pivô (m). */
@@ -192,17 +193,30 @@ export function distanciaOrbita(camera: SceneCamera): number {
   return Math.max(comprimento(subtrair(camera.position, camera.target)), camera.near * 2, 0.05);
 }
 
-/** Arrastar: yaw/pitch em torno do pivô; distância e alvo ficam. */
-export function orbitar(camera: SceneCamera, dxPx: number, dyPx: number, opcoes: OpcoesOrbita = {}): SceneCamera {
-  const sensibilidade = opcoes.sensibilidade ?? SENSIBILIDADE_ORBITA;
+/** Gira a câmera em torno do pivô por ângulos em radianos (sentido de `orbitar`). */
+export function orbitarPorAngulo(camera: SceneCamera, dAzimute: number, dElevacao: number): SceneCamera {
   const direcao = direcaoDaCamera(camera);
   const distancia = distanciaOrbita(camera);
-  const azimute = Math.atan2(direcao.y, direcao.x) - dxPx * sensibilidade;
+  const azimute = Math.atan2(direcao.y, direcao.x) + dAzimute;
   const elevacaoAtual = Math.asin(Math.max(-1, Math.min(1, direcao.z)));
-  const elevacao = Math.max(-ELEVACAO_MAX, Math.min(ELEVACAO_MAX, elevacaoAtual + dyPx * sensibilidade));
+  const elevacao = Math.max(-ELEVACAO_MAX, Math.min(ELEVACAO_MAX, elevacaoAtual + dElevacao));
   const cos = Math.cos(elevacao);
   const novaDirecao = vec3(Math.cos(azimute) * cos, Math.sin(azimute) * cos, Math.sin(elevacao));
   return { ...camera, position: somar(camera.target, escalar(novaDirecao, distancia)), up: vec3(0, 0, 1) };
+}
+
+/** Aplica um deslocamento de órbita respeitando o piso; o pivô (`target`) fica onde está. */
+function comPisoOrbita(anterior: SceneCamera, nova: SceneCamera, opcoes: OpcoesOrbita): SceneCamera {
+  const delta = subtrair(nova.position, anterior.position);
+  const { camera } = deslocarComPiso(anterior, delta, { ...opcoes, moverAlvo: false });
+  return { ...nova, position: camera.position };
+}
+
+/** Arrastar: yaw/pitch em torno do pivô; distância e alvo ficam. */
+export function orbitar(camera: SceneCamera, dxPx: number, dyPx: number, opcoes: OpcoesOrbita = {}): SceneCamera {
+  const sensibilidade = opcoes.sensibilidade ?? SENSIBILIDADE_ORBITA;
+  const nova = orbitarPorAngulo(camera, -dxPx * sensibilidade, dyPx * sensibilidade);
+  return comPisoOrbita(camera, nova, opcoes);
 }
 
 /** Pan: desloca alvo e posição no plano da tela (altura em px define a escala). */
@@ -214,7 +228,8 @@ export function panOrbita(camera: SceneCamera, dxPx: number, dyPx: number, altur
   const direita = normalizar(produtoVetorial(frente, camera.up), vec3(1, 0, 0));
   const cima = normalizar(produtoVetorial(direita, frente), vec3(0, 0, 1));
   const deslocamento = somar(escalar(direita, -dxPx * metrosPorPx), escalar(cima, dyPx * metrosPorPx));
-  return { ...camera, target: somar(camera.target, deslocamento), position: somar(camera.position, deslocamento) };
+  const { camera: movida } = deslocarComPiso(camera, deslocamento, opcoes);
+  return movida;
 }
 
 /** Roda/pinça: `deltaY` positivo aproxima. Preserva a direção e o alvo. */
@@ -222,21 +237,30 @@ export function zoomOrbita(camera: SceneCamera, deltaY: number, opcoes: OpcoesOr
   const minimo = Math.max(opcoes.distanciaMin ?? camera.near * 2, 0.05);
   const maximo = opcoes.distanciaMax ?? DISTANCIA_MAX;
   const distancia = Math.max(minimo, Math.min(maximo, distanciaOrbita(camera) * Math.exp(deltaY * 0.0015)));
-  return { ...camera, position: somar(camera.target, escalar(direcaoDaCamera(camera), distancia)) };
+  const nova = { ...camera, position: somar(camera.target, escalar(direcaoDaCamera(camera), distancia)) };
+  return comPisoOrbita(camera, nova, opcoes);
 }
 
 /** `F`: enquadra a caixa mantendo a direção atual; `aspecto` = largura/altura do canvas. */
-export function enquadrarCaixa(camera: SceneCamera, caixa: Caixa3, aspecto = 16 / 9): SceneCamera {
+export function enquadrarCaixa(
+  camera: SceneCamera,
+  caixa: Caixa3,
+  aspecto = 16 / 9,
+  opcoes: OpcoesOrbita = {},
+): SceneCamera {
   const alvo = centroDaCaixa(caixa);
   const raio = Math.max(diagonalDaCaixa(caixa) / 2, 0.01);
   const meia = Math.tan(camera.fovY / 2);
   const distancia = Math.max(raio / meia, raio / (meia * Math.max(aspecto, 0.1))) * 1.15;
-  return {
-    ...camera,
-    target: alvo,
-    position: somar(alvo, escalar(direcaoDaCamera(camera), Math.max(distancia, camera.near * 2))),
-    up: vec3(0, 0, 1),
-  };
+  return elevarAoPiso(
+    {
+      ...camera,
+      target: alvo,
+      position: somar(alvo, escalar(direcaoDaCamera(camera), Math.max(distancia, camera.near * 2))),
+      up: vec3(0, 0, 1),
+    },
+    { ...opcoes, moverAlvo: false },
+  );
 }
 
 /** `Home`: repõe a câmera inicial da sessão (a mesma do primeiro enquadramento). */

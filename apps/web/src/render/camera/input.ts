@@ -15,8 +15,10 @@
 
 import type { SceneCamera } from '@hestia/plugin-api';
 import type { RenderNavMode } from '../session/types.ts';
-import { panOrbita, orbitar, zoomOrbita, enquadrarCaixa, type Caixa3 } from './orbit.ts';
-import { ajustarVelocidadeRoda, baseDaCamera, multiplicadorDeVelocidade, olhar, velocidadeSuavizada, voar, VELOCIDADE_PADRAO } from './fly.ts';
+import { panOrbita, orbitar, orbitarPorAngulo, zoomOrbita, enquadrarCaixa, comprimento, escalar, subtrair, vec3, SENSIBILIDADE_ORBITA, type Caixa3 } from './orbit.ts';
+import { ajustarVelocidadeRoda, baseDaCamera, multiplicadorDeVelocidade, olhar, velocidadeSuavizada, voarInercial, VELOCIDADE_MAX, VELOCIDADE_MIN, VELOCIDADE_PADRAO } from './fly.ts';
+import { inerciaParada, passoInercia, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
+import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
 
 /** Teclas que a view consome; as demais seguem para os atalhos globais do app. */
 export const TECLAS_NAVEGACAO: ReadonlySet<string> = new Set([
@@ -68,6 +70,13 @@ export interface JanelaCamera {
   removeEventListener?(tipo: string, ouvinte: (evento: never) => void, opcoes?: unknown): void;
 }
 
+export interface OpcoesEntrada extends OpcoesPiso {
+  /** τ da inércia ao soltar o botão/tecla (ms); `0` desliga. */
+  tauMs?: number;
+  /** Relógio monotônico (ms) para a velocidade angular do arrasto; testes injetam um falso. */
+  agora?: () => number;
+}
+
 export interface AcoesEntradaCamera {
   camera(): SceneCamera;
   modo(): RenderNavMode;
@@ -89,6 +98,12 @@ const PASSO_PAN_PX = 28;
 const PASSO_ZOOM = 140;
 const PASSO_OLHAR = 0.035;
 const SENSIBILIDADE_VOO = 0.003;
+/** Velocidade angular/linear abaixo da qual a inércia já parou (m/s ou rad/s). */
+const INERCIA_PARADA = 1e-4;
+/** Intervalo nominal entre eventos de ponteiro quando o relógio não avançou (ms). */
+const INTERVALO_NOMINAL_PONTEIRO_MS = 1000 / 60;
+
+const relogioPadrao = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 function texto(valor: unknown): string {
   return typeof valor === 'string' ? valor.toLowerCase() : '';
@@ -126,14 +141,24 @@ export class EntradaCamera {
   private alt = false;
   private velocidade = VELOCIDADE_PADRAO;
   private velocidadeAtual = 0;
+  private inerciaVoo = vec3();
+  private inerciaOrbita: EstadoInercia = inerciaParada();
+  private instantePonteiro: number | null = null;
+  private readonly tauMs: number;
+  private readonly piso: OpcoesPiso;
+  private readonly agora: () => number;
   private alvoMontado: AlvoCamera | null = null;
   private ouvintes: Array<{ alvo: AlvoCamera | JanelaCamera; tipo: string; fn: (evento: never) => void; opcoes?: unknown }> = [];
 
   constructor(
     private readonly acoes: AcoesEntradaCamera,
     modoInicial: RenderNavMode = 'orbit',
+    opcoes: OpcoesEntrada = {},
   ) {
     this.modoAtual = modoInicial;
+    this.tauMs = opcoes.tauMs ?? TAU_INERCIA_MS;
+    this.piso = { alturaMin: opcoes.alturaMin, pisoZ: opcoes.pisoZ };
+    this.agora = opcoes.agora ?? relogioPadrao;
   }
 
   modo(): RenderNavMode {
@@ -144,16 +169,26 @@ export class EntradaCamera {
     return this.velocidade;
   }
 
+  /** Ajusta a velocidade base (m/s) sem perder a pose nem o modo (F2.9). */
+  definirVelocidadeBase(velocidade: number): void {
+    if (!Number.isFinite(velocidade)) return;
+    this.velocidade = Math.max(VELOCIDADE_MIN, Math.min(VELOCIDADE_MAX, velocidade));
+  }
+
   temFoco(): boolean {
     return this.focado;
   }
 
+  /** Troca de modo preservando a velocidade base e a pose; só a inércia/fase parada é zerada. */
   definirModo(modo: RenderNavMode): void {
     if (modo === this.modoAtual) return;
     this.modoAtual = modo;
     this.teclas.clear();
     this.arrastando = null;
     this.velocidadeAtual = 0;
+    this.inerciaVoo = vec3();
+    this.inerciaOrbita = inerciaParada();
+    this.instantePonteiro = null;
     this.acoes.aoModo(modo);
   }
 
@@ -172,7 +207,10 @@ export class EntradaCamera {
     this.shift = false;
     this.alt = false;
     this.arrastando = null;
+    this.instantePonteiro = null;
     this.velocidadeAtual = 0;
+    this.inerciaVoo = vec3();
+    this.inerciaOrbita = inerciaParada();
   }
 
   aoKeyDown(evento: EventoTecla): boolean {
@@ -249,6 +287,8 @@ export class EntradaCamera {
     this.ultimoX = evento.clientX;
     this.ultimoY = evento.clientY;
     this.ponteiro = evento.pointerId ?? -1;
+    this.instantePonteiro = this.agora();
+    this.inerciaOrbita = inerciaParada();
     if (this.ponteiro >= 0) this.alvoMontado?.setPointerCapture?.(this.ponteiro);
     evento.preventDefault?.();
   }
@@ -260,9 +300,22 @@ export class EntradaCamera {
     if (dx === 0 && dy === 0) return;
     this.ultimoX = evento.clientX;
     this.ultimoY = evento.clientY;
+    const agora = this.agora();
+    const intervaloMs =
+      this.instantePonteiro === null
+        ? INTERVALO_NOMINAL_PONTEIRO_MS
+        : Math.max(agora - this.instantePonteiro, INTERVALO_NOMINAL_PONTEIRO_MS / 4);
+    this.instantePonteiro = agora;
     const camera = this.acoes.camera();
-    if (this.arrastando === 'orbita') this.acoes.aoCamera(orbitar(camera, dx, dy));
-    else if (this.arrastando === 'pan') this.acoes.aoCamera(panOrbita(camera, dx, dy, this.alturaViewport));
+    if (this.arrastando === 'orbita') {
+      const dAzimute = -dx * SENSIBILIDADE_ORBITA;
+      const dElevacao = dy * SENSIBILIDADE_ORBITA;
+      this.acoes.aoCamera(orbitar(camera, dx, dy, this.piso));
+      this.inerciaOrbita = {
+        velocidade: escalar(vec3(dAzimute, dElevacao, 0), 1000 / intervaloMs),
+        deslocamento: vec3(),
+      };
+    } else if (this.arrastando === 'pan') this.acoes.aoCamera(panOrbita(camera, dx, dy, this.alturaViewport, this.piso));
     else this.acoes.aoCamera(olhar(camera, -dx * SENSIBILIDADE_VOO, -dy * SENSIBILIDADE_VOO));
     evento.preventDefault?.();
   }
@@ -270,6 +323,7 @@ export class EntradaCamera {
   aoPonteiroUp(evento?: EventoPonteiro): void {
     this.arrastando = null;
     this.ponteiro = -1;
+    this.instantePonteiro = null;
     if (evento) evento.preventDefault?.();
   }
 
@@ -280,25 +334,67 @@ export class EntradaCamera {
       this.velocidade = ajustarVelocidadeRoda(this.velocidade, evento.deltaY);
       return;
     }
-    this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), evento.deltaY));
+    this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), evento.deltaY, this.piso));
   }
 
-  /** Um quadro do voo (a view chama no rAF). Sem tecla pressionada não há inércia. */
+  /**
+   * Um quadro da navegação (a view chama no rAF). No voo, sem tecla pressionada o estado desliza e
+   * para pela inércia; na órbita, o arrasto solto continua girando e para. `tauMs = 0` para na hora.
+   */
   aoQuadro(dtMs: number): void {
-    if (this.modoAtual !== 'fly' || !this.focado || this.arrastando) return;
+    if (!this.focado || this.arrastando || !(dtMs > 0)) return;
+    const camera = this.acoes.camera();
+    const corrigida = elevarAoPiso(camera, { ...this.piso, moverAlvo: this.modoAtual === 'fly' });
+    if (corrigida !== camera) this.acoes.aoCamera(corrigida);
+    if (this.modoAtual === 'fly') this.quadroVoo(dtMs);
+    else this.quadroOrbita(dtMs);
+  }
+
+  private quadroVoo(dtMs: number): void {
+    const camera = this.acoes.camera();
     const eixos = {
       frente: (this.teclas.has('w') ? 1 : 0) - (this.teclas.has('s') ? 1 : 0),
       direita: (this.teclas.has('d') ? 1 : 0) - (this.teclas.has('a') ? 1 : 0),
       cima: (this.teclas.has('e') ? 1 : 0) - (this.teclas.has('q') ? 1 : 0),
     };
-    if (eixos.frente === 0 && eixos.direita === 0 && eixos.cima === 0) {
+    const pressionado = eixos.frente !== 0 || eixos.direita !== 0 || eixos.cima !== 0;
+    if (!pressionado && comprimento(this.inerciaVoo) < INERCIA_PARADA) {
+      this.inerciaVoo = vec3();
       this.velocidadeAtual = 0;
       return;
     }
-    const multiplicador = multiplicadorDeVelocidade(this.shift, this.alt);
-    const alvo = this.velocidade * multiplicador;
-    this.velocidadeAtual = velocidadeSuavizada(this.velocidadeAtual || alvo, alvo, dtMs);
-    this.acoes.aoCamera(voar(this.acoes.camera(), eixos, dtMs / 1000, this.velocidadeAtual));
+    if (pressionado) {
+      const alvo = this.velocidade * multiplicadorDeVelocidade(this.shift, this.alt);
+      this.velocidadeAtual = velocidadeSuavizada(this.velocidadeAtual || alvo, alvo, dtMs);
+    }
+    const resultado = voarInercial(
+      camera,
+      { velocidade: this.inerciaVoo, deslocamento: vec3() },
+      eixos,
+      dtMs / 1000,
+      this.velocidadeAtual,
+      { ...this.piso, tauMs: this.tauMs },
+    );
+    this.inerciaVoo = resultado.estado.velocidade;
+    this.velocidadeAtual = comprimento(this.inerciaVoo);
+    if (resultado.camera !== camera) this.acoes.aoCamera(resultado.camera);
+  }
+
+  private quadroOrbita(dtMs: number): void {
+    if (comprimento(this.inerciaOrbita.velocidade) < INERCIA_PARADA) {
+      this.inerciaOrbita = inerciaParada();
+      return;
+    }
+    const camera = this.acoes.camera();
+    const passo = passoInercia(this.inerciaOrbita, vec3(), dtMs / 1000, this.tauMs);
+    this.inerciaOrbita = passo;
+    if (comprimento(passo.deslocamento) < 1e-12) return;
+    const girada = orbitarPorAngulo(camera, passo.deslocamento.x, passo.deslocamento.y);
+    const { camera: movida } = deslocarComPiso(camera, subtrair(girada.position, camera.position), {
+      ...this.piso,
+      moverAlvo: false,
+    });
+    this.acoes.aoCamera({ ...girada, position: movida.position });
   }
 
   /** Registra os eventos no canvas e na janela (captura de teclado). */
@@ -334,14 +430,14 @@ export class EntradaCamera {
 
   private enquadrar(): void {
     const caixa = this.acoes.caixa();
-    if (caixa) this.acoes.aoCamera(enquadrarCaixa(this.acoes.camera(), caixa, 16 / 9));
+    if (caixa) this.acoes.aoCamera(enquadrarCaixa(this.acoes.camera(), caixa, 16 / 9, this.piso));
   }
 
   private panPorTecla(tecla: string): void {
     const camera = this.acoes.camera();
     const dx = tecla === 'arrowleft' ? PASSO_PAN_PX : tecla === 'arrowright' ? -PASSO_PAN_PX : 0;
     const dy = tecla === 'arrowup' ? PASSO_PAN_PX : tecla === 'arrowdown' ? -PASSO_PAN_PX : 0;
-    this.acoes.aoCamera(panOrbita(camera, dx, dy, this.alturaViewport));
+    this.acoes.aoCamera(panOrbita(camera, dx, dy, this.alturaViewport, this.piso));
   }
 
   private olharPorTecla(tecla: string): void {
@@ -358,8 +454,9 @@ export function montarEntradaCamera(
   janela: JanelaCamera,
   acoes: AcoesEntradaCamera,
   modoInicial: RenderNavMode = 'orbit',
+  opcoes: OpcoesEntrada = {},
 ): EntradaCamera {
-  const entrada = new EntradaCamera(acoes, modoInicial);
+  const entrada = new EntradaCamera(acoes, modoInicial, opcoes);
   entrada.montar(alvo, janela);
   return entrada;
 }

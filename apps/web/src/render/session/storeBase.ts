@@ -140,6 +140,8 @@ export class RenderSessionBase {
         this.cameraRev += 1;
         this.transporte.enviar({ t: 'camera.update', camera: this.camera, cameraRev: this.cameraRev, origin: 'hestia' });
       },
+      undefined,
+      () => this.camera,
     );
   }
 
