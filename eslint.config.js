@@ -11,7 +11,10 @@ export default tseslint.config(
       'test-results/**',
       'tests/e2e/**',
       'tests/perf/**/*.mjs',
-      'scripts/**',
+      'scripts/**/*',
+      // A bancada de comparação (W6) é ferramental Node com testes próprios: sai do ignore amplo
+      // de scripts e recebe os globals de Node logo abaixo (o comando da ficha lint-a a pasta).
+      '!scripts/render-benchmark/**',
       'docs/revit_ui_reference/**',
       'docs/**',
       // Alvos Rust (Tauri e crates): JS gerado pelo codegen/tauri-build, nunca é fonte nossa.
@@ -37,6 +40,7 @@ export default tseslint.config(
   { files: ['**/*.test.ts'], rules: { 'max-lines': 'off' } },
   // Ferramental de benchmark do render roda em Node (Buffer/process/console).
   { files: ['tests/render/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
+  { files: ['scripts/render-benchmark/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   // Gerado a partir de crates/geom-wasm/schema/cena-v*.json (scripts/gerar-esquema-kernel.mjs): cresce com o esquema.
   { files: ['**/*.gerado.ts'], rules: { 'max-lines': 'off' } },
 );
