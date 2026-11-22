@@ -26,9 +26,13 @@ use std::time::Instant;
 use render_atmosphere::SkyParams;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
-use render_core::{Camera, Mat4, QualityPlan};
+use render_core::{Bvh, Camera, Mat4, QualityPlan};
 use render_post::{ToneParams, TonemapPass};
-use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
+use render_raster::params::{
+    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M,
+    RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
+};
+use render_raster::rt::{scene_triangles, sun_cos_max, GpuBvh, RtShadowInputs, RtShadowParams, RtShadowPass};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader,
@@ -93,6 +97,9 @@ pub struct FrameStats {
     pub draw_calls: u32,
     /// Draw calls do passe de sombra (todas as cascatas, depois do culling de luz).
     pub shadow_draw_calls: u32,
+    /// Raios de sombra RT lançados no frame (F4.3): `pixels × amostras` do preset. Só contagem: o
+    /// tempo de GPU do passe não é medido (sem timestamp queries no caminho de prévia).
+    pub shadow_rt_rays: u64,
     pub culled: usize,
     pub vertices: u64,
     pub skipped_binary: usize,
@@ -165,6 +172,19 @@ pub struct FrameGraph {
     prev_view_proj: Option<Mat4>,
     /// GTAO, filtro, upsample e SH9 do céu (F2.5).
     ao: AoPass,
+    /// Passe `shadows-rt` (F4.3): máscara de visibilidade por raio em resolução cheia.
+    rt: RtShadowPass,
+    /// BVH da cena para o `shadows-rt`; reconstruído só quando a geometria de mundo muda.
+    rt_scene: Option<RtScene>,
+    /// Quantas vezes o BVH do `shadows-rt` foi construído (depuração e teste de cache).
+    rt_builds: u32,
+}
+
+/// BVH de mundo em GPU com a chave da geometria que o gerou.
+struct RtScene {
+    key: u64,
+    bvh: GpuBvh,
+    bounds: ([f32; 3], [f32; 3]),
 }
 
 impl FrameGraph {
@@ -187,6 +207,7 @@ impl FrameGraph {
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
         let ao = AoPass::new(&mut gpu, &pipelines);
+        let rt = RtShadowPass::new(&mut gpu, width, height);
         let frame_uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.frame.uniform"),
             contents: bytemuck::bytes_of(&zero_uniforms(width, height)),
@@ -220,6 +241,9 @@ impl FrameGraph {
             height,
             prev_view_proj: None,
             ao,
+            rt,
+            rt_scene: None,
+            rt_builds: 0,
         }
     }
 
@@ -252,6 +276,7 @@ impl FrameGraph {
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.tonemap_texture_bind = self.tonemap.texture_bind_group(&self.gpu.device, &self.targets);
+        self.rt.resize(&mut self.gpu, width, height);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
         self.height = height;
@@ -300,6 +325,34 @@ impl FrameGraph {
             build_shadow_frame(camera, aspect, sky.sun_direction, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
         } else {
             None
+        };
+
+        // F4.3: BVH de mundo (cena + chão, o mesmo que a CSM vê) só se a geometria mudou.
+        let rt_samples = if shadows_enabled { plan.rt_shadow_samples } else { 0 };
+        let sun = {
+            let d = sky.sun_direction;
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
+            [d[0] / len, d[1] / len, d[2] / len]
+        };
+        let rt_skip = if rt_samples == 0 {
+            None
+        } else {
+            let world = scene_triangles(scene.entities.iter().chain(ground.entity.iter()));
+            if world.indices.is_empty() {
+                Some("cena sem triângulos para o BVH da sombra RT")
+            } else {
+                if self.rt_scene.as_ref().is_none_or(|rt_scene| rt_scene.key != world.key) {
+                    let built = Bvh::build(&world.positions, &world.indices).ok();
+                    let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &world.positions, &world.indices).ok());
+                    self.rt_builds += 1;
+                    self.rt_scene = uploaded.map(|bvh| RtScene {
+                        key: world.key,
+                        bvh,
+                        bounds: world.bounds,
+                    });
+                }
+                self.rt_scene.is_none().then_some("BVH da sombra RT não coube (pilha ou limite de compute)")
+            }
         };
 
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
@@ -375,8 +428,38 @@ impl FrameGraph {
             (false, true) => PassStatus::NoOp("câmera sem cascatas válidas"),
         };
         passes.push(PassRun::new("shadows-csm", shadow_status));
-        // 2b. shadows-rt: no-op declarado (sombra RT do sol sobre o BVH é F4/E7; F2.0 ampliou o grafo).
-        passes.push(PassRun::new("shadows-rt", PassStatus::NoOp("sombra RT sobre o BVH é a etapa E7 (F4)")));
+        // 2b. shadows-rt (F4.3): visibilidade por raio do cone solar sobre o BVH, em resolução cheia.
+        // Sem RT no preset, ou sem BVH, a máscara fica branca e o `fs_direct` usa só a CSM.
+        let mut shadow_rt_rays = 0;
+        let rt_status = match (rt_samples, rt_skip) {
+            (0, _) if !settings.shadows.enabled => PassStatus::NoOp("sombras desligadas"),
+            (0, _) => PassStatus::NoOp("RT da sombra só em high e still (preset atual sem RT)"),
+            (_, Some(reason)) => PassStatus::NoOp(reason),
+            (samples, None) => {
+                let rt_scene = self.rt_scene.as_ref().expect("BVH do RT construído antes do passe");
+                let params = RtShadowParams {
+                    scene_min: [rt_scene.bounds.0[0], rt_scene.bounds.0[1], rt_scene.bounds.0[2], 0.0],
+                    scene_max: [rt_scene.bounds.1[0], rt_scene.bounds.1[1], rt_scene.bounds.1[2], 0.0],
+                    sun_axis: [sun[0], sun[1], sun[2], sun_cos_max()],
+                    counts: [samples, self.width, self.height, 0],
+                    offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
+                    ray: [RT_T_MIN_PER_DEPTH, 0.0, 0.0, 0.0],
+                };
+                let inputs = RtShadowInputs {
+                    frame: &self.frame_uniform,
+                    bvh: &rt_scene.bvh,
+                    depth: &self.targets.gbuffer_depth_view,
+                    geom_normal: &self.targets.gbuffer_geom_normal.view,
+                    normal_rough: &self.targets.gbuffer_normal_rough.view,
+                };
+                shadow_rt_rays = self.rt.record(&self.gpu, &mut encoder, &inputs, &params);
+                PassStatus::Executed
+            }
+        };
+        passes.push(PassRun::new("shadows-rt", rt_status));
+        // A híbrida `min(CSM, RT)` lê a máscara; sem RT ela é a textura branca (multiplicação neutra).
+        let rt_view = (rt_status == PassStatus::Executed).then(|| self.rt.output_view());
+        self.shadow.set_rt_visibility(&self.gpu.device, &self.pipelines, rt_view);
 
         // 3. sky-atmosphere: gradiente analítico + disco solar; irradiância média 1×1.
         {
@@ -517,14 +600,18 @@ impl FrameGraph {
         self.gpu.queue.submit(Some(encoder.finish()));
         let pixels = self.read_ldr()?;
 
-        self.gpu.buffer_bytes =
-            self.uploader.resident_bytes() + self.readback.size() + std::mem::size_of::<FrameUniforms>() as u64 + self.shadow.buffer_bytes();
+        self.gpu.buffer_bytes = self.uploader.resident_bytes()
+            + self.readback.size()
+            + std::mem::size_of::<FrameUniforms>() as u64
+            + self.shadow.buffer_bytes()
+            + self.rt_scene.as_ref().map_or(0, |rt_scene| rt_scene.bvh.upload_bytes);
         let stats = FrameStats {
             width: self.width,
             height: self.height,
             adapter: self.gpu.info.clone(),
             draw_calls: culling.draw_calls(),
             shadow_draw_calls,
+            shadow_rt_rays,
             culled: culling.culled,
             vertices: culling.visible.iter().map(|entity| u64::from(entity.mesh.index_count)).sum(),
             skipped_binary: upload.skipped_binary,
@@ -544,6 +631,19 @@ impl FrameGraph {
             pixels,
             stats,
         })
+    }
+
+    /// Número de construções do BVH do `shadows-rt` desde a criação do grafo.
+    #[must_use]
+    pub fn debug_rt_builds(&self) -> u32 {
+        self.rt_builds
+    }
+
+    /// Máscara `shadow.rt` do último frame (visibilidade por pixel, em ordem de linha). `None` se o
+    /// leitor de GPU falhar. Para testes e depuração; fora do frame time.
+    #[must_use]
+    pub fn debug_shadow_rt(&self) -> Option<Vec<f32>> {
+        self.rt.read_visibility(&self.gpu)
     }
 
     fn read_ldr(&self) -> Result<Vec<u8>, FrameError> {

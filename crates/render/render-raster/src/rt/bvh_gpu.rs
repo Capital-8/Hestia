@@ -26,7 +26,8 @@ const MAX_GROUPS: u32 = 65_535;
 const STACK_SIZE: u32 = 64;
 const STACK_MARGIN: u32 = 3;
 
-const SHADER: &str = include_str!("rt_traverse.wgsl");
+// Núcleo compartilhado (`rt_core.wgsl`) seguido do entry point em lote (`rt_traverse.wgsl`).
+const SHADER: &str = concat!(include_str!("rt_core.wgsl"), include_str!("rt_traverse.wgsl"));
 
 /// Falhas do upload/dispatch de RT.
 #[derive(Debug, Clone, PartialEq, Eq)]

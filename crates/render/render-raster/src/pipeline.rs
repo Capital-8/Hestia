@@ -11,7 +11,8 @@
 //! - grupo 1: `0` `gbuffer.albedo`, `1` `gbuffer.normalRough`, `2` `gbuffer.depth`, `3` `sky.color`,
 //!   `4` `sky.irradiance`, `5` `gbuffer.material` (`r` metalness, `g` specular; PBR da F2.3), `6`
 //!   `gbuffer.geomNormal` (bias das sombras, F2.4);
-//! - grupo 2 (só `fs_direct`, F2.4): `0` `ShadowData` (uniform), `1` `shadow.csm` (array de profundidade).
+//! - grupo 2 (só `fs_direct`, F2.4): `0` `ShadowData` (uniform), `1` `shadow.csm` (array de profundidade),
+//!   `4` `shadow.rt` (F4.3: visibilidade por raio; branca quando o RT está desligado, o `min` não muda nada).
 //!   O passe de sombra usa o grupo 0 com a view-projection de uma cascata;
 //! - grupo 2 (só `fs_ambient`, F2.5): `2` luz hemisférica SH9 (uniform, 9 × vec4), `3` AO com bent normal
 //!   (`Rgba16Float` em resolução cheia). Os bindings 2 e 3 do grupo 2 não se misturam com os de cima: cada
@@ -161,6 +162,17 @@ impl RasterPipelines {
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Depth,
                         view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                // F4.3: `shadow.rt` (visibilidade por raio, R32Float). Binding 4: os 2 e 3 são do AO (grupo 2 do `fs_ambient`).
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
                         multisampled: false,
                     },
                     count: None,

@@ -316,6 +316,44 @@ impl<'a> PathTracer<'a> {
     }
 }
 
+/// Máscara de sombra do sol para a régua do `shadows-rt` (F4.3): por pixel, a fração dos `samples`
+/// raios do cone solar não ocluídos no primeiro hit (1 = sol, 0 = umbra). Pixel sem geometria ou
+/// sem `n·l > 0` vale 1, como o `shadows-rt`. Linhas independentes e semente fixa por pixel.
+// Usada pelo teste de IoU do `shadows-rt` (`tests/shadows_rt.rs`, que inclui este arquivo); o binário não a chama.
+#[allow(dead_code)]
+#[must_use]
+pub fn sun_visibility_map(scene: &Scene, camera: &CameraRig, sun: &Sun, width: u32, height: u32, samples: u32, seed: u64) -> Vec<f32> {
+    let mut out = vec![1.0_f32; width as usize * height as usize];
+    for y in 0..height {
+        for x in 0..width {
+            let (origin, direction) = camera.ray(x as f32 + 0.5, y as f32 + 0.5);
+            let Some(hit) = scene.intersect(origin, direction, f32::INFINITY) else {
+                continue;
+            };
+            let triangle = &scene.triangles[hit.tri as usize];
+            let point = add(origin, mul(direction, hit.t));
+            let mut normal = triangle.normal;
+            if dot(normal, direction) > 0.0 {
+                normal = mul(normal, -1.0);
+            }
+            if dot(normal, sun.direction) <= 0.0 {
+                continue;
+            }
+            let shadow_origin = add(point, mul(normal, 1e-4 + length(point) * 1e-6));
+            let mut rng = Pcg32::new(sample_seed(seed as u32, x, y, 0));
+            let mut lit = 0_u32;
+            for _ in 0..samples {
+                let sun_dir = sample_sun_direction(sun, &mut rng);
+                if !scene.occluded(shadow_origin, sun_dir) {
+                    lit += 1;
+                }
+            }
+            out[y as usize * width as usize + x as usize] = lit as f32 / samples.max(1) as f32;
+        }
+    }
+    out
+}
+
 /// Renderiza a cena em linhas independentes. `threads` só muda a divisão de trabalho:
 /// o resultado é bit a bit o mesmo para 1 ou N threads.
 pub fn render(scene: &Scene, camera: &CameraRig, sky: Sky, sun: Option<Sun>, config: &RenderConfig) -> Result<RenderResult, String> {

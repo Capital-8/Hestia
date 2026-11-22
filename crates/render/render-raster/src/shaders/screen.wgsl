@@ -64,6 +64,9 @@ struct ShadowData {
 
 @group(2) @binding(0) var<uniform> shadow: ShadowData;
 @group(2) @binding(1) var shadow_map: texture_depth_2d_array;
+// F4.3: `shadow.rt` (visibilidade por raio em R32Float; branca com o RT desligado). Binding 4: o 2 e o 3
+// são do AO no `fs_ambient`, que não usa esta textura.
+@group(2) @binding(4) var shadow_rt: texture_2d<f32>;
 // F2.5 (ambiente): luz hemisférica SH9 do céu, já multiplicada pela base de Y_k (rgb; w = 0), e o
 // AO de resolução cheia com bent normal (rgb = bent normal de mundo, a = AO). Bindings 2 e 3 do
 // grupo 2: o `fs_ambient` não usa o `shadow` (bindings 0 e 1), e o layout de cada pipeline só tem os seus.
@@ -352,6 +355,10 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         }
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
     }
+    // F4.3 (híbrida): `min(CSM, RT)`. Com o RT desligado a textura é 1, e o `min` devolve a CSM exata.
+    // (a textura branca tem 1×1: a coordenada é limitada às dimensões da máscara antes do load)
+    let rt_size = vec2<i32>(textureDimensions(shadow_rt)) - vec2<i32>(1);
+    visibility = min(visibility, textureLoad(shadow_rt, clamp(coord, vec2<i32>(0), rt_size), 0).r);
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez.
     // PBR direto: Lo = sun·π·NdotL·(difusa/π + D·V·F). O `1/π` do D já está na normalização de GGX;
     // a difusa sai igual à F1 (π/π) e só o especular ganha o π do sol.

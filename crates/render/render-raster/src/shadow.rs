@@ -306,6 +306,34 @@ pub struct ShadowUniform {
     pub cascades: [ShadowCascadeGpu; SHADOW_MAX_CASCADES],
 }
 
+/// Grupo 2 do `fs_direct`: uniform do CSM, array de profundidade e `shadow.rt`.
+fn sample_group(
+    device: &wgpu::Device,
+    pipelines: &RasterPipelines,
+    uniform: &wgpu::Buffer,
+    csm: &wgpu::TextureView,
+    rt: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("shadow.csm.sample"),
+        layout: &pipelines.shadow_sample_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(csm),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(rt),
+            },
+        ],
+    })
+}
+
 fn flatten(m: [[f32; 4]; 4]) -> [f32; 16] {
     let mut out = [0.0_f32; 16];
     for (column, values) in m.iter().enumerate() {
@@ -321,6 +349,10 @@ pub struct ShadowMap {
     texture: wgpu::Texture,
     layer_views: Vec<wgpu::TextureView>,
     uniform: wgpu::Buffer,
+    /// Array de profundidade do CSM (binding 1 do grupo 2 do `fs_direct`).
+    sample_array_view: wgpu::TextureView,
+    /// Visibilidade 1×1 branca: o `shadow.rt` quando o RT está desligado (o `min` não muda nada).
+    rt_white_view: wgpu::TextureView,
     sample_bind: wgpu::BindGroup,
     pass_uniforms: Vec<wgpu::Buffer>,
     pass_binds: Vec<wgpu::BindGroup>,
@@ -375,20 +407,41 @@ impl ShadowMap {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let sample_bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shadow.csm.sample"),
-            layout: &pipelines.shadow_sample_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&sample_view),
-                },
-            ],
+        let rt_white = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("shadow.rt.branco"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::rt::RT_SHADOW_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
         });
+        gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &rt_white,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &1.0_f32.to_le_bytes(),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: Some(1),
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
+        let rt_white_view = rt_white.create_view(&wgpu::TextureViewDescriptor::default());
+        let sample_bind = sample_group(&gpu.device, pipelines, &uniform, &sample_view, &rt_white_view);
         let pass_size = std::mem::size_of::<[[f32; 4]; 4]>() as u64;
         let mut pass_uniforms = Vec::with_capacity(cascades as usize);
         let mut pass_binds = Vec::with_capacity(cascades as usize);
@@ -417,6 +470,8 @@ impl ShadowMap {
             texture,
             layer_views,
             uniform,
+            sample_array_view: sample_view,
+            rt_white_view,
             sample_bind,
             pass_uniforms,
             pass_binds,
@@ -460,6 +515,13 @@ impl ShadowMap {
     #[must_use]
     pub fn sample_bind_group(&self) -> &wgpu::BindGroup {
         &self.sample_bind
+    }
+
+    /// Aponta o `shadow.rt` do `fs_direct` para a máscara do passe `shadows-rt` (`Some`), ou para a
+    /// visibilidade branca (`None`, RT desligado). Chamar a cada frame, depois de `ensure`.
+    pub fn set_rt_visibility(&mut self, device: &wgpu::Device, pipelines: &RasterPipelines, rt: Option<&wgpu::TextureView>) {
+        let view = rt.unwrap_or(&self.rt_white_view);
+        self.sample_bind = sample_group(device, pipelines, &self.uniform, &self.sample_array_view, view);
     }
 
     /// Textura de array (para inspeção em testes).

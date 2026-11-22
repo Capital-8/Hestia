@@ -1,0 +1,169 @@
+// F4.3: sombra do sol por raio (RT) por pixel. Entry point `shadow_main`; o núcleo da travessia
+// (`traverse`, `safe_inv`) vem de `rt_core.wgsl`, concatenado antes deste arquivo em `shadow_pass.rs`.
+// Saída: visibilidade em [0, 1] (fração de raios do cone solar não ocluídos), uma por pixel.
+// spec: SPEC-GI-RT-SOMBRAS §1.5 e §7.4 — cone uniforme em ângulo sólido, any-hit, origem deslocada pela
+// normal geométrica; a sombra híbrida (`min(RT, CSM)`) é aplicada no `fs_direct` (`screen.wgsl`).
+
+const TAU: f32 = 6.283185307179586;
+const SHADOW_MISS: u32 = 0xffffffffu;
+
+struct Frame {
+    view_proj: mat4x4<f32>,
+    inv_view_proj: mat4x4<f32>,
+    camera_pos: vec4<f32>,
+    sun_dir: vec4<f32>,
+    sun_color: vec4<f32>,
+    sky_zenith: vec4<f32>,
+    sky_horizon: vec4<f32>,
+    depth_ab: vec4<f32>,
+    lighting: vec4<f32>,
+    screen: vec4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    jitter: vec4<f32>,
+};
+
+struct RtParams {
+    // AABB da cena inteira (casters e receptores), em mundo.
+    scene_min: vec4<f32>,
+    scene_max: vec4<f32>,
+    // xyz: eixo do sol (unitário, aponta para o sol); w: cos do meio-ângulo do cone.
+    sun_axis: vec4<f32>,
+    // x: raios por pixel (1 ou par); y: largura; z: altura; w: 0.
+    counts: vec4<u32>,
+    // x: deslocamento base da normal (m); y: por |p| (m/m); z: por |z_view|; w: t_min base (m).
+    offsets: vec4<f32>,
+    // x: t_min por |z_view|; yzw: 0.
+    ray: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> frame: Frame;
+
+@group(1) @binding(0) var<uniform> rt: RtParams;
+@group(1) @binding(1) var gbuffer_depth: texture_depth_2d;
+// Normal geométrica octaédrica (mesma codificação do GBuffer v2).
+@group(1) @binding(2) var gbuffer_geom_normal: texture_2d<f32>;
+@group(1) @binding(3) var<storage, read> nodes: array<Node>;
+@group(1) @binding(4) var<storage, read> tris: array<Tri>;
+@group(1) @binding(5) var visibility: texture_storage_2d<r32float, write>;
+// Normal de sombreamento (a mesma do `fs_direct`): só ela decide se o pixel recebe sol.
+@group(1) @binding(6) var gbuffer_normal_rough: texture_2d<f32>;
+
+fn sign_not_zero(v: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
+}
+
+// Espelho de `oct_decode` em `screen.wgsl`.
+fn oct_decode(e: vec2<f32>) -> vec3<f32> {
+    var n = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) {
+        let folded = (vec2<f32>(1.0) - abs(n.yx)) * sign_not_zero(n.xy);
+        n = vec3<f32>(folded, n.z);
+    }
+    return normalize(n);
+}
+
+// Espelho de `linear_depth` em `screen.wgsl`: z_view = a / (d − b), positivo à frente.
+fn linear_depth(depth: f32) -> f32 {
+    let denominator = depth - frame.depth_ab.y;
+    if (abs(denominator) < 1e-8) {
+        return 1e30;
+    }
+    return -frame.depth_ab.x / denominator;
+}
+
+// Espelho de `world_from_depth` em `screen.wgsl` (pixel em coordenadas de tela, centro do pixel).
+fn world_from_depth(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
+    let uv = pixel * frame.screen.zw;
+    let clip = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    let world = frame.inv_view_proj * clip;
+    return world.xyz / world.w;
+}
+
+// Mesmo hash de `pixel_hash` em `screen.wgsl`: semente fixa por pixel (sem tempo nem frame).
+fn pixel_hash(p: vec2<u32>) -> f32 {
+    var h = p.x * 374761393u + p.y * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    h = h ^ (h >> 16u);
+    return f32(h) * (1.0 / 4294967296.0);
+}
+
+// Direção `i` do cone. N = 1: o eixo do sol. N par: as amostras vêm em pares de φ opostos (φ e φ+π)
+// com o mesmo z; z é estratificado uniforme em cos θ (= uniforme em ângulo sólido). Com pares
+// simétricos a soma das componentes transversais é exatamente zero: a média das direções é o eixo.
+fn cone_direction(i: u32, n: u32, rot: f32, axis: vec3<f32>, t: vec3<f32>, b: vec3<f32>, cos_max: f32) -> vec3<f32> {
+    if (n <= 1u) {
+        return axis;
+    }
+    let pairs = n / 2u;
+    let m = i / 2u;
+    let side = f32(i & 1u);
+    let xi = (f32(m) + 0.5) / f32(pairs);
+    let z = cos_max + xi * (1.0 - cos_max);
+    let r = sqrt(max(1.0 - z * z, 0.0));
+    let phi = rot + TAU * f32(m) / f32(pairs) + 3.141592653589793 * side;
+    return axis * z + (t * cos(phi) + b * sin(phi)) * r;
+}
+
+// Saída da caixa da cena ao longo do raio: `t_max` de cada raio de sombra.
+fn scene_exit(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
+    let inv = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    let t1 = (rt.scene_min.xyz - origin) * inv;
+    let t2 = (rt.scene_max.xyz - origin) * inv;
+    let far = max(t1, t2);
+    return min(min(far.x, far.y), far.z);
+}
+
+// Fração de raios do cone não ocluídos (any-hit até a saída da cena).
+fn cone_visibility(origin: vec3<f32>, axis: vec3<f32>, t_min: f32, pixel: vec2<u32>) -> f32 {
+    let samples = rt.counts.x;
+    let cos_max = rt.sun_axis.w;
+    var up = vec3<f32>(0.0, 0.0, 1.0);
+    if (abs(axis.z) >= 0.999) {
+        up = vec3<f32>(1.0, 0.0, 0.0);
+    }
+    let t = normalize(cross(up, axis));
+    let b = cross(axis, t);
+    let rot = pixel_hash(pixel) * TAU;
+    var blocked = 0u;
+    for (var i = 0u; i < samples; i = i + 1u) {
+        let dir = cone_direction(i, samples, rot, axis, t, b, cos_max);
+        let exit = scene_exit(origin, dir);
+        if (exit > t_min) {
+            let res = traverse(origin, dir, t_min, exit, true);
+            if (res.hit.prim != SHADOW_MISS) {
+                blocked = blocked + 1u;
+            }
+        }
+    }
+    return 1.0 - f32(blocked) / f32(max(samples, 1u));
+}
+
+@compute @workgroup_size(8, 8)
+fn shadow_main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= rt.counts.y || gid.y >= rt.counts.z) {
+        return;
+    }
+    let coord = vec2<i32>(gid.xy);
+    let pixel = vec2<f32>(gid.xy) + vec2<f32>(0.5, 0.5);
+    let depth = textureLoad(gbuffer_depth, coord, 0);
+    var visible = 1.0;
+    let sun = normalize(rt.sun_axis.xyz);
+    if (depth > 0.0) {
+        let shade_n = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+        // Sem luz direta pela normal de sombreamento o `fs_direct` zera o termo do sol: não há raio.
+        if (dot(shade_n, sun) > 0.0) {
+            // Origem deslocada pela normal facetada, virada para o sol (bias por normal, como na CSM).
+            var n = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+            if (dot(n, sun) < 0.0) {
+                n = -n;
+            }
+            let p = world_from_depth(pixel, depth);
+            let z_view = abs(linear_depth(depth));
+            let offset = rt.offsets.x + length(p) * rt.offsets.y + z_view * rt.offsets.z;
+            let origin = p + n * offset;
+            let t_min = rt.offsets.w + z_view * rt.ray.x;
+            visible = cone_visibility(origin, sun, t_min, gid.xy);
+        }
+    }
+    textureStore(visibility, coord, vec4<f32>(visible, 0.0, 0.0, 0.0));
+}
