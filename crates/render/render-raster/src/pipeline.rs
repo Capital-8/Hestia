@@ -12,7 +12,10 @@
 //!   `4` `sky.irradiance`, `5` `gbuffer.material` (`r` metalness, `g` specular; PBR da F2.3), `6`
 //!   `gbuffer.geomNormal` (bias das sombras, F2.4);
 //! - grupo 2 (só `fs_direct`, F2.4): `0` `ShadowData` (uniform), `1` `shadow.csm` (array de profundidade).
-//!   O passe de sombra usa o grupo 0 com a view-projection de uma cascata.
+//!   O passe de sombra usa o grupo 0 com a view-projection de uma cascata;
+//! - grupo 2 (só `fs_ambient`, F2.5): `2` luz hemisférica SH9 (uniform, 9 × vec4), `3` AO com bent normal
+//!   (`Rgba16Float` em resolução cheia). Os bindings 2 e 3 do grupo 2 não se misturam com os de cima: cada
+//!   pipeline tem o seu layout do grupo 2, e o WGSL só declara o que o entry point usa;
 //!
 //! `FrameUniforms` (336 B = 21 × 16): duas mat4 (`view_proj`, `inv_view_proj`), oito vec4, a mat4
 //! `prev_view_proj` (frame anterior; igual à atual no primeiro frame ⇒ velocidade zero) e o vec4
@@ -66,6 +69,8 @@ pub struct RasterPipelines {
     pub shadow_pass_layout: wgpu::BindGroupLayout,
     /// Grupo 2 do `fs_direct`: `ShadowData` e o array de profundidade `shadow.csm`.
     pub shadow_sample_layout: wgpu::BindGroupLayout,
+    /// Grupo 2 do `fs_ambient` (F2.5): SH9 do céu (binding 2) e o AO com bent normal (binding 3).
+    pub ambient_sample_layout: wgpu::BindGroupLayout,
 }
 
 impl RasterPipelines {
@@ -163,20 +168,47 @@ impl RasterPipelines {
             ],
         });
 
+        let ambient_sample_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ambient.sample"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<SkyShUniform>() as u64),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+            ],
+        });
+
         let gbuffer_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.gbuffer.layout"),
             bind_group_layouts: &[Some(&frame_layout)],
-            immediate_size: 0,
-        });
-        let screen_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("hestia.screen.layout"),
-            bind_group_layouts: &[Some(&frame_layout), Some(&textures_layout)],
             immediate_size: 0,
         });
         // O `fs_direct` também lê o `shadow.csm` (grupo 2); o ambiente não.
         let direct_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.direct.layout"),
             bind_group_layouts: &[Some(&frame_layout), Some(&textures_layout), Some(&shadow_sample_layout)],
+            immediate_size: 0,
+        });
+        // O `fs_ambient` lê o SH9 e o AO (grupo 2 próprio, F2.5); não usa a sombra.
+        let ambient_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.ambient.layout"),
+            bind_group_layouts: &[Some(&frame_layout), Some(&textures_layout), Some(&ambient_sample_layout)],
             immediate_size: 0,
         });
         let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -309,11 +341,12 @@ impl RasterPipelines {
             shadow,
             sky: screen_pipeline("hestia.sky.pipeline", "fs_sky", None, &sky_layout),
             direct: screen_pipeline("hestia.direct.pipeline", "fs_direct", Some(additive), &direct_layout),
-            ambient: screen_pipeline("hestia.ambient.pipeline", "fs_ambient", Some(additive), &screen_layout),
+            ambient: screen_pipeline("hestia.ambient.pipeline", "fs_ambient", Some(additive), &ambient_layout),
             frame_layout,
             textures_layout,
             shadow_pass_layout,
             shadow_sample_layout,
+            ambient_sample_layout,
         }
     }
 
@@ -369,6 +402,9 @@ impl RasterPipelines {
         })
     }
 }
+
+/// Uniform da luz hemisférica SH9 (F2.5): 9 vetores de cor, `rgb` = `A_l · c_k`, `w` = 0.
+pub type SkyShUniform = [[f32; 4]; 9];
 
 /// Vértices do triângulo de tela cheia (nenhum buffer é criado; o shader usa `vertex_index`).
 pub const FULLSCREEN_VERTICES: u32 = FULLSCREEN_TRIANGLE_VERTICES;

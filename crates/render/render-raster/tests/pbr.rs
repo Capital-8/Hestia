@@ -10,10 +10,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use render_core::{Camera, Mat4, ShadowPlan, Vec3};
+use render_core::{Camera, Mat4, QualityPlan, ShadowPlan, Tier, Vec3};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
-use render_raster::{FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, RasterPipelines, ShadowMap, UploadedEntity, Vertex};
+use render_raster::{AoPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, RasterPipelines, ShadowMap, UploadedEntity, Vertex};
 use wgpu::util::DeviceExt;
 
 /// Lado do alvo das cenas de medição (pixels).
@@ -170,6 +170,8 @@ struct Rig {
     targets: FrameTargets,
     pipelines: RasterPipelines,
     shadow: ShadowMap,
+    /// AO da F2.5: o `fs_ambient` agora lê o grupo 2 (SH9 + AO); aqui com o plano médio.
+    ao: AoPass,
     uniform: wgpu::Buffer,
     frame_bind: wgpu::BindGroup,
     texture_bind: wgpu::BindGroup,
@@ -204,11 +206,13 @@ impl Rig {
         });
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
         let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        let ao = AoPass::new(&mut gpu, &pipelines);
         Some(Self {
             gpu,
             targets,
             pipelines,
             shadow,
+            ao,
             uniform,
             frame_bind,
             texture_bind,
@@ -345,6 +349,22 @@ impl Rig {
             pass.draw(0..3, 0..1);
         }
         if scene.sky.is_some() {
+            // F2.5: GTAO antes do ambiente (mesmo nó do frame graph), com o plano de prévia médio.
+            let (zenith, horizon) = (sky_zenith, sky_horizon);
+            self.ao
+                .update_sky(&self.gpu.queue, [zenith[0], zenith[1], zenith[2]], [horizon[0], horizon[1], horizon[2]]);
+            let focal_px = 0.5 * self.height as f32 / (0.5 * scene.camera.fov_y).tan();
+            self.ao.prepare(
+                &mut self.gpu,
+                &self.pipelines,
+                QualityPlan::for_tier(Tier::Medium).ao,
+                self.width,
+                self.height,
+                focal_px,
+            );
+            self.ao.record(&mut encoder, &self.frame_bind, &self.texture_bind);
+        }
+        if scene.sky.is_some() {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ambient-f23"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -364,6 +384,7 @@ impl Rig {
             pass.set_pipeline(&self.pipelines.ambient);
             pass.set_bind_group(0, &self.frame_bind, &[]);
             pass.set_bind_group(1, &self.texture_bind, &[]);
+            pass.set_bind_group(2, self.ao.ambient_bind_group().expect("AO preparado"), &[]);
             pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit(Some(encoder.finish()));

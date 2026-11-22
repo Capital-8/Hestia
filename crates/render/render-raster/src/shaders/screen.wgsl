@@ -2,8 +2,11 @@
 // ambient-ibl-ssao. O `ambient` também compõe o fundo do céu onde a profundidade é far (0,0 no
 // reverse-Z), e a soma direta+ambiente é aditiva na mesma alocação HDR (aliasing declarado).
 //
-// Reduções da F1 (ver DESVIOS.md): céu é gradiente analítico + disco solar, sem LUT; o ambiente é
-// uma constante hemisférica (sem IBL/SSAO).
+// Reduções da F1 (ver DESVIOS.md): céu é gradiente analítico + disco solar, sem LUT.
+//
+// F2.5 (ambiente): `fs_ambient` usa a irradiância SH9 do céu lida no bent normal do GTAO (`ao.wgsl`,
+// grupo 2 bindings 2-3), multiplicada pelo AO; o reflexo do céu leva oclusão especular de Lagarde.
+// A luz direta do sol não passa pelo AO.
 //
 // F2.3 (PBR direto): `fs_direct` usa GGX + Smith + Schlick com a difusa `albedo·(1−metal)`; metal
 // não tem difusa e reflete a própria cor. `fs_ambient` soma o reflexo do céu analítico (sem o disco
@@ -61,6 +64,11 @@ struct ShadowData {
 
 @group(2) @binding(0) var<uniform> shadow: ShadowData;
 @group(2) @binding(1) var shadow_map: texture_depth_2d_array;
+// F2.5 (ambiente): luz hemisférica SH9 do céu, já multiplicada pela base de Y_k (rgb; w = 0), e o
+// AO de resolução cheia com bent normal (rgb = bent normal de mundo, a = AO). Bindings 2 e 3 do
+// grupo 2: o `fs_ambient` não usa o `shadow` (bindings 0 e 1), e o layout de cada pipeline só tem os seus.
+@group(2) @binding(2) var<uniform> ambient_sh: array<vec4<f32>, 9>;
+@group(2) @binding(3) var ao_texture: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -365,6 +373,41 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(color, 1.0);
 }
 
+// F2.5: base real SH até banda 2 (espelho de `ao_cpu::sh9_basis`), na ordem dos coeficientes.
+fn sh9_basis(n: vec3<f32>) -> array<f32, 9> {
+    return array<f32, 9>(
+        // spec: PLANO-F2 §2.5 — Y00 = 1/(2√π).
+        0.2820948,
+        // spec: PLANO-F2 §2.5 — banda 1 (√(3/4π) · {y, z, x}).
+        0.4886025 * n.y,
+        0.4886025 * n.z,
+        0.4886025 * n.x,
+        // spec: PLANO-F2 §2.5 — banda 2 (√(15/4π), √(5/16π), √(15/16π)).
+        1.0925484 * n.x * n.y,
+        1.0925484 * n.y * n.z,
+        0.3153916 * (3.0 * n.z * n.z - 1.0),
+        1.0925484 * n.x * n.z,
+        0.5462742 * (n.x * n.x - n.y * n.y),
+    );
+}
+
+// Irradiância hemisférica E(n) = Σ E_k · Y_k(n) (SH9 do gradiente do céu, sem o sol).
+fn sh9_irradiance(n: vec3<f32>) -> vec3<f32> {
+    let basis = sh9_basis(n);
+    var out = vec3<f32>(0.0);
+    for (var k = 0u; k < 9u; k = k + 1u) {
+        out = out + ambient_sh[k].xyz * basis[k];
+    }
+    return out;
+}
+
+// Oclusão especular de Lagarde: saturate(pow(NdotV + ao, exp2(-16·r − 1)) − 1 + ao).
+// spec: PLANO-F2 §2.5 — inclinação 16 do expoente de Lagarde.
+fn specular_occlusion(n_dot_v: f32, ao: f32, roughness: f32) -> f32 {
+    let exponent = exp2(-16.0 * roughness - 1.0);
+    return clamp(pow(n_dot_v + ao, exponent) - 1.0 + ao, 0.0, 1.0);
+}
+
 @fragment
 fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let coord = screen_coord(in.position.xy);
@@ -378,17 +421,22 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
     let material = textureLoad(gbuffer_material, coord, 0);
     let metalness = material.r;
-    let irradiance = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb;
-    let hemi = 0.5 + 0.5 * clamp(normal.z, -1.0, 1.0);
-    let ambient = irradiance * (frame.lighting.x * (0.5 + 0.5 * hemi));
-    // Metal não tem difusa: a parte difusa ambiente sai só do dielétrico (metal = 0 ⇒ inalterado).
-    let diffuse = albedo * (1.0 - metalness) * ambient;
-    // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis; oclusão = 1 por ora.
+    // F2.5: o AO e a bent normal vêm do GTAO (`ao.wgsl`); a irradiância SH9 é lida no bent normal.
+    let occlusion = textureLoad(ao_texture, coord, 0);
+    let ao = clamp(occlusion.a, 0.0, 1.0);
+    let bent_length = length(occlusion.xyz);
+    let bent = select(normal, occlusion.xyz / bent_length, bent_length > 1e-6);
+    // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez (Lambert: albedo/π · E).
+    let irradiance = sh9_irradiance(bent) / PI;
+    // Intensidade do ambiente da F1 (`lighting.x`), agora multiplicada pela oclusão do GTAO.
+    let diffuse = albedo * (1.0 - metalness) * irradiance * frame.lighting.x * ao;
+    // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis, com oclusão especular.
     let world = world_from_depth(in.position.xy, depth);
     let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_v = max(dot(normal, view), 1e-4);
     let sky_reflection = sky_radiance_sem_sol(reflect(-view, normal));
     let f0 = f0_de(albedo, metalness, material.g);
-    let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v);
+    let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness);
+    let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion;
     return vec4<f32>(diffuse + specular, 1.0);
 }

@@ -16,12 +16,14 @@
 //! | 2 | `shadows-csm` | CSM de 4 cascatas + PCSS (F2.4, `shadow.rs`); no-op só com `shadows.enabled = false` |
 //! | 3 | `sky-atmosphere` | gradiente analítico + disco solar, sem LUT |
 //! | 4 | `direct-lighting-materials` | PBR direto (GGX + Smith + Schlick, F2.3) com a sombra do sol (F2.4) |
-//! | 5 | `ambient-ibl-ssao` | ambiente hemisférico + reflexo do céu analítico (Karis, F2.3), sem IBL/SSAO |
+//! | 5 | `ambient-ibl-ssao` | GTAO + bilateral 4×4 + upsample (F2.5, `ao.rs`), luz hemisférica SH9 do céu × AO com bent normal, reflexo do céu (Karis, F2.3) com oclusão especular; sem IBL/GI |
 //!
 //! Os nós de pós (`dof`, `bloom-*`, `sharpen`) são no-op por alias de alvo; `tonemap` e `encode`
 //! moram em `render-post`. Nenhum passe fora do grafo é criado: a irradiância 1×1 do céu vai por
 //! transferência de fila dentro do próprio nó `sky-atmosphere` (M3).
 
+pub mod ao;
+pub mod ao_cpu;
 pub mod brdf;
 pub mod culling;
 pub mod gbuffer;
@@ -34,6 +36,7 @@ pub mod shadow;
 pub mod texture_cpu;
 pub mod upload;
 
+pub use ao::{AoPass, AoRun, AoUniform, AO_FORMAT};
 pub use brdf::{alpha_from_roughness, d_ggx, env_brdf_karis, f0_de, f_schlick, v_smith_ggx_correlated};
 pub use culling::{cull, CullResult, Frustum, Plane};
 pub use gbuffer::{

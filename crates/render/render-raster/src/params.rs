@@ -85,6 +85,37 @@ pub const AABB_CORNER_COUNT: usize = 8;
 // spec: SPEC-ATMOSFERA §3 — a irradiância da F1 é um valor médio (1×1), não uma LUT (F3).
 pub const SKY_IRRADIANCE_SIDE: u32 = 1;
 
+// --- Oclusão de ambiente e luz hemisférica (F2.5: GTAO + SH9 do céu) --------------------------
+
+// spec: SPEC-GI-RT-SOMBRAS §6.1 — raio de alcance do GTAO em metros (calibrado por imagem no F2.5).
+pub const AO_RADIUS_M: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §6.1 — faixa de falloff do alcance, como fração do raio (oclusor além disso não conta).
+pub const AO_FALLOFF_FRACTION: f32 = 0.2;
+// spec: SPEC-GI-RT-SOMBRAS §6.1 — teto do raio de busca em pixels de resolução cheia (evita custo perto da câmera).
+pub const AO_RADIUS_MAX_PX: f32 = 128.0;
+// spec: SPEC-GI-RT-SOMBRAS §6.1 — bilateral 4×4: peso de profundidade relativo à distância (5 % da profundidade).
+pub const AO_BLUR_DEPTH_FRACTION: f32 = 0.05;
+// spec: SPEC-GI-RT-SOMBRAS §6.1 — bilateral 4×4: expoente do peso de normal (cos^8).
+pub const AO_BLUR_NORMAL_POWER: f32 = 8.0;
+// spec: SPEC-GI-RT-SOMBRAS §6.1 — upsample 2×2: peso de profundidade relativo à distância (5 %).
+pub const AO_UPSAMPLE_DEPTH_FRACTION: f32 = 0.05;
+// spec: PLANO-F2 §2.5 — projeção SH9 do céu: bandas da quadratura em cos θ (ponto médio).
+pub const SH_QUAD_BANDS: u32 = 64;
+// spec: PLANO-F2 §2.5 — projeção SH9 do céu: segmentos da quadratura em φ (ponto médio).
+pub const SH_QUAD_SEGMENTS: u32 = 128;
+// spec: PLANO-F2 §2.5 — número de coeficientes SH de banda ≤ 2 (9 termos).
+pub const SKY_SH_COUNT: usize = 9;
+// spec: PLANO-F2 §2.5 — convolução cosseno de banda 0: A_0 = π (Ramamoorthi & Hanrahan).
+pub const SH_BAND_A0: f32 = std::f32::consts::PI;
+// spec: PLANO-F2 §2.5 — convolução cosseno de banda 1: A_1 = 2π/3.
+pub const SH_BAND_A1: f32 = 2.0 * std::f32::consts::PI / 3.0;
+// spec: PLANO-F2 §2.5 — convolução cosseno de banda 2: A_2 = π/4.
+pub const SH_BAND_A2: f32 = std::f32::consts::PI / 4.0;
+// spec: SPEC-ATMOSFERA §3 — expoente do gradiente analítico do céu (`pow(t, 0.65)`), herdado da F1.
+pub const SKY_GRADIENT_EXPONENT: f32 = 0.65;
+// spec: PLANO-F2 §2.5 — oclusão especular de Lagarde: inclinação de `exp2(−16·r − 1)`.
+pub const LAGARDE_SPEC_OCCLUSION_SLOPE: f32 = 16.0;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.
