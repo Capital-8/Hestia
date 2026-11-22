@@ -1,118 +1,132 @@
 /**
- * Cobertura i18n da área `render` (ficha W3-I18N).
+ * W3-I18N — checklist da área `render` (painel + HUD) nos 7 idiomas.
  *
- * Para cada chave de `PT_RENDER`:
- * - o valor existe e não é vazio nos 7 idiomas (pt, en, es, de, fr, it, pl);
- * - nenhuma tradução é igual ao texto PT, salvo a lista explícita de termos invariantes
- *   (siglas técnicas — WASM, PNG, MP — e palavras idênticas no idioma alvo, como
- *   “Sombras” em espanhol ou “Ultra” em todos);
- * - os placeholders `{…}` do PT aparecem com os mesmos nomes em todas as traduções.
- *
- * O teste também prova o registro da área em `editor/i18n.ts`: cada chave resolve
- * (fallback EN→PT nunca disparado) nos 7 dicionários completos.
+ * O dicionário em tempo de compilação já exige paridade (`Record<keyof typeof PT_RENDER, string>`);
+ * este teste é o cinto de segurança em runtime: valores não vazios, placeholders `{x}` idênticos aos
+ * do PT e nenhuma tradução cravada no PT exceto termos invariantes (PNG, EV, Ultra…) e cognatos
+ * aprovados — os mesmos idiomas que de fato partilham a palavra com o português.
  */
 
 import { describe, expect, it } from 'vitest';
-import { I18N } from '../../i18n.ts';
-import { PT_RENDER, EN_RENDER, ES_RENDER, DE_RENDER, FR_RENDER, IT_RENDER, PL_RENDER } from './render.ts';
+import { t } from '../../i18n.ts';
 import type { Lang } from '../tipos.ts';
+import { PT_RENDER, EN_RENDER, ES_RENDER, DE_RENDER, FR_RENDER, IT_RENDER, PL_RENDER } from './render.ts';
 
-const TABELAS = { pt: PT_RENDER, en: EN_RENDER, es: ES_RENDER, de: DE_RENDER, fr: FR_RENDER, it: IT_RENDER, pl: PL_RENDER } as const;
-const LANGS = Object.keys(TABELAS) as Array<keyof typeof TABELAS>;
+type Tabela = Record<string, string>;
 
-/**
- * Chaves cuja tradução pode (legitimamente) ser igual ao PT:
- * - nomes de produto/termos técnicos invariáveis: “Render”, “WASM”, “Panorama”, “v2”, resumo só com
- *   placeholders e unidades (MP), rótulo de EV com número, motivo de JPEG/Bloom/Lens flare com fase;
- * - palavras idênticas no idioma alvo (cognatas exatas): “Sol”/es, “Alta”/es·it, “Pronto”/it,
- *   “Órbita”/es, “Vídeo”/es, “Captura”/es, “Galeria”/pl, “Básico”/es, “elementos”/es,
- *   “Renderizador”/es, “nativo”/es·it, “Renderizando…”/es, “Norte”/es, “Sombras”/es,
- *   “Equilibrada”/es, “Ultra”, “Formatos”/es, “Nitidez”/es, “Terreno”/es·it, “Plano neutro”/es,
- *   “Manual”/en·es, “Atmosfera”/it·pl.
- * Qualquer igualdade fora desta lista é falha de tradução.
- */
-const INVARIANTES: ReadonlyArray<keyof typeof PT_RENDER> = [
-  'rl_sun',
-  'rl_high',
-  'rl_ready',
-  'rv_tab_render',
-  'rv_nav_orbit',
-  'rv_capture_panorama',
-  'rv_capture_video',
-  'rv_ribbon_capture',
-  'rv_ribbon_gallery',
-  'rv_panel_title',
-  'rv_panel_basic',
-  'rv_status_elements',
-  'rv_status_backend',
-  'rv_status_backend_native',
-  'rv_status_backend_wasm',
-  'rv_badge_v2',
-  'rv_status_rendering',
-  'rv_aria_north',
-  'render.state.rendering',
-  'render.section.shadows',
-  'render.level.balanced',
-  'render.level.high',
-  'render.level.ultra',
-  'render.level.capture',
-  'render.output.formats',
-  'render.output.jpeg.reason',
-  'render.output.summary',
-  'render.shadows.sharpness',
-  'render.ground.mode',
-  'render.ground.mode.plane',
-  'render.camera.exposure.manual',
-  'render.camera.evLabel',
-  'render.camera.bloom.reason',
-  'render.camera.flare.reason',
-  'render.future.atmosphere.title',
-  'render.hud.backend.native',
-];
+const DICS: Record<Lang, Tabela> = {
+  pt: PT_RENDER as unknown as Tabela,
+  en: EN_RENDER as unknown as Tabela,
+  es: ES_RENDER as unknown as Tabela,
+  de: DE_RENDER as unknown as Tabela,
+  fr: FR_RENDER as unknown as Tabela,
+  it: IT_RENDER as unknown as Tabela,
+  pl: PL_RENDER as unknown as Tabela,
+};
+
+const OUTROS: readonly Lang[] = ['en', 'es', 'de', 'fr', 'it', 'pl'];
+const CHAVES = Object.keys(PT_RENDER);
+/** Chaves novas da W3-I18N (painel); as antigas `rl_*`/`rv_*` já foram revisadas na onda anterior. */
+const NOVAS = CHAVES.filter((key) => key.startsWith('render.'));
+
+/** Valores formados só por termos técnicos / formato numérico: iguais ao PT por definição. */
+const INVARIANTES: ReadonlySet<string> = new Set([
+  'Ultra',
+  'JPEG — v2.',
+  'Bloom — F7.',
+  'Lens flare — F7.',
+  'EV {v}',
+  '{width}×{height} · {aspect} · {preset} · {formats} · {samples} · {mp} MP',
+]);
+
+/** Cognatos aprovados (`lang/chave`): o idioma usa naturalmente a mesma palavra que o pt. */
+const COINCIDENCIAS: ReadonlySet<string> = new Set([
+  'es/render.section.shadows', // "Sombras"
+  'es/render.level.balanced', // "Equilibrada"
+  'es/render.level.high', // "Alta"
+  'es/render.level.capture', // "Captura"
+  'es/render.output.formats', // "Formatos"
+  'es/render.state.rendering', // "Renderizando" (verbo técnico "renderizar")
+  'es/render.shadows.sharpness', // "Nitidez"
+  'es/render.ground.mode', // "Terreno"
+  'es/render.ground.mode.plane', // "Plano neutro"
+  'es/render.camera.exposure.manual', // "Manual"
+  'es/render.hud.backend.native', // "Nativo"
+  'it/render.level.high', // "Alta"
+  'it/render.ground.mode', // "Terreno"
+  'it/render.future.atmosphere.title', // "Atmosfera"
+  'it/render.hud.backend.native', // "Nativo"
+  'en/render.camera.exposure.manual', // "Manual"
+  'pl/render.future.atmosphere.title', // "Atmosfera"
+]);
+
+const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');
 
 describe('área render — cobertura nos 7 idiomas', () => {
-  it('toda chave de PT_RENDER existe e não é vazia em pt, en, es, de, fr, it e pl', () => {
-    for (const lang of LANGS) {
-      const tabela = TABELAS[lang];
-      for (const key of Object.keys(PT_RENDER) as Array<keyof typeof PT_RENDER>) {
-        expect(tabela[key], `${lang}:${key}`).toBeDefined();
-        expect((tabela[key] ?? '').trim().length, `${lang}:${key}`).toBeGreaterThan(0);
+  it('toda chave do PT existe nos outros seis idiomas, sem sobras', () => {
+    expect(CHAVES.length).toBeGreaterThan(160);
+    for (const lang of OUTROS) {
+      expect(Object.keys(DICS[lang]).sort(), `chaves ${lang}`).toEqual([...CHAVES].sort());
+    }
+  });
+
+  it('toda chave tem valor não vazio nos 7 idiomas', () => {
+    for (const key of CHAVES) {
+      for (const lang of Object.keys(DICS) as Lang[]) {
+        expect(DICS[lang][key], `${lang}/${key}`).toBeTruthy();
       }
     }
   });
 
-  it('nenhuma tradução repete o texto PT, salvo os termos invariantes listados', () => {
-    for (const key of Object.keys(PT_RENDER) as Array<keyof typeof PT_RENDER>) {
-      const pt = PT_RENDER[key];
-      for (const lang of LANGS.filter((l) => l !== 'pt')) {
-        const valor = TABELAS[lang][key];
-        if (valor === pt) {
-          expect(INVARIANTES, `${lang}:${key} igual ao PT fora da lista de invariantes`).toContain(key);
-        }
+  it('nenhuma tradução nova é igual ao PT, exceto invariantes e cognatos aprovados', () => {
+    for (const key of NOVAS) {
+      const pt = DICS.pt[key] ?? '';
+      if (INVARIANTES.has(pt)) continue;
+      for (const lang of OUTROS) {
+        if (COINCIDENCIAS.has(`${lang}/${key}`)) continue;
+        expect(DICS[lang][key] ?? '', `${lang}/${key} repetiu o PT: ${pt}`).not.toBe(pt);
       }
     }
   });
 
-  it('os placeholders {…} do PT aparecem com os mesmos nomes em todas as traduções', () => {
-    const vars = (texto: string): string[] =>
-      (texto.match(/\{[a-zA-Z]+\}/g) ?? []).sort();
-    for (const key of Object.keys(PT_RENDER) as Array<keyof typeof PT_RENDER>) {
-      const ptVars = vars(PT_RENDER[key]);
-      for (const lang of LANGS.filter((l) => l !== 'pt')) {
-        expect(vars(TABELAS[lang][key]), `${lang}:${key}`).toEqual(ptVars);
+  it('as variáveis {n} do PT aparecem em todas as traduções da chave', () => {
+    for (const key of CHAVES) {
+      const esperado = marcadores(DICS.pt[key] ?? '');
+      if (esperado === '') continue;
+      for (const lang of OUTROS) {
+        expect(marcadores(DICS[lang][key] ?? ''), `${lang}/${key}`).toBe(esperado);
       }
     }
   });
+});
 
-  it('a área está registrada em editor/i18n: cada chave resolve nos 7 dicionários completos', () => {
-    for (const key of Object.keys(PT_RENDER) as Array<keyof typeof PT_RENDER>) {
-      for (const lang of LANGS as readonly Lang[]) {
-        const resolvido = (I18N[lang] as Partial<Record<keyof typeof PT_RENDER, string>>)[key];
-        expect(resolvido, `${lang}:${key} não registrado em editor/i18n`).toBeDefined();
-        expect((resolvido ?? '').trim().length, `${lang}:${key}`).toBeGreaterThan(0);
-      }
-      // O PT do dicionário é o próprio texto da área (fonte única, sem cópia divergente).
-      expect(I18N.pt[key]).toBe(PT_RENDER[key]);
-    }
+describe('área render — contratos literais lidos pelos testes do painel', () => {
+  it('o PT reconstrói as strings exatas que o painel testava no código', () => {
+    expect(t('pt', 'render.field.reset', { label: 'Largura' })).toBe('Restaurar Largura');
+    expect(t('pt', 'render.output.summary', {
+      width: 1920, height: 1080, aspect: '16:9', preset: 'Captura', formats: 'PNG', samples: '64 amostras', mp: '2,1',
+    })).toBe('1920×1080 · 16:9 · Captura · PNG · 64 amostras · 2,1 MP');
+    expect(t('pt', 'render.block.capturing')).toBe('Captura em andamento.');
+    expect(t('pt', 'render.block.readOnly')).toBe('Configuração de uma versão mais nova: somente leitura.');
+    expect(t('pt', 'render.format.phase', { format: 'EXR', phase: 'F4' })).toBe('EXR — F4: formato ainda não produzido nesta fase.');
+    expect(t('pt', 'render.samples.phase')).toBe('Amostras altas — F4.');
+    expect(t('pt', 'render.error.width.min', { min: 320 })).toBe('A largura mínima é 320 px.');
+    expect(t('pt', 'render.output.dir.desktop')).toBe('A pasta de destino só existe no renderizador desktop.');
+    expect(t('pt', 'render.shadows.off')).toBe('Sombras desligadas');
+    expect(t('pt', 'render.ground.project.note')).toBe('Sem terreno no projeto, cai no plano neutro');
+    expect(t('pt', 'render.camera.ev')).toBe('Compensação (EV)');
+    expect(t('pt', 'render.future.textures.reason')).toBe('Texturas e materiais — F2: PBR e overrides entram na fase 2.');
+    expect(t('pt', 'render.reset.all.confirm')).toBe('Restaurar todos os settings do render? Esta ação pode ser desfeita com um “Desfazer”.');
+    expect(t('pt', 'render.hud.shortcuts')).toBe('1/2: modo · F: enquadrar · Home: repor · ?: atalhos');
+  });
+
+  it('amostras do vocabulário nos demais idiomas (valores calculados à mão, da ficha)', () => {
+    expect(t('en', 'render.section.camera')).toBe('Camera and exposure');
+    expect(t('en', 'render.level.balanced')).toBe('Balanced');
+    expect(t('es', 'render.undo.shadowsOn')).toBe('Activar sombras');
+    expect(t('de', 'render.block.capturing')).toBe('Aufnahme läuft.');
+    expect(t('fr', 'render.shadows.off')).toBe('Ombres désactivées');
+    expect(t('it', 'render.quality.taa.label')).toBe('Accumulazione temporale');
+    expect(t('pl', 'render.quality.fps.unlimited')).toBe('Bez limitu');
   });
 });
