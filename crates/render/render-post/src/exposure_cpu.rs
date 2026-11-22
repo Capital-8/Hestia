@@ -1,0 +1,357 @@
+//! Espelho em CPU da auto-exposição de `shaders/exposure.wgsl` (F2.6b): histograma de 64 bins em
+//! log2(L), percentis 40 %/99,5 %, EV-alvo e adaptação em log2.
+//!
+//! Oráculo dos testes (unitários aqui e `tests/exposure.rs`). Não entra no caminho de render: a
+//! exposição roda na GPU. Qualquer mudança de número aqui exige a mesma mudança no WGSL.
+
+use crate::params::{
+    EXPOSURE_ASYMMETRY, EXPOSURE_CALIBRATION, EXPOSURE_EV_LIMIT, EXPOSURE_KEY_OFFSET_STOPS, EXPOSURE_PCT_HIGH, EXPOSURE_PCT_LOW, HIST_BINS, HIST_LOG2_OFFSET,
+    HIST_LOG2_SCALE,
+};
+
+/// Histograma de um frame: contagem por bin e faixa exata de log2(L) observada (mínimo e máximo).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Histogram {
+    pub bins: [u32; HIST_BINS],
+    pub log2_min: f32,
+    pub log2_max: f32,
+}
+
+/// Solução de um frame: multiplicador aplicado, EV efetivo e a média log2 usada.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExposureSolve {
+    /// Multiplicador linear `1/(1,2·2^EV)` que o tonemap aplica.
+    pub multiplier: f32,
+    /// EV efetivo registrado (`exposureEv`), na convenção do manual: `−log2(1,2·multiplicador)`.
+    pub ev: f32,
+    /// Média log2 da luminância (entre os percentis 40 % e 99,5 %); `None` sem pixel válido.
+    pub log2_mean: Option<f32>,
+}
+
+/// Luminância Rec.709 de uma cor linear.
+#[must_use]
+pub fn luminance(rgb: [f32; 3]) -> f32 {
+    0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+}
+
+/// `log2` da luminância de um pixel, ou `None` se o pixel é inválido (canal NaN/inf ou `L ≤ 0`).
+#[must_use]
+pub fn valid_log2_luminance(rgb: [f32; 3]) -> Option<f32> {
+    if !rgb.iter().all(|c| c.is_finite()) {
+        return None;
+    }
+    let l = luminance(rgb);
+    if l > 0.0 {
+        Some(l.log2())
+    } else {
+        None
+    }
+}
+
+/// Bin de `log2(L)`: `u = log2(L)·0,03 + 0,556`, `bin = floor(64·u)` limitado a `[0, 63]`.
+#[must_use]
+pub fn bin_of_log2(log2_lum: f32) -> usize {
+    let u = log2_lum * HIST_LOG2_SCALE + HIST_LOG2_OFFSET;
+    let bin = (u * HIST_BINS as f32).floor();
+    bin.clamp(0.0, (HIST_BINS - 1) as f32) as usize
+}
+
+/// `log2(L)` da borda inferior de um bin (inverso de [`bin_of_log2`]).
+#[must_use]
+pub fn bin_low_log2(bin: usize) -> f32 {
+    (bin as f32 / HIST_BINS as f32 - HIST_LOG2_OFFSET) / HIST_LOG2_SCALE
+}
+
+/// Largura de um bin em stops (`1/(64·0,03) ≈ 0,52`).
+#[must_use]
+pub fn bin_width_stops() -> f32 {
+    1.0 / (HIST_BINS as f32 * HIST_LOG2_SCALE)
+}
+
+impl Histogram {
+    /// Histograma de uma lista de pixels lineares RGB (pretos e inválidos não contam).
+    #[must_use]
+    pub fn from_pixels(pixels: &[[f32; 3]]) -> Self {
+        let mut histogram = Self {
+            bins: [0; HIST_BINS],
+            log2_min: f32::INFINITY,
+            log2_max: f32::NEG_INFINITY,
+        };
+        for &rgb in pixels {
+            if let Some(log2_lum) = valid_log2_luminance(rgb) {
+                histogram.bins[bin_of_log2(log2_lum)] += 1;
+                histogram.log2_min = histogram.log2_min.min(log2_lum);
+                histogram.log2_max = histogram.log2_max.max(log2_lum);
+            }
+        }
+        histogram
+    }
+
+    /// Número de pixels válidos.
+    #[must_use]
+    pub fn total(&self) -> u64 {
+        self.bins.iter().map(|&c| u64::from(c)).sum()
+    }
+
+    /// Log2 do percentil `p` (0…1): caminha os bins até `p·total` e interpola dentro do bin.
+    /// O resultado fica limitado à faixa observada `[log2_min, log2_max]`, então um frame
+    /// uniforme devolve exatamente o `log2(L)` de seus pixels.
+    #[must_use]
+    pub fn log2_percentile(&self, p: f32) -> Option<f32> {
+        let (bin, frac) = percentile_position(&self.bins, p)?;
+        let value = bin_low_log2(bin) + frac * bin_width_stops();
+        Some(value.clamp(self.log2_min, self.log2_max))
+    }
+
+    /// Média log2 entre os percentis 40 % e 99,5 % (`None` sem pixel válido).
+    #[must_use]
+    pub fn log2_mean(&self) -> Option<f32> {
+        let low = self.log2_percentile(EXPOSURE_PCT_LOW)?;
+        let high = self.log2_percentile(EXPOSURE_PCT_HIGH)?;
+        Some((low + high) * 0.5)
+    }
+}
+
+/// Posição do percentil `p` no histograma: `(bin, fração dentro do bin)` com fração em `(0, 1]`.
+/// `None` se o histograma está vazio.
+#[must_use]
+pub fn percentile_position(bins: &[u32; HIST_BINS], p: f32) -> Option<(usize, f32)> {
+    let total: u64 = bins.iter().map(|&c| u64::from(c)).sum();
+    if total == 0 {
+        return None;
+    }
+    let target = p * total as f32;
+    let mut before: u64 = 0;
+    let mut last = None;
+    for (bin, &count) in bins.iter().enumerate() {
+        if count == 0 {
+            continue;
+        }
+        let after = before + u64::from(count);
+        if after as f32 >= target {
+            let frac = ((target - before as f32) / count as f32).clamp(f32::MIN_POSITIVE, 1.0);
+            return Some((bin, frac));
+        }
+        before = after;
+        last = Some(bin);
+    }
+    last.map(|bin| (bin, 1.0))
+}
+
+/// Bin do percentil `p` (ver [`percentile_position`]).
+#[must_use]
+pub fn percentile_bin(bins: &[u32; HIST_BINS], p: f32) -> Option<usize> {
+    percentile_position(bins, p).map(|(bin, _)| bin)
+}
+
+/// EV-alvo da cena (convenção da ficha F2.6b): `log2(alvo / L̄) − ev`, limitado a
+/// `±EXPOSURE_EV_LIMIT`. Positivo = cena mais escura que o alvo (pede mais ganho). O `ev` manual
+/// tem o mesmo sentido do manual: `ev` maior escurece. Sem pixel válido, `L̄ = alvo`.
+#[must_use]
+pub fn ev_alvo(log2_mean: Option<f32>, target: f32, ev: f32) -> f32 {
+    let scene = match log2_mean {
+        Some(mean) => target.log2() - mean,
+        None => 0.0,
+    };
+    (scene - ev).clamp(-EXPOSURE_EV_LIMIT, EXPOSURE_EV_LIMIT)
+}
+
+/// EV-alvo com o desvio de calibração (`EXPOSURE_KEY_OFFSET_STOPS`), o que o passe aplica.
+#[must_use]
+pub fn calibrated_ev_alvo(log2_mean: Option<f32>, target: f32, ev: f32) -> f32 {
+    ev_alvo(log2_mean, target, ev) + EXPOSURE_KEY_OFFSET_STOPS
+}
+
+/// Multiplicador de um EV-alvo: `2^EV_alvo / 1,2` (igual a `1/(1,2·2^EV)` com `EV = −EV_alvo`).
+#[must_use]
+pub fn multiplier_of_ev_alvo(ev_alvo: f32) -> f32 {
+    ev_alvo.exp2() / EXPOSURE_CALIBRATION
+}
+
+/// Retenção por frame da adaptação: `a = exp(−taxa·dt)` (taxa em 1/s, SCHEMAS `adaptationSpeed`).
+#[must_use]
+pub fn retention(rate_per_s: f32, dt_s: f32) -> f32 {
+    (-rate_per_s * dt_s).exp()
+}
+
+/// Adaptação em log2: `log_m = mix(log2(alvo), log2(anterior), a)`, com `a^3,75` quando o alvo é
+/// menor que o anterior (a cena clareou). A retenção `a < 1` vira menor, ou seja, a adaptação ao
+/// clarear é mais rápida que ao escurecer, como o olho. Sem anterior, vai direto ao alvo.
+#[must_use]
+pub fn adapt(target: f32, previous: Option<f32>, retention: f32) -> f32 {
+    match previous {
+        None => target,
+        // Cena estável: o alvo é o próprio anterior, sem ruído de arredondamento do exp2/log2.
+        Some(prev) if prev == target => target,
+        Some(prev) => {
+            let a = if target < prev { retention.powf(EXPOSURE_ASYMMETRY) } else { retention };
+            (target.log2() * (1.0 - a) + prev.log2() * a).exp2()
+        }
+    }
+}
+
+/// Solução completa de um frame. `previous` é o multiplicador do frame anterior (`None` no
+/// primeiro frame e em still, que mede só o próprio frame). Histograma vazio segura o anterior.
+#[must_use]
+pub fn solve(histogram: &Histogram, target: f32, ev: f32, previous: Option<f32>, retention: f32) -> ExposureSolve {
+    let log2_mean = histogram.log2_mean();
+    if histogram.total() == 0 {
+        let held = previous.unwrap_or_else(|| multiplier_of_ev_alvo(calibrated_ev_alvo(None, target, ev)));
+        return finish(held, None);
+    }
+    let wanted = multiplier_of_ev_alvo(calibrated_ev_alvo(log2_mean, target, ev));
+    finish(adapt(wanted, previous, retention), log2_mean)
+}
+
+fn finish(multiplier: f32, log2_mean: Option<f32>) -> ExposureSolve {
+    ExposureSolve {
+        multiplier,
+        ev: -(EXPOSURE_CALIBRATION * multiplier).log2(),
+        log2_mean,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::params::EXPOSURE_FRAME_DT_S;
+
+    const EPS_EV: f32 = 1.0e-3;
+
+    /// EV-alvo de um frame uniforme de luminância `l`, com alvo 0,18 e `ev = 0`.
+    fn ev_alvo_de_constante(l: f32) -> f32 {
+        let histogram = Histogram::from_pixels(&[[l, l, l]; 64]);
+        ev_alvo(histogram.log2_mean(), 0.18, 0.0)
+    }
+
+    #[test]
+    fn constante_de_dezoito_por_cento_da_ev_zero() {
+        // L = 0,18 ⇒ log2(0,18/0,18) = 0.
+        assert!(ev_alvo_de_constante(0.18).abs() <= EPS_EV);
+    }
+
+    #[test]
+    fn constante_mais_clara_da_menos_um_ev() {
+        // L = 0,36 ⇒ log2(0,18/0,36) = −1.
+        assert!((ev_alvo_de_constante(0.36) - (-1.0)).abs() <= EPS_EV);
+    }
+
+    #[test]
+    fn constante_mais_escura_da_mais_dois_ev() {
+        // L = 0,045 ⇒ log2(0,18/0,045) = log2(4) = 2.
+        assert!((ev_alvo_de_constante(0.045) - 2.0).abs() <= EPS_EV);
+    }
+
+    #[test]
+    fn bin_do_log2_da_faixa_da_spec() {
+        // u = log2(L)·0,03 + 0,556; bin = floor(64·u).
+        // L = 2^-8: u = −0,24 + 0,556 = 0,316; 64·0,316 = 20,224 ⇒ bin 20 (não 0: a faixa da spec
+        // é 2^-18,5 … 2^14,8, não a da ficha).
+        assert_eq!(bin_of_log2(-8.0), 20);
+        // L = 2^6: u = 0,18 + 0,556 = 0,736; 64·0,736 = 47,104 ⇒ bin 47.
+        assert_eq!(bin_of_log2(6.0), 47);
+        // Extremos da faixa: log2 = −18,5 ⇒ u ≈ 0; log2 = 14,8 ⇒ u ≈ 1 (clamp nos limites).
+        assert_eq!(bin_of_log2(-30.0), 0);
+        assert_eq!(bin_of_log2(30.0), 63);
+    }
+
+    #[test]
+    fn largura_do_bin_e_meio_stop() {
+        // 1/(64·0,03) = 0,520833… stop por bin (a spec diz 0,52).
+        assert!((bin_width_stops() - 0.520_833).abs() <= 1.0e-5);
+    }
+
+    #[test]
+    fn percentis_de_histograma_sintetico() {
+        let mut bins = [0u32; HIST_BINS];
+        bins[10] = 500;
+        bins[20] = 500;
+        // P40 cai no bin 10 (acumulado 500 ≥ 0,4·1000); P99,5 cai no bin 20 (acumulado 1000 ≥ 995).
+        assert_eq!(percentile_bin(&bins, EXPOSURE_PCT_LOW), Some(10));
+        assert_eq!(percentile_bin(&bins, EXPOSURE_PCT_HIGH), Some(20));
+    }
+
+    #[test]
+    fn histograma_vazio_nao_tem_percentil() {
+        let bins = [0u32; HIST_BINS];
+        assert_eq!(percentile_bin(&bins, 0.5), None);
+    }
+
+    #[test]
+    fn pixels_invalidos_nao_contam() {
+        // Válido: só o primeiro. Preto, NaN, inf e L = 0,2·0,2126 − 0,1·0,7152 < 0 não contam.
+        let pixels = [
+            [0.18, 0.18, 0.18],
+            [0.0, 0.0, 0.0],
+            [f32::NAN, 0.2, 0.2],
+            [f32::INFINITY, 0.2, 0.2],
+            [0.2, -0.1, 0.0],
+        ];
+        let histogram = Histogram::from_pixels(&pixels);
+        assert_eq!(histogram.total(), 1);
+    }
+
+    #[test]
+    fn adaptacao_de_mais_dois_ev_em_27_frames() {
+        // Degrau de +2 EV de brilho da cena: o multiplicador cai 4 vezes (prévio 1,0 → alvo 0,25).
+        // a = exp(−2·(1/60)) = exp(−1/30) por frame; como o alvo é menor, a^3,75 = exp(−0,125).
+        // Erro em log2 d_n = 2·exp(−0,125·n). Convergiu quando |2^d − 1| ≤ 0,05, ou seja,
+        // d ≤ log2(1,05) = 0,070389 ⇔ exp(−0,125·n) ≤ 0,0351945 ⇔ n ≥ 26,78 ⇒ 27 frames.
+        let retention = retention(2.0, EXPOSURE_FRAME_DT_S);
+        let target = 0.25_f32;
+        let previous = 1.0_f32;
+        let mut current = previous;
+        let mut frames = 0;
+        while (current / target - 1.0).abs() > 0.05 {
+            current = adapt(target, Some(current), retention);
+            frames += 1;
+            assert!(frames < 200, "não converge");
+        }
+        assert_eq!(frames, 27);
+    }
+
+    #[test]
+    fn adaptacao_de_menos_dois_ev_em_99_frames() {
+        // Degrau de −2 EV de brilho (cena escurece): alvo 4,0 vs prévio 1,0, retenção cheia
+        // a = exp(−1/30). Erro d_n = −2·exp(−n/30). Convergiu quando |2^d − 1| ≤ 0,05, ou seja,
+        // −d ≤ −log2(0,95) = 0,074002 ⇔ exp(−n/30) ≤ 0,0370012 ⇔ n ≥ 98,9 ⇒ 99 frames.
+        let retention = retention(2.0, EXPOSURE_FRAME_DT_S);
+        let target = 4.0_f32;
+        let previous = 1.0_f32;
+        let mut current = previous;
+        let mut frames = 0;
+        while (current / target - 1.0).abs() > 0.05 {
+            current = adapt(target, Some(current), retention);
+            frames += 1;
+            assert!(frames < 400, "não converge");
+        }
+        assert_eq!(frames, 99);
+    }
+
+    #[test]
+    fn primeiro_frame_nao_adapta() {
+        assert_eq!(adapt(0.5, None, 0.9), 0.5);
+    }
+
+    #[test]
+    fn constante_de_dezoito_com_desvio_de_calibracao() {
+        let histogram = Histogram::from_pixels(&[[0.18, 0.18, 0.18]; 16]);
+        let solved = solve(&histogram, 0.18, 0.0, None, retention(2.0, EXPOSURE_FRAME_DT_S));
+        // Com o desvio de calibração de +1,34 stops: 2^1,34/1,2 = 2,111… e EV registrado −1,34.
+        // Por Python independente: 2,1111111… (a constante de calibração é 1,34, na params.rs).
+        assert!(
+            (solved.multiplier - 2.0_f32.powf(1.34) / 1.2).abs() <= 1.0e-5,
+            "multiplicador {}",
+            solved.multiplier
+        );
+        assert!((solved.ev + 1.34).abs() <= EPS_EV, "EV {}", solved.ev);
+    }
+
+    #[test]
+    fn sem_pixel_valido_segura_o_anterior() {
+        let black = Histogram::from_pixels(&[[0.0, 0.0, 0.0]; 4]);
+        let solved = solve(&black, 0.18, 0.0, Some(0.5), 0.9);
+        assert_eq!(solved.multiplier, 0.5);
+        assert_eq!(solved.log2_mean, None);
+    }
+}

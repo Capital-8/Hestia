@@ -25,7 +25,8 @@ use render_atmosphere::SkyParams;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
 use render_core::{Camera, Mat4, QualityPlan};
-use render_post::{ToneParams, TonemapPass};
+use render_post::params::EXPOSURE_FRAME_DT_S;
+use render_post::{ExposureParams, ExposurePass, ToneParams, TonemapPass};
 use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
@@ -103,6 +104,8 @@ pub struct FrameStats {
     pub within_limit: bool,
     pub cpu_ms: f64,
     pub passes: Vec<PassRun>,
+    /// EV efetivo do frame, registrado no still (`exposureEv`, `D-EXPOSICAO-STILL`). `None` na prévia.
+    pub exposure_ev: Option<f64>,
 }
 
 /// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
@@ -154,6 +157,9 @@ pub struct FrameGraph {
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
     tonemap_texture_bind: wgpu::BindGroup,
+    /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
+    exposure: ExposurePass,
+    exposure_texture_bind: wgpu::BindGroup,
     readback: wgpu::Buffer,
     width: u32,
     height: u32,
@@ -194,6 +200,8 @@ impl FrameGraph {
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
         let tonemap_texture_bind = tonemap.texture_bind_group(&gpu.device, &targets);
+        let exposure = ExposurePass::new(&gpu.device);
+        let exposure_texture_bind = exposure.texture_bind_group(&gpu.device, &targets);
         let readback = create_readback(&gpu.device, width, height);
         gpu.account_buffer(readback.size());
         Self {
@@ -208,6 +216,8 @@ impl FrameGraph {
             tonemap,
             tonemap_uniform_bind,
             tonemap_texture_bind,
+            exposure,
+            exposure_texture_bind,
             readback,
             width,
             height,
@@ -244,6 +254,7 @@ impl FrameGraph {
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.tonemap_texture_bind = self.tonemap.texture_bind_group(&self.gpu.device, &self.targets);
+        self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
         self.height = height;
@@ -251,16 +262,28 @@ impl FrameGraph {
 
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
     pub fn run_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
-        self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_preview(settings))
+        self.run_frame_inner(scene, camera, settings, &QualityPlan::for_preview(settings), false)
     }
 
-    /// Executa um frame de **captura** (still): o plano é `QualityPlan::for_capture`.
+    /// Executa um frame de **captura** (still): o plano é `QualityPlan::for_capture`. A exposição
+    /// automática mede só este frame (sem histórico da prévia), então o mesmo cena dá o mesmo EV.
     pub fn run_capture_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
-        self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_capture(settings))
+        self.run_frame_inner(scene, camera, settings, &QualityPlan::for_capture(settings), true)
     }
 
-    /// Frame com plano explícito: sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
+    /// Frame com plano explícito (prévia): sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
     pub fn run_frame_with_plan(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings, plan: &QualityPlan) -> Result<Frame, FrameError> {
+        self.run_frame_inner(scene, camera, settings, plan, false)
+    }
+
+    fn run_frame_inner(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        still: bool,
+    ) -> Result<Frame, FrameError> {
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
         let aspect = self.width as f32 / self.height as f32;
@@ -313,6 +336,11 @@ impl FrameGraph {
         self.prev_view_proj = Some(view_projection);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         self.tonemap.update(&self.gpu.queue, ToneParams::from_settings(settings));
+        let auto_exposure = settings.atmosphere.exposure.auto;
+        if auto_exposure {
+            self.exposure
+                .update(&self.gpu.queue, ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still));
+        }
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
         let mut encoder = self
@@ -487,10 +515,18 @@ impl FrameGraph {
             "sharpen",
             PassStatus::NoOp("hdr.sharp é alias de hdr; sharpen real é a etapa E10 (F7)"),
         ));
-        passes.push(PassRun::new(
-            "exposure",
-            PassStatus::NoOp("auto-exposição por histograma é o F2.6; a exposição manual vive no uniform do tonemap"),
-        ));
+        // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
+        // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
+        if auto_exposure {
+            self.exposure.encode(&mut encoder, &self.exposure_texture_bind, self.width, self.height);
+            self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
+            passes.push(PassRun::new("exposure", PassStatus::Executed));
+        } else {
+            passes.push(PassRun::new(
+                "exposure",
+                PassStatus::NoOp("exposição manual: 1/(1,2·2^EV) no uniform do tonemap"),
+            ));
+        }
 
         // 10. tonemap (HDR → ldr.linear).
         self.tonemap
@@ -502,6 +538,17 @@ impl FrameGraph {
 
         self.gpu.queue.submit(Some(encoder.finish()));
         let pixels = self.read_ldr()?;
+        // EV efetivo: no still, o que o frame aplicou (medido ou manual). Na prévia não há leitura.
+        let exposure_ev = if still {
+            if auto_exposure {
+                let readback = self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?;
+                Some(f64::from(readback.solve.ev))
+            } else {
+                Some(settings.atmosphere.exposure.ev)
+            }
+        } else {
+            None
+        };
 
         self.gpu.buffer_bytes =
             self.uploader.resident_bytes() + self.readback.size() + std::mem::size_of::<FrameUniforms>() as u64 + self.shadow.buffer_bytes();
@@ -522,6 +569,7 @@ impl FrameGraph {
             within_limit: self.gpu.within_limit(),
             cpu_ms: started.elapsed().as_secs_f64() * 1000.0,
             passes,
+            exposure_ev,
         };
         Ok(Frame {
             width: self.width,
