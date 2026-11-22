@@ -7,6 +7,7 @@
  * Eixos locais da família: X = largura (esquerda → direita visto de frente), Y = profundidade (frente → fundo), Z = altura.
  */
 
+import type { FonteDeLuz } from '../fonteDeLuz.ts';
 import type { Caixaria } from './tiposCaixaria.ts';
 
 export const FAMILIA_FORMATO = 'hestia-familia';
@@ -217,6 +218,8 @@ export interface Familia {
   conectores?: Conector[];
   /** Escolhas internas por clique (F4); ausente = nenhuma. */
   escolhas?: Escolha[];
+  /** Fonte de luz artificial da família (`LUMINARIA §2`); ausente = família sem luz, como nos arquivos antigos. */
+  luz?: FonteDeLuz;
   /** Árvore paramétrica de caixaria/vãos (opcional; sincronizada com `pecas` e `ferragens`). */
   caixaria?: Caixaria;
   tipos: Tipo[];
