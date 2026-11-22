@@ -297,6 +297,17 @@ impl TextureCache {
         true
     }
 
+    /// Remove uma cadeia (textura substituída). Devolve `true` se a chave existia.
+    pub fn remove(&mut self, key: &str) -> bool {
+        match self.entries.remove(key) {
+            Some(removed) => {
+                self.bytes -= removed.cost;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Busca e marca a cadeia como usada agora.
     pub fn get(&mut self, key: &str) -> Option<Arc<Vec<CpuImage>>> {
         self.clock += 1;

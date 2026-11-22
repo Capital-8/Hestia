@@ -6,7 +6,7 @@
  * anunciou; o que não foi anunciado fica desabilitado com motivo (`T-V1-051`).
  */
 
-import { fmtNum, useI18n } from '../../../editor/i18n.ts';
+import { fmtNum, t, useI18n, type Dict, type Lang } from '../../../editor/i18n.ts';
 import {
   RENDER_FORMATS,
   RENDER_SAMPLES,
@@ -38,39 +38,51 @@ export interface Choice<T> {
   reason?: string;
 }
 
+/** Idioma ativo da UI (as regras de valor são puras, mas produzem texto traduzido). */
+const langOf = (): Lang => useI18n.getState().lang;
+
 /** Megapixels com uma casa, no idioma da UI (`units-ok`: formatação centralizada em `fmtNum`). */
-const mega = (width: number, height: number): string => fmtNum((width * height) / 1_000_000, 1, useI18n.getState().lang);
+const mega = (width: number, height: number): string => fmtNum((width * height) / 1_000_000, 1, langOf());
 
 /** Problema de tamanho do par largura×altura: nunca ajusta o valor, só explica a recusa. */
 export function outputProblem(size: { width: number; height: number }, limits: RenderHostLimits): LimitMessage | null {
   const { width, height } = size;
+  const lang = langOf();
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < MIN_OUTPUT_SIDE || height < MIN_OUTPUT_SIDE) {
-    return { level: 'error', message: `A resolução precisa ter lados inteiros a partir de ${MIN_OUTPUT_SIDE} px.` };
+    return { level: 'error', message: t(lang, 'render.output.error.sides', { min: MIN_OUTPUT_SIDE }) };
   }
   if (width > limits.maxSide || height > limits.maxSide) {
     return {
       level: 'error',
-      message: `Este host limita ${limits.maxSide} px por lado. O valor não foi ajustado; reduza para continuar.`,
+      message: t(lang, 'render.output.error.maxSide', { max: limits.maxSide }),
     };
   }
   const pixels = width * height;
   if (pixels > limits.maxMegapixels * 1_000_000) {
     return {
       level: 'error',
-      message: `${width}×${height} passa de ${limits.maxMegapixels} MP deste host. O valor não foi ajustado; reduza para continuar.`,
+      message: t(lang, 'render.output.error.maxMp', { width, height, max: limits.maxMegapixels }),
     };
   }
   if (pixels > WARN_MEGAPIXELS * 1_000_000) {
-    return { level: 'warning', message: `${width}×${height} usa ${mega(width, height)} MP; acima de ${WARN_MEGAPIXELS} MP o still demora mais.` };
+    return {
+      level: 'warning',
+      message: t(lang, 'render.output.warn.mp', { width, height, mega: mega(width, height), warn: WARN_MEGAPIXELS }),
+    };
   }
   return null;
 }
 
-/** Erro de um lado isolado (o par é conferido por `outputProblem`). */
+/** Erro de um lado isolado (o par é conferido por `outputProblem`); a mensagem é por chave, sem concatenar frases. */
 export function sideProblem(value: number, label: 'largura' | 'altura', limits: RenderHostLimits): string | null {
-  if (!Number.isInteger(value)) return `A ${label} precisa ser um número inteiro.`;
-  if (value < MIN_OUTPUT_SIDE) return `A ${label} mínima é ${MIN_OUTPUT_SIDE} px.`;
-  if (value > limits.maxSide) return `Este host limita ${limits.maxSide} px de ${label}; o valor não foi ajustado.`;
+  const lang = langOf();
+  if (!Number.isInteger(value)) return t(lang, label === 'largura' ? 'render.error.width.integer' : 'render.error.height.integer');
+  if (value < MIN_OUTPUT_SIDE) {
+    return t(lang, label === 'largura' ? 'render.error.width.min' : 'render.error.height.min', { min: MIN_OUTPUT_SIDE });
+  }
+  if (value > limits.maxSide) {
+    return t(lang, label === 'largura' ? 'render.error.width.max' : 'render.error.height.max', { max: limits.maxSide });
+  }
   return null;
 }
 
@@ -96,7 +108,13 @@ export interface DecimalParseResult {
   error: string | null;
 }
 
-const decimalLabel = (value: number): string => String(value).replace('.', ',');
+const decimalsOf = (n: number): number => {
+  const text = String(n);
+  const dot = text.indexOf('.');
+  return dot < 0 ? 0 : text.length - dot - 1;
+};
+
+const decimalLabel = (value: number): string => fmtNum(value, decimalsOf(value), langOf());
 
 /** Texto → valor + erro, sem clamp: fora da faixa devolve `value: null` (nunca aproxima). */
 export function decimalProblem(
@@ -106,10 +124,11 @@ export function decimalProblem(
   label: string,
   validate?: (value: number) => string | null,
 ): DecimalParseResult {
+  const lang = langOf();
   const value = parseDecimal(text);
-  if (value === null) return { value: null, error: 'Informe um número.' };
-  if (min !== undefined && value < min) return { value: null, error: `${label}: o valor mínimo é ${decimalLabel(min)}.` };
-  if (max !== undefined && value > max) return { value: null, error: `${label}: o valor máximo é ${decimalLabel(max)}.` };
+  if (value === null) return { value: null, error: t(lang, 'render.error.decimal') };
+  if (min !== undefined && value < min) return { value: null, error: t(lang, 'render.error.decimal.min', { label, min: decimalLabel(min) }) };
+  if (max !== undefined && value > max) return { value: null, error: t(lang, 'render.error.decimal.max', { label, max: decimalLabel(max) }) };
   const custom = validate?.(value) ?? null;
   if (custom) return { value: null, error: custom };
   return { value, error: null };
@@ -119,12 +138,12 @@ export function decimalProblem(
 export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function colorProblem(value: string): string | null {
-  return COLOR_RE.test(value.trim()) ? null : 'Informe a cor no formato #rrggbb (ex.: #9d9c96).';
+  return COLOR_RE.test(value.trim()) ? null : t(langOf(), 'render.error.color');
 }
 
 /** Pelo menos um formato (`UI §7.11`). */
 export function formatProblem(formats: readonly RenderFormat[]): string | null {
-  return formats.length === 0 ? 'Escolha pelo menos um formato.' : null;
+  return formats.length === 0 ? t(langOf(), 'render.error.format') : null;
 }
 
 /** Liga/desliga um formato mantendo a ordem canônica. */
@@ -166,6 +185,7 @@ export function resetFormats(announced: readonly RenderFormat[]): RenderFormat[]
 
 /** Formatos anunciados pelo host; os demais ficam desabilitados com motivo/fase (`T-V1-051`). */
 export function formatOptions(announced: readonly RenderFormat[] = RENDER_FORMATS): Array<Choice<RenderFormat>> {
+  const lang = langOf();
   return RENDER_FORMATS.map((format) => {
     if (announced.includes(format)) return { value: format, label: format.toUpperCase(), disabled: false };
     const phase = FORMAT_PHASE[format];
@@ -174,20 +194,21 @@ export function formatOptions(announced: readonly RenderFormat[] = RENDER_FORMAT
       label: format.toUpperCase(),
       disabled: true,
       reason: phase
-        ? `${format.toUpperCase()} — ${phase}: formato ainda não produzido nesta fase.`
-        : `${format.toUpperCase()} não é anunciado por este host.`,
+        ? t(lang, 'render.format.phase', { format: format.toUpperCase(), phase })
+        : t(lang, 'render.format.notAnnounced', { format: format.toUpperCase() }),
     };
   });
 }
 
 /** Amostras da F1 habilitadas; 128/256 aparecem, mas desabilitadas com a fase (`T-V1-051`). */
 export function sampleOptions(announced: readonly RenderSamples[] = SAMPLES_F1): Array<Choice<RenderSamples>> {
+  const lang = langOf();
   return RENDER_SAMPLES.map((samples) => {
     const label = samples === 0 ? 'Auto' : String(samples);
     if (announced.includes(samples)) return { value: samples, label, disabled: false };
     return samples === 0 || samples === 32 || samples === 64
-      ? { value: samples, label, disabled: true, reason: 'Amostra não anunciada por este host.' }
-      : { value: samples, label, disabled: true, reason: 'Amostras altas — F4.' };
+      ? { value: samples, label, disabled: true, reason: t(lang, 'render.samples.notAnnounced') }
+      : { value: samples, label, disabled: true, reason: t(lang, 'render.samples.phase') };
   });
 }
 
@@ -205,20 +226,29 @@ export function resolutionPresetOf(width: number, height: number): ResolutionPre
 
 const mdc = (a: number, b: number): number => (b === 0 ? a : mdc(b, a % b));
 
-/** Rótulos PT do preset de captura no resumo (`UI §7.11`; o valor cru é inglês). */
-const CAPTURE_LABELS: Record<RenderQualityPreset, string> = {
-  draft: 'Rascunho',
-  medium: 'Média',
-  high: 'Alta',
-  ultra: 'Ultra',
-  capture: 'Captura',
+/** Chaves i18n do preset de captura no resumo (`UI §7.11`; o valor cru é inglês). */
+const CAPTURE_KEYS: Record<RenderQualityPreset, keyof Dict> = {
+  draft: 'render.level.draft',
+  medium: 'render.level.medium',
+  high: 'render.level.high',
+  ultra: 'render.level.ultra',
+  capture: 'render.level.capture',
 };
 
 /** Resumo abaixo dos campos com o preset efetivo (`UI §7.11`). */
 export function outputSummary(output: RenderOutputDefaults, capture: RenderQualityPreset): string {
+  const lang = langOf();
   const divisor = mdc(output.width, output.height) || 1;
   const aspect = `${output.width / divisor}:${output.height / divisor}`;
   const formats = output.formats.map((f) => f.toUpperCase()).join(' + ') || '—';
-  const samples = output.samples === 0 ? 'auto' : `${output.samples} amostras`;
-  return `${output.width}×${output.height} · ${aspect} · ${CAPTURE_LABELS[capture]} · ${formats} · ${samples} · ${mega(output.width, output.height)} MP`;
+  const samples = output.samples === 0 ? 'auto' : t(lang, 'render.output.summary.samples', { n: output.samples });
+  return t(lang, 'render.output.summary', {
+    width: output.width,
+    height: output.height,
+    aspect,
+    preset: t(lang, CAPTURE_KEYS[capture]),
+    formats,
+    samples,
+    mp: mega(output.width, output.height),
+  });
 }

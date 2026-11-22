@@ -7,7 +7,7 @@
 use render_core::{Camera, Mat4, Vec3};
 use render_raster::octahedral::oct_decode;
 use render_raster::readback::{f16_to_f32, read_texture};
-use render_raster::{FrameTargets, FrameUniforms, GpuContext, GpuError, RasterPipelines, Vertex};
+use render_raster::{FrameTargets, FrameUniforms, GpuContext, GpuError, MaterialEntry, MaterialGpu, RasterPipelines, Vertex};
 use wgpu::util::DeviceExt;
 
 const SIDE: u32 = 64;
@@ -22,7 +22,7 @@ fn uniform_matrix(matrix: &Mat4) -> [[f32; 4]; 4] {
     ]
 }
 
-fn quad(albedo: [f32; 3], roughness: f32, metalness: f32) -> (Vec<Vertex>, Vec<u32>) {
+fn quad() -> (Vec<Vertex>, Vec<u32>) {
     let corners = [[-5.0, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0]];
     let vertices = corners
         .iter()
@@ -30,10 +30,6 @@ fn quad(albedo: [f32; 3], roughness: f32, metalness: f32) -> (Vec<Vertex>, Vec<u
             position: [c[0], c[1], 0.0],
             normal: [0.0, 0.0, 1.0],
             uv: [0.0, 0.0],
-            albedo,
-            roughness,
-            metalness,
-            specular: 0.5,
         })
         .collect();
     (vertices, vec![0, 1, 2, 0, 2, 3])
@@ -47,6 +43,7 @@ struct Rig {
     frame_bind: wgpu::BindGroup,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
+    materials: Vec<MaterialEntry>,
 }
 
 impl Rig {
@@ -69,7 +66,12 @@ impl Rig {
         });
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
         // albedo #808080 em linear (EOTF exata) ≈ 0,2158; gloss 0,2 ⇒ roughness 0,8; metalness 0,25.
-        let (vertices, indices) = quad([0.2158, 0.2158, 0.2158], 0.8, 0.25);
+        let (vertices, indices) = quad();
+        // Material do quad na tabela (índice 1; 0 é o neutro): albedo #808080, roughness 0,8, metalness 0,25, specular 0,5.
+        let mut quad_gpu = MaterialGpu::neutral();
+        quad_gpu.color = [0.2158, 0.2158, 0.2158, 1.0];
+        quad_gpu.params = [0.8, 0.25, 0.5, 1.0];
+        let materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false), MaterialEntry::plain(quad_gpu, false)];
         let vertex_buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("teste.vertices"),
             contents: bytemuck::cast_slice(&vertices),
@@ -88,6 +90,7 @@ impl Rig {
             frame_bind,
             vertex_buffer,
             index_buffer,
+            materials,
         })
     }
 
@@ -147,9 +150,12 @@ impl Rig {
             });
             pass.set_pipeline(&self.pipelines.gbuffer);
             pass.set_bind_group(0, &self.frame_bind, &[]);
+            let set = self.pipelines.material_set(&self.gpu, &self.materials);
+            pass.set_bind_group(1, &set.binds[1], &[]);
             pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..6, 0, 0..1);
+            // Índice do material do quad (1) no `first_instance`.
+            pass.draw_indexed(0..6, 0, 1..2);
         }
         self.gpu.queue.submit(Some(encoder.finish()));
         view_proj

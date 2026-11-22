@@ -12,13 +12,25 @@ use std::sync::Arc;
 use render_core::{AoPlan, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_raster::ao::AoRun;
 use render_raster::readback::{f16_to_f32, read_texture};
-use render_raster::{AoPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, RasterPipelines, UploadedEntity, Vertex};
+use render_raster::{
+    AoPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, UploadedEntity, Vertex,
+};
 use wgpu::util::DeviceExt;
 
 /// Lado do alvo (pixels).
 const SIDE: u32 = 256;
 /// Albedo linear de piso e caixa (#808080 decodificado pela EOTF, como em `shadows.rs`).
 const ALBEDO: [f32; 3] = [0.2158, 0.2158, 0.2158];
+/// Índice do material do teste na tabela (0 é o neutro de fallback).
+const AO_MATERIAL: u32 = 1;
+
+/// Material das cenas de AO: albedo de `ALBEDO`, roughness 0,8, metalness 0 e specular 0 (mede só a difusa).
+fn ao_material() -> MaterialEntry {
+    let mut gpu = MaterialGpu::neutral();
+    gpu.color = [ALBEDO[0], ALBEDO[1], ALBEDO[2], 1.0];
+    gpu.params = [0.8, 0.0, 0.0, 1.0];
+    MaterialEntry::plain(gpu, false)
+}
 /// Intensidade do ambiente da F1 (`AMBIENT_STRENGTH` em `frame_graph.rs`).
 const AMBIENT_STRENGTH: f32 = 0.35;
 
@@ -51,10 +63,6 @@ fn push_box(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, min: [f32; 3], m
                 position: corner,
                 normal,
                 uv: [0.0, 0.0],
-                albedo: ALBEDO,
-                roughness: 0.8,
-                metalness: 0.0,
-                specular: 0.0,
             });
         }
         let e1 = [corners[1][0] - corners[0][0], corners[1][1] - corners[0][1], corners[1][2] - corners[0][2]];
@@ -144,6 +152,7 @@ struct Rig {
     frame_bind: wgpu::BindGroup,
     texture_bind: wgpu::BindGroup,
     entities: Vec<UploadedEntity>,
+    materials: Vec<MaterialEntry>,
     scene: Scene,
 }
 
@@ -184,6 +193,11 @@ impl Rig {
                 let bounds = [min[0], min[1], min[2], max[0], max[1], max[2]];
                 UploadedEntity {
                     id: format!("f25-{:?}", min.map(|v| v.to_bits())),
+                    draws: vec![MaterialDraw {
+                        first_index: 0,
+                        index_count: indices.len() as u32,
+                        material: AO_MATERIAL,
+                    }],
                     mesh: Arc::new(GpuMesh {
                         vertex_buffer,
                         index_buffer,
@@ -204,6 +218,7 @@ impl Rig {
             frame_bind,
             texture_bind,
             entities,
+            materials: vec![MaterialEntry::plain(MaterialGpu::neutral(), false), ao_material()],
             scene,
         })
     }
@@ -269,13 +284,8 @@ impl Rig {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipelines.gbuffer);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            for entity in &self.entities {
-                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
-            }
+            let set = self.pipelines.material_set(&self.gpu, &self.materials);
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &set, &self.entities);
         }
         {
             // HDR limpo (o ambiente soma por cima, como no `direct-lighting-materials`).

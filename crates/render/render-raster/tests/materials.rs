@@ -1,0 +1,698 @@
+//! F2.2: materiais e texturas na GPU, em cenas montadas pelo `MeshUploader` (grupos de índices,
+//! tabela `MaterialGpu`, texturas com mips e `textureMapping`). Pula sem adaptador (`GpuError::NoAdapter`).
+//!
+//! Valores de referência são literais, calculados à mão e comentados em cada teste. Com
+//! `HESTIA_F22_OUT=<pasta>` os testes de inspeção gravam PNG (esfera de checker, cinco degraus de
+//! roughness e parede de dois materiais), em sRGB aproximado, sem tonemap.
+
+use std::path::PathBuf;
+
+use render_core::scene::{AlphaMode, MaterialTexture, MeshGroup, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, TextureSlot};
+use render_core::{Camera, ShadowPlan, Vec3};
+use render_raster::readback::{f16_to_f32, read_texture};
+use render_raster::shadow::{light_tan, ShadowParams};
+use render_raster::texture_cpu::CpuImage;
+use render_raster::{FrameTargets, FrameUniforms, GpuContext, GpuError, MeshUploader, RasterPipelines, SceneUpload, ShadowMap};
+
+/// Lado do alvo das cenas de medição (pixels; a câmera é quadrada, aspecto 1).
+const SIDE: u32 = 256;
+/// Campo vertical das câmeras de teste (rad).
+const FOV_Y: f32 = 0.5;
+
+/// Câmera de teste: olha `target` a partir de `position`, Z-up.
+fn camera_at(position: [f32; 3], target: [f32; 3], fov_y: f32) -> Camera {
+    let mut camera = Camera::look_at(
+        Vec3::new(position[0], position[1], position[2]),
+        Vec3::new(target[0], target[1], target[2]),
+        Vec3::new(0.0, 0.0, 1.0),
+    );
+    camera.fov_y = fov_y;
+    camera.near = 0.1;
+    camera.far = 80.0;
+    camera
+}
+
+/// Câmera do teste das paredes e do checker: em (0, −8, 0) olhando a origem.
+fn front_camera() -> Camera {
+    camera_at([0.0, -8.0, 0.0], [0.0, 0.0, 0.0], FOV_Y)
+}
+
+fn uniform_matrix(matrix: &render_core::Mat4) -> [[f32; 4]; 4] {
+    let m = &matrix.0;
+    [
+        [m[0], m[1], m[2], m[3]],
+        [m[4], m[5], m[6], m[7]],
+        [m[8], m[9], m[10], m[11]],
+        [m[12], m[13], m[14], m[15]],
+    ]
+}
+
+fn shadow_plan() -> ShadowPlan {
+    ShadowPlan {
+        cascades: 4,
+        resolution: 256,
+        pcss_blocker_taps: 8,
+        pcss_filter_taps: 8,
+    }
+}
+
+/// Saída de um frame: albedo do GBuffer (`Rgba8UnormSrgb`, bytes) e HDR direto (`Rgba16Float`, bytes).
+struct Frame {
+    albedo: Vec<u8>,
+    hdr: Vec<u8>,
+}
+
+/// Serializa os testes de GPU deste arquivo: com vários dispositivos vivos ao mesmo tempo no processo, o
+/// driver de Vulkan local caiu com SIGSEGV em ~3 de 10 execuções (ver relatório F2.2).
+static GPU_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+struct Rig {
+    _serial: std::sync::MutexGuard<'static, ()>,
+    gpu: GpuContext,
+    targets: FrameTargets,
+    pipelines: RasterPipelines,
+    shadow: ShadowMap,
+    uniform: wgpu::Buffer,
+    frame_bind: wgpu::BindGroup,
+    texture_bind: wgpu::BindGroup,
+    uploader: MeshUploader,
+    side: u32,
+}
+
+impl Rig {
+    fn new(side: u32) -> Option<Self> {
+        let serial = GPU_SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut gpu = match GpuContext::new_blocking() {
+            Ok(gpu) => gpu,
+            Err(GpuError::NoAdapter) => return None,
+            Err(error) => panic!("device wgpu indisponível: {error}"),
+        };
+        let targets = FrameTargets::new(&mut gpu, side, side);
+        let pipelines = RasterPipelines::new(&gpu.device);
+        let shadow = ShadowMap::new(&mut gpu, &pipelines, 256, 4);
+        let uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("teste.f22.uniform"),
+            size: std::mem::size_of::<FrameUniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
+        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        Some(Self {
+            _serial: serial,
+            gpu,
+            targets,
+            pipelines,
+            shadow,
+            uniform,
+            frame_bind,
+            texture_bind,
+            uploader: MeshUploader::new(),
+            side,
+        })
+    }
+
+    /// Sobe a cena pelo `MeshUploader` (o caminho real de materiais e texturas).
+    fn upload(&mut self, scene: &SceneSnapshot) -> SceneUpload {
+        self.uploader.upload_scene(&mut self.gpu, scene)
+    }
+
+    /// GBuffer com a tabela de materiais, sombra desligada e passe direto com o sol (sem céu nem ambiente).
+    fn render(&mut self, camera: &Camera, sun: [f32; 3], upload: &SceneUpload) -> Frame {
+        // Alvo quadrado: aspecto 1.
+        let aspect = 1.0;
+        let view_projection = camera.view_projection(aspect, true).expect("view-projection");
+        let inverse = view_projection.inverse().expect("inversa");
+        let (depth_a, depth_b) = camera.depth_reconstruction(true);
+        let position = camera.position;
+        let side = self.side as f32;
+        let uniforms = FrameUniforms {
+            view_proj: uniform_matrix(&view_projection),
+            inv_view_proj: uniform_matrix(&inverse),
+            camera_pos: [position.x, position.y, position.z, 1.0],
+            sun_dir: [sun[0], sun[1], sun[2], 0.0],
+            sun_color: [1.0, 1.0, 1.0, 1.0],
+            sky_zenith: [0.0; 4],
+            sky_horizon: [0.0; 4],
+            depth_ab: [depth_a, depth_b, 0.0, 0.0],
+            lighting: [0.0; 4],
+            screen: [side, side, 1.0 / side, 1.0 / side],
+            prev_view_proj: uniform_matrix(&view_projection),
+            jitter: [0.0; 4],
+        };
+        self.gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
+        let set = self.pipelines.material_set(&self.gpu, &upload.materials);
+
+        let t = &self.targets;
+        let clear = |view| wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                store: wgpu::StoreOp::Store,
+            },
+        };
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.f22") });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("gbuffer-f22"),
+                color_attachments: &[
+                    Some(clear(&t.gbuffer_albedo.view)),
+                    Some(clear(&t.gbuffer_normal_rough.view)),
+                    Some(clear(&t.gbuffer_material.view)),
+                    Some(clear(&t.gbuffer_geom_normal.view)),
+                    Some(clear(&t.gbuffer_velocity.view)),
+                ],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &t.gbuffer_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &set, &upload.entities);
+        }
+        let params = ShadowParams {
+            plan: shadow_plan(),
+            light_tan: light_tan(0.5),
+        };
+        self.shadow.render(&self.gpu, &mut encoder, &self.pipelines, params, None, &upload.entities);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("direct-f22"),
+                color_attachments: &[Some(clear(&t.hdr.view))],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipelines.direct);
+            pass.set_bind_group(0, &self.frame_bind, &[]);
+            pass.set_bind_group(1, &self.texture_bind, &[]);
+            pass.set_bind_group(2, self.shadow.sample_bind_group(), &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.gpu.queue.submit(Some(encoder.finish()));
+        Frame {
+            albedo: read_texture(&self.gpu, &t.gbuffer_albedo.texture, self.side, self.side).expect("readback do albedo"),
+            hdr: read_texture(&self.gpu, &t.hdr.texture, self.side, self.side).expect("readback do HDR"),
+        }
+    }
+}
+
+/// Bytes RGBA de um pixel do albedo (coluna, linha).
+fn albedo_at(frame: &Frame, side: u32, column: u32, row: u32) -> [u8; 4] {
+    let offset = ((row * side + column) * 4) as usize;
+    [
+        frame.albedo[offset],
+        frame.albedo[offset + 1],
+        frame.albedo[offset + 2],
+        frame.albedo[offset + 3],
+    ]
+}
+
+/// Luminância linear do HDR (Rgba16Float) num pixel.
+fn luminance_at(frame: &Frame, side: u32, column: u32, row: u32) -> f32 {
+    let offset = ((row * side + column) * 8) as usize;
+    let channel = |index: usize| f16_to_f32(u16::from_le_bytes([frame.hdr[offset + index * 2], frame.hdr[offset + index * 2 + 1]]));
+    0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2)
+}
+
+/// Snapshot de partida: o fixture pequeno, sem entidades, materiais nem texturas.
+fn empty_snapshot() -> SceneSnapshot {
+    let raw = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/render/fixtures/scene-snapshot.small.json"));
+    let envelope: serde_json::Value = serde_json::from_str(raw).expect("fixture JSON");
+    let mut snapshot: SceneSnapshot = serde_json::from_value(envelope["snapshot"].clone()).expect("snapshot render-scene/1.2");
+    snapshot.entities.clear();
+    snapshot.materials.clear();
+    snapshot.textures.clear();
+    snapshot
+}
+
+fn material(id: &str, color: &str, gloss: f32) -> SceneMaterial {
+    let mut material = SceneMaterial::renderer_default();
+    material.id = id.to_owned();
+    material.color = color.to_owned();
+    material.gloss = gloss;
+    material
+}
+
+fn entity(id: &str, mesh: SceneMesh, material_ids: &[&str]) -> SceneEntity {
+    let mut entity = SceneEntity::new(id, "mesh");
+    entity.material_ids = material_ids.iter().map(|id| (*id).to_owned()).collect();
+    entity.mesh = Some(mesh);
+    entity
+}
+
+fn scene_mesh(hash: &str, positions: Vec<f32>, normals: Vec<f32>, indices: Vec<u32>, groups: Vec<MeshGroup>) -> SceneMesh {
+    SceneMesh {
+        hash: hash.to_owned(),
+        vertex_count: (positions.len() / 3) as u32,
+        index_count: indices.len() as u32,
+        positions,
+        normals,
+        indices,
+        groups,
+        ..SceneMesh::default()
+    }
+}
+
+/// Quadrilátero com dois triângulos; a normal é o produto `(b − a) × (c − a)`, com o enrolamento dado.
+fn quad(corners: [[f32; 3]; 4]) -> (Vec<f32>, Vec<f32>, Vec<u32>) {
+    let a = corners[0];
+    let u = [corners[1][0] - a[0], corners[1][1] - a[1], corners[1][2] - a[2]];
+    let v = [corners[2][0] - a[0], corners[2][1] - a[1], corners[2][2] - a[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    let n = [n[0] / length, n[1] / length, n[2] / length];
+    let positions: Vec<f32> = corners.iter().flatten().copied().collect();
+    let normals: Vec<f32> = (0..4).flat_map(|_| n).collect();
+    (positions, normals, vec![0, 1, 2, 0, 2, 3])
+}
+
+/// Esfera de raio `radius` centrada em `center`; triângulos com enrolamento para fora.
+fn sphere(center: [f32; 3], radius: f32) -> (Vec<f32>, Vec<f32>, Vec<u32>) {
+    const STACKS: u32 = 48;
+    const SLICES: u32 = 96;
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    for i in 0..=STACKS {
+        let phi = std::f32::consts::PI * i as f32 / STACKS as f32;
+        for j in 0..=SLICES {
+            let theta = 2.0 * std::f32::consts::PI * j as f32 / SLICES as f32;
+            let n = [phi.sin() * theta.cos(), phi.sin() * theta.sin(), phi.cos()];
+            positions.extend([center[0] + radius * n[0], center[1] + radius * n[1], center[2] + radius * n[2]]);
+            normals.extend(n);
+        }
+    }
+    let row = SLICES + 1;
+    let point = |index: u32| -> [f32; 3] {
+        let k = index as usize * 3;
+        [positions[k], positions[k + 1], positions[k + 2]]
+    };
+    let mut indices = Vec::new();
+    for i in 0..STACKS {
+        for j in 0..SLICES {
+            let a = i * row + j;
+            let b = a + row;
+            for tri in [[a, a + 1, b + 1], [a, b + 1, b]] {
+                let (pa, pb, pc) = (point(tri[0]), point(tri[1]), point(tri[2]));
+                let u = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]];
+                let v = [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]];
+                let geometric = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                let outward = [
+                    (pa[0] + pb[0] + pc[0]) / 3.0 - center[0],
+                    (pa[1] + pb[1] + pc[1]) / 3.0 - center[1],
+                    (pa[2] + pb[2] + pc[2]) / 3.0 - center[2],
+                ];
+                if geometric[0] * outward[0] + geometric[1] * outward[1] + geometric[2] * outward[2] < 0.0 {
+                    indices.extend([tri[0], tri[2], tri[1]]);
+                } else {
+                    indices.extend(tri);
+                }
+            }
+        }
+    }
+    (positions, normals, indices)
+}
+
+/// Checker 8×8 sRGB: casa clara `#e0e0e0` onde (x + y) é par, escura `#202020` onde é ímpar.
+fn checker_image() -> CpuImage {
+    const LIGHT: u8 = 224;
+    const DARK: u8 = 32;
+    let mut rgba = Vec::with_capacity(8 * 8 * 4);
+    for y in 0..8u32 {
+        for x in 0..8u32 {
+            let value = if (x + y) % 2 == 0 { LIGHT } else { DARK };
+            rgba.extend_from_slice(&[value, value, value, 255]);
+        }
+    }
+    CpuImage { width: 8, height: 8, rgba }
+}
+
+/// Grava o HDR como PNG sRGB aproximado, quando `HESTIA_F22_OUT` está definido.
+fn write_png_if_requested(name: &str, frame: &Frame, side: u32) {
+    let Some(dir) = std::env::var_os("HESTIA_F22_OUT") else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).expect("pasta de saída");
+    let encode = |linear: f32| -> u8 {
+        let clamped = linear.clamp(0.0, 1.0);
+        let encoded = if clamped <= 0.003_130_8 {
+            12.92 * clamped
+        } else {
+            1.055 * clamped.powf(1.0 / 2.4) - 0.055
+        };
+        (encoded * 255.0).round() as u8
+    };
+    let mut rgb = Vec::with_capacity((side * side * 3) as usize);
+    for row in 0..side {
+        for column in 0..side {
+            let offset = ((row * side + column) * 8) as usize;
+            let channel = |index: usize| f16_to_f32(u16::from_le_bytes([frame.hdr[offset + index * 2], frame.hdr[offset + index * 2 + 1]]));
+            rgb.extend([encode(channel(0)), encode(channel(1)), encode(channel(2))]);
+        }
+    }
+    let file = std::fs::File::create(dir.join(name)).expect("arquivo PNG");
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), side, side);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().expect("cabeçalho PNG");
+    writer.write_image_data(&rgb).expect("dados PNG");
+}
+
+/// Parede em y = 0 virada para −Y (vista da câmera em −Y), dividida em dois grupos de índices com materiais
+/// diferentes. Esquerda (x < 0): `left`; direita (x > 0): `right`.
+fn two_material_wall(left: &str, right: &str) -> SceneMesh {
+    let (mut positions, mut normals, mut indices) = quad([[-3.0, 0.0, -3.0], [0.0, 0.0, -3.0], [0.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let (positions_right, normals_right, indices_right) = quad([[0.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [0.0, 0.0, 3.0]]);
+    let base = (positions.len() / 3) as u32;
+    positions.extend(positions_right);
+    normals.extend(normals_right);
+    indices.extend(indices_right.iter().map(|index| index + base));
+    let groups = vec![
+        MeshGroup {
+            start: 0,
+            count: 6,
+            material_id: Some(left.to_owned()),
+        },
+        MeshGroup {
+            start: 6,
+            count: 6,
+            material_id: Some(right.to_owned()),
+        },
+    ];
+    scene_mesh("parede-dois-materiais", positions, normals, indices, groups)
+}
+
+/// Pixel (coluna, linha) cujo centro cai em (x, z) do plano y = 0 visto da `front_camera`.
+fn wall_pixel_centre(column: u32, row: u32) -> (f32, f32) {
+    // Câmera em (0, −8, 0) olhando +Y: no plano y = 0, a distância é 8 m; altura do campo = 2·tan(fov/2)·8.
+    let half = (FOV_Y * 0.5).tan() * 8.0;
+    let ndc_x = (column as f32 + 0.5) / SIDE as f32 * 2.0 - 1.0;
+    let ndc_y = 1.0 - (row as f32 + 0.5) / SIDE as f32 * 2.0;
+    (ndc_x * half, ndc_y * half)
+}
+
+#[test]
+fn parede_com_dois_materiais_pinta_cada_metade_com_a_sua_cor() {
+    // Esquerda #ff0000 ⇒ linear (1, 0, 0) ⇒ albedo sRGB (255, 0, 0); direita #0000ff ⇒ (0, 0, 255).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let mut scene = empty_snapshot();
+    scene.materials = vec![material("mA", "#ff0000", 0.5), material("mB", "#0000ff", 0.5)];
+    scene.entities = vec![entity("parede", two_material_wall("mA", "mB"), &["mA"])];
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    write_png_if_requested("parede-2-materiais.png", &frame, SIDE);
+
+    assert_eq!(albedo_at(&frame, SIDE, SIDE / 4, SIDE / 2), [255, 0, 0, 255], "metade esquerda");
+    assert_eq!(albedo_at(&frame, SIDE, 3 * SIDE / 4, SIDE / 2), [0, 0, 255, 255], "metade direita");
+}
+
+#[test]
+fn um_bit_de_material_muda_o_pixel() {
+    // #0000ff → #0000fe muda o canal azul de 255 para 254 (sRGB); o pixel da metade direita muda.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let mut scene = empty_snapshot();
+    scene.materials = vec![material("mA", "#ff0000", 0.5), material("mB", "#0000ff", 0.5)];
+    scene.entities = vec![entity("parede", two_material_wall("mA", "mB"), &["mA"])];
+    let before = rig.upload(&scene);
+    let frame_before = rig.render(&front_camera(), [0.3, -0.5, 0.8], &before);
+    let pixel_before = albedo_at(&frame_before, SIDE, 3 * SIDE / 4, SIDE / 2);
+
+    scene.materials[1].color = "#0000fe".to_owned();
+    let after = rig.upload(&scene);
+    let frame_after = rig.render(&front_camera(), [0.3, -0.5, 0.8], &after);
+    let pixel_after = albedo_at(&frame_after, SIDE, 3 * SIDE / 4, SIDE / 2);
+
+    assert_eq!(pixel_before, [0, 0, 255, 255]);
+    assert_ne!(pixel_before, pixel_after, "um bit de cor tem de mudar o pixel");
+    assert!((i32::from(pixel_after[2]) - 254).abs() <= 1, "azul = {}", pixel_after[2]);
+    assert_eq!(pixel_after[0], 0);
+}
+
+#[test]
+fn checker_srgb_casa_clara_no_centro_e_vizinha_escura() {
+    // Plano y = 0, textura 8×8 com escala de 1 m. O centro do pixel (SIDE/2, SIDE/2) cai em (x, z) ≈ (0, 0);
+    // o offset é escolhido para que o `t = (p + offset)·8` do centro seja exatamente 0,5 (centro do texel 0,
+    // casa clara #e0e0e0 = 224). O pixel 8 colunas à direita cai perto de t = 1,5 (texel 1, escuro).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    rig.uploader.register_image("checker", checker_image());
+    let (centre_x, centre_z) = wall_pixel_centre(SIDE / 2, SIDE / 2);
+    let offset = [0.5 / 8.0 - centre_x, 0.5 / 8.0 - centre_z];
+    let mut textured = material("mT", "#ffffff", 0.5);
+    textured.textures = vec![MaterialTexture {
+        slot: TextureSlot::Color,
+        texture_id: "checker".to_owned(),
+    }];
+    textured.texture_mapping.scale_meters = 1.0;
+    textured.texture_mapping.offset_meters = offset;
+
+    let mut scene = empty_snapshot();
+    scene.materials = vec![textured];
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    scene.entities = vec![entity("chao", scene_mesh("chao-checker", positions, normals, indices, Vec::new()), &["mT"])];
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+
+    let light = albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2);
+    for channel in &light[..3] {
+        assert!((i32::from(*channel) - 224).abs() <= 2, "casa clara: {light:?}");
+    }
+    let neighbour = albedo_at(&frame, SIDE, SIDE / 2 + 8, SIDE / 2);
+    assert!((i32::from(neighbour[0]) - 224).abs() > 100, "vizinha tem de ser escura: {neighbour:?}");
+}
+
+#[test]
+fn esfera_de_checker_para_inspecao() {
+    // Esfera de raio 1 m com o checker 8×8 (escala de 0,5 m por tile, repetição). Sem asserção de cor:
+    // grava `esfera-checker.png` com `HESTIA_F22_OUT`, e confere só que a esfera apareceu (centro não é fundo).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    rig.uploader.register_image("checker", checker_image());
+    let mut textured = material("mE", "#ffffff", 0.6);
+    textured.textures = vec![MaterialTexture {
+        slot: TextureSlot::Color,
+        texture_id: "checker".to_owned(),
+    }];
+    textured.texture_mapping.scale_meters = 0.5;
+    let (positions, normals, indices) = sphere([0.0, 0.0, 0.0], 1.0);
+    let mut scene = empty_snapshot();
+    scene.materials = vec![textured];
+    scene.entities = vec![entity("esfera", scene_mesh("esfera-checker", positions, normals, indices, Vec::new()), &["mE"])];
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&camera_at([0.0, -6.0, 1.0], [0.0, 0.0, 0.0], FOV_Y), [0.3, -0.5, 0.8], &upload);
+    write_png_if_requested("esfera-checker.png", &frame, SIDE);
+    assert_ne!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2)[0], 0, "a esfera tem de aparecer no centro");
+}
+
+#[test]
+fn double_sided_falso_nao_desenha_a_face_de_tras_e_verdadeiro_desenha() {
+    // Plano y = 0 com normal −Y; a câmera em (0, 8, 0) vê a face de trás. Branco #ffffff ⇒ albedo 255;
+    // sem a face de trás, o pixel é o fundo.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let camera = camera_at([0.0, 8.0, 0.0], [0.0, 0.0, 0.0], FOV_Y);
+    // Fundo = clear preto com alfa 1: [0, 0, 0, 255].
+    for (double_sided, expected) in [(false, [0, 0, 0, 255]), (true, [255, 255, 255, 255])] {
+        let mut white = material("mW", "#ffffff", 0.5);
+        white.double_sided = double_sided;
+        let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+        let mut scene = empty_snapshot();
+        scene.materials = vec![white];
+        scene.entities = vec![entity("plano", scene_mesh("plano-verso", positions, normals, indices, Vec::new()), &["mW"])];
+        let upload = rig.upload(&scene);
+        let frame = rig.render(&camera, [0.3, -0.5, 0.8], &upload);
+        assert_eq!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2), expected, "doubleSided = {double_sided}");
+    }
+}
+
+#[test]
+fn alpha_mask_abaixo_do_limiar_mostra_o_fundo() {
+    // Limiar 0,5. Opacidade 0,2 ⇒ descartado (fundo). Opacidade 0,8 ⇒ desenhado (255).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    // Fundo = clear preto com alfa 1: [0, 0, 0, 255].
+    for (opacity, expected) in [(0.2_f32, [0, 0, 0, 255]), (0.8, [255, 255, 255, 255])] {
+        let mut masked = material("mM", "#ffffff", 0.5);
+        masked.alpha_mode = AlphaMode::Mask;
+        masked.opacity = opacity;
+        let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+        let mut scene = empty_snapshot();
+        scene.materials = vec![masked];
+        scene.entities = vec![entity("grade", scene_mesh("grade-mask", positions, normals, indices, Vec::new()), &["mM"])];
+        let upload = rig.upload(&scene);
+        let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+        assert_eq!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2), expected, "opacidade {opacity}");
+    }
+}
+
+#[test]
+fn cinco_degraus_de_roughness_alargam_o_realce() {
+    // Cinco esferas de raio 1 m em x = −4, −2, 0, 2, 4, metal #cc9933 (linear ≈ 0,6039/0,3185/0,0332),
+    // roughness 0,1 a 0,9. A largura do realce (pixels com luminância ≥ metade do pico, na linha do pico)
+    // tem de crescer com a roughness.
+    const SIDE_SPHERES: u32 = 384;
+    let Some(mut rig) = Rig::new(SIDE_SPHERES) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let roughness = [0.1_f32, 0.3, 0.5, 0.7, 0.9];
+    let mut scene = empty_snapshot();
+    scene.materials = roughness
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let mut material = material(&format!("mS{i}"), "#cc9933", 1.0 - r);
+            material.metalness = 1.0;
+            material
+        })
+        .collect();
+    scene.entities = roughness
+        .iter()
+        .enumerate()
+        .map(|(i, _)| {
+            let x = -4.0 + 2.0 * i as f32;
+            let (positions, normals, indices) = sphere([x, 0.0, 0.0], 1.0);
+            let id = format!("esfera{i}");
+            entity(&id, scene_mesh(&id, positions, normals, indices, Vec::new()), &[&format!("mS{i}")])
+        })
+        .collect();
+    let upload = rig.upload(&scene);
+    let camera = camera_at([0.0, -14.0, 0.0], [0.0, 0.0, 0.0], 0.9);
+    let frame = rig.render(&camera, [0.3, -0.5, 0.8], &upload);
+    write_png_if_requested("degraus-roughness.png", &frame, SIDE_SPHERES);
+
+    let widths: Vec<u32> = (0..roughness.len())
+        .map(|i| {
+            // Centro da esfera i na tela: x_mundo = −4 + 2i ⇒ coluna pelo mesmo mapeamento da câmera.
+            let half = (0.9_f32 * 0.5).tan() * 14.0;
+            let centre_x = -4.0 + 2.0 * i as f32;
+            let column_centre = ((centre_x / half) + 1.0) * 0.5 * SIDE_SPHERES as f32;
+            let radius_px = (1.0 / half) * 0.5 * SIDE_SPHERES as f32;
+            let (lo, hi) = (column_centre - radius_px, column_centre + radius_px);
+            let mut peak = (0.0_f32, 0_u32, 0_u32);
+            for row in (SIDE_SPHERES / 2 - radius_px as u32)..(SIDE_SPHERES / 2 + radius_px as u32) {
+                for column in (lo as u32)..(hi as u32).min(SIDE_SPHERES) {
+                    let value = luminance_at(&frame, SIDE_SPHERES, column, row);
+                    if value > peak.0 {
+                        peak = (value, column, row);
+                    }
+                }
+            }
+            let (value, _, row) = peak;
+            (lo as u32..hi as u32)
+                .filter(|column| luminance_at(&frame, SIDE_SPHERES, *column, row) >= 0.5 * value)
+                .count() as u32
+        })
+        .collect();
+    assert!(widths.windows(2).all(|pair| pair[0] < pair[1]), "largura do realce por degrau = {widths:?}");
+}
+
+#[test]
+fn determinismo_tres_vezes_o_mesmo_quadro() {
+    // Três renderizações da mesma cena (parede de dois materiais) dão os mesmos bytes de albedo e HDR.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let mut scene = empty_snapshot();
+    scene.materials = vec![material("mA", "#ff0000", 0.5), material("mB", "#0000ff", 0.5)];
+    scene.entities = vec![entity("parede", two_material_wall("mA", "mB"), &["mA"])];
+    let upload = rig.upload(&scene);
+    let first = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    for _ in 0..2 {
+        let again = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+        assert_eq!(first.albedo, again.albedo);
+        assert_eq!(first.hdr, again.hdr);
+    }
+}
+
+#[test]
+fn normal_map_inclina_o_sombreamento_e_fica_finito() {
+    // Parede plana (normal −Y) com normal map 2×2 de texel (255, 128, 128) ⇒ nt ≈ (1, 0, 0): a normal
+    // pende para +X (eixo T da parede). O sombreamento do centro muda em relação a sem normal map.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let tilt = CpuImage {
+        width: 2,
+        height: 2,
+        rgba: [255_u8, 128, 128, 255].repeat(4),
+    };
+    rig.uploader.register_image("tilt", tilt);
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let sun = [0.3, -0.5, 0.8];
+    let mut plain_scene = empty_snapshot();
+    plain_scene.materials = vec![material("mN", "#808080", 0.5)];
+    plain_scene.entities = vec![entity(
+        "parede",
+        scene_mesh("parede-n", positions.clone(), normals.clone(), indices.clone(), Vec::new()),
+        &["mN"],
+    )];
+    let plain_upload = rig.upload(&plain_scene);
+    let plain = rig.render(&front_camera(), sun, &plain_upload);
+
+    let mut mapped_material = material("mN", "#808080", 0.5);
+    mapped_material.textures = vec![MaterialTexture {
+        slot: TextureSlot::Normal,
+        texture_id: "tilt".to_owned(),
+    }];
+    let mut mapped_scene = empty_snapshot();
+    mapped_scene.materials = vec![mapped_material];
+    mapped_scene.entities = vec![entity("parede", scene_mesh("parede-n", positions, normals, indices, Vec::new()), &["mN"])];
+    let mapped_upload = rig.upload(&mapped_scene);
+    let mapped = rig.render(&front_camera(), sun, &mapped_upload);
+
+    let plain_lum = luminance_at(&plain, SIDE, SIDE / 2, SIDE / 2);
+    let mapped_lum = luminance_at(&mapped, SIDE, SIDE / 2, SIDE / 2);
+    assert!(mapped_lum.is_finite() && mapped_lum > 0.0, "luminância com normal map = {mapped_lum}");
+    assert!((mapped_lum - plain_lum).abs() > 0.01, "sem efeito do normal map: {plain_lum} vs {mapped_lum}");
+}
+
+#[test]
+fn textura_ausente_cai_para_a_cor_do_material() {
+    // Textura referenciada mas não registrada: o slot cai para o fator (CONTRATO-CENA §3.5). Cor #00ff00.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let mut green = material("mV", "#00ff00", 0.5);
+    green.textures = vec![MaterialTexture {
+        slot: TextureSlot::Color,
+        texture_id: "nao-registrada".to_owned(),
+    }];
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let mut scene = empty_snapshot();
+    scene.materials = vec![green];
+    scene.entities = vec![entity("verde", scene_mesh("verde", positions, normals, indices, Vec::new()), &["mV"])];
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_eq!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2), [0, 255, 0, 255]);
+}

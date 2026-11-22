@@ -5,6 +5,7 @@ export * from './dxfLayerStyle.ts';
 export * from './cad.ts';
 export * from './componentes.ts';
 export * from './fonteDeLuz.ts';
+export * from './luzParaCena.ts';
 export * from './componentCommands.ts';
 export * from './priority.ts';
 export * from './termino.ts';

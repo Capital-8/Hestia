@@ -26,8 +26,10 @@ use std::time::Instant;
 use render_atmosphere::SkyParams;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
+use render_core::validate::SceneWarning;
 use render_core::{Bvh, Camera, Mat4, QualityPlan};
-use render_post::{ToneParams, TonemapPass};
+use render_post::params::EXPOSURE_FRAME_DT_S;
+use render_post::{ExposureParams, ExposurePass, ToneParams, TonemapPass};
 use render_raster::params::{
     DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M,
     RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
@@ -41,6 +43,8 @@ use render_raster::{
 use wgpu::util::DeviceExt;
 
 use crate::ground::ground_plane;
+#[cfg(feature = "native")]
+use crate::textures::{texture_roots_from_env, TextureLoader};
 
 /// Ordem canônica de `render-frame-graph.json` (`passes[].id`, F0.23). **Não reordene.**
 pub const PASS_ORDER: [&str; 18] = [
@@ -115,6 +119,10 @@ pub struct FrameStats {
     pub within_limit: bool,
     pub cpu_ms: f64,
     pub passes: Vec<PassRun>,
+    /// EV efetivo do frame, registrado no still (`exposureEv`, `D-EXPOSICAO-STILL`). `None` na prévia.
+    pub exposure_ev: Option<f64>,
+    /// Avisos de textura novos neste frame (slot que caiu para o fator). Vazio se tudo carregou.
+    pub texture_warnings: Vec<SceneWarning>,
 }
 
 /// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
@@ -166,6 +174,9 @@ pub struct FrameGraph {
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
     tonemap_texture_bind: wgpu::BindGroup,
+    /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
+    exposure: ExposurePass,
+    exposure_texture_bind: wgpu::BindGroup,
     readback: wgpu::Buffer,
     width: u32,
     height: u32,
@@ -179,6 +190,9 @@ pub struct FrameGraph {
     rt_scene: Option<RtScene>,
     /// Quantas vezes o BVH do `shadows-rt` foi construído (depuração e teste de cache).
     rt_builds: u32,
+    /// Bytes das texturas da cena (F2.2b): carrega, confere o hash e registra no `uploader`.
+    #[cfg(feature = "native")]
+    textures: TextureLoader,
 }
 
 /// BVH de mundo em GPU com a chave da geometria que o gerou.
@@ -223,6 +237,8 @@ impl FrameGraph {
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
         let tonemap_texture_bind = tonemap.texture_bind_group(&gpu.device, &targets);
+        let exposure = ExposurePass::new(&gpu.device);
+        let exposure_texture_bind = exposure.texture_bind_group(&gpu.device, &targets);
         let readback = create_readback(&gpu.device, width, height);
         gpu.account_buffer(readback.size());
         Self {
@@ -237,6 +253,8 @@ impl FrameGraph {
             tonemap,
             tonemap_uniform_bind,
             tonemap_texture_bind,
+            exposure,
+            exposure_texture_bind,
             readback,
             width,
             height,
@@ -245,7 +263,15 @@ impl FrameGraph {
             rt,
             rt_scene: None,
             rt_builds: 0,
+            #[cfg(feature = "native")]
+            textures: TextureLoader::new(texture_roots_from_env()),
         }
+    }
+
+    /// Raízes de textura do sidecar (`uri` relativa usa a primeira). Trocar as raízes relê as texturas.
+    #[cfg(feature = "native")]
+    pub fn set_texture_roots(&mut self, roots: Vec<std::path::PathBuf>) {
+        self.textures.set_roots(roots);
     }
 
     /// Contexto de GPU e alvos do último frame (leitura de depuração dos alvos do GBuffer).
@@ -278,6 +304,7 @@ impl FrameGraph {
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.tonemap_texture_bind = self.tonemap.texture_bind_group(&self.gpu.device, &self.targets);
         self.rt.resize(&mut self.gpu, width, height);
+        self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
         self.height = height;
@@ -285,16 +312,40 @@ impl FrameGraph {
 
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
     pub fn run_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
-        self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_preview(settings))
+        self.run_frame_inner(scene, camera, settings, &QualityPlan::for_preview(settings), false)
     }
 
-    /// Executa um frame de **captura** (still): o plano é `QualityPlan::for_capture`.
+    /// Executa um frame de **captura** (still): o plano é `QualityPlan::for_capture`. A exposição
+    /// automática mede só este frame (sem histórico da prévia), então o mesmo cena dá o mesmo EV.
     pub fn run_capture_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
-        self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_capture(settings))
+        self.run_frame_inner(scene, camera, settings, &QualityPlan::for_capture(settings), true)
     }
 
-    /// Frame com plano explícito: sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
+    /// Frame com plano explícito (prévia): sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
     pub fn run_frame_with_plan(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings, plan: &QualityPlan) -> Result<Frame, FrameError> {
+        self.run_frame_inner(scene, camera, settings, plan, false)
+    }
+
+    /// Sincroniza as texturas da cena com o uploader antes do upload (F2.2b).
+    #[cfg(feature = "native")]
+    fn sync_textures(&mut self, scene: &SceneSnapshot) -> Vec<SceneWarning> {
+        self.textures.sync(&mut self.uploader, &scene.textures)
+    }
+
+    /// Build web: sem sistema de arquivos, toda textura cai para o fator do material.
+    #[cfg(not(feature = "native"))]
+    fn sync_textures(&mut self, _scene: &SceneSnapshot) -> Vec<SceneWarning> {
+        Vec::new()
+    }
+
+    fn run_frame_inner(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        still: bool,
+    ) -> Result<Frame, FrameError> {
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
         let aspect = self.width as f32 / self.height as f32;
@@ -311,11 +362,13 @@ impl FrameGraph {
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
+        let texture_warnings = self.sync_textures(scene);
         let upload = self
             .uploader
             .upload_scene_with(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice());
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
+        let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
@@ -375,6 +428,11 @@ impl FrameGraph {
         self.prev_view_proj = Some(view_projection);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         self.tonemap.update(&self.gpu.queue, ToneParams::from_settings(settings));
+        let auto_exposure = settings.atmosphere.exposure.auto;
+        if auto_exposure {
+            self.exposure
+                .update(&self.gpu.queue, ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still));
+        }
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
         let mut encoder = self
@@ -405,13 +463,8 @@ impl FrameGraph {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipelines.gbuffer);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            for entity in &culling.visible {
-                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
-            }
+            // F2.2: um draw por grupo de índices, com o material do grupo (`first_instance`).
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &culling.visible);
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
         }
 
@@ -585,10 +638,18 @@ impl FrameGraph {
             "sharpen",
             PassStatus::NoOp("hdr.sharp é alias de hdr; sharpen real é a etapa E10 (F7)"),
         ));
-        passes.push(PassRun::new(
-            "exposure",
-            PassStatus::NoOp("auto-exposição por histograma é o F2.6; a exposição manual vive no uniform do tonemap"),
-        ));
+        // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
+        // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
+        if auto_exposure {
+            self.exposure.encode(&mut encoder, &self.exposure_texture_bind, self.width, self.height);
+            self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
+            passes.push(PassRun::new("exposure", PassStatus::Executed));
+        } else {
+            passes.push(PassRun::new(
+                "exposure",
+                PassStatus::NoOp("exposição manual: 1/(1,2·2^EV) no uniform do tonemap"),
+            ));
+        }
 
         // 10. tonemap (HDR → ldr.linear).
         self.tonemap
@@ -600,6 +661,17 @@ impl FrameGraph {
 
         self.gpu.queue.submit(Some(encoder.finish()));
         let pixels = self.read_ldr()?;
+        // EV efetivo: no still, o que o frame aplicou (medido ou manual). Na prévia não há leitura.
+        let exposure_ev = if still {
+            if auto_exposure {
+                let readback = self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?;
+                Some(f64::from(readback.solve.ev))
+            } else {
+                Some(settings.atmosphere.exposure.ev)
+            }
+        } else {
+            None
+        };
 
         self.gpu.buffer_bytes = self.uploader.resident_bytes()
             + self.readback.size()
@@ -619,12 +691,14 @@ impl FrameGraph {
             skipped_meshless: upload.skipped_meshless,
             upload_bytes: upload.upload_bytes,
             terrain_missing: ground.terrain_missing,
+            texture_warnings,
             ao: ao_run,
             working_set_mib: self.gpu.working_set_mib(),
             within_target: self.gpu.within_target(),
             within_limit: self.gpu.within_limit(),
             cpu_ms: started.elapsed().as_secs_f64() * 1000.0,
             passes,
+            exposure_ev,
         };
         Ok(Frame {
             width: self.width,

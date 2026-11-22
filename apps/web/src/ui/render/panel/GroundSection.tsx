@@ -14,27 +14,33 @@ import {
   type RenderGroundMode,
   type RenderGroundSettings,
 } from '@hestia/model';
+import { t, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { SelectField, TextField } from './fields.tsx';
 import { colorProblem, type Choice } from './limits.ts';
 import { groundPatch } from './projectSettings.ts';
 
-/** Rótulos PT do modo de terreno (`UI §7.8`). */
-export const GROUND_MODE_LABELS: Record<RenderGroundMode, string> = {
-  project: 'Projeto',
-  plane: 'Plano neutro',
-  none: 'Nenhum',
+/** Chaves i18n do modo de terreno (`UI §7.8`). */
+export const GROUND_MODE_KEYS: Record<RenderGroundMode, keyof Dict> = {
+  project: 'render.ground.mode.project',
+  plane: 'render.ground.mode.plane',
+  none: 'render.ground.mode.none',
 };
 
-export const groundModeOptions = (): Array<Choice<RenderGroundMode>> =>
-  RENDER_GROUND_MODES.map((mode) => ({ value: mode, label: GROUND_MODE_LABELS[mode], disabled: false }));
+export const groundModeOptions = (): Array<Choice<RenderGroundMode>> => {
+  const lang = useI18n.getState().lang;
+  return RENDER_GROUND_MODES.map((mode) => ({ value: mode, label: t(lang, GROUND_MODE_KEYS[mode]), disabled: false }));
+};
 
 const percent = (value: number): string => `${Math.round(value * 100)} %`;
 
 /** Resumo de uma linha do cabeçalho da seção. */
 export function groundSummary(ground: RenderGroundSettings): string {
-  const mode = GROUND_MODE_LABELS[ground.mode];
-  return ground.mode === 'plane' ? `${mode} · ${ground.color} · rugosidade ${percent(ground.roughness)}` : mode;
+  const lang = useI18n.getState().lang;
+  const mode = t(lang, GROUND_MODE_KEYS[ground.mode]);
+  return ground.mode === 'plane'
+    ? t(lang, 'render.ground.summary.plane', { mode, color: ground.color, roughness: percent(ground.roughness) })
+    : mode;
 }
 
 export interface GroundSectionProps {
@@ -46,40 +52,41 @@ export interface GroundSectionProps {
 }
 
 export function GroundSection({ ground, advanced, disabled, disabledReason, onCommit }: GroundSectionProps): ReactElement {
+  const { t: tr } = useT();
   const plane = ground.mode === 'plane';
-  const onlyPlaneReason = disabled ? disabledReason : plane ? undefined : 'Só vale com o plano neutro';
+  const onlyPlaneReason = disabled ? disabledReason : plane ? undefined : tr('render.ground.onlyPlane');
 
   return (
     <div className="rp-fields">
       <SelectField
         id="rp-ground-mode"
-        label="Terreno"
+        label={tr('render.ground.mode')}
         scope="project"
         value={ground.mode}
         options={groundModeOptions()}
         disabled={disabled}
         disabledReason={disabledReason}
-        onCommit={(mode) => onCommit(groundPatch({ mode }), 'Alterar terreno')}
-        onReset={() => onCommit(groundPatch({ mode: DEFAULT_RENDER_GROUND.mode }), 'Restaurar terreno')}
+        onCommit={(mode) => onCommit(groundPatch({ mode }), 'render.undo.groundMode')}
+        onReset={() => onCommit(groundPatch({ mode: DEFAULT_RENDER_GROUND.mode }), 'render.reset.ground')}
       />
       <TextField
         id="rp-ground-color"
-        label="Cor do piso"
+        label={tr('render.ground.color')}
         scope="project"
         value={ground.color}
         placeholder={DEFAULT_RENDER_GROUND.color}
-        hint="Cor sRGB do plano neutro, no formato #rrggbb."
+        hint={tr('render.ground.color.hint')}
         validate={colorProblem}
         disabled={disabled || !plane}
         disabledReason={onlyPlaneReason}
-        onCommit={(color) => onCommit(groundPatch({ color }), 'Alterar cor do piso')}
-        onReset={() => onCommit(groundPatch({ color: DEFAULT_RENDER_GROUND.color }), 'Restaurar cor do piso')}
+        onCommit={(color) => onCommit(groundPatch({ color }), 'render.undo.groundColor')}
+        onReset={() => onCommit(groundPatch({ color: DEFAULT_RENDER_GROUND.color }), 'render.undo.resetGroundColor')}
       />
-      {ground.mode === 'project' ? <p className="rp-hint">Sem terreno no projeto, cai no plano neutro</p> : null}
+      {ground.mode === 'project' ? <p className="rp-hint">{tr('render.ground.project.note')}</p> : null}
       {advanced ? (
         <DecimalField
           id="rp-ground-roughness"
-          label="Rugosidade do piso"
+          label={tr('render.ground.roughness')}
           scope="project"
           value={ground.roughness}
           min={0}
@@ -87,8 +94,8 @@ export function GroundSection({ ground, advanced, disabled, disabledReason, onCo
           step={0.05}
           disabled={disabled || !plane}
           disabledReason={onlyPlaneReason}
-          onCommit={(roughness) => onCommit(groundPatch({ roughness }), 'Alterar rugosidade do piso')}
-          onReset={() => onCommit(groundPatch({ roughness: DEFAULT_RENDER_GROUND.roughness }), 'Restaurar rugosidade do piso')}
+          onCommit={(roughness) => onCommit(groundPatch({ roughness }), 'render.undo.groundRoughness')}
+          onReset={() => onCommit(groundPatch({ roughness: DEFAULT_RENDER_GROUND.roughness }), 'render.undo.resetGroundRoughness')}
         />
       ) : null}
     </div>

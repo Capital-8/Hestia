@@ -21,9 +21,9 @@ use render_service::frame_graph::{Frame, FrameGraph, PassStatus};
 
 /// Ângulo máximo entre uma direção do cone e o eixo do sol (ficha F4.3), em rad.
 const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
-/// Hash FNV-1a do frame de referência sem RT (`REF-praca-v1`, 320×180, prévia padrão). Igual ao
-/// registrado antes do passe `shadows-rt` existir: sem RT a imagem não pode mudar.
-const HASH_REFERENCIA_SEM_RT: u64 = 0xd8e0_b3a6_cc52_5dbf;
+/// Hash FNV-1a do frame de referência sem RT (`REF-praca-v1`, 320×180, prévia padrão), igual ao da
+/// principal `feat/render-enscape-like` (conferido no merge): sem RT a imagem não pode mudar.
+const HASH_REFERENCIA_SEM_RT: u64 = 0x3c0c_6416_84cf_d506;
 
 /// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
 /// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em

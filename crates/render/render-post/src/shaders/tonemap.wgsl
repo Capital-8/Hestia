@@ -1,8 +1,9 @@
-// Tonemap da F2.6a: exposição, saturação e vinheta em linear, depois ACES Hill (RRT+ODT).
+// Tonemap (F2.6a/F2.6b): exposição, saturação e vinheta em linear, depois ACES Hill (RRT+ODT).
 // Ordem (SPEC-COLOR-MANAGEMENT §7.3 itens 8–9, correção em relação ao original, que faz a grade depois):
 //   c = hdr · exposure → saturação (Rec.709, linear) → vinheta (linear) → ACES Hill(toneMapScale) → saturate.
 // O destino é `ldr.linear` em `Rgba8Unorm`; a OETF sRGB e o PNG acontecem no `encode`, fora do
-// frame time (`SPEC-POST-AA-LENTE §9.2`). Sem auto-exposição (F2.6b), bloom, AA ou tint nesta ficha.
+// frame time (`SPEC-POST-AA-LENTE §9.2`). A exposição vem do uniform: manual (`ToneParams`) ou medida pelo
+// passe `exposure` (F2.6b, cópia no mesmo encoder). Sem bloom, AA ou tint.
 // Espelho em CPU das mesmas fórmulas: `src/tonemap_cpu.rs`. Manter os dois idênticos.
 
 struct Tone {

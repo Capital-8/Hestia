@@ -15,25 +15,31 @@ import {
   type RenderQualityLevel,
   type RenderShadowsSettings,
 } from '@hestia/model';
+import { t, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { SelectField, ToggleField } from './fields.tsx';
 import type { Choice } from './limits.ts';
 import { shadowsPatch } from './projectSettings.ts';
 
-/** Rótulos PT da qualidade das sombras (`UI §7.6`). */
-export const SHADOW_QUALITY_LABELS: Record<RenderQualityLevel, string> = {
-  draft: 'Rascunho',
-  medium: 'Média',
-  high: 'Alta',
-  ultra: 'Ultra',
+/** Chaves i18n da qualidade das sombras (`UI §7.6`). */
+export const SHADOW_QUALITY_KEYS: Record<RenderQualityLevel, keyof Dict> = {
+  draft: 'render.level.draft',
+  medium: 'render.level.medium',
+  high: 'render.level.high',
+  ultra: 'render.level.ultra',
 };
 
-export const shadowQualityOptions = (): Array<Choice<RenderQualityLevel>> =>
-  RENDER_QUALITY_LEVELS.map((quality) => ({ value: quality, label: SHADOW_QUALITY_LABELS[quality], disabled: false }));
+export const shadowQualityOptions = (): Array<Choice<RenderQualityLevel>> => {
+  const lang = useI18n.getState().lang;
+  return RENDER_QUALITY_LEVELS.map((quality) => ({ value: quality, label: t(lang, SHADOW_QUALITY_KEYS[quality]), disabled: false }));
+};
 
 /** Resumo de uma linha do cabeçalho da seção. */
 export function shadowsSummary(shadows: RenderShadowsSettings): string {
-  return shadows.enabled ? `Ligadas · ${SHADOW_QUALITY_LABELS[shadows.quality]}` : 'Sombras desligadas';
+  const lang = useI18n.getState().lang;
+  return shadows.enabled
+    ? t(lang, 'render.shadows.summary.on', { quality: t(lang, SHADOW_QUALITY_KEYS[shadows.quality]) })
+    : t(lang, 'render.shadows.off');
 }
 
 export interface ShadowsSectionProps {
@@ -45,56 +51,57 @@ export interface ShadowsSectionProps {
 }
 
 export function ShadowsSection({ shadows, advanced, disabled, disabledReason, onCommit }: ShadowsSectionProps): ReactElement {
+  const { t: tr } = useT();
   const off = !shadows.enabled;
-  const offReason = disabled ? disabledReason : off ? 'Sombras desligadas' : undefined;
+  const offReason = disabled ? disabledReason : off ? tr('render.shadows.off') : undefined;
 
   return (
     <div className="rp-fields">
       <ToggleField
         id="rp-shadows-enabled"
-        label="Sombras"
+        label={tr('render.section.shadows')}
         scope="project"
         checked={shadows.enabled}
         disabled={disabled}
         disabledReason={disabledReason}
-        onCommit={(enabled) => onCommit(shadowsPatch({ enabled }), enabled ? 'Ligar sombras' : 'Desligar sombras')}
-        onReset={() => onCommit(shadowsPatch({ enabled: DEFAULT_RENDER_SHADOWS.enabled }), 'Restaurar sombras')}
+        onCommit={(enabled) => onCommit(shadowsPatch({ enabled }), enabled ? 'render.undo.shadowsOn' : 'render.undo.shadowsOff')}
+        onReset={() => onCommit(shadowsPatch({ enabled: DEFAULT_RENDER_SHADOWS.enabled }), 'render.reset.shadows')}
       />
       <SelectField
         id="rp-shadow-quality"
-        label="Qualidade"
+        label={tr('render.section.quality')}
         scope="project"
         value={shadows.quality}
         options={shadowQualityOptions()}
         disabled={disabled || off}
         disabledReason={offReason}
-        onCommit={(quality) => onCommit(shadowsPatch({ quality }), 'Alterar qualidade das sombras')}
-        onReset={() => onCommit(shadowsPatch({ quality: DEFAULT_RENDER_SHADOWS.quality }), 'Restaurar qualidade das sombras')}
+        onCommit={(quality) => onCommit(shadowsPatch({ quality }), 'render.undo.shadowQuality')}
+        onReset={() => onCommit(shadowsPatch({ quality: DEFAULT_RENDER_SHADOWS.quality }), 'render.undo.resetShadowQuality')}
       />
       {advanced ? (
         <>
           <DecimalField
             id="rp-shadow-sharpness"
-            label="Nitidez"
+            label={tr('render.shadows.sharpness')}
             scope="project"
             value={shadows.sharpness}
             min={0}
             max={1}
             step={0.05}
-            hint="0 suaviza a borda; 1 deixa a sombra dura."
+            hint={tr('render.shadows.sharpness.hint')}
             disabled={disabled || off}
             disabledReason={offReason}
-            onCommit={(sharpness) => onCommit(shadowsPatch({ sharpness }), 'Alterar nitidez das sombras')}
-            onReset={() => onCommit(shadowsPatch({ sharpness: DEFAULT_RENDER_SHADOWS.sharpness }), 'Restaurar nitidez das sombras')}
+            onCommit={(sharpness) => onCommit(shadowsPatch({ sharpness }), 'render.undo.shadowSharpness')}
+            onReset={() => onCommit(shadowsPatch({ sharpness: DEFAULT_RENDER_SHADOWS.sharpness }), 'render.undo.resetShadowSharpness')}
           />
           <ToggleField
             id="rp-cloud-shadow"
-            label="Sombra das nuvens"
+            label={tr('render.shadows.cloud')}
             scope="project"
             phase="F3"
             checked={shadows.cloudShadow}
             disabled
-            disabledReason="Sombra de nuvem entra com a atmosfera física (F3)"
+            disabledReason={tr('render.shadows.cloud.reason')}
             onCommit={() => undefined}
           />
         </>
