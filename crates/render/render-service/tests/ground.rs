@@ -22,7 +22,11 @@ fn root() -> PathBuf {
 
 fn default_settings() -> RenderSettings {
     let raw = std::fs::read_to_string(root().join("tests/render/contract/fixtures/settings.default.json")).expect("settings default");
-    serde_json::from_str(&raw).expect("settings canônico")
+    let mut settings: RenderSettings = serde_json::from_str(&raw).expect("settings canônico");
+    // F4.5: com TAA ligado cada frame tem jitter próprio; estes testes comparam pixels do chão sem AA
+    // temporal. O comportamento do TAA está em `tests/taa.rs`.
+    settings.quality.temporal_aa = false;
+    settings
 }
 
 fn with_mode(mode: GroundMode) -> RenderSettings {

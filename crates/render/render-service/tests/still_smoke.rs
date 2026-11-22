@@ -101,9 +101,9 @@ fn still_1920x1080_gera_png_real_com_hash_e_sem_pixels_no_done() {
     assert_eq!(done.seed, 42, "seed default vai no done");
     assert_eq!(done.settings_hash, core_settings.settings_hash());
     assert_eq!(done.outputs.len(), 1);
-    // M1: o grafo renderiza um raster por job; o `done` reporta o valor efetivo (1 spp), não o
-    // eco do pedido (32). `DESVIOS.md` F1.11 registra a decisão.
-    assert_eq!(done.stats.samples, Some(1), "stats.samples precisa ser o efetivo, não o pedido");
+    // F4.5: o grafo acumula `CAPTURE_JITTER_SAMPLES` (16) frames jitterados e o `done` reporta o
+    // valor efetivo (16 spp), não o eco do pedido (32). `DESVIOS.md` F1.11 registra a decisão.
+    assert_eq!(done.stats.samples, Some(16), "stats.samples precisa ser o efetivo, não o pedido");
     assert_eq!(done.stats.preset, Some(render_protocol::CapturePreset::Capture));
 
     let output = &done.outputs[0];
