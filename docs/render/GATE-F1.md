@@ -16,7 +16,7 @@
 | 6 | View `render`: aba única, palco, faixa contextual, status, HUD, painel | teste manual §3 | ⏳ executar |
 | 7 | Órbita/voo, pausa, captura, galeria/casca, F5 | teste manual §3 | ⏳ executar |
 | 8 | `render.ack`/`seq`, reconexão, `bye` e troca de projeto (A4/M8/M9) | testes de integração/sessão | ✅ |
-| 9 | Suíte TS isolada verde | `npx vitest run` | ⏳ executar |
+| 9 | Suíte TS isolada verde | `npx vitest run --maxWorkers=2` (app fechado) | ✅ 1514/1515 arquivos, 17.377 testes, exit 0 |
 | 10 | Protótipo antigo removido | `crates/hestia-renderer` e overlay ausentes | ✅ |
 | 11 | DVs abertos declarados | `DESVIOS.md` (DV-71, DV-73, DV-74) | ✅ |
 
@@ -30,7 +30,7 @@
 (npm) npm run check:render-boundaries                                 # 8/8
 (npm) NODE_OPTIONS=--max-old-space-size=8192 npm run typecheck        # exit 0
 (npm) npm run lint                                                    # exit 0
-(npm) npx vitest run                                                  # ver §3
+(npm) npx vitest run --maxWorkers=2                                   # exit 0 (17.377 testes)
 (npm) node tests/render/benchmark/harness.mjs --measure --baseline    # exit 0
 node --test tests/render/benchmark/harness.test.mjs                   # 6/6
 ```
@@ -59,7 +59,17 @@ S8 4K: 30,12 ms mediana / 36,95 ms p95 (fora do gate de preview).
 - **Paridade com o Enscape** não é medida aqui: exige Windows + Enscape licenciado, pós-F4.
 - **Passe de sombras/PBR** são no-op/reduzidos na F1 por desenho (`frame_graph.rs`); a F2 os implementa.
 
-## 5. Veredito
+## 5. Suíte completa (2026-11-21)
 
-**APROVADO COM RESSALVAS** quando §3 (suíte) e §6 (teste manual) estiverem preenchidos com OK.
-As ressalvas são as da §4 — todas declaradas e com fase de convergência.
+`npx vitest run --maxWorkers=2 --minWorkers=1`, com o app fechado e a máquina livre:
+
+- **1514/1515 arquivos**, **17.377 testes** passando, 39 ignorados, 1 todo — **exit 0**.
+- A execução anterior, com o app Render aberto (WebKit a ~100% de CPU no fallback WS), teve 10
+  arquivos/14 testes falhando por concorrência; **todos passam isolados**. A causa era ambiente,
+  não regressão — registre isso se alguém repetir a suíte com a view aberta.
+
+## 6. Veredito
+
+**APROVADO COM RESSALVAS** assim que o teste manual (§3 do `TESTE-MANUAL-F1.md`) for preenchido.
+As ressalvas são as da §4 — todas declaradas e com fase de convergência. A suíte, os contratos,
+as fronteiras, o benchmark e a remoção do protótipo já estão verdes.
