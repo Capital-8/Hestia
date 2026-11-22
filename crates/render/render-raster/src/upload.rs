@@ -21,8 +21,9 @@ use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot};
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
+use crate::params::GBUFFER_SPECULAR_DEFAULT;
 
-/// Vértice do GBuffer. 48 bytes, `repr(C)`, sem padding implícito.
+/// Vértice do GBuffer. 56 bytes, `repr(C)`, sem padding implícito.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct Vertex {
@@ -31,13 +32,17 @@ pub struct Vertex {
     pub uv: [f32; 2],
     pub albedo: [f32; 3],
     pub roughness: f32,
+    /// `SceneMaterial.metalness` do material efetivo (0 sem material).
+    pub metalness: f32,
+    /// Specular dielétrico (`GBUFFER_SPECULAR_DEFAULT`, 0,5).
+    pub specular: f32,
 }
 
 impl Vertex {
     /// Layout de vértice do pipeline de GBuffer (`shaders/gbuffer.wgsl`).
     #[must_use]
     pub const fn layout() -> wgpu::VertexBufferLayout<'static> {
-        const ATTRIBUTES: [wgpu::VertexAttribute; 5] = [
+        const ATTRIBUTES: [wgpu::VertexAttribute; 7] = [
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Float32x3,
                 offset: 0,
@@ -62,6 +67,16 @@ impl Vertex {
                 format: wgpu::VertexFormat::Float32,
                 offset: 44,
                 shader_location: 4,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32,
+                offset: 48,
+                shader_location: 5,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32,
+                offset: 52,
+                shader_location: 6,
             },
         ];
         wgpu::VertexBufferLayout {
@@ -150,14 +165,18 @@ impl MeshUploader {
                 continue;
             }
             let material = effective_material(scene, entity);
-            let (albedo, roughness) = material.map_or(([0.6, 0.6, 0.6], 1.0), |material| {
-                (srgb_hex_to_linear(&material.color), (1.0 - material.gloss).clamp(0.0, 1.0))
+            let (albedo, roughness, metalness) = material.map_or(([0.6, 0.6, 0.6], 1.0, 0.0), |material| {
+                (
+                    srgb_hex_to_linear(&material.color),
+                    (1.0 - material.gloss).clamp(0.0, 1.0),
+                    material.metalness.clamp(0.0, 1.0),
+                )
             });
             let key = format!("{}:{:016x}:{:?}", mesh.hash, material_signature(material), entity.transform.0);
             let gpu_mesh = if let Some(cached) = self.cache.get(&key) {
                 Arc::clone(cached)
             } else {
-                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform, albedo, roughness);
+                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform, albedo, roughness, metalness);
                 let created = Arc::new(created);
                 self.cache.insert(key, Arc::clone(&created));
                 self.bytes += bytes;
@@ -180,7 +199,7 @@ impl MeshUploader {
     }
 }
 
-fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4, albedo: [f32; 3], roughness: f32) -> (GpuMesh, u64) {
+fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4, albedo: [f32; 3], roughness: f32, metalness: f32) -> (GpuMesh, u64) {
     let vertex_count = mesh.positions.len() / 3;
     let mut vertices = Vec::with_capacity(vertex_count);
     for index in 0..vertex_count {
@@ -208,6 +227,8 @@ fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Ma
             uv,
             albedo,
             roughness,
+            metalness,
+            specular: GBUFFER_SPECULAR_DEFAULT,
         });
     }
 
@@ -335,6 +356,16 @@ pub fn srgb_to_linear(value: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vertice_do_gbuffer_v2_tem_56_bytes_e_atributos_contiguos() {
+        // 3+3+2+3 floats = 11 × 4 = 44; roughness @44, metalness @48, specular @52 ⇒ 56.
+        assert_eq!(std::mem::size_of::<Vertex>(), 56);
+        let layout = Vertex::layout();
+        assert_eq!(layout.array_stride, 56);
+        let offsets: Vec<u64> = layout.attributes.iter().map(|attribute| attribute.offset).collect();
+        assert_eq!(offsets, vec![0, 12, 24, 32, 44, 48, 52]);
+    }
 
     #[test]
     fn srgb_do_contrato_decodifica_para_linear() {

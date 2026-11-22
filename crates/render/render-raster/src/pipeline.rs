@@ -8,18 +8,23 @@
 //!
 //! Bindings fixos (WGSL + layout em um só lugar):
 //! - grupo 0, binding 0: `FrameUniforms`;
-//! - grupo 1: `0` albedo, `1` normal, `2` profundidade, `3` céu, `4` irradiância do céu.
+//! - grupo 1: `0` `gbuffer.albedo`, `1` `gbuffer.normalRough`, `2` `gbuffer.depth`, `3` `sky.color`,
+//!   `4` `sky.irradiance`, `5` `gbuffer.material` (reservado para o PBR da F2.3).
+//!
+//! `FrameUniforms` (336 B = 21 × 16): duas mat4 (`view_proj`, `inv_view_proj`), oito vec4, a mat4
+//! `prev_view_proj` (frame anterior; igual à atual no primeiro frame ⇒ velocidade zero) e o vec4
+//! `jitter` (`xy` atual, `zw` anterior, em NDC; zero até o TAA).
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::gbuffer::{FrameTargets, GBUFFER_COLOR_FORMAT, GBUFFER_DEPTH_FORMAT, GBUFFER_NORMAL_FORMAT, HDR_FORMAT};
+use crate::gbuffer::{FrameTargets, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, HDR_FORMAT};
 use crate::params::FULLSCREEN_TRIANGLE_VERTICES;
 use crate::upload::Vertex;
 
 pub const GBUFFER_SHADER: &str = include_str!("shaders/gbuffer.wgsl");
 pub const SCREEN_SHADER: &str = include_str!("shaders/screen.wgsl");
 
-/// Uniform de frame, 256 bytes, `std140`-compatível.
+/// Uniform de frame, 336 bytes (múltiplo de 16), `std140`-compatível.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct FrameUniforms {
@@ -36,6 +41,10 @@ pub struct FrameUniforms {
     pub lighting: [f32; 4],
     /// `(largura, altura, 1/largura, 1/altura)`.
     pub screen: [f32; 4],
+    /// `view_proj` do frame anterior (velocidade do GBuffer v2).
+    pub prev_view_proj: [[f32; 4]; 4],
+    /// `(jitter atual xy, jitter anterior zw)` em NDC; zero até o TAA (F4).
+    pub jitter: [f32; 4],
 }
 
 /// Layout e pipelines do raster.
@@ -100,6 +109,7 @@ impl RasterPipelines {
                 },
                 texture_entry(3),
                 texture_entry(4),
+                texture_entry(5),
             ],
         });
 
@@ -150,10 +160,7 @@ impl RasterPipelines {
                 module: &gbuffer_module,
                 entry_point: Some("fs_gbuffer"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[
-                    Some(wgpu::ColorTargetState::from(GBUFFER_COLOR_FORMAT)),
-                    Some(wgpu::ColorTargetState::from(GBUFFER_NORMAL_FORMAT)),
-                ],
+                targets: &GBUFFER_COLOR_FORMATS.map(|format| Some(wgpu::ColorTargetState::from(format))),
             }),
             multiview_mask: None,
             cache: None,
@@ -231,11 +238,11 @@ impl RasterPipelines {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_color.view),
+                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_albedo.view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_normal.view),
+                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_normal_rough.view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
@@ -249,6 +256,10 @@ impl RasterPipelines {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(&targets.sky_irradiance.view),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_material.view),
+                },
             ],
         })
     }
@@ -256,3 +267,15 @@ impl RasterPipelines {
 
 /// Vértices do triângulo de tela cheia (nenhum buffer é criado; o shader usa `vertex_index`).
 pub const FULLSCREEN_VERTICES: u32 = FULLSCREEN_TRIANGLE_VERTICES;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uniform_de_frame_tem_336_bytes_multiplo_de_16() {
+        // 2 mat4 (128) + 8 vec4 (128) + mat4 (64) + vec4 (16) = 336.
+        assert_eq!(std::mem::size_of::<FrameUniforms>(), 336);
+        assert_eq!(std::mem::size_of::<FrameUniforms>() % 16, 0);
+    }
+}

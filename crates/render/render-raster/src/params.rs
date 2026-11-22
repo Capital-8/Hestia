@@ -28,6 +28,8 @@ pub const PREVIEW_VRAM_LIMIT_MB: u32 = 1_024;
 pub const DEPTH_CLEAR_REVERSE_Z: f32 = 0.0;
 // spec: SPEC-POST-AA-LENTE §9.2 — triângulo de tela cheia sem buffer de vértices (3 vértices).
 pub const FULLSCREEN_TRIANGLE_VERTICES: u32 = 3;
+// spec: PLANO-F2 §2.1 — `gbuffer.material.g`: specular dielétrico padrão (F0 = 0,04 ⇔ specular 0,5).
+pub const GBUFFER_SPECULAR_DEFAULT: f32 = 0.5;
 // spec: SPEC-CAMERA-LENTE §4.1 — seis planos de frustum em espaço de mundo.
 pub const FRUSTUM_PLANE_COUNT: usize = 6;
 // spec: CONTRATO-CENA §3.7 — oito cantos de um AABB local.
