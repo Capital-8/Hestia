@@ -62,7 +62,12 @@ fn scratch_dir(name: &str) -> PathBuf {
 }
 
 fn settings() -> RenderSettings {
-    serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings.default.json")
+    let mut settings: RenderSettings =
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings.default.json");
+    // F4.5: estes testes medem a amostragem exata do texel no centro do quadrante (bilinear < 0,4 %);
+    // o jitter do TAA desloca a projeção em ½ px e traz a cor vizinha. O TAA fica desligado aqui.
+    settings.quality.temporal_aa = false;
+    settings
 }
 
 fn camera() -> Camera {

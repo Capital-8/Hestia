@@ -331,7 +331,10 @@ fn run_connection_inner(
         // Prévia: só depois da primeira cena **e** do primeiro settings (`SessionPhase::Preview`).
         // O frame atualiza cena/câmera/settings mais recentes; mudanças na janela de 33 ms colapsam
         // numa só renderização (nunca numa fila).
-        if dispatch.phase() == SessionPhase::Preview {
+        // Durante um job a prévia é pausada (`ARQUITETURA-RUST §6.1`): o still usa o mesmo device
+        // e a thread de controle precisa continuar lendo o socket — é a leitura que percebe a
+        // queda da conexão e encerra o job (`A1-RR`).
+        if dispatch.phase() == SessionPhase::Preview && !dispatch.job_active() {
             if let Some(end) = render_preview(
                 &mut peer,
                 &mut preview,
