@@ -69,8 +69,32 @@ fn main() {
     let raw = std::fs::read_to_string(root.join("tests/render/reference/scenes/REF-praca-v1.json")).expect("cena REF-praca-v1");
     let envelope: serde_json::Value = serde_json::from_str(&raw).expect("JSON da cena");
     let snapshot: SceneSnapshot = serde_json::from_value(envelope["snapshot"].clone()).expect("snapshot render-scene/1.2");
-    let settings: RenderSettings =
+    let mut settings: RenderSettings =
         serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings.default.json");
+    // O plano sintético de fallback (F2.8, `ground.mode = project` sem terreno) é coplanar ao piso
+    // `e_ref_piso` em Z = 0 e briga por profundidade; a entrega sobe o piso da cena 1 cm para que a
+    // textura apareça inteira sobre o plano de fundo (o z-fighting é pré-existente, não da F2.2b).
+    // Exposição fixa: com `auto`, o piso escuro do xadrez muda o histograma e a imagem inteira
+    // clareia/escurece, mascarando a diferença que é só da textura (antes × depois).
+    settings.atmosphere.exposure.auto = false;
+
+    // Demo: 1 cm acima do plano sintético do chão (evita o z-fighting da REF, ver acima).
+    const PISO_Z_M: f32 = 0.01;
+    let mut snapshot = snapshot;
+    if let Some(mesh) = snapshot
+        .entities
+        .iter_mut()
+        .find(|entity| entity.id == "e_ref_piso")
+        .and_then(|entity| entity.mesh.as_mut())
+    {
+        for z in mesh.positions.iter_mut().skip(2).step_by(3) {
+            *z += PISO_Z_M;
+        }
+        if let Some(aabb) = mesh.aabb.as_mut() {
+            aabb[2] += PISO_Z_M;
+            aabb[5] += PISO_Z_M;
+        }
+    }
 
     let shots_raw = std::fs::read_to_string(root.join("tests/render/reference/shots.json")).expect("shots.json");
     let shots: serde_json::Value = serde_json::from_str(&shots_raw).expect("JSON dos shots");

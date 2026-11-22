@@ -61,6 +61,9 @@ pub const ROUGHNESS_FILTER_KAPPA: f32 = 0.18;
 pub const TEXTURE_CPU_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
 // spec: SPEC-ASSETS-TEXTURAS-STREAMING §5.2 — teto padrão de textura residente na GPU (256 MiB), com evicção LRU.
 pub const TEXTURE_GPU_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
+// spec: SPEC-ASSETS-TEXTURAS-STREAMING §2.4 / SPEC-COLOR-MANAGEMENT §1.2 — o material amostra com trilinear + anisotrópico
+// (mesmo 8× do three.js em `texturas3d.ts`); sem isso o piso rasante cintila (entrega visual F2.2b).
+pub const MATERIAL_SAMPLER_ANISOTROPY: u16 = 8;
 // spec: PLANO-F2 §2.2 — albedo linear do material neutro de fallback (sem material), herdado da F1.
 pub const NEUTRAL_ALBEDO_LINEAR: f32 = 0.6;
 // spec: PLANO-F2 §2.2 — roughness do material neutro de fallback, herdada da F1 (superfície difusa).

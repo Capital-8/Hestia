@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn caminho_inexistente_vira_aviso_e_fator() {
         let roots = vec![scratch_dir("inexistente")];
-        let texture = texture_for(&CHECKER_PNG.to_vec(), "naoexiste.png");
+        let texture = texture_for(CHECKER_PNG.as_ref(), "naoexiste.png");
         let mut uploader = MeshUploader::new();
         let mut loader = TextureLoader::new(roots);
         let warnings = loader.sync(&mut uploader, std::slice::from_ref(&texture));
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn sem_raiz_uri_relativa_nao_e_lida() {
-        let texture = texture_for(&CHECKER_PNG.to_vec(), "x.png");
+        let texture = texture_for(CHECKER_PNG.as_ref(), "x.png");
         let error = load_texture(&[], &texture).expect_err("sem raiz");
         assert!(matches!(error, TextureLoadError::NoRoot(_)));
     }
@@ -366,6 +366,23 @@ mod tests {
         loader.sync(&mut uploader, &[]);
         assert!(!loader.is_loaded("t_checker", &texture.hash));
         assert!(!uploader.unregister_image("t_checker"), "já saiu do registro");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mesmo_hash_nao_rele_o_arquivo_nem_avisa_de_novo() {
+        let dir = scratch_dir("mesmo-hash");
+        let bytes = CHECKER_PNG.to_vec();
+        std::fs::write(dir.join("checker.png"), &bytes).expect("grava PNG");
+        let texture = texture_for(&bytes, "checker.png");
+        let mut uploader = MeshUploader::new();
+        let mut loader = TextureLoader::new(vec![dir.clone()]);
+        assert!(loader.sync(&mut uploader, std::slice::from_ref(&texture)).is_empty());
+        // O arquivo some, mas o hash da cena não muda: a textura já carregada continua valendo
+        // (`CONTRATO-CENA §5.4`: recarrega só quando `texture.id + hash` muda).
+        std::fs::remove_file(dir.join("checker.png")).expect("remove PNG");
+        assert!(loader.sync(&mut uploader, std::slice::from_ref(&texture)).is_empty());
+        assert!(loader.is_loaded("t_checker", &texture.hash));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

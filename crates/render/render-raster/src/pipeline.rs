@@ -199,6 +199,7 @@ impl RasterPipelines {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: crate::params::MATERIAL_SAMPLER_ANISOTROPY,
             ..Default::default()
         });
         let shadow_pass_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
