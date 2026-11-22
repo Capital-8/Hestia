@@ -15,3 +15,8 @@ version = "0.1.0"
 edition = "2021"
 license = "UNLICENSED"
 publish = false
+
+# Perfil de desenvolvimento: as tabelas de atmosfera (Bruneton 4D, `render-atmosphere`) levavam ~190 s em debug nos testes;
+# só esse crate é otimizado (o resto segue em debug, com símbolos e verificação de estouro).
+[profile.dev.package.render-atmosphere]
+opt-level = 3
