@@ -229,6 +229,8 @@ cada subagente e cada comando pesado contam no orçamento.
 
 ## 10. Luminária antecipada (`D-REV-9`, delegada ao coordenador)
 
+> **Desenho fechado em 2026-11-21: ver `LUMINARIA.md`** (menu **Sistemas ▸ Elétrico ▸ Luminária**, `Component` com bloco `luz` na família, lm na interface e cd/cd·m⁻² no contrato, fatias L1–L6). O texto abaixo é o plano original.
+
 **Objetivo:** ter **luz interna** nos projetos de teste desde as ondas 1–3, para exercitar o render de interior sem
 esperar a onda 7. O dono pediu: elemento como **família igual às outras famílias**, no **melhor menu do Hestia**, com
 **todas as configurações de luz do Enscape**.
