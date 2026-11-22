@@ -14,7 +14,10 @@ use std::sync::Arc;
 use render_core::{Camera, Mat4, ShadowPlan, Vec3};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
-use render_raster::{build_shadow_frame, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, RasterPipelines, ShadowMap, UploadedEntity, Vertex};
+use render_raster::{
+    build_shadow_frame, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, ShadowMap,
+    UploadedEntity, Vertex,
+};
 use wgpu::util::DeviceExt;
 
 /// Lado do alvo de cena (pixels). Cada pixel cobre ~0,156 m no piso.
@@ -25,6 +28,17 @@ const RESOLUTION: u32 = 1024;
 const WINDOW_M: f32 = 40.0;
 /// Albedo linear do piso e da caixa (0,2158 = #808080 decodificado pela EOTF).
 const ALBEDO: [f32; 3] = [0.2158, 0.2158, 0.2158];
+/// Índice do material de sombra na tabela (0 é o neutro de fallback).
+const SHADOW_MATERIAL: u32 = 1;
+
+/// Material das cenas de sombra: albedo de `ALBEDO`, roughness 0,8, metalness 0 e specular 0 (F0 = 0),
+/// para medir só a difusa, como na F2.4 (F2.3: specular 0 mantém a medição da sombra só na difusa).
+fn shadow_material() -> MaterialEntry {
+    let mut gpu = MaterialGpu::neutral();
+    gpu.color = [ALBEDO[0], ALBEDO[1], ALBEDO[2], 1.0];
+    gpu.params = [0.8, 0.0, 0.0, 1.0];
+    MaterialEntry::plain(gpu, false)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scene {
@@ -53,11 +67,6 @@ fn push_box(vertices: &mut Vec<Vertex>, indices: &mut Vec<u32>, min: [f32; 3], m
                 position: corner,
                 normal,
                 uv: [0.0, 0.0],
-                albedo: ALBEDO,
-                roughness: 0.8,
-                metalness: 0.0,
-                // F2.3: specular 0 (F0 = 0) mantém a medição da sombra só na difusa, como na F2.4.
-                specular: 0.0,
             });
         }
         // Triângulos (0,1,2) e (0,2,3); se a normal do enrolamento aponta para dentro, inverte.
@@ -113,6 +122,11 @@ fn scene_entities(gpu: &GpuContext, scene: Scene) -> Vec<UploadedEntity> {
             let bounds = [min[0], min[1], min[2], max[0], max[1], max[2]];
             UploadedEntity {
                 id: format!("box-{:?}", min.map(|v| v.to_bits())),
+                draws: vec![MaterialDraw {
+                    first_index: 0,
+                    index_count: indices.len() as u32,
+                    material: SHADOW_MATERIAL,
+                }],
                 mesh: Arc::new(GpuMesh {
                     vertex_buffer,
                     index_buffer,
@@ -164,6 +178,8 @@ struct Rig {
     frame_bind: wgpu::BindGroup,
     texture_bind: wgpu::BindGroup,
     entities: Vec<UploadedEntity>,
+    /// Tabela de materiais da cena (índice 0 neutro, `SHADOW_MATERIAL` para as caixas).
+    materials: Vec<MaterialEntry>,
     scene_bounds: [f32; 6],
 }
 
@@ -215,6 +231,7 @@ impl Rig {
             frame_bind,
             texture_bind,
             entities,
+            materials: vec![MaterialEntry::plain(MaterialGpu::neutral(), false), shadow_material()],
             scene_bounds,
         })
     }
@@ -282,13 +299,8 @@ impl Rig {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipelines.gbuffer);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            for entity in &self.entities {
-                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
-            }
+            let set = self.pipelines.material_set(&self.gpu, &self.materials);
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &set, &self.entities);
         }
         let params = ShadowParams {
             plan,

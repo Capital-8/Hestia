@@ -26,6 +26,7 @@ pub mod brdf;
 pub mod culling;
 pub mod gbuffer;
 pub mod gpu;
+pub mod material;
 pub mod octahedral;
 pub mod params;
 pub mod pipeline;
@@ -41,10 +42,11 @@ pub use gbuffer::{
     GBUFFER_NORMAL_ROUGH_FORMAT, GBUFFER_VELOCITY_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
 };
 pub use gpu::{GpuContext, GpuError, GpuInfo};
-pub use pipeline::{FrameUniforms, RasterPipelines, FULLSCREEN_VERTICES};
+pub use material::{create_gpu_texture, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
+pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use shadow::{build_shadow_frame, light_tan, ShadowFrame, ShadowMap, SHADOW_DEPTH_FORMAT};
 pub use texture_cpu::{decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
-pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MeshUploader, SceneUpload, UploadedEntity, Vertex};
+pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MaterialDraw, MeshUploader, SceneUpload, UploadedEntity, Vertex};
 
 /// Especificação declarada de um nó: identificador e texturas lidas/escritas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

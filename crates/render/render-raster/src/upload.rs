@@ -1,48 +1,54 @@
-//! Upload de malha para a GPU, com cache por `mesh.hash` + material efetivo + transform.
+//! Upload de malha para a GPU. A malha é cacheada por `mesh.hash` + transform; o **material** não
+//! entra no vértice (F2.2, `DV-56`): cada grupo de índices vira um [`MaterialDraw`] com o índice do
+//! material numa tabela por cena ([`SceneUpload::materials`]), montada a cada upload. Trocar a cor
+//! de um material só muda essa tabela, não a malha.
 //!
-//! Redução declarada da F1: o vértice carrega o albedo linear e a rugosidade do **primeiro**
-//! material da entidade (grupos múltiplos de uma malha não geram draw calls separadas). Malhas
-//! `binary` só sobem quando o estado já remontou os arrays (`CONTRATO-CENA §3.3`); sem arrays,
+//! Malhas `binary` só sobem quando o estado já remontou os arrays (`CONTRATO-CENA §3.3`); sem arrays,
 //! a entidade é pulada e contada — nunca se inventa geometria.
 //!
-//! O albedo do fio é sRGB (`#rrggbb`, `CONTRATO-CENA §2.4`) e é convertido aqui pela EOTF exata
-//! (DV-11); o alvo do GBuffer é `Rgba8UnormSrgb`, então o fragmento escreve o valor linear e o
-//! hardware guarda sRGB 8-bit, decodificando na leitura (`fs_direct`/`fs_ambient`).
+//! As texturas entram por [`MeshUploader::register_image`] (bytes já decodificados); um slot cuja
+//! textura não foi registrada cai para o fator do material, como no preview (`CONTRATO-CENA §3.5`).
+//! Cor sRGB é amostrada como `Rgba8UnormSrgb`; normal e roughness, como dado linear (`material.rs`).
 //!
-//! A chave do cache inclui uma **assinatura do material efetivo** (cor, gloss, opacidade,
-//! metalness, alpha, double-sided, normal scale, texturas e mapeamento): editar qualquer um
-//! desses campos com o mesmo id força upload novo e não reutiliza albedo velho (A1/F1.10).
+//! A chave do cache de tabela de materiais inclui a **assinatura do material efetivo** (cor, gloss,
+//! opacidade, metalness, alpha, double-sided, normal scale, texturas e mapeamento): editar qualquer
+//! um desses campos com o mesmo id muda a entrada e nunca reutiliza um valor velho (A1/F1.10).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot};
+use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, TextureSlot};
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
-use crate::params::GBUFFER_SPECULAR_DEFAULT;
+use crate::material::{create_gpu_texture, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
+use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
+use crate::texture_cpu::{decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 
-/// Vértice do GBuffer. 56 bytes, `repr(C)`, sem padding implícito.
+/// Vértice do GBuffer: posição, normal e UV, 32 bytes, `repr(C)`, sem padding.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     pub uv: [f32; 2],
-    pub albedo: [f32; 3],
-    pub roughness: f32,
-    /// `SceneMaterial.metalness` do material efetivo (0 sem material).
-    pub metalness: f32,
-    /// Specular dielétrico (`GBUFFER_SPECULAR_DEFAULT`, 0,5).
-    pub specular: f32,
+}
+
+/// Um draw de um grupo de índices com o seu material.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MaterialDraw {
+    pub first_index: u32,
+    pub index_count: u32,
+    /// Índice em [`SceneUpload::materials`] (vai no `first_instance` do draw).
+    pub material: u32,
 }
 
 impl Vertex {
     /// Layout de vértice do pipeline de GBuffer (`shaders/gbuffer.wgsl`).
     #[must_use]
     pub const fn layout() -> wgpu::VertexBufferLayout<'static> {
-        const ATTRIBUTES: [wgpu::VertexAttribute; 7] = [
+        const ATTRIBUTES: [wgpu::VertexAttribute; 3] = [
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Float32x3,
                 offset: 0,
@@ -57,26 +63,6 @@ impl Vertex {
                 format: wgpu::VertexFormat::Float32x2,
                 offset: 24,
                 shader_location: 2,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 32,
-                shader_location: 3,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32,
-                offset: 44,
-                shader_location: 4,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32,
-                offset: 48,
-                shader_location: 5,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32,
-                offset: 52,
-                shader_location: 6,
             },
         ];
         wgpu::VertexBufferLayout {
@@ -97,12 +83,13 @@ pub struct GpuMesh {
     pub bytes: u64,
 }
 
-/// Entidade pronta para o culling/draw.
+/// Entidade pronta para o culling/draw. `draws` cobre os índices por grupo, cada um com o seu material.
 #[derive(Clone)]
 pub struct UploadedEntity {
     pub id: String,
     pub mesh: Arc<GpuMesh>,
     pub bounds_world: [f32; 6],
+    pub draws: Vec<MaterialDraw>,
 }
 
 /// Resultado do upload de uma cena.
@@ -113,25 +100,50 @@ pub struct SceneUpload {
     /// Entidades visíveis sem malha.
     pub skipped_meshless: usize,
     pub upload_bytes: u64,
+    /// Tabela de materiais da cena. O índice 0 é o neutro de fallback (entidade sem material).
+    pub materials: Vec<MaterialEntry>,
 }
 
-/// Cache de malhas por `hash + material`.
-#[derive(Default)]
+/// Cache de malhas por `hash + transform`, texturas decodificadas e texturas da GPU com LRU.
 pub struct MeshUploader {
     cache: HashMap<String, Arc<GpuMesh>>,
     bytes: u64,
+    /// Bytes decodificados das texturas registradas (fonte; não é evictada).
+    images: HashMap<String, Arc<CpuImage>>,
+    /// Cadeias de mips por `id#slot` (LRU por bytes, `TEXTURE_CPU_BUDGET_BYTES`).
+    chains: TextureCache,
+    /// Texturas da GPU por `id#slot` (LRU por bytes, `TEXTURE_GPU_BUDGET_BYTES`).
+    gpu_textures: ByteLru<Arc<GpuTexture>>,
+}
+
+impl Default for MeshUploader {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl MeshUploader {
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            cache: HashMap::new(),
+            bytes: 0,
+            images: HashMap::new(),
+            chains: TextureCache::new(TEXTURE_CPU_BUDGET_BYTES),
+            gpu_textures: ByteLru::new(TEXTURE_GPU_BUDGET_BYTES),
+        }
     }
 
     /// Bytes de vértice/índice residentes.
     #[must_use]
     pub fn resident_bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// Bytes de textura residentes na GPU (LRU).
+    #[must_use]
+    pub fn texture_resident_bytes(&self) -> u64 {
+        self.gpu_textures.bytes()
     }
 
     /// Número de malhas residentes.
@@ -143,6 +155,66 @@ impl MeshUploader {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.cache.is_empty()
+    }
+
+    /// Registra os pixels de uma textura (`id` do contrato). Substitui um registro anterior do mesmo id
+    /// e descarta as cadeias e texturas da GPU que ficaram velhas.
+    pub fn register_image(&mut self, id: &str, image: CpuImage) {
+        self.images.insert(id.to_owned(), Arc::new(image));
+        for kind in ["color", "normal", "roughness"] {
+            let key = format!("{id}#{kind}");
+            self.chains.remove(&key);
+            self.gpu_textures.remove(&key);
+        }
+    }
+
+    /// Decodifica um PNG de 8 bits e registra a textura (`TextureError` se o PNG não for suportado).
+    pub fn register_png(&mut self, id: &str, bytes: &[u8]) -> Result<(), TextureError> {
+        let image = decode_png_rgba8(bytes)?;
+        self.register_image(id, image);
+        Ok(())
+    }
+
+    /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache). `None` se não foi registrada.
+    fn texture_for(&mut self, gpu: &GpuContext, id: &str, slot: TextureSlot) -> Option<Arc<GpuTexture>> {
+        let kind = match slot {
+            TextureSlot::Color => MipKind::SrgbColor,
+            TextureSlot::Normal => MipKind::Normal,
+            TextureSlot::Roughness => MipKind::LinearData,
+            TextureSlot::Unsupported => return None,
+        };
+        let key = format!("{id}#{}", slot.as_str());
+        if let Some(texture) = self.gpu_textures.get(&key) {
+            return Some(texture);
+        }
+        let image = self.images.get(id)?.clone();
+        let chain = match self.chains.get(&key) {
+            Some(chain) => chain,
+            None => {
+                let built = Arc::new(mip_chain(&image, kind));
+                // Chain maior que o orçamento inteiro: usada sem cache.
+                self.chains.insert(&key, Arc::clone(&built));
+                built
+            }
+        };
+        let texture = Arc::new(create_gpu_texture(gpu, &key, &chain, kind == MipKind::SrgbColor));
+        self.gpu_textures.insert(&key, Arc::clone(&texture), texture.bytes);
+        Some(texture)
+    }
+
+    /// Monta a entrada de material (com texturas resolvidas) de um material do contrato.
+    fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial) -> MaterialEntry {
+        let slot_texture = |slot: TextureSlot| {
+            material
+                .textures
+                .iter()
+                .find(|reference| reference.slot == slot)
+                .map(|reference| reference.texture_id.clone())
+        };
+        let color = slot_texture(TextureSlot::Color).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Color));
+        let normal = slot_texture(TextureSlot::Normal).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Normal));
+        let rough = slot_texture(TextureSlot::Roughness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Roughness));
+        MaterialEntry::plain(MaterialGpu::from_material(material), material.double_sided).with_textures(color, normal, rough)
     }
 
     /// Sobe as malhas visíveis da cena e devolve as entidades com AABB de mundo.
@@ -163,6 +235,9 @@ impl MeshUploader {
         let mut skipped_binary = 0;
         let mut skipped_meshless = 0;
         let mut upload_bytes = 0;
+        // Tabela de materiais: a ordem é a da primeira aparição (determinística). Índice 0 = neutro.
+        let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
+        let mut material_index: HashMap<u64, u32> = HashMap::new();
 
         for entity in scene.entities.iter().chain(extra_entities) {
             if !entity.visible {
@@ -176,29 +251,65 @@ impl MeshUploader {
                 skipped_binary += 1;
                 continue;
             }
-            let material = effective_material(scene, extra_materials, entity);
-            let (albedo, roughness, metalness) = material.map_or(([0.6, 0.6, 0.6], 1.0, 0.0), |material| {
-                (
-                    srgb_hex_to_linear(&material.color),
-                    (1.0 - material.gloss).clamp(0.0, 1.0),
-                    material.metalness.clamp(0.0, 1.0),
-                )
-            });
-            let key = format!("{}:{:016x}:{:?}", mesh.hash, material_signature(material), entity.transform.0);
+            let key = format!("{}:{:?}", mesh.hash, entity.transform.0);
             let gpu_mesh = if let Some(cached) = self.cache.get(&key) {
                 Arc::clone(cached)
             } else {
-                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform, albedo, roughness, metalness);
+                let (created, bytes) = upload_mesh(gpu, mesh, entity.transform);
                 let created = Arc::new(created);
                 self.cache.insert(key, Arc::clone(&created));
                 self.bytes += bytes;
                 upload_bytes += bytes;
                 created
             };
+
+            // Um draw por grupo com o material do grupo; sem grupos, um draw com o material da entidade.
+            let fallback = effective_material(scene, extra_materials, entity);
+            let index_total = mesh.indices.len() as u32;
+            let mut ranges: Vec<(u32, u32, Option<&SceneMaterial>)> = Vec::new();
+            if mesh.groups.is_empty() {
+                ranges.push((0, index_total, fallback));
+            } else {
+                for group in &mesh.groups {
+                    let start = group.start.min(index_total);
+                    let count = group.count.min(index_total - start);
+                    if count == 0 {
+                        continue;
+                    }
+                    let material = group
+                        .material_id
+                        .as_deref()
+                        .and_then(|id| material_by_id(scene, extra_materials, id))
+                        .or(fallback);
+                    ranges.push((start, count, material));
+                }
+            }
+            let mut draws = Vec::with_capacity(ranges.len());
+            for (first_index, index_count, material) in ranges {
+                let signature = material_signature(material);
+                let index = if let Some(index) = material_index.get(&signature) {
+                    *index
+                } else {
+                    let entry = match material {
+                        Some(material) => self.material_entry(gpu, material),
+                        None => MaterialEntry::plain(MaterialGpu::neutral(), false),
+                    };
+                    let index = materials.len() as u32;
+                    materials.push(entry);
+                    material_index.insert(signature, index);
+                    index
+                };
+                draws.push(MaterialDraw {
+                    first_index,
+                    index_count,
+                    material: index,
+                });
+            }
             entities.push(UploadedEntity {
                 id: entity.id.clone(),
                 mesh: Arc::clone(&gpu_mesh),
                 bounds_world: gpu_mesh.bounds,
+                draws,
             });
         }
 
@@ -207,11 +318,12 @@ impl MeshUploader {
             skipped_binary,
             skipped_meshless,
             upload_bytes,
+            materials,
         }
     }
 }
 
-fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4, albedo: [f32; 3], roughness: f32, metalness: f32) -> (GpuMesh, u64) {
+fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4) -> (GpuMesh, u64) {
     let vertex_count = mesh.positions.len() / 3;
     let mut vertices = Vec::with_capacity(vertex_count);
     for index in 0..vertex_count {
@@ -237,10 +349,6 @@ fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Ma
             position: [world.x, world.y, world.z],
             normal: [world_normal.x, world_normal.y, world_normal.z],
             uv,
-            albedo,
-            roughness,
-            metalness,
-            specular: GBUFFER_SPECULAR_DEFAULT,
         });
     }
 
@@ -299,7 +407,7 @@ fn material_by_id<'a>(scene: &'a SceneSnapshot, extra: &'a [SceneMaterial], id: 
 
 /// Assinatura estável do material efetivo para a chave do cache (A1).
 ///
-/// Inclui **todos** os campos que o upload assa na malha ou que mudariam o resultado visual:
+/// Inclui **todos** os campos que a entrada da tabela de materiais usa ou que mudariam o resultado visual:
 /// cor, gloss (→ roughness), opacidade, metalness, alpha, `double_sided`, normal scale, texturas
 /// e mapeamento. `None` é o material neutro de fallback.
 fn material_signature(material: Option<&SceneMaterial>) -> u64 {
@@ -370,13 +478,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn vertice_do_gbuffer_v2_tem_56_bytes_e_atributos_contiguos() {
-        // 3+3+2+3 floats = 11 × 4 = 44; roughness @44, metalness @48, specular @52 ⇒ 56.
-        assert_eq!(std::mem::size_of::<Vertex>(), 56);
+    fn vertice_do_gbuffer_tem_32_bytes_sem_material() {
+        // Posição (12) + normal (12) + UV (8) = 32. O material vai por grupo (F2.2), não no vértice.
+        assert_eq!(std::mem::size_of::<Vertex>(), 32);
         let layout = Vertex::layout();
-        assert_eq!(layout.array_stride, 56);
+        assert_eq!(layout.array_stride, 32);
         let offsets: Vec<u64> = layout.attributes.iter().map(|attribute| attribute.offset).collect();
-        assert_eq!(offsets, vec![0, 12, 24, 32, 44, 48, 52]);
+        assert_eq!(offsets, vec![0, 12, 24]);
     }
 
     #[test]

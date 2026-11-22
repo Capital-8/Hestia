@@ -13,7 +13,9 @@ use std::sync::Arc;
 use render_core::{Camera, Mat4, ShadowPlan, Vec3};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
-use render_raster::{FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, RasterPipelines, ShadowMap, UploadedEntity, Vertex};
+use render_raster::{
+    FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, ShadowMap, UploadedEntity, Vertex,
+};
 use wgpu::util::DeviceExt;
 
 /// Lado do alvo das cenas de medição (pixels).
@@ -32,18 +34,22 @@ struct Material {
     metalness: f32,
 }
 
-type Mesh = (Vec<Vertex>, Vec<u32>);
+type Mesh = (Vec<Vertex>, Vec<u32>, Material);
 
-fn vertex(position: [f32; 3], normal: [f32; 3], material: Material) -> Vertex {
+fn vertex(position: [f32; 3], normal: [f32; 3]) -> Vertex {
     Vertex {
         position,
         normal,
         uv: [0.0, 0.0],
-        albedo: material.albedo,
-        roughness: material.roughness,
-        metalness: material.metalness,
-        specular: 0.5,
     }
+}
+
+/// Material do teste na forma da tabela da GPU (sem textura; `specular` 0,5 e escala 1).
+fn material_entry(material: Material) -> MaterialEntry {
+    let mut gpu = MaterialGpu::neutral();
+    gpu.color = [material.albedo[0], material.albedo[1], material.albedo[2], 1.0];
+    gpu.params = [material.roughness, material.metalness, 0.5, 1.0];
+    MaterialEntry::plain(gpu, false)
 }
 
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -67,12 +73,12 @@ fn normalize(a: [f32; 3]) -> [f32; 3] {
 fn plane(half: f32, material: Material) -> Mesh {
     let n = [0.0, 0.0, 1.0];
     let vertices = vec![
-        vertex([-half, -half, 0.0], n, material),
-        vertex([half, -half, 0.0], n, material),
-        vertex([half, half, 0.0], n, material),
-        vertex([-half, half, 0.0], n, material),
+        vertex([-half, -half, 0.0], n),
+        vertex([half, -half, 0.0], n),
+        vertex([half, half, 0.0], n),
+        vertex([-half, half, 0.0], n),
     ];
-    (vertices, vec![0, 1, 2, 0, 2, 3])
+    (vertices, vec![0, 1, 2, 0, 2, 3], material)
 }
 
 /// Esfera UV; cada triângulo é invertido se o enrolamento apontar para dentro.
@@ -86,7 +92,7 @@ fn sphere(center: [f32; 3], radius: f32, material: Material) -> Mesh {
             let theta = 2.0 * std::f32::consts::PI * j as f32 / SLICES as f32;
             let n = [phi.sin() * theta.cos(), phi.sin() * theta.sin(), phi.cos()];
             let p = [center[0] + radius * n[0], center[1] + radius * n[1], center[2] + radius * n[2]];
-            vertices.push(vertex(p, n, material));
+            vertices.push(vertex(p, n));
         }
     }
     let row = SLICES + 1;
@@ -114,11 +120,11 @@ fn sphere(center: [f32; 3], radius: f32, material: Material) -> Mesh {
             }
         }
     }
-    (vertices, indices)
+    (vertices, indices, material)
 }
 
-fn upload(gpu: &GpuContext, mesh: Mesh) -> UploadedEntity {
-    let (vertices, indices) = mesh;
+fn upload(gpu: &GpuContext, mesh: Mesh, material: u32) -> UploadedEntity {
+    let (vertices, indices, _) = mesh;
     let vertex_buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("teste.f23.vertices"),
         contents: bytemuck::cast_slice(&vertices),
@@ -143,6 +149,11 @@ fn upload(gpu: &GpuContext, mesh: Mesh) -> UploadedEntity {
             bytes: 0,
         }),
         bounds_world: bounds,
+        draws: vec![MaterialDraw {
+            first_index: 0,
+            index_count: indices.len() as u32,
+            material,
+        }],
     }
 }
 
@@ -175,6 +186,8 @@ struct Rig {
     texture_bind: wgpu::BindGroup,
     width: u32,
     height: u32,
+    /// Tabela de materiais: cada `upload` acrescenta uma entrada (o índice vai no draw).
+    materials: std::cell::RefCell<Vec<MaterialEntry>>,
 }
 
 fn shadow_plan() -> ShadowPlan {
@@ -214,11 +227,18 @@ impl Rig {
             texture_bind,
             width,
             height,
+            materials: std::cell::RefCell::new(vec![MaterialEntry::plain(MaterialGpu::neutral(), false)]),
         })
     }
 
     fn upload(&self, mesh: Mesh) -> UploadedEntity {
-        upload(&self.gpu, mesh)
+        let entry = material_entry(mesh.2);
+        let index = {
+            let mut materials = self.materials.borrow_mut();
+            materials.push(entry);
+            (materials.len() - 1) as u32
+        };
+        upload(&self.gpu, mesh, index)
     }
 
     /// Renderiza GBuffer, (céu), passe direto e (céu) ambiente. Devolve os bytes do HDR (`Rgba16Float`).
@@ -302,13 +322,8 @@ impl Rig {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipelines.gbuffer);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            for entity in &scene.entities {
-                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
-            }
+            let set = self.pipelines.material_set(&self.gpu, &self.materials.borrow());
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &set, &scene.entities);
         }
         // Sombra desligada nestas cenas: o CSM fica zerado e o `fs_direct` não multiplica o sol.
         let params = ShadowParams {

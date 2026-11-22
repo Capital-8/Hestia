@@ -1,10 +1,35 @@
-// GBuffer v2 (F2.1): cinco saídas de cor + profundidade reverse-Z.
-//   @location(0) albedo        Rgba8UnormSrgb  — saída linear; o hardware codifica sRGB (DV-11/M1)
-//   @location(1) normalRough   Rgba16Float     — normal de mundo `xyz` (sem `*0,5+0,5`), rugosidade em `w`
+// GBuffer v2 (F2.1) com materiais na GPU (F2.2): cinco saídas de cor + profundidade reverse-Z.
+//   @location(0) albedo        Rgba8UnormSrgb  — cor linear = textura sRGB decodificada × fator (tint em linear)
+//   @location(1) normalRough   Rgba16Float     — normal de mundo `xyz` (com normal map), rugosidade `w` filtrada
 //   @location(2) material      Rgba8Unorm      — metalness, specular, shading model (0), flags (0)
 //   @location(3) geomNormal    Rg16Float       — normal facetada (`cross(dpdx, dpdy)`) octaédrica
 //   @location(4) velocity      Rg16Float       — `(ndc_atual − ndc_anterior) * 0,5`, y invertido
-// A geometria já chega em espaço de mundo (baked no upload); só as view-projections são uniformes.
+// A geometria já chega em espaço de mundo (baked no upload). O material é um por draw: o índice
+// vem do `instance_index` (= `first_instance` do draw) e lê a tabela `materials` (grupo 1).
+
+struct MaterialGpu {
+    // rgb: cor linear do fator; a: opacidade do fator.
+    color: vec4<f32>,
+    // x: roughness glTF (com piso); y: metalness; z: specular; w: normalScale.
+    params: vec4<f32>,
+    // x: 1/escala (1/m); y: cos θ; z: sen θ.
+    mapping: vec4<f32>,
+    // xy: offset (m); z: limiar do mask.
+    offset: vec4<f32>,
+    // x: mask; y: normal map; z: textura de roughness; w: repeat.
+    flags: vec4<u32>,
+};
+
+@group(1) @binding(0) var<storage, read> materials: array<MaterialGpu>;
+@group(1) @binding(1) var material_sampler: sampler;
+@group(1) @binding(2) var color_tex: texture_2d<f32>;
+@group(1) @binding(3) var normal_tex: texture_2d<f32>;
+@group(1) @binding(4) var rough_tex: texture_2d<f32>;
+
+// spec: PLANO-F2 §2.2 — piso de roughness perceptual (espelho de `params.rs::ROUGHNESS_FLOOR`).
+const ROUGHNESS_FLOOR: f32 = 2e-4;
+// spec: SPEC-MATERIAIS-PBR §2.5 — κ da filtragem de especular (espelho de `params.rs::ROUGHNESS_FILTER_KAPPA`).
+const ROUGHNESS_FILTER_KAPPA: f32 = 0.18;
 
 struct Frame {
     view_proj: mat4x4<f32>,
@@ -50,26 +75,20 @@ struct VsIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
-    @location(3) albedo: vec3<f32>,
-    @location(4) roughness: f32,
-    @location(5) metalness: f32,
-    @location(6) specular: f32,
 };
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) normal: vec3<f32>,
-    @location(1) albedo: vec3<f32>,
-    @location(2) roughness: f32,
-    @location(3) metalness: f32,
-    @location(4) specular: f32,
-    @location(5) world: vec3<f32>,
-    @location(6) cur_clip: vec4<f32>,
-    @location(7) prev_clip: vec4<f32>,
+    @location(1) world: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) cur_clip: vec4<f32>,
+    @location(4) prev_clip: vec4<f32>,
+    @location(5) @interpolate(flat) material: u32,
 };
 
 @vertex
-fn vs_gbuffer(in: VsIn) -> VsOut {
+fn vs_gbuffer(in: VsIn, @builtin(instance_index) material: u32) -> VsOut {
     var out: VsOut;
     let world = vec4<f32>(in.position, 1.0);
     out.clip = frame.view_proj * world;
@@ -77,11 +96,24 @@ fn vs_gbuffer(in: VsIn) -> VsOut {
     out.prev_clip = frame.prev_view_proj * world;
     out.world = in.position;
     out.normal = in.normal;
-    out.albedo = in.albedo;
-    out.roughness = in.roughness;
-    out.metalness = in.metalness;
-    out.specular = in.specular;
+    out.uv = in.uv;
+    out.material = material;
     return out;
+}
+
+// Coordenada de textura do material: planar pelo eixo dominante da normal, em metros
+// (`uv = (R(θ)·p + offset) / escala`). Espelho CPU: `material::texture_uv`.
+fn material_uv(world: vec3<f32>, n: vec3<f32>, m: MaterialGpu) -> vec2<f32> {
+    let a = abs(n);
+    let use_z = a.z >= a.x && a.z >= a.y;
+    let use_x = !use_z && a.x >= a.y;
+    let p_y = vec2<f32>(world.x, world.z);
+    let p_x = vec2<f32>(world.y, world.z);
+    let p_z = vec2<f32>(world.x, world.y);
+    var p = select(p_y, p_x, use_x);
+    p = select(p, p_z, use_z);
+    let rot = vec2<f32>(p.x * m.mapping.y - p.y * m.mapping.z, p.x * m.mapping.z + p.y * m.mapping.y);
+    return (rot + m.offset.xy) * m.mapping.x;
 }
 
 struct GBufferOut {
@@ -92,20 +124,59 @@ struct GBufferOut {
     @location(4) velocity: vec2<f32>,
 };
 
+// Uniformidade: todas as derivadas e amostragens ficam fora de `if`/`discard` (o `discard` é o
+// último passo). Por isso as escolhas são `select`, não desvios.
 @fragment
-fn fs_gbuffer(in: VsOut) -> GBufferOut {
-    var out: GBufferOut;
-    out.albedo = vec4<f32>(in.albedo, 1.0);
-    let n = normalize(in.normal);
-    out.normal_rough = vec4<f32>(n, in.roughness);
-    out.material = vec4<f32>(in.metalness, in.specular, 0.0, 0.0);
+fn fs_gbuffer(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
+    let m = materials[in.material];
 
     // Normal facetada da posição de mundo, virada para a câmera (a orientação do `cross` depende
     // do sentido de `dpdy`, então o sinal é fixado pelo lado visível).
-    var gn = normalize(cross(dpdx(in.world), dpdy(in.world)));
-    if (dot(gn, frame.camera_pos.xyz - in.world) < 0.0) {
-        gn = -gn;
-    }
+    let dpx = dpdx(in.world);
+    let dpy = dpdy(in.world);
+    var gn = normalize(cross(dpx, dpy));
+    gn = select(gn, -gn, dot(gn, frame.camera_pos.xyz - in.world) < 0.0);
+
+    // Normal de sombreamento: face de trás (double-sided) usa a normal invertida.
+    let n = select(normalize(in.normal), -normalize(in.normal), !front);
+
+    // Coordenada do material; `repeat = false` grampeia em [0,1] (borda repetida).
+    let uv_raw = material_uv(in.world, n, m);
+    let uv = select(uv_raw, clamp(uv_raw, vec2<f32>(0.0), vec2<f32>(1.0)), m.flags.w == 0u);
+    let color_s = textureSample(color_tex, material_sampler, uv);
+    let normal_s = textureSample(normal_tex, material_sampler, uv);
+    let rough_s = textureSample(rough_tex, material_sampler, uv);
+
+    // Normal map: T = ∂P/∂u e B = ∂P/∂v, resolvidos do sistema 2×2 com as derivadas de tela. Usar
+    // essa forma (e não o cotangent frame com `cross`) deixa a conta independente do sinal de `dpdy`,
+    // que depende da convenção da API. Convenção OpenGL: +Y da textura é +v. Sem normal map (flag 0),
+    // o `select` devolve `n` exato.
+    let duv_x = dpdx(uv);
+    let duv_y = dpdy(uv);
+    let det = duv_x.x * duv_y.y - duv_y.x * duv_x.y;
+    let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
+    let tangent = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
+    let bitangent = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
+    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let ts = vec3<f32>(nt.xy * m.params.w, nt.z);
+    let raw = tangent * ts.x + bitangent * ts.y + n * ts.z;
+    let mapped = select(n, normalize(raw), dot(raw, raw) > 1e-20);
+    let nf = select(n, mapped, m.flags.y == 1u);
+
+    // Roughness: fator × canal G da textura (se houver); piso; filtragem pela variância da normal
+    // (α'² = α² + min(2σ², κ)), contra o aliasing especular em superfícies curvas e texturadas.
+    let rough_tex_value = mix(1.0, rough_s.g, f32(m.flags.z));
+    let r = max(m.params.x * rough_tex_value, ROUGHNESS_FLOOR);
+    let dnx = dpdx(nf);
+    let dny = dpdy(nf);
+    let variance = max(dot(dnx, dnx), dot(dny, dny));
+    let alpha2 = r * r * r * r + min(2.0 * variance, ROUGHNESS_FILTER_KAPPA);
+    let r_out = clamp(sqrt(sqrt(alpha2)), ROUGHNESS_FLOOR, 1.0);
+
+    var out: GBufferOut;
+    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb, 1.0);
+    out.normal_rough = vec4<f32>(nf, r_out);
+    out.material = vec4<f32>(m.params.y, m.params.z, 0.0, 0.0);
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);
@@ -114,5 +185,11 @@ fn fs_gbuffer(in: VsOut) -> GBufferOut {
     let prev = in.prev_clip.xy / in.prev_clip.w - frame.jitter.zw;
     let v = (cur - prev) * 0.5;
     out.velocity = vec2<f32>(v.x, -v.y);
+
+    // alphaMode = mask: cobertura = alfa da textura × opacidade do fator; abaixo do limiar, descarta.
+    let coverage = color_s.a * m.color.a;
+    if (m.flags.x == 1u && coverage < m.offset.z) {
+        discard;
+    }
     return out;
 }
