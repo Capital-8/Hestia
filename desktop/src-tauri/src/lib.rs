@@ -90,6 +90,8 @@ pub fn run() {
             render::render_auth_proof,
             render::render_preview_frame,
             render::render_pasta_saida_padrao,
+            // W8 — cache local de texturas baixadas pelo front (nunca lê arquivo arbitrário).
+            render::render_gravar_textura,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
         ])

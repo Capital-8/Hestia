@@ -41,6 +41,12 @@ const ESPERA_KILL: Duration = Duration::from_secs(3);
 const TOKEN_MIN_CHARS: usize = 32;
 /// Contrato de cena anunciado pelo perfil 1.2 (fallback de diagnóstico).
 const CONTRATO_PADRAO: &str = "render-scene/1.2";
+/// W8: raiz de texturas entregue ao sidecar por ambiente (nunca por `argv`).
+const TEXTURE_ROOTS_ENV: &str = "HESTIA_TEXTURE_ROOTS";
+/// W8: nome de arquivo de textura aceito (sem separadores, sem `..`).
+const TEXTURE_NOME_MAX_CHARS: usize = 120;
+/// W8: teto do arquivo gravado pelo app (o mesmo teto do download no front).
+const TEXTURE_BYTES_MAX: usize = 32 * 1024 * 1024;
 
 /// Estado do processo supervisionado. `filho = None` significa que não há processo nosso vivo.
 #[derive(Default)]
@@ -139,6 +145,24 @@ fn caminho_binario() -> Result<PathBuf, String> {
          `desktop/src-tauri/binaries/hestia-renderer-<triple>` antes de `tauri dev`/`tauri build` (bundle.externalBin)",
         caminho.display()
     ))
+}
+
+/// No Unix, o binário copiado por cima de um arquivo sem bit de execução (placeholder do git) falha com
+/// "Permissão negada" e a view só mostra "caiu duas vezes". Restaura o bit antes do spawn (melhor esforço).
+fn garantir_executavel(binario: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(binario) {
+            let mut permissoes = meta.permissions();
+            if permissoes.mode() & 0o111 == 0 {
+                permissoes.set_mode(permissoes.mode() | 0o755);
+                let _ = std::fs::set_permissions(binario, permissoes);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = binario;
 }
 
 /// Diretório de token do sidecar: o mesmo cálculo de `auth::caminho_padrao` (o sidecar não recebe
@@ -271,7 +295,11 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     for (chave, valor) in ambiente_previa().lock().unwrap_or_else(|envenenado| envenenado.into_inner()).iter() {
         comando.env(chave, valor);
     }
+    // W8: as texturas do catálogo são baixadas pelo front para `<app_cache_dir>/texturas`; o sidecar
+    // só lê arquivos sob as raízes desta variável. Só ambiente: nunca `argv` (visível em `ps`).
+    comando.env(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
 
+    garantir_executavel(&binario);
     let mut filho = comando.spawn().map_err(|e| format!("não foi possível iniciar {}: {e}", binario.display()))?;
     let pid = filho.id();
 
@@ -625,6 +653,106 @@ pub fn render_pasta_saida_padrao(app: AppHandle) -> Result<String, String> {
     pasta_saida_padrao_em(&base)
 }
 
+/// Pasta de texturas do app (`<app_cache_dir>/texturas`), criada se faltar. É a primeira raiz de
+/// `HESTIA_TEXTURE_ROOTS`; o sidecar canonicaliza cada `uri` relativa contra ela (W8).
+fn pasta_texturas(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("o cache do app não está disponível para as texturas: {e}"))?;
+    let pasta = base.join("texturas");
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
+    Ok(pasta)
+}
+
+/// Nome de arquivo de textura aceito pelo comando: `[A-Za-z0-9._-]{1,120}`, sem `..`.
+fn validar_nome_textura(nome: &str) -> Result<(), String> {
+    if nome.is_empty() {
+        return Err("nome de textura vazio".to_owned());
+    }
+    if nome.chars().count() > TEXTURE_NOME_MAX_CHARS {
+        return Err(format!("nome de textura acima de {TEXTURE_NOME_MAX_CHARS} caracteres"));
+    }
+    if nome.contains("..") {
+        return Err("nome de textura não pode conter '..'".to_owned());
+    }
+    if !nome.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
+        return Err("nome de textura aceita só letras ASCII, dígitos, '.', '_' e '-'".to_owned());
+    }
+    if nome == "." {
+        return Err("nome de textura inválido".to_owned());
+    }
+    Ok(())
+}
+
+/// Resultado de `render_gravar_textura`: caminho absoluto gravado e BLAKE3 (hex) dos bytes.
+#[derive(Debug, Clone, Serialize)]
+pub struct TexturaGravada {
+    pub caminho: String,
+    pub blake3: String,
+}
+
+/// Grava `bytes` em `<dir>/<nome>` de forma atômica (`.part` + rename) e devolve o BLAKE3 dos bytes.
+///
+/// Arquivo já existente com o mesmo tamanho e o mesmo BLAKE3 não é reescrito (o front reusa o cache);
+/// conteúdo diferente com o mesmo tamanho é reescrito, para o hash devolvido nunca divergir do arquivo.
+/// Função pura em relação ao Tauri: o teste usa uma pasta temporária.
+fn gravar_textura_em(dir: &std::path::Path, nome: &str, bytes: &[u8]) -> Result<TexturaGravada, String> {
+    validar_nome_textura(nome)?;
+    if bytes.len() > TEXTURE_BYTES_MAX {
+        return Err(format!(
+            "textura de {} bytes acima do limite de {TEXTURE_BYTES_MAX} bytes",
+            bytes.len()
+        ));
+    }
+    let hash = blake3::hash(bytes).to_hex().to_string();
+    let destino = dir.join(nome);
+    if let Ok(meta) = std::fs::metadata(&destino) {
+        if meta.is_file() && meta.len() == bytes.len() as u64 {
+            if let Ok(existente) = std::fs::read(&destino) {
+                if blake3::hash(&existente).to_hex().to_string() == hash {
+                    return Ok(TexturaGravada {
+                        caminho: caminho_utf8(&destino)?,
+                        blake3: hash,
+                    });
+                }
+            }
+        }
+    }
+    let parcial = dir.join(format!(".{nome}.part"));
+    std::fs::write(&parcial, bytes).map_err(|e| format!("não foi possível escrever {}: {e}", parcial.display()))?;
+    #[cfg(windows)]
+    let _ = std::fs::remove_file(&destino); // `rename` do Windows não sobrescreve arquivo existente.
+    if let Err(erro) = std::fs::rename(&parcial, &destino) {
+        let _ = std::fs::remove_file(&parcial);
+        return Err(format!("não foi possível publicar {}: {erro}", destino.display()));
+    }
+    Ok(TexturaGravada {
+        caminho: caminho_utf8(&destino)?,
+        blake3: hash,
+    })
+}
+
+fn caminho_utf8(caminho: &std::path::Path) -> Result<String, String> {
+    caminho
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| format!("o caminho {} não é UTF-8", caminho.display()))
+}
+
+/// Grava uma textura baixada pelo front no cache do app e devolve o BLAKE3 dos **bytes do arquivo**
+/// (o `hash` de `CONTRATO-CENA §3.5`). O comando não lê arquivos arbitrários: só escreve em
+/// `<app_cache_dir>/texturas` e nunca devolve o conteúdo de outro caminho.
+#[tauri::command]
+pub async fn render_gravar_textura(app: AppHandle, nome: String, bytes: Vec<u8>) -> Result<TexturaGravada, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = pasta_texturas(&app)?;
+        gravar_textura_em(&dir, &nome, &bytes)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao gravar a textura: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -659,5 +787,63 @@ mod tests {
         assert_eq!(prova, prova_hmac("segredo", "hestia-host", "nonceA", "nonceB"));
         assert_ne!(prova, prova_hmac("segredo", "hestia-plugin", "nonceA", "nonceB"));
         assert_ne!(prova, prova_hmac("segredo", "hestia-host", "nonceA", "nonceC"));
+    }
+
+    #[test]
+    fn nome_de_textura_aceita_catalogo_e_recusa_caminho() {
+        assert!(validar_nome_textura("Bricks003_color.jpg").is_ok());
+        assert!(validar_nome_textura("XadrezW8_color.jpg").is_ok());
+        assert!(validar_nome_textura("../x.jpg").is_err());
+        assert!(validar_nome_textura("").is_err());
+        assert!(validar_nome_textura("a/b.jpg").is_err());
+        assert!(validar_nome_textura(&"a".repeat(121)).is_err());
+        assert!(validar_nome_textura(&format!("{}.jpg", "a".repeat(116))).is_ok(), "116 + 4 = 120");
+        assert!(validar_nome_textura(".hidden.jpg").is_ok());
+        assert!(validar_nome_textura("..").is_err());
+    }
+
+    #[test]
+    fn blake3_dos_bytes_conhecidos_bate_com_o_vetor_literal() {
+        // Vetor BLAKE3 de "abc" (mesma primitiva de `render_core::blake3_tagged`).
+        let hash = blake3::hash(b"abc").to_hex().to_string();
+        assert_eq!(hash, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85");
+    }
+
+    #[test]
+    fn grava_textura_atomica_sem_part_e_devolve_o_blake3_dos_bytes() {
+        let dir = std::env::temp_dir().join(format!("hestia-w8-textura-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta de teste");
+        let bytes = b"abc";
+        let gravada = gravar_textura_em(&dir, "Bricks003_color.jpg", bytes).expect("grava");
+        assert_eq!(gravada.blake3, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85");
+        assert_eq!(
+            std::fs::read(dir.join("Bricks003_color.jpg")).expect("arquivo gravado"),
+            bytes.to_vec()
+        );
+        let nomes: Vec<String> = std::fs::read_dir(&dir)
+            .expect("lista")
+            .map(|entrada| entrada.expect("entrada").file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(nomes, vec!["Bricks003_color.jpg".to_owned()], "nenhum .part sobrou");
+        assert_eq!(gravada.caminho, dir.join("Bricks003_color.jpg").to_str().expect("utf-8"));
+        // Mesmo conteúdo: não reescreve; conteúdo diferente do mesmo tamanho: reescreve e o hash acompanha.
+        assert_eq!(gravar_textura_em(&dir, "Bricks003_color.jpg", bytes).expect("idempotente").blake3, gravada.blake3);
+        let outro = gravar_textura_em(&dir, "Bricks003_color.jpg", b"abd").expect("troca");
+        assert_ne!(outro.blake3, gravada.blake3);
+        assert_eq!(std::fs::read(dir.join("Bricks003_color.jpg")).expect("arquivo trocado"), b"abd".to_vec());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn textura_acima_do_limite_e_recusada_antes_de_gravar() {
+        let dir = std::env::temp_dir().join(format!("hestia-w8-limite-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta de teste");
+        let bytes = vec![0_u8; TEXTURE_BYTES_MAX + 1];
+        let error = gravar_textura_em(&dir, "grande.jpg", &bytes).expect_err("acima do limite");
+        assert!(error.contains("limite"), "{error}");
+        assert!(!dir.join("grande.jpg").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

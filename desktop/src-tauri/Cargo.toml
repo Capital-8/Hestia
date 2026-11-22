@@ -27,6 +27,8 @@ sys-locale = "0.3"
 base64 = "0.22"
 hmac = "0.12"
 sha2 = "0.10"
+# W8: BLAKE3 dos bytes da textura gravada no cache do app (o mesmo hash do contrato de cena).
+blake3 = { version = "1.8", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 # SIGTERM antes do kill no encerramento do sidecar (`ARQUITETURA-RUST §3.2`).
