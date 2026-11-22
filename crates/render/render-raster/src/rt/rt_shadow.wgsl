@@ -5,6 +5,7 @@
 // normal geométrica; a sombra híbrida (`min(RT, CSM)`) é aplicada no `fs_direct` (`screen.wgsl`).
 
 const TAU: f32 = 6.283185307179586;
+const PI: f32 = 3.141592653589793;
 const SHADOW_MISS: u32 = 0xffffffffu;
 
 struct Frame {
@@ -90,17 +91,20 @@ fn pixel_hash(p: vec2<u32>) -> f32 {
 // Direção `i` do cone. N = 1: o eixo do sol. N par: as amostras vêm em pares de φ opostos (φ e φ+π)
 // com o mesmo z; z é estratificado uniforme em cos θ (= uniforme em ângulo sólido). Com pares
 // simétricos a soma das componentes transversais é exatamente zero: a média das direções é o eixo.
+// Os eixos dos pares ficam espaçados de π/pairs (não 2π/pairs), senão o par seguinte repetiria o
+// anterior e N = 4/8 lançaria só 2/4 direções distintas. Ímpar: a amostra extra fica no eixo.
 fn cone_direction(i: u32, n: u32, rot: f32, axis: vec3<f32>, t: vec3<f32>, b: vec3<f32>, cos_max: f32) -> vec3<f32> {
-    if (n <= 1u) {
+    let paired = n - (n % 2u);
+    if (i >= paired) {
         return axis;
     }
-    let pairs = n / 2u;
+    let pairs = max(paired / 2u, 1u);
     let m = i / 2u;
     let side = f32(i & 1u);
     let xi = (f32(m) + 0.5) / f32(pairs);
     let z = cos_max + xi * (1.0 - cos_max);
     let r = sqrt(max(1.0 - z * z, 0.0));
-    let phi = rot + TAU * f32(m) / f32(pairs) + 3.141592653589793 * side;
+    let phi = rot + PI * f32(m) / f32(pairs) + PI * side;
     return axis * z + (t * cos(phi) + b * sin(phi)) * r;
 }
 

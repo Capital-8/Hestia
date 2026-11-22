@@ -14,6 +14,9 @@ use crate::gpu::GpuContext;
 use crate::params::{RT_SHADOW_LOCAL_SIZE, RT_SUN_HALF_ANGLE_RAD};
 
 /// Formato da máscara de visibilidade (armazenamento de escrita e leitura sem filtro).
+/// `R32Float` porque o WebGPU core não tem `r8unorm`/`r16float` como *storage texture*: é o único
+/// formato de canal único **flutuante** de escrita em compute. A 1080p custa 8,3 MB; a visibilidade
+/// é `k/N` (exata em f16 e em f32), então não há perda de precisão na escolha.
 pub const RT_SHADOW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
 const SHADER: &str = concat!(include_str!("rt_core.wgsl"), include_str!("rt_shadow.wgsl"));
@@ -43,22 +46,26 @@ pub fn sun_cos_max() -> f32 {
 
 /// Direções do cone solar para `samples` raios e a rotação `rot` do pixel (espelho de
 /// `cone_direction` em `rt_shadow.wgsl`). `samples = 1` devolve o eixo exatamente; `samples` par
-/// usa pares de φ opostos com o mesmo z, de modo que a média das direções é o eixo.
+/// usa pares de φ opostos com o mesmo z, de modo que a média das direções é o eixo. Os eixos dos
+/// pares ficam espaçados de π/pairs (não 2π/pairs): com 2π/pairs o par seguinte repetiria o
+/// anterior e N = 4/8 lançaria só 2/4 direções distintas. Ímpar: os pares cobrem o cone e a
+/// amostra extra fica no eixo (mantém a média no eixo).
 #[must_use]
 pub fn sun_cone_directions(axis: [f32; 3], samples: u32, rot: f32, cos_max: f32) -> Vec<[f32; 3]> {
-    if samples <= 1 {
-        return vec![axis];
-    }
     let (t, b) = tangent_basis(axis);
-    let pairs = samples / 2;
+    let paired = samples - samples % 2;
+    let pairs = (paired / 2).max(1);
     (0..samples)
         .map(|i| {
+            if i >= paired {
+                return axis;
+            }
             let m = i / 2;
             let side = (i & 1) as f32;
             let xi = (m as f32 + 0.5) / pairs as f32;
             let z = cos_max + xi * (1.0 - cos_max);
             let r = (1.0 - z * z).max(0.0).sqrt();
-            let phi = rot + std::f32::consts::TAU * m as f32 / pairs as f32 + std::f32::consts::PI * side;
+            let phi = rot + std::f32::consts::PI * m as f32 / pairs as f32 + std::f32::consts::PI * side;
             let (sin, cos) = phi.sin_cos();
             [
                 axis[0] * z + (t[0] * cos + b[0] * sin) * r,
@@ -355,6 +362,37 @@ mod tests {
         let axis = [0.0, 0.6, 0.8];
         let dirs = sun_cone_directions(axis, 1, 0.3, sun_cos_max());
         assert_eq!(dirs, vec![axis]);
+    }
+
+    #[test]
+    fn cone_quatro_e_oito_raios_nao_repetem_direcoes() {
+        let axis = [0.0, 0.0, 1.0];
+        for n in [4_u32, 8] {
+            let dirs = sun_cone_directions(axis, n, 0.31, sun_cos_max());
+            for (i, a) in dirs.iter().enumerate() {
+                for b in &dirs[i + 1..] {
+                    let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                    assert!(dot < 0.999_999, "N = {n}: direções repetidas: {a:?} e {b:?}");
+                }
+            }
+            let mut zs: Vec<f32> = dirs.iter().map(|d| d[2]).collect();
+            zs.sort_by(|a, b| a.partial_cmp(b).expect("z finito"));
+            zs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+            assert_eq!(zs.len(), (n / 2) as usize, "N = {n}: estratos de cos θ");
+        }
+    }
+
+    #[test]
+    fn cone_com_contagem_impar_fica_dentro_do_cone() {
+        let axis = [0.0, 0.0, 1.0];
+        let dirs = sun_cone_directions(axis, 5, 0.17, sun_cos_max());
+        assert_eq!(dirs.len(), 5);
+        for d in &dirs {
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            assert!((len - 1.0).abs() < 1e-5, "direção não unitária: {len}");
+            assert!(d[2] <= 1.0, "amostra fora do cone: z = {}", d[2]);
+            assert!(d[2].acos() <= 0.004_651, "ângulo acima do meio-ângulo: {}", d[2].acos());
+        }
     }
 
     #[test]

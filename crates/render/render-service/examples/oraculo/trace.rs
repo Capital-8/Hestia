@@ -832,7 +832,7 @@ mod tests {
         ];
         box_mesh([0.0, 0.0, 2.0], 2.0, material, &mut triangles);
         let scene = Scene::from_triangles(triangles).expect("plano + caixa 4 m");
-        let sun = Sun::new([0.707_106_781, 0.0, 0.707_106_781], [1.0, 1.0, 1.0], 0.0);
+        let sun = Sun::new([std::f32::consts::FRAC_1_SQRT_2, 0.0, std::f32::consts::FRAC_1_SQRT_2], [1.0, 1.0, 1.0], 0.0);
 
         let umbra = camera_at([-4.0, 0.0, 10.0], [-4.0, 0.0, 0.0], 0.001);
         let lit = camera_at([4.0, 0.0, 10.0], [4.0, 0.0, 0.0], 0.001);

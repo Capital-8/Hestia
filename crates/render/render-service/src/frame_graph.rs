@@ -97,8 +97,9 @@ pub struct FrameStats {
     pub draw_calls: u32,
     /// Draw calls do passe de sombra (todas as cascatas, depois do culling de luz).
     pub shadow_draw_calls: u32,
-    /// Raios de sombra RT lançados no frame (F4.3): `pixels × amostras` do preset. Só contagem: o
-    /// tempo de GPU do passe não é medido (sem timestamp queries no caminho de prévia).
+    /// Orçamento de raios de sombra RT do frame (F4.3): `pixels × amostras` do preset. O shader
+    /// pula pixels sem profundidade ou sem `n·l > 0`, então o número real é ≤ este limite. Só
+    /// contagem: o tempo de GPU do passe não é medido (sem timestamp queries no caminho de prévia).
     pub shadow_rt_rays: u64,
     pub culled: usize,
     pub vertices: u64,

@@ -25,6 +25,15 @@ const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
 /// registrado antes do passe `shadows-rt` existir: sem RT a imagem não pode mudar.
 const HASH_REFERENCIA_SEM_RT: u64 = 0xd8e0_b3a6_cc52_5dbf;
 
+/// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
+/// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em
+/// paralelo; a trava serializa só os testes de GPU, mantendo o paralelismo dos testes de CPU.
+static GPU_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn gpu_lock() -> std::sync::MutexGuard<'static, ()> {
+    GPU_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
@@ -126,7 +135,7 @@ fn cena_caixa() -> (SceneSnapshot, Camera) {
         entidade("piso", plano(-20.0, 20.0, -20.0, 20.0, 0.0)),
         entidade("caixa", caixa([-2.0, -2.0, 0.0], [2.0, 2.0, 4.0])),
     ];
-    (cena(entidades, camera.clone()), camera)
+    (cena(entidades, camera), camera)
 }
 
 /// Câmera olhando para baixo, a `altura` acima de `centro`, com `fov_y` em rad.
@@ -234,6 +243,7 @@ fn cone_uniforme_em_angulo_solido_com_1024_raios() {
 
 #[test]
 fn sem_rt_a_imagem_e_bit_a_bit_a_de_referencia() {
+    let _guard = gpu_lock();
     let Some(mut graph) = grafo(320, 180) else { return };
     let (snapshot, settings) = referencia();
     let frame = graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame");
@@ -242,6 +252,7 @@ fn sem_rt_a_imagem_e_bit_a_bit_a_de_referencia() {
 
 #[test]
 fn rt_executa_so_em_high_e_still() {
+    let _guard = gpu_lock();
     let Some(mut graph) = grafo(320, 180) else { return };
     let (snapshot, mut settings) = referencia();
     settings.quality.preview = render_core::settings::PreviewQuality::High;
@@ -249,6 +260,13 @@ fn rt_executa_so_em_high_e_still() {
     let high = graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame high");
     assert_eq!(status_de(&high, "shadows-rt"), PassStatus::Executed);
     assert_eq!(high.stats.shadow_rt_rays, 320 * 180, "um raio por pixel no high");
+
+    // O still (captura) liga o RT com 8 raios, mesmo com a prévia em `balanced`.
+    let capture = graph
+        .run_frame_with_plan(&snapshot, &snapshot.camera, &settings, &QualityPlan::for_capture(&settings))
+        .expect("frame capture");
+    assert_eq!(status_de(&capture, "shadows-rt"), PassStatus::Executed, "o still deveria executar o RT");
+    assert_eq!(capture.stats.shadow_rt_rays, 320 * 180 * 8, "oito raios por pixel no still");
 
     settings.quality.preview = render_core::settings::PreviewQuality::Balanced;
     let medium = graph.run_frame(&snapshot, &snapshot.camera, &settings).expect("frame medium");
@@ -265,17 +283,18 @@ fn rt_executa_so_em_high_e_still() {
 
 #[test]
 fn umbra_e_sol_no_piso() {
+    let _guard = gpu_lock();
     let Some(mut graph) = grafo(256, 144) else { return };
     let (snapshot, camera) = cena_caixa();
     let settings = settings_sol_em(45.0);
     let s = sol(&settings);
     assert!(
-        (s[0] + 0.7071).abs() < 2e-3 && s[1].abs() < 2e-3 && (s[2] - 0.7071).abs() < 2e-3,
+        (s[0] + std::f32::consts::FRAC_1_SQRT_2).abs() < 2e-3 && s[1].abs() < 2e-3 && (s[2] - std::f32::consts::FRAC_1_SQRT_2).abs() < 2e-3,
         "sol a 45°: {s:?}"
     );
     let m = mascara(&mut graph, &snapshot, &settings, 8);
-    // Umbra: 4 m de centro da caixa na direção oposta ao sol (r = 4·cot 45° = 4 m, faixa [2, 6] m).
-    let umbra = [-4.0 * s[0] / s[2] * 0.0 + 4.0, 0.0, 0.0];
+    // Umbra: 4 m do centro da caixa do lado oposto ao sol (a 45° a sombra cobre x ∈ [2, 6] m).
+    let umbra = [4.0, 0.0, 0.0];
     let sol_piso = [8.0, 0.0, 0.0];
     let (ux, uy) = pixel_de(&camera, umbra, 256, 144);
     let (lx, ly) = pixel_de(&camera, sol_piso, 256, 144);
@@ -287,19 +306,21 @@ fn umbra_e_sol_no_piso() {
 
 #[test]
 fn lado_oposto_ao_sol_umbra_perto_e_sol_longe() {
+    let _guard = gpu_lock();
     let Some(mut graph) = grafo(256, 144) else { return };
     let (snapshot, camera) = cena_caixa();
     let settings = settings_sol_em(45.0);
     let m = mascara(&mut graph, &snapshot, &settings, 8);
-    // Sombra da caixa para +X: r ∈ [2, 6] m do centro. Perto (4 m) é umbra; longe (14 m) é sol.
+    // Sombra da caixa para +X: r ∈ [2, 6] m do centro. Perto (4 m) é umbra; longe (12 m) é sol.
     let (px, py) = pixel_de(&camera, [4.0, 0.0, 0.0], 256, 144);
-    let (qx, qy) = pixel_de(&camera, [14.0, 0.0, 0.0], 256, 144);
+    let (qx, qy) = pixel_de(&camera, [12.0, 0.0, 0.0], 256, 144);
     assert!(m[py * 256 + px] < 0.05, "4 m do lado oposto deveria ser umbra: {}", m[py * 256 + px]);
-    assert!(m[qy * 256 + qx] > 0.95, "14 m do lado oposto deveria ser sol: {}", m[qy * 256 + qx]);
+    assert!(m[qy * 256 + qx] > 0.95, "12 m do lado oposto deveria ser sol: {}", m[qy * 256 + qx]);
 }
 
 #[test]
 fn concorda_com_o_oraculo_iou_maior_que_09() {
+    let _guard = gpu_lock();
     let Some(mut graph) = grafo(256, 144) else { return };
     let (snapshot, camera) = cena_caixa();
     let settings = settings_sol_em(45.0);
@@ -317,7 +338,7 @@ fn concorda_com_o_oraculo_iou_maior_que_09() {
         n_or += u32::from(sb);
     }
     let iou = inter as f32 / uniao.max(1) as f32;
-    eprintln!("IoU RT×oráculo = {iou:.4} (sombra: {uniao} px na união)");
+    eprintln!("IoU RT×oráculo = {iou:.4} (interseção {inter}, união {uniao}; sombra RT {n_rt} px, oráculo {n_or} px)");
     assert!(uniao > 500, "sombra pequena demais para medir: {uniao} px");
     assert!(iou >= 0.90, "IoU {iou} abaixo de 0,90");
 }
@@ -334,7 +355,7 @@ fn largura_da_penumbra(h: f32) -> f32 {
     let placa = entidade("placa", caixa([-20.0, -20.0, h], [0.0, 20.0, h + 0.2]));
     let piso = entidade("piso", plano(-40.0, 40.0, -40.0, 40.0, 0.0));
     let camera = zenital(Vec3::new(borda, 0.0, 0.0), 10.0, 2.0 * (0.4_f32 / 10.0).atan());
-    let snapshot = cena(vec![piso, placa], camera.clone());
+    let snapshot = cena(vec![piso, placa], camera);
     let m = mascara(&mut graph, &snapshot, &settings, 8);
     let linha = &m[(hgt as usize / 2) * w as usize..(hgt as usize / 2 + 1) * w as usize];
     let zona = linha.iter().filter(|&&v| v > 0.05 && v < 0.95).count();
@@ -344,6 +365,7 @@ fn largura_da_penumbra(h: f32) -> f32 {
 
 #[test]
 fn penumbra_cresce_com_a_distancia_do_bloqueador() {
+    let _guard = gpu_lock();
     if grafo(8, 8).is_none() {
         return;
     }
@@ -356,6 +378,7 @@ fn penumbra_cresce_com_a_distancia_do_bloqueador() {
 
 #[test]
 fn determinismo_tres_vezes() {
+    let _guard = gpu_lock();
     let Some(mut graph) = grafo(256, 144) else { return };
     let (snapshot, _camera) = cena_caixa();
     let settings = settings_sol_em(45.0);
@@ -368,6 +391,7 @@ fn determinismo_tres_vezes() {
 
 #[test]
 fn bvh_nao_e_reconstruido_sem_mudar_a_cena() {
+    let _guard = gpu_lock();
     let Some(mut graph) = grafo(128, 72) else { return };
     let (snapshot, _camera) = cena_caixa();
     let settings = settings_sol_em(45.0);

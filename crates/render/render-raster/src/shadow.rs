@@ -440,6 +440,7 @@ impl ShadowMap {
                 depth_or_array_layers: 1,
             },
         );
+        texture_bytes += gpu.account_texture(crate::rt::RT_SHADOW_FORMAT, 1, 1);
         let rt_white_view = rt_white.create_view(&wgpu::TextureViewDescriptor::default());
         let sample_bind = sample_group(&gpu.device, pipelines, &uniform, &sample_view, &rt_white_view);
         let pass_size = std::mem::size_of::<[[f32; 4]; 4]>() as u64;
