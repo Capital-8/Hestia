@@ -93,6 +93,16 @@ describe('porta Tauri do render', () => {
     expect(chamadas.at(-1)).toEqual({ comando: 'render_preview_frame', args: { name: 'preview' } });
   });
 
+  it('F1.20: pasta padrão de saída vem do comando do host; falha vira null (a captura avisa)', async () => {
+    instalarTauri({ render_pasta_saida_padrao: '/home/teste/Documents/Hestia/Renderizacoes' });
+    await expect(portaRenderDoDesktop().pastaSaidaPadrao()).resolves.toBe('/home/teste/Documents/Hestia/Renderizacoes');
+    expect(chamadas.at(-1)).toEqual({ comando: 'render_pasta_saida_padrao' });
+    instalarTauri({ render_pasta_saida_padrao: new Error('Documentos indisponível') });
+    await expect(portaRenderDoDesktop().pastaSaidaPadrao()).resolves.toBeNull();
+    instalarTauri({ render_pasta_saida_padrao: '' });
+    await expect(portaRenderDoDesktop().pastaSaidaPadrao()).resolves.toBeNull();
+  });
+
   it('fora do desktop falha com sem_desktop', async () => {
     expect(emDesktopComRender()).toBe(false);
     await expect(portaRenderDoDesktop().iniciar()).rejects.toMatchObject({ codigo: 'sem_desktop' });

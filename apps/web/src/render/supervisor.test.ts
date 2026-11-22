@@ -111,6 +111,10 @@ class PortaFalsa implements PortaRender {
     return this.statusFalso;
   }
 
+  async pastaSaidaPadrao(): Promise<string | null> {
+    return '/home/teste/Documents/Hestia/Renderizacoes';
+  }
+
   async quadroPrevia(): Promise<Uint8Array | null> {
     return null;
   }

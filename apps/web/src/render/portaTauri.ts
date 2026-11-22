@@ -99,6 +99,15 @@ class PortaTauriRender implements PortaRender {
     };
   }
 
+  async pastaSaidaPadrao(): Promise<string | null> {
+    try {
+      const bruto = await this.invoke()('render_pasta_saida_padrao');
+      return typeof bruto === 'string' && bruto.length > 0 ? bruto : null;
+    } catch {
+      return null;
+    }
+  }
+
   async quadroPrevia(nome: string): Promise<Uint8Array | null> {
     // `tauri::ipc::Response` chega como ArrayBuffer: bytes crus, sem base64/JSON.
     const bruto = await this.invoke()('render_preview_frame', { name: nome });

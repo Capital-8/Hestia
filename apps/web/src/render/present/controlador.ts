@@ -76,6 +76,18 @@ export interface StatsApresentacao {
 /** Sessões que já resolveram o TTF: recriar o controlador não repete o hook (B3). */
 const sessoesComPrimeiroFrame = new WeakSet<object>();
 
+/**
+ * F1.20/D2: último quadro desenhado. A prévia só publica quadro quando algo muda; ao trocar de aba e
+ * voltar o canvas é novo (o palco é remontado) e ficaria preto até a câmera se mexer. O controlador
+ * seguinte da mesma sessão repinta este quadro ao iniciar; `esquecerUltimoQuadro` o descarta quando a
+ * sessão fecha (outro projeto não pode herdar a imagem).
+ */
+let ultimoQuadro: { sessao: object; quadro: QuadroPrevia } | null = null;
+
+export function esquecerUltimoQuadro(): void {
+  ultimoQuadro = null;
+}
+
 export class ControladorApresentacao {
   readonly medidor: MedidorFps;
   private readonly apresentador: ApresentadorPrevia;
@@ -128,10 +140,20 @@ export class ControladorApresentacao {
     if (this.iniciado) return;
     this.iniciado = true;
     this.pausado = false;
+    this.repintarUltimoQuadro();
     this.cancelarBinario = this.assinarBinario?.((bytes) => this.canalPrevia.aoBinarioWs(bytes)) ?? null;
     // `ws` é push e `none` é headless: só o `shm` precisa de polling.
     if (this.canalPrevia.canal() === 'shm') this.canalPrevia.iniciar();
     this.hud.iniciar();
+  }
+
+  /** Repinta o quadro guardado da mesma sessão no canvas recém-criado (sem tocar no TTF nem no fps). */
+  private repintarUltimoQuadro(): void {
+    const guardado = ultimoQuadro;
+    if (!guardado || guardado.sessao !== this.sessao) return;
+    if (!this.apresentador.desenhar(guardado.quadro)) return;
+    this.ultimoFrameId = guardado.quadro.frameId;
+    this.ultimaGeracao = guardado.quadro.geracao ?? this.ultimaGeracao;
   }
 
   /** Encerra timers/assinatura (desmontagem). Não mexe no primeiro frame já entregue. */
@@ -204,6 +226,7 @@ export class ControladorApresentacao {
     if (!this.apresentador.desenhar(quadro)) return false;
     this.ultimoFrameId = quadro.frameId;
     this.ultimaGeracao = geracao;
+    ultimoQuadro = { sessao: this.sessao, quadro };
     this.medidor.registrar(this.agora());
     const primeiro = !sessoesComPrimeiroFrame.has(this.sessao);
     if (primeiro) sessoesComPrimeiroFrame.add(this.sessao);

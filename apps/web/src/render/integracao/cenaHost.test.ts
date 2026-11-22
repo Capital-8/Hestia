@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, makeWall, renderOf } from '@hestia/model';
 import { cameraInicial } from '../camera/orbit.ts';
-import { montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 
 const CAMERA = cameraInicial(null);
 
@@ -46,3 +46,20 @@ describe('cena/settings do projeto para a sessão de render', () => {
     expect(rascunho.formats).toEqual(esperado.formats);
   });
 });
+
+describe('formatosDaCaptura (F1.20/D5)', () => {
+  it('descarta o EXR do default do schema quando o host só produz PNG', () => {
+    expect(formatosDaCaptura(['png', 'exr'], ['png'])).toEqual(['png']);
+    expect(formatosDaCaptura(['exr'], ['png'])).toEqual(['png']);
+  });
+
+  it('mantém o que o host produz e preserva a ordem do projeto', () => {
+    expect(formatosDaCaptura(['exr', 'png'], ['png', 'exr'])).toEqual(['exr', 'png']);
+  });
+
+  it('sem nenhum formato do projeto anunciado usa o conjunto anunciado', () => {
+    expect(formatosDaCaptura([], ['png'])).toEqual(['png']);
+    expect(formatosDaCaptura(['png'], [])).toEqual([]);
+  });
+});
+

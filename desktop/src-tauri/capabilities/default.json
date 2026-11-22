@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões da janela principal do Hestia. Os comandos de render (render_spawn/render_stop/render_status/render_auth_proof/render_preview_frame) são comandos do app, chamados pelo invoke_handler; o token nunca é exposto ao webview (não há render_token registrado). O sidecar é iniciado pelo Rust e por isso NÃO há shell:allow-execute, process:allow-execute nem escopo de binário exposto ao webview (F1.8, permissão mínima).",
+  "description": "Permissões da janela principal do Hestia. Os comandos de render (render_spawn/render_stop/render_status/render_auth_proof/render_preview_frame/render_pasta_saida_padrao) são comandos do app, chamados pelo invoke_handler; o token nunca é exposto ao webview (não há render_token registrado). O sidecar é iniciado pelo Rust e por isso NÃO há shell:allow-execute, process:allow-execute nem escopo de binário exposto ao webview (F1.8, permissão mínima).",
   "windows": ["main"],
   "permissions": [
     "core:default",

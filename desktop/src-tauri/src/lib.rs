@@ -89,6 +89,7 @@ pub fn run() {
             render::render_status,
             render::render_auth_proof,
             render::render_preview_frame,
+            render::render_pasta_saida_padrao,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
         ])

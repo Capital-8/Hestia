@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { HSPV_HEADER_BYTES, strideDe, type QuadroPrevia } from '../preview/channel.ts';
-import { ControladorApresentacao } from './controlador.ts';
+import { ControladorApresentacao, esquecerUltimoQuadro } from './controlador.ts';
 import type { ApresentadorPrevia, QuadroApresentavel } from './frame.ts';
 
 function agendaManual() {
@@ -440,3 +440,53 @@ describe('ControladorApresentacao', () => {
     controlador.parar();
   });
 });
+
+describe('ControladorApresentacao — voltar para a aba (F1.20/D2)', () => {
+  it('o canvas novo da mesma sessão repinta o último quadro, sem depender de quadro novo do sidecar', () => {
+    esquecerUltimoQuadro();
+    const alvo = sessao();
+    const primeira = apresentador();
+    const antes = new ControladorApresentacao({ canal: 'none', apresentador: primeira, sessao: alvo, aoFps: () => {}, agora: () => 0 });
+    antes.iniciar();
+    expect(antes.apresentar(quadro(11))).toBe(true);
+    antes.parar();
+
+    // Aba remontada: apresentador (canvas) novo, mesma sessão.
+    const segunda = apresentador();
+    const depois = new ControladorApresentacao({ canal: 'none', apresentador: segunda, sessao: alvo, aoFps: () => {}, agora: () => 0 });
+    depois.iniciar();
+    expect(segunda.desenhar).toHaveBeenCalledTimes(1);
+    expect(segunda.desenhar.mock.calls[0]![0]).toMatchObject({ frameId: 11 });
+    // O quadro repintado vale como "último": repetido não redesenha, o próximo aparece.
+    expect(depois.apresentar(quadro(11))).toBe(false);
+    expect(depois.apresentar(quadro(12))).toBe(true);
+    depois.parar();
+  });
+
+  it('outra sessão, ou sessão fechada, não herda o quadro', () => {
+    esquecerUltimoQuadro();
+    const velho = new ControladorApresentacao({ canal: 'none', apresentador: apresentador(), sessao: sessao(), aoFps: () => {}, agora: () => 0 });
+    velho.iniciar();
+    velho.apresentar(quadro(3));
+    velho.parar();
+
+    const outraTela = apresentador();
+    const outra = new ControladorApresentacao({ canal: 'none', apresentador: outraTela, sessao: sessao(), aoFps: () => {}, agora: () => 0 });
+    outra.iniciar();
+    expect(outraTela.desenhar).not.toHaveBeenCalled();
+    outra.parar();
+
+    const mesma = sessao();
+    const a = new ControladorApresentacao({ canal: 'none', apresentador: apresentador(), sessao: mesma, aoFps: () => {}, agora: () => 0 });
+    a.iniciar();
+    a.apresentar(quadro(5));
+    a.parar();
+    esquecerUltimoQuadro();
+    const telaB = apresentador();
+    const b = new ControladorApresentacao({ canal: 'none', apresentador: telaB, sessao: mesma, aoFps: () => {}, agora: () => 0 });
+    b.iniciar();
+    expect(telaB.desenhar).not.toHaveBeenCalled();
+    b.parar();
+  });
+});
+

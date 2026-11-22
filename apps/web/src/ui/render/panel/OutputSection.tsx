@@ -201,7 +201,7 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
         scope="project"
         value={output.dir ?? ''}
         placeholder={DEFAULT_RENDER_OUTPUT.dir ?? '/home/projeto/Renderizacoes'}
-        hint="Vazio deixa o host escolher a pasta."
+        hint="Vazio usa a pasta padrão do app (Documentos/Hestia/Renderizacoes)."
         validate={outputDirProblem}
         disabled={disabled || !capabilities.outputDir}
         disabledReason={capabilities.outputDir ? disabledReason : 'A pasta de destino só existe no renderizador desktop.'}

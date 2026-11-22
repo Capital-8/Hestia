@@ -614,12 +614,55 @@ describe('RenderSessionStore — pasta de saída e allowlist (R1)', () => {
     expect(backend.de('render.still.request').at(-1)!.output).toMatchObject({ dir: '/tmp/render' });
   });
 
-  it('troca de pasta fora das raízes vira bad_output sem pedido no fio', async () => {
+  it('troca de pasta fora das raízes vira bad_output sem pedido no fio (aviso, não falha de sessão)', async () => {
     const { store, backend } = await abrirPronta();
     expect(store.iniciarStill({ dir: '/tmp/fora' })).toBeNull();
-    expect(store.estado()).toBe('error');
+    expect(store.estado()).toBe('preview');
     expect(store.snapshot().error).toMatchObject({ scope: 'job', code: 'bad_output' });
     expect(store.snapshot().error!.message).toContain('/tmp/fora');
+    expect(backend.de('render.still.request')).toHaveLength(0);
+  });
+
+  it('F1.20/D2: captura recusada não derruba a prévia e a próxima captura válida funciona', async () => {
+    const { store, backend } = await abrirPronta();
+    expect(store.iniciarStill({ dir: '/tmp/fora' })).toBeNull();
+    expect(store.estado()).toBe('preview');
+    expect(store.snapshot().error).toMatchObject({ scope: 'job', code: 'bad_output' });
+    expect(store.iniciarStill({ dir: '/tmp/render/sub' })).toBe('job-1');
+    expect(store.snapshot().error).toBeNull();
+    expect(backend.de('render.still.request')).toHaveLength(1);
+  });
+
+  it('F1.20/D1: sem pasta no rascunho o desktop usa a pasta padrão como raiz do welcome e destino do still', async () => {
+    const backend = new BackendFalso();
+    const store = new RenderSessionStore({
+      backend,
+      relogio: new RelogioFalso(),
+      criarJobId: (_agora, sequencia) => `job-${sequencia}`,
+      pastaSaidaPadrao: async () => '/home/teste/Documents/Hestia/Renderizacoes',
+    });
+    const abertura = store.abrir({ cena: cenaDeTeste(3), settings: SETTINGS_TESTE, captureDraft: { basename: 'teste', formats: ['png'], samples: 32 } });
+    await assentar();
+    store.primeiroFrameApresentado();
+    await abertura;
+    await assentar();
+    expect(backend.de('welcome')[0]).toMatchObject({ render: { outputRoots: ['/home/teste/Documents/Hestia/Renderizacoes'] } });
+    expect(store.iniciarStill()).toBe('job-1');
+    expect(backend.de('render.still.request').at(-1)!.output).toMatchObject({ dir: '/home/teste/Documents/Hestia/Renderizacoes' });
+  });
+
+  it('F1.20/D1: sem pasta e sem padrão a captura avisa e a prévia segue (sem pedido no fio)', async () => {
+    const backend = new BackendFalso();
+    const store = new RenderSessionStore({ backend, relogio: new RelogioFalso(), pastaSaidaPadrao: async () => null });
+    const abertura = store.abrir({ cena: cenaDeTeste(3), settings: SETTINGS_TESTE, captureDraft: { basename: 'teste', formats: ['png'], samples: 32 } });
+    await assentar();
+    store.primeiroFrameApresentado();
+    await abertura;
+    await assentar();
+    expect(store.iniciarStill()).toBeNull();
+    expect(store.estado()).toBe('preview');
+    expect(store.snapshot().error).toMatchObject({ scope: 'job', code: 'bad_output' });
+    expect(store.snapshot().error!.message).toContain('pasta de saída obrigatória');
     expect(backend.de('render.still.request')).toHaveLength(0);
   });
 

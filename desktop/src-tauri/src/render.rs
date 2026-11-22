@@ -602,9 +602,47 @@ pub async fn render_preview_frame(name: String) -> Result<Response, String> {
     .map_err(|e| format!("falha interna ao copiar o quadro de prévia: {e}"))?
 }
 
+/// Pasta padrão das capturas sob `base`: `<base>/Hestia/Renderizacoes`, criada se faltar e devolvida
+/// canonicalizada (o sidecar exige caminho absoluto que exista; F1.20/D1). Função pura, testável.
+fn pasta_saida_padrao_em(base: &std::path::Path) -> Result<String, String> {
+    let pasta = base.join("Hestia").join("Renderizacoes");
+    std::fs::create_dir_all(&pasta).map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
+    let canonica = std::fs::canonicalize(&pasta).map_err(|e| format!("não foi possível resolver {}: {e}", pasta.display()))?;
+    canonica
+        .to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "a pasta de saída padrão não é UTF-8".to_owned())
+}
+
+/// Pasta padrão das capturas do render no desktop (`<Documentos>/Hestia/Renderizacoes`). A UI a usa
+/// quando o usuário não escolheu uma pasta; ela também vira a raiz do `welcome.render.outputRoots`.
+#[tauri::command]
+pub fn render_pasta_saida_padrao(app: AppHandle) -> Result<String, String> {
+    let base = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("a pasta Documentos não está disponível: {e}"))?;
+    pasta_saida_padrao_em(&base)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pasta_padrao_e_criada_sob_hestia_renderizacoes_e_e_absoluta() {
+        let base = std::env::temp_dir().join(format!("hestia-f120-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).expect("base de teste");
+        let resultado = pasta_saida_padrao_em(&base).expect("pasta criada");
+        let canonica_base = std::fs::canonicalize(&base).expect("base canônica");
+        assert_eq!(resultado, canonica_base.join("Hestia").join("Renderizacoes").to_str().expect("utf-8"));
+        assert!(std::path::Path::new(&resultado).is_absolute());
+        assert!(std::path::Path::new(&resultado).is_dir());
+        // Idempotente: chamar de novo com a pasta existente não falha.
+        assert_eq!(pasta_saida_padrao_em(&base).expect("segunda chamada"), resultado);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn hmac_sha256_confere_vetor_rfc4231() {

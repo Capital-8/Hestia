@@ -11,6 +11,7 @@
  */
 
 import type { PreviewChannel, RenderCamera } from '@hestia/plugin-api';
+import { RENDER_DESKTOP_LIMITS, RENDER_WEB_LIMITS } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import {
   perfilDoHost,
@@ -26,7 +27,10 @@ import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
 import { RenderSessionStore, type OpcoesSessaoRender } from '../session/store.ts';
 import type { RenderSessionSnapshot } from '../session/types.ts';
 import type { RenderStageCapacidades, RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
-import { montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { portaRenderDoDesktop } from '../portaTauri.ts';
+import { esquecerUltimoQuadro } from '../present/controlador.ts';
+import { announcedFormats } from '../../ui/render/panel/limits.ts';
+import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { planejarPrevia } from './planoPrevia.ts';
 
 const INTERVALO_CENA_MS = 400;
@@ -144,7 +148,13 @@ export class IntegracaoRenderView {
 
   constructor(opcoes: OpcoesIntegracao = {}) {
     this.perfil = opcoes.perfil ?? perfilDoHost();
-    this.criarSessao = opcoes.criarSessao ?? ((perfil) => new RenderSessionStore({ ...opcoes.opcoesSessao, perfil, viewId: 'render', nomeShm: null }));
+    this.criarSessao = opcoes.criarSessao ?? ((perfil) => new RenderSessionStore({
+        ...opcoes.opcoesSessao,
+        perfil,
+        viewId: 'render',
+        nomeShm: null,
+        ...(perfil === 'desktop' ? { pastaSaidaPadrao: () => portaRenderDoDesktop().pastaSaidaPadrao() } : {}),
+      }));
     this.intervaloCenaMs = opcoes.intervaloCenaMs ?? INTERVALO_CENA_MS;
     this.intervaloPersistenciaMs = opcoes.intervaloPersistenciaMs ?? 250;
     this.janela = opcoes.janela === undefined ? janelaPadrao() : opcoes.janela;
@@ -239,6 +249,7 @@ export class IntegracaoRenderView {
     this.assinatura = null;
     // A casca não pode continuar anunciando cena/contagem do projeto fechado.
     useRenderView.setState({ elements: null });
+    esquecerUltimoQuadro();
   }
 
   /**
@@ -349,7 +360,10 @@ export class IntegracaoRenderView {
           this.capturaPendente = true;
           return;
         }
-        store.iniciarStill();
+        // F1.20/D3: o painel grava `output` no projeto; a captura usa o valor de agora, não o da abertura.
+        const rascunho = rascunhoDeCaptura(editor.project);
+        const limites = this.perfil === 'desktop' ? RENDER_DESKTOP_LIMITS : RENDER_WEB_LIMITS;
+        store.iniciarStill({ ...rascunho, formats: formatosDaCaptura(rascunho.formats ?? [], announcedFormats({ limits: limites })) });
       },
       pausar: () => this.store?.pausar(),
       retomar: () => this.store?.retomar(),

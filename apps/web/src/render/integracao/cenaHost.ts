@@ -100,6 +100,17 @@ export function montarSettingsDoProjeto(p: Project, sessao: RenderViewSessionSta
   );
 }
 
+/**
+ * F1.20/D5: a captura só pede os formatos que o host produz nesta fase (o painel já mostra só esses).
+ * O default do schema inclui EXR, que o sidecar da F1 recusa (`unsupported_feature`); sem nenhum formato
+ * do projeto anunciado, usa o conjunto anunciado.
+ */
+export function formatosDaCaptura(formatosDoProjeto: readonly StillFormat[], anunciados: readonly string[]): StillFormat[] {
+  const mantidos = formatosDoProjeto.filter((formato) => anunciados.includes(formato));
+  if (mantidos.length > 0) return mantidos;
+  return anunciados.filter((formato): formato is StillFormat => formato === 'png' || formato === 'exr');
+}
+
 /** Rascunho de captura (`output` do projeto); o painel ajusta depois com `iniciarStill(patch)`. */
 export function rascunhoDeCaptura(p: Project): Partial<RenderCaptureDraft> {
   const output = renderOf(p).output;

@@ -78,6 +78,8 @@ export interface PortaRender {
   parar(): Promise<void>;
   status(): Promise<StatusSidecar>;
   quadroPrevia(nome: string): Promise<Uint8Array | null>;
+  /** Pasta padrão das capturas (`<Documentos>/Hestia/Renderizacoes`), já criada; `null` se o host não souber. */
+  pastaSaidaPadrao(): Promise<string | null>;
 }
 
 export interface Relogio {

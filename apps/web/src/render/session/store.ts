@@ -10,6 +10,7 @@ import { renderSettingsHash, type RenderCamera, type RenderSettings, type SceneD
 import { cameraInicial } from '../camera/orbit.ts';
 import { fechamentoPrecisaConfirmacao, PODE_CAPTURAR } from './machine.ts';
 import { cameraValida, copiarCamera, normalizarCaminhoSaida, rascunhoPadrao } from './helpers.ts';
+import { montarOutputSpec } from './job.ts';
 import { RenderSessionBase, type OpcoesSessaoRender } from './storeBase.ts';
 import { ErroSessaoRender, falhaDe, type RenderCaptureDraft, type RenderNavMode, type RenderSessionState } from './types.ts';
 
@@ -173,18 +174,27 @@ export class RenderSessionStore extends RenderSessionBase {
       if (!normalizado) return this.recusarPastaSaida(`pasta de saída precisa ser absoluta e sem '..' acima da raiz: ${patch.dir}`);
       if (!this.pastaSaidaPermitida(normalizado)) {
         const raizes = this.outputRoots.join(', ') || 'nenhuma';
-        return this.recusarPastaSaida(`pasta de saída fora de welcome.render.outputRoots: ${normalizado} (raízes: ${raizes})`);
+        return this.recusarPastaSaida(
+          `pasta de saída fora das raízes da sessão (welcome.render.outputRoots): ${normalizado} (raízes: ${raizes}). Feche e reabra o render para usar esta pasta`,
+        );
       }
       patch = { ...patch, dir: normalizado };
     }
-    if (patch) this.captureDraft = { ...this.captureDraft, ...patch, formats: [...(patch.formats ?? this.captureDraft.formats)] };
+    // F1.20/D2: valida o pedido ANTES de mexer no estado; recusa não derruba a prévia.
+    const rascunho: RenderCaptureDraft = { ...this.captureDraft, ...patch, formats: [...(patch?.formats ?? this.captureDraft.formats)] };
+    try {
+      montarOutputSpec(rascunho, this.perfil);
+    } catch (erro) {
+      return this.rejeitarCaptura(falhaDe(erro, 'job'));
+    }
+    this.captureDraft = rascunho;
+    if (this.erro?.scope === 'job' && this.estadoAtual !== 'error') this.erro = null;
     void this.aplicarEvento({ tipo: 'still-pedido' });
     return this.controle.jobAtual()?.jobId ?? null;
   }
 
   private recusarPastaSaida(mensagem: string): null {
-    this.definirFalha(falhaDe(new ErroSessaoRender('bad_output', mensagem, false), 'job'));
-    return null;
+    return this.rejeitarCaptura(falhaDe(new ErroSessaoRender('bad_output', mensagem, false), 'job'));
   }
 
   /** Cancelamento idempotente; a UI só considera concluído no terminal (`FLUXO §3.5`). */

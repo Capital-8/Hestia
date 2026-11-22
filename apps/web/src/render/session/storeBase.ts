@@ -47,6 +47,11 @@ export interface OpcoesSessaoRender {
   criarJobId?: (agora: number, sequencia: number) => string;
   /** Segmento `HESTIA_PREVIEW_SHM` criado pelo app; `null` = fallback `ws` (`DV-71`). */
   nomeShm?: string | null;
+  /**
+   * Pasta padrão das capturas no desktop (F1.20/D1). Só é consultada quando o rascunho não traz
+   * `dir`; devolve um caminho absoluto já criado pelo host, ou `null` quando não há.
+   */
+  pastaSaidaPadrao?: () => Promise<string | null>;
 }
 
 export class RenderSessionBase {
@@ -55,6 +60,7 @@ export class RenderSessionBase {
   protected readonly timeoutPreparoMs: number;
   protected readonly viewId: string;
   protected readonly nomeShm: string | null;
+  protected readonly resolverPastaPadrao: (() => Promise<string | null>) | null;
   protected readonly controle: ControladorStill;
   protected readonly envioCamera: EnvioCamera;
   protected readonly transporte: TransporteSessao;
@@ -91,6 +97,7 @@ export class RenderSessionBase {
     this.timeoutPreparoMs = opcoes.timeoutPreparoMs ?? 60_000;
     this.viewId = opcoes.viewId ?? 'render';
     this.nomeShm = opcoes.nomeShm ?? null;
+    this.resolverPastaPadrao = opcoes.pastaSaidaPadrao ?? null;
     this.transporte = new TransporteSessao({
       backend: opcoes.backend ?? null,
       obterPadrao: () => backendDoSupervisor(supervisorDaView(this.viewId)),
@@ -271,6 +278,7 @@ export class RenderSessionBase {
     }
     // R1: a raiz do `welcome` é a pasta atual canonicalizada; caminho relativo/`..` é `bad_output`
     // aqui, antes de subir o backend (o Rust exige absoluto e `dir.starts_with(root)`).
+    await this.aplicarPastaPadrao();
     let outputRoots: string[];
     try {
       outputRoots = this.raizesSaidaAtuais();
@@ -377,6 +385,28 @@ export class RenderSessionBase {
       output,
       deadlineMs: undefined,
     });
+  }
+
+  /** F1.20/D1: sem pasta no rascunho, o desktop usa a pasta padrão do app (vira a raiz do `welcome`). */
+  private async aplicarPastaPadrao(): Promise<void> {
+    if (this.perfil !== 'desktop' || this.captureDraft.dir || !this.resolverPastaPadrao) return;
+    try {
+      const padrao = await this.resolverPastaPadrao();
+      const normalizado = padrao ? normalizarCaminhoSaida(padrao) : null;
+      if (normalizado) this.captureDraft.dir = normalizado;
+    } catch {
+      // Sem pasta padrão a captura avisa (`rejeitarCaptura`); a prévia não depende dela.
+    }
+  }
+
+  /**
+   * F1.20/D2: um pedido de captura inválido (pasta, resolução, formato) **não** é falha de sessão:
+   * a prévia continua e o aviso fica em `snapshot().error` até a próxima captura ou `dispensarErro`.
+   */
+  protected rejeitarCaptura(falha: RenderFailure): null {
+    this.erro = falha;
+    this.notificar();
+    return null;
   }
 
   protected definirFalha(falha: RenderFailure): void {
