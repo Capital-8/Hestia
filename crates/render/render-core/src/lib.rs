@@ -13,8 +13,10 @@
 //! - [`validate`] — validação sem clamp (`§7.2`);
 //! - [`limits`] — limites anunciados (`§7.1`);
 //! - [`cache`] — cache de malha por hash com refcount/LRU (`§3.3`);
-//! - [`delta`] — aplicação atômica de `SceneDelta` sobre `baseRevision` exata (`§4`).
+//! - [`delta`] — aplicação atômica de `SceneDelta` sobre `baseRevision` exata (`§4`);
+//! - [`bvh`] — BVH2 em CPU (build por SAH) e interseção de referência (`SPEC-GI-RT-SOMBRAS §3.2`).
 
+pub mod bvh;
 pub mod cache;
 pub mod camera;
 pub mod delta;
@@ -27,6 +29,7 @@ pub mod scene;
 pub mod settings;
 pub mod validate;
 
+pub use bvh::{Aabb, Bvh, BvhError, BvhNode, Hit, LEAF_MAX_TRIANGLES, SAH_BINS};
 pub use cache::MeshCache;
 pub use camera::{taa_grid_jitter, taa_grid_jitter_ndc, Camera, CameraBasis, Projection};
 pub use delta::{apply_delta_atomic, apply_delta_atomic_with_warnings, DeltaError};
