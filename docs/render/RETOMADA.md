@@ -104,3 +104,13 @@ Incidente: encerrei por engano o daemon `opencode-pty` do executor glm da HUD (P
 **Próximos cards (flash faz, dupla deepseek+qwen audita imagem com `revisar-imagem.sh`):** reconstruir o app (`npm run build` + `npx tauri dev`, fora do vigia pesado) e capturar telas reais = checkpoint visual 1;
 E6b (céu físico na GPU, LUTs em compute, com calibração visual do dono); F2.10 (medição, goldens, relatório `BENCHMARK §4.4`); L4 (menu Sistemas ▸ Elétrico ▸ Luminária, Biblioteca, propriedades Fotometria, 7 idiomas), L5, L6;
 contrato `render-scene/1.3` + exportação `lights` (L2b); depois E8 (GI híbrido), E9 (luzes e vidro), E10, E11.
+
+## 9. Direção para superar ConstructCraft e CreaBIM (decisão de 2026-11-22)
+
+Meta do dono: resultado visual MUITO superior aos dois (ambos GPL-3.0; usá-los só como régua de imagem, NUNCA copiar código) e o desempenho já almejado (prévia p95 ≤ 16,7 ms em 1080p na RX 580).
+Eles: vista 3D simples (wgpu) + path tracer só na CPU (ConstructCraft); CreaBIM sem render realista declarado. Nosso diferencial: prévia viva com GI + still em GPU.
+Ordem: (1) F2.2b texturas, F4.5 TAA, F4.3 sombra RT → rebuild do app e **checkpoint visual 1**; (2) E6b céu físico + IBL; (3) E8 GI híbrido (traço em tela + BVH compute + cache de radiância + denoise próprio);
+(4) E9 luzes (Luminária) e vidro; (5) **NOVO E9b: still por path tracing na GPU** reutilizando o BVH em compute (43,5 Mrays/s difusos na RX 580; estimativa ~0,2 s/amostra em 1080p com 4 rebatimentos),
+acumulação progressiva + denoise próprio; o oráculo CPU vira teste de correção (energia/IoU); (6) E10 acabamento fotográfico: bloom, DOF, lente, grade de cor, biblioteca de materiais e HDRI;
+(7) régua externa: compilar o ConstructCraft numa pasta separada (fora do vigia pesado), renderizar a mesma cena e comparar com `scripts/render-compare` + dupla deepseek/qwen; aceite por A/B cego do dono.
+OIDN continua adiado: primeiro denoise próprio (à-trous/SVGF); OIDN só como opcional do still se o próprio não bastar.
