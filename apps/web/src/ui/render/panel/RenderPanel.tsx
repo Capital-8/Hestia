@@ -1,13 +1,14 @@
 /**
- * Painel de settings da view Render — esqueleto mínimo da F1.15 (`UI §7.1`/`§7.12`).
+ * Painel de settings da view Render — Qualidade/Saída desde a F1.15 e Sombras/Terreno/Câmera desde a
+ * F2.7 (`UI §7.1`/`§7.12`).
  *
  * Publica props tipadas para a composição de F1.13 e **não** fala WebSocket, não lê o projeto e não
  * grava: toda escrita chega como patch em `onProject` (que a F1.16 transforma em um comando/undo) e
  * todo ajuste de sessão vai por `onSession` (F1.12 envia ao backend). Abrir, navegar ou alternar seção
  * não chama nenhum dos dois — logo não grava `Project.render`.
  *
- * Habilitado na F1: Qualidade (sessão) e Saída (projeto). Atmosfera/Iluminação/Sombras/Texturas/
- * Terreno/Câmera são acordeões desabilitados com motivo e fase (`T-V1-051`).
+ * Qualidade (sessão), Saída, Sombras, Terreno e Câmera/exposição (projeto) têm corpo real. Atmosfera,
+ * Iluminação e Texturas seguem como acordeões desabilitados com motivo e fase (`T-V1-051`).
  */
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
@@ -16,6 +17,10 @@ import { DEFAULT_RENDER_OUTPUT, type ProjectRender, type RenderDeepPartial } fro
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
+import { ShadowsSection, shadowsSummary } from './ShadowsSection.tsx';
+import { GroundSection, groundSummary } from './GroundSection.tsx';
+import { CameraSection, cameraSummary } from './CameraSection.tsx';
+import { changedInProjectSection, type RenderProjectSectionId } from './projectSettings.ts';
 import { FUTURE_SECTIONS, RenderSection, type RenderPanelSectionId } from './RenderSection.tsx';
 import { countChanged, requestReset } from './reset.ts';
 
@@ -45,7 +50,13 @@ export function nextOpenSections(current: readonly RenderPanelSectionId[], id: R
 export interface RenderPanelRender {
   output: ProjectRender['output'];
   quality: ProjectRender['quality'];
+  shadows: ProjectRender['shadows'];
+  ground: ProjectRender['ground'];
+  atmosphere: ProjectRender['atmosphere'];
 }
+
+/** Reset de seção: Qualidade é sessão; as demais gravam em `Project.render`. */
+export type RenderPanelResetSectionId = 'quality' | 'output' | RenderProjectSectionId;
 
 export interface RenderPanelProps {
   /** Leitura efetiva (`renderOf`, F1.16); pode ser a semeadura em memória. */
@@ -65,7 +76,7 @@ export interface RenderPanelProps {
   onUi: (patch: Partial<RenderPanelUiState>) => void;
   /** Confirmação do reset (`UI §7.1`/`§7.12`); default usa `window.confirm` quando existe. */
   confirmReset?: (message: string) => boolean;
-  onResetSection?: (section: 'quality' | 'output') => void;
+  onResetSection?: (section: RenderPanelResetSectionId) => void;
   onResetAll?: () => void;
 }
 
@@ -123,18 +134,23 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
   };
 
   // M3: reset total sempre confirma; reset de seção confirma acima de 3 campos alterados.
-  const changedQuality = countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS);
-  const changedOutput = countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS);
+  const changedBySection: Record<RenderPanelResetSectionId, number> = {
+    quality: countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS),
+    output: countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
+    shadows: changedInProjectSection(render, 'shadows'),
+    ground: changedInProjectSection(render, 'ground'),
+    camera: changedInProjectSection(render, 'camera'),
+  };
+  const changedTotal = Object.values(changedBySection).reduce((sum, value) => sum + value, 0);
   const confirm = confirmReset ?? nativeConfirm;
-  const resetSection = (section: 'quality' | 'output'): void => {
+  const resetSection = (section: RenderPanelResetSectionId): void => {
     if (blockReason) return;
-    const changed = section === 'quality' ? changedQuality : changedOutput;
-    if (!requestReset('section', changed, confirm)) return;
+    if (!requestReset('section', changedBySection[section], confirm)) return;
     onResetSection?.(section);
   };
   const resetAll = (): void => {
     if (blockReason) return;
-    if (!requestReset('all', changedQuality + changedOutput, confirm)) return;
+    if (!requestReset('all', changedTotal, confirm)) return;
     onResetAll?.();
   };
   // L9: nada de prévia pendente depois do commit.
@@ -214,6 +230,66 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             onCommit={commitProject}
             onPreview={(patch) => scheduler.push(patch)}
             onResetField={commitProject}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="shadows"
+          title="Sombras"
+          summary={shadowsSummary(render.shadows)}
+          open={open.has('shadows')}
+          enabled
+          onToggle={() => toggle('shadows')}
+          onReset={() => resetSection('shadows')}
+          resetLabel="Restaurar sombras"
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <ShadowsSection
+            shadows={render.shadows}
+            advanced={ui.advanced}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="ground"
+          title="Terreno e contexto"
+          summary={groundSummary(render.ground)}
+          open={open.has('ground')}
+          enabled
+          onToggle={() => toggle('ground')}
+          onReset={() => resetSection('ground')}
+          resetLabel="Restaurar terreno"
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <GroundSection
+            ground={render.ground}
+            advanced={ui.advanced}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="camera"
+          title="Câmera e exposição"
+          summary={cameraSummary(render.atmosphere)}
+          open={open.has('camera')}
+          enabled
+          onToggle={() => toggle('camera')}
+          onReset={() => resetSection('camera')}
+          resetLabel="Restaurar câmera e exposição"
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <CameraSection
+            atmosphere={render.atmosphere}
+            advanced={ui.advanced}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
           />
         </RenderSection>
 

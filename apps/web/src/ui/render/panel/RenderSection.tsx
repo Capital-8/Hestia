@@ -14,24 +14,24 @@ export type RenderPanelSectionId = 'atmosphere' | 'lighting' | 'shadows' | 'text
 
 /** Seções que só ganham corpo em fases posteriores (`PLANO-F1 §1.3`). */
 export interface FutureSection {
-  id: Extract<RenderPanelSectionId, 'atmosphere' | 'lighting' | 'shadows' | 'textures' | 'ground' | 'camera'>;
+  id: Extract<RenderPanelSectionId, 'atmosphere' | 'lighting' | 'textures'>;
   title: string;
   phase: 'F2' | 'F3';
   reason: string;
 }
 
+/** Sombras, terreno e câmera/exposição já têm corpo (F2.7); aqui ficam só as fases seguintes. */
 export const FUTURE_SECTIONS: readonly FutureSection[] = [
   { id: 'atmosphere', title: 'Atmosfera', phase: 'F3', reason: 'Atmosfera — F3: sol, nuvens, névoa e céu físico entram na fase 3.' },
   { id: 'lighting', title: 'Iluminação', phase: 'F3', reason: 'Iluminação — F3: IBL e exposição da atmosfera entram na fase 3.' },
-  { id: 'shadows', title: 'Sombras', phase: 'F2', reason: 'Sombras — F2: CSM e PCSS entram na fase 2.' },
   { id: 'textures', title: 'Texturas e materiais', phase: 'F2', reason: 'Texturas e materiais — F2: PBR e overrides entram na fase 2.' },
-  { id: 'ground', title: 'Terreno e contexto', phase: 'F2', reason: 'Terreno — F2: modos projeto/plano/nenhum entram na fase 2.' },
-  { id: 'camera', title: 'Câmera e exposição', phase: 'F2', reason: 'Câmera e exposição — F2: exposição automática e DOF entram na fase 2.' },
 ];
 
 export interface RenderSectionProps {
   id: RenderPanelSectionId;
   title: string;
+  /** Resumo de uma linha mostrado no cabeçalho (ex.: estado efetivo da seção). */
+  summary?: string;
   open: boolean;
   enabled?: boolean;
   /** Fase/motivo mostrado quando `enabled` é falso. */
@@ -46,7 +46,7 @@ export interface RenderSectionProps {
 }
 
 export function RenderSection(props: RenderSectionProps): ReactElement {
-  const { id, title, open, enabled = true, reason, phase, onToggle, onReset, resetLabel, resetBlockedReason, children } = props;
+  const { id, title, summary, open, enabled = true, reason, phase, onToggle, onReset, resetLabel, resetBlockedReason, children } = props;
   const bodyId = `rp-sec-${id}`;
   const reasonId = `rp-sec-${id}-motivo`;
   const expanded = enabled && open;
@@ -71,6 +71,7 @@ export function RenderSection(props: RenderSectionProps): ReactElement {
               {expanded ? '▾' : '▸'}
             </span>
             <span>{title}</span>
+            {summary ? <span className="rp-section-summary">{summary}</span> : null}
             {phase ? <span className="rp-phase">{phase}</span> : null}
           </button>
         </h3>

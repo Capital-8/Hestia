@@ -17,6 +17,7 @@ interface FrameProps {
   id: string;
   label: string;
   scope?: 'project' | 'session';
+  phase?: string;
   hint?: string;
   error?: string | null;
   warning?: string | null;
@@ -26,13 +27,14 @@ interface FrameProps {
   children: ReactNode;
 }
 
-function Frame({ id, label, scope, hint, error, warning, disabled, disabledReason, onReset, children }: FrameProps): ReactElement {
+export function Frame({ id, label, scope, phase, hint, error, warning, disabled, disabledReason, onReset, children }: FrameProps): ReactElement {
   const detailId = `${id}-detalhe`;
   return (
     <div className={`rp-field${disabled ? ' is-disabled' : ''}`} data-field={id} title={hint ?? disabledReason}>
       <div className="rp-field-head">
         <label htmlFor={id}>{label}</label>
         {scope ? <span className="rp-scope">{scope === 'session' ? 'sessão' : 'projeto'}</span> : null}
+        {phase ? <span className="rp-phase">{phase}</span> : null}
         {disabled ? (
           <span className="rp-lock" aria-hidden="true">
             🔒
@@ -239,6 +241,8 @@ export interface ToggleFieldProps {
   checked: boolean;
   hint?: string;
   scope?: 'project' | 'session';
+  /** Fase do recurso quando a alternância existe apenas como roteiro (ex.: "F3"). */
+  phase?: string;
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (checked: boolean) => void;
@@ -246,10 +250,10 @@ export interface ToggleFieldProps {
 }
 
 export function ToggleField(props: ToggleFieldProps): ReactElement {
-  const { id, label, checked, hint, scope, disabled, disabledReason, onCommit, onReset } = props;
+  const { id, label, checked, hint, scope, phase, disabled, disabledReason, onCommit, onReset } = props;
   const detailId = `${id}-detalhe`;
   return (
-    <Frame id={id} label={label} scope={scope} hint={hint} disabled={disabled} disabledReason={disabledReason} onReset={onReset}>
+    <Frame id={id} label={label} scope={scope} phase={phase} hint={hint} disabled={disabled} disabledReason={disabledReason} onReset={onReset}>
       <label className="rp-toggle">
         <input
           id={id}
@@ -393,11 +397,12 @@ export function FormatsField({ id, label, formats, options, error, disabled, dis
 }
 
 /** Linha desabilitada de um recurso de outra fase (`T-V1-051`): cadeado, motivo e `aria-disabled`. */
-export function DisabledRow({ id, label, reason }: { id: string; label: string; reason: string }): ReactElement {
+export function DisabledRow({ id, label, phase, reason }: { id: string; label: string; phase?: string; reason: string }): ReactElement {
   return (
     <div className="rp-field is-disabled" data-field={id} aria-disabled="true" title={reason}>
       <div className="rp-field-head">
         <span className="rp-label">{label}</span>
+        {phase ? <span className="rp-phase">{phase}</span> : null}
         <span className="rp-lock" aria-hidden="true">
           🔒
         </span>

@@ -32,8 +32,9 @@ import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from 
 import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
 import { cameraInicial } from '../../render/camera/orbit.ts';
 import { RenderStage, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
-import { RenderPanel, type RenderPanelRender, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
+import { RenderPanel, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
+import { sectionResetPatch } from './panel/projectSettings.ts';
 import type { RenderPanelCapabilities } from './panel/OutputSection.tsx';
 import './renderView.css';
 
@@ -160,13 +161,18 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     useRenderView.setState((cur) => ({ panelSession: { ...cur.panelSession, ...patch } }));
     integracao.atualizarSettings();
   };
-  const onResetSection = (section: 'quality' | 'output'): void => {
+  const onResetSection = (section: RenderPanelResetSectionId): void => {
     if (section === 'quality') {
       useRenderView.setState({ panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 } });
       integracao.atualizarSettings();
       return;
     }
-    editor.store.exec({ type: 'setRender', patch: { output: { ...DEFAULT_RENDER_OUTPUT, formats: [...DEFAULT_RENDER_OUTPUT.formats] } } }, t('rv_panel_title'));
+    if (section === 'output') {
+      editor.store.exec({ type: 'setRender', patch: { output: { ...DEFAULT_RENDER_OUTPUT, formats: [...DEFAULT_RENDER_OUTPUT.formats] } } }, t('rv_panel_title'));
+      integracao.atualizarSettings();
+      return;
+    }
+    editor.store.exec({ type: 'setRender', patch: sectionResetPatch(section) }, t('rv_panel_title'));
     integracao.atualizarSettings();
   };
   const onResetAll = (): void => {
@@ -202,7 +208,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     );
   }
 
-  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality };
+  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere };
   const status = painelStatus ?? statusDoPainel(s.state, s.backend, mensagem);
   const capabilities = painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true };
   const ui: RenderPanelUiState = { advanced: s.panel.advanced, openSections: s.panel.openSections };
