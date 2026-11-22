@@ -19,6 +19,7 @@ export const CATEGORIAS: readonly OpcaoCategoria[] = [
   { id: 'loucas', rotulo: 'Louças e metais' },
   { id: 'equipamento', rotulo: 'Equipamentos' },
   { id: 'generico', rotulo: 'Genéricos' },
+  { id: 'iluminacao', rotulo: 'Iluminação' },
   { id: 'meus', rotulo: 'Meus modelos' },
 ];
 

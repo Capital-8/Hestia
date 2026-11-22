@@ -52,6 +52,7 @@ const CAMPOS_FAMILIA = [
   'ferragens',
   'conectores',
   'escolhas',
+  'luz',
   'tipos',
   'tipoPadrao',
 ] as const;
