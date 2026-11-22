@@ -1,13 +1,16 @@
 /**
- * Voo livre da câmera do render (F1.12; `UI §6.2`).
+ * Voo livre da câmera do render (F1.12/F2.9; `UI §6.2`).
  *
- * Sem colisão, sem gravidade e sem inércia depois de soltar (a suavização é da **velocidade** em
- * ~150 ms, não do movimento). `Shift` ×3 e `Alt` ×0,3 são aplicados pelo dono da entrada; `Ctrl`
+ * Sem gravidade e sem colisão com paredes; o piso é o único plano (`piso.ts`). A velocidade é
+ * suavizada em ~150 ms enquanto a tecla está pressionada; ao soltar, a inércia (`inercia.ts`,
+ * τ = 120 ms) desliza e para. `Shift` ×3 e `Alt` ×0,3 são aplicados pelo dono da entrada; `Ctrl`
  * nunca é modificador de velocidade.
  */
 
 import type { SceneCamera, Vec3 } from '@hestia/plugin-api';
 import { comprimento, escalar, somar, subtrair, normalizar, vec3, ELEVACAO_MAX } from './orbit.ts';
+import { passoInercia, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
+import { deslocarComPiso, type OpcoesPiso } from './piso.ts';
 
 export const VELOCIDADE_PADRAO = 3;
 export const VELOCIDADE_MIN = 0.1;
@@ -49,7 +52,13 @@ export interface EixosVoo {
 }
 
 /** Move a câmera no eixo local e vertical do mundo; a orientação fica. */
-export function voar(camera: SceneCamera, eixos: EixosVoo, dtSegundos: number, velocidade: number): SceneCamera {
+export function voar(
+  camera: SceneCamera,
+  eixos: EixosVoo,
+  dtSegundos: number,
+  velocidade: number,
+  opcoes: OpcoesPiso = {},
+): SceneCamera {
   if (!(dtSegundos > 0) || !(velocidade > 0)) return camera;
   const base = baseDaCamera(camera);
   const bruto = somar(
@@ -59,7 +68,50 @@ export function voar(camera: SceneCamera, eixos: EixosVoo, dtSegundos: number, v
   const tamanho = comprimento(bruto);
   if (tamanho < 1e-9) return camera;
   const delta = escalar(bruto, (velocidade * dtSegundos) / Math.max(tamanho, 1));
-  return { ...camera, position: somar(camera.position, delta), target: somar(camera.target, delta) };
+  return deslocarComPiso(camera, delta, opcoes).camera;
+}
+
+export interface OpcoesVooInercial extends OpcoesPiso {
+  /** τ da inércia ao soltar (ms); `0` desliga. */
+  tauMs?: number;
+}
+
+export interface ResultadoVooInercial {
+  camera: SceneCamera;
+  estado: EstadoInercia;
+}
+
+/**
+ * Um quadro do voo com inércia. Com eixo pressionado a velocidade vira `direção × velocidade`;
+ * sem eixo o estado desliza pelo integrador até parar. O piso corta o componente vertical do
+ * deslocamento e da velocidade (a câmera desliza no plano em vez de atravessá-lo).
+ */
+export function voarInercial(
+  camera: SceneCamera,
+  estado: EstadoInercia,
+  eixos: EixosVoo,
+  dtSegundos: number,
+  velocidade: number,
+  opcoes: OpcoesVooInercial = {},
+): ResultadoVooInercial {
+  if (!(dtSegundos > 0)) return { camera, estado };
+  const base = baseDaCamera(camera);
+  const bruto = somar(
+    somar(escalar(base.frente, eixos.frente), escalar(base.direita, eixos.direita)),
+    escalar(vec3(0, 0, 1), eixos.cima),
+  );
+  const tamanho = comprimento(bruto);
+  let passo: EstadoInercia;
+  if (tamanho >= 1e-9 && velocidade > 0) {
+    const velocidadeAtual = escalar(bruto, velocidade / Math.max(tamanho, 1));
+    passo = { velocidade: velocidadeAtual, deslocamento: escalar(velocidadeAtual, dtSegundos) };
+  } else {
+    passo = passoInercia(estado, vec3(), dtSegundos, opcoes.tauMs ?? TAU_INERCIA_MS);
+  }
+  if (comprimento(passo.deslocamento) < 1e-12) return { camera, estado: passo };
+  const { camera: movida, bloqueado } = deslocarComPiso(camera, passo.deslocamento, opcoes);
+  const velocidadeFinal = bloqueado && passo.velocidade.z < 0 ? { ...passo.velocidade, z: 0 } : passo.velocidade;
+  return { camera: movida, estado: { velocidade: velocidadeFinal, deslocamento: passo.deslocamento } };
 }
 
 /** Olhar por teclado/mouse (radianos). Mantém a distância da pose e limita a elevação. */
