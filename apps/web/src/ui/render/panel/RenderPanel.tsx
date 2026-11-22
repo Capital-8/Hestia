@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
-import { useT } from '../../../editor/i18n.ts';
+import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import { DEFAULT_RENDER_OUTPUT, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
@@ -88,30 +88,31 @@ const SESSION_RESET_KEYS = ['preview', 'previewScale', 'temporalAA', 'maxFps'] a
 const nativeConfirm = (message: string): boolean =>
   typeof globalThis.confirm === 'function' ? globalThis.confirm(message) : true;
 
-const STATE_LABELS: Record<RenderPanelState, string> = {
-  idle: 'Parado',
-  preparing: 'Preparando',
-  preview: 'Prévia',
-  'rendering-still': 'Renderizando',
-  paused: 'Pausado',
-  done: 'Concluído',
-  error: 'Erro',
+const STATE_KEYS: Record<RenderPanelState, keyof Dict> = {
+  idle: 'render.state.idle',
+  preparing: 'render.state.preparing',
+  preview: 'render.state.preview',
+  'rendering-still': 'render.state.rendering',
+  paused: 'render.state.paused',
+  done: 'render.state.done',
+  error: 'render.state.error',
 };
 
-const BACKEND_LABELS: Record<RenderPanelBackend, string> = {
-  ready: 'Renderizador pronto',
-  preparing: 'Renderizador preparando',
-  absent: 'Renderizador indisponível',
-  failed: 'Renderizador falhou',
+const BACKEND_KEYS: Record<RenderPanelBackend, keyof Dict> = {
+  ready: 'render.backend.ready',
+  preparing: 'render.backend.preparing',
+  absent: 'render.backend.absent',
+  failed: 'render.backend.failed',
 };
 
 /** Motivo que bloqueia o painel inteiro, ou `null` quando os campos podem ser usados. */
 export function panelBlockReason(status: RenderPanelStatus, readOnly?: boolean): string | null {
-  if (readOnly) return 'Configuração de uma versão mais nova: somente leitura.';
-  if (status.backend === 'absent') return 'Renderizador indisponível.';
-  if (status.backend === 'failed') return 'O renderizador falhou; reabra a view para tentar de novo.';
-  if (status.backend === 'preparing') return status.message || 'Preparando o renderizador…';
-  if (status.state === 'rendering-still') return 'Captura em andamento.';
+  const lang = useI18n.getState().lang;
+  if (readOnly) return translate(lang, 'render.block.readOnly');
+  if (status.backend === 'absent') return translate(lang, 'render.block.backendAbsent');
+  if (status.backend === 'failed') return translate(lang, 'render.block.backendFailed');
+  if (status.backend === 'preparing') return status.message || translate(lang, 'render.block.preparing');
+  if (status.state === 'rendering-still') return translate(lang, 'render.block.capturing');
   return null;
 }
 
@@ -193,12 +194,12 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
       <div className="rp-sections">
         <RenderSection
           id="quality"
-          title="Qualidade"
+          title={t('render.section.quality')}
           open={open.has('quality')}
           enabled
           onToggle={() => toggle('quality')}
           onReset={() => resetSection('quality')}
-          resetLabel="Restaurar qualidade"
+          resetLabel={t('render.reset.quality')}
           resetBlockedReason={blockReason ?? undefined}
         >
           <QualitySection
@@ -212,12 +213,12 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
 
         <RenderSection
           id="output"
-          title="Saída"
+          title={t('render.section.output')}
           open={open.has('output')}
           enabled
           onToggle={() => toggle('output')}
           onReset={() => resetSection('output')}
-          resetLabel="Restaurar saída"
+          resetLabel={t('render.reset.output')}
           resetBlockedReason={blockReason ?? undefined}
         >
           <OutputSection
@@ -235,13 +236,13 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
 
         <RenderSection
           id="shadows"
-          title="Sombras"
+          title={t('render.section.shadows')}
           summary={shadowsSummary(render.shadows)}
           open={open.has('shadows')}
           enabled
           onToggle={() => toggle('shadows')}
           onReset={() => resetSection('shadows')}
-          resetLabel="Restaurar sombras"
+          resetLabel={t('render.reset.shadows')}
           resetBlockedReason={blockReason ?? undefined}
         >
           <ShadowsSection
@@ -255,13 +256,13 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
 
         <RenderSection
           id="ground"
-          title="Terreno e contexto"
+          title={t('render.section.ground')}
           summary={groundSummary(render.ground)}
           open={open.has('ground')}
           enabled
           onToggle={() => toggle('ground')}
           onReset={() => resetSection('ground')}
-          resetLabel="Restaurar terreno"
+          resetLabel={t('render.reset.ground')}
           resetBlockedReason={blockReason ?? undefined}
         >
           <GroundSection
@@ -275,13 +276,13 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
 
         <RenderSection
           id="camera"
-          title="Câmera e exposição"
+          title={t('render.section.camera')}
           summary={cameraSummary(render.atmosphere)}
           open={open.has('camera')}
           enabled
           onToggle={() => toggle('camera')}
           onReset={() => resetSection('camera')}
-          resetLabel="Restaurar câmera e exposição"
+          resetLabel={t('render.reset.camera')}
           resetBlockedReason={blockReason ?? undefined}
         >
           <CameraSection
@@ -297,9 +298,9 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
           <RenderSection
             key={section.id}
             id={section.id}
-            title={section.title}
+            title={t(section.title as keyof Dict)}
             phase={section.phase}
-            reason={section.reason}
+            reason={t(section.reason as keyof Dict)}
             enabled={false}
             open={false}
             onToggle={() => undefined}
@@ -309,8 +310,8 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
 
       <footer className="rp-status" role="status" aria-live="polite" data-state={status.state} data-backend={status.backend}>
         <span className="rp-status-dot" aria-hidden="true" />
-        <span className="rp-status-state">{STATE_LABELS[status.state]}</span>
-        <span className="rp-status-backend">{BACKEND_LABELS[status.backend]}</span>
+        <span className="rp-status-state">{t(STATE_KEYS[status.state])}</span>
+        <span className="rp-status-backend">{t(BACKEND_KEYS[status.backend])}</span>
         <span className="rp-status-message">{status.message}</span>
       </footer>
     </aside>

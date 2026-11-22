@@ -8,6 +8,7 @@
  */
 
 import type { ReactElement, ReactNode } from 'react';
+import { useT } from '../../../editor/i18n.ts';
 
 /** Seções do painel na ordem de `UI §7.1`. */
 export type RenderPanelSectionId = 'atmosphere' | 'lighting' | 'shadows' | 'textures' | 'ground' | 'camera' | 'quality' | 'output';
@@ -15,16 +16,18 @@ export type RenderPanelSectionId = 'atmosphere' | 'lighting' | 'shadows' | 'text
 /** Seções que só ganham corpo em fases posteriores (`PLANO-F1 §1.3`). */
 export interface FutureSection {
   id: Extract<RenderPanelSectionId, 'atmosphere' | 'lighting' | 'textures'>;
+  /** Chave i18n do título (`render.future.*.title`). */
   title: string;
   phase: 'F2' | 'F3';
+  /** Chave i18n do motivo (`render.future.*.reason`). */
   reason: string;
 }
 
 /** Sombras, terreno e câmera/exposição já têm corpo (F2.7); aqui ficam só as fases seguintes. */
 export const FUTURE_SECTIONS: readonly FutureSection[] = [
-  { id: 'atmosphere', title: 'Atmosfera', phase: 'F3', reason: 'Atmosfera — F3: sol, nuvens, névoa e céu físico entram na fase 3.' },
-  { id: 'lighting', title: 'Iluminação', phase: 'F3', reason: 'Iluminação — F3: IBL e exposição da atmosfera entram na fase 3.' },
-  { id: 'textures', title: 'Texturas e materiais', phase: 'F2', reason: 'Texturas e materiais — F2: PBR e overrides entram na fase 2.' },
+  { id: 'atmosphere', title: 'render.future.atmosphere.title', phase: 'F3', reason: 'render.future.atmosphere.reason' },
+  { id: 'lighting', title: 'render.future.lighting.title', phase: 'F3', reason: 'render.future.lighting.reason' },
+  { id: 'textures', title: 'render.future.textures.title', phase: 'F2', reason: 'render.future.textures.reason' },
 ];
 
 export interface RenderSectionProps {
@@ -47,9 +50,11 @@ export interface RenderSectionProps {
 
 export function RenderSection(props: RenderSectionProps): ReactElement {
   const { id, title, summary, open, enabled = true, reason, phase, onToggle, onReset, resetLabel, resetBlockedReason, children } = props;
+  const { t } = useT();
   const bodyId = `rp-sec-${id}`;
   const reasonId = `rp-sec-${id}-motivo`;
   const expanded = enabled && open;
+  const resetText = resetLabel ?? t('render.field.reset', { label: title });
   return (
     <section className={`rp-section${enabled ? '' : ' is-disabled'}`} data-section={id} data-enabled={enabled ? 'true' : 'false'}>
       <div className="rp-section-head">
@@ -79,9 +84,9 @@ export function RenderSection(props: RenderSectionProps): ReactElement {
           <button
             type="button"
             className="rp-reset"
-            aria-label={resetLabel ?? `Restaurar ${title}`}
+            aria-label={resetText}
             aria-disabled={resetBlockedReason ? true : undefined}
-            title={resetBlockedReason ?? resetLabel ?? `Restaurar ${title}`}
+            title={resetBlockedReason ?? resetText}
             disabled={!!resetBlockedReason}
             onClick={() => {
               if (resetBlockedReason) return;
