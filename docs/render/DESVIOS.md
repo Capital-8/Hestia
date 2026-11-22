@@ -14,12 +14,12 @@ não cópia parcial.
 | ID | Desvio | Por que | Fase | Dono |
 |---|---|---|---|---|
 | `DV-01` | **Sem grama/água na v1** (só terreno) | sem campos no contrato, sem gate e fora da cena de benchmark; C17 | v2/F6 | DONO |
-| `DV-02` | **Sem GI/ReSTIR/path tracing na v1** | custo e escopo; ambiente = IBL + GTAO + bent normal | v2/F6 | RENDER |
+| `DV-02` | ~~Sem GI/ReSTIR/path tracing na v1~~ **REVOGADO em 2026-11-21**: o GI híbrido (traço em tela + BVH em compute + denoise) entra na V1 (E8); path tracing fica só como oráculo de teste (E7) | o objetivo é interior com a qualidade do exterior; fluxo do Enscape (`ROADMAP-V1`, `D-REV-5`) | E8 (F5) | RENDER |
 | `DV-03` | **Sem FXAA na v1** | TAA cobre a prévia; FXAA é fallback de v2 | v2 | RENDER |
 | `DV-04` | **Sem camadas EXR/IDs na v1** | contrato aceito, implementação v2; v1 recusa | v2 | ARQ |
 | `DV-05` | **Panorama/vídeo fora da v1** | contrato 1.2 completo, produto F5 | F5 | RENDER |
 | `DV-06` | **Walk/colisão, material editável, presets de usuário** | decisões de produto já congeladas | v2 | DONO |
-| `DV-07` | **Sem luz artificial na v1** | o modelo do Hestia ainda não tem luminárias | v2 | DONO |
+| `DV-07` | ~~Sem luz artificial na v1~~ **REVOGADO em 2026-11-21**: luzes pontual/spot/área, IES e emissivo entram na V1 (E9). Depende do elemento "Luminária" no app (`D-REV-9`, pendente do dono) | interior fiel exige luz artificial; `ROADMAP-V1` `D-REV-5` | E9 (F6) | DONO/RENDER |
 
 ## 2. Desvios técnicos (imagem e dados)
 
@@ -73,6 +73,8 @@ fonte de produto é `PLANO-F1 §5.3`; nenhum nó foi removido ou reordenado (che
 | `DV-73` | **worker WASM/WebGPU do render no navegador** | A F1.17 deveria entregar quadros por `OffscreenCanvas`/`apresentarQuadro`; sem esse worker, a apresentação web (`canal: 'none'`) nunca produz o primeiro frame | Até a F1.17 existir, a integração recusa a sessão no perfil web **sem** worker com `worker_webgpu_ausente` (estado `error`), em vez de ficar 60 s em `preparing` e terminar em timeout com canvas escuro. No desktop nada muda | F1.17 | APP/RENDER | `apps/web/src/render/integracao/sessaoView.ts`; `present/web.ts`; revisão da integração M6 |
 | `DV-74` | Hash de cena no host | A cena viva do Hestia envia `sceneHash` com formato válido (`sha256` + 64 hex), mas o canonicalizador TS da cena ainda não existe; o valor não é conferido contra o conteúdo. O Rust valida apenas o formato (`render-core/src/validate.rs`). Implementar o hash canônico TS×Rust em F1.5/F2 | F2 | ARQ/RENDER | `apps/web/src/render/integracao/cenaHost.ts`; `packages/plugin-api/src/scene.ts` |
 | `DV-75` | **Malha do fio: `vertexCount`/`indexCount` e hash HSM1** | `SceneMesh` do contrato exige contagens e hash `blake3:<64hex>`; o export antigo mandava hash FNV (`"72939735:2376"`) e omitia as contagens | **Corrigido em 2026-11-21**: `packages/model/src/meshHash.ts` implementa o fluxo `HSM1` (paridade com `render-core/tests/hash.rs`) e `sceneExport` preenche `vertexCount`, `indexCount`, grupo com o material principal e hash real. Sem isso o Rust recusava todo snapshot com geometria (`invalid scene`) e a prévia ficava em `preparing` | — | RENDER | `packages/model/src/meshHash.ts`; `apps/web/src/plugins/sceneExport.ts`; `packages/plugin-api/src/scene.ts` |
+| `DV-76` | **Web congelado** (`D-REV-3`, 2026-11-21) | A aba Render fica só no desktop; F1.17 e `DV-61`/`DV-73` seguem como estão, sem trabalho novo. O navegador continua recusando a sessão com `worker_webgpu_ausente` | Desktop é o alvo de qualidade (`D-QUALIDADE-ALVO`); os limites do navegador (textura 4096, sem threads) não podem rebaixar o desktop | retomável (E12) | DONO/ARQ | `ROADMAP-V1`; `sessaoView.ts` |
+| `DV-77` | **Frame graph canônico ampliado** | `render-frame-graph.json` passa de 11 para ~19 passes (`shadows-rt`, `gi-trace`, `gi-denoise`, `alpha-pass`, `motion-blur`, `taa`, `exposure`…) e `taa` sobe da F4 antiga para a E7 | O GI denoisado depende de velocidade e TAA; o Enscape tem esses passes (`ROADMAP-V1`, `PLANO-F2 §F2.0`) | F2.0 | RENDER | `docs/render/render-frame-graph.json` (atualizar JSON + checks + docs no mesmo commit) |
 
 > `T-V1-030` (imagem final) **não** é fechado aqui: é F4. Os IDs `T-V1-033/034/036` fecham na parte de
 > câmera/GPU desta card; a paridade de imagem continua F4.

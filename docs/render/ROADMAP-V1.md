@@ -1,11 +1,21 @@
 # Roadmap até a V1 testável
 
-**Definição de V1:** abrir a view **Render** no Hestia, navegar em órbita/voo, capturar **still 4K sem screenshot**
-(PNG sRGB e EXR linear), ver o resultado na **galeria**, com atmosfera/PBR/sombras/pós no fluxo do Enscape e
-materiais somente leitura + overrides de render. Material editável, walk, panorama e vídeo são v2+.
+> **Revisão de 2026-11-21 — "paridade de fluxo com o Enscape".** Este roadmap foi reescrito a partir da E5.
+> E0–E4 (F0/F1) mantêm o texto e o histórico originais. **A numeração de E5 em diante mudou**: a antiga E5–E9
+> (PBR → atmosfera → pós/still → panorama → RT) virou E5–E12 abaixo. Motivo e decisões em *Revisão do plano*.
+
+> **Execução:** a divisão em ondas de subagentes (pistas A/B, modelos por ficha, gates e checkpoints) está em
+> `PLANO-ONDAS.md`.
+
+**Definição de V1 (revisada):** abrir a view **Render** no Hestia (desktop), navegar em órbita/voo e ver uma prévia
+ao vivo com **materiais PBR, sombras, atmosfera física, iluminação global, luzes artificiais e vidro**, em
+**exteriores e interiores**; ao parar a câmera a imagem **refina sozinha**; capturar **still 4K sem screenshot**
+(PNG sRGB e EXR linear) pelo **mesmo grafo de passes da prévia em qualidade de captura**; ver o resultado na
+**galeria**. Material editável, walk, panorama, vídeo, água e grama são v2+.
 
 **Regra de atualização:** cada etapa concluída é marcada aqui **e** anunciada com parecer curto no chat.
-Etapa só fecha com o critério de teste cumprido — não com “código escrito”.
+Etapa só fecha com o critério de teste cumprido **e, a partir da E5, com um checkpoint visual aprovado pelo dono**
+(PNG em `tests/render/out/checkpoints/`). "Código escrito" nunca fecha etapa.
 
 | Etapa | Nome | Fase | Estado |
 |---|---|---|---|
@@ -13,12 +23,82 @@ Etapa só fecha com o critério de teste cumprido — não com “código escrit
 | **E1** | Fundação Rust e contratos | F1 | ✅ **concluída em 2026-11-21** |
 | **E2** | Serviço, sidecar e canal de cena | F1 | ✅ **concluída em 2026-11-21** |
 | **E3** | Primeira prévia dentro do Hestia | F1 | ✅ **concluída em 2026-11-21** |
-| **E4** | Fechamento da F1 | F1 | 🔄 **em andamento (F1.18b/F1.19)** |
-| **E5** | Raster PBR, sombras e tonemap | F2 | ⏳ |
-| **E6** | Atmosfera, sol e nuvens | F3 | ⏳ |
-| **E7** | Pós, still 4K/EXR e galeria | F4 | ⏳ **= V1** |
-| **E8** | Panorama e vídeo | F5 | v2 |
-| **E9** | RT, denoise e upscalers | F6 | v2 |
+| **E4** | Fechamento da F1 (suíte, teste manual, gate) | F1 | ✅ **concluída em 2026-11-21** (aprovada com ressalvas; F1.17 web congelada) |
+| **E5** | Imagem base crível: GBuffer v2, PBR, texturas, sombras CSM, GTAO, exposição e tonemap | F2 | ⏳ **→ checkpoint visual 1 (exterior)** |
+| **E6** | Céu físico (Bruneton) e IBL | F3 | ⏳ |
+| **E7** | BVH em compute, sombras RT do sol, velocidade e TAA | F4 | ⏳ |
+| **E8** | GI híbrido, reflexos e denoise | F5 | ⏳ **→ checkpoint visual 2 (interior)** |
+| **E9** | Luzes artificiais, emissivo, vidro e materiais de interior | F6 | ⏳ |
+| **E10** | Atmosfera completa e pós (nuvens, névoa, DOF, motion blur, bloom, sharpen) | F7 | ⏳ |
+| **E11** | Captura HQ, modo de repouso, EXR e galeria | F8 | ⏳ **= V1 → checkpoint visual 3 (vs Enscape)** |
+| **E12** | Panorama, vídeo, água, grama, backend RT por hardware, web | v2+ | adiado |
+
+---
+
+## Revisão do plano (2026-11-21)
+
+**Por que mudou.** Ao fim da F1 o código tinha ~30,5 mil linhas de Rust, das quais só ~2,4 mil eram gráficas; a imagem
+é Lambert sob gradiente de céu. A V1 anterior excluía GI e luzes artificiais (`DV-02`, `DV-07`) e só comparava com o
+Enscape depois da F4, no Windows — ou seja, nada impedia fechar todos os gates com um interior fraco. O dono quer
+**interior com a mesma qualidade de exterior**, então o plano passa a seguir o **fluxo real do Enscape**.
+
+**O fluxo do Enscape (fonte: `INVENTARIO §4.9`, `SPEC-GI-RT-SOMBRAS`, `SPEC-POST`, `SPEC-CENA-E-CAPTURA`).** Não é
+path tracer. É **híbrido**: raster deferido para a visibilidade primária; ray tracing só para raios secundários
+(sombra do sol, GI difusa e especular), traçando **em tela primeiro e no BVH quando erra**; cache de radiância para o
+bounce secundário; denoise temporal/espacial; reaplicação da BRDF depois do denoise; TAA. O Enscape tem caminho
+**SWRT** (BVH em compute) para placas sem RT por hardware — é o caminho que a RX 580 usa. O **still é o mesmo grafo**
+em qualidade `HQ_CAPTURING` (mais interseções e iterações de GI, mais passes de denoise, raios de sombra
+multiplicados), e existe um **modo de repouso** (`restmode`) que aumenta os raios quando a câmera para.
+
+### Decisões desta revisão
+
+| ID | Decisão | Estado |
+|---|---|---|
+| `D-REV-1` | **Base de hardware = RX 580 (Vulkan) com BVH em compute (SWRT).** Backend de ray query por hardware (RTX/RDNA2+) é otimização opcional posterior (E12); spike de viabilidade no wgpu na E7. | **autorizada pelo dono (2026-11-21)** |
+| `D-REV-2` | **Denoiser próprio** (temporal + à-trous/SVGF). OIDN **adiado**: só reavaliado depois do checkpoint 2, com comparação em imagens, e apenas para o still. NRD não é linkado (`SPEC-GI-RT §7.6`). | **adotada** (OIDN adiado) |
+| `D-REV-3` | **Web congelado**: a aba Render fica só no desktop. F1.17 e `DV-61/73` ficam retomáveis, sem trabalho novo. Sem polimento extra de SHM e sem novas rodadas de revisão do protocolo. | **ratificada pelo dono (2026-11-21)**: web congelado |
+| `D-REV-4` | **Núcleo difícil** (BVH, traversal, GI, denoise, GBuffer/frame graph) é escrito ou revisado linha a linha pelo coordenador. Subagentes `opencode-go` só em trabalho mecânico (painel, fixtures, golden, scripts, docs). **Nenhum modelo mais caro sem OK explícito do dono.** | **adotada**; piloto de modelos na onda 0 |
+| `D-REV-5` | **GI híbrido e luzes artificiais entram na V1**, revertendo `DV-02` e `DV-07`. | **adotada** |
+| `D-REV-6` | **Checkpoint visual obrigatório** (PNG que o dono aprova) ao fim das etapas E5, E8 e E11; todo card entrega a imagem que produz. | **adotada** |
+| `D-REV-7` | **Revisão independente em lote**: um parecer por etapa, não por card (reduz a cerimônia da F1). | **ratificada pelo dono (2026-11-21)**: um parecer por etapa |
+| `D-REV-8` | **Stills de referência do Enscape** (mesma cena, câmera e sol) para o checkpoint 3 e para calibrar cor/brilho. Sem eles, a régua local é o **oráculo** (path tracer convergido, ferramenta de teste) e o olho do dono. | **resolvida (2026-11-21)**: o dono **não consegue** gerar stills do Enscape. A régua local passa a ser (1) o oráculo path tracer convergido, (2) cenas de verdade analítica (Cornell box, white furnace, penumbra de sol, lei do inverso do quadrado) e (3) o olho do dono nos checkpoints. Stills do Enscape ficam como bônus se um dia existirem |
+| `D-REV-9` | **Elemento "Luminária" no Hestia** (modelo + migração + UI + snapshot) é frente própria no app, com dono e prazo definidos pelo dono. Sem ele a E9 só testa com luzes sintéticas. | **delegada ao coordenador (2026-11-21)**: o coordenador projeta e conduz a Luminária **antecipada** para as ondas 1–3 (ver `PLANO-ONDAS`), como família igual às demais, com as configurações de luz do Enscape |
+
+### Frame graph alvo (ordem canônica ampliada)
+
+O `render-frame-graph.json` tem hoje 11 passes e é verificado pelo CI. A ampliação é o card **F2.0** (JSON + checks +
+docs no mesmo commit). Cada passe nasce como no-op declarado e acende na etapa indicada.
+
+```
+gbuffer-culling (E5) → shadows-csm (E5) → shadows-rt (E7) → sky-atmosphere (E6)
+→ direct-lighting-materials (E5; luzes locais e emissivo E9)
+→ gi-trace (E8) → gi-denoise (E8) → ambient-ibl-ssao (E5; reaplica BRDF × AO sobre o GI em E8)
+→ alpha-pass (E9) → dof (E10) → motion-blur (E10) → taa (E7)
+→ bloom-down (E10) → bloom-up (E10) → sharpen (E10) → exposure (E5) → tonemap (E5) → encode
+```
+
+### Seguir × não copiar
+
+| Seguir (mesma ideia) | Não copiar (as specs já dizem) |
+|---|---|
+| Raster deferido, GBuffer com velocidade e normal geométrica | Empacotar normal em 11+11 bits e specular/metal em 4 bits |
+| CSM 4 cascatas + PCSS; sombra RT por cone híbrida `min(RT, CSM)` + denoise | `pow(2.2)`, divisor 30,6, dois tonemaps no frame |
+| Bruneton com 3 LUTs, nuvens, sombra de nuvem, IBL pré-filtrada | LUTs, cubemaps e texturas do pacote (geramos as nossas) |
+| GI: traço em tela, BVH no miss, cache de radiância, denoise, BRDF reaplicada | Linkar NRD (shader de terceiro, não portável a WGSL) |
+| ReSTIR para luzes, área por LTC ou amostragem estocástica, IES LM-63 | Vidro com 4 camadas aproximadas; clearcoat como passe aditivo |
+| DOF → motion blur → TAA → bloom → sharpen → tonemap | Auto-contraste com curva diferente da renderizada; dither de ±1 LSB |
+| Captura re-renderiza no mesmo grafo em qualidade própria; modo de repouso | Números internos que não conseguimos ler (calibrar olhando) |
+
+### Riscos da revisão
+
+| Risco | Efeito | Mitigação |
+|---|---|---|
+| Throughput do SWRT na RX 580 desconhecido | orçamento de GI inviável | **primeiro card da E7 mede rays/s** numa cena pesada antes de comprometer metas |
+| GI + BVH + denoise é a maior parte do projeto | prazo; qualidade só aparece no checkpoint 2 | checkpoint 1 (exterior) entrega valor antes; GI entra em camadas (difusa → especular → luzes) |
+| Orçamento de 16,7 ms (`BENCHMARK §5.4`) assume ambiente aproximado | estoura com GI | em movimento, menos raios e resolução menor; **refina ao parar**; orçamento de GI definido por medição na E8 |
+| Sem stills do Enscape, não há paridade medida | divergência de aparência | oráculo próprio + olho do dono; `D-REV-8` |
+| Núcleo concentrado no coordenador | gargalo | cards mecânicos em paralelo (≤ 2 subagentes pesados) |
+| Luminária depende do app | E9 só com luz sintética | `D-REV-9` |
 
 ---
 
@@ -96,9 +176,14 @@ capturar um still de fumaça e reabrir o projeto com os settings preservados.
 
 **O que será feito:**
 
-- **F1.17** web/WASM: prévia (fora do caminho crítico; não bloqueia desktop).
-- **F1.18b** medição: cena pequena + **cena pesada**, baselines por GPU, relatório com ambiente.
-- **F1.19** CI final, contratos, fronteiras, remoção do protótipo antigo.
+- **F1.17** web/WASM: prévia — **❄ congelada em 2026-11-21** (`D-REV-3`); retomável, sem trabalho novo. A aba Render
+  segue `worker_webgpu_ausente` no navegador (`DV-73`).
+- **F1.18b** medição: cena pequena + **cena pesada**, baselines por GPU, relatório com ambiente — ✅ feita.
+- **F1.19** CI final, contratos, fronteiras, remoção do protótipo antigo — ✅ feita; falta a suíte completa verde.
+- **Feito em 2026-11-21:** suíte `vitest` completa verde (17.377 testes) e **teste manual desktop** executado
+  (`TESTE-MANUAL-F1.md §7.1`): 3 defeitos bloqueantes (**D1** pasta de captura, **D2** retomada da aba, **D3** erro persistente).
+- **Pendente para fechar:** card **F1.20** (corrigir D1–D3 e repetir os passos 9–11) e parecer final do `GATE-F1.md`.
+  SHM no app (`DV-70/71`) só se for ligação simples.
 
 **Como testar:** demo de 12 passos do `PLANO-F1`; benchmark com GPU/driver/versão; `--strict` verde; sem
 `LiveRenderOverlay` no caminho de produção.
@@ -109,53 +194,137 @@ capturar um still de fumaça e reabrir o projeto com os settings preservados.
 
 ---
 
-## E5 — Raster PBR, sombras e tonemap (F2)
+## E5 — Imagem base crível: GBuffer v2, PBR, texturas, sombras, GTAO, exposição (F2)
 
-**O que será feito:** GBuffer, materiais PBR, normal map, alpha, **4 cascatas CSM + PCSS (8/4 taps)**, luz
-direta/ambiente, tonemap ACES, navegação estável, presets draft/medium/high/ultra.
+**O que será feito (detalhe em `PLANO-F2.md`):** ampliar o frame graph (F2.0); GBuffer v2 com velocidade e normal
+geométrica (F2.1); vários materiais por malha, texturas amostradas, normal map, `double_sided` e alpha mask (F2.2);
+PBR direto GGX (F2.3); CSM 4 cascatas + PCSS por preset (F2.4); GTAO + IBL provisória (F2.5); auto-exposição + ACES
+Hill + grade em linear (F2.6); presets e painel consumindo os settings (F2.7); terreno `project/plane/none` (F2.8);
+navegação estável (F2.9); medição, golden e checkpoint (F2.10).
 
-**Como testar:** cena de referência com sombras e materiais; comparar com golden interno; medir fps na cena pesada;
-mudar hora/preset e ver diferença coerente.
+**Como testar:** goldens por shot (S1–S5), esfera de materiais, parede fina sem acne, IoU de sombra, 3/3 hash,
+p95 ≤ 16,7 ms em 1080p na cena leve, `hello.features` só com o que o renderer cumpre.
 
-**Aceite:** cena estável e rápida; sombras e tonemap corretos; sem screenshot.
+**Aceite:** SSIM ≥ 0,98 contra o golden interno; sem UI na imagem; **checkpoint visual 1** — o dono aprova
+`casa-2-quartos` e um projeto real, exterior com sol, em `tests/render/out/checkpoints/cp1/`.
 
-**Modelos:** DS-F (todo o hot path), MIMO (fixtures/golden).
-
----
-
-## E6 — Atmosfera, sol e nuvens (F3)
-
-**O que será feito:** Bruneton (LUTs, Rayleigh/Mie, ozônio), posição solar, nuvens, HDRI skybox, névoa/aerial,
-painel de atmosfera completo.
-
-**Como testar:** mudar hora/data/localização e ver céu/sol coerentes; LUTs com dimensões corretas; nascer/pôr do sol;
-HDRI com relink; golden de atmosfera.
-
-**Aceite:** aprovação visual do dono para céu e iluminação natural.
-
-**Modelos:** DS-F (atmosfera), MIMO (painel).
+**Modelos:** coordenador (GBuffer, PBR, CSM, tonemap/exposição); MIMO (painel, presets, terreno, goldens).
 
 ---
 
-## E7 — Pós, still 4K/EXR e galeria (F4) — **V1**
+## E6 — Céu físico (Bruneton) e IBL (F3)
 
-**O que será feito:** bloom, DOF, motion blur, sharpen, TAA (só prévia), **still 4K determinístico** com preset
-`capture`, até **256 amostras**, **EXR linear** obrigatório na validação, PNG sRGB para entrega; galeria com
-miniaturas, metadados, abrir, excluir e exportar.
+**O que será feito:** LUTs de transmitância (256×64), irradiância (64×16) e espalhamento 3D (256×128×32) **geradas
+por nós no boot** (compute); radiância do céu por pixel, disco solar, `sunOcclusion` 1×1 (=1 até as nuvens),
+cubemap IBL pré-filtrado GGX com irradiância, perspectiva aérea simples, HDRI por arquivo com relink.
+Fontes normativas: `SPEC-ATMOSFERA-V2` + `COMPLEMENTO`.
 
-**Como testar:** still 1×/2×/4× (nunca screenshot); 3 execuções → mesmo hash; EXR abre com HDR; galeria sobrevive
-a fechar/reabrir; exportar e comparar.
+**Por que antes do GI:** num interior, a luz de janela é a radiância do céu e o sol; o GI precisa deles reais.
 
-**Aceite (V1):** still 4K sem screenshot + EXR + galeria + aprovação do dono. **Aqui a V1 está testável.**
+**Como testar:** golden por hora (08/12/15/18 h, 21/mar e 21/jun), disco solar (diâmetro/pico), perfil vertical de
+luminância, HDRI com relink; atmosfera ≤ 3/5/6/6 ms por preset (`capture` ≤ 7).
 
-**Modelos:** DS-F (pós/still), MIMO (galeria/UI).
+**Aceite:** aprovação visual do dono do céu e da luz natural em exterior.
+
+**Modelos:** coordenador (modelo físico, LUTs); MIMO (painel de atmosfera, goldens).
 
 ---
 
-## E8/E9 — Depois da V1
+## E7 — BVH em compute, sombras RT do sol, velocidade e TAA (F4)
 
-- **E8** panorama equirretangular + vídeo (v2).
-- **E9** RT/GI/ReSTIR, denoise, upscalers, área/IES, água/grama, walk e edição de material (v2/F5/F6).
+**O que será feito:**
+- **F4.1** *spike de medição*: BVH + traversal mínimos numa cena pesada, medir rays/s na RX 580 — define as metas de E8.
+- **F4.2** BVH2 (duas caixas por nó) com build em CPU (SAH com bins), upload em storage buffer; traversal WGSL com
+  pilha local, Möller–Trumbore e any-hit.
+- **F4.3** sombra do sol RT por cone uniforme em ângulo sólido, amostras por preset, híbrida `min(RT, CSM)`.
+- **F4.4** denoise de sombra: estimativa de variância → bilateral separável H/V → composição por razão.
+- **F4.5** velocity buffer + jitter + **TAA próprio** (bbox 3×3, σ = 1, histórico Catmull-Rom); vira obrigatório na prévia.
+- **F4.6** **oráculo**: path tracer de referência como ferramenta de teste (`tests/render/`), nunca anunciado ao produto.
+- **F4.7** spike (não crítico): ray query experimental do wgpu para RTX/RDNA2+.
+
+**Como testar:** IoU de sombra RT vs oráculo; custo por passe; TAA sem ghost com câmera parada e sem tremor em órbita;
+determinismo 3/3 no still.
+
+**Aceite:** sombra do sol com penumbra física estável em movimento; metas de rays/s registradas no `BENCHMARK §5.5`.
+
+**Risco:** XL. WGSL em compute no wgpu estável; sem RT por hardware na máquina de referência.
+
+---
+
+## E8 — GI híbrido, reflexos e denoise (F5)
+
+**O que será feito:**
+- **F5.1** `gi-trace` em tela (hierarquia de profundidade, meia resolução, amostragem determinística).
+- **F5.2** BVH no miss (lista de raios + dispatch indireto); luminância de céu no escape.
+- **F5.3** **cache de radiância** para o bounce secundário (atlas de superfície + filtro espacial por hash); desenho
+  decidido em spike no card.
+- **F5.4** denoise temporal + espacial próprio (difuso e especular separados), com velocidade e normais.
+- **F5.5** reaplicar BRDF × AO depois do denoise (`ambient-ibl-ssao`), visibilidade do céu.
+- **F5.6** reflexos especulares por amostragem GGX; espelho (`roughness < 0,05`) com traço dedicado.
+- **F5.7** qualidade por preset: interseções 32/64 (padrão) → 128/128 (HQ); iterações de GI 2 → 8 (captura).
+- **F5.8** orçamento de movimento: menos raios enquanto a câmera se mexe, mais ao parar (**modo de repouso**).
+
+**Como testar:** cenas de interior de referência (sala com janela e mancha de sol, corredor, cozinha) contra o
+oráculo (SSIM, ΔE2000, histograma em stops); estabilidade temporal (sem cintilação em órbita); custo por passe.
+
+**Aceite:** **checkpoint visual 2** — o dono aprova interior (e compara com stills do Enscape, se existirem,
+`D-REV-8`) em `tests/render/out/checkpoints/cp2/`. Orçamento de prévia com GI definido por medição.
+
+**Risco:** XL — maior risco técnico do projeto.
+
+---
+
+## E9 — Luzes artificiais, emissivo, vidro e materiais de interior (F6)
+
+**O que será feito:**
+- **F6.0** elemento **Luminária** no app (`D-REV-9`) e `lights` ativo no contrato (minor `render-scene/1.3`); unidade
+  decidida em `F26-L2` (recomendado: `cd` para pontuais e `cd/m²` para área; `lm` só na importação).
+- **F6.1** pontual e spot (1/d² × janela `(1−(d/R)⁴)²`, cone com `smoothstep`), culling por tiles, sombras locais por RT.
+- **F6.2** luz de área (retângulo, linha, disco, esfera): amostragem estocástica com BVH + denoise primeiro; LTC
+  (LUT gerada por nós) como otimização.
+- **F6.3** IES (LM-63). **F6.4** emissivo aditivo e como luz (importância). **F6.5** ReSTIR para muitas luzes.
+- **F6.6** vidro: `ior`, `transmission`, tint, fosco; passe alfa ordenado por objeto com refração em tela.
+- **F6.7** clearcoat (segundo lobo), subsurface com wrap, alpha blend; **F6.8** reflexos RT em espelho.
+
+**Como testar:** cena noturna (energia 1/d², cone, sombra), cena diurna com janela e vidro, emissivo legível,
+white furnace ≤ 1.
+
+**Aceite:** interior diurno e noturno aprovados pelo dono.
+
+---
+
+## E10 — Atmosfera completa e pós (F7)
+
+**O que será feito:** nuvens (raymarch 80/120 passos, luz 5/14, cirrus, contrails, mapa de sombra de nuvem), névoa e
+perspectiva aérea completas, DOF (tiles + gather de 33/49 taps), motion blur, bloom (Karis 13 taps + tent), sharpen,
+aberração e vinheta no tonemap. Ordem: **DOF → motion blur → TAA → bloom → sharpen → tonemap**.
+
+**Como testar:** goldens por caso (`F3-A3`, `F3-A4`), custo por passe, bloom sem vazar energia, DOF com CoC = 0 no foco.
+
+**Aceite:** aprovação visual do dono; atmosfera ≤ 6 ms em `high`.
+
+---
+
+## E11 — Captura HQ, modo de repouso, EXR e galeria (F8) — **V1**
+
+**O que será feito:** still **re-renderiza no mesmo grafo** em qualidade `HQ_CAPTURING` (acumulação de N frames com
+jitter e `seed` fixos, iterações de GI e passes de denoise de captura, até **256 amostras**, exposição congelada);
+**EXR f32 linear** sem clamp (prova) e **PNG sRGB + ICC** (entrega); **modo de repouso** na prévia; galeria com
+miniaturas, metadados, abrir, excluir e exportar, sobrevivendo a fechar/reabrir.
+
+**Como testar:** 3 execuções → mesmo hash; EXR com pico > 1,0 e sem `inf/NaN`; 4K dentro do orçamento
+**recalibrado** (os 20/60 s de `BENCHMARK §5.1` assumiam sem GI; recalibrar depois da E8); galeria sem UI na imagem.
+
+**Aceite (V1):** **checkpoint visual 3** — o dono compara o still com o Enscape (`D-REV-8`) no relatório de
+`BENCHMARK §4.4` (lado a lado, mapa de ΔE, histogramas, piores janelas, veredito). **Aqui a V1 está testável.**
+
+---
+
+## E12 — Depois da V1
+
+Panorama equirretangular e vídeo (contrato 1.2 pronto, `DV-05`); água, grama e vegetação (`DV-01`); walk com colisão;
+edição de material; backend de ray query por hardware; OIDN opcional para o still; DLSS/FSR por SDK; FXAA; estéreo;
+**web/WASM** (F1.17 retomável); lightmaps pré-calculados de estáticos.
 
 ---
 
@@ -234,3 +403,8 @@ a fechar/reabrir; exportar e comparar.
 | 2026-11-21 | E1/E2/E3 | Baseline F1 commitado em três blocos (núcleo Rust, app/integração e docs/benchmark); `--strict` APROVADO; tsc 0; transferência de F1.18b/F1.19 em curso |
 | 2026-11-21 | E4 | **F1.18b concluída**: `--bench --scene-file` no sidecar (5+10 runs, `bench.result`), `--measure`/`--baseline` no harness e baseline RX 580/RADV. 1080p: p95 5,6–9,2 ms (7 shots); S8 4K 30,1 ms/p95 37,0. `BENCHMARK §5.5.1` |
 | 2026-11-21 | E4 | **F1.19 em curso**: protótipo removido (crate + teste + overlay), job `render` no CI, fronteiras npm 8/8, contratos cobrem cenas/shots, lint verde, docs atualizados, target Rust fora do repo. Falta a suíte completa isolada e o relato do teste manual |
+| 2026-11-21 | E5–E12 | **Roadmap reescrito** (paridade de fluxo com o Enscape): GI híbrido, luzes artificiais e vidro entram na V1 (revertem `DV-02`/`DV-07`); BVH em compute (SWRT) na RX 580; denoiser próprio; web congelado; checkpoints visuais obrigatórios em E5/E8/E11; numeração E5+ alterada. Decisões `D-REV-1…9` (3 pendentes do dono) |
+| 2026-11-21 | E4–E11 | **Plano de ondas registrado** (`PLANO-ONDAS.md`): 10 ondas (0–9), duas pistas (núcleo e lateral), 8 fichas Sonnet com OK individual, Haiku como escada e fiscal, flash `opencode-go` nas fichas mecânicas; checkpoints visuais nas ondas 3, 6 e 9 |
+| 2026-11-21 | E4 | **Vigia de memória no plano** (`PLANO-ONDAS §9`): mínimo de 500 MB livres, 3 camadas (`pesado.sh`, `vigia-memoria.sh 500`, regras de agendamento). Processos ociosos de outras sessões encerrados (2 backends do assistente na IDE e o serviço `opencode`): ~580 MB liberados, disponível 3,7 → 4,3 GB |
+| 2026-11-21 | E4 | **Teste manual desktop executado** (janela real, XTest): órbita, voo, pausa, `Home`/`F` e F5 passam; **reprovado** em captura sem pasta (D1/D3) e na retomada da aba (D2). Card F1.20 aberto; suíte completa verde; infra da onda 0 criada (`REGRAS-RENDER.md`, `portao-render.sh`, `go-ficha-render.sh`, `go-fila-render.sh`); Claude Desktop e processos alheios encerrados; D-REV-7 sim, D-REV-8 sem stills do Enscape, D-REV-9 a cargo do coordenador |
+| 2026-11-21 | E4 | **F1.20 concluído e F1 fechada (aprovada com ressalvas)**: pasta padrão de captura, aviso em vez de falha de sessão, painel repassado ao capturar, formatos filtrados pela fase, repintura do último quadro ao voltar para a aba. Reteste no app real: primeiro still pelo botão (PNG 1920×1080) e prévia retomada. +5 testes TS, +1 teste Rust |

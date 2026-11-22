@@ -226,6 +226,76 @@ Limitações (DV): <DV-71, DV-72, ...>   ou  "nenhuma vista"
 Veredito:        APROVADO PARA A PRÓXIMA FASE / REPROVADO — bloqueante: <...>
 ```
 
+### 7.1 Relato do teste de 2026-11-21 (conduzido pelo coordenador, janela real via XTest)
+
+```text
+Teste manual view Render — V1
+Data:            2026-11-21
+Caminho:         desktop (tauri dev); navegador: bloqueado (F1.17 congelada)
+Projeto:         projeto de casa do próprio dono (aberto da lista, sem salvar) — não o fixture casa-2-quartos
+Ambiente:        RX 580 / RADV / Mesa 26.0.8; front reconstruído às 21:40; sidecar de 20:30 (commit 0d746584)
+Método:          teclado e mouse injetados por XTest; imagens por captura XCB; verificação por diferença de pixels
+                 (ferramenta: ~/hestia-tools/gui-hestia.py). Sem DevTools.
+
+O que viu (passos do §3):
+  1.  OK       — Vista ▸ Renderizar abre a aba Render (uma só).
+  2.  OK       — docks (Propriedades, Navegador), barra de opções e gizmos somem; título, faixa e abas permanecem.
+  3.  OK       — faixa Render: Navegação (órbita/enquadrar/voo), Capturar imagem, Galeria, Sessão (×);
+                 Panorama e Vídeo aparecem desabilitados com selo v2.
+  4.  PARCIAL  — status "Prévia · Renderizador pronto · Render ao vivo"; HUD "nativo". Não foi possível
+                 conferir "N elementos" nem o evento `ready` (sem DevTools).
+  5.  OK       — arrastar orbita (7,3 % dos pixels mudam), roda aproxima (16 %), botão direito desloca (7,8 %).
+  6.  OK       — tecla 2 entra em Voo (HUD "Voo"), W/A/S/D/Q/E movem (4,5 %), Esc volta a "Órbita"; W não desenha parede.
+  7.  OK       — F enquadra (10,2 %); Home repõe a câmera inicial com diferença exata de 0,00.
+  8.  OK       — Pausar congela (diferença 0,00 mesmo mexendo a câmera); Retomar volta ao vivo (7,4 %).
+  9.  DEFEITO  — "Capturar imagem" com "Pasta de destino" vazia → "Erro · pasta de saída obrigatória no desktop"
+                 (D1). Com a pasta preenchida (/tmp/rend, depois caminho longo) o erro persistiu e nenhum PNG foi
+                 gravado (D3). Não houve job no sidecar.
+  10. PARCIAL  — ir para a aba do projeto: docks e faixa do editor voltam (OK). Voltar à aba Render: canvas PRETO,
+                 sem sidecar vivo por > 25 s (D2). Possível relação com o estado de erro do passo 9; não isolado.
+  11. NÃO EXECUTADO (ficou dependente do D2).
+  12. OK       — F5 recarrega, restaura aba Render, painel e câmera (diferença 0,8 %); a prévia reaparece.
+  13. —        — o projeto usado já era um projeto real do dono; o fixture simples não foi aberto.
+
+fps:             parado 0 (o HUD mostra 0 porque a prévia só renderiza quando algo muda — `PreviewGate`); orbitando
+                 e capturando: NÃO medido (sem leitura confiável do HUD durante o arraste).
+Backend:         ws
+Erros no console: não observável (sem DevTools).
+PNG capturado:   nenhum (D1/D3).
+Limitações (DV): DV-50/52/53/59 (imagem sem sombra/PBR), DV-71 (WS), DV-65.
+Veredito:        REPROVADO PARA FECHAR O GATE F1 — bloqueante: passo 9 (captura não grava PNG) e passo 10 (prévia
+                 não retoma após trocar de aba).
+```
+
+**Defeitos encontrados (viram o card F1.20, antes da F2):**
+
+| ID | Defeito | Evidência | Correção esperada |
+|---|---|---|---|
+| **D1** | A interface diz "Vazio deixa o host escolher a pasta", mas `montarOutputSpec` (`render/session/job.ts:141`) **exige** `dir` no desktop; projeto não salvo não tem pasta padrão | erro "pasta de saída obrigatória no desktop" | no desktop, resolver a pasta padrão (`<projeto>/Renderizacoes`, ou a pasta de projetos do app para projeto sem arquivo) e **alinhar o texto da UI** |
+| **D2** | Depois do erro de captura e de uma troca de aba, a volta à aba Render deixa o canvas preto e **nenhum sidecar** rodando | `ps` sem `hestia-renderer`; captura de tela preta | erro de `bad_output` de um job **não** pode derrubar a sessão nem impedir a retomada; garantir `retomar` ao reativar a aba (teste de sessão) |
+| **D3** | Com a pasta digitada o erro de pasta continuou | status inalterado, sem job no log | investigar se o campo grava no rascunho (`commit.ts`) e se o erro anterior fica "pegajoso" na sessão |
+| **D4** | Critério do roteiro "≥ 30 fps parado" não se aplica: o HUD mostra 0 fps com cena parada (a prévia só renderiza ao mudar) | HUD "0 fps" parado | reescrever o critério do §4/§6 para "fps ao orbitar" e medir de forma automática |
+
+### 7.2 Reteste após o card F1.20 (2026-11-21)
+
+Mesmo método do §7.1 (janela real, XTest, diferença de pixels), com o front e o app reconstruídos.
+
+| Passo | Resultado |
+|---|---|
+| 9 — capturar sem pasta | **OK.** O still sai em `<Documentos>/Hestia/Renderizacoes/render.png` (aqui `~/Documentos/...`, locale pt-BR): PNG 1920×1080 RGBA de 2,3 MB; status "Concluído". Primeiro still gerado pelo botão do app |
+| 9 — pasta digitada no painel | **OK** em teste unitário (`capturar` repassa o `output` atual do projeto); fora das raízes da sessão vira **aviso** e a prévia continua |
+| 10 — trocar de aba e voltar | **OK.** Ao voltar, a prévia reaparece (casa visível, HUD "20 fps", "Prévia · Render ao vivo"); antes o canvas ficava preto |
+| 12 — F5 | OK (do §7.1) |
+| 11 — fechar e reabrir | não repetido (coberto por `store.test.ts`/`sessaoView.test.ts`) |
+
+**Causas e correções:** D1/D3 — a pasta só valia se estivesse nas raízes do `welcome` e o botão ignorava o painel; agora há
+pasta padrão do app (comando Tauri `render_pasta_saida_padrao`), o painel é repassado ao capturar e qualquer recusa de
+captura é aviso (`rejeitarCaptura`), não falha de sessão. **D5 (novo)** — a captura pedia EXR (default do schema) e o
+sidecar da F1 só produz PNG; `formatosDaCaptura` filtra pelos formatos anunciados. **D2** — o sidecar estava vivo; o
+canvas era recriado e a prévia só publica quadro quando algo muda; o controlador repinta o último quadro (`esquecerUltimoQuadro`
+limpa ao fechar a sessão). **Correção do §7.1:** meu `ps` procurava `hestia-renderer-x86…` e o processo se chama
+`hestia-renderer`, então a afirmação "sem sidecar vivo" estava errada.
+
 ## 8. Referências rápidas
 
 | Assunto | Onde |

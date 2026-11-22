@@ -3,7 +3,16 @@
 **Data:** 2026-11-21  
 **Branch:** `feat/render-enscape-like` (a partir de `02b773a8`, release 0.2.6)  
 **Gate F0:** **aprovado em 2026-11-21** (`GATE-F0.md`).  
-**Fase:** **F1 em fechamento** — prévia desktop funcionando; faltam F1.18b, F1.19 e o SHM no app.
+**Fase:** **F1 em fechamento** — prévia desktop funcionando; F1.18b e F1.19 feitas (baseline RX 580 e CI commitados).
+Faltam a **suíte `vitest` completa verde**, o **teste manual desktop de 13 passos** (`TESTE-MANUAL-F1.md §7`) e o
+parecer do `GATE-F1.md`. F1.17 (web) está **congelada** (`D-REV-3`).
+
+> **Replanejamento de 2026-11-21.** O roadmap e o plano da F2 foram reescritos para seguir o **fluxo do Enscape**
+> (raster deferido + GI híbrido com BVH em compute + denoise + TAA; captura no mesmo grafo): ver `ROADMAP-V1.md`
+> (revisão, decisões `D-REV-1…9`, E5–E12) e `PLANO-F2.md`. `DV-02` e `DV-07` foram revogados (GI e luzes entram na V1).
+> A tabela da §3 abaixo é anterior a essa data; vale o `GATE-F1.md` para o que falta da F1.
+> **Execução:** `PLANO-ONDAS.md` (ondas 0–9, pistas A/B, modelos por ficha). Próximo passo: onda 0 (infra de fichas,
+> piloto de modelos, teste manual F1).
 
 ## 1. Onde paramos
 

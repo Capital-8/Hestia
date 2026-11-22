@@ -13,8 +13,8 @@
 | 3 | Fronteiras dos crates (sem wgpu em protocolo/core, sem React no serviço) | `npm run check:render-boundaries` | ✅ 8/8 |
 | 4 | Prévia 1080p ≥ 30 fps / p95 ≤ 33,3 ms | F1.18b (7 shots 1080p) | ✅ p95 5,6–9,2 ms na RX 580 |
 | 5 | Still de fumaça sem screenshot, PNG atômico | `still_smoke.rs` + captura manual | ✅ |
-| 6 | View `render`: aba única, palco, faixa contextual, status, HUD, painel | teste manual §3 | ⏳ executar |
-| 7 | Órbita/voo, pausa, captura, galeria/casca, F5 | teste manual §3 | ⏳ executar |
+| 6 | View `render`: aba única, palco, faixa contextual, status, HUD, painel | `TESTE-MANUAL-F1 §7.1` (passos 1–4) | ✅ OK (passo 4 parcial: sem DevTools) |
+| 7 | Órbita/voo, pausa, captura, galeria/casca, F5 | `TESTE-MANUAL-F1 §7.1` e `§7.2` (reteste) | ✅ OK após o F1.20 (galeria: só a casca, como declarado) |
 | 8 | `render.ack`/`seq`, reconexão, `bye` e troca de projeto (A4/M8/M9) | testes de integração/sessão | ✅ |
 | 9 | Suíte TS isolada verde | `npx vitest run --maxWorkers=2` (app fechado) | ✅ 1514/1515 arquivos, 17.377 testes, exit 0 |
 | 10 | Protótipo antigo removido | `crates/hestia-renderer` e overlay ausentes | ✅ |
@@ -68,8 +68,20 @@ S8 4K: 30,12 ms mediana / 36,95 ms p95 (fora do gate de preview).
   arquivos/14 testes falhando por concorrência; **todos passam isolados**. A causa era ambiente,
   não regressão — registre isso se alguém repetir a suíte com a view aberta.
 
-## 6. Veredito
+## 6. Teste manual desktop (2026-11-21)
 
-**APROVADO COM RESSALVAS** assim que o teste manual (§3 do `TESTE-MANUAL-F1.md`) for preenchido.
-As ressalvas são as da §4 — todas declaradas e com fase de convergência. A suíte, os contratos,
-as fronteiras, o benchmark e a remoção do protótipo já estão verdes.
+Conduzido pelo coordenador com a janela real (XTest + capturas; ferramenta `~/hestia-tools/gui-hestia.py`) e registrado
+em `TESTE-MANUAL-F1.md §7.1`.
+
+- **Passaram:** abrir a aba (única), palco sem docks, faixa contextual, órbita/zoom/deslocar, voo, `F`/`Home`
+  (reposição com diferença exata de 0,00), pausa/retomada, F5 (aba, painel e câmera restaurados).
+- **Falharam (bloqueantes pelo `§6` do roteiro):** **D1** — "Capturar imagem" sem pasta dá "pasta de saída obrigatória no
+  desktop", contrariando o texto da própria UI; **D3** — com a pasta preenchida o erro persistiu e nenhum PNG foi gravado;
+  **D2** — depois do erro e de uma troca de aba, a volta à aba Render deixa o canvas preto e sem sidecar.
+- **Ajuste de critério (D4):** a prévia só renderiza quando algo muda; "≥ 30 fps parado" deixa de ser o critério.
+
+## 7. Veredito
+
+**APROVADO COM RESSALVAS** (2026-11-21, após o card F1.20). O reteste (`TESTE-MANUAL-F1 §7.2`) fechou D1, D2, D3 e o novo D5;
+D4 (critério de fps parado) fica como ajuste do roteiro. Suíte, contratos, fronteiras, benchmark e remoção do protótipo
+estão verdes. As ressalvas da §4 continuam declaradas e com fase de convergência.
