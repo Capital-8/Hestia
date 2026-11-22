@@ -147,12 +147,24 @@ impl MeshUploader {
 
     /// Sobe as malhas visíveis da cena e devolve as entidades com AABB de mundo.
     pub fn upload_scene(&mut self, gpu: &mut GpuContext, scene: &SceneSnapshot) -> SceneUpload {
+        self.upload_scene_with(gpu, scene, &[], &[])
+    }
+
+    /// Como [`Self::upload_scene`], mais entidades e materiais **extras** que não pertencem à cena
+    /// (o chão sintético da F2.8). Não são copiados para a cena: o chamador os mantém.
+    pub fn upload_scene_with(
+        &mut self,
+        gpu: &mut GpuContext,
+        scene: &SceneSnapshot,
+        extra_entities: &[SceneEntity],
+        extra_materials: &[SceneMaterial],
+    ) -> SceneUpload {
         let mut entities = Vec::new();
         let mut skipped_binary = 0;
         let mut skipped_meshless = 0;
         let mut upload_bytes = 0;
 
-        for entity in &scene.entities {
+        for entity in scene.entities.iter().chain(extra_entities) {
             if !entity.visible {
                 continue;
             }
@@ -164,7 +176,7 @@ impl MeshUploader {
                 skipped_binary += 1;
                 continue;
             }
-            let material = effective_material(scene, entity);
+            let material = effective_material(scene, extra_materials, entity);
             let (albedo, roughness, metalness) = material.map_or(([0.6, 0.6, 0.6], 1.0, 0.0), |material| {
                 (
                     srgb_hex_to_linear(&material.color),
@@ -270,10 +282,10 @@ fn create_buffer(gpu: &GpuContext, label: &str, bytes: &[u8], usage: wgpu::Buffe
 
 /// Material efetivo da entidade: primeiro `materialId` válido, senão o primeiro grupo, senão
 /// `None` (o chamador usa o fallback neutro).
-fn effective_material<'a>(scene: &'a SceneSnapshot, entity: &SceneEntity) -> Option<&'a SceneMaterial> {
-    let by_id = entity.material_ids.first().and_then(|id| material_by_id(scene, id));
+fn effective_material<'a>(scene: &'a SceneSnapshot, extra: &'a [SceneMaterial], entity: &SceneEntity) -> Option<&'a SceneMaterial> {
+    let by_id = entity.material_ids.first().and_then(|id| material_by_id(scene, extra, id));
     let group_id = entity.mesh.as_ref().and_then(first_group_material);
-    by_id.or_else(|| group_id.and_then(|id| material_by_id(scene, id)))
+    by_id.or_else(|| group_id.and_then(|id| material_by_id(scene, extra, id)))
 }
 
 fn first_group_material(mesh: &render_core::scene::SceneMesh) -> Option<&str> {
@@ -281,8 +293,8 @@ fn first_group_material(mesh: &render_core::scene::SceneMesh) -> Option<&str> {
     group.and_then(|group| group.material_id.as_deref())
 }
 
-fn material_by_id<'a>(scene: &'a SceneSnapshot, id: &str) -> Option<&'a SceneMaterial> {
-    scene.materials.iter().find(|material| material.id == id)
+fn material_by_id<'a>(scene: &'a SceneSnapshot, extra: &'a [SceneMaterial], id: &str) -> Option<&'a SceneMaterial> {
+    scene.materials.iter().chain(extra).find(|material| material.id == id)
 }
 
 /// Assinatura estável do material efetivo para a chave do cache (A1).
