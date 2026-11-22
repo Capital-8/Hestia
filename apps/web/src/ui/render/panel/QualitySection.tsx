@@ -14,6 +14,7 @@ import {
   type RenderMaxFps,
   type RenderPreviewPreset,
 } from '@hestia/model';
+import { t, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import { DisabledRow, SelectField, ToggleField } from './fields.tsx';
 import type { Choice } from './limits.ts';
 
@@ -35,18 +36,26 @@ export const DEFAULT_PANEL_SESSION: RenderPanelSession = {
   maxFps: DEFAULT_RENDER_SESSION_QUALITY.maxFps,
 };
 
-const PREVIEW_LABELS: Record<RenderPreviewPreset, string> = { draft: 'Rascunho', balanced: 'Equilibrada', high: 'Alta' };
+const PREVIEW_KEYS: Record<RenderPreviewPreset, keyof Dict> = { draft: 'render.level.draft', balanced: 'render.level.balanced', high: 'render.level.high' };
 const SCALE_LABELS: Record<RenderPreviewScale, string> = { 50: '50 %', 75: '75 %', 100: '100 %' };
-const FPS_LABELS: Record<RenderMaxFps, string> = { 0: 'Ilimitado', 30: '30 fps', 60: '60 fps' };
 
-export const previewQualityOptions = (): Array<Choice<RenderPreviewPreset>> =>
-  RENDER_PREVIEW_PRESETS.map((preset) => ({ value: preset, label: PREVIEW_LABELS[preset], disabled: false }));
+export const previewQualityOptions = (): Array<Choice<RenderPreviewPreset>> => {
+  const lang = useI18n.getState().lang;
+  return RENDER_PREVIEW_PRESETS.map((preset) => ({ value: preset, label: t(lang, PREVIEW_KEYS[preset]), disabled: false }));
+};
 
 export const previewScaleOptions = (): Array<Choice<RenderPreviewScale>> =>
   ([100, 75, 50] as const).map((scale) => ({ value: scale, label: SCALE_LABELS[scale], disabled: false }));
 
-export const maxFpsOptions = (): Array<Choice<RenderMaxFps>> =>
-  RENDER_MAX_FPS.map((fps) => ({ value: fps, label: FPS_LABELS[fps], disabled: false }));
+/** Limite de fps: `0` é traduzido; `30/60 fps` é formatação numérica invariante. */
+export const maxFpsOptions = (): Array<Choice<RenderMaxFps>> => {
+  const lang = useI18n.getState().lang;
+  return RENDER_MAX_FPS.map((fps) => ({
+    value: fps,
+    label: fps === 0 ? t(lang, 'render.quality.fps.unlimited') : `${fps} fps`,
+    disabled: false,
+  }));
+};
 
 export interface QualitySectionProps {
   session: RenderPanelSession;
@@ -57,15 +66,16 @@ export interface QualitySectionProps {
 }
 
 export function QualitySection({ session, advanced, disabled, disabledReason, onChange }: QualitySectionProps): ReactElement {
+  const { t: tr } = useT();
   return (
     <div className="rp-fields">
       <SelectField
         id="rp-preview"
-        label="Qualidade da prévia"
+        label={tr('render.quality.preview.label')}
         scope="session"
         value={session.preview}
         options={previewQualityOptions()}
-        hint="Afeta só a interação; o still usa o preset de captura e as amostras de Saída."
+        hint={tr('render.quality.preview.hint')}
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(preview) => onChange({ preview })}
@@ -75,7 +85,7 @@ export function QualitySection({ session, advanced, disabled, disabledReason, on
         <>
           <SelectField
             id="rp-preview-scale"
-            label="Escala da prévia"
+            label={tr('render.quality.scale.label')}
             scope="session"
             value={session.previewScale}
             options={previewScaleOptions()}
@@ -86,7 +96,7 @@ export function QualitySection({ session, advanced, disabled, disabledReason, on
           />
           <ToggleField
             id="rp-temporal-aa"
-            label="Acumulação temporal"
+            label={tr('render.quality.taa.label')}
             scope="session"
             checked={session.temporalAA}
             disabled={disabled}
@@ -96,7 +106,7 @@ export function QualitySection({ session, advanced, disabled, disabledReason, on
           />
           <SelectField
             id="rp-max-fps"
-            label="Limite de fps"
+            label={tr('render.quality.fps.label')}
             scope="session"
             value={session.maxFps}
             options={maxFpsOptions()}
@@ -109,8 +119,9 @@ export function QualitySection({ session, advanced, disabled, disabledReason, on
       ) : null}
       {advanced ? (
         <>
-          <DisabledRow id="rp-rt-gi" label="Ray tracing / GI" reason="Qualidade alta (F6)." />
-          <DisabledRow id="rp-denoise" label="Denoise" reason="Qualidade alta (F6)." />
+          {/* Termos técnicos invariantes: "Ray tracing / GI" e "Denoise". */}
+          <DisabledRow id="rp-rt-gi" label="Ray tracing / GI" reason={tr('render.reason.qualityF6')} />
+          <DisabledRow id="rp-denoise" label="Denoise" reason={tr('render.reason.qualityF6')} />
         </>
       ) : null}
     </div>

@@ -8,6 +8,7 @@
  */
 
 import { useState, type ReactElement } from 'react';
+import { t, useI18n, useT } from '../../../editor/i18n.ts';
 import {
   DEFAULT_RENDER_OUTPUT,
   type ProjectRender,
@@ -62,16 +63,18 @@ export interface OutputSectionProps {
 /** Caminho de pasta de saída: absoluto (`SCHEMAS §2.3`); vazio remove a chave e deixa o host decidir. */
 export function outputDirProblem(value: string): string | null {
   if (value === '') return null;
-  return /^(?:\/|[A-Za-z]:[\\/])/.test(value) ? null : 'Informe um caminho absoluto (ex.: /home/projeto/Renderizacoes).';
+  return /^(?:\/|[A-Za-z]:[\\/])/.test(value) ? null : t(useI18n.getState().lang, 'render.output.dir.error');
 }
 
+/** Presets de resolução + opção personalizada (rótulo i18n; os presets são invariantes). */
 const resolutionChoices = (): Array<Choice<string>> => [
   ...RESOLUTIONS.map((resolution) => ({ value: resolution.value as string, label: resolution.label, disabled: false })),
-  { value: 'custom', label: 'Personalizada', disabled: false },
+  { value: 'custom', label: t(useI18n.getState().lang, 'render.output.resolution.custom'), disabled: false },
 ];
 
 export function OutputSection(props: OutputSectionProps): ReactElement {
   const { output, capture, capabilities, advanced, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
+  const { t: tr } = useT();
   const [formatsError, setFormatsError] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
   const limits = capabilities.limits;
@@ -99,14 +102,14 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
       return;
     }
     setFormatsError(null);
-    onCommit({ output: { formats } }, 'Alterar formatos de saída');
+    onCommit({ output: { formats } }, 'render.undo.outputFormats');
   };
 
   return (
     <div className="rp-fields">
       <SelectField
         id="rp-resolution"
-        label="Resolução"
+        label={tr('render.output.resolution')}
         scope="project"
         value={resolutionValue}
         options={resolutionChoices()}
@@ -118,18 +121,18 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
             return;
           }
           const resolution = RESOLUTIONS.find((r) => r.value === value);
-          if (resolution) commitSize(resolution.width, resolution.height, `Resolução ${resolution.label}`);
+          if (resolution) commitSize(resolution.width, resolution.height, tr('render.undo.resolution', { label: resolution.label }));
         }}
         onReset={
           onResetField
-            ? () => onResetField({ output: { width: DEFAULT_RENDER_OUTPUT.width, height: DEFAULT_RENDER_OUTPUT.height } }, 'Restaurar resolução')
+            ? () => onResetField({ output: { width: DEFAULT_RENDER_OUTPUT.width, height: DEFAULT_RENDER_OUTPUT.height } }, 'render.undo.resetResolution')
             : undefined
         }
       />
       <div className="rp-pair">
         <NumberField
           id="rp-width"
-          label="Largura"
+          label={tr('render.output.width')}
           scope="project"
           unit="px"
           min={320}
@@ -139,13 +142,13 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
           disabledReason={disabledReason}
           invalid={sideInvalid}
           validate={(width) => sideProblem(width, 'largura', limits) ?? pairProblem(width, output.height)}
-          onCommit={(width) => commitSize(width, output.height, 'Alterar largura da saída')}
+          onCommit={(width) => commitSize(width, output.height, 'render.undo.width')}
           onPreview={onPreview ? (width) => onPreview({ output: { width } }) : undefined}
-          onReset={onResetField ? () => onResetField({ output: { width: DEFAULT_RENDER_OUTPUT.width } }, 'Restaurar largura') : undefined}
+          onReset={onResetField ? () => onResetField({ output: { width: DEFAULT_RENDER_OUTPUT.width } }, 'render.undo.resetWidth') : undefined}
         />
         <NumberField
           id="rp-height"
-          label="Altura"
+          label={tr('render.output.height')}
           scope="project"
           unit="px"
           min={320}
@@ -155,33 +158,33 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
           disabledReason={disabledReason}
           invalid={sideInvalid}
           validate={(height) => sideProblem(height, 'altura', limits) ?? pairProblem(output.width, height)}
-          onCommit={(height) => commitSize(output.width, height, 'Alterar altura da saída')}
+          onCommit={(height) => commitSize(output.width, height, 'render.undo.height')}
           onPreview={onPreview ? (height) => onPreview({ output: { height } }) : undefined}
-          onReset={onResetField ? () => onResetField({ output: { height: DEFAULT_RENDER_OUTPUT.height } }, 'Restaurar altura') : undefined}
+          onReset={onResetField ? () => onResetField({ output: { height: DEFAULT_RENDER_OUTPUT.height } }, 'render.undo.resetHeight') : undefined}
         />
       </div>
       <FormatsField
         id="rp-formats"
-        label="Formatos"
+        label={tr('render.output.formats')}
         formats={formats}
         options={formatOptions(announced)}
         error={formatsError}
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={commitFormats}
-        onReset={onResetField ? () => onResetField({ output: { formats: resetFormats(announced) } }, 'Restaurar formatos') : undefined}
+        onReset={onResetField ? () => onResetField({ output: { formats: resetFormats(announced) } }, 'render.undo.resetFormats') : undefined}
       />
       <SelectField
         id="rp-samples"
-        label="Amostras"
+        label={tr('render.output.samples')}
         scope="project"
         value={output.samples}
         options={sampleOptions(capabilities.samples ?? SAMPLES_F1)}
-        hint="Auto deixa o preset de captura decidir."
+        hint={tr('render.output.samples.hint')}
         disabled={disabled}
         disabledReason={disabledReason}
-        onCommit={(samples) => onCommit({ output: { samples } }, 'Alterar amostras da saída')}
-        onReset={onResetField ? () => onResetField({ output: { samples: DEFAULT_RENDER_OUTPUT.samples } }, 'Restaurar amostras') : undefined}
+        onCommit={(samples) => onCommit({ output: { samples } }, 'render.undo.samples')}
+        onReset={onResetField ? () => onResetField({ output: { samples: DEFAULT_RENDER_OUTPUT.samples } }, 'render.undo.resetSamples') : undefined}
       />
       {advanced ? (
         <ToggleField
@@ -191,32 +194,32 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
           checked={output.alpha}
           disabled={disabled}
           disabledReason={disabledReason}
-          onCommit={(alpha) => onCommit({ output: { alpha } }, 'Alterar alpha da saída')}
-          onReset={onResetField ? () => onResetField({ output: { alpha: DEFAULT_RENDER_OUTPUT.alpha } }, 'Restaurar alpha') : undefined}
+          onCommit={(alpha) => onCommit({ output: { alpha } }, 'render.undo.alpha')}
+          onReset={onResetField ? () => onResetField({ output: { alpha: DEFAULT_RENDER_OUTPUT.alpha } }, 'render.undo.resetAlpha') : undefined}
         />
       ) : null}
       <TextField
         id="rp-folder"
-        label="Pasta de destino"
+        label={tr('render.output.dir.label')}
         scope="project"
         value={output.dir ?? ''}
         placeholder={DEFAULT_RENDER_OUTPUT.dir ?? '/home/projeto/Renderizacoes'}
-        hint="Vazio usa a pasta padrão do app (Documentos/Hestia/Renderizacoes)."
+        hint={tr('render.output.dir.hint')}
         validate={outputDirProblem}
         disabled={disabled || !capabilities.outputDir}
-        disabledReason={capabilities.outputDir ? disabledReason : 'A pasta de destino só existe no renderizador desktop.'}
+        disabledReason={capabilities.outputDir ? disabledReason : tr('render.output.dir.desktop')}
         onCommit={(dir) => {
           const problem = outputDirProblem(dir);
           if (problem) return;
-          onCommit({ output: { dir: dir === '' ? undefined : dir } }, 'Alterar pasta de saída');
+          onCommit({ output: { dir: dir === '' ? undefined : dir } }, 'render.undo.dir');
         }}
-        onReset={onResetField ? () => onResetField({ output: { dir: undefined } }, 'Restaurar pasta de saída') : undefined}
+        onReset={onResetField ? () => onResetField({ output: { dir: undefined } }, 'render.undo.resetDir') : undefined}
       />
       {advanced ? (
         <>
-          <DisabledRow id="rp-layers" label="Camadas (profundidade/IDs)" reason="Camadas — F4." />
-          <DisabledRow id="rp-jpeg" label="JPEG" reason="JPEG — v2." />
-          <DisabledRow id="rp-denoise-output" label="Denoise" reason="Qualidade alta (F6)." />
+          <DisabledRow id="rp-layers" label={tr('render.output.layers.label')} reason={tr('render.output.layers.reason')} />
+          <DisabledRow id="rp-jpeg" label="JPEG" reason={tr('render.output.jpeg.reason')} />
+          <DisabledRow id="rp-denoise-output" label="Denoise" reason={tr('render.reason.qualityF6')} />
         </>
       ) : null}
       <p className="rp-summary" aria-live="polite">
