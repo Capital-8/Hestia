@@ -125,12 +125,19 @@ impl Default for MeshUploader {
 impl MeshUploader {
     #[must_use]
     pub fn new() -> Self {
+        Self::with_budgets(TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES)
+    }
+
+    /// Como [`Self::new`], com orçamentos próprios para as cadeias de mips (CPU) e as texturas da GPU.
+    /// Os valores de produção vêm de `params.rs`; o teste de evicção usa orçamentos pequenos.
+    #[must_use]
+    pub fn with_budgets(cpu_bytes: u64, gpu_bytes: u64) -> Self {
         Self {
             cache: HashMap::new(),
             bytes: 0,
             images: HashMap::new(),
-            chains: TextureCache::new(TEXTURE_CPU_BUDGET_BYTES),
-            gpu_textures: ByteLru::new(TEXTURE_GPU_BUDGET_BYTES),
+            chains: TextureCache::new(cpu_bytes),
+            gpu_textures: ByteLru::new(gpu_bytes),
         }
     }
 
@@ -161,6 +168,19 @@ impl MeshUploader {
     /// e descarta as cadeias e texturas da GPU que ficaram velhas.
     pub fn register_image(&mut self, id: &str, image: CpuImage) {
         self.images.insert(id.to_owned(), Arc::new(image));
+        self.drop_derived(id);
+    }
+
+    /// Tira a textura `id` do registro (arquivo removido ou inválido): o material que a referencia
+    /// volta a usar o fator. Devolve `true` se o id estava registrado.
+    pub fn unregister_image(&mut self, id: &str) -> bool {
+        let existed = self.images.remove(id).is_some();
+        self.drop_derived(id);
+        existed
+    }
+
+    /// Descarta as cadeias de mips e as texturas da GPU derivadas de `id`.
+    fn drop_derived(&mut self, id: &str) {
         for kind in ["color", "normal", "roughness"] {
             let key = format!("{id}#{kind}");
             self.chains.remove(&key);

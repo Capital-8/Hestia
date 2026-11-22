@@ -24,6 +24,9 @@ pub mod settings;
 pub mod state;
 
 #[cfg(feature = "native")]
+pub mod textures;
+
+#[cfg(feature = "native")]
 pub mod auth;
 #[cfg(feature = "native")]
 pub mod bench;

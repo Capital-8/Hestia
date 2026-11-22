@@ -26,6 +26,7 @@ use std::time::Instant;
 use render_atmosphere::SkyParams;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
+use render_core::validate::SceneWarning;
 use render_core::{Camera, Mat4, QualityPlan};
 use render_post::params::EXPOSURE_FRAME_DT_S;
 use render_post::{ExposureParams, ExposurePass, ToneParams, TonemapPass};
@@ -38,6 +39,8 @@ use render_raster::{
 use wgpu::util::DeviceExt;
 
 use crate::ground::ground_plane;
+#[cfg(feature = "native")]
+use crate::textures::{texture_roots_from_env, TextureLoader};
 
 /// Ordem canônica de `render-frame-graph.json` (`passes[].id`, F0.23). **Não reordene.**
 pub const PASS_ORDER: [&str; 18] = [
@@ -110,6 +113,8 @@ pub struct FrameStats {
     pub passes: Vec<PassRun>,
     /// EV efetivo do frame, registrado no still (`exposureEv`, `D-EXPOSICAO-STILL`). `None` na prévia.
     pub exposure_ev: Option<f64>,
+    /// Avisos de textura novos neste frame (slot que caiu para o fator). Vazio se tudo carregou.
+    pub texture_warnings: Vec<SceneWarning>,
 }
 
 /// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
@@ -171,6 +176,9 @@ pub struct FrameGraph {
     prev_view_proj: Option<Mat4>,
     /// GTAO, filtro, upsample e SH9 do céu (F2.5).
     ao: AoPass,
+    /// Bytes das texturas da cena (F2.2b): carrega, confere o hash e registra no `uploader`.
+    #[cfg(feature = "native")]
+    textures: TextureLoader,
 }
 
 impl FrameGraph {
@@ -230,7 +238,15 @@ impl FrameGraph {
             height,
             prev_view_proj: None,
             ao,
+            #[cfg(feature = "native")]
+            textures: TextureLoader::new(texture_roots_from_env()),
         }
+    }
+
+    /// Raízes de textura do sidecar (`uri` relativa usa a primeira). Trocar as raízes relê as texturas.
+    #[cfg(feature = "native")]
+    pub fn set_texture_roots(&mut self, roots: Vec<std::path::PathBuf>) {
+        self.textures.set_roots(roots);
     }
 
     /// Contexto de GPU e alvos do último frame (leitura de depuração dos alvos do GBuffer).
@@ -284,6 +300,18 @@ impl FrameGraph {
         self.run_frame_inner(scene, camera, settings, plan, false)
     }
 
+    /// Sincroniza as texturas da cena com o uploader antes do upload (F2.2b).
+    #[cfg(feature = "native")]
+    fn sync_textures(&mut self, scene: &SceneSnapshot) -> Vec<SceneWarning> {
+        self.textures.sync(&mut self.uploader, &scene.textures)
+    }
+
+    /// Build web: sem sistema de arquivos, toda textura cai para o fator do material.
+    #[cfg(not(feature = "native"))]
+    fn sync_textures(&mut self, _scene: &SceneSnapshot) -> Vec<SceneWarning> {
+        Vec::new()
+    }
+
     fn run_frame_inner(
         &mut self,
         scene: &SceneSnapshot,
@@ -308,6 +336,7 @@ impl FrameGraph {
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
+        let texture_warnings = self.sync_textures(scene);
         let upload = self
             .uploader
             .upload_scene_with(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice());
@@ -574,6 +603,7 @@ impl FrameGraph {
             skipped_meshless: upload.skipped_meshless,
             upload_bytes: upload.upload_bytes,
             terrain_missing: ground.terrain_missing,
+            texture_warnings,
             ao: ao_run,
             working_set_mib: self.gpu.working_set_mib(),
             within_target: self.gpu.within_target(),
