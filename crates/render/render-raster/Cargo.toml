@@ -19,6 +19,8 @@ render-core = { path = "../render-core" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "webgpu", "wgsl"] }
 # `Pod` dos uniforms/vértices; nenhum layout manual duplicado.
 bytemuck = { version = "1", features = ["derive"] }
+# Decode PNG 8-bit no lado CPU das texturas (SPEC-COLOR-MANAGEMENT §1.2); mesma versão do render-post.
+png = "0.17"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # `block_on` do `GpuContext::new_blocking` no sidecar nativo.

@@ -29,6 +29,7 @@ pub mod octahedral;
 pub mod params;
 pub mod pipeline;
 pub mod readback;
+pub mod texture_cpu;
 pub mod upload;
 
 pub use culling::{cull, CullResult, Frustum, Plane};
@@ -38,6 +39,7 @@ pub use gbuffer::{
 };
 pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use pipeline::{FrameUniforms, RasterPipelines, FULLSCREEN_VERTICES};
+pub use texture_cpu::{decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MeshUploader, SceneUpload, UploadedEntity, Vertex};
 
 /// Especificação declarada de um nó: identificador e texturas lidas/escritas.
