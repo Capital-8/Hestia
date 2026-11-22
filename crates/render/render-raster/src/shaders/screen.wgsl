@@ -6,6 +6,11 @@
 // directional Lambert; o ambiente é uma constante hemisférica (sem IBL/SSAO).
 // `gbuffer_albedo` é um alvo `Rgba8UnormSrgb`: `textureLoad` devolve o albedo já decodificado para
 // linear (M1/DV-11), então o produto de luz acontece em linear sem `pow(2.2)` extra.
+//
+// F2.4 (sombras do sol): `fs_direct` lê o `shadow.csm` (group 2). A cascata é escolhida pela
+// distância de visão; na faixa final de cada fatia há blend determinístico com a cascata seguinte.
+// O PCSS usa busca de bloqueadores, penumbra por `tan θ · Δz` e filtro espiral; a rotação vem do
+// hash do pixel (sem dependência de frame). A sombra multiplica só o termo do sol.
 
 struct Frame {
     view_proj: mat4x4<f32>,
@@ -28,8 +33,30 @@ struct Frame {
 @group(1) @binding(2) var gbuffer_depth: texture_depth_2d;
 @group(1) @binding(3) var sky_color: texture_2d<f32>;
 @group(1) @binding(4) var sky_irradiance: texture_2d<f32>;
-// Ainda sem uso (PBR é a F2.3): r metalness, g specular, b shading model, a flags.
+// r metalness, g specular, b shading model, a flags.
 @group(1) @binding(5) var gbuffer_material: texture_2d<f32>;
+// F2.4: normal geométrica octaédrica; é ela que desloca o receptor (bias por normal).
+@group(1) @binding(6) var gbuffer_geom_normal: texture_2d<f32>;
+
+struct ShadowCascadeData {
+    view_proj: mat4x4<f32>,
+    // x: split_far, y: texel_world, z: depth_range (m), w: blend_start.
+    info: vec4<f32>,
+};
+
+struct ShadowData {
+    // x: cascatas (0 = sombra desligada), y: resolução, z: taps do bloqueador, w: taps do filtro.
+    counts: vec4<u32>,
+    // x: tan θ do sol, y: profundidade da busca (m), z: teto da penumbra (texels), w: contato.
+    params_a: vec4<f32>,
+    // x: raio mínimo da busca (texels), y: offset da normal (texels), z: bias constante (texels),
+    // w: bias de inclinação (texels).
+    params_b: vec4<f32>,
+    cascades: array<ShadowCascadeData, 4>,
+};
+
+@group(2) @binding(0) var<uniform> shadow: ShadowData;
+@group(2) @binding(1) var shadow_map: texture_depth_2d_array;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -86,6 +113,144 @@ fn linear_depth(depth: f32) -> f32 {
     return -frame.depth_ab.x / denominator;
 }
 
+// Octaédrica: espelho de `gbuffer.wgsl` (`oct_decode`).
+fn sign_not_zero(v: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
+}
+
+fn oct_decode(e: vec2<f32>) -> vec3<f32> {
+    var n = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) {
+        let folded = (vec2<f32>(1.0) - abs(n.yx)) * sign_not_zero(n.xy);
+        n = vec3<f32>(folded, n.z);
+    }
+    return normalize(n);
+}
+
+// Posição de mundo do pixel a partir da profundidade reverse-Z (inverso da view-projection).
+fn world_from_depth(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
+    let uv = pixel * frame.screen.zw;
+    let clip = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    let world = frame.inv_view_proj * clip;
+    return world.xyz / world.w;
+}
+
+// Hash determinístico do pixel (sem tempo nem frame): gira o padrão do PCSS em [0, 1).
+fn pixel_hash(p: vec2<u32>) -> f32 {
+    var h = p.x * 374761393u + p.y * 668265263u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    h = h ^ (h >> 16u);
+    return f32(h) * (1.0 / 4294967296.0);
+}
+
+// Ponto i de um disco espiral de `count` amostras (raio em [0, 1], ângulo áureo), rotacionado.
+fn spiral_offset(i: u32, count: u32, rot: f32) -> vec2<f32> {
+    let fi = f32(i);
+    let radius = sqrt((fi + 0.5) / f32(count));
+    let angle = fi * 2.3999632 + rot;
+    return vec2<f32>(cos(angle), sin(angle)) * radius;
+}
+
+// 1 se o receptor é iluminado frente ao texel (`d_receptor ≥ d_mapa`), 0 se ocluído.
+fn lit_texel(c: u32, texel: vec2<i32>, d_receptor: f32) -> f32 {
+    let res = i32(shadow.counts.y);
+    let p = clamp(texel, vec2<i32>(0), vec2<i32>(res - 1));
+    let d_map = textureLoad(shadow_map, p, i32(c), 0);
+    return select(0.0, 1.0, d_receptor >= d_map);
+}
+
+// PCF bilinear: pondera 4 texels pela posição fracionária.
+fn lit_bilinear(c: u32, texel_pos: vec2<f32>, d_receptor: f32) -> f32 {
+    let base_f = texel_pos - vec2<f32>(0.5);
+    let base = floor(base_f);
+    let f = base_f - base;
+    let b = vec2<i32>(base);
+    let s00 = lit_texel(c, b, d_receptor);
+    let s10 = lit_texel(c, b + vec2<i32>(1, 0), d_receptor);
+    let s01 = lit_texel(c, b + vec2<i32>(0, 1), d_receptor);
+    let s11 = lit_texel(c, b + vec2<i32>(1, 1), d_receptor);
+    return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+}
+
+// Visibilidade do sol numa cascata: bias do receptor (normal geométrica + constante + inclinação)
+// e PCSS. Fora do mapa devolve 1 (iluminado).
+fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, rot: f32) -> f32 {
+    let data = shadow.cascades[c];
+    let texel = data.info.y;
+    let depth_range = data.info.z;
+    let res = f32(shadow.counts.y);
+    let cos_t = clamp(dot(n, sun), 0.0, 1.0);
+    let sin_t = sqrt(max(1.0 - cos_t * cos_t, 0.0));
+    // Declive limitado: faces rasantes não geram bias sem fim (SPEC-GI-RT-SOMBRAS §1.2).
+    let tan_t = min(sin_t / max(cos_t, 1e-3), 10.0);
+    let p = world + n * (texel * shadow.params_b.y * sin_t);
+    let clip = data.view_proj * vec4<f32>(p, 1.0);
+    let uv_texel = vec2<f32>(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5) * res;
+    if (any(uv_texel < vec2<f32>(0.0)) || any(uv_texel >= vec2<f32>(res))) {
+        return 1.0;
+    }
+    // Bias em metros convertido para profundidade reverse-Z (d = 1 no sol, 0 no fundo).
+    let bias_m = texel * (shadow.params_b.z + shadow.params_b.w * tan_t);
+    let d_r = clip.z + bias_m / depth_range;
+
+    // Busca de bloqueadores: raio = tan θ · profundidade de busca, em texels, limitado.
+    let tan_light = shadow.params_a.x;
+    let search_texels = clamp(tan_light * shadow.params_a.y / texel, shadow.params_b.x, shadow.params_a.z);
+    let blockers = shadow.counts.z;
+    var blocker_sum = 0.0;
+    var blocker_count = 0.0;
+    for (var i = 0u; i < blockers; i = i + 1u) {
+        let p_t = uv_texel + spiral_offset(i, blockers, rot) * search_texels;
+        let q = clamp(vec2<i32>(floor(p_t)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
+        let d_s = textureLoad(shadow_map, q, i32(c), 0);
+        if (d_s > d_r) {
+            blocker_sum = blocker_sum + (d_s - d_r) * depth_range;
+            blocker_count = blocker_count + 1.0;
+        }
+    }
+    if (blocker_count < 0.5) {
+        return 1.0;
+    }
+
+    // Penumbra = contato · Δz · tan θ (em m), em texels da cascata, dentro dos limites.
+    let mean_gap_m = blocker_sum / blocker_count;
+    let penumbra_m = shadow.params_a.w * mean_gap_m * tan_light;
+    let penumbra_texels = clamp(penumbra_m / texel, 1.0, shadow.params_a.z);
+    let filters = shadow.counts.w;
+    if (filters == 0u) {
+        return 1.0;
+    }
+    var lit = 0.0;
+    for (var i = 0u; i < filters; i = i + 1u) {
+        lit = lit + lit_bilinear(c, uv_texel + spiral_offset(i, filters, rot) * penumbra_texels, d_r);
+    }
+    return lit / f32(filters);
+}
+
+// Visibilidade do sol com blend determinístico: cascata pela distância; na faixa final da fatia
+// (`blend_start` até `split_far`) mistura linearmente com a cascata seguinte.
+fn sun_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, pixel: vec2<u32>, dist: f32) -> f32 {
+    let count = shadow.counts.x;
+    let rot = pixel_hash(pixel) * 6.2831853;
+    var c = count - 1u;
+    for (var i = 0u; i < count; i = i + 1u) {
+        if (dist < shadow.cascades[i].info.x) {
+            c = i;
+            break;
+        }
+    }
+    let v0 = cascade_visibility(c, world, n, sun, rot);
+    if (c + 1u >= count) {
+        return v0;
+    }
+    let start = shadow.cascades[c].info.w;
+    if (dist <= start) {
+        return v0;
+    }
+    let t = clamp((dist - start) / max(shadow.cascades[c].info.x - start, 1e-6), 0.0, 1.0);
+    return mix(v0, cascade_visibility(c + 1u, world, n, sun, rot), t);
+}
+
 @fragment
 fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let coord = screen_coord(in.position.xy);
@@ -97,9 +262,21 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
     let sun = normalize(frame.sun_dir.xyz);
     let n_dot_l = max(dot(normal, sun), 0.0);
+    // Sombra do sol (F2.4): só multiplica o termo do sol. Sol abaixo do horizonte não é sombreado
+    // (o `n·l` já zera a luz direta nesse caso).
+    var visibility = 1.0;
+    if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u) {
+        let world = world_from_depth(in.position.xy, depth);
+        // Normal geométrica voltada para o sol: é ela que dá o bias por normal.
+        var geom = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+        if (dot(geom, sun) < 0.0) {
+            geom = -geom;
+        }
+        visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
+    }
     // Lambert sem BRDF final (F2); a irradiância do céu entra só como preenchimento declarado.
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;
-    let direct = albedo * (frame.sun_color.rgb * n_dot_l + sky_fill);
+    let direct = albedo * (frame.sun_color.rgb * (n_dot_l * visibility) + sky_fill);
     // Atenuação atmosférica mínima por distância, para o horizonte não ficar chapado.
     let distance = linear_depth(depth);
     let haze = 1.0 - exp(-distance * 0.0025);

@@ -52,8 +52,9 @@ impl StillRenderer for GpuStillRenderer {
             return Err(StillError::Cancelled);
         }
         let mut graph = FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?;
+        // Still = captura: o plano de sombra é `QualityPlan::for_capture` (F2.4).
         let frame = graph
-            .run_frame(scene, camera, settings)
+            .run_capture_frame(scene, camera, settings)
             .map_err(|error| StillError::from_gpu(error.to_string()))?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
