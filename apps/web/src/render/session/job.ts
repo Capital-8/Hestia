@@ -125,6 +125,12 @@ export class RastreadorProgresso {
   }
 }
 
+/** Nome padrão único por captura (`render-AAAAMMDD-HHMMSS`): o sidecar nunca sobrescreve (M6), então um nome fixo falharia na 2ª captura. */
+export function basenamePadrao(agora: Date = new Date()): string {
+  const d = (n: number, w = 2): string => String(n).padStart(w, '0');
+  return `render-${d(agora.getFullYear(), 4)}${d(agora.getMonth() + 1)}${d(agora.getDate())}-${d(agora.getHours())}${d(agora.getMinutes())}${d(agora.getSeconds())}`;
+}
+
 /** `output` do pedido (`SCHEMAS §2.3`): `layers: []` e `layerFormat: 'exr'` são a combinação válida. */
 export function montarOutputSpec(draft: RenderCaptureDraft, perfil: 'desktop' | 'web' = 'desktop'): StillPins['output'] {
   const { width, height, formats, samples, alpha } = draft;
@@ -146,7 +152,7 @@ export function montarOutputSpec(draft: RenderCaptureDraft, perfil: 'desktop' | 
   }
   return {
     ...(draft.dir ? { dir: draft.dir } : {}),
-    basename: draft.basename && draft.basename.length > 0 ? draft.basename : 'render',
+    basename: draft.basename && draft.basename.length > 0 ? draft.basename : basenamePadrao(),
     width,
     height,
     formats: [...formats],

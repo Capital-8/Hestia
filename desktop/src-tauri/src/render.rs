@@ -141,6 +141,24 @@ fn caminho_binario() -> Result<PathBuf, String> {
     ))
 }
 
+/// No Unix, o binário copiado por cima de um arquivo sem bit de execução (placeholder do git) falha com
+/// "Permissão negada" e a view só mostra "caiu duas vezes". Restaura o bit antes do spawn (melhor esforço).
+fn garantir_executavel(binario: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(binario) {
+            let mut permissoes = meta.permissions();
+            if permissoes.mode() & 0o111 == 0 {
+                permissoes.set_mode(permissoes.mode() | 0o755);
+                let _ = std::fs::set_permissions(binario, permissoes);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = binario;
+}
+
 /// Diretório de token do sidecar: o mesmo cálculo de `auth::caminho_padrao` (o sidecar não recebe
 /// `--token-file`, então os dois lados precisam concordar). `app_config_dir` do Tauri inclui o
 /// identificador e por isso não serve como padrão.
@@ -272,6 +290,7 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
         comando.env(chave, valor);
     }
 
+    garantir_executavel(&binario);
     let mut filho = comando.spawn().map_err(|e| format!("não foi possível iniciar {}: {e}", binario.display()))?;
     let pid = filho.id();
 

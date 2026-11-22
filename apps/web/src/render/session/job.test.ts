@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderSettingsHash, validateMessageShape, type JobProgressMsg } from '@hestia/plugin-api';
 import {
+  basenamePadrao,
   conferirDone,
   contemPixel,
   montarOutputSpec,
@@ -163,5 +164,16 @@ describe('protocol.pixels.json (T-V1-010)', () => {
     const cru = JSON.parse(JSON.stringify(pedido)) as Record<string, unknown>;
     expect(contemPixel(cru)).toBeNull();
     expect(validateMessageShape('render.still.request', cru, 'desktop', renderSettingsHash(SETTINGS_TESTE))).toEqual([]);
+  });
+});
+
+describe('basenamePadrao', () => {
+  it('gera nome único por segundo, aceito pelo sidecar ([A-Za-z0-9._-])', () => {
+    expect(basenamePadrao(new Date(2026, 10, 22, 18, 57, 7))).toBe('render-20261122-185707');
+    expect(basenamePadrao(new Date(2026, 10, 22, 18, 57, 8))).not.toBe(basenamePadrao(new Date(2026, 10, 22, 18, 57, 7)));
+    expect(/^[A-Za-z0-9._-]{1,120}$/.test(basenamePadrao())).toBe(true);
+  });
+  it('sem basename no rascunho, o pedido usa o nome padrão e não o fixo "render"', () => {
+    expect(montarOutputSpec({ ...RASCUNHO, basename: undefined }).basename).toMatch(/^render-\d{8}-\d{6}$/);
   });
 });
