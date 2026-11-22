@@ -9,6 +9,8 @@
 //! até lá, `sky.transmittance`/`sky.inscatter` são **não produzidos** e isso está na tabela de
 //! desvios da F1 — nenhum nó foi removido da ordem canônica.
 
+pub mod bruneton_cpu;
+
 use render_core::settings::RenderSettings;
 use render_core::Vec3;
 use render_raster::RasterPipelines;
