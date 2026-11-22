@@ -10,8 +10,10 @@ use render_core::camera::Camera;
 
 use crate::cena::{add, cross, dot, mul, mul3, normalize, Material, Scene};
 
-/// Raio angular físico do sol em radianos (meio-ângulo).
-// spec: SPEC-ATMOSFERA-V2 — raio angular físico do sol (0,2665°; 0,004675 rad).
+/// Meio-ângulo do cone solar em radianos, valor da ficha W2-E (0,004675 rad ≈ 0,268°),
+/// próximo do raio físico do sol (≈ 0,2665°). Não é o disco do raster: o disco visível em
+/// `SPEC-ATMOSFERA-V2` tem ≈ 0,52°, e o `0,004675` da spec só suaviza o terminador. Aqui
+/// o cone só dá penumbra; a energia do sol vem de `sun_color`.
 pub const SUN_ANGULAR_RADIUS: f32 = 0.004_675;
 
 /// Expoente do gradiente `horizonte → zênite` do céu reduzido do raster.
@@ -244,7 +246,7 @@ impl<'a> PathTracer<'a> {
         let mut radiance = [0.0; 3];
         let mut throughput = [1.0; 3];
         let mut origin = origin;
-        let mut direction = normalize(direction).unwrap_or(self.sky.zenith);
+        let mut direction = normalize(direction).unwrap_or([0.0, 0.0, 1.0]);
 
         for bounce in 0..=self.bounces {
             let Some(hit) = self.scene.intersect(origin, direction, f32::INFINITY) else {
@@ -384,8 +386,15 @@ pub fn render(scene: &Scene, camera: &CameraRig, sky: Sky, sun: Option<Sun>, con
     })
 }
 
+/// Jitter do pixel. Com `spp` quadrado perfeito, cada amostra cai numa célula de uma grade
+/// `√spp × √spp` (estratificação completa). Para outros `spp`, a grade não cobre o pixel
+/// (a última linha ficaria pela metade e o pixel teria viés): usa jitter aleatório puro,
+/// que é não-viesado.
 fn stratified_jitter(sample: u32, spp: u32, rng: &mut Pcg32) -> (f32, f32) {
-    let side = (spp as f32).sqrt().ceil().max(1.0) as u32;
+    let side = (spp as f32).sqrt().round().max(1.0) as u32;
+    if side * side != spp {
+        return (rng.next_f32(), rng.next_f32());
+    }
     let stratum_x = sample % side;
     let stratum_y = sample / side;
     let inv = 1.0 / side as f32;
@@ -587,9 +596,8 @@ mod tests {
         assert!((got - expected).abs() <= expected * 0.01, "esperado {expected}, obtido {got}");
     }
 
-    #[test]
-    fn fornalha_esfera_converge_para_albedo() {
-        let material = Material::new([0.5, 0.5, 0.5], 0.8, 0.0);
+    /// Esfera de raio 1 com faces planas (malha UV 24×48). Convexa: sem interreflexão.
+    fn faceted_sphere(material: Material) -> Scene {
         let mut triangles = Vec::new();
         let rings = 24u32;
         let segments = 48u32;
@@ -612,7 +620,13 @@ mod tests {
                 }
             }
         }
-        let scene = Scene::from_triangles(triangles).expect("esfera");
+        Scene::from_triangles(triangles).expect("esfera")
+    }
+
+    #[test]
+    fn fornalha_esfera_converge_para_albedo() {
+        let material = Material::new([0.5, 0.5, 0.5], 0.8, 0.0);
+        let scene = faceted_sphere(material);
         let camera = camera_at([0.0, 0.0, 4.0], [0.0, 0.0, 0.0], 0.3);
         let result = render_one(&scene, &camera, Sky::uniform(1.0), None, 256, 4);
         let got = result.pixels[0][0];
@@ -722,6 +736,134 @@ mod tests {
         let sky = Sky::uniform(0.7);
         assert_eq!(sky.radiance([0.0, 0.0, 1.0]), [0.7, 0.7, 0.7]);
         assert_eq!(sky.radiance([0.0, 0.0, -1.0]), [0.7, 0.7, 0.7]);
+    }
+
+    fn render_one_seeded(scene: &Scene, camera: &Camera, sky: Sky, sun: Option<Sun>, spp: u32, bounces: u32, seed: u32) -> RenderResult {
+        let rig = CameraRig::from_camera(camera, 1, 1).expect("rig");
+        let config = RenderConfig {
+            width: 1,
+            height: 1,
+            spp,
+            bounces,
+            seed,
+            threads: 1,
+        };
+        render(scene, &rig, sky, sun, &config).expect("render")
+    }
+
+    fn stddev(values: &[f32]) -> f32 {
+        let n = values.len() as f32;
+        let mean = values.iter().sum::<f32>() / n;
+        (values.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / n).sqrt()
+    }
+
+    /// Plano 10×10 m, albedo 0,5, céu uniforme L = 1, sem sol: plano não se vê, então L = ρ·L = 0,5.
+    #[test]
+    fn plano_so_sob_ceu_uniforme_da_rho_vezes_l() {
+        let material = Material::new([0.5, 0.5, 0.5], 1.0, 0.0);
+        let scene = plane(material, 5.0, 0.0);
+        let camera = camera_at([0.0, 0.0, 5.0], [0.0, 0.0, 0.0], 0.001);
+        let result = render_one(&scene, &camera, Sky::uniform(1.0), None, 256, 4);
+        let got = magnitude(result.pixels[0]);
+        assert!((got - 0.5).abs() <= 0.5 * 0.01, "piso sob céu: esperado 0,5, obtido {got}");
+    }
+
+    /// Sol a 90°: difusa = 0,5·1·cos0 = 0,5; especular GGX com α = 1 e F0 = 0,04 soma 0,01
+    /// (valor de referência em Python independente, `ref.py`): total 0,51.
+    #[test]
+    fn sol_a_pino_da_rho_cos_mais_especular() {
+        let material = Material::new([0.5, 0.5, 0.5], 1.0, 0.0);
+        let scene = plane(material, 5.0, 0.0);
+        let sun = Sun::new([0.0, 0.0, 1.0], [1.0, 1.0, 1.0], SUN_ANGULAR_RADIUS);
+        let camera = camera_at([0.0, 0.0, 5.0], [0.0, 0.0, 0.0], 0.001);
+        let result = render_one(&scene, &camera, Sky::uniform(0.0), Some(sun), 256, 0);
+        let got = magnitude(result.pixels[0]);
+        assert!((got - 0.51).abs() <= 0.51 * 0.01, "sol a pino: esperado 0,51, obtido {got}");
+    }
+
+    /// Caixa 4×4×4 m sobre o piso, sol a 45°. Sem céu e sem rebatimento, a umbra é exatamente zero.
+    /// O lado iluminado vale ρ·cos45° + especular(45°) = 0,353553 + 0,008285 = 0,361838 (Python).
+    /// Com céu uniforme L = 1 e 1 rebatimento, a umbra recebe ρ·V, V = 0,809858 (visibilidade
+    /// cos-ponderada do céu, integral em grade 1000×1000 com ray-box, Python).
+    #[test]
+    fn caixa_4m_umbra_zero_sem_ceu_e_visibilidade_do_ceu_com_referencia_python() {
+        let material = Material::new([0.5, 0.5, 0.5], 1.0, 0.0);
+        let mut triangles = vec![
+            Triangle::new([-5.0, -5.0, 0.0], [5.0, -5.0, 0.0], [5.0, 5.0, 0.0], material).expect("plano 1"),
+            Triangle::new([-5.0, -5.0, 0.0], [5.0, 5.0, 0.0], [-5.0, 5.0, 0.0], material).expect("plano 2"),
+        ];
+        box_mesh([0.0, 0.0, 2.0], 2.0, material, &mut triangles);
+        let scene = Scene::from_triangles(triangles).expect("plano + caixa 4 m");
+        let sun = Sun::new([0.707_106_781, 0.0, 0.707_106_781], [1.0, 1.0, 1.0], 0.0);
+
+        let umbra = camera_at([-4.0, 0.0, 10.0], [-4.0, 0.0, 0.0], 0.001);
+        let lit = camera_at([4.0, 0.0, 10.0], [4.0, 0.0, 0.0], 0.001);
+
+        let umbra_sun_only = render_one(&scene, &umbra, Sky::uniform(0.0), Some(sun), 64, 0);
+        assert!(magnitude(umbra_sun_only.pixels[0]) <= 1e-6, "umbra com sol: {:?}", umbra_sun_only.pixels[0]);
+
+        let lit_px = render_one(&scene, &lit, Sky::uniform(0.0), Some(sun), 64, 0);
+        let got_lit = magnitude(lit_px.pixels[0]);
+        assert!(
+            (got_lit - 0.361_838).abs() <= 0.361_838 * 0.01,
+            "lado iluminado: esperado 0,361838, obtido {got_lit}"
+        );
+
+        let umbra_sky = render_one(&scene, &umbra, Sky::uniform(1.0), None, 4096, 1);
+        let got_sky = magnitude(umbra_sky.pixels[0]);
+        assert!(
+            (got_sky - 0.404_929).abs() <= 0.404_929 * 0.03,
+            "umbra sob céu: esperado 0,404929, obtido {got_sky}"
+        );
+    }
+
+    /// Esfera albedo 1,0 sob céu L = 1: convexa, então o topo vale exatamente 1,0.
+    #[test]
+    fn fornalha_albedo_um_converge_para_um() {
+        let material = Material::new([1.0, 1.0, 1.0], 0.8, 0.0);
+        let scene = faceted_sphere(material);
+        let camera = camera_at([0.0, 0.0, 4.0], [0.0, 0.0, 0.0], 0.3);
+        let result = render_one(&scene, &camera, Sky::uniform(1.0), None, 256, 4);
+        let got = result.pixels[0][0];
+        assert!((got - 1.0).abs() <= 0.02, "fornalha albedo 1: esperado 1,0, obtido {got}");
+    }
+
+    /// Piso sob céu com gradiente: a variância vem só da amostragem do cosseno. Dobrar spp
+    /// deve dividir o desvio-padrão entre sementes por √2 (aceito ±15 %).
+    #[test]
+    fn dobrar_spp_reduz_desvio_por_raiz_de_dois() {
+        let material = Material::new([0.5, 0.5, 0.5], 1.0, 0.0);
+        let scene = plane(material, 5.0, 0.0);
+        let sky = Sky::new([1.0, 1.0, 1.0], [0.0, 0.0, 0.0]);
+        let camera = camera_at([0.0, 0.0, 5.0], [0.0, 0.0, 0.0], 0.001);
+        let std_for = |spp: u32| {
+            let values: Vec<f32> = (0..256u32)
+                .map(|seed| magnitude(render_one_seeded(&scene, &camera, sky, None, spp, 1, seed).pixels[0]))
+                .collect();
+            stddev(&values)
+        };
+        let ratio = std_for(32) / std_for(16);
+        let expected = std::f32::consts::FRAC_1_SQRT_2;
+        assert!((ratio - expected).abs() <= expected * 0.15, "razão do desvio: {ratio}");
+    }
+
+    /// Com `spp` não quadrado, o jitter cobre o pixel inteiro (média de y ≈ 0,5, não ≈ 0,375).
+    #[test]
+    fn jitter_cobre_o_pixel_para_spp_nao_quadrado() {
+        let spp = 10;
+        let mut sum_y = 0.0f64;
+        let mut count = 0u32;
+        for seed in 0..2000u32 {
+            for sample in 0..spp {
+                let mut rng = Pcg32::new(sample_seed(seed, 0, 0, sample));
+                let (_, jitter_y) = stratified_jitter(sample, spp, &mut rng);
+                assert!((0.0..1.0).contains(&jitter_y));
+                sum_y += f64::from(jitter_y);
+                count += 1;
+            }
+        }
+        let mean = sum_y / f64::from(count);
+        assert!((mean - 0.5).abs() <= 0.02, "média de y do jitter: {mean}");
     }
 
     #[test]
