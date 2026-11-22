@@ -19,6 +19,7 @@
     "check": "npm run lint && npm run typecheck && npm run test",
     "check:render-contracts": "node scripts/check-render-contracts.mjs --strict",
     "check:render-boundaries": "node scripts/check-render-boundaries.mjs",
+    "compare:render": "node scripts/render-compare/cli.mjs",
     "gen:render-oracle": "vite-node scripts/gen-render-oracle.mts",
     "e2e": "node tests/e2e/flow.mjs",
     "test:responsivo": "node tests/e2e/responsivo.mjs --strict",
