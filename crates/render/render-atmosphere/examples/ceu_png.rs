@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use render_atmosphere::bruneton_cpu as b;
+use render_atmosphere::multiplo as m;
 
 // Mesmas constantes de `render-post/src/tonemap_cpu.rs` (ACES Hill).
 const ACES_INPUT: [[f32; 3]; 3] = [[0.59719, 0.35458, 0.04823], [0.07600, 0.90834, 0.01566], [0.02840, 0.13383, 0.83777]];
@@ -107,7 +108,7 @@ fn write_png(path: &PathBuf, width: usize, height: usize, rgb: &[u8]) -> io::Res
 
 /// Céu equirretangular 512×256 (φ de −π a π em x; θ de 90° no topo a 0° na base) para `sun`,
 /// com o disco solar acumulado por supersamostragem 4×4 por pixel.
-fn sky_equirect(sun: [f32; 3]) -> Vec<[f32; 3]> {
+fn sky_equirect(sun: [f32; 3], com_multiplo: bool) -> Vec<[f32; 3]> {
     let radius = b::SUN_RADIUS_DEG.to_radians() as f32;
     let disk = b::sun_disk_cpu(50.0, sun);
     let mut image = Vec::with_capacity(WIDTH * HEIGHT);
@@ -118,7 +119,11 @@ fn sky_equirect(sun: [f32; 3]) -> Vec<[f32; 3]> {
                 let theta = (90.0 * (1.0 - (y as f32 + fy) / HEIGHT as f32)).to_radians();
                 [theta.cos() * phi.cos(), theta.cos() * phi.sin(), theta.sin()]
             };
-            let mut rgb = b::sky_radiance_cpu(50.0, view_of(0.5, 0.5), sun);
+            let mut rgb = if com_multiplo {
+                b::sky_radiance_cpu(50.0, view_of(0.5, 0.5), sun)
+            } else {
+                b::sky_radiance_single_cpu(50.0, view_of(0.5, 0.5), sun)
+            };
             let mut covered = 0.0_f32;
             for sy in 0..4 {
                 for sx in 0..4 {
@@ -136,6 +141,47 @@ fn sky_equirect(sun: [f32; 3]) -> Vec<[f32; 3]> {
         }
     }
     image
+}
+
+/// Imagens lado a lado da E6a2 em `tests/render/out/e6a2/`: esquerda = single scattering (E6a),
+/// direita = single + múltiplo. Também mede o tempo e o hash da tabela múltipla em 3 execuções.
+fn multiplo_lado_a_lado() -> io::Result<()> {
+    let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../tests/render/out/e6a2");
+    std::fs::create_dir_all(&out_dir)?;
+    for run in 1..=3 {
+        let t = Instant::now();
+        let tabelas = m::gera_tabelas_sem_cache();
+        println!(
+            "tabelas 4D multiplas rodada {run}: {:.3} s, hash {:016x}",
+            t.elapsed().as_secs_f64(),
+            m::hash_tabelas(&tabelas)
+        );
+    }
+    for elevation in [10.0_f32, 30.0, 60.0, 90.0] {
+        let e = elevation.to_radians();
+        let sun = [e.cos(), 0.0, e.sin()];
+        let single = sky_equirect(sun, false);
+        let multi = sky_equirect(sun, true);
+        let mut bytes = Vec::with_capacity(2 * WIDTH * HEIGHT * 3);
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                bytes.extend(to_bytes(single[y * WIDTH + x]));
+            }
+            for x in 0..WIDTH {
+                bytes.extend(to_bytes(multi[y * WIDTH + x]));
+            }
+        }
+        let name = format!("ceu-lado-a-lado-sol-{elevation:02.0}deg.png");
+        write_png(&out_dir.join(&name), 2 * WIDTH, HEIGHT, &bytes)?;
+        let zs = b::sky_radiance_single_cpu(50.0, [0.0, 0.0, 1.0], sun);
+        let zm = b::sky_radiance_cpu(50.0, [0.0, 0.0, 1.0], sun);
+        println!(
+            "sol {elevation:>4.0} deg: zenite Y single={:.1} total={:.1} | {name}",
+            b::luminance_709(zs),
+            b::luminance_709(zm),
+        );
+    }
+    Ok(())
 }
 
 fn main() -> io::Result<()> {
@@ -170,16 +216,16 @@ fn main() -> io::Result<()> {
         let e = elevation.to_radians();
         let sun = [e.cos(), 0.0, e.sin()];
         let t1 = Instant::now();
-        let image = sky_equirect(sun);
+        let image = sky_equirect(sun, false);
         let mut bytes = Vec::with_capacity(WIDTH * HEIGHT * 3);
         for texel in &image {
             bytes.extend(to_bytes(*texel));
         }
         let name = format!("ceu-sol-{elevation:02.0}deg.png");
         write_png(&out_dir.join(&name), WIDTH, HEIGHT, &bytes)?;
-        let zenith = b::sky_radiance_cpu(50.0, [0.0, 0.0, 1.0], sun);
-        let horizon_opposite = b::sky_radiance_cpu(50.0, [-1.0, 0.0, 0.0], sun);
-        let horizon_side = b::sky_radiance_cpu(50.0, [0.0, 1.0, 0.0], sun);
+        let zenith = b::sky_radiance_single_cpu(50.0, [0.0, 0.0, 1.0], sun);
+        let horizon_opposite = b::sky_radiance_single_cpu(50.0, [-1.0, 0.0, 0.0], sun);
+        let horizon_side = b::sky_radiance_single_cpu(50.0, [0.0, 1.0, 0.0], sun);
         println!(
             "sol {elevation:>4.0} deg: {:.2} s | zenite Y={:.1} B/R={:.3} | horizonte oposto Y={:.1} B/R={:.3} | 90deg do sol Y={:.1} | {name}",
             t1.elapsed().as_secs_f64(),
@@ -191,5 +237,6 @@ fn main() -> io::Result<()> {
         );
     }
     println!("imagens em {}", out_dir.display());
+    multiplo_lado_a_lado()?;
     Ok(())
 }
