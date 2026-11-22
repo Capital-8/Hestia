@@ -8,9 +8,10 @@
 //! como apoio. Constantes, densidades e fases vêm de `SPEC-ATMOSFERA-V2` §2.1–§2.3; a
 //! parametrização `uv ↔ (r, μ)` segue §3.2 (com mapeamento de meio texel).
 //!
-//! Desvios deliberados em relação à tabela completa (decisões da E6a):
-//! - **Single scattering apenas.** Sem múltiplo espalhamento; a radiância do céu é subestimada
-//!   em alguns pontos (sobretudo o azul do zênite com o sol baixo).
+//! Desvios deliberados em relação à tabela completa (decisões da E6a e da E6a2):
+//! - **Single + múltiplo scattering (E6a2).** A radiância do céu soma o single scattering exato
+//!   (`inscatter_single`) e as ordens 2..=4 de `multiplo` (recorrência reduzida, fonte isotrópica
+//!   nas ordens ≥ 2). A irradiância `irradiance_lut` inclui o termo indireto do solo e do céu.
 //! - **Inscatter reduzido 32×16×8** em (μ_s, μ, ν) na altitude dos olhos (50 m). O céu não tem
 //!   paralaxe de altitude (§1.2), então `r` é fixo. A tabela 256×128×32 da §3.4 não é gerada.
 //! - **Disco solar com raio de 0,2665°** (diâmetro 0,533°, ficha E6a). O raio de 0,004675 rad da
@@ -91,40 +92,40 @@ fn ozone_density(h_km: f64) -> f64 {
 }
 
 /// Densidades relativas `(ρ_R, ρ_M, ρ_O)` na altitude `h_km`.
-fn densities(h_km: f64) -> (f64, f64, f64) {
+pub(crate) fn densities(h_km: f64) -> (f64, f64, f64) {
     ((-h_km / H_RAYLEIGH_KM).exp(), (-h_km / H_MIE_KM).exp(), ozone_density(h_km))
 }
 
 /// Coeficiente de extinção por canal (km⁻¹) na altitude `h_km`.
-fn extinction(h_km: f64) -> [f64; 3] {
+pub(crate) fn extinction(h_km: f64) -> [f64; 3] {
     let (rho_r, rho_m, rho_o) = densities(h_km);
     [0, 1, 2].map(|c| BETA_RAYLEIGH_KM[c] * rho_r + BETA_MIE_EXTINCTION_KM * rho_m + BETA_OZONE_KM[c] * rho_o)
 }
 
 /// Fase de Rayleigh (sr⁻¹), §2.2.
-fn phase_rayleigh(nu: f64) -> f64 {
+pub(crate) fn phase_rayleigh(nu: f64) -> f64 {
     3.0 / (16.0 * PI) * (1.0 + nu * nu)
 }
 
 /// Fase de Cornette–Shanks para Mie (sr⁻¹), §2.2.
-fn phase_mie(nu: f64) -> f64 {
+pub(crate) fn phase_mie(nu: f64) -> f64 {
     let g2 = G_MIE * G_MIE;
     3.0 / (8.0 * PI) * (1.0 - g2) * (1.0 + nu * nu) / ((2.0 + g2) * (1.0 + g2 - 2.0 * G_MIE * nu).powf(1.5))
 }
 
 /// Distância ao topo da atmosfera a partir de `r` na direção `μ`.
-fn distance_to_top(r: f64, mu: f64) -> f64 {
+pub(crate) fn distance_to_top(r: f64, mu: f64) -> f64 {
     let disc = r * r * (mu * mu - 1.0) + R_TOP_KM * R_TOP_KM;
     -r * mu + disc.max(0.0).sqrt()
 }
 
 /// O raio atinge o solo? (`μ < μ_horizonte`, §2.3)
-fn hits_ground(r: f64, mu: f64) -> bool {
+pub(crate) fn hits_ground(r: f64, mu: f64) -> bool {
     mu < 0.0 && r * r * (1.0 - mu * mu) < R_BOTTOM_KM * R_BOTTOM_KM
 }
 
 /// Distância ao solo a partir de `r` na direção `μ` (só quando `hits_ground`).
-fn distance_to_ground(r: f64, mu: f64) -> f64 {
+pub(crate) fn distance_to_ground(r: f64, mu: f64) -> f64 {
     let disc = r * r * (mu * mu - 1.0) + R_BOTTOM_KM * R_BOTTOM_KM;
     -r * mu - disc.max(0.0).sqrt()
 }
@@ -219,7 +220,7 @@ pub fn transmittance_lut() -> Vec<[f32; 3]> {
 }
 
 /// LUT de transmitância compartilhada (calculada uma vez, por `OnceLock`, de forma determinística).
-fn cached_transmittance() -> &'static [[f32; 3]] {
+pub(crate) fn cached_transmittance() -> &'static [[f32; 3]] {
     static LUT: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
     LUT.get_or_init(transmittance_lut)
 }
@@ -245,7 +246,7 @@ pub fn transmittance_lookup(lut: &[[f32; 3]], r_km: f64, mu: f64) -> [f64; 3] {
 }
 
 /// Transmitância do Sol com o suavizado do terminador (§2.3): `T · smoothstep(−a, a, μ_s − μ_h)`.
-fn sun_transmittance(lut: &[[f32; 3]], r_km: f64, mu_s: f64) -> [f64; 3] {
+pub(crate) fn sun_transmittance(lut: &[[f32; 3]], r_km: f64, mu_s: f64) -> [f64; 3] {
     let a = (R_BOTTOM_KM / r_km) * SUN_RADIUS_TERMINATOR_RAD;
     let x = ((mu_s - horizon_mu(r_km)) / (2.0 * a) + 0.5).clamp(0.0, 1.0);
     let window = x * x * (3.0 - 2.0 * x);
@@ -285,7 +286,10 @@ pub fn irradiance_lut() -> Vec<[f32; 3]> {
         for x in 0..IRRADIANCE_WIDTH {
             let mu_s = 2.0 * x as f64 / (IRRADIANCE_WIDTH - 1) as f64 - 1.0;
             let altitude = (R_TOP_KM - R_BOTTOM_KM) * y as f64 / (IRRADIANCE_HEIGHT - 1) as f64;
-            lut.push(direct_irradiance(altitude, mu_s).map(|v| v as f32));
+            // E6a2: direta + indireta (ordens 1..=ORDENS_MAX do solo e do céu, `multiplo`).
+            let direta = direct_irradiance(altitude, mu_s);
+            let indireta = super::multiplo::irradiancia_indireta(altitude, mu_s);
+            lut.push([0, 1, 2].map(|c| (direta[c] + indireta[c]) as f32));
         }
     }
     lut
@@ -336,8 +340,23 @@ pub fn inscatter_single(r_km: f64, mu: f64, mu_s: f64, nu: f64) -> [f64; 3] {
 
 /// Radiância do céu (sem o disco solar) a `altitude_m` na direção `view`, com o sol em `sun`.
 /// Ambos os vetores são normalizados aqui. Saída em cd/m² RGB linear.
+///
+/// E6a2: soma o single scattering exato com o múltiplo (ordens 2..=4 de `multiplo`). O termo
+/// múltiplo é a tabela da altitude dos olhos (50 m); em outras altitudes usa essa mesma tabela.
 #[must_use]
 pub fn sky_radiance_cpu(altitude_m: f32, view: [f32; 3], sun: [f32; 3]) -> [f32; 3] {
+    let (v, s) = (normalize(view), normalize(sun));
+    let mu = f64::from(v[2]);
+    let mu_s = f64::from(s[2]);
+    let nu = f64::from(v[0]) * f64::from(s[0]) + f64::from(v[1]) * f64::from(s[1]) + f64::from(v[2]) * f64::from(s[2]);
+    let single = sky_radiance_single_cpu(altitude_m, view, sun);
+    let multi = super::multiplo::sky_multi_cpu(altitude_m, mu, mu_s, nu);
+    [0, 1, 2].map(|c| single[c] + multi[c] as f32)
+}
+
+/// Só o single scattering do céu (E6a), sem o termo múltiplo. Mesma convenção de `sky_radiance_cpu`.
+#[must_use]
+pub fn sky_radiance_single_cpu(altitude_m: f32, view: [f32; 3], sun: [f32; 3]) -> [f32; 3] {
     let (v, s) = (normalize(view), normalize(sun));
     let r = R_BOTTOM_KM + f64::from(altitude_m) / 1000.0;
     let mu = f64::from(v[2]);
@@ -379,7 +398,7 @@ pub fn inscatter_table() -> Vec<[f32; 3]> {
     table
 }
 
-fn node_values(i_mu_s: usize, i_mu: usize, i_nu: usize) -> (f64, f64, f64) {
+pub(crate) fn node_values(i_mu_s: usize, i_mu: usize, i_nu: usize) -> (f64, f64, f64) {
     let mu_s = MU_S_MIN + (1.0 - MU_S_MIN) * i_mu_s as f64 / (INSCATTER_MU_S - 1) as f64;
     let mu = -1.0 + 2.0 * i_mu as f64 / (INSCATTER_MU - 1) as f64;
     let nu = -1.0 + 2.0 * i_nu as f64 / (INSCATTER_NU - 1) as f64;
@@ -532,7 +551,7 @@ mod tests {
     #[test]
     fn ceu_a_noventa_graus_do_sol_no_zenite_esta_na_faixa_fisica() {
         let luminance = luminance_709(sky_radiance_cpu(50.0, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
-        assert!((2_000.0..=10_000.0).contains(&luminance), "luminância {luminance} cd/m²");
+        assert!((4_000.0..=10_000.0).contains(&luminance), "luminância {luminance} cd/m²");
     }
 
     #[test]
