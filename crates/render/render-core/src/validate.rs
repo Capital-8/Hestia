@@ -87,6 +87,8 @@ pub enum WarningCode {
     AabbRecomputed,
     TerrainMissing,
     TextureDownscaled,
+    /// Textura não carregada pelo sidecar (ausente, inválida, hash divergente): o slot cai para o fator.
+    TextureFallback,
     UnsupportedLights,
     VisibilityFiltered,
     UnsupportedMaterialField,
@@ -101,6 +103,7 @@ impl WarningCode {
             Self::AabbRecomputed => "aabb_recomputed",
             Self::TerrainMissing => "terrain_missing",
             Self::TextureDownscaled => "texture_downscaled",
+            Self::TextureFallback => "texture_fallback",
             Self::UnsupportedLights => "unsupported_feature",
             Self::VisibilityFiltered => "unsupported_feature",
             Self::UnsupportedMaterialField => "unsupported_feature",

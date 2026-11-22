@@ -50,6 +50,11 @@ pub const JOB_DEADLINE_DEFAULT_MS: u64 = 300_000;
 pub const BENCH_WARMUP_FRAMES: u32 = 5;
 // spec: BENCHMARK §5.3 — 10 runs medidos (mediana/p95, nunca o melhor run).
 pub const BENCH_RUNS: u32 = 10;
+// spec: CONTRATO-CENA §3.5 — variável de ambiente com as raízes de texturas (lista separada pelo separador
+// de caminhos do SO; a primeira é a raiz do projeto para `uri` relativa). O host a define ao iniciar o sidecar.
+pub const TEXTURE_ROOTS_ENV: &str = "HESTIA_TEXTURE_ROOTS";
+// spec: CONTRATO-CENA §7.1 — tamanho máximo do arquivo de uma textura (o mesmo teto de blob: 512 MiB).
+pub const TEXTURE_FILE_MAX_BYTES: u64 = 512 * 1024 * 1024;
 // spec: BENCHMARK §1.4 — resolução do comparativo e da prévia 1080p.
 pub const BENCH_DEFAULT_WIDTH: u32 = 1920;
 // spec: BENCHMARK §1.4 — resolução do comparativo e da prévia 1080p.
