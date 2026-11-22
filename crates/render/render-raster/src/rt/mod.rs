@@ -1,9 +1,13 @@
 //! Ray tracing por software (SWRT) em compute: upload do BVH2 da CPU e travessia em WGSL.
 //!
-//! F4.1/F4.2 (`ROADMAP-V1 E7`): só ferramenta, testes e medição. O RT **não** está ligado ao frame
-//! graph (`PASS_ORDER` e `render-frame-graph.json` ficam intactos).
+//! F4.1/F4.2 (`ROADMAP-V1 E7`): BVH em compute e travessia. F4.3: passe `shadows-rt` (sombra do sol por
+//! raio, `shadow_pass.rs`) ligado ao frame graph sem mudar `PASS_ORDER` nem `render-frame-graph.json`.
 
 pub mod bvh_gpu;
 pub mod scene_gen;
+pub mod shadow_pass;
+pub mod world;
 
 pub use bvh_gpu::{GpuBvh, GpuHit, GpuNode, GpuRay, GpuTri, RayBatch, RtError, RtTraverser, TraceMode, MISS_PRIM};
+pub use shadow_pass::{sun_cone_directions, sun_cos_max, RtShadowInputs, RtShadowParams, RtShadowPass, RT_SHADOW_FORMAT};
+pub use world::{scene_triangles, WorldTriangles};

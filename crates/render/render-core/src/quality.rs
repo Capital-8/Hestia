@@ -46,6 +46,9 @@ pub struct AoPlan {
 pub struct QualityPlan {
     pub tier: Tier,
     pub shadow: ShadowPlan,
+    /// Raios de sombra do sol por pixel no passe `shadows-rt` (F4.3); `0` = RT desligado.
+    /// Liga a partir de `high` e no still (`SPEC-GI-RT-SOMBRAS §7.4`).
+    pub rt_shadow_samples: u32,
     pub ao: AoPlan,
     pub texture_max_side: u32,
 }
@@ -103,6 +106,7 @@ impl QualityPlan {
         Self {
             tier,
             shadow: shadow_plan(tier),
+            rt_shadow_samples: rt_shadow_samples(tier),
             ao: ao_plan(tier),
             texture_max_side: tier_texture_max_side(tier),
         }
@@ -117,6 +121,7 @@ impl QualityPlan {
         Self {
             tier: preview_tier,
             shadow: if settings.shadows.enabled { shadow_plan(shadow_tier) } else { SHADOW_OFF },
+            rt_shadow_samples: if settings.shadows.enabled { rt_shadow_samples(shadow_tier) } else { 0 },
             ao: ao_plan(preview_tier),
             texture_max_side: texture_max_side(settings, preview_tier),
         }
@@ -129,6 +134,7 @@ impl QualityPlan {
         Self {
             tier,
             shadow: if settings.shadows.enabled { shadow_plan(tier) } else { SHADOW_OFF },
+            rt_shadow_samples: if settings.shadows.enabled { rt_shadow_samples(tier) } else { 0 },
             ao: ao_plan(tier),
             texture_max_side: texture_max_side(settings, tier),
         }
@@ -188,6 +194,23 @@ fn shadow_plan(tier: Tier) -> ShadowPlan {
             // spec: SCHEMAS §3.2 — `capture` usa 8 taps de filtro espiral.
             pcss_filter_taps: 8,
         },
+    }
+}
+
+/// Raios de sombra RT por pixel (`SPEC-GI-RT-SOMBRAS §7.4`, F4.3): `draft` e `medium` não usam RT;
+/// `high` liga com 1 raio, `ultra` com 4 e a captura (still) com 8. A sombra híbrida é `min(RT, CSM)`.
+fn rt_shadow_samples(tier: Tier) -> u32 {
+    match tier {
+        // spec: SPEC-GI-RT-SOMBRAS §7.4 — prévia `draft` sem RT (só CSM + PCSS).
+        Tier::Draft => 0,
+        // spec: SPEC-GI-RT-SOMBRAS §7.4 — prévia `medium` sem RT (só CSM + PCSS).
+        Tier::Medium => 0,
+        // spec: SPEC-GI-RT-SOMBRAS §7.4 — `high` com 1 raio por pixel (orçamento de 1080p em ~7 ms na RX 580).
+        Tier::High => 1,
+        // spec: SPEC-GI-RT-SOMBRAS §7.4 — `ultra` com 4 raios (a tabela §7.4 lista 1/4/8/16).
+        Tier::Ultra => 4,
+        // spec: SPEC-GI-RT-SOMBRAS §7.4 — still (`capture`) com 8 raios.
+        Tier::Capture => 8,
     }
 }
 
@@ -378,6 +401,29 @@ mod tests {
 
         let capture = QualityPlan::for_capture(&settings);
         assert_eq!(shadow_of(capture), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn rt_shadow_liga_a_partir_de_high_e_no_still() {
+        assert_eq!(QualityPlan::for_tier(Tier::Draft).rt_shadow_samples, 0);
+        assert_eq!(QualityPlan::for_tier(Tier::Medium).rt_shadow_samples, 0);
+        assert_eq!(QualityPlan::for_tier(Tier::High).rt_shadow_samples, 1);
+        assert_eq!(QualityPlan::for_tier(Tier::Ultra).rt_shadow_samples, 4);
+        assert_eq!(QualityPlan::for_tier(Tier::Capture).rt_shadow_samples, 8);
+    }
+
+    #[test]
+    fn rt_shadow_segue_a_precedencia_de_sombra_e_o_on_off() {
+        let mut settings = RenderSettings::default();
+        settings.quality.preview = PreviewQuality::High;
+        settings.shadows.quality = QualityLevel::Draft;
+        // Sombra `draft` na prévia `high`: o RT segue o tier efetivo da sombra (sem RT).
+        assert_eq!(QualityPlan::for_preview(&settings).rt_shadow_samples, 0);
+        settings.shadows.quality = QualityLevel::High;
+        assert_eq!(QualityPlan::for_preview(&settings).rt_shadow_samples, 1);
+        settings.shadows.enabled = false;
+        assert_eq!(QualityPlan::for_preview(&settings).rt_shadow_samples, 0);
+        assert_eq!(QualityPlan::for_capture(&settings).rt_shadow_samples, 0);
     }
 
     #[test]

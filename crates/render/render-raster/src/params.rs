@@ -136,6 +136,26 @@ pub const SKY_GRADIENT_EXPONENT: f32 = 0.65;
 // spec: PLANO-F2 §2.5 — oclusão especular de Lagarde: inclinação de `exp2(−16·r − 1)`.
 pub const LAGARDE_SPEC_OCCLUSION_SLOPE: f32 = 16.0;
 
+// F4.3 (sombra do sol por raio). spec: SPEC-GI-RT-SOMBRAS §7.4 — meio-ângulo do cone solar: 0,2665° (ficha F4.3;
+// 0,0046513 rad é o diâmetro aparente do Sol de 0,533° dividido por dois).
+pub const RT_SUN_HALF_ANGLE_RAD: f32 = 0.004_651_3;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — deslocamento da origem ao longo da normal: 0,00025 m + 0,000025 × |p| + 0,01 × |z_view|.
+pub const RT_ORIGIN_OFFSET_BASE_M: f32 = 0.000_25;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — parcela do deslocamento proporcional à distância de mundo |p|.
+pub const RT_ORIGIN_OFFSET_PER_DIST: f32 = 0.000_025;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — parcela do deslocamento proporcional à profundidade linear |z_view|.
+// Desvio declarado: a spec dá 0,01; nas unidades do Hestia (m) isso desloca 0,6 m a 60 m e encolhe a sombra
+// (medido: 154 px contra 182 px do oráculo). Usa-se 1e-5 (0,6 mm a 60 m), só precisão de ponto flutuante.
+pub const RT_ORIGIN_OFFSET_PER_DEPTH: f32 = 1e-5;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — `t_min` base (evita auto-interseção): 1e-3 m.
+pub const RT_T_MIN_BASE_M: f32 = 1e-3;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — `t_min` proporcional à profundidade linear |z_view|.
+// A spec soma ainda `depthLinear·0,03` (profundidade normalizada de 0 a 1); omitido de propósito: os termos
+// em metros já cobrem o erro de reconstrução (~4 mm a 60 m) e 3 cm cortariam sombras de contato.
+pub const RT_T_MIN_PER_DEPTH: f32 = 5e-5;
+// Estrutural (não é orçamento): lado do grupo de trabalho do compute `shadows-rt` (8×8 pixels).
+pub const RT_SHADOW_LOCAL_SIZE: u32 = 8;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.
