@@ -14,7 +14,8 @@ use render_core::{Camera, Mat4, QualityPlan, ShadowPlan, Tier, Vec3};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
 use render_raster::{
-    AoPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, ShadowMap, UploadedEntity, Vertex,
+    AoPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, ShadowMap, UploadedEntity,
+    Vertex,
 };
 use wgpu::util::DeviceExt;
 
