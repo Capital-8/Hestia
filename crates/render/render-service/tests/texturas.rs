@@ -49,6 +49,9 @@ const ONE_BIT_PNG: [u8; 76] = [
     0x48, 0x80, 0x58, 0x00, 0x43, 0xbd, 0x07, 0xf8, 0xac, 0xd6, 0x31, 0x83, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
 
+/// W8: checker 2×2 (TL azul, TR vermelho, BL vermelho, BR azul) em JPEG 4:4:4 autorais.
+const CHECKER_JPEG: &[u8] = include_bytes!("../../../../tests/render/fixtures/w8/projeto/textures/xadrez-2x2-256.jpg");
+
 const QUADRANTS: [(u32, u32, &str); 4] = [(64, 64, "TL"), (192, 64, "TR"), (64, 192, "BL"), (192, 192, "BR")];
 
 fn lock() -> MutexGuard<'static, ()> {
@@ -142,6 +145,19 @@ fn texture(bytes: &[u8], uri: &str) -> SceneTexture {
     }
 }
 
+/// Textura JPEG do catálogo: 256×256, o mesmo checker 2×2 das casas do PNG de referência (W8).
+fn jpeg_texture(bytes: &[u8], uri: &str) -> SceneTexture {
+    SceneTexture {
+        id: "t_checker".to_owned(),
+        mime: "image/jpeg".to_owned(),
+        hash: blake3_tagged(bytes),
+        uri: uri.to_owned(),
+        color_space: Default::default(),
+        width: Some(256),
+        height: Some(256),
+    }
+}
+
 /// Cena: uma parede com o material `#ffffff` + checker (`textured`) ou só o fator `color`.
 fn scene(color: &str, textured: Option<SceneTexture>) -> SceneSnapshot {
     let raw = include_str!("../../../../tests/render/fixtures/scene-snapshot.small.json");
@@ -204,6 +220,26 @@ fn assert_pixel_within(albedo: &[u8], column: u32, row: u32, expected: [u8; 3], 
             expected[channel]
         );
     }
+}
+
+#[test]
+fn checker_jpeg_mostra_a_cor_de_cada_casa_nos_quatro_quadrantes() {
+    let _serial = lock();
+    let Some(mut graph) = graph() else { return };
+    let dir = scratch_dir("checker-jpeg");
+    std::fs::write(dir.join("xadrez.jpg"), CHECKER_JPEG).expect("grava checker JPEG");
+    graph.set_texture_roots(vec![dir.clone()]);
+    let snapshot = scene("#ffffff", Some(jpeg_texture(CHECKER_JPEG, "xadrez.jpg")));
+
+    let frame = graph.run_frame(&snapshot, &camera(), &settings()).expect("frame");
+    assert!(frame.stats.texture_warnings.is_empty(), "{:?}", frame.stats.texture_warnings);
+    let albedo = albedo(&graph);
+    // JPEG 4:4:4 perde pouco: ±8/255 em sRGB cobre a quantização DCT, sem encostar na casa vizinha.
+    assert_pixel_within(&albedo, 64, 64, [0, 0, 255], 8, "TL");
+    assert_pixel_within(&albedo, 192, 64, [255, 0, 0], 8, "TR");
+    assert_pixel_within(&albedo, 64, 192, [255, 0, 0], 8, "BL");
+    assert_pixel_within(&albedo, 192, 192, [0, 0, 255], 8, "BR");
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]

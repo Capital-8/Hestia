@@ -1,4 +1,4 @@
-//! Texturas do lado CPU: decode PNG → RGBA8, cadeia de mips e cache LRU.
+//! Texturas do lado CPU: decode PNG/JPEG → RGBA8, cadeia de mips e cache LRU.
 //!
 //! Este módulo **não conhece `wgpu`**: entrega bytes prontos para o upload do F2.2. A cor de
 //! textura chega em sRGB (`SPEC-COLOR-MANAGEMENT §1.2`) e os mips de albedo são gerados em
@@ -139,6 +139,52 @@ pub fn decode_png_rgba8(bytes: &[u8]) -> Result<CpuImage, TextureError> {
         height: frame.height,
         rgba,
     })
+}
+
+/// Decodifica um JPEG 8-bit (baseline ou progressivo, cinza/RGB) para RGBA8.
+///
+/// O catálogo entrega `image/jpeg`; o Android/desktop/web precisam do mesmo resultado, então o
+/// decoder roda sem SIMD (`zune-jpeg` com `default-features = false`) e a conversão de cinza replica
+/// o valor nos três canais, com alfa 255. Cores fora de cinza/RGB (CMYK) são recusadas como
+/// [`TextureError::Unsupported`]; arquivo inválido vira [`TextureError::Decode`], nunca panic.
+pub fn decode_jpeg_rgba8(bytes: &[u8]) -> Result<CpuImage, TextureError> {
+    let mut decoder = zune_jpeg::JpegDecoder::new(bytes);
+    let pixels = decoder.decode().map_err(|error| TextureError::Decode(error.to_string()))?;
+    let info = decoder.info().ok_or_else(|| TextureError::Decode("JPEG sem cabeçalho válido".to_owned()))?;
+    let colorspace = decoder
+        .get_output_colorspace()
+        .ok_or_else(|| TextureError::Decode("JPEG sem espaço de cor".to_owned()))?;
+    let width = u32::from(info.width);
+    let height = u32::from(info.height);
+    if width == 0 || height == 0 {
+        return Err(TextureError::Empty);
+    }
+    let expected = width as usize * height as usize * colorspace.num_components();
+    if pixels.len() != expected {
+        return Err(TextureError::Decode(format!(
+            "JPEG decodificou {} bytes, esperava {expected} para {width}x{height} {colorspace:?}",
+            pixels.len()
+        )));
+    }
+    let rgba = match colorspace {
+        zune_jpeg::zune_core::colorspace::ColorSpace::RGB => {
+            let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+            for pixel in pixels.chunks_exact(3) {
+                rgba.extend_from_slice(&[pixel[0], pixel[1], pixel[2], u8::MAX]);
+            }
+            rgba
+        }
+        zune_jpeg::zune_core::colorspace::ColorSpace::Luma => {
+            let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+            for &value in &pixels {
+                rgba.extend_from_slice(&[value, value, value, u8::MAX]);
+            }
+            rgba
+        }
+        zune_jpeg::zune_core::colorspace::ColorSpace::RGBA => pixels,
+        other => return Err(TextureError::Unsupported(format!("jpeg em {other:?} (use cinza, RGB ou RGBA)"))),
+    };
+    Ok(CpuImage { width, height, rgba })
 }
 
 /// Cadeia de mips; o nível 0 é cópia da base e a cadeia termina em 1×1.

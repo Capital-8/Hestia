@@ -10,9 +10,10 @@
  * estado (`assinar` da sessão), como manda o risco declarado da F1.12.
  */
 
-import type { PreviewChannel, RenderCamera } from '@hestia/plugin-api';
+import type { PreviewChannel, RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
 import { RENDER_DESKTOP_LIMITS, RENDER_WEB_LIMITS } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
 import {
   perfilDoHost,
   useRenderView,
@@ -31,6 +32,7 @@ import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { prepararTexturasParaSidecar } from './texturasLocais.ts';
 import { planejarPrevia } from './planoPrevia.ts';
 
 const INTERVALO_CENA_MS = 400;
@@ -129,6 +131,7 @@ export class IntegracaoRenderView {
   private assinatura: (() => void) | null = null;
   private assinaturaCasca: (() => void) | null = null;
   private assinaturaProjeto: (() => void) | null = null;
+  private assinaturaCatalogo: (() => void) | null = null;
   private timerCena: ReturnType<typeof setTimeout> | null = null;
   private timerPersistencia: ReturnType<typeof setTimeout> | null = null;
   private revisao = 1;
@@ -215,6 +218,8 @@ export class IntegracaoRenderView {
     });
     useRenderView.setState({ elements: cena.entities.length });
     this.assinaturaProjeto = editor.store.subscribe(() => this.agendarCena());
+    // W8: o catálogo pode chegar depois da abertura; quando chega, a cena é republicada com texturas.
+    this.assinaturaCatalogo = aoCarregarCatalogo(() => this.agendarCena());
     this.jaAbriu = true;
     void store.abrir({
       cena,
@@ -222,6 +227,7 @@ export class IntegracaoRenderView {
       ...(camera ? { camera } : {}),
       captureDraft: rascunhoDeCaptura(editor.project),
     });
+    void this.prepararTexturas(cena);
   }
 
   /** Fecha a view: `bye` no supervisor e persistência da casca/câmera para a próxima abertura. */
@@ -237,6 +243,8 @@ export class IntegracaoRenderView {
     }
     this.assinaturaProjeto?.();
     this.assinaturaProjeto = null;
+    this.assinaturaCatalogo?.();
+    this.assinaturaCatalogo = null;
     this.assinaturaCasca?.();
     this.assinaturaCasca = null;
     this.janela?.removeEventListener('pagehide', this.aoPaginaSair);
@@ -438,7 +446,27 @@ export class IntegracaoRenderView {
         projectId: editor.pastaNaBiblioteca,
       });
       this.store.definirCena(cena);
+      void this.prepararTexturas(cena);
     }, this.intervaloCenaMs);
+  }
+
+  /**
+   * W8: o 1º envio vai com as `uri` `https://` (o sidecar cai no fator e avisa uma vez); quando os
+   * downloads/gravações terminam, um 2º envio com `revision + 1` leva `uri` relativa + BLAKE3. A UI
+   * não espera rede: nada aqui bloqueia o snapshot corrente. Só o desktop prepara (web congelado).
+   */
+  private async prepararTexturas(cena: SceneSnapshot): Promise<void> {
+    if (this.perfil !== 'desktop') return;
+    if (!cena.textures.some((texture) => /^https:\/\//i.test(texture.uri))) return;
+    const revisao = this.revisao;
+    const pronta = await prepararTexturasParaSidecar(cena, {
+      aviso: (mensagem) => globalThis.console?.warn?.('[render] texturas:', mensagem),
+    });
+    // Projeto/cena mudou enquanto baixava: a próxima publicação já leva o catálogo atualizado.
+    if (!this.aberto || !this.store || this.revisao !== revisao) return;
+    if (pronta === cena) return;
+    this.revisao += 1;
+    this.store.definirCena({ ...pronta, revision: this.revisao });
   }
 
   private espelhar(snap: RenderSessionSnapshot): void {

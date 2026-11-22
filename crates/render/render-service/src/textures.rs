@@ -6,9 +6,11 @@
 //!   uma raiz permitida. `data:`, esquemas de rede e `..` são recusados (`is_safe_texture_uri`);
 //! - as raízes vêm do host por `HESTIA_TEXTURE_ROOTS` ([`texture_roots_from_env`]); o protocolo ainda não
 //!   tem campo para isso (ver relatório F2.2b). Sem raiz, nenhuma `uri` é lida;
-//! - `hash` é BLAKE3 dos **bytes do arquivo**; divergência = recusa com aviso, nunca carga silenciosa;
-//! - decode PNG 8 bits (`decode_png_rgba8`). JPEG não tem decoder no workspace: é recusado com aviso
-//!   claro (a allowlist v1 aceita `image/jpeg`, mas o decode fica para a ficha de JPEG);
+//! - `hash` é BLAKE3 dos **bytes do arquivo**; divergência = recusa com aviso, nunca carga silenciosa.
+//!   Hash que não seja hexadecimal de 64 caracteres (ETag do bucket, caminho) é *não verificável*:
+//!   carrega como hoje e o host reescreve para o BLAKE3 real na ponte do app (W8);
+//! - decode PNG e JPEG 8 bits (`decode_png_rgba8`, `decode_jpeg_rgba8`), com os mesmos limites de lado
+//!   e de bytes; JPEG baseline/progressivo, cinza/RGB (W8);
 //! - falha em qualquer etapa ⇒ o slot cai para o fator do material e vira um [`SceneWarning`]
 //!   (`texture_fallback`), uma vez por par `id + hash`. Nada derruba a sessão.
 
@@ -18,7 +20,7 @@ use std::path::{Path, PathBuf};
 use render_core::limits::Limits;
 use render_core::scene::SceneTexture;
 use render_core::validate::{is_safe_texture_uri, SceneWarning, WarningCode};
-use render_raster::texture_cpu::{decode_png_rgba8, CpuImage, TextureError};
+use render_raster::texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, CpuImage, TextureError};
 use render_raster::MeshUploader;
 
 use crate::params::{TEXTURE_FILE_MAX_BYTES, TEXTURE_ROOTS_ENV};
@@ -48,7 +50,7 @@ pub enum TextureLoadError {
     Io(String),
     /// BLAKE3 dos bytes do arquivo diferente do `hash` declarado.
     HashMismatch { declared: String, actual: String },
-    /// Formato sem decoder nesta versão (JPEG, PNG de 16 bits, paleta não expandida).
+    /// Formato sem decoder nesta versão (PNG de 16 bits, paleta não expandida, JPEG CMYK).
     Unsupported(String),
     /// Arquivo corrompido ou não decodificável.
     Decode(String),
@@ -111,20 +113,39 @@ pub fn resolve_texture_path(roots: &[PathBuf], uri: &str) -> Result<PathBuf, Tex
     Ok(real)
 }
 
+/// `true` se o `hash` declarado é um BLAKE3 verificável: 64 caracteres hex, com ou sem o prefixo
+/// `blake3:`. ETag do bucket, caminho e hash curto são "não verificáveis" (`CONTRATO-CENA §3.5`).
+#[must_use]
+pub fn is_verifiable_texture_hash(hash: &str) -> bool {
+    let hex = hash.strip_prefix("blake3:").unwrap_or(hash);
+    hex.len() == 64 && hex.chars().all(|character| character.is_ascii_hexdigit())
+}
+
+/// Compara o hash declarado com o `blake3_tagged` calculado dos bytes, aceitando as duas formas.
+fn hash_matches(declared: &str, actual: &str) -> bool {
+    let declared = declared.strip_prefix("blake3:").unwrap_or(declared);
+    let actual = actual.strip_prefix("blake3:").unwrap_or(actual);
+    declared.eq_ignore_ascii_case(actual)
+}
+
 /// Confere o hash, decodifica e valida as dimensões de um arquivo já lido.
 pub fn decode_texture_bytes(bytes: &[u8], texture: &SceneTexture) -> Result<CpuImage, TextureLoadError> {
     let actual = render_core::blake3_tagged(bytes);
-    if !actual.eq_ignore_ascii_case(&texture.hash) {
+    if is_verifiable_texture_hash(&texture.hash) && !hash_matches(&texture.hash, &actual) {
         return Err(TextureLoadError::HashMismatch {
             declared: texture.hash.clone(),
             actual,
         });
     }
-    // JPEG (FF D8 FF): sem decoder no workspace nesta versão; aviso claro, não erro de formato.
-    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        return Err(TextureLoadError::Unsupported("JPEG sem decoder nesta versão (use PNG)".to_owned()));
+    // PNG 8 bits (assinatura) e JPEG 8 bits (FF D8 FF). Outro formato não tem decoder nesta versão.
+    let image = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        decode_png_rgba8(bytes)
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        decode_jpeg_rgba8(bytes)
+    } else {
+        return Err(TextureLoadError::Unsupported("formato de textura não suportado (PNG ou JPEG)".to_owned()));
     }
-    let image = decode_png_rgba8(bytes).map_err(|error| match error {
+    .map_err(|error| match error {
         TextureError::Unsupported(message) => TextureLoadError::Unsupported(message),
         other => TextureLoadError::Decode(other.to_string()),
     })?;
@@ -250,6 +271,39 @@ mod tests {
     /// Quatro casas: vermelho, azul, azul, vermelho (checker 2×2), alfa 255; o PNG acima codifica estes bytes.
     const CHECKER: [u8; 16] = [255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255];
 
+    /// JPEG 2×2 vermelho uniforme, 632 bytes literais (baseline 4:4:4, qualidade 95), gravado no
+    /// teste sem passar pelo código de produção. O esperado é `(255,0,0,255)` por pixel, ±6/255.
+    const JPEG_VERMELHO_2X2: [u8; 632] = [
+        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00,
+        0x02, 0x01, 0x01, 0x02, 0x02, 0x04, 0x05, 0x06, 0x01, 0x01, 0x01, 0x02, 0x03, 0x06, 0x06, 0x06, 0x01, 0x01, 0x02, 0x02, 0x04, 0x06, 0x07, 0x06, 0x01,
+        0x02, 0x02, 0x03, 0x05, 0x09, 0x08, 0x06, 0x02, 0x02, 0x04, 0x06, 0x07, 0x0b, 0x0a, 0x08, 0x02, 0x04, 0x06, 0x06, 0x08, 0x0a, 0x0b, 0x09, 0x05, 0x06,
+        0x08, 0x09, 0x0a, 0x0c, 0x0c, 0x0a, 0x07, 0x09, 0x0a, 0x0a, 0x0b, 0x0a, 0x0a, 0x0a, 0xff, 0xdb, 0x00, 0x43, 0x01, 0x02, 0x02, 0x02, 0x05, 0x0a, 0x0a,
+        0x0a, 0x0a, 0x02, 0x02, 0x03, 0x07, 0x0a, 0x0a, 0x0a, 0x0a, 0x02, 0x03, 0x06, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x05, 0x07, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a,
+        0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a,
+        0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x02, 0x00, 0x02, 0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03,
+        0x11, 0x01, 0xff, 0xc4, 0x00, 0x1f, 0x00, 0x00, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0xff, 0xc4, 0x00, 0xb5, 0x10, 0x00, 0x02, 0x01, 0x03, 0x03, 0x02, 0x04, 0x03, 0x05, 0x05,
+        0x04, 0x04, 0x00, 0x00, 0x01, 0x7d, 0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14,
+        0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a,
+        0x25, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56,
+        0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87,
+        0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5,
+        0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+        0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa, 0xff, 0xc4, 0x00, 0x1f, 0x01, 0x00, 0x03,
+        0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
+        0x0b, 0xff, 0xc4, 0x00, 0xb5, 0x11, 0x00, 0x02, 0x01, 0x02, 0x04, 0x04, 0x03, 0x04, 0x07, 0x05, 0x04, 0x04, 0x00, 0x01, 0x02, 0x77, 0x00, 0x01, 0x02,
+        0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xa1, 0xb1, 0xc1, 0x09,
+        0x23, 0x33, 0x52, 0xf0, 0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x35,
+        0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66,
+        0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95,
+        0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3,
+        0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea,
+        0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa, 0xff, 0xda, 0x00, 0x0c, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3f, 0x00, 0xf8, 0xc2,
+        0xbf, 0x94, 0xcf, 0xf7, 0xf8, 0xff, 0xd9,
+    ];
+    const JPEG_CINZA_2X2: &[u8] = include_bytes!("../../../../tests/render/fixtures/w8/projeto/textures/cinza-2x2.jpg");
+    const JPEG_XADREZ_2X2_PROGRESSIVO: &[u8] = include_bytes!("../../../../tests/render/fixtures/w8/projeto/textures/xadrez-2x2-256-progressivo.jpg");
+
     fn texture_for(bytes: &[u8], uri: &str) -> SceneTexture {
         SceneTexture {
             id: "t_checker".to_owned(),
@@ -300,10 +354,83 @@ mod tests {
     }
 
     #[test]
-    fn jpeg_e_recusado_com_aviso_claro() {
-        let jpeg = [0xFF_u8, 0xD8, 0xFF, 0xE0, 0, 16];
-        let texture = texture_for(&jpeg, "x.jpg");
-        assert!(matches!(decode_texture_bytes(&jpeg, &texture), Err(TextureLoadError::Unsupported(_))));
+    fn jpeg_2x2_decodifica_com_erro_ate_6_por_canal() {
+        let texture = texture_for(&JPEG_VERMELHO_2X2, "vermelho.jpg");
+        let image = decode_texture_bytes(&JPEG_VERMELHO_2X2, &texture).expect("JPEG 2×2");
+        assert_eq!((image.width, image.height), (2, 2));
+        for pixel in image.rgba.chunks_exact(4) {
+            assert_pixel_within(pixel, [255, 0, 0, 255], 6, "vermelho");
+        }
+    }
+
+    #[test]
+    fn jpeg_cinza_2x2_replica_o_cinza_nos_tres_canais() {
+        let texture = texture_for(JPEG_CINZA_2X2, "cinza.jpg");
+        let image = decode_texture_bytes(JPEG_CINZA_2X2, &texture).expect("JPEG cinza 2×2");
+        assert_eq!((image.width, image.height), (2, 2));
+        for pixel in image.rgba.chunks_exact(4) {
+            assert_pixel_within(pixel, [128, 128, 128, 255], 6, "cinza");
+        }
+    }
+
+    #[test]
+    fn jpeg_progressivo_decodifica_as_casas_do_checker() {
+        let texture = texture_for(JPEG_XADREZ_2X2_PROGRESSIVO, "xadrez-progressivo.jpg");
+        let image = decode_texture_bytes(JPEG_XADREZ_2X2_PROGRESSIVO, &texture).expect("JPEG progressivo 256×256");
+        assert_eq!((image.width, image.height), (256, 256));
+        let pixel = |x: usize, y: usize| -> [u8; 4] {
+            let offset = (y * 256 + x) * 4;
+            [image.rgba[offset], image.rgba[offset + 1], image.rgba[offset + 2], image.rgba[offset + 3]]
+        };
+        // TL vermelho, TR azul, BL azul, BR vermelho (mesma ordem do PNG de referência no quadro).
+        assert_pixel_within(&pixel(64, 64), [255, 0, 0, 255], 8, "TL");
+        assert_pixel_within(&pixel(192, 64), [0, 0, 255, 255], 8, "TR");
+        assert_pixel_within(&pixel(64, 192), [0, 0, 255, 255], 8, "BL");
+        assert_pixel_within(&pixel(192, 192), [255, 0, 0, 255], 8, "BR");
+    }
+
+    #[test]
+    fn jpeg_corrompido_e_erro_de_decode_sem_panic() {
+        let corrompido = &JPEG_VERMELHO_2X2[..40];
+        let texture = texture_for(corrompido, "quebrado.jpg");
+        assert!(matches!(decode_texture_bytes(corrompido, &texture), Err(TextureLoadError::Decode(_))));
+    }
+
+    #[test]
+    fn hash_nao_blake3_e_nao_verificavel_e_carrega() {
+        let mut texture = texture_for(&JPEG_VERMELHO_2X2, "vermelho.jpg");
+        texture.hash = "etag-w8-vermelho".to_owned();
+        assert!(!is_verifiable_texture_hash(&texture.hash));
+        let image = decode_texture_bytes(&JPEG_VERMELHO_2X2, &texture).expect("hash não verificável não recusa");
+        assert_eq!((image.width, image.height), (2, 2));
+    }
+
+    #[test]
+    fn hash_blake3_de_64_hex_continua_verificavel_com_e_sem_prefixo() {
+        assert!(is_verifiable_texture_hash(&format!("blake3:{}", "a".repeat(64))));
+        assert!(is_verifiable_texture_hash(&"a".repeat(64)));
+        assert!(!is_verifiable_texture_hash("a".repeat(63).as_str()));
+        assert!(!is_verifiable_texture_hash("etag-w8"));
+        assert!(!is_verifiable_texture_hash(&format!("blake3:{}", "z".repeat(64))));
+    }
+
+    #[test]
+    fn formato_desconhecido_e_unsupported() {
+        let bytes = b"isto nao e imagem";
+        let texture = texture_for(bytes, "x.bin");
+        assert!(matches!(decode_texture_bytes(bytes, &texture), Err(TextureLoadError::Unsupported(_))));
+    }
+
+    fn assert_pixel_within(actual: &[u8], expected: [u8; 4], tolerance: i32, label: &str) {
+        for channel in 0..4 {
+            let diff = i32::from(actual[channel]) - i32::from(expected[channel]);
+            assert!(
+                diff.abs() <= tolerance,
+                "{label}: canal {channel} = {} (esperado {}, tolerância ±{tolerance})",
+                actual[channel],
+                expected[channel]
+            );
+        }
     }
 
     #[test]

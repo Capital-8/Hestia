@@ -26,7 +26,9 @@ import type { Object3D } from 'three';
 import { editor } from '../../editor/controller.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
 import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
+import { baseAtual, carregarCatalogo, catalogoEmCache, PREFIXO_CATALOGO } from '../../editor/texturasOnline.ts';
 import { buildSceneContent } from '../../plugins/sceneExport.ts';
+import { emDesktopComRender } from '../portaTauri.ts';
 import type { RenderCaptureDraft } from '../session/types.ts';
 import type { RenderViewSessionState } from '../../editor/renderView.ts';
 
@@ -62,10 +64,25 @@ function cenaFonte(p: Project): Object3D | null {
   }
 }
 
+/**
+ * Catálogo e base de texturas da cena, do mesmo lugar que `plugins/appPorts.ts` usa. Só o desktop
+ * recebe texturas `https://` (o web/WASM fica congelado); sem catálogo em memória o comportamento é
+ * o atual (cena sem `textures`). O download é disparado aqui e a view reenvia a cena quando ele chega.
+ */
+function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCache>; base: string } {
+  if (!emDesktopComRender()) return { catalogo: null, base: '' };
+  const base = baseAtual();
+  const catalogo = catalogoEmCache(base);
+  if (!catalogo && Object.values(p.materials).some((m) => m.aparencia?.textura?.imagemId.startsWith(PREFIXO_CATALOGO))) {
+    carregarCatalogo(fetch, base).catch(() => undefined);
+  }
+  return { catalogo, base };
+}
+
 /** Cena do projeto para `scene.snapshot`/`definirCena`. Nunca lança: projeto vazio vira cena vazia. */
 export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
   // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
-  const conteudo = buildSceneContent(p, cenaFonte(p));
+  const conteudo = buildSceneContent(p, cenaFonte(p), texturasDaCena(p));
   return {
     contract: RENDER_CONTRACT,
     projectId: opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`,

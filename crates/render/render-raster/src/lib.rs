@@ -49,7 +49,7 @@ pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use material::{create_gpu_texture, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
 pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use shadow::{build_shadow_frame, light_tan, ShadowFrame, ShadowMap, SHADOW_DEPTH_FORMAT};
-pub use texture_cpu::{decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MaterialDraw, MeshUploader, SceneUpload, UploadedEntity, Vertex};
 
 /// Especificação declarada de um nó: identificador e texturas lidas/escritas.

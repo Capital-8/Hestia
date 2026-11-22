@@ -1,0 +1,30 @@
+{
+  "versao": 1,
+  "gerado": "2026-11-22T00:00:00.000Z",
+  "itens": [
+    {
+      "id": "TijoloW8",
+      "nome": "Tijolo W8",
+      "categoria": "Tijolo",
+      "bytes": 1151,
+      "mapas": {
+        "cor": "textures/tijolo-256.png"
+      },
+      "hashes": {
+        "cor": "etag-w8-tijolo"
+      }
+    },
+    {
+      "id": "XadrezW8",
+      "nome": "Xadrez W8",
+      "categoria": "Xadrez",
+      "bytes": 3135,
+      "mapas": {
+        "cor": "textures/xadrez-256.jpg"
+      },
+      "hashes": {
+        "cor": "etag-w8-xadrez"
+      }
+    }
+  ]
+}
