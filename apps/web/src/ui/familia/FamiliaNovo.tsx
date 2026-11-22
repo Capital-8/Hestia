@@ -18,6 +18,7 @@ function contarPorCategoria(familias: readonly Familia[]): Record<CategoriaGaler
     loucas: 0,
     equipamento: 0,
     generico: 0,
+    iluminacao: 0,
     meus: 0,
   };
   for (const f of familias) contagem[f.categoria] += 1;

@@ -46,6 +46,7 @@ const CHAVE_ABA: Record<string, keyof Dict> = {
   loucas: 'mov_cat_loucas',
   equipamento: 'mov_cat_equipamento',
   generico: 'mov_cat_generico',
+  iluminacao: 'mov_cat_iluminacao',
 };
 
 /** Rótulo da aba no idioma ativo; a categoria sem chave cai no rótulo PT da lista. */
