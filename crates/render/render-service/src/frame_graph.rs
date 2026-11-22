@@ -34,6 +34,8 @@ use render_raster::{
 };
 use wgpu::util::DeviceExt;
 
+use crate::ground::ground_plane;
+
 /// Ordem canônica de `render-frame-graph.json` (`passes[].id`, F0.23). **Não reordene.**
 pub const PASS_ORDER: [&str; 18] = [
     "gbuffer-culling",
@@ -94,6 +96,8 @@ pub struct FrameStats {
     pub skipped_binary: usize,
     pub skipped_meshless: usize,
     pub upload_bytes: u64,
+    /// `ground.mode = project` sem terreno na cena: o plano de fallback foi usado (F2.8).
+    pub terrain_missing: bool,
     pub working_set_mib: u64,
     pub within_target: bool,
     pub within_limit: bool,
@@ -271,7 +275,11 @@ impl FrameGraph {
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let sky = SkyParams::from_settings(settings);
 
-        let upload = self.uploader.upload_scene(&mut self.gpu, scene);
+        // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
+        let ground = ground_plane(settings, scene, camera.far);
+        let upload = self
+            .uploader
+            .upload_scene_with(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice());
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
 
@@ -508,6 +516,7 @@ impl FrameGraph {
             skipped_binary: upload.skipped_binary,
             skipped_meshless: upload.skipped_meshless,
             upload_bytes: upload.upload_bytes,
+            terrain_missing: ground.terrain_missing,
             working_set_mib: self.gpu.working_set_mib(),
             within_target: self.gpu.within_target(),
             within_limit: self.gpu.within_limit(),

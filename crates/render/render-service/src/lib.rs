@@ -15,6 +15,7 @@
 pub mod buffer;
 pub mod dispatch;
 pub mod frame_graph;
+pub mod ground;
 pub mod heartbeat;
 pub mod overrides;
 pub mod params;
