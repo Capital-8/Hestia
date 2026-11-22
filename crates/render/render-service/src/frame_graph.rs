@@ -10,7 +10,7 @@
 //! - `sky-atmosphere` — gradiente analítico + disco solar, sem LUT/nuvem/névoa (F3); a
 //!   irradiância média 1×1 é escrita por `queue.write_texture`, **sem** segundo render pass (M3);
 //! - `gbuffer-culling` — GBuffer v2 (5 alvos de cor + profundidade; velocidade usa `prev_view_proj`);
-//! - `direct-lighting-materials` — um directional Lambert, sem BRDF final (F2);
+//! - `direct-lighting-materials` — PBR direto (GGX + Smith + Schlick, F2.3) com sombra do sol (F2.4);
 //! - `ambient-ibl-ssao` — ambiente hemisférico constante, sem IBL/SSAO (F2/F3);
 //! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op por alias de alvo** (a F1 não move
 //!   pixel de pós além do tonemap); `tonemap` executa; `encode` é fora do frame time.

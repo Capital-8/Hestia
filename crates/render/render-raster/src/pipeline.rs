@@ -9,7 +9,7 @@
 //! Bindings fixos (WGSL + layout em um só lugar):
 //! - grupo 0, binding 0: `FrameUniforms`;
 //! - grupo 1: `0` `gbuffer.albedo`, `1` `gbuffer.normalRough`, `2` `gbuffer.depth`, `3` `sky.color`,
-//!   `4` `sky.irradiance`, `5` `gbuffer.material` (reservado para o PBR da F2.3), `6`
+//!   `4` `sky.irradiance`, `5` `gbuffer.material` (`r` metalness, `g` specular; PBR da F2.3), `6`
 //!   `gbuffer.geomNormal` (bias das sombras, F2.4);
 //! - grupo 2 (só `fs_direct`, F2.4): `0` `ShadowData` (uniform), `1` `shadow.csm` (array de profundidade).
 //!   O passe de sombra usa o grupo 0 com a view-projection de uma cascata.

@@ -15,13 +15,14 @@
 //! | 1 | `gbuffer-culling` | culling CPU + GBuffer v2 (5 alvos de cor + profundidade) |
 //! | 2 | `shadows-csm` | CSM de 4 cascatas + PCSS (F2.4, `shadow.rs`); no-op só com `shadows.enabled = false` |
 //! | 3 | `sky-atmosphere` | gradiente analítico + disco solar, sem LUT |
-//! | 4 | `direct-lighting-materials` | um directional Lambert, sem BRDF final |
-//! | 5 | `ambient-ibl-ssao` | ambiente hemisférico constante, sem IBL/SSAO |
+//! | 4 | `direct-lighting-materials` | PBR direto (GGX + Smith + Schlick, F2.3) com a sombra do sol (F2.4) |
+//! | 5 | `ambient-ibl-ssao` | ambiente hemisférico + reflexo do céu analítico (Karis, F2.3), sem IBL/SSAO |
 //!
 //! Os nós de pós (`dof`, `bloom-*`, `sharpen`) são no-op por alias de alvo; `tonemap` e `encode`
 //! moram em `render-post`. Nenhum passe fora do grafo é criado: a irradiância 1×1 do céu vai por
 //! transferência de fila dentro do próprio nó `sky-atmosphere` (M3).
 
+pub mod brdf;
 pub mod culling;
 pub mod gbuffer;
 pub mod gpu;
@@ -33,6 +34,7 @@ pub mod shadow;
 pub mod texture_cpu;
 pub mod upload;
 
+pub use brdf::{alpha_from_roughness, d_ggx, env_brdf_karis, f0_de, f_schlick, v_smith_ggx_correlated};
 pub use culling::{cull, CullResult, Frustum, Plane};
 pub use gbuffer::{
     ColorTarget, FrameTargets, GBUFFER_ALBEDO_FORMAT, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, GBUFFER_GEOM_NORMAL_FORMAT, GBUFFER_MATERIAL_FORMAT,
