@@ -11,7 +11,9 @@
 //!   irradiância média 1×1 é escrita por `queue.write_texture`, **sem** segundo render pass (M3);
 //! - `gbuffer-culling` — GBuffer v2 (5 alvos de cor + profundidade; velocidade usa `prev_view_proj`);
 //! - `direct-lighting-materials` — PBR direto (GGX + Smith + Schlick, F2.3) com sombra do sol (F2.4);
-//! - `ambient-ibl-ssao` — ambiente hemisférico constante, sem IBL/SSAO (F2/F3);
+//! - `ambient-ibl-ssao` — GTAO em meia resolução + bilateral 4×4 + upsample (F2.5, `AoPass`) e luz
+//!   hemisférica SH9 do céu modulada por AO e bent normal; sem IBL/GI (E6/E8). Os três passes do AO
+//!   rodam dentro deste nó: `PASS_ORDER` e o JSON não ganham entrada nova;
 //! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op por alias de alvo** (a F1 não move
 //!   pixel de pós além do tonemap); `tonemap` executa; `encode` é fora do frame time.
 //!
@@ -29,8 +31,8 @@ use render_post::{ToneParams, TonemapPass};
 use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
-    build_shadow_frame, cull, light_tan, srgb_hex_to_linear, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, RasterPipelines,
-    ShadowMap, LDR_FORMAT,
+    build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader,
+    RasterPipelines, ShadowMap, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -98,6 +100,8 @@ pub struct FrameStats {
     pub upload_bytes: u64,
     /// `ground.mode = project` sem terreno na cena: o plano de fallback foi usado (F2.8).
     pub terrain_missing: bool,
+    /// Passe de AO (F2.5): sempre executado; resolução e direções vêm de `QualityPlan.ao`.
+    pub ao: AoRun,
     pub working_set_mib: u64,
     pub within_target: bool,
     pub within_limit: bool,
@@ -159,6 +163,8 @@ pub struct FrameGraph {
     height: u32,
     /// `view_proj` do frame anterior (velocidade do GBuffer v2); `None` antes do primeiro frame.
     prev_view_proj: Option<Mat4>,
+    /// GTAO, filtro, upsample e SH9 do céu (F2.5).
+    ao: AoPass,
 }
 
 impl FrameGraph {
@@ -180,6 +186,7 @@ impl FrameGraph {
         let height = height.max(1);
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
+        let ao = AoPass::new(&mut gpu, &pipelines);
         let frame_uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.frame.uniform"),
             contents: bytemuck::bytes_of(&zero_uniforms(width, height)),
@@ -212,6 +219,7 @@ impl FrameGraph {
             width,
             height,
             prev_view_proj: None,
+            ao,
         }
     }
 
@@ -417,6 +425,11 @@ impl FrameGraph {
         passes.push(PassRun::new("sky-atmosphere", PassStatus::Executed));
 
         // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
+        // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
+        self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
+        let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan();
+        let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
+        self.ao.record(&mut encoder, &self.frame_bind, &self.texture_bind);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("direct-lighting-materials"),
@@ -465,6 +478,7 @@ impl FrameGraph {
             pass.set_pipeline(&self.pipelines.ambient);
             pass.set_bind_group(0, &self.frame_bind, &[]);
             pass.set_bind_group(1, &self.texture_bind, &[]);
+            pass.set_bind_group(2, self.ao.ambient_bind_group().expect("AO preparado antes do ambiente"), &[]);
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
@@ -517,6 +531,7 @@ impl FrameGraph {
             skipped_meshless: upload.skipped_meshless,
             upload_bytes: upload.upload_bytes,
             terrain_missing: ground.terrain_missing,
+            ao: ao_run,
             working_set_mib: self.gpu.working_set_mib(),
             within_target: self.gpu.within_target(),
             within_limit: self.gpu.within_limit(),
@@ -595,7 +610,7 @@ pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera,
     graph.run_frame(scene, camera, settings)
 }
 
-/// Força do ambiente hemisférico (constante declarada da F1; sem IBL/SSAO).
+/// Força do ambiente hemisférico (constante da F1, mantida na F2.5; o AO multiplica o termo difuso).
 const AMBIENT_STRENGTH: f32 = 0.35;
 
 fn padded_bytes_per_row(width: u32) -> u32 {
