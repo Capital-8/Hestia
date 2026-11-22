@@ -1,0 +1,395 @@
+//! Plano numérico de qualidade derivado de `RenderSettings` (`PLANO-F2 §2.7`).
+//!
+//! Módulo **puro**: sem GPU, rede, arquivo ou thread. A tabela por preset segue
+//! `SCHEMAS §3.2` (sombras) e `PLANO-F2 §2.5` (AO); o renderer consome este plano em vez de
+//! repetir os números.
+//!
+//! Precedência de sombra: vale `settings.shadows.quality` (`QualityLevel`), porque
+//! `PLANO-F2 §2.4` decide a precedência no F2.0 e a ficha W1-A fixa essa escolha. O campo
+//! `settings.quality.shadows` **é ignorado aqui** (continua existindo no fio por compatibilidade).
+//! `settings.quality.atmosphere` também não entra no plano: os passos de céu/névoa pertencem ao
+//! crate de atmosfera.
+//!
+//! `PLANO-F2 §2.5`: o AO nunca fica "off"; só a resolução e as direções variam por preset.
+
+use crate::settings::{CaptureQuality, PreviewQuality, QualityLevel, RenderSettings};
+
+/// Preset efetivo de renderização, em ordem crescente de custo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Tier {
+    Draft,
+    Medium,
+    High,
+    Ultra,
+    Capture,
+}
+
+/// Plano de sombras (CSM + PCSS) de `SCHEMAS §3.2`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShadowPlan {
+    pub cascades: u32,
+    pub resolution: u32,
+    pub pcss_blocker_taps: u32,
+    pub pcss_filter_taps: u32,
+}
+
+/// Plano de oclusão de ambiente (GTAO) de `PLANO-F2 §2.5`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AoPlan {
+    pub half_resolution: bool,
+    pub directions: u32,
+    pub steps: u32,
+}
+
+/// Plano completo de qualidade: preset mais os números que o renderer consome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QualityPlan {
+    pub tier: Tier,
+    pub shadow: ShadowPlan,
+    pub ao: AoPlan,
+    pub texture_max_side: u32,
+}
+
+impl Tier {
+    /// Preset de projeto (`draft | medium | high | ultra`) — não existe `capture` aqui.
+    #[must_use]
+    pub const fn from_level(level: QualityLevel) -> Self {
+        match level {
+            QualityLevel::Draft => Self::Draft,
+            QualityLevel::Medium => Self::Medium,
+            QualityLevel::High => Self::High,
+            QualityLevel::Ultra => Self::Ultra,
+        }
+    }
+
+    /// Preset de prévia (`draft | balanced | high`); `balanced` equivale a `medium`
+    /// (`SCHEMAS §3.1`).
+    #[must_use]
+    pub const fn from_preview(preview: PreviewQuality) -> Self {
+        match preview {
+            PreviewQuality::Draft => Self::Draft,
+            PreviewQuality::Balanced => Self::Medium,
+            PreviewQuality::High => Self::High,
+        }
+    }
+
+    /// Preset de captura (`draft | medium | high | ultra | capture`); `capture` ≠ `ultra`
+    /// (`SCHEMAS §3.1`).
+    #[must_use]
+    pub const fn from_capture(capture: CaptureQuality) -> Self {
+        match capture {
+            CaptureQuality::Draft => Self::Draft,
+            CaptureQuality::Medium => Self::Medium,
+            CaptureQuality::High => Self::High,
+            CaptureQuality::Ultra => Self::Ultra,
+            CaptureQuality::Capture => Self::Capture,
+        }
+    }
+}
+
+/// Sombra desligada: passe pulado (`PLANO-F2 §2.4`). Os zeros são estruturais (ausência de
+/// cascata/tap), não orçamento.
+const SHADOW_OFF: ShadowPlan = ShadowPlan {
+    cascades: 0,
+    resolution: 0,
+    pcss_blocker_taps: 0,
+    pcss_filter_taps: 0,
+};
+
+impl QualityPlan {
+    /// Tabela por preset, com sombra ligada e o teto de textura do próprio tier.
+    #[must_use]
+    pub fn for_tier(tier: Tier) -> Self {
+        Self {
+            tier,
+            shadow: shadow_plan(tier),
+            ao: ao_plan(tier),
+            texture_max_side: tier_texture_max_side(tier),
+        }
+    }
+
+    /// Plano de prévia: sombra e AO usam `min(shadows.quality, preview)`; o AO (e o teto de
+    /// textura `auto`) segue o preset de prévia.
+    #[must_use]
+    pub fn for_preview(settings: &RenderSettings) -> Self {
+        let preview_tier = Tier::from_preview(settings.quality.preview);
+        let shadow_tier = Tier::from_level(settings.shadows.quality).min(preview_tier);
+        Self {
+            tier: preview_tier,
+            shadow: if settings.shadows.enabled { shadow_plan(shadow_tier) } else { SHADOW_OFF },
+            ao: ao_plan(preview_tier),
+            texture_max_side: texture_max_side(settings, preview_tier),
+        }
+    }
+
+    /// Plano de captura: tudo segue `quality.capture`.
+    #[must_use]
+    pub fn for_capture(settings: &RenderSettings) -> Self {
+        let tier = Tier::from_capture(settings.quality.capture);
+        Self {
+            tier,
+            shadow: if settings.shadows.enabled { shadow_plan(tier) } else { SHADOW_OFF },
+            ao: ao_plan(tier),
+            texture_max_side: texture_max_side(settings, tier),
+        }
+    }
+}
+
+/// `SCHEMAS §3.2` (sombras) + `PLANO-F2 §2.4` (PCSS).
+fn shadow_plan(tier: Tier) -> ShadowPlan {
+    match tier {
+        Tier::Draft => ShadowPlan {
+            // spec: SCHEMAS §3.2 — 4 cascatas CSM em todos os presets.
+            cascades: 4,
+            // spec: SCHEMAS §3.2 — `draft` usa PCSS a 1024².
+            resolution: 1_024,
+            // spec: SCHEMAS §3.2 — `draft` usa 4 taps de bloqueador.
+            pcss_blocker_taps: 4,
+            // spec: SCHEMAS §3.2 — `draft` usa 4 taps de filtro espiral.
+            pcss_filter_taps: 4,
+        },
+        Tier::Medium => ShadowPlan {
+            // spec: SCHEMAS §3.2 — 4 cascatas CSM em todos os presets.
+            cascades: 4,
+            // spec: SCHEMAS §3.2 — `medium` usa PCSS a 1024².
+            resolution: 1_024,
+            // spec: SCHEMAS §3.2 — `medium` usa 8 taps de bloqueador.
+            pcss_blocker_taps: 8,
+            // spec: SCHEMAS §3.2 — `medium` usa 8 taps de filtro espiral.
+            pcss_filter_taps: 8,
+        },
+        Tier::High => ShadowPlan {
+            // spec: SCHEMAS §3.2 — 4 cascatas CSM em todos os presets.
+            cascades: 4,
+            // spec: SCHEMAS §3.2 — `high` usa PCSS a 2048².
+            resolution: 2_048,
+            // spec: SCHEMAS §3.2 — `high` usa 8 taps de bloqueador.
+            pcss_blocker_taps: 8,
+            // spec: SCHEMAS §3.2 — `high` usa 8 taps de filtro espiral.
+            pcss_filter_taps: 8,
+        },
+        Tier::Ultra => ShadowPlan {
+            // spec: SCHEMAS §3.2 — 4 cascatas CSM em todos os presets.
+            cascades: 4,
+            // spec: SCHEMAS §3.2 — `ultra` usa PCSS a 2048².
+            resolution: 2_048,
+            // spec: SCHEMAS §3.2 — `ultra` usa 8 taps de bloqueador.
+            pcss_blocker_taps: 8,
+            // spec: SCHEMAS §3.2 — `ultra` usa 8 taps de filtro espiral.
+            pcss_filter_taps: 8,
+        },
+        Tier::Capture => ShadowPlan {
+            // spec: SCHEMAS §3.2 — 4 cascatas CSM em todos os presets.
+            cascades: 4,
+            // spec: SCHEMAS §3.2 — `capture` usa PCSS a 4096².
+            resolution: 4_096,
+            // spec: SCHEMAS §3.2 — `capture` usa 8 taps de bloqueador.
+            pcss_blocker_taps: 8,
+            // spec: SCHEMAS §3.2 — `capture` usa 8 taps de filtro espiral.
+            pcss_filter_taps: 8,
+        },
+    }
+}
+
+/// `PLANO-F2 §2.5`: GTAO em meia resolução (4×4 bilateral + upsample 2×2), com resolução e
+/// direções variando por preset.
+fn ao_plan(tier: Tier) -> AoPlan {
+    match tier {
+        Tier::Draft => AoPlan {
+            // spec: PLANO-F2 §2.5 — prévia roda o GTAO em meia resolução até `high`.
+            half_resolution: true,
+            // spec: PLANO-F2 §2.5 — `draft` usa 4 direções (metade da base de 8).
+            directions: 4,
+            // spec: PLANO-F2 §2.5 — 4 passos fixos em todos os presets.
+            steps: 4,
+        },
+        Tier::Medium => AoPlan {
+            // spec: PLANO-F2 §2.5 — prévia roda o GTAO em meia resolução até `high`.
+            half_resolution: true,
+            // spec: PLANO-F2 §2.5 — 8 direções no preset base.
+            directions: 8,
+            // spec: PLANO-F2 §2.5 — 4 passos fixos em todos os presets.
+            steps: 4,
+        },
+        Tier::High => AoPlan {
+            // spec: PLANO-F2 §2.5 — prévia roda o GTAO em meia resolução até `high`.
+            half_resolution: true,
+            // spec: PLANO-F2 §2.5 — 8 direções no preset base.
+            directions: 8,
+            // spec: PLANO-F2 §2.5 — 4 passos fixos em todos os presets.
+            steps: 4,
+        },
+        Tier::Ultra => AoPlan {
+            // spec: PLANO-F2 §2.5 — `ultra` e `capture` usam o GTAO em resolução cheia.
+            half_resolution: false,
+            // spec: PLANO-F2 §2.5 — 8 direções no preset base.
+            directions: 8,
+            // spec: PLANO-F2 §2.5 — 4 passos fixos em todos os presets.
+            steps: 4,
+        },
+        Tier::Capture => AoPlan {
+            // spec: PLANO-F2 §2.5 — `ultra` e `capture` usam o GTAO em resolução cheia.
+            half_resolution: false,
+            // spec: PLANO-F2 §2.5 — 8 direções no preset base.
+            directions: 8,
+            // spec: PLANO-F2 §2.5 — 4 passos fixos em todos os presets.
+            steps: 4,
+        },
+    }
+}
+
+/// Teto de textura do preset (`SCHEMAS §3.2`, linha "Texturas").
+fn tier_texture_max_side(tier: Tier) -> u32 {
+    match tier {
+        // spec: SCHEMAS §3.2 — `draft` usa base 512.
+        Tier::Draft => 512,
+        // spec: SCHEMAS §3.2 — `medium` usa 2K.
+        Tier::Medium => 2_048,
+        // spec: SCHEMAS §3.2 — `high` usa 4K.
+        Tier::High => 4_096,
+        // spec: SCHEMAS §3.2 — `ultra` usa 8K.
+        Tier::Ultra => 8_192,
+        // spec: SCHEMAS §3.2 — `capture` admite 4K/8K; o plano usa o teto de 8K.
+        Tier::Capture => 8_192,
+    }
+}
+
+/// Teto explícito de `quality.textures` vence o do preset; `Auto` devolve o do tier
+/// (`SCHEMAS §3.2`).
+fn texture_max_side(settings: &RenderSettings, tier: Tier) -> u32 {
+    settings.quality.textures.max_side().unwrap_or_else(|| tier_texture_max_side(tier))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::TextureQuality;
+
+    fn shadow_of(plan: QualityPlan) -> (u32, u32, u32, u32) {
+        (
+            plan.shadow.cascades,
+            plan.shadow.resolution,
+            plan.shadow.pcss_blocker_taps,
+            plan.shadow.pcss_filter_taps,
+        )
+    }
+
+    fn ao_of(plan: QualityPlan) -> (bool, u32, u32) {
+        (plan.ao.half_resolution, plan.ao.directions, plan.ao.steps)
+    }
+
+    #[test]
+    fn high_matches_the_table() {
+        let plan = QualityPlan::for_tier(Tier::High);
+        assert_eq!(plan.tier, Tier::High);
+        assert_eq!(shadow_of(plan), (4, 2_048, 8, 8));
+        assert_eq!(ao_of(plan), (true, 8, 4));
+        assert_eq!(plan.texture_max_side, 4_096);
+    }
+
+    #[test]
+    fn draft_matches_the_table() {
+        let plan = QualityPlan::for_tier(Tier::Draft);
+        assert_eq!(plan.tier, Tier::Draft);
+        assert_eq!(shadow_of(plan), (4, 1_024, 4, 4));
+        assert_eq!(ao_of(plan), (true, 4, 4));
+        assert_eq!(plan.texture_max_side, 512);
+    }
+
+    #[test]
+    fn medium_matches_the_table() {
+        let plan = QualityPlan::for_tier(Tier::Medium);
+        assert_eq!(shadow_of(plan), (4, 1_024, 8, 8));
+        assert_eq!(ao_of(plan), (true, 8, 4));
+        assert_eq!(plan.texture_max_side, 2_048);
+    }
+
+    #[test]
+    fn ultra_matches_the_table() {
+        let plan = QualityPlan::for_tier(Tier::Ultra);
+        assert_eq!(shadow_of(plan), (4, 2_048, 8, 8));
+        assert_eq!(ao_of(plan), (false, 8, 4));
+        assert_eq!(plan.texture_max_side, 8_192);
+    }
+
+    #[test]
+    fn capture_matches_the_table() {
+        let plan = QualityPlan::for_tier(Tier::Capture);
+        assert_eq!(plan.tier, Tier::Capture);
+        assert_eq!(shadow_of(plan), (4, 4_096, 8, 8));
+        assert_eq!(ao_of(plan), (false, 8, 4));
+        assert_eq!(plan.texture_max_side, 8_192);
+    }
+
+    #[test]
+    fn enum_mappings() {
+        assert_eq!(Tier::from_preview(PreviewQuality::Balanced), Tier::Medium);
+        assert_eq!(Tier::from_level(QualityLevel::Ultra), Tier::Ultra);
+        assert_eq!(Tier::from_capture(CaptureQuality::Capture), Tier::Capture);
+        assert_eq!(Tier::from_preview(PreviewQuality::Draft), Tier::Draft);
+        assert_eq!(Tier::from_preview(PreviewQuality::High), Tier::High);
+        assert_eq!(Tier::from_level(QualityLevel::Draft), Tier::Draft);
+        assert_eq!(Tier::from_capture(CaptureQuality::Medium), Tier::Medium);
+    }
+
+    #[test]
+    fn tier_order_is_crescente() {
+        assert!(Tier::Draft < Tier::Medium);
+        assert!(Tier::Medium < Tier::High);
+        assert!(Tier::High < Tier::Ultra);
+        assert!(Tier::Ultra < Tier::Capture);
+    }
+
+    #[test]
+    fn default_settings_preview_and_capture() {
+        let settings = RenderSettings::default();
+
+        let preview = QualityPlan::for_preview(&settings);
+        assert_eq!(preview.tier, Tier::Medium);
+        assert_eq!(preview.shadow.resolution, 1_024);
+
+        let capture = QualityPlan::for_capture(&settings);
+        assert_eq!(capture.tier, Tier::Capture);
+        assert_eq!(capture.shadow.resolution, 4_096);
+    }
+
+    #[test]
+    fn preview_high_with_low_shadow_quality_uses_the_lower_tier() {
+        let mut settings = RenderSettings::default();
+        settings.quality.preview = PreviewQuality::High;
+        settings.shadows.quality = QualityLevel::Draft;
+
+        let plan = QualityPlan::for_preview(&settings);
+        assert_eq!(plan.tier, Tier::High);
+        assert_eq!(plan.shadow.resolution, 1_024);
+        assert_eq!(plan.shadow.pcss_blocker_taps, 4);
+        assert_eq!(plan.shadow.pcss_filter_taps, 4);
+        // O AO continua no tier da prévia.
+        assert_eq!(ao_of(plan), (true, 8, 4));
+    }
+
+    #[test]
+    fn disabled_shadows_zero_both_paths() {
+        let mut settings = RenderSettings::default();
+        settings.shadows.enabled = false;
+
+        let preview = QualityPlan::for_preview(&settings);
+        assert_eq!(shadow_of(preview), (0, 0, 0, 0));
+
+        let capture = QualityPlan::for_capture(&settings);
+        assert_eq!(shadow_of(capture), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn explicit_texture_quality_wins() {
+        let mut settings = RenderSettings::default();
+        settings.quality.textures = TextureQuality::K2;
+
+        let capture = QualityPlan::for_capture(&settings);
+        assert_eq!(capture.texture_max_side, 2_048);
+
+        settings.quality.textures = TextureQuality::Auto;
+        let capture = QualityPlan::for_capture(&settings);
+        assert_eq!(capture.texture_max_side, 8_192);
+    }
+}
