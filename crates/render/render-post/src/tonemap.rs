@@ -91,7 +91,7 @@ impl TonemapPass {
         }
     }
 
-    /// Atualiza exposição/saturação/vinheta sem recriar o pipeline.
+    /// Atualiza exposição/saturação/vinheta/escala do ACES sem recriar o pipeline.
     pub fn update(&self, queue: &wgpu::Queue, params: ToneParams) {
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&params));
     }
