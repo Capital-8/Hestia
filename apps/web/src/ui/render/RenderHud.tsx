@@ -6,12 +6,13 @@
  * capturar no canto inferior direito. Tudo é apresentação: nenhum callback fala com o backend — a
  * composição (`RenderView`) liga na sessão (F1.12).
  *
- * Os rótulos vêm por `textos` (i18n `rv_*` da composição); sem eles, o HUD mantém os padrões PT
- * usados nos testes de contrato. Não há CSS inline (`UI §1.6`): só classes `rv-*` da folha.
+ * Os rótulos vêm por `textos` (i18n `rv_*`/`render.hud.*` da composição); sem eles, o HUD usa os
+ * padrões do contrato de testes, resolvidos no idioma ativo pelo dicionário. Não há CSS inline
+ * (`UI §1.6`): só classes `rv-*` da folha.
  */
 
 import type { ReactElement } from 'react';
-import { fmtNum, useI18n } from '../../editor/i18n.ts';
+import { fmtNum, t, useI18n, useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import type { RenderNavMode } from '../../render/session/types.ts';
 
 /** Backend visível na linha 1; o rótulo do produto não é nome de fio (`UI §3.5`). */
@@ -40,39 +41,53 @@ export interface RenderHudTextos {
   canvas?: string;
 }
 
-/** Dicas padrão por modo; a composição sobrescreve por i18n (`rv_*`). */
+/** Chaves i18n das dicas padrão por modo (linha 2 contextual; linha 3 de atalhos é comum). */
+const DICAS_KEYS: Record<RenderNavMode, { contexto: keyof Dict; atalhos: keyof Dict }> = {
+  orbit: { contexto: 'rv_hud_tip_orbit', atalhos: 'render.hud.shortcuts' },
+  fly: { contexto: 'render.hud.tip.fly', atalhos: 'render.hud.shortcuts' },
+};
+
+/** Chaves i18n dos rótulos de modo e backend da linha 1. */
+const MODO_KEYS: Record<RenderNavMode, keyof Dict> = { orbit: 'rv_nav_orbit', fly: 'rv_nav_fly' };
+const BACKEND_KEYS: Record<RenderHudBackend, keyof Dict> = {
+  nativo: 'render.hud.backend.native',
+  wasm: 'rv_status_backend_wasm',
+  indisponivel: 'render.hud.backend.absent',
+};
+
+/** Chaves i18n dos rótulos dos botões/aria do HUD. */
+const TEXTOS_KEYS = {
+  pausar: 'rv_session_pause',
+  retomar: 'rv_session_resume',
+  galeria: 'render.hud.galeria',
+  capturar: 'rv_capture_still',
+  hud: 'rv_aria_hud',
+  acoes: 'rv_aria_hud_actions',
+  norte: 'rv_aria_north',
+  palco: 'rv_aria_stage',
+  canvas: 'rv_aria_canvas',
+} as const satisfies Required<Omit<Record<keyof RenderHudTextos, keyof Dict>, 'modos' | 'backends'>>;
+
+const renderTexts = <K extends string>(lang: Lang, keys: Record<K, keyof Dict>): Record<K, string> =>
+  Object.fromEntries(
+    (Object.entries(keys) as Array<[K, keyof Dict]>).map(([name, key]) => [name, t(lang, key)]),
+  ) as Record<K, string>;
+
+/** Dicas padrão por modo no PT do contrato; a composição sobrescreve por i18n (`rv_*`/`render.hud.*`). */
 export const DICAS_PADRAO: Record<RenderNavMode, RenderHudDicas> = {
-  orbit: {
-    contexto: 'Arraste: orbitar · direito: deslocar · roda: zoom',
-    atalhos: '1/2: modo · F: enquadrar · Home: repor · ?: atalhos',
-  },
-  fly: {
-    contexto: 'WASD: mover · Q/E: descer/subir · Shift: acelerar · mouse: olhar · Esc: sair',
-    atalhos: '1/2: modo · F: enquadrar · Home: repor · ?: atalhos',
-  },
+  orbit: { contexto: t('pt', DICAS_KEYS.orbit.contexto), atalhos: t('pt', DICAS_KEYS.orbit.atalhos) },
+  fly: { contexto: t('pt', DICAS_KEYS.fly.contexto), atalhos: t('pt', DICAS_KEYS.fly.atalhos) },
 };
 
 export const ROTULO_MODO: Record<RenderNavMode, string> = {
-  orbit: 'Órbita',
-  fly: 'Voo',
+  orbit: t('pt', MODO_KEYS.orbit),
+  fly: t('pt', MODO_KEYS.fly),
 };
 
 export const ROTULO_BACKEND: Record<RenderHudBackend, string> = {
-  nativo: 'Nativo',
-  wasm: 'WASM',
-  indisponivel: 'Indisponível',
-};
-
-const TEXTOS_PADRAO: Required<Omit<RenderHudTextos, 'modos' | 'backends'>> = {
-  pausar: 'Pausar prévia',
-  retomar: 'Retomar prévia',
-  galeria: 'Abrir galeria de renderização',
-  capturar: 'Capturar imagem',
-  hud: 'HUD do render',
-  acoes: 'Ações da prévia',
-  norte: 'Norte',
-  palco: 'Palco de renderização',
-  canvas: 'Prévia de renderização ao vivo',
+  nativo: t('pt', BACKEND_KEYS.nativo),
+  wasm: t('pt', BACKEND_KEYS.wasm),
+  indisponivel: t('pt', BACKEND_KEYS.indisponivel),
 };
 
 /** Resolução do buffer de prévia, não o tamanho CSS (`UI §5.1`). */
@@ -136,10 +151,13 @@ export function RenderHud(props: RenderHudProps): ReactElement {
     capturaBloqueada,
   } = props;
 
-  const efetivas: RenderHudDicas = { ...DICAS_PADRAO[modo], ...dicas };
-  const txt = { ...TEXTOS_PADRAO, ...textos };
-  const rotuloModo = textos?.modos?.[modo] ?? ROTULO_MODO[modo];
-  const rotuloBackend = textos?.backends?.[backend] ?? ROTULO_BACKEND[backend];
+  const { lang } = useT();
+  const dicasAtivas = renderTexts(lang, DICAS_KEYS[modo]);
+  const txtAtivos = renderTexts(lang, TEXTOS_KEYS);
+  const efetivas: RenderHudDicas = { ...dicasAtivas, ...dicas };
+  const txt = { ...txtAtivos, ...textos };
+  const rotuloModo = textos?.modos?.[modo] ?? t(lang, MODO_KEYS[modo]);
+  const rotuloBackend = textos?.backends?.[backend] ?? t(lang, BACKEND_KEYS[backend]);
   const rotuloPausa = pausado ? txt.retomar : txt.pausar;
   const mostrarVelocidade = modo === 'fly' && typeof velocidade === 'number' && Number.isFinite(velocidade);
 

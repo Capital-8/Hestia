@@ -5,6 +5,8 @@
  * houver **mais de 3** campos alterados. Regras puras para o teste não depender de DOM/dialog.
  */
 
+import { t, useI18n } from '../../../editor/i18n.ts';
+
 /** Acima disto o reset de seção pede confirmação (`UI §7.12`). */
 export const RESET_SECTION_CONFIRM_AFTER = 3;
 
@@ -26,9 +28,10 @@ export function resetNeedsConfirmation(scope: 'all' | 'section', changed: number
 }
 
 export function resetConfirmMessage(scope: 'all' | 'section', changed: number): string {
+  const lang = useI18n.getState().lang;
   return scope === 'all'
-    ? 'Restaurar todos os settings do render? Esta ação pode ser desfeita com um “Desfazer”.'
-    : `Restaurar esta seção? ${changed} campos alterados serão revertidos.`;
+    ? t(lang, 'render.reset.all.confirm')
+    : t(lang, 'render.reset.section.confirm', { n: changed });
 }
 
 /** `true` quando o reset pode seguir: sem confirmação necessária, ou com o usuário confirmando. */

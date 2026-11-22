@@ -15,3 +15,17 @@ version = "0.1.0"
 edition = "2021"
 license = "UNLICENSED"
 publish = false
+
+# Perfil de desenvolvimento: as tabelas de atmosfera (Bruneton 4D, `render-atmosphere`) levavam ~190 s em debug nos testes;
+# só esse crate é otimizado (o resto segue em debug, com símbolos e verificação de estouro).
+[profile.dev.package.render-atmosphere]
+opt-level = 3
+
+# Still com TAA/RT acumula vários quadros: em debug puro o rasterizador CPU/readback estoura os 5 s
+# de ack do protocolo nos testes de fio. opt-level 1 acelera sem perder debuginfo útil.
+[profile.dev.package.render-raster]
+opt-level = 1
+[profile.dev.package.render-post]
+opt-level = 1
+[profile.dev.package.render-service]
+opt-level = 1

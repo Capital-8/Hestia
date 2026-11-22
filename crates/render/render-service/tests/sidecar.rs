@@ -215,6 +215,16 @@ fn set_timeout(ws: &Ws) {
     set_read_timeout(ws, Some(Duration::from_secs(5)));
 }
 
+/// Confirma quadros numerados do sidecar (`PROTOCOLO §1.1`): `hello`, terminais de job e
+/// `scene.resync` consomem `seq` e exigem `ack`; sem ele a sessão morre em `ack_timeout`
+/// (`ACK_TIMEOUT_MS` = 5 s) — com o still de 16 amostras jitteradas (F4.5) a sessão passa dos
+/// 5 s e o `bye` chegava numa conexão já fechada. Centralizado aqui, o host fica conforme.
+fn ack_numbered(ws: &mut Ws, value: &Value) {
+    if let Some(seq) = value["seq"].as_u64().and_then(|n| u32::try_from(n).ok()) {
+        let _ = ws.send(Message::text(json!({ "t": "ack", "ack": seq }).to_string()));
+    }
+}
+
 /// Lê o que chegar durante `window` e devolve os JSON recebidos; timeout **não** é falha. Serve
 /// para provar ausência (ex.: `ack` precoce) sem depender do instante do próximo `read`.
 fn recv_json_during(ws: &mut Ws, window: Duration) -> Vec<Value> {
@@ -224,7 +234,11 @@ fn recv_json_during(ws: &mut Ws, window: Duration) -> Vec<Value> {
     let mut frames = Vec::new();
     while Instant::now() < deadline {
         match ws.read() {
-            Ok(Message::Text(text)) => frames.push(serde_json::from_str(&text).expect("JSON no fio")),
+            Ok(Message::Text(text)) => {
+                let value: Value = serde_json::from_str(&text).expect("JSON no fio");
+                ack_numbered(ws, &value);
+                frames.push(value);
+            }
             Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_)) => {}
             // F1.10: a prévia agora publica `HSR1 kind=2` a 30 Hz; é transiente e não é o que
             // estes testes de dispatch/job esperam. Qualquer outro binário continua errado.
@@ -256,7 +270,11 @@ fn recv_until(ws: &mut Ws, timeout: Duration, mut pred: impl FnMut(&Value) -> bo
 fn recv_json(ws: &mut Ws) -> Value {
     loop {
         match ws.read().expect("quadro do sidecar") {
-            Message::Text(text) => return serde_json::from_str(&text).expect("JSON no fio"),
+            Message::Text(text) => {
+                let value: Value = serde_json::from_str(&text).expect("JSON no fio");
+                ack_numbered(ws, &value);
+                return value;
+            }
             Message::Ping(_) | Message::Pong(_) => {}
             Message::Close(frame) => panic!("sidecar fechou antes da mensagem: {frame:?}"),
             // Prévia (F1.10) é transiente e pode chegar entre dois quadros numerados.

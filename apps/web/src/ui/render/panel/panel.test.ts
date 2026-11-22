@@ -18,6 +18,7 @@ import {
   RENDER_DESKTOP_LIMITS,
 } from '@hestia/model';
 import { RenderPanel, DEFAULT_PANEL_UI, nextOpenSections, panelBlockReason, type RenderPanelProps } from './RenderPanel.tsx';
+import { t, useI18n } from '../../../editor/i18n.ts';
 import { DEFAULT_PANEL_SESSION } from './QualitySection.tsx';
 import { FUTURE_SECTIONS } from './RenderSection.tsx';
 import { createFieldTransaction, createPreviewScheduler, PREVIEW_DEBOUNCE_MS } from './commit.ts';
@@ -72,9 +73,10 @@ describe('estrutura e fases do painel', () => {
       expect(chunk).toContain('data-enabled="false"');
       expect(chunk).toContain(`aria-disabled="true"`);
       expect(chunk).toContain('aria-expanded="false"');
-      expect(chunk).toContain(section.reason.split(':')[0]);
+      // W3-I18N: o motivo agora vem do dicionário; o assert continua no texto pt resolvido.
+      expect(chunk).toContain(t(useI18n.getState().lang, section.reason).split(':')[0]);
       // A fase vem do componente, não de uma lista montada no teste (M4).
-      expect(chunk).toContain(`>${section.title}<`);
+      expect(chunk).toContain(`>${t(useI18n.getState().lang, section.title)}<`);
       expect(chunk).toContain(`>${section.phase}<`);
       expect(chunk).not.toContain('aria-controls');
       expect(chunk).not.toContain('disabled=""');

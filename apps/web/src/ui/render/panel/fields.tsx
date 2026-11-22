@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { RenderFormat } from '@hestia/model';
+import { useT } from '../../../editor/i18n.ts';
 import { createFieldTransaction, type FieldTransaction } from './commit.ts';
 import { createFieldKeyController, type FieldKeyController } from './fieldKeys.ts';
 import { parseOutputSide, toggleFormat, type Choice } from './limits.ts';
@@ -28,12 +29,14 @@ interface FrameProps {
 }
 
 export function Frame({ id, label, scope, phase, hint, error, warning, disabled, disabledReason, onReset, children }: FrameProps): ReactElement {
+  const { t } = useT();
   const detailId = `${id}-detalhe`;
+  const resetLabel = t('render.field.reset', { label });
   return (
     <div className={`rp-field${disabled ? ' is-disabled' : ''}`} data-field={id} title={hint ?? disabledReason}>
       <div className="rp-field-head">
         <label htmlFor={id}>{label}</label>
-        {scope ? <span className="rp-scope">{scope === 'session' ? 'sessão' : 'projeto'}</span> : null}
+        {scope ? <span className="rp-scope">{scope === 'session' ? t('render.scope.session') : t('render.scope.project')}</span> : null}
         {phase ? <span className="rp-phase">{phase}</span> : null}
         {disabled ? (
           <span className="rp-lock" aria-hidden="true">
@@ -41,7 +44,7 @@ export function Frame({ id, label, scope, phase, hint, error, warning, disabled,
           </span>
         ) : null}
         {onReset && !disabled ? (
-          <button type="button" className="rp-reset" aria-label={`Restaurar ${label}`} title={`Restaurar ${label}`} onClick={onReset}>
+          <button type="button" className="rp-reset" aria-label={resetLabel} title={resetLabel} onClick={onReset}>
             ↺
           </button>
         ) : null}
@@ -89,6 +92,7 @@ export interface NumberFieldProps {
 /** Campo numérico inteiro: `Enter`/saída confirmam; `Esc` reverte; fora da faixa vira erro, sem clamp. */
 export function NumberField(props: NumberFieldProps): ReactElement {
   const { id, label, value, min, max, step = 10, unit, hint, scope, disabled, disabledReason, invalid, validate, onCommit, onPreview, onReset } = props;
+  const { t } = useT();
   const [text, setText] = useState(String(value));
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
@@ -107,9 +111,9 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   const commit = (): void => {
     if (disabled) return;
     const n = parseOutputSide(text);
-    if (n === null) return setError('Informe um número inteiro.');
-    if (min !== undefined && n < min) return setError(`O valor mínimo é ${min}.`);
-    if (max !== undefined && n > max) return setError(`O valor máximo é ${max}.`);
+    if (n === null) return setError(t('render.error.integer'));
+    if (min !== undefined && n < min) return setError(t('render.error.min', { min }));
+    if (max !== undefined && n > max) return setError(t('render.error.max', { max }));
     const blocked = validate?.(n) ?? null;
     if (blocked) return setError(blocked);
     setError(null);
@@ -251,6 +255,7 @@ export interface ToggleFieldProps {
 
 export function ToggleField(props: ToggleFieldProps): ReactElement {
   const { id, label, checked, hint, scope, phase, disabled, disabledReason, onCommit, onReset } = props;
+  const { t } = useT();
   const detailId = `${id}-detalhe`;
   return (
     <Frame id={id} label={label} scope={scope} phase={phase} hint={hint} disabled={disabled} disabledReason={disabledReason} onReset={onReset}>
@@ -263,7 +268,7 @@ export function ToggleField(props: ToggleFieldProps): ReactElement {
           aria-describedby={hint ? detailId : undefined}
           onChange={(e) => onCommit(e.target.checked)}
         />
-        <span>{checked ? 'Ligado' : 'Desligado'}</span>
+        <span>{checked ? t('render.toggle.on') : t('render.toggle.off')}</span>
       </label>
     </Frame>
   );
@@ -358,13 +363,15 @@ export interface FormatsFieldProps {
 
 /** Formatos: desmarcar o último é impedido com mensagem (nunca escolhe outro por conta própria). */
 export function FormatsField({ id, label, formats, options, error, disabled, disabledReason, onCommit, onReset }: FormatsFieldProps): ReactElement {
+  const { t } = useT();
   const detailId = `${id}-detalhe`;
+  const resetLabel = t('render.field.reset', { label });
   return (
     <fieldset className={`rp-field rp-formats${disabled ? ' is-disabled' : ''}`} data-field={id} aria-describedby={error ? detailId : undefined}>
       <legend>
         {label}
         {onReset && !disabled ? (
-          <button type="button" className="rp-reset" aria-label={`Restaurar ${label}`} title={`Restaurar ${label}`} onClick={onReset}>
+          <button type="button" className="rp-reset" aria-label={resetLabel} title={resetLabel} onClick={onReset}>
             ↺
           </button>
         ) : null}

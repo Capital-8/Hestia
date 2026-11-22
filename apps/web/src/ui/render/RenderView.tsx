@@ -168,11 +168,11 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
       return;
     }
     if (section === 'output') {
-      editor.store.exec({ type: 'setRender', patch: { output: { ...DEFAULT_RENDER_OUTPUT, formats: [...DEFAULT_RENDER_OUTPUT.formats] } } }, t('rv_panel_title'));
+      editor.store.exec({ type: 'setRender', patch: { output: { ...DEFAULT_RENDER_OUTPUT, formats: [...DEFAULT_RENDER_OUTPUT.formats] } } }, 'rv_panel_title');
       integracao.atualizarSettings();
       return;
     }
-    editor.store.exec({ type: 'setRender', patch: sectionResetPatch(section) }, t('rv_panel_title'));
+    editor.store.exec({ type: 'setRender', patch: sectionResetPatch(section) }, 'rv_panel_title');
     integracao.atualizarSettings();
   };
   const onResetAll = (): void => {

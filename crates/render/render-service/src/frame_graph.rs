@@ -26,10 +26,11 @@ use std::time::Instant;
 use render_atmosphere::SkyParams;
 use render_core::scene::{SceneHash, SceneSnapshot};
 use render_core::settings::RenderSettings;
+use render_core::validate::SceneWarning;
 use render_core::{Camera, Mat4, QualityPlan, Tier, Vec3};
-use render_post::params::TAA_CAMERA_JUMP_M;
+use render_post::params::{EXPOSURE_FRAME_DT_S, TAA_CAMERA_JUMP_M};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
-use render_post::{TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
+use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
@@ -39,6 +40,8 @@ use render_raster::{
 use wgpu::util::DeviceExt;
 
 use crate::ground::ground_plane;
+#[cfg(feature = "native")]
+use crate::textures::{texture_roots_from_env, TextureLoader};
 
 /// Ordem canônica de `render-frame-graph.json` (`passes[].id`, F0.23). **Não reordene.**
 pub const PASS_ORDER: [&str; 18] = [
@@ -113,6 +116,10 @@ pub struct FrameStats {
     pub within_limit: bool,
     pub cpu_ms: f64,
     pub passes: Vec<PassRun>,
+    /// EV efetivo do frame, registrado no still (`exposureEv`, `D-EXPOSICAO-STILL`). `None` na prévia.
+    pub exposure_ev: Option<f64>,
+    /// Avisos de textura novos neste frame (slot que caiu para o fator). Vazio se tudo carregou.
+    pub texture_warnings: Vec<SceneWarning>,
 }
 
 /// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
@@ -122,6 +129,26 @@ pub struct Frame {
     pub height: u32,
     pub pixels: Vec<u8>,
     pub stats: FrameStats,
+}
+
+/// Como a exposição automática trata o frame (F2.6b) junto do jitter/TAA (F4.5).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ExposureFrame {
+    /// Prévia: a adaptação usa o histórico entre frames.
+    Preview,
+    /// Still: mede o EV no primeiro quadro (`None`) e o reutiliza nos seguintes (`Some`).
+    Still { frozen_ev: Option<f32> },
+}
+
+/// Opções de um frame: jitter/TAA (F4.5) e exposição (F2.6b).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FrameOptions {
+    /// Índice 1-based de Halton do jitter (`None`: sem jitter).
+    sample: Option<u32>,
+    /// Liga o passe `taa` e a leitura do histórico.
+    taa_on: bool,
+    /// Prévia (adaptação com histórico) ou still (EV do primeiro quadro congelado).
+    exposure: ExposureFrame,
 }
 
 /// Falha de um frame.
@@ -164,6 +191,9 @@ pub struct FrameGraph {
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
     tonemap_texture_bind: wgpu::BindGroup,
+    /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
+    exposure: ExposurePass,
+    exposure_texture_bind: wgpu::BindGroup,
     readback: wgpu::Buffer,
     width: u32,
     height: u32,
@@ -187,6 +217,9 @@ pub struct FrameGraph {
     prev_unjittered_vp: Option<Mat4>,
     /// Jitter (NDC) do frame anterior, junto de `prev_view_proj` (que já leva o jitter).
     prev_jitter: Option<[f32; 2]>,
+    /// Bytes das texturas da cena (F2.2b): carrega, confere o hash e registra no `uploader`.
+    #[cfg(feature = "native")]
+    textures: TextureLoader,
 }
 
 impl FrameGraph {
@@ -225,6 +258,8 @@ impl FrameGraph {
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
         let tonemap_texture_bind = tonemap.texture_bind_group(&gpu.device, &targets);
         let taa_tonemap_binds = taa_tonemap_binds(&gpu.device, &tonemap, &taa);
+        let exposure = ExposurePass::new(&gpu.device);
+        let exposure_texture_bind = exposure.texture_bind_group(&gpu.device, &targets);
         let readback = create_readback(&gpu.device, width, height);
         gpu.account_buffer(readback.size());
         Self {
@@ -239,6 +274,8 @@ impl FrameGraph {
             tonemap,
             tonemap_uniform_bind,
             tonemap_texture_bind,
+            exposure,
+            exposure_texture_bind,
             readback,
             width,
             height,
@@ -252,7 +289,15 @@ impl FrameGraph {
             jitter_frame: 0,
             prev_unjittered_vp: None,
             prev_jitter: None,
+            #[cfg(feature = "native")]
+            textures: TextureLoader::new(texture_roots_from_env()),
         }
+    }
+
+    /// Raízes de textura do sidecar (`uri` relativa usa a primeira). Trocar as raízes relê as texturas.
+    #[cfg(feature = "native")]
+    pub fn set_texture_roots(&mut self, roots: Vec<std::path::PathBuf>) {
+        self.textures.set_roots(roots);
     }
 
     /// Contexto de GPU e alvos do último frame (leitura de depuração dos alvos do GBuffer).
@@ -288,25 +333,36 @@ impl FrameGraph {
         self.taa.resize(&mut self.gpu, &self.targets);
         self.taa_tonemap_binds = taa_tonemap_binds(&self.gpu.device, &self.tonemap, &self.taa);
         self.taa_valid = false;
+        self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
         self.height = height;
     }
 
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
+    /// O TAA (F4.5) roda com preset ≥ medium e `temporalAA` ligado; nesse caso a projeção jittera.
     pub fn run_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
         self.run_frame_with_plan(scene, camera, settings, &QualityPlan::for_preview(settings))
     }
 
     /// Executa um frame de **captura** (still): `CAPTURE_JITTER_SAMPLES` frames jitterados (sem TAA,
-    /// determinístico: a sequência recomeça em 1 a cada chamada), média em LDR arredondada.
+    /// determinístico: a sequência recomeça em 1 a cada chamada), média em LDR arredondada. A
+    /// exposição automática mede o EV no primeiro quadro e o reutiliza nos demais, para a média não
+    /// oscilar com a adaptação de cada amostra.
     pub fn run_capture_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
         let plan = QualityPlan::for_capture(settings);
         let samples = CAPTURE_JITTER_SAMPLES;
         let mut sums: Vec<u32> = Vec::new();
         let mut last = None;
+        let mut frozen_ev = None;
         for index in 0..samples {
-            let frame = self.render_once(scene, camera, settings, &plan, Some(sample_index(index)), false)?;
+            let options = FrameOptions {
+                sample: Some(sample_index(index)),
+                taa_on: false,
+                exposure: ExposureFrame::Still { frozen_ev },
+            };
+            let frame = self.render_once(scene, camera, settings, &plan, options)?;
+            frozen_ev = frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
             if sums.is_empty() {
                 sums = vec![0; frame.pixels.len()];
             }
@@ -333,20 +389,37 @@ impl FrameGraph {
         } else {
             None
         };
-        self.render_once(scene, camera, settings, plan, sample, taa_on)
+        let options = FrameOptions {
+            sample,
+            taa_on,
+            exposure: ExposureFrame::Preview,
+        };
+        self.render_once(scene, camera, settings, plan, options)
     }
 
-    /// Um frame do grafo. `sample` é o índice 1-based de Halton do jitter (`None`: sem jitter);
-    /// `taa_on` liga o passe `taa` e a leitura do histórico.
+    /// Sincroniza as texturas da cena com o uploader antes do upload (F2.2b).
+    #[cfg(feature = "native")]
+    fn sync_textures(&mut self, scene: &SceneSnapshot) -> Vec<SceneWarning> {
+        self.textures.sync(&mut self.uploader, &scene.textures)
+    }
+
+    /// Build web: sem sistema de arquivos, toda textura cai para o fator do material.
+    #[cfg(not(feature = "native"))]
+    fn sync_textures(&mut self, _scene: &SceneSnapshot) -> Vec<SceneWarning> {
+        Vec::new()
+    }
+
+    /// Um frame do grafo. `options.sample` é o índice 1-based de Halton do jitter (`None`: sem
+    /// jitter); `options.taa_on` liga o passe `taa`; `options.exposure` diz se é prévia ou still.
     fn render_once(
         &mut self,
         scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
         plan: &QualityPlan,
-        sample: Option<u32>,
-        taa_on: bool,
+        options: FrameOptions,
     ) -> Result<Frame, FrameError> {
+        let FrameOptions { sample, taa_on, exposure } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
         let aspect = self.width as f32 / self.height as f32;
@@ -363,11 +436,13 @@ impl FrameGraph {
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
+        let texture_warnings = self.sync_textures(scene);
         let upload = self
             .uploader
             .upload_scene_with(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice());
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
+        let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
@@ -412,7 +487,23 @@ impl FrameGraph {
         self.taa_scene = Some(scene.scene_hash.clone());
         self.taa_camera = Some(camera.position);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
-        self.tonemap.update(&self.gpu.queue, ToneParams::from_settings(settings));
+        let still = matches!(exposure, ExposureFrame::Still { .. });
+        let frozen_ev = match exposure {
+            ExposureFrame::Still { frozen_ev } => frozen_ev,
+            ExposureFrame::Preview => None,
+        };
+        let auto_exposure = settings.atmosphere.exposure.auto;
+        // Still com EV congelado: o uniform já leva o EV medido no primeiro quadro da captura; sem
+        // isso, prévia e primeiro quadro do still usam o EV manual (a auto-exposição o sobrescreve).
+        let tone = match frozen_ev {
+            Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
+            _ => ToneParams::from_settings(settings),
+        };
+        self.tonemap.update(&self.gpu.queue, tone);
+        if auto_exposure {
+            self.exposure
+                .update(&self.gpu.queue, ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still));
+        }
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
         let mut encoder = self
@@ -443,13 +534,8 @@ impl FrameGraph {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipelines.gbuffer);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            for entity in &culling.visible {
-                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
-            }
+            // F2.2: um draw por grupo de índices, com o material do grupo (`first_instance`).
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &culling.visible);
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
         }
 
@@ -600,10 +686,21 @@ impl FrameGraph {
             "sharpen",
             PassStatus::NoOp("hdr.sharp é alias de hdr; sharpen real é a etapa E10 (F7)"),
         ));
-        passes.push(PassRun::new(
-            "exposure",
-            PassStatus::NoOp("auto-exposição por histograma é o F2.6; a exposição manual vive no uniform do tonemap"),
-        ));
+        // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
+        // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
+        // Still: o EV do primeiro quadro fica congelado e a cópia é pulada (o uniform já o tem).
+        if auto_exposure {
+            self.exposure.encode(&mut encoder, &self.exposure_texture_bind, self.width, self.height);
+            if frozen_ev.is_none() {
+                self.tonemap.copy_exposure_from(&mut encoder, self.exposure.result_buffer());
+            }
+            passes.push(PassRun::new("exposure", PassStatus::Executed));
+        } else {
+            passes.push(PassRun::new(
+                "exposure",
+                PassStatus::NoOp("exposição manual: 1/(1,2·2^EV) no uniform do tonemap"),
+            ));
+        }
 
         // 10. tonemap (HDR → ldr.linear).
         let tonemap_input = if taa_on {
@@ -620,6 +717,20 @@ impl FrameGraph {
         self.gpu.queue.submit(Some(encoder.finish()));
         self.taa_valid = taa_on;
         let pixels = self.read_ldr()?;
+        // EV efetivo: no still, o que o frame aplicou (medido no primeiro quadro, congelado nos
+        // demais, ou manual). Na prévia não há leitura.
+        let exposure_ev = if still {
+            if auto_exposure {
+                Some(match frozen_ev {
+                    Some(ev) => f64::from(ev),
+                    None => f64::from(self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?.solve.ev),
+                })
+            } else {
+                Some(settings.atmosphere.exposure.ev)
+            }
+        } else {
+            None
+        };
 
         self.gpu.buffer_bytes =
             self.uploader.resident_bytes() + self.readback.size() + std::mem::size_of::<FrameUniforms>() as u64 + self.shadow.buffer_bytes();
@@ -635,6 +746,7 @@ impl FrameGraph {
             skipped_meshless: upload.skipped_meshless,
             upload_bytes: upload.upload_bytes,
             terrain_missing: ground.terrain_missing,
+            texture_warnings,
             ao: ao_run,
             taa: taa_on,
             samples: 1,
@@ -643,6 +755,7 @@ impl FrameGraph {
             within_limit: self.gpu.within_limit(),
             cpu_ms: started.elapsed().as_secs_f64() * 1000.0,
             passes,
+            exposure_ev,
         };
         Ok(Frame {
             width: self.width,

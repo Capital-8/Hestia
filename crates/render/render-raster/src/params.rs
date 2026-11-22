@@ -51,6 +51,26 @@ pub const SHADOW_PENUMBRA_MAX_TEXELS: f32 = 24.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.3 — contact hardening sem oclusão do céu na F2 (fator neutro 1).
 pub const SHADOW_CONTACT_HARDENING: f32 = 1.0;
 
+// --- Materiais e texturas na GPU (F2.2) -------------------------------------------------------
+
+// spec: PLANO-F2 §2.2 — limiar padrão de `alphaMode = mask` (cobertura abaixo dele é descartada; glTF `alphaCutoff` 0,5).
+pub const ALPHA_MASK_CUTOFF_DEFAULT: f32 = 0.5;
+// spec: SPEC-MATERIAIS-PBR §2.5 — κ da filtragem de especular por variância da normal (Tokuyoshi & Kaplanyan 2019): α'² = α² + min(2σ², κ).
+pub const ROUGHNESS_FILTER_KAPPA: f32 = 0.18;
+// spec: SPEC-ASSETS-TEXTURAS-STREAMING §5.2 — teto padrão de textura residente na CPU (256 MiB), com evicção LRU.
+pub const TEXTURE_CPU_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
+// spec: SPEC-ASSETS-TEXTURAS-STREAMING §5.2 — teto padrão de textura residente na GPU (256 MiB), com evicção LRU.
+pub const TEXTURE_GPU_BUDGET_BYTES: u64 = 256 * 1024 * 1024;
+// spec: SPEC-ASSETS-TEXTURAS-STREAMING §2.4 / SPEC-COLOR-MANAGEMENT §1.2 — o material amostra com trilinear + anisotrópico
+// (mesmo 8× do three.js em `texturas3d.ts`); sem isso o piso rasante cintila (entrega visual F2.2b).
+pub const MATERIAL_SAMPLER_ANISOTROPY: u16 = 8;
+// spec: PLANO-F2 §2.2 — albedo linear do material neutro de fallback (sem material), herdado da F1.
+pub const NEUTRAL_ALBEDO_LINEAR: f32 = 0.6;
+// spec: PLANO-F2 §2.2 — roughness do material neutro de fallback, herdada da F1 (superfície difusa).
+pub const NEUTRAL_ROUGHNESS: f32 = 1.0;
+// spec: PLANO-F2 §2.2 — normal plana (128,128,255) usada no slot de normal vazio; o shader não a aplica (flag `normal` = 0).
+pub const FLAT_NORMAL_TEXEL: [u8; 4] = [128, 128, 255, 255];
+
 // --- PBR direto (F2.3: GGX + Smith + Schlick, metal e reflexo do céu) -------------------------
 
 // spec: SPEC-MATERIAIS-PBR §2.1 — piso de roughness perceptual (r ≥ 2e-4) antes de α = r².

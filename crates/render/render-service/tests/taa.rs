@@ -316,15 +316,19 @@ fn corte_de_cena_zera_o_historico() {
     let _gpu = GPU_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(mut graph) = graph_or_skip() else { return };
     let camera = camera_at(Vec3::new(0.0, -7.0, 6.0), Vec3::new(0.0, 0.0, 0.0));
+    // A exposição fica manual (EV 0): o grafo novo da referência não tem o histórico de adaptação
+    // automática (F2.6b) do grafo já aquecido, e aqui só se compara o reset do TAA.
+    let mut settings = settings(true);
+    settings.atmosphere.exposure.auto = false;
     let first_scene = diamond_scene();
     // Oito frames da cena A: o próximo jitter (sample_index(8) = 1) é o do primeiro frame de um grafo novo.
     for _ in 0..8 {
-        graph.run_frame(&first_scene, &camera, &settings(true)).expect("frame A");
+        graph.run_frame(&first_scene, &camera, &settings).expect("frame A");
     }
     let cut = box_over_ground(0.0);
-    let after_cut = graph.run_frame(&cut, &camera, &settings(true)).expect("frame após corte");
+    let after_cut = graph.run_frame(&cut, &camera, &settings).expect("frame após corte");
     let mut fresh = graph_or_skip().expect("segunda GPU");
-    let reference = fresh.run_frame(&cut, &camera, &settings(true)).expect("primeiro frame de um grafo novo");
+    let reference = fresh.run_frame(&cut, &camera, &settings).expect("primeiro frame de um grafo novo");
     assert_eq!(hash_of(&after_cut.pixels), hash_of(&reference.pixels), "o corte não zerou o histórico");
 }
 

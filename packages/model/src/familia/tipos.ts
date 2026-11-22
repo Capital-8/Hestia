@@ -30,7 +30,7 @@ export const LIMITES = {
 export type Valor = number | string | boolean;
 export type Expr = string;
 
-export type CategoriaFamilia = 'marcenaria' | 'mobiliario' | 'loucas' | 'equipamento' | 'generico';
+export type CategoriaFamilia = 'marcenaria' | 'mobiliario' | 'loucas' | 'equipamento' | 'generico' | 'iluminacao';
 export type Hospedagem = 'nivel' | 'parede';
 export type OrigemFamilia = 'canto' | 'centro';
 

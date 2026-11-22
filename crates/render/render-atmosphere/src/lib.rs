@@ -10,6 +10,7 @@
 //! desvios da F1 — nenhum nó foi removido da ordem canônica.
 
 pub mod bruneton_cpu;
+pub mod multiplo;
 
 use render_core::settings::RenderSettings;
 use render_core::Vec3;

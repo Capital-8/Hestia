@@ -178,7 +178,7 @@ pub fn run_still(
             settings_hash: settings.settings_hash(),
             seed: request.seed,
             frame_index: 0,
-            exposure_ev: Some(settings.atmosphere.exposure.ev),
+            exposure_ev: frame.stats.exposure_ev.or(Some(settings.atmosphere.exposure.ev)),
             outputs: vec![OutputFile {
                 kind: "color".to_owned(),
                 format: format_still(StillFormat::Png),

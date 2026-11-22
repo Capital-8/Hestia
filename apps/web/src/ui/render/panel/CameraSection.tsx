@@ -14,17 +14,20 @@ import {
   type RenderAtmosphere,
   type RenderDeepPartial,
 } from '@hestia/model';
+import { fmtNum, t, useI18n, useT } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { DisabledRow, ToggleField } from './fields.tsx';
 import { atmospherePatch } from './projectSettings.ts';
 
-const evLabel = (value: number): string => `EV ${value > 0 ? '+' : ''}${value.toFixed(1).replace('.', ',')}`;
+const evLabel = (value: number): string =>
+  t(useI18n.getState().lang, 'render.camera.evLabel', { v: `${value > 0 ? '+' : ''}${fmtNum(value, 1, useI18n.getState().lang)}` });
 const percent = (value: number): string => `${Math.round(value * 100)} %`;
 
 /** Resumo de uma linha do cabeçalho da seção. */
 export function cameraSummary(atmosphere: Pick<RenderAtmosphere, 'exposure' | 'grade'>): string {
-  const mode = atmosphere.exposure.auto ? 'Automática' : 'Manual';
-  return `${mode} · ${evLabel(atmosphere.exposure.ev)} · saturação ${percent(atmosphere.grade.saturation)}`;
+  const lang = useI18n.getState().lang;
+  const mode = t(lang, atmosphere.exposure.auto ? 'render.camera.exposure.auto' : 'render.camera.exposure.manual');
+  return t(lang, 'render.camera.summary', { mode, ev: evLabel(atmosphere.exposure.ev), sat: percent(atmosphere.grade.saturation) });
 }
 
 export interface CameraSectionProps {
@@ -36,40 +39,41 @@ export interface CameraSectionProps {
 }
 
 export function CameraSection({ atmosphere, advanced, disabled, disabledReason, onCommit }: CameraSectionProps): ReactElement {
+  const { t: tr } = useT();
   const { exposure, grade } = atmosphere;
 
   return (
     <div className="rp-fields">
       <ToggleField
         id="rp-exposure-auto"
-        label="Exposição automática"
+        label={tr('render.camera.auto')}
         scope="project"
         checked={exposure.auto}
         disabled={disabled}
         disabledReason={disabledReason}
-        onCommit={(auto) => onCommit(atmospherePatch({ exposure: { auto } }), 'Alterar exposição automática')}
-        onReset={() => onCommit(atmospherePatch({ exposure: { auto: DEFAULT_RENDER_EXPOSURE.auto } }), 'Restaurar exposição automática')}
+        onCommit={(auto) => onCommit(atmospherePatch({ exposure: { auto } }), 'render.undo.exposureAuto')}
+        onReset={() => onCommit(atmospherePatch({ exposure: { auto: DEFAULT_RENDER_EXPOSURE.auto } }), 'render.undo.resetExposureAuto')}
       />
       <DecimalField
         id="rp-exposure-ev"
-        label="Compensação (EV)"
+        label={tr('render.camera.ev')}
         scope="project"
         value={exposure.ev}
         min={-5}
         max={5}
         step={0.1}
         unit="EV"
-        hint="Compensa o alvo no modo automático e desloca a exposição no manual."
+        hint={tr('render.camera.ev.hint')}
         disabled={disabled}
         disabledReason={disabledReason}
-        onCommit={(ev) => onCommit(atmospherePatch({ exposure: { ev } }), 'Alterar compensação de exposição')}
-        onReset={() => onCommit(atmospherePatch({ exposure: { ev: DEFAULT_RENDER_EXPOSURE.ev } }), 'Restaurar compensação de exposição')}
+        onCommit={(ev) => onCommit(atmospherePatch({ exposure: { ev } }), 'render.undo.ev')}
+        onReset={() => onCommit(atmospherePatch({ exposure: { ev: DEFAULT_RENDER_EXPOSURE.ev } }), 'render.undo.resetEv')}
       />
       {advanced ? (
         <>
           <DecimalField
             id="rp-grade-saturation"
-            label="Saturação"
+            label={tr('render.camera.saturation')}
             scope="project"
             value={grade.saturation}
             min={0}
@@ -77,12 +81,12 @@ export function CameraSection({ atmosphere, advanced, disabled, disabledReason, 
             step={0.05}
             disabled={disabled}
             disabledReason={disabledReason}
-            onCommit={(saturation) => onCommit(atmospherePatch({ grade: { saturation } }), 'Alterar saturação')}
-            onReset={() => onCommit(atmospherePatch({ grade: { saturation: DEFAULT_RENDER_GRADE.saturation } }), 'Restaurar saturação')}
+            onCommit={(saturation) => onCommit(atmospherePatch({ grade: { saturation } }), 'render.undo.saturation')}
+            onReset={() => onCommit(atmospherePatch({ grade: { saturation: DEFAULT_RENDER_GRADE.saturation } }), 'render.undo.resetSaturation')}
           />
           <DecimalField
             id="rp-grade-vignette"
-            label="Vinheta"
+            label={tr('render.camera.vignette')}
             scope="project"
             value={grade.vignette}
             min={0}
@@ -90,15 +94,16 @@ export function CameraSection({ atmosphere, advanced, disabled, disabledReason, 
             step={0.05}
             disabled={disabled}
             disabledReason={disabledReason}
-            onCommit={(vignette) => onCommit(atmospherePatch({ grade: { vignette } }), 'Alterar vinheta')}
-            onReset={() => onCommit(atmospherePatch({ grade: { vignette: DEFAULT_RENDER_GRADE.vignette } }), 'Restaurar vinheta')}
+            onCommit={(vignette) => onCommit(atmospherePatch({ grade: { vignette } }), 'render.undo.vignette')}
+            onReset={() => onCommit(atmospherePatch({ grade: { vignette: DEFAULT_RENDER_GRADE.vignette } }), 'render.undo.resetVignette')}
           />
-          <DisabledRow id="rp-fov" label="Campo de visão (FOV)" phase="F7" reason="Campo de visão — F7." />
-          <DisabledRow id="rp-color-temperature" label="Temperatura de cor" phase="F7" reason="Temperatura de cor — F7." />
-          <DisabledRow id="rp-bloom" label="Bloom" phase="F7" reason="Bloom — F7." />
-          <DisabledRow id="rp-lens-flare" label="Lens flare" phase="F7" reason="Lens flare — F7." />
-          <DisabledRow id="rp-chromatic-aberration" label="Aberração cromática" phase="F7" reason="Aberração cromática — F7." />
-          <DisabledRow id="rp-dof" label="Profundidade de campo (DOF)" phase="F7" reason="Profundidade de campo — F7." />
+          <DisabledRow id="rp-fov" label={tr('render.camera.fov.label')} phase="F7" reason={tr('render.camera.fov.reason')} />
+          <DisabledRow id="rp-color-temperature" label={tr('render.camera.temperature.label')} phase="F7" reason={tr('render.camera.temperature.reason')} />
+          {/* 'Bloom' e 'Lens flare' são nomes próprios de efeito: invariáveis nos 7 idiomas. */}
+          <DisabledRow id="rp-bloom" label="Bloom" phase="F7" reason={tr('render.camera.bloom.reason')} />
+          <DisabledRow id="rp-lens-flare" label="Lens flare" phase="F7" reason={tr('render.camera.flare.reason')} />
+          <DisabledRow id="rp-chromatic-aberration" label={tr('render.camera.chromatic.label')} phase="F7" reason={tr('render.camera.chromatic.reason')} />
+          <DisabledRow id="rp-dof" label={tr('render.camera.dof.label')} phase="F7" reason={tr('render.camera.dof.reason')} />
         </>
       ) : null}
     </div>

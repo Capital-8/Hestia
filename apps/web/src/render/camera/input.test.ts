@@ -147,7 +147,7 @@ describe('EntradaCamera — posse do teclado', () => {
 });
 
 describe('EntradaCamera — voo e mouse', () => {
-  it('WASD move no voo com velocidade suavizada e para ao soltar', () => {
+  it('WASD move no voo com velocidade suavizada e desliza até parar ao soltar', () => {
     const a = acoesIniciais({ ...CAMERA_TESTE, target: { x: 13, y: -18, z: 10 } });
     const entrada = new EntradaCamera(a.acoes, 'fly');
     entrada.definirFoco(true);
@@ -155,10 +155,36 @@ describe('EntradaCamera — voo e mouse', () => {
     entrada.aoQuadro(1000);
     expect(a.cameras).toHaveLength(1);
     expect(a.camera().position.x).toBeGreaterThan(CAMERA_TESTE.position.x);
-    const parada = a.camera();
+    const antesDeSoltar = a.camera();
     entrada.aoKeyUp(tecla('w').evento);
+    entrada.aoQuadro(16);
+    expect(a.camera()).not.toEqual(antesDeSoltar);
+    for (let i = 0; i < 200; i += 1) entrada.aoQuadro(16);
+    const parada = a.camera();
     entrada.aoQuadro(1000);
     expect(a.camera()).toEqual(parada);
+  });
+
+  it('F5 preserva modo, velocidade base e pose (voo a 7 m/s e volta)', () => {
+    const a = acoesIniciais({ ...CAMERA_TESTE, target: { x: 13, y: -18, z: 10 } });
+    const entrada = new EntradaCamera(a.acoes, 'fly');
+    entrada.definirFoco(true);
+    entrada.definirVelocidadeBase(7);
+    expect(entrada.velocidadeBase()).toBe(7);
+    entrada.aoKeyDown(tecla('w').evento);
+    entrada.aoQuadro(16);
+    const cameraVoo = a.camera();
+
+    entrada.aoKeyDown(tecla('1').evento);
+    entrada.aoKeyDown(tecla('2').evento);
+    expect(entrada.modo()).toBe('fly');
+    expect(entrada.velocidadeBase()).toBe(7);
+    expect(a.camera()).toEqual(cameraVoo);
+
+    entrada.aoKeyDown(tecla('w').evento);
+    entrada.aoQuadro(1000);
+    expect(a.camera().position.x - cameraVoo.position.x).toBeCloseTo(7, 6);
+    entrada.aoKeyUp(tecla('w').evento);
   });
 
   it('Shift triplica e Alt reduz a velocidade; roda ajusta a base', () => {
@@ -204,6 +230,27 @@ describe('EntradaCamera — voo e mouse', () => {
     voo.aoPonteiroMove({ button: 0, clientX: 50, clientY: 0 });
     voo.aoPonteiroUp();
     expect(a.cameras.at(-1)!.target).not.toEqual(CAMERA_TESTE.target);
+  });
+
+  it('arrasto da órbita solto desliza pela inércia e para', () => {
+    let agora = 0;
+    const a = acoesIniciais();
+    const entrada = new EntradaCamera(a.acoes, 'orbit', { agora: () => agora });
+    entrada.definirFoco(true);
+    entrada.aoPonteiroDown({ button: 0, clientX: 0, clientY: 0 });
+    agora = 16;
+    entrada.aoPonteiroMove({ button: 0, clientX: 40, clientY: 0 });
+    entrada.aoPonteiroUp();
+    const solta = a.camera();
+    expect(a.cameras).toHaveLength(1);
+
+    entrada.aoQuadro(16);
+    expect(a.cameras).toHaveLength(2);
+    expect(a.camera().position).not.toEqual(solta.position);
+    for (let i = 0; i < 200; i += 1) entrada.aoQuadro(16);
+    const parada = a.camera();
+    entrada.aoQuadro(1000);
+    expect(a.camera()).toEqual(parada);
   });
 
   it('setas na órbita fazem pan; + e - dão zoom', () => {
