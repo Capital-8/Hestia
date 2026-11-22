@@ -22,6 +22,7 @@ pub mod hash;
 pub mod limits;
 pub mod math;
 pub mod params;
+pub mod quality;
 pub mod scene;
 pub mod settings;
 pub mod validate;
@@ -34,6 +35,7 @@ pub use hash::{
 };
 pub use limits::{Backend, Limits};
 pub use math::{Mat4, Vec3};
+pub use quality::{AoPlan, QualityPlan, ShadowPlan, Tier};
 pub use scene::{
     AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, LightKind, MaterialOverride, MaterialTexture, MeshArrays, MeshBinary, MeshGroup, MeshParts,
     PlaneFallback, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot, SceneTexture, SceneUnits, Terrain,
