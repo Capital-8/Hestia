@@ -20,6 +20,54 @@ pub const WEB_PREVIEW_SCALE_MAX: f32 = 1.0;
 pub const WEB_WORKING_SET_TARGET_MIB: u32 = 256;
 // spec: ARQUITETURA-RUST §4.5 — working set de GPU no gate do web.
 pub const WEB_WORKING_SET_LIMIT_MIB: u32 = 384;
+// --- Sombras do sol (F2.4: CSM de 4 cascatas + PCSS) ------------------------------------------
+
+// spec: SPEC-GI-RT-SOMBRAS §1.1 — `NUM_CASCADES 4`; teto fixo do array de cascatas no uniform.
+pub const SHADOW_MAX_CASCADES: usize = 4;
+// spec: SPEC-GI-RT-SOMBRAS §7.3 — λ da divisão prática (0 = logarítmica, 1 = linear).
+pub const SHADOW_SPLIT_LAMBDA: f32 = 0.75;
+// spec: SPEC-GI-RT-SOMBRAS §1.1 — `r_cascadeRange`: distância máxima de visão coberta pelas cascatas (m).
+pub const SHADOW_CASCADE_RANGE_M: f32 = 150.0;
+// spec: PLANO-F2 §2.4 — blend determinístico entre duas cascatas numa faixa de 10 % antes de split_far.
+pub const SHADOW_BLEND_FRACTION: f32 = 0.10;
+// spec: PLANO-F2 §2.4 — folga (m) do intervalo de profundidade da luz além do AABB da cena.
+pub const SHADOW_DEPTH_PADDING_M: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — deslocamento do receptor ao longo da normal geométrica (texels); calibrado por imagem no F2.4.
+pub const SHADOW_NORMAL_OFFSET_TEXELS: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — bias constante (forma `constBias`), em texels da cascata; calibrado por imagem no F2.4.
+pub const SHADOW_CONST_BIAS_TEXELS: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — bias de inclinação (forma `slopeBias`), em texels × tan(θ); calibrado por imagem no F2.4.
+pub const SHADOW_SLOPE_BIAS_TEXELS: f32 = 1.0;
+// spec: PLANO-F2 §2.4 — tan(θ) do tamanho aparente da luz com `shadows.sharpness = 0` (penumbra máxima).
+pub const SHADOW_LIGHT_TAN_MAX: f32 = 0.05;
+// spec: SPEC-GI-RT-SOMBRAS §1.3 — tan(θ) com `shadows.sharpness = 1` (penumbra mínima; disco solar real ≈ 0,0047).
+pub const SHADOW_LIGHT_TAN_MIN: f32 = 0.005;
+// spec: SPEC-GI-RT-SOMBRAS §1.3 — `LIGHT_RADIUS_FIXED = 2.0`: raio mínimo da busca de bloqueadores (texels).
+pub const SHADOW_BLOCKER_MIN_TEXELS: f32 = 2.0;
+// spec: PLANO-F2 §2.4 — profundidade de bloqueador considerada pela busca do PCSS (m); fora disso, sem penumbra extra.
+pub const SHADOW_BLOCKER_SEARCH_DEPTH_M: f32 = 8.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.3 — teto do raio da penumbra (texels da cascata); calibrado por imagem no F2.4.
+pub const SHADOW_PENUMBRA_MAX_TEXELS: f32 = 24.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.3 — contact hardening sem oclusão do céu na F2 (fator neutro 1).
+pub const SHADOW_CONTACT_HARDENING: f32 = 1.0;
+
+// --- PBR direto (F2.3: GGX + Smith + Schlick, metal e reflexo do céu) -------------------------
+
+// spec: SPEC-MATERIAIS-PBR §2.1 — piso de roughness perceptual (r ≥ 2e-4) antes de α = r².
+pub const ROUGHNESS_FLOOR: f32 = 2e-4;
+// spec: SPEC-MATERIAIS-PBR §2.1 — F0 dielétrico = 0,08·specular (specular 0,5 ⇒ 0,04).
+pub const DIELECTRIC_F0_SCALE: f32 = 0.08;
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis (UE4 mobile): c0 de r4 = r·c0 + c1.
+pub const ENV_BRDF_KARIS_C0: [f32; 4] = [-1.0, -0.0275, -0.572, 0.022];
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis (UE4 mobile): c1 de r4 = r·c0 + c1.
+pub const ENV_BRDF_KARIS_C1: [f32; 4] = [1.0, 0.0425, 1.04, -0.04];
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis: expoente de exp2(−9,28·NdotV).
+pub const ENV_BRDF_KARIS_EXP: f32 = 9.28;
+// spec: SPEC-MATERIAIS-PBR §2.3 — aproximação de Karis: par (−1,04; 1,04) que escala a0.
+pub const ENV_BRDF_KARIS_AB: [f32; 2] = [-1.04, 1.04];
+// spec: SPEC-COLOR-MANAGEMENT §7.2 — alvo HDR `Rgba16Float`: teto 65504 (f16); um realce quase espelhado é limitado a ele.
+pub const HDR_F16_MAX: f32 = 65_504.0;
+
 // spec: ARQUITETURA-RUST §8.1 — VRAM alvo da prévia 1080p no desktop.
 pub const PREVIEW_VRAM_TARGET_MB: u32 = 512;
 // spec: ARQUITETURA-RUST §8.1 — VRAM no pior caso da prévia 1080p no desktop.

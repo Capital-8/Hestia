@@ -14,6 +14,9 @@ parecer do `GATE-F1.md`. F1.17 (web) está **congelada** (`D-REV-3`).
 > **Execução:** `PLANO-ONDAS.md` (ondas 0–9, pistas A/B, modelos por ficha). Próximo passo: onda 0 (infra de fichas,
 > piloto de modelos, teste manual F1).
 
+> **Pausa de 2026-11-22:** F2.3 (PBR), F2.4 (sombras), F2.6a (tonemap), F2.7 (painel) e F2.8 (chão) estão mescladas na branch,
+> sem portão de integração depois das mesclas. Para retomar, ler `RETOMADA.md` (o que testar, pendências, próximos cards).
+
 ## 1. Onde paramos
 
 A F1 está com o código completo e a **primeira prévia real desenhando no Hestia** (desktop). A cadeia

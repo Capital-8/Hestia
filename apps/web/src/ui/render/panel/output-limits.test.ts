@@ -10,7 +10,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_PROJECT_RENDER_QUALITY,
+  DEFAULT_RENDER_ATMOSPHERE,
+  DEFAULT_RENDER_GROUND,
   DEFAULT_RENDER_OUTPUT,
+  DEFAULT_RENDER_SHADOWS,
   RENDER_DESKTOP_LIMITS,
   RENDER_WEB_LIMITS,
 } from '@hestia/model';
@@ -117,6 +120,9 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     render: {
       output: { ...DEFAULT_RENDER_OUTPUT },
       quality: { ...DEFAULT_PROJECT_RENDER_QUALITY },
+      shadows: { ...DEFAULT_RENDER_SHADOWS },
+      ground: { ...DEFAULT_RENDER_GROUND },
+      atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE },
     },
     session: { ...DEFAULT_PANEL_SESSION },
     status: { state: 'preview', backend: 'ready', message: 'ok' },
@@ -168,9 +174,12 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     const markup = renderToStaticMarkup(createElement(RenderPanel, props()));
     expect(markup).toContain('data-section="quality" data-enabled="true"');
     expect(markup).toContain('data-section="output" data-enabled="true"');
+    expect(markup).toContain('data-section="shadows" data-enabled="true"');
+    expect(markup).toContain('data-section="ground" data-enabled="true"');
+    expect(markup).toContain('data-section="camera" data-enabled="true"');
     expect(markup).toContain('Atmosfera — F3');
-    expect(markup).toContain('Sombras — F2');
-    expect(markup).toContain('Terreno — F2');
+    expect(markup).toContain('Iluminação — F3');
+    expect(markup).toContain('Texturas e materiais — F2');
   });
 
   it('a seção de saída isola o aviso acima de 32 MP sem bloquear o valor', () => {

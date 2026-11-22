@@ -9,7 +9,14 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PROJECT_RENDER_QUALITY, DEFAULT_RENDER_OUTPUT, RENDER_DESKTOP_LIMITS } from '@hestia/model';
+import {
+  DEFAULT_PROJECT_RENDER_QUALITY,
+  DEFAULT_RENDER_ATMOSPHERE,
+  DEFAULT_RENDER_GROUND,
+  DEFAULT_RENDER_OUTPUT,
+  DEFAULT_RENDER_SHADOWS,
+  RENDER_DESKTOP_LIMITS,
+} from '@hestia/model';
 import { RenderPanel, DEFAULT_PANEL_UI, nextOpenSections, panelBlockReason, type RenderPanelProps } from './RenderPanel.tsx';
 import { DEFAULT_PANEL_SESSION } from './QualitySection.tsx';
 import { FUTURE_SECTIONS } from './RenderSection.tsx';
@@ -19,6 +26,9 @@ const props = (over: Partial<RenderPanelProps> = {}): RenderPanelProps => ({
   render: {
     output: { ...DEFAULT_RENDER_OUTPUT, dir: '/home/projeto/Renderizacoes' },
     quality: { ...DEFAULT_PROJECT_RENDER_QUALITY },
+    shadows: { ...DEFAULT_RENDER_SHADOWS },
+    ground: { ...DEFAULT_RENDER_GROUND },
+    atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE },
   },
   session: { ...DEFAULT_PANEL_SESSION },
   status: { state: 'preview', backend: 'ready', message: '1080p · 30 fps' },
