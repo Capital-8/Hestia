@@ -7,13 +7,15 @@
 //! - `sequencia-8-frames.png`: 8 frames em câmera lenta (órbita de 0,4° por frame), metade do tamanho,
 //!   para julgar ghost.
 //!
-//! Imagem de referência (a ser julgada com Read): não há comparação numérica automática aqui.
+//! Imagem de referência: julgada com `~/hestia-tools/revisar-imagem.sh` (flash duplo) e por medida
+//! de pixel; o TAA é acumulado por um ciclo completo de jitter antes da captura.
 
 use std::path::PathBuf;
 
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
 use render_core::{Camera, Projection, Vec3};
+use render_post::TAA_HALTON_SAMPLES;
 use render_service::frame_graph::{Frame, FrameGraph};
 
 const WIDTH: u32 = 960;
@@ -126,17 +128,23 @@ fn main() {
     let mut graph = FrameGraph::new(WIDTH, HEIGHT).expect("GpuContext");
     let plain = graph.run_frame(&snapshot, &camera, &without).expect("frame sem TAA");
     let mut graph = FrameGraph::new(WIDTH, HEIGHT).expect("GpuContext");
-    let taa = graph.run_frame(&snapshot, &camera, &base).expect("frame com TAA");
+    // O primeiro frame com TAA reinicia o histórico (saída = frame atual); acumula um ciclo
+    // completo de jitter para a imagem mostrar o AA temporal de fato.
+    let mut taa = graph.run_frame(&snapshot, &camera, &base).expect("frame com TAA");
+    for _ in 1..TAA_HALTON_SAMPLES {
+        taa = graph.run_frame(&snapshot, &camera, &base).expect("frame com TAA");
+    }
     assert!(taa.stats.taa && !plain.stats.taa, "o par precisa diferir só pelo TAA");
+    assert_eq!(taa.stats.samples, 1, "prévia reporta 1 amostra por frame");
     render_post::write_png_atomic_overwriting(&dir.join("S1-sem-taa.png"), plain.width, plain.height, &plain.pixels).expect("PNG");
     render_post::write_png_atomic_overwriting(&dir.join("S1-com-taa.png"), taa.width, taa.height, &taa.pixels).expect("PNG");
 
-    // Recortes 160×90 ampliados 4×: centro, quadrante superior-esquerdo e inferior-direito.
-    let crops = [
-        (WIDTH / 2 - 80, HEIGHT / 2 - 45),
-        (WIDTH / 4, HEIGHT / 4),
-        (3 * WIDTH / 4 - 160, 3 * HEIGHT / 4 - 90),
-    ];
+    // Recortes 160×90 ampliados 4× nas bordas que a ficha pede julgar: a aresta do telhado do cubo
+    // em (360, 100) — a silhueta horizontal do topo está em y≈143, x 367..593 (cantos (−5,0,10) e
+    // (5,0,10) projetados da câmera S1-frontal para 960×540), a esfera em (591, 280) — centro
+    // projetado (670, 325), raio ≈48 px, cobrindo as duas silhuetas laterais — e o cilindro/parede
+    // em (165, 232), cujo vão vertical (x≈238..263, y 186..373) cruza o recorte.
+    let crops = [(360, 100), (591, 280), (165, 232)];
     for (name, frame) in [("zoom-sem-taa.png", &plain), ("zoom-com-taa.png", &taa)] {
         let tiles: Vec<Vec<u8>> = crops.iter().map(|(x, y)| zoom(frame, *x, *y, 160, 90, 4)).collect();
         let (w, h, pixels) = sheet(&tiles, 640, 360, 3);

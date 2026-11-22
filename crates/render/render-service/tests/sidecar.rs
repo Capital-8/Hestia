@@ -1303,9 +1303,10 @@ fn terminal_com_delta_invalido_propaga_erro_no_fio() {
 
     // ...e no terminal falha ao aplicar. O host precisa saber, não receber `cancelled`.
     send(&mut ws, json!({"t": "render.cancel", "seq": 7, "id": "cancel_bad", "jobId": "job_bad"}));
-    // F4.5: o still acumula 16 amostras (`CAPTURE_JITTER_SAMPLES`) e o cancelamento só é visto no fim
-    // do frame; a janela de 800 ms não cobre mais o terminal do job. Janela maior só neste teste.
-    let frames = recv_json_during(&mut ws, Duration::from_secs(20));
+    // F4.5: o still acumula 16 amostras (`CAPTURE_JITTER_SAMPLES`), então o terminal chega depois
+    // dos 800 ms que a janela fixa antiga esperava. Espera o próprio terminal (fatias de 50 ms) em
+    // vez de uma janela longa: janela longa sem `ack` estoura o timeout do sidecar.
+    let frames = recv_until(&mut ws, Duration::from_secs(10), |frame| frame["t"] == "render.job.error");
     assert!(
         frames
             .iter()

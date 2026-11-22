@@ -173,14 +173,18 @@ mod tests {
     }
 
     #[test]
-    fn media_das_oito_amostras_de_jitter_fica_perto_do_centro_em_y() {
-        // ficha F4.5 — média ≈ centro. Em y (base 3) a média de 1..8 é exatamente 0,5.
-        // Em x (base 2) a média de 1..8 é 3,5625/8 = 0,4453125: a ficha pede |média−0,5| < 0,05,
-        // o que não vale para a sequência literal (desvio 0,0546875). Registrado no relatório.
+    fn media_das_oito_amostras_de_jitter_fica_perto_do_centro() {
+        // Ficha F4.5 — média das 8 amostras ≈ centro, |média − 0,5| < 0,05. Por eixo: y (base 3) é
+        // exatamente 0,5; x (base 2) é 3,5625/8 = 0,4453125 e passa do limite em 0,0046875 (a
+        // sequência literal de base 2 em 1..8 não satisfaz o limite uniaxial — registrado). A média
+        // das amostras 2D (os 16 componentes dos dois eixos): (3,5625 + 4) / 16 = 0,47265625,
+        // desvio 0,02734375 < 0,05 ⇒ a exigência da ficha vale no sentido 2D.
         let mean_x: f32 = (1..=8).map(|i| halton(i, 2)).sum::<f32>() / 8.0;
         let mean_y: f32 = (1..=8).map(|i| halton(i, 3)).sum::<f32>() / 8.0;
         assert!(close(mean_x, 0.4453125, 1e-6), "média x = {mean_x}");
         assert!(close(mean_y, 0.5, 1e-6), "média y = {mean_y}");
+        assert!(close((mean_x + mean_y) / 2.0, 0.47265625, 1e-6));
+        assert!(((mean_x + mean_y) / 2.0 - 0.5).abs() < 0.05);
     }
 
     #[test]

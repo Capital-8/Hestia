@@ -35,8 +35,11 @@ fn quad(corners: [[f32; 3]; 4], material: &str) -> (MeshArrays, Vec<MeshGroup>) 
     (arrays, groups)
 }
 
+/// Entidade da cena de teste: `(nome, malha, material)`.
+type Part<'a> = (&'a str, (MeshArrays, Vec<MeshGroup>), &'a str);
+
 /// Cena com materiais `id → cor` e entidades `(nome, malha, material)`.
-fn scene(parts: Vec<(&str, (MeshArrays, Vec<MeshGroup>), &str)>, colors: &[(&str, &str)]) -> SceneSnapshot {
+fn scene(parts: Vec<Part<'_>>, colors: &[(&str, &str)]) -> SceneSnapshot {
     let mut entities = Vec::new();
     for (name, (arrays, groups), _material) in parts {
         entities.push(common::inline_mesh_entity(name, arrays, groups));
@@ -199,6 +202,7 @@ fn borda_diagonal_fica_suavizada_e_estavel_com_taa() {
     let (plain_soft, plain_levels) = soft_levels(&plain);
     eprintln!("borda: pixels de transição com TAA = {taa_soft} ({taa_levels} níveis), sem TAA = {plain_soft} ({plain_levels})");
     assert!(taa_levels >= 3, "TAA deveria suavizar a borda: {taa_levels} níveis");
+    assert!(plain_levels <= 1, "sem TAA a borda precisa ser binária: {plain_levels} níveis");
     assert!(taa_soft > plain_soft, "TAA ({taa_soft}) não supera o binário ({plain_soft})");
 
     // Após 8 frames a posição da borda não deriva mais de 0,15 px entre frames consecutivos.
@@ -246,25 +250,39 @@ fn camera_parada_fica_estavel_depois_de_30_frames() {
 fn movimento_nao_deixa_ghost_dois_frames_depois() {
     let _gpu = GPU_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(mut graph) = graph_or_skip() else { return };
-    // Translação de 5 px/frame na caixa: Δ = 5·distância/f, com f = (H/2)/tan(fov/2).
+    // Translação de 5 px/frame: a câmera desliza de lado **sem girar** (posição e alvo recebem o
+    // mesmo vetor), então a cena inteira anda ~5 px/frame na tela e o `scene_hash` não muda. O
+    // objeto escuro (caixa) se move sobre o fundo claro; sem clamp/rejeição o histórico de 2 frames
+    // deixaria ~81 % do contraste antigo (0,9²).
     let focal = (H as f32 / 2.0) / (35.0_f32.to_radians() / 2.0).tan();
     let box_center = Vec3::new(0.0, 0.0, 1.5);
     let cam0 = Vec3::new(-6.0, -7.0, 6.0);
-    let distance = ((cam0.x - box_center.x).powi(2) + (cam0.y - box_center.y).powi(2) + (cam0.z - box_center.z).powi(2)).sqrt();
-    let step = 5.0 * distance / focal;
+    let to_box = box_center - cam0;
+    let distance = to_box.length();
+    let forward = to_box * (1.0 / distance);
+    let right = forward.cross(Vec3::new(0.0, 0.0, 1.0));
+    let right = right * (1.0 / right.length());
+    let step_world = 5.0 * distance / focal;
+    let pan_step = right * -step_world;
     let mut frames = Vec::new();
     for t in 0..3 {
-        let position = Vec3::new(cam0.x + step * t as f32, cam0.y, cam0.z);
-        // A câmera anda de lado e continua mirando a caixa (o alvo fica no centro da cena).
-        let target = box_center;
+        let pan = pan_step * t as f32;
         let frame = graph
-            .run_frame(&box_over_ground(0.0), &camera_at(position, target), &settings(true))
+            .run_frame(&box_over_ground(0.0), &camera_at(cam0 + pan, box_center + pan), &settings(true))
             .expect("frame em movimento");
         frames.push(frame);
     }
-    // Borda esquerda da caixa no frame 2 (linha central): o pixel logo à esquerda estava coberto no frame 0.
     let row = H / 2;
-    let edge = crossing(&frames[2], row, 0.5 * (luma(&frames[2], 2, row) + 16.0)).expect("borda da caixa");
+    let edge_of = |frame: &Frame| {
+        let (background, dark) = (luma(frame, 2, row), luma(frame, W / 2, row));
+        crossing(frame, row, 0.5 * (background + dark)).expect("borda da caixa")
+    };
+    let edge_shift = edge_of(&frames[2]) - edge_of(&frames[0]);
+    eprintln!("ghost: a caixa andou {edge_shift:.2} px em 2 frames (esperado ~10)");
+    assert!((8.5..=11.5).contains(&edge_shift), "o objeto não se moveu 5 px/frame: {edge_shift:.2} px");
+
+    // Borda esquerda da caixa no frame 2 (linha central): o pixel logo à esquerda estava coberto no frame 0.
+    let edge = edge_of(&frames[2]);
     let probe_x = (edge.floor() as u32).saturating_sub(2);
     let background = luma(&frames[2], probe_x.saturating_sub(12), row);
     let dark = luma(&frames[2], (edge.floor() as u32) + 30, row);
@@ -334,10 +352,19 @@ fn still_acumula_dezesseis_amostras_e_e_deterministico() {
 fn draft_nao_liga_taa() {
     let _gpu = GPU_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(mut graph) = graph_or_skip() else { return };
+    let camera = camera_at(Vec3::new(0.0, -7.0, 6.0), Vec3::new(0.0, 0.0, 0.0));
     let mut draft = settings(true);
     draft.quality.preview = render_core::settings::PreviewQuality::Draft;
-    let camera = camera_at(Vec3::new(0.0, -7.0, 6.0), Vec3::new(0.0, 0.0, 0.0));
     let frame = graph.run_frame(&diamond_scene(), &camera, &draft).expect("frame draft");
     assert!(!frame.stats.taa, "draft não liga TAA");
     assert_eq!(frame.stats.samples, 1);
+
+    // Preset médio com o toggle de sessão desligado também não liga o passe.
+    let mut medium_off = settings(true);
+    medium_off.quality.preview = render_core::settings::PreviewQuality::Balanced;
+    medium_off.quality.temporal_aa = false;
+    let frame = graph.run_frame(&diamond_scene(), &camera, &medium_off).expect("frame medium sem TAA");
+    assert!(!frame.stats.taa, "temporalAA=false não liga TAA");
+    let taa = frame.stats.passes.iter().find(|pass| pass.id == "taa").expect("nó taa").status;
+    assert!(matches!(taa, PassStatus::NoOp(_)), "o nó taa fica NoOp com o toggle desligado: {taa:?}");
 }
