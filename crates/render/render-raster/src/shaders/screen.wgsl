@@ -4,7 +4,7 @@
 //
 // Reduções da F1 (ver DESVIOS.md): céu é gradiente analítico + disco solar, sem LUT; a luz é um
 // directional Lambert; o ambiente é uma constante hemisférica (sem IBL/SSAO).
-// `gbuffer_color` é um alvo `Rgba8UnormSrgb`: `textureLoad` devolve o albedo já decodificado para
+// `gbuffer_albedo` é um alvo `Rgba8UnormSrgb`: `textureLoad` devolve o albedo já decodificado para
 // linear (M1/DV-11), então o produto de luz acontece em linear sem `pow(2.2)` extra.
 
 struct Frame {
@@ -18,14 +18,18 @@ struct Frame {
     depth_ab: vec4<f32>,
     lighting: vec4<f32>,
     screen: vec4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    jitter: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;
-@group(1) @binding(0) var gbuffer_color: texture_2d<f32>;
-@group(1) @binding(1) var gbuffer_normal: texture_2d<f32>;
+@group(1) @binding(0) var gbuffer_albedo: texture_2d<f32>;
+@group(1) @binding(1) var gbuffer_normal_rough: texture_2d<f32>;
 @group(1) @binding(2) var gbuffer_depth: texture_depth_2d;
 @group(1) @binding(3) var sky_color: texture_2d<f32>;
 @group(1) @binding(4) var sky_irradiance: texture_2d<f32>;
+// Ainda sem uso (PBR é a F2.3): r metalness, g specular, b shading model, a flags.
+@group(1) @binding(5) var gbuffer_material: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -89,8 +93,8 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     if (depth <= 0.0) {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let normal = normalize(textureLoad(gbuffer_normal, coord, 0).rgb * 2.0 - 1.0);
-    let albedo = textureLoad(gbuffer_color, coord, 0).rgb;
+    let normal = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+    let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
     let sun = normalize(frame.sun_dir.xyz);
     let n_dot_l = max(dot(normal, sun), 0.0);
     // Lambert sem BRDF final (F2); a irradiância do céu entra só como preenchimento declarado.
@@ -111,8 +115,8 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
         // Fundo: a radiação do céu pintada pelo nó sky-atmosphere.
         return vec4<f32>(textureLoad(sky_color, coord, 0).rgb, 1.0);
     }
-    let normal = normalize(textureLoad(gbuffer_normal, coord, 0).rgb * 2.0 - 1.0);
-    let albedo = textureLoad(gbuffer_color, coord, 0).rgb;
+    let normal = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+    let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
     let irradiance = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb;
     let hemi = 0.5 + 0.5 * clamp(normal.z, -1.0, 1.0);
     let ambient = irradiance * (frame.lighting.x * (0.5 + 0.5 * hemi));

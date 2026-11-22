@@ -12,7 +12,7 @@
 //!
 //! | # | Nó | Implementação F1 |
 //! |---:|---|---|
-//! | 1 | `gbuffer-culling` | culling CPU + GBuffer cor/normal/profundidade |
+//! | 1 | `gbuffer-culling` | culling CPU + GBuffer v2 (5 alvos de cor + profundidade) |
 //! | 2 | `shadows-csm` | **no-op declarado** (CSM real é F2) |
 //! | 3 | `sky-atmosphere` | gradiente analítico + disco solar, sem LUT |
 //! | 4 | `direct-lighting-materials` | um directional Lambert, sem BRDF final |
@@ -25,13 +25,16 @@
 pub mod culling;
 pub mod gbuffer;
 pub mod gpu;
+pub mod octahedral;
 pub mod params;
 pub mod pipeline;
+pub mod readback;
 pub mod upload;
 
 pub use culling::{cull, CullResult, Frustum, Plane};
 pub use gbuffer::{
-    ColorTarget, FrameTargets, GBUFFER_COLOR_FORMAT, GBUFFER_DEPTH_FORMAT, GBUFFER_NORMAL_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
+    ColorTarget, FrameTargets, GBUFFER_ALBEDO_FORMAT, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, GBUFFER_GEOM_NORMAL_FORMAT, GBUFFER_MATERIAL_FORMAT,
+    GBUFFER_NORMAL_ROUGH_FORMAT, GBUFFER_VELOCITY_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
 };
 pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use pipeline::{FrameUniforms, RasterPipelines, FULLSCREEN_VERTICES};

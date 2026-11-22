@@ -8,6 +8,7 @@
 //! - `shadows-csm` — **no-op** (CSM real é F2); lê `gbuffer.depth`, não escreve `shadow.csm`;
 //! - `sky-atmosphere` — gradiente analítico + disco solar, sem LUT/nuvem/névoa (F3); a
 //!   irradiância média 1×1 é escrita por `queue.write_texture`, **sem** segundo render pass (M3);
+//! - `gbuffer-culling` — GBuffer v2 (5 alvos de cor + profundidade; velocidade usa `prev_view_proj`);
 //! - `direct-lighting-materials` — um directional Lambert, sem BRDF final (F2);
 //! - `ambient-ibl-ssao` — ambiente hemisférico constante, sem IBL/SSAO (F2/F3);
 //! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op por alias de alvo** (a F1 não move
@@ -22,7 +23,7 @@ use std::time::Instant;
 use render_atmosphere::SkyParams;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings;
-use render_core::Camera;
+use render_core::{Camera, Mat4};
 use render_post::{ToneParams, TonemapPass};
 use render_raster::params::{DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, SKY_IRRADIANCE_SIDE};
 use render_raster::{cull, srgb_hex_to_linear, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, RasterPipelines, LDR_FORMAT};
@@ -143,6 +144,8 @@ pub struct FrameGraph {
     readback: wgpu::Buffer,
     width: u32,
     height: u32,
+    /// `view_proj` do frame anterior (velocidade do GBuffer v2); `None` antes do primeiro frame.
+    prev_view_proj: Option<Mat4>,
 }
 
 impl FrameGraph {
@@ -191,7 +194,14 @@ impl FrameGraph {
             readback,
             width,
             height,
+            prev_view_proj: None,
         }
+    }
+
+    /// Contexto de GPU e alvos do último frame (leitura de depuração dos alvos do GBuffer).
+    #[must_use]
+    pub fn debug_targets(&self) -> (&GpuContext, &FrameTargets) {
+        (&self.gpu, &self.targets)
     }
 
     #[must_use]
@@ -240,6 +250,8 @@ impl FrameGraph {
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
 
+        // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
+        let prev_view_projection = self.prev_view_proj.unwrap_or(view_projection);
         let uniforms = FrameUniforms {
             view_proj: mat4_to_uniform(&view_projection),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
@@ -251,7 +263,10 @@ impl FrameGraph {
             depth_ab: [depth_a, depth_b, 0.0, 0.0],
             lighting: [AMBIENT_STRENGTH, settings.atmosphere.exposure.ev as f32, 0.0, 0.0],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
+            prev_view_proj: mat4_to_uniform(&prev_view_projection),
+            jitter: [0.0; 4],
         };
+        self.prev_view_proj = Some(view_projection);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         self.tonemap.update(&self.gpu.queue, ToneParams::from_settings(settings));
 
@@ -266,24 +281,11 @@ impl FrameGraph {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("gbuffer-culling"),
                 color_attachments: &[
-                    Some(wgpu::RenderPassColorAttachment {
-                        view: &self.targets.gbuffer_color.view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    }),
-                    Some(wgpu::RenderPassColorAttachment {
-                        view: &self.targets.gbuffer_normal.view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    }),
+                    Some(clear_attachment(&self.targets.gbuffer_albedo.view)),
+                    Some(clear_attachment(&self.targets.gbuffer_normal_rough.view)),
+                    Some(clear_attachment(&self.targets.gbuffer_material.view)),
+                    Some(clear_attachment(&self.targets.gbuffer_geom_normal.view)),
+                    Some(clear_attachment(&self.targets.gbuffer_velocity.view)),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.targets.gbuffer_depth_view,
@@ -551,6 +553,19 @@ fn create_readback(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Buff
     })
 }
 
+/// Anexo de cor do GBuffer: limpa com zero (albedo: preto) e guarda.
+fn clear_attachment(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
+    wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations {
+            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            store: wgpu::StoreOp::Store,
+        },
+    }
+}
+
 fn zero_uniforms(width: u32, height: u32) -> FrameUniforms {
     FrameUniforms {
         view_proj: [[0.0; 4]; 4],
@@ -563,6 +578,8 @@ fn zero_uniforms(width: u32, height: u32) -> FrameUniforms {
         depth_ab: [-1.0, -1.0, 0.0, 0.0],
         lighting: [AMBIENT_STRENGTH, 0.0, 0.0, 0.0],
         screen: [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32],
+        prev_view_proj: [[0.0; 4]; 4],
+        jitter: [0.0; 4],
     }
 }
 
