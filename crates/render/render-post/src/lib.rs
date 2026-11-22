@@ -11,7 +11,9 @@
 pub mod encode_png;
 pub mod params;
 pub mod tonemap;
+pub mod tonemap_cpu;
 
 pub use encode_png::{encode_png, encode_png_with_alpha, linear_rgba_to_srgb, linear_to_srgb, write_png_atomic, write_png_atomic_overwriting, EncodeError};
-pub use params::ToneParams;
+pub use params::{ToneParams, TONE_MAP_SCALE_DEFAULT};
 pub use tonemap::{TonemapPass, TONEMAP_SHADER};
+pub use tonemap_cpu::aces_hill;
