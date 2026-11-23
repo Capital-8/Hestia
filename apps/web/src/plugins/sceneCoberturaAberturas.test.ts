@@ -226,7 +226,7 @@ describe('W9c — portas, janelas e escadas chegam ao contrato com geometria e m
     expect(v.material.name).toBe('Vidro azul');
     expect(v.material.color).toBe('#5f6368');
     expect(v.material.opacity).toBe(0.55);
-    expect(v.material.gloss).toBe(0.9); // o tipo não traz gloss: herda o do material base
+    expect(v.material.gloss).toBe(0.675); // 0,75 × 0,9 (W9r): o tipo não traz gloss, herda o do material base
     expect(v.grupo.count).toBeGreaterThan(0);
     // O material base continua no contrato, com a cor do projeto.
     expect(c.materials.find((m) => m.id === 'mat_vidro_azul')!.color).toBe('#88ccdd');

@@ -8,7 +8,7 @@ import type { TexturasCatalogo } from '@hestia/io';
 import type { AvisoTextura } from '../render/integracao/avisosTextura.ts';
 import { texturaProceduralDoMaterial, texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
-import { avisarSobreposicao, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
+import { avisarSobreposicao, glossDoContrato, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -158,16 +158,17 @@ const numeroDaAparencia = (x: number | undefined): number | undefined => (typeof
 
 /**
  * Propriedades PBR do contrato que o 3D usa (`Materiais3D.face`, `materiais3d.ts:135`): `aparencia.rugosidade` é a
- * `roughness` do `MeshStandardMaterial` e o contrato guarda o brilho, complemento dela (`roughness = 1 − gloss`,
- * `material.rs:104-106`); `aparencia.metal` é o `metalness`; a opacidade é a do material, como no 3D.
- * Ausente = exatamente o comportamento anterior (`gloss`/`opacity` do material, sem `metalness`).
+ * `roughness` do `MeshStandardMaterial` e o contrato guarda o brilho complemento dela; ausente, a rugosidade do 3D é
+ * `1 − gloss·0,75` e o contrato leva `gloss = 0,75·gloss` para o sidecar (`1 − gloss`) igualar o 3D — a regra única é
+ * `glossDoContrato` (`resolverMaterial.ts`, W9r). `aparencia.metal` é o `metalness`; a opacidade é a do material, como
+ * no 3D. Ausente de aparência = comportamento anterior, exceto o `gloss` (W9r).
  */
 export function propriedadesPbr(m: Material): Pick<SceneMaterial, 'gloss' | 'opacity' | 'metalness'> {
   const a = m.aparencia;
   const rugosidade = numeroDaAparencia(a?.rugosidade);
   const metal = numeroDaAparencia(a?.metal);
   return {
-    gloss: rugosidade === undefined ? m.gloss : entreZeroEUm(1 - rugosidade),
+    gloss: glossDoContrato(m.gloss, rugosidade),
     opacity: m.opacity,
     ...(metal === undefined ? {} : { metalness: entreZeroEUm(metal) }),
   };

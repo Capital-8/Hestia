@@ -49,6 +49,26 @@ export function avisarSobreposicao(a: AvisoTextura, saida?: (a: AvisoTextura) =>
   });
 }
 
+/** Grampeia em 0..1 (limites do contrato para `gloss`; o piso do sidecar é 2e-4, longe dos valores daqui). */
+const entreZeroEUm = (x: number): number => Math.min(1, Math.max(0, x));
+
+/** 4 casas, como a forma canônica do material único (`materialUnico.ts:82`): evita ruído binário no contrato. */
+const quatroCasas = (x: number): number => Math.round(x * 1e4) / 1e4;
+
+/**
+ * W9r — brilho do contrato para que a rugosidade do sidecar IGUALEM a do 3D. O 3D usa
+ * `roughness = aparencia.rugosidade ?? (1 − gloss·0,75)` (`materiais3d.ts:135`, `materialEfetivo`, `materialBlocks.ts:125`)
+ * e o sidecar faz `roughness = 1 − gloss` com piso (`material.rs:104-106`). Com rugosidade explícita o contrato continua
+ * `gloss = 1 − rugosidade`; sem ela, `gloss = 0,75·gloss` (o piso não entra: `gloss ≤ 0,75` dá `roughness ≥ 0,25`), com
+ * 4 casas para o literal bater (0,8 → 0,6) e o contrato não levar ruído binário.
+ * FUNÇÃO ÚNICA de todos os caminhos do `resolverMaterial` (projeto, componente/acabamento, vidro tingido e bloco — o
+ * bloco chega com `gloss = 1 − fm.roughness`, como o 3D o sintetiza em `furnitureCena.ts:24`).
+ */
+export function glossDoContrato(brilho: number, rugosidade?: number): number {
+  if (typeof rugosidade === 'number' && Number.isFinite(rugosidade)) return entreZeroEUm(1 - rugosidade);
+  return quatroCasas(entreZeroEUm(brilho * 0.75));
+}
+
 /** AvisoMaterial → AvisoTextura (vocabulário único de avisos). */
 export function avisoDeSobreposicao(a: AvisoMaterial, saida?: (a: AvisoTextura) => void): void {
   avisarSobreposicao({ codigo: a.codigo, ...(a.materialId ? { materialId: a.materialId } : {}), detalhe: a.detalhe ?? '' }, saida);
@@ -269,7 +289,12 @@ export function resolverMaterial(ctx: ContextoMaterial, alvo: AlvoMaterial, slot
   // Blocos: procedural não entra no contrato (sem registro de `SceneTexture` em `sceneBlocos.ts`); cor/embutida como antes.
   const ctxDoContrato = alvo.tipo === 'bloco' && ctx.procedurais ? { ...ctx, procedurais: false } : ctx;
   const campos = camposDeTextura(r.material, ctxDoContrato);
-  const scene: SceneMaterial = { ...paraSceneMaterial(id, r.material), ...(campos ?? {}) };
+  // W9r: o `gloss` do contrato vem da função única (paridade da rugosidade com o 3D), não do `gloss` cru do modelo.
+  const scene: SceneMaterial = {
+    ...paraSceneMaterial(id, r.material),
+    gloss: glossDoContrato(r.material.gloss, r.material.rugosidade),
+    ...(campos ?? {}),
+  };
   // `paraSceneMaterial` zera o fator de uma textura embutida (os bytes já trazem a cor), mas um ajuste de cor explícito
   // do usuário é um TINT: o contrato multiplica `color` pela textura em linear (CONTRATO-CENA §3.4).
   if (tinta !== undefined) scene.color = tinta;

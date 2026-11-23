@@ -82,7 +82,7 @@ describe('blocos no contrato de cena (W9)', () => {
     expect(m.uvSource).toBe('mesh');
     expect(m.color).toBe('#ffffff');
     expect(m.textureMapping).toEqual({ scaleMeters: 0.5, rotationDeg: 0, offsetMeters: [0, 0], repeat: true });
-    expect(m.gloss).toBeCloseTo(0.4, 6);
+    expect(m.gloss).toBeCloseTo(0.3, 6);
     expect(a.groups).toEqual([{ start: 0, count: 36, materialId: fm.id }]);
   });
 

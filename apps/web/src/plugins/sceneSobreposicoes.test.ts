@@ -95,7 +95,7 @@ describe('B4.3 — blocos: variante por instância, outras instâncias intactas'
     const { store, slot } = projetoBlocos();
     const antes = semSobreposicao(store.project);
     expect(gruposDe(antes, 'f2')).toEqual(['m1']);
-    expect(material(antes, 'm1')).toMatchObject({ color: '#808080', gloss: 0.5, opacity: 1 });
+    expect(material(antes, 'm1')).toMatchObject({ color: '#808080', gloss: 0.375, opacity: 1 });
 
     store.exec({ type: 'setSobreposicao', alvo: { kind: 'furniture', id: 'f2' }, slot, valor: { tipo: 'ajuste', cor: '#ff0000' } });
     const depois = semSobreposicao(store.project);
@@ -103,8 +103,8 @@ describe('B4.3 — blocos: variante por instância, outras instâncias intactas'
     expect(gruposDe(depois, 'f2')).toEqual(['m1~8168754991c3']);
     expect(gruposDe(depois, 'f1')).toEqual(['m1']);
     expect(gruposDe(depois, 'f3')).toEqual(['m1']);
-    expect(material(depois, 'm1~8168754991c3')).toMatchObject({ id: 'm1~8168754991c3', color: '#ff0000', gloss: 0.5, opacity: 1 });
-    expect(material(depois, 'm1')).toMatchObject({ color: '#808080', gloss: 0.5, opacity: 1 });
+    expect(material(depois, 'm1~8168754991c3')).toMatchObject({ id: 'm1~8168754991c3', color: '#ff0000', gloss: 0.375, opacity: 1 });
+    expect(material(depois, 'm1')).toMatchObject({ color: '#808080', gloss: 0.375, opacity: 1 });
     expect(depois.materials.filter((m) => m.id.startsWith('m1~'))).toHaveLength(1);
     // Malha compartilhada das outras duas; o id do material entra no hash HSM1, então a editada tem malha de variante.
     expect(hashDe(depois, 'f1')).toBe(hashDe(antes, 'f1'));
@@ -155,7 +155,7 @@ describe('B4.3 — blocos: variante por instância, outras instâncias intactas'
     store.exec({ type: 'setSobreposicao', alvo: { kind: 'furniture', id: 'f2' }, slot, valor: { tipo: 'ref', materialId: 'mat_azul' } });
     const comRef = semSobreposicao(store.project);
     expect(gruposDe(comRef, 'f2')[0]).toMatch(/^m1~[0-9a-f]{12}$/);
-    expect(material(comRef, gruposDe(comRef, 'f2')[0]!)).toMatchObject({ color: '#0000ff', gloss: 0.5, opacity: 1 });
+    expect(material(comRef, gruposDe(comRef, 'f2')[0]!)).toMatchObject({ color: '#0000ff', gloss: 0.375, opacity: 1 });
 
     store.undo();
     // `ref` inexistente só existe em arquivo (o comando recusa): simula o dado e prova que a exportação não lança.
@@ -328,7 +328,7 @@ describe('B4.3 — cozinha do ouro: 3 instâncias do mesmo armário', () => {
     const id = gruposDe(c, 'arm1#0')[0]!;
     expect(material(c, id)).toMatchObject({
       id,
-      gloss: 0.9,
+      gloss: 0.675,
       metalness: 0.3,
       opacity: 0.5,
       uvSource: 'mesh',
@@ -364,15 +364,15 @@ describe('B4.4 — componentes da biblioteca: variante por instância', () => {
     expect(slot).toBe('c:comp_corpo');
     const antes = exportarBiblioteca(store.project);
     expect(gruposDe(antes, 'c1')).toEqual(['comp_corpo', 'comp_fundo']);
-    expect(material(antes, 'comp_corpo')).toMatchObject({ color: '#808080', gloss: 0.5 });
+    expect(material(antes, 'comp_corpo')).toMatchObject({ color: '#808080', gloss: 0.375 });
 
     store.exec({ type: 'setSobreposicao', alvo: { kind: 'component', id: 'c1' }, slot, valor: { tipo: 'ajuste', cor: '#ff0000' } });
     const depois = exportarBiblioteca(store.project);
 
     expect(gruposDe(depois, 'c1')).toEqual(['comp_corpo~8168754991c3', 'comp_fundo']);
     expect(gruposDe(depois, 'c2')).toEqual(['comp_corpo', 'comp_fundo']);
-    expect(material(depois, 'comp_corpo~8168754991c3')).toMatchObject({ color: '#ff0000', gloss: 0.5, opacity: 1 });
-    expect(material(depois, 'comp_corpo')).toMatchObject({ color: '#808080', gloss: 0.5 });
+    expect(material(depois, 'comp_corpo~8168754991c3')).toMatchObject({ color: '#ff0000', gloss: 0.375, opacity: 1 });
+    expect(material(depois, 'comp_corpo')).toMatchObject({ color: '#808080', gloss: 0.375 });
     expect(hashDe(depois, 'c2')).toBe(hashDe(antes, 'c2'));
 
     const ops = opsEntre(antes, depois);
