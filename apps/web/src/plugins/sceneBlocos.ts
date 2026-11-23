@@ -17,6 +17,7 @@ import {
 } from '@hestia/model';
 import type { SceneEntity, SceneMaterial, SceneMesh, SceneTexture } from '@hestia/plugin-api';
 import type { AvisoTextura, CodigoAvisoTextura } from '../render/integracao/avisosTextura.ts';
+import { blocoVisivel, type EstadoDaVista } from '../render/integracao/sceneVisibilidade.ts';
 import { avisoDeSobreposicao, avisarSobreposicao, resolverMaterial, type ContextoMaterial } from './resolverMaterial.ts';
 
 /**
@@ -302,13 +303,17 @@ function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef, idDoGrup
  * Blocos da cena: entidades (uma por instância × peça), materiais (com a textura embutida) e texturas.
  * `ctx` é o contexto do resolvedor único (`resolverMaterial`): material do projeto vence a embutida, e o id/ds/nu saem
  * de lá. `opcoes === false` não envia textura embutida (plugins, web).
+ * `visibilidade` é o estado da vista (A5): móvel oculto, categoria de bloco desligada ou nível fora da vista não vira
+ * entidade — a mesma regra do 3D (`blocoVisivel`). Ausente = tudo visível, saída idêntica à de antes da A5.
  */
-export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: OpcoesBlocos | false = {}): BlocosDaCena {
+export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: OpcoesBlocos | false = {}, visibilidade?: EstadoDaVista): BlocosDaCena {
   const out: BlocosDaCena = { entities: [], materials: new Map(), textures: [] };
   const assets = project.furniture?.assets;
   if (!assets) return out;
   const texturas = new Map<string, SceneTexture>();
-  const moveis = Object.values(project.elements).filter((e): e is Furniture => isFurniture(e as { kind: string }));
+  const moveis = Object.values(project.elements)
+    .filter((e): e is Furniture => isFurniture(e as { kind: string }))
+    .filter((e) => blocoVisivel(e, visibilidade));
   moveis.sort((a, b) => (a.id < b.id ? -1 : 1));
   const cotas = new Map(project.levels.map((l) => [l.id, l.elevation]));
 

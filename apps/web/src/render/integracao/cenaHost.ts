@@ -20,16 +20,19 @@ import {
   type SceneSnapshot,
   type StillFormat,
 } from '@hestia/plugin-api';
-import { RENDER_DESKTOP_LIMITS, renderOf, renderSettingsOf, type Project } from '@hestia/model';
+import { RENDER_DESKTOP_LIMITS, renderOf, renderSettingsOf, view3dOf, type Project } from '@hestia/model';
 import { ModelScene } from '@hestia/render';
 import type { Object3D } from 'three';
 import { editor } from '../../editor/controller.ts';
+import { useUi } from '../../editor/state.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
+import { visibilityOf } from '../../editor/viewVisibility.ts';
 import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
 import { baseAtual, carregarCatalogo, catalogoEmCache, PREFIXO_CATALOGO } from '../../editor/texturasOnline.ts';
 import { buildSceneContent } from '../../plugins/sceneExport.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
 import { avisoDeTexturaDeBloco, texturaLocalDeBloco } from './texturasBlocos.ts';
+import { categoriasOcultasDe, type EstadoDaVista } from './sceneVisibilidade.ts';
 import type { RenderCaptureDraft } from '../session/types.ts';
 import type { RenderViewSessionState } from '../../editor/renderView.ts';
 
@@ -43,26 +46,47 @@ export interface OpcoesCena {
 
 /**
  * Cena de onde o render extrai as malhas: a vista 3D viva quando existe (mais barata) ou uma `ModelScene`
- * headless montada a partir do projeto (abertura fria, DV-72). A headless é cacheada por projeto: o
- * `update` só roda quando o projeto muda.
+ * headless montada a partir do projeto (abertura fria, DV-72). A headless é cacheada por projeto E pelo estado de
+ * visibilidade (A5): a visibilidade não muda o projeto, mas muda o que a cena desenha.
  */
-let headless: { projeto: Project; cena: ModelScene } | null = null;
+let headless: { projeto: Project; visibilidade: string; cena: ModelScene } | null = null;
 
-function cenaFonte(p: Project): Object3D | null {
+/** Chave estável do estado de visibilidade que a cena 3D usa (determinística: listas ordenadas). */
+function chaveDeVisibilidade(visibilidade?: EstadoDaVista): string {
+  const ocultos = visibilidade?.ocultos;
+  const categorias = visibilidade?.categoriasOcultas;
+  return `${ocultos && ocultos.size > 0 ? [...ocultos].sort().join(',') : ''}|${categorias && categorias.size > 0 ? [...categorias].sort().join(',') : ''}`;
+}
+
+function cenaFonte(p: Project, visibilidade?: EstadoDaVista): Object3D | null {
   const viva = lerCena3D()?.scene;
   if (viva) return viva;
+  const chave = chaveDeVisibilidade(visibilidade);
+  const ocultos = visibilidade?.ocultos;
   try {
-    if (!headless || headless.projeto !== p) {
+    if (!headless || headless.projeto !== p || headless.visibilidade !== chave) {
       const cena = new ModelScene({ moveis: { sincrono: true } });
       cena.texturas = texturas3d;
       const niveis = p.levels.map((l) => editor.resolved(l.id));
-      cena.update(p, niveis, { edges: false, shadows: true, dark: false });
-      headless = { projeto: p, cena };
+      cena.update(p, niveis, { edges: false, shadows: true, dark: false, ...(ocultos && ocultos.size > 0 ? { hidden: ocultos } : {}) });
+      headless = { projeto: p, visibilidade: chave, cena };
     }
     return headless.cena.scene;
   } catch {
     return null;
   }
+}
+
+/**
+ * Visibilidade da vista que o render espelha (A5): a vista 3D, a mesma que `ViewportCanvas` passa ao `ModelScene`.
+ * Ocultar na vista (Hide in View permanente + temporário, isolamento e Reveal) sai de `visibilityOf` com a vista forçada
+ * para 3D (o render é uma aba própria; a planta ativa não pode ditar o que ele mostra), e as categorias desligadas saem
+ * de `view3dOf(p).overrides` — é o `shown('generic')` que esconde móveis e componentes na cena 3D.
+ * Níveis: o 3D monta todos os níveis do projeto, então nenhum nível é filtrado aqui.
+ */
+export function estadoDaVistaDeRender(p: Project, st: ReturnType<typeof useUi.getState> = useUi.getState()): EstadoDaVista {
+  const vis = visibilityOf(p, { ...st, view: '3d' });
+  return { ocultos: vis.hidden, categoriasOcultas: categoriasOcultasDe(view3dOf(p)) };
 }
 
 /**
@@ -86,7 +110,16 @@ function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCac
 export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
   // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
   // W9: os blocos levam a textura embutida só no desktop (o cache de texturas é do app nativo); web/WASM fica congelado.
-  const conteudo = buildSceneContent(p, cenaFonte(p), texturasDaCena(p), emDesktopComRender() ? { resolver: texturaLocalDeBloco, aviso: (a) => avisoDeTexturaDeBloco(a) } : false);
+  // A5: a visibilidade da vista 3D (ocultos, categorias desligadas) vale para blocos e componentes da biblioteca.
+  const visibilidade = estadoDaVistaDeRender(p);
+  const conteudo = buildSceneContent(
+    p,
+    cenaFonte(p, visibilidade),
+    texturasDaCena(p),
+    emDesktopComRender() ? { resolver: texturaLocalDeBloco, aviso: (a) => avisoDeTexturaDeBloco(a) } : false,
+    {},
+    visibilidade,
+  );
   return {
     contract: RENDER_CONTRACT,
     projectId: opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`,
