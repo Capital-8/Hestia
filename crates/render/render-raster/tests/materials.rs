@@ -860,3 +860,353 @@ fn w9_instancia_espelhada_aparece_de_fora_para_dentro() {
     let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
     assert_pixel(&frame, 128, 128, [255, 128, 0], "sem espelho");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Onda D (VALIDACAO-GPU.md §3, F01–F13): lacunas de GPU fechadas. Todos `#[ignore]`: rodam só na janela de
+// validação, um por processo (`--ignored --exact --test-threads=1`). Valores literais; ±2/255 quando não dito o contrário.
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Pixel (coluna, linha) que contém o ponto (x, z) do plano y = 0 visto da `front_camera` (inverso de `plane_edge`).
+fn wall_pixel_of(x: f32, z: f32) -> (u32, u32) {
+    let half = (FOV_Y * 0.5).tan() * 8.0;
+    let column = ((x / half + 1.0) * 0.5 * SIDE as f32 - 0.5).round();
+    let row = ((1.0 - z / half) * 0.5 * SIDE as f32 - 0.5).round();
+    (column as u32, row as u32)
+}
+
+/// Parede planar (y = 0) com a textura `tex-bloco` no mapeamento do mundo (uv = (x, z), escala 1 m) e `repeat` dado.
+fn planar_block_scene(repeat: bool) -> SceneSnapshot {
+    let mut planar = material("mp", "#ffffff", 0.5);
+    planar.textures = vec![MaterialTexture {
+        slot: TextureSlot::Color,
+        texture_id: "tex-bloco".to_owned(),
+    }];
+    planar.texture_mapping.repeat = repeat;
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    checker_scene(scene_mesh("w9-planar", positions, normals, indices, Vec::new()), planar)
+}
+
+/// Imagem 2×2 uniforme com os três canais dados (para mapas de roughness e normal).
+fn uniform_image(red: u8, green: u8, blue: u8) -> CpuImage {
+    CpuImage {
+        width: 2,
+        height: 2,
+        rgba: [red, green, blue, 255].repeat(4),
+    }
+}
+
+/// Soma da luminância HDR do quadro inteiro; falha se algum pixel não for finito.
+fn luminance_sum(frame: &Frame) -> f32 {
+    let mut total = 0.0;
+    for row in 0..SIDE {
+        for column in 0..SIDE {
+            let value = luminance_at(frame, SIDE, column, row);
+            assert!(value.is_finite(), "luminância não finita em ({column},{row}): {value}");
+            total += value;
+        }
+    }
+    total
+}
+
+/// (mínimo, máximo) da luminância HDR do quadro inteiro; falha se algum pixel não for finito.
+fn luminance_extremes(frame: &Frame) -> (f32, f32) {
+    let (mut lowest, mut highest) = (f32::INFINITY, f32::NEG_INFINITY);
+    for row in 0..SIDE {
+        for column in 0..SIDE {
+            let value = luminance_at(frame, SIDE, column, row);
+            assert!(value.is_finite(), "luminância não finita em ({column},{row}): {value}");
+            lowest = lowest.min(value);
+            highest = highest.max(value);
+        }
+    }
+    (lowest, highest)
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn w9_repeat_falso_nao_grampeia_a_uv_da_malha() {
+    // F01 (malha), V31. UV 0..2 com `repeat = false`: a UV da malha nunca é grampeada (W9, `gbuffer.wgsl`), então o
+    // padrão repete 2× como em `w9_uv_com_repeticao_2x_repete_o_padrao`: 4×4 casas de 32 px; casa (i, j) é vermelha
+    // se (i + j) é par e azul se é ímpar. Centros em 80,5 / 112,5 / 144,5 / 176,5.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    rig.uploader.register_image("tex-bloco", red_blue_image());
+    let mut material = block_material("mb", "#ffffff", Some("tex-bloco"));
+    material.texture_mapping.repeat = false;
+    let scene = checker_scene(uv_quad("w9-quad-repeat-falso", 64.5, 192.5, 64.5, 192.5, 2.0), material);
+    let upload = rig.upload(&scene);
+    assert_eq!(upload.uv_fallback_groups, 0);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    let centres = [80_u32, 112, 144, 176];
+    for (j, row) in centres.iter().enumerate() {
+        for (i, column) in centres.iter().enumerate() {
+            let expected = if (i + j) % 2 == 0 { [255, 0, 0] } else { [0, 0, 255] };
+            assert_pixel(&frame, *column, *row, expected, &format!("casa ({i},{j}) com repeat = false"));
+        }
+    }
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn w9_repeat_falso_grampeia_a_uv_do_mundo() {
+    // F01 (planar), V32. Mapeamento do mundo, escala 1 m, origem 0: uv = (x, z). Com `repeat = false` a coordenada é
+    // grampeada em [0, 1]: fora do primeiro metro a borda é esticada (não repete). Com `repeat = true` o mesmo ponto
+    // repete: (1,25; 0,75) cai no texel (0, 1) = azul.
+    // Dentro (0,75; 0,75) = texel (1, 1) = vermelho nos dois casos. Fora: (1,25; 0,75) e (1,75; 0,75) estão grampeados
+    // em u = 1: com `repeat = false` têm de ser iguais entre si e não podem ser azuis (o valor exato da borda depende do
+    // filtro linear no grampo, por isso não é afirmado aqui).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    rig.uploader.register_image("tex-bloco", red_blue_image());
+    let sun = [0.3, -0.5, 0.8];
+    let inside = wall_pixel_of(0.75, 0.75);
+    let outside_near = wall_pixel_of(1.25, 0.75);
+    let outside_far = wall_pixel_of(1.75, 0.75);
+
+    let upload = rig.upload(&planar_block_scene(false));
+    let frame = rig.render(&front_camera(), sun, &upload);
+    assert_pixel(&frame, inside.0, inside.1, [255, 0, 0], "dentro do primeiro metro, repeat = false");
+    let stretched_near = albedo_at(&frame, SIDE, outside_near.0, outside_near.1);
+    let stretched_far = albedo_at(&frame, SIDE, outside_far.0, outside_far.1);
+    assert_eq!(
+        stretched_near, stretched_far,
+        "fora do metro com repeat = false a borda tem de ser esticada (constante)"
+    );
+    assert_ne!(stretched_near, [0, 0, 255, 255], "com repeat = false a textura não pode repetir");
+
+    // Controle: com `repeat = true` o mesmo ponto externo repete o padrão.
+    let upload = rig.upload(&planar_block_scene(true));
+    let frame = rig.render(&front_camera(), sun, &upload);
+    assert_pixel(&frame, inside.0, inside.1, [255, 0, 0], "dentro do primeiro metro, repeat = true");
+    assert_pixel(
+        &frame,
+        outside_near.0,
+        outside_near.1,
+        [0, 0, 255],
+        "fora, com repeat = true: repete (u = 0,25 ⇒ texel 0)",
+    );
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn roughness_slot_g_controla_o_realce_e_rb_nao_influencia() {
+    // F02, V33. Parede metálica (metal 1, cor #b0b0b0, gloss 0 ⇒ roughness = 1 × canal G do mapa). Mapas de roughness
+    // com G = 32 (0,1255) e G = 224 (0,8784) no mesmo plano. Só o canal G é lido: mapas com R e B diferentes e o mesmo G
+    // dão o mesmo quadro, byte a byte. G diferente muda o realce: com G = 224 a energia especular espalhada passa de
+    // 1,5× a de G = 32 (a lobo mais largo e menos concentrado; o valor exato não é afirmado).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    rig.uploader.register_image("rough-g32", uniform_image(0, 32, 0));
+    rig.uploader.register_image("rough-g32-rb", uniform_image(255, 32, 255));
+    rig.uploader.register_image("rough-g224", uniform_image(0, 224, 0));
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let render_with = |rig: &mut Rig, texture_id: &str| -> Frame {
+        let mut metal = material("mR", "#b0b0b0", 0.0);
+        metal.metalness = 1.0;
+        metal.textures = vec![MaterialTexture {
+            slot: TextureSlot::Roughness,
+            texture_id: texture_id.to_owned(),
+        }];
+        let scene = checker_scene(
+            scene_mesh("parede-rough", positions.clone(), normals.clone(), indices.clone(), Vec::new()),
+            metal,
+        );
+        let upload = rig.upload(&scene);
+        rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload)
+    };
+    let low = render_with(&mut rig, "rough-g32");
+    let low_other_rb = render_with(&mut rig, "rough-g32-rb");
+    let high = render_with(&mut rig, "rough-g224");
+    assert_eq!(low.hdr, low_other_rb.hdr, "R e B do mapa de roughness não podem mudar o quadro");
+    assert_ne!(low.hdr, high.hdr, "G = 32 e G = 224 têm de dar realces diferentes");
+    let (sum_low, sum_high) = (luminance_sum(&low), luminance_sum(&high));
+    assert!(sum_high > 1.5 * sum_low, "energia especular: G = 224 = {sum_high}, G = 32 = {sum_low}");
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn normal_dx_convertido_bate_com_o_gl_e_o_cru_inverte_o_relevo() {
+    // F03, V34. Parede (normal −Y) com sol de cima (0,3; −0,5; 0,8). Mapa uniforme que inclina +Y (GL = +v; na
+    // parede do planar, +v = +z, para cima): a normal vira para cima e a parede fica mais clara que a plana. O mesmo
+    // mapa escrito em DX (G = 0 em vez de 255) lido sem conversão inclina para baixo e escurece. Passado por
+    // `apply_normal_convention(Dx)` (o que o sidecar faz no carregamento) volta a dar o HDR do GL, byte a byte.
+    // (Com mapa uniforme não há topo × base; a direção é observada pelo centro da parede contra a parede plana.)
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let gl = uniform_image(128, 255, 128);
+    let gl_rgba = gl.rgba.clone();
+    let dx_raw = uniform_image(128, 0, 128);
+    let mut dx_converted = uniform_image(128, 0, 128);
+    render_raster::texture_cpu::apply_normal_convention(&mut dx_converted, render_core::scene::NormalConvention::Dx);
+    assert_eq!(dx_converted.rgba, gl_rgba, "a conversão DX ⇒ GL inverte só o verde");
+    rig.uploader.register_image("tilt-gl", gl);
+    rig.uploader.register_image("tilt-dx-cru", dx_raw);
+    rig.uploader.register_image("tilt-dx", dx_converted);
+
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let sun = [0.3, -0.5, 0.8];
+    let render_with = |rig: &mut Rig, texture: Option<&str>| -> Frame {
+        let mut wall = material("mN", "#808080", 0.5);
+        if let Some(texture_id) = texture {
+            wall.textures = vec![MaterialTexture {
+                slot: TextureSlot::Normal,
+                texture_id: texture_id.to_owned(),
+            }];
+        }
+        let scene = checker_scene(scene_mesh("parede-dx", positions.clone(), normals.clone(), indices.clone(), Vec::new()), wall);
+        let upload = rig.upload(&scene);
+        rig.render(&front_camera(), sun, &upload)
+    };
+    let flat = render_with(&mut rig, None);
+    let frame_gl = render_with(&mut rig, Some("tilt-gl"));
+    let frame_raw = render_with(&mut rig, Some("tilt-dx-cru"));
+    let frame_dx = render_with(&mut rig, Some("tilt-dx"));
+
+    let centre = SIDE / 2;
+    let lum_flat = luminance_at(&flat, SIDE, centre, centre);
+    let lum_gl = luminance_at(&frame_gl, SIDE, centre, centre);
+    let lum_raw = luminance_at(&frame_raw, SIDE, centre, centre);
+    assert!(
+        lum_gl > lum_flat + 0.01,
+        "GL (+Y = +v = para cima) tem de clarear: GL = {lum_gl}, plana = {lum_flat}"
+    );
+    assert!(
+        lum_raw < lum_flat - 0.01,
+        "DX cru lido como GL tem de escurecer: cru = {lum_raw}, plana = {lum_flat}"
+    );
+    assert_eq!(frame_dx.hdr, frame_gl.hdr, "DX convertido tem de bater com o GL, byte a byte");
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn w9_instancia_girada_90_sai_do_topo_esquerdo_para_o_topo_direito() {
+    // F04, V35. O quadrilátero 2×2 de `w9_uv_da_malha_pinta_cada_casa_do_checker_2x2`, girado 90° em torno de Y (o eixo
+    // da câmera): x' = z, z' = −x. Original: TL vermelho, TR azul, BL azul, BR vermelho. A rotação leva TL → TR, TR → BR,
+    // BR → BL e BL → TL: TL = azul (era BL), TR = vermelho (era TL), BL = vermelho (era BR), BR = azul (era TR).
+    // Det = +1, então o enrolamento é preservado e a face continua de frente para −Y.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    rig.uploader.register_image("tex-bloco", red_blue_image());
+    let mut scene = checker_scene(
+        uv_quad("w9-quad-girado", 64.5, 192.5, 64.5, 192.5, 1.0),
+        block_material("mb", "#ffffff", Some("tex-bloco")),
+    );
+    // Colunas (glam, ordem de coluna): col0 = (0,0,−1), col1 = (0,1,0), col2 = (1,0,0).
+    scene.entities[0].transform = render_core::Mat4::from_cols_array([0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+    let upload = rig.upload(&scene);
+    assert_eq!(upload.uv_fallback_groups, 0);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_pixel(&frame, 96, 96, [0, 0, 255], "topo à esquerda (era base à esquerda)");
+    assert_pixel(&frame, 160, 96, [255, 0, 0], "topo à direita (era topo à esquerda)");
+    assert_pixel(&frame, 96, 160, [255, 0, 0], "base à esquerda (era base à direita)");
+    assert_pixel(&frame, 160, 160, [0, 0, 255], "base à direita (era topo à direita)");
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn metalness_09_reduz_o_difuso_e_aumenta_o_pico_especular() {
+    // F07, V36. Parede #b0b0b0, rugosidade 0,5, metal 0 e metal 0,9. A parede é plana e o sol é direcional: o difuso é
+    // o mesmo em todo pixel. Como proxy, o difuso é o pixel mais escuro do quadro e o pico especular é máximo − mínimo.
+    // Exigido: difuso(metal 0,9) < 0,6 × difuso(metal 0) e pico especular(metal 0,9) ≥ 1,5 × pico(metal 0). Sem NaN.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let mut extremes = Vec::new();
+    for metalness in [0.0_f32, 0.9] {
+        let mut wall = material("mM", "#b0b0b0", 0.5);
+        wall.metalness = metalness;
+        let scene = checker_scene(
+            scene_mesh("parede-metal", positions.clone(), normals.clone(), indices.clone(), Vec::new()),
+            wall,
+        );
+        let upload = rig.upload(&scene);
+        let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+        extremes.push(luminance_extremes(&frame));
+    }
+    let (low0, high0) = extremes[0];
+    let (low9, high9) = extremes[1];
+    assert!(low9 < 0.6 * low0, "difuso: metal 0,9 = {low9}, metal 0 = {low0}");
+    assert!(
+        high9 - low9 >= 1.5 * (high0 - low0),
+        "pico especular: metal 0,9 = {}, metal 0 = {}",
+        high9 - low9,
+        high0 - low0
+    );
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um() {
+    // F09, V37. Vidro tingido (opacidade 0,55, alphaMode blend). A cor do albedo é a literal, e o alfa do GBuffer fica 1,0
+    // (E9: o vidro sai opaco; limitação registrada, não falha). Literais em sRGB: #5f6368, #a0724a, #7fbf9a.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let tints: [(&str, [u8; 3]); 3] = [("#5f6368", [95, 99, 104]), ("#a0724a", [160, 114, 74]), ("#7fbf9a", [127, 191, 154])];
+    for (hex, expected) in tints {
+        let mut glass = material("mVidro", hex, 0.9);
+        glass.opacity = 0.55;
+        glass.alpha_mode = AlphaMode::Blend;
+        let scene = checker_scene(scene_mesh("vidro", positions.clone(), normals.clone(), indices.clone(), Vec::new()), glass);
+        let upload = rig.upload(&scene);
+        let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+        assert_pixel(&frame, SIDE / 2, SIDE / 2, expected, hex);
+        assert_eq!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2)[3], 255, "{hex}: alfa do albedo = 1,0 (E9)");
+    }
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn face_pintada_externa_e_interna_nao_vazam_entre_faces() {
+    // F13, V38. Parede com as duas faces em grupos próprios: externa (normal −Y) `#ff0000`, interna (normal +Y)
+    // `#0000ff`. Vista de −Y mostra vermelho; vista de +Y mostra azul. Sem double-sided, a face oposta some e nenhuma
+    // face herda a cor da outra. Literais no albedo (sem luz).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste F2.2 pulado");
+        return;
+    };
+    let (mut positions, mut normals, mut indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let (positions_inside, normals_inside, indices_inside) = quad([[-3.0, 0.0, -3.0], [-3.0, 0.0, 3.0], [3.0, 0.0, 3.0], [3.0, 0.0, -3.0]]);
+    let base = (positions.len() / 3) as u32;
+    positions.extend(positions_inside);
+    normals.extend(normals_inside);
+    indices.extend(indices_inside.iter().map(|index| index + base));
+    let groups = vec![
+        MeshGroup {
+            start: 0,
+            count: 6,
+            material_id: Some("mExt".to_owned()),
+        },
+        MeshGroup {
+            start: 6,
+            count: 6,
+            material_id: Some("mInt".to_owned()),
+        },
+    ];
+    let mut scene = empty_snapshot();
+    scene.materials = vec![material("mExt", "#ff0000", 0.5), material("mInt", "#0000ff", 0.5)];
+    scene.entities = vec![entity(
+        "faces",
+        scene_mesh("faces-pintadas", positions, normals, indices, groups),
+        &["mExt", "mInt"],
+    )];
+    let upload = rig.upload(&scene);
+    let outside = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_eq!(albedo_at(&outside, SIDE, SIDE / 2, SIDE / 2), [255, 0, 0, 255], "face externa (vista de −Y)");
+    let inside = rig.render(&camera_at([0.0, 8.0, 0.0], [0.0, 0.0, 0.0], FOV_Y), [0.3, -0.5, 0.8], &upload);
+    assert_eq!(albedo_at(&inside, SIDE, SIDE / 2, SIDE / 2), [0, 0, 255, 255], "face interna (vista de +Y)");
+}
