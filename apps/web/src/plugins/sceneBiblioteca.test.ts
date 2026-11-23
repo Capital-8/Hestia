@@ -267,7 +267,7 @@ describe('W9e — acabamento com textura e material desconhecido', () => {
       textureMapping: { scaleMeters: 0.5, rotationDeg: 0, offsetMeters: [0, 0], repeat: true },
     });
     expect(cena.material.uvSource).toBeUndefined(); // superfície: planar em metros, não UV da malha
-    expect(cena.texturas).toEqual([{ id: 'Cobertura:color', mime: 'image/jpeg', hash: 'c1', uri: 'app://texturas/textures/Cobertura/Color.jpg' }]);
+    expect(cena.texturas).toEqual([{ id: 'Cobertura:color', colorSpace: 'srgb', mime: 'image/jpeg', hash: 'c1', uri: 'app://texturas/textures/Cobertura/Color.jpg' }]);
   });
 
   it('textura do material do projeto chega ao grupo do componente no buildSceneContent (mesmo id do acabamento)', () => {
