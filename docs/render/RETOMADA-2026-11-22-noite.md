@@ -64,3 +64,29 @@ Outros restos: `~/hestia-wt/render-w9` (branch `render/w9-texturas-blocos`, part
 ## 8. Política de modelos desta sessão (decisão do dono)
 - GPU só nos momentos de validação de qualidade; fora disso, testes só de CPU.
 - Preferir `opencode-go/deepseek-v4.1-flash` (reserva `qwen3.8-flash`) para economizar Claude (`go-ficha-commit-render.sh`, nomes completos `opencode-go/...`). Claude Haiku/Sonnet só em caso limite. Fable/Opus/`deepseek-v4-pro`: nunca.
+
+---
+
+# Atualização 2026-11-23 (tarde) — plano de texturas "tudo aparece no render"
+
+## Mesclado em `render/w9-integra` desde ontem (todos com a suíte TS verde)
+- W9c cobertura (portas/janelas/escadas/importados), vidro tingido (cor+opacidade; transparência depende do E9), auditoria de slots (`TEXTURAS-SLOTS.md`),
+  **biblioteca de componentes** (`W9-BIBLIOTECA.md`: grupos com `materialId`, materiais `comp_*` no contrato, geometria deixava de sair duplicada),
+  **convenção única de UV/V + compatibilidade de assets antigos** (`UV-CONVENCAO.md`; marcador `uvConvention:'top-left'` só nos assets novos; legado mantém a aparência antiga).
+- Último merge: `254e990f`. Suíte: `npx vitest run --maxWorkers=3 apps/web/src/plugins apps/web/src/render packages/plugin-api packages/render/src/model3d packages/io packages/model`: 370 arquivos, 4138 testes OK.
+- **Falha PRÉ-EXISTENTE (não é nossa):** `packages/model/src/familia/biblioteca/conectores.test.ts` (3 testes): espera 35 famílias na tabela de conectores e a biblioteca já tem 43 (iluminação nova). Falha também na base `2cde050a`.
+
+## App reconstruído e testado pelo dono (2026-11-23 14:34, `af600d54`)
+Captura `~/Documentos/Hestia/Renderizacoes/render-20261123-143837.png`: a cozinha inteira saía num azul-acinzentado uniforme (sem madeira/granito) = móveis da biblioteca sem material no contrato. Já corrigido em parte (cor/brilho do acabamento);
+**o desenho da madeira/granito é procedural (só 3D) e ainda NÃO chega ao render** (próxima frente: texturas procedurais → PNG determinístico). **O app precisa ser reconstruído** para refletir os merges de hoje depois de A1/UV (`bash scratchpad/rebuild-w9.sh`: front → sidecar release → desktop; ~2 min, só CPU).
+
+## Frentes em andamento / pendentes (ordem)
+- Rodando: W9g FBX com textura (deepseek, `render/w9-fbx`), W9j rugosidade/metal do projeto (deepseek, `render/w9-pbr`), C1 contrato normal DX→GL + colorSpace + tipos de alfa (Haiku, `render/w9-contrato`, só CPU), B1 desenho do material único (Sonnet, `render/w9-b1`, só documento).
+- Próximas: texturas procedurais para o render (`proc:`/`basica:` e acabamentos da biblioteca) depois da C1 (conflito em `sceneTexturas.ts`); A5 visibilidade dos blocos (depois da W9j: `sceneExport.ts`); paridade cor×textura blocos×catálogo; B2–B4 (resolverMaterial, armazém único de texturas, sobreposições por instância) conforme `MATERIAL-UNICO.md`.
+- Onda D (GPU): testes de GPU `ignorados` do piso e do W9 um por vez; rebuild + conferência da matriz de casos; análise de imagem por deepseek+qwen (`revisar-imagem.sh`).
+
+## Limitações conhecidas (não são de textura)
+Vidro/alfa: GBuffer escreve alfa 1,0 e o passe transparente (E9) é no-op ⇒ janelas e recortes saem opacos mesmo com a cor certa.
+
+## Regras vigentes
+GPU só na validação (testes de GPU entram em PÂNICO sem adaptador); Rust só com Haiku/Sonnet e testes CPU filtrados; implementação TS por deepseek (`go-ficha-commit-render.sh`, nomes `opencode-go/...`); worktree novo = `node_modules` próprio (rsync da cópia); HD só leitura.
