@@ -11,6 +11,7 @@
  * sessão (preset/TAA/maxFps), nunca com campos do projeto. O rascunho de captura espelha `output`.
  */
 
+import { agoraMs, diag } from './diagRender.ts';
 import {
   RENDER_CONTRACT,
   SCENE_AXES,
@@ -108,18 +109,22 @@ function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCac
 
 /** Cena do projeto para `scene.snapshot`/`definirCena`. Nunca lança: projeto vazio vira cena vazia. */
 export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
+  const t0 = agoraMs();
   // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
   // W9: os blocos levam a textura embutida só no desktop (o cache de texturas é do app nativo); web/WASM fica congelado.
   // A5: a visibilidade da vista 3D (ocultos, categorias desligadas) vale para blocos e componentes da biblioteca.
   const visibilidade = estadoDaVistaDeRender(p);
+  const fonte = cenaFonte(p, visibilidade);
+  const t1 = agoraMs();
   const conteudo = buildSceneContent(
     p,
-    cenaFonte(p, visibilidade),
+    fonte,
     texturasDaCena(p),
     emDesktopComRender() ? { resolver: texturaLocalDeBloco, aviso: (a) => avisoDeTexturaDeBloco(a) } : false,
     {},
     visibilidade,
   );
+  diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length}`);
   return {
     contract: RENDER_CONTRACT,
     projectId: opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`,

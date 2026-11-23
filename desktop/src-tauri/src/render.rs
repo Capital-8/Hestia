@@ -222,9 +222,41 @@ fn origem_da_webview(app: &AppHandle) -> Option<String> {
     origem_de_url(&url)
 }
 
+/// Diagnóstico de abertura do render: acrescenta `<epoch_ms> <origem> <linha>` a `<app_cache_dir>/render-diag.log`.
+/// Só diagnóstico: nunca falha o chamador, corta linhas longas e recomeça o arquivo ao passar de 512 KiB.
+fn diag_linha(app: &AppHandle, origem: &str, linha: &str) {
+    use std::io::Write;
+    const LIMITE_BYTES: u64 = 512 * 1024;
+    let Ok(base) = app.path().app_cache_dir() else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(&base);
+    let caminho = base.join("render-diag.log");
+    if std::fs::metadata(&caminho).map(|m| m.len() > LIMITE_BYTES).unwrap_or(false) {
+        let _ = std::fs::remove_file(&caminho);
+    }
+    let agora_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let limpa: String = linha.chars().take(400).map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
+    if let Ok(mut arquivo) = std::fs::OpenOptions::new().create(true).append(true).open(&caminho) {
+        let _ = writeln!(arquivo, "{agora_ms} {origem} {limpa}");
+    }
+}
+
+/// Registro vindo do front (etapas da sessão, estados e erros não tratados), para achar onde a abertura trava.
+#[tauri::command]
+pub fn render_diag(app: AppHandle, linha: String) -> Result<(), String> {
+    diag_linha(&app, "front", &linha);
+    Ok(())
+}
+
 /// Inicia o sidecar sob demanda e devolve o `ready`. Idempotente: com processo vivo, devolve o mesmo.
 fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     let _trava = trava_spawn();
+    let inicio_spawn = Instant::now();
+    diag_linha(app, "host", "iniciar: begin");
 
     {
         let mut estado = estado_lock();
@@ -300,8 +332,14 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     comando.env(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
 
     garantir_executavel(&binario);
-    let mut filho = comando.spawn().map_err(|e| format!("não foi possível iniciar {}: {e}", binario.display()))?;
+    let mut filho = comando.spawn().map_err(|e| {
+        diag_linha(app, "host", &format!("spawn falhou: {e}"));
+        format!("não foi possível iniciar {}: {e}", binario.display())
+    })?;
     let pid = filho.id();
+    diag_linha(app, "host", &format!("spawn ok pid={pid}"));
+    let app_stderr = app.clone();
+    let app_stdout = app.clone();
 
     let (Some(stdout), Some(stderr)) = (filho.stdout.take(), filho.stderr.take()) else {
         let _ = filho.kill();
@@ -314,6 +352,7 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     // `stderr` vai para o ring de 200 linhas anexado ao diagnóstico; nunca para o log do app.
     thread::spawn(move || {
         for linha in BufReader::new(stderr).lines().map_while(Result::ok) {
+            diag_linha(&app_stderr, "sidecar-stderr", &linha);
             let linha = if linha.chars().count() > STDERR_MAX_CHARS {
                 linha.chars().take(STDERR_MAX_CHARS).collect()
             } else {
@@ -331,6 +370,7 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     let (eventos, recebidos) = mpsc::channel::<Result<Value, String>>();
     thread::spawn(move || {
         for linha in BufReader::new(stdout).lines().map_while(Result::ok) {
+            diag_linha(&app_stdout, "sidecar-stdout", &linha);
             let Ok(valor) = serde_json::from_str::<Value>(&linha) else {
                 continue;
             };
@@ -386,9 +426,11 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     }
 
     let Some(pronto) = pronto else {
+        diag_linha(app, "host", &format!("ready não chegou em {} ms", inicio_spawn.elapsed().as_millis()));
         matar(&mut filho);
         return Err(format!("o renderizador não publicou `ready` em {} s{}", ESPERA_READY.as_secs(), cauda_stderr()));
     };
+    diag_linha(app, "host", &format!("ready recebido em {} ms", inicio_spawn.elapsed().as_millis()));
 
     let Some(porta) = pronto["port"].as_u64().and_then(|p| u16::try_from(p).ok()) else {
         matar(&mut filho);
@@ -529,9 +571,16 @@ fn prova_hmac(token: &str, rotulo: &str, nonce_plugin: &str, nonce_host: &str) -
 /// Sobe o sidecar sob demanda e devolve porta/pid/versão do `ready`.
 #[tauri::command]
 pub async fn render_spawn(app: AppHandle) -> Result<ProntoSidecar, String> {
-    tauri::async_runtime::spawn_blocking(move || iniciar(&app))
+    let app_diag = app.clone();
+    diag_linha(&app_diag, "host", "render_spawn: chamado");
+    let resultado = tauri::async_runtime::spawn_blocking(move || iniciar(&app))
         .await
-        .map_err(|e| format!("falha interna ao iniciar o renderizador: {e}"))?
+        .map_err(|e| format!("falha interna ao iniciar o renderizador: {e}"))?;
+    match &resultado {
+        Ok(pronto) => diag_linha(&app_diag, "host", &format!("render_spawn: devolveu porta={}", pronto.porta)),
+        Err(erro) => diag_linha(&app_diag, "host", &format!("render_spawn: ERRO {erro}")),
+    }
+    resultado
 }
 
 /// Estado do processo para a UI (inclusive o ring de `stderr`).
@@ -591,7 +640,15 @@ pub fn render_auth_proof(app: AppHandle, rotulo: String, nonce_plugin: String, n
     if nonce_plugin.len() > 512 || nonce_host.len() > 512 {
         return Err("nonce acima do limite do protocolo".to_owned());
     }
-    let token = render_token(app)?;
+    let app_diag = app.clone();
+    let token = match render_token(app) {
+        Ok(token) => token,
+        Err(erro) => {
+            diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): sem token: {erro}"));
+            return Err(erro);
+        }
+    };
+    diag_linha(&app_diag, "host", &format!("render_auth_proof({rotulo}): ok"));
     Ok(prova_hmac(&token, &rotulo, &nonce_plugin, &nonce_host))
 }
 

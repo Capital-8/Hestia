@@ -32,6 +32,7 @@ import type { RenderStageCapacidades, RenderStagePrevia, RenderStageSessao } fro
 import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
+import { criarDiagDeSessao, diag } from './diagRender.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { prepararTexturasParaSidecar, temTexturaProceduralPendente } from './texturasLocais.ts';
 import { prepararTexturasDeBlocos, temTexturaDeBlocoPendente } from './texturasBlocos.ts';
@@ -196,6 +197,7 @@ export class IntegracaoRenderView {
     }
     this.geracaoDoProjeto = editor.geracaoDoProjeto;
     this.aberto = true;
+    diag('view.abrir: begin');
     this.restaurarCasca();
     const casca = lerCascaRender();
     const store = this.store ?? this.criarSessao(this.perfil);
@@ -203,7 +205,8 @@ export class IntegracaoRenderView {
     // M9: a casca é dona da preferência de navegação; semeia a sessão antes do primeiro snapshot
     // para o `orbit` padrão não sobrescrever um `fly` restaurado do F5.
     store.definirModo(useRenderView.getState().navMode);
-    this.assinatura = store.assinar((snap) => this.espelhar(snap));
+    const diagSessao = criarDiagDeSessao(this.janela);
+    this.assinatura = store.assinar((snap) => (diagSessao(snap), this.espelhar(snap)));
     // B1: o painel/navegação não notificam a sessão; assina a casca e grava coalescida.
     this.assinaturaCasca = useRenderView.subscribe((s, antes) => {
       if (!this.aberto) return;
@@ -483,6 +486,7 @@ export class IntegracaoRenderView {
     const blocos = temTexturaDeBlocoPendente(cena);
     const procedurais = temTexturaProceduralPendente(cena);
     if (!remotas && !blocos && !procedurais) return;
+    diag(`texturas: preparar begin (remotas=${remotas} blocos=${blocos} procedurais=${procedurais})`);
     const revisao = this.revisao;
     const aviso = (mensagem: string) => globalThis.console?.warn?.('[render] texturas:', mensagem);
     // W9: as texturas embutidas dos blocos (bytes no projeto) são gravadas antes das do catálogo (rede).
