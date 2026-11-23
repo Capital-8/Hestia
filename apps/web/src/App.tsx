@@ -80,6 +80,7 @@ import { MassParedesDialog } from './ui/dialogs/MassParedesDialog.tsx';
 import { OpeningScheduleDialog } from './ui/dialogs/OpeningScheduleDialog.tsx';
 import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.tsx';
 import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
+import { PenSetsDialog } from './ui/dialogs/PenSetsDialog.tsx';
 import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
 import { ImportTerrenoDialog } from './ui/dialogs/ImportTerrenoDialog.tsx';
@@ -236,6 +237,8 @@ function Dialogs(): ReactElement | null {
       return arg ? <GraphicsVisibilityDialog target={arg} /> : null;
     case 'lineWeights':
       return <LineWeightsDialog />;
+    case 'penSets':
+      return <PenSetsDialog />;
     case 'dxfLayers':
       return <DxfExportDialog />;
     case 'importCad':
