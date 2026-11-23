@@ -17,6 +17,8 @@ export interface PickSource {
   ranges: ElementRange[];
   /** Só para o raio (caixa de picking de uma cortina): não entra no realce de seleção/cursor, que segue a geometria real. */
   semRealce?: boolean;
+  /** Material do grupo (exportação de cena: um grupo por material também no wireframe). */
+  materialId?: Id;
 }
 
 /**
