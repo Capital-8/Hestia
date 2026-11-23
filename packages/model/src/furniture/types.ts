@@ -1,4 +1,5 @@
 import type { Id } from '../types.ts';
+import type { SobreposicoesDe } from '../sobreposicoes.ts';
 
 /**
  * Moveis e blocos importados (arquivo, nao familia). Ver docs/furniture-model.md.
@@ -150,5 +151,10 @@ export interface Furniture {
   name: string;
   /** Ausente = 'leve'. */
   quality?: FurnitureQuality;
+  /**
+   * Sobreposições de material por slot (`docs/render/MATERIAL-UNICO.md §4`), só no render. Slot
+   * `b:<12 hex do contentHash do asset>:<índice>`; ausente = nenhuma. Campo aditivo, sem bump de esquema.
+   */
+  sobreposicoes?: SobreposicoesDe;
   order: number;
 }

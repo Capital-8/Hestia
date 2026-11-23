@@ -17,6 +17,7 @@ import { DEFAULT_VIEW_RANGE } from './viewRange.ts';
 import { compositionOfType } from './openingCompositionOf.ts';
 import { defaultOpeningProfiles } from './openingProfiles.ts';
 import type { OpeningType } from './openingTypes.ts';
+import { normalizarSobreposicoes } from './sobreposicoes.ts';
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
@@ -304,9 +305,10 @@ const migrations: Record<number, Migration> = {
 
 import { normalizeProjectMeshes } from './meshArrays.ts';
 
-// `Project.render` (F1.16) é aditivo e opcional: `D-R-SCHEMA-BUMP = A` mantém `SCHEMA_VERSION = 30`, não existe
-// migração 30 → 31 e a migração **não** semeia o bloco. O `{ ...base, ...p }` abaixo preserva `render` (inclusive
-// desconhecidos e um bloco de versão futura, que só é lido em modo tolerante/read-only).
+// `Project.render` (F1.16) e `Furniture.sobreposicoes`/`Component.sobreposicoes` (W9o/B4) são aditivos e opcionais:
+// `D-R-SCHEMA-BUMP = A` mantém `SCHEMA_VERSION = 30`, não existe migração 30 → 31 e a migração **não** semeia os blocos.
+// O `{ ...base, ...p }` abaixo preserva `render` (inclusive desconhecidos e um bloco de versão futura, que só é lido em
+// modo tolerante/read-only). As sobreposições só são LIMPAS quando malformadas (`normalizarSobreposicoes`), no fim.
 
 export class SchemaError extends Error {}
 
@@ -343,5 +345,5 @@ export function migrateProject(raw: unknown): Project {
   if (!p.elements || !p.wallTypes || !p.levels || !p.materials || !p.openingTypes) throw new SchemaError('Arquivo incompleto');
   const materials = Object.fromEntries(Object.entries(p.materials).map(([id, m]) => [id, normalizarMaterial(m)]));
   const out = { ...base, ...p, materials, defaults: { ...base.defaults, ...(p.defaults ?? {}) }, settings: { ...base.settings, ...(p.settings ?? {}) } } as Project;
-  return normalizeProjectMeshes(out);
+  return normalizarSobreposicoes(normalizeProjectMeshes(out));
 }

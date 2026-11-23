@@ -5,9 +5,11 @@ import type { Command } from './commands.ts';
 import { componentCommandLabel } from './componentCommands.ts';
 import type { Lang } from './i18n.ts';
 import { furnitureLabel, isFurnitureCommand } from './furniture/commands.ts';
+import { isSobreposicaoCommand, sobreposicaoLabel } from './sobreposicaoCommands.ts';
 
 export function labelOf(c: Command, lang: Lang = 'pt'): string {
   if (isFurnitureCommand(c)) return furnitureLabel(c, lang);
+  if (isSobreposicaoCommand(c)) return sobreposicaoLabel(c, lang);
   switch (c.type) {
     case 'addWall':
       return 'Criar parede';
