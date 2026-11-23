@@ -8,7 +8,7 @@ A janela é **uma só** e tem duas metades, na ordem:
 1. **D-1 — testes de GPU** (§2): app fechado, nenhum outro processo pesado, um teste por vez.
 2. **D-2 — capturas** (§4): app aberto e reconstruído, nenhum `cargo`/`vitest`/`vite` em paralelo.
 
-Tempo estimado: 30 testes × 1–3 min + 54 capturas × 4–6 min ≈ 6–7 h. Se a máquina cair no meio, retome pelo
+Tempo estimado: 38 testes × 1–3 min + 54 capturas × 4–6 min ≈ 6–7 h. Se a máquina cair no meio, retome pelo
 primeiro id sem resultado na tabela (§7) — nunca recomece a lista inteira.
 
 ---
@@ -40,7 +40,7 @@ primeiro id sem resultado na tabela (§7) — nunca recomece a lista inteira.
 
 1. **`--exact` + `--ignored` em teste sem `#[ignore]`** ⇒ “0 passed; 0 failed” e exit 0. Isso **não** é aprovação.
    Confira a linha `running 1 test` na saída; se disser `running 0 tests`, o filtro está errado.
-2. **`--ignored` em teste sem `#[ignore]`** ⇒ roda zero testes. Só os `V26`–`V30` levam `--ignored`.
+2. **`--ignored` em teste sem `#[ignore]`** ⇒ roda zero testes. Só os `V26`–`V30` e os `V31`–`V38` levam `--ignored`.
 3. **Sem adaptador** (ICD presente) os testes que constroem `GpuContext`/`FrameGraph` devolvem `Err(NoAdapter)` e
    saem 0 com uma mensagem; **sem ICD**, o `sem_textura_a_cor_e_a_do_fator` chega a entrar em pânico dentro do
    `wgpu_core` (`W9-RUST.md`). Por isso P02 vem antes de tudo.
@@ -268,7 +268,7 @@ primeiro id sem resultado na tabela (§7) — nunca recomece a lista inteira.
 
 ### 2.7 Piso do projeto × chão do mundo (**todos `#[ignore]`**)
 
-Estes cinco são os únicos com `#[ignore]`; os outros 25 **não** têm. Cada um cria um dispositivo por vez.
+Estes cinco (e os oito da §2.8) são os únicos com `#[ignore]`; os outros 25 **não** têm. Cada um cria um dispositivo por vez.
 
 #### V26 · `piso_sobre_chao::piso_na_cota_do_chao_do_mundo_nao_briga_em_profundidade`
 - **Ignorado?** SIM (`#[ignore = "gpu: roda só na validação de qualidade"]`).
@@ -315,6 +315,92 @@ Estes cinco são os únicos com `#[ignore]`; os outros 25 **não** têm. Cada um
 > (`crates/render/render-service/tests/shadows_rt.rs`), **não** altere o arquivo nesta janela: anote como achado e
 > avise o coordenador.
 
+### 2.8 Lacunas de GPU fechadas na Onda D (F01, F02, F03, F04, F07, F09, F13; **todos `#[ignore]`**)
+
+Escritos na Onda D **sem execução** (esta janela ainda não os rodou): mesmo rig de `materials.rs` (256×256), tolerância
+±2/255 quando não dita. Rodam **depois** do V30 e **antes** das capturas, um por processo. Os resultados literais
+abaixo vêm do que a especificação do roteiro e o shader (`gbuffer.wgsl`, `screen.wgsl`) pedem; a primeira execução
+pode revelar erro de derivação e isso é para ser relatado, não para afrouxar o literal.
+
+#### V31 · `materials::w9_repeat_falso_nao_grampeia_a_uv_da_malha` (F01, malha)
+- **Ignorado?** SIM (`#[ignore = "gpu: roda só na validação de qualidade"]`).
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact w9_repeat_falso_nao_grampeia_a_uv_da_malha --test-threads=1 --nocapture
+```
+- **Prova:** `repeat = false` não grampeia a UV da malha (correção W9 do `gbuffer.wgsl`).
+- **Esperado:** UV 0..2 ⇒ 4×4 casas de 32 px, centros 80/112/144/176; casa (i, j) vermelha se (i + j) é par, azul se
+  ímpar; `uv_fallback_groups = 0`.
+
+#### V32 · `materials::w9_repeat_falso_grampeia_a_uv_do_mundo` (F01, planar)
+- **Ignorado?** SIM.
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact w9_repeat_falso_grampeia_a_uv_do_mundo --test-threads=1 --nocapture
+```
+- **Prova:** no planar em metros, `repeat = false` grampeia em [0, 1] (a borda é esticada); `repeat = true` repete.
+- **Esperado:** dentro (0,75; 0,75) = `[255,0,0]` nos dois casos; com `repeat = true`, (1,25; 0,75) = `[0,0,255]`;
+  com `repeat = false`, (1,25; 0,75) e (1,75; 0,75) são **iguais entre si** e ≠ `[0,0,255,255]`.
+  O valor exato da borda **não** é afirmado: o sampler é `Repeat` e o grampo em u = 1,0 cai na emenda entre o último e
+  o primeiro texel, então a cor esticada pode sair como mistura (hipótese: ≈ `(188, 0, 188)`). Se sair assim, é achado
+  a relatar: a matriz (A-09) diz "texel da borda".
+
+#### V33 · `materials::roughness_slot_g_controla_o_realce_e_rb_nao_influencia` (F02)
+- **Ignorado?** SIM.
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact roughness_slot_g_controla_o_realce_e_rb_nao_influencia --test-threads=1 --nocapture
+```
+- **Prova:** rugosidade = `1 − gloss` × canal **G** do mapa (linear); R e B do mapa não entram.
+- **Esperado:** parede metal 1, `#b0b0b0`, gloss 0 ⇒ roughness = G/255 (G = 32 ⇒ 0,1255; G = 224 ⇒ 0,8784). HDR com
+  (R, G, B) = (0, 32, 0) e (255, 32, 255) **idêntico byte a byte**; HDR com G = 32 ≠ G = 224; soma da luminância com
+  G = 224 **> 1,5 ×** a de G = 32. (A direção "largura" fica para a captura A-03.)
+
+#### V34 · `materials::normal_dx_convertido_bate_com_o_gl_e_o_cru_inverte_o_relevo` (F03)
+- **Ignorado?** SIM.
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact normal_dx_convertido_bate_com_o_gl_e_o_cru_inverte_o_relevo --test-threads=1 --nocapture
+```
+- **Prova:** `apply_normal_convention(Dx)` (o caminho do sidecar, antes dos mips) inverte só o verde, e o shader lê GL.
+- **Esperado:** RGBA convertido = RGBA do mapa GL (`[128, 255, 128, 255]`); com sol (0,3; −0,5; 0,8), luminância do
+  centro: GL > plana + 0,01; DX cru lido como GL < plana − 0,01; **HDR do GL = HDR do DX convertido, byte a byte**.
+- **Adaptação:** o roteiro pedia "topo > base"; com mapa uniforme não há topo × base. A direção do relevo é observada
+  por GL × plana × DX cru. O topo × base real fica na captura `A-02`.
+
+#### V35 · `materials::w9_instancia_girada_90_sai_do_topo_esquerdo_para_o_topo_direito` (F04)
+- **Ignorado?** SIM.
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact w9_instancia_girada_90_sai_do_topo_esquerdo_para_o_topo_direito --test-threads=1 --nocapture
+```
+- **Prova:** instância girada 90° (det = +1, winding preservado) leva a textura presa à malha.
+- **Esperado:** (96,96) = `[0,0,255]`; (160,96) = `[255,0,0]`; (96,160) = `[255,0,0]`; (160,160) = `[0,0,255]`;
+  `uv_fallback_groups = 0`. (A ordem é a do 2×2 original girada: TL vai para TR.)
+
+#### V36 · `materials::metalness_09_reduz_o_difuso_e_aumenta_o_pico_especular` (F07)
+- **Ignorado?** SIM.
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact metalness_09_reduz_o_difuso_e_aumenta_o_pico_especular --test-threads=1 --nocapture
+```
+- **Prova:** metal 0,9 contra metal 0 na mesma parede plana (`#b0b0b0`, rugosidade 0,5).
+- **Esperado** (proxy: difuso = mínimo do quadro, pico especular = máximo − mínimo; a parede é plana e o sol é
+  direcional, então o difuso é o mesmo em todo pixel): `min(metal 0,9) < 0,6 × min(metal 0)` e
+  `(máx − mín)(metal 0,9) ≥ 1,5 × (máx − mín)(metal 0)`; nenhum NaN.
+
+#### V37 · `materials::vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um` (F09)
+- **Ignorado?** SIM.
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um --test-threads=1 --nocapture
+```
+- **Prova:** `#5f6368`, `#a0724a` e `#7fbf9a` (opacidade 0,55, blend) saem no albedo; o alfa do GBuffer fica 1,0 (E9:
+  vidro opaco, limitação registrada e não falha).
+- **Esperado:** centro = `[95,99,104]`, `[160,114,74]`, `[127,191,154]` ±2; alfa 255 nos três.
+
+#### V38 · `materials::face_pintada_externa_e_interna_nao_vazam_entre_faces` (F13)
+- **Ignorado?** SIM.
+```bash
+. ~/hestia-tools/env.sh && cd crates/render && CARGO_TARGET_DIR=$HOME/.cache/hestia-render-target-w9 ~/hestia-tools/pesado.sh cargo test -p render-raster --test materials -- --ignored --exact face_pintada_externa_e_interna_nao_vazam_entre_faces --test-threads=1 --nocapture
+```
+- **Prova:** uma parede com duas faces em grupos próprios (externa normal −Y, interna normal +Y), sem vazamento.
+- **Esperado:** vista de −Y, centro = `[255,0,0,255]`; vista de +Y (câmera em (0, 8, 0)), centro = `[0,0,255,255]`
+  (albedo, exato, sem luz).
+
 ---
 
 ## 3. Testes que FALTAM escrever (não existem hoje)
@@ -338,6 +424,21 @@ CPU quando possível.
 | F12 | **Câmera 3D × câmera do render** não são a mesma: falta um comando “enviar câmera do 3D para o Render” (o render não segue a 3D; o FOV do render está fixo em 50° até a F7 e o 3D usa 38°) | app/UI (`apps/web/src/render/…`) + teste de sessão | a mesma pose (posição, alvo, FOV) chega ao `camera.update`; sem isso, SSIM de quadro inteiro entre `3d.png` e `render.png` não é válido (§6) |
 | F13 | **Pintar face** (facePaint) no render | `materials.rs` ou novo `face_paint.rs` | face externa `#ff0000` (255,0,0) e interna `#0000ff` (0,0,255) no albedo; a face oposta não muda; sem vazamento de material entre faces |
 | F14 | Controles de **mapeamento** da textura na UI (escala, rotação, deslocamento, repetir): o diálogo grava `escalaMetros: 1`, `rotacao: 0`, `deslocamento: [0,0]`, `repetir: true` fixos | `apps/web/src/ui/dialogs/materials/` + `apps/web/src/plugins/sceneTexturas.test.ts` | mudar a escala para 0,5 m ⇒ `textureMapping.scaleMeters` 0,5 e repetição medida em px; desligar “Repetir” ⇒ `repeat: false` no contrato |
+
+**Estado após a Onda D** (testes escritos, `#[ignore]`, ainda não executados):
+
+- **Escritos:** F01 → V31 (malha) e V32 (planar); F02 → V33; F03 → V34; F04 → V35; F07 → V36; F09 → V37; F13 → V38.
+  Ver §2.8.
+- **Não escritos nesta onda, com motivo:**
+  - F05 (formatos): o leitor dos formatos é TS (`packages/io`); o Rust recebe a cena já normalizada. A parte de GPU é
+    V19. Falta fixture SKP autoral e prova ponta a ponta no app.
+  - F06 (`uvConvention` legado × novo): o marcador vive no contrato e na exportação TS; a cena Rust não o recebe. Coberto
+    em `sceneUvCompatibilidade.test.ts` e nas capturas G-01/G-03.
+  - F08 (biblioteca): as contagens de grupos são TS (`sceneBiblioteca.test.ts`); o ΔE é de captura (C-01…C-07).
+  - F10 (superfícies com catálogo): exige assets de catálogo reais; o mecanismo está em V15/V21 e nas capturas A-01…A-08.
+  - F11 (limites pela sessão inteira): exige o harness de sessão do sidecar (aviso uma vez, sessão viva no frame
+    seguinte). Não escrito.
+  - F12 (câmera 3D × render) e F14 (controles de mapeamento na UI): app/UI, não são teste de GPU.
 
 ---
 
@@ -546,6 +647,14 @@ Preencha `resultado` com `ok`, `falha`, `pulado` (sem adaptador), `abortado` (97
 | V28 | piso_sobre_chao::terreno_project_com_entity_id_cobre_o_chao_so_onde_esta_acima_ou_coplanar |  |  |  | `_logs/V28.log` |  |
 | V29 | piso_sobre_chao::borda_de_laje_sem_vao_nem_vazamento_e_com_sombra_de_contato |  |  |  | `_logs/V29.log` |  |
 | V30 | piso_sobre_chao::piso_a_poucos_milimetros_do_chao_aparece_estavel_com_taa |  |  |  | `_logs/V30.log` |  |
+| V31 | materials::w9_repeat_falso_nao_grampeia_a_uv_da_malha |  |  |  | `_logs/V31.log` |  |
+| V32 | materials::w9_repeat_falso_grampeia_a_uv_do_mundo |  |  |  | `_logs/V32.log` |  |
+| V33 | materials::roughness_slot_g_controla_o_realce_e_rb_nao_influencia |  |  |  | `_logs/V33.log` |  |
+| V34 | materials::normal_dx_convertido_bate_com_o_gl_e_o_cru_inverte_o_relevo |  |  |  | `_logs/V34.log` |  |
+| V35 | materials::w9_instancia_girada_90_sai_do_topo_esquerdo_para_o_topo_direito |  |  |  | `_logs/V35.log` |  |
+| V36 | materials::metalness_09_reduz_o_difuso_e_aumenta_o_pico_especular |  |  |  | `_logs/V36.log` |  |
+| V37 | materials::vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um |  |  |  | `_logs/V37.log` |  |
+| V38 | materials::face_pintada_externa_e_interna_nao_vazam_entre_faces |  |  |  | `_logs/V38.log` |  |
 
 ### 7.2 Casos da matriz (D-2)
 
@@ -612,7 +721,7 @@ Preencha `resultado` com `ok`, `falha`, `pulado` (sem adaptador), `abortado` (97
 Data/hora:
 Máquina/GPU (vulkaninfo --summary):
 Build do front / sidecar / desktop:
-D-1: ____ ok · ____ falha · ____ pulado · ____ abortado   (de 30)
+D-1: ____ ok · ____ falha · ____ pulado · ____ abortado   (de 38)
 D-2: ____ aprovado · ____ reprovado · ____ bloqueado       (de 54)
 Testes que faltam (F01–F14): ____ escritos · ____ pendentes
 Riscos/observações:
