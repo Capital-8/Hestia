@@ -39,6 +39,26 @@ Com largura `W` e altura `H` da imagem (em px), o texel amostrado por `(u, v)` �
 Textura de **catálogo** (planar em metros) e texturas de paredes/pisos não passam por esta convenção: elas usam
 `uvSource: 'world'` com `textureMapping` e continuam como estavam.
 
+## Compatibilidade com projetos antigos
+
+Projetos salvos antes da W9f têm assets sem marcador de convenção: foram importados com o V cru do leitor (base-esquerda
+no OBJ/DAE) e compensados em dois lugares (`imageOrientation: 'flipY'` no 3D e `v' = 1 − v` na exportação). Para eles não
+mudarem de aparência sem aviso, o campo é **opcional e aditivo**:
+
+| `FurnitureAsset.uvConvention` | Significado | Exportação (`sceneBlocos.ts`) | 3D (`furnitureTexturas.ts`) |
+|---|---|---|---|
+| `'top-left'` (asset novo) | UV já na convenção do contrato, V para baixo | nenhuma inversão | bitmap como veio (sem `imageOrientation`) |
+| ausente (asset LEGADO) | V cru do leitor, base-esquerda | `v' = 1 − v` | `imageOrientation: 'flipY'` |
+
+`buildFurnitureAsset` (e portanto todo o caminho de importação, inclusive o Web Worker) grava `uvConvention: 'top-left'`
+em todo asset NOVO; reimportar o mesmo arquivo gera um asset novo, já marcado. O campo vive no próprio asset, então
+cópias, duplicações, "salvar como", exportar/importar projeto e a área de transferência o preservam sem código extra; a
+ausência não quebra a leitura de projeto antigo (nenhuma migração de esquema é necessária).
+
+O cache de texturas do 3D usa `orientação + sha256` como chave: a mesma imagem usada por um asset legado e por um novo
+tem DUAS texturas (uma decodificada espelhada, outra não). O `dispose` continua liberando as duas em
+`liberarTexturasDeMoveis`.
+
 ## Prova
 
 `apps/web/src/plugins/sceneUvBlocos.test.ts` usa um PNG **2×2 assimétrico** (topo-esquerdo vermelho, topo-direito verde,
@@ -61,3 +81,6 @@ valores literais:
 2. **SKP binário**: não há fixture autoral viável; a convenção foi verificada no código (`skp.ts` repassa `p.uvs` do
    OpenSKP, que entrega glTF) e `skp.test.ts` não cobre UV (as fixtures externas são puladas quando ausentes). A prova do
    pipeline usa o `ImportedModel` que o leitor devolve.
+3. **Assets antigos sem marcador (`uvConvention` ausente)** continuam no caminho legado indefinidamente: o marcador só é
+   gravado em assets novos, e não há promessa de migrar um projeto antigo para a convenção nova (faria a comparação
+   visual e o hash de malha mudarem em massa). Reimportar o arquivo é o caminho para o asset nascer marcado.

@@ -11,7 +11,6 @@
  * há fixture autoral viável para o binário do .skp — ver W9-COBERTURA). FBX fica de fora: o leitor não extrai textura
  * embutida e o ajuste de V dele é pendência de outro agente.
  */
-import { deflateSync } from 'node:zlib';
 import { zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { emptyContext } from '@hestia/io/src/furniture/fmtCommon.ts';
@@ -23,96 +22,10 @@ import type { FurnitureImportedModel } from '@hestia/io';
 import { ProjectStore, createEmptyProject, furnitureDefArrays, type FurnitureAsset } from '@hestia/model';
 import { buildAssetFromModel, initialMaterialEdits } from '../editor/furniture/importModel.ts';
 import { buildSceneContent } from './sceneExport.ts';
+import { AZUL, BRANCO, LADO, PNG, VERDE, VERMELHO, amostra3d, amostraContrato, type Pixel } from './uvBlocosFixture.ts';
 
-/* ---------- PNG 2×2 assimétrico (autorais) ---------- */
-
-type Pixel = [number, number, number];
-
-const VERMELHO: Pixel = [255, 0, 0];
-const VERDE: Pixel = [0, 255, 0];
-const AZUL: Pixel = [0, 0, 255];
-const BRANCO: Pixel = [255, 255, 255];
-
-/** Lado do PNG de prova e as linhas na ordem do arquivo: linha 0 = topo, coluna 0 = esquerda. */
-const LADO = 2;
-const LINHAS: Pixel[][] = [
-  [VERMELHO, VERDE],
-  [AZUL, BRANCO],
-];
-
-const CRC = (() => {
-  const t: number[] = [];
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t.push(c >>> 0);
-  }
-  return t;
-})();
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of bytes) c = CRC[(c ^ b) & 255]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function chunk(tipo: string, dados: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + dados.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, dados.length);
-  for (let i = 0; i < 4; i++) out[4 + i] = tipo.charCodeAt(i);
-  out.set(dados, 8);
-  view.setUint32(8 + dados.length, crc32(out.subarray(4, 8 + dados.length)));
-  return out;
-}
-
-/** PNG RGBA 8 bits com as linhas de `LINHAS` (filtro 0 em cada linha). */
-function pngAssimetrico(): Uint8Array {
-  const linhas = LINHAS.map((linha) => [0, ...linha.flatMap((p) => [...p, 255])]).flat();
-  const ihdr = new Uint8Array(13);
-  const v = new DataView(ihdr.buffer);
-  v.setUint32(0, LADO);
-  v.setUint32(4, LADO);
-  ihdr[8] = 8; // bits por canal
-  ihdr[9] = 6; // RGBA
-  const partes = [
-    Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(Uint8Array.from(linhas))),
-    chunk('IEND', new Uint8Array(0)),
-  ];
-  const out = new Uint8Array(partes.reduce((s, p) => s + p.length, 0));
-  let o = 0;
-  for (const p of partes) {
-    out.set(p, o);
-    o += p.length;
-  }
-  return out;
-}
-
-const PNG = pngAssimetrico();
 const enc = (s: string) => new TextEncoder().encode(s);
 const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
-
-/* ---------- amostragem com as duas regras ---------- */
-
-/** Amostra o PNG pela regra do CONTRATO: origem no canto superior esquerdo (v cresce para baixo), como o PNG. */
-function amostraContrato(u: number, v: number): Pixel {
-  const texel = (t: number): number => Math.min(LADO - 1, Math.max(0, Math.floor(t * LADO)));
-  return LINHAS[texel(v)]![texel(u)]!;
-}
-
-/**
- * Amostra como o three.js no 3D. O PNG chega por `createImageBitmap` e, para `ImageBitmap`, o `texture.flipY` do three
- * NÃO tem efeito (documentado no `Texture.flipY`): a orientação é a do bitmap criado. O 3D cria o bitmap como veio
- * (sem `imageOrientation`), então a linha amostrada é `floor(v·H)`, a mesma do contrato. `flipY = true` modela o
- * `imageOrientation: 'flipY'` que existia antes desta ficha: a base do PNG iria para `v = 0` (o espelho).
- */
-function amostra3d(u: number, v: number, flipY = false): Pixel {
-  const texel = (t: number): number => Math.min(LADO - 1, Math.max(0, Math.floor(t * LADO)));
-  const linha = flipY ? LADO - 1 - texel(v) : texel(v);
-  return LINHAS[linha]![texel(u)]!;
-}
 
 /**
  * UV do quad na convenção do ASSET/contrato (vértices: superior-esquerdo, superior-direito, inferior-direito,

@@ -108,6 +108,12 @@ export interface FurnitureAsset {
   sourceFormat: FurnitureSourceFormat;
   /** SHA-256 hex do conteudo do asset (geometria + texturas); detecta reimportacao do mesmo arquivo. */
   contentHash: string;
+  /**
+   * Convencao dos UVs de `defs[].uvs`: `'top-left'` = origem no canto superior esquerdo da imagem, V para baixo
+   * (`docs/render/UV-CONVENCAO.md`). Ausente = asset LEGADO, importado antes da W9f: UV cru do leitor, com o 3D
+   * carregando a imagem espelhada e a exportacao invertendo o V. Campo aditivo, sem migracao de esquema.
+   */
+  uvConvention?: 'top-left';
   defs: FurnitureMeshDef[];
   /** Composicao do bloco. Ausente (assets antigos) = cada definicao na origem. Use `assetParts`. */
   parts?: FurniturePart[];
