@@ -53,8 +53,9 @@ pub const BENCH_RUNS: u32 = 10;
 // spec: CONTRATO-CENA §3.5 — variável de ambiente com as raízes de texturas (lista separada pelo separador
 // de caminhos do SO; a primeira é a raiz do projeto para `uri` relativa). O host a define ao iniciar o sidecar.
 pub const TEXTURE_ROOTS_ENV: &str = "HESTIA_TEXTURE_ROOTS";
-// spec: CONTRATO-CENA §7.1 — tamanho máximo do arquivo de uma textura (o mesmo teto de blob: 512 MiB).
-pub const TEXTURE_FILE_MAX_BYTES: u64 = 512 * 1024 * 1024;
+// spec: CONTRATO-CENA §7.1 (linha "Arquivo de textura") — tamanho máximo do arquivo de uma textura: 32 MiB, o mesmo
+// teto do `render_gravar_textura` do app (W9). Acima disso: aviso `texture_fallback`, o slot cai no fator de cor.
+pub const TEXTURE_FILE_MAX_BYTES: u64 = 32 * 1024 * 1024;
 // spec: BENCHMARK §1.4 — resolução do comparativo e da prévia 1080p.
 pub const BENCH_DEFAULT_WIDTH: u32 = 1920;
 // spec: BENCHMARK §1.4 — resolução do comparativo e da prévia 1080p.

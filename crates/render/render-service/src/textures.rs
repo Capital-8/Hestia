@@ -457,6 +457,30 @@ mod tests {
         assert!(matches!(error, TextureLoadError::UriRefused(_)));
     }
 
+    /// W9: arquivo acima de 32 MiB é recusado antes de ler (vira aviso + fator).
+    #[test]
+    fn arquivo_acima_de_32_mib_e_recusado_antes_de_ler() {
+        let dir = scratch_dir("teto-32mib");
+        let limite = 32 * 1024 * 1024_u64;
+        let grande = std::fs::File::create(dir.join("grande.png")).expect("cria arquivo");
+        grande.set_len(limite + 1).expect("arquivo esparso de 32 MiB + 1");
+        let texture = texture_for(CHECKER_PNG.as_ref(), "grande.png");
+        match load_texture(std::slice::from_ref(&dir), &texture) {
+            Err(TextureLoadError::FileTooLarge { bytes, limit }) => {
+                assert_eq!(bytes, limite + 1);
+                assert_eq!(limit, limite);
+            }
+            other => panic!("esperava FileTooLarge, veio {other:?}"),
+        }
+        let mut uploader = MeshUploader::new();
+        let mut loader = TextureLoader::new(vec![dir.clone()]);
+        let warnings = loader.sync(&mut uploader, std::slice::from_ref(&texture));
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].code, WarningCode::TextureFallback);
+        assert!(!loader.is_loaded("t_checker", &texture.hash));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn caminho_inexistente_vira_aviso_e_fator() {
         let roots = vec![scratch_dir("inexistente")];

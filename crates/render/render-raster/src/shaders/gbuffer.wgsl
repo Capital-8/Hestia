@@ -140,10 +140,12 @@ fn fs_gbuffer(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     // Normal de sombreamento: face de trás (double-sided) usa a normal invertida.
     let n = select(normalize(in.normal), -normalize(in.normal), !front);
 
-    // Coordenada do material; `repeat = false` grampeia em [0,1] (borda repetida).
+    // Coordenada do material; `repeat = false` grampeia em [0,1] (borda repetida) só no planar em metros.
     // `mapping.w = 1`: UV da malha (repetições da textura, origem no canto superior esquerdo, como o PNG).
-    let uv_raw = select(material_uv(in.world, n, m), in.uv, m.mapping.w > 0.5);
-    let uv = select(uv_raw, clamp(uv_raw, vec2<f32>(0.0), vec2<f32>(1.0)), m.flags.w == 0u);
+    // A UV da malha nunca é grampeada: as repetições são dela (W9), `repeat` não se aplica.
+    let mesh_uv = m.mapping.w > 0.5;
+    let uv_raw = select(material_uv(in.world, n, m), in.uv, mesh_uv);
+    let uv = select(uv_raw, clamp(uv_raw, vec2<f32>(0.0), vec2<f32>(1.0)), m.flags.w == 0u && !mesh_uv);
     let color_s = textureSample(color_tex, material_sampler, uv);
     let normal_s = textureSample(normal_tex, material_sampler, uv);
     let rough_s = textureSample(rough_tex, material_sampler, uv);
