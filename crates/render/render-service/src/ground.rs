@@ -22,6 +22,13 @@ const GROUND_KIND: &str = "terrain";
 const GROUND_MIN_HALF_EXTENT_M: f32 = 500.0;
 // spec: PLANO-F2 §2.8 — meia-largura de 20 × extensão XY da cena, limitada ao `far` da câmera.
 const GROUND_EXTENT_FACTOR: f32 = 20.0;
+// spec: PLANO-F2 §2.8 — o plano sintético fica 1 cm ABAIXO de Z = 0. O topo do piso/laje do Térreo
+// está exatamente em Z = 0; com os dois na mesma cota a profundidade empata e a textura do chão do
+// mundo briga com a do piso (z-fighting, pior com o jitter do TAA). Rebaixar a geometria mantém o
+// chão sempre atrás de qualquer superfície do projeto (reverse-Z Depth32Float: 1 cm a 300 m ainda
+// são centenas de passos de profundidade) e não cria artefato nas bordas do piso (a laje tem
+// espessura, o degrau de 1 cm fica oculto). O terreno topográfico da cena não passa por aqui.
+const GROUND_DEPTH_OFFSET_M: f32 = -0.01;
 /// Normal do plano (Z-up, `CONTRATO-CENA §2.2`).
 const GROUND_NORMAL: [f32; 3] = [0.0, 0.0, 1.0];
 
@@ -75,11 +82,12 @@ fn plane(color: &str, roughness: f32, scene: &SceneSnapshot, camera_far: f32) ->
     let half = (GROUND_EXTENT_FACTOR * extent).max(GROUND_MIN_HALF_EXTENT_M).min(camera_far);
     let (min_x, min_y, max_x, max_y) = (center_x - half, center_y - half, center_x + half, center_y + half);
 
-    let positions = vec![min_x, min_y, 0.0, max_x, min_y, 0.0, max_x, max_y, 0.0, min_x, max_y, 0.0];
+    let z = GROUND_DEPTH_OFFSET_M;
+    let positions = vec![min_x, min_y, z, max_x, min_y, z, max_x, max_y, z, min_x, max_y, z];
     // UV em metros: a textura de chão (quando houver) mapeia 1 unidade por metro.
     let uvs = vec![min_x, min_y, max_x, min_y, max_x, max_y, min_x, max_y];
     let normals = GROUND_NORMAL.iter().copied().cycle().take(12).collect();
-    let aabb = [min_x, min_y, 0.0, max_x, max_y, 0.0];
+    let aabb = [min_x, min_y, z, max_x, max_y, z];
 
     // O hash entra na chave do cache de malhas: precisa mudar quando a geometria muda.
     let hash = format!("hestia.ground/{:08x}{:08x}{:08x}", center_x.to_bits(), center_y.to_bits(), half.to_bits());
@@ -215,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn plane_monta_dois_triangulos_em_z_zero_com_normal_para_cima() {
+    fn plane_monta_dois_triangulos_um_cm_abaixo_de_z_zero_com_normal_para_cima() {
         let scene = snapshot(Vec::new(), Terrain::default());
         let plan = ground_plane(&settings(GroundMode::Plane), &scene, 1000.0);
         let entity = plan.entity.as_ref().expect("plano");
@@ -229,7 +237,7 @@ mod tests {
         assert_eq!(mesh.indices, vec![0, 1, 2, 0, 2, 3]);
         assert_eq!(mesh.positions.len(), 12);
         for z in mesh.positions.chunks_exact(3).map(|p| p[2]) {
-            assert_eq!(z, 0.0);
+            assert_eq!(z, -0.01, "o chão fica 1 cm abaixo do topo do piso (z-fighting)");
         }
         for normal in mesh.normals.chunks_exact(3) {
             assert_eq!(normal, [0.0, 0.0, 1.0]);

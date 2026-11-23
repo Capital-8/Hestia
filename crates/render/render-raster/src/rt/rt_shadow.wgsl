@@ -124,15 +124,22 @@ fn cone_direction(i: u32, n: u32, rot: f32, jitter: vec2<f32>, axis: vec3<f32>, 
     return axis * z + (t * cos(phi) + b * sin(phi)) * r;
 }
 
-// Dois números em [0, 1) por (pixel, quadro): mesmo hash inteiro de `pixel_hash`, com o índice temporal
-// misturado antes do finalizador e uma segunda saída por rodada extra de mistura.
+// Ruído de gradiente intercalado (Jimenez): em [0, 1), com espectro azulado no espaço (vizinhos
+// quase descorrelacionados em baixa frequência), o que o filtro bilateral de `fs_direct` resolve melhor
+// que ruído branco.
+fn interleaved_gradient_noise(p: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+}
+
+// Dois números em [0, 1) por (pixel, quadro). spec: SPEC-GI-RT-SOMBRAS §7.4 — amostragem estocástica
+// de baixa discrepância: base espacial (ruído de gradiente intercalado, duas fases) somada a uma
+// sequência R2 no índice do quadro (constantes de plástico), então ao longo dos quadros cada pixel
+// percorre o quadrado unitário de forma equidistribuída (a penumbra converge no TAA mais rápido que
+// com hash branco) e no espaço o padrão não forma grão de ruído branco.
 fn temporal_hash(p: vec2<u32>, n: u32) -> vec2<f32> {
-    var h = p.x * 374761393u + p.y * 668265263u + n * 2246822519u;
-    h = (h ^ (h >> 13u)) * 1274126177u;
-    let a = h ^ (h >> 16u);
-    h = (a ^ (a >> 15u)) * 2654435761u;
-    let b = h ^ (h >> 13u);
-    return vec2<f32>(f32(a) * (1.0 / 4294967296.0), f32(b) * (1.0 / 4294967296.0));
+    let q = vec2<f32>(p);
+    let base = vec2<f32>(interleaved_gradient_noise(q), interleaved_gradient_noise(q.yx + vec2<f32>(37.0, 91.0)));
+    return fract(base + f32(n % 65536u) * vec2<f32>(0.7548776662, 0.5698402910));
 }
 
 // Saída da caixa da cena ao longo do raio: `t_max` de cada raio de sombra.

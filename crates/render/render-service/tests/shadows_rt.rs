@@ -27,7 +27,9 @@ const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
 /// preset `balanced`). Atualizado quando a reconstrução da posição de mundo passou a remover o jitter do
 /// TAA (`world_from_depth` em `screen.wgsl`/`ao.wgsl`): o primeiro frame usa a amostra de jitter 1, então a
 /// sombra CSM e o AO mudaram sub-pixel; o hash anterior era `0x8db2_a7b8_8279_ec7f`.
-const HASH_REFERENCIA_SEM_RT: u64 = 0x808d_ad6f_403f_b558;
+/// Atualizado de novo quando o plano do chão sintético desceu 1 cm (`ground.rs`, z-fighting com o topo do
+/// piso em z = 0), sem outra mudança na imagem; o anterior era `0x808d_ad6f_403f_b558`.
+const HASH_REFERENCIA_SEM_RT: u64 = 0xdbdf_b6b2_482b_e8a2;
 
 /// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
 /// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em
