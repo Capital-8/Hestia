@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { meshHashOf, type Project } from '@hestia/model';
+import { materialEfetivo, meshHashOf, type Material, type Project } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
-import { APARENCIA_VIDRO, type AparenciaVidro } from '@hestia/render';
+import { APARENCIA_VIDRO, MATERIAIS_DE_COMPONENTE, type AparenciaVidro } from '@hestia/render';
 import type { TexturasCatalogo } from '@hestia/io';
 import { texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
@@ -137,6 +137,24 @@ function materialIdsOf(p: Project, e: Typed): string[] {
   return [...new Set((t?.layers ?? []).map((l) => l.materialId))];
 }
 
+/** Texturas de catálogo disponíveis para a cena (a mesma fonte dos materiais do projeto). */
+export interface TexturasDaCena {
+  catalogo: TexturasCatalogo | null;
+  base: string;
+}
+
+/**
+ * `SceneMaterial` do contrato a partir de um material do modelo (projeto ou componente da biblioteca): cor, gloss e
+ * opacidade; textura de catálogo quando o material tem `aparencia.textura`, no mesmo mapeamento planar em metros dos
+ * materiais do projeto. `metalness` fica de fora: quem decide é a aparência do material (`aparencia.metal`), quando houver.
+ */
+export function materialDaCena(m: Material, texturas: TexturasDaCena): { material: SceneMaterial; texturas: SceneTexture[] } {
+  const base: SceneMaterial = { id: m.id, name: m.name, color: m.color, gloss: m.gloss, opacity: m.opacity };
+  const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
+  if (!tx) return { material: base, texturas: [] };
+  return { material: { ...base, ...tx.campos }, texturas: tx.texturas };
+}
+
 /**
  * Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`).
  * Os blocos (móveis) vêm do modelo: uma malha por definição e uma entidade por instância (`sceneBlocos.ts`);
@@ -145,7 +163,7 @@ function materialIdsOf(p: Project, e: Typed): string[] {
 export function buildSceneContent(
   project: Project,
   root: THREE.Object3D | null,
-  texturas: { catalogo: TexturasCatalogo | null; base: string } = { catalogo: null, base: '' },
+  texturas: TexturasDaCena = { catalogo: null, base: '' },
   blocos: OpcoesBlocos | false = {},
 ): SceneContent {
   const materialPrincipal = new Map<string, string | null>();
@@ -153,7 +171,11 @@ export function buildSceneContent(
     const e = el as unknown as Typed;
     materialPrincipal.set(e.id, materialIdsOf(project, e)[0] ?? null);
   }
-  const meshes = root ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, new Set(Object.keys(project.materials))) : new Map<string, SceneMesh>();
+  // Os componentes da biblioteca desenham com os ids de `MATERIAIS_DE_COMPONENTE` (acabamentos e as cinco bases), que não
+  // estão em `project.materials`: sem eles no conjunto válido o grupo cairia no material principal (null). O `SceneMaterial`
+  // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto.
+  const materiaisValidos = new Set([...Object.keys(project.materials), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
+  const meshes = root ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos) : new Map<string, SceneMesh>();
   const entities: SceneEntity[] = [];
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
@@ -175,14 +197,27 @@ export function buildSceneContent(
   const sceneTextures = new Map<string, SceneTexture>();
   const materiais = new Map<string, SceneMaterial>();
   for (const m of Object.values(project.materials)) {
-    const base: SceneMaterial = { id: m.id, name: m.name, color: m.color, gloss: m.gloss, opacity: m.opacity };
-    const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
-    if (!tx) {
-      materiais.set(m.id, base);
-      continue;
+    const cena = materialDaCena(m, texturas);
+    for (const t of cena.texturas) sceneTextures.set(t.id, t);
+    materiais.set(m.id, cena.material);
+  }
+  // Componentes da biblioteca (móveis prontos): o 3D desenha com `MATERIAIS_DE_COMPONENTE` (as cinco bases por papel e o
+  // catálogo de acabamentos), ids que não existem em `project.materials`. O contrato recebe o mesmo material, uma vez por
+  // id e no formato dos materiais do projeto; acabamento com textura de catálogo usa o mesmo caminho planar em metros.
+  const componentesUsados = new Set<string>();
+  for (const e of entities) {
+    for (const g of e.mesh?.groups ?? []) {
+      const id = g.materialId;
+      if (id && !materiais.has(id) && MATERIAIS_DE_COMPONENTE[id]) componentesUsados.add(id);
     }
-    for (const t of tx.texturas) sceneTextures.set(t.id, t);
-    materiais.set(m.id, { ...base, ...tx.campos });
+  }
+  for (const id of [...componentesUsados].sort()) {
+    const m = MATERIAIS_DE_COMPONENTE[id]!;
+    const cena = materialDaCena(m, texturas);
+    const metal = materialEfetivo(m).aparencia.metal;
+    if (metal > 0) cena.material.metalness = metal;
+    for (const t of cena.texturas) sceneTextures.set(t.id, t);
+    materiais.set(id, cena.material);
   }
   // Variante de vidro tingido (`<base>#<tipo>`, gerada por `materialDoVidro`/`glassAppearance.ts`): o 3D desenha a cor e
   // a opacidade do tipo; o contrato recebe o mesmo material sintetizado sobre o do projeto, uma vez por variante. Tipo

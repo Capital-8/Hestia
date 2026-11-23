@@ -1415,7 +1415,6 @@ export class ModelScene {
       ...genericos,
       ...buildStructuralSolids(p, lv.levelId, oculto),
       ...componentes,
-      ...componentes,
     ];
     // Reveal: o modelo normal continua desenhado; os elementos revelados ganham só as arestas azuis (sem preenchimento).
     // As paredes em caixas usam as arestas da união das caixas; o resto usa as arestas dos sólidos, no mesmo ângulo.
