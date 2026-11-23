@@ -115,6 +115,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const halftone = (color: string, pt: PlanPaint): string => (pt.halftone ? mix(color, paper, 0.5) : color);
   /** Cor de preenchimento: em linha oculta com o estilo de prancha, é sempre o papel; nos demais casos, o meio-tom de antes. */
   const fillColor = (color: string, pt: PlanPaint): string => (pt.visual === 'hiddenLine' && pt.prancha ? paper : halftone(color, pt));
+  /** Cor do contorno de peça cortada: em linha oculta com o estilo de prancha, tinta cheia; nos demais casos, o meio-tom de antes. */
+  const cutLineColor = (color: string, pt: PlanPaint): string => (pt.visual === 'hiddenLine' && pt.prancha ? theme.ink : halftone(color, pt));
   /** Cor da hachura: em linha oculta com o estilo de prancha, o cinza neutro de `corDaHachuraPrancha`; senão, o meio-tom de antes. */
   const hatchColor = (color: string, pt: PlanPaint): string => corDaHachuraPrancha(halftone(color, pt), pt, theme.ink, paper);
   // Para o contorno externo de uma vista com categoria oculta: a silhueta do motor une tudo, então ela é refeita dos itens visíveis.
@@ -134,7 +136,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   };
 
   // Terreno (ficha V3): do kernel, ANTES do edifício (fica atrás); a categoria `site` desligada ou o terreno oculto não saem.
-  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor }, revealed);
+  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor, cutLineColor }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
@@ -369,7 +371,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
           const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt)) : undefined;
           fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha, hatch });
         }
-        const line = halftone(mix(theme.ink, paper, 0.35), pt);
+        const line = cutLineColor(mix(theme.ink, paper, 0.35), pt);
         for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth(cat)), color: line, alpha: 1 });
         // Reveal do corte unido: contorna só as peças reveladas (sem `parts`, a região inteira, se alguma origem foi revelada).
         const revealParts = parts?.filter((part) => isRevealed(ownerOf(part.origin)?.id));
