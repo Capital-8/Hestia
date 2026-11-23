@@ -15,6 +15,12 @@ export function texturaServeNaLeve(t: FurnitureTexture): boolean {
  * Textura THREE da imagem embutida (PNG/JPEG), repetida. A decodificação é assíncrona (Blob + createImageBitmap): devolve já
  * o objeto, e `aoCarregar` roda quando a imagem chega (o material troca a cor pela textura). Em ambiente sem
  * `createImageBitmap` (testes em node) devolve null: a vista fica só com a cor. Uma textura por SHA-256, compartilhada.
+ *
+ * UV/V: os UVs do asset usam a convenção do contrato (origem no canto superior esquerdo, v para baixo). Por isso a
+ * imagem é decodificada SEM espelho (o `imageOrientation` padrão do `createImageBitmap`): `v = 0` amostra a primeira
+ * linha do PNG, como o contrato (`docs/render/UV-CONVENCAO.md`). Para `ImageBitmap` o `texture.flipY` do three não tem
+ * efeito (documentado em `Texture.flipY`); ele fica `false` só para o caso de uma fonte `HTMLImageElement`. Não há
+ * compensação em outro lugar.
  */
 export function texturaDoMovel(t: FurnitureTexture, aoCarregar?: () => void): THREE.Texture | null {
   if (typeof createImageBitmap !== 'function' || typeof Blob === 'undefined') return null;
@@ -28,7 +34,7 @@ export function texturaDoMovel(t: FurnitureTexture, aoCarregar?: () => void): TH
   tex.anisotropy = 4;
   cache.set(t.sha256, tex);
   const bytes = furnitureTextureBytes(t);
-  createImageBitmap(new Blob([bytes as BlobPart], { type: t.mime }), { imageOrientation: 'flipY' })
+  createImageBitmap(new Blob([bytes as BlobPart], { type: t.mime }))
     .then((bmp) => {
       tex.image = bmp;
       tex.needsUpdate = true;

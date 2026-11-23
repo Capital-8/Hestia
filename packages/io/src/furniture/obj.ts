@@ -5,7 +5,8 @@
  * - `up` (padrao 'y'): o arquivo e Y para cima e e convertido para Z para cima. Use `up: 'z'` para arquivos ja em Z.
  * - Um objeto (`o`) vira uma definicao; sem `o`, o arquivo inteiro vira uma definicao. Grupos (`usemtl`) viram grupos.
  * - MTL: Kd (cor), d ou Tr (opacidade), Ns (rugosidade aproximada), map_Kd (textura PNG/JPEG vizinha).
- * - UV: vt copiado como esta (1.0 = uma imagem). A origem de V nao e invertida: o renderizador decide.
+ * - UV: `vt` (V para cima, base-esquerda) convertido para a convencao do asset/contrato (origem no canto superior
+ *   esquerdo, V para baixo): `v' = 1 - v`. `1.0` = uma imagem inteira. Ver `docs/render/UV-CONVENCAO.md`.
  */
 import {
   AXIS_IDENTITY,
@@ -214,7 +215,8 @@ export async function readObj(file: { name: string; bytes: Uint8Array }, opts: I
             const n = ni !== undefined ? vns[ni] : undefined;
             const nn = n ? rot3(R, n[0] ?? 0, n[1] ?? 0, n[2] ?? 0) : undefined;
             const t = ti !== undefined ? vts[ti] : undefined;
-            idx = mb.vertex(null, q, nn, t);
+            // OBJ usa V para cima (base-esquerda); o asset/contrato usam V para baixo (topo-esquerda).
+            idx = mb.vertex(null, q, nn, t ? [t[0] ?? 0, 1 - (t[1] ?? 0)] : undefined);
             vertexKeyBase.set(key, idx);
           }
           return idx;

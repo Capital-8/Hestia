@@ -6,6 +6,8 @@
  *   geometry base de um `instance_controller` com `skin`) numa cena vira uma instancia com a matriz mundial.
  * - Transformacoes em ordem: matrix (por linhas no arquivo), translate, rotate, scale. `instance_node` e seguido.
  * - Material: cor difusa (color) ou textura difusa (sampler -> surface -> image) PNG/JPEG vizinha.
+ * - UV: `TEXCOORD` (V para cima, base-esquerda) convertido para a convencao do asset/contrato (origem no canto
+ *   superior esquerdo, V para baixo): `v' = 1 - v`. Ver `docs/render/UV-CONVENCAO.md`.
  * - Os bindings de material (instance_material) vem da primeira instancia que usa a geometria (limitacao: instancias
  *   com materiais diferentes para a mesma geometria usam o da primeira; aviso emitido).
  * - Morph e skin: a geometria base e usada (pose de repouso), com aviso.
@@ -293,7 +295,8 @@ export async function readDae(file: { name: string; bytes: Uint8Array }, opts: I
       const pos = p ?? [0, 0, 0];
       const q = rot3(R, pos[0] ?? 0, pos[1] ?? 0, pos[2] ?? 0);
       const nn = n ? rot3(R, n[0] ?? 0, n[1] ?? 0, n[2] ?? 0) : undefined;
-      const v = mb.vertex(null, [q[0] * u, q[1] * u, q[2] * u], nn, t ? [t[0] ?? 0, t[1] ?? 0] : undefined);
+      // COLLADA usa V para cima (base-esquerda); o asset/contrato usam V para baixo (topo-esquerda).
+      const v = mb.vertex(null, [q[0] * u, q[1] * u, q[2] * u], nn, t ? [t[0] ?? 0, 1 - (t[1] ?? 0)] : undefined);
       cache.set(key, v);
       return v;
     };

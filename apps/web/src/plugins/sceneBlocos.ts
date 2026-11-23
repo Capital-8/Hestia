@@ -24,8 +24,9 @@ import type { SceneEntity, SceneMaterial, SceneMesh, SceneTexture } from '@hesti
  *    deduplica pelo hash e inverte o enrolamento quando o determinante é negativo;
  *  - UM material por grupo (`FurnitureMaterial`), com a textura embutida quando o 3D também a mostra.
  *
- * Convenções: `uvs` do bloco são repetições da textura com origem embaixo à esquerda (o 3D carrega a imagem invertida);
- * o contrato usa origem em cima à esquerda (`CONTRATO-CENA §2.3`), então `v' = 1 − v` na saída.
+ * Convenções: `uvs` do bloco usam a MESMA convenção do contrato (`CONTRATO-CENA §2.3`): repetições da textura com
+ * origem no canto superior esquerdo (v para baixo), como o PNG. Cada leitor normaliza o V do seu formato
+ * (`docs/render/UV-CONVENCAO.md`); por isso a exportação NÃO inverte nada.
  */
 
 /** Teto de uma textura embutida enviada ao render (o mesmo do comando de gravação e do sidecar). */
@@ -196,7 +197,8 @@ function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef): MalhaDe
     if (grupos.length > 0) {
       const positions = Array.from(a.positions);
       const normals = a.normals.length === a.positions.length ? Array.from(a.normals) : undefined;
-      const uvs = temUv ? Array.from(a.uvs, (v, i) => (i % 2 === 1 ? 1 - v : v)) : undefined;
+      // Os UVs do asset já seguem a convenção do contrato (origem no canto superior esquerdo): sem inversão na saída.
+      const uvs = temUv ? Array.from(a.uvs) : undefined;
       const hash = meshHashOf({ positions, normals, uvs, indices, groups: grupos });
       malha = {
         mesh: { vertexCount: n, indexCount: indices.length, positions, ...(normals ? { normals } : {}), ...(uvs ? { uvs } : {}), indices, groups: grupos, hash },

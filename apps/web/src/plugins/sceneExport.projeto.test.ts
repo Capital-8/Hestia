@@ -211,9 +211,9 @@ describe('cozinha real (migrateProject + ModelScene): o que chega ao render', ()
     expect([det('arm1#2'), det('arm2#1'), det('arm2#2'), det('arm1#1')]).toEqual([-1, -1, 1, 1]);
   });
 
-  it('UVs em repetições com v invertido (origem no canto superior esquerdo) e material por grupo', () => {
+  it('UVs em repetições já na convenção do contrato (origem no canto superior esquerdo, sem inversão) e material por grupo', () => {
     const corpo = blocos(conteudo).find((e) => e.id === 'arm1#0')!.mesh!;
-    expect(corpo.uvs!.slice(0, 8)).toEqual([0, 1, 1, 1, 1, 0, 0, 0]);
+    expect(corpo.uvs!.slice(0, 8)).toEqual([0, 0, 1, 0, 1, 1, 0, 1]);
     const asset = p.furniture!.assets.fa_armario!;
     expect(corpo.groups).toEqual([{ start: 0, count: 36, materialId: asset.materials[0]!.id }]);
     const tampo = blocos(conteudo).find((e) => e.id === 'arm1#3')!.mesh!;

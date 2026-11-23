@@ -40,7 +40,7 @@ valor esperado é calculado pelo código testado.
   `SceneMaterial` dela a partir de `APARENCIA_VIDRO`, exportada por `@hestia/render` (`packages/render/src/index.ts`).
   O antigo `it.fails` virou três testes com valores literais (ver pendência 1).
 
-## Pendências (1 resolvida na W9d; 2 e 3 em aberto)
+## Pendências (1 resolvida na W9d; 2 resolvida na W9f; 3 em aberto)
 
 1. **Vidro tingido (`glassKind`) — resolvida na ficha W9d (2026-11-23).** `extractElementMeshes`
    (`apps/web/src/plugins/sceneExport.ts`) mantém o id `<base>#<tipo>` quando o tipo está em `APARENCIA_VIDRO`
@@ -49,11 +49,13 @@ valor esperado é calculado pelo código testado.
    tipo), uma única vez por variante, e o grupo passa a referenciá-la. Prova: `sceneCoberturaAberturas.test.ts` —
    “janela com vidro fumê…” (`#5f6368`, 0,55), “vidro bronze… e verde…” (`#a0724a`, 0,5; `#7fbf9a`, 0,4) e “duas janelas
    fumê usam UM só material de variante…”.
-2. **UV de glTF/GLB/SKP** — o padrão glTF (e o que o `.skp` herda do OpenSKP) usa V para baixo (topo-esquerda); o asset
-   e o 3D assumem V para cima (base-esquerda): `sceneBlocos.ts` aplica `v' = 1 − v` e `furnitureTexturas.ts` carrega a
-   imagem com `imageOrientation: 'flipY'` + `flipY = false`. Resultado: a textura aparece espelhada na vertical, igual no
-   3D e no render (paridade preservada; a imagem fica invertida em relação ao arquivo). **Correção sugerida**: inverter
-   o V no leitor (`packages/io/src/furniture/gltf.ts` e `skp.ts`), fora do escopo desta frente de render.
+2. **UV de glTF/GLB/SKP — RESOLVIDA na ficha W9f (2026-11-23).** A convenção única está em
+   `docs/render/UV-CONVENCAO.md`: o `FurnitureAsset` usa a mesma convenção do contrato (origem no canto superior
+   esquerdo, V para baixo), `sceneBlocos.ts` não inverte mais o V e `furnitureTexturas.ts` cria o bitmap do PNG como
+   veio (sem `imageOrientation: 'flipY'`; para `ImageBitmap` o `texture.flipY` do three não tem efeito). Os leitores
+   normalizam o V do formato (gltf/skp, que já são topo-esquerda, ficam como estão; obj/dae invertem). Prova:
+   `sceneUvBlocos.test.ts` (PNG 2×2 assimétrico por formato) e os UVs literais de `sceneCoberturaBlocos.test.ts`. Resta o
+   FBX (pendência 3/`fbx.ts`).
 3. **FBX com textura embutida** — `packages/io/src/furniture/fbx.ts` declara que texturas embutidas não são extraídas
    nesta versão (usa a cor difusa). O render mostra a cor; a textura fica pendente no leitor, não no render.
 
