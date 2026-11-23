@@ -23,7 +23,7 @@ valor esperado é calculado pelo código testado.
 | Bloco **glb** | ok | idem gltf | ok: PNG em `bufferView` do BIN | ok | ok | idem, “glb…” |
 | Bloco **obj** | ok (`v`/`f` triangulados) | ok: Kd `#a0522d`; grupo texturizado branco | ok: `mtllib`/`map_Kd` + PNG vizinho | ok (variante `#ds` para malha de um lado) | ok | idem, “obj…” |
 | Bloco **dae** | ok | ok: efeito só com textura → cor padrão do leitor `#cccccc`; grupo branco | ok: `<image>` + `<texture>` do COLLADA | ok | ok | idem, “dae…” |
-| Bloco **fbx** | ok (modelo do leitor) | ok `#a0522d` | **n/a**: o leitor não extrai textura embutida de FBX (aviso declarado) | ok | ok com ressalva (pendência 3) | idem, “fbx…” |
+| Bloco **fbx** | ok (modelo do leitor) | ok `#a0522d` (o fixture da cobertura não tem textura; o leitor entrega a textura — ver `fbx.test.ts`) | ok: PNG 2×2 difusa embutida (`Video.Content`, binário e ASCII) ou vizinha do pacote (`RelativeFilename`), ligada por `DiffuseColor` | ok | ok (W9g) | `fbx.test.ts` — “ASCII com PNG 2×2 embutido…”, “binário com Content cru…”, “duas malhas com a mesma imagem…” |
 | Bloco **skp** | ok (2 instâncias → `f1#0`/`f1#1`, mesma malha) | ok: grupo branco; cor base `#a0522d` | ok: textura embutida + UVs | ok | ok (leitor binário não coberto — ver método) | idem, “skp…” |
 | Bloco **zip** | ok (OBJ+MTL+PNG no pacote) | ok `#a0522d` | ok: vizinhos resolvidos de dentro do ZIP | ok | ok | idem, “zip…” |
 | Bloco **sem textura** (glTF) | ok | ok `#a0522d` | n/a | ok (1 grupo) | ok | idem, “bloco sem textura…” |
@@ -40,7 +40,7 @@ valor esperado é calculado pelo código testado.
   `SceneMaterial` dela a partir de `APARENCIA_VIDRO`, exportada por `@hestia/render` (`packages/render/src/index.ts`).
   O antigo `it.fails` virou três testes com valores literais (ver pendência 1).
 
-## Pendências (1 resolvida na W9d; 2 e 3 em aberto)
+## Pendências (1 resolvida na W9d; 2 em aberto)
 
 1. **Vidro tingido (`glassKind`) — resolvida na ficha W9d (2026-11-23).** `extractElementMeshes`
    (`apps/web/src/plugins/sceneExport.ts`) mantém o id `<base>#<tipo>` quando o tipo está em `APARENCIA_VIDRO`
@@ -54,8 +54,13 @@ valor esperado é calculado pelo código testado.
    imagem com `imageOrientation: 'flipY'` + `flipY = false`. Resultado: a textura aparece espelhada na vertical, igual no
    3D e no render (paridade preservada; a imagem fica invertida em relação ao arquivo). **Correção sugerida**: inverter
    o V no leitor (`packages/io/src/furniture/gltf.ts` e `skp.ts`), fora do escopo desta frente de render.
-3. **FBX com textura embutida** — `packages/io/src/furniture/fbx.ts` declara que texturas embutidas não são extraídas
-   nesta versão (usa a cor difusa). O render mostra a cor; a textura fica pendente no leitor, não no render.
+3. **FBX com textura — resolvida na ficha W9g (2026-11-23).** `packages/io/src/furniture/fbx.ts` passou a extrair a
+   textura difusa do FBX: `Video.Content` embutido (binário e ASCII, PNG/JPEG) ou imagem vizinha do pacote
+   (`RelativeFilename`/`Filename`/`FileName`/`Media`), ligada ao material pelas `Connections` (`DiffuseColor`). Imagem
+   ausente, em formato desconhecido ou acima de 32 MiB cai na cor difusa com aviso, sem lançar. Prova:
+   `packages/io/src/furniture/fbx.test.ts` — “ASCII com PNG 2×2 embutido…” (77 bytes, IHDR 2×2, UV `0,0 / 1,0 / 0,1`),
+   “binário com Content cru…”, “textura externa vizinha no pacote…”, “ZIP com o FBX e a textura vizinha…”, “textura
+   embutida inválida…”, “duas malhas com a mesma imagem: uma só textura…”.
 
 ## Método e limites
 
@@ -63,9 +68,10 @@ valor esperado é calculado pelo código testado.
   material próprio; catálogo de textura mínimo (`montarCatalogo`) para provar o caminho de textura do material (planar
   em metros do contrato). A escada é monolítica com acabamento de piso e espelho ligados, o que gera três grupos.
 - **Blocos**: glTF/GLB/OBJ/DAE/ZIP passam pelos leitores reais de `@hestia/io` com fixtures geradas no teste (JSON com
-  `data:`, GLB com BIN, OBJ+MTL+PNG, COLLADA com imagem, ZIP com os três). FBX e SKP entram no passo seguinte do
-  pipeline (o `ImportedModel` que os leitores produzem → `buildAssetFromModel` → `buildSceneContent`), porque não há
-  fixture autoral viável para o binário do `.skp` e o FBXLoader do three não lê um FBX ASCII mínimo. O mapeamento
+  `data:`, GLB com BIN, OBJ+MTL+PNG, COLLADA com imagem, ZIP com os três). O SKP entra no passo seguinte do pipeline (o
+  `ImportedModel` que os leitores produzem → `buildAssetFromModel` → `buildSceneContent`), porque não há fixture autoral
+  viável para o binário do `.skp`; o FBX também segue esse caminho aqui, mas o leitor tem prova própria em
+  `packages/io/src/furniture/fbx.test.ts` (FBX ASCII autoral e FBX binário montado no teste). O mapeamento
   `ImportedModel → FurnitureAsset` é o mesmo para todos os formatos e é o que o render consome.
 - **Não medido aqui**: GPU/sidecar (testes de CPU; o portão Rust cobre a cena), app aberto e comparação visual lado a
   lado (as capturas de `tests/render/out/w9/` são da ficha W9 original).
