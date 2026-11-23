@@ -284,7 +284,7 @@ impl SceneState {
             units: meta.units.clone(),
             axes: meta.axes.clone(),
             scene_hash: meta.scene_hash.clone(),
-            entities: self.mirror.entities.values().cloned().collect(),
+            entities: self.mirror.entities.values().map(|entity| self.hydrated(entity)).collect(),
             materials: self.mirror.materials.values().cloned().collect(),
             textures: self.mirror.textures.values().cloned().collect(),
             lights: meta.lights.clone(),
@@ -293,6 +293,26 @@ impl SceneState {
             visibility: self.visibility.clone().unwrap_or_default(),
             overrides: self.overrides.clone(),
         })
+    }
+
+    /// Cópia da entidade com os arrays da malha preenchidos a partir do cache por `mesh.hash`.
+    ///
+    /// O espelho guarda malhas repetidas (ou já residentes na sessão) só com o hash (`shared`,
+    /// `CONTRATO-CENA §3.3`) para não duplicar bytes; o leitor de render precisa da geometria
+    /// completa (`MeshUploader` pula malha sem `positions`/`indices`). Hash ausente do cache deixa
+    /// a malha como está: o upload a conta como pulada em vez de inventar geometria.
+    fn hydrated(&self, entity: &SceneEntity) -> SceneEntity {
+        let mut entity = entity.clone();
+        if let Some(mesh) = entity.mesh.as_mut().filter(|mesh| mesh.positions.is_empty() || mesh.indices.is_empty()) {
+            if let Some(arrays) = self.meshes.peek(&mesh.hash) {
+                mesh.positions = arrays.positions.clone();
+                mesh.normals = arrays.normals.clone();
+                mesh.uvs = arrays.uvs.clone();
+                mesh.indices = arrays.indices.clone();
+                mesh.shared = false;
+            }
+        }
+        entity
     }
 
     /// Avisos da última aplicação (ops ignoradas, terreno ausente, AABB recomputado).

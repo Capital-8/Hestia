@@ -376,3 +376,43 @@ fn orcamento_de_gpu_expulsa_a_textura_mais_antiga() {
 }
 
 const CHECKER_RGBA: [u8; 16] = [255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255];
+
+/// Luminância média (0–255) do quadro RGBA.
+fn mean_luma(pixels: &[u8]) -> f32 {
+    let sum: u64 = pixels.chunks(4).map(|px| u64::from(px[0]) + u64::from(px[1]) + u64::from(px[2])).sum();
+    sum as f32 / (3 * (pixels.len() / 4)) as f32
+}
+
+/// Textura em Alta (RT + TAA) com a câmera parada: o quadro não pisca nem escurece em relação a Equilibrada
+/// (o jitter do TAA fazia a superfície cair em sombra própria em algumas amostras do ciclo).
+#[test]
+fn textura_em_alta_nao_escurece_nem_pisca_em_relacao_a_equilibrada() {
+    use render_core::settings::PreviewQuality;
+    let _serial = lock();
+    let Some(mut graph) = graph() else { return };
+    let dir = scratch_dir("alta");
+    std::fs::write(dir.join("checker.png"), CHECKER_PNG).expect("grava checker");
+    graph.set_texture_roots(vec![dir.clone()]);
+    let snapshot = scene("#ffffff", Some(texture(&CHECKER_PNG, "checker.png")));
+    let mut run = |preview: PreviewQuality| -> Vec<f32> {
+        let mut s = settings();
+        s.quality.preview = preview;
+        s.quality.temporal_aa = true;
+        s.atmosphere.exposure.auto = false;
+        (0..16)
+            .map(|_| mean_luma(&graph.run_frame(&snapshot, &camera(), &s).expect("frame").pixels))
+            .collect()
+    };
+    let balanced = run(PreviewQuality::Balanced);
+    let high = run(PreviewQuality::High);
+    eprintln!("textura Alta: equilibrada {balanced:?}\nalta {high:?}");
+    let (min, max) = high.iter().fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+    assert!(max - min < 2.0, "luminância de Alta oscila {min:.2}..{max:.2}");
+    let reference = balanced[15];
+    assert!(
+        high[15] > 0.8 * reference,
+        "Alta ({:.2}) bem mais escura que Equilibrada ({reference:.2})",
+        high[15]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

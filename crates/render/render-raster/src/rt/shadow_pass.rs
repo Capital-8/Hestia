@@ -30,7 +30,8 @@ pub struct RtShadowParams {
     pub scene_max: [f32; 4],
     /// `xyz`: eixo do sol (unitário); `w`: cos do meio-ângulo do cone.
     pub sun_axis: [f32; 4],
-    /// `x`: raios por pixel; `y`: largura; `z`: altura; `w`: 0.
+    /// `x`: raios por pixel; `y`: largura; `z`: altura; `w`: índice temporal do quadro (0 = direções
+    /// determinísticas; n > 0 sorteia o cone por (pixel, n) para o TAA/a média de amostras convergirem).
     pub counts: [u32; 4],
     /// `x`: deslocamento base da normal; `y`: por `|p|`; `z`: por `|z_view|`; `w`: `t_min` base.
     pub offsets: [f32; 4],
@@ -42,6 +43,14 @@ pub struct RtShadowParams {
 #[must_use]
 pub fn sun_cos_max() -> f32 {
     RT_SUN_HALF_ANGLE_RAD.cos()
+}
+
+/// Cosseno do meio-ângulo do cone do RT para o `tan θ` do tamanho aparente da luz (`light_tan`). O RT e o
+/// PCSS da CSM precisam ver o mesmo sol: com o cone do disco solar real (0,2665°) o `min(RT, CSM)` da
+/// sombra híbrida devolvia sempre a borda dura do RT e escondia a penumbra do `shadows.sharpness`.
+#[must_use]
+pub fn cone_cos_for_light_tan(light_tan: f32) -> f32 {
+    1.0 / (1.0 + light_tan * light_tan).sqrt()
 }
 
 /// Direções do cone solar para `samples` raios e a rotação `rot` do pixel (espelho de

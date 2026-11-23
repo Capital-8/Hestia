@@ -203,9 +203,63 @@ fn oct_decode(e: vec2<f32>) -> vec3<f32> {
 // Posição de mundo do pixel a partir da profundidade reverse-Z (inverso da view-projection).
 fn world_from_depth(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
     let uv = pixel * frame.screen.zw;
-    let clip = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    // O GBuffer foi rasterizado com a projeção deslocada pelo jitter do TAA (`view_proj`), mas
+    // `inv_view_proj` é o inverso da projeção sem jitter: tirar o jitter do NDC devolve o ponto que a
+    // profundidade realmente mediu. Sem isto o ponto sai do plano (no chão, a metros) e a sombra
+    // própria (RT/CSM) e o AO piscam por quadro.
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - frame.jitter.xy;
+    let clip = vec4<f32>(ndc, depth, 1.0);
     let world = frame.inv_view_proj * clip;
     return world.xyz / world.w;
+}
+
+// spec: SPEC-GI-RT-SOMBRAS §7.4 — com 1 raio por pixel a máscara RT é binária (grão por pixel que o TAA
+// só limpa com a câmera parada). Filtro bilateral 5×5 (gaussiano, rejeição por distância ao plano da
+// superfície e por normal) devolve penumbra suave sem borrar através de bordas de geometria. Fora da
+// penumbra (centro e quatro cantos iguais) devolve o valor do centro sem custo. Máscara 1×1 (RT
+// desligado) devolve 1 sem filtrar.
+fn rt_visibility(coord: vec2<i32>, depth: f32, normal: vec3<f32>, rt_size: vec2<i32>) -> f32 {
+    let center = textureLoad(shadow_rt, clamp(coord, vec2<i32>(0), rt_size), 0).r;
+    if (rt_size.x == 0 && rt_size.y == 0) {
+        return center;
+    }
+    let c00 = textureLoad(shadow_rt, clamp(coord + vec2<i32>(-2, -2), vec2<i32>(0), rt_size), 0).r;
+    let c10 = textureLoad(shadow_rt, clamp(coord + vec2<i32>(2, -2), vec2<i32>(0), rt_size), 0).r;
+    let c01 = textureLoad(shadow_rt, clamp(coord + vec2<i32>(-2, 2), vec2<i32>(0), rt_size), 0).r;
+    let c11 = textureLoad(shadow_rt, clamp(coord + vec2<i32>(2, 2), vec2<i32>(0), rt_size), 0).r;
+    if (c00 == center && c10 == center && c01 == center && c11 == center) {
+        return center;
+    }
+    let pixel = vec2<f32>(coord) + vec2<f32>(0.5);
+    let p_center = world_from_depth(pixel, depth);
+    let z_view = linear_depth(depth);
+    let plane_tolerance = 0.01 + 0.004 * z_view;
+    let max_coord = vec2<i32>(frame.screen.xy) - vec2<i32>(1);
+    var sum = 0.0;
+    var weight_sum = 0.0;
+    for (var dy = -2; dy <= 2; dy = dy + 1) {
+        for (var dx = -2; dx <= 2; dx = dx + 1) {
+            let tap = coord + vec2<i32>(dx, dy);
+            let tap_in = clamp(tap, vec2<i32>(0), max_coord);
+            let tap_depth = textureLoad(gbuffer_depth, tap_in, 0);
+            if (tap_depth <= 0.0) {
+                continue;
+            }
+            let tap_normal = normalize(textureLoad(gbuffer_normal_rough, tap_in, 0).xyz);
+            let p_tap = world_from_depth(vec2<f32>(tap_in) + vec2<f32>(0.5), tap_depth);
+            let plane_distance = abs(dot(normal, p_tap - p_center));
+            let w_plane = exp(-plane_distance / plane_tolerance);
+            let w_normal = pow(max(dot(normal, tap_normal), 0.0), 16.0);
+            let w_space = exp(-f32(dx * dx + dy * dy) * (1.0 / 4.5));
+            let w = w_plane * w_normal * w_space;
+            sum = sum + w * textureLoad(shadow_rt, clamp(tap_in, vec2<i32>(0), rt_size), 0).r;
+            weight_sum = weight_sum + w;
+        }
+    }
+    if (weight_sum <= 1e-4) {
+        return center;
+    }
+    return sum / weight_sum;
 }
 
 // Hash determinístico do pixel (sem tempo nem frame): gira o padrão do PCSS em [0, 1).
@@ -358,7 +412,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // F4.3 (híbrida): `min(CSM, RT)`. Com o RT desligado a textura é 1, e o `min` devolve a CSM exata.
     // (a textura branca tem 1×1: a coordenada é limitada às dimensões da máscara antes do load)
     let rt_size = vec2<i32>(textureDimensions(shadow_rt)) - vec2<i32>(1);
-    visibility = min(visibility, textureLoad(shadow_rt, clamp(coord, vec2<i32>(0), rt_size), 0).r);
+    visibility = min(visibility, rt_visibility(coord, depth, normal, rt_size));
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez.
     // PBR direto: Lo = sun·π·NdotL·(difusa/π + D·V·F). O `1/π` do D já está na normalização de GGX;
     // a difusa sai igual à F1 (π/π) e só o especular ganha o π do sol.

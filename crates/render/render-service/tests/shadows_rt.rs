@@ -24,8 +24,12 @@ const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
 /// Hash FNV-1a do frame de referência sem RT (`REF-praca-v1`, 320×180, prévia padrão), igual ao da
 /// principal `feat/render-enscape-like` (conferido no merge): sem RT a imagem não pode mudar.
 /// O valor é do primeiro frame da principal, já com o TAA (F4.5) do merge (o RT fica desligado no
-/// preset `balanced`).
-const HASH_REFERENCIA_SEM_RT: u64 = 0x8db2_a7b8_8279_ec7f;
+/// preset `balanced`). Atualizado quando a reconstrução da posição de mundo passou a remover o jitter do
+/// TAA (`world_from_depth` em `screen.wgsl`/`ao.wgsl`): o primeiro frame usa a amostra de jitter 1, então a
+/// sombra CSM e o AO mudaram sub-pixel; o hash anterior era `0x8db2_a7b8_8279_ec7f`.
+/// Atualizado de novo quando o plano do chão sintético desceu 1 cm (`ground.rs`, z-fighting com o topo do
+/// piso em z = 0), sem outra mudança na imagem; o anterior era `0x808d_ad6f_403f_b558`.
+const HASH_REFERENCIA_SEM_RT: u64 = 0xdbdf_b6b2_482b_e8a2;
 
 /// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
 /// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em
@@ -410,4 +414,49 @@ fn bvh_nao_e_reconstruido_sem_mudar_a_cena() {
     mudada.entities[1] = entidade("caixa", caixa([-2.0, -2.0, 1.0], [2.0, 2.0, 5.0]));
     mascara(&mut graph, &mudada, &settings, 1);
     assert_eq!(graph.debug_rt_builds(), 2, "mudança de geometria deveria reconstruir o BVH");
+}
+
+/// Largura (m) da penumbra na linha central, como em `largura_da_penumbra`, mas com o preset Alta da
+/// prévia: 1 raio por pixel e TAA ligado. A máscara é a média de 16 quadros (o histórico do TAA).
+fn largura_da_penumbra_alta(h: f32) -> f32 {
+    let (w, hgt) = (1024_u32, 1024_u32);
+    let mut graph = grafo(w, hgt).expect("GPU");
+    let mut settings = settings_sol_em(45.0);
+    settings.quality.temporal_aa = true;
+    let s = sol(&settings);
+    let borda = h * (s[0].abs() / s[2]);
+    let placa = entidade("placa", caixa([-20.0, -20.0, h], [0.0, 20.0, h + 0.2]));
+    let piso = entidade("piso", plano(-40.0, 40.0, -40.0, 40.0, 0.0));
+    let camera = zenital(Vec3::new(borda, 0.0, 0.0), 10.0, 2.0 * (0.4_f32 / 10.0).atan());
+    let snapshot = cena(vec![piso, placa], camera);
+    let quadros = 16;
+    let mut soma = vec![0.0_f32; (w * hgt) as usize];
+    for _ in 0..quadros {
+        let m = mascara(&mut graph, &snapshot, &settings, 1);
+        for (acc, v) in soma.iter_mut().zip(&m) {
+            *acc += v;
+        }
+    }
+    let linha = &soma[(hgt as usize / 2) * w as usize..(hgt as usize / 2 + 1) * w as usize];
+    let n = quadros as f32;
+    let zona = linha.iter().filter(|&&v| v / n > 0.05 && v / n < 0.95).count();
+    zona as f32 * (0.8 / w as f32)
+}
+
+/// Regressão da sombra "reta e feia" do preset Alta: com 1 raio por pixel o cone era o eixo exato
+/// (binário) e, no `min(RT, CSM)`, escondia a penumbra da CSM. A penumbra tem que existir e crescer com a
+/// distância do bloqueador (razão ≥ 1,5 entre 8 m e 2 m, `SPEC-GI-RT-SOMBRAS §7.4`).
+#[test]
+fn alta_com_um_raio_tem_penumbra_que_cresce_com_a_distancia() {
+    let _guard = gpu_lock();
+    if grafo(8, 8).is_none() {
+        return;
+    }
+    let perto = largura_da_penumbra_alta(2.0);
+    let longe = largura_da_penumbra_alta(8.0);
+    eprintln!("penumbra Alta 1 raio: 2 m = {perto:.4} m, 8 m = {longe:.4} m");
+    // Com sharpness 0,5: tan θ = 0,0275. A 2 m (sol a 45°) a faixa 5–95 % mede ≈ 0,13 m; o limite 0,05 m
+    // está bem acima de um degrau binário (≈ 0,001 m).
+    assert!(perto > 0.05, "penumbra de {perto} m a 2 m: sombra dura");
+    assert!(longe / perto >= 1.5, "razão {} abaixo de 1,5", longe / perto);
 }

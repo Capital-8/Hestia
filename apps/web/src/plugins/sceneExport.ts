@@ -10,8 +10,8 @@ import { texturasDoMaterial } from './sceneTexturas.ts';
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
  * hash real `HSM1`/BLAKE3 (`CONTRATO-CENA §5.1`). O renderizador recusa hash fora do formato.
  */
-function malhaDoContrato(pos: number[], idx: number[], materialId: string | null): SceneMesh {
-  const groups = [{ start: 0, count: idx.length, materialId }];
+function malhaDoContrato(pos: number[], idx: number[], materialId: string | null, grupos?: Array<{ start: number; count: number; materialId: string | null }>): SceneMesh {
+  const groups = grupos && grupos.length > 0 ? grupos : [{ start: 0, count: idx.length, materialId }];
   return { vertexCount: pos.length / 3, indexCount: idx.length, positions: pos, indices: idx, groups, hash: meshHashOf({ positions: pos, indices: idx, groups }) };
 }
 
@@ -22,9 +22,10 @@ interface Range { id: string; start: number; count: number }
  * modelo traz `userData.ranges` (faixas de índice por elemento); só elas entram. Malhas instanciadas, datum, chão,
  * grade e realces não têm faixas e ficam de fora.
  */
-export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: string) => string | null = () => null): Map<string, SceneMesh> {
+export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: string) => string | null = () => null, materialIdsValidos?: ReadonlySet<string>): Map<string, SceneMesh> {
   root.updateMatrixWorld(true);
-  const acc = new Map<string, { pos: number[]; idx: number[]; remap: Map<string, number> }>();
+  // `segs`: um trecho de índices por material (cada malha do lote 3D traz `userData.materialId`), na ordem em que aparecem.
+  const acc = new Map<string, { pos: number[]; remap: Map<string, number>; segs: Map<string, number[]> }>();
   const v = new THREE.Vector3();
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -33,9 +34,13 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
     const pos = mesh.geometry.getAttribute('position');
     const index = mesh.geometry.index;
     if (!pos) return;
+    const matDaMalha = typeof mesh.userData.materialId === 'string' ? (mesh.userData.materialId as string) : null;
     for (const r of ranges) {
       let a = acc.get(r.id);
-      if (!a) { a = { pos: [], idx: [], remap: new Map() }; acc.set(r.id, a); }
+      if (!a) { a = { pos: [], remap: new Map(), segs: new Map() }; acc.set(r.id, a); }
+      const chaveMat = matDaMalha ?? '';
+      let seg = a.segs.get(chaveMat);
+      if (!seg) { seg = []; a.segs.set(chaveMat, seg); }
       for (let i = r.start; i < r.start + r.count; i++) {
         const vi = index ? index.getX(i) : i;
         const key = `${o.id}:${vi}`;
@@ -46,12 +51,23 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
           a.pos.push(v.x, v.y, v.z);
           a.remap.set(key, to);
         }
-        a.idx.push(to);
+        seg.push(to);
       }
     }
   });
   const out = new Map<string, SceneMesh>();
-  for (const [id, a] of acc) out.set(id, malhaDoContrato(a.pos, a.idx, materialIdOf(id)));
+  for (const [id, a] of acc) {
+    const idx: number[] = [];
+    const grupos: Array<{ start: number; count: number; materialId: string | null }> = [];
+    for (const [chave, seg] of a.segs) {
+      // Id de material derivado (ex.: variante de vidro `mat#vidro`) cai no material base; desconhecido vira o principal do elemento.
+      const base = chave.includes('#') ? chave.slice(0, chave.lastIndexOf('#')) : chave;
+      const mat = chave === '' ? materialIdOf(id) : !materialIdsValidos || materialIdsValidos.has(chave) ? chave : materialIdsValidos.has(base) ? base : materialIdOf(id);
+      grupos.push({ start: idx.length, count: seg.length, materialId: mat });
+      for (const t of seg) idx.push(t);
+    }
+    out.set(id, malhaDoContrato(a.pos, idx, materialIdOf(id), grupos));
+  }
   return out;
 }
 
@@ -71,7 +87,7 @@ export function buildSceneContent(project: Project, root: THREE.Object3D | null,
     const e = el as unknown as Typed;
     materialPrincipal.set(e.id, materialIdsOf(project, e)[0] ?? null);
   }
-  const meshes = root ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null) : new Map<string, SceneMesh>();
+  const meshes = root ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, new Set(Object.keys(project.materials))) : new Map<string, SceneMesh>();
   const entities: SceneEntity[] = [];
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;

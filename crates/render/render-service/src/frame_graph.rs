@@ -35,7 +35,7 @@ use render_raster::params::{
     DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M,
     RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
 };
-use render_raster::rt::{scene_triangles, sun_cos_max, GpuBvh, RtShadowInputs, RtShadowParams, RtShadowPass};
+use render_raster::rt::{cone_cos_for_light_tan, scene_triangles, GpuBvh, RtShadowInputs, RtShadowParams, RtShadowPass};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader,
@@ -157,6 +157,9 @@ struct FrameOptions {
     taa_on: bool,
     /// Prévia (adaptação com histórico) ou still (EV do primeiro quadro congelado).
     exposure: ExposureFrame,
+    /// Índice temporal da sombra RT (0 = cone determinístico). Prévia com TAA: contador do quadro, para o
+    /// histórico acumular a penumbra; prévia sem TAA: 1 (dither fixo no espaço); still: índice da amostra + 1.
+    rt_frame: u32,
 }
 
 /// Falha de um frame.
@@ -405,6 +408,7 @@ impl FrameGraph {
                 sample: Some(sample_index(index)),
                 taa_on: false,
                 exposure: ExposureFrame::Still { frozen_ev },
+                rt_frame: index + 1,
             };
             let frame = self.render_once(scene, camera, settings, &plan, options)?;
             frozen_ev = frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
@@ -434,10 +438,12 @@ impl FrameGraph {
         } else {
             None
         };
+        // O contador de jitter já foi incrementado: `jitter_frame` vale o índice deste quadro + 1 (≥ 1).
         let options = FrameOptions {
             sample,
             taa_on,
             exposure: ExposureFrame::Preview,
+            rt_frame: if taa_on { self.jitter_frame.max(1) } else { 1 },
         };
         self.render_once(scene, camera, settings, plan, options)
     }
@@ -464,7 +470,12 @@ impl FrameGraph {
         plan: &QualityPlan,
         options: FrameOptions,
     ) -> Result<Frame, FrameError> {
-        let FrameOptions { sample, taa_on, exposure } = options;
+        let FrameOptions {
+            sample,
+            taa_on,
+            exposure,
+            rt_frame,
+        } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
         let aspect = self.width as f32 / self.height as f32;
@@ -638,8 +649,8 @@ impl FrameGraph {
                 let params = RtShadowParams {
                     scene_min: [rt_scene.bounds.0[0], rt_scene.bounds.0[1], rt_scene.bounds.0[2], 0.0],
                     scene_max: [rt_scene.bounds.1[0], rt_scene.bounds.1[1], rt_scene.bounds.1[2], 0.0],
-                    sun_axis: [sun[0], sun[1], sun[2], sun_cos_max()],
-                    counts: [samples, self.width, self.height, 0],
+                    sun_axis: [sun[0], sun[1], sun[2], cone_cos_for_light_tan(shadow_params.light_tan)],
+                    counts: [samples, self.width, self.height, rt_frame],
                     offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
                     ray: [RT_T_MIN_PER_DEPTH, 0.0, 0.0, 0.0],
                 };
