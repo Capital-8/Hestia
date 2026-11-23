@@ -284,7 +284,11 @@ describe('W9e — acabamento com textura e material desconhecido', () => {
     expect(m.uvSource).toBeUndefined();
     expect(cc.materials.filter((x) => x.id === 'comp_corpo')).toHaveLength(1);
     expect(cc.textures.filter((t) => t.id === 'Cobertura:color')).toHaveLength(1);
-    expect(material(cc, 'comp_fundo').textures).toBeUndefined(); // o outro acabamento do mesmo móvel fica só na cor
+    // B3.6: o outro acabamento do mesmo móvel não tem catálogo; ele usa a receita procedural do 3D, planar em metros.
+    const fundo = material(cc, 'comp_fundo');
+    expect(fundo.textures).toEqual([{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }]);
+    expect(fundo.textureMapping).toEqual({ scaleMeters: 1 / 1.35, rotationDeg: 0, offsetMeters: [0, 0], repeat: true });
+    expect(cc.textures.find((t) => t.id === fundo.textures![0]!.textureId)).toMatchObject({ hash: 'proc:comp_fundo@1', colorSpace: 'srgb', mime: 'image/png' });
   });
 
   it('material de componente com aparencia.metal mantém o metal e a rugosidade que o 3D usa (W9j)', () => {

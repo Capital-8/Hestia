@@ -3,9 +3,9 @@ import { meshHashOf, type Material, type Project } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
-import { APARENCIA_VIDRO, MATERIAIS_DE_COMPONENTE, type AparenciaVidro } from '@hestia/render';
+import { ACABAMENTOS_PROCEDURAIS, APARENCIA_VIDRO, MATERIAIS_DE_COMPONENTE, type AparenciaVidro } from '@hestia/render';
 import type { TexturasCatalogo } from '@hestia/io';
-import { texturasDoMaterial } from './sceneTexturas.ts';
+import { texturaProceduralDoMaterial, texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
 import { resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 
@@ -142,6 +142,11 @@ function materialIdsOf(p: Project, e: Typed): string[] {
 export interface TexturasDaCena {
   catalogo: TexturasCatalogo | null;
   base: string;
+  /**
+   * B3.6: emite as texturas procedurais (`comp_*`, `proc:`, `basica:`) no contrato. Padrão `true`; `false` reproduz
+   * exatamente a saída anterior à B3.6 (ouro antigo). O armazém de texturas as materializa em PNG.
+   */
+  procedurais?: boolean;
 }
 
 /** Grampeia em 0..1 (limites do contrato para `gloss` e `metalness`; `aparencia` vem de arquivo do usuário). */
@@ -220,6 +225,8 @@ export function buildSceneContent(
   }
   const sceneTextures = new Map<string, SceneTexture>();
   const materiais = new Map<string, SceneMaterial>();
+  // B3.6 liga as procedurais por padrão; `false` é o caminho de compatibilidade (mesma saída da B2).
+  const procedurais = texturas.procedurais ?? true;
   // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`): a tabela de
   // componentes e a de vidro entram injetadas, o catálogo é o mesmo dos materiais.
   const ctx: ContextoMaterial = {
@@ -229,9 +236,16 @@ export function buildSceneContent(
     assets: project.furniture?.assets ?? {},
     catalogo: texturas.catalogo,
     base: texturas.base,
+    procedurais,
+    acabamentosProcedurais: ACABAMENTOS_PROCEDURAIS,
   };
   const guardar = (r: MaterialResolvido | null): void => {
-    if (r) materiais.set(r.id, r.scene);
+    if (!r) return;
+    materiais.set(r.id, r.scene);
+    // A `SceneTexture` procedural nasce aqui, provisória (`proc:<receita>@<versão>`): o armazém grava o PNG e troca
+    // `uri`/`hash` pelos bytes antes do sidecar.
+    const procedural = procedurais ? texturaProceduralDoMaterial(r.material) : null;
+    if (procedural) sceneTextures.set(procedural.id, procedural);
   };
   for (const m of Object.values(project.materials)) {
     // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto).

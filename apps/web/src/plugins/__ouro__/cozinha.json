@@ -6,6 +6,7 @@
       "color": "#ffffff",
       "gloss": 0.4,
       "opacity": 1,
+      "uvSource": "mesh",
       "textures": [
         {
           "slot": "color",
@@ -20,8 +21,7 @@
           0
         ],
         "repeat": true
-      },
-      "uvSource": "mesh"
+      }
     },
     {
       "id": "fm_armario_1",
@@ -29,6 +29,7 @@
       "color": "#ffffff",
       "gloss": 0.8,
       "opacity": 1,
+      "uvSource": "mesh",
       "textures": [
         {
           "slot": "color",
@@ -43,8 +44,7 @@
           0
         ],
         "repeat": true
-      },
-      "uvSource": "mesh"
+      }
     },
     {
       "id": "fm_sofa_0",
@@ -52,6 +52,7 @@
       "color": "#ffffff",
       "gloss": 0.3,
       "opacity": 1,
+      "uvSource": "mesh",
       "textures": [
         {
           "slot": "color",
@@ -66,8 +67,7 @@
           0
         ],
         "repeat": true
-      },
-      "uvSource": "mesh"
+      }
     },
     {
       "id": "fm_sofa_1",
@@ -152,7 +152,22 @@
       "name": "Madeira Carvalho Claro",
       "color": "#ceaa74",
       "gloss": 0.44999999999999996,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-5c81c0e3a34c60cd"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_ceramica",
@@ -187,7 +202,22 @@
       "name": "Madeira Cumaru",
       "color": "#683817",
       "gloss": 0.52,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-127f89b4a25c8d67"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_espelho_prata",
@@ -209,7 +239,22 @@
       "name": "Madeira Freijó",
       "color": "#b09065",
       "gloss": 0.44999999999999996,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-90232e6c7c235a8e"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_gesso",
@@ -223,7 +268,22 @@
       "name": "Granito Cinza",
       "color": "#b4b1ac",
       "gloss": 0.75,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-c5b2e6056ed93d7b"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_la",
@@ -244,14 +304,44 @@
       "name": "Mármore Branco Carrara",
       "color": "#dfddd7",
       "gloss": 0.8200000000000001,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-b288106ef9a075e8"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.6,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_nogueira",
       "name": "Madeira Nogueira",
       "color": "#41342e",
       "gloss": 0.5,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-31ef96e9559d93f4"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_perfil",
@@ -265,7 +355,22 @@
       "name": "Piso de Madeira",
       "color": "#9a7a5d",
       "gloss": 0.55,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-afe42dc9a5cc9a2f"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.5,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_preto_fosco",
@@ -314,21 +419,66 @@
       "name": "Tijolinho Branco",
       "color": "#dbd6d2",
       "gloss": 0.19999999999999996,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-88372dbde8dca2cc"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_tijolinho_ingles",
       "name": "Tijolo Aparente Tradicional",
       "color": "#a7705e",
       "gloss": 0.15000000000000002,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-e0be1ec67bc39e35"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_tijolo_escuro",
       "name": "Tijolo Aparente Rústico",
       "color": "#b49174",
       "gloss": 0.15000000000000002,
-      "opacity": 1
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-448796f053835378"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_tinta",
@@ -386,6 +536,76 @@
       "mime": "image/png",
       "hash": "sha256:d2520a9cfeded9f93ddd114d3b31149d63f1f6dae4b4a68055373b0807a6ffac",
       "uri": "bloco-d2520a9cfeded9f93ddd114d3b31149d.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-127f89b4a25c8d67",
+      "mime": "image/png",
+      "hash": "proc:basica:Wood026@1",
+      "uri": "proc-127f89b4a25c8d67.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-31ef96e9559d93f4",
+      "mime": "image/png",
+      "hash": "proc:basica:Wood051@1",
+      "uri": "proc-31ef96e9559d93f4.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-448796f053835378",
+      "mime": "image/png",
+      "hash": "proc:basica:Bricks090@1",
+      "uri": "proc-448796f053835378.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-5c81c0e3a34c60cd",
+      "mime": "image/png",
+      "hash": "proc:basica:Wood022@1",
+      "uri": "proc-5c81c0e3a34c60cd.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-88372dbde8dca2cc",
+      "mime": "image/png",
+      "hash": "proc:basica:Bricks060@1",
+      "uri": "proc-88372dbde8dca2cc.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-90232e6c7c235a8e",
+      "mime": "image/png",
+      "hash": "proc:basica:Wood048@1",
+      "uri": "proc-90232e6c7c235a8e.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-afe42dc9a5cc9a2f",
+      "mime": "image/png",
+      "hash": "proc:basica:WoodFloor051@1",
+      "uri": "proc-afe42dc9a5cc9a2f.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-b288106ef9a075e8",
+      "mime": "image/png",
+      "hash": "proc:basica:Marble001@1",
+      "uri": "proc-b288106ef9a075e8.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-c5b2e6056ed93d7b",
+      "mime": "image/png",
+      "hash": "proc:basica:Granite002A@1",
+      "uri": "proc-c5b2e6056ed93d7b.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-e0be1ec67bc39e35",
+      "mime": "image/png",
+      "hash": "proc:basica:Bricks051@1",
+      "uri": "proc-e0be1ec67bc39e35.png",
       "colorSpace": "srgb"
     }
   ],

@@ -33,8 +33,9 @@ const scenePort: ScenePort = {
     if (!catalogo && Object.values(editor.project.materials).some((m) => m.aparencia?.textura?.imagemId.startsWith(PREFIXO_CATALOGO))) {
       carregarCatalogo(fetch, base).catch(() => undefined);
     }
-    // Plugins: blocos com geometria real, sem a textura embutida (o cache de texturas do app não é deles).
-    return buildSceneContent(editor.project, lerCena3D()?.scene ?? null, { catalogo, base }, false);
+    // Plugins: blocos com geometria real, sem a textura embutida (o cache de texturas do app não é deles) e sem as
+    // procedurais (B3.6): sem o armazém do app nativo não há PNG gravado, e o contrato só aceita arquivo com hash.
+    return buildSceneContent(editor.project, lerCena3D()?.scene ?? null, { catalogo, base, procedurais: false }, false);
   },
   subscribe(cb) {
     let timer: ReturnType<typeof setTimeout> | null = null;

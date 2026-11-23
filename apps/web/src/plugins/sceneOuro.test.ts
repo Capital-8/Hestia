@@ -149,6 +149,8 @@ export function recorteDoOuro(c: SceneContent) {
 }
 
 const ARQUIVO = path.join(__dirname, '__ouro__', 'cozinha.json');
+/** Ouro da B2, congelado ANTES da B3.6: `procedurais:false` tem de reproduzi-lo byte a byte (desligar é o caminho de volta). */
+const ARQUIVO_SEM_PROCEDURAIS = path.join(__dirname, '__ouro__', 'cozinha-sem-procedurais.json');
 
 describe('B2.0 — ouro da exportação de cena (nenhuma subficha da B2 muda a saída)', () => {
   it('cozinha: materials, textures e entidades batem com o JSON congelado', () => {
@@ -160,6 +162,16 @@ describe('B2.0 — ouro da exportação de cena (nenhuma subficha da B2 muda a s
     }
     const ouro = JSON.parse(readFileSync(ARQUIVO, 'utf8')) as unknown;
     expect(atual).toEqual(ouro);
+  });
+
+  it('B3.6: `procedurais:false` reproduz exatamente o ouro anterior (sem as texturas procedurais)', () => {
+    const p = cozinha();
+    const atual = recorteDoOuro(buildSceneContent(p, cenaDe(p).scene, { catalogo: null, base: '', procedurais: false }));
+    const ouro = JSON.parse(readFileSync(ARQUIVO_SEM_PROCEDURAIS, 'utf8')) as unknown;
+    expect(atual).toEqual(ouro);
+    // Prova do diff da B3.6: as 10 texturas procedurais dos materiais `basica:` do projeto padrão.
+    expect(atual.textures).toHaveLength(3);
+    expect(recorteDoOuro(buildSceneContent(p, cenaDe(p).scene)).textures).toHaveLength(13);
   });
 
   it('é determinístico: 3 montagens produzem o mesmo recorte', () => {

@@ -5,6 +5,9 @@ import { buildSceneContent } from './sceneExport.ts';
 import { TEXTURA_BLOCOS_ORCAMENTO_BYTES, custoDecodificadoDeTextura, hashProvisorioDeBloco, idTexturaDeBloco, nomeTexturaDeBloco, type AvisoTexturaBloco } from './sceneBlocos.ts';
 import { cubo, png2x2 } from './testBlocos.ts';
 
+/** Esta suíte prova as texturas EMBUTIDAS do bloco; `procedurais:false` isola as `basica:` do projeto padrão (B3.6). */
+const SEM_PROCEDURAIS = { catalogo: null, base: '', procedurais: false } as const;
+
 function entrada(extra: { semUv?: boolean; sizeM?: [number, number] } = {}): FurnitureImportInput {
   const def = cubo();
   if (extra.semUv) def.uvs = new Float32Array(0);
@@ -41,7 +44,7 @@ const limpa = (m: number[]): number[] => m.map((v) => v + 0);
 describe('blocos no contrato de cena (W9)', () => {
   it('cubo com PNG 2×2 e 2 instâncias: 1 malha com uvs, 2 entidades com transform literal, 1 textura, material com slot color', () => {
     const p = projeto(entrada());
-    const c = buildSceneContent(p, null);
+    const c = buildSceneContent(p, null, SEM_PROCEDURAIS);
     const blocos = c.entities.filter((e) => e.kind === 'furniture');
     expect(blocos.map((e) => e.id)).toEqual(['f1', 'f2']);
     // uma malha só (mesmo hash e mesmo objeto), com 24 vértices e UVs já na convenção do contrato (origem no canto
@@ -86,7 +89,7 @@ describe('blocos no contrato de cena (W9)', () => {
   it('o resolver do host troca o hash provisório pelo BLAKE3 e a uri gravados', () => {
     const p = projeto(entrada());
     const sha = p.furniture!.assets.fa1!.textures[0]!.sha256;
-    const c = buildSceneContent(p, null, undefined, { resolver: (s) => (s === sha ? { uri: 'bloco-x.png', hash: 'blake3:' + 'ab'.repeat(32) } : undefined) });
+    const c = buildSceneContent(p, null, SEM_PROCEDURAIS, { resolver: (s) => (s === sha ? { uri: 'bloco-x.png', hash: 'blake3:' + 'ab'.repeat(32) } : undefined) });
     expect(c.textures[0]).toMatchObject({ uri: 'bloco-x.png', hash: 'blake3:' + 'ab'.repeat(32) });
   });
 
@@ -94,7 +97,7 @@ describe('blocos no contrato de cena (W9)', () => {
     const p = projeto(entrada(), (q) => {
       q.furniture!.assets.fa1!.materials[0]!.useEmbeddedTexture = false;
     });
-    const c = buildSceneContent(p, null);
+    const c = buildSceneContent(p, null, SEM_PROCEDURAIS);
     expect(c.textures).toEqual([]);
     const fm = p.furniture!.assets.fa1!.materials[0]!;
     const m = c.materials.find((x) => x.id === fm.id)!;
@@ -108,21 +111,21 @@ describe('blocos no contrato de cena (W9)', () => {
     const p = projeto(entrada(), (q) => {
       q.furniture!.assets.fa1!.materials[0]!.textureIndex = 7;
     });
-    const c = buildSceneContent(p, null);
+    const c = buildSceneContent(p, null, SEM_PROCEDURAIS);
     expect(c.textures).toEqual([]);
     const fm = p.furniture!.assets.fa1!.materials[0]!;
     expect(c.materials.find((x) => x.id === fm.id)!.color).toBe(fm.color);
   });
 
   it('blocos: false (plugins/web) não envia a textura embutida, só a geometria', () => {
-    const c = buildSceneContent(projeto(entrada()), null, undefined, false);
+    const c = buildSceneContent(projeto(entrada()), null, SEM_PROCEDURAIS, false);
     expect(c.textures).toEqual([]);
     expect(c.entities.filter((e) => e.kind === 'furniture').map((e) => e.mesh?.vertexCount)).toEqual([24, 24]);
   });
 
   it('definição sem UVs usa a variante só de cor (sem textura) e não exporta uvs', () => {
     const p = projeto(entrada({ semUv: true }));
-    const c = buildSceneContent(p, null);
+    const c = buildSceneContent(p, null, SEM_PROCEDURAIS);
     const fm = p.furniture!.assets.fa1!.materials[0]!;
     const mesh = c.entities.find((e) => e.id === 'f1')!.mesh!;
     expect(mesh.uvs).toBeUndefined();
@@ -136,7 +139,7 @@ describe('blocos no contrato de cena (W9)', () => {
     const p = projeto(entrada(), (q) => {
       delete q.furniture!.assets.fa1;
     });
-    const c = buildSceneContent(p, null);
+    const c = buildSceneContent(p, null, SEM_PROCEDURAIS);
     const blocos = c.entities.filter((e) => e.kind === 'furniture');
     expect(blocos.map((e) => [e.id, e.mesh])).toEqual([['f1', null], ['f2', null]]);
   });
@@ -145,7 +148,7 @@ describe('blocos no contrato de cena (W9)', () => {
 describe('limites das texturas embutidas (W9): fora do limite cai na cor, com aviso estruturado, sem lançar', () => {
   const avisos = (p: ReturnType<typeof projeto>, extra: { orcamentoBytes?: number } = {}) => {
     const lista: AvisoTexturaBloco[] = [];
-    const c = buildSceneContent(p, null, undefined, { aviso: (a) => lista.push(a), ...extra });
+    const c = buildSceneContent(p, null, SEM_PROCEDURAIS, { aviso: (a) => lista.push(a), ...extra });
     return { c, lista };
   };
   const corDoMaterial = (c: ReturnType<typeof buildSceneContent>, p: ReturnType<typeof projeto>) => c.materials.find((m) => m.id === p.furniture!.assets.fa1!.materials[0]!.id)!;
@@ -221,7 +224,7 @@ describe('limites das texturas embutidas (W9): fora do limite cai na cor, com av
       q.furniture!.assets.fa1!.textures[0]!.byteLength = 33 * 1024 * 1024;
     });
     expect(() =>
-      buildSceneContent(p, null, undefined, {
+      buildSceneContent(p, null, SEM_PROCEDURAIS, {
         aviso: () => {
           throw new Error('UI quebrou');
         },

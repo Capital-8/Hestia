@@ -238,7 +238,8 @@ function contratoDoBloco(asset: FurnitureAsset): ReturnType<typeof buildSceneCon
     type: 'addFurniture',
     furniture: { id: 'f1', kind: 'furniture', assetId: asset.id, levelId: s.project.levels[0]!.id, x: 0, y: 0, z: 0, rotation: 0, scale: 1, mirrored: false, name: 'f1' },
   });
-  return buildSceneContent(s.project, null);
+  // Esta suíte prova as texturas EMBUTIDAS do bloco; as procedurais (B3.6) têm testes próprios.
+  return buildSceneContent(s.project, null, { catalogo: null, base: '', procedurais: false });
 }
 
 /** UV do vértice na posição (0,0,0): prova que os UVs da malha chegam ao contrato sem inversão (convenção do asset). */
@@ -339,7 +340,7 @@ describe('W9c — blocos importados: um por formato, com geometria, UV, cor e te
       type: 'addFurniture',
       furniture: { id: 'f1', kind: 'furniture', assetId: asset.id, levelId: s.project.levels[0]!.id, x: 0, y: 0, z: 0, rotation: 0, scale: 1, mirrored: false, name: 'f1' },
     });
-    const c = buildSceneContent(s.project, null);
+    const c = buildSceneContent(s.project, null, { catalogo: null, base: '', procedurais: false });
     const [a, b] = [c.entities.find((x) => x.id === 'f1#0')!, c.entities.find((x) => x.id === 'f1#1')!];
     expect(a.mesh!.hash).toBe(b.mesh!.hash);
     expect(a.mesh!.uvs).toHaveLength(6);

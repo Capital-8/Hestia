@@ -1,7 +1,22 @@
 import * as THREE from 'three';
 
 /** Dimensão (px) das texturas procedurais de marcenaria/pedra/metal (potência de 2 para mipmaps e repeat). */
-const TAMANHO_TEX = 128;
+export const TAMANHO_TEXTURA_ACABAMENTO = 128;
+const TAMANHO_TEX = TAMANHO_TEXTURA_ACABAMENTO;
+
+/**
+ * Versão do gerador das texturas de acabamento (B3.5): entra na chave do armazém de texturas do render. Mudar os pixels
+ * (ou a ordem deles) invalida o cache; a versão sobe junto com qualquer mudança visual aqui.
+ */
+export const VERSAO_GERADOR_ACABAMENTO = 1;
+
+/** RGBA dos pixels de um acabamento, pronto para virar PNG no render (sem `THREE`, sem canvas). */
+export interface RgbaAcabamento {
+  largura: number;
+  altura: number;
+  /** `largura × altura × 4` bytes, linha a linha, sem filtro. */
+  rgba: Uint8Array;
+}
 
 export interface TexturasAcabamento {
   map?: THREE.DataTexture;
@@ -180,7 +195,11 @@ function gerarPixelVidro(u: number, v: number, s: Extract<SpecAcabamento, { kind
   return mixRgb(s.base, s.brilho, 0.25 * reflexo + 0.15 * suave);
 }
 
-function construirTextura(spec: SpecAcabamento): TexturasAcabamento {
+/**
+ * Pixels puros de um acabamento (cor e, quando houver, relevo). É a ÚNICA geração: o `DataTexture` do 3D e o PNG do
+ * render (B3.5) saem daqui, então os dois mostram exatamente a mesma madeira/mármore.
+ */
+function gerarPixelsAcabamento(spec: SpecAcabamento): { cor: Uint8Array; bump: Uint8Array | null } {
   const n = TAMANHO_TEX * TAMANHO_TEX;
   const cor = new Uint8Array(n * 4);
   const precisaBump = spec.kind !== 'vidro';
@@ -215,6 +234,11 @@ function construirTextura(spec: SpecAcabamento): TexturasAcabamento {
     }
   }
 
+  return { cor, bump };
+}
+
+function construirTextura(spec: SpecAcabamento): TexturasAcabamento {
+  const { cor, bump } = gerarPixelsAcabamento(spec);
   const map = criarTextura(cor, THREE.SRGBColorSpace);
   const bumpMap = bump ? criarTextura(bump, THREE.NoColorSpace) : undefined;
   return {
@@ -224,6 +248,24 @@ function construirTextura(spec: SpecAcabamento): TexturasAcabamento {
     metalness: spec.kind === 'laca' || spec.kind === 'granito' || spec.kind === 'metal' || spec.kind === 'vidro' ? spec.metalness : 0,
     ...(spec.kind === 'vidro' ? { opacity: spec.opacity } : {}),
   };
+}
+
+/** Acabamentos com geração procedural (as chaves de `SPECS`); o render os materializa em PNG (B3.5). */
+export const ACABAMENTOS_PROCEDURAIS: ReadonlySet<string> = new Set(Object.keys(SPECS));
+
+/** O acabamento tem gerador procedural? (sem construir a textura: só a tabela) */
+export function temAcabamentoProcedural(materialId: string): boolean {
+  return Object.hasOwn(SPECS, materialId);
+}
+
+/**
+ * Pixels RGBA do acabamento, sem `THREE` e sem canvas: a MESMA geração que o 3D usa (`gerarPixelsAcabamento`).
+ * `null` para um id sem receita (o render mantém a cor chapada do material).
+ */
+export function gerarRgbaAcabamento(materialId: string): RgbaAcabamento | null {
+  const spec = SPECS[materialId];
+  if (!spec) return null;
+  return { largura: TAMANHO_TEX, altura: TAMANHO_TEX, rgba: gerarPixelsAcabamento(spec).cor };
 }
 
 /**

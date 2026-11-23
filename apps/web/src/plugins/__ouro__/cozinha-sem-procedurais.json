@@ -1,0 +1,763 @@
+{
+  "materials": [
+    {
+      "id": "fm_armario_0",
+      "name": "Madeira",
+      "color": "#ffffff",
+      "gloss": 0.4,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "bloco-14092ea3618aa0587d993441cbd5c854"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.5,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      },
+      "uvSource": "mesh"
+    },
+    {
+      "id": "fm_armario_1",
+      "name": "Granito",
+      "color": "#ffffff",
+      "gloss": 0.8,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "bloco-d2520a9cfeded9f93ddd114d3b31149d"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.4,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      },
+      "uvSource": "mesh"
+    },
+    {
+      "id": "fm_sofa_0",
+      "name": "Tecido",
+      "color": "#ffffff",
+      "gloss": 0.3,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "bloco-4aa0c8db674d2f1e5cbb81dde278fb8e"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.3,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      },
+      "uvSource": "mesh"
+    },
+    {
+      "id": "fm_sofa_1",
+      "name": "Pés",
+      "color": "#1a1a1a",
+      "gloss": 0.3,
+      "opacity": 1
+    },
+    {
+      "id": "fm_sofa_1#ds",
+      "name": "Pés",
+      "color": "#1a1a1a",
+      "gloss": 0.3,
+      "opacity": 1,
+      "doubleSided": true
+    },
+    {
+      "id": "mat_aco",
+      "name": "Aço",
+      "color": "#7b8189",
+      "gloss": 0.6,
+      "opacity": 1
+    },
+    {
+      "id": "mat_aluminio",
+      "name": "Alumínio",
+      "color": "#b8bdc2",
+      "gloss": 0.7,
+      "opacity": 1
+    },
+    {
+      "id": "mat_areia",
+      "name": "Tinta Areia",
+      "color": "#dfd1b8",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_argamassa",
+      "name": "Argamassa",
+      "color": "#cdbfa9",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_azul_petroleo",
+      "name": "Tinta Azul Petróleo",
+      "color": "#285966",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_bloco14",
+      "name": "Bloco cerâmico 14",
+      "color": "#c0693f",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_bloco19",
+      "name": "Bloco cerâmico 19",
+      "color": "#b45f38",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_bloco9",
+      "name": "Bloco cerâmico 9",
+      "color": "#c9784c",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_branco_gelo",
+      "name": "Tinta Branco Gelo",
+      "color": "#eef2f5",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_carvalho_claro",
+      "name": "Madeira Carvalho Claro",
+      "color": "#ceaa74",
+      "gloss": 0.44999999999999996,
+      "opacity": 1
+    },
+    {
+      "id": "mat_ceramica",
+      "name": "Revestimento cerâmico",
+      "color": "#e9e4da",
+      "gloss": 0.6,
+      "opacity": 1
+    },
+    {
+      "id": "mat_cinza_chumbo",
+      "name": "Tinta Cinza Chumbo",
+      "color": "#4a4f55",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_cinza_claro",
+      "name": "Tinta Cinza Claro",
+      "color": "#c8ccd0",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_concreto",
+      "name": "Concreto",
+      "color": "#8f9296",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_cumaru",
+      "name": "Madeira Cumaru",
+      "color": "#683817",
+      "gloss": 0.52,
+      "opacity": 1
+    },
+    {
+      "id": "mat_espelho_prata",
+      "name": "Espelho Prata",
+      "color": "#d8dde0",
+      "gloss": 0.98,
+      "opacity": 1,
+      "metalness": 0.95
+    },
+    {
+      "id": "mat_fibrocimento",
+      "name": "Fibrocimento",
+      "color": "#9ea3a8",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_freijo",
+      "name": "Madeira Freijó",
+      "color": "#b09065",
+      "gloss": 0.44999999999999996,
+      "opacity": 1
+    },
+    {
+      "id": "mat_gesso",
+      "name": "Placa de gesso",
+      "color": "#ece9e2",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_granito_sao_gabriel",
+      "name": "Granito Cinza",
+      "color": "#b4b1ac",
+      "gloss": 0.75,
+      "opacity": 1
+    },
+    {
+      "id": "mat_la",
+      "name": "Lã mineral",
+      "color": "#e5d27a",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_madeira",
+      "name": "Madeira",
+      "color": "#a9794a",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_marmore_carrara",
+      "name": "Mármore Branco Carrara",
+      "color": "#dfddd7",
+      "gloss": 0.8200000000000001,
+      "opacity": 1
+    },
+    {
+      "id": "mat_nogueira",
+      "name": "Madeira Nogueira",
+      "color": "#41342e",
+      "gloss": 0.5,
+      "opacity": 1
+    },
+    {
+      "id": "mat_perfil",
+      "name": "Perfil de aço",
+      "color": "#9aa0a6",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_piso_madeira",
+      "name": "Piso de Madeira",
+      "color": "#9a7a5d",
+      "gloss": 0.55,
+      "opacity": 1
+    },
+    {
+      "id": "mat_preto_fosco",
+      "name": "Tinta Preto Fosco",
+      "color": "#222426",
+      "gloss": 0.07999999999999996,
+      "opacity": 1
+    },
+    {
+      "id": "mat_pvc",
+      "name": "PVC",
+      "color": "#e8e6df",
+      "gloss": 0.4,
+      "opacity": 1
+    },
+    {
+      "id": "mat_reboco",
+      "name": "Reboco",
+      "color": "#d9d2c5",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_telha_ceramica",
+      "name": "Telha cerâmica",
+      "color": "#b5522d",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_telha_metalica",
+      "name": "Telha metálica",
+      "color": "#8e99a3",
+      "gloss": 0.6,
+      "opacity": 1
+    },
+    {
+      "id": "mat_terracota",
+      "name": "Tinta Terracota",
+      "color": "#b85c42",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_tijolinho_branco",
+      "name": "Tijolinho Branco",
+      "color": "#dbd6d2",
+      "gloss": 0.19999999999999996,
+      "opacity": 1
+    },
+    {
+      "id": "mat_tijolinho_ingles",
+      "name": "Tijolo Aparente Tradicional",
+      "color": "#a7705e",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_tijolo_escuro",
+      "name": "Tijolo Aparente Rústico",
+      "color": "#b49174",
+      "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_tinta",
+      "name": "Tinta branca",
+      "color": "#f4f1ea",
+      "gloss": 0.1,
+      "opacity": 1
+    },
+    {
+      "id": "mat_vidro",
+      "name": "Vidro",
+      "color": "#a9d6e5",
+      "gloss": 0.9,
+      "opacity": 0.35
+    },
+    {
+      "id": "mat_vidro_bronze",
+      "name": "Vidro Bronze",
+      "color": "#7a6350",
+      "gloss": 0.95,
+      "opacity": 0.45
+    },
+    {
+      "id": "mat_vidro_fume",
+      "name": "Vidro Fumê",
+      "color": "#4f565c",
+      "gloss": 0.95,
+      "opacity": 0.45
+    },
+    {
+      "id": "mat_vidro_verde",
+      "name": "Vidro Verde",
+      "color": "#7eb0a0",
+      "gloss": 0.95,
+      "opacity": 0.4
+    }
+  ],
+  "textures": [
+    {
+      "id": "bloco-14092ea3618aa0587d993441cbd5c854",
+      "mime": "image/png",
+      "hash": "sha256:14092ea3618aa0587d993441cbd5c8548d0defedf991b086e66cdf197bb93c73",
+      "uri": "bloco-14092ea3618aa0587d993441cbd5c854.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "bloco-4aa0c8db674d2f1e5cbb81dde278fb8e",
+      "mime": "image/png",
+      "hash": "sha256:4aa0c8db674d2f1e5cbb81dde278fb8e8a150dfb4c08cff48f495c3b28c601f5",
+      "uri": "bloco-4aa0c8db674d2f1e5cbb81dde278fb8e.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "bloco-d2520a9cfeded9f93ddd114d3b31149d",
+      "mime": "image/png",
+      "hash": "sha256:d2520a9cfeded9f93ddd114d3b31149d63f1f6dae4b4a68055373b0807a6ffac",
+      "uri": "bloco-d2520a9cfeded9f93ddd114d3b31149d.png",
+      "colorSpace": "srgb"
+    }
+  ],
+  "entities": [
+    {
+      "id": "a",
+      "materialIds": [
+        "mat_tinta",
+        "mat_reboco",
+        "mat_bloco14"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 216,
+          "materialId": "mat_tinta"
+        },
+        {
+          "start": 216,
+          "count": 216,
+          "materialId": "mat_reboco"
+        },
+        {
+          "start": 432,
+          "count": 108,
+          "materialId": "mat_bloco14"
+        }
+      ],
+      "meshHash": "blake3:9dd3aee27c06f06182fe4f70f764c8fdc6934ebd7981c3a137dd843105cb5364"
+    },
+    {
+      "id": "arm1#0",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:69b696d9514ead655fde3fa5568cccec83c6958264dd344eb893a402d88fb058"
+    },
+    {
+      "id": "arm1#1",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:0cbec2b8d336f7405f9b57b5f2533a5f0e5a3d1a86aa08f22e98d56d6a29c2ed"
+    },
+    {
+      "id": "arm1#2",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:0cbec2b8d336f7405f9b57b5f2533a5f0e5a3d1a86aa08f22e98d56d6a29c2ed"
+    },
+    {
+      "id": "arm1#3",
+      "materialIds": [
+        "fm_armario_1"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_1"
+        }
+      ],
+      "meshHash": "blake3:cf0a29b408e106603e47e39ad63f244805f633d7db498c43de87b9f67b8f12ac"
+    },
+    {
+      "id": "arm2#0",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:69b696d9514ead655fde3fa5568cccec83c6958264dd344eb893a402d88fb058"
+    },
+    {
+      "id": "arm2#1",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:0cbec2b8d336f7405f9b57b5f2533a5f0e5a3d1a86aa08f22e98d56d6a29c2ed"
+    },
+    {
+      "id": "arm2#2",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:0cbec2b8d336f7405f9b57b5f2533a5f0e5a3d1a86aa08f22e98d56d6a29c2ed"
+    },
+    {
+      "id": "arm2#3",
+      "materialIds": [
+        "fm_armario_1"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_1"
+        }
+      ],
+      "meshHash": "blake3:cf0a29b408e106603e47e39ad63f244805f633d7db498c43de87b9f67b8f12ac"
+    },
+    {
+      "id": "arm3#0",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:69b696d9514ead655fde3fa5568cccec83c6958264dd344eb893a402d88fb058"
+    },
+    {
+      "id": "arm3#1",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:0cbec2b8d336f7405f9b57b5f2533a5f0e5a3d1a86aa08f22e98d56d6a29c2ed"
+    },
+    {
+      "id": "arm3#2",
+      "materialIds": [
+        "fm_armario_0"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_0"
+        }
+      ],
+      "meshHash": "blake3:0cbec2b8d336f7405f9b57b5f2533a5f0e5a3d1a86aa08f22e98d56d6a29c2ed"
+    },
+    {
+      "id": "arm3#3",
+      "materialIds": [
+        "fm_armario_1"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "fm_armario_1"
+        }
+      ],
+      "meshHash": "blake3:cf0a29b408e106603e47e39ad63f244805f633d7db498c43de87b9f67b8f12ac"
+    },
+    {
+      "id": "b",
+      "materialIds": [
+        "mat_tinta",
+        "mat_reboco",
+        "mat_bloco14"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 72,
+          "materialId": "mat_tinta"
+        },
+        {
+          "start": 72,
+          "count": 72,
+          "materialId": "mat_reboco"
+        },
+        {
+          "start": 144,
+          "count": 36,
+          "materialId": "mat_bloco14"
+        }
+      ],
+      "meshHash": "blake3:23594af01583f6df6b012c2fb9b94744908f1a249667045e9ad900954b197992"
+    },
+    {
+      "id": "c",
+      "materialIds": [
+        "mat_tinta",
+        "mat_reboco",
+        "mat_bloco14"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 288,
+          "materialId": "mat_tinta"
+        },
+        {
+          "start": 288,
+          "count": 288,
+          "materialId": "mat_reboco"
+        },
+        {
+          "start": 576,
+          "count": 144,
+          "materialId": "mat_bloco14"
+        }
+      ],
+      "meshHash": "blake3:b70c1fd129264ce306c62dcaae4115c02fa191617669dadc807480bb7ce165db"
+    },
+    {
+      "id": "d",
+      "materialIds": [
+        "mat_tinta",
+        "mat_reboco",
+        "mat_bloco14"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 72,
+          "materialId": "mat_tinta"
+        },
+        {
+          "start": 72,
+          "count": 72,
+          "materialId": "mat_reboco"
+        },
+        {
+          "start": 144,
+          "count": 36,
+          "materialId": "mat_bloco14"
+        }
+      ],
+      "meshHash": "blake3:b3c2233f00d3f7e58e1b21cb38352255471f048fd2981eb83566f80d47784f43"
+    },
+    {
+      "id": "d1",
+      "materialIds": null,
+      "groups": [
+        {
+          "start": 0,
+          "count": 216,
+          "materialId": "mat_madeira"
+        },
+        {
+          "start": 216,
+          "count": 1164,
+          "materialId": "mat_aco"
+        }
+      ],
+      "meshHash": "blake3:9362d471a534b2b414029f927b97344f329a5261f8bc6ccce989a38b4ea2b919"
+    },
+    {
+      "id": "f",
+      "materialIds": [
+        "mat_ceramica",
+        "mat_argamassa",
+        "mat_concreto"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "mat_ceramica"
+        },
+        {
+          "start": 36,
+          "count": 72,
+          "materialId": "mat_argamassa"
+        },
+        {
+          "start": 108,
+          "count": 36,
+          "materialId": "mat_concreto"
+        }
+      ],
+      "meshHash": "blake3:2dc12a7852856e970678ca76853d8888c02ed10225f66fe91bbeb5f3ccbc8ce7"
+    },
+    {
+      "id": "j1",
+      "materialIds": null,
+      "groups": [
+        {
+          "start": 0,
+          "count": 432,
+          "materialId": "mat_aluminio"
+        },
+        {
+          "start": 432,
+          "count": 72,
+          "materialId": "mat_aco"
+        },
+        {
+          "start": 504,
+          "count": 72,
+          "materialId": "mat_vidro"
+        }
+      ],
+      "meshHash": "blake3:8ec0ee44b068fbc85af0e5c19f509cd1587792f28ad5b2d4d2daf2f267456937"
+    },
+    {
+      "id": "sofa1",
+      "materialIds": [
+        "fm_sofa_0",
+        "fm_sofa_1#ds"
+      ],
+      "groups": [
+        {
+          "start": 0,
+          "count": 18,
+          "materialId": "fm_sofa_0"
+        },
+        {
+          "start": 18,
+          "count": 18,
+          "materialId": "fm_sofa_1#ds"
+        }
+      ],
+      "meshHash": "blake3:e789a7122b6e24372baf78ac8088837d8c7f3209a93ec5f38e03c973b5634b59"
+    },
+    {
+      "id": "st1",
+      "materialIds": null,
+      "groups": [
+        {
+          "start": 0,
+          "count": 36,
+          "materialId": "mat_concreto"
+        }
+      ],
+      "meshHash": "blake3:065a6ef6eae5683df752fbdc883898704cf406ca516b8f2d32096b1655e205b3"
+    }
+  ]
+}

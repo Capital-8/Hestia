@@ -70,14 +70,16 @@ function cenaFonte(p: Project): Object3D | null {
  * recebe texturas `https://` (o web/WASM fica congelado); sem catálogo em memória o comportamento é
  * o atual (cena sem `textures`). O download é disparado aqui e a view reenvia a cena quando ele chega.
  */
-function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCache>; base: string } {
-  if (!emDesktopComRender()) return { catalogo: null, base: '' };
+function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCache>; base: string; procedurais: boolean } {
+  // Web/WASM fica congelado (DV-76): sem o armazém do app nativo não há onde gravar o PNG procedural.
+  if (!emDesktopComRender()) return { catalogo: null, base: '', procedurais: false };
   const base = baseAtual();
   const catalogo = catalogoEmCache(base);
   if (!catalogo && Object.values(p.materials).some((m) => m.aparencia?.textura?.imagemId.startsWith(PREFIXO_CATALOGO))) {
     carregarCatalogo(fetch, base).catch(() => undefined);
   }
-  return { catalogo, base };
+  // B3.6: no desktop as procedurais (`comp_*`, `proc:`, `basica:`) entram por padrão e o armazém as grava em PNG.
+  return { catalogo, base, procedurais: true };
 }
 
 /** Cena do projeto para `scene.snapshot`/`definirCena`. Nunca lança: projeto vazio vira cena vazia. */

@@ -228,8 +228,11 @@ describe('cozinha real (migrateProject + ModelScene): o que chega ao render', ()
   });
 
   it('3 texturas embutidas (madeira, granito, tecido): uri relativa, hash provisório e slot color por material', () => {
-    expect(conteudo.textures).toHaveLength(3);
-    for (const t of conteudo.textures) {
+    // 3 embutidas dos blocos + 10 procedurais `basica:` do projeto padrão (B3.6).
+    expect(conteudo.textures).toHaveLength(13);
+    const embutidas = conteudo.textures.filter((t) => t.id.startsWith('bloco-'));
+    expect(embutidas).toHaveLength(3);
+    for (const t of embutidas) {
       expect(t.uri).toMatch(/^bloco-[0-9a-f]{32}\.png$/);
       expect(t.hash).toMatch(/^sha256:[0-9a-f]{64}$/);
     }

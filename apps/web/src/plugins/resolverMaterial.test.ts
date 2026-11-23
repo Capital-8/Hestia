@@ -129,6 +129,64 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
     expect(r.scene.color).not.toBe('#ffffff');
   });
 
+  it('B3.6: acabamento comp_* com receita ganha Color procedural planar (sizeM 1/1,35), sem tocar a cor', () => {
+    const c = ctx({
+      procedurais: true,
+      acabamentosProcedurais: new Set(['comp_corpo']),
+      componentes: { comp_corpo: matBase('comp_corpo', '#c9a176', 0.25), comp_porta: matBase('comp_porta', '#ede7dc', 0.4) },
+    });
+    const corpo = resolverMaterial(c, { tipo: 'componente', materialId: 'comp_corpo' })!;
+    expect(corpo.scene).toEqual({
+      id: 'comp_corpo',
+      name: 'comp_corpo',
+      color: '#c9a176',
+      gloss: 0.25,
+      opacity: 1,
+      textures: [{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }],
+      textureMapping: { scaleMeters: 1 / 1.35, rotationDeg: 0, offsetMeters: [0, 0], repeat: true },
+    });
+    // Sem receita (fora do conjunto injetado), continua só na cor.
+    expect(resolverMaterial(c, { tipo: 'componente', materialId: 'comp_porta' })!.scene.textures).toBeUndefined();
+    // Material do projeto sobrescrevendo o acabamento sem textura de catálogo: o 3D ainda usa a receita pelo id.
+    const cProjeto = ctx({
+      procedurais: true,
+      acabamentosProcedurais: new Set(['comp_corpo']),
+      materiais: { comp_corpo: matBase('comp_corpo', '#b9bec4', 0.65) },
+    });
+    const sobrescrito = resolverMaterial(cProjeto, { tipo: 'componente', materialId: 'comp_corpo' })!;
+    expect(sobrescrito.scene.color).toBe('#b9bec4');
+    expect(sobrescrito.scene.textures).toEqual([{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }]);
+    // E com a chave desligada (`procedurais` ausente), nada muda em relação à B2.
+    expect(resolverMaterial(ctx({ componentes: { comp_corpo: matBase('comp_corpo', '#c9a176', 0.25) } }), { tipo: 'componente', materialId: 'comp_corpo' })!.scene.textures).toBeUndefined();
+  });
+
+  it('B3.6: material do projeto com basica:/proc: ganha Color procedural com a escala da aparência', () => {
+    const basica = matBase('mat_carvalho', '#ceaa74', 0.45, { aparencia: { textura: { imagemId: 'basica:Wood022', escalaMetros: 1.2, rotacao: 0, deslocamento: [0.1, 0.2], repetir: true } } });
+    const brick = matBase('mat_tijolo', '#a7705e', 0.1, { aparencia: { textura: { imagemId: 'proc:brick:#a84e38:#d6cfc4', escalaMetros: 1.2, rotacao: 30, deslocamento: [0, 0], repetir: false } } });
+    const c = ctx({ procedurais: true, materiais: { mat_carvalho: basica, mat_tijolo: brick } });
+    expect(resolverMaterial(c, { tipo: 'projeto', materialId: 'mat_carvalho' })!.scene).toEqual({
+      id: 'mat_carvalho',
+      name: 'mat_carvalho',
+      color: '#ceaa74',
+      gloss: 0.45,
+      opacity: 1,
+      textures: [{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }],
+      textureMapping: { scaleMeters: 1.2, rotationDeg: 0, offsetMeters: [0.1, 0.2], repeat: true },
+    });
+    expect(resolverMaterial(c, { tipo: 'projeto', materialId: 'mat_tijolo' })!.scene.textureMapping).toEqual({
+      scaleMeters: 1.2,
+      rotationDeg: 30,
+      offsetMeters: [0, 0],
+      repeat: false,
+    });
+    // Bloco com material do projeto procedural: sem `SceneTexture` registrada no caminho de bloco, segue na cor.
+    const fmCarvalho = { ...fm, id: 'mat_carvalho' };
+    const cBloco = ctx({ procedurais: true, materiais: { mat_carvalho: basica }, assets: { fa1: asset([fmCarvalho]) } });
+    const bloco = resolverMaterial(cBloco, { tipo: 'bloco', assetId: 'fa1', fmIndex: 0, semUv: false, duplaFace: false })!;
+    expect(bloco.scene.textures).toBeUndefined();
+    expect(bloco.scene.color).toBe('#ceaa74');
+  });
+
   it('sobreposição ajuste {cor:#ff0000} sobre cinza #808080 gloss 0.5 opaco: id m1~8168754991c3', () => {
     const alvo = { tipo: 'bloco' as const, assetId: 'fa1', fmIndex: 0, semUv: false, duplaFace: false, instancia: { 'b:abc:0': { tipo: 'ajuste' as const, cor: '#ff0000' } } };
     const r = resolverMaterial(ctx(), alvo, 'b:abc:0')!;
