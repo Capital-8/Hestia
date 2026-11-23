@@ -26,7 +26,7 @@ export const TRACO_PERFIL_EXISTENTE: [number, number] = [6, 4];
 /** Como a vista pinta (vêm do desenho do corte: arame e detalhe grosso sem preenchimento, hachura com o zoom mínimo, meio-tom da categoria). */
 export interface OpcoesTerrenoCorte {
   noFill: boolean;
-  hatchFor: (kind: HatchKind | undefined, color: string) => FillOp['hatch'];
+  hatchFor: (kind: HatchKind | undefined, color: string, paint?: PlanPaint) => FillOp['hatch'];
   halftone: (color: string, paint: PlanPaint) => string;
   /** Cor do preenchimento do solo cortado; padrão `halftone` (estilo de prancha devolve o papel). */
   fillColor?: (color: string, paint: PlanPaint) => string;
@@ -94,7 +94,7 @@ export function terrenoCorteOps(
     if (l.papel === 'cortado') {
       if (!noFill && pts.length >= 3) {
         const cor = paint.visual === 'shaded' ? base : mix(base, papel, dark ? 0.5 : 0.58);
-        const hatch = hatchFor(material?.hatch, hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint));
+        const hatch = hatchFor(material?.hatch, hatchColor(mix(base, dark ? '#ffffff' : '#000000', 0.45), paint), paint);
         out.fills.push({ polygons: [[pts]], color: fillColor(cor, paint), alpha: paint.alpha, hatch });
       }
       out.strokes.push({ pts, closed: true, ...paint.cut, color: cutLineColor(paint.color ?? mix(theme.ink, papel, 0.35), paint), alpha: 1 });

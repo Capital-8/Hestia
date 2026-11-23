@@ -2,7 +2,7 @@ import { ringArea, triangulate, type Mesh2D, type Polygon, type Vec2 } from '@he
 import type { HatchKind } from '@hestia/model';
 import { DOT_LEN, DOT_PX, HATCH_PX, HATCH_SPACING } from './hatch.ts';
 import { kPapel } from './espessura.ts';
-import type { FillOp, PesoPapel, StrokeOp } from './types.ts';
+import type { FillOp, HachuraPapel, PesoPapel, StrokeOp } from './types.ts';
 
 /**
  * Atributos por vértice de um lote de traço (linhas, marcadores e faixas). A espessura e o tracejado saem do shader, então
@@ -36,6 +36,8 @@ export const SEM_TETO = 1e9;
  * `position.z` (o 2D não usa z), então uma cor/padrão é um lote só, como antes. */
 export interface HachuraLote {
   kind: HatchKind;
+  /** Hachura em mm de papel (estilo de prancha): o passo e as espessuras vêm da escala, não das constantes de tela. */
+  papel?: HachuraPapel;
 }
 
 /**
@@ -63,8 +65,8 @@ export interface LoteGpu {
 }
 
 /**
- * Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). Os padrões novos ainda não têm
- * shader próprio: reaproveitam o código de um padrão existente até a fase EP-2.
+ * Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). 5 a 9 são os padrões de prancha:
+ * o fragment shader os desenha com as mesmas contas do gerador de CPU (`hatch.ts`).
  */
 export const CODIGO_HACHURA: Record<HatchKind, number> = {
   none: 0,
@@ -73,11 +75,11 @@ export const CODIGO_HACHURA: Record<HatchKind, number> = {
   cross: 2,
   gesso: 3,
   dots: 4,
-  brick: 1, // provisório: shader próprio na fase EP-2
-  concrete: 1, // provisório: shader próprio na fase EP-2
-  timber: 1, // provisório: shader próprio na fase EP-2
-  insulation: 3, // provisório: shader próprio na fase EP-2
-  earth: 4, // provisório: shader próprio na fase EP-2
+  brick: 5,
+  concrete: 6,
+  timber: 7,
+  insulation: 8,
+  earth: 9,
 };
 
 /** Parâmetros da hachura procedural (uniformes do material; os mesmos números do padrão vetorial antigo). */
@@ -131,8 +133,10 @@ function acrescentarPreenchimento(para: ParaLote, f: FillOp): void {
   for (const poly of f.polygons) {
     const m = tri(poly);
     if (m.indices.length === 0) continue;
-    const b = para(`h|${codigo}|${color}|${alpha}`, color, alpha, false);
-    b.hatch = { kind };
+    const papel = f.hatch.papel;
+    const chavePapel = papel ? `|p${papel.pitchMm}_${papel.lineMm}_${papel.dotMm}_${papel.escala}` : '';
+    const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}`, color, alpha, false);
+    b.hatch = papel ? { kind, papel } : { kind };
     acrescentarMalha(b, m, zoomMin);
   }
 }

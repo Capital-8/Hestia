@@ -8,7 +8,7 @@ import { aberturasDaParede, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampa
 import type { Inference, PreviewItem } from '@hestia/tools';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corDaHachuraPrancha, corPadraoCorte } from './materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura } from './materialPlan.ts';
 import { thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
 import { gridOps } from './grids.ts';
@@ -144,14 +144,16 @@ const zoomDaEspessura = (emMetros: number, px: number): number => (emMetros > 0 
  * espessura equivalente. Com a hachura procedural, o zoom mínimo vai para o shader (`zoomMin`) e a geometria não muda com
  * o zoom: o fragmento some abaixo dele, e o `resolverZoom` faz o mesmo no caminho CPU.
  */
-function hachuraDaRegiao(padrao: { kind: HatchKind; color: string } | undefined, espessura: number, fine: boolean, pt: Pick<PlanPaint, 'visual' | 'prancha'>, ink: string, paper: string): FillOp['hatch'] {
+function hachuraDaRegiao(padrao: { kind: HatchKind; color: string } | undefined, espessura: number, fine: boolean, pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escala'>, ink: string, paper: string): FillOp['hatch'] {
   if (!padrao) return undefined;
   const kind = padrao.kind;
   const color = corDaHachuraPrancha(padrao.color, pt, ink, paper);
-  if (fine) return { kind, color };
+  const papel = papelDaHachura(pt);
+  const extra = papel ? { papel } : {};
+  if (fine) return { kind, color, ...extra };
   const zoomMin = Math.max(40, zoomDaEspessura(espessura, 5));
   if (!(zoomMin <= ZOOM_MAXIMO)) return undefined;
-  return { kind, color, zoomMin };
+  return { kind, color, zoomMin, ...extra };
 }
 
 /**

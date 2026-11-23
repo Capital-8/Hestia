@@ -1,6 +1,8 @@
 import { materialEfetivo, type DetailLevel, type HatchKind, type Material } from '@hestia/model';
 import { mix } from './color.ts';
+import { hachuraDePrancha } from './hatch.ts';
 import type { PlanPaint } from './style.ts';
+import type { HachuraPapel } from './types.ts';
 
 /**
  * Decisão ÚNICA da cor de preenchimento (plano de fundo) e do padrão+cor (primeiro plano) de um material em planta e
@@ -52,6 +54,14 @@ export function corPadraoCorte(m: Material | undefined, ctx: CtxPlanoMaterial): 
 /** Superfície visível (piso, forro, cobertura). Usa `graficos.superficie`. */
 export function corPadraoSuperficie(m: Material | undefined, ctx: CtxPlanoMaterial): CorPadraoPlano {
   return decidir(m, ctx, 'superficie');
+}
+
+/**
+ * Hachura em mm de papel (passo de 1,5 mm e linha de 0,13/0,09 mm na escala da vista) em linha oculta com o estilo de
+ * prancha; nos demais casos, `undefined` (o passo de tela de sempre).
+ */
+export function papelDaHachura(pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escala'> | undefined): HachuraPapel | undefined {
+  return pt?.visual === 'hiddenLine' && pt.prancha === true && pt.escala !== undefined && pt.escala > 0 ? hachuraDePrancha(pt.escala) : undefined;
 }
 
 /**

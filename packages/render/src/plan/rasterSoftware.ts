@@ -122,6 +122,29 @@ export function hachuraCobre(kind: number, x: number, y: number, zoom: number, z
     const f = x / espaco - Math.floor(x / espaco);
     const dx = (f - 0.5) * espaco;
     c = perto(y, 0.5 * pontoPx) && dx >= 0 && dx <= pontoM ? 1 : 0;
+  } else if (kind >= 5 && kind <= 9) {
+    const pertoP = (s: number, p: number, meia: number): boolean => {
+      const k = Math.floor(s / p + 0.5);
+      return Math.abs(s - k * p) * zoom <= meia;
+    };
+    const fract = (v: number): number => v - Math.floor(v);
+    const mais = (x + y) * COS45;
+    const menos = (-x + y) * COS45;
+    if (kind === 5) {
+      c = pertoP(menos, espaco, meiaLinha) || pertoP(mais, 3 * espaco, meiaLinha) ? 1 : 0;
+    } else if (kind === 6) {
+      const passo = 1.3 * espaco;
+      const linha = Math.floor(y / passo + 0.5);
+      const desl = Math.abs(linha) % 2 > 0.5 ? 0.5 * passo : 0;
+      const dxp = (x - desl) - Math.floor((x - desl) / passo) * passo;
+      c = pertoP(menos, 3 * espaco, meiaLinha) || (pertoP(y, passo, 0.5 * pontoPx) && dxp <= pontoM) ? 1 : 0;
+    } else if (kind === 7) {
+      c = pertoP(y, 0.8 * espaco, meiaLinha) ? 1 : 0;
+    } else if (kind === 8) {
+      c = pertoP(menos, espaco, meiaLinha) && fract(mais / (2.25 * espaco)) <= 1.5 / 2.25 ? 1 : 0;
+    } else {
+      c = pertoP(mais, 2 * espaco, meiaLinha) && fract(((x - y) * COS45) / (2 * espaco)) <= 0.5 ? 1 : 0;
+    }
   }
   return c === 1;
 }
@@ -193,7 +216,10 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
             const wy = w0 * v0.wy + w1 * v1.wy + w2 * v2.wy;
             const ok = hachuraCobre(
               u.uKind!.value as number, wx, wy, zoom, w0 * v0.zoomMin + w1 * v1.zoomMin + w2 * v2.zoomMin,
-              u.uEspaco!.value as number, u.uLinhaPx!.value as number, u.uPontoPx!.value as number, u.uPontoM!.value as number,
+              u.uEspaco!.value as number,
+              Math.max(u.uLinhaPx!.value as number, ((u.uLinhaM?.value as number | undefined) ?? 0) * zoom),
+              Math.max(u.uPontoPx!.value as number, ((u.uPontoE?.value as number | undefined) ?? 0) * zoom),
+              u.uPontoM!.value as number,
             );
             if (!ok) continue;
           }

@@ -173,6 +173,8 @@ uniform float uEspaco;
 uniform float uLinhaPx;
 uniform float uPontoPx;
 uniform float uPontoM;
+uniform float uLinhaM;
+uniform float uPontoE;
 varying vec2 vMundo;
 varying float vZoomMin;
 const float COS45 = 0.7071067811865476;
@@ -181,9 +183,18 @@ float perto(float s, float meia) {
   float k = floor(s / uEspaco + 0.5);
   return step(abs(s - k * uEspaco) * uZoom, meia);
 }
+/** Igual a perto, com passo próprio p (os padrões de prancha usam múltiplos do passo base). */
+float pertoP(float s, float p, float meia) {
+  float k = floor(s / p + 0.5);
+  return step(abs(s - k * p) * uZoom, meia);
+}
 void main() {
   if (uZoom < vZoomMin) discard;
-  float meiaLinha = 0.5 * uLinhaPx;
+  // Em prancha a espessura vem do papel (uLinhaM, uPontoE em metros de mundo) com piso de uLinhaPx / uPontoPx; sem papel
+  // esses dois são 0 e valem os pixels fixos de sempre.
+  float linhaPx = max(uLinhaPx, uLinhaM * uZoom);
+  float pontoPx = max(uPontoPx, uPontoE * uZoom);
+  float meiaLinha = 0.5 * linhaPx;
   float c = 0.0;
   if (uKind == 0) {
     // Sólido: a cor de preenchimento inteira (o zoom mínimo continua valendo).
@@ -198,7 +209,32 @@ void main() {
   } else if (uKind == 4) {
     // Pontos: um traço de uPontoM m a partir do meio do passo, na linha horizontal, com uPontoPx de espessura.
     float dx = (fract(vMundo.x / uEspaco) - 0.5) * uEspaco;
-    c = perto(vMundo.y, 0.5 * uPontoPx) * step(0.0, dx) * step(dx, uPontoM);
+    c = perto(vMundo.y, 0.5 * pontoPx) * step(0.0, dx) * step(dx, uPontoM);
+  } else if (uKind == 5) {
+    // Alvenaria: retas a 45° no passo base e a −45° em 3 passos.
+    c = max(c, perto((-vMundo.x + vMundo.y) * COS45, meiaLinha));
+    c = max(c, pertoP((vMundo.x + vMundo.y) * COS45, 3.0 * uEspaco, meiaLinha));
+  } else if (uKind == 6) {
+    // Concreto: retas a 45° em 3 passos e pontos em malha de 1,3 passo, linhas ímpares deslocadas meio passo.
+    c = max(c, pertoP((-vMundo.x + vMundo.y) * COS45, 3.0 * uEspaco, meiaLinha));
+    float passo = 1.3 * uEspaco;
+    float linha = floor(vMundo.y / passo + 0.5);
+    float desl = mod(abs(linha), 2.0) > 0.5 ? 0.5 * passo : 0.0;
+    float dxp = mod(vMundo.x - desl, passo);
+    c = max(c, pertoP(vMundo.y, passo, 0.5 * pontoPx) * step(dxp, uPontoM));
+  } else if (uKind == 7) {
+    // Madeira: retas horizontais em 0,8 passo.
+    c = pertoP(vMundo.y, 0.8 * uEspaco, meiaLinha);
+  } else if (uKind == 8) {
+    // Isolante: retas a 45° no passo base, tracejadas (pintado 1,5 e vazio 0,75 do passo, fase 0 na origem).
+    float u = (vMundo.x + vMundo.y) * COS45;
+    float per = 2.25 * uEspaco;
+    c = perto((-vMundo.x + vMundo.y) * COS45, meiaLinha) * step(fract(u / per), 1.5 / 2.25);
+  } else if (uKind == 9) {
+    // Terra: retas a −45° em 2 passos, tracejadas (pintado 1 e vazio 1 passo).
+    float u = (vMundo.x - vMundo.y) * COS45;
+    float per = 2.0 * uEspaco;
+    c = pertoP((vMundo.x + vMundo.y) * COS45, 2.0 * uEspaco, meiaLinha) * step(fract(u / per), 0.5);
   }
   if (c < 0.5) discard;
   gl_FragColor = vec4(uCor, uAlfa);
@@ -306,16 +342,19 @@ export class PlanScene {
 
   private materialHachura(lote: LoteGpu): THREE.ShaderMaterial {
     const h = lote.hatch!;
+    const papel = h.papel;
     return new THREE.ShaderMaterial({
       uniforms: {
         uZoom: this.uZoom,
         uCor: { value: new THREE.Color(lote.color) },
         uAlfa: { value: lote.alpha },
         uKind: { value: CODIGO_HACHURA[h.kind] },
-        uEspaco: { value: HACHURA_GPU.espaco },
-        uLinhaPx: { value: HACHURA_GPU.linhaPx },
-        uPontoPx: { value: HACHURA_GPU.pontoPx },
-        uPontoM: { value: HACHURA_GPU.pontoM },
+        uEspaco: { value: papel ? papel.pitchMm * (papel.escala / 1000) : HACHURA_GPU.espaco },
+        uLinhaPx: { value: papel ? 1 : HACHURA_GPU.linhaPx },
+        uPontoPx: { value: papel ? 1 : HACHURA_GPU.pontoPx },
+        uPontoM: { value: papel ? (papel.pitchMm * (papel.escala / 1000)) / 4 : HACHURA_GPU.pontoM },
+        uLinhaM: { value: papel ? papel.lineMm * (papel.escala / 1000) : 0 },
+        uPontoE: { value: papel ? papel.dotMm * (papel.escala / 1000) : 0 },
         uTipo: { value: 2 },
       },
       vertexShader: VERTEX_HACHURA,
