@@ -13,6 +13,7 @@
 import type { PreviewChannel, RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
 import { RENDER_DESKTOP_LIMITS, RENDER_WEB_LIMITS } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
 import {
   perfilDoHost,
@@ -37,6 +38,14 @@ import { prepararTexturasDeBlocos, temTexturaDeBlocoPendente } from './texturasB
 import { planejarPrevia } from './planoPrevia.ts';
 
 const INTERVALO_CENA_MS = 400;
+
+/**
+ * A5: chave do estado temporário da vista 3D. Hide temporário, isolamento e Reveal vivem no estado de interface (não no
+ * projeto), então uma mudança neles precisa republicar a cena do render como qualquer edição.
+ */
+function chaveDaVisibilidadeTemporaria3D(st: ReturnType<typeof useUi.getState>): string {
+  return JSON.stringify(st.viewTemp['3d'] ?? null);
+}
 
 function backendDaCasca(estado: RenderSessionSnapshot['backend']['estado']): RenderViewBackendId {
   switch (estado) {
@@ -133,6 +142,7 @@ export class IntegracaoRenderView {
   private assinaturaCasca: (() => void) | null = null;
   private assinaturaProjeto: (() => void) | null = null;
   private assinaturaCatalogo: (() => void) | null = null;
+  private assinaturaVista: (() => void) | null = null;
   private timerCena: ReturnType<typeof setTimeout> | null = null;
   private timerPersistencia: ReturnType<typeof setTimeout> | null = null;
   private revisao = 1;
@@ -221,6 +231,15 @@ export class IntegracaoRenderView {
     this.assinaturaProjeto = editor.store.subscribe(() => this.agendarCena());
     // W8: o catálogo pode chegar depois da abertura; quando chega, a cena é republicada com texturas.
     this.assinaturaCatalogo = aoCarregarCatalogo(() => this.agendarCena());
+    // A5: ocultar/isolate/Reveal da vista 3D não mudam o projeto; sem esta assinatura o render só veria a mudança de
+    // visibilidade na próxima edição. A cena nova sai como delta de entidades (`diffScene`), sem campo novo no contrato.
+    let visTemp = chaveDaVisibilidadeTemporaria3D(useUi.getState());
+    this.assinaturaVista = useUi.subscribe((s) => {
+      const agora = chaveDaVisibilidadeTemporaria3D(s);
+      if (agora === visTemp) return;
+      visTemp = agora;
+      this.agendarCena();
+    });
     this.jaAbriu = true;
     void store.abrir({
       cena,
@@ -246,6 +265,8 @@ export class IntegracaoRenderView {
     this.assinaturaProjeto = null;
     this.assinaturaCatalogo?.();
     this.assinaturaCatalogo = null;
+    this.assinaturaVista?.();
+    this.assinaturaVista = null;
     this.assinaturaCasca?.();
     this.assinaturaCasca = null;
     this.janela?.removeEventListener('pagehide', this.aoPaginaSair);

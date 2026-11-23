@@ -9,6 +9,7 @@ import type { AvisoTextura } from '../render/integracao/avisosTextura.ts';
 import { texturaProceduralDoMaterial, texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
 import { avisarSobreposicao, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
+import { blocoVisivel, type EstadoDaVista } from '../render/integracao/sceneVisibilidade.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -198,6 +199,9 @@ export interface OpcoesSobreposicoes {
  * Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`).
  * Os blocos (móveis) vêm do modelo: uma malha por definição e uma entidade por instância (`sceneBlocos.ts`);
  * `blocos: false` não envia a textura embutida deles (consumidores que não leem o cache de texturas do app).
+ * `visibilidade` (A5) é o estado da vista: blocos e componentes da biblioteca que o 3D esconde (oculto por id, categoria
+ * de bloco desligada, nível fora da vista) não entram na cena — e a mudança chega ao render como `entity.remove`/`add` do
+ * `diffScene`, sem campo novo no contrato. Ausente = tudo visível (saída idêntica à de antes da A5).
  */
 export function buildSceneContent(
   project: Project,
@@ -205,6 +209,7 @@ export function buildSceneContent(
   texturas: TexturasDaCena = { catalogo: null, base: '' },
   blocos: OpcoesBlocos | false = {},
   sobreposicoes: OpcoesSobreposicoes = {},
+  visibilidade?: EstadoDaVista,
 ): SceneContent {
   const materialPrincipal = new Map<string, string | null>();
   for (const el of Object.values(project.elements)) {
@@ -249,6 +254,8 @@ export function buildSceneContent(
   for (const [id, malha] of [...meshes]) {
     const el = project.elements[id];
     if (!isComponent(el) || !el.sobreposicoes) continue;
+    // A5: componente oculto na vista não gera material de variante (a entidade não entra na cena).
+    if (!blocoVisivel(el, visibilidade)) continue;
     const instancia = el.sobreposicoes;
     const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
     for (const slot of Object.keys(instancia).sort()) {
@@ -276,6 +283,9 @@ export function buildSceneContent(
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
     if (e.kind === 'furniture') continue; // blocos: entidades por instância, abaixo
+    // A5: componente da biblioteca com a mesma visibilidade do 3D (`buildComponentSolids` desenha na categoria genérica).
+    // Oculto ⇒ não vira entidade (o `diffScene` manda `entity.remove`; reexibir manda `entity.add`).
+    if (isComponent(el) && !blocoVisivel(el, visibilidade)) continue;
     const mesh = meshes.get(e.id) ?? null;
     if (!mesh && e.kind === 'room') continue; // ambientes são anotação, não sólido
     const mats = materialIdsOf(project, e);
@@ -329,7 +339,7 @@ export function buildSceneContent(
     if (!ctx.materiais[materialId] || !aparenciaDoTipo(id.slice(i + 1))) continue;
     guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId, vidro: id.slice(i + 1) }));
   }
-  const doBloco = blocosDaCena(project, ctx, blocos);
+  const doBloco = blocosDaCena(project, ctx, blocos, visibilidade);
   entities.push(...doBloco.entities);
   for (const [id, m] of doBloco.materials) materiais.set(id, m);
   for (const t of doBloco.textures) sceneTextures.set(t.id, t);

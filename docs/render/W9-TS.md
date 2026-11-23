@@ -39,8 +39,31 @@ com madeira/granito, um espelhado e um girado 90°, e 1 sofá importado com teci
   (`largura × altura × 4 × 4/3`; sem dimensões, 8 × o arquivo). Os blocos mais repetidos têm prioridade; o que não cabe vira cor + aviso.
   Se o sidecar passar a anunciar o orçamento no `hello`, trocar a constante por esse valor.
 - Texturas só usadas por definições sem UV entram na conta do orçamento (superestima, nunca subestima).
-- Ocultar na vista (`hidden`), visibilidade por categoria e por nível NÃO filtram os blocos: eles vêm do modelo, não da cena three
-  (paredes etc. vêm da cena viva e seguem a vista). O render mostra todos os móveis do projeto.
+- ~~Ocultar na vista (`hidden`), visibilidade por categoria e por nível NÃO filtram os blocos: eles vêm do modelo, não da cena three.~~
+  **Resolvido na A5 (abaixo).**
+
+## A5 — visibilidade da vista em blocos e componentes (resolvido)
+O 3D esconde um móvel/componente por três entradas, todas espelhadas agora: (1) `visibilityOf(...).hidden` — Hide in View
+permanente e temporário, isolamento (todos os ids fora do conjunto) e Reveal (que esvazia `hidden` e mostra tudo com borda);
+(2) `view3dOf(p).overrides.generic.visible` — o 3D desenha móveis (`furnitureSolids`) e componentes (`buildComponentSolids`)
+na categoria `generic`, então é ela que os desliga; (3) o nível entregue ao `ModelScene.update` (a vista 3D monta todos os
+níveis do projeto, por isso o filtro por nível é parâmetro para exportadores de planta/corte, não regra fixa).
+
+- Regra única e pura `blocoVisivel(instância, estadoDaVista)` em `apps/web/src/render/integracao/sceneVisibilidade.ts`;
+  ausente o estado, nada é filtrado. `blocosDaCena` (4º parâmetro) e `buildSceneContent` (6º) a aplicam a móveis e a
+  componentes; `estadoDaVistaDeRender` (`cenaHost.ts`) monta o estado a partir da vista 3D (vista forçada para `'3d'`, o
+  render é aba própria).
+- `cenaHost` passa os ocultos também à `ModelScene` headless (cache por projeto **e** conjunto de ocultos), e `sessaoView`
+  assina o estado temporário da vista 3D: ocultar/isolate/Reveal republicam a cena como `entity.remove`/`entity.add` do
+  `diffScene`, sem campo novo no contrato.
+- Prova: `apps/web/src/render/integracao/sceneVisibilidade.test.ts` (13 testes, cozinha do ouro): ocultar `arm1` ⇒ 9 entidades
+  (as outras com o MESMO hash de malha) e `entities` igual ao ouro sem as 4 do armário; categoria `generic` ⇒ 0 blocos;
+  nível `lv_1` ⇒ 0 blocos; reexibir ⇒ `toEqual` do ouro; paridade com a `ModelScene` (`furnitureIds` desenhados = ids que
+  `blocoVisivel` deixa passar); componente `c1` oculto ⇒ só `c2`; Reveal/isolamento/hide temporário via `estadoDaVistaDeRender`;
+  `diffScene` do ocultar/recexibir dá só `entity.remove`/`entity.add` (nada de material/textura).
+  Ouro (`cozinha.json`, `cozinha-sem-procedurais.json`) passa sem edição (estado ausente = saída anterior).
+- Limite: o 3D não tem filtro de nível nem desenha as bordas azuis do Reveal; o render mostra o sólido normal (o estado só
+  decide presença/ausência).
 
 ## Lacunas para outras frentes
 - `crates/`: nenhuma mudança exigida. O sidecar precisa, como já previsto na ficha, tratar `uvSource: 'mesh'`, `det < 0` e `shared`.
