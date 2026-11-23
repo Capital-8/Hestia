@@ -6,7 +6,7 @@ import { CLOSED, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRin
 import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type GraphicsCategory, type HatchKind, type Id, type Material, type Project, type ResolvedUnits } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { mix } from '../plan/color.ts';
-import { corPadraoCorte, corPadraoSuperficie } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie } from '../plan/materialPlan.ts';
 import { thinStrokes } from '../plan/thin.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import type { PlanPaint } from '../plan/style.ts';
@@ -113,6 +113,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hatchFor = (kind: HatchKind | undefined, color: string): { kind: HatchKind; color: string; zoomMin?: number } | undefined =>
     !wire && kind && kind !== 'none' ? { kind, color, ...(hatchZoomMin > 0 ? { zoomMin: hatchZoomMin } : {}) } : undefined;
   const halftone = (color: string, pt: PlanPaint): string => (pt.halftone ? mix(color, paper, 0.5) : color);
+  /** Cor de preenchimento: em linha oculta com o estilo de prancha, é sempre o papel; nos demais casos, o meio-tom de antes. */
+  const fillColor = (color: string, pt: PlanPaint): string => (pt.visual === 'hiddenLine' && pt.prancha ? paper : halftone(color, pt));
+  /** Cor da hachura: em linha oculta com o estilo de prancha, o cinza neutro de `corDaHachuraPrancha`; senão, o meio-tom de antes. */
+  const hatchColor = (color: string, pt: PlanPaint): string => corDaHachuraPrancha(halftone(color, pt), pt, theme.ink, paper);
   // Para o contorno externo de uma vista com categoria oculta: a silhueta do motor une tudo, então ela é refeita dos itens visíveis.
   const silhouetteParts: MultiPolygon[] = [];
   // Hide in View/Reveal: o input já traz os conjuntos efetivos da vista. `hidden` não é desenhado; `revealed` só ganha
@@ -130,7 +134,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   };
 
   // Terreno (ficha V3): do kernel, ANTES do edifício (fica atrás); a categoria `site` desligada ou o terreno oculto não saem.
-  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone }, revealed);
+  const terreno = terrenoCorteOps(p, s, theme, input.dark, hidden, paint.site, { noFill, hatchFor, halftone, fillColor, hatchColor }, revealed);
   fills.push(...terreno.fills); strokes.push(...terreno.strokes); revealStrokes.push(...terreno.reveal);
 
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
@@ -189,8 +193,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (!noFill) {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
       const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
-      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, halftone(cpB.padrao.color, pt)) : undefined;
-      fills.push({ polygons: b.polygons, color: halftone(color, pt), alpha: pt.alpha, hatch });
+      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt)) : undefined;
+      fills.push({ polygons: b.polygons, color: fillColor(color, pt), alpha: pt.alpha, hatch });
     }
     const line = mix(theme.ink, paper, 0.5 * (b.depth / maxDepth));
     for (const ring of ringsOf(b.polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(byProximity(projWidth(cat), b.depth)), color: halftone(line, pt), alpha: 1 });
@@ -219,7 +223,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       strokes.push({ pts, closed: false, ...strokeWidth(symbolWidth(kind)), color: halftone(theme.inkSoft, pt), alpha: 1, ...(dashed ? { dash: [4, 3] as [number, number] } : {}) });
     };
     if (!model) {
-      if (!noFill) fills.push({ polygons, color: halftone(pt.color ?? (kind === 'window' ? GLASS_FILL : DOOR_FILL), pt), alpha: pt.alpha });
+      if (!noFill) fills.push({ polygons, color: fillColor(pt.color ?? (kind === 'window' ? GLASS_FILL : DOOR_FILL), pt), alpha: pt.alpha });
       outline();
       return;
     }
@@ -257,7 +261,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const id = materialIdOf(part);
       const mat = id ? p.materials[id] : undefined;
       if (!mat || mat.hatch === 'none') return undefined;
-      return { kind: mat.hatch, color: mix(mat.color, input.dark ? '#ffffff' : '#000000', 0.45), ...(SECTION_HATCH_ZOOM_MIN > 0 ? { zoomMin: SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS } : {}) };
+      return { kind: mat.hatch, color: hatchColor(mix(mat.color, input.dark ? '#ffffff' : '#000000', 0.45), pt), ...(SECTION_HATCH_ZOOM_MIN > 0 ? { zoomMin: SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS } : {}) };
     };
     // Parede inclinada (P1): as peças seguem o referencial inclinado do 3D (h·cosθ e deslocamento) ou o prumo ancorado na face.
     const projetadas = projetarComPerfis(model, faceOn ? 's' : 't', CLOSED);
@@ -304,7 +308,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const primeira = item.itens[0]!.part;
       const cortada = item.itens.find((x) => isCut(x.part))?.part;
       const hatch = cortada ? hatchOf(cortada) : undefined;
-      if (!noFill) fills.push({ polygons, color: halftone(colorOf(primeira), pt), alpha: pt.alpha, ...(hatch ? { hatch } : {}) });
+      if (!noFill) fills.push({ polygons, color: fillColor(colorOf(primeira), pt), alpha: pt.alpha, ...(hatch ? { hatch } : {}) });
       const dash = primeira.dashed ? { dash: [6, 3] as [number, number] } : {};
       for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(edge), color: halftone(theme.ink, pt), alpha: 1, ...dash });
     }
@@ -362,8 +366,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
           const cp = corPadraoCorte(m, { dark: input.dark, detail: 'medium', paint: pt, hachuraTipo: r.hatch });
           const base = pt.color ?? cp.fundo;
           const color = pt.visual === 'shaded' ? base : mix(base, paper, input.dark ? 0.5 : 0.58);
-          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, halftone(cp.padrao.color, pt)) : undefined;
-          fills.push({ polygons, color: halftone(color, pt), alpha: pt.alpha, hatch });
+          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt)) : undefined;
+          fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha, hatch });
         }
         const line = halftone(mix(theme.ink, paper, 0.35), pt);
         for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth(cat)), color: line, alpha: 1 });
@@ -393,8 +397,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         const base = pt.color ?? cpF.fundo;
         const fade = 0.55 + 0.35 * (f.sample.depth / maxDepth);
         const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
-        const hatch = cpF.padrao ? hatchFor(cpF.padrao.kind, halftone(cpF.padrao.color, pt)) : undefined;
-        fills.push({ polygons: f.polygons, color: halftone(color, pt), alpha: pt.alpha, hatch });
+        const hatch = cpF.padrao ? hatchFor(cpF.padrao.kind, hatchColor(cpF.padrao.color, pt)) : undefined;
+        fills.push({ polygons: f.polygons, color: fillColor(color, pt), alpha: pt.alpha, hatch });
       }
     }
     if (rd.silhouette.length > 0) silhouetteParts.push(rd.silhouette);
