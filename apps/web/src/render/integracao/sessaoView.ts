@@ -32,6 +32,7 @@ import type { RenderStageCapacidades, RenderStagePrevia, RenderStageSessao } fro
 import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
+import { cenaEnviavel } from './cenaEnviavel.ts';
 import { criarDiagDeSessao, diag } from './diagRender.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { prepararTexturasParaSidecar, temTexturaProceduralPendente } from './texturasLocais.ts';
@@ -245,7 +246,7 @@ export class IntegracaoRenderView {
     });
     this.jaAbriu = true;
     void store.abrir({
-      cena,
+      cena: cenaEnviavel(cena),
       settings,
       ...(camera ? { camera } : {}),
       captureDraft: rascunhoDeCaptura(editor.project),
@@ -470,7 +471,7 @@ export class IntegracaoRenderView {
         revision: this.revisao,
         projectId: editor.pastaNaBiblioteca,
       });
-      this.store.definirCena(cena);
+      this.store.definirCena(cenaEnviavel(cena));
       void this.prepararTexturas(cena);
     }, this.intervaloCenaMs);
   }
@@ -497,7 +498,7 @@ export class IntegracaoRenderView {
     if (!this.aberto || !this.store || this.revisao !== revisao) return;
     if (pronta === cena) return;
     this.revisao += 1;
-    this.store.definirCena({ ...pronta, revision: this.revisao });
+    this.store.definirCena(cenaEnviavel({ ...pronta, revision: this.revisao }));
   }
 
   private espelhar(snap: RenderSessionSnapshot): void {
