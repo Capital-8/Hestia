@@ -1,0 +1,266 @@
+import type { SceneMaterial } from '@hestia/plugin-api';
+import { blake3OfText } from './blake3.ts';
+import type { FurnitureAsset, FurnitureMaterial } from './furniture/types.ts';
+import type { Material } from './types.ts';
+
+/**
+ * Modelo ÚNICO de material do render (`docs/render/MATERIAL-UNICO.md §1`): tipo derivado em tempo de execução, nunca
+ * persistido. Os três formatos salvos (`Material`, `FurnitureMaterial` + `FurnitureTexture`, `MATERIAIS_DE_COMPONENTE`)
+ * entram pelos adaptadores puros abaixo; a chave de conteúdo (`chaveDeConteudo`) é a identidade só da deduplicação e
+ * dos ids de sobreposição (`~<hash12>`), nunca renomeia ids existentes.
+ */
+
+export type SlotTextura = 'cor' | 'normal' | 'rugosidade' | 'metal' | 'ao' | 'emissivo' | 'alfa';
+
+/** De onde vêm os bytes de uma textura. O espaço de cor vem do slot: cor = srgb, o resto = linear. */
+export type FonteTextura =
+  | { tipo: 'catalogo'; imagemId: string }
+  | { tipo: 'embutida'; sha256: string }
+  | { tipo: 'procedural'; receita: string }
+  | { tipo: 'usuario'; sha256: string };
+
+export interface TexturaRef {
+  fonte: FonteTextura;
+}
+
+export interface Mapeamento {
+  /** `uv-da-malha` usa os UVs da geometria (textura embutida); `planar-mundo` projeta em metros. */
+  modo: 'uv-da-malha' | 'planar-mundo';
+  /** Metros por repetição (planar) ou informativo (uv-da-malha). */
+  sizeM: number;
+  rotacaoGraus: number;
+  deslocamentoM: [number, number];
+  repetir: boolean;
+}
+
+export type Proveniencia = 'catalogo' | 'embutida' | 'procedural' | 'usuario' | 'cor-simples';
+
+export interface MaterialUnico {
+  nome: string;
+  /** `#rrggbb`, multiplica a textura de cor (`CONTRATO-CENA §3.4`). */
+  cor: string;
+  /** 0..1; vira `gloss` do contrato. */
+  gloss: number;
+  /** Explicita (`aparencia.rugosidade`); se existe, o `gloss` do contrato é `1 - rugosidade`. */
+  rugosidade?: number;
+  /** 0..1. */
+  metal: number;
+  /** 0..1. */
+  opacidade: number;
+  /** Só dado; nada o consome (v2). */
+  emissivo?: { cor: string; forca: number };
+  duplaFace: boolean;
+  /** 1 = padrão. */
+  normalEscala: number;
+  texturas: Partial<Record<SlotTextura, TexturaRef>>;
+  /** Só vale com textura. */
+  mapeamento: Mapeamento;
+  proveniencia: Proveniencia;
+}
+
+/** Sobreposição de instância do tipo `ajuste` (§4); `ref` é resolvida pelo `resolverMaterial`, não aqui. */
+export interface SobreposicaoAjuste {
+  tipo: 'ajuste';
+  cor?: string;
+  gloss?: number;
+  metal?: number;
+  opacidade?: number;
+  mapeamento?: Partial<Mapeamento>;
+  /** `null` remove o slot. */
+  texturas?: Partial<Record<'cor' | 'normal' | 'rugosidade', FonteTextura | null>>;
+}
+
+/** Mapeamento neutro: planar em metros, uma repetição por metro. Não entra na forma canônica sem textura. */
+export const MAPEAMENTO_PADRAO: Mapeamento = { modo: 'planar-mundo', sizeM: 1, rotacaoGraus: 0, deslocamentoM: [0, 0], repetir: true };
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const SHA = /^[0-9a-f]{32,64}$/i;
+const SLOTS: readonly SlotTextura[] = ['cor', 'normal', 'rugosidade', 'metal', 'ao', 'emissivo', 'alfa'];
+
+const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
+const finito = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const arredondar4 = (n: number): number => Math.round(n * 1e4) / 1e4;
+
+/** JSON canônico de um valor: chaves em ordem alfabética em todos os níveis e números com 4 casas. */
+function jsonCanonico(v: unknown): string {
+  if (typeof v === 'number') return JSON.stringify(arredondar4(v));
+  if (Array.isArray(v)) return `[${v.map(jsonCanonico).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${jsonCanonico(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v);
+}
+
+/**
+ * Forma canônica (§1): sem `nome` nem `proveniencia`, valores padrão omitidos (`duplaFace:false`, `normalEscala:1`,
+ * `emissivo`/`rugosidade` ausentes, `texturas` vazio e — então — também `mapeamento`). `cor`/`gloss`/`metal`/`opacidade`
+ * são sempre emitidos.
+ */
+export function canonico(m: MaterialUnico): string {
+  const o: Record<string, unknown> = { cor: m.cor, gloss: m.gloss, metal: m.metal, opacidade: m.opacidade };
+  if (m.duplaFace) o.duplaFace = true;
+  if (m.normalEscala !== 1) o.normalEscala = m.normalEscala;
+  if (m.emissivo) o.emissivo = { cor: m.emissivo.cor, forca: m.emissivo.forca };
+  if (m.rugosidade !== undefined) o.rugosidade = m.rugosidade;
+  const slots = SLOTS.filter((s) => m.texturas[s] !== undefined);
+  if (slots.length > 0) {
+    o.texturas = Object.fromEntries(slots.map((s) => [s, { fonte: { ...m.texturas[s]!.fonte } }]));
+    o.mapeamento = { ...m.mapeamento, deslocamentoM: [...m.mapeamento.deslocamentoM] };
+  }
+  return jsonCanonico(o);
+}
+
+/** Identidade de deduplicação: 12 hex de BLAKE3 da forma canônica. */
+export function chaveDeConteudo(m: MaterialUnico): string {
+  return blake3OfText(canonico(m)).slice(0, 12);
+}
+
+/**
+ * `SceneMaterial` do contrato a partir do modelo único: `cor→color`, `metal→metalness` (omitido quando 0, como antes),
+ * `opacidade→opacity`, `duplaFace→doubleSided`, `normalEscala→normalScale` e `mapeamento.modo→uvSource`
+ * (`uv-da-malha` = `'mesh'`; planar é omitido). Os slots `metal|ao|emissivo|alfa` ficam no `MaterialUnico` (§5.2).
+ * Textura embutida leva a cor do fator para branco (os bytes já trazem a cor), como `sceneBlocos.ts` fazia.
+ */
+export function paraSceneMaterial(id: string, m: MaterialUnico): SceneMaterial {
+  const temTexturas = SLOTS.some((s) => m.texturas[s] !== undefined);
+  const embutida = m.texturas.cor?.fonte.tipo === 'embutida';
+  const s: SceneMaterial = {
+    id,
+    name: m.nome,
+    color: embutida ? '#ffffff' : m.cor,
+    gloss: m.rugosidade !== undefined ? clamp01(1 - m.rugosidade) : m.gloss,
+    opacity: m.opacidade,
+  };
+  if (m.metal !== 0) s.metalness = clamp01(m.metal);
+  if (m.duplaFace) s.doubleSided = true;
+  if (m.normalEscala !== 1) s.normalScale = m.normalEscala;
+  if (temTexturas && m.mapeamento.modo === 'uv-da-malha') s.uvSource = 'mesh';
+  return s;
+}
+
+/** `FonteTextura` de uma textura de material do projeto (`aparencia.textura.imagemId`). */
+function fonteDaImagem(imagemId: string): FonteTextura {
+  return imagemId.startsWith('proc:') || imagemId.startsWith('basica:') ? { tipo: 'procedural', receita: imagemId } : { tipo: 'catalogo', imagemId };
+}
+
+/** Texturas e mapeamento de um `Material` do modelo (catálogo/procedural), se ele pede textura. */
+function texturaDoMaterial(m: Material): Pick<MaterialUnico, 'texturas' | 'mapeamento' | 'proveniencia'> {
+  const t = m.aparencia?.textura;
+  if (!t) return { texturas: {}, mapeamento: { ...MAPEAMENTO_PADRAO }, proveniencia: 'cor-simples' };
+  const fonte = fonteDaImagem(t.imagemId);
+  return {
+    texturas: { cor: { fonte } },
+    mapeamento: { modo: 'planar-mundo', sizeM: t.escalaMetros, rotacaoGraus: t.rotacao, deslocamentoM: [t.deslocamento[0], t.deslocamento[1]], repetir: t.repetir },
+    proveniencia: fonte.tipo === 'procedural' ? 'procedural' : 'catalogo',
+  };
+}
+
+/**
+ * Adaptador (1): `Material` do projeto. `aparencia.rugosidade` e `aparencia.metal` entram como no 3D/W9j
+ * (`roughness` → `rugosidade`; `metalness` → `metal`); a cor continua sendo `m.color` (a cor da aparência é outra ficha).
+ */
+export function deMaterialDoProjeto(m: Material): MaterialUnico {
+  const t = texturaDoMaterial(m);
+  return {
+    nome: m.name,
+    cor: m.color,
+    gloss: m.gloss,
+    ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
+    metal: finito(m.aparencia?.metal) ? clamp01(m.aparencia!.metal!) : 0,
+    opacidade: m.opacity,
+    duplaFace: false,
+    normalEscala: 1,
+    ...t,
+  };
+}
+
+/** Adaptador (3): material da biblioteca de componentes (`MATERIAIS_DE_COMPONENTE`), mesma leitura de um `Material`. */
+export function deMaterialDeComponente(m: Material): MaterialUnico {
+  const t = texturaDoMaterial(m);
+  return {
+    nome: m.name,
+    cor: m.color,
+    gloss: m.gloss,
+    ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
+    metal: finito(m.aparencia?.metal) ? clamp01(m.aparencia!.metal!) : 0,
+    opacidade: m.opacity,
+    duplaFace: false,
+    normalEscala: 1,
+    ...t,
+    proveniencia: t.proveniencia === 'cor-simples' ? 'procedural' : t.proveniencia,
+  };
+}
+
+/**
+ * Adaptador (2): material de um bloco (`FurnitureMaterial` + a textura embutida do asset). `roughness` vira
+ * `gloss = 1 - roughness` (padrão 0,1 do `materialDoAsset`); `metallic > 0` vira `metal`; a textura embutida é sempre
+ * `uv-da-malha` e o segundo valor de `sizeM` já se perde hoje.
+ */
+export function deMaterialDeBloco(asset: FurnitureAsset, fm: FurnitureMaterial): MaterialUnico {
+  const t = fm.useEmbeddedTexture !== false && fm.textureIndex !== undefined ? asset.textures[fm.textureIndex] : undefined;
+  const texturas: Partial<Record<SlotTextura, TexturaRef>> = t && SHA.test(t.sha256) ? { cor: { fonte: { tipo: 'embutida', sha256: t.sha256.toLowerCase() } } } : {};
+  return {
+    nome: fm.name,
+    cor: fm.color,
+    gloss: finito(fm.roughness) ? clamp01(1 - fm.roughness!) : 0.1,
+    metal: finito(fm.metallic) && fm.metallic! > 0 ? Math.min(1, fm.metallic!) : 0,
+    opacidade: fm.opacity,
+    duplaFace: false,
+    normalEscala: 1,
+    texturas,
+    mapeamento: { modo: 'uv-da-malha', sizeM: finito(fm.sizeM?.[0]) && fm.sizeM![0] > 0 ? fm.sizeM![0] : 1, rotacaoGraus: 0, deslocamentoM: [0, 0], repetir: true },
+    proveniencia: 'embutida',
+  };
+}
+
+/** Mescla validada de um mapeamento parcial (§4): só os campos conhecidos e finitos entram. */
+function sobreMapeamento(base: Mapeamento, parcial: Partial<Mapeamento>): Mapeamento {
+  const out: Mapeamento = { ...base, deslocamentoM: [base.deslocamentoM[0], base.deslocamentoM[1]] };
+  if (parcial.modo === 'uv-da-malha' || parcial.modo === 'planar-mundo') out.modo = parcial.modo;
+  if (finito(parcial.sizeM) && parcial.sizeM > 0) out.sizeM = parcial.sizeM;
+  if (finito(parcial.rotacaoGraus)) out.rotacaoGraus = parcial.rotacaoGraus;
+  if (Array.isArray(parcial.deslocamentoM) && parcial.deslocamentoM.length === 2 && parcial.deslocamentoM.every(finito)) out.deslocamentoM = [parcial.deslocamentoM[0]!, parcial.deslocamentoM[1]!];
+  if (typeof parcial.repetir === 'boolean') out.repetir = parcial.repetir;
+  return out;
+}
+
+/** `FonteTextura` válida vinda de fora (comando/arquivo); devolve cópia ou `undefined`. */
+function fonteValida(f: FonteTextura): FonteTextura | undefined {
+  switch (f.tipo) {
+    case 'catalogo':
+      return typeof f.imagemId === 'string' && f.imagemId.length > 0 ? { tipo: 'catalogo', imagemId: f.imagemId } : undefined;
+    case 'embutida':
+    case 'usuario':
+      return typeof f.sha256 === 'string' && SHA.test(f.sha256) ? { tipo: f.tipo, sha256: f.sha256.toLowerCase() } : undefined;
+    case 'procedural':
+      return typeof f.receita === 'string' && f.receita.length > 0 ? { tipo: 'procedural', receita: f.receita } : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Sobreposição `ajuste` sobre o modelo único (§4): `cor` só `#rrggbb`; `gloss`/`metal`/`opacidade` grampeados em 0..1;
+ * `mapeamento` parcial; `texturas.<slot>` põe e `null` remove (cor, normal e rugosidade). Não muta a entrada. `ref` não é
+ * tratada aqui (o resolvedor troca o material inteiro). `proveniencia` vira `usuario` quando entra textura do usuário.
+ */
+export function aplicarSobreposicao(m: MaterialUnico, o: SobreposicaoAjuste): MaterialUnico {
+  if (o.tipo !== 'ajuste') return m;
+  const texturas: Partial<Record<SlotTextura, TexturaRef>> = { ...m.texturas };
+  if (HEX.test(o.cor ?? '')) m = { ...m, cor: o.cor! };
+  if (finito(o.gloss)) m = { ...m, gloss: clamp01(o.gloss) };
+  if (finito(o.metal)) m = { ...m, metal: clamp01(o.metal) };
+  if (finito(o.opacidade)) m = { ...m, opacidade: clamp01(o.opacidade) };
+  if (o.mapeamento) m = { ...m, mapeamento: sobreMapeamento(m.mapeamento, o.mapeamento) };
+  for (const slot of ['cor', 'normal', 'rugosidade'] as const) {
+    const fonte = o.texturas?.[slot];
+    if (fonte === undefined) continue;
+    if (fonte === null) delete texturas[slot];
+    else {
+      const f = fonteValida(fonte);
+      if (f) texturas[slot] = { fonte: f };
+    }
+  }
+  const usuario = SLOTS.some((s) => texturas[s]?.fonte.tipo === 'usuario');
+  return { ...m, texturas, proveniencia: usuario ? 'usuario' : m.proveniencia };
+}

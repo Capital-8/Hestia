@@ -13,6 +13,7 @@ import {
   type Project,
 } from '@hestia/model';
 import type { SceneEntity, SceneMaterial, SceneMesh, SceneTexture } from '@hestia/plugin-api';
+import { resolverMaterial, type ContextoMaterial } from './resolverMaterial.ts';
 
 /**
  * Blocos (móveis da biblioteca e importados, todos `FurnitureAsset`) no contrato de cena do render (W9).
@@ -151,9 +152,8 @@ interface MalhaDeBloco {
 
 const cacheDeMalhas = new WeakMap<FurnitureMeshDef, { chave: string; malha: MalhaDeBloco | null }>();
 
-function idDoGrupo(fm: FurnitureMaterial, doubleSided: boolean, semUv: boolean): string {
-  return `${fm.id}${semUv ? '#nu' : ''}${doubleSided ? '#ds' : ''}`;
-}
+/** Id do material de um uso do grupo: sempre o do resolvedor (`#nu`/`#ds` só existem lá). */
+type IdDoGrupo = (fm: FurnitureMaterial, fmIndex: number, doubleSided: boolean, semUv: boolean) => string;
 
 /** Reagrupa os índices por material quando a definição passa de `MAX_GRUPOS` grupos (o contrato recusa mais que isso). */
 function compactarGrupos(indices: number[], grupos: Array<{ start: number; count: number; materialId: string }>): { indices: number[]; groups: Array<{ start: number; count: number; materialId: string }> } {
@@ -173,7 +173,7 @@ function compactarGrupos(indices: number[], grupos: Array<{ start: number; count
 }
 
 /** Malha do contrato de uma definição (local), com cache por objeto: o BLAKE3 de malhas grandes não se repete a cada cena. */
-function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef): MalhaDeBloco | null {
+function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef, idDoGrupo: IdDoGrupo): MalhaDeBloco | null {
   // Asset legado (sem o marcador da W9f) guarda o V cru do leitor e precisa da inversão antiga na saída.
   const legado = asset.uvConvention !== 'top-left';
   const chave = `${legado ? 'legado' : 'top-left'}|${asset.materials.map((m) => m.id).join(',')}`;
@@ -191,7 +191,10 @@ function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef): MalhaDe
       const fmIndex = asset.materials[g.materialIndex] ? g.materialIndex : 0;
       const fm = asset.materials[fmIndex];
       if (!fm) continue;
-      const uso: UsoDeMaterial = { id: idDoGrupo(fm, g.doubleSided === true, !temUv), fmIndex, doubleSided: g.doubleSided === true, semUv: !temUv };
+      const doubleSided = g.doubleSided === true;
+      const semUv = !temUv;
+      const id = idDoGrupo(fm, fmIndex, doubleSided, semUv);
+      const uso: UsoDeMaterial = { id, fmIndex, doubleSided, semUv };
       usos.set(uso.id, uso);
       grupos.push({ start: g.start, count: g.count, materialId: uso.id });
     }
@@ -214,18 +217,12 @@ function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef): MalhaDe
   return malha;
 }
 
-/** Material do contrato de um material do asset quando o projeto não o tem (asset sem `Material` correspondente). */
-function materialDoAsset(fm: FurnitureMaterial): SceneMaterial {
-  const gloss = fm.roughness !== undefined ? Math.min(1, Math.max(0, 1 - fm.roughness)) : 0.1;
-  return { id: fm.id, name: fm.name, color: fm.color, gloss, opacity: fm.opacity };
-}
-
 /**
  * Blocos da cena: entidades (uma por instância × peça), materiais (com a textura embutida) e texturas.
- * `materiaisBase` são os materiais do projeto já convertidos (com a textura de catálogo, se houver): o material de bloco
- * com textura de catálogo não troca para a embutida. `opcoes === false` não envia textura embutida (plugins, web).
+ * `ctx` é o contexto do resolvedor único (`resolverMaterial`): material do projeto vence a embutida, e o id/ds/nu saem
+ * de lá. `opcoes === false` não envia textura embutida (plugins, web).
  */
-export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string, SceneMaterial>, opcoes: OpcoesBlocos | false = {}): BlocosDaCena {
+export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: OpcoesBlocos | false = {}): BlocosDaCena {
   const out: BlocosDaCena = { entities: [], materials: new Map(), textures: [] };
   const assets = project.furniture?.assets;
   if (!assets) return out;
@@ -235,6 +232,10 @@ export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string
   moveis.sort((a, b) => (a.id < b.id ? -1 : 1));
   const cotas = new Map(project.levels.map((l) => [l.id, l.elevation]));
 
+  // Id do material do grupo (sufixos `#nu`/`#ds`) pelo resolvedor; a malha é cacheada por definição e usa o mesmo id.
+  const idDoGrupo = (asset: FurnitureAsset): IdDoGrupo => (fm, fmIndex, doubleSided, semUv) =>
+    resolverMaterial(ctx, { tipo: 'bloco', assetId: asset.id, fmIndex, semUv, duplaFace: doubleSided })?.id ?? fm.id;
+
   for (const e of moveis) {
     const asset = assets[e.assetId];
     const base = { kind: 'furniture', ...(e.name ? { name: e.name } : {}), ...(e.levelId ? { levelId: e.levelId } : {}) };
@@ -243,7 +244,7 @@ export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string
     const entidades: SceneEntity[] = [];
     partes.forEach((parte, k) => {
       const def = porDef.get(parte.defId);
-      const malha = asset && def ? malhaDaDefinicao(asset, def) : null;
+      const malha = asset && def ? malhaDaDefinicao(asset, def, idDoGrupo(asset)) : null;
       if (!asset || !malha) return;
       const entry = usados.get(asset.id) ?? { asset, indices: new Set<number>() };
       for (const u of malha.usos) entry.indices.add(u.fmIndex);
@@ -277,6 +278,12 @@ export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string
       }
     : undefined;
   const aprovadas = new Map<string, FurnitureTexture>();
+  // O material do projeto com textura de catálogo que resolve vence a embutida (o resolvedor não anexa a embutida nesse caso).
+  const projetoVence = (asset: FurnitureAsset, fmIndex: number, fm: FurnitureMaterial): boolean => {
+    if (!ctx.materiais[fm.id]) return false;
+    const r = resolverMaterial(ctx, { tipo: 'bloco', assetId: asset.id, fmIndex, semUv: false, duplaFace: false });
+    return r !== null && r.scene.textures !== undefined;
+  };
   if (opcoes !== false) {
     const instancias = new Map<string, number>();
     for (const e of moveis) instancias.set(e.assetId, (instancias.get(e.assetId) ?? 0) + 1);
@@ -284,7 +291,7 @@ export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string
     for (const { asset, indices } of usados.values()) {
       for (const i of indices) {
         const fm = asset.materials[i];
-        if (!fm || materiaisBase.get(fm.id)?.textures?.length) continue;
+        if (!fm || projetoVence(asset, i, fm)) continue;
         const r = avaliarTextura(asset, fm);
         if (!r) continue;
         if ('aviso' in r) {
@@ -311,35 +318,31 @@ export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string
       aprovadas.set(sha, c.textura);
     }
   }
+  // Texturas aprovadas (por SHA-256 minúsculo) entram no contexto do resolvedor; sem elas a embutida não é anexada.
+  const embutidas = Object.fromEntries([...aprovadas].map(([sha, t]) => [sha, { textureId: idTexturaDeBloco(t) }]));
+  const ctxComEmbutidas: ContextoMaterial = Object.keys(embutidas).length > 0 ? { ...ctx, embutidas } : ctx;
 
+  // Um material por id do resolvedor: base, `#ds`, `#nu` e `#nu#ds` (as variantes não usadas são descartadas abaixo).
   for (const { asset, indices } of usados.values()) {
     for (const i of indices) {
-      const fm = asset.materials[i];
-      if (!fm) continue;
-      const base = materiaisBase.get(fm.id) ?? materialDoAsset(fm);
-      const avaliada = opcoes === false || base.textures?.length ? null : avaliarTextura(asset, fm);
-      const textura = avaliada && 'textura' in avaliada ? (aprovadas.get(avaliada.textura.sha256.toLowerCase()) ?? null) : null;
-      let comTextura: SceneMaterial = base;
-      if (fm.metallic !== undefined && fm.metallic > 0) comTextura = { ...comTextura, metalness: Math.min(1, fm.metallic) };
-      if (textura && opcoes !== false) {
-        const id = idTexturaDeBloco(textura);
-        const local = opcoes.resolver?.(textura.sha256);
-        // spec: CONTRATO-CENA §3.5 (a textura de bloco é sempre de cor: srgb)
-        if (!texturas.has(id)) texturas.set(id, { id, mime: textura.mime, hash: local?.hash ?? hashProvisorioDeBloco(textura), uri: local?.uri ?? nomeTexturaDeBloco(textura), colorSpace: 'srgb' });
-        // A textura já traz a cor (a cor do material era a média dela): o fator vira branco, como no 3D.
-        comTextura = {
-          ...comTextura,
-          color: '#ffffff',
-          textures: [{ slot: 'color', textureId: id }],
-          textureMapping: { scaleMeters: fm.sizeM?.[0] && fm.sizeM[0] > 0 ? fm.sizeM[0] : 1, rotationDeg: 0, offsetMeters: [0, 0], repeat: true },
-          uvSource: 'mesh',
-        };
+      if (!asset.materials[i]) continue;
+      for (const semUv of [false, true]) {
+        for (const duplaFace of [false, true]) {
+          const r = resolverMaterial(ctxComEmbutidas, { tipo: 'bloco', assetId: asset.id, fmIndex: i, semUv, duplaFace });
+          if (r) out.materials.set(r.id, r.scene);
+        }
       }
-      const semTextura: SceneMaterial = { ...base, ...(comTextura.metalness !== undefined ? { metalness: comTextura.metalness } : {}) };
-      out.materials.set(fm.id, comTextura);
-      out.materials.set(`${fm.id}#ds`, { ...comTextura, id: `${fm.id}#ds`, doubleSided: true });
-      out.materials.set(`${fm.id}#nu`, { ...semTextura, id: `${fm.id}#nu` });
-      out.materials.set(`${fm.id}#nu#ds`, { ...semTextura, id: `${fm.id}#nu#ds`, doubleSided: true });
+    }
+  }
+  // `SceneTexture` de cada textura embutida referenciada por um material (mesma uri/hash de antes).
+  const origens = new Map([...aprovadas.values()].map((t) => [idTexturaDeBloco(t), t]));
+  for (const m of out.materials.values()) {
+    for (const tx of m.textures ?? []) {
+      const origem = origens.get(tx.textureId);
+      if (!origem || texturas.has(tx.textureId)) continue;
+      const local = opcoes === false ? undefined : opcoes.resolver?.(origem.sha256);
+      // spec: CONTRATO-CENA §3.5 (a textura de bloco é sempre de cor: srgb)
+      texturas.set(tx.textureId, { id: tx.textureId, mime: origem.mime, hash: local?.hash ?? hashProvisorioDeBloco(origem), uri: local?.uri ?? nomeTexturaDeBloco(origem), colorSpace: 'srgb' });
     }
   }
   // Só as variantes que alguma malha usa entram na cena (o resto é ruído e conta no limite de materiais).

@@ -7,6 +7,7 @@ import { APARENCIA_VIDRO, MATERIAIS_DE_COMPONENTE, type AparenciaVidro } from '@
 import type { TexturasCatalogo } from '@hestia/io';
 import { texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
+import { resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -219,14 +220,28 @@ export function buildSceneContent(
   }
   const sceneTextures = new Map<string, SceneTexture>();
   const materiais = new Map<string, SceneMaterial>();
+  // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`): a tabela de
+  // componentes e a de vidro entram injetadas, o catálogo é o mesmo dos materiais.
+  const ctx: ContextoMaterial = {
+    materiais: project.materials,
+    componentes: MATERIAIS_DE_COMPONENTE,
+    vidro: APARENCIA_VIDRO,
+    assets: project.furniture?.assets ?? {},
+    catalogo: texturas.catalogo,
+    base: texturas.base,
+  };
+  const guardar = (r: MaterialResolvido | null): void => {
+    if (r) materiais.set(r.id, r.scene);
+  };
   for (const m of Object.values(project.materials)) {
-    const cena = materialDaCena(m, texturas);
-    for (const t of cena.texturas) sceneTextures.set(t.id, t);
-    materiais.set(m.id, cena.material);
+    // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto).
+    const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
+    if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
+    guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId: m.id }));
   }
   // Componentes da biblioteca (móveis prontos): o 3D desenha com `MATERIAIS_DE_COMPONENTE` (as cinco bases por papel e o
-  // catálogo de acabamentos), ids que não existem em `project.materials`. O contrato recebe o mesmo material, uma vez por
-  // id e no formato dos materiais do projeto; acabamento com textura de catálogo usa o mesmo caminho planar em metros.
+  // catálogo de acabamentos), ids que não existem em `project.materials`. O material do projeto vence quando o id coincide
+  // (`materialNoProjeto`); o contrato recebe um `SceneMaterial` por id.
   const componentesUsados = new Set<string>();
   for (const e of entities) {
     for (const g of e.mesh?.groups ?? []) {
@@ -236,9 +251,9 @@ export function buildSceneContent(
   }
   for (const id of [...componentesUsados].sort()) {
     const m = MATERIAIS_DE_COMPONENTE[id]!;
-    const cena = materialDaCena(m, texturas);
-    for (const t of cena.texturas) sceneTextures.set(t.id, t);
-    materiais.set(id, cena.material);
+    const tx = texturasDoMaterial(project.materials[id] ?? m, texturas.catalogo, texturas.base);
+    if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
+    guardar(resolverMaterial(ctx, { tipo: 'componente', materialId: id }));
   }
   // Variante de vidro tingido (`<base>#<tipo>`, gerada por `materialDoVidro`/`glassAppearance.ts`): o 3D desenha a cor e
   // a opacidade do tipo; o contrato recebe o mesmo material sintetizado sobre o do projeto, uma vez por variante. Tipo
@@ -248,14 +263,11 @@ export function buildSceneContent(
   for (const id of [...variantes].sort()) {
     if (materiais.has(id)) continue;
     const i = id.lastIndexOf('#');
-    const base = materiais.get(id.slice(0, i));
-    const ap = aparenciaDoTipo(id.slice(i + 1));
-    if (!base || !ap) continue;
-    // As mesmas regras de `materialNoProjeto` (glassAppearance.ts): cor e opacidade do tipo, gloss do tipo quando há.
-    // O metal (`aparencia.metal`) e o gloss derivado da rugosidade vêm de `base` pela `propriedadesPbr`.
-    materiais.set(id, { ...base, id, color: ap.color, opacity: ap.opacity, gloss: ap.gloss ?? base.gloss });
+    const materialId = id.slice(0, i);
+    if (!ctx.materiais[materialId] || !aparenciaDoTipo(id.slice(i + 1))) continue;
+    guardar(resolverMaterial(ctx, { tipo: 'projeto', materialId, vidro: id.slice(i + 1) }));
   }
-  const doBloco = blocosDaCena(project, materiais, blocos);
+  const doBloco = blocosDaCena(project, ctx, blocos);
   entities.push(...doBloco.entities);
   for (const [id, m] of doBloco.materials) materiais.set(id, m);
   for (const t of doBloco.textures) sceneTextures.set(t.id, t);

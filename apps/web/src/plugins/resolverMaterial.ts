@@ -1,0 +1,208 @@
+import {
+  aplicarSobreposicao,
+  chaveDeConteudo,
+  deMaterialDeBloco,
+  deMaterialDeComponente,
+  deMaterialDoProjeto,
+  paraSceneMaterial,
+  type FurnitureAsset,
+  type Id,
+  type Material,
+  type MaterialUnico,
+  type SobreposicaoAjuste,
+  type TexturaRef,
+} from '@hestia/model';
+import type { SceneMaterial } from '@hestia/plugin-api';
+import type { TexturasCatalogo } from '@hestia/io';
+import { texturasDaImagem } from './sceneTexturas.ts';
+
+/**
+ * Resolvedor ÚNICO de material do render (`docs/render/MATERIAL-UNICO.md §2`): parede, piso, escada, abertura, bloco,
+ * componente e vidro tingido passam por aqui. É puro: as tabelas (`MATERIAIS_DE_COMPONENTE`, `APARENCIA_VIDRO`) e o
+ * catálogo entram injetados no contexto, então roda em node sem `@hestia/render`.
+ *
+ * Id de saída = id legado (`idBase`) + sufixos determinísticos (`#<tipo de vidro>`, `#nu`, `#ds`) + `~<hash12>` só com
+ * sobreposição. Ids legados diferentes com conteúdo igual NÃO se fundem (o exportador deduplica pelo id).
+ */
+
+/** Aviso estruturado do resolvedor (órfão de sobreposição); o texto é do chamador. */
+export interface AvisoMaterial {
+  codigo: 'sobreposicao_orfa';
+  materialId?: string;
+  detalhe?: string;
+}
+
+/** Sobreposição `ref`: usa outro material do projeto (a `ajuste` fica em `materialUnico.ts`). */
+export interface SobreposicaoRef {
+  tipo: 'ref';
+  materialId: Id;
+}
+export type SobreposicaoDeMaterial = SobreposicaoAjuste | SobreposicaoRef;
+export type SobreposicoesDe = Readonly<Record<string, SobreposicaoDeMaterial>>;
+
+/** Textura embutida aprovada pelo chamador (limites/orçamento decididos em `sceneBlocos.ts`). */
+export interface TexturaEmbutidaAprovada {
+  /** Id no contrato (`bloco-<32hex>`). */
+  textureId: string;
+}
+
+export interface ContextoMaterial {
+  /** `Material` do projeto por id. */
+  materiais: Readonly<Record<Id, Material>>;
+  /** `MATERIAIS_DE_COMPONENTE` (injetado por `@hestia/render`). */
+  componentes: Readonly<Record<Id, Material>>;
+  /** `APARENCIA_VIDRO` (injetado): tipos de vidro tingido por nome. */
+  vidro: Readonly<Record<string, { color: string; opacity: number; gloss?: number }>>;
+  /** Assets de móveis do projeto (blocos). */
+  assets: Readonly<Record<Id, FurnitureAsset>>;
+  /** Catálogo de texturas online (como `TexturasDaCena`). */
+  catalogo: TexturasCatalogo | null;
+  base: string;
+  aviso?: (a: AvisoMaterial) => void;
+  /** Texturas embutidas de bloco aprovadas, por SHA-256 minúsculo. Ausente = nenhuma segue para o render. */
+  embutidas?: Readonly<Record<string, TexturaEmbutidaAprovada>>;
+}
+
+export type AlvoMaterial =
+  | { tipo: 'projeto'; materialId: Id; vidro?: string }
+  | { tipo: 'componente'; materialId: Id; instancia?: SobreposicoesDe }
+  | { tipo: 'bloco'; assetId: Id; fmIndex: number; semUv: boolean; duplaFace: boolean; instancia?: SobreposicoesDe };
+
+export interface MaterialResolvido {
+  id: string;
+  chave: string;
+  material: MaterialUnico;
+  scene: SceneMaterial;
+  /** Referências efetivas (depois de vidro, malha e sobreposição) — o armazém de texturas da B3 as materializa. */
+  texturas: TexturaRef[];
+}
+
+interface Resolucao {
+  material: MaterialUnico;
+  idBase: string;
+  sufixo: string;
+  semUv: boolean;
+  duplaFace: boolean;
+}
+
+/** Campos de textura do contrato que o modelo único consegue resolver hoje (cor de catálogo e embutida). */
+function camposDeTextura(m: MaterialUnico, ctx: ContextoMaterial): Pick<SceneMaterial, 'textures' | 'textureMapping'> | null {
+  const cor = m.texturas.cor;
+  if (!cor) return null;
+  if (cor.fonte.tipo === 'catalogo') {
+    const r = texturasDaImagem(
+      cor.fonte.imagemId,
+      { escalaMetros: m.mapeamento.sizeM, rotacao: m.mapeamento.rotacaoGraus, deslocamento: m.mapeamento.deslocamentoM, repetir: m.mapeamento.repetir },
+      ctx.catalogo,
+      ctx.base,
+    );
+    return r?.campos ?? null;
+  }
+  if (cor.fonte.tipo === 'embutida') {
+    const aprovada = ctx.embutidas?.[cor.fonte.sha256];
+    if (!aprovada) return null;
+    return {
+      textures: [{ slot: 'color', textureId: aprovada.textureId }],
+      textureMapping: {
+        scaleMeters: m.mapeamento.sizeM,
+        rotationDeg: m.mapeamento.rotacaoGraus,
+        offsetMeters: [m.mapeamento.deslocamentoM[0], m.mapeamento.deslocamentoM[1]],
+        repeat: m.mapeamento.repetir,
+      },
+    };
+  }
+  // `procedural`/`usuario`: o armazém da B3 materializa; até lá o material fica na cor.
+  return null;
+}
+
+/** Passo 1 — material base de cada alvo (projeto, componente ou bloco), como o 3D lê hoje. `null` = chamador usa o principal. */
+function materialBase(ctx: ContextoMaterial, alvo: AlvoMaterial): Resolucao | null {
+  if (alvo.tipo === 'projeto') {
+    const m = ctx.materiais[alvo.materialId];
+    if (!m) return null;
+    return { material: deMaterialDoProjeto(m), idBase: alvo.materialId, sufixo: '', semUv: false, duplaFace: false };
+  }
+  if (alvo.tipo === 'componente') {
+    // O material do projeto vence o da biblioteca (mesma precedência de `materialNoProjeto`/`sceneExport`).
+    const doProjeto = ctx.materiais[alvo.materialId];
+    const m = doProjeto ?? ctx.componentes[alvo.materialId];
+    if (!m) return null;
+    return { material: doProjeto ? deMaterialDoProjeto(doProjeto) : deMaterialDeComponente(m), idBase: alvo.materialId, sufixo: '', semUv: false, duplaFace: false };
+  }
+  const asset = ctx.assets[alvo.assetId];
+  const fm = asset?.materials[alvo.fmIndex];
+  if (!asset || !fm) return null;
+  const doProjeto = ctx.materiais[fm.id];
+  const doBloco = deMaterialDeBloco(asset, fm);
+  // Sem material do projeto, a embutida só entra se estiver aprovada (limites/orçamento); até lá o material fica na cor.
+  let material = doProjeto ? deMaterialDoProjeto(doProjeto) : { ...doBloco, texturas: {} };
+  // O bloco manda no metal do seu próprio material (`fm.metallic`), como em `sceneBlocos.ts`.
+  if (fm.metallic !== undefined && Number.isFinite(fm.metallic) && fm.metallic > 0) material = { ...material, metal: Math.min(1, fm.metallic) };
+  // A textura de catálogo do material do projeto vence a embutida; sem UVs a embutida não entra (variante `#nu`).
+  const projetoTemTextura = doProjeto !== undefined && camposDeTextura(material, ctx) !== null;
+  const refEmbutida = doBloco.texturas.cor;
+  const shaEmbutida = refEmbutida?.fonte.tipo === 'embutida' ? refEmbutida.fonte.sha256 : undefined;
+  const embutidaAprovada = shaEmbutida !== undefined && ctx.embutidas?.[shaEmbutida] !== undefined;
+  if (!projetoTemTextura && !alvo.semUv && refEmbutida && embutidaAprovada) material = { ...material, texturas: { ...material.texturas, cor: refEmbutida }, mapeamento: { ...doBloco.mapeamento } };
+  return { material, idBase: fm.id, sufixo: '', semUv: alvo.semUv, duplaFace: alvo.duplaFace };
+}
+
+/**
+ * Passo 3 — malha: sem UVs, remove as texturas `uv-da-malha` (sufixo `#nu`); grupo de dois lados (`#ds`). A ordem dos
+ * sufixos é a de hoje: vidro antes, `#nu` depois, `#ds` por último.
+ */
+function aplicarMalha(r: Resolucao): Resolucao {
+  let { material } = r;
+  if (r.semUv) {
+    if (material.mapeamento.modo === 'uv-da-malha' && Object.keys(material.texturas).length > 0) material = { ...material, texturas: {} };
+    r = { ...r, material, sufixo: `${r.sufixo}#nu` };
+  }
+  if (r.duplaFace) r = { ...r, material: { ...r.material, duplaFace: true }, sufixo: `${r.sufixo}#ds` };
+  return r;
+}
+
+/** Passo 4 — sobreposição da instância (dado opcional; a B2 só implementa o caminho, sem ligá-lo ao exportador). */
+function aplicarSobreposicaoDaInstancia(ctx: ContextoMaterial, alvo: AlvoMaterial, r: Resolucao, slot?: string): { resolucao: Resolucao; sobreposta: boolean } {
+  const instancia = alvo.tipo === 'projeto' ? undefined : alvo.instancia;
+  const o = slot !== undefined ? instancia?.[slot] : undefined;
+  if (!o) return { resolucao: r, sobreposta: false };
+  if (o.tipo === 'ajuste') return { resolucao: { ...r, material: aplicarSobreposicao(r.material, o) }, sobreposta: true };
+  const ref = ctx.materiais[o.materialId];
+  if (!ref) {
+    ctx.aviso?.({ codigo: 'sobreposicao_orfa', materialId: o.materialId, detalhe: `sobreposição ${slot} aponta para material inexistente: ${o.materialId}` });
+    return { resolucao: r, sobreposta: false };
+  }
+  // `ref` troca o material inteiro, mantendo o que a malha exige (`duplaFace`/`semUv` do passo 3).
+  let material = deMaterialDoProjeto(ref);
+  if (r.semUv && material.mapeamento.modo === 'uv-da-malha') material = { ...material, texturas: {} };
+  if (r.duplaFace) material = { ...material, duplaFace: true };
+  return { resolucao: { ...r, material }, sobreposta: true };
+}
+
+/** Material resolvido de um alvo, ou `null` quando o material/asset não existe (o chamador cai no principal). */
+export function resolverMaterial(ctx: ContextoMaterial, alvo: AlvoMaterial, slot?: string): MaterialResolvido | null {
+  const base = materialBase(ctx, alvo);
+  if (!base) return null;
+  let r: Resolucao = base;
+
+  // Passo 2 — vidro tingido: tipo desconhecido é ignorado (cai no base, como hoje).
+  if (alvo.tipo === 'projeto' && alvo.vidro !== undefined) {
+    const ap = ctx.vidro[alvo.vidro];
+    if (ap) {
+      const gloss = ap.gloss ?? r.material.gloss;
+      r = { ...r, material: { ...r.material, cor: ap.color, opacidade: ap.opacity, gloss }, sufixo: `${r.sufixo}#${alvo.vidro}` };
+    }
+  }
+
+  r = aplicarMalha(r);
+  const { resolucao, sobreposta } = aplicarSobreposicaoDaInstancia(ctx, alvo, r, slot);
+  r = resolucao;
+
+  // Passo 5 — saída: mesma chave para o mesmo conteúdo; id legado + sufixos (+ `~chave` só com sobreposição).
+  const chave = chaveDeConteudo(r.material);
+  const id = `${r.idBase}${r.sufixo}${sobreposta ? `~${chave}` : ''}`;
+  const campos = camposDeTextura(r.material, ctx);
+  const scene: SceneMaterial = { ...paraSceneMaterial(id, r.material), ...(campos ?? {}) };
+  const texturas = Object.values(r.material.texturas).filter((t): t is TexturaRef => t !== undefined);
+  return { id, chave, material: r.material, scene, texturas };
+}
