@@ -159,7 +159,12 @@ export interface MapaResolvido {
   mime: 'image/jpeg';
   /** ETag do bucket; sem ela, o próprio caminho (estável enquanto o arquivo não muda de nome). */
   hash: string;
+  /** Só no slot `normal`: `dx` quando o arquivo é `NormalDX` (verde invertido), `gl` nos demais. */
+  convencaoNormal?: 'gl' | 'dx';
 }
+
+/** Arquivo de normal em convenção DirectX (verde invertido): `NormalDX.jpg` no bucket. */
+const ARQUIVO_NORMAL_DX = /normaldx\.jpe?g$/i;
 
 /** Os mapas de uma textura do catálogo prontos para entregar a um renderizador (cor, normal, rugosidade; só os que existem). */
 export function mapasDaTextura(item: TexturaItem, base: string): MapaResolvido[] {
@@ -168,7 +173,16 @@ export function mapasDaTextura(item: TexturaItem, base: string): MapaResolvido[]
     const chave = CHAVE_DO_SLOT[slot];
     const caminho = item.mapas[chave];
     if (!caminho) continue;
-    out.push({ slot, textureId: `${item.id}:${slot}`, caminho, uri: urlTextura(base, caminho), mime: 'image/jpeg', hash: item.hashes?.[chave] ?? caminho });
+    const convencao = slot === 'normal' ? (ARQUIVO_NORMAL_DX.test(caminho) ? 'dx' : 'gl') : undefined;
+    out.push({
+      slot,
+      textureId: `${item.id}:${slot}`,
+      caminho,
+      uri: urlTextura(base, caminho),
+      mime: 'image/jpeg',
+      hash: item.hashes?.[chave] ?? caminho,
+      ...(convencao ? { convencaoNormal: convencao } : {}),
+    });
   }
   return out;
 }

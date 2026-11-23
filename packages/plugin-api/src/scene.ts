@@ -80,6 +80,13 @@ export interface SceneMaterial {
     offsetMeters: [number, number];
     repeat: boolean;
   };
+  // spec: CONTRATO-CENA §3.4 (campos aditivos; o sidecar já os aceita)
+  /** Modo de alfa (`opaque` padrão). `mask` é v2: a v1 recusa. Aceito no tipo; o sidecar lê e valida. */
+  alphaMode?: 'opaque' | 'blend' | 'mask';
+  /** Limiar do modo `mask` (v2). Aceito no tipo; a v1 não usa o valor. */
+  alphaCutoff?: number;
+  /** Intensidade do mapa de normal (1 = neutro). Ausente = 1. */
+  normalScale?: number;
 }
 
 export interface SceneTexture {
@@ -89,6 +96,11 @@ export interface SceneTexture {
   hash: string;
   /** Origem endereçável (arquivo do projeto); nunca `data:` com imagem embutida. */
   uri: string;
+  // spec: CONTRATO-CENA §3.5 (colorSpace por slot; normalConvention só no slot normal)
+  /** Espaço de cor dos bytes: `srgb` para cor, `linear` para normal e rugosidade. Ausente = `srgb`. Incoerência com o slot = aviso. */
+  colorSpace?: 'srgb' | 'linear';
+  /** Convenção do mapa de normal: `gl` (+Y = +v, padrão do shader) ou `dx` (verde invertido; o sidecar inverte no carregamento). */
+  normalConvention?: 'gl' | 'dx';
 }
 
 export type CameraMode = 'follow-hestia' | 'plugin-drives';

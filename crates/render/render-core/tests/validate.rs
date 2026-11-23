@@ -9,8 +9,8 @@ use render_core::delta::apply_delta_atomic_with_warnings;
 use render_core::limits::{Backend, Limits};
 use render_core::math::Mat4;
 use render_core::scene::{
-    AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, MaterialTexture, MeshBinary, SceneDelta, SceneMaterial, SceneMirror, SceneSnapshot,
-    SceneTexture, TextureSlot, Topology,
+    AlphaMode, BinaryAttribute, BinaryLayout, ColorSpace, DeltaOp, MaterialTexture, MeshBinary, NormalConvention, SceneDelta, SceneMaterial, SceneMirror,
+    SceneSnapshot, SceneTexture, TextureSlot, Topology,
 };
 use render_core::validate::{
     has_valid_blake3, is_safe_texture_uri, validate_delta, validate_delta_bytes, validate_snapshot, validate_snapshot_bytes, IssueCode, TexturePolicy,
@@ -46,6 +46,7 @@ fn texture(id: &str) -> SceneTexture {
         hash: "blake3:1111111111111111111111111111111111111111111111111111111111111111".to_owned(),
         uri: format!("textures/{id}.png"),
         color_space: ColorSpace::Srgb,
+        normal_convention: Default::default(),
         width: Some(512),
         height: Some(512),
     }
@@ -704,4 +705,115 @@ fn w9_malha_sem_uvs_em_material_de_malha_avisa_uma_vez() {
     snapshot.entities[0].mesh.as_mut().expect("malha").uvs = vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
     let report = desktop_report(&snapshot);
     assert!(report.warnings.iter().all(|w| w.code != WarningCode::TextureFallback), "{:?}", report.warnings);
+}
+
+// spec: CONTRATO-CENA §3.5 (normalConvention e colorSpace por slot; avisos, não erros)
+fn textura_no_slot(slot: TextureSlot, texture: SceneTexture) -> render_core::validate::ValidationReport {
+    let mut snapshot = snapshot();
+    let texture_id = texture.id.clone();
+    snapshot.textures.push(texture);
+    snapshot.materials[0].textures = vec![MaterialTexture { slot, texture_id }];
+    desktop_report(&snapshot)
+}
+
+fn avisos_de_papel(report: &render_core::validate::ValidationReport) -> usize {
+    report
+        .warnings
+        .iter()
+        .filter(|warning| warning.code == WarningCode::TextureRoleMismatch)
+        .count()
+}
+
+#[test]
+fn normal_convention_parse_default_gl_dx_e_invalido() {
+    let base = serde_json::json!({ "id": "t_n", "mime": "image/jpeg", "hash": "blake3:1111111111111111111111111111111111111111111111111111111111111111", "uri": "textures/t_n.jpg" });
+    let parse = |extra: serde_json::Value| {
+        let mut value = base.clone();
+        if let (Some(object), Some(extra)) = (value.as_object_mut(), extra.as_object()) {
+            object.extend(extra.clone());
+        }
+        serde_json::from_value::<SceneTexture>(value)
+    };
+    assert_eq!(parse(serde_json::json!({})).expect("sem campo").normal_convention, NormalConvention::Gl);
+    assert_eq!(
+        parse(serde_json::json!({ "normalConvention": "gl" })).expect("gl").normal_convention,
+        NormalConvention::Gl
+    );
+    assert_eq!(
+        parse(serde_json::json!({ "normalConvention": "dx" })).expect("dx").normal_convention,
+        NormalConvention::Dx
+    );
+    assert!(
+        parse(serde_json::json!({ "normalConvention": "zz" })).is_err(),
+        "valor desconhecido é erro de parse"
+    );
+    assert!(parse(serde_json::json!({ "normalConvention": "DX" })).is_err(), "o contrato é lowercase");
+
+    // Default não vai ao fio; dx vai.
+    let gl = serde_json::to_value(parse(serde_json::json!({})).expect("gl")).expect("serializa");
+    assert!(gl.get("normalConvention").is_none());
+    let dx = serde_json::to_value(parse(serde_json::json!({ "normalConvention": "dx" })).expect("dx")).expect("serializa");
+    assert_eq!(dx["normalConvention"], "dx");
+}
+
+#[test]
+fn normal_convention_dx_fora_do_slot_normal_avisa_sem_recusar() {
+    let texture = SceneTexture {
+        normal_convention: NormalConvention::Dx,
+        color_space: ColorSpace::Srgb,
+        ..texture("t_dx_cor")
+    };
+    let report = textura_no_slot(TextureSlot::Color, texture);
+    assert!(report.is_valid(), "aviso não recusa a cena: {:?}", report.issues);
+    assert!(report
+        .warnings
+        .iter()
+        .any(|w| w.code == WarningCode::TextureRoleMismatch && w.field == "textures.normalConvention"));
+}
+
+#[test]
+fn color_space_incoerente_com_o_slot_avisa() {
+    // normal com srgb: incoerente (deveria ser linear).
+    let normal_srgb = SceneTexture {
+        color_space: ColorSpace::Srgb,
+        normal_convention: NormalConvention::Dx,
+        ..texture("t_n_srgb")
+    };
+    let report = textura_no_slot(TextureSlot::Normal, normal_srgb);
+    assert!(report.is_valid());
+    assert_eq!(avisos_de_papel(&report), 1, "{:?}", report.warnings);
+    assert!(report.warnings.iter().any(|w| w.field == "textures.colorSpace"));
+
+    // cor com linear: incoerente (deveria ser srgb).
+    let cor_linear = SceneTexture {
+        color_space: ColorSpace::Linear,
+        ..texture("t_c_linear")
+    };
+    let report = textura_no_slot(TextureSlot::Color, cor_linear);
+    assert!(report.is_valid());
+    assert_eq!(avisos_de_papel(&report), 1, "{:?}", report.warnings);
+}
+
+#[test]
+fn slot_e_espaco_de_cor_coerentes_nao_avisam() {
+    let normal = SceneTexture {
+        color_space: ColorSpace::Linear,
+        normal_convention: NormalConvention::Dx,
+        ..texture("t_n_ok")
+    };
+    let report = textura_no_slot(TextureSlot::Normal, normal);
+    assert!(report.is_valid());
+    assert_eq!(avisos_de_papel(&report), 0, "{:?}", report.warnings);
+
+    let cor = SceneTexture {
+        color_space: ColorSpace::Srgb,
+        ..texture("t_c_ok")
+    };
+    assert_eq!(avisos_de_papel(&textura_no_slot(TextureSlot::Color, cor)), 0);
+
+    let rugosidade = SceneTexture {
+        color_space: ColorSpace::Linear,
+        ..texture("t_r_ok")
+    };
+    assert_eq!(avisos_de_papel(&textura_no_slot(TextureSlot::Roughness, rugosidade)), 0);
 }

@@ -132,10 +132,10 @@ describe('W9h — slots: lacunas provadas em CPU', () => {
     expect(normal.caminho).not.toMatch(/dx/i);
   });
 
-  it.fails('fio: o mapa de normal declara colorSpace linear (CONTRATO-CENA §3.5)', () => {
+  // Lacuna fechada (W9 slots): o `SceneTexture` agora emite `colorSpace` por slot (CONTRATO-CENA §3.5).
+  it('fio: o mapa de normal declara colorSpace linear (CONTRATO-CENA §3.5)', () => {
     const r = texturasDoMaterial(comTexturaDoCatalogo, catalogo, 'https://x.dev')!;
-    const normal = r.texturas.find((t) => t.id === 'Bricks003:normal')! as unknown as Record<string, unknown>;
-    // Hoje o `SceneTexture` do TS nem tem o campo: o Rust assume o default `srgb` para todos os mapas.
+    const normal = r.texturas.find((t) => t.id === 'Bricks003:normal')!;
     expect(normal.colorSpace).toBe('linear');
   });
 

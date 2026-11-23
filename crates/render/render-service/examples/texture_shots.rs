@@ -56,6 +56,7 @@ fn textured(snapshot: &mut SceneSnapshot, material_id: &str, texture_id: &str, b
         hash: blake3_tagged(bytes),
         uri: uri.to_owned(),
         color_space: Default::default(),
+        normal_convention: Default::default(),
         width: Some(128),
         height: Some(128),
     });

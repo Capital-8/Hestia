@@ -18,9 +18,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use render_core::limits::Limits;
-use render_core::scene::SceneTexture;
+use render_core::scene::{NormalConvention, SceneTexture};
 use render_core::validate::{is_safe_texture_uri, SceneWarning, WarningCode};
-use render_raster::texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, CpuImage, TextureError};
+use render_raster::texture_cpu::{apply_normal_convention, decode_jpeg_rgba8, decode_png_rgba8, CpuImage, TextureError};
 use render_raster::MeshUploader;
 
 use crate::params::{TEXTURE_FILE_MAX_BYTES, TEXTURE_ROOTS_ENV};
@@ -192,8 +192,9 @@ pub fn load_texture(roots: &[PathBuf], texture: &SceneTexture) -> Result<CpuImag
 #[derive(Debug, Default)]
 pub struct TextureLoader {
     roots: Vec<PathBuf>,
-    /// Último resultado por id: hash tentado e se carregou.
-    attempted: BTreeMap<String, (String, bool)>,
+    /// Último resultado por id: hash e convenção tentados e se carregou. A convenção entra na chave:
+    /// mudar só `normalConvention` relê o mesmo arquivo com a inversão nova.
+    attempted: BTreeMap<String, (String, NormalConvention, bool)>,
     /// Pares `id + hash` já avisados (aviso uma vez por hash, `CONTRATO-CENA §3.5`).
     warned: BTreeSet<(String, String)>,
 }
@@ -217,7 +218,7 @@ impl TextureLoader {
     /// `true` se a textura `id` está carregada com o hash `hash`.
     #[must_use]
     pub fn is_loaded(&self, id: &str, hash: &str) -> bool {
-        self.attempted.get(id).is_some_and(|(attempted, ok)| *ok && attempted == hash)
+        self.attempted.get(id).is_some_and(|(attempted, _, ok)| *ok && attempted == hash)
     }
 
     /// Sincroniza com as texturas da cena e devolve só os avisos novos desta chamada.
@@ -231,17 +232,25 @@ impl TextureLoader {
 
         let mut warnings = Vec::new();
         for texture in textures {
-            if self.attempted.get(&texture.id).is_some_and(|(hash, _)| *hash == texture.hash) {
+            if self
+                .attempted
+                .get(&texture.id)
+                .is_some_and(|(hash, convention, _)| *hash == texture.hash && *convention == texture.normal_convention)
+            {
                 continue;
             }
             match load_texture(&self.roots, texture) {
-                Ok(image) => {
+                Ok(mut image) => {
+                    // Inversão do verde antes de qualquer mip: a cadeia é gerada no upload, depois daqui.
+                    apply_normal_convention(&mut image, texture.normal_convention);
                     uploader.register_image(&texture.id, image);
-                    self.attempted.insert(texture.id.clone(), (texture.hash.clone(), true));
+                    self.attempted
+                        .insert(texture.id.clone(), (texture.hash.clone(), texture.normal_convention, true));
                 }
                 Err(error) => {
                     uploader.unregister_image(&texture.id);
-                    self.attempted.insert(texture.id.clone(), (texture.hash.clone(), false));
+                    self.attempted
+                        .insert(texture.id.clone(), (texture.hash.clone(), texture.normal_convention, false));
                     if self.warned.insert((texture.id.clone(), texture.hash.clone())) {
                         warnings.push(SceneWarning::new(
                             WarningCode::TextureFallback,
@@ -311,6 +320,7 @@ mod tests {
             hash: render_core::blake3_tagged(bytes),
             uri: uri.to_owned(),
             color_space: Default::default(),
+            normal_convention: Default::default(),
             width: None,
             height: None,
         }
@@ -534,6 +544,28 @@ mod tests {
         std::fs::remove_file(dir.join("checker.png")).expect("remove PNG");
         assert!(loader.sync(&mut uploader, std::slice::from_ref(&texture)).is_empty());
         assert!(loader.is_loaded("t_checker", &texture.hash));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn mudar_so_a_convencao_relê_o_arquivo() {
+        let dir = scratch_dir("convencao");
+        let bytes = CHECKER_PNG.to_vec();
+        std::fs::write(dir.join("checker.png"), &bytes).expect("grava PNG");
+        let gl = texture_for(&bytes, "checker.png");
+        let mut uploader = MeshUploader::new();
+        let mut loader = TextureLoader::new(vec![dir.clone()]);
+        assert!(loader.sync(&mut uploader, std::slice::from_ref(&gl)).is_empty());
+        // Mesmo id e mesmo hash, convenção `dx`: a chave do cache inclui a convenção, então relê.
+        // Sem o arquivo, a releitura falha e vira o aviso `texture_fallback`.
+        std::fs::remove_file(dir.join("checker.png")).expect("remove PNG");
+        let dx = SceneTexture {
+            normal_convention: NormalConvention::Dx,
+            ..gl
+        };
+        let avisos = loader.sync(&mut uploader, std::slice::from_ref(&dx));
+        assert_eq!(avisos.len(), 1, "{avisos:?}");
+        assert!(!loader.is_loaded("t_checker", &dx.hash));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

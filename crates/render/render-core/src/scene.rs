@@ -693,6 +693,32 @@ impl ColorSpace {
     }
 }
 
+/// Convenção do mapa de normal (`§3.5`). `gl`: +Y = +v (o shader). `dx`: o verde vem invertido
+/// (DirectX); o sidecar inverte o canal G no carregamento, antes dos mips. Valor fora de `gl`/`dx` é
+/// erro de parse (enum fechado).
+// spec: CONTRATO-CENA §3.5 (normalConvention, default gl)
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NormalConvention {
+    #[default]
+    Gl,
+    Dx,
+}
+
+impl NormalConvention {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Gl => "gl",
+            Self::Dx => "dx",
+        }
+    }
+}
+
+fn is_default_normal_convention(convention: &NormalConvention) -> bool {
+    *convention == NormalConvention::Gl
+}
+
 /// Textura declarada; os bytes viajam fora do protocolo (`§3.5`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -703,6 +729,9 @@ pub struct SceneTexture {
     pub uri: String,
     #[serde(default)]
     pub color_space: ColorSpace,
+    /// Só faz sentido no slot `normal` (aviso em outro slot). Ausente = `gl`.
+    #[serde(default, skip_serializing_if = "is_default_normal_convention")]
+    pub normal_convention: NormalConvention,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
