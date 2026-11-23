@@ -15,7 +15,7 @@ valor esperado é calculado pelo código testado.
 | Janela — caixilho | ok | ok `#d4d4d4` | ok: catálogo → planar em metros | ok, grupo `mat_caixilho` | ok | idem, “janela: caixilho…” |
 | Janela — folha | ok | ok `#9aa7b0` | n/a no fixture | ok, grupo `mat_folha_janela` | ok | idem |
 | Janela — vidro do projeto | ok (chapa de vidro) | ok `#88ccdd` | n/a | ok, grupo `mat_vidro_azul` | ok | idem, “opacidade 0,3 (não opaco)” |
-| Janela — vidro com `glassKind` (fumê, bronze, verde…) | ok | **falha**: cai no material base (perde cor do tipo) | n/a | **falha**: o id `base#tipo` é dobrado para `base` | **falha** (pendência 1) | `it.fails` em `sceneCoberturaAberturas.test.ts` |
+| Janela — vidro com `glassKind` (fumê, bronze, verde…) | ok (chapa de vidro) | ok: cor e opacidade do tipo (`APARENCIA_VIDRO`: fumê `#5f6368`/0,55, bronze `#a0724a`/0,5, verde `#7fbf9a`/0,4) | n/a (material só com cor) | ok, grupo `mat_vidro_azul#smoke`; um único `SceneMaterial` por variante | ok (W9d) | `sceneCoberturaAberturas.test.ts` — “janela com vidro fumê…”, “vidro bronze… e verde…”, “duas janelas fumê…” |
 | Escada — estrutura (monolítica) | ok (`vertexCount` > 100; faixas de índice) | ok `#8a8f94` | ok: catálogo → planar em metros | ok, grupo `mat_escada` | ok | `sceneCoberturaAberturas.test.ts` — “escada: estrutura…” |
 | Escada — piso do degrau | ok | ok `#b06a4a` | ok quando o material tem textura | ok, grupo `mat_degrau` | ok | idem |
 | Escada — espelho do degrau | ok | ok `#c0c0c0` | ok quando o material tem textura | ok, grupo `mat_espelho_escada` | ok | idem |
@@ -36,17 +36,19 @@ valor esperado é calculado pelo código testado.
   ganhou `PickSource.materialId?`. Efeito: o caminho de referência (`ModelScene({ instanciar: false })`) e o estilo
   wireframe exportam os mesmos grupos por material do caminho padrão; antes as malhas iam sem `materialId` (aberturas
   ficavam com um grupo `null`). Prova: `sceneCoberturaAberturas.test.ts`, “caminho de referência… e wireframe…”.
+- **W9d (2026-11-23)** — vidro tingido: `sceneExport.ts` passou a preservar o id da variante `<base>#<tipo>` e a emitir o
+  `SceneMaterial` dela a partir de `APARENCIA_VIDRO`, exportada por `@hestia/render` (`packages/render/src/index.ts`).
+  O antigo `it.fails` virou três testes com valores literais (ver pendência 1).
 
-## Pendências (não corrigidas nesta frente)
+## Pendências (1 resolvida na W9d; 2 e 3 em aberto)
 
-1. **Vidro tingido (`glassKind`)** — `apps/web/src/plugins/sceneExport.ts`, `extractElementMeshes` (linhas 65–67): o
-   trecho `const base = chave.includes('#') ? chave.slice(0, chave.lastIndexOf('#')) : chave` dobra `mat_vidro#smoke` em
-   `mat_vidro`; `buildSceneContent` (linhas 121–131) só emite materiais de `project.materials`, então a variante não
-   existe no contrato. O 3D desenha a variante de
-   `packages/render/src/model3d/glassAppearance.ts` (`APARENCIA_VIDRO`: fumê `#5f6368`/0,55, bronze `#a0724a`/0,5, verde
-   `#7fbf9a`/0,4 etc.). **Correção sugerida** (arquivo proibido para esta ficha): em `buildSceneContent`, para cada grupo
-   com `#`, sintetizar o `SceneMaterial` da variante (base + `APARENCIA_VIDRO`) e incluí-lo em `materials`. O teste
-   `it.fails` marca a lacuna: quando a correção entrar, ele falha e deve perder o `it.fails`.
+1. **Vidro tingido (`glassKind`) — resolvida na ficha W9d (2026-11-23).** `extractElementMeshes`
+   (`apps/web/src/plugins/sceneExport.ts`) mantém o id `<base>#<tipo>` quando o tipo está em `APARENCIA_VIDRO`
+   (`packages/render/src/model3d/glassAppearance.ts`); tipo desconhecido continua caindo no material base, sem erro. O
+   `buildSceneContent` sintetiza o `SceneMaterial` da variante sobre o material do projeto (cor, opacidade e gloss do
+   tipo), uma única vez por variante, e o grupo passa a referenciá-la. Prova: `sceneCoberturaAberturas.test.ts` —
+   “janela com vidro fumê…” (`#5f6368`, 0,55), “vidro bronze… e verde…” (`#a0724a`, 0,5; `#7fbf9a`, 0,4) e “duas janelas
+   fumê usam UM só material de variante…”.
 2. **UV de glTF/GLB/SKP** — o padrão glTF (e o que o `.skp` herda do OpenSKP) usa V para baixo (topo-esquerda); o asset
    e o 3D assumem V para cima (base-esquerda): `sceneBlocos.ts` aplica `v' = 1 − v` e `furnitureTexturas.ts` carrega a
    imagem com `imageOrientation: 'flipY'` + `flipY = false`. Resultado: a textura aparece espelhada na vertical, igual no
