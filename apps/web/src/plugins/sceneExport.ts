@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { meshHashOf, type Material, type Project } from '@hestia/model';
+import { isComponent, meshHashOf, parseSlot, slotDeComponente, type Material, type Project, type SobreposicoesDe } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
 import { ACABAMENTOS_PROCEDURAIS, APARENCIA_VIDRO, MATERIAIS_DE_COMPONENTE, type AparenciaVidro } from '@hestia/render';
 import type { TexturasCatalogo } from '@hestia/io';
+import type { AvisoTextura } from '../render/integracao/avisosTextura.ts';
 import { texturaProceduralDoMaterial, texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
-import { resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
+import { avisarSobreposicao, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -184,6 +185,15 @@ export function materialDaCena(m: Material, texturas: TexturasDaCena): { materia
   return { material: { ...base, ...tx.campos }, texturas: tx.texturas };
 }
 
+/** Opções da cena fora das texturas (B4.4): avisos de sobreposição por instância dos componentes da biblioteca. */
+export interface OpcoesSobreposicoes {
+  /**
+   * Aviso estruturado de sobreposição (`sobreposicao_orfa`: slot órfão ou `ref` inexistente), emitido uma vez por
+   * sessão pelo sistema único de avisos (`avisosTextura.ts`). Padrão: `console.warn`.
+   */
+  aviso?: (a: AvisoTextura) => void;
+}
+
 /**
  * Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`).
  * Os blocos (móveis) vêm do modelo: uma malha por definição e uma entidade por instância (`sceneBlocos.ts`);
@@ -194,6 +204,7 @@ export function buildSceneContent(
   root: THREE.Object3D | null,
   texturas: TexturasDaCena = { catalogo: null, base: '' },
   blocos: OpcoesBlocos | false = {},
+  sobreposicoes: OpcoesSobreposicoes = {},
 ): SceneContent {
   const materialPrincipal = new Map<string, string | null>();
   for (const el of Object.values(project.elements)) {
@@ -205,6 +216,62 @@ export function buildSceneContent(
   // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto.
   const materiaisValidos = new Set([...Object.keys(project.materials), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
   const meshes = root ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos) : new Map<string, SceneMesh>();
+  const sceneTextures = new Map<string, SceneTexture>();
+  const materiais = new Map<string, SceneMaterial>();
+  // B3.6 liga as procedurais por padrão; `false` é o caminho de compatibilidade (mesma saída da B2).
+  const procedurais = texturas.procedurais ?? true;
+  // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`): a tabela de
+  // componentes e a de vidro entram injetadas, o catálogo é o mesmo dos materiais.
+  const ctx: ContextoMaterial = {
+    materiais: project.materials,
+    componentes: MATERIAIS_DE_COMPONENTE,
+    vidro: APARENCIA_VIDRO,
+    assets: project.furniture?.assets ?? {},
+    catalogo: texturas.catalogo,
+    base: texturas.base,
+    procedurais,
+    acabamentosProcedurais: ACABAMENTOS_PROCEDURAIS,
+    aviso: (a) => avisarSobreposicao({ codigo: a.codigo, ...(a.materialId ? { materialId: a.materialId } : {}), detalhe: a.detalhe ?? '' }, sobreposicoes.aviso),
+  };
+  const guardar = (r: MaterialResolvido | null): void => {
+    if (!r) return;
+    materiais.set(r.id, r.scene);
+    // A `SceneTexture` procedural nasce aqui, provisória (`proc:<receita>@<versão>`): o armazém grava o PNG e troca
+    // `uri`/`hash` pelos bytes antes do sidecar.
+    const procedural = procedurais ? texturaProceduralDoMaterial(r.material) : null;
+    if (procedural) sceneTextures.set(procedural.id, procedural);
+  };
+
+  // B4.4 — sobreposições por instância dos componentes da biblioteca. A geometria vem da cena 3D viva; aqui só os
+  // `groups` do elemento são remapeados para o id da variante (`<id>~<chave>`), como o `sceneBlocos.ts` faz nos blocos.
+  // Sem sobreposição os grupos continuam idênticos e a malha (mesmo objeto/hash) é a compartilhada.
+  const variantesDeComponente = new Map<string, { materialId: string; instancia: SobreposicoesDe }>();
+  for (const [id, malha] of [...meshes]) {
+    const el = project.elements[id];
+    if (!isComponent(el) || !el.sobreposicoes) continue;
+    const instancia = el.sobreposicoes;
+    const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
+    for (const slot of Object.keys(instancia).sort()) {
+      const a = parseSlot(slot);
+      if (a?.tipo === 'componente' && gruposDoElemento.has(a.materialId)) continue;
+      // Slot órfão (material que não está mais nos grupos da família/instância): sem sobreposição + aviso único.
+      avisarSobreposicao({ codigo: 'sobreposicao_orfa', materialId: a?.tipo === 'componente' ? a.materialId : slot, detalhe: `sobreposição ${slot} não existe no componente ${id}` }, sobreposicoes.aviso);
+    }
+    let mudou = false;
+    const grupos = malha.groups.map((g) => {
+      const materialId = g.materialId;
+      if (!materialId) return g;
+      const r = resolverMaterial(ctx, { tipo: 'componente', materialId, instancia }, slotDeComponente(materialId));
+      if (!r || r.id === materialId) return g;
+      variantesDeComponente.set(r.id, { materialId, instancia });
+      mudou = true;
+      return { ...g, materialId: r.id };
+    });
+    if (mudou) {
+      meshes.set(id, { ...malha, groups: grupos, hash: meshHashOf({ positions: malha.positions, indices: malha.indices, groups: grupos }) });
+    }
+  }
+
   const entities: SceneEntity[] = [];
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
@@ -223,30 +290,6 @@ export function buildSceneContent(
       visible: true,
     });
   }
-  const sceneTextures = new Map<string, SceneTexture>();
-  const materiais = new Map<string, SceneMaterial>();
-  // B3.6 liga as procedurais por padrão; `false` é o caminho de compatibilidade (mesma saída da B2).
-  const procedurais = texturas.procedurais ?? true;
-  // Um único resolvedor para projeto, componentes e vidro (`docs/render/MATERIAL-UNICO.md §2`): a tabela de
-  // componentes e a de vidro entram injetadas, o catálogo é o mesmo dos materiais.
-  const ctx: ContextoMaterial = {
-    materiais: project.materials,
-    componentes: MATERIAIS_DE_COMPONENTE,
-    vidro: APARENCIA_VIDRO,
-    assets: project.furniture?.assets ?? {},
-    catalogo: texturas.catalogo,
-    base: texturas.base,
-    procedurais,
-    acabamentosProcedurais: ACABAMENTOS_PROCEDURAIS,
-  };
-  const guardar = (r: MaterialResolvido | null): void => {
-    if (!r) return;
-    materiais.set(r.id, r.scene);
-    // A `SceneTexture` procedural nasce aqui, provisória (`proc:<receita>@<versão>`): o armazém grava o PNG e troca
-    // `uri`/`hash` pelos bytes antes do sidecar.
-    const procedural = procedurais ? texturaProceduralDoMaterial(r.material) : null;
-    if (procedural) sceneTextures.set(procedural.id, procedural);
-  };
   for (const m of Object.values(project.materials)) {
     // As `SceneTexture` continuam vindo do mesmo catálogo (textura de cor do material do projeto).
     const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
@@ -268,6 +311,11 @@ export function buildSceneContent(
     const tx = texturasDoMaterial(project.materials[id] ?? m, texturas.catalogo, texturas.base);
     if (tx) for (const t of tx.texturas) sceneTextures.set(t.id, t);
     guardar(resolverMaterial(ctx, { tipo: 'componente', materialId: id }));
+  }
+  // Materiais das variantes `~chave` (só as que algum grupo referencia): um por conteúdo, determinístico.
+  for (const [id, v] of [...variantesDeComponente].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const r = resolverMaterial(ctx, { tipo: 'componente', materialId: v.materialId, instancia: v.instancia }, slotDeComponente(v.materialId));
+    if (r && r.id === id) guardar(r);
   }
   // Variante de vidro tingido (`<base>#<tipo>`, gerada por `materialDoVidro`/`glassAppearance.ts`): o 3D desenha a cor e
   // a opacidade do tipo; o contrato recebe o mesmo material sintetizado sobre o do projeto, uma vez por variante. Tipo
