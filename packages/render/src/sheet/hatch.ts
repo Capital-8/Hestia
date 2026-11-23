@@ -81,13 +81,46 @@ function chordsOf(polys: Poly[], dir: SheetPoint, pitch: number): Chord[] {
 const at = (dir: SheetPoint, c: number, s: number): SheetPoint => ({ x: -c * dir.y + s * dir.x, y: c * dir.x + s * dir.y });
 
 /** Traços de uma família de retas em `dir`, recortados ao polígono. */
-function linesOf(polys: Poly[], dir: SheetPoint, color: string): SheetPath[] {
-  return chordsOf(polys, dir, HATCH_PITCH_MM).map((ch) => ({
+function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PITCH_MM): SheetPath[] {
+  return chordsOf(polys, dir, pitch).map((ch) => ({
     pts: [at(dir, ch.c, ch.s0), at(dir, ch.c, ch.s1)],
     closed: false,
     widthMm: LINE_MM,
     color,
   }));
+}
+
+/** Traços de um tracejado em `dir`: fase 0 na origem da reta, pintado `on` e vazio `gap` (mm de papel). */
+function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string): SheetPath[] {
+  const period = on + gap;
+  const out: SheetPath[] = [];
+  for (const ch of chordsOf(polys, dir, pitch)) {
+    for (let k = Math.floor(ch.s0 / period); k * period < ch.s1; k++) {
+      const s0 = Math.max(ch.s0, k * period);
+      const s1 = Math.min(ch.s1, k * period + on);
+      if (s1 - s0 > EPS) out.push({ pts: [at(dir, ch.c, s0), at(dir, ch.c, s1)], closed: false, widthMm: LINE_MM, color });
+    }
+  }
+  return out;
+}
+
+/** Pontos de `concrete`: malha de 1,3 × o passo, com as linhas ímpares deslocadas meio passo. */
+function concreteDotsOf(polys: Poly[], color: string): SheetFill[] {
+  const step = 1.3 * HATCH_PITCH_MM;
+  const h = DOT_MM / 2;
+  const squares: Poly[] = [];
+  const dir = { x: 1, y: 0 };
+  for (const ch of chordsOf(polys, dir, step)) {
+    const offset = Math.round(ch.c / step) % 2 !== 0 ? step / 2 : 0;
+    for (let s = Math.ceil((ch.s0 - offset) / step) * step + offset; s <= ch.s1 + EPS; s += step) {
+      if (s < ch.s0 - EPS) continue;
+      const q = at(dir, ch.c, s);
+      const corners = [{ x: q.x - h, y: q.y - h }, { x: q.x + h, y: q.y - h }, { x: q.x + h, y: q.y + h }, { x: q.x - h, y: q.y + h }];
+      // Ponto que encosta na borda sairia pela metade: só entra o quadradinho inteiro dentro do polígono.
+      if (corners.every((c) => insideRings(polys, c.x, c.y))) squares.push([corners]);
+    }
+  }
+  return squares.length > 0 ? [{ polygons: squares, color }] : [];
 }
 
 /** Pontos de `dots`: uma malha de quadradinhos nos nós de DOT_PITCH_MM que caem dentro do conjunto. */
@@ -116,5 +149,24 @@ export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string): Vie
   if (kind === 'dots') parts.fills.push(...dotsOf(polys, color));
   if (kind === 'diagonal' || kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color));
   if (kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color));
+  if (kind === 'brick') {
+    // Alvenaria: família principal a 45° no passo base e a cruzada a −45° três vezes mais espaçada.
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color));
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, 3 * HATCH_PITCH_MM));
+  }
+  if (kind === 'concrete') {
+    // Concreto: poucas retas a 45° e a malha de pontos deslocada meio passo nas linhas ímpares.
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, 3 * HATCH_PITCH_MM));
+    parts.fills.push(...concreteDotsOf(polys, color));
+  }
+  if (kind === 'timber') parts.paths.push(...linesOf(polys, { x: 1, y: 0 }, color, 0.8 * HATCH_PITCH_MM));
+  if (kind === 'insulation') {
+    // Isolante: tracejado a 45° no passo base; pintado 1,5p, vazio 0,75p.
+    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, HATCH_PITCH_MM, 1.5 * HATCH_PITCH_MM, 0.75 * HATCH_PITCH_MM, color));
+  }
+  if (kind === 'earth') {
+    // Terra: tracejado a −45° com passo 2p; pintado p, vazio p.
+    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, 2 * HATCH_PITCH_MM, HATCH_PITCH_MM, HATCH_PITCH_MM, color));
+  }
   return parts;
 }

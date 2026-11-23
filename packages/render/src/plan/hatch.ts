@@ -70,6 +70,36 @@ function build(poly: Polygon, kind: HatchKind): HatchSegment[] {
       }
     });
   }
+  if (kind === 'brick') {
+    // Alvenaria: família principal a 45° no passo base e a família cruzada a −45° três vezes mais espaçada.
+    scanLines(poly, Math.PI / 4, HATCH_SPACING, line);
+    scanLines(poly, -Math.PI / 4, 3 * HATCH_SPACING, line);
+  }
+  if (kind === 'concrete') {
+    // Concreto: poucas retas a 45° e uma malha de pontos com linhas alternadas deslocadas meio passo.
+    scanLines(poly, Math.PI / 4, 3 * HATCH_SPACING, line);
+    const step = 1.3 * HATCH_SPACING;
+    scanLines(poly, 0, step, (a, b, _d, u0, u1) => {
+      const offset = Math.round(a.y / step) % 2 !== 0 ? step / 2 : 0;
+      for (let s = Math.ceil((u0 - offset) / step) * step + offset; s + DOT_LEN <= u1 + 1e-9; s += step) {
+        if (s < u0 - 1e-9) continue;
+        out.push({ a: pointAt(a, b, s, u0, u1), b: pointAt(a, b, s + DOT_LEN, u0, u1), dot: true });
+      }
+    });
+  }
+  if (kind === 'timber') scanLines(poly, 0, 0.8 * HATCH_SPACING, line);
+  if (kind === 'insulation') {
+    // Isolante: tracejado a 45° no passo base; pintado 1,5p, vazio 0,75p, fase 0 na origem da reta.
+    scanLines(poly, Math.PI / 4, HATCH_SPACING, (a, b, _d, u0, u1) =>
+      dashed(a, b, u0, u1, 1.5 * HATCH_SPACING, 0.75 * HATCH_SPACING, line),
+    );
+  }
+  if (kind === 'earth') {
+    // Terra: tracejado a −45° com passo 2p; pintado p, vazio p, fase 0 na origem da reta.
+    scanLines(poly, -Math.PI / 4, 2 * HATCH_SPACING, (a, b, _d, u0, u1) =>
+      dashed(a, b, u0, u1, HATCH_SPACING, HATCH_SPACING, line),
+    );
+  }
   return out;
 }
 
@@ -125,4 +155,14 @@ function scanLines(poly: Polygon, ang: number, spacing: number, emit: Emit): voi
 function pointAt(a: Vec2, b: Vec2, u: number, u0: number, u1: number): Vec2 {
   const t = (u - u0) / (u1 - u0);
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/** Trechos pintados de um tracejado com fase 0 na origem da reta (parâmetro `u`), recortados a `[u0, u1]`. */
+function dashed(a: Vec2, b: Vec2, u0: number, u1: number, on: number, gap: number, emit: (a: Vec2, b: Vec2) => void): void {
+  const period = on + gap;
+  for (let k = Math.floor(u0 / period); k * period < u1; k++) {
+    const s = Math.max(u0, k * period);
+    const e = Math.min(u1, k * period + on);
+    if (e - s > 1e-9) emit(pointAt(a, b, s, u0, u1), pointAt(a, b, e, u0, u1));
+  }
 }

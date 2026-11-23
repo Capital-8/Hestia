@@ -62,8 +62,23 @@ export interface LoteGpu {
   hatch?: HachuraLote;
 }
 
-/** Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). */
-export const CODIGO_HACHURA: Record<HatchKind, number> = { none: 0, solid: 0, diagonal: 1, cross: 2, gesso: 3, dots: 4 };
+/**
+ * Código do padrão de hachura no shader (0 = nenhum; o sólido é só um preenchimento). Os padrões novos ainda não têm
+ * shader próprio: reaproveitam o código de um padrão existente até a fase EP-2.
+ */
+export const CODIGO_HACHURA: Record<HatchKind, number> = {
+  none: 0,
+  solid: 0,
+  diagonal: 1,
+  cross: 2,
+  gesso: 3,
+  dots: 4,
+  brick: 1, // provisório: shader próprio na fase EP-2
+  concrete: 1, // provisório: shader próprio na fase EP-2
+  timber: 1, // provisório: shader próprio na fase EP-2
+  insulation: 3, // provisório: shader próprio na fase EP-2
+  earth: 4, // provisório: shader próprio na fase EP-2
+};
 
 /** Parâmetros da hachura procedural (uniformes do material; os mesmos números do padrão vetorial antigo). */
 export const HACHURA_GPU = { espaco: HATCH_SPACING, linhaPx: HATCH_PX, pontoPx: DOT_PX, pontoM: DOT_LEN } as const;
