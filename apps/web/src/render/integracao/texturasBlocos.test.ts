@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { bytesToBase64, type Project } from '@hestia/model';
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
-import { esquecerTexturasDeBlocos, prepararTexturasDeBlocos, temTexturaDeBlocoPendente, texturaLocalDeBloco } from './texturasBlocos.ts';
+import type { AvisoTexturaBloco } from '../../plugins/sceneBlocos.ts';
+import { avisoDeTexturaDeBloco, esquecerTexturasDeBlocos, prepararTexturasDeBlocos, temTexturaDeBlocoPendente, texturaLocalDeBloco } from './texturasBlocos.ts';
 
 const SHA = 'ab12'.repeat(16);
 const ID = `bloco-${SHA.slice(0, 32)}`;
@@ -91,5 +92,67 @@ describe('prepararTexturasDeBlocos', () => {
       aviso: () => undefined,
     });
     expect(pronta.textures).toEqual([]);
+  });
+
+  it('aviso estruturado: código, textura e material; gravação que falha, bloco ausente e arquivo grande demais', async () => {
+    const avisos: AvisoTexturaBloco[] = [];
+    await prepararTexturasDeBlocos({ textures: [textura()], materials: [material()] }, projeto(), {
+      gravarTextura: async () => {
+        throw new Error('disco cheio');
+      },
+      aviso: () => undefined,
+      avisoEstruturado: (a) => avisos.push(a),
+    });
+    expect(avisos).toEqual([{ codigo: 'gravacao_falhou', textureId: ID, materialId: 'fm1', detalhe: `textura de bloco ${ID} indisponível: disco cheio` }]);
+
+    const vazio = { materials: projeto().materials, furniture: { assets: {} } } as unknown as Project;
+    const ausentes: AvisoTexturaBloco[] = [];
+    await prepararTexturasDeBlocos({ textures: [textura()], materials: [material()] }, vazio, { aviso: () => undefined, avisoEstruturado: (a) => ausentes.push(a) });
+    expect(ausentes.map((a) => a.codigo)).toEqual(['ausente_no_projeto']);
+
+    const grande = projeto();
+    grande.furniture!.assets.fa1!.textures[0]!.byteLength = 32 * 1024 * 1024 + 1;
+    const grandes: AvisoTexturaBloco[] = [];
+    await prepararTexturasDeBlocos({ textures: [textura()], materials: [material()] }, grande, { aviso: () => undefined, avisoEstruturado: (a) => grandes.push(a) });
+    expect(grandes.map((a) => a.codigo)).toEqual(['acima_do_limite']);
+  });
+
+  it('material do bloco sem Material no projeto volta à cor do asset (não fica branco)', async () => {
+    const p = projeto();
+    delete (p.materials as Record<string, unknown>).fm1;
+    (p.furniture!.assets.fa1 as unknown as { materials: unknown[] }).materials = [{ id: 'fm1', color: '#112233' }];
+    const pronta = await prepararTexturasDeBlocos({ textures: [textura()], materials: [material()] }, p, {
+      gravarTextura: async () => {
+        throw new Error('x');
+      },
+      aviso: () => undefined,
+    });
+    expect(pronta.materials[0]!.color).toBe('#112233');
+  });
+
+  it('um aviso que lança não derruba a preparação', async () => {
+    const pronta = await prepararTexturasDeBlocos({ textures: [textura()], materials: [material()] }, projeto(), {
+      gravarTextura: async () => {
+        throw new Error('x');
+      },
+      aviso: () => undefined,
+      avisoEstruturado: () => {
+        throw new Error('UI quebrou');
+      },
+    });
+    expect(pronta.textures).toEqual([]);
+  });
+});
+
+describe('avisoDeTexturaDeBloco', () => {
+  beforeEach(() => esquecerTexturasDeBlocos());
+  it('emite uma vez por (código, textura, material) na sessão', () => {
+    const saida: string[] = [];
+    const a: AvisoTexturaBloco = { codigo: 'acima_do_limite', textureId: ID, materialId: 'fm1', detalhe: 'x' };
+    avisoDeTexturaDeBloco(a, (v) => saida.push(v.codigo));
+    avisoDeTexturaDeBloco(a, (v) => saida.push(v.codigo));
+    avisoDeTexturaDeBloco({ ...a, codigo: 'orcamento_excedido' }, (v) => saida.push(v.codigo));
+    expect(saida).toEqual(['acima_do_limite', 'orcamento_excedido']);
+    expect(() => avisoDeTexturaDeBloco({ ...a, materialId: 'outro' }, () => { throw new Error('x'); })).not.toThrow();
   });
 });

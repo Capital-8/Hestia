@@ -33,6 +33,48 @@ export const TEXTURA_BLOCO_LIMITE_BYTES = 32 * 1024 * 1024;
 /** Máximo de grupos por malha no contrato (`MESH_MAX_GROUPS`). */
 const MAX_GRUPOS = 64;
 
+/**
+ * Lado máximo de uma textura no desktop: acima disso o sidecar recusa a cena (`asset_too_large`, CONTRATO-CENA §7.1.1).
+ * `maxTextureDimension2D` da GPU pode ser menor, mas só o sidecar sabe; aqui vale o teto do contrato.
+ */
+export const TEXTURA_BLOCO_LADO_MAX = 8192;
+/**
+ * Orçamento total das texturas de blocos de uma cena, em bytes decodificados (RGBA + cadeia de mips = largura × altura × 4 × 4/3).
+ * Espelha o orçamento de CPU das texturas do sidecar (`TEXTURE_CPU_BUDGET_BYTES`, 256 MiB, `render-raster/params.rs`): acima dele
+ * o LRU do sidecar descartaria texturas a cada quadro. O `QualityPlan` só tem o teto de lado (`texture_max_side`); o orçamento
+ * total é do sidecar e esta constante o repete no lado TypeScript para a cena nunca pedir mais do que cabe.
+ */
+export const TEXTURA_BLOCOS_ORCAMENTO_BYTES = 256 * 1024 * 1024;
+/** Sem largura/altura no asset, estima-se o custo decodificado como este múltiplo do arquivo (PNG/JPEG comprimidos). */
+const FATOR_DECODIFICADO_SEM_DIMENSAO = 8;
+
+/** Motivo de uma textura embutida não chegar ao render (o material fica só com a cor). Nunca derruba a sessão. */
+export type CodigoAvisoTexturaBloco =
+  | 'indice_invalido'
+  | 'formato_invalido'
+  | 'acima_do_limite'
+  | 'dimensao_acima_do_limite'
+  | 'orcamento_excedido'
+  | 'ausente_no_projeto'
+  | 'gravacao_falhou';
+
+/** Aviso estruturado de textura de bloco (log/UI): sempre diz qual textura, qual material e por quê. */
+export interface AvisoTexturaBloco {
+  codigo: CodigoAvisoTexturaBloco;
+  /** Id da textura no contrato (`bloco-<sha>`), quando o asset a descreve. */
+  textureId?: string;
+  /** Material do asset que voltou à cor. */
+  materialId?: string;
+  /** Texto curto, pronto para log. */
+  detalhe: string;
+}
+
+/** Custo estimado da textura decodificada na GPU/CPU do sidecar (RGBA + mips). */
+export function custoDecodificadoDeTextura(t: FurnitureTexture): number {
+  if (t.width && t.height && t.width > 0 && t.height > 0) return Math.ceil((t.width * t.height * 4 * 4) / 3);
+  return t.byteLength * FATOR_DECODIFICADO_SEM_DIMENSAO;
+}
+
 /** Textura embutida já gravada no cache do app (preenchido pela ponte do host). */
 export interface TexturaLocalDeBloco {
   /** Nome relativo ao cache de texturas. */
@@ -44,6 +86,10 @@ export interface TexturaLocalDeBloco {
 export interface OpcoesBlocos {
   /** Textura de bloco já gravada (por SHA-256 do arquivo): evita o hash provisório e o reenvio da cena. */
   resolver?: (sha256: string) => TexturaLocalDeBloco | undefined;
+  /** Recebe cada textura que não segue para o render (inválida, grande demais, fora do orçamento). Chamado a cada montagem de cena. */
+  aviso?: (aviso: AvisoTexturaBloco) => void;
+  /** Orçamento total de texturas de blocos (bytes decodificados); padrão `TEXTURA_BLOCOS_ORCAMENTO_BYTES`. */
+  orcamentoBytes?: number;
 }
 
 export interface BlocosDaCena {
@@ -70,12 +116,21 @@ export function hashProvisorioDeBloco(t: FurnitureTexture): string {
   return `sha256:${t.sha256.toLowerCase()}`;
 }
 
-function texturaUsavel(asset: FurnitureAsset, fm: FurnitureMaterial): FurnitureTexture | null {
+/**
+ * A textura embutida de um material do asset, ou o motivo de ela não seguir. `null` quando o material não pede textura
+ * (sem índice ou `useEmbeddedTexture: false`): nesse caso não há o que avisar.
+ */
+function avaliarTextura(asset: FurnitureAsset, fm: FurnitureMaterial): { textura: FurnitureTexture } | { aviso: AvisoTexturaBloco } | null {
   if (fm.textureIndex === undefined || fm.useEmbeddedTexture === false) return null;
   const t = asset.textures[fm.textureIndex];
-  if (!t || !/^[0-9a-f]{32,64}$/i.test(t.sha256) || (t.mime !== 'image/png' && t.mime !== 'image/jpeg')) return null;
-  if (!(t.byteLength > 0) || t.byteLength > TEXTURA_BLOCO_LIMITE_BYTES) return null;
-  return t;
+  const aviso = (codigo: CodigoAvisoTexturaBloco, detalhe: string, textureId?: string): { aviso: AvisoTexturaBloco } => ({ aviso: { codigo, materialId: fm.id, ...(textureId ? { textureId } : {}), detalhe } });
+  if (!t) return aviso('indice_invalido', `material ${fm.id}: textura ${fm.textureIndex} não existe no bloco ${asset.name}`);
+  if (!/^[0-9a-f]{32,64}$/i.test(t.sha256) || (t.mime !== 'image/png' && t.mime !== 'image/jpeg')) return aviso('formato_invalido', `textura ${t.fileName} sem SHA-256 válido ou fora de PNG/JPEG`);
+  const id = idTexturaDeBloco(t);
+  if (!(t.byteLength > 0)) return aviso('formato_invalido', `textura ${t.fileName} vazia`, id);
+  if (t.byteLength > TEXTURA_BLOCO_LIMITE_BYTES) return aviso('acima_do_limite', `textura ${t.fileName}: ${t.byteLength} bytes acima do limite de ${TEXTURA_BLOCO_LIMITE_BYTES}`, id);
+  if ((t.width ?? 0) > TEXTURA_BLOCO_LADO_MAX || (t.height ?? 0) > TEXTURA_BLOCO_LADO_MAX) return aviso('dimensao_acima_do_limite', `textura ${t.fileName}: ${t.width}×${t.height} acima de ${TEXTURA_BLOCO_LADO_MAX} px de lado`, id);
+  return { textura: t };
 }
 
 interface UsoDeMaterial {
@@ -202,12 +257,62 @@ export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string
     } else out.entities.push(...entidades);
   }
 
+  // Textura embutida de cada material usado: valida (limites, formato) e escolhe o que cabe no orçamento total. Os blocos mais
+  // repetidos têm prioridade; o que não cabe volta à cor, com aviso estruturado. Nada disso lança.
+  const avisar = opcoes === false ? undefined : opcoes.aviso;
+  // O aviso é da UI/log: se ele lançar, a cena segue (textura inválida nunca derruba a sessão).
+  const aviso = avisar
+    ? (a: AvisoTexturaBloco): void => {
+        try {
+          avisar(a);
+        } catch {
+          // ignorado
+        }
+      }
+    : undefined;
+  const aprovadas = new Map<string, FurnitureTexture>();
+  if (opcoes !== false) {
+    const instancias = new Map<string, number>();
+    for (const e of moveis) instancias.set(e.assetId, (instancias.get(e.assetId) ?? 0) + 1);
+    const candidatas = new Map<string, { textura: FurnitureTexture; uso: number; materiais: string[] }>();
+    for (const { asset, indices } of usados.values()) {
+      for (const i of indices) {
+        const fm = asset.materials[i];
+        if (!fm || materiaisBase.get(fm.id)?.textures?.length) continue;
+        const r = avaliarTextura(asset, fm);
+        if (!r) continue;
+        if ('aviso' in r) {
+          aviso?.(r.aviso);
+          continue;
+        }
+        const sha = r.textura.sha256.toLowerCase();
+        const c = candidatas.get(sha) ?? { textura: r.textura, uso: 0, materiais: [] };
+        c.uso += instancias.get(asset.id) ?? 1;
+        c.materiais.push(fm.id);
+        candidatas.set(sha, c);
+      }
+    }
+    const teto = opcoes.orcamentoBytes ?? TEXTURA_BLOCOS_ORCAMENTO_BYTES;
+    let gasto = 0;
+    // `sort` é estável: empate de uso mantém a ordem de descoberta (determinística pela ordem dos móveis).
+    for (const [sha, c] of [...candidatas].sort((a, b) => b[1].uso - a[1].uso)) {
+      const custo = custoDecodificadoDeTextura(c.textura);
+      if (gasto + custo > teto) {
+        aviso?.({ codigo: 'orcamento_excedido', textureId: idTexturaDeBloco(c.textura), materialId: c.materiais[0], detalhe: `textura ${c.textura.fileName}: ${custo} bytes decodificados não cabem no orçamento de ${teto} (usados ${gasto})` });
+        continue;
+      }
+      gasto += custo;
+      aprovadas.set(sha, c.textura);
+    }
+  }
+
   for (const { asset, indices } of usados.values()) {
     for (const i of indices) {
       const fm = asset.materials[i];
       if (!fm) continue;
       const base = materiaisBase.get(fm.id) ?? materialDoAsset(fm);
-      const textura = opcoes === false || base.textures?.length ? null : texturaUsavel(asset, fm);
+      const avaliada = opcoes === false || base.textures?.length ? null : avaliarTextura(asset, fm);
+      const textura = avaliada && 'textura' in avaliada ? (aprovadas.get(avaliada.textura.sha256.toLowerCase()) ?? null) : null;
       let comTextura: SceneMaterial = base;
       if (fm.metallic !== undefined && fm.metallic > 0) comTextura = { ...comTextura, metalness: Math.min(1, fm.metallic) };
       if (textura && opcoes !== false) {

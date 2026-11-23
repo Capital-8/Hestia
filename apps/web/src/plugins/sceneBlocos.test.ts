@@ -1,89 +1,9 @@
 /** W9: blocos (móveis) no contrato de cena do render: uma malha por definição, uma entidade por instância, textura embutida. */
-import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, buildFurnitureAsset, createEmptyProject, mat4Det3, type Furniture, type FurnitureImportInput } from '@hestia/model';
 import { buildSceneContent } from './sceneExport.ts';
-import { hashProvisorioDeBloco, idTexturaDeBloco, nomeTexturaDeBloco } from './sceneBlocos.ts';
-
-const CRC = (() => {
-  const t: number[] = [];
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t.push(c >>> 0);
-  }
-  return t;
-})();
-
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const b of bytes) c = CRC[(c ^ b) & 255]! ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function chunk(tipo: string, dados: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + dados.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, dados.length);
-  for (let i = 0; i < 4; i++) out[4 + i] = tipo.charCodeAt(i);
-  out.set(dados, 8);
-  view.setUint32(8 + dados.length, crc32(out.subarray(4, 8 + dados.length)));
-  return out;
-}
-
-/** PNG 2×2 RGBA: vermelho/azul na linha de cima, azul/vermelho na de baixo. */
-function png2x2(): Uint8Array {
-  const vermelho = [255, 0, 0, 255];
-  const azul = [0, 0, 255, 255];
-  const linhas = [[0, ...vermelho, ...azul], [0, ...azul, ...vermelho]].flat();
-  const ihdr = new Uint8Array(13);
-  const v = new DataView(ihdr.buffer);
-  v.setUint32(0, 2);
-  v.setUint32(4, 2);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const partes = [Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Uint8Array.from(linhas))), chunk('IEND', new Uint8Array(0))];
-  const out = new Uint8Array(partes.reduce((s, p) => s + p.length, 0));
-  let o = 0;
-  for (const p of partes) {
-    out.set(p, o);
-    o += p.length;
-  }
-  return out;
-}
-
-/** Cubo de 1 m (24 vértices, 4 por face) com UV (0,0)(1,0)(1,1)(0,1) por face, em repetições da textura. */
-function cubo(): FurnitureImportInput['defs'][number] {
-  const faces: Array<{ n: number[]; q: number[][] }> = [
-    { n: [0, 0, -1], q: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]] },
-    { n: [0, 0, 1], q: [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]] },
-    { n: [0, -1, 0], q: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
-    { n: [0, 1, 0], q: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]] },
-    { n: [-1, 0, 0], q: [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]] },
-    { n: [1, 0, 0], q: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] },
-  ];
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  faces.forEach((f, i) => {
-    f.q.forEach((p, k) => {
-      positions.push(...p);
-      normals.push(...f.n);
-      uvs.push(k === 0 || k === 3 ? 0 : 1, k === 0 || k === 1 ? 0 : 1);
-    });
-    indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
-  });
-  return {
-    id: 'cubo',
-    name: 'Cubo',
-    positions: Float32Array.from(positions),
-    normals: Float32Array.from(normals),
-    uvs: Float32Array.from(uvs),
-    indices: Uint32Array.from(indices),
-    groups: [{ start: 0, count: 36, materialIndex: 0 }],
-  };
-}
+import { TEXTURA_BLOCOS_ORCAMENTO_BYTES, custoDecodificadoDeTextura, hashProvisorioDeBloco, idTexturaDeBloco, nomeTexturaDeBloco, type AvisoTexturaBloco } from './sceneBlocos.ts';
+import { cubo, png2x2 } from './testBlocos.ts';
 
 function entrada(extra: { semUv?: boolean; sizeM?: [number, number] } = {}): FurnitureImportInput {
   const def = cubo();
@@ -217,5 +137,116 @@ describe('blocos no contrato de cena (W9)', () => {
     const c = buildSceneContent(p, null);
     const blocos = c.entities.filter((e) => e.kind === 'furniture');
     expect(blocos.map((e) => [e.id, e.mesh])).toEqual([['f1', null], ['f2', null]]);
+  });
+});
+
+describe('limites das texturas embutidas (W9): fora do limite cai na cor, com aviso estruturado, sem lançar', () => {
+  const avisos = (p: ReturnType<typeof projeto>, extra: { orcamentoBytes?: number } = {}) => {
+    const lista: AvisoTexturaBloco[] = [];
+    const c = buildSceneContent(p, null, undefined, { aviso: (a) => lista.push(a), ...extra });
+    return { c, lista };
+  };
+  const corDoMaterial = (c: ReturnType<typeof buildSceneContent>, p: ReturnType<typeof projeto>) => c.materials.find((m) => m.id === p.furniture!.assets.fa1!.materials[0]!.id)!;
+
+  it('custo decodificado literal: RGBA + mips = largura × altura × 4 × 4/3', () => {
+    const t = (width: number, height: number) => ({ width, height, byteLength: 100 }) as Parameters<typeof custoDecodificadoDeTextura>[0];
+    expect(custoDecodificadoDeTextura(t(2, 2))).toBe(22);
+    expect(custoDecodificadoDeTextura(t(1024, 1024))).toBe(5592406);
+    expect(custoDecodificadoDeTextura({ byteLength: 1000 } as Parameters<typeof custoDecodificadoDeTextura>[0])).toBe(8000);
+    expect(TEXTURA_BLOCOS_ORCAMENTO_BYTES).toBe(268435456);
+  });
+
+  it('textura de 33 MiB não é enviada: material na cor, geometria intacta, aviso acima_do_limite', () => {
+    const p = projeto(entrada(), (q) => {
+      q.furniture!.assets.fa1!.textures[0]!.byteLength = 33 * 1024 * 1024;
+    });
+    const { c, lista } = avisos(p);
+    const fm = p.furniture!.assets.fa1!.materials[0]!;
+    expect(c.textures).toEqual([]);
+    expect(corDoMaterial(c, p).textures).toBeUndefined();
+    expect(corDoMaterial(c, p).color).toBe(fm.color);
+    expect(c.entities.filter((e) => e.kind === 'furniture').map((e) => e.mesh?.vertexCount)).toEqual([24, 24]);
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ codigo: 'acima_do_limite', materialId: fm.id });
+    expect(lista[0]!.textureId).toMatch(/^bloco-[0-9a-f]{32}$/);
+  });
+
+  it('exatamente 32 MiB ainda vale', () => {
+    const p = projeto(entrada(), (q) => {
+      q.furniture!.assets.fa1!.textures[0]!.byteLength = 32 * 1024 * 1024;
+    });
+    const { c, lista } = avisos(p);
+    expect(c.textures).toHaveLength(1);
+    expect(lista).toEqual([]);
+  });
+
+  it('lado acima de 8192 px (o sidecar recusaria a cena): cai na cor, aviso dimensao_acima_do_limite', () => {
+    const p = projeto(entrada(), (q) => {
+      q.furniture!.assets.fa1!.textures[0]!.width = 8193;
+    });
+    const { c, lista } = avisos(p);
+    expect(c.textures).toEqual([]);
+    expect(lista.map((a) => a.codigo)).toEqual(['dimensao_acima_do_limite']);
+  });
+
+  it('formato inválido (mime ou SHA-256) e índice inexistente: cor + aviso, sem lançar', () => {
+    const webp = projeto(entrada(), (q) => {
+      (q.furniture!.assets.fa1!.textures[0] as { mime: string }).mime = 'image/webp';
+    });
+    expect(avisos(webp).lista.map((a) => a.codigo)).toEqual(['formato_invalido']);
+    expect(avisos(webp).c.textures).toEqual([]);
+    const semSha = projeto(entrada(), (q) => {
+      q.furniture!.assets.fa1!.textures[0]!.sha256 = 'xyz';
+    });
+    expect(avisos(semSha).lista.map((a) => a.codigo)).toEqual(['formato_invalido']);
+    const indice = projeto(entrada(), (q) => {
+      q.furniture!.assets.fa1!.materials[0]!.textureIndex = 7;
+    });
+    const r = avisos(indice);
+    expect(r.lista.map((a) => a.codigo)).toEqual(['indice_invalido']);
+    expect(corDoMaterial(r.c, indice).color).toBe(indice.furniture!.assets.fa1!.materials[0]!.color);
+  });
+
+  it('useEmbeddedTexture:false é escolha do usuário: sem aviso', () => {
+    const p = projeto(entrada(), (q) => {
+      q.furniture!.assets.fa1!.materials[0]!.useEmbeddedTexture = false;
+    });
+    expect(avisos(p).lista).toEqual([]);
+  });
+
+  it('um aviso que lança não derruba a cena', () => {
+    const p = projeto(entrada(), (q) => {
+      q.furniture!.assets.fa1!.textures[0]!.byteLength = 33 * 1024 * 1024;
+    });
+    expect(() =>
+      buildSceneContent(p, null, undefined, {
+        aviso: () => {
+          throw new Error('UI quebrou');
+        },
+      }),
+    ).not.toThrow();
+  });
+
+  it('orçamento total: o bloco mais repetido fica com a textura, o outro volta à cor com aviso orcamento_excedido', () => {
+    const p = projeto(entrada());
+    // segundo bloco com textura distinta, 1 instância (o primeiro tem 2)
+    const outro = buildFurnitureAsset({ ...entrada(), name: 'Outro', textures: [{ fileName: 'y.png', mime: 'image/png', bytes: png2x2([10, 200, 10, 255], [200, 10, 200, 255]), width: 2, height: 2 }] }, 'fa2');
+    const st = new ProjectStore(p);
+    st.exec({ type: 'addFurnitureAsset', asset: outro });
+    st.exec({ type: 'addFurniture', furniture: inst('f3', { assetId: 'fa2', levelId: p.levels[0]!.id, x: 5 }) });
+    const q = structuredClone(st.project);
+    // cada textura 2×2 custa 22 bytes: o teto de 22 só comporta uma
+    const { c, lista } = avisos(q, { orcamentoBytes: 22 });
+    expect(c.textures).toHaveLength(1);
+    expect(c.textures[0]!.id).toBe(idTexturaDeBloco(q.furniture!.assets.fa1!.textures[0]!));
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ codigo: 'orcamento_excedido', textureId: idTexturaDeBloco(outro.textures[0]!) });
+    const matOutro = c.materials.find((m) => m.id === outro.materials[0]!.id)!;
+    expect(matOutro.id).not.toBe(q.furniture!.assets.fa1!.materials[0]!.id);
+    expect(matOutro.textures).toBeUndefined();
+    expect(matOutro.color).toBe(outro.materials[0]!.color);
+    // com orçamento folgado, as duas seguem
+    expect(avisos(q).c.textures).toHaveLength(2);
+    expect(avisos(q).lista).toEqual([]);
   });
 });

@@ -29,7 +29,7 @@ import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
 import { baseAtual, carregarCatalogo, catalogoEmCache, PREFIXO_CATALOGO } from '../../editor/texturasOnline.ts';
 import { buildSceneContent } from '../../plugins/sceneExport.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
-import { texturaLocalDeBloco } from './texturasBlocos.ts';
+import { avisoDeTexturaDeBloco, texturaLocalDeBloco } from './texturasBlocos.ts';
 import type { RenderCaptureDraft } from '../session/types.ts';
 import type { RenderViewSessionState } from '../../editor/renderView.ts';
 
@@ -84,7 +84,7 @@ function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCac
 export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
   // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
   // W9: os blocos levam a textura embutida só no desktop (o cache de texturas é do app nativo); web/WASM fica congelado.
-  const conteudo = buildSceneContent(p, cenaFonte(p), texturasDaCena(p), emDesktopComRender() ? { resolver: texturaLocalDeBloco } : false);
+  const conteudo = buildSceneContent(p, cenaFonte(p), texturasDaCena(p), emDesktopComRender() ? { resolver: texturaLocalDeBloco, aviso: (a) => avisoDeTexturaDeBloco(a) } : false);
   return {
     contract: RENDER_CONTRACT,
     projectId: opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`,
