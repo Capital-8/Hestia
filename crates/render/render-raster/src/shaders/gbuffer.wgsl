@@ -126,8 +126,7 @@ struct GBufferOut {
 
 // Uniformidade: todas as derivadas e amostragens ficam fora de `if`/`discard` (o `discard` é o
 // último passo). Por isso as escolhas são `select`, não desvios.
-@fragment
-fn fs_gbuffer(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
+fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     let m = materials[in.material];
 
     // Normal facetada da posição de mundo, virada para a câmera (a orientação do `cross` depende
@@ -190,6 +189,65 @@ fn fs_gbuffer(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     // alphaMode = mask: cobertura = alfa da textura × opacidade do fator; abaixo do limiar, descarta.
     let coverage = color_s.a * m.color.a;
     if (m.flags.x == 1u && coverage < m.offset.z) {
+        discard;
+    }
+    return out;
+}
+
+@fragment
+fn fs_gbuffer(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
+    return shade_gbuffer(in, front);
+}
+
+// --- Chão do mundo (F2.8): máscara por profundidade ------------------------------------------------
+// O chão é desenhado num segundo passe, depois do projeto. `project_depth` é a cópia da profundidade
+// reverse-Z do projeto (sem o chão). Onde o projeto está a menos da tolerância (vertical) do plano do
+// chão, o fragmento do chão é descartado: piso/laje/terreno coplanar aparece na visão primária sem
+// z-fighting. O chão continua nas sombras (CSM/RT), que não passam por aqui.
+// Espelho CPU: `render-raster/src/ground_mask.rs`.
+
+@group(2) @binding(0) var project_depth: texture_depth_2d;
+
+// spec: PLANO-F2 §2.8 — erro relativo da reconstrução de mundo (espelho de `params.rs::GROUND_MASK_RECON_REL_ERROR`).
+const GROUND_MASK_RECON_REL_ERROR: f32 = 4e-6;
+
+// Posição de mundo do pixel a partir da profundidade reverse-Z. Espelho de `screen.wgsl::world_from_depth`:
+// o GBuffer usa a projeção com jitter do TAA e `inv_view_proj` é o inverso sem jitter.
+fn world_from_depth(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
+    let uv = pixel * frame.screen.zw;
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - frame.jitter.xy;
+    let clip = vec4<f32>(ndc, depth, 1.0);
+    let world = frame.inv_view_proj * clip;
+    return world.xyz / world.w;
+}
+
+// Passo de profundidade em metros: 1 ULP do reverse-Z convertido pela derivada de z_view = a/(d − b),
+// mais o erro relativo da reconstrução. Espelho de `ground_mask::depth_step_m_from_ab`.
+fn depth_step_m(depth: f32) -> f32 {
+    let ulp = bitcast<f32>(bitcast<u32>(depth) + 1u) - depth;
+    let denominator = depth - frame.depth_ab.y;
+    let z_view = abs(frame.depth_ab.x / denominator);
+    return ulp * abs(frame.depth_ab.x) / (denominator * denominator) + z_view * GROUND_MASK_RECON_REL_ERROR;
+}
+
+// `true` = descartar o fragmento do chão. `depth_ab.z` = tolerância base (m); `depth_ab.w` = passos de
+// profundidade; tolerância 0 desliga a máscara. Espelho de `ground_mask::masks_ground`.
+fn ground_masked(clip_xy: vec2<f32>, ground_world: vec3<f32>, ground_normal: vec3<f32>) -> bool {
+    let coord = vec2<i32>(clip_xy);
+    let depth = textureLoad(project_depth, coord, 0);
+    let pixel = vec2<f32>(coord) + vec2<f32>(0.5);
+    let project_world = world_from_depth(pixel, depth);
+    // Distância vertical (perpendicular ao plano do chão) do ponto do projeto ao chão.
+    let separation = abs(dot(project_world - ground_world, normalize(ground_normal)));
+    let tolerance = max(frame.depth_ab.z, frame.depth_ab.w * depth_step_m(depth));
+    return depth > 0.0 && separation < tolerance;
+}
+
+@fragment
+fn fs_ground(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
+    let masked = ground_masked(in.clip.xy, in.world, in.normal);
+    let out = shade_gbuffer(in, front);
+    if (masked) {
         discard;
     }
     return out;

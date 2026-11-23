@@ -1,0 +1,89 @@
+//! Validação dos shaders WGSL na CPU, sem dispositivo: `naga` (a mesma crate que o wgpu usa) faz o
+//! parse e a validação completa de cada módulo. Também fixa o contrato do `fs_ground` (F2.8):
+//! o chão lê a profundidade do projeto no grupo 2 e nenhum outro ponto de entrada depende dela.
+
+use render_raster::ground_mask::depth_step_m;
+use render_raster::params::{GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M};
+use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_SHADER, SHADOW_SHADER};
+use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
+use wgpu::naga::{front::wgsl, Module, ShaderStage};
+
+const AO_SHADER: &str = include_str!("../src/shaders/ao.wgsl");
+
+fn validate(name: &str, source: &str) -> (Module, ModuleInfo) {
+    let module = wgsl::parse_str(source).unwrap_or_else(|error| panic!("{name}: parse WGSL falhou:\n{}", error.emit_to_string(source)));
+    let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
+        .validate(&module)
+        .unwrap_or_else(|error| panic!("{name}: validação naga falhou:\n{}", error.emit_to_string(source)));
+    (module, info)
+}
+
+#[test]
+fn shaders_do_raster_parseiam_e_validam_na_cpu() {
+    for (name, source) in [
+        ("gbuffer", GBUFFER_SHADER),
+        ("screen", SCREEN_SHADER),
+        ("shadow", SHADOW_SHADER),
+        ("ao", AO_SHADER),
+    ] {
+        validate(name, source);
+    }
+}
+
+#[test]
+fn gbuffer_tem_os_pontos_de_entrada_do_chao_e_do_projeto() {
+    let (module, _) = validate("gbuffer", GBUFFER_SHADER);
+    let entries: Vec<(&str, ShaderStage)> = module.entry_points.iter().map(|entry| (entry.name.as_str(), entry.stage)).collect();
+    assert!(entries.contains(&("vs_gbuffer", ShaderStage::Vertex)), "{entries:?}");
+    assert!(entries.contains(&("fs_gbuffer", ShaderStage::Fragment)), "{entries:?}");
+    assert!(entries.contains(&("fs_ground", ShaderStage::Fragment)), "{entries:?}");
+}
+
+/// Grupos de bind usados (de fato) por um ponto de entrada.
+fn used_groups(module: &Module, info: &ModuleInfo, entry: &str) -> Vec<u32> {
+    let index = module.entry_points.iter().position(|e| e.name == entry).expect("ponto de entrada");
+    let function_info = info.get_entry_point(index);
+    let mut groups: Vec<u32> = module
+        .global_variables
+        .iter()
+        .filter(|(handle, _)| function_info[*handle] != GlobalUse::empty())
+        .filter_map(|(_, variable)| variable.binding.map(|binding| binding.group))
+        .collect();
+    groups.sort_unstable();
+    groups.dedup();
+    groups
+}
+
+#[test]
+fn so_o_fs_ground_depende_da_profundidade_do_projeto_no_grupo_2() {
+    let (module, info) = validate("gbuffer", GBUFFER_SHADER);
+    assert_eq!(
+        used_groups(&module, &info, "fs_ground"),
+        vec![0, 1, 2],
+        "fs_ground: frame, materiais e profundidade do projeto"
+    );
+    assert_eq!(
+        used_groups(&module, &info, "fs_gbuffer"),
+        vec![0, 1],
+        "fs_gbuffer não pode exigir o grupo 2 (layout de 2 grupos)"
+    );
+    assert_eq!(used_groups(&module, &info, "vs_gbuffer"), vec![0], "vertex só lê o frame");
+}
+
+/// Valor literal de `const NOME: f32 = valor;` no WGSL.
+fn wgsl_const_f32(source: &str, name: &str) -> f32 {
+    let prefix = format!("const {name}: f32 = ");
+    let line = source
+        .lines()
+        .find(|line| line.starts_with(&prefix))
+        .unwrap_or_else(|| panic!("const {name} ausente no WGSL"));
+    line[prefix.len()..].trim_end_matches(';').parse().expect("literal f32")
+}
+
+#[test]
+fn constantes_espelhadas_no_wgsl_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(GBUFFER_SHADER, "GROUND_MASK_RECON_REL_ERROR"), GROUND_MASK_RECON_REL_ERROR);
+    // Tolerância base e passos chegam pelo uniform (`depth_ab.zw`), sem espelho no shader.
+    assert_eq!((GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS), (0.02, 8.0));
+    assert!(depth_step_m(0.1, 1000.0, 10.0) > 0.0);
+}

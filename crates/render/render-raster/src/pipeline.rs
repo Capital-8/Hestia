@@ -61,7 +61,7 @@ pub struct FrameUniforms {
     pub sun_color: [f32; 4],
     pub sky_zenith: [f32; 4],
     pub sky_horizon: [f32; 4],
-    /// `(a, b)` de `z_view = a/(d−b)` e dois slots livres.
+    /// `(a, b)` de `z_view = a/(d−b)`, tolerância base da máscara do chão (m) e passos de profundidade (F2.8).
     pub depth_ab: [f32; 4],
     /// `(ambiente, ev, 0, 0)`.
     pub lighting: [f32; 4],
@@ -93,6 +93,10 @@ pub struct RasterPipelines {
     pub gbuffer: wgpu::RenderPipeline,
     /// GBuffer sem corte de faces (`doubleSided = true`); mesmo layout e módulo.
     pub gbuffer_double_sided: wgpu::RenderPipeline,
+    /// Chão do mundo (`fs_ground`, F2.8): GBuffer com máscara por profundidade, corte de faces traseiras.
+    pub gbuffer_ground: wgpu::RenderPipeline,
+    /// Chão do mundo sem corte de faces (`doubleSided = true`).
+    pub gbuffer_ground_double_sided: wgpu::RenderPipeline,
     /// Passe de profundidade do CSM (depth-only, uma cascata por vez).
     pub shadow: wgpu::RenderPipeline,
     pub sky: wgpu::RenderPipeline,
@@ -102,6 +106,8 @@ pub struct RasterPipelines {
     pub textures_layout: wgpu::BindGroupLayout,
     /// Grupo 1 do GBuffer: tabela de materiais, sampler e as três texturas de slot.
     pub material_layout: wgpu::BindGroupLayout,
+    /// Grupo 2 do `fs_ground`: cópia da profundidade do projeto (sem o chão), só leitura por `textureLoad`.
+    pub ground_depth_layout: wgpu::BindGroupLayout,
     /// Sampler linear com mips e repetição (grampo por material é feito no shader).
     pub material_sampler: wgpu::Sampler,
     /// Grupo 0 do passe de sombra: a view-projection da cascata.
@@ -308,10 +314,30 @@ impl RasterPipelines {
             immediate_size: 0,
         });
 
-        let gbuffer_pipeline = |label: &'static str, cull_mode: Option<wgpu::Face>| {
+        // F2.8: o chão lê a profundidade do projeto (grupo 2) e se descarta onde ela é coplanar.
+        let ground_depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ground.depth"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let ground_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.gbuffer.ground.layout"),
+            bind_group_layouts: &[Some(&frame_layout), Some(&material_layout), Some(&ground_depth_layout)],
+            immediate_size: 0,
+        });
+
+        let gbuffer_pipeline = |label: &'static str, cull_mode: Option<wgpu::Face>, layout: &wgpu::PipelineLayout, fragment: &'static str| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
-                layout: Some(&gbuffer_layout),
+                layout: Some(layout),
                 vertex: wgpu::VertexState {
                     module: &gbuffer_module,
                     entry_point: Some("vs_gbuffer"),
@@ -337,7 +363,7 @@ impl RasterPipelines {
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &gbuffer_module,
-                    entry_point: Some("fs_gbuffer"),
+                    entry_point: Some(fragment),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &GBUFFER_COLOR_FORMATS.map(|format| Some(wgpu::ColorTargetState::from(format))),
                 }),
@@ -345,8 +371,10 @@ impl RasterPipelines {
                 cache: None,
             })
         };
-        let gbuffer = gbuffer_pipeline("hestia.gbuffer.pipeline", Some(wgpu::Face::Back));
-        let gbuffer_double_sided = gbuffer_pipeline("hestia.gbuffer.double_sided.pipeline", None);
+        let gbuffer = gbuffer_pipeline("hestia.gbuffer.pipeline", Some(wgpu::Face::Back), &gbuffer_layout, "fs_gbuffer");
+        let gbuffer_double_sided = gbuffer_pipeline("hestia.gbuffer.double_sided.pipeline", None, &gbuffer_layout, "fs_gbuffer");
+        let gbuffer_ground = gbuffer_pipeline("hestia.gbuffer.ground.pipeline", Some(wgpu::Face::Back), &ground_layout, "fs_ground");
+        let gbuffer_ground_double_sided = gbuffer_pipeline("hestia.gbuffer.ground.double_sided.pipeline", None, &ground_layout, "fs_ground");
 
         // Sombra (F2.4): depth-only, sem corte de faces (paredes finas projetam dos dois lados),
         // reverse-Z igual ao GBuffer; o bias fica no `fs_direct`.
@@ -428,6 +456,8 @@ impl RasterPipelines {
         Self {
             gbuffer,
             gbuffer_double_sided,
+            gbuffer_ground,
+            gbuffer_ground_double_sided,
             shadow,
             sky: screen_pipeline("hestia.sky.pipeline", "fs_sky", None, &sky_layout),
             direct: screen_pipeline("hestia.direct.pipeline", "fs_direct", Some(additive), &direct_layout),
@@ -435,6 +465,7 @@ impl RasterPipelines {
             frame_layout,
             textures_layout,
             material_layout,
+            ground_depth_layout,
             material_sampler,
             shadow_pass_layout,
             shadow_sample_layout,
@@ -569,13 +600,46 @@ impl RasterPipelines {
     /// O índice do material vai no `first_instance` (`instance_index` no shader).
     pub fn draw_gbuffer(&self, pass: &mut wgpu::RenderPass<'_>, frame: &wgpu::BindGroup, set: &MaterialSet, entities: &[UploadedEntity]) {
         pass.set_bind_group(0, frame, &[]);
+        Self::draw_entities(pass, set, entities, [&self.gbuffer, &self.gbuffer_double_sided]);
+    }
+
+    /// Desenha o chão do mundo (F2.8) num passe posterior ao do projeto: `fs_ground` consulta `project_depth`
+    /// (grupo 2, de [`Self::ground_depth_bind_group`]) e se descarta onde o projeto é coplanar.
+    pub fn draw_gbuffer_ground(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        frame: &wgpu::BindGroup,
+        set: &MaterialSet,
+        project_depth: &wgpu::BindGroup,
+        entities: &[UploadedEntity],
+    ) {
+        pass.set_bind_group(0, frame, &[]);
+        pass.set_bind_group(2, project_depth, &[]);
+        Self::draw_entities(pass, set, entities, [&self.gbuffer_ground, &self.gbuffer_ground_double_sided]);
+    }
+
+    /// Bind group (grupo 2 do `fs_ground`) com a cópia da profundidade do projeto.
+    #[must_use]
+    pub fn ground_depth_bind_group(&self, device: &wgpu::Device, project_depth: &wgpu::TextureView) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.ground.depth.bind"),
+            layout: &self.ground_depth_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(project_depth),
+            }],
+        })
+    }
+
+    /// Um draw por grupo de índices; `pipelines` = `[face única, dupla face]`.
+    fn draw_entities(pass: &mut wgpu::RenderPass<'_>, set: &MaterialSet, entities: &[UploadedEntity], pipelines: [&wgpu::RenderPipeline; 2]) {
         for entity in entities {
             pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
             pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
             for draw in &entity.draws {
                 let material = draw.material as usize;
                 let double_sided = set.double_sided.get(material).copied().unwrap_or(false);
-                pass.set_pipeline(if double_sided { &self.gbuffer_double_sided } else { &self.gbuffer });
+                pass.set_pipeline(pipelines[usize::from(double_sided)]);
                 pass.set_bind_group(1, &set.binds[material], &[]);
                 pass.draw_indexed(draw.first_index..draw.first_index + draw.index_count, 0, draw.material..draw.material + 1);
             }

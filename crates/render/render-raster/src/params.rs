@@ -156,6 +156,21 @@ pub const RT_T_MIN_PER_DEPTH: f32 = 5e-5;
 // Estrutural (não é orçamento): lado do grupo de trabalho do compute `shadows-rt` (8×8 pixels).
 pub const RT_SHADOW_LOCAL_SIZE: u32 = 8;
 
+// --- Máscara do chão do mundo por profundidade (F2.8, `docs/render/PISO-MASCARA.md`) -----------
+
+// spec: PLANO-F2 §2.8 — liga a máscara por profundidade do chão do mundo. Desligada, o chão volta a ser desenhado
+// no mesmo passe do projeto (só resta o rebaixamento de 1 cm de `ground.rs`).
+pub const GROUND_MASK_ENABLED: bool = true;
+// spec: PLANO-F2 §2.8 — o chão some da visão primária onde a geometria do projeto está a menos de 2 cm dele
+// (distância vertical, medida pela profundidade do pixel): cobre piso, laje, deck e terreno coplanares.
+pub const GROUND_MASK_TOLERANCE_M: f32 = 0.02;
+// spec: PLANO-F2 §2.8 — a tolerância cresce com a precisão da profundidade na distância: N passos de
+// profundidade (1 passo = 1 ULP `f32` do reverse-Z + erro de reconstrução, em metros). O piso é `GROUND_MASK_TOLERANCE_M`.
+pub const GROUND_MASK_DEPTH_STEPS: f32 = 8.0;
+// spec: PLANO-F2 §2.8 — erro relativo da reconstrução da posição de mundo a partir da profundidade
+// (`inv_view_proj` em `f32`), por metro de distância. Espelho em `gbuffer.wgsl::GROUND_MASK_RECON_REL_ERROR`.
+pub const GROUND_MASK_RECON_REL_ERROR: f32 = 4e-6;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.

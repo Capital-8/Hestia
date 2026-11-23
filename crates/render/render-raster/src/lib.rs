@@ -28,6 +28,7 @@ pub mod brdf;
 pub mod culling;
 pub mod gbuffer;
 pub mod gpu;
+pub mod ground_mask;
 pub mod material;
 pub mod octahedral;
 pub mod params;
