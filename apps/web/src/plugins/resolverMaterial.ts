@@ -14,6 +14,7 @@ import {
 } from '@hestia/model';
 import type { SceneMaterial } from '@hestia/plugin-api';
 import type { TexturasCatalogo } from '@hestia/io';
+import { avisarUmaVez, type AvisoTextura } from '../render/integracao/avisosTextura.ts';
 import { camposDaProcedural, SIZE_M_ACABAMENTO_PROCEDURAL, texturasDaImagem } from './sceneTexturas.ts';
 
 /**
@@ -30,6 +31,27 @@ export interface AvisoMaterial {
   codigo: 'sobreposicao_orfa';
   materialId?: string;
   detalhe?: string;
+}
+
+/**
+ * Emite um aviso de sobreposição pelo sistema único de avisos (`avisosTextura.ts`): uma vez por
+ * `código|textura|material` na sessão, sem lançar. Sem `saida`, vai ao `console.warn`. Os exportadores
+ * (blocos e componentes) chamam esta função para que remontar a cena não repita o mesmo aviso.
+ */
+export function avisarSobreposicao(a: AvisoTextura, saida?: (a: AvisoTextura) => void): void {
+  avisarUmaVez(a, (x) => {
+    try {
+      if (saida) saida(x);
+      else globalThis.console?.warn?.(`[render] ${x.codigo}: ${x.detalhe}`, x);
+    } catch {
+      // aviso nunca derruba a exportação
+    }
+  });
+}
+
+/** AvisoMaterial → AvisoTextura (vocabulário único de avisos). */
+export function avisoDeSobreposicao(a: AvisoMaterial, saida?: (a: AvisoTextura) => void): void {
+  avisarSobreposicao({ codigo: a.codigo, ...(a.materialId ? { materialId: a.materialId } : {}), detalhe: a.detalhe ?? '' }, saida);
 }
 
 /** Sobreposição `ref`: usa outro material do projeto (a `ajuste` fica em `materialUnico.ts`). */
@@ -194,12 +216,22 @@ function aplicarMalha(r: Resolucao): Resolucao {
   return r;
 }
 
-/** Passo 4 — sobreposição da instância (dado opcional; a B2 só implementa o caminho, sem ligá-lo ao exportador). */
-function aplicarSobreposicaoDaInstancia(ctx: ContextoMaterial, alvo: AlvoMaterial, r: Resolucao, slot?: string): { resolucao: Resolucao; sobreposta: boolean } {
+/** Passo 4 — sobreposição da instância (`Furniture.sobreposicoes`/`Component.sobreposicoes`). */
+function aplicarSobreposicaoDaInstancia(
+  ctx: ContextoMaterial,
+  alvo: AlvoMaterial,
+  r: Resolucao,
+  slot?: string,
+): { resolucao: Resolucao; sobreposta: boolean; tinta?: string } {
   const instancia = alvo.tipo === 'projeto' ? undefined : alvo.instancia;
   const o = slot !== undefined ? instancia?.[slot] : undefined;
   if (!o) return { resolucao: r, sobreposta: false };
-  if (o.tipo === 'ajuste') return { resolucao: { ...r, material: aplicarSobreposicao(r.material, o) }, sobreposta: true };
+  if (o.tipo === 'ajuste') {
+    const resolucao = { ...r, material: aplicarSobreposicao(r.material, o) };
+    // `cor` explícita do ajuste vira TINT da textura embutida (ver `tinta` na saída).
+    const tinta = typeof o.cor === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.cor) ? o.cor : undefined;
+    return { resolucao, sobreposta: true, ...(tinta !== undefined ? { tinta } : {}) };
+  }
   const ref = ctx.materiais[o.materialId];
   if (!ref) {
     ctx.aviso?.({ codigo: 'sobreposicao_orfa', materialId: o.materialId, detalhe: `sobreposição ${slot} aponta para material inexistente: ${o.materialId}` });
@@ -228,7 +260,7 @@ export function resolverMaterial(ctx: ContextoMaterial, alvo: AlvoMaterial, slot
   }
 
   r = aplicarMalha(r);
-  const { resolucao, sobreposta } = aplicarSobreposicaoDaInstancia(ctx, alvo, r, slot);
+  const { resolucao, sobreposta, tinta } = aplicarSobreposicaoDaInstancia(ctx, alvo, r, slot);
   r = resolucao;
 
   // Passo 5 — saída: mesma chave para o mesmo conteúdo; id legado + sufixos (+ `~chave` só com sobreposição).
@@ -238,6 +270,9 @@ export function resolverMaterial(ctx: ContextoMaterial, alvo: AlvoMaterial, slot
   const ctxDoContrato = alvo.tipo === 'bloco' && ctx.procedurais ? { ...ctx, procedurais: false } : ctx;
   const campos = camposDeTextura(r.material, ctxDoContrato);
   const scene: SceneMaterial = { ...paraSceneMaterial(id, r.material), ...(campos ?? {}) };
+  // `paraSceneMaterial` zera o fator de uma textura embutida (os bytes já trazem a cor), mas um ajuste de cor explícito
+  // do usuário é um TINT: o contrato multiplica `color` pela textura em linear (CONTRATO-CENA §3.4).
+  if (tinta !== undefined) scene.color = tinta;
   const texturas = Object.values(r.material.texturas).filter((t): t is TexturaRef => t !== undefined);
   return { id, chave, material: r.material, scene, texturas };
 }

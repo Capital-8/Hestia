@@ -5,15 +5,19 @@ import {
   furnitureWorldTransform,
   isFurniture,
   meshHashOf,
+  parseSlot,
+  slotDeBloco,
   type Furniture,
   type FurnitureAsset,
   type FurnitureMaterial,
   type FurnitureMeshDef,
   type FurnitureTexture,
   type Project,
+  type SobreposicoesDe,
 } from '@hestia/model';
 import type { SceneEntity, SceneMaterial, SceneMesh, SceneTexture } from '@hestia/plugin-api';
-import { resolverMaterial, type ContextoMaterial } from './resolverMaterial.ts';
+import type { AvisoTextura, CodigoAvisoTextura } from '../render/integracao/avisosTextura.ts';
+import { avisoDeSobreposicao, avisarSobreposicao, resolverMaterial, type ContextoMaterial } from './resolverMaterial.ts';
 
 /**
  * Blocos (móveis da biblioteca e importados, todos `FurnitureAsset`) no contrato de cena do render (W9).
@@ -51,26 +55,14 @@ export const TEXTURA_BLOCOS_ORCAMENTO_BYTES = 256 * 1024 * 1024;
 /** Sem largura/altura no asset, estima-se o custo decodificado como este múltiplo do arquivo (PNG/JPEG comprimidos). */
 const FATOR_DECODIFICADO_SEM_DIMENSAO = 8;
 
-/** Motivo de uma textura embutida não chegar ao render (o material fica só com a cor). Nunca derruba a sessão. */
-export type CodigoAvisoTexturaBloco =
-  | 'indice_invalido'
-  | 'formato_invalido'
-  | 'acima_do_limite'
-  | 'dimensao_acima_do_limite'
-  | 'orcamento_excedido'
-  | 'ausente_no_projeto'
-  | 'gravacao_falhou';
+/**
+ * Motivo de uma textura embutida não chegar ao render (o material fica só com a cor). Nunca derruba a sessão.
+ * B3: o vocabulário é o do sistema único de avisos (`avisosTextura.ts`), que inclui `sobreposicao_orfa`.
+ */
+export type CodigoAvisoTexturaBloco = CodigoAvisoTextura;
 
 /** Aviso estruturado de textura de bloco (log/UI): sempre diz qual textura, qual material e por quê. */
-export interface AvisoTexturaBloco {
-  codigo: CodigoAvisoTexturaBloco;
-  /** Id da textura no contrato (`bloco-<sha>`), quando o asset a descreve. */
-  textureId?: string;
-  /** Material do asset que voltou à cor. */
-  materialId?: string;
-  /** Texto curto, pronto para log. */
-  detalhe: string;
-}
+export type AvisoTexturaBloco = AvisoTextura;
 
 /** Custo estimado da textura decodificada na GPU/CPU do sidecar (RGBA + mips). */
 export function custoDecodificadoDeTextura(t: FurnitureTexture): number {
@@ -150,10 +142,57 @@ interface MalhaDeBloco {
   usos: UsoDeMaterial[];
 }
 
-const cacheDeMalhas = new WeakMap<FurnitureMeshDef, { chave: string; malha: MalhaDeBloco | null }>();
+const cacheDeMalhas = new WeakMap<FurnitureMeshDef, Map<string, MalhaDeBloco | null>>();
 
-/** Id do material de um uso do grupo: sempre o do resolvedor (`#nu`/`#ds` só existem lá). */
+/** Teto de malhas guardadas por definição (base + variantes): editar cor ao vivo não pode crescer sem limite. */
+const MAX_MALHAS_POR_DEF = 16;
+
+/** Id do material de um uso do grupo: sempre o do resolvedor (`#nu`/`#ds` e `~chave` só existem lá). */
 type IdDoGrupo = (fm: FurnitureMaterial, fmIndex: number, doubleSided: boolean, semUv: boolean) => string;
+
+/** JSON estável (chaves em ordem em todos os níveis) para a assinatura de cache da malha. */
+function canonico(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonico).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonico(o[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v);
+}
+
+/** Slot `b:<12hex>:<índice>` que ainda existe no asset (hash e índice do material). */
+function slotDeBlocoValido(asset: FurnitureAsset, slot: string): boolean {
+  const a = parseSlot(slot);
+  return a?.tipo === 'bloco' && a.hash === asset.contentHash.slice(0, 12).toLowerCase() && a.indice >= 0 && asset.materials[a.indice] !== undefined;
+}
+
+/**
+ * Assinatura estável das sobreposições que interessam a ESTE asset (slot órfão não entra): instâncias com o
+ * mesmo conjunto compartilham a malha de variante (`MATERIAL-UNICO §4`).
+ */
+function assinaturaDaInstancia(asset: FurnitureAsset, instancia?: SobreposicoesDe): string {
+  if (!instancia) return '';
+  const partes: string[] = [];
+  for (const slot of Object.keys(instancia).sort()) {
+    if (!slotDeBlocoValido(asset, slot)) continue;
+    partes.push(`${slot}=${canonico(instancia[slot])}`);
+  }
+  return partes.join(';');
+}
+
+/** Slots que não existem mais no asset: exporta como SEM sobreposição e avisa uma vez por sessão. */
+function avisarSlotsOrfaosDeBloco(asset: FurnitureAsset, instancia: SobreposicoesDe, saida?: (a: AvisoTextura) => void): void {
+  for (const slot of Object.keys(instancia).sort()) {
+    if (slotDeBlocoValido(asset, slot)) continue;
+    const a = parseSlot(slot);
+    // `materialId` é a identidade da chave do aviso: o material do slot quando o hash é deste asset; senão, o próprio slot.
+    const alvo = a?.tipo === 'bloco' && a.hash === asset.contentHash.slice(0, 12).toLowerCase() ? (asset.materials[a.indice]?.id ?? slot) : slot;
+    avisarSobreposicao({ codigo: 'sobreposicao_orfa', materialId: alvo, detalhe: `sobreposição ${slot} não existe no móvel ${asset.name}` }, saida);
+  }
+}
 
 /** Reagrupa os índices por material quando a definição passa de `MAX_GRUPOS` grupos (o contrato recusa mais que isso). */
 function compactarGrupos(indices: number[], grupos: Array<{ start: number; count: number; materialId: string }>): { indices: number[]; groups: Array<{ start: number; count: number; materialId: string }> } {
@@ -172,13 +211,8 @@ function compactarGrupos(indices: number[], grupos: Array<{ start: number; count
   return { indices: out, groups };
 }
 
-/** Malha do contrato de uma definição (local), com cache por objeto: o BLAKE3 de malhas grandes não se repete a cada cena. */
-function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef, idDoGrupo: IdDoGrupo): MalhaDeBloco | null {
-  // Asset legado (sem o marcador da W9f) guarda o V cru do leitor e precisa da inversão antiga na saída.
-  const legado = asset.uvConvention !== 'top-left';
-  const chave = `${legado ? 'legado' : 'top-left'}|${asset.materials.map((m) => m.id).join(',')}`;
-  const guardada = cacheDeMalhas.get(def);
-  if (guardada && guardada.chave === chave) return guardada.malha;
+/** Constrói a malha do contrato de uma definição (local), sem cache. */
+function construirMalha(asset: FurnitureAsset, def: FurnitureMeshDef, idDoGrupo: IdDoGrupo, legado: boolean): MalhaDeBloco | null {
   const a = furnitureDefArrays(def);
   const n = a.positions.length / 3;
   let malha: MalhaDeBloco | null = null;
@@ -213,7 +247,54 @@ function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef, idDoGrup
       };
     }
   }
-  cacheDeMalhas.set(def, { chave, malha });
+  return malha;
+}
+
+/**
+ * Malha do contrato de uma definição, com cache por objeto e por variante de material: sem sobreposição a chave é a de
+ * antes (convenção de UV + ids do asset); com sobreposição os ids resolvidos (`…~chave`, que dependem do conteúdo do
+ * material e das texturas aprovadas) entram na chave. Instâncias com o mesmo conjunto de sobreposições compartilham.
+ */
+function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef, idDoGrupo: IdDoGrupo, assinatura = ''): MalhaDeBloco | null {
+  // Asset legado (sem o marcador da W9f) guarda o V cru do leitor e precisa da inversão antiga na saída.
+  const legado = asset.uvConvention !== 'top-left';
+  const base = `${legado ? 'legado' : 'top-left'}|${asset.materials.map((m) => m.id).join(',')}`;
+  let porChave = cacheDeMalhas.get(def);
+  if (!porChave) {
+    porChave = new Map();
+    cacheDeMalhas.set(def, porChave);
+  }
+  if (assinatura === '') {
+    const guardada = porChave.get(base);
+    if (guardada !== undefined) return guardada;
+    const malha = construirMalha(asset, def, idDoGrupo, legado);
+    porChave.set(base, malha);
+    return malha;
+  }
+  const a = furnitureDefArrays(def);
+  const n = a.positions.length / 3;
+  const temUv = a.uvs.length === n * 2;
+  const ids: string[] = [];
+  for (const g of def.groups) {
+    if (!(g.count > 0)) continue;
+    const fmIndex = asset.materials[g.materialIndex] ? g.materialIndex : 0;
+    const fm = asset.materials[fmIndex];
+    if (fm) ids.push(idDoGrupo(fm, fmIndex, g.doubleSided === true, !temUv));
+  }
+  const chave = `${base}|${assinatura}|${ids.join(',')}`;
+  const guardada = porChave.get(chave);
+  if (guardada !== undefined) return guardada;
+  const malha = construirMalha(asset, def, idDoGrupo, legado);
+  porChave.set(chave, malha);
+  if (porChave.size > MAX_MALHAS_POR_DEF) {
+    // Descarta a variante mais antiga (a base fica): o cache é só aceleração, reconstruir é determinístico.
+    for (const k of porChave.keys()) {
+      if (k !== base) {
+        porChave.delete(k);
+        break;
+      }
+    }
+  }
   return malha;
 }
 
@@ -227,45 +308,10 @@ export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: Op
   const assets = project.furniture?.assets;
   if (!assets) return out;
   const texturas = new Map<string, SceneTexture>();
-  const usados = new Map<string, { asset: FurnitureAsset; indices: Set<number> }>();
   const moveis = Object.values(project.elements).filter((e): e is Furniture => isFurniture(e as { kind: string }));
   moveis.sort((a, b) => (a.id < b.id ? -1 : 1));
   const cotas = new Map(project.levels.map((l) => [l.id, l.elevation]));
 
-  // Id do material do grupo (sufixos `#nu`/`#ds`) pelo resolvedor; a malha é cacheada por definição e usa o mesmo id.
-  const idDoGrupo = (asset: FurnitureAsset): IdDoGrupo => (fm, fmIndex, doubleSided, semUv) =>
-    resolverMaterial(ctx, { tipo: 'bloco', assetId: asset.id, fmIndex, semUv, duplaFace: doubleSided })?.id ?? fm.id;
-
-  for (const e of moveis) {
-    const asset = assets[e.assetId];
-    const base = { kind: 'furniture', ...(e.name ? { name: e.name } : {}), ...(e.levelId ? { levelId: e.levelId } : {}) };
-    const partes = asset ? assetParts(asset) : [];
-    const porDef = new Map((asset?.defs ?? []).map((d) => [d.id, d]));
-    const entidades: SceneEntity[] = [];
-    partes.forEach((parte, k) => {
-      const def = porDef.get(parte.defId);
-      const malha = asset && def ? malhaDaDefinicao(asset, def, idDoGrupo(asset)) : null;
-      if (!asset || !malha) return;
-      const entry = usados.get(asset.id) ?? { asset, indices: new Set<number>() };
-      for (const u of malha.usos) entry.indices.add(u.fmIndex);
-      usados.set(asset.id, entry);
-      entidades.push({
-        id: partes.length === 1 ? e.id : `${e.id}#${k}`,
-        ...base,
-        materialIds: [...new Set(malha.usos.map((u) => u.id))],
-        transform: furniturePartWorldTransform(e, parte, asset, cotas.get(e.levelId) ?? 0),
-        mesh: malha.mesh,
-        visible: true,
-      });
-    });
-    if (entidades.length === 0) {
-      // Sem asset ou sem geometria: a entidade continua na lista (sem malha), como qualquer elemento do projeto.
-      out.entities.push({ id: e.id, ...base, transform: furnitureWorldTransform(e, asset, cotas.get(e.levelId) ?? 0), mesh: null, visible: true });
-    } else out.entities.push(...entidades);
-  }
-
-  // Textura embutida de cada material usado: valida (limites, formato) e escolhe o que cabe no orçamento total. Os blocos mais
-  // repetidos têm prioridade; o que não cabe volta à cor, com aviso estruturado. Nada disso lança.
   const avisar = opcoes === false ? undefined : opcoes.aviso;
   // O aviso é da UI/log: se ele lançar, a cena segue (textura inválida nunca derruba a sessão).
   const aviso = avisar
@@ -277,6 +323,36 @@ export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: Op
         }
       }
     : undefined;
+
+  // 1) Materiais que alguma malha DESENHÁVEL usa (mesmo critério de `construirMalha`). Antes das texturas para o
+  //    resolvedor já conhecer as embutidas aprovadas ao resolver os ids das variantes de sobreposição.
+  const usados = new Map<string, { asset: FurnitureAsset; indices: Set<number> }>();
+  for (const e of moveis) {
+    const asset = assets[e.assetId];
+    if (!asset) continue;
+    const porDef = new Map(asset.defs.map((d) => [d.id, d]));
+    let entry: { asset: FurnitureAsset; indices: Set<number> } | undefined;
+    for (const parte of assetParts(asset)) {
+      const def = porDef.get(parte.defId);
+      if (!def) continue;
+      const a = furnitureDefArrays(def);
+      const n = a.positions.length / 3;
+      if (!(n > 0 && a.indices.length >= 3)) continue;
+      for (const g of def.groups) {
+        if (!(g.count > 0)) continue;
+        const fmIndex = asset.materials[g.materialIndex] ? g.materialIndex : 0;
+        if (!asset.materials[fmIndex]) continue;
+        (entry ??= { asset, indices: new Set<number>() }).indices.add(fmIndex);
+      }
+    }
+    if (!entry) continue;
+    const atual = usados.get(asset.id);
+    if (atual) for (const i of entry.indices) atual.indices.add(i);
+    else usados.set(asset.id, entry);
+  }
+
+  // 2) Textura embutida de cada material usado: valida (limites, formato) e escolhe o que cabe no orçamento total. Os blocos
+  // mais repetidos têm prioridade; o que não cabe volta à cor, com aviso estruturado. Nada disso lança.
   const aprovadas = new Map<string, FurnitureTexture>();
   // O material do projeto com textura de catálogo que resolve vence a embutida (o resolvedor não anexa a embutida nesse caso).
   const projetoVence = (asset: FurnitureAsset, fmIndex: number, fm: FurnitureMaterial): boolean => {
@@ -319,10 +395,61 @@ export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: Op
     }
   }
   // Texturas aprovadas (por SHA-256 minúsculo) entram no contexto do resolvedor; sem elas a embutida não é anexada.
+  // O aviso de sobreposição (slot órfão, `ref` inexistente) passa pelo sistema único, uma vez por sessão.
   const embutidas = Object.fromEntries([...aprovadas].map(([sha, t]) => [sha, { textureId: idTexturaDeBloco(t) }]));
-  const ctxComEmbutidas: ContextoMaterial = Object.keys(embutidas).length > 0 ? { ...ctx, embutidas } : ctx;
+  const ctxComEmbutidas: ContextoMaterial = {
+    ...ctx,
+    aviso: (a) => avisoDeSobreposicao(a, avisar),
+    ...(Object.keys(embutidas).length > 0 ? { embutidas } : {}),
+  };
 
-  // Um material por id do resolvedor: base, `#ds`, `#nu` e `#nu#ds` (as variantes não usadas são descartadas abaixo).
+  // 3) Entidades: uma por instância × peça. Sem sobreposição a malha é a compartilhada; com sobreposição a instância usa
+  // uma malha de variante cujos grupos levam os ids `…~chave` (o id entra no hash HSM1 da malha).
+  const idDoGrupoDe = (asset: FurnitureAsset, instancia?: SobreposicoesDe): IdDoGrupo => (fm, fmIndex, doubleSided, semUv) =>
+    resolverMaterial(
+      ctxComEmbutidas,
+      { tipo: 'bloco', assetId: asset.id, fmIndex, semUv, duplaFace: doubleSided, ...(instancia ? { instancia } : {}) },
+      slotDeBloco(asset, fmIndex),
+    )?.id ?? fm.id;
+
+  for (const e of moveis) {
+    const asset = assets[e.assetId];
+    const base = { kind: 'furniture', ...(e.name ? { name: e.name } : {}), ...(e.levelId ? { levelId: e.levelId } : {}) };
+    const partes = asset ? assetParts(asset) : [];
+    const porDef = new Map((asset?.defs ?? []).map((d) => [d.id, d]));
+    const instancia = e.sobreposicoes;
+    if (asset && instancia) avisarSlotsOrfaosDeBloco(asset, instancia, avisar);
+    const idDoGrupo = asset ? idDoGrupoDe(asset, instancia) : undefined;
+    const assinatura = asset && instancia ? assinaturaDaInstancia(asset, instancia) : '';
+    const entidades: SceneEntity[] = [];
+    partes.forEach((parte, k) => {
+      const def = porDef.get(parte.defId);
+      const malha = asset && def && idDoGrupo ? malhaDaDefinicao(asset, def, idDoGrupo, assinatura) : null;
+      if (!asset || !malha) return;
+      // Material(is) variante(s) da instância: o `SceneMaterial` do id `…~chave` sai do MESMO resolvedor da malha.
+      if (instancia) {
+        for (const u of malha.usos) {
+          if (!u.id.includes('~')) continue;
+          const r = resolverMaterial(ctxComEmbutidas, { tipo: 'bloco', assetId: asset.id, fmIndex: u.fmIndex, semUv: u.semUv, duplaFace: u.doubleSided, instancia }, slotDeBloco(asset, u.fmIndex));
+          if (r) out.materials.set(r.id, r.scene);
+        }
+      }
+      entidades.push({
+        id: partes.length === 1 ? e.id : `${e.id}#${k}`,
+        ...base,
+        materialIds: [...new Set(malha.usos.map((u) => u.id))],
+        transform: furniturePartWorldTransform(e, parte, asset, cotas.get(e.levelId) ?? 0),
+        mesh: malha.mesh,
+        visible: true,
+      });
+    });
+    if (entidades.length === 0) {
+      // Sem asset ou sem geometria: a entidade continua na lista (sem malha), como qualquer elemento do projeto.
+      out.entities.push({ id: e.id, ...base, transform: furnitureWorldTransform(e, asset, cotas.get(e.levelId) ?? 0), mesh: null, visible: true });
+    } else out.entities.push(...entidades);
+  }
+
+  // 4) Um material por id do resolvedor: base, `#ds`, `#nu` e `#nu#ds` (as variantes não usadas são descartadas abaixo).
   for (const { asset, indices } of usados.values()) {
     for (const i of indices) {
       if (!asset.materials[i]) continue;
