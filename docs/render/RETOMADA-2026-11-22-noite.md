@@ -90,3 +90,11 @@ Vidro/alfa: GBuffer escreve alfa 1,0 e o passe transparente (E9) é no-op ⇒ ja
 
 ## Regras vigentes
 GPU só na validação (testes de GPU entram em PÂNICO sem adaptador); Rust só com Haiku/Sonnet e testes CPU filtrados; implementação TS por deepseek (`go-ficha-commit-render.sh`, nomes `opencode-go/...`); worktree novo = `node_modules` próprio (rsync da cópia); HD só leitura.
+
+## Atualização 2026-11-23 (fim da tarde)
+**Mesclado também:** FBX com textura (+ V do FBX normalizado no leitor), C1 contrato (normal DX→GL no sidecar em CPU, `colorSpace` por slot, tipos `alphaMode/alphaCutoff/normalScale`), W9j (rugosidade e metal explícitos do projeto via `propriedadesPbr`), B1 (`MATERIAL-UNICO.md`). Último: `11cac91b`.
+Verificações na integração: Rust só CPU (fmt, clippy --workspace, render-core, raster --lib, naga, service --lib, contratos, fronteiras) OK; TS: 370 arquivos / 4148 testes, falhas só as 3 PRÉ-EXISTENTES de `conectores.test.ts`. `tsc`: só erros de tipos do Vite (`ImportMeta.env`, `?raw`), pré-existentes.
+
+**Decisões do dono tomadas por mim (padrão seguro; o dono pode rever):** (1) "aplicar a todas" = só instâncias existentes; (2) sobreposição só no render (não no 3D); (3) NÃO subir `SCHEMA_VERSION` (fica 30, campo aditivo como `Project.render`); (4) ligar texturas procedurais por padrão na B3.6; (5) Rust/GPU só na Onda D; normal DX→GL já feito (C1).
+
+**Frentes rodando:** B2 `render/w9-b2` (resolvedor, saída idêntica; sem B2.6 pois a W9j já fez), B3a `render/w9-b3` (armazém, avisos, PNG determinístico). **Próximas:** B3.5/B3.6 (procedurais ligadas: faz a madeira/mármore da biblioteca aparecer no render) depois de B2+B3a; B4 (sobreposições por instância; sem bump de esquema); A5 visibilidade dos blocos; rugosidade padrão 3D×render (`1−gloss·0,75` × `1−gloss`) e cor×tint; Onda D (GPU).
