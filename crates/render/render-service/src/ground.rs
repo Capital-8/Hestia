@@ -28,6 +28,7 @@ const GROUND_EXTENT_FACTOR: f32 = 20.0;
 // chão sempre atrás de qualquer superfície do projeto (reverse-Z Depth32Float: 1 cm a 300 m ainda
 // são centenas de passos de profundidade) e não cria artefato nas bordas do piso (a laje tem
 // espessura, o degrau de 1 cm fica oculto). O terreno topográfico da cena não passa por aqui.
+// Segunda proteção: o chão é mascarado por profundidade na visão primária (`PISO-MASCARA.md`, `fs_ground`).
 const GROUND_DEPTH_OFFSET_M: f32 = -0.01;
 /// Normal do plano (Z-up, `CONTRATO-CENA §2.2`).
 const GROUND_NORMAL: [f32; 3] = [0.0, 0.0, 1.0];

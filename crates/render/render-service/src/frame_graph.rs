@@ -32,8 +32,8 @@ use render_post::params::{EXPOSURE_FRAME_DT_S, TAA_CAMERA_JUMP_M};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::params::{
-    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M,
-    RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
+    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, RT_ORIGIN_OFFSET_BASE_M,
+    RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
 };
 use render_raster::rt::{cone_cos_for_light_tan, scene_triangles, GpuBvh, RtShadowInputs, RtShadowParams, RtShadowPass};
 use render_raster::shadow::ShadowParams;
@@ -43,7 +43,7 @@ use render_raster::{
 };
 use wgpu::util::DeviceExt;
 
-use crate::ground::ground_plane;
+use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
 
@@ -498,6 +498,12 @@ impl FrameGraph {
             .upload_scene_with(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice());
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
+        // F2.8: separa o chão do mundo dos desenhos do projeto (a CSM, o BVH do RT e a cena seguem com ele).
+        let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
+            culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
+        } else {
+            (Vec::new(), culling.visible.clone())
+        };
         let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
@@ -553,7 +559,7 @@ impl FrameGraph {
             sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
             sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
             sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
-            depth_ab: [depth_a, depth_b, 0.0, 0.0],
+            depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
             lighting: [AMBIENT_STRENGTH, settings.atmosphere.exposure.ev as f32, 0.0, 0.0],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
@@ -619,8 +625,48 @@ impl FrameGraph {
                 multiview_mask: None,
             });
             // F2.2: um draw por grupo de índices, com o material do grupo (`first_instance`).
-            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &culling.visible);
+            // F2.8: com a máscara ligada o chão do mundo fica de fora e entra no passe seguinte.
+            self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
+        }
+        // F2.8: o chão é desenhado depois do projeto, consultando a profundidade dele (cópia): sem
+        // z-fighting com piso/laje/terreno coplanar. Mesmo nó `gbuffer-culling` (sem passe novo no grafo).
+        if !ground_draws.is_empty() {
+            encoder.copy_texture_to_texture(
+                depth_copy(&self.targets.gbuffer_depth),
+                depth_copy(&self.targets.ground_project_depth),
+                wgpu::Extent3d {
+                    width: self.width,
+                    height: self.height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let project_depth_bind = self
+                .pipelines
+                .ground_depth_bind_group(&self.gpu.device, &self.targets.ground_project_depth_view);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("gbuffer-ground"),
+                color_attachments: &[
+                    Some(load_attachment(&self.targets.gbuffer_albedo.view)),
+                    Some(load_attachment(&self.targets.gbuffer_normal_rough.view)),
+                    Some(load_attachment(&self.targets.gbuffer_material.view)),
+                    Some(load_attachment(&self.targets.gbuffer_geom_normal.view)),
+                    Some(load_attachment(&self.targets.gbuffer_velocity.view)),
+                ],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.targets.gbuffer_depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            self.pipelines
+                .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
         }
 
         // 2. shadows-csm (F2.4): depth-only por cascata. Sem cascatas, o uniform desliga a sombra.
@@ -987,6 +1033,29 @@ fn clear_attachment(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment
         resolve_target: None,
         ops: wgpu::Operations {
             load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            store: wgpu::StoreOp::Store,
+        },
+    }
+}
+
+/// Origem/destino da cópia da profundidade (aspecto `DepthOnly`, mip 0) do passe do chão (F2.8).
+fn depth_copy(texture: &wgpu::Texture) -> wgpu::TexelCopyTextureInfo<'_> {
+    wgpu::TexelCopyTextureInfo {
+        texture,
+        mip_level: 0,
+        origin: wgpu::Origin3d::ZERO,
+        aspect: wgpu::TextureAspect::DepthOnly,
+    }
+}
+
+/// Anexo de cor do GBuffer que preserva o conteúdo do passe anterior (passe do chão, F2.8).
+fn load_attachment(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
+    wgpu::RenderPassColorAttachment {
+        view,
+        depth_slice: None,
+        resolve_target: None,
+        ops: wgpu::Operations {
+            load: wgpu::LoadOp::Load,
             store: wgpu::StoreOp::Store,
         },
     }

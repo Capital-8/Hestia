@@ -115,6 +115,9 @@ pub struct FrameTargets {
     /// `gbuffer.depth`: `Depth32Float` reverse-Z.
     pub gbuffer_depth: wgpu::Texture,
     pub gbuffer_depth_view: wgpu::TextureView,
+    /// `gbuffer.depth.project`: cópia da profundidade do projeto (sem o chão), lida pelo `fs_ground` (F2.8).
+    pub ground_project_depth: wgpu::Texture,
+    pub ground_project_depth_view: wgpu::TextureView,
     /// `sky.color`: radiação do céu em HDR.
     pub sky_color: ColorTarget,
     /// `sky.irradiance`: média 1×1 do céu (sem LUT; SPEC-ATMOSFERA §3).
@@ -164,11 +167,27 @@ impl FrameTargets {
         });
         gpu.account_texture(GBUFFER_DEPTH_FORMAT, width, height);
         let gbuffer_depth_view = gbuffer_depth.create_view(&wgpu::TextureViewDescriptor::default());
+        let ground_project_depth = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("gbuffer.depth.project"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: GBUFFER_DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        gpu.account_texture(GBUFFER_DEPTH_FORMAT, width, height);
+        let ground_project_depth_view = ground_project_depth.create_view(&wgpu::TextureViewDescriptor::default());
         let pixels = u64::from(width) * u64::from(height);
         // 4 (albedo) + 8 (normalRough) + 4 (material) + 4 (geomNormal) + 4 (velocity) = 24 B de cor,
-        // + sky.color e hdr (8 B cada) + ldr (4 B) + profundidade (4 B) + irradiância 1×1.
+        // + sky.color e hdr (8 B cada) + ldr (4 B) + profundidade (4 B) + cópia da profundidade do projeto (4 B, F2.8) + irradiância 1×1.
         let bytes =
-            pixels * (4 + 8 + 4 + 4 + 4) + pixels * 8 * 2 + pixels * 4 + u64::from(SKY_IRRADIANCE_SIDE) * u64::from(SKY_IRRADIANCE_SIDE) * 16 + pixels * 4;
+            pixels * (4 + 8 + 4 + 4 + 4) + pixels * 8 * 2 + pixels * 4 + u64::from(SKY_IRRADIANCE_SIDE) * u64::from(SKY_IRRADIANCE_SIDE) * 16 + pixels * 4 * 2;
         Self {
             width,
             height,
@@ -179,6 +198,8 @@ impl FrameTargets {
             gbuffer_velocity,
             gbuffer_depth,
             gbuffer_depth_view,
+            ground_project_depth,
+            ground_project_depth_view,
             sky_color,
             sky_irradiance,
             hdr,
