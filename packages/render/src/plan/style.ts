@@ -30,6 +30,8 @@ export type PlanVisual = Extract<VisualStyle, 'wireframe' | 'hiddenLine' | 'shad
 export interface PlanPaint {
   visible: boolean;
   visual: PlanVisual;
+  /** Estilo de prancha técnica ligado nesta vista (`ViewGraphics.estiloPrancha`): só vale em linha oculta. */
+  prancha: boolean;
   /** Cor de base das superfícies desta categoria nesta vista; null = a do material. */
   color: string | null;
   halftone: boolean;
@@ -56,7 +58,7 @@ export interface PlanStyle {
 
 const isPlanVisual = (v: VisualStyle): v is PlanVisual => (PLAN_VISUAL_STYLES as readonly VisualStyle[]).includes(v);
 
-function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual): PlanPaint {
+function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean): PlanPaint {
   const base = gp.categories[c];
   const espessura = (weight: number): Espessura => espessuraDePapel(lineWeightMm(gp.lineWeights, weight, scale), zoom, scale);
   const cut = espessura(ov.cutWeight ?? base.cutWeight);
@@ -64,6 +66,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
   return {
     visible: ov.visible,
     visual,
+    prancha,
     color: ov.color ?? null,
     halftone: ov.halftone,
     alpha: 1 - ov.transparency,
@@ -83,11 +86,12 @@ export function planStyleOf(p: Project, levelId: Id, zoom: number, scaleOverride
   const g = levelGraphicsOf(p, levelId);
   const gp = graphicsOf(p);
   const visual: PlanVisual = isPlanVisual(g.style) ? g.style : 'hiddenLine';
+  const prancha = g.estiloPrancha === true;
   const saved = p.levels.find((l) => l.id === levelId)?.graphics !== undefined;
   const detail: DetailLevel = saved ? detailOf(g, gp) : (p.settings.detail ?? 'medium');
   const escala = scaleOverride && scaleOverride > 0 ? scaleOverride : g.scale;
   const paint = {} as Record<GraphicsCategory, PlanPaint>;
-  for (const c of GRAPHICS_CATEGORIES) paint[c] = paintOf(gp, c, g.overrides[c], zoom, escala, visual);
+  for (const c of GRAPHICS_CATEGORIES) paint[c] = paintOf(gp, c, g.overrides[c], zoom, escala, visual, prancha);
   return { scale: escala, detail, visual, partial: g.partialStructure, paint };
 }
 
@@ -101,14 +105,15 @@ export const espessuraDeProjecao = (pt: Pick<PlanPaint, 'projPx' | 'proj'>): Esp
 
 /** Estilo de uma categoria sem substituição nenhuma (padrão do Hestia) no `zoom` dado. */
 export function defaultPaint(c: GraphicsCategory, zoom: number): PlanPaint {
-  return paintOf(graphicsOf({}), c, defaultOverride(), zoom, DEFAULT_VIEW_GRAPHICS.scale, 'hiddenLine');
+  return paintOf(graphicsOf({}), c, defaultOverride(), zoom, DEFAULT_VIEW_GRAPHICS.scale, 'hiddenLine', false);
 }
 
 /**
  * Cor de uma superfície da categoria: a do material (ou a substituída na vista) misturada com o papel por `t`. No
- * sombreado (`shaded`) vai sem mistura, na cor do material.
+ * sombreado (`shaded`) vai sem mistura, na cor do material. Em linha oculta com o estilo de prancha, é sempre o papel.
  */
 export function surfaceColor(materialColor: string, paper: string, t: number, pt: PlanPaint): string {
+  if (pt.visual === 'hiddenLine' && pt.prancha) return paper;
   const base = pt.color ?? materialColor;
   return pt.visual === 'shaded' ? base : mix(base, paper, t);
 }

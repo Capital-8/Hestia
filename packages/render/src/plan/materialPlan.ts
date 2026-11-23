@@ -53,3 +53,11 @@ export function corPadraoCorte(m: Material | undefined, ctx: CtxPlanoMaterial): 
 export function corPadraoSuperficie(m: Material | undefined, ctx: CtxPlanoMaterial): CorPadraoPlano {
   return decidir(m, ctx, 'superficie');
 }
+
+/**
+ * Cor da hachura em prancha: cinza escuro neutro derivado da tinta do tema (`mix(ink, paper, 0.2)`), em linha oculta com
+ * o estilo de prancha ligado. Fora desse caso, mantém a cor do material.
+ */
+export function corDaHachuraPrancha(color: string, pt: Pick<PlanPaint, 'visual' | 'prancha'> | undefined, ink: string, paper: string): string {
+  return pt?.visual === 'hiddenLine' && pt.prancha === true ? mix(ink, paper, 0.2) : color;
+}

@@ -114,6 +114,11 @@ export interface ViewGraphics {
    * A plotagem (prancha, PDF e DXF) nunca usa este modo. Ausente = ligado (sem migração; o usuário desliga na vista).
    */
   thinLines?: boolean;
+  /**
+   * Estilo de prancha técnica: em linha oculta, superfícies sem cor de material (papel) e hachura cinza neutra.
+   * Ausente = desligado, sem migração.
+   */
+  estiloPrancha?: boolean;
 }
 
 /** Gráficos do modelo 3D (o app tem uma vista 3D). */
@@ -266,16 +271,20 @@ export function graphicsOf(p: Pick<Project, 'graphics'>): ProjectGraphics {
   };
 }
 
+/** Gráficos da vista com os padrões aplicados; só `estiloPrancha === true` sobrevive (qualquer outra coisa é ausente). */
+function viewGraphicsOf(g: ViewGraphics | undefined): ViewGraphics {
+  const { estiloPrancha, ...rest } = { ...DEFAULT_VIEW_GRAPHICS, ...(g ?? {}), overrides: mergeOverrides(g?.overrides) };
+  return estiloPrancha === true ? { ...rest, estiloPrancha: true } : rest;
+}
+
 /** Gráficos da planta de um nível com os padrões aplicados. Nível inexistente: o padrão. */
 export function levelGraphicsOf(p: Pick<Project, 'levels'>, levelId: Id): ViewGraphics {
-  const g = p.levels.find((l) => l.id === levelId)?.graphics;
-  return { ...DEFAULT_VIEW_GRAPHICS, ...(g ?? {}), overrides: mergeOverrides(g?.overrides) };
+  return viewGraphicsOf(p.levels.find((l) => l.id === levelId)?.graphics);
 }
 
 /** Gráficos do corte/elevação com os padrões aplicados (não há nível natural: a vista cruza níveis). */
 export function sectionGraphicsOf(p: Pick<Project, 'sectionGraphics'>): ViewGraphics {
-  const g = p.sectionGraphics;
-  return { ...DEFAULT_VIEW_GRAPHICS, ...(g ?? {}), overrides: mergeOverrides(g?.overrides) };
+  return viewGraphicsOf(p.sectionGraphics);
 }
 
 /** Gráficos do 3D com os padrões aplicados. */
