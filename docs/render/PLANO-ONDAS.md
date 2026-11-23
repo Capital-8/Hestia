@@ -1,5 +1,7 @@
 # Plano de ondas — execução com subagentes até a V1
 
+> **2026-11-23:** o fluxo de execução vigente (ondas, frentes por modelo, regras de GPU, aprovações S\*) está em `CONTRATO-DE-EXECUCAO.md`; onde divergir deste arquivo, vale o contrato.
+
 **Data:** 2026-11-21 · **Branch de integração:** `feat/render-enscape-like`
 **Base:** `ROADMAP-V1.md` (etapas E4–E11, decisões `D-REV-1…9`) e `PLANO-F2.md` (cards F2.0–F2.10).
 **Objetivo:** chegar na V1 **o mais cedo possível** sem violar as regras da máquina (7,7 GB de RAM, uma tarefa pesada
