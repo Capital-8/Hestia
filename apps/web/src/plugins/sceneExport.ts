@@ -18,43 +18,76 @@ function malhaDoContrato(pos: number[], idx: number[], materialId: string | null
 
 interface Range { id: string; start: number; count: number }
 
+/** Acumulador de um elemento: posições do mundo (vértices deduplicados por origem) e um trecho de índices por material. */
+interface Acumulado { pos: number[]; remap: Map<string, number>; segs: Map<string, number[]> }
+
 /**
- * Malhas por elemento, em coordenadas de mundo, lidas da cena 3D viva (as mesmas que a GPU desenha). Cada malha do
- * modelo traz `userData.ranges` (faixas de índice por elemento); só elas entram. Malhas instanciadas, datum, chão,
- * grade e realces não têm faixas e ficam de fora. A malha de picking dos móveis (`moveisPick`: só caixas) também fica
- * de fora: a geometria real dos blocos vem do modelo (`sceneBlocos.ts`), não da cena three.
+ * Malhas por elemento, em coordenadas de mundo, lidas da cena 3D viva (as mesmas que a GPU desenha). Entram:
+ *  - malhas do modelo com `userData.ranges` (faixas de índice por elemento), uma por material (`userData.materialId`);
+ *  - W9: malhas instanciadas das paredes cortina (`userData.donos`: cortina de cada instância; matriz = mundo × instância)
+ *    e as peças avulsas delas (`userData.donoCortina`). Antes só a caixa de picking das cortinas chegava ao render.
+ * Ficam de fora: datum, chão, grade, realces, a malha de picking dos móveis (`moveisPick`: só caixas; a geometria real dos
+ * blocos vem do modelo, `sceneBlocos.ts`) e a caixa de picking das cortinas (`semRealce`; vale a geometria das instâncias).
+ * Matriz com determinante negativo (pai espelhado) inverte o enrolamento dos triângulos: a posição já está no mundo.
  */
 export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: string) => string | null = () => null, materialIdsValidos?: ReadonlySet<string>): Map<string, SceneMesh> {
   root.updateMatrixWorld(true);
   // `segs`: um trecho de índices por material (cada malha do lote 3D traz `userData.materialId`), na ordem em que aparecem.
-  const acc = new Map<string, { pos: number[]; remap: Map<string, number>; segs: Map<string, number[]> }>();
+  const acc = new Map<string, Acumulado>();
   const v = new THREE.Vector3();
-  root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    const ranges = mesh.userData?.ranges as Range[] | undefined;
-    if (!mesh.isMesh || !ranges || o.userData.ghost || o.userData.moveisPick) return;
+  const instancia = new THREE.Matrix4();
+  const mundo = new THREE.Matrix4();
+
+  /** Acrescenta `quantos` índices da geometria (a partir de `desde`) ao elemento `id`, no mundo por `m`. */
+  const adicionar = (id: string, chaveMat: string, origem: string, mesh: THREE.Mesh, m: THREE.Matrix4, desde: number, quantos: number): void => {
     const pos = mesh.geometry.getAttribute('position');
     const index = mesh.geometry.index;
-    if (!pos) return;
-    const matDaMalha = typeof mesh.userData.materialId === 'string' ? (mesh.userData.materialId as string) : null;
-    for (const r of ranges) {
-      let a = acc.get(r.id);
-      if (!a) { a = { pos: [], remap: new Map(), segs: new Map() }; acc.set(r.id, a); }
-      const chaveMat = matDaMalha ?? '';
-      let seg = a.segs.get(chaveMat);
-      if (!seg) { seg = []; a.segs.set(chaveMat, seg); }
-      for (let i = r.start; i < r.start + r.count; i++) {
-        const vi = index ? index.getX(i) : i;
-        const key = `${o.id}:${vi}`;
-        let to = a.remap.get(key);
-        if (to === undefined) {
-          v.fromBufferAttribute(pos, vi).applyMatrix4(mesh.matrixWorld);
-          to = a.pos.length / 3;
-          a.pos.push(v.x, v.y, v.z);
-          a.remap.set(key, to);
-        }
-        seg.push(to);
+    let a = acc.get(id);
+    if (!a) { a = { pos: [], remap: new Map(), segs: new Map() }; acc.set(id, a); }
+    let seg = a.segs.get(chaveMat);
+    if (!seg) { seg = []; a.segs.set(chaveMat, seg); }
+    const inverte = m.determinant() < 0;
+    const destino = (i: number): number => {
+      const vi = index ? index.getX(i) : i;
+      const key = `${origem}:${vi}`;
+      let to = a!.remap.get(key);
+      if (to === undefined) {
+        v.fromBufferAttribute(pos, vi).applyMatrix4(m);
+        to = a!.pos.length / 3;
+        a!.pos.push(v.x, v.y, v.z);
+        a!.remap.set(key, to);
       }
+      return to;
+    };
+    const fim = desde + quantos;
+    for (let i = desde; i < fim; i += 3) {
+      if (i + 2 >= fim) { for (let k = i; k < fim; k++) seg.push(destino(k)); break; }
+      const t0 = destino(i);
+      const t1 = destino(i + 1);
+      const t2 = destino(i + 2);
+      if (inverte) seg.push(t0, t2, t1);
+      else seg.push(t0, t1, t2);
+    }
+  };
+
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || o.userData.ghost || o.userData.moveisPick || o.userData.semRealce || !mesh.geometry.getAttribute('position')) return;
+    const matDaMalha = typeof mesh.userData.materialId === 'string' ? (mesh.userData.materialId as string) : '';
+    const total = mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.getAttribute('position').count;
+    const donos = mesh.userData.donos as string[] | undefined;
+    const ranges = mesh.userData.ranges as Range[] | undefined;
+    if ((mesh as THREE.InstancedMesh).isInstancedMesh && donos) {
+      const im = mesh as THREE.InstancedMesh;
+      for (let k = 0; k < Math.min(im.count, donos.length); k++) {
+        im.getMatrixAt(k, instancia);
+        mundo.multiplyMatrices(mesh.matrixWorld, instancia);
+        adicionar(donos[k]!, matDaMalha, `${o.id}:${k}`, mesh, mundo, 0, total);
+      }
+    } else if (typeof mesh.userData.donoCortina === 'string') {
+      adicionar(mesh.userData.donoCortina as string, matDaMalha, `${o.id}`, mesh, mesh.matrixWorld, 0, total);
+    } else if (ranges) {
+      for (const r of ranges) adicionar(r.id, matDaMalha, `${o.id}`, mesh, mesh.matrixWorld, r.start, r.count);
     }
   });
   const out = new Map<string, SceneMesh>();

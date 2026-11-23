@@ -380,7 +380,8 @@ export class ModelScene {
       const mesh = new THREE.Mesh(geo, this.mats.face(m, cat));
       mesh.castShadow = this.frame.shadows;
       mesh.receiveShadow = this.frame.shadows;
-      mesh.userData = { kind: cat, ranges };
+      // `materialId`: o exportador de cena (render nativo) agrupa os triângulos por material, como nas malhas dos lotes.
+      mesh.userData = { kind: cat, ranges, ...(m ? { materialId: m.id } : {}) };
       parent.add(mesh);
     } else this.picks.push({ geo, owner: parent, kind: cat, ranges });
     if (edges) parent.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, EDGE_ANGLE), this.mats.edge()));

@@ -95,7 +95,8 @@ export function montarGrupoCortina(p: Project, malha: MalhaCortinaProjeto, donos
     mesh.castShadow = o.shadows && !l.transparente;
     mesh.receiveShadow = o.shadows && !l.transparente;
     mesh.renderOrder = l.transparente ? ORDEM_VIDRO : 0;
-    mesh.userData = { kind: 'wall', semPick: true, cortina: true, transparente: l.transparente };
+    // `donos` (cortina de cada instância) e `materialId`: o exportador de cena do render nativo lê as instâncias (W9).
+    mesh.userData = { kind: 'wall', semPick: true, cortina: true, transparente: l.transparente, donos: l.donos, ...(l.materialId ? { materialId: l.materialId } : {}) };
     // Wireframe não desenha a face (só as linhas e a peça de picking).
     mesh.visible = o.view.style !== 'wireframe';
     instancias += l.n;
@@ -110,7 +111,7 @@ export function montarGrupoCortina(p: Project, malha: MalhaCortinaProjeto, donos
     mesh.castShadow = o.shadows && !a.transparente;
     mesh.receiveShadow = o.shadows && !a.transparente;
     mesh.renderOrder = a.transparente ? ORDEM_VIDRO : 0;
-    mesh.userData = { kind: 'wall', semPick: true, cortina: true, avulsa: true, transparente: a.transparente };
+    mesh.userData = { kind: 'wall', semPick: true, cortina: true, avulsa: true, transparente: a.transparente, donoCortina: a.cortina, ...(a.materialId ? { materialId: a.materialId } : {}) };
     mesh.visible = o.view.style !== 'wireframe';
     desenhos.push({ malha: mesh, avulso: a });
     grupo.add(mesh);
