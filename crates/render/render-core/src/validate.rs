@@ -10,7 +10,8 @@
 use crate::limits::Limits;
 use crate::params::{SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON};
 use crate::scene::{
-    AlphaMode, DeltaOp, SceneDelta, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology, UvSource, VisibilityMode,
+    AlphaMode, ColorSpace, DeltaOp, NormalConvention, SceneDelta, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology,
+    UvSource, VisibilityMode,
 };
 use crate::settings::is_hex_color;
 use std::collections::{BTreeMap, BTreeSet};
@@ -96,6 +97,9 @@ pub enum WarningCode {
     UnsupportedMaterialField,
     OrphanOverride,
     IgnoredDeltaOp,
+    /// `colorSpace` que não bate com o slot (cor = srgb; normal/roughness = linear) ou `normalConvention`
+    /// `dx` fora do slot `normal`. Não recusa a cena: o pixel sai do slot de qualquer forma.
+    TextureRoleMismatch,
 }
 
 impl WarningCode {
@@ -111,6 +115,7 @@ impl WarningCode {
             Self::UnsupportedMaterialField => "unsupported_feature",
             Self::OrphanOverride => "orphan_override",
             Self::IgnoredDeltaOp => "unsupported_feature",
+            Self::TextureRoleMismatch => "texture_role_mismatch",
         }
     }
 }
@@ -400,6 +405,7 @@ pub fn validate_snapshot(snapshot: &SceneSnapshot, limits: &Limits, policy: Text
         }
         validate_texture(&mut report, texture, limits, policy);
     }
+    warn_texture_roles(&mut report, snapshot);
 
     if let Err(message) = snapshot.camera.validate() {
         report.push(field_issue(IssueCode::InvalidScene, "camera", message));
@@ -953,6 +959,50 @@ fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, li
                 Some(id.to_owned()),
                 format!("textura {:?} não existe no snapshot (CONTRATO-CENA §7.2)", texture.texture_id),
             ));
+        }
+    }
+}
+
+/// Coerência slot × espaço de cor × convenção (`§3.5`): só avisos, nunca erro.
+/// Cada par (textura, slot) avisa uma vez, mesmo que vários materiais a referenciem.
+fn warn_texture_roles(report: &mut ValidationReport, snapshot: &SceneSnapshot) {
+    let texturas: BTreeMap<&str, &SceneTexture> = snapshot.textures.iter().map(|texture| (texture.id.as_str(), texture)).collect();
+    let mut avisados = BTreeSet::new();
+    for material in &snapshot.materials {
+        for reference in &material.textures {
+            let Some(texture) = texturas.get(reference.texture_id.as_str()) else {
+                continue;
+            };
+            let slot = reference.slot;
+            if slot == TextureSlot::Unsupported || !avisados.insert((texture.id.as_str(), slot.as_str())) {
+                continue;
+            }
+            if texture.normal_convention == NormalConvention::Dx && slot != TextureSlot::Normal {
+                report.push_warning(SceneWarning::new(
+                    WarningCode::TextureRoleMismatch,
+                    "textures.normalConvention",
+                    Some(texture.id.clone()),
+                    format!(
+                        "normalConvention = dx só vale no slot normal; no slot {} o verde é invertido mesmo assim",
+                        slot.as_str()
+                    ),
+                ));
+            }
+            // spec: CONTRATO-CENA §3.5 (cor = srgb; normal e rugosidade = linear)
+            let esperado = if slot == TextureSlot::Color { ColorSpace::Srgb } else { ColorSpace::Linear };
+            if texture.color_space != esperado {
+                report.push_warning(SceneWarning::new(
+                    WarningCode::TextureRoleMismatch,
+                    "textures.colorSpace",
+                    Some(texture.id.clone()),
+                    format!(
+                        "slot {} pede colorSpace {}; a textura declara {}",
+                        slot.as_str(),
+                        esperado.as_str(),
+                        texture.color_space.as_str()
+                    ),
+                ));
+            }
         }
     }
 }

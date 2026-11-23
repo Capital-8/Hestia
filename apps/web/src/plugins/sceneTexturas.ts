@@ -16,6 +16,16 @@ export function texturasDoMaterial(m: Material, catalogo: TexturasCatalogo | nul
       textures: mapas.map((x) => ({ slot: x.slot, textureId: x.textureId })),
       textureMapping: { scaleMeters: t.escalaMetros, rotationDeg: t.rotacao, offsetMeters: [t.deslocamento[0], t.deslocamento[1]], repeat: t.repetir },
     },
-    texturas: mapas.map((x) => ({ id: x.textureId, mime: x.mime, hash: x.hash, uri: x.uri })),
+    // spec: CONTRATO-CENA §3.5 (cor = srgb; normal e rugosidade = linear; NormalDX = convenção dx)
+    texturas: mapas.map(
+      (x): SceneTexture => ({
+        id: x.textureId,
+        mime: x.mime,
+        hash: x.hash,
+        uri: x.uri,
+        colorSpace: x.slot === 'color' ? 'srgb' : 'linear',
+        ...(x.convencaoNormal === 'dx' ? { normalConvention: 'dx' as const } : {}),
+      }),
+    ),
   };
 }

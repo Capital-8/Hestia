@@ -324,7 +324,8 @@ export function blocosDaCena(project: Project, materiaisBase: ReadonlyMap<string
       if (textura && opcoes !== false) {
         const id = idTexturaDeBloco(textura);
         const local = opcoes.resolver?.(textura.sha256);
-        if (!texturas.has(id)) texturas.set(id, { id, mime: textura.mime, hash: local?.hash ?? hashProvisorioDeBloco(textura), uri: local?.uri ?? nomeTexturaDeBloco(textura) });
+        // spec: CONTRATO-CENA §3.5 (a textura de bloco é sempre de cor: srgb)
+        if (!texturas.has(id)) texturas.set(id, { id, mime: textura.mime, hash: local?.hash ?? hashProvisorioDeBloco(textura), uri: local?.uri ?? nomeTexturaDeBloco(textura), colorSpace: 'srgb' });
         // A textura já traz a cor (a cor do material era a média dela): o fator vira branco, como no 3D.
         comTextura = {
           ...comTextura,

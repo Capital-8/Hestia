@@ -115,6 +115,7 @@ fn with_extra_collections(snapshot: &SceneSnapshot) -> SceneSnapshot {
         hash: "blake3:1111111111111111111111111111111111111111111111111111111111111111".to_owned(),
         uri: "textures/concreto.png".to_owned(),
         color_space: render_core::scene::ColorSpace::Srgb,
+        normal_convention: Default::default(),
         width: Some(1024),
         height: Some(1024),
     });
@@ -124,6 +125,7 @@ fn with_extra_collections(snapshot: &SceneSnapshot) -> SceneSnapshot {
         hash: "blake3:2222222222222222222222222222222222222222222222222222222222222222".to_owned(),
         uri: "textures/normal.png".to_owned(),
         color_space: render_core::scene::ColorSpace::Linear,
+        normal_convention: Default::default(),
         width: Some(512),
         height: Some(512),
     });
@@ -306,4 +308,23 @@ fn validacao_de_snapshot_com_colecoes_extras_passa() {
     let snapshot = with_extra_collections(&snapshot());
     let report = validate_snapshot(&snapshot, &Limits::desktop(), TexturePolicy::RejectTooLarge);
     assert!(report.is_valid(), "issues = {:?}", report.issues);
+}
+
+// spec: CONTRATO-CENA §3.5 (normalConvention entra no hash só quando `dx`; `gl` = default, hash inalterado)
+#[test]
+fn normal_convention_dx_muda_o_hash_de_cena_e_gl_nao() {
+    let original = with_extra_collections(&snapshot());
+    let hash_original = render_core::hash::scene_hash(&original);
+
+    let mut explicit_gl = original.clone();
+    explicit_gl
+        .textures
+        .iter_mut()
+        .for_each(|texture| texture.normal_convention = render_core::scene::NormalConvention::Gl);
+    assert_eq!(render_core::hash::scene_hash(&explicit_gl), hash_original);
+
+    let mut dx = original.clone();
+    let normal = dx.textures.iter_mut().find(|texture| texture.id == "t_normal").expect("textura de normal");
+    normal.normal_convention = render_core::scene::NormalConvention::Dx;
+    assert_ne!(render_core::hash::scene_hash(&dx), hash_original);
 }

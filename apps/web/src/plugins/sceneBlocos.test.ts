@@ -68,6 +68,7 @@ describe('blocos no contrato de cena (W9)', () => {
     expect(t.uri).toBe(`bloco-${tex.sha256.slice(0, 32)}.png`);
     expect(t.hash).toBe(`sha256:${tex.sha256}`);
     expect(t.mime).toBe('image/png');
+    expect(t.colorSpace).toBe('srgb');
     expect(idTexturaDeBloco(tex)).toBe(t.id);
     expect(nomeTexturaDeBloco(tex)).toBe(t.uri);
     expect(hashProvisorioDeBloco(tex)).toBe(t.hash);

@@ -305,6 +305,7 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 | `textures[].slot` | `color`/`normal`/`roughness` | `metalness`/`emissive`/`ao`/`displacement` são **[v2]** |
 | `textureMapping` | sim | escala em metros, rotação em graus, offset em metros, repeat; só vale com `uvSource = world` |
 | `uvSource` | sim, aditivo (W9) | `world` (padrão): planar em metros por `textureMapping`; `mesh`: coordenada = `mesh.uvs` (repetições da textura, origem no canto superior esquerdo, §2.3), usada pelas texturas embutidas dos blocos. Material `mesh` em malha sem `uvs` cai no fator de cor, com aviso `texture_fallback` |
+| `alphaMode`, `alphaCutoff`, `normalScale` (aditivo, W9h) | tipo TS aceita; o sidecar lê | `alphaMode` já é lido pelo sidecar (`mask` = v2, recusado). **`alphaCutoff` não existe no `SceneMaterial` do Rust na v1**: é ignorado (serde descarta o campo), e o limiar `mask` é v2. `normalScale` é lido e default 1 |
 
 - Material é **somente leitura**: o render não altera o projeto. Override é um mapa separado (§3.9).
 - Material referenciado por grupo/entidade e ausente na coleção é `invalid_scene` (não usar default silencioso).
@@ -325,12 +326,19 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 }
 ```
 
+Mapa de normal do catálogo (convenção DirectX, `NormalDX.jpg`):
+
+```json
+{ "id": "Bricks003:normal", "mime": "image/jpeg", "colorSpace": "linear", "normalConvention": "dx", "…": "…" }
+```
+
 | Campo | Regra |
 |---|---|
 | `mime` | allowlist v1: `image/png`, `image/jpeg`; `image/webp` e `image/ktx2` são **[v2]** |
 | `hash` | BLAKE3 dos **bytes do arquivo** (não dos pixels decodificados) |
 | `uri` | caminho relativo à raiz do projeto ou absoluto dentro de raiz permitida; nunca `data:` |
-| `colorSpace` | `srgb` para cor; `linear` para normal/roughness; default `srgb` |
+| `colorSpace` | `srgb` para cor; `linear` para normal/roughness; default `srgb`. Incoerência entre o slot e o espaço de cor é **aviso** `texture_role_mismatch` (não recusa a cena) |
+| `normalConvention` | `gl` (default) ou `dx`. Só faz sentido no slot `normal`: com `dx`, o sidecar **inverte o canal verde** (`255 − G`) logo após o decode e **antes** dos mips/renormalização. Valor fora de `gl`/`dx` é erro de parse. `dx` fora do slot `normal` é aviso `texture_role_mismatch`; o sidecar inverte o verde da textura do mesmo jeito (a inversão é por textura, não por slot), por isso o host só emite `dx` no mapa de normal. Ausente ou `gl` não entra no hash canônico (§5.3); `dx` entra |
 | `width`/`height` | opcionais; se presentes, o backend confere no decode |
 
 - Bytes são carregados **fora do protocolo** (arquivo no desktop; blob/OPFS no web **[a confirmar]**). O protocolo
@@ -345,6 +353,11 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
   desconhecido = `invalid_scene`.
 - Textura ausente no disco: `asset_missing` no job; no preview, o material cai para `color` e o backend emite um
   aviso (uma vez por hash).
+- **Coerência slot × espaço de cor × convenção** (W9h): `color` pede `srgb`; `normal` e `roughness` pedem `linear`.
+  Divergência, ou `normalConvention: dx` fora do slot `normal`, gera aviso `texture_role_mismatch` (uma vez por par
+  textura + slot). O pixel sai do slot de qualquer forma; o aviso só diz que o dado declarado não bate com o uso.
+- Cache do sidecar: a textura é relida quando muda `hash` **ou** `normalConvention` (mudar só a convenção relê o
+  mesmo arquivo com a inversão nova).
 
 ### 3.6 Luzes **[v2]**
 
@@ -671,7 +684,7 @@ sha256(
     sort(e.materialIds ?? []).join(",") + "\n"
   ).join("") +
   sort(materials).map(m => canonicalMaterial(m)).join("") +
-  sort(textures).map(t => t.id + "\n" + t.hash + "\n" + t.colorSpace + "\n").join("") +
+  sort(textures).map(t => t.id + "\n" + t.hash + "\n" + t.colorSpace + "\n" + (t.normalConvention === "dx" ? "normalConvention\ndx\n" : "")).join("") +
   canonicalTerrain(terrain) +
   sort(lights).map(canonicalLight).join("")
 )

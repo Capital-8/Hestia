@@ -16,9 +16,23 @@ describe('texturas do material para o contrato de cena', () => {
     expect(r.campos.textures).toEqual([{ slot: 'color', textureId: 'Bricks003:color' }, { slot: 'normal', textureId: 'Bricks003:normal' }]);
     expect(r.campos.textureMapping).toEqual({ scaleMeters: 0.5, rotationDeg: 90, offsetMeters: [0.1, 0.2], repeat: true });
     expect(r.texturas).toEqual([
-      { id: 'Bricks003:color', mime: 'image/jpeg', hash: 'c1', uri: 'https://x.dev/textures/Bricks003/Color.jpg' },
-      { id: 'Bricks003:normal', mime: 'image/jpeg', hash: 'n1', uri: 'https://x.dev/textures/Bricks003/NormalDX.jpg' },
+      { id: 'Bricks003:color', mime: 'image/jpeg', hash: 'c1', uri: 'https://x.dev/textures/Bricks003/Color.jpg', colorSpace: 'srgb' },
+      { id: 'Bricks003:normal', mime: 'image/jpeg', hash: 'n1', uri: 'https://x.dev/textures/Bricks003/NormalDX.jpg', colorSpace: 'linear', normalConvention: 'dx' },
     ]);
+  });
+  it('mapa de normal do NormalDX vai com convenção dx; cor fica srgb e rugosidade fica linear sem convenção', () => {
+    const cat = montarCatalogo([
+      { key: 'textures/Brick002/Color.jpg', size: 1, etag: 'c2' },
+      { key: 'textures/Brick002/NormalDX.jpg', size: 1, etag: 'n2' },
+      { key: 'textures/Brick002/Roughness.jpg', size: 1, etag: 'r2' },
+    ]);
+    const r = texturasDoMaterial(comTextura('catalogo:Brick002'), cat, 'https://x.dev')!;
+    const porId = Object.fromEntries(r.texturas.map((t) => [t.id, t]));
+    expect(porId['Brick002:color']).toMatchObject({ colorSpace: 'srgb' });
+    expect(porId['Brick002:color']).not.toHaveProperty('normalConvention');
+    expect(porId['Brick002:normal']).toMatchObject({ colorSpace: 'linear', normalConvention: 'dx' });
+    expect(porId['Brick002:roughness']).toMatchObject({ colorSpace: 'linear' });
+    expect(porId['Brick002:roughness']).not.toHaveProperty('normalConvention');
   });
   it('sem textura, catálogo ainda não baixado, id fora do catálogo ou id de outro tipo: null', () => {
     expect(texturasDoMaterial(base, catalogo, 'https://x.dev')).toBeNull();

@@ -12,6 +12,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use render_core::scene::NormalConvention;
+
 use crate::upload::srgb_to_linear;
 
 /// Imagem RGBA8 pronta para upload, linha a linha e sem padding.
@@ -20,6 +22,20 @@ pub struct CpuImage {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+}
+
+/// Põe o mapa de normal na convenção OpenGL, que é a que o shader lê (`§3.5`).
+///
+/// Com `dx` o canal verde vem invertido (`+Y` = `-v`): aqui ele vira `255 - G`. Com `gl` nada muda.
+/// Roda sobre a imagem já decodificada e **antes** da cadeia de mips, para que a média e a
+/// renormalização sejam feitas na convenção final.
+pub fn apply_normal_convention(image: &mut CpuImage, convention: NormalConvention) {
+    if convention != NormalConvention::Dx {
+        return;
+    }
+    for pixel in image.rgba.chunks_exact_mut(4) {
+        pixel[1] = u8::MAX - pixel[1];
+    }
 }
 
 /// Como a cadeia de mips trata os canais RGB.
@@ -504,6 +520,66 @@ mod tests {
         };
         let chain = mip_chain(&base, MipKind::Normal);
         assert_eq!(chain[1].rgba, vec![128, 128, 255, 255]);
+    }
+
+    #[test]
+    fn dx_inverte_so_o_verde() {
+        let mut image = CpuImage {
+            width: 1,
+            height: 1,
+            rgba: vec![128, 200, 255, 255],
+        };
+        apply_normal_convention(&mut image, NormalConvention::Dx);
+        assert_eq!(image.rgba, vec![128, 55, 255, 255]);
+    }
+
+    #[test]
+    fn gl_nao_altera_a_imagem() {
+        let mut image = CpuImage {
+            width: 1,
+            height: 1,
+            rgba: vec![128, 200, 255, 255],
+        };
+        apply_normal_convention(&mut image, NormalConvention::Gl);
+        assert_eq!(image.rgba, vec![128, 200, 255, 255]);
+    }
+
+    #[test]
+    fn dx_em_textura_2x2_inverte_cada_verde_e_preserva_r_b_a() {
+        let mut image = CpuImage {
+            width: 2,
+            height: 2,
+            rgba: vec![0, 0, 0, 0, 255, 255, 255, 255, 10, 20, 30, 128, 128, 128, 128, 7],
+        };
+        apply_normal_convention(&mut image, NormalConvention::Dx);
+        assert_eq!(image.rgba, vec![0, 255, 0, 0, 255, 0, 255, 255, 10, 235, 30, 128, 128, 127, 128, 7]);
+    }
+
+    #[test]
+    fn dx_antes_dos_mips_gera_o_mesmo_mip_que_gl_e_renormaliza() {
+        // Mesmos normais nas duas convenções: a versão DX tem o verde invertido.
+        let gl = CpuImage {
+            width: 2,
+            height: 2,
+            rgba: vec![200, 60, 230, 255, 60, 200, 230, 255, 128, 128, 255, 255, 180, 90, 220, 255],
+        };
+        let mut dx = CpuImage {
+            width: 2,
+            height: 2,
+            rgba: vec![200, 195, 230, 255, 60, 55, 230, 255, 128, 127, 255, 255, 180, 165, 220, 255],
+        };
+        apply_normal_convention(&mut dx, NormalConvention::Dx);
+        assert_eq!(dx.rgba, gl.rgba);
+
+        let chain_dx = mip_chain(&dx, MipKind::Normal);
+        let chain_gl = mip_chain(&gl, MipKind::Normal);
+        assert_eq!(chain_dx[1].rgba, chain_gl[1].rgba);
+
+        // O vetor do mip continua unitário (não degenera) e decodifica perto de comprimento 1.
+        let mip = &chain_dx[1].rgba;
+        let decode = |byte: u8| f32::from(byte) / 255.0 * 2.0 - 1.0;
+        let length = (decode(mip[0]).powi(2) + decode(mip[1]).powi(2) + decode(mip[2]).powi(2)).sqrt();
+        assert!((0.98..=1.02).contains(&length), "comprimento {length}");
     }
 
     #[test]

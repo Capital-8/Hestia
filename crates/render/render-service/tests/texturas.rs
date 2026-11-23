@@ -140,6 +140,7 @@ fn texture(bytes: &[u8], uri: &str) -> SceneTexture {
         hash: blake3_tagged(bytes),
         uri: uri.to_owned(),
         color_space: Default::default(),
+        normal_convention: Default::default(),
         width: Some(2),
         height: Some(2),
     }
@@ -153,6 +154,7 @@ fn jpeg_texture(bytes: &[u8], uri: &str) -> SceneTexture {
         hash: blake3_tagged(bytes),
         uri: uri.to_owned(),
         color_space: Default::default(),
+        normal_convention: Default::default(),
         width: Some(256),
         height: Some(256),
     }

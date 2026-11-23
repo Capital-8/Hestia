@@ -45,7 +45,7 @@
 //! separador (por isso a vírgula é escapada nos textos que entram em lista).
 
 use crate::params::{BLAKE3_PREFIX, MESH_HASH_VERSION, SCENE_HASH_ALGO};
-use crate::scene::{MeshGroup, MeshParts, SceneHash, SceneLight, SceneMaterial, SceneSnapshot, TextureMapping};
+use crate::scene::{MeshGroup, MeshParts, NormalConvention, SceneHash, SceneLight, SceneMaterial, SceneSnapshot, TextureMapping};
 use crate::settings::RenderSettings;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -330,6 +330,13 @@ pub fn scene_manifest(snapshot: &SceneSnapshot) -> String {
         out.push('\n');
         write_field(&mut out, texture.color_space.as_str());
         out.push('\n');
+        // Só `dx` entra no canônico (o default `gl` fica de fora): cenas sem o campo mantêm o hash de antes.
+        if texture.normal_convention != NormalConvention::Gl {
+            write_field(&mut out, "normalConvention");
+            out.push('\n');
+            write_field(&mut out, texture.normal_convention.as_str());
+            out.push('\n');
+        }
     }
 
     out.push_str(&canonical_terrain(snapshot));
