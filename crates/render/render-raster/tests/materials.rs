@@ -750,7 +750,10 @@ fn checker_scene(mesh: SceneMesh, material: SceneMaterial) -> SceneSnapshot {
 fn assert_pixel(frame: &Frame, column: u32, row: u32, expected: [u8; 3], what: &str) {
     let got = albedo_at(frame, SIDE, column, row);
     for channel in 0..3 {
-        assert!((i32::from(got[channel]) - i32::from(expected[channel])).abs() <= 2, "{what}: pixel ({column},{row}) = {got:?}, esperado {expected:?}");
+        assert!(
+            (i32::from(got[channel]) - i32::from(expected[channel])).abs() <= 2,
+            "{what}: pixel ({column},{row}) = {got:?}, esperado {expected:?}"
+        );
     }
 }
 
@@ -764,7 +767,10 @@ fn w9_uv_da_malha_pinta_cada_casa_do_checker_2x2() {
         return;
     };
     rig.uploader.register_image("tex-bloco", red_blue_image());
-    let scene = checker_scene(uv_quad("w9-quad-1x", 64.5, 192.5, 64.5, 192.5, 1.0), block_material("mb", "#ffffff", Some("tex-bloco")));
+    let scene = checker_scene(
+        uv_quad("w9-quad-1x", 64.5, 192.5, 64.5, 192.5, 1.0),
+        block_material("mb", "#ffffff", Some("tex-bloco")),
+    );
     let upload = rig.upload(&scene);
     assert_eq!(upload.uv_fallback_groups, 0);
     let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
@@ -783,7 +789,10 @@ fn w9_uv_com_repeticao_2x_repete_o_padrao() {
         return;
     };
     rig.uploader.register_image("tex-bloco", red_blue_image());
-    let scene = checker_scene(uv_quad("w9-quad-2x", 64.5, 192.5, 64.5, 192.5, 2.0), block_material("mb", "#ffffff", Some("tex-bloco")));
+    let scene = checker_scene(
+        uv_quad("w9-quad-2x", 64.5, 192.5, 64.5, 192.5, 2.0),
+        block_material("mb", "#ffffff", Some("tex-bloco")),
+    );
     let upload = rig.upload(&scene);
     let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
     let centres = [80_u32, 112, 144, 176];
@@ -803,7 +812,10 @@ fn w9_cor_do_material_multiplica_a_textura_embutida() {
         return;
     };
     rig.uploader.register_image("tex-bloco", red_blue_image());
-    let scene = checker_scene(uv_quad("w9-quad-tint", 64.5, 192.5, 64.5, 192.5, 1.0), block_material("mb", "#808080", Some("tex-bloco")));
+    let scene = checker_scene(
+        uv_quad("w9-quad-tint", 64.5, 192.5, 64.5, 192.5, 1.0),
+        block_material("mb", "#808080", Some("tex-bloco")),
+    );
     let upload = rig.upload(&scene);
     let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
     assert_pixel(&frame, 96, 96, [128, 0, 0], "vermelho com fator cinza médio");

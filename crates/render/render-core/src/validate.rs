@@ -9,7 +9,9 @@
 
 use crate::limits::Limits;
 use crate::params::{SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON};
-use crate::scene::{AlphaMode, DeltaOp, SceneDelta, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology, UvSource, VisibilityMode};
+use crate::scene::{
+    AlphaMode, DeltaOp, SceneDelta, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology, UvSource, VisibilityMode,
+};
 use crate::settings::is_hex_color;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -485,7 +487,9 @@ fn warn_mesh_uv_without_uvs(report: &mut ValidationReport, snapshot: &SceneSnaps
     let mut owner_has_uvs: std::collections::BTreeMap<&str, bool> = std::collections::BTreeMap::new();
     for entity in &snapshot.entities {
         if let Some(mesh) = entity.mesh.as_ref().filter(|mesh| !mesh.shared) {
-            owner_has_uvs.entry(mesh.hash.as_str()).or_insert(!mesh.uvs.is_empty() || mesh.binary.as_ref().is_some_and(|b| b.layout.uvs.is_some()));
+            owner_has_uvs
+                .entry(mesh.hash.as_str())
+                .or_insert(!mesh.uvs.is_empty() || mesh.binary.as_ref().is_some_and(|b| b.layout.uvs.is_some()));
         }
     }
     let mut warned: BTreeSet<(&str, &str)> = BTreeSet::new();
@@ -494,7 +498,11 @@ fn warn_mesh_uv_without_uvs(report: &mut ValidationReport, snapshot: &SceneSnaps
         if owner_has_uvs.get(mesh.hash.as_str()).copied().unwrap_or(true) {
             continue;
         }
-        let used = mesh.groups.iter().filter_map(|group| group.material_id.as_deref()).chain(entity.material_ids.iter().map(String::as_str));
+        let used = mesh
+            .groups
+            .iter()
+            .filter_map(|group| group.material_id.as_deref())
+            .chain(entity.material_ids.iter().map(String::as_str));
         for material_id in used.filter(|id| mesh_materials.contains(id)) {
             if warned.insert((mesh.hash.as_str(), material_id)) {
                 report.push_warning(SceneWarning::new(

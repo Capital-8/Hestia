@@ -32,6 +32,8 @@ export interface SceneMesh {
   groups: Array<{ start: number; count: number; materialId: MaterialId | null }>;
   /** Hash de conteúdo: igual = geometria igual, o plugin pode reaproveitar o que já tem. */
   hash: string;
+  /** `true` = só o hash (arrays vazios): a geometria já veio, completa, em outra entidade da mesma mensagem (`CONTRATO-CENA §3.3`). */
+  shared?: boolean;
 }
 
 /** `kind` é o nome da família do Hestia em texto livre (`wall`, `floor`, `slab`, `roof`, `opening`...). */

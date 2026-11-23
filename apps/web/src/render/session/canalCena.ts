@@ -8,6 +8,7 @@
 
 import { applyDelta, type SceneDelta, type SceneSnapshot } from '@hestia/plugin-api';
 import { CacheCaixas, caixaDaCena, type Caixa3 } from '../camera/orbit.ts';
+import { snapshotParaOFio } from './malhasCompartilhadas.ts';
 import type { RenderSessionState } from './types.ts';
 
 export interface AcoesCanalCena {
@@ -145,7 +146,7 @@ export class CanalCena {
 
   enviarSnapshot(): void {
     if (!this.cena) return;
-    this.acoes.enviar({ t: 'scene.snapshot', snapshot: this.cena });
+    this.acoes.enviar({ t: 'scene.snapshot', snapshot: snapshotParaOFio(this.cena) });
   }
 
   private enviarResync(): void {

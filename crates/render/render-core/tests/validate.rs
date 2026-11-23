@@ -682,7 +682,16 @@ fn w9_malha_sem_uvs_em_material_de_malha_avisa_uma_vez() {
     };
     for id in ["a", "b"] {
         let mut entity = SceneEntity::new(id, "furniture");
-        entity.mesh = Some(if id == "a" { mesh.clone() } else { SceneMesh { positions: Vec::new(), indices: Vec::new(), shared: true, ..mesh.clone() } });
+        entity.mesh = Some(if id == "a" {
+            mesh.clone()
+        } else {
+            SceneMesh {
+                positions: Vec::new(),
+                indices: Vec::new(),
+                shared: true,
+                ..mesh.clone()
+            }
+        });
         snapshot.entities.push(entity);
     }
     let report = desktop_report(&snapshot);

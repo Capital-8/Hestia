@@ -57,7 +57,7 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
 | Cabeçalho | `projectId`, `projectName`, `revision`, `units`, `axes` | + `contract`, `sceneHash` | `contract` = `render-scene/1.2` |
 | Entidade | `id`, `kind`, `name`, `levelId`, `materialIds`, `transform`, `mesh`, `visible` | + `aabb?`, `mesh.shared?` | nada removido |
 | Malha | `positions`, `normals?`, `uvs?`, `indices`, `groups`, `hash` | + `vertexCount`, `indexCount`, `topology`, `binary?`, `aabb?` | inline continua válido |
-| Material | `id`, `name`, `color`, `gloss`, `opacity`, `textures`, `textureMapping` | + `metalness?`, `alphaMode?`, `doubleSided?`, `normalScale?` | emissivo é v2 |
+| Material | `id`, `name`, `color`, `gloss`, `opacity`, `textures`, `textureMapping` | + `metalness?`, `alphaMode?`, `doubleSided?`, `normalScale?`, `uvSource?` | emissivo é v2; `uvSource` é aditivo (W9) |
 | Textura | `id`, `mime`, `hash`, `uri` | + `colorSpace?`, `width?`, `height?` | bytes fora do protocolo |
 | Luzes | não existe | `lights[]` | v1 sempre vazio |
 | Terreno | não existe | `terrain` | project/plane/none |
@@ -303,7 +303,8 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 | `normalScale` | sim | multiplicador da normal map |
 | `emissive`/`emissiveStrength` | **[v2]** | se vier na v1, é ignorado com aviso |
 | `textures[].slot` | `color`/`normal`/`roughness` | `metalness`/`emissive`/`ao`/`displacement` são **[v2]** |
-| `textureMapping` | sim | escala em metros, rotação em graus, offset em metros, repeat |
+| `textureMapping` | sim | escala em metros, rotação em graus, offset em metros, repeat; só vale com `uvSource = world` |
+| `uvSource` | sim, aditivo (W9) | `world` (padrão): planar em metros por `textureMapping`; `mesh`: coordenada = `mesh.uvs` (repetições da textura, origem no canto superior esquerdo, §2.3), usada pelas texturas embutidas dos blocos. Material `mesh` em malha sem `uvs` cai no fator de cor, com aviso `texture_fallback` |
 
 - Material é **somente leitura**: o render não altera o projeto. Override é um mapa separado (§3.9).
 - Material referenciado por grupo/entidade e ausente na coleção é `invalid_scene` (não usar default silencioso).

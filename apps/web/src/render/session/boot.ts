@@ -21,6 +21,7 @@ import {
   type SceneSnapshot,
 } from '@hestia/plugin-api';
 import type { SupervisorRender } from '../supervisor.ts';
+import { snapshotParaOFio } from './malhasCompartilhadas.ts';
 import { ErroSessaoRender, falhaFatalDeMensagem, type RenderHelloResumo, type RenderPrepareStep } from './types.ts';
 
 /** Relógio injetável (testes usam um relógio manual; o store compartilha o mesmo). */
@@ -268,7 +269,7 @@ export async function prepararSessao(opcoes: OpcoesPreparo): Promise<ResultadoPr
     enviarConferindo(backend, welcome as unknown as Record<string, unknown>, perfil);
 
     aoEtapa?.('cena');
-    enviarConferindo(backend, { t: 'scene.snapshot', snapshot: cena }, perfil);
+    enviarConferindo(backend, { t: 'scene.snapshot', snapshot: snapshotParaOFio(cena) }, perfil);
 
     aoEtapa?.('settings');
     enviarConferindo(backend, { t: 'render.settings.set', settingsRev, settings }, perfil);
