@@ -47,7 +47,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
     const r = resolverMaterial(ctx(), { tipo: 'projeto', materialId: 'mat_a' })!;
     expect(r.id).toBe('mat_a');
     expect(r.chave).toMatch(/^[0-9a-f]{12}$/);
-    expect(r.scene).toEqual({ id: 'mat_a', name: 'mat_a', color: '#808080', gloss: 0.5, opacity: 1 });
+    expect(r.scene).toEqual({ id: 'mat_a', name: 'mat_a', color: '#808080', gloss: 0.375, opacity: 1 });
     expect(r.texturas).toEqual([]);
   });
 
@@ -58,30 +58,30 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
   it('vidro mat_vidro + smoke: id mat_vidro#smoke, cor #5f6368, opacidade 0.55 e gloss do base', () => {
     const r = resolverMaterial(ctx(), { tipo: 'projeto', materialId: 'mat_vidro', vidro: 'smoke' })!;
     expect(r.id).toBe('mat_vidro#smoke');
-    expect(r.scene).toEqual({ id: 'mat_vidro#smoke', name: 'mat_vidro', color: '#5f6368', gloss: 0.5, opacity: 0.55 });
+    expect(r.scene).toEqual({ id: 'mat_vidro#smoke', name: 'mat_vidro', color: '#5f6368', gloss: 0.375, opacity: 0.55 });
   });
 
   it('vidro de tipo desconhecido é ignorado: id mat_vidro, sem sufixo', () => {
     expect(resolverMaterial(ctx(), { tipo: 'projeto', materialId: 'mat_vidro', vidro: 'desconhecido' })!.id).toBe('mat_vidro');
   });
 
-  it('vidro frosted usa o gloss do tipo (0,2); o metal do base continua', () => {
+  it('vidro frosted usa o gloss do tipo (0,2 ⇒ 0,15 no contrato); o metal do base continua', () => {
     const c = ctx({ materiais: { mat_vidro: matBase('mat_vidro', '#88ccdd', 0.5, { aparencia: { metal: 0.9 } }) } });
-    expect(resolverMaterial(c, { tipo: 'projeto', materialId: 'mat_vidro', vidro: 'frosted' })!.scene).toEqual({ id: 'mat_vidro#frosted', name: 'mat_vidro', color: '#eef2f4', gloss: 0.2, opacity: 0.75, metalness: 0.9 });
+    expect(resolverMaterial(c, { tipo: 'projeto', materialId: 'mat_vidro', vidro: 'frosted' })!.scene).toEqual({ id: 'mat_vidro#frosted', name: 'mat_vidro', color: '#eef2f4', gloss: 0.15, opacity: 0.75, metalness: 0.9 });
   });
 
   it('componente usa o material do projeto quando o id coincide e o da biblioteca quando não', () => {
     const c = ctx({ componentes: { comp_corpo: matBase('comp_corpo', '#c9a176', 0.25) }, materiais: { comp_corpo: matBase('comp_corpo', '#b9bec4', 0.65) } });
-    expect(resolverMaterial(c, { tipo: 'componente', materialId: 'comp_corpo' })!.scene).toMatchObject({ color: '#b9bec4', gloss: 0.65 });
+    expect(resolverMaterial(c, { tipo: 'componente', materialId: 'comp_corpo' })!.scene).toMatchObject({ color: '#b9bec4', gloss: 0.4875 });
     const semProjeto = ctx({ componentes: { comp_corpo: matBase('comp_corpo', '#c9a176', 0.25) } });
-    expect(resolverMaterial(semProjeto, { tipo: 'componente', materialId: 'comp_corpo' })!.scene).toEqual({ id: 'comp_corpo', name: 'comp_corpo', color: '#c9a176', gloss: 0.25, opacity: 1 });
+    expect(resolverMaterial(semProjeto, { tipo: 'componente', materialId: 'comp_corpo' })!.scene).toEqual({ id: 'comp_corpo', name: 'comp_corpo', color: '#c9a176', gloss: 0.1875, opacity: 1 });
     expect(resolverMaterial(semProjeto, { tipo: 'componente', materialId: 'sumiu' })).toBeNull();
   });
 
   it('bloco m1 sem UV e de dois lados: id m1#nu#ds, sem textures e doubleSided', () => {
     const r = resolverMaterial(ctx(), { tipo: 'bloco', assetId: 'fa1', fmIndex: 0, semUv: true, duplaFace: true })!;
     expect(r.id).toBe('m1#nu#ds');
-    expect(r.scene).toEqual({ id: 'm1#nu#ds', name: 'Cinza', color: '#808080', gloss: 0.5, opacity: 1, doubleSided: true });
+    expect(r.scene).toEqual({ id: 'm1#nu#ds', name: 'Cinza', color: '#808080', gloss: 0.375, opacity: 1, doubleSided: true });
     expect(r.scene.textures).toBeUndefined();
   });
 
@@ -95,7 +95,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
       id: 'm2',
       name: 'Cinza',
       color: '#ffffff',
-      gloss: 0.5,
+      gloss: 0.375,
       opacity: 1,
       textures: [{ slot: 'color', textureId: 'bloco-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }],
       textureMapping: { scaleMeters: 0.5, rotationDeg: 0, offsetMeters: [0, 0], repeat: true },
@@ -104,7 +104,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
     // Sem UVs, a embutida é removida e o id ganha #nu (a cor volta à do material).
     const nu = resolverMaterial(c, { tipo: 'bloco', assetId: 'fa1', fmIndex: 0, semUv: true, duplaFace: false })!;
     expect(nu.id).toBe('m2#nu');
-    expect(nu.scene).toEqual({ id: 'm2#nu', name: 'Cinza', color: '#808080', gloss: 0.5, opacity: 1 });
+    expect(nu.scene).toEqual({ id: 'm2#nu', name: 'Cinza', color: '#808080', gloss: 0.375, opacity: 1 });
   });
 
   it('textura de catálogo do material do projeto vence a embutida aprovada (bloco, mapeamento planar)', () => {
@@ -140,7 +140,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
       id: 'comp_corpo',
       name: 'comp_corpo',
       color: '#c9a176',
-      gloss: 0.25,
+      gloss: 0.1875,
       opacity: 1,
       textures: [{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }],
       textureMapping: { scaleMeters: 1 / 1.35, rotationDeg: 0, offsetMeters: [0, 0], repeat: true },
@@ -168,7 +168,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
       id: 'mat_carvalho',
       name: 'mat_carvalho',
       color: '#ceaa74',
-      gloss: 0.45,
+      gloss: 0.3375,
       opacity: 1,
       textures: [{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }],
       textureMapping: { scaleMeters: 1.2, rotationDeg: 0, offsetMeters: [0.1, 0.2], repeat: true },

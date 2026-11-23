@@ -3,13 +3,14 @@
  *
  * O 3D usa `aparencia.rugosidade` como `roughness` (`materiais3d.ts:135`) e `aparencia.metal` como `metalness`; o
  * contrato guarda o brilho, complemento da rugosidade (`roughness = 1 − gloss`, `material.rs:104-106`). Valores
- * literais calculados à mão: 1 − 0,2 = 0,8. Material sem `aparencia` mantém exatamente a saída anterior.
+ * literais calculados à mão: 1 − 0,2 = 0,8. Sem `aparencia.rugosidade` vale a regra da W9r (`gloss = 0,75 × brilho`).
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createEmptyProject, type Material, type Project } from '@hestia/model';
+import { createEmptyProject, type FurnitureAsset, type Material, type Project } from '@hestia/model';
 import type { SceneContent } from '@hestia/plugin-api';
 import { buildSceneContent, materialDaCena, propriedadesPbr } from './sceneExport.ts';
+import { resolverMaterial, type ContextoMaterial } from './resolverMaterial.ts';
 
 const aco: Material = { id: 'meu', name: 'Aço escovado', color: '#b9bec4', hatch: 'none', gloss: 0.5, opacity: 1, cost: 0, unit: 'm2' };
 
@@ -61,10 +62,10 @@ describe('W9j — propriedades PBR do material do projeto', () => {
     expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.8, opacity: 1, metalness: 0.9 });
   });
 
-  it('sem aparencia a saída é IGUAL à de antes (gloss do material, sem chave metalness)', () => {
+  it('sem aparencia o gloss vai para o contrato como 0,75 × brilho (W9r; o resto igual ao de antes)', () => {
     const m = materialDaCena(aco, semCatalogo).material;
-    // Valor literal do comportamento anterior à W9j (`materialDaCena`: só `color`/`gloss`/`opacity` do material).
-    expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.5, opacity: 1 });
+    // W9r: 3D `roughness = 1 − 0,5·0,75 = 0,625`; contrato `gloss = 0,75·0,5 = 0,375` ⇒ `1 − 0,375 = 0,625`.
+    expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.375, opacity: 1 });
     expect('metalness' in m).toBe(false);
   });
 
@@ -90,7 +91,7 @@ describe('W9j — componente da biblioteca e vidro tingido pelo mesmo caminho', 
       id: 'comp_corpo',
       name: 'Componente · corpo',
       color: '#c9a176',
-      gloss: 0.25,
+      gloss: 0.1875,
       opacity: 1,
       textures: [{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }],
       textureMapping: { scaleMeters: 1 / 1.35, rotationDeg: 0, offsetMeters: [0, 0], repeat: true },
@@ -106,10 +107,68 @@ describe('W9j — componente da biblioteca e vidro tingido pelo mesmo caminho', 
     expect(v).toEqual({ id: 'mat_vidro#smoke', name: 'Vidro', color: '#5f6368', gloss: 0.8, opacity: 0.55, metalness: 0.9 });
   });
 
-  it('vidro com gloss próprio no tipo (frosted) mantém o gloss da tabela (0,2)', () => {
+  it('vidro com gloss próprio no tipo (frosted) leva o gloss da tabela pela regra do 3D (0,2 ⇒ 0,15)', () => {
     const vidro: Material = { id: 'mat_vidro', name: 'Vidro', color: '#88ccdd', hatch: 'none', gloss: 0.5, opacity: 0.3, cost: 0, unit: 'm2' };
     const c = contrato(projetoCom(vidro), 'mat_vidro#frosted');
     const v = c.materials.find((x) => x.id === 'mat_vidro#frosted')!;
-    expect(v).toEqual({ id: 'mat_vidro#frosted', name: 'Vidro', color: '#eef2f4', gloss: 0.2, opacity: 0.75 });
+    // W9r: `APARENCIA_VIDRO.frosted.gloss = 0,2` ⇒ 3D `roughness = 1 − 0,2·0,75 = 0,85`; contrato 0,75·0,2 = 0,15.
+    expect(v).toEqual({ id: 'mat_vidro#frosted', name: 'Vidro', color: '#eef2f4', gloss: 0.15, opacity: 0.75 });
+  });
+});
+
+/**
+ * W9r — rugosidade padrão do 3D = rugosidade do render. Sem `aparencia.rugosidade`, o 3D usa
+ * `roughness = 1 − gloss·0,75` (`materiais3d.ts:135`) e o sidecar `roughness = 1 − gloss` (`material.rs:104-106`); o
+ * contrato leva `gloss = 0,75·gloss` por `glossDoContrato` (função única do resolvedor). Com rugosidade explícita,
+ * `gloss = 1 − rugosidade` como antes.
+ */
+describe('W9r — rugosidade do 3D no contrato (brilho 0,75 ×, literais à mão)', () => {
+  it('gloss 0,8 sem aparencia ⇒ 0,6 (1 − 0,6 = 0,4 = 1 − 0,8·0,75)', () => {
+    expect(propriedadesPbr({ ...aco, gloss: 0.8 }).gloss).toBe(0.6);
+  });
+
+  it('gloss 0 ⇒ 0; gloss 1 ⇒ 0,75', () => {
+    expect(propriedadesPbr({ ...aco, gloss: 0 }).gloss).toBe(0);
+    expect(propriedadesPbr({ ...aco, gloss: 1 }).gloss).toBe(0.75);
+  });
+
+  it('aparencia.rugosidade 0,2 ⇒ gloss 0,8 (inalterado, a rugosidade explícita manda)', () => {
+    expect(propriedadesPbr({ ...aco, gloss: 0.4, aparencia: { rugosidade: 0.2 } }).gloss).toBe(0.8);
+  });
+
+  it('fora de 0..1 no gloss é grampeado: 1,5 ⇒ 1; −0,5 ⇒ 0', () => {
+    expect(propriedadesPbr({ ...aco, gloss: 1.5 }).gloss).toBe(1);
+    expect(propriedadesPbr({ ...aco, gloss: -0.5 }).gloss).toBe(0);
+  });
+
+  it('bloco com fm.roughness 0,5 ⇒ gloss 0,375 (3D: gloss 0,5 e roughness 1 − 0,5·0,75 = 0,625)', () => {
+    const asset: FurnitureAsset = {
+      id: 'fa1',
+      name: 'Bloco',
+      sourceFileName: 'b.glb',
+      sourceFormat: 'glb',
+      contentHash: 'ab'.repeat(32),
+      defs: [],
+      materials: [{ id: 'm1', name: 'Cinza', color: '#808080', opacity: 1, category: 'other', roughness: 0.5, useEmbeddedTexture: false }],
+      textures: [],
+      bbox: { min: [0, 0, 0], max: [0, 0, 0] },
+      stats: { vertices: 0, triangles: 0, definitions: 0, textures: 0, sourceBytes: 0, assetBytes: 0 },
+    };
+    const ctx: ContextoMaterial = { materiais: {}, componentes: {}, vidro: {}, assets: { fa1: asset }, catalogo: null, base: '' };
+    expect(resolverMaterial(ctx, { tipo: 'bloco', assetId: 'fa1', fmIndex: 0, semUv: false, duplaFace: false })!.scene.gloss).toBe(0.375);
+  });
+
+  it('componente sem aparencia usa a mesma regra (comp_corpo gloss 0,25 ⇒ 0,1875); com aparencia não muda', () => {
+    const semAparencia: ContextoMaterial = {
+      materiais: {},
+      componentes: { comp_corpo: { id: 'comp_corpo', name: 'Componente · corpo', color: '#c9a176', hatch: 'solid', gloss: 0.25, opacity: 1, cost: 0, unit: 'm2' } },
+      vidro: {},
+      assets: {},
+      catalogo: null,
+      base: '',
+    };
+    expect(resolverMaterial(semAparencia, { tipo: 'componente', materialId: 'comp_corpo' })!.scene.gloss).toBe(0.1875);
+    const comAparencia: ContextoMaterial = { ...semAparencia, materiais: { comp_corpo: { ...semAparencia.componentes.comp_corpo!, aparencia: { rugosidade: 0.35 } } } };
+    expect(resolverMaterial(comAparencia, { tipo: 'componente', materialId: 'comp_corpo' })!.scene.gloss).toBe(0.65);
   });
 });

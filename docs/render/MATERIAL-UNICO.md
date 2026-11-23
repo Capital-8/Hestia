@@ -47,7 +47,7 @@ export type Proveniencia = 'catalogo' | 'embutida' | 'procedural' | 'usuario' | 
 export interface MaterialUnico {
   nome: string;
   cor: string;                     // #rrggbb, multiplica a textura de cor (CONTRATO §3.4)
-  gloss: number;                   // 0..1, vira `gloss` do contrato
+  gloss: number;                   // 0..1; o contrato converte por `glossDoContrato` (W9r)
   rugosidade?: number;             // explícita (aparencia.rugosidade); se existe, gloss do contrato = 1 - rugosidade
   metal: number; opacidade: number; // 0..1
   emissivo?: { cor: string; forca: number };   // só dado; nada o consome (v2)
@@ -128,8 +128,8 @@ Algoritmo (ordem fixa; cada passo é uma função pura exportada, testada isolad
 
 Casos que viram teste de unidade (`resolverMaterial.test.ts`, valores literais):
 
-- Projeto `mat_a` cor `#808080`, gloss 0,5, sem textura: `id = 'mat_a'`, `scene = {id:'mat_a',name,color:'#808080',gloss:0.5,opacity:1}` (sem chaves extras).
-- Vidro `mat_vidro` + `smoke`: `id = 'mat_vidro#smoke'`, `color '#5f6368'`, `opacity 0.55`, `gloss` do base. `kind: 'desconhecido'`: `id = 'mat_vidro'`.
+- Projeto `mat_a` cor `#808080`, gloss 0,5, sem textura: `id = 'mat_a'`, `scene = {id:'mat_a',name,color:'#808080',gloss:0.375,opacity:1}` (W9r: `0,75 × 0,5`; sem chaves extras).
+- Vidro `mat_vidro` + `smoke`: `id = 'mat_vidro#smoke'`, `color '#5f6368'`, `opacity 0.55`, `gloss` do base (`0,75 ×`). `kind: 'desconhecido'`: `id = 'mat_vidro'`.
 - Bloco `fm.id='m1'`, `semUv`, `duplaFace`: `id = 'm1#nu#ds'`, sem `textures`, `doubleSided: true`.
 - Sobreposição `{tipo:'ajuste', cor:'#ff0000'}` sobre cinza `#808080` gloss 0,5 opaco: `id = 'm1~8168754991c3'`, chave `8168754991c3` (a canônica da §1).
 - Idempotência: `resolverMaterial` duas vezes com a mesma entrada devolve objetos `toEqual`; a entrada não é mutada (`Object.freeze` profundo no teste).
@@ -322,8 +322,10 @@ usuário exige definir o armazenamento `FonteTextura.tipo === 'usuario'` (bytes 
 - Passe transparente e `alphaMode` (E9): `opacity < 1` continua sem efeito visível no render; o alfa do PNG continua descartado.
 - AO, emissivo, metal e altura **por textura**, `displacement`: C-RUST-1, v2.
 - Mudar ids de material existentes para hash, renomear `comp_*`, tocar `UV-CONVENCAO` ou a inversão do legado.
-- Alinhar cor × tint do 3D com o contrato (item 4 de `TEXTURAS-SLOTS §4`) e a fórmula de rugosidade do 3D (`1 − gloss·0,75`) com a do render
-  (`1 − gloss`): divergências conhecidas, fichas próprias.
+- Alinhar cor × tint do 3D com o contrato (item 4 de `TEXTURAS-SLOTS §4`): divergência conhecida, ficha própria.
+  A fórmula de rugosidade **foi resolvida na W9r**: o contrato leva `gloss = 0,75 × gloss` quando não há
+  `aparencia.rugosidade` (função única `glossDoContrato`, `resolverMaterial.ts`), de modo que `roughness = 1 − gloss` do
+  sidecar iguala `1 − gloss·0,75` do 3D; com `aparencia.rugosidade` explícita continua `gloss = 1 − rugosidade`.
 - Normal a partir do relevo procedural, mapa de normal do catálogo em GL (C-RUST-3), WebP no contrato, web/WASM (congelado, `DV-76`).
 - Persistir `MaterialUnico`; padrão de sobreposição no asset/família; UI do painel.
 
