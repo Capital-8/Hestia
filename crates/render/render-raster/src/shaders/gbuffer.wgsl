@@ -12,7 +12,7 @@ struct MaterialGpu {
     color: vec4<f32>,
     // x: roughness glTF (com piso); y: metalness; z: specular; w: normalScale.
     params: vec4<f32>,
-    // x: 1/escala (1/m); y: cos θ; z: sen θ.
+    // x: 1/escala (1/m); y: cos θ; z: sen θ; w: 1 = usa os UVs da malha (W9), 0 = planar em metros.
     mapping: vec4<f32>,
     // xy: offset (m); z: limiar do mask.
     offset: vec4<f32>,
@@ -141,7 +141,8 @@ fn fs_gbuffer(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     let n = select(normalize(in.normal), -normalize(in.normal), !front);
 
     // Coordenada do material; `repeat = false` grampeia em [0,1] (borda repetida).
-    let uv_raw = material_uv(in.world, n, m);
+    // `mapping.w = 1`: UV da malha (repetições da textura, origem no canto superior esquerdo, como o PNG).
+    let uv_raw = select(material_uv(in.world, n, m), in.uv, m.mapping.w > 0.5);
     let uv = select(uv_raw, clamp(uv_raw, vec2<f32>(0.0), vec2<f32>(1.0)), m.flags.w == 0u);
     let color_s = textureSample(color_tex, material_sampler, uv);
     let normal_s = textureSample(normal_tex, material_sampler, uv);

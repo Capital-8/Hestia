@@ -73,6 +73,7 @@ pub fn material(id: &str) -> SceneMaterial {
         normal_scale: 1.0,
         textures: Vec::new(),
         texture_mapping: Default::default(),
+        uv_source: Default::default(),
         emissive: None,
         emissive_strength: None,
     }

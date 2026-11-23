@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, TextureSlot};
+use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, TextureSlot, UvSource};
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
@@ -99,6 +99,8 @@ pub struct SceneUpload {
     pub skipped_binary: usize,
     /// Entidades visíveis sem malha.
     pub skipped_meshless: usize,
+    /// Grupos de material `uvSource = mesh` desenhados em malha sem `uvs`: caíram no fator de cor (W9).
+    pub uv_fallback_groups: usize,
     pub upload_bytes: u64,
     /// Tabela de materiais da cena. O índice 0 é o neutro de fallback (entidade sem material).
     pub materials: Vec<MaterialEntry>,
@@ -254,6 +256,7 @@ impl MeshUploader {
         let mut entities = Vec::new();
         let mut skipped_binary = 0;
         let mut skipped_meshless = 0;
+        let mut uv_fallback_groups = 0;
         let mut upload_bytes = 0;
         // Tabela de materiais: a ordem é a da primeira aparição (determinística). Índice 0 = neutro.
         let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
@@ -305,12 +308,23 @@ impl MeshUploader {
                 }
             }
             let mut draws = Vec::with_capacity(ranges.len());
+            let mesh_has_uvs = mesh.uvs.len() >= (mesh.positions.len() / 3) * 2;
             for (first_index, index_count, material) in ranges {
-                let signature = material_signature(material);
+                // `uvSource = mesh` sem UVs na malha: usa o fator de cor, sem textura (W9).
+                let uv_fallback = material.is_some_and(|m| m.uv_source == UvSource::Mesh && !m.textures.is_empty()) && !mesh_has_uvs;
+                if uv_fallback {
+                    uv_fallback_groups += 1;
+                }
+                let signature = material_signature(material) ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 };
                 let index = if let Some(index) = material_index.get(&signature) {
                     *index
                 } else {
                     let entry = match material {
+                        Some(material) if uv_fallback => {
+                            let mut gpu_material = MaterialGpu::from_material(material);
+                            gpu_material.mapping[3] = 0.0;
+                            MaterialEntry::plain(gpu_material, material.double_sided)
+                        }
                         Some(material) => self.material_entry(gpu, material),
                         None => MaterialEntry::plain(MaterialGpu::neutral(), false),
                     };
@@ -337,6 +351,7 @@ impl MeshUploader {
             entities,
             skipped_binary,
             skipped_meshless,
+            uv_fallback_groups,
             upload_bytes,
             materials,
         }
@@ -372,8 +387,23 @@ fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Ma
         });
     }
 
+    // Transform espelhada (determinante negativo, ex.: bloco espelhado): a ordem dos vértices vira
+    // horária vista de fora; troca dois índices por triângulo para o corte de faces continuar certo (W9).
+    let mirrored = model.determinant() < 0.0;
+    let flipped: Vec<u32>;
+    let indices: &[u32] = if mirrored {
+        flipped = mesh
+            .indices
+            .chunks_exact(3)
+            .flat_map(|tri| [tri[0], tri[2], tri[1]])
+            .chain(mesh.indices.chunks_exact(3).remainder().iter().copied())
+            .collect();
+        &flipped
+    } else {
+        &mesh.indices
+    };
     let vertex_bytes = bytemuck::cast_slice(&vertices);
-    let index_bytes = bytemuck::cast_slice(&mesh.indices);
+    let index_bytes = bytemuck::cast_slice(indices);
     let vertex_buffer = create_buffer(gpu, "hestia.vertices", vertex_bytes, wgpu::BufferUsages::VERTEX);
     let index_buffer = create_buffer(gpu, "hestia.indices", index_bytes, wgpu::BufferUsages::INDEX);
     let bytes = (vertex_bytes.len() + index_bytes.len()) as u64;
@@ -453,6 +483,7 @@ fn material_signature(material: Option<&SceneMaterial>) -> u64 {
                 value.to_bits().hash(&mut hasher);
             }
             material.alpha_mode.as_str().hash(&mut hasher);
+            material.uv_source.as_str().hash(&mut hasher);
             material.double_sided.hash(&mut hasher);
             material.texture_mapping.repeat.hash(&mut hasher);
             for texture in &material.textures {
