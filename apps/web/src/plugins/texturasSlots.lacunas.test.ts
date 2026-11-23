@@ -5,6 +5,7 @@
  * `docs/render/TEXTURAS-SLOTS.md`. Quando a correção entrar, o corpo passa a não lançar e o vitest avisa
  * ("expected test to fail, but it passed") — aí a entrada vira `it` normal e o documento é atualizado.
  * Os `it` que passam travam o estado atual conhecido (o que o leitor/exportador faz hoje), com valores literais.
+ * (W9j: as lacunas de metal/rugosidade do material do projeto foram corrigidas e viraram `it` normal.)
  *
  * Fixtures autorais geradas aqui; nenhum ativo de terceiros.
  */
@@ -145,19 +146,19 @@ describe('W9h — slots: lacunas provadas em CPU', () => {
     expect([...new Set(mapasDaTextura(item, 'https://x.dev').map((m) => m.slot))].sort()).toEqual(['color', 'normal', 'roughness']);
   });
 
-  it.fails('material do projeto: o metal da aparência chega ao contrato como metalness (0,9)', () => {
+  it('material do projeto: o metal da aparência chega ao contrato como metalness (0,9)', () => {
     const p = createEmptyProject();
     p.materials.meu = { id: 'meu', name: 'Aço escovado', color: '#b9bec4', hatch: 'none', gloss: 0.5, opacity: 1, cost: 0, unit: 'm2', aparencia: { metal: 0.9, rugosidade: 0.2 } };
     const m = buildSceneContent(p, null).materials.find((x) => x.id === 'meu')!;
-    // `sceneExport.ts` monta o material só com color/gloss/opacity: `aparencia.metal` nunca chega ao render.
+    // W9j: `propriedadesPbr` leva `aparencia.metal` ao `metalness` (o 3D faz o mesmo em `materiais3d.ts:135`).
     expect(m.metalness).toBe(0.9);
   });
 
-  it.fails('material do projeto: a rugosidade da aparência vira gloss (1 − 0,2 = 0,8)', () => {
+  it('material do projeto: a rugosidade da aparência vira gloss (1 − 0,2 = 0,8)', () => {
     const p = createEmptyProject();
     p.materials.meu = { id: 'meu', name: 'Aço escovado', color: '#b9bec4', hatch: 'none', gloss: 0.5, opacity: 1, cost: 0, unit: 'm2', aparencia: { metal: 0.9, rugosidade: 0.2 } };
     const m = buildSceneContent(p, null).materials.find((x) => x.id === 'meu')!;
-    // O 3D usa `aparencia.rugosidade` (materiais3d.ts); o contrato leva o `gloss` do topo.
+    // W9j: `gloss = 1 − rugosidade`, o complemento do `roughness` do 3D (`materiais3d.ts:135`).
     expect(m.gloss).toBe(0.8);
   });
 

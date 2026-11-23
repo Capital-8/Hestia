@@ -287,6 +287,21 @@ describe('W9e — acabamento com textura e material desconhecido', () => {
     expect(material(cc, 'comp_fundo').textures).toBeUndefined(); // o outro acabamento do mesmo móvel fica só na cor
   });
 
+  it('material de componente com aparencia.metal mantém o metal e a rugosidade que o 3D usa (W9j)', () => {
+    // O projeto pode substituir o material de um papel da biblioteca (`materialNoProjeto`): a aparência do material
+    // do projeto é a mesma que o `MeshStandardMaterial` do 3D recebe (roughness = 0,35, metalness = 0,72), e o
+    // contrato guarda o complemento da rugosidade (gloss = 1 − 0,35 = 0,65).
+    const corpo: Material = { id: 'comp_corpo', name: 'Corpo de aço', color: '#b9bec4', hatch: 'solid', gloss: 0.25, opacity: 1, cost: 0, unit: 'm2', aparencia: { metal: 0.72, rugosidade: 0.35 } };
+    const pc = projeto([{ id: 'ab', familiaId: 'fam_armario_baixo', x: 0 }], [corpo]);
+    const cc = contratoDe(pc);
+    const m = material(cc, 'comp_corpo');
+    expect(m).toMatchObject({ color: '#b9bec4', gloss: 0.65, metalness: 0.72, opacity: 1 });
+    // Os outros papéis, sem aparência, continuam exatamente com o material da biblioteca (sem chave metalness).
+    const fundo = material(cc, 'comp_fundo');
+    expect(fundo).toMatchObject({ color: '#c2b59f', gloss: 0.15, opacity: 1 });
+    expect('metalness' in fundo).toBe(false);
+  });
+
   it('id de material desconhecido cai no material base, sem lançar', () => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
