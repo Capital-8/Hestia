@@ -383,7 +383,7 @@ export class ModelScene {
       // `materialId`: o exportador de cena (render nativo) agrupa os triângulos por material, como nas malhas dos lotes.
       mesh.userData = { kind: cat, ranges, ...(m ? { materialId: m.id } : {}) };
       parent.add(mesh);
-    } else this.picks.push({ geo, owner: parent, kind: cat, ranges });
+    } else this.picks.push({ geo, owner: parent, kind: cat, ranges, ...(m ? { materialId: m.id } : {}) });
     if (edges) parent.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, EDGE_ANGLE), this.mats.edge()));
   }
 
@@ -400,7 +400,7 @@ export class ModelScene {
       const mesh = new THREE.Mesh(s.geo, pick);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(s.owner.matrixWorld);
-      mesh.userData = { kind: s.kind, ranges: s.ranges, semRealce: s.semRealce === true };
+      mesh.userData = { kind: s.kind, ranges: s.ranges, semRealce: s.semRealce === true, ...(s.materialId ? { materialId: s.materialId } : {}) };
       this.pickLayer.add(mesh);
     }
   }
