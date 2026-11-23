@@ -29,7 +29,8 @@ struct RtParams {
     scene_max: vec4<f32>,
     // xyz: eixo do sol (unitário, aponta para o sol); w: cos do meio-ângulo do cone.
     sun_axis: vec4<f32>,
-    // x: raios por pixel (1 ou par); y: largura; z: altura; w: 0.
+    // x: raios por pixel; y: largura; z: altura; w: índice temporal do quadro (0 = determinístico;
+    // n > 0 sorteia as direções do cone por (pixel, n) para o TAA acumular uma penumbra suave).
     counts: vec4<u32>,
     // x: deslocamento base da normal (m); y: por |p| (m/m); z: por |z_view|; w: t_min base (m).
     offsets: vec4<f32>,
@@ -75,7 +76,12 @@ fn linear_depth(depth: f32) -> f32 {
 // Espelho de `world_from_depth` em `screen.wgsl` (pixel em coordenadas de tela, centro do pixel).
 fn world_from_depth(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
     let uv = pixel * frame.screen.zw;
-    let clip = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    // O GBuffer foi rasterizado com a projeção deslocada pelo jitter do TAA (`view_proj`), mas
+    // `inv_view_proj` é o inverso da projeção sem jitter: tirar o jitter do NDC devolve o ponto que a
+    // profundidade realmente mediu. Sem isto o ponto sai do plano (no chão, a metros) e a sombra
+    // própria (RT/CSM) e o AO piscam por quadro.
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - frame.jitter.xy;
+    let clip = vec4<f32>(ndc, depth, 1.0);
     let world = frame.inv_view_proj * clip;
     return world.xyz / world.w;
 }
@@ -93,19 +99,40 @@ fn pixel_hash(p: vec2<u32>) -> f32 {
 // simétricos a soma das componentes transversais é exatamente zero: a média das direções é o eixo.
 // Os eixos dos pares ficam espaçados de π/pairs (não 2π/pairs), senão o par seguinte repetiria o
 // anterior e N = 4/8 lançaria só 2/4 direções distintas. Ímpar: a amostra extra fica no eixo.
-fn cone_direction(i: u32, n: u32, rot: f32, axis: vec3<f32>, t: vec3<f32>, b: vec3<f32>, cos_max: f32) -> vec3<f32> {
+fn cone_direction(i: u32, n: u32, rot: f32, jitter: vec2<f32>, axis: vec3<f32>, t: vec3<f32>, b: vec3<f32>, cos_max: f32) -> vec3<f32> {
     let paired = n - (n % 2u);
     if (i >= paired) {
-        return axis;
+        // Amostra extra (N ímpar). Determinístico: o eixo (a média das direções continua no eixo).
+        // Temporal: direção sorteada no cone, uniforme em ângulo sólido; com N = 1 é a única amostra e
+        // o TAA acumula o cone inteiro ao longo dos quadros.
+        if (rt.counts.w == 0u) {
+            return axis;
+        }
+        let z1 = cos_max + jitter.x * (1.0 - cos_max);
+        let r1 = sqrt(max(1.0 - z1 * z1, 0.0));
+        let phi1 = jitter.y * TAU;
+        return axis * z1 + (t * cos(phi1) + b * sin(phi1)) * r1;
     }
     let pairs = max(paired / 2u, 1u);
     let m = i / 2u;
     let side = f32(i & 1u);
-    let xi = (f32(m) + 0.5) / f32(pairs);
+    // Temporal: o ponto de cada estrato é sorteado (0,5 = centro, o caso determinístico).
+    let xi = (f32(m) + select(0.5, jitter.x, rt.counts.w != 0u)) / f32(pairs);
     let z = cos_max + xi * (1.0 - cos_max);
     let r = sqrt(max(1.0 - z * z, 0.0));
     let phi = rot + PI * f32(m) / f32(pairs) + PI * side;
     return axis * z + (t * cos(phi) + b * sin(phi)) * r;
+}
+
+// Dois números em [0, 1) por (pixel, quadro): mesmo hash inteiro de `pixel_hash`, com o índice temporal
+// misturado antes do finalizador e uma segunda saída por rodada extra de mistura.
+fn temporal_hash(p: vec2<u32>, n: u32) -> vec2<f32> {
+    var h = p.x * 374761393u + p.y * 668265263u + n * 2246822519u;
+    h = (h ^ (h >> 13u)) * 1274126177u;
+    let a = h ^ (h >> 16u);
+    h = (a ^ (a >> 15u)) * 2654435761u;
+    let b = h ^ (h >> 13u);
+    return vec2<f32>(f32(a) * (1.0 / 4294967296.0), f32(b) * (1.0 / 4294967296.0));
 }
 
 // Saída da caixa da cena ao longo do raio: `t_max` de cada raio de sombra.
@@ -127,10 +154,15 @@ fn cone_visibility(origin: vec3<f32>, axis: vec3<f32>, t_min: f32, pixel: vec2<u
     }
     let t = normalize(cross(up, axis));
     let b = cross(axis, t);
-    let rot = pixel_hash(pixel) * TAU;
+    var rot = pixel_hash(pixel) * TAU;
+    var jitter = vec2<f32>(0.5, 0.5);
+    if (rt.counts.w != 0u) {
+        jitter = temporal_hash(pixel, rt.counts.w);
+        rot = jitter.y * TAU;
+    }
     var blocked = 0u;
     for (var i = 0u; i < samples; i = i + 1u) {
-        let dir = cone_direction(i, samples, rot, axis, t, b, cos_max);
+        let dir = cone_direction(i, samples, rot, jitter, axis, t, b, cos_max);
         let exit = scene_exit(origin, dir);
         if (exit > t_min) {
             let res = traverse(origin, dir, t_min, exit, true);

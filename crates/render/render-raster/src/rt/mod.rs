@@ -9,5 +9,5 @@ pub mod shadow_pass;
 pub mod world;
 
 pub use bvh_gpu::{GpuBvh, GpuHit, GpuNode, GpuRay, GpuTri, RayBatch, RtError, RtTraverser, TraceMode, MISS_PRIM};
-pub use shadow_pass::{sun_cone_directions, sun_cos_max, RtShadowInputs, RtShadowParams, RtShadowPass, RT_SHADOW_FORMAT};
+pub use shadow_pass::{cone_cos_for_light_tan, sun_cone_directions, sun_cos_max, RtShadowInputs, RtShadowParams, RtShadowPass, RT_SHADOW_FORMAT};
 pub use world::{scene_triangles, WorldTriangles};

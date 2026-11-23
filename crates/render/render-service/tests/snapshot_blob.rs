@@ -473,3 +473,52 @@ fn limites_do_estado_sao_os_do_backend() {
     assert_eq!(state.limits().backend, render_core::limits::Backend::Desktop);
     assert!(render_service::state::web_state().limits().max_entities < state.limits().max_entities);
 }
+
+/// Entrega o fixture (manifesto + chunks) ao canal e devolve a revisão aplicada.
+fn aplicar_fixture(state: &mut SceneState, channel: &mut SceneChannel, fixture: &common::BlobFixture) -> u64 {
+    channel.on_json(fixture.message.clone(), state, 0).expect("manifesto");
+    let mut last = None;
+    for frame in &fixture.frames {
+        last = Some(channel.on_binary(frame, state).expect("chunk"));
+    }
+    last.expect("último chunk").revision
+}
+
+/// Regressão do "desenho some ao mexer nas Configurações": o host reenvia o snapshot inteiro (revisão
+/// nova, mesmas malhas) e o hash já está no cache da sessão. A malha vira `shared` no espelho, mas a
+/// visão de render (`render_snapshot`) precisa continuar com a geometria completa: o quad tem 4
+/// vértices (12 floats de posição) e 2 triângulos (6 índices).
+#[test]
+fn snapshot_reenviado_com_hash_em_cache_continua_com_geometria_para_o_render() {
+    let mut state = common::desktop_state();
+    let mut channel = SceneChannel::desktop();
+    assert_eq!(aplicar_fixture(&mut state, &mut channel, &common::quad_blob_fixture(1, 20)), 1);
+    assert_eq!(aplicar_fixture(&mut state, &mut channel, &common::quad_blob_fixture(2, 20)), 2);
+
+    let espelho = state.mirror().entities["e_piso"].mesh.as_ref().expect("malha no espelho");
+    assert!(espelho.shared && espelho.positions.is_empty(), "o espelho continua deduplicado (só o hash)");
+
+    let render = state.render_snapshot().expect("cena aplicada");
+    assert_eq!(render.revision, 2);
+    let mesh = render.entities[0].mesh.as_ref().expect("malha na visão de render");
+    assert_eq!(mesh.positions.len(), 12);
+    assert_eq!(mesh.indices.len(), 6);
+    assert!(!mesh.shared);
+}
+
+/// Mesma regressão para malhas repetidas dentro de um snapshot: as 49 entidades `shared` voltam com
+/// os 12 floats de posição e os 6 índices do blob único.
+#[test]
+fn malhas_repetidas_do_snapshot_chegam_inteiras_ao_render() {
+    let fixture = common::quad_blob_fixture_repetida(1, 50, 20, 7);
+    let mut state = common::desktop_state();
+    let mut channel = SceneChannel::desktop();
+    assert_eq!(aplicar_fixture(&mut state, &mut channel, &fixture), 1);
+
+    let render = state.render_snapshot().expect("cena aplicada");
+    assert_eq!(render.entities.len(), 50);
+    for entity in &render.entities {
+        let mesh = entity.mesh.as_ref().expect("malha");
+        assert_eq!((mesh.positions.len(), mesh.indices.len()), (12, 6), "entidade {}", entity.id);
+    }
+}

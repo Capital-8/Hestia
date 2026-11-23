@@ -203,7 +203,12 @@ fn oct_decode(e: vec2<f32>) -> vec3<f32> {
 // Posição de mundo do pixel a partir da profundidade reverse-Z (inverso da view-projection).
 fn world_from_depth(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
     let uv = pixel * frame.screen.zw;
-    let clip = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    // O GBuffer foi rasterizado com a projeção deslocada pelo jitter do TAA (`view_proj`), mas
+    // `inv_view_proj` é o inverso da projeção sem jitter: tirar o jitter do NDC devolve o ponto que a
+    // profundidade realmente mediu. Sem isto o ponto sai do plano (no chão, a metros) e a sombra
+    // própria (RT/CSM) e o AO piscam por quadro.
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - frame.jitter.xy;
+    let clip = vec4<f32>(ndc, depth, 1.0);
     let world = frame.inv_view_proj * clip;
     return world.xyz / world.w;
 }

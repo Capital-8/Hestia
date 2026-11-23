@@ -1221,9 +1221,23 @@ fn emit_scene_response(
             if adopted > 0 {
                 logger.info("overrides", &format!("{adopted} override(s) do snapshot adotados"));
             }
+            // Diagnóstico de "o desenho sumiu": o que o snapshot realmente trouxe (sem conteúdo, só contagens).
+            let resumo = scene.render_snapshot().map_or(String::new(), |snap| {
+                let com_malha = snap.entities.iter().filter(|e| e.mesh.as_ref().is_some_and(|m| !m.indices.is_empty())).count();
+                let triangulos: u64 = snap.entities.iter().filter_map(|e| e.mesh.as_ref()).map(|m| m.indices.len() as u64 / 3).sum();
+                format!(
+                    "; {} entidades, {com_malha} com malha, {triangulos} triângulos, {} materiais, {} texturas",
+                    snap.entities.len(),
+                    snap.materials.len(),
+                    snap.textures.len()
+                )
+            });
             match phase {
-                Some(phase) => logger.info("scene", &format!("{label} aplicado: revisão {}; fase {}", response.revision, phase.as_str())),
-                None => logger.info("scene", &format!("{label} aplicado: revisão {}", response.revision)),
+                Some(phase) => logger.info(
+                    "scene",
+                    &format!("{label} aplicado: revisão {}; fase {}{resumo}", response.revision, phase.as_str()),
+                ),
+                None => logger.info("scene", &format!("{label} aplicado: revisão {}{resumo}", response.revision)),
             }
         }
     } else if let Some(chunks) = response.awaiting_chunks {
