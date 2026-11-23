@@ -765,6 +765,7 @@ O backend anuncia em `hello.render.limits`; os valores abaixo são a proposta in
 | Snapshot (JSON + blobs) | 512 MiB | 192 MiB | `scene_too_large` |
 | Delta | 32 MiB | 16 MiB | `delta_too_large` |
 | Blob | 512 MiB | 192 MiB | `scene_too_large` |
+| Arquivo de textura (W9) | 32 MiB | 32 MiB | aviso `texture_fallback`; o slot cai no fator de cor |
 | Luzes | 0 (v1) / 4.096 (v2) | 0 (v1) | `unsupported_feature` |
 | Nome/ID | 200/128 caracteres | idem | `invalid_scene` |
 
