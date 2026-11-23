@@ -3,6 +3,7 @@ import { meshHashOf, type Project } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
+import { APARENCIA_VIDRO, type AparenciaVidro } from '@hestia/render';
 import type { TexturasCatalogo } from '@hestia/io';
 import { texturasDoMaterial } from './sceneTexturas.ts';
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
@@ -16,6 +17,11 @@ function malhaDoContrato(pos: number[], idx: number[], materialId: string | null
   return { vertexCount: pos.length / 3, indexCount: idx.length, positions: pos, indices: idx, groups, hash: meshHashOf({ positions: pos, indices: idx, groups }) };
 }
 
+/** Aparência do tipo de vidro (`smoke`, `bronze`…) da tabela única do 3D; ausente = id não é variante de vidro. */
+function aparenciaDoTipo(tipo: string): AparenciaVidro | undefined {
+  return (APARENCIA_VIDRO as Readonly<Record<string, AparenciaVidro>>)[tipo];
+}
+
 interface Range { id: string; start: number; count: number }
 
 /** Acumulador de um elemento: posições do mundo (vértices deduplicados por origem) e um trecho de índices por material. */
@@ -26,6 +32,8 @@ interface Acumulado { pos: number[]; remap: Map<string, number>; segs: Map<strin
  *  - malhas do modelo com `userData.ranges` (faixas de índice por elemento), uma por material (`userData.materialId`);
  *  - W9: malhas instanciadas das paredes cortina (`userData.donos`: cortina de cada instância; matriz = mundo × instância)
  *    e as peças avulsas delas (`userData.donoCortina`). Antes só a caixa de picking das cortinas chegava ao render.
+ * Variantes de vidro tingido (`<base>#<tipo>`, ver `glassAppearance.ts`) mantêm o id da variante no grupo; o
+ * `SceneMaterial` dela é sintetizado por `buildSceneContent`.
  * Ficam de fora: datum, chão, grade, realces, a malha de picking dos móveis (`moveisPick`: só caixas; a geometria real dos
  * blocos vem do modelo, `sceneBlocos.ts`) e a caixa de picking das cortinas (`semRealce`; vale a geometria das instâncias).
  * Matriz com determinante negativo (pai espelhado) inverte o enrolamento dos triângulos: a posição já está no mundo.
@@ -70,6 +78,23 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
     }
   };
 
+  /**
+   * Material de um grupo: id do projeto quando existe; variante de vidro `<base>#<tipo>` com tipo conhecido mantém o id
+   * (o `SceneMaterial` sintetizado sai de `buildSceneContent`); outro id derivado cai no material base e, sem base, no
+   * principal do elemento.
+   */
+  const materialDoGrupo = (chave: string, id: string): string | null => {
+    if (chave === '') return materialIdOf(id);
+    if (!materialIdsValidos || materialIdsValidos.has(chave)) return chave;
+    const i = chave.lastIndexOf('#');
+    if (i > 0) {
+      const base = chave.slice(0, i);
+      if (materialIdsValidos.has(base) && aparenciaDoTipo(chave.slice(i + 1))) return chave;
+      if (materialIdsValidos.has(base)) return base;
+    }
+    return materialIdOf(id);
+  };
+
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || o.userData.ghost || o.userData.moveisPick || o.userData.semRealce || !mesh.geometry.getAttribute('position')) return;
@@ -95,10 +120,7 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
     const idx: number[] = [];
     const grupos: Array<{ start: number; count: number; materialId: string | null }> = [];
     for (const [chave, seg] of a.segs) {
-      // Id de material derivado (ex.: variante de vidro `mat#vidro`) cai no material base; desconhecido vira o principal do elemento.
-      const base = chave.includes('#') ? chave.slice(0, chave.lastIndexOf('#')) : chave;
-      const mat = chave === '' ? materialIdOf(id) : !materialIdsValidos || materialIdsValidos.has(chave) ? chave : materialIdsValidos.has(base) ? base : materialIdOf(id);
-      grupos.push({ start: idx.length, count: seg.length, materialId: mat });
+      grupos.push({ start: idx.length, count: seg.length, materialId: materialDoGrupo(chave, id) });
       for (const t of seg) idx.push(t);
     }
     out.set(id, malhaDoContrato(a.pos, idx, materialIdOf(id), grupos));
@@ -161,6 +183,20 @@ export function buildSceneContent(
     }
     for (const t of tx.texturas) sceneTextures.set(t.id, t);
     materiais.set(m.id, { ...base, ...tx.campos });
+  }
+  // Variante de vidro tingido (`<base>#<tipo>`, gerada por `materialDoVidro`/`glassAppearance.ts`): o 3D desenha a cor e
+  // a opacidade do tipo; o contrato recebe o mesmo material sintetizado sobre o do projeto, uma vez por variante. Tipo
+  // desconhecido não chega aqui: `extractElementMeshes` o manda para o material base.
+  const variantes = new Set<string>();
+  for (const e of entities) for (const g of e.mesh?.groups ?? []) if (g.materialId?.includes('#')) variantes.add(g.materialId);
+  for (const id of [...variantes].sort()) {
+    if (materiais.has(id)) continue;
+    const i = id.lastIndexOf('#');
+    const base = materiais.get(id.slice(0, i));
+    const ap = aparenciaDoTipo(id.slice(i + 1));
+    if (!base || !ap) continue;
+    // As mesmas regras de `materialNoProjeto` (glassAppearance.ts): cor e opacidade do tipo, gloss do tipo quando há.
+    materiais.set(id, { ...base, id, color: ap.color, opacity: ap.opacity, gloss: ap.gloss ?? base.gloss });
   }
   const doBloco = blocosDaCena(project, materiais, blocos);
   entities.push(...doBloco.entities);

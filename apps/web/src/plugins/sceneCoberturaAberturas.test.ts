@@ -48,9 +48,10 @@ const RUN: StairRun = {
 /**
  * Projeto de fixture: duas paredes (porta e janela), piso e escada com acabamento de piso e de espelho.
  * A porta separa batente (#6b4a2f, textura), folha (#a0522d) e ferragens (mat_aco, #7b8189); a janela separa
- * caixilho (#d4d4d4, textura), folha (#9aa7b0), trilhos (mat_aco) e vidro (#88ccdd, opacidade 0,3).
+ * caixilho (#d4d4d4, textura), folha (#9aa7b0), trilhos (mat_aco) e vidro (#88ccdd, opacidade 0,3). `vidro` dá o
+ * `glassKind` do tipo de janela (fumê, bronze, verde) e `janelas` repete a janela na mesma parede.
  */
-function projeto(vidroFume = false): Project {
+function projeto(vidro: 'smoke' | 'bronze' | 'green' | null = null, janelas = 1): Project {
   const s = new ProjectStore(createEmptyProject());
   s.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_0', name: 'Térreo', elevation: 0 }) });
   s.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3 }) });
@@ -83,7 +84,7 @@ function projeto(vidroFume = false): Project {
       frameMaterialId: 'mat_caixilho',
       leafMaterialId: 'mat_folha_janela',
       glassMaterialId: 'mat_vidro_azul',
-      ...(vidroFume ? { glassKind: 'smoke' as const } : {}),
+      ...(vidro ? { glassKind: vidro } : {}),
     },
   });
   const escadaTipo = s.project.stairTypes['stt_monolitica']!;
@@ -107,13 +108,17 @@ function projeto(vidroFume = false): Project {
   const base = { flipHand: false, flipFacing: false, sillOverride: null, mark: '' };
   s.exec({ type: 'addOpening', opening: { id: 'porta', kind: 'door', typeId: 'ot_porta_fx', hostId: 'w_porta', offset: 1, ...base } });
   s.exec({ type: 'addOpening', opening: { id: 'janela', kind: 'window', typeId: 'ot_janela_fx', hostId: 'w_janela', offset: 2, ...base } });
+  // Segunda janela na mesma parede (1,30 m à esquerda): só para provar que a variante de vidro é emitida uma vez.
+  for (let k = 1; k < janelas; k++) {
+    s.exec({ type: 'addOpening', opening: { id: `janela_${k + 1}`, kind: 'window', typeId: 'ot_janela_fx', hostId: 'w_janela', offset: 2 - 1.3 * k, ...base } });
+  }
   s.exec({ type: 'addStair', stair: makeStair({ id: 'escada', typeId: 'stt_cobertura', levelId: 'lv_0', components: [RUN], openingMode: 'none', mark: 'E1' }) });
   return s.project;
 }
 
 /** Contrato da cena do projeto, montada pelo mesmo caminho do app (caixas instanciadas). */
-function contrato(instanciar = true, vidroFume = false, estilo: VisualStyle = 'realistic'): ReturnType<typeof buildSceneContent> {
-  const p0 = projeto(vidroFume);
+function contrato(instanciar = true, vidro: 'smoke' | 'bronze' | 'green' | null = null, estilo: VisualStyle = 'realistic', janelas = 1): ReturnType<typeof buildSceneContent> {
+  const p0 = projeto(vidro, janelas);
   const p: Project = { ...p0, view3d: { ...view3dOf(p0), style: estilo, edges: false } };
   const cena = new ModelScene({ instanciar });
   cena.update(
@@ -207,18 +212,42 @@ describe('W9c — portas, janelas e escadas chegam ao contrato com geometria e m
   });
 
   it('caminho de referência (instanciar:false) e wireframe também levam o material por grupo', () => {
-    for (const c of [contrato(false), contrato(true, false, 'wireframe')]) {
+    for (const c of [contrato(false), contrato(true, null, 'wireframe')]) {
       expect(idsDosGrupos(c, 'porta')).toEqual(['mat_aco', 'mat_batente', 'mat_folha']);
       expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_vidro_azul']);
       expect(idsDosGrupos(c, 'escada')).toEqual(['mat_degrau', 'mat_escada', 'mat_espelho_escada']);
     }
   });
 
-  it.fails('PENDÊNCIA (sceneExport.ts): janela com vidro fumê mantém a cor/opacidade do tipo no contrato', () => {
-    const c = contrato(true, true);
-    // O 3D usa mat_vidro_azul#smoke (glassAppearance); o contrato de hoje dobra o id para mat_vidro_azul e perde 0,55.
-    const e = c.entities.find((x) => x.id === 'janela')!;
-    expect(e.mesh!.groups.map((g) => g.materialId)).toContain('mat_vidro_azul#smoke');
-    expect(c.materials.find((m) => m.id === 'mat_vidro_azul#smoke')!.opacity).toBe(0.55);
+  it('janela com vidro fumê usa a variante mat_vidro_azul#smoke, com #5f6368 e opacidade 0,55', () => {
+    const c = contrato(true, 'smoke');
+    expect(idsDosGrupos(c, 'janela')).toEqual(['mat_aco', 'mat_caixilho', 'mat_folha_janela', 'mat_vidro_azul#smoke']);
+    const v = materialDoGrupo(c, 'janela', 'mat_vidro_azul#smoke');
+    expect(v.material.name).toBe('Vidro azul');
+    expect(v.material.color).toBe('#5f6368');
+    expect(v.material.opacity).toBe(0.55);
+    expect(v.material.gloss).toBe(0.9); // o tipo não traz gloss: herda o do material base
+    expect(v.grupo.count).toBeGreaterThan(0);
+    // O material base continua no contrato, com a cor do projeto.
+    expect(c.materials.find((m) => m.id === 'mat_vidro_azul')!.color).toBe('#88ccdd');
+  });
+
+  it('janela com vidro bronze (#a0724a, 0,5) e verde (#7fbf9a, 0,4) leva a cor e a opacidade literais do tipo', () => {
+    const bronze = materialDoGrupo(contrato(true, 'bronze'), 'janela', 'mat_vidro_azul#bronze').material;
+    expect(bronze.color).toBe('#a0724a');
+    expect(bronze.opacity).toBe(0.5);
+    const verde = materialDoGrupo(contrato(true, 'green'), 'janela', 'mat_vidro_azul#green').material;
+    expect(verde.color).toBe('#7fbf9a');
+    expect(verde.opacity).toBe(0.4);
+  });
+
+  it('duas janelas fumê usam UM só material de variante; vidro sem tipo continua no material base', () => {
+    const c = contrato(true, 'smoke', 'realistic', 2);
+    expect(c.materials.filter((m) => m.id.includes('#'))).toHaveLength(1);
+    expect(c.materials.filter((m) => m.id === 'mat_vidro_azul#smoke')).toHaveLength(1);
+    for (const id of ['janela', 'janela_2']) expect(idsDosGrupos(c, id)).toContain('mat_vidro_azul#smoke');
+    const comum = contrato();
+    expect(idsDosGrupos(comum, 'janela')).toContain('mat_vidro_azul');
+    expect(comum.materials.some((m) => m.id.includes('#'))).toBe(false);
   });
 });

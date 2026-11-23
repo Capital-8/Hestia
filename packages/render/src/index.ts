@@ -35,6 +35,8 @@ export { chavesDeNivel } from './model3d/chaveNivel3d.ts';
 // Picking por ID buffer (R3): tabela de códigos, geometria do passe e o leitor da GPU (`PickGpu3d`).
 export * from './model3d/pickIdBuffer3d.ts';
 export * from './model3d/openingParts.ts';
+// Aparência do vidro por tipo (`glassKind`): o 3D e a exportação do contrato de cena usam a mesma tabela.
+export { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto, type AparenciaVidro } from './model3d/glassAppearance.ts';
 // Recursos de GPU da cena 3D (Fase 2.1/2.2): orçamento contábil, lotes por categoria/material e instâncias.
 export { OrcamentoVram, TETO_VRAM_PADRAO } from './gpu/orcamento.ts';
 export { GestorRecursosGpu, type OpcoesAtualizacao, type OpcoesGestor, type ResultadoGestor } from './gpu/gestorRecursos.ts';
