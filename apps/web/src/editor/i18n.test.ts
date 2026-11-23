@@ -41,6 +41,18 @@ describe('dicionário PT/EN', () => {
       expect(I18N.en[k as keyof typeof I18N.en], `en ${k}`).toBeTruthy();
     }
   });
+
+  it('os cinco padrões novos de hachura têm rótulo nos sete idiomas', () => {
+    const chaves = ['dlt_hatch_brick', 'dlt_hatch_concrete', 'dlt_hatch_timber', 'dlt_hatch_insulation', 'dlt_hatch_earth'] as const;
+    const idiomas = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const;
+    for (const k of chaves) {
+      for (const lang of idiomas) {
+        expect(I18N[lang][k], `${lang} ${k}`).toBeTruthy();
+      }
+    }
+    expect(I18N.pt.dlt_hatch_brick).toBe('Alvenaria');
+    expect(I18N.en.dlt_hatch_earth).toBe('Earth');
+  });
 });
 
 describe('nome de comando de atalho (diálogos de atalhos)', () => {

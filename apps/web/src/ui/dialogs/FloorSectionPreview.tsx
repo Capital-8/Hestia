@@ -10,6 +10,12 @@ function mixHex(a: string, b: string, t: number): string {
   return `#${[16, 8, 0].map((s) => c(s).toString(16).padStart(2, '0')).join('')}`;
 }
 
+/** Padrões novos ainda usam provisoriamente o desenho de um padrão antigo na prévia (shader próprio na EP-2). */
+const PREVIA: Record<string, 'diagonal' | 'cross' | 'dots'> = {
+  diagonal: 'diagonal', cross: 'cross', dots: 'dots',
+  brick: 'diagonal', concrete: 'diagonal', timber: 'diagonal', insulation: 'diagonal', earth: 'dots',
+};
+
 /**
  * Seção do piso desenhada ao vivo: as camadas empilhadas do topo (cota do piso, à esquerda) para baixo,
  * na mesma convenção de cor e hachura do tipo de parede.
@@ -49,6 +55,7 @@ export function FloorSectionPreview({ type, materials }: { type: FloorType; mate
       <text x={22} y={H - 8} fontSize="10" fill="var(--fg-faint)" fontFamily="var(--font-ui)">{t('dls_svg_bottom_face')}</text>
       {bands.map((b) => {
         const m = materials[b.layer.materialId];
+        const previa = m ? PREVIA[m.hatch] : undefined;
         const fill = mixHex(m?.color ?? '#999999', '#ffffff', 0.55);
         const w = 260;
         const x = 22;
@@ -56,8 +63,8 @@ export function FloorSectionPreview({ type, materials }: { type: FloorType; mate
         return (
           <g key={b.i}>
             <rect x={x} y={b.y} width={w} height={b.h} fill={fill} stroke="var(--fg)" strokeWidth="0.6" />
-            {m && (m.hatch === 'diagonal' || m.hatch === 'cross' || m.hatch === 'dots') && (
-              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#fh-${m.hatch})`} style={{ color: 'var(--fg-soft)' }} />
+            {m && previa && (
+              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#fh-${previa})`} style={{ color: 'var(--fg-soft)' }} />
             )}
             {inCore && <rect x={x} y={b.y} width={w} height={b.h} fill="none" stroke="var(--accent)" strokeWidth={1.4} />}
             {b.h > 11 && (
