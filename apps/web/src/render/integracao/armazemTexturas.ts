@@ -1,0 +1,449 @@
+/**
+ * Armazém único de texturas do render (MATERIAL-UNICO §3, B3.2).
+ *
+ * Uma textura é identificada pelo **conteúdo**, não pelo material: catálogo por `textureId + ETag`, embutida por SHA-256
+ * do arquivo e (B3.5) procedural por receita + versão do gerador. O valor guardado é `{ nome, blake3 }`: o nome relativo
+ * que vai na `uri` do contrato (o mesmo de hoje) e o BLAKE3 devolvido pelo comando de gravação. Dois ids com os mesmos
+ * bytes compartilham o arquivo pelo índice `blake3 → nome`.
+ *
+ * A gravação é uma só (`gravarTexturaNoDesktop`): o comando Tauri `render_gravar_textura` é o único caminho de escrita.
+ */
+
+import { furnitureTextureBytes, type FurnitureTexture, type Project } from '@hestia/model';
+import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
+import { URL_CATALOGO, URL_TEXTURAS } from '../../editor/texturasOnline.ts';
+import { nomeTexturaDeBloco } from '../../plugins/sceneBlocos.ts';
+import { avisarUmaVez, esquecerAvisosDeTextura, type AvisoTextura } from './avisosTextura.ts';
+import { TEXTURA_LIMITE_BYTES, TEXTURA_TIMEOUT_MS } from './limitesTextura.ts';
+
+/** Resposta mínima do `fetch` usada pelo catálogo (injetável no teste; o `fetch` do navegador atende). */
+export interface RespostaTextura {
+  ok: boolean;
+  status: number;
+  headers?: { get(nome: string): string | null };
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export type FetchTexturasLocais = (url: string, init?: { signal?: AbortSignal }) => Promise<RespostaTextura>;
+
+export interface TexturaGravada {
+  caminho: string;
+  blake3: string;
+}
+
+/** O conteúdo mínimo da cena que o armazém reescreve (`SceneContent` e `SceneSnapshot` servem). */
+export interface ConteudoComTexturas {
+  textures: SceneTexture[];
+  materials: SceneMaterial[];
+}
+
+/** Chave de uma textura no armazém (o namespace diz de onde ela veio). */
+export type ChaveDeArmazem = string;
+
+/** Catálogo: o `textureId` do contrato + o ETag (o `hash` que o catálogo entrega, não o BLAKE3). */
+export function chaveDoCatalogo(textureId: string, etag: string): ChaveDeArmazem {
+  return `cat:${textureId}|${etag}`;
+}
+
+/** Bloco: os bytes moram no projeto; o SHA-256 do arquivo é a identidade. */
+export function chaveDaEmbutida(sha256: string): ChaveDeArmazem {
+  return `emb:${sha256.toLowerCase()}`;
+}
+
+/** Procedural (B3.5): a receita e a versão do gerador (mudar o gerador invalida o cache). */
+export function chaveDaProcedural(receita: string, versaoGerador: string | number): ChaveDeArmazem {
+  return `proc:${receita}@${versaoGerador}`;
+}
+
+/** Textura já gravada: o nome do arquivo no cache e o BLAKE3 dos bytes. */
+export interface TexturaNoArmazem {
+  nome: string;
+  blake3: string;
+}
+
+/** Armazém da sessão, por chave de conteúdo. */
+const armazem = new Map<ChaveDeArmazem, TexturaNoArmazem>();
+/** Índice `blake3 → nome`: dois ids com os mesmos bytes apontam para o mesmo arquivo. */
+const porBlake3 = new Map<string, string>();
+
+/** Textura já gravada nesta sessão, se houver. */
+export function texturaNoArmazem(chave: ChaveDeArmazem): TexturaNoArmazem | undefined {
+  return armazem.get(chave);
+}
+
+/** Nome do arquivo já associado a um BLAKE3 (mesmos bytes gravados por outro id). */
+export function nomePorBlake3(blake3: string): string | undefined {
+  return porBlake3.get(blake3);
+}
+
+/** Registra uma textura já gravada sem passar pelo gravador (teste/procedural já em memória). */
+export function lembrarTextura(chave: ChaveDeArmazem, valor: TexturaNoArmazem): void {
+  armazem.set(chave, valor);
+  if (!porBlake3.has(valor.blake3)) porBlake3.set(valor.blake3, valor.nome);
+}
+
+/** Esquece o armazém inteiro (sessão/projeto novo). */
+export function esquecerArmazemTexturas(): void {
+  armazem.clear();
+  porBlake3.clear();
+}
+
+/** Esquece só o catálogo (base do catálogo trocada) e os procedurais: o que a ponte do catálogo guarda. */
+export function esquecerTexturasDoCatalogo(): void {
+  for (const chave of [...armazem.keys()]) if (chave.startsWith('cat:') || chave.startsWith('proc:')) armazem.delete(chave);
+}
+
+/** Esquece só as embutidas dos blocos (projeto trocado). */
+export function esquecerTexturasEmbutidas(): void {
+  for (const chave of [...armazem.keys()]) if (chave.startsWith('emb:')) armazem.delete(chave);
+}
+
+type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
+
+function invokeDoTauri(): Invoke | null {
+  const janela = globalThis as {
+    __TAURI__?: { core?: { invoke?: Invoke } };
+    __TAURI_INTERNALS__?: { invoke?: Invoke };
+  };
+  const invoke = janela.__TAURI__?.core?.invoke ?? janela.__TAURI_INTERNALS__?.invoke;
+  return typeof invoke === 'function' ? invoke : null;
+}
+
+/**
+ * Grava no cache do app pelo comando Tauri. Os bytes vão como `number[]` porque o IPC do Tauri 2 serializa os argumentos
+ * em JSON; nenhum byte de imagem volta pelo comando (só caminho + BLAKE3). É o único gravador do render.
+ */
+export async function gravarTexturaNoDesktop(nome: string, bytes: Uint8Array): Promise<TexturaGravada> {
+  const invoke = invokeDoTauri();
+  if (!invoke) throw new Error('gravar textura exige o app desktop');
+  const resposta = await invoke('render_gravar_textura', { nome, bytes: Array.from(bytes) });
+  if (!resposta || typeof resposta !== 'object') throw new Error('render_gravar_textura sem resposta');
+  const gravada = resposta as Partial<TexturaGravada>;
+  if (typeof gravada.caminho !== 'string' || typeof gravada.blake3 !== 'string' || gravada.blake3 === '') {
+    throw new Error('render_gravar_textura não devolveu caminho/blake3');
+  }
+  return { caminho: gravada.caminho, blake3: gravada.blake3 };
+}
+
+/** Gravador injetável (teste ou comando do desktop). */
+export type GravadorDeTextura = (nome: string, bytes: Uint8Array) => Promise<TexturaGravada>;
+
+/**
+ * Grava uma chave nova uma única vez e a registra. Se o BLAKE3 já tem nome no índice (outro id, mesmos bytes), a chave
+ * nova aponta para o arquivo existente. Chave já no armazém não grava de novo.
+ */
+export async function gravarNoArmazem(
+  chave: ChaveDeArmazem,
+  nome: string,
+  bytes: Uint8Array,
+  gravar: GravadorDeTextura = gravarTexturaNoDesktop,
+): Promise<TexturaNoArmazem> {
+  const jaGravada = armazem.get(chave);
+  if (jaGravada) return jaGravada;
+  const resposta = await gravar(nome, bytes);
+  const existente = porBlake3.get(resposta.blake3);
+  const final = { nome: existente ?? nome, blake3: resposta.blake3 };
+  if (!existente) porBlake3.set(resposta.blake3, nome);
+  armazem.set(chave, final);
+  return final;
+}
+
+/** Dependências da preparação única (todas injetáveis no teste; defaults = desktop/`fetch`/`console.warn`). */
+export interface DependenciasTexturas {
+  /** Download do catálogo; default = `fetch` global. */
+  fetch?: FetchTexturasLocais;
+  /** Gravação no cache do app; default = comando Tauri `render_gravar_textura`. */
+  gravarTextura?: GravadorDeTextura;
+  /** Aviso em texto para a UI/log; default = `console.warn`. */
+  aviso?: (mensagem: string) => void;
+  /** O mesmo aviso, estruturado (código, textura, material); chamado junto com `aviso`, uma vez por sessão. */
+  avisoEstruturado?: (aviso: AvisoTextura) => void;
+  /** Timeout do download em ms (teste); default = `TEXTURA_TIMEOUT_MS`. */
+  timeoutMs?: number;
+}
+
+/** Textura embutida já gravada no cache do app (o que `buildSceneContent` consome). */
+export interface TexturaLocalDeBloco {
+  /** Nome relativo ao cache de texturas. */
+  uri: string;
+  /** BLAKE3 dos bytes do arquivo (`blake3:<hex>`), devolvido por `render_gravar_textura`. */
+  hash: string;
+}
+
+/** Hosts do catálogo: só o bucket público e a pasta do GitHub Pages. Qualquer outro é recusado. */
+const HOSTS_PERMITIDOS = new Set([new URL(URL_TEXTURAS).host, new URL(URL_CATALOGO).host]);
+
+/** Hosts calculados uma vez por módulo (a URL pode mudar só entre execuções, nunca em produção). */
+const PREFIXO_ID_BLOCO = 'bloco-';
+const PREFIXO_HASH_BLOCO = 'sha256:';
+
+function mensagemDoErro(erro: unknown): string {
+  return erro instanceof Error ? erro.message : String(erro);
+}
+
+function remota(texture: SceneTexture): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(texture.uri);
+}
+
+function pendenteDeBloco(texture: SceneTexture): boolean {
+  return texture.id.startsWith(PREFIXO_ID_BLOCO) && texture.hash.startsWith(PREFIXO_HASH_BLOCO);
+}
+
+/** A cena tem textura de bloco ainda sem gravação (hash provisório)? */
+export function temTexturaDeBlocoPendente(conteudo: ConteudoComTexturas): boolean {
+  return conteudo.textures.some(pendenteDeBloco);
+}
+
+/** Hash do contrato para uma textura embutida: `blake3:<hex>` (o `render_gravar_textura` pode já devolver o prefixo). */
+function hashDeBloco(blake3: string): string {
+  return `blake3:${blake3.replace(/^blake3:/, '')}`;
+}
+
+/** Resolver do `buildSceneContent`: a textura de bloco já gravada, se houver. */
+export function texturaLocalDeBloco(sha256: string): TexturaLocalDeBloco | undefined {
+  const guardada = texturaNoArmazem(chaveDaEmbutida(sha256));
+  return guardada ? { uri: guardada.nome, hash: hashDeBloco(guardada.blake3) } : undefined;
+}
+
+/** Só teste/troca de projeto: esquece as texturas embutidas e os avisos da sessão. */
+export function esquecerTexturasDeBlocos(): void {
+  esquecerTexturasEmbutidas();
+  esquecerAvisosDeTextura();
+}
+
+/**
+ * Emite o aviso estruturado uma única vez por (código, textura, material) na sessão; texto em `console.warn` por padrão.
+ */
+export function avisoDeTexturaDeBloco(
+  aviso: AvisoTextura,
+  saida: (a: AvisoTextura) => void = (a) => globalThis.console?.warn?.(`[render] textura de bloco ${a.codigo}: ${a.detalhe}`, a),
+): void {
+  avisarUmaVez(aviso, saida);
+}
+
+/** Nome estável e seguro para o comando: `<textureId sanitizado>.jpg|png`, no alfabeto aceito pelo Rust. */
+export function nomeDaTexturaLocal(texture: SceneTexture): string {
+  const base =
+    texture.id
+      .replace(/[^A-Za-z0-9._-]+/g, '_')
+      .replace(/\.{2,}/g, '_')
+      .replace(/^[._-]+/, '')
+      .slice(0, 116)
+      .replace(/[._-]+$/, '') || 'textura';
+  return `${base}.${extensaoDaTextura(texture)}`;
+}
+
+/** Extensão do arquivo a partir do `mime` do contrato e, se faltar, da `uri`. */
+function extensaoDaTextura(texture: SceneTexture): 'png' | 'jpg' {
+  if (/png/i.test(texture.mime)) return 'png';
+  if (/jpe?g/i.test(texture.mime)) return 'jpg';
+  const caminho = texture.uri.split('?')[0]?.toLowerCase() ?? '';
+  return caminho.endsWith('.png') ? 'png' : 'jpg';
+}
+
+/** Cor do material de um bloco: a do `Material` do projeto ou, sem ele, a do material do asset. */
+function corDoMaterialDeBloco(project: Project, id: string): string | undefined {
+  const doProjeto = project.materials[id]?.color;
+  if (doProjeto) return doProjeto;
+  for (const asset of Object.values(project.furniture?.assets ?? {})) for (const m of asset.materials) if (m.id === id) return m.color;
+  return undefined;
+}
+
+function texturasDoProjeto(project: Project): Map<string, FurnitureTexture> {
+  const out = new Map<string, FurnitureTexture>();
+  for (const asset of Object.values(project.furniture?.assets ?? {})) for (const t of asset.textures) out.set(t.sha256.toLowerCase(), t);
+  return out;
+}
+
+/** Material do contrato que usa uma textura (sem o sufixo `#ds`/`#nu`). */
+function materialDaTextura(conteudo: ConteudoComTexturas, textureId: string): string | undefined {
+  return conteudo.materials.find((m) => m.textures?.some((t) => t.textureId === textureId))?.id.split('#')[0];
+}
+
+function emitirAviso(
+  conteudo: ConteudoComTexturas,
+  deps: Required<Pick<DependenciasTexturas, 'aviso'>> & Pick<DependenciasTexturas, 'avisoEstruturado'>,
+  codigo: AvisoTextura['codigo'],
+  textureId: string,
+  detalhe: string,
+): void {
+  const materialId = materialDaTextura(conteudo, textureId);
+  const aviso: AvisoTextura = { codigo, textureId, ...(materialId ? { materialId } : {}), detalhe };
+  avisarUmaVez(aviso, (a) => {
+    deps.aviso(a.detalhe);
+    try {
+      deps.avisoEstruturado?.(a);
+    } catch {
+      // aviso nunca derruba a sessão
+    }
+  });
+}
+
+/** Textura do catálogo já no armazém, baixada e gravada, ou `null` com o aviso emitido. */
+async function baixarEGravarDoCatalogo(
+  conteudo: ConteudoComTexturas,
+  texture: SceneTexture,
+  deps: Required<Pick<DependenciasTexturas, 'fetch' | 'gravarTextura' | 'aviso' | 'timeoutMs'>> & Pick<DependenciasTexturas, 'avisoEstruturado'>,
+): Promise<{ uri: string; hash: string } | null> {
+  const chave = chaveDoCatalogo(texture.id, texture.hash);
+  const emCache = texturaNoArmazem(chave);
+  if (emCache) return { uri: emCache.nome, hash: emCache.blake3 };
+
+  let url: URL;
+  try {
+    url = new URL(texture.uri);
+  } catch {
+    emitirAviso(conteudo, deps, 'uri_invalida', texture.id, `textura ${texture.id}: uri inválida (${texture.uri})`);
+    return null;
+  }
+  if (url.protocol !== 'https:' || !HOSTS_PERMITIDOS.has(url.host)) {
+    emitirAviso(conteudo, deps, 'host_nao_permitido', texture.id, `textura ${texture.id}: host ${url.host} fora da lista do catálogo`);
+    return null;
+  }
+
+  const controle = new AbortController();
+  const temporizador = setTimeout(() => controle.abort(), deps.timeoutMs);
+  try {
+    const resposta = await deps.fetch(texture.uri, { signal: controle.signal });
+    if (!resposta.ok) {
+      emitirAviso(conteudo, deps, 'http_erro', texture.id, `textura ${texture.id}: HTTP ${resposta.status}`);
+      return null;
+    }
+    const declarado = Number(resposta.headers?.get?.('content-length') ?? Number.NaN);
+    if (Number.isFinite(declarado) && declarado > TEXTURA_LIMITE_BYTES) {
+      emitirAviso(conteudo, deps, 'acima_do_limite', texture.id, `textura ${texture.id}: ${declarado} bytes acima do limite de ${TEXTURA_LIMITE_BYTES}`);
+      return null;
+    }
+    const buffer = await resposta.arrayBuffer();
+    if (buffer.byteLength > TEXTURA_LIMITE_BYTES) {
+      emitirAviso(conteudo, deps, 'acima_do_limite', texture.id, `textura ${texture.id}: ${buffer.byteLength} bytes acima do limite de ${TEXTURA_LIMITE_BYTES}`);
+      return null;
+    }
+    const nome = nomeDaTexturaLocal(texture);
+    const gravada = await gravarNoArmazem(chave, nome, new Uint8Array(buffer), deps.gravarTextura);
+    return { uri: gravada.nome, hash: gravada.blake3 };
+  } catch (erro) {
+    emitirAviso(conteudo, deps, 'download_falhou', texture.id, `textura ${texture.id} indisponível: ${mensagemDoErro(erro)}`);
+    return null;
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
+/** Passo do catálogo: baixa/grava as texturas `https://` e reescreve `uri`/`hash`. Sem remota devolve o próprio objeto. */
+async function prepararTexturasDoCatalogo<T extends ConteudoComTexturas>(conteudo: T, deps: DependenciasTexturas): Promise<T> {
+  const remotas = conteudo.textures.filter(remota);
+  if (remotas.length === 0) return conteudo;
+
+  const resolvidas: Required<Pick<DependenciasTexturas, 'fetch' | 'gravarTextura' | 'aviso' | 'timeoutMs'>> &
+    Pick<DependenciasTexturas, 'avisoEstruturado'> = {
+    fetch: deps.fetch ?? ((url, init) => fetch(url, init) as unknown as Promise<RespostaTextura>),
+    gravarTextura: deps.gravarTextura ?? gravarTexturaNoDesktop,
+    aviso: deps.aviso ?? ((mensagem) => globalThis.console?.warn?.(`[render] ${mensagem}`)),
+    timeoutMs: deps.timeoutMs ?? TEXTURA_TIMEOUT_MS,
+    ...(deps.avisoEstruturado ? { avisoEstruturado: deps.avisoEstruturado } : {}),
+  };
+
+  const trocas = new Map<string, { uri: string; hash: string }>();
+  const falharam = new Set<string>();
+  for (const texture of remotas) {
+    const resolvida = await baixarEGravarDoCatalogo(conteudo, texture, resolvidas);
+    if (resolvida) trocas.set(texture.id, resolvida);
+    else falharam.add(texture.id);
+  }
+
+  const textures = conteudo.textures
+    .filter((texture) => !falharam.has(texture.id))
+    .map((texture) => {
+      const troca = trocas.get(texture.id);
+      return troca ? { ...texture, uri: troca.uri, hash: troca.hash } : texture;
+    });
+  const materials = conteudo.materials.map((material): SceneMaterial => {
+    if (!material.textures?.length) return material;
+    const restantes = material.textures.filter((texture) => !falharam.has(texture.textureId));
+    if (restantes.length === material.textures.length) return material;
+    if (restantes.length > 0) return { ...material, textures: restantes };
+    // Sem nenhuma textura válida: o material cai no fator de cor (`color`) e o mapping sai junto.
+    const { textures: _textures, textureMapping: _mapping, ...semTextura } = material;
+    return semTextura;
+  });
+  return { ...conteudo, textures, materials };
+}
+
+/** Passo das embutidas: grava as texturas `bloco-…` pendentes e devolve `uri`/`hash` finais. Sem pendência, o próprio objeto. */
+async function prepararTexturasEmbutidas<T extends ConteudoComTexturas>(conteudo: T, project: Project, deps: DependenciasTexturas): Promise<T> {
+  if (!temTexturaDeBlocoPendente(conteudo)) return conteudo;
+  const gravar = deps.gravarTextura ?? gravarTexturaNoDesktop;
+  const resolvidas = {
+    aviso: deps.aviso ?? ((mensagem: string) => globalThis.console?.warn?.(`[render] ${mensagem}`)),
+    ...(deps.avisoEstruturado ? { avisoEstruturado: deps.avisoEstruturado } : {}),
+  };
+  const doProjeto = texturasDoProjeto(project);
+  const trocas = new Map<string, { uri: string; hash: string }>();
+  const falharam = new Set<string>();
+
+  for (const textura of conteudo.textures) {
+    if (!pendenteDeBloco(textura)) continue;
+    const sha = textura.hash.slice(PREFIXO_HASH_BLOCO.length).toLowerCase();
+    const pronta = texturaLocalDeBloco(sha);
+    if (pronta) {
+      trocas.set(textura.id, pronta);
+      continue;
+    }
+    const origem = doProjeto.get(sha);
+    if (!origem) {
+      emitirAviso(conteudo, resolvidas, 'ausente_no_projeto', textura.id, `textura de bloco ${textura.id}: não está mais no projeto`);
+      falharam.add(textura.id);
+      continue;
+    }
+    try {
+      if (origem.byteLength > TEXTURA_LIMITE_BYTES) throw new Error(`${origem.byteLength} bytes acima do limite de ${TEXTURA_LIMITE_BYTES}`);
+      const bytes = furnitureTextureBytes(origem);
+      if (bytes.byteLength > TEXTURA_LIMITE_BYTES) throw new Error(`${bytes.byteLength} bytes acima do limite de ${TEXTURA_LIMITE_BYTES}`);
+      const nome = nomeTexturaDeBloco(origem);
+      const gravada = await gravarNoArmazem(chaveDaEmbutida(sha), nome, bytes, gravar);
+      const final = { uri: gravada.nome, hash: hashDeBloco(gravada.blake3) };
+      trocas.set(textura.id, final);
+    } catch (erro) {
+      const acimaDoLimite = erro instanceof Error && /acima do limite/.test(erro.message);
+      emitirAviso(
+        conteudo,
+        resolvidas,
+        acimaDoLimite ? 'acima_do_limite' : 'gravacao_falhou',
+        textura.id,
+        `textura de bloco ${textura.id} indisponível: ${mensagemDoErro(erro)}`,
+      );
+      falharam.add(textura.id);
+    }
+  }
+
+  const textures = conteudo.textures
+    .filter((t) => !falharam.has(t.id))
+    .map((t) => {
+      const troca = trocas.get(t.id);
+      return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
+    });
+  const materials = conteudo.materials.map((material): SceneMaterial => {
+    if (!material.textures?.some((t) => falharam.has(t.textureId))) return material;
+    const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
+    if (restantes.length > 0) return { ...material, textures: restantes };
+    const { textures: _textures, textureMapping: _mapping, uvSource: _uv, ...semTextura } = material;
+    const cor = corDoMaterialDeBloco(project, material.id.split('#')[0] ?? '');
+    return cor ? { ...semTextura, color: cor } : semTextura;
+  });
+  return { ...conteudo, textures, materials };
+}
+
+/**
+ * API única das pontes (B3.3): catálogo (`https://` de host permitido) e embutidas dos blocos (`bloco-…`, `sha256:`
+ * provisório). Idempotente: o que já está no armazém não baixa nem grava de novo; sem nada a preparar devolve o próprio
+ * objeto. As procedurais entram na B3.5, atrás de `opcoes.procedurais`.
+ */
+export async function prepararTexturas<T extends ConteudoComTexturas>(
+  conteudo: T,
+  project: Project | null,
+  deps: DependenciasTexturas = {},
+): Promise<T> {
+  const comBlocos = project ? await prepararTexturasEmbutidas(conteudo, project, deps) : conteudo;
+  return prepararTexturasDoCatalogo(comBlocos, deps);
+}

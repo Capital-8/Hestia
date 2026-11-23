@@ -22,6 +22,8 @@ export * from './model3d/faceHighlight.ts';
 export * from './model3d/orbit.ts';
 export * from './model3d/scene3d.ts';
 export * from './model3d/texturas3d.ts';
+// PNG determinístico (B3.4): texturas procedurais viram bytes sem depender do motor.
+export { codificarPngRgba } from './model3d/pngDeterministico.ts';
 export * from './model3d/pick3d.ts';
 export * from './model3d/selecaoPorCaixa3d.ts';
 export * from './model3d/previaComponente3d.ts';
