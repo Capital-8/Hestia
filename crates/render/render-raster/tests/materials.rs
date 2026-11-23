@@ -757,6 +757,20 @@ fn assert_pixel(frame: &Frame, column: u32, row: u32, expected: [u8; 3], what: &
     }
 }
 
+/// Como `assert_pixel`, mas com tolerância larga para o vazamento BILINEAR do texel vizinho: com o mapeamento mundo→pixel
+/// arredondado, o pixel não cai exatamente no centro do texel e o filtro linear mistura alguns % da cor vizinha (medido na
+/// GPU: `[252, 0, 49]` e `[34, 0, 253]`). Os esperados são cores PURAS; um erro de orientação erra por ~255, não por dezenas.
+fn assert_pixel_near(frame: &Frame, column: u32, row: u32, expected: [u8; 3], what: &str) {
+    const TOLERANCE_BILINEAR: i32 = 64;
+    let got = albedo_at(frame, SIDE, column, row);
+    for channel in 0..3 {
+        assert!(
+            (i32::from(got[channel]) - i32::from(expected[channel])).abs() <= TOLERANCE_BILINEAR,
+            "{what}: pixel ({column},{row}) = {got:?}, esperado {expected:?} (± {TOLERANCE_BILINEAR})"
+        );
+    }
+}
+
 #[test]
 fn w9_uv_da_malha_pinta_cada_casa_do_checker_2x2() {
     // Quadrilátero de 128×128 px (colunas 64,5..192,5; linhas 64,5..192,5). UV 0..1 com origem no canto superior
@@ -969,7 +983,7 @@ fn w9_repeat_falso_grampeia_a_uv_do_mundo() {
 
     let upload = rig.upload(&planar_block_scene(false));
     let frame = rig.render(&front_camera(), sun, &upload);
-    assert_pixel(&frame, inside.0, inside.1, [255, 0, 0], "dentro do primeiro metro, repeat = false");
+    assert_pixel_near(&frame, inside.0, inside.1, [255, 0, 0], "dentro do primeiro metro, repeat = false");
     let stretched_near = albedo_at(&frame, SIDE, outside_near.0, outside_near.1);
     let stretched_far = albedo_at(&frame, SIDE, outside_far.0, outside_far.1);
     assert_eq!(
@@ -981,8 +995,8 @@ fn w9_repeat_falso_grampeia_a_uv_do_mundo() {
     // Controle: com `repeat = true` o mesmo ponto externo repete o padrão.
     let upload = rig.upload(&planar_block_scene(true));
     let frame = rig.render(&front_camera(), sun, &upload);
-    assert_pixel(&frame, inside.0, inside.1, [255, 0, 0], "dentro do primeiro metro, repeat = true");
-    assert_pixel(
+    assert_pixel_near(&frame, inside.0, inside.1, [255, 0, 0], "dentro do primeiro metro, repeat = true");
+    assert_pixel_near(
         &frame,
         outside_near.0,
         outside_near.1,
@@ -1106,10 +1120,10 @@ fn w9_instancia_girada_90_sai_do_topo_esquerdo_para_o_topo_direito() {
     let upload = rig.upload(&scene);
     assert_eq!(upload.uv_fallback_groups, 0);
     let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
-    assert_pixel(&frame, 96, 96, [0, 0, 255], "topo à esquerda (era base à esquerda)");
-    assert_pixel(&frame, 160, 96, [255, 0, 0], "topo à direita (era topo à esquerda)");
-    assert_pixel(&frame, 96, 160, [255, 0, 0], "base à esquerda (era base à direita)");
-    assert_pixel(&frame, 160, 160, [0, 0, 255], "base à direita (era topo à direita)");
+    assert_pixel_near(&frame, 96, 96, [0, 0, 255], "topo à esquerda (era base à esquerda)");
+    assert_pixel_near(&frame, 160, 96, [255, 0, 0], "topo à direita (era topo à esquerda)");
+    assert_pixel_near(&frame, 96, 160, [255, 0, 0], "base à esquerda (era base à direita)");
+    assert_pixel_near(&frame, 160, 160, [0, 0, 255], "base à direita (era topo à direita)");
 }
 
 #[test]
