@@ -185,6 +185,8 @@ export function buildFurnitureAsset(input: FurnitureImportInput, id: string = ne
     sourceFileName: baseFileName(input.sourceFileName),
     sourceFormat: input.sourceFormat,
     contentHash: sha256Hex(hashParts),
+    // Todo asset novo ja nasce na convencao unica de UV da W9f; ausente = asset antigo (legado).
+    uvConvention: 'top-left',
     defs,
     parts,
     materials,

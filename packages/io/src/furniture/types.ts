@@ -28,7 +28,12 @@ export interface ImportedMeshDef {
   positions: Float32Array;
   /** Normais unitarias por vertice (recalculadas quando o arquivo nao traz). */
   normals: Float32Array;
-  /** UV por vertice, em REPETICOES da textura do material (1.0 = uma imagem inteira). Vazio se nao houver. */
+  /**
+   * UV por vertice, em REPETICOES da textura do material (1.0 = uma imagem inteira). Vazio se nao houver.
+   * Convencao unica do asset (a mesma do contrato do render): origem no canto superior esquerdo da imagem, V para
+   * baixo. Cada leitor normaliza o V do seu formato (gltf/skp ja vem assim; obj/dae invertem). Ver
+   * `docs/render/UV-CONVENCAO.md`.
+   */
   uvs: Float32Array;
   indices: Uint32Array;
   groups: ImportedMeshGroup[];

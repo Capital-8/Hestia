@@ -3,7 +3,7 @@ import type { FurnitureAsset, Id, Material, Project } from '@hestia/model';
 import { hashTexto } from '@hestia/engine';
 import { filaDeVersoesLeves } from './furnitureLod.ts';
 import { assinaturaDeMoveis, buildFurnitureLevel, type MoveisDoNivel, type OpcoesMoveis, type QualidadeDesenhada } from './furnitureSolids.ts';
-import { texturaDoMovel, texturaServeNaLeve } from './furnitureTexturas.ts';
+import { orientacaoDaTextura, texturaDoMovel, texturaServeNaLeve } from './furnitureTexturas.ts';
 import type { Materiais3D } from './materiais3d.ts';
 
 /**
@@ -49,7 +49,9 @@ function materialDoMovel(mats: Materiais3D, p: Project, asset: FurnitureAsset, m
   if (q !== 'leve' || !fm || fm.textureIndex === undefined || fm.useEmbeddedTexture === false || estilo === 'hiddenLine' || estilo === 'wireframe') return base;
   const tex = asset.textures[fm.textureIndex];
   if (!tex || !texturaServeNaLeve(tex)) return base;
-  const chave = `fmtex|${base.uuid}|${tex.sha256}`;
+  // A orientação entra na chave: o mesmo material/imagem pode servir um asset legado (bitmap espelhado) e um novo.
+  const orientacao = orientacaoDaTextura(asset.uvConvention);
+  const chave = `fmtex|${base.uuid}|${tex.sha256}|${orientacao}`;
   return mats.cached(chave, () => {
     const m = base.clone() as THREE.MeshStandardMaterial;
     const t = texturaDoMovel(tex, () => {
@@ -57,7 +59,7 @@ function materialDoMovel(mats: Materiais3D, p: Project, asset: FurnitureAsset, m
       m.color.set(0xffffff);
       m.needsUpdate = true;
       aoCarregar();
-    });
+    }, orientacao);
     if (t) m.map = t;
     return m;
   });

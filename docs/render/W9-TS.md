@@ -9,7 +9,8 @@ com madeira/granito, um espelhado e um girado 90°, e 1 sofá importado com teci
 
 - Móveis: a cena three só tem `InstancedMesh` (sem `ranges`) e a caixa de picking `moveisPick`. `extractElementMeshes` os ignora, então
   a geometria real vem do modelo (`blocosDaCena`): 13 entidades × 12 triângulos = os mesmos triângulos que o 3D desenha; 4 malhas
-  (hash) para 13 entidades; transforms iguais a `furniturePartWorldTransform` (literais no teste); UVs com `v' = 1 − v`; 3 texturas.
+  (hash) para 13 entidades; transforms iguais a `furniturePartWorldTransform` (literais no teste); UVs com `v' = 1 − v`
+  (na época; a W9f passou a usar a convenção única do contrato, sem inversão — `docs/render/UV-CONVENCAO.md`); 3 texturas.
 - Espelho: entidade com `det < 0` ⇒ o sidecar inverte o enrolamento. O teste mede o volume com sinal: sem inverter, o sólido espelhado
   sai negativo (do avesso); com a regra, positivo. O determinante já inclui o espelho da peça dentro do bloco (porta espelhada no bloco).
 

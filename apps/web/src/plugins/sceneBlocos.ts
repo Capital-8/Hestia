@@ -24,8 +24,10 @@ import type { SceneEntity, SceneMaterial, SceneMesh, SceneTexture } from '@hesti
  *    deduplica pelo hash e inverte o enrolamento quando o determinante é negativo;
  *  - UM material por grupo (`FurnitureMaterial`), com a textura embutida quando o 3D também a mostra.
  *
- * Convenções: `uvs` do bloco são repetições da textura com origem embaixo à esquerda (o 3D carrega a imagem invertida);
- * o contrato usa origem em cima à esquerda (`CONTRATO-CENA §2.3`), então `v' = 1 − v` na saída.
+ * Convenções: asset NOVO (`uvConvention: 'top-left'`) usa a MESMA convenção do contrato (`CONTRATO-CENA §2.3`):
+ * repetições da textura com origem no canto superior esquerdo (v para baixo), como o PNG. Cada leitor normaliza o V do
+ * seu formato (`docs/render/UV-CONVENCAO.md`); por isso a exportação NÃO inverte nada. Asset LEGADO (sem o campo, salvo
+ * antes da W9f) guarda o V cru do leitor: a exportação aplica `v' = 1 − v`, exatamente como antes da W9f.
  */
 
 /** Teto de uma textura embutida enviada ao render (o mesmo do comando de gravação e do sidecar). */
@@ -172,7 +174,9 @@ function compactarGrupos(indices: number[], grupos: Array<{ start: number; count
 
 /** Malha do contrato de uma definição (local), com cache por objeto: o BLAKE3 de malhas grandes não se repete a cada cena. */
 function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef): MalhaDeBloco | null {
-  const chave = asset.materials.map((m) => m.id).join(',');
+  // Asset legado (sem o marcador da W9f) guarda o V cru do leitor e precisa da inversão antiga na saída.
+  const legado = asset.uvConvention !== 'top-left';
+  const chave = `${legado ? 'legado' : 'top-left'}|${asset.materials.map((m) => m.id).join(',')}`;
   const guardada = cacheDeMalhas.get(def);
   if (guardada && guardada.chave === chave) return guardada.malha;
   const a = furnitureDefArrays(def);
@@ -196,7 +200,9 @@ function malhaDaDefinicao(asset: FurnitureAsset, def: FurnitureMeshDef): MalhaDe
     if (grupos.length > 0) {
       const positions = Array.from(a.positions);
       const normals = a.normals.length === a.positions.length ? Array.from(a.normals) : undefined;
-      const uvs = temUv ? Array.from(a.uvs, (v, i) => (i % 2 === 1 ? 1 - v : v)) : undefined;
+      // Asset novo: os UVs já seguem a convenção do contrato (origem no canto superior esquerdo), sem inversão na saída.
+      // Asset legado: V cru do leitor (base-esquerda), recebe `v' = 1 − v` como antes da W9f (pixel idêntico).
+      const uvs = temUv ? (legado ? Array.from(a.uvs, (v, i) => (i % 2 === 1 ? 1 - v : v)) : Array.from(a.uvs)) : undefined;
       const hash = meshHashOf({ positions, normals, uvs, indices, groups: grupos });
       malha = {
         mesh: { vertexCount: n, indexCount: indices.length, positions, ...(normals ? { normals } : {}), ...(uvs ? { uvs } : {}), indices, groups: grupos, hash },

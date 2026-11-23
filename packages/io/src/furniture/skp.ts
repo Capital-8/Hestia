@@ -1,5 +1,7 @@
 // Leitor de SketchUp (.skp) direto, com a biblioteca OpenSKP (MIT). Cada definicao entra UMA vez e cada colocacao vira
 // uma instancia com matriz. Saida em metros e Z para cima (o OpenSKP entrega glTF: Y para cima; aqui convertemos).
+// UV: o OpenSKP entrega primitivas glTF (V para baixo, origem no canto superior esquerdo) e os UVs sao copiados sem
+// inverter, como manda a convencao do asset. Ver `docs/render/UV-CONVENCAO.md`.
 import { buildInstancedScene, parseSkp, type InstancedNode, type InstancedScene } from 'openskp';
 import { baseName, finalizeModel, guessCategory, imageSize, sniffMime } from './common';
 import {

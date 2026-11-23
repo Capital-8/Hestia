@@ -44,14 +44,15 @@ describe('blocos no contrato de cena (W9)', () => {
     const c = buildSceneContent(p, null);
     const blocos = c.entities.filter((e) => e.kind === 'furniture');
     expect(blocos.map((e) => e.id)).toEqual(['f1', 'f2']);
-    // uma malha só (mesmo hash e mesmo objeto), com 24 vértices e UVs com origem no canto superior esquerdo (v' = 1 − v)
+    // uma malha só (mesmo hash e mesmo objeto), com 24 vértices e UVs já na convenção do contrato (origem no canto
+    // superior esquerdo, sem inversão na exportação)
     const [a, b] = [blocos[0]!.mesh!, blocos[1]!.mesh!];
     expect(a.hash).toMatch(/^blake3:[0-9a-f]{64}$/);
     expect(b.hash).toBe(a.hash);
     expect(a.vertexCount).toBe(24);
     expect(a.indexCount).toBe(36);
     expect(a.uvs).toHaveLength(48);
-    expect(a.uvs!.slice(0, 8)).toEqual([0, 1, 1, 1, 1, 0, 0, 0]);
+    expect(a.uvs!.slice(0, 8)).toEqual([0, 0, 1, 0, 1, 1, 0, 1]);
     expect(a.normals).toHaveLength(72);
     // transforms literais: f1 em (1,2,0); f2 espelhada em X, em (3,0,0,5)
     expect(limpa(blocos[0]!.transform)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 0, 1]);

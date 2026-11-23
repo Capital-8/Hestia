@@ -196,7 +196,7 @@ const FILES = new Map<string, Uint8Array>([
   ['xadrez.png', PNG],
 ]);
 
-/** Modelo que o leitor de FBX devolve: sem textura embutida (limitação documentada), com UVs e cor. */
+/** Modelo como o leitor de FBX DEVE devolver (convenção do asset; o `fbx.ts` atual ainda não inverte o V — pendência). */
 const MODELO_FBX: FurnitureImportedModel = {
   name: 'tri-fbx',
   sourceFileName: 'tri.fbx',
@@ -241,7 +241,7 @@ function contratoDoBloco(asset: FurnitureAsset): ReturnType<typeof buildSceneCon
   return buildSceneContent(s.project, null);
 }
 
-/** UV do vértice na posição (0,0,0): prova que os UVs da malha chegam e que o V é invertido para o contrato. */
+/** UV do vértice na posição (0,0,0): prova que os UVs da malha chegam ao contrato sem inversão (convenção do asset). */
 function uvDaOrigem(c: ReturnType<typeof buildSceneContent>): [number, number] {
   const e = c.entities.find((x) => x.id === 'f1')!;
   const { positions, uvs } = e.mesh!;
@@ -251,15 +251,16 @@ function uvDaOrigem(c: ReturnType<typeof buildSceneContent>): [number, number] {
   throw new Error('vértice na origem não encontrado');
 }
 
-function verificaBlocoTexturizado(c: ReturnType<typeof buildSceneContent>, asset: FurnitureAsset, corBase: string): void {
+/** `uvOrigem` é o UV esperado do vértice na origem, já na convenção do asset (origem no canto superior esquerdo). */
+function verificaBlocoTexturizado(c: ReturnType<typeof buildSceneContent>, asset: FurnitureAsset, corBase: string, uvOrigem: [number, number]): void {
   const e = c.entities.find((x) => x.id === 'f1')!;
   expect(e.mesh).not.toBeNull();
   expect(e.mesh!.vertexCount).toBe(3);
   expect(e.mesh!.indexCount).toBe(3);
   expect(e.mesh!.hash).toMatch(/^blake3:[0-9a-f]{64}$/);
   expect(e.mesh!.uvs).toHaveLength(6);
-  // Origem embaixo à esquerda no asset; o contrato usa em cima à esquerda (v' = 1 − v).
-  expect(uvDaOrigem(c)).toEqual([0, 0.75]);
+  // O contrato usa a mesma convenção do asset (origem no canto superior esquerdo): o leitor normalizou o V do formato.
+  expect(uvDaOrigem(c)).toEqual(uvOrigem);
   expect(e.mesh!.groups).toHaveLength(1);
   const materialId = e.mesh!.groups[0]!.materialId!;
   expect(materialId === asset.materials[0]!.id || materialId.startsWith(`${asset.materials[0]!.id}#`)).toBe(true);
@@ -280,29 +281,31 @@ describe('W9c — blocos importados: um por formato, com geometria, UV, cor e te
     const model = await readGltf({ name: 'caixa.gltf', bytes: enc(JSON.stringify(gltfJson())) }, undefined, emptyContext());
     expect(model.sourceFormat).toBe('gltf');
     const asset = assetDe(model, 'fa_gltf');
-    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d');
+    // glTF já usa V para baixo: o V do arquivo (0,25) chega ao contrato como está.
+    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d', [0, 0.25]);
   });
 
   it('glb (container binário com BIN e PNG no bufferView)', async () => {
     const model = await readGltf({ name: 'caixa.glb', bytes: glb() }, undefined, emptyContext());
     expect(model.sourceFormat).toBe('glb');
     const asset = assetDe(model, 'fa_glb');
-    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d');
+    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d', [0, 0.25]);
   });
 
   it('obj (com .mtl e PNG vizinhos: UV do vt, cor do Kd e textura do map_Kd)', async () => {
     const model = await readObj({ name: 'caixa.obj', bytes: enc(OBJ) }, undefined, { files: FILES, baseDir: '' });
     expect(model.sourceFormat).toBe('obj');
     const asset = assetDe(model, 'fa_obj');
-    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d');
+    // OBJ usa V para cima: o leitor normaliza (1 − 0,25 = 0,75) para a convenção do asset.
+    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d', [0, 0.75]);
   });
 
   it('dae (COLLADA com imagem vizinha: UV do TEXCOORD e textura do sampler)', async () => {
     const model = await readDae({ name: 'caixa.dae', bytes: enc(DAE) }, undefined, { files: FILES, baseDir: '' });
     expect(model.sourceFormat).toBe('dae');
     const asset = assetDe(model, 'fa_dae');
-    // Efeito só com textura não informa cor média: o leitor usa o padrão 0,8 (CCC).
-    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#cccccc');
+    // Efeito só com textura não informa cor média: o leitor usa o padrão 0,8 (CCC). COLLADA usa V para cima (1 − 0,25).
+    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#cccccc', [0, 0.75]);
   });
 
   it('zip (modelo + texturas vizinhas: escolhe o OBJ e resolve o MTL/PNG de dentro do pacote)', async () => {
@@ -310,7 +313,8 @@ describe('W9c — blocos importados: um por formato, com geometria, UV, cor e te
     const model = await readZip({ name: 'caixa.zip', bytes }, undefined);
     expect(model.sourceFormat).toBe('zip');
     const asset = assetDe(model, 'fa_zip');
-    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d');
+    // O ZIP herda do OBJ interno: o V já normalizado pelo leitor interno chega ao contrato.
+    verificaBlocoTexturizado(contratoDoBloco(asset), asset, '#a0522d', [0, 0.75]);
   });
 
   it('fbx (modelo do leitor: sem textura embutida, mas com UV, cor e grupo)', () => {
@@ -319,7 +323,9 @@ describe('W9c — blocos importados: um por formato, com geometria, UV, cor e te
     const e = c.entities.find((x) => x.id === 'f1')!;
     expect(e.mesh!.vertexCount).toBe(3);
     expect(e.mesh!.uvs).toHaveLength(6);
-    expect(uvDaOrigem(c)).toEqual([0, 0.75]);
+    // Modelo como o leitor deve devolvê-lo (convenção do asset): o V chega ao contrato sem inversão. O `fbx.ts` atual
+    // ainda copia o V do three sem inverter — pendência registrada em `docs/render/UV-CONVENCAO.md`.
+    expect(uvDaOrigem(c)).toEqual([0, 0.25]);
     expect(c.materials.find((m) => m.id === asset.materials[0]!.id)!.color).toBe('#a0522d');
     expect(c.textures).toHaveLength(0);
     expect(e.mesh!.groups[0]!.materialId).toBe(asset.materials[0]!.id);

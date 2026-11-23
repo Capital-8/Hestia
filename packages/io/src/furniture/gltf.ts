@@ -2,6 +2,8 @@
  * Leitor de glTF 2.0 (.glb e .gltf) com parser proprio (sem three no Node).
  *
  * - glTF e Y para cima em metros: tudo sai convertido para Z para cima.
+ * - UV: `TEXCOORD_0` copiado como esta; o glTF ja usa a convencao do asset/contrato (origem no canto superior
+ *   esquerdo, V para baixo). Ver `docs/render/UV-CONVENCAO.md`.
  * - Uma definicao por malha (`mesh`); cada no que aponta para a malha vira uma instancia com a matriz mundial.
  * - Materiais PBR: baseColor (fator), metallic/roughness (fatores), textura difusa PNG/JPEG. Normal e ORM (metallicRoughness
  *   empacotado) sao so registrados em avisos: o contrato de material ainda nao tem esses slots.
