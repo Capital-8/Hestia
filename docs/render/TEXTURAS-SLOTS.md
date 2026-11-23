@@ -12,7 +12,8 @@ Status: **ok** (ponta a ponta), **parcial** (existe, com perda declarada abaixo)
 ## Veredito
 
 - Ponta a ponta hoje: **cor** (albedo), e **rugosidade** (canal G) e **normal** só pelo **catálogo** — o normal com a
-  convenção errada (DirectX entregue a um shader OpenGL). **Metal** só como escalar, e o do material do projeto se perde.
+  convenção errada (DirectX entregue a um shader OpenGL). **Metal** só como escalar; o `aparencia.metal` e a
+  `aparencia.rugosidade` do material do projeto agora chegam ao render (W9j).
 - Perdidos na origem: normal/ORM/AO/emissivo de **todos** os leitores de bloco; emissivo, AO e altura em qualquer
   caminho; **alfa do PNG** (recorte) em todos.
 - Duas decisões de v1 (CONTRATO-CENA §3.4) explicam boa parte: `textures[].slot` só aceita `color|normal|roughness`
@@ -43,10 +44,10 @@ Ou seja, **a perda de normal/ORM/AO/emissivo é estrutural no modelo**, não só
 | **cor** (albedo) | ok `packages/io/src/texturasCatalogo.ts:18-22,165-174` (`Color.jpg`) | ok `apps/web/src/plugins/sceneTexturas.ts:12-20`; blocos em `sceneBlocos.ts:323-329` (fator branco) | ok `packages/plugin-api/src/scene.ts:72` | ok `crates/render/render-core/src/scene.rs:497-502`; id inexistente = `invalid_scene` `validate.rs:951-956` | ok: `MipKind::SrgbColor` + `Rgba8UnormSrgb` `crates/render/render-raster/src/upload.rs:201-206` | ok: `textureSample(color_tex)` × tint linear `gbuffer.wgsl:148,179` |
 | **normal** | ok `texturasCatalogo.ts:20` — **mas `NormalDX.jpg` (DirectX)** | ok, slot emitido `sceneTexturas.ts:16` | ok `scene.ts:72` | ok (aceita; `normalScale` só precisa ser finito `validate.rs:918`) | ok: `MipKind::Normal`, `Rgba8Unorm` e mips renormalizados `upload.rs:204`, `texture_cpu.rs:27-34,192-225` | ok, **convenção OpenGL** `material.rs:13`, `gbuffer.wgsl:152-166` |
 | **rugosidade** | ok `texturasCatalogo.ts:21` (`Roughness.jpg`) | ok `sceneTexturas.ts:16` | ok `scene.ts:72` | ok | ok: `MipKind::LinearData`, `Rgba8Unorm` `upload.rs:205` | ok: lê **G**, multiplica o fator e aplica piso `gbuffer.wgsl:170-176` |
-| **metal** | ausente (não há `Metal.jpg`) | parcial: só blocos (`sceneBlocos.ts:317`, `fm.metallic`); **material do projeto perde `aparencia.metal`** (`sceneExport.ts:178`) | parcial: só o escalar `metalness` (`scene.ts:63`); `slot: 'metalness'` é v2 (`CONTRATO-CENA §3.4`) | parcial: escalar ok; slot `metalness` = `unsupported_feature` `validate.rs:941-948` | n/a (sem textura; escalar em `params.y` `material.rs:72`) | ok para o escalar `screen.wgsl:392,420`; **B do ORM nunca é lido** |
+| **metal** | ausente (não há `Metal.jpg`) | parcial: só blocos (`sceneBlocos.ts:317`, `fm.metallic`); **material do projeto leva `aparencia.metal`** como escalar (`propriedadesPbr`, `sceneExport.ts:158`, W9j) | parcial: só o escalar `metalness` (`scene.ts:63`); `slot: 'metalness'` é v2 (`CONTRATO-CENA §3.4`) | parcial: escalar ok; slot `metalness` = `unsupported_feature` `validate.rs:941-948` | n/a (sem textura; escalar em `params.y` `material.rs:72`) | ok para o escalar `screen.wgsl:392,420`; **B do ORM nunca é lido** |
 | **oclusão (AO)** | ausente | ausente | ausente (v2) | v2: slot desconhecido = `unsupported_feature` `validate.rs:941-948` | n/a | n/a (o AO do render é GTAO de tela, outro caminho) |
 | **emissivo** | ausente | ausente | ausente: `SceneMaterial` TS não tem `emissive` (`scene.ts:54-83`); o Rust aceita e ignora | não recusa: sai **aviso** `unsupported_material_field` `validate.rs:928-936` | n/a (nunca chega) | n/a (nenhum shader lê emissivo) |
-| **opacidade / alfa** | n/a (é canal do PNG, não um mapa) | parcial: `opacity` escalar (`sceneExport.ts:178`, `sceneBlocos.ts:214`); sem `alphaMode`/`alphaCutoff` no tipo TS | parcial: `opacity` sim (`scene.ts:61`); `alphaMode` não exposto no TS (existe no Rust, `scene.rs:630`); `mask` = v2 | `mask` = `unsupported_feature` `validate.rs:919-927`; `opacity` 0..1 `validate.rs:916` | o alfa é decodificado e preservado (`texture_cpu.rs:94-140`) | **alfa descartado**: `albedo.a = 1,0` `gbuffer.wgsl:179`; o recorte (`mask`) existe `gbuffer.wgsl:191-195` mas é inalcançável na v1; `alpha-pass` é no-op `frame_graph.rs:823-824` |
+| **opacidade / alfa** | n/a (é canal do PNG, não um mapa) | parcial: `opacity` escalar (`propriedadesPbr`, `sceneExport.ts:164`; `sceneBlocos.ts:214`); sem `alphaMode`/`alphaCutoff` no tipo TS | parcial: `opacity` sim (`scene.ts:61`); `alphaMode` não exposto no TS (existe no Rust, `scene.rs:630`); `mask` = v2 | `mask` = `unsupported_feature` `validate.rs:919-927`; `opacity` 0..1 `validate.rs:916` | o alfa é decodificado e preservado (`texture_cpu.rs:94-140`) | **alfa descartado**: `albedo.a = 1,0` `gbuffer.wgsl:179`; o recorte (`mask`) existe `gbuffer.wgsl:191-195` mas é inalcançável na v1; `alpha-pass` é no-op `frame_graph.rs:823-824` |
 | **altura/bump** | ausente | ausente | ausente (v2) | v2 (`displacement`) | n/a | n/a (o 3D tem `bumpMap` só para os mapas procedurais do mobiliário, `materiais3d.ts:130`) |
 
 ### O que acontece quando o slot falta
@@ -80,7 +81,7 @@ Ou seja, **a perda de normal/ORM/AO/emissivo é estrutural no modelo**, não só
 | Alfa do PNG (cutout?) | **ausente** | O alfa é preservado no decode (`texture_cpu.rs:94-140`) e no upload, mas o GBuffer escreve `albedo.a = 1,0` (`gbuffer.wgsl:179`); o recorte só existe no caminho `mask`, que a validação recusa na v1 (`validate.rs:919-927`); `blend` é desenhado como opaco e o `alpha-pass` é no-op (`frame_graph.rs:823-824`). Consequência visível: `opacity < 1` (vidro) **não** transparenta no render, embora transparente no 3D (`materiais3d.ts:119-120`). |
 | UV/V invertido nos blocos | **parcial (paridade ok, spec não)** | O padrão glTF/SKP é V para baixo; o 3D carrega a imagem com `imageOrientation: 'flipY'` + `flipY = false` (`furnitureTexturas.ts:27-31`) e o TS exporta `v' = 1 − v` (`sceneBlocos.ts:199`). Os dois ficam iguais entre si e **espelhados em relação ao arquivo** (pendência 2 da W9-COBERTURA). OBJ/DAE (V para cima) saem corretos. |
 | Cor da textura × tint | **divergente (paridade)** | Blocos: o TS zera o fator (`color: '#ffffff'`, `sceneBlocos.ts:325`) e o 3D faz o mesmo com qualquer mapa de cor (`texturas3d.ts:260`). Catálogo: o TS mantém a cor do material e o contrato multiplica (`gbuffer.wgsl:179`), então o render tinge a textura e o 3D não. O contrato manda multiplicar (`CONTRATO-CENA §3.4`), logo **o 3D é que diverge**; falta escolher um lado. |
-| Rugosidade/metal do material do projeto | **errado** | `sceneExport.ts:178` monta o material só com `color`/`gloss`/`opacity`; `aparencia.rugosidade` e `aparencia.metal` (`materialBlocks.ts:48-55`), que o 3D usa (`materiais3d.ts:135`), nunca chegam ao contrato. Viola a decisão 0056 ("quem desenha depende de `materialEfetivo`"). |
+| Rugosidade/metal do material do projeto | **ok (W9j)** | `propriedadesPbr` (`sceneExport.ts:158`) é o único ponto que monta as propriedades PBR do `SceneMaterial`, usado por projeto, componentes e variantes de vidro: `gloss = 1 − aparencia.rugosidade` (o complemento do `roughness` do 3D, `materiais3d.ts:135`) e `metalness = aparencia.metal`, ambos grampeados em 0..1; ausente = `gloss`/`opacity` do material, sem `metalness` (saída idêntica à anterior). Prova: `sceneExport.pbr.test.ts` (9 testes; 0,2 → 0,8; 0,9 → 0,9; ausente = literal antigo; fora de 0..1 grampeado; vidro `#smoke` com a cor/opacidade da tabela). |
 | Hash no fio | **ok só depois das pontes** | A validação exige `blake3:<64 hex>` (`validate.rs:978-985`) e recusa qualquer esquema em `uri` (`validate.rs:986-991`); o catálogo entrega ETag + `https://` e os blocos, `sha256:` provisório. As pontes `texturasLocais.ts:118-166,173-210` e `texturasBlocos.ts:85-160` reescrevem para BLAKE3 + nome relativo. Quem montar cena **sem** as pontes (ex.: `buildSceneContent` cru no plugin, `appPorts.ts:37`) emite cena que o sidecar recusa. |
 | Web/WASM | **ausente (congelado)** | `crates/render/render-wasm/src/lib.rs` é só a casca (7 linhas, nenhuma textura); o loader lê do disco e fixa `Limits::desktop()` (`textures.rs:160`), então o "downscale anunciado" de §7.1.1 não existe. Congelado por `DV-76`; o 3D segue com textura e o render no navegador não. |
 
@@ -89,7 +90,7 @@ Ou seja, **a perda de normal/ORM/AO/emissivo é estrutural no modelo**, não só
 | # | Prioridade | Arquivo | Mudança proposta | Esforço | Rust? | GPU p/ validar? | Muda o CONTRATO? |
 |---|---|---|---|---|---|---|---|
 | 1 | **P1** | bucket do catálogo + `packages/io/src/texturasCatalogo.ts:18-22` | Publicar `NormalGL.jpg` (verde = +Y) e aceitar `NormalGL`/`NormalDX` no `MAPAS`, convertendo/clarando a convenção; alternativa: campo `normalConvention` na textura e inversão no upload | M | Sim (alternativa) | Sim (olho/ΔE num plano inclinado) | Não (alternativa: sim, v2) |
-| 2 | **P1** | `apps/web/src/plugins/sceneExport.ts:178` | Montar o material com `materialEfetivo` (cor, `1 − rugosidade` → `gloss`, `metal` → `metalness`, `opacidade`) | P | Não | Não (CPU prova; 1 frame confirma) | Não |
+| 2 | **P1** | `apps/web/src/plugins/sceneExport.ts:158` | Montar o material com `materialEfetivo` (cor, `1 − rugosidade` → `gloss`, `metal` → `metalness`, `opacidade`) — **feito na W9j**: `propriedadesPbr` centraliza os três caminhos (projeto, componentes e vidro); a prova está em `sceneExport.pbr.test.ts` | P | Não | Não (CPU prova; 1 frame confirma) | Não |
 | 3 | **P1** | `packages/io/src/furniture/gltf.ts:274-309` + `packages/model/src/furniture/types.ts:45-77` + `sceneBlocos.ts:323-329` | Extrair normal e ORM do glTF (e do SKP, se o OpenSKP expuser) e emitir `slot: 'normal'|'roughness'`; ORM usa G para rugosidade (B fica para o metal da v2) | G | Não | não p/ CPU; sim p/ aceite visual | Não p/ normal/roughness; sim p/ metal/AO/emissivo |
 | 4 | **P2** | `sceneTexturas.ts:12-20` (ou `sceneExport.ts:185`) | Alinhar a cor do material com textura ao 3D: fator branco quando há slot `color` (ou o contrário, e corrigir o 3D) | P | Não | Sim (comparação lado a lado) | Não |
 | 5 | **P2** | `crates/render/render-raster/src/shaders/gbuffer.wgsl:179` + `render-service/src/textures.rs` | Curto prazo: `albedo.a = color_s.a * m.color.a` para o GBuffer carregar a cobertura. Depois, o passe transparente (E9) e `alphaMode: mask` na v1 (hoje v2) | G | Sim | Sim | Sim (mask v1→v2; o passe alfa é a E9) |
@@ -102,7 +103,7 @@ Fora do escopo desta ficha: AO de textura, emissivo, deslocamento (todos v2) e o
 
 ## 5. Lacunas provadas em CPU
 
-`apps/web/src/plugins/texturasSlots.lacunas.test.ts` (novo, 8 testes; `pvitest.sh` → exit 0). Cinco `it.fails`
+`apps/web/src/plugins/texturasSlots.lacunas.test.ts` (8 testes; `pvitest.sh` → exit 0). Três `it.fails`
 documentam a lacuna com o comportamento correto escrito:
 
 1. **glTF descarta normal/ORM/AO/emissivo**: material com cinco mapas → hoje só `cor.png` em `model.textures`
@@ -110,10 +111,14 @@ documentam a lacuna com o comportamento correto escrito:
 2. **Catálogo entrega normal DirectX**: `mapasDaTextura` devolve `textures/Bricks003/NormalDX.jpg`, e o shader é OpenGL.
 3. **`colorSpace` ausente no fio**: o `SceneTexture` de `texturasDoMaterial` não tem `colorSpace` (esperado `linear`
    no mapa de normal).
-4. **Metal do projeto perdido**: `aparencia.metal = 0,9` → `metalness` ausente no `SceneMaterial`;
-5. **Rugosidade do projeto perdida**: `aparencia.rugosidade = 0,2` → `gloss` continua 0,5 (esperado 0,8).
 
-E três testes que travam o estado atual (o que o código faz hoje, com valores literais):
+Os testes de metal/rugosidade do material do projeto, que eram `it.fails` na W9h, viraram `it` normais na W9j (a
+lacuna foi corrigida por `propriedadesPbr`, `sceneExport.ts:158`); a prova completa está em `sceneExport.pbr.test.ts`:
+
+4. **Metal do projeto chega**: `aparencia.metal = 0,9` → `metalness` = 0,9 no `SceneMaterial`;
+5. **Rugosidade do projeto chega**: `aparencia.rugosidade = 0,2` → `gloss` = 0,8.
+
+E os `it` que passam travam o estado atual (o que o código faz hoje, com valores literais):
 
 6. o glTF só extrai a cor e o descarte é só aviso em texto (as duas mensagens exatas);
 7. o catálogo só tem `cor`/`normal`/`rugosidade` (nenhum metal, AO, emissivo ou altura);

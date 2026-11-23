@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { materialEfetivo, meshHashOf, type Material, type Project } from '@hestia/model';
+import { meshHashOf, type Material, type Project } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
@@ -143,13 +143,36 @@ export interface TexturasDaCena {
   base: string;
 }
 
+/** Grampeia em 0..1 (limites do contrato para `gloss` e `metalness`; `aparencia` vem de arquivo do usuário). */
+const entreZeroEUm = (x: number): number => Math.min(1, Math.max(0, x));
+
+/** Número finito da aparência; qualquer outra coisa (ausente, `NaN`, infinito) conta como ausente. */
+const numeroDaAparencia = (x: number | undefined): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+
 /**
- * `SceneMaterial` do contrato a partir de um material do modelo (projeto ou componente da biblioteca): cor, gloss e
- * opacidade; textura de catálogo quando o material tem `aparencia.textura`, no mesmo mapeamento planar em metros dos
- * materiais do projeto. `metalness` fica de fora: quem decide é a aparência do material (`aparencia.metal`), quando houver.
+ * Propriedades PBR do contrato que o 3D usa (`Materiais3D.face`, `materiais3d.ts:135`): `aparencia.rugosidade` é a
+ * `roughness` do `MeshStandardMaterial` e o contrato guarda o brilho, complemento dela (`roughness = 1 − gloss`,
+ * `material.rs:104-106`); `aparencia.metal` é o `metalness`; a opacidade é a do material, como no 3D.
+ * Ausente = exatamente o comportamento anterior (`gloss`/`opacity` do material, sem `metalness`).
+ */
+export function propriedadesPbr(m: Material): Pick<SceneMaterial, 'gloss' | 'opacity' | 'metalness'> {
+  const a = m.aparencia;
+  const rugosidade = numeroDaAparencia(a?.rugosidade);
+  const metal = numeroDaAparencia(a?.metal);
+  return {
+    gloss: rugosidade === undefined ? m.gloss : entreZeroEUm(1 - rugosidade),
+    opacity: m.opacity,
+    ...(metal === undefined ? {} : { metalness: entreZeroEUm(metal) }),
+  };
+}
+
+/**
+ * `SceneMaterial` do contrato a partir de um material do modelo (projeto ou componente da biblioteca): cor, as
+ * propriedades PBR de `propriedadesPbr` (brilho, metal e opacidade, as mesmas do 3D) e textura de catálogo quando o
+ * material tem `aparencia.textura`, no mesmo mapeamento planar em metros dos materiais do projeto.
  */
 export function materialDaCena(m: Material, texturas: TexturasDaCena): { material: SceneMaterial; texturas: SceneTexture[] } {
-  const base: SceneMaterial = { id: m.id, name: m.name, color: m.color, gloss: m.gloss, opacity: m.opacity };
+  const base: SceneMaterial = { id: m.id, name: m.name, color: m.color, ...propriedadesPbr(m) };
   const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
   if (!tx) return { material: base, texturas: [] };
   return { material: { ...base, ...tx.campos }, texturas: tx.texturas };
@@ -214,8 +237,6 @@ export function buildSceneContent(
   for (const id of [...componentesUsados].sort()) {
     const m = MATERIAIS_DE_COMPONENTE[id]!;
     const cena = materialDaCena(m, texturas);
-    const metal = materialEfetivo(m).aparencia.metal;
-    if (metal > 0) cena.material.metalness = metal;
     for (const t of cena.texturas) sceneTextures.set(t.id, t);
     materiais.set(id, cena.material);
   }
@@ -231,6 +252,7 @@ export function buildSceneContent(
     const ap = aparenciaDoTipo(id.slice(i + 1));
     if (!base || !ap) continue;
     // As mesmas regras de `materialNoProjeto` (glassAppearance.ts): cor e opacidade do tipo, gloss do tipo quando há.
+    // O metal (`aparencia.metal`) e o gloss derivado da rugosidade vêm de `base` pela `propriedadesPbr`.
     materiais.set(id, { ...base, id, color: ap.color, opacity: ap.opacity, gloss: ap.gloss ?? base.gloss });
   }
   const doBloco = blocosDaCena(project, materiais, blocos);
