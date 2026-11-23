@@ -33,6 +33,7 @@ import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { prepararTexturasParaSidecar } from './texturasLocais.ts';
+import { prepararTexturasDeBlocos, temTexturaDeBlocoPendente } from './texturasBlocos.ts';
 import { planejarPrevia } from './planoPrevia.ts';
 
 const INTERVALO_CENA_MS = 400;
@@ -457,11 +458,14 @@ export class IntegracaoRenderView {
    */
   private async prepararTexturas(cena: SceneSnapshot): Promise<void> {
     if (this.perfil !== 'desktop') return;
-    if (!cena.textures.some((texture) => /^https:\/\//i.test(texture.uri))) return;
+    const remotas = cena.textures.some((texture) => /^https:\/\//i.test(texture.uri));
+    const blocos = temTexturaDeBlocoPendente(cena);
+    if (!remotas && !blocos) return;
     const revisao = this.revisao;
-    const pronta = await prepararTexturasParaSidecar(cena, {
-      aviso: (mensagem) => globalThis.console?.warn?.('[render] texturas:', mensagem),
-    });
+    const aviso = (mensagem: string) => globalThis.console?.warn?.('[render] texturas:', mensagem);
+    // W9: as texturas embutidas dos blocos (bytes no projeto) são gravadas antes das do catálogo (rede).
+    let pronta = blocos ? await prepararTexturasDeBlocos(cena, editor.project, { aviso }) : cena;
+    if (remotas) pronta = await prepararTexturasParaSidecar(pronta, { aviso });
     // Projeto/cena mudou enquanto baixava: a próxima publicação já leva o catálogo atualizado.
     if (!this.aberto || !this.store || this.revisao !== revisao) return;
     if (pronta === cena) return;

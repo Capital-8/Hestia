@@ -696,3 +696,155 @@ fn textura_ausente_cai_para_a_cor_do_material() {
     let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
     assert_eq!(albedo_at(&frame, SIDE, SIDE / 2, SIDE / 2), [0, 255, 0, 255]);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// W9: texturas embutidas dos blocos (UV da malha), instâncias espelhadas.
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Textura 2×2 de blocos: linha de cima vermelho/azul, linha de baixo azul/vermelho (sRGB, sem alfa útil).
+fn red_blue_image() -> CpuImage {
+    let red = [255, 0, 0, 255];
+    let blue = [0, 0, 255, 255];
+    let rgba: Vec<u8> = [red, blue, blue, red].into_iter().flatten().collect();
+    CpuImage { width: 2, height: 2, rgba }
+}
+
+/// Mundo (x ou z) da fronteira de pixel `edge` (em pixels, pode ser fracionária) no plano y = 0 da `front_camera`.
+fn plane_edge(edge: f32) -> f32 {
+    let half = (FOV_Y * 0.5).tan() * 8.0;
+    (edge / SIDE as f32 * 2.0 - 1.0) * half
+}
+
+/// Material de bloco: cor branca (a textura carrega a cor), textura `tex`, UV da malha.
+fn block_material(id: &str, color: &str, texture_id: Option<&str>) -> SceneMaterial {
+    let mut material = material(id, color, 0.5);
+    material.uv_source = render_core::scene::UvSource::Mesh;
+    if let Some(texture_id) = texture_id {
+        material.textures = vec![MaterialTexture {
+            slot: TextureSlot::Color,
+            texture_id: texture_id.to_owned(),
+        }];
+    }
+    material
+}
+
+/// Quadrilátero do plano y = 0 cobrindo as fronteiras de pixel `[c0, c1] × [r0, r1]` da `front_camera`, com UVs
+/// `(0,0)` no canto superior esquerdo e `(repeat, repeat)` no inferior direito (origem no canto superior esquerdo).
+fn uv_quad(hash: &str, c0: f32, c1: f32, r0: f32, r1: f32, repeat: f32) -> SceneMesh {
+    // Linha 0 é o topo da tela (z maior): z = −plane_edge(linha).
+    let (x0, x1, z_top, z_bottom) = (plane_edge(c0), plane_edge(c1), -plane_edge(r0), -plane_edge(r1));
+    let (positions, normals, indices) = quad([[x0, 0.0, z_bottom], [x1, 0.0, z_bottom], [x1, 0.0, z_top], [x0, 0.0, z_top]]);
+    let mut mesh = scene_mesh(hash, positions, normals, indices, Vec::new());
+    mesh.uvs = vec![0.0, repeat, repeat, repeat, repeat, 0.0, 0.0, 0.0];
+    mesh
+}
+
+fn checker_scene(mesh: SceneMesh, material: SceneMaterial) -> SceneSnapshot {
+    let mut scene = empty_snapshot();
+    let id = material.id.clone();
+    scene.materials = vec![material];
+    scene.entities = vec![entity("bloco", mesh, &[id.as_str()])];
+    scene
+}
+
+fn assert_pixel(frame: &Frame, column: u32, row: u32, expected: [u8; 3], what: &str) {
+    let got = albedo_at(frame, SIDE, column, row);
+    for channel in 0..3 {
+        assert!((i32::from(got[channel]) - i32::from(expected[channel])).abs() <= 2, "{what}: pixel ({column},{row}) = {got:?}, esperado {expected:?}");
+    }
+}
+
+#[test]
+fn w9_uv_da_malha_pinta_cada_casa_do_checker_2x2() {
+    // Quadrilátero de 128×128 px (colunas 64,5..192,5; linhas 64,5..192,5). UV 0..1 com origem no canto superior
+    // esquerdo: casas de 64 px; centros em 96,5 e 160,5 (centros de pixel exatos, filtro sem mistura).
+    // Textura: cima vermelho/azul, baixo azul/vermelho.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    rig.uploader.register_image("tex-bloco", red_blue_image());
+    let scene = checker_scene(uv_quad("w9-quad-1x", 64.5, 192.5, 64.5, 192.5, 1.0), block_material("mb", "#ffffff", Some("tex-bloco")));
+    let upload = rig.upload(&scene);
+    assert_eq!(upload.uv_fallback_groups, 0);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_pixel(&frame, 96, 96, [255, 0, 0], "casa de cima à esquerda");
+    assert_pixel(&frame, 160, 96, [0, 0, 255], "casa de cima à direita");
+    assert_pixel(&frame, 96, 160, [0, 0, 255], "casa de baixo à esquerda");
+    assert_pixel(&frame, 160, 160, [255, 0, 0], "casa de baixo à direita");
+}
+
+#[test]
+fn w9_uv_com_repeticao_2x_repete_o_padrao() {
+    // Mesmo quadrilátero com UV 0..2: 4×4 casas de 32 px; centros em 80,5 / 112,5 / 144,5 / 176,5.
+    // Casa (i, j) é vermelha se (i + j) é par e azul se ímpar.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    rig.uploader.register_image("tex-bloco", red_blue_image());
+    let scene = checker_scene(uv_quad("w9-quad-2x", 64.5, 192.5, 64.5, 192.5, 2.0), block_material("mb", "#ffffff", Some("tex-bloco")));
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    let centres = [80_u32, 112, 144, 176];
+    for (j, row) in centres.iter().enumerate() {
+        for (i, column) in centres.iter().enumerate() {
+            let expected = if (i + j) % 2 == 0 { [255, 0, 0] } else { [0, 0, 255] };
+            assert_pixel(&frame, *column, *row, expected, &format!("casa ({i},{j})"));
+        }
+    }
+}
+
+#[test]
+fn w9_cor_do_material_multiplica_a_textura_embutida() {
+    // Fator #808080 (linear 0,2158) × vermelho 255 ⇒ albedo sRGB do canal R = 128 (encode(0,2158) = 0,5019 · 255).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    rig.uploader.register_image("tex-bloco", red_blue_image());
+    let scene = checker_scene(uv_quad("w9-quad-tint", 64.5, 192.5, 64.5, 192.5, 1.0), block_material("mb", "#808080", Some("tex-bloco")));
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_pixel(&frame, 96, 96, [128, 0, 0], "vermelho com fator cinza médio");
+}
+
+#[test]
+fn w9_material_de_malha_sem_uvs_cai_no_fator_de_cor() {
+    // Malha sem `uvs` + material `uvSource = mesh` com textura: o grupo usa o fator #00ff00 e é contado.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    rig.uploader.register_image("tex-bloco", red_blue_image());
+    let mut mesh = uv_quad("w9-quad-sem-uv", 64.5, 192.5, 64.5, 192.5, 1.0);
+    mesh.uvs.clear();
+    let scene = checker_scene(mesh, block_material("mb", "#00ff00", Some("tex-bloco")));
+    let upload = rig.upload(&scene);
+    assert_eq!(upload.uv_fallback_groups, 1);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_pixel(&frame, 96, 96, [0, 255, 0], "fator de cor");
+    assert_pixel(&frame, 160, 160, [0, 255, 0], "fator de cor");
+}
+
+#[test]
+fn w9_instancia_espelhada_aparece_de_fora_para_dentro() {
+    // O mesmo quadrilátero (frente para −Y, visto pela câmera em −Y) com transform de espelho em X. Sem inverter o
+    // enrolamento os triângulos ficariam horários e seriam descartados (pixel = fundo); com a inversão o quadrilátero
+    // aparece com a cor #ff8000 (albedo sRGB 255, 128, 0).
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W9 pulado");
+        return;
+    };
+    let mesh = uv_quad("w9-quad-espelho", 64.5, 192.5, 64.5, 192.5, 1.0);
+    let mut scene = checker_scene(mesh, block_material("mb", "#ff8000", None));
+    scene.entities[0].transform = render_core::Mat4::from_cols_array([-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_pixel(&frame, 128, 128, [255, 128, 0], "espelhada visível por fora");
+    // Sem espelho continua visível (regressão do caminho normal).
+    scene.entities[0].transform = render_core::Mat4::IDENTITY;
+    let upload = rig.upload(&scene);
+    let frame = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    assert_pixel(&frame, 128, 128, [255, 128, 0], "sem espelho");
+}

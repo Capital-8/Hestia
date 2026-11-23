@@ -57,6 +57,15 @@ export interface SceneMaterial {
   /** 0 fosco … 1 espelhado (campo `gloss` do Hestia). */
   gloss: number;
   opacity: number;
+  /** 0 dielétrico … 1 metal (glTF); ausente = 0. */
+  metalness?: number;
+  /** Desenhar as duas faces (chapas, tecidos, faces do .skp com frente e verso iguais). Ausente = um lado só. */
+  doubleSided?: boolean;
+  /**
+   * De onde vem a coordenada da textura: `world` (padrão) é o planar em metros de `textureMapping`; `mesh` usa os `uvs` da
+   * malha (texturas embutidas dos blocos, em repetições da textura, origem no canto superior esquerdo).
+   */
+  uvSource?: 'world' | 'mesh';
   /** Texturas referenciadas por id (os bytes não viajam neste contrato; ver docs/plugins). */
   textures?: Array<{ slot: 'color' | 'normal' | 'roughness'; textureId: TextureId }>;
   /** Como a textura cobre a superfície (só com `textures`): escala real, rotação, deslocamento e repetição. */

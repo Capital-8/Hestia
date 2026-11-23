@@ -589,6 +589,30 @@ impl AlphaMode {
     }
 }
 
+/// De onde vem a coordenada de textura do material (`§3.4`, W9).
+///
+/// `world` (padrão) é o mapeamento planar em metros de `textureMapping` (superfícies do projeto e
+/// texturas de catálogo). `mesh` usa os `uvs` da malha, em repetições da textura com origem no canto
+/// superior esquerdo (`§2.3`): é o caso das texturas embutidas dos blocos. Malha sem `uvs` num material
+/// `mesh` cai no fator de cor do material.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UvSource {
+    #[default]
+    World,
+    Mesh,
+}
+
+impl UvSource {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::World => "world",
+            Self::Mesh => "mesh",
+        }
+    }
+}
+
 /// Material read-only (`§3.4`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -612,6 +636,9 @@ pub struct SceneMaterial {
     pub textures: Vec<MaterialTexture>,
     #[serde(default)]
     pub texture_mapping: TextureMapping,
+    /// Origem da coordenada de textura (`world` = planar em metros; `mesh` = `uvs` da malha, W9).
+    #[serde(default, skip_serializing_if = "is_world_uv")]
+    pub uv_source: UvSource,
     /// **[v2]** — aceito e ignorado com aviso na v1 (`§3.4`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emissive: Option<String>,
@@ -636,10 +663,15 @@ impl SceneMaterial {
             normal_scale: 1.0,
             textures: Vec::new(),
             texture_mapping: TextureMapping::default(),
+            uv_source: UvSource::World,
             emissive: None,
             emissive_strength: None,
         }
     }
+}
+
+fn is_world_uv(source: &UvSource) -> bool {
+    *source == UvSource::World
 }
 
 /// Espaço de cor da textura (`§2.4/§3.5`).

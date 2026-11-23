@@ -634,3 +634,65 @@ fn helpers_de_hash_e_uri() {
     // Dois-pontos dentro de um segmento não é esquema.
     assert!(is_safe_texture_uri("textures/a:b.png"));
 }
+
+/// W9: `uvSource` é aditivo; ausente = `world`, `mesh` decodifica e `world` não é reescrito.
+#[test]
+fn w9_uv_source_e_aditivo_e_o_padrao_e_world() {
+    use render_core::scene::UvSource;
+    let mut material = SceneMaterial::renderer_default();
+    material.id = "m".to_owned();
+    let json = serde_json::to_value(&material).expect("serializa");
+    assert!(json.get("uvSource").is_none(), "world não é emitido");
+    let sem_campo: SceneMaterial = serde_json::from_value(json).expect("decodifica sem uvSource");
+    assert_eq!(sem_campo.uv_source, UvSource::World);
+    material.uv_source = UvSource::Mesh;
+    let json = serde_json::to_value(&material).expect("serializa");
+    assert_eq!(json["uvSource"], "mesh");
+    let de_volta: SceneMaterial = serde_json::from_value(json).expect("decodifica");
+    assert_eq!(de_volta.uv_source, UvSource::Mesh);
+}
+
+/// W9: malha sem `uvs` num material `uvSource = mesh` com textura vira UM aviso `texture_fallback` (a cena segue válida).
+#[test]
+fn w9_malha_sem_uvs_em_material_de_malha_avisa_uma_vez() {
+    use render_core::scene::{MeshGroup, SceneEntity, SceneMesh, UvSource};
+    let mut snapshot = snapshot();
+    snapshot.entities.clear();
+    snapshot.textures = vec![texture("t_bloco")];
+    let mut material = SceneMaterial::renderer_default();
+    material.id = "m_bloco".to_owned();
+    material.uv_source = UvSource::Mesh;
+    material.textures = vec![MaterialTexture {
+        slot: TextureSlot::Color,
+        texture_id: "t_bloco".to_owned(),
+    }];
+    snapshot.materials = vec![material];
+    let mesh = SceneMesh {
+        hash: format!("blake3:{}", "ab".repeat(32)),
+        vertex_count: 3,
+        index_count: 3,
+        positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        indices: vec![0, 1, 2],
+        groups: vec![MeshGroup {
+            start: 0,
+            count: 3,
+            material_id: Some("m_bloco".to_owned()),
+        }],
+        ..SceneMesh::default()
+    };
+    for id in ["a", "b"] {
+        let mut entity = SceneEntity::new(id, "furniture");
+        entity.mesh = Some(if id == "a" { mesh.clone() } else { SceneMesh { positions: Vec::new(), indices: Vec::new(), shared: true, ..mesh.clone() } });
+        snapshot.entities.push(entity);
+    }
+    let report = desktop_report(&snapshot);
+    assert!(report.is_valid(), "{:?}", report.issues);
+    let avisos: Vec<_> = report.warnings.iter().filter(|w| w.code == WarningCode::TextureFallback).collect();
+    assert_eq!(avisos.len(), 1, "um aviso por (malha, material): {avisos:?}");
+    assert_eq!(avisos[0].field, "entities.mesh.uvs");
+
+    // Com UVs na malha dona, nenhum aviso.
+    snapshot.entities[0].mesh.as_mut().expect("malha").uvs = vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+    let report = desktop_report(&snapshot);
+    assert!(report.warnings.iter().all(|w| w.code != WarningCode::TextureFallback), "{:?}", report.warnings);
+}

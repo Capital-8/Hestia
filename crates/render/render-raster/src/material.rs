@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
-use render_core::scene::{AlphaMode, SceneMaterial, TextureMapping};
+use render_core::scene::{AlphaMode, SceneMaterial, TextureMapping, UvSource};
 
 use crate::gpu::GpuContext;
 use crate::params::{ALPHA_MASK_CUTOFF_DEFAULT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR};
@@ -38,7 +38,7 @@ pub struct MaterialGpu {
     pub color: [f32; 4],
     /// `x`: roughness glTF (com piso); `y`: metalness; `z`: specular (F0 = 0,08·specular); `w`: normalScale.
     pub params: [f32; 4],
-    /// `x`: 1/escala (1/m); `y`: cos θ; `z`: sen θ; `w`: reservado (0).
+    /// `x`: 1/escala (1/m); `y`: cos θ; `z`: sen θ; `w`: 1 = coordenada vem dos `uvs` da malha (W9), 0 = planar em metros.
     pub mapping: [f32; 4],
     /// `xy`: offset do mapeamento (m); `z`: limiar do `mask`; `w`: reservado (0).
     pub offset: [f32; 4],
@@ -73,7 +73,7 @@ impl MaterialGpu {
                 crate::params::GBUFFER_SPECULAR_DEFAULT,
                 material.normal_scale,
             ],
-            mapping: [1.0 / scale, cos, sin, 0.0],
+            mapping: [1.0 / scale, cos, sin, f32::from(u8::from(material.uv_source == UvSource::Mesh))],
             offset: [
                 material.texture_mapping.offset_meters[0],
                 material.texture_mapping.offset_meters[1],
