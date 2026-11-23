@@ -13,8 +13,15 @@ import { furnitureTextureBytes, type FurnitureTexture, type Project } from '@hes
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
 import { URL_CATALOGO, URL_TEXTURAS } from '../../editor/texturasOnline.ts';
 import { nomeTexturaDeBloco } from '../../plugins/sceneBlocos.ts';
+import {
+  ehHashProvisorioDeProcedural,
+  nomeTexturaProcedural,
+  PREFIXO_ID_PROCEDURAL,
+  receitaDoHashProvisorio,
+} from '../../plugins/sceneTexturas.ts';
 import { avisarUmaVez, esquecerAvisosDeTextura, type AvisoTextura } from './avisosTextura.ts';
 import { TEXTURA_LIMITE_BYTES, TEXTURA_TIMEOUT_MS } from './limitesTextura.ts';
+import { gerarPngProcedural, type DecodificadorWebp } from './proceduraisParaPng.ts';
 
 /** Resposta mínima do `fetch` usada pelo catálogo (injetável no teste; o `fetch` do navegador atende). */
 export interface RespostaTextura {
@@ -160,6 +167,11 @@ export interface DependenciasTexturas {
   avisoEstruturado?: (aviso: AvisoTextura) => void;
   /** Timeout do download em ms (teste); default = `TEXTURA_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /**
+   * Decodificador de `.webp` (`basica:`) injetável: só o webview decodifica; em node/teste sem ele a receita falha e o
+   * material fica na cor, com aviso estruturado.
+   */
+  decodificarWebp?: DecodificadorWebp;
 }
 
 /** Textura embutida já gravada no cache do app (o que `buildSceneContent` consome). */
@@ -194,10 +206,23 @@ export function temTexturaDeBlocoPendente(conteudo: ConteudoComTexturas): boolea
   return conteudo.textures.some(pendenteDeBloco);
 }
 
-/** Hash do contrato para uma textura embutida: `blake3:<hex>` (o `render_gravar_textura` pode já devolver o prefixo). */
-function hashDeBloco(blake3: string): string {
+/** Textura procedural (`proc-…`, `proc:<receita>@<versão>`) ainda sem o PNG gravado? */
+function pendenteDeProcedural(texture: SceneTexture): boolean {
+  return texture.id.startsWith(PREFIXO_ID_PROCEDURAL) && ehHashProvisorioDeProcedural(texture.hash);
+}
+
+/** A cena tem textura procedural ainda sem materialização (B3.5)? */
+export function temTexturaProceduralPendente(conteudo: ConteudoComTexturas): boolean {
+  return conteudo.textures.some(pendenteDeProcedural);
+}
+
+/** Hash do contrato para uma textura gravada: `blake3:<hex>` (o `render_gravar_textura` pode já devolver o prefixo). */
+function hashDoContrato(blake3: string): string {
   return `blake3:${blake3.replace(/^blake3:/, '')}`;
 }
+
+/** Nome antigo do hash de bloco (mesma regra). */
+const hashDeBloco = hashDoContrato;
 
 /** Resolver do `buildSceneContent`: a textura de bloco já gravada, se houver. */
 export function texturaLocalDeBloco(sha256: string): TexturaLocalDeBloco | undefined {
@@ -435,15 +460,81 @@ async function prepararTexturasEmbutidas<T extends ConteudoComTexturas>(conteudo
 }
 
 /**
- * API única das pontes (B3.3): catálogo (`https://` de host permitido) e embutidas dos blocos (`bloco-…`, `sha256:`
- * provisório). Idempotente: o que já está no armazém não baixa nem grava de novo; sem nada a preparar devolve o próprio
- * objeto. As procedurais entram na B3.5, atrás de `opcoes.procedurais`.
+ * Passo das procedurais (B3.5): gera o PNG determinístico da receita (`comp_*`, `proc:`, `basica:`), grava uma vez por
+ * receita + versão do gerador e reescreve `uri`/`hash`. Sucesso neutraliza o tint (`#ffffff`, como o 3D faz com o mapa de
+ * cor); falha remove a textura e o material fica com a cor — com aviso estruturado, sem lançar.
+ */
+async function prepararTexturasProcedurais<T extends ConteudoComTexturas>(conteudo: T, deps: DependenciasTexturas): Promise<T> {
+  const pendentes = conteudo.textures.filter(pendenteDeProcedural);
+  if (pendentes.length === 0) return conteudo;
+  const gravar = deps.gravarTextura ?? gravarTexturaNoDesktop;
+  const resolvidas = {
+    aviso: deps.aviso ?? ((mensagem: string) => globalThis.console?.warn?.(`[render] ${mensagem}`)),
+    ...(deps.avisoEstruturado ? { avisoEstruturado: deps.avisoEstruturado } : {}),
+  };
+  const ids = new Set(pendentes.map((t) => t.id));
+  const trocas = new Map<string, { uri: string; hash: string }>();
+  const falharam = new Set<string>();
+
+  for (const textura of pendentes) {
+    const info = receitaDoHashProvisorio(textura.hash);
+    if (!info) {
+      emitirAviso(conteudo, resolvidas, 'procedural_falhou', textura.id, `textura procedural ${textura.id}: hash provisório inválido (${textura.hash})`);
+      falharam.add(textura.id);
+      continue;
+    }
+    const chave = chaveDaProcedural(info.receita, info.versao);
+    const emCache = texturaNoArmazem(chave);
+    if (emCache) {
+      trocas.set(textura.id, { uri: emCache.nome, hash: hashDoContrato(emCache.blake3) });
+      continue;
+    }
+    const gerada = await gerarPngProcedural(info.receita, deps.decodificarWebp ? { decodificarWebp: deps.decodificarWebp } : {});
+    if (!gerada.ok) {
+      emitirAviso(conteudo, resolvidas, gerada.codigo, textura.id, gerada.detalhe);
+      falharam.add(textura.id);
+      continue;
+    }
+    try {
+      const gravada = await gravarNoArmazem(chave, nomeTexturaProcedural(info.receita), gerada.bytes, gravar);
+      trocas.set(textura.id, { uri: gravada.nome, hash: hashDoContrato(gravada.blake3) });
+    } catch (erro) {
+      emitirAviso(conteudo, resolvidas, 'gravacao_falhou', textura.id, `textura procedural ${textura.id} indisponível: ${mensagemDoErro(erro)}`);
+      falharam.add(textura.id);
+    }
+  }
+
+  const textures = conteudo.textures
+    .filter((t) => !falharam.has(t.id))
+    .map((t) => {
+      const troca = trocas.get(t.id);
+      return troca ? { ...t, uri: troca.uri, hash: troca.hash } : t;
+    });
+  const materials = conteudo.materials.map((material): SceneMaterial => {
+    if (!material.textures?.some((t) => ids.has(t.textureId))) return material;
+    const restantes = material.textures.filter((t) => !falharam.has(t.textureId));
+    if (restantes.length === material.textures.length) {
+      // O PNG já traz a cor do acabamento: tint neutro, como `usarMapa ? 0xffffff` no 3D.
+      return material.color === '#ffffff' ? material : { ...material, color: '#ffffff' };
+    }
+    if (restantes.length > 0) return { ...material, textures: restantes };
+    const { textures: _textures, textureMapping: _mapping, ...semTextura } = material;
+    return semTextura;
+  });
+  return { ...conteudo, textures, materials };
+}
+
+/**
+ * API única das pontes (B3.3/B3.5): procedurais (`comp_*`, `proc:`, `basica:`), embutidas dos blocos (`bloco-…`,
+ * `sha256:` provisório) e catálogo (`https://` de host permitido). Idempotente: o que já está no armazém não gera, baixa
+ * nem grava de novo; sem nada a preparar devolve o próprio objeto.
  */
 export async function prepararTexturas<T extends ConteudoComTexturas>(
   conteudo: T,
   project: Project | null,
   deps: DependenciasTexturas = {},
 ): Promise<T> {
-  const comBlocos = project ? await prepararTexturasEmbutidas(conteudo, project, deps) : conteudo;
+  const comProcedurais = await prepararTexturasProcedurais(conteudo, deps);
+  const comBlocos = project ? await prepararTexturasEmbutidas(comProcedurais, project, deps) : comProcedurais;
   return prepararTexturasDoCatalogo(comBlocos, deps);
 }

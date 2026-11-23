@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bytesToBase64, type Project } from '@hestia/model';
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
 import { URL_TEXTURAS } from '../../editor/texturasOnline.ts';
+import { hashProvisorioDeProcedural, idTexturaProcedural, nomeTexturaProcedural } from '../../plugins/sceneTexturas.ts';
 import {
   chaveDaEmbutida,
   chaveDaProcedural,
@@ -15,6 +16,7 @@ import {
   lembrarTextura,
   nomePorBlake3,
   prepararTexturas,
+  temTexturaProceduralPendente,
   texturaNoArmazem,
 } from './armazemTexturas.ts';
 
@@ -211,6 +213,83 @@ describe('prepararTexturas (único)', () => {
     await prepararTexturas(entrada(), null, deps);
     expect(textos).toEqual(['textura Mau:color: host evil.example fora da lista do catálogo']);
     expect(estruturados).toEqual(['host_nao_permitido']);
+  });
+
+  it('procedural: dois materiais com o mesmo acabamento geram e gravam UMA vez (B3.5)', async () => {
+    const receita = 'comp_carvalho';
+    const id = idTexturaProcedural(receita);
+    const nome = nomeTexturaProcedural(receita);
+    const gravar = vi.fn(async (n: string) => ({ caminho: `/cache/${n}`, blake3: `blake3:${'d'.repeat(64)}` }));
+    const conteudo = {
+      textures: [{ id, mime: 'image/png' as const, hash: hashProvisorioDeProcedural(receita), uri: nome, colorSpace: 'srgb' as const }],
+      materials: [
+        { id: 'a', name: 'a', color: '#c9a176', gloss: 0.4, opacity: 1, textures: [{ slot: 'color' as const, textureId: id }], textureMapping: { scaleMeters: 1 / 1.35, rotationDeg: 0, offsetMeters: [0, 0] as [number, number], repeat: true } },
+        { id: 'b', name: 'b', color: '#c9a176', gloss: 0.4, opacity: 1, textures: [{ slot: 'color' as const, textureId: id }], textureMapping: { scaleMeters: 1 / 1.35, rotationDeg: 0, offsetMeters: [0, 0] as [number, number], repeat: true } },
+      ],
+    };
+    expect(temTexturaProceduralPendente(conteudo)).toBe(true);
+    const pronto = await prepararTexturas(conteudo, null, { gravarTextura: gravar, aviso: () => undefined });
+    expect(gravar).toHaveBeenCalledTimes(1);
+    expect(gravar).toHaveBeenCalledWith(nome, expect.any(Uint8Array));
+    expect(pronto.textures).toEqual([{ id, mime: 'image/png', hash: `blake3:${'d'.repeat(64)}`, uri: nome, colorSpace: 'srgb' }]);
+    // Tint neutro: o PNG já traz a cor do acabamento (o 3D faz `corFinal = 0xffffff` com mapa de cor).
+    expect(pronto.materials.map((m) => m.color)).toEqual(['#ffffff', '#ffffff']);
+    expect(temTexturaProceduralPendente(pronto)).toBe(false);
+
+    // Idempotente: a mesma receita não gera nem grava de novo.
+    const deNovo = await prepararTexturas(conteudo, null, { gravarTextura: gravar, aviso: () => undefined });
+    expect(gravar).toHaveBeenCalledTimes(1);
+    expect(deNovo.textures).toEqual(pronto.textures);
+  });
+
+  it('acabamento sem procedural continua na cor (nada a preparar)', async () => {
+    const conteudo = { textures: [], materials: [material('comp_cimento', [])] };
+    expect(await prepararTexturas(conteudo, null)).toBe(conteudo);
+  });
+
+  it('basica: sem decodificador → cor + aviso procedural_falhou uma única vez, sem lançar', async () => {
+    const receita = 'basica:Wood022';
+    const id = idTexturaProcedural(receita);
+    const conteudo = {
+      textures: [{ id, mime: 'image/png' as const, hash: hashProvisorioDeProcedural(receita), uri: nomeTexturaProcedural(receita), colorSpace: 'srgb' as const }],
+      materials: [{ id: 'mat_carvalho_claro', name: 'Carvalho', color: '#ceaa74', gloss: 0.4, opacity: 1, textures: [{ slot: 'color' as const, textureId: id }], textureMapping: { scaleMeters: 1.2, rotationDeg: 0, offsetMeters: [0, 0] as [number, number], repeat: true } }],
+    };
+    const textos: string[] = [];
+    const avisos: Array<{ codigo: string; textureId?: string; materialId?: string }> = [];
+    const deps = {
+      decodificarWebp: async () => null,
+      aviso: (m: string) => textos.push(m),
+      avisoEstruturado: (a: { codigo: string; textureId?: string; materialId?: string }) => avisos.push(a),
+    };
+    const pronto = await prepararTexturas(conteudo, null, deps);
+    expect(pronto.textures).toEqual([]);
+    expect(pronto.materials[0]).toEqual({ id: 'mat_carvalho_claro', name: 'Carvalho', color: '#ceaa74', gloss: 0.4, opacity: 1 });
+    expect(avisos).toEqual([{ codigo: 'procedural_falhou', textureId: id, materialId: 'mat_carvalho_claro', detalhe: 'textura procedural basica:Wood022 indisponível: sem decodificador WebP (só no webview)' }]);
+    // A segunda montagem da cena não repete o aviso na sessão.
+    await prepararTexturas(conteudo, null, deps);
+    expect(textos).toHaveLength(1);
+  });
+
+  it('procedural acima de 8192 px: dimensao_acima_do_limite e o material volta à cor', async () => {
+    const receita = 'basica:Grande';
+    const id = idTexturaProcedural(receita);
+    const avisos: Array<{ codigo: string }> = [];
+    const conteudo = {
+      textures: [{ id, mime: 'image/png' as const, hash: hashProvisorioDeProcedural(receita), uri: nomeTexturaProcedural(receita), colorSpace: 'srgb' as const }],
+      materials: [{ id: 'm', name: 'm', color: '#123456', gloss: 0.2, opacity: 1, textures: [{ slot: 'color' as const, textureId: id }], textureMapping: { scaleMeters: 1, rotationDeg: 0, offsetMeters: [0, 0] as [number, number], repeat: true } }],
+    };
+    const pronto = await prepararTexturas(conteudo, null, {
+      decodificarWebp: async () => ({ largura: 8193, altura: 1, rgba: new Uint8Array(8193 * 4) }),
+      aviso: () => undefined,
+      avisoEstruturado: (a) => avisos.push(a),
+      gravarTextura: async () => {
+        throw new Error('não deveria gravar');
+      },
+    });
+    expect(avisos).toEqual([{ codigo: 'dimensao_acima_do_limite', textureId: id, materialId: 'm', detalhe: 'textura procedural basica:Grande: 8193×1 acima de 8192 px de lado' }]);
+    expect(pronto.textures).toEqual([]);
+    expect(pronto.materials[0]!.color).toBe('#123456');
+    expect(pronto.materials[0]!.textures).toBeUndefined();
   });
 
   it('33 554 433 bytes declarados → acima_do_limite e a textura sai do conteúdo', async () => {

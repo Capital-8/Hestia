@@ -14,7 +14,7 @@ import {
 } from '@hestia/model';
 import type { SceneMaterial } from '@hestia/plugin-api';
 import type { TexturasCatalogo } from '@hestia/io';
-import { texturasDaImagem } from './sceneTexturas.ts';
+import { camposDaProcedural, SIZE_M_ACABAMENTO_PROCEDURAL, texturasDaImagem } from './sceneTexturas.ts';
 
 /**
  * Resolvedor ÚNICO de material do render (`docs/render/MATERIAL-UNICO.md §2`): parede, piso, escada, abertura, bloco,
@@ -61,6 +61,16 @@ export interface ContextoMaterial {
   aviso?: (a: AvisoMaterial) => void;
   /** Texturas embutidas de bloco aprovadas, por SHA-256 minúsculo. Ausente = nenhuma segue para o render. */
   embutidas?: Readonly<Record<string, TexturaEmbutidaAprovada>>;
+  /**
+   * B3.6: emite as texturas procedurais (`comp_*` com receita, `proc:` e `basica:`) como slot `Color` do contrato. As
+   * receitas só viram bytes no armazém (`armazemTexturas.ts`); desligado, o material fica na cor.
+   */
+  procedurais?: boolean;
+  /**
+   * Acabamentos de `MATERIAIS_DE_COMPONENTE` com receita procedural em `texturasMobiliario.ts` (injetado por
+   * `@hestia/render`). Só esses ganham textura de cor por padrão; os demais continuam na cor chapada.
+   */
+  acabamentosProcedurais?: ReadonlySet<Id>;
 }
 
 export type AlvoMaterial =
@@ -111,7 +121,17 @@ function camposDeTextura(m: MaterialUnico, ctx: ContextoMaterial): Pick<SceneMat
       },
     };
   }
-  // `procedural`/`usuario`: o armazém da B3 materializa; até lá o material fica na cor.
+  if (cor.fonte.tipo === 'procedural') {
+    // B3.6: a receita entra como slot `Color` planar; o armazém materializa o PNG (sem decodificador, cai na cor).
+    if (!ctx.procedurais) return null;
+    return camposDaProcedural(cor.fonte.receita, {
+      escalaMetros: m.mapeamento.sizeM,
+      rotacao: m.mapeamento.rotacaoGraus,
+      deslocamento: [m.mapeamento.deslocamentoM[0], m.mapeamento.deslocamentoM[1]],
+      repetir: m.mapeamento.repetir,
+    });
+  }
+  // `usuario`: o armazém da B3.5+ materializa; até lá o material fica na cor.
   return null;
 }
 
@@ -127,7 +147,18 @@ function materialBase(ctx: ContextoMaterial, alvo: AlvoMaterial): Resolucao | nu
     const doProjeto = ctx.materiais[alvo.materialId];
     const m = doProjeto ?? ctx.componentes[alvo.materialId];
     if (!m) return null;
-    return { material: doProjeto ? deMaterialDoProjeto(doProjeto) : deMaterialDeComponente(m), idBase: alvo.materialId, sufixo: '', semUv: false, duplaFace: false };
+    let material = doProjeto ? deMaterialDoProjeto(doProjeto) : deMaterialDeComponente(m);
+    // B3.6: o 3D pinta os acabamentos da biblioteca com a textura procedural (`obterTexturasAcabamento`, pelo id do
+    // material — inclusive quando o projeto sobrescreve o acabamento sem `aparencia.textura`); o contrato recebe a mesma
+    // receita como cor planar em metros. Acabamento sem receita (ou material do projeto com catálogo) continua como está.
+    if (ctx.procedurais && material.texturas.cor === undefined && ctx.acabamentosProcedurais?.has(alvo.materialId)) {
+      material = {
+        ...material,
+        texturas: { ...material.texturas, cor: { fonte: { tipo: 'procedural', receita: alvo.materialId } } },
+        mapeamento: { modo: 'planar-mundo', sizeM: SIZE_M_ACABAMENTO_PROCEDURAL, rotacaoGraus: 0, deslocamentoM: [0, 0], repetir: true },
+      };
+    }
+    return { material, idBase: alvo.materialId, sufixo: '', semUv: false, duplaFace: false };
   }
   const asset = ctx.assets[alvo.assetId];
   const fm = asset?.materials[alvo.fmIndex];
@@ -139,7 +170,9 @@ function materialBase(ctx: ContextoMaterial, alvo: AlvoMaterial): Resolucao | nu
   // O bloco manda no metal do seu próprio material (`fm.metallic`), como em `sceneBlocos.ts`.
   if (fm.metallic !== undefined && Number.isFinite(fm.metallic) && fm.metallic > 0) material = { ...material, metal: Math.min(1, fm.metallic) };
   // A textura de catálogo do material do projeto vence a embutida; sem UVs a embutida não entra (variante `#nu`).
-  const projetoTemTextura = doProjeto !== undefined && camposDeTextura(material, ctx) !== null;
+  // Procedurais ficam de fora do caminho de bloco neste passo: `sceneBlocos.ts` não registra `SceneTexture` procedural,
+  // então o material segue na cor/embutida (nunca um `textureId` sem textura no contrato).
+  const projetoTemTextura = doProjeto !== undefined && camposDeTextura(material, ctx.procedurais ? { ...ctx, procedurais: false } : ctx) !== null;
   const refEmbutida = doBloco.texturas.cor;
   const shaEmbutida = refEmbutida?.fonte.tipo === 'embutida' ? refEmbutida.fonte.sha256 : undefined;
   const embutidaAprovada = shaEmbutida !== undefined && ctx.embutidas?.[shaEmbutida] !== undefined;
@@ -201,7 +234,9 @@ export function resolverMaterial(ctx: ContextoMaterial, alvo: AlvoMaterial, slot
   // Passo 5 — saída: mesma chave para o mesmo conteúdo; id legado + sufixos (+ `~chave` só com sobreposição).
   const chave = chaveDeConteudo(r.material);
   const id = `${r.idBase}${r.sufixo}${sobreposta ? `~${chave}` : ''}`;
-  const campos = camposDeTextura(r.material, ctx);
+  // Blocos: procedural não entra no contrato (sem registro de `SceneTexture` em `sceneBlocos.ts`); cor/embutida como antes.
+  const ctxDoContrato = alvo.tipo === 'bloco' && ctx.procedurais ? { ...ctx, procedurais: false } : ctx;
+  const campos = camposDeTextura(r.material, ctxDoContrato);
   const scene: SceneMaterial = { ...paraSceneMaterial(id, r.material), ...(campos ?? {}) };
   const texturas = Object.values(r.material.texturas).filter((t): t is TexturaRef => t !== undefined);
   return { id, chave, material: r.material, scene, texturas };

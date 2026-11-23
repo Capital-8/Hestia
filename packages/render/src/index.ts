@@ -24,6 +24,15 @@ export * from './model3d/scene3d.ts';
 export * from './model3d/texturas3d.ts';
 // PNG determinístico (B3.4): texturas procedurais viram bytes sem depender do motor.
 export { codificarPngRgba } from './model3d/pngDeterministico.ts';
+// Pixels puros das texturas procedurais de acabamento (B3.5): o 3D e o render usam a MESMA geração.
+export {
+  ACABAMENTOS_PROCEDURAIS,
+  TAMANHO_TEXTURA_ACABAMENTO,
+  VERSAO_GERADOR_ACABAMENTO,
+  gerarRgbaAcabamento,
+  temAcabamentoProcedural,
+  type RgbaAcabamento,
+} from './model3d/texturasMobiliario.ts';
 export * from './model3d/pick3d.ts';
 export * from './model3d/selecaoPorCaixa3d.ts';
 export * from './model3d/previaComponente3d.ts';

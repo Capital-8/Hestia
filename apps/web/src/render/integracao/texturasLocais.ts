@@ -16,7 +16,7 @@ import {
 } from './armazemTexturas.ts';
 import { esquecerAvisosDeTextura } from './avisosTextura.ts';
 
-export { gravarTexturaNoDesktop, nomeDaTexturaLocal } from './armazemTexturas.ts';
+export { gravarTexturaNoDesktop, nomeDaTexturaLocal, temTexturaProceduralPendente } from './armazemTexturas.ts';
 export type { ConteudoComTexturas, FetchTexturasLocais, RespostaTextura, TexturaGravada } from './armazemTexturas.ts';
 export { TEXTURA_LIMITE_BYTES, TEXTURA_TIMEOUT_MS } from './limitesTextura.ts';
 

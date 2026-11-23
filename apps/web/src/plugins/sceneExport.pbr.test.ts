@@ -84,8 +84,17 @@ describe('W9j — componente da biblioteca e vidro tingido pelo mesmo caminho', 
   it('componente sem aparencia mantém o material da biblioteca e não ganha metalness', () => {
     const c = contrato(projetoDaCena(), 'comp_corpo');
     const m = c.materials.find((x) => x.id === 'comp_corpo')!;
-    // Literais de `MATERIAIS_DE_COMPONENTE` (componentSolids.ts:21), como o 3D desenha.
-    expect(m).toEqual({ id: 'comp_corpo', name: 'Componente · corpo', color: '#c9a176', gloss: 0.25, opacity: 1 });
+    // Literais de `MATERIAIS_DE_COMPONENTE` (componentSolids.ts:21), como o 3D desenha; na B3.6 o acabamento ganha a
+    // textura procedural do 3D (planar em metros) e a cor continua sendo o tint do material.
+    expect(m).toEqual({
+      id: 'comp_corpo',
+      name: 'Componente · corpo',
+      color: '#c9a176',
+      gloss: 0.25,
+      opacity: 1,
+      textures: [{ slot: 'color', textureId: expect.stringMatching(/^proc-[0-9a-f]{16}$/) }],
+      textureMapping: { scaleMeters: 1 / 1.35, rotationDeg: 0, offsetMeters: [0, 0], repeat: true },
+    });
     expect('metalness' in m).toBe(false);
   });
 

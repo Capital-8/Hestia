@@ -16,14 +16,14 @@ Prova: `apps/web/src/plugins/sceneBiblioteca.test.ts` (13 testes).
 | Geometria | correta, mas **duplicada**: a lista de lotes do nível tinha `...componentes` duas vezes (`scene3d.ts`); a família `fam_modulo_branco` saía com 360 índices em vez de 180 |
 | Grupos por material | todos `materialId: null` — o conjunto de ids válidos em `extractElementMeshes` só tinha `project.materials` |
 | Materiais `comp_*` no contrato | nenhum: os acabamentos/bases de `MATERIAIS_DE_COMPONENTE` não são `project.materials` |
-| Cor/acabamento | o 3D pintava certo; no contrato o grupo ia sem id (`null`), então o render não tinha como usar a cor do acabamento |
+| Cor/acabamento | o 3D pintava certo; no contrato o grupo ia sem id (`null`), então o render não tinha como usar a cor do acabamento nem o mapa procedural (fechado na B3.6) |
 | Famílias | 93 em `BIBLIOTECA_BASE` (marcenaria 32, mobiliário 30, louças 7, equipamento 11, genérico 5, iluminação 8) |
 
 ## Tabela — uma família representativa de cada categoria
 
 | Família (categoria) | Geometria real | Cor por peça | Textura/acabamento | Grupos por material | Estado |
 |---|---|---|---|---|---|
-| `fam_armario_baixo` (marcenaria) | 396 índices = 132 triângulos | `comp_corpo` `#c9a176` g 0,25; `comp_fundo` `#c2b59f` g 0,15; `comp_porta` `#ede7dc` g 0,4; `comp_rodape` `#3c4046` g 0,3; `comp_tampo` `#e9e5dc` g 0,6 | cor do acabamento; sem textura de catálogo (o 3D usa textura procedural — pendência 1) | 5 (`comp_corpo`, `comp_fundo`, `comp_porta`, `comp_rodape`, `comp_tampo`) | ok |
+| `fam_armario_baixo` (marcenaria) | 396 índices = 132 triângulos | `comp_corpo` `#c9a176` g 0,25; `comp_fundo` `#c2b59f` g 0,15; `comp_porta` `#ede7dc` g 0,4; `comp_rodape` `#3c4046` g 0,3; `comp_tampo` `#e9e5dc` g 0,6 | cor do acabamento + textura PROCEDURAL em PNG pelo armazém (B3.6, `planar-mundo`, `sizeM 0,7407`); material do projeto com catálogo vence | 5 (`comp_corpo`, `comp_fundo`, `comp_porta`, `comp_rodape`, `comp_tampo`) | ok |
 | `fam_comoda` (mobiliário) | 1080 índices = 360 triângulos | acrescenta `comp_aluminio` `#b9bec4` g 0,78 | idem | 6 | ok |
 | `fam_cuba_inox` (louças) | 216 índices = 72 triângulos | `comp_aluminio` `#b9bec4` g 0,78 | idem | 1 | ok |
 | `fam_geladeira` (equipamento) | 216 índices = 72 triângulos | `comp_branco` `#f4f4f1` g 0,42; `comp_grafite` `#3c4046` g 0,3; `comp_aluminio` `#b9bec4` | idem | 3 | ok |
@@ -73,11 +73,20 @@ presente em `SceneContent.materials`. A ligação família → peça → cor é 
 
 ## Pendências
 
-1. **Textura procedural dos acabamentos** (`texturasMobiliario.ts`): o 3D gera `DataTexture` em memória e o contrato
-   proíbe `data:` em `SceneTexture.uri`. O render recebe a cor do acabamento, não o mapa procedural. Para levar o mapa,
-   é preciso um caminho de arquivo/cache (como as texturas de bloco) em outra frente — não cabe inventar no contrato.
-   Nenhum acabamento de `ACABAMENTOS_MOVEIS` tem `aparencia.textura` hoje: o caminho de catálogo é provado com um
-   material de acabamento sintético e com a sobrescrita do item 2.
+1. ~~**Textura procedural dos acabamentos** (`texturasMobiliario.ts`): o 3D gera `DataTexture` em memória e o contrato
+   proíbe `data:` em `SceneTexture.uri`.~~ **Resolvida na B3.5/B3.6 (2026-11-23).** `gerarRgbaAcabamento`
+   (`packages/render/src/model3d/texturasMobiliario.ts`) expõe a MESMA geração pura do `DataTexture`; o armazém único
+   (`apps/web/src/render/integracao/armazemTexturas.ts`) a materializa em PNG determinístico (`codificarPngRgba`) e
+   grava uma vez por `proc:<receita>@<versão>`. O `resolverMaterial` (B3.6) emite o slot `Color` dos acabamentos `comp_*`
+   com receita, dos `proc:brick|tile` e dos `basica:<id>`, sempre `planar-mundo` e `sizeM = 1/1,35 = 0,7407` para os
+   acabamentos; `colorSpace: 'srgb'`. `.webp` de `basica:` só decodifica no webview (decodificador injetável); sem ele o
+   material fica na cor, com aviso `procedural_falhou`. Prova: `proceduraisParaPng.test.ts` (10 testes; 4 pixels RGBA
+   literais de `comp_carvalho`, hash BLAKE3 estável em 3 gerações, tijolo/azulejo nas juntas de 6 px, limites 8192 px/32 MiB,
+   `.webp` sem decodificador), `armazemTexturas.test.ts` (18; uma gravação para dois materiais do mesmo acabamento, cor de
+   volta, aviso uma vez) e `sceneOuro.test.ts` (3; o ouro ganhou 10 texturas `proc-…` e `cozinha-sem-procedurais.json`
+   prova que `procedurais:false` reproduz a saída anterior). Paridade 3D × render APROXIMADA e aceita: o 3D projeta
+   triplanar e o render planar em metros; no sucesso o tint vira `#ffffff` (o PNG já traz a cor do acabamento), como o 3D
+   faz com o mapa de cor.
 2. **Sobrescrita de acabamento por material do projeto**: se o projeto tiver um material com o mesmo id de um acabamento
    (ex.: `comp_carvalho`), o 3D já o prefere (`materialNoProjeto`) e o contrato também; a biblioteca padrão não traz essa
    sobrescrita, então isso fica como comportamento suportado. É por esse caminho que a textura de catálogo chega a um

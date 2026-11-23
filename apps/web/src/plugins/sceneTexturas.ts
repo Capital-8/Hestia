@@ -1,7 +1,83 @@
 import { mapasDaTextura, type TexturasCatalogo } from '@hestia/io';
-import { materialEfetivo, type Material } from '@hestia/model';
+import { blake3OfText, materialEfetivo, type Material, type MaterialUnico } from '@hestia/model';
 import type { SceneMaterial, SceneTexture } from '@hestia/plugin-api';
 import { itemDoCatalogo } from '../editor/texturasOnline.ts';
+
+/** Prefixo do id de uma textura procedural no contrato (`proc-<16hex>`), como `bloco-<32hex>`. */
+export const PREFIXO_ID_PROCEDURAL = 'proc-';
+
+/**
+ * Versão dos geradores de textura procedural do render (B3.5). Entra na chave do armazém (`proc:<receita>@<versão>`) e
+ * no id do contrato: mudar os pixels invalida o cache e o ouro. Precisa acompanhar `VERSAO_GERADOR_ACABAMENTO`.
+ */
+export const VERSAO_GERADOR_PROCEDURAL = 1;
+
+/**
+ * Metros por repetição dos acabamentos procedurais: o 3D projeta triplanar com escala 1,35 em unidades de mundo
+ * (`materiais3d.ts`, `TRIPLANAR_ESCALA`); o render projeta planar em metros, então `sizeM = 1 / 1,35 = 0,7407`.
+ */
+export const SIZE_M_ACABAMENTO_PROCEDURAL = 1 / 1.35;
+
+/** Id determinístico da textura procedural de uma receita (`proc:<tipo>…` ou id de acabamento `comp_*`). */
+export function idTexturaProcedural(receita: string): string {
+  return `${PREFIXO_ID_PROCEDURAL}${blake3OfText(`${receita}@${VERSAO_GERADOR_PROCEDURAL}`).slice(0, 16)}`;
+}
+
+/** Nome do arquivo no cache de texturas: `<id>.png` (as procedurais sempre viram PNG determinístico). */
+export function nomeTexturaProcedural(receita: string): string {
+  return `${idTexturaProcedural(receita)}.png`;
+}
+
+/**
+ * Hash provisório de uma procedural no contrato: carrega a receita até o armazém materializar o PNG. O sidecar só aceita
+ * `blake3:<64hex>`; até a gravação a cena é recusada e o material fica na cor (o mesmo caminho provisório de `sha256:`
+ * das texturas de bloco). Nunca chega ao Rust.
+ */
+export function hashProvisorioDeProcedural(receita: string): string {
+  return `proc:${receita}@${VERSAO_GERADOR_PROCEDURAL}`;
+}
+
+/** O `hash` do contrato é o provisório de uma procedural? */
+export function ehHashProvisorioDeProcedural(hash: string): boolean {
+  return hash.startsWith('proc:');
+}
+
+/** Receita e versão do gerador de um hash provisório; `null` quando o formato não confere. */
+export function receitaDoHashProvisorio(hash: string): { receita: string; versao: number } | null {
+  if (!ehHashProvisorioDeProcedural(hash)) return null;
+  const corpo = hash.slice('proc:'.length);
+  const i = corpo.lastIndexOf('@');
+  if (i <= 0) return null;
+  const versao = Number(corpo.slice(i + 1));
+  if (!Number.isInteger(versao) || versao <= 0) return null;
+  return { receita: corpo.slice(0, i), versao };
+}
+
+/** `SceneTexture` provisória de uma receita procedural: o armazém troca `uri`/`hash` pelos bytes gravados. */
+export function texturaProcedural(receita: string): SceneTexture {
+  // spec: CONTRATO-CENA §3.5 (a textura procedural é sempre de cor: srgb)
+  return {
+    id: idTexturaProcedural(receita),
+    mime: 'image/png',
+    hash: hashProvisorioDeProcedural(receita),
+    uri: nomeTexturaProcedural(receita),
+    colorSpace: 'srgb',
+  };
+}
+
+/** Campos de textura do contrato para a cor procedural de uma receita (só o slot `cor`). */
+export function camposDaProcedural(receita: string, m: MapeamentoDaTextura): Pick<SceneMaterial, 'textures' | 'textureMapping'> {
+  return {
+    textures: [{ slot: 'color', textureId: idTexturaProcedural(receita) }],
+    textureMapping: { scaleMeters: m.escalaMetros, rotationDeg: m.rotacao, offsetMeters: [m.deslocamento[0], m.deslocamento[1]], repeat: m.repetir },
+  };
+}
+
+/** Textura procedural efetiva de um `MaterialUnico` (só o slot de cor), ou `null`. */
+export function texturaProceduralDoMaterial(m: MaterialUnico): SceneTexture | null {
+  const cor = m.texturas.cor;
+  return cor?.fonte.tipo === 'procedural' ? texturaProcedural(cor.fonte.receita) : null;
+}
 
 /** Mapeamento em metros de uma textura (o mesmo de `Material.aparencia.textura`, sem o id). */
 export interface MapeamentoDaTextura {
