@@ -38,6 +38,7 @@ import type { Beam, BeamType } from './beam.ts';
 import type { Footing, FootingType } from './footing.ts';
 import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdentidade, MaterialTermico } from './materialBlocks.ts';
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
+import type { SobreposicoesDe } from './sobreposicoes.ts';
 
 export type Id = string;
 /** v30: campos novos opcionais e aditivos: móveis da Biblioteca (`component`, `Project.componentFamilies`), móveis importados (`Furniture`, `Project.furniture`) e tipo de terreno (`suavizarCurvas`, `toleranciaSuavizacao`). A migração 29 → 30 só avança a versão, e assim um programa antigo recusa um arquivo 30. */
@@ -885,6 +886,11 @@ export interface Component {
   mark: string;
   /** Conjunto ou fila a que o componente pertence (`Project.componentGroups`); ausente = solto. Um componente está em no máximo um. */
   groupId?: Id;
+  /**
+   * Sobreposições de material por slot (`docs/render/MATERIAL-UNICO.md §4`), só no render. Slot `c:<material do grupo>`
+   * (`comp_corpo`, `comp_nogueira`…); ausente = nenhuma. Campo aditivo, sem bump de esquema.
+   */
+  sobreposicoes?: SobreposicoesDe;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
