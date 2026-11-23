@@ -19,6 +19,7 @@ import type { Sheet } from './sheet.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
 import type { ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
+import type { UserPenSet } from './penSets.ts';
 import type { SectionAnnotations, SectionDimRef } from './sectionAnnotations.ts';
 import type { Opening, OpeningLineConvention, OpeningType } from './openingTypes.ts';
 import type { ProfilePreset } from './openingComposition.ts';
@@ -1100,6 +1101,10 @@ export interface Project {
   views: SectionView[];
   /** Pesos de linha, estilo por categoria e detalhe por escala (decisão 0015); ausente = padrão. */
   graphics?: ProjectGraphics;
+  /**
+   * Conjuntos de penas do usuário (EP-10). Opcional: ausente = nenhum. Não muda SCHEMA_VERSION.
+   */
+  penSets?: Record<Id, UserPenSet>;
   /** Gráficos do modelo 3D (decisão 0015); ausente = padrão. */
   view3d?: View3DSettings;
   /** ID estável do projeto e substituições de visualização de plugins (pluginData.ts); ausente = nenhum. */

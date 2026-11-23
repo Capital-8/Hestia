@@ -273,6 +273,9 @@ const PT = {
   md_gfx_background: 'A cor de fundo deve estar no formato #rrggbb, ou ser null para o padrão do tema.',
   md_gfx_open_openings: 'Abrir vãos no 3D deve ser sim ou não.',
   md_gfx_show_levels: 'Mostrar níveis de referência no 3D deve ser sim ou não.',
+  md_penset_name_invalid: 'O nome do conjunto de penas deve ter de 1 a 60 caracteres.',
+  md_penset_id_invalid: 'O id do conjunto de penas deve começar com "ps_" e não pode ser o de um conjunto embutido.',
+  md_penset_missing: 'Conjunto de penas inexistente.',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nível inexistente',
@@ -844,6 +847,9 @@ const EN: Record<Key, string> = {
   md_gfx_background: 'The background color must be in the #rrggbb format, or null for the theme default.',
   md_gfx_open_openings: 'Open openings in 3D must be yes or no.',
   md_gfx_show_levels: 'Show reference levels in 3D must be yes or no.',
+  md_penset_name_invalid: 'The pen set name must be 1 to 60 characters long.',
+  md_penset_id_invalid: 'The pen set id must start with "ps_" and cannot be that of a built-in set.',
+  md_penset_missing: 'Pen set does not exist.',
 
   md_level_missing: 'Level does not exist',
   md_area_plan_missing: 'Area plan does not exist',
@@ -1523,6 +1529,9 @@ const ES: Record<Key, string> = {
   md_gfx_background: 'El color de fondo debe estar en el formato #rrggbb, o ser null para el valor predeterminado del tema.',
   md_gfx_open_openings: 'Abrir vanos en 3D debe ser sí o no.',
   md_gfx_show_levels: 'Mostrar niveles de referencia en 3D debe ser sí o no.',
+  md_penset_name_invalid: 'El nombre del conjunto de plumas debe tener de 1 a 60 caracteres.',
+  md_penset_id_invalid: 'El id del conjunto de plumas debe empezar por "ps_" y no puede ser el de un conjunto integrado.',
+  md_penset_missing: 'Conjunto de plumas inexistente.',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nivel inexistente',
@@ -2115,6 +2124,9 @@ const DE: Record<Key, string> = {
   md_gfx_background: 'Die Hintergrundfarbe muss im Format #rrggbb vorliegen oder null für den Themenstandard sein.',
   md_gfx_open_openings: 'Öffnungen in 3D öffnen muss ja oder nein sein.',
   md_gfx_show_levels: 'Referenzebenen in 3D anzeigen muss ja oder nein sein.',
+  md_penset_name_invalid: 'Der Name des Stiftsatzes muss 1 bis 60 Zeichen lang sein.',
+  md_penset_id_invalid: 'Die ID des Stiftsatzes muss mit "ps_" beginnen und darf nicht die eines eingebauten Satzes sein.',
+  md_penset_missing: 'Stiftsatz nicht vorhanden.',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Ebene nicht vorhanden',
@@ -2707,6 +2719,9 @@ const FR: Record<Key, string> = {
   md_gfx_background: 'La couleur d\'arrière-plan doit être au format #rrggbb, ou null pour la valeur par défaut du thème.',
   md_gfx_open_openings: 'Ouvrir les ouvertures en 3D doit être oui ou non.',
   md_gfx_show_levels: 'Afficher les niveaux de référence en 3D doit être oui ou non.',
+  md_penset_name_invalid: 'Le nom du jeu de plumes doit comporter de 1 à 60 caractères.',
+  md_penset_id_invalid: "L'id du jeu de plumes doit commencer par « ps_ » et ne peut pas être celui d'un jeu intégré.",
+  md_penset_missing: 'Jeu de plumes inexistant.',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Niveau inexistant',
@@ -3299,6 +3314,9 @@ const IT: Record<Key, string> = {
   md_gfx_background: 'Il colore di sfondo deve essere nel formato #rrggbb, oppure null per il valore predefinito del tema.',
   md_gfx_open_openings: 'Aprire i vani in 3D deve essere sì o no.',
   md_gfx_show_levels: 'Mostrare i livelli di riferimento in 3D deve essere sì o no.',
+  md_penset_name_invalid: 'Il nome del set di penne deve avere da 1 a 60 caratteri.',
+  md_penset_id_invalid: "L'id del set di penne deve iniziare con \"ps_\" e non può essere quello di un set integrato.",
+  md_penset_missing: 'Set di penne inesistente.',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Livello inesistente',
@@ -3904,6 +3922,9 @@ const PL: Record<Key, string> = {
   md_gfx_background: 'Kolor tła musi być w formacie #rrggbb lub null dla domyślnego motywu.',
   md_gfx_open_openings: 'Otwieranie otworów w 3D musi być tak lub nie.',
   md_gfx_show_levels: 'Pokazywanie poziomów odniesienia w 3D musi być tak lub nie.',
+  md_penset_name_invalid: 'Nazwa zestawu pisaków musi mieć od 1 do 60 znaków.',
+  md_penset_id_invalid: 'Identyfikator zestawu pisaków musi zaczynać się od "ps_" i nie może być identyfikatorem zestawu wbudowanego.',
+  md_penset_missing: 'Zestaw pisaków nie istnieje.',
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Poziom nie istnieje',

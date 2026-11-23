@@ -1,4 +1,4 @@
-import { PEN_SETS, graphicsOf, levelGraphicsOf, lineWeightMm, penSetMatching, sectionGraphicsOf, type PenSet, type Project } from '@hestia/model';
+import { PEN_SETS, graphicsOf, levelGraphicsOf, lineWeightMm, sectionGraphicsOf, type PenSet, type Project, type UserPenSet } from '@hestia/model';
 import { fmtNum, type Lang } from '../../editor/i18n.ts';
 
 /**
@@ -14,16 +14,17 @@ function jsonCanonico(v: unknown): string {
 }
 
 /**
- * Conjunto em uso agora: dentre os conjuntos com os mesmos pesos e categorias do projeto, escolhe o que combina com o
- * estado do estilo de prancha (ligado em algum nível ou no corte). `standard` e `sheet` têm os mesmos dados, então a
- * comparação dos dados sozinha devolveria sempre `standard`. Sem correspondência, `null` (conjunto personalizado).
+ * Conjunto em uso agora: dentre os conjuntos embutidos e os do usuário com os mesmos pesos e categorias do projeto,
+ * escolhe o que combina com o estado do estilo de prancha (ligado em algum nível ou no corte). `standard` e `sheet` têm
+ * os mesmos dados, então a comparação dos dados sozinha devolveria sempre `standard`; os embutidos vêm primeiro, por isso
+ * um conjunto do usuário com o ajuste padrão não toma o lugar do embutido. Sem correspondência, `null`.
  */
-export function emUso(p: Project): PenSet['id'] | null {
+export function emUso(p: Project): string | null {
   const g = graphicsOf(p);
-  if (penSetMatching(g) === null) return null;
   const pesos = jsonCanonico(g.lineWeights);
   const categorias = jsonCanonico(g.categories);
-  const candidatos = PEN_SETS.filter(
+  const doUsuario: UserPenSet[] = p.penSets ? Object.values(p.penSets) : [];
+  const candidatos = [...PEN_SETS, ...doUsuario].filter(
     (s) => jsonCanonico(s.lineWeights) === pesos && jsonCanonico(s.categories) === categorias,
   );
   if (candidatos.length === 0) return null;
@@ -33,6 +34,6 @@ export function emUso(p: Project): PenSet['id'] | null {
 }
 
 /** Espessura de corte da parede em mm de papel na escala pedida (denominador), com o separador decimal do idioma. */
-export function paredeCortada(set: PenSet, scale: number, lang: Lang): string {
+export function paredeCortada(set: Pick<PenSet, 'lineWeights' | 'categories'>, scale: number, lang: Lang): string {
   return `${fmtNum(lineWeightMm(set.lineWeights, set.categories.wall.cutWeight, scale), 2, lang)} mm`;
 }
