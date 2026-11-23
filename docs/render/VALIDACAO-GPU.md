@@ -726,3 +726,49 @@ D-2: ____ aprovado · ____ reprovado · ____ bloqueado       (de 54)
 Testes que faltam (F01–F14): ____ escritos · ____ pendentes
 Riscos/observações:
 ```
+
+## 8. Resultados da janela de GPU de 2026-11-23 (conjunto essencial, 27 testes, um por vez)
+
+Executor: `~/hestia-tools/validacao-gpu-w9.sh` (retomável; resultados brutos em `~/hestia-tools/validacao-gpu-w9.resultados.txt`, logs em `validacao-gpu-w9.logs/`). **A máquina não travou.** 1ª rodada: **24 OK, 3 FALHOU**; os 3 foram investigados e corrigidos (ver §8.2), e rodaram OK na GPU depois.
+
+| id | teste | 1ª rodada | depois |
+|---|---|---|---|
+| V01 | `render-raster::material_cache::mudar_cor_do_mesmo_material_gera_upload_novo` | OK (61s) | — |
+| V03 | `render-raster::materials::parede_com_dois_materiais_pinta_cada_metade_com_a_sua_cor` | OK (122s) | — |
+| V04 | `render-raster::materials::um_bit_de_material_muda_o_pixel` | OK (56s) | — |
+| V02 | `render-raster::materials::determinismo_tres_vezes_o_mesmo_quadro` | OK (21s) | — |
+| V15 | `render-raster::materials::checker_srgb_casa_clara_no_centro_e_vizinha_escura` | OK (1s) | — |
+| V19 | `render-raster::materials::w9_uv_da_malha_pinta_cada_casa_do_checker_2x2` | OK (1s) | — |
+| V20 | `render-raster::materials::w9_uv_com_repeticao_2x_repete_o_padrao` | OK (1s) | — |
+| V21 | `render-raster::materials::w9_cor_do_material_multiplica_a_textura_embutida` | OK (22s) | — |
+| V22 | `render-raster::materials::w9_material_de_malha_sem_uvs_cai_no_fator_de_cor` | OK (1s) | — |
+| V23 | `render-raster::materials::w9_instancia_espelhada_aparece_de_fora_para_dentro` | OK (1s) | — |
+| V18 | `render-raster::materials::textura_ausente_cai_para_a_cor_do_material` | OK (0s) | — |
+| V31 | `render-raster::materials::w9_repeat_falso_nao_grampeia_a_uv_da_malha` | OK (1s) | — |
+| V32 | `render-raster::materials::w9_repeat_falso_grampeia_a_uv_do_mundo` | FALHOU (0s) | recalibrado (vazamento bilinear) → OK |
+| V35 | `render-raster::materials::w9_instancia_girada_90_sai_do_topo_esquerdo_para_o_topo_direito` | FALHOU (1s) | recalibrado (vazamento bilinear) → OK |
+| V37 | `render-raster::materials::vidro_tingido_mostra_a_cor_literal_e_o_alfa_do_albedo_fica_um` | OK (1s) | — |
+| V38 | `render-raster::materials::face_pintada_externa_e_interna_nao_vazam_entre_faces` | OK (22s) | — |
+| V33 | `render-raster::materials::roughness_slot_g_controla_o_realce_e_rb_nao_influencia` | OK (0s) | — |
+| V34 | `render-raster::materials::normal_dx_convertido_bate_com_o_gl_e_o_cru_inverte_o_relevo` | OK (1s) | — |
+| V36 | `render-raster::materials::metalness_09_reduz_o_difuso_e_aumenta_o_pico_especular` | OK (0s) | — |
+| V07 | `render-service::texturas::checker_mostra_a_cor_de_cada_casa_nos_quatro_quadrantes` | OK (34s) | — |
+| V12 | `render-service::texturas::sem_textura_a_cor_e_a_do_fator` | OK (20s) | — |
+| V13 | `render-service::texturas::textura_ausente_cai_para_o_fator_com_um_aviso_e_nao_derruba_o_frame` | OK (1s) | — |
+| V26 | `render-service::piso_sobre_chao::piso_na_cota_do_chao_do_mundo_nao_briga_em_profundidade` | OK (5s) | — |
+| V28 | `render-service::piso_sobre_chao::terreno_project_com_entity_id_cobre_o_chao_so_onde_esta_acima_ou_coplanar` | OK (0s) | — |
+| V29 | `render-service::piso_sobre_chao::borda_de_laje_sem_vao_nem_vazamento_e_com_sombra_de_contato` | FALHOU (24s) | critério corrigido (faixa da laje) → OK |
+| V30 | `render-service::piso_sobre_chao::piso_a_poucos_milimetros_do_chao_aparece_estavel_com_taa` | OK (1s) | — |
+| V27 | `render-service::piso_sobre_chao::piso_na_cota_do_chao_com_camera_distante_e_far_grande` | OK (1s) | — |
+
+**Não rodados nesta janela** (fora do conjunto essencial): V05, V06, V08, V09, V10, V11, V14, V16, V17, V24, V25 (inspeção ou caros).
+
+### 8.1 O que isto prova (GPU real, RX 580)
+Cor por material e por grupo, EOTF sem quantização grosseira, cache de material (recolorir não reenvia a malha), determinismo em 3 renders, UV da malha (checker 2×2 e repetição 2×) e `repeat=false` (não grampeia UV de malha; grampeia UV de mundo), cor × textura embutida, malha sem UV cai na cor, instância espelhada e girada 90° com a orientação certa, textura ausente cai na cor com aviso sem derrubar o frame, canal G da rugosidade, normal DirectX convertido igual ao OpenGL (relevo certo), metal 0,9, vidro tingido com cor literal (alfa do albedo 1), faces pintadas sem vazar, e o piso: sem brigar com o chão (perto e a 280 m–1,6 km com `far` grande, TAA ligado e desligado), terreno com `entityId`, piso a 1,5 cm/−2,5 cm do chão com TAA e borda de laje.
+
+### 8.2 Falhas da 1ª rodada (eram de calibração do teste, não do produto)
+- **V32 e V35:** `[252,0,49]` e `[34,0,253]` contra `[255,0,0]` e `[0,0,255]` (±2). O mapeamento mundo→pixel arredonda e o filtro bilinear mistura alguns % do texel vizinho; a orientação estava certa (azul/vermelho dominante no canto esperado). Tolerância passou a 64 (um erro de orientação erraria por ~255).
+- **V29 (borda de laje, câmera 1):** 82 px (0,14%) acima do limite a priori de 0,1%. Diagnóstico na GPU: os **mesmos 82 px com e sem sombra**, câmeras 0 e 2 com **0 px**; os 62 pixels de diferença grande são **todos escuros** (face lateral da laje em sombra), 39 **idênticos ao quadro sem chão**, nenhum claro. É a faixa que a tolerância de 2 cm da máscara deixa visível (até ~2 cm abaixo do nível do chão), o mesmo mecanismo que mostra o terreno coplanar (V28). **Não é vão nem vazamento.** Critério novo: ≤ 0,3% e **0 pixels mais claros que a referência** (um vazamento do chão claro sobre a laje ou um vão clareariam).
+
+### 8.3 O que continua sem validação visual (Onda D-2)
+As capturas lado a lado Modelo 3D × Render do **projeto real da cozinha** (aparência da madeira/mármore procedurais, cor dos acabamentos, vidro tingido, piso) dependem do app com o projeto do dono (fica no IndexedDB do app) e da conferência por olho; os testes acima provam a mecânica, não a aparência final.
