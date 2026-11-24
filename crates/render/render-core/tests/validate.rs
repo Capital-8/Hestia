@@ -172,9 +172,13 @@ fn t_v1_001_material_textura_e_transform() {
     }];
     assert!(has_field(&texture_missing, "materials.textures"));
 
+    // 1.3: `mask` é aceito; o limiar (alphaCutoff) é validado em 0..1 (CONTRATO-CENA §3.4).
     let mut mask = snapshot();
     mask.materials[0].alpha_mode = AlphaMode::Mask;
-    assert!(codes(&mask).contains(&IssueCode::UnsupportedFeature));
+    mask.materials[0].alpha_cutoff = Some(0.5);
+    assert!(desktop_report(&mask).is_valid(), "mask com cutoff em 0..1 é aceito na 1.3");
+    mask.materials[0].alpha_cutoff = Some(1.5);
+    assert!(has_field(&mask, "materials.alphaCutoff"), "cutoff fora de 0..1 é erro");
 
     let mut bad_color = snapshot();
     bad_color.materials[0].color = "#GGGGGG".to_owned();
@@ -249,11 +253,23 @@ fn t_v1_001_terreno_visibilidade_e_luzes() {
     let mut lights = snapshot();
     lights.lights.push(render_core::scene::SceneLight {
         id: "l_1".to_owned(),
+        kind: render_core::scene::LightKind::Point,
+        color: "#ffd9a0".to_owned(),
+        intensity: 800.0,
+        unit: "cd".to_owned(),
+        cast_shadow: true,
         ..Default::default()
     });
     let report = desktop_report(&lights);
-    assert!(report.is_valid(), "luz na v1 é ignorada com aviso (CONTRATO-CENA §3.6)");
-    assert!(report.warnings.iter().any(|warning| warning.code == WarningCode::UnsupportedLights));
+    assert!(
+        report.is_valid(),
+        "luz 1.3 válida é aceita e guardada (CONTRATO-CENA §3.6): {:?}",
+        report.issues
+    );
+    assert!(report
+        .warnings
+        .iter()
+        .any(|warning| warning.code == WarningCode::FeatureParsedNotRendered && warning.field == "lights"));
 }
 
 #[test]
@@ -563,28 +579,31 @@ fn delta_com_op_inventada_ignora_com_aviso_e_aplica_o_resto() {
 }
 
 #[test]
-fn delta_light_v2_tambem_e_ignorada_com_aviso() {
+fn delta_light_remove_de_luz_inexistente_e_erro_e_marca_feature() {
+    // 1.3: `light.*` é aceito e guardado. `remove` de id que não existe no espelho é erro, como nas outras coleções.
     let delta = SceneDelta {
         base_revision: 1,
         revision: 2,
         ops: vec![DeltaOp::LightRemove { id: "l_1".to_owned() }],
     };
     let report = validate_delta(&delta, 1, &Limits::desktop());
-    assert!(report.is_valid(), "light.* é v2: ignorada, não erro: {:?}", report.issues);
+    assert!(report.is_valid(), "light.remove é validado só contra o espelho, não aqui: {:?}", report.issues);
     assert!(
         report
             .warnings
             .iter()
-            .any(|warning| warning.code == WarningCode::IgnoredDeltaOp && warning.message.contains("lights")),
-        "aviso consistente com visibility.update: {:?}",
+            .any(|warning| warning.code == WarningCode::FeatureParsedNotRendered && warning.field == "lights"),
+        "aviso de feature 1.3 (uma vez por tipo): {:?}",
         report.warnings
     );
 
     let mut mirror = SceneMirror::new();
     mirror.load_snapshot(&snapshot());
-    let warnings = apply_delta_atomic_with_warnings(&mut mirror, &delta, &Limits::desktop()).expect("aplica");
-    assert_eq!(warnings.len(), 1);
-    assert_eq!(mirror.revision, 2);
+    assert!(
+        apply_delta_atomic_with_warnings(&mut mirror, &delta, &Limits::desktop()).is_err(),
+        "id inexistente não remove nada"
+    );
+    assert_eq!(mirror.revision, 1, "delta recusado não avança a revisão");
 }
 
 #[test]

@@ -48,8 +48,27 @@ pub const NAME_MAX_CHARS: usize = 200;
 pub const ID_MAX_CHARS: usize = 128;
 // spec: SCHEMAS §4/§7 — `seed` default da captura determinística.
 pub const SEED_DEFAULT: u32 = 42;
-// spec: CONTRATO-CENA §6.1 — contrato de cena da v1 (`major.minor`).
-pub const SCENE_CONTRACT: &str = "render-scene/1.2";
+// spec: CONTRATO-CENA §6.1 — contrato de cena da v1 (`major.minor`). 1.3 é aditivo (luzes, emissivo,
+// slots metalness/ao/emissive, alphaMode/alphaCutoff); fixtures 1.2 continuam válidas.
+pub const SCENE_CONTRACT: &str = "render-scene/1.3";
+// spec: CONTRATO-CENA §3.6 — luzes por snapshot no desktop (aceitas e guardadas na 1.3; o render ainda não as usa).
+pub const LIGHTS_MAX_DESKTOP: u32 = 4_096;
+// spec: CONTRATO-CENA §3.6 — luzes no web: 0 até a frente web anunciar `lights`.
+pub const LIGHTS_MAX_WEB: u32 = 0;
+// spec: CONTRATO-CENA §3.6 — intensidade máxima em cd (pontual/spot) ou cd/m² (área); faixa de validação.
+pub const LIGHT_INTENSITY_MAX: f32 = 1.0e9;
+// spec: CONTRATO-CENA §3.6 — alcance máximo de luz (`range`), em metros.
+pub const LIGHT_RANGE_MAX_M: f32 = 1_000.0;
+// spec: CONTRATO-CENA §3.6 — lado máximo do emissor de área (`width`/`height`), em metros.
+pub const LIGHT_AREA_SIDE_MAX_M: f32 = 1_000.0;
+// spec: CONTRATO-CENA §3.6 — cone máximo do spot (graus, interno e externo).
+pub const LIGHT_CONE_MAX_DEG: f32 = 90.0;
+// spec: CONTRATO-CENA §3.6 — tolerância de `direction` unitária (| |direction| - 1 | ≤ ε).
+pub const LIGHT_DIRECTION_UNIT_EPSILON: f32 = 1.0e-3;
+// spec: CONTRATO-CENA §3.4 — intensidade máxima do emissivo do material (multiplicador de `color`).
+pub const EMISSIVE_INTENSITY_MAX: f32 = 1_000.0;
+// spec: CONTRATO-CENA §3.4 — limiar padrão de `alphaMode: mask` quando `alphaCutoff` está ausente (glTF).
+pub const ALPHA_CUTOFF_DEFAULT: f32 = 0.5;
 // spec: CONTRATO-CENA §6.1 — major suportado; outro major = `unsupported_contract`.
 pub const SCENE_CONTRACT_MAJOR: u32 = 1;
 // spec: CONTRATO-CENA §5.3 — algoritmo do `sceneHash` (casa com o BENCHMARK).

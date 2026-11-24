@@ -31,10 +31,14 @@
 //!   <id>\n<color>\n<gloss>\n<opacity>\n<metalness>\n<alphaMode>\n<"1"|"0">\n
 //!   <normalScale>\n<"slot:textureId" ordenados, unidos por ",">\n
 //!   <scaleMeters>:<rotationDeg>:<offsetX>:<offsetY>:<"1"|"0">\n
+//!   [opcionais, 1.3, só se presentes, cada linha começa com U+0001:
+//!    \u{1}emissive\n<color>\n<intensity>\n  e  \u{1}alphaCutoff\n<cutoff>\n]
 //! texturas ordenadas por id, cada uma: <id>\n<hash>\n<colorSpace>\n
+//!   [+ "normalConvention\ndx\n" só com dx]
 //! terreno: <entityId|"null">\n<meshHash|"null">\n<color>\n<roughness>\n
-//! luzes ordenadas por id (v2), cada uma: id, kind, x,y,z, direção, cor, intensidade, unidade,
-//!   range, cones, width, height, castShadow — um campo por linha, `null` para ausentes.
+//! luzes ordenadas por id (1.3), só se houver: id, kind, x,y,z, direção, cor, intensidade, unidade,
+//!   range, cones, width, height, castShadow, ies — um campo por linha, `null` para ausentes;
+//!   `ies` presente = `s:<caminho escapado>`.
 //! ```
 //!
 //! **Campos de texto são escapados** com `\\`, `\n`, `\r`, `\t`, `\,` e `\uXXXX` para os demais
@@ -423,6 +427,21 @@ fn canonical_material(material: &SceneMaterial) -> String {
     out.push('\n');
     out.push_str(&canonical_texture_mapping(&material.texture_mapping));
     out.push('\n');
+    // 1.3: linhas extras só quando o campo existe; material sem emissivo/alphaCutoff mantém o hash de antes.
+    // A linha começa com U+0001, que `write_field` nunca produz (C0 é escapado): não colide com o id do
+    // material seguinte (gramática sem ambiguidade). spec: CONTRATO-CENA §5.3
+    if let Some(emissive) = &material.emissive {
+        out.push_str("\u{1}emissive\n");
+        write_field(&mut out, &emissive.color);
+        out.push('\n');
+        out.push_str(&f32_hex(emissive.intensity));
+        out.push('\n');
+    }
+    if let Some(cutoff) = material.alpha_cutoff {
+        out.push_str("\u{1}alphaCutoff\n");
+        out.push_str(&f32_hex(cutoff));
+        out.push('\n');
+    }
     out
 }
 
@@ -475,6 +494,15 @@ fn canonical_light(light: &SceneLight) -> String {
     out.push('\n');
     out.push(if light.cast_shadow { '1' } else { '0' });
     out.push('\n');
+    // `ies` (1.3, reservado): `null` = ausente; presente = `s:` + caminho escapado (sem colisão com `null`).
+    match &light.ies {
+        Some(path) => {
+            out.push_str("s:");
+            write_field(&mut out, path);
+            out.push('\n');
+        }
+        None => out.push_str("null\n"),
+    }
     out
 }
 

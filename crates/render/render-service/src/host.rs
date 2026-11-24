@@ -147,6 +147,13 @@ pub fn features_efetivas() -> Vec<String> {
         "material.metalness",
         "material.alpha",
         "terrain.plane",
+        // 1.3 (aditivo): aceitos e guardados pelo sidecar; o render ainda não os usa (`feature_parsed_not_rendered`).
+        "lights",
+        "material.emissive",
+        "texture.slots.metalness",
+        "texture.slots.ao",
+        "texture.slots.emissive",
+        "material.alphaMode",
     ]
     .iter()
     .map(|feature| (*feature).to_owned())
@@ -170,7 +177,7 @@ pub fn build_hello(config: &HelloConfig, nonce: &str, auth_required: bool, resum
         }),
         render: Some(HelloRender {
             protocol: "1.2".to_owned(),
-            contract: "render-scene/1.2".to_owned(),
+            contract: render_core::params::SCENE_CONTRACT.to_owned(),
             // Anti-gaming (PLANO-F1 §1.5): a lista é a **efetiva** do que `SceneState`/`validate`
             // aceitam hoje, não a desejada. `layers`/`panorama`/`video` continuam fora.
             features: features_efetivas(),
@@ -438,7 +445,7 @@ mod tests {
         let hello = build_hello(&cfg, "nonce", true, None);
         let render = hello.render.as_ref().unwrap();
         assert_eq!(render.protocol, "1.2");
-        assert_eq!(render.contract, "render-scene/1.2");
+        assert_eq!(render.contract, render_core::params::SCENE_CONTRACT);
         for feature in [
             "mesh.inline",
             "mesh.blob",
@@ -449,6 +456,17 @@ mod tests {
             "terrain.plane",
         ] {
             assert!(render.features.iter().any(|f| f == feature), "hello deve anunciar {feature}");
+        }
+        // 1.3: aceito e guardado (`CONTRATO-CENA §6.2`).
+        for feature in [
+            "lights",
+            "material.emissive",
+            "texture.slots.metalness",
+            "texture.slots.ao",
+            "texture.slots.emissive",
+            "material.alphaMode",
+        ] {
+            assert!(render.features.iter().any(|f| f == feature), "hello 1.3 deve anunciar {feature}");
         }
         assert!(!render.features.iter().any(|f| f == "layers" || f == "panorama"), "v2 fora da lista efetiva");
         assert!(render.limits.max_entities > 0);

@@ -96,6 +96,14 @@ export const RENDER_V1_FEATURES = [
   'mesh.inline', 'mesh.blob', 'mesh.normals', 'mesh.uvs', 'material.metalness', 'material.alpha',
   'terrain.plane', 'layers', 'panorama', 'video',
 ] as const;
+
+/**
+ * Flags 1.3 (aditivo, `CONTRATO-CENA §6.2`): o sidecar as anuncia como “aceito e guardado”; o render ainda não as usa.
+ * Ficam fora de `RENDER_V1_FEATURES` (que é o oráculo 1.2 do `hello.render.features.json`).
+ */
+export const RENDER_V13_FEATURES = [
+  'lights', 'material.emissive', 'texture.slots.metalness', 'texture.slots.ao', 'texture.slots.emissive', 'material.alphaMode',
+] as const;
 export type RenderFeature = (typeof RENDER_V1_FEATURES)[number] | (string & {});
 
 // ─────────────────────────────────────────────────────────────────────────────

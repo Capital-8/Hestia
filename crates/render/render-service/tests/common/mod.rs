@@ -75,7 +75,7 @@ pub fn material(id: &str) -> SceneMaterial {
         texture_mapping: Default::default(),
         uv_source: Default::default(),
         emissive: None,
-        emissive_strength: None,
+        alpha_cutoff: None,
     }
 }
 
