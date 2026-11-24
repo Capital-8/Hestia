@@ -7,8 +7,11 @@
 //! Implementação reduzida e declarada (`PLANO-F1` F1.10):
 //! - `shadows-csm` — CSM de 4 cascatas + PCSS (F2.4). Executa com `shadows.enabled`; sem sombra
 //!   ele declara `NoOp("sombras desligadas")`. O plano vem de `QualityPlan` (prévia ou captura);
-//! - `sky-atmosphere` — gradiente analítico + disco solar, sem LUT/nuvem/névoa (F3); a
-//!   irradiância média 1×1 é escrita por `queue.write_texture`, **sem** segundo render pass (M3);
+//! - `sky-atmosphere` — céu físico GPU (`SkyGpu`, tabelas do Bruneton geradas uma vez) com
+//!   nuvens (`CloudsGpu`) e sombra de nuvem 1×1 quando `atmosphere.clouds.density > 0`; o gradiente
+//!   analítico + disco solar fica como **fallback** se a geração do céu GPU falhar. A irradiância
+//!   média 1×1 vem do céu GPU (mesma interface do `screen.wgsl`); sem ligação, é a transferência
+//!   1×1 da F1 (W20a);
 //! - `gbuffer-culling` — GBuffer v2 (5 alvos de cor + profundidade; velocidade usa `prev_view_proj`);
 //! - `direct-lighting-materials` — PBR direto (GGX + Smith + Schlick, F2.3) com sombra do sol (F2.4);
 //! - `ambient-ibl-ssao` — GTAO em meia resolução + bilateral 4×4 + upsample (F2.5, `AoPass`) e luz
@@ -47,6 +50,7 @@ use render_raster::{
 };
 use wgpu::util::DeviceExt;
 
+use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, AtmosphereRun, SkyTablesKey};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::post_plan::{bloom_plan, grade_params, passes_de_pos};
 #[cfg(feature = "native")]
@@ -120,6 +124,8 @@ pub struct FrameStats {
     pub terrain_missing: bool,
     /// Passe de AO (F2.5): sempre executado; resolução e direções vêm de `QualityPlan.ao`.
     pub ao: AoRun,
+    /// Sub-passos da atmosfera (W20a): céu GPU ou fallback, nuvens e névoa (NoOp com densidade 0).
+    pub atmosphere: AtmosphereRun,
     /// `taa` (F4.5) executou neste frame (preset com AA temporal e `temporalAA` ligado).
     pub taa: bool,
     /// Amostras acumuladas: 1 na prévia; `CAPTURE_JITTER_SAMPLES` no still.
@@ -246,6 +252,14 @@ pub struct FrameGraph {
     textures: TextureLoader,
     /// Pós ligados sob demanda (W14a): bloom-down/up e grade. Vazio no caso neutro.
     post: PostPasses,
+    /// Atmosfera física (W20a): céu GPU, nuvens e névoa; `None` = gradiente analítico.
+    atmosphere: Option<AtmosphereLink>,
+    /// Já tentou criar a ligação (falhou ou não); evita retentar todo frame.
+    atmosphere_tried: bool,
+    /// Bytes da ligação já somados em `gpu.texture_bytes` (nuvens/névoa crescem sob demanda).
+    atmosphere_bytes: u64,
+    /// Chave física das tabelas do céu; se mudar, a ligação é recriada (a hora não muda a chave).
+    atmosphere_key: Option<SkyTablesKey>,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a).
@@ -438,6 +452,10 @@ impl FrameGraph {
             #[cfg(feature = "native")]
             textures: TextureLoader::new(texture_roots_from_env()),
             post: PostPasses::default(),
+            atmosphere: None,
+            atmosphere_tried: false,
+            atmosphere_bytes: 0,
+            atmosphere_key: None,
         }
     }
 
@@ -481,6 +499,13 @@ impl FrameGraph {
         self.taa_valid = false;
         // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
         self.post = PostPasses::default();
+        // A ligação da atmosfera tem texturas do tamanho da tela: descartada e recriada no próximo
+        // frame (as tabelas do céu são geradas de novo só no resize). `texture_bytes` já foi zerado
+        // e recontado acima, então só há que esquecer os bytes antigos da ligação.
+        self.atmosphere = None;
+        self.atmosphere_tried = false;
+        self.atmosphere_bytes = 0;
+        self.atmosphere_key = None;
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
@@ -605,6 +630,7 @@ impl FrameGraph {
             .ok_or_else(|| FrameError::InvalidCamera("view-projection sem inversa".to_owned()))?;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let sky = SkyParams::from_settings(settings);
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, matches!(exposure, ExposureFrame::Still { .. }));
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
@@ -856,53 +882,103 @@ impl FrameGraph {
         passes.push(PassRun::new("shadows-rt", rt_status));
         // A híbrida `min(CSM, RT)` lê a máscara; sem RT ela é a textura branca (multiplicação neutra).
         let rt_view = (rt_status == PassStatus::Executed).then(|| self.rt.output_view());
-        self.shadow.set_rt_visibility(&self.gpu.device, &self.pipelines, rt_view);
 
-        // 3. sky-atmosphere: gradiente analítico + disco solar; irradiância média 1×1.
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("sky-atmosphere"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.targets.sky_color.view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.pipelines.sky);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+        // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; sem ligação, o gradiente analítico.
+        //    As tabelas são geradas uma vez (cache estável pelas SkyParams físicas; a hora não muda
+        //    a chave, porque a direção do sol é uniforme por quadro).
+        let atmosphere_key = SkyTablesKey::from_physics(&sky);
+        if self.atmosphere_key != Some(atmosphere_key) {
+            if self.atmosphere.take().is_some() {
+                self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.atmosphere_bytes);
+            }
+            self.atmosphere_key = Some(atmosphere_key);
+            self.atmosphere_bytes = 0;
+            self.atmosphere_tried = false;
         }
-        // `sky.irradiance` é escrito por transferência de fila (1×1), não por um segundo render
-        // pass: o nó continua sendo um só e a GPU não vê passe fora do grafo (M3/F1.10).
-        let irradiance_texel = [sky.irradiance[0], sky.irradiance[1], sky.irradiance[2], 1.0];
-        self.gpu.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.targets.sky_irradiance.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            bytemuck::cast_slice(&irradiance_texel),
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * 4),
-                rows_per_image: Some(1),
-            },
-            wgpu::Extent3d {
-                width: SKY_IRRADIANCE_SIDE,
-                height: SKY_IRRADIANCE_SIDE,
-                depth_or_array_layers: 1,
-            },
-        );
+        if self.atmosphere.is_none() && !self.atmosphere_tried {
+            self.atmosphere_tried = true;
+            if let Ok(link) = AtmosphereLink::new(&self.gpu.device, &self.gpu.queue, self.width, self.height) {
+                self.gpu.texture_bytes += link.texture_bytes();
+                self.atmosphere_bytes = link.texture_bytes();
+                self.atmosphere = Some(link);
+            }
+        }
+        let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
+            link.encode_sky(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &self.targets,
+                mat4_to_uniform(&inv_view_projection),
+                [camera.position.x, camera.position.y, camera.position.z],
+                &sky,
+                settings,
+                &atmosphere_plan,
+            );
+            sky_backend(true)
+        } else {
+            // Fallback declarado: exatamente o passe analítico da F1 e a transferência da 1×1.
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("sky-atmosphere"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &self.targets.sky_color.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&self.pipelines.sky);
+                pass.set_bind_group(0, &self.frame_bind, &[]);
+                pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+            }
+            // `sky.irradiance` é escrito por transferência de fila (1×1), não por um segundo render
+            // pass: o nó continua sendo um só e a GPU não vê passe fora do grafo (M3/F1.10).
+            let irradiance_texel = [sky.irradiance[0], sky.irradiance[1], sky.irradiance[2], 1.0];
+            self.gpu.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &self.targets.sky_irradiance.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                bytemuck::cast_slice(&irradiance_texel),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * 4),
+                    rows_per_image: Some(1),
+                },
+                wgpu::Extent3d {
+                    width: SKY_IRRADIANCE_SIDE,
+                    height: SKY_IRRADIANCE_SIDE,
+                    depth_or_array_layers: 1,
+                },
+            );
+            sky_backend(false)
+        };
         passes.push(PassRun::new("sky-atmosphere", PassStatus::Executed));
+        let clouds_run = match (self.atmosphere.is_some(), atmosphere_plan.clouds) {
+            (true, true) => PassStatus::Executed,
+            (true, false) => PassStatus::NoOp("densidade de nuvens 0: nuvens desligadas"),
+            (false, true) => PassStatus::NoOp("céu GPU indisponível: nuvens no gradiente analítico"),
+            (false, false) => PassStatus::NoOp("densidade de nuvens 0: nuvens desligadas"),
+        };
+        let mut atmosphere_run = AtmosphereRun {
+            backend: sky_backend,
+            clouds: clouds_run,
+            fog: PassStatus::NoOp("densidade de névoa 0: névoa desligada"),
+            steps: atmosphere_plan.steps,
+        };
+        // Sombra de nuvem 1×1 (0..1) no termo solar direto; branca quando as nuvens estão desligadas.
+        let cloud_shadow = self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view);
+        self.shadow.set_visibility(&self.gpu.device, &self.pipelines, rt_view, cloud_shadow);
 
         // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
         // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
@@ -964,6 +1040,33 @@ impl FrameGraph {
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
+        // 4c. névoa/perspectiva aérea (W20a): lê a profundidade linear e compõe `hdr = hdr·T + L`
+        // antes dos pós. Densidade 0 ⇒ nenhum compute e nenhum passe (NoOp declarado).
+        if let Some(link) = self.atmosphere.as_mut() {
+            link.encode_fog(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &self.targets,
+                &self.targets.gbuffer_depth_view,
+                mat4_to_uniform(&inv_view_projection),
+                [camera.position.x, camera.position.y, camera.position.z],
+                &sky,
+                settings,
+                &atmosphere_plan,
+            );
+            if atmosphere_plan.fog {
+                atmosphere_run.fog = PassStatus::Executed;
+            }
+        } else if atmosphere_plan.fog {
+            atmosphere_run.fog = PassStatus::NoOp("céu GPU indisponível: névoa no gradiente analítico");
+        }
+        // Contabilidade das texturas criadas sob demanda (nuvens/névoa).
+        let atmosphere_bytes = self.atmosphere.as_ref().map_or(0, AtmosphereLink::texture_bytes);
+        if atmosphere_bytes != self.atmosphere_bytes {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.atmosphere_bytes).saturating_add(atmosphere_bytes);
+            self.atmosphere_bytes = atmosphere_bytes;
+        }
         // 5b. alpha-pass: no-op declarado (vidro/água/alpha blend ordenados é a etapa E9/F6).
         passes.push(PassRun::new("alpha-pass", PassStatus::NoOp("vidro, água e alpha blend são a etapa E9 (F6)")));
 
@@ -1086,6 +1189,7 @@ impl FrameGraph {
             terrain_missing: ground.terrain_missing,
             texture_warnings,
             ao: ao_run,
+            atmosphere: atmosphere_run,
             taa: taa_on,
             samples: 1,
             working_set_mib: self.gpu.working_set_mib(),

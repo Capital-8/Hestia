@@ -11,8 +11,9 @@
 //!
 //! A E6b acrescenta o céu físico em GPU em **módulos isolados** (`gpu_params`, `tables_gpu`,
 //! `sky_gpu` e os shaders novos): tabelas do Bruneton em compute, passe de céu e a irradiância
-//! 1×1. Nada disso está ligado ao frame graph nesta frente (o coordenador liga depois); a
-//! referência continua sendo `bruneton_cpu`/`multiplo`.
+//! 1×1. A W20a liga céu, nuvens e névoa ao frame graph (`render-service::atmosphere_link`); a
+//! referência continua sendo `bruneton_cpu`/`multiplo` e o gradiente analítico do raster é o
+//! fallback automático quando a geração do céu GPU não está disponível.
 
 pub mod bruneton_cpu;
 pub mod clouds;

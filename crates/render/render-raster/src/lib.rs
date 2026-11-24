@@ -14,7 +14,7 @@
 //! |---:|---|---|
 //! | 1 | `gbuffer-culling` | culling CPU + GBuffer v2 (5 alvos de cor + profundidade) |
 //! | 2 | `shadows-csm` | CSM de 4 cascatas + PCSS (F2.4, `shadow.rs`); no-op só com `shadows.enabled = false` |
-//! | 3 | `sky-atmosphere` | gradiente analítico + disco solar, sem LUT |
+//! | 3 | `sky-atmosphere` | céu físico GPU (W20a) no serviço; aqui ficam o gradiente analítico e o disco solar de fallback |
 //! | 4 | `direct-lighting-materials` | PBR direto (GGX + Smith + Schlick, F2.3) com a sombra do sol (F2.4) |
 //! | 5 | `ambient-ibl-ssao` | GTAO + bilateral 4×4 + upsample (F2.5, `ao.rs`), luz hemisférica SH9 do céu × AO com bent normal, reflexo do céu (Karis, F2.3) com oclusão especular; sem IBL/GI |
 //!

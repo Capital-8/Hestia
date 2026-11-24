@@ -67,6 +67,9 @@ struct ShadowData {
 // F4.3: `shadow.rt` (visibilidade por raio em R32Float; branca com o RT desligado). Binding 4: o 2 e o 3
 // são do AO no `fs_ambient`, que não usa esta textura.
 @group(2) @binding(4) var shadow_rt: texture_2d<f32>;
+// W20a: sombra de nuvem 1×1 (a transmitância do sol pela laje no ponto do chão sob a câmera);
+// branca/1,0 com as nuvens desligadas, então a multiplicação é neutra.
+@group(2) @binding(5) var cloud_shadow: texture_2d<f32>;
 // F2.5 (ambiente): luz hemisférica SH9 do céu, já multiplicada pela base de Y_k (rgb; w = 0), e o
 // AO de resolução cheia com bent normal (rgb = bent normal de mundo, a = AO). Bindings 2 e 3 do
 // grupo 2: o `fs_ambient` não usa o `shadow` (bindings 0 e 1), e o layout de cada pipeline só tem os seus.
@@ -429,8 +432,9 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let f0 = f0_de(albedo, metalness, specular);
     let diffuse = albedo * (1.0 - metalness);
     let spec_brdf = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, n_dot_v, alpha) * f_schlick(v_dot_h, f0);
-    // A sombra multiplica só este termo do sol.
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility);
+    // A sombra multiplica só este termo do sol. W20a: a sombra de nuvem 1×1 (neutral 1,0 sem nuvens).
+    let cloud_visibility = textureLoad(cloud_shadow, vec2<i32>(0, 0), 0).r;
+    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility);
     // A irradiância do céu entra só como preenchimento difuso declarado (F1, inalterado).
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;
     // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).

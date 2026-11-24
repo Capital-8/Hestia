@@ -306,13 +306,15 @@ pub struct ShadowUniform {
     pub cascades: [ShadowCascadeGpu; SHADOW_MAX_CASCADES],
 }
 
-/// Grupo 2 do `fs_direct`: uniform do CSM, array de profundidade e `shadow.rt`.
+/// Grupo 2 do `fs_direct`: uniform do CSM, array de profundidade, `shadow.rt` e a sombra de nuvem
+/// 1×1 (branca quando as nuvens estão desligadas).
 fn sample_group(
     device: &wgpu::Device,
     pipelines: &RasterPipelines,
     uniform: &wgpu::Buffer,
     csm: &wgpu::TextureView,
     rt: &wgpu::TextureView,
+    cloud_shadow: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("shadow.csm.sample"),
@@ -329,6 +331,10 @@ fn sample_group(
             wgpu::BindGroupEntry {
                 binding: 4,
                 resource: wgpu::BindingResource::TextureView(rt),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(cloud_shadow),
             },
         ],
     })
@@ -353,6 +359,8 @@ pub struct ShadowMap {
     sample_array_view: wgpu::TextureView,
     /// Visibilidade 1×1 branca: o `shadow.rt` quando o RT está desligado (o `min` não muda nada).
     rt_white_view: wgpu::TextureView,
+    /// Sombra de nuvem 1×1 branca: a multiplicação neutra do `fs_direct` com as nuvens desligadas.
+    cloud_shadow_white_view: wgpu::TextureView,
     sample_bind: wgpu::BindGroup,
     pass_uniforms: Vec<wgpu::Buffer>,
     pass_binds: Vec<wgpu::BindGroup>,
@@ -442,7 +450,43 @@ impl ShadowMap {
         );
         texture_bytes += gpu.account_texture(crate::rt::RT_SHADOW_FORMAT, 1, 1);
         let rt_white_view = rt_white.create_view(&wgpu::TextureViewDescriptor::default());
-        let sample_bind = sample_group(&gpu.device, pipelines, &uniform, &sample_view, &rt_white_view);
+        // Sombra de nuvem neutra: `Rgba32Float` 1×1 branca (mesmo formato da saída do `CloudsGpu`).
+        let cloud_shadow_white = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("shadow.cloud.branco"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &cloud_shadow_white,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytemuck::cast_slice(&[1.0_f32, 1.0, 1.0, 1.0]),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(16),
+                rows_per_image: Some(1),
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
+        texture_bytes += gpu.account_texture(wgpu::TextureFormat::Rgba32Float, 1, 1);
+        let cloud_shadow_white_view = cloud_shadow_white.create_view(&wgpu::TextureViewDescriptor::default());
+        let sample_bind = sample_group(&gpu.device, pipelines, &uniform, &sample_view, &rt_white_view, &cloud_shadow_white_view);
         let pass_size = std::mem::size_of::<[[f32; 4]; 4]>() as u64;
         let mut pass_uniforms = Vec::with_capacity(cascades as usize);
         let mut pass_binds = Vec::with_capacity(cascades as usize);
@@ -473,6 +517,7 @@ impl ShadowMap {
             uniform,
             sample_array_view: sample_view,
             rt_white_view,
+            cloud_shadow_white_view,
             sample_bind,
             pass_uniforms,
             pass_binds,
@@ -521,8 +566,21 @@ impl ShadowMap {
     /// Aponta o `shadow.rt` do `fs_direct` para a máscara do passe `shadows-rt` (`Some`), ou para a
     /// visibilidade branca (`None`, RT desligado). Chamar a cada frame, depois de `ensure`.
     pub fn set_rt_visibility(&mut self, device: &wgpu::Device, pipelines: &RasterPipelines, rt: Option<&wgpu::TextureView>) {
-        let view = rt.unwrap_or(&self.rt_white_view);
-        self.sample_bind = sample_group(device, pipelines, &self.uniform, &self.sample_array_view, view);
+        self.set_visibility(device, pipelines, rt, None);
+    }
+
+    /// Como [`Self::set_rt_visibility`], mas também aponta a sombra de nuvem 1×1 (`Some` com nuvens
+    /// ligadas; `None` usa a textura branca neutra). As duas visibilidades entram no mesmo grupo 2.
+    pub fn set_visibility(
+        &mut self,
+        device: &wgpu::Device,
+        pipelines: &RasterPipelines,
+        rt: Option<&wgpu::TextureView>,
+        cloud_shadow: Option<&wgpu::TextureView>,
+    ) {
+        let rt = rt.unwrap_or(&self.rt_white_view);
+        let cloud_shadow = cloud_shadow.unwrap_or(&self.cloud_shadow_white_view);
+        self.sample_bind = sample_group(device, pipelines, &self.uniform, &self.sample_array_view, rt, cloud_shadow);
     }
 
     /// Textura de array (para inspeção em testes).

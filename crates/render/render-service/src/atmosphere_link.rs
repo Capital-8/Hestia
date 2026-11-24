@@ -1,0 +1,942 @@
+//! Ligação da atmosfera física ao frame graph (W20a).
+//!
+//! Este módulo é o único lugar que junta os passeios isolados de `render-atmosphere` — céu
+//! ([`SkyGpu`]), nuvens ([`CloudsGpu`]) e névoa ([`FogGpu`]) — ao nó canônico `sky-atmosphere` e ao
+//! HDR do grafo. A ordem de `PASS_ORDER`/JSON **não** ganha nó: nuvens e névoa são sub-passos
+//! internos do nó do céu/ambiente (como o GTAO dentro de `ambient-ibl-ssao`).
+//!
+//! Unidades: o céu e as nuvens saem em cd/m² **físicos**; o raster trabalha na escala
+//! `LIGHT_TO_RASTER_SCALE` (`render_raster::params`, a mesma das luzes artificiais: ~100 000 lx de
+//! sol valem ~2,5). A composição converte uma vez (`SKY_RADIANCE_TO_WORKING`) e limita ao teto do
+//! `Rgba16Float`; a irradiância 1×1, consumida pelo `screen.wgsl` na interface antiga, é
+//! `E/π · escala` (`SKY_IRRADIANCE_TO_WORKING`).
+//!
+//! Decisões deixadas em aberto pela ficha:
+//! 1. o vento das nuvens usa `time_seconds = 0` (preview determinística; o vento animado é uma
+//!    decisão do dono, não desta ficha);
+//! 2. a sombra de nuvem é a saída 1×1 do `CloudsGpu` no ponto do chão sob a câmera, multiplicando o
+//!    termo solar direto do `fs_direct` (uma amostra para toda a cena, como o módulo entrega);
+//! 3. o disco solar pode passar do teto do `Rgba16Float`; ele é limitado na composição.
+
+use render_atmosphere::clouds::{CloudsGpu, CloudsUniform};
+use render_atmosphere::clouds_cpu::{CloudLighting, CloudsParams};
+use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
+use render_atmosphere::fog_cpu::{normalize3, FogParams};
+use render_atmosphere::gpu_params::{SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
+use render_atmosphere::params::{
+    CLOUD_STEPS_DRAFT, CLOUD_STEPS_HIGH, CLOUD_STEPS_MAX, CLOUD_STEPS_MEDIUM, FOG_STEPS_DRAFT, FOG_STEPS_HIGH, FOG_STEPS_MAX, FOG_STEPS_MEDIUM,
+    LIGHT_STEPS_DRAFT, LIGHT_STEPS_HIGH, LIGHT_STEPS_MAX, LIGHT_STEPS_MEDIUM,
+};
+use render_atmosphere::sky_gpu::SkyGpu;
+use render_atmosphere::tables_gpu::{wgsl_source, COMBINE_WGSL, MULTIPLE_WGSL, SCATTER_WGSL, TRANSMITTANCE_WGSL};
+use render_atmosphere::SkyParams;
+use render_core::settings::RenderSettings;
+use render_core::Tier;
+use render_raster::params::LIGHT_TO_RASTER_SCALE;
+use render_raster::{FrameTargets, HDR_FORMAT};
+
+use crate::frame_graph::PassStatus;
+
+/// Shader da composição céu × nuvens → `sky.color`.
+pub const SKY_COMPOSE_WGSL: &str = include_str!("shaders/atmosphere_sky_compose.wgsl");
+/// Shader da composição da névoa sobre o HDR.
+pub const FOG_COMPOSE_WGSL: &str = include_str!("shaders/atmosphere_fog_compose.wgsl");
+/// Shader da conversão da irradiância 1×1 para a interface do `screen.wgsl`.
+pub const IRRADIANCE_WGSL: &str = include_str!("shaders/atmosphere_irradiance.wgsl");
+
+/// Radiação física (cd/m²) → unidades do raster; a mesma escala de `LIGHT_TO_RASTER_SCALE`.
+// spec: SPEC-ATMOSFERA-V2 §2.4 — a radiação do céu entra no buffer HDR na escala do raster.
+pub const SKY_RADIANCE_TO_WORKING: f32 = LIGHT_TO_RASTER_SCALE;
+/// Irradiância física (lx) → unidades de radiação lambertiana do raster: `E/π · escala`.
+// spec: SPEC-ATMOSFERA-V2 §2.4 — a irradiância do céu alimenta o preenchimento difuso do raster.
+pub const SKY_IRRADIANCE_TO_WORKING: f32 = LIGHT_TO_RASTER_SCALE / std::f32::consts::PI;
+
+/// Escala aplicada à irradiância 1×1, espelhada no WGSL (`IRRADIANCE_WGSL`).
+// spec: SPEC-ATMOSFERA-V2 §2.4 — 1/π do raster (Lambert: albedo/π · E).
+pub const SKY_IRRADIANCE_TO_WORKING_LITERAL: f32 = 0.000_023_873_24;
+/// Teto do alvo `Rgba16Float` (espelho de `render_raster::params::HDR_F16_MAX`).
+// spec: SPEC-COLOR-MANAGEMENT §7.2 — teto do `Rgba16Float`.
+pub const HDR_F16_MAX_LITERAL: f32 = 65_504.0;
+
+/// Formato bruto do céu (precisa do disco solar acima do teto do `Rgba16Float`).
+pub const SKY_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+
+/// Passos de nuvem/névoa por preset (`SPEC-QUALIDADE-PRESETS`/`SCHEMAS §3.2`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtmosphereSteps {
+    /// Passos da marcha principal das nuvens.
+    pub cloud: u32,
+    /// Passos da marcha de luz das nuvens.
+    pub cloud_light: u32,
+    /// Passos da marcha da névoa.
+    pub fog: u32,
+}
+
+/// Tabela de passos por preset: `draft < balanced (medium) < high`; `ultra`/`capture` usam o máximo.
+#[must_use]
+pub const fn steps_for_tier(tier: Tier) -> AtmosphereSteps {
+    match tier {
+        Tier::Draft => AtmosphereSteps {
+            cloud: CLOUD_STEPS_DRAFT,
+            cloud_light: LIGHT_STEPS_DRAFT,
+            fog: FOG_STEPS_DRAFT,
+        },
+        Tier::Medium => AtmosphereSteps {
+            cloud: CLOUD_STEPS_MEDIUM,
+            cloud_light: LIGHT_STEPS_MEDIUM,
+            fog: FOG_STEPS_MEDIUM,
+        },
+        Tier::High => AtmosphereSteps {
+            cloud: CLOUD_STEPS_HIGH,
+            cloud_light: LIGHT_STEPS_HIGH,
+            fog: FOG_STEPS_HIGH,
+        },
+        Tier::Ultra | Tier::Capture => AtmosphereSteps {
+            cloud: CLOUD_STEPS_MAX,
+            cloud_light: LIGHT_STEPS_MAX,
+            fog: FOG_STEPS_MAX,
+        },
+    }
+}
+
+/// O que o nó `sky-atmosphere` liga neste frame (lógica pura, testável sem GPU).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtmospherePlan {
+    /// Nuvens executam (`atmosphere.clouds.density > 0`).
+    pub clouds: bool,
+    /// Névoa executa (`atmosphere.fog.density > 0`).
+    pub fog: bool,
+    /// A sombra de nuvem 1×1 multiplica o termo solar direto (só com nuvens).
+    pub cloud_shadow: bool,
+    /// Passos por preset.
+    pub steps: AtmosphereSteps,
+}
+
+impl AtmospherePlan {
+    /// Decide os sub-passos da atmosfera a partir dos settings e do preset.
+    ///
+    /// `capture = true` (still) força os passos máximos (`SPEC-QUALIDADE-PRESETS`); a prévia segue
+    /// o preset (`draft < balanced < high`).
+    #[must_use]
+    pub fn from_settings(settings: &RenderSettings, tier: Tier, capture: bool) -> Self {
+        let clouds = settings.atmosphere.clouds.density > 0.0;
+        let fog = settings.atmosphere.fog.density > 0.0;
+        Self {
+            clouds,
+            fog,
+            cloud_shadow: clouds,
+            steps: if capture { steps_for_tier(Tier::Capture) } else { steps_for_tier(tier) },
+        }
+    }
+}
+
+/// Chave das tabelas do céu (entrada da cache de geração).
+///
+/// As tabelas do Bruneton geradas em compute **não dependem da direção do sol**: a direção entra
+/// no uniforme do quadro (`SkyUniform`). A chave é, portanto, a física fixa (constantes +
+/// altitude dos olhos) e fica **estável** para qualquer `SkyParams`; trocar a hora não regenera as
+/// tabelas, que é o que a ficha pede ("geradas UMA vez e cacheadas").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkyTablesKey(u64);
+
+impl SkyTablesKey {
+    /// Constrói a chave a partir da física fixa do céu.
+    #[must_use]
+    pub fn from_physics(sky: &SkyParams) -> Self {
+        // Assinatura FNV-1a dos f32 que definem as tabelas. `sky` não entra: a direção do sol é
+        // uniforme por quadro e as tabelas são independentes dela (ver doc do tipo).
+        let _ = sky;
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        let mut push = |value: f32| {
+            for byte in value.to_bits().to_le_bytes() {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+            }
+        };
+        push(render_atmosphere::params::R_BOTTOM_KM);
+        push(render_atmosphere::params::R_TOP_KM);
+        push(render_atmosphere::params::EYE_ALTITUDE_KM);
+        for value in render_atmosphere::params::BETA_RAYLEIGH_KM {
+            push(value);
+        }
+        push(render_atmosphere::params::H_RAYLEIGH_KM);
+        push(render_atmosphere::params::BETA_MIE_SCATTER_KM);
+        push(render_atmosphere::params::BETA_MIE_EXTINCTION_KM);
+        push(render_atmosphere::params::H_MIE_KM);
+        push(render_atmosphere::params::G_MIE);
+        for value in render_atmosphere::params::BETA_OZONE_KM {
+            push(value);
+        }
+        push(render_atmosphere::params::MU_S_MIN);
+        push(render_atmosphere::params::ALBEDO_SOLO);
+        Self(hash)
+    }
+
+    /// Valor de 64 bits da chave (depuração/testes).
+    #[must_use]
+    pub const fn value(self) -> u64 {
+        self.0
+    }
+}
+
+/// Estado do céu no relatório do frame: GPU física ou gradiente analítico de fallback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkyBackend {
+    /// `SkyGpu`: tabelas do Bruneton + composição.
+    Gpu,
+    /// Gradiente analítico do `screen.wgsl` (criação do céu GPU indisponível).
+    AnalyticFallback,
+}
+
+/// Decide o backend do céu: físico quando a ligação foi criada, senão o gradiente analítico.
+#[must_use]
+pub const fn sky_backend(link_available: bool) -> SkyBackend {
+    if link_available {
+        SkyBackend::Gpu
+    } else {
+        SkyBackend::AnalyticFallback
+    }
+}
+
+/// Relatório dos sub-passos da atmosfera (vai para `FrameStats`, nunca para o protocolo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtmosphereRun {
+    pub backend: SkyBackend,
+    pub clouds: PassStatus,
+    pub fog: PassStatus,
+    pub steps: AtmosphereSteps,
+}
+
+/// Valida na CPU (naga) todos os shaders que o céu físico pode compilar.
+///
+/// É o *preflight* do fallback automático: se o dispositivo não suporta os limites usados ou um
+/// shader não valida, [`AtmosphereLink::new`] devolve `Err` e o grafo mantém o gradiente analítico.
+///
+/// # Errors
+/// Texto do primeiro shader que não parseia/valida ou do limite ausente.
+pub fn preflight(device: &wgpu::Device) -> Result<(), String> {
+    let limits = device.limits();
+    if limits.max_storage_textures_per_shader_stage < 3 {
+        return Err(format!(
+            "céu GPU: max_storage_textures_per_shader_stage = {}, precisa de 3 (nuvens)",
+            limits.max_storage_textures_per_shader_stage
+        ));
+    }
+    if limits.max_texture_array_layers < SCATTER_NU as u32
+        || limits.max_texture_array_layers < SCATTER_MU as u32
+        || limits.max_texture_array_layers < SCATTER_MU_S as u32
+    {
+        return Err("céu GPU: camadas de textura insuficientes para as tabelas".to_owned());
+    }
+    if limits.max_compute_workgroup_size_x < 8 || limits.max_compute_workgroup_size_y < 8 {
+        return Err("céu GPU: workgroup 8×8 indisponível".to_owned());
+    }
+    let full = |main: &str| wgsl_source(main);
+    let shaders: [(&str, String); 8] = [
+        ("transmittance", full(TRANSMITTANCE_WGSL)),
+        ("scatter", full(SCATTER_WGSL)),
+        ("multiple", full(MULTIPLE_WGSL)),
+        ("combine", full(COMBINE_WGSL)),
+        ("sky_gpu", full(render_atmosphere::sky_gpu::SKY_WGSL)),
+        ("sun_occlusion", full(render_atmosphere::sky_gpu::SUN_OCCLUSION_WGSL)),
+        ("clouds", render_atmosphere::clouds::CLOUDS_WGSL.to_owned()),
+        ("fog", render_atmosphere::fog::FOG_WGSL.to_owned()),
+    ];
+    for (name, source) in shaders {
+        validate(name, &source)?;
+    }
+    for (name, source) in [
+        ("atmosphere_sky_compose", SKY_COMPOSE_WGSL),
+        ("atmosphere_fog_compose", FOG_COMPOSE_WGSL),
+        ("atmosphere_irradiance", IRRADIANCE_WGSL),
+    ] {
+        validate(name, source)?;
+    }
+    Ok(())
+}
+
+fn validate(name: &str, source: &str) -> Result<(), String> {
+    let module = wgpu::naga::front::wgsl::parse_str(source).map_err(|error| format!("{name}: parse WGSL falhou:\n{}", error.emit_to_string(source)))?;
+    wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), wgpu::naga::valid::Capabilities::empty())
+        .validate(&module)
+        .map(|_| ())
+        .map_err(|error| format!("{name}: validação naga falhou:\n{}", error.emit_to_string(source)))
+}
+
+fn texture(
+    device: &wgpu::Device,
+    label: &str,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+    usage: wgpu::TextureUsages,
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    (texture, view)
+}
+
+fn pipeline_layout(device: &wgpu::Device, label: &str, layouts: &[&wgpu::BindGroupLayout]) -> wgpu::PipelineLayout {
+    let options: Vec<Option<&wgpu::BindGroupLayout>> = layouts.iter().map(|layout| Some(*layout)).collect();
+    device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(label),
+        bind_group_layouts: &options,
+        immediate_size: 0,
+    })
+}
+
+fn uniform_bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, buffer: &wgpu::Buffer) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("hestia.atmosphere.compose"),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: buffer.as_entire_binding(),
+        }],
+    })
+}
+
+fn texture_entry_fragment(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+/// Passeios ligados ao grafo: céu físico, nuvens e névoa (criados sob demanda).
+pub struct AtmosphereLink {
+    width: u32,
+    height: u32,
+    sky: SkyGpu,
+    _sky_raw: wgpu::Texture,
+    sky_raw_view: wgpu::TextureView,
+    clouds: Option<CloudsGpu>,
+    fog: Option<FogGpu>,
+    fog_temp: Option<(wgpu::Texture, wgpu::TextureView)>,
+    sky_uniform: wgpu::Buffer,
+    fog_uniform: wgpu::Buffer,
+    irradiance_uniform: wgpu::Buffer,
+    sky_uniform_bind: wgpu::BindGroup,
+    fog_uniform_bind: wgpu::BindGroup,
+    irradiance_uniform_bind: wgpu::BindGroup,
+    sky_texture_layout: wgpu::BindGroupLayout,
+    sky_pipeline: wgpu::RenderPipeline,
+    fog_texture_layout: wgpu::BindGroupLayout,
+    fog_pipeline: wgpu::RenderPipeline,
+    irradiance_texture_layout: wgpu::BindGroupLayout,
+    irradiance_pipeline: wgpu::ComputePipeline,
+    /// Texturas neutras do caminho sem nuvens (radiação 0, transmitância 1).
+    _dummy_zero: wgpu::Texture,
+    dummy_zero_view: wgpu::TextureView,
+    _dummy_one: wgpu::Texture,
+    dummy_one_view: wgpu::TextureView,
+    texture_bytes: u64,
+}
+
+impl AtmosphereLink {
+    /// Cria o céu físico (tabelas uma vez), pipelines de composição e texturas internas.
+    ///
+    /// # Errors
+    /// Falha do preflight (naga/limites) — o chamador cai no gradiente analítico.
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32) -> Result<Self, String> {
+        preflight(device)?;
+        let sky = SkyGpu::new(device, queue, width, height, SKY_RAW_FORMAT);
+        let (sky_raw, sky_raw_view) = texture(
+            device,
+            "hestia.atmosphere.sky.raw",
+            width,
+            height,
+            SKY_RAW_FORMAT,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.atmosphere.compose.frame"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(16),
+                },
+                count: None,
+            }],
+        });
+        let uniform = |label: &str| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: 16,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let sky_uniform = uniform("hestia.atmosphere.sky.compose");
+        let fog_uniform = uniform("hestia.atmosphere.fog.compose");
+        let irradiance_uniform = uniform("hestia.atmosphere.irradiance");
+        let sky_uniform_bind = uniform_bind(device, &uniform_layout, &sky_uniform);
+        let fog_uniform_bind = uniform_bind(device, &uniform_layout, &fog_uniform);
+        let irradiance_uniform_bind = uniform_bind(device, &uniform_layout, &irradiance_uniform);
+
+        let sky_texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.atmosphere.sky.textures"),
+            entries: &[texture_entry_fragment(0), texture_entry_fragment(1), texture_entry_fragment(2)],
+        });
+        let fog_texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.atmosphere.fog.textures"),
+            entries: &[texture_entry_fragment(0), texture_entry_fragment(1)],
+        });
+        let irradiance_texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.atmosphere.irradiance.textures"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::StorageTexture {
+                        access: wgpu::StorageTextureAccess::WriteOnly,
+                        format: wgpu::TextureFormat::Rgba32Float,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                    },
+                    count: None,
+                },
+            ],
+        });
+
+        let sky_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.atmosphere.sky.compose"),
+            source: wgpu::ShaderSource::Wgsl(SKY_COMPOSE_WGSL.into()),
+        });
+        let sky_layout = pipeline_layout(device, "hestia.atmosphere.sky", &[&uniform_layout, &sky_texture_layout]);
+        let sky_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.atmosphere.sky.compose"),
+            layout: Some(&sky_layout),
+            vertex: wgpu::VertexState {
+                module: &sky_module,
+                entry_point: Some("vs_fullscreen"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &sky_module,
+                entry_point: Some("fs_sky_compose"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: HDR_FORMAT,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let fog_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.atmosphere.fog.compose"),
+            source: wgpu::ShaderSource::Wgsl(FOG_COMPOSE_WGSL.into()),
+        });
+        let fog_layout = pipeline_layout(device, "hestia.atmosphere.fog", &[&uniform_layout, &fog_texture_layout]);
+        let fog_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.atmosphere.fog.compose"),
+            layout: Some(&fog_layout),
+            vertex: wgpu::VertexState {
+                module: &fog_module,
+                entry_point: Some("vs_fullscreen"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &fog_module,
+                entry_point: Some("fs_fog_compose"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: HDR_FORMAT,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let irradiance_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.atmosphere.irradiance"),
+            source: wgpu::ShaderSource::Wgsl(IRRADIANCE_WGSL.into()),
+        });
+        let irradiance_layout = pipeline_layout(device, "hestia.atmosphere.irradiance", &[&uniform_layout, &irradiance_texture_layout]);
+        let irradiance_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("hestia.atmosphere.irradiance"),
+            layout: Some(&irradiance_layout),
+            module: &irradiance_module,
+            entry_point: Some("cs_scale_irradiance"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+
+        let (dummy_zero, dummy_zero_view) = texture(
+            device,
+            "hestia.atmosphere.clouds.zero",
+            1,
+            1,
+            SKY_RAW_FORMAT,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        let (dummy_one, dummy_one_view) = texture(
+            device,
+            "hestia.atmosphere.clouds.one",
+            1,
+            1,
+            SKY_RAW_FORMAT,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        let zero = [0.0_f32, 0.0, 0.0, 0.0];
+        let one = [1.0_f32, 1.0, 1.0, 1.0];
+        for (texture, texels) in [(&dummy_zero, &zero), (&dummy_one, &one)] {
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                bytemuck::cast_slice::<f32, u8>(texels),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(16),
+                    rows_per_image: Some(1),
+                },
+                wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+
+        let texture_bytes = u64::from(width) * u64::from(height) * 16 + 32;
+        Ok(Self {
+            width,
+            height,
+            sky,
+            _sky_raw: sky_raw,
+            sky_raw_view,
+            clouds: None,
+            fog: None,
+            fog_temp: None,
+            sky_uniform,
+            fog_uniform,
+            irradiance_uniform,
+            sky_uniform_bind,
+            fog_uniform_bind,
+            irradiance_uniform_bind,
+            sky_texture_layout,
+            sky_pipeline,
+            fog_texture_layout,
+            fog_pipeline,
+            irradiance_texture_layout,
+            irradiance_pipeline,
+            _dummy_zero: dummy_zero,
+            dummy_zero_view,
+            _dummy_one: dummy_one,
+            dummy_one_view,
+            texture_bytes,
+        })
+    }
+
+    /// Bytes de GPU alocados por esta ligação (céu bruto, nuvens, névoa e cópia do HDR).
+    #[must_use]
+    pub const fn texture_bytes(&self) -> u64 {
+        self.texture_bytes
+    }
+
+    /// View 1×1 da sombra de nuvem (só com o passe de nuvens ativo neste frame).
+    #[must_use]
+    pub fn cloud_shadow_view(&self) -> Option<&wgpu::TextureView> {
+        self.clouds.as_ref().map(CloudsGpu::shadow_view)
+    }
+
+    /// `true` quando as nuvens executaram neste frame.
+    #[must_use]
+    pub const fn clouds_active(&self) -> bool {
+        self.clouds.is_some()
+    }
+
+    fn ensure_clouds(&mut self, device: &wgpu::Device, plan: &AtmospherePlan) {
+        let clouds_bytes = u64::from(self.width) * u64::from(self.height) * 16 * 2 + 16;
+        if !plan.clouds {
+            if self.clouds.take().is_some() {
+                self.texture_bytes = self.texture_bytes.saturating_sub(clouds_bytes);
+            }
+            return;
+        }
+        if self.clouds.is_none() {
+            self.clouds = Some(CloudsGpu::new(device, self.width, self.height));
+            self.texture_bytes += clouds_bytes;
+        }
+    }
+
+    fn ensure_fog(&mut self, device: &wgpu::Device, plan: &AtmospherePlan) {
+        let fog_bytes = u64::from(self.width) * u64::from(self.height) * 16;
+        let temp_bytes = u64::from(self.width) * u64::from(self.height) * 8;
+        if !plan.fog {
+            if self.fog.take().is_some() {
+                self.texture_bytes = self.texture_bytes.saturating_sub(fog_bytes);
+            }
+            if self.fog_temp.take().is_some() {
+                self.texture_bytes = self.texture_bytes.saturating_sub(temp_bytes);
+            }
+            return;
+        }
+        if self.fog.is_none() {
+            self.fog = Some(FogGpu::new(device, self.width, self.height));
+            self.texture_bytes += fog_bytes;
+        }
+        if self.fog_temp.is_none() {
+            let (temp, view) = texture(
+                device,
+                "hestia.atmosphere.hdr.temp",
+                self.width,
+                self.height,
+                HDR_FORMAT,
+                wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+            );
+            self.fog_temp = Some((temp, view));
+            self.texture_bytes += temp_bytes;
+        }
+    }
+
+    /// Executa céu físico, nuvens (se ligadas) e a composição em `sky.color` + irradiância 1×1.
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_sky(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        targets: &FrameTargets,
+        inv_view_proj: [[f32; 4]; 4],
+        camera_pos: [f32; 3],
+        sky_params: &SkyParams,
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+    ) {
+        self.ensure_clouds(device, plan);
+        self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
+        if let Some(clouds) = &self.clouds {
+            let params = CloudsParams::from_settings(settings, 0.0);
+            let lighting = CloudLighting::from_settings(settings);
+            let mut frame = CloudsUniform::new(self.width, self.height, inv_view_proj, camera_pos, &params, &lighting).with_shadow_point([
+                camera_pos[0],
+                camera_pos[1],
+                0.0,
+            ]);
+            frame.march = [plan.steps.cloud, plan.steps.cloud_light, 0, 0];
+            clouds.set_frame(queue, &frame);
+        }
+
+        // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
+        self.sky.encode(encoder, &self.sky_raw_view);
+        if let Some(clouds) = &self.clouds {
+            let outputs = clouds.outputs();
+            clouds.encode(encoder, &outputs);
+        }
+
+        let clouds_on = if self.clouds.is_some() { 1.0_f32 } else { 0.0 };
+        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING, clouds_on, 0.0, 0.0];
+        queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&params));
+        let (radiance, transmittance) = match &self.clouds {
+            Some(clouds) => (clouds.radiance_view(), clouds.transmittance_view()),
+            None => (&self.dummy_zero_view, &self.dummy_one_view),
+        };
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.atmosphere.sky.textures"),
+            layout: &self.sky_texture_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&self.sky_raw_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(radiance),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(transmittance),
+                },
+            ],
+        });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("sky-atmosphere-compose"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &targets.sky_color.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.sky_pipeline);
+            pass.set_bind_group(0, &self.sky_uniform_bind, &[]);
+            pass.set_bind_group(1, &bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+
+        // Irradiância difusa 1×1: física (lx) → interface do `screen.wgsl`.
+        let scale: [f32; 4] = [SKY_IRRADIANCE_TO_WORKING, 0.0, 0.0, 0.0];
+        queue.write_buffer(&self.irradiance_uniform, 0, bytemuck::bytes_of(&scale));
+        let irradiance_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.atmosphere.irradiance.textures"),
+            layout: &self.irradiance_texture_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(self.sky.sky_irradiance_view()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&targets.sky_irradiance.view),
+                },
+            ],
+        });
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("sky-atmosphere-irradiance"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.irradiance_pipeline);
+            pass.set_bind_group(0, &self.irradiance_uniform_bind, &[]);
+            pass.set_bind_group(1, &irradiance_bind, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+    }
+
+    /// Executa a névoa sobre a profundidade e compõe `hdr = hdr · T + L` (cópia ping-pong).
+    #[allow(clippy::too_many_arguments)]
+    pub fn encode_fog(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        targets: &FrameTargets,
+        depth: &wgpu::TextureView,
+        inv_view_proj: [[f32; 4]; 4],
+        camera_pos: [f32; 3],
+        sky_params: &SkyParams,
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+    ) {
+        self.ensure_fog(device, plan);
+        let (Some(fog), Some((_, temp_view))) = (&self.fog, &self.fog_temp) else {
+            return;
+        };
+        let mut params = FogParams::from_settings(settings);
+        params.steps = plan.steps.fog;
+        let sun = normalize3(sky_params.sun_direction);
+        let intensity = settings.atmosphere.sun.intensity;
+        let direct = render_atmosphere::bruneton_cpu::direct_irradiance(0.0, f64::from(sun[2]));
+        let sun_irradiance = [0, 1, 2].map(|channel| (direct[channel] * intensity) as f32);
+        let frame = FogUniform::new(self.width, self.height, inv_view_proj, camera_pos, &params, sun, sun_irradiance);
+        fog.set_frame(queue, &frame);
+        let outputs = fog.outputs();
+        fog.encode(encoder, &FogInputs { depth }, &outputs);
+
+        // Cópia do HDR: a composição lê a cópia e escreve no HDR de volta (sem ler e escrever a
+        // mesma sub-recurso numa passagem).
+        let temp_texture = &self.fog_temp.as_ref().expect("cópia do HDR criada").0;
+        encoder.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &targets.hdr.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: temp_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width: self.width,
+                height: self.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING, 0.0, 0.0, 0.0];
+        queue.write_buffer(&self.fog_uniform, 0, bytemuck::bytes_of(&params));
+        let result_view = self.fog.as_ref().expect("névoa criada").result_view();
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.atmosphere.fog.textures"),
+            layout: &self.fog_texture_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(temp_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(result_view),
+                },
+            ],
+        });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("atmosphere-fog-compose"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &targets.hdr.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.fog_pipeline);
+            pass.set_bind_group(0, &self.fog_uniform_bind, &[]);
+            pass.set_bind_group(1, &bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings() -> RenderSettings {
+        RenderSettings::default()
+    }
+
+    #[test]
+    fn passos_por_preset_crescem_e_captura_usa_o_maximo() {
+        let draft = steps_for_tier(Tier::Draft);
+        let balanced = steps_for_tier(Tier::Medium);
+        let high = steps_for_tier(Tier::High);
+        let capture = steps_for_tier(Tier::Capture);
+        // Literais de `SCHEMAS §3.2` (draft 24/4/8, medium 48/8/16, high 96/12/32, capture 160/16/64).
+        assert_eq!((draft.cloud, draft.cloud_light, draft.fog), (24, 4, 8));
+        assert_eq!((balanced.cloud, balanced.cloud_light, balanced.fog), (48, 8, 16));
+        assert_eq!((high.cloud, high.cloud_light, high.fog), (96, 12, 32));
+        assert_eq!((capture.cloud, capture.cloud_light, capture.fog), (160, 16, 64));
+        assert!(draft.cloud < balanced.cloud && balanced.cloud < high.cloud && high.cloud <= capture.cloud);
+        assert!(draft.fog < balanced.fog && balanced.fog < high.fog && high.fog <= capture.fog);
+        assert_eq!(capture, steps_for_tier(Tier::Ultra));
+    }
+
+    #[test]
+    fn densidade_zero_desliga_nuvens_e_nevoa() {
+        let mut settings = settings();
+        settings.atmosphere.clouds.density = 0.0;
+        settings.atmosphere.fog.density = 0.0;
+        let plan = AtmospherePlan::from_settings(&settings, Tier::Medium, false);
+        assert!(!plan.clouds);
+        assert!(!plan.fog);
+        assert!(!plan.cloud_shadow);
+
+        // Só nuvens: a sombra acompanha a nuvem e a névoa continua desligada.
+        settings.atmosphere.clouds.density = 0.4;
+        let plan = AtmospherePlan::from_settings(&settings, Tier::Medium, false);
+        assert!(plan.clouds && plan.cloud_shadow);
+        assert!(!plan.fog);
+
+        // Só névoa: nuvens e sombra desligadas.
+        settings.atmosphere.clouds.density = 0.0;
+        settings.atmosphere.fog.density = 0.01;
+        let plan = AtmospherePlan::from_settings(&settings, Tier::Draft, false);
+        assert!(!plan.clouds && !plan.cloud_shadow);
+        assert!(plan.fog);
+        assert_eq!(plan.steps, steps_for_tier(Tier::Draft));
+
+        // Still: passos máximos independentemente do preset do plano.
+        let still = AtmospherePlan::from_settings(&settings, Tier::Draft, true);
+        assert_eq!(still.steps, steps_for_tier(Tier::Capture));
+    }
+
+    #[test]
+    fn fallback_escolhe_o_gradiente_quando_a_ligacao_nao_existe() {
+        assert_eq!(sky_backend(true), SkyBackend::Gpu);
+        assert_eq!(sky_backend(false), SkyBackend::AnalyticFallback);
+        // Determinismo do relatório: três decisões iguais para a mesma entrada.
+        assert_eq!(sky_backend(true), sky_backend(true));
+        assert_eq!(sky_backend(false), sky_backend(false));
+    }
+
+    #[test]
+    fn plano_e_deterministico_em_tres_execucoes() {
+        let settings = settings();
+        let first = AtmospherePlan::from_settings(&settings, Tier::High, false);
+        assert_eq!(first, AtmospherePlan::from_settings(&settings, Tier::High, false));
+        assert_eq!(first, AtmospherePlan::from_settings(&settings, Tier::High, false));
+        assert!(first.clouds && first.cloud_shadow && !first.fog);
+    }
+
+    #[test]
+    fn chave_das_tabelas_e_estavel_entre_horas() {
+        let mut noon = settings();
+        noon.atmosphere.time_of_day = 12.0;
+        let sky_noon = SkyParams::from_settings(&noon);
+        let mut dusk = settings();
+        dusk.atmosphere.time_of_day = 17.25;
+        let sky_dusk = SkyParams::from_settings(&dusk);
+        let key = SkyTablesKey::from_physics(&sky_noon);
+        assert_eq!(key, SkyTablesKey::from_physics(&sky_dusk), "a direção do sol não regenera as tabelas");
+        assert_eq!(key, SkyTablesKey::from_physics(&sky_noon));
+        assert_ne!(key.value(), 0);
+        // Determinismo: três construções dão a mesma chave.
+        assert_eq!(key.value(), SkyTablesKey::from_physics(&sky_noon).value());
+        assert_eq!(key.value(), SkyTablesKey::from_physics(&sky_noon).value());
+    }
+
+    #[test]
+    fn escala_da_irradiancia_e_um_pi_menor_que_a_da_radiancia() {
+        // 1/π de 7,5e-5 = 2,387324e-5 (literal calculado à mão, não pelo código testado).
+        assert!((SKY_IRRADIANCE_TO_WORKING - 0.000_023_873_24_f32).abs() <= 5e-12);
+        assert_eq!(SKY_RADIANCE_TO_WORKING, 7.5e-5);
+        assert_eq!(HDR_F16_MAX_LITERAL, 65_504.0);
+        assert_eq!(std::mem::size_of::<[f32; 4]>(), 16);
+    }
+}
