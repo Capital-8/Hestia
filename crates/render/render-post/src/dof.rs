@@ -25,9 +25,15 @@
 //!
 //! Desligado (`enabled = false`, `coc_scale = 0` ou raio máximo 0): `cs_upsample` copia a entrada
 //! bit a bit em f16 e a referência em CPU devolve a entrada bit a bit em f32.
+//!
+//! W21b: o foco automático ([`AutofocusPass`]) grava a profundidade linear do pixel central num
+//! alvo `R32Float` 1×1; `depth_ab.z` do uniform escolhe esse foco no lugar de `lens.x`. Sem foco
+//! automático, o compute 1×1 não é gravado e o shader usa o foco manual como antes.
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
+
+use crate::autofocus::AutofocusPass;
 
 /// Shader dos cinco computes (`shaders/dof.wgsl`).
 pub const DOF_SHADER: &str = include_str!("shaders/dof.wgsl");
@@ -211,6 +217,8 @@ pub struct DofParams {
     pub kernel_angle_rad: f32,
     /// `(a, b)` da profundidade reverse-Z: `linear = −a/(raw − b)` (o do frame).
     pub depth_ab: [f32; 2],
+    /// Troca o foco manual pela profundidade linear do pixel central (W21b).
+    pub focus_auto: bool,
 }
 
 impl Default for DofParams {
@@ -228,6 +236,7 @@ impl Default for DofParams {
             taps: DOF_GATHER_TAPS_V1,
             kernel_angle_rad: 0.0,
             depth_ab: [-0.1, 0.0],
+            focus_auto: false,
         }
     }
 }
@@ -286,7 +295,7 @@ pub struct DofUniform {
     pub lens: [f32; 4],
     /// `(força do CoC px, raio máximo px, CoC mínimo px, sigma do clamp)`.
     pub coc: [f32; 4],
-    /// `(a, b, 0, ligado)` da profundidade reverse-Z.
+    /// `(a, b, auto, ligado)` da profundidade reverse-Z; `auto` escolhe o foco do texel central.
     pub depth_ab: [f32; 4],
     /// `(cos, sin, 0, 0)` da orientação do kernel de bokeh.
     pub kernel: [f32; 4],
@@ -309,7 +318,12 @@ impl DofUniform {
                 params.min_blur_px.max(0.0),
                 params.clamp_sigma.max(0.0),
             ],
-            depth_ab: [params.depth_ab[0], params.depth_ab[1], 0.0, if enabled { 1.0 } else { 0.0 }],
+            depth_ab: [
+                params.depth_ab[0],
+                params.depth_ab[1],
+                if params.focus_auto { 1.0 } else { 0.0 },
+                if enabled { 1.0 } else { 0.0 },
+            ],
             kernel: [cos, sin, 0.0, 0.0],
         }
     }
@@ -347,6 +361,8 @@ pub struct DofPass {
     gather_layout: wgpu::BindGroupLayout,
     median_layout: wgpu::BindGroupLayout,
     upsample_layout: wgpu::BindGroupLayout,
+    /// W21b: foco automático 1×1 (lido por `cs_coc_tiles` e `cs_presort`).
+    autofocus: AutofocusPass,
     tiles: wgpu::TextureView,
     down: wgpu::TextureView,
     presort: wgpu::TextureView,
@@ -413,11 +429,18 @@ impl DofPass {
         let internal_storage = |binding: u32| storage_entry(binding, DOF_INTERNAL_FORMAT);
         let tiles_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.dof.tiles"),
-            entries: &[depth_entry(1), internal_storage(7)],
+            entries: &[depth_entry(1), internal_storage(7), float_entry(13)],
         });
         let presort_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.dof.presort"),
-            entries: &[float_entry(0), depth_entry(1), float_entry(2), internal_storage(8), internal_storage(9)],
+            entries: &[
+                float_entry(0),
+                depth_entry(1),
+                float_entry(2),
+                internal_storage(8),
+                internal_storage(9),
+                float_entry(13),
+            ],
         });
         let gather_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.dof.gather"),
@@ -492,6 +515,7 @@ impl DofPass {
         let presort = internal("hestia.dof.presort", half_size, &mut textures);
         let filtered = internal("hestia.dof.filtered", half_size, &mut textures);
         let median = internal("hestia.dof.median", half_size, &mut textures);
+        let autofocus = AutofocusPass::new(device, params.depth_ab);
         Self {
             device: device.clone(),
             width,
@@ -509,6 +533,7 @@ impl DofPass {
             gather_layout,
             median_layout,
             upsample_layout,
+            autofocus,
             tiles,
             down,
             presort,
@@ -529,10 +554,15 @@ impl DofPass {
         self.params = params;
         let uniform = DofUniform::new(self.width, self.height, &params);
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        self.autofocus.update(queue, params.depth_ab);
     }
 
     /// Grava os cinco computes no encoder (depois de `update`).
     pub fn encode(&mut self, encoder: &mut wgpu::CommandEncoder, inputs: &DofInputs<'_>, outputs: &DofOutputs<'_>) {
+        // W21b: foco automático primeiro; o DOF lê o texel 1×1 no mesmo encoder.
+        if self.params.focus_auto {
+            self.autofocus.encode(encoder, inputs.depth);
+        }
         let groups = |size: (u32, u32)| (size.0.div_ceil(DOF_LOCAL_SIZE), size.1.div_ceil(DOF_LOCAL_SIZE), 1);
         let tiles_size = (self.width.div_ceil(DOF_TILE_SIZE), self.height.div_ceil(DOF_TILE_SIZE));
         let half_size = (self.width.div_ceil(2), self.height.div_ceil(2));
@@ -557,6 +587,10 @@ impl DofPass {
                     wgpu::BindGroupEntry {
                         binding: 7,
                         resource: wgpu::BindingResource::TextureView(&self.tiles),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 13,
+                        resource: wgpu::BindingResource::TextureView(self.autofocus.focus_view()),
                     },
                 ],
             );
@@ -594,6 +628,10 @@ impl DofPass {
                     wgpu::BindGroupEntry {
                         binding: 9,
                         resource: wgpu::BindingResource::TextureView(&self.presort),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 13,
+                        resource: wgpu::BindingResource::TextureView(self.autofocus.focus_view()),
                     },
                 ],
             );

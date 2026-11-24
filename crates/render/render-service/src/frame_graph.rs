@@ -34,7 +34,9 @@ use render_core::settings::RenderSettings;
 use render_core::validate::SceneWarning;
 use render_core::{Bvh, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
+use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
 use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
+use render_post::motion_blur::{MotionBlurInputs, MotionBlurOutputs, MotionBlurParams, MotionBlurPass};
 use render_post::params::{EXPOSURE_FRAME_DT_S, TAA_CAMERA_JUMP_M};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
@@ -55,7 +57,7 @@ use wgpu::util::DeviceExt;
 
 use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, AtmosphereRun, SkyTablesKey};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
-use crate::post_plan::{bloom_plan, grade_params, passes_de_pos};
+use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
 
@@ -242,6 +244,8 @@ pub struct FrameGraph {
     taa: TaaPass,
     /// `false` depois de um frame sem TAA, de resize ou de corte: o próximo frame não lê histórico.
     taa_valid: bool,
+    /// O TAA está ligado na cor de um nó de pós (`hdr.dof`/`hdr.mb`); desligar restaura `hdr`.
+    taa_custom_input: bool,
     /// Hash da cena do último frame (corte de cena reinicia o histórico).
     taa_scene: Option<SceneHash>,
     /// Posição da câmera do último frame (salto maior que `TAA_CAMERA_JUMP_M` reinicia o histórico).
@@ -267,11 +271,13 @@ pub struct FrameGraph {
     atmosphere_key: Option<SkyTablesKey>,
 }
 
-/// Alvos de pós-processamento criados só quando os settings os ligam (W14a).
+/// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
 #[derive(Default)]
 struct PostPasses {
     bloom: Option<PostTarget>,
     grade: Option<PostTarget>,
+    dof: Option<PostTarget>,
+    motion_blur: Option<PostTarget>,
 }
 
 /// Textura de pós + passe dono (bloom ou grade) e o tamanho da alocação.
@@ -288,6 +294,8 @@ struct PostTarget {
 enum PostPass {
     Bloom(BloomPass),
     Grade(GradePass),
+    Dof(Box<DofPass>),
+    MotionBlur(Box<MotionBlurPass>),
 }
 
 impl PostTarget {
@@ -327,6 +335,42 @@ impl PostTarget {
         }
     }
 
+    fn dof(device: &wgpu::Device, width: u32, height: u32, params: DofParams) -> Self {
+        let pass = DofPass::new(device, width, height, params);
+        let (texture, view) = post_texture(
+            device,
+            "hdr.dof",
+            width,
+            height,
+            wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        Self {
+            pass: PostPass::Dof(Box::new(pass)),
+            view,
+            width,
+            height,
+            _texture: texture,
+        }
+    }
+
+    fn motion_blur(device: &wgpu::Device, width: u32, height: u32, params: MotionBlurParams) -> Self {
+        let pass = MotionBlurPass::new(device, width, height, params);
+        let (texture, view) = post_texture(
+            device,
+            "hdr.mb",
+            width,
+            height,
+            wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        Self {
+            pass: PostPass::MotionBlur(Box::new(pass)),
+            view,
+            width,
+            height,
+            _texture: texture,
+        }
+    }
+
     fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
@@ -355,6 +399,30 @@ impl PostPasses {
         let target = self.grade.as_mut().expect("grade criado acima");
         if let PostPass::Grade(pass) = &mut target.pass {
             pass.set_params(queue, params);
+        }
+    }
+
+    /// Garante o `DofPass` e a textura `hdr.dof` no tamanho atual e grava os parâmetros.
+    fn ensure_dof(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, params: DofParams) {
+        let recreate = self.dof.as_ref().is_none_or(|target| target.size() != (width, height));
+        if recreate {
+            self.dof = Some(PostTarget::dof(device, width, height, params));
+        }
+        let target = self.dof.as_mut().expect("dof criado acima");
+        if let PostPass::Dof(pass) = &mut target.pass {
+            pass.update(queue, params);
+        }
+    }
+
+    /// Garante o `MotionBlurPass` e a textura `hdr.mb` no tamanho atual e grava os parâmetros.
+    fn ensure_motion_blur(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, params: MotionBlurParams) {
+        let recreate = self.motion_blur.as_ref().is_none_or(|target| target.size() != (width, height));
+        if recreate {
+            self.motion_blur = Some(PostTarget::motion_blur(device, width, height, params));
+        } else if let Some(target) = self.motion_blur.as_ref() {
+            if let PostPass::MotionBlur(pass) = &target.pass {
+                pass.update(queue, params);
+            }
         }
     }
 }
@@ -451,6 +519,7 @@ impl FrameGraph {
             rt_builds: 0,
             taa,
             taa_valid: false,
+            taa_custom_input: false,
             taa_scene: None,
             taa_camera: None,
             jitter_frame: 0,
@@ -505,6 +574,7 @@ impl FrameGraph {
         // Históricos do TAA novos: o próximo frame com TAA reinicia (sem ler histórico velho).
         self.taa.resize(&mut self.gpu, &self.targets);
         self.taa_valid = false;
+        self.taa_custom_input = false;
         // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
         self.post = PostPasses::default();
         // A ligação da atmosfera tem texturas do tamanho da tela: descartada e recriada no próximo
@@ -746,8 +816,9 @@ impl FrameGraph {
             ExposureFrame::Preview => None,
         };
         let auto_exposure = settings.atmosphere.exposure.auto;
-        // W14a: decide os nós de pós antes de montar o uniform (a grade assume saturação/vinheta).
-        let pos = passes_de_pos(settings);
+        // W14a/W21b: decide os nós de pós antes de montar o uniform (a grade assume saturação/vinheta
+        // e o DOF/motion blur dependem do preset).
+        let pos = passes_de_pos(settings, plan.tier);
         // Still com EV congelado: o uniform já leva o EV medido no primeiro quadro da captura; sem
         // isso, prévia e primeiro quadro do still usam o EV manual (a auto-exposição o sobrescreve).
         let tone = match frozen_ev {
@@ -761,13 +832,19 @@ impl FrameGraph {
             self.exposure
                 .update(&self.gpu.queue, ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still));
         }
-        // Texturas do bloom/grade sob demanda: com os controles neutros nada é alocado (e o que
-        // estava alocado é liberado quando o controle desliga).
+        // Texturas do bloom/grade/DOF/motion blur sob demanda: com os controles neutros nada é
+        // alocado (e o que estava alocado é liberado quando o controle desliga).
         if !pos.bloom_down {
             self.post.bloom = None;
         }
         if !pos.grade {
             self.post.grade = None;
+        }
+        if !pos.dof {
+            self.post.dof = None;
+        }
+        if !pos.motion_blur {
+            self.post.motion_blur = None;
         }
         if pos.bloom_down {
             self.post
@@ -776,6 +853,15 @@ impl FrameGraph {
         if pos.grade {
             self.post
                 .ensure_grade(&self.gpu.device, &self.gpu.queue, self.width, self.height, grade_params(settings));
+        }
+        if pos.dof {
+            let params = dof_params(settings, plan.tier, [depth_a, depth_b]).expect("DOF decidido como ligado");
+            self.post.ensure_dof(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
+        }
+        if pos.motion_blur {
+            let settings_mb = motion_blur_settings(settings).expect("motion blur decidido como ligado");
+            let params = MotionBlurParams::new(self.width, self.height, settings_mb, Some((depth_a, depth_b)));
+            self.post.ensure_motion_blur(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
         }
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
@@ -1118,11 +1204,60 @@ impl FrameGraph {
         // 5b. alpha-pass: no-op declarado (vidro/água/alpha blend ordenados é a etapa E9/F6).
         passes.push(PassRun::new("alpha-pass", PassStatus::NoOp("vidro, água e alpha blend são a etapa E9 (F6)")));
 
-        // Pós no-op declarados: alvos são aliases, não há passe nem cópia.
-        passes.push(PassRun::new("dof", PassStatus::NoOp("hdr.dof é alias de hdr; DOF real é a etapa E10 (F7)")));
-        passes.push(PassRun::new("motion-blur", PassStatus::NoOp("motion blur é a etapa E10 (F7)")));
+        // dof (W21b): HDR + profundidade do GBuffer → `hdr.dof`. Foco automático roda no mesmo nó
+        // (compute 1×1 dentro do `DofPass`). Desligado, nenhum recurso é alocado nem executado.
+        let dof_view: Option<&wgpu::TextureView> = if pos.dof {
+            let target = self.post.dof.as_mut().expect("DOF alocado quando pedido");
+            let PostPass::Dof(pass) = &mut target.pass else {
+                unreachable!("alvo de DOF com outro passe")
+            };
+            let inputs = DofInputs {
+                color: &self.targets.hdr.view,
+                depth: &self.targets.gbuffer_depth_view,
+            };
+            let outputs = DofOutputs { color: &target.view };
+            pass.encode(&mut encoder, &inputs, &outputs);
+            passes.push(PassRun::new("dof", PassStatus::Executed));
+            Some(&target.view)
+        } else {
+            passes.push(PassRun::new("dof", PassStatus::NoOp("lente sem DOF: ausente, desligada ou preset draft")));
+            None
+        };
+        // motion-blur (W21b): cor do DOF (ou HDR) + velocidade e profundidade do GBuffer → `hdr.mb`.
+        let mb_view: Option<&wgpu::TextureView> = if pos.motion_blur {
+            let target = self.post.motion_blur.as_mut().expect("motion blur alocado quando pedido");
+            let PostPass::MotionBlur(pass) = &target.pass else {
+                unreachable!("alvo de motion blur com outro passe")
+            };
+            let color = dof_view.unwrap_or(&self.targets.hdr.view);
+            let inputs = MotionBlurInputs {
+                color,
+                velocity: &self.targets.gbuffer_velocity.view,
+                depth: &self.targets.gbuffer_depth_view,
+            };
+            let outputs = MotionBlurOutputs { color: &target.view };
+            pass.encode(&mut encoder, &inputs, &outputs);
+            passes.push(PassRun::new("motion-blur", PassStatus::Executed));
+            Some(&target.view)
+        } else {
+            passes.push(PassRun::new(
+                "motion-blur",
+                PassStatus::NoOp("motion blur desligado (`lens.motionBlur` ausente ou 0)"),
+            ));
+            None
+        };
+        // Cor HDR que entra no TAA: `hdr.mb` → `hdr.dof` → `hdr` (aliases de antes quando desligados).
+        let pre_taa: &wgpu::TextureView = mb_view.or(dof_view).unwrap_or(&self.targets.hdr.view);
         // taa (F4.5): entre motion-blur e bloom-down; lê o HDR do frame e o histórico, escreve o novo.
         if taa_on {
+            // O TAA lê a cor que o DOF/motion blur deixou; sem eles, continua lendo `hdr` (bits de hoje).
+            if pos.dof || pos.motion_blur {
+                self.taa.set_color(pre_taa);
+                self.taa_custom_input = true;
+            } else if self.taa_custom_input {
+                self.taa.set_color(&self.targets.hdr.view);
+                self.taa_custom_input = false;
+            }
             self.taa.update(
                 &self.gpu.queue,
                 TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj)),
@@ -1133,11 +1268,7 @@ impl FrameGraph {
             passes.push(PassRun::new("taa", PassStatus::NoOp("AA temporal desligado neste preset (draft ou captura)")));
         }
         // Cor HDR que alimenta o bloom e a grade: saída do TAA ou o HDR do frame.
-        let scene_view: &wgpu::TextureView = if taa_on {
-            self.taa.history_views()[self.taa.newest()]
-        } else {
-            &self.targets.hdr.view
-        };
+        let scene_view: &wgpu::TextureView = if taa_on { self.taa.history_views()[self.taa.newest()] } else { pre_taa };
         // bloom-down/bloom-up (W14a): pirâmide do bloom na ordem canônica (C14); sem peso, nenhum
         // passe roda e `hdr.bloom` nem é alocado.
         let bloom_active = pos.bloom_down && self.post.bloom.is_some();

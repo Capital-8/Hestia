@@ -14,13 +14,17 @@ pub const TAA_SHADER: &str = include_str!("shaders/taa.wgsl");
 
 /// Pipeline, uniform e histórico ping-pong do TAA.
 pub struct TaaPass {
+    device: wgpu::Device,
     pipeline: wgpu::RenderPipeline,
     texture_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     uniform_bind: wgpu::BindGroup,
     sampler: wgpu::Sampler,
+    /// `gbuffer.velocity` e `gbuffer.depth` do frame (fixos entre resizes).
+    velocity: wgpu::TextureView,
+    depth: wgpu::TextureView,
     history: [wgpu::TextureView; 2],
-    /// `texture_binds[r]` lê `history[r]` (o histórico) e a entrada do frame.
+    /// `texture_binds[r]` lê a cor de entrada, `history[r]` e o G-buffer.
     texture_binds: [wgpu::BindGroup; 2],
     /// Índice do histórico mais recente (saída do último `render`).
     newest: usize,
@@ -135,15 +139,34 @@ impl TaaPass {
             history_target(gpu, targets.width, targets.height),
         ];
         let texture_binds = [
-            texture_bind(&gpu.device, &texture_layout, &sampler, targets, &history[0]),
-            texture_bind(&gpu.device, &texture_layout, &sampler, targets, &history[1]),
+            texture_bind(
+                &gpu.device,
+                &texture_layout,
+                &sampler,
+                &targets.hdr.view,
+                &targets.gbuffer_velocity.view,
+                &targets.gbuffer_depth_view,
+                &history[0],
+            ),
+            texture_bind(
+                &gpu.device,
+                &texture_layout,
+                &sampler,
+                &targets.hdr.view,
+                &targets.gbuffer_velocity.view,
+                &targets.gbuffer_depth_view,
+                &history[1],
+            ),
         ];
         Self {
+            device: gpu.device.clone(),
             pipeline,
             texture_layout,
             uniform,
             uniform_bind,
             sampler,
+            velocity: targets.gbuffer_velocity.view.clone(),
+            depth: targets.gbuffer_depth_view.clone(),
             history,
             texture_binds,
             newest: 0,
@@ -157,11 +180,54 @@ impl TaaPass {
             history_target(gpu, targets.width, targets.height),
             history_target(gpu, targets.width, targets.height),
         ];
+        self.velocity = targets.gbuffer_velocity.view.clone();
+        self.depth = targets.gbuffer_depth_view.clone();
         self.texture_binds = [
-            texture_bind(&gpu.device, &self.texture_layout, &self.sampler, targets, &self.history[0]),
-            texture_bind(&gpu.device, &self.texture_layout, &self.sampler, targets, &self.history[1]),
+            texture_bind(
+                &gpu.device,
+                &self.texture_layout,
+                &self.sampler,
+                &targets.hdr.view,
+                &self.velocity,
+                &self.depth,
+                &self.history[0],
+            ),
+            texture_bind(
+                &gpu.device,
+                &self.texture_layout,
+                &self.sampler,
+                &targets.hdr.view,
+                &self.velocity,
+                &self.depth,
+                &self.history[1],
+            ),
         ];
         self.newest = 0;
+    }
+
+    /// Troca a cor de entrada do TAA (W21b): `hdr.mb` (ou `hdr.dof`) quando DOF/motion blur
+    /// executam; volta a `targets.hdr` quando desligam. Recria só as duas bindings.
+    pub fn set_color(&mut self, color: &wgpu::TextureView) {
+        self.texture_binds = [
+            texture_bind(
+                &self.device,
+                &self.texture_layout,
+                &self.sampler,
+                color,
+                &self.velocity,
+                &self.depth,
+                &self.history[0],
+            ),
+            texture_bind(
+                &self.device,
+                &self.texture_layout,
+                &self.sampler,
+                color,
+                &self.velocity,
+                &self.depth,
+                &self.history[1],
+            ),
+        ];
     }
 
     /// Atualiza o uniform do frame (reprojeção, α, σ, reset).
@@ -234,7 +300,9 @@ fn texture_bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
-    targets: &FrameTargets,
+    color: &wgpu::TextureView,
+    velocity: &wgpu::TextureView,
+    depth: &wgpu::TextureView,
     history: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -243,7 +311,7 @@ fn texture_bind(
         entries: &[
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: wgpu::BindingResource::TextureView(&targets.hdr.view),
+                resource: wgpu::BindingResource::TextureView(color),
             },
             wgpu::BindGroupEntry {
                 binding: 1,
@@ -251,11 +319,11 @@ fn texture_bind(
             },
             wgpu::BindGroupEntry {
                 binding: 2,
-                resource: wgpu::BindingResource::TextureView(&targets.gbuffer_velocity.view),
+                resource: wgpu::BindingResource::TextureView(velocity),
             },
             wgpu::BindGroupEntry {
                 binding: 3,
-                resource: wgpu::BindingResource::TextureView(&targets.gbuffer_depth_view),
+                resource: wgpu::BindingResource::TextureView(depth),
             },
             wgpu::BindGroupEntry {
                 binding: 4,

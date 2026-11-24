@@ -1,17 +1,22 @@
-//! Decisão de pós-processamento ligada aos settings do projeto (W14a).
+//! Decisão de pós-processamento ligada aos settings do projeto (W14a/W21b).
 //!
 //! Funções **puras** (sem GPU) que traduzem `atmosphere.grade` em [`BloomPlan`], [`GradeParams`] e
-//! no conjunto [`PassesDePos`] de nós que precisam executar. O `render_once` só aloca textura e
-//! grava passe quando a decisão manda; com todos os controles no neutro nenhum passe de pós além do
-//! tonemap roda (a imagem fica bit a bit a de antes, regra de ouro da W14a).
+//! no conjunto [`PassesDePos`] de nós que precisam executar, e `lens` em [`DofParams`] /
+//! [`MotionBlurSettings`] (W21b). O `render_once` só aloca textura e grava passe quando a decisão
+//! manda; com todos os controles no neutro nenhum passe de pós além do tonemap roda (a imagem fica
+//! bit a bit a de antes, regra de ouro da W14a/W21b).
 //!
 //! Campos de `RenderSettings` usados (não há campo novo no contrato):
 //! `grade.bloom`, `grade.vignette`, `grade.saturation`, `grade.color_temperature`,
-//! `grade.color_temperature_strength`, `grade.auto_contrast`.
+//! `grade.color_temperature_strength`, `grade.auto_contrast` e
+//! `lens.dofEnabled`, `lens.focusDistance`, `lens.aperture`, `lens.motionBlur`.
 
 use render_core::settings::RenderSettings;
+use render_core::Tier;
 use render_post::bloom::BloomPlan;
+use render_post::dof::DofParams;
 use render_post::grade::GradeParams;
+use render_post::motion_blur::{MotionBlurSettings, MOTION_BLUR_SCREEN_FRACTION};
 
 /// Referência do balanço de branco: a 6500 K o ganho é exatamente `(1,1,1)`.
 // spec: SPEC-COLOR-MANAGEMENT §7.2 item 1 — branco de referência D65 (≈6500 K) no espaço de trabalho linear-sRGB.
@@ -38,34 +43,101 @@ pub struct PassesDePos {
     pub bloom_up: bool,
     /// Cadeia do `grade` no nó `sharpen` (nitidez, correção de cor e vinheta).
     pub grade: bool,
+    /// `dof` (profundidade de campo + foco automático).
+    pub dof: bool,
+    /// `motion-blur` (blur por vetor de velocidade).
+    pub motion_blur: bool,
 }
 
 impl PassesDePos {
-    /// Nenhum passe de pós além do tonemap: o caso neutro da W14a.
+    /// Nenhum passe de pós além do tonemap: o caso neutro da W14a/W21b.
     #[must_use]
     pub const fn nenhum() -> Self {
         Self {
             bloom_down: false,
             bloom_up: false,
             grade: false,
+            dof: false,
+            motion_blur: false,
         }
     }
 }
 
-/// Decide os passes de pós a partir de `atmosphere.grade` (função pura, testável em CPU).
+/// Decide os passes de pós a partir de `atmosphere.grade` e `lens` (função pura, testável em CPU).
 ///
 /// - Bloom: ligado quando `grade.bloom > 0` (peso da composição `c + bloom·k` no tonemap).
 /// - Grade: ligado quando a [`GradeParams`] derivada difere do neutro (saturação, temperatura com
 ///   força, auto-contraste ou vinheta). Nitidez não tem campo em `RenderSettings`, então fica em
 ///   `k = 0` (o passe de nitidez nunca roda sozinho nesta ficha).
+/// - DOF: `lens.dofEnabled` com abertura positiva e preset diferente de `draft` (a §7.2 desliga
+///   `r_dof` no draft); o preset `capture` usa a amostragem máxima disponível.
+/// - Motion blur: `lens.motionBlur > 0` (escala global `r_motionblur` da §4.4).
 #[must_use]
-pub fn passes_de_pos(settings: &RenderSettings) -> PassesDePos {
+pub fn passes_de_pos(settings: &RenderSettings, tier: Tier) -> PassesDePos {
     let bloom = settings.atmosphere.grade.bloom > 0.0;
     PassesDePos {
         bloom_down: bloom,
         bloom_up: bloom,
         grade: grade_params(settings) != GradeParams::neutral(),
+        dof: dof_active(settings, tier),
+        motion_blur: motion_blur_active(settings),
     }
+}
+
+/// `true` quando o DOF deve executar: lente com `dofEnabled`, abertura positiva e preset ≠ draft.
+fn dof_active(settings: &RenderSettings, tier: Tier) -> bool {
+    tier != Tier::Draft
+        && settings
+            .lens
+            .as_ref()
+            .is_some_and(|lens| lens.dof_enabled && lens.aperture.is_finite() && lens.aperture > 0.0 && lens.focus_distance.is_finite())
+}
+
+/// `true` quando o motion blur deve executar (`lens.motionBlur` é a escala global 0..1).
+fn motion_blur_active(settings: &RenderSettings) -> bool {
+    settings
+        .lens
+        .as_ref()
+        .is_some_and(|lens| lens.motion_blur.is_finite() && lens.motion_blur > 0.0)
+}
+
+/// Parâmetros do DOF do painel; `None` quando o passe não executa (caso neutro).
+///
+/// `focusDistance = 0` liga o foco automático (o módulo lê a profundidade do pixel central na GPU).
+/// `taps` é o máximo implementado (33, v1): o still usa o mesmo orçamento da prévia até o gather de
+/// 49 taps da v2 existir.
+#[must_use]
+pub fn dof_params(settings: &RenderSettings, tier: Tier, depth_ab: [f32; 2]) -> Option<DofParams> {
+    if !dof_active(settings, tier) {
+        return None;
+    }
+    let lens = settings.lens.as_ref()?;
+    let focus = lens.focus_distance as f32;
+    Some(DofParams {
+        enabled: true,
+        focus_m: focus,
+        f_number: lens.aperture as f32,
+        focus_auto: lens.focus_distance == 0.0,
+        depth_ab,
+        ..DofParams::default()
+    })
+}
+
+/// Settings do motion blur do painel; `None` quando o passe não executa.
+///
+/// `motionBlur` (0..1) escala a fração de tela da §4.4: `screen_fraction = 0,05 · motionBlur`
+/// (o `MOTION_BLUR_SCREEN_FRACTION` do módulo é o valor em 100 %). O obturador fica no default
+/// cinematográfico de 180°.
+#[must_use]
+pub fn motion_blur_settings(settings: &RenderSettings) -> Option<MotionBlurSettings> {
+    if !motion_blur_active(settings) {
+        return None;
+    }
+    let lens = settings.lens.as_ref()?;
+    Some(MotionBlurSettings {
+        screen_fraction: MOTION_BLUR_SCREEN_FRACTION * lens.motion_blur as f32,
+        ..MotionBlurSettings::default()
+    })
 }
 
 /// Plano do bloom do projeto (`grade.bloom` vira o peso; o resto são os padrões do módulo).
@@ -133,6 +205,9 @@ fn kelvin_rgb(kelvin: f32) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use render_core::settings::LensSettings;
+    use render_post::dof::DOF_GATHER_TAPS_V1;
+    use render_post::motion_blur::MotionBlurParams;
 
     fn settings_neutro() -> RenderSettings {
         let mut settings = RenderSettings::default();
@@ -145,10 +220,21 @@ mod tests {
         settings
     }
 
+    fn settings_com_lente(dof_enabled: bool, focus: f64, aperture: f64, motion_blur: f64) -> RenderSettings {
+        let mut settings = settings_neutro();
+        settings.lens = Some(LensSettings {
+            dof_enabled,
+            focus_distance: focus,
+            aperture,
+            motion_blur,
+        });
+        settings
+    }
+
     #[test]
     fn tudo_neutro_nao_executa_nenhum_passe_de_pos() {
         // bloom 0, vinheta 0, saturação 1, temperatura 6500 com força 0, sem auto-contraste.
-        assert_eq!(passes_de_pos(&settings_neutro()), PassesDePos::nenhum());
+        assert_eq!(passes_de_pos(&settings_neutro(), Tier::Medium), PassesDePos::nenhum());
         assert_eq!(grade_params(&settings_neutro()), GradeParams::neutral());
     }
 
@@ -156,7 +242,7 @@ mod tests {
     fn so_bloom_liga_down_e_up_sem_grade() {
         let mut settings = settings_neutro();
         settings.atmosphere.grade.bloom = 0.5;
-        let passes = passes_de_pos(&settings);
+        let passes = passes_de_pos(&settings, Tier::Medium);
         assert!(passes.bloom_down);
         assert!(passes.bloom_up);
         assert!(!passes.grade);
@@ -169,7 +255,7 @@ mod tests {
     fn so_vinheta_liga_a_grade_sem_bloom() {
         let mut settings = settings_neutro();
         settings.atmosphere.grade.vignette = 0.5;
-        let passes = passes_de_pos(&settings);
+        let passes = passes_de_pos(&settings, Tier::Medium);
         assert!(!passes.bloom_down);
         assert!(!passes.bloom_up);
         assert!(passes.grade);
@@ -181,21 +267,101 @@ mod tests {
         // Saturação 0,5 (1 é neutro).
         let mut settings = settings_neutro();
         settings.atmosphere.grade.saturation = 0.5;
-        assert!(passes_de_pos(&settings).grade);
+        assert!(passes_de_pos(&settings, Tier::Medium).grade);
         assert_eq!(grade_params(&settings).look, [1.0, 0.5, 0.0, 0.0]);
 
         // Auto-contraste: 1,1 fixo no pivô de 18 % (sem histograma na grade).
         let mut settings = settings_neutro();
         settings.atmosphere.grade.auto_contrast = true;
-        assert!(passes_de_pos(&settings).grade);
+        assert!(passes_de_pos(&settings, Tier::Medium).grade);
         assert_eq!(grade_params(&settings).look[0], 1.1);
 
         // Temperatura 8000 K sem força continua neutra; com força 0,5 liga o ganho.
         let mut settings = settings_neutro();
         settings.atmosphere.grade.color_temperature = 8000.0;
-        assert_eq!(passes_de_pos(&settings), PassesDePos::nenhum());
+        assert_eq!(passes_de_pos(&settings, Tier::Medium), PassesDePos::nenhum());
         settings.atmosphere.grade.color_temperature_strength = 0.5;
-        assert!(passes_de_pos(&settings).grade);
+        assert!(passes_de_pos(&settings, Tier::Medium).grade);
+    }
+
+    #[test]
+    fn lente_ausente_nao_executa_dof_nem_motion_blur() {
+        // Sem o objeto `lens` (default), os dois nós novos ficam NoOp em qualquer preset.
+        let settings = settings_neutro();
+        for tier in [Tier::Draft, Tier::Medium, Tier::Capture] {
+            let passes = passes_de_pos(&settings, tier);
+            assert!(!passes.dof, "tier {tier:?}");
+            assert!(!passes.motion_blur, "tier {tier:?}");
+            assert_eq!(dof_params(&settings, tier, [-0.1, 0.0]), None);
+            assert_eq!(motion_blur_settings(&settings), None);
+        }
+    }
+
+    #[test]
+    fn dof_usa_foco_abertura_e_respeita_o_preset() {
+        // Painel: DOF ligado, foco 4,25 m, f/2,8, sem motion blur.
+        let settings = settings_com_lente(true, 4.25, 2.8, 0.0);
+        let medium = passes_de_pos(&settings, Tier::Medium);
+        assert!(medium.dof);
+        assert!(!medium.motion_blur);
+        let params = dof_params(&settings, Tier::Medium, [-0.1, 0.0]).expect("DOF ligado");
+        assert!(params.enabled);
+        assert_eq!(params.focus_m, 4.25);
+        assert_eq!(params.f_number, 2.8);
+        assert!(!params.focus_auto);
+        assert_eq!(params.depth_ab, [-0.1, 0.0]);
+        assert_eq!(params.taps, DOF_GATHER_TAPS_V1);
+        assert!(params.is_enabled(1920, 1080));
+        // Draft desliga o nó (`r_dof = 0` na §7.2); captura e high executam.
+        assert!(!passes_de_pos(&settings, Tier::Draft).dof);
+        assert_eq!(dof_params(&settings, Tier::Draft, [-0.1, 0.0]), None);
+        assert!(passes_de_pos(&settings, Tier::High).dof);
+        assert!(passes_de_pos(&settings, Tier::Capture).dof);
+    }
+
+    #[test]
+    fn foco_automatico_zero_marca_a_flag_sem_readback() {
+        // `focusDistance = 0` é o foco automático: `focus_m = 0` e `focus_auto = true` no uniform.
+        let settings = settings_com_lente(true, 0.0, 5.6, 0.0);
+        let params = dof_params(&settings, Tier::Medium, [-0.1, 0.0]).expect("DOF ligado");
+        assert!(params.focus_auto);
+        assert_eq!(params.focus_m, 0.0);
+        assert_eq!(params.f_number, 5.6);
+        // O uniform grava a flag em `depth_ab.z` (80 B, o mesmo layout do W13b).
+        let uniform = render_post::dof::DofUniform::new(1920, 1080, &params);
+        assert_eq!(uniform.depth_ab, [-0.1, 0.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn motion_blur_0_35_mapeia_para_1_75_por_cento_da_largura() {
+        // `motionBlur` é a escala global `r_motionblur` (0..1): 0,35 × 5 % = 1,75 % da largura.
+        let settings = settings_com_lente(false, 10.0, 5.6, 0.35);
+        let passes = passes_de_pos(&settings, Tier::Medium);
+        assert!(!passes.dof);
+        assert!(passes.motion_blur);
+        let motion = motion_blur_settings(&settings).expect("motion blur ligado");
+        assert!(motion.enabled);
+        assert_eq!(motion.shutter_degrees, 180.0);
+        assert!((motion.screen_fraction - 0.0175).abs() < 1e-6, "{}", motion.screen_fraction);
+        // Em 1920 px o teto da esteira é 33,6 px (0,0175 × 1920).
+        let params = MotionBlurParams::new(1920, 1080, motion, Some((-0.1, 0.0)));
+        assert_eq!(params.motion[0], 0.5, "180° / 360°");
+        assert!((params.motion[1] - 33.6).abs() < 1e-4, "{}", params.motion[1]);
+        assert_eq!(params.filter[2], 1.0);
+        assert_eq!(params.depth, [-0.1, 0.0, 0.0, 0.0]);
+        // O motion blur não é desligado pelo preset draft (sem evidência na §7.2).
+        assert!(passes_de_pos(&settings, Tier::Draft).motion_blur);
+    }
+
+    #[test]
+    fn dof_e_motion_blur_sao_independentes() {
+        let ambos = settings_com_lente(true, 10.0, 5.6, 0.5);
+        let passes = passes_de_pos(&ambos, Tier::Medium);
+        assert!(passes.dof && passes.motion_blur);
+        let so_blur = settings_com_lente(false, 10.0, 5.6, 0.5);
+        let passes = passes_de_pos(&so_blur, Tier::Medium);
+        assert!(!passes.dof && passes.motion_blur);
+        assert_eq!(dof_params(&so_blur, Tier::Medium, [-0.1, 0.0]), None);
     }
 
     #[test]
