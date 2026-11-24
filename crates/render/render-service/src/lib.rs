@@ -19,6 +19,7 @@ pub mod ground;
 pub mod heartbeat;
 pub mod overrides;
 pub mod params;
+pub mod post_plan;
 pub mod scene_channel;
 pub mod settings;
 pub mod state;

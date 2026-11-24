@@ -3,7 +3,8 @@
 //   c = hdr · exposure → saturação (Rec.709, linear) → vinheta (linear) → ACES Hill(toneMapScale) → saturate.
 // O destino é `ldr.linear` em `Rgba8Unorm`; a OETF sRGB e o PNG acontecem no `encode`, fora do
 // frame time (`SPEC-POST-AA-LENTE §9.2`). A exposição vem do uniform: manual (`ToneParams`) ou medida pelo
-// passe `exposure` (F2.6b, cópia no mesmo encoder). Sem bloom, AA ou tint.
+// passe `exposure` (F2.6b, cópia no mesmo encoder). O bloom é somado ao HDR antes da exposição
+// quando `tone.bloom.x > 0` (`SPEC-POST-AA-LENTE §2.4`); sem AA ou tint.
 // Espelho em CPU das mesmas fórmulas: `src/tonemap_cpu.rs`. Manter os dois idênticos.
 
 struct Tone {
@@ -11,10 +12,14 @@ struct Tone {
     saturation: f32,
     vignette: f32,
     tone_map_scale: f32,
+    // x = peso do bloom (`c + bloom·k`, SPEC-POST-AA-LENTE §2.4); yzw reservado.
+    bloom: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> tone: Tone;
 @group(1) @binding(0) var hdr: texture_2d<f32>;
+// Buffer de bloom da tela (saída do `bloom-up`); só é lido quando `tone.bloom.x > 0`.
+@group(1) @binding(1) var bloom: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -64,7 +69,13 @@ fn aces_hill(c: vec3<f32>, scale: f32) -> vec3<f32> {
 @fragment
 fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let coord = vec2<i32>(in.position.xy);
-    var color = textureLoad(hdr, coord, 0).rgb * tone.exposure;
+    var color = textureLoad(hdr, coord, 0).rgb;
+    // spec: SPEC-POST-AA-LENTE §2.4 — peso do bloom somado ao HDR antes do tonemap. Com k = 0 a
+    // textura não é lida: o caminho neutro é bit a bit o de antes.
+    if (tone.bloom.x > 0.0) {
+        color += textureLoad(bloom, coord, 0).rgb * tone.bloom.x;
+    }
+    color *= tone.exposure;
     // Saturação em linear (Rec.709), antes do ACES.
     let luma = dot(color, vec3<f32>(0.2126, 0.7152, 0.0722));
     color = mix(vec3<f32>(luma), color, tone.saturation);

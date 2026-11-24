@@ -3,11 +3,12 @@
 //! Exposição, tonemap, TAA (F4.5), bloom, grade e encode de imagem. Não conhece céu, cena nem protocolo
 //! (`ARQUITETURA-RUST §2.2`). Sem feature de plataforma: só o destino de escrita muda.
 //!
-//! **Escopo atual (`PLANO-F2` F2.6a/F2.6b):** `exposure` mede o HDR por histograma quando a
+//! **Escopo atual (`PLANO-F2` F2.6a/F2.6b; W14a):** `exposure` mede o HDR por histograma quando a
 //! auto-exposição está ligada (senão a exposição manual vive no uniform do `tonemap`), e `tonemap`
-//! executa. `dof`, `bloom-down`, `bloom-up` e `sharpen` existem na ordem canônica como **no-op
-//! declarados** (alias de alvo); `encode` roda **fora do frame time** e produz o PNG 8-bit sRGB a
-//! partir de `ldr.linear` ([`encode_png`]).
+//! executa somando o peso do bloom (`c + bloom·k`, `SPEC-POST-AA-LENTE §2.4`). `bloom` e `grade`
+//! (nitidez/cor/vinheta) têm módulo próprio e são ligados pelo frame graph sob demanda; `dof` segue
+//! **no-op declarado** (alias de alvo). `encode` roda **fora do frame time** e produz o PNG 8-bit
+//! sRGB a partir de `ldr.linear` ([`encode_png`]).
 
 pub mod bloom;
 pub mod bloom_cpu;
