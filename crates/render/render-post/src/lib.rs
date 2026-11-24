@@ -17,6 +17,8 @@ pub mod dof_cpu;
 pub mod encode_png;
 pub mod exposure;
 pub mod exposure_cpu;
+pub mod motion_blur;
+pub mod motion_blur_cpu;
 pub mod params;
 pub mod taa;
 pub mod taa_cpu;
