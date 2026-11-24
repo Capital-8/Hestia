@@ -17,7 +17,7 @@ use render_raster::lights::resolve_lights;
 use render_raster::params::{
     RT_LIGHT_SHADOW_LOCAL_SIZE, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
 };
-use render_raster::readback::read_texture;
+use render_raster::readback::{fill_depth_texture, read_texture};
 use render_raster::rt::{GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass};
 use render_raster::{FrameUniforms, GpuContext, GpuError};
 use wgpu::util::DeviceExt;
@@ -124,27 +124,10 @@ fn parede_entre_a_luz_e_o_plano_bloqueia_a_pontual() {
         "teste.light_shadow.depth",
         wgpu::TextureFormat::Depth32Float,
         1,
-        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
     );
-    gpu.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &depth,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        bytemuck::cast_slice(&depth_data),
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(SIDE * 4),
-            rows_per_image: Some(SIDE),
-        },
-        wgpu::Extent3d {
-            width: SIDE,
-            height: SIDE,
-            depth_or_array_layers: 1,
-        },
-    );
+    // `Queue::write_texture` é proibido em `Depth32Float`: preenche por um passe de profundidade (como W18a).
+    fill_depth_texture(&gpu, &depth, &depth_data);
     // Normais sintéticas: geométrica octaédrica de +Z é (0, 0); a de sombreamento é (0, 0, 1, 1).
     let normais = [0.0_f32, 0.0, 0.0, 1.0].repeat((SIDE * SIDE) as usize);
     let (geom, geom_view) = textura(
