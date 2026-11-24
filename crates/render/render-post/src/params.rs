@@ -58,7 +58,7 @@ pub const EXPOSURE_KEY_OFFSET_STOPS: f32 = 1.34;
 // spec: SCHEMAS (tabela `atmosphere.exposure`): ev em −5…+5.
 pub const EXPOSURE_EV_LIMIT: f32 = 5.0;
 
-/// Uniform do passe de tonemap (16 bytes, `std140`-compatível).
+/// Uniform do passe de tonemap (32 bytes, `std140`-compatível).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct ToneParams {
@@ -70,6 +70,9 @@ pub struct ToneParams {
     pub vignette: f32,
     /// Escala de entrada do ACES Hill (default [`TONE_MAP_SCALE_DEFAULT`]).
     pub tone_map_scale: f32,
+    /// Composição do bloom (`SPEC-POST-AA-LENTE §2.4`): `x` = peso `k` de `c + bloom·k`;
+    /// `yzw` reservado. `x = 0` desliga a soma e o shader não lê a textura de bloom.
+    pub bloom: [f32; 4],
 }
 
 impl ToneParams {
@@ -83,6 +86,8 @@ impl ToneParams {
             saturation: settings.atmosphere.grade.saturation as f32,
             vignette: settings.atmosphere.grade.vignette as f32,
             tone_map_scale: TONE_MAP_SCALE_DEFAULT,
+            // spec: SPEC-POST-AA-LENTE §2.4 — peso do bloom somado ao HDR antes do tonemap.
+            bloom: [settings.atmosphere.grade.bloom as f32, 0.0, 0.0, 0.0],
         }
     }
 
@@ -93,6 +98,18 @@ impl ToneParams {
         Self {
             // spec: SPEC-POST-AA-LENTE §9.3 — multiplicador linear `1/(1,2·2^EV)` (B5).
             exposure: 1.0 / (EXPOSURE_CALIBRATION * ev.exp2()),
+            ..self
+        }
+    }
+
+    /// Zera a saturação e a vinheta do tonemap: quem cuida delas é a grade (`render_post::grade`).
+    /// Mantém exposição, escala do ACES e o peso do bloom. Com os controles neutros o resultado é
+    /// o mesmo uniform que `from_settings` já produziria (saturação 1, vinheta 0).
+    #[must_use]
+    pub fn without_grade_look(self) -> Self {
+        Self {
+            saturation: 1.0,
+            vignette: 0.0,
             ..self
         }
     }
@@ -158,9 +175,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn uniforme_tem_16_bytes_como_o_shader() {
-        // spec: SPEC-POST-AA-LENTE §9.3 — uniform de 16 B (4 × f32), mesmo layout de `struct Tone` no WGSL.
-        assert_eq!(std::mem::size_of::<ToneParams>(), 16);
+    fn uniforme_tem_32_bytes_como_o_shader() {
+        // spec: SPEC-POST-AA-LENTE §9.3 — uniform de 32 B (4 f32 + vec4 do bloom), mesmo layout
+        // de `struct Tone` no WGSL.
+        assert_eq!(std::mem::size_of::<ToneParams>(), 32);
     }
 
     #[test]
@@ -181,5 +199,21 @@ mod tests {
         assert!((ToneParams::from_settings(&settings).exposure - expected).abs() < 1e-6);
         // spec: SPEC-COLOR-MANAGEMENT §7.2 item 6 — escala do ACES Hill default 2,0 (literal).
         assert_eq!(ToneParams::from_settings(&settings).tone_map_scale, 2.0);
+    }
+
+    #[test]
+    fn uniforme_leva_o_peso_do_bloom_do_projeto() {
+        let mut settings = render_core::settings::RenderSettings::default();
+        // spec: SPEC-POST-AA-LENTE §2.4 — peso `k` = 0,5 é o valor do exemplo da spec (só prova o encaminhamento).
+        settings.atmosphere.grade.bloom = 0.5;
+        // spec: SPEC-POST-AA-LENTE §2.4 — o peso `k` é o `grade.bloom`, em x; o resto é reservado.
+        assert_eq!(ToneParams::from_settings(&settings).bloom, [0.5, 0.0, 0.0, 0.0]);
+        settings.atmosphere.grade.bloom = 0.0;
+        assert_eq!(ToneParams::from_settings(&settings).bloom, [0.0; 4]);
+        // `without_grade_look` não mexe no peso do bloom (a composição continua no tonemap).
+        assert_eq!(
+            ToneParams::from_settings(&settings).bloom,
+            ToneParams::from_settings(&settings).without_grade_look().bloom
+        );
     }
 }

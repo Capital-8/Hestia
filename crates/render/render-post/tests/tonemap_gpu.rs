@@ -113,6 +113,8 @@ fn neutro() -> ToneParams {
         saturation: 1.0,
         vignette: 0.0,
         tone_map_scale: 2.0,
+        // W14a: sem bloom, o shader não lê a segunda textura.
+        bloom: [0.0; 4],
     }
 }
 

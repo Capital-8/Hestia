@@ -1,8 +1,8 @@
 //! Passe de tonemap (`tonemap` do frame graph).
 //!
-//! Lê o HDR acumulado (direto + ambiente, com o céu no fundo) e escreve `ldr.linear`. É o único
-//! passe de pós que executa na F1: `dof`, `bloom-down`, `bloom-up` e `sharpen` são no-op
-//! declarados por alias de alvo, então não existe cópia nem passe extra fora do grafo.
+//! Lê o HDR acumulado (direto + ambiente, com o céu no fundo) e escreve `ldr.linear`. Desde a W14a
+//! soma o buffer de bloom com o peso `k` do uniform (`c + bloom·k`, `SPEC-POST-AA-LENTE §2.4`); em
+//! `k = 0` a segunda textura não é lida e o caminho é bit a bit o anterior.
 
 use render_raster::{FrameTargets, LDR_FORMAT};
 use wgpu::util::DeviceExt;
@@ -41,16 +41,29 @@ impl TonemapPass {
         });
         let texture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.tonemap.texture"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                // Buffer de bloom (`bloom-up`); em `k = 0` o shader não o lê, mas o layout exige a view.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+            ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.tonemap.layout"),
@@ -121,16 +134,29 @@ impl TonemapPass {
         self.texture_bind_group_for_view(device, &targets.hdr.view)
     }
 
-    /// Bind group que lê uma view HDR qualquer (o HDR do frame ou a saída do TAA).
+    /// Bind group que lê uma view HDR qualquer (o HDR do frame ou a saída do TAA). O binding de
+    /// bloom aponta para a mesma view: com `k = 0` o shader não a lê.
     #[must_use]
     pub fn texture_bind_group_for_view(&self, device: &wgpu::Device, view: &wgpu::TextureView) -> wgpu::BindGroup {
+        self.texture_bind_group_for_views(device, view, view)
+    }
+
+    /// Bind group com a cor do frame (binding 0) e o buffer de bloom (binding 1).
+    #[must_use]
+    pub fn texture_bind_group_for_views(&self, device: &wgpu::Device, color: &wgpu::TextureView, bloom: &wgpu::TextureView) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.tonemap.texture.bind"),
             layout: &self.texture_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(view),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(color),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(bloom),
+                },
+            ],
         })
     }
 

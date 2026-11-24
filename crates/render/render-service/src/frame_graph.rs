@@ -14,12 +14,14 @@
 //! - `ambient-ibl-ssao` — GTAO em meia resolução + bilateral 4×4 + upsample (F2.5, `AoPass`) e luz
 //!   hemisférica SH9 do céu modulada por AO e bent normal; sem IBL/GI (E6/E8). Os três passes do AO
 //!   rodam dentro deste nó: `PASS_ORDER` e o JSON não ganham entrada nova;
-//! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op por alias de alvo** (a F1 não move
-//!   pixel de pós além do tonemap); `tonemap` executa; `encode` é fora do frame time.
+//! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op quando os settings estão no neutro**; a
+//!   W14a liga o bloom (`render_post::bloom`) e a cadeia do grade (`render_post::grade`) sob demanda.
+//!   Os alvos intermediários (`hdr.bloom`, `hdr.sharp`) só existem quando o controle correspondente
+//!   está ligado; `tonemap` executa; `encode` é fora do frame time.
 //!
 //! Aliasing declarado: `hdr.direct` e `hdr.ambient` são a mesma alocação com mistura aditiva;
-//! por isso `dof`/`sharpen` são alias e não exigem cópia. Isso mantém o custo por frame no
-//! orçamento de 1080p sem criar passe fora do grafo.
+//! `dof` continua alias. Bloom e grade têm textura própria, criada só com o controle ligado
+//! (`W14a`), então o caminho neutro não paga alocação nem passe.
 
 use std::time::Instant;
 
@@ -28,6 +30,8 @@ use render_core::scene::{SceneHash, SceneSnapshot};
 use render_core::settings::RenderSettings;
 use render_core::validate::SceneWarning;
 use render_core::{Bvh, Camera, Mat4, QualityPlan, Tier, Vec3};
+use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
+use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
 use render_post::params::{EXPOSURE_FRAME_DT_S, TAA_CAMERA_JUMP_M};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
@@ -39,11 +43,12 @@ use render_raster::rt::{cone_cos_for_light_tan, scene_triangles, GpuBvh, RtShado
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader,
-    RasterPipelines, ShadowMap, LDR_FORMAT,
+    RasterPipelines, ShadowMap, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
+use crate::post_plan::{bloom_plan, grade_params, passes_de_pos};
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
 
@@ -204,7 +209,6 @@ pub struct FrameGraph {
     shadow: ShadowMap,
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
-    tonemap_texture_bind: wgpu::BindGroup,
     /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
     exposure: ExposurePass,
     exposure_texture_bind: wgpu::BindGroup,
@@ -223,8 +227,6 @@ pub struct FrameGraph {
     rt_builds: u32,
     /// TAA próprio (F4.5): pipeline, uniform e dois históricos em ping-pong.
     taa: TaaPass,
-    /// Bind groups do `tonemap` que leem cada histórico do TAA.
-    taa_tonemap_binds: [wgpu::BindGroup; 2],
     /// `false` depois de um frame sem TAA, de resize ou de corte: o próximo frame não lê histórico.
     taa_valid: bool,
     /// Hash da cena do último frame (corte de cena reinicia o histórico).
@@ -240,6 +242,119 @@ pub struct FrameGraph {
     /// Bytes das texturas da cena (F2.2b): carrega, confere o hash e registra no `uploader`.
     #[cfg(feature = "native")]
     textures: TextureLoader,
+    /// Pós ligados sob demanda (W14a): bloom-down/up e grade. Vazio no caso neutro.
+    post: PostPasses,
+}
+
+/// Alvos de pós-processamento criados só quando os settings os ligam (W14a).
+#[derive(Default)]
+struct PostPasses {
+    bloom: Option<PostTarget>,
+    grade: Option<PostTarget>,
+}
+
+/// Textura de pós + passe dono (bloom ou grade) e o tamanho da alocação.
+struct PostTarget {
+    /// `BloomPass` ou `GradePass`; o enum evita dois campos opcionais de tipos distintos.
+    pass: PostPass,
+    view: wgpu::TextureView,
+    width: u32,
+    height: u32,
+    /// Mantém a textura viva (o view sozinho não é dono do recurso).
+    _texture: wgpu::Texture,
+}
+
+enum PostPass {
+    Bloom(BloomPass),
+    Grade(GradePass),
+}
+
+impl PostTarget {
+    fn bloom(device: &wgpu::Device, width: u32, height: u32, plan: BloomPlan) -> Self {
+        let pass = BloomPass::new(device, width, height, plan);
+        let (texture, view) = post_texture(
+            device,
+            "hdr.bloom",
+            width,
+            height,
+            wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        Self {
+            pass: PostPass::Bloom(pass),
+            view,
+            width,
+            height,
+            _texture: texture,
+        }
+    }
+
+    fn grade(device: &wgpu::Device, width: u32, height: u32) -> Self {
+        let pass = GradePass::new(device, width, height);
+        let (texture, view) = post_texture(
+            device,
+            "hdr.sharp",
+            width,
+            height,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        Self {
+            pass: PostPass::Grade(pass),
+            view,
+            width,
+            height,
+            _texture: texture,
+        }
+    }
+
+    fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+}
+
+impl PostPasses {
+    /// Garante o `BloomPass` e a textura `hdr.bloom` no tamanho atual; reaproveita quando o tamanho
+    /// não mudou (só regrava o plano).
+    fn ensure_bloom(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, plan: BloomPlan) {
+        match &mut self.bloom {
+            Some(target) if target.size() == (width, height) => {
+                if let PostPass::Bloom(pass) = &target.pass {
+                    pass.set_plan(queue, plan);
+                }
+            }
+            slot => *slot = Some(PostTarget::bloom(device, width, height, plan)),
+        }
+    }
+
+    /// Garante o `GradePass` e a textura `hdr.sharp` no tamanho atual e grava os parâmetros.
+    fn ensure_grade(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, params: GradeParams) {
+        let recreate = self.grade.as_ref().is_none_or(|target| target.size() != (width, height));
+        if recreate {
+            self.grade = Some(PostTarget::grade(device, width, height));
+        }
+        let target = self.grade.as_mut().expect("grade criado acima");
+        if let PostPass::Grade(pass) = &mut target.pass {
+            pass.set_params(queue, params);
+        }
+    }
+}
+
+fn post_texture(device: &wgpu::Device, label: &str, width: u32, height: u32, usage: wgpu::TextureUsages) -> (wgpu::Texture, wgpu::TextureView) {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: HDR_FORMAT,
+        usage: usage | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    (texture, view)
 }
 
 /// BVH de mundo em GPU com a chave da geometria que o gerou.
@@ -284,8 +399,6 @@ impl FrameGraph {
         let shadow = ShadowMap::new(&mut gpu, &pipelines, 1, 1);
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
-        let tonemap_texture_bind = tonemap.texture_bind_group(&gpu.device, &targets);
-        let taa_tonemap_binds = taa_tonemap_binds(&gpu.device, &tonemap, &taa);
         let exposure = ExposurePass::new(&gpu.device);
         let exposure_texture_bind = exposure.texture_bind_group(&gpu.device, &targets);
         let readback = create_readback(&gpu.device, width, height);
@@ -301,7 +414,6 @@ impl FrameGraph {
             shadow,
             tonemap,
             tonemap_uniform_bind,
-            tonemap_texture_bind,
             exposure,
             exposure_texture_bind,
             readback,
@@ -313,7 +425,6 @@ impl FrameGraph {
             rt_scene: None,
             rt_builds: 0,
             taa,
-            taa_tonemap_binds,
             taa_valid: false,
             taa_scene: None,
             taa_camera: None,
@@ -322,6 +433,7 @@ impl FrameGraph {
             prev_jitter: None,
             #[cfg(feature = "native")]
             textures: TextureLoader::new(texture_roots_from_env()),
+            post: PostPasses::default(),
         }
     }
 
@@ -359,12 +471,12 @@ impl FrameGraph {
         // `texture_bytes` foi zerado: o `shadow.csm` continua vivo e volta a ser contado.
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
-        self.tonemap_texture_bind = self.tonemap.texture_bind_group(&self.gpu.device, &self.targets);
         self.rt.resize(&mut self.gpu, width, height);
         // Históricos do TAA novos: o próximo frame com TAA reinicia (sem ler histórico velho).
         self.taa.resize(&mut self.gpu, &self.targets);
-        self.taa_tonemap_binds = taa_tonemap_binds(&self.gpu.device, &self.tonemap, &self.taa);
         self.taa_valid = false;
+        // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
+        self.post = PostPasses::default();
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
@@ -583,16 +695,36 @@ impl FrameGraph {
             ExposureFrame::Preview => None,
         };
         let auto_exposure = settings.atmosphere.exposure.auto;
+        // W14a: decide os nós de pós antes de montar o uniform (a grade assume saturação/vinheta).
+        let pos = passes_de_pos(settings);
         // Still com EV congelado: o uniform já leva o EV medido no primeiro quadro da captura; sem
         // isso, prévia e primeiro quadro do still usam o EV manual (a auto-exposição o sobrescreve).
         let tone = match frozen_ev {
             Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
             _ => ToneParams::from_settings(settings),
         };
+        // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
+        let tone = if pos.grade { tone.without_grade_look() } else { tone };
         self.tonemap.update(&self.gpu.queue, tone);
         if auto_exposure {
             self.exposure
                 .update(&self.gpu.queue, ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still));
+        }
+        // Texturas do bloom/grade sob demanda: com os controles neutros nada é alocado (e o que
+        // estava alocado é liberado quando o controle desliga).
+        if !pos.bloom_down {
+            self.post.bloom = None;
+        }
+        if !pos.grade {
+            self.post.grade = None;
+        }
+        if pos.bloom_down {
+            self.post
+                .ensure_bloom(&self.gpu.device, &self.gpu.queue, self.width, self.height, bloom_plan(settings));
+        }
+        if pos.grade {
+            self.post
+                .ensure_grade(&self.gpu.device, &self.gpu.queue, self.width, self.height, grade_params(settings));
         }
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
@@ -837,15 +969,41 @@ impl FrameGraph {
         } else {
             passes.push(PassRun::new("taa", PassStatus::NoOp("AA temporal desligado neste preset (draft ou captura)")));
         }
-        passes.push(PassRun::new(
-            "bloom-down",
-            PassStatus::NoOp("bloom é a etapa E10 (F7); hdr.bloom não é alocado"),
-        ));
-        passes.push(PassRun::new("bloom-up", PassStatus::NoOp("bloom é a etapa E10 (F7); hdr.bloom não é alocado")));
-        passes.push(PassRun::new(
-            "sharpen",
-            PassStatus::NoOp("hdr.sharp é alias de hdr; sharpen real é a etapa E10 (F7)"),
-        ));
+        // Cor HDR que alimenta o bloom e a grade: saída do TAA ou o HDR do frame.
+        let scene_view: &wgpu::TextureView = if taa_on {
+            self.taa.history_views()[self.taa.newest()]
+        } else {
+            &self.targets.hdr.view
+        };
+        // bloom-down/bloom-up (W14a): pirâmide do bloom na ordem canônica (C14); sem peso, nenhum
+        // passe roda e `hdr.bloom` nem é alocado.
+        let bloom_active = pos.bloom_down && self.post.bloom.is_some();
+        if bloom_active {
+            let target = self.post.bloom.as_ref().expect("bloom alocado quando pedido");
+            let PostPass::Bloom(pass) = &target.pass else {
+                unreachable!("alvo de bloom com passe de grade")
+            };
+            pass.encode(&mut encoder, &BloomInputs { color: scene_view }, &BloomOutputs { bloom: &target.view });
+            passes.push(PassRun::new("bloom-down", PassStatus::Executed));
+            passes.push(PassRun::new("bloom-up", PassStatus::Executed));
+        } else {
+            passes.push(PassRun::new("bloom-down", PassStatus::NoOp("bloom desligado")));
+            passes.push(PassRun::new("bloom-up", PassStatus::NoOp("bloom desligado")));
+        }
+        // sharpen (W14a): o nó é a cadeia do `grade` (nitidez → correção de cor → vinheta) sobre o
+        // HDR linear, antes do tonemap; no neutro não executa e o tonemap lê a cor original.
+        let grade_view: Option<&wgpu::TextureView> = if pos.grade {
+            let target = self.post.grade.as_ref().expect("grade alocado quando pedido");
+            let PostPass::Grade(pass) = &target.pass else {
+                unreachable!("alvo de grade com passe de bloom")
+            };
+            pass.encode(&mut encoder, &GradeInputs { color: scene_view }, &GradeOutputs { color: &target.view });
+            passes.push(PassRun::new("sharpen", PassStatus::Executed));
+            Some(&target.view)
+        } else {
+            passes.push(PassRun::new("sharpen", PassStatus::NoOp("grade neutro: nitidez, cor e vinheta desligados")));
+            None
+        };
         // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
         // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
         // Still: o EV do primeiro quadro fica congelado e a cópia é pulada (o uniform já o tem).
@@ -862,13 +1020,16 @@ impl FrameGraph {
             ));
         }
 
-        // 10. tonemap (HDR → ldr.linear).
-        let tonemap_input = if taa_on {
-            &self.taa_tonemap_binds[self.taa.newest()]
+        // 10. tonemap (HDR → ldr.linear). Com bloom ligado o uniform soma `bloom·k` ao HDR
+        // (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a própria cor (não lida).
+        let color_view = grade_view.unwrap_or(scene_view);
+        let bloom_view = if bloom_active {
+            &self.post.bloom.as_ref().expect("bloom ativo").view
         } else {
-            &self.tonemap_texture_bind
+            color_view
         };
-        self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, tonemap_input);
+        let tonemap_input = self.tonemap.texture_bind_group_for_views(&self.gpu.device, color_view, bloom_view);
+        self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
         passes.push(PassRun::new("tonemap", PassStatus::Executed));
 
         // 11. encode: fora do frame time (a chamada é de quem consome o frame).
@@ -1101,15 +1262,6 @@ fn apply_jitter(matrix: &Mat4, jitter: [f32; 2]) -> Mat4 {
 
 fn distance(a: Vec3, b: Vec3) -> f32 {
     ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
-}
-
-/// Bind groups do `tonemap` para cada histórico do TAA (o tonemap lê o mais recente).
-fn taa_tonemap_binds(device: &wgpu::Device, tonemap: &TonemapPass, taa: &TaaPass) -> [wgpu::BindGroup; 2] {
-    let [first, second] = taa.history_views();
-    [
-        tonemap.texture_bind_group_for_view(device, first),
-        tonemap.texture_bind_group_for_view(device, second),
-    ]
 }
 
 fn mat4_to_uniform(matrix: &render_core::Mat4) -> [[f32; 4]; 4] {

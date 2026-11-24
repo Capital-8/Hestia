@@ -56,7 +56,13 @@ fn hash_f32(values: &[f32]) -> u64 {
 }
 
 fn settings_fixture() -> RenderSettings {
-    serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings.default.json")
+    let mut settings: RenderSettings =
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings.default.json");
+    // W14a: o hash de referência (`HASH_REFERENCIA_SEM_RT`) é do caminho neutro do pós. O default do
+    // projeto traz `grade.bloom = 0,1`, que agora liga a pirâmide e mudaria os bytes por desenho;
+    // este teste mede a sombra RT, então fixa o bloom em 0 (neutro).
+    settings.atmosphere.grade.bloom = 0.0;
+    settings
 }
 
 fn referencia() -> (SceneSnapshot, RenderSettings) {
