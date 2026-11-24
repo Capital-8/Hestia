@@ -45,7 +45,7 @@ export function applyPenSet(store: ProjectStore, id: string): GraphicsEdit {
     for (const level of store.project.levels) {
       const on = set.estiloPrancha || levelGraphicsOf(store.project, level.id).estiloPrancha === true;
       if (!on) continue;
-      const r = editLevelGraphics(store, level.id, { estiloPrancha: set.estiloPrancha }, LABEL);
+      const r = editLevelGraphics(store, level.id, set.estiloPrancha ? { estiloPrancha: true, thinLines: false } : { estiloPrancha: false, thinLines: true }, LABEL);
       if (!r.ok) {
         result = r;
         return;
@@ -53,7 +53,7 @@ export function applyPenSet(store: ProjectStore, id: string): GraphicsEdit {
     }
     const sectionOn = set.estiloPrancha || sectionGraphicsOf(store.project).estiloPrancha === true;
     if (sectionOn) {
-      const r = editSectionGraphics(store, { estiloPrancha: set.estiloPrancha }, LABEL);
+      const r = editSectionGraphics(store, set.estiloPrancha ? { estiloPrancha: true, thinLines: false } : { estiloPrancha: false, thinLines: true }, LABEL);
       if (!r.ok) result = r;
     }
   });
