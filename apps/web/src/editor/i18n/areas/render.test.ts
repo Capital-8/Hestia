@@ -54,10 +54,10 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'es/render.hud.backend.native', // "Nativo"
   'it/render.level.high', // "Alta"
   'it/render.ground.mode', // "Terreno"
-  'it/render.future.atmosphere.title', // "Atmosfera"
+  'it/render.sky.group.wind', // "Vento"
   'it/render.hud.backend.native', // "Nativo"
   'en/render.camera.exposure.manual', // "Manual"
-  'pl/render.future.atmosphere.title', // "Atmosfera"
+  'es/render.sky.clouds.cirrus', // "Cirros"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

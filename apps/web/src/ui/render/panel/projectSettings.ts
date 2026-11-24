@@ -8,23 +8,29 @@
 
 import {
   DEFAULT_RENDER_ATMOSPHERE,
+  DEFAULT_RENDER_CLOUDS,
   DEFAULT_RENDER_EXPOSURE,
+  DEFAULT_RENDER_FOG,
   DEFAULT_RENDER_GRADE,
   DEFAULT_RENDER_GROUND,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
+  DEFAULT_RENDER_WIND,
   type ProjectRender,
+  type RenderCloudSettings,
   type RenderDeepPartial,
   type RenderExposureSettings,
+  type RenderFogSettings,
   type RenderGradeSettings,
   type RenderGroundSettings,
   type RenderShadowsSettings,
   type RenderSunSettings,
+  type RenderWindSettings,
 } from '@hestia/model';
 import { countChanged } from './reset.ts';
 
-/** Seções que passaram a gravar em `Project.render` na F2.7/W10a. */
-export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'sun';
+/** Seções que passaram a gravar em `Project.render` na F2.7/W10a/W20b. */
+export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'sun' | 'atmosphere';
 
 export function shadowsPatch(patch: Partial<RenderShadowsSettings>): RenderDeepPartial<ProjectRender> {
   return { shadows: patch };
@@ -52,6 +58,10 @@ export function sunPatch(patch: SunPatch): RenderDeepPartial<ProjectRender> {
 export function atmospherePatch(patch: {
   exposure?: Partial<RenderExposureSettings>;
   grade?: Partial<RenderGradeSettings>;
+  clouds?: Partial<RenderCloudSettings>;
+  wind?: Partial<RenderWindSettings>;
+  fog?: Partial<RenderFogSettings>;
+  sun?: Partial<RenderSunSettings>;
 }): RenderDeepPartial<ProjectRender> {
   return { atmosphere: patch };
 }
@@ -63,13 +73,29 @@ const EXPOSURE_RESET_KEYS = ['auto', 'ev'] as const;
 const GRADE_RESET_KEYS = ['saturation', 'vignette', 'bloom', 'colorTemperature', 'colorTemperatureStrength'] as const;
 const SUN_RESET_KEYS = ['timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset'] as const;
 const SUN_INTENSITY_RESET_KEYS = ['intensity'] as const;
+/** Céu e atmosfera: só o que o painel edita (a sombra de nuvem fica em Sombras). */
+const CLOUD_RESET_KEYS = ['density', 'variety', 'cirrus', 'baseHeight', 'thickness', 'offsetX', 'offsetZ'] as const;
+const WIND_RESET_KEYS = ['strength', 'direction'] as const;
+const FOG_RESET_KEYS = ['density', 'height', 'steps'] as const;
+const SKY_SUN_RESET_KEYS = ['moonIntensity', 'moonSize', 'starBrightness'] as const;
 
 interface RenderSectionSlice {
   shadows: RenderShadowsSettings;
   ground: RenderGroundSettings;
   atmosphere: Pick<
     ProjectRender['atmosphere'],
-    'exposure' | 'grade' | 'timeOfDay' | 'date' | 'timeZone' | 'latitude' | 'longitude' | 'trueNorthOffset' | 'sun'
+    | 'exposure'
+    | 'grade'
+    | 'timeOfDay'
+    | 'date'
+    | 'timeZone'
+    | 'latitude'
+    | 'longitude'
+    | 'trueNorthOffset'
+    | 'sun'
+    | 'clouds'
+    | 'wind'
+    | 'fog'
   >;
 }
 
@@ -83,6 +109,14 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
       countChanged(render.atmosphere.sun, DEFAULT_RENDER_SUN, SUN_INTENSITY_RESET_KEYS)
     );
   }
+  if (section === 'atmosphere') {
+    return (
+      countChanged(render.atmosphere.clouds, DEFAULT_RENDER_CLOUDS, CLOUD_RESET_KEYS) +
+      countChanged(render.atmosphere.wind, DEFAULT_RENDER_WIND, WIND_RESET_KEYS) +
+      countChanged(render.atmosphere.fog, DEFAULT_RENDER_FOG, FOG_RESET_KEYS) +
+      countChanged(render.atmosphere.sun, DEFAULT_RENDER_SUN, SKY_SUN_RESET_KEYS)
+    );
+  }
   return (
     countChanged(render.atmosphere.exposure, DEFAULT_RENDER_EXPOSURE, EXPOSURE_RESET_KEYS) +
     countChanged(render.atmosphere.grade, DEFAULT_RENDER_GRADE, GRADE_RESET_KEYS)
@@ -92,7 +126,8 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
 /**
  * Patch do reset de seção. Em Câmera/exposição só os campos editáveis voltam ao padrão; os recursos
  * desabilitados de F7 (lente, DOF, FOV etc.) não são tocados. Em Sol e localização valem os padrões
- * do schema (hora 14, local 0/0, norte 0 e intensidade 1).
+ * do schema (hora 14, local 0/0, norte 0 e intensidade 1); em Céu e atmosfera, os de
+ * `DEFAULT_RENDER_CLOUDS`/`WIND`/`FOG` e da lua/estrelas (intensidade do sol fica em Sol).
  */
 export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPartial<ProjectRender> {
   if (section === 'shadows') return shadowsPatch({ ...DEFAULT_RENDER_SHADOWS });
@@ -106,6 +141,26 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
       longitude: DEFAULT_RENDER_ATMOSPHERE.longitude,
       trueNorthOffset: DEFAULT_RENDER_ATMOSPHERE.trueNorthOffset,
       sun: { intensity: DEFAULT_RENDER_SUN.intensity },
+    });
+  }
+  if (section === 'atmosphere') {
+    return atmospherePatch({
+      clouds: {
+        density: DEFAULT_RENDER_CLOUDS.density,
+        variety: DEFAULT_RENDER_CLOUDS.variety,
+        cirrus: DEFAULT_RENDER_CLOUDS.cirrus,
+        baseHeight: DEFAULT_RENDER_CLOUDS.baseHeight,
+        thickness: DEFAULT_RENDER_CLOUDS.thickness,
+        offsetX: DEFAULT_RENDER_CLOUDS.offsetX,
+        offsetZ: DEFAULT_RENDER_CLOUDS.offsetZ,
+      },
+      wind: { strength: DEFAULT_RENDER_WIND.strength, direction: DEFAULT_RENDER_WIND.direction },
+      fog: { density: DEFAULT_RENDER_FOG.density, height: DEFAULT_RENDER_FOG.height, steps: DEFAULT_RENDER_FOG.steps },
+      sun: {
+        moonIntensity: DEFAULT_RENDER_SUN.moonIntensity,
+        moonSize: DEFAULT_RENDER_SUN.moonSize,
+        starBrightness: DEFAULT_RENDER_SUN.starBrightness,
+      },
     });
   }
   return atmospherePatch({

@@ -7,9 +7,9 @@
  * todo ajuste de sessão vai por `onSession` (F1.12 envia ao backend). Abrir, navegar ou alternar seção
  * não chama nenhum dos dois — logo não grava `Project.render`.
  *
- * Qualidade (sessão), Saída, Sol e localização (W10a), Sombras, Terreno e Câmera/exposição (projeto)
- * têm corpo real. Atmosfera, Iluminação e Texturas seguem como acordeões desabilitados com motivo e
- * fase (`T-V1-051`).
+ * Qualidade (sessão), Saída, Sol e localização (W10a), Sombras, Terreno, Câmera/exposição e Céu e
+ * atmosfera (W20b) — nuvens, vento, névoa, lua e estrelas — têm corpo real. Iluminação e Texturas
+ * seguem como acordeões desabilitados com motivo e fase (`T-V1-051`).
  */
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
@@ -22,6 +22,7 @@ import { ShadowsSection, shadowsSummary } from './ShadowsSection.tsx';
 import { GroundSection, groundSummary } from './GroundSection.tsx';
 import { CameraSection, cameraSummary } from './CameraSection.tsx';
 import { SunSection, sunSummary } from './SunSection.tsx';
+import { CeuSection, skySummary } from './CeuSection.tsx';
 import { changedInProjectSection, type RenderProjectSectionId } from './projectSettings.ts';
 import { FUTURE_SECTIONS, RenderSection, type RenderPanelSectionId } from './RenderSection.tsx';
 import { countChanged, requestReset } from './reset.ts';
@@ -144,6 +145,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
     shadows: changedInProjectSection(render, 'shadows'),
     ground: changedInProjectSection(render, 'ground'),
     camera: changedInProjectSection(render, 'camera'),
+    atmosphere: changedInProjectSection(render, 'atmosphere'),
   };
   const changedTotal = Object.values(changedBySection).reduce((sum, value) => sum + value, 0);
   const confirm = confirmReset ?? nativeConfirm;
@@ -309,6 +311,26 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
           resetBlockedReason={blockReason ?? undefined}
         >
           <CameraSection
+            atmosphere={render.atmosphere}
+            advanced={ui.advanced}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="atmosphere"
+          title={t('render.section.atmosphere')}
+          summary={skySummary(render.atmosphere)}
+          open={open.has('atmosphere')}
+          enabled
+          onToggle={() => toggle('atmosphere')}
+          onReset={() => resetSection('atmosphere')}
+          resetLabel={t('render.reset.atmosphere')}
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <CeuSection
             atmosphere={render.atmosphere}
             advanced={ui.advanced}
             disabled={!!blockReason}

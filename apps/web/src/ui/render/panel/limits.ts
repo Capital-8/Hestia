@@ -65,6 +65,52 @@ export const GRADE_LIMITS = {
   temperatureStrengthStep: 0.05,
 } as const;
 
+/**
+ * Faixas da seção Céu e atmosfera (W20b; `SPEC-ATMOSFERA-V2 §7.1`/`§7.2`). São os mesmos limites da
+ * normalização do schema (`renderSettings.ts`: `normalizeClouds`/`normalizeWind`/`normalizeFog`/
+ * `normalizeSun`), que não exporta as faixas — o painel as declara aqui, uma única vez, e o teste prova
+ * os valores literais.
+ */
+export const SKY_LIMITS = {
+  cloudDensityMin: 0,
+  cloudDensityMax: 1,
+  cloudVarietyMin: 0,
+  cloudVarietyMax: 1,
+  cloudCirrusMin: 0,
+  cloudCirrusMax: 1,
+  cloudBaseHeightMin: 200,
+  cloudBaseHeightMax: 5000,
+  cloudBaseHeightStep: 50,
+  cloudThicknessMin: 100,
+  cloudThicknessMax: 3000,
+  cloudThicknessStep: 50,
+  cloudOffsetMin: -20000,
+  cloudOffsetMax: 20000,
+  cloudOffsetStep: 100,
+  windStrengthMin: 0,
+  windStrengthMax: 1,
+  windDirectionMin: 0,
+  windDirectionMax: 360,
+  windDirectionStep: 1,
+  fogDensityMin: 0,
+  fogDensityMax: 1,
+  fogHeightMin: 1,
+  fogHeightMax: 500,
+  fogHeightStep: 1,
+  /** `0` = auto (`RenderFogSettings.steps`); fora disso só 8…96. */
+  fogStepsAuto: 0,
+  fogStepsMin: 8,
+  fogStepsMax: 96,
+  fogStepsStep: 8,
+  moonIntensityMin: 0,
+  moonIntensityMax: 2,
+  moonSizeMin: 0.5,
+  moonSizeMax: 5,
+  moonSizeStep: 0.1,
+  starBrightnessMin: 0,
+  starBrightnessMax: 3,
+} as const;
+
 export type Severity = 'error' | 'warning';
 
 export interface LimitMessage {
@@ -81,6 +127,13 @@ export interface Choice<T> {
 
 /** Idioma ativo da UI (as regras de valor são puras, mas produzem texto traduzido). */
 const langOf = (): Lang => useI18n.getState().lang;
+
+/** Passos da névoa: `0` (auto) ou inteiro de 8 a 96 — recusa sem corrigir (`SPEC-ATMOSFERA-V2 §7.2`). */
+export function fogStepsProblem(value: number): string | null {
+  if (value === SKY_LIMITS.fogStepsAuto) return null;
+  if (Number.isInteger(value) && value >= SKY_LIMITS.fogStepsMin && value <= SKY_LIMITS.fogStepsMax) return null;
+  return t(langOf(), 'render.sky.fog.steps.error');
+}
 
 /** Megapixels com uma casa, no idioma da UI (`units-ok`: formatação centralizada em `fmtNum`). */
 const mega = (width: number, height: number): string => fmtNum((width * height) / 1_000_000, 1, langOf());
