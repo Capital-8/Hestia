@@ -401,11 +401,27 @@
   },
   {
     "pt": "Luminária",
-    "es": "Iluminación",
-    "de": "Beleuchtung",
-    "fr": "Éclairage",
-    "it": "Illuminazione",
-    "pl": "Oświetlenie"
+    "es": "Luminaria",
+    "de": "Leuchte",
+    "fr": "Luminaire",
+    "it": "Luminaria",
+    "pl": "Oprawa oświetleniowa"
+  },
+  {
+    "pt": "Coloca uma luminária da categoria Iluminação na planta ou no 3D; R gira 90° e Esc cancela.",
+    "es": "Coloca una luminaria de la categoría Iluminación en la planta o en el 3D; R gira 90° y Esc cancela.",
+    "de": "Setzt eine Leuchte der Kategorie Beleuchtung im Grundriss oder in 3D; R dreht um 90°, Esc bricht ab.",
+    "fr": "Place un luminaire de la catégorie Éclairage dans le plan ou en 3D ; R pivote de 90° et Échap annule.",
+    "it": "Inserisce una lampada della categoria Illuminazione nella pianta o nel 3D; R ruota di 90° ed Esc annulla.",
+    "pl": "Umieszcza oprawę z kategorii Oświetlenie w rzucie lub w 3D; R obraca o 90°, Esc anuluje."
+  },
+  {
+    "pt": "Só em planta ou 3D.",
+    "es": "Solo en planta o en 3D.",
+    "de": "Nur in Grundriss oder 3D.",
+    "fr": "Uniquement en plan ou en 3D.",
+    "it": "Solo in pianta o in 3D.",
+    "pl": "Tylko w rzucie lub w 3D."
   },
   {
     "pt": "Analisar",

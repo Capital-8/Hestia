@@ -31,6 +31,7 @@ export type ActionId =
   | 'corteAterro' | 'mapaCorteAterro'
   | 'loteDesenhar' | 'lotePorTabela' | 'indicesLote'
   | 'groupComponents' | 'ungroupComponents' | 'familyEditor' | 'componentBudget' | 'componentLibrary' | 'componentRun' | 'importFurniture' | 'myBlocks'
+  | 'lightFixture'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

@@ -1,0 +1,180 @@
+import { useState, type ReactElement } from 'react';
+import { type Component, type Familia } from '@hestia/model';
+import { editor } from '../editor/controller.ts';
+import { fmtNum, useT, type Dict } from '../editor/i18n.ts';
+import { Check, Group, NumField, Row, TextField } from './fields.tsx';
+import { comumDe, type Comum } from './componentPropAcoes.ts';
+import {
+  CHAVE_SOMBRA,
+  aplicarValorDeFotometria,
+  camposDaFotometria,
+  luzesDosComponentes,
+  type CampoNumericoFotometria,
+  type MotivoRecusaFotometria,
+} from './componentFotometria.ts';
+import { tm } from './moveisTextos.ts';
+
+/*
+ * Seção **Fotometria** das propriedades de uma luminária (ficha L4, `LUMINARIA §4`): fluxo (lm), temperatura de cor (K)
+ * ou cor, ângulos do feixe (só spot), medidas da fonte (mm), projeta sombra e o arquivo IES (desabilitado, "em breve").
+ *
+ * Os valores são os EFETIVOS (família + `luz.*` da instância); editar grava em `Component.values` e o "↺" volta ao valor
+ * da família. Com vários componentes da mesma família, valor diferente aparece como "Vários" e a edição vale para todos,
+ * numa única transação. A seção só existe quando a família tem o bloco `luz`.
+ */
+
+const MOTIVO_PARA_CHAVE: Record<MotivoRecusaFotometria, keyof Dict> = {
+  fora: 'mov_fora_faixa',
+  invalido: 'mov_valor_invalido',
+  cone: 'mov_luz_cone_ordem',
+};
+
+interface PropsFotometria {
+  familia: Familia;
+  components: readonly Component[];
+}
+
+export function ComponentFotometria({ familia, components }: PropsFotometria): ReactElement | null {
+  const { t, lang } = useT();
+  const [mensagens, setMensagens] = useState<Record<string, string>>({});
+  const luzBase = familia.luz;
+  if (!luzBase) return null;
+  if (components.length === 0) return null;
+
+  const luzes = luzesDosComponentes(familia, components);
+  const campos = camposDaFotometria(luzBase);
+  const numero = (v: number): string => fmtNum(v, 0, lang);
+
+  /** Texto da faixa aceita do campo, no idioma ativo (ex.: "1 a 1.000.000 lm", "menor que 45 °"). */
+  const textoDoLimite = (campo: CampoNumericoFotometria): string => {
+    const { limite, unidade } = campo;
+    switch (limite.tipo) {
+      case 'faixa':
+        return t('mov_luz_faixa_ab', { a: numero(limite.a), b: numero(limite.b), u: unidade });
+      case 'menor':
+        return t('mov_luz_menor_que', { v: numero(limite.v), u: unidade });
+      case 'maior':
+        return t('mov_luz_maior_que', { v: numero(limite.v), u: unidade });
+    }
+  };
+
+  const gravar = (chave: CampoNumericoFotometria['chave'] | typeof CHAVE_SOMBRA, valor: number | boolean | null, campo?: CampoNumericoFotometria): void => {
+    const r = aplicarValorDeFotometria(editor.store, components.map((c) => c.id), chave, valor);
+    setMensagens((atuais) => {
+      const proximas = { ...atuais };
+      if (r.ok) delete proximas[chave];
+      else proximas[chave] = campo ? t(MOTIVO_PARA_CHAVE[r.motivo], { faixa: textoDoLimite(campo) }) : t(MOTIVO_PARA_CHAVE[r.motivo]);
+      return proximas;
+    });
+  };
+
+  const temSobreposicao = (chave: string): boolean => components.some((c) => c.values?.[chave] !== undefined);
+
+  const campoNumerico = (campo: CampoNumericoFotometria): ReactElement => {
+    const efetivo: Comum<number> = comumDe(luzes, (l) => valorDoCampo(l, campo));
+    const id = `p-luz-${campo.chave.replace('.', '-')}`;
+    const erro = mensagens[campo.chave];
+    const faixa = textoDoLimite(campo);
+    return (
+      <div key={campo.chave}>
+        <Row label={t(campo.rotulo)} htmlFor={id}>
+          <NumField
+            id={id}
+            value={efetivo.misto ? null : efetivo.valor}
+            mixed={efetivo.misto}
+            decimals={0}
+            suffix={campo.unidade}
+            min={campo.min}
+            max={campo.max}
+            strictRange
+            title={faixa}
+            onValid={() => setMensagens((atuais) => semChave(atuais, campo.chave))}
+            onCommit={(v) => gravar(campo.chave, v, campo)}
+          />
+          <span className="hint" title={faixa}> {faixa}</span>
+        </Row>
+        {erro && <div className="hint" role="alert" style={{ color: 'var(--danger, #b42318)' }}>{erro}</div>}
+        {temSobreposicao(campo.chave) && (
+          <div className="prow">
+            <span />
+            <button
+              type="button"
+              className="chiplink"
+              title={tm('mov_luz_voltar_familia')}
+              aria-label={tm('mov_luz_voltar_familia')}
+              onClick={() => gravar(campo.chave, null)}
+            >
+              ↺
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const sombra = comumDe(luzes, (l) => l.projetaSombra);
+
+  return (
+    <Group title={tm('mov_grp_fotometria')} stateKey="fotometria">
+      {campos.map(campoNumerico)}
+      {luzBase.cor.modo === 'rgb' && (
+        <Row label={t('mov_luz_cor')} readOnly>
+          <span className="val">{luzBase.cor.rgb ?? ''}</span>
+        </Row>
+      )}
+      <Row label={t('mov_luz_sombra')} htmlFor="p-luz-sombra">
+        <Check
+          id="p-luz-sombra"
+          checked={sombra.valor}
+          mixed={sombra.misto}
+          onChange={(v) => gravar(CHAVE_SOMBRA, v)}
+        />
+        {temSobreposicao(CHAVE_SOMBRA) && (
+          <button
+            type="button"
+            className="chiplink"
+            title={tm('mov_luz_voltar_familia')}
+            aria-label={tm('mov_luz_voltar_familia')}
+            onClick={() => gravar(CHAVE_SOMBRA, null)}
+          >
+            ↺
+          </button>
+        )}
+      </Row>
+      {mensagens[CHAVE_SOMBRA] && (
+        <div className="hint" role="alert" style={{ color: 'var(--danger, #b42318)' }}>{mensagens[CHAVE_SOMBRA]}</div>
+      )}
+      <Row label={t('mov_luz_ies')} htmlFor="p-luz-ies">
+        <TextField id="p-luz-ies" value="" disabled placeholder={tm('mov_luz_ies_breve')} onCommit={() => undefined} />
+      </Row>
+    </Group>
+  );
+}
+
+/** Valor efetivo do campo na fonte já resolvida. */
+function valorDoCampo(luz: { fluxoLm: number; cor: { kelvin?: number }; conesGraus?: { interno: number; externo: number }; tamanhoMm?: { largura: number; altura?: number; raio?: number } }, campo: CampoNumericoFotometria): number {
+  switch (campo.chave) {
+    case 'luz.fluxoLm':
+      return luz.fluxoLm;
+    case 'luz.kelvin':
+      return luz.cor.kelvin ?? 0;
+    case 'luz.coneInterno':
+      return luz.conesGraus?.interno ?? 0;
+    case 'luz.coneExterno':
+      return luz.conesGraus?.externo ?? 0;
+    case 'luz.largura':
+      return luz.tamanhoMm?.largura ?? 0;
+    case 'luz.altura':
+      return luz.tamanhoMm?.altura ?? 0;
+    case 'luz.raio':
+      return luz.tamanhoMm?.raio ?? 0;
+  }
+}
+
+/** Remove um aviso do campo sem tocar nos outros. */
+function semChave(atuais: Record<string, string>, chave: string): Record<string, string> {
+  if (atuais[chave] === undefined) return atuais;
+  const proximas = { ...atuais };
+  delete proximas[chave];
+  return proximas;
+}

@@ -32,6 +32,7 @@ import { idPerimetroEditavel } from '../perimeter/perimeterEditavel.ts';
 import { useFamilia } from '../familia/familiaStore.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../editor/wallTiltActions.ts';
 import { usePaletaMoveis } from '../PaletaMoveis.tsx';
+import { iniciarInsercaoDeLuminaria } from './lightFixture.ts';
 import { useMontarFila } from '../MontarFila.tsx';
 import { useOrcamento } from '../OrcamentoProjeto.tsx';
 import { collabManager, useCollab } from '../../collab/session.ts';
@@ -520,6 +521,14 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   componentLibrary: { label: t('Biblioteca', 'Library'), icon: 'componentLibrary', hint: t('Paleta de móveis padrão: clique ou arraste para posicionar no 3D ou na planta.', 'Standard furniture palette: click or drag to place in 3D or plan.'), run: () => usePaletaMoveis.getState().alternar(), pressed: () => usePaletaMoveis.getState().aberta },
   componentBudget: { label: t('Orçamento do projeto', 'Project Budget'), icon: 'componentBudget', hint: t('Soma peças, ferragens e custo de todos os componentes do projeto.', 'Sums parts, hardware and cost of every component in the project.'), run: () => useOrcamento.getState().abrir() },
   componentRun: { label: t('Montar fila', 'Build Run'), icon: 'componentRun', hint: t('Monta uma fila de módulos contra a face de uma parede reta selecionada.', 'Builds a run of modules against the face of a selected straight wall.'), run: () => useMontarFila.getState().abrir() },
+  // Luminária (L4 · LUMINARIA §1): coloca uma instância da categoria Iluminação pelo mesmo caminho da Biblioteca.
+  lightFixture: {
+    label: t('Luminária', 'Lighting'),
+    icon: 'component',
+    hint: t('Coloca uma luminária da categoria Iluminação na planta ou no 3D; R gira 90° e Esc cancela.', 'Places a luminaire from the Lighting category in the plan or 3D view; R rotates 90° and Esc cancels.'),
+    run: () => { iniciarInsercaoDeLuminaria(); },
+    disabled: (c) => (c.view === 'plan' || c.view === '3d' ? false : t('Só em planta ou 3D.', 'Plan or 3D views only.')),
+  },
   schedWalls: sched(t('Tabela de paredes', 'Wall Schedule'), 'schedule'),
   schedFloors: sched(t('Tabela de pisos', 'Floor Schedule'), 'floorSchedule'),
   schedSlabs: sched(t('Tabela de lajes', 'Slab Schedule'), 'slabSchedule'),

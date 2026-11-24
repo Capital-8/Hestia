@@ -238,6 +238,26 @@ export const PT_MOVEIS = {
   mov_undo_girar_varios: 'Girar componentes',
   mov_undo_espelhar_varios: 'Espelhar componentes',
   mov_undo_duplicar: 'Duplicar componente',
+
+  // ---- fotometria da luminária (ficha L4, LUMINARIA §4) -----------------------------------------------------
+  mov_grp_fotometria: 'Fotometria',
+  mov_luz_fluxo: 'Fluxo luminoso',
+  mov_luz_temperatura: 'Temperatura de cor',
+  mov_luz_cor: 'Cor',
+  mov_luz_angulo_interno: 'Ângulo interno',
+  mov_luz_angulo_externo: 'Ângulo externo',
+  mov_luz_largura: 'Largura da fonte',
+  mov_luz_altura: 'Altura da fonte',
+  mov_luz_raio: 'Raio da fonte',
+  mov_luz_sombra: 'Projeta sombra',
+  mov_luz_ies: 'Arquivo IES',
+  mov_luz_ies_breve: 'em breve',
+  mov_luz_faixa_ab: '{a} a {b} {u}',
+  mov_luz_menor_que: 'menor que {v} {u}',
+  mov_luz_maior_que: 'maior que {v} {u}',
+  mov_luz_cone_ordem: 'O ângulo interno do feixe precisa ser menor que o externo.',
+  mov_luz_voltar_familia: 'Voltar ao valor da família',
+  mov_undo_fotometria: 'Editar fotometria',
 } as const;
 
 type D = Record<keyof typeof PT_MOVEIS, string>;
@@ -458,6 +478,26 @@ export const EN_MOVEIS: D = {
   mov_undo_girar_varios: 'Rotate components',
   mov_undo_espelhar_varios: 'Mirror components',
   mov_undo_duplicar: 'Duplicate component',
+
+  // ---- luminaire photometry (ficha L4, LUMINARIA §4) --------------------------------------------------------
+  mov_grp_fotometria: 'Photometry',
+  mov_luz_fluxo: 'Luminous flux',
+  mov_luz_temperatura: 'Color temperature',
+  mov_luz_cor: 'Color',
+  mov_luz_angulo_interno: 'Inner angle',
+  mov_luz_angulo_externo: 'Outer angle',
+  mov_luz_largura: 'Source width',
+  mov_luz_altura: 'Source height',
+  mov_luz_raio: 'Source radius',
+  mov_luz_sombra: 'Casts shadow',
+  mov_luz_ies: 'IES file',
+  mov_luz_ies_breve: 'coming soon',
+  mov_luz_faixa_ab: '{a} to {b} {u}',
+  mov_luz_menor_que: 'less than {v} {u}',
+  mov_luz_maior_que: 'greater than {v} {u}',
+  mov_luz_cone_ordem: 'The inner beam angle must be smaller than the outer angle.',
+  mov_luz_voltar_familia: 'Back to the family value',
+  mov_undo_fotometria: 'Edit photometry',
 };
 
 export const ES_MOVEIS: D = {
@@ -676,6 +716,26 @@ export const ES_MOVEIS: D = {
   mov_undo_girar_varios: 'Girar componentes',
   mov_undo_espelhar_varios: 'Reflejar componentes',
   mov_undo_duplicar: 'Duplicar componente',
+
+  // ---- fotometría de la luminaria (ficha L4, LUMINARIA §4) ---------------------------------------------------
+  mov_grp_fotometria: 'Fotometría',
+  mov_luz_fluxo: 'Flujo luminoso',
+  mov_luz_temperatura: 'Temperatura de color',
+  mov_luz_cor: 'Color',
+  mov_luz_angulo_interno: 'Ángulo interno',
+  mov_luz_angulo_externo: 'Ángulo externo',
+  mov_luz_largura: 'Ancho de la fuente',
+  mov_luz_altura: 'Alto de la fuente',
+  mov_luz_raio: 'Radio de la fuente',
+  mov_luz_sombra: 'Proyecta sombra',
+  mov_luz_ies: 'Archivo IES',
+  mov_luz_ies_breve: 'próximamente',
+  mov_luz_faixa_ab: '{a} a {b} {u}',
+  mov_luz_menor_que: 'menor que {v} {u}',
+  mov_luz_maior_que: 'mayor que {v} {u}',
+  mov_luz_cone_ordem: 'El ángulo interno del haz debe ser menor que el externo.',
+  mov_luz_voltar_familia: 'Volver al valor de la familia',
+  mov_undo_fotometria: 'Editar fotometría',
 };
 
 export const DE_MOVEIS: D = {
@@ -894,6 +954,26 @@ export const DE_MOVEIS: D = {
   mov_undo_girar_varios: 'Bauteile drehen',
   mov_undo_espelhar_varios: 'Bauteile spiegeln',
   mov_undo_duplicar: 'Bauteil duplizieren',
+
+  // ---- Photometrie der Leuchte (Ficha L4, LUMINARIA §4) -----------------------------------------------------
+  mov_grp_fotometria: 'Photometrie',
+  mov_luz_fluxo: 'Lichtstrom',
+  mov_luz_temperatura: 'Farbtemperatur',
+  mov_luz_cor: 'Farbe',
+  mov_luz_angulo_interno: 'Innerer Winkel',
+  mov_luz_angulo_externo: 'Äußerer Winkel',
+  mov_luz_largura: 'Quellenbreite',
+  mov_luz_altura: 'Quellenhöhe',
+  mov_luz_raio: 'Quellenradius',
+  mov_luz_sombra: 'Wirft Schatten',
+  mov_luz_ies: 'IES-Datei',
+  mov_luz_ies_breve: 'demnächst',
+  mov_luz_faixa_ab: '{a} bis {b} {u}',
+  mov_luz_menor_que: 'kleiner als {v} {u}',
+  mov_luz_maior_que: 'größer als {v} {u}',
+  mov_luz_cone_ordem: 'Der innere Strahlwinkel muss kleiner als der äußere sein.',
+  mov_luz_voltar_familia: 'Zum Familienwert zurückkehren',
+  mov_undo_fotometria: 'Photometrie bearbeiten',
 };
 
 export const FR_MOVEIS: D = {
@@ -1112,6 +1192,26 @@ export const FR_MOVEIS: D = {
   mov_undo_girar_varios: 'Pivoter les composants',
   mov_undo_espelhar_varios: 'Mettre les composants en miroir',
   mov_undo_duplicar: 'Dupliquer le composant',
+
+  // ---- photométrie du luminaire (fiche L4, LUMINARIA §4) ----------------------------------------------------
+  mov_grp_fotometria: 'Photométrie',
+  mov_luz_fluxo: 'Flux lumineux',
+  mov_luz_temperatura: 'Température de couleur',
+  mov_luz_cor: 'Couleur',
+  mov_luz_angulo_interno: 'Angle interne',
+  mov_luz_angulo_externo: 'Angle externe',
+  mov_luz_largura: 'Largeur de la source',
+  mov_luz_altura: 'Hauteur de la source',
+  mov_luz_raio: 'Rayon de la source',
+  mov_luz_sombra: 'Projette une ombre',
+  mov_luz_ies: 'Fichier IES',
+  mov_luz_ies_breve: 'bientôt disponible',
+  mov_luz_faixa_ab: 'de {a} à {b} {u}',
+  mov_luz_menor_que: 'inférieur à {v} {u}',
+  mov_luz_maior_que: 'supérieur à {v} {u}',
+  mov_luz_cone_ordem: 'L\'angle interne du faisceau doit être inférieur à l\'angle externe.',
+  mov_luz_voltar_familia: 'Revenir à la valeur de la famille',
+  mov_undo_fotometria: 'Modifier la photométrie',
 };
 
 export const IT_MOVEIS: D = {
@@ -1330,6 +1430,26 @@ export const IT_MOVEIS: D = {
   mov_undo_girar_varios: 'Ruota componenti',
   mov_undo_espelhar_varios: 'Specchia componenti',
   mov_undo_duplicar: 'Duplica componente',
+
+  // ---- fotometria della lampada (scheda L4, LUMINARIA §4) ---------------------------------------------------
+  mov_grp_fotometria: 'Fotometria',
+  mov_luz_fluxo: 'Flusso luminoso',
+  mov_luz_temperatura: 'Temperatura di colore',
+  mov_luz_cor: 'Colore',
+  mov_luz_angulo_interno: 'Angolo interno',
+  mov_luz_angulo_externo: 'Angolo esterno',
+  mov_luz_largura: 'Larghezza sorgente',
+  mov_luz_altura: 'Altezza sorgente',
+  mov_luz_raio: 'Raggio sorgente',
+  mov_luz_sombra: 'Proietta ombra',
+  mov_luz_ies: 'File IES',
+  mov_luz_ies_breve: 'prossimamente',
+  mov_luz_faixa_ab: 'da {a} a {b} {u}',
+  mov_luz_menor_que: 'inferiore a {v} {u}',
+  mov_luz_maior_que: 'superiore a {v} {u}',
+  mov_luz_cone_ordem: 'L\'angolo interno del fascio deve essere inferiore a quello esterno.',
+  mov_luz_voltar_familia: 'Torna al valore della famiglia',
+  mov_undo_fotometria: 'Modifica fotometria',
 };
 
 export const PL_MOVEIS: D = {
@@ -1548,4 +1668,24 @@ export const PL_MOVEIS: D = {
   mov_undo_girar_varios: 'Obróć komponenty',
   mov_undo_espelhar_varios: 'Odbij komponenty',
   mov_undo_duplicar: 'Duplikuj komponent',
+
+  // ---- fotometria oprawy (karta L4, LUMINARIA §4) ------------------------------------------------------------
+  mov_grp_fotometria: 'Fotometria',
+  mov_luz_fluxo: 'Strumień świetlny',
+  mov_luz_temperatura: 'Temperatura barwowa',
+  mov_luz_cor: 'Kolor',
+  mov_luz_angulo_interno: 'Kąt wewnętrzny',
+  mov_luz_angulo_externo: 'Kąt zewnętrzny',
+  mov_luz_largura: 'Szerokość źródła',
+  mov_luz_altura: 'Wysokość źródła',
+  mov_luz_raio: 'Promień źródła',
+  mov_luz_sombra: 'Rzuca cień',
+  mov_luz_ies: 'Plik IES',
+  mov_luz_ies_breve: 'wkrótce',
+  mov_luz_faixa_ab: 'od {a} do {b} {u}',
+  mov_luz_menor_que: 'mniej niż {v} {u}',
+  mov_luz_maior_que: 'więcej niż {v} {u}',
+  mov_luz_cone_ordem: 'Wewnętrzny kąt wiązki musi być mniejszy niż zewnętrzny.',
+  mov_luz_voltar_familia: 'Wróć do wartości rodziny',
+  mov_undo_fotometria: 'Edytuj fotometrię',
 };
