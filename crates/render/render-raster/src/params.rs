@@ -223,6 +223,16 @@ pub const SHADOW_DENOISE_FAR_M: f32 = 1.0e30;
 // Estrutural (não é orçamento): lado do grupo de trabalho dos computes do denoise (8×8 pixels).
 pub const SHADOW_DENOISE_LOCAL_SIZE: u32 = 8;
 
+// --- Luzes artificiais (E9: `lights.rs`, `lights_cpu.rs`, `shaders/lights.wgsl`) ---------------
+
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §1.4 — o Enscape deriva o alcance por raio contra a cena; sem BVH nesta
+// ficha, o alcance ausente é o raio em que a luz cai a 1 lx (escolha nossa, ver `docs/render/E9-LUZES.md`).
+pub const LIGHT_DERIVED_RANGE_MIN_LUX: f32 = 1.0;
+// spec: SPEC-COLOR-MANAGEMENT §7.2 — teto do alvo `Rgba16Float` (65.504); a incidência de uma luz é limitada a ele.
+pub const LIGHT_MAX_INCIDENT_LUX: f32 = 65_504.0;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §8.10 — `inner == outer` produz borda dura; abaixo deste span (em cosseno) o cone é degrau.
+pub const LIGHT_CONE_HARD_EDGE_EPS: f32 = 1.0e-6;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.
