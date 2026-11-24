@@ -12,6 +12,7 @@ import { VisualizadorFamilia, type CliqueFace3D, type CliqueVao3D, type ModoInte
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
+import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import './familia3d.css';
@@ -208,6 +209,15 @@ export function Familia3D({
     const bruto = env['esp'];
     return typeof bruto === 'number' && Number.isFinite(bruto) && bruto > 0 ? bruto : 18;
   }, [env]);
+  // Auxiliar da fonte de luz: só do editor. O alcance padrão acompanha o tamanho da família para o cone ficar visível.
+  const auxiliarLuz = useMemo(() => {
+    const comprimento = (['x', 'y', 'z'] as const).reduce((soma, eixo) => {
+      const faixa = limites[eixo];
+      return faixa === null ? soma : soma + (faixa.max - faixa.min) ** 2;
+    }, 0);
+    const alcancePadrao = Math.max(0.6, Math.sqrt(comprimento) * 0.8);
+    return dadosAuxiliarLuz(luzDaFamilia(familia), env, alcancePadrao);
+  }, [familia, env, limites]);
 
   useEffect(() => {
     pecasRef.current = pecas;
@@ -264,6 +274,10 @@ export function Familia3D({
   useEffect(() => {
     visualizadorRef.current?.definirVaos(vaos);
   }, [vaos]);
+
+  useEffect(() => {
+    visualizadorRef.current?.definirAuxiliarLuz(auxiliarLuz);
+  }, [auxiliarLuz]);
 
   useEffect(() => {
     visualizadorRef.current?.definirModoInteracao(modo3d, espessuraPadrao);

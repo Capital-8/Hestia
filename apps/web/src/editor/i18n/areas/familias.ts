@@ -4,7 +4,10 @@
  * Paridade PT/EN/ES/DE/FR/IT/PL pelo tipo `Record<keyof typeof PT_FAMILIAS, string>`.
  */
 
+import { PT_FAMILIAS_LUZ, EN_FAMILIAS_LUZ, ES_FAMILIAS_LUZ, DE_FAMILIAS_LUZ, FR_FAMILIAS_LUZ, IT_FAMILIAS_LUZ, PL_FAMILIAS_LUZ } from './familias-luz.ts';
+
 export const PT_FAMILIAS = {
+  ...PT_FAMILIAS_LUZ,
   fam_exp_selo: 'Experimental',
   fam_exp_aviso: 'Experimental: nada entra no projeto até “Carregar no projeto”.',
   fam_exp_dica: 'Editor de famílias em teste: controles e formato do arquivo podem mudar.',
@@ -21,11 +24,13 @@ export const PT_FAMILIAS = {
   fam_meus_erro_importar: 'Não foi possível importar: {motivo}',
   fam_meus_nenhum: 'nenhum modelo válido no arquivo',
   fam_meus_sem_armazenamento: 'O navegador não permite guardar modelos.',
+
 } as const;
 
 type D = Record<keyof typeof PT_FAMILIAS, string>;
 
 export const EN_FAMILIAS: D = {
+  ...EN_FAMILIAS_LUZ,
   fam_exp_selo: 'Experimental',
   fam_exp_aviso: 'Experimental: nothing enters the project until “Load into project”.',
   fam_exp_dica: 'Family editor under testing: controls and file format may change.',
@@ -42,9 +47,11 @@ export const EN_FAMILIAS: D = {
   fam_meus_erro_importar: 'Could not import: {motivo}',
   fam_meus_nenhum: 'no valid model in the file',
   fam_meus_sem_armazenamento: 'The browser does not allow saving models.',
+
 };
 
 export const ES_FAMILIAS: D = {
+  ...ES_FAMILIAS_LUZ,
   fam_exp_selo: 'Experimental',
   fam_exp_aviso: 'Experimental: nada entra en el proyecto hasta “Cargar en el proyecto”.',
   fam_exp_dica: 'Editor de familias en prueba: los controles y el formato del archivo pueden cambiar.',
@@ -61,9 +68,11 @@ export const ES_FAMILIAS: D = {
   fam_meus_erro_importar: 'No se pudo importar: {motivo}',
   fam_meus_nenhum: 'ningún modelo válido en el archivo',
   fam_meus_sem_armazenamento: 'El navegador no permite guardar modelos.',
+
 };
 
 export const DE_FAMILIAS: D = {
+  ...DE_FAMILIAS_LUZ,
   fam_exp_selo: 'Experimentell',
   fam_exp_aviso: 'Experimentell: Nichts gelangt ins Projekt, bis „In Projekt laden“ verwendet wird.',
   fam_exp_dica: 'Familieneditor in Erprobung: Steuerung und Dateiformat können sich ändern.',
@@ -80,9 +89,11 @@ export const DE_FAMILIAS: D = {
   fam_meus_erro_importar: 'Import nicht möglich: {motivo}',
   fam_meus_nenhum: 'kein gültiges Modell in der Datei',
   fam_meus_sem_armazenamento: 'Der Browser erlaubt das Speichern von Modellen nicht.',
+
 };
 
 export const FR_FAMILIAS: D = {
+  ...FR_FAMILIAS_LUZ,
   fam_exp_selo: 'Expérimental',
   fam_exp_aviso: 'Expérimental : rien n\'entre dans le projet avant « Charger dans le projet ».',
   fam_exp_dica: 'Éditeur de familles en test : les commandes et le format de fichier peuvent changer.',
@@ -99,9 +110,11 @@ export const FR_FAMILIAS: D = {
   fam_meus_erro_importar: 'Impossible d\'importer : {motivo}',
   fam_meus_nenhum: 'aucun modèle valide dans le fichier',
   fam_meus_sem_armazenamento: 'Le navigateur ne permet pas d\'enregistrer des modèles.',
+
 };
 
 export const IT_FAMILIAS: D = {
+  ...IT_FAMILIAS_LUZ,
   fam_exp_selo: 'Sperimentale',
   fam_exp_aviso: 'Sperimentale: niente entra nel progetto finché non si usa «Carica nel progetto».',
   fam_exp_dica: 'Editor di famiglie in prova: comandi e formato del file possono cambiare.',
@@ -118,9 +131,11 @@ export const IT_FAMILIAS: D = {
   fam_meus_erro_importar: 'Impossibile importare: {motivo}',
   fam_meus_nenhum: 'nessun modello valido nel file',
   fam_meus_sem_armazenamento: 'Il browser non consente di salvare i modelli.',
+
 };
 
 export const PL_FAMILIAS: D = {
+  ...PL_FAMILIAS_LUZ,
   fam_exp_selo: 'Eksperymentalne',
   fam_exp_aviso: 'Eksperymentalne: nic nie trafia do projektu, dopóki nie użyjesz „Wczytaj do projektu”.',
   fam_exp_dica: 'Edytor rodzin w fazie testów: sterowanie i format pliku mogą się zmienić.',
@@ -137,4 +152,5 @@ export const PL_FAMILIAS: D = {
   fam_meus_erro_importar: 'Nie udało się zaimportować: {motivo}',
   fam_meus_nenhum: 'brak poprawnych modeli w pliku',
   fam_meus_sem_armazenamento: 'Przeglądarka nie pozwala zapisywać modeli.',
+
 };

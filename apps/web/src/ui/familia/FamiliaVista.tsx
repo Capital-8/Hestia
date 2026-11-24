@@ -1,4 +1,5 @@
 import type { PecaResolvida } from '@hestia/engine';
+import type { FonteDeLuz } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { corDaPeca, mm, visiveis, type Pt } from './familiaDesenho.ts';
 import type { DetalheFamilia, VistaFamilia } from './familiaStore.ts';
@@ -16,6 +17,8 @@ export interface FamiliaVistaProps {
   explodir: number;
   portas: boolean;
   detalhe: DetalheFamilia;
+  /** Bloco `luz` da família: na planta desenha o símbolo de luminária (círculo com raios). */
+  luz?: FonteDeLuz;
 }
 
 const fmt = (pts: Pt[]): string => pts.map((p) => p.join(',')).join(' ');
@@ -61,7 +64,7 @@ function Cota({ a, b, texto, k, tx, ty }: { a: Pt; b: Pt; texto: string; k: numb
   );
 }
 
-export function FamiliaVista({ pecas, vista, sel, onSel, explodir, portas, detalhe }: FamiliaVistaProps): ReactElement {
+export function FamiliaVista({ pecas, vista, sel, onSel, explodir, portas, detalhe, luz }: FamiliaVistaProps): ReactElement {
   const ps = visiveis(pecas, detalhe, portas, explodir * 0.07);
   const formas = formas2d(ps, vista);
   const todos = formas.flatMap((f) => f.pts);
@@ -80,6 +83,12 @@ export function FamiliaVista({ pecas, vista, sel, onSel, explodir, portas, detal
   const altura = mm(maxy - miny);
   const horizontal = vista === 'lateral' ? `P ${largura}` : `L ${largura}`;
   const vertical = vista === 'planta' ? `P ${altura}` : `A ${altura}`;
+  // Símbolo da fonte de luz (planta): posição local da luz ou centro da família; tamanho proporcional ao desenho.
+  const localLuz = luz?.posicaoLocalMm;
+  const centroLuz: Pt = localLuz !== undefined
+    ? [localLuz.x / 1000, -localLuz.y / 1000]
+    : [(minx + maxx) / 2, (miny + maxy) / 2];
+  const raioLuz = Math.max(0.03, Math.min(0.15, Math.max(maxx - minx, maxy - miny) * 0.25));
   return (
     <svg viewBox={`0 0 ${LARG} ${ALT}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`Família, vista ${vista}`}>
       <g transform={`translate(${tx},${ty}) scale(${k})`} strokeLinejoin="round">
@@ -88,6 +97,24 @@ export function FamiliaVista({ pecas, vista, sel, onSel, explodir, portas, detal
             <polygon points={fmt(f.pts)} fill={f.cor} fillOpacity={vista === 'planta' ? 0.75 : 1} stroke={f.id === sel ? 'var(--accent)' : 'var(--line-strong)'} strokeWidth={f.id === sel ? 2 : 0.8} vectorEffect="non-scaling-stroke" />
           </g>
         ))}
+        {luz !== undefined && vista === 'planta' && (
+          <g data-auxiliar="luz" fill="none" stroke="var(--accent)" strokeWidth={1.2}>
+            <circle cx={centroLuz[0]} cy={centroLuz[1]} r={raioLuz} vectorEffect="non-scaling-stroke" />
+            {[45, 135, 225, 315].map((graus) => {
+              const a = (graus * Math.PI) / 180;
+              return (
+                <line
+                  key={graus}
+                  x1={centroLuz[0] + raioLuz * Math.cos(a)}
+                  y1={centroLuz[1] + raioLuz * Math.sin(a)}
+                  x2={centroLuz[0] + raioLuz * 1.6 * Math.cos(a)}
+                  y2={centroLuz[1] + raioLuz * 1.6 * Math.sin(a)}
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
+          </g>
+        )}
       </g>
       {explodir === 0 && vista === 'frente' && <><Cota a={[minx, maxy + m]} b={[maxx, maxy + m]} texto={horizontal} k={k} tx={tx} ty={ty} /><Cota a={[minx - m, miny]} b={[minx - m, maxy]} texto={vertical} k={k} tx={tx} ty={ty} /></>}
       {explodir === 0 && vista === 'lateral' && <><Cota a={[minx, maxy + m]} b={[maxx, maxy + m]} texto={horizontal} k={k} tx={tx} ty={ty} /><Cota a={[minx - m, miny]} b={[minx - m, maxy]} texto={vertical} k={k} tx={tx} ty={ty} /></>}

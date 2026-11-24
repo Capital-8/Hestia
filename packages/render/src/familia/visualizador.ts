@@ -1,6 +1,7 @@
 import { malhaDasPecas, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { liberarAuxiliarLuz, montarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
 import {
   deslocamentoDeExplosao,
   distanciaDeEnquadramento,
@@ -65,6 +66,7 @@ export class VisualizadorFamilia {
   private readonly ouvintesClicarFace = new Set<(clique: CliqueFace3D) => void>();
   private readonly indiceDoObjeto = new WeakMap<THREE.Object3D, number>();
   private readonly vaosOverlay = new VaosOverlay();
+  private auxiliarLuz: THREE.Group | null = null;
   private visuais: PecaNaCena[] = [];
   private pecas: readonly PecaResolvida[] = [];
   private esfera: { centro: [number, number, number]; raio: number } = { centro: [0, 0, 0], raio: 1 };
@@ -168,6 +170,21 @@ export class VisualizadorFamilia {
     this.vaosOverlay.definirVaos(vaos);
     if (estavaEmHover && this.vaosOverlay.obterHoverVaoAtual() === null) {
       this.notificarPassarVao(null);
+    }
+    this.agendarDesenho();
+  }
+
+  /** Define o auxiliar 3D da fonte de luz da família (cone/forma/raio) ou `null` para removê-lo. Só do editor. */
+  definirAuxiliarLuz(dados: DadosAuxiliarLuz | null): void {
+    if (this.destruido) return;
+    if (this.auxiliarLuz !== null) {
+      this.raiz.remove(this.auxiliarLuz);
+      liberarAuxiliarLuz(this.auxiliarLuz);
+      this.auxiliarLuz = null;
+    }
+    if (dados !== null) {
+      this.auxiliarLuz = montarAuxiliarLuz(dados);
+      this.raiz.add(this.auxiliarLuz);
     }
     this.agendarDesenho();
   }
@@ -310,6 +327,11 @@ export class VisualizadorFamilia {
     this.limparPecas();
     this.vaosOverlay.destruir();
     this.raiz.remove(this.vaosOverlay.grupo);
+    if (this.auxiliarLuz !== null) {
+      this.raiz.remove(this.auxiliarLuz);
+      liberarAuxiliarLuz(this.auxiliarLuz);
+      this.auxiliarLuz = null;
+    }
     this.geoDisco.dispose();
     this.geoCaixa.dispose();
     this.matMarcador.dispose();
