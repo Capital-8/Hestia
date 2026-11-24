@@ -8,8 +8,6 @@
 //! antes do cosseno da normal (`I/d² · janela · cone · cor`); [`illuminance_at`] aplica o cosseno
 //! e devolve `E = I·cosθ/d² · janela · cone · cor` em lux. O BRDF e a sombra ficam com o chamador.
 
-use render_core::params::LIGHT_RANGE_MAX_M;
-
 use crate::lights::{derived_range, GpuLight, LIGHT_FLAG_SPOT};
 use crate::params::{LIGHT_CONE_HARD_EDGE_EPS, LIGHT_MAX_INCIDENT_LUX};
 
@@ -124,6 +122,7 @@ pub fn illuminance_at(world_pos: [f32; 3], normal: [f32; 3], light: &GpuLight) -
 
 #[cfg(test)]
 mod tests {
+    use render_core::params::LIGHT_RANGE_MAX_M;
     use render_core::scene::{LightKind, SceneLight};
     use render_core::Vec3;
 
