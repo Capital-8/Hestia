@@ -34,6 +34,8 @@ pub mod ground_mask;
 pub mod lights;
 pub mod lights_cpu;
 pub mod material;
+pub mod material_ext;
+pub mod material_ext_cpu;
 pub mod octahedral;
 pub mod params;
 pub mod pipeline;
