@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
-import { DEFAULT_RENDER_OUTPUT, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { DEFAULT_RENDER_LENS, DEFAULT_RENDER_OUTPUT, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
@@ -56,6 +56,8 @@ export interface RenderPanelRender {
   shadows: ProjectRender['shadows'];
   ground: ProjectRender['ground'];
   atmosphere: ProjectRender['atmosphere'];
+  /** Lente de pós (W20e); ausente = DOF/motion blur desligados. */
+  lens?: ProjectRender['lens'];
 }
 
 /** Reset de seção: Qualidade é sessão; as demais gravam em `Project.render`. */
@@ -312,6 +314,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
         >
           <CameraSection
             atmosphere={render.atmosphere}
+            lens={render.lens ?? DEFAULT_RENDER_LENS}
             advanced={ui.advanced}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}

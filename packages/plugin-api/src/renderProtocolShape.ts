@@ -28,7 +28,7 @@ function mapArray(value: WireObject, key: string, clean: (child: unknown) => unk
 }
 
 const VEC3 = ['x', 'y', 'z'] as const;
-const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground'] as const;
+const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens'] as const;
 const ATMOSPHERE_KEYS = [
   'timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset',
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade',
@@ -47,6 +47,7 @@ const GRADE_KEYS = [
 const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps'] as const;
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
+const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
 const LIMIT_KEYS = ['maxEntities', 'maxTriangles', 'maxVerticesPerMesh', 'maxSnapshotBytes', 'maxDeltaBytes', 'maxTextureDim'] as const;
 const TEXTURE_KEYS = ['maxDimension', 'formats', 'mips', 'compressed', 'decode', 'cache', 'downscale'] as const;
@@ -91,6 +92,16 @@ export function cleanRenderSettings(value: unknown): WireObject {
   mapChild(out, 'quality', (v) => pick(v, QUALITY_KEYS));
   mapChild(out, 'shadows', (v) => pick(v, SHADOW_KEYS));
   mapChild(out, 'ground', (v) => pick(v, GROUND_KEYS));
+  // `#[serde(default)]` de cada campo de `LensSettings`: o Rust materializa os defaults dentro do
+  // objeto quando ele existe; o hash canônico só tem `lens` se o settings o trouxer.
+  if (isObj(out.lens)) {
+    const lens = pick(out.lens, LENS_KEYS);
+    lens.dofEnabled ??= false;
+    lens.focusDistance ??= 10;
+    lens.aperture ??= 5.6;
+    lens.motionBlur ??= 0;
+    out.lens = lens;
+  }
   return out;
 }
 

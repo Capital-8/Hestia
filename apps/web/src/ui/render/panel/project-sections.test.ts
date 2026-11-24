@@ -126,17 +126,26 @@ describe('F2.7 — desabilitação com motivo', () => {
     expect(chunk).toContain('Compensação (EV)');
   });
 
-  it('bloom e temperatura de cor ficam ativos; lente, aberração, DOF e FOV seguem com selo F7', () => {
+  it('bloom, temperatura, DOF e motion blur ficam ativos; lente, aberração e FOV seguem com selo F7', () => {
     const chunk = sectionOf(html(), 'camera');
-    for (const field of ['rp-grade-bloom', 'rp-grade-temperature', 'rp-grade-temperature-strength']) {
+    for (const field of [
+      'rp-grade-bloom',
+      'rp-grade-temperature',
+      'rp-grade-temperature-strength',
+      'rp-dof-enabled',
+      'rp-dof-focus',
+      'rp-dof-aperture',
+      'rp-motion-blur',
+    ]) {
       expect(chunk).toContain(`data-field="${field}"`);
       expect(chunk).not.toMatch(new RegExp(`id="${field}"[^>]*disabled`));
     }
-    for (const field of ['rp-lens-flare', 'rp-chromatic-aberration', 'rp-dof', 'rp-fov']) {
+    for (const field of ['rp-lens-flare', 'rp-chromatic-aberration', 'rp-fov']) {
       expect(chunk).toContain(`data-field="${field}"`);
     }
     expect(chunk).not.toContain('Bloom — F7.');
     expect(chunk).not.toContain('Temperatura de cor — F7.');
+    expect(chunk).not.toContain('Profundidade de campo — F7.');
     expect(chunk).toContain('Lens flare — F7.');
   });
 
@@ -158,6 +167,7 @@ describe('F2.7 — reset de seção e ordem', () => {
         exposure: { auto: true, ev: 0 },
         grade: { saturation: 1, vignette: 0, bloom: 0.1, colorTemperature: 6500, colorTemperatureStrength: 0 },
       },
+      lens: { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 },
     });
   });
 

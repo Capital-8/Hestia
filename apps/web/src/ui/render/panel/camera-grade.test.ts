@@ -13,6 +13,7 @@ import {
   DEFAULT_RENDER_ATMOSPHERE,
   DEFAULT_RENDER_GRADE,
   DEFAULT_RENDER_GROUND,
+  DEFAULT_RENDER_LENS,
   DEFAULT_RENDER_SHADOWS,
 } from '@hestia/model';
 import { CameraSection } from './CameraSection.tsx';
@@ -23,6 +24,7 @@ const markupOf = (advanced: boolean): string =>
   renderToStaticMarkup(
     createElement(CameraSection, {
       atmosphere: DEFAULT_RENDER_ATMOSPHERE,
+      lens: DEFAULT_RENDER_LENS,
       advanced,
       onCommit: vi.fn(),
     }),
@@ -70,6 +72,7 @@ describe('W16b — commit de bloom e temperatura de cor', () => {
         exposure: { auto: true, ev: 0 },
         grade: { saturation: 1, vignette: 0, bloom: 0.1, colorTemperature: 6500, colorTemperatureStrength: 0 },
       },
+      lens: { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 },
     });
   });
 

@@ -13,6 +13,7 @@ import {
   DEFAULT_RENDER_FOG,
   DEFAULT_RENDER_GRADE,
   DEFAULT_RENDER_GROUND,
+  DEFAULT_RENDER_LENS,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
   DEFAULT_RENDER_WIND,
@@ -23,6 +24,7 @@ import {
   type RenderFogSettings,
   type RenderGradeSettings,
   type RenderGroundSettings,
+  type RenderLensSettings,
   type RenderShadowsSettings,
   type RenderSunSettings,
   type RenderWindSettings,
@@ -66,11 +68,17 @@ export function atmospherePatch(patch: {
   return { atmosphere: patch };
 }
 
+/** Patch da lente (`Project.render.lens`): mesmo construtor puro de `atmospherePatch`. */
+export function lensPatch(patch: Partial<RenderLensSettings>): RenderDeepPartial<ProjectRender> {
+  return { lens: patch };
+}
+
 /** Campos editáveis de cada seção, para a confirmação do reset (`UI §7.12`). */
 const SHADOWS_RESET_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_RESET_KEYS = ['mode', 'color', 'roughness'] as const;
 const EXPOSURE_RESET_KEYS = ['auto', 'ev'] as const;
 const GRADE_RESET_KEYS = ['saturation', 'vignette', 'bloom', 'colorTemperature', 'colorTemperatureStrength'] as const;
+const LENS_RESET_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
 const SUN_RESET_KEYS = ['timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset'] as const;
 const SUN_INTENSITY_RESET_KEYS = ['intensity'] as const;
 /** Céu e atmosfera: só o que o painel edita (a sombra de nuvem fica em Sombras). */
@@ -82,6 +90,7 @@ const SKY_SUN_RESET_KEYS = ['moonIntensity', 'moonSize', 'starBrightness'] as co
 interface RenderSectionSlice {
   shadows: RenderShadowsSettings;
   ground: RenderGroundSettings;
+  lens?: RenderLensSettings;
   atmosphere: Pick<
     ProjectRender['atmosphere'],
     | 'exposure'
@@ -119,15 +128,16 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
   }
   return (
     countChanged(render.atmosphere.exposure, DEFAULT_RENDER_EXPOSURE, EXPOSURE_RESET_KEYS) +
-    countChanged(render.atmosphere.grade, DEFAULT_RENDER_GRADE, GRADE_RESET_KEYS)
+    countChanged(render.atmosphere.grade, DEFAULT_RENDER_GRADE, GRADE_RESET_KEYS) +
+    countChanged(render.lens ?? DEFAULT_RENDER_LENS, DEFAULT_RENDER_LENS, LENS_RESET_KEYS)
   );
 }
 
 /**
- * Patch do reset de seção. Em Câmera/exposição só os campos editáveis voltam ao padrão; os recursos
- * desabilitados de F7 (lente, DOF, FOV etc.) não são tocados. Em Sol e localização valem os padrões
- * do schema (hora 14, local 0/0, norte 0 e intensidade 1); em Céu e atmosfera, os de
- * `DEFAULT_RENDER_CLOUDS`/`WIND`/`FOG` e da lua/estrelas (intensidade do sol fica em Sol).
+ * Patch do reset de seção. Em Câmera/exposição só os campos editáveis voltam ao padrão: exposição,
+ * grade e lente (DOF/motion blur). Os recursos ainda desabilitados de F7 (FOV, flare, aberração) não são
+ * tocados. Em Sol e localização valem os padrões do schema (hora 14, local 0/0, norte 0 e intensidade 1);
+ * em Céu e atmosfera, os de `DEFAULT_RENDER_CLOUDS`/`WIND`/`FOG` e da lua/estrelas (intensidade do sol fica em Sol).
  */
 export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPartial<ProjectRender> {
   if (section === 'shadows') return shadowsPatch({ ...DEFAULT_RENDER_SHADOWS });
@@ -163,14 +173,17 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
       },
     });
   }
-  return atmospherePatch({
-    exposure: { auto: DEFAULT_RENDER_EXPOSURE.auto, ev: DEFAULT_RENDER_EXPOSURE.ev },
-    grade: {
-      saturation: DEFAULT_RENDER_GRADE.saturation,
-      vignette: DEFAULT_RENDER_GRADE.vignette,
-      bloom: DEFAULT_RENDER_GRADE.bloom,
-      colorTemperature: DEFAULT_RENDER_GRADE.colorTemperature,
-      colorTemperatureStrength: DEFAULT_RENDER_GRADE.colorTemperatureStrength,
-    },
-  });
+  return {
+    ...atmospherePatch({
+      exposure: { auto: DEFAULT_RENDER_EXPOSURE.auto, ev: DEFAULT_RENDER_EXPOSURE.ev },
+      grade: {
+        saturation: DEFAULT_RENDER_GRADE.saturation,
+        vignette: DEFAULT_RENDER_GRADE.vignette,
+        bloom: DEFAULT_RENDER_GRADE.bloom,
+        colorTemperature: DEFAULT_RENDER_GRADE.colorTemperature,
+        colorTemperatureStrength: DEFAULT_RENDER_GRADE.colorTemperatureStrength,
+      },
+    }),
+    lens: { ...DEFAULT_RENDER_LENS },
+  };
 }
