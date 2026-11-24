@@ -19,22 +19,6 @@ function corte(patch?: DeepPartial<ViewGraphics>): SectionInput {
 
 const oculto = (extra: DeepPartial<ViewGraphics> = {}): DeepPartial<ViewGraphics> => ({ style: 'hiddenLine', detail: 'medium', ...extra });
 
-/** Strokes da fixture sem `estiloPrancha`, literais da saída de hoje (níveis, camadas cortadas em cinza e silhueta). */
-const STROKES_SEM_PRANCHA = [
-  { pts: [{ x: -0.5, y: 0 }, { x: 2.5, y: 0 }], closed: false, widthPx: 1, color: '#7a828c', alpha: 0.9, dash: [10, 5] },
-  { pts: [{ x: 2.5, y: 0 }, { x: 2.26, y: 0.32000000000000006 }, { x: 2.74, y: 0.32000000000000006 }, { x: 2.5, y: 0 }], closed: false, widthPx: 1, color: '#7a828c', alpha: 0.9 },
-  { pts: [{ x: 2.5, y: 0 }, { x: 2.5, y: 0.08000000000000002 }, { x: 2.44, y: 0.08000000000000002 }, { x: 2.38, y: 0.16000000000000003 }, { x: 2.5, y: 0.16000000000000003 }, { x: 2.5, y: 0.24000000000000005 }, { x: 2.32, y: 0.24000000000000005 }, { x: 2.5, y: 0.24000000000000005 }, { x: 2.5, y: 0.32000000000000006 }], closed: false, widthPx: 1, color: '#7a828c', alpha: 0.9 },
-  { pts: [{ x: -0.5, y: 3 }, { x: 2.5, y: 3 }], closed: false, widthPx: 1, color: '#7a828c', alpha: 0.9, dash: [10, 5] },
-  { pts: [{ x: 2.5, y: 3 }, { x: 2.26, y: 3.3200000000000003 }, { x: 2.74, y: 3.3200000000000003 }, { x: 2.5, y: 3 }], closed: false, widthPx: 1, color: '#7a828c', alpha: 0.9 },
-  { pts: [{ x: 2.5, y: 3 }, { x: 2.5, y: 3.08 }, { x: 2.44, y: 3.08 }, { x: 2.38, y: 3.16 }, { x: 2.5, y: 3.16 }, { x: 2.5, y: 3.24 }, { x: 2.32, y: 3.24 }, { x: 2.5, y: 3.24 }, { x: 2.5, y: 3.3200000000000003 }], closed: false, widthPx: 1, color: '#7a828c', alpha: 0.9 },
-  { pts: [{ x: 0.908, y: 0 }, { x: 0.91, y: 0 }, { x: 0.91, y: 3 }, { x: 0.908, y: 3 }], closed: true, widthPx: 3, papel: { mm: 0.5, escala: 100 }, color: '#68696b', alpha: 1 },
-  { pts: [{ x: 1.09, y: 0 }, { x: 1.092, y: 0 }, { x: 1.092, y: 3 }, { x: 1.09, y: 3 }], closed: true, widthPx: 3, papel: { mm: 0.5, escala: 100 }, color: '#68696b', alpha: 1 },
-  { pts: [{ x: 0.91, y: 0 }, { x: 0.93, y: 0 }, { x: 0.93, y: 3 }, { x: 0.91, y: 3 }], closed: true, widthPx: 3, papel: { mm: 0.5, escala: 100 }, color: '#68696b', alpha: 1 },
-  { pts: [{ x: 1.07, y: 0 }, { x: 1.09, y: 0 }, { x: 1.09, y: 3 }, { x: 1.07, y: 3 }], closed: true, widthPx: 3, papel: { mm: 0.5, escala: 100 }, color: '#68696b', alpha: 1 },
-  { pts: [{ x: 0.93, y: 0 }, { x: 1.07, y: 0 }, { x: 1.07, y: 3 }, { x: 0.93, y: 3 }], closed: true, widthPx: 3, papel: { mm: 0.5, escala: 100 }, color: '#68696b', alpha: 1 },
-  { pts: [{ x: 0.908, y: 0 }, { x: 1.092, y: 0 }, { x: 1.092, y: 3 }, { x: 0.908, y: 3 }], closed: true, widthPx: 2.2, color: '#16181c', alpha: 1 },
-];
-
 describe('corte em estilo de prancha (linha oculta)', () => {
   it('todo preenchimento fica no papel e toda hachura fica em cinza neutro', () => {
     const d = buildSectionDrawList(corte(oculto({ estiloPrancha: true })));
@@ -49,12 +33,14 @@ describe('corte em estilo de prancha (linha oculta)', () => {
     }
   });
 
-  it('sem o campo, a mesma entrada mantém a cor misturada e a hachura do material de hoje', () => {
+  it('sem o campo, o corte já sai em papel e hachura cinza: o campo antigo é ignorado', () => {
     const semCampo = buildSectionDrawList(corte(oculto()));
-    // Valor de referência literal da saída de hoje: parede cortada e hachura da alvenaria.
-    expect(semCampo.fills.map((f) => f.color)).toEqual(['#faf9f6', '#efece7', '#e5c0ae']);
-    expect(semCampo.fills.map((f) => f.hatch?.color)).toEqual([undefined, '#77746c', '#6a3a23']);
-    // Desligar explicitamente não muda nada em relação ao campo ausente.
+    expect(semCampo.fills.length).toBeGreaterThan(0);
+    for (const f of semCampo.fills) expect(f.color).toBe(PAPER);
+    const comHachura = semCampo.fills.filter((f) => f.hatch);
+    expect(comHachura.length).toBeGreaterThan(0);
+    for (const f of comHachura) expect(f.hatch!.color).toBe('#454649');
+    // Desligar explicitamente não muda nada: a linha oculta é sempre o visual de prancha.
     expect(buildSectionDrawList(corte(oculto({ estiloPrancha: false })))).toEqual(semCampo);
   });
 
@@ -75,9 +61,19 @@ describe('corte em estilo de prancha (linha oculta)', () => {
     for (const s of deCorte) expect(s.color).toBe('#16181c');
   });
 
-  it('sem o campo, os strokes são os de antes', () => {
-    // Valor de referência literal da saída atual (mesma entrada, sem `estiloPrancha`).
-    expect(buildSectionDrawList(corte(oculto())).strokes).toEqual(STROKES_SEM_PRANCHA);
+  it('sem o campo, os contornos de corte já saem com os pesos de pena e a tinta (silhueta inclusa)', () => {
+    const sem = buildSectionDrawList(corte(oculto()));
+    // O campo antigo não altera mais nada.
+    expect(sem.strokes).toEqual(buildSectionDrawList(corte(oculto({ estiloPrancha: true }))).strokes);
+    // Peso 5 da parede em 1:100 = 0,5 mm de papel; a silhueta externa usa o mesmo peso.
+    const deCorte = sem.strokes.filter((s) => s.closed && s.papel?.mm === 0.5);
+    expect(deCorte.length).toBeGreaterThan(0);
+    for (const s of deCorte) {
+      expect(s.color).toBe('#16181c');
+      expect(s.papel).toEqual({ mm: 0.5, escala: 100 });
+    }
+    // Não sobram os traços fixos de antes (silhueta de 2,2 px).
+    expect(sem.strokes.some((s) => s.widthPx === 2.2)).toBe(false);
   });
 
   it('sombreado com o campo ligado não muda as cores de traço', () => {
@@ -86,11 +82,14 @@ describe('corte em estilo de prancha (linha oculta)', () => {
     expect(comCampo.strokes).toEqual(semCampo.strokes);
   });
 
-  it('sectionStyleOf marca a prancha no paint da vista', () => {
+  it('sectionStyleOf marca a prancha em qualquer vista, com ou sem gráficos salvos (o campo antigo é ignorado)', () => {
     const s = new ProjectStore(createEmptyProject());
     s.exec({ type: 'setSectionGraphics', patch: oculto({ estiloPrancha: true }) });
     expect(sectionStyleOf(s.project, 60).paint.wall.prancha).toBe(true);
     expect(new ProjectStore(createEmptyProject()).project).not.toHaveProperty('sectionGraphics');
-    expect(sectionStyleOf(createEmptyProject(), 60).paint.wall.prancha).toBe(false);
+    expect(sectionStyleOf(createEmptyProject(), 60).paint.wall.prancha).toBe(true);
+    const desligado = new ProjectStore(createEmptyProject());
+    desligado.exec({ type: 'setSectionGraphics', patch: oculto({ estiloPrancha: false }) });
+    expect(sectionStyleOf(desligado.project, 60).paint.wall.prancha).toBe(true);
   });
 });
