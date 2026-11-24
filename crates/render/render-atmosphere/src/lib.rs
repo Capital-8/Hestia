@@ -20,6 +20,8 @@ pub mod clouds_cpu;
 pub mod fog;
 pub mod fog_cpu;
 pub mod gpu_params;
+pub mod ibl;
+pub mod ibl_cpu;
 pub mod multiplo;
 pub mod params;
 pub mod sky_gpu;
