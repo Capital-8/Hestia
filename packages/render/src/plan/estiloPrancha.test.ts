@@ -76,9 +76,21 @@ describe('planta em estilo de prancha (linha oculta)', () => {
     }
   });
 
-  it('sem o campo, a mesma planta mantém a cor misturada e a hachura do material', () => {
-    const dl = draw(parede());
-    expect(superficie(dl, 1.5, 0)!.color).toBe('#e5c0ae');
+  it('o campo antigo é ignorado: com ou sem ele, a linha oculta dá papel e hachura cinza', () => {
+    for (const p of [parede(), parede(false), parede(true)]) {
+      const dl = draw(p);
+      expect(superficie(dl, 1.5, 0)!.color).toBe(PAPER);
+      const comHachura = dl.fills.filter((f) => !f.contour && f.hatch);
+      expect(comHachura.length).toBeGreaterThan(0);
+      for (const f of comHachura) expect(f.hatch!.color).toBe('#454649');
+    }
+  });
+
+  it('sombreado mantém as cores de material (o papel não entra)', () => {
+    const s = new ProjectStore(parede());
+    s.exec({ type: 'setLevelGraphics', levelId: 'lv_0', patch: { style: 'shaded' } });
+    const dl = draw(s.project);
+    expect(superficie(dl, 1.5, 0)!.color).toBe('#c0693f');
     const comHachura = dl.fills.filter((f) => !f.contour && f.hatch);
     expect(comHachura.length).toBeGreaterThan(0);
     expect(comHachura[0]!.hatch!.color).toBe('#6a3a23');
