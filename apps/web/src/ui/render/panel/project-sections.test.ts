@@ -178,8 +178,8 @@ describe('F2.7 — reset de seção e ordem', () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
-  it('FUTURE_SECTIONS não tem mais as três seções entregues', () => {
-    expect(FUTURE_SECTIONS.map((section) => section.id)).toEqual(['atmosphere', 'lighting', 'textures']);
+  it('FUTURE_SECTIONS não tem mais as seções entregues', () => {
+    expect(FUTURE_SECTIONS.map((section) => section.id)).toEqual(['lighting', 'textures']);
   });
 
   it('as três seções não gravam em `sessionStorage` ao renderizar', () => {
