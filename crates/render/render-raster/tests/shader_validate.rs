@@ -10,7 +10,7 @@ use render_raster::params::{
     GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, SHADOW_DENOISE_FAR_M,
     SHADOW_DENOISE_LOCAL_SIZE,
 };
-use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_SHADER, SHADOW_SHADER};
+use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
 use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
 use wgpu::naga::{front::wgsl, Module, ShaderStage, TypeInner};
@@ -29,7 +29,7 @@ fn validate(name: &str, source: &str) -> (Module, ModuleInfo) {
 fn shaders_do_raster_parseiam_e_validam_na_cpu() {
     for (name, source) in [
         ("gbuffer", GBUFFER_SHADER),
-        ("screen", SCREEN_SHADER),
+        ("screen", SCREEN_LIGHTS_SHADER),
         ("shadow", SHADOW_SHADER),
         ("ao", AO_SHADER),
         ("shadow_denoise", SHADOW_DENOISE_SHADER),
@@ -233,4 +233,35 @@ fn constantes_das_luzes_no_wgsl_batem_com_params_rs() {
     assert_eq!(wgsl_const_f32(LIGHTS_SHADER, "LIGHT_DERIVED_RANGE_MIN_LUX"), LIGHT_DERIVED_RANGE_MIN_LUX);
     assert_eq!(wgsl_const_f32(LIGHTS_SHADER, "LIGHT_CONE_HARD_EDGE_EPS"), LIGHT_CONE_HARD_EDGE_EPS);
     assert_eq!(wgsl_const_f32(LIGHTS_SHADER, "LIGHT_RANGE_MAX_M"), render_core::params::LIGHT_RANGE_MAX_M);
+}
+
+// --- Luzes ligadas ao passe direto (W16a) -----------------------------------------------------
+
+#[test]
+fn screen_com_luzes_parseia_e_o_direto_usa_o_grupo_3() {
+    // `SCREEN_LIGHTS_SHADER` = `lights.wgsl` + `area_lights.wgsl` + `screen.wgsl`: o `fs_direct`
+    // precisa enxergar os quatro bindings do grupo 3 (contagem e storage dos dois tipos).
+    let (module, info) = validate("screen_lights", SCREEN_LIGHTS_SHADER);
+    assert_eq!(
+        used_groups(&module, &info, "fs_direct"),
+        vec![0, 1, 2, 3],
+        "fs_direct: frame, texturas, sombra do sol e luzes artificiais"
+    );
+    // O ambiente não toca nas luzes: continua nos grupos 0, 1 e 2.
+    assert_eq!(used_groups(&module, &info, "fs_ambient"), vec![0, 1, 2]);
+    let group_three: Vec<u32> = module
+        .global_variables
+        .iter()
+        .filter_map(|(_, variable)| variable.binding)
+        .filter(|binding| binding.group == 3)
+        .map(|binding| binding.binding)
+        .collect();
+    assert_eq!(group_three, vec![0, 1, 2, 3], "contagem/storage de pontual e de área");
+    // As funções dos dois módulos continuam disponíveis no mesmo módulo WGSL.
+    for name in ["light_incident", "area_light_sample"] {
+        assert!(
+            module.functions.iter().any(|(_, function)| function.name.as_deref() == Some(name)),
+            "função {name} ausente no shader combinado"
+        );
+    }
 }

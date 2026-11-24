@@ -42,8 +42,8 @@ use render_raster::params::{
 use render_raster::rt::{cone_cos_for_light_tan, scene_triangles, GpuBvh, RtShadowInputs, RtShadowParams, RtShadowPass};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
-    build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader,
-    RasterPipelines, ShadowMap, HDR_FORMAT, LDR_FORMAT,
+    build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo,
+    MeshUploader, RasterPipelines, ShadowMap, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -207,6 +207,8 @@ pub struct FrameGraph {
     texture_bind: wgpu::BindGroup,
     /// `shadow.csm` (F2.4); recriado só quando resolução ou cascatas mudam.
     shadow: ShadowMap,
+    /// Luzes artificiais do `fs_direct` (W16a): grupo 3, contagem + storage de pontual/spot e área.
+    lights: FrameLights,
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
     /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
@@ -397,6 +399,7 @@ impl FrameGraph {
         // Mapa de sombra mínimo (1 cascata de 1²) só para o grupo 2 existir; com sombra ligada o
         // `ensure` do frame o troca pelo tamanho do plano.
         let shadow = ShadowMap::new(&mut gpu, &pipelines, 1, 1);
+        let lights = FrameLights::new(&gpu.device, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout);
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
         let exposure = ExposurePass::new(&gpu.device);
@@ -412,6 +415,7 @@ impl FrameGraph {
             frame_bind,
             texture_bind,
             shadow,
+            lights,
             tonemap,
             tonemap_uniform_bind,
             exposure,
@@ -617,6 +621,12 @@ impl FrameGraph {
             (Vec::new(), culling.visible.clone())
         };
         let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
+        // W16a: luzes artificiais para o grupo 3 do `fs_direct`. Cena sem luzes ⇒ contagens em 0 e
+        // o storage não é reescrito; o laço do shader executa zero vezes. Os pacotes voltam só para
+        // inspeção/teste: as contagens já vão nos uniforms, então descartamos o retorno aqui.
+        let _ = self
+            .lights
+            .upload(&self.gpu.queue, &scene.lights, [camera.position.x, camera.position.y, camera.position.z]);
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
@@ -922,6 +932,8 @@ impl FrameGraph {
             pass.set_bind_group(1, &self.texture_bind, &[]);
             // `shadow.csm` e o uniform de cascatas (grupo 2, F2.4).
             pass.set_bind_group(2, self.shadow.sample_bind_group(), &[]);
+            // Luzes artificiais (grupo 3, W16a): contagem + storage de pontual/spot e área.
+            pass.set_bind_group(3, self.lights.bind_group(), &[]);
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
@@ -1057,6 +1069,7 @@ impl FrameGraph {
             + self.readback.size()
             + std::mem::size_of::<FrameUniforms>() as u64
             + self.shadow.buffer_bytes()
+            + self.lights.bytes()
             + self.rt_scene.as_ref().map_or(0, |rt_scene| rt_scene.bvh.upload_bytes);
         let stats = FrameStats {
             width: self.width,
