@@ -4,6 +4,7 @@ import { levelElevation, type Component, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
+import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import type { FillOp, PlanTheme, StrokeOp } from './types.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
@@ -117,6 +118,7 @@ function desenharFrentes(c: Component, pecas: readonly PecaResolvida[], color: s
  * - Aéreo elevado (`zMin >= 1,1 m`): contornos tracejados (`dash: [4, 3]`), sem fill opaco sobre os balcões abaixo.
  * - Piso/torre: contorno sólido + fill sutil, destaque de tampo (`papel === 'tampo'`), recortes/cubas/cooktops e
  *   marcação frontal de portas/gavetas (`papel === 'porta' | 'frente_gaveta'`).
+ * Famílias com bloco `luz` recebem, por cima, o símbolo 2D de luminária (círculo com raios) — só no editor/planta.
  */
 export function desenharComponenteEmPlanta(
   p: Project,
@@ -130,6 +132,23 @@ export function desenharComponenteEmPlanta(
   aramado = false,
 ): void {
   const res = resolverComponente(p, c);
+  desenharCorpoDoComponente(p, c, res, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado);
+  const luz = p.componentFamilies?.[c.familyId]?.luz;
+  if (luz !== undefined) strokes.push(...simboloLuminariaEmPlanta(c, luz, res.pecas, theme));
+}
+
+function desenharCorpoDoComponente(
+  p: Project,
+  c: Component,
+  res: ReturnType<typeof resolverComponente>,
+  theme: PlanTheme,
+  fills: FillOp[],
+  strokes: StrokeOp[],
+  sombreado: boolean,
+  fillsAereos: FillOp[],
+  detalhe: DetalhePlanta,
+  aramado: boolean,
+): void {
   const caixa = caixaDoComponente(p, c, res);
   if (!caixa || res.pecas.length === 0) return;
   const pegada = pegadaDoComponente(p, c, res);

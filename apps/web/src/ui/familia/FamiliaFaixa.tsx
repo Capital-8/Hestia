@@ -3,10 +3,12 @@ import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { editor } from '../../editor/controller.ts';
+import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
-import { useFamilia } from './familiaStore.ts';
+import { familiaComLuzResolvida } from './familiaLuz.ts';
+import { resolucaoCorrente, useFamilia } from './familiaStore.ts';
 import type { DialogoFamilia } from './familiaStore.ts';
 
 /*
@@ -17,6 +19,8 @@ import type { DialogoFamilia } from './familiaStore.ts';
 interface Item {
   rotulo: string;
   icone: string;
+  /** Chave do dicionário para o rótulo visível (itens novos falam os 7 idiomas; os antigos seguem em PT). */
+  chave?: keyof Dict;
   /** Variantes (botão dividido): só entram 2 ou mais, como manda a decisão 0032. */
   variantes?: string[];
   abre?: Exclude<DialogoFamilia, null>;
@@ -27,6 +31,8 @@ interface Item {
   novo?: boolean;
   desligado?: boolean;
   dica?: string;
+  /** Dica traduzida (tem precedência sobre `dica`). */
+  dicaChave?: keyof Dict;
 }
 type Slot = Item | Item[];
 interface Painel { id: string; titulo: string; itens: Slot[] }
@@ -64,6 +70,7 @@ const PAINEIS: Painel[] = [
     ],
   },
   { id: 'referencia', titulo: 'Referência', itens: [I('Módulo aninhado', 'component', { dica: 'Família dentro de família (guarda-roupa, cozinha)' })] },
+  { id: 'luz', titulo: 'Luz', itens: [I('Fonte de luz', 'sun', { abre: 'luz', chave: 'fam_luz_ferramenta', dicaChave: 'fam_luz_dica' })] },
   { id: 'propriedades', titulo: 'Propriedades', itens: [I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
   { id: 'testar', titulo: 'Testar', itens: [I('Lista de peças', 'schedule', { abre: 'pecas' })] },
   { id: 'editor', titulo: 'Editor de família', itens: [I('Abrir e salvar', 'sheet', { abre: 'arquivo', dica: 'Abre e salva famílias em arquivo hestia-familia' }), I('Carregar no projeto', 'paste', { acao: 'carregar', dica: 'Grava a família no projeto num único passo de desfazer e abre a ferramenta Componente' }), I('Desfazer', 'undo', { acao: 'desfazer' }), I('Refazer', 'redo', { acao: 'refazer' })] },
@@ -103,6 +110,7 @@ function aplicarFerramenta(it: Item, nomeVariante?: string): void {
 }
 
 function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarregar?: () => void }): ReactElement {
+  const { t } = useT();
   const ferramenta = useFamilia((s) => s.ferramenta);
   const modo3d = useFamilia((s) => s.modo3d);
   const podeDesfazer = useFamilia((s) => s.historico.podeDesfazer);
@@ -115,7 +123,8 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
     ? modo3d === it.modo3d
     : ferramenta === it.rotulo || (it.variantes?.includes(ferramenta ?? '') ?? false);
   const rotuloHistorico = it.acao === 'desfazer' ? rotuloDesfazer : it.acao === 'refazer' ? rotuloRefazer : null;
-  const dica = [it.rotulo, it.acao === 'desfazer' || it.acao === 'refazer' ? (rotuloHistorico ?? (it.acao === 'desfazer' ? 'Nada para desfazer' : 'Nada para refazer')) : '', it.dica, it.novo ? 'Novo nesta proposta (ampliar ADR 0049)' : '', it.desligado ? 'Fora do v1' : ''].filter(Boolean).join('\n— ');
+  const rotulo = it.chave === undefined ? it.rotulo : t(it.chave);
+  const dica = [rotulo, it.acao === 'desfazer' || it.acao === 'refazer' ? (rotuloHistorico ?? (it.acao === 'desfazer' ? 'Nada para desfazer' : 'Nada para refazer')) : '', it.dicaChave === undefined ? it.dica : t(it.dicaChave), it.novo ? 'Novo nesta proposta (ampliar ADR 0049)' : '', it.desligado ? 'Fora do v1' : ''].filter(Boolean).join('\n— ');
   const desabilitado = it.desligado === true || (it.acao === 'desfazer' && !podeDesfazer) || (it.acao === 'refazer' && !podeRefazer);
   const click = (e: React.MouseEvent<HTMLButtonElement>): void => {
     if (it.acao === 'desfazer') { useFamilia.getState().desfazer(); return; }
@@ -133,9 +142,9 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
   };
   return (
     <>
-      <button className={`rb-btn ${grande ? 'rb-large' : 'rb-small rb-iconly'}${on ? ' on' : ''}${it.desligado ? ' soon' : ''}`} title={dica} aria-label={it.rotulo} aria-pressed={on || undefined} disabled={desabilitado} onClick={click}>
+      <button className={`rb-btn ${grande ? 'rb-large' : 'rb-small rb-iconly'}${on ? ' on' : ''}${it.desligado ? ' soon' : ''}`} title={dica} aria-label={rotulo} aria-pressed={on || undefined} disabled={desabilitado} onClick={click}>
         <Icon name={it.icone} size={grande ? 28 : 16} />
-        {grande && <span className="rb-lbl">{it.rotulo}{it.variantes ? ' ▾' : ''}{it.novo ? <em className="fam-novo">novo</em> : null}</span>}
+        {grande && <span className="rb-lbl">{rotulo}{it.variantes ? ' ▾' : ''}{it.novo ? <em className="fam-novo">novo</em> : null}</span>}
       </button>
       {ancora && it.variantes && <Menu ancora={ancora} itens={it.variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(it, v)} />}
     </>
@@ -147,7 +156,7 @@ const ABAS = ['Criar', 'Inserir', 'Modificar', 'Vista', 'Gerenciar'];
 export function FamiliaFaixa(): ReactElement {
   const [mensagem, setMensagem] = useState<string | null>(null);
   const carregar = (): void => {
-    const familia = useFamilia.getState().familia();
+    const familia = familiaComLuzResolvida(useFamilia.getState().familia(), resolucaoCorrente().env);
     const r = carregarNoProjeto(editor.store, familia);
     if (!r.ok) {
       setMensagem(r.erro);
@@ -186,18 +195,20 @@ export function FamiliaFaixa(): ReactElement {
 
 /** Na pilha o botão pequeno mostra o rótulo ao lado do ícone (a faixa do app mostra só o ícone; aqui ajuda a validar). */
 function PequenoComRotulo({ it }: { it: Item }): ReactElement {
+  const { t } = useT();
   const ferramenta = useFamilia((s) => s.ferramenta);
   const modo3d = useFamilia((s) => s.modo3d);
   const on = it.modo3d !== undefined ? modo3d === it.modo3d : ferramenta === it.rotulo;
+  const rotulo = it.chave === undefined ? it.rotulo : t(it.chave);
   return (
     <button
       className={`rb-btn rb-small fam-pequeno${on ? ' on' : ''}${it.desligado ? ' soon' : ''}`}
-      title={it.dica ?? it.rotulo}
+      title={it.dicaChave === undefined ? (it.dica ?? rotulo) : t(it.dicaChave)}
       aria-pressed={on || undefined}
       disabled={it.desligado}
       onClick={() => aplicarFerramenta(it)}
     >
-      <Icon name={it.icone} size={16} /><span>{it.rotulo}</span>
+      <Icon name={it.icone} size={16} /><span>{rotulo}</span>
     </button>
   );
 }
