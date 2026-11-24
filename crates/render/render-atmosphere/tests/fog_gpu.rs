@@ -14,7 +14,8 @@ use render_raster::readback::{fill_depth_texture, read_texture};
 use render_raster::{GpuContext, GpuError};
 
 /// `world = (1000·depth, 0, 0)` — em memória row-major, lida como colunas pelo WGSL.
-const INV_VIEW_PROJ: [[f32; 4]; 4] = [[0.0, 0.0, 1000.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+// Ordem de memória do uniforme = as quatro COLUNAS do mat4x4 (como em `clouds_gpu.rs`): col2 multiplica a profundidade.
+const INV_VIEW_PROJ: [[f32; 4]; 4] = [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [1000.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
 
 fn try_gpu() -> Option<GpuContext> {
     match GpuContext::new_blocking() {
