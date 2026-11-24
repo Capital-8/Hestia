@@ -6,11 +6,11 @@ import { CLOSED, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRin
 import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type GraphicsCategory, type HatchKind, type Id, type Material, type Project, type ResolvedUnits } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { mix } from '../plan/color.ts';
-import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
 import { thinStrokes } from '../plan/thin.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import type { PlanPaint } from '../plan/style.ts';
-import type { Espessura, FillOp, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
+import type { Espessura, FillOp, HachuraPapel, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
 import { projetarComPerfis } from './perfis.ts';
@@ -110,8 +110,11 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   };
   /** Hachura do corte/elevação: a decisão do zoom virou `zoomMin` (o shader esconde abaixo dele, sem refazer a lista). */
   const hatchZoomMin = detail === 'fine' ? 0 : SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS;
-  const hatchFor = (kind: HatchKind | undefined, color: string): { kind: HatchKind; color: string; zoomMin?: number } | undefined =>
-    !wire && kind && kind !== 'none' ? { kind, color, ...(hatchZoomMin > 0 ? { zoomMin: hatchZoomMin } : {}) } : undefined;
+  const hatchFor = (kind: HatchKind | undefined, color: string, pt?: PlanPaint): { kind: HatchKind; color: string; zoomMin?: number; papel?: HachuraPapel } | undefined => {
+    if (wire || !kind || kind === 'none') return undefined;
+    const papel = papelDaHachura(pt);
+    return { kind, color, ...(hatchZoomMin > 0 ? { zoomMin: hatchZoomMin } : {}), ...(papel ? { papel } : {}) };
+  };
   const halftone = (color: string, pt: PlanPaint): string => (pt.halftone ? mix(color, paper, 0.5) : color);
   /** Cor de preenchimento: em linha oculta com o estilo de prancha, é sempre o papel; nos demais casos, o meio-tom de antes. */
   const fillColor = (color: string, pt: PlanPaint): string => (pt.visual === 'hiddenLine' && pt.prancha ? paper : halftone(color, pt));
@@ -195,7 +198,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (!noFill) {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
       const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
-      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt)) : undefined;
+      const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, hatchColor(cpB.padrao.color, pt), pt) : undefined;
       fills.push({ polygons: b.polygons, color: fillColor(color, pt), alpha: pt.alpha, hatch });
     }
     const line = mix(theme.ink, paper, 0.5 * (b.depth / maxDepth));
@@ -263,7 +266,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const id = materialIdOf(part);
       const mat = id ? p.materials[id] : undefined;
       if (!mat || mat.hatch === 'none') return undefined;
-      return { kind: mat.hatch, color: hatchColor(mix(mat.color, input.dark ? '#ffffff' : '#000000', 0.45), pt), ...(SECTION_HATCH_ZOOM_MIN > 0 ? { zoomMin: SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS } : {}) };
+      const papel = papelDaHachura(pt);
+      return { kind: mat.hatch, color: hatchColor(mix(mat.color, input.dark ? '#ffffff' : '#000000', 0.45), pt), ...(SECTION_HATCH_ZOOM_MIN > 0 ? { zoomMin: SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS } : {}), ...(papel ? { papel } : {}) };
     };
     // Parede inclinada (P1): as peças seguem o referencial inclinado do 3D (h·cosθ e deslocamento) ou o prumo ancorado na face.
     const projetadas = projetarComPerfis(model, faceOn ? 's' : 't', CLOSED);
@@ -368,7 +372,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
           const cp = corPadraoCorte(m, { dark: input.dark, detail: 'medium', paint: pt, hachuraTipo: r.hatch });
           const base = pt.color ?? cp.fundo;
           const color = pt.visual === 'shaded' ? base : mix(base, paper, input.dark ? 0.5 : 0.58);
-          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt)) : undefined;
+          const hatch = cp.padrao ? hatchFor(cp.padrao.kind, hatchColor(cp.padrao.color, pt), pt) : undefined;
           fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha, hatch });
         }
         const line = cutLineColor(mix(theme.ink, paper, 0.35), pt);
@@ -399,7 +403,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         const base = pt.color ?? cpF.fundo;
         const fade = 0.55 + 0.35 * (f.sample.depth / maxDepth);
         const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
-        const hatch = cpF.padrao ? hatchFor(cpF.padrao.kind, hatchColor(cpF.padrao.color, pt)) : undefined;
+        const hatch = cpF.padrao ? hatchFor(cpF.padrao.kind, hatchColor(cpF.padrao.color, pt), pt) : undefined;
         fills.push({ polygons: f.polygons, color: fillColor(color, pt), alpha: pt.alpha, hatch });
       }
     }

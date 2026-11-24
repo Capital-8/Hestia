@@ -32,6 +32,8 @@ export interface PlanPaint {
   visual: PlanVisual;
   /** Estilo de prancha técnica ligado nesta vista (`ViewGraphics.estiloPrancha`): só vale em linha oculta. */
   prancha: boolean;
+  /** Denominador da escala da vista (100 = 1:100): a hachura de prancha mede passo e linha no papel com ele. */
+  escala?: number;
   /** Cor de base das superfícies desta categoria nesta vista; null = a do material. */
   color: string | null;
   halftone: boolean;
@@ -67,6 +69,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     visible: ov.visible,
     visual,
     prancha,
+    escala: scale,
     color: ov.color ?? null,
     halftone: ov.halftone,
     alpha: 1 - ov.transparency,
