@@ -39,6 +39,7 @@ import type { ControladorApresentacao } from '../../render/present/controlador.t
 import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho } from '../../render/present/frame.ts';
 import { useT } from '../../editor/i18n.ts';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
+import { DicasRender } from './dicas/DicasRender.tsx';
 
 /**
  * O que o palco consome da sessão F1.12. É estrutural: `RenderSessionStore` já satisfaz sem
@@ -565,6 +566,8 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       <span className="rv-chip" aria-label={hud.textos?.norte ?? t('rv_aria_north')} title={hud.textos?.norte ?? t('rv_aria_north')}>
         N
       </span>
+      {/* W17a: cartão de dicas do modo Render (botão "i" no canto superior esquerdo). */}
+      <DicasRender />
       <RenderHud
         {...hud}
         modo={modo}
