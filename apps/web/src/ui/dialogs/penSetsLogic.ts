@@ -33,6 +33,25 @@ export function emUso(p: Project): string | null {
   return (candidatos.find((s) => s.estiloPrancha === estiloLigado) ?? candidatos[0]!).id;
 }
 
+/** Nome aceitável para um conjunto do usuário: não vazio depois de aparado e com no máximo 60 caracteres. */
+export function nomeValido(name: string): boolean {
+  const nome = name.trim();
+  return nome.length > 0 && nome.length <= 60;
+}
+
+/** Número do id `ps_N`, para ordenar `ps_2` antes de `ps_10`; ids fora do padrão vão para o fim. */
+function numeroDoId(id: string): number {
+  const m = /^ps_(\d+)$/.exec(id);
+  return m ? Number(m[1]) : Number.POSITIVE_INFINITY;
+}
+
+/** Conjuntos do usuário na ordem natural do número do id, sem `penSets` no projeto a lista é vazia. */
+export function conjuntosDoUsuario(p: Project): UserPenSet[] {
+  return Object.values(p.penSets ?? {}).sort(
+    (a, b) => numeroDoId(a.id) - numeroDoId(b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+}
+
 /** Espessura de corte da parede em mm de papel na escala pedida (denominador), com o separador decimal do idioma. */
 export function paredeCortada(set: Pick<PenSet, 'lineWeights' | 'categories'>, scale: number, lang: Lang): string {
   return `${fmtNum(lineWeightMm(set.lineWeights, set.categories.wall.cutWeight, scale), 2, lang)} mm`;

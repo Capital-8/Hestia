@@ -141,3 +141,27 @@ describe('t() e helpers de idioma', () => {
     for (const k of pt) expect(typeof I18N.en[k]).toBe('string');
   });
 });
+
+describe('conjuntos de penas do usuário', () => {
+  it('as chaves novas existem nos sete idiomas', () => {
+    const chaves = [
+      'pens_dlg_mine',
+      'pens_dlg_mine_empty',
+      'pens_dlg_rename',
+      'pens_dlg_rename_ok',
+      'pens_dlg_cancel',
+      'pens_dlg_delete',
+      'pens_dlg_delete_confirm',
+      'pens_dlg_name_placeholder',
+      'pens_dlg_save_current',
+    ] as const;
+    const idiomas = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const;
+    for (const k of chaves) {
+      for (const lang of idiomas) {
+        expect(I18N[lang][k], `${lang} ${k}`).toBeTruthy();
+      }
+    }
+    expect(I18N.pt.pens_dlg_mine).toBe('Meus conjuntos');
+    expect(I18N.pt.pens_dlg_save_current).toBe('Salvar ajuste atual como conjunto');
+  });
+});
