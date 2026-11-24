@@ -154,6 +154,10 @@ pub const CLOUD_WIND_SPEED_MAX: f32 = 20.0;
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct CloudsUniform {
     /// Inversa da view-projection usada para reconstruir a direção de visão.
+    ///
+    /// Layout de memória **por colunas** (o `mat4x4` do WGSL lê os 16 `f32` contíguos como as
+    /// quatro colunas): é o que `mat4_to_uniform` do frame graph e `gi_trace_cpu::mat_vec` usam.
+    /// Transpor aqui daria ao `ray_direction` um raio sem componente vertical (W18c).
     pub inv_view_proj: [[f32; 4]; 4],
     /// Posição da câmera (mundo, Z-up); `w` = 1.
     pub camera_pos: [f32; 4],
@@ -449,6 +453,59 @@ impl CloudsGpu {
             pass.set_bind_group(0, &self.frame_bind, &[]);
             pass.set_bind_group(1, &bind, &[]);
             pass.dispatch_workgroups(1, 1, 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clouds() -> CloudsParams {
+        CloudsParams {
+            base_height: 1200.0,
+            thickness: 800.0,
+            density: 0.7,
+            variety: 0.4,
+            cirrus: 0.4,
+            contrails: 0,
+            offset: [150.0, -300.0],
+            wind_offset: [0.05, -0.02],
+        }
+    }
+
+    fn lighting() -> CloudLighting {
+        CloudLighting {
+            sun_direction: [0.2, 0.15, 0.97],
+            sun_irradiance: [150.0, 180.0, 210.0],
+            sky_irradiance: [20.0, 30.0, 50.0],
+        }
+    }
+
+    /// A matriz do uniforme é memória **por colunas** (as quatro linhas do array Rust são as quatro
+    /// colunas do `mat4x4` do WGSL, como em `mat4_to_uniform`/`gi_trace_cpu::mat_vec`). Aplicar a
+    /// matriz canônica do teste de GPU por essa ordem tem de dar o ponto de mundo literal
+    /// `(0,5·ndc.x, 0,5·ndc.y, 1)`; a transposta dava `world.z = 0` e radiância 0 na GPU (W18c).
+    #[test]
+    fn direcao_de_visao_do_uniforme_usa_a_ordem_de_memoria_por_colunas() {
+        const INV_VIEW_PROJ: [[f32; 4]; 4] = [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0]];
+        let uniform = CloudsUniform::new(4, 4, INV_VIEW_PROJ, [0.0, 0.0, 0.0], &clouds(), &lighting());
+        assert_eq!(uniform.screen, [4.0, 4.0, 0.25, 0.25]);
+        for y in 0..4u32 {
+            for x in 0..4u32 {
+                let uv = [((x as f32) + 0.5) / 4.0, ((y as f32) + 0.5) / 4.0];
+                let ndc = [uv[0] * 2.0 - 1.0, 1.0 - uv[1] * 2.0];
+                let clip = [ndc[0], ndc[1], 0.0, 1.0];
+                // Mesma conta de `ray_direction` no WGSL: `world[linha] = Σ coluna[coluna][linha]·clip[coluna]`.
+                let mut world = [0.0f32; 4];
+                for (column, &value) in clip.iter().enumerate() {
+                    for (row, slot) in world.iter_mut().enumerate() {
+                        *slot += uniform.inv_view_proj[column][row] * value;
+                    }
+                }
+                // Ponto de mundo literal que o teste de GPU e a CPU usam: `(0,5·ndc.x, 0,5·ndc.y, 1)`.
+                assert_eq!(world, [0.25 * x as f32 - 0.375, 0.375 - 0.25 * y as f32, 1.0, 1.0], "pixel ({x},{y})");
+            }
         }
     }
 }
