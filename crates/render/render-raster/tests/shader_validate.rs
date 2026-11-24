@@ -4,9 +4,10 @@
 
 use render_raster::gi_trace::{GiUniform, GI_SHADER};
 use render_raster::ground_mask::depth_step_m;
+use render_raster::lights::{GpuLight as GpuLightRecord, LightsCount, LIGHTS_SHADER};
 use render_raster::params::{
     GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS,
-    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M,
+    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
@@ -139,4 +140,48 @@ fn constantes_do_gi_no_wgsl_batem_com_params_rs() {
         .parse()
         .expect("u32");
     assert_eq!(valor, GI_LOCAL_SIZE);
+}
+
+// --- Luzes artificiais pontuais e spot (E9) ---------------------------------------------------
+
+#[test]
+fn lights_parseia_e_valida_na_cpu_com_as_funcoes_publicas() {
+    let (module, _) = validate("lights", LIGHTS_SHADER);
+    for name in ["derived_range", "range_window", "spot_factor", "light_incident"] {
+        assert!(
+            module.functions.iter().any(|(_, function)| function.name.as_deref() == Some(name)),
+            "função {name} ausente no WGSL"
+        );
+    }
+    assert!(module.entry_points.is_empty(), "o módulo é só de funções, sem ponto de entrada");
+}
+
+#[test]
+fn lights_structs_batem_com_o_tamanho_e_os_membros_do_rust() {
+    let (module, _) = validate("lights", LIGHTS_SHADER);
+    let struct_info = |name: &str| {
+        let ty = module
+            .types
+            .iter()
+            .find_map(|(_, ty)| (ty.name.as_deref() == Some(name)).then_some(ty))
+            .unwrap_or_else(|| panic!("struct {name} ausente"));
+        let TypeInner::Struct { members, span } = &ty.inner else {
+            panic!("{name} não é struct");
+        };
+        (*span as usize, members.len())
+    };
+    // `GpuLight` = 4 vec4 = 64 B, alinhado a 16 (array<GpuLight> tem stride 64).
+    assert_eq!(struct_info("GpuLight"), (64, 4));
+    assert_eq!(struct_info("GpuLight").0, std::mem::size_of::<GpuLightRecord>());
+    // `LightsCount` = 1 vec4 = 16 B.
+    assert_eq!(struct_info("LightsCount"), (16, 1));
+    assert_eq!(struct_info("LightsCount").0, std::mem::size_of::<LightsCount>());
+}
+
+#[test]
+fn constantes_das_luzes_no_wgsl_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(LIGHTS_SHADER, "LIGHT_MAX_INCIDENT_LUX"), LIGHT_MAX_INCIDENT_LUX);
+    assert_eq!(wgsl_const_f32(LIGHTS_SHADER, "LIGHT_DERIVED_RANGE_MIN_LUX"), LIGHT_DERIVED_RANGE_MIN_LUX);
+    assert_eq!(wgsl_const_f32(LIGHTS_SHADER, "LIGHT_CONE_HARD_EDGE_EPS"), LIGHT_CONE_HARD_EDGE_EPS);
+    assert_eq!(wgsl_const_f32(LIGHTS_SHADER, "LIGHT_RANGE_MAX_M"), render_core::params::LIGHT_RANGE_MAX_M);
 }
