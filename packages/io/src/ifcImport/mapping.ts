@@ -15,6 +15,7 @@ import { addGuardaCorpos } from './guardaCorpoImport.ts';
 import { addStairs } from './escadaImport.ts';
 import { addRoofs } from './telhadoImport.ts';
 import { addCurtainWalls } from './curtainImport.ts';
+import { addLightFixtures } from './luzImport.ts';
 import { minZOf } from './genericElement.ts';
 import { addGenericObjects, bodyFor, countUnhandledProducts, isSpatialOrVoid, toGeneric } from './genericImport.ts';
 import { applyHestiaElements, applyHestiaLevels, applyHestiaProject, readHestia } from './hestia.ts';
@@ -429,6 +430,7 @@ export function importIfc(text: string, base?: Project, onProgress?: IfcProgress
   if (hestia.project?.grids === undefined) addGrids(ctx);
   addStairs(ctx);
   addGuardaCorpos(ctx);
+  addLightFixtures(ctx);
   addGenericObjects(file, ctx, aviso);
   countUnhandledProducts(file, report, ctx.handled);
   p.name = projectName(file, p);
