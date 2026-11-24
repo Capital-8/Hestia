@@ -1,0 +1,225 @@
+/**
+ * Harness da varredura `forma do vão × geometria da parede` (ficha EV-1). NÃO é teste: dá a tabela de veredito que o teste
+ * `furo-contorno-varredura-formas.wasm.test.ts` grava no golden e compara. O cliente do furo por contorno é instalado pelo
+ * chamador (o teste real), como em `furo-contorno-real.wasm.test.ts`.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect } from 'vitest';
+import { ProjectStore, createEmptyProject, makeWall, type Opening, type OpeningShape, type Project } from '@hestia/model';
+import {
+  areaPerimetroDoContorno, camadaFurada, frameOfWall, openingGeometry, openingShapeIssues, resolveLevel,
+  type ResolvedLayer, type ResolvedWall,
+} from '../../packages/engine/src/index.ts';
+
+export type Veredito = 'OK' | 'IGNORADA_COM_AVISO' | 'IGNORADA_SEM_AVISO' | 'VOLUME_DIVERGE' | 'PAREDE_INVALIDA' | 'ERRO';
+
+export interface FormaVarredura {
+  nome: string;
+  shape: OpeningShape;
+  sill: number;
+  kind: 'window' | 'door';
+}
+
+export interface ParedeVarredura {
+  nome: string;
+  extra: { sag?: number; tilt?: number };
+}
+
+export interface CelulaVarredura {
+  forma: string;
+  parede: string;
+  veredito: Veredito;
+  cortou: boolean;
+  avisos: string[];
+  camadas: Array<{ removido: number; esperado: number }>;
+  detalhe?: string;
+}
+
+/** Estrela de cinco pontas, anti-horária, na caixa 1 x 0,95 (a mesma de `furo-contorno-formas-novas.wasm.test.ts`). */
+function estrela(): Array<{ u: number; v: number }> {
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? 0.5 : 0.2;
+    const a = (i * Math.PI) / 5 + Math.PI / 2;
+    pts.push([r * Math.cos(a), r * Math.sin(a)]);
+  }
+  const xs = pts.map((p) => p[0]);
+  const zs = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const z0 = Math.min(...zs);
+  const w = Math.max(...xs) - x0;
+  const h = Math.max(...zs) - z0;
+  return pts.map(([x, z]) => ({ u: ((x - x0) / w) * 1, v: ((z - z0) / h) * 0.95 }));
+}
+
+const poly = (...pts: Array<[number, number]>): Array<{ u: number; v: number }> => pts.map(([u, v]) => ({ u, v }));
+
+/**
+ * Todas as formas do teste `furo-contorno-formas-novas` mais meia-lua, arco pleno alto, arco abatido, ogival, círculo,
+ * elipse e o controle retangular. `kind = 'door'` quando `sill === 0`, senão `'window'`.
+ */
+export const FORMAS_VARREDURA: FormaVarredura[] = [
+  { nome: 'empena', shape: { kind: 'gable', width: 1.2, height: 1.5, rise: 0.5 }, sill: 0.9, kind: 'window' },
+  { nome: 'empena triangular', shape: { kind: 'gable', width: 1, height: 1.2, rise: 1.2 }, sill: 1.2, kind: 'window' },
+  { nome: 'trapézio (topo menor)', shape: { kind: 'trapezoid', width: 1.4, height: 1.1, topWidth: 0.7 }, sill: 1, kind: 'window' },
+  { nome: 'trapézio (topo maior)', shape: { kind: 'trapezoid', width: 1.4, height: 1.1, topWidth: 1.4, baseWidth: 0.8 }, sill: 1, kind: 'window' },
+  { nome: 'ferradura', shape: { kind: 'horseshoe', width: 1, height: 2.1, neck: 0.8 }, sill: 0, kind: 'door' },
+  { nome: 'polígono convexo (casinha assimétrica)', shape: { kind: 'polygon', width: 1.1, height: 1.6, points: poly([0, 0], [1.1, 0], [1.1, 1.0], [0.3, 1.6], [0, 1.2]) }, sill: 0.8, kind: 'window' },
+  { nome: 'polígono côncavo (L)', shape: { kind: 'polygon', width: 1.2, height: 1.2, points: poly([0, 0], [1.2, 0], [1.2, 0.4], [0.4, 0.4], [0.4, 1.2], [0, 1.2]) }, sill: 0.9, kind: 'window' },
+  { nome: 'polígono côncavo (estrela de 5 pontas)', shape: { kind: 'polygon', width: 1, height: 0.95, points: estrela() }, sill: 1, kind: 'window' },
+  { nome: 'meia-lua', shape: { kind: 'round', width: 1.2, height: 0.6 }, sill: 2.1, kind: 'window' },
+  { nome: 'arco pleno alto', shape: { kind: 'round', width: 0.9, height: 2.1 }, sill: 0, kind: 'door' },
+  { nome: 'arco abatido', shape: { kind: 'segmental', width: 1.4, height: 2.4, rise: 0.3 }, sill: 0, kind: 'door' },
+  { nome: 'ogival', shape: { kind: 'pointed', width: 0.9, height: 2.1, rise: 0.6 }, sill: 0, kind: 'door' },
+  { nome: 'círculo', shape: { kind: 'circle', width: 0.8, height: 0.8 }, sill: 1.2, kind: 'window' },
+  { nome: 'elipse', shape: { kind: 'circle', width: 1.2, height: 0.7 }, sill: 1.1, kind: 'window' },
+  { nome: 'controle retangular', shape: { kind: 'rect', width: 1.2, height: 1.2 }, sill: 0.9, kind: 'window' },
+];
+
+export const PAREDES_VARREDURA: ParedeVarredura[] = [
+  { nome: 'reta', extra: {} },
+  { nome: 'curva +1', extra: { sag: 1 } },
+  { nome: 'curva -1', extra: { sag: -1 } },
+  { nome: 'inclinada +10', extra: { tilt: 10 } },
+  { nome: 'inclinada -10', extra: { tilt: -10 } },
+  { nome: 'curva +1 inclinada +10', extra: { sag: 1, tilt: 10 } },
+  { nome: 'curva +1 inclinada -10', extra: { sag: 1, tilt: -10 } },
+  { nome: 'curva -1 inclinada +10', extra: { sag: -1, tilt: 10 } },
+  { nome: 'curva -1 inclinada -10', extra: { sag: -1, tilt: -10 } },
+];
+
+/**
+ * Parede `w1` de corda 6 m e altura 3, de (0,0) a (6,0), com a geometria extra (`sag`/`tilt`), e UM vão `o_forma` em
+ * `offset: 3`, com o tipo copiado de `ot_j120` (janela) ou `ot_p80` (porta) conforme `forma.kind`. Como no teste curvo,
+ * `addWall` lança para parede inválida; quem trata é `avaliarCelula` (`PAREDE_INVALIDA`).
+ */
+export function projetoVarredura(forma: FormaVarredura, parede: ParedeVarredura, tipoParede = 'wt_alv14'): Project {
+  const base = createEmptyProject();
+  const tipo = forma.kind === 'door' ? 'ot_p80' : 'ot_j120';
+  base.openingTypes.ot_forma = {
+    ...base.openingTypes[tipo]!,
+    id: 'ot_forma',
+    width: forma.shape.width,
+    height: forma.shape.height,
+    sill: forma.sill,
+    leaves: 0,
+    closure: 'none',
+    shape: forma.shape,
+  };
+  const s = new ProjectStore(base);
+  s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: tipoParede, levelId: 'lv_0', height: 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, ...parede.extra }) });
+  s.exec({
+    type: 'addOpening',
+    opening: { id: 'o_forma', kind: forma.kind, typeId: 'ot_forma', hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening,
+  });
+  return s.project;
+}
+
+const codigos = (p: Project): string[] => [...new Set(openingShapeIssues(p, 'pt').map((i) => i.code))].sort();
+
+const espessuraDe = (p: Project, tipoParede: string, l: ResolvedLayer): number => p.wallTypes[tipoParede]!.layers[l.layerIndex]!.thickness;
+
+const areaDoVao = (p: Project): number => {
+  const o = p.elements.o_forma as Opening;
+  return areaPerimetroDoContorno(openingGeometry(p, o, frameOfWall(p, 'w1')!).forma!).area;
+};
+
+/** Raio médio da primeira faixa da camada, como no teste curvo (`rhoMedio`). */
+const rhoMedioDe = (l: ResolvedLayer, arc: { center: { x: number; y: number } }): number => {
+  const rhos = l.bands[0]!.poly.flatMap((poly) => poly[0]!).map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y));
+  return (Math.min(...rhos) + Math.max(...rhos)) / 2;
+};
+
+/**
+ * Avalia UMA célula (forma × parede). O chamador já instalou o cliente real (como o `beforeAll` do teste real). Nunca lança:
+ * `addWall` recusado vira `PAREDE_INVALIDA` e qualquer outra exceção vira `ERRO`, ambas com a mensagem em `detalhe`.
+ */
+export function avaliarCelula(forma: FormaVarredura, parede: ParedeVarredura, tipoParede = 'wt_alv14'): CelulaVarredura {
+  const base = (): CelulaVarredura => ({ forma: forma.nome, parede: parede.nome, veredito: 'ERRO', cortou: false, avisos: [], camadas: [] });
+  let p: Project;
+  try {
+    p = projetoVarredura(forma, parede, tipoParede);
+  } catch (e) {
+    return { ...base(), veredito: 'PAREDE_INVALIDA', detalhe: e instanceof Error ? e.message : String(e) };
+  }
+  try {
+    const rw: ResolvedWall = resolveLevel(p, 'lv_0').walls.w1!;
+    const cortou = (rw.furosContorno?.length ?? 0) > 0;
+    const avisos = codigos(p);
+    const celula = base();
+    celula.cortou = cortou;
+    celula.avisos = avisos;
+
+    // Controle retangular: a rota é a de sempre; sem furo por contorno e sem aviso é o comportamento esperado.
+    if (forma.shape.kind === 'rect' && !cortou && avisos.length === 0) {
+      return { ...celula, veredito: 'OK' };
+    }
+    if (!cortou) {
+      return { ...celula, veredito: avisos.includes('forma-vao-ignorada-na-parede') ? 'IGNORADA_COM_AVISO' : 'IGNORADA_SEM_AVISO' };
+    }
+
+    const area = areaDoVao(p);
+    const arc = rw.furosContorno![0]!.g.curve?.arc;
+    const tol = arc ? 2e-2 : 1e-6;
+    const camadas: Array<{ removido: number; esperado: number }> = [];
+    for (const l of rw.layers) {
+      const removido = camadaFurada(rw, l, l.bands)!.removido;
+      const espessura = espessuraDe(p, tipoParede, l);
+      const esperado = arc ? area * espessura * (rhoMedioDe(l, arc) / arc.radius) : area * espessura;
+      camadas.push({ removido, esperado });
+      if (Math.abs(removido - esperado) > tol * Math.max(Math.abs(esperado), 1e-12)) {
+        return { ...celula, veredito: 'VOLUME_DIVERGE', camadas, detalhe: `camada ${l.layerIndex}` };
+      }
+    }
+    return { ...celula, veredito: 'OK', camadas };
+  } catch (e) {
+    return { ...base(), detalhe: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+const arredondar = (v: number): number => Math.round(v * 1e9) / 1e9;
+
+const compararParedeForma = (a: CelulaVarredura, b: CelulaVarredura): number =>
+  a.parede < b.parede ? -1 : a.parede > b.parede ? 1 : a.forma < b.forma ? -1 : a.forma > b.forma ? 1 : 0;
+
+/** Golden serializável: todo número com 9 casas e uma célula por entrada, ordenado por parede e forma. */
+function paraGolden(celulas: CelulaVarredura[]): CelulaVarredura[] {
+  return [...celulas].sort(compararParedeForma).map((c) => ({
+    forma: c.forma,
+    parede: c.parede,
+    veredito: c.veredito,
+    cortou: c.cortou,
+    avisos: c.avisos,
+    camadas: c.camadas.map((x) => ({ removido: arredondar(x.removido), esperado: arredondar(x.esperado) })),
+    ...(c.detalhe !== undefined ? { detalhe: c.detalhe } : {}),
+  }));
+}
+
+const pastaGolden = join(dirname(fileURLToPath(import.meta.url)), '..', 'golden');
+
+/**
+ * Compara as células com o golden `tests/golden/<arquivo>` (ou grava, se ele não existe ou `VARREDURA_ATUALIZAR=1`).
+ * A falha mostra a primeira célula diferente, com forma e parede.
+ */
+export function compararComGolden(arquivo: string, celulas: CelulaVarredura[]): void {
+  const caminho = join(pastaGolden, arquivo);
+  const atuais = paraGolden(celulas);
+  if (!existsSync(caminho) || process.env.VARREDURA_ATUALIZAR === '1') {
+    mkdirSync(pastaGolden, { recursive: true });
+    writeFileSync(caminho, `${JSON.stringify(atuais, null, 2)}\n`);
+    return;
+  }
+  const golden = JSON.parse(readFileSync(caminho, 'utf8')) as CelulaVarredura[];
+  const n = Math.max(atuais.length, golden.length);
+  for (let i = 0; i < n; i++) {
+    const a = atuais[i];
+    const g = golden[i];
+    if (!a || !g || JSON.stringify(a) !== JSON.stringify(g)) {
+      const nome = `${a?.forma ?? g?.forma ?? '?'} × ${a?.parede ?? g?.parede ?? '?'}`;
+      if (!a || !g) throw new Error(`golden de varredura diferente em ${nome}: ${a ? 'célula a mais' : 'célula faltando'}`);
+      expect(a, `primeira célula diferente: forma "${a.forma}" × parede "${a.parede}"`).toEqual(g);
+    }
+  }
+}
