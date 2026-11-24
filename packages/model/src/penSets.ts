@@ -12,11 +12,12 @@ import { t, type Lang } from './i18n.ts';
 import type { Id } from './types.ts';
 
 /**
- * Conjuntos de penas prontos (plano de estilo de prancha, regra 5): pesos de linha, estilos por categoria e o estilo de
- * prancha. São dados embutidos: aplicar um conjunto copia os valores para o projeto (sem esquema novo no arquivo).
+ * Conjuntos de penas prontos (plano de estilo de prancha, regra 5): pesos de linha e estilos por categoria. São dados
+ * embutidos: aplicar um conjunto copia os valores para o projeto (sem esquema novo no arquivo). O campo `estiloPrancha`
+ * fica no tipo só para abrir arquivos já salvos; o estilo de prancha não existe mais como opção.
  */
 export interface PenSet {
-  id: 'standard' | 'sheet' | 'light' | 'heavy';
+  id: 'standard' | 'light' | 'heavy';
   nameKey: string;
   descKey: string;
   lineWeights: ProjectGraphics['lineWeights'];
@@ -75,14 +76,6 @@ export const PEN_SETS: readonly PenSet[] = [
     estiloPrancha: false,
   },
   {
-    id: 'sheet',
-    nameKey: 'pens_set_sheet_name',
-    descKey: 'pens_set_sheet_desc',
-    lineWeights: cloneLineWeights(),
-    categories: cloneCategories(),
-    estiloPrancha: true,
-  },
-  {
     id: 'light',
     nameKey: 'pens_set_light_name',
     descKey: 'pens_set_light_desc',
@@ -96,7 +89,7 @@ export const PEN_SETS: readonly PenSet[] = [
     descKey: 'pens_set_heavy_desc',
     lineWeights: cloneLineWeights(),
     categories: heavyCategories(),
-    estiloPrancha: true,
+    estiloPrancha: false,
   },
 ];
 

@@ -153,8 +153,11 @@ describe('filtrarMateriais', () => {
 });
 
 describe('PADROES', () => {
-  it('tem os 10 padrões do material na ordem do seletor', () => {
-    expect(PADROES).toEqual(['none', 'diagonal', 'cross', 'dots', 'solid', 'brick', 'concrete', 'timber', 'insulation', 'earth']);
+  it('tem os 21 padrões do material na ordem do seletor', () => {
+    expect(PADROES).toEqual([
+      'none', 'diagonal', 'cross', 'dots', 'solid', 'brick', 'concrete', 'timber', 'insulation', 'earth',
+      'cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel',
+    ]);
   });
 });
 
@@ -169,6 +172,12 @@ describe('padraoEfetivoPrimeiro', () => {
     expect(padraoEfetivoPrimeiro(base({ id: 'x', name: 'x', hatch: 'timber' }))).toBe('timber');
     expect(padraoEfetivoPrimeiro(base({ id: 'x', name: 'x', hatch: 'insulation' }))).toBe('insulation');
     expect(padraoEfetivoPrimeiro(base({ id: 'x', name: 'x', hatch: 'earth' }))).toBe('earth');
+  });
+
+  it('devolve os onze padrões acrescentados na EP-13 como estão', () => {
+    for (const hatch of ['cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel'] as const) {
+      expect(padraoEfetivoPrimeiro(base({ id: 'x', name: 'x', hatch }))).toBe(hatch);
+    }
   });
 
   it('gesso (hachura do forro) não é oferecido no material: cai em none', () => {

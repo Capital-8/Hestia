@@ -11,10 +11,8 @@ describe('conjunto de penas em uso', () => {
     expect(emUso(novoProjeto().project)).toBe('standard');
   });
 
-  it('acompanha o conjunto aplicado, inclusive quando os dados são iguais (prancha técnica)', () => {
+  it('acompanha o conjunto aplicado (executivo e anteprojeto)', () => {
     const store = novoProjeto();
-    expect(applyPenSet(store, 'sheet').ok).toBe(true);
-    expect(emUso(store.project)).toBe('sheet');
     expect(applyPenSet(store, 'heavy').ok).toBe(true);
     expect(emUso(store.project)).toBe('heavy');
     expect(applyPenSet(store, 'light').ok).toBe(true);

@@ -47,8 +47,6 @@ export function LevelGraphicsGroup({ levelId }: { levelId: Id }): ReactElement {
         </select>
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="lg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
-      <Row label={t('prd_fld_estilo_prancha')}><Check id="lg-prancha" checked={g.estiloPrancha === true} onChange={(x) => edit({ estiloPrancha: x })} /></Row>
-      <div className="hint">{t('prd_hint_estilo_prancha')}</div>
       <div className="hint">{t('prd_msg_plot_keeps_line_weights')}</div>
       {error && <div className="vr-error" role="alert">{error}</div>}
       <div className="prow"><span /><button className="btn small" onClick={() => useUi.setState({ dialog: 'graphicsVisibility', dialogArg: levelId })}>{t('prd_btn_visibility_graphics')}</button></div>
@@ -97,8 +95,6 @@ export function SectionGraphicsGroup(): ReactElement {
         </select>
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="sg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
-      <Row label={t('prd_fld_estilo_prancha')}><Check id="sg-prancha" checked={g.estiloPrancha === true} onChange={(x) => edit({ estiloPrancha: x })} /></Row>
-      <div className="hint">{t('prd_hint_estilo_prancha')}</div>
       <div className="hint">{t('prd_msg_plot_keeps_line_weights')}</div>
       {error && <div className="vr-error" role="alert">{error}</div>}
       <div className="prow"><span /><button className="btn small" onClick={() => useUi.setState({ dialog: 'graphicsVisibility', dialogArg: 'section' })}>{t('prd_btn_visibility_graphics')}</button></div>

@@ -13,12 +13,12 @@ describe('salvar o ajuste atual como conjunto do usuário', () => {
     expect(s.project.penSets?.ps_1?.name).toBe('Meu conjunto');
   });
 
-  it('guarda os pesos atuais e o estilo de prancha ligado', () => {
+  it('guarda os pesos atuais e o estilo de prancha sempre falso', () => {
     const s = store();
     expect(applyPenSet(s, 'heavy').ok).toBe(true);
     const r = saveCurrentAsPenSet(s, 'Executivo meu');
     expect(s.project.penSets?.[r.id!]?.categories.wall.cutWeight).toBe(6);
-    expect(s.project.penSets?.[r.id!]?.estiloPrancha).toBe(true);
+    expect(s.project.penSets?.[r.id!]?.estiloPrancha).toBe(false);
   });
 
   it('o segundo salvar devolve ps_2', () => {

@@ -30,7 +30,7 @@ export function CorOpcional({ id, label, value, reserva, onChange }: { id: strin
   );
 }
 
-/** Seletor de padrão de hachura entre os 10 padrões do editor. */
+/** Seletor de padrão de hachura entre os 21 padrões do editor. */
 export function PadraoSelect({ id, label, value, onChange }: { id: string; label: string; value: HatchKind; onChange: (v: HatchKind) => void }): ReactElement {
   const { t } = useT();
   const rotulo: Record<string, string> = {
@@ -44,12 +44,23 @@ export function PadraoSelect({ id, label, value, onChange }: { id: string; label
     timber: t('dlt_hatch_timber'),
     insulation: t('dlt_hatch_insulation'),
     earth: t('dlt_hatch_earth'),
+    cmu: t('dlt_hatch_cmu'),
+    exposedBrick: t('dlt_hatch_exposedBrick'),
+    rcConcrete: t('dlt_hatch_rcConcrete'),
+    stone: t('dlt_hatch_stone'),
+    gravel: t('dlt_hatch_gravel'),
+    sand: t('dlt_hatch_sand'),
+    eps: t('dlt_hatch_eps'),
+    woolZigzag: t('dlt_hatch_woolZigzag'),
+    gypsum: t('dlt_hatch_gypsum'),
+    timberEnd: t('dlt_hatch_timberEnd'),
+    steel: t('dlt_hatch_steel'),
   };
   const rotuloId = `${id}-rotulo`;
   return (
     <div className="field-row">
       <label id={rotuloId}>{label}</label>
-      <div id={id} role="radiogroup" aria-labelledby={rotuloId} style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
+      <div id={id} role="radiogroup" aria-labelledby={rotuloId} style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
         {PADROES.map((k) => {
           const selecionado = k === value;
           const texto = rotulo[k] ?? k;

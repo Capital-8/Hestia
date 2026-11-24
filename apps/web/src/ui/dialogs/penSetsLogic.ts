@@ -1,4 +1,4 @@
-import { PEN_SETS, graphicsOf, levelGraphicsOf, lineWeightMm, sectionGraphicsOf, type PenSet, type Project, type UserPenSet } from '@hestia/model';
+import { PEN_SETS, graphicsOf, lineWeightMm, type PenSet, type Project, type UserPenSet } from '@hestia/model';
 import { fmtNum, type Lang } from '../../editor/i18n.ts';
 
 /**
@@ -14,23 +14,18 @@ function jsonCanonico(v: unknown): string {
 }
 
 /**
- * Conjunto em uso agora: dentre os conjuntos embutidos e os do usuário com os mesmos pesos e categorias do projeto,
- * escolhe o que combina com o estado do estilo de prancha (ligado em algum nível ou no corte). `standard` e `sheet` têm
- * os mesmos dados, então a comparação dos dados sozinha devolveria sempre `standard`; os embutidos vêm primeiro, por isso
- * um conjunto do usuário com o ajuste padrão não toma o lugar do embutido. Sem correspondência, `null`.
+ * Conjunto em uso agora: dentre os conjuntos embutidos e os do usuário, o primeiro com os mesmos pesos e categorias do
+ * projeto. Os embutidos vêm primeiro, por isso um conjunto do usuário com o ajuste padrão não toma o lugar do embutido.
+ * Sem correspondência, `null`.
  */
 export function emUso(p: Project): string | null {
   const g = graphicsOf(p);
   const pesos = jsonCanonico(g.lineWeights);
   const categorias = jsonCanonico(g.categories);
   const doUsuario: UserPenSet[] = p.penSets ? Object.values(p.penSets) : [];
-  const candidatos = [...PEN_SETS, ...doUsuario].filter(
+  return [...PEN_SETS, ...doUsuario].find(
     (s) => jsonCanonico(s.lineWeights) === pesos && jsonCanonico(s.categories) === categorias,
-  );
-  if (candidatos.length === 0) return null;
-  const estiloLigado = p.levels.some((l) => levelGraphicsOf(p, l.id).estiloPrancha === true)
-    || sectionGraphicsOf(p).estiloPrancha === true;
-  return (candidatos.find((s) => s.estiloPrancha === estiloLigado) ?? candidatos[0]!).id;
+  )?.id ?? null;
 }
 
 /** Nome aceitável para um conjunto do usuário: não vazio depois de aparado e com no máximo 60 caracteres. */

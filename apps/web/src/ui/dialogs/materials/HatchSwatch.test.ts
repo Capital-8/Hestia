@@ -30,4 +30,8 @@ describe('miniatura de hachura', () => {
   it('insulation: o tracejado gera mais trechos que a diagonal', () => {
     expect(conta(html('insulation'), 'polyline')).toBeGreaterThan(conta(html('diagonal'), 'polyline'));
   });
+
+  it('cmu: o bloco de concreto desenha lajotas e juntas em traços', () => {
+    expect(conta(html('cmu'), 'polyline')).toBeGreaterThanOrEqual(6);
+  });
 });

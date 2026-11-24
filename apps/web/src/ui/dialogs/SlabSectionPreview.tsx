@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { formatQuantity, coreRange, slabTypeThickness, type Material, type SlabType } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { useUnits } from '../useUnits.ts';
+import { PREVIA } from './materials/previaHachura.ts';
 
 function mixHex(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);
@@ -9,12 +10,6 @@ function mixHex(a: string, b: string, t: number): string {
   const c = (s: number): number => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
   return `#${[16, 8, 0].map((s) => c(s).toString(16).padStart(2, '0')).join('')}`;
 }
-
-/** Padrões novos ainda usam provisoriamente o desenho de um padrão antigo na prévia (shader próprio na EP-2). */
-const PREVIA: Record<string, 'diagonal' | 'cross' | 'dots'> = {
-  diagonal: 'diagonal', cross: 'cross', dots: 'dots',
-  brick: 'diagonal', concrete: 'diagonal', timber: 'diagonal', insulation: 'diagonal', earth: 'dots',
-};
 
 /**
  * Seção da laje desenhada ao vivo: as camadas empilhadas do topo (cota da laje, à esquerda) para baixo,

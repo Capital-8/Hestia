@@ -11,9 +11,10 @@ import {
 const byId = (id: string) => PEN_SETS.find((s) => s.id === id)!;
 
 describe('conjuntos de penas embutidos', () => {
-  it('tem os quatro conjuntos na ordem standard, sheet, light, heavy', () => {
-    expect(PEN_SETS.map((s) => s.id)).toEqual(['standard', 'sheet', 'light', 'heavy']);
-    expect(penSetById('sheet')?.id).toBe('sheet');
+  it('tem os três conjuntos na ordem standard, light, heavy', () => {
+    expect(PEN_SETS.map((s) => s.id)).toEqual(['standard', 'light', 'heavy']);
+    expect(penSetById('heavy')?.id).toBe('heavy');
+    expect(penSetById('sheet')).toBeUndefined();
     expect(penSetById('nao-existe')).toBeUndefined();
   });
 
@@ -31,9 +32,10 @@ describe('conjuntos de penas embutidos', () => {
     expect(heavy.categories.lot).toEqual({ cutWeight: 2, projectionWeight: 3 });
   });
 
-  it('padrão sem estilo de prancha; prancha técnica com estilo de prancha', () => {
+  it('nenhum conjunto liga o estilo de prancha (o campo fica só nos arquivos salvos)', () => {
     expect(byId('standard').estiloPrancha).toBe(false);
-    expect(byId('sheet').estiloPrancha).toBe(true);
+    expect(byId('light').estiloPrancha).toBe(false);
+    expect(byId('heavy').estiloPrancha).toBe(false);
   });
 
   it('não compartilha referência com os estilos padrão', () => {

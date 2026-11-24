@@ -1,5 +1,5 @@
-// Estilo de prancha técnica ponta a ponta na interface real: caixa na planta, hachura em mm de papel na cena da tela (WebGL
-// por software, SwiftShader), janela Conjuntos de penas (embutidos e do usuário) e seletor de hachura com miniaturas.
+// Estilo de prancha técnica ponta a ponta na interface real: hachura em mm de papel na cena da tela (WebGL por software,
+// SwiftShader), janela Conjuntos de penas (embutidos e do usuário) e seletor de hachura com miniaturas.
 // Gera imagens em $SHOTS para inspeção.
 //   npm run build && CHROME_PATH=/usr/bin/google-chrome SHOTS=<pasta> node tests/e2e/estilo-prancha.mjs
 import { mkdirSync } from 'node:fs';
@@ -33,7 +33,7 @@ const fixPlanView = (zoom = 70) => page.evaluate((z) => {
 }, zoom);
 
 try {
-  await rep.step('1 · Planta atual (sem estilo de prancha)', async () => {
+  await rep.step('1 · Planta atual', async () => {
     await page.setInputFiles('#file-open', FIXTURE);
     await page.waitForFunction(() => window.__hestia.editor.fileName === 'casa-2-quartos.hestia.json');
     await page.waitForTimeout(300);
@@ -42,17 +42,16 @@ try {
     await fixPlanView();
     await page.waitForTimeout(300);
     // O grupo "Gráficos da vista" das propriedades começa recolhido: abre se preciso.
-    if (!(await page.locator('#lg-prancha').isVisible())) {
+    if (!(await page.locator('#lg-scale').isVisible())) {
       await page.getByText('Gráficos da vista', { exact: true }).first().click();
       await page.waitForTimeout(300);
     }
     await shotPage('00-propriedades-graficos.png');
-    rep.check('caixa do estilo de prancha visível e desligada', (await page.locator('#lg-prancha').isVisible()) && !(await page.locator('#lg-prancha').isChecked()));
+    rep.check('grupo de gráficos aberto com a escala da planta', await page.locator('#lg-scale').isVisible());
     await shotCanvas('01-planta-atual.png');
   });
 
-  await rep.step('2 · Ligar o estilo de prancha e a escala 1:50', async () => {
-    await page.locator('#lg-prancha').check();
+  await rep.step('2 · Escala 1:50', async () => {
     await page.locator('#lg-scale').selectOption('50');
     await page.waitForTimeout(500);
     const g = await lvl();
@@ -75,14 +74,14 @@ try {
     rep.check('item "Conjuntos de penas" no Gerenciar', await item.isVisible());
     await item.click();
     await page.waitForTimeout(400);
-    rep.check('janela aberta com os 4 conjuntos', (await page.getByText('Prancha técnica (CAD)').count()) >= 1 && (await page.getByText('Executivo, linhas fortes').count()) >= 1);
+    rep.check('janela aberta com os 3 conjuntos', (await page.getByText('Padrão do Hestia').count()) >= 1 && (await page.getByText('Executivo, linhas fortes').count()) >= 1 && (await page.getByText('Prancha técnica (CAD)').count()) === 0);
     await shotPage('04-conjuntos-de-penas.png');
-    // aplica "Prancha técnica": liga o estilo nas vistas
-    const cartao = page.locator('div', { has: page.getByText('Prancha técnica (CAD)', { exact: true }) }).last();
+    // aplica "Executivo, linhas fortes": grava os pesos no projeto
+    const cartao = page.locator('div', { has: page.getByText('Executivo, linhas fortes', { exact: true }) }).last();
     await cartao.getByRole('button', { name: 'Aplicar' }).first().click();
     await page.waitForTimeout(400);
-    const g = await lvl();
-    rep.check('aplicar "Prancha técnica" ligou o estilo no nível', g?.estiloPrancha === true, JSON.stringify(g));
+    const pesos = await page.evaluate(() => window.__hestia.editor.project.graphics?.categories?.wall ?? null);
+    rep.check('aplicar "Executivo, linhas fortes" gravou os pesos', pesos?.cutWeight === 6, JSON.stringify(pesos));
     // salva o ajuste como conjunto do usuário
     await page.getByPlaceholder('Nome do conjunto').fill('Meu conjunto de teste');
     await page.getByRole('button', { name: 'Salvar ajuste atual como conjunto' }).click();
@@ -109,7 +108,7 @@ try {
     await page.getByRole('tab', { name: /Gráficos/ }).first().click().catch(() => {});
     await page.waitForTimeout(300);
     const radios = await page.locator('[role="radiogroup"] [role="radio"]').count();
-    rep.check('grade com 10 miniaturas (ou 20, corte e superfície)', radios >= 10, radios);
+    rep.check('grade com os 21 padrões (ou 42, corte e superfície)', radios >= 21, radios);
     await shotPage('07-materiais-hachuras.png');
   });
 

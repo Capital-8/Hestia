@@ -2,15 +2,10 @@ import type { ReactElement } from 'react';
 import { formatQuantity, coreRange, layerSpans, wallThicknessOf, type Material, type WallType } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { useUnits } from '../useUnits.ts';
+import { PREVIA } from './materials/previaHachura.ts';
 
 const HATCH_BG: Record<string, string> = {};
 void HATCH_BG;
-
-/** Padrões novos ainda usam provisoriamente o desenho de um padrão antigo na prévia (shader próprio na EP-2). */
-const PREVIA: Record<string, 'diagonal' | 'cross' | 'dots'> = {
-  diagonal: 'diagonal', cross: 'cross', dots: 'dots',
-  brick: 'diagonal', concrete: 'diagonal', timber: 'diagonal', insulation: 'diagonal', earth: 'dots',
-};
 
 function mixHex(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);

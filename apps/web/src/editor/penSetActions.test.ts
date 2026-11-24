@@ -19,14 +19,12 @@ describe('aplicar conjunto de penas', () => {
     expect(graphicsOf(s.project).categories.wall.projectionWeight).toBe(1);
   });
 
-  it('liga o estilo de prancha nos níveis e no corte e depois desliga', () => {
+  it('aplicar o executivo grava o peso de corte 6 e não grava estilo de prancha nas vistas', () => {
     const s = store();
-    expect(applyPenSet(s, 'sheet').ok).toBe(true);
-    expect(levelGraphicsOf(s.project, 'lv_0').estiloPrancha).toBe(true);
-    expect(sectionGraphicsOf(s.project).estiloPrancha).toBe(true);
-    expect(applyPenSet(s, 'standard').ok).toBe(true);
-    expect(levelGraphicsOf(s.project, 'lv_0').estiloPrancha).toBeUndefined();
-    expect(sectionGraphicsOf(s.project).estiloPrancha).toBeUndefined();
+    expect(applyPenSet(s, 'heavy')).toEqual({ ok: true, error: null });
+    expect(graphicsOf(s.project).categories.wall.cutWeight).toBe(6);
+    expect(levelGraphicsOf(s.project, 'lv_0')).not.toHaveProperty('estiloPrancha');
+    expect(sectionGraphicsOf(s.project)).not.toHaveProperty('estiloPrancha');
   });
 
   it('recusa id desconhecido sem alterar o projeto', () => {

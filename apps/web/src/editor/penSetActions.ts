@@ -1,15 +1,13 @@
 import {
   graphicsOf,
-  levelGraphicsOf,
   penSetById,
-  sectionGraphicsOf,
   tDoModelo,
   type Id,
   type Project,
   type ProjectStore,
   type UserPenSet,
 } from '@hestia/model';
-import { editLevelGraphics, editProjectGraphics, editSectionGraphics, type GraphicsEdit } from './graphicsActions.ts';
+import { editProjectGraphics, type GraphicsEdit } from './graphicsActions.ts';
 import { t, useI18n, type Lang } from './i18n.ts';
 
 const OK: GraphicsEdit = { ok: true, error: null };
@@ -28,55 +26,29 @@ function firstFreePenSetId(p: Project): string {
 }
 
 /**
- * Aplica um conjunto de penas embutido ou do usuário: copia os pesos de linha e os estilos por categoria para o projeto e
- * liga/desliga o estilo de prancha nas vistas. Tudo num único passo de desfazer; aplicar o mesmo conjunto de novo não
- * cria passo vazio.
+ * Aplica um conjunto de penas embutido ou do usuário: copia os pesos de linha e os estilos por categoria para o projeto,
+ * num único passo de desfazer; aplicar o mesmo conjunto de novo não cria passo vazio.
  */
 export function applyPenSet(store: ProjectStore, id: string): GraphicsEdit {
   const set = penSetById(id) ?? store.project.penSets?.[id];
   if (!set) return { ok: false, error: t(useI18n.getState().lang, 'eds_msg_graphics_invalid') };
-  let result: GraphicsEdit = OK;
-  store.transaction(LABEL, () => {
-    const project = editProjectGraphics(store, { lineWeights: set.lineWeights, categories: set.categories }, LABEL);
-    if (!project.ok) {
-      result = project;
-      return;
-    }
-    for (const level of store.project.levels) {
-      const on = set.estiloPrancha || levelGraphicsOf(store.project, level.id).estiloPrancha === true;
-      if (!on) continue;
-      const r = editLevelGraphics(store, level.id, { estiloPrancha: set.estiloPrancha }, LABEL);
-      if (!r.ok) {
-        result = r;
-        return;
-      }
-    }
-    const sectionOn = set.estiloPrancha || sectionGraphicsOf(store.project).estiloPrancha === true;
-    if (sectionOn) {
-      const r = editSectionGraphics(store, { estiloPrancha: set.estiloPrancha }, LABEL);
-      if (!r.ok) result = r;
-    }
-  });
-  return result;
+  return editProjectGraphics(store, { lineWeights: set.lineWeights, categories: set.categories }, LABEL);
 }
 
 /**
- * Guarda o ajuste atual (pesos e estilos por categoria) como conjunto do usuário, no primeiro id `ps_N` livre. O estilo de
- * prancha fica ligado quando algum nível ou o corte já está com ele ligado.
+ * Guarda o ajuste atual (pesos e estilos por categoria) como conjunto do usuário, no primeiro id `ps_N` livre. O campo
+ * `estiloPrancha` fica no tipo só para os arquivos salvos: não existe mais como opção, então é gravado sempre falso.
  */
 export function saveCurrentAsPenSet(store: ProjectStore, name: string): GraphicsEdit & { id: string | null } {
   const lang = useI18n.getState().lang;
   const g = graphicsOf(store.project);
   const id = firstFreePenSetId(store.project);
-  const estiloPrancha =
-    store.project.levels.some((l) => levelGraphicsOf(store.project, l.id).estiloPrancha === true)
-    || sectionGraphicsOf(store.project).estiloPrancha === true;
   const penSet: UserPenSet = {
     id,
     name: name.trim(),
     lineWeights: g.lineWeights,
     categories: g.categories,
-    estiloPrancha,
+    estiloPrancha: false,
   };
   try {
     store.exec({ type: 'savePenSet', penSet }, 'eds_undo_save_pen_set', lang);

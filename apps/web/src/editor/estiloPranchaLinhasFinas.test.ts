@@ -13,7 +13,7 @@ describe('Linhas finas (tela): ligadas por padrão em todas as vistas', () => {
 
   it('aplicar um conjunto de penas não mexe nas linhas finas', () => {
     const s = store();
-    for (const id of ['sheet', 'heavy', 'light', 'standard']) {
+    for (const id of ['heavy', 'light', 'standard']) {
       expect(applyPenSet(s, id).ok).toBe(true);
       expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(true);
       expect(sectionGraphicsOf(s.project).thinLines).toBe(true);
@@ -25,7 +25,7 @@ describe('Linhas finas (tela): ligadas por padrão em todas as vistas', () => {
     s.exec({ type: 'setLevelGraphics', levelId: 'lv_0', patch: { thinLines: false } });
     expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(false);
     expect(sectionGraphicsOf(s.project).thinLines).toBe(true);
-    applyPenSet(s, 'sheet');
+    applyPenSet(s, 'heavy');
     expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(false);
   });
 });
