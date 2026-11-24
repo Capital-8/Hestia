@@ -16,7 +16,11 @@ use render_raster::{GpuContext, GpuError};
 
 const WIDTH: u32 = 4;
 const HEIGHT: u32 = 4;
-const INV_VIEW_PROJ: [[f32; 4]; 4] = [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0]];
+/// `world = (0,5·ndc.x, 0,5·ndc.y, 1, 1)` na ordem de memória do uniforme: o array é a lista das
+/// **quatro colunas** do `mat4x4` (a mesma ordem de `mat4_to_uniform` no frame graph e de
+/// `gi_trace_cpu::mat_vec`). A versão transposta (linhas) produzia `world.z = 0`: o raio ficava
+/// paralelo à laje, `slab_interval` desistia e a GPU escrevia radiância 0 (W18c).
+const INV_VIEW_PROJ: [[f32; 4]; 4] = [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0]];
 
 fn try_gpu() -> Option<GpuContext> {
     match GpuContext::new_blocking() {

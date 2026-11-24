@@ -84,6 +84,44 @@ fn uniforme_das_nuvens_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
     );
 }
 
+/// Offsets e tamanhos por membro: um erro de padding/ordem no `repr(C)` do Rust ou no WGSL dobra
+/// ou desloca um campo e o compute lê lixo (o `span` sozinho não pega isso). O `offset_of!` vem do
+/// layout real de [`CloudsUniform`]; o offset do membro vem do naga.
+#[test]
+fn uniforme_das_nuvens_tem_offset_e_tamanho_por_membro_no_wgsl() {
+    let module = validate();
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("CloudsFrame")).then_some(ty))
+        .expect("CloudsFrame ausente");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("CloudsFrame não é struct");
+    };
+    // (membro, offset do campo no `repr(C)`, tamanho em bytes do membro no WGSL).
+    let esperados: [(&str, usize, usize); 11] = [
+        ("inv_view_proj", std::mem::offset_of!(CloudsUniform, inv_view_proj), 64),
+        ("camera_pos", std::mem::offset_of!(CloudsUniform, camera_pos), 16),
+        ("sun_dir", std::mem::offset_of!(CloudsUniform, sun_dir), 16),
+        ("sun_light", std::mem::offset_of!(CloudsUniform, sun_light), 16),
+        ("sky_light", std::mem::offset_of!(CloudsUniform, sky_light), 16),
+        ("cloud", std::mem::offset_of!(CloudsUniform, cloud), 16),
+        ("cloud_offset", std::mem::offset_of!(CloudsUniform, cloud_offset), 16),
+        ("cirrus", std::mem::offset_of!(CloudsUniform, cirrus), 16),
+        ("march", std::mem::offset_of!(CloudsUniform, march), 16),
+        ("shadow_point", std::mem::offset_of!(CloudsUniform, shadow_point), 16),
+        ("screen", std::mem::offset_of!(CloudsUniform, screen), 16),
+    ];
+    assert_eq!(members.len(), esperados.len());
+    for (index, (member, (nome, offset, tamanho))) in members.iter().zip(esperados).enumerate() {
+        let proximo = members.get(index + 1).map_or(*span as usize, |next| next.offset as usize);
+        assert_eq!(member.name.as_deref(), Some(nome), "membro {index}");
+        assert_eq!(member.offset as usize, offset, "offset de {nome}");
+        assert_eq!(proximo - member.offset as usize, tamanho, "tamanho de {nome}");
+    }
+    assert_eq!(*span as usize, std::mem::size_of::<CloudsUniform>(), "tamanho total");
+}
+
 #[test]
 fn constantes_do_wgsl_batem_com_o_modulo_rust() {
     let escalares: [(&str, f32); 52] = [
