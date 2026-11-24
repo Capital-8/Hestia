@@ -171,6 +171,35 @@ pub const GROUND_MASK_DEPTH_STEPS: f32 = 8.0;
 // (`inv_view_proj` em `f32`), por metro de distância. Espelho em `gbuffer.wgsl::GROUND_MASK_RECON_REL_ERROR`.
 pub const GROUND_MASK_RECON_REL_ERROR: f32 = 4e-6;
 
+// --- Traço em tela do GI (F5.1: `gi_trace.rs`, `shaders/gi_trace.wgsl`) ----------------------
+
+// spec: SPEC-GI-RT-SOMBRAS §2.1 — orçamento de interseções de tela do Enscape por pixel (default 32, HQ 128); aqui é
+// o número de raios cosseno por pixel. Escolha nossa para o orçamento de ≤ 2 ms em 1080p, a calibrar no checkpoint 2.
+pub const GI_RAYS_HIGH: u32 = 2;
+// spec: SPEC-GI-RT-SOMBRAS §2.1 — preset de maior qualidade do traço em tela (HQ). Escolha nossa, calibrar no checkpoint 2.
+pub const GI_RAYS_ULTRA: u32 = 4;
+// Escolha nossa: iterações máximas do traço em tela (descidas e avanços somados) antes de declarar erro.
+pub const GI_SCREEN_MAX_STEPS: u32 = 64;
+// spec: SPEC-GI-RT-SOMBRAS §7.5 — alcance do raio secundário em metros; além disso o raio é tratado como céu/BVH.
+pub const GI_MAX_DISTANCE_M: f32 = 8.0;
+// Escolha nossa: nível inicial da hierarquia de profundidade (células de 4 px) ao lançar o raio.
+pub const GI_HIZ_START_LEVEL: u32 = 2;
+// Escolha nossa: nível máximo da hierarquia (células de 32 px); o nível efetivo é limitado pelas dimensões da tela.
+pub const GI_HIZ_MAX_LEVEL: u32 = 5;
+// spec: SPEC-GI-RT-SOMBRAS §2.1 — espessura de fragmento (0,001–0,03 m no Enscape). Escolha nossa mais larga: paredes
+// finas abaixo de ~3 cm são atravessadas pelo traço em tela e caem no BVH (F5.2).
+pub const GI_THICKNESS_BASE_M: f32 = 0.03;
+// Escolha nossa: parcela da espessura proporcional à profundidade linear (m por m), para a precisão do `f32` na distância.
+pub const GI_THICKNESS_PER_DEPTH: f32 = 0.005;
+// Escolha nossa: deslocamento da origem do raio ao longo da normal (m); mesma ideia de `RT_ORIGIN_OFFSET_*` do BVH.
+pub const GI_ORIGIN_OFFSET_M: f32 = 0.002;
+// Escolha nossa: parcela do deslocamento da origem proporcional à profundidade linear (m por m).
+pub const GI_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0001;
+// Escolha nossa: profundidade linear atribuída ao céu/fundo (reverse-Z = 0); nunca é atingida por um raio.
+pub const GI_FAR_LINEAR_M: f32 = 1.0e30;
+// Estrutural (não é orçamento): lado do grupo de trabalho dos computes do GI (8×8 pixels).
+pub const GI_LOCAL_SIZE: u32 = 8;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.

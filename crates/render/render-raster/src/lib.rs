@@ -27,6 +27,8 @@ pub mod ao_cpu;
 pub mod brdf;
 pub mod culling;
 pub mod gbuffer;
+pub mod gi_trace;
+pub mod gi_trace_cpu;
 pub mod gpu;
 pub mod ground_mask;
 pub mod material;

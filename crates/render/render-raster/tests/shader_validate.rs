@@ -2,11 +2,15 @@
 //! parse e a validação completa de cada módulo. Também fixa o contrato do `fs_ground` (F2.8):
 //! o chão lê a profundidade do projeto no grupo 2 e nenhum outro ponto de entrada depende dela.
 
+use render_raster::gi_trace::{GiUniform, GI_SHADER};
 use render_raster::ground_mask::depth_step_m;
-use render_raster::params::{GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M};
+use render_raster::params::{
+    GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS,
+    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M,
+};
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
-use wgpu::naga::{front::wgsl, Module, ShaderStage};
+use wgpu::naga::{front::wgsl, Module, ShaderStage, TypeInner};
 
 const AO_SHADER: &str = include_str!("../src/shaders/ao.wgsl");
 
@@ -86,4 +90,53 @@ fn constantes_espelhadas_no_wgsl_batem_com_params_rs() {
     // Tolerância base e passos chegam pelo uniform (`depth_ab.zw`), sem espelho no shader.
     assert_eq!((GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS), (0.02, 8.0));
     assert!(depth_step_m(0.1, 1000.0, 10.0) > 0.0);
+}
+
+// --- Traço do GI (F5.1) -----------------------------------------------------------------------
+
+#[test]
+fn gi_trace_parseia_e_valida_na_cpu_com_os_tres_computes() {
+    let (module, _) = validate("gi_trace", GI_SHADER);
+    let entries: Vec<(&str, ShaderStage)> = module.entry_points.iter().map(|entry| (entry.name.as_str(), entry.stage)).collect();
+    for name in ["cs_hiz_init", "cs_hiz_down", "cs_trace"] {
+        assert!(entries.contains(&(name, ShaderStage::Compute)), "{name} ausente: {entries:?}");
+    }
+    assert_eq!(entries.len(), 3, "{entries:?}");
+}
+
+#[test]
+fn gi_trace_struct_do_uniform_bate_com_o_tamanho_rust() {
+    // `GiFrame` (WGSL) e `GiUniform` (Rust, `Pod`) precisam ter o mesmo tamanho e o mesmo número de campos:
+    // 3 matrizes (192 B) e 7 vetores de 16 B = 304 B.
+    let (module, _) = validate("gi_trace", GI_SHADER);
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("GiFrame")).then_some(ty))
+        .expect("struct GiFrame");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("GiFrame não é struct");
+    };
+    assert_eq!(*span as usize, std::mem::size_of::<GiUniform>());
+    assert_eq!(*span, 304);
+    assert_eq!(members.len(), 10);
+}
+
+#[test]
+fn constantes_do_gi_no_wgsl_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(GI_SHADER, "GI_THICKNESS_BASE_M"), GI_THICKNESS_BASE_M);
+    assert_eq!(wgsl_const_f32(GI_SHADER, "GI_THICKNESS_PER_DEPTH"), GI_THICKNESS_PER_DEPTH);
+    assert_eq!(wgsl_const_f32(GI_SHADER, "GI_ORIGIN_OFFSET_M"), GI_ORIGIN_OFFSET_M);
+    assert_eq!(wgsl_const_f32(GI_SHADER, "GI_ORIGIN_OFFSET_PER_DEPTH"), GI_ORIGIN_OFFSET_PER_DEPTH);
+    assert_eq!(wgsl_const_f32(GI_SHADER, "GI_FAR_LINEAR_M"), GI_FAR_LINEAR_M);
+    let line = GI_SHADER
+        .lines()
+        .find(|line| line.starts_with("const GI_LOCAL_SIZE: u32 = "))
+        .expect("const GI_LOCAL_SIZE");
+    let valor: u32 = line["const GI_LOCAL_SIZE: u32 = ".len()..]
+        .trim_end_matches(';')
+        .trim_end_matches('u')
+        .parse()
+        .expect("u32");
+    assert_eq!(valor, GI_LOCAL_SIZE);
 }
