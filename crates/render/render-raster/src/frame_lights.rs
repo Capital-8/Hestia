@@ -1,17 +1,28 @@
 //! Liga as luzes artificiais ao passe `direct-lighting-materials` (W16a).
 //!
 //! Junta os dois módulos prontos (`lights.rs`, pontual/spot, e `area_lights.rs`, área) num **único
-//! grupo de bind** (grupo 3 do `fs_direct`) com quatro entradas:
+//! grupo de bind** (grupo 3 do `fs_direct`) com cinco entradas:
 //!
 //! | binding | conteúdo |
 //! |---:|---|
-//! | 0 | `LightsCount` (uniform, `x` luzes, `y` capacidade) |
+//! | 0 | `LightsCount` (uniform, `x` luzes, `y` capacidade, `z` camadas de sombra válidas) |
 //! | 1 | `array<GpuLight>` (storage, 64 B por luz) |
 //! | 2 | `AreaLightsCount` (uniform, `x` luzes, `y` capacidade) |
 //! | 3 | `array<GpuAreaLight>` (storage, 64 B por luz) |
+//! | 4 | máscara de sombra das luzes pontual/spot (`texture_2d_array<f32>`, `R32Float`) |
 //!
 //! Um grupo só porque `wgpu::Limits::default()` tem `max_bind_groups = 4`: o `fs_direct` já usa os
 //! grupos 0 (frame), 1 (texturas) e 2 (sombra do sol), então as luzes precisam caber no grupo 3.
+//!
+//! ## Máscara de sombra (W19a)
+//!
+//! Até [`RT_LIGHT_SHADOW_MAX`] luzes com `castShadow` ganham uma camada, escolhidas pela mesma
+//! **importância** de [`select_lights`] (intensidade / distância à câmera², empate por `id`). O
+//! `info.y` do registro vira o índice da camada (0…n−1) e as demais luzes com `castShadow` ficam com
+//! [`crate::lights::SHADOW_MASK_NONE`]. [`FrameLights::upload`] escreve `x` e `y` do uniform e o
+//! `z` fica em 0 (sem máscara); quem executou o passe de sombra chama
+//! [`FrameLights::set_shadow_layers`] para publicar o número de camadas desenhadas. `z = 0` ⇒ o
+//! `fs_direct` não lê a máscara: cena sem luzes com sombra ou sem BVH mantém a saída de hoje.
 //!
 //! ## Seleção determinística
 //!
@@ -33,12 +44,17 @@
 //! confere (1) contagem zero = saída idêntica à versão sem laço e (2) o brilho da pontual a 2 m
 //! contra `lights_cpu` (±2 %). Roda só na janela de GPU.
 
+use std::collections::BTreeMap;
+
 use bytemuck::Pod;
 use render_core::params::{LIGHTS_MAX_DESKTOP, LIGHT_RANGE_MAX_M};
 use render_core::scene::{LightKind, SceneLight};
 
 use crate::area_lights::{resolve_area_lights, AreaLightPack, AreaLightsCount, GPU_AREA_LIGHT_BYTES};
+use crate::gpu::GpuContext;
 use crate::lights::{derived_range, resolve_lights, LightPack, LightsCount, GPU_LIGHT_BYTES};
+use crate::params::RT_LIGHT_SHADOW_MAX;
+use crate::rt::light_shadow::RT_LIGHT_SHADOW_FORMAT;
 
 /// Capacidade de cada buffer do grupo de luzes.
 // spec: CONTRATO-CENA §3.6 — teto de luzes por snapshot no desktop (4.096); pontual/spot e área
@@ -172,6 +188,8 @@ pub struct FrameLightPacks {
     pub point: LightPack,
     /// Luzes de área (`area_lights.rs`), ordenadas por `id`.
     pub area: AreaLightPack,
+    /// Luzes com `castShadow` que ganharam camada, **na ordem das camadas** (`info.y`).
+    pub shadow: Vec<crate::lights::GpuLight>,
 }
 
 /// Buffer combinado das luzes do `fs_direct`: grupo 3 do passe direto.
@@ -181,7 +199,16 @@ pub struct FrameLights {
     point_count: wgpu::Buffer,
     area_storage: wgpu::Buffer,
     area_count: wgpu::Buffer,
+    /// Luzes com `castShadow` na ordem das camadas (`info.y`), lidas pelo compute `light-shadow`.
+    shadow_storage: wgpu::Buffer,
+    /// Máscara `R32Float` em array, uma camada por luz com sombra; vive aqui porque o grupo 3 é um só.
+    /// Mantida viva junto do `mask_view` (o view sozinho não é dono do recurso).
+    _mask: wgpu::Texture,
+    mask_view: wgpu::TextureView,
+    layout: wgpu::BindGroupLayout,
     bind: wgpu::BindGroup,
+    width: u32,
+    height: u32,
 }
 
 impl std::fmt::Debug for FrameLights {
@@ -218,8 +245,22 @@ fn uniform_entry<T: Pod>(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// Entrada da máscara de sombra (`texture_2d_array<f32>`, sem filtro) no fragmento.
+fn shadow_mask_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 impl FrameLights {
-    /// Layout do grupo 3 do `fs_direct` (as quatro entradas da tabela do topo).
+    /// Layout do grupo 3 do `fs_direct` (as cinco entradas da tabela do topo).
     ///
     /// `capacity` precisa ser ≥ 1: o buffer de storage tem de existir mesmo sem luzes na cena.
     #[must_use]
@@ -233,55 +274,81 @@ impl FrameLights {
                 storage_entry(1, capacity, GPU_LIGHT_BYTES),
                 uniform_entry::<AreaLightsCount>(2),
                 storage_entry(3, capacity, GPU_AREA_LIGHT_BYTES),
+                shadow_mask_entry(4),
             ],
         })
     }
 
     /// Cria os buffers e o bind group com o layout já criado por
-    /// [`Self::create_bind_group_layout`] (o mesmo que o pipeline direto usa).
+    /// [`Self::create_bind_group_layout`] (o mesmo que o pipeline direto usa). A máscara nasce no
+    /// tamanho da tela (`width × height`, `RT_LIGHT_SHADOW_MAX` camadas).
     #[must_use]
-    pub fn new(device: &wgpu::Device, capacity: u32, layout: &wgpu::BindGroupLayout) -> Self {
+    pub fn new(gpu: &mut GpuContext, capacity: u32, layout: &wgpu::BindGroupLayout, width: u32, height: u32) -> Self {
         assert!(capacity > 0, "FrameLights: capacidade 0 não tem o que ligar");
+        let (mask, mask_view) = create_mask(gpu, width.max(1), height.max(1));
+        let device = &gpu.device;
         let point_storage = create_storage(device, "hestia.frame_lights.point", capacity, GPU_LIGHT_BYTES);
         let point_count = create_uniform(device, "hestia.frame_lights.point.count", std::mem::size_of::<LightsCount>() as u64);
         let area_storage = create_storage(device, "hestia.frame_lights.area", capacity, GPU_AREA_LIGHT_BYTES);
         let area_count = create_uniform(device, "hestia.frame_lights.area.count", std::mem::size_of::<AreaLightsCount>() as u64);
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.frame_lights.bind"),
-            layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: point_count.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: point_storage.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: area_count.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: area_storage.as_entire_binding(),
-                },
-            ],
-        });
+        let shadow_storage = create_storage(device, "hestia.frame_lights.shadow", RT_LIGHT_SHADOW_MAX, GPU_LIGHT_BYTES);
+        let bind = create_bind_group(device, layout, &point_count, &point_storage, &area_count, &area_storage, &mask_view);
         Self {
             capacity,
             point_storage,
             point_count,
             area_storage,
             area_count,
+            shadow_storage,
+            _mask: mask,
+            mask_view,
+            layout: layout.clone(),
             bind,
+            width: width.max(1),
+            height: height.max(1),
         }
     }
 
-    /// Bind group do grupo 3 (uniform de contagem e storage dos dois tipos).
+    /// Recria a máscara no tamanho novo e o bind group do grupo 3. O chamador já zerou
+    /// `GpuContext::texture_bytes` (o `FrameGraph::resize` faz isso antes de recontar).
+    pub fn resize(&mut self, gpu: &mut GpuContext, width: u32, height: u32) {
+        let width = width.max(1);
+        let height = height.max(1);
+        if self.width == width && self.height == height {
+            return;
+        }
+        let (mask, mask_view) = create_mask(gpu, width, height);
+        self._mask = mask;
+        self.mask_view = mask_view;
+        self.bind = create_bind_group(
+            &gpu.device,
+            &self.layout,
+            &self.point_count,
+            &self.point_storage,
+            &self.area_count,
+            &self.area_storage,
+            &self.mask_view,
+        );
+        self.width = width;
+        self.height = height;
+    }
+
+    /// Bind group do grupo 3 (uniform de contagem, storage dos dois tipos e a máscara de sombra).
     #[must_use]
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind
+    }
+
+    /// Buffer das luzes com `castShadow`, na ordem das camadas da máscara (`info.y`).
+    #[must_use]
+    pub fn shadow_lights(&self) -> &wgpu::Buffer {
+        &self.shadow_storage
+    }
+
+    /// Visão da máscara `R32Float` em array (escrita pelo compute `light-shadow`, lida no `fs_direct`).
+    #[must_use]
+    pub fn mask_view(&self) -> &wgpu::TextureView {
+        &self.mask_view
     }
 
     /// Capacidade de cada buffer de luzes.
@@ -290,27 +357,38 @@ impl FrameLights {
         self.capacity
     }
 
-    /// Bytes dos quatro buffers (contabilidade do working set).
+    /// Bytes dos buffers do grupo 3 (contabilidade do working set). A máscara é uma textura e entra
+    /// na conta de `GpuContext::texture_bytes`, não aqui.
     #[must_use]
     pub fn bytes(&self) -> u64 {
         u64::from(self.capacity) * (GPU_LIGHT_BYTES as u64 + GPU_AREA_LIGHT_BYTES as u64)
+            + u64::from(RT_LIGHT_SHADOW_MAX) * GPU_LIGHT_BYTES as u64
             + (std::mem::size_of::<LightsCount>() + std::mem::size_of::<AreaLightsCount>()) as u64
     }
 
     /// Seleciona, empacota e envia as luzes da cena para os buffers do frame.
     ///
-    /// `camera` só entra na **ordem** de importância (luzes mais fortes/perto primeiro quando a
-    /// cena passa da capacidade); não há culling por câmera nesta ficha. Cena sem luzes não
-    /// reescreve os storages: só as contagens vão a zero.
+    /// `camera` entra na **ordem** de importância (luzes mais fortes/perto primeiro quando a cena
+    /// passa da capacidade) e na escolha das camadas de sombra (as [`RT_LIGHT_SHADOW_MAX`] mais
+    /// relevantes). Cena sem luzes não reescreve os storages: só as contagens vão a zero.
     #[must_use]
     pub fn upload(&self, queue: &wgpu::Queue, lights: &[SceneLight], camera: [f32; 3]) -> FrameLightPacks {
         let point_selection = select_lights(lights, LightClass::PointSpot, self.capacity, camera);
         let point_subset: Vec<SceneLight> = point_selection.indices.iter().map(|&index| lights[index].clone()).collect();
-        let point = resolve_lights(&point_subset, self.capacity);
+        let mut point = resolve_lights(&point_subset, self.capacity);
+        // W19a: as camadas de sombra são as luzes com `castShadow` mais importantes, não as de menor
+        // `id` que o empacotamento (estável por id) atribuiria. `info.y` é reescrito para 0…n−1.
+        let shadow = assign_shadow_layers(&mut point, &point_subset, camera, RT_LIGHT_SHADOW_MAX);
         if !point.lights.is_empty() {
             queue.write_buffer(&self.point_storage, 0, bytemuck::cast_slice(&point.lights));
         }
-        queue.write_buffer(&self.point_count, 0, bytemuck::bytes_of(&point.counts()));
+        // z = 0: nenhuma camada publicada; quem executa o passe de sombra chama `set_shadow_layers`.
+        let mut counts = point.counts();
+        counts.count[2] = 0;
+        queue.write_buffer(&self.point_count, 0, bytemuck::bytes_of(&counts));
+        if !shadow.is_empty() {
+            queue.write_buffer(&self.shadow_storage, 0, bytemuck::cast_slice(&shadow));
+        }
 
         let area_selection = select_lights(lights, LightClass::Area, self.capacity, camera);
         let area_subset: Vec<SceneLight> = area_selection.indices.iter().map(|&index| lights[index].clone()).collect();
@@ -320,8 +398,113 @@ impl FrameLights {
         }
         queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&area.counts()));
 
-        FrameLightPacks { point, area }
+        FrameLightPacks { point, area, shadow }
     }
+
+    /// Publica quantas camadas de sombra foram desenhadas neste frame (`LightsCount.count.z`).
+    ///
+    /// `layers = 0` desliga a leitura da máscara no `fs_direct` (sem BVH, sem sombras ou cena sem
+    /// luzes com `castShadow`) e mantém a saída de hoje. `light_count` é o `x` do uniform.
+    pub fn set_shadow_layers(&self, queue: &wgpu::Queue, light_count: u32, layers: u32) {
+        let layers = layers.min(RT_LIGHT_SHADOW_MAX);
+        let counts = LightsCount {
+            count: [light_count, self.capacity, layers, 0],
+        };
+        queue.write_buffer(&self.point_count, 0, bytemuck::bytes_of(&counts));
+    }
+}
+
+/// Reescreve o `info.y` das luzes com `castShadow` para as camadas 0…n−1 (as `max` mais importantes)
+/// e devolve os registros na ordem das camadas. As demais perdem a flag e ficam sem máscara.
+///
+/// A importância é a mesma de [`select_lights`] (intensidade / distância à câmera²); empate pelo
+/// `id` e depois pela posição no pacote, então a ordem é total e repetível.
+fn assign_shadow_layers(pack: &mut LightPack, subset: &[SceneLight], camera: [f32; 3], max: u32) -> Vec<crate::lights::GpuLight> {
+    use crate::lights::{LIGHT_FLAG_CAST_SHADOW, SHADOW_MASK_NONE};
+    let by_id: BTreeMap<&str, &SceneLight> = subset.iter().map(|light| (light.id.as_str(), light)).collect();
+    let mut ranked: Vec<(usize, f32)> = Vec::new();
+    for (index, record) in pack.lights.iter().enumerate() {
+        if record.info[0] & LIGHT_FLAG_CAST_SHADOW == 0 {
+            continue;
+        }
+        let Some(light) = by_id.get(pack.ids[index].as_str()) else {
+            continue;
+        };
+        ranked.push((index, importance(light, camera)));
+    }
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| pack.ids[a.0].cmp(&pack.ids[b.0])).then_with(|| a.0.cmp(&b.0)));
+    let mut shadow = Vec::new();
+    for (rank, (index, _)) in ranked.iter().enumerate() {
+        if (rank as u32) < max {
+            pack.lights[*index].info[1] = rank as u32;
+            shadow.push(pack.lights[*index]);
+        } else {
+            pack.lights[*index].info[0] &= !LIGHT_FLAG_CAST_SHADOW;
+            pack.lights[*index].info[1] = SHADOW_MASK_NONE;
+        }
+    }
+    shadow
+}
+
+fn create_mask(gpu: &mut GpuContext, width: u32, height: u32) -> (wgpu::Texture, wgpu::TextureView) {
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("light.shadow.mask"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: RT_LIGHT_SHADOW_MAX,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: RT_LIGHT_SHADOW_FORMAT,
+        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    gpu.texture_bytes += crate::gpu::texture_bytes_for(RT_LIGHT_SHADOW_FORMAT, width, height) * u64::from(RT_LIGHT_SHADOW_MAX);
+    let view = texture.create_view(&wgpu::TextureViewDescriptor {
+        label: Some("light.shadow.mask.view"),
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..wgpu::TextureViewDescriptor::default()
+    });
+    (texture, view)
+}
+
+fn create_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    point_count: &wgpu::Buffer,
+    point_storage: &wgpu::Buffer,
+    area_count: &wgpu::Buffer,
+    area_storage: &wgpu::Buffer,
+    mask_view: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("hestia.frame_lights.bind"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: point_count.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: point_storage.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: area_count.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: area_storage.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(mask_view),
+            },
+        ],
+    })
 }
 
 fn create_storage(device: &wgpu::Device, label: &str, capacity: u32, bytes_per_light: usize) -> wgpu::Buffer {
@@ -502,5 +685,44 @@ mod tests {
         assert_eq!(pack.lights[1].info[1], SHADOW_MASK_NONE);
         assert_eq!(pack.lights[2].info[1], 1);
         assert_eq!(pack.lights[2].info[0] & LIGHT_FLAG_CAST_SHADOW, LIGHT_FLAG_CAST_SHADOW);
+    }
+
+    #[test]
+    fn camadas_de_sombra_sao_as_mais_importantes_e_limitadas() {
+        // Câmera na origem; mesmo `I` ⇒ a importância é 100/d²: perto (d=1) = 100, meio (d=1,5) ≈ 44,44,
+        // longe (d=2) = 25. `resolve_lights` ordena por id (longe, meio, perto); as camadas voltam
+        // pela importância (perto → 0, meio → 1) e longe perde a flag.
+        let mut perto = point("perto", 0.0, 0.0, 1.0, 100.0, Some(100.0));
+        perto.cast_shadow = true;
+        let mut meio = point("meio", 0.0, 0.0, 1.5, 100.0, Some(100.0));
+        meio.cast_shadow = true;
+        let mut longe = point("longe", 0.0, 0.0, 2.0, 100.0, Some(100.0));
+        longe.cast_shadow = true;
+        let lights = vec![perto, longe, meio];
+        let mut pack = resolve_lights(&lights, 8);
+        let shadow = assign_shadow_layers(&mut pack, &lights, [0.0; 3], 2);
+        assert_eq!(pack.ids, vec!["longe".to_owned(), "meio".to_owned(), "perto".to_owned()]);
+        assert_eq!(shadow.len(), 2);
+        assert_eq!(shadow[0].info[1], 0, "perto é a camada 0");
+        assert_eq!(shadow[1].info[1], 1, "meio é a camada 1");
+        assert_eq!(pack.lights[0].info[1], SHADOW_MASK_NONE, "longe fica sem máscara");
+        assert_eq!(pack.lights[0].info[0] & LIGHT_FLAG_CAST_SHADOW, 0, "longe perde a flag");
+    }
+
+    #[test]
+    fn sem_cast_shadow_nao_ha_camada_e_o_limite_zero_desliga_tudo() {
+        // Cena sem luz com `castShadow`: a máscara fica vazia.
+        let sem = point("a", 0.0, 0.0, 1.0, 100.0, Some(100.0));
+        let mut pack = resolve_lights(std::slice::from_ref(&sem), 8);
+        assert!(assign_shadow_layers(&mut pack, std::slice::from_ref(&sem), [0.0; 3], 8).is_empty());
+        assert_eq!(pack.lights[0].info[1], SHADOW_MASK_NONE);
+
+        // Limite 0 (máscara desligada): a luz com `castShadow` também perde a flag.
+        let mut com = point("b", 0.0, 0.0, 2.0, 100.0, Some(100.0));
+        com.cast_shadow = true;
+        let mut pack = resolve_lights(std::slice::from_ref(&com), 8);
+        assert!(assign_shadow_layers(&mut pack, std::slice::from_ref(&com), [0.0; 3], 0).is_empty());
+        assert_eq!(pack.lights[0].info[1], SHADOW_MASK_NONE, "limite 0 desliga todas");
+        assert_eq!(pack.lights[0].info[0] & LIGHT_FLAG_CAST_SHADOW, 0);
     }
 }

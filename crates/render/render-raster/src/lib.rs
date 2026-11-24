@@ -34,6 +34,7 @@ pub mod gi_trace;
 pub mod gi_trace_cpu;
 pub mod gpu;
 pub mod ground_mask;
+pub mod light_shadow_cpu;
 pub mod lights;
 pub mod lights_cpu;
 pub mod material;
@@ -59,6 +60,7 @@ pub use gbuffer::{
     GBUFFER_NORMAL_ROUGH_FORMAT, GBUFFER_VELOCITY_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
 };
 pub use gpu::{GpuContext, GpuError, GpuInfo};
+pub use light_shadow_cpu::light_visibility as light_shadow_visibility_cpu;
 pub use lights::{resolve_lights, GpuLight, LightPack, LightWarning, LightsCount, LightsGpu};
 pub use lights_cpu::{illuminance_at, light_incident as light_incident_cpu, range_window, spot_factor, LightSample};
 pub use material::{create_gpu_texture, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};

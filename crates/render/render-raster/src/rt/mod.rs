@@ -2,12 +2,15 @@
 //!
 //! F4.1/F4.2 (`ROADMAP-V1 E7`): BVH em compute e travessia. F4.3: passe `shadows-rt` (sombra do sol por
 //! raio, `shadow_pass.rs`) ligado ao frame graph sem mudar `PASS_ORDER` nem `render-frame-graph.json`.
+//! W19a: `light_shadow.rs` estende o mesmo nó com a sombra das luzes pontual e spot (máscara por luz).
 
 pub mod bvh_gpu;
+pub mod light_shadow;
 pub mod scene_gen;
 pub mod shadow_pass;
 pub mod world;
 
 pub use bvh_gpu::{GpuBvh, GpuHit, GpuNode, GpuRay, GpuTri, RayBatch, RtError, RtTraverser, TraceMode, MISS_PRIM};
+pub use light_shadow::{RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RT_LIGHT_SHADOW_FORMAT};
 pub use shadow_pass::{cone_cos_for_light_tan, sun_cone_directions, sun_cos_max, RtShadowInputs, RtShadowParams, RtShadowPass, RT_SHADOW_FORMAT};
 pub use world::{scene_triangles, WorldTriangles};

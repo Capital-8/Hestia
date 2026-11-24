@@ -36,10 +36,13 @@ use render_post::params::{EXPOSURE_FRAME_DT_S, TAA_CAMERA_JUMP_M};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::params::{
-    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, RT_ORIGIN_OFFSET_BASE_M,
-    RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
+    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, RT_LIGHT_SHADOW_MAX,
+    RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST,
+    RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
 };
-use render_raster::rt::{cone_cos_for_light_tan, scene_triangles, GpuBvh, RtShadowInputs, RtShadowParams, RtShadowPass};
+use render_raster::rt::{
+    cone_cos_for_light_tan, scene_triangles, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams, RtShadowPass,
+};
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo,
@@ -223,6 +226,8 @@ pub struct FrameGraph {
     ao: AoPass,
     /// Passe `shadows-rt` (F4.3): máscara de visibilidade por raio em resolução cheia.
     rt: RtShadowPass,
+    /// W19a: sombra das luzes pontual/spot por raio, dentro do mesmo nó `shadows-rt`.
+    light_shadow: RtLightShadowPass,
     /// BVH da cena para o `shadows-rt`; reconstruído só quando a geometria de mundo muda.
     rt_scene: Option<RtScene>,
     /// Quantas vezes o BVH do `shadows-rt` foi construído (depuração e teste de cache).
@@ -387,6 +392,7 @@ impl FrameGraph {
         let pipelines = RasterPipelines::new(&gpu.device);
         let ao = AoPass::new(&mut gpu, &pipelines);
         let rt = RtShadowPass::new(&mut gpu, width, height);
+        let light_shadow = RtLightShadowPass::new(&gpu);
         let taa = TaaPass::new(&mut gpu, &targets);
         let frame_uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.frame.uniform"),
@@ -399,7 +405,7 @@ impl FrameGraph {
         // Mapa de sombra mínimo (1 cascata de 1²) só para o grupo 2 existir; com sombra ligada o
         // `ensure` do frame o troca pelo tamanho do plano.
         let shadow = ShadowMap::new(&mut gpu, &pipelines, 1, 1);
-        let lights = FrameLights::new(&gpu.device, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout);
+        let lights = FrameLights::new(&mut gpu, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout, width, height);
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
         let exposure = ExposurePass::new(&gpu.device);
@@ -426,6 +432,7 @@ impl FrameGraph {
             prev_view_proj: None,
             ao,
             rt,
+            light_shadow,
             rt_scene: None,
             rt_builds: 0,
             taa,
@@ -476,6 +483,7 @@ impl FrameGraph {
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.rt.resize(&mut self.gpu, width, height);
+        self.lights.resize(&mut self.gpu, width, height);
         // Históricos do TAA novos: o próximo frame com TAA reinicia (sem ler histórico velho).
         self.taa.resize(&mut self.gpu, &self.targets);
         self.taa_valid = false;
@@ -622,11 +630,13 @@ impl FrameGraph {
         };
         let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
         // W16a: luzes artificiais para o grupo 3 do `fs_direct`. Cena sem luzes ⇒ contagens em 0 e
-        // o storage não é reescrito; o laço do shader executa zero vezes. Os pacotes voltam só para
-        // inspeção/teste: as contagens já vão nos uniforms, então descartamos o retorno aqui.
-        let _ = self
+        // o storage não é reescrito; o laço do shader executa zero vezes. W19a: o pacote `shadow`
+        // diz quais luzes com `castShadow` ganharam camada (na ordem de `info.y`).
+        let light_packs = self
             .lights
             .upload(&self.gpu.queue, &scene.lights, [camera.position.x, camera.position.y, camera.position.z]);
+        let point_light_count = light_packs.point.lights.len() as u32;
+        let shadow_light_count = light_packs.shadow.len() as u32;
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
@@ -646,7 +656,12 @@ impl FrameGraph {
             let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
             [d[0] / len, d[1] / len, d[2] / len]
         };
-        let rt_skip = if rt_samples == 0 {
+        // W19a: a sombra das luzes usa o mesmo BVH, então ele também é construído quando há luzes com
+        // `castShadow` mesmo em preset sem RT do Sol (interior em prévia). Sem BVH, o passe novo não
+        // roda e a máscara fica desligada (comportamento de hoje).
+        let light_shadow_wanted = shadows_enabled && shadow_light_count > 0;
+        let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted;
+        let rt_skip = if !rt_bvh_needed {
             None
         } else {
             let world = scene_triangles(scene.entities.iter().chain(ground.entity.iter()));
@@ -827,6 +842,8 @@ impl FrameGraph {
         passes.push(PassRun::new("shadows-csm", shadow_status));
         // 2b. shadows-rt (F4.3): visibilidade por raio do cone solar sobre o BVH, em resolução cheia.
         // Sem RT no preset, ou sem BVH, a máscara fica branca e o `fs_direct` usa só a CSM.
+        // W19a: o mesmo nó desenha a máscara das luzes pontual/spot; o nó é `Executed` se qualquer um
+        // dos dois trabalhos rodou (os 18 ids de `PASS_ORDER` não mudam).
         let mut shadow_rt_rays = 0;
         let rt_status = match (rt_samples, rt_skip) {
             (0, _) if !settings.shadows.enabled => PassStatus::NoOp("sombras desligadas"),
@@ -853,7 +870,38 @@ impl FrameGraph {
                 PassStatus::Executed
             }
         };
-        passes.push(PassRun::new("shadows-rt", rt_status));
+        // W19a: máscara das luzes com `castShadow`, no mesmo nó. Sem BVH ou sem luzes com sombra, o
+        // `count.z` do grupo 3 continua 0 e o `fs_direct` não lê a máscara (comportamento de hoje).
+        let light_shadow_layers = match (light_shadow_wanted, rt_skip) {
+            (true, None) => {
+                let rt_scene = self.rt_scene.as_ref().expect("BVH das luzes construído antes do passe");
+                let layers = shadow_light_count.min(RT_LIGHT_SHADOW_MAX);
+                let params = RtLightShadowParams {
+                    counts: [layers, self.width, self.height, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES],
+                    offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
+                    ray: [RT_T_MIN_PER_DEPTH, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, 0.0, 0.0],
+                };
+                let inputs = RtLightShadowInputs {
+                    frame: &self.frame_uniform,
+                    bvh: &rt_scene.bvh,
+                    depth: &self.targets.gbuffer_depth_view,
+                    geom_normal: &self.targets.gbuffer_geom_normal.view,
+                    normal_rough: &self.targets.gbuffer_normal_rough.view,
+                    shadow_lights: self.lights.shadow_lights(),
+                    mask: self.lights.mask_view(),
+                };
+                self.light_shadow.record(&self.gpu, &mut encoder, &inputs, &params);
+                layers
+            }
+            _ => 0,
+        };
+        self.lights.set_shadow_layers(&self.gpu.queue, point_light_count, light_shadow_layers);
+        let rt_node_status = if rt_status == PassStatus::Executed || light_shadow_layers > 0 {
+            PassStatus::Executed
+        } else {
+            rt_status
+        };
+        passes.push(PassRun::new("shadows-rt", rt_node_status));
         // A híbrida `min(CSM, RT)` lê a máscara; sem RT ela é a textura branca (multiplicação neutra).
         let rt_view = (rt_status == PassStatus::Executed).then(|| self.rt.output_view());
         self.shadow.set_rt_visibility(&self.gpu.device, &self.pipelines, rt_view);

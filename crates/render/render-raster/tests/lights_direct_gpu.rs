@@ -125,9 +125,9 @@ struct Runner {
 
 impl Runner {
     fn new() -> Option<Self> {
-        let gpu = try_gpu()?;
+        let mut gpu = try_gpu()?;
         let layout = FrameLights::create_bind_group_layout(&gpu.device, CAPACITY);
-        let lights = FrameLights::new(&gpu.device, CAPACITY, &layout);
+        let lights = FrameLights::new(&mut gpu, CAPACITY, &layout, SIDE, SIDE);
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("teste.lights_direct.out"),
             size: wgpu::Extent3d {

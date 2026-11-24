@@ -79,6 +79,13 @@ struct ShadowData {
 @group(3) @binding(1) var<storage, read> lights: array<GpuLight>;
 @group(3) @binding(2) var<uniform> area_lights_count: AreaLightsCount;
 @group(3) @binding(3) var<storage, read> area_lights: array<GpuAreaLight>;
+// W19a: máscara de sombra por luz (uma camada por luz com `castShadow`, índice em `info.y`).
+// `lights_count.count.z` diz quantas camadas foram desenhadas neste quadro; 0 = nenhuma (sem BVH,
+// sem sombras ou cena sem luz com sombra) e a máscara não é lida — a saída é a de hoje.
+@group(3) @binding(4) var light_shadow_mask: texture_2d_array<f32>;
+
+// `info.y` de uma luz sem máscara de sombra (espelho de `lights.rs::SHADOW_MASK_NONE`).
+const SHADOW_MASK_NONE: u32 = 0xffffffffu;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -436,9 +443,11 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).
     let spec_radiance = min(sun_term * (PI * spec_brdf), vec3<f32>(HDR_F16_MAX));
     var direct = diffuse * (sun_term + sky_fill) + spec_radiance;
-    // W16a: luzes artificiais pontuais/spot, com o MESMO BRDF do sol (`d_ggx · V · F`), sem sombra
-    // nesta ficha. `sample.radiance` é E⊥ em lux; o `/PI` faz o papel de `sun_color = E/π` do sol
+    // W16a: luzes artificiais pontuais/spot, com o MESMO BRDF do sol (`d_ggx · V · F`).
+    // `sample.radiance` é E⊥ em lux; o `/PI` faz o papel de `sun_color = E/π` do sol
     // (E9-LUZES §3). O `if` evita até a soma de zero: cena sem luzes ⇒ saída bit a bit a anterior.
+    // W19a: a máscara de sombra por raio multiplica a contribuição daquela luz (difusa e especular);
+    // sem camada publicada (`count.z = 0`) ou com `info.y = SHADOW_MASK_NONE`, o fator é 1,0.
     if (lights_count.count.x > 0u) {
         var artificial = vec3<f32>(0.0);
         for (var i = 0u; i < lights_count.count.x; i = i + 1u) {
@@ -447,11 +456,16 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                 let l = sample.l;
                 let n_dot_l_light = max(dot(normal, l), 0.0);
                 if (n_dot_l_light > 0.0) {
+                    var shadow = 1.0;
+                    let layer = lights[i].info.y;
+                    if (layer != SHADOW_MASK_NONE && layer < lights_count.count.z) {
+                        shadow = textureLoad(light_shadow_mask, coord, i32(layer), 0).r;
+                    }
                     let half_vec = normalize(l + view);
                     let n_dot_h_light = max(dot(normal, half_vec), 0.0);
                     let v_dot_h_light = max(dot(view, half_vec), 0.0);
                     let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
-                    let incident = sample.radiance * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE;
+                    let incident = sample.radiance * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE * shadow;
                     artificial = artificial + diffuse * incident + incident * (PI * spec_light);
                 }
             }
