@@ -69,7 +69,8 @@ export interface SceneMaterial {
    */
   uvSource?: 'world' | 'mesh';
   /** Texturas referenciadas por id (os bytes não viajam neste contrato; ver docs/plugins). */
-  textures?: Array<{ slot: 'color' | 'normal' | 'roughness'; textureId: TextureId }>;
+  // spec: CONTRATO-CENA §3.4 (slots metalness/ao/emissive, 1.3: aceitos e guardados; o render ainda não os usa)
+  textures?: Array<{ slot: 'color' | 'normal' | 'roughness' | 'metalness' | 'ao' | 'emissive'; textureId: TextureId }>;
   /** Como a textura cobre a superfície (só com `textures`): escala real, rotação, deslocamento e repetição. */
   textureMapping?: {
     /** Lado de um ladrilho da textura, em metros. */
@@ -81,10 +82,12 @@ export interface SceneMaterial {
     repeat: boolean;
   };
   // spec: CONTRATO-CENA §3.4 (campos aditivos; o sidecar já os aceita)
-  /** Modo de alfa (`opaque` padrão). `mask` é v2: a v1 recusa. Aceito no tipo; o sidecar lê e valida. */
+  /** Modo de alfa (`opaque` padrão). `mask` é aceito na 1.3 (o sidecar valida o limiar; o raster ainda usa 0,5 fixo). */
   alphaMode?: 'opaque' | 'blend' | 'mask';
-  /** Limiar do modo `mask` (v2). Aceito no tipo; a v1 não usa o valor. */
+  /** Limiar do modo `mask` em 0…1 (ausente = 0,5). Aceito e validado na 1.3; o raster ainda não o aplica. */
   alphaCutoff?: number;
+  /** Emissivo (1.3): cor sRGB `#rrggbb` e multiplicador de intensidade (0 desliga). Aceito e guardado; o render ainda não o usa. */
+  emissive?: { color: string; intensity: number };
   /** Intensidade do mapa de normal (1 = neutro). Ausente = 1. */
   normalScale?: number;
 }
@@ -107,10 +110,14 @@ export type CameraMode = 'follow-hestia' | 'plugin-drives';
 
 export interface Vec3 { x: number; y: number; z: number }
 
-/** Tipos de `SceneLight` (`CONTRATO-CENA §3.6`, v2); `unsupported` é lido do fio, nunca emitido pelo host. */
+/** Tipos de `SceneLight` (`CONTRATO-CENA §3.6`, 1.3); `unsupported` é lido do fio, nunca emitido pelo host. */
 export type SceneLightKind = 'point' | 'spot' | 'area' | 'unsupported';
 
-/** Luz artificial da cena: espelho exato de `render-core::SceneLight` em camelCase. */
+/**
+ * Luz artificial da cena (`CONTRATO-CENA §3.6`, 1.3): espelho de `render-core::SceneLight` em camelCase.
+ * Unidades no fio: `cd` (pontual/spot) e `cd/m2` (área). `lm` nunca vai no fio; a conversão é `luzParaCena`.
+ * O sidecar aceita e guarda; o render ainda não usa a luz.
+ */
 export interface SceneLight {
   id: string;
   kind: SceneLightKind;
@@ -132,6 +139,8 @@ export interface SceneLight {
   width?: number;
   height?: number;
   castShadow: boolean;
+  /** Perfil IES reservado (1.3): caminho seguro dentro do projeto; sem efeito na 1.3. */
+  ies?: string;
 }
 
 export interface SceneCamera {
@@ -167,14 +176,14 @@ export interface SceneSnapshot {
   revision: number;
   units: SceneUnits;
   axes: SceneAxes;
-  /** Contrato do fio (`render-scene/1.2`); obrigatório no Rust. */
+  /** Contrato do fio (`render-scene/1.3`, aditivo sobre 1.2); obrigatório no Rust. */
   contract?: string;
   /** Hash canônico da cena (`{algo:'sha256', value}`); obrigatório no Rust. */
   sceneHash?: { algo: string; value: string };
   entities: SceneEntity[];
   materials: SceneMaterial[];
   textures: SceneTexture[];
-  /** Luzes artificiais (v2); ausente = nenhuma, como nos snapshots anteriores. */
+  /** Luzes artificiais (1.3: aceitas e guardadas); ausente = nenhuma, como nos snapshots anteriores. */
   lights?: SceneLight[];
   camera: SceneCamera;
   /** Terreno (geometria/fallback); obrigatório no Rust. */
@@ -191,7 +200,11 @@ export type SceneOp =
   | { op: 'material.update'; material: SceneMaterial }
   | { op: 'material.remove'; id: MaterialId }
   | { op: 'texture.add'; texture: SceneTexture }
-  | { op: 'texture.remove'; id: TextureId };
+  | { op: 'texture.remove'; id: TextureId }
+  // spec: CONTRATO-CENA §4.1 (light.*, 1.3: aceitas e guardadas; o render ainda não as usa)
+  | { op: 'light.add'; light: SceneLight }
+  | { op: 'light.update'; light: SceneLight }
+  | { op: 'light.remove'; id: string };
 
 /** Atualização incremental: só vale sobre `baseRevision`. Fora de ordem → o plugin pede `scene.resync`. */
 export interface SceneDelta {

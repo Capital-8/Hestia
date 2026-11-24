@@ -21,6 +21,13 @@ explícitos para o renderizador.
 > **referência técnica:** `ARQUITETURA-RUST §4.5`; **decisão:** `DECISOES-TECNICAS-F1 §2.5` (`D-TEXTURA-WEB`,
 > opção A). Nenhum schema, campo de `stats` ou código de produção foi alterado.
 
+> **Revisão 1.3 (2026-11-23, Passo 0a do `CONTRATO-DE-EXECUCAO`).** Contrato `render-scene/1.3`, **aditivo**: luzes
+> `point`/`spot`/`area` em `lights[]` e em `light.add/update/remove` (unidades `cd` e `cd/m2`, nunca `lm` no fio, §3.6);
+> `material.emissive`, `alphaCutoff` e `alphaMode: mask`; slots `metalness`, `ao` e `emissive` (§3.4/§3.5). O sidecar
+> **aceita e guarda**; nada disso é renderizado ainda (aviso `feature_parsed_not_rendered`, uma vez por tipo). Cena sem
+> luz mantém o `sceneHash` antigo (§5.3). Compatibilidade em §6.3. Fixture de paridade:
+> `tests/render/contract/fixtures/scene-lights-1.3.json`.
+
 Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 · **[a confirmar]** gate F0.7.
 
 ---
@@ -37,9 +44,11 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
    material por id. Resync é sempre possível e nunca perde a cena.
 5. Hash de malha é BLAKE3 sobre uma codificação canônica; `sceneHash` é SHA-256 sobre o manifesto canônico (para
    casar com o `sceneSha256` do BENCHMARK). Textura é hash dos **bytes do arquivo**.
-6. **v1:** entidades, malhas, materiais read-only, overrides, câmera, terreno project/plane/none, luzes vazias.
-   **v2:** luzes artificiais, emissivo, máscara alpha, visibilidade por nível/categoria, instancing, LOD,
-   orthographic, displacement, ktx2/EXR, surroundings. Nada de anotação, seleção ou geometria provisória.
+6. **v1:** entidades, malhas, materiais read-only, overrides, câmera, terreno project/plane/none.
+   **1.3 (aditivo, §6):** luzes `point`/`spot`/`area` (unidades `cd` e `cd/m2`), emissivo, slots `metalness`/`ao`/
+   `emissive`, `alphaMode: mask` com `alphaCutoff`. O sidecar **aceita e guarda**; nada disso é renderizado ainda
+   (aviso `feature_parsed_not_rendered`, uma vez por tipo). **v2:** visibilidade por nível/categoria, instancing, LOD,
+   orthographic, displacement, ktx2/EXR, surroundings, IES. Nada de anotação, seleção ou geometria provisória.
 7. A cena é **imutável** no backend durante um job (still/panorama/vídeo): deltas que chegam são confirmados e
    aplicados depois do estado terminal; a captura usa a **tupla pinada** `(sceneRevision, camera, settings)` (§4.7).
 8. Limites são anunciados pelo backend (`hello.render.limits`) e validados antes de subir para a GPU; cena acima do
@@ -57,9 +66,9 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
 | Cabeçalho | `projectId`, `projectName`, `revision`, `units`, `axes` | + `contract`, `sceneHash` | `contract` = `render-scene/1.2` |
 | Entidade | `id`, `kind`, `name`, `levelId`, `materialIds`, `transform`, `mesh`, `visible` | + `aabb?`, `mesh.shared?` | nada removido |
 | Malha | `positions`, `normals?`, `uvs?`, `indices`, `groups`, `hash` | + `vertexCount`, `indexCount`, `topology`, `binary?`, `aabb?` | inline continua válido |
-| Material | `id`, `name`, `color`, `gloss`, `opacity`, `textures`, `textureMapping` | + `metalness?`, `alphaMode?`, `doubleSided?`, `normalScale?`, `uvSource?` | emissivo é v2; `uvSource` é aditivo (W9) |
+| Material | `id`, `name`, `color`, `gloss`, `opacity`, `textures`, `textureMapping` | + `metalness?`, `alphaMode?`, `doubleSided?`, `normalScale?`, `uvSource?` | 1.3: `emissive`, `alphaCutoff`, slots novos (§3.4); `uvSource` é aditivo (W9) |
 | Textura | `id`, `mime`, `hash`, `uri` | + `colorSpace?`, `width?`, `height?` | bytes fora do protocolo |
-| Luzes | não existe | `lights[]` | v1 sempre vazio |
+| Luzes | não existe | `lights[]` | 1.3: aceitas e guardadas (§3.6); sem render ainda |
 | Terreno | não existe | `terrain` | project/plane/none |
 | Visibilidade | `entity.visible` | + `visibility` | por nível/categoria é v2 |
 | Câmera | `camera` | igual | pose inicial; updates por `camera.update` |
@@ -140,7 +149,7 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
 
 ```json
 {
-  "contract": "render-scene/1.2",
+  "contract": "render-scene/1.3",
   "projectId": "p_01J...",
   "projectName": "Casa Vila",
   "revision": 42,
@@ -158,7 +167,7 @@ Legenda: **[C]** decidido · **[P]** proposta desta task · **[v2]** fora da v1 
 }
 ```
 
-- `contract`: versão do contrato de cena (`render-scene/1.2`). O protocolo (1.2) é independente; ver §6.
+- `contract`: versão do contrato de cena (`render-scene/1.3`). O protocolo (1.2) é independente; ver §6.
 - `revision`: contador crescente do host, base dos deltas. Não é versão de contrato.
 - `sceneHash`: hash do **conteúdo** (sem revisão, câmera, settings ou overrides), para benchmark e cache.
 - `camera` e `overrides` são mantidos por compatibilidade; a câmera viva vem por `camera.update` e os overrides
@@ -278,10 +287,12 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
   "alphaMode": "opaque",
   "doubleSided": false,
   "normalScale": 1.0,
+  "emissive": { "color": "#ffaa00", "intensity": 0.0 },
   "textures": [
     { "slot": "color", "textureId": "t_concreto" },
     { "slot": "normal", "textureId": "t_concreto_n" },
-    { "slot": "roughness", "textureId": "t_concreto_r" }
+    { "slot": "roughness", "textureId": "t_concreto_r" },
+    { "slot": "ao", "textureId": "t_concreto_ao" }
   ],
   "textureMapping": {
     "scaleMeters": 1.0,
@@ -298,14 +309,15 @@ top-level de malhas (para instancing/LOD) é **[v2]**; o cache por hash já evit
 | `gloss` | sim | 0 fosco … 1 espelhado; `roughness = 1 - gloss` |
 | `opacity` | sim | 0…1; multiplica alpha |
 | `metalness` | aceito (default 0) | 0 dielétrico … 1 metálico; a UI não edita na v1 |
-| `alphaMode` | `opaque`/`blend` | `mask` é **[v2]**; `blend` entra no passe transparente. **Não** usar `mask` como “grama v1” (C17) |
+| `alphaMode` | `opaque`/`blend`/`mask` | `blend` entra no passe transparente. `mask` é aceito na 1.3 com `alphaCutoff`; o raster ainda usa o limiar fixo 0,5. **Não** usar `mask` como “grama v1” (C17) |
+| `alphaCutoff` | 1.3, opcional | 0…1; ausente = 0,5 (glTF). Aceito e validado; o raster ainda não o aplica (aviso `feature_parsed_not_rendered`) |
+| `emissive` | 1.3, opcional | `{ "color": "#rrggbb", "intensity": n }`, `n` em 0…1000 (0 desliga). Aceito e guardado; sem render ainda |
 | `doubleSided` | sim | desliga culling de face |
 | `normalScale` | sim | multiplicador da normal map |
-| `emissive`/`emissiveStrength` | **[v2]** | se vier na v1, é ignorado com aviso |
-| `textures[].slot` | `color`/`normal`/`roughness` | `metalness`/`emissive`/`ao`/`displacement` são **[v2]** |
+| `textures[].slot` | `color`/`normal`/`roughness`/`metalness`/`ao`/`emissive` | 1.3: `metalness`, `ao` e `emissive` são aceitos e guardados (aviso `feature_parsed_not_rendered`). `displacement` é **[v2]**: slot desconhecido é aceito com aviso `unsupported_feature`, nunca recusa a cena |
 | `textureMapping` | sim | escala em metros, rotação em graus, offset em metros, repeat; só vale com `uvSource = world` |
 | `uvSource` | sim, aditivo (W9) | `world` (padrão): planar em metros por `textureMapping`; `mesh`: coordenada = `mesh.uvs` (repetições da textura, origem no canto superior esquerdo, §2.3), usada pelas texturas embutidas dos blocos. Material `mesh` em malha sem `uvs` cai no fator de cor, com aviso `texture_fallback` |
-| `alphaMode`, `alphaCutoff`, `normalScale` (aditivo, W9h) | tipo TS aceita; o sidecar lê | `alphaMode` já é lido pelo sidecar (`mask` = v2, recusado). **`alphaCutoff` não existe no `SceneMaterial` do Rust na v1**: é ignorado (serde descarta o campo), e o limiar `mask` é v2. `normalScale` é lido e default 1 |
+| `alphaMode`, `alphaCutoff`, `normalScale` (aditivo, W9h) | tipo TS aceita; o sidecar lê e valida (1.3) | `alphaMode` aceita `opaque`/`blend`/`mask`. `alphaCutoff` é lido e validado em 0…1 desde a 1.3. `normalScale` é lido e default 1 |
 
 - Material é **somente leitura**: o render não altera o projeto. Override é um mapa separado (§3.9).
 - Material referenciado por grupo/entidade e ausente na coleção é `invalid_scene` (não usar default silencioso).
@@ -353,17 +365,18 @@ Mapa de normal do catálogo (convenção DirectX, `NormalDX.jpg`):
   desconhecido = `invalid_scene`.
 - Textura ausente no disco: `asset_missing` no job; no preview, o material cai para `color` e o backend emite um
   aviso (uma vez por hash).
-- **Coerência slot × espaço de cor × convenção** (W9h): `color` pede `srgb`; `normal` e `roughness` pedem `linear`.
+- **Coerência slot × espaço de cor × convenção** (W9h, 1.3): `color` e `emissive` pedem `srgb`; `normal`, `roughness`, `metalness` e `ao` pedem `linear`.
   Divergência, ou `normalConvention: dx` fora do slot `normal`, gera aviso `texture_role_mismatch` (uma vez por par
   textura + slot). O pixel sai do slot de qualquer forma; o aviso só diz que o dado declarado não bate com o uso.
 - Cache do sidecar: a textura é relida quando muda `hash` **ou** `normalConvention` (mudar só a convenção relê o
   mesmo arquivo com a inversão nova).
 
-### 3.6 Luzes **[v2]**
+### 3.6 Luzes (1.3, aditivo)
 
-A v1 **não** tem luz artificial: o modelo do Hestia ainda não tem luminárias (UI §7.5) e o BENCHMARK F1–F3 não usa
-luz artificial. O array `lights` existe para o contrato não quebrar na v2; na v1 ele é **sempre vazio** e o
-backend reporta `features: ["lights"]` apenas quando suportar. **[v2]**
+Desde a 1.3 o contrato aceita luzes artificiais. O sidecar **aceita e guarda** (snapshot e delta `light.*`); ainda não
+renderiza luz artificial, então a cena segue sem a luz no quadro e o sidecar emite o aviso
+`feature_parsed_not_rendered` (uma vez por tipo). O modelo do Hestia fornece a luz já convertida por
+`packages/model/src/luzParaCena.ts` (lm → cd e cd/m²).
 
 ```json
 {
@@ -372,22 +385,32 @@ backend reporta `features: ["lights"]` apenas quando suportar. **[v2]**
   "position": { "x": 5, "y": 3, "z": 4 },
   "color": "#ffd9a0",
   "intensity": 800,
-  "unit": "lm",
+  "unit": "cd",
   "range": 8,
   "castShadow": true
 }
 ```
 
-| `kind` | Campos adicionais | Unidade |
-|---|---|---|
-| `point` | `range` | `lm` |
-| `spot` | `direction`, `innerConeDeg`, `outerConeDeg`, `range` | `lm` |
-| `area` | `direction`, `width`, `height` | `cd` |
-| `directional` | `direction` | proibido na v1/v2: o sol é setting, não cena |
+| `kind` | Campos adicionais | `unit` | Faixa (validação) |
+|---|---|---|---|
+| `point` | `range?` | `cd` | `intensity` 0…1e9 cd |
+| `spot` | `direction`, `innerConeDeg`, `outerConeDeg`, `range?` | `cd` | `intensity` 0…1e9 cd; cones 0…90°, `inner ≤ outer` |
+| `area` | `direction`, `width`, `height` | `cd/m2` | `intensity` 0…1e9 cd/m²; lados em (0, 1000] m |
+| `directional` | — | — | **proibido**: o sol é setting (`settings.atmosphere`), não luz de cena |
 
-- IES, luz colorida por temperatura e “light linking” são **[v2]**.
-- Se `lights` vier não vazio e o backend não anunciar `features: ["lights"]`, ele ignora com aviso
-  `unsupported_feature` e **não** falha a cena.
+- **Unidades no fio:** `cd` para pontual/spot e `cd/m2` para área. **`lm` nunca vai no fio** (`unit` diferente da do
+  `kind` é `invalid_scene` em `lights.unit`). A conversão de lúmen é do modelo, na borda.
+- `position` em metros, finito. `direction` é unitária com tolerância de 1e-3 (`|d| = 1 ± ε`); obrigatória em
+  `spot` e `area`. `range` em (0, 1000] m.
+- `color` é `#rrggbb` sRGB. `castShadow` é booleano.
+- `ies` (opcional, **reservado**): caminho seguro dentro do projeto (sem esquema, sem `..`). Aceito e sem efeito na 1.3;
+  o uso é v2 (§8).
+- `id` é único no snapshot e no delta (`invalid_scene`, campo `lights.id`).
+- **Limite:** 4.096 luzes no desktop (`unsupported_feature`, campo `lights`); 0 no web até a frente web anunciar
+  `lights` (§7.1).
+- Deltas: `light.add`, `light.update` e `light.remove` (§4.1). Add/update são validados como o snapshot; remove
+  só exige o id existir no espelho.
+- IES (`SPEC-ILUMINACAO-ARTIFICIAL §3`) e luz colorida por temperatura são **[v2]**. “Light linking” é **[v2]**.
 - O sol/lua **não** entram em `lights`: vêm de `settings.atmosphere` (SPEC-ATMOSFERA §3). Duas fontes para o sol
   seria um bug de contrato.
 
@@ -692,8 +715,11 @@ sha256(
 
 - Exclui `revision`, `projectId`, `projectName`, `camera`, `overrides` e settings: o hash é do **conteúdo**.
 - `canonicalMaterial` inclui `id`, `color`, `gloss`, `opacity`, `metalness`, `alphaMode`, `doubleSided`,
-  `normalScale`, a lista ordenada de `{slot, textureId}` e o `textureMapping` canônico; `canonicalLight` (v2)
-  inclui `id`, `kind`, posição/direção, cor, intensidade/unidade, range/cones e `castShadow`.
+  `normalScale`, a lista ordenada de `{slot, textureId}` e o `textureMapping` canônico. Na 1.3, `emissive` e
+  `alphaCutoff` entram **só quando presentes**, em linhas que começam com U+0001 (que o escape nunca produz, então não
+  colidem com o id do material seguinte). Material sem esses campos mantém o hash de antes.
+  `canonicalLight` (1.3) inclui `id`, `kind`, posição/direção, cor, intensidade/unidade, range/cones, width/height,
+  `castShadow` e `ies` (`null` ou `s:` + caminho escapado). Luzes entram **só se houver** (cena sem luz = hash antigo).
 - `canonical16` formata cada `f32` com `to_bits()` em hex (não decimal), para não depender de impressão de float.
 - **Escape do manifesto:** campos textuais (`id`, `kind`, `levelId`, `materialId`, `colorSpace`, `hash`) são
   escapados com `\\`, `\n`, `\r`, `\t`, `\,` e `\uXXXX` para os demais controles C0/DEL. Sem isso,
@@ -719,7 +745,7 @@ sha256(
 
 | Versão | O que significa |
 |---|---|
-| `contract: "render-scene/1.2"` | contrato de cena; major.minor |
+| `contract: "render-scene/1.3"` | contrato de cena; major.minor (1.3 é aditivo sobre 1.2) |
 | protocolo `1.2` | envelope/mensagens (PROTOCOLO) |
 | `revision` | revisão da cena (u64), não é versão de contrato |
 
@@ -742,7 +768,12 @@ sha256(
 | `material.metalness` | sim (default 0) | PBR metálico |
 | `material.alpha` | sim (`opaque`/`blend`) | transparência |
 | `terrain.plane` | sim | plano neutro |
-| `lights` | **[v2]** | luzes artificiais |
+| `lights` | 1.3: aceita e guarda | luzes artificiais (§3.6); sem render ainda |
+| `material.emissive` | 1.3: aceita e guarda | emissivo (§3.4); sem render ainda |
+| `texture.slots.metalness` | 1.3: aceita e guarda | slot metal (§3.5); sem render ainda |
+| `texture.slots.ao` | 1.3: aceita e guarda | slot de oclusão (§3.5); sem render ainda |
+| `texture.slots.emissive` | 1.3: aceita e guarda | slot emissivo (§3.5); sem render ainda |
+| `material.alphaMode` | 1.3 | `opaque`/`blend`/`mask` (`mask` com `alphaCutoff`, §3.4) |
 | `visibility.filter` | **[v2]** | filtro por nível/categoria |
 | `instancing` | **[v2]** | instância por hash |
 | `lod` | **[v2]** | níveis de detalhe |
@@ -755,7 +786,19 @@ sha256(
   backend ignora com aviso).
 - Feature não anunciada + campo obrigatório = `unsupported_feature`; campo opcional = ignora com aviso.
 - **v1 não anuncia** `water`, `vegetation` nem `terrain.layers` (C17); eles entram na v2/F6 junto com os campos e
-  o caso de benchmark. `alphaMode: "mask"` continua **[v2]** (§3.4) e não é usado para “grama v1”.
+  o caso de benchmark. `alphaMode: "mask"` é aceito desde a 1.3 (§3.4), mas **não** é usado para “grama v1”.
+
+### 6.3 Compatibilidade da 1.3 (aditivo)
+
+- **Sidecar antigo (1.2) × host 1.3:** o host envia `contract: render-scene/1.3`; o sidecar 1.2 **ignora** campo que não
+  conhece (o serde do `render-core` não usa `deny_unknown_fields`). Luzes, emissivo e slots novos somem sem erro, e a
+  cena abre igual à de antes. O host deve checar `hello.render.features` antes de depender de um campo.
+- **Host 1.2 × sidecar 1.3:** cena 1.2 é aceita; a negociação escolhe o menor minor (`negotiate_contract`).
+- **Anúncio:** `lights`, `material.emissive`, `texture.slots.metalness|ao|emissive` e `material.alphaMode` no
+  `hello.render.features` significam “aceito e guardado”. A renderização de cada um chega nas frentes seguintes; até
+  lá o sidecar avisa `feature_parsed_not_rendered` (um aviso por tipo).
+- **Slot desconhecido** (qualquer nome fora de `color|normal|roughness|metalness|ao|emissive`): aceito com aviso
+  `unsupported_feature`, nunca recusa a cena (na 1.2 era recusa).
 
 ---
 
@@ -779,7 +822,7 @@ O backend anuncia em `hello.render.limits`; os valores abaixo são a proposta in
 | Delta | 32 MiB | 16 MiB | `delta_too_large` |
 | Blob | 512 MiB | 192 MiB | `scene_too_large` |
 | Arquivo de textura (W9) | 32 MiB | 32 MiB | aviso `texture_fallback`; o slot cai no fator de cor |
-| Luzes | 0 (v1) / 4.096 (v2) | 0 (v1) | `unsupported_feature` |
+| Luzes | 4.096 (1.3: aceitas e guardadas) | 0 (até a frente web anunciar `lights`) | `unsupported_feature` |
 | Nome/ID | 200/128 caracteres | idem | `invalid_scene` |
 
 - Limite é **anunciado** e **aplicado**; não há clamp silencioso. Cena acima do limite é erro com detalhe
@@ -832,6 +875,10 @@ para o contrato de cena; não cria limite, efeito, erro nem campo novos.
 | URI fora da allowlist | `invalid_scene` |
 | Textura acima do efetivo de lado | desktop: `asset_too_large`; web: **downscale anunciado** + `stats` (§7.1.1) |
 | Textura ausente no disco | `asset_missing` (job) / aviso (preview) |
+| Luz (1.3): `unit` ≠ `cd`/`cd/m2` do `kind`, `lm` incluído | `invalid_scene` (`lights.unit`) |
+| Luz (1.3): intensidade negativa/NaN/acima do limite; cone interno > externo; direção não unitária; spot/área sem direção | `invalid_scene` (campo `lights.*`) |
+| Luz (1.3): `kind` fora de `point`/`spot`/`area` (ex.: `directional`) | `unsupported` (`lights.kind`) |
+| Material (1.3): `alphaCutoff` fora de 0…1; `emissive` com cor inválida ou intensidade fora de 0…1000 | `invalid_scene` (`materials.*`) |
 
 - A validação roda antes do upload; nada de “sobe e vê se quebra”.
 - O backend nunca faz panic com cena do host; erro é mensagem, não crash.
@@ -858,8 +905,8 @@ para o contrato de cena; não cria limite, efeito, erro nem campo novos.
 | Câmera perspectiva | sim | — | ortho v2 |
 | Terreno project/plane/none | sim | — | surroundings v2 |
 | Grama/vegetação/água | não | sim (v2/F6) | **v1 = terreno apenas** (C17); sem `water`/`vegetation`/`terrain.layers` no contrato v1 |
-| Luzes artificiais | não (array vazio) | sim | modelo ainda não tem luminárias |
-| Emissivo / alpha mask / metalness map | não | sim | metalness escalar já é aceito |
+| Luzes artificiais | 1.3: aceitas e guardadas (sem render) | sim (render) | modelo ainda não tem luminárias |
+| Emissivo / alpha mask / metalness map | 1.3: aceitos e guardados (`mask` já renderiza com limiar fixo) | sim (render) | metalness escalar já é aceito |
 | Visibilidade por nível/categoria | não | sim | `visible` por entidade já vale |
 | Instancing / LOD / morph / skin | não | sim | fora do escopo arquitetônico atual |
 | Displacement / ktx2 / EXR de material | não | sim | textura de material é PNG/JPEG |

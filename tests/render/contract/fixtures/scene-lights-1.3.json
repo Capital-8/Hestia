@@ -1,0 +1,82 @@
+{
+  "$comment": "render-scene/1.3 (aditivo): luzes (cd/cd-m2), emissivo, slots metalness/ao/emissive e alphaMode mask. Lido pelo Rust (crates/render/render-core/tests/contrato_13.rs) e pelo TS (tests/render/contract/scene13.parity.test.ts). Os casos dizem o que o validador deve aceitar ou recusar (code + field). Sem NaN aqui (JSON não representa NaN; ver os testes unitários de cada lado).",
+  "base": {
+    "contract": "render-scene/1.3",
+    "projectId": "p_fixture13",
+    "projectName": "Fixture 1.3",
+    "revision": 1,
+    "units": { "length": "m", "angle": "rad" },
+    "axes": { "up": "z", "handedness": "right", "east": "x", "north": "y" },
+    "sceneHash": { "algo": "sha256", "value": "0000000000000000000000000000000000000000000000000000000000000000" },
+    "entities": [],
+    "materials": [{ "id": "m_base", "color": "#b8b4aa", "gloss": 0.25, "opacity": 1.0 }],
+    "textures": [
+      { "id": "t_metal", "mime": "image/png", "hash": "blake3:1111111111111111111111111111111111111111111111111111111111111111", "uri": "textures/metal.png", "colorSpace": "linear" },
+      { "id": "t_ao", "mime": "image/png", "hash": "blake3:2222222222222222222222222222222222222222222222222222222222222222", "uri": "textures/ao.png", "colorSpace": "linear" },
+      { "id": "t_emis", "mime": "image/png", "hash": "blake3:3333333333333333333333333333333333333333333333333333333333333333", "uri": "textures/emis.png", "colorSpace": "srgb" }
+    ],
+    "lights": [],
+    "camera": {
+      "projection": "perspective",
+      "position": { "x": 12, "y": -8, "z": 1.6 },
+      "target": { "x": 0, "y": 5, "z": 1.6 },
+      "up": { "x": 0, "y": 0, "z": 1 },
+      "fovY": 1.0471976,
+      "orthoHeight": 0,
+      "near": 0.1,
+      "far": 1000
+    },
+    "terrain": { "entityId": null, "planeFallback": { "color": "#9d9c96", "roughness": 0.95 } },
+    "visibility": { "mode": "all", "hiddenLevels": [], "hiddenCategories": [] },
+    "overrides": {}
+  },
+  "casosLuz": [
+    { "nome": "pontual nos limites (intensidade 0, alcance máximo)", "lights": [{ "id": "l_p0", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 0, "unit": "cd", "range": 1000, "castShadow": false }], "esperado": "ok" },
+    { "nome": "pontual com intensidade máxima", "lights": [{ "id": "l_pmax", "kind": "point", "position": { "x": 1, "y": 2, "z": 3 }, "color": "#000000", "intensity": 1000000000, "unit": "cd", "castShadow": true }], "esperado": "ok" },
+    { "nome": "spot com cones 0 e 90", "lights": [{ "id": "l_s0", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffd9a0", "intensity": 1500, "unit": "cd", "innerConeDeg": 0, "outerConeDeg": 90, "castShadow": true }], "esperado": "ok" },
+    { "nome": "spot com cone interno igual ao externo", "lights": [{ "id": "l_s1", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffd9a0", "intensity": 800, "unit": "cd", "innerConeDeg": 45, "outerConeDeg": 45, "castShadow": false }], "esperado": "ok" },
+    { "nome": "área nos limites (lado mínimo e máximo, cd/m2)", "lights": [{ "id": "l_a0", "kind": "area", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 1, "y": 0, "z": 0 }, "color": "#ffffff", "intensity": 500, "unit": "cd/m2", "width": 0.01, "height": 1000, "castShadow": false }], "esperado": "ok" },
+    { "nome": "direção dentro da tolerância de unitária", "lights": [{ "id": "l_t", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0.7071068, "y": 0.7071068, "z": 0 }, "color": "#ffffff", "intensity": 100, "unit": "cd", "innerConeDeg": 10, "outerConeDeg": 30, "castShadow": false }], "esperado": "ok" },
+    { "nome": "ies reservado com caminho seguro", "lights": [{ "id": "l_ies", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 300, "unit": "cd", "ies": "perfis/downlight.ies", "castShadow": false }], "esperado": "ok" },
+    { "nome": "intensidade negativa", "lights": [{ "id": "l_neg", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": -1, "unit": "cd", "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.intensity" } },
+    { "nome": "intensidade acima do limite", "lights": [{ "id": "l_big", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 2000000000, "unit": "cd", "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.intensity" } },
+    { "nome": "unidade lm num pontual (lm nunca vai no fio)", "lights": [{ "id": "l_lm", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 800, "unit": "lm", "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.unit" } },
+    { "nome": "área com unidade cd (deve ser cd/m2)", "lights": [{ "id": "l_acd", "kind": "area", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 1, "y": 0, "z": 0 }, "color": "#ffffff", "intensity": 500, "unit": "cd", "width": 1, "height": 1, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.unit" } },
+    { "nome": "id duplicado no snapshot", "lights": [{ "id": "l_dup", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "castShadow": false }, { "id": "l_dup", "kind": "point", "position": { "x": 1, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.id" } },
+    { "nome": "direção não unitária (|d| = 2)", "lights": [{ "id": "l_nu", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": 2 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "innerConeDeg": 10, "outerConeDeg": 30, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.direction" } },
+    { "nome": "spot sem cones (derivado pelo renderizador)", "lights": [{ "id": "l_scn", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffffff", "intensity": 1500, "unit": "cd", "castShadow": false }], "esperado": "ok" },
+    { "nome": "spot sem direção", "lights": [{ "id": "l_sd", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "innerConeDeg": 10, "outerConeDeg": 30, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.direction" } },
+    { "nome": "spot com só um cone (vêm juntos)", "lights": [{ "id": "l_so", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "innerConeDeg": 10, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.innerConeDeg" } },
+    { "nome": "cone interno maior que o externo", "lights": [{ "id": "l_ci", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "innerConeDeg": 60, "outerConeDeg": 30, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.innerConeDeg" } },
+    { "nome": "cone externo acima de 90 graus", "lights": [{ "id": "l_ce", "kind": "spot", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "innerConeDeg": 10, "outerConeDeg": 120, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.outerConeDeg" } },
+    { "nome": "alcance zero", "lights": [{ "id": "l_r0", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "range": 0, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.range" } },
+    { "nome": "área sem width", "lights": [{ "id": "l_aw", "kind": "area", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 1, "y": 0, "z": 0 }, "color": "#ffffff", "intensity": 500, "unit": "cd/m2", "height": 1, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.width" } },
+    { "nome": "área com largura zero", "lights": [{ "id": "l_a00", "kind": "area", "position": { "x": 0, "y": 0, "z": 3 }, "direction": { "x": 1, "y": 0, "z": 0 }, "color": "#ffffff", "intensity": 500, "unit": "cd/m2", "width": 0, "height": 1, "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.width" } },
+    { "nome": "kind directional é proibido (o sol é setting)", "lights": [{ "id": "l_dir", "kind": "directional", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "castShadow": false }], "esperado": { "code": "unsupported", "field": "lights.kind" } },
+    { "nome": "cor sem #", "lights": [{ "id": "l_hex", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "ffd9a0", "intensity": 1, "unit": "cd", "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.color" } },
+    { "nome": "ies com caminho inseguro", "lights": [{ "id": "l_iesx", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 1, "unit": "cd", "ies": "../fora.ies", "castShadow": false }], "esperado": { "code": "invalid_scene", "field": "lights.ies" } }
+  ],
+  "casosMaterial": [
+    { "nome": "mask com cutoff 0 e 1 (limites)", "materials": [{ "id": "m_c0", "color": "#ffffff", "gloss": 0.5, "opacity": 1.0, "alphaMode": "mask", "alphaCutoff": 0 }, { "id": "m_c1", "color": "#ffffff", "gloss": 0.5, "opacity": 1.0, "alphaMode": "mask", "alphaCutoff": 1 }], "esperado": "ok" },
+    { "nome": "emissivo com intensidade zero", "materials": [{ "id": "m_e0", "color": "#000000", "gloss": 0.2, "opacity": 1.0, "emissive": { "color": "#ffaa00", "intensity": 0 } }], "esperado": "ok" },
+    { "nome": "slots metalness, ao e emissive com colorSpace coerente", "materials": [{ "id": "m_slots", "color": "#ffffff", "gloss": 0.5, "opacity": 1.0, "textures": [{ "slot": "metalness", "textureId": "t_metal" }, { "slot": "ao", "textureId": "t_ao" }, { "slot": "emissive", "textureId": "t_emis" }] }], "esperado": "ok" },
+    { "nome": "alphaCutoff acima de 1", "materials": [{ "id": "m_ca", "color": "#ffffff", "gloss": 0.5, "opacity": 1.0, "alphaMode": "mask", "alphaCutoff": 1.5 }], "esperado": { "code": "invalid_scene", "field": "materials.alphaCutoff" } },
+    { "nome": "alphaCutoff negativo", "materials": [{ "id": "m_cn", "color": "#ffffff", "gloss": 0.5, "opacity": 1.0, "alphaMode": "mask", "alphaCutoff": -0.1 }], "esperado": { "code": "invalid_scene", "field": "materials.alphaCutoff" } },
+    { "nome": "emissivo com intensidade negativa", "materials": [{ "id": "m_en", "color": "#000000", "gloss": 0.2, "opacity": 1.0, "emissive": { "color": "#ffaa00", "intensity": -1 } }], "esperado": { "code": "invalid_scene", "field": "materials.emissive.intensity" } },
+    { "nome": "emissivo com cor inválida", "materials": [{ "id": "m_ec", "color": "#000000", "gloss": 0.2, "opacity": 1.0, "emissive": { "color": "amarelo", "intensity": 1 } }], "esperado": { "code": "invalid_scene", "field": "materials.emissive.color" } },
+    { "nome": "slot ao apontando para textura inexistente", "materials": [{ "id": "m_ref", "color": "#ffffff", "gloss": 0.5, "opacity": 1.0, "textures": [{ "slot": "ao", "textureId": "t_nao_existe" }] }], "esperado": { "code": "invalid_scene", "field": "materials.textures[0].textureId" } }
+  ],
+  "snapshotComLuzes": {
+    "lights": [
+      { "id": "l_p", "kind": "point", "position": { "x": 0, "y": 0, "z": 3 }, "color": "#ffffff", "intensity": 800, "unit": "cd", "range": 8, "castShadow": true },
+      { "id": "l_s", "kind": "spot", "position": { "x": 2, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffd9a0", "intensity": 1200, "unit": "cd", "innerConeDeg": 20, "outerConeDeg": 40, "castShadow": true },
+      { "id": "l_a", "kind": "area", "position": { "x": 4, "y": 0, "z": 3 }, "direction": { "x": 0, "y": 0, "z": -1 }, "color": "#ffffff", "intensity": 500, "unit": "cd/m2", "width": 0.6, "height": 0.6, "castShadow": false }
+    ],
+    "materials": [
+      { "id": "m_base", "color": "#b8b4aa", "gloss": 0.25, "opacity": 1.0 },
+      { "id": "m_emis", "color": "#202020", "gloss": 0.3, "opacity": 1.0, "emissive": { "color": "#ffaa00", "intensity": 4 } },
+      { "id": "m_mask", "color": "#ffffff", "gloss": 0.5, "opacity": 1.0, "alphaMode": "mask", "alphaCutoff": 0.5, "textures": [{ "slot": "metalness", "textureId": "t_metal" }, { "slot": "ao", "textureId": "t_ao" }, { "slot": "emissive", "textureId": "t_emis" }] }
+    ],
+    "featuresEsperadas": ["lights", "material.alphaCutoff", "material.emissive", "texture.slot.ao", "texture.slot.emissive", "texture.slot.metalness"]
+  }
+}

@@ -50,6 +50,8 @@ export function applyDelta(snap: SceneSnapshot, d: SceneDelta): SceneSnapshot | 
   const entities = new Map(snap.entities.map((e) => [e.id, e]));
   const materials = new Map(snap.materials.map((m) => [m.id, m]));
   const textures = new Map(snap.textures.map((t) => [t.id, t]));
+  // 1.3: luzes são aceitas e guardadas no lado do plugin também (CONTRATO-CENA §4.1).
+  const lights = new Map((snap.lights ?? []).map((l) => [l.id, l]));
   for (const o of d.ops) {
     switch (o.op) {
       case 'entity.add': case 'entity.update': entities.set(o.entity.id, o.entity); break;
@@ -58,7 +60,10 @@ export function applyDelta(snap: SceneSnapshot, d: SceneDelta): SceneSnapshot | 
       case 'material.remove': materials.delete(o.id); break;
       case 'texture.add': textures.set(o.texture.id, o.texture); break;
       case 'texture.remove': textures.delete(o.id); break;
+      case 'light.add': case 'light.update': lights.set(o.light.id, o.light); break;
+      case 'light.remove': lights.delete(o.id); break;
     }
   }
-  return { ...snap, revision: d.revision, entities: [...entities.values()], materials: [...materials.values()], textures: [...textures.values()] };
+  const comLuzes = snap.lights !== undefined || lights.size > 0 ? { lights: [...lights.values()] } : {};
+  return { ...snap, ...comLuzes, revision: d.revision, entities: [...entities.values()], materials: [...materials.values()], textures: [...textures.values()] };
 }

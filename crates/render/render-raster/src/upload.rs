@@ -202,7 +202,9 @@ impl MeshUploader {
         let kind = match slot {
             TextureSlot::Color => MipKind::SrgbColor,
             TextureSlot::Normal => MipKind::Normal,
-            TextureSlot::Roughness => MipKind::LinearData,
+            TextureSlot::Roughness | TextureSlot::Metalness | TextureSlot::Ao => MipKind::LinearData,
+            // 1.3: emissivo é sRGB; o render ainda não amostra o slot (aceito e guardado).
+            TextureSlot::Emissive => MipKind::SrgbColor,
             TextureSlot::Unsupported => return None,
         };
         let key = format!("{id}#{}", slot.as_str());
@@ -490,8 +492,12 @@ fn material_signature(material: Option<&SceneMaterial>) -> u64 {
                 texture.slot.as_str().hash(&mut hasher);
                 texture.texture_id.hash(&mut hasher);
             }
-            material.emissive.hash(&mut hasher);
-            material.emissive_strength.map(f32::to_bits).hash(&mut hasher);
+            // 1.3: emissivo e limiar de mask entram no cache (mudança reconstrói o material).
+            if let Some(emissive) = &material.emissive {
+                emissive.color.hash(&mut hasher);
+                emissive.intensity.to_bits().hash(&mut hasher);
+            }
+            material.alpha_cutoff.map(f32::to_bits).hash(&mut hasher);
         }
     }
     hasher.finish()

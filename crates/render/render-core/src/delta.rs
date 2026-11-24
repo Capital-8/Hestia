@@ -76,6 +76,7 @@ fn plan_delta(mirror: &SceneMirror, delta: &SceneDelta, limits: &Limits) -> (Vec
     let mut entities: BTreeSet<String> = mirror.entities.keys().cloned().collect();
     let mut materials: BTreeSet<String> = mirror.materials.keys().cloned().collect();
     let mut textures: BTreeSet<String> = mirror.textures.keys().cloned().collect();
+    let mut lights: BTreeSet<String> = mirror.lights.keys().cloned().collect();
 
     for (index, op) in delta.ops.iter().enumerate() {
         match op {
@@ -112,9 +113,18 @@ fn plan_delta(mirror: &SceneMirror, delta: &SceneDelta, limits: &Limits) -> (Vec
             DeltaOp::TextureRemove { id } => {
                 check_remove(&mut issues, index, "texture", &mut textures, id);
             }
-            // v2/desconhecida: o contrato manda ignorar com aviso (`§4.1`); o aviso é produzido por
-            // `validate_delta` e devolvido por `apply_delta_atomic_with_warnings`.
-            DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. } | DeltaOp::Ignored { .. } => {}
+            // 1.3: luzes são aceitas e guardadas; a validação de cada luz é feita por `validate_delta`.
+            DeltaOp::LightAdd { light } => {
+                check_add(&mut issues, index, "light", &mut lights, &light.id);
+            }
+            DeltaOp::LightUpdate { light } => {
+                check_update(&mut issues, index, "light", &lights, &light.id);
+            }
+            DeltaOp::LightRemove { id } => {
+                check_remove(&mut issues, index, "light", &mut lights, id);
+            }
+            // desconhecida/futura: ignorada com aviso (`§4.1`); o aviso vem de `validate_delta`.
+            DeltaOp::Ignored { .. } => {}
         }
     }
     (issues, warnings)

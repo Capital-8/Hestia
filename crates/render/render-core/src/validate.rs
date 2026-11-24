@@ -8,9 +8,12 @@
 //! (protocolo) ou explicar todos (UI).
 
 use crate::limits::Limits;
-use crate::params::{SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON};
+use crate::params::{
+    EMISSIVE_INTENSITY_MAX, LIGHT_AREA_SIDE_MAX_M, LIGHT_CONE_MAX_DEG, LIGHT_DIRECTION_UNIT_EPSILON, LIGHT_INTENSITY_MAX, LIGHT_RANGE_MAX_M,
+    SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON,
+};
 use crate::scene::{
-    AlphaMode, ColorSpace, DeltaOp, NormalConvention, SceneDelta, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology,
+    DeltaOp, LightKind, NormalConvention, SceneDelta, SceneEntity, SceneLight, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology,
     UvSource, VisibilityMode,
 };
 use crate::settings::is_hex_color;
@@ -92,7 +95,8 @@ pub enum WarningCode {
     TextureDownscaled,
     /// Textura não carregada pelo sidecar (ausente, inválida, hash divergente): o slot cai para o fator.
     TextureFallback,
-    UnsupportedLights,
+    /// Feature 1.3 aceita e guardada, sem renderização ainda: um aviso por tipo (`CONTRATO-CENA §6.2`).
+    FeatureParsedNotRendered,
     VisibilityFiltered,
     UnsupportedMaterialField,
     OrphanOverride,
@@ -110,7 +114,7 @@ impl WarningCode {
             Self::TerrainMissing => "terrain_missing",
             Self::TextureDownscaled => "texture_downscaled",
             Self::TextureFallback => "texture_fallback",
-            Self::UnsupportedLights => "unsupported_feature",
+            Self::FeatureParsedNotRendered => "feature_parsed_not_rendered",
             Self::VisibilityFiltered => "unsupported_feature",
             Self::UnsupportedMaterialField => "unsupported_feature",
             Self::OrphanOverride => "orphan_override",
@@ -389,7 +393,7 @@ pub fn validate_snapshot(snapshot: &SceneSnapshot, limits: &Limits, policy: Text
                 format!("id {:?} duplicado no snapshot", material.id),
             ));
         }
-        validate_material(&mut report, material, limits, &texture_ids);
+        validate_material(&mut report, material, limits, Some(&texture_ids));
     }
 
     warn_mesh_uv_without_uvs(&mut report, snapshot);
@@ -420,14 +424,8 @@ pub fn validate_snapshot(snapshot: &SceneSnapshot, limits: &Limits, policy: Text
             "filtro por nível/categoria é v2; a v1 ignora os filtros e respeita apenas entity.visible",
         ));
     }
-    if !snapshot.lights.is_empty() {
-        report.push_warning(SceneWarning::new(
-            WarningCode::UnsupportedLights,
-            "lights",
-            None,
-            "lights é v2 e a v1 não anuncia a feature; a cena continua, as luzes são ignoradas (CONTRATO-CENA §3.6)",
-        ));
-    }
+    validate_lights(&mut report, &snapshot.lights, limits);
+    emit_feature_warnings(&mut report, &collect_features(snapshot.materials.iter(), !snapshot.lights.is_empty()));
     for (material_id, over) in &snapshot.overrides {
         if !material_ids.contains(material_id.as_str()) {
             report.push_warning(SceneWarning::new(
@@ -576,13 +574,10 @@ pub fn validate_delta(delta: &SceneDelta, applied_revision: u64, limits: &Limits
             ));
             continue;
         }
-        if matches!(op, DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. }) {
-            report.push_warning(SceneWarning::new(
-                WarningCode::IgnoredDeltaOp,
-                format!("ops[{index}]"),
-                None,
-                "op light.* é v2 (feature lights); ignorada com aviso (CONTRATO-CENA §4.1)".to_owned(),
-            ));
+        match op {
+            DeltaOp::LightAdd { light } | DeltaOp::LightUpdate { light } => validate_light(&mut report, light, limits),
+            DeltaOp::MaterialAdd { material } | DeltaOp::MaterialUpdate { material } => validate_material(&mut report, material, limits, None),
+            _ => {}
         }
         let key = match op {
             DeltaOp::EntityAdd { entity } | DeltaOp::EntityUpdate { entity } => format!("entity:{}", entity.id),
@@ -603,7 +598,19 @@ pub fn validate_delta(delta: &SceneDelta, applied_revision: u64, limits: &Limits
             ));
         }
     }
-    let _ = limits; // o tamanho é medido por `validate_delta_bytes` antes do parse (PROTOCOLO §1.7).
+    emit_feature_warnings(
+        &mut report,
+        &collect_features(
+            delta.ops.iter().filter_map(|op| match op {
+                DeltaOp::MaterialAdd { material } | DeltaOp::MaterialUpdate { material } => Some(material),
+                _ => None,
+            }),
+            delta
+                .ops
+                .iter()
+                .any(|op| matches!(op, DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. })),
+        ),
+    );
     report
 }
 
@@ -896,7 +903,8 @@ fn aabb_contains(declared: [f32; 6], actual: [f32; 6]) -> bool {
     (0..3).all(|axis| declared[axis] <= actual[axis] + epsilon) && (3..6).all(|axis| declared[axis] >= actual[axis] - epsilon)
 }
 
-fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, limits: &Limits, texture_ids: &BTreeSet<&str>) {
+/// Material (`§3.4`). `texture_ids = None` (delta) não confere referências de textura.
+fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, limits: &Limits, texture_ids: Option<&BTreeSet<&str>>) {
     let id = material.id.as_str();
     if id.is_empty() || text_len(id) > limits.id_max_chars {
         report.push(Issue::new(
@@ -923,36 +931,34 @@ fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, li
     check_range(report, "materials.opacity", material.opacity, 0.0, 1.0, Some(id));
     check_range(report, "materials.metalness", material.metalness, 0.0, 1.0, Some(id));
     finite_f32(report, "materials.normalScale", material.normal_scale, Some(id));
-    if material.alpha_mode == AlphaMode::Mask {
-        report.push(Issue::new(
-            IssueCode::UnsupportedFeature,
-            "materials.alphaMode",
-            Some(id.to_owned()),
-            "alphaMode mask é v2 (C17); a v1 aceita opaque/blend",
-        ));
+    // 1.3: `alphaMode` aceita opaque|blend|mask (serde recusa outro valor); o limiar do mask é validado aqui.
+    if let Some(cutoff) = material.alpha_cutoff {
+        check_range(report, "materials.alphaCutoff", cutoff, 0.0, 1.0, Some(id));
     }
-    if material.emissive.is_some() || material.emissive_strength.is_some() {
-        report.push_warning(SceneWarning::new(
-            WarningCode::UnsupportedMaterialField,
-            "materials.emissive",
-            Some(id.to_owned()),
-            "emissivo é v2; ignorado com aviso (CONTRATO-CENA §3.4)",
-        ));
+    if let Some(emissive) = &material.emissive {
+        if !is_hex_color(&emissive.color) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "materials.emissive.color",
+                Some(id.to_owned()),
+                format!("color = {:?} não é #rrggbb", emissive.color),
+            ));
+        }
+        check_range(
+            report,
+            "materials.emissive.intensity",
+            emissive.intensity,
+            0.0,
+            EMISSIVE_INTENSITY_MAX,
+            Some(id),
+        );
     }
     let mapping = &material.texture_mapping;
     finite_f32(report, "materials.textureMapping.scaleMeters", mapping.scale_meters, Some(id));
     finite_f32(report, "materials.textureMapping.rotationDeg", mapping.rotation_deg, Some(id));
     check_slice_finite(report, "materials.textureMapping.offsetMeters", &mapping.offset_meters, Some(id));
     for (index, texture) in material.textures.iter().enumerate() {
-        if texture.slot == TextureSlot::Unsupported {
-            report.push(Issue::new(
-                IssueCode::UnsupportedFeature,
-                format!("materials.textures[{index}].slot"),
-                Some(id.to_owned()),
-                "slot de textura fora de color/normal/roughness é v2 (CONTRATO-CENA §3.4)",
-            ));
-        }
-        if !texture_ids.contains(texture.texture_id.as_str()) {
+        if texture_ids.is_some_and(|ids| !ids.contains(texture.texture_id.as_str())) {
             report.push(Issue::new(
                 IssueCode::InvalidScene,
                 format!("materials.textures[{index}].textureId"),
@@ -989,7 +995,7 @@ fn warn_texture_roles(report: &mut ValidationReport, snapshot: &SceneSnapshot) {
                 ));
             }
             // spec: CONTRATO-CENA §3.5 (cor = srgb; normal e rugosidade = linear)
-            let esperado = if slot == TextureSlot::Color { ColorSpace::Srgb } else { ColorSpace::Linear };
+            let esperado = slot.expected_color_space();
             if texture.color_space != esperado {
                 report.push_warning(SceneWarning::new(
                     WarningCode::TextureRoleMismatch,
@@ -1074,6 +1080,228 @@ fn validate_texture(report: &mut ValidationReport, texture: &SceneTexture, limit
                 )),
             }
         }
+    }
+}
+
+/// Luzes do snapshot (`§3.6`, 1.3): limite anunciado, id único e regras de cada luz.
+fn validate_lights(report: &mut ValidationReport, lights: &[SceneLight], limits: &Limits) {
+    if lights.len() > usize::try_from(limits.max_lights).unwrap_or(usize::MAX) {
+        report.push(field_issue(
+            IssueCode::UnsupportedFeature,
+            "lights",
+            format!("{} luzes excedem o limite de {} (CONTRATO-CENA §7.1)", lights.len(), limits.max_lights),
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    for light in lights {
+        if !seen.insert(light.id.as_str()) {
+            report.push(field_issue(
+                IssueCode::InvalidScene,
+                "lights.id",
+                format!("id {:?} duplicado no snapshot", light.id),
+            ));
+        }
+        validate_light(report, light, limits);
+    }
+}
+
+/// Uma luz (`CONTRATO-CENA §3.6`): unidade `cd` (pontual/spot) ou `cd/m2` (área), faixas, cones e direção.
+/// `lm` nunca chega ao fio. Sem clamp: cada violação é erro com o campo e o id.
+// spec: CONTRATO-CENA §3.6 (luzes, 1.3)
+fn validate_light(report: &mut ValidationReport, light: &SceneLight, limits: &Limits) {
+    let id = light.id.as_str();
+    if id.is_empty() || text_len(id) > limits.id_max_chars {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "lights.id",
+            Some(id.to_owned()),
+            format!("id vazio ou com mais de {} caracteres (CONTRATO-CENA §3.2)", limits.id_max_chars),
+        ));
+    }
+    let (unidade, forma) = match light.kind {
+        LightKind::Point => ("cd", "point"),
+        LightKind::Spot => ("cd", "spot"),
+        LightKind::Area => ("cd/m2", "area"),
+        LightKind::Unsupported => {
+            report.push(Issue::new(
+                IssueCode::Unsupported,
+                "lights.kind",
+                Some(id.to_owned()),
+                "kind fora de point/spot/area; directional é proibido (o sol é setting, §3.6)",
+            ));
+            return;
+        }
+    };
+    if light.unit != unidade {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "lights.unit",
+            Some(id.to_owned()),
+            format!("unit = {:?}; {forma} usa {unidade} (lm não vai no fio, §3.6)", light.unit),
+        ));
+    }
+    let posicao = &light.position;
+    if !(posicao.x.is_finite() && posicao.y.is_finite() && posicao.z.is_finite()) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "lights.position",
+            Some(id.to_owned()),
+            "position tem NaN ou Inf",
+        ));
+    }
+    check_range(report, "lights.intensity", light.intensity, 0.0, LIGHT_INTENSITY_MAX, Some(id));
+    if !is_hex_color(&light.color) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            "lights.color",
+            Some(id.to_owned()),
+            format!("color = {:?} não é #rrggbb", light.color),
+        ));
+    }
+    if let Some(range) = light.range {
+        check_positive(report, "lights.range", range, LIGHT_RANGE_MAX_M, Some(id));
+    }
+    match &light.direction {
+        Some(d) => {
+            let finito = d.x.is_finite() && d.y.is_finite() && d.z.is_finite();
+            let comprimento = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
+            if !finito || (comprimento - 1.0).abs() > LIGHT_DIRECTION_UNIT_EPSILON {
+                report.push(Issue::new(
+                    IssueCode::InvalidScene,
+                    "lights.direction",
+                    Some(id.to_owned()),
+                    format!("direction deve ser unitária (|d| = 1 ± ε); |d| = {comprimento}"),
+                ));
+            }
+        }
+        None if matches!(light.kind, LightKind::Spot | LightKind::Area) => {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "lights.direction",
+                Some(id.to_owned()),
+                "spot e área exigem direction",
+            ));
+        }
+        None => {}
+    }
+    if light.kind == LightKind::Spot {
+        match (light.inner_cone_deg, light.outer_cone_deg) {
+            (Some(interno), Some(externo)) => {
+                check_range(report, "lights.innerConeDeg", interno, 0.0, LIGHT_CONE_MAX_DEG, Some(id));
+                check_range(report, "lights.outerConeDeg", externo, 0.0, LIGHT_CONE_MAX_DEG, Some(id));
+                if interno.is_finite() && externo.is_finite() && interno > externo {
+                    report.push(Issue::new(
+                        IssueCode::InvalidScene,
+                        "lights.innerConeDeg",
+                        Some(id.to_owned()),
+                        format!("cone interno ({interno}°) maior que o externo ({externo}°)"),
+                    ));
+                }
+            }
+            // Sem cone informado = derivado pelo renderizador (como `range`); com cone, os dois vêm juntos.
+            (None, None) => {}
+            _ => report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "lights.innerConeDeg",
+                Some(id.to_owned()),
+                "innerConeDeg e outerConeDeg vêm juntos (ausentes = derivados pelo renderizador)",
+            )),
+        }
+    }
+    if light.kind == LightKind::Area {
+        match (light.width, light.height) {
+            (Some(largura), Some(altura)) => {
+                check_positive(report, "lights.width", largura, LIGHT_AREA_SIDE_MAX_M, Some(id));
+                check_positive(report, "lights.height", altura, LIGHT_AREA_SIDE_MAX_M, Some(id));
+            }
+            _ => report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "lights.width",
+                Some(id.to_owned()),
+                "área exige width e height",
+            )),
+        }
+    }
+    if let Some(ies) = &light.ies {
+        if !is_safe_texture_uri(ies) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "lights.ies",
+                Some(id.to_owned()),
+                format!("caminho IES {ies:?} inseguro"),
+            ));
+        }
+    }
+}
+
+/// Valor em `(0, max]` (sem clamp): comprimentos e lados positivos.
+fn check_positive(report: &mut ValidationReport, field: &str, value: f32, max: f32, id: Option<&str>) {
+    finite_f32(report, field, value, id);
+    if value.is_finite() && (value <= 0.0 || value > max) {
+        report.push(Issue::new(
+            IssueCode::InvalidScene,
+            field,
+            id.map(str::to_owned),
+            format!("{field} = {value} fora de (0, {max}] (sem clamp)"),
+        ));
+    }
+}
+
+/// Features 1.3 presentes na cena ou no delta: aceitas e guardadas, ainda não renderizadas (`§6.2`).
+#[derive(Debug, Default)]
+struct FeatureNotes {
+    tags: BTreeSet<&'static str>,
+    unknown_slot: bool,
+}
+
+fn collect_features<'a>(materials: impl Iterator<Item = &'a SceneMaterial>, has_lights: bool) -> FeatureNotes {
+    let mut notes = FeatureNotes::default();
+    if has_lights {
+        notes.tags.insert("lights");
+    }
+    for material in materials {
+        if material.emissive.is_some() {
+            notes.tags.insert("material.emissive");
+        }
+        if material.alpha_cutoff.is_some() {
+            notes.tags.insert("material.alphaCutoff");
+        }
+        for texture in &material.textures {
+            match texture.slot {
+                TextureSlot::Metalness => {
+                    notes.tags.insert("texture.slot.metalness");
+                }
+                TextureSlot::Ao => {
+                    notes.tags.insert("texture.slot.ao");
+                }
+                TextureSlot::Emissive => {
+                    notes.tags.insert("texture.slot.emissive");
+                }
+                TextureSlot::Unsupported => notes.unknown_slot = true,
+                TextureSlot::Color | TextureSlot::Normal | TextureSlot::Roughness => {}
+            }
+        }
+    }
+    notes
+}
+
+/// Um aviso `feature_parsed_not_rendered` por tipo (`§6.2`); slot desconhecido sai como `unsupported_feature`.
+fn emit_feature_warnings(report: &mut ValidationReport, notes: &FeatureNotes) {
+    for tag in &notes.tags {
+        report.push_warning(SceneWarning::new(
+            WarningCode::FeatureParsedNotRendered,
+            *tag,
+            None,
+            format!("{tag} é aceito e guardado pela 1.3; o render ainda não o usa (CONTRATO-CENA §6.2)"),
+        ));
+    }
+    if notes.unknown_slot {
+        report.push_warning(SceneWarning::new(
+            WarningCode::UnsupportedMaterialField,
+            "materials.textures.slot",
+            None,
+            "slot de textura desconhecido: aceito e ignorado, a cena não é recusada (CONTRATO-CENA §3.4)",
+        ));
     }
 }
 

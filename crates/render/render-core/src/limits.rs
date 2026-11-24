@@ -5,10 +5,10 @@
 //! [`crate::validate::TexturePolicy`], não aqui.
 
 use crate::params::{
-    DELTA_MAX_BYTES_DESKTOP, DELTA_MAX_BYTES_WEB, ID_MAX_CHARS, MESH_MAX_GROUPS, MESH_MAX_VERTICES_DESKTOP, MESH_MAX_VERTICES_WEB, NAME_MAX_CHARS,
-    SCENE_MAX_ENTITIES_DESKTOP, SCENE_MAX_ENTITIES_WEB, SCENE_MAX_MATERIALS_DESKTOP, SCENE_MAX_MATERIALS_WEB, SCENE_MAX_MESHES_DESKTOP, SCENE_MAX_MESHES_WEB,
-    SCENE_MAX_TEXTURES_DESKTOP, SCENE_MAX_TEXTURES_WEB, SCENE_MAX_TRIANGLES_DESKTOP, SCENE_MAX_TRIANGLES_WEB, SNAPSHOT_MAX_BYTES_DESKTOP,
-    SNAPSHOT_MAX_BYTES_WEB, TEXTURE_MAX_DIM_DESKTOP, TEXTURE_MAX_DIM_WEB,
+    DELTA_MAX_BYTES_DESKTOP, DELTA_MAX_BYTES_WEB, ID_MAX_CHARS, LIGHTS_MAX_DESKTOP, LIGHTS_MAX_WEB, MESH_MAX_GROUPS, MESH_MAX_VERTICES_DESKTOP,
+    MESH_MAX_VERTICES_WEB, NAME_MAX_CHARS, SCENE_MAX_ENTITIES_DESKTOP, SCENE_MAX_ENTITIES_WEB, SCENE_MAX_MATERIALS_DESKTOP, SCENE_MAX_MATERIALS_WEB,
+    SCENE_MAX_MESHES_DESKTOP, SCENE_MAX_MESHES_WEB, SCENE_MAX_TEXTURES_DESKTOP, SCENE_MAX_TEXTURES_WEB, SCENE_MAX_TRIANGLES_DESKTOP, SCENE_MAX_TRIANGLES_WEB,
+    SNAPSHOT_MAX_BYTES_DESKTOP, SNAPSHOT_MAX_BYTES_WEB, TEXTURE_MAX_DIM_DESKTOP, TEXTURE_MAX_DIM_WEB,
 };
 
 /// Backend alvo do limite (desktop/sidecar × web/WASM).
@@ -30,6 +30,8 @@ pub struct Limits {
     pub max_meshes: u32,
     pub max_materials: u32,
     pub max_textures: u32,
+    /// Luzes por snapshot (`CONTRATO-CENA §7.1`, 1.3). Acima disso = `unsupported_feature`.
+    pub max_lights: u32,
     pub max_groups: u32,
     pub max_texture_dim: u32,
     pub max_snapshot_bytes: u64,
@@ -50,6 +52,7 @@ impl Limits {
             max_meshes: SCENE_MAX_MESHES_DESKTOP,
             max_materials: SCENE_MAX_MATERIALS_DESKTOP,
             max_textures: SCENE_MAX_TEXTURES_DESKTOP,
+            max_lights: LIGHTS_MAX_DESKTOP,
             max_groups: MESH_MAX_GROUPS,
             max_texture_dim: TEXTURE_MAX_DIM_DESKTOP,
             max_snapshot_bytes: SNAPSHOT_MAX_BYTES_DESKTOP,
@@ -70,6 +73,7 @@ impl Limits {
             max_meshes: SCENE_MAX_MESHES_WEB,
             max_materials: SCENE_MAX_MATERIALS_WEB,
             max_textures: SCENE_MAX_TEXTURES_WEB,
+            max_lights: LIGHTS_MAX_WEB,
             max_groups: MESH_MAX_GROUPS,
             max_texture_dim: TEXTURE_MAX_DIM_WEB,
             max_snapshot_bytes: SNAPSHOT_MAX_BYTES_WEB,

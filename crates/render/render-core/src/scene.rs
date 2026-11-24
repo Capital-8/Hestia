@@ -10,7 +10,7 @@
 
 use crate::camera::Camera;
 use crate::math::{Mat4, Vec3};
-use crate::params::{BLAKE3_PREFIX, SCENE_CONTRACT, SCENE_HASH_ALGO};
+use crate::params::{BLAKE3_PREFIX, SCENE_CONTRACT_MAJOR, SCENE_HASH_ALGO};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
 
@@ -52,10 +52,10 @@ impl SceneSnapshot {
         self.contract.strip_prefix("render-scene/")?.split('.').next()?.parse().ok()
     }
 
-    /// Contrato da v1 (`CONTRATO-CENA §6.1`)?
+    /// Contrato da v1 (`CONTRATO-CENA §6.1`)? Qualquer minor 1.x: a 1.3 é aditiva sobre a 1.2.
     #[must_use]
     pub fn is_v1_contract(&self) -> bool {
-        self.contract == SCENE_CONTRACT
+        self.contract_major() == Some(SCENE_CONTRACT_MAJOR)
     }
 }
 
@@ -492,12 +492,17 @@ pub struct MeshParts<'a> {
     pub groups: &'a [MeshGroup],
 }
 
-/// Canal de textura da v1 (`§3.4`).
+/// Canal de textura (`§3.4`). `Metalness`, `Ao` e `Emissive` são da 1.3: aceitos e guardados, o render
+/// ainda não os amostra. Slot fora da lista é `Unsupported` (aceito com aviso, nunca recusa a cena).
+// spec: CONTRATO-CENA §3.4 (slots metalness/ao/emissive, 1.3)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextureSlot {
     Color,
     Normal,
     Roughness,
+    Metalness,
+    Ao,
+    Emissive,
     Unsupported,
 }
 
@@ -508,7 +513,19 @@ impl TextureSlot {
             Self::Color => "color",
             Self::Normal => "normal",
             Self::Roughness => "roughness",
+            Self::Metalness => "metalness",
+            Self::Ao => "ao",
+            Self::Emissive => "emissive",
             Self::Unsupported => "unsupported",
+        }
+    }
+
+    /// Espaço de cor esperado pelo slot (`§3.5`): cor e emissivo são sRGB; os demais são lineares.
+    #[must_use]
+    pub const fn expected_color_space(self) -> ColorSpace {
+        match self {
+            Self::Color | Self::Emissive => ColorSpace::Srgb,
+            Self::Normal | Self::Roughness | Self::Metalness | Self::Ao | Self::Unsupported => ColorSpace::Linear,
         }
     }
 }
@@ -526,6 +543,9 @@ impl<'de> Deserialize<'de> for TextureSlot {
             "color" => Self::Color,
             "normal" => Self::Normal,
             "roughness" => Self::Roughness,
+            "metalness" => Self::Metalness,
+            "ao" => Self::Ao,
+            "emissive" => Self::Emissive,
             _ => Self::Unsupported,
         })
     }
@@ -639,12 +659,26 @@ pub struct SceneMaterial {
     /// Origem da coordenada de textura (`world` = planar em metros; `mesh` = `uvs` da malha, W9).
     #[serde(default, skip_serializing_if = "is_world_uv")]
     pub uv_source: UvSource,
-    /// **[v2]** — aceito e ignorado com aviso na v1 (`§3.4`).
+    /// Emissivo (`§3.4`, 1.3): aceito e guardado; o render ainda não o usa (aviso `feature_parsed_not_rendered`).
+    // spec: CONTRATO-CENA §3.4 (emissive = { color, intensity }, 1.3)
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub emissive: Option<String>,
-    /// **[v2]** — aceito e ignorado com aviso na v1 (`§3.4`).
+    pub emissive: Option<SceneEmissive>,
+    /// Limiar do `alphaMode: mask` (`§3.4`, 1.3). Ausente = 0,5 (`params::ALPHA_CUTOFF_DEFAULT`). O raster ainda usa o limiar
+    /// fixo; o valor é guardado e validado (aviso `feature_parsed_not_rendered`).
+    // spec: CONTRATO-CENA §3.4 (alphaCutoff, 1.3)
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub emissive_strength: Option<f32>,
+    pub alpha_cutoff: Option<f32>,
+}
+
+/// Emissivo do material (`§3.4`, 1.3): cor sRGB e multiplicador de intensidade.
+// spec: CONTRATO-CENA §3.4 (emissive = { color, intensity }, 1.3)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneEmissive {
+    /// `#rrggbb` sRGB.
+    pub color: String,
+    /// Multiplicador de `color`; `0` desliga o emissivo.
+    pub intensity: f32,
 }
 
 impl SceneMaterial {
@@ -665,7 +699,7 @@ impl SceneMaterial {
             texture_mapping: TextureMapping::default(),
             uv_source: UvSource::World,
             emissive: None,
-            emissive_strength: None,
+            alpha_cutoff: None,
         }
     }
 }
@@ -738,7 +772,7 @@ pub struct SceneTexture {
     pub height: Option<u32>,
 }
 
-/// Tipo de luz **[v2]**; na v1 `lights` é sempre vazio (`§3.6`).
+/// Tipo de luz (`§3.6`, 1.3): `point`, `spot` ou `area`. `directional` é proibido (o sol é setting).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LightKind {
     #[default]
@@ -778,7 +812,8 @@ impl<'de> Deserialize<'de> for LightKind {
     }
 }
 
-/// Luz artificial **[v2]** (`§3.6`); tipada agora para o hash não depender de JSON cru.
+/// Luz artificial (`§3.6`, 1.3): aceita e guardada; o render ainda não a usa. Unidades: `cd` (pontual/spot) e
+/// `cd/m2` (área), nunca `lm` no fio (`§8.1` da SPEC-ILUMINACAO).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneLight {
@@ -806,6 +841,10 @@ pub struct SceneLight {
     pub height: Option<f32>,
     #[serde(default)]
     pub cast_shadow: bool,
+    /// Perfil IES **reservado** (`§3.6`, v2): caminho seguro de arquivo; aceito, sem efeito na 1.3.
+    // spec: CONTRATO-CENA §3.6 (ies opcional reservado, 1.3)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ies: Option<String>,
 }
 
 /// Terreno do projeto (`§3.8`). O **modo** é setting; isto é só a geometria/fallback.
@@ -930,7 +969,7 @@ pub enum DeltaOp {
     TextureRemove {
         id: String,
     },
-    /// **[v2]** — aceito no tipo e recusado sem a feature `lights`.
+    /// Aceito e guardado na 1.3 (`§3.6`); a validação aplica as regras da luz.
     LightAdd {
         light: SceneLight,
     },
@@ -1094,6 +1133,8 @@ pub struct SceneMirror {
     pub entities: BTreeMap<String, SceneEntity>,
     pub materials: BTreeMap<String, SceneMaterial>,
     pub textures: BTreeMap<String, SceneTexture>,
+    /// Luzes aceitas e guardadas (1.3); o render ainda não as usa.
+    pub lights: BTreeMap<String, SceneLight>,
     pub has_snapshot: bool,
 }
 
@@ -1111,6 +1152,7 @@ impl SceneMirror {
         self.entities = snapshot.entities.iter().map(|e| (e.id.clone(), e.clone())).collect();
         self.materials = snapshot.materials.iter().map(|m| (m.id.clone(), m.clone())).collect();
         self.textures = snapshot.textures.iter().map(|t| (t.id.clone(), t.clone())).collect();
+        self.lights = snapshot.lights.iter().map(|l| (l.id.clone(), l.clone())).collect();
         self.has_snapshot = true;
     }
 
@@ -1139,8 +1181,14 @@ impl SceneMirror {
                 DeltaOp::TextureRemove { id } => {
                     self.textures.remove(id);
                 }
-                // v2/desconhecida: o contrato manda ignorar com aviso (`§4.1`); não altera o espelho.
-                DeltaOp::LightAdd { .. } | DeltaOp::LightUpdate { .. } | DeltaOp::LightRemove { .. } | DeltaOp::Ignored { .. } => {}
+                DeltaOp::LightAdd { light } | DeltaOp::LightUpdate { light } => {
+                    self.lights.insert(light.id.clone(), light.clone());
+                }
+                DeltaOp::LightRemove { id } => {
+                    self.lights.remove(id);
+                }
+                // desconhecida/futura: o contrato manda ignorar com aviso (`§4.1`); não altera o espelho.
+                DeltaOp::Ignored { .. } => {}
             }
         }
         self.revision = delta.revision;
