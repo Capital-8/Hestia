@@ -12,10 +12,10 @@
 | `render-atmosphere/src/sky_gpu.rs` | `SkyGpu::new/set_frame/encode`: compute 1×1 da irradiância difusa + oclusão do sol e passe de céu (céu + disco solar + horizonte) independente do grafo. |
 | `render-atmosphere/src/shaders/atmos_common.wgsl` | constantes e geometria (densidades, fases, distâncias, uv, grade 4D). |
 | `render-atmosphere/src/shaders/atmos_transmittance.wgsl` | `cs_transmittance` — LUT 256×64 (`Rgba16Float`). |
-| `render-atmosphere/src/shaders/atmos_scatter.wgsl` | `cs_inscatter` — espalhamento simples 32×16×8 (`μ_s × μ × ν`) na altitude dos olhos. |
+| `render-atmosphere/src/shaders/atmos_scatter.wgsl` | `cs_inscatter` — espalhamento simples **sem fase** 32×65×8 (`μ_s × μ × ν`) na altitude dos olhos, Rayleigh e Mie em tabelas separadas. |
 | `render-atmosphere/src/shaders/atmos_multiple.wgsl` | `cs_tg`, `cs_order1`, `cs_e1`, `cs_sphere2..4`, `cs_ray2..4`, `cs_e2..4` — múltiplo 4D reduzido. |
-| `render-atmosphere/src/shaders/atmos_combine.wgsl` | `cs_skyview` (céu combinado) e `cs_irradiance` (64×16). |
-| `render-atmosphere/src/shaders/sky_gpu.wgsl` | `vs_fullscreen` + `fs_sky`: LUT combinada (trilinear manual), disco solar analítico com a transmitância da LUT. |
+| `render-atmosphere/src/shaders/atmos_combine.wgsl` | `cs_skyview` (múltiplo espalhamento do céu) e `cs_irradiance` (64×16). |
+| `render-atmosphere/src/shaders/sky_gpu.wgsl` | `vs_fullscreen` + `fs_sky`: tabelas sem fase (bilinear em μ_s/μ + 2 camadas de ν), fase exata por pixel e disco solar analítico. |
 | `render-atmosphere/src/shaders/sky_sun_occlusion.wgsl` | `cs_sun_occlusion` — 1×1: `rgb` = irradiância difusa (lx), `a` = oclusão atmosférica do sol. |
 | `render-atmosphere/tests/sky_gpu.rs` | teste de GPU `#[ignore]`: zênite/horizonte ao meio-dia e no pôr do sol contra a CPU em ΔE2000, e a 1×1 contra a referência. |
 
@@ -24,14 +24,15 @@ Tabelas (formato e dimensão):
 | Tabela | Dimensões | Formato | Observação |
 |---|---|---|---|
 | transmitância | 256×64 | `Rgba16Float` 2D | `T = exp(−∫β_ext ds)`, 256 passos (CPU usa 500). |
-| espalhamento simples | 32×16×8 | `Rgba32Float` 2D em camadas | altitude dos olhos (50 m), 400 passos, fase inclusa. |
+| espalhamento Rayleigh | 32×65×8 | `Rgba16Float` 2D em camadas | altitude dos olhos (50 m), 400 passos, **sem fase**; μ com warp (65 nodos, um no horizonte); guardado como `L/30,6`. |
+| espalhamento Mie | 32×65×8 | `Rgba16Float` 2D em camadas | idem, tabela separada (a fase de Mie é aplicada por pixel). |
 | múltiplo 4D | 8×12×8×4 | buffer `vec4` | ordens 1..=4 da recorrência do `multiplo.rs`, grade reduzida. |
 | irradiância | 64×16 | `Rgba32Float` 2D | direta + indireta da CPU (`irradiance_lut`). |
-| céu combinado | 32×16×8 | `Rgba32Float` 2D em camadas | simples + ordens 2..=4 na altitude dos olhos. |
+| céu múltiplo | 32×65×8 | `Rgba16Float` 2D em camadas | ordens 2..=4 na altitude dos olhos (o single entra por pixel). |
 
 A tabela 4D mora em **storage buffer** (consulta multilinear manual) e as tabelas 3D em **2D array**
-(evita depender de storage 3D); `Rgba32Float` é lido por `textureLoad` porque não é filtrável sem a
-feature `FLOAT32_FILTERABLE`.
+(evita depender de storage 3D); as tabelas do céu são `Rgba16Float` para usar a filtragem linear do
+hardware (a `Rgba32Float` exigiria `FLOAT32_FILTERABLE` e 8 taps manuais).
 
 ## 2. API (para a ligação)
 
@@ -40,7 +41,7 @@ let sky = SkyGpu::new(&device, &queue, width, height, wgpu::TextureFormat::Rgba1
 sky.set_frame(&queue, &SkyParams::from_settings(settings), inv_view_proj, camera_pos);
 sky.encode(&mut encoder, &target_view);      // compute 1×1 + passe de céu no mesmo encoder
 // sky.sky_irradiance_view() → textura 1×1 Rgba32Float (rgb difusa, a oclusão)
-// sky.tables()             → transmittance/inscatter/irradiance/sky_view + tab4
+// sky.tables()             → transmittance/rayleigh/mie/irradiance/sky_multi + tab4
 ```
 
 O céu sai em **cd/m² linear**. O `sky-atmosphere` atual do grafo trabalha em ~0–1 e lê
@@ -52,16 +53,16 @@ passa a receber o valor físico. A decisão é do coordenador (documentada no di
 
 | Preset | Orçamento da atmosfera | Estimativa do módulo (sem nuvens/névoa) |
 |---|---|---|
-| `draft` | ≤ 3 ms | passe de céu ≈ 0,4 ms (1 triângulo, 8 `textureLoad` + disco) |
+| `draft` | ≤ 3 ms | passe de céu ≈ 0,4 ms (1 triângulo, 3 tabelas × 2 camadas + fase + disco) |
 | `medium` | ≤ 5 ms | idem; LUTs no boot |
 | `high` | ≤ 6 ms | idem |
 | `ultra` | ≤ 6 ms | idem |
 | `capture` | ≤ 7 ms (still) | idem; tabelas já prontas |
 
-Boot (uma vez): transmitância (16 384 texels × 256 passos), espalhamento (4 096 × 400), múltiplo
-(3 072 nós × 3 ordens, quadratura 8×4) — estimativa de dezenas de ms na RX 580; **medir na janela
-de GPU** e registrar no relatório. Nuvens, sombra de nuvem, névoa e IBL pré-filtrada **não** entram
-nesta frente (ondas seguintes), então o orçamento folgado dos presets fica para elas.
+Boot (uma vez): transmitância (16 384 texels × 256 passos), espalhamento (16 640 × 400, W18d),
+múltiplo (3 072 nós × 3 ordens, quadratura 8×4) — estimativa de dezenas de ms na RX 580; **medir na
+janela de GPU** e registrar no relatório. Nuvens, sombra de nuvem, névoa e IBL pré-filtrada **não**
+entram nesta frente (ondas seguintes), então o orçamento folgado dos presets fica para elas.
 
 ## 4. Plano de ligação (coordenador)
 
@@ -88,5 +89,6 @@ nesta frente (ondas seguintes), então o orçamento folgado dos presets fica par
   por cento no crepúsculo; o teste de GPU mede e o coordenador decide se aperta a grade.
 - Valores físicos (até ~1e5 lx e ~1e4 cd/m²) não cabem na faixa 0–1 do grafo atual; a ligação
   precisa da escala/exposição (item 3 acima).
-- `Rgba32Float` não é filtrável sem feature: a interpolação é manual (8 taps/pixel) e determinística.
+- As tabelas do céu são `Rgba16Float` (filtráveis): precisão relativa de ~5e-4, suficiente para o ΔE
+  do teste (W18d); a interpolação é a do hardware em (μ_s, μ) e manual só em ν (2 camadas).
 - Sem adaptador, o teste de GPU é pulado (mesma convenção das outras frentes).

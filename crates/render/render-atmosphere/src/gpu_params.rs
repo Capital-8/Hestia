@@ -27,8 +27,16 @@ pub const IRRADIANCE_WIDTH: usize = 64;
 pub const IRRADIANCE_HEIGHT: usize = 16;
 // ficha E6b — tabela de espalhamento simples reduzida (μ_s × μ × ν) na altitude dos olhos.
 pub const SCATTER_MU_S: usize = 32;
-pub const SCATTER_MU: usize = 16;
+// ficha W18d — nodos de μ concentrados no horizonte (o céu tem uma descontinuidade em μ ≈ 0; com
+// 16 nodos uniformes a interpolação errava 40 % a 2° de elevação). 65 (ímpar) põe um nodo exato
+// em μ = 0, o horizonte.
+pub const SCATTER_MU: usize = 65;
 pub const SCATTER_NU: usize = 8;
+// spec: ficha W18d — expoente do warp de μ: `μ = sign(t)·|t|^4`, `t` uniforme em [−1, 1].
+pub const MU_WARP_EXPOENTE: f64 = 4.0;
+// spec: SPEC-ATMOSFERA-V2 §1.9 — escala do buffer HDR (`L/30,6`); as LUTs do céu em Rgba16Float
+// guardam a radiância dividida por ela (o máximo físico ~1,03e5 cd/m² não cabe no f16).
+pub const LUT_HDR_SCALE: f32 = 30.6;
 // ficha E6b — tabela 4D reduzida do múltiplo espalhamento (r × μ × μ_s × ν_p).
 pub const MULT_R: usize = 8;
 pub const MULT_MU: usize = 12;
@@ -70,13 +78,31 @@ pub fn irradiance_uv_to_params(uv_x: f64, uv_y: f64) -> [f64; 2] {
     [mu_s, altitude_km]
 }
 
-/// Coordenadas uv (0..1) da tabela de espalhamento simples. O eixo `ν` é a camada da textura.
+/// Nodo `i` (0..`n`) do eixo μ da tabela de espalhamento: `μ = sign(t)·|t|^4` com `t` uniforme.
+///
+/// O warp concentra os nodos perto de `μ = 0` (horizonte), onde a radiância do céu muda de ramo
+/// (raio que atinge o solo × raio até o topo) num intervalo estreito de μ (ficha W18d).
+#[must_use]
+pub fn scatter_mu_no(i: usize, n: usize) -> f64 {
+    let t = 2.0 * i as f64 / (n - 1) as f64 - 1.0;
+    t.signum() * t.abs().powf(MU_WARP_EXPOENTE)
+}
+
+/// Fração (0..`n−1`) do eixo μ da tabela de espalhamento para `μ`; inversa de [`scatter_mu_no`].
+#[must_use]
+pub fn scatter_mu_frac(mu: f64) -> f64 {
+    let t = mu.clamp(-1.0, 1.0);
+    let u = 0.5 + 0.5 * t.signum() * t.abs().powf(1.0 / MU_WARP_EXPOENTE);
+    u * (SCATTER_MU - 1) as f64
+}
+
+/// Coordenadas uv (0..1) da tabela de espalhamento simples **da GPU**. O eixo `ν` é a camada.
 #[must_use]
 pub fn scatter_uv(mu_s: f64, mu: f64, nu: f64) -> [f64; 3] {
     let u_mu_s = ((mu_s - f64::from(MU_S_MIN)) / (1.0 - f64::from(MU_S_MIN))).clamp(0.0, 1.0);
-    let u_mu = (0.5 * mu + 0.5).clamp(0.0, 1.0);
+    let f_mu = scatter_mu_frac(mu) / (SCATTER_MU - 1) as f64;
     let u_nu = (0.5 * nu + 0.5).clamp(0.0, 1.0);
-    [half(u_mu_s, SCATTER_MU_S), half(u_mu, SCATTER_MU), half(u_nu, SCATTER_NU)]
+    [half(u_mu_s, SCATTER_MU_S), half(f_mu, SCATTER_MU), half(u_nu, SCATTER_NU)]
 }
 
 /// Inversa de [`scatter_uv`]: devolve `(μ_s, μ, ν)`.
@@ -84,9 +110,14 @@ pub fn scatter_uv(mu_s: f64, mu: f64, nu: f64) -> [f64; 3] {
 pub fn scatter_uv_to_params(uv_x: f64, uv_y: f64, uv_z: f64) -> [f64; 3] {
     [
         f64::from(MU_S_MIN) + unhalf(uv_x, SCATTER_MU_S) * (1.0 - f64::from(MU_S_MIN)),
-        2.0 * unhalf(uv_y, SCATTER_MU) - 1.0,
+        scatter_mu_no_from_unit(unhalf(uv_y, SCATTER_MU)),
         2.0 * unhalf(uv_z, SCATTER_NU) - 1.0,
     ]
+}
+
+fn scatter_mu_no_from_unit(u: f64) -> f64 {
+    let t = 2.0 * u - 1.0;
+    t.signum() * t.abs().powf(MU_WARP_EXPOENTE)
 }
 
 /// Índice linear da tabela 4D reduzida `(r, μ, μ_s, ν_p)`, linha-maior (igual a `multiplo::idx4`).
@@ -229,8 +260,8 @@ mod tests {
 
     #[test]
     fn mapeamento_do_espalhamento_ida_e_volta_bate_com_os_extremos() {
-        assert_eq!(scatter_uv(-0.207_912, -1.0, -1.0), [0.5 / 32.0, 0.5 / 16.0, 0.5 / 8.0]);
-        assert_eq!(scatter_uv(1.0, 1.0, 1.0), [1.0 - 0.5 / 32.0, 1.0 - 0.5 / 16.0, 1.0 - 0.5 / 8.0]);
+        assert_eq!(scatter_uv(-0.207_912, -1.0, -1.0), [0.5 / 32.0, 0.5 / 65.0, 0.5 / 8.0]);
+        assert_eq!(scatter_uv(1.0, 1.0, 1.0), [1.0 - 0.5 / 32.0, 1.0 - 0.5 / 65.0, 1.0 - 0.5 / 8.0]);
         for (mu_s, mu, nu) in [(-0.207_912, -1.0, -1.0), (0.0, 0.0, 0.0), (0.4, 0.8, -0.3), (1.0, 1.0, 1.0)] {
             let [x, y, z] = scatter_uv(mu_s, mu, nu);
             let [back_mu_s, back_mu, back_nu] = scatter_uv_to_params(x, y, z);
@@ -238,6 +269,73 @@ mod tests {
             assert!(perto(back_mu, mu, 1e-12), "μ {mu} → {back_mu}");
             assert!(perto(back_nu, nu, 1e-12), "ν {nu} → {back_nu}");
         }
+    }
+
+    /// Emula a consulta trilinear da tabela de espalhamento simples da GPU (sem fase, μ com warp)
+    /// e aplica a fase no ponto, como `fs_sky`. A tabela é construída com a mesma física da
+    /// referência (`bruneton_cpu::inscatter_components`).
+    fn consulta_gpu_single(mu_s: f64, mu: f64, nu: f64) -> [f64; 3] {
+        let fx = ((mu_s - f64::from(MU_S_MIN)) / (1.0 - f64::from(MU_S_MIN))).clamp(0.0, 1.0) * (SCATTER_MU_S - 1) as f64;
+        let fmu = scatter_mu_frac(mu);
+        let fz = (nu * 0.5 + 0.5).clamp(0.0, 1.0) * (SCATTER_NU - 1) as f64;
+        let lo = |f: f64, n: usize| (f.floor() as usize).min(n - 2);
+        let (x0, m0, z0) = (lo(fx, SCATTER_MU_S), lo(fmu, SCATTER_MU), lo(fz, SCATTER_NU));
+        let (tx, tm, tz) = (fx - x0 as f64, fmu - m0 as f64, fz - z0 as f64);
+        let mut out = [0.0f64; 3];
+        for (a, wa) in [(0, 1.0 - tx), (1, tx)] {
+            let ms = f64::from(MU_S_MIN) + (1.0 - f64::from(MU_S_MIN)) * (x0 + a) as f64 / (SCATTER_MU_S - 1) as f64;
+            for (b, wb) in [(0, 1.0 - tm), (1, tm)] {
+                let mu_n = scatter_mu_no(m0 + b, SCATTER_MU);
+                for (c, wc) in [(0, 1.0 - tz), (1, tz)] {
+                    let nu_n = -1.0 + 2.0 * (z0 + c) as f64 / (SCATTER_NU - 1) as f64;
+                    let (r, m) = b::inscatter_components(b::R_BOTTOM_KM + b::EYE_ALTITUDE_KM, mu_n, ms, nu_n);
+                    for k in 0..3 {
+                        out[k] += wa * wb * wc * (r[k] * b::phase_rayleigh(nu) + m[k] * b::phase_mie(nu));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn tabela_sem_fase_com_warp_de_mu_reproduz_o_espalhamento_exato() {
+        // Referência exata em CPU (`bruneton_cpu::inscatter_single`, integração independente de
+        // 400 passos) nos quatro casos do teste de GPU: sol a 60° e 5°, zênite e 2° de elevação.
+        let casos: [(&str, f64, f64, [f64; 3]); 4] = [
+            ("meio-dia zênite", 60.0, 90.0, [578.214_004, 1_398.553_843, 2_927.484_959]),
+            ("meio-dia horizonte", 60.0, 2.0, [3_880.173_282, 6_785.184_902, 7_157.900_063]),
+            ("pôr do sol zênite", 5.0, 90.0, [211.303_704, 388.125_070, 621.260_209]),
+            ("pôr do sol horizonte", 5.0, 2.0, [4_250.406_852, 4_084.479_503, 1_449.396_804]),
+        ];
+        for (nome, elevacao, visada, esperado) in casos {
+            let e = elevacao.to_radians();
+            let mu_s = e.sin();
+            let v = visada.to_radians();
+            let mu = v.sin();
+            let nu = -v.cos() * e.cos() + v.sin() * mu_s;
+            let obtido = consulta_gpu_single(mu_s, mu, nu);
+            for c in 0..3 {
+                let relativo = (obtido[c] - esperado[c]).abs() / esperado[c];
+                assert!(relativo <= 0.025, "{nome} canal {c}: {} vs {} (erro {relativo})", obtido[c], esperado[c]);
+            }
+        }
+    }
+
+    #[test]
+    fn warp_de_mu_concentra_os_nodos_no_horizonte() {
+        // Literais do warp μ = sign(t)·|t|^4 com 65 nodos (t = 2i/64 − 1): extremos, horizonte
+        // exato e dois nodos vizinhos (i = 45 → (26/64)^4; i = 46 → (28/64)^4).
+        assert_eq!(scatter_mu_no(0, 65), -1.0);
+        assert_eq!(scatter_mu_no(64, 65), 1.0);
+        assert_eq!(scatter_mu_no(32, 65), 0.0);
+        assert!(perto(scatter_mu_no(45, 65), 0.027_237_892, 1e-9));
+        assert!(perto(scatter_mu_no(46, 65), 0.036_636_353, 1e-9));
+        // Dois nodos vizinhos perto do horizonte ficam a 9,5e-7 em μ (16 uniformes: 0,133).
+        assert!(perto(scatter_mu_no(33, 65) - scatter_mu_no(32, 65), 0.000_000_954, 1e-9));
+        // 2° de elevação (μ = 0,0348995) cai entre os nodos 45 e 46 (fração 45,831).
+        let f = scatter_mu_frac(2.0f64.to_radians().sin());
+        assert!(perto(f, 45.831_037_833, 1e-6), "fração {f}");
     }
 
     #[test]
