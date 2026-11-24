@@ -112,15 +112,19 @@ export function hashProvisorioDeBloco(t: FurnitureTexture): string {
   return `sha256:${t.sha256.toLowerCase()}`;
 }
 
-/**
- * A textura embutida de um material do asset, ou o motivo de ela não seguir. `null` quando o material não pede textura
- * (sem índice ou `useEmbeddedTexture: false`): nesse caso não há o que avisar.
- */
-function avaliarTextura(asset: FurnitureAsset, fm: FurnitureMaterial): { textura: FurnitureTexture } | { aviso: AvisoTexturaBloco } | null {
-  if (fm.textureIndex === undefined || fm.useEmbeddedTexture === false) return null;
-  const t = asset.textures[fm.textureIndex];
+/** Índices de textura que o material usa: a cor e os mapas (ORM→rugosidade/metal e oclusão). Ordem determinística. */
+function indicesDeTextura(fm: FurnitureMaterial): number[] {
+  const s = new Set<number>();
+  if (fm.textureIndex !== undefined) s.add(fm.textureIndex);
+  for (const i of Object.values(fm.maps ?? {})) if (i !== undefined) s.add(i);
+  return [...s].sort((a, b) => a - b);
+}
+
+/** A textura embutida de um material do asset (por índice), ou o motivo de ela não seguir. */
+function avaliarTextura(asset: FurnitureAsset, fm: FurnitureMaterial, indice: number): { textura: FurnitureTexture } | { aviso: AvisoTexturaBloco } {
+  const t = asset.textures[indice];
   const aviso = (codigo: CodigoAvisoTexturaBloco, detalhe: string, textureId?: string): { aviso: AvisoTexturaBloco } => ({ aviso: { codigo, materialId: fm.id, ...(textureId ? { textureId } : {}), detalhe } });
-  if (!t) return aviso('indice_invalido', `material ${fm.id}: textura ${fm.textureIndex} não existe no bloco ${asset.name}`);
+  if (!t) return aviso('indice_invalido', `material ${fm.id}: textura ${indice} não existe no bloco ${asset.name}`);
   if (!/^[0-9a-f]{32,64}$/i.test(t.sha256) || (t.mime !== 'image/png' && t.mime !== 'image/jpeg')) return aviso('formato_invalido', `textura ${t.fileName} sem SHA-256 válido ou fora de PNG/JPEG`);
   const id = idTexturaDeBloco(t);
   if (!(t.byteLength > 0)) return aviso('formato_invalido', `textura ${t.fileName} vazia`, id);
@@ -372,18 +376,19 @@ export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: Op
     for (const { asset, indices } of usados.values()) {
       for (const i of indices) {
         const fm = asset.materials[i];
-        if (!fm || projetoVence(asset, i, fm)) continue;
-        const r = avaliarTextura(asset, fm);
-        if (!r) continue;
-        if ('aviso' in r) {
-          aviso?.(r.aviso);
-          continue;
+        if (!fm || fm.useEmbeddedTexture === false || projetoVence(asset, i, fm)) continue;
+        for (const indice of indicesDeTextura(fm)) {
+          const r = avaliarTextura(asset, fm, indice);
+          if ('aviso' in r) {
+            aviso?.(r.aviso);
+            continue;
+          }
+          const sha = r.textura.sha256.toLowerCase();
+          const c = candidatas.get(sha) ?? { textura: r.textura, uso: 0, materiais: [] };
+          c.uso += instancias.get(asset.id) ?? 1;
+          c.materiais.push(fm.id);
+          candidatas.set(sha, c);
         }
-        const sha = r.textura.sha256.toLowerCase();
-        const c = candidatas.get(sha) ?? { textura: r.textura, uso: 0, materiais: [] };
-        c.uso += instancias.get(asset.id) ?? 1;
-        c.materiais.push(fm.id);
-        candidatas.set(sha, c);
       }
     }
     const teto = opcoes.orcamentoBytes ?? TEXTURA_BLOCOS_ORCAMENTO_BYTES;
@@ -466,15 +471,27 @@ export function blocosDaCena(project: Project, ctx: ContextoMaterial, opcoes: Op
       }
     }
   }
-  // `SceneTexture` de cada textura embutida referenciada por um material (mesma uri/hash de antes).
+  // `SceneTexture` de cada textura embutida referenciada por um material (mesma uri/hash de antes). O espaço de cor vem
+  // dos slots que a usam: normal/rugosidade/metal/AO são dados lineares; cor e emissivo são sRGB (CONTRATO-CENA §3.5).
   const origens = new Map([...aprovadas.values()].map((t) => [idTexturaDeBloco(t), t]));
+  const slotsPorTextura = new Map<string, Set<string>>();
+  for (const m of out.materials.values()) {
+    for (const tx of m.textures ?? []) {
+      let slots = slotsPorTextura.get(tx.textureId);
+      if (!slots) slotsPorTextura.set(tx.textureId, (slots = new Set()));
+      slots.add(tx.slot);
+    }
+  }
+  const LINEARES = new Set(['normal', 'roughness', 'metalness', 'ao']);
   for (const m of out.materials.values()) {
     for (const tx of m.textures ?? []) {
       const origem = origens.get(tx.textureId);
       if (!origem || texturas.has(tx.textureId)) continue;
       const local = opcoes === false ? undefined : opcoes.resolver?.(origem.sha256);
-      // spec: CONTRATO-CENA §3.5 (a textura de bloco é sempre de cor: srgb)
-      texturas.set(tx.textureId, { id: tx.textureId, mime: origem.mime, hash: local?.hash ?? hashProvisorioDeBloco(origem), uri: local?.uri ?? nomeTexturaDeBloco(origem), colorSpace: 'srgb' });
+      const slots = slotsPorTextura.get(tx.textureId) ?? new Set([tx.slot]);
+      const colorSpace = [...slots].every((s) => LINEARES.has(s)) ? 'linear' : 'srgb';
+      // spec: CONTRATO-CENA §3.5 (cor/emissivo = srgb; normal/rugosidade/metal/AO = linear)
+      texturas.set(tx.textureId, { id: tx.textureId, mime: origem.mime, hash: local?.hash ?? hashProvisorioDeBloco(origem), uri: local?.uri ?? nomeTexturaDeBloco(origem), colorSpace });
     }
   }
   // Só as variantes que alguma malha usa entram na cena (o resto é ruído e conta no limite de materiais).

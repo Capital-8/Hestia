@@ -59,6 +59,13 @@ export interface ImportedMaterial {
   metallic?: number;
   roughness?: number;
   transmission?: number;
+  /**
+   * Mapas adicionais do arquivo (indices em `ImportedModel.textures`). Num ORM combinado (glTF) o MESMO indice vai em
+   * `roughness` (canal G) e `metal` (canal B); `ao` e o mapa de oclusao (canal R quando e o mesmo ORM).
+   */
+  maps?: Partial<Record<'roughness' | 'metal' | 'ao', number>>;
+  /** Emissivo do arquivo, ja no formato do contrato: cor sRGB `#rrggbb` e intensidade (0 desliga). */
+  emissive?: { color: string; intensity: number };
 }
 
 export interface ImportedTexture {

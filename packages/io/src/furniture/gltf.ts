@@ -5,8 +5,9 @@
  * - UV: `TEXCOORD_0` copiado como esta; o glTF ja usa a convencao do asset/contrato (origem no canto superior
  *   esquerdo, V para baixo). Ver `docs/render/UV-CONVENCAO.md`.
  * - Uma definicao por malha (`mesh`); cada no que aponta para a malha vira uma instancia com a matriz mundial.
- * - Materiais PBR: baseColor (fator), metallic/roughness (fatores), textura difusa PNG/JPEG. Normal e ORM (metallicRoughness
- *   empacotado) sao so registrados em avisos: o contrato de material ainda nao tem esses slots.
+ * - Materiais PBR: baseColor (fator), metallic/roughness (fatores), textura difusa PNG/JPEG. O ORM (metallicRoughness
+ *   empacotado) e a oclusao viram mapas do material (ORM: rugosidade = G, metal = B; oclusao = R quando e o mesmo ORM) e
+ *   o `emissiveFactor` vira emissivo. Normal continua so em aviso: o leitor nao extrai esse mapa.
  * - Draco e meshopt: erro claro em portugues (nao descomprimimos aqui).
  * - Esqueleto, animacao e morph targets: ignorados (com aviso); a malha sai na pose de repouso.
  */
@@ -273,6 +274,15 @@ const GLASS_TRANSLUCENCY = 0.65;
 /** Opacidade de um material de vidro que o arquivo deixou opaco. */
 const GLASS_DEFAULT_OPACITY = 0.35;
 
+/** EOTF inversa (linear → sRGB, IEC 61966-2-1) de um canal 0..1: `emissiveFactor` do glTF é linear e o contrato pede sRGB. */
+const linearParaSrgb = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055);
+
+/** RGB linear 0..1 do glTF → `#rrggbb` sRGB do contrato (encode exato, sem `pow(2.2)`). */
+function emissivoEmHex(rgb: readonly number[]): string {
+  const hex = rgb.slice(0, 3).map((c) => Math.round(Math.min(1, Math.max(0, linearParaSrgb(Number(c) || 0))) * 255).toString(16).padStart(2, '0'));
+  return `#${hex.join('')}`;
+}
+
 function buildMaterials(ctx: Ctx, reader: ReaderContext): void {
   for (const [i, m] of (ctx.json.materials ?? []).entries()) {
     const pbr = m.pbrMetallicRoughness ?? {};
@@ -284,7 +294,12 @@ function buildMaterials(ctx: Ctx, reader: ReaderContext): void {
       if (t >= 0) textureIndex = t;
     }
     if (m.normalTexture) ctx.warnings.push(`Material "${name}": mapa de normal registrado, mas não aplicado (o contrato ainda não tem esse slot).`);
-    if (pbr.metallicRoughnessTexture) ctx.warnings.push(`Material "${name}": mapa metal/rugosidade empacotado (ORM) registrado, mas não aplicado.`);
+    // ORM combinado: rugosidade = G e metal = B do MESMO arquivo (convenção glTF); a oclusão usa o R quando aponta para ele.
+    const maps: NonNullable<ImportedMaterial['maps']> = {};
+    const orm = pbr.metallicRoughnessTexture ? registerTexture(ctx, pbr.metallicRoughnessTexture.index, reader) : -1;
+    if (orm >= 0) maps.roughness = maps.metal = orm;
+    const oclusao = m.occlusionTexture ? registerTexture(ctx, m.occlusionTexture.index, reader) : -1;
+    if (oclusao >= 0) maps.ao = oclusao;
     const transmission = m.extensions?.KHR_materials_transmission?.transmissionFactor;
     const mat: ImportedMaterial = {
       name,
@@ -295,6 +310,12 @@ function buildMaterials(ctx: Ctx, reader: ReaderContext): void {
       category: guessCategory(name),
     };
     if (textureIndex !== undefined) mat.textureIndex = textureIndex;
+    if (Object.keys(maps).length > 0) mat.maps = maps;
+    if (Array.isArray(m.emissiveFactor) && m.emissiveFactor.slice(0, 3).some((c: unknown) => Number(c) > 0)) {
+      const strength = m.extensions?.KHR_materials_emissive_strength?.emissiveStrength;
+      const intensidade = typeof strength === 'number' && Number.isFinite(strength) && strength > 0 ? Math.min(1000, strength) : 1;
+      mat.emissive = { color: emissivoEmHex(m.emissiveFactor), intensity: intensidade };
+    }
     if (typeof transmission === 'number' && transmission > 0) {
       mat.transmission = transmission;
       // Transmissão (vidro): o desenho só tem opacidade; 0,65 x transmissão de translucidez, sem sumir com o material.

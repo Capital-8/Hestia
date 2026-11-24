@@ -115,15 +115,14 @@ function projetoComBloco(png: Uint8Array) {
 describe('W9h — slots: lacunas provadas em CPU', () => {
   it.fails('glTF: os cinco mapas declarados viram texturas do bloco (cor, normal, ORM, AO, emissivo)', async () => {
     const modelo = await lerGltf();
-    // Hoje o leitor só registra a textura de baseColor (1 textura): normal, ORM, AO e emissivo são descartados.
+    // W20c extrai ORM e oclusão; normal e o mapa emissivo continuam fora (o emissivo escalar vem do `emissiveFactor`).
     expect(modelo.textures.map((t) => t.fileName)).toEqual(['cor.png', 'normal.png', 'orm.png', 'ao.png', 'emissivo.png']);
   });
 
-  it('glTF: hoje só a cor é extraída e o descarte de normal/ORM é um aviso em texto (sem slot)', async () => {
+  it('glTF: cor, ORM e oclusão são extraídos; o mapa de normal só gera aviso (sem slot)', async () => {
     const modelo = await lerGltf();
-    expect(modelo.textures.map((t) => t.fileName)).toEqual(['cor.png']);
+    expect(modelo.textures.map((t) => t.fileName)).toEqual(['cor.png', 'orm.png', 'ao.png']);
     expect(modelo.warnings).toContain('Material "Madeira": mapa de normal registrado, mas não aplicado (o contrato ainda não tem esse slot).');
-    expect(modelo.warnings).toContain('Material "Madeira": mapa metal/rugosidade empacotado (ORM) registrado, mas não aplicado.');
   });
 
   it.fails('catálogo: o mapa de normal entregue ao render é OpenGL (o shader usa +Y = +v)', () => {

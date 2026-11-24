@@ -51,6 +51,8 @@ export interface FurnitureImportInput {
     metallic?: number;
     roughness?: number;
     transmission?: number;
+    maps?: Partial<Record<'roughness' | 'metal' | 'ao', number>>;
+    emissive?: { color: string; intensity: number };
   }>;
   /** Instancias de definicoes dentro do bloco (ex.: as do .skp). Ausente = cada definicao na origem. */
   instances?: Array<{ defId: string; name?: string; transform: number[] }>;
@@ -174,6 +176,8 @@ export function buildFurnitureAsset(input: FurnitureImportInput, id: string = ne
     if (m.roughness !== undefined) out.roughness = m.roughness;
     if (m.transmission !== undefined) out.transmission = m.transmission;
     if (m.textureIndex !== undefined) out.textureIndex = m.textureIndex;
+    if (m.maps && Object.keys(m.maps).length > 0) out.maps = { ...m.maps };
+    if (m.emissive) out.emissive = { color: m.emissive.color, intensity: m.emissive.intensity };
     if (m.sizeM) out.sizeM = [m.sizeM[0], m.sizeM[1]];
     return out;
   });
@@ -285,6 +289,10 @@ export function furnitureAssetIssue(a: FurnitureAsset): string | null {
     if (!/^#[0-9a-fA-F]{6}$/.test(m.color)) return `Cor invalida em ${m.name}.`;
     if (!(finite(m.opacity) && m.opacity >= 0 && m.opacity <= 1)) return `Opacidade invalida em ${m.name}.`;
     if (m.textureIndex !== undefined && !(Number.isInteger(m.textureIndex) && m.textureIndex >= 0 && m.textureIndex < a.textures.length)) return `Textura inexistente em ${m.name}.`;
+    for (const idx of Object.values(m.maps ?? {})) {
+      if (idx !== undefined && !(Number.isInteger(idx) && idx >= 0 && idx < a.textures.length)) return `Mapa inexistente em ${m.name}.`;
+    }
+    if (m.emissive && (!/^#[0-9a-fA-F]{6}$/.test(m.emissive.color) || !(finite(m.emissive.intensity) && m.emissive.intensity >= 0 && m.emissive.intensity <= 1000))) return `Emissivo invalido em ${m.name}.`;
     if (m.sizeM && !(finite(m.sizeM[0]) && finite(m.sizeM[1]) && m.sizeM[0] > 0 && m.sizeM[1] > 0)) return `sizeM invalido em ${m.name}.`;
   }
   for (const t of a.textures) {
