@@ -892,6 +892,7 @@ dependencies = [
 name = "render-atmosphere"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "render-core",
  "render-raster",
  "wgpu",

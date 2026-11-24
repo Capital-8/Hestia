@@ -1,0 +1,306 @@
+//! Passe de céu físico independente do frame graph (E6b).
+//!
+//! [`SkyGpu::new`] gera as tabelas ([`crate::tables_gpu::AtmosTables`]), cria o uniforme do céu e os
+//! pipelines; [`SkyGpu::set_frame`] grava a direção do sol de [`SkyParams`]; [`SkyGpu::encode`]
+//! executa o compute 1×1 (irradiância difusa + oclusão do sol) e desenha céu + disco solar no alvo
+//! informado. Nada aqui conhece `render-service`, o grafo ou os alvos do raster: o coordenador liga
+//! o módulo depois, trocando o passe `sky-atmosphere`.
+//!
+//! O alvo do passe é escolhido pelo chamador (`Rgba16Float` no HDR do grafo ou `Rgba32Float` nos
+//! testes): a radiância sai em **cd/m² linear** (a escala `L/30,6` do Enscape, se desejada, é
+//! aplicada na ligação). O compute 1×1 grava `rgb` = irradiância difusa (lx, tabela) e
+//! `a` = visibilidade do sol pela atmosfera.
+
+use crate::gpu_params::SkyUniform;
+use crate::tables_gpu::{wgsl_source, AtmosTables};
+use crate::SkyParams;
+
+/// Shader do céu (ponto de entrada `vs_fullscreen` + `fs_sky`).
+pub const SKY_WGSL: &str = include_str!("shaders/sky_gpu.wgsl");
+/// Shader da irradiância difusa/oclusão 1×1 (`cs_sun_occlusion`).
+pub const SUN_OCCLUSION_WGSL: &str = include_str!("shaders/sky_sun_occlusion.wgsl");
+
+/// Passo de céu da E6b: tabelas, pipelines, uniforme e a textura 1×1.
+pub struct SkyGpu {
+    width: u32,
+    height: u32,
+    tables: AtmosTables,
+    uniform: wgpu::Buffer,
+    uniform_bind: wgpu::BindGroup,
+    sky_bind: wgpu::BindGroup,
+    occlusion_bind: wgpu::BindGroup,
+    sky_pipeline: wgpu::RenderPipeline,
+    occlusion_pipeline: wgpu::ComputePipeline,
+    sky_irradiance: wgpu::Texture,
+    sky_irradiance_view: wgpu::TextureView,
+}
+
+impl SkyGpu {
+    /// Cria as tabelas (uma vez, custo de boot) e os pipelines para um alvo `target_format`.
+    #[must_use]
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, target_format: wgpu::TextureFormat) -> Self {
+        assert!(width > 0 && height > 0, "SkyGpu: tela vazia");
+        let tables = AtmosTables::build(device, queue);
+        let uniform_stage = wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE;
+        let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.sky.uniform"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: uniform_stage,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<SkyUniform>() as u64),
+                },
+                count: None,
+            }],
+        });
+        let sky_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.sky.inputs"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let occlusion_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.sky.occlusion"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::StorageTexture {
+                        access: wgpu::StorageTextureAccess::WriteOnly,
+                        format: wgpu::TextureFormat::Rgba32Float,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                    },
+                    count: None,
+                },
+            ],
+        });
+
+        let sky_irradiance = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.sky.irradiance"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Float,
+            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let sky_irradiance_view = sky_irradiance.create_view(&wgpu::TextureViewDescriptor::default());
+
+        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.sky.uniform"),
+            size: std::mem::size_of::<SkyUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let uniform_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.sky.uniform"),
+            layout: &uniform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            }],
+        });
+        let sky_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.sky.inputs"),
+            layout: &sky_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(tables.sky_view_view()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(tables.transmittance_view()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(tables.sampler()),
+                },
+            ],
+        });
+        let occlusion_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.sky.occlusion"),
+            layout: &occlusion_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: tables.e_buffer().as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&sky_irradiance_view),
+                },
+            ],
+        });
+
+        let pipeline_layout = |layouts: &[&wgpu::BindGroupLayout]| {
+            let mut options: Vec<Option<&wgpu::BindGroupLayout>> = Vec::with_capacity(layouts.len());
+            options.extend(layouts.iter().map(|layout| Some(*layout)));
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("hestia.sky.layout"),
+                bind_group_layouts: &options,
+                immediate_size: 0,
+            })
+        };
+        let sky_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.sky"),
+            source: wgpu::ShaderSource::Wgsl(wgsl_source(SKY_WGSL).into()),
+        });
+        let occlusion_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.sky.occlusion"),
+            source: wgpu::ShaderSource::Wgsl(wgsl_source(SUN_OCCLUSION_WGSL).into()),
+        });
+        let sky_pipeline_layout = pipeline_layout(&[&uniform_layout, &sky_layout]);
+        let sky_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.sky.pipeline"),
+            layout: Some(&sky_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &sky_module,
+                entry_point: Some("vs_fullscreen"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &sky_module,
+                entry_point: Some("fs_sky"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target_format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let occlusion_pipeline_layout = pipeline_layout(&[&uniform_layout, &occlusion_layout]);
+        let occlusion_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("hestia.sky.occlusion"),
+            layout: Some(&occlusion_pipeline_layout),
+            module: &occlusion_module,
+            entry_point: Some("cs_sun_occlusion"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+
+        Self {
+            width,
+            height,
+            tables,
+            uniform,
+            uniform_bind,
+            sky_bind,
+            occlusion_bind,
+            sky_pipeline,
+            occlusion_pipeline,
+            sky_irradiance,
+            sky_irradiance_view,
+        }
+    }
+
+    /// Tabelas geradas (transmitância, espalhamento, irradiância, céu combinado).
+    #[must_use]
+    pub fn tables(&self) -> &AtmosTables {
+        &self.tables
+    }
+
+    /// Textura 1×1 da irradiância difusa/oclusão do sol (escrita por [`SkyGpu::encode`]).
+    #[must_use]
+    pub fn sky_irradiance(&self) -> &wgpu::Texture {
+        &self.sky_irradiance
+    }
+
+    /// View da textura 1×1 (para o grafo consumir, futuramente).
+    #[must_use]
+    pub fn sky_irradiance_view(&self) -> &wgpu::TextureView {
+        &self.sky_irradiance_view
+    }
+
+    /// Grava o uniforme do quadro a partir de [`SkyParams`] (direção do sol normalizada).
+    pub fn set_frame(&self, queue: &wgpu::Queue, params: &SkyParams, inv_view_proj: [[f32; 4]; 4], camera_pos: [f32; 3]) -> SkyUniform {
+        let uniform = SkyUniform::new(self.width, self.height, inv_view_proj, camera_pos, params);
+        queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        uniform
+    }
+
+    /// Executa o compute 1×1 e desenha o céu no alvo (depois de [`SkyGpu::set_frame`]).
+    pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("sky-irradiance"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.occlusion_pipeline);
+            pass.set_bind_group(0, &self.uniform_bind, &[]);
+            pass.set_bind_group(1, &self.occlusion_bind, &[]);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("sky-atmosphere-gpu"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.sky_pipeline);
+            pass.set_bind_group(0, &self.uniform_bind, &[]);
+            pass.set_bind_group(1, &self.sky_bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+}

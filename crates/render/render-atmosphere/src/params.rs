@@ -4,6 +4,43 @@
 //! implementa a atmosfera física (F3); estes parâmetros existem para o frame graph e o
 //! orçamento não nascerem com número solto. Todo número não estrutural tem `spec:` no
 //! comentário imediatamente acima (check 4 do CI).
+//!
+//! A E6b traz também as constantes físicas do céu em GPU para cá (mesmos literais de
+//! `bruneton_cpu`); `gpu_params.rs` as reexporta e o teste de naga confere os literais do WGSL
+//! contra elas.
+
+// spec: SPEC-ATMOSFERA-V2 §2.1 — raio do planeta (km).
+pub const R_BOTTOM_KM: f32 = 6360.0;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — raio do topo da atmosfera (km), 60 km de altitude.
+pub const R_TOP_KM: f32 = 6420.0;
+// spec: SPEC-ATMOSFERA-V2 §1.2 — altitude dos olhos usada no céu (km).
+pub const EYE_ALTITUDE_KM: f32 = 0.05;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — espalhamento Rayleigh por canal R, G, B (km⁻¹).
+pub const BETA_RAYLEIGH_KM: [f32; 3] = [0.005_802, 0.013_558, 0.033_100];
+// spec: SPEC-ATMOSFERA-V2 §2.1 — escala de altura Rayleigh (km).
+pub const H_RAYLEIGH_KM: f32 = 8.0;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — espalhamento Mie, cinza (km⁻¹).
+pub const BETA_MIE_SCATTER_KM: f32 = 0.003_996;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — extinção Mie = espalhamento + absorção, cinza (km⁻¹).
+pub const BETA_MIE_EXTINCTION_KM: f32 = 0.004_440;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — escala de altura Mie (km).
+pub const H_MIE_KM: f32 = 1.2;
+// spec: SPEC-ATMOSFERA-V2 §2.2 — anisotropia Mie (Cornette–Shanks).
+pub const G_MIE: f32 = 0.8;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — absorção do ozônio no pico da tenda, por canal (km⁻¹).
+pub const BETA_OZONE_KM: [f32; 3] = [0.000_650, 0.001_881, 0.000_085];
+// spec: SPEC-ATMOSFERA-V2 §2.1 — irradiância solar RGB relativa (`I_sol`).
+pub const SOLAR_IRRADIANCE_RGB: [f32; 3] = [1.474, 1.8504, 1.91198];
+// fonte: iluminância fotópica do sol no topo da atmosfera, ≈ 127 500 lx (ficha E6a; ASTM E490).
+pub const SUN_TOA_ILLUMINANCE_LUX: f32 = 127_500.0;
+// ficha E6a §4 — raio angular do disco solar (graus).
+pub const SUN_RADIUS_DEG: f32 = 0.2665;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — raio angular do sol usado no terminador (rad).
+pub const SUN_RADIUS_TERMINATOR_RAD: f32 = 0.004_675;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — limite inferior de μ_s da LUT de espalhamento.
+pub const MU_S_MIN: f32 = -0.207_912;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — albedo do solo (cinza).
+pub const ALBEDO_SOLO: f32 = 0.1;
 
 // spec: SCHEMAS §3.2 — orçamento de atmosfera @1080p no preset `draft`.
 pub const ATMOSPHERE_BUDGET_DRAFT_MS: f32 = 3.0;

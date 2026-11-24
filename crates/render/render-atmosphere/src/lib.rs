@@ -8,9 +8,22 @@
 //! disco solar de `render-raster` e publica uma irradiância média 1×1. A atmosfera física é F3;
 //! até lá, `sky.transmittance`/`sky.inscatter` são **não produzidos** e isso está na tabela de
 //! desvios da F1 — nenhum nó foi removido da ordem canônica.
+//!
+//! A E6b acrescenta o céu físico em GPU em **módulos isolados** (`gpu_params`, `tables_gpu`,
+//! `sky_gpu` e os shaders novos): tabelas do Bruneton em compute, passe de céu e a irradiância
+//! 1×1. Nada disso está ligado ao frame graph nesta frente (o coordenador liga depois); a
+//! referência continua sendo `bruneton_cpu`/`multiplo`.
 
 pub mod bruneton_cpu;
+pub mod gpu_params;
 pub mod multiplo;
+pub mod params;
+pub mod sky_gpu;
+pub mod tables_gpu;
+
+pub use gpu_params::SkyUniform;
+pub use sky_gpu::SkyGpu;
+pub use tables_gpu::AtmosTables;
 
 use render_core::settings::RenderSettings;
 use render_core::Vec3;
