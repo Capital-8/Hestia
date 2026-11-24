@@ -7,8 +7,9 @@
  * todo ajuste de sessão vai por `onSession` (F1.12 envia ao backend). Abrir, navegar ou alternar seção
  * não chama nenhum dos dois — logo não grava `Project.render`.
  *
- * Qualidade (sessão), Saída, Sombras, Terreno e Câmera/exposição (projeto) têm corpo real. Atmosfera,
- * Iluminação e Texturas seguem como acordeões desabilitados com motivo e fase (`T-V1-051`).
+ * Qualidade (sessão), Saída, Sol e localização (W10a), Sombras, Terreno e Câmera/exposição (projeto)
+ * têm corpo real. Atmosfera, Iluminação e Texturas seguem como acordeões desabilitados com motivo e
+ * fase (`T-V1-051`).
  */
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
@@ -20,6 +21,7 @@ import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx
 import { ShadowsSection, shadowsSummary } from './ShadowsSection.tsx';
 import { GroundSection, groundSummary } from './GroundSection.tsx';
 import { CameraSection, cameraSummary } from './CameraSection.tsx';
+import { SunSection, sunSummary } from './SunSection.tsx';
 import { changedInProjectSection, type RenderProjectSectionId } from './projectSettings.ts';
 import { FUTURE_SECTIONS, RenderSection, type RenderPanelSectionId } from './RenderSection.tsx';
 import { countChanged, requestReset } from './reset.ts';
@@ -138,6 +140,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
   const changedBySection: Record<RenderPanelResetSectionId, number> = {
     quality: countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS),
     output: countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
+    sun: changedInProjectSection(render, 'sun'),
     shadows: changedInProjectSection(render, 'shadows'),
     ground: changedInProjectSection(render, 'ground'),
     camera: changedInProjectSection(render, 'camera'),
@@ -231,6 +234,26 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             onCommit={commitProject}
             onPreview={(patch) => scheduler.push(patch)}
             onResetField={commitProject}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="sun"
+          title={t('render.section.sun')}
+          summary={sunSummary(render.atmosphere)}
+          open={open.has('sun')}
+          enabled
+          onToggle={() => toggle('sun')}
+          onReset={() => resetSection('sun')}
+          resetLabel={t('render.reset.sun')}
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <SunSection
+            atmosphere={render.atmosphere}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
           />
         </RenderSection>
 

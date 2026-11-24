@@ -16,6 +16,7 @@ import {
   type RenderQualityPreset,
   type RenderSamples,
 } from '@hestia/model';
+import { dataCivilValida } from './sunPosition.ts';
 
 /** Menor lado aceito pelo schema (`SCHEMAS §2.3`). */
 export const MIN_OUTPUT_SIDE = 320;
@@ -23,6 +24,30 @@ export const MIN_OUTPUT_SIDE = 320;
 export const WARN_MEGAPIXELS = 32;
 /** Amostras habilitadas na F1: auto, 32 e 64. */
 export const SAMPLES_F1: readonly RenderSamples[] = [0, 32, 64];
+
+/**
+ * Faixas dos campos de Sol e localização (W10a; `UI §7.4`/`§7.5`). São os mesmos limites do schema e
+ * do protocolo: fora deles o campo recusa o valor, sem clamp.
+ */
+export const SUN_LIMITS = {
+  timeOfDayMin: 0,
+  timeOfDayMax: 24,
+  timeOfDayStep: 0.25,
+  timeZoneMin: -12,
+  timeZoneMax: 14,
+  timeZoneStep: 0.5,
+  latitudeMin: -90,
+  latitudeMax: 90,
+  coordinateStep: 0.1,
+  longitudeMin: -180,
+  longitudeMax: 180,
+  northMin: -180,
+  northMax: 180,
+  northStep: 1,
+  intensityMin: 0,
+  intensityMax: 2,
+  intensityStep: 0.05,
+} as const;
 
 export type Severity = 'error' | 'warning';
 
@@ -139,6 +164,11 @@ export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function colorProblem(value: string): string | null {
   return COLOR_RE.test(value.trim()) ? null : t(langOf(), 'render.error.color');
+}
+
+/** Data civil `AAAA-MM-DD` existente (W10a; `UI §7.4`); recusa sem corrigir. */
+export function dateProblem(value: string): string | null {
+  return dataCivilValida(value) ? null : t(langOf(), 'render.sun.date.error');
 }
 
 /** Pelo menos um formato (`UI §7.11`). */

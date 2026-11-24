@@ -11,7 +11,16 @@ import type { ReactElement, ReactNode } from 'react';
 import { useT, type Dict } from '../../../editor/i18n.ts';
 
 /** Seções do painel na ordem de `UI §7.1`. */
-export type RenderPanelSectionId = 'atmosphere' | 'lighting' | 'shadows' | 'textures' | 'ground' | 'camera' | 'quality' | 'output';
+export type RenderPanelSectionId =
+  | 'atmosphere'
+  | 'lighting'
+  | 'sun'
+  | 'shadows'
+  | 'textures'
+  | 'ground'
+  | 'camera'
+  | 'quality'
+  | 'output';
 
 /** Seções que só ganham corpo em fases posteriores (`PLANO-F1 §1.3`). */
 export interface FutureSection {

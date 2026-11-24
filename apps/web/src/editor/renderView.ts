@@ -14,7 +14,16 @@ import type { ViewKind } from './state.ts';
  * `paused`, `capacidades`) e registra as ações que a faixa/HUD chamam. Nada aqui grava no projeto.
  */
 
-export type RenderViewSectionId = 'atmosphere' | 'lighting' | 'shadows' | 'textures' | 'ground' | 'camera' | 'quality' | 'output';
+export type RenderViewSectionId =
+  | 'atmosphere'
+  | 'lighting'
+  | 'sun'
+  | 'shadows'
+  | 'textures'
+  | 'ground'
+  | 'camera'
+  | 'quality'
+  | 'output';
 
 export type RenderViewStateId = 'idle' | 'preparing' | 'preview' | 'rendering-still' | 'paused' | 'done' | 'error';
 export type RenderViewBackendId = 'ready' | 'preparing' | 'absent' | 'failed';
