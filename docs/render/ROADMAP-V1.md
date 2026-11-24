@@ -4,8 +4,14 @@
 > E0–E4 (F0/F1) mantêm o texto e o histórico originais. **A numeração de E5 em diante mudou**: a antiga E5–E9
 > (PBR → atmosfera → pós/still → panorama → RT) virou E5–E12 abaixo. Motivo e decisões em *Revisão do plano*.
 
-> **Execução:** a divisão em ondas de subagentes (pistas A/B, modelos por ficha, gates e checkpoints) está em
-> `PLANO-ONDAS.md`.
+> **Execução (vigente desde 2026-11-23):** o fluxo em ondas, as frentes por modelo, as regras de GPU e as aprovações
+> `S*` estão em **`CONTRATO-DE-EXECUCAO.md`**; onde ele divergir de `PLANO-ONDAS.md`, vale o contrato.
+>
+> **Estado em 2026-11-23:** a tabela abaixo e a seção *Estado em 2026-11-23* foram reescritas com o que está **mesclado
+> na branch de integração `render/w9-integra`** (E0–E4 fechadas; E5 quase concluída; E6/E7/E8/E9 em andamento; E10/E11
+> pendentes, com entregas avulsas já mescladas). Fontes por frente: `PLANO-F2.md`, `W9-*.md`, `TEXTURAS-SLOTS.md`,
+> `UV-CONVENCAO.md`, `MATERIAL-UNICO.md`, `PISO-MASCARA.md`, `VALIDACAO-GPU.md`, `GI-F5.1.md`, `LUMINARIA.md`,
+> `CONTRATO-CENA.md` (1.3) e `RETOMADA-2026-11-22-noite.md`.
 
 **Definição de V1 (revisada):** abrir a view **Render** no Hestia (desktop), navegar em órbita/voo e ver uma prévia
 ao vivo com **materiais PBR, sombras, atmosfera física, iluminação global, luzes artificiais e vidro**, em
@@ -24,14 +30,65 @@ Etapa só fecha com o critério de teste cumprido **e, a partir da E5, com um ch
 | **E2** | Serviço, sidecar e canal de cena | F1 | ✅ **concluída em 2026-11-21** |
 | **E3** | Primeira prévia dentro do Hestia | F1 | ✅ **concluída em 2026-11-21** |
 | **E4** | Fechamento da F1 (suíte, teste manual, gate) | F1 | ✅ **concluída em 2026-11-21** (aprovada com ressalvas; F1.17 web congelada) |
-| **E5** | Imagem base crível: GBuffer v2, PBR, texturas, sombras CSM, GTAO, exposição e tonemap | F2 | ⏳ **→ checkpoint visual 1 (exterior)** |
-| **E6** | Céu físico (Bruneton) e IBL | F3 | ⏳ |
-| **E7** | BVH em compute, sombras RT do sol, velocidade e TAA | F4 | ⏳ |
-| **E8** | GI híbrido, reflexos e denoise | F5 | ⏳ **→ checkpoint visual 2 (interior)** |
-| **E9** | Luzes artificiais, emissivo, vidro e materiais de interior | F6 | ⏳ |
-| **E10** | Atmosfera completa e pós (nuvens, névoa, DOF, motion blur, bloom, sharpen) | F7 | ⏳ |
-| **E11** | Captura HQ, modo de repouso, EXR e galeria | F8 | ⏳ **= V1 → checkpoint visual 3 (vs Enscape)** |
+| **E5** | Imagem base crível: GBuffer v2, PBR, texturas, sombras CSM, GTAO, exposição e tonemap | F2 | 🔄 **quase concluída (2026-11-23)** — F2.0–F2.9 e as texturas do W9 mescladas; falta **F2.10** (goldens/medição) e a **conferência visual formal** |
+| **E6** | Céu físico (Bruneton) e IBL | F3 | 🔄 **em andamento (2026-11-23)** — **E6a/E6a2** (céu físico em CPU) prontos; **E6b (GPU)** em andamento |
+| **E7** | BVH em compute, sombras RT do sol, velocidade e TAA | F4 | 🔄 **em andamento (2026-11-23)** — **F4.1/F4.2** (BVH em compute), **F4.3** (sombra RT do sol), **F4.5** (TAA) e **F4.6** (oráculo auditado) prontos; **F4.4** (denoise de sombra) em andamento; F4.7 pendente |
+| **E8** | GI híbrido, reflexos e denoise | F5 | 🔄 **em andamento (2026-11-23)** — **F5.1** (traço em tela) mesclado como módulo, ainda **não ligado ao grafo**; **denoiser do GI em andamento**; F5.2–F5.7 pendentes |
+| **E9** | Luzes artificiais, emissivo, vidro e materiais de interior | F6 | 🔄 **em andamento (2026-11-23)** — **L1–L3** da Luminária (modelo, conversão, 8 famílias) e **contrato `render-scene/1.3`** mesclados (luzes/emissivo/slots/alfa **aceitos, não renderizados**); **L4 em andamento**; **L2b, luzes no render e vidro pendentes**; **E9b** (path tracer em GPU) pendente |
+| **E10** | Atmosfera completa e pós (nuvens, névoa, DOF, motion blur, bloom, sharpen) | F7 | ⏳ **pendente** — módulos de pós em preparação na Onda 1 |
+| **E11** | Captura HQ, modo de repouso, EXR e galeria | F8 | ⏳ **pendente** — **galeria completa** e **abertura instantânea** já mescladas; captura HQ, modo de repouso e EXR pendentes; **EXR f32 em andamento** |
 | **E12** | Panorama, vídeo, água, grama, backend RT por hardware, web | v2+ | adiado |
+
+---
+
+## Estado em 2026-11-23 (o que está mesclado em `render/w9-integra`)
+
+**Fluxo vigente:** `CONTRATO-DE-EXECUCAO.md` (Passo 0 + Onda 1). A branch de integração é `render/w9-integra`, sobre
+`feat/render-enscape-like`; nada foi publicado (`git push`) nem mesclado na principal. O último merge foi o da galeria
+(`67dc6502`); depois dele, só correção de documentação. Onde este roadmap divergir do contrato, vale o contrato.
+
+**E5 (F2) — quase concluída.** Mesclados: F2.0 (frame graph de **18 passes**), F2.1 (GBuffer v2), F2.2/F2.2b (materiais e
+texturas na GPU, ponta a ponta no sidecar), F2.3 (PBR direto), F2.4 (CSM + PCSS), F2.5 (GTAO + ambiente **SH9** do céu),
+F2.6a (tonemap ACES Hill), F2.6b (auto-exposição por histograma), F2.7 (painel nos **7 idiomas**), F2.8 (chão) e F2.9
+(navegação). Além do plano do F2, o **W9** fechou as **texturas de tudo no render** — biblioteca, blocos importados,
+projeto, vidro tingido —, com convenção única de UV/V e compatibilidade de assets antigos (`W9-BIBLIOTECA.md`,
+`W9-COBERTURA.md`, `W9-RUST.md`, `W9-TS.md`, `TEXTURAS-SLOTS.md`, `UV-CONVENCAO.md`, `MATERIAL-UNICO.md`). O **piso ×
+chão** usa máscara por profundidade (`PISO-MASCARA.md`). A **janela de GPU de 2026-11-23** validou **27 testes**
+essenciais, um por vez, sem travar a máquina: 24 OK na 1ª rodada e 3 de calibração de teste corrigidos e re-rodados OK
+(`VALIDACAO-GPU.md §8`). **Falta:** F2.10 (goldens por shot, medição oficial, `BENCHMARK §4.4`) e a **conferência
+visual formal** (D-2: projeto real da cozinha, Modelo 3D × Render) — nenhum checkpoint visual foi aprovado ainda.
+
+**E6 (F3) — em andamento.** E6a e E6a2 entregaram o **céu físico 4D em CPU** com referência e testes; as metas de zênite
+e difusa da ficha **não foram atingidas** (é a física da spec, a calibrar visualmente). **E6b (céu na GPU, LUTs em
+compute, IBL)** está em andamento. A aprovação visual do dono para céu e luz natural continua pendente.
+
+**E7 (F4) — em andamento.** F4.1/F4.2 (BVH em compute, 117,8 Mrays/s primários e 182,8 Mrays/s de sombra na RX 580,
+`BENCHMARK-RT.md`), F4.3 (sombra RT do sol híbrida com a CSM) e F4.5 (jitter + TAA próprio) estão mesclados. **F4.4
+(denoise de sombra)** está em andamento. O oráculo path tracer em CPU foi auditado e vale como régua.
+
+**E8 (F5) — em andamento.** **F5.1** (traço em tela do GI, Hi-Z e travessia, referência em CPU) está mesclado como
+**módulo isolado**, ainda **não ligado ao frame graph** (`GI-F5.1.md`); o teste de GPU está escrito e não executado. O
+**denoiser do GI** está em andamento. F5.2–F5.7 pendentes, incluindo o checkpoint visual 2.
+
+**E9 (F6) — em andamento.** L1–L3 da **Luminária** estão mescladas (bloco `luz` na família, conversão para `cd`/`cd·m⁻²`,
+catálogo de 8 famílias — `LUMINARIA.md`). O **contrato `render-scene/1.3`** está mesclado (`CONTRATO-CENA.md`): luzes
+ponto/spot/área, `material.emissive`, slots `metalness`/`ao`/`emissive` e `alphaMode`/`alphaCutoff` são **aceitos e
+guardados, mas não renderizados** (`feature_parsed_not_rendered`). **L4 em andamento.** Pendentes: **L2b** (exportar
+luzes), **luzes no render**, **vidro e passe alfa** (o GBuffer escreve alfa 1,0; o passe transparente é no-op) e **E9b**
+(still por path tracing em GPU).
+
+**E10/E11 — pendentes, com entregas avulsas.** Já mesclados, fora da ordem das etapas: o **painel de sol e localização**
+(hora, data, fuso, latitude/longitude, norte verdadeiro, estudo solar), a **galeria completa** (miniaturas, metadados,
+abrir, excluir, comparar) e a **abertura instantânea** (sidecar pré-aquecido e cena reaproveitada, ~0,9 s). Em
+andamento na Onda 1: **parser IES LM-63** e **escritor EXR f32**. Nuvens, névoa, DOF, motion blur, bloom, sharpen,
+captura HQ, modo de repouso e o checkpoint 3 continuam pendentes.
+
+**Decisões `D-REV-*` já tomadas** (detalhe na tabela *Revisão do plano*): `D-REV-1` base RX 580/Vulkan com BVH em
+compute (autorizada), `D-REV-2` denoiser próprio e OIDN adiado, `D-REV-3` web congelada, `D-REV-4` núcleo difícil
+escrito/revisado pelo coordenador, `D-REV-5` GI e luzes na V1, `D-REV-6` checkpoints visuais obrigatórios, `D-REV-7`
+revisão em lote, `D-REV-8` régua sem stills do Enscape (oráculo + cenas analíticas + olho do dono) e `D-REV-9`
+Luminária antecipada como família igual às demais. Permanecem **pendentes de aprovação do dono** as fichas `S*`
+(vidro e passe alfa, F5.2, F5.3, F5.4, ReSTIR), conforme `CONTRATO-DE-EXECUCAO.md §5`.
 
 ---
 
@@ -194,7 +251,12 @@ capturar um still de fumaça e reabrir o projeto com os settings preservados.
 
 ---
 
-## E5 — Imagem base crível: GBuffer v2, PBR, texturas, sombras, GTAO, exposição (F2)
+## E5 — Imagem base crível: GBuffer v2, PBR, texturas, sombras, GTAO, exposição (F2) 🔄
+
+**Estado em 2026-11-23:** F2.0–F2.9 mesclados (frame graph de 18 passes; GBuffer v2; materiais e texturas na GPU,
+inclusive as do W9; PBR; CSM + PCSS; GTAO + SH9; ACES Hill; auto-exposição; painel em 7 idiomas; chão; navegação) e
+piso × chão por máscara de profundidade. **Falta F2.10** (goldens, medição formal, `BENCHMARK §4.4`) e a conferência
+visual formal; o checkpoint visual 1 ainda não foi aprovado.
 
 **O que será feito (detalhe em `PLANO-F2.md`):** ampliar o frame graph (F2.0); GBuffer v2 com velocidade e normal
 geométrica (F2.1); vários materiais por malha, texturas amostradas, normal map, `double_sided` e alpha mask (F2.2);
@@ -212,7 +274,11 @@ p95 ≤ 16,7 ms em 1080p na cena leve, `hello.features` só com o que o renderer
 
 ---
 
-## E6 — Céu físico (Bruneton) e IBL (F3)
+## E6 — Céu físico (Bruneton) e IBL (F3) 🔄
+
+**Estado em 2026-11-23:** **E6a/E6a2** (céu físico 4D em CPU, com referência e testes) prontos; as metas de zênite e
+difusa da ficha não foram atingidas e serão calibradas visualmente. **E6b** (céu na GPU, LUTs em compute, IBL) em
+andamento. Aprovação do dono para céu e luz natural pendente.
 
 **O que será feito:** LUTs de transmitância (256×64), irradiância (64×16) e espalhamento 3D (256×128×32) **geradas
 por nós no boot** (compute); radiância do céu por pixel, disco solar, `sunOcclusion` 1×1 (=1 até as nuvens),
@@ -230,7 +296,11 @@ luminância, HDRI com relink; atmosfera ≤ 3/5/6/6 ms por preset (`capture` ≤
 
 ---
 
-## E7 — BVH em compute, sombras RT do sol, velocidade e TAA (F4)
+## E7 — BVH em compute, sombras RT do sol, velocidade e TAA (F4) 🔄
+
+**Estado em 2026-11-23:** F4.1/F4.2 (BVH em compute + traversal), F4.3 (sombra RT híbrida com a CSM), F4.5 (TAA) e
+F4.6 (oráculo path tracer em CPU, auditado) mesclados. **F4.4** (denoise de sombra) em andamento; F4.7 (spike de ray
+query) pendente e não crítico.
 
 **O que será feito:**
 - **F4.1** *spike de medição*: BVH + traversal mínimos numa cena pesada, medir rays/s na RX 580 — define as metas de E8.
@@ -251,7 +321,10 @@ determinismo 3/3 no still.
 
 ---
 
-## E8 — GI híbrido, reflexos e denoise (F5)
+## E8 — GI híbrido, reflexos e denoise (F5) 🔄
+
+**Estado em 2026-11-23:** **F5.1** (traço em tela, Hi-Z) mesclado como módulo isolado, **não ligado ao frame graph**
+(`GI-F5.1.md`); validado só em CPU. **Denoiser do GI em andamento.** F5.2–F5.7 pendentes; checkpoint visual 2 pendente.
 
 **O que será feito:**
 - **F5.1** `gi-trace` em tela (hierarquia de profundidade, meia resolução, amostragem determinística).
@@ -274,7 +347,12 @@ oráculo (SSIM, ΔE2000, histograma em stops); estabilidade temporal (sem cintil
 
 ---
 
-## E9 — Luzes artificiais, emissivo, vidro e materiais de interior (F6)
+## E9 — Luzes artificiais, emissivo, vidro e materiais de interior (F6) 🔄
+
+**Estado em 2026-11-23:** L1–L3 da Luminária (modelo do bloco `luz`, conversão para `cd`/`cd·m⁻²`, catálogo de 8
+famílias) e o contrato **`render-scene/1.3`** mesclados — luzes, emissivo, slots `metalness`/`ao`/`emissive` e `alphaMode`
+são **aceitos e guardados, não renderizados**. **L4 em andamento.** Pendentes: L2b (exportar luzes), luzes no render,
+vidro e passe alfa, L5/L6 e **E9b** (path tracer em GPU).
 
 **O que será feito:**
 - **F6.0** elemento **Luminária** no app (`D-REV-9`) e `lights` ativo no contrato (minor `render-scene/1.3`); unidade
@@ -293,7 +371,10 @@ white furnace ≤ 1.
 
 ---
 
-## E10 — Atmosfera completa e pós (F7)
+## E10 — Atmosfera completa e pós (F7) ⏳
+
+**Estado em 2026-11-23:** pendente. Os módulos de pós (bloom, DOF, motion blur, nitidez/vinheta, grade) estão na Onda 1
+do `CONTRATO-DE-EXECUCAO.md`, ainda sem ligação no grafo.
 
 **O que será feito:** nuvens (raymarch 80/120 passos, luz 5/14, cirrus, contrails, mapa de sombra de nuvem), névoa e
 perspectiva aérea completas, DOF (tiles + gather de 33/49 taps), motion blur, bloom (Karis 13 taps + tent), sharpen,
@@ -305,7 +386,11 @@ aberração e vinheta no tonemap. Ordem: **DOF → motion blur → TAA → bloom
 
 ---
 
-## E11 — Captura HQ, modo de repouso, EXR e galeria (F8) — **V1**
+## E11 — Captura HQ, modo de repouso, EXR e galeria (F8) — **V1** ⏳
+
+**Estado em 2026-11-23:** pendente. Já mesclados fora da ordem: **galeria completa** (miniaturas, metadados, abrir,
+excluir, comparar) e **abertura instantânea** (sidecar pré-aquecido e cena reaproveitada). Em andamento: **escritor EXR
+f32** e **parser IES LM-63**. Faltam captura HQ no mesmo grafo, modo de repouso e o checkpoint visual 3.
 
 **O que será feito:** still **re-renderiza no mesmo grafo** em qualidade `HQ_CAPTURING` (acumulação de N frames com
 jitter e `seed` fixos, iterações de GI e passes de denoise de captura, até **256 amostras**, exposição congelada);
@@ -410,3 +495,11 @@ edição de material; backend de ray query por hardware; OIDN opcional para o st
 | 2026-11-21 | E4 | **F1.20 concluído e F1 fechada (aprovada com ressalvas)**: pasta padrão de captura, aviso em vez de falha de sessão, painel repassado ao capturar, formatos filtrados pela fase, repintura do último quadro ao voltar para a aba. Reteste no app real: primeiro still pelo botão (PNG 1920×1080) e prévia retomada. +5 testes TS, +1 teste Rust |
 | 2026-11-21 | E5 | **F2.0 concluído**: frame graph canônico ampliado de 11 para 18 passes (`shadows-rt`, `gi-trace`, `gi-denoise`, `alpha-pass`, `motion-blur`, `taa`, `exposure`; novos nascem no-op), `SCENE_STAGE` de 9 nós, contratos `--strict`, clippy, testes e fronteiras verdes. Ordem do F2 alterada: **sombras (F2.4) logo depois do GBuffer**. Fichas laterais W1-A (`QualityPlan`) e W1-B (render-compare) em execução com modelos `opencode-go` |
 | 2026-11-21 | E5 | **Onda 1 integrada**: F2.1 GBuffer v2 (subagente Sonnet 5.5, GPU real na RX 580: normal f16, material, normal geométrica octaédrica, velocidade; regressão visual 0,02/255, hash determinístico), W1-A `QualityPlan`, W1-C texturas na CPU (decode PNG, mips em linear, cache LRU) e W1-D BVH2 em CPU com interseção de referência (modelos `opencode-go`: `deepseek-v4.1-flash`). Portão de integração verde. Achado: o portão com 1 thread por núcleo derrubava um teste do sidecar sob carga; fixado em `--test-threads=4` |
+| 2026-11-22 | E5 | F2.2 materiais na GPU, F2.5 GTAO + SH9, F2.6b auto-exposição (recalibrada), F2.9 navegação e painel Render nos 7 idiomas mesclados; E6a/E6a2 (céu físico em CPU) e L1–L3 (Luminária) mesclados |
+| 2026-11-22 | E7 | F4.1/F4.2 BVH em compute mesclados (117,8 Mrays/s primários e 182,8 Mrays/s de sombra na RX 580, `BENCHMARK-RT.md`); F2.2b texturas ponta a ponta no sidecar, F4.3 sombra RT híbrida e F4.5 TAA mesclados |
+| 2026-11-23 | E5 | **W9 — texturas de tudo no render**: biblioteca, blocos importados, projeto e vidro tingido, com convenção única de UV/V, material único e resolvedor (`W9-*.md`, `TEXTURAS-SLOTS.md`, `UV-CONVENCAO.md`, `MATERIAL-UNICO.md`); **piso × chão por máscara de profundidade** (`PISO-MASCARA.md`) |
+| 2026-11-23 | E5 | **Janela de GPU da Onda D**: 27 testes essenciais, um por vez, sem travar a máquina — 24 OK na 1ª rodada e 3 de calibração de teste corrigidos e re-rodados OK (`VALIDACAO-GPU.md §8`). Falta a conferência visual (D-2) e **F2.10** |
+| 2026-11-23 | E9 | Contrato **`render-scene/1.3`** aditivo mesclado (luzes ponto/spot/área, `emissive`, slots `metalness`/`ao`/`emissive`, `alphaMode`/`alphaCutoff`): aceito e guardado, **não renderizado** (`CONTRATO-CENA.md`) |
+| 2026-11-23 | E8 | **F5.1** traço em tela do GI (Hi-Z, travessia, referência em CPU) mesclado como módulo isolado, ainda sem ligação no frame graph (`GI-F5.1.md`); denoiser do GI em andamento |
+| 2026-11-23 | E10/E11 | Mesclados fora da ordem: **painel de sol e localização** (hora, data, fuso, latitude/longitude, norte verdadeiro, estudo solar), **galeria completa** e **abertura instantânea** (~0,9 s). Em andamento: parser IES LM-63 e escritor EXR f32 |
+| 2026-11-23 | E5–E11 | **Roadmap e `ESTADO-ATUAL` reescritos** para o estado real da branch `render/w9-integra`; `CONTRATO-DE-EXECUCAO.md` passa a ser o fluxo vigente; tabela de etapas com ✅/🔄/⏳ |
