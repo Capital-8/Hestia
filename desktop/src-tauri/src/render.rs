@@ -47,6 +47,12 @@ const TEXTURE_ROOTS_ENV: &str = "HESTIA_TEXTURE_ROOTS";
 const TEXTURE_NOME_MAX_CHARS: usize = 120;
 /// W8: teto do arquivo gravado pelo app (o mesmo teto do download no front).
 const TEXTURE_BYTES_MAX: usize = 32 * 1024 * 1024;
+/// W10c: nome de arquivo de captura aceito pela galeria (o mesmo teto do nome de textura).
+const CAPTURA_NOME_MAX_CHARS: usize = 120;
+/// W10c: teto de leitura de uma captura servida à galeria (PNG 8K RGBA não chega perto dele).
+const CAPTURA_BYTES_MAX: u64 = 64 * 1024 * 1024;
+/// W10c: a galeria recebe no máximo 500 capturas por listagem (mais novas primeiro).
+const CAPTURAS_LISTA_MAX: usize = 500;
 
 /// Estado do processo supervisionado. `filho = None` significa que não há processo nosso vivo.
 #[derive(Default)]
@@ -699,15 +705,22 @@ fn pasta_saida_padrao_em(base: &std::path::Path) -> Result<String, String> {
         .ok_or_else(|| "a pasta de saída padrão não é UTF-8".to_owned())
 }
 
-/// Pasta padrão das capturas do render no desktop (`<Documentos>/Hestia/Renderizacoes`). A UI a usa
-/// quando o usuário não escolheu uma pasta; ela também vira a raiz do `welcome.render.outputRoots`.
-#[tauri::command]
-pub fn render_pasta_saida_padrao(app: AppHandle) -> Result<String, String> {
+/// Pasta padrão das capturas do render no desktop (`<Documentos>/Hestia/Renderizacoes`), criada se
+/// faltar. É a única raiz que os comandos da galeria (W10c) conhecem.
+fn pasta_saida_do_app(app: &AppHandle) -> Result<PathBuf, String> {
     let base = app
         .path()
         .document_dir()
         .map_err(|e| format!("a pasta Documentos não está disponível: {e}"))?;
-    pasta_saida_padrao_em(&base)
+    pasta_saida_padrao_em(&base).map(PathBuf::from)
+}
+
+/// Pasta padrão das capturas do render no desktop (`<Documentos>/Hestia/Renderizacoes`). A UI a usa
+/// quando o usuário não escolheu uma pasta; ela também vira a raiz do `welcome.render.outputRoots`.
+#[tauri::command]
+pub fn render_pasta_saida_padrao(app: AppHandle) -> Result<String, String> {
+    let pasta = pasta_saida_do_app(&app)?;
+    caminho_utf8(&pasta)
 }
 
 /// Pasta de texturas do app (`<app_cache_dir>/texturas`), criada se faltar. É a primeira raiz de
@@ -810,6 +823,174 @@ pub async fn render_gravar_textura(app: AppHandle, nome: String, bytes: Vec<u8>)
     .map_err(|e| format!("falha interna ao gravar a textura: {e}"))?
 }
 
+/// Metadados de uma captura para a galeria (W10c), nunca o conteúdo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapturaInfo {
+    pub nome: String,
+    pub tamanho_bytes: u64,
+    pub modificado_epoch_ms: u64,
+}
+
+/// Extensão aceita pela galeria: `png` (sRGB) ou `exr` (linear), sem diferenciar maiúsculas.
+fn extensao_captura(nome: &str) -> Option<&'static str> {
+    let (prefixo, extensao) = nome.rsplit_once('.')?;
+    if prefixo.is_empty() {
+        return None;
+    }
+    match extensao.to_ascii_lowercase().as_str() {
+        "png" => Some("png"),
+        "exr" => Some("exr"),
+        _ => None,
+    }
+}
+
+/// Valida o `nome` de uma captura antes de tocar no disco (W10c).
+///
+/// O webview só manda o nome do arquivo: nada de separadores, `..`, caminho absoluto ou extensão
+/// fora de `.png`/`.exr`. Qualquer coisa diferente disso é recusada antes de resolvê-la contra a
+/// pasta de saída.
+fn validar_nome_captura(nome: &str) -> Result<(), String> {
+    if nome.is_empty() {
+        return Err("nome de captura vazio".to_owned());
+    }
+    if nome.chars().count() > CAPTURA_NOME_MAX_CHARS {
+        return Err(format!("nome de captura acima de {CAPTURA_NOME_MAX_CHARS} caracteres"));
+    }
+    if nome.contains("..") {
+        return Err("nome de captura não pode conter '..'".to_owned());
+    }
+    if nome.contains('/') || nome.contains('\\') {
+        return Err("nome de captura é só o nome do arquivo, sem separadores".to_owned());
+    }
+    if !nome.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
+        return Err("nome de captura aceita só letras ASCII, dígitos, '.', '_' e '-'".to_owned());
+    }
+    if extensao_captura(nome).is_none() {
+        return Err("captura precisa ter extensão .png ou .exr".to_owned());
+    }
+    Ok(())
+}
+
+/// Data de modificação em milissegundos desde a época (`0` quando o sistema não informa).
+fn modificado_epoch_ms(meta: &std::fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|quando| quando.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|duracao| u64::try_from(duracao.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// Resolve a pasta de capturas para o caminho canônico (a raiz da conferência de contenção).
+fn pasta_de_capturas(dir: &std::path::Path) -> Result<PathBuf, String> {
+    std::fs::canonicalize(dir).map_err(|e| format!("pasta de capturas indisponível em {}: {e}", dir.display()))
+}
+
+/// Caminho real de uma captura **dentro** da pasta canônica; symlink que escapa é recusado.
+fn captura_no_disco(pasta_canonica: &std::path::Path, nome: &str) -> Result<PathBuf, String> {
+    validar_nome_captura(nome)?;
+    let candidato = pasta_canonica.join(nome);
+    let resolvido = std::fs::canonicalize(&candidato).map_err(|_| format!("captura não encontrada: {nome}"))?;
+    if !resolvido.starts_with(pasta_canonica) {
+        return Err(format!("captura fora da pasta de saída: {nome}"));
+    }
+    Ok(resolvido)
+}
+
+/// Lista as capturas da pasta: só `.png`/`.exr` com nome válido, mais novas primeiro, no máximo
+/// `CAPTURAS_LISTA_MAX`. O desempate por nome mantém a saída determinística (regra 10).
+fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String> {
+    let pasta = pasta_de_capturas(dir)?;
+    let entradas = std::fs::read_dir(&pasta).map_err(|e| format!("não foi possível listar {}: {e}", pasta.display()))?;
+    let mut capturas = Vec::new();
+    for entrada in entradas {
+        let Ok(entrada) = entrada else { continue };
+        let Ok(nome) = entrada.file_name().into_string() else { continue };
+        if validar_nome_captura(&nome).is_err() {
+            continue;
+        }
+        let Ok(meta) = entrada.metadata() else { continue };
+        // `file_type()` não segue symlink: um atalho que escapa da pasta não vira cartão.
+        match entrada.file_type() {
+            Ok(tipo) if tipo.is_file() && !tipo.is_symlink() => {}
+            _ => continue,
+        }
+        if !meta.is_file() {
+            continue;
+        }
+        capturas.push(CapturaInfo {
+            nome,
+            tamanho_bytes: meta.len(),
+            modificado_epoch_ms: modificado_epoch_ms(&meta),
+        });
+    }
+    capturas.sort_by(|a, b| b.modificado_epoch_ms.cmp(&a.modificado_epoch_ms).then_with(|| a.nome.cmp(&b.nome)));
+    capturas.truncate(CAPTURAS_LISTA_MAX);
+    Ok(capturas)
+}
+
+/// Lê uma captura da pasta, com teto de tamanho e contenção no caminho canônico.
+fn ler_captura_em(dir: &std::path::Path, nome: &str, limite_bytes: u64) -> Result<Vec<u8>, String> {
+    let pasta = pasta_de_capturas(dir)?;
+    let caminho = captura_no_disco(&pasta, nome)?;
+    let meta = std::fs::metadata(&caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{nome} não é um arquivo de captura"));
+    }
+    if meta.len() > limite_bytes {
+        return Err(format!(
+            "captura {nome} tem {} bytes acima do limite de {limite_bytes} bytes",
+            meta.len()
+        ));
+    }
+    std::fs::read(&caminho).map_err(|e| format!("não foi possível ler {nome}: {e}"))
+}
+
+/// Apaga uma captura da pasta de saída (ação destrutiva confirmada no front; W10c).
+fn excluir_captura_em(dir: &std::path::Path, nome: &str) -> Result<(), String> {
+    let pasta = pasta_de_capturas(dir)?;
+    let caminho = captura_no_disco(&pasta, nome)?;
+    let meta = std::fs::metadata(&caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{nome} não é um arquivo de captura"));
+    }
+    std::fs::remove_file(&caminho).map_err(|e| format!("não foi possível excluir {nome}: {e}"))
+}
+
+/// Lista as capturas da pasta padrão para a galeria (W10c): metadados só, nunca bytes.
+#[tauri::command]
+pub async fn render_listar_capturas(app: AppHandle) -> Result<Vec<CapturaInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = pasta_saida_do_app(&app)?;
+        listar_capturas_em(&pasta)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao listar as capturas: {e}"))?
+}
+
+/// Bytes crus de uma captura (`Response`, sem base64/JSON), com teto de 64 MiB (W10c).
+#[tauri::command]
+pub async fn render_ler_captura(app: AppHandle, nome: String) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = pasta_saida_do_app(&app)?;
+        ler_captura_em(&pasta, &nome, CAPTURA_BYTES_MAX)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao ler a captura: {e}"))?
+    .map(Response::new)
+}
+
+/// Exclui uma captura do disco (o front confirma antes; W10c). Nome validado e contido na pasta.
+#[tauri::command]
+pub async fn render_excluir_captura(app: AppHandle, nome: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = pasta_saida_do_app(&app)?;
+        excluir_captura_em(&pasta, &nome)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao excluir a captura: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -901,6 +1082,142 @@ mod tests {
         let error = gravar_textura_em(&dir, "grande.jpg", &bytes).expect_err("acima do limite");
         assert!(error.contains("limite"), "{error}");
         assert!(!dir.join("grande.jpg").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── W10c: galeria de capturas ────────────────────────────────────────────
+
+    fn pasta_temporaria(sufixo: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("hestia-w10c-{sufixo}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("pasta de teste");
+        dir
+    }
+
+    fn gravar_captura(dir: &std::path::Path, nome: &str, bytes: &[u8], mtime_ms: u64) {
+        let caminho = dir.join(nome);
+        std::fs::write(&caminho, bytes).expect("arquivo de teste");
+        let quando = std::time::UNIX_EPOCH + std::time::Duration::from_millis(mtime_ms);
+        std::fs::File::options()
+            .write(true)
+            .open(&caminho)
+            .expect("abre para ajustar o mtime")
+            .set_modified(quando)
+            .expect("mtime de teste");
+    }
+
+    #[test]
+    fn nome_de_captura_aceita_png_exr_e_recusa_caminho() {
+        for aceito in ["render-20261123-120000.png", "render-20261123-120000.exr", "A.PNG", "captura_1.exr"] {
+            assert!(validar_nome_captura(aceito).is_ok(), "{aceito} deveria passar");
+        }
+        for recusado in [
+            "",
+            "..",
+            "../x.png",
+            "a/b.png",
+            "a\\b.png",
+            ".png",
+            "render-20261123.txt",
+            "render 1.png",
+            "captura.jpeg",
+        ] {
+            assert!(validar_nome_captura(recusado).is_err(), "{recusado:?} deveria ser recusado");
+        }
+        assert!(validar_nome_captura(&format!("{}.png", "a".repeat(116))).is_ok(), "116 + 4 = 120");
+        assert!(validar_nome_captura(&format!("{}.png", "a".repeat(117))).is_err(), "117 + 4 = 121");
+    }
+
+    #[test]
+    fn lista_ordena_por_data_e_ignora_o_que_nao_e_captura() {
+        let dir = pasta_temporaria("lista");
+        gravar_captura(&dir, "a.png", b"a", 1_000);
+        gravar_captura(&dir, "b.png", b"b", 3_000);
+        gravar_captura(&dir, "c.exr", b"c", 2_000);
+        gravar_captura(&dir, "d.png", b"d", 7_000);
+        gravar_captura(&dir, "e.png", b"e", 7_000);
+        gravar_captura(&dir, "nota.txt", b"x", 9_000);
+        std::fs::create_dir_all(dir.join("sub.png")).expect("pasta com nome de captura");
+
+        let lista = listar_capturas_em(&dir).expect("lista");
+        let nomes: Vec<&str> = lista.iter().map(|c| c.nome.as_str()).collect();
+        assert_eq!(
+            nomes,
+            vec!["d.png", "e.png", "b.png", "c.exr", "a.png"],
+            "mais novas primeiro; empate resolvido por nome"
+        );
+        assert_eq!(lista[0].tamanho_bytes, 1);
+        assert_eq!(lista[0].modificado_epoch_ms, 7_000);
+        assert_eq!(lista[4].modificado_epoch_ms, 1_000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lista_tem_teto_de_500_capturas() {
+        let dir = pasta_temporaria("teto");
+        for i in 0..505_u64 {
+            gravar_captura(&dir, &format!("c-{i:04}.png"), b"x", 1_000 + i);
+        }
+        let lista = listar_capturas_em(&dir).expect("lista");
+        assert_eq!(lista.len(), CAPTURAS_LISTA_MAX);
+        assert_eq!(lista[0].nome, "c-0504.png");
+        assert_eq!(lista[499].nome, "c-0005.png");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn le_captura_da_pasta_e_recusa_traversal_e_teto() {
+        let dir = pasta_temporaria("ler");
+        gravar_captura(&dir, "render-20261123-120000.png", b"PNG!", 1_000);
+        assert_eq!(
+            ler_captura_em(&dir, "render-20261123-120000.png", 4).expect("lê no teto"),
+            b"PNG!".to_vec()
+        );
+        let erro = ler_captura_em(&dir, "render-20261123-120000.png", 3).expect_err("acima do teto");
+        assert!(erro.contains("limite"), "{erro}");
+        // O arquivo de fora existe, mas o nome com caminho é recusado antes de tocar no disco.
+        let fora = dir
+            .parent()
+            .expect("pai")
+            .join(format!("hestia-w10c-fora-{}.png", std::process::id()));
+        std::fs::write(&fora, b"segredo").expect("arquivo fora");
+        let nome_fora = format!("../{}", fora.file_name().expect("nome").to_string_lossy());
+        assert!(ler_captura_em(&dir, &nome_fora, 64).is_err());
+        assert!(ler_captura_em(&dir, "nao-existe.png", 64).is_err());
+        let _ = std::fs::remove_file(&fora);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn captura_que_escapa_por_symlink_e_recusada() {
+        let dir = pasta_temporaria("symlink");
+        let alvo = dir
+            .parent()
+            .expect("pai")
+            .join(format!("hestia-w10c-alvo-{}.png", std::process::id()));
+        std::fs::write(&alvo, b"segredo").expect("alvo");
+        std::os::unix::fs::symlink(&alvo, dir.join("link.png")).expect("symlink");
+        let erro = ler_captura_em(&dir, "link.png", 64).expect_err("symlink para fora");
+        assert!(erro.contains("fora da pasta"), "{erro}");
+        assert!(excluir_captura_em(&dir, "link.png").is_err(), "exclusão também fica presa");
+        assert!(alvo.exists(), "o arquivo de fora continua intacto");
+        let nomes: Vec<String> = listar_capturas_em(&dir).expect("lista").into_iter().map(|c| c.nome).collect();
+        assert!(nomes.is_empty(), "symlink não entra na listagem: {nomes:?}");
+        let _ = std::fs::remove_file(&alvo);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn exclui_captura_da_pasta_e_recusa_nome_invalido() {
+        let dir = pasta_temporaria("excluir");
+        gravar_captura(&dir, "antiga.png", b"x", 1_000);
+        excluir_captura_em(&dir, "antiga.png").expect("exclui");
+        assert!(!dir.join("antiga.png").exists());
+        assert!(excluir_captura_em(&dir, "antiga.png").is_err(), "já não existe");
+        assert!(excluir_captura_em(&dir, "a/b.png").is_err());
+        assert!(excluir_captura_em(&dir, "./x.png").is_err());
+        assert!(excluir_captura_em(&dir, "..").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -13,8 +13,8 @@ apps/web/src/ui/ComponentProperties.tsx,227,25,atributo,title,mov_voltar_tipo
 apps/web/src/ui/ComponentProperties.tsx,228,30,atributo,aria-label,mov_remover_valor
 apps/web/src/ui/MontarFila.tsx,79,92,atributo,aria-label,mov_fechar
 apps/web/src/ui/OrcamentoProjeto.tsx,174,30,atributo,aria-label,Fechar
-apps/web/src/ui/PaletaMoveis.tsx,68,93,atributo,aria-label,mov_miniatura_de
-apps/web/src/ui/PaletaMoveis.tsx,178,69,atributo,aria-label,mov_fechar_biblioteca
+apps/web/src/ui/PaletaMoveis.tsx,69,93,atributo,aria-label,mov_miniatura_de
+apps/web/src/ui/PaletaMoveis.tsx,179,69,atributo,aria-label,mov_fechar_biblioteca
 apps/web/src/ui/ToolTypeProps.tsx,189,88,atributo,label,Nuvem de revisão
 apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,36,85,atributo,aria-label,Token de pareamento
 apps/web/src/ui/dialogs/ExternalToolsDialog.tsx,36,142,atributo,placeholder,Cole o token do programa externo
@@ -188,10 +188,10 @@ apps/web/src/ui/familia/FamiliaNovaPeca.tsx,105,57,texto-jsx,,Eixo da espessura
 apps/web/src/ui/familia/FamiliaNovaPeca.tsx,117,62,texto-jsx,,Espessura
 apps/web/src/ui/familia/FamiliaNovaPeca.tsx,125,69,texto-jsx,,Cancelar
 apps/web/src/ui/familia/FamiliaNovaPeca.tsx,126,70,texto-jsx,,Criar
-apps/web/src/ui/familia/FamiliaNovo.tsx,127,104,texto-jsx,,Criar
-apps/web/src/ui/familia/FamiliaNovo.tsx,128,82,texto-jsx,,Criar caixaria do zero
-apps/web/src/ui/familia/FamiliaNovo.tsx,137,78,texto-jsx,,Todas
-apps/web/src/ui/familia/FamiliaNovo.tsx,151,27,atributo,placeholder,Buscar por nome ou descrição
+apps/web/src/ui/familia/FamiliaNovo.tsx,128,104,texto-jsx,,Criar
+apps/web/src/ui/familia/FamiliaNovo.tsx,129,82,texto-jsx,,Criar caixaria do zero
+apps/web/src/ui/familia/FamiliaNovo.tsx,138,78,texto-jsx,,Todas
+apps/web/src/ui/familia/FamiliaNovo.tsx,152,27,atributo,placeholder,Buscar por nome ou descrição
 apps/web/src/ui/familia/FamiliaNovoCartao.tsx,33,90,atributo,aria-label,Miniatura de
 apps/web/src/ui/familia/FamiliaNovoCartao.tsx,44,102,atributo,title,Clique para selecionar; duplo clique para criar
 apps/web/src/ui/familia/FamiliaNovoCartao.tsx,51,66,atributo,aria-label,Remover

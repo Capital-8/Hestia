@@ -92,6 +92,10 @@ pub fn run() {
             render::render_pasta_saida_padrao,
             // W8 — cache local de texturas baixadas pelo front (nunca lê arquivo arbitrário).
             render::render_gravar_textura,
+            // W10c — galeria da pasta de saída (só metadados/bytes de .png/.exr dentro da pasta).
+            render::render_listar_capturas,
+            render::render_ler_captura,
+            render::render_excluir_captura,
             render::render_diag,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
