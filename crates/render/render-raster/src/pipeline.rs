@@ -49,6 +49,16 @@ pub struct MaterialSet {
 pub const GBUFFER_SHADER: &str = include_str!("shaders/gbuffer.wgsl");
 pub const SCREEN_SHADER: &str = include_str!("shaders/screen.wgsl");
 pub const SHADOW_SHADER: &str = include_str!("shaders/shadow.wgsl");
+/// `screen.wgsl` com os módulos de luz (W16a): `lights.wgsl` (pontual/spot) e
+/// `area_lights.wgsl` (área) concatenados **antes** do passeio de tela, porque o `fs_direct`
+/// chama `light_incident`/`area_light_sample` no grupo 3. Os dois módulos não declaram bindings.
+pub const SCREEN_LIGHTS_SHADER: &str = concat!(
+    include_str!("shaders/lights.wgsl"),
+    "\n",
+    include_str!("shaders/area_lights.wgsl"),
+    "\n",
+    include_str!("shaders/screen.wgsl")
+);
 
 /// Uniform de frame, 336 bytes (múltiplo de 16), `std140`-compatível.
 #[repr(C)]
@@ -116,6 +126,8 @@ pub struct RasterPipelines {
     pub shadow_sample_layout: wgpu::BindGroupLayout,
     /// Grupo 2 do `fs_ambient` (F2.5): SH9 do céu (binding 2) e o AO com bent normal (binding 3).
     pub ambient_sample_layout: wgpu::BindGroupLayout,
+    /// Grupo 3 do `fs_direct` (W16a): contagem + storage das luzes pontual/spot e de área.
+    pub frame_lights_layout: wgpu::BindGroupLayout,
 }
 
 impl RasterPipelines {
@@ -127,7 +139,7 @@ impl RasterPipelines {
         });
         let screen_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.screen"),
-            source: wgpu::ShaderSource::Wgsl(SCREEN_SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(SCREEN_LIGHTS_SHADER.into()),
         });
 
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -290,10 +302,16 @@ impl RasterPipelines {
             bind_group_layouts: &[Some(&frame_layout), Some(&material_layout)],
             immediate_size: 0,
         });
-        // O `fs_direct` também lê o `shadow.csm` (grupo 2); o ambiente não.
+        // O `fs_direct` também lê o `shadow.csm` (grupo 2) e as luzes artificiais (grupo 3).
+        let frame_lights_layout = crate::frame_lights::FrameLights::create_bind_group_layout(device, crate::frame_lights::FRAME_LIGHTS_CAPACITY);
         let direct_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.direct.layout"),
-            bind_group_layouts: &[Some(&frame_layout), Some(&textures_layout), Some(&shadow_sample_layout)],
+            bind_group_layouts: &[
+                Some(&frame_layout),
+                Some(&textures_layout),
+                Some(&shadow_sample_layout),
+                Some(&frame_lights_layout),
+            ],
             immediate_size: 0,
         });
         // O `fs_ambient` lê o SH9 e o AO (grupo 2 próprio, F2.5); não usa a sombra.
@@ -470,6 +488,7 @@ impl RasterPipelines {
             shadow_pass_layout,
             shadow_sample_layout,
             ambient_sample_layout,
+            frame_lights_layout,
         }
     }
 

@@ -72,6 +72,13 @@ struct ShadowData {
 // grupo 2: o `fs_ambient` não usa o `shadow` (bindings 0 e 1), e o layout de cada pipeline só tem os seus.
 @group(2) @binding(2) var<uniform> ambient_sh: array<vec4<f32>, 9>;
 @group(2) @binding(3) var ao_texture: texture_2d<f32>;
+// W16a: luzes artificiais do passe direto (grupo 3; um grupo só porque há 4 grupos no limite
+// padrão). Contagem zero = cena sem luzes: o laço abaixo executa zero vezes. Os structs e as
+// funções vêm de `lights.wgsl` e `area_lights.wgsl`, concatenados antes deste módulo.
+@group(3) @binding(0) var<uniform> lights_count: LightsCount;
+@group(3) @binding(1) var<storage, read> lights: array<GpuLight>;
+@group(3) @binding(2) var<uniform> area_lights_count: AreaLightsCount;
+@group(3) @binding(3) var<storage, read> area_lights: array<GpuAreaLight>;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -426,7 +433,42 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;
     // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).
     let spec_radiance = min(sun_term * (PI * spec_brdf), vec3<f32>(HDR_F16_MAX));
-    let direct = diffuse * (sun_term + sky_fill) + spec_radiance;
+    var direct = diffuse * (sun_term + sky_fill) + spec_radiance;
+    // W16a: luzes artificiais pontuais/spot, com o MESMO BRDF do sol (`d_ggx · V · F`), sem sombra
+    // nesta ficha. `sample.radiance` é E⊥ em lux; o `/PI` faz o papel de `sun_color = E/π` do sol
+    // (E9-LUZES §3). O `if` evita até a soma de zero: cena sem luzes ⇒ saída bit a bit a anterior.
+    if (lights_count.count.x > 0u) {
+        var artificial = vec3<f32>(0.0);
+        for (var i = 0u; i < lights_count.count.x; i = i + 1u) {
+            let sample = light_incident(world, lights[i]);
+            if (sample.visible) {
+                let l = sample.l;
+                let n_dot_l_light = max(dot(normal, l), 0.0);
+                if (n_dot_l_light > 0.0) {
+                    let half_vec = normalize(l + view);
+                    let n_dot_h_light = max(dot(normal, half_vec), 0.0);
+                    let v_dot_h_light = max(dot(view, half_vec), 0.0);
+                    let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
+                    let incident = sample.radiance * n_dot_l_light / PI;
+                    artificial = artificial + diffuse * incident + incident * (PI * spec_light);
+                }
+            }
+        }
+        // Cada luz já vem limitada; a soma entra no mesmo teto do alvo `Rgba16Float`.
+        direct = min(direct + artificial, vec3<f32>(HDR_F16_MAX));
+    }
+    // W16a: luzes de área (retângulo) pela integral de polígono de `area_lights.wgsl`, difuso +
+    // especular já no BRDF GGX/Smith/Schlick do sol. Também sem sombra nesta ficha.
+    if (area_lights_count.count.x > 0u) {
+        var artificial = vec3<f32>(0.0);
+        for (var i = 0u; i < area_lights_count.count.x; i = i + 1u) {
+            let sample = area_light_sample(world, normal, view, diffuse, f0, roughness, area_lights[i]);
+            if (sample.visible) {
+                artificial = artificial + sample.diffuse + sample.specular;
+            }
+        }
+        direct = min(direct + artificial, vec3<f32>(HDR_F16_MAX));
+    }
     // Atenuação atmosférica mínima por distância, para o horizonte não ficar chapado.
     let distance = linear_depth(depth);
     let haze = 1.0 - exp(-distance * 0.0025);

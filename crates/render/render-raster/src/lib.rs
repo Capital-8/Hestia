@@ -28,6 +28,7 @@ pub mod area_lights;
 pub mod area_lights_cpu;
 pub mod brdf;
 pub mod culling;
+pub mod frame_lights;
 pub mod gbuffer;
 pub mod gi_trace;
 pub mod gi_trace_cpu;
@@ -52,6 +53,7 @@ pub mod upload;
 pub use ao::{AoPass, AoRun, AoUniform, AO_FORMAT};
 pub use brdf::{alpha_from_roughness, d_ggx, env_brdf_karis, f0_de, f_schlick, v_smith_ggx_correlated};
 pub use culling::{cull, CullResult, Frustum, Plane};
+pub use frame_lights::{select_lights, FrameLightPacks, FrameLights, LightClass, LightSelection, FRAME_LIGHTS_CAPACITY};
 pub use gbuffer::{
     ColorTarget, FrameTargets, GBUFFER_ALBEDO_FORMAT, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, GBUFFER_GEOM_NORMAL_FORMAT, GBUFFER_MATERIAL_FORMAT,
     GBUFFER_NORMAL_ROUGH_FORMAT, GBUFFER_VELOCITY_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
