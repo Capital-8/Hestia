@@ -135,6 +135,9 @@ export function paraSceneMaterial(id: string, m: MaterialUnico): SceneMaterial {
   if (m.metal !== 0) s.metalness = clamp01(m.metal);
   if (m.duplaFace) s.doubleSided = true;
   if (m.normalEscala !== 1) s.normalScale = m.normalEscala;
+  if (m.emissivo && HEX.test(m.emissivo.cor) && finito(m.emissivo.forca) && m.emissivo.forca >= 0) {
+    s.emissive = { color: m.emissivo.cor, intensity: Math.min(1000, m.emissivo.forca) };
+  }
   if (temTexturas && m.mapeamento.modo === 'uv-da-malha') s.uvSource = 'mesh';
   return s;
 }
@@ -198,14 +201,27 @@ export function deMaterialDeComponente(m: Material): MaterialUnico {
  * `uv-da-malha` e o segundo valor de `sizeM` já se perde hoje.
  */
 export function deMaterialDeBloco(asset: FurnitureAsset, fm: FurnitureMaterial): MaterialUnico {
-  const t = fm.useEmbeddedTexture !== false && fm.textureIndex !== undefined ? asset.textures[fm.textureIndex] : undefined;
+  const usarMapas = fm.useEmbeddedTexture !== false;
+  const embutida = (i: number | undefined): TexturaRef | undefined => {
+    const t = usarMapas && i !== undefined ? asset.textures[i] : undefined;
+    return t && SHA.test(t.sha256) ? { fonte: { tipo: 'embutida', sha256: t.sha256.toLowerCase() } } : undefined;
+  };
+  const t = usarMapas && fm.textureIndex !== undefined ? asset.textures[fm.textureIndex] : undefined;
   const texturas: Partial<Record<SlotTextura, TexturaRef>> = t && SHA.test(t.sha256) ? { cor: { fonte: { tipo: 'embutida', sha256: t.sha256.toLowerCase() } } } : {};
+  // ORM do glTF: o mesmo arquivo serve rugosidade (G), metal (B) e oclusão (R); a ponte grava uma textura por SHA.
+  const rugosidade = embutida(fm.maps?.roughness);
+  const metal = embutida(fm.maps?.metal);
+  const ao = embutida(fm.maps?.ao);
+  if (rugosidade) texturas.rugosidade = rugosidade;
+  if (metal) texturas.metal = metal;
+  if (ao) texturas.ao = ao;
   return {
     nome: fm.name,
     cor: fm.color,
     gloss: finito(fm.roughness) ? clamp01(1 - fm.roughness!) : 0.1,
     metal: finito(fm.metallic) && fm.metallic! > 0 ? Math.min(1, fm.metallic!) : 0,
     opacidade: fm.opacity,
+    ...(fm.emissive ? { emissivo: { cor: fm.emissive.color, forca: fm.emissive.intensity } } : {}),
     duplaFace: false,
     normalEscala: 1,
     texturas,

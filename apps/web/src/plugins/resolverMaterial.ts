@@ -9,6 +9,7 @@ import {
   type Id,
   type Material,
   type MaterialUnico,
+  type SlotTextura,
   type SobreposicaoAjuste,
   type TexturaRef,
 } from '@hestia/model';
@@ -137,44 +138,73 @@ interface Resolucao {
   duplaFace: boolean;
 }
 
-/** Campos de textura do contrato que o modelo único consegue resolver hoje (cor de catálogo e embutida). */
+type SlotDoContrato = NonNullable<SceneMaterial['textures']>[number]['slot'];
+
+/** Slots do modelo único → slot do contrato, na ordem em que saem (determinística). */
+const SLOTS_DO_CONTRATO: ReadonlyArray<readonly [SlotTextura, SlotDoContrato]> = [
+  ['cor', 'color'],
+  ['normal', 'normal'],
+  ['rugosidade', 'roughness'],
+  ['metal', 'metalness'],
+  ['ao', 'ao'],
+  ['emissivo', 'emissive'],
+];
+
+/** Mapeamento planar em metros do contrato (o mesmo de todas as texturas do material). */
+function mapeamentoDoContrato(m: MaterialUnico): NonNullable<SceneMaterial['textureMapping']> {
+  return {
+    scaleMeters: m.mapeamento.sizeM,
+    rotationDeg: m.mapeamento.rotacaoGraus,
+    offsetMeters: [m.mapeamento.deslocamentoM[0], m.mapeamento.deslocamentoM[1]],
+    repeat: m.mapeamento.repetir,
+  };
+}
+
+/** Fonte embutida aprovada (`ctx.embutidas`): o id do contrato, ou nada quando a ponte ainda não liberou a textura. */
+function idDaEmbutida(ref: TexturaRef, ctx: ContextoMaterial): string | undefined {
+  return ref.fonte.tipo === 'embutida' ? ctx.embutidas?.[ref.fonte.sha256]?.textureId : undefined;
+}
+
+/**
+ * Campos de textura do contrato. Cor: catálogo (que pode trazer normal/rugosidade do mesmo item), procedural (só cor) ou
+ * embutida. Demais slots (normal/rugosidade/metal/AO/emissivo): embutidos aprovados do bloco importado — o ORM do glTF
+ * entra UMA vez por SHA e serve rugosidade (G) e metal (B), com a oclusão (R) no slot `ao`. Sem mapa ⇒ `null`.
+ */
 function camposDeTextura(m: MaterialUnico, ctx: ContextoMaterial): Pick<SceneMaterial, 'textures' | 'textureMapping'> | null {
+  const campos: Array<{ slot: SlotDoContrato; textureId: string }> = [];
+  const adicionar = (slot: SlotDoContrato, textureId: string | undefined): void => {
+    if (textureId !== undefined && !campos.some((t) => t.slot === slot)) campos.push({ slot, textureId });
+  };
   const cor = m.texturas.cor;
-  if (!cor) return null;
-  if (cor.fonte.tipo === 'catalogo') {
+  if (cor?.fonte.tipo === 'catalogo') {
     const r = texturasDaImagem(
       cor.fonte.imagemId,
       { escalaMetros: m.mapeamento.sizeM, rotacao: m.mapeamento.rotacaoGraus, deslocamento: m.mapeamento.deslocamentoM, repetir: m.mapeamento.repetir },
       ctx.catalogo,
       ctx.base,
     );
-    return r?.campos ?? null;
-  }
-  if (cor.fonte.tipo === 'embutida') {
-    const aprovada = ctx.embutidas?.[cor.fonte.sha256];
-    if (!aprovada) return null;
-    return {
-      textures: [{ slot: 'color', textureId: aprovada.textureId }],
-      textureMapping: {
-        scaleMeters: m.mapeamento.sizeM,
-        rotationDeg: m.mapeamento.rotacaoGraus,
-        offsetMeters: [m.mapeamento.deslocamentoM[0], m.mapeamento.deslocamentoM[1]],
-        repeat: m.mapeamento.repetir,
-      },
-    };
-  }
-  if (cor.fonte.tipo === 'procedural') {
+    for (const t of r?.campos.textures ?? []) adicionar(t.slot, t.textureId);
+  } else if (cor?.fonte.tipo === 'embutida') {
+    adicionar('color', idDaEmbutida(cor, ctx));
+  } else if (cor?.fonte.tipo === 'procedural') {
     // B3.6: a receita entra como slot `Color` planar; o armazém materializa o PNG (sem decodificador, cai na cor).
-    if (!ctx.procedurais) return null;
-    return camposDaProcedural(cor.fonte.receita, {
-      escalaMetros: m.mapeamento.sizeM,
-      rotacao: m.mapeamento.rotacaoGraus,
-      deslocamento: [m.mapeamento.deslocamentoM[0], m.mapeamento.deslocamentoM[1]],
-      repetir: m.mapeamento.repetir,
-    });
+    if (ctx.procedurais) {
+      for (const t of camposDaProcedural(cor.fonte.receita, {
+        escalaMetros: m.mapeamento.sizeM,
+        rotacao: m.mapeamento.rotacaoGraus,
+        deslocamento: [m.mapeamento.deslocamentoM[0], m.mapeamento.deslocamentoM[1]],
+        repetir: m.mapeamento.repetir,
+      }).textures ?? []) adicionar(t.slot, t.textureId);
+    }
   }
-  // `usuario`: o armazém da B3.5+ materializa; até lá o material fica na cor.
-  return null;
+  // `usuario` e fontes sem bytes conhecidos ficam na cor (como antes).
+  for (const [chave, slot] of SLOTS_DO_CONTRATO) {
+    if (chave === 'cor') continue;
+    const ref = m.texturas[chave];
+    if (ref) adicionar(slot, idDaEmbutida(ref, ctx));
+  }
+  if (campos.length === 0) return null;
+  return { textures: campos, textureMapping: mapeamentoDoContrato(m) };
 }
 
 /** Passo 1 — material base de cada alvo (projeto, componente ou bloco), como o 3D lê hoje. `null` = chamador usa o principal. */
@@ -211,14 +241,22 @@ function materialBase(ctx: ContextoMaterial, alvo: AlvoMaterial): Resolucao | nu
   let material = doProjeto ? deMaterialDoProjeto(doProjeto) : { ...doBloco, texturas: {} };
   // O bloco manda no metal do seu próprio material (`fm.metallic`), como em `sceneBlocos.ts`.
   if (fm.metallic !== undefined && Number.isFinite(fm.metallic) && fm.metallic > 0) material = { ...material, metal: Math.min(1, fm.metallic) };
+  // O `Material` do projeto criado pelo comando é um espelho do bloco (não guarda emissivo): o emissivo do importado vale.
+  if (doProjeto && doBloco.emissivo) material = { ...material, emissivo: doBloco.emissivo };
   // A textura de catálogo do material do projeto vence a embutida; sem UVs a embutida não entra (variante `#nu`).
   // Procedurais ficam de fora do caminho de bloco neste passo: `sceneBlocos.ts` não registra `SceneTexture` procedural,
   // então o material segue na cor/embutida (nunca um `textureId` sem textura no contrato).
   const projetoTemTextura = doProjeto !== undefined && camposDeTextura(material, ctx.procedurais ? { ...ctx, procedurais: false } : ctx) !== null;
-  const refEmbutida = doBloco.texturas.cor;
-  const shaEmbutida = refEmbutida?.fonte.tipo === 'embutida' ? refEmbutida.fonte.sha256 : undefined;
-  const embutidaAprovada = shaEmbutida !== undefined && ctx.embutidas?.[shaEmbutida] !== undefined;
-  if (!projetoTemTextura && !alvo.semUv && refEmbutida && embutidaAprovada) material = { ...material, texturas: { ...material.texturas, cor: refEmbutida }, mapeamento: { ...doBloco.mapeamento } };
+  // Todas as embutidas APROVADAS do material entram juntas (cor, normal, ORM→rugosidade/metal e oclusão); sem aprovação
+  // a textura não é referenciada (nunca um `textureId` sem `SceneTexture` no contrato).
+  const embutidasAprovadas: Partial<Record<SlotTextura, TexturaRef>> = {};
+  for (const chave of SLOTS_DO_CONTRATO) {
+    const ref = doBloco.texturas[chave[0]];
+    if (ref?.fonte.tipo === 'embutida' && ctx.embutidas?.[ref.fonte.sha256] !== undefined) embutidasAprovadas[chave[0]] = ref;
+  }
+  if (!projetoTemTextura && !alvo.semUv && Object.keys(embutidasAprovadas).length > 0) {
+    material = { ...material, texturas: { ...material.texturas, ...embutidasAprovadas }, mapeamento: { ...doBloco.mapeamento } };
+  }
   return { material, idBase: fm.id, sufixo: '', semUv: alvo.semUv, duplaFace: alvo.duplaFace };
 }
 

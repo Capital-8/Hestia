@@ -57,6 +57,13 @@ export interface FurnitureMaterial {
   transmission?: number;
   /** Indice em `FurnitureAsset.textures`. */
   textureIndex?: number;
+  /**
+   * Mapas adicionais (indices em `FurnitureAsset.textures`), so do render. ORM combinado do glTF: o mesmo indice em
+   * `roughness` (G) e `metal` (B); `ao` e a oclusao (R quando e o mesmo ORM). Ausente = nenhum (comportamento anterior).
+   */
+  maps?: Partial<Record<'roughness' | 'metal' | 'ao', number>>;
+  /** Emissivo do arquivo: cor sRGB `#rrggbb` e intensidade (0 desliga). Ausente = sem emissao. */
+  emissive?: { color: string; intensity: number };
   /** Tamanho fisico de uma repeticao da textura, metros. */
   sizeM?: [number, number];
   /** Padrao true. Falso: a textura nao e enviada e a categoria/cor valem. */

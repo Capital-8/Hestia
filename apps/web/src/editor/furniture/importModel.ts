@@ -69,7 +69,7 @@ export function initialMaterialEdits(model: FurnitureImportedModel): MaterialEdi
   return model.materials.map((m) => ({
     category: m.category ?? 'other',
     color: rgbToHex(m.color),
-    useEmbeddedTexture: m.textureIndex !== undefined,
+    useEmbeddedTexture: m.textureIndex !== undefined || (m.maps !== undefined && Object.keys(m.maps).length > 0),
   }));
 }
 
@@ -214,6 +214,8 @@ export function toFurnitureInput(model: FurnitureImportedModel, o: BuildOptions)
         opacity: m.opacity,
         category: e?.category ?? m.category ?? 'other',
         ...(m.textureIndex !== undefined ? { textureIndex: m.textureIndex } : {}),
+        ...(m.maps && Object.keys(m.maps).length > 0 ? { maps: { ...m.maps } } : {}),
+        ...(m.emissive ? { emissive: { color: m.emissive.color, intensity: m.emissive.intensity } } : {}),
         ...(m.sizeM ? { sizeM: [m.sizeM[0] * f * ms, m.sizeM[1] * f * ms] as [number, number] } : {}),
         ...(m.metallic !== undefined ? { metallic: m.metallic } : {}),
         ...(m.roughness !== undefined ? { roughness: m.roughness } : {}),
@@ -229,7 +231,8 @@ export function toFurnitureInput(model: FurnitureImportedModel, o: BuildOptions)
 export function buildAssetFromModel(model: FurnitureImportedModel, o: BuildOptions, id?: string): FurnitureAsset {
   const asset = buildFurnitureAsset(toFurnitureInput(model, o), id);
   asset.materials.forEach((m, i) => {
-    m.useEmbeddedTexture = o.materials[i]?.useEmbeddedTexture !== false && m.textureIndex !== undefined;
+    const temMapa = m.textureIndex !== undefined || (m.maps !== undefined && Object.keys(m.maps).length > 0);
+    m.useEmbeddedTexture = o.materials[i]?.useEmbeddedTexture !== false && temMapa;
   });
   return asset;
 }
