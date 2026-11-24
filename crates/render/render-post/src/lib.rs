@@ -10,6 +10,8 @@
 //! partir de `ldr.linear` ([`encode_png`]).
 
 pub mod denoise;
+pub mod dof;
+pub mod dof_cpu;
 pub mod encode_png;
 pub mod exposure;
 pub mod exposure_cpu;
