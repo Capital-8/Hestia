@@ -4,14 +4,13 @@
 // por profundidade, normal, material e desvio de luminância, e acumula os momentos de 1ª/2º ordem
 // com α = max(1/n, α_min).
 //
-// Quatro alvos de armazenamento por estágio — o teto de `max_storage_textures_per_shader_stage` no
-// dispositivo de produção (`Limits::default`) —, então os canais livres do histórico carregam os
-// escalares que antes tinham textura própria:
+// Dois alvos de armazenamento por estágio (o teto do dispositivo de produção,
+// `max_storage_textures_per_shader_stage` de `Limits::default`, é 4; aqui sobra folga). A geometria
+// do quadro (profundidade bruta, normal e material) não é escrita por este shader: são cópias
+// exatas das entradas e `gpu.rs` as copia para o histórico com `copy_texture_to_texture`.
 // - `out_color`: `(m1.rgb, n)` — média e comprimento efetivo do histórico;
 // - `out_moments`: `(m2.rgb, lum(σ²))` — momentos de 2ª ordem e a **luminância** da variância
-//   `σ² = max(m2 − m1², 0)` (a única componente usada pelo à-trous);
-// - `out_normal`: `(normal.xyz, z)` — normal de mundo e profundidade linear para a rejeição;
-// - `out_material`: índice de material.
+//   `σ² = max(m2 − m1², 0)` (a única componente usada pelo à-trous).
 // A variância é calculada aqui em f32 (sem a perda de subtrair dois 16F já arredondados) e só depois
 // gravada em 16F.
 
@@ -38,10 +37,9 @@ struct DenoiseFrame {
 @group(1) @binding(6) var history_moments: texture_2d<f32>;
 @group(1) @binding(7) var history_normal: texture_2d<f32>;
 @group(1) @binding(8) var history_material: texture_2d<u32>;
-@group(1) @binding(9) var out_color: texture_storage_2d<rgba16float, write>;
-@group(1) @binding(10) var out_moments: texture_storage_2d<rgba16float, write>;
-@group(1) @binding(11) var out_normal: texture_storage_2d<rgba16float, write>;
-@group(1) @binding(12) var out_material: texture_storage_2d<r32uint, write>;
+@group(1) @binding(9) var history_depth: texture_2d<f32>;
+@group(1) @binding(10) var out_color: texture_storage_2d<rgba16float, write>;
+@group(1) @binding(11) var out_moments: texture_storage_2d<rgba16float, write>;
 
 fn lum(c: vec3<f32>) -> f32 {
     return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -81,11 +79,10 @@ fn cs_temporal(@builtin(global_invocation_id) id: vec3<u32>) {
 
     let hc = textureLoad(history_color, q, 0);
     let hm = textureLoad(history_moments, q, 0);
-    let hn4 = textureLoad(history_normal, q, 0);
+    let hn = normalize(textureLoad(history_normal, q, 0).xyz);
     let hmat = textureLoad(history_material, q, 0).r;
+    let hdepth = linear_depth(textureLoad(history_depth, q, 0).r);
     let hmean = hc.rgb;
-    let hn = hn4.xyz;
-    let hdepth = hn4.a;
 
     var valid = (d.flags.x < 0.5) && on_screen && raw > 0.0;
     let depth_scale = max(abs(hdepth), 1.0e-3);
@@ -98,8 +95,6 @@ fn cs_temporal(@builtin(global_invocation_id) id: vec3<u32>) {
     if (!valid) {
         textureStore(out_color, coord, vec4<f32>(current, 1.0));
         textureStore(out_moments, coord, vec4<f32>(current * current, 0.0));
-        textureStore(out_normal, coord, vec4<f32>(normal, depth));
-        textureStore(out_material, coord, vec4<u32>(material, 0u, 0u, 0u));
         return;
     }
 
@@ -110,6 +105,4 @@ fn cs_temporal(@builtin(global_invocation_id) id: vec3<u32>) {
     let variance_out = max(mean_sq - mean * mean, vec3<f32>(0.0));
     textureStore(out_color, coord, vec4<f32>(mean, length));
     textureStore(out_moments, coord, vec4<f32>(mean_sq, lum(variance_out)));
-    textureStore(out_normal, coord, vec4<f32>(normal, depth));
-    textureStore(out_material, coord, vec4<u32>(material, 0u, 0u, 0u));
 }

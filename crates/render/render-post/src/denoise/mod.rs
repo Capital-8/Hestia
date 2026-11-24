@@ -9,7 +9,8 @@
 //! 1. **Temporal** (`shaders/denoise_temporal.wgsl`): reprojeta o pixel atual com `prev_view_proj`,
 //!    rejeita o histórico por profundidade, normal, ID de material e desvio de luminância, e
 //!    acumula os momentos de 1ª/2ª ordem (`m1`, `m2`) com `α = max(1/n, α_min)`. A variância é
-//!    `σ² = max(m2 − m1², 0)`.
+//!    `σ² = max(m2 − m1², 0)`. A geometria (profundidade, normal e material) não é escrita pelo
+//!    shader: `gpu.rs` copia as entradas ao histórico com `copy_texture_to_texture`.
 //! 2. **À-trous** (`shaders/denoise_atrous.wgsl`): 5 iterações de kernel B3 (passo 1, 2, 4, 8, 16)
 //!    com pesos de profundidade, normal e luminância normalizada pela variância.
 //! 3. **Remodulação**: filtra a irradiância (já sem albedo) e reaplica o albedo no fim
@@ -33,7 +34,8 @@ mod shader_tests;
 pub use atrous::{atrous_filter, AtrousGuide, B3_KERNEL};
 pub use demodulate::{demodulate, demodulate_image, remodulate, remodulate_image};
 pub use gpu::{
-    DenoiseCamera, DenoiseInputs, DenoiseOutputs, DenoiseUniform, GiDenoise, DENOISE_ATROUS_SHADER, DENOISE_FORMAT, DENOISE_LOCAL_SIZE, DENOISE_TEMPORAL_SHADER,
+    DenoiseCamera, DenoiseInputs, DenoiseOutputs, DenoiseUniform, GiDenoise, DENOISE_ATROUS_SHADER, DENOISE_FORMAT, DENOISE_LOCAL_SIZE,
+    DENOISE_TEMPORAL_SHADER, DENOISE_TEMPORAL_STORAGE_BINDINGS,
 };
 pub use temporal::{accumulate, luminance, variance, History, TemporalSample};
 
