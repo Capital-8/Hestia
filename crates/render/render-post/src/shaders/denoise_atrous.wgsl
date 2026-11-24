@@ -3,7 +3,8 @@
 //
 // `cs_atrous`: 5 iterações com kernel B3 separável de 5 taps e passo 2^i. Os pesos de borda
 // multiplicam o kernel: profundidade (relativa), normal (potência `spatial.y`) e luminância
-// normalizada pela variância (`spatial.z · σ + spatial.w`).
+// normalizada pela variância (`spatial.z · σ + spatial.w`). A variância vem do alpha dos momentos
+// temporais (só a luminância de `max(m2 − m1², 0)` é usada no peso) — ver `denoise_temporal.wgsl`.
 // `cs_remodulate`: reaplica o albedo na irradiância filtrada (F5.5).
 
 const K0: f32 = 0.0625;
@@ -25,7 +26,7 @@ struct DenoiseFrame {
 @group(0) @binding(0) var<uniform> d: DenoiseFrame;
 
 @group(1) @binding(0) var color_tex: texture_2d<f32>;
-@group(1) @binding(1) var variance_tex: texture_2d<f32>;
+@group(1) @binding(1) var moments_tex: texture_2d<f32>;
 @group(1) @binding(2) var depth_tex: texture_2d<f32>;
 @group(1) @binding(3) var normal_tex: texture_2d<f32>;
 @group(1) @binding(4) var out_color: texture_storage_2d<rgba16float, write>;
@@ -54,7 +55,9 @@ fn cs_atrous(@builtin(global_invocation_id) id: vec3<u32>) {
     let step = i32(d.pass_data.x);
     let center = textureLoad(color_tex, coord, 0).rgb;
     let center_luma = lum(center);
-    let center_var = max(lum(textureLoad(variance_tex, coord, 0).rgb), 0.0);
+    // A variância do histórico temporal vem no alpha dos momentos (a luminância de
+    // `max(m2 − m1², 0)`, a única componente que o peso da guia usa).
+    let center_var = max(textureLoad(moments_tex, coord, 0).a, 0.0);
     let center_depth = linear_depth(textureLoad(depth_tex, coord, 0).r);
     let center_normal = normalize(textureLoad(normal_tex, coord, 0).xyz);
     var sum = vec3<f32>(0.0);

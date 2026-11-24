@@ -2,8 +2,8 @@
 //!
 //! Confere que `ibl.wgsl` parseia e valida com capacidades vazias, que os dois pontos de entrada
 //! existem, que o uniforme `IblParams` tem o mesmo tamanho/estrutura de [`IblParams`], que as saídas
-//! de storage são `rgba16float`/`rg16float` de escrita e que os literais do WGSL batem com as
-//! constantes de `ibl.rs` (o CI não roda GPU).
+//! de storage são `rgba16float` de escrita (o formato de meia precisão com storage garantido no wgpu
+//! básico) e que os literais do WGSL batem com as constantes de `ibl.rs` (o CI não roda GPU).
 
 use render_atmosphere::ibl::{
     IblParams, BRDF_LUT_FORMAT, BRDF_LUT_SIZE, GGX_MIP_MAX, IBL_SAMPLE_COUNT, IBL_SEED, IBL_WGSL, PREFILTER_BASE_SIZE, PREFILTER_FORMAT, PREFILTER_MIPS,
@@ -88,12 +88,35 @@ fn saidas_de_storage_sao_meia_precisao_de_escrita() {
         }
     }
     formats.sort_by_key(|format| format!("{format:?}"));
-    assert!(
-        formats.contains(&StorageFormat::Rgba16Float),
-        "saída do pré-filtro deveria ser rgba16float: {formats:?}"
+    // `rg16float` não tem `STORAGE_BINDING` no wgpu básico (o device recusa a textura); as duas
+    // saídas usam `rgba16float`, o formato de meia precisão com storage garantido.
+    assert_eq!(
+        formats,
+        [StorageFormat::Rgba16Float, StorageFormat::Rgba16Float],
+        "as duas saídas deveriam ser rgba16float: {formats:?}"
     );
-    assert!(formats.contains(&StorageFormat::Rg16Float), "LUT de BRDF deveria ser rg16float: {formats:?}");
     assert_eq!(formats.len(), 2, "saídas inesperadas: {formats:?}");
+}
+
+#[test]
+fn formatos_de_saida_tem_storage_de_escrita_no_wgpu_basico() {
+    // O device de produção pede `Features::empty()` (`render-raster/src/gpu.rs`), então a textura
+    // de armazenamento só pode usar o que o wgpu básico garante. `Rg16Float` não tem storage: a
+    // janela de GPU T2 recusou a LUT com "StorageBinding are not allowed ... Rg16Float". Este
+    // teste é a guarda de CPU que impede a volta (roda sem dispositivo).
+    for (name, format) in [("prefiltered", PREFILTER_FORMAT), ("brdf_lut", BRDF_LUT_FORMAT)] {
+        let features = format.guaranteed_format_features(wgpu::Features::empty());
+        assert!(
+            features.allowed_usages.contains(wgpu::TextureUsages::STORAGE_BINDING),
+            "{name}: {format:?} sem STORAGE_BINDING no wgpu básico"
+        );
+        assert!(
+            features.flags.contains(wgpu::TextureFormatFeatureFlags::STORAGE_WRITE_ONLY),
+            "{name}: {format:?} sem STORAGE_WRITE_ONLY no wgpu básico"
+        );
+    }
+    assert_eq!(PREFILTER_FORMAT, wgpu::TextureFormat::Rgba16Float);
+    assert_eq!(BRDF_LUT_FORMAT, wgpu::TextureFormat::Rgba16Float);
 }
 
 #[test]
@@ -108,5 +131,5 @@ fn constantes_do_wgsl_batem_com_o_modulo_rust() {
     assert_eq!(PREFILTER_BASE_SIZE, 128);
     assert_eq!(BRDF_LUT_SIZE, 64);
     assert_eq!(PREFILTER_FORMAT, wgpu::TextureFormat::Rgba16Float);
-    assert_eq!(BRDF_LUT_FORMAT, wgpu::TextureFormat::Rg16Float);
+    assert_eq!(BRDF_LUT_FORMAT, wgpu::TextureFormat::Rgba16Float);
 }

@@ -17,7 +17,10 @@
 - Entrada (`IblInputs::sky`): captura do céu `Rgba16Float` mip 0, na convenção octaédrica de
   `render_raster::octahedral` (mesma do `gbuffer.wgsl`). O chamador produz a captura (céu atual).
 - Saídas de `IblGpu`: `prefiltered` (`Rgba16Float`, 128², 7 mips; mip 0 = espelho, mips 1–5 GGX,
-  mip 6 = irradiância difusa) e `brdf_lut` (`Rg16Float`, 64²; R = escala A, G = bias B).
+  mip 6 = irradiância difusa) e `brdf_lut` (`Rgba16Float`, 64²; escala A no R, bias B no G, canais
+  livres em 0 e 1). As duas saídas são `Rgba16Float` porque é o formato de meia precisão com
+  `STORAGE_BINDING` garantido no wgpu básico (`Rg16Float` não tem storage — o device recusava a
+  textura com "StorageBinding are not allowed on a texture of type Rg16Float", janela de GPU T2).
 - Consumo no passe ambiente: `mip = round(sqrt(r)·5)`, `L = mapa(mip) · (F0·A + B)`.
 
 ## Modelo
@@ -29,8 +32,8 @@ LUT de BRDF do split-sum com Smith height-correlated (mesmo `V` de `render_raste
 
 ## Decisões em aberto (3 linhas)
 1. O octaedro foi preferido ao cubo (já é a convenção do crate e cabe o hemisfério inteiro num mapa).
-2. Saída em meia precisão (`Rgba16Float`/`Rg16Float`): a radiância é linear/HDR e 16F poupa banda;
-   o teste de GPU usa 5e-3.
+2. Saída em meia precisão (`Rgba16Float` nas duas): a radiância é linear/HDR e 16F poupa banda;
+   o teste de GPU usa 5e-3. A LUT ganhou o alpha em 1 (e B em 0) só por causa do formato.
 3. A LUT tem só A e B; o 3º canal do Enscape (Fresnel difuso − 0,5) fica para a ligação do ambiente.
 
 ## Testes de CPU (literais)
@@ -45,3 +48,5 @@ com o mesmo hash (semente trocada muda); céu preto = 0 exato, NaN/negativo/`>1`
 GPU escrita e não executada (fila do portão); 16F e math rápida do driver absorvidas pela tolerância
 da janela. Bordas do octaedro perdem 1 texel no bilinear (documentado). Nenhum arquivo do grafo,
 `render-core`, `render-service`, `render-raster`, `render-post` ou `scripts/` foi tocado.
+2026-11-24 (W18b): a LUT passou de `Rg16Float` para `Rgba16Float` (storage garantido no wgpu básico);
+o teste de GPU lê 8 B por texel e os mesmos literais. O coordenador reexecuta na janela.

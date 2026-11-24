@@ -8,8 +8,12 @@
 //! convenções de octaedro/BRDF) ou o protocolo: o coordenador liga depois.
 //!
 //! Saídas (texturas próprias): `prefiltered` (`Rgba16Float`, 128² com 7 mips — a `Rgba8Unorm` não
-//! serve porque a radiância é linear e HDR) e `brdf_lut` (`Rg16Float`, 64² com escala e bias do
-//! split-sum). O consumo é do passe ambiente: `L = mapa(mip(r)) · (F0·A + B)`.
+//! serve porque a radiância é linear e HDR) e `brdf_lut` (`Rgba16Float`, 64² com escala A no R e bias
+//! B no G do split-sum; os outros dois canais ficam em 0 e 1). O consumo é do passe ambiente:
+//! `L = mapa(mip(r)) · (F0·A + B)`.
+//!
+//! `Rgba16Float` nas duas saídas porque é o formato de meia precisão com `STORAGE_BINDING` garantido
+//! no wgpu básico (`Rg16Float` não tem storage: a criação da textura é recusada pelo device).
 //!
 //! Desvios declarados: o 3º canal da LUT do Enscape (Fresnel difuso − 0,5) não é gerado nesta
 //! frente (só A e B; ver `docs/render/W15-ibl.md`); a captura do céu em si fica com o chamador
@@ -38,8 +42,9 @@ pub const IBL_SEED: u32 = 0x4845_5354;
 
 /// Formato do mapa pré-filtrado: meia precisão linear (7 mips, uso como textura e storage).
 pub const PREFILTER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// Formato da LUT de BRDF: dois canais lineares (escala A e bias B).
-pub const BRDF_LUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+/// Formato da LUT de BRDF: dois canais lineares em meia precisão (escala A no R, bias B no G; os
+/// canais livres ficam em 0 e 1) com `STORAGE_BINDING` garantido no wgpu básico.
+pub const BRDF_LUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// Uniforme do passe (16 B), espelho de `IblParams` em `ibl.wgsl`.
 ///

@@ -16,6 +16,15 @@
 //! O histórico (momentos, profundidade, normal e material) e o ping-pong do à-trous são internos.
 //! `set_frame` recebe as matrizes; `reset` reinicia o histórico (primeiro quadro, resize, salto de
 //! câmera). Reprojeção usa `prev_view_proj`, como o `gi-trace` (F5.1).
+//!
+//! ## Orçamento de texturas de armazenamento
+//! O temporal escreve exatamente 4 texturas de armazenamento (cor, momentos, normal e material) — o
+//! teto de `max_storage_textures_per_shader_stage` do wgpu básico, que é o `Limits::default()` pedido
+//! em produção. Por isso os dois escalares que antes tinham textura própria dividem os alfas do
+//! histórico: a luminância da variância `σ² = max(m2 − m1², 0)` vai no alpha dos momentos e a
+//! profundidade linear no alpha da normal (a variância continua sendo calculada em f32 no shader
+//! temporal, só a gravação é 16F). As entradas de leitura são `texture_2d` com `textureLoad`, que
+//! não contam nesse limite.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -141,7 +150,6 @@ pub struct GiDenoise {
     /// Índice do histórico com o último resultado.
     newest: usize,
     scratch: [wgpu::TextureView; 2],
-    variance: wgpu::TextureView,
     /// Mantém as texturas vivas (os views sozinhos não são donos do recurso na API pública).
     _textures: Vec<wgpu::Texture>,
 }
@@ -274,7 +282,6 @@ impl GiDenoise {
             image(device, "hestia.gi.denoise.scratch0", DENOISE_FORMAT, width, height, &mut textures),
             image(device, "hestia.gi.denoise.scratch1", DENOISE_FORMAT, width, height, &mut textures),
         ];
-        let variance = image(device, "hestia.gi.denoise.variance", DENOISE_FORMAT, width, height, &mut textures);
 
         let mut uniforms = Vec::new();
         let mut uniform_binds = Vec::new();
@@ -313,7 +320,6 @@ impl GiDenoise {
             history,
             newest: 0,
             scratch,
-            variance,
             _textures: textures,
         }
     }
@@ -398,10 +404,6 @@ impl GiDenoise {
                     binding: 12,
                     resource: wgpu::BindingResource::TextureView(&self.history[write].material),
                 },
-                wgpu::BindGroupEntry {
-                    binding: 13,
-                    resource: wgpu::BindingResource::TextureView(&self.variance),
-                },
             ],
         });
         {
@@ -433,7 +435,7 @@ impl GiDenoise {
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&self.variance),
+                        resource: wgpu::BindingResource::TextureView(&self.history[write].moments),
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
