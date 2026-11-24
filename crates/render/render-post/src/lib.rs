@@ -9,6 +9,8 @@
 //! declarados** (alias de alvo); `encode` roda **fora do frame time** e produz o PNG 8-bit sRGB a
 //! partir de `ldr.linear` ([`encode_png`]).
 
+pub mod bloom;
+pub mod bloom_cpu;
 pub mod denoise;
 pub mod encode_png;
 pub mod exposure;
