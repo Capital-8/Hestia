@@ -156,6 +156,21 @@ pub const RT_T_MIN_PER_DEPTH: f32 = 5e-5;
 // Estrutural (não é orçamento): lado do grupo de trabalho do compute `shadows-rt` (8×8 pixels).
 pub const RT_SHADOW_LOCAL_SIZE: u32 = 8;
 
+// --- Sombra das luzes artificiais pontual/spot por raio (F4.3-estendido/W19a) -----------------
+
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §8.8 — `max_shadow_updates_per_frame` (nosso, default 8): o número de
+// luzes com `castShadow` que ganham máscara por quadro. Limite configurável da ficha (ex.: as 8 mais
+// relevantes); a seleção usa a mesma importância de `frame_lights.rs`.
+pub const RT_LIGHT_SHADOW_MAX: u32 = 8;
+// Estrutural (não é orçamento): lado do grupo de trabalho do compute `light-shadow` (8×8 pixels).
+pub const RT_LIGHT_SHADOW_LOCAL_SIZE: u32 = 8;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — penumbra por amostras no raio da luz; 1 = dura (desligada por
+// padrão, conforme a ficha). O custo é `amostras × pixels × luzes com sombra`.
+pub const RT_LIGHT_SHADOW_PENUMBRA_SAMPLES: u32 = 1;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — raio da fonte para a penumbra (m): a abertura da luminária em que
+// os raios são sorteados. Só entra em uso com `RT_LIGHT_SHADOW_PENUMBRA_SAMPLES > 1`.
+pub const RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M: f32 = 0.05;
+
 // --- Máscara do chão do mundo por profundidade (F2.8, `docs/render/PISO-MASCARA.md`) -----------
 
 // spec: PLANO-F2 §2.8 — liga a máscara por profundidade do chão do mundo. Desligada, o chão volta a ser desenhado

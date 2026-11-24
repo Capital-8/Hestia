@@ -126,7 +126,8 @@ pub struct RasterPipelines {
     pub shadow_sample_layout: wgpu::BindGroupLayout,
     /// Grupo 2 do `fs_ambient` (F2.5): SH9 do céu (binding 2) e o AO com bent normal (binding 3).
     pub ambient_sample_layout: wgpu::BindGroupLayout,
-    /// Grupo 3 do `fs_direct` (W16a): contagem + storage das luzes pontual/spot e de área.
+    /// Grupo 3 do `fs_direct` (W16a/W19a): contagem + storage das luzes pontual/spot e de área,
+    /// mais a máscara de sombra das luzes (`R32Float` em array).
     pub frame_lights_layout: wgpu::BindGroupLayout,
 }
 
