@@ -222,8 +222,8 @@ export function rasterizarMalhas(malhas: readonly THREE.Mesh[], cam: THREE.Ortho
             cob = hachuraCobertura(
               u.uKind!.value as number, wx, wy, zoom, w0 * v0.zoomMin + w1 * v1.zoomMin + w2 * v2.zoomMin,
               u.uEspaco!.value as number,
-              Math.max(u.uLinhaPx!.value as number, ((u.uLinhaM?.value as number | undefined) ?? 0) * zoom),
-              Math.max(u.uPontoPx!.value as number, ((u.uPontoE?.value as number | undefined) ?? 0) * zoom),
+              Math.min((u.uLinhaTeto?.value as number | undefined) ?? 1e9, Math.max(u.uLinhaPx!.value as number, ((u.uLinhaM?.value as number | undefined) ?? 0) * zoom)),
+              Math.min((u.uPontoTeto?.value as number | undefined) ?? 1e9, Math.max(u.uPontoPx!.value as number, ((u.uPontoE?.value as number | undefined) ?? 0) * zoom)),
               u.uPontoM!.value as number,
             );
             if (cob <= 0) continue;

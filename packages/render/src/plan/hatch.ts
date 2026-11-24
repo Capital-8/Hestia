@@ -181,13 +181,23 @@ export function hachuraDePrancha(escala: number): HachuraPapel {
   return { pitchMm: PRANCHA_PITCH_MM, lineMm: escala <= 75 ? 0.13 : 0.09, dotMm: PRANCHA_DOT_MM, escala };
 }
 
-/** Medidas da hachura em coordenadas do mundo (metros) e em pixels para o zoom `zoom` (px/m); sem `papel`, as de sempre. */
-export function medidasDaHachura(papel: HachuraPapel | undefined, zoom: number): { espaco: number; linhaPx: number; pontoPx: number } {
+/** Teto da linha de hachura de prancha com "Linhas finas (tela)" ligada, em pixels: um fio. */
+export const FINA_LINHA_PX = 1;
+/** Teto do ponto de hachura de prancha com "Linhas finas (tela)" ligada, em pixels. */
+export const FINA_PONTO_PX = 1.5;
+/** Piso da linha e do ponto de hachura de prancha, em pixels (abaixo disso a cobertura parcial os deixa como um fio claro). */
+export const PISO_LINHA_PX = 0.5;
+export const PISO_PONTO_PX = 0.6;
+
+/**
+ * Medidas da hachura em coordenadas do mundo (metros) e em pixels para o `zoom` (px/m); sem `papel`, as de sempre. Em
+ * prancha o passo e a espessura vêm do papel na escala da vista (a hachura acompanha o desenho e engrossa com o zoom, como
+ * os contornos). Com `fina` ("Linhas finas (tela)"), a espessura fica limitada a um fio, como já acontece com os contornos.
+ */
+export function medidasDaHachura(papel: HachuraPapel | undefined, zoom: number, fina = false): { espaco: number; linhaPx: number; pontoPx: number } {
   if (!papel) return { espaco: HATCH_SPACING, linhaPx: HATCH_PX, pontoPx: DOT_PX };
   const k = papel.escala / 1000;
-  return {
-    espaco: papel.pitchMm * k,
-    linhaPx: Math.max(0.5, papel.lineMm * k * zoom),
-    pontoPx: Math.max(0.6, papel.dotMm * k * zoom),
-  };
+  const linhaPx = Math.max(PISO_LINHA_PX, papel.lineMm * k * zoom);
+  const pontoPx = Math.max(PISO_PONTO_PX, papel.dotMm * k * zoom);
+  return { espaco: papel.pitchMm * k, linhaPx: fina ? Math.min(FINA_LINHA_PX, linhaPx) : linhaPx, pontoPx: fina ? Math.min(FINA_PONTO_PX, pontoPx) : pontoPx };
 }

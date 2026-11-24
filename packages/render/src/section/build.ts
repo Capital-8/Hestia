@@ -7,7 +7,7 @@ import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAP
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { mix } from '../plan/color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
-import { thinStrokes } from '../plan/thin.ts';
+import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import type { PlanPaint } from '../plan/style.ts';
 import type { Espessura, FillOp, HachuraPapel, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
@@ -444,7 +444,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     labels.push(...notes.labels);
   }
 
-  if (input.thinLines) thinStrokes(strokes);
+  if (input.thinLines) {
+    thinStrokes(strokes);
+    thinHatches(fills);
+  }
   // Borda azul do Reveal por cima do desenho normal e com a largura própria (não passa pelo `thinStrokes`).
   if (revealStrokes.length > 0) strokes.push(...revealStrokes);
   // Guarda-corpo revelado: a borda azul sai depois do desenho dele (como as outras reveladas, sem o `thinStrokes`).

@@ -34,7 +34,7 @@ function drawHatch(ctx: CanvasRenderingContext2D, f: FillOp, v: Viewport): void 
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = hatch.color;
   ctx.lineCap = 'butt';
-  const med = medidasDaHachura(hatch.papel, v.zoom);
+  const med = medidasDaHachura(hatch.papel, v.zoom, hatch.fina === true);
   for (const kind of ['line', 'dot'] as const) {
     ctx.lineWidth = kind === 'line' ? med.linhaPx : med.pontoPx;
     ctx.beginPath();

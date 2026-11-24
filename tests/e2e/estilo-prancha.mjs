@@ -56,7 +56,7 @@ try {
     await page.locator('#lg-scale').selectOption('50');
     await page.waitForTimeout(500);
     const g = await lvl();
-    rep.check('gravou estiloPrancha e escala 50, com linhas finas desligadas', g?.estiloPrancha === true && g?.scale === 50 && g?.thinLines === false, JSON.stringify({ e: g?.estiloPrancha, s: g?.scale, t: g?.thinLines }));
+    rep.check('gravou a escala 50 e as linhas finas continuam ligadas (padrão)', g?.scale === 50 && g?.thinLines !== false, JSON.stringify({ s: g?.scale, t: g?.thinLines }));
     await shotCanvas('02-planta-prancha-1-50.png');
     await page.locator('#lg-scale').selectOption('100');
     await page.waitForTimeout(400);

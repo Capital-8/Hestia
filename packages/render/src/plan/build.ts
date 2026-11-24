@@ -9,7 +9,7 @@ import type { Inference, PreviewItem } from '@hestia/tools';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura } from './materialPlan.ts';
-import { thinStrokes } from './thin.ts';
+import { thinHatches, thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
 import { gridOps } from './grids.ts';
 import { sectionMarksOf } from './sectionMarks.ts';
@@ -575,7 +575,10 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
 
   // Linhas finas (só na tela): os traços do modelo ficam com 1 px; o que vem depois (seleção, cursor, cotas temporárias,
   // pré-visualização e guias) mantém a largura própria.
-  if (input.thinLines) thinStrokes(strokes);
+  if (input.thinLines) {
+    thinStrokes(strokes);
+    thinHatches(fills);
+  }
   return { fills, strokes, labels, limiares: limiares.lista() };
 }
 
