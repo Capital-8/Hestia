@@ -7,6 +7,7 @@ import { hachuraCobertura, hachuraCobre } from './rasterSoftware.ts';
 import { buildPlanDrawList } from './build.ts';
 import { canonico, cenarios, entradaDe } from './cenariosZoom.ts';
 import { thinHatches } from './thin.ts';
+import type { FillOp } from './types.ts';
 
 const quadrado: Polygon = [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]];
 const distAoSegmento = (p: Vec2, a: Vec2, b: Vec2): number => {
@@ -154,7 +155,7 @@ describe('Linhas finas (tela) valem também para as hachuras', () => {
   it('thinHatches marca como fina só a hachura de papel e copia os objetos (não altera os originais)', () => {
     const original = { polygons: quadrado.map((r) => [r]), color: '#fff', alpha: 1, hatch: { kind: 'diagonal' as const, color: '#454649', papel: hachuraDePrancha(100) } };
     const semPapel = { polygons: [quadrado], color: '#fff', alpha: 1, hatch: { kind: 'diagonal' as const, color: '#777777' } };
-    const fills = [original, semPapel];
+    const fills: FillOp[] = [original, semPapel];
     thinHatches(fills);
     expect(fills[0]!.hatch!.fina).toBe(true);
     expect(original.hatch).not.toHaveProperty('fina');
