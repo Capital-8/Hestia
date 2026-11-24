@@ -57,6 +57,8 @@ export const CHAVES_LUZ = {
   largura: 'luz.largura',
   altura: 'luz.altura',
   raio: 'luz.raio',
+  /** Liga/desliga a sombra da instância (painel Fotometria, L4); só booleano vale. */
+  sombra: 'luz.sombra',
 } as const;
 
 export type ValoresDaInstancia = Record<string, number | string | boolean>;
@@ -214,6 +216,9 @@ export function resolverFonteDeLuz(familia: { luz?: FonteDeLuz }, valoresDaInsta
     if (altura !== undefined && altura > 0) luz.tamanhoMm.altura = altura;
     if (raio !== undefined && raio > 0) luz.tamanhoMm.raio = raio;
   }
+
+  const sombra = valoresDaInstancia?.[CHAVES_LUZ.sombra];
+  if (typeof sombra === 'boolean') luz.projetaSombra = sombra;
 
   return luz;
 }

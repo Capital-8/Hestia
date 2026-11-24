@@ -53,7 +53,10 @@ export const TABS_SOON: RibbonTab[] = [
     p('sis-hvac', t('HVAC', 'HVAC'), [t('Duto', 'Duct')], [t('Tubo flexível', 'Flex Duct')], [t('Difusor', 'Air Terminal')]),
     p('sis-mecanico', t('Mecânico', 'Mechanical'), [t('Equipamento', 'Equipment')], [t('Componente', 'Component'), 'component']),
     p('sis-hidraulica', t('Hidráulica e tubulação', 'Plumbing & Piping'), [t('Tubo', 'Pipe')], [t('Conexão', 'Fitting')], [t('Aparelho sanitário', 'Fixture')]),
-    p('sis-eletrico', t('Elétrico', 'Electrical'), [t('Eletroduto', 'Conduit')], [t('Bandeja', 'Cable Tray')], [t('Luminária', 'Lighting')]),
+    // Elétrico (L4 · LUMINARIA §1): a Luminária deixa de ser "em breve" e vira a ferramenta que coloca uma instância
+    // da categoria Iluminação pelo caminho da Biblioteca (inserção ao vivo: R gira 90°, Esc cancela); o resto da aba
+    // segue o roteiro do Revit (Eletroduto, Bandeja).
+    panel('sis-eletrico', t('Elétrico', 'Electrical'), soon(t('Eletroduto', 'Conduit')), soon(t('Bandeja', 'Cable Tray')), act('lightFixture', 'large', t('Luminária', 'Lighting'))),
   ),
   tab('analisar', t('Analisar', 'Analyze'),
     p('ana-espacos', t('Espaços e zonas', 'Spaces & Zones'), [t('Espaço', 'Space')], [t('Zona', 'Zone')]),
