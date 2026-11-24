@@ -1,0 +1,186 @@
+/* Cartão de dicas da view Render (W17a): botão "i" no canto superior esquerdo e cartão rolável.
+   Usa os tokens do app, então acompanha tema claro/escuro; nada de estilo inline nas classes rv-*. */
+
+.rv-dicas {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.rv-dicas-btn {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  pointer-events: auto;
+  font: 700 15px/1 Georgia, 'Times New Roman', serif;
+  font-style: italic;
+}
+
+.rv-dicas-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rv-dicas-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rv-dicas-btn[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.rv-dicas-cartao {
+  display: flex;
+  width: min(360px, 100%);
+  max-height: min(72vh, 640px);
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  pointer-events: auto;
+  outline: none;
+}
+
+.rv-dicas-cabecalho {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome);
+  border-radius: var(--r) var(--r) 0 0;
+}
+
+.rv-dicas-titulo {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rv-dicas-fechar {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--fg-soft);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.rv-dicas-fechar:hover {
+  border-color: var(--line-strong);
+  color: var(--fg);
+}
+
+.rv-dicas-fechar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-dicas-corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px 10px;
+}
+
+.rv-dicas-grupo + .rv-dicas-grupo {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.rv-dicas-grupo-titulo {
+  margin: 0 0 4px;
+  color: var(--fg-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rv-dicas-lista {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 5px;
+  list-style: none;
+}
+
+.rv-dicas-item {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) 1fr;
+  align-items: start;
+  gap: 8px;
+}
+
+.rv-dicas-teclas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding-top: 1px;
+}
+
+.rv-dicas-rato {
+  color: var(--fg-soft);
+}
+
+.rv-dicas-marca {
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.rv-dicas-kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--sheet);
+  color: var(--fg);
+  font: 10.5px/1.4 var(--font-mono);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rv-dicas-kbd-rato {
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.rv-dicas-descricao {
+  color: var(--fg);
+  font-size: 11px;
+  line-height: 1.4;
+}
