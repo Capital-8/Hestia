@@ -1,0 +1,395 @@
+/* Galeria do modo Render (W10c): grade, cartões, detalhe, captura ampliada e comparador.
+   Tokens do app; nenhum estilo inline (só a variável do divisor da comparação). */
+
+.rv-gal-cabeca-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Cabeçalho fixo e conteúdo com rolagem própria (`UI §8.1`); as sobreposições cobrem esta caixa.
+   Seletor com duas classes para não depender da ordem de importação do `renderView.css`. */
+.rv-root.rv-gallery {
+  position: relative;
+  overflow: hidden;
+}
+
+.rv-gal-rolagem {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+}
+
+.rv-gal-ordenar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-soft);
+  font-size: 12px;
+}
+
+.rv-gal-ordenar select {
+  min-height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+  font: inherit;
+}
+
+.rv-gal-ordenar select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-gal-resumo {
+  margin: 0;
+  color: var(--fg-soft);
+  font-size: 12px;
+}
+
+/* Grade responsiva de `UI §8.1`: 4 colunas ≥1200, 3 ≥900, 2 ≥600, 1 no estreito. */
+.rv-gal-grade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 600px) {
+  .rv-gal-grade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .rv-gal-grade {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .rv-gal-grade {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.rv-gal-cartao {
+  min-width: 0;
+}
+
+.rv-gal-cartao-corpo {
+  position: relative;
+  display: flex;
+}
+
+.rv-gal-cartao-btn {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rv-gal-cartao-btn:hover {
+  border-color: var(--line-strong);
+}
+
+.rv-gal-cartao-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.rv-gal-cartao-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rv-gal-thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: calc(var(--r) - 1px);
+  background: #0e1116;
+}
+
+.rv-gal-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rv-gal-thumb-vazia {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(135deg, #171c23 0 8px, #1d232b 8px 16px);
+}
+
+.rv-gal-selo {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(16 20 26 / 82%);
+  color: #f4f7fa;
+  font: 600 10px var(--font-mono);
+}
+
+.rv-gal-selo-falha {
+  right: auto;
+  left: 6px;
+  background: rgb(122 28 28 / 90%);
+}
+
+.rv-gal-cartao-formato {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgb(16 20 26 / 82%);
+  color: #f4f7fa;
+  font: 600 10px var(--font-mono);
+  pointer-events: none;
+}
+
+.rv-gal-cartao-nome {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rv-gal-cartao-meta {
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
+/* Detalhe da captura (`UI §8.3`: `<dl>` de rótulo/valor). */
+.rv-gal-detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+
+.rv-gal-detalhe-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.rv-gal-detalhe-lista div {
+  display: flex;
+  min-width: 120px;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rv-gal-detalhe-lista dt {
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
+.rv-gal-detalhe-lista dd {
+  margin: 0;
+  font-size: 12px;
+}
+
+.rv-gal-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rv-gal-nota,
+.rv-gal-dica {
+  margin: 0;
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
+.rv-gal-dica {
+  font-size: 12px;
+}
+
+.rv-gal-erro {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+/* Captura ampliada e comparação: tela cheia dentro da view, sem janela nova (U4). */
+.rv-gal-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 16px;
+  background: rgb(8 10 13 / 96%);
+  color: #f4f7fa;
+}
+
+.rv-gal-overlay-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.rv-gal-overlay-nome {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rv-gal-overlay-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgb(244 247 250 / 72%);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rv-gal-overlay-corpo {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.rv-gal-ampliada {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.rv-gal-overlay-estado {
+  margin: 0;
+  color: rgb(244 247 250 / 72%);
+  font-size: 12px;
+}
+
+.rv-gal-comparador {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r);
+  background: #0e1116;
+}
+
+.rv-gal-comparador-base,
+.rv-gal-comparador-topo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* A segunda captura cobre a primeira até o divisor (variável CSS, sem pixel inline). */
+.rv-gal-comparador-topo {
+  clip-path: inset(0 calc(100% - var(--rv-gal-divisor, 50%)) 0 0);
+}
+
+.rv-gal-comparador-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.rv-gal-comparador-rotulo {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  max-width: 42%;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(16 20 26 / 82%);
+  color: #f4f7fa;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rv-gal-comparador-rotulo-b {
+  right: 8px;
+  left: auto;
+}
+
+.rv-gal-comparador-slider {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+  opacity: 0.001;
+}
+
+.rv-gal-comparador-slider:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+/* Linha do divisor: o `range` cobre a área para arrastar, mas o usuário vê onde está o corte. */
+.rv-gal-comparador-divisor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--rv-gal-divisor, 50%);
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgb(8 10 13 / 60%);
+  pointer-events: none;
+}
+
+.rv-gal-comparador-divisor::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: rgb(16 20 26 / 86%);
+  content: '';
+  transform: translate(-50%, -50%);
+}

@@ -75,7 +75,7 @@ export interface RenderViewCapacidades {
 }
 
 export interface RenderViewShellState {
-  /** Modo galeria (tela cheia dentro da view; vazio na F1). */
+  /** Modo galeria (tela cheia dentro da view; W10c em `ui/render/galeria/`). Abrir pausa a prévia. */
   gallery: boolean;
   navMode: RenderNavMode;
   paused: boolean;

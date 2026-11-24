@@ -24,7 +24,6 @@ import {
   alternarGaleriaRender,
   alternarPausaRender,
   capturarRender,
-  fecharGaleriaRender,
   larguraPainel,
   useRenderView,
 } from '../../editor/renderView.ts';
@@ -36,6 +35,7 @@ import { RenderPanel, type RenderPanelRender, type RenderPanelResetSectionId, ty
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
 import { sectionResetPatch } from './panel/projectSettings.ts';
 import type { RenderPanelCapabilities } from './panel/OutputSection.tsx';
+import { GaleriaRender } from './galeria/GaleriaRender.tsx';
 import './renderView.css';
 
 /** O que a composição aceita de fora (teste/override); em produção a integração fornece tudo. */
@@ -46,6 +46,8 @@ export interface RenderViewProps {
   painelCapabilities?: RenderPanelCapabilities;
   /** A aba Render é a ativa? Inativa mantém sessão/backend e só pausa a prévia (`UI §3.4`). */
   ativa?: boolean;
+  /** Força o modo galeria a partir de fora (teste/override); em produção vem da casca (`renderView.ts`). */
+  galeria?: boolean;
 }
 
 const statusDoPainel = (state: RenderPanelStatus['state'], backend: RenderPanelStatus['backend'], message: string): RenderPanelStatus => ({ state, backend, message });
@@ -60,10 +62,11 @@ const SESSAO_PENDENTE: RenderStageSessao = {
   definirModo: () => undefined,
 };
 
-export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus, painelCapabilities, ativa = true }: RenderViewProps): ReactElement {
+export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus, painelCapabilities, ativa = true, galeria }: RenderViewProps): ReactElement {
   const { t } = useT();
   const projeto = useProject();
   const s = useRenderView();
+  const galeriaAberta = galeria ?? s.gallery;
   const render = useMemo(() => renderOf(projeto), [projeto]);
   const somenteLeitura = renderBlockStatus(projeto) === 'newer';
   const integracao = useMemo(() => integracaoRenderView(), []);
@@ -181,31 +184,9 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     integracao.atualizarSettings();
   };
 
-  if (s.gallery) {
-    return (
-      <section className="rv-root rv-gallery" aria-label={t('rv_aria_gallery')} role="region">
-        <header className="rv-gallery-head">
-          <h2 className="rv-gallery-title">{t('rv_gallery_title')}</h2>
-          <button type="button" className="rv-btn" onClick={() => fecharGaleriaRender()}>
-            {t('rv_gallery_back')}
-          </button>
-        </header>
-        <div className="rv-gallery-empty">
-          <p className="rv-gallery-empty-title">{t('rv_gallery_empty_title')}</p>
-          <p className="rv-gallery-empty-body">{t('rv_gallery_empty_body')}</p>
-          <button
-            type="button"
-            className="rv-btn rv-btn-primary"
-            onClick={() => {
-              fecharGaleriaRender();
-              capturarRender();
-            }}
-          >
-            {t('rv_gallery_cta')}
-          </button>
-        </div>
-      </section>
-    );
+  if (galeriaAberta) {
+    // W10c: galeria completa (grade da pasta de saída, abrir, excluir e comparar lado a lado).
+    return <GaleriaRender />;
   }
 
   const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere };
