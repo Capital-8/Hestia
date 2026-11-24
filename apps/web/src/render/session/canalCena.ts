@@ -6,10 +6,29 @@
  * ficam pendentes e são aplicados quando a sessão volta à prévia.
  */
 
-import { applyDelta, type SceneDelta, type SceneSnapshot } from '@hestia/plugin-api';
+import { applyDelta, type SceneDelta, type SceneEntity, type SceneOp, type SceneSnapshot } from '@hestia/plugin-api';
 import { CacheCaixas, caixaDaCena, type Caixa3 } from '../camera/orbit.ts';
+import { diffLuzes } from '../../plugins/luzesDaCena.ts';
 import { snapshotParaOFio } from './malhasCompartilhadas.ts';
 import type { RenderSessionState } from './types.ts';
+
+/** Entidade igual sem serializar a geometria: id, `mesh.hash` e o resto por valor (o mesmo critério do `diffScene`). */
+function mesmaEntidade(a: SceneEntity, b: SceneEntity): boolean {
+  if ((a.mesh?.hash ?? null) !== (b.mesh?.hash ?? null)) return false;
+  return JSON.stringify({ ...a, mesh: null }) === JSON.stringify({ ...b, mesh: null });
+}
+
+/**
+ * A cena fora das luzes é idêntica? Guarda do atalho de delta: o `diffScene` do contrato não emite
+ * `texture.update` (§4.1), então uma mudança de textura (hash/uri) não pode ser mascarada por um delta só de luz.
+ */
+function mesmaCenaSemLuzes(a: SceneSnapshot, b: SceneSnapshot): boolean {
+  if (a.entities.length !== b.entities.length) return false;
+  for (let i = 0; i < a.entities.length; i++) if (!mesmaEntidade(a.entities[i]!, b.entities[i]!)) return false;
+  return (
+    JSON.stringify(a.materials) === JSON.stringify(b.materials) && JSON.stringify(a.textures) === JSON.stringify(b.textures)
+  );
+}
 
 export interface AcoesCanalCena {
   estado(): RenderSessionState;
@@ -76,10 +95,28 @@ export class CanalCena {
       this.acoes.notificar();
       return;
     }
+    const anterior = this.cena;
     this.cena = cena;
     this.caixa = caixaDaCena(cena, this.caixas);
-    this.enviarSnapshot();
+    // L2b: quando só as luzes mudam (ex.: Fotometria, mover/editar sem tocar na malha), o fio leva
+    // `light.add|update|remove` em vez do snapshot inteiro. Mudança de geometria/material/textura continua indo como
+    // snapshot — o delta genérico do contrato não cobre `texture.update` e valida refs op a op (§4.1/§4.4).
+    const delta = anterior ? this.deltaSoDeLuzes(anterior, cena) : null;
+    if (delta) {
+      this.acoes.enviar({ t: 'scene.delta', delta: { baseRevision: anterior!.revision, revision: cena.revision, ops: delta } });
+    } else {
+      this.enviarSnapshot();
+    }
     this.acoes.notificar();
+  }
+
+  /** Delta com só operações `light.*`, ou `null` quando algo além das luzes mudou (aí vale o snapshot inteiro). */
+  private deltaSoDeLuzes(anterior: SceneSnapshot, cena: SceneSnapshot): SceneOp[] | null {
+    // `CONTRATO-CENA §4.2`: delta publicado tem `revision = baseRevision + 1`.
+    if (cena.revision !== anterior.revision + 1) return null;
+    const ops = diffLuzes(anterior.lights, cena.lights);
+    if (ops.length === 0) return null;
+    return mesmaCenaSemLuzes(anterior, cena) ? ops : null;
   }
 
   /** Delta de cena; revisão fora de ordem pede `scene.resync`. */

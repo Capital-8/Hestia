@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { isComponent, meshHashOf, parseSlot, slotDeComponente, type Material, type Project, type SobreposicoesDe } from '@hestia/model';
-import type { SceneContent, SceneEntity, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
+import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
 import { ACABAMENTOS_PROCEDURAIS, APARENCIA_VIDRO, MATERIAIS_DE_COMPONENTE, type AparenciaVidro } from '@hestia/render';
@@ -10,6 +10,7 @@ import { texturaProceduralDoMaterial, texturasDoMaterial } from './sceneTexturas
 import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
 import { avisarSobreposicao, glossDoContrato, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 import { blocoVisivel, type EstadoDaVista } from '../render/integracao/sceneVisibilidade.ts';
+import { luzesDaCena, type AvisoDeLuz } from './luzesDaCena.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -187,13 +188,23 @@ export function materialDaCena(m: Material, texturas: TexturasDaCena): { materia
   return { material: { ...base, ...tx.campos }, texturas: tx.texturas };
 }
 
-/** Opções da cena fora das texturas (B4.4): avisos de sobreposição por instância dos componentes da biblioteca. */
+/** Opções da cena fora das texturas (B4.4): avisos de sobreposição por instância e de luz descartada (L2b). */
 export interface OpcoesSobreposicoes {
   /**
    * Aviso estruturado de sobreposição (`sobreposicao_orfa`: slot órfão ou `ref` inexistente), emitido uma vez por
    * sessão pelo sistema único de avisos (`avisosTextura.ts`). Padrão: `console.warn`.
    */
   aviso?: (a: AvisoTextura) => void;
+  /**
+   * Aviso estruturado de luz descartada (`luzesDaCena.ts`: falhou no `validateSceneLight` do contrato 1.3), uma vez
+   * por sessão. Padrão: uma linha em `console.warn`; a montagem nunca lança.
+   */
+  avisoDeLuz?: (a: AvisoDeLuz) => void;
+}
+
+/** Conteúdo da cena do `sceneExport` com as luzes do contrato 1.3 (ausente = nenhuma luminária no projeto). */
+export interface SceneContentComLuzes extends SceneContent {
+  lights?: SceneLight[];
 }
 
 /**
@@ -203,6 +214,8 @@ export interface OpcoesSobreposicoes {
  * `visibilidade` (A5) é o estado da vista: blocos e componentes da biblioteca que o 3D esconde (oculto por id, categoria
  * de bloco desligada, nível fora da vista) não entram na cena — e a mudança chega ao render como `entity.remove`/`add` do
  * `diffScene`, sem campo novo no contrato. Ausente = tudo visível (saída idêntica à de antes da A5).
+ * Luminárias (L2b): cada instância de família com bloco `luz` visível vira uma `SceneLight` no contrato 1.3
+ * (`luzesDaCena.ts`, já em cd/cd/m²); sem luminária o campo `lights` fica ausente e a saída é a mesma de antes.
  */
 export function buildSceneContent(
   project: Project,
@@ -211,7 +224,7 @@ export function buildSceneContent(
   blocos: OpcoesBlocos | false = {},
   sobreposicoes: OpcoesSobreposicoes = {},
   visibilidade?: EstadoDaVista,
-): SceneContent {
+): SceneContentComLuzes {
   const materialPrincipal = new Map<string, string | null>();
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
@@ -347,5 +360,8 @@ export function buildSceneContent(
   entities.sort((a, b) => (a.id < b.id ? -1 : 1));
   const materials = [...materiais.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
   const textures = [...sceneTextures.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
-  return { projectName: project.name, entities, materials, textures };
+  // Luzes das instâncias com bloco `luz` (L2b): mesma visibilidade da A5 das entidades; sem luminária o campo fica
+  // AUSENTE (a saída e o `sceneHash` são os de antes da 1.3, `CONTRATO-CENA §5.3`).
+  const lights = luzesDaCena(project, visibilidade, sobreposicoes.avisoDeLuz);
+  return { projectName: project.name, entities, materials, textures, ...(lights.length > 0 ? { lights } : {}) };
 }

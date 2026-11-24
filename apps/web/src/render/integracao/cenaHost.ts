@@ -124,7 +124,8 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
     {},
     visibilidade,
   );
-  diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length}`);
+  const luzes = conteudo.lights ?? [];
+  diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length} luzes=${luzes.length}`);
   return {
     contract: RENDER_CONTRACT,
     projectId: opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`,
@@ -138,6 +139,8 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
     entities: conteudo.entities,
     materials: conteudo.materials,
     textures: conteudo.textures,
+    // 1.3: luzes artificiais (cd/cd/m²) já convertidas; ausente sem luminária, como nos snapshots anteriores.
+    ...(luzes.length > 0 ? { lights: luzes } : {}),
     camera: opcoes.camera,
     terrain: { planeFallback: { color: '#9d9c96', roughness: 0.95 } },
     overrides: {},
