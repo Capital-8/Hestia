@@ -196,7 +196,8 @@ export function wallTypes(lang: Lang = 'pt'): WallType[] {
     ]),
     wt('wt_wood', t(lang, 'md_wall_wood'), 'WF-15', t(lang, 'md_wall_wood_desc'), [
       L('finish1', 'mat_madeira_topo', 0.012, true),
-      L('thermal', 'mat_la', 0.09),
+      // O vão entre montantes (lã) e a chapa estrutural formam o núcleo, contíguos: o núcleo vai da lã à chapa.
+      L('structure', 'mat_la', 0.09),
       L('structure', 'mat_madeira_topo', 0.012),
       L('finish1', 'mat_gesso', 0.0125, true),
     ]),
