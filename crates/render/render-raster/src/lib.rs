@@ -24,6 +24,8 @@
 
 pub mod ao;
 pub mod ao_cpu;
+pub mod area_lights;
+pub mod area_lights_cpu;
 pub mod brdf;
 pub mod culling;
 pub mod gbuffer;
