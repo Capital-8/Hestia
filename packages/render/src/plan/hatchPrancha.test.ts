@@ -3,7 +3,7 @@ import type { Polygon, Vec2 } from '@hestia/geom';
 import type { HatchKind } from '@hestia/model';
 import { HATCH_SPACING, hachuraDePrancha, hatchSegments, medidasDaHachura } from './hatch.ts';
 import { CODIGO_HACHURA } from './lotesGpu.ts';
-import { hachuraCobre } from './rasterSoftware.ts';
+import { hachuraCobertura, hachuraCobre } from './rasterSoftware.ts';
 
 const quadrado: Polygon = [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]];
 const distAoSegmento = (p: Vec2, a: Vec2, b: Vec2): number => {
@@ -15,17 +15,17 @@ const distAoSegmento = (p: Vec2, a: Vec2, b: Vec2): number => {
 };
 
 describe('hachura de prancha em mm de papel', () => {
-  it('as medidas valem no papel: em 1:100 o passo de 1,5 mm é 0,15 m e a linha de 0,09 mm tem piso de 1 px', () => {
+  it('as medidas valem no papel: em 1:100 o passo de 1,5 mm é 0,15 m e a linha de 0,09 mm tem piso de 0,5 px', () => {
     const p = hachuraDePrancha(100);
     expect(p).toEqual({ pitchMm: 1.5, lineMm: 0.09, dotMm: 0.3, escala: 100 });
     const m = medidasDaHachura(p, 50);
     expect(m.espaco).toBeCloseTo(0.15, 12);
-    // 0,09 mm × (100/1000) × 50 px/m = 0,45 px → piso de 1 px; ponto: 0,3 mm × 0,1 × 50 = 1,5 px
-    expect(m.linhaPx).toBe(1);
+    // 0,09 mm × (100/1000) × 50 px/m = 0,45 px → piso de 0,5 px; ponto: 0,3 mm × 0,1 × 50 = 1,5 px
+    expect(m.linhaPx).toBe(0.5);
     expect(m.pontoPx).toBeCloseTo(1.5, 12);
   });
 
-  it('em 1:50 a linha é de 0,13 mm e engrossa com o zoom acima do piso de 1 px', () => {
+  it('em 1:50 a linha é de 0,13 mm e engrossa com o zoom acima do piso de 0,5 px', () => {
     const p = hachuraDePrancha(50);
     expect(p.lineMm).toBe(0.13);
     // 0,13 mm × (50/1000) × 400 px/m = 2,6 px
@@ -88,4 +88,47 @@ describe('o espelho em software do shader concorda com o gerador de CPU (padrõe
       expect(concordam / total).toBeGreaterThanOrEqual(0.96);
     });
   }
+});
+
+describe('cobertura analítica da hachura (antialiasing)', () => {
+  const zoom = 100;
+  const espaco = 0.15;
+
+  it('uma linha mais fina que o pixel sai como fio parcial: 0,4 px de largura dá 40 % de cobertura no centro', () => {
+    // diagonal de índice 0: x = y = 0,3 está sobre a linha (diag1 = 0)
+    expect(hachuraCobertura(1, 0.3, 0.3, zoom, 0, espaco, 0.4, 2, espaco / 4)).toBeCloseTo(0.4, 9);
+  });
+
+  it('uma linha de 2 px cobre 100 % no centro e 50 % a 1 px do centro (a borda dela)', () => {
+    expect(hachuraCobertura(1, 0.3, 0.3, zoom, 0, espaco, 2, 2, espaco / 4)).toBeCloseTo(1, 9);
+    // ponto com diag1 = 0,01 m = 1 px do centro da linha
+    expect(hachuraCobertura(1, 0.3, 0.3 + 0.01 * Math.SQRT2, zoom, 0, espaco, 2, 2, espaco / 4)).toBeCloseTo(0.5, 9);
+  });
+
+  it('longe das linhas a cobertura é 0 (meio passo = 7,5 px do centro)', () => {
+    // diag1 = 0,075 m: ponto (0,3 ; 0,3 + 0,075·√2)
+    expect(hachuraCobertura(1, 0.3, 0.3 + 0.075 * Math.SQRT2, zoom, 0, espaco, 2, 2, espaco / 4)).toBe(0);
+  });
+
+  it('a borda de um tracejado também é suavizada: no fim do trecho pintado do gesso a cobertura é 50 %', () => {
+    // gesso: pintado 10/16 do passo; no limite (x = 0,09375), em cima da linha horizontal de 2 px
+    expect(hachuraCobertura(3, (espaco * 10) / 16, 0, zoom, 0, espaco, 2, 2, espaco / 4)).toBeCloseTo(0.5, 9);
+  });
+
+  it('nunca passa de 1 nem fica negativa, em nenhum padrão', () => {
+    for (const codigo of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      for (let i = 0; i < 60; i++) {
+        for (let j = 0; j < 60; j++) {
+          const c = hachuraCobertura(codigo, i * 0.0137, j * 0.0119, zoom, 0, espaco, 1.3, 1.5, espaco / 4);
+          expect(c).toBeGreaterThanOrEqual(0);
+          expect(c).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it('abaixo do zoom mínimo não cobre nada; o sólido cobre tudo', () => {
+    expect(hachuraCobertura(1, 0.3, 0.3, 10, 40, espaco, 2, 2, espaco / 4)).toBe(0);
+    expect(hachuraCobertura(0, 0.31, 0.77, zoom, 0, espaco, 2, 2, espaco / 4)).toBe(1);
+  });
 });

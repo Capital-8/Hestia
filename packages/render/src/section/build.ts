@@ -152,7 +152,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       { x: x0, y: l.z },
       { x: x1, y: l.z },
     ];
-    strokes.push({ pts: edge, closed: false, widthPx: 1, color: theme.inkSoft, alpha: 0.9, dash: [10, 5] });
+    strokes.push({ pts: edge, closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9, dash: [10, 5] });
     // Símbolo NBR/Revit de nível no corte: triângulo invertido meio-preenchido (P&B) na extremidade direita da linha.
     const mPerMm = style.scale / 1000;
     const triH = 3.2 * mPerMm;
@@ -163,10 +163,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     const topR = { x: tip.x + triW, y: tip.y + triH };
     // Contorno aberto (fecha na ponta) e metade esquerda "preenchida" por traços horizontais: só traços, sem `fills` nem contorno
     // fechado, para o símbolo não contar como elemento do modelo (nada visível = nenhum preenchimento).
-    strokes.push({ pts: [tip, topL, topR, tip], closed: false, widthPx: 1, color: theme.inkSoft, alpha: 0.9 });
+    strokes.push({ pts: [tip, topL, topR, tip], closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9 });
     // Uma só linha em serpentina: sobe pelo eixo e vai e volta até a aresta esquerda (hachura da metade), sem traços soltos de 2 pontos.
     const em = (f: number, fx: number): Vec2 => ({ x: tip.x - triW * fx, y: tip.y + triH * f });
-    strokes.push({ pts: [tip, em(0.25, 0), em(0.25, 0.25), em(0.5, 0.5), em(0.5, 0), em(0.75, 0), em(0.75, 0.75), em(0.75, 0), topM], closed: false, widthPx: 1, color: theme.inkSoft, alpha: 0.9 });
+    strokes.push({ pts: [tip, em(0.25, 0), em(0.25, 0.25), em(0.5, 0.5), em(0.5, 0), em(0.75, 0), em(0.75, 0.75), em(0.75, 0), topM], closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9 });
     labels.push({
       at: edge[1]!,
       text: `${l.name} ${fmt(unitsOf(input.project), cotaExibida(input.project, l.z))}`,
@@ -426,7 +426,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // elemento oculto nesta vista), a silhueta do motor (que une tudo) é refeita só com os itens que ficaram.
   const hiddenAny = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
   const silhouette = hiddenAny || hasHidden || roofItems.length > 0 ? (silhouetteParts.length > 0 ? semFrestas(union(...silhouetteParts)) : []) : s.silhouette;
-  for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, widthPx: 2.2, color: theme.ink, alpha: 1 });
+  for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth('wall')), color: theme.ink, alpha: 1 });
 
   // Anotações da vista de corte/elevação (cotas, textos, detalhes e etiquetas), por cima do desenho do modelo. A
   // geometria delas é `(t,z)`: distância ao longo do corte e cota. Sem `annotations`, nada muda no desenho.

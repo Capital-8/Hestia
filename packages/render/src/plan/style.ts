@@ -89,7 +89,9 @@ export function planStyleOf(p: Project, levelId: Id, zoom: number, scaleOverride
   const g = levelGraphicsOf(p, levelId);
   const gp = graphicsOf(p);
   const visual: PlanVisual = isPlanVisual(g.style) ? g.style : 'hiddenLine';
-  const prancha = g.estiloPrancha === true;
+  // Linha oculta é o visual de prancha de CAD (superfícies em papel, hachura cinza, pesos pela escala); a cor de material
+  // só aparece no Sombreado. O campo antigo `estiloPrancha` das vistas é ignorado.
+  const prancha = true;
   const saved = p.levels.find((l) => l.id === levelId)?.graphics !== undefined;
   const detail: DetailLevel = saved ? detailOf(g, gp) : (p.settings.detail ?? 'medium');
   const escala = scaleOverride && scaleOverride > 0 ? scaleOverride : g.scale;
@@ -108,7 +110,7 @@ export const espessuraDeProjecao = (pt: Pick<PlanPaint, 'projPx' | 'proj'>): Esp
 
 /** Estilo de uma categoria sem substituição nenhuma (padrão do Hestia) no `zoom` dado. */
 export function defaultPaint(c: GraphicsCategory, zoom: number): PlanPaint {
-  return paintOf(graphicsOf({}), c, defaultOverride(), zoom, DEFAULT_VIEW_GRAPHICS.scale, 'hiddenLine', false);
+  return paintOf(graphicsOf({}), c, defaultOverride(), zoom, DEFAULT_VIEW_GRAPHICS.scale, 'hiddenLine', true);
 }
 
 /**

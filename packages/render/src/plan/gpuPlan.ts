@@ -178,66 +178,68 @@ uniform float uPontoE;
 varying vec2 vMundo;
 varying float vZoomMin;
 const float COS45 = 0.7071067811865476;
-/** 1 quando a coordenada s está a menos de meia px de uma linha da grade de espaçamento uEspaco. */
-float perto(float s, float meia) {
-  float k = floor(s / uEspaco + 0.5);
-  return step(abs(s - k * uEspaco) * uZoom, meia);
-}
-/** Igual a perto, com passo próprio p (os padrões de prancha usam múltiplos do passo base). */
-float pertoP(float s, float p, float meia) {
+/**
+ * Cobertura analítica (antialiasing): a opacidade do pixel é a fração dele que a linha cobre. Linha de largura w px, a
+ * distância d (px) do centro dela ao centro do pixel: cobertura = clamp(w/2 + 1/2 - d), limitada a w (uma linha de 0,4 px
+ * sai como um fio de 40 % de opacidade, não como um pixel inteiro). s é a coordenada normal à família, p o passo (m).
+ */
+float cobLinha(float s, float p, float w) {
   float k = floor(s / p + 0.5);
-  return step(abs(s - k * p) * uZoom, meia);
+  float d = abs(s - k * p) * uZoom;
+  return min(w, clamp(0.5 * w + 0.5 - d, 0.0, 1.0));
+}
+/**
+ * Cobertura de um tracejado ao longo da coordenada u (m): período per, trecho pintado de comprimento on, a partir de
+ * fase (m). A borda do trecho também é suavizada (meio pixel de cada lado).
+ */
+float cobTraco(float u, float per, float on, float fase) {
+  float f = mod(u - fase, per);
+  float sd = f <= on ? min(f, on - f) : -min(f - on, per - f);
+  return clamp(0.5 + sd * uZoom, 0.0, 1.0);
 }
 void main() {
   if (uZoom < vZoomMin) discard;
-  // Em prancha a espessura vem do papel (uLinhaM, uPontoE em metros de mundo) com piso de uLinhaPx / uPontoPx; sem papel
-  // esses dois são 0 e valem os pixels fixos de sempre.
+  // Em prancha a espessura vem do papel (uLinhaM, uPontoE em metros de mundo) com um piso em px (uLinhaPx, uPontoPx);
+  // sem papel esses dois são 0 e valem os pixels fixos de sempre.
   float linhaPx = max(uLinhaPx, uLinhaM * uZoom);
   float pontoPx = max(uPontoPx, uPontoE * uZoom);
-  float meiaLinha = 0.5 * linhaPx;
   float c = 0.0;
+  float diag1 = (-vMundo.x + vMundo.y) * COS45;
+  float diag2 = (vMundo.x + vMundo.y) * COS45;
   if (uKind == 0) {
     // Sólido: a cor de preenchimento inteira (o zoom mínimo continua valendo).
     c = 1.0;
   } else if (uKind == 1 || uKind == 2) {
-    c = max(c, perto((-vMundo.x + vMundo.y) * COS45, meiaLinha));
-    if (uKind == 2) c = max(c, perto((vMundo.x + vMundo.y) * COS45, meiaLinha));
+    c = cobLinha(diag1, uEspaco, linhaPx);
+    if (uKind == 2) c = max(c, cobLinha(diag2, uEspaco, linhaPx));
   } else if (uKind == 3) {
     // Gesso: linha horizontal contínua, pintada em 10/16 do passo ao longo de x.
-    float f = fract(vMundo.x / uEspaco);
-    c = perto(vMundo.y, meiaLinha) * step(f, 10.0 / 16.0);
+    c = cobLinha(vMundo.y, uEspaco, linhaPx) * cobTraco(vMundo.x, uEspaco, uEspaco * 10.0 / 16.0, 0.0);
   } else if (uKind == 4) {
-    // Pontos: um traço de uPontoM m a partir do meio do passo, na linha horizontal, com uPontoPx de espessura.
-    float dx = (fract(vMundo.x / uEspaco) - 0.5) * uEspaco;
-    c = perto(vMundo.y, 0.5 * pontoPx) * step(0.0, dx) * step(dx, uPontoM);
+    // Pontos: um traço de uPontoM m a partir do meio do passo, na linha horizontal, com pontoPx de espessura.
+    c = cobLinha(vMundo.y, uEspaco, pontoPx) * cobTraco(vMundo.x, uEspaco, uPontoM, 0.5 * uEspaco);
   } else if (uKind == 5) {
     // Alvenaria: retas a 45° no passo base e a −45° em 3 passos.
-    c = max(c, perto((-vMundo.x + vMundo.y) * COS45, meiaLinha));
-    c = max(c, pertoP((vMundo.x + vMundo.y) * COS45, 3.0 * uEspaco, meiaLinha));
+    c = max(cobLinha(diag1, uEspaco, linhaPx), cobLinha(diag2, 3.0 * uEspaco, linhaPx));
   } else if (uKind == 6) {
     // Concreto: retas a 45° em 3 passos e pontos em malha de 1,3 passo, linhas ímpares deslocadas meio passo.
-    c = max(c, pertoP((-vMundo.x + vMundo.y) * COS45, 3.0 * uEspaco, meiaLinha));
+    c = cobLinha(diag1, 3.0 * uEspaco, linhaPx);
     float passo = 1.3 * uEspaco;
     float linha = floor(vMundo.y / passo + 0.5);
     float desl = mod(abs(linha), 2.0) > 0.5 ? 0.5 * passo : 0.0;
-    float dxp = mod(vMundo.x - desl, passo);
-    c = max(c, pertoP(vMundo.y, passo, 0.5 * pontoPx) * step(dxp, uPontoM));
+    c = max(c, cobLinha(vMundo.y, passo, pontoPx) * cobTraco(vMundo.x, passo, uPontoM, desl));
   } else if (uKind == 7) {
     // Madeira: retas horizontais em 0,8 passo.
-    c = pertoP(vMundo.y, 0.8 * uEspaco, meiaLinha);
+    c = cobLinha(vMundo.y, 0.8 * uEspaco, linhaPx);
   } else if (uKind == 8) {
     // Isolante: retas a 45° no passo base, tracejadas (pintado 1,5 e vazio 0,75 do passo, fase 0 na origem).
-    float u = (vMundo.x + vMundo.y) * COS45;
-    float per = 2.25 * uEspaco;
-    c = perto((-vMundo.x + vMundo.y) * COS45, meiaLinha) * step(fract(u / per), 1.5 / 2.25);
+    c = cobLinha(diag1, uEspaco, linhaPx) * cobTraco(diag2, 2.25 * uEspaco, 1.5 * uEspaco, 0.0);
   } else if (uKind == 9) {
     // Terra: retas a −45° em 2 passos, tracejadas (pintado 1 e vazio 1 passo).
-    float u = (vMundo.x - vMundo.y) * COS45;
-    float per = 2.0 * uEspaco;
-    c = pertoP((vMundo.x + vMundo.y) * COS45, 2.0 * uEspaco, meiaLinha) * step(fract(u / per), 0.5);
+    c = cobLinha(diag2, 2.0 * uEspaco, linhaPx) * cobTraco((vMundo.x - vMundo.y) * COS45, 2.0 * uEspaco, uEspaco, 0.0);
   }
-  if (c < 0.5) discard;
-  gl_FragColor = vec4(uCor, uAlfa);
+  if (c < 0.02) discard;
+  gl_FragColor = vec4(uCor, uAlfa * c);
   #include <colorspace_fragment>
 }
 `;
@@ -350,8 +352,8 @@ export class PlanScene {
         uAlfa: { value: lote.alpha },
         uKind: { value: CODIGO_HACHURA[h.kind] },
         uEspaco: { value: papel ? papel.pitchMm * (papel.escala / 1000) : HACHURA_GPU.espaco },
-        uLinhaPx: { value: papel ? 1 : HACHURA_GPU.linhaPx },
-        uPontoPx: { value: papel ? 1 : HACHURA_GPU.pontoPx },
+        uLinhaPx: { value: papel ? 0.5 : HACHURA_GPU.linhaPx },
+        uPontoPx: { value: papel ? 0.6 : HACHURA_GPU.pontoPx },
         uPontoM: { value: papel ? (papel.pitchMm * (papel.escala / 1000)) / 4 : HACHURA_GPU.pontoM },
         uLinhaM: { value: papel ? papel.lineMm * (papel.escala / 1000) : 0 },
         uPontoE: { value: papel ? papel.dotMm * (papel.escala / 1000) : 0 },

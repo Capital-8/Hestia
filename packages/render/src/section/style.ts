@@ -52,10 +52,12 @@ export function sectionStyleOf(p: Project, zoom: number): SectionStyle {
   const g = sectionGraphicsOf(p);
   const gp = graphicsOf(p);
   const visual: PlanVisual = isPlanVisual(g.style) ? g.style : 'hiddenLine';
-  const prancha = g.estiloPrancha === true;
+  // Linha oculta é o visual de prancha de CAD; o campo antigo `estiloPrancha` das vistas é ignorado.
+  const prancha = true;
   const saved = p.sectionGraphics !== undefined;
   const detail = saved ? detailOf(g, gp) : (p.settings.detail ?? 'medium');
   const paint = {} as Record<GraphicsCategory, PlanPaint>;
   for (const c of GRAPHICS_CATEGORIES) paint[c] = paintOf(gp, c, g.overrides[c], zoom, g.scale, visual, prancha);
-  return { saved, scale: g.scale, detail, visual, partial: g.partialStructure, paint };
+  // `saved: true` sempre: o corte desenha com os pesos de pena da escala também quando a vista nunca foi ajustada.
+  return { saved: true, scale: g.scale, detail, visual, partial: g.partialStructure, paint };
 }

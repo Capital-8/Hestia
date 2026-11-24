@@ -81,33 +81,33 @@ function chordsOf(polys: Poly[], dir: SheetPoint, pitch: number): Chord[] {
 const at = (dir: SheetPoint, c: number, s: number): SheetPoint => ({ x: -c * dir.y + s * dir.x, y: c * dir.x + s * dir.y });
 
 /** Traços de uma família de retas em `dir`, recortados ao polígono. */
-function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PITCH_MM): SheetPath[] {
+function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PITCH_MM, lw = LINE_MM): SheetPath[] {
   return chordsOf(polys, dir, pitch).map((ch) => ({
     pts: [at(dir, ch.c, ch.s0), at(dir, ch.c, ch.s1)],
     closed: false,
-    widthMm: LINE_MM,
+    widthMm: lw,
     color,
   }));
 }
 
 /** Traços de um tracejado em `dir`: fase 0 na origem da reta, pintado `on` e vazio `gap` (mm de papel). */
-function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string): SheetPath[] {
+function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string, lw = LINE_MM): SheetPath[] {
   const period = on + gap;
   const out: SheetPath[] = [];
   for (const ch of chordsOf(polys, dir, pitch)) {
     for (let k = Math.floor(ch.s0 / period); k * period < ch.s1; k++) {
       const s0 = Math.max(ch.s0, k * period);
       const s1 = Math.min(ch.s1, k * period + on);
-      if (s1 - s0 > EPS) out.push({ pts: [at(dir, ch.c, s0), at(dir, ch.c, s1)], closed: false, widthMm: LINE_MM, color });
+      if (s1 - s0 > EPS) out.push({ pts: [at(dir, ch.c, s0), at(dir, ch.c, s1)], closed: false, widthMm: lw, color });
     }
   }
   return out;
 }
 
 /** Pontos de `concrete`: malha de 1,3 × o passo, com as linhas ímpares deslocadas meio passo. */
-function concreteDotsOf(polys: Poly[], color: string): SheetFill[] {
+function concreteDotsOf(polys: Poly[], color: string, dot = DOT_MM): SheetFill[] {
   const step = 1.3 * HATCH_PITCH_MM;
-  const h = DOT_MM / 2;
+  const h = dot / 2;
   const squares: Poly[] = [];
   const dir = { x: 1, y: 0 };
   for (const ch of chordsOf(polys, dir, step)) {
@@ -124,8 +124,8 @@ function concreteDotsOf(polys: Poly[], color: string): SheetFill[] {
 }
 
 /** Pontos de `dots`: uma malha de quadradinhos nos nós de DOT_PITCH_MM que caem dentro do conjunto. */
-function dotsOf(polys: Poly[], color: string): SheetFill[] {
-  const h = DOT_MM / 2;
+function dotsOf(polys: Poly[], color: string, dot = DOT_MM): SheetFill[] {
+  const h = dot / 2;
   const squares: Poly[] = [];
   for (const ch of chordsOf(polys, { x: 1, y: 0 }, DOT_PITCH_MM)) {
     for (let s = Math.ceil(ch.s0 / DOT_PITCH_MM) * DOT_PITCH_MM; s <= ch.s1; s += DOT_PITCH_MM) {
@@ -142,31 +142,34 @@ function dotsOf(polys: Poly[], color: string): SheetFill[] {
  * Partes de hachura de um polígono (já em mm de papel) para o padrão `kind`, na cor `color` (já misturada ao papel).
  * `solid` cobre o polígono com a cor da hachura; `none` não desenha nada.
  */
-export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string): ViewportParts {
+export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string, papel?: { lineMm: number; dotMm: number }): ViewportParts {
   const parts = emptyParts();
+  // Estilo de prancha: a espessura da linha e do ponto vem do papel na escala da vista; sem ele, as de sempre.
+  const lw = papel?.lineMm ?? LINE_MM;
+  const dot = papel?.dotMm ?? DOT_MM;
   if (kind === 'none') return parts;
   if (kind === 'solid') parts.fills.push({ polygons: polys, color });
-  if (kind === 'dots') parts.fills.push(...dotsOf(polys, color));
-  if (kind === 'diagonal' || kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color));
-  if (kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color));
+  if (kind === 'dots') parts.fills.push(...dotsOf(polys, color, dot));
+  if (kind === 'diagonal' || kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, HATCH_PITCH_MM, lw));
+  if (kind === 'cross') parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, HATCH_PITCH_MM, lw));
   if (kind === 'brick') {
     // Alvenaria: família principal a 45° no passo base e a cruzada a −45° três vezes mais espaçada.
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color));
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, 3 * HATCH_PITCH_MM));
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, HATCH_PITCH_MM, lw));
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, color, 3 * HATCH_PITCH_MM, lw));
   }
   if (kind === 'concrete') {
     // Concreto: poucas retas a 45° e a malha de pontos deslocada meio passo nas linhas ímpares.
-    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, 3 * HATCH_PITCH_MM));
-    parts.fills.push(...concreteDotsOf(polys, color));
+    parts.paths.push(...linesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, color, 3 * HATCH_PITCH_MM, lw));
+    parts.fills.push(...concreteDotsOf(polys, color, dot));
   }
-  if (kind === 'timber') parts.paths.push(...linesOf(polys, { x: 1, y: 0 }, color, 0.8 * HATCH_PITCH_MM));
+  if (kind === 'timber') parts.paths.push(...linesOf(polys, { x: 1, y: 0 }, color, 0.8 * HATCH_PITCH_MM, lw));
   if (kind === 'insulation') {
     // Isolante: tracejado a 45° no passo base; pintado 1,5p, vazio 0,75p.
-    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, HATCH_PITCH_MM, 1.5 * HATCH_PITCH_MM, 0.75 * HATCH_PITCH_MM, color));
+    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, HATCH_PITCH_MM, 1.5 * HATCH_PITCH_MM, 0.75 * HATCH_PITCH_MM, color, lw));
   }
   if (kind === 'earth') {
     // Terra: tracejado a −45° com passo 2p; pintado p, vazio p.
-    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, 2 * HATCH_PITCH_MM, HATCH_PITCH_MM, HATCH_PITCH_MM, color));
+    parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: -SQRT1_2 }, 2 * HATCH_PITCH_MM, HATCH_PITCH_MM, HATCH_PITCH_MM, color, lw));
   }
   return parts;
 }

@@ -187,7 +187,7 @@ export function medidasDaHachura(papel: HachuraPapel | undefined, zoom: number):
   const k = papel.escala / 1000;
   return {
     espaco: papel.pitchMm * k,
-    linhaPx: Math.max(1, papel.lineMm * k * zoom),
-    pontoPx: Math.max(1, papel.dotMm * k * zoom),
+    linhaPx: Math.max(0.5, papel.lineMm * k * zoom),
+    pontoPx: Math.max(0.6, papel.dotMm * k * zoom),
   };
 }
