@@ -6,9 +6,10 @@ use render_raster::gi_trace::{GiUniform, GI_SHADER};
 use render_raster::ground_mask::depth_step_m;
 use render_raster::params::{
     GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS,
-    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M,
+    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_SHADER, SHADOW_SHADER};
+use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
 use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
 use wgpu::naga::{front::wgsl, Module, ShaderStage, TypeInner};
 
@@ -29,6 +30,7 @@ fn shaders_do_raster_parseiam_e_validam_na_cpu() {
         ("screen", SCREEN_SHADER),
         ("shadow", SHADOW_SHADER),
         ("ao", AO_SHADER),
+        ("shadow_denoise", SHADOW_DENOISE_SHADER),
     ] {
         validate(name, source);
     }
@@ -139,4 +141,50 @@ fn constantes_do_gi_no_wgsl_batem_com_params_rs() {
         .parse()
         .expect("u32");
     assert_eq!(valor, GI_LOCAL_SIZE);
+}
+
+// --- Denoise da máscara de sombra (F4.4) ------------------------------------------------------
+
+#[test]
+fn shadow_denoise_parseia_com_os_dois_computes() {
+    let (module, _) = validate("shadow_denoise", SHADOW_DENOISE_SHADER);
+    let entries: Vec<(&str, ShaderStage)> = module.entry_points.iter().map(|entry| (entry.name.as_str(), entry.stage)).collect();
+    for name in ["cs_temporal", "cs_atrous"] {
+        assert!(entries.contains(&(name, ShaderStage::Compute)), "{name} ausente: {entries:?}");
+    }
+    assert_eq!(entries.len(), 2, "{entries:?}");
+}
+
+#[test]
+fn shadow_denoise_struct_do_uniform_bate_com_o_tamanho_rust() {
+    // `DenoiseParams` (WGSL) = 3 vetores de 16 B = 48 B, mesmo tamanho de `ShadowDenoiseUniform`.
+    let (module, _) = validate("shadow_denoise", SHADOW_DENOISE_SHADER);
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("DenoiseParams")).then_some(ty))
+        .expect("struct DenoiseParams");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("DenoiseParams não é struct");
+    };
+    assert_eq!(*span as usize, std::mem::size_of::<ShadowDenoiseUniform>());
+    assert_eq!(*span, 48);
+    assert_eq!(members.len(), 3);
+}
+
+#[test]
+fn constantes_do_denoise_no_wgsl_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(SHADOW_DENOISE_SHADER, "SHADOW_DENOISE_FAR_M"), SHADOW_DENOISE_FAR_M);
+    let line = SHADOW_DENOISE_SHADER
+        .lines()
+        .find(|line| line.starts_with("const SHADOW_DENOISE_LOCAL_SIZE: u32 = "))
+        .expect("const SHADOW_DENOISE_LOCAL_SIZE");
+    let valor: u32 = line["const SHADOW_DENOISE_LOCAL_SIZE: u32 = ".len()..]
+        .trim_end_matches(';')
+        .trim_end_matches('u')
+        .parse()
+        .expect("u32");
+    assert_eq!(valor, SHADOW_DENOISE_LOCAL_SIZE);
+    // Pesos B3 literais, iguais aos de `shadow_denoise_cpu::B3` (1/16, 4/16, 6/16, 4/16, 1/16).
+    assert!(SHADOW_DENOISE_SHADER.contains("array<f32, 5>(1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0)"));
 }
