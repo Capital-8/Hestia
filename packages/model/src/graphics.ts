@@ -215,9 +215,9 @@ export const DEFAULT_VIEW_GRAPHICS: ViewGraphics = {
   style: 'hiddenLine',
   partialStructure: 'entire',
   overrides: defaultOverrides(),
-  // Linhas finas desligadas por padrão: a tela segue os pesos de pena da escala (hierarquia de prancha de CAD). O usuário
-  // pode ligá-las na vista ("Linhas finas (tela)") para um desenho de rascunho com todos os traços de 1 px.
-  thinLines: false,
+  // Linhas finas (tela) ligadas por padrão em todas as vistas: contornos e hachuras ficam em fio de 1 px na tela. A
+  // plotagem (prancha, PDF e DXF) nunca usa este modo. O usuário pode desligá-las para ver os pesos de pena na tela.
+  thinLines: true,
 };
 
 /**

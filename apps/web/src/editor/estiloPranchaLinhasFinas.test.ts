@@ -4,27 +4,28 @@ import { applyPenSet } from './penSetActions.ts';
 
 const store = (): ProjectStore => new ProjectStore(createEmptyProject());
 
-describe('estilo de prancha e linhas finas da tela', () => {
-  it('aplicar o conjunto Prancha técnica desliga as linhas finas na planta e no corte (os pesos de pena passam a valer)', () => {
+describe('Linhas finas (tela): ligadas por padrão em todas as vistas', () => {
+  it('a planta de todos os níveis e o corte leem linhas finas ligadas quando nada foi salvo', () => {
+    const s = createEmptyProject();
+    for (const l of s.levels) expect(levelGraphicsOf(s, l.id).thinLines).toBe(true);
+    expect(sectionGraphicsOf(s).thinLines).toBe(true);
+  });
+
+  it('aplicar um conjunto de penas não mexe nas linhas finas', () => {
     const s = store();
-    expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(true);
-    expect(applyPenSet(s, 'sheet').ok).toBe(true);
+    for (const id of ['sheet', 'heavy', 'light', 'standard']) {
+      expect(applyPenSet(s, id).ok).toBe(true);
+      expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(true);
+      expect(sectionGraphicsOf(s.project).thinLines).toBe(true);
+    }
+  });
+
+  it('desligar as linhas finas numa vista vale só para ela e um conjunto de penas aplicado depois não as religa', () => {
+    const s = store();
+    s.exec({ type: 'setLevelGraphics', levelId: 'lv_0', patch: { thinLines: false } });
     expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(false);
-    expect(sectionGraphicsOf(s.project).thinLines).toBe(false);
-  });
-
-  it('voltar ao Padrão do Hestia religa as linhas finas das vistas que estavam em prancha', () => {
-    const s = store();
-    applyPenSet(s, 'sheet');
-    applyPenSet(s, 'standard');
-    expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(true);
     expect(sectionGraphicsOf(s.project).thinLines).toBe(true);
-  });
-
-  it('aplicar o Padrão num projeto que nunca ligou o estilo não grava gráficos nas vistas', () => {
-    const s = store();
-    applyPenSet(s, 'standard');
-    expect(s.project.levels[0]!.graphics).toBeUndefined();
-    expect(s.project.sectionGraphics).toBeUndefined();
+    applyPenSet(s, 'sheet');
+    expect(levelGraphicsOf(s.project, 'lv_0').thinLines).toBe(false);
   });
 });
