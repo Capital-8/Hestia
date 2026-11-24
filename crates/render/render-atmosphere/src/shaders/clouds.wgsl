@@ -1,0 +1,476 @@
+// W14b — nuvens volumétricas: densidade por ruído procedural com perfil vertical por tipo
+// (§4.1–§4.2), marcha e iluminação do sol/ambiente (§4.3), cirros (§4.4) e sombra de nuvem no
+// chão (§2.6) como escalar. A referência é `clouds_cpu.rs` (mesma matemática); o módulo é
+// independente do frame graph — o coordenador liga depois.
+//
+// Saídas: `cs_clouds` grava radiância (RGB cd/m² linear) e transmitância (escalar repetido) numa
+// passada de compute; `cs_cloud_shadow` grava a sombra 1×1 do ponto `shadow_point`. As texturas são
+// `Rgba32Float` escrita por storage (nada de pixel trafegando no protocolo).
+//
+// Desvios declarados: laje horizontal local (Z-up) em vez da casca esférica; ruído fBm procedural
+// com semente fixa no lugar de `weather`/`cirrus`/`cloudShape`; `contrails` desligado.
+
+const PI: f32 = 3.14159265358979;
+
+// spec: SPEC-ATMOSFERA-V2 §4.1 — densidade base da nuvem (m⁻¹).
+const CLOUD_DENSITY_BASE: f32 = 0.12;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — escala do weather: 0,7·xz/10 000 m.
+const CLOUD_WEATHER_SCALE: f32 = 0.00007;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — domínio do ruído 3D: mundo/(1,5·thickness).
+const CLOUD_NOISE_DOMAIN: f32 = 1.5;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — limiar do ruído na razão de cobertura (0,6).
+const CLOUD_COVERAGE_NOISE: f32 = 0.6;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — cobertura mínima para amostrar (0,01).
+const CLOUD_COVERAGE_MIN: f32 = 0.01;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — fator 5 do remap da cobertura.
+const CLOUD_COVERAGE_GAIN: f32 = 5.0;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
+const CLOUD_COVERAGE_EPSILON: f32 = 1.000001;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — atenuação da luz do sol pela nuvem (0,8; 0,1; 0,002).
+const CLOUD_SUN_ATTENUATION_R: f32 = 0.8;
+const CLOUD_SUN_ATTENUATION_G: f32 = 0.1;
+const CLOUD_SUN_ATTENUATION_B: f32 = 0.002;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — ganho cromático da atenuação (2; 0,8; 0,4).
+const CLOUD_SUN_GAIN_R: f32 = 2.0;
+const CLOUD_SUN_GAIN_G: f32 = 0.8;
+const CLOUD_SUN_GAIN_B: f32 = 0.4;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — powder: exp(−80·dC) e peso τ·0,2.
+const CLOUD_POWDER_DENSITY: f32 = 80.0;
+const CLOUD_POWDER_TAU: f32 = 0.2;
+// spec: SPEC-ATMOSFERA-V2 §2.2 — fase HG dual-lobe g = (−0,2; 0,8), peso 0,7 no frontal.
+const CLOUD_PHASE_G_BACK: f32 = -0.2;
+const CLOUD_PHASE_G_FORWARD: f32 = 0.8;
+const CLOUD_PHASE_WEIGHT: f32 = 0.7;
+// spec: SPEC-ATMOSFERA-V2 §2.2 — μ escalado por canal (1; 0,9; 0,81) — fase cromática.
+const CLOUD_PHASE_CHANNEL_R: f32 = 1.0;
+const CLOUD_PHASE_CHANNEL_G: f32 = 0.9;
+const CLOUD_PHASE_CHANNEL_B: f32 = 0.81;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — ambiente 0,2·LUT_irr e perfil 0,8 + 1,5·max(0, h−0,1).
+const CLOUD_AMBIENT: f32 = 0.2;
+const CLOUD_AMBIENT_BASE: f32 = 0.8;
+const CLOUD_AMBIENT_GAIN: f32 = 1.5;
+const CLOUD_AMBIENT_BIAS: f32 = 0.1;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — múltiplo espalhamento 15e−8 e tinta (0,3; 0,375; 0,45).
+const CLOUD_MULTIPLE: f32 = 0.00000015;
+const CLOUD_MULTIPLE_TINT_R: f32 = 0.3;
+const CLOUD_MULTIPLE_TINT_G: f32 = 0.375;
+const CLOUD_MULTIPLE_TINT_B: f32 = 0.45;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — passo da marcha de luz (30 m).
+const CLOUD_LIGHT_STEP_M: f32 = 30.0;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — passos da marcha de luz no preset `high` (12).
+const CLOUD_LIGHT_STEPS: u32 = 12u;
+// spec: SPEC-ATMOSFERA-V2 §8.4 — passos da marcha de nuvem no preset `high` (96).
+const CLOUD_MARCH_STEPS: u32 = 96u;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — early out da transmitância (0,001).
+const CLOUD_TRANSMITTANCE_EARLY: f32 = 0.001;
+// spec: SPEC-ATMOSFERA-V2 §2.6 — passos da sombra de nuvem (100) e força (default 1).
+const CLOUD_SHADOW_STEPS: u32 = 100u;
+const CLOUD_SHADOW_STRENGTH: f32 = 1.0;
+// spec: SPEC-ATMOSFERA-V2 §4.4 — cirros: ganhos 1,2/0,6, limiares 0,6/0,7, τ 0,002 e extinção 2,0.
+const CIRRUS_GAIN_LOW: f32 = 1.2;
+const CIRRUS_GAIN_HIGH: f32 = 0.6;
+const CIRRUS_THRESHOLD_LOW: f32 = 0.6;
+const CIRRUS_THRESHOLD_HIGH: f32 = 0.7;
+const CIRRUS_LIGHT_TAU: f32 = 0.002;
+const CIRRUS_EXTINCTION: f32 = 2.0;
+// spec: SPEC-ATMOSFERA-V2 §4.4 — 0,8·dir/(|dir.z|+0,02), 3e−4 do offset e 0,03/0,02 do ruído.
+const CIRRUS_UV_SCALE: f32 = 0.8;
+const CIRRUS_HORIZON_EPS: f32 = 0.02;
+const CIRRUS_OFFSET_SCALE: f32 = 0.0003;
+const CIRRUS_NOISE_LOW: f32 = 0.03;
+const CIRRUS_NOISE_HIGH: f32 = 0.02;
+const CIRRUS_NOISE_OFFSET_LOW: f32 = 0.03;
+const CIRRUS_NOISE_OFFSET_HIGH: f32 = 0.005;
+// spec: SPEC-ATMOSFERA-V2 §4.4 — textura dos cirros em 0,5·uv (R) e 0,4·uv (G).
+const CIRRUS_TEX_LOW: f32 = 0.5;
+const CIRRUS_TEX_HIGH: f32 = 0.4;
+// ficha W14b §4.1/§4.4 — surrogates procedurais dos assets (frequências e oitavas).
+const CLOUD_WEATHER_FREQ: f32 = 512.0;
+const CLOUD_WEATHER_OCTAVES: u32 = 3u;
+const CLOUD_NOISE_FREQ: f32 = 128.0;
+const CLOUD_NOISE_OCTAVES: u32 = 4u;
+// ficha W14b §4.1/§4.4 — contraste do surrogate procedural (ver `clouds.rs`).
+const CLOUD_NOISE_CONTRAST: f32 = 2.5;
+const CIRRUS_NOISE_FREQ: f32 = 128.0;
+const CIRRUS_OCTAVES: u32 = 3u;
+const CIRRUS_TEX_FREQ: f32 = 8.0;
+// ficha W14b §8.1 — sementes fixas do ruído (determinismo; sem tempo nem aleatoriedade).
+const CLOUD_SEED_WEATHER_R: u32 = 1337u;
+const CLOUD_SEED_WEATHER_G: u32 = 7331u;
+const CLOUD_SEED_WEATHER_B: u32 = 31337u;
+const CLOUD_SEED_NOISE: u32 = 2024u;
+const CLOUD_SEED_CIRRUS: u32 = 4242u;
+const CLOUD_SEED_CIRRUS_TEX: u32 = 5150u;
+
+struct CloudsFrame {
+    inv_view_proj: mat4x4<f32>,
+    camera_pos: vec4<f32>,
+    sun_dir: vec4<f32>,
+    sun_light: vec4<f32>,
+    sky_light: vec4<f32>,
+    cloud: vec4<f32>,
+    cloud_offset: vec4<f32>,
+    cirrus: vec4<f32>,
+    march: vec4<u32>,
+    shadow_point: vec4<f32>,
+    screen: vec4<f32>,
+};
+
+struct RayResult {
+    radiance: vec3<f32>,
+    transmittance: f32,
+};
+
+@group(0) @binding(0) var<uniform> frame: CloudsFrame;
+@group(1) @binding(0) var radiance_out: texture_storage_2d<rgba32float, write>;
+@group(1) @binding(1) var transmittance_out: texture_storage_2d<rgba32float, write>;
+@group(1) @binding(2) var shadow_out: texture_storage_2d<rgba32float, write>;
+
+// ---------------------------------------------------------------------------------------------
+// Ruído procedural determinístico (o mesmo algoritmo de `clouds_cpu.rs`)
+// ---------------------------------------------------------------------------------------------
+
+fn hash_u32(x: u32) -> u32 {
+    var v = x;
+    v ^= v >> 16u;
+    v *= 0x7feb352du;
+    v ^= v >> 15u;
+    v *= 0x846ca68bu;
+    v ^= v >> 16u;
+    return v;
+}
+
+fn hash_unit(x: i32, y: i32, z: i32, seed: u32) -> f32 {
+    let value = (bitcast<u32>(x) * 0x9e3779b1u) ^ (bitcast<u32>(y) * 0x85ebca77u) ^ (bitcast<u32>(z) * 0xc2b2ae3du) ^ (seed * 0x27d4eb2fu);
+    return f32(hash_u32(value)) * (1.0 / 4294967296.0);
+}
+
+fn hash01(seed: u32) -> f32 {
+    return f32(hash_u32(seed)) * (1.0 / 4294967296.0);
+}
+
+fn smooth_ramp(t: f32) -> f32 {
+    return t * t * (3.0 - 2.0 * t);
+}
+
+fn contrast(n: f32) -> f32 {
+    return clamp(0.5 + (n - 0.5) * CLOUD_NOISE_CONTRAST, 0.0, 1.0);
+}
+
+fn smooth01(low: f32, high: f32, x: f32) -> f32 {
+    let delta = high - low;
+    if (abs(delta) < 1e-6) {
+        return select(0.0, 1.0, x >= low);
+    }
+    return smooth_ramp(clamp((x - low) / delta, 0.0, 1.0));
+}
+
+fn noise2(p: vec2<f32>, seed: u32) -> f32 {
+    let base = floor(p);
+    let f = p - base;
+    let i = vec2<i32>(base);
+    let w = vec2<f32>(smooth_ramp(f.x), smooth_ramp(f.y));
+    let c00 = hash_unit(i.x, i.y, 0, seed);
+    let c10 = hash_unit(i.x + 1, i.y, 0, seed);
+    let c01 = hash_unit(i.x, i.y + 1, 0, seed);
+    let c11 = hash_unit(i.x + 1, i.y + 1, 0, seed);
+    return mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y);
+}
+
+fn noise3(p: vec3<f32>, seed: u32) -> f32 {
+    let base = floor(p);
+    let f = p - base;
+    let i = vec3<i32>(base);
+    let w = vec3<f32>(smooth_ramp(f.x), smooth_ramp(f.y), smooth_ramp(f.z));
+    let c000 = hash_unit(i.x, i.y, i.z, seed);
+    let c100 = hash_unit(i.x + 1, i.y, i.z, seed);
+    let c010 = hash_unit(i.x, i.y + 1, i.z, seed);
+    let c110 = hash_unit(i.x + 1, i.y + 1, i.z, seed);
+    let c001 = hash_unit(i.x, i.y, i.z + 1, seed);
+    let c101 = hash_unit(i.x + 1, i.y, i.z + 1, seed);
+    let c011 = hash_unit(i.x, i.y + 1, i.z + 1, seed);
+    let c111 = hash_unit(i.x + 1, i.y + 1, i.z + 1, seed);
+    let x00 = mix(c000, c100, w.x);
+    let x10 = mix(c010, c110, w.x);
+    let x01 = mix(c001, c101, w.x);
+    let x11 = mix(c011, c111, w.x);
+    return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z);
+}
+
+fn fbm2(p: vec2<f32>, seed: u32, octaves: u32) -> f32 {
+    var q = p;
+    var amp = 0.5;
+    var sum = 0.0;
+    var norm = 0.0;
+    for (var octave = 0u; octave < octaves; octave++) {
+        sum += amp * noise2(q, seed + octave * 1013u);
+        norm += amp;
+        q = q * 2.0 + vec2<f32>(17.0, 31.0);
+        amp *= 0.5;
+    }
+    return sum / norm;
+}
+
+fn fbm3(p: vec3<f32>, seed: u32, octaves: u32) -> f32 {
+    var q = p;
+    var amp = 0.5;
+    var sum = 0.0;
+    var norm = 0.0;
+    for (var octave = 0u; octave < octaves; octave++) {
+        sum += amp * noise3(q, seed + octave * 1013u);
+        norm += amp;
+        q = q * 2.0 + vec3<f32>(17.0, 31.0, 47.0);
+        amp *= 0.5;
+    }
+    return sum / norm;
+}
+
+fn normalize3(v: vec3<f32>) -> vec3<f32> {
+    let len = length(v);
+    return select(vec3<f32>(0.0, 0.0, 1.0), v / len, len > 1e-20);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Densidade e perfil vertical (§4.1–§4.2)
+// ---------------------------------------------------------------------------------------------
+
+fn vertical_profile(h: f32, kind: f32) -> f32 {
+    let r = clamp(kind, 0.0, 1.0);
+    let low = vec4<f32>(0.0, 0.06, 0.13, 0.08);
+    let mid = vec4<f32>(0.0, 0.2, 0.7, 0.4);
+    let high = vec4<f32>(0.1, 0.4, 1.0, 0.8);
+    var a = mix(low, mid, min(2.0 * r, 1.0));
+    a = mix(a, high, max(0.0, 2.0 * r - 1.0));
+    return smooth01(a.x, a.y, h) * smooth01(a.z, a.w, h);
+}
+
+fn weather(p: vec3<f32>) -> vec3<f32> {
+    let offset = vec2<f32>(frame.cloud_offset.x, frame.cloud_offset.y);
+    let uv = vec2<f32>((p.x + offset.x) * CLOUD_WEATHER_SCALE, (p.y + offset.y) * CLOUD_WEATHER_SCALE);
+    let sample = uv * CLOUD_WEATHER_FREQ;
+    return vec3<f32>(
+        contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
+        contrast(fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES)),
+        contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
+    );
+}
+
+fn density_at(p: vec3<f32>) -> f32 {
+    let base = frame.cloud.x;
+    let thickness = frame.cloud.y;
+    let density = frame.cloud.z;
+    let variety = frame.cloud.w;
+    if (thickness <= 0.0) {
+        return 0.0;
+    }
+    let h = (p.z - base) / thickness;
+    if (h < 0.0 || h >= 1.0) {
+        return 0.0;
+    }
+    let w = weather(p);
+    var cov = mix(w.z, w.y, variety);
+    // O remap de §4.1 só é definido com limiar ≤ 1 (0 = sem nuvem no contrato).
+    let threshold = clamp(1.0 - density + 0.5 * h, 0.0, 1.0);
+    cov = clamp((cov - threshold) / (CLOUD_COVERAGE_EPSILON - threshold), 0.0, 1.0);
+    cov *= vertical_profile(h, w.x);
+    if (cov < CLOUD_COVERAGE_MIN) {
+        return 0.0;
+    }
+    let domain = thickness * CLOUD_NOISE_DOMAIN;
+    let q = vec3<f32>(p.x / domain + frame.cloud_offset.z, p.y / domain + frame.cloud_offset.w, p.z / domain) * CLOUD_NOISE_FREQ;
+    let n = 1.0 - fbm3(q, CLOUD_SEED_NOISE, CLOUD_NOISE_OCTAVES);
+    let ratio = clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
+    return CLOUD_DENSITY_BASE * mix(max(0.0, 1.0 - 2.0 * w.x), 1.0, h) * pow(CLOUD_COVERAGE_GAIN * ratio, 1.0 - h);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Iluminação (§2.2, §2.5, §4.3)
+// ---------------------------------------------------------------------------------------------
+
+fn hg(mu: f32, g: f32) -> f32 {
+    let g2 = g * g;
+    let denom = pow(max(1.0 + g2 - 2.0 * g * mu, 1e-4), 1.5);
+    return (1.0 - g2) / (4.0 * PI * denom);
+}
+
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    return a + (b - a) * t;
+}
+
+fn phase_cloud(mu: f32) -> vec3<f32> {
+    let channel_r = lerp(hg(mu * CLOUD_PHASE_CHANNEL_R, CLOUD_PHASE_G_BACK), hg(mu * CLOUD_PHASE_CHANNEL_R, CLOUD_PHASE_G_FORWARD), CLOUD_PHASE_WEIGHT);
+    let channel_g = lerp(hg(mu * CLOUD_PHASE_CHANNEL_G, CLOUD_PHASE_G_BACK), hg(mu * CLOUD_PHASE_CHANNEL_G, CLOUD_PHASE_G_FORWARD), CLOUD_PHASE_WEIGHT);
+    let channel_b = lerp(hg(mu * CLOUD_PHASE_CHANNEL_B, CLOUD_PHASE_G_BACK), hg(mu * CLOUD_PHASE_CHANNEL_B, CLOUD_PHASE_G_FORWARD), CLOUD_PHASE_WEIGHT);
+    return vec3<f32>(channel_r, channel_g, channel_b);
+}
+
+fn sun_attenuation(tau: f32) -> vec3<f32> {
+    return vec3<f32>(
+        exp(-tau * CLOUD_SUN_ATTENUATION_R) * CLOUD_SUN_GAIN_R,
+        exp(-tau * CLOUD_SUN_ATTENUATION_G) * CLOUD_SUN_GAIN_G,
+        exp(-tau * CLOUD_SUN_ATTENUATION_B) * CLOUD_SUN_GAIN_B,
+    );
+}
+
+fn powder_factor(density: f32, tau: f32) -> f32 {
+    let edge = 0.5 + 0.5 * clamp(1.0 - 2.0 * exp(-CLOUD_POWDER_DENSITY * density), 0.0, 1.0);
+    return lerp(edge, 1.0, clamp(tau * CLOUD_POWDER_TAU, 0.0, 1.0));
+}
+
+fn slab_interval(origin: vec3<f32>, dir: vec3<f32>, base: f32, top: f32) -> vec2<f32> {
+    if (abs(dir.z) < 1e-6 || top <= base) {
+        return vec2<f32>(0.0, 0.0);
+    }
+    let ta = (base - origin.z) / dir.z;
+    let tb = (top - origin.z) / dir.z;
+    let t0 = max(min(ta, tb), 0.0);
+    let t1 = max(ta, tb);
+    if (t1 <= t0) {
+        return vec2<f32>(0.0, 0.0);
+    }
+    return vec2<f32>(t0, t1);
+}
+
+fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
+    if (sun.z <= 0.0) {
+        return 0.0;
+    }
+    var tau = 0.0;
+    var q = p;
+    for (var k = 0u; k < frame.march.y; k++) {
+        tau += density_at(q) * CLOUD_LIGHT_STEP_M;
+        q += sun * CLOUD_LIGHT_STEP_M;
+    }
+    return tau;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cirros (§4.4)
+// ---------------------------------------------------------------------------------------------
+
+fn cirrus_optical_depth(dir: vec3<f32>) -> f32 {
+    let amount = frame.cirrus.x;
+    if (amount <= 0.0) {
+        return 0.0;
+    }
+    let offset = vec2<f32>(frame.cloud_offset.x, frame.cloud_offset.y) * CIRRUS_OFFSET_SCALE;
+    let denom = abs(dir.z) + CIRRUS_HORIZON_EPS;
+    let uv = vec2<f32>(dir.x, dir.y) * CIRRUS_UV_SCALE / denom + offset;
+    let noise_low = (uv + offset * CIRRUS_NOISE_OFFSET_LOW) * CIRRUS_NOISE_LOW * CIRRUS_NOISE_FREQ;
+    let noise_high = (uv + offset * CIRRUS_NOISE_OFFSET_HIGH) * CIRRUS_NOISE_HIGH * CIRRUS_NOISE_FREQ;
+    let n_low = contrast(fbm2(noise_low, CLOUD_SEED_CIRRUS, CIRRUS_OCTAVES));
+    let n_high = contrast(fbm2(noise_high, CLOUD_SEED_CIRRUS, CIRRUS_OCTAVES));
+    let m_low = clamp((n_low - 1.0 + CIRRUS_THRESHOLD_LOW * amount) / amount, 0.0, 1.0);
+    let m_high = clamp((n_high - 1.0 + CIRRUS_THRESHOLD_HIGH * amount) / amount, 0.0, 1.0);
+    let tex_low = fbm2(uv * CIRRUS_TEX_LOW * CIRRUS_TEX_FREQ, CLOUD_SEED_CIRRUS_TEX, CIRRUS_OCTAVES);
+    let tex_high = fbm2(uv * CIRRUS_TEX_HIGH * CIRRUS_TEX_FREQ, CLOUD_SEED_CIRRUS_TEX, CIRRUS_OCTAVES);
+    return CIRRUS_GAIN_LOW * smooth_ramp(m_low) * tex_low + CIRRUS_GAIN_HIGH * smooth_ramp(m_high) * tex_high;
+}
+
+fn cirrus_result(dir: vec3<f32>) -> RayResult {
+    let tau = cirrus_optical_depth(dir);
+    if (tau <= 0.0) {
+        return RayResult(vec3<f32>(0.0), 1.0);
+    }
+    let sun = normalize3(frame.sun_dir.xyz);
+    let phase = phase_cloud(dot(dir, sun));
+    let transmitted = sun_attenuation(CIRRUS_LIGHT_TAU);
+    let source = transmitted * phase * frame.sun_light.rgb + CLOUD_AMBIENT * frame.sky_light.rgb;
+    return RayResult(source * tau, exp(-tau * CIRRUS_EXTINCTION));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Marcha principal (§4.3) e sombra de nuvem (§2.6)
+// ---------------------------------------------------------------------------------------------
+
+fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
+    let base = frame.cloud.x;
+    let thickness = frame.cloud.y;
+    let sun = normalize3(frame.sun_dir.xyz);
+    var out = RayResult(vec3<f32>(0.0), 1.0);
+    if (thickness > 0.0) {
+        let interval = slab_interval(eye, dir, base, base + thickness);
+        if (interval.y > interval.x) {
+            let step = (interval.y - interval.x) / f32(frame.march.x);
+            let jitter = hash01(seed);
+            let phase = phase_cloud(dot(dir, sun));
+            for (var index = 0u; index < frame.march.x; index++) {
+                let t = interval.x + (f32(index) + jitter) * step;
+                if (t >= interval.y) {
+                    break;
+                }
+                let p = eye + dir * t;
+                let rho = density_at(p);
+                if (rho > 0.0) {
+                    let h = (p.z - base) / thickness;
+                    let tau = light_tau(p, sun);
+                    let extinction = exp(-rho * step);
+                    let transmitted = sun_attenuation(tau);
+                    let powder = powder_factor(rho, tau);
+                    let height = CLOUD_AMBIENT_BASE + CLOUD_AMBIENT_GAIN * max(0.0, h - CLOUD_AMBIENT_BIAS);
+                    let ambient = CLOUD_AMBIENT * frame.sky_light.rgb * height;
+                    let multiple = CLOUD_MULTIPLE * vec3<f32>(CLOUD_MULTIPLE_TINT_R, CLOUD_MULTIPLE_TINT_G, CLOUD_MULTIPLE_TINT_B) * frame.sun_light.rgb * height;
+                    let source = transmitted * powder * frame.sun_light.rgb * phase + ambient + multiple;
+                    out.radiance += out.transmittance * source * (1.0 - extinction);
+                    out.transmittance *= extinction;
+                }
+                if (out.transmittance < CLOUD_TRANSMITTANCE_EARLY) {
+                    break;
+                }
+            }
+        }
+    }
+    let cirrus = cirrus_result(dir);
+    out.radiance += out.transmittance * cirrus.radiance;
+    out.transmittance *= cirrus.transmittance;
+    return out;
+}
+
+fn cloud_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
+    if (sun.z <= 0.0 || frame.cloud.y <= 0.0) {
+        return 1.0;
+    }
+    let interval = slab_interval(point, sun, frame.cloud.x, frame.cloud.x + frame.cloud.y);
+    if (interval.y <= interval.x) {
+        return 1.0;
+    }
+    let step = (interval.y - interval.x) / f32(CLOUD_SHADOW_STEPS);
+    var tau = 0.0;
+    for (var index = 0u; index < CLOUD_SHADOW_STEPS; index++) {
+        let t = interval.x + (f32(index) + 0.5) * step;
+        tau += density_at(point + sun * t) * step;
+    }
+    return clamp(exp(-tau * CLOUD_SHADOW_STRENGTH), 0.0, 1.0);
+}
+
+fn ray_direction(pixel: vec2<f32>) -> vec3<f32> {
+    let uv = pixel * frame.screen.zw;
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let far_clip = vec4<f32>(ndc, 0.0, 1.0);
+    let world = frame.inv_view_proj * far_clip;
+    return normalize(world.xyz / world.w - frame.camera_pos.xyz);
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_clouds(@builtin(global_invocation_id) id: vec3<u32>) {
+    let size = vec2<u32>(u32(frame.screen.x), u32(frame.screen.y));
+    if (id.x >= size.x || id.y >= size.y) {
+        return;
+    }
+    let pixel = vec2<f32>(f32(id.x) + 0.5, f32(id.y) + 0.5);
+    let dir = ray_direction(pixel);
+    let seed = frame.march.z ^ (id.x * 0x9e3779b1u) ^ (id.y * 0x85ebca77u);
+    let result = march_clouds(frame.camera_pos.xyz, dir, seed);
+    let pixel_coord = vec2<i32>(i32(id.x), i32(id.y));
+    textureStore(radiance_out, pixel_coord, vec4<f32>(result.radiance, 1.0));
+    textureStore(transmittance_out, pixel_coord, vec4<f32>(result.transmittance, result.transmittance, result.transmittance, 1.0));
+}
+
+@compute @workgroup_size(1, 1, 1)
+fn cs_cloud_shadow(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x > 0u || id.y > 0u) {
+        return;
+    }
+    let value = cloud_shadow_at(frame.shadow_point.xyz, normalize3(frame.sun_dir.xyz));
+    textureStore(shadow_out, vec2<i32>(0, 0), vec4<f32>(value, value, value, 1.0));
+}

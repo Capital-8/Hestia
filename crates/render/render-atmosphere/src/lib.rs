@@ -15,6 +15,8 @@
 //! referência continua sendo `bruneton_cpu`/`multiplo`.
 
 pub mod bruneton_cpu;
+pub mod clouds;
+pub mod clouds_cpu;
 pub mod gpu_params;
 pub mod multiplo;
 pub mod params;
