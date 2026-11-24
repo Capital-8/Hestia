@@ -53,7 +53,7 @@ export interface OpcoesCena {
 let headless: { projeto: Project; visibilidade: string; cena: ModelScene } | null = null;
 
 /** Chave estável do estado de visibilidade que a cena 3D usa (determinística: listas ordenadas). */
-function chaveDeVisibilidade(visibilidade?: EstadoDaVista): string {
+export function chaveDeVisibilidade(visibilidade?: EstadoDaVista): string {
   const ocultos = visibilidade?.ocultos;
   const categorias = visibilidade?.categoriasOcultas;
   return `${ocultos && ocultos.size > 0 ? [...ocultos].sort().join(',') : ''}|${categorias && categorias.size > 0 ? [...categorias].sort().join(',') : ''}`;

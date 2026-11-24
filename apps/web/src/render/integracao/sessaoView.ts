@@ -18,26 +18,25 @@ import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
 import {
   perfilDoHost,
   useRenderView,
-  webgpuDisponivel,
   type RenderPerfil,
   type RenderViewActions,
-  type RenderViewBackendId,
-  type RenderViewCapacidades,
 } from '../../editor/renderView.ts';
 import { lerCascaRender, guardarCascaRender, limparCascaRender } from '../../editor/renderViewSessao.ts';
 import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
 import { RenderSessionStore, type OpcoesSessaoRender } from '../session/store.ts';
 import type { RenderSessionSnapshot } from '../session/types.ts';
-import type { RenderStageCapacidades, RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
+import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
 import { portaRenderDoDesktop } from '../portaTauri.ts';
+import { supervisorDaView } from '../supervisor.ts';
+import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
+import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
+import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
 import { criarDiagDeSessao, diag } from './diagRender.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
-import { prepararTexturasParaSidecar, temTexturaProceduralPendente } from './texturasLocais.ts';
-import { prepararTexturasDeBlocos, temTexturaDeBlocoPendente } from './texturasBlocos.ts';
-import { planejarPrevia } from './planoPrevia.ts';
+import type { FasePreAquecimento } from './preAquecimento.ts';
 
 const INTERVALO_CENA_MS = 400;
 
@@ -49,50 +48,8 @@ function chaveDaVisibilidadeTemporaria3D(st: ReturnType<typeof useUi.getState>):
   return JSON.stringify(st.viewTemp['3d'] ?? null);
 }
 
-function backendDaCasca(estado: RenderSessionSnapshot['backend']['estado']): RenderViewBackendId {
-  switch (estado) {
-    case 'pronta':
-      return 'ready';
-    case 'iniciando':
-      return 'preparing';
-    case 'falha':
-      return 'failed';
-    default:
-      return 'absent';
-  }
-}
-
-/** Capacidades efetivas do snapshot (o `hello` já projetado pela sessão); nunca `previa: 'none'`. */
-export function capacidadesDaSessao(snap: RenderSessionSnapshot, perfil: RenderPerfil): RenderViewCapacidades {
-  const plano = planejarPrevia({
-    anunciado: snap.backend.previa,
-    nomeShm: snap.backend.nomeShm ?? null,
-    desktop: perfil === 'desktop',
-  });
-  return {
-    perfil,
-    previa: plano.previa,
-    nomeShm: plano.nomeShm,
-    motivoPrevia: plano.motivo,
-    largura: snap.backend.largura ?? 1920,
-    altura: snap.backend.altura ?? 1080,
-    features: snap.backend.features ?? [],
-    webgpu: perfil === 'desktop' ? true : snap.backend.webgpu ?? webgpuDisponivel(),
-  };
-}
-
-/** `RenderViewCapacidades` → contrato do palco (F1.14). */
-export function capacidadesDoStage(c: RenderViewCapacidades): RenderStageCapacidades {
-  return {
-    perfil: c.perfil,
-    previa: c.previa,
-    largura: c.largura,
-    altura: c.altura,
-    features: c.features,
-    webgpu: c.webgpu,
-    motivoPrevia: c.motivoPrevia,
-  };
-}
+// As projeções casca/palco ficam em `capacidadesView.ts` (limite de linhas); seguem exportadas daqui para quem já importa.
+export { backendDaCasca, capacidadesDaSessao, capacidadesDoStage, deveAbrirSessaoDaView, motivoSessaoIndisponivel } from './capacidadesView.ts';
 
 export interface OpcoesIntegracao {
   /** Sessão injetada (teste); default = `RenderSessionStore` real. */
@@ -123,19 +80,6 @@ function janelaPadrao(): JanelaEventos | null {
     : null;
 }
 
-/** M4: a galeria não monta palco, então abrir sessão ali só levaria a `preparing` → timeout. */
-export function deveAbrirSessaoDaView(estado: { gallery: boolean }): boolean {
-  return !estado.gallery;
-}
-
-/**
- * M6/F1.17: hoje o navegador não tem worker WASM/WebGPU que chame `apresentarQuadro`; sem isso o
- * `preparing` só termina em timeout de 60 s. Melhor dizer `unsupported` de imediato (DV-73).
- */
-export function motivoSessaoIndisponivel(perfil: RenderPerfil, temWorker: boolean): string | null {
-  return perfil === 'web' && !temWorker ? 'worker_webgpu_ausente' : null;
-}
-
 /** Dono do ciclo abrir/fechar da view; uma instância por app (a câmera sobrevive ao fechar a aba). */
 export class IntegracaoRenderView {
   private store: RenderSessionStore | null = null;
@@ -153,6 +97,8 @@ export class IntegracaoRenderView {
   private aberto = false;
   private jaAbriu = false;
   private capturaPendente = false;
+  /** W10: sidecar/cena aquecidos no ocioso e cache da cena (abertura reaproveita em vez de pagar a `ModelScene`). */
+  private readonly abertura: AberturaQuente;
   private readonly perfil: RenderPerfil;
   private readonly criarSessao: (perfil: RenderPerfil) => RenderSessionStore;
   private readonly intervaloCenaMs: number;
@@ -176,6 +122,15 @@ export class IntegracaoRenderView {
     this.janela = opcoes.janela === undefined ? janelaPadrao() : opcoes.janela;
     this.sessaoInjetada = opcoes.criarSessao !== undefined;
     this.temWorkerWeb = opcoes.temWorkerWeb === true;
+    this.abertura = new AberturaQuente({
+      perfil: this.perfil,
+      sessaoInjetada: this.sessaoInjetada,
+      janela: this.janela,
+      supervisor: () => supervisorDaView('render'),
+      relogio: relogioSessaoPadrao,
+      emDesktop: () => portaRenderDoDesktop().emDesktop(),
+      viewAberta: () => this.aberto,
+    });
   }
 
   /** Abre a sessão (idempotente). Chamado no efeito de montagem da view. */
@@ -189,6 +144,8 @@ export class IntegracaoRenderView {
         return;
       }
     }
+    // W10: o timer de ociosidade do pré-aquecimento não pode encerrar o sidecar com a aba aberta.
+    this.abertura.aoAbrirView();
     // A4/b5: a aba pode ter ficado fechada enquanto o projeto era trocado; câmera e cena do
     // documento anterior não valem para este (a casca guardada é global).
     if (this.jaAbriu && editor.geracaoDoProjeto !== this.geracaoDoProjeto) {
@@ -226,10 +183,10 @@ export class IntegracaoRenderView {
       useRenderView.setState({ state: 'error', message: erro instanceof Error ? erro.message : String(erro) });
       return;
     }
-    const cena = montarCenaDoProjeto(editor.project, {
+    const cena = this.abertura.cenaDaAbertura(editor.project, {
       camera: camera ?? cameraInicial(null),
       revision: this.revisao,
-      projectId: editor.pastaNaBiblioteca,
+      projectId: projectIdDoProjeto(editor.project),
     });
     useRenderView.setState({ elements: cena.entities.length });
     this.assinaturaProjeto = editor.store.subscribe(() => this.agendarCena());
@@ -254,11 +211,14 @@ export class IntegracaoRenderView {
     void this.prepararTexturas(cena);
   }
 
-  /** Fecha a view: `bye` no supervisor e persistência da casca/câmera para a próxima abertura. */
+  /** Fecha a view: mantém o sidecar vivo por alguns minutos (W10) e persiste a casca/câmera para a próxima abertura. */
   fechar(): void {
     if (!this.aberto) return;
     this.aberto = false;
     this.capturaPendente = false;
+    // W10: antes do `fechar` da sessão, o pré-aquecimento conta a própria referência; assim o supervisor não manda
+    // `bye` na hora e reabrir a aba não paga spawn/handshake de novo.
+    this.abertura.aoFecharView();
     this.persistir();
     this.cancelarPersistencia();
     if (this.timerCena !== null) {
@@ -314,13 +274,34 @@ export class IntegracaoRenderView {
     this.store?.abaAtiva();
   }
 
-  /** Encerramento definitivo (logout/teste): solta também os ouvintes da sessão. */
+  /** Encerramento definitivo (logout/teste): solta também os ouvintes da sessão e o sidecar pré-aquecido. */
   destruir(): void {
     this.fechar();
+    this.abertura.descartar();
     this.store?.destruir();
     this.store = null;
     this.adaptador = null;
     this.jaAbriu = false;
+  }
+
+  // ── pré-aquecimento (W10) ────────────────────────────────────────────────
+
+  /**
+   * Agenda o pré-aquecimento do sidecar e da cena (o App chama quando o projeto abre no editor). Idempotente e só no
+   * desktop: no web — ou com sessão injetada em teste — não faz nada. Falha nunca chega à interface.
+   */
+  agendarPreAquecimento(): void {
+    this.abertura.agendar();
+  }
+
+  /** Estado do pré-aquecimento (diagnóstico/e2e; `parado` quando nunca foi agendado). */
+  estadoPreAquecimento(): FasePreAquecimento {
+    return this.abertura.estado();
+  }
+
+  /** Encerra o sidecar pré-aquecido agora (fechar o app/teste). */
+  encerrarPreAquecimento(): void {
+    this.abertura.encerrar();
   }
 
   /** Settings do painel mudaram: projeta de novo e envia pela sessão (sem gravar no projeto). */
@@ -466,11 +447,15 @@ export class IntegracaoRenderView {
       this.timerCena = null;
       if (!this.aberto || !this.store) return;
       this.revisao += 1;
-      const cena = montarCenaDoProjeto(editor.project, {
+      const projeto = editor.project;
+      const chave = this.abertura.chaveAtual();
+      const cena = montarCenaDoProjeto(projeto, {
         camera: this.store.cameraAtual(),
         revision: this.revisao,
-        projectId: editor.pastaNaBiblioteca,
+        projectId: projectIdDoProjeto(projeto),
       });
+      // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
+      this.abertura.guardar(projeto, chave, cena);
       this.store.definirCena(cenaEnviavel(cena));
       void this.prepararTexturas(cena);
     }, this.intervaloCenaMs);
@@ -483,20 +468,14 @@ export class IntegracaoRenderView {
    */
   private async prepararTexturas(cena: SceneSnapshot): Promise<void> {
     if (this.perfil !== 'desktop') return;
-    const remotas = cena.textures.some((texture) => /^https:\/\//i.test(texture.uri));
-    const blocos = temTexturaDeBlocoPendente(cena);
-    const procedurais = temTexturaProceduralPendente(cena);
-    if (!remotas && !blocos && !procedurais) return;
-    diag(`texturas: preparar begin (remotas=${remotas} blocos=${blocos} procedurais=${procedurais})`);
-    const revisao = this.revisao;
-    const aviso = (mensagem: string) => globalThis.console?.warn?.('[render] texturas:', mensagem);
-    // W9: as texturas embutidas dos blocos (bytes no projeto) são gravadas antes das do catálogo (rede).
-    // B3.5: as procedurais são geradas/gravadas pelo armazém antes das do catálogo (rede).
-    let pronta = blocos || procedurais ? await prepararTexturasDeBlocos(cena, editor.project, { aviso }) : cena;
-    if (remotas) pronta = await prepararTexturasParaSidecar(pronta, { aviso });
+    const projeto = editor.project;
+    const chave = this.abertura.chaveAtual();
+    const pronta = await prepararTexturasDaCena(cena, projeto);
     // Projeto/cena mudou enquanto baixava: a próxima publicação já leva o catálogo atualizado.
-    if (!this.aberto || !this.store || this.revisao !== revisao) return;
+    if (!this.aberto || !this.store || this.revisao !== cena.revision) return;
     if (pronta === cena) return;
+    // W10: o cache também passa a ter a cena com as texturas definitivas (a próxima abertura envia direto).
+    if (editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
     this.revisao += 1;
     this.store.definirCena(cenaEnviavel({ ...pronta, revision: this.revisao }));
   }
@@ -531,6 +510,14 @@ let instancia: IntegracaoRenderView | null = null;
 export function integracaoRenderView(): IntegracaoRenderView {
   instancia ??= new IntegracaoRenderView();
   return instancia;
+}
+
+/**
+ * W10: agenda o pré-aquecimento do sidecar e da cena no ocioso. O App chama quando o projeto abre no editor; é
+ * idempotente e não faz nada fora do desktop (nem com sessão injetada em teste).
+ */
+export function agendarPreAquecimentoRender(): void {
+  integracaoRenderView().agendarPreAquecimento();
 }
 
 /** Só teste/teardown: esquece a instância para não vazar sessão entre arquivos. */

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { backendDoSupervisor } from './boot.ts';
 import type { EstadoSupervisor, SupervisorRender } from '../supervisor.ts';
 
-function supervisorFalso() {
+function supervisorFalso(manterVivo = false) {
   const enviados: Array<Record<string, unknown>> = [];
   let ouvinte: ((estado: EstadoSupervisor) => void) | null = null;
   let fase = 'ociosa';
@@ -25,7 +25,8 @@ function supervisorFalso() {
       fase = 'pronta';
     },
     parar: async () => {
-      fase = 'ociosa';
+      // W10: com o pré-aquecimento segurando uma referência, `parar` não encerra o processo/conexão.
+      if (!manterVivo) fase = 'ociosa';
     },
   } as unknown as SupervisorRender;
   return { supervisor, enviados, mudar: (f: string) => { fase = f; ouvinte?.(estado()); } };
@@ -54,6 +55,21 @@ describe('backendDoSupervisor: numeração seq', () => {
     mudar('conectando');
     backend.enviar({ t: 'welcome' });
     expect(enviados[2]?.seq).toBe(1);
+  });
+
+  it('mantém a numeração quando o processo continua vivo (reabrir com pré-aquecimento)', async () => {
+    const { supervisor, enviados } = supervisorFalso(true);
+    const backend = backendDoSupervisor(supervisor);
+    await backend.iniciar();
+    backend.enviar({ t: 'welcome' });
+    backend.enviar({ t: 'scene.snapshot' });
+    expect(enviados.map((m) => m.seq)).toEqual([1, 2]);
+    // W10: fechar a aba não encerra o sidecar (referência do pré-aquecimento); a fase segue `pronta` e a mesma
+    // conexão continua — repetir `seq 1` faria o sidecar descartar a cena como duplicata.
+    await backend.fechar();
+    await backend.iniciar();
+    backend.enviar({ t: 'welcome' });
+    expect(enviados[2]?.seq).toBe(3);
   });
 
   it('ack/pong/bye seguem sem seq', async () => {
