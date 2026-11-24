@@ -117,11 +117,13 @@ fn denoiser_de_irradiancia_constante_bate_com_a_referencia() {
         near: 0.1,
     };
     let sample = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
-    let (albedo_tex, albedo) = texture(&gpu, "denoise.teste.albedo", wgpu::TextureFormat::Rgba16Float, sample);
-    let (depth_tex, depth) = texture(&gpu, "denoise.teste.depth", wgpu::TextureFormat::R32Float, sample);
-    let (normal_tex, normal) = texture(&gpu, "denoise.teste.normal", wgpu::TextureFormat::Rgba16Float, sample);
-    let (material_tex, material) = texture(&gpu, "denoise.teste.material", wgpu::TextureFormat::R32Uint, sample);
-    let (beauty_tex, beauty) = texture(&gpu, "denoise.teste.beauty", wgpu::TextureFormat::Rgba16Float, sample);
+    // A geometria é copiada ao histórico do próximo frame (`copy_texture_to_texture`).
+    let geometry = sample | wgpu::TextureUsages::COPY_SRC;
+    let (albedo_tex, _) = texture(&gpu, "denoise.teste.albedo", wgpu::TextureFormat::Rgba16Float, sample);
+    let (depth_tex, _) = texture(&gpu, "denoise.teste.depth", wgpu::TextureFormat::R32Float, geometry);
+    let (normal_tex, _) = texture(&gpu, "denoise.teste.normal", wgpu::TextureFormat::Rgba16Float, geometry);
+    let (material_tex, _) = texture(&gpu, "denoise.teste.material", wgpu::TextureFormat::R32Uint, geometry);
+    let (beauty_tex, _) = texture(&gpu, "denoise.teste.beauty", wgpu::TextureFormat::Rgba16Float, sample);
     let out = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC;
     let (irradiance_tex, irradiance) = texture(&gpu, "denoise.teste.irradiance", wgpu::TextureFormat::Rgba16Float, out);
     let (beauty_out_tex, beauty_out) = texture(&gpu, "denoise.teste.beauty.out", wgpu::TextureFormat::Rgba16Float, out);
@@ -135,11 +137,11 @@ fn denoiser_de_irradiancia_constante_bate_com_a_referencia() {
 
     let mut denoise = GiDenoise::new(&gpu.device, WIDTH, HEIGHT, GiDenoisePlan::high());
     let inputs = DenoiseInputs {
-        beauty: &beauty,
-        depth: &depth,
-        normal: &normal,
-        material: &material,
-        albedo: &albedo,
+        beauty: &beauty_tex,
+        depth: &depth_tex,
+        normal: &normal_tex,
+        material: &material_tex,
+        albedo: &albedo_tex,
     };
     let outputs = DenoiseOutputs {
         irradiance: &irradiance,

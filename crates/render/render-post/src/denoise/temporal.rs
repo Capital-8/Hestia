@@ -3,8 +3,9 @@
 //!
 //! O histórico guarda `m1 = E[c]`, `m2 = E[c²]`, comprimento efetivo, profundidade linear, normal e
 //! ID de material. A reprojeção (matrizes) é responsabilidade do chamador/GPU: aqui a amostra já
-//! chega no pixel atual e o histórico, no pixel reprojetado. Qualquer mudança de número aqui exige
-//! a mesma mudança no WGSL.
+//! chega no pixel atual e o histórico, no pixel reprojetado. Na GPU, profundidade, normal e material
+//! do histórico chegam por cópia da geometria do quadro (`gpu.rs`), não por escrita do shader.
+//! Qualquer mudança de número aqui exige a mesma mudança no WGSL.
 
 use crate::denoise::GiDenoisePlan;
 

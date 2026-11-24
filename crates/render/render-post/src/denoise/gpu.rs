@@ -4,9 +4,9 @@
 //! ## Entradas ([`DenoiseInputs`])
 //! - `beauty`: `Rgba16Float`, `rgb` = irradiância × albedo (a saída do `gi-trace` combinada com o
 //!   albedo; `a` = confiança, ignorado aqui).
-//! - `depth`: `R32Float`, profundidade bruta reverse-Z do GBuffer (`0` = céu).
-//! - `normal`: normal de mundo em `xyz` (qualquer float não filtrável).
-//! - `material`: `R32Uint`, índice de material (`gbuffer.ids` reservado; 12 b de material).
+//! - `depth`: `R32Float`, profundidade bruta reverse-Z do GBuffer (`0` = céu), `COPY_SRC`.
+//! - `normal`: `Rgba16Float`, normal de mundo em `xyz` (`COPY_SRC`; `w` não é lido).
+//! - `material`: `R32Uint`, índice de material (`gbuffer.ids` reservado; 12 b de material), `COPY_SRC`.
 //! - `albedo`: `Rgba16Float` (ou sRGB linearizado antes); só `rgb` é lido.
 //!
 //! ## Saídas ([`DenoiseOutputs`]) — ambas com `STORAGE_BINDING | TEXTURE_BINDING`, `Rgba16Float`
@@ -18,13 +18,15 @@
 //! câmera). Reprojeção usa `prev_view_proj`, como o `gi-trace` (F5.1).
 //!
 //! ## Orçamento de texturas de armazenamento
-//! O temporal escreve exatamente 4 texturas de armazenamento (cor, momentos, normal e material) — o
-//! teto de `max_storage_textures_per_shader_stage` do wgpu básico, que é o `Limits::default()` pedido
-//! em produção. Por isso os dois escalares que antes tinham textura própria dividem os alfas do
-//! histórico: a luminância da variância `σ² = max(m2 − m1², 0)` vai no alpha dos momentos e a
-//! profundidade linear no alpha da normal (a variância continua sendo calculada em f32 no shader
-//! temporal, só a gravação é 16F). As entradas de leitura são `texture_2d` com `textureLoad`, que
-//! não contam nesse limite.
+//! O temporal escreve **duas** texturas de armazenamento (cor e momentos), bem abaixo do teto de
+//! `max_storage_textures_per_shader_stage` do wgpu básico — o `Limits::default()` pedido em
+//! produção, que é 4. A geometria do próximo quadro (profundidade bruta, normal e material) é cópia
+//! exata das entradas do quadro atual: o shader não a escreve e `encode` a copia com
+//! `copy_texture_to_texture` (`COPY_SRC` nas entradas, `COPY_DST` no histórico). Os escalares que
+//! antes tinham textura própria dividem os alfas do histórico: a luminância da variância
+//! `σ² = max(m2 − m1², 0)` vai no alpha dos momentos (calculada em f32 no shader temporal, só a
+//! gravação é 16F). As entradas de leitura são `texture_2d` com `textureLoad`, que não contam nesse
+//! limite.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -38,6 +40,9 @@ pub const DENOISE_ATROUS_SHADER: &str = include_str!("../shaders/denoise_atrous.
 pub const DENOISE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Lado do grupo de trabalho dos três computes.
 pub const DENOISE_LOCAL_SIZE: u32 = 8;
+/// Bindings do grupo 1 com as texturas de armazenamento do temporal (contrato com o WGSL e com o
+/// layout; `shader_tests` confere os dois). São só cor e momentos: a geometria vai por cópia.
+pub const DENOISE_TEMPORAL_STORAGE_BINDINGS: [u32; 2] = [10, 11];
 
 /// Matrizes e jitter do quadro (mesma convenção do `GiCamera` da F5.1).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -108,12 +113,16 @@ impl DenoiseUniform {
 }
 
 /// Entradas do denoiser (texturas do GBuffer e do GI; ver a documentação do módulo).
+///
+/// `encode` cria as views de leitura. As texturas de geometria (`depth`, `normal` e `material`) são
+/// também copiadas ao histórico do próximo quadro e por isso precisam de `COPY_SRC` e do mesmo
+/// formato/tamanho do histórico (`R32Float`, `Rgba16Float` e `R32Uint`).
 pub struct DenoiseInputs<'a> {
-    pub beauty: &'a wgpu::TextureView,
-    pub depth: &'a wgpu::TextureView,
-    pub normal: &'a wgpu::TextureView,
-    pub material: &'a wgpu::TextureView,
-    pub albedo: &'a wgpu::TextureView,
+    pub beauty: &'a wgpu::Texture,
+    pub depth: &'a wgpu::Texture,
+    pub normal: &'a wgpu::Texture,
+    pub material: &'a wgpu::Texture,
+    pub albedo: &'a wgpu::Texture,
 }
 
 /// Saídas do denoiser (`Rgba16Float` com `STORAGE_BINDING | TEXTURE_BINDING`).
@@ -124,11 +133,41 @@ pub struct DenoiseOutputs<'a> {
     pub beauty: &'a wgpu::TextureView,
 }
 
+/// Textura com o view de leitura/escrita já criado (o view não é dono do recurso).
+struct Image {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+impl Image {
+    fn new(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat, width: u32, height: u32, usage: wgpu::TextureUsages) -> Self {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        Self { texture, view }
+    }
+}
+
+/// Histórico de um quadro. Cor e momentos são escritos pelo temporal; profundidade, normal e
+/// material são cópias exatas das entradas do quadro (destino de `copy_texture_to_texture`).
 struct HistorySet {
-    color: wgpu::TextureView,
-    moments: wgpu::TextureView,
-    normal: wgpu::TextureView,
-    material: wgpu::TextureView,
+    color: Image,
+    moments: Image,
+    normal: Image,
+    material: Image,
+    depth: Image,
 }
 
 /// Denoiser do GI: pipelines, histórico ping-pong e o ping-pong do à-trous. Não conhece o frame graph.
@@ -149,9 +188,7 @@ pub struct GiDenoise {
     history: [HistorySet; 2],
     /// Índice do histórico com o último resultado.
     newest: usize,
-    scratch: [wgpu::TextureView; 2],
-    /// Mantém as texturas vivas (os views sozinhos não são donos do recurso na API pública).
-    _textures: Vec<wgpu::Texture>,
+    scratch: [Image; 2],
 }
 
 impl GiDenoise {
@@ -204,24 +241,13 @@ impl GiDenoise {
             },
             count: None,
         };
+        let mut temporal_entries: Vec<_> = (0..=9)
+            .map(|binding| texture(binding, if binding == 2 || binding == 8 { uint } else { float }))
+            .collect();
+        temporal_entries.extend(DENOISE_TEMPORAL_STORAGE_BINDINGS.iter().map(|binding| storage(*binding, DENOISE_FORMAT)));
         let temporal_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.gi.denoise.temporal.inputs"),
-            entries: &[
-                texture(0, float),
-                texture(1, float),
-                texture(2, uint),
-                texture(3, float),
-                texture(4, float),
-                texture(5, float),
-                texture(6, float),
-                texture(7, float),
-                texture(8, uint),
-                storage(9, DENOISE_FORMAT),
-                storage(10, DENOISE_FORMAT),
-                storage(11, DENOISE_FORMAT),
-                storage(12, wgpu::TextureFormat::R32Uint),
-                storage(13, DENOISE_FORMAT),
-            ],
+            entries: &temporal_entries,
         });
         let atrous_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.gi.denoise.atrous.inputs"),
@@ -256,31 +282,57 @@ impl GiDenoise {
         let atrous_pipeline = pipeline("hestia.gi.denoise.atrous", &atrous_layout, &atrous_module, "cs_atrous");
         let remodulate_pipeline = pipeline("hestia.gi.denoise.remodulate", &remodulate_layout, &atrous_module, "cs_remodulate");
 
-        let mut textures = Vec::new();
+        let sampled_storage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING;
+        let sampled_copy = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
         let mut history_sets = Vec::with_capacity(2);
-        for _ in 0..2 {
-            let color = image(device, "hestia.gi.denoise.history.color", DENOISE_FORMAT, width, height, &mut textures);
-            let moments = image(device, "hestia.gi.denoise.history.moments", DENOISE_FORMAT, width, height, &mut textures);
-            let normal = image(device, "hestia.gi.denoise.history.normal", DENOISE_FORMAT, width, height, &mut textures);
-            let material = image(
-                device,
-                "hestia.gi.denoise.history.material",
-                wgpu::TextureFormat::R32Uint,
-                width,
-                height,
-                &mut textures,
-            );
+        for set in 0..2 {
             history_sets.push(HistorySet {
-                color,
-                moments,
-                normal,
-                material,
+                color: Image::new(
+                    device,
+                    &format!("hestia.gi.denoise.history{set}.color"),
+                    DENOISE_FORMAT,
+                    width,
+                    height,
+                    sampled_storage,
+                ),
+                moments: Image::new(
+                    device,
+                    &format!("hestia.gi.denoise.history{set}.moments"),
+                    DENOISE_FORMAT,
+                    width,
+                    height,
+                    sampled_storage,
+                ),
+                normal: Image::new(
+                    device,
+                    &format!("hestia.gi.denoise.history{set}.normal"),
+                    DENOISE_FORMAT,
+                    width,
+                    height,
+                    sampled_copy,
+                ),
+                material: Image::new(
+                    device,
+                    &format!("hestia.gi.denoise.history{set}.material"),
+                    wgpu::TextureFormat::R32Uint,
+                    width,
+                    height,
+                    sampled_copy,
+                ),
+                depth: Image::new(
+                    device,
+                    &format!("hestia.gi.denoise.history{set}.depth"),
+                    wgpu::TextureFormat::R32Float,
+                    width,
+                    height,
+                    sampled_copy,
+                ),
             });
         }
         let history = [history_sets.remove(0), history_sets.remove(0)];
         let scratch = [
-            image(device, "hestia.gi.denoise.scratch0", DENOISE_FORMAT, width, height, &mut textures),
-            image(device, "hestia.gi.denoise.scratch1", DENOISE_FORMAT, width, height, &mut textures),
+            Image::new(device, "hestia.gi.denoise.scratch0", DENOISE_FORMAT, width, height, sampled_storage),
+            Image::new(device, "hestia.gi.denoise.scratch1", DENOISE_FORMAT, width, height, sampled_storage),
         ];
 
         let mut uniforms = Vec::new();
@@ -320,7 +372,6 @@ impl GiDenoise {
             history,
             newest: 0,
             scratch,
-            _textures: textures,
         }
     }
 
@@ -347,63 +398,29 @@ impl GiDenoise {
         let groups = (self.width.div_ceil(local), self.height.div_ceil(local), 1);
         let read = self.newest;
         let write = 1 - read;
+        // Views de leitura das entradas; a cópia para o histórico usa as texturas (`COPY_SRC`).
+        let depth = inputs.depth.create_view(&wgpu::TextureViewDescriptor::default());
+        let normal = inputs.normal.create_view(&wgpu::TextureViewDescriptor::default());
+        let material = inputs.material.create_view(&wgpu::TextureViewDescriptor::default());
+        let beauty = inputs.beauty.create_view(&wgpu::TextureViewDescriptor::default());
+        let albedo = inputs.albedo.create_view(&wgpu::TextureViewDescriptor::default());
 
         let temporal_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.gi.denoise.temporal"),
             layout: &self.temporal_layout,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(inputs.depth),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(inputs.normal),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(inputs.material),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(inputs.beauty),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::TextureView(inputs.albedo),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(&self.history[read].color),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: wgpu::BindingResource::TextureView(&self.history[read].moments),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: wgpu::BindingResource::TextureView(&self.history[read].normal),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 8,
-                    resource: wgpu::BindingResource::TextureView(&self.history[read].material),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 9,
-                    resource: wgpu::BindingResource::TextureView(&self.history[write].color),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 10,
-                    resource: wgpu::BindingResource::TextureView(&self.history[write].moments),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 11,
-                    resource: wgpu::BindingResource::TextureView(&self.history[write].normal),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 12,
-                    resource: wgpu::BindingResource::TextureView(&self.history[write].material),
-                },
+                entry(0, &depth),
+                entry(1, &normal),
+                entry(2, &material),
+                entry(3, &beauty),
+                entry(4, &albedo),
+                entry(5, &self.history[read].color.view),
+                entry(6, &self.history[read].moments.view),
+                entry(7, &self.history[read].normal.view),
+                entry(8, &self.history[read].material.view),
+                entry(9, &self.history[read].depth.view),
+                entry(10, &self.history[write].color.view),
+                entry(11, &self.history[write].moments.view),
             ],
         });
         {
@@ -417,38 +434,52 @@ impl GiDenoise {
             pass.dispatch_workgroups(groups.0, groups.1, 1);
         }
 
-        let mut source = &self.history[write].color;
+        // Geometria do quadro → histórico do próximo frame: cópia exata das entradas, feita fora do
+        // shader para o temporal ficar com duas texturas de armazenamento (cor e momentos).
+        let extent = wgpu::Extent3d {
+            width: self.width,
+            height: self.height,
+            depth_or_array_layers: 1,
+        };
+        for (source, target) in [
+            (inputs.depth, &self.history[write].depth.texture),
+            (inputs.normal, &self.history[write].normal.texture),
+            (inputs.material, &self.history[write].material.texture),
+        ] {
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: source,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: target,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                extent,
+            );
+        }
+
+        let mut source = &self.history[write].color.view;
         let last = self.plan.atrous_iterations.saturating_sub(1);
         for iteration in 0..self.plan.atrous_iterations {
             let target = if iteration == last {
                 outputs.irradiance
             } else {
-                &self.scratch[iteration as usize % 2]
+                &self.scratch[iteration as usize % 2].view
             };
             let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("hestia.gi.denoise.atrous"),
                 layout: &self.atrous_layout,
                 entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(source),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&self.history[write].moments),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(inputs.depth),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(inputs.normal),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::TextureView(target),
-                    },
+                    entry(0, source),
+                    entry(1, &self.history[write].moments.view),
+                    entry(2, &depth),
+                    entry(3, &normal),
+                    entry(4, target),
                 ],
             });
             {
@@ -467,20 +498,7 @@ impl GiDenoise {
         let remodulate_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.gi.denoise.remodulate"),
             layout: &self.remodulate_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(outputs.irradiance),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(inputs.albedo),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: wgpu::BindingResource::TextureView(outputs.beauty),
-                },
-            ],
+            entries: &[entry(0, outputs.irradiance), entry(5, &albedo), entry(6, outputs.beauty)],
         });
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -496,25 +514,12 @@ impl GiDenoise {
     }
 }
 
-/// Cria uma textura 2D de trabalho (leitura + escrita por storage) e devolve o view.
-fn image(device: &wgpu::Device, label: &'static str, format: wgpu::TextureFormat, width: u32, height: u32, keep: &mut Vec<wgpu::Texture>) -> wgpu::TextureView {
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::STORAGE_BINDING,
-        view_formats: &[],
-    });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    keep.push(texture);
-    view
+/// Entrada de bind group que liga uma view de textura.
+fn entry<'a>(binding: u32, view: &'a wgpu::TextureView) -> wgpu::BindGroupEntry<'a> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
 }
 
 #[cfg(test)]
