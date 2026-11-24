@@ -187,6 +187,9 @@ const float COS45 = 0.7071067811865476;
  * sai como um fio de 40 % de opacidade, não como um pixel inteiro). s é a coordenada normal à família, p o passo (m).
  */
 float cobLinha(float s, float p, float w) {
+  // Passo menor que um pixel: as linhas não se resolvem (moiré). Vale a densidade média, um tom uniforme.
+  float passoPx = p * uZoom;
+  if (passoPx < 1.0) return min(1.0, w / passoPx);
   float k = floor(s / p + 0.5);
   float d = abs(s - k * p) * uZoom;
   return min(w, clamp(0.5 * w + 0.5 - d, 0.0, 1.0));

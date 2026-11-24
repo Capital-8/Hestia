@@ -112,6 +112,9 @@ export function hachuraCobertura(kind: number, x: number, y: number, zoom: numbe
   const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
   const mod = (a: number, b: number): number => a - b * Math.floor(a / b);
   const cobLinha = (s: number, p: number, w: number): number => {
+    // Passo menor que um pixel: as linhas não se resolvem (moiré); vale a densidade média, um tom uniforme.
+    const passoPx = p * zoom;
+    if (passoPx < 1) return Math.min(1, w / passoPx);
     const k = Math.floor(s / p + 0.5);
     const d = Math.abs(s - k * p) * zoom;
     return Math.min(w, clamp01(0.5 * w + 0.5 - d));

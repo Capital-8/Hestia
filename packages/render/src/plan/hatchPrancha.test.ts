@@ -145,6 +145,15 @@ describe('cobertura analítica da hachura (antialiasing)', () => {
     }
   });
 
+  it('com o passo menor que um pixel vale a densidade média (tom uniforme, sem moiré): linha de 1 px a cada 0,5 px cobre 100 %', () => {
+    // espaco 0,005 m a zoom 100 = 0,5 px; w = 1 px → w/passo = 2, limitado a 1
+    expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.005, 1, 2, 0.001)).toBe(1);
+    // espaco 0,01 m = 1 px de passo (limite): vale a conta de distância, não a densidade
+    expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.01, 0.4, 2, 0.001)).toBeCloseTo(0.4, 9);
+    // linha de 0,25 px a cada 0,5 px: densidade 0,5
+    expect(hachuraCobertura(1, 0.3, 0.3, 100, 0, 0.005, 0.25, 2, 0.001)).toBeCloseTo(0.5, 9);
+  });
+
   it('abaixo do zoom mínimo não cobre nada; o sólido cobre tudo', () => {
     expect(hachuraCobertura(1, 0.3, 0.3, 10, 40, espaco, 2, 2, espaco / 4)).toBe(0);
     expect(hachuraCobertura(0, 0.31, 0.77, zoom, 0, espaco, 2, 2, espaco / 4)).toBe(1);
