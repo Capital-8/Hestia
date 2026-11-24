@@ -1,7 +1,9 @@
 // GBuffer v2 (F2.1) com materiais na GPU (F2.2): cinco saídas de cor + profundidade reverse-Z.
-//   @location(0) albedo        Rgba8UnormSrgb  — cor linear = textura sRGB decodificada × fator (tint em linear)
+//   @location(0) albedo        Rgba8UnormSrgb  — cor linear = textura sRGB decodificada × fator (tint em linear);
+//                                                `a` = AO do slot (canal R), 1,0 sem textura (W20d)
 //   @location(1) normalRough   Rgba16Float     — normal de mundo `xyz` (com normal map), rugosidade `w` filtrada
-//   @location(2) material      Rgba8Unorm      — metalness, specular, shading model (0), flags (0)
+//   @location(2) material      Rgba8Unorm      — metalness, emissivo R/G (log1p), 7 bits do emissivo B e
+//                                                1 bit de specular desligado (W20d; specular 0,5 reconstruído no `screen.wgsl`)
 //   @location(3) geomNormal    Rg16Float       — normal facetada (`cross(dpdx, dpdy)`) octaédrica
 //   @location(4) velocity      Rg16Float       — `(ndc_atual − ndc_anterior) * 0,5`, y invertido
 // A geometria já chega em espaço de mundo (baked no upload). O material é um por draw: o índice
@@ -10,14 +12,16 @@
 struct MaterialGpu {
     // rgb: cor linear do fator; a: opacidade do fator.
     color: vec4<f32>,
-    // x: roughness glTF (com piso); y: metalness; z: specular; w: normalScale.
+    // x: roughness glTF (com piso); y: metalness (fator); z: specular (0 desliga; outro = 0,5, W20d); w: normalScale.
     params: vec4<f32>,
     // x: 1/escala (1/m); y: cos θ; z: sen θ; w: 1 = usa os UVs da malha (W9), 0 = planar em metros.
     mapping: vec4<f32>,
     // xy: offset (m); z: limiar do mask.
     offset: vec4<f32>,
-    // x: mask; y: normal map; z: textura de roughness; w: repeat.
+    // x: mask; y: normal map; z: textura de roughness; w: bitfield (bit 0 repeat, 1 metal, 2 AO, 3 emissivo).
     flags: vec4<u32>,
+    // rgb: cor linear do fator emissivo; a: intensidade (cd/m² = rgb · a · textura). Zero desliga (W20d).
+    emissive: vec4<f32>,
 };
 
 @group(1) @binding(0) var<storage, read> materials: array<MaterialGpu>;
@@ -25,11 +29,23 @@ struct MaterialGpu {
 @group(1) @binding(2) var color_tex: texture_2d<f32>;
 @group(1) @binding(3) var normal_tex: texture_2d<f32>;
 @group(1) @binding(4) var rough_tex: texture_2d<f32>;
+// W20d: metalness lê o canal B (ORM), AO o canal R e o emissivo o RGB sRGB (decodificado pelo formato).
+@group(1) @binding(5) var metal_tex: texture_2d<f32>;
+@group(1) @binding(6) var ao_tex: texture_2d<f32>;
+@group(1) @binding(7) var emissive_tex: texture_2d<f32>;
 
 // spec: PLANO-F2 §2.2 — piso de roughness perceptual (espelho de `params.rs::ROUGHNESS_FLOOR`).
 const ROUGHNESS_FLOOR: f32 = 2e-4;
 // spec: SPEC-MATERIAIS-PBR §2.5 — κ da filtragem de especular (espelho de `params.rs::ROUGHNESS_FILTER_KAPPA`).
 const ROUGHNESS_FILTER_KAPPA: f32 = 0.18;
+// spec: CONTRATO-CENA §3.4 (W20d) — teto da intensidade emissiva (0…1000) e denominador do log1p do GBuffer
+// (ln(1 + 1000)); espelho de `params.rs::EMISSIVE_GBUFFER_LOG_MAX`.
+const EMISSIVE_LOG_MAX: f32 = 6.908755;
+
+// Radiância emissiva (cd/m²) → 0…1 em log1p, 8 bits por canal no `gbuffer.material` (W20d). Zero ⇒ 0 exato.
+fn emissive_encode(value: f32) -> f32 {
+    return clamp(log(1.0 + max(value, 0.0)) / EMISSIVE_LOG_MAX, 0.0, 1.0);
+}
 
 struct Frame {
     view_proj: mat4x4<f32>,
@@ -144,10 +160,15 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     // A UV da malha nunca é grampeada: as repetições são dela (W9), `repeat` não se aplica.
     let mesh_uv = m.mapping.w > 0.5;
     let uv_raw = select(material_uv(in.world, n, m), in.uv, mesh_uv);
-    let uv = select(uv_raw, clamp(uv_raw, vec2<f32>(0.0), vec2<f32>(1.0)), m.flags.w == 0u && !mesh_uv);
+    let uv = select(uv_raw, clamp(uv_raw, vec2<f32>(0.0), vec2<f32>(1.0)), (m.flags.w & 1u) == 0u && !mesh_uv);
     let color_s = textureSample(color_tex, material_sampler, uv);
     let normal_s = textureSample(normal_tex, material_sampler, uv);
     let rough_s = textureSample(rough_tex, material_sampler, uv);
+    // W20d: as três texturas avançadas são amostradas sempre (uniformidade); o bit do `flags.w` decide
+    // se o valor entra. Sem textura, metal cai no fator e AO em 1,0; o emissivo cai em zero.
+    let metal_s = textureSample(metal_tex, material_sampler, uv);
+    let ao_s = textureSample(ao_tex, material_sampler, uv);
+    let emissive_s = textureSample(emissive_tex, material_sampler, uv);
 
     // Normal map: T = ∂P/∂u e B = ∂P/∂v, resolvidos do sistema 2×2 com as derivadas de tela. Usar
     // essa forma (e não o cotangent frame com `cross`) deixa a conta independente do sinal de `dpdy`,
@@ -175,10 +196,30 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     let alpha2 = r * r * r * r + min(2.0 * variance, ROUGHNESS_FILTER_KAPPA);
     let r_out = clamp(sqrt(sqrt(alpha2)), ROUGHNESS_FLOOR, 1.0);
 
+    // W20d: metalness do slot (canal B) **substitui** o fator; AO do slot (canal R) multiplica só o
+    // ambiente e é guardado no alfa do albedo; o emissivo é cor·intensidade·textura, em log1p.
+    let has_metal = (m.flags.w & 2u) != 0u;
+    let has_ao = (m.flags.w & 4u) != 0u;
+    let has_emissive = (m.flags.w & 8u) != 0u;
+    let metalness = select(m.params.y, clamp(metal_s.b, 0.0, 1.0), has_metal);
+    let ao = select(1.0, ao_s.r, has_ao);
+    let emissive_radiance = m.emissive.rgb * m.emissive.a * select(vec3<f32>(1.0), emissive_s.rgb, has_emissive);
+
+    // O canal `a` do material guarda 7 bits do emissivo B e 1 bit de "specular desligado": o specular
+    // de 0,5 do GBuffer v2 continua controlável (0 nos testes de sombra/AO) e o material de produção
+    // lê exatamente o mesmo valor de antes.
+    let emissive_b_bits = u32(round(emissive_encode(emissive_radiance.b) * 127.0));
+    let specular_off = select(0u, 1u, m.params.z <= 0.0);
+
     var out: GBufferOut;
-    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb, 1.0);
+    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb, ao);
     out.normal_rough = vec4<f32>(nf, r_out);
-    out.material = vec4<f32>(m.params.y, m.params.z, 0.0, 0.0);
+    out.material = vec4<f32>(
+        metalness,
+        emissive_encode(emissive_radiance.r),
+        emissive_encode(emissive_radiance.g),
+        f32((emissive_b_bits << 1u) | specular_off) / 255.0,
+    );
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);

@@ -26,24 +26,31 @@ use bytemuck::{Pod, Zeroable};
 use render_core::scene::{AlphaMode, SceneMaterial, TextureMapping, UvSource};
 
 use crate::gpu::GpuContext;
-use crate::params::{ALPHA_MASK_CUTOFF_DEFAULT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR};
+use crate::params::{
+    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, MATERIAL_FLAG_AO_TEXTURE, MATERIAL_FLAG_EMISSIVE_TEXTURE, MATERIAL_FLAG_METALNESS_TEXTURE,
+    MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR,
+};
 use crate::texture_cpu::CpuImage;
-use crate::upload::srgb_hex_to_linear;
+use crate::upload::{srgb_hex_to_linear, srgb_to_linear};
 
-/// Material na GPU: 80 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
+/// Material na GPU: 96 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct MaterialGpu {
     /// `rgb`: cor linear do fator; `a`: opacidade do fator (cobertura do `mask`).
     pub color: [f32; 4],
-    /// `x`: roughness glTF (com piso); `y`: metalness; `z`: specular (F0 = 0,08·specular); `w`: normalScale.
+    /// `x`: roughness glTF (com piso); `y`: metalness (fator); `z`: specular (0 desliga; outro valor vira
+    /// o 0,5 que o GBuffer v2 guardava, W20d); `w`: normalScale.
     pub params: [f32; 4],
     /// `x`: 1/escala (1/m); `y`: cos θ; `z`: sen θ; `w`: 1 = coordenada vem dos `uvs` da malha (W9), 0 = planar em metros.
     pub mapping: [f32; 4],
     /// `xy`: offset do mapeamento (m); `z`: limiar do `mask`; `w`: reservado (0).
     pub offset: [f32; 4],
-    /// `x`: `mask` (1 = descarta); `y`: há normal map; `z`: há textura de roughness; `w`: `repeat` (1 = repete).
+    /// `x`: `mask` (1 = descarta); `y`: há normal map; `z`: há textura de roughness;
+    /// `w`: bitfield — bit 0 = `repeat`, bit 1 = metalness, bit 2 = AO, bit 3 = emissivo (W20d).
     pub flags: [u32; 4],
+    /// `rgb`: cor linear do fator emissivo; `a`: intensidade (`cd/m² = rgb · a · textura`). Zero desliga (W20d).
+    pub emissive: [f32; 4],
 }
 
 impl MaterialGpu {
@@ -55,7 +62,8 @@ impl MaterialGpu {
             params: [NEUTRAL_ROUGHNESS, 0.0, crate::params::GBUFFER_SPECULAR_DEFAULT, 1.0],
             mapping: [1.0, 1.0, 0.0, 0.0],
             offset: [0.0, 0.0, ALPHA_MASK_CUTOFF_DEFAULT, 0.0],
-            flags: [0, 0, 0, 1],
+            flags: [0, 0, 0, MATERIAL_FLAG_REPEAT],
+            emissive: [0.0; 4],
         }
     }
 
@@ -65,6 +73,18 @@ impl MaterialGpu {
         let color = srgb_hex_to_linear(&material.color);
         let scale = safe_scale(material.texture_mapping.scale_meters);
         let (sin, cos) = material.texture_mapping.rotation_deg.to_radians().sin_cos();
+        let emissive = match &material.emissive {
+            Some(emissive) => {
+                let linear = srgb_hex_to_linear(&emissive.color);
+                [
+                    linear[0],
+                    linear[1],
+                    linear[2],
+                    emissive.intensity.clamp(0.0, render_core::params::EMISSIVE_INTENSITY_MAX),
+                ]
+            }
+            None => [0.0; 4],
+        };
         Self {
             color: [color[0], color[1], color[2], material.opacity.clamp(0.0, 1.0)],
             params: [
@@ -86,8 +106,108 @@ impl MaterialGpu {
                 0,
                 u32::from(material.texture_mapping.repeat),
             ],
+            emissive,
         }
     }
+}
+
+/// Bitfield de `MaterialGpu::flags.w`: `repeat` + os três slots avançados (W20d).
+///
+/// Bits 1–3 dizem ao shader que a textura correspondente está ligada; sem ela, o canal cai no fator
+/// (metalness), em 1,0 (AO) ou em zero (emissivo). Normal e roughness continuam em `flags.y`/`flags.z`.
+#[must_use]
+pub fn gbuffer_texture_flags(repeat: bool, metalness: bool, ao: bool, emissive: bool) -> u32 {
+    let bit = |enabled: bool, flag: u32| if enabled { flag } else { 0 };
+    bit(repeat, MATERIAL_FLAG_REPEAT)
+        | bit(metalness, MATERIAL_FLAG_METALNESS_TEXTURE)
+        | bit(ao, MATERIAL_FLAG_AO_TEXTURE)
+        | bit(emissive, MATERIAL_FLAG_EMISSIVE_TEXTURE)
+}
+
+/// Metalness do slot (`canal B`; ORM: AO=R, roughness=G, metal=B) ou o fator quando não há textura.
+///
+/// Espelho CPU de `gbuffer.wgsl::shade_gbuffer` (W20d): a textura **substitui** o fator (não multiplica),
+/// porque o `metalness` do contrato é 0 por omissão e zeraria qualquer mapa.
+#[must_use]
+pub fn metalness_value(factor: f32, texel: Option<[u8; 4]>) -> f32 {
+    match texel {
+        Some(texel) => f32::from(texel[2]) / 255.0,
+        None => factor,
+    }
+}
+
+/// Multiplicador de roughness do slot (`canal G`); sem textura = 1,0. Espelho de `gbuffer.wgsl`.
+#[must_use]
+pub fn roughness_multiplier(texel: Option<[u8; 4]>) -> f32 {
+    texel.map_or(1.0, |texel| f32::from(texel[1]) / 255.0)
+}
+
+/// Oclusão do slot (`canal R`); sem textura = 1,0 (neutro, multiplica só o ambiente). Espelho de `gbuffer.wgsl`.
+#[must_use]
+pub fn ao_value(texel: Option<[u8; 4]>) -> f32 {
+    texel.map_or(1.0, |texel| f32::from(texel[0]) / 255.0)
+}
+
+/// Radiância emissiva em `cd/m²` (`CONTRATO-CENA §3.4`): cor linear do fator × intensidade × textura sRGB.
+///
+/// `texel` é o RGB 8-bit da textura emissiva; `None` deixa o fator puro (queda quando a textura falha).
+#[must_use]
+pub fn emissive_radiance(color_hex: &str, intensity: f32, texel: Option<[u8; 4]>) -> [f32; 3] {
+    let color = srgb_hex_to_linear(color_hex);
+    let texture = match texel {
+        Some(texel) => [
+            srgb_to_linear(f32::from(texel[0]) / 255.0),
+            srgb_to_linear(f32::from(texel[1]) / 255.0),
+            srgb_to_linear(f32::from(texel[2]) / 255.0),
+        ],
+        None => [1.0; 3],
+    };
+    let intensity = intensity.max(0.0);
+    [
+        color[0] * intensity * texture[0],
+        color[1] * intensity * texture[1],
+        color[2] * intensity * texture[2],
+    ]
+}
+
+/// Codifica uma radiância emissiva nos 8 bits do GBuffer (log1p; espelho de `gbuffer.wgsl::emissive_encode`).
+#[must_use]
+pub fn encode_emissive(radiance: [f32; 3]) -> [u8; 3] {
+    radiance.map(|value| {
+        let encoded = (1.0 + value.max(0.0)).ln() / EMISSIVE_GBUFFER_LOG_MAX;
+        (encoded.clamp(0.0, 1.0) * 255.0).round() as u8
+    })
+}
+
+/// Decodifica o emissivo do GBuffer (espelho de `screen.wgsl::emissive_decode`).
+#[must_use]
+pub fn decode_emissive(encoded: [u8; 3]) -> [f32; 3] {
+    encoded.map(|value| (f32::from(value) / 255.0 * EMISSIVE_GBUFFER_LOG_MAX).exp() - 1.0)
+}
+
+/// Byte do canal `a` de `gbuffer.material` (W20d): 7 bits do emissivo B + bit 0 = specular desligado.
+///
+/// O bit 1 é ligado quando o material pede specular 0 (os testes de sombra/AO da F2 usam isso para
+/// medir só a difusa); qualquer outro valor reconstrói o 0,5 que o GBuffer v2 guardava no canal G.
+#[must_use]
+pub fn gbuffer_material_alpha(emissive_b_encoded: u8, specular: f32) -> u8 {
+    ((emissive_b_encoded >> 1) << 1) | u8::from(specular <= 0.0)
+}
+
+/// Specular reconstruído do canal `a` de `gbuffer.material` (espelho de `screen.wgsl`).
+#[must_use]
+pub fn specular_from_gbuffer_alpha(alpha: u8) -> f32 {
+    if alpha & 1 == 0 {
+        crate::params::GBUFFER_SPECULAR_UNORM
+    } else {
+        0.0
+    }
+}
+
+/// Emissivo B (0…1 no espaço log1p) reconstruído dos 7 bits altos do canal `a` do material.
+#[must_use]
+pub fn emissive_b_from_gbuffer_alpha(alpha: u8) -> f32 {
+    f32::from(alpha >> 1) / 127.0
 }
 
 /// Escala de textura válida (metros, > 0); o contrato já recusa valores inválidos, o fallback é 1 m.
@@ -184,7 +304,7 @@ pub fn create_gpu_texture(gpu: &GpuContext, label: &str, chain: &[CpuImage], srg
     GpuTexture { view, bytes, texture }
 }
 
-/// Material pronto para o draw: parâmetros e as três texturas de slot (ausentes ⇒ padrão do pipeline).
+/// Material pronto para o draw: parâmetros e as seis texturas de slot (ausentes ⇒ padrão do pipeline).
 #[derive(Clone)]
 pub struct MaterialEntry {
     pub gpu: MaterialGpu,
@@ -193,6 +313,9 @@ pub struct MaterialEntry {
     pub color: Option<Arc<GpuTexture>>,
     pub normal: Option<Arc<GpuTexture>>,
     pub rough: Option<Arc<GpuTexture>>,
+    pub metal: Option<Arc<GpuTexture>>,
+    pub ao: Option<Arc<GpuTexture>>,
+    pub emissive: Option<Arc<GpuTexture>>,
 }
 
 impl MaterialEntry {
@@ -205,17 +328,33 @@ impl MaterialEntry {
             color: None,
             normal: None,
             rough: None,
+            metal: None,
+            ao: None,
+            emissive: None,
         }
     }
 
-    /// Liga as texturas e marca no `flags` o que o shader deve aplicar (normal e roughness).
+    /// Liga as texturas e marca no `flags` o que o shader deve aplicar (normal, roughness e W20d).
     #[must_use]
-    pub fn with_textures(mut self, color: Option<Arc<GpuTexture>>, normal: Option<Arc<GpuTexture>>, rough: Option<Arc<GpuTexture>>) -> Self {
+    pub fn with_textures(
+        mut self,
+        color: Option<Arc<GpuTexture>>,
+        normal: Option<Arc<GpuTexture>>,
+        rough: Option<Arc<GpuTexture>>,
+        metal: Option<Arc<GpuTexture>>,
+        ao: Option<Arc<GpuTexture>>,
+        emissive: Option<Arc<GpuTexture>>,
+    ) -> Self {
+        let repeat = self.gpu.flags[3] & MATERIAL_FLAG_REPEAT != 0;
         self.gpu.flags[1] = u32::from(normal.is_some());
         self.gpu.flags[2] = u32::from(rough.is_some());
+        self.gpu.flags[3] = gbuffer_texture_flags(repeat, metal.is_some(), ao.is_some(), emissive.is_some());
         self.color = color;
         self.normal = normal;
         self.rough = rough;
+        self.metal = metal;
+        self.ao = ao;
+        self.emissive = emissive;
         self
     }
 }
@@ -371,12 +510,14 @@ mod tests {
     }
 
     #[test]
-    fn material_gpu_tem_80_bytes_e_neutro_da_f1() {
-        assert_eq!(std::mem::size_of::<MaterialGpu>(), 80);
+    fn material_gpu_tem_96_bytes_e_neutro_da_f1() {
+        // 4 vec4 (64 B) + flags (16 B) + emissivo (16 B) = 96 B; o vetor a mais é o emissivo da W20d.
+        assert_eq!(std::mem::size_of::<MaterialGpu>(), 96);
         let neutral = MaterialGpu::neutral();
         assert!((neutral.color[0] - 0.6).abs() < 1e-6);
         assert!((neutral.params[0] - 1.0).abs() < 1e-6);
         assert_eq!(neutral.flags, [0, 0, 0, 1]);
+        assert_eq!(neutral.emissive, [0.0; 4], "sem fator emissivo");
     }
 
     #[test]
@@ -415,5 +556,84 @@ mod tests {
         assert!(lru.insert("A", 2, 300), "substitui a entrada antiga");
         assert_eq!(lru.bytes(), 300);
         assert_eq!(lru.get("A"), Some(2));
+    }
+
+    // --- W20d: slots avançados (metal, oclusão, emissivo) ---------------------------------------
+
+    #[test]
+    fn metalness_le_o_canal_b_e_ao_le_o_canal_r_com_valores_literais() {
+        // ORM: AO=R, rugosidade=G, metal=B. Texel (R=51, G=102, B=153): AO = 51/255 = 0,2;
+        // roughness = 102/255 = 0,4; metal = 153/255 = 0,6.
+        let texel = [51, 102, 153, 255];
+        assert!((ao_value(Some(texel)) - 0.2).abs() < 1e-6);
+        assert!((roughness_multiplier(Some(texel)) - 0.4).abs() < 1e-6);
+        assert!((metalness_value(0.0, Some(texel)) - 0.6).abs() < 1e-6);
+        // A textura substitui o fator (metalness do contrato é 0 por omissão); R e G não entram.
+        assert!((metalness_value(0.9, Some([255, 255, 0, 255]))).abs() < 1e-6);
+    }
+
+    #[test]
+    fn slots_avancados_ausentes_caem_no_fator_neutro() {
+        // Sem textura: metal = fator; AO = 1,0; emissivo = cor·intensidade.
+        assert!((metalness_value(0.35, None) - 0.35).abs() < 1e-6);
+        assert!((ao_value(None) - 1.0).abs() < 1e-9);
+        assert!((roughness_multiplier(None) - 1.0).abs() < 1e-9);
+        // #ff0000 ⇒ linear (1, 0, 0); intensidade 2 ⇒ 2 cd/m² no canal R.
+        assert_eq!(emissive_radiance("#ff0000", 2.0, None), [2.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn emissivo_multiplica_a_textura_srgb_pelo_fator() {
+        // Textura (128, 51, 0): EOTF exata ⇒ R ≈ 0,21586, G ≈ 0,03310, B = 0. Fator #ffffff × 2.
+        let radiance = emissive_radiance("#ffffff", 2.0, Some([128, 51, 0, 255]));
+        assert!((radiance[0] - 0.431_72).abs() < 1e-4, "R = {}", radiance[0]);
+        assert!((radiance[1] - 0.066_20).abs() < 1e-4, "G = {}", radiance[1]);
+        assert_eq!(radiance[2], 0.0);
+    }
+
+    #[test]
+    fn codificacao_log_do_emissivo_bate_com_os_bytes_literais() {
+        // ln(1+0)=0 ⇒ 0; ln(1+1)/ln(1001) = 0,693147/6,908755 = 0,100343 ⇒ 25,59 ⇒ byte 26;
+        // ln(1+1000)/ln(1001) = 1 ⇒ 255.
+        assert_eq!(encode_emissive([0.0, 0.0, 0.0]), [0, 0, 0]);
+        assert_eq!(encode_emissive([1.0, 0.0, 0.0]), [26, 0, 0]);
+        assert_eq!(encode_emissive([0.0, 0.0, 1000.0]), [0, 0, 255]);
+        // Decodificação: exp(26/255 · ln(1001)) − 1 = exp(0,704416) − 1 ≈ 1,02272.
+        let decoded = decode_emissive([26, 0, 0]);
+        assert!((decoded[0] - 1.022_72).abs() < 1e-4, "decodificado = {}", decoded[0]);
+        assert_eq!((decoded[1], decoded[2]), (0.0, 0.0));
+        assert_eq!(decode_emissive([0, 0, 0]), [0.0, 0.0, 0.0], "zero é exato (rama neutra)");
+    }
+
+    #[test]
+    fn alfa_do_material_empacota_emissivo_b_e_o_bit_de_specular() {
+        // Specular de produção (0,5) não liga o bit: byte = (emissivo B >> 1) << 1.
+        assert_eq!(gbuffer_material_alpha(26, 0.5), 26);
+        assert!((specular_from_gbuffer_alpha(26) - 0.501_960_8).abs() < 1e-9);
+        // Specular 0 (testes de sombra/AO) liga o bit 0.
+        assert_eq!(gbuffer_material_alpha(0, 0.0), 1);
+        assert_eq!(specular_from_gbuffer_alpha(1), 0.0);
+        // Emissivo B: 26 (8 bits) ⇒ 13 nos 7 bits (26 >> 1) ⇒ 13/127 ≈ 0,102362.
+        assert!((emissive_b_from_gbuffer_alpha(26) - 0.102_362).abs() < 1e-6);
+        // O byte máximo do emissivo B (255) vira 254 nos 7 bits altos (127 << 1).
+        assert_eq!(gbuffer_material_alpha(255, 0.5), 254);
+        assert!((emissive_b_from_gbuffer_alpha(254) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn flags_w_guardam_repeat_nos_bits_dos_slots_avancados() {
+        // Sem textura avançada, o valor é o de hoje (0/1). Com as três: 1 | 2 | 4 | 8 = 15.
+        assert_eq!(gbuffer_texture_flags(false, false, false, false), 0);
+        assert_eq!(gbuffer_texture_flags(true, false, false, false), 1);
+        assert_eq!(gbuffer_texture_flags(true, true, false, false), 3);
+        assert_eq!(gbuffer_texture_flags(true, true, true, true), 15);
+        let mut material = SceneMaterial::renderer_default();
+        material.emissive = Some(render_core::scene::SceneEmissive {
+            color: "#ffffff".to_owned(),
+            intensity: 4.0,
+        });
+        let gpu = MaterialGpu::from_material(&material);
+        assert_eq!(gpu.flags[3], 1, "só o bit de repeat sem texturas");
+        assert_eq!(gpu.emissive, [1.0, 1.0, 1.0, 4.0]);
     }
 }

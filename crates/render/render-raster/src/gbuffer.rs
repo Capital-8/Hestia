@@ -9,9 +9,9 @@
 //!
 //! | Alvo | Formato | B/px | Conteúdo |
 //! |---|---|---:|---|
-//! | `gbuffer.albedo` | `Rgba8UnormSrgb` | 4 | albedo; `a = 1` |
+//! | `gbuffer.albedo` | `Rgba8UnormSrgb` | 4 | albedo; `a` = AO do material (1,0 sem textura, W20d) |
 //! | `gbuffer.normalRough` | `Rgba16Float` | 8 | `xyz` normal de mundo (sem `*0,5+0,5`), `w` rugosidade perceptual |
-//! | `gbuffer.material` | `Rgba8Unorm` | 4 | `r` metalness, `g` specular (0,5), `b` shading model (0), `a` flags (0) |
+//! | `gbuffer.material` | `Rgba8Unorm` | 4 | `r` metalness; `g`/`b` emissivo R/G em log1p; `a` 7 bits do B + bit de specular 0 (W20d) |
 //! | `gbuffer.geomNormal` | `Rg16Float` | 4 | normal facetada virada para a câmera, octaédrica em `[-1,1]²` |
 //! | `gbuffer.velocity` | `Rg16Float` | 4 | `(ndc_atual − ndc_anterior) * 0,5` com y invertido (UV desce); jitter removido |
 //! | `gbuffer.depth` | `Depth32Float` | 4 | reverse-Z |
@@ -37,7 +37,7 @@ use crate::params::{DEPTH_CLEAR_REVERSE_Z, SKY_IRRADIANCE_SIDE};
 pub const GBUFFER_ALBEDO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// `gbuffer.normalRough`: normal de mundo em ponto flutuante (`xyz`) e rugosidade perceptual (`w`).
 pub const GBUFFER_NORMAL_ROUGH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// `gbuffer.material`: `r` metalness, `g` specular, `b` shading model, `a` flags.
+/// `gbuffer.material`: `r` metalness, `g`/`b` emissivo R/G, `a` 7 bits do B + specular 0 (W20d).
 pub const GBUFFER_MATERIAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// `gbuffer.geomNormal`: normal geométrica octaédrica em `[-1,1]²`.
 pub const GBUFFER_GEOM_NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -106,7 +106,7 @@ pub struct FrameTargets {
     pub gbuffer_albedo: ColorTarget,
     /// `gbuffer.normalRough`: normal de mundo `xyz` + rugosidade em `w` (`Rgba16Float`).
     pub gbuffer_normal_rough: ColorTarget,
-    /// `gbuffer.material`: metalness, specular, shading model, flags (`Rgba8Unorm`).
+    /// `gbuffer.material`: metalness e emissivo em log1p (`Rgba8Unorm`, W20d).
     pub gbuffer_material: ColorTarget,
     /// `gbuffer.geomNormal`: normal facetada octaédrica (`Rg16Float`).
     pub gbuffer_geom_normal: ColorTarget,

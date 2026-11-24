@@ -18,8 +18,9 @@
 //!   (`Rgba16Float` em resolução cheia). Os bindings 2 e 3 do grupo 2 não se misturam com os de cima: cada
 //!   pipeline tem o seu layout do grupo 2, e o WGSL só declara o que o entry point usa;
 //! - grupo 1 do **GBuffer** (F2.2, `material.rs`): `0` storage com a tabela `MaterialGpu`, `1` sampler
-//!   linear com repetição, `2` cor sRGB, `3` normal, `4` roughness (lineares). Um bind group por
-//!   material ([`MaterialSet`]); o draw escolhe o seu pelo `first_instance` (índice do material).
+//!   linear com repetição, `2` cor sRGB, `3` normal, `4` roughness e, na W20d, `5` metalness (canal B),
+//!   `6` AO (canal R) e `7` emissivo (RGB sRGB). Um bind group por material ([`MaterialSet`]); o draw
+//!   escolhe o seu pelo `first_instance` (índice do material).
 //!
 //! `FrameUniforms` (336 B = 21 × 16): duas mat4 (`view_proj`, `inv_view_proj`), oito vec4, a mat4
 //! `prev_view_proj` (frame anterior; igual à atual no primeiro frame ⇒ velocidade zero) e o vec4
@@ -114,7 +115,7 @@ pub struct RasterPipelines {
     pub ambient: wgpu::RenderPipeline,
     pub frame_layout: wgpu::BindGroupLayout,
     pub textures_layout: wgpu::BindGroupLayout,
-    /// Grupo 1 do GBuffer: tabela de materiais, sampler e as três texturas de slot.
+    /// Grupo 1 do GBuffer: tabela de materiais, sampler e as seis texturas de slot (W20d).
     pub material_layout: wgpu::BindGroupLayout,
     /// Grupo 2 do `fs_ground`: cópia da profundidade do projeto (sem o chão), só leitura por `textureLoad`.
     pub ground_depth_layout: wgpu::BindGroupLayout,
@@ -209,6 +210,11 @@ impl RasterPipelines {
                 material_texture_entry(2),
                 material_texture_entry(3),
                 material_texture_entry(4),
+                // W20d: metalness (B), AO (R) e emissivo (RGB sRGB). Continuam no grupo 1; o limite de
+                // 4 grupos de bind não muda e não é preciso empacotar ORM (cada slot lê o seu canal).
+                material_texture_entry(5),
+                material_texture_entry(6),
+                material_texture_entry(7),
             ],
         });
         let material_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -565,9 +571,18 @@ impl RasterPipelines {
             height: 1,
             rgba: FLAT_NORMAL_TEXEL.to_vec(),
         };
+        let black = CpuImage {
+            width: 1,
+            height: 1,
+            rgba: vec![0, 0, 0, 255],
+        };
         let default_color = create_gpu_texture(gpu, "hestia.material.default.color", std::slice::from_ref(&white), true);
         let default_normal = create_gpu_texture(gpu, "hestia.material.default.normal", std::slice::from_ref(&flat), false);
         let default_rough = create_gpu_texture(gpu, "hestia.material.default.rough", std::slice::from_ref(&white), false);
+        // Padrões neutros dos slots avançados (o `flags` desliga a amostragem quando não há textura).
+        let default_metal = create_gpu_texture(gpu, "hestia.material.default.metal", std::slice::from_ref(&white), false);
+        let default_ao = create_gpu_texture(gpu, "hestia.material.default.ao", std::slice::from_ref(&white), false);
+        let default_emissive = create_gpu_texture(gpu, "hestia.material.default.emissive", std::slice::from_ref(&black), true);
 
         let mut gpus: Vec<MaterialGpu> = entries.iter().map(|entry| entry.gpu).collect();
         if gpus.is_empty() {
@@ -584,6 +599,9 @@ impl RasterPipelines {
                 let color = entry.color.as_ref().map_or(&default_color.view, |texture| &texture.view);
                 let normal = entry.normal.as_ref().map_or(&default_normal.view, |texture| &texture.view);
                 let rough = entry.rough.as_ref().map_or(&default_rough.view, |texture| &texture.view);
+                let metal = entry.metal.as_ref().map_or(&default_metal.view, |texture| &texture.view);
+                let ao = entry.ao.as_ref().map_or(&default_ao.view, |texture| &texture.view);
+                let emissive = entry.emissive.as_ref().map_or(&default_emissive.view, |texture| &texture.view);
                 gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("hestia.material.bind"),
                     layout: &self.material_layout,
@@ -607,6 +625,18 @@ impl RasterPipelines {
                         wgpu::BindGroupEntry {
                             binding: 4,
                             resource: wgpu::BindingResource::TextureView(rough),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: wgpu::BindingResource::TextureView(metal),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 6,
+                            resource: wgpu::BindingResource::TextureView(ao),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 7,
+                            resource: wgpu::BindingResource::TextureView(emissive),
                         },
                     ],
                 })

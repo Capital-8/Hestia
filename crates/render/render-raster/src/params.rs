@@ -70,6 +70,18 @@ pub const NEUTRAL_ALBEDO_LINEAR: f32 = 0.6;
 pub const NEUTRAL_ROUGHNESS: f32 = 1.0;
 // spec: PLANO-F2 §2.2 — normal plana (128,128,255) usada no slot de normal vazio; o shader não a aplica (flag `normal` = 0).
 pub const FLAT_NORMAL_TEXEL: [u8; 4] = [128, 128, 255, 255];
+// spec: CONTRATO-CENA §3.4 (W20d) — o emissivo é guardado no GBuffer em 8 bits por canal com codificação
+// log1p: `ln(1 + radiance)` normalizado por `ln(1 + 1000)` (teto de `emissive.intensity`, §3.4).
+pub const EMISSIVE_GBUFFER_LOG_MAX: f32 = 6.908_755;
+// spec: PLANO-F2 §2.1 (W20d) — o specular 0,5 do GBuffer v2 vira 128/255 ao passar por `Rgba8Unorm`; como o
+// canal G passa a carregar o emissivo R, o shader reconstrói o valor exato que lia antes.
+pub const GBUFFER_SPECULAR_UNORM: f32 = 0.501_960_8;
+
+// Bits de `MaterialGpu::flags.w` (estruturais): bit 0 = `repeat`; os demais dizem qual textura avançada existe.
+pub const MATERIAL_FLAG_REPEAT: u32 = 1;
+pub const MATERIAL_FLAG_METALNESS_TEXTURE: u32 = 2;
+pub const MATERIAL_FLAG_AO_TEXTURE: u32 = 4;
+pub const MATERIAL_FLAG_EMISSIVE_TEXTURE: u32 = 8;
 
 // --- PBR direto (F2.3: GGX + Smith + Schlick, metal e reflexo do céu) -------------------------
 

@@ -8,7 +8,8 @@
 //!
 //! As texturas entram por [`MeshUploader::register_image`] (bytes já decodificados); um slot cuja
 //! textura não foi registrada cai para o fator do material, como no preview (`CONTRATO-CENA §3.5`).
-//! Cor sRGB é amostrada como `Rgba8UnormSrgb`; normal e roughness, como dado linear (`material.rs`).
+//! Cor e emissivo sRGB são amostrados como `Rgba8UnormSrgb`; normal, roughness, metalness e AO, como
+//! dado linear (`material.rs`). Texturas lineares do mesmo id (ORM) sobem uma única vez (W20d).
 //!
 //! A chave do cache de tabela de materiais inclui a **assinatura do material efetivo** (cor, gloss,
 //! opacidade, metalness, alpha, double-sided, normal scale, texturas e mapeamento): editar qualquer
@@ -182,8 +183,11 @@ impl MeshUploader {
     }
 
     /// Descarta as cadeias de mips e as texturas da GPU derivadas de `id`.
+    ///
+    /// A chave é o **tipo de mip** (`srgb`, `normal`, `linear`), não o slot: uma textura ORM
+    /// referenciada por roughness/metalness/ao sobe uma única vez e cada slot lê o seu canal (W20d).
     fn drop_derived(&mut self, id: &str) {
-        for kind in ["color", "normal", "roughness"] {
+        for kind in ["srgb", "normal", "linear"] {
             let key = format!("{id}#{kind}");
             self.chains.remove(&key);
             self.gpu_textures.remove(&key);
@@ -200,14 +204,18 @@ impl MeshUploader {
     /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache). `None` se não foi registrada.
     fn texture_for(&mut self, gpu: &GpuContext, id: &str, slot: TextureSlot) -> Option<Arc<GpuTexture>> {
         let kind = match slot {
-            TextureSlot::Color => MipKind::SrgbColor,
+            TextureSlot::Color | TextureSlot::Emissive => MipKind::SrgbColor,
             TextureSlot::Normal => MipKind::Normal,
             TextureSlot::Roughness | TextureSlot::Metalness | TextureSlot::Ao => MipKind::LinearData,
-            // 1.3: emissivo é sRGB; o render ainda não amostra o slot (aceito e guardado).
-            TextureSlot::Emissive => MipKind::SrgbColor,
             TextureSlot::Unsupported => return None,
         };
-        let key = format!("{id}#{}", slot.as_str());
+        // Chave pelo tipo de mip: ORM (roughness/metalness/ao) e cor/emissivo compartilham o upload.
+        let kind_key = match kind {
+            MipKind::SrgbColor => "srgb",
+            MipKind::Normal => "normal",
+            MipKind::LinearData => "linear",
+        };
+        let key = format!("{id}#{kind_key}");
         if let Some(texture) = self.gpu_textures.get(&key) {
             return Some(texture);
         }
@@ -238,7 +246,12 @@ impl MeshUploader {
         let color = slot_texture(TextureSlot::Color).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Color));
         let normal = slot_texture(TextureSlot::Normal).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Normal));
         let rough = slot_texture(TextureSlot::Roughness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Roughness));
-        MaterialEntry::plain(MaterialGpu::from_material(material), material.double_sided).with_textures(color, normal, rough)
+        // W20d: cada slot avançado usa o mesmo cache de `roughness`; sem a textura registrada, o shader
+        // cai no fator (metalness), em 1,0 (AO) ou em zero (emissivo) — `with_textures` desliga o bit.
+        let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Metalness));
+        let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Ao));
+        let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
+        MaterialEntry::plain(MaterialGpu::from_material(material), material.double_sided).with_textures(color, normal, rough, metal, ao, emissive)
     }
 
     /// Sobe as malhas visíveis da cena e devolve as entidades com AABB de mundo.

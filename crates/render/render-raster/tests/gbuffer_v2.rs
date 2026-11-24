@@ -67,7 +67,8 @@ impl Rig {
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
         // albedo #808080 em linear (EOTF exata) ≈ 0,2158; gloss 0,2 ⇒ roughness 0,8; metalness 0,25.
         let (vertices, indices) = quad();
-        // Material do quad na tabela (índice 1; 0 é o neutro): albedo #808080, roughness 0,8, metalness 0,25, specular 0,5.
+        // Material do quad na tabela (índice 1; 0 é o neutro): albedo #808080, roughness 0,8, metalness 0,25.
+        // W20d: o canal G do material passou a ser o emissivo R (0 sem fator) e o specular de 0,5 é fixo no shader.
         let mut quad_gpu = MaterialGpu::neutral();
         quad_gpu.color = [0.2158, 0.2158, 0.2158, 1.0];
         quad_gpu.params = [0.8, 0.25, 0.5, 1.0];
@@ -193,8 +194,8 @@ fn gbuffer_v2_escreve_normal_material_geometrica_e_velocidade() {
 
     let material = rig.center(&rig.targets.gbuffer_material, 4);
     assert!((material[0] - 0.25).abs() <= 1.0 / 255.0, "metalness = {material:?}");
-    assert!((material[1] - 0.5).abs() <= 1.0 / 255.0, "specular = {material:?}");
-    assert!(material[2] == 0.0 && material[3] == 0.0, "shading model/flags = {material:?}");
+    // Sem emissivo e com specular 0,5, os canais g/b/a ficam em zero (o specular é reconstruído no `screen.wgsl`).
+    assert!(material[1] == 0.0 && material[2] == 0.0 && material[3] == 0.0, "emissivo = {material:?}");
 
     let geom = rig.center(&rig.targets.gbuffer_geom_normal, 2);
     let n = oct_decode([geom[0], geom[1]]);
