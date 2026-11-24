@@ -14,13 +14,17 @@
 //! - [`limits`] — limites anunciados (`§7.1`);
 //! - [`cache`] — cache de malha por hash com refcount/LRU (`§3.3`);
 //! - [`delta`] — aplicação atômica de `SceneDelta` sobre `baseRevision` exata (`§4`);
-//! - [`bvh`] — BVH2 em CPU (build por SAH) e interseção de referência (`SPEC-GI-RT-SOMBRAS §3.2`).
+//! - [`bvh`] — BVH2 em CPU (build por SAH) e interseção de referência (`SPEC-GI-RT-SOMBRAS §3.2`);
+//! - [`ies`] — parser IESNA LM-63 com perfil normalizado (`SPEC-ILUMINACAO-ARTIFICIAL §8.7`);
+//! - [`exr`] — escritor OpenEXR scanline `f32` linear (`SPEC-COLOR-MANAGEMENT §7.2`).
 
 pub mod bvh;
 pub mod cache;
 pub mod camera;
 pub mod delta;
+pub mod exr;
 pub mod hash;
+pub mod ies;
 pub mod limits;
 pub mod math;
 pub mod params;
