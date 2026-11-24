@@ -1,0 +1,158 @@
+//! W14b — validação do WGSL das nuvens por `wgpu::naga` na CPU (teste próprio, sem GPU).
+//!
+//! Confere que `clouds.wgsl` parseia e valida com capacidades vazias, que os dois pontos de
+//! entrada existem, que o uniforme `CloudsFrame` tem o mesmo tamanho/estrutura de [`CloudsUniform`]
+//! e que os literais do WGSL batem com as constantes de `clouds.rs` (o CI não roda GPU).
+
+use render_atmosphere::clouds::{
+    CloudsUniform, CIRRUS_EXTINCTION, CIRRUS_GAIN_HIGH, CIRRUS_GAIN_LOW, CIRRUS_HORIZON_EPS, CIRRUS_LIGHT_TAU, CIRRUS_NOISE_FREQ, CIRRUS_NOISE_HIGH,
+    CIRRUS_NOISE_LOW, CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW,
+    CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CLOUDS_WGSL, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
+    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_DENSITY_BASE, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_M,
+    CLOUD_MARCH_STEPS, CLOUD_MULTIPLE, CLOUD_MULTIPLE_TINT, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES,
+    CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_TAU, CLOUD_SHADOW_STEPS,
+    CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE,
+};
+use wgpu::naga::front::wgsl;
+use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+use wgpu::naga::{Module, TypeInner};
+
+fn validate() -> Module {
+    let module = wgsl::parse_str(CLOUDS_WGSL).unwrap_or_else(|error| panic!("parse WGSL das nuvens:\n{}", error.emit_to_string(CLOUDS_WGSL)));
+    Validator::new(ValidationFlags::all(), Capabilities::empty())
+        .validate(&module)
+        .unwrap_or_else(|error| panic!("validação naga das nuvens:\n{}", error.emit_to_string(CLOUDS_WGSL)));
+    module
+}
+
+fn const_f32(source: &str, name: &str) -> f32 {
+    let prefix = format!("const {name}: f32 = ");
+    let line = source
+        .lines()
+        .find(|line| line.starts_with(&prefix))
+        .unwrap_or_else(|| panic!("const {name} ausente no WGSL"));
+    line[prefix.len()..].trim_end_matches(';').parse().expect("literal f32")
+}
+
+fn const_u32(source: &str, name: &str) -> u32 {
+    let prefix = format!("const {name}: u32 = ");
+    let line = source
+        .lines()
+        .find(|line| line.starts_with(&prefix))
+        .unwrap_or_else(|| panic!("const {name} ausente no WGSL"));
+    line[prefix.len()..].trim_end_matches(';').trim_end_matches('u').parse().expect("literal u32")
+}
+
+#[test]
+fn shader_das_nuvens_parseia_e_valida_na_cpu() {
+    let module = validate();
+    for entry in ["cs_clouds", "cs_cloud_shadow"] {
+        assert!(module.entry_points.iter().any(|point| point.name == entry), "ponto de entrada {entry} ausente");
+    }
+}
+
+#[test]
+fn uniforme_das_nuvens_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
+    let module = validate();
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("CloudsFrame")).then_some(ty))
+        .expect("CloudsFrame ausente");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("CloudsFrame não é struct");
+    };
+    assert_eq!(*span as usize, std::mem::size_of::<CloudsUniform>());
+    assert_eq!(*span, 224);
+    assert_eq!(members.len(), 11);
+    let nomes: Vec<&str> = members.iter().map(|member| member.name.as_deref().unwrap_or("")).collect();
+    assert_eq!(
+        nomes,
+        [
+            "inv_view_proj",
+            "camera_pos",
+            "sun_dir",
+            "sun_light",
+            "sky_light",
+            "cloud",
+            "cloud_offset",
+            "cirrus",
+            "march",
+            "shadow_point",
+            "screen"
+        ]
+    );
+}
+
+#[test]
+fn constantes_do_wgsl_batem_com_o_modulo_rust() {
+    let escalares: [(&str, f32); 52] = [
+        ("CLOUD_DENSITY_BASE", CLOUD_DENSITY_BASE),
+        ("CLOUD_WEATHER_SCALE", CLOUD_WEATHER_SCALE),
+        ("CLOUD_NOISE_DOMAIN", CLOUD_NOISE_DOMAIN),
+        ("CLOUD_COVERAGE_NOISE", CLOUD_COVERAGE_NOISE),
+        ("CLOUD_COVERAGE_MIN", CLOUD_COVERAGE_MIN),
+        ("CLOUD_COVERAGE_GAIN", CLOUD_COVERAGE_GAIN),
+        ("CLOUD_COVERAGE_EPSILON", CLOUD_COVERAGE_EPSILON),
+        ("CLOUD_SUN_ATTENUATION_R", CLOUD_SUN_ATTENUATION[0]),
+        ("CLOUD_SUN_ATTENUATION_G", CLOUD_SUN_ATTENUATION[1]),
+        ("CLOUD_SUN_ATTENUATION_B", CLOUD_SUN_ATTENUATION[2]),
+        ("CLOUD_SUN_GAIN_R", CLOUD_SUN_GAIN[0]),
+        ("CLOUD_SUN_GAIN_G", CLOUD_SUN_GAIN[1]),
+        ("CLOUD_SUN_GAIN_B", CLOUD_SUN_GAIN[2]),
+        ("CLOUD_POWDER_DENSITY", CLOUD_POWDER_DENSITY),
+        ("CLOUD_POWDER_TAU", CLOUD_POWDER_TAU),
+        ("CLOUD_PHASE_G_BACK", CLOUD_PHASE_G_BACK),
+        ("CLOUD_PHASE_G_FORWARD", CLOUD_PHASE_G_FORWARD),
+        ("CLOUD_PHASE_WEIGHT", CLOUD_PHASE_WEIGHT),
+        ("CLOUD_PHASE_CHANNEL_R", CLOUD_PHASE_CHANNEL[0]),
+        ("CLOUD_PHASE_CHANNEL_G", CLOUD_PHASE_CHANNEL[1]),
+        ("CLOUD_PHASE_CHANNEL_B", CLOUD_PHASE_CHANNEL[2]),
+        ("CLOUD_AMBIENT", CLOUD_AMBIENT),
+        ("CLOUD_AMBIENT_BASE", CLOUD_AMBIENT_BASE),
+        ("CLOUD_AMBIENT_GAIN", CLOUD_AMBIENT_GAIN),
+        ("CLOUD_AMBIENT_BIAS", CLOUD_AMBIENT_BIAS),
+        ("CLOUD_MULTIPLE", CLOUD_MULTIPLE),
+        ("CLOUD_MULTIPLE_TINT_R", CLOUD_MULTIPLE_TINT[0]),
+        ("CLOUD_MULTIPLE_TINT_G", CLOUD_MULTIPLE_TINT[1]),
+        ("CLOUD_MULTIPLE_TINT_B", CLOUD_MULTIPLE_TINT[2]),
+        ("CLOUD_LIGHT_STEP_M", CLOUD_LIGHT_STEP_M),
+        ("CLOUD_TRANSMITTANCE_EARLY", CLOUD_TRANSMITTANCE_EARLY),
+        ("CLOUD_SHADOW_STRENGTH", CLOUD_SHADOW_STRENGTH),
+        ("CIRRUS_GAIN_LOW", CIRRUS_GAIN_LOW),
+        ("CIRRUS_GAIN_HIGH", CIRRUS_GAIN_HIGH),
+        ("CIRRUS_THRESHOLD_LOW", CIRRUS_THRESHOLD_LOW),
+        ("CIRRUS_THRESHOLD_HIGH", CIRRUS_THRESHOLD_HIGH),
+        ("CIRRUS_LIGHT_TAU", CIRRUS_LIGHT_TAU),
+        ("CIRRUS_EXTINCTION", CIRRUS_EXTINCTION),
+        ("CIRRUS_UV_SCALE", CIRRUS_UV_SCALE),
+        ("CIRRUS_HORIZON_EPS", CIRRUS_HORIZON_EPS),
+        ("CIRRUS_OFFSET_SCALE", CIRRUS_OFFSET_SCALE),
+        ("CIRRUS_NOISE_LOW", CIRRUS_NOISE_LOW),
+        ("CIRRUS_NOISE_HIGH", CIRRUS_NOISE_HIGH),
+        ("CIRRUS_NOISE_OFFSET_LOW", CIRRUS_NOISE_OFFSET_LOW),
+        ("CIRRUS_NOISE_OFFSET_HIGH", CIRRUS_NOISE_OFFSET_HIGH),
+        ("CIRRUS_TEX_LOW", CIRRUS_TEX_LOW),
+        ("CIRRUS_TEX_HIGH", CIRRUS_TEX_HIGH),
+        ("CLOUD_WEATHER_FREQ", CLOUD_WEATHER_FREQ),
+        ("CLOUD_NOISE_FREQ", CLOUD_NOISE_FREQ),
+        ("CLOUD_NOISE_CONTRAST", CLOUD_NOISE_CONTRAST),
+        ("CIRRUS_NOISE_FREQ", CIRRUS_NOISE_FREQ),
+        ("CIRRUS_TEX_FREQ", CIRRUS_TEX_FREQ),
+    ];
+    for (name, esperado) in escalares {
+        let valor = const_f32(CLOUDS_WGSL, name);
+        assert!((valor - esperado).abs() <= esperado.abs() * 1e-6, "WGSL {name} = {valor}, Rust = {esperado}");
+    }
+    let dimensoes: [(&str, u32); 6] = [
+        ("CLOUD_LIGHT_STEPS", CLOUD_LIGHT_STEPS),
+        ("CLOUD_MARCH_STEPS", CLOUD_MARCH_STEPS),
+        ("CLOUD_SHADOW_STEPS", CLOUD_SHADOW_STEPS),
+        ("CLOUD_WEATHER_OCTAVES", CLOUD_WEATHER_OCTAVES),
+        ("CLOUD_NOISE_OCTAVES", CLOUD_NOISE_OCTAVES),
+        ("CIRRUS_OCTAVES", CIRRUS_OCTAVES),
+    ];
+    for (name, esperado) in dimensoes {
+        assert_eq!(const_u32(CLOUDS_WGSL, name), esperado, "WGSL {name}");
+    }
+}
