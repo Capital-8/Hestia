@@ -204,6 +204,25 @@ pub const GI_FAR_LINEAR_M: f32 = 1.0e30;
 // Estrutural (não é orçamento): lado do grupo de trabalho dos computes do GI (8×8 pixels).
 pub const GI_LOCAL_SIZE: u32 = 8;
 
+// --- Denoise da máscara de sombra (F4.4: `shadow_denoise.rs`, `shaders/shadow_denoise.wgsl`) -----
+
+// spec: F4.4-DENOISE-SOMBRA §2 — iterações padrão do à-trous (o plano exige 3–5).
+pub const SHADOW_DENOISE_ITERATIONS: u32 = 3;
+// spec: F4.4-DENOISE-SOMBRA §2 — teto de iterações; o passo da iteração `i` é `2^i` px.
+pub const SHADOW_DENOISE_MAX_ITERATIONS: u32 = 5;
+// spec: F4.4-DENOISE-SOMBRA §2 — α padrão do temporal: 10 % do quadro atual, 90 % de histórico.
+pub const SHADOW_DENOISE_DEFAULT_ALPHA: f32 = 0.1;
+// spec: F4.4-DENOISE-SOMBRA §2 — tolerância relativa de profundidade para aceitar histórico e vizinho.
+pub const SHADOW_DENOISE_DEPTH_REL: f32 = 0.02;
+// spec: F4.4-DENOISE-SOMBRA §2 — piso absoluto da tolerância de profundidade (m).
+pub const SHADOW_DENOISE_DEPTH_ABS: f32 = 0.01;
+// spec: F4.4-DENOISE-SOMBRA §2 — cosseno mínimo entre normais (≈ 25,8°) para aceitar histórico e vizinho.
+pub const SHADOW_DENOISE_NORMAL_COS: f32 = 0.9;
+// spec: F4.4-DENOISE-SOMBRA §2 — profundidade linear atribuída ao céu (nunca alcançada pelo filtro).
+pub const SHADOW_DENOISE_FAR_M: f32 = 1.0e30;
+// Estrutural (não é orçamento): lado do grupo de trabalho dos computes do denoise (8×8 pixels).
+pub const SHADOW_DENOISE_LOCAL_SIZE: u32 = 8;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.
