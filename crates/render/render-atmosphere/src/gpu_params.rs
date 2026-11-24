@@ -1,0 +1,299 @@
+//! Parâmetros e mapeamentos da atmosfera física na GPU (E6b).
+//!
+//! Espelho de `bruneton_cpu`/`multiplo` para o lado WGSL: mesmas constantes físicas
+//! (`SPEC-ATMOSFERA-V2 §2.1–§2.3`), mesmas dimensões e a parametrização `uv ↔ (r, μ)`/grade 4D.
+//! Este módulo é puro (`std`), sem `wgpu` fora do uniform, e é o alvo dos testes literais de CPU:
+//! as funções de índice/UV (ida e volta), as constantes físicas contra a referência e o uniforme do
+//! sol contra `SkyParams`.
+//!
+//! As tabelas geradas na GPU (E6b) e os shaders ficam em [`crate::tables_gpu`] e [`crate::sky_gpu`];
+//! a comparação de tabelas com a referência em CPU só acontece no teste de GPU `#[ignore]`.
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::SkyParams;
+
+// As constantes físicas moram em `params.rs` (dono dos números do crate); aqui só se reexporta.
+pub use crate::params::{
+    ALBEDO_SOLO, BETA_MIE_EXTINCTION_KM, BETA_MIE_SCATTER_KM, BETA_OZONE_KM, BETA_RAYLEIGH_KM, EYE_ALTITUDE_KM, G_MIE, H_MIE_KM, H_RAYLEIGH_KM, MU_S_MIN,
+    R_BOTTOM_KM, R_TOP_KM, SOLAR_IRRADIANCE_RGB, SUN_RADIUS_DEG, SUN_RADIUS_TERMINATOR_RAD, SUN_TOA_ILLUMINANCE_LUX,
+};
+
+// spec: SPEC-ATMOSFERA-V2 §3.1 — dimensões da LUT de transmitância (x = u_r, y = u_μ).
+pub const TRANSMITTANCE_WIDTH: usize = 256;
+pub const TRANSMITTANCE_HEIGHT: usize = 64;
+// spec: SPEC-ATMOSFERA-V2 §3.1 — dimensões da irradiância (x = μ_s, y = altitude).
+pub const IRRADIANCE_WIDTH: usize = 64;
+pub const IRRADIANCE_HEIGHT: usize = 16;
+// ficha E6b — tabela de espalhamento simples reduzida (μ_s × μ × ν) na altitude dos olhos.
+pub const SCATTER_MU_S: usize = 32;
+pub const SCATTER_MU: usize = 16;
+pub const SCATTER_NU: usize = 8;
+// ficha E6b — tabela 4D reduzida do múltiplo espalhamento (r × μ × μ_s × ν_p).
+pub const MULT_R: usize = 8;
+pub const MULT_MU: usize = 12;
+pub const MULT_MU_S: usize = 8;
+pub const MULT_NU: usize = 4;
+/// Número de nós da tabela 4D reduzida.
+pub const MULT_LEN: usize = MULT_R * MULT_MU * MULT_MU_S * MULT_NU;
+/// Número de nós da grade `(r, μ_s)` das irradiâncias por ordem.
+pub const E_LEN: usize = MULT_R * MULT_MU_S;
+/// Número de nós da grade `(r, μ)` da transmitância até o solo.
+pub const TG_LEN: usize = MULT_R * MULT_MU;
+// spec: SPEC-ATMOSFERA-V2 §2.1 — ordens de espalhamento somadas (Bruneton & Neyret 2008, §5).
+pub const ORDERS_MAX: usize = 4;
+
+/// Menor distância entre dois nós de `μ` (evita a singularidade de √(1−μ²) no zênite).
+pub const MU_LIM: f64 = 1.0 - 1e-7;
+
+fn half(u: f64, n: usize) -> f64 {
+    0.5 / n as f64 + u * (1.0 - 1.0 / n as f64)
+}
+
+fn unhalf(uv: f64, n: usize) -> f64 {
+    (uv - 0.5 / n as f64) / (1.0 - 1.0 / n as f64)
+}
+
+/// Coordenadas uv (0..1) da LUT de irradiância para `(μ_s, altitude_km)`.
+#[must_use]
+pub fn irradiance_uv(mu_s: f64, altitude_km: f64) -> [f64; 2] {
+    let u_mu_s = 0.5 * mu_s + 0.5;
+    let u_h = (altitude_km / f64::from(R_TOP_KM - R_BOTTOM_KM)).clamp(0.0, 1.0);
+    [half(u_mu_s, IRRADIANCE_WIDTH), half(u_h, IRRADIANCE_HEIGHT)]
+}
+
+/// Inversa de [`irradiance_uv`]: devolve `(μ_s, altitude_km)`.
+#[must_use]
+pub fn irradiance_uv_to_params(uv_x: f64, uv_y: f64) -> [f64; 2] {
+    let mu_s = 2.0 * unhalf(uv_x, IRRADIANCE_WIDTH) - 1.0;
+    let altitude_km = unhalf(uv_y, IRRADIANCE_HEIGHT) * f64::from(R_TOP_KM - R_BOTTOM_KM);
+    [mu_s, altitude_km]
+}
+
+/// Coordenadas uv (0..1) da tabela de espalhamento simples. O eixo `ν` é a camada da textura.
+#[must_use]
+pub fn scatter_uv(mu_s: f64, mu: f64, nu: f64) -> [f64; 3] {
+    let u_mu_s = ((mu_s - f64::from(MU_S_MIN)) / (1.0 - f64::from(MU_S_MIN))).clamp(0.0, 1.0);
+    let u_mu = (0.5 * mu + 0.5).clamp(0.0, 1.0);
+    let u_nu = (0.5 * nu + 0.5).clamp(0.0, 1.0);
+    [half(u_mu_s, SCATTER_MU_S), half(u_mu, SCATTER_MU), half(u_nu, SCATTER_NU)]
+}
+
+/// Inversa de [`scatter_uv`]: devolve `(μ_s, μ, ν)`.
+#[must_use]
+pub fn scatter_uv_to_params(uv_x: f64, uv_y: f64, uv_z: f64) -> [f64; 3] {
+    [
+        f64::from(MU_S_MIN) + unhalf(uv_x, SCATTER_MU_S) * (1.0 - f64::from(MU_S_MIN)),
+        2.0 * unhalf(uv_y, SCATTER_MU) - 1.0,
+        2.0 * unhalf(uv_z, SCATTER_NU) - 1.0,
+    ]
+}
+
+/// Índice linear da tabela 4D reduzida `(r, μ, μ_s, ν_p)`, linha-maior (igual a `multiplo::idx4`).
+#[must_use]
+pub const fn multi_index(i_r: usize, i_mu: usize, i_ms: usize, i_nu: usize) -> usize {
+    ((i_r * MULT_MU + i_mu) * MULT_MU_S + i_ms) * MULT_NU + i_nu
+}
+
+/// Inversa de [`multi_index`]; `None` fora da tabela.
+#[must_use]
+pub fn multi_index_to_node(index: usize) -> Option<[usize; 4]> {
+    if index >= MULT_LEN {
+        return None;
+    }
+    let i_nu = index % MULT_NU;
+    let rest = index / MULT_NU;
+    let i_ms = rest % MULT_MU_S;
+    let rest = rest / MULT_MU_S;
+    let i_mu = rest % MULT_MU;
+    let i_r = rest / MULT_MU;
+    Some([i_r, i_mu, i_ms, i_nu])
+}
+
+/// Altitude do nó `i` da grade 4D (quadrática, 0..60 km).
+#[must_use]
+pub fn multi_altitude_km(i: usize) -> f64 {
+    let t = i as f64 / (MULT_R - 1) as f64;
+    f64::from(R_TOP_KM - R_BOTTOM_KM) * t * t
+}
+
+/// Fração do índice radial (quadrático em altitude) para `r` (km).
+#[must_use]
+pub fn multi_fracao_r(r_km: f64) -> f64 {
+    let h = (r_km - f64::from(R_BOTTOM_KM)).clamp(0.0, f64::from(R_TOP_KM - R_BOTTOM_KM));
+    (h / f64::from(R_TOP_KM - R_BOTTOM_KM)).sqrt() * (MULT_R - 1) as f64
+}
+
+/// Fase de Rayleigh (sr⁻¹), `SPEC-ATMOSFERA-V2 §2.2`.
+#[must_use]
+pub fn phase_rayleigh(nu: f64) -> f64 {
+    3.0 / (16.0 * std::f64::consts::PI) * (1.0 + nu * nu)
+}
+
+/// Fase de Cornette–Shanks para Mie (sr⁻¹), `SPEC-ATMOSFERA-V2 §2.2`.
+#[must_use]
+pub fn phase_mie(nu: f64) -> f64 {
+    let g2 = f64::from(G_MIE) * f64::from(G_MIE);
+    let g = f64::from(G_MIE);
+    3.0 / (8.0 * std::f64::consts::PI) * (1.0 - g2) * (1.0 + nu * nu) / ((2.0 + g2) * (1.0 + g2 - 2.0 * g * nu).powf(1.5))
+}
+
+/// Uniforme do passe de céu (128 B: uma `mat4` e quatro `vec4`), `SkyFrame` em `sky_gpu.wgsl`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct SkyUniform {
+    /// Inversa da view-projection usada para reconstruir a direção de visão.
+    pub inv_view_proj: [[f32; 4]; 4],
+    /// Posição da câmera (mundo, Z-up); `w` não usado.
+    pub camera_pos: [f32; 4],
+    /// Direção do sol normalizada (mundo, Z-up); `w` não usado.
+    pub sun_dir: [f32; 4],
+    /// `(largura, altura, 1/largura, 1/altura)` da tela de destino.
+    pub screen: [f32; 4],
+    /// `(raio angular do sol rad, raio do terminador rad, altitude dos olhos km, 0)`.
+    pub geometry: [f32; 4],
+}
+
+impl SkyUniform {
+    /// Monta o uniforme do quadro. A direção do sol sai de [`SkyParams`] (única fonte),
+    /// normalizada; vetor nulo cai no zênite.
+    #[must_use]
+    pub fn new(width: u32, height: u32, inv_view_proj: [[f32; 4]; 4], camera_pos: [f32; 3], sky: &SkyParams) -> Self {
+        let d = sky.sun_direction;
+        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let sun_dir = if len > 1e-12 { [d[0] / len, d[1] / len, d[2] / len] } else { [0.0, 0.0, 1.0] };
+        let (w, h) = (width as f32, height as f32);
+        Self {
+            inv_view_proj,
+            camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
+            sun_dir: [sun_dir[0], sun_dir[1], sun_dir[2], 0.0],
+            screen: [w, h, 1.0 / w, 1.0 / h],
+            geometry: [SUN_RADIUS_DEG.to_radians(), SUN_RADIUS_TERMINATOR_RAD, EYE_ALTITUDE_KM, 0.0],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bruneton_cpu as b;
+
+    fn perto(a: f64, b: f64, tol: f64) -> bool {
+        (a - b).abs() <= tol
+    }
+
+    #[test]
+    fn parametros_fisicos_batem_com_a_referencia_em_cpu() {
+        // Cada constante é literal aqui e literal na referência (`bruneton_cpu`); a igualdade é
+        // relativa a 1e-6 (o f32 arredonda o último dígito).
+        let pares: [(&str, f32, f64); 11] = [
+            ("R_BOTTOM_KM", R_BOTTOM_KM, b::R_BOTTOM_KM),
+            ("R_TOP_KM", R_TOP_KM, b::R_TOP_KM),
+            ("EYE_ALTITUDE_KM", EYE_ALTITUDE_KM, b::EYE_ALTITUDE_KM),
+            ("H_RAYLEIGH_KM", H_RAYLEIGH_KM, b::H_RAYLEIGH_KM),
+            ("BETA_MIE_SCATTER_KM", BETA_MIE_SCATTER_KM, b::BETA_MIE_SCATTER_KM),
+            ("BETA_MIE_EXTINCTION_KM", BETA_MIE_EXTINCTION_KM, b::BETA_MIE_EXTINCTION_KM),
+            ("H_MIE_KM", H_MIE_KM, b::H_MIE_KM),
+            ("G_MIE", G_MIE, b::G_MIE),
+            ("SUN_TOA_ILLUMINANCE_LUX", SUN_TOA_ILLUMINANCE_LUX, b::SUN_TOA_ILLUMINANCE_LUX),
+            ("SUN_RADIUS_DEG", SUN_RADIUS_DEG, b::SUN_RADIUS_DEG),
+            ("SUN_RADIUS_TERMINATOR_RAD", SUN_RADIUS_TERMINATOR_RAD, b::SUN_RADIUS_TERMINATOR_RAD),
+        ];
+        for (nome, nosso, referencia) in pares {
+            assert!(perto(f64::from(nosso), referencia, referencia.abs() * 1e-6), "{nome}: {nosso} vs {referencia}");
+        }
+        for c in 0..3 {
+            let referencia = b::BETA_RAYLEIGH_KM[c];
+            assert!(perto(f64::from(BETA_RAYLEIGH_KM[c]), referencia, referencia * 1e-6), "beta Rayleigh {c}");
+            let referencia = b::BETA_OZONE_KM[c];
+            assert!(perto(f64::from(BETA_OZONE_KM[c]), referencia, referencia * 1e-6), "beta ozônio {c}");
+            let referencia = b::SOLAR_IRRADIANCE_RGB[c];
+            assert!(perto(f64::from(SOLAR_IRRADIANCE_RGB[c]), referencia, referencia * 1e-6), "I_sol {c}");
+        }
+        assert!(perto(f64::from(MU_S_MIN), b::MU_S_MIN, 1e-6));
+        assert!(perto(f64::from(ALBEDO_SOLO), crate::multiplo::ALBEDO_SOLO, 1e-6));
+    }
+
+    #[test]
+    fn mapeamento_da_irradiancia_ida_e_volta_bate_com_os_extremos() {
+        // Extremos dos nós: meio texel nas duas pontas.
+        assert_eq!(irradiance_uv(-1.0, 0.0), [0.5 / 64.0, 0.5 / 16.0]);
+        assert_eq!(irradiance_uv(1.0, 60.0), [1.0 - 0.5 / 64.0, 1.0 - 0.5 / 16.0]);
+        for (mu_s, altitude) in [(-1.0, 0.0), (-0.5, 12.5), (0.0, 25.0), (0.5, 37.5), (1.0, 60.0), (0.25, 0.05)] {
+            let [x, y] = irradiance_uv(mu_s, altitude);
+            let [back_mu_s, back_altitude] = irradiance_uv_to_params(x, y);
+            assert!(perto(back_mu_s, mu_s, 1e-12), "μ_s {mu_s} → {back_mu_s}");
+            assert!(perto(back_altitude, altitude, 1e-9), "altitude {altitude} → {back_altitude}");
+        }
+    }
+
+    #[test]
+    fn mapeamento_do_espalhamento_ida_e_volta_bate_com_os_extremos() {
+        assert_eq!(scatter_uv(-0.207_912, -1.0, -1.0), [0.5 / 32.0, 0.5 / 16.0, 0.5 / 8.0]);
+        assert_eq!(scatter_uv(1.0, 1.0, 1.0), [1.0 - 0.5 / 32.0, 1.0 - 0.5 / 16.0, 1.0 - 0.5 / 8.0]);
+        for (mu_s, mu, nu) in [(-0.207_912, -1.0, -1.0), (0.0, 0.0, 0.0), (0.4, 0.8, -0.3), (1.0, 1.0, 1.0)] {
+            let [x, y, z] = scatter_uv(mu_s, mu, nu);
+            let [back_mu_s, back_mu, back_nu] = scatter_uv_to_params(x, y, z);
+            assert!(perto(back_mu_s, mu_s, 1e-6), "μ_s {mu_s} → {back_mu_s}");
+            assert!(perto(back_mu, mu, 1e-12), "μ {mu} → {back_mu}");
+            assert!(perto(back_nu, nu, 1e-12), "ν {nu} → {back_nu}");
+        }
+    }
+
+    #[test]
+    fn indice_4d_ida_e_volta_em_todos_os_nos() {
+        assert_eq!(multi_index(0, 0, 0, 0), 0);
+        assert_eq!(multi_index(7, 11, 7, 3), 3071);
+        assert_eq!(MULT_LEN, 3072);
+        for index in (0..MULT_LEN).step_by(97) {
+            let [i_r, i_mu, i_ms, i_nu] = multi_index_to_node(index).expect("dentro da tabela");
+            assert_eq!(multi_index(i_r, i_mu, i_ms, i_nu), index);
+        }
+        assert_eq!(multi_index_to_node(MULT_LEN), None);
+    }
+
+    #[test]
+    fn grade_radial_quadratica_bate_com_os_nos_literais() {
+        assert_eq!(multi_altitude_km(0), 0.0);
+        assert_eq!(multi_altitude_km(7), 60.0);
+        assert!(perto(multi_altitude_km(4), 60.0 * (4.0 / 7.0) * (4.0 / 7.0), 1e-12));
+        assert_eq!(multi_fracao_r(f64::from(R_BOTTOM_KM)), 0.0);
+        assert_eq!(multi_fracao_r(f64::from(R_BOTTOM_KM) + 15.0), 3.5);
+        assert_eq!(multi_fracao_r(f64::from(R_TOP_KM)), 7.0);
+    }
+
+    #[test]
+    fn fases_batem_com_formas_fechadas_literais() {
+        // ν = 0 (Rayleigh): 3/(16π) = 0.05968310365946075.
+        assert!(perto(phase_rayleigh(0.0), 0.059_683_103_659_460_75, 1e-15));
+        // ν = 1 (forward): 3/(8π) = 0.1193662073189215.
+        assert!(perto(phase_rayleigh(1.0), 0.119_366_207_318_921_5, 1e-15));
+        // Cornette–Shanks com g = 0,8 e ν = 1: (1−g²)/(2+g²)³ → 0,36/(2,64³) · 3/(8π) · 2.
+        let base: f64 = 1.0 + 0.64 - 1.6;
+        let esperado = 3.0 / (8.0 * std::f64::consts::PI) * (1.0 - 0.64) * 2.0 / ((2.0 + 0.64) * base.powf(1.5));
+        assert!(perto(phase_mie(1.0), esperado, esperado * 1e-6), "{} vs {esperado}", phase_mie(1.0));
+    }
+
+    #[test]
+    fn uniforme_do_ceu_usa_a_direcao_do_sol_de_sky_params() {
+        let mut settings = render_core::settings::RenderSettings::default();
+        settings.atmosphere.time_of_day = 12.0;
+        let sky = SkyParams::from_settings(&settings);
+        let uniform = SkyUniform::new(
+            1280,
+            720,
+            [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
+            [1.0, 2.0, 3.0],
+            &sky,
+        );
+        // Sol das 12 h no modelo da F1: x ≈ 0, y = cos(1,05) = 0,497571, z = sin(1,05) = 0,867423.
+        assert!(perto(f64::from(uniform.sun_dir[0]), 0.0, 1e-6));
+        assert!(perto(f64::from(uniform.sun_dir[1]), 0.497_571_04, 1e-5));
+        assert!(perto(f64::from(uniform.sun_dir[2]), 0.867_423_43, 1e-5));
+        assert_eq!(uniform.sun_dir[3], 0.0);
+        assert_eq!(uniform.screen, [1280.0, 720.0, 1.0 / 1280.0, 1.0 / 720.0]);
+        assert_eq!(uniform.camera_pos, [1.0, 2.0, 3.0, 1.0]);
+        assert!(perto(f64::from(uniform.geometry[0]), f64::from(SUN_RADIUS_DEG.to_radians()), 1e-9));
+        assert_eq!(std::mem::size_of::<SkyUniform>(), 128);
+    }
+}
