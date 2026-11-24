@@ -49,6 +49,22 @@ export const SUN_LIMITS = {
   intensityStep: 0.05,
 } as const;
 
+/**
+ * Faixas dos controles de grade da seção Câmera (W16b; `UI §7.9`): bloom em [0,1], temperatura de cor
+ * em kelvin (2000…12000, referência 6500) e força da mistura em [0,1] — os mesmos limites do schema.
+ */
+export const GRADE_LIMITS = {
+  bloomMin: 0,
+  bloomMax: 1,
+  bloomStep: 0.05,
+  temperatureMin: 2000,
+  temperatureMax: 12000,
+  temperatureStep: 100,
+  temperatureStrengthMin: 0,
+  temperatureStrengthMax: 1,
+  temperatureStrengthStep: 0.05,
+} as const;
+
 export type Severity = 'error' | 'warning';
 
 export interface LimitMessage {

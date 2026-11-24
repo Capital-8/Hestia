@@ -33,7 +33,7 @@ const NOVAS = CHAVES.filter((key) => key.startsWith('render.'));
 const INVARIANTES: ReadonlySet<string> = new Set([
   'Ultra',
   'JPEG — v2.',
-  'Bloom — F7.',
+  'Bloom',
   'Lens flare — F7.',
   'EV {v}',
   '{width}×{height} · {aspect} · {preset} · {formats} · {samples} · {mp} MP',
@@ -128,5 +128,32 @@ describe('área render — contratos literais lidos pelos testes do painel', () 
     expect(t('fr', 'render.shadows.off')).toBe('Ombres désactivées');
     expect(t('it', 'render.quality.taa.label')).toBe('Accumulazione temporale');
     expect(t('pl', 'render.quality.fps.unlimited')).toBe('Bez limitu');
+  });
+
+  it('W16b — bloom e temperatura de cor existem nos 7 idiomas', () => {
+    const chaves = [
+      'render.camera.bloom',
+      'render.camera.temperature.label',
+      'render.camera.temperature.strength',
+      'render.undo.bloom',
+      'render.undo.resetBloom',
+      'render.undo.temperature',
+      'render.undo.resetTemperature',
+      'render.undo.temperatureStrength',
+      'render.undo.resetTemperatureStrength',
+    ];
+    for (const key of chaves) {
+      for (const lang of Object.keys(DICS) as Lang[]) {
+        expect(DICS[lang][key], `${lang}/${key}`).toBeTruthy();
+      }
+    }
+    expect(t('pt', 'render.camera.bloom')).toBe('Bloom');
+    expect(t('pt', 'render.camera.temperature.strength')).toBe('Intensidade da temperatura');
+    expect(t('en', 'render.undo.resetBloom')).toBe('Restore bloom');
+    expect(t('de', 'render.undo.bloom')).toBe('Bloom ändern');
+    expect(t('pl', 'render.undo.resetTemperatureStrength')).toBe('Przywróć siłę temperatury barwowej');
+    expect(t('es', 'render.undo.resetTemperature')).toBe('Restablecer temperatura de color');
+    expect(t('fr', 'render.camera.temperature.strength')).toBe('Intensité de la température');
+    expect(t('it', 'render.undo.temperature')).toBe('Modifica temperatura del colore');
   });
 });

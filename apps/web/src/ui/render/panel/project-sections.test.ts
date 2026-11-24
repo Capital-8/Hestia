@@ -126,13 +126,18 @@ describe('F2.7 — desabilitação com motivo', () => {
     expect(chunk).toContain('Compensação (EV)');
   });
 
-  it('bloom, lente, temperatura, DOF e FOV aparecem com selo F7', () => {
+  it('bloom e temperatura de cor ficam ativos; lente, aberração, DOF e FOV seguem com selo F7', () => {
     const chunk = sectionOf(html(), 'camera');
-    for (const field of ['rp-bloom', 'rp-lens-flare', 'rp-chromatic-aberration', 'rp-color-temperature', 'rp-dof', 'rp-fov']) {
+    for (const field of ['rp-grade-bloom', 'rp-grade-temperature', 'rp-grade-temperature-strength']) {
+      expect(chunk).toContain(`data-field="${field}"`);
+      expect(chunk).not.toMatch(new RegExp(`id="${field}"[^>]*disabled`));
+    }
+    for (const field of ['rp-lens-flare', 'rp-chromatic-aberration', 'rp-dof', 'rp-fov']) {
       expect(chunk).toContain(`data-field="${field}"`);
     }
-    expect(chunk).toContain('Bloom — F7.');
-    expect(chunk).toContain('Temperatura de cor — F7.');
+    expect(chunk).not.toContain('Bloom — F7.');
+    expect(chunk).not.toContain('Temperatura de cor — F7.');
+    expect(chunk).toContain('Lens flare — F7.');
   });
 
   it('readOnly desabilita os campos das três seções', () => {
@@ -149,7 +154,10 @@ describe('F2.7 — reset de seção e ordem', () => {
     expect(sectionResetPatch('shadows')).toEqual({ shadows: { enabled: true, quality: 'high', sharpness: 0.5, cloudShadow: true } });
     expect(sectionResetPatch('ground')).toEqual({ ground: { mode: 'project', color: '#9d9c96', roughness: 0.95 } });
     expect(sectionResetPatch('camera')).toEqual({
-      atmosphere: { exposure: { auto: true, ev: 0 }, grade: { saturation: 1, vignette: 0 } },
+      atmosphere: {
+        exposure: { auto: true, ev: 0 },
+        grade: { saturation: 1, vignette: 0, bloom: 0.1, colorTemperature: 6500, colorTemperatureStrength: 0 },
+      },
     });
   });
 
