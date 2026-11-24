@@ -366,6 +366,34 @@ pub struct RenderSettings {
     pub quality: QualitySettings,
     pub shadows: ShadowSettings,
     pub ground: GroundSettings,
+    /// Lente de pós (aditivo no 1.3): ausente = DOF/motion blur desligados e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<LensSettings>,
+}
+
+/// DOF e motion blur (`SPEC-POST-AA-LENTE §3/§4`). Campos omitidos dentro do objeto usam os
+/// mesmos defaults do `render-core`, para o hash canônico bater entre as bordas.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LensSettings {
+    #[serde(default)]
+    pub dof_enabled: bool,
+    #[serde(default = "default_focus_distance")]
+    pub focus_distance: f64,
+    #[serde(default = "default_aperture")]
+    pub aperture: f64,
+    #[serde(default)]
+    pub motion_blur: f64,
+}
+
+// spec: SPEC-POST-AA-LENTE §3.2 — mesma distância de foco padrão do `render-core` (10 m).
+const fn default_focus_distance() -> f64 {
+    10.0
+}
+
+// spec: SPEC-POST-AA-LENTE §3.2 — mesma abertura padrão do `render-core` (f/5,6).
+const fn default_aperture() -> f64 {
+    5.6
 }
 
 /// `render.settings.set` (host → plugin; `PROTOCOLO §3.5`).
@@ -458,8 +486,24 @@ impl RenderSettings {
             return Err(ProtocolError::invalid_settings("ground.color must be #rrggbb"));
         }
         range("ground.roughness", self.ground.roughness, 0.0, 1.0)?;
+
+        if let Some(lens) = &self.lens {
+            focus_distance(lens.focus_distance)?;
+            range("lens.aperture", lens.aperture, 1.0, 32.0)?;
+            range("lens.motionBlur", lens.motion_blur, 0.0, 1.0)?;
+        }
         Ok(())
     }
+}
+
+/// `0` = foco automático no centro; fora disso, `0,1…1000` m (`SPEC-POST-AA-LENTE §3.2`).
+fn focus_distance(value: f64) -> Result<(), ProtocolError> {
+    if !value.is_finite() || (value != 0.0 && !(0.1..=1000.0).contains(&value)) {
+        return Err(ProtocolError::invalid_settings(format!(
+            "settings.lens.focusDistance = {value} must be 0 (auto) or inside 0.1..=1000"
+        )));
+    }
+    Ok(())
 }
 
 /// `skybox.file` é caminho **relativo** `.hdr`/`.exr` (`SCHEMAS §1.1`; mesma regra do modelo em

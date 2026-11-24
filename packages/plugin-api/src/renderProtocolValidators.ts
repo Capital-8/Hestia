@@ -144,6 +144,26 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   oneOf('ground.mode', g.mode, ['project', 'plane', 'none'], out);
   if (!isHex(g.color)) out.push(issue('invalid_settings', 'ground.color', 'ground.color precisa ser #rrggbb'));
   inRange('ground.roughness', g.roughness, 0, 1, out);
+
+  // Lente (aditiva): ausente = DOF/motion blur desligados; presente exige o objeto completo.
+  const lens = s.lens;
+  if (lens !== undefined) {
+    if (!isObj(lens)) {
+      out.push(issue('invalid_settings', 'lens', 'lens precisa ser objeto'));
+    } else {
+      // Campos omitidos valem os defaults do serde do Rust (`LensSettings`), então o validador
+      // confere o valor efetivo e não exige o objeto completo dentro de `lens`.
+      if (lens.dofEnabled !== undefined && typeof lens.dofEnabled !== 'boolean') {
+        out.push(issue('invalid_settings', 'lens.dofEnabled', 'booleano'));
+      }
+      const focusDistance = lens.focusDistance ?? 10;
+      if (!isNum(focusDistance) || (focusDistance !== 0 && (focusDistance < 0.1 || focusDistance > 1000))) {
+        out.push(issue('invalid_settings', 'lens.focusDistance', 'lens.focusDistance deve ser 0 (auto) ou 0.1..=1000 (sem clamp)'));
+      }
+      inRange('lens.aperture', lens.aperture ?? 5.6, 1, 32, out);
+      inRange('lens.motionBlur', lens.motionBlur ?? 0, 0, 1, out);
+    }
+  }
   return out;
 }
 

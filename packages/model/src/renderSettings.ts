@@ -162,6 +162,21 @@ export interface RenderGroundSettings {
   roughness: number;
 }
 
+/**
+ * Lente de pós (`SPEC-POST-AA-LENTE §3/§4`): DOF e motion blur. Aditivo no contrato 1.3 — ausente
+ * no arquivo e no fio significa DOF/motion blur desligados e `settingsHash` igual ao de antes.
+ */
+export interface RenderLensSettings {
+  /** `false` = DOF desligado; os demais campos ficam guardados para quando ligar. */
+  dofEnabled: boolean;
+  /** Metros; `0` = foco automático no centro, senão `0,1…1000`. */
+  focusDistance: number;
+  /** f-number da lente fina sintética (`1…32`). */
+  aperture: number;
+  /** Intensidade do motion blur (`0…1`). */
+  motionBlur: number;
+}
+
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
 export interface RenderTextureMapping {
   scaleMeters: number;
@@ -202,6 +217,8 @@ export interface ProjectRender {
   ground: RenderGroundSettings;
   output: RenderOutputDefaults;
   materialOverrides: Record<Id, RenderMaterialOverride>;
+  /** Lente de pós; ausente = desligada (arquivos antigos continuam válidos). */
+  lens?: RenderLensSettings;
 }
 
 /** `settings` canônico projetado para o fio/job. */
@@ -211,6 +228,8 @@ export interface RenderSettings {
   quality: RenderQualitySettings;
   shadows: RenderShadowsSettings;
   ground: RenderGroundSettings;
+  /** Só entra no fio/hash quando o projeto tem `lens` (aditivo e retrocompatível). */
+  lens?: RenderLensSettings;
 }
 
 /** Qualidade que a sessão fornece (nunca vai para o arquivo). */
@@ -312,6 +331,20 @@ export const DEFAULT_PROJECT_RENDER_QUALITY: ProjectRenderQuality = {
 
 export const DEFAULT_RENDER_SHADOWS: RenderShadowsSettings = { enabled: true, quality: 'high', sharpness: 0.5, cloudShadow: true };
 export const DEFAULT_RENDER_GROUND: RenderGroundSettings = { mode: 'project', color: '#9d9c96', roughness: 0.95 };
+/**
+ * Faixas da lente (`SPEC-POST-AA-LENTE §3/§4`). `focusDistance = 0` é o foco automático e fica
+ * fora da faixa contínua; o campo do painel usa `0,1…1000` m.
+ */
+export const RENDER_LENS_LIMITS = {
+  focusDistanceMin: 0.1,
+  focusDistanceMax: 1000,
+  apertureMin: 1,
+  apertureMax: 32,
+  motionBlurMin: 0,
+  motionBlurMax: 1,
+} as const;
+/** Valores usados quando o projeto liga o `lens` pela primeira vez (e pelo reset da Câmera). */
+export const DEFAULT_RENDER_LENS: RenderLensSettings = { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 };
 export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
 export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
 
@@ -663,6 +696,31 @@ function normalizeGround(raw: unknown, path: string, ctx: NormalizeCtx): RenderG
   };
 }
 
+/**
+ * Lente de pós (`SPEC-POST-AA-LENTE §3/§4`). Ausente = `undefined` (não materializa o bloco em
+ * arquivos antigos); presente e válido vira o objeto completo.
+ */
+function normalizeLens(raw: unknown, path: string, ctx: NormalizeCtx): RenderLensSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  const dofEnabled = boolOf(raw.dofEnabled, DEFAULT_RENDER_LENS.dofEnabled, `${path}.dofEnabled`, ctx);
+  const focusRaw = raw.focusDistance;
+  const focusDistance =
+    focusRaw === undefined
+      ? DEFAULT_RENDER_LENS.focusDistance
+      : typeof focusRaw === 'number' &&
+          Number.isFinite(focusRaw) &&
+          (focusRaw === 0 || (focusRaw >= RENDER_LENS_LIMITS.focusDistanceMin && focusRaw <= RENDER_LENS_LIMITS.focusDistanceMax))
+        ? focusRaw
+        : (markInvalid(ctx, `${path}.focusDistance`), DEFAULT_RENDER_LENS.focusDistance);
+  const aperture = numOf(raw.aperture, DEFAULT_RENDER_LENS.aperture, RENDER_LENS_LIMITS.apertureMin, RENDER_LENS_LIMITS.apertureMax, `${path}.aperture`, ctx);
+  const motionBlur = numOf(raw.motionBlur, DEFAULT_RENDER_LENS.motionBlur, RENDER_LENS_LIMITS.motionBlurMin, RENDER_LENS_LIMITS.motionBlurMax, `${path}.motionBlur`, ctx);
+  return { ...raw, dofEnabled, focusDistance, aperture, motionBlur };
+}
+
 function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): RenderFormat[] {
   if (raw === undefined) return [...DEFAULT_RENDER_OUTPUT.formats];
   if (Array.isArray(raw) && raw.length > 0) {
@@ -787,7 +845,7 @@ function normalizeRender(
   host: RenderSeedHost,
   ctx: NormalizeCtx,
 ): ProjectRender {
-  return {
+  const out = {
     ...raw,
     version: RENDER_BLOCK_VERSION,
     atmosphere: normalizeAtmosphere(raw.atmosphere, 'render.atmosphere', ctx, host, p),
@@ -797,6 +855,12 @@ function normalizeRender(
     output: normalizeOutput(raw.output, 'render.output', ctx),
     materialOverrides: normalizeOverrides(raw.materialOverrides, 'render.materialOverrides', ctx),
   } as ProjectRender;
+  // `lens` é opcional: ausente não vira chave `undefined` no bloco efetivo (arquivos antigos ficam
+  // sem o campo, e o `settingsHash` projetado não muda).
+  const lens = normalizeLens(raw.lens, 'render.lens', ctx);
+  if (lens === undefined) delete out.lens;
+  else out.lens = lens;
+  return out;
 }
 
 /** Resultado da normalização de um bloco cru: o bloco efetivo e os caminhos inválidos (para aviso/recusa). */
@@ -918,7 +982,7 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   }
   const render = renderOf(p, host);
   const sq = sessionQualityOf(session);
-  return {
+  const settings: RenderSettings = {
     version: RENDER_SETTINGS_VERSION,
     atmosphere: projectAtmosphere(render.atmosphere),
     quality: {
@@ -935,6 +999,16 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
     shadows: { enabled: render.shadows.enabled, quality: render.shadows.quality, sharpness: render.shadows.sharpness, cloudShadow: render.shadows.cloudShadow },
     ground: { mode: render.ground.mode, color: render.ground.color, roughness: render.ground.roughness },
   };
+  // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
+  if (render.lens !== undefined) {
+    settings.lens = {
+      dofEnabled: render.lens.dofEnabled,
+      focusDistance: render.lens.focusDistance,
+      aperture: render.lens.aperture,
+      motionBlur: render.lens.motionBlur,
+    };
+  }
+  return settings;
 }
 
 /**

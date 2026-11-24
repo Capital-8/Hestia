@@ -26,6 +26,10 @@ pub struct RenderSettings {
     pub quality: Quality,
     pub shadows: Shadows,
     pub ground: Ground,
+    /// Lente de pós (`SPEC-POST-AA-LENTE §3/§4`). Aditivo: ausente = DOF/motion blur desligados e
+    /// o JSON canônico — logo o `settingsHash` — idêntico ao de antes do campo existir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<LensSettings>,
 }
 
 impl Default for RenderSettings {
@@ -36,6 +40,7 @@ impl Default for RenderSettings {
             quality: Quality::default(),
             shadows: Shadows::default(),
             ground: Ground::default(),
+            lens: None,
         }
     }
 }
@@ -73,6 +78,9 @@ impl RenderSettings {
         self.quality.validate(&mut push);
         self.shadows.validate(&mut push);
         self.ground.validate(&mut push);
+        if let Some(lens) = &self.lens {
+            lens.validate(&mut push);
+        }
         out
     }
 
@@ -88,6 +96,77 @@ impl RenderSettings {
 fn finite(field: &str, value: f64, push: &mut dyn FnMut(&str, String)) {
     if !value.is_finite() {
         push(field, format!("{field} não pode ser NaN nem Inf"));
+    }
+}
+
+/// Distância de foco usada quando o objeto `lens` existe sem o campo (`SPEC-POST-AA-LENTE §3.2`).
+// spec: SPEC-POST-AA-LENTE §3.2 — `FOCAL_DEPTH` em metros (`strings:252813`).
+pub const DEFAULT_FOCUS_DISTANCE_M: f64 = 10.0;
+
+/// Abertura usada quando o objeto `lens` existe sem o campo (`SPEC-CAMERA-LENTE §3.2`).
+// spec: SPEC-POST-AA-LENTE §3.2 — abertura padrão f/5,6 (lente fina sintética).
+pub const DEFAULT_APERTURE_F_NUMBER: f64 = 5.6;
+
+/// Faixa de `focusDistance` com o `0` reservado ao foco automático no centro.
+// spec: SPEC-POST-AA-LENTE §3.2 — `r_dofAutoFocus` (foco automático é CPU, `strings:252797`).
+pub const FOCUS_DISTANCE_MIN_M: f64 = 0.1;
+// spec: SPEC-POST-AA-LENTE §3.2 — plano focal finito dentro do far de 1000 m.
+pub const FOCUS_DISTANCE_MAX_M: f64 = 1000.0;
+/// Faixa de `aperture` em f-number.
+// spec: SPEC-POST-AA-LENTE §3.2 — abertura sintética da lente fina.
+pub const APERTURE_MIN: f64 = 1.0;
+// spec: SPEC-POST-AA-LENTE §3.2 — abertura sintética da lente fina.
+pub const APERTURE_MAX: f64 = 32.0;
+
+/// Lente de pós (`SPEC-POST-AA-LENTE §3/§4`): DOF e motion blur. Só existe no fio quando o objeto
+/// `lens` vem no settings; os defaults abaixo valem para os campos omitidos dentro dele.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LensSettings {
+    #[serde(default)]
+    pub dof_enabled: bool,
+    #[serde(default = "de_focus_distance_default")]
+    pub focus_distance: f64,
+    #[serde(default = "de_aperture_default")]
+    pub aperture: f64,
+    #[serde(default)]
+    pub motion_blur: f64,
+}
+
+const fn de_focus_distance_default() -> f64 {
+    DEFAULT_FOCUS_DISTANCE_M
+}
+
+const fn de_aperture_default() -> f64 {
+    DEFAULT_APERTURE_F_NUMBER
+}
+
+impl Default for LensSettings {
+    fn default() -> Self {
+        Self {
+            dof_enabled: false,
+            focus_distance: DEFAULT_FOCUS_DISTANCE_M,
+            aperture: DEFAULT_APERTURE_F_NUMBER,
+            motion_blur: 0.0,
+        }
+    }
+}
+
+impl LensSettings {
+    fn validate(&self, push: &mut dyn FnMut(&str, String)) {
+        finite("lens.focusDistance", self.focus_distance, push);
+        // `0` = foco automático no centro; fora disso, a faixa física declarada (sem clamp).
+        if self.focus_distance.is_finite() && self.focus_distance != 0.0 && !(FOCUS_DISTANCE_MIN_M..=FOCUS_DISTANCE_MAX_M).contains(&self.focus_distance) {
+            push(
+                "lens.focusDistance",
+                format!(
+                    "focusDistance = {} deve ser 0 (automático) ou estar em [{FOCUS_DISTANCE_MIN_M}, {FOCUS_DISTANCE_MAX_M}] m (sem clamp)",
+                    self.focus_distance
+                ),
+            );
+        }
+        range("lens.aperture", self.aperture, APERTURE_MIN, APERTURE_MAX, push);
+        range("lens.motionBlur", self.motion_blur, 0.0, 1.0, push);
     }
 }
 
@@ -732,4 +811,131 @@ fn de_i32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
         return Err(de::Error::custom(format!("{value} fora de i32")));
     }
     Ok(value as i32)
+}
+
+// ---------------------------------------------------------------------------
+// Testes da lente (rodam em `cargo test -p render-core --lib`)
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `settings.default.json` **sem** `lens`: o vetor de ouro do hash anterior ao campo.
+    const LEGACY_JSON: &str = include_str!("../../../../docs/render/fixtures/settings.default.json");
+    /// BLAKE3 do JSON canônico da fixture sem `lens` (T-V1-007, imutável por ser aditivo).
+    const LEGACY_HASH: &str = "blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7";
+    /// Fixture com o objeto `lens` completo (campos fora dos defaults).
+    const LENS_JSON: &str = include_str!("../../../../tests/render/contract/fixtures/settings.lens.json");
+
+    fn legacy() -> RenderSettings {
+        RenderSettings::from_json_str(LEGACY_JSON).expect("fixture sem lens decodifica")
+    }
+
+    #[test]
+    fn sem_lens_e_desligado_e_preserva_o_hash_de_ouro() {
+        let settings = legacy();
+        assert_eq!(settings.lens, None, "campo ausente = DOF/motion blur desligados");
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "settingsHash sem lens não muda");
+        assert!(!settings.to_canonical_string().contains("\"lens\""), "ausente não entra no canônico");
+        assert_eq!(settings.validate(), Vec::new());
+    }
+
+    #[test]
+    fn lens_parcial_completa_com_os_defaults_do_spec() {
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["lens"] = serde_json::json!({ "dofEnabled": true });
+        let settings = RenderSettings::from_json_str(&value.to_string()).expect("lens parcial");
+        let lens = settings.lens.clone().expect("lens presente");
+        assert!(lens.dof_enabled);
+        assert_eq!(lens.focus_distance, DEFAULT_FOCUS_DISTANCE_M);
+        assert_eq!(lens.aperture, DEFAULT_APERTURE_F_NUMBER);
+        assert_eq!(lens.motion_blur, 0.0);
+        assert!(settings
+            .to_canonical_string()
+            .contains("\"lens\":{\"aperture\":5.6,\"dofEnabled\":true,\"focusDistance\":10,\"motionBlur\":0}"));
+    }
+
+    #[test]
+    fn lens_completo_serializa_camel_case_e_hash_muda() {
+        let settings = RenderSettings::from_json_str(LENS_JSON).expect("fixture com lens decodifica");
+        let lens = settings.lens.as_ref().expect("lens presente");
+        assert!(lens.dof_enabled);
+        assert_eq!(lens.focus_distance, 4.25);
+        assert_eq!(lens.aperture, 2.8);
+        assert_eq!(lens.motion_blur, 0.35);
+        let wire = settings.to_wire_value();
+        assert_eq!(wire["lens"]["dofEnabled"], true);
+        assert_eq!(wire["lens"]["focusDistance"], 4.25);
+        assert_eq!(wire["lens"]["aperture"], 2.8);
+        assert_eq!(wire["lens"]["motionBlur"], 0.35);
+        assert!(wire["lens"].get("dof_enabled").is_none(), "o fio é camelCase");
+        assert_ne!(settings.settings_hash(), LEGACY_HASH, "lens presente entra no hash");
+        assert_eq!(settings.validate(), Vec::new());
+    }
+
+    #[test]
+    fn lens_sem_faixa_e_recusado_sem_clamp() {
+        let base = RenderSettings::from_json_str(LENS_JSON).expect("fixture");
+
+        let mut low_aperture = base.clone();
+        low_aperture.lens.as_mut().expect("lens").aperture = 0.95;
+        let issues = low_aperture.validate();
+        assert!(issues
+            .iter()
+            .any(|issue| issue.field == "lens.aperture" && issue.code == IssueCode::InvalidSettings));
+        assert_eq!(low_aperture.lens.as_ref().expect("lens").aperture, 0.95, "não há clamp");
+
+        let mut high_aperture = base.clone();
+        high_aperture.lens.as_mut().expect("lens").aperture = 32.5;
+        assert!(high_aperture.validate().iter().any(|issue| issue.field == "lens.aperture"));
+
+        let mut near_focus = base.clone();
+        near_focus.lens.as_mut().expect("lens").focus_distance = 0.05;
+        assert!(near_focus.validate().iter().any(|issue| issue.field == "lens.focusDistance"));
+
+        let mut far_focus = base.clone();
+        far_focus.lens.as_mut().expect("lens").focus_distance = 1000.5;
+        assert!(far_focus.validate().iter().any(|issue| issue.field == "lens.focusDistance"));
+
+        let mut nan_focus = base.clone();
+        nan_focus.lens.as_mut().expect("lens").focus_distance = f64::NAN;
+        assert!(nan_focus.validate().iter().any(|issue| issue.field == "lens.focusDistance"));
+
+        let mut blur = base.clone();
+        blur.lens.as_mut().expect("lens").motion_blur = 1.5;
+        assert!(blur.validate().iter().any(|issue| issue.field == "lens.motionBlur"));
+
+        // Extremos aceitos: `0` = autofoco no centro, `0,1`/`1000` m, `1`/`32` f-number, `0`/`1` blur.
+        let mut accepted = base.clone();
+        {
+            let lens = accepted.lens.as_mut().expect("lens");
+            lens.focus_distance = 0.0;
+            lens.aperture = APERTURE_MIN;
+            lens.motion_blur = 0.0;
+        }
+        assert_eq!(accepted.validate(), Vec::new());
+        {
+            let lens = accepted.lens.as_mut().expect("lens");
+            lens.focus_distance = FOCUS_DISTANCE_MIN_M;
+            lens.aperture = APERTURE_MAX;
+            lens.motion_blur = 1.0;
+        }
+        assert_eq!(accepted.validate(), Vec::new());
+        accepted.lens.as_mut().expect("lens").focus_distance = FOCUS_DISTANCE_MAX_M;
+        assert_eq!(accepted.validate(), Vec::new());
+    }
+
+    #[test]
+    fn lens_round_trip_e_estavel() {
+        let settings = RenderSettings::from_json_str(LENS_JSON).expect("fixture");
+        let reparsed = RenderSettings::from_json_str(&settings.to_wire_value().to_string()).expect("round-trip");
+        assert_eq!(reparsed, settings);
+        assert_eq!(reparsed.settings_hash(), settings.settings_hash());
+        assert_eq!(reparsed.to_canonical_string(), settings.to_canonical_string());
+        // Três canonicizações do mesmo objeto produzem o mesmo texto (determinismo).
+        let first = settings.to_canonical_string();
+        assert_eq!(settings.to_canonical_string(), first);
+        assert_eq!(settings.to_canonical_string(), first);
+    }
 }

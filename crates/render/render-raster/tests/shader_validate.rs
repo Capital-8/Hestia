@@ -10,7 +10,7 @@ use render_raster::params::{
     GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE,
     SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE,
 };
-use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SHADOW_SHADER};
+use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
 use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
 use wgpu::naga::{front::wgsl, Module, ShaderStage, TypeInner};

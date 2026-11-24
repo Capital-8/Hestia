@@ -11,7 +11,8 @@
     "atmosphere": { "$ref": "#/$defs/atmosphere" },
     "quality": { "$ref": "#/$defs/quality" },
     "shadows": { "$ref": "#/$defs/shadows" },
-    "ground": { "$ref": "#/$defs/ground" }
+    "ground": { "$ref": "#/$defs/ground" },
+    "lens": { "$ref": "#/$defs/lens" }
   },
   "$defs": {
     "atmosphere": {
@@ -158,6 +159,22 @@
         "mode": { "type": "string", "enum": ["project", "plane", "none"], "default": "project" },
         "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "default": "#9d9c96" },
         "roughness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.95 }
+      }
+    },
+    "lens": {
+      "type": "object",
+      "description": "Lente de pós (aditiva, 1.3): ausente = DOF e motion blur desligados e settingsHash inalterado.",
+      "required": ["dofEnabled", "focusDistance", "aperture", "motionBlur"],
+      "additionalProperties": true,
+      "properties": {
+        "dofEnabled": { "type": "boolean", "default": false },
+        "focusDistance": {
+          "type": "number",
+          "description": "Metros; 0 = foco automático no centro, senão 0.1…1000.",
+          "default": 10.0
+        },
+        "aperture": { "type": "number", "minimum": 1, "maximum": 32, "default": 5.6 },
+        "motionBlur": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
       }
     }
   }

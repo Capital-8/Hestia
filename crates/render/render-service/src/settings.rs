@@ -264,6 +264,42 @@ mod tests {
     }
 
     #[test]
+    fn lens_do_fio_chega_ao_core_muda_o_hash_e_recusa_faixa_sem_clamp() {
+        let mut state = SettingsState::new();
+        let base_hash = state
+            .apply(1, wire(), 0)
+            .map(|change| match change {
+                SettingsChange::Applied { hash, .. } => hash,
+                other => panic!("esperava aplicado, veio {other:?}"),
+            })
+            .unwrap();
+
+        let mut value = serde_json::to_value(wire()).expect("wire serializa");
+        value["lens"] = serde_json::json!({ "dofEnabled": true, "focusDistance": 4.25, "aperture": 2.8, "motionBlur": 0.35 });
+        let with_lens: RenderSettings = serde_json::from_value(value.clone()).expect("lens decodifica");
+        let lens = with_lens.lens.as_ref().expect("lens presente");
+        assert_eq!(lens.focus_distance, 4.25);
+        assert_eq!(lens.aperture, 2.8);
+        assert_eq!(lens.motion_blur, 0.35);
+        let hash = state
+            .apply(2, with_lens, 1)
+            .map(|change| match change {
+                SettingsChange::Applied { hash, .. } => hash,
+                other => panic!("esperava aplicado, veio {other:?}"),
+            })
+            .unwrap();
+        assert_ne!(hash, base_hash, "lens presente entra no hash canônico");
+        assert!(state.current().expect("aplicado").settings.lens.is_some(), "o tipo do fio preserva lens");
+
+        let mut bad = value;
+        bad["lens"] = serde_json::json!({ "dofEnabled": true, "focusDistance": 0.05, "aperture": 2.8, "motionBlur": 0.35 });
+        let settings: RenderSettings = serde_json::from_value(bad).expect("decodifica mesmo inválido");
+        let error = state.apply(3, settings, 2).expect_err("focusDistance 0,05 é inválido");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+        assert_eq!(state.revision(), Some(2), "o último válido continua aplicado");
+    }
+
+    #[test]
     fn pacer_do_host_respeita_80ms_20_por_segundo_e_consome_a_mudanca() {
         let mut pacer = HostSettingsPacer::new();
         assert_eq!(pacer.debounce_ms(), 80);

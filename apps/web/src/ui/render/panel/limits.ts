@@ -65,6 +65,22 @@ export const GRADE_LIMITS = {
   temperatureStrengthStep: 0.05,
 } as const;
 
+/**
+ * Faixas da lente na seção Câmera (`SPEC-POST-AA-LENTE §3/§4`): foco em metros `0,1…1000`
+ * (`0` = autofoco é escrito só pelo renderer), abertura `f/1…f/32` e motion blur `0…1`.
+ */
+export const LENS_LIMITS = {
+  focusDistanceMin: 0.1,
+  focusDistanceMax: 1000,
+  focusDistanceStep: 0.1,
+  apertureMin: 1,
+  apertureMax: 32,
+  apertureStep: 0.1,
+  motionBlurMin: 0,
+  motionBlurMax: 1,
+  motionBlurStep: 0.05,
+} as const;
+
 export type Severity = 'error' | 'warning';
 
 export interface LimitMessage {

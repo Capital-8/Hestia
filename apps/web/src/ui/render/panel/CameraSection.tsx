@@ -1,24 +1,27 @@
 /**
- * Seção Câmera e exposição do painel Render (F2.7; `UI §7.9`).
+ * Seção Câmera e exposição do painel Render (F2.7/W20e; `UI §7.9`).
  *
  * Só entra o que o renderer já entende: exposição automática, compensação em EV, saturação, vinheta,
- * bloom e temperatura de cor (kelvin + força), gravando em `Project.render.atmosphere.exposure/grade`.
- * Lente, DOF e FOV continuam como linhas desabilitadas com a fase F7 (`T-V1-051`).
+ * bloom, temperatura de cor (kelvin + força) e a lente de pós (DOF: liga/desliga, distância de foco
+ * e abertura; motion blur), gravando em `Project.render.atmosphere.exposure/grade` e
+ * `Project.render.lens`. FOV, lens flare e aberração cromática continuam desabilitados (F7).
  */
 
 import type { ReactElement } from 'react';
 import {
   DEFAULT_RENDER_EXPOSURE,
   DEFAULT_RENDER_GRADE,
+  DEFAULT_RENDER_LENS,
   type ProjectRender,
   type RenderAtmosphere,
   type RenderDeepPartial,
+  type RenderLensSettings,
 } from '@hestia/model';
 import { fmtNum, t, useI18n, useT } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { DisabledRow, ToggleField } from './fields.tsx';
-import { GRADE_LIMITS } from './limits.ts';
-import { atmospherePatch } from './projectSettings.ts';
+import { GRADE_LIMITS, LENS_LIMITS } from './limits.ts';
+import { atmospherePatch, lensPatch } from './projectSettings.ts';
 
 const evLabel = (value: number): string =>
   t(useI18n.getState().lang, 'render.camera.evLabel', { v: `${value > 0 ? '+' : ''}${fmtNum(value, 1, useI18n.getState().lang)}` });
@@ -33,13 +36,14 @@ export function cameraSummary(atmosphere: Pick<RenderAtmosphere, 'exposure' | 'g
 
 export interface CameraSectionProps {
   atmosphere: Pick<RenderAtmosphere, 'exposure' | 'grade'>;
+  lens: RenderLensSettings;
   advanced: boolean;
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
 }
 
-export function CameraSection({ atmosphere, advanced, disabled, disabledReason, onCommit }: CameraSectionProps): ReactElement {
+export function CameraSection({ atmosphere, lens, advanced, disabled, disabledReason, onCommit }: CameraSectionProps): ReactElement {
   const { t: tr } = useT();
   const { exposure, grade } = atmosphere;
 
@@ -150,7 +154,64 @@ export function CameraSection({ atmosphere, advanced, disabled, disabledReason, 
           <DisabledRow id="rp-fov" label={tr('render.camera.fov.label')} phase="F7" reason={tr('render.camera.fov.reason')} />
           <DisabledRow id="rp-lens-flare" label="Lens flare" phase="F7" reason={tr('render.camera.flare.reason')} />
           <DisabledRow id="rp-chromatic-aberration" label={tr('render.camera.chromatic.label')} phase="F7" reason={tr('render.camera.chromatic.reason')} />
-          <DisabledRow id="rp-dof" label={tr('render.camera.dof.label')} phase="F7" reason={tr('render.camera.dof.reason')} />
+          <ToggleField
+            id="rp-dof-enabled"
+            label={tr('render.camera.dof.label')}
+            scope="project"
+            checked={lens.dofEnabled}
+            disabled={disabled}
+            disabledReason={disabledReason}
+            onCommit={(dofEnabled) => onCommit(lensPatch({ ...lens, dofEnabled }), 'render.undo.dof')}
+            onReset={() => onCommit(lensPatch({ ...lens, dofEnabled: DEFAULT_RENDER_LENS.dofEnabled }), 'render.undo.resetDof')}
+          />
+          <DecimalField
+            id="rp-dof-focus"
+            label={tr('render.camera.dof.focus')}
+            scope="project"
+            value={lens.focusDistance}
+            min={LENS_LIMITS.focusDistanceMin}
+            max={LENS_LIMITS.focusDistanceMax}
+            step={LENS_LIMITS.focusDistanceStep}
+            unit="m"
+            hint={tr('render.camera.dof.focus.hint')}
+            disabled={disabled}
+            disabledReason={disabledReason}
+            onCommit={(focusDistance) => onCommit(lensPatch({ ...lens, focusDistance }), 'render.undo.focusDistance')}
+            onReset={() =>
+              onCommit(lensPatch({ ...lens, focusDistance: DEFAULT_RENDER_LENS.focusDistance }), 'render.undo.resetFocusDistance')
+            }
+          />
+          <DecimalField
+            id="rp-dof-aperture"
+            label={tr('render.camera.dof.aperture')}
+            scope="project"
+            value={lens.aperture}
+            min={LENS_LIMITS.apertureMin}
+            max={LENS_LIMITS.apertureMax}
+            step={LENS_LIMITS.apertureStep}
+            unit="f/"
+            hint={tr('render.camera.dof.aperture.hint')}
+            disabled={disabled}
+            disabledReason={disabledReason}
+            onCommit={(aperture) => onCommit(lensPatch({ ...lens, aperture }), 'render.undo.aperture')}
+            onReset={() => onCommit(lensPatch({ ...lens, aperture: DEFAULT_RENDER_LENS.aperture }), 'render.undo.resetAperture')}
+          />
+          <DecimalField
+            id="rp-motion-blur"
+            label={tr('render.camera.motionBlur')}
+            scope="project"
+            value={lens.motionBlur}
+            min={LENS_LIMITS.motionBlurMin}
+            max={LENS_LIMITS.motionBlurMax}
+            step={LENS_LIMITS.motionBlurStep}
+            hint={tr('render.camera.motionBlur.hint')}
+            disabled={disabled}
+            disabledReason={disabledReason}
+            onCommit={(motionBlur) => onCommit(lensPatch({ ...lens, motionBlur }), 'render.undo.motionBlur')}
+            onReset={() =>
+              onCommit(lensPatch({ ...lens, motionBlur: DEFAULT_RENDER_LENS.motionBlur }), 'render.undo.resetMotionBlur')
+            }
+          />
         </>
       ) : null}
     </div>

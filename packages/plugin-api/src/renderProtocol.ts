@@ -247,6 +247,16 @@ export interface RenderQualitySettings {
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }
+/** DOF e motion blur (`SPEC-POST-AA-LENTE §3/§4`); aditivo, ausente = desligado. */
+export interface LensSettings {
+  dofEnabled: boolean;
+  /** Metros; `0` = foco automático no centro, senão `0,1…1000`. */
+  focusDistance: number;
+  /** f-number (`1…32`). */
+  aperture: number;
+  /** Intensidade do motion blur (`0…1`). */
+  motionBlur: number;
+}
 
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */
 export interface RenderSettings {
@@ -255,6 +265,8 @@ export interface RenderSettings {
   quality: RenderQualitySettings;
   shadows: RenderShadowSettings;
   ground: RenderGroundSettings;
+  /** Lente de pós; ausente = DOF/motion blur desligados e hash anterior ao campo. */
+  lens?: LensSettings;
 }
 
 /** `render.settings.set` (host → plugin; `PROTOCOLO §3.5`). */

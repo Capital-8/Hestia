@@ -17,7 +17,7 @@ fn main() {
     let envelope: serde_json::Value = serde_json::from_str(&raw).unwrap();
     let base: SceneSnapshot = serde_json::from_value(envelope["snapshot"].clone()).unwrap();
     let mut graph = FrameGraph::new(960, 540).expect("GpuContext");
-    let cam = base.camera.clone();
+    let cam = base.camera;
     let p = cam.position;
     let luz = |id: &str, dx: f32, cd: f32| SceneLight {
         id: id.into(),
