@@ -1,0 +1,154 @@
+/**
+ * Abertura "quente" do render (W10): pré-aquecimento do sidecar e cache da cena, fora do arquivo da integração.
+ *
+ * Junta três peças que só existem para a abertura não pagar spawn + `ModelScene`:
+ * - `PreAquecimento` (sidecar no ocioso, mantido vivo depois de fechar a aba e encerrado por ociosidade);
+ * - `CacheDeCena` (conteúdo por projeto/visibilidade; câmera, revisão e `projectId` da abertura vêm por cima);
+ * - `prepararTexturasDaCena` (gravação das texturas pendentes, inclusive sem aba aberta).
+ *
+ * Sem GPU e sem rede aqui: montar a cena é CPU e o download/gravação de texturas já existe em `texturas*.ts`.
+ */
+
+import type { Project } from '@hestia/model';
+import type { RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
+import { editor } from '../../editor/controller.ts';
+import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
+import { cameraInicial } from '../camera/orbit.ts';
+import type { Relogio } from '../supervisor.ts';
+import { CacheDeCena, chaveDaCena, reutilizarCena } from './cacheCena.ts';
+import { chaveDeVisibilidade, estadoDaVistaDeRender, montarCenaDoProjeto } from './cenaHost.ts';
+import { diag } from './diagRender.ts';
+import { PreAquecimento, type FasePreAquecimento, type JanelaDeSaida, type SupervisorAquecivel } from './preAquecimento.ts';
+import { prepararTexturasParaSidecar, temTexturaProceduralPendente } from './texturasLocais.ts';
+import { prepararTexturasDeBlocos, temTexturaDeBlocoPendente } from './texturasBlocos.ts';
+
+/** `projectId` do contrato: pasta da biblioteca ou `projeto:<nome>` (o mesmo que `montarCenaDoProjeto` usa). */
+export function projectIdDoProjeto(p: Project): string {
+  const id = editor.pastaNaBiblioteca;
+  return id && id !== '' ? id : `projeto:${p.name}`;
+}
+
+/**
+ * Grava as texturas ainda provisórias (blocos/procedurais antes do catálogo) e devolve a cena pronta para o envio.
+ * Nunca publica na sessão: quem decide reenviar é `prepararTexturas`. Sem pendência devolve o próprio objeto.
+ */
+export async function prepararTexturasDaCena(cena: SceneSnapshot, projeto: Project): Promise<SceneSnapshot> {
+  const remotas = cena.textures.some((texture) => /^https:\/\//i.test(texture.uri));
+  const blocos = temTexturaDeBlocoPendente(cena);
+  const procedurais = temTexturaProceduralPendente(cena);
+  if (!remotas && !blocos && !procedurais) return cena;
+  diag(`texturas: preparar begin (remotas=${remotas} blocos=${blocos} procedurais=${procedurais})`);
+  const aviso = (mensagem: string) => globalThis.console?.warn?.('[render] texturas:', mensagem);
+  // W9: as texturas embutidas dos blocos (bytes no projeto) são gravadas antes das do catálogo (rede).
+  // B3.5: as procedurais são geradas/gravadas pelo armazém antes das do catálogo (rede).
+  let pronta = blocos || procedurais ? await prepararTexturasDeBlocos(cena, projeto, { aviso }) : cena;
+  if (remotas) pronta = await prepararTexturasParaSidecar(pronta, { aviso });
+  return pronta;
+}
+
+export interface OpcoesAberturaQuente {
+  perfil: 'desktop' | 'web';
+  /** Sessão dublê (testes): nem agenda pré-aquecimento nem cria supervisor real. */
+  sessaoInjetada: boolean;
+  janela: JanelaDeSaida | null;
+  /** `supervisorDaView('render')`; função para não criar o singleton em teste. */
+  supervisor(): SupervisorAquecivel;
+  relogio: Relogio;
+  emDesktop(): boolean;
+  /** A aba Render está aberta? (aquecer a cena com a aba aberta seria trabalho duplicado). */
+  viewAberta(): boolean;
+}
+
+export class AberturaQuente {
+  private readonly cache = new CacheDeCena();
+  private preaquecimento: PreAquecimento | null = null;
+  private readonly opcoes: OpcoesAberturaQuente;
+
+  constructor(opcoes: OpcoesAberturaQuente) {
+    this.opcoes = opcoes;
+  }
+
+  /** Chave do conteúdo cacheado: visibilidade da vista 3D + origem (cena viva ou headless). */
+  chaveAtual(): string {
+    const visibilidade = estadoDaVistaDeRender(editor.project);
+    return chaveDaCena(chaveDeVisibilidade(visibilidade), lerCena3D() !== null);
+  }
+
+  /** Agenda o pré-aquecimento do sidecar e da cena. Idempotente; no web ou com sessão injetada não faz nada. */
+  agendar(): void {
+    if (!this.preaquecimento) {
+      if (this.opcoes.sessaoInjetada || this.opcoes.perfil !== 'desktop') return;
+      this.preaquecimento = new PreAquecimento({
+        supervisor: this.opcoes.supervisor(),
+        emDesktop: this.opcoes.emDesktop,
+        relogio: this.opcoes.relogio,
+        aoAquecer: () => this.aquecerCena(),
+        janela: this.opcoes.janela,
+        diag,
+      });
+    }
+    this.preaquecimento.agendar();
+  }
+
+  estado(): FasePreAquecimento {
+    return this.preaquecimento?.estado() ?? 'parado';
+  }
+
+  aoAbrirView(): void {
+    this.preaquecimento?.aoAbrirView();
+  }
+
+  aoFecharView(): void {
+    this.preaquecimento?.aoFecharView();
+  }
+
+  encerrar(): void {
+    this.preaquecimento?.encerrar();
+  }
+
+  /** Teardown (logout/teste): solta o sidecar e esquece a cena. */
+  descartar(): void {
+    this.preaquecimento?.encerrar();
+    this.preaquecimento = null;
+    this.cache.invalidar();
+  }
+
+  /** A cena cacheada (pré-aquecida), ou monta na hora e guarda. Câmera/revisão/`projectId` vêm da abertura. */
+  cenaDaAbertura(projeto: Project, opcoes: { camera: RenderCamera; revision: number; projectId: string }): SceneSnapshot {
+    const chave = this.chaveAtual();
+    const cacheada = this.cache.obter(projeto, chave);
+    if (cacheada) {
+      diag('abertura: cena do cache (pré-aquecida)');
+      return reutilizarCena(cacheada, opcoes);
+    }
+    const cena = montarCenaDoProjeto(projeto, opcoes);
+    this.cache.guardar(projeto, chave, cena);
+    return cena;
+  }
+
+  /** Guarda uma cena publicada (ou preparada) sob a chave da visibilidade de quando foi montada. */
+  guardar(projeto: Project, chave: string, cena: SceneSnapshot): void {
+    this.cache.guardar(projeto, chave, cena);
+  }
+
+  /** Trabalho do ocioso: monta a cena do projeto e deixa as texturas prontas, sem publicar nada. */
+  private aquecerCena(): void {
+    if (this.opcoes.viewAberta()) return;
+    const projeto = editor.project;
+    const chave = this.chaveAtual();
+    if (this.cache.obter(projeto, chave)) return;
+    try {
+      const cena = montarCenaDoProjeto(projeto, { camera: cameraInicial(null), revision: 1, projectId: projectIdDoProjeto(projeto) });
+      this.cache.guardar(projeto, chave, cena);
+      diag(`pré-aquecimento: cena montada (entidades=${cena.entities.length})`);
+      // Texturas pendentes são CPU/IO: grava em segundo plano e deixa o cache com a cena completa.
+      void prepararTexturasDaCena(cena, projeto)
+        .then((pronta) => {
+          if (pronta !== cena && editor.project === projeto) this.cache.guardar(projeto, chave, pronta);
+        })
+        .catch(() => undefined);
+    } catch {
+      // Sem cena no cache a abertura monta na hora; o pré-aquecimento não pode falhar por causa disso.
+    }
+  }
+}

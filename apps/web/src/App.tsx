@@ -19,7 +19,7 @@ import { FileMenu } from './ui/FileMenu.tsx';
 import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
 import { RenderView } from './ui/render/RenderView.tsx';
-import { integracaoRenderView } from './render/integracao/sessaoView.ts';
+import { integracaoRenderView, agendarPreAquecimentoRender } from './render/integracao/sessaoView.ts';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';
 import { TelaDeAbertura } from './ui/home/TelaDeAbertura.tsx';
 import { useKernelPendente } from './editor/kernelPendente.ts';
@@ -420,6 +420,12 @@ export function App(): ReactElement {
   useEffect(() => {
     if (tela !== 'editor') integracaoRenderView().fechar();
   }, [tela]);
+
+  // W10: projeto aberto e interface assentada → pré-aquece o sidecar e a cena do Render no ocioso (só desktop).
+  useEffect(() => {
+    if (tela !== 'editor' || restaurando) return;
+    agendarPreAquecimentoRender();
+  }, [tela, restaurando]);
 
   useEffect(() => {
     // A tela inicial de projetos é quem decide o que abrir (continuar o não salvo, um projeto da pasta ou um modelo).

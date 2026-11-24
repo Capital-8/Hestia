@@ -93,7 +93,10 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
       const fase = supervisor.estado().fase;
       if (iniciado && (fase === 'pronta' || fase === 'iniciando' || fase === 'conectando' || fase === 'reconectando')) return;
       iniciado = true;
-      sequencia = 0;
+      // W10: com o sidecar mantido vivo (pré-aquecimento), reabrir reaproveita a MESMA conexão. O sidecar guarda
+      // `last_rx` por conexão e um `seq` repetido é descartado como duplicata (a cena nunca chegaria); por isso a
+      // numeração só zera quando uma conexão/processo novo vai abrir.
+      if (fase !== 'pronta') sequencia = 0;
       vigiarReinicio();
       if (fase === 'falha') await supervisor.reiniciar();
       else await supervisor.iniciar();
