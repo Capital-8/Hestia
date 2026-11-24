@@ -17,7 +17,7 @@ import type {
 
 const CHAVE = 'hestia.render.casca';
 
-const SECOES: readonly RenderViewSectionId[] = ['atmosphere', 'lighting', 'shadows', 'textures', 'ground', 'camera', 'quality', 'output'];
+const SECOES: readonly RenderViewSectionId[] = ['atmosphere', 'lighting', 'sun', 'shadows', 'textures', 'ground', 'camera', 'quality', 'output'];
 
 export interface CascaRenderSalva {
   navMode: RenderNavMode;
