@@ -7,8 +7,8 @@ use render_raster::ground_mask::depth_step_m;
 use render_raster::lights::{GpuLight as GpuLightRecord, LightsCount, LIGHTS_SHADER};
 use render_raster::params::{
     GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS,
-    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, SHADOW_DENOISE_FAR_M,
-    SHADOW_DENOISE_LOCAL_SIZE,
+    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE,
+    SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
@@ -264,4 +264,9 @@ fn screen_com_luzes_parseia_e_o_direto_usa_o_grupo_3() {
             "função {name} ausente no shader combinado"
         );
     }
+}
+
+#[test]
+fn escala_das_luzes_no_screen_wgsl_bate_com_params_rs() {
+    assert_eq!(wgsl_const_f32(SCREEN_SHADER, "LIGHT_TO_RASTER_SCALE"), LIGHT_TO_RASTER_SCALE);
 }

@@ -144,6 +144,8 @@ const KARIS_EXP: f32 = 9.28;
 const KARIS_AB: vec2<f32> = vec2<f32>(-1.04, 1.04);
 // spec: SPEC-COLOR-MANAGEMENT §7.2 — teto do `Rgba16Float` (`HDR_F16_MAX`).
 const HDR_F16_MAX: f32 = 65504.0;
+// Escala das luzes artificiais para as unidades do raster (o sol do raster vale E/π = 2,4 para ~100 000 lx). Mantenha igual a `LIGHT_TO_RASTER_SCALE` em params.rs.
+const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
 
 fn alpha_from_roughness(roughness: f32) -> f32 {
     let r = max(roughness, ROUGHNESS_FLOOR);
@@ -449,7 +451,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                     let n_dot_h_light = max(dot(normal, half_vec), 0.0);
                     let v_dot_h_light = max(dot(view, half_vec), 0.0);
                     let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
-                    let incident = sample.radiance * n_dot_l_light / PI;
+                    let incident = sample.radiance * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE;
                     artificial = artificial + diffuse * incident + incident * (PI * spec_light);
                 }
             }
@@ -464,7 +466,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         for (var i = 0u; i < area_lights_count.count.x; i = i + 1u) {
             let sample = area_light_sample(world, normal, view, diffuse, f0, roughness, area_lights[i]);
             if (sample.visible) {
-                artificial = artificial + sample.diffuse + sample.specular;
+                artificial = artificial + (sample.diffuse + sample.specular) * LIGHT_TO_RASTER_SCALE;
             }
         }
         direct = min(direct + artificial, vec3<f32>(HDR_F16_MAX));
