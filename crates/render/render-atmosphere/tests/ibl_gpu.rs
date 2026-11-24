@@ -152,10 +152,11 @@ fn pre_filtro_e_lut_da_gpu_batem_com_a_referencia_em_cpu() {
         }
     }
 
-    // LUT: texel (63, 0) = espelho branco (1; 0) e (63, 32) ≈ (0,913959; 0,000037).
+    // LUT: texel (63, 0) = espelho branco (1; 0) e (63, 32) ≈ (0,913959; 0,000037). A LUT é
+    // `Rgba16Float`: A no R (canal 0), B no G (canal 1), 8 B por texel.
     let lut = read_texture(&gpu, ibl.brdf_lut(), BRDF_LUT_SIZE, BRDF_LUT_SIZE).expect("leitura da LUT");
     let texel_f32 = |x: u32, y: u32| {
-        let offset = (y * BRDF_LUT_SIZE + x) as usize * 4;
+        let offset = (y * BRDF_LUT_SIZE + x) as usize * 8;
         [
             f16_to_f32(u16::from_le_bytes([lut[offset], lut[offset + 1]])),
             f16_to_f32(u16::from_le_bytes([lut[offset + 2], lut[offset + 3]])),

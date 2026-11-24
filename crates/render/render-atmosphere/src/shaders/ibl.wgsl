@@ -4,7 +4,9 @@
 //
 // `cs_prefilter` escreve um mip por dispatch (uniforme `IblParams.mip`, 0 amostras = cópia do céu);
 // `cs_brdf_lut` escreve a LUT 64² com 128 amostras de baixa discrepância (sem jitter). As saídas são
-// `Rgba16Float` (radiância linear) e `Rg16Float` (A no R, B no G); nenhum pixel sai do crate.
+// `Rgba16Float` (radiância linear) e `Rgba16Float` (A no R, B no G; os outros canais em 0 e 1) — as
+// duas em 16F porque é o formato de meia precisão com `STORAGE_BINDING` garantido no wgpu básico
+// (`rg16float` não serve para armazenamento). Nenhum pixel sai do crate.
 //
 // Desvios declarados: bordas do octaedro suavizadas por 1 texel do sampler bilinear; o 3º canal da
 // LUT do Enscape (Fresnel difuso − 0,5) não existe nesta frente.
@@ -31,7 +33,7 @@ struct IblParams {
 @group(0) @binding(1) var sky_sampler: sampler;
 @group(0) @binding(2) var<uniform> params: IblParams;
 @group(1) @binding(0) var prefiltered_out: texture_storage_2d<rgba16float, write>;
-@group(1) @binding(1) var brdf_out: texture_storage_2d<rg16float, write>;
+@group(1) @binding(1) var brdf_out: texture_storage_2d<rgba16float, write>;
 
 // ---------------------------------------------------------------------------------------------
 // Octaedro (mesma convenção de `render_raster::octahedral` / `gbuffer.wgsl`)
