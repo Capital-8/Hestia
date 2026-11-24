@@ -19,6 +19,7 @@ import { panOrbita, orbitar, orbitarPorAngulo, zoomOrbita, enquadrarCaixa, compr
 import { ajustarVelocidadeRoda, baseDaCamera, multiplicadorDeVelocidade, olhar, velocidadeSuavizada, voarInercial, VELOCIDADE_MAX, VELOCIDADE_MIN, VELOCIDADE_PADRAO } from './fly.ts';
 import { inerciaParada, passoInercia, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
 import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
+import { atalhoCeuDoEvento, type FaseCeu, type TipoCeu } from './atalhosCeu.ts';
 
 /** Teclas que a view consome; as demais seguem para os atalhos globais do app. */
 export const TECLAS_NAVEGACAO: ReadonlySet<string> = new Set([
@@ -47,6 +48,10 @@ export interface EventoPonteiro {
   clientY: number;
   pointerId?: number;
   target?: unknown;
+  shiftKey?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  metaKey?: boolean;
   preventDefault?(): void;
   stopPropagation?(): void;
 }
@@ -90,6 +95,11 @@ export interface AcoesEntradaCamera {
   aoAjuda(): void;
   /** `Esc`: a view decide entre sair do voo, fechar a galeria ou voltar de `done`. */
   aoEscapar(): void;
+  /**
+   * Ajuste ao vivo de hora/data/norte com Shift + botão direito (W16c). Presente = a combinação
+   * consome o arrasto e a câmera não se move; `px` é o acumulado desde o `pointerdown`.
+   */
+  aoCeu?: (fase: FaseCeu, tipo: TipoCeu, px: number) => void;
 }
 
 const TECLA_ORBITA = '1';
@@ -131,7 +141,8 @@ function teclaDe(evento: EventoTecla): string {
 export class EntradaCamera {
   private modoAtual: RenderNavMode;
   private focado = false;
-  private arrastando: 'orbita' | 'pan' | 'olhar' | null = null;
+  private arrastando: 'orbita' | 'pan' | 'olhar' | 'ceu' | null = null;
+  private ceu: { tipo: TipoCeu; px: number } | null = null;
   private ultimoX = 0;
   private ultimoY = 0;
   private ponteiro = -1;
@@ -184,6 +195,7 @@ export class EntradaCamera {
     if (modo === this.modoAtual) return;
     this.modoAtual = modo;
     this.teclas.clear();
+    this.encerrarCeu();
     this.arrastando = null;
     this.velocidadeAtual = 0;
     this.inerciaVoo = vec3();
@@ -203,6 +215,7 @@ export class EntradaCamera {
 
   /** `Esc`/perda de foco: nenhuma tecla fica presa (`E6`). */
   soltarTudo(): void {
+    this.encerrarCeu();
     this.teclas.clear();
     this.shift = false;
     this.alt = false;
@@ -282,14 +295,24 @@ export class EntradaCamera {
   aoPonteiroDown(evento: EventoPonteiro): void {
     if (emCampoEditavel(evento.target)) return;
     if (evento.button !== 0 && evento.button !== 1 && evento.button !== 2) return;
-    const olhar = this.modoAtual === 'fly' && (evento.button === 0 || evento.button === 2);
-    this.arrastando = olhar ? 'olhar' : evento.button === 0 ? 'orbita' : 'pan';
     this.ultimoX = evento.clientX;
     this.ultimoY = evento.clientY;
     this.ponteiro = evento.pointerId ?? -1;
+    if (this.ponteiro >= 0) this.alvoMontado?.setPointerCapture?.(this.ponteiro);
+    const atalho = this.acoes.aoCeu ? atalhoCeuDoEvento(evento) : null;
+    if (atalho) {
+      // W16c: o gesto de céu consome o arrasto; a câmera fica parada até soltar.
+      this.arrastando = 'ceu';
+      this.ceu = { tipo: atalho.tipo, px: 0 };
+      this.acoes.aoCeu?.('inicio', atalho.tipo, 0);
+      evento.preventDefault?.();
+      evento.stopPropagation?.();
+      return;
+    }
+    const olhar = this.modoAtual === 'fly' && (evento.button === 0 || evento.button === 2);
+    this.arrastando = olhar ? 'olhar' : evento.button === 0 ? 'orbita' : 'pan';
     this.instantePonteiro = this.agora();
     this.inerciaOrbita = inerciaParada();
-    if (this.ponteiro >= 0) this.alvoMontado?.setPointerCapture?.(this.ponteiro);
     evento.preventDefault?.();
   }
 
@@ -300,6 +323,13 @@ export class EntradaCamera {
     if (dx === 0 && dy === 0) return;
     this.ultimoX = evento.clientX;
     this.ultimoY = evento.clientY;
+    if (this.arrastando === 'ceu' && this.ceu) {
+      this.ceu.px += dx;
+      this.acoes.aoCeu?.('arrasto', this.ceu.tipo, this.ceu.px);
+      evento.preventDefault?.();
+      evento.stopPropagation?.();
+      return;
+    }
     const agora = this.agora();
     const intervaloMs =
       this.instantePonteiro === null
@@ -321,10 +351,19 @@ export class EntradaCamera {
   }
 
   aoPonteiroUp(evento?: EventoPonteiro): void {
+    this.encerrarCeu();
     this.arrastando = null;
     this.ponteiro = -1;
     this.instantePonteiro = null;
     if (evento) evento.preventDefault?.();
+  }
+
+  /** Solta o botão (ou perde o foco): entrega o `px` final e encerra o gesto de céu. */
+  private encerrarCeu(): void {
+    const ceu = this.ceu;
+    if (!ceu) return;
+    this.ceu = null;
+    this.acoes.aoCeu?.('fim', ceu.tipo, ceu.px);
   }
 
   aoRoda(evento: EventoRoda): void {

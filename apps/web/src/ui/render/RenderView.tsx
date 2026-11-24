@@ -19,7 +19,7 @@ import {
   type RenderDeepPartial,
 } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
-import { useT } from '../../editor/i18n.ts';
+import { t as translate, useI18n, useT } from '../../editor/i18n.ts';
 import {
   alternarGaleriaRender,
   alternarPausaRender,
@@ -36,6 +36,14 @@ import type { RenderPanelSession } from './panel/QualitySection.tsx';
 import { sectionResetPatch } from './panel/projectSettings.ts';
 import type { RenderPanelCapabilities } from './panel/OutputSection.tsx';
 import { GaleriaRender } from './galeria/GaleriaRender.tsx';
+import {
+  aplicarPatchCeu,
+  atalhoDoTipo,
+  formatarValorCeu,
+  GestoCeu,
+  type AcoesCeuPalco,
+  type TipoCeu,
+} from '../../render/camera/atalhosCeu.ts';
 import './renderView.css';
 
 /** O que a composição aceita de fora (teste/override); em produção a integração fornece tudo. */
@@ -151,6 +159,41 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     editor.store.exec({ type: 'setRender', patch }, label);
     integracao.atualizarSettings();
   };
+
+  // W16c: gesto de céu no palco. A base é lida do projeto no pointerdown; cada atualização passa
+  // pelo mesmo `setRender` do painel, dentro de uma transação com a sessão do gesto (≈30 Hz), então
+  // o gesto inteiro é um único passo de desfazer.
+  const gestoRef = useRef<GestoCeu | null>(null);
+  if (gestoRef.current === null) {
+    gestoRef.current = new GestoCeu({
+      estado: () => renderOf(editor.project).atmosphere,
+      aplicar: (patch, rotulo, sessao) => {
+        // Bloco de versão mais nova: o painel está em somente leitura, nada a gravar.
+        if (renderBlockStatus(editor.project) === 'newer') return;
+        aplicarPatchCeu(editor.store, patch, rotulo, sessao);
+        integracao.atualizarSettings();
+      },
+    });
+  }
+  const rotuloCeu = (tipo: TipoCeu, valor: number | string | null): string => {
+    const chave = atalhoDoTipo(tipo)?.rotulo;
+    if (!chave || valor === null) return '';
+    const lang = useI18n.getState().lang;
+    return translate(lang, chave, { valor: formatarValorCeu(tipo, valor, lang) });
+  };
+  const ceu: AcoesCeuPalco = {
+    iniciar: (tipo) => {
+      gestoRef.current!.iniciar(tipo);
+      return rotuloCeu(tipo, gestoRef.current!.valor());
+    },
+    ajustar: (tipo, px) => {
+      gestoRef.current!.ajustar(px);
+      return rotuloCeu(tipo, gestoRef.current!.valor());
+    },
+    encerrar: (_tipo, px) => {
+      gestoRef.current!.encerrar(px);
+    },
+  };
   const onUi = (patch: Partial<RenderPanelUiState>): void => {
     useRenderView.setState((cur) => ({
       panel: {
@@ -207,6 +250,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           capacidades={capacidades}
           ativa={ativa}
           previa={integracao.previa()}
+          ceu={ceu}
           hud={{
             modo: s.navMode,
             fps: 0,

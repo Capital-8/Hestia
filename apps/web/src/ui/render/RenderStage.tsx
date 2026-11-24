@@ -30,6 +30,7 @@ import {
   type JanelaCamera,
 } from '../../render/camera/input.ts';
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
+import type { AcoesCeuPalco, FaseCeu, TipoCeu } from '../../render/camera/atalhosCeu.ts';
 import type { RenderNavMode } from '../../render/session/types.ts';
 import { supervisorDaView } from '../../render/supervisor.ts';
 import { criarApresentacaoDesktop } from '../../render/present/desktop.ts';
@@ -142,6 +143,8 @@ export interface RenderStageProps {
   previa?: RenderStagePrevia;
   /** Ações da view usadas pelo teclado (as mesmas da faixa/HUD). */
   acoes?: RenderStageAcoes;
+  /** W16c: ajuste ao vivo de hora/data/norte no arrasto com Shift + botão direito. */
+  ceu?: AcoesCeuPalco;
   /** View dona do supervisor/segmento; default `render` (singleton). */
   viewId?: string;
   deps?: DependenciasStage;
@@ -192,7 +195,7 @@ export function aplicarVisibilidade(
   efeitos.abaVisivel?.();
 }
 
-export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
+export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, ceu, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
   const { t } = useT();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controladorRef = useRef<ControladorApresentacao | null>(null);
@@ -209,6 +212,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   const depsRef = useRef(deps);
   const capacidadesRef = useRef(capacidades);
   const ativaRef = useRef(ativa);
+  const ceuRef = useRef(ceu);
   sessaoRef.current = sessao;
   hudRef.current = hud;
   acoesRef.current = acoes;
@@ -216,6 +220,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   depsRef.current = deps;
   capacidadesRef.current = capacidades;
   ativaRef.current = ativa;
+  ceuRef.current = ceu;
 
   const [fps, setFps] = useState(0);
   const [velocidade, setVelocidade] = useState<number | null>(null);
@@ -224,6 +229,9 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   const [canalEfetivo, setCanalEfetivo] = useState<PreviewChannel>(capacidades.previa);
   const [dicasVisiveis, setDicasVisiveis] = useState(hud.dicasVisiveis ?? true);
   const [apresentadorAusente, setApresentadorAusente] = useState(false);
+  // W16c: aviso curto do ajuste de céu e cursor de arrasto horizontal enquanto o gesto está ativo.
+  const [avisoCeu, setAvisoCeu] = useState<string | null>(null);
+  const [ceuAtivo, setCeuAtivo] = useState<TipoCeu | null>(null);
   // M4 (UI §5.1): em repouso (6 s sem atividade) as linhas 2–3 somem; qualquer gesto as traz de volta.
   const [repouso, setRepouso] = useState(false);
 
@@ -442,6 +450,26 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         else setDicasVisiveis((visivel) => !visivel);
       },
       aoEscapar: () => acoesRef.current?.aoEscapar?.(),
+      ...(ceuRef.current
+        ? {
+            aoCeu: (fase: FaseCeu, tipo: TipoCeu, px: number) => {
+              const acoesCeu = ceuRef.current;
+              if (!acoesCeu) return;
+              if (fase === 'inicio') {
+                setCeuAtivo(tipo);
+                setAvisoCeu(acoesCeu.iniciar(tipo));
+                return;
+              }
+              if (fase === 'arrasto') {
+                setAvisoCeu(acoesCeu.ajustar(tipo, px));
+                return;
+              }
+              acoesCeu.encerrar(tipo, px);
+              setAvisoCeu(null);
+              setCeuAtivo(null);
+            },
+          }
+        : {}),
     };
 
     const entrada = ganchos.montarEntradaCamera(canvas as unknown as AlvoCamera, window as unknown as JanelaCamera, acoesEntrada, modoRef.current);
@@ -518,6 +546,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       data-canal={canalEfetivo}
       data-webgpu={capacidades.webgpu === undefined ? undefined : String(capacidades.webgpu)}
       data-motivo-previa={capacidades.motivoPrevia ?? undefined}
+      data-ceu={ceuAtivo ?? undefined}
     >
       <canvas
         ref={canvasRef}
@@ -527,6 +556,11 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         tabIndex={0}
         aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
       />
+      {avisoCeu ? (
+        <span className="rv-ceu-hint" role="status" aria-live="polite">
+          {avisoCeu}
+        </span>
+      ) : null}
       {/* Chip de orientação (M4): norte do projeto; o repouso de 6 s esconde só as dicas. */}
       <span className="rv-chip" aria-label={hud.textos?.norte ?? t('rv_aria_north')} title={hud.textos?.norte ?? t('rv_aria_north')}>
         N
