@@ -63,9 +63,11 @@ export type LayerFunction = 'structure' | 'substrate' | 'thermal' | 'membrane' |
 
 /**
  * Hachura de superfície. `gesso` é a do forro (tracejado leve), definida no tipo de forro (decisão 0021, D3).
- * Os novos padrões (`brick`, `concrete`, `timber`, `insulation`, `earth`) são aditivos: arquivos antigos continuam válidos.
+ * Os novos padrões (`brick`, `concrete`, `timber`, `insulation`, `earth` e os por primitivas `cmu`, `exposedBrick`,
+ * `rcConcrete`, `stone`, `gravel`, `sand`, `eps`, `woolZigzag`, `gypsum`, `timberEnd`, `steel`) são aditivos: arquivos antigos
+ * continuam válidos.
  */
-export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth';
+export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel';
 
 export interface Material {
   id: Id;

@@ -3,6 +3,7 @@ import type { Viewport } from '../viewport.ts';
 import type { FillOp, PlanDrawList, StrokeOp } from './types.ts';
 import { CamadaGpu } from './camadaGpu.ts';
 import { FINA_LINHA_PX, FINA_PONTO_PX, PISO_LINHA_PX, PISO_PONTO_PX } from './hatch.ts';
+import { MAX_PRIMS, primsOfCode } from './hatchDefs.ts';
 import { CODIGO_HACHURA, HACHURA_GPU, montarLotesCamada, SEM_TETO, type LoteGpu } from './lotesGpu.ts';
 
 export { PlanFrame, planFrameUpdateOf, sameView } from './planFrame.ts';
@@ -178,6 +179,10 @@ uniform float uLinhaM;
 uniform float uPontoE;
 uniform float uLinhaTeto;
 uniform float uPontoTeto;
+// Padrões por primitivas (hatchDefs.ts): A = (tipo 0 reta | 1 pontos, ângulo em rad, passo, 0); B = (trecho, vazio, fase, tracejada).
+uniform int uNPrim;
+uniform vec4 uPrimA[4];
+uniform vec4 uPrimB[4];
 varying vec2 vMundo;
 varying float vZoomMin;
 const float COS45 = 0.7071067811865476;
@@ -244,6 +249,26 @@ void main() {
   } else if (uKind == 9) {
     // Terra: retas a −45° em 2 passos, tracejadas (pintado 1 e vazio 1 passo).
     c = cobLinha(diag2, 2.0 * uEspaco, linhaPx) * cobTraco((vMundo.x - vMundo.y) * COS45, 2.0 * uEspaco, uEspaco, 0.0);
+  }
+  if (uKind >= 10) {
+    for (int i = 0; i < 4; i++) {
+      if (i >= uNPrim) break;
+      vec4 A = uPrimA[i];
+      vec4 B = uPrimB[i];
+      float cp = 0.0;
+      if (A.x < 0.5) {
+        float sn = -sin(A.y) * vMundo.x + cos(A.y) * vMundo.y;
+        float un = cos(A.y) * vMundo.x + sin(A.y) * vMundo.y;
+        cp = cobLinha(sn, A.z * uEspaco, linhaPx);
+        if (B.w > 0.5) cp *= cobTraco(un, (B.x + B.y) * uEspaco, B.x * uEspaco, B.z * uEspaco);
+      } else {
+        float passo = A.z * uEspaco;
+        float linha = floor(vMundo.y / passo + 0.5);
+        float desl = mod(abs(linha), 2.0) > 0.5 ? 0.5 * passo : 0.0;
+        cp = cobLinha(vMundo.y, passo, pontoPx) * cobTraco(vMundo.x, passo, uPontoM, desl);
+      }
+      c = max(c, cp);
+    }
   }
   if (c < 0.02) discard;
   gl_FragColor = vec4(uCor, uAlfa * c);
@@ -352,6 +377,15 @@ export class PlanScene {
   private materialHachura(lote: LoteGpu): THREE.ShaderMaterial {
     const h = lote.hatch!;
     const papel = h.papel;
+    const prims = primsOfCode(CODIGO_HACHURA[h.kind]);
+    const primasA = Array.from({ length: MAX_PRIMS }, (_, i) => {
+      const p = prims[i];
+      return p ? new THREE.Vector4(p.t === 'line' ? 0 : 1, p.t === 'line' ? (p.ang * Math.PI) / 180 : 0, p.pitch, 0) : new THREE.Vector4();
+    });
+    const primasB = Array.from({ length: MAX_PRIMS }, (_, i) => {
+      const p = prims[i];
+      return p && p.t === 'line' && p.on !== undefined && p.off !== undefined ? new THREE.Vector4(p.on, p.off, p.phase ?? 0, 1) : new THREE.Vector4();
+    });
     return new THREE.ShaderMaterial({
       uniforms: {
         uZoom: this.uZoom,
@@ -364,6 +398,9 @@ export class PlanScene {
         uPontoM: { value: papel ? (papel.pitchMm * (papel.escala / 1000)) / 4 : HACHURA_GPU.pontoM },
         uLinhaM: { value: papel ? papel.lineMm * (papel.escala / 1000) : 0 },
         uPontoE: { value: papel ? papel.dotMm * (papel.escala / 1000) : 0 },
+        uNPrim: { value: prims.length },
+        uPrimA: { value: primasA },
+        uPrimB: { value: primasB },
         uLinhaTeto: { value: papel && h.fina ? FINA_LINHA_PX : SEM_TETO },
         uPontoTeto: { value: papel && h.fina ? FINA_PONTO_PX : SEM_TETO },
         uTipo: { value: 2 },

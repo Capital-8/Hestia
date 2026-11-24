@@ -3,6 +3,7 @@ import type { Polygon, Vec2 } from '@hestia/geom';
 import type { HatchKind } from '@hestia/model';
 import { HATCH_SPACING, hachuraDePrancha, hatchSegments, medidasDaHachura } from './hatch.ts';
 import { CODIGO_HACHURA } from './lotesGpu.ts';
+import { MAX_PRIMS, PRIM_CODE_BASE, PRIM_HATCHES, PRIM_KINDS, primCode, primsOfCode } from './hatchDefs.ts';
 import { hachuraCobertura, hachuraCobre } from './rasterSoftware.ts';
 import { buildPlanDrawList } from './build.ts';
 import { canonico, cenarios, entradaDe } from './cenariosZoom.ts';
@@ -69,8 +70,8 @@ describe('hachura de prancha em mm de papel', () => {
   });
 });
 
-describe('o espelho em software do shader concorda com o gerador de CPU (padrões 1 a 9)', () => {
-  const kinds: HatchKind[] = ['diagonal', 'cross', 'gesso', 'dots', 'brick', 'concrete', 'timber', 'insulation', 'earth'];
+describe('o espelho em software do shader concorda com o gerador de CPU (padrões 1 a 9 e por primitivas)', () => {
+  const kinds: HatchKind[] = ['diagonal', 'cross', 'gesso', 'dots', 'brick', 'concrete', 'timber', 'insulation', 'earth', ...PRIM_KINDS];
   const zoom = 200;
   const papel = hachuraDePrancha(100);
   const med = medidasDaHachura(papel, zoom);
@@ -183,5 +184,54 @@ describe('Linhas finas (tela) valem também para as hachuras', () => {
     expect(semFina.length).toBeGreaterThan(0);
     expect(semFina.every((f) => f.hatch!.fina === undefined)).toBe(true);
     void canonico;
+  });
+});
+
+describe('tabela de padrões por primitivas (hatchDefs)', () => {
+  it('são 11 padrões novos, cada um com 1 a MAX_PRIMS primitivas', () => {
+    expect(PRIM_KINDS).toEqual(['cmu', 'exposedBrick', 'rcConcrete', 'stone', 'gravel', 'sand', 'eps', 'woolZigzag', 'gypsum', 'timberEnd', 'steel']);
+    for (const k of PRIM_KINDS) {
+      const n = PRIM_HATCHES[k]!.length;
+      expect(n, k).toBeGreaterThanOrEqual(1);
+      expect(n, k).toBeLessThanOrEqual(MAX_PRIMS);
+    }
+  });
+
+  it('os códigos de shader são consecutivos a partir de 10 e voltam à mesma lista de primitivas', () => {
+    PRIM_KINDS.forEach((k, i) => {
+      expect(primCode(k)).toBe(PRIM_CODE_BASE + i);
+      expect(CODIGO_HACHURA[k]).toBe(10 + i);
+      expect(primsOfCode(10 + i)).toBe(PRIM_HATCHES[k]);
+    });
+    expect(primCode('diagonal')).toBeUndefined();
+    expect(primsOfCode(5)).toEqual([]);
+  });
+
+  it('o gerador de CPU de cada padrão novo desenha segmentos dentro do contorno (3 m × 3 m, passo 0,05 m)', () => {
+    const q: Polygon = [[{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 3 }, { x: 0, y: 3 }]];
+    for (const k of PRIM_KINDS) {
+      const segs = hatchSegments(q, k, 0.05);
+      expect(segs.length, k).toBeGreaterThan(20);
+      for (const sg of segs) {
+        for (const p of [sg.a, sg.b]) {
+          expect(p.x, k).toBeGreaterThanOrEqual(-1e-9);
+          expect(p.x, k).toBeLessThanOrEqual(3 + 1e-9);
+          expect(p.y, k).toBeGreaterThanOrEqual(-1e-9);
+          expect(p.y, k).toBeLessThanOrEqual(3 + 1e-9);
+        }
+      }
+    }
+  });
+
+  it('cmu: o quadriculado tem retas horizontais e verticais a cada 3 passos (0,15 m com passo 0,05 m)', () => {
+    const q: Polygon = [[{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 3, y: 3 }, { x: 0, y: 3 }]];
+    const segs = hatchSegments(q, 'cmu', 0.05);
+    const horiz = segs.filter((s) => Math.abs(s.a.y - s.b.y) < 1e-9);
+    const vert = segs.filter((s) => Math.abs(s.a.x - s.b.x) < 1e-9);
+    expect(horiz.length + vert.length).toBe(segs.length);
+    const ys = [...new Set(horiz.map((s) => Math.round(s.a.y * 1e6) / 1e6))].sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeCloseTo(0.15, 6);
+    const xs = [...new Set(vert.map((s) => Math.round(s.a.x * 1e6) / 1e6))].sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeCloseTo(0.15, 6);
   });
 });

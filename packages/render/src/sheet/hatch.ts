@@ -1,4 +1,5 @@
 import type { HatchKind } from '@hestia/model';
+import { PRIM_HATCHES } from '../plan/hatchDefs.ts';
 import { emptyParts, type SheetFill, type SheetPath, type SheetPoint, type ViewportParts } from './types.ts';
 
 /**
@@ -91,13 +92,13 @@ function linesOf(polys: Poly[], dir: SheetPoint, color: string, pitch = HATCH_PI
 }
 
 /** Traços de um tracejado em `dir`: fase 0 na origem da reta, pintado `on` e vazio `gap` (mm de papel). */
-function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string, lw = LINE_MM): SheetPath[] {
+function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number, gap: number, color: string, lw = LINE_MM, phase = 0): SheetPath[] {
   const period = on + gap;
   const out: SheetPath[] = [];
   for (const ch of chordsOf(polys, dir, pitch)) {
-    for (let k = Math.floor(ch.s0 / period); k * period < ch.s1; k++) {
-      const s0 = Math.max(ch.s0, k * period);
-      const s1 = Math.min(ch.s1, k * period + on);
+    for (let k = Math.floor((ch.s0 - phase) / period); k * period + phase < ch.s1; k++) {
+      const s0 = Math.max(ch.s0, k * period + phase);
+      const s1 = Math.min(ch.s1, k * period + phase + on);
       if (s1 - s0 > EPS) out.push({ pts: [at(dir, ch.c, s0), at(dir, ch.c, s1)], closed: false, widthMm: lw, color });
     }
   }
@@ -105,8 +106,8 @@ function dashedLinesOf(polys: Poly[], dir: SheetPoint, pitch: number, on: number
 }
 
 /** Pontos de `concrete`: malha de 1,3 × o passo, com as linhas ímpares deslocadas meio passo. */
-function concreteDotsOf(polys: Poly[], color: string, dot = DOT_MM): SheetFill[] {
-  const step = 1.3 * HATCH_PITCH_MM;
+function concreteDotsOf(polys: Poly[], color: string, dot = DOT_MM, stepK = 1.3): SheetFill[] {
+  const step = stepK * HATCH_PITCH_MM;
   const h = dot / 2;
   const squares: Poly[] = [];
   const dir = { x: 1, y: 0 };
@@ -166,6 +167,19 @@ export function hatchPartsOf(polys: Poly[], kind: HatchKind, color: string, pape
   if (kind === 'insulation') {
     // Isolante: tracejado a 45° no passo base; pintado 1,5p, vazio 0,75p.
     parts.paths.push(...dashedLinesOf(polys, { x: SQRT1_2, y: SQRT1_2 }, HATCH_PITCH_MM, 1.5 * HATCH_PITCH_MM, 0.75 * HATCH_PITCH_MM, color, lw));
+  }
+  const prims = PRIM_HATCHES[kind];
+  if (prims) {
+    for (const pr of prims) {
+      if (pr.t === 'dots') {
+        parts.fills.push(...concreteDotsOf(polys, color, dot, pr.pitch));
+        continue;
+      }
+      const a = (pr.ang * Math.PI) / 180;
+      const dir = { x: Math.cos(a), y: Math.sin(a) };
+      if (pr.on === undefined || pr.off === undefined) parts.paths.push(...linesOf(polys, dir, color, pr.pitch * HATCH_PITCH_MM, lw));
+      else parts.paths.push(...dashedLinesOf(polys, dir, pr.pitch * HATCH_PITCH_MM, pr.on * HATCH_PITCH_MM, pr.off * HATCH_PITCH_MM, color, lw, (pr.phase ?? 0) * HATCH_PITCH_MM));
+    }
   }
   if (kind === 'earth') {
     // Terra: tracejado a −45° com passo 2p; pintado p, vazio p.

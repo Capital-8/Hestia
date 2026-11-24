@@ -1,6 +1,7 @@
 import { ringArea, triangulate, type Mesh2D, type Polygon, type Vec2 } from '@hestia/geom';
 import type { HatchKind } from '@hestia/model';
 import { DOT_LEN, DOT_PX, HATCH_PX, HATCH_SPACING } from './hatch.ts';
+import { primCode } from './hatchDefs.ts';
 import { kPapel } from './espessura.ts';
 import type { FillOp, HachuraPapel, PesoPapel, StrokeOp } from './types.ts';
 
@@ -82,6 +83,18 @@ export const CODIGO_HACHURA: Record<HatchKind, number> = {
   timber: 7,
   insulation: 8,
   earth: 9,
+  // Padrões por primitivas (`hatchDefs.ts`): o código é o índice na tabela somado a PRIM_CODE_BASE.
+  cmu: primCode('cmu')!,
+  exposedBrick: primCode('exposedBrick')!,
+  rcConcrete: primCode('rcConcrete')!,
+  stone: primCode('stone')!,
+  gravel: primCode('gravel')!,
+  sand: primCode('sand')!,
+  eps: primCode('eps')!,
+  woolZigzag: primCode('woolZigzag')!,
+  gypsum: primCode('gypsum')!,
+  timberEnd: primCode('timberEnd')!,
+  steel: primCode('steel')!,
 };
 
 /** Parâmetros da hachura procedural (uniformes do material; os mesmos números do padrão vetorial antigo). */

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { primsOfCode } from './hatchDefs.ts';
 import type { Viewport } from '../viewport.ts';
 import type { PlanScene } from './gpuPlan.ts';
 
@@ -147,6 +148,24 @@ export function hachuraCobertura(kind: number, x: number, y: number, zoom: numbe
     c = cobLinha(diag1, espaco, linhaPx) * cobTraco(diag2, 2.25 * espaco, 1.5 * espaco, 0);
   } else if (kind === 9) {
     c = cobLinha(diag2, 2 * espaco, linhaPx) * cobTraco((x - y) * COS45, 2 * espaco, espaco, 0);
+  }
+  if (kind >= 10) {
+    for (const pr of primsOfCode(kind)) {
+      let cp = 0;
+      if (pr.t === 'line') {
+        const a = (pr.ang * Math.PI) / 180;
+        const sn = -Math.sin(a) * x + Math.cos(a) * y;
+        const un = Math.cos(a) * x + Math.sin(a) * y;
+        cp = cobLinha(sn, pr.pitch * espaco, linhaPx);
+        if (pr.on !== undefined && pr.off !== undefined) cp *= cobTraco(un, (pr.on + pr.off) * espaco, pr.on * espaco, (pr.phase ?? 0) * espaco);
+      } else {
+        const passo = pr.pitch * espaco;
+        const linha = Math.floor(y / passo + 0.5);
+        const desl = Math.abs(linha) % 2 > 0.5 ? 0.5 * passo : 0;
+        cp = cobLinha(y, passo, pontoPx) * cobTraco(x, passo, pontoM, desl);
+      }
+      c = Math.max(c, cp);
+    }
   }
   return c < 0.02 ? 0 : c;
 }

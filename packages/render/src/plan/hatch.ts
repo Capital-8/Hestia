@@ -1,5 +1,6 @@
 import type { Polygon, Vec2 } from '@hestia/geom';
 import type { HatchKind } from '@hestia/model';
+import { PRIM_HATCHES, type HatchPrim } from './hatchDefs.ts';
 import type { HachuraPapel } from './types.ts';
 
 /** Espaçamento entre linhas paralelas da hachura, em metros (o mesmo passo do padrão anterior de 16 px por 0,2 m). */
@@ -104,7 +105,29 @@ function build(poly: Polygon, kind: HatchKind, spacing: number): HatchSegment[] 
       dashed(a, b, u0, u1, P, P, line),
     );
   }
+  const prims = PRIM_HATCHES[kind];
+  if (prims) for (const pr of prims) primSegments(poly, pr, P, dotLen, out);
   return out;
+}
+
+/** Segmentos de uma primitiva de `hatchDefs.ts` num contorno, com o passo base `P` e o ponto de `dotLen`. */
+function primSegments(poly: Polygon, pr: HatchPrim, P: number, dotLen: number, out: HatchSegment[]): void {
+  if (pr.t === 'line') {
+    const dashedLine = pr.on !== undefined && pr.off !== undefined;
+    scanLines(poly, (pr.ang * Math.PI) / 180, pr.pitch * P, (a, b, _d, u0, u1) => {
+      if (!dashedLine) out.push({ a, b });
+      else dashed(a, b, u0, u1, pr.on! * P, pr.off! * P, (p, q) => out.push({ a: p, b: q }), (pr.phase ?? 0) * P);
+    });
+    return;
+  }
+  const step = pr.pitch * P;
+  scanLines(poly, 0, step, (a, b, _d, u0, u1) => {
+    const offset = Math.round(a.y / step) % 2 !== 0 ? step / 2 : 0;
+    for (let s = Math.ceil((u0 - offset) / step) * step + offset; s + dotLen <= u1 + 1e-9; s += step) {
+      if (s < u0 - 1e-9) continue;
+      out.push({ a: pointAt(a, b, s, u0, u1), b: pointAt(a, b, s + dotLen, u0, u1), dot: true });
+    }
+  });
 }
 
 type Emit = (a: Vec2, b: Vec2, d: Vec2, u0: number, u1: number) => void;
@@ -162,11 +185,11 @@ function pointAt(a: Vec2, b: Vec2, u: number, u0: number, u1: number): Vec2 {
 }
 
 /** Trechos pintados de um tracejado com fase 0 na origem da reta (parâmetro `u`), recortados a `[u0, u1]`. */
-function dashed(a: Vec2, b: Vec2, u0: number, u1: number, on: number, gap: number, emit: (a: Vec2, b: Vec2) => void): void {
+function dashed(a: Vec2, b: Vec2, u0: number, u1: number, on: number, gap: number, emit: (a: Vec2, b: Vec2) => void, phase = 0): void {
   const period = on + gap;
-  for (let k = Math.floor(u0 / period); k * period < u1; k++) {
-    const s = Math.max(u0, k * period);
-    const e = Math.min(u1, k * period + on);
+  for (let k = Math.floor((u0 - phase) / period); k * period + phase < u1; k++) {
+    const s = Math.max(u0, k * period + phase);
+    const e = Math.min(u1, k * period + phase + on);
     if (e - s > 1e-9) emit(pointAt(a, b, s, u0, u1), pointAt(a, b, e, u0, u1));
   }
 }
