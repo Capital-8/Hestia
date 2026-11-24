@@ -10,7 +10,7 @@
 
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{fog_sample, FogLighting, FogParams};
-use render_raster::readback::read_texture;
+use render_raster::readback::{fill_depth_texture, read_texture};
 use render_raster::{GpuContext, GpuError};
 
 /// `world = (1000·depth, 0, 0)` — em memória row-major, lida como colunas pelo WGSL.
@@ -53,29 +53,13 @@ fn run(gpu: &GpuContext, params: &FogParams) -> ([f32; 3], f32) {
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Depth32Float,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
     let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
-    gpu.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &depth,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::DepthOnly,
-        },
-        &0.5_f32.to_le_bytes(),
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(4),
-            rows_per_image: Some(1),
-        },
-        wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-    );
+    // Profundidade como no frame graph (`gbuffer.depth`): a fila proíbe `write_texture` em
+    // `Depth32Float`, então o teste preenche por um passe de renderização.
+    fill_depth_texture(gpu, &depth, &[0.5]);
     let light = lighting();
     let frame = FogUniform::new(1, 1, INV_VIEW_PROJ, [0.0, 0.0, 0.0], params, light.sun_direction, light.sun_irradiance);
     pass.set_frame(&gpu.queue, &frame);

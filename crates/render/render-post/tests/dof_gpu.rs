@@ -11,7 +11,7 @@
 
 use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
 use render_post::dof_cpu::{process, DofFrame};
-use render_raster::readback::{f16_to_f32, read_texture};
+use render_raster::readback::{f16_to_f32, fill_depth_texture, read_texture};
 use render_raster::GpuContext;
 
 const WIDTH: u32 = 64;
@@ -90,7 +90,6 @@ fn dof_gpu_coincide_com_a_referencia_em_cpu() {
         return;
     };
     let mut color_bytes = Vec::with_capacity((WIDTH * HEIGHT * 8) as usize);
-    let mut depth_bytes = Vec::with_capacity((WIDTH * HEIGHT * 4) as usize);
     let mut frame = DofFrame {
         width: WIDTH,
         height: HEIGHT,
@@ -105,7 +104,6 @@ fn dof_gpu_coincide_com_a_referencia_em_cpu() {
             }
             color_bytes.extend_from_slice(&0x3c00_u16.to_le_bytes());
             let raw = if x < WIDTH / 2 { DEPTH_ESQUERDA } else { DEPTH_DIREITA };
-            depth_bytes.extend_from_slice(&raw.to_le_bytes());
             let value = f16_to_f32(bits);
             frame.color.push([value, value, value]);
             frame.depth.push(raw);
@@ -123,9 +121,11 @@ fn dof_gpu_coincide_com_a_referencia_em_cpu() {
         &gpu,
         "dof.teste.depth",
         wgpu::TextureFormat::Depth32Float,
-        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
     );
-    upload(&gpu, &depth_tex, 4, &depth_bytes, wgpu::TextureAspect::DepthOnly);
+    // Profundidade como no frame graph (`gbuffer.depth`): a fila proíbe `write_texture` em
+    // `Depth32Float`, então o teste preenche por um passe de renderização.
+    fill_depth_texture(&gpu, &depth_tex, &frame.depth);
     let (out_tex, out_view) = texture(
         &gpu,
         "dof.teste.out",

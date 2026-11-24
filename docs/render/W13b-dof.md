@@ -51,7 +51,10 @@ de operações (mesmos truncamentos `as i32` e mesmos literais de π/PSF). Teste
 50 mm f/2,8 foco 5 m a 1080 px (10 m → 4,0584416 px; 100 m → 7,7110390; 2 m → 12,175325);
 PSF 2/π = 0,6366198 e 1/(π·4) = 0,07957747; mediana de 9 = 0,5; tile uniforme com piso de 5 focos
 ([4, 0, 20, 1]); neutralidade bit a bit; energia de cor constante; determinismo em 3 hashes FNV.
-O teste de GPU é ignorado no portão de CPU e compara com a referência (tolerância 2e-3).
+O teste de GPU é ignorado no portão de CPU e compara com a referência (tolerância 2e-3). A
+profundidade de entrada é a mesma do frame graph (`gbuffer.depth`, `Depth32Float`); como
+`Queue::write_texture` é proibido nesse formato, o teste preenche a textura por um passe de
+renderização (`readback::fill_depth_texture`, `frag_depth`), nunca por upload.
 
 ## 6. O que ficou de fora
 
