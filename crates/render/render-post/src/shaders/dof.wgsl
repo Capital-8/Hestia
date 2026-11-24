@@ -34,6 +34,8 @@ struct Dof {
 @group(1) @binding(10) var filtered_out: texture_storage_2d<rgba32float, write>;
 @group(1) @binding(11) var median_out: texture_storage_2d<rgba32float, write>;
 @group(1) @binding(12) var out_color: texture_storage_2d<rgba16float, write>;
+// W21b: foco automático (1×1, `R32Float`); `depth_ab.z > 0,5` troca o foco manual pelo do texel.
+@group(1) @binding(13) var autofocus_tex: texture_2d<f32>;
 
 const TILE: i32 = 16;
 const TILE_SAMPLES: u32 = 20u;
@@ -113,16 +115,25 @@ fn linear_depth(raw: f32) -> f32 {
     return -dof.depth_ab.x / denominator;
 }
 
+// Foco do frame: manual (`lens.x`) ou automático (`depth_ab.z > 0,5`, texel central da W21b).
+fn focus_m() -> f32 {
+    if (dof.depth_ab.z > 0.5) {
+        return textureLoad(autofocus_tex, vec2<i32>(0, 0), 0).x;
+    }
+    return dof.lens.x;
+}
+
 // Positivo = atrás do plano de foco (far); negativo = à frente (near).
 fn signed_coc(z: f32) -> f32 {
     if (dof.coc.x <= 0.0 || !(z > 0.0) || z >= FAR_M) {
         return 0.0;
     }
-    let denominator = z * (dof.lens.x - dof.lens.y);
+    let focus = focus_m();
+    let denominator = z * (focus - dof.lens.y);
     if (abs(denominator) < DENOM_EPS) {
         return 0.0;
     }
-    return clamp(dof.coc.x * (z - dof.lens.x) / denominator, -dof.coc.y, dof.coc.y);
+    return clamp(dof.coc.x * (z - focus) / denominator, -dof.coc.y, dof.coc.y);
 }
 
 // Energia do disco de bokeh: min(1/(π·r²), 2/π), com cap explícito para CPU e GPU arredondarem igual.
@@ -167,7 +178,7 @@ fn cs_coc_tiles(@builtin(global_invocation_id) gid: vec3<u32>) {
         max_coc = max(max_coc, c);
         min_z = min(min_z, z);
     }
-    min_z = max(min_z, dof.lens.x * MIN_FOCUS_MULT);
+    min_z = max(min_z, focus_m() * MIN_FOCUS_MULT);
     textureStore(tiles_out, gid.xy, vec4<f32>(max_z, max_coc, min_z, 1.0));
 }
 
