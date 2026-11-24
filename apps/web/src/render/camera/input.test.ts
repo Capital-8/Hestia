@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SceneCamera } from '@hestia/plugin-api';
 import { EntradaCamera, emCampoEditavel, TECLAS_FERRAMENTA, type AcoesEntradaCamera, type EventoTecla } from './input.ts';
+import type { FaseCeu, TipoCeu } from './atalhosCeu.ts';
 import { CAMERA_TESTE } from '../session/testkit.ts';
 
 interface EventoControlado {
@@ -270,3 +271,85 @@ describe('posse por módulo', () => {
     for (const key of ['w', 'a', 's', 'd', 'q', 'e', 'f', 'p', 'g', '1', '2']) expect(TECLAS_FERRAMENTA.has(key)).toBe(true);
   });
 });
+
+describe('atalhos de céu — roteamento do ponteiro (W16c)', () => {
+  const fases = () => {
+    const registros: Array<[FaseCeu, TipoCeu, number]> = [];
+    return {
+      registros,
+      aoCeu: (fase: FaseCeu, tipo: TipoCeu, px: number) => registros.push([fase, tipo, px]),
+    };
+  };
+
+  it('Shift + botão direito não dispara olhar nem move a câmera', () => {
+    const a = acoesIniciais();
+    const f = fases();
+    a.acoes.aoCeu = f.aoCeu;
+    const entrada = new EntradaCamera(a.acoes, 'fly');
+    entrada.definirFoco(true);
+    entrada.aoPonteiroDown({ button: 2, clientX: 0, clientY: 0, shiftKey: true });
+    entrada.aoPonteiroMove({ button: 2, clientX: 40, clientY: 10, shiftKey: true });
+    entrada.aoPonteiroUp();
+    expect(a.cameras).toHaveLength(0);
+    expect(f.registros).toEqual([
+      ['inicio', 'hora', 0],
+      ['arrasto', 'hora', 40],
+      ['fim', 'hora', 40],
+    ]);
+  });
+
+  it('botão direito sozinho continua olhando no voo e deslocando na órbita', () => {
+    const voo = acoesIniciais();
+    const v = new EntradaCamera(voo.acoes, 'fly');
+    v.definirFoco(true);
+    v.aoPonteiroDown({ button: 2, clientX: 0, clientY: 0 });
+    v.aoPonteiroMove({ button: 2, clientX: 30, clientY: 0 });
+    v.aoPonteiroUp();
+    expect(voo.cameras).toHaveLength(1);
+
+    const orbita = acoesIniciais();
+    const o = new EntradaCamera(orbita.acoes, 'orbit');
+    o.definirFoco(true);
+    o.aoPonteiroDown({ button: 2, clientX: 0, clientY: 0 });
+    o.aoPonteiroMove({ button: 2, clientX: 30, clientY: 0 });
+    o.aoPonteiroUp();
+    expect(orbita.cameras).toHaveLength(1);
+  });
+
+  it('Ctrl+Shift escolhe a data e Alt+Shift o norte; na órbita o arrasto não dá pan', () => {
+    const a = acoesIniciais();
+    const f = fases();
+    a.acoes.aoCeu = f.aoCeu;
+    const entrada = new EntradaCamera(a.acoes, 'orbit');
+    entrada.definirFoco(true);
+
+    entrada.aoPonteiroDown({ button: 2, clientX: 0, clientY: 0, shiftKey: true, ctrlKey: true });
+    entrada.aoPonteiroMove({ button: 2, clientX: -20, clientY: 0, shiftKey: true, ctrlKey: true });
+    entrada.aoPonteiroUp();
+
+    entrada.aoPonteiroDown({ button: 2, clientX: 0, clientY: 0, shiftKey: true, altKey: true });
+    entrada.aoPonteiroMove({ button: 2, clientX: 50, clientY: 0, shiftKey: true, altKey: true });
+    entrada.aoPonteiroUp();
+
+    expect(a.cameras).toHaveLength(0);
+    expect(f.registros).toEqual([
+      ['inicio', 'data', 0],
+      ['arrasto', 'data', -20],
+      ['fim', 'data', -20],
+      ['inicio', 'norte', 0],
+      ['arrasto', 'norte', 50],
+      ['fim', 'norte', 50],
+    ]);
+  });
+
+  it('sem o callback de céu, Shift+direito mantém o comportamento antigo', () => {
+    const a = acoesIniciais();
+    const entrada = new EntradaCamera(a.acoes, 'fly');
+    entrada.definirFoco(true);
+    entrada.aoPonteiroDown({ button: 2, clientX: 0, clientY: 0, shiftKey: true });
+    entrada.aoPonteiroMove({ button: 2, clientX: 40, clientY: 0, shiftKey: true });
+    entrada.aoPonteiroUp();
+    expect(a.cameras).toHaveLength(1);
+  });
+});
+

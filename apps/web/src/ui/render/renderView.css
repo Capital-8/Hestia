@@ -55,6 +55,30 @@
   outline-offset: -2px;
 }
 
+/* W16c: gesto de céu (Shift + botão direito) — cursor de arrasto horizontal e aviso curto. */
+.rv-stage[data-ceu] {
+  cursor: ew-resize;
+}
+
+.rv-stage[data-ceu] .rv-canvas {
+  cursor: ew-resize;
+}
+
+.rv-ceu-hint {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 999px;
+  background: rgb(16 20 26 / 88%);
+  color: #f4f7fa;
+  font: 600 12px var(--font-mono);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
 /* HUD flutuante: fundo quase opaco (nunca só opacidade), sem reservar espaço. */
 .rv-hud {
   position: absolute;
