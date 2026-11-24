@@ -53,6 +53,9 @@
 - O grafo já declara `motion-blur` lendo `hdr.dof` + `gbuffer.velocity` e escrevendo `hdr.mb`; a
   ligação (e o acréscimo de `gbuffer.depth` em `reads`) fica com o coordenador — este módulo não
   toca `frame_graph.rs`, `pipeline.rs` nem `params.rs`.
-- Rodar `tests/motion_blur_gpu.rs` numa janela de GPU (um teste por vez, `pesado.sh`).
+- Rodar `tests/motion_blur_gpu.rs` numa janela de GPU (um teste por vez, `pesado.sh`). A
+  profundidade de entrada é a do frame graph (`gbuffer.depth`, `Depth32Float`); como
+  `Queue::write_texture` é proibido nesse formato, o teste preenche a textura por um passe de
+  renderização (`readback::fill_depth_texture`, `frag_depth`), nunca por upload.
 - Risco: se o GBuffer passar a entregar velocidade em px (não UV), o fator `screen` do uniform
   precisa sair; hoje segue a convenção do TAA (`gbuffer.velocity`, `Rg16Float`, UV/frame).

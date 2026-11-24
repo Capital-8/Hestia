@@ -49,7 +49,10 @@ linear e chama a mesma marcha da CPU; céu (`depth = 0`) e distância inválida 
 à frente e razão frente/trás = 729; monotonia em densidade e altura; determinismo (3 execuções, mesmo
 hash); borda (NaN/∞/≤0, passos 0 = 32, altura 0 = 1 m); limites de energia no caso extremo.
 `tests/fog_naga.rs` valida o WGSL por naga (uniforme de 144 B, `cs_fog` e literais).
-`tests/fog_gpu.rs` é `#[ignore]` (janela de GPU, tolerância 1e-4 na radiância e 1e-5 na transmitância).
+`tests/fog_gpu.rs` é `#[ignore]` (janela de GPU, tolerância 1e-4 na radiância e 1e-5 na
+transmitância). A profundidade é a do frame graph (`gbuffer.depth`, `Depth32Float`); como
+`Queue::write_texture` é proibido nesse formato, o teste preenche a textura por um passe de
+renderização (`readback::fill_depth_texture`, `frag_depth`), nunca por upload.
 
 ## Decisões e riscos
 

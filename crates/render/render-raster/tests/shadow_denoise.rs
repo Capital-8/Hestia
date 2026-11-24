@@ -6,7 +6,7 @@
 //! Sem adaptador, o teste sai sem falhar (`GpuError::NoAdapter`).
 
 use bytemuck::cast_slice;
-use render_raster::readback::read_texture;
+use render_raster::readback::{fill_depth_texture, read_texture};
 use render_raster::shadow_denoise::{ShadowDenoise, ShadowDenoiseInputs, ShadowDenoiseOutputs, ShadowDenoiseParams, SHADOW_DENOISE_FORMAT};
 use render_raster::shadow_denoise_cpu::{denoise_frame, ShadowDenoiseFrame};
 use render_raster::{GpuContext, GpuError};
@@ -47,19 +47,9 @@ fn textura(gpu: &GpuContext, rotulo: &str, formato: wgpu::TextureFormat, uso: wg
     })
 }
 
-fn enviar(gpu: &GpuContext, texture: &wgpu::Texture, bytes: &[u8], bytes_per_row: u32, profundidade: bool) {
-    let origem = if profundidade {
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::DepthOnly,
-        }
-    } else {
-        texture.as_image_copy()
-    };
+fn enviar(gpu: &GpuContext, texture: &wgpu::Texture, bytes: &[u8], bytes_per_row: u32) {
     gpu.queue.write_texture(
-        origem,
+        texture.as_image_copy(),
         bytes,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
@@ -110,12 +100,13 @@ fn denoise_na_gpu_bate_com_a_referencia_em_cpu() {
     let reference = denoise_frame(&frame, &params);
 
     let entrada = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+    let entrada_depth = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT;
     let mask_tex = textura(&gpu, "teste.denoise.mask", SHADOW_DENOISE_FORMAT, entrada);
-    let depth_tex = textura(&gpu, "teste.denoise.depth", wgpu::TextureFormat::Depth32Float, entrada);
+    let depth_tex = textura(&gpu, "teste.denoise.depth", wgpu::TextureFormat::Depth32Float, entrada_depth);
     let normal_tex = textura(&gpu, "teste.denoise.normal", wgpu::TextureFormat::Rgba32Float, entrada);
     let velocity_tex = textura(&gpu, "teste.denoise.velocity", wgpu::TextureFormat::Rg32Float, entrada);
     let history_mask_tex = textura(&gpu, "teste.denoise.history.mask", SHADOW_DENOISE_FORMAT, entrada);
-    let history_depth_tex = textura(&gpu, "teste.denoise.history.depth", wgpu::TextureFormat::Depth32Float, entrada);
+    let history_depth_tex = textura(&gpu, "teste.denoise.history.depth", wgpu::TextureFormat::Depth32Float, entrada_depth);
     let history_normal_tex = textura(&gpu, "teste.denoise.history.normal", wgpu::TextureFormat::Rgba32Float, entrada);
     let out = textura(
         &gpu,
@@ -123,13 +114,15 @@ fn denoise_na_gpu_bate_com_a_referencia_em_cpu() {
         SHADOW_DENOISE_FORMAT,
         wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
     );
-    enviar(&gpu, &mask_tex, cast_slice(&mask), 4 * SIDE, false);
-    enviar(&gpu, &depth_tex, cast_slice(&depth), 4 * SIDE, true);
-    enviar(&gpu, &normal_tex, cast_slice(&normals4), 16 * SIDE, false);
-    enviar(&gpu, &velocity_tex, cast_slice(&velocity), 8 * SIDE, false);
-    enviar(&gpu, &history_mask_tex, cast_slice(&mask), 4 * SIDE, false);
-    enviar(&gpu, &history_depth_tex, cast_slice(&depth), 4 * SIDE, true);
-    enviar(&gpu, &history_normal_tex, cast_slice(&normals4), 16 * SIDE, false);
+    enviar(&gpu, &mask_tex, cast_slice(&mask), 4 * SIDE);
+    // Profundidade como no frame graph (`gbuffer.depth`): a fila proíbe `write_texture` em
+    // `Depth32Float`, então o teste preenche por um passe de renderização.
+    fill_depth_texture(&gpu, &depth_tex, &depth);
+    enviar(&gpu, &normal_tex, cast_slice(&normals4), 16 * SIDE);
+    enviar(&gpu, &velocity_tex, cast_slice(&velocity), 8 * SIDE);
+    enviar(&gpu, &history_mask_tex, cast_slice(&mask), 4 * SIDE);
+    fill_depth_texture(&gpu, &history_depth_tex, &depth);
+    enviar(&gpu, &history_normal_tex, cast_slice(&normals4), 16 * SIDE);
 
     let denoise = ShadowDenoise::new(&mut gpu, SIDE, SIDE, params);
     let mask_view = mask_tex.create_view(&wgpu::TextureViewDescriptor::default());

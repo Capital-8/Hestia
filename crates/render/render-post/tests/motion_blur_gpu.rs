@@ -7,7 +7,7 @@ use render_post::motion_blur::{
 };
 use render_post::motion_blur_cpu::{self, CpuParams};
 use render_raster::gbuffer::GBUFFER_DEPTH_FORMAT;
-use render_raster::readback::{f16_to_f32, read_texture};
+use render_raster::readback::{f16_to_f32, fill_depth_texture, read_texture};
 use render_raster::GpuContext;
 
 const WIDTH: u32 = 8;
@@ -93,29 +93,6 @@ fn upload_velocity(gpu: &GpuContext, texture: &wgpu::Texture, texels: &[[u16; 2]
     );
 }
 
-fn upload_depth(gpu: &GpuContext, texture: &wgpu::Texture, values: &[f32]) {
-    let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_le_bytes()).collect();
-    gpu.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::DepthOnly,
-        },
-        &bytes,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(WIDTH * 4),
-            rows_per_image: Some(HEIGHT),
-        },
-        wgpu::Extent3d {
-            width: WIDTH,
-            height: HEIGHT,
-            depth_or_array_layers: 1,
-        },
-    );
-}
-
 fn run(gpu: &GpuContext, params: MotionBlurParams, color: &[[u16; 4]], velocity: &[[u16; 2]], depth: &[f32]) -> Vec<u8> {
     let (color_texture, color_view) = texture(
         gpu,
@@ -133,7 +110,7 @@ fn run(gpu: &GpuContext, params: MotionBlurParams, color: &[[u16; 4]], velocity:
         gpu,
         "mb.teste.depth",
         GBUFFER_DEPTH_FORMAT,
-        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
     );
     let (output_texture, output_view) = texture(
         gpu,
@@ -143,7 +120,9 @@ fn run(gpu: &GpuContext, params: MotionBlurParams, color: &[[u16; 4]], velocity:
     );
     upload_f16(gpu, &color_texture, color);
     upload_velocity(gpu, &velocity_texture, velocity);
-    upload_depth(gpu, &depth_texture, depth);
+    // Profundidade como no frame graph (`gbuffer.depth`): a fila proíbe `write_texture` em
+    // `Depth32Float`, então o teste preenche por um passe de renderização.
+    fill_depth_texture(gpu, &depth_texture, depth);
 
     let pass = MotionBlurPass::new(&gpu.device, WIDTH, HEIGHT, params);
     let inputs = MotionBlurInputs {
