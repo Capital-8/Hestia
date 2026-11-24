@@ -189,13 +189,17 @@ pub const GI_HIZ_MAX_LEVEL: u32 = 5;
 // spec: SPEC-GI-RT-SOMBRAS §2.1 — espessura de fragmento (0,001–0,03 m no Enscape). Escolha nossa mais larga: paredes
 // finas abaixo de ~3 cm são atravessadas pelo traço em tela e caem no BVH (F5.2).
 pub const GI_THICKNESS_BASE_M: f32 = 0.03;
-// Escolha nossa: parcela da espessura proporcional à profundidade linear (m por m), para a precisão do `f32` na distância.
+// spec: docs/render/GI-F5.1.md (espessura `0,03 m + 0,005 × z`) — escolha nossa: parcela da espessura proporcional à
+// profundidade linear (m por m), para a precisão do `f32` na distância.
 pub const GI_THICKNESS_PER_DEPTH: f32 = 0.005;
-// Escolha nossa: deslocamento da origem do raio ao longo da normal (m); mesma ideia de `RT_ORIGIN_OFFSET_*` do BVH.
+// spec: docs/render/GI-F5.1.md (origem `0,002 m + 0,0001 × z`) — escolha nossa: deslocamento da origem do raio ao longo da
+// normal (m); mesma ideia de `RT_ORIGIN_OFFSET_*` do BVH.
 pub const GI_ORIGIN_OFFSET_M: f32 = 0.002;
-// Escolha nossa: parcela do deslocamento da origem proporcional à profundidade linear (m por m).
+// spec: docs/render/GI-F5.1.md (origem `0,002 m + 0,0001 × z`) — escolha nossa: parcela do deslocamento da origem
+// proporcional à profundidade linear (m por m).
 pub const GI_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0001;
-// Escolha nossa: profundidade linear atribuída ao céu/fundo (reverse-Z = 0); nunca é atingida por um raio.
+// spec: docs/render/GI-F5.1.md (céu/fundo) — escolha nossa: profundidade linear atribuída ao céu/fundo (reverse-Z = 0);
+// nunca é atingida por um raio.
 pub const GI_FAR_LINEAR_M: f32 = 1.0e30;
 // Estrutural (não é orçamento): lado do grupo de trabalho dos computes do GI (8×8 pixels).
 pub const GI_LOCAL_SIZE: u32 = 8;
