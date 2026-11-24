@@ -1,0 +1,220 @@
+//! W20a — teste de GPU **ignorado** da ligação da atmosfera (céu, nuvens e névoa) contra a
+//! referência em CPU. Roda só na janela de qualidade:
+//! `~/hestia-tools/pesado.sh cargo test -p render-service --test atmosphere_gpu -- --ignored --test-threads=1`.
+//! Sem adaptador, sai sem falhar (`GpuError::NoAdapter`).
+//!
+//! - céu: composição do `SkyGpu` (escala do raster) contra `bruneton_cpu::sky_radiance_cpu`;
+//! - nuvens: `céu·T + L` da GPU contra `clouds_cpu::march` (preset `high`, 96 passos, semente 0);
+//! - névoa: `cena·T + L` contra `fog_cpu::fog_sample` numa profundidade sintética (1×1).
+
+use render_atmosphere::clouds_cpu::{march as cloud_march, CloudLighting, CloudsParams};
+use render_atmosphere::fog_cpu::{fog_sample, FogLighting, FogParams};
+use render_atmosphere::{bruneton_cpu, SkyParams};
+use render_core::settings::RenderSettings;
+use render_core::Tier;
+use render_raster::readback::{fill_depth_texture, read_texture};
+use render_raster::{FrameTargets, GpuContext, GpuError};
+use render_service::atmosphere_link::{AtmosphereLink, AtmospherePlan, SKY_RADIANCE_TO_WORKING};
+
+const IDENTITY: [[f32; 4]; 4] = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+
+fn try_gpu() -> Option<GpuContext> {
+    match GpuContext::new_blocking() {
+        Ok(gpu) => Some(gpu),
+        Err(GpuError::NoAdapter) => None,
+        Err(error) => panic!("device wgpu indisponível: {error}"),
+    }
+}
+
+fn f16_to_f32(bits: u16) -> f32 {
+    let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exponent = (bits >> 10) & 0x1f;
+    let fraction = f32::from(bits & 0x03ff);
+    match exponent {
+        0 => sign * fraction * 2f32.powi(-24),
+        0x1f => {
+            if fraction == 0.0 {
+                sign * f32::INFINITY
+            } else {
+                f32::NAN
+            }
+        }
+        _ => sign * (1.0 + fraction / 1024.0) * 2f32.powi(i32::from(exponent) - 15),
+    }
+}
+
+fn read_rgba16(gpu: &GpuContext, texture: &wgpu::Texture, width: u32, height: u32) -> Vec<[f32; 4]> {
+    let bytes = read_texture(gpu, texture, width, height).expect("leitura da textura");
+    bytes
+        .chunks_exact(8)
+        .map(|texel| {
+            let channel = |index: usize| f16_to_f32(u16::from_le_bytes([texel[2 * index], texel[2 * index + 1]]));
+            [channel(0), channel(1), channel(2), channel(3)]
+        })
+        .collect()
+}
+
+fn luminance(rgb: [f32; 3]) -> f32 {
+    0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+}
+
+/// Compara duas cores na mesma luminância (remove a exposição) e exige erro relativo por canal.
+fn assert_same_color(name: &str, gpu: [f32; 3], cpu: [f32; 3], tolerance: f32) {
+    let reference = luminance(cpu).max(1e-9);
+    let measured = luminance(gpu).max(1e-9);
+    let factor = reference / measured;
+    for channel in 0..3 {
+        let expected = cpu[channel].max(1e-9);
+        let relative = (gpu[channel] * factor - expected).abs() / expected;
+        assert!(
+            relative <= tolerance,
+            "{name}: canal {channel}: GPU {} → {:.4} vs CPU {expected:.4} (erro {relative:.3})",
+            gpu[channel],
+            gpu[channel] * factor
+        );
+    }
+}
+
+fn sky_settings() -> RenderSettings {
+    let mut settings = RenderSettings::default();
+    settings.atmosphere.time_of_day = 12.0;
+    settings.atmosphere.clouds.density = 0.0;
+    settings.atmosphere.fog.density = 0.0;
+    settings
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn ligacao_do_ceu_bate_com_a_referencia_em_cpu() {
+    let Some(mut gpu) = try_gpu() else {
+        return;
+    };
+    let settings = sky_settings();
+    let sky_params = SkyParams::from_settings(&settings);
+    let plan = AtmospherePlan::from_settings(&settings, Tier::High, false);
+    let targets = FrameTargets::new(&mut gpu, 1, 1);
+    let mut link = AtmosphereLink::new(&gpu.device, &gpu.queue, 1, 1).expect("preflight do céu GPU");
+    let sun = sky_params.sun_direction;
+    let cases: [(&str, [f32; 3], f32); 2] = [("zênite", [0.0, 0.0, 1.0], 0.20), ("horizonte 2°", [-0.999_390_7, 0.0, 0.034_899_5], 0.25)];
+    for (name, direction, tolerance) in cases {
+        let camera = [-direction[0], -direction[1], -direction[2]];
+        {
+            let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.sky") });
+            link.encode_sky(&gpu.device, &gpu.queue, &mut encoder, &targets, IDENTITY, camera, &sky_params, &settings, &plan);
+            gpu.queue.submit(Some(encoder.finish()));
+        }
+        let pixel = read_rgba16(&gpu, &targets.sky_color.texture, 1, 1)[0];
+        let cpu = bruneton_cpu::sky_radiance_cpu(50.0, direction, sun);
+        let expected = cpu.map(|value| value * SKY_RADIANCE_TO_WORKING);
+        assert_same_color(name, [pixel[0], pixel[1], pixel[2]], expected, tolerance);
+    }
+    assert!(!link.clouds_active(), "densidade 0 não pode rodar nuvens");
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn ligacao_das_nuvens_bate_com_a_referencia_em_cpu_no_preset_high() {
+    let Some(mut gpu) = try_gpu() else {
+        return;
+    };
+    let mut settings = sky_settings();
+    settings.atmosphere.clouds.density = 0.4;
+    let sky_params = SkyParams::from_settings(&settings);
+    let plan = AtmospherePlan::from_settings(&settings, Tier::High, false);
+    assert!(plan.clouds);
+    let targets = FrameTargets::new(&mut gpu, 1, 1);
+    let mut link = AtmosphereLink::new(&gpu.device, &gpu.queue, 1, 1).expect("preflight do céu GPU");
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.nuvens") });
+    let camera = [0.0, 0.0, -1.0];
+    link.encode_sky(&gpu.device, &gpu.queue, &mut encoder, &targets, IDENTITY, camera, &sky_params, &settings, &plan);
+    gpu.queue.submit(Some(encoder.finish()));
+    let pixel = read_rgba16(&gpu, &targets.sky_color.texture, 1, 1)[0];
+
+    let direction = [0.0, 0.0, 1.0];
+    let cpu_sky = bruneton_cpu::sky_radiance_cpu(50.0, direction, sky_params.sun_direction);
+    let clouds = CloudsParams::from_settings(&settings, 0.0);
+    let lighting = CloudLighting::from_settings(&settings);
+    let ray = cloud_march(camera, direction, &clouds, &lighting, 0);
+    let expected = [0, 1, 2].map(|channel| (cpu_sky[channel] * ray.transmittance + ray.radiance[channel]) * SKY_RADIANCE_TO_WORKING);
+    assert_same_color("nuvens 96 passos", [pixel[0], pixel[1], pixel[2]], expected, 0.45);
+    assert!(link.clouds_active());
+    assert!(link.cloud_shadow_view().is_some(), "sombra 1×1 produzida com nuvens");
+}
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn ligacao_da_nevoa_bate_com_a_referencia_em_cpu() {
+    let Some(mut gpu) = try_gpu() else {
+        return;
+    };
+    let mut settings = sky_settings();
+    settings.atmosphere.fog.density = 0.01;
+    settings.atmosphere.fog.height = 50.0;
+    let sky_params = SkyParams::from_settings(&settings);
+    let plan = AtmospherePlan::from_settings(&settings, Tier::Medium, false);
+    assert!(plan.fog);
+    let targets = FrameTargets::new(&mut gpu, 1, 1);
+    let mut link = AtmosphereLink::new(&gpu.device, &gpu.queue, 1, 1).expect("preflight do céu GPU");
+    // Profundidade reverse-Z 0,5 (identidade na inversa ⇒ 0,5 m à frente).
+    fill_depth_texture(&gpu, &targets.gbuffer_depth, &[0.5]);
+    let mut encoder = gpu
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.nevoa") });
+    {
+        // HDR de entrada conhecido: cinza 0,5 linear (exatamente representável em f16).
+        let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("teste.nevoa.hdr"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &targets.hdr.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.5,
+                        g: 0.5,
+                        b: 0.5,
+                        a: 1.0,
+                    }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+    }
+    link.encode_fog(
+        &gpu.device,
+        &gpu.queue,
+        &mut encoder,
+        &targets,
+        &targets.gbuffer_depth_view,
+        IDENTITY,
+        [0.0, 0.0, 0.0],
+        &sky_params,
+        &settings,
+        &plan,
+    );
+    gpu.queue.submit(Some(encoder.finish()));
+    let pixel = read_rgba16(&gpu, &targets.hdr.texture, 1, 1)[0];
+
+    let params = FogParams {
+        density: 0.01,
+        height: 50.0,
+        steps: plan.steps.fog,
+    };
+    let sun = render_atmosphere::fog_cpu::normalize3(sky_params.sun_direction);
+    let direct = bruneton_cpu::direct_irradiance(0.0, f64::from(sun[2]));
+    let lighting = FogLighting {
+        sun_direction: sun,
+        sun_irradiance: [0, 1, 2].map(|channel| (direct[channel] * settings.atmosphere.sun.intensity) as f32),
+    };
+    let sample = fog_sample([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5, &params, &lighting);
+    for (channel, value) in pixel.iter().take(3).enumerate() {
+        let expected = 0.5 * sample.transmittance + sample.radiance[channel] * SKY_RADIANCE_TO_WORKING;
+        assert!((*value - expected).abs() <= 2e-3, "névoa canal {channel}: GPU {} vs CPU {expected}", value);
+    }
+}

@@ -55,8 +55,9 @@ pub const GBUFFER_COLOR_FORMATS: [wgpu::TextureFormat; 5] = [
 pub const GBUFFER_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// Formato HDR do céu e da iluminação.
 pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// Formato do `sky.irradiance`: 1×1 em `Rgba32Float`, escrito por `queue.write_texture` (sem
-/// segundo render pass — M3/F1.10). 16 B no total; a precisão `f32` evita conversão para `f16`.
+/// Formato do `sky.irradiance`: 1×1 em `Rgba32Float`, escrito por `queue.write_texture` no fallback
+/// e por um compute 1×1 do céu físico na ligação W20a (sem segundo render pass — M3/F1.10). 16 B no
+/// total; a precisão `f32` evita conversão para `f16`.
 pub const SKY_IRRADIANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 /// Formato do `ldr.linear` consumido pelo `encode` (8-bit linear, sem OETF — o encode aplica sRGB).
 pub const LDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -140,14 +141,15 @@ impl FrameTargets {
         let gbuffer_geom_normal = ColorTarget::new(gpu, "gbuffer.geomNormal", GBUFFER_GEOM_NORMAL_FORMAT, width, height, sample_attachment);
         let gbuffer_velocity = ColorTarget::new(gpu, "gbuffer.velocity", GBUFFER_VELOCITY_FORMAT, width, height, sample_attachment);
         let sky_color = ColorTarget::new(gpu, "sky.color", HDR_FORMAT, width, height, sample_attachment);
-        // Sem `RENDER_ATTACHMENT`: o 1×1 é preenchido por transferência de fila, não por passe.
+        // Sem `RENDER_ATTACHMENT`: o 1×1 é preenchido por transferência de fila (fallback analítico)
+        // ou por um compute 1×1 do céu físico (W20a). `STORAGE_BINDING` é o alvo do compute.
         let sky_irradiance = ColorTarget::new(
             gpu,
             "sky.irradiance",
             SKY_IRRADIANCE_FORMAT,
             SKY_IRRADIANCE_SIDE,
             SKY_IRRADIANCE_SIDE,
-            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::STORAGE_BINDING,
         );
         let hdr = ColorTarget::new(gpu, "hdr", HDR_FORMAT, width, height, sample_attachment);
         let ldr = ColorTarget::new(gpu, "ldr.linear", LDR_FORMAT, width, height, sample_attachment);

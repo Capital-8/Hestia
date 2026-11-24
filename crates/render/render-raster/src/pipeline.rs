@@ -269,6 +269,17 @@ impl RasterPipelines {
                     },
                     count: None,
                 },
+                // W20a: sombra de nuvem 1×1 (Rgba32Float); multiplica só o termo solar direto.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
 
