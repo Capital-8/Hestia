@@ -256,7 +256,7 @@ impl TextureLoader {
                             WarningCode::TextureFallback,
                             "textures.uri",
                             Some(texture.id.clone()),
-                            format!("{error}; o material usa o fator de cor"),
+                            format!("{error}; o slot cai para o fator do material"),
                         ));
                     }
                 }
@@ -504,6 +504,36 @@ mod tests {
         assert!(!loader.is_loaded("t_checker", &texture.hash));
         // Mesmo hash no frame seguinte: sem reler e sem repetir o aviso.
         assert!(loader.sync(&mut uploader, std::slice::from_ref(&texture)).is_empty());
+    }
+
+    /// W20d: os slots `metalness`, `ao` e `emissive` usam o mesmo carregamento/cache da rugosidade. Uma
+    /// textura que falha vira um `texture_fallback` por par `id + hash` e o material cai no fator.
+    #[test]
+    fn slots_metal_ao_e_emissivo_ausentes_viram_aviso_e_fator() {
+        let roots = vec![scratch_dir("slots-avancados")];
+        let textures: Vec<SceneTexture> = ["metal", "ao", "emissivo"]
+            .into_iter()
+            .map(|nome| SceneTexture {
+                id: format!("t_{nome}"),
+                mime: "image/png".to_owned(),
+                hash: format!("blake3:{}", "a".repeat(64)),
+                uri: format!("{nome}.png"),
+                color_space: Default::default(),
+                normal_convention: Default::default(),
+                width: None,
+                height: None,
+            })
+            .collect();
+        let mut uploader = MeshUploader::new();
+        let mut loader = TextureLoader::new(roots);
+        let warnings = loader.sync(&mut uploader, &textures);
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert!(warnings.iter().all(|warning| warning.code == WarningCode::TextureFallback));
+        for texture in &textures {
+            assert!(!loader.is_loaded(&texture.id, &texture.hash), "{} não carregou", texture.id);
+        }
+        // Mesmo hash na chamada seguinte: não relê e não repete o aviso.
+        assert!(loader.sync(&mut uploader, &textures).is_empty());
     }
 
     #[test]

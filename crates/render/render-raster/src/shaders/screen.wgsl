@@ -40,7 +40,7 @@ struct Frame {
 @group(1) @binding(2) var gbuffer_depth: texture_depth_2d;
 @group(1) @binding(3) var sky_color: texture_2d<f32>;
 @group(1) @binding(4) var sky_irradiance: texture_2d<f32>;
-// r metalness, g specular, b shading model, a flags.
+// r metalness; g/b emissivo R/G (log1p); a = 7 bits do emissivo B + bit 0 de specular 0 (W20d).
 @group(1) @binding(5) var gbuffer_material: texture_2d<f32>;
 // F2.4: normal geométrica octaédrica; é ela que desloca o receptor (bias por normal).
 @group(1) @binding(6) var gbuffer_geom_normal: texture_2d<f32>;
@@ -154,12 +154,23 @@ const KARIS_EXP: f32 = 9.28;
 const KARIS_AB: vec2<f32> = vec2<f32>(-1.04, 1.04);
 // spec: SPEC-COLOR-MANAGEMENT §7.2 — teto do `Rgba16Float` (`HDR_F16_MAX`).
 const HDR_F16_MAX: f32 = 65504.0;
+// spec: PLANO-F2 §2.1 (W20d) — o specular 0,5 do GBuffer v2 era lido como 128/255; o canal G passou a
+// carregar o emissivo R, então o shader reconstrói o mesmo valor (`params.rs::GBUFFER_SPECULAR_UNORM`).
+const GBUFFER_SPECULAR_UNORM: f32 = 0.5019608;
+// spec: CONTRATO-CENA §3.4 (W20d) — ln(1 + 1000): teto da intensidade emissiva, espelho de
+// `params.rs::EMISSIVE_GBUFFER_LOG_MAX`. O zero decodifica exato (exp(0) − 1 = 0).
+const EMISSIVE_LOG_MAX: f32 = 6.908755;
 // Escala das luzes artificiais para as unidades do raster (o sol do raster vale E/π = 2,4 para ~100 000 lx). Mantenha igual a `LIGHT_TO_RASTER_SCALE` em params.rs.
 const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
 
 fn alpha_from_roughness(roughness: f32) -> f32 {
     let r = max(roughness, ROUGHNESS_FLOOR);
     return r * r;
+}
+
+// Emissivo do GBuffer (log1p em 8 bits) → radiância em cd/m² (W20d). Espelho de `material::decode_emissive`.
+fn emissive_decode(value: f32) -> f32 {
+    return exp(value * EMISSIVE_LOG_MAX) - 1.0;
 }
 
 // D_GGX com 1/π (normalização de GGX); `alpha` = r².
@@ -409,7 +420,10 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
     let material = textureLoad(gbuffer_material, coord, 0);
     let metalness = material.r;
-    let specular = material.g;
+    // W20d: `g`/`b` são o emissivo R/G, e `a` guarda 7 bits do emissivo B + o bit 0 de "specular
+    // desligado". O valor ligado é o mesmo 0,5 (128/255) que o GBuffer v2 guardava no canal G.
+    let material_alpha_bits = u32(round(material.a * 255.0));
+    let specular = select(GBUFFER_SPECULAR_UNORM, 0.0, (material_alpha_bits & 1u) != 0u);
     let world = world_from_depth(in.position.xy, depth);
     let sun = normalize(frame.sun_dir.xyz);
     let view = normalize(frame.camera_pos.xyz - world);
@@ -489,6 +503,13 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         }
         direct = min(direct + artificial, vec3<f32>(HDR_F16_MAX));
     }
+    // W20d: radiância própria do material (cd/m²). Não depende de luz nem de sombra e entra no HDR
+    // antes do bloom. Com o emissivo em zero a soma é pulada (imagem bit a bit a anterior).
+    let emissive_encoded = vec3<f32>(material.g, material.b, f32(material_alpha_bits >> 1u) / 127.0);
+    if (any(emissive_encoded > vec3<f32>(0.0))) {
+        let emissive = vec3<f32>(emissive_decode(emissive_encoded.r), emissive_decode(emissive_encoded.g), emissive_decode(emissive_encoded.b));
+        direct = min(direct + emissive, vec3<f32>(HDR_F16_MAX));
+    }
     // Atenuação atmosférica mínima por distância, para o horizonte não ficar chapado.
     let distance = linear_depth(depth);
     let haze = 1.0 - exp(-distance * 0.0025);
@@ -541,12 +562,19 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     }
     let normal = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
     let roughness = textureLoad(gbuffer_normal_rough, coord, 0).w;
-    let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
+    let albedo_sample = textureLoad(gbuffer_albedo, coord, 0);
+    let albedo = albedo_sample.rgb;
+    // W20d: o alfa do albedo carrega o AO do material (canal R); sem textura é 1,0 exato.
+    let material_ao = albedo_sample.a;
     let material = textureLoad(gbuffer_material, coord, 0);
     let metalness = material.r;
+    // W20d: mesmo bit de "specular desligado" do `fs_direct` (o canal `a` guarda o emissivo B nos 7 altos).
+    let material_alpha_bits = u32(round(material.a * 255.0));
+    let specular_value = select(GBUFFER_SPECULAR_UNORM, 0.0, (material_alpha_bits & 1u) != 0u);
     // F2.5: o AO e a bent normal vêm do GTAO (`ao.wgsl`); a irradiância SH9 é lida no bent normal.
     let occlusion = textureLoad(ao_texture, coord, 0);
-    let ao = clamp(occlusion.a, 0.0, 1.0);
+    // O AO do material multiplica o do GTAO — só no ambiente, nunca no sol. Material neutro: ×1,0 exato.
+    let ao = clamp(clamp(occlusion.a, 0.0, 1.0) * material_ao, 0.0, 1.0);
     let bent_length = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_length, bent_length > 1e-6);
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez (Lambert: albedo/π · E).
@@ -558,7 +586,7 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_v = max(dot(normal, view), 1e-4);
     let sky_reflection = sky_radiance_sem_sol(reflect(-view, normal));
-    let f0 = f0_de(albedo, metalness, material.g);
+    let f0 = f0_de(albedo, metalness, specular_value);
     let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness);
     let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion;
     return vec4<f32>(diffuse + specular, 1.0);

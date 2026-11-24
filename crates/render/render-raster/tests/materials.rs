@@ -1224,3 +1224,67 @@ fn face_pintada_externa_e_interna_nao_vazam_entre_faces() {
     let inside = rig.render(&camera_at([0.0, 8.0, 0.0], [0.0, 0.0, 0.0], FOV_Y), [0.3, -0.5, 0.8], &upload);
     assert_eq!(albedo_at(&inside, SIDE, SIDE / 2, SIDE / 2), [0, 0, 255, 255], "face interna (vista de +Y)");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// W20d: slots avançados (metalness B, AO R, emissivo RGB). `#[ignore]` como os da Onda D: um por processo.
+// ---------------------------------------------------------------------------------------------------------------
+
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn w20d_metal_ao_e_emissivo_ligam_os_canais_contra_a_referencia_cpu() {
+    // (1) metalness lê o canal B do ORM: B=0 ⇒ dielétrico (difuso alto); B=255 ⇒ metálico (difuso baixo).
+    // (2) AO lê o canal R e chega ao alfa do albedo (32 ⇒ 32/255).
+    // (3) emissivo RGB soma radiância sem luz: com sol sem incidência (n·l = 0) o HDR é só emissivo.
+    let Some(mut rig) = Rig::new(SIDE) else {
+        eprintln!("sem adaptador wgpu: teste W20d pulado");
+        return;
+    };
+    rig.uploader.register_image("metal-b0", uniform_image(255, 0, 0));
+    rig.uploader.register_image("metal-b255", uniform_image(0, 0, 255));
+    rig.uploader.register_image("ao-r32", uniform_image(32, 255, 255));
+    rig.uploader.register_image("emissivo-branco", uniform_image(255, 255, 255));
+    let (positions, normals, indices) = quad([[-3.0, 0.0, -3.0], [3.0, 0.0, -3.0], [3.0, 0.0, 3.0], [-3.0, 0.0, 3.0]]);
+    let wall = |id: &str| scene_mesh(id, positions.clone(), normals.clone(), indices.clone(), Vec::new());
+
+    let render_metal = |rig: &mut Rig, texture_id: &str| -> Frame {
+        let mut metal = material("mMetal", "#b0b0b0", 0.5);
+        metal.metalness = 0.0; // o mapa substitui o fator (W20d)
+        metal.textures = vec![MaterialTexture {
+            slot: TextureSlot::Metalness,
+            texture_id: texture_id.to_owned(),
+        }];
+        let upload = rig.upload(&checker_scene(wall("parede-metal-b"), metal));
+        rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload)
+    };
+    let (low0, _) = luminance_extremes(&render_metal(&mut rig, "metal-b0"));
+    let (low255, _) = luminance_extremes(&render_metal(&mut rig, "metal-b255"));
+    assert!(low255 < 0.6 * low0, "metalness B=255 tira o difuso: mínimo {low255} contra {low0}");
+
+    let mut with_ao = material("mAo", "#808080", 0.5);
+    with_ao.textures = vec![MaterialTexture {
+        slot: TextureSlot::Ao,
+        texture_id: "ao-r32".to_owned(),
+    }];
+    let upload = rig.upload(&checker_scene(wall("parede-ao"), with_ao));
+    let frame_ao = rig.render(&front_camera(), [0.3, -0.5, 0.8], &upload);
+    // Alfa do albedo = R do mapa de AO: 32.
+    assert_eq!(albedo_at(&frame_ao, SIDE, SIDE / 2, SIDE / 2)[3], 32, "AO no alfa do albedo");
+
+    let mut emissive = material("mEmissivo", "#000000", 0.0);
+    emissive.emissive = Some(render_core::scene::SceneEmissive {
+        color: "#ffffff".to_owned(),
+        intensity: 1.0,
+    });
+    emissive.textures = vec![MaterialTexture {
+        slot: TextureSlot::Emissive,
+        texture_id: "emissivo-branco".to_owned(),
+    }];
+    let upload = rig.upload(&checker_scene(wall("parede-emissivo"), emissive));
+    // Sol sem incidência na parede (normal −Y, sol +Y): o direto zera e só o emissivo aparece.
+    let frame_emissive = rig.render(&front_camera(), [0.0, 1.0, 0.0], &upload);
+    let center = SIDE / 2;
+    let lum = luminance_at(&frame_emissive, SIDE, center, center);
+    // Referência CPU literal: 1 cd/m² codificado em log1p (byte 26) decodifica 1,02272; a névoa a 8 m
+    // (haze = 1 − e^(−0,02) = 0,019801) atenua 0,5·haze ⇒ 1,02272 · 0,990099 = 1,01265.
+    assert!((lum - 1.012_65).abs() <= 0.05, "emissivo no HDR = {lum}, esperado ≈ 1,01265");
+}

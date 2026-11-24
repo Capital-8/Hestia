@@ -5,10 +5,11 @@
 use render_raster::gi_trace::{GiUniform, GI_SHADER};
 use render_raster::ground_mask::depth_step_m;
 use render_raster::lights::{GpuLight as GpuLightRecord, LightsCount, LIGHTS_SHADER};
+use render_raster::material::MaterialGpu;
 use render_raster::params::{
-    GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS,
-    GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE,
-    SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE,
+    EMISSIVE_GBUFFER_LOG_MAX, GBUFFER_SPECULAR_UNORM, GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M,
+    GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS,
+    LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
@@ -36,6 +37,51 @@ fn shaders_do_raster_parseiam_e_validam_na_cpu() {
     ] {
         validate(name, source);
     }
+}
+
+/// W20d: o `MaterialGpu` do WGSL tem de continuar do mesmo tamanho que o Rust (96 B) e o grupo 1 do
+/// GBuffer tem de expor as seis texturas (cor, normal, roughness, metalness, AO, emissivo).
+#[test]
+fn material_gpu_do_gbuffer_bate_com_o_rust_e_tem_as_seis_texturas() {
+    let (module, _) = validate("gbuffer", GBUFFER_SHADER);
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("MaterialGpu")).then_some(ty))
+        .expect("struct MaterialGpu");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("MaterialGpu não é struct");
+    };
+    assert_eq!(*span as usize, std::mem::size_of::<MaterialGpu>());
+    assert_eq!(*span, 96);
+    assert_eq!(members.len(), 6, "cor, params, mapping, offset, flags e emissivo");
+    let mut bindings: Vec<(u32, u32)> = module
+        .global_variables
+        .iter()
+        .filter_map(|(_, variable)| variable.binding.map(|binding| (binding.group, binding.binding)))
+        .filter(|(group, _)| *group == 1)
+        .collect();
+    bindings.sort_unstable();
+    assert_eq!(bindings, vec![(1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7)]);
+    let textures: Vec<u32> = module
+        .global_variables
+        .iter()
+        .filter_map(|(_, variable)| {
+            let binding = variable.binding?;
+            if binding.group != 1 {
+                return None;
+            }
+            matches!(module.types[variable.ty].inner, TypeInner::Image { .. }).then_some(binding.binding)
+        })
+        .collect();
+    assert_eq!(textures, vec![2, 3, 4, 5, 6, 7], "as seis texturas de slot no grupo 1");
+}
+
+#[test]
+fn constantes_do_emissivo_e_do_specular_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(GBUFFER_SHADER, "EMISSIVE_LOG_MAX"), EMISSIVE_GBUFFER_LOG_MAX);
+    assert_eq!(wgsl_const_f32(SCREEN_SHADER, "EMISSIVE_LOG_MAX"), EMISSIVE_GBUFFER_LOG_MAX);
+    assert_eq!(wgsl_const_f32(SCREEN_SHADER, "GBUFFER_SPECULAR_UNORM"), GBUFFER_SPECULAR_UNORM);
 }
 
 #[test]
