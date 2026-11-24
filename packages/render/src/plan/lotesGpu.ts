@@ -38,6 +38,8 @@ export interface HachuraLote {
   kind: HatchKind;
   /** Hachura em mm de papel (estilo de prancha): o passo e as espessuras vêm da escala, não das constantes de tela. */
   papel?: HachuraPapel;
+  /** "Linhas finas (tela)": a espessura de papel da hachura fica limitada a um fio. */
+  fina?: boolean;
 }
 
 /**
@@ -134,9 +136,10 @@ function acrescentarPreenchimento(para: ParaLote, f: FillOp): void {
     const m = tri(poly);
     if (m.indices.length === 0) continue;
     const papel = f.hatch.papel;
-    const chavePapel = papel ? `|p${papel.pitchMm}_${papel.lineMm}_${papel.dotMm}_${papel.escala}` : '';
+    const fina = f.hatch.fina === true;
+    const chavePapel = papel ? `|p${papel.pitchMm}_${papel.lineMm}_${papel.dotMm}_${papel.escala}${fina ? '_fina' : ''}` : '';
     const b = para(`h|${codigo}|${color}|${alpha}${chavePapel}`, color, alpha, false);
-    b.hatch = papel ? { kind, papel } : { kind };
+    b.hatch = papel ? { kind, papel, ...(fina ? { fina } : {}) } : { kind };
     acrescentarMalha(b, m, zoomMin);
   }
 }

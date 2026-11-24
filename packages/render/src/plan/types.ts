@@ -23,9 +23,10 @@ export interface FillOp {
   alpha: number;
   /**
    * Hachura por cima do preenchimento; `alpha` (0..1) é a transparência da categoria (decisão 0015 §2.4). `zoomMin`: só
-   * aparece a partir deste zoom (px/m): o shader a esconde abaixo dele, e a geometria não muda com o zoom.
+   * aparece a partir deste zoom (px/m): o shader a esconde abaixo dele, e a geometria não muda com o zoom. `fina`: a opção
+   * "Linhas finas (tela)" está ligada: a espessura da hachura de papel fica limitada a um fio (ver `medidasDaHachura`).
    */
-  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel };
+  hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean };
   /** Faixa de contorno do elemento (não é superfície): fica no estilo arame e não sofre a transparência da categoria. */
   contour?: boolean;
   /**

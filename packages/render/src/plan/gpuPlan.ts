@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Viewport } from '../viewport.ts';
 import type { FillOp, PlanDrawList, StrokeOp } from './types.ts';
 import { CamadaGpu } from './camadaGpu.ts';
+import { FINA_LINHA_PX, FINA_PONTO_PX, PISO_LINHA_PX, PISO_PONTO_PX } from './hatch.ts';
 import { CODIGO_HACHURA, HACHURA_GPU, montarLotesCamada, SEM_TETO, type LoteGpu } from './lotesGpu.ts';
 
 export { PlanFrame, planFrameUpdateOf, sameView } from './planFrame.ts';
@@ -175,6 +176,8 @@ uniform float uPontoPx;
 uniform float uPontoM;
 uniform float uLinhaM;
 uniform float uPontoE;
+uniform float uLinhaTeto;
+uniform float uPontoTeto;
 varying vec2 vMundo;
 varying float vZoomMin;
 const float COS45 = 0.7071067811865476;
@@ -201,8 +204,9 @@ void main() {
   if (uZoom < vZoomMin) discard;
   // Em prancha a espessura vem do papel (uLinhaM, uPontoE em metros de mundo) com um piso em px (uLinhaPx, uPontoPx);
   // sem papel esses dois são 0 e valem os pixels fixos de sempre.
-  float linhaPx = max(uLinhaPx, uLinhaM * uZoom);
-  float pontoPx = max(uPontoPx, uPontoE * uZoom);
+  // O teto (uLinhaTeto, uPontoTeto) é o das "Linhas finas (tela)": um fio. Sem a opção ele não limita nada.
+  float linhaPx = min(uLinhaTeto, max(uLinhaPx, uLinhaM * uZoom));
+  float pontoPx = min(uPontoTeto, max(uPontoPx, uPontoE * uZoom));
   float c = 0.0;
   float diag1 = (-vMundo.x + vMundo.y) * COS45;
   float diag2 = (vMundo.x + vMundo.y) * COS45;
@@ -352,11 +356,13 @@ export class PlanScene {
         uAlfa: { value: lote.alpha },
         uKind: { value: CODIGO_HACHURA[h.kind] },
         uEspaco: { value: papel ? papel.pitchMm * (papel.escala / 1000) : HACHURA_GPU.espaco },
-        uLinhaPx: { value: papel ? 0.5 : HACHURA_GPU.linhaPx },
-        uPontoPx: { value: papel ? 0.6 : HACHURA_GPU.pontoPx },
+        uLinhaPx: { value: papel ? PISO_LINHA_PX : HACHURA_GPU.linhaPx },
+        uPontoPx: { value: papel ? PISO_PONTO_PX : HACHURA_GPU.pontoPx },
         uPontoM: { value: papel ? (papel.pitchMm * (papel.escala / 1000)) / 4 : HACHURA_GPU.pontoM },
         uLinhaM: { value: papel ? papel.lineMm * (papel.escala / 1000) : 0 },
         uPontoE: { value: papel ? papel.dotMm * (papel.escala / 1000) : 0 },
+        uLinhaTeto: { value: papel && h.fina ? FINA_LINHA_PX : SEM_TETO },
+        uPontoTeto: { value: papel && h.fina ? FINA_PONTO_PX : SEM_TETO },
         uTipo: { value: 2 },
       },
       vertexShader: VERTEX_HACHURA,

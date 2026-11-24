@@ -4,6 +4,9 @@ import type { HatchKind } from '@hestia/model';
 import { HATCH_SPACING, hachuraDePrancha, hatchSegments, medidasDaHachura } from './hatch.ts';
 import { CODIGO_HACHURA } from './lotesGpu.ts';
 import { hachuraCobertura, hachuraCobre } from './rasterSoftware.ts';
+import { buildPlanDrawList } from './build.ts';
+import { canonico, cenarios, entradaDe } from './cenariosZoom.ts';
+import { thinHatches } from './thin.ts';
 
 const quadrado: Polygon = [[{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]];
 const distAoSegmento = (p: Vec2, a: Vec2, b: Vec2): number => {
@@ -15,22 +18,36 @@ const distAoSegmento = (p: Vec2, a: Vec2, b: Vec2): number => {
 };
 
 describe('hachura de prancha em mm de papel', () => {
-  it('as medidas valem no papel: em 1:100 o passo de 1,5 mm é 0,15 m e a linha de 0,09 mm tem piso de 0,5 px', () => {
+  it('as medidas valem no papel: em 1:100 o passo de 1,5 mm é 0,15 m, a linha de 0,09 mm tem piso de 0,5 px e engrossa com o zoom', () => {
     const p = hachuraDePrancha(100);
     expect(p).toEqual({ pitchMm: 1.5, lineMm: 0.09, dotMm: 0.3, escala: 100 });
-    const m = medidasDaHachura(p, 50);
-    expect(m.espaco).toBeCloseTo(0.15, 12);
+    const baixo = medidasDaHachura(p, 50);
+    expect(baixo.espaco).toBeCloseTo(0.15, 12);
     // 0,09 mm × (100/1000) × 50 px/m = 0,45 px → piso de 0,5 px; ponto: 0,3 mm × 0,1 × 50 = 1,5 px
-    expect(m.linhaPx).toBe(0.5);
-    expect(m.pontoPx).toBeCloseTo(1.5, 12);
+    expect(baixo.linhaPx).toBe(0.5);
+    expect(baixo.pontoPx).toBeCloseTo(1.5, 12);
+    // 0,09 × 0,1 × 400 = 3,6 px
+    expect(medidasDaHachura(p, 400).linhaPx).toBeCloseTo(3.6, 12);
   });
 
-  it('em 1:50 a linha é de 0,13 mm e engrossa com o zoom acima do piso de 0,5 px', () => {
+  it('em 1:50 a linha é de 0,13 mm e o passo 0,075 m', () => {
     const p = hachuraDePrancha(50);
     expect(p.lineMm).toBe(0.13);
     // 0,13 mm × (50/1000) × 400 px/m = 2,6 px
     expect(medidasDaHachura(p, 400).linhaPx).toBeCloseTo(2.6, 12);
     expect(medidasDaHachura(p, 400).espaco).toBeCloseTo(0.075, 12);
+  });
+
+  it('com "Linhas finas (tela)" a espessura da hachura fica limitada a um fio (1 px a linha, 1,5 px o ponto) e o passo não muda', () => {
+    const p = hachuraDePrancha(100);
+    const fina = medidasDaHachura(p, 400, true);
+    expect(fina.linhaPx).toBe(1);
+    expect(fina.pontoPx).toBe(1.5);
+    expect(fina.espaco).toBeCloseTo(0.15, 12);
+    // abaixo do teto a linha fina não engorda: no zoom 50 continua em 0,5 px
+    expect(medidasDaHachura(p, 50, true).linhaPx).toBe(0.5);
+    // sem a opção, o zoom 400 dá 3,6 px
+    expect(medidasDaHachura(p, 400, false).linhaPx).toBeCloseTo(3.6, 12);
   });
 
   it('sem papel valem as constantes de tela de sempre', () => {
@@ -130,5 +147,31 @@ describe('cobertura analítica da hachura (antialiasing)', () => {
   it('abaixo do zoom mínimo não cobre nada; o sólido cobre tudo', () => {
     expect(hachuraCobertura(1, 0.3, 0.3, 10, 40, espaco, 2, 2, espaco / 4)).toBe(0);
     expect(hachuraCobertura(0, 0.31, 0.77, zoom, 0, espaco, 2, 2, espaco / 4)).toBe(1);
+  });
+});
+
+describe('Linhas finas (tela) valem também para as hachuras', () => {
+  it('thinHatches marca como fina só a hachura de papel e copia os objetos (não altera os originais)', () => {
+    const original = { polygons: quadrado.map((r) => [r]), color: '#fff', alpha: 1, hatch: { kind: 'diagonal' as const, color: '#454649', papel: hachuraDePrancha(100) } };
+    const semPapel = { polygons: [quadrado], color: '#fff', alpha: 1, hatch: { kind: 'diagonal' as const, color: '#777777' } };
+    const fills = [original, semPapel];
+    thinHatches(fills);
+    expect(fills[0]!.hatch!.fina).toBe(true);
+    expect(original.hatch).not.toHaveProperty('fina');
+    expect(fills[1]!.hatch).not.toHaveProperty('fina');
+  });
+
+  it('a planta com linhas finas leva hachura fina; sem a opção, nenhuma', () => {
+    const cs = cenarios();
+    const com = cs.find((c) => c.nome === 'completo linhas finas')!;
+    const sem = cs.find((c) => c.nome === 'completo')!;
+    const hachuras = (c: typeof com) => buildPlanDrawList(entradaDe(c, 60)).fills.filter((f) => f.hatch?.papel);
+    const comFina = hachuras(com);
+    const semFina = hachuras(sem);
+    expect(comFina.length).toBeGreaterThan(0);
+    expect(comFina.every((f) => f.hatch!.fina === true)).toBe(true);
+    expect(semFina.length).toBeGreaterThan(0);
+    expect(semFina.every((f) => f.hatch!.fina === undefined)).toBe(true);
+    void canonico;
   });
 });
