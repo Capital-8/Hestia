@@ -1,11 +1,15 @@
-// E6b — passe de céu físico: reconstrução da direção de visão, LUT de céu combinada (espalhamento
-// simples + múltiplo) e disco solar analítico. A direção do sol vem de `SkyParams` (uniform), nunca
-// do frame graph; o módulo é independente e o coordenador liga depois.
+// E6b/W18d — passe de céu físico: reconstrução da direção de visão, tabelas de espalhamento
+// simples **sem fase** (Rayleigh e Mie separados), múltiplo espalhamento e disco solar analítico.
+// A direção do sol vem de `SkyParams` (uniform), nunca do frame graph.
 //
-// A LUT `sky_view` é 2D em camadas (x = μ_s, y = μ, camada = ν) em Rgba32Float: a interpolação é
-// manual (`textureLoad`, 8 taps) porque `Rgba32Float` não é filtrável sem a feature
-// `FLOAT32_FILTERABLE`. Abaixo do horizonte a LUT devolve a radiância espalhada até o solo, como a
-// referência em CPU (sem refletância do chão). O disco solar usa a transmitância da LUT:
+// A fase é aplicada **por pixel** com o ν exato (`SPEC-ATMOSFERA-V2 §2.4`/§8.3): as tabelas
+// guardam só a radiância integrada, porque o lobo frontal de Mie (g = 0,8) não é representável na
+// grade de ν e a interpolação do valor com fase superestimava o céu perto do sol (ficha W18d).
+//
+// As tabelas são 2D em camadas (x = μ_s, y = μ com warp concentrado no horizonte, camada = ν) em
+// Rgba16Float, filtráveis: o hardware faz bilinear em (μ_s, μ) e o shader mistura as duas camadas
+// de ν. Abaixo do horizonte a tabela devolve a radiância espalhada até o solo, como a referência em
+// CPU (sem refletância do chão). O disco solar usa a transmitância da LUT:
 // `L_disco = E_c · T_sun / Ω`, `Ω = π · raio²`, raio de 0,2665° (ficha E6a).
 
 struct SkyFrame {
@@ -17,9 +21,11 @@ struct SkyFrame {
 };
 
 @group(0) @binding(0) var<uniform> sky: SkyFrame;
-@group(1) @binding(0) var sky_view: texture_2d_array<f32>;
-@group(1) @binding(1) var transmittance_tex: texture_2d<f32>;
-@group(1) @binding(2) var transmittance_sampler: sampler;
+@group(1) @binding(0) var rayleigh_lut: texture_2d_array<f32>;
+@group(1) @binding(1) var mie_lut: texture_2d_array<f32>;
+@group(1) @binding(2) var sky_multi_lut: texture_2d_array<f32>;
+@group(1) @binding(3) var transmittance_tex: texture_2d<f32>;
+@group(1) @binding(4) var lut_sampler: sampler;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -46,40 +52,33 @@ fn sky_direction(pixel: vec2<f32>) -> vec3<f32> {
     return normalize(world.xyz / world.w - sky.camera_pos.xyz);
 }
 
-/// Amostra trilinear da LUT de céu combinada nos nós `(μ_s, μ, ν)`.
-fn lookup_sky(mu_s: f32, mu: f32, nu: f32) -> vec3<f32> {
+/// Amostra uma tabela (μ_s, μ, ν): bilinear em (μ_s, μ) pelo hardware + mistura manual em ν.
+fn sample_lut(lut: texture_2d_array<f32>, mu_s: f32, mu: f32, nu: f32) -> vec3<f32> {
     let fx = clamp((mu_s - MU_S_MIN) / (1.0 - MU_S_MIN), 0.0, 1.0) * f32(SCATTER_MU_S - 1u);
-    let fy = (clamp(mu, -1.0, 1.0) * 0.5 + 0.5) * f32(SCATTER_MU - 1u);
+    let fy = scatter_mu_frac(mu);
     let fz = (clamp(nu, -1.0, 1.0) * 0.5 + 0.5) * f32(SCATTER_NU - 1u);
-    let x0 = lower_index(fx, SCATTER_MU_S);
-    let y0 = lower_index(fy, SCATTER_MU);
     let z0 = lower_index(fz, SCATTER_NU);
-    let tx = fx - f32(x0);
-    let ty = fy - f32(y0);
     let tz = fz - f32(z0);
-    var out_color = vec3<f32>(0.0);
-    for (var a = 0u; a < 2u; a++) {
-        let ix = select(x0, x0 + 1u, a == 1u);
-        let wx = select(1.0 - tx, tx, a == 1u);
-        for (var b = 0u; b < 2u; b++) {
-            let iy = select(y0, y0 + 1u, b == 1u);
-            let wy = select(1.0 - ty, ty, b == 1u);
-            for (var c = 0u; c < 2u; c++) {
-                let iz = select(z0, z0 + 1u, c == 1u);
-                let wz = select(1.0 - tz, tz, c == 1u);
-                let value = textureLoad(sky_view, vec2<i32>(i32(ix), i32(iy)), i32(iz), 0).xyz;
-                out_color += wx * wy * wz * value;
-            }
-        }
-    }
-    return out_color;
+    let uv = vec2<f32>((fx + 0.5) / f32(SCATTER_MU_S), (fy + 0.5) / f32(SCATTER_MU));
+    let a = textureSampleLevel(lut, lut_sampler, uv, i32(z0), 0.0).xyz;
+    let b = textureSampleLevel(lut, lut_sampler, uv, i32(z0 + 1u), 0.0).xyz;
+    return mix(a, b, tz);
+}
+
+/// Radiância do céu (cd/m²): single sem fase × fase exata + múltiplo espalhamento.
+/// As LUTs guardam `L/HDR_SCALE` (Rgba16Float); a escala é desfeita aqui, uma vez.
+fn sky_radiance(mu_s: f32, mu: f32, nu: f32) -> vec3<f32> {
+    let rayleigh = sample_lut(rayleigh_lut, mu_s, mu, nu);
+    let mie = sample_lut(mie_lut, mu_s, mu, nu);
+    let multi = sample_lut(sky_multi_lut, mu_s, mu, nu);
+    return (rayleigh * phase_rayleigh(nu) + mie * phase_mie(nu) + multi) * LUT_HDR_SCALE;
 }
 
 /// Transmitância da LUT na altitude dos olhos (mesma consulta de `transmittance_uv`).
 fn sun_transmittance(mu_s: f32) -> vec3<f32> {
     let r = R_BOTTOM_KM + EYE_ALTITUDE_KM;
     let uv = transmittance_uv(r, mu_s);
-    return textureSampleLevel(transmittance_tex, transmittance_sampler, uv, 0.0).rgb;
+    return textureSampleLevel(transmittance_tex, lut_sampler, uv, 0.0).rgb;
 }
 
 /// Disco solar: `E_c · T_sun / Ω` dentro do raio angular, borda suavizada em ~0,02°.
@@ -101,6 +100,6 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
     let sun = normalize(sky.sun_dir.xyz);
-    let radiance = lookup_sky(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun)) + sun_disk(dir);
+    let radiance = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun)) + sun_disk(dir);
     return vec4<f32>(radiance, 1.0);
 }

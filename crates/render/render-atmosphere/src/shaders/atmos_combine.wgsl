@@ -1,18 +1,16 @@
-// E6b — combina as tabelas numa LUT de céu pronta (μ_s × μ × ν, mesma grade 32×16×8 do
-// espalhamento simples) na altitude dos olhos e gera a irradiância 64×16. O céu da GPU amostra a LUT
-// combinada (1 fetch trilinear + disco), sem refazer a integração por pixel.
-//
-// `sky_view = inscatter_single + Σ_{n=2..4} S_n(eye)` (sem o termo de solo, igual a
-// `bruneton_cpu::sky_radiance_cpu`, que não soma a radiância refletida pelo chão).
+// E6b/W18d — combina o múltiplo espalhamento numa LUT de céu (μ_s × μ × ν, grade 32×65×8, a
+// mesma do espalhamento simples, com o warp de μ) na altitude dos olhos e gera a irradiância
+// 64×16. O single scattering NÃO entra aqui: `fs_sky` lê as tabelas sem fase e aplica
+// `P_R(ν)`/`P_M(ν)` exatos por pixel (ficha W18d). `sky_multi = Σ_{n=2..4} S_n(eye)`
+// (sem o termo de solo, igual a `bruneton_cpu::sky_radiance_cpu`).
 // `irradiance = direct_irradiance + Σ_{k=1..4} E_k` (igual a `bruneton_cpu::irradiance_lut`).
 
-@group(0) @binding(0) var inscatter_tex: texture_2d_array<f32>;
-@group(0) @binding(1) var<storage, read> tab4: array<vec4<f32>>;
-@group(0) @binding(2) var<storage, read> e_buf: array<vec4<f32>>;
-@group(0) @binding(3) var skyview_out: texture_storage_2d_array<rgba32float, write>;
-@group(0) @binding(4) var irradiance_out: texture_storage_2d<rgba32float, write>;
-@group(0) @binding(5) var transmittance_tex: texture_2d<f32>;
-@group(0) @binding(6) var transmittance_sampler: sampler;
+@group(0) @binding(0) var<storage, read> tab4: array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read> e_buf: array<vec4<f32>>;
+@group(0) @binding(2) var sky_multi_out: texture_storage_2d_array<rgba16float, write>;
+@group(0) @binding(3) var irradiance_out: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var transmittance_tex: texture_2d<f32>;
+@group(0) @binding(5) var transmittance_sampler: sampler;
 
 fn sample_transmittance(r_km: f32, mu: f32) -> vec3<f32> {
     return textureSampleLevel(transmittance_tex, transmittance_sampler, transmittance_uv(r_km, mu), 0.0).rgb;
@@ -101,14 +99,15 @@ fn cs_skyview(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i_mu = t1 % SCATTER_MU;
     let i_ms = t1 / SCATTER_MU;
     let mu_s = MU_S_MIN + (1.0 - MU_S_MIN) * f32(i_ms) / f32(SCATTER_MU_S - 1u);
-    let mu = -1.0 + 2.0 * f32(i_mu) / f32(SCATTER_MU - 1u);
+    let mu = scatter_mu_no(i_mu, SCATTER_MU);
     let nu = -1.0 + 2.0 * f32(i_nu) / f32(SCATTER_NU - 1u);
     let r = R_BOTTOM_KM + EYE_ALTITUDE_KM;
-    var radiance = textureLoad(inscatter_tex, vec2<i32>(i32(i_ms), i32(i_mu)), i32(i_nu), 0).xyz;
+    var multi = vec3<f32>(0.0);
     for (var n = 2u; n <= ORDERS_MAX; n++) {
-        radiance += consulta4(n * MULT_LEN, r, mu, mu_s, nu);
+        multi += consulta4(n * MULT_LEN, r, mu, mu_s, nu);
     }
-    textureStore(skyview_out, vec2<i32>(i32(i_ms), i32(i_mu)), i32(i_nu), vec4<f32>(radiance, 1.0));
+    // Rgba16Float: guarda L/HDR_SCALE; `fs_sky` desfaz.
+    textureStore(sky_multi_out, vec2<i32>(i32(i_ms), i32(i_mu)), i32(i_nu), vec4<f32>(multi / LUT_HDR_SCALE, 1.0));
 }
 
 @compute @workgroup_size(64)

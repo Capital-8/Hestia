@@ -299,11 +299,14 @@ pub fn irradiance_lut() -> Vec<[f32; 3]> {
 // Espalhamento simples e céu
 // ---------------------------------------------------------------------------------------------
 
-/// Espalhamento simples (Rayleigh + Mie) em `r` (km), visão `μ`, sol `μ_s`, cosseno do ângulo de
-/// espalhamento `ν`. Integra ao longo do raio de visão com substituição `s = d·u²` e
-/// `SCATTER_STEPS` passos. Resultado em cd/m² RGB linear.
+/// Espalhamento simples **sem a fase** em `r` (km), visão `μ`, sol `μ_s`, cosseno do ângulo de
+/// espalhamento `ν`: devolve `(Rayleigh, Mie)` por canal, em cd/m² RGB linear.
+///
+/// A fase é um fator constante ao longo do raio e fica de fora: é aplicada uma única vez no
+/// ponto de consulta ([`inscatter_single`] na CPU, `fs_sky` na GPU). Guardar a fase na tabela e
+/// interpolá-la em `ν` superestima o lobo frontal de Mie (g = 0,8) — foi o erro da W18d.
 #[must_use]
-pub fn inscatter_single(r_km: f64, mu: f64, mu_s: f64, nu: f64) -> [f64; 3] {
+pub fn inscatter_components(r_km: f64, mu: f64, mu_s: f64, nu: f64) -> ([f64; 3], [f64; 3]) {
     let lut = cached_transmittance();
     let d = if hits_ground(r_km, mu) {
         distance_to_ground(r_km, mu)
@@ -311,10 +314,10 @@ pub fn inscatter_single(r_km: f64, mu: f64, mu_s: f64, nu: f64) -> [f64; 3] {
         distance_to_top(r_km, mu)
     };
     let e = sun_illuminance_channels();
-    let (p_r, p_m) = (phase_rayleigh(nu), phase_mie(nu));
     let n = SCATTER_STEPS as f64;
     let mut tau = [0.0; 3];
-    let mut out = [0.0; 3];
+    let mut rayleigh = [0.0; 3];
+    let mut mie = [0.0; 3];
     for i in 0..SCATTER_STEPS {
         let u0 = i as f64 / n;
         let u1 = (i + 1) as f64 / n;
@@ -330,12 +333,22 @@ pub fn inscatter_single(r_km: f64, mu: f64, mu_s: f64, nu: f64) -> [f64; 3] {
         for c in 0..3 {
             let seg = ext[c] * ds;
             let t_view = (-(tau[c] + 0.5 * seg)).exp();
-            let beta_s = BETA_RAYLEIGH_KM[c] * rho_r * p_r + BETA_MIE_SCATTER_KM * rho_m * p_m;
-            out[c] += t_view * beta_s * e[c] * t_sun[c] * ds;
+            rayleigh[c] += t_view * BETA_RAYLEIGH_KM[c] * rho_r * e[c] * t_sun[c] * ds;
+            mie[c] += t_view * BETA_MIE_SCATTER_KM * rho_m * e[c] * t_sun[c] * ds;
             tau[c] += seg;
         }
     }
-    out
+    (rayleigh, mie)
+}
+
+/// Espalhamento simples (Rayleigh + Mie) em `r` (km), visão `μ`, sol `μ_s`, cosseno do ângulo de
+/// espalhamento `ν`. Integra ao longo do raio de visão com substituição `s = d·u²` e
+/// `SCATTER_STEPS` passos. Resultado em cd/m² RGB linear.
+#[must_use]
+pub fn inscatter_single(r_km: f64, mu: f64, mu_s: f64, nu: f64) -> [f64; 3] {
+    let (rayleigh, mie) = inscatter_components(r_km, mu, mu_s, nu);
+    let (p_r, p_m) = (phase_rayleigh(nu), phase_mie(nu));
+    [0, 1, 2].map(|c| rayleigh[c] * p_r + mie[c] * p_m)
 }
 
 /// Radiância do céu (sem o disco solar) a `altitude_m` na direção `view`, com o sol em `sun`.

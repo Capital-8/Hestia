@@ -52,8 +52,14 @@ const IRRADIANCE_WIDTH: u32 = 64u;
 const IRRADIANCE_HEIGHT: u32 = 16u;
 // ficha E6b — tabela de espalhamento simples reduzida (μ_s × μ × ν) na altitude dos olhos.
 const SCATTER_MU_S: u32 = 32u;
-const SCATTER_MU: u32 = 16u;
+// ficha W18d — 65 nodos de μ (ímpar: um nodo exato no horizonte, μ = 0) concentrados perto dele.
+const SCATTER_MU: u32 = 65u;
 const SCATTER_NU: u32 = 8u;
+// spec: ficha W18d — expoente do warp de μ: `μ = sign(t)·|t|^4`, `t` uniforme em [−1, 1].
+const MU_WARP_EXPOENTE: f32 = 4.0;
+// spec: SPEC-ATMOSFERA-V2 §1.9 — escala do buffer HDR (`L/30,6`); as LUTs do céu em Rgba16Float
+// guardam a radiância dividida por ela (o máximo físico ~1,03e5 cd/m² não cabe no f16).
+const LUT_HDR_SCALE: f32 = 30.6;
 // ficha E6b — tabela 4D reduzida do múltiplo espalhamento (r × μ × μ_s × ν_p).
 const MULT_R: u32 = 8u;
 const MULT_MU: u32 = 12u;
@@ -72,16 +78,16 @@ const ORDERS_MAX: u32 = 4u;
 const TRANSMITTANCE_STEPS: u32 = 256u;
 // ficha E6a §3 — passos do espalhamento simples ao longo do raio de visão.
 const SCATTER_STEPS: u32 = 400u;
-// ficha E6b — passos do raio da ordem 1 e das ordens 2..=4 na grade reduzida.
-const ORDER1_STEPS: u32 = 128u;
-const ORDER_N_STEPS: u32 = 24u;
-// ficha E6b — passos da transmitância até o solo na grade reduzida.
-const TG_STEPS: u32 = 96u;
-// ficha E6b — quadratura da esfera (ω') e do hemisfério superior do múltiplo.
-const QUAD_THETA: u32 = 8u;
-const QUAD_PHI: u32 = 4u;
-const QUAD_E_MU: u32 = 8u;
-const QUAD_E_PHI: u32 = 4u;
+// ficha W18d — passos e quadratura da recorrência do múltiplo iguais aos de `multiplo.rs`
+// (`PASSOS_NO` 64, `PASSOS_RAIO` 32, `PASSOS_SOLO` 200, esfera 18×8, hemisfério 12×8): com a
+// mesma quadratura nos nodos, a tabela reduzida da GPU reproduz a referência em CPU.
+const ORDER1_STEPS: u32 = 64u;
+const ORDER_N_STEPS: u32 = 32u;
+const TG_STEPS: u32 = 200u;
+const QUAD_THETA: u32 = 18u;
+const QUAD_PHI: u32 = 8u;
+const QUAD_E_MU: u32 = 12u;
+const QUAD_E_PHI: u32 = 8u;
 // ficha E6b — limite de μ nos nós (evita a singularidade de √(1−μ²) no zênite).
 const MU_LIM: f32 = 0.9999999;
 
@@ -200,4 +206,20 @@ fn multi_index(i_r: u32, i_mu: u32, i_ms: u32, i_nu: u32) -> u32 {
 /// Índice inferior e peso da interpolação linear na fração `f` de `n` nós.
 fn lower_index(f: f32, n: u32) -> u32 {
     return min(u32(floor(f)), n - 2u);
+}
+
+// --- Warp do eixo μ da tabela de espalhamento (ficha W18d) ------------------------------------
+
+/// μ do nodo `i` (0..`n`): `sign(t)·|t|^4` com `t` uniforme em [−1, 1]. Concentra os nodos no
+/// horizonte, onde a radiância do céu troca de ramo (raio que atinge o solo × raio até o topo).
+fn scatter_mu_no(i: u32, n: u32) -> f32 {
+    let t = 2.0 * f32(i) / f32(n - 1u) - 1.0;
+    return sign(t) * pow(abs(t), MU_WARP_EXPOENTE);
+}
+
+/// Fração (0..`n−1`) do eixo μ para `μ`; inversa de `scatter_mu_no`.
+fn scatter_mu_frac(mu: f32) -> f32 {
+    let t = clamp(mu, -1.0, 1.0);
+    let u = 0.5 + 0.5 * sign(t) * pow(abs(t), 1.0 / MU_WARP_EXPOENTE);
+    return u * f32(SCATTER_MU - 1u);
 }
