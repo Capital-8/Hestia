@@ -12,7 +12,7 @@
 //!   analítico + disco solar fica como **fallback** se a geração do céu GPU falhar. A irradiância
 //!   média 1×1 vem do céu GPU (mesma interface do `screen.wgsl`); sem ligação, é a transferência
 //!   1×1 da F1 (W20a);
-//! - `gbuffer-culling` — GBuffer v2 (5 alvos de cor + profundidade; velocidade usa `prev_view_proj`);
+//! - `gbuffer-culling` — GBuffer v3 (6 alvos de cor + profundidade; velocidade usa `prev_view_proj`);
 //! - `direct-lighting-materials` — PBR direto (GGX + Smith + Schlick, F2.3) com sombra do sol (F2.4);
 //! - `ambient-ibl-ssao` — GTAO em meia resolução + bilateral 4×4 + upsample (F2.5, `AoPass`) e luz
 //!   hemisférica SH9 do céu modulada por AO e bent normal; sem IBL/GI (E6/E8). Os três passes do AO
@@ -28,6 +28,7 @@
 
 use std::time::Instant;
 
+use render_atmosphere::ibl::{IblGpu, IblInputs, IblPlan, SkyIblKey, PREFILTER_BASE_SIZE, PREFILTER_FORMAT};
 use render_atmosphere::{solar, SkyParams};
 use render_core::scene::{SceneHash, SceneSnapshot};
 use render_core::settings::RenderSettings;
@@ -284,6 +285,13 @@ pub struct FrameGraph {
     gi_failed: Option<(bool, u32, u32)>,
     /// Tentativa de criação do denoise da sombra que já falhou (mesmo tamanho).
     shadow_denoise_failed: Option<(u32, u32)>,
+    /// W21: IBL do céu (pré-filtro + LUT) e a captura octaédrica 128² que o alimenta.
+    ibl: IblGpu,
+    ibl_capture_view: wgpu::TextureView,
+    /// Mantém a textura viva (o view sozinho não é dono do recurso).
+    _ibl_capture: wgpu::Texture,
+    /// Chave do céu do último pré-filtro; `None` força recalcular no próximo frame com IBL ligado.
+    ibl_key: Option<SkyIblKey>,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -488,6 +496,25 @@ impl FrameGraph {
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
         let ao = AoPass::new(&mut gpu, &pipelines);
+        // W21: IBL do céu + captura octaédrica fixa de 128² (não depende do tamanho da tela).
+        let ibl = IblGpu::new(&gpu.device, &gpu.queue);
+        gpu.texture_bytes += ibl.texture_bytes();
+        let ibl_capture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.ibl.capture"),
+            size: wgpu::Extent3d {
+                width: PREFILTER_BASE_SIZE,
+                height: PREFILTER_BASE_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PREFILTER_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
+        let ibl_capture_view = ibl_capture.create_view(&wgpu::TextureViewDescriptor::default());
         let rt = RtShadowPass::new(&mut gpu, width, height);
         let light_shadow = RtLightShadowPass::new(&gpu);
         let taa = TaaPass::new(&mut gpu, &targets);
@@ -552,6 +579,10 @@ impl FrameGraph {
             shadow_denoise: None,
             gi_failed: None,
             shadow_denoise_failed: None,
+            ibl,
+            _ibl_capture: ibl_capture,
+            ibl_capture_view,
+            ibl_key: None,
         }
     }
 
@@ -586,8 +617,10 @@ impl FrameGraph {
         }
         self.gpu.texture_bytes = 0;
         self.targets = FrameTargets::new(&mut self.gpu, width, height);
-        // `texture_bytes` foi zerado: o `shadow.csm` continua vivo e volta a ser contado.
+        // `texture_bytes` foi zerado: `shadow.csm` e o IBL (fixos) continuam vivos e voltam a ser contados.
         self.gpu.texture_bytes += self.shadow.texture_bytes();
+        self.gpu.texture_bytes += self.ibl.texture_bytes();
+        self.gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.rt.resize(&mut self.gpu, width, height);
         self.lights.resize(&mut self.gpu, width, height);
@@ -611,6 +644,7 @@ impl FrameGraph {
         self.atmosphere_tried = false;
         self.atmosphere_bytes = 0;
         self.atmosphere_key = None;
+        self.ibl_key = None;
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
@@ -813,7 +847,7 @@ impl FrameGraph {
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
         let prev_jitter = self.prev_jitter.unwrap_or(jitter);
-        let uniforms = FrameUniforms {
+        let mut uniforms = FrameUniforms {
             view_proj: mat4_to_uniform(&jittered_vp),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
             camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
@@ -927,6 +961,7 @@ impl FrameGraph {
                     Some(clear_attachment(&self.targets.gbuffer_material.view)),
                     Some(clear_attachment(&self.targets.gbuffer_geom_normal.view)),
                     Some(clear_attachment(&self.targets.gbuffer_velocity.view)),
+                    Some(clear_attachment(&self.targets.gbuffer_ext.view)),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.targets.gbuffer_depth_view,
@@ -968,6 +1003,7 @@ impl FrameGraph {
                     Some(load_attachment(&self.targets.gbuffer_material.view)),
                     Some(load_attachment(&self.targets.gbuffer_geom_normal.view)),
                     Some(load_attachment(&self.targets.gbuffer_velocity.view)),
+                    Some(load_attachment(&self.targets.gbuffer_ext.view)),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.targets.gbuffer_depth_view,
@@ -1086,6 +1122,7 @@ impl FrameGraph {
             self.atmosphere_key = Some(atmosphere_key);
             self.atmosphere_bytes = 0;
             self.atmosphere_tried = false;
+            self.ibl_key = None;
         }
         if self.atmosphere.is_none() && !self.atmosphere_tried {
             self.atmosphere_tried = true;
@@ -1172,11 +1209,34 @@ impl FrameGraph {
         let cloud_shadow = self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view);
         self.shadow.set_visibility(&self.gpu.device, &self.pipelines, rt_visibility_view, cloud_shadow);
 
+        // W21: IBL especular do céu (preset ≥ medium e céu GPU disponível). A captura octaédrica e o
+        // pré-filtro só rodam quando a direção do sol muda (`SkyIblKey`); o `fs_ambient` lê o mapa +
+        // a LUT pelo grupo 2. `draft` (ou sem céu GPU) mantém o termo analítico de hoje.
+        let ibl_on = IblPlan::from_tier(plan.tier).specular && self.atmosphere.is_some();
+        if ibl_on {
+            let key = SkyIblKey::from_sun(sky.sun_direction);
+            if self.ibl_key != Some(key) {
+                let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
+                link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky);
+                self.ibl.encode(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });
+                self.ibl_key = Some(key);
+            }
+        }
+        uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
+        self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
+
         // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
         // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
         self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
         let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan();
         let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
+        // W21: publica o IBL do céu no grupo 2 do `fs_ambient` (ou volta ao 1×1 neutro no draft).
+        if ibl_on {
+            self.ao
+                .set_ibl(&self.gpu.device, &self.pipelines, self.ibl.prefiltered_view(), self.ibl.brdf_lut_view());
+        } else {
+            self.ao.clear_ibl(&self.gpu.device, &self.pipelines);
+        }
         self.ao.record(&mut encoder, &self.frame_bind, &self.texture_bind);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -166,6 +166,7 @@ impl Rig {
                     Some(clear(&t.gbuffer_material.view)),
                     Some(clear(&t.gbuffer_geom_normal.view)),
                     Some(clear(&t.gbuffer_velocity.view)),
+                    Some(clear(&t.gbuffer_ext.view)),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.gbuffer_depth_view,

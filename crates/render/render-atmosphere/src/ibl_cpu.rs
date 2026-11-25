@@ -309,6 +309,52 @@ pub fn brdf_lut(size: u32) -> Vec<[f32; 2]> {
     lut
 }
 
+/// Termo especular ambiente da ligação: `mapa(mip(r)) · (F0·A + B)` (`W15-ibl.md`).
+///
+/// `chain` é a cadeia pré-filtrada de [`prefilter_chain`] (base = `base_size`), `lut` a LUT de
+/// [`brdf_lut`] e `size` o lado da LUT. `sample(dir)` é a amostra bilinear do mip escolhido por
+/// [`mip_from_roughness`], como o `textureSampleLevel` do `fs_ambient`.
+#[must_use]
+#[allow(clippy::too_many_arguments)] // espelho 1:1 dos parâmetros do `fs_ambient` (W15/W21)
+pub fn ibl_specular_cpu(
+    chain: &[Vec<[f32; 3]>],
+    base_size: u32,
+    lut: &[[f32; 2]],
+    lut_size: u32,
+    f0: f32,
+    roughness: f32,
+    n_dot_v: f32,
+    dir: [f32; 3],
+) -> [f32; 3] {
+    let mip = mip_from_roughness(roughness);
+    let size = mip_size(base_size, mip);
+    let map = SkyMap {
+        size,
+        texels: chain[mip as usize].clone(),
+    };
+    let radiance = map.sample(dir);
+    let (a, b) = sample_lut(lut, lut_size, n_dot_v.clamp(0.0, 1.0).powi(2), roughness);
+    [0, 1, 2].map(|channel| radiance[channel] * (f0 * a + b))
+}
+
+/// Bilinear clampado da LUT de BRDF em `(u, v)` normalizados (espelho de `textureSampleLevel`).
+fn sample_lut(lut: &[[f32; 2]], size: u32, u: f32, v: f32) -> (f32, f32) {
+    let max = size as f32 - 1.0;
+    let x = (u * size as f32 - 0.5).clamp(0.0, max);
+    let y = (v * size as f32 - 0.5).clamp(0.0, max);
+    let (x0, y0) = (x.floor(), y.floor());
+    let (tx, ty) = (x - x0, y - y0);
+    let (x0, y0) = (x0 as u32, y0 as u32);
+    let (x1, y1) = ((x0 + 1).min(size - 1), (y0 + 1).min(size - 1));
+    let texel = |x: u32, y: u32| lut[(y * size + x) as usize];
+    let interpolate = |channel: usize| {
+        let low = texel(x0, y0)[channel] + (texel(x1, y0)[channel] - texel(x0, y0)[channel]) * tx;
+        let high = texel(x0, y1)[channel] + (texel(x1, y1)[channel] - texel(x0, y1)[channel]) * tx;
+        low + (high - low) * ty
+    };
+    (interpolate(0), interpolate(1))
+}
+
 /// Hash FNV-1a (64 bits) da cadeia inteira, para os testes de determinismo.
 #[must_use]
 pub fn hash_chain(chain: &[Vec<[f32; 3]>]) -> u64 {
@@ -576,6 +622,22 @@ mod tests {
             ..settings
         };
         assert_ne!(hashes[0], hash_chain(&prefilter_chain(&sky, &other)), "a semente não mudou o jitter");
+    }
+
+    #[test]
+    fn ligacao_especular_usa_o_mip_da_rugosidade_e_a_lut() {
+        // Céu uniforme L = 3 em todos os mips; espelho (r = 0, N·V = 1) ⇒ LUT (1; 0) ⇒ L·F0.
+        let sky = SkyMap::uniform(32, [3.0, 3.0, 3.0]);
+        let chain = prefilter_chain(&sky, &IblSettings::default());
+        let lut = brdf_lut(BRDF_LUT_SIZE);
+        let mirror = ibl_specular_cpu(&chain, 32, &lut, BRDF_LUT_SIZE, 0.04, 0.0, 1.0, [0.0, 0.0, 1.0]);
+        close(mirror[0], 0.12, 2e-3);
+        // Rugosidade 1 (mip 5) também é L (céu uniforme); F0 = 1 ⇒ A + B = 0,318871 em (63,63).
+        let rough = ibl_specular_cpu(&chain, 32, &lut, BRDF_LUT_SIZE, 1.0, 1.0, 1.0, [0.0, 0.0, 1.0]);
+        close(rough[0], 3.0 * 0.318_871, 3e-3);
+        // A direção não muda um céu uniforme; a rugosidade muda o mip (round(√r·5)).
+        assert_eq!(mip_from_roughness(0.0), 0);
+        assert_eq!(mip_from_roughness(1.0), 5);
     }
 
     #[test]

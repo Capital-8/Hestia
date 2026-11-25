@@ -44,6 +44,8 @@ struct Frame {
 @group(1) @binding(5) var gbuffer_material: texture_2d<f32>;
 // F2.4: normal geométrica octaédrica; é ela que desloca o receptor (bias por normal).
 @group(1) @binding(6) var gbuffer_geom_normal: texture_2d<f32>;
+// W24: material estendido — r clearcoat, g √clearcoatRoughness, b subsurface, a 0 (W21/W24).
+@group(1) @binding(7) var gbuffer_ext: texture_2d<f32>;
 
 struct ShadowCascadeData {
     view_proj: mat4x4<f32>,
@@ -75,6 +77,11 @@ struct ShadowData {
 // grupo 2: o `fs_ambient` não usa o `shadow` (bindings 0 e 1), e o layout de cada pipeline só tem os seus.
 @group(2) @binding(2) var<uniform> ambient_sh: array<vec4<f32>, 9>;
 @group(2) @binding(3) var ao_texture: texture_2d<f32>;
+// W21: IBL do céu no ambiente — mapa pré-filtrado (7 mips, mip = round(√r·5)), LUT de BRDF
+// (x = N·V², y = rugosidade; R = escala A, G = bias B) e o amostrador filtrável.
+@group(2) @binding(6) var ibl_prefiltered: texture_2d<f32>;
+@group(2) @binding(7) var ibl_brdf_lut: texture_2d<f32>;
+@group(2) @binding(8) var ibl_sampler: sampler;
 // W16a: luzes artificiais do passe direto (grupo 3; um grupo só porque há 4 grupos no limite
 // padrão). Contagem zero = cena sem luzes: o laço abaixo executa zero vezes. Os structs e as
 // funções vêm de `lights.wgsl` e `area_lights.wgsl`, concatenados antes deste módulo.
@@ -162,6 +169,15 @@ const GBUFFER_SPECULAR_UNORM: f32 = 0.5019608;
 const EMISSIVE_LOG_MAX: f32 = 6.908755;
 // Escala das luzes artificiais para as unidades do raster (o sol do raster vale E/π = 2,4 para ~100 000 lx). Mantenha igual a `LIGHT_TO_RASTER_SCALE` em params.rs.
 const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
+// spec: SPEC-MATERIAIS-PBR §5.4 — F0 fixo do lóbulo de clearcoat (`BRDFlib.glsl:225`).
+const CLEARCOAT_F0: f32 = 0.04;
+// spec: SPEC-MATERIAIS-PBR §5.5 — piso de N·V no expoente da transmissão (evita divisão por zero).
+const SUBSURFACE_NDOTV_EPS: f32 = 0.0001;
+// spec: SPEC-MATERIAIS-PBR §5.5 — espessura normalizada default da translucidez (0,5 m / 0,5 m;
+// espelho de `material_ext.rs::SUBSURFACE_THICKNESS_DEFAULT`).
+const SUBSURFACE_THICKNESS_DEFAULT: f32 = 0.5;
+// spec: SPEC-MATERIAIS-PBR §2.3 — mip = √r·(N−1), N = 7 mips (mip 5 = GGX máximo; 6 = irradiância).
+const IBL_GGX_MIP_MAX: f32 = 5.0;
 
 fn alpha_from_roughness(roughness: f32) -> f32 {
     let r = max(roughness, ROUGHNESS_FLOOR);
@@ -228,6 +244,19 @@ fn oct_decode(e: vec2<f32>) -> vec3<f32> {
         n = vec3<f32>(folded, n.z);
     }
     return normalize(n);
+}
+
+// W21: direção → uv do mapa octaédrico (mesma convenção de `render_raster::octahedral`).
+fn oct_encode(n: vec3<f32>) -> vec2<f32> {
+    var p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+    if (n.z < 0.0) {
+        p = (vec2<f32>(1.0) - abs(p.yx)) * sign_not_zero(p);
+    }
+    return p;
+}
+
+fn dir_to_uv(dir: vec3<f32>) -> vec2<f32> {
+    return oct_encode(normalize(dir)) * 0.5 + vec2<f32>(0.5);
 }
 
 // Posição de mundo do pixel a partir da profundidade reverse-Z (inverso da view-projection).
@@ -408,6 +437,86 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, pixel: vec2<u3
     return mix(v0, cascade_visibility(c + 1u, world, n, sun, rot), t);
 }
 
+// --- W21/W24: material estendido (espelho de `material_ext.wgsl`/`material_ext_cpu.rs`) ----------
+// O `gbuffer.ext` carrega `r` = clearcoat, `g` = √clearcoatRoughness e `b` = subsurface (8 bits cada;
+// alvo próprio da W24, porque `gbuffer.material` já guarda o emissivo da W20d). Com os dois pesos em
+// 0 o caminho é o de hoje (o `if` de `fs_direct`/`fs_ambient` mantém a expressão antiga).
+fn ext_clearcoat(ext: vec4<f32>) -> f32 {
+    return clamp(ext.r, 0.0, 1.0);
+}
+
+fn ext_clearcoat_roughness(ext: vec4<f32>) -> f32 {
+    let root = clamp(ext.g, 0.0, 1.0);
+    return root * root;
+}
+
+fn ext_subsurface(ext: vec4<f32>) -> f32 {
+    return clamp(ext.b, 0.0, 1.0);
+}
+
+/// `D_GGX` na forma estável (`N·H²·α² + (1 − N·H²)`), necessária com a rugosidade do coat (0,005)
+/// porque a forma clássica arredonda `α² − 1` para `−1` e divide por zero no polo.
+fn d_ggx_stable(n_dot_h: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let n_dot_h2 = n_dot_h * n_dot_h;
+    let d = n_dot_h2 * a2 + (1.0 - n_dot_h2);
+    return a2 / (PI * d * d);
+}
+
+/// `F_Schlick(V·H, 0,04)` do clearcoat (escalar, espelho de `material_ext_cpu::clearcoat_fresnel`).
+fn clearcoat_fresnel(v_dot_h: f32) -> f32 {
+    let x = 1.0 - clamp(v_dot_h, 0.0, 1.0);
+    return CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * x * x * x * x * x;
+}
+
+/// Lóbulo de clearcoat + translucidez/subsurface de uma luz (mesma ordem de `material_ext.wgsl`).
+fn shade_ext(
+    diffuse: vec3<f32>,
+    specular: vec3<f32>,
+    light: vec3<f32>,
+    n_dot_l: f32,
+    n_dot_v: f32,
+    n_dot_h: f32,
+    v_dot_h: f32,
+    clearcoat: f32,
+    clearcoat_roughness: f32,
+    subsurface: f32,
+) -> vec3<f32> {
+    let n_dot_l_pos = max(n_dot_l, 0.0);
+    let n_dot_v_pos = max(n_dot_v, 0.0);
+    let base = diffuse * n_dot_l_pos + specular;
+    if (clearcoat == 0.0 && subsurface == 0.0) {
+        return base;
+    }
+
+    var diffuse_weight = n_dot_l_pos;
+    var spec = specular;
+    if (subsurface > 0.0) {
+        let wrap = clamp((2.0 + n_dot_l) / 3.0, 0.0, 1.0);
+        // spec: SPEC-MATERIAIS-PBR §5.5 — T = 1 − exp(ln(1 − t)/max(N·V, ε)).
+        let transmission = 1.0 - exp(log(1.0 - SUBSURFACE_THICKNESS_DEFAULT) / max(n_dot_v_pos, SUBSURFACE_NDOTV_EPS));
+        let back = subsurface * transmission * max(-n_dot_l, 0.0);
+        diffuse_weight = min(n_dot_l_pos + (wrap - n_dot_l_pos) * subsurface + back, 1.0);
+        if (n_dot_l < 0.0) {
+            spec = vec3<f32>(0.0);
+        }
+    }
+
+    var out = diffuse * diffuse_weight + spec;
+    if (clearcoat > 0.0) {
+        let alpha = alpha_from_roughness(clearcoat_roughness);
+        let fresnel = clearcoat_fresnel(v_dot_h);
+        let attenuation = clamp(1.0 - clearcoat * fresnel, 0.0, 1.0);
+        if (n_dot_l > 0.0) {
+            let coat = d_ggx_stable(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l_pos, n_dot_v_pos, alpha) * fresnel;
+            out = out * attenuation + clearcoat * coat * light;
+        } else {
+            out = out * attenuation;
+        }
+    }
+    return out;
+}
+
 @fragment
 fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let coord = screen_coord(in.position.xy);
@@ -419,6 +528,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let roughness = textureLoad(gbuffer_normal_rough, coord, 0).w;
     let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
     let material = textureLoad(gbuffer_material, coord, 0);
+    let ext = textureLoad(gbuffer_ext, coord, 0);
     let metalness = material.r;
     // W20d: `g`/`b` são o emissivo R/G, e `a` guarda 7 bits do emissivo B + o bit 0 de "specular
     // desligado". O valor ligado é o mesmo 0,5 (128/255) que o GBuffer v2 guardava no canal G.
@@ -460,7 +570,30 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;
     // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).
     let spec_radiance = min(sun_term * (PI * spec_brdf), vec3<f32>(HDR_F16_MAX));
+    // W21/W24: clearcoat/subsurface do material (0 nos dois ⇒ `direct` é a expressão de hoje).
+    let coat_weight = ext_clearcoat(ext);
+    let coat_roughness = ext_clearcoat_roughness(ext);
+    let subsurface_weight = ext_subsurface(ext);
+    let ext_on = coat_weight > 0.0 || subsurface_weight > 0.0;
     var direct = diffuse * (sun_term + sky_fill) + spec_radiance;
+    if (ext_on) {
+        // O sol entra como luz do `shade_ext`; o preenchimento do céu continua difuso puro.
+        let sun_shade = shade_ext(
+            diffuse,
+            spec_radiance,
+            sun_term * PI,
+            n_dot_l,
+            n_dot_v,
+            n_dot_h,
+            v_dot_h,
+            coat_weight,
+            coat_roughness,
+            subsurface_weight,
+        );
+        direct = sun_shade + diffuse * sky_fill;
+        // O pico do coat (rugosidade 0,005) pode passar do teto do alvo; limita como o especular.
+        direct = min(direct, vec3<f32>(HDR_F16_MAX));
+    }
     // W16a: luzes artificiais pontuais/spot, com o MESMO BRDF do sol (`d_ggx · V · F`).
     // `sample.radiance` é E⊥ em lux; o `/PI` faz o papel de `sun_color = E/π` do sol
     // (E9-LUZES §3). O `if` evita até a soma de zero: cena sem luzes ⇒ saída bit a bit a anterior.
@@ -484,7 +617,23 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                     let v_dot_h_light = max(dot(view, half_vec), 0.0);
                     let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
                     let incident = sample.radiance * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
-                    artificial = artificial + diffuse * incident + incident * (PI * spec_light);
+                    if (ext_on) {
+                        artificial = artificial
+                            + shade_ext(
+                                diffuse,
+                                incident * (PI * spec_light),
+                                incident * PI,
+                                n_dot_l_light,
+                                n_dot_v,
+                                n_dot_h_light,
+                                v_dot_h_light,
+                                coat_weight,
+                                coat_roughness,
+                                subsurface_weight,
+                            );
+                    } else {
+                        artificial = artificial + diffuse * incident + incident * (PI * spec_light);
+                    }
                 }
             }
         }
@@ -567,6 +716,7 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     // W20d: o alfa do albedo carrega o AO do material (canal R); sem textura é 1,0 exato.
     let material_ao = albedo_sample.a;
     let material = textureLoad(gbuffer_material, coord, 0);
+    let ext = textureLoad(gbuffer_ext, coord, 0);
     let metalness = material.r;
     // W20d: mesmo bit de "specular desligado" do `fs_direct` (o canal `a` guarda o emissivo B nos 7 altos).
     let material_alpha_bits = u32(round(material.a * 255.0));
@@ -587,9 +737,58 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let world = world_from_depth(in.position.xy, depth);
     let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_v = max(dot(normal, view), 1e-4);
-    let sky_reflection = sky_radiance_sem_sol(reflect(-view, normal));
+    let reflection_dir = reflect(-view, normal);
     let f0 = f0_de(albedo, metalness, specular_value);
     let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness);
-    let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion;
-    return vec4<f32>(diffuse + specular, 1.0);
+    // W21/W24: material estendido (0 nos dois ⇒ caminho de hoje, sem tocar em nenhuma expressão).
+    let coat_weight = ext_clearcoat(ext);
+    let coat_roughness = ext_clearcoat_roughness(ext);
+    let subsurface_weight = ext_subsurface(ext);
+    let ibl_on = frame.lighting.z > 0.5;
+    if (!ibl_on && coat_weight == 0.0 && subsurface_weight == 0.0) {
+        let sky_reflection = sky_radiance_sem_sol(reflection_dir);
+        let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion;
+        return vec4<f32>(diffuse + specular, 1.0);
+    }
+
+    // W21: especular ambiente pelo IBL do céu — `mapa(mip(√r·5)) · (F0·A + B)` (W15-ibl).
+    // Sem IBL (preset `draft`) o termo volta ao reflexo analítico de Karis de hoje.
+    var specular = vec3<f32>(0.0);
+    if (ibl_on) {
+        let r = clamp(roughness, 0.0, 1.0);
+        let mip = clamp(round(sqrt(r) * IBL_GGX_MIP_MAX), 0.0, IBL_GGX_MIP_MAX);
+        let prefiltered = textureSampleLevel(ibl_prefiltered, ibl_sampler, dir_to_uv(reflection_dir), mip).rgb;
+        let ab = textureSampleLevel(ibl_brdf_lut, ibl_sampler, vec2(n_dot_v * n_dot_v, r), 0.0).rg;
+        specular = prefiltered * (f0 * ab.x + vec3<f32>(ab.y)) * spec_occlusion;
+    } else {
+        specular = sky_radiance_sem_sol(reflection_dir) * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion;
+    }
+
+    // Subsurface no ambiente: o céu é o hemisfério de cima, então `N·L` aproximado por `bent.z`.
+    var diffuse_term = diffuse;
+    if (subsurface_weight > 0.0) {
+        let n_dot_sky = clamp(bent.z, -1.0, 1.0);
+        let wrap = clamp((2.0 + n_dot_sky) / 3.0, 0.0, 1.0);
+        let transmission = 1.0 - exp(log(1.0 - SUBSURFACE_THICKNESS_DEFAULT) / max(n_dot_v, SUBSURFACE_NDOTV_EPS));
+        let back = subsurface_weight * transmission * max(-n_dot_sky, 0.0);
+        let weight = min(mix(1.0, wrap, subsurface_weight) + back, 1.0);
+        diffuse_term = diffuse * weight;
+    }
+
+    // Clearcoat no ambiente: lóbulo com F0 = 0,04; a energia que ele reflete sai do base.
+    if (coat_weight > 0.0) {
+        var coat_env = sky_radiance_sem_sol(reflection_dir);
+        var coat_brdf = env_brdf_karis(vec3<f32>(CLEARCOAT_F0), coat_roughness, n_dot_v);
+        if (ibl_on) {
+            let coat_mip = clamp(round(sqrt(coat_roughness) * IBL_GGX_MIP_MAX), 0.0, IBL_GGX_MIP_MAX);
+            coat_env = textureSampleLevel(ibl_prefiltered, ibl_sampler, dir_to_uv(reflection_dir), coat_mip).rgb;
+            let coat_ab = textureSampleLevel(ibl_brdf_lut, ibl_sampler, vec2(n_dot_v * n_dot_v, coat_roughness), 0.0).rg;
+            coat_brdf = vec3<f32>(CLEARCOAT_F0 * coat_ab.x + coat_ab.y);
+        }
+        let attenuation = clamp(1.0 - coat_weight * clearcoat_fresnel(n_dot_v), 0.0, 1.0);
+        let coat = coat_weight * coat_env * coat_brdf * spec_occlusion;
+        diffuse_term = diffuse_term * attenuation;
+        specular = specular * attenuation + coat;
+    }
+    return vec4<f32>(diffuse_term + specular, 1.0);
 }

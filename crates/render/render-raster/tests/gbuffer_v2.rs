@@ -54,8 +54,8 @@ impl Rig {
             Err(error) => panic!("device wgpu indisponível: {error}"),
         };
         let limits = gpu.device.limits();
-        assert!(limits.max_color_attachment_bytes_per_sample >= 24, "precisa de ≥ 24 B de cor por amostra");
-        assert!(limits.max_color_attachments >= 5, "precisa de ≥ 5 color attachments");
+        assert!(limits.max_color_attachment_bytes_per_sample >= 28, "precisa de ≥ 28 B de cor por amostra");
+        assert!(limits.max_color_attachments >= 6, "precisa de ≥ 6 color attachments");
         let targets = FrameTargets::new(&mut gpu, SIDE, SIDE);
         let pipelines = RasterPipelines::new(&gpu.device);
         let uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -72,6 +72,8 @@ impl Rig {
         let mut quad_gpu = MaterialGpu::neutral();
         quad_gpu.color = [0.2158, 0.2158, 0.2158, 1.0];
         quad_gpu.params = [0.8, 0.25, 0.5, 1.0];
+        // W21/W24: clearcoat = 1, rugosidade 0,005, subsurface 0,5 ⇒ bytes 255, 18 e 128 no `gbuffer.ext`.
+        quad_gpu.ext = [1.0, 0.005, 0.5, 0.5];
         let materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false), MaterialEntry::plain(quad_gpu, false)];
         let vertex_buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("teste.vertices"),
@@ -136,6 +138,7 @@ impl Rig {
                     Some(attachment(&t.gbuffer_material.view)),
                     Some(attachment(&t.gbuffer_geom_normal.view)),
                     Some(attachment(&t.gbuffer_velocity.view)),
+                    Some(attachment(&t.gbuffer_ext.view)),
                 ],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.gbuffer_depth_view,
@@ -196,6 +199,13 @@ fn gbuffer_v2_escreve_normal_material_geometrica_e_velocidade() {
     assert!((material[0] - 0.25).abs() <= 1.0 / 255.0, "metalness = {material:?}");
     // Sem emissivo e com specular 0,5, os canais g/b/a ficam em zero (o specular é reconstruído no `screen.wgsl`).
     assert!(material[1] == 0.0 && material[2] == 0.0 && material[3] == 0.0, "emissivo = {material:?}");
+
+    // W24: `gbuffer.ext` = (clearcoat, √coatRoughness, subsurface, 0) em bytes 255, 18, 128, 0.
+    let ext = rig.center(&rig.targets.gbuffer_ext, 4);
+    assert!((ext[0] - 1.0).abs() < 1e-6, "clearcoat = {ext:?}");
+    assert!((ext[1] - 18.0 / 255.0).abs() < 1e-6, "√clearcoatRoughness = {ext:?}");
+    assert!((ext[2] - 128.0 / 255.0).abs() < 1e-6, "subsurface = {ext:?}");
+    assert_eq!(ext[3], 0.0, "canal a reservado = {ext:?}");
 
     let geom = rig.center(&rig.targets.gbuffer_geom_normal, 2);
     let n = oct_decode([geom[0], geom[1]]);

@@ -3,8 +3,9 @@
 //! Cada grupo de índices de uma malha vira **um draw com o seu material** (fecha `DV-56`). O índice
 //! do material vai no `first_instance` do draw (portável: não exige feature opcional do wgpu) e o
 //! shader o lê como `instance_index`. Texturas não usam `binding_array` (feature opcional): cada
-//! material tem o seu próprio bind group com as três texturas de slot (cor, normal, roughness) e o
-//! sampler, todos com os **mesmos** valores de `MaterialGpu` que o storage buffer carrega.
+//! material tem o seu próprio bind group com as seis texturas de slot (cor, normal, roughness,
+//! metalness, AO e emissivo) e o sampler, todos com os **mesmos** valores de `MaterialGpu` que o
+//! storage buffer carrega.
 //!
 //! Convenções (`CONTRATO-CENA §2.4`, `PLANO-F2 §2.2`):
 //! - `color` é `#rrggbb` sRGB decodificado pela EOTF exata; a textura de cor é `Rgba8UnormSrgb`
@@ -33,7 +34,7 @@ use crate::params::{
 use crate::texture_cpu::CpuImage;
 use crate::upload::{srgb_hex_to_linear, srgb_to_linear};
 
-/// Material na GPU: 96 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
+/// Material na GPU: 112 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct MaterialGpu {
@@ -51,6 +52,8 @@ pub struct MaterialGpu {
     pub flags: [u32; 4],
     /// `rgb`: cor linear do fator emissivo; `a`: intensidade (`cd/m² = rgb · a · textura`). Zero desliga (W20d).
     pub emissive: [f32; 4],
+    /// `x`: clearcoat; `y`: clearcoatRoughness; `z`: subsurface; `w`: thickness normalizada (W21/W24).
+    pub ext: [f32; 4],
 }
 
 impl MaterialGpu {
@@ -64,6 +67,12 @@ impl MaterialGpu {
             offset: [0.0, 0.0, ALPHA_MASK_CUTOFF_DEFAULT, 0.0],
             flags: [0, 0, 0, MATERIAL_FLAG_REPEAT],
             emissive: [0.0; 4],
+            ext: [
+                0.0,
+                crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT,
+                0.0,
+                crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
+            ],
         }
     }
 
@@ -107,6 +116,16 @@ impl MaterialGpu {
                 u32::from(material.texture_mapping.repeat),
             ],
             emissive,
+            ext: [
+                material.clearcoat.clamp(0.0, 1.0),
+                if material.clearcoat_roughness.is_finite() {
+                    material.clearcoat_roughness.clamp(0.0, 1.0)
+                } else {
+                    crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT
+                },
+                material.subsurface.clamp(0.0, 1.0),
+                crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
+            ],
         }
     }
 }
@@ -208,6 +227,69 @@ pub fn specular_from_gbuffer_alpha(alpha: u8) -> f32 {
 #[must_use]
 pub fn emissive_b_from_gbuffer_alpha(alpha: u8) -> f32 {
     f32::from(alpha >> 1) / 127.0
+}
+
+// --- W24: clearcoat/subsurface no alvo próprio `gbuffer.ext` (Rgba8Unorm) ------------------------
+//
+// A W21 empacotava os três escalares no `gbuffer.material` (nibbles em `b`, subsurface em `a`), mas
+// a W20d já usava esses canais para o emissivo. A W24 deu-lhes um alvo: `r` = clearcoat, `g` =
+// √clearcoatRoughness (não linear, para preservar 0,005), `b` = subsurface, `a` = 0. As funções
+// abaixo são o espelho CPU do que `gbuffer.wgsl` escreve e `screen.wgsl` lê (quantização do alvo
+// 8 bits: `round(v · 255)`, leitura `byte / 255`).
+// spec: SPEC-MATERIAIS-PBR §5.4 — clearcoat em [0,1] e rugosidade `α = r²` (glTF direto).
+
+/// Byte `r` do `gbuffer.ext`: peso do clearcoat quantizado em 8 bits (`0` desliga).
+#[must_use]
+pub fn encode_clearcoat(clearcoat: f32) -> u8 {
+    if !clearcoat.is_finite() {
+        return 0;
+    }
+    (clearcoat.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+/// Byte `g` do `gbuffer.ext`: `√clearcoatRoughness` quantizado; `0` quando o clearcoat está desligado.
+///
+/// A raiz preserva a rugosidade pequena (0,005): `√0,005 · 255 = 18,03` ⇒ byte 18 ⇒ `(18/255)² =
+/// 0,0049827`, erro de 0,35 % em vez dos 22 % do valor linear (`1/255 = 0,0039216`).
+#[must_use]
+pub fn encode_clearcoat_roughness(clearcoat: f32, clearcoat_roughness: f32) -> u8 {
+    if !clearcoat.is_finite() || clearcoat <= 0.0 {
+        return 0;
+    }
+    let roughness = if clearcoat_roughness.is_finite() {
+        clearcoat_roughness.clamp(0.0, 1.0)
+    } else {
+        crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT
+    };
+    (roughness.sqrt() * 255.0).round() as u8
+}
+
+/// Byte `b` do `gbuffer.ext`: peso do subsurface/translucidez quantizado em 8 bits.
+#[must_use]
+pub fn encode_subsurface(subsurface: f32) -> u8 {
+    if !subsurface.is_finite() {
+        return 0;
+    }
+    (subsurface.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+/// Peso do clearcoat lido do byte `r` (espelho de `screen.wgsl::ext_clearcoat`).
+#[must_use]
+pub fn decode_clearcoat(byte: u8) -> f32 {
+    f32::from(byte) / 255.0
+}
+
+/// Rugosidade do clearcoat lida do byte `g` (raiz quadrada reversa; espelho de `screen.wgsl`).
+#[must_use]
+pub fn decode_clearcoat_roughness(byte: u8) -> f32 {
+    let root = f32::from(byte) / 255.0;
+    root * root
+}
+
+/// Peso do subsurface lido do byte `b` (espelho de `screen.wgsl::ext_subsurface`).
+#[must_use]
+pub fn decode_subsurface(byte: u8) -> f32 {
+    f32::from(byte) / 255.0
 }
 
 /// Escala de textura válida (metros, > 0); o contrato já recusa valores inválidos, o fallback é 1 m.
@@ -510,14 +592,15 @@ mod tests {
     }
 
     #[test]
-    fn material_gpu_tem_96_bytes_e_neutro_da_f1() {
-        // 4 vec4 (64 B) + flags (16 B) + emissivo (16 B) = 96 B; o vetor a mais é o emissivo da W20d.
-        assert_eq!(std::mem::size_of::<MaterialGpu>(), 96);
+    fn material_gpu_tem_112_bytes_e_neutro_da_f1() {
+        // 5 vec4 (color, params, mapping, offset, flags) = 80 B + emissivo (W20d) + ext (W21) = 112 B.
+        assert_eq!(std::mem::size_of::<MaterialGpu>(), 112);
         let neutral = MaterialGpu::neutral();
         assert!((neutral.color[0] - 0.6).abs() < 1e-6);
         assert!((neutral.params[0] - 1.0).abs() < 1e-6);
         assert_eq!(neutral.flags, [0, 0, 0, 1]);
         assert_eq!(neutral.emissive, [0.0; 4], "sem fator emissivo");
+        assert_eq!(neutral.ext, [0.0, 0.005, 0.0, 0.5]);
     }
 
     #[test]
@@ -635,5 +718,48 @@ mod tests {
         let gpu = MaterialGpu::from_material(&material);
         assert_eq!(gpu.flags[3], 1, "só o bit de repeat sem texturas");
         assert_eq!(gpu.emissive, [1.0, 1.0, 1.0, 4.0]);
+    }
+
+    // --- W21/W24: clearcoat e subsurface no alvo próprio `gbuffer.ext` --------------------------
+
+    #[test]
+    fn clearcoat_e_subsurface_vao_para_bytes_literais_do_alvo_ext() {
+        // clearcoat = 0 desliga o coat e zera a rugosidade (material neutro: ext = [0, 0, 0, 0]).
+        assert_eq!(encode_clearcoat(0.0), 0);
+        assert_eq!(encode_clearcoat_roughness(0.0, 0.005), 0);
+        // clearcoat = 1 e r = 0,005: peso 255; √0,005·255 = 18,0312 → 18; decode (18/255)² = 0,0049827.
+        assert_eq!(encode_clearcoat(1.0), 255);
+        let rough = encode_clearcoat_roughness(1.0, 0.005);
+        assert_eq!(rough, 18);
+        assert!((decode_clearcoat_roughness(rough) - 0.004_982_7).abs() <= 1e-7);
+        // clearcoat = 0,5 ⇒ round(127,5) = 128 ⇒ 128/255 = 0,5019608; subsurface 0,5 ⇒ 128.
+        assert_eq!(encode_clearcoat(0.5), 128);
+        assert!((decode_clearcoat(128) - 0.501_960_8).abs() <= 1e-7);
+        assert_eq!(encode_subsurface(0.5), 128);
+        assert!((decode_subsurface(128) - 0.501_960_8).abs() <= 1e-7);
+        // Limites: fora de [0,1] satura; NaN cai em 0; rugosidade inválida usa 0,005 (⇒ 18).
+        assert_eq!((encode_clearcoat(2.0), encode_clearcoat(f32::NAN)), (255, 0));
+        assert_eq!((encode_subsurface(-1.0), encode_subsurface(f32::NAN)), (0, 0));
+        assert_eq!(encode_clearcoat_roughness(1.0, f32::NAN), 18);
+    }
+
+    #[test]
+    fn material_do_contrato_leva_clearcoat_e_subsurface_para_o_ext() {
+        let mut material = SceneMaterial::renderer_default();
+        assert_eq!(MaterialGpu::from_material(&material).ext, [0.0, 0.005, 0.0, 0.5], "neutro");
+        material.clearcoat = 1.0;
+        material.clearcoat_roughness = 0.005;
+        material.subsurface = 0.5;
+        let gpu = MaterialGpu::from_material(&material);
+        assert_eq!(gpu.ext, [1.0, 0.005, 0.5, 0.5]);
+        // Os bytes que o `gbuffer.wgsl` grava em `gbuffer.ext` (r, g, b, a = 0).
+        assert_eq!(
+            (
+                encode_clearcoat(gpu.ext[0]),
+                encode_clearcoat_roughness(gpu.ext[0], gpu.ext[1]),
+                encode_subsurface(gpu.ext[2]),
+            ),
+            (255, 18, 128)
+        );
     }
 }
