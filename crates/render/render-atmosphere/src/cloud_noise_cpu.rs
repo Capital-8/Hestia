@@ -23,7 +23,12 @@
 //! ~13 MB de processo) numa máquina de 7,7 GB de RAM (medido em 2026-11-25). É custo de boot, uma
 //! vez por `CloudsGpu`, nunca de quadro.
 //!
-//! Nada aqui é usado pela densidade das nuvens ainda: a ficha N3 liga as texturas ao WGSL.
+//! A ficha W28-N3 liga as três texturas à densidade: [`CloudNoiseFields`] reúne os volumes na
+//! resolução de produção e [`production_fields`] os gera **uma vez por processo** (`OnceLock`),
+//! compartilhados pelo `CloudNoise` da GPU e pela referência em CPU (`clouds_cpu`). A média do
+//! canal R da forma medida na geração de produção é 0,396 (percentis 5/50/95 %: 0,133/0,392/0,671).
+
+use std::sync::OnceLock;
 
 use crate::clouds_cpu::hash_u32;
 
@@ -401,6 +406,71 @@ pub fn generate_curl(size: u32, seed: u32) -> Vec<u8> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Campos de produção compartilhados (uma geração por processo)
+// ---------------------------------------------------------------------------------------------
+
+/// Os três volumes de ruído na resolução de produção, prontos para amostragem trilinear.
+///
+/// `shape` é `SHAPE_SIZE³` `Rgba8Unorm` (8 388 608 B), `detail` é `DETAIL_SIZE³` `Rgba8Unorm`
+/// (131 072 B) e `curl` é `CURL_SIZE²` `Rg8Snorm` (32 768 B): 8 552 448 B no total — os mesmos
+/// bytes que [`crate::CloudNoise::texture_bytes`] contabiliza na VRAM.
+pub struct CloudNoiseFields {
+    /// Volume da forma (R = Perlin-Worley; G/B/A = Worley).
+    pub shape: Vec<u8>,
+    /// Volume do detalhe (R/G/B = Worley; A = 1).
+    pub detail: Vec<u8>,
+    /// Curl 2D em `Rg8Snorm`.
+    pub curl: Vec<u8>,
+}
+
+impl CloudNoiseFields {
+    /// Gera os três volumes na resolução de produção (custo de boot, ~1,8 s).
+    #[must_use]
+    pub fn generate() -> Self {
+        Self {
+            shape: generate_shape(SHAPE_SIZE, SHAPE_SEED),
+            detail: generate_detail(DETAIL_SIZE, DETAIL_SEED),
+            curl: generate_curl(CURL_SIZE, CURL_SEED),
+        }
+    }
+
+    /// Amostra trilinear da forma em `p` (período 1,0), como o `sample_cloud_shape` do WGSL.
+    #[must_use]
+    pub fn sample_shape(&self, p: [f32; 3]) -> [f32; 4] {
+        sample_shape(&self.shape, SHAPE_SIZE, p)
+    }
+
+    /// Amostra trilinear do detalhe em `p` (período 1,0), como o `sample_cloud_detail` do WGSL.
+    #[must_use]
+    pub fn sample_detail(&self, p: [f32; 3]) -> [f32; 4] {
+        sample_detail(&self.detail, DETAIL_SIZE, p)
+    }
+
+    /// Amostra bilinear do curl em `p` (período 1,0), como o `sample_cloud_curl` do WGSL.
+    #[must_use]
+    pub fn sample_curl(&self, p: [f32; 2]) -> [f32; 2] {
+        sample_curl(&self.curl, CURL_SIZE, p)
+    }
+
+    /// Bytes dos três volumes (o mesmo número de [`crate::CloudNoise::texture_bytes`]).
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.shape.len() + self.detail.len() + self.curl.len()
+    }
+}
+
+static PRODUCTION: OnceLock<CloudNoiseFields> = OnceLock::new();
+
+/// Os volumes de produção, gerados na primeira chamada e compartilhados pelo resto do processo.
+///
+/// A GPU (`CloudNoise::new`) e a referência em CPU (`clouds_cpu::density_at`) leem **os mesmos**
+/// bytes: o oráculo da CPU não pode divergir da textura que a GPU amostra.
+#[must_use]
+pub fn production_fields() -> &'static CloudNoiseFields {
+    PRODUCTION.get_or_init(CloudNoiseFields::generate)
+}
+
+// ---------------------------------------------------------------------------------------------
 // Amostragem trilinear periódica (referência de CPU para o `textureSampleLevel` do WGSL)
 // ---------------------------------------------------------------------------------------------
 
@@ -621,5 +691,20 @@ mod tests {
         assert_eq!(generate_shape(SHAPE_SIZE, SHAPE_SEED).len(), 128 * 128 * 128 * 4);
         assert_eq!(generate_detail(DETAIL_SIZE, DETAIL_SEED).len(), 32 * 32 * 32 * 4);
         assert_eq!(generate_curl(CURL_SIZE, CURL_SEED).len(), 128 * 128 * 2);
+    }
+
+    /// Os campos compartilhados são gerados uma única vez (`OnceLock`) e somam os mesmos bytes das
+    /// três texturas da GPU (8 552 448).
+    #[test]
+    fn campos_de_producao_sao_unicos_e_somam_os_bytes_das_texturas() {
+        let fields = production_fields();
+        assert_eq!(fields.bytes(), 8_552_448);
+        assert_eq!(fields.bytes(), 8_388_608 + 131_072 + 32_768);
+        assert!(std::ptr::eq(production_fields(), fields), "gerou os campos duas vezes");
+        // A amostra trilinear periódica coincide com a textura: p e p + 1 dão o mesmo valor.
+        let probe = [0.137_f32, 0.421, 0.883];
+        let a = fields.sample_shape(probe);
+        let b = fields.sample_shape([probe[0] + 1.0, probe[1] + 1.0, probe[2] + 1.0]);
+        assert!((a[0] - b[0]).abs() < 1e-5, "forma não periódica: {a:?} vs {b:?}");
     }
 }

@@ -1,24 +1,27 @@
-//! Referência em CPU das nuvens volumétricas (W14b).
+//! Referência em CPU das nuvens volumétricas (W14b; densidade Nubis na W28-N3).
 //!
-//! Mesma matemática do WGSL (`shaders/clouds.wgsl`), pura e determinística: ruído fBm com semente
-//! fixa (sem tempo, sem `HashMap`, sem aleatoriedade), densidade §4.1–§4.2, marcha e iluminação
-//! §4.3, cirros §4.4 e sombra de nuvem §2.6. É o oráculo dos testes literais e do teste de GPU
-//! (ignorado fora da janela de qualidade).
+//! Mesma matemática do WGSL (`shaders/clouds.wgsl`), pura e determinística: mapa de clima 2D com
+//! semente fixa (sem tempo, sem `HashMap`, sem aleatoriedade), perfil vertical por tipo (estrato,
+//! cúmulo, cúmulo-nimbo), forma pelo volume Perlin-Worley 128³, erosão pelo detalhe 32³ com curl,
+//! marcha e iluminação §4.3, cirros §4.4 e sombra de nuvem §2.6. É o oráculo dos testes literais e
+//! do teste de GPU (ignorado fora da janela de qualidade).
 //!
 //! Unidades: mundo em metros (Z-up), densidade em m⁻¹, irradiância em lx (na ligação física) e
 //! radiância em cd/m² linear. Desvios declarados em [`crate::clouds`]: laje horizontal local,
 //! assets procedurais e `contrails` desligado.
 
+use crate::cloud_noise_cpu::{production_fields, CloudNoiseFields};
 use crate::clouds::{
     CIRRUS_EXTINCTION, CIRRUS_GAIN_HIGH, CIRRUS_GAIN_LOW, CIRRUS_HORIZON_EPS, CIRRUS_LIGHT_TAU, CIRRUS_NOISE_FREQ, CIRRUS_NOISE_HIGH, CIRRUS_NOISE_LOW,
     CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW,
     CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
-    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_DENSITY_BASE, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_STEPS,
+    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH,
+    CLOUD_DENSITY_BASE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_STEPS,
     CLOUD_LIGHT_STEP_M, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING,
-    CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD,
-    CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_NOISE,
-    CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN,
-    CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY,
+    CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G,
+    CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY,
+    CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
 };
 use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
@@ -36,7 +39,7 @@ pub struct CloudsParams {
     pub thickness: f32,
     /// Limiar de cobertura: 0 = sem nuvem, 1 = teto cheio (§4.1).
     pub density: f32,
-    /// Mistura entre as duas coberturas do weather (§4.1).
+    /// Mistura de tipos (W28-N3): 0 = estrato, 0,5 = cúmulo, 1 = cúmulo-nimbo (§4.2).
     pub variety: f32,
     /// Limiar dos cirros: 0 = sem cirros (§4.4).
     pub cirrus: f32,
@@ -200,20 +203,6 @@ fn noise2(p: [f32; 2], seed: u32) -> f32 {
     lerp(lerp(c00, c10, w[0]), lerp(c01, c11, w[0]), w[1])
 }
 
-fn noise3(p: [f32; 3], seed: u32) -> f32 {
-    let ix = p[0].floor();
-    let iy = p[1].floor();
-    let iz = p[2].floor();
-    let f = [p[0] - ix, p[1] - iy, p[2] - iz];
-    let w = [smooth_ramp(f[0]), smooth_ramp(f[1]), smooth_ramp(f[2])];
-    let (i, j, k) = (ix as i32, iy as i32, iz as i32);
-    let x00 = lerp(hash_unit(i, j, k, seed), hash_unit(i + 1, j, k, seed), w[0]);
-    let x10 = lerp(hash_unit(i, j + 1, k, seed), hash_unit(i + 1, j + 1, k, seed), w[0]);
-    let x01 = lerp(hash_unit(i, j, k + 1, seed), hash_unit(i + 1, j, k + 1, seed), w[0]);
-    let x11 = lerp(hash_unit(i, j + 1, k + 1, seed), hash_unit(i + 1, j + 1, k + 1, seed), w[0]);
-    lerp(lerp(x00, x10, w[1]), lerp(x01, x11, w[1]), w[2])
-}
-
 fn fbm2(p: [f32; 2], seed: u32, octaves: u32) -> f32 {
     let mut q = p;
     let mut amp = 0.5;
@@ -223,24 +212,6 @@ fn fbm2(p: [f32; 2], seed: u32, octaves: u32) -> f32 {
         sum += amp * noise2(q, seed.wrapping_add(octave.wrapping_mul(1013)));
         norm += amp;
         q = [q[0] * 2.0 + 17.0, q[1] * 2.0 + 31.0];
-        amp *= 0.5;
-    }
-    if norm > 0.0 {
-        sum / norm
-    } else {
-        0.0
-    }
-}
-
-fn fbm3(p: [f32; 3], seed: u32, octaves: u32) -> f32 {
-    let mut q = p;
-    let mut amp = 0.5;
-    let mut sum = 0.0;
-    let mut norm = 0.0;
-    for octave in 0..octaves {
-        sum += amp * noise3(q, seed.wrapping_add(octave.wrapping_mul(1013)));
-        norm += amp;
-        q = [q[0] * 2.0 + 17.0, q[1] * 2.0 + 31.0, q[2] * 2.0 + 47.0];
         amp *= 0.5;
     }
     if norm > 0.0 {
@@ -261,15 +232,24 @@ pub fn normalize3(v: [f32; 3]) -> [f32; 3] {
     }
 }
 
-/// Surrogate procedural do `weather` 512² (§4.1): `(tipo, cobertura G, cobertura B)` em `[0,1]`.
+/// Contraste do weather (mapa de clima suave, `CLOUD_WEATHER_CONTRAST`).
+fn weather_contrast(n: f32) -> f32 {
+    (0.5 + (n - 0.5) * CLOUD_WEATHER_CONTRAST).clamp(0.0, 1.0)
+}
+
+/// Mapa de clima 2D procedural (§4.1): `(tipo, cobertura, precipitação)` em `[0,1]`.
+///
+/// As manchas têm 1–3 km (`CLOUD_WEATHER_FREQ`); o contraste é suave (1,3) para o mapa ser uma
+/// mancha contínua e não ruído. O canal de tipo é a base local do perfil vertical; a cobertura é o
+/// limiar de `density`; a precipitação adensa a base (escuridão do cúmulo-nimbo).
 #[must_use]
 pub fn weather(p: [f32; 3], offset: [f32; 2]) -> [f32; 3] {
     let uv = ((p[0] + offset[0]) * CLOUD_WEATHER_SCALE, (p[1] + offset[1]) * CLOUD_WEATHER_SCALE);
     let sample = [uv.0 * CLOUD_WEATHER_FREQ, uv.1 * CLOUD_WEATHER_FREQ];
     [
-        contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
-        contrast(fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES)),
-        contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
     ]
 }
 
@@ -278,6 +258,10 @@ pub fn weather(p: [f32; 3], offset: [f32; 2]) -> [f32; 3] {
 // ---------------------------------------------------------------------------------------------
 
 /// Perfil vertical por "tipo" (§4.2): `smoothstep(a.xy, h) · smoothstep(a.zw, h)`.
+///
+/// `kind` é a mistura 0→1 dos três tipos da spec: 0 = **estrato** (`(0; 0,06; 0,13; 0,08)`: baixo e
+/// achatado), 0,5 = **cúmulo** (`(0; 0,2; 0,7; 0,4)`: base reta, topo arredondado) e 1 =
+/// **cúmulo-nimbo** (`(0,1; 0,4; 1,0; 0,8)`: alto, da base ao topo).
 #[must_use]
 pub fn vertical_profile(h: f32, kind: f32) -> f32 {
     let r = kind.clamp(0.0, 1.0);
@@ -290,9 +274,52 @@ pub fn vertical_profile(h: f32, kind: f32) -> f32 {
     smooth01(a[0], a[1], h) * smooth01(a[2], a[3], h)
 }
 
+/// Tipo local da nuvem: `variety` escolhe a mistura global (0 = estrato, 0,5 = cúmulo,
+/// 1 = cúmulo-nimbo) e o canal de tipo do weather a desloca em ±0,3 (`CLOUD_TYPE_DRIFT`).
+#[must_use]
+pub fn type_kind(variety: f32, weather_type: f32) -> f32 {
+    (variety + CLOUD_TYPE_DRIFT * (weather_type - 0.5)).clamp(0.0, 1.0)
+}
+
+/// Erosão da borda (§4.1, modelo Nubis): devolve a cobertura `ratio` depois de comer as bordas com
+/// a textura de detalhe (`detail`, 1 no ponto de feature do Worley) e **mais** no topo.
+///
+/// A força sobe da base (`CLOUD_EROSION_BASE`) ao topo (`CLOUD_EROSION_TOP`); o miolo
+/// (`ratio = 1`) nunca é erodido (`edge = 0`) e a borda rasa (`ratio → 0`) é a mais comida. A
+/// fórmula `(r − k)/(1 − k)` com `k = força · (1 − detail) · edge` preserva a monotonia em `r`.
+#[must_use]
+pub fn erode_coverage(ratio: f32, detail: f32, h: f32) -> f32 {
+    let r = ratio.clamp(0.0, 1.0);
+    let strength = lerp(CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, h.clamp(0.0, 1.0));
+    let edge = 1.0 - r;
+    let k = (strength * (1.0 - detail.clamp(0.0, 1.0)) * edge).clamp(0.0, 0.999);
+    ((r - k) / (1.0 - k)).clamp(0.0, 1.0)
+}
+
+/// Valor da textura de detalhe 32³ em `[0,1]` na posição normalizada `d` (domínio da forma),
+/// distorcida pelo curl 2D em `xy` (`CLOUD_CURL_STRENGTH`).
+fn detail_at(d: [f32; 3], noise: &CloudNoiseFields) -> f32 {
+    let curl = noise.sample_curl([d[0] * CLOUD_CURL_SCALE, d[1] * CLOUD_CURL_SCALE]);
+    let detail = noise.sample_detail([
+        (d[0] + curl[0] * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
+        (d[1] + curl[1] * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
+        d[2] * CLOUD_DETAIL_SCALE,
+    ]);
+    CLOUD_DETAIL_WEIGHTS[0] * detail[0] + CLOUD_DETAIL_WEIGHTS[1] * detail[1] + CLOUD_DETAIL_WEIGHTS[2] * detail[2]
+}
+
 /// Densidade da nuvem em `p` (mundo, metros), em m⁻¹ (§4.1). Fora da laje ou sob o limiar: 0.
+///
+/// Usa os volumes de produção ([`production_fields`], gerados uma vez por processo); para injetar
+/// outros volumes use [`density_at_with`].
 #[must_use]
 pub fn density_at(p: [f32; 3], params: &CloudsParams) -> f32 {
+    density_at_with(p, params, production_fields())
+}
+
+/// [`density_at`] com os volumes de ruído explícitos (mesma matemática do `clouds.wgsl`).
+#[must_use]
+pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFields) -> f32 {
     if params.thickness <= 0.0 {
         return 0.0;
     }
@@ -301,24 +328,33 @@ pub fn density_at(p: [f32; 3], params: &CloudsParams) -> f32 {
         return 0.0;
     }
     let w = weather(p, params.offset);
-    let mut cov = lerp(w[2], w[1], params.variety);
+    let profile = vertical_profile(h, type_kind(params.variety, w[0]));
+    if profile <= 0.0 {
+        return 0.0;
+    }
     // O remap de §4.1 só é definido com limiar ≤ 1; o contrato diz 0 = sem nuvem e 1 = teto cheio,
     // então o limiar satura em 1 (densidade < 0,5 deixaria o denominador negativo).
-    let threshold = (1.0 - params.density + 0.5 * h).clamp(0.0, 1.0);
-    cov = ((cov - threshold) / (CLOUD_COVERAGE_EPSILON - threshold)).clamp(0.0, 1.0);
-    cov *= vertical_profile(h, w[0]);
+    let threshold = (1.0 - params.density + CLOUD_COVERAGE_HEIGHT * h).clamp(0.0, 1.0);
+    let cov = ((w[1] - threshold) / (CLOUD_COVERAGE_EPSILON - threshold)).clamp(0.0, 1.0) * profile;
     if cov < CLOUD_COVERAGE_MIN {
         return 0.0;
     }
+    // Domínio da forma: mundo/(1,5·thickness), deslocado pelo vento no plano horizontal (Z-up).
     let domain = params.thickness * CLOUD_NOISE_DOMAIN;
-    let q = [
-        (p[0] / domain + params.wind_offset[0]) * CLOUD_NOISE_FREQ,
-        (p[1] / domain + params.wind_offset[1]) * CLOUD_NOISE_FREQ,
-        (p[2] / domain) * CLOUD_NOISE_FREQ,
-    ];
-    let n = 1.0 - fbm3(q, CLOUD_SEED_NOISE, CLOUD_NOISE_OCTAVES);
+    let d = [p[0] / domain + params.wind_offset[0], p[1] / domain + params.wind_offset[1], p[2] / domain];
+    // Forma = remap da textura 128³ (R = Perlin-Worley) pela cobertura (§4.1).
+    let shape = (noise.sample_shape(d)[0] * CLOUD_SHAPE_GAIN).clamp(0.0, 1.0);
+    let n = 1.0 - shape;
     let ratio = ((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n)).clamp(0.0, 1.0);
-    CLOUD_DENSITY_BASE * lerp((1.0 - 2.0 * w[0]).max(0.0), 1.0, h) * (CLOUD_COVERAGE_GAIN * ratio).powf(1.0 - h)
+    // Fora da forma (ratio 0) a densidade é 0: evita amostrar detalhe e curl na maioria dos passos.
+    if ratio <= 0.0 {
+        return 0.0;
+    }
+    // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl.
+    let eroded = erode_coverage(ratio, detail_at(d, noise), h);
+    // Base escura: a precipitação adensa a base (1−h) em até `CLOUD_PRECIP_GAIN`.
+    let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * w[2].clamp(0.0, 1.0) * (1.0 - h);
+    CLOUD_DENSITY_BASE * precip_gain * (CLOUD_COVERAGE_GAIN * eroded).powf(1.0 - h)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -685,6 +721,22 @@ mod tests {
         assert_eq!(result.radiance, [0.0, 0.0, 0.0]);
     }
 
+    /// Densidade 0 ⇒ nenhuma nuvem em **nenhum** ponto da laje (contrato: 0 = sem nuvem) e sombra
+    /// no chão exatamente 1.
+    #[test]
+    fn densidade_zero_nao_gera_nuvem_em_nenhum_ponto() {
+        let clouds = params(0.0);
+        for iz in 0..8 {
+            for iy in 0..16 {
+                for ix in 0..16 {
+                    let p = [ix as f32 * 350.0 - 2800.0, iy as f32 * 350.0 - 2800.0, 1200.0 + (iz as f32 + 0.5) * 100.0];
+                    assert_eq!(density_at(p, &clouds), 0.0, "densidade em {p:?}");
+                }
+            }
+        }
+        assert_eq!(cloud_shadow_at([200.0, -400.0, 0.0], &clouds, &lighting()), 1.0);
+    }
+
     #[test]
     fn perfil_vertical_zero_fora_da_camada_base_espessura() {
         let clouds = params(0.8);
@@ -694,10 +746,167 @@ mod tests {
         assert_eq!(vertical_profile(1.5, 0.5), 0.0);
     }
 
+    /// Perfis verticais por tipo (§4.2), com os literais da spec: estrato (kind 0) baixo e
+    /// achatado, cúmulo (kind 0,5) com base reta em 0,2 e topo em 0,7, cúmulo-nimbo (kind 1) da
+    /// base (0,1) ao topo (1,0). Nas bordas da faixa o perfil é exatamente 0; no platô, 1.
+    #[test]
+    fn perfis_por_tipo_batem_com_os_literais_da_spec() {
+        // Estrato (0; 0,06; 0,13; 0,08): zero em 0 e a partir de 0,13; platô [0,06; 0,08].
+        assert_eq!(vertical_profile(0.0, 0.0), 0.0);
+        assert_eq!(vertical_profile(0.13, 0.0), 0.0);
+        assert_eq!(vertical_profile(0.07, 0.0), 1.0);
+        // Cúmulo (0; 0,2; 0,7; 0,4): zero em 0 e em 0,7; platô [0,2; 0,4].
+        assert_eq!(vertical_profile(0.0, 0.5), 0.0);
+        assert_eq!(vertical_profile(0.7, 0.5), 0.0);
+        assert_eq!(vertical_profile(0.3, 0.5), 1.0);
+        // Cúmulo-nimbo (0,1; 0,4; 1,0; 0,8): zero em 0,1 e em 1,0; platô [0,4; 0,8].
+        assert_eq!(vertical_profile(0.1, 1.0), 0.0);
+        assert_eq!(vertical_profile(1.0, 1.0), 0.0);
+        assert_eq!(vertical_profile(0.6, 1.0), 1.0);
+        // O estrato não chega ao meio da laje e o cúmulo-nimbo cobre a coluna toda.
+        assert_eq!(vertical_profile(0.5, 0.0), 0.0);
+        assert!(vertical_profile(0.5, 1.0) > vertical_profile(0.5, 0.0));
+    }
+
+    /// `variety` escolhe a mistura global (0 = estrato, 0,5 = cúmulo, 1 = cúmulo-nimbo) e o tipo
+    /// do weather desloca em ±0,3 (`CLOUD_TYPE_DRIFT = 0,6`).
+    #[test]
+    fn variedade_escolhe_a_mistura_de_tipos() {
+        assert_eq!(type_kind(0.0, 0.5), 0.0);
+        assert_eq!(type_kind(0.5, 0.5), 0.5);
+        assert_eq!(type_kind(1.0, 0.5), 1.0);
+        assert!((type_kind(0.5, 0.0) - 0.2).abs() < 1e-6, "{}", type_kind(0.5, 0.0));
+        assert!((type_kind(0.5, 1.0) - 0.8).abs() < 1e-6, "{}", type_kind(0.5, 1.0));
+        assert_eq!(type_kind(0.1, 0.0), 0.0, "satura em 0");
+        assert_eq!(type_kind(0.9, 1.0), 1.0, "satura em 1");
+    }
+
+    /// Erosão da borda (§4.1): o miolo (`ratio = 1`) nunca é erodido, a borda rasa é, e o topo é
+    /// mais erodido que a base. Literais: `(r − k)/(1 − k)` com `k = força · (1 − detalhe) · (1 − r)`.
+    #[test]
+    fn erosao_diminui_a_cobertura_na_borda_e_mais_no_topo() {
+        // Base: força 0,25; borda de r = 0,5 → k = 0,25·0,5 = 0,125 → 0,375/0,875.
+        assert!((erode_coverage(0.5, 0.0, 0.0) - 0.428_571_4).abs() < 1e-6);
+        // Topo: força 0,55 → k = 0,275 → 0,225/0,725.
+        assert!((erode_coverage(0.5, 0.0, 1.0) - 0.310_344_8).abs() < 1e-6);
+        assert!(erode_coverage(0.5, 0.0, 1.0) < erode_coverage(0.5, 0.0, 0.0), "topo tem de erodir mais");
+        // r = 0,2 na base: k = 0,25·0,8 = 0,2 → zero exato (a borda some).
+        assert_eq!(erode_coverage(0.2, 0.0, 0.0), 0.0);
+        // No ponto de feature do Worley (detalhe = 1) não há erosão; o miolo (r = 1) nunca erode.
+        assert_eq!(erode_coverage(0.5, 1.0, 1.0), 0.5);
+        assert_eq!(erode_coverage(1.0, 0.0, 1.0), 1.0);
+    }
+
+    /// Fim a fim: zerar o detalhe (erosão máxima, `detalhe = 0`) só pode **diminuir** a densidade, e
+    /// diminui de fato em alguma borda.
+    #[test]
+    fn erosao_do_detalhe_reduz_a_densidade_na_borda() {
+        let fields = production_fields();
+        let sem_detalhe = CloudNoiseFields {
+            shape: fields.shape.clone(),
+            detail: vec![0; fields.detail.len()],
+            curl: fields.curl.clone(),
+        };
+        let clouds = params(0.6);
+        let mut estritamente_menor = false;
+        for iz in 0..6 {
+            for iy in 0..12 {
+                for ix in 0..12 {
+                    let p = [ix as f32 * 400.0 - 2200.0, iy as f32 * 400.0 - 2200.0, 1200.0 + (iz as f32 + 0.5) * 120.0];
+                    let com = density_at_with(p, &clouds, fields);
+                    let sem = density_at_with(p, &clouds, &sem_detalhe);
+                    assert!(sem <= com + 1e-6, "erosão aumentou a densidade em {p:?}: {sem} > {com}");
+                    estritamente_menor |= sem < com - 1e-6;
+                }
+            }
+        }
+        assert!(estritamente_menor, "nenhuma borda foi erodida");
+    }
+
+    /// A densidade é determinística (FNV dos bits em três execuções) e o vento desloca o domínio.
+    #[test]
+    fn densidade_e_deterministica_e_o_vento_muda_o_dominio() {
+        let hash = |wind: [f32; 2]| {
+            let clouds = CloudsParams {
+                base_height: 1200.0,
+                thickness: 800.0,
+                density: 0.6,
+                variety: 0.5,
+                cirrus: 0.0,
+                contrails: 0,
+                offset: [0.0, 0.0],
+                wind_offset: wind,
+            };
+            let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+            for iz in 0..6 {
+                for iy in 0..12 {
+                    for ix in 0..12 {
+                        let p = [ix as f32 * 420.0 - 2500.0, iy as f32 * 420.0 - 2500.0, 1200.0 + (iz as f32 + 0.5) * 120.0];
+                        for byte in density_at(p, &clouds).to_bits().to_le_bytes() {
+                            hash ^= u64::from(byte);
+                            hash = hash.wrapping_mul(0x0100_0000_01b3);
+                        }
+                    }
+                }
+            }
+            hash
+        };
+        let a = hash([0.0, 0.0]);
+        assert_eq!(a, hash([0.0, 0.0]));
+        assert_eq!(a, hash([0.0, 0.0]));
+        assert_ne!(a, 0);
+        assert_ne!(a, hash([0.05, 0.0]), "o vento não deslocou o domínio");
+    }
+
+    /// O mapa de clima é um campo suave em [0,1]: o tipo, a cobertura e a precipitação não pulam
+    /// de um ponto para o vizinho (manchas de 1–3 km, não ruído de pixel).
+    #[test]
+    fn weather_e_suave_e_fica_entre_zero_e_um() {
+        let mut p = [0.0_f32, 0.0, 1200.0];
+        for step in 0..400 {
+            let w = weather(p, [0.0, 0.0]);
+            let next = weather([p[0] + 25.0, p[1] + 25.0, p[2]], [0.0, 0.0]);
+            for channel in 0..3 {
+                assert!((0.0..=1.0).contains(&w[channel]), "canal {channel} fora de [0,1]: {}", w[channel]);
+                assert!(
+                    (next[channel] - w[channel]).abs() < 0.1,
+                    "salto de {:.3} no canal {channel} (passo {step})",
+                    (next[channel] - w[channel]).abs()
+                );
+            }
+            p = [p[0] + 37.0, p[1] - 23.0, p[2]];
+        }
+    }
+
+    /// A calibração de `CLOUD_SHAPE_GAIN`: a média do canal R do volume 128³ de produção é 0,396 e o
+    /// ganho 1,25 a leva para ~0,5 (a semântica "density = cobertura" de §4.1).
+    #[test]
+    fn ganho_da_forma_normaliza_a_media_do_volume() {
+        let fields = production_fields();
+        let mut sum = 0.0;
+        let mut count = 0.0;
+        for iz in 0..8 {
+            for iy in 0..16 {
+                for ix in 0..16 {
+                    let p = [(ix as f32 + 0.5) / 16.0, (iy as f32 + 0.5) / 16.0, (iz as f32 + 0.5) / 8.0];
+                    sum += fields.sample_shape(p)[0];
+                    count += 1.0;
+                }
+            }
+        }
+        let mean = sum / count;
+        assert!((mean - 0.396).abs() < 0.02, "média da forma {mean}");
+        let normalized = mean * CLOUD_SHAPE_GAIN;
+        assert!((0.48..=0.52).contains(&normalized), "média normalizada {normalized}");
+    }
+
     #[test]
     fn transmitancia_cai_com_a_densidade() {
         let eye = [0.0, 0.0, 0.0];
-        let dir = normalize3([0.35, 0.15, 1.0]);
+        // Com o mapa de clima novo um raio qualquer pode passar numa clareira ou atravessar uma
+        // nuvem tão densa que o *early out* de 0,001 truncaria a marcha; o teste precisa de um raio
+        // que cruze uma nuvem fina (T > 0,05 até em densidade 1).
+        let dir = direcao_com_nuvem_fina(eye, &params(1.0));
         let mut previous = 1.0f32;
         let mut quedas = 0;
         for step in 0..=10 {
@@ -705,8 +914,10 @@ mod tests {
             assert!((0.0..=1.0).contains(&result.transmittance), "transmitância {}", result.transmittance);
             assert!(
                 result.transmittance <= previous + 1e-6,
-                "densidade {} subiu a transmitância",
-                step as f32 / 10.0
+                "densidade {} subiu a transmitância: {:.6} > {:.6}",
+                step as f32 / 10.0,
+                result.transmittance,
+                previous
             );
             if result.transmittance < previous - 1e-4 {
                 quedas += 1;
@@ -734,8 +945,9 @@ mod tests {
         assert!(algum_escuro, "nenhum ponto ficou na sombra com densidade 1");
     }
 
-    /// Primeira direção de uma lista fixa cujo raio atravessa nuvem (transmitância < 0,9): com as manchas de
-    /// ~1,8 km do `weather` um raio qualquer pode passar entre nuvens, e os testes precisam de um que acerte.
+    /// Primeira direção de uma lista fixa cujo raio atravessa nuvem (transmitância < 0,9): com as
+    /// manchas de 1–3 km do `weather` (W28-N3) um raio qualquer pode passar entre nuvens, e os
+    /// testes precisam de um que acerte.
     fn direcao_com_nuvem(eye: [f32; 3], clouds: &CloudsParams) -> [f32; 3] {
         for x in -8..=8 {
             for y in -8..=8 {
@@ -746,6 +958,21 @@ mod tests {
             }
         }
         panic!("nenhuma direção da lista atravessa nuvem");
+    }
+
+    /// Direção que cruza uma nuvem **fina**: `0,05 < T < 0,9` na densidade dada. Evita o *early
+    /// out* de 0,001 da marcha, que truncaria a comparação entre densidades.
+    fn direcao_com_nuvem_fina(eye: [f32; 3], clouds: &CloudsParams) -> [f32; 3] {
+        for x in -8..=8 {
+            for y in -8..=8 {
+                let dir = normalize3([x as f32 * 0.25, y as f32 * 0.25, 1.0]);
+                let transmittance = march(eye, dir, clouds, &lighting(), 7).transmittance;
+                if (0.05..0.9).contains(&transmittance) {
+                    return dir;
+                }
+            }
+        }
+        panic!("nenhuma direção da lista cruza nuvem fina");
     }
 
     #[test]

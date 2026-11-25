@@ -37,6 +37,11 @@ Densidade `0,12·mix(max(0,1−2·w.r),1,h)·pow(5·saturate((cov−0,6n)/(1−0
 `T_nuvem(τ)·powder·fase(−0,2; 0,8; peso 0,7; μ por canal)·sol + 0,2·LUT_irr·perfil + 15e−8·tinta`;
 cirros em duas camadas 2D; sombra `exp(−Σρ·ds)` ao longo do sol.
 
+**W28-N3 (2026-11-25):** a densidade passou ao modelo Nubis — mapa de clima 2D (tipo, cobertura
+e precipitação) com manchas de 1–3 km, perfil por tipo (estrato/cúmulo/cúmulo-nimbo), forma pelo
+volume Perlin-Worley 128³ (ganho 1,25) e erosão pelo detalhe 32³ com curl; a base escura vem do
+ganho de precipitação (o canal R do weather virou o tipo). Detalhes em `W28-N3-tipos.md`.
+
 ## Decisões em aberto (3 linhas)
 1. Laje **horizontal local** em vez de casca esférica: o céu esférico é do `sky_gpu`; nuvens locais
    ficam coerentes com offsets de até ±20 km do contrato e com ray marching barato.

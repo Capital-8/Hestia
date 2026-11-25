@@ -14,7 +14,7 @@
 //! Grupo de bindings: **2** (o 0 é o uniforme do quadro e o 1 as saídas de `clouds.wgsl`), com
 //! `0/1` = forma/detalhe (`texture_3d<f32>`), `2` = curl (`texture_2d<f32>`) e `3` = sampler
 //! `Filtering`. O shader [`CLOUD_NOISE_WGSL`] expõe `sample_cloud_shape` / `sample_cloud_detail` /
-//! `sample_cloud_curl`. Nenhuma densidade de nuvem lê essas texturas ainda; a N3 liga.
+//! `sample_cloud_curl`. A densidade da N3 (`clouds.wgsl`) concatena este módulo e amostra os três.
 
 use crate::cloud_noise_cpu as cpu;
 
@@ -47,19 +47,19 @@ pub struct CloudNoise {
 impl CloudNoise {
     /// Gera a forma, o detalhe e o curl em CPU, envia para a GPU (uma vez) e monta o bind group.
     ///
-    /// Custo de boot documentado em [`cpu::generate_shape`]: ~1,8 s e ~8 MiB para os três volumes.
+    /// Os volumes vêm de [`cpu::production_fields`] (gerados uma única vez por processo e
+    /// compartilhados com a referência em CPU). Custo de boot documentado em
+    /// [`cpu::generate_shape`]: ~1,8 s e ~8 MiB.
     #[must_use]
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        let shape_data = cpu::generate_shape(cpu::SHAPE_SIZE, cpu::SHAPE_SEED);
-        let detail_data = cpu::generate_detail(cpu::DETAIL_SIZE, cpu::DETAIL_SEED);
-        let curl_data = cpu::generate_curl(cpu::CURL_SIZE, cpu::CURL_SEED);
+        let fields = cpu::production_fields();
 
         let shape = create_texture_3d(device, "hestia.clouds.shape", cpu::SHAPE_SIZE, CLOUD_SHAPE_FORMAT);
         let detail = create_texture_3d(device, "hestia.clouds.detail", cpu::DETAIL_SIZE, CLOUD_DETAIL_FORMAT);
         let curl = create_texture_2d(device, "hestia.clouds.curl", cpu::CURL_SIZE, CLOUD_CURL_FORMAT);
-        upload_3d(queue, &shape, cpu::SHAPE_SIZE, 4, &shape_data);
-        upload_3d(queue, &detail, cpu::DETAIL_SIZE, 4, &detail_data);
-        upload_2d(queue, &curl, cpu::CURL_SIZE, 2, &curl_data);
+        upload_3d(queue, &shape, cpu::SHAPE_SIZE, 4, &fields.shape);
+        upload_3d(queue, &detail, cpu::DETAIL_SIZE, 4, &fields.detail);
+        upload_2d(queue, &curl, cpu::CURL_SIZE, 2, &fields.curl);
 
         let shape_view = shape.create_view(&wgpu::TextureViewDescriptor {
             label: Some("hestia.clouds.shape"),
