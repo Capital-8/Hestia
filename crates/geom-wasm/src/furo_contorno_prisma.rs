@@ -88,6 +88,8 @@ pub enum ErroPrisma {
     Vao(ErroFuro),
     /// Parede curva inválida (raio, vão angular demais, topo inclinado junto com curva).
     Curva(String),
+    /// Inclinação inválida (não finita) ou referência do cisalhamento inválida.
+    Inclinacao(String),
     Manifold(String),
 }
 
@@ -163,14 +165,44 @@ pub(crate) fn preparar_planta(k: usize, c: &CamadaPrisma) -> Result<(Vec<Poligon
     Ok((saida, area))
 }
 
-/// Cortador: contorno [x, z] extrudado em y cobrindo `[s0 - FOLGA_S, s1 + FOLGA_S]`.
-fn cortador(v: &Vao, s0: f64, s1: f64) -> Manifold {
+/// Cortador: contorno [x, z] extrudado em y cobrindo `[s0 - FOLGA_S, s1 + FOLGA_S]`. Com `inclinacao`
+/// (radianos, com sinal) o cortador é cisalhado em z: `z -= (y - s_ref)·sen(θ)`, o prisma perpendicular às faces
+/// de uma parede inclinada (o contorno já vem comprimido em z por `cos(θ)`).
+fn cortador(v: &Vao, s0: f64, s1: f64, inclinacao: Option<f64>, s_ref: f64) -> Manifold {
     let anel: Vec<Vec2> = v.contorno.iter().map(|p| Vec2::new(p[0], p[1])).collect();
     let profundidade = (s1 - s0) + 2.0 * FOLGA_S;
     // Mesma construção de `furo_contorno::cortador`: extrude em +z, rotate(90,0,0) leva (x,y,z) a (x,-z,y).
-    Manifold::extrude(&vec![anel], profundidade, 0, 0.0, Vec2::new(1.0, 1.0))
+    let m = Manifold::extrude(&vec![anel], profundidade, 0, 0.0, Vec2::new(1.0, 1.0))
         .rotate(90.0, 0.0, 0.0)
-        .translate(Vec3::new(v.x, s1 + FOLGA_S, v.soleira))
+        .translate(Vec3::new(v.x, s1 + FOLGA_S, v.soleira));
+    cisalhar(m, inclinacao, s_ref, rampa(v))
+}
+
+/// Vão que abre pelo piso (`soleira` 0) não pode ter a base cisalhada para fora da parede: como no retângulo atual
+/// (`tiltCutZ`), a base fica horizontal e o cisalhamento cresce até o topo do contorno. Devolve `(base, topo)` nesse caso.
+fn rampa(v: &Vao) -> Option<(f64, f64)> {
+    if v.soleira > 1e-6 {
+        return None;
+    }
+    let z_max = v.contorno.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
+    (z_max.is_finite() && z_max > 1e-9).then_some((v.soleira, v.soleira + z_max))
+}
+
+/// Cisalhamento do cortador em z ao longo de s (parede inclinada): `z -= (y - s_ref)·sen(θ)`. A referência `s_ref` é o
+/// meio da PAREDE (não o da camada), para a face de cada camada ver o mesmo plano de topo: a geometria é uma só. Com `rampa`
+/// (vão no piso) o deslocamento vai de 0 na base a `sen(θ)` no topo, para a base continuar no piso (`z -= (y - s_ref)·sen·f`,
+/// `f = (z − base)/H`). Na rampa o volume de cada camada NÃO é `A·e` (o corte de altura `z` varia com `s`): o total da parede
+/// é `A·e`, e cada camada tem `A·e_i·(1 − sen(θ)·(s_i − s_ref)/H)` (FURO-INCLINADO §5).
+fn cisalhar(m: Manifold, inclinacao: Option<f64>, s_ref: f64, rampa: Option<(f64, f64)>) -> Manifold {
+    let Some(th) = inclinacao else { return m };
+    let sn = th.sin();
+    m.warp(move |p: &mut Vec3| {
+        let f = match rampa {
+            Some((base, topo)) if topo - base > 1e-9 => ((p.z - base) / (topo - base)).clamp(0.0, 1.0),
+            _ => 1.0,
+        };
+        p.z -= (p.y - s_ref) * sn * f;
+    })
 }
 
 /// Ângulo máximo (rad) que um vão pode abranger numa parede curva: o tampo externo do cortador é uma corda e o raio dele
@@ -202,23 +234,46 @@ pub(crate) fn mapa_curvo_inverso(raio: f64, p: [f64; 2], t_ref: f64) -> (f64, f6
     (t_ref - d * raio, k * (rho - raio.abs()))
 }
 
+/// Comprimento máximo da aresta do contorno no cortador de parede curva inclinada (m).
+const ARESTA_MAX_INCL: f64 = 0.01;
+
+/// Divide cada aresta do anel fechado `c` em pedaços de comprimento até `h` (os vértices originais continuam).
+fn densifica_aresta(c: &[[f64; 2]], h: f64) -> Vec<[f64; 2]> {
+    let mut out = Vec::with_capacity(c.len());
+    for i in 0..c.len() {
+        let (a, b) = (c[i], c[(i + 1) % c.len()]);
+        let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+        let n = ((len / h).ceil() as usize).max(1);
+        for j in 0..n {
+            let t = j as f64 / n as f64;
+            out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    out
+}
+
 /// Cortador radial em leque: o contorno [x, z] (x = comprimento de eixo) extrudado na lateral, de `rho_lo` a `rho_hi`, e
 /// levado ao referencial local pelo `mapa_curvo` (a face lateral de cada ponto do contorno é radial). O tampo externo é
-/// plano entre vértices: `rho_hi` já vem dividido por `cos(meio ângulo)` para a corda não entrar na camada.
-fn cortador_curvo(v: &Vao, raio: f64, rho_lo: f64, rho_hi: f64) -> Manifold {
+/// plano entre vértices: `rho_hi` já vem dividido por `cos(meio ângulo)` para a corda não entrar na camada. Com
+/// `inclinacao` o cisalhamento (docs FURO-INCLINADO §4) acontece ANTES de `mapa_curvo`, no referencial local.
+fn cortador_curvo(v: &Vao, raio: f64, rho_lo: f64, rho_hi: f64, inclinacao: Option<f64>, s_ref: f64) -> Manifold {
     let k = raio.signum();
     // s = k rho - raio  (pois rho = R + k s e raio = k R).
     let (s_a, s_b) = (k * rho_lo - raio, k * rho_hi - raio);
     let (sa, sb) = (s_a.min(s_b), s_a.max(s_b));
-    let anel: Vec<Vec2> = v.contorno.iter().map(|p| Vec2::new(p[0], p[1])).collect();
-    Manifold::extrude(&vec![anel], sb - sa, 0, 0.0, Vec2::new(1.0, 1.0))
+    // Parede curva INCLINADA: as arestas do contorno são quebradas em pedaços de até `ARESTA_MAX_INCL` antes do mapa radial. Com
+    // uma aresta longa (fundo de 1,2 m, por exemplo) a face do cortador vira uma corda grossa no mapa radial, e o volume do
+    // cortador passa a depender do sinal da inclinação (cisalhamento): ±1 % no meia-lua (docs/esquadrias/FURO-INCLINADO §8).
+    let contorno = if inclinacao.is_some() { densifica_aresta(&v.contorno, ARESTA_MAX_INCL) } else { v.contorno.clone() };
+    let anel: Vec<Vec2> = contorno.iter().map(|p| Vec2::new(p[0], p[1])).collect();
+    let m = Manifold::extrude(&vec![anel], sb - sa, 0, 0.0, Vec2::new(1.0, 1.0))
         .rotate(90.0, 0.0, 0.0)
-        .translate(Vec3::new(v.x, sb, v.soleira))
-        .warp(move |p: &mut Vec3| {
-            let q = mapa_curvo(raio, p.x, p.y);
-            p.x = q[0];
-            p.y = q[1];
-        })
+        .translate(Vec3::new(v.x, sb, v.soleira));
+    cisalhar(m, inclinacao, s_ref, rampa(v)).warp(move |p: &mut Vec3| {
+        let q = mapa_curvo(raio, p.x, p.y);
+        p.x = q[0];
+        p.y = q[1];
+    })
 }
 
 /// Fura cada camada (prisma em planta entre z0 e z1) com a união dos cortadores dos vãos.
@@ -255,6 +310,21 @@ pub fn furar_prisma_gen(camadas: &[CamadaPrisma], topos: &[Option<TopoInclinado>
 /// comprimento de eixo e o cortador é radial em leque (`cortador_curvo`). Em parede curva o vão que sai do envelope é sempre
 /// recortado (a posição em u não é o comprimento de eixo) e o topo inclinado não é aceito.
 pub fn furar_prisma_cur(camadas: &[CamadaPrisma], topos: &[Option<TopoInclinado>], vaos: &[Vao], fora: ForaDoEnvelope, curva: Option<f64>) -> Result<ResultadoPrisma, ErroPrisma> {
+    furar_prisma_cis(camadas, topos, vaos, fora, curva, None, 0.0)
+}
+
+/// Como `furar_prisma_cur`, com o cisalhamento de parede inclinada (`inclinacao` em radianos, com sinal; `s_ref` em s): o
+/// cortador vira o prisma perpendicular às faces (docs/esquadrias/FURO-INCLINADO §4). O contorno já chega comprimido em z por
+/// `cos(θ)`; o layout de malha e o volume de saída continuam no pré-mapa (o TS aplica `tiltMap` e converte o volume).
+pub fn furar_prisma_cis(camadas: &[CamadaPrisma], topos: &[Option<TopoInclinado>], vaos: &[Vao], fora: ForaDoEnvelope, curva: Option<f64>, inclinacao: Option<f64>, s_ref: f64) -> Result<ResultadoPrisma, ErroPrisma> {
+    if let Some(th) = inclinacao {
+        if !th.is_finite() {
+            return Err(ErroPrisma::Inclinacao(format!("inclinacao invalida ({th})")));
+        }
+        if !s_ref.is_finite() {
+            return Err(ErroPrisma::Inclinacao(format!("s_ref invalido ({s_ref})")));
+        }
+    }
     if let Some(r) = curva {
         if !(r.is_finite() && r.abs() >= RAIO_MIN) {
             return Err(ErroPrisma::Curva(format!("raio invalido ({r})")));
@@ -346,10 +416,10 @@ pub fn furar_prisma_cur(camadas: &[CamadaPrisma], topos: &[Option<TopoInclinado>
                     let xs = v.contorno.iter().map(|p| p[0]);
                     let meio_ang = (xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min)) / r.abs() / 2.0;
                     let rho_lo = (lo - FOLGA_S).max(0.5 * lo);
-                    cortador_curvo(v, r, rho_lo, hi / meio_ang.cos() + FOLGA_S)
+                    cortador_curvo(v, r, rho_lo, hi / meio_ang.cos() + FOLGA_S, inclinacao, s_ref)
                 })
                 .collect(),
-            _ => vaos.iter().map(|v| cortador(v, s0, s1)).collect(),
+            _ => vaos.iter().map(|v| cortador(v, s0, s1, inclinacao, s_ref)).collect(),
         };
         let furada = match unir(cortadores) {
             Some(cut) => prisma.boolean(&cut, OpType::Subtract),
@@ -433,6 +503,7 @@ fn erro_do_prisma(e: ErroPrisma) -> (u32, String) {
             outro => (ENTRADA, format!("vao invalido ({outro:?})")),
         },
         ErroPrisma::Curva(m) => (ENTRADA, format!("parede curva: {m}")),
+        ErroPrisma::Inclinacao(m) => (ENTRADA, format!("parede inclinada: {m}")),
         ErroPrisma::Manifold(s) => (INTERNO, format!("kernel: {s}")),
     }
 }
@@ -451,6 +522,11 @@ pub fn furar_prisma_planos_gen(e: &EntradasPrisma, topo: &[f64], fora: ForaDoEnv
 
 /// `furar_prisma_planos_gen` com parede curva opcional (`curva` = raio assinado, docs/estudo-esquadrias/33 §4).
 pub fn furar_prisma_planos_cur(e: &EntradasPrisma, topo: &[f64], fora: ForaDoEnvelope, curva: Option<f64>) -> Result<Vec<Saida>, (u32, String)> {
+    furar_prisma_planos_cis(e, topo, fora, curva, None, 0.0)
+}
+
+/// `furar_prisma_planos_cur` com o cisalhamento de parede inclinada (`inclinacao` em radianos com sinal, `s_ref` em s).
+pub fn furar_prisma_planos_cis(e: &EntradasPrisma, topo: &[f64], fora: ForaDoEnvelope, curva: Option<f64>, inclinacao: Option<f64>, s_ref: f64) -> Result<Vec<Saida>, (u32, String)> {
     let n_vaos = e.x.len();
     let n_camadas = e.camadas.len().saturating_sub(1);
     if e.pontos_planta.len() % 2 != 0
@@ -512,7 +588,7 @@ pub fn furar_prisma_planos_cur(e: &EntradasPrisma, topo: &[f64], fora: ForaDoEnv
         .chunks_exact(4)
         .map(|q| if q[1] > q[0] { Some(TopoInclinado { t0: q[0], t1: q[1], h0: q[2], h1: q[3] }) } else { None })
         .collect();
-    let res = furar_prisma_cur(&camadas, &topos, &vaos, fora, curva).map_err(erro_do_prisma)?;
+    let res = furar_prisma_cis(&camadas, &topos, &vaos, fora, curva, inclinacao, s_ref).map_err(erro_do_prisma)?;
     let mut meta = Vec::with_capacity(4 * n_camadas);
     let mut contagens = Vec::with_capacity(2 * n_camadas);
     let mut vertices = Vec::new();
@@ -536,6 +612,7 @@ pub extern "C" fn furo_prisma_abi_versao() -> u32 {
 fn furar_por_ponteiros(
     n_camadas: u32, n_poligonos: u32, n_aneis: u32, n_pontos_planta: u32, ptr_pontos_planta: u32, ptr_aneis: u32, ptr_poligonos: u32, ptr_camadas: u32, ptr_z: u32,
     n_vaos: u32, n_pontos: u32, ptr_pontos: u32, ptr_vaos: u32, ptr_x: u32, ptr_soleira: u32, ptr_topo: Option<u32>, fora: ForaDoEnvelope, curva: Option<f64>,
+    inclinacao: Option<f64>, s_ref: f64,
 ) -> u32 {
     use crate::furo_contorno_abi::{estado, fatia};
     let st = estado();
@@ -574,7 +651,7 @@ fn furar_por_ponteiros(
             None => return st.falha(ENTRADA, "ponteiro invalido"),
         },
     };
-    st.guardar(furar_prisma_planos_cur(&EntradasPrisma { pontos_planta, aneis, poligonos, camadas, z, pontos, vaos, x, soleira }, topo, fora, curva))
+    st.guardar(furar_prisma_planos_cis(&EntradasPrisma { pontos_planta, aneis, poligonos, camadas, z, pontos, vaos, x, soleira }, topo, fora, curva, inclinacao, s_ref))
 }
 
 /// Fura camadas em prisma de planta. Layout dos buffers: docs/estudo-esquadrias/25. Retorno: 0 OK, 3 ENTRADA,
@@ -598,7 +675,7 @@ pub extern "C" fn furo_prisma_furar(
     ptr_soleira: u32,
 ) -> u32 {
     furar_por_ponteiros(
-        n_camadas, n_poligonos, n_aneis, n_pontos_planta, ptr_pontos_planta, ptr_aneis, ptr_poligonos, ptr_camadas, ptr_z, n_vaos, n_pontos, ptr_pontos, ptr_vaos, ptr_x, ptr_soleira, None, ForaDoEnvelope::Recusar, None,
+        n_camadas, n_poligonos, n_aneis, n_pontos_planta, ptr_pontos_planta, ptr_aneis, ptr_poligonos, ptr_camadas, ptr_z, n_vaos, n_pontos, ptr_pontos, ptr_vaos, ptr_x, ptr_soleira, None, ForaDoEnvelope::Recusar, None, None, 0.0,
     )
 }
 
@@ -635,7 +712,7 @@ pub extern "C" fn furo_prisma_furar_ext(
 ) -> u32 {
     let fora = if recortar != 0 { ForaDoEnvelope::Recortar } else { ForaDoEnvelope::Recusar };
     furar_por_ponteiros(
-        n_camadas, n_poligonos, n_aneis, n_pontos_planta, ptr_pontos_planta, ptr_aneis, ptr_poligonos, ptr_camadas, ptr_z, n_vaos, n_pontos, ptr_pontos, ptr_vaos, ptr_x, ptr_soleira, Some(ptr_topo), fora, None,
+        n_camadas, n_poligonos, n_aneis, n_pontos_planta, ptr_pontos_planta, ptr_aneis, ptr_poligonos, ptr_camadas, ptr_z, n_vaos, n_pontos, ptr_pontos, ptr_vaos, ptr_x, ptr_soleira, Some(ptr_topo), fora, None, None, 0.0,
     )
 }
 
@@ -672,6 +749,46 @@ pub extern "C" fn furo_prisma_furar_curvo(
     raio: f64,
 ) -> u32 {
     furar_por_ponteiros(
-        n_camadas, n_poligonos, n_aneis, n_pontos_planta, ptr_pontos_planta, ptr_aneis, ptr_poligonos, ptr_camadas, ptr_z, n_vaos, n_pontos, ptr_pontos, ptr_vaos, ptr_x, ptr_soleira, None, ForaDoEnvelope::Recortar, Some(raio),
+        n_camadas, n_poligonos, n_aneis, n_pontos_planta, ptr_pontos_planta, ptr_aneis, ptr_poligonos, ptr_camadas, ptr_z, n_vaos, n_pontos, ptr_pontos, ptr_vaos, ptr_x, ptr_soleira, None, ForaDoEnvelope::Recortar, Some(raio), None, 0.0,
+    )
+}
+
+/// Versão do layout de `furo_prisma_furar_inclinado`.
+pub const VERSAO_ABI_PRISMA_INCLINADO: u32 = 1;
+
+#[no_mangle]
+pub extern "C" fn furo_prisma_inclinado_abi_versao() -> u32 {
+    VERSAO_ABI_PRISMA_INCLINADO
+}
+
+/// `furo_prisma_furar` em parede INCLINADA (docs/esquadrias/FURO-INCLINADO §4). Os 15 primeiros argumentos são os de
+/// `furo_prisma_furar`; `raio` é o raio assinado do eixo (`0` = parede reta, `k * R` = parede curva); `inclinacao` é o
+/// ângulo em radianos, com sinal; `s_ref` é a referência do cisalhamento em s (meio da espessura). O contorno já chega
+/// comprimido em z por `cos(inclinacao)`: o cortador é cisalhado (`z -= (s - s_ref)·sen`) ANTES de `mapa_curvo` na curva.
+/// O volume de saída é o do pré-mapa (o TS aplica `tiltMap` e converte); sem topo inclinado.
+#[no_mangle]
+pub extern "C" fn furo_prisma_furar_inclinado(
+    n_camadas: u32,
+    n_poligonos: u32,
+    n_aneis: u32,
+    n_pontos_planta: u32,
+    ptr_pontos_planta: u32,
+    ptr_aneis: u32,
+    ptr_poligonos: u32,
+    ptr_camadas: u32,
+    ptr_z: u32,
+    n_vaos: u32,
+    n_pontos: u32,
+    ptr_pontos: u32,
+    ptr_vaos: u32,
+    ptr_x: u32,
+    ptr_soleira: u32,
+    raio: f64,
+    inclinacao: f64,
+    s_ref: f64,
+) -> u32 {
+    let curva = if raio == 0.0 { None } else { Some(raio) };
+    furar_por_ponteiros(
+        n_camadas, n_poligonos, n_aneis, n_pontos_planta, ptr_pontos_planta, ptr_aneis, ptr_poligonos, ptr_camadas, ptr_z, n_vaos, n_pontos, ptr_pontos, ptr_vaos, ptr_x, ptr_soleira, None, ForaDoEnvelope::Recusar, curva, Some(inclinacao), s_ref,
     )
 }

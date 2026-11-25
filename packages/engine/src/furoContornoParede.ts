@@ -1,6 +1,7 @@
 import { outline, type OPt, type OpeningShape } from '@hestia/model';
-import type { MultiPolygon, Vec2 } from '@hestia/geom';
+import { arcFromSagitta, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { bandVolume } from './profile.ts';
+import { tiltPlanMap } from './wallTiltPlan.ts';
 import { furosDe } from './resolveMemo.ts';
 import { openingHole } from './openingCut.ts';
 import { clienteFuroContorno, formaDoVao, furarPrismaPorContorno, quantificarParedePorContorno, retornoPorContorno, type MalhaPrismaFurada, type PedidoFuroPrisma, type ResultadoRetornoVao, type VaoComContorno } from './furoContornoDespacho.ts';
@@ -25,13 +26,29 @@ export function areaPerimetroDoContorno(forma: OpeningShape): { area: number; pe
   return { area: Math.abs(a2) / 2, perimetro: per };
 }
 
-/** Os vãos da parede no formato do cliente (contorno anti-horário, x = offset, soleira = peitoril). */
-export const vaosDoContorno = (fc: readonly FuroContornoDaParede[]): VaoComContorno[] =>
-  fc.filter((f) => f.g.forma).map(({ g }) => ({ openingId: g.openingId, contorno: outline(g.forma!), x: g.offset, soleira: g.sill }));
+/** Os vãos da parede no formato do cliente (contorno anti-horário, x = offset, soleira = peitoril). Parede inclinada
+ * reta: o contorno vai comprimido em z por `cos(tilt)` (docs/esquadrias/FURO-INCLINADO §4). */
+export const vaosDoContorno = (fc: readonly FuroContornoDaParede[], tiltDeg = 0): VaoComContorno[] => {
+  const cos = tiltDeg ? Math.cos(rad(tiltDeg)) : 1;
+  return fc.filter((f) => f.g.forma).map(({ g }) => ({
+    openingId: g.openingId,
+    contorno: cos === 1 ? outline(g.forma!) : outline(g.forma!).map(([x, z]): OPt => [x, z * cos]),
+    x: g.offset,
+    soleira: g.sill,
+  }));
+};
 
-/** Ponto da malha do cliente (x = u, y = s, z relativo) no mundo. */
-export function malhaParaMundo(rw: Pick<ResolvedWall, 'a' | 'u' | 'n' | 'baseZ'>, x: number, y: number, z: number): [number, number, number] {
-  return [rw.a.x + rw.u.x * x + rw.n.x * y, rw.a.y + rw.u.y * x + rw.n.y * y, rw.baseZ + z];
+const rad = (graus: number): number => (graus * Math.PI) / 180;
+
+/** Ponto da malha do cliente (x = u, y = s, z relativo) no mundo. Parede inclinada reta: aplica o `tiltMap` do sólido
+ * (`s' = s/cosθ + z·tanθ`, `z' = z`), que é o mesmo mapa das faixas e da extrusão retangular. */
+export function malhaParaMundo(rw: Pick<ResolvedWall, 'a' | 'b' | 'u' | 'n' | 'baseZ'> & { tilt?: number; sag?: number }, x: number, y: number, z: number): [number, number, number] {
+  const px = rw.a.x + rw.u.x * x + rw.n.x * y;
+  const py = rw.a.y + rw.u.y * x + rw.n.y * y;
+  if (!rw.tilt) return [px, py, rw.baseZ + z];
+  // Parede inclinada (reta ou curva): o mesmo mapa de planta das faixas (`tiltPlanMap`), à cota z do vértice.
+  const [X, Y] = tiltPlanMap({ a: rw.a, b: rw.b, n: rw.n, sag: rw.sag }, rw.tilt)(px, py, z);
+  return [X, Y, rw.baseZ + z];
 }
 
 /** Faixas com os vãos recortados em retângulo (o furo de sempre, o da rota retangular): rede de segurança sem cliente que sirva. */
@@ -109,7 +126,13 @@ const LIMITE_PRISMAS = 32; // limite de camadas por chamada da ABI (doc 25 §4)
 export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBand[]): CamadaFurada | null {
   const fc = rw.furosContorno;
   if (!fc?.length) return null;
-  const vaos = vaosDoContorno(fc);
+  // Parede inclinada (reta ou curva, EV-INCL-3): o cliente corta o prisma perpendicular às faces com o contorno comprimido em z; o
+  // kernel devolve o volume do pré-mapa, que vira mundo pelo jacobiano do `tiltMap` (`jacobianoInclinado`). A malha segue no
+  // pré-mapa e vai ao mundo por `malhaParaMundo`.
+  const inclinada = !!rw.tilt;
+  const inv = inclinada ? 1 / Math.cos(rad(rw.tilt!)) : 1;
+  const vaos = vaosDoContorno(fc, inclinada ? rw.tilt : 0);
+  const jac = jacobianoInclinado(rw);
   const raio = raioDaParede(fc);
   const prismas = bands.filter((b) => b.poly.length > 0);
   let malhas: CamadaFurada['malhas'] = null;
@@ -117,13 +140,14 @@ export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBan
   // Faixa com topo inclinado só segue por contorno com o cliente que o aceita; sem ele (ou com plano fora do eixo), recua para retângulo.
   // Parede curva: o prisma não tem topo inclinado (o perfil já a deixa retangular na rota); faixa com `slope` recua para retângulo.
   if (prismas.length > 0 && topos.every((t) => t !== null) && (clienteFuroContorno()?.topoInclinado === true || topos.every((t) => t === undefined)) && (raio === undefined || topos.every((t) => t === undefined))) {
+    const sRef = inclinada ? (rw.sHi + rw.sLo) / 2 : undefined;
     const feitas: NonNullable<CamadaFurada['malhas']> = [];
     for (let i = 0; i < prismas.length; i += LIMITE_PRISMAS) {
       const parte = prismas.slice(i, i + LIMITE_PRISMAS);
       const r = furarPrismaPorContorno({ wallId: rw.wallId, camadas: parte.map((b, k) => {
           const topo = topos[i + k];
           return { poligonos: paraPlanta(rw, b.poly), z0: b.z0, z1: b.z1, ...(topo ? { topo } : {}) };
-        }), vaos, ...(raio !== undefined ? { raio } : {}) });
+        }), vaos, ...(raio !== undefined ? { raio } : {}), ...(inclinada ? { tilt: rw.tilt!, sRef } : {}) });
       if (!r || r.camadas.length !== parte.length) {
         feitas.length = 0;
         break;
@@ -133,7 +157,9 @@ export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBan
     if (feitas.length === prismas.length) malhas = feitas;
   }
   const retornos: ResultadoRetornoVao[] = [];
-  for (const f of fc) {
+  // Retorno oblíquo da parede inclinada é dívida (FURO-INCLINADO §6, EV-INCL-4): sem retorno por contorno aqui, em vez de um
+  // retorno horizontal errado.
+  if (!inclinada) for (const f of fc) {
     for (const r of f.retornos) {
       if (r.layerIndex !== l.layerIndex || !f.g.forma) continue;
       if (r.recorte && r.recorte.length === 0) continue; // a vizinha cobre toda a pegada do retorno
@@ -145,11 +171,90 @@ export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBan
     }
   }
   const efetivas = malhas ? bands : bandasRetangulares(bands, fc.map((f) => f.g));
-  const removido = malhas ? malhas.reduce((s, m) => s + (m.malha.volumeSemFuro - m.malha.volume), 0) : 0;
-  const volumeBruto = efetivas.reduce((s, b) => s + bandVolume(b), 0);
-  const volume = volumeBruto - removido + retornos.reduce((s, r) => s + r.volume, 0);
-  return { bands: efetivas, malhas, retornos, removido, volume, volumeBruto, areaFuroNaFace: malhas && raio === undefined ? areaFuroNaFaceDaParede(rw, vaos) : null };
+  // Volumes no mundo: cada faixa (e o removido dela) escala pelo jacobiano do `tiltMap` na sua altura e raio.
+  const removido = malhas ? malhas.reduce((s, m) => s + (m.malha.volumeSemFuro - m.malha.volume) * jac(m.banda, vaos), 0) : 0;
+  const jBruto = jacobianoBruto(rw, bands);
+  const volumeBruto = efetivas.reduce((s, b) => s + bandVolume(b) * jBruto, 0);
+  const volumeRetornos = retornos.reduce((s, r) => s + r.volume, 0) * inv;
+  const volume = volumeBruto - removido + volumeRetornos;
+  return { bands: efetivas, malhas, retornos, removido, volume, volumeBruto, areaFuroNaFace: malhas ? (inclinada ? areaDoContornoNaFace(fc) : raio === undefined ? areaFuroNaFaceDaParede(rw, vaos) : null) : null };
 }
+
+/**
+ * Fator de volume BRUTO da camada (pré-mapa → mundo), igual ao `tiltFactors` do quantitativo: na reta `1/cosθ`; na curva o
+ * `tiltMap` radial avaliado no raio médio da camada e na metade da altura da parede, com a correção de setor (área do setor
+ * anular sobre a área do polígono em cordas, só quando a diferença é < 10⁻³, como em `tiltFactors`).
+ */
+function jacobianoBruto(rw: ResolvedWall, bands: readonly LayerBand[]): number {
+  if (!rw.tilt) return 1;
+  const cos = Math.cos(rad(rw.tilt));
+  if (!rw.sag) return 1 / cos;
+  const arc = arcFromSagitta(rw.a, rw.b, rw.sag);
+  if (!arc) return 1 / cos;
+  const tan = Math.tan(rad(rw.tilt));
+  const pts = bands.flatMap((b) => b.poly.flatMap((pl) => (pl[0] ? pl[0] : [])));
+  const rs = pts.map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y));
+  const lo = Math.min(...rs);
+  const hi = Math.max(...rs);
+  const rm = (lo + hi) / 2;
+  const f = ((1 / cos) * (arc.radius + arc.k * (rw.height / 2) * tan + (rm - arc.radius) / cos)) / rm;
+  const poligono = bands.reduce((s, b) => s + b.poly.reduce((a, pl) => a + (pl[0] ? areaDoAnel(pl[0]) : 0), 0), 0);
+  const setor = (Math.abs(arc.sweep) / 2) * (hi * hi - lo * lo);
+  return Math.abs(setor / poligono - 1) < 1e-3 ? f * (setor / poligono) : f;
+}
+
+/** Centroide em z (área ponderada) de um anel [x, z] fechado. */
+function centroideZ(r: readonly OPt[]): number {
+  let a2 = 0;
+  let mz = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!;
+    const q = r[(i + 1) % r.length]!;
+    const c = p[0] * q[1] - q[0] * p[1];
+    a2 += c;
+    mz += (p[1] + q[1]) * c;
+  }
+  return a2 === 0 ? r.reduce((s, q) => s + q[1], 0) / r.length : mz / (3 * a2);
+}
+
+/** Área (valor absoluto, cadarço) de um anel. */
+function areaDoAnel(r: readonly { x: number; y: number }[]): number {
+  let a2 = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!;
+    const q = r[(i + 1) % r.length]!;
+    a2 += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a2) / 2;
+}
+
+/**
+ * Jacobiano pré-mapa → mundo do REMOVIDO de uma faixa numa parede inclinada (FURO-INCLINADO §5): `1/cosθ` na reta; na curva, o
+ * `tiltMap` radial `ρ' = R + k·z·tanθ + (ρ − R)/cosθ` dá `(ρ'/ρ)/cosθ`, avaliado no raio médio da faixa e na altura do centro
+ * do vão. Parede vertical: `1`.
+ */
+function jacobianoInclinado(rw: ResolvedWall): (b: LayerBand, vaosDoRemovido: readonly VaoComContorno[] | null) => number {
+  if (!rw.tilt) return () => 1;
+  const th = rad(rw.tilt);
+  const cos = Math.cos(th);
+  const tan = Math.tan(th);
+  const arc = (rw.sag ? arcFromSagitta(rw.a, rw.b, rw.sag) : null) ?? undefined;
+  return (b, vaosDoRemovido) => {
+    if (!arc) return 1 / cos;
+    const pts = b.poly.flatMap((pl) => (pl[0] ? pl[0] : []));
+    const rhos = pts.map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y));
+    const rho = (Math.min(...rhos) + Math.max(...rhos)) / 2;
+    // Altura: o centroide em z do vão (removido, área ponderada) ou o meio da faixa (bruto).
+    const zs = vaosDoRemovido ? vaosDoRemovido.map((v) => v.soleira + centroideZ(v.contorno)) : [(b.z0 + b.z1) / 2];
+    const z = zs.reduce((s, x) => s + x, 0) / Math.max(1, zs.length);
+    const rhoP = arc.radius + arc.k * z * tan + (rho - arc.radius) / cos;
+    return rhoP / rho / cos;
+  };
+}
+
+/** Área REAL dos contornos na face (soma das formas), sem a compressão em z da inclinada. */
+const areaDoContornoNaFace = (fc: readonly FuroContornoDaParede[]): number =>
+  fc.reduce((s, f) => s + (f.g.forma ? areaPerimetroDoContorno(f.g.forma).area : 0), 0);
 
 /**
  * Área dos contornos na face da parede, medida na malha da placa pela `furo_quant_parede` (via cliente): contorno recortado pela

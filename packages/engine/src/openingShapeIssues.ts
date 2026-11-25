@@ -8,6 +8,13 @@ import { ferragemIssues } from './openingFerragemIssues.ts';
 /** Parede curva atendida pelo contorno: cliente com `curva` e sem perfil de topo/base (docs/estudo-esquadrias/33 §4). */
 const curvaPorContorno = (w: { topProfile?: unknown; attachTopToRoof?: boolean; attachTopToFloor?: boolean }): boolean => clienteFuroContorno()?.curva === true && !w.topProfile && !w.attachTopToRoof && !w.attachTopToFloor;
 
+/**
+ * Parede inclinada atendida pelo contorno: cliente com `inclinada` (e `curva`, na curva), sem perfil de topo/base e com o plano
+ * do vão 'inclinado' (o prisma perpendicular; o plano vertical fica retangular). FURO-INCLINADO §6.
+ */
+const inclinadaPorContorno = (w: { sag?: number; topProfile?: unknown; attachTopToRoof?: boolean; attachTopToFloor?: boolean }, o: { plano?: string }): boolean =>
+  clienteFuroContorno()?.inclinada === true && (!w.sag || clienteFuroContorno()?.curva === true) && !w.topProfile && !w.attachTopToRoof && !w.attachTopToFloor && (o.plano ?? 'inclinado') === 'inclinado';
+
 /** Nome curto da forma na mensagem (pt e en; os outros idiomas usam o inglês). */
 const NOME_FORMA: Readonly<Record<'pt' | 'en', Readonly<Record<OpeningShapeKind, string>>>> = {
   pt: { rect: 'retangular', round: 'arco pleno', segmental: 'arco abatido', pointed: 'ogival', circle: 'círculo ou elipse', horseshoe: 'ferradura', gable: 'empena', trapezoid: 'trapézio', polygon: 'polígono livre' },
@@ -27,7 +34,8 @@ function concavo(r: ReadonlyArray<readonly [number, number]>): boolean {
  * Avisos da forma do vão (docs/estudo-esquadrias/24, §3). Nenhum bloqueia: o vão com forma inválida, ou numa parede que o
  * caminho de contorno ainda não atende, continua recortado como retângulo.
  * - `forma-vao-invalida`: a forma efetiva do vão (tipo + altura da instância + folga do vão bruto) não passa em `validateOpeningShape`.
- * - `forma-vao-ignorada-na-parede`: forma válida em parede inclinada (`tilt` ≠ 0), ou curva (`sag` ≠ 0) sem cliente com `curva`; o furo é retangular nelas.
+ * - `forma-vao-ignorada-na-parede`: forma válida em parede inclinada (`tilt` ≠ 0) ou curva (`sag` ≠ 0) sem o caminho de
+ *   contorno (cliente sem `inclinada`/`curva`, curva inclinada ou perfil de topo/base); o furo é retangular nelas.
  * - `forma-esquadria-retangular`: a forma cabe no vão bruto mas a flecha não cabe na esquadria menor (docs/estudo-esquadrias/28 §7);
  *   as peças ficam retangulares e o furo na parede segue a forma.
  * - `forma-vao-poligono-concavo`: polígono livre côncavo (docs/estudo-esquadrias/32): o recuo concêntrico das peças pode ser recusado
@@ -65,9 +73,11 @@ export function openingShapeIssues(p: Project, lang: Lang = 'pt'): ValidationIss
       out.push({ severity: 'warning', code: 'forma-esquadria-retangular', message: tr(lang, 'egb_issue_opening_shape_frame', { id: o.id, problems: menor.join(', ') }), elementId: o.id });
     }
     const host = p.elements[o.hostId];
-    // Parede curva: só avisa se o vão não vai por contorno (sem cliente com `curva`, ou com perfil de topo/base); inclinada sempre avisa.
+    // Parede curva: só avisa se o vão não vai por contorno (sem cliente com `curva`, ou com perfil de topo/base). Inclinada:
+    // idem para a inclinada RETA com o cliente `inclinada`; a curva inclinada (e o perfil) segue retangular e avisa.
     const curvaRetangular = isWall(host) && host.sag !== 0 && !host.tilt && !curvaPorContorno(host);
-    if (isWall(host) && (!!host.tilt || curvaRetangular)) {
+    const inclinadaRetangular = isWall(host) && !!host.tilt && !inclinadaPorContorno(host, o);
+    if (isWall(host) && (inclinadaRetangular || curvaRetangular)) {
       const chave = (host.tilt ?? 0) !== 0 ? 'egb_issue_opening_shape_host_tilt' : 'egb_issue_opening_shape_host';
       out.push({ severity: 'warning', code: 'forma-vao-ignorada-na-parede', message: tr(lang, chave, { id: o.id, wall: host.id }), elementId: o.id, ids: [o.id, host.id] });
     }

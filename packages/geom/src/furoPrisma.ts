@@ -53,6 +53,14 @@ export interface OpcoesFuroPrisma {
    * (`furoPrismaCurvoCarregado()`); não vale com `topo`.
    */
   raio?: number;
+  /**
+   * Parede inclinada (docs/esquadrias/FURO-INCLINADO §4): inclinação em radianos, com sinal. O contorno dos vãos já vem
+   * comprimido em z por `cos(inclinacao)` e o cortador é cisalhado (`z -= (s - sRef)·sen`) — o prisma perpendicular às faces.
+   * `sRef` é a referência do cisalhamento em s (meio da espessura). Exige `furo_prisma_furar_inclinado`
+   * (`furoPrismaInclinadoCarregado()`); combinado com `raio`, o cisalhamento vem antes de `mapa_curvo`.
+   */
+  inclinacao?: number;
+  sRef?: number;
 }
 
 /** Malha de uma camada furada. `vertices` é x, y, z intercalados (x = u, y = s); `indices` são locais à camada. */
@@ -129,6 +137,27 @@ interface ExportsPrisma extends ExportsMemoriaFuro {
     ptrTopo: number,
     recortar: number,
   ): number;
+  furo_prisma_inclinado_abi_versao?(): number;
+  furo_prisma_furar_inclinado?(
+    nCamadas: number,
+    nPoligonos: number,
+    nAneis: number,
+    nPontosPlanta: number,
+    ptrPontosPlanta: number,
+    ptrAneis: number,
+    ptrPoligonos: number,
+    ptrCamadas: number,
+    ptrZ: number,
+    nVaos: number,
+    nPontos: number,
+    ptrPontos: number,
+    ptrVaos: number,
+    ptrX: number,
+    ptrSoleira: number,
+    raio: number,
+    inclinacao: number,
+    sRef: number,
+  ): number;
 }
 
 type InstanciaPrisma = InstanciaWasmFuro & { readonly exports: ExportsPrisma };
@@ -144,6 +173,9 @@ let extAtual = false;
 /** Versão do layout de `furo_prisma_furar_curvo`. */
 export const VERSAO_ABI_PRISMA_CURVO = 1;
 let curvoAtual = false;
+/** Versão do layout de `furo_prisma_furar_inclinado`. */
+export const VERSAO_ABI_PRISMA_INCLINADO = 1;
+let inclinadoAtual = false;
 
 /**
  * Compila e instancia o wasm que contém `furo_prisma_*` (o módulo com `abi2_alocar`). Versão errada ou exportações ausentes:
@@ -177,10 +209,18 @@ export async function carregarFuroPrisma(bytes: ArrayBuffer | Uint8Array | WebAs
   } catch {
     curvoAtual = false;
   }
+  try {
+    inclinadoAtual = typeof exports.furo_prisma_furar_inclinado === 'function' && exports.furo_prisma_inclinado_abi_versao?.() === VERSAO_ABI_PRISMA_INCLINADO;
+  } catch {
+    inclinadoAtual = false;
+  }
 }
 
 /** O módulo carregado tem `furo_prisma_furar_curvo` (vão em parede curva, corte radial em leque). */
 export const furoPrismaCurvoCarregado = (): boolean => atual !== null && curvoAtual;
+
+/** O módulo carregado tem `furo_prisma_furar_inclinado` (parede inclinada, cortador oblíquo perpendicular às faces). */
+export const furoPrismaInclinadoCarregado = (): boolean => atual !== null && inclinadoAtual;
 
 /** O módulo carregado tem `furo_prisma_furar_ext` (topo inclinado e vão recortado pelo envelope). */
 export const furoPrismaExtCarregado = (): boolean => atual !== null && extAtual;
@@ -310,10 +350,13 @@ function lerResultado(inst: InstanciaPrisma, camadas: number): ResultadoPrismas 
  */
 export function furarPrismas(camadas: readonly CamadaPrisma[], vaos: readonly VaoContorno[], opcoes: OpcoesFuroPrisma = {}): ResultadoPrismas {
   const inst = instanciaCarregada();
-  const curvo = opcoes.raio !== undefined;
+  const inclinado = opcoes.inclinacao !== undefined;
+  const curvo = opcoes.raio !== undefined && !inclinado;
+  if (inclinado && !inclinadoAtual) throw new Error('furo de prisma: parede inclinada exige furo_prisma_furar_inclinado (módulo sem ela)');
+  if (inclinado && camadas.some((c) => c.topo)) throw new Error('furo de prisma: topo inclinado não vale em parede inclinada');
   if (curvo && !curvoAtual) throw new Error('furo de prisma: parede curva exige furo_prisma_furar_curvo (módulo sem ela)');
   if (curvo && camadas.some((c) => c.topo)) throw new Error('furo de prisma: topo inclinado não vale em parede curva');
-  const ext = !curvo && (camadas.some((c) => c.topo) || opcoes.recortar === true);
+  const ext = !inclinado && !curvo && (camadas.some((c) => c.topo) || opcoes.recortar === true);
   if (ext && !extAtual) throw new Error('furo de prisma: topo inclinado e vão recortado exigem furo_prisma_furar_ext (módulo sem ela)');
   const e = empacotar(camadas, vaos);
   const nCamadas = camadas.length;
@@ -351,7 +394,13 @@ export function furarPrismas(camadas: readonly CamadaPrisma[], vaos: readonly Va
       pX,
       pSoleira,
     ] as const;
-    codigo = curvo ? inst.exports.furo_prisma_furar_curvo!(...args, opcoes.raio!) : ext ? inst.exports.furo_prisma_furar_ext!(...args, pTopo, opcoes.recortar ? 1 : 0) : inst.exports.furo_prisma_furar(...args);
+    codigo = inclinado
+      ? inst.exports.furo_prisma_furar_inclinado!(...args, opcoes.raio ?? 0, opcoes.inclinacao!, opcoes.sRef ?? 0)
+      : curvo
+        ? inst.exports.furo_prisma_furar_curvo!(...args, opcoes.raio!)
+        : ext
+          ? inst.exports.furo_prisma_furar_ext!(...args, pTopo, opcoes.recortar ? 1 : 0)
+          : inst.exports.furo_prisma_furar(...args);
   } catch (err) {
     throw erroDeChamada(err);
   } finally {

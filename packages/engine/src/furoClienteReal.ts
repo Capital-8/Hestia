@@ -13,7 +13,7 @@
  *
  * Módulo sem as exportações: `instalarClienteFuroReal` não instala nada (ou instala só o que o módulo tem) e devolve o motivo.
  */
-import { carregarFuroPrisma, carregarFuroQuant, furarPrismas, furoPrismaCarregado, furoPrismaCurvoCarregado, furoPrismaExtCarregado, furoQuantCarregado, furoRetornoCurvoCarregado, furoRetornoExtCarregado, quantificarParede, retornoDoContorno, type CamadaPrisma, type VaoContorno } from '@hestia/geom';
+import { carregarFuroPrisma, carregarFuroQuant, furarPrismas, furoPrismaCarregado, furoPrismaCurvoCarregado, furoPrismaExtCarregado, furoPrismaInclinadoCarregado, furoQuantCarregado, furoRetornoCurvoCarregado, furoRetornoExtCarregado, quantificarParede, retornoDoContorno, type CamadaPrisma, type VaoContorno } from '@hestia/geom';
 import { clienteFuroContorno, definirClienteFuroContorno, type ClienteFuroContorno, type MalhaPrismaFurada, type PedidoFuroPrisma, type PedidoQuantParede, type PedidoRetornoVao, type ResultadoFuroPrisma, type ResultadoQuantParede, type ResultadoRetornoVao } from './furoContornoDespacho.ts';
 import { clienteFuroPrisma } from './furoClienteEngine.ts';
 
@@ -80,12 +80,24 @@ export function clienteFuroContornoReal(opcoes: OpcoesClienteReal = {}): Cliente
       const ext = furoPrismaExtCarregado();
       const camadas: CamadaPrisma[] = pedido.camadas.map((c) => ({ poligonos: c.poligonos, z0: c.z0, z1: c.z1, ...(c.topo && ext ? { topo: c.topo } : {}) }));
       const todos = pedido.vaos.map((v) => ({ contorno: v.contorno, x: v.x, soleira: v.soleira }));
+      // Parede inclinada RETA (docs/esquadrias/FURO-INCLINADO §4): o contorno já chega comprimido em z e o cortador é cisalhado.
+      const inclinada = pedido.tilt !== undefined && pedido.tilt !== 0;
+      const rad = ((pedido.tilt ?? 0) * Math.PI) / 180;
       // Parede curva (docs/estudo-esquadrias/33 §4): `x` é comprimento de eixo, não u, então o envelope não se confere aqui; o Rust recorta.
+      // Parede curva (também inclinada, EV-INCL-3): `x` é comprimento de eixo; o envelope não se confere e o Rust recorta.
       const curvo = pedido.raio !== undefined;
       const vaos = curvo ? todos : vaosNoEnvelope(camadas, todos);
       // Com a ABI estendida o vão que sai só em parte do envelope é furado pela parte que cabe (docs/estudo-esquadrias/33 §2.3);
-      // sem ela a ABI recusa o pedido e o chamador recua para faixas retangulares.
-      const r = furarPrismas(camadas, vaos, curvo ? { raio: pedido.raio! } : ext ? { recortar: true } : {});
+      // sem ela a ABI recusa o pedido e o chamador recua para faixas retangulares. Na inclinada o contorno é perpendicular às
+      // faces e a ABI nova não recebe topo: a rota já exige parede sem perfil.
+      const opcoes = inclinada
+        ? { inclinacao: rad, sRef: pedido.sRef ?? 0, ...(pedido.raio !== undefined ? { raio: pedido.raio } : {}) }
+        : curvo
+          ? { raio: pedido.raio! }
+          : ext
+            ? { recortar: true }
+            : {};
+      const r = furarPrismas(camadas, vaos, opcoes);
       return {
         camadas: r.camadas.map((m): MalhaPrismaFurada => ({ z0: m.z0, z1: m.z1, vertices: m.vertices, indices: m.indices, volume: m.volume, volumeSemFuro: m.volumeSemFuro })),
         volume: r.volume,
@@ -127,6 +139,7 @@ export function clienteFuroContornoReal(opcoes: OpcoesClienteReal = {}): Cliente
   return {
     ...(furoPrismaExtCarregado() ? { topoInclinado: true } : {}),
     ...(curva ? { curva: true } : {}),
+    ...(furoPrismaInclinadoCarregado() ? { inclinada: true } : {}),
     ...(furoQuantCarregado() ? { quantificarParede: quantificar } : {}),
     furarParede: furoPrismaCarregado() ? clienteFuroPrisma().furarParede : () => null,
     ...(furoPrismaCarregado() ? { furarPrisma } : {}),

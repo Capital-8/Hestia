@@ -257,6 +257,137 @@ fn prisma_com_z0_deslocado() {
     quase(r.camadas[0].volume_sem_furo, 2.0 * 0.2 * 2.0, 1e-12, "sem furo");
 }
 
+// ---- Parede inclinada (docs/esquadrias/FURO-INCLINADO §4) ---------------------------------------
+
+/// Círculo do modelo (`ellipseRing`: 48 vértices com corda de 1 mm), de raio `r`, centro em (0, r).
+fn circulo_48(r: f64) -> Vec<[f64; 2]> {
+    let n = 48;
+    (0..n).map(|i| { let t = 2.0 * PI * i as f64 / n as f64; [r * t.cos(), r + r * t.sin()] }).collect()
+}
+
+/// Área do polígono (shoelace), independente do kernel.
+fn area_poli(r: &[[f64; 2]]) -> f64 {
+    let mut a = 0.0;
+    for i in 0..r.len() {
+        let (p, q) = (r[i], r[(i + 1) % r.len()]);
+        a += p[0] * q[1] - q[0] * p[1];
+    }
+    a.abs() / 2.0
+}
+
+/// Cisalhamento e compressão da parede inclinada: contorno `z` já comprimido por `cos(θ)`; o removido de saída é o do
+/// pré-mapa e vira mundo ao dividir por `cos(θ)`. Confere o círculo (A = 0,501220578, A·e = 0,070170881 com e = 0,14) e
+/// o retângulo (o mesmo 0,0896 do furo retangular atual), em θ = ±10°.
+#[test]
+fn prisma_inclinado_volume_perpendicular_as_faces() {
+    let e = 0.14;
+    let s_ref = e / 2.0;
+    // Bloco de 0,14 m de espessura (s de 0 a 0,14), 2 m de comprimento e 2,8 m de altura.
+    let camadas = [camada(vec![ret(-1.0, 0.0, 1.0, e)], 0.0, 2.8)];
+    let circulo = circulo_48(0.4);
+    let area_circulo = area_poli(&circulo);
+    quase(area_circulo, 0.501220578, 1e-9, "área do círculo de 48 lados");
+    for graus in [10.0_f64, -10.0] {
+        let rad = graus * PI / 180.0;
+        let cos = rad.cos();
+        // O TS comprime o contorno em z por cos(θ); o Rust cisa z -= (s - s_ref)·sen(θ).
+        let v = Vao { contorno: circulo.iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: 1.2 };
+        let r = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
+        // O kernel devolve o volume do pré-mapa; o mundo é o pré-mapa dividido por cos(θ).
+        let mundo = r.volume_removido / cos;
+        quase(mundo, 0.070170881, 1e-6, &format!("círculo em tilt {graus}"));
+        // Sem a compressão do TS o volume do pré-mapa seria A·cos(θ)·e; com ela o mundo é exatamente A·e.
+        quase(r.volume_removido, area_circulo * cos * e, 1e-9, "pré-mapa = A·cosθ·e");
+        assert_eq!(checar_fechada(&r.camadas[0]), 1, "furo atravessa a camada: genus 1");
+    }
+    // Retângulo 0,8 × 0,8: reproduz o furo retangular atual (w·h·e = 0,0896), nos dois sinais.
+    for graus in [10.0_f64, -10.0] {
+        let rad = graus * PI / 180.0;
+        let cos = rad.cos();
+        let v = Vao { contorno: retangulo_vao(0.8, 0.8).iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: 1.2 };
+        let r = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
+        quase(r.volume_removido / cos, 0.8 * 0.8 * e, 1e-9, &format!("retângulo em tilt {graus}"));
+    }
+    // Porta no piso (soleira 0) numa camada FORA do eixo: a base não sai da parede, e a rampa usa a referência da PAREDE
+    // (meio de s_ref = e/2). O volume da camada é A·e·(1 − sen(θ)·(s_c − s_ref)/H), com H = altura comprimida (0,8·cos θ) e
+    // s_c o meio da camada (1,5·e): fora do eixo ele não é A·e. O total da parede é que fecha em A·e (FURO-INCLINADO §5).
+    let fora = [camada(vec![ret(-1.0, e, 1.0, 2.0 * e)], 0.0, 2.8)];
+    for graus in [10.0_f64, -10.0] {
+        let rad = graus * PI / 180.0;
+        let cos = rad.cos();
+        let v = Vao { contorno: retangulo_vao(0.8, 0.8).iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: 0.0 };
+        let r = furar_prisma_cis(&fora, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
+        let h_c = 0.8 * cos;
+        let esperado = 0.8 * 0.8 * e * (1.0 - rad.sin() * (1.5 * e - s_ref) / h_c);
+        quase(r.volume_removido / cos, esperado, 1e-9, &format!("porta no piso em tilt {graus}"));
+    }
+}
+
+/// Ponto (t, s) do referencial curvo em planta (mesmo de `furo_contorno_curvo_testes::local`): ρ = R + s, ângulo t/R.
+fn local_curvo(raio: f64, t: f64, s: f64) -> [f64; 2] {
+    let r = raio.abs();
+    if raio > 0.0 {
+        let rho = r + s;
+        [rho * (t / r).sin(), -r + rho * (t / r).cos()]
+    } else {
+        let rho = r - s;
+        [rho * (t / r).sin(), r - rho * (t / r).cos()]
+    }
+}
+
+/// Setor anular em cordas (planta local), t em [t0, t1], lateral s em [s0, s1].
+fn setor_curvo(raio: f64, t0: f64, t1: f64, s0: f64, s1: f64, n: usize) -> Vec<[f64; 2]> {
+    let mut p = Vec::new();
+    for i in 0..=n {
+        p.push(local_curvo(raio, t0 + (t1 - t0) * i as f64 / n as f64, s0));
+    }
+    for i in (0..=n).rev() {
+        p.push(local_curvo(raio, t0 + (t1 - t0) * i as f64 / n as f64, s1));
+    }
+    p
+}
+
+/// Parede curva INCLINADA (EV-INCL-3, FURO-INCLINADO §5): bloco centrado no eixo (R = 5, sag +1 numa corda de 6 m, k = +1).
+/// O kernel devolve o volume do PRÉ-MAPA: A·cos θ·e·(ρ/R) com ρ = R na camada centrada, ou seja A·cos θ·e. O TS multiplica pelo
+/// jacobiano do `tiltMap` radial, (ρ'/ρ)/cos θ com ρ' = R + k·z̄·tan θ, e o mundo fica A·e·(1 + k·z̄·tan θ/R), com z̄ = sill + h·cos θ/2.
+#[test]
+fn prisma_inclinado_curvo_volume_pre_mapa_e_jacobiano() {
+    let e = 0.14;
+    let r = 5.0;
+    let k = 1.0_f64;
+    let sill = 1.2;
+    // A camada curva vem em PLANTA local (`local(raio, t, s)`: ρ = R + k·s, ângulo t/R), como o `setor` do teste curvo.
+    let camadas = [CamadaPrisma { poligonos: vec![vec![setor_curvo(k * r, -1.0, 1.0, -e / 2.0, e / 2.0, 60)]], z0: 0.0, z1: 2.8 }];
+    let casos: [(&str, Vec<[f64; 2]>, f64); 2] = [
+        ("círculo 0,8", circulo_48(0.4), area_poli(&circulo_48(0.4))),
+        ("retângulo 0,8", retangulo_vao(0.8, 0.8), 0.64),
+    ];
+    for (nome, contorno, area) in casos.iter() {
+        for graus in [10.0_f64, -10.0] {
+            let th = graus * PI / 180.0;
+            let cos = th.cos();
+            let zc = sill + 0.8 * cos / 2.0;
+            let v = Vao { contorno: contorno.iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: sill };
+            let res = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recortar, Some(k * r), Some(th), 0.0).unwrap();
+            let pre = res.volume_removido;
+            quase(pre, area * cos * e, 1e-4, &format!("{nome} pré-mapa em tilt {graus}"));
+            let jac = (1.0 + k * zc * th.tan() / r) / cos;
+            let mundo = pre * jac;
+            let esperado = area * e * (1.0 + k * zc * th.tan() / r);
+            quase(mundo, esperado, 5e-3, &format!("{nome} mundo em tilt {graus}"));
+        }
+    }
+}
+
+#[test]
+fn prisma_inclinado_valida_a_entrada() {
+    let c = [camada(vec![ret(-1.0, 0.0, 1.0, 0.14)], 0.0, 2.8)];
+    let v = Vao { contorno: retangulo_vao(0.5, 0.5), x: 0.0, soleira: 1.0 };
+    assert!(matches!(furar_prisma_cis(&c, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(f64::NAN), 0.07), Err(ErroPrisma::Inclinacao(_))));
+    assert!(matches!(furar_prisma_cis(&c, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(0.1), f64::INFINITY), Err(ErroPrisma::Inclinacao(_))));
+}
+
+
 // Vão que não toca a camada: nada é removido (camada intacta, malha fechada).
 #[test]
 fn prisma_vao_que_nao_toca_a_camada() {
@@ -449,4 +580,25 @@ fn abi_prisma_erros() {
     assert_eq!(e.guardar(furar_prisma_planos(&b.entradas())), 0);
     assert!(e.erro().is_empty());
     assert_eq!(e.saida_n(), 5);
+}
+
+
+/// Parede curva inclinada com aresta longa (meia-lua: fundo de 1,2 m): o volume do cortador tem de ser o mesmo com +θ e com −θ
+/// (o cisalhamento preserva volume) e igual a A·cosθ·e no pré-mapa. Antes, o fundo longo dava ±1 % conforme o sinal.
+#[test]
+fn prisma_inclinado_curvo_aresta_longa_simetrica() {
+    let r = 5.0;
+    for e in [0.002_f64, 0.14] {
+        let camadas = [CamadaPrisma { poligonos: vec![vec![setor_curvo(r, -1.0, 1.0, -e / 2.0, e / 2.0, 60)]], z0: 0.0, z1: 2.8 }];
+        let base: Vec<[f64; 2]> = (1..16).map(|i| { let a = PI * i as f64 / 16.0; [0.6 * a.cos(), 0.6 * a.sin()] }).collect();
+        let area = area_poli(&base);
+        for graus in [10.0_f64, -10.0] {
+            let th = graus * PI / 180.0;
+            let cos = th.cos();
+            let contorno: Vec<[f64; 2]> = base.iter().map(|p| [p[0], p[1] * cos]).collect();
+            let v = Vao { contorno, x: 0.0, soleira: 2.1 };
+            let res = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recortar, Some(r), Some(th), 0.0).unwrap();
+            quase(res.volume_removido, area * cos * e, 1e-5, &format!("meia-lua e={e} tilt {graus}"));
+        }
+    }
 }

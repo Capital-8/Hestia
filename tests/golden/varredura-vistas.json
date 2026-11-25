@@ -58,50 +58,44 @@
   {
     "forma": "círculo",
     "parede": "inclinada +10",
-    "elevacao": "DIVERGE",
+    "elevacao": "OK",
     "corte": "OK",
-    "dxf": "OK",
-    "detalhe": "elevacao: razão área/contorno 1.257484 (tol 3%); sem contorno do vão (forma não aplicada nesta vista)"
+    "dxf": "OK"
   },
   {
     "forma": "empena",
     "parede": "inclinada +10",
-    "elevacao": "DIVERGE",
+    "elevacao": "OK",
     "corte": "OK",
-    "dxf": "OK",
-    "detalhe": "elevacao: razão área/contorno 1.181770 (tol 3%); sem contorno do vão (forma não aplicada nesta vista)"
+    "dxf": "OK"
   },
   {
     "forma": "ferradura",
     "parede": "inclinada +10",
-    "elevacao": "DIVERGE",
+    "elevacao": "OK",
     "corte": "OK",
-    "dxf": "OK",
-    "detalhe": "elevacao: razão área/contorno 1.207874 (tol 3%); sem contorno do vão (forma não aplicada nesta vista)"
+    "dxf": "OK"
   },
   {
     "forma": "meia-lua",
     "parede": "inclinada +10",
-    "elevacao": "DIVERGE",
+    "elevacao": "OK",
     "corte": "OK",
-    "dxf": "OK",
-    "detalhe": "elevacao: razão área/contorno 1.256532 (tol 3%); sem contorno do vão (forma não aplicada nesta vista)"
+    "dxf": "OK"
   },
   {
     "forma": "ogival",
     "parede": "inclinada +10",
-    "elevacao": "DIVERGE",
+    "elevacao": "OK",
     "corte": "OK",
-    "dxf": "OK",
-    "detalhe": "elevacao: razão área/contorno 1.065558 (tol 3%); sem contorno do vão (forma não aplicada nesta vista)"
+    "dxf": "OK"
   },
   {
     "forma": "polígono côncavo (L)",
     "parede": "inclinada +10",
-    "elevacao": "DIVERGE",
+    "elevacao": "OK",
     "corte": "OK",
-    "dxf": "OK",
-    "detalhe": "elevacao: razão área/contorno 1.772653 (tol 3%); sem contorno do vão (forma não aplicada nesta vista)"
+    "dxf": "OK"
   },
   {
     "forma": "arco abatido",
