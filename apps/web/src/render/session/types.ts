@@ -29,9 +29,10 @@ export type RenderPauseReason = 'user' | 'hidden' | 'inactive' | 'gallery';
 
 /**
  * Modo de navegação (`UI §6.1/§6.2`). W28-C1: `livre` (Enscape) é o padrão; `orbit`/`fly` ficam
- * por compatibilidade (atalhos `1`/`2` e cascas antigas).
+ * por compatibilidade (atalhos `1`/`2` e cascas antigas). W28-C2: `caminhada` (olhos a 1,60 m,
+ * gravidade, degraus e paredes) alterna com o modo de voo pela barra de espaço.
  */
-export type RenderNavMode = 'livre' | 'orbit' | 'fly';
+export type RenderNavMode = 'livre' | 'orbit' | 'fly' | 'caminhada';
 
 /** Etapas nomeadas da preparação (`FLUXO §3.2`; `E2` — sem % inventado). */
 export type RenderPrepareStep = 'backend' | 'handshake' | 'cena' | 'settings' | 'primeiro-frame';

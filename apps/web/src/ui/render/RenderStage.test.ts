@@ -171,6 +171,15 @@ describe('RenderHud — dicas, repouso e botões', () => {
     expect(markup).not.toContain('class="rv-hud-atalhos"');
   });
 
+  it('W28-C2: o indicador de navegação diz Caminhada ou Voo e some na órbita', () => {
+    const caminhada = markupHud({ modo: 'caminhada' });
+    expect(caminhada).toContain('data-navegacao="caminhada"');
+    expect(caminhada).toContain('title="Espaço alterna voo e caminhada"');
+    const livre = markupHud({ modo: 'livre' });
+    expect(livre).toContain('data-navegacao="voo"');
+    expect(markupHud({ modo: 'orbit' })).not.toContain('rv-hud-navegacao');
+  });
+
   it('pausar/retomar troca rótulo e aria-pressed; captura bloqueada explica o motivo', () => {
     const pausado = markupHud({ pausado: true, onPausar: vi.fn(), onGaleria: vi.fn() });
     const retomar = buttonOf(pausado, 'Retomar prévia');

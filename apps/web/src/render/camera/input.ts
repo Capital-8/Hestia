@@ -11,8 +11,9 @@
  *
  * W28-C1: o modo padrão é `livre` (Enscape). Os gestos vivem em `navegacao.ts`/`navegacaoLivre.ts`;
  * `orbit`/`fly` continuam aceitos por compatibilidade e `1`/`2` continuam trocando para eles.
- * O movimento roda em `aoQuadro(dt)` (a view chama no rAF) e a câmera sai por `aoCamera`, sem React
- * e sem `setState` por frame.
+ * W28-C2: `Espaço` alterna voo ↔ `caminhada` (a física mora em `caminhada.ts`, dentro da navegação
+ * livre); o movimento roda em `aoQuadro(dt)` (a view chama no rAF) e a câmera sai por `aoCamera`,
+ * sem React e sem `setState` por frame.
  */
 
 import type { SceneCamera } from '@hestia/plugin-api';
@@ -86,6 +87,8 @@ const relogioPadrao = (): number => (typeof performance !== 'undefined' ? perfor
 /** Estado da entrada: modo, foco, botões e teclas pressionadas. Sem DOM obrigatório (testável). */
 export class EntradaCamera {
   private modoAtual: RenderNavMode;
+  /** Modo de voo para o qual `Espaço` volta ao sair da caminhada (W28-C2). */
+  private modoVoo: RenderNavMode = 'livre';
   private focado = false;
   private arrastando: 'orbita' | 'pan' | 'olhar' | 'ceu' | 'livre' | null = null;
   private ceu: { tipo: TipoCeu; px: number } | null = null;
@@ -130,6 +133,8 @@ export class EntradaCamera {
       piso: this.piso,
       agora: this.agora,
     });
+    // W28-C2: a casca pode restaurar o modo caminhada; o primeiro quadro acha o piso.
+    if (modoInicial === 'caminhada') this.livre.definirCaminhada(true, false);
   }
 
   modo(): RenderNavMode {
@@ -153,15 +158,23 @@ export class EntradaCamera {
   /** Troca de modo preservando a velocidade base e a pose; só a inércia/fase parada é zerada. */
   definirModo(modo: RenderNavMode): void {
     if (modo === this.modoAtual) return;
+    if (this.modoAtual !== 'caminhada') this.modoVoo = this.modoAtual;
     this.modoAtual = modo;
-    this.teclas.clear();
+    this.pararGestos();
+    this.acoes.aoModo(modo);
+    // W28-C2: a caminhada mora dentro da navegação livre; entrar já põe os olhos no piso.
+    this.livre.definirCaminhada(modo === 'caminhada');
+  }
+
+  /** Zera gesto, teclas, inércia e transição sem mexer no modo nem na pose. */
+  private pararGestos(): void {
     this.encerrarCeu();
+    this.teclas.clear();
     this.arrastando = null;
-    this.legadoExec.reiniciar();
     this.instantePonteiro = null;
+    this.legadoExec.reiniciar();
     this.livre.reiniciar();
     this.transicao.cancelar();
-    this.acoes.aoModo(modo);
   }
 
   definirFoco(focado: boolean): void {
@@ -179,16 +192,10 @@ export class EntradaCamera {
 
   /** `Esc`/perda de foco: nenhuma tecla fica presa (`E6`). */
   soltarTudo(): void {
-    this.encerrarCeu();
-    this.teclas.clear();
     this.shift = false;
     this.alt = false;
     this.ctrl = false;
-    this.arrastando = null;
-    this.instantePonteiro = null;
-    this.legadoExec.reiniciar();
-    this.livre.reiniciar();
-    this.transicao.cancelar();
+    this.pararGestos();
   }
 
   aoKeyDown(evento: EventoTecla): boolean {
@@ -199,9 +206,9 @@ export class EntradaCamera {
     if (!this.focado) return false;
     const tecla = teclaDe(evento);
     const ctrl = evento.ctrlKey === true || evento.metaKey === true;
+    const slot = slotDeTecla(tecla);
 
     if (ctrl) {
-      const slot = slotDeTecla(tecla);
       if (slot !== null) {
         evento.preventDefault();
         evento.stopPropagation();
@@ -220,7 +227,6 @@ export class EntradaCamera {
     }
 
     let consumida = TECLAS_NAVEGACAO.has(tecla) || TECLAS_FERRAMENTA.has(tecla);
-    const slot = slotDeTecla(tecla);
     if (slot !== null) {
       const pose = this.acoes.vistaSalva?.(slot) ?? null;
       if (pose) this.iniciarTransicao(pose);
@@ -235,12 +241,17 @@ export class EntradaCamera {
         if (this.modoAtual === 'fly') this.definirModo('orbit');
         this.acoes.aoEscapar();
       }
-    } else if (this.modoAtual === 'livre') {
+    } else if (tecla === ' ') {
+      // W28-C2: alterna voo ↔ caminhada; os demais modos voltam como estavam.
+      this.definirModo(this.modoAtual === 'caminhada' ? this.modoVoo : 'caminhada');
+      this.acoes.aoAtividade?.();
+    } else if (this.modoAtual === 'livre' || this.modoAtual === 'caminhada') {
       if (TECLAS_MOVIMENTO.has(tecla)) {
         this.transicao.cancelar();
         this.teclas.add(tecla);
         this.acoes.aoAtividade?.();
       }
+      // `Q`/`E` andam no voo e não têm efeito na caminhada (o eixo vertical é da gravidade);
       // `+`/`-` continuam consumidos para não vazar para o editor (sem zoom no modo livre).
     } else if (this.modoAtual === 'fly') {
       this.teclas.add(tecla);
@@ -297,9 +308,10 @@ export class EntradaCamera {
       evento.stopPropagation?.();
       return;
     }
-    if (this.modoAtual === 'livre') {
+    if (this.modoAtual === 'livre' || this.modoAtual === 'caminhada') {
       this.arrastando = 'livre';
       const ponto = this.coordenadaBuffer(evento);
+      // Na caminhada `iniciar` escolhe olhar em qualquer botão (W28-C2).
       this.livre.iniciar(evento.button, ponto.x, ponto.y);
       this.acoes.aoAtividade?.();
       evento.preventDefault?.();
@@ -387,8 +399,8 @@ export class EntradaCamera {
     if (emCampoEditavel(evento.target)) return;
     evento.preventDefault?.();
     this.transicao.cancelar();
-    if (this.modoAtual === 'livre') {
-      const ponto = this.coordenadaRoda(evento);
+    if (this.modoAtual === 'livre' || this.modoAtual === 'caminhada') {
+      const ponto = coordenadaDaRoda(evento, this.retangulo, this.larguraViewport, this.alturaViewport);
       this.livre.roda(evento.deltaY, ponto.x, ponto.y);
       this.acoes.aoAtividade?.();
       return;
@@ -415,7 +427,7 @@ export class EntradaCamera {
     const camera = this.acoes.camera();
     const corrigida = elevarAoPiso(camera, { ...this.piso, moverAlvo: this.modoAtual !== 'orbit' });
     if (corrigida !== camera) this.acoes.aoCamera(corrigida);
-    if (this.modoAtual === 'livre') {
+    if (this.modoAtual === 'livre' || this.modoAtual === 'caminhada') {
       return this.livre.quadro(
         dtMs,
         this.teclas,
@@ -463,6 +475,7 @@ export class EntradaCamera {
   private iniciarTransicao(para: SceneCamera): void {
     this.teclas.clear();
     this.legadoExec.reiniciar();
+    // `reiniciar` também zera o pé da caminhada: o próximo quadro sonda o piso na pose nova.
     this.livre.reiniciar();
     this.transicao.iniciar(this.acoes.camera(), para);
     this.acoes.aoAtividade?.();
@@ -471,10 +484,6 @@ export class EntradaCamera {
   /** Converte o ponteiro (CSS) para pixels do buffer; sem retângulo, o teste usa os valores crus. */
   private coordenadaBuffer(evento: { clientX: number; clientY: number }): { x: number; y: number } {
     return coordenadaNoBuffer(evento, this.retangulo, this.larguraViewport, this.alturaViewport);
-  }
-
-  private coordenadaRoda(evento: EventoRoda): { x: number; y: number } {
-    return coordenadaDaRoda(evento, this.retangulo, this.larguraViewport, this.alturaViewport);
   }
 }
 

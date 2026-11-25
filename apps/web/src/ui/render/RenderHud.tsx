@@ -46,6 +46,7 @@ const DICAS_KEYS: Record<RenderNavMode, { contexto: keyof Dict; atalhos: keyof D
   livre: { contexto: 'rv_hud_tip_livre', atalhos: 'rv_hud_shortcuts' },
   orbit: { contexto: 'rv_hud_tip_orbit', atalhos: 'rv_hud_shortcuts' },
   fly: { contexto: 'render.hud.tip.fly', atalhos: 'rv_hud_shortcuts' },
+  caminhada: { contexto: 'rv_hud_tip_caminhada', atalhos: 'rv_hud_shortcuts' },
 };
 
 /** Chaves i18n dos rótulos de modo e backend da linha 1. */
@@ -53,6 +54,7 @@ const MODO_KEYS: Record<RenderNavMode, keyof Dict> = {
   livre: 'rv_nav_livre',
   orbit: 'rv_nav_orbit',
   fly: 'rv_nav_fly',
+  caminhada: 'rv_nav_caminhada',
 };
 const BACKEND_KEYS: Record<RenderHudBackend, keyof Dict> = {
   nativo: 'render.hud.backend.native',
@@ -83,12 +85,14 @@ export const DICAS_PADRAO: Record<RenderNavMode, RenderHudDicas> = {
   livre: { contexto: t('pt', DICAS_KEYS.livre.contexto), atalhos: t('pt', DICAS_KEYS.livre.atalhos) },
   orbit: { contexto: t('pt', DICAS_KEYS.orbit.contexto), atalhos: t('pt', DICAS_KEYS.orbit.atalhos) },
   fly: { contexto: t('pt', DICAS_KEYS.fly.contexto), atalhos: t('pt', DICAS_KEYS.fly.atalhos) },
+  caminhada: { contexto: t('pt', DICAS_KEYS.caminhada.contexto), atalhos: t('pt', DICAS_KEYS.caminhada.atalhos) },
 };
 
 export const ROTULO_MODO: Record<RenderNavMode, string> = {
   livre: t('pt', MODO_KEYS.livre),
   orbit: t('pt', MODO_KEYS.orbit),
   fly: t('pt', MODO_KEYS.fly),
+  caminhada: t('pt', MODO_KEYS.caminhada),
 };
 
 export const ROTULO_BACKEND: Record<RenderHudBackend, string> = {
@@ -167,6 +171,9 @@ export function RenderHud(props: RenderHudProps): ReactElement {
   const rotuloBackend = textos?.backends?.[backend] ?? t(lang, BACKEND_KEYS[backend]);
   const rotuloPausa = pausado ? txt.retomar : txt.pausar;
   const mostrarVelocidade = modo !== 'orbit' && typeof velocidade === 'number' && Number.isFinite(velocidade);
+  // W28-C2: indicador discreto do estado que a barra de espaço alterna (fora da órbita pura).
+  const mostrarNavegacao = modo !== 'orbit';
+  const rotuloNavegacao = modo === 'caminhada' ? t(lang, 'rv_nav_caminhada') : t(lang, 'rv_nav_fly');
 
   return (
     <>
@@ -174,6 +181,15 @@ export function RenderHud(props: RenderHudProps): ReactElement {
         <div className="rv-hud-estado">
           <span className="rv-hud-dot" aria-hidden="true" />
           <span className="rv-hud-modo">{rotuloModo}</span>
+          {mostrarNavegacao ? (
+            <span
+              className="rv-hud-navegacao"
+              data-navegacao={modo === 'caminhada' ? 'caminhada' : 'voo'}
+              title={t(lang, 'rv_hud_alternar_navegacao')}
+            >
+              {rotuloNavegacao}
+            </span>
+          ) : null}
           <span className="rv-hud-resolucao">{formatarResolucao(largura, altura)}</span>
           <span className="rv-hud-fps">{formatarFps(fps)}</span>
           {mostrarVelocidade ? <span className="rv-hud-velocidade">{formatarVelocidade(velocidade)}</span> : null}
