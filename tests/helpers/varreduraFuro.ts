@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
+import { outline } from '@hestia/model/src/openingShape.ts';
 import { ProjectStore, createEmptyProject, makeWall, type Opening, type OpeningShape, type ProfilePoint, type Project } from '@hestia/model';
 import {
   areaPerimetroDoContorno, camadaFurada, frameOfWall, openingGeometry, openingShapeIssues, resolveLevel,
@@ -142,6 +143,21 @@ const areaDoVao = (p: Project): number => {
 };
 
 /** Raio médio da primeira faixa da camada, como no teste curvo (`rhoMedio`). */
+/**
+ * Vão no piso (soleira 0) em parede INCLINADA reta: a rampa do cortador (FURO-INCLINADO §5) tem a referência no meio da parede,
+ * então a camada de cota `s_c` tira `A·e·(1 − sen θ·(s_c − s_ref)/H)`, com `H` a altura comprimida (`h·cos θ`). O total da
+ * parede é `A·e`. Devolve o fator (1 nos outros casos).
+ */
+const fatorRampaDe = (rw: ResolvedWall, l: ResolvedLayer, forma: FormaVarredura, parede: ParedeVarredura): number => {
+  if (forma.sill !== 0 || !parede.extra.tilt || parede.extra.sag) return 1;
+  const th = (parede.extra.tilt * Math.PI) / 180;
+  const H = Math.max(...outline(forma.shape).map(([, z]) => z)) * Math.cos(th);
+  const ss = l.bands.flatMap((b) => b.poly.flatMap((pl) => pl.flatMap((r) => r.map((q) => (q.x - rw.a.x) * rw.n.x + (q.y - rw.a.y) * rw.n.y))));
+  const sc = (Math.min(...ss) + Math.max(...ss)) / 2;
+  const sRef = (rw.sLo + rw.sHi) / 2;
+  return 1 - (Math.sin(th) * (sc - sRef)) / H;
+};
+
 const rhoMedioDe = (l: ResolvedLayer, arc: { center: { x: number; y: number } }): number => {
   const rhos = l.bands[0]!.poly.flatMap((poly) => poly[0]!).map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y));
   return (Math.min(...rhos) + Math.max(...rhos)) / 2;
@@ -196,7 +212,7 @@ export function avaliarCelula(
     for (const l of rw.layers) {
       const removido = camadaFurada(rw, l, l.bands)!.removido;
       const espessura = espessuraDe(p, tipoParede, l);
-      const esperado = arc ? area * espessura * (rhoMedioDe(l, arc) / arc.radius) : area * espessura;
+      const esperado = (arc ? area * espessura * (rhoMedioDe(l, arc) / arc.radius) : area * espessura) * fatorRampaDe(rw, l, forma, parede);
       camadas.push({ removido, esperado, ...(detalharTipo ? { espessura } : {}) });
       if (Math.abs(removido - esperado) > tol * Math.max(Math.abs(esperado), 1e-12)) {
         return { ...celula, veredito: 'VOLUME_DIVERGE', camadas, detalhe: `camada ${l.layerIndex}` };

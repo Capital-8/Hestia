@@ -87,3 +87,24 @@ Se “não mudar Rust” for rígido: comprimir o contorno por `cosθ`, reutiliz
 - **Curva inclinada:** shear antes de `mapa_curvo`; a fórmula usa `z̄`, não `H/2`; cordas pedem 5e-3; camadas fora do eixo usam `(ρ−R)/(R·cosθ)`.
 - **Escopo/perf:** junções inclinadas, topo/perfil, retornos e curva com perfil seguem retangulares; wasm antigo segue retangular (`inclinada`). Custo: uma chamada Rust por camada (memo/cache existentes); medir no app real.
 - **Golden/testes existentes:** `furoContornoTroca.test.ts:149`, contratos 2/3 e os goldens `varredura-formas`, `varredura-quant` e `varredura-tipos` mudam quando a rota valer; atualizar só na implementação.
+
+## 8. Correções e vistas (EV-INCL-1 a EV-INCL-2)
+
+**Rampa do vão no piso (soleira 0).** O cortador é cisalhado com `z' = z − (s − s_ref)·sen θ·f`, `f = z/H` (H = altura comprimida
+do contorno), e `s_ref` é o meio da PAREDE. Assim a base fica horizontal no piso e o topo é o plano perpendicular às faces, numa
+geometria só (a mesma para todas as camadas, na 3D e nas vistas). O total da parede é `A·e` (exato); cada camada tem
+`A·e_i·(1 − sen θ·(s_i − s_ref)/H)`, com `s_i` o meio da camada. Fora do piso (soleira > 0) o cisalhamento é uniforme e a
+camada tem exatamente `A·e_i`. Um primeiro corte usava o meio da CAMADA como referência para dar `A·e_i` em cada camada; isso
+deixava o topo do vão degrau de até `e_i·sen θ` entre camadas, e foi trocado pela referência da parede.
+
+**Vistas.**
+- Elevação na inclinada reta: o contorno comprimido em z por `cos θ` (`h·cos θ`), com a área `A·cos θ`.
+- Elevação na curva: o contorno é projetado no arco (`x` = comprimento de eixo a partir do centro), e a elevação é a paralela à
+  corda. Antes, o vão fora do eixo local virava retângulo.
+- Corte na inclinada reta: o furo é o paralelogramo perpendicular às faces (área `e·h`), subtraído da faixa cortada e da face
+  além do plano. O retângulo do vão (`rect`) saía deslocado; agora segue o furo.
+- DXF: os anéis do corte e da elevação são os mesmos das vistas (`contorno.aneis`).
+
+**Pendências.** A planta e o símbolo de planta (DXF) da inclinada reta seguem o retângulo (`plantaRetangular`); a curva
+inclinada segue retangular (EV-INCL-3, com aviso). O golden da planta (DXF "polilinhas fechadas") tem DIVERGE nos vãos
+redondos de todas as paredes, herdado da versão anterior.

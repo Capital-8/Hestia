@@ -10,11 +10,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, makeWall, type Opening, type OpeningShape, type Project } from '@hestia/model';
 import {
-  areaPerimetroDoContorno, camadaFurada, clienteFuroContorno, definirClienteFuroContorno, frameOfWall, instalarClienteFuroReal,
+  areaPerimetroDoContorno, camadaFurada, clienteFuroContorno, computeSection, definirClienteFuroContorno, frameOfWall, instalarClienteFuroReal,
   openingGeometry, openingShapeIssues, quantifyLevel, resolveLevel, rotaDoVao, type ClienteFuroContorno, type ResolvedLayer,
   type ResolvedWall,
 } from '../packages/engine/src/index.ts';
 import { buildLevelSolids, clearWallLayerCache } from '../packages/render/src/index.ts';
+import { arcPointAt, type MultiPolygon } from '../packages/geom/src/index.ts';
 import { caminhoDoWasm } from '../packages/geom/src/kernel/caminhoWasm.ts';
 
 const caminho = caminhoDoWasm();
@@ -64,6 +65,19 @@ const geom = (p: Project, id: string) => openingGeometry(p, p.elements[id] as Op
 const espDe = (p: Project, l: ResolvedLayer): number => p.wallTypes.wt_alv14!.layers[l.layerIndex]!.thickness;
 const somaEsp = (p: Project): number => p.wallTypes.wt_alv14!.layers.reduce((s, l) => s + l.thickness, 0);
 
+/**
+ * Fator da rampa do arco no piso (FURO-INCLINADO §5): `1 − sen θ·(s_c − s_ref)/H`, com `s_c` o meio da camada (na convenção
+ * da premap, `rw.a`/`rw.n`), `s_ref` o meio da parede e `H = 2,4·cos θ` a altura comprimida do arco.
+ */
+function fatorRampaArco(rw: ResolvedWall, l: ResolvedLayer, tiltDeg: number): number {
+  const th = (tiltDeg * Math.PI) / 180;
+  const ss = l.bands.flatMap((b) => b.poly.flatMap((pl) => pl.flatMap((r) => r.map((q) => (q.x - rw.a.x) * rw.n.x + (q.y - rw.a.y) * rw.n.y))));
+  const sc = (Math.min(...ss) + Math.max(...ss)) / 2;
+  const sRef = (rw.sLo + rw.sHi) / 2;
+  const H = ABATIDO.height * Math.cos(th);
+  return 1 - (Math.sin(th) * (sc - sRef)) / H;
+}
+
 /** Volume de um conjunto de lotes pela divergência (malha fechada de parede). */
 function volumeDasMalhas(pp: Project): number {
   clearWallLayerCache();
@@ -100,7 +114,7 @@ describe.skipIf(!temExportacoes)(`furo por contorno em parede inclinada reta, Ru
     expect(real.inclinada).toBe(true);
     const p = projeto([lua], 10);
     expect(rotaDoVao(geom(p, 'o_lua'), { tilt: 10 })).toEqual({ via: 'contorno' });
-    expect(rotaDoVao(geom(p, 'o_lua'), { tilt: 10, perfil: true })).toEqual({ via: 'retangular', motivo: 'parede-com-perfil' });
+    expect(rotaDoVao(geom(p, 'o_lua'), { tilt: 10, perfil: true })).toEqual({ via: 'retangular', motivo: 'parede-inclinada' });
     definirClienteFuroContorno({ ...real, inclinada: undefined });
     expect(rotaDoVao(geom(p, 'o_lua'), { tilt: 10 })).toEqual({ via: 'retangular', motivo: 'parede-inclinada' });
     expect(avisoIgnorada(p)).toBe(true);
@@ -120,13 +134,17 @@ describe.skipIf(!temExportacoes)(`furo por contorno em parede inclinada reta, Ru
         expect(rw.furosContorno).toHaveLength(3);
         expect(avisoIgnorada(p)).toBe(false);
         const areas = [CIRCULO, MEIA_LUA, ABATIDO].map((s) => areaPerimetroDoContorno(s).area);
+        let total = 0;
         for (const l of rw.layers) {
           const cf = camadaFurada(rw, l, l.bands)!;
           expect(cf.malhas, `camada ${l.layerIndex}`).not.toBeNull();
-          // Valor literal: área real da forma × espessura da camada (o mesmo A·e da parede vertical).
-          const esperado = (areas[0]! + areas[1]! + areas[2]!) * espDe(p, l);
+          total += cf.removido;
+          // Circulo e meia-lua (soleira > 0): A·e da camada. Arco no piso: a rampa tira A·e·(1 − sen θ·(s_c − s_ref)/H) (§5).
+          const esperado = (areas[0]! + areas[1]!) * espDe(p, l) + areas[2]! * espDe(p, l) * fatorRampaArco(rw, l, tilt);
           expect(Math.abs(cf.removido - esperado), `camada ${l.layerIndex}: ${cf.removido} x ${esperado}`).toBeLessThanOrEqual(1e-6);
         }
+        // Total da parede: A·e exato (o deslocamento da rampa soma zero em torno do meio da parede).
+        expect(Math.abs(total - (areas[0]! + areas[1]! + areas[2]!) * somaEsp(p))).toBeLessThanOrEqual(1e-6);
         const q = quantifyLevel(p, lv(p)).walls[0]!;
         expect(q.openingsArea).toBeCloseTo(areas[0]! + areas[1]! + areas[2]!, 9);
       });
@@ -180,5 +198,187 @@ describe.skipIf(!temExportacoes)(`furo por contorno em parede inclinada reta, Ru
   it('vão sem forma continua no caminho retangular (nada muda)', () => {
     const p = projeto([{ id: 'ret', w: 0.9, h: 2.1, sill: 0, kind: 'door', offset: 0.9 }], 10);
     expect(lv(p).walls.w1!.furosContorno).toBeUndefined();
+  });
+});
+
+/** Área de um MultiPolygon (externo menos furos), pelo cadarço. */
+function areaDoMulti(m: MultiPolygon): number {
+  let total = 0;
+  for (const poly of m) {
+    poly.forEach((ring, i) => {
+      let a2 = 0;
+      for (let k = 0; k < ring.length; k++) {
+        const p = ring[k]!;
+        const q = ring[(k + 1) % ring.length]!;
+        a2 += p.x * q.y - q.x * p.y;
+      }
+      total += (i === 0 ? 1 : -1) * Math.abs(a2 / 2);
+    });
+  }
+  return total;
+}
+
+/** Área de um MultiPolygon entre as cotas `za` e `zb` (recorte por semiplanos, Sutherland–Hodgman). */
+function areaNaFaixaZ(m: MultiPolygon, za: number, zb: number): number {
+  const corta = (ring: { x: number; y: number }[], dentro: (y: number) => boolean, cruz: (a: { x: number; y: number }, b: { x: number; y: number }) => { x: number; y: number }) => {
+    const out: { x: number; y: number }[] = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      if (dentro(a.y)) {
+        out.push(a);
+        if (!dentro(b.y)) out.push(cruz(a, b));
+      } else if (dentro(b.y)) out.push(cruz(a, b));
+    }
+    return out;
+  };
+  const cruzeY = (y: number) => (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x), y });
+  return m.reduce((s, poly) => {
+    const ext = poly[0]!;
+    let r = corta(ext, (y) => y >= za, cruzeY(za));
+    if (r.length) r = corta(r, (y) => y <= zb, cruzeY(zb));
+    return s + (r.length >= 3 ? areaDoMulti([[r]]) : 0);
+  }, 0);
+}
+
+/** Vértices de um MultiPolygon (todos os anéis). */
+const verticesDe = (m: MultiPolygon): { x: number; y: number }[] => m.flatMap((poly) => poly.flatMap((r) => r));
+
+describe.skipIf(!temExportacoes)('vistas do furo com forma (EV-INCL-2): geometria da elevação e do corte, Rust real', () => {
+  beforeAll(async () => {
+    definirClienteFuroContorno(null);
+    await instalarClienteFuroReal(bytes as Uint8Array);
+  });
+  afterAll(() => {
+    definirClienteFuroContorno(null);
+    clearWallLayerCache();
+  });
+
+  /** Linha de elevação paralela à corda da parede, 3 m à frente (fora) do meio da corda (como o usuário a desenha). */
+  const linhaDaCorda = (p: Project) => {
+    const w = p.elements.w1 as { a: { x: number; y: number }; b: { x: number; y: number } };
+    const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+    const d = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+    const n = { x: -d.y, y: d.x };
+    const m = { x: (w.a.x + w.b.x) / 2 - n.x * 3, y: (w.a.y + w.b.y) / 2 - n.y * 3 };
+    return { a: { x: m.x - d.x * 4, y: m.y - d.y * 4 }, b: { x: m.x + d.x * 4, y: m.y + d.y * 4 }, depth: 7, d };
+  };
+  /** Linha de corte perpendicular à parede, pelo centro do vão `oid` (na convenção da seção: `a`, `b`, `depth`). */
+  const linhaDoCorte = (p: Project, oid: string) => {
+    const g = openingGeometry(p, p.elements[oid] as Opening, frameOfWall(p, 'w1')!);
+    const { x, y } = g.center;
+    const n = g.n;
+    return { a: { x: x - n.x * 2, y: y - n.y * 2 }, b: { x: x + n.x * 2, y: y + n.y * 2 }, depth: 6, d: n, c: g.center, g };
+  };
+
+  it('elevação da parede inclinada: o círculo tem área A·cos θ e contorno de elipse (h·cos θ), não retângulo', () => {
+    for (const tilt of [10, -10]) {
+      const p = projeto([circulo, arco], tilt);
+      const L = linhaDaCorda(p);
+      const r = computeSection(p, L);
+      const o = r.openings.find((x) => x.openingId === 'o_circ')!;
+      const cos = Math.cos((tilt * Math.PI) / 180);
+      expect(o.contorno, 'a elevação traz o contorno do vão').toBeDefined();
+      const A = areaPerimetroDoContorno(CIRCULO).area;
+      expect(Math.abs(areaDoMulti(o.polygons) - A * cos), `tilt ${tilt}: área ${areaDoMulti(o.polygons)}`).toBeLessThanOrEqual(1e-7);
+      // Cada vértice está na elipse de semieixos (w/2, h·cos θ/2) centrada no vão (o contorno não é retângulo).
+      const { g } = linhaDoCorte(p, 'o_circ');
+      const tc = (g.center.x - L.a.x) * L.d.x + (g.center.y - L.a.y) * L.d.y;
+      const zc = 1.2 + (0.8 * cos) / 2;
+      for (const v of verticesDe(o.polygons)) {
+        const e = ((v.x - tc) / 0.4) ** 2 + ((v.y - zc) / ((0.8 * cos) / 2)) ** 2;
+        expect(Math.abs(e - 1), `vértice (${v.x}, ${v.y})`).toBeLessThanOrEqual(2e-3);
+      }
+      // Topo do vão no plano: 1,2 + 0,8·cos θ (não 2,0).
+      expect(Math.max(...verticesDe(o.polygons).map((v) => v.y))).toBeCloseTo(1.2 + 0.8 * cos, 6);
+    }
+  });
+
+  it('elevação da parede vertical reta: círculo com área A e elipse de semieixos (w/2, h/2)', () => {
+    const p = projeto([circulo], 0);
+    const L = linhaDaCorda(p);
+    const o = computeSection(p, L).openings.find((x) => x.openingId === 'o_circ')!;
+    const A = areaPerimetroDoContorno(CIRCULO).area;
+    expect(Math.abs(areaDoMulti(o.polygons) - A)).toBeLessThanOrEqual(1e-9);
+    const { g } = linhaDoCorte(p, 'o_circ');
+    const tc = (g.center.x - L.a.x) * L.d.x + (g.center.y - L.a.y) * L.d.y;
+    for (const v of verticesDe(o.polygons)) {
+      expect(Math.abs(((v.x - tc) / 0.4) ** 2 + ((v.y - 1.6) / 0.4) ** 2 - 1)).toBeLessThanOrEqual(2e-3);
+    }
+  });
+
+  it('elevação da parede curva: o contorno é projetado no arco (corda), e as extremidades batem com o arco', () => {
+    const p = projeto([circulo], 0, 1);
+    const L = linhaDaCorda(p);
+    const o = computeSection(p, L).openings.find((x) => x.openingId === 'o_circ')!;
+    const f = frameOfWall(p, 'w1')!;
+    const arco = f.arc!;
+    const { g } = linhaDoCorte(p, 'o_circ');
+    // Pontos do arco nas extremidades do vão (eixo: `offset ± 0,4`, na face de meio da espessura).
+    const pe = (t: number) => arcPointAt(arco, t, f.sMid);
+    const tOf = (q: { x: number; y: number }) => (q.x - L.a.x) * L.d.x + (q.y - L.a.y) * L.d.y;
+    const tEsq = tOf(pe(g.offset - 0.4));
+    const tDir = tOf(pe(g.offset + 0.4));
+    const ts = verticesDe(o.polygons).map((v) => v.x);
+    expect(Math.min(...ts)).toBeCloseTo(Math.min(tEsq, tDir), 6);
+    expect(Math.max(...ts)).toBeCloseTo(Math.max(tEsq, tDir), 6);
+  });
+
+  it('corte perpendicular da inclinada: a parede abre no vão, na faixa do paralelogramo do furo (área e·h, sem parede no vão)', () => {
+    for (const tilt of [10, -10]) {
+      const p = projeto([circulo], tilt);
+      const { a, b, depth, c } = linhaDoCorte(p, 'o_circ');
+      const r = computeSection(p, { a, b, depth });
+      const o = r.openings.find((x) => x.openingId === 'o_circ')!;
+      const e = somaEsp(p);
+      // O furo perpendicular tem área e·h no plano do corte (as faces são ortogonais à normal da parede).
+      // A altura do perfil no centro é a do círculo tesselado (≈ 0,8 − 6·10⁻⁶ m): tolerância de 2·10⁻⁵ m² sobre e·h.
+      expect(Math.abs(areaDoMulti(o.polygons) - e * 0.8), `tilt ${tilt}`).toBeLessThanOrEqual(2e-5);
+      // Parede (cortes da parede w1) na faixa do vão (1,3 a 1,9) e fora (2,1 a 2,3): aberta no meio, cheia acima.
+      const cortesW1: MultiPolygon = r.cut.filter((cc) => cc.sources.some((s) => s.wallId === 'w1')).map((cc) => cc.polygons).flat();
+      const emFaixa = areaNaFaixaZ(cortesW1, 1.3, 1.9);
+      const acima = areaNaFaixaZ(cortesW1, 2.1, 2.3);
+      expect(emFaixa, `faixa do vão tilt ${tilt}`).toBeLessThanOrEqual(1e-6);
+      const cosT = Math.cos((tilt * Math.PI) / 180);
+      // A área da parede cheia usa os vértices já simplificados do corte (`semFrestas`): tolerância de 5e-6 m² (≈ 1e-4 da faixa).
+      expect(Math.abs(acima - 0.2 * (e / cosT)), `parede cheia acima tilt ${tilt}: ${acima}`).toBeLessThanOrEqual(5e-6);
+      expect(c.x).toBeCloseTo(1.2, 9);
+    }
+  });
+
+  it('corte perpendicular da parede vertical reta e da curva: a faixa do vão fica aberta e a parede cheia fora dela', () => {
+    for (const [nome, sag] of [['reta', 0], ['curva', 1]] as const) {
+      const p = projeto([circulo], 0, sag);
+      const { a, b, depth } = linhaDoCorte(p, 'o_circ');
+      const r = computeSection(p, { a, b, depth });
+      const cortesW1: MultiPolygon = r.cut.filter((cc) => cc.sources.some((s) => s.wallId === 'w1')).map((cc) => cc.polygons).flat();
+      const e = somaEsp(p);
+      expect(areaNaFaixaZ(cortesW1, 1.3, 1.9), nome).toBeLessThanOrEqual(1e-6);
+      expect(Math.abs(areaNaFaixaZ(cortesW1, 2.1, 2.3) - 0.2 * e), nome).toBeLessThanOrEqual(2e-3 * e);
+    }
+  });
+
+  it('corte da inclinada no vão do piso (arco abatido): nenhum furo abaixo da soleira; a base é horizontal', () => {
+    // Arco no piso dentro da parede (o `offset` é o centro do vão no eixo).
+    const p = projeto([{ ...arco, offset: 3 }], 10);
+    const { a, b, depth, c } = linhaDoCorte(p, 'o_arco');
+    const r = computeSection(p, { a, b, depth });
+    const o = r.openings.find((x) => x.openingId === 'o_arco')!;
+    expect(o.cut).toBe(true);
+    const ys = verticesDe(o.polygons).map((v) => v.y);
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(-1e-9);
+    expect(c.x).toBeCloseTo(3, 9);
+  });
+
+  it('DXF: o vão da elevação e do corte traz os anéis do contorno (fechados, com os mesmos vértices do polígono)', () => {
+    const p = projeto([circulo], 10);
+    const L = linhaDaCorda(p);
+    const el = computeSection(p, L).openings.find((x) => x.openingId === 'o_circ')!;
+    expect(el.contorno!.aneis.length).toBeGreaterThan(0);
+    const pontosAneis = el.contorno!.aneis.flatMap((an) => an.map((s) => s.a));
+    expect(pontosAneis.length).toBe(verticesDe(el.polygons).length);
+    const { a, b, depth } = linhaDoCorte(p, 'o_circ');
+    const co = computeSection(p, { a, b, depth }).openings.find((x) => x.openingId === 'o_circ')!;
+    expect(co.contorno!.aneis.length).toBeGreaterThan(0);
   });
 });

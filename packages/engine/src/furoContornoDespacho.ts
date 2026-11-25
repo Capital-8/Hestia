@@ -251,7 +251,7 @@ export function rotaDoVao(g: Pick<OpeningGeometry, 'forma' | 'curve'>, parede: P
   // Parede inclinada reta: só o cliente com o cortador oblíquo (`inclinada`) fura pela forma. A curva inclinada continua no
   // retângulo, e o topo/perfil (que a ABI inclinada não recebe) também.
   if (parede.tilt) {
-    if (g.curve || parede.perfil || !cliente?.inclinada) return { via: 'retangular', motivo: parede.perfil && !g.curve ? 'parede-com-perfil' : 'parede-inclinada' };
+    if (g.curve || parede.perfil || !cliente?.inclinada) return { via: 'retangular', motivo: 'parede-inclinada' };
     return { via: 'contorno' };
   }
   // Parede curva (docs/estudo-esquadrias/33 §4): o prisma é a planta em setor e o cortador é radial; o perfil de topo/base depende

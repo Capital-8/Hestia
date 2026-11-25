@@ -175,7 +175,7 @@ fn cortador(v: &Vao, s0: f64, s1: f64, inclinacao: Option<f64>, s_ref: f64) -> M
     let m = Manifold::extrude(&vec![anel], profundidade, 0, 0.0, Vec2::new(1.0, 1.0))
         .rotate(90.0, 0.0, 0.0)
         .translate(Vec3::new(v.x, s1 + FOLGA_S, v.soleira));
-    cisalhar(m, inclinacao, s_ref, rampa(v), (s0 + s1) / 2.0)
+    cisalhar(m, inclinacao, s_ref, rampa(v))
 }
 
 /// Vão que abre pelo piso (`soleira` 0) não pode ter a base cisalhada para fora da parede: como no retângulo atual
@@ -189,19 +189,19 @@ fn rampa(v: &Vao) -> Option<(f64, f64)> {
 }
 
 /// Cisalhamento do cortador em z ao longo de s (parede inclinada): `z -= (y - s_ref)·sen(θ)`. A referência `s_ref` é o
-/// meio da espessura, como no retângulo atual (`tiltCutZ`): as duas faces veem o contorno deslocado de `e·sen(θ)` em z.
-/// Com `rampa` (vão no piso) o deslocamento vai de 0 na base a `sen(θ)` no topo, para a base continuar no piso. A rampa é
-/// referida ao MEIO DA CAMADA (`s_ref_rampa`), não ao meio da parede: assim o determinante `1 − sen(θ)·(s − s_ref)/H`
-/// integra exatamente a espessura da camada e o volume `A·e` se mantém camada a camada.
-fn cisalhar(m: Manifold, inclinacao: Option<f64>, s_ref: f64, rampa: Option<(f64, f64)>, s_ref_rampa: f64) -> Manifold {
+/// meio da PAREDE (não o da camada), para a face de cada camada ver o mesmo plano de topo: a geometria é uma só. Com `rampa`
+/// (vão no piso) o deslocamento vai de 0 na base a `sen(θ)` no topo, para a base continuar no piso (`z -= (y - s_ref)·sen·f`,
+/// `f = (z − base)/H`). Na rampa o volume de cada camada NÃO é `A·e` (o corte de altura `z` varia com `s`): o total da parede
+/// é `A·e`, e cada camada tem `A·e_i·(1 − sen(θ)·(s_i − s_ref)/H)` (FURO-INCLINADO §5).
+fn cisalhar(m: Manifold, inclinacao: Option<f64>, s_ref: f64, rampa: Option<(f64, f64)>) -> Manifold {
     let Some(th) = inclinacao else { return m };
     let sn = th.sin();
     m.warp(move |p: &mut Vec3| {
-        let (refe, f) = match rampa {
-            Some((base, topo)) if topo - base > 1e-9 => (s_ref_rampa, ((p.z - base) / (topo - base)).clamp(0.0, 1.0)),
-            _ => (s_ref, 1.0),
+        let f = match rampa {
+            Some((base, topo)) if topo - base > 1e-9 => ((p.z - base) / (topo - base)).clamp(0.0, 1.0),
+            _ => 1.0,
         };
-        p.z -= (p.y - refe) * sn * f;
+        p.z -= (p.y - s_ref) * sn * f;
     })
 }
 
@@ -247,7 +247,7 @@ fn cortador_curvo(v: &Vao, raio: f64, rho_lo: f64, rho_hi: f64, inclinacao: Opti
     let m = Manifold::extrude(&vec![anel], sb - sa, 0, 0.0, Vec2::new(1.0, 1.0))
         .rotate(90.0, 0.0, 0.0)
         .translate(Vec3::new(v.x, sb, v.soleira));
-    cisalhar(m, inclinacao, s_ref, rampa(v), (sa + sb) / 2.0).warp(move |p: &mut Vec3| {
+    cisalhar(m, inclinacao, s_ref, rampa(v)).warp(move |p: &mut Vec3| {
         let q = mapa_curvo(raio, p.x, p.y);
         p.x = q[0];
         p.y = q[1];

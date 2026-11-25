@@ -308,14 +308,18 @@ fn prisma_inclinado_volume_perpendicular_as_faces() {
         let r = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
         quase(r.volume_removido / cos, 0.8 * 0.8 * e, 1e-9, &format!("retângulo em tilt {graus}"));
     }
-    // Porta no piso (soleira 0) numa camada FORA do eixo: a base não pode sair da parede; o volume do mundo segue w·h·e.
+    // Porta no piso (soleira 0) numa camada FORA do eixo: a base não sai da parede, e a rampa usa a referência da PAREDE
+    // (meio de s_ref = e/2). O volume da camada é A·e·(1 − sen(θ)·(s_c − s_ref)/H), com H = altura comprimida (0,8·cos θ) e
+    // s_c o meio da camada (1,5·e): fora do eixo ele não é A·e. O total da parede é que fecha em A·e (FURO-INCLINADO §5).
     let fora = [camada(vec![ret(-1.0, e, 1.0, 2.0 * e)], 0.0, 2.8)];
     for graus in [10.0_f64, -10.0] {
         let rad = graus * PI / 180.0;
         let cos = rad.cos();
         let v = Vao { contorno: retangulo_vao(0.8, 0.8).iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: 0.0 };
         let r = furar_prisma_cis(&fora, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
-        quase(r.volume_removido / cos, 0.8 * 0.8 * e, 1e-9, &format!("porta no piso em tilt {graus}"));
+        let h_c = 0.8 * cos;
+        let esperado = 0.8 * 0.8 * e * (1.0 - rad.sin() * (1.5 * e - s_ref) / h_c);
+        quase(r.volume_removido / cos, esperado, 1e-9, &format!("porta no piso em tilt {graus}"));
     }
 }
 
