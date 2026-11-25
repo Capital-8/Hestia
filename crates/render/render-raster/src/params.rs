@@ -59,6 +59,8 @@ pub const SHADOW_BLOCKER_SEARCH_DEPTH_M: f32 = 8.0;
 pub const SHADOW_PENUMBRA_MAX_TEXELS: f32 = 24.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.3 — contact hardening sem oclusão do céu na F2 (fator neutro 1).
 pub const SHADOW_CONTACT_HARDENING: f32 = 1.0;
+// spec: SPEC-ATMOSFERA-V2 §2.6 — mapa 2D da sombra de nuvem cobre ±2 km em torno da câmera (W25a).
+pub const CLOUD_SHADOW_EXTENT_M: f32 = 4000.0;
 
 // --- Materiais e texturas na GPU (F2.2) -------------------------------------------------------
 

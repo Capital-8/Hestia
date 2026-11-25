@@ -18,7 +18,9 @@
 //!    termo solar direto do `fs_direct` (uma amostra para toda a cena, como o módulo entrega);
 //! 3. o disco solar pode passar do teto do `Rgba16Float`; ele é limitado na composição.
 
-use render_atmosphere::clouds::{CloudsGpu, CloudsUniform};
+use bytemuck::{Pod, Zeroable};
+use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
+use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
 use render_atmosphere::clouds_cpu::{CloudLighting, CloudsParams};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
@@ -61,6 +63,16 @@ pub const HDR_F16_MAX_LITERAL: f32 = 65_504.0;
 
 /// Formato bruto do céu (precisa do disco solar acima do teto do `Rgba16Float`).
 pub const SKY_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+
+/// Uniforme da composição do céu (96 B): inversa da view-projection + câmera + escala/noite. As
+/// nuvens são amostradas por direção do pixel (W25a), então a composição precisa reconstruir o raio.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+struct SkyComposeUniform {
+    inv_view_proj: [[f32; 4]; 4],
+    camera_pos: [f32; 4],
+    params: [f32; 4],
+}
 
 /// Passos de nuvem/névoa por preset (`SPEC-QUALIDADE-PRESETS`/`SCHEMAS §3.2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,10 +125,11 @@ pub struct AtmospherePlan {
     pub steps: AtmosphereSteps,
 }
 
-/// Nuvens no render de produção. **Desligadas** (2026-11-24, teste do dono): a marcha sem cache nem acúmulo temporal
-/// saía em estrias e pontos, custava +32 ms por quadro a 960×540 numa RX 580 e a sombra de nuvem 1×1 (um único ponto)
-/// apagava o sol da cena inteira. O módulo e os testes continuam; religar só com cache por direção e sombra por ponto.
-pub const CLOUDS_IN_PRODUCTION: bool = false;
+/// Nuvens no render de produção. **Religadas** na W25a: a marcha agora vai para um cache de direção
+/// (1536×384, blocos de ~2 ms por quadro, textura anterior valendo até a nova ficar pronta) e a
+/// sombra é um mapa 2D de 256² sobre ±2 km (`screen.wgsl`), não mais um escalar de um ponto. A
+/// translação da câmera não invalida o cache; densidade 0 continua desligando tudo (imagem igual).
+pub const CLOUDS_IN_PRODUCTION: bool = true;
 
 impl AtmospherePlan {
     /// Aplica os interruptores de produção ao plano decidido pelos settings.
@@ -343,6 +356,7 @@ pub struct AtmosphereLink {
     _sky_raw: wgpu::Texture,
     sky_raw_view: wgpu::TextureView,
     clouds: Option<CloudsGpu>,
+    cloud_run: CloudCacheRun,
     fog: Option<FogGpu>,
     fog_temp: Option<(wgpu::Texture, wgpu::TextureView)>,
     sky_uniform: wgpu::Buffer,
@@ -394,18 +408,31 @@ impl AtmosphereLink {
                 count: None,
             }],
         });
-        let uniform = |label: &str| {
+        let sky_uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.atmosphere.sky.frame"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<SkyComposeUniform>() as u64),
+                },
+                count: None,
+            }],
+        });
+        let uniform = |label: &str, size: u64| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
-                size: 16,
+                size,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
         };
-        let sky_uniform = uniform("hestia.atmosphere.sky.compose");
-        let fog_uniform = uniform("hestia.atmosphere.fog.compose");
-        let irradiance_uniform = uniform("hestia.atmosphere.irradiance");
-        let sky_uniform_bind = uniform_bind(device, &uniform_layout, &sky_uniform);
+        let sky_uniform = uniform("hestia.atmosphere.sky.compose", std::mem::size_of::<SkyComposeUniform>() as u64);
+        let fog_uniform = uniform("hestia.atmosphere.fog.compose", 16);
+        let irradiance_uniform = uniform("hestia.atmosphere.irradiance", 16);
+        let sky_uniform_bind = uniform_bind(device, &sky_uniform_layout, &sky_uniform);
         let fog_uniform_bind = uniform_bind(device, &uniform_layout, &fog_uniform);
         let irradiance_uniform_bind = uniform_bind(device, &uniform_layout, &irradiance_uniform);
 
@@ -447,7 +474,7 @@ impl AtmosphereLink {
             label: Some("hestia.atmosphere.sky.compose"),
             source: wgpu::ShaderSource::Wgsl(SKY_COMPOSE_WGSL.into()),
         });
-        let sky_layout = pipeline_layout(device, "hestia.atmosphere.sky", &[&uniform_layout, &sky_texture_layout]);
+        let sky_layout = pipeline_layout(device, "hestia.atmosphere.sky", &[&sky_uniform_layout, &sky_texture_layout]);
         let sky_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("hestia.atmosphere.sky.compose"),
             layout: Some(&sky_layout),
@@ -567,6 +594,7 @@ impl AtmosphereLink {
             _sky_raw: sky_raw,
             sky_raw_view,
             clouds: None,
+            cloud_run: CloudCacheRun::idle(),
             fog: None,
             fog_temp: None,
             sky_uniform,
@@ -595,7 +623,7 @@ impl AtmosphereLink {
         self.texture_bytes
     }
 
-    /// View 1×1 da sombra de nuvem (só com o passe de nuvens ativo neste frame).
+    /// View do mapa 2D da sombra de nuvem (256², só com o passe de nuvens ativo neste frame).
     #[must_use]
     pub fn cloud_shadow_view(&self) -> Option<&wgpu::TextureView> {
         self.clouds.as_ref().map(CloudsGpu::shadow_view)
@@ -615,8 +643,20 @@ impl AtmosphereLink {
         self.sky.encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING);
     }
 
-    fn ensure_clouds(&mut self, device: &wgpu::Device, plan: &AtmospherePlan) {
-        let clouds_bytes = u64::from(self.width) * u64::from(self.height) * 16 * 2 + 16;
+    /// `true` quando o cache de direção corrente já completou uma geração.
+    #[must_use]
+    pub fn cloud_cache_ready(&self) -> bool {
+        self.clouds.as_ref().is_some_and(CloudsGpu::ready)
+    }
+
+    /// Blocos de nuvem/sombra gravados no último quadro (0 com o cache pronto e parâmetros parados).
+    #[must_use]
+    pub fn cloud_cache_run(&self) -> CloudCacheRun {
+        self.cloud_run
+    }
+
+    fn ensure_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, plan: &AtmospherePlan) {
+        let clouds_bytes = CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         if !plan.clouds {
             if self.clouds.take().is_some() {
                 self.texture_bytes = self.texture_bytes.saturating_sub(clouds_bytes);
@@ -624,7 +664,7 @@ impl AtmosphereLink {
             return;
         }
         if self.clouds.is_none() {
-            self.clouds = Some(CloudsGpu::new(device, self.width, self.height));
+            self.clouds = Some(CloudsGpu::new(device, queue, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE));
             self.texture_bytes += clouds_bytes;
         }
     }
@@ -673,31 +713,33 @@ impl AtmosphereLink {
         settings: &RenderSettings,
         plan: &AtmospherePlan,
     ) {
-        self.ensure_clouds(device, plan);
+        self.ensure_clouds(device, queue, plan);
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
-        if let Some(clouds) = &self.clouds {
+        self.cloud_run = CloudCacheRun::idle();
+        if let Some(clouds) = &mut self.clouds {
             let params = CloudsParams::from_settings(settings, 0.0);
             let lighting = CloudLighting::from_settings(settings);
-            let mut frame = CloudsUniform::new(self.width, self.height, inv_view_proj, camera_pos, &params, &lighting).with_shadow_point([
-                camera_pos[0],
-                camera_pos[1],
-                0.0,
-            ]);
-            frame.march = [plan.steps.cloud, plan.steps.cloud_light, 0, 0];
-            clouds.set_frame(queue, &frame);
+            let center = shadow_center(camera_pos);
+            let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
+            let frame = CloudsUniform::new(&params, &lighting)
+                .with_march(plan.steps.cloud, plan.steps.cloud_light)
+                .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
+                .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+            // W25a: grava a próxima leva de blocos e troca o cache corrente quando a geração fecha.
+            self.cloud_run = clouds.encode(queue, encoder, &frame, key);
         }
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
         self.sky.encode(encoder, &self.sky_raw_view);
-        if let Some(clouds) = &self.clouds {
-            let outputs = clouds.outputs();
-            clouds.encode(encoder, &outputs);
-        }
 
         let clouds_on = if self.clouds.is_some() { 1.0_f32 } else { 0.0 };
         let night = 1.0 - solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
-        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING, clouds_on, night, 0.0];
-        queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&params));
+        let compose = SkyComposeUniform {
+            inv_view_proj,
+            camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
+            params: [SKY_RADIANCE_TO_WORKING, clouds_on, night, 0.0],
+        };
+        queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&compose));
         let (radiance, transmittance) = match &self.clouds {
             Some(clouds) => (clouds.radiance_view(), clouds.transmittance_view()),
             None => (&self.dummy_zero_view, &self.dummy_one_view),

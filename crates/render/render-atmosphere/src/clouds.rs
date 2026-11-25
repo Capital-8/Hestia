@@ -1,25 +1,48 @@
-//! Nuvens volumétricas independentes do frame graph (W14b).
+//! Nuvens volumétricas independentes do frame graph (W14b) com cache por direção (W25a).
 //!
-//! Módulo isolado: densidade por ruído procedural com perfil vertical por tipo (§4.1–§4.2),
-//! marcha com iluminação do sol/ambiente (§4.3), cirros em duas camadas (§4.4) e a sombra de nuvem
-//! no chão (§2.6) como escalar. A referência é [`crate::clouds_cpu`] (mesma matemática, testada com
-//! literais); aqui ficam as constantes do WGSL, o uniforme e o passe de compute. Nada aqui conhece
-//! o grafo, `render-service`, `render-raster` ou `render-post`: o coordenador liga depois.
+//! As nuvens são renderizadas num mapa equiretangular do hemisfério superior (`Rgba32Float`,
+//! 1536×384) por blocos ao longo de vários quadros (~2 ms/quadro), e a composição amostra por
+//! direção do pixel com filtro bilinear e contorno periódico no azimute. A textura anterior continua
+//! valendo até a nova ficar pronta (duplo buffer); a chave de cache ([`crate::clouds_cache`]) só muda
+//! com sol/nuvens/vento/qualidade. A sombra no chão é um mapa 2D de 256² sobre ±2 km em torno da
+//! câmera (nunca um escalar único). A referência é [`crate::clouds_cpu`] (mesma matemática,
+//! testada com literais).
 //!
-//! Saídas (texturas próprias, `Rgba32Float`): `radiance` (RGB em cd/m² linear, alfa 1),
-//! `transmittance` (o escalar repetido nos três canais) e `shadow` 1×1 (escalar da sombra no ponto
-//! `shadow_point`). Quem liga compõe `céu · transmitância + radiância`.
+//! Saídas: `radiance` (RGB em cd/m² linear, alfa 1) e `transmittance` (o escalar repetido nos três
+//! canais) no mapa do hemisfério; `shadow` (256², transmitância do sol no chão). Quem liga compõe
+//! `céu · transmitância + radiância`.
 //!
-//! Desvios declarados nesta frente: laje **horizontal local** (mundo Z-up) em vez da casca esférica
-//! do Enscape; `weather`/`cirrus`/`cloudShape` são ruído fBm **procedural com semente fixa** (§8.1);
-//! `contrails` (§4.5) fica só como parâmetro desligado (a frente não desenha trilhas).
+//! Desvios declarados: laje **horizontal local** (mundo Z-up); `weather`/`cirrus`/`cloudShape` são
+//! ruído fBm **procedural com semente fixa** (§8.1); `contrails` (§4.5) fica como parâmetro
+//! desligado; a translação da câmera é ignorada no cache de direção (o Sol/vento não mudam).
+
+use std::num::NonZeroU64;
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::clouds_cache::{
+    blocks, cache_key, CloudCacheKey, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_MAX_UNIFORMS_PER_FRAME,
+    CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
+};
 use crate::clouds_cpu::{CloudLighting, CloudsParams};
 
 /// Shader das nuvens (pontos de entrada `cs_clouds` e `cs_cloud_shadow`).
 pub const CLOUDS_WGSL: &str = include_str!("shaders/clouds.wgsl");
+/// Formato das texturas do cache e do mapa de sombra (`Rgba32Float`, sem canal de pixel no protocolo).
+pub const CLOUD_CACHE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+
+/// Extensão do mapa 2D da sombra no chão: ±2 km em torno da câmera (constante única no raster, para
+/// o `screen.wgsl` e o compute lerem o mesmo valor).
+pub use render_raster::params::CLOUD_SHADOW_EXTENT_M;
+
+// ---------------------------------------------------------------------------------------------
+// Distância, horizonte e cache — ficha W25a
+// ---------------------------------------------------------------------------------------------
+
+// spec: SPEC-ATMOSFERA-V2 §4.3 — a marcha não atravessa quilômetros no rasante; limite de 20 km.
+pub const CLOUD_MAX_DISTANCE_M: f32 = 20_000.0;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — fade do horizonte: sin(3°) = 0,052335956.
+pub const CLOUD_HORIZON_FADE_SIN: f32 = 0.052_335_956;
 
 // ---------------------------------------------------------------------------------------------
 // Densidade e perfil vertical — SPEC-ATMOSFERA-V2 §4.1/§4.2
@@ -127,9 +150,7 @@ pub const CLOUD_WEATHER_OCTAVES: u32 = 3;
 pub const CLOUD_NOISE_FREQ: f32 = 128.0;
 // ficha W14b §4.1 — oitavas do fBm da densidade.
 pub const CLOUD_NOISE_OCTAVES: u32 = 4;
-// ficha W14b §4.1/§4.4 — contraste do surrogate procedural: o fBm de poucas oitavas tem
-// distribuição estreita e as texturas RGBA8 do Enscape têm banda larga; sem isso os cirros com
-// `cirrus = 0,3` (default do contrato) nunca atingiriam o limiar de §4.4.
+// ficha W14b §4.1/§4.4 — contraste do surrogate procedural.
 pub const CLOUD_NOISE_CONTRAST: f32 = 2.5;
 // ficha W14b §4.4 — frequência e oitavas do ruído dos cirros (128³ do original).
 pub const CIRRUS_NOISE_FREQ: f32 = 128.0;
@@ -146,20 +167,15 @@ pub const CLOUD_SEED_CIRRUS_TEX: u32 = 5150;
 // ficha W14b §4.1 — vento: 0..1 do contrato mapeia 0..20 m/s de deslocamento do domínio.
 pub const CLOUD_WIND_SPEED_MAX: f32 = 20.0;
 
-/// Uniforme do passe de nuvens (224 B), espelho de `CloudsFrame` em `clouds.wgsl`.
+/// Uniforme de um bloco (176 B), espelho de `CloudsFrame` em `clouds.wgsl`.
 ///
-/// `sun_light`/`sky_light` são as irradiâncias (lx na ligação física) e `march` guarda
-/// `(passos, passos de luz, semente, 0)`.
+/// `march` guarda `(passos, passos de luz, semente, 0)`, `block` o bloco
+/// `(origem_x, origem_y, largura, altura)`, `cache` `(largura_do_cache, altura, distância_máxima,
+/// sin 3°)` e `shadow` `(centro_x, centro_y, extensão_m, lado_em_texels)` do mapa de sombra.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct CloudsUniform {
-    /// Inversa da view-projection usada para reconstruir a direção de visão.
-    ///
-    /// Layout de memória **por colunas** (o `mat4x4` do WGSL lê os 16 `f32` contíguos como as
-    /// quatro colunas): é o que `mat4_to_uniform` do frame graph e `gi_trace_cpu::mat_vec` usam.
-    /// Transpor aqui daria ao `ray_direction` um raio sem componente vertical (W18c).
-    pub inv_view_proj: [[f32; 4]; 4],
-    /// Posição da câmera (mundo, Z-up); `w` = 1.
+    /// Origem do raio da marcha (mundo Z-up; o cache é só de direção, então fica na origem).
     pub camera_pos: [f32; 4],
     /// Direção do sol normalizada (mundo, Z-up); `w` = 0.
     pub sun_dir: [f32; 4],
@@ -175,28 +191,24 @@ pub struct CloudsUniform {
     pub cirrus: [f32; 4],
     /// `(passos, passos de luz, semente, 0)`.
     pub march: [u32; 4],
-    /// Ponto do chão cuja sombra o compute 1×1 grava; `w` = 1.
-    pub shadow_point: [f32; 4],
-    /// `(largura, altura, 1/largura, 1/altura)` do alvo.
-    pub screen: [f32; 4],
+    /// `(origem_x, origem_y, largura, altura)` do bloco que este dispatch cobre.
+    pub block: [u32; 4],
+    /// `(largura, altura, distância_máxima_m, sin 3°)` do cache.
+    pub cache: [f32; 4],
+    /// `(centro_x, centro_y, extensão_m, lado_em_texels)` do mapa de sombra.
+    pub shadow: [f32; 4],
 }
 
 impl CloudsUniform {
-    /// Monta o uniforme do quadro a partir dos parâmetros de nuvem e da iluminação.
+    /// Monta o uniforme a partir dos parâmetros de nuvem e da iluminação.
     ///
-    /// A sombra 1×1 cai por padrão na projeção do chão sob a câmera; [`Self::with_shadow_point`]
-    /// escolhe outro ponto e [`Self::with_seed`] troca a semente do jitter.
-    ///
-    /// # Panics
-    /// Se `width` ou `height` forem zero (alvo vazio).
+    /// O cache é só de direção: a origem do raio fica em `(0, 0, 0)` e a translação da câmera é
+    /// ignorada. Use os `with_*` para escolher bloco, tamanho do cache, passos e mapa de sombra.
     #[must_use]
-    pub fn new(width: u32, height: u32, inv_view_proj: [[f32; 4]; 4], camera_pos: [f32; 3], params: &CloudsParams, lighting: &CloudLighting) -> Self {
-        assert!(width > 0 && height > 0, "CloudsUniform: alvo vazio");
+    pub fn new(params: &CloudsParams, lighting: &CloudLighting) -> Self {
         let sun = crate::clouds_cpu::normalize3(lighting.sun_direction);
-        let (w, h) = (width as f32, height as f32);
         Self {
-            inv_view_proj,
-            camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
+            camera_pos: [0.0, 0.0, 0.0, 1.0],
             sun_dir: [sun[0], sun[1], sun[2], 0.0],
             sun_light: [lighting.sun_irradiance[0], lighting.sun_irradiance[1], lighting.sun_irradiance[2], 0.0],
             sky_light: [lighting.sky_irradiance[0], lighting.sky_irradiance[1], lighting.sky_irradiance[2], 0.0],
@@ -204,8 +216,14 @@ impl CloudsUniform {
             cloud_offset: [params.offset[0], params.offset[1], params.wind_offset[0], params.wind_offset[1]],
             cirrus: [params.cirrus, 0.0, 0.0, 0.0],
             march: [CLOUD_MARCH_STEPS, CLOUD_LIGHT_STEPS, 0, 0],
-            shadow_point: [camera_pos[0], camera_pos[1], 0.0, 1.0],
-            screen: [w, h, 1.0 / w, 1.0 / h],
+            block: [0, 0, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT],
+            cache: [
+                CLOUD_CACHE_WIDTH as f32,
+                CLOUD_CACHE_HEIGHT as f32,
+                CLOUD_MAX_DISTANCE_M,
+                CLOUD_HORIZON_FADE_SIN,
+            ],
+            shadow: [0.0, 0.0, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE as f32],
         }
     }
 
@@ -216,50 +234,104 @@ impl CloudsUniform {
         self
     }
 
-    /// Escolhe o ponto do chão cuja sombra o compute 1×1 grava.
+    /// Define os passos da marcha de nuvem e de luz.
     #[must_use]
-    pub const fn with_shadow_point(mut self, point: [f32; 3]) -> Self {
-        self.shadow_point = [point[0], point[1], point[2], 1.0];
+    pub const fn with_march(mut self, steps: u32, light_steps: u32) -> Self {
+        self.march[0] = steps;
+        self.march[1] = light_steps;
+        self
+    }
+
+    /// Escolhe o bloco `(origem, tamanho)` que o dispatch cobre.
+    #[must_use]
+    pub const fn with_block(mut self, origin: [u32; 2], size: [u32; 2]) -> Self {
+        self.block = [origin[0], origin[1], size[0], size[1]];
+        self
+    }
+
+    /// Escolhe o tamanho do mapa equiretangular.
+    #[must_use]
+    pub const fn with_cache(mut self, width: u32, height: u32) -> Self {
+        self.cache[0] = width as f32;
+        self.cache[1] = height as f32;
+        self
+    }
+
+    /// Escolhe o centro, a extensão e o lado do mapa 2D da sombra.
+    #[must_use]
+    pub const fn with_shadow(mut self, center: [f32; 2], extent: f32, size: u32) -> Self {
+        self.shadow = [center[0], center[1], extent, size as f32];
         self
     }
 }
 
-/// Views de saída do passe (as texturas internas de [`CloudsGpu`] ou outras equivalentes).
-pub struct CloudOutputs<'a> {
-    /// Radiância das nuvens (RGB cd/m² linear) e alfa 1.
-    pub radiance: &'a wgpu::TextureView,
-    /// Transmitância (escalar repetido nos três canais).
-    pub transmittance: &'a wgpu::TextureView,
-    /// Sombra de nuvem no ponto `shadow_point` (1×1).
-    pub shadow: &'a wgpu::TextureView,
+/// O que o passe fez neste quadro (vai para o relatório, nunca para o protocolo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CloudCacheRun {
+    /// Blocos do cache de nuvens gravados neste quadro.
+    pub cloud_blocks: u32,
+    /// Blocos do mapa de sombra gravados neste quadro.
+    pub shadow_blocks: u32,
+    /// A nova geração ficou pronta neste quadro (o cache corrente passou a ser o novo).
+    pub completed: bool,
+    /// A chave mudou e a geração recomeçou (a textura anterior segue valendo).
+    pub restarted: bool,
 }
 
-/// Passe de nuvens (W14b): uniforme, pipelines de compute e as três texturas de saída.
+impl CloudCacheRun {
+    /// Nenhum trabalho pendente (cache pronto e chave estável).
+    #[must_use]
+    pub const fn idle() -> Self {
+        Self {
+            cloud_blocks: 0,
+            shadow_blocks: 0,
+            completed: false,
+            restarted: false,
+        }
+    }
+}
+
+/// Um conjunto de texturas (duplo buffer): raio do cache, transmitância e mapa de sombra.
+struct CacheSet {
+    _radiance: wgpu::Texture,
+    radiance_view: wgpu::TextureView,
+    _transmittance: wgpu::Texture,
+    transmittance_view: wgpu::TextureView,
+    _shadow: wgpu::Texture,
+    shadow_view: wgpu::TextureView,
+    bind: wgpu::BindGroup,
+}
+
+/// Passe de nuvens (W25a): uniforme com offsets dinâmicos, pipelines de compute e o duplo buffer
+/// do cache de direção + mapa de sombra.
 pub struct CloudsGpu {
     device: wgpu::Device,
-    width: u32,
-    height: u32,
+    cache_width: u32,
+    cache_height: u32,
+    shadow_size: u32,
     uniform: wgpu::Buffer,
     frame_bind: wgpu::BindGroup,
-    outputs_layout: wgpu::BindGroupLayout,
     clouds_pipeline: wgpu::ComputePipeline,
     shadow_pipeline: wgpu::ComputePipeline,
-    radiance: wgpu::Texture,
-    radiance_view: wgpu::TextureView,
-    transmittance: wgpu::Texture,
-    transmittance_view: wgpu::TextureView,
-    shadow: wgpu::Texture,
-    shadow_view: wgpu::TextureView,
+    sets: [CacheSet; 2],
+    cloud_blocks: Vec<[u32; 4]>,
+    shadow_blocks: Vec<[u32; 4]>,
+    key: Option<CloudCacheKey>,
+    current: usize,
+    next: usize,
+    cloud_next: usize,
+    shadow_next: usize,
+    job_active: bool,
 }
 
 impl CloudsGpu {
-    /// Cria as texturas de saída e os dois pipelines de compute para um alvo `width × height`.
+    /// Cria o duplo buffer, o uniforme dinâmico e os dois pipelines de compute.
     ///
     /// # Panics
-    /// Se `width` ou `height` forem zero.
+    /// Se algum dos lados for zero.
     #[must_use]
-    pub fn new(device: &wgpu::Device, width: u32, height: u32) -> Self {
-        assert!(width > 0 && height > 0, "CloudsGpu: alvo vazio");
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, cache_width: u32, cache_height: u32, shadow_size: u32) -> Self {
+        assert!(cache_width > 0 && cache_height > 0 && shadow_size > 0, "CloudsGpu: mapa vazio");
         let compute = wgpu::ShaderStages::COMPUTE;
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.clouds.frame"),
@@ -268,7 +340,7 @@ impl CloudsGpu {
                 visibility: compute,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
+                    has_dynamic_offset: true,
                     min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<CloudsUniform>() as u64),
                 },
                 count: None,
@@ -279,7 +351,7 @@ impl CloudsGpu {
             visibility: compute,
             ty: wgpu::BindingType::StorageTexture {
                 access: wgpu::StorageTextureAccess::WriteOnly,
-                format: wgpu::TextureFormat::Rgba32Float,
+                format: CLOUD_CACHE_FORMAT,
                 view_dimension: wgpu::TextureViewDimension::D2,
             },
             count: None,
@@ -299,31 +371,36 @@ impl CloudsGpu {
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba32Float,
-                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+                format: CLOUD_CACHE_FORMAT,
+                usage: wgpu::TextureUsages::STORAGE_BINDING
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             })
         };
-        let radiance = texture("hestia.clouds.radiance", width, height);
-        let transmittance = texture("hestia.clouds.transmittance", width, height);
-        let shadow = texture("hestia.clouds.shadow", 1, 1);
-        let radiance_view = radiance.create_view(&wgpu::TextureViewDescriptor::default());
-        let transmittance_view = transmittance.create_view(&wgpu::TextureViewDescriptor::default());
-        let shadow_view = shadow.create_view(&wgpu::TextureViewDescriptor::default());
+        let uniform_size = std::mem::size_of::<CloudsUniform>() as u64;
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.clouds.uniform"),
-            size: std::mem::size_of::<CloudsUniform>() as u64,
+            size: CLOUD_UNIFORM_STRIDE * CLOUD_MAX_UNIFORMS_PER_FRAME as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let frame_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.clouds.frame"),
-            layout: &frame_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform.as_entire_binding(),
-            }],
-        });
+        let frame_bind = {
+            let size = NonZeroU64::new(uniform_size).expect("uniforme não vazio");
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.clouds.frame"),
+                layout: &frame_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &uniform,
+                        offset: 0,
+                        size: Some(size),
+                    }),
+                }],
+            })
+        };
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.clouds.layout"),
             bind_group_layouts: &[Some(&frame_layout), Some(&outputs_layout)],
@@ -343,118 +420,262 @@ impl CloudsGpu {
                 cache: None,
             })
         };
-        let clouds_pipeline = pipeline("hestia.clouds.march", "cs_clouds");
+        let clouds_pipeline = pipeline("hestia.clouds.cache", "cs_clouds");
         let shadow_pipeline = pipeline("hestia.clouds.shadow", "cs_cloud_shadow");
+
+        let make_set = |index: usize| {
+            let radiance = texture(&format!("hestia.clouds.radiance.{index}"), cache_width, cache_height);
+            let transmittance = texture(&format!("hestia.clouds.transmittance.{index}"), cache_width, cache_height);
+            let shadow = texture(&format!("hestia.clouds.shadow.{index}"), shadow_size, shadow_size);
+            let radiance_view = radiance.create_view(&wgpu::TextureViewDescriptor::default());
+            let transmittance_view = transmittance.create_view(&wgpu::TextureViewDescriptor::default());
+            let shadow_view = shadow.create_view(&wgpu::TextureViewDescriptor::default());
+            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.clouds.outputs"),
+                layout: &outputs_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&radiance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&transmittance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&shadow_view),
+                    },
+                ],
+            });
+            CacheSet {
+                _radiance: radiance,
+                radiance_view,
+                _transmittance: transmittance,
+                transmittance_view,
+                _shadow: shadow,
+                shadow_view,
+                bind,
+            }
+        };
+        let sets = [make_set(0), make_set(1)];
+        // Estado inicial neutro: radiância 0, transmitância 1 e sem sombra (1,0) nas duas metades.
+        for set in &sets {
+            write_map(queue, &set._radiance, cache_width, cache_height, 0.0);
+            write_map(queue, &set._transmittance, cache_width, cache_height, 1.0);
+            write_map(queue, &set._shadow, shadow_size, shadow_size, 1.0);
+        }
         Self {
             device: device.clone(),
-            width,
-            height,
+            cache_width,
+            cache_height,
+            shadow_size,
             uniform,
             frame_bind,
-            outputs_layout,
             clouds_pipeline,
             shadow_pipeline,
-            radiance,
-            radiance_view,
-            transmittance,
-            transmittance_view,
-            shadow,
-            shadow_view,
+            sets,
+            cloud_blocks: blocks(cache_width, cache_height, CLOUD_CACHE_BLOCK),
+            shadow_blocks: blocks(shadow_size, shadow_size, CLOUD_SHADOW_BLOCK),
+            key: None,
+            current: 0,
+            next: 1,
+            cloud_next: 0,
+            shadow_next: 0,
+            job_active: false,
         }
     }
 
-    /// Textura de radiância (RGB cd/m² linear, alfa 1).
+    /// Bytes de GPU do cache (dois conjuntos) e do mapa de sombra.
     #[must_use]
-    pub const fn radiance(&self) -> &wgpu::Texture {
-        &self.radiance
+    pub const fn texture_bytes(cache_width: u32, cache_height: u32, shadow_size: u32) -> u64 {
+        let texel = 16_u64;
+        let one_set = 2 * cache_width as u64 * cache_height as u64 * texel + shadow_size as u64 * shadow_size as u64 * texel;
+        2 * one_set
     }
 
-    /// View da radiância.
+    /// Tamanho do cache `(largura, altura)`.
     #[must_use]
-    pub const fn radiance_view(&self) -> &wgpu::TextureView {
-        &self.radiance_view
+    pub const fn cache_size(&self) -> (u32, u32) {
+        (self.cache_width, self.cache_height)
     }
 
-    /// Textura de transmitância (escalar repetido nos três canais).
+    /// Lado do mapa de sombra.
     #[must_use]
-    pub const fn transmittance(&self) -> &wgpu::Texture {
-        &self.transmittance
+    pub const fn shadow_size(&self) -> u32 {
+        self.shadow_size
     }
 
-    /// View da transmitância.
+    /// `true` quando o cache corrente já recebeu uma geração completa.
     #[must_use]
-    pub const fn transmittance_view(&self) -> &wgpu::TextureView {
-        &self.transmittance_view
+    pub const fn ready(&self) -> bool {
+        self.key.is_some() && !self.job_active
     }
 
-    /// Textura 1×1 da sombra de nuvem no ponto `shadow_point`.
+    /// View da radiância corrente (a anterior segue valendo enquanto a nova não fica pronta).
     #[must_use]
-    pub const fn shadow(&self) -> &wgpu::Texture {
-        &self.shadow
+    pub fn radiance_view(&self) -> &wgpu::TextureView {
+        &self.sets[self.current].radiance_view
     }
 
-    /// View da sombra 1×1.
+    /// View da transmitância corrente.
     #[must_use]
-    pub const fn shadow_view(&self) -> &wgpu::TextureView {
-        &self.shadow_view
+    pub fn transmittance_view(&self) -> &wgpu::TextureView {
+        &self.sets[self.current].transmittance_view
     }
 
-    /// Views das três saídas internas (atalho para [`Self::encode`]).
+    /// View do mapa de sombra corrente.
     #[must_use]
-    pub const fn outputs(&self) -> CloudOutputs<'_> {
-        CloudOutputs {
-            radiance: &self.radiance_view,
-            transmittance: &self.transmittance_view,
-            shadow: &self.shadow_view,
+    pub fn shadow_view(&self) -> &wgpu::TextureView {
+        &self.sets[self.current].shadow_view
+    }
+
+    /// Textura de radiância corrente (leitura de GPU/testes).
+    #[must_use]
+    pub fn radiance_texture(&self) -> &wgpu::Texture {
+        &self.sets[self.current]._radiance
+    }
+
+    /// Textura de transmitância corrente.
+    #[must_use]
+    pub fn transmittance_texture(&self) -> &wgpu::Texture {
+        &self.sets[self.current]._transmittance
+    }
+
+    /// Textura do mapa de sombra corrente.
+    #[must_use]
+    pub fn shadow_texture(&self) -> &wgpu::Texture {
+        &self.sets[self.current]._shadow
+    }
+
+    /// Renderiza a próxima leva de blocos (nuvens + sombra) e, quando a geração fecha, troca o cache
+    /// corrente. Devolve o que rodou neste quadro.
+    #[allow(clippy::too_many_lines)]
+    pub fn encode(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, frame: &CloudsUniform, key: CloudCacheKey) -> CloudCacheRun {
+        let mut restarted = false;
+        if self.key != Some(key) {
+            restarted = self.key.is_some();
+            self.key = Some(key);
+            self.next = 1 - self.current;
+            self.cloud_next = 0;
+            self.shadow_next = 0;
+            self.job_active = true;
+        }
+        if !self.job_active {
+            return CloudCacheRun::idle();
+        }
+        let cloud_end = (self.cloud_next + CLOUD_CACHE_BLOCKS_PER_FRAME as usize).min(self.cloud_blocks.len());
+        let shadow_end = (self.shadow_next + CLOUD_SHADOW_BLOCKS_PER_FRAME as usize).min(self.shadow_blocks.len());
+        let cloud_batch = self.cloud_blocks[self.cloud_next..cloud_end].to_vec();
+        let shadow_batch = self.shadow_blocks[self.shadow_next..shadow_end].to_vec();
+        self.cloud_next = cloud_end;
+        self.shadow_next = shadow_end;
+
+        let stride = CLOUD_UNIFORM_STRIDE as usize;
+        let mut raw = vec![0u8; stride * CLOUD_MAX_UNIFORMS_PER_FRAME];
+        let uniform_size = std::mem::size_of::<CloudsUniform>();
+        let mut count = 0;
+        for block in &cloud_batch {
+            let mut value = *frame;
+            value.block = *block;
+            raw[count * stride..count * stride + uniform_size].copy_from_slice(bytemuck::bytes_of(&value));
+            count += 1;
+        }
+        let shadow_base = count;
+        for block in &shadow_batch {
+            let mut value = *frame;
+            value.block = *block;
+            raw[count * stride..count * stride + uniform_size].copy_from_slice(bytemuck::bytes_of(&value));
+            count += 1;
+        }
+        if count > 0 {
+            queue.write_buffer(&self.uniform, 0, &raw[..count * stride]);
+            let bind = &self.sets[self.next].bind;
+            if !cloud_batch.is_empty() {
+                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                    label: Some("clouds-cache"),
+                    timestamp_writes: None,
+                });
+                pass.set_pipeline(&self.clouds_pipeline);
+                pass.set_bind_group(1, bind, &[]);
+                for (index, block) in cloud_batch.iter().enumerate() {
+                    pass.set_bind_group(0, &self.frame_bind, &[(index as u32) * CLOUD_UNIFORM_STRIDE as u32]);
+                    pass.dispatch_workgroups(block[2].div_ceil(8), block[3].div_ceil(8), 1);
+                }
+            }
+            if !shadow_batch.is_empty() {
+                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                    label: Some("clouds-shadow-map"),
+                    timestamp_writes: None,
+                });
+                pass.set_pipeline(&self.shadow_pipeline);
+                pass.set_bind_group(1, bind, &[]);
+                for (index, block) in shadow_batch.iter().enumerate() {
+                    let offset = ((shadow_base + index) as u32) * CLOUD_UNIFORM_STRIDE as u32;
+                    pass.set_bind_group(0, &self.frame_bind, &[offset]);
+                    pass.dispatch_workgroups(block[2].div_ceil(8), block[3].div_ceil(8), 1);
+                }
+            }
+        }
+
+        let mut completed = false;
+        if self.cloud_next >= self.cloud_blocks.len() && self.shadow_next >= self.shadow_blocks.len() {
+            self.current = self.next;
+            self.job_active = false;
+            completed = true;
+        }
+        CloudCacheRun {
+            cloud_blocks: cloud_batch.len() as u32,
+            shadow_blocks: shadow_batch.len() as u32,
+            completed,
+            restarted,
         }
     }
 
-    /// Grava o uniforme do quadro (as entradas do passe: câmera, sol, nuvens e semente).
+    /// Grava o uniforme do quadro (sem bloco; `encode` sobrescreve `block` por dispatch).
+    ///
+    /// Mantido para depuração: `encode` monta os uniforms com offsets dinâmicos e não depende desta
+    /// escrita. O chamador de produção usa só [`Self::encode`].
     pub fn set_frame(&self, queue: &wgpu::Queue, frame: &CloudsUniform) {
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(frame));
     }
 
-    /// Executa a marcha das nuvens e a sombra 1×1 (depois de [`Self::set_frame`]).
-    pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, outputs: &CloudOutputs<'_>) {
-        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.clouds.outputs"),
-            layout: &self.outputs_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(outputs.radiance),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(outputs.transmittance),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(outputs.shadow),
-                },
-            ],
-        });
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("clouds-march"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.clouds_pipeline);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            pass.set_bind_group(1, &bind, &[]);
-            pass.dispatch_workgroups(self.width.div_ceil(8), self.height.div_ceil(8), 1);
-        }
-        {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("clouds-shadow"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.shadow_pipeline);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            pass.set_bind_group(1, &bind, &[]);
-            pass.dispatch_workgroups(1, 1, 1);
+    /// Device interno (depuração/testes).
+    #[must_use]
+    pub const fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+}
+
+/// Preenche uma textura `Rgba32Float` com `value` nos quatro canais (estado neutro do cache).
+fn write_map(queue: &wgpu::Queue, texture: &wgpu::Texture, width: u32, height: u32, value: f32) {
+    let mut bytes = vec![0u8; width as usize * height as usize * 16];
+    let literal = value.to_le_bytes();
+    for chunk in bytes.chunks_exact_mut(16) {
+        for channel in 0..4 {
+            chunk[channel * 4..channel * 4 + 4].copy_from_slice(&literal);
         }
     }
+    queue.write_texture(
+        texture.as_image_copy(),
+        &bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(width * 16),
+            rows_per_image: Some(height),
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+}
+
+/// Atalho de produção: a chave de cache para os parâmetros e a qualidade do quadro.
+#[must_use]
+pub fn production_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, light_steps: u32, shadow_center: [f32; 2]) -> CloudCacheKey {
+    cache_key(params, lighting, steps, light_steps, shadow_center)
 }
 
 #[cfg(test)]
@@ -482,30 +703,22 @@ mod tests {
         }
     }
 
-    /// A matriz do uniforme é memória **por colunas** (as quatro linhas do array Rust são as quatro
-    /// colunas do `mat4x4` do WGSL, como em `mat4_to_uniform`/`gi_trace_cpu::mat_vec`). Aplicar a
-    /// matriz canônica do teste de GPU por essa ordem tem de dar o ponto de mundo literal
-    /// `(0,5·ndc.x, 0,5·ndc.y, 1)`; a transposta dava `world.z = 0` e radiância 0 na GPU (W18c).
+    /// O uniforme é `repr(C)` de 176 B: 11 membros `vec4`/`mat4` sem padding extra. O `span` e os
+    /// offsets são conferidos também pelo naga em `tests/clouds_naga.rs`.
     #[test]
-    fn direcao_de_visao_do_uniforme_usa_a_ordem_de_memoria_por_colunas() {
-        const INV_VIEW_PROJ: [[f32; 4]; 4] = [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0]];
-        let uniform = CloudsUniform::new(4, 4, INV_VIEW_PROJ, [0.0, 0.0, 0.0], &clouds(), &lighting());
-        assert_eq!(uniform.screen, [4.0, 4.0, 0.25, 0.25]);
-        for y in 0..4u32 {
-            for x in 0..4u32 {
-                let uv = [((x as f32) + 0.5) / 4.0, ((y as f32) + 0.5) / 4.0];
-                let ndc = [uv[0] * 2.0 - 1.0, 1.0 - uv[1] * 2.0];
-                let clip = [ndc[0], ndc[1], 0.0, 1.0];
-                // Mesma conta de `ray_direction` no WGSL: `world[linha] = Σ coluna[coluna][linha]·clip[coluna]`.
-                let mut world = [0.0f32; 4];
-                for (column, &value) in clip.iter().enumerate() {
-                    for (row, slot) in world.iter_mut().enumerate() {
-                        *slot += uniform.inv_view_proj[column][row] * value;
-                    }
-                }
-                // Ponto de mundo literal que o teste de GPU e a CPU usam: `(0,5·ndc.x, 0,5·ndc.y, 1)`.
-                assert_eq!(world, [0.25 * x as f32 - 0.375, 0.375 - 0.25 * y as f32, 1.0, 1.0], "pixel ({x},{y})");
-            }
-        }
+    fn uniforme_tem_176_bytes_e_onze_membros() {
+        assert_eq!(std::mem::size_of::<CloudsUniform>(), 176);
+        let frame = CloudsUniform::new(&clouds(), &lighting());
+        assert_eq!(frame.cache[0], 1536.0);
+        assert_eq!(frame.cache[1], 384.0);
+        assert_eq!(frame.cache[2], 20_000.0);
+        assert_eq!(frame.cache[3], 0.052_335_956);
+        assert_eq!(frame.shadow[2], 4000.0);
+        assert_eq!(frame.shadow[3], 256.0);
+        let block = frame.with_block([64, 128], [64, 64]).with_march(48, 8);
+        assert_eq!(block.block, [64, 128, 64, 64]);
+        assert_eq!(block.march, [48, 8, 0, 0]);
+        let key = production_key(&clouds(), &lighting(), 48, 8, [0.0, 0.0]);
+        assert_ne!(key.value(), 0);
     }
 }

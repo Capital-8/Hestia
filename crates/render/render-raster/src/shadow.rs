@@ -307,8 +307,8 @@ pub struct ShadowUniform {
     pub cascades: [ShadowCascadeGpu; SHADOW_MAX_CASCADES],
 }
 
-/// Grupo 2 do `fs_direct`: uniform do CSM, array de profundidade, `shadow.rt` e a sombra de nuvem
-/// 1×1 (branca quando as nuvens estão desligadas).
+/// Grupo 2 do `fs_direct`: uniform do CSM, array de profundidade, `shadow.rt` e o mapa 2D da
+/// sombra de nuvem (branco quando as nuvens estão desligadas).
 fn sample_group(
     device: &wgpu::Device,
     pipelines: &RasterPipelines,
@@ -360,7 +360,7 @@ pub struct ShadowMap {
     sample_array_view: wgpu::TextureView,
     /// Visibilidade 1×1 branca: o `shadow.rt` quando o RT está desligado (o `min` não muda nada).
     rt_white_view: wgpu::TextureView,
-    /// Sombra de nuvem 1×1 branca: a multiplicação neutra do `fs_direct` com as nuvens desligadas.
+    /// Mapa de sombra neutro (branco): a multiplicação neutra do `fs_direct` com as nuvens desligadas.
     cloud_shadow_white_view: wgpu::TextureView,
     sample_bind: wgpu::BindGroup,
     pass_uniforms: Vec<wgpu::Buffer>,
@@ -570,8 +570,9 @@ impl ShadowMap {
         self.set_visibility(device, pipelines, rt, None);
     }
 
-    /// Como [`Self::set_rt_visibility`], mas também aponta a sombra de nuvem 1×1 (`Some` com nuvens
-    /// ligadas; `None` usa a textura branca neutra). As duas visibilidades entram no mesmo grupo 2.
+    /// Como [`Self::set_rt_visibility`], mas também aponta o mapa 2D da sombra de nuvem (`Some` com
+    /// nuvens ligadas; `None` usa a textura branca neutra). As duas visibilidades entram no mesmo
+    /// grupo 2.
     pub fn set_visibility(
         &mut self,
         device: &wgpu::Device,
