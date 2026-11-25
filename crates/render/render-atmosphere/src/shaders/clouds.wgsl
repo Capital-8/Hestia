@@ -1,15 +1,20 @@
-// W14b — nuvens volumétricas: densidade por ruído procedural com perfil vertical por tipo
-// (§4.1–§4.2), marcha e iluminação do sol/ambiente (§4.3), cirros (§4.4) e sombra de nuvem no
-// chão (§2.6) como escalar. A referência é `clouds_cpu.rs` (mesma matemática); o módulo é
-// independente do frame graph — o coordenador liga depois.
+// W14b — nuvens volumétricas: densidade Nubis (W28-N3) com mapa de clima e perfil vertical por tipo
+// (§4.1–§4.2), forma pelo volume Perlin-Worley 128³ e erosão pelo detalhe 32³ com curl, marcha e
+// iluminação do sol/ambiente (§4.3), cirros (§4.4) e sombra de nuvem no chão (§2.6) como escalar. A
+// referência é `clouds_cpu.rs` (mesma matemática); o módulo é independente do frame graph — o
+// coordenador liga depois.
 //
 // Saídas (W25a): `cs_clouds` grava um **bloco** do mapa equiretangular do hemisfério (radiância em
 // cd/m² linear e transmitância) por direção; `cs_cloud_shadow` grava um bloco do mapa 2D da sombra
 // no chão. As texturas são `Rgba32Float` escritas por storage (nada de pixel no protocolo) e a
 // composição amostra por direção/posição, nunca um escalar único.
 //
-// Desvios declarados: laje horizontal local (Z-up) em vez da casca esférica; ruído fBm procedural
-// com semente fixa no lugar de `weather`/`cirrus`/`cloudShape`; `contrails` desligado.
+// O módulo `cloud_noise.wgsl` (W28-N1, grupo 2) é concatenado **antes** deste arquivo por
+// `clouds.rs`: a densidade amostra forma, detalhe e curl dele.
+//
+// Desvios declarados: laje horizontal local (Z-up) em vez da casca esférica; mapa de clima e cirros
+// procedurais com semente fixa; `contrails` desligado; a base escura vem do ganho de precipitação
+// (o canal R do weather virou o tipo).
 
 const PI: f32 = 3.14159265358979;
 
@@ -27,6 +32,8 @@ const CLOUD_COVERAGE_MIN: f32 = 0.01;
 const CLOUD_COVERAGE_GAIN: f32 = 5.0;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 const CLOUD_COVERAGE_EPSILON: f32 = 1.000001;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — o limiar desce 0,5·h com a altura (base mais densa).
+const CLOUD_COVERAGE_HEIGHT: f32 = 0.5;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — Beer–Lambert da nuvem, neutro: exp(−τ).
 // fonte: conferência em GPU de 2026-11-25 — as oitavas fazem o múltiplo espalhamento; a extinção é a física.
 const CLOUD_SUN_ATTENUATION_R: f32 = 1.0;
@@ -97,12 +104,7 @@ const CIRRUS_NOISE_OFFSET_HIGH: f32 = 0.005;
 // spec: SPEC-ATMOSFERA-V2 §4.4 — textura dos cirros em 0,5·uv (R) e 0,4·uv (G).
 const CIRRUS_TEX_LOW: f32 = 0.5;
 const CIRRUS_TEX_HIGH: f32 = 0.4;
-// ficha W14b §4.1/§4.4 — surrogates procedurais dos assets (frequências e oitavas).
-const CLOUD_WEATHER_FREQ: f32 = 8.0;
-const CLOUD_WEATHER_OCTAVES: u32 = 3u;
-const CLOUD_NOISE_FREQ: f32 = 6.0;
-const CLOUD_NOISE_OCTAVES: u32 = 4u;
-// ficha W14b §4.1/§4.4 — contraste do surrogate procedural (ver `clouds.rs`).
+// ficha W14b §4.1/§4.4 — contraste do surrogate procedural dos cirros.
 const CLOUD_NOISE_CONTRAST: f32 = 2.5;
 const CIRRUS_NOISE_FREQ: f32 = 128.0;
 const CIRRUS_OCTAVES: u32 = 3u;
@@ -111,9 +113,40 @@ const CIRRUS_TEX_FREQ: f32 = 8.0;
 const CLOUD_SEED_WEATHER_R: u32 = 1337u;
 const CLOUD_SEED_WEATHER_G: u32 = 7331u;
 const CLOUD_SEED_WEATHER_B: u32 = 31337u;
-const CLOUD_SEED_NOISE: u32 = 2024u;
 const CLOUD_SEED_CIRRUS: u32 = 4242u;
 const CLOUD_SEED_CIRRUS_TEX: u32 = 5150u;
+
+// ---------------------------------------------------------------------------------------------
+// Mapa de clima e tipos — W28-N3 (modelo Nubis, SPEC-ATMOSFERA-V2 §4.1–§4.2)
+// ---------------------------------------------------------------------------------------------
+
+// fonte: ficha W28-N3 — 5 células de 2,9 km por domínio do weather: manchas de 1–3 km.
+const CLOUD_WEATHER_FREQ: f32 = 5.0;
+// fonte: ficha W28-N3 — oitavas do fBm do weather (mancha + duas escalas de detalhe).
+const CLOUD_WEATHER_OCTAVES: u32 = 3u;
+// fonte: ficha W28-N3 + medição em CPU de 2026-11-25 — contraste 2,5 do weather (fBm de 3 oitavas,
+// σ ≈ 0,18): abre o histograma da cobertura para ~20 % da área passar do limiar em `density = 0,4`.
+const CLOUD_WEATHER_CONTRAST: f32 = 2.5;
+// fonte: ficha W28-N3 — o tipo local desloca a mistura global de `variety` em ±0,3.
+const CLOUD_TYPE_DRIFT: f32 = 0.6;
+// fonte: medição em CPU de 2026-11-25 — média do canal R do volume 128³ = 0,396; o ganho 1,25 a
+// normaliza para ~0,5 e preserva "density = cobertura".
+const CLOUD_SHAPE_GAIN: f32 = 1.25;
+// fonte: ficha W28-N3 — o detalhe 32³ repete 8× por domínio (tile de ~150 m, texel de 4,7 m).
+const CLOUD_DETAIL_SCALE: f32 = 8.0;
+// fonte: ficha W28-N3 — pesos do fBm dos canais Worley do detalhe (8/4/2 células); somam 1,0.
+const CLOUD_DETAIL_WEIGHT_R: f32 = 0.625;
+const CLOUD_DETAIL_WEIGHT_G: f32 = 0.25;
+const CLOUD_DETAIL_WEIGHT_B: f32 = 0.125;
+// fonte: ficha W28-N3 — o curl 2D repete 3× por domínio (tile de 400 m, texel de 3,1 m).
+const CLOUD_CURL_SCALE: f32 = 3.0;
+// fonte: ficha W28-N3 — amplitude do deslocamento do detalhe pelo curl (±0,05 de 1,5·thickness).
+const CLOUD_CURL_STRENGTH: f32 = 0.05;
+// fonte: ficha W28-N3 — erosão da borda na base (0,25) e no topo (0,55): topo mais erodido.
+const CLOUD_EROSION_BASE: f32 = 0.25;
+const CLOUD_EROSION_TOP: f32 = 0.55;
+// fonte: ficha W28-N3 — a precipitação adensa a base em até 60 % (base escura do cúmulo-nimbo).
+const CLOUD_PRECIP_GAIN: f32 = 0.6;
 
 struct CloudsFrame {
     // Origem da marcha (cache só de direção: fica em 0,0,0; a translação da câmera é ignorada).
@@ -204,26 +237,6 @@ fn noise2(p: vec2<f32>, seed: u32) -> f32 {
     return mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y);
 }
 
-fn noise3(p: vec3<f32>, seed: u32) -> f32 {
-    let base = floor(p);
-    let f = p - base;
-    let i = vec3<i32>(base);
-    let w = vec3<f32>(smooth_ramp(f.x), smooth_ramp(f.y), smooth_ramp(f.z));
-    let c000 = hash_unit(i.x, i.y, i.z, seed);
-    let c100 = hash_unit(i.x + 1, i.y, i.z, seed);
-    let c010 = hash_unit(i.x, i.y + 1, i.z, seed);
-    let c110 = hash_unit(i.x + 1, i.y + 1, i.z, seed);
-    let c001 = hash_unit(i.x, i.y, i.z + 1, seed);
-    let c101 = hash_unit(i.x + 1, i.y, i.z + 1, seed);
-    let c011 = hash_unit(i.x, i.y + 1, i.z + 1, seed);
-    let c111 = hash_unit(i.x + 1, i.y + 1, i.z + 1, seed);
-    let x00 = mix(c000, c100, w.x);
-    let x10 = mix(c010, c110, w.x);
-    let x01 = mix(c001, c101, w.x);
-    let x11 = mix(c011, c111, w.x);
-    return mix(mix(x00, x10, w.y), mix(x01, x11, w.y), w.z);
-}
-
 fn fbm2(p: vec2<f32>, seed: u32, octaves: u32) -> f32 {
     var q = p;
     var amp = 0.5;
@@ -233,20 +246,6 @@ fn fbm2(p: vec2<f32>, seed: u32, octaves: u32) -> f32 {
         sum += amp * noise2(q, seed + octave * 1013u);
         norm += amp;
         q = q * 2.0 + vec2<f32>(17.0, 31.0);
-        amp *= 0.5;
-    }
-    return sum / norm;
-}
-
-fn fbm3(p: vec3<f32>, seed: u32, octaves: u32) -> f32 {
-    var q = p;
-    var amp = 0.5;
-    var sum = 0.0;
-    var norm = 0.0;
-    for (var octave = 0u; octave < octaves; octave++) {
-        sum += amp * noise3(q, seed + octave * 1013u);
-        norm += amp;
-        q = q * 2.0 + vec3<f32>(17.0, 31.0, 47.0);
         amp *= 0.5;
     }
     return sum / norm;
@@ -271,15 +270,47 @@ fn vertical_profile(h: f32, kind: f32) -> f32 {
     return smooth01(a.x, a.y, h) * smooth01(a.z, a.w, h);
 }
 
+// Contraste suave do weather (mapa de clima, `CLOUD_WEATHER_CONTRAST`).
+fn weather_contrast(n: f32) -> f32 {
+    return clamp(0.5 + (n - 0.5) * CLOUD_WEATHER_CONTRAST, 0.0, 1.0);
+}
+
+// Mapa de clima 2D (§4.1): (tipo, cobertura, precipitação) em [0,1].
 fn weather(p: vec3<f32>) -> vec3<f32> {
     let offset = vec2<f32>(frame.cloud_offset.x, frame.cloud_offset.y);
     let uv = vec2<f32>((p.x + offset.x) * CLOUD_WEATHER_SCALE, (p.y + offset.y) * CLOUD_WEATHER_SCALE);
     let sample = uv * CLOUD_WEATHER_FREQ;
     return vec3<f32>(
-        contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
-        contrast(fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES)),
-        contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
     );
+}
+
+// Tipo local: `variety` escolhe a mistura global (0 estrato, 0,5 cúmulo, 1 cúmulo-nimbo) e o canal
+// de tipo do weather a desloca em ±0,3.
+fn type_kind(variety: f32, weather_type: f32) -> f32 {
+    return clamp(variety + CLOUD_TYPE_DRIFT * (weather_type - 0.5), 0.0, 1.0);
+}
+
+// Erosão da borda: (r − k)/(1 − k) com k = força · (1 − detalhe) · borda; mais força no topo.
+fn erode_coverage(ratio: f32, detail: f32, h: f32) -> f32 {
+    let r = clamp(ratio, 0.0, 1.0);
+    let strength = mix(CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, clamp(h, 0.0, 1.0));
+    let edge = 1.0 - r;
+    let k = clamp(strength * (1.0 - clamp(detail, 0.0, 1.0)) * edge, 0.0, 0.999);
+    return clamp((r - k) / (1.0 - k), 0.0, 1.0);
+}
+
+// Detalhe 32³ na posição `d` (domínio da forma), distorcido pelo curl 2D em `xy`.
+fn detail_at(d: vec3<f32>) -> f32 {
+    let curl = sample_cloud_curl(vec2<f32>(d.x * CLOUD_CURL_SCALE, d.y * CLOUD_CURL_SCALE));
+    let detail = sample_cloud_detail(vec3<f32>(
+        (d.x + curl.x * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
+        (d.y + curl.y * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
+        d.z * CLOUD_DETAIL_SCALE,
+    ));
+    return CLOUD_DETAIL_WEIGHT_R * detail.r + CLOUD_DETAIL_WEIGHT_G * detail.g + CLOUD_DETAIL_WEIGHT_B * detail.b;
 }
 
 fn density_at(p: vec3<f32>) -> f32 {
@@ -295,19 +326,32 @@ fn density_at(p: vec3<f32>) -> f32 {
         return 0.0;
     }
     let w = weather(p);
-    var cov = mix(w.z, w.y, variety);
+    let profile = vertical_profile(h, type_kind(variety, w.x));
+    if (profile <= 0.0) {
+        return 0.0;
+    }
     // O remap de §4.1 só é definido com limiar ≤ 1 (0 = sem nuvem no contrato).
-    let threshold = clamp(1.0 - density + 0.5 * h, 0.0, 1.0);
-    cov = clamp((cov - threshold) / (CLOUD_COVERAGE_EPSILON - threshold), 0.0, 1.0);
-    cov *= vertical_profile(h, w.x);
+    let threshold = clamp(1.0 - density + CLOUD_COVERAGE_HEIGHT * h, 0.0, 1.0);
+    let cov = clamp((w.y - threshold) / (CLOUD_COVERAGE_EPSILON - threshold), 0.0, 1.0) * profile;
     if (cov < CLOUD_COVERAGE_MIN) {
         return 0.0;
     }
+    // Domínio da forma: mundo/(1,5·thickness), deslocado pelo vento no plano horizontal (Z-up).
     let domain = thickness * CLOUD_NOISE_DOMAIN;
-    let q = vec3<f32>(p.x / domain + frame.cloud_offset.z, p.y / domain + frame.cloud_offset.w, p.z / domain) * CLOUD_NOISE_FREQ;
-    let n = 1.0 - fbm3(q, CLOUD_SEED_NOISE, CLOUD_NOISE_OCTAVES);
+    let d = vec3<f32>(p.x / domain + frame.cloud_offset.z, p.y / domain + frame.cloud_offset.w, p.z / domain);
+    // Forma = remap da textura 128³ (R = Perlin-Worley) pela cobertura (§4.1).
+    let shape = clamp(sample_cloud_shape(d).r * CLOUD_SHAPE_GAIN, 0.0, 1.0);
+    let n = 1.0 - shape;
     let ratio = clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
-    return CLOUD_DENSITY_BASE * mix(max(0.0, 1.0 - 2.0 * w.x), 1.0, h) * pow(CLOUD_COVERAGE_GAIN * ratio, 1.0 - h);
+    // Fora da forma (ratio 0) a densidade é 0: evita amostrar detalhe e curl na maioria dos passos.
+    if (ratio <= 0.0) {
+        return 0.0;
+    }
+    // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl.
+    let eroded = erode_coverage(ratio, detail_at(d), h);
+    // Base escura: a precipitação adensa a base (1−h) em até CLOUD_PRECIP_GAIN.
+    let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * clamp(w.z, 0.0, 1.0) * (1.0 - h);
+    return CLOUD_DENSITY_BASE * precip_gain * pow(CLOUD_COVERAGE_GAIN * eroded, 1.0 - h);
 }
 
 // ---------------------------------------------------------------------------------------------

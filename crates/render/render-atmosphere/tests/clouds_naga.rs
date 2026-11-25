@@ -8,11 +8,13 @@ use render_atmosphere::clouds::{
     CloudsUniform, CIRRUS_EXTINCTION, CIRRUS_GAIN_HIGH, CIRRUS_GAIN_LOW, CIRRUS_HORIZON_EPS, CIRRUS_LIGHT_TAU, CIRRUS_NOISE_FREQ, CIRRUS_NOISE_HIGH,
     CIRRUS_NOISE_LOW, CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW,
     CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CLOUDS_WGSL, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
-    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_DENSITY_BASE, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_M,
+    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH,
+    CLOUD_DENSITY_BASE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_M,
     CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION,
-    CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES, CLOUD_PHASE_CHANNEL,
-    CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_SHADOW_STEPS,
-    CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE,
+    CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD,
+    CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH,
+    CLOUD_SHAPE_GAIN, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ,
+    CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE,
 };
 use wgpu::naga::front::wgsl;
 use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
@@ -62,6 +64,33 @@ fn cache_por_direcao_nao_usa_far_clip_nem_escalar_unico() {
     assert!(!CLOUDS_WGSL.contains("inv_view_proj"), "a marcha ainda usa a view-projection");
     assert!(!CLOUDS_WGSL.contains("fn ray_direction"), "a marcha ainda reconstrói o raio da tela");
     assert!(!CLOUDS_WGSL.contains("shadow_point"), "a sombra ainda é um ponto escalar");
+}
+
+/// W28-N3: a densidade amostra forma, detalhe e curl do grupo 2 — o módulo concatenado tem de
+/// expor as quatro variáveis do ruído e as funções do modelo Nubis (tipo, erosão, detalhe).
+#[test]
+fn densidade_amostra_o_ruido_do_grupo_2_e_os_tipos() {
+    let module = validate();
+    for nome in ["cloud_shape_texture", "cloud_detail_texture", "cloud_curl_texture", "cloud_noise_sampler"] {
+        assert!(
+            module.global_variables.iter().any(|(_, variable)| variable.name.as_deref() == Some(nome)),
+            "variável {nome} do grupo 2 ausente no módulo concatenado"
+        );
+    }
+    for funcao in [
+        "sample_cloud_shape",
+        "sample_cloud_detail",
+        "sample_cloud_curl",
+        "type_kind",
+        "erode_coverage",
+        "detail_at",
+        "density_at",
+    ] {
+        assert!(
+            module.functions.iter().any(|(_, function)| function.name.as_deref() == Some(funcao)),
+            "função {funcao} ausente"
+        );
+    }
 }
 
 #[test]
@@ -141,7 +170,7 @@ fn uniforme_das_nuvens_tem_offset_e_tamanho_por_membro_no_wgsl() {
 
 #[test]
 fn constantes_do_wgsl_batem_com_o_modulo_rust() {
-    let escalares: [(&str, f32); 55] = [
+    let escalares: [(&str, f32); 67] = [
         ("CLOUD_DENSITY_BASE", CLOUD_DENSITY_BASE),
         ("CLOUD_WEATHER_SCALE", CLOUD_WEATHER_SCALE),
         ("CLOUD_NOISE_DOMAIN", CLOUD_NOISE_DOMAIN),
@@ -149,6 +178,7 @@ fn constantes_do_wgsl_batem_com_o_modulo_rust() {
         ("CLOUD_COVERAGE_MIN", CLOUD_COVERAGE_MIN),
         ("CLOUD_COVERAGE_GAIN", CLOUD_COVERAGE_GAIN),
         ("CLOUD_COVERAGE_EPSILON", CLOUD_COVERAGE_EPSILON),
+        ("CLOUD_COVERAGE_HEIGHT", CLOUD_COVERAGE_HEIGHT),
         ("CLOUD_SUN_ATTENUATION_R", CLOUD_SUN_ATTENUATION[0]),
         ("CLOUD_SUN_ATTENUATION_G", CLOUD_SUN_ATTENUATION[1]),
         ("CLOUD_SUN_ATTENUATION_B", CLOUD_SUN_ATTENUATION[2]),
@@ -193,7 +223,18 @@ fn constantes_do_wgsl_batem_com_o_modulo_rust() {
         ("CIRRUS_TEX_LOW", CIRRUS_TEX_LOW),
         ("CIRRUS_TEX_HIGH", CIRRUS_TEX_HIGH),
         ("CLOUD_WEATHER_FREQ", CLOUD_WEATHER_FREQ),
-        ("CLOUD_NOISE_FREQ", CLOUD_NOISE_FREQ),
+        ("CLOUD_WEATHER_CONTRAST", CLOUD_WEATHER_CONTRAST),
+        ("CLOUD_TYPE_DRIFT", CLOUD_TYPE_DRIFT),
+        ("CLOUD_SHAPE_GAIN", CLOUD_SHAPE_GAIN),
+        ("CLOUD_DETAIL_SCALE", CLOUD_DETAIL_SCALE),
+        ("CLOUD_DETAIL_WEIGHT_R", CLOUD_DETAIL_WEIGHTS[0]),
+        ("CLOUD_DETAIL_WEIGHT_G", CLOUD_DETAIL_WEIGHTS[1]),
+        ("CLOUD_DETAIL_WEIGHT_B", CLOUD_DETAIL_WEIGHTS[2]),
+        ("CLOUD_CURL_SCALE", CLOUD_CURL_SCALE),
+        ("CLOUD_CURL_STRENGTH", CLOUD_CURL_STRENGTH),
+        ("CLOUD_EROSION_BASE", CLOUD_EROSION_BASE),
+        ("CLOUD_EROSION_TOP", CLOUD_EROSION_TOP),
+        ("CLOUD_PRECIP_GAIN", CLOUD_PRECIP_GAIN),
         ("CLOUD_NOISE_CONTRAST", CLOUD_NOISE_CONTRAST),
         ("CIRRUS_NOISE_FREQ", CIRRUS_NOISE_FREQ),
         ("CIRRUS_TEX_FREQ", CIRRUS_TEX_FREQ),
@@ -202,12 +243,11 @@ fn constantes_do_wgsl_batem_com_o_modulo_rust() {
         let valor = const_f32(CLOUDS_WGSL, name);
         assert!((valor - esperado).abs() <= esperado.abs() * 1e-6, "WGSL {name} = {valor}, Rust = {esperado}");
     }
-    let dimensoes: [(&str, u32); 7] = [
+    let dimensoes: [(&str, u32); 6] = [
         ("CLOUD_LIGHT_STEPS", CLOUD_LIGHT_STEPS),
         ("CLOUD_MARCH_STEPS", CLOUD_MARCH_STEPS),
         ("CLOUD_SHADOW_STEPS", CLOUD_SHADOW_STEPS),
         ("CLOUD_WEATHER_OCTAVES", CLOUD_WEATHER_OCTAVES),
-        ("CLOUD_NOISE_OCTAVES", CLOUD_NOISE_OCTAVES),
         ("CLOUD_MS_OCTAVES", CLOUD_MS_OCTAVES),
         ("CIRRUS_OCTAVES", CIRRUS_OCTAVES),
     ];

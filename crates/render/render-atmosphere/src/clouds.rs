@@ -13,12 +13,17 @@
 //! `céu · transmitância + radiância`.
 //!
 //! W28-N1: a criação também gera (uma vez) as texturas de ruído `CloudNoise` — forma 128³,
-//! detalhe 32³ e curl 128², periódicas —, mas a densidade ainda **não** as amostra (a N3 liga).
+//! detalhe 32³ e curl 128², periódicas.
+//!
+//! W28-N3: a densidade passou ao modelo Nubis — mapa de clima 2D (cobertura, tipo e precipitação),
+//! perfil vertical por tipo (estrato/cúmulo/cúmulo-nimbo), forma = remap da textura 128³ pela
+//! cobertura e erosão das bordas pela textura 32³ distorcida pelo curl (grupo de bindings 2).
 //!
 //! Desvios declarados: laje **horizontal local** (mundo Z-up); `weather`/`cirrus` são ruído fBm
-//! **procedural com semente fixa** (§8.1) e `cloudShape` é a textura periódica do W28-N1 (ainda não
-//! amostrada pela densidade); `contrails` (§4.5) fica como parâmetro desligado; a translação da
-//! câmera é ignorada no cache de direção (o Sol/vento não mudam).
+//! **procedural com semente fixa** (§8.1); `contrails` (§4.5) fica como parâmetro desligado; a
+//! translação da câmera é ignorada no cache de direção (o Sol/vento não mudam); a fórmula de §4.1
+//! troca o afinamento `mix(max(0,1−2·w.r),1,h)` por um **ganho de precipitação** na base (o canal
+//! R do weather virou o tipo; a escuridão da base vem do canal de precipitação, como no Nubis).
 
 use std::num::NonZeroU64;
 
@@ -32,7 +37,10 @@ use crate::clouds_cache::{
 use crate::clouds_cpu::{CloudLighting, CloudsParams};
 
 /// Shader das nuvens (pontos de entrada `cs_clouds` e `cs_cloud_shadow`).
-pub const CLOUDS_WGSL: &str = include_str!("shaders/clouds.wgsl");
+///
+/// W28-N3: o WGSL de amostragem do ruído (`cloud_noise.wgsl`, grupo 2) é concatenado antes do
+/// corpo das nuvens — o `wgsl` não tem `include` e o naga precisa ver um módulo só.
+pub const CLOUDS_WGSL: &str = concat!(include_str!("shaders/cloud_noise.wgsl"), "\n", include_str!("shaders/clouds.wgsl"));
 /// Formato das texturas do cache e do mapa de sombra (`Rgba32Float`, sem canal de pixel no protocolo).
 pub const CLOUD_CACHE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
@@ -67,6 +75,46 @@ pub const CLOUD_COVERAGE_MIN: f32 = 0.01;
 pub const CLOUD_COVERAGE_GAIN: f32 = 5.0;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 pub const CLOUD_COVERAGE_EPSILON: f32 = 1.000_001;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — o limiar desce 0,5·h com a altura (base mais densa).
+pub const CLOUD_COVERAGE_HEIGHT: f32 = 0.5;
+
+// ---------------------------------------------------------------------------------------------
+// Mapa de clima e tipos — W28-N3 (modelo Nubis, `SPEC-ATMOSFERA-V2 §4.1`–§4.2)
+// ---------------------------------------------------------------------------------------------
+
+// fonte: ficha W28-N3 — 5 células de 2,9 km por domínio do weather: manchas de 1–3 km (as três
+// oitavas descem até ~700 m) em vez do ruído de 1,8 km das 8 células da W14b.
+pub const CLOUD_WEATHER_FREQ: f32 = 5.0;
+// fonte: ficha W28-N3 — oitavas do fBm do weather (mancha + duas escalas de detalhe).
+pub const CLOUD_WEATHER_OCTAVES: u32 = 3;
+// fonte: ficha W28-N3 + medição em CPU de 2026-11-25 — contraste 2,5 do weather: com o fBm de 3
+// oitavas (σ ≈ 0,18) o histograma do canal de cobertura precisa abrir para ~20 % da área passar do
+// limiar em `density = 0,4`; com 1,3 só ~1 % do volume virava nuvem (céu quase limpo). O mapa
+// continua espacialmente suave (manchas de 1–3 km, sem ruído de pixel).
+pub const CLOUD_WEATHER_CONTRAST: f32 = 2.5;
+// fonte: ficha W28-N3 — o tipo local desloca a mistura global de `variety` em ±0,3 (o canal de tipo
+// do weather em [0,1] vira uma vizinhança de ±0,15 × 2 em torno de 0,5).
+pub const CLOUD_TYPE_DRIFT: f32 = 0.6;
+// fonte: medição em CPU de 2026-11-25 — a média do canal R do volume de forma 128³ é 0,396; o
+// ganho 1,25 normaliza a forma para ~0,5, preservando a semântica "density = cobertura".
+pub const CLOUD_SHAPE_GAIN: f32 = 1.25;
+// fonte: ficha W28-N3 — o detalhe 32³ repete 8× por domínio (tile de ~150 m, texel de 4,7 m): a
+// erosão age em escala de borda de cúmulo, sem serrilhado de texel.
+pub const CLOUD_DETAIL_SCALE: f32 = 8.0;
+// fonte: ficha W28-N3 — pesos do fBm dos canais Worley do detalhe (8/4/2 células); somam 1,0.
+pub const CLOUD_DETAIL_WEIGHTS: [f32; 3] = [0.625, 0.25, 0.125];
+// fonte: ficha W28-N3 — o curl 2D repete 3× por domínio (tile de 400 m, texel de 3,1 m).
+pub const CLOUD_CURL_SCALE: f32 = 3.0;
+// fonte: ficha W28-N3 — amplitude do deslocamento do detalhe pelo curl, no domínio da forma
+// (±0,05 de 1,5·thickness ≈ ±60 m na laje padrão); o ±0,15 de §4.1 dobrava o padrão do detalhe.
+pub const CLOUD_CURL_STRENGTH: f32 = 0.05;
+// fonte: ficha W28-N3 — erosão da borda na base (0,25) e no topo (0,55): mais erosão no topo,
+// base mais lisa ("topo arredondado, base reta" do cúmulo).
+pub const CLOUD_EROSION_BASE: f32 = 0.25;
+pub const CLOUD_EROSION_TOP: f32 = 0.55;
+// fonte: ficha W28-N3 — a precipitação do mapa de clima adensa a base em até 60 % (base escura do
+// cúmulo-nimbo), sumindo no topo por (1−h).
+pub const CLOUD_PRECIP_GAIN: f32 = 0.6;
 
 // ---------------------------------------------------------------------------------------------
 // Iluminação — SPEC-ATMOSFERA-V2 §2.5/§4.3
@@ -168,17 +216,7 @@ pub const CIRRUS_TEX_HIGH: f32 = 0.4;
 // Surrogates procedurais dos assets (decisões da W14b; `SPEC §8.1`)
 // ---------------------------------------------------------------------------------------------
 
-// fonte: conferência em GPU de 2026-11-25 — o surrogate procedural não é uma textura filtrada: com 1 célula por texel
-// (512, ≈ 28 m) o céu virava ruído de pixel. 8 células por 14,3 km ≈ manchas de ~1,8 km (+3 oitavas até ~220 m).
-pub const CLOUD_WEATHER_FREQ: f32 = 8.0;
-// ficha W14b §4.1 — oitavas do fBm do weather.
-pub const CLOUD_WEATHER_OCTAVES: u32 = 3;
-// fonte: conferência em GPU de 2026-11-25 — 128 células (≈ 9 m) eram menores que um texel do céu a 1–5 km e viravam
-// ruído; 6 células por 1,5·espessura ≈ 200 m (+3 oitavas até ~25 m) dão bordas de cúmulo sem serrilhado.
-pub const CLOUD_NOISE_FREQ: f32 = 6.0;
-// ficha W14b §4.1 — oitavas do fBm da densidade.
-pub const CLOUD_NOISE_OCTAVES: u32 = 4;
-// ficha W14b §4.1/§4.4 — contraste do surrogate procedural.
+// ficha W14b §4.1/§4.4 — contraste do surrogate procedural dos cirros.
 pub const CLOUD_NOISE_CONTRAST: f32 = 2.5;
 // ficha W14b §4.4 — frequência e oitavas do ruído dos cirros (128³ do original).
 pub const CIRRUS_NOISE_FREQ: f32 = 128.0;
@@ -189,7 +227,6 @@ pub const CIRRUS_TEX_FREQ: f32 = 8.0;
 pub const CLOUD_SEED_WEATHER_R: u32 = 1337;
 pub const CLOUD_SEED_WEATHER_G: u32 = 7331;
 pub const CLOUD_SEED_WEATHER_B: u32 = 31337;
-pub const CLOUD_SEED_NOISE: u32 = 2024;
 pub const CLOUD_SEED_CIRRUS: u32 = 4242;
 pub const CLOUD_SEED_CIRRUS_TEX: u32 = 5150;
 // ficha W14b §4.1 — vento: 0..1 do contrato mapeia 0..20 m/s de deslocamento do domínio.
@@ -387,6 +424,9 @@ impl CloudsGpu {
                 count: None,
             }],
         });
+        // W28-N3: forma/detalhe/curl gerados uma única vez e ligados no grupo 2 (o 0 é o quadro e o
+        // 1 as saídas); a densidade amostra os três em cada passo da marcha.
+        let noise = CloudNoise::new(device, queue);
         let storage = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: compute,
@@ -444,7 +484,7 @@ impl CloudsGpu {
         };
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.clouds.layout"),
-            bind_group_layouts: &[Some(&frame_layout), Some(&outputs_layout)],
+            bind_group_layouts: &[Some(&frame_layout), Some(&outputs_layout), Some(noise.bind_group_layout())],
             immediate_size: 0,
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -506,8 +546,7 @@ impl CloudsGpu {
             write_map(queue, &set._transmittance, cache_width, cache_height, 1.0);
             write_map(queue, &set._shadow, shadow_size, shadow_size, 1.0);
         }
-        // W28-N1: forma/detalhe/curl gerados uma única vez; a N3 liga a densidade a eles.
-        let noise = CloudNoise::new(device, queue);
+        // W28-N1: forma/detalhe/curl gerados uma única vez na criação (a N3 os amostra na densidade).
         Self {
             device: device.clone(),
             cache_width,
@@ -648,6 +687,7 @@ impl CloudsGpu {
                 });
                 pass.set_pipeline(&self.clouds_pipeline);
                 pass.set_bind_group(1, bind, &[]);
+                pass.set_bind_group(2, self.noise.bind_group(), &[]);
                 for (index, block) in cloud_batch.iter().enumerate() {
                     pass.set_bind_group(0, &self.frame_bind, &[(index as u32) * CLOUD_UNIFORM_STRIDE as u32]);
                     pass.dispatch_workgroups(block[2].div_ceil(8), block[3].div_ceil(8), 1);
@@ -660,6 +700,7 @@ impl CloudsGpu {
                 });
                 pass.set_pipeline(&self.shadow_pipeline);
                 pass.set_bind_group(1, bind, &[]);
+                pass.set_bind_group(2, self.noise.bind_group(), &[]);
                 for (index, block) in shadow_batch.iter().enumerate() {
                     let offset = ((shadow_base + index) as u32) * CLOUD_UNIFORM_STRIDE as u32;
                     pass.set_bind_group(0, &self.frame_bind, &[offset]);
