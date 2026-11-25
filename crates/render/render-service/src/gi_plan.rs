@@ -27,9 +27,11 @@ pub struct GiRunPlan {
     pub scale: u32,
 }
 
-/// GI no render de produção. **Desligado** (2026-11-25): mesmo com a correção da W25d (piso de variância na
-/// rejeição temporal), a conferência em GPU mostrou manchas na face do cubo e pontos claros no chão e no cilindro,
-/// e +4 ms por quadro. Religar só com a imagem limpa e dentro do orçamento (`examples/orcamento.rs`).
+/// GI no render de produção. **Desligado** (2026-11-25): a conferência em GPU da W25d ainda mostrou manchas na
+/// face do cubo e pontos claros no chão e no cilindro. A W26a corrigiu as causas no código (clamp de radiância por
+/// amostra, confiança na média temporal, variância preservada na rejeição, piso relativo da guia do à-trous e
+/// upscale guiado por profundidade+normal), mas a prova visual e o orçamento só saem na GPU do coordenador.
+/// Religar só com a imagem limpa e ≤ 2 ms extras (`examples/orcamento.rs`).
 pub const GI_IN_PRODUCTION: bool = false;
 
 impl GiRunPlan {

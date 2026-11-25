@@ -1326,7 +1326,7 @@ impl FrameGraph {
         // atualiza o histórico do traço com o HDR composto para o quadro seguinte.
         if let Some(link) = self.gi.as_ref() {
             link.encode_composite(&mut encoder, &self.gpu.queue, &self.targets);
-            link.encode_history(&mut encoder, &self.gpu.queue, &self.targets.hdr.view);
+            link.encode_history(&mut encoder, &self.gpu.queue, &self.targets);
         }
         // 4c. névoa/perspectiva aérea (W20a): lê a profundidade linear e compõe `hdr = hdr·T + L`
         // antes dos pós. Densidade 0 ⇒ nenhum compute e nenhum passe (NoOp declarado).

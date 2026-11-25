@@ -188,13 +188,13 @@ fn bindings_de_armazenamento_do_temporal_batem_com_o_layout() {
 
 #[test]
 fn struct_do_uniforme_bate_com_o_tamanho_rust() {
-    // DenoiseFrame: 2 matrizes (128 B) + 7 vetores de 16 B (112 B) = 240 B, o mesmo de `DenoiseUniform`.
+    // DenoiseFrame: 2 matrizes (128 B) + 8 vetores de 16 B (128 B) = 256 B, o mesmo de `DenoiseUniform`.
     for (name, source) in [("denoise_temporal", DENOISE_TEMPORAL_SHADER), ("denoise_atrous", DENOISE_ATROUS_SHADER)] {
         let (module, _) = validate(name, source);
         let (span, members) = frame_span(&module, "DenoiseFrame");
         assert_eq!(span as usize, std::mem::size_of::<DenoiseUniform>(), "{name}");
-        assert_eq!(span, 240, "{name}");
-        assert_eq!(members, 9, "{name}");
+        assert_eq!(span, 256, "{name}");
+        assert_eq!(members, 10, "{name}");
     }
 }
 
@@ -203,6 +203,11 @@ fn constantes_do_kernel_b3_no_wgsl_batem_com_atrous_rs() {
     assert_eq!(wgsl_const_f32(DENOISE_ATROUS_SHADER, "K0"), B3_KERNEL[0]);
     assert_eq!(wgsl_const_f32(DENOISE_ATROUS_SHADER, "K1"), B3_KERNEL[1]);
     assert_eq!(wgsl_const_f32(DENOISE_ATROUS_SHADER, "K2"), B3_KERNEL[2]);
+    // Piso relativo da guia de luma do à-trous (W26a): o denominador não pode congelar em face plana.
+    assert_eq!(
+        wgsl_const_f32(DENOISE_ATROUS_SHADER, "LUMA_GUIDE_FLOOR_REL"),
+        crate::denoise::GI_DENOISE_LUMA_FLOOR_REL
+    );
 }
 
 #[test]

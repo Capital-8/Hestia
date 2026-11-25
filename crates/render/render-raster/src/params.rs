@@ -242,6 +242,12 @@ pub const GI_ORIGIN_OFFSET_M: f32 = 0.002;
 // spec: docs/render/GI-F5.1.md (origem `0,002 m + 0,0001 × z`) — escolha nossa: parcela do deslocamento da origem
 // proporcional à profundidade linear (m por m).
 pub const GI_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0001;
+// spec: ficha W26a §Objetivo (limite de radiância por amostra) — teto do traço (clamp/firefly), em radiância linear
+// (1,0 = 1 cd/m²). 2,0e4 é ~2× a luminância do céu claro (4–10 mil cd/m², medidos no `bruneton_cpu`) e da superfície
+// branca ao sol pleno (~8,6 mil): deixa passar toda a luz difusa legítima e corta o disco solar (1,6e9) e o realce
+// especular do sol no HDR, que viram pontos brancos no GI.
+// spec: ficha W26a §Objetivo — teto literal por amostra (2,0e4 = 20 000 cd/m²).
+pub const GI_MAX_RADIANCE: f32 = 2.0e4;
 // spec: docs/render/GI-F5.1.md (céu/fundo) — escolha nossa: profundidade linear atribuída ao céu/fundo (reverse-Z = 0);
 // nunca é atingida por um raio.
 pub const GI_FAR_LINEAR_M: f32 = 1.0e30;

@@ -2,7 +2,12 @@
 //
 // Por pixel: demodula o albedo, reprojeta a posição de mundo no quadro anterior, rejeita o histórico
 // por profundidade, normal, material e desvio de luminância, e acumula os momentos de 1ª/2º ordem
-// com α = max(1/n, α_min).
+// com α = max(1/n, α_min) · confiança (o `a` do traço, que o `cs_beauty` preserva).
+//
+// Rejeitar reinicia a média e o comprimento, **não** a variância: `out_moments.rgb = current² + σ²_hist`
+// mantém `σ² = max(m2 − m1², 0)` igual à do histórico rejeitado, e a guia de luma do à-trous não
+// congela no primeiro quadro novo (variância nula deixava o grão preso). No `reset` a variância vai a
+// zero de propósito (histórico novo, sem passado).
 //
 // Dois alvos de armazenamento por estágio (o teto do dispositivo de produção,
 // `max_storage_textures_per_shader_stage` de `Limits::default`, é 4; aqui sobra folga). A geometria
@@ -24,6 +29,7 @@ struct DenoiseFrame {
     pass_data: vec4<u32>,
     flags: vec4<f32>,
     jitter: vec4<f32>,
+    guide: vec4<f32>,
 };
 
 // Pisos do desvio-padrão da luma: absoluto (0,1) e relativo (20 % da luma do histórico). Espelho de
@@ -69,7 +75,10 @@ fn cs_temporal(@builtin(global_invocation_id) id: vec3<u32>) {
     let normal = normalize(textureLoad(normal_tex, coord, 0).xyz);
     let material = textureLoad(material_tex, coord, 0).r;
     let albedo = max(textureLoad(albedo_tex, coord, 0).rgb, vec3<f32>(d.flags.w));
-    let current = textureLoad(beauty_tex, coord, 0).rgb / albedo;
+    let beauty = textureLoad(beauty_tex, coord, 0);
+    let current = beauty.rgb / albedo;
+    // Confiança do traço (fração dos raios resolvidos na tela), preservada no alpha de `beauty`.
+    let confidence = clamp(beauty.a, 0.0, 1.0);
 
     // Reprojeção: posição de mundo do pixel atual (sem jitter) projetada no quadro anterior.
     let uv = (vec2<f32>(coord) + vec2<f32>(0.5)) * d.screen.zw;
@@ -99,13 +108,28 @@ fn cs_temporal(@builtin(global_invocation_id) id: vec3<u32>) {
     valid = valid && abs(lum(current) - lum(hmean)) <= d.flags.y * sigma + d.flags.z;
 
     if (!valid) {
+        // Rejeição: reinicia a média e o comprimento, mas **preserva a variância** do histórico
+        // rejeitado (`σ²_hist` = `hm.a`). `m2 = current² + σ²_hist` mantém `max(m2 − m1², 0)` igual ao
+        // valor antigo; no `reset` (`flags.x ≥ 0,5`) a variância vai a zero.
+        let kept = select(hm.a, 0.0, d.flags.x >= 0.5);
+        let kept_var = vec3<f32>(kept, kept, kept);
         textureStore(out_color, coord, vec4<f32>(current, 1.0));
-        textureStore(out_moments, coord, vec4<f32>(current * current, 0.0));
+        textureStore(out_moments, coord, vec4<f32>(current * current + kept_var, kept));
+        return;
+    }
+
+    // Confiança zero: nenhum raio resolvido na tela, a amostra não traz informação. O histórico passa
+    // intacto (nem a média nem a variância mudam); o 0 do traço não é medição de luz.
+    if (confidence <= 0.0) {
+        textureStore(out_color, coord, vec4<f32>(hmean, hc.a));
+        textureStore(out_moments, coord, vec4<f32>(hm.rgb, hm.a));
         return;
     }
 
     let length = min(hc.a + 1.0, d.temporal.y);
-    let alpha = max(1.0 / length, d.temporal.x);
+    // O passo da acumulação é pesado pela confiança: sem nenhum raio resolvido a amostra não tem
+    // informação (α = 0, o histórico fica intacto); com um de dois raios vale a metade.
+    let alpha = max(1.0 / length, d.temporal.x) * confidence;
     let mean = mix(hmean, current, alpha);
     let mean_sq = mix(hm.rgb, current * current, alpha);
     let variance_out = max(mean_sq - mean * mean, vec3<f32>(0.0));

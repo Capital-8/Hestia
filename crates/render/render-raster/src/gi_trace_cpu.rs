@@ -11,7 +11,7 @@
 //! pixel `(i, j)` tem `ndc = ((i + 0,5)/8 − 1, 1 − (j + 0,5)/8)` e a direção `(ndc.x, ndc.y, −1)`.
 
 use crate::gi_trace::{hiz_dim, hiz_levels, linear_depth, GiCamera, GiPlan, GiUniform};
-use crate::params::{GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH};
+use crate::params::{GI_LOCAL_SIZE, GI_MAX_RADIANCE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH};
 
 /// Espelho de `GI_BIG` (`1e30`) e `GI_EPS_U` (`1e-5`) do shader.
 const BIG: f32 = 1.0e30;
@@ -296,13 +296,19 @@ pub fn shade_pixel(u: &GiUniform, hiz: &HizCpu, raw: &[f32], normals: &[[f32; 4]
         if let Some(hit) = trace_ray(u, hiz, normals, origin, dir) {
             if let Some(hq) = reproject(u, raw, hit) {
                 let h = history[(hq[1] * width + hq[0]) as usize];
-                acc = [acc[0] + h[0], acc[1] + h[1], acc[2] + h[2]];
+                // Clamp/firefly por amostra (mirror de `GI_MAX_RADIANCE` no shader).
+                acc = [
+                    acc[0] + h[0].clamp(0.0, GI_MAX_RADIANCE),
+                    acc[1] + h[1].clamp(0.0, GI_MAX_RADIANCE),
+                    acc[2] + h[2].clamp(0.0, GI_MAX_RADIANCE),
+                ];
                 hits += 1;
             }
         }
     }
-    let inv = 1.0 / rays as f32;
-    [acc[0] * inv, acc[1] * inv, acc[2] * inv, hits as f32 * inv]
+    // Média dos raios resolvidos (não dividida por `rays`); `a` = fração resolvida.
+    let inv = 1.0 / hits.max(1) as f32;
+    [acc[0] * inv, acc[1] * inv, acc[2] * inv, hits as f32 / rays as f32]
 }
 
 /// Quadro inteiro na referência: uma linha de `shade_pixel` por pixel (linha a linha).
@@ -468,6 +474,24 @@ mod tests {
     fn quadro_validacao() -> (GiUniform, SyntheticFrame) {
         let frame = render_synthetic(16, 16, NEAR, &cena_validacao());
         (uniform_16(plano(5, 2)), frame)
+    }
+
+    /// Primeiro pixel (varredura em ordem de linha) que resolve ao menos um raio na cena de validação.
+    ///
+    /// Na cena de 16 × 16 com 2 raios a maioria dos pixels resolve zero (a semente 0 manda os dois raios
+    /// para trás da câmera); os testes de média e de teto precisam de um pixel com acerto, e escolhê-lo
+    /// pela varredura mantém o caso determinístico sem depender de uma coordenada frágil.
+    fn primeiro_pixel_com_acerto(u: &GiUniform, frame: &SyntheticFrame, history: &[[f32; 4]]) -> [i32; 2] {
+        let hiz = HizCpu::build(u, &frame.raw);
+        for y in 0..16 {
+            for x in 0..16 {
+                let out = shade_pixel(u, &hiz, &frame.raw, &frame.normals, history, [x, y]);
+                if out[3] > 0.0 {
+                    return [x, y];
+                }
+            }
+        }
+        panic!("nenhum pixel da cena resolveu ao menos um raio");
     }
 
     #[test]
@@ -696,15 +720,65 @@ mod tests {
 
     #[test]
     fn confianca_e_fracao_de_raios_resolvidos() {
-        // Pixel (8,12) do piso com histórico 0,5 em todo lugar: a confiança é hits/2 e a cor é 0,5·hits/2.
+        // Pixel com acerto e histórico 0,5 em todo lugar: a cor é a **média dos raios resolvidos**
+        // (0,5, independente de quantos acertaram) e a confiança é hits/2.
         let (u, frame) = quadro_validacao();
         let history = vec![[0.5, 0.5, 0.5, 1.0]; 256];
+        let pixel = primeiro_pixel_com_acerto(&u, &frame, &history);
         let hiz = HizCpu::build(&u, &frame.raw);
-        let out = shade_pixel(&u, &hiz, &frame.raw, &frame.normals, &history, [8, 12]);
+        let out = shade_pixel(&u, &hiz, &frame.raw, &frame.normals, &history, pixel);
         let hits = out[3] * 2.0;
+        assert!(hits >= 1.0, "o pixel do piso precisa de ao menos um acerto: {}", out[3]);
         assert!((hits - hits.round()).abs() < 1e-5, "confiança fora de meios: {}", out[3]);
-        assert!((out[0] - 0.5 * hits / 2.0).abs() < 1e-5, "rgb = {:?}", out);
+        // Literal: todos os acertos leem 0,5, então a média dos resolvidos é 0,5 (antes era 0,5·hits/2).
+        assert!((out[0] - 0.5).abs() < 1e-5, "rgb = {:?}", out);
         assert!((0.0..=1.0).contains(&out[3]));
+    }
+
+    #[test]
+    fn media_dos_resolvidos_nao_depende_da_confianca_em_nenhum_pixel() {
+        // A taxa de acerto varia de 0 a 1 entre pixels vizinhos; a cor não pode variar com ela (era a
+        // mancha escura de baixa frequência: `acc / rays` escalava a irradiância pela confiança).
+        let (u, frame) = quadro_validacao();
+        let history = vec![[0.5, 0.5, 0.5, 1.0]; 256];
+        let out = render_gi(&u, &frame.raw, &frame.normals, &history);
+        let mut com_acerto = 0;
+        for (index, value) in out.iter().enumerate() {
+            if frame.raw[index] <= 0.0 {
+                assert_eq!(*value, [0.0, 0.0, 0.0, 1.0], "céu em {index}");
+                continue;
+            }
+            if value[3] == 0.0 {
+                // Sem nenhum raio resolvido não há média: (0,0,0,0) e o F5.2 é quem preenche.
+                assert_eq!(value[0], 0.0, "sem acerto em {index}");
+                continue;
+            }
+            com_acerto += 1;
+            assert!((value[0] - 0.5).abs() < 1e-5, "pixel {index}: rgb = {}", value[0]);
+        }
+        // Na cena de 16 × 16 com 2 raios só uma minoria resolve raio (36 de 256 medidos); o que importa
+        // é que exista acerto e que a cor independa da confiança em todos eles.
+        assert!(com_acerto > 0, "a cena precisa de pixels resolvidos: {com_acerto}");
+    }
+
+    #[test]
+    fn amostra_acima_do_teto_de_radiancia_e_limitada() {
+        // Histórico com o valor do disco solar (1,6e9 cd/m²) em todo lugar: cada amostra vira
+        // `GI_MAX_RADIANCE` = 2,0e4 e a média dos resolvidos é o próprio teto (o raio que erra não entra).
+        let (u, frame) = quadro_validacao();
+        let history = vec![[1.6e9, 1.6e9, 1.6e9, 1.0]; 256];
+        let pixel = primeiro_pixel_com_acerto(&u, &frame, &history);
+        let hiz = HizCpu::build(&u, &frame.raw);
+        let out = shade_pixel(&u, &hiz, &frame.raw, &frame.normals, &history, pixel);
+        assert!(out[3] >= 0.5, "o pixel do piso precisa de acerto: {}", out[3]);
+        assert_eq!(out[0], 2.0e4, "amostra limitada = {}", out[0]);
+        assert_eq!(out[1], 2.0e4);
+        assert_eq!(out[2], 2.0e4);
+        // E um valor legítimo (a superfície branca ao sol pleno) passa inteiro.
+        let sol = 8.6e3_f32;
+        let history = vec![[sol, sol, sol, 1.0]; 256];
+        let out = shade_pixel(&u, &hiz, &frame.raw, &frame.normals, &history, pixel);
+        assert_eq!(out[0], sol, "radiância legítima não é cortada: {}", out[0]);
     }
 
     #[test]
