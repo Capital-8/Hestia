@@ -210,38 +210,58 @@ export function avaliarCelula(
 
 const arredondar = (v: number): number => Math.round(v * 1e9) / 1e9;
 
-const compararParedeForma = (a: CelulaVarredura, b: CelulaVarredura): number => {
+/** Célula de golden: qualquer formato serve, desde que tenha `forma` e `parede` (os campos entram na ordem canônica). */
+export type CelulaGolden = { forma: string; parede: string; tipoParede?: string };
+
+const compararParedeForma = (a: CelulaGolden, b: CelulaGolden): number => {
   const ta = a.tipoParede ?? '';
   const tb = b.tipoParede ?? '';
   if (ta !== tb) return ta < tb ? -1 : 1;
   return a.parede < b.parede ? -1 : a.parede > b.parede ? 1 : a.forma < b.forma ? -1 : a.forma > b.forma ? 1 : 0;
 };
 
+/**
+ * Ordem dos campos no golden. Os da EV-1/EV-2 vêm primeiro, na ordem em que sempre saíram; os das vistas (EV-3) entram antes
+ * de `detalhe`. Campos desconhecidos vão para o fim, em ordem alfabética.
+ */
+const ORDEM_DOS_CAMPOS = [
+  'forma', 'parede', 'tipoParede', 'veredito', 'cortou', 'avisos', 'camadas',
+  'removido', 'esperado', 'espessura', 'elevacao', 'corte', 'dxf', 'detalhe',
+] as const;
+
+const posicaoDoCampo = (campo: string): number => {
+  const i = (ORDEM_DOS_CAMPOS as readonly string[]).indexOf(campo);
+  return i < 0 ? ORDEM_DOS_CAMPOS.length : i;
+};
+
+/** Normaliza números (9 casas) e reordena as chaves, preservando o golden existente e servindo a qualquer formato de célula. */
+function normalizar(valor: unknown): unknown {
+  if (typeof valor === 'number') return arredondar(valor);
+  if (Array.isArray(valor)) return valor.map(normalizar);
+  if (valor !== null && typeof valor === 'object') {
+    const origem = valor as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    const chaves = Object.keys(origem)
+      .filter((k) => origem[k] !== undefined)
+      .sort((a, b) => posicaoDoCampo(a) - posicaoDoCampo(b) || a.localeCompare(b));
+    for (const k of chaves) out[k] = normalizar(origem[k]);
+    return out;
+  }
+  return valor;
+}
+
 /** Golden serializável: todo número com 9 casas e uma célula por entrada, ordenado por tipo, parede e forma. */
-function paraGolden(celulas: CelulaVarredura[]): CelulaVarredura[] {
-  return [...celulas].sort(compararParedeForma).map((c) => ({
-    forma: c.forma,
-    parede: c.parede,
-    ...(c.tipoParede !== undefined ? { tipoParede: c.tipoParede } : {}),
-    veredito: c.veredito,
-    cortou: c.cortou,
-    avisos: c.avisos,
-    camadas: c.camadas.map((x) => ({
-      removido: arredondar(x.removido),
-      esperado: arredondar(x.esperado),
-      ...(x.espessura !== undefined ? { espessura: arredondar(x.espessura) } : {}),
-    })),
-    ...(c.detalhe !== undefined ? { detalhe: c.detalhe } : {}),
-  }));
+function paraGolden<T extends CelulaGolden>(celulas: T[]): Array<Record<string, unknown>> {
+  return [...celulas].sort(compararParedeForma).map((c) => normalizar(c) as Record<string, unknown>);
 }
 
 const pastaGolden = join(dirname(fileURLToPath(import.meta.url)), '..', 'golden');
 
 /**
  * Compara as células com o golden `tests/golden/<arquivo>` (ou grava, se ele não existe ou `VARREDURA_ATUALIZAR=1`).
- * A falha mostra a primeira célula diferente, com forma e parede.
+ * Aceita células de qualquer formato (basta `forma` e `parede`); a falha mostra a primeira diferente, com forma e parede.
  */
-export function compararComGolden(arquivo: string, celulas: CelulaVarredura[]): void {
+export function compararComGolden<T extends CelulaGolden>(arquivo: string, celulas: T[]): void {
   const caminho = join(pastaGolden, arquivo);
   const atuais = paraGolden(celulas);
   if (!existsSync(caminho) || process.env.VARREDURA_ATUALIZAR === '1') {
@@ -249,15 +269,16 @@ export function compararComGolden(arquivo: string, celulas: CelulaVarredura[]): 
     writeFileSync(caminho, `${JSON.stringify(atuais, null, 2)}\n`);
     return;
   }
-  const golden = JSON.parse(readFileSync(caminho, 'utf8')) as CelulaVarredura[];
+  const golden = JSON.parse(readFileSync(caminho, 'utf8')) as Array<Record<string, unknown>>;
+  const texto = (v: unknown): string => (typeof v === 'string' ? v : '?');
   const n = Math.max(atuais.length, golden.length);
   for (let i = 0; i < n; i++) {
     const a = atuais[i];
     const g = golden[i];
     if (!a || !g || JSON.stringify(a) !== JSON.stringify(g)) {
-      const nome = `${a?.forma ?? g?.forma ?? '?'} × ${a?.parede ?? g?.parede ?? '?'}`;
+      const nome = `${texto(a?.forma ?? g?.forma)} × ${texto(a?.parede ?? g?.parede)}`;
       if (!a || !g) throw new Error(`golden de varredura diferente em ${nome}: ${a ? 'célula a mais' : 'célula faltando'}`);
-      expect(a, `primeira célula diferente: forma "${a.forma}" × parede "${a.parede}"`).toEqual(g);
+      expect(a, `primeira célula diferente: forma "${String(a.forma)}" × parede "${String(a.parede)}"`).toEqual(g);
     }
   }
 }
