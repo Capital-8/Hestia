@@ -27,10 +27,9 @@ pub struct GiRunPlan {
     pub scale: u32,
 }
 
-/// GI no render de produção. **Ligado** (2026-11-24, ficha W25d): o grão vinha do reinício do
-/// histórico temporal pela rejeição de luma absoluta (0,08 num sinal de GI de ~0,06), que zerava a
-/// variância e desligava o à-trous; com o piso de variância da rejeição o acúmulo converge e o
-/// preset `medium` cabe no orçamento em um quarto de resolução. Desligar volta a imagem de hoje.
+/// GI no render de produção. **Desligado** (2026-11-25): mesmo com a correção da W25d (piso de variância na
+/// rejeição temporal), a conferência em GPU mostrou manchas na face do cubo e pontos claros no chão e no cilindro,
+/// e +4 ms por quadro. Religar só com a imagem limpa e dentro do orçamento (`examples/orcamento.rs`).
 pub const GI_IN_PRODUCTION: bool = false;
 
 impl GiRunPlan {
