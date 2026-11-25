@@ -51,6 +51,18 @@ fn shader_das_nuvens_parseia_e_valida_na_cpu() {
     }
 }
 
+/// W25a: o shader deixou de reconstruir o raio pelo far clip do reverse-Z (que anulava o `w`) e
+/// passou a mapear cada texel do hemisfério a uma direção, com limite de distância e fade.
+#[test]
+fn cache_por_direcao_nao_usa_far_clip_nem_escalar_unico() {
+    assert!(CLOUDS_WGSL.contains("fn texel_to_direction"), "mapeamento texel→direção ausente");
+    assert!(CLOUDS_WGSL.contains("fn horizon_fade"), "fade do horizonte ausente");
+    assert!(CLOUDS_WGSL.contains("frame.cache.z"), "limite de distância ausente");
+    assert!(!CLOUDS_WGSL.contains("inv_view_proj"), "a marcha ainda usa a view-projection");
+    assert!(!CLOUDS_WGSL.contains("fn ray_direction"), "a marcha ainda reconstrói o raio da tela");
+    assert!(!CLOUDS_WGSL.contains("shadow_point"), "a sombra ainda é um ponto escalar");
+}
+
 #[test]
 fn uniforme_das_nuvens_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
     let module = validate();
@@ -63,13 +75,12 @@ fn uniforme_das_nuvens_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
         panic!("CloudsFrame não é struct");
     };
     assert_eq!(*span as usize, std::mem::size_of::<CloudsUniform>());
-    assert_eq!(*span, 224);
+    assert_eq!(*span, 176);
     assert_eq!(members.len(), 11);
     let nomes: Vec<&str> = members.iter().map(|member| member.name.as_deref().unwrap_or("")).collect();
     assert_eq!(
         nomes,
         [
-            "inv_view_proj",
             "camera_pos",
             "sun_dir",
             "sun_light",
@@ -78,8 +89,9 @@ fn uniforme_das_nuvens_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
             "cloud_offset",
             "cirrus",
             "march",
-            "shadow_point",
-            "screen"
+            "block",
+            "cache",
+            "shadow"
         ]
     );
 }
@@ -100,7 +112,6 @@ fn uniforme_das_nuvens_tem_offset_e_tamanho_por_membro_no_wgsl() {
     };
     // (membro, offset do campo no `repr(C)`, tamanho em bytes do membro no WGSL).
     let esperados: [(&str, usize, usize); 11] = [
-        ("inv_view_proj", std::mem::offset_of!(CloudsUniform, inv_view_proj), 64),
         ("camera_pos", std::mem::offset_of!(CloudsUniform, camera_pos), 16),
         ("sun_dir", std::mem::offset_of!(CloudsUniform, sun_dir), 16),
         ("sun_light", std::mem::offset_of!(CloudsUniform, sun_light), 16),
@@ -109,8 +120,9 @@ fn uniforme_das_nuvens_tem_offset_e_tamanho_por_membro_no_wgsl() {
         ("cloud_offset", std::mem::offset_of!(CloudsUniform, cloud_offset), 16),
         ("cirrus", std::mem::offset_of!(CloudsUniform, cirrus), 16),
         ("march", std::mem::offset_of!(CloudsUniform, march), 16),
-        ("shadow_point", std::mem::offset_of!(CloudsUniform, shadow_point), 16),
-        ("screen", std::mem::offset_of!(CloudsUniform, screen), 16),
+        ("block", std::mem::offset_of!(CloudsUniform, block), 16),
+        ("cache", std::mem::offset_of!(CloudsUniform, cache), 16),
+        ("shadow", std::mem::offset_of!(CloudsUniform, shadow), 16),
     ];
     assert_eq!(members.len(), esperados.len());
     for (index, (member, (nome, offset, tamanho))) in members.iter().zip(esperados).enumerate() {

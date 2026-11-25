@@ -67,9 +67,13 @@ struct ShadowData {
 // F4.3: `shadow.rt` (visibilidade por raio em R32Float; branca com o RT desligado). Binding 4: o 2 e o 3
 // são do AO no `fs_ambient`, que não usa esta textura.
 @group(2) @binding(4) var shadow_rt: texture_2d<f32>;
-// W20a: sombra de nuvem 1×1 (a transmitância do sol pela laje no ponto do chão sob a câmera);
-// branca/1,0 com as nuvens desligadas, então a multiplicação é neutra.
+// W25a: mapa 2D da sombra de nuvem (256², ±2 km em torno da câmera) amostrado pela posição de
+// mundo do pixel — nunca um escalar único; branca/1,0 com as nuvens desligadas.
 @group(2) @binding(5) var cloud_shadow: texture_2d<f32>;
+
+// spec: SPEC-ATMOSFERA-V2 §2.6 — extensão do mapa 2D da sombra (±2 km), espelho de
+// `render_raster::params::CLOUD_SHADOW_EXTENT_M`.
+const CLOUD_SHADOW_EXTENT_M: f32 = 4000.0;
 // F2.5 (ambiente): luz hemisférica SH9 do céu, já multiplicada pela base de Y_k (rgb; w = 0), e o
 // AO de resolução cheia com bent normal (rgb = bent normal de mundo, a = AO). Bindings 2 e 3 do
 // grupo 2: o `fs_ambient` não usa o `shadow` (bindings 0 e 1), e o layout de cada pipeline só tem os seus.
@@ -408,6 +412,25 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, pixel: vec2<u3
     return mix(v0, cascade_visibility(c + 1u, world, n, sun, rot), t);
 }
 
+// W25a: visibilidade do sol pela nuvem no ponto de mundo `world`, com filtro bilinear manual
+// (a textura é Rgba32Float, não filtrável). Fora dos ±2 km do mapa, sem sombra (1,0).
+fn cloud_shadow_vis(world: vec3<f32>) -> f32 {
+    let dims = vec2<i32>(textureDimensions(cloud_shadow));
+    let uv = (world.xy - frame.camera_pos.xy) / CLOUD_SHADOW_EXTENT_M + vec2<f32>(0.5);
+    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+        return 1.0;
+    }
+    let texel = uv * vec2<f32>(dims) - vec2<f32>(0.5);
+    let base = vec2<i32>(floor(texel));
+    let frac = texel - floor(texel);
+    let last = dims - vec2<i32>(1);
+    let t00 = textureLoad(cloud_shadow, clamp(base, vec2<i32>(0), last), 0).r;
+    let t10 = textureLoad(cloud_shadow, clamp(base + vec2<i32>(1, 0), vec2<i32>(0), last), 0).r;
+    let t01 = textureLoad(cloud_shadow, clamp(base + vec2<i32>(0, 1), vec2<i32>(0), last), 0).r;
+    let t11 = textureLoad(cloud_shadow, clamp(base + vec2<i32>(1, 1), vec2<i32>(0), last), 0).r;
+    return mix(mix(t00, t10, frac.x), mix(t01, t11, frac.x), frac.y);
+}
+
 @fragment
 fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let coord = screen_coord(in.position.xy);
@@ -453,8 +476,9 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let f0 = f0_de(albedo, metalness, specular);
     let diffuse = albedo * (1.0 - metalness);
     let spec_brdf = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, n_dot_v, alpha) * f_schlick(v_dot_h, f0);
-    // A sombra multiplica só este termo do sol. W20a: a sombra de nuvem 1×1 (neutral 1,0 sem nuvens).
-    let cloud_visibility = textureLoad(cloud_shadow, vec2<i32>(0, 0), 0).r;
+    // A sombra multiplica só este termo do sol. W25a: mapa 2D amostrado pela posição do pixel
+    // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
+    let cloud_visibility = cloud_shadow_vis(world);
     let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility);
     // A irradiância do céu entra só como preenchimento difuso declarado (F1, inalterado).
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;

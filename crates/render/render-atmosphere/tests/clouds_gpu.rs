@@ -1,26 +1,25 @@
-//! W14b — teste de GPU (ESCRITO E NÃO EXECUTADO nesta frente): compara a marcha das nuvens e a
-//! sombra de nuvem no compute de GPU com a referência em CPU (`clouds_cpu`) para um alvo 4×4.
-//! Roda só na janela de qualidade:
+//! W25a — teste de GPU **ignorado**: renderiza o cache por direção e confere (a) ausência de
+//! estrias (diferença média entre texels vizinhos abaixo de um limite literal), (b) alguns texels
+//! contra a referência em CPU (`clouds_cpu::march`) e (c) o mapa 2D da sombra contra
+//! `clouds_cpu::cloud_shadow_at`. Roda só na janela de qualidade:
 //! `~/hestia-tools/pesado.sh cargo test -p render-atmosphere --test clouds_gpu -- --ignored --test-threads=1`.
 //! Sem adaptador, sai sem falhar (`GpuError::NoAdapter`).
 //!
-//! A câmera fica na origem e `inv_view_proj` (identidade escalada) faz o pixel `(x, y)` enxergar
-//! `normalize(0,5·ndc.x, 0,5·ndc.y, 1)`, a mesma direção que a CPU usa aqui. Tolerâncias: 35 % de
-//! erro relativo na radiância (a GPU pode usar math rápida) e 0,02 absoluto na transmitância e na
-//! sombra.
+//! A direção de cada texel vem de `clouds_cache::texel_to_direction` (a mesma função que o WGSL
+//! repete), então a comparação com a CPU também valida o mapeamento direção↔texel.
 
-use render_atmosphere::clouds::{CloudsGpu, CloudsUniform};
+use render_atmosphere::clouds::{CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
+use render_atmosphere::clouds_cache::{cache_key, texel_to_direction};
 use render_atmosphere::clouds_cpu::{cloud_shadow_at, march, normalize3, CloudLighting, CloudsParams};
 use render_raster::readback::read_texture;
 use render_raster::{GpuContext, GpuError};
 
-const WIDTH: u32 = 4;
-const HEIGHT: u32 = 4;
-/// `world = (0,5·ndc.x, 0,5·ndc.y, 1, 1)` na ordem de memória do uniforme: o array é a lista das
-/// **quatro colunas** do `mat4x4` (a mesma ordem de `mat4_to_uniform` no frame graph e de
-/// `gi_trace_cpu::mat_vec`). A versão transposta (linhas) produzia `world.z = 0`: o raio ficava
-/// paralelo à laje, `slab_interval` desistia e a GPU escrevia radiância 0 (W18c).
-const INV_VIEW_PROJ: [[f32; 4]; 4] = [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0]];
+const CACHE_WIDTH: u32 = 256;
+const CACHE_HEIGHT: u32 = 64;
+const SHADOW_SIZE: u32 = 32;
+const SEED: u32 = 1234;
+/// Diferença média (relativa) entre texels vizinhos na horizontal: acima disto o cache tem estrias.
+const STREAK_LIMIT: f32 = 0.35;
 
 fn try_gpu() -> Option<GpuContext> {
     match GpuContext::new_blocking() {
@@ -51,11 +50,18 @@ fn lighting() -> CloudLighting {
     }
 }
 
-/// Direção de visão do pixel `(x, y)` na mesma convenção de `ray_direction` do WGSL.
-fn pixel_direction(x: u32, y: u32) -> [f32; 3] {
-    let uv = [(x as f32 + 0.5) / WIDTH as f32, (y as f32 + 0.5) / HEIGHT as f32];
-    let ndc = [uv[0] * 2.0 - 1.0, 1.0 - uv[1] * 2.0];
-    normalize3([0.5 * ndc[0], 0.5 * ndc[1], 1.0])
+/// Hash inteiro do WGSL/CPU (`hash_u32`), replicado aqui para a semente por texel.
+fn hash_u32(mut x: u32) -> u32 {
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^= x >> 16;
+    x
+}
+
+fn texel_seed(x: u32, y: u32) -> u32 {
+    SEED ^ hash_u32(x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77))
 }
 
 fn read_pixels(gpu: &GpuContext, texture: &wgpu::Texture, width: u32, height: u32) -> Vec<[f32; 4]> {
@@ -66,53 +72,99 @@ fn read_pixels(gpu: &GpuContext, texture: &wgpu::Texture, width: u32, height: u3
         .collect()
 }
 
+fn luminance(rgb: [f32; 3]) -> f32 {
+    0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+}
+
+/// Roda o passe até a geração fechar (textura anterior valendo enquanto a nova não fica pronta).
+fn render_until_ready(gpu: &GpuContext, pass: &mut CloudsGpu, frame: &CloudsUniform, key: render_atmosphere::clouds_cache::CloudCacheKey) {
+    for _ in 0..64 {
+        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("teste.clouds.cache"),
+        });
+        let run = pass.encode(&gpu.queue, &mut encoder, frame, key);
+        gpu.queue.submit(Some(encoder.finish()));
+        if run.completed {
+            return;
+        }
+    }
+    panic!("cache não completou em 64 quadros");
+}
+
 #[test]
 #[ignore = "gpu: roda só na validação de qualidade"]
-fn nuvens_da_gpu_batem_com_a_referencia_em_cpu() {
+fn cache_de_direcao_nao_tem_estrias_e_bate_com_a_cpu() {
     let Some(gpu) = try_gpu() else {
         return;
     };
-    let pass = CloudsGpu::new(&gpu.device, WIDTH, HEIGHT);
     let params = clouds();
     let light = lighting();
-    let frame = CloudsUniform::new(WIDTH, HEIGHT, INV_VIEW_PROJ, [0.0, 0.0, 0.0], &params, &light).with_seed(1234);
-    pass.set_frame(&gpu.queue, &frame);
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.clouds") });
-    pass.encode(&mut encoder, &pass.outputs());
-    gpu.queue.submit(Some(encoder.finish()));
+    let center = [0.0, 0.0];
+    let key = cache_key(&params, &light, 96, 12, center);
+    let frame = CloudsUniform::new(&params, &light)
+        .with_march(96, 12)
+        .with_seed(SEED)
+        .with_cache(CACHE_WIDTH, CACHE_HEIGHT)
+        .with_shadow(center, CLOUD_SHADOW_EXTENT_M, SHADOW_SIZE);
+    let mut pass = CloudsGpu::new(&gpu.device, &gpu.queue, CACHE_WIDTH, CACHE_HEIGHT, SHADOW_SIZE);
+    render_until_ready(&gpu, &mut pass, &frame, key);
+    assert!(pass.ready());
 
-    let radiance = read_pixels(&gpu, pass.radiance(), WIDTH, HEIGHT);
-    let transmittance = read_pixels(&gpu, pass.transmittance(), WIDTH, HEIGHT);
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            let index = (y * WIDTH + x) as usize;
-            let dir = pixel_direction(x, y);
-            // Mesma semente por pixel de `cs_clouds` (frame.march.z ^ hash do pixel).
-            let seed = 1234u32 ^ (x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77));
-            let cpu = march([0.0, 0.0, 0.0], dir, &params, &light, seed);
-            let gpu_rgb = [radiance[index][0], radiance[index][1], radiance[index][2]];
-            for (c, value) in gpu_rgb.iter().enumerate() {
-                let relative = (value - cpu.radiance[c]).abs() / cpu.radiance[c].abs().max(1.0);
-                assert!(
-                    relative <= 0.35,
-                    "pixel ({x},{y}) canal {c}: GPU {value} vs CPU {} ({:.1}%)",
-                    cpu.radiance[c],
-                    relative * 100.0
-                );
-            }
-            let gpu_t = transmittance[index][0];
-            assert!(
-                (gpu_t - cpu.transmittance).abs() <= 0.02,
-                "pixel ({x},{y}): transmitância GPU {gpu_t} vs CPU {}",
-                cpu.transmittance
-            );
-            assert!((0.0..=1.0).contains(&gpu_t), "pixel ({x},{y}): transmitância fora de [0,1]: {gpu_t}");
+    let radiance = read_pixels(&gpu, pass.radiance_texture(), CACHE_WIDTH, CACHE_HEIGHT);
+    let transmittance = read_pixels(&gpu, pass.transmittance_texture(), CACHE_WIDTH, CACHE_HEIGHT);
+
+    // (a) Ausência de estrias: diferença média relativa entre texels vizinhos na horizontal.
+    let mut sum = 0.0_f32;
+    let mut count = 0_u32;
+    for y in 0..CACHE_HEIGHT {
+        for x in 0..CACHE_WIDTH - 1 {
+            let index = (y * CACHE_WIDTH + x) as usize;
+            let a = luminance([radiance[index][0], radiance[index][1], radiance[index][2]]);
+            let b = luminance([radiance[index + 1][0], radiance[index + 1][1], radiance[index + 1][2]]);
+            sum += (a - b).abs() / (a.abs().max(b.abs()) + 1.0);
+            count += 1;
         }
     }
+    let mean = sum / count.max(1) as f32;
+    assert!(mean < STREAK_LIMIT, "estrias no cache: diferença média entre vizinhos {mean} ≥ {STREAK_LIMIT}");
 
-    let shadow = read_pixels(&gpu, pass.shadow(), 1, 1);
-    let cpu_shadow = cloud_shadow_at([0.0, 0.0, 0.0], &params, &light);
-    assert!((shadow[0][0] - cpu_shadow).abs() <= 0.02, "sombra GPU {} vs CPU {cpu_shadow}", shadow[0][0]);
+    // (b) Alguns texels contra a marcha em CPU (mesma direção e mesma semente).
+    for (x, y) in [(0, 0), (17, 9), (63, 31), (128, 16), (255, 63)] {
+        let index = (y * CACHE_WIDTH + x) as usize;
+        let dir = texel_to_direction([x, y], CACHE_WIDTH, CACHE_HEIGHT);
+        let cpu = march([0.0, 0.0, 0.0], dir, &params, &light, texel_seed(x, y));
+        for (channel, cpu_value) in cpu.radiance.iter().enumerate() {
+            let gpu_value = radiance[index][channel];
+            let relative = (gpu_value - cpu_value).abs() / cpu_value.abs().max(1.0);
+            assert!(
+                relative <= 0.35,
+                "texel ({x},{y}) canal {channel}: GPU {gpu_value} vs CPU {cpu_value} ({:.1}%)",
+                relative * 100.0
+            );
+        }
+        let gpu_t = transmittance[index][0];
+        assert!(
+            (gpu_t - cpu.transmittance).abs() <= 0.02,
+            "texel ({x},{y}): transmitância GPU {gpu_t} vs CPU {}",
+            cpu.transmittance
+        );
+        assert!((0.0..=1.0).contains(&gpu_t), "texel ({x},{y}): transmitância fora de [0,1]: {gpu_t}");
+    }
+
+    // (c) Mapa 2D da sombra: valores em [0,1], não constante e coerente com a CPU.
+    let shadow = read_pixels(&gpu, pass.shadow_texture(), SHADOW_SIZE, SHADOW_SIZE);
+    let mut darkest = 1.0_f32;
+    for texel in &shadow {
+        assert!((0.0..=1.0).contains(&texel[0]), "sombra fora de [0,1]: {}", texel[0]);
+        darkest = darkest.min(texel[0]);
+    }
+    assert!(darkest < 0.999, "o mapa de sombra ficou todo branco com densidade 0,7");
+    // Texel central: u = (16 + 0,5)/32 = 0,515625 → (0,515625 − 0,5)·4000 = 62,5 m no chão.
+    let index = ((SHADOW_SIZE / 2) * SHADOW_SIZE + SHADOW_SIZE / 2) as usize;
+    let cpu_shadow = cloud_shadow_at([center[0] + 62.5, center[1] + 62.5, 0.0], &params, &light);
+    assert!(
+        (shadow[index][0] - cpu_shadow).abs() <= 0.02,
+        "sombra GPU {} vs CPU {cpu_shadow}",
+        shadow[index][0]
+    );
 }

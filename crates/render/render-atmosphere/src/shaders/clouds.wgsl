@@ -3,9 +3,10 @@
 // chão (§2.6) como escalar. A referência é `clouds_cpu.rs` (mesma matemática); o módulo é
 // independente do frame graph — o coordenador liga depois.
 //
-// Saídas: `cs_clouds` grava radiância (RGB cd/m² linear) e transmitância (escalar repetido) numa
-// passada de compute; `cs_cloud_shadow` grava a sombra 1×1 do ponto `shadow_point`. As texturas são
-// `Rgba32Float` escrita por storage (nada de pixel trafegando no protocolo).
+// Saídas (W25a): `cs_clouds` grava um **bloco** do mapa equiretangular do hemisfério (radiância em
+// cd/m² linear e transmitância) por direção; `cs_cloud_shadow` grava um bloco do mapa 2D da sombra
+// no chão. As texturas são `Rgba32Float` escritas por storage (nada de pixel no protocolo) e a
+// composição amostra por direção/posição, nunca um escalar único.
 //
 // Desvios declarados: laje horizontal local (Z-up) em vez da casca esférica; ruído fBm procedural
 // com semente fixa no lugar de `weather`/`cirrus`/`cloudShape`; `contrails` desligado.
@@ -103,7 +104,7 @@ const CLOUD_SEED_CIRRUS: u32 = 4242u;
 const CLOUD_SEED_CIRRUS_TEX: u32 = 5150u;
 
 struct CloudsFrame {
-    inv_view_proj: mat4x4<f32>,
+    // Origem da marcha (cache só de direção: fica em 0,0,0; a translação da câmera é ignorada).
     camera_pos: vec4<f32>,
     sun_dir: vec4<f32>,
     sun_light: vec4<f32>,
@@ -112,9 +113,16 @@ struct CloudsFrame {
     cloud_offset: vec4<f32>,
     cirrus: vec4<f32>,
     march: vec4<u32>,
-    shadow_point: vec4<f32>,
-    screen: vec4<f32>,
+    // Bloco do dispatch: (origem_x, origem_y, largura, altura).
+    block: vec4<u32>,
+    // Cache: (largura, altura, distância_máxima_m, sin 3°).
+    cache: vec4<f32>,
+    // Mapa de sombra: (centro_x, centro_y, extensão_m, lado_em_texels).
+    shadow: vec4<f32>,
 };
+
+const TAU: f32 = 6.2831855;
+const HALF_PI: f32 = 1.5707964;
 
 struct RayResult {
     radiance: vec3<f32>,
@@ -317,18 +325,34 @@ fn powder_factor(density: f32, tau: f32) -> f32 {
     return lerp(edge, 1.0, clamp(tau * CLOUD_POWDER_TAU, 0.0, 1.0));
 }
 
-fn slab_interval(origin: vec3<f32>, dir: vec3<f32>, base: f32, top: f32) -> vec2<f32> {
-    if (abs(dir.z) < 1e-6 || top <= base) {
+// spec: SPEC-ATMOSFERA-V2 §4.3 — a marcha não atravessa quilômetros no rasante (limite de 20 km).
+fn slab_interval(origin: vec3<f32>, dir: vec3<f32>, base: f32, top: f32, max_distance: f32) -> vec2<f32> {
+    if (abs(dir.z) < 1e-6 || top <= base || max_distance <= 0.0) {
         return vec2<f32>(0.0, 0.0);
     }
     let ta = (base - origin.z) / dir.z;
     let tb = (top - origin.z) / dir.z;
     let t0 = max(min(ta, tb), 0.0);
-    let t1 = max(ta, tb);
+    let t1 = min(max(ta, tb), max_distance);
     if (t1 <= t0) {
         return vec2<f32>(0.0, 0.0);
     }
     return vec2<f32>(t0, t1);
+}
+
+// spec: SPEC-ATMOSFERA-V2 §2.5 — fade do horizonte: smoothstep(0, sin 3°, dir.z).
+fn horizon_fade(dir: vec3<f32>) -> f32 {
+    return smooth_ramp(clamp(dir.z / frame.cache.w, 0.0, 1.0));
+}
+
+// Direção do centro do texel do mapa equiretangular do hemisfério (mesma conta de `clouds_cache`).
+fn texel_to_direction(texel: vec2<u32>) -> vec3<f32> {
+    let dims = vec2<f32>(frame.cache.x, frame.cache.y);
+    let uv = (vec2<f32>(texel) + vec2<f32>(0.5, 0.5)) / dims;
+    let azimuth = (uv.x - 0.5) * TAU;
+    let elevation = uv.y * HALF_PI;
+    let cos_el = cos(elevation);
+    return vec3<f32>(cos_el * cos(azimuth), cos_el * sin(azimuth), sin(elevation));
 }
 
 fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
@@ -389,7 +413,7 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
     let sun = normalize3(frame.sun_dir.xyz);
     var out = RayResult(vec3<f32>(0.0), 1.0);
     if (thickness > 0.0) {
-        let interval = slab_interval(eye, dir, base, base + thickness);
+        let interval = slab_interval(eye, dir, base, base + thickness, frame.cache.z);
         if (interval.y > interval.x) {
             let step = (interval.y - interval.x) / f32(frame.march.x);
             let jitter = hash01(seed);
@@ -423,6 +447,10 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
     let cirrus = cirrus_result(dir);
     out.radiance += out.transmittance * cirrus.radiance;
     out.transmittance *= cirrus.transmittance;
+    // W25a: no rasante a nuvem se dissolve no céu (transmitância → 1, radiância → 0).
+    let fade = horizon_fade(dir);
+    out.radiance *= fade;
+    out.transmittance = mix(1.0, out.transmittance, fade);
     return out;
 }
 
@@ -430,7 +458,7 @@ fn cloud_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
     if (sun.z <= 0.0 || frame.cloud.y <= 0.0) {
         return 1.0;
     }
-    let interval = slab_interval(point, sun, frame.cloud.x, frame.cloud.x + frame.cloud.y);
+    let interval = slab_interval(point, sun, frame.cloud.x, frame.cloud.x + frame.cloud.y, frame.cache.z);
     if (interval.y <= interval.x) {
         return 1.0;
     }
@@ -443,34 +471,44 @@ fn cloud_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
     return clamp(exp(-tau * CLOUD_SHADOW_STRENGTH), 0.0, 1.0);
 }
 
-fn ray_direction(pixel: vec2<f32>) -> vec3<f32> {
-    let uv = pixel * frame.screen.zw;
-    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    let far_clip = vec4<f32>(ndc, 0.0, 1.0);
-    let world = frame.inv_view_proj * far_clip;
-    return normalize(world.xyz / world.w - frame.camera_pos.xyz);
-}
-
+// Renderiza um bloco do cache equiretangular: cada texel é uma direção do hemisfério, com jitter
+// estável (hash do texel, sem tempo). A textura anterior só é trocada quando a geração inteira
+// termina (duplo buffer no Rust); aqui não há estado entre quadros.
 @compute @workgroup_size(8, 8, 1)
 fn cs_clouds(@builtin(global_invocation_id) id: vec3<u32>) {
-    let size = vec2<u32>(u32(frame.screen.x), u32(frame.screen.y));
-    if (id.x >= size.x || id.y >= size.y) {
+    if (id.x >= frame.block.z || id.y >= frame.block.w) {
         return;
     }
-    let pixel = vec2<f32>(f32(id.x) + 0.5, f32(id.y) + 0.5);
-    let dir = ray_direction(pixel);
-    let seed = frame.march.z ^ (id.x * 0x9e3779b1u) ^ (id.y * 0x85ebca77u);
+    let texel = vec2<u32>(frame.block.x + id.x, frame.block.y + id.y);
+    let size = vec2<u32>(u32(frame.cache.x), u32(frame.cache.y));
+    if (texel.x >= size.x || texel.y >= size.y) {
+        return;
+    }
+    let dir = texel_to_direction(texel);
+    let seed = frame.march.z ^ hash_u32(texel.x * 0x9e3779b1u ^ texel.y * 0x85ebca77u);
     let result = march_clouds(frame.camera_pos.xyz, dir, seed);
-    let pixel_coord = vec2<i32>(i32(id.x), i32(id.y));
-    textureStore(radiance_out, pixel_coord, vec4<f32>(result.radiance, 1.0));
-    textureStore(transmittance_out, pixel_coord, vec4<f32>(result.transmittance, result.transmittance, result.transmittance, 1.0));
+    let coord = vec2<i32>(texel);
+    textureStore(radiance_out, coord, vec4<f32>(result.radiance, 1.0));
+    textureStore(transmittance_out, coord, vec4<f32>(result.transmittance, result.transmittance, result.transmittance, 1.0));
 }
 
-@compute @workgroup_size(1, 1, 1)
+// Mapa 2D da sombra no chão: cada texel é um ponto do plano XY a ±2 km da câmera (Z-up).
+@compute @workgroup_size(8, 8, 1)
 fn cs_cloud_shadow(@builtin(global_invocation_id) id: vec3<u32>) {
-    if (id.x > 0u || id.y > 0u) {
+    if (id.x >= frame.block.z || id.y >= frame.block.w) {
         return;
     }
-    let value = cloud_shadow_at(frame.shadow_point.xyz, normalize3(frame.sun_dir.xyz));
-    textureStore(shadow_out, vec2<i32>(0, 0), vec4<f32>(value, value, value, 1.0));
+    let texel = vec2<u32>(frame.block.x + id.x, frame.block.y + id.y);
+    let side = frame.shadow.w;
+    if (side <= 0.0) {
+        return;
+    }
+    let uv = (vec2<f32>(texel) + vec2<f32>(0.5, 0.5)) / side;
+    let world = vec3<f32>(
+        frame.shadow.x + (uv.x - 0.5) * frame.shadow.z,
+        frame.shadow.y + (uv.y - 0.5) * frame.shadow.z,
+        0.0,
+    );
+    let value = cloud_shadow_at(world, normalize3(frame.sun_dir.xyz));
+    textureStore(shadow_out, vec2<i32>(texel), vec4<f32>(value, value, value, 1.0));
 }

@@ -8,7 +8,8 @@
 //! - `shadows-csm` — CSM de 4 cascatas + PCSS (F2.4). Executa com `shadows.enabled`; sem sombra
 //!   ele declara `NoOp("sombras desligadas")`. O plano vem de `QualityPlan` (prévia ou captura);
 //! - `sky-atmosphere` — céu físico GPU (`SkyGpu`, tabelas do Bruneton geradas uma vez) com
-//!   nuvens (`CloudsGpu`) e sombra de nuvem 1×1 quando `atmosphere.clouds.density > 0`; o gradiente
+//!   nuvens (`CloudsGpu`, cache por direção) e mapa 2D da sombra de nuvem quando
+//!   `atmosphere.clouds.density > 0`; o gradiente
 //!   analítico + disco solar fica como **fallback** se a geração do céu GPU falhar. A irradiância
 //!   média 1×1 vem do céu GPU (mesma interface do `screen.wgsl`); sem ligação, é a transferência
 //!   1×1 da F1 (W20a);

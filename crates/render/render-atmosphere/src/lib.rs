@@ -17,6 +17,7 @@
 
 pub mod bruneton_cpu;
 pub mod clouds;
+pub mod clouds_cache;
 pub mod clouds_cpu;
 pub mod fog;
 pub mod fog_cpu;

@@ -124,23 +124,32 @@ fn ligacao_das_nuvens_bate_com_a_referencia_em_cpu_no_preset_high() {
     assert!(plan.clouds);
     let targets = FrameTargets::new(&mut gpu, 1, 1);
     let mut link = AtmosphereLink::new(&gpu.device, &gpu.queue, 1, 1).expect("preflight do céu GPU");
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.nuvens") });
     let camera = [0.0, 0.0, -1.0];
-    link.encode_sky(&gpu.device, &gpu.queue, &mut encoder, &targets, IDENTITY, camera, &sky_params, &settings, &plan);
-    gpu.queue.submit(Some(encoder.finish()));
+    // W25a: o cache por direção fecha em blocos ao longo de ~16 quadros; a textura anterior segue
+    // valendo até lá. Aqui se roda até a geração completar antes de ler o céu composto.
+    for _ in 0..64 {
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.nuvens") });
+        link.encode_sky(&gpu.device, &gpu.queue, &mut encoder, &targets, IDENTITY, camera, &sky_params, &settings, &plan);
+        gpu.queue.submit(Some(encoder.finish()));
+        if link.cloud_cache_ready() {
+            break;
+        }
+    }
+    assert!(link.cloud_cache_ready(), "cache de direção não completou em 64 quadros");
     let pixel = read_rgba16(&gpu, &targets.sky_color.texture, 1, 1)[0];
 
     let direction = [0.0, 0.0, 1.0];
     let cpu_sky = bruneton_cpu::sky_radiance_cpu(50.0, direction, sky_params.sun_direction);
     let clouds = CloudsParams::from_settings(&settings, 0.0);
     let lighting = CloudLighting::from_settings(&settings);
-    let ray = cloud_march(camera, direction, &clouds, &lighting, 0);
+    let ray = cloud_march([0.0, 0.0, 0.0], direction, &clouds, &lighting, 0);
     let expected = [0, 1, 2].map(|channel| (cpu_sky[channel] * ray.transmittance + ray.radiance[channel]) * SKY_RADIANCE_TO_WORKING);
-    assert_same_color("nuvens 96 passos", [pixel[0], pixel[1], pixel[2]], expected, 0.45);
+    // O cache amostra o centro do texel do zênite (89,88°), não exatamente 90° — daí a tolerância.
+    assert_same_color("nuvens em cache por direção", [pixel[0], pixel[1], pixel[2]], expected, 0.45);
     assert!(link.clouds_active());
-    assert!(link.cloud_shadow_view().is_some(), "sombra 1×1 produzida com nuvens");
+    assert!(link.cloud_shadow_view().is_some(), "mapa 2D da sombra produzido com nuvens");
 }
 
 #[test]

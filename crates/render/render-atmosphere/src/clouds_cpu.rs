@@ -13,11 +13,12 @@ use crate::clouds::{
     CIRRUS_EXTINCTION, CIRRUS_GAIN_HIGH, CIRRUS_GAIN_LOW, CIRRUS_HORIZON_EPS, CIRRUS_LIGHT_TAU, CIRRUS_NOISE_FREQ, CIRRUS_NOISE_HIGH, CIRRUS_NOISE_LOW,
     CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW,
     CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
-    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_DENSITY_BASE, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_M,
-    CLOUD_MARCH_STEPS, CLOUD_MULTIPLE, CLOUD_MULTIPLE_TINT, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES,
-    CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_TAU, CLOUD_SEED_CIRRUS,
-    CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_NOISE, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH,
-    CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_DENSITY_BASE, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_STEPS,
+    CLOUD_LIGHT_STEP_M, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MULTIPLE, CLOUD_MULTIPLE_TINT, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN,
+    CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY,
+    CLOUD_POWDER_TAU, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_NOISE, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R,
+    CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES,
+    CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
 };
 use crate::SkyParams;
 use render_core::settings::RenderSettings;
@@ -338,21 +339,30 @@ pub fn powder(density: f32, tau: f32) -> f32 {
     lerp(edge, 1.0, (tau * CLOUD_POWDER_TAU).clamp(0.0, 1.0))
 }
 
-/// Intervalo `[t0, t1]` em que o raio cruza a laje horizontal `[base, top]` (metros).
+/// Intervalo `[t0, t1]` em que o raio cruza a laje horizontal `[base, top]` (metros), limitado a
+/// `max_distance` — a marcha não anda quilômetros no rasante (W25a).
 #[must_use]
-pub fn slab_interval(origin: [f32; 3], dir: [f32; 3], base: f32, top: f32) -> Option<(f32, f32)> {
-    if dir[2].abs() < 1e-6 || top <= base {
+pub fn slab_interval(origin: [f32; 3], dir: [f32; 3], base: f32, top: f32, max_distance: f32) -> Option<(f32, f32)> {
+    if dir[2].abs() < 1e-6 || top <= base || max_distance <= 0.0 {
         return None;
     }
     let ta = (base - origin[2]) / dir[2];
     let tb = (top - origin[2]) / dir[2];
     let (t0, t1) = if ta <= tb { (ta, tb) } else { (tb, ta) };
     let t0 = t0.max(0.0);
+    let t1 = t1.min(max_distance);
     if t1 > t0 {
         Some((t0, t1))
     } else {
         None
     }
+}
+
+/// Fade do horizonte: `smoothstep(0, sin 3°, dir.z)` (W25a).
+#[must_use]
+pub fn horizon_fade(dir: [f32; 3]) -> f32 {
+    let t = (dir[2] / CLOUD_HORIZON_FADE_SIN).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// Profundidade óptica até o sol a partir de `p`: `Σ ρ(p + k·30 m·sun)·30` (§4.3).
@@ -450,7 +460,7 @@ pub fn march(eye: [f32; 3], dir: [f32; 3], params: &CloudsParams, lighting: &Clo
     if params.thickness > 0.0 {
         let base = params.base_height;
         let top = base + params.thickness;
-        if let Some((t0, t1)) = slab_interval(eye, dir, base, top) {
+        if let Some((t0, t1)) = slab_interval(eye, dir, base, top, CLOUD_MAX_DISTANCE_M) {
             let step = (t1 - t0) / CLOUD_MARCH_STEPS as f32;
             let jitter = hash01(seed);
             let phase = phase_cloud(dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2]);
@@ -493,6 +503,12 @@ pub fn march(eye: [f32; 3], dir: [f32; 3], params: &CloudsParams, lighting: &Clo
         *channel += out.transmittance * value;
     }
     out.transmittance *= cirrus.transmittance;
+    // W25a: no rasante a nuvem se dissolve no céu (transmitância → 1, radiância → 0).
+    let fade = horizon_fade(dir);
+    for channel in &mut out.radiance {
+        *channel *= fade;
+    }
+    out.transmittance = 1.0 + (out.transmittance - 1.0) * fade;
     out
 }
 
@@ -507,7 +523,7 @@ pub fn cloud_shadow_at(point: [f32; 3], params: &CloudsParams, lighting: &CloudL
     }
     let base = params.base_height;
     let top = base + params.thickness;
-    let Some((t0, t1)) = slab_interval(point, sun, base, top) else {
+    let Some((t0, t1)) = slab_interval(point, sun, base, top, CLOUD_MAX_DISTANCE_M) else {
         return 1.0;
     };
     let step = (t1 - t0) / CLOUD_SHADOW_STEPS as f32;
@@ -669,6 +685,39 @@ mod tests {
         assert!((tau[0] - 0.898_657_9).abs() < 1e-5, "R {tau:?}");
         assert!((tau[1] - 0.723_869_9).abs() < 1e-5, "G {tau:?}");
         assert!((tau[2] - 0.399_200_8).abs() < 1e-5, "B {tau:?}");
+    }
+
+    /// W25a: abaixo de ~3° a nuvem se dissolve no céu (fade) e acima de 20 km de caminho não há
+    /// mais marcha. Literais de §4.3 e do fade `smoothstep(0, sin 3°, dir.z)`.
+    #[test]
+    fn horizonte_esmaece_e_a_distancia_da_marcha_termina_em_vinte_km() {
+        let clouds = params(0.8);
+        let horizontal = march([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], &clouds, &lighting(), 7);
+        assert_eq!(horizontal.transmittance, 1.0);
+        assert_eq!(horizontal.radiance, [0.0, 0.0, 0.0]);
+        // 2,87°: t0 = 1200/0,05 = 24 000 m > 20 000 m — nenhuma amostra.
+        let rasante = march([0.0, 0.0, 0.0], normalize3([1.0, 0.0, 0.05]), &clouds, &lighting(), 7);
+        assert_eq!(rasante.transmittance, 1.0);
+        assert_eq!(horizon_fade([0.0, 0.0, 0.0]), 0.0);
+        assert!((horizon_fade([0.0, 0.0, 0.026_167_98]) - 0.5).abs() < 1e-6);
+        assert_eq!(horizon_fade([0.0, 0.0, 1.0]), 1.0);
+    }
+
+    /// Noite: o sol abaixo do horizonte zera a irradiância direta e a nuvem não brilha.
+    #[test]
+    fn noite_escurece_as_nuvens() {
+        let mut noon_settings = RenderSettings::default();
+        noon_settings.atmosphere.time_of_day = 12.0;
+        let mut night_settings = RenderSettings::default();
+        night_settings.atmosphere.time_of_day = 0.0;
+        let noon = CloudLighting::from_settings(&noon_settings);
+        let night = CloudLighting::from_settings(&night_settings);
+        assert_eq!(luminance(night.sun_irradiance), 0.0, "sol da noite precisa zerar a direta");
+        assert!(luminance(night.sun_irradiance) < luminance(noon.sun_irradiance));
+        let dir = normalize3([0.2, 0.1, 1.0]);
+        let day = march([0.0, 0.0, 0.0], dir, &params(0.6), &noon, 7);
+        let dark = march([0.0, 0.0, 0.0], dir, &params(0.6), &night, 7);
+        assert!(luminance(dark.radiance) < luminance(day.radiance) * 0.01, "nuvem brilhou à noite");
     }
 
     #[test]

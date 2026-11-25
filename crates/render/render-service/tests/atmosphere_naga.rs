@@ -34,13 +34,24 @@ fn shaders_novos_parseiam_e_tem_os_pontos_de_entrada() {
     assert_eq!(irradiance.entry_points[0].stage, ShaderStage::Compute);
 }
 
+/// W25a: a composição do céu precisa da view-projection inversa e da câmera para amostrar as nuvens
+/// por direção; o uniforme passa de 16 B (escala) para 96 B (mat4 + vec4 + vec4). Névoa e
+/// irradiância continuam com 16 B.
 #[test]
-fn uniforme_da_composicao_tem_16_bytes() {
-    for (name, source) in [
-        ("atmosphere_sky_compose", SKY_COMPOSE_WGSL),
-        ("atmosphere_fog_compose", FOG_COMPOSE_WGSL),
-        ("atmosphere_irradiance", IRRADIANCE_WGSL),
-    ] {
+fn uniforme_da_composicao_tem_o_tamanho_do_seu_shader() {
+    let (module, _) = validate("atmosphere_sky_compose", SKY_COMPOSE_WGSL);
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("ComposeFrame")).then_some(ty))
+        .expect("atmosphere_sky_compose: ComposeFrame ausente");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("atmosphere_sky_compose: uniforme do compose não é struct");
+    };
+    assert_eq!(*span as usize, 96);
+    assert_eq!(*span as usize, std::mem::size_of::<[[f32; 4]; 4]>() + 32);
+    assert_eq!(members.len(), 3, "inv_view_proj, camera_pos e params");
+    for (name, source) in [("atmosphere_fog_compose", FOG_COMPOSE_WGSL), ("atmosphere_irradiance", IRRADIANCE_WGSL)] {
         let (module, _) = validate(name, source);
         let ty = module
             .types
@@ -53,6 +64,21 @@ fn uniforme_da_composicao_tem_16_bytes() {
         assert_eq!(*span as usize, 16, "{name}");
         assert_eq!(members.len(), 1, "{name}");
     }
+}
+
+/// W25a: o `screen.wgsl` amostra o mapa 2D da sombra de nuvem pela posição do pixel (com filtro
+/// bilinear manual), e a extensão literal bate com `render_raster::params`.
+#[test]
+fn sombra_de_nuvem_e_um_mapa_2d_amostrado_pela_posicao() {
+    let extent = render_raster::params::CLOUD_SHADOW_EXTENT_M;
+    assert_eq!(extent, 4000.0);
+    assert!(SCREEN_LIGHTS_SHADER.contains("fn cloud_shadow_vis"), "amostragem por posição ausente");
+    assert!(SCREEN_LIGHTS_SHADER.contains("let cloud_visibility = cloud_shadow_vis(world);"));
+    assert!(SCREEN_LIGHTS_SHADER.contains("const CLOUD_SHADOW_EXTENT_M: f32 = 4000.0;"));
+    assert!(
+        !SCREEN_LIGHTS_SHADER.contains("cloud_shadow, vec2<i32>(0, 0), 0).r"),
+        "escalar 1×1 ainda na cena"
+    );
 }
 
 #[test]
