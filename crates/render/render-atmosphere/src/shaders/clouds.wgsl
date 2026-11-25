@@ -64,6 +64,14 @@ const CLOUD_AMBIENT_BIAS: f32 = 0.1;
 const CLOUD_LIGHT_STEP_M: f32 = 30.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passos da marcha de luz no preset `high` (12).
 const CLOUD_LIGHT_STEPS: u32 = 12u;
+// fonte: W28-N2b (2026-11-25) — acima desta altura relativa o τ do sol também é limitado pela coluna
+// vertical até o topo (a face superior da nuvem é convexa): no rasante a laje plana apagava o topo.
+const CLOUD_LIGHT_VERTICAL_FROM_H: f32 = 0.5;
+// fonte: W28-N2b (2026-11-25) — a correção de rasante só entra com o sol abaixo de 30° (`sun.z < 0.5`)
+// e é plena a ~17° (`sin`); acima disso o modelo de camada horizontal calibrado (fluxo no plano e
+// marcha de luz na diagonal) vale e o meio-dia fica intacto. Gate do τ vertical e do fluxo do sol.
+const CLOUD_LOW_SUN_MAX_SIN: f32 = 0.5;
+const CLOUD_LOW_SUN_FULL_SIN: f32 = 0.3;
 // spec: SPEC-ATMOSFERA-V2 §8.4 — passos da marcha de nuvem no preset `high` (96).
 const CLOUD_MARCH_STEPS: u32 = 96u;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — early out da transmitância (0,001).
@@ -111,6 +119,8 @@ struct CloudsFrame {
     // Origem da marcha (cache só de direção: fica em 0,0,0; a translação da câmera é ignorada).
     camera_pos: vec4<f32>,
     sun_dir: vec4<f32>,
+    // Irradiância solar que chega à nuvem: fluxo perpendicular ao feixe com o sol baixo (a fase
+    // HG já resolve a geometria sol–observador) e fluxo de plano horizontal acima de 30°.
     sun_light: vec4<f32>,
     // Céu da LUT na base da laje.
     sky_light: vec4<f32>,
@@ -413,7 +423,29 @@ fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
         tau += density_at(q) * CLOUD_LIGHT_STEP_M;
         q += sun * CLOUD_LIGHT_STEP_M;
     }
-    return tau;
+    // Rasante numa laje plana: o τ pela diagonal é ~1/sun.z maior que o da coluna vertical e o
+    // topo (convexo na natureza) ficaria todo na sombra. Abaixo de 30° o τ passa a ser limitado
+    // pela coluna vertical acima (trapézio; o primeiro passo de 30 m não infla a saída do topo).
+    if (sun.z >= CLOUD_LOW_SUN_MAX_SIN) {
+        return tau;
+    }
+    let h = (p.z - frame.cloud.x) / frame.cloud.y;
+    if (h <= CLOUD_LIGHT_VERTICAL_FROM_H) {
+        return tau;
+    }
+    var vertical = 0.0;
+    var qz = p;
+    // Passo adaptativo: os passos verticais cobrem o resto da laje a partir de `p` (até 30 m).
+    let remaining = max(1.0 - h, 0.0) * frame.cloud.y;
+    let vertical_step = min(remaining / f32(frame.march.y), CLOUD_LIGHT_STEP_M);
+    for (var k = 0u; k < frame.march.y; k++) {
+        let low = density_at(qz);
+        qz.z += vertical_step;
+        let high = density_at(qz);
+        vertical += 0.5 * (low + high) * vertical_step;
+    }
+    let weight = smooth01(CLOUD_LOW_SUN_MAX_SIN, CLOUD_LOW_SUN_FULL_SIN, sun.z);
+    return mix(tau, min(tau, vertical), weight);
 }
 
 // ---------------------------------------------------------------------------------------------

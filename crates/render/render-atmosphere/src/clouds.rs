@@ -108,6 +108,16 @@ pub const CLOUD_AMBIENT_BIAS: f32 = 0.1;
 pub const CLOUD_LIGHT_STEP_M: f32 = 30.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passos da marcha de luz no preset `high` (12).
 pub const CLOUD_LIGHT_STEPS: u32 = 12;
+// fonte: W28-N2b (2026-11-25) — acima desta altura relativa o τ do sol também é limitado pela coluna
+// vertical até o topo: no rasante a laje plana escurecia o topo inteiro (τ ≈ 3,3 no topo e dezenas
+// no miolo); a face superior convexa da nuvem deixa a luz sair. Abaixo da metade a coluna vertical
+// é longa e o limite não age.
+pub const CLOUD_LIGHT_VERTICAL_FROM_H: f32 = 0.5;
+// fonte: W28-N2b (2026-11-25) — a correção de rasante só entra com o sol abaixo de 30° (`sun.z < 0.5`)
+// e é plena a ~17° (`sin`); acima disso o modelo de camada horizontal calibrado (fluxo no plano e
+// marcha de luz na diagonal) vale e o meio-dia fica intacto. Gate do τ vertical e do fluxo do sol.
+pub const CLOUD_LOW_SUN_MAX_SIN: f32 = 0.5;
+pub const CLOUD_LOW_SUN_FULL_SIN: f32 = 0.3;
 // spec: SPEC-ATMOSFERA-V2 §8.4 — passos da marcha de nuvem no preset `high` (96).
 pub const CLOUD_MARCH_STEPS: u32 = 96;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — early out da transmitância (0,001).
@@ -192,7 +202,8 @@ pub struct CloudsUniform {
     pub camera_pos: [f32; 4],
     /// Direção do sol normalizada (mundo, Z-up); `w` = 0.
     pub sun_dir: [f32; 4],
-    /// Irradiância solar que chega às nuvens (RGB); `w` = 0.
+    /// Irradiância solar que chega às nuvens (RGB): perpendicular ao feixe com o sol baixo e de
+    /// plano horizontal acima de 30°; `w` = 0.
     pub sun_light: [f32; 4],
     /// Irradiância difusa do céu na **base** da laje (RGB); `w` = 0.
     pub sky_light: [f32; 4],
