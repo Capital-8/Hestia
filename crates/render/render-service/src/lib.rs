@@ -16,6 +16,8 @@ pub mod atmosphere_link;
 pub mod buffer;
 pub mod dispatch;
 pub mod frame_graph;
+#[cfg(test)]
+mod gi_cpu;
 pub mod gi_link;
 pub mod gi_plan;
 pub mod ground;

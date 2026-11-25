@@ -283,7 +283,7 @@ pub struct FrameGraph {
     /// Denoise da máscara de sombra RT (F4.4), criado só quando o nó `shadows-rt` executa.
     shadow_denoise: Option<ShadowDenoiseLink>,
     /// Chave da tentativa de criação do GI que já falhou (evita logar/retentar todo frame).
-    gi_failed: Option<(bool, u32, u32)>,
+    gi_failed: Option<(u32, u32, u32, u32)>,
     /// Tentativa de criação do denoise da sombra que já falhou (mesmo tamanho).
     shadow_denoise_failed: Option<(u32, u32)>,
     /// W21: IBL do céu (pré-filtro + LUT) e a captura octaédrica 128² que o alimenta.
@@ -1561,7 +1561,7 @@ impl FrameGraph {
             self.gi_failed = None;
             return;
         }
-        let key = (plan.half_resolution, self.width, self.height);
+        let key = (plan.scale(), rays, self.width, self.height);
         if self.gi.as_ref().is_some_and(|link| link.key() == key) {
             return;
         }

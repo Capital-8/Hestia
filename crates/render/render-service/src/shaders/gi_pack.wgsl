@@ -11,7 +11,7 @@
 // `R32Float`, `R32Uint` e `Rgba16Float`.
 
 struct PackParams {
-    // x, y: resolução do traço; z: fator (1 = cheia, 2 = meia); w: 0.
+    // x, y: resolução do traço; z: fator (1 = cheia, 2 = meia, 4 = quarto); w: 0.
     sizes: vec4<u32>,
 };
 

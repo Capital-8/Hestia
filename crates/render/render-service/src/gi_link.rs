@@ -9,15 +9,15 @@
 //! ## Formatos
 //! O GBuffer guarda profundidade em `Depth32Float` e materiais em `Rgba8Unorm`/`Rgba8UnormSrgb`;
 //! o traço lê `texture_2d<f32>` e o denoiser espera `R32Float`/`R32Uint`/`Rgba16Float`. O compute
-//! `cs_pack` converte uma vez, na resolução do traço (cheia ou meia). Nenhum `write_texture` é feito
+//! `cs_pack` converte uma vez, na resolução do traço (cheia, meia ou um quarto). Nenhum `write_texture` é feito
 //! em `Depth32Float`; a profundidade vira `R32Float` por compute. O pacote escreve **quatro**
 //! texturas de armazenamento — o teto de `wgpu::Limits::default()` — e só formatos aceitos:
 //! `R32Float`, `R32Uint` e `Rgba16Float`.
 //!
 //! ## Resolução
-//! `draft` não cria nada; `medium` (prévia “balanced”) roda tudo em meia resolução, com upscale
-//! linear na composição; `high`/`ultra`/`capture` em resolução cheia. A decisão fica em
-//! [`crate::gi_plan`], pura e testável em CPU.
+//! `draft` não cria nada; `medium` (prévia “balanced”) roda o traço em **um quarto** de resolução,
+//! `high` em **meia** e `ultra`/`capture` em resolução cheia. A composição faz o upscale bilateral
+//! guiado pela profundidade do GBuffer. A decisão fica em [`crate::gi_plan`], pura e testável em CPU.
 //!
 //! ## Histórico
 //! O histórico do traço (`hdr.history`) é mantido na resolução do traço. No primeiro quadro e no
@@ -99,7 +99,8 @@ pub struct GiLink {
     height: u32,
     trace_width: u32,
     trace_height: u32,
-    half_resolution: bool,
+    scale: u32,
+    rays: u32,
     trace: GiTrace,
     denoise: GiDenoise,
     raw: Image,
@@ -126,7 +127,6 @@ pub struct GiLink {
     composite_pipeline: wgpu::RenderPipeline,
     composite_layout: wgpu::BindGroupLayout,
     composite_uniform: wgpu::Buffer,
-    sampler: wgpu::Sampler,
     uniform_bytes: u64,
 }
 
@@ -176,7 +176,6 @@ impl GiLink {
         let scale = plan.scale();
         let trace_width = width.div_ceil(scale);
         let trace_height = height.div_ceil(scale);
-
         let trace = GiTrace::new(&gpu.device, trace_width, trace_height, GiPlan::with_rays(rays.max(1)));
         let denoise = GiDenoise::new(&gpu.device, trace_width, trace_height, GiDenoisePlan::high());
         gpu.texture_bytes += trace.texture_bytes() + denoise.texture_bytes();
@@ -333,21 +332,10 @@ impl GiLink {
                     },
                     count: None,
                 },
-                texture_entry(
-                    1,
-                    wgpu::ShaderStages::FRAGMENT,
-                    wgpu::TextureSampleType::Float { filterable: true },
-                    wgpu::TextureViewDimension::D2,
-                ),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
+                texture_entry(1, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
+                texture_entry(2, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
                 texture_entry(3, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
-                texture_entry(4, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
-                texture_entry(5, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2),
+                texture_entry(4, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2),
             ],
         });
 
@@ -416,16 +404,6 @@ impl GiLink {
             multiview_mask: None,
             cache: None,
         });
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("hestia.gi.sampler"),
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-            ..Default::default()
-        });
         let pack_uniform = size_uniform(&gpu.device, "hestia.gi.pack.uniform");
         let beauty_uniform = size_uniform(&gpu.device, "hestia.gi.beauty.uniform");
         let history_uniform = size_uniform(&gpu.device, "hestia.gi.history.uniform");
@@ -447,7 +425,8 @@ impl GiLink {
             height,
             trace_width,
             trace_height,
-            half_resolution: plan.half_resolution,
+            scale,
+            rays: rays.max(1),
             trace,
             denoise,
             raw,
@@ -474,15 +453,14 @@ impl GiLink {
             composite_pipeline,
             composite_layout,
             composite_uniform,
-            sampler,
             uniform_bytes,
         })
     }
 
-    /// Chave do estado (meia resolução? + tela), para recriar só quando o preset/tamanho muda.
+    /// Chave do estado (redução + raios + tela), para recriar só quando o preset/tamanho muda.
     #[must_use]
-    pub const fn key(&self) -> (bool, u32, u32) {
-        (self.half_resolution, self.width, self.height)
+    pub const fn key(&self) -> (u32, u32, u32, u32) {
+        (self.scale, self.rays, self.width, self.height)
     }
 
     /// Resolução do traço (meia ou cheia).
@@ -611,13 +589,9 @@ impl GiLink {
                     resource: self.composite_uniform.as_entire_binding(),
                 },
                 entry(1, &self.irradiance.view),
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                entry(3, &targets.gbuffer_albedo.view),
-                entry(4, &targets.gbuffer_material.view),
-                entry(5, &targets.gbuffer_depth_view),
+                entry(2, &targets.gbuffer_albedo.view),
+                entry(3, &targets.gbuffer_material.view),
+                entry(4, &targets.gbuffer_depth_view),
             ],
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -659,11 +633,7 @@ impl GiLink {
     }
 
     const fn scale(&self) -> u32 {
-        if self.half_resolution {
-            2
-        } else {
-            1
-        }
+        self.scale
     }
 
     fn pack_bind(&self, targets: &FrameTargets) -> wgpu::BindGroup {
@@ -896,10 +866,7 @@ mod tests {
             },
         );
 
-        let plan = GiRunPlan {
-            enabled: true,
-            half_resolution: false,
-        };
+        let plan = GiRunPlan { enabled: true, scale: 1 };
         let link = GiLink::new(&mut gpu, SIDE, SIDE, plan, 2).expect("ligação do GI");
         let identity = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
         let camera = GiCamera {

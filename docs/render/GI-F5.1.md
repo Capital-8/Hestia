@@ -85,3 +85,17 @@ própria). Se estourar: meia resolução para o traço (`half`), 1 raio no prese
 - GPU (`tests/gi_trace.rs`, `#[ignore]`, **não executado**): mesma cena, comparação com a referência CPU (tolerância
   de f16; até 2 % de divergência). Comando na validação: `~/hestia-tools/pesado.sh cargo test -p render-raster
   --test gi_trace -- --ignored --test-threads=1`, app fechado.
+
+## Ligação em produção (W22b/W25d)
+
+O traço e o denoiser (F5.4) rodam dentro dos nós `gi-trace`/`gi-denoise`; a composição aditiva entra em
+`ambient-ibl-ssao`. Resolução por preset (`render-service/src/gi_plan.rs`): `draft` desligado; `medium` em **um
+quarto** (`scale = 4`); `high` em **meia** (`2`); `ultra`/`capture` em resolução cheia (`1`), com 2/2/4 raios. O
+upscale da composição é bilateral guiado pela profundidade do GBuffer.
+
+A W25d corrigiu o grão: a rejeição de luma do temporal usava o desvio histórico cru (zero no primeiro quadro e nos
+reinsícios) e `|Δluma| > 3σ + 0,08` reiniciava o histórico em quase todo quadro; a variância ficava nula e a guia de
+luma do à-trous não deixava nenhum vizinho entrar. Com o piso de variância `GI_DENOISE_LUMA_VARIANCE_FLOOR = 0,01`
+(σ ≥ 0,1), o histórico acumula e o teste `render-service::gi_cpu` mede a variância do piso caindo 97× (espacial) e
+1110× (temporal) após 16 quadros. O preset `medium` foi para um quarto de resolução para caber no orçamento de 3 ms
+a 1280×720; a medição de GPU fica com o coordenador.

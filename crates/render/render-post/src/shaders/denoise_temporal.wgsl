@@ -26,6 +26,11 @@ struct DenoiseFrame {
     jitter: vec4<f32>,
 };
 
+// Pisos do desvio-padrão da luma: absoluto (0,1) e relativo (20 % da luma do histórico). Espelho de
+// `GI_DENOISE_LUMA_STD_FLOOR`/`GI_DENOISE_LUMA_REL_STD_FLOOR` em `src/denoise/mod.rs` (teste de naga).
+const LUMA_STD_FLOOR: f32 = 0.1;
+const LUMA_REL_STD_FLOOR: f32 = 0.2;
+
 @group(0) @binding(0) var<uniform> d: DenoiseFrame;
 
 @group(1) @binding(0) var depth_tex: texture_2d<f32>;
@@ -89,7 +94,8 @@ fn cs_temporal(@builtin(global_invocation_id) id: vec3<u32>) {
     valid = valid && abs(hdepth - depth) <= d.temporal.z * depth_scale;
     valid = valid && dot(hn, normal) >= d.temporal.w;
     valid = valid && hmat == material;
-    let sigma = sqrt(max(hm.a, 0.0));
+    let luma_floor = max(LUMA_STD_FLOOR, LUMA_REL_STD_FLOOR * abs(lum(hmean)));
+    let sigma = sqrt(max(hm.a, luma_floor * luma_floor));
     valid = valid && abs(lum(current) - lum(hmean)) <= d.flags.y * sigma + d.flags.z;
 
     if (!valid) {
