@@ -192,7 +192,7 @@ fn fatores(gpu: &GpuContext, lights: &FrameLights) -> Vec<f32> {
     gpu.queue.submit(Some(encoder.finish()));
     let bytes = read_texture(gpu, &output, SIDE, SIDE).expect("leitura dos fatores IES");
     bytes
-        .chunks_exact(16)
+        .chunks_exact(4) // `R32Float`: 4 bytes por texel
         .map(|canal| f32::from_le_bytes([canal[0], canal[1], canal[2], canal[3]]))
         .collect()
 }
