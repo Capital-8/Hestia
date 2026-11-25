@@ -92,11 +92,15 @@ for (const par of PAREDES) {
       const lin = eval(LINHA_DA_CORDA)(p, par.id);
       const elev = { id: `vE_${par.nome}`, name: `Elevação ${par.nome}`, kind: 'elevation', a: lin.a, b: lin.b, depth: 7 };
       const corte = { id: `vC_${par.nome}`, name: `Corte ${par.nome}`, kind: 'section', a: { x: c.x - n.x * 2, y: c.y - n.y * 2 }, b: { x: c.x + n.x * 2, y: c.y + n.y * 2 }, depth: 6 };
+      // Corte pelo arco abatido (vão no piso): a base tem de ficar no piso e o furo não pode passar dele.
+      const ga = E.openingGeometry(p, p.elements[`o_arco_${par.nome}`], f);
+      const corteArco = { id: `vA_${par.nome}`, name: `Corte arco ${par.nome}`, kind: 'section', a: { x: ga.center.x - ga.n.x * 2, y: ga.center.y - ga.n.y * 2 }, b: { x: ga.center.x + ga.n.x * 2, y: ga.center.y + ga.n.y * 2 }, depth: 6 };
       ed.applyCommand({ type: 'addView', view: elev });
       ed.applyCommand({ type: 'addView', view: corte });
-      return { elev: elev.id, corte: corte.id };
+      ed.applyCommand({ type: 'addView', view: corteArco });
+      return { elev: elev.id, corte: corte.id, arco: corteArco.id };
     }, { par, VAOS, LINHA_DA_CORDA });
-    for (const [chave, id] of [['elevacao', views.elev], ['corte', views.corte]]) {
+    for (const [chave, id] of [['elevacao', views.elev], ['corte', views.corte], ['corte-arco', views.arco]]) {
       await page.evaluate((vid) => window.__hestia.editor.openSection(vid), id);
       await page.waitForTimeout(700);
       await page.locator('.canvas-wrap').screenshot({ path: path.join(OUT, `${chave}-${par.nome}.png`) });
