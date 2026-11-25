@@ -198,6 +198,21 @@ mod tests {
     }
 
     #[test]
+    fn piso_relativo_segura_o_ruido_de_superficie_clara() {
+        // Superfície ao sol com luma ~1,0 e ruído de dois raios de ±0,5: com o piso relativo (20 % da
+        // luma) o limite é 3·0,2 + 0,08 = 0,68 e o histórico acumula os 16 quadros. Com só o piso
+        // absoluto (0,1) o limite cairia para 0,38 e cada quadro reiniciaria (o grão da W25d).
+        let plan = GiDenoisePlan::high();
+        let mut history = accumulate(None, &sample(1.0, 3.0, [0.0, 1.0, 0.0], 1), &plan);
+        for quadro in 0..15 {
+            let value = if quadro % 2 == 0 { 0.5 } else { 1.0 };
+            history = accumulate(Some(&history), &sample(value, 3.0, [0.0, 1.0, 0.0], 1), &plan);
+        }
+        assert!((history.length - 16.0).abs() < 1e-6, "comprimento = {}", history.length);
+        assert!(history.mean[0] > 0.5, "média convergiu para {}", history.mean[0]);
+    }
+
+    #[test]
     fn ruido_branco_cai_pelo_menos_oito_vezes_e_mantem_a_media() {
         // Ruído branco determinístico de média 0 e variância 0,000525 por quadro:
         // q = {−3,5; −2,5; …; 3,5}·0,01 ⇒ E[q²] = 5,25·0,0001 = 0,000525 (conta à mão).
