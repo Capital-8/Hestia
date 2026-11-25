@@ -14,12 +14,13 @@ use crate::clouds::{
     CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW,
     CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
     CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_DENSITY_BASE, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_STEPS,
-    CLOUD_LIGHT_STEP_M, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MULTIPLE, CLOUD_MULTIPLE_TINT, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN,
-    CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY,
-    CLOUD_POWDER_TAU, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_NOISE, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R,
-    CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES,
-    CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CLOUD_LIGHT_STEP_M, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING,
+    CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD,
+    CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_NOISE,
+    CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN,
+    CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
 };
+use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
 use render_core::settings::RenderSettings;
 
@@ -90,28 +91,41 @@ pub struct CloudLighting {
     pub sun_direction: [f32; 3],
     /// Irradiância solar que chega à nuvem por canal (já atenuada pela atmosfera).
     pub sun_irradiance: [f32; 3],
-    /// Irradiância difusa do céu nas nuvens por canal.
+    /// Irradiância difusa do céu na **base** da laje por canal.
     pub sky_irradiance: [f32; 3],
+    /// Irradiância difusa do céu no **topo** da laje por canal (mais céu, menos nuvem acima).
+    pub sky_irradiance_top: [f32; 3],
+    /// Irradiância refletida pelo chão por canal: `albedo · (sol direto + céu difuso) no solo`.
+    pub ground_irradiance: [f32; 3],
 }
 
 impl CloudLighting {
     /// Iluminação física da camada: sol direto + ambiente da LUT de irradiância, ambos de
-    /// `bruneton_cpu`/`multiplo` na altitude do meio da laje. O sol baixo escurece e avermelha
-    /// sozinho, pela transmitância espectral da atmosfera (`SPEC-ATMOSFERA-V2 §2.3`).
+    /// `bruneton_cpu`/`multiplo` nas altitudes da laje. O sol baixo escurece e avermelha
+    /// sozinho, pela transmitância espectral da atmosfera (`SPEC-ATMOSFERA-V2 §2.3`); o céu é
+    /// amostrado na base e no topo (a amostra interpola por altura) e o chão devolve
+    /// `ALBEDO_SOLO · E_solo` para a base da nuvem (§2.1).
     #[must_use]
     pub fn from_settings(settings: &RenderSettings) -> Self {
         let sky = SkyParams::from_settings(settings);
         let sun = normalize3(sky.sun_direction);
         let clouds = &settings.atmosphere.clouds;
-        let altitude_km = (clouds.base_height + 0.5 * clouds.thickness) / 1000.0;
+        let base_km = clouds.base_height / 1000.0;
+        let top_km = (clouds.base_height + clouds.thickness) / 1000.0;
+        let middle_km = 0.5 * (base_km + top_km);
         let mu_s = f64::from(sun[2]);
         let intensity = settings.atmosphere.sun.intensity;
-        let direct = crate::bruneton_cpu::direct_irradiance(altitude_km, mu_s);
-        let diffuse = crate::multiplo::irradiancia_indireta(altitude_km, mu_s);
+        let direct = crate::bruneton_cpu::direct_irradiance(middle_km, mu_s);
+        let sky_base = crate::multiplo::irradiancia_indireta(base_km.max(0.0), mu_s);
+        let sky_top = crate::multiplo::irradiancia_indireta(top_km.max(0.0), mu_s);
+        let sky_ground = crate::multiplo::irradiancia_indireta(0.0, mu_s);
+        let direct_ground = crate::bruneton_cpu::direct_irradiance(0.0, mu_s);
         Self {
             sun_direction: sun,
             sun_irradiance: direct.map(|value| (value * intensity) as f32),
-            sky_irradiance: diffuse.map(|value| value as f32),
+            sky_irradiance: sky_base.map(|value| value as f32),
+            sky_irradiance_top: sky_top.map(|value| value as f32),
+            ground_irradiance: [0, 1, 2].map(|c| (f64::from(ALBEDO_SOLO) * (direct_ground[c] * intensity + sky_ground[c])) as f32),
         }
     }
 }
@@ -317,26 +331,114 @@ fn hg(mu: f32, g: f32) -> f32 {
     (1.0 - g2) / (4.0 * std::f32::consts::PI * denom)
 }
 
+/// Fase HG dual-lobe com excentricidades explícitas (μ por canal, §2.2).
+fn phase_cloud_g(mu: f32, g_back: f32, g_forward: f32) -> [f32; 3] {
+    let weight = CLOUD_PHASE_WEIGHT;
+    CLOUD_PHASE_CHANNEL.map(|scale| lerp(hg(mu * scale, g_back), hg(mu * scale, g_forward), weight))
+}
+
 /// Fase HG dual-lobe cromática (§2.2): `g = (−0,2; 0,8)`, peso 0,7 e μ por canal (1; 0,9; 0,81).
 #[must_use]
 pub fn phase_cloud(mu: f32) -> [f32; 3] {
-    let back = CLOUD_PHASE_G_BACK;
-    let forward = CLOUD_PHASE_G_FORWARD;
-    let weight = CLOUD_PHASE_WEIGHT;
-    CLOUD_PHASE_CHANNEL.map(|scale| lerp(hg(mu * scale, back), hg(mu * scale, forward), weight))
+    phase_cloud_g(mu, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD)
 }
 
-/// Atenuação da luz do sol pela nuvem: `exp(−τ·(0,8; 0,1; 0,002)) · (2; 0,8; 0,4)` (§2.5).
+/// Fase da oitava `i` do espalhamento múltiplo: a excentricidade cai por `c^i` (mais isotrópica
+/// quanto mais ordens de espalhamento a luz sofreu) — Wrenninge (SIGGRAPH 2015).
+#[must_use]
+pub fn phase_octave(mu: f32, octave: u32) -> [f32; 3] {
+    let ecc = CLOUD_MS_ECCENTRICITY.powi(octave as i32);
+    phase_cloud_g(mu, CLOUD_PHASE_G_BACK * ecc, CLOUD_PHASE_G_FORWARD * ecc)
+}
+
+/// Fases das oitavas 0..`CLOUD_MS_OCTAVES` para um `μ` (calculadas uma vez por raio).
+#[must_use]
+pub fn phase_octaves(mu: f32) -> Vec<[f32; 3]> {
+    (0..CLOUD_MS_OCTAVES).map(|octave| phase_octave(mu, octave)).collect()
+}
+
+/// Beer–Lambert da nuvem: `exp(−τ)` neutro (as gotas extinguem igual nos três canais).
 #[must_use]
 pub fn sun_attenuation(tau: f32) -> [f32; 3] {
     [0, 1, 2].map(|c| (-tau * CLOUD_SUN_ATTENUATION[c]).exp() * CLOUD_SUN_GAIN[c])
 }
 
-/// Powder (§2.5): escurece a borda fina e satura com `τ·0,2`.
+/// Soma das oitavas de espalhamento múltiplo (Wrenninge): `Σ b^i · T(τ·a^i) · P(μ, g·c^i)`.
+///
+/// `phases` são as fases de [`phase_octaves`]. Com **uma** oitava o resultado é exatamente o
+/// espalhamento simples anterior, `sun_attenuation(τ) · phase_cloud(μ)`.
 #[must_use]
-pub fn powder(density: f32, tau: f32) -> f32 {
-    let edge = 0.5 + 0.5 * (1.0 - 2.0 * (-CLOUD_POWDER_DENSITY * density).exp()).clamp(0.0, 1.0);
-    lerp(edge, 1.0, (tau * CLOUD_POWDER_TAU).clamp(0.0, 1.0))
+pub fn sun_octaves_with(tau: f32, phases: &[[f32; 3]], octaves: u32) -> [f32; 3] {
+    let mut sum = [0.0; 3];
+    let mut extinction = 1.0;
+    let mut scatter = 1.0;
+    let count = octaves.max(1);
+    for octave in 0..count {
+        let attenuation = sun_attenuation(tau * extinction);
+        let phase = phases.get(octave as usize).copied().unwrap_or([0.0; 3]);
+        for channel in 0..3 {
+            sum[channel] += scatter * attenuation[channel] * phase[channel];
+        }
+        extinction *= CLOUD_MS_EXTINCTION;
+        scatter *= CLOUD_MS_SCATTERING;
+    }
+    sum
+}
+
+/// [`sun_octaves_with`] a partir de `μ` (calcula as fases; atalho para os testes).
+#[must_use]
+pub fn sun_octaves(tau: f32, mu: f32, octaves: u32) -> [f32; 3] {
+    sun_octaves_with(tau, &phase_octaves(mu), octaves)
+}
+
+/// Beer-powder (Schneider/Nubis 2015): escurece só a borda opticamente fina **iluminada de frente**.
+///
+/// `powder = 1 − exp(−80·ρ)` vale 0 na borda e 1 no miolo; o fator de frente `(1 − μ)/2` zera o
+/// escurecimento no contraluz (μ → 1), onde a fase é que manda (contraluz prateado). O piso
+/// `CLOUD_POWDER_FLOOR` impede que a borda apague.
+#[must_use]
+pub fn powder(density: f32, mu: f32) -> f32 {
+    let dense = (1.0 - (-CLOUD_POWDER_DENSITY * density).exp()).clamp(0.0, 1.0);
+    let front = (0.5 - 0.5 * mu).clamp(0.0, 1.0);
+    let dark = CLOUD_POWDER_STRENGTH * (1.0 - dense) * front;
+    (1.0 - dark).max(CLOUD_POWDER_FLOOR)
+}
+
+/// Ambiente na altura relativa `h` (§2.5): céu da LUT na amostra (base→topo) com o perfil
+/// `0,8 + 1,5·max(0, h−0,1)`, mais a luz refletida pelo chão, que só alcança a base.
+#[must_use]
+pub fn ambient_at(h: f32, lighting: &CloudLighting) -> [f32; 3] {
+    let h = h.clamp(0.0, 1.0);
+    let profile = CLOUD_AMBIENT_BASE + CLOUD_AMBIENT_GAIN * (h - CLOUD_AMBIENT_BIAS).max(0.0);
+    [0, 1, 2].map(|c| {
+        let sky = lerp(lighting.sky_irradiance[c], lighting.sky_irradiance_top[c], h);
+        CLOUD_AMBIENT * (sky * profile + lighting.ground_irradiance[c] * (1.0 - h))
+    })
+}
+
+/// Radiância de **uma amostra** da nuvem (cd/m² linear), antes da integração da marcha.
+///
+/// `tau` é a profundidade óptica até o sol, `mu` o cosseno entre a visão e o sol, `density` a
+/// densidade local (m⁻¹). O sol usa as oitavas de Wrenninge; o ambiente vem do céu na altura da
+/// amostra mais o chão na base.
+#[must_use]
+pub fn sample_light(p: [f32; 3], density: f32, tau: f32, params: &CloudsParams, lighting: &CloudLighting, mu: f32) -> [f32; 3] {
+    let phases = phase_octaves(mu);
+    sample_light_with(p, density, tau, params, lighting, mu, &phases)
+}
+
+/// [`sample_light`] com as fases já calculadas (a marcha calcula uma vez por raio).
+#[must_use]
+pub fn sample_light_with(p: [f32; 3], density: f32, tau: f32, params: &CloudsParams, lighting: &CloudLighting, mu: f32, phases: &[[f32; 3]]) -> [f32; 3] {
+    let h = if params.thickness > 0.0 {
+        (p[2] - params.base_height) / params.thickness
+    } else {
+        0.0
+    };
+    let sun = sun_octaves_with(tau, phases, CLOUD_MS_OCTAVES);
+    let powder = powder(density, mu);
+    let ambient = ambient_at(h, lighting);
+    [0, 1, 2].map(|c| sun[c] * powder * lighting.sun_irradiance[c] + ambient[c])
 }
 
 /// Intervalo `[t0, t1]` em que o raio cruza a laje horizontal `[base, top]` (metros), limitado a
@@ -433,9 +535,8 @@ fn cirrus_result(dir: [f32; 3], params: &CloudsParams, lighting: &CloudLighting)
         };
     }
     let sun = normalize3(lighting.sun_direction);
-    let phase = phase_cloud(dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2]);
-    let transmitted = sun_attenuation(CIRRUS_LIGHT_TAU);
-    let source = [0, 1, 2].map(|c| transmitted[c] * phase[c] * lighting.sun_irradiance[c] + CLOUD_AMBIENT * lighting.sky_irradiance[c]);
+    let sun_light = sun_octaves(CIRRUS_LIGHT_TAU, dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2], CLOUD_MS_OCTAVES);
+    let source = [0, 1, 2].map(|c| sun_light[c] * lighting.sun_irradiance[c] + CLOUD_AMBIENT * lighting.sky_irradiance[c]);
     RayResult {
         radiance: source.map(|value| value * tau),
         transmittance: (-tau * CIRRUS_EXTINCTION).exp(),
@@ -463,7 +564,8 @@ pub fn march(eye: [f32; 3], dir: [f32; 3], params: &CloudsParams, lighting: &Clo
         if let Some((t0, t1)) = slab_interval(eye, dir, base, top, CLOUD_MAX_DISTANCE_M) {
             let step = (t1 - t0) / CLOUD_MARCH_STEPS as f32;
             let jitter = hash01(seed);
-            let phase = phase_cloud(dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2]);
+            let mu = dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2];
+            let phases = phase_octaves(mu);
             let mut index = 0;
             while index < CLOUD_MARCH_STEPS {
                 let t = t0 + (index as f32 + jitter) * step;
@@ -473,17 +575,9 @@ pub fn march(eye: [f32; 3], dir: [f32; 3], params: &CloudsParams, lighting: &Clo
                 let p = [eye[0] + dir[0] * t, eye[1] + dir[1] * t, eye[2] + dir[2] * t];
                 let rho = density_at(p, params);
                 if rho > 0.0 {
-                    let h = (p[2] - base) / params.thickness;
                     let tau = light_tau(p, params, sun);
                     let extinction = (-rho * step).exp();
-                    let transmitted = sun_attenuation(tau);
-                    let powder = powder(rho, tau);
-                    let height = CLOUD_AMBIENT_BASE + CLOUD_AMBIENT_GAIN * (h - CLOUD_AMBIENT_BIAS).max(0.0);
-                    let source = [0, 1, 2].map(|c| {
-                        transmitted[c] * powder * lighting.sun_irradiance[c] * phase[c]
-                            + CLOUD_AMBIENT * lighting.sky_irradiance[c] * height
-                            + CLOUD_MULTIPLE * CLOUD_MULTIPLE_TINT[c] * lighting.sun_irradiance[c] * height
-                    });
+                    let source = sample_light_with(p, rho, tau, params, lighting, mu, &phases);
                     let weight = 1.0 - extinction;
                     let transmittance = out.transmittance;
                     for (accumulated, value) in out.radiance.iter_mut().zip(source) {
@@ -575,6 +669,8 @@ mod tests {
             sun_direction: [0.0, 0.0, 1.0],
             sun_irradiance: [150.0, 180.0, 210.0],
             sky_irradiance: [20.0, 30.0, 50.0],
+            sky_irradiance_top: [16.0, 24.0, 40.0],
+            ground_irradiance: [10.0, 12.0, 13.0],
         }
     }
 
@@ -694,10 +790,10 @@ mod tests {
 
     #[test]
     fn atenuacao_pela_nuvem_bate_com_a_spec() {
-        // Atenuação neutra (2026-11-25): exp(−0,1·τ) igual nos três canais; exp(−0,1) = 0,904 837 4.
+        // Beer–Lambert neutro (2026-11-25): exp(−τ) igual nos três canais; exp(−1) = 0,367 879 44.
         assert_eq!(sun_attenuation(0.0), [1.0, 1.0, 1.0]);
         for channel in sun_attenuation(1.0) {
-            assert!((channel - 0.904_837_4).abs() < 1e-6, "{channel}");
+            assert!((channel - 0.367_879_44).abs() < 1e-6, "{channel}");
         }
     }
 
@@ -732,6 +828,128 @@ mod tests {
         let day = march([0.0, 0.0, 0.0], dir, &params(0.6), &noon, 7);
         let dark = march([0.0, 0.0, 0.0], dir, &params(0.6), &night, 7);
         assert!(luminance(dark.radiance) < luminance(day.radiance) * 0.01, "nuvem brilhou à noite");
+    }
+
+    /// Iluminação de um horário real (sol, céu e chão das LUTs de Bruneton/múltiplo).
+    fn lighting_at(time: f64) -> CloudLighting {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.time_of_day = time;
+        CloudLighting::from_settings(&settings)
+    }
+
+    /// Ponto na altura relativa `h` da laje de [`params`].
+    fn at(h: f32) -> [f32; 3] {
+        [0.0, 0.0, 1200.0 + h * 800.0]
+    }
+
+    /// Meio-dia (equinócio no equador, sol a pino): o topo recebe sol quase sem extinção e a base,
+    /// abaixo de quase toda a laje, só recebe o ambiente azulado do céu e o chão. O topo tem de ser
+    /// mais claro que a base e não pode ganhar tinta própria (o "branco" deste espaço RGB é o
+    /// espectro solar; a nuvem tem de refleti-lo, não tingi-lo).
+    #[test]
+    fn meio_dia_topo_mais_claro_que_a_base_e_sem_tinta_propria() {
+        let noon = lighting_at(12.0);
+        let clouds = params(0.6);
+        let top = sample_light(at(0.9), 0.05, 0.5, &clouds, &noon, 1.0);
+        let base = sample_light(at(0.1), 0.05, 20.0, &clouds, &noon, 1.0);
+        assert!(
+            luminance(top) > 2.0 * luminance(base),
+            "topo {:?} não é mais claro que a base {:?}",
+            luminance(top),
+            luminance(base)
+        );
+        // A razão entre canais do topo bate com a do sol do meio-dia dentro de 5 % por canal.
+        for channel in [0, 2] {
+            let tinted = top[channel] / top[1];
+            let sun = noon.sun_irradiance[channel] / noon.sun_irradiance[1];
+            assert!((tinted - sun).abs() <= 0.05 * sun, "canal {channel}: topo {tinted}, sol {sun}");
+        }
+    }
+
+    /// A nuvem não pode ficar cinza por dentro: a 4ª oitava a τ = 10 entrega mais de 100× a luz do
+    /// espalhamento simples (o miolo iluminado por espalhamento múltiplo).
+    #[test]
+    fn oitavas_deixam_o_miolo_da_nuvem_branco() {
+        let single = sun_octaves(10.0, 0.0, 1)[1];
+        let multiple = sun_octaves(10.0, 0.0, 4)[1];
+        assert!(multiple > 100.0 * single, "múltiplo {multiple} vs simples {single}");
+        // As oitavas não tingem: com fase e extinção neutras os três canais são iguais.
+        let sum = sun_octaves(3.0, 0.3, 4);
+        assert!((sum[0] - sum[1]).abs() < 1e-6 * sum[1].abs(), "{sum:?}");
+        assert!((sum[2] - sum[1]).abs() < 1e-6 * sum[1].abs(), "{sum:?}");
+    }
+
+    /// Contraluz (sol atrás da nuvem, μ = 1): a borda fina tem quase toda a luz do sol; o centro,
+    /// atravessado por 20 de profundidade óptica, fica escuro. A borda tem de ser bem mais clara.
+    #[test]
+    fn contraluz_deixa_a_borda_mais_clara_que_o_centro() {
+        let noon = lighting_at(12.0);
+        let clouds = params(0.6);
+        let edge = sample_light(at(0.5), 0.01, 0.05, &clouds, &noon, 1.0);
+        let center = sample_light(at(0.5), 0.12, 20.0, &clouds, &noon, 1.0);
+        assert!(
+            luminance(edge) > 10.0 * luminance(center),
+            "borda {:?} vs centro {:?}",
+            luminance(edge),
+            luminance(center)
+        );
+    }
+
+    /// 17:30: o sol atravessa mais atmosfera e chega dourado; o topo visto contra ele fica mais
+    /// vermelho que ao meio-dia (razão R/B maior, e acima de 1).
+    #[test]
+    fn fim_da_tarde_avermelha_o_topo() {
+        let noon = lighting_at(12.0);
+        let dusk = lighting_at(17.5);
+        let clouds = params(0.6);
+        let top_noon = sample_light(at(0.9), 0.05, 0.5, &clouds, &noon, 0.95);
+        let top_dusk = sample_light(at(0.9), 0.05, 0.5, &clouds, &dusk, 0.95);
+        let razao = |rgb: [f32; 3]| rgb[0] / rgb[2].max(1e-6);
+        assert!(razao(top_dusk) > 1.0, "topo do fim da tarde não dourado: {top_dusk:?}");
+        assert!(
+            razao(top_dusk) > razao(top_noon),
+            "R/B topo 17:30 {:.3} vs meio-dia {:.3}",
+            razao(top_dusk),
+            razao(top_noon)
+        );
+    }
+
+    /// Meia-noite: sol e céu da LUT zeram; a nuvem não brilha (≤ 1 % do meio-dia).
+    #[test]
+    fn meia_noite_a_nuvem_nao_brilha() {
+        let noon = lighting_at(12.0);
+        let night = lighting_at(0.0);
+        let clouds = params(0.6);
+        let day = sample_light(at(0.9), 0.05, 0.5, &clouds, &noon, 1.0);
+        let dark = sample_light(at(0.9), 0.05, 0.5, &clouds, &night, 1.0);
+        assert!(
+            luminance(dark) <= 0.01 * luminance(day),
+            "noite {:?} vs dia {:?}",
+            luminance(dark),
+            luminance(day)
+        );
+    }
+
+    /// Uma oitava é exatamente o espalhamento simples anterior: `exp(−τ)·fase(μ)` em τ = μ = 1
+    /// vale `0,36787944 · 2,519953 = 0,9270389` (literais de `sun_attenuation` e `phase_cloud`).
+    #[test]
+    fn uma_oitava_reproduz_o_espalhamento_simples() {
+        let expected = 0.927_038_9;
+        for channel in sun_octaves(1.0, 1.0, 1) {
+            assert!((channel - expected).abs() < 1e-4, "canal {channel} vs {expected}");
+        }
+        // Zero oitavas cai na mesma conta de uma.
+        assert_eq!(sun_octaves(1.0, 1.0, 0), sun_octaves(1.0, 1.0, 1));
+    }
+
+    /// Beer-powder: o escurecimento só aparece na borda opticamente fina e iluminada de frente
+    /// (μ = −1). No miolo (ρ = 0,12) quase não escurece e no contraluz (μ = 1) não escurece nada.
+    #[test]
+    fn beer_powder_escurece_so_a_borda_fina_de_frente() {
+        assert!((powder(0.0, -1.0) - 0.5).abs() < 1e-6, "borda no piso: {}", powder(0.0, -1.0));
+        assert!(powder(0.12, -1.0) > 0.99, "miolo escureceu: {}", powder(0.12, -1.0));
+        assert_eq!(powder(0.0, 1.0), 1.0, "contraluz não pode escurecer");
+        assert!(powder(0.0, -1.0) < powder(0.0, 0.0), "de frente tem de escurecer mais que de lado");
     }
 
     #[test]

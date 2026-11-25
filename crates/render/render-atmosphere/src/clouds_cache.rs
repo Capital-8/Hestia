@@ -197,6 +197,12 @@ pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, li
     for value in lighting.sky_irradiance {
         mix(&mut hash, value);
     }
+    for value in lighting.sky_irradiance_top {
+        mix(&mut hash, value);
+    }
+    for value in lighting.ground_irradiance {
+        mix(&mut hash, value);
+    }
     for value in [
         params.base_height,
         params.thickness,
@@ -240,6 +246,8 @@ mod tests {
             sun_direction: [0.0, 0.0, 1.0],
             sun_irradiance: [150.0, 180.0, 210.0],
             sky_irradiance: [20.0, 30.0, 50.0],
+            sky_irradiance_top: [16.0, 24.0, 40.0],
+            ground_irradiance: [10.0, 12.0, 13.0],
         }
     }
 

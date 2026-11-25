@@ -47,6 +47,8 @@ fn lighting() -> CloudLighting {
         sun_direction: normalize3([0.2, 0.15, 0.97]),
         sun_irradiance: [150.0, 180.0, 210.0],
         sky_irradiance: [20.0, 30.0, 50.0],
+        sky_irradiance_top: [16.0, 24.0, 40.0],
+        ground_irradiance: [10.0, 12.0, 13.0],
     }
 }
 
