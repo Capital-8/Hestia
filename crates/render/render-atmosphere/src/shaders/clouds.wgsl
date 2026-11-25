@@ -28,13 +28,13 @@ const CLOUD_COVERAGE_GAIN: f32 = 5.0;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 const CLOUD_COVERAGE_EPSILON: f32 = 1.000001;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — atenuação da luz do sol pela nuvem (0,8; 0,1; 0,002).
-const CLOUD_SUN_ATTENUATION_R: f32 = 0.8;
+const CLOUD_SUN_ATTENUATION_R: f32 = 0.1;
 const CLOUD_SUN_ATTENUATION_G: f32 = 0.1;
-const CLOUD_SUN_ATTENUATION_B: f32 = 0.002;
+const CLOUD_SUN_ATTENUATION_B: f32 = 0.1;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — ganho cromático da atenuação (2; 0,8; 0,4).
-const CLOUD_SUN_GAIN_R: f32 = 2.0;
-const CLOUD_SUN_GAIN_G: f32 = 0.8;
-const CLOUD_SUN_GAIN_B: f32 = 0.4;
+const CLOUD_SUN_GAIN_R: f32 = 1.0;
+const CLOUD_SUN_GAIN_G: f32 = 1.0;
+const CLOUD_SUN_GAIN_B: f32 = 1.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — powder: exp(−80·dC) e peso τ·0,2.
 const CLOUD_POWDER_DENSITY: f32 = 80.0;
 const CLOUD_POWDER_TAU: f32 = 0.2;
@@ -44,8 +44,8 @@ const CLOUD_PHASE_G_FORWARD: f32 = 0.8;
 const CLOUD_PHASE_WEIGHT: f32 = 0.7;
 // spec: SPEC-ATMOSFERA-V2 §2.2 — μ escalado por canal (1; 0,9; 0,81) — fase cromática.
 const CLOUD_PHASE_CHANNEL_R: f32 = 1.0;
-const CLOUD_PHASE_CHANNEL_G: f32 = 0.9;
-const CLOUD_PHASE_CHANNEL_B: f32 = 0.81;
+const CLOUD_PHASE_CHANNEL_G: f32 = 1.0;
+const CLOUD_PHASE_CHANNEL_B: f32 = 1.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — ambiente 0,2·LUT_irr e perfil 0,8 + 1,5·max(0, h−0,1).
 const CLOUD_AMBIENT: f32 = 0.2;
 const CLOUD_AMBIENT_BASE: f32 = 0.8;
@@ -86,9 +86,9 @@ const CIRRUS_NOISE_OFFSET_HIGH: f32 = 0.005;
 const CIRRUS_TEX_LOW: f32 = 0.5;
 const CIRRUS_TEX_HIGH: f32 = 0.4;
 // ficha W14b §4.1/§4.4 — surrogates procedurais dos assets (frequências e oitavas).
-const CLOUD_WEATHER_FREQ: f32 = 512.0;
+const CLOUD_WEATHER_FREQ: f32 = 8.0;
 const CLOUD_WEATHER_OCTAVES: u32 = 3u;
-const CLOUD_NOISE_FREQ: f32 = 128.0;
+const CLOUD_NOISE_FREQ: f32 = 6.0;
 const CLOUD_NOISE_OCTAVES: u32 = 4u;
 // ficha W14b §4.1/§4.4 — contraste do surrogate procedural (ver `clouds.rs`).
 const CLOUD_NOISE_CONTRAST: f32 = 2.5;

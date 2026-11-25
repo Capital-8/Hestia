@@ -52,6 +52,10 @@ fn main() {
         ("h19", vec![], 0.0, 19.0),
         ("h22", vec![], 0.0, 22.0),
         ("h22_luzes", duas(), 0.0, 22.0),
+        ("nuvens_h12", vec![], 0.4, 12.0),
+        ("nuvens_h0730", vec![], 0.4, 7.5),
+        ("nuvens_h1730", vec![], 0.4, 17.5),
+        ("nuvens_h22", vec![], 0.4, 22.0),
     ];
     for (nome, luzes, nuvens, hora) in casos {
         let mut snap = base.clone();

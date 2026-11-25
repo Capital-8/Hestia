@@ -67,10 +67,12 @@ pub const CLOUD_COVERAGE_EPSILON: f32 = 1.000_001;
 // Iluminação — SPEC-ATMOSFERA-V2 §2.5/§4.3
 // ---------------------------------------------------------------------------------------------
 
-// spec: SPEC-ATMOSFERA-V2 §2.5 — atenuação da luz do sol pela nuvem: exp(−τ·(0,8; 0,1; 0,002)).
-pub const CLOUD_SUN_ATTENUATION: [f32; 3] = [0.8, 0.1, 0.002];
-// spec: SPEC-ATMOSFERA-V2 §2.5 — ganho cromático da atenuação: (2; 0,8; 0,4).
-pub const CLOUD_SUN_GAIN: [f32; 3] = [2.0, 0.8, 0.4];
+// fonte: conferência em GPU de 2026-11-25 — os coeficientes por canal da spec (0,8/0,1/0,002 e ganho 2/0,8/0,4) deixavam
+// nuvem fina rosada e nuvem espessa azul-petróleo (o azul atravessava); o espalhamento em gotas é neutro: um valor só.
+pub const CLOUD_SUN_ATTENUATION: [f32; 3] = [0.1, 0.1, 0.1];
+// fonte: conferência em GPU de 2026-11-25 — os coeficientes por canal da spec (0,8/0,1/0,002 e ganho 2/0,8/0,4) deixavam
+// nuvem fina rosada e nuvem espessa azul-petróleo (o azul atravessava); o espalhamento em gotas é neutro: um valor só.
+pub const CLOUD_SUN_GAIN: [f32; 3] = [1.0, 1.0, 1.0];
 // spec: SPEC-ATMOSFERA-V2 §2.5 — powder: exp(−80·dC).
 pub const CLOUD_POWDER_DENSITY: f32 = 80.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — powder: peso τ·0,2.
@@ -81,8 +83,9 @@ pub const CLOUD_PHASE_G_BACK: f32 = -0.2;
 pub const CLOUD_PHASE_G_FORWARD: f32 = 0.8;
 // spec: SPEC-ATMOSFERA-V2 §2.2 — peso 0,7 do lobe frontal.
 pub const CLOUD_PHASE_WEIGHT: f32 = 0.7;
-// spec: SPEC-ATMOSFERA-V2 §2.2 — μ escalado por canal antes da fase (1; 0,9; 0,81) — fase cromática.
-pub const CLOUD_PHASE_CHANNEL: [f32; 3] = [1.0, 0.9, 0.81];
+// fonte: conferência em GPU de 2026-11-25 — os coeficientes por canal da spec (0,8/0,1/0,002 e ganho 2/0,8/0,4) deixavam
+// nuvem fina rosada e nuvem espessa azul-petróleo (o azul atravessava); o espalhamento em gotas é neutro: um valor só.
+pub const CLOUD_PHASE_CHANNEL: [f32; 3] = [1.0, 1.0, 1.0];
 // spec: SPEC-ATMOSFERA-V2 §2.5 — ambiente = 0,2·LUT_irr.
 pub const CLOUD_AMBIENT: f32 = 0.2;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — perfil do ambiente: 0,8 + 1,5·max(0, h−0,1).
@@ -142,12 +145,14 @@ pub const CIRRUS_TEX_HIGH: f32 = 0.4;
 // Surrogates procedurais dos assets (decisões da W14b; `SPEC §8.1`)
 // ---------------------------------------------------------------------------------------------
 
-// ficha W14b §4.1 — frequência do surrogate do weather 512² (1 célula ≈ 27,9 m, §2.5).
-pub const CLOUD_WEATHER_FREQ: f32 = 512.0;
+// fonte: conferência em GPU de 2026-11-25 — o surrogate procedural não é uma textura filtrada: com 1 célula por texel
+// (512, ≈ 28 m) o céu virava ruído de pixel. 8 células por 14,3 km ≈ manchas de ~1,8 km (+3 oitavas até ~220 m).
+pub const CLOUD_WEATHER_FREQ: f32 = 8.0;
 // ficha W14b §4.1 — oitavas do fBm do weather.
 pub const CLOUD_WEATHER_OCTAVES: u32 = 3;
-// ficha W14b §4.1 — frequência do surrogate do `cloudShape` 128³ (1 célula ≈ 9 m).
-pub const CLOUD_NOISE_FREQ: f32 = 128.0;
+// fonte: conferência em GPU de 2026-11-25 — 128 células (≈ 9 m) eram menores que um texel do céu a 1–5 km e viravam
+// ruído; 6 células por 1,5·espessura ≈ 200 m (+3 oitavas até ~25 m) dão bordas de cúmulo sem serrilhado.
+pub const CLOUD_NOISE_FREQ: f32 = 6.0;
 // ficha W14b §4.1 — oitavas do fBm da densidade.
 pub const CLOUD_NOISE_OCTAVES: u32 = 4;
 // ficha W14b §4.1/§4.4 — contraste do surrogate procedural.

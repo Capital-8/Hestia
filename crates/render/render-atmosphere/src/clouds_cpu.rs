@@ -638,11 +638,25 @@ mod tests {
         assert!(algum_escuro, "nenhum ponto ficou na sombra com densidade 1");
     }
 
+    /// Primeira direção de uma lista fixa cujo raio atravessa nuvem (transmitância < 0,9): com as manchas de
+    /// ~1,8 km do `weather` um raio qualquer pode passar entre nuvens, e os testes precisam de um que acerte.
+    fn direcao_com_nuvem(eye: [f32; 3], clouds: &CloudsParams) -> [f32; 3] {
+        for x in -8..=8 {
+            for y in -8..=8 {
+                let dir = normalize3([x as f32 * 0.25, y as f32 * 0.25, 1.0]);
+                if march(eye, dir, clouds, &lighting(), 7).transmittance < 0.9 {
+                    return dir;
+                }
+            }
+        }
+        panic!("nenhuma direção da lista atravessa nuvem");
+    }
+
     #[test]
     fn tres_execucoes_do_mesmo_caso_dao_o_mesmo_hash() {
         let eye = [10.0, -20.0, 5.0];
-        let dir = normalize3([0.2, 0.3, 1.0]);
         let clouds = params(0.6);
+        let dir = direcao_com_nuvem(eye, &clouds);
         let hashes = [0, 1, 2].map(|_| hash_result(&march(eye, dir, &clouds, &lighting(), 42)));
         assert_eq!(hashes[0], hashes[1]);
         assert_eq!(hashes[1], hashes[2]);
@@ -671,20 +685,20 @@ mod tests {
 
     #[test]
     fn fase_dual_lobe_bate_com_os_literais_da_spec() {
+        // Fase neutra (2026-11-25): os três canais iguais ao valor do canal R da spec em μ = 1.
         let phase = phase_cloud(1.0);
-        assert!((phase[0] - 2.519_953).abs() < 1e-4, "fase R {phase:?}");
-        assert!((phase[1] - 0.238_013).abs() < 1e-4, "fase G {phase:?}");
-        assert!((phase[2] - 0.113_772).abs() < 1e-4, "fase B {phase:?}");
-        assert!(phase[2] < phase[1] && phase[1] < phase[0]);
+        for channel in phase {
+            assert!((channel - 2.519_953).abs() < 1e-4, "fase {phase:?}");
+        }
     }
 
     #[test]
     fn atenuacao_pela_nuvem_bate_com_a_spec() {
-        assert_eq!(sun_attenuation(0.0), [2.0, 0.8, 0.4]);
-        let tau = sun_attenuation(1.0);
-        assert!((tau[0] - 0.898_657_9).abs() < 1e-5, "R {tau:?}");
-        assert!((tau[1] - 0.723_869_9).abs() < 1e-5, "G {tau:?}");
-        assert!((tau[2] - 0.399_200_8).abs() < 1e-5, "B {tau:?}");
+        // Atenuação neutra (2026-11-25): exp(−0,1·τ) igual nos três canais; exp(−0,1) = 0,904 837 4.
+        assert_eq!(sun_attenuation(0.0), [1.0, 1.0, 1.0]);
+        for channel in sun_attenuation(1.0) {
+            assert!((channel - 0.904_837_4).abs() < 1e-6, "{channel}");
+        }
     }
 
     /// W25a: abaixo de ~3° a nuvem se dissolve no céu (fade) e acima de 20 km de caminho não há
@@ -714,7 +728,7 @@ mod tests {
         let night = CloudLighting::from_settings(&night_settings);
         assert_eq!(luminance(night.sun_irradiance), 0.0, "sol da noite precisa zerar a direta");
         assert!(luminance(night.sun_irradiance) < luminance(noon.sun_irradiance));
-        let dir = normalize3([0.2, 0.1, 1.0]);
+        let dir = direcao_com_nuvem([0.0, 0.0, 0.0], &params(0.6));
         let day = march([0.0, 0.0, 0.0], dir, &params(0.6), &noon, 7);
         let dark = march([0.0, 0.0, 0.0], dir, &params(0.6), &night, 7);
         assert!(luminance(dark.radiance) < luminance(day.radiance) * 0.01, "nuvem brilhou à noite");
