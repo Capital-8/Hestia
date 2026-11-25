@@ -905,7 +905,7 @@ impl FrameGraph {
 
         // W22b: GI por preset (`draft` desligado; `balanced` em meia resolução; `high`+ cheia).
         // A ligação só é criada com o GI ligado; desligada, o caminho de hoje fica intacto.
-        let gi_plan = gi_run_plan(plan.tier);
+        let gi_plan = gi_run_plan(plan.tier).for_production();
         self.ensure_gi(gi_plan, gi_rays(plan.tier));
         // Still: o primeiro quadro da captura reinicia o histórico (determinismo; não herda a prévia).
         let first_still = still && rt_frame == 1;

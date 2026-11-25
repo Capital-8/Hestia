@@ -25,7 +25,19 @@ pub struct GiRunPlan {
     pub half_resolution: bool,
 }
 
+/// GI no render de produção. **Desligado** (2026-11-24, conferência em GPU): o traço em tela saía com grão visível em
+/// todas as superfícies a 07 h e custava ~5 ms por quadro a 960×540. O módulo e os testes continuam; religar só
+/// quando a imagem ficar limpa (acúmulo temporal + denoiser) e dentro do orçamento de quadro.
+pub const GI_IN_PRODUCTION: bool = false;
+
 impl GiRunPlan {
+    /// Aplica o interruptor de produção à decisão do preset.
+    #[must_use]
+    pub const fn for_production(mut self) -> Self {
+        self.enabled = self.enabled && GI_IN_PRODUCTION;
+        self
+    }
+
     /// Fator de redução do traço: `2` em meia resolução, `1` em resolução cheia (e no desligado).
     #[must_use]
     pub const fn scale(self) -> u32 {
