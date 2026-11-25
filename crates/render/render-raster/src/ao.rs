@@ -71,6 +71,9 @@ pub struct AoPass {
     uniform: wgpu::Buffer,
     sky_sh: wgpu::Buffer,
     sky_key: Option<[u32; 6]>,
+    /// W21: IBL neutro (1×1, zero) enquanto o frame graph não publica o mapa pré-filtrado.
+    _neutral_ibl: wgpu::Texture,
+    neutral_ibl_view: wgpu::TextureView,
     targets: Option<AoTargets>,
     run: Option<AoRun>,
 }
@@ -160,6 +163,22 @@ impl AoPass {
             mapped_at_creation: false,
         });
         gpu.account_buffer(uniform_size + sky_size);
+        let neutral_ibl = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hestia.ambient.ibl.neutral"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba16Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let neutral_ibl_view = neutral_ibl.create_view(&wgpu::TextureViewDescriptor::default());
+        gpu.account_buffer(8);
         Self {
             gtao,
             blur,
@@ -168,6 +187,8 @@ impl AoPass {
             uniform,
             sky_sh,
             sky_key: None,
+            _neutral_ibl: neutral_ibl,
+            neutral_ibl_view,
             targets: None,
             run: None,
         }
@@ -303,20 +324,15 @@ impl AoPass {
         };
         let bind_blurred_input = input_bind("hestia.ao.input.blurred", &blurred.view);
         let bind_raw_input = input_bind("hestia.ao.input.raw", &raw.view);
-        let ambient = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.ambient.bind"),
-            layout: &pipelines.ambient_sample_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: self.sky_sh.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&full.view),
-                },
-            ],
-        });
+        let ambient = ambient_bind_group(
+            device,
+            &pipelines.ambient_sample_layout,
+            &self.sky_sh,
+            &full.view,
+            &self.neutral_ibl_view,
+            &self.neutral_ibl_view,
+            &pipelines.ibl_sampler,
+        );
         AoTargets {
             key,
             raw,
@@ -327,4 +343,78 @@ impl AoPass {
             ambient,
         }
     }
+
+    /// W21: publica o IBL do céu no grupo 2 do `fs_ambient` (mapa pré-filtrado + LUT + sampler).
+    ///
+    /// Reconstrói o bind group só quando o chamador decide (mudou a chave do céu ou o frame graph
+    /// redimensionou); com o IBL desligado, [`Self::clear_ibl`] volta ao 1×1 neutro.
+    pub fn set_ibl(&mut self, device: &wgpu::Device, pipelines: &RasterPipelines, prefiltered: &wgpu::TextureView, lut: &wgpu::TextureView) {
+        let Some(targets) = self.targets.as_mut() else {
+            return;
+        };
+        targets.ambient = ambient_bind_group(
+            device,
+            &pipelines.ambient_sample_layout,
+            &self.sky_sh,
+            &targets.full.view,
+            prefiltered,
+            lut,
+            &pipelines.ibl_sampler,
+        );
+    }
+
+    /// W21: caminho neutro do IBL (preset `draft`): o grupo 2 aponta para o 1×1 zero.
+    pub fn clear_ibl(&mut self, device: &wgpu::Device, pipelines: &RasterPipelines) {
+        let Some(targets) = self.targets.as_mut() else {
+            return;
+        };
+        targets.ambient = ambient_bind_group(
+            device,
+            &pipelines.ambient_sample_layout,
+            &self.sky_sh,
+            &targets.full.view,
+            &self.neutral_ibl_view,
+            &self.neutral_ibl_view,
+            &pipelines.ibl_sampler,
+        );
+    }
+}
+
+/// Grupo 2 do `fs_ambient`: SH9 (binding 2), AO/bent normal (binding 3) e o IBL do céu
+/// (bindings 6-8, W21). O 1×1 zero é o caminho neutro do preset `draft`.
+fn ambient_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sky_sh: &wgpu::Buffer,
+    ao_full: &wgpu::TextureView,
+    ibl_prefiltered: &wgpu::TextureView,
+    ibl_lut: &wgpu::TextureView,
+    ibl_sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("hestia.ambient.bind"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: sky_sh.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(ao_full),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(ibl_prefiltered),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::TextureView(ibl_lut),
+            },
+            wgpu::BindGroupEntry {
+                binding: 8,
+                resource: wgpu::BindingResource::Sampler(ibl_sampler),
+            },
+        ],
+    })
 }

@@ -103,3 +103,28 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let radiance = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun)) + sun_disk(dir);
     return vec4<f32>(radiance, 1.0);
 }
+
+// W21 — captura octaédrica para o IBL: mesma radiância do `fs_sky` sem o disco solar (o sol direto
+// continua no `fs_direct`, sem dupla contagem) e já na escala do raster (`sky.geometry.w`, que o
+// `fs_sky` ignora). O alvo é `Rgba16Float` 128²; o teto do formato evita `inf` perto do sol.
+fn sign_not_zero(v: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
+}
+
+fn oct_decode(e: vec2<f32>) -> vec3<f32> {
+    var n = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) {
+        let folded = (vec2<f32>(1.0) - abs(n.yx)) * sign_not_zero(n.xy);
+        n = vec3<f32>(folded, n.z);
+    }
+    return normalize(n);
+}
+
+@fragment
+fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
+    let uv = in.position.xy * sky.screen.zw;
+    let dir = oct_decode(uv * 2.0 - 1.0);
+    let sun = normalize(sky.sun_dir.xyz);
+    let radiance = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun)) * sky.geometry.w;
+    return vec4<f32>(min(radiance, vec3<f32>(65504.0)), 1.0);
+}

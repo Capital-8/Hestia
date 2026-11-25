@@ -30,7 +30,7 @@ use crate::params::{ALPHA_MASK_CUTOFF_DEFAULT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_RO
 use crate::texture_cpu::CpuImage;
 use crate::upload::srgb_hex_to_linear;
 
-/// Material na GPU: 80 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
+/// Material na GPU: 96 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct MaterialGpu {
@@ -44,6 +44,8 @@ pub struct MaterialGpu {
     pub offset: [f32; 4],
     /// `x`: `mask` (1 = descarta); `y`: há normal map; `z`: há textura de roughness; `w`: `repeat` (1 = repete).
     pub flags: [u32; 4],
+    /// `x`: clearcoat; `y`: clearcoatRoughness; `z`: subsurface; `w`: thickness normalizada.
+    pub ext: [f32; 4],
 }
 
 impl MaterialGpu {
@@ -56,6 +58,12 @@ impl MaterialGpu {
             mapping: [1.0, 1.0, 0.0, 0.0],
             offset: [0.0, 0.0, ALPHA_MASK_CUTOFF_DEFAULT, 0.0],
             flags: [0, 0, 0, 1],
+            ext: [
+                0.0,
+                crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT,
+                0.0,
+                crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
+            ],
         }
     }
 
@@ -86,8 +94,60 @@ impl MaterialGpu {
                 0,
                 u32::from(material.texture_mapping.repeat),
             ],
+            ext: [
+                material.clearcoat.clamp(0.0, 1.0),
+                if material.clearcoat_roughness.is_finite() {
+                    material.clearcoat_roughness.clamp(0.0, 1.0)
+                } else {
+                    crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT
+                },
+                material.subsurface.clamp(0.0, 1.0),
+                crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
+            ],
         }
     }
+}
+
+/// Níveis do peso do clearcoat e da rugosidade do coat no pacote de 8 bits do GBuffer.
+// spec: SPEC-MATERIAIS-PBR §5.4 — o GBuffer não tem canal livre para três escalares; peso e α do
+// coat cabem em dois nibbles (15 níveis cada) e a rugosidade é guardada como √r (não linear, para
+// não perder 0,005 no zero). O `subsurface` usa o canal A inteiro.
+pub const EXT_QUANT_LEVELS: f32 = 15.0;
+
+/// Empacota `(clearcoat, clearcoat_roughness)` nos dois nibbles do canal B do `gbuffer.material`.
+///
+/// `clearcoat = 0` zera o byte inteiro (material neutro); a rugosidade é codificada como
+/// `round(√r·15)` e decodificada como `(nibble/15)²`, então `0,005` vira o nível 1 (0,004444).
+#[must_use]
+pub fn pack_clearcoat(clearcoat: f32, clearcoat_roughness: f32) -> f32 {
+    let clearcoat = if clearcoat.is_finite() { clearcoat.clamp(0.0, 1.0) } else { 0.0 };
+    if clearcoat <= 0.0 {
+        return 0.0;
+    }
+    let roughness = if clearcoat_roughness.is_finite() {
+        clearcoat_roughness.clamp(0.0, 1.0)
+    } else {
+        crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT
+    };
+    let high = (clearcoat * EXT_QUANT_LEVELS).round();
+    let low = (roughness.sqrt() * EXT_QUANT_LEVELS).round();
+    (high * 16.0 + low) / 255.0
+}
+
+/// Nibble alto do canal B: peso do clearcoat (`0..1` em passos de `1/15`).
+#[must_use]
+pub fn decode_clearcoat(channel_b: f32) -> f32 {
+    let byte = (channel_b * 255.0).round();
+    (byte / 16.0).floor() / EXT_QUANT_LEVELS
+}
+
+/// Nibble baixo do canal B: `√r` quantizado; a rugosidade é o quadrado.
+#[must_use]
+pub fn decode_clearcoat_roughness(channel_b: f32) -> f32 {
+    let byte = (channel_b * 255.0).round();
+    let low = byte - (byte / 16.0).floor() * 16.0;
+    let normalized = (low / EXT_QUANT_LEVELS).clamp(0.0, 1.0);
+    normalized * normalized
 }
 
 /// Escala de textura válida (metros, > 0); o contrato já recusa valores inválidos, o fallback é 1 m.
@@ -371,12 +431,14 @@ mod tests {
     }
 
     #[test]
-    fn material_gpu_tem_80_bytes_e_neutro_da_f1() {
-        assert_eq!(std::mem::size_of::<MaterialGpu>(), 80);
+    fn material_gpu_tem_96_bytes_e_neutro_da_f1() {
+        // 6 vec4 de 16 B (o `ext` do clearcoat/subsurface entrou na W21).
+        assert_eq!(std::mem::size_of::<MaterialGpu>(), 96);
         let neutral = MaterialGpu::neutral();
         assert!((neutral.color[0] - 0.6).abs() < 1e-6);
         assert!((neutral.params[0] - 1.0).abs() < 1e-6);
         assert_eq!(neutral.flags, [0, 0, 0, 1]);
+        assert_eq!(neutral.ext, [0.0, 0.005, 0.0, 0.5]);
     }
 
     #[test]
@@ -415,5 +477,40 @@ mod tests {
         assert!(lru.insert("A", 2, 300), "substitui a entrada antiga");
         assert_eq!(lru.bytes(), 300);
         assert_eq!(lru.get("A"), Some(2));
+    }
+
+    #[test]
+    fn pacote_do_clearcoat_usa_os_dois_nibbles_com_valores_literais() {
+        // clearcoat = 0 zera o byte inteiro (material neutro, caminho de hoje).
+        assert_eq!(pack_clearcoat(0.0, 0.005), 0.0);
+        // clearcoat = 1 e r = 0,005: peso 15 (0xF), √0,005·15 = 1,0607 → 1 ⇒ byte 0xF1 = 241.
+        let full = pack_clearcoat(1.0, 0.005);
+        assert_eq!((full * 255.0).round(), 241.0);
+        assert_eq!(decode_clearcoat(full), 1.0);
+        // √0,005·15 arredonda para 1; decodificar dá (1/15)² = 0,00444444.
+        assert!((decode_clearcoat_roughness(full) - 0.004_444_444_5).abs() <= 1e-7);
+        // clearcoat = 0,5 e r = 0,25: 0,5·15 = 7,5 → 8; √0,25·15 = 7,5 → 8 ⇒ byte 0x88 = 136.
+        let half = pack_clearcoat(0.5, 0.25);
+        assert_eq!((half * 255.0).round(), 136.0);
+        assert!((decode_clearcoat(half) - 8.0 / 15.0).abs() <= 1e-7);
+        assert!((decode_clearcoat_roughness(half) - (8.0_f32 / 15.0).powi(2)).abs() <= 1e-7);
+        // O peso nunca passa de 1 e o byte fica em [0, 1].
+        assert!((0.0..=1.0).contains(&pack_clearcoat(2.0, 2.0)));
+    }
+
+    #[test]
+    fn material_do_contrato_leva_clearcoat_e_subsurface_para_o_pacote() {
+        let mut material = SceneMaterial::renderer_default();
+        assert_eq!(MaterialGpu::from_material(&material).ext, [0.0, 0.005, 0.0, 0.5], "neutro");
+        material.clearcoat = 1.0;
+        material.clearcoat_roughness = 0.005;
+        material.subsurface = 0.5;
+        let gpu = MaterialGpu::from_material(&material);
+        assert_eq!(gpu.ext[0], 1.0);
+        assert_eq!(gpu.ext[1], 0.005);
+        assert_eq!(gpu.ext[2], 0.5);
+        // O pacote que o `gbuffer.wgsl` grava em `material.b`/`material.a`.
+        assert_eq!((pack_clearcoat(gpu.ext[0], gpu.ext[1]) * 255.0).round(), 241.0);
+        assert_eq!((gpu.ext[2] * 255.0).round(), 128.0);
     }
 }

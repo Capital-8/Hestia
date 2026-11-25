@@ -76,6 +76,9 @@ pub fn material(id: &str) -> SceneMaterial {
         uv_source: Default::default(),
         emissive: None,
         alpha_cutoff: None,
+        clearcoat: 0.0,
+        clearcoat_roughness: 0.005,
+        subsurface: 0.0,
     }
 }
 

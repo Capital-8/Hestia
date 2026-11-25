@@ -35,6 +35,10 @@ pub const CLEARCOAT_ATTENUATION_MIN: f32 = 0.0;
 pub const SUBSURFACE_NDOTV_EPS: f32 = 1.0e-4;
 // spec: SPEC-MATERIAIS-PBR §5.5 — espessura de folhagem em RT (`subsurface` 0,03…0,5 m, `Gi.glsl:5815-5822`).
 pub const SUBSURFACE_THICKNESS_MAX_M: f32 = 0.5;
+/// Espessura normalizada default da translucidez (`t` de `§5.5`): o teto físico de folhagem levado
+/// a `[0, 1]` (0,5 m / 0,5 m). O contrato 1.3 não expõe `thickness`; o chamador pode sobrescrever.
+// spec: SPEC-MATERIAIS-PBR §5.5 — espessura de folhagem `0,03…0,5 m`; default no teto.
+pub const SUBSURFACE_THICKNESS_DEFAULT: f32 = 0.5;
 
 /// Shader WGSL dos dois lóbulos (`shaders/material_ext.wgsl`).
 pub const MATERIAL_EXT_SHADER: &str = include_str!("shaders/material_ext.wgsl");

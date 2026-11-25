@@ -120,11 +120,14 @@ pub struct RasterPipelines {
     pub ground_depth_layout: wgpu::BindGroupLayout,
     /// Sampler linear com mips e repetição (grampo por material é feito no shader).
     pub material_sampler: wgpu::Sampler,
+    /// W21: sampler do IBL do céu (linear, grampo nas bordas do octaedro).
+    pub ibl_sampler: wgpu::Sampler,
     /// Grupo 0 do passe de sombra: a view-projection da cascata.
     pub shadow_pass_layout: wgpu::BindGroupLayout,
     /// Grupo 2 do `fs_direct`: `ShadowData` e o array de profundidade `shadow.csm`.
     pub shadow_sample_layout: wgpu::BindGroupLayout,
-    /// Grupo 2 do `fs_ambient` (F2.5): SH9 do céu (binding 2) e o AO com bent normal (binding 3).
+    /// Grupo 2 do `fs_ambient` (F2.5): SH9 do céu (binding 2), o AO (binding 3) e o IBL do céu
+    /// (bindings 6-8, W21).
     pub ambient_sample_layout: wgpu::BindGroupLayout,
     /// Grupo 3 do `fs_direct` (W16a/W19a): contagem + storage das luzes pontual/spot e de área,
     /// mais a máscara de sombra das luzes (`R32Float` em array).
@@ -222,6 +225,18 @@ impl RasterPipelines {
             anisotropy_clamp: crate::params::MATERIAL_SAMPLER_ANISOTROPY,
             ..Default::default()
         });
+        // W21: IBL do céu. Grampo nas bordas (o octaedro não repete) e mip linear (o
+        // `mip = round(√r·5)` também interpola entre dois níveis).
+        let ibl_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("hestia.ibl.sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
         let shadow_pass_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.shadow.pass"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -304,6 +319,34 @@ impl RasterPipelines {
                         view_dimension: wgpu::TextureViewDimension::D2,
                         multisampled: false,
                     },
+                    count: None,
+                },
+                // W21: IBL do céu no `fs_ambient` — mapa pré-filtrado (7 mips), LUT de BRDF e o
+                // amostrador filtrável. Bindings 6-8 do grupo 2 (o `fs_direct` não os usa).
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 7,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 8,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
             ],
@@ -497,6 +540,7 @@ impl RasterPipelines {
             material_layout,
             ground_depth_layout,
             material_sampler,
+            ibl_sampler,
             shadow_pass_layout,
             shadow_sample_layout,
             ambient_sample_layout,

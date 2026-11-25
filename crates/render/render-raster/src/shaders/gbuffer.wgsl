@@ -1,7 +1,7 @@
 // GBuffer v2 (F2.1) com materiais na GPU (F2.2): cinco saídas de cor + profundidade reverse-Z.
 //   @location(0) albedo        Rgba8UnormSrgb  — cor linear = textura sRGB decodificada × fator (tint em linear)
 //   @location(1) normalRough   Rgba16Float     — normal de mundo `xyz` (com normal map), rugosidade `w` filtrada
-//   @location(2) material      Rgba8Unorm      — metalness, specular, shading model (0), flags (0)
+//   @location(2) material      Rgba8Unorm      — metalness, specular, clearcoat/√coatRoughness, subsurface
 //   @location(3) geomNormal    Rg16Float       — normal facetada (`cross(dpdx, dpdy)`) octaédrica
 //   @location(4) velocity      Rg16Float       — `(ndc_atual − ndc_anterior) * 0,5`, y invertido
 // A geometria já chega em espaço de mundo (baked no upload). O material é um por draw: o índice
@@ -18,6 +18,8 @@ struct MaterialGpu {
     offset: vec4<f32>,
     // x: mask; y: normal map; z: textura de roughness; w: repeat.
     flags: vec4<u32>,
+    // x: clearcoat; y: clearcoatRoughness; z: subsurface; w: thickness (W21).
+    ext: vec4<f32>,
 };
 
 @group(1) @binding(0) var<storage, read> materials: array<MaterialGpu>;
@@ -30,6 +32,22 @@ struct MaterialGpu {
 const ROUGHNESS_FLOOR: f32 = 2e-4;
 // spec: SPEC-MATERIAIS-PBR §2.5 — κ da filtragem de especular (espelho de `params.rs::ROUGHNESS_FILTER_KAPPA`).
 const ROUGHNESS_FILTER_KAPPA: f32 = 0.18;
+// spec: SPEC-MATERIAIS-PBR §5.4 — níveis do pacote de 4 bits do clearcoat/rugosidade no GBuffer
+// (espelho de `material.rs::EXT_QUANT_LEVELS`).
+const EXT_QUANT_LEVELS: f32 = 15.0;
+
+// W21: `clearcoat` (nibble alto) e `√clearcoatRoughness` (nibble baixo) no canal B do material.
+// `clearcoat = 0` zera o byte inteiro (caminho neutro). Espelho de `material::pack_clearcoat`.
+fn pack_clearcoat(clearcoat: f32, clearcoat_roughness: f32) -> f32 {
+    let cc = clamp(clearcoat, 0.0, 1.0);
+    if (cc <= 0.0) {
+        return 0.0;
+    }
+    let r = clamp(clearcoat_roughness, 0.0, 1.0);
+    let high = round(cc * EXT_QUANT_LEVELS);
+    let low = round(sqrt(r) * EXT_QUANT_LEVELS);
+    return (high * 16.0 + low) / 255.0;
+}
 
 struct Frame {
     view_proj: mat4x4<f32>,
@@ -178,7 +196,10 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     var out: GBufferOut;
     out.albedo = vec4<f32>(color_s.rgb * m.color.rgb, 1.0);
     out.normal_rough = vec4<f32>(nf, r_out);
-    out.material = vec4<f32>(m.params.y, m.params.z, 0.0, 0.0);
+    // W21: material.b = (clearcoat 4 bits | √clearcoatRoughness 4 bits), material.a = subsurface.
+    // Espelho CPU: `material::pack_clearcoat`/`decode_clearcoat*`. `clearcoat = 0` zera o byte e o
+    // caminho de hoje permanece.
+    out.material = vec4<f32>(m.params.y, m.params.z, pack_clearcoat(m.ext.x, m.ext.y), m.ext.z);
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);

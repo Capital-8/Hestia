@@ -11,7 +11,7 @@
 //! |---|---|---:|---|
 //! | `gbuffer.albedo` | `Rgba8UnormSrgb` | 4 | albedo; `a = 1` |
 //! | `gbuffer.normalRough` | `Rgba16Float` | 8 | `xyz` normal de mundo (sem `*0,5+0,5`), `w` rugosidade perceptual |
-//! | `gbuffer.material` | `Rgba8Unorm` | 4 | `r` metalness, `g` specular (0,5), `b` shading model (0), `a` flags (0) |
+//! | `gbuffer.material` | `Rgba8Unorm` | 4 | `r` metalness, `g` specular (0,5), `b` clearcoat + √coatRoughness (W21), `a` subsurface |
 //! | `gbuffer.geomNormal` | `Rg16Float` | 4 | normal facetada virada para a câmera, octaédrica em `[-1,1]²` |
 //! | `gbuffer.velocity` | `Rg16Float` | 4 | `(ndc_atual − ndc_anterior) * 0,5` com y invertido (UV desce); jitter removido |
 //! | `gbuffer.depth` | `Depth32Float` | 4 | reverse-Z |
@@ -37,7 +37,7 @@ use crate::params::{DEPTH_CLEAR_REVERSE_Z, SKY_IRRADIANCE_SIDE};
 pub const GBUFFER_ALBEDO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// `gbuffer.normalRough`: normal de mundo em ponto flutuante (`xyz`) e rugosidade perceptual (`w`).
 pub const GBUFFER_NORMAL_ROUGH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// `gbuffer.material`: `r` metalness, `g` specular, `b` shading model, `a` flags.
+/// `gbuffer.material`: `r` metalness, `g` specular, `b` clearcoat/√coatRoughness, `a` subsurface.
 pub const GBUFFER_MATERIAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// `gbuffer.geomNormal`: normal geométrica octaédrica em `[-1,1]²`.
 pub const GBUFFER_GEOM_NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
