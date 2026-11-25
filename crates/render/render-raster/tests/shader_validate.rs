@@ -178,6 +178,34 @@ fn constantes_espelhadas_no_wgsl_batem_com_params_rs() {
     assert!(depth_step_m(0.1, 1000.0, 10.0) > 0.0);
 }
 
+/// W26b: o chão sintético continua receptor, mas não oclusor. `fs_ground` marca o pixel em
+/// `ext.a = 1` e o GTAO ignora um vizinho do chão quando o receptor está a menos da tolerância da
+/// máscara (`frame.depth_ab.z`, 2 cm) dele — mesmo critério de `ground_mask::ignores_ground_occluder`.
+#[test]
+fn chao_nao_e_oclusor_no_gtao_e_e_marcado_no_gbuffer() {
+    let (module, info) = validate("ao", AO_SHADER);
+    let binding = module
+        .global_variables
+        .iter()
+        .find_map(|(_, variable)| (variable.name.as_deref() == Some("gbuffer_ext")).then_some(variable.binding))
+        .flatten()
+        .expect("gbuffer_ext declarado no ao.wgsl");
+    assert_eq!((binding.group, binding.binding), (1, 7));
+    assert!(
+        AO_SHADER.contains("fn ignores_ground_occluder(q: vec2<i32>, vertical_dz: f32) -> bool"),
+        "o GTAO precisa ignorar o vizinho do chão coplanar"
+    );
+    assert!(
+        AO_SHADER.contains("abs(vertical_dz) < frame.depth_ab.z"),
+        "a tolerância do AO é a mesma da máscara (depth_ab.z)"
+    );
+    // O chão coplanar é exatamente o que o GTAO deixa de ocluir: o fs_gtao usa a função no horizonte.
+    assert!(used_groups(&module, &info, "fs_gtao").contains(&1));
+    let (gbuffer, _) = validate("gbuffer", GBUFFER_SHADER);
+    assert!(gbuffer.entry_points.iter().any(|entry| entry.name == "fs_ground"));
+    assert!(GBUFFER_SHADER.contains("out.ext.a = 1.0"), "fs_ground marca o pixel do chão");
+}
+
 // --- Traço do GI (F5.1) -----------------------------------------------------------------------
 
 #[test]

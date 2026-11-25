@@ -26,9 +26,26 @@ Consequências (decisão por pixel, sem recortar geometria nem calcular polígon
 | projeto abaixo do chão (piso abaixo do nível, `|Δ| ≥ tolerância`) | chão cobre o piso (correto) |
 | sem projeto (`profundidade = 0`) | chão desenhado |
 
-O chão **continua existindo** fora da visão primária: CSM (`upload.entities`), BVH da sombra RT (`scene_triangles`),
-AO e GI (leem o GBuffer final, onde o piso ocupa o pixel) não passam por `fs_ground`. Sem vão nas bordas: o
-descarte só acontece onde o projeto já escreveu profundidade naquele pixel.
+O chão **continua existindo** como **receptor** fora da visão primária: está no GBuffer onde é a superfície
+visível, recebe a CSM/RT do projeto e entra no AO/GI como superfície. Ele **não é oclusor** (W26b): não entra no
+CSM, no BVH da sombra RT nem no AABB das cascatas (`ground::casts_shadow`), e o GTAO ignora um vizinho do chão
+quando o receptor está a menos de 2 cm dele (`ground_mask::ignores_ground_occluder`, marca `ext.a = 1` no GBuffer).
+Sem isso, o plano 1 cm abaixo do piso/terreno continuava escurecendo o que cobre (3/255 na janela central). Sem
+vão nas bordas: o descarte só acontece onde o projeto já escreveu profundidade naquele pixel.
+
+## Oclusão (W26b)
+
+O chão sintético é um auxiliar de **visibilidade**, não geometria física. Oclusores ficam restritos ao projeto:
+
+| Entrada de iluminação | Tratamento do chão |
+|---|---|
+| CSM (`shadows-csm`) e AABB das cascatas | fora (não desenhado no mapa; volume só do projeto) |
+| BVH da sombra RT e da sombra das luzes | fora (`scene_triangles` só com a cena) |
+| GTAO/AO (`ao.wgsl`) | vizinho do chão ignorado para receptor a `|Δz| < 2 cm` (mesmo critério da máscara) |
+| Receptor (sombra de contato, AO do próprio chão) | mantido (o chão está no GBuffer e recebe a sombra do projeto) |
+
+Assim, um ponto do projeto 1 cm abaixo do chão tem visibilidade do sol e AO **idênticos** aos do mesmo quadro sem
+chão (testes de CPU em `ground_mask.rs` e `ground.rs`).
 
 ## Constantes (`render-raster/src/params.rs`, todas com `// spec:`)
 

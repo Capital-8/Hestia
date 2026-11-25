@@ -6,7 +6,8 @@
 //                                                1 bit de specular desligado (W20d; specular 0,5 reconstruído no `screen.wgsl`)
 //   @location(3) geomNormal    Rg16Float       — normal facetada (`cross(dpdx, dpdy)`) octaédrica
 //   @location(4) velocity      Rg16Float       — `(ndc_atual − ndc_anterior) * 0,5`, y invertido
-//   @location(5) ext           Rgba8Unorm      — clearcoat, √clearcoatRoughness, subsurface (W21/W24)
+//   @location(5) ext           Rgba8Unorm      — clearcoat, √clearcoatRoughness, subsurface (W21/W24);
+//                                                `a` = 1 no chão sintético (W26b), 0 no projeto
 // A geometria já chega em espaço de mundo (baked no upload). O material é um por draw: o índice
 // vem do `instance_index` (= `first_instance` do draw) e lê a tabela `materials` (grupo 1).
 
@@ -225,7 +226,7 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
         f32((emissive_b_bits << 1u) | specular_off) / 255.0,
     );
     // W21/W24: alvo próprio `gbuffer.ext` — r = clearcoat, g = √clearcoatRoughness (0 quando o coat
-    // está desligado), b = subsurface, a = 0. Espelho CPU: `material::encode_clearcoat*`.
+    // está desligado), b = subsurface, a = 0 (W21/W24; `fs_ground` grava 1 no chão sintético, W26b).
     let coat = clamp(m.ext.x, 0.0, 1.0);
     let coat_roughness = select(0.0, sqrt(clamp(m.ext.y, 0.0, 1.0)), coat > 0.0);
     out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), 0.0);
@@ -298,7 +299,10 @@ fn ground_masked(clip_xy: vec2<f32>, ground_world: vec3<f32>, ground_normal: vec
 @fragment
 fn fs_ground(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
     let masked = ground_masked(in.clip.xy, in.world, in.normal);
-    let out = shade_gbuffer(in, front);
+    var out = shade_gbuffer(in, front);
+    // W26b: marca o pixel como chão sintético (o projeto nunca escreve 1 em `ext.a`). O GTAO usa
+    // essa marca para não tratar o chão como oclusor de um receptor coplanar (`ao.wgsl`).
+    out.ext.a = 1.0;
     if (masked) {
         discard;
     }

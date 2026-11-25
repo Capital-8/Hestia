@@ -5,6 +5,11 @@
 //! naquele pixel e mede a **distância vertical** até o plano do chão; abaixo da tolerância o fragmento
 //! é descartado e a visão primária mostra o piso/laje/terreno coplanar. Ver `docs/render/PISO-MASCARA.md`.
 //!
+//! W26b: o chão sintético é **auxiliar de visibilidade**, não oclusor. Além de sair do CSM/BVH
+//! (`ground::casts_shadow`), ele é marcado no GBuffer (`ext.a = 1`) e o GTAO ignora um vizinho do
+//! chão quando o receptor está a menos de 2 cm dele (`ignores_ground_occluder`), mesmo critério da
+//! máscara: sem isso o plano a 1 cm escurecia o piso/terreno coplanar.
+//!
 //! Tudo aqui tem espelho no shader (`fs_ground`); os testes de CPU fixam os valores e o teste de
 //! validação do WGSL confere que as constantes espelhadas continuam iguais.
 
@@ -70,6 +75,18 @@ pub fn default_tolerance_m(near: f32, far: f32, z_view: f32) -> f32 {
 #[must_use]
 pub fn masks_ground(project_depth: f32, vertical_separation_m: f32, tolerance_m: f32) -> bool {
     project_depth > 0.0 && vertical_separation_m.abs() < tolerance_m
+}
+
+/// A oclusão de um vizinho do chão sintético deve ser ignorada para o receptor? (W26b)
+///
+/// Mesmo critério da máscara de visão: quando o receptor está a menos de `tolerance_m` (2 cm) da
+/// cota do vizinho do chão, o chão não conta como oclusor — ele é auxiliar de visibilidade e não
+/// pode escurecer o piso/terreno coplanar (AO/GTAO). Fora da tolerância (receptor acima de 2 cm do
+/// chão) ele continua ocluindo normalmente. O shader espelha em `ao.wgsl::ignores_ground_occluder`
+/// (a tolerância vem do uniform `frame.depth_ab.z`).
+#[must_use]
+pub fn ignores_ground_occluder(neighbor_is_ground: bool, vertical_dz_m: f32, tolerance_m: f32) -> bool {
+    neighbor_is_ground && vertical_dz_m.abs() < tolerance_m
 }
 
 #[cfg(test)]
@@ -195,5 +212,39 @@ mod tests {
         assert_eq!(next_ulp(1.0), f32::EPSILON);
         assert_eq!(next_ulp(0.5), f32::EPSILON / 2.0);
         assert!(next_ulp(2.333_7e-4) < next_ulp(0.9));
+    }
+
+    #[test]
+    fn oclusor_do_chao_e_ignorado_so_para_receptor_coplanar() {
+        let tolerance = 0.02;
+        // Ponto do projeto 1 cm abaixo do chão (−0,02 contra −0,01): Δz = −0,01 ⇒ ignora.
+        assert!(ignores_ground_occluder(true, -0.01, tolerance));
+        // Piso 1 cm acima do chão (z = 0 contra −0,01): Δz = +0,01 ⇒ ignora.
+        assert!(ignores_ground_occluder(true, 0.01, tolerance));
+        // Exatamente na cota do chão: ignora.
+        assert!(ignores_ground_occluder(true, 0.0, tolerance));
+        // No limite (2 cm) o chão volta a ocluir: a comparação é estrita.
+        assert!(!ignores_ground_occluder(true, 0.02, tolerance));
+        assert!(!ignores_ground_occluder(true, -0.02, tolerance));
+        // Vizinho do projeto nunca é o chão; sem máscara (tolerância 0) o chão também não é ignorado.
+        assert!(!ignores_ground_occluder(false, 0.0, tolerance));
+        assert!(!ignores_ground_occluder(true, 0.0, 0.0));
+    }
+
+    #[test]
+    fn ao_do_ponto_coplanar_e_identico_ao_de_sem_chao() {
+        // Fatia do GTAO vista de frente (gamma = 0): sem chão, céu aberto dos dois lados ⇒ AO = 1,0.
+        let sem_chao = crate::ao_cpu::slice_visibility(0.0, -1.0, -1.0);
+        assert_eq!(sem_chao, 1.0);
+        // Vizinho do chão 0,5 m adiante e 1 cm acima do receptor: cos do horizonte = 0,01/0,5 = 0,02.
+        // Sem a regra, o chão escurece a fatia (AO < 1).
+        let cos_horizonte = 0.02_f32;
+        let com_chao_sem_regra = crate::ao_cpu::slice_visibility(0.0, cos_horizonte, -1.0);
+        assert!(com_chao_sem_regra < 1.0, "o chão como oclusor escurece: {com_chao_sem_regra}");
+        // Regra W26b: Δz = 0,01 < 0,02 ⇒ o vizinho do chão deixa de ser oclusor (céu aberto).
+        let ignorado = ignores_ground_occluder(true, -0.01, GROUND_MASK_TOLERANCE_M);
+        assert!(ignorado);
+        let cos_com_regra = if ignorado { -1.0 } else { cos_horizonte };
+        assert_eq!(crate::ao_cpu::slice_visibility(0.0, cos_com_regra, -1.0), sem_chao);
     }
 }
