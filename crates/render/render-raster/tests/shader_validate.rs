@@ -9,7 +9,8 @@ use render_raster::material::MaterialGpu;
 use render_raster::params::{
     EMISSIVE_GBUFFER_LOG_MAX, GBUFFER_SPECULAR_UNORM, GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M,
     GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS,
-    LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE,
+    LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE, SHADOW_GRAZING_FADE_COS,
+    SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_SLOPE_TAN_MAX,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
@@ -351,4 +352,15 @@ fn screen_com_luzes_parseia_e_o_direto_usa_o_grupo_3() {
 #[test]
 fn escala_das_luzes_no_screen_wgsl_bate_com_params_rs() {
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "LIGHT_TO_RASTER_SCALE"), LIGHT_TO_RASTER_SCALE);
+}
+
+/// W25b: os números da sombra rasante no `screen.wgsl` são os mesmos de `params.rs`.
+#[test]
+fn constantes_da_sombra_rasante_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_SLOPE_TAN_MAX"), SHADOW_SLOPE_TAN_MAX);
+    assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_NORMAL_OFFSET_MAX_M"), SHADOW_NORMAL_OFFSET_MAX_M);
+    assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_GRAZING_FADE_COS"), SHADOW_GRAZING_FADE_COS);
+    // A terminação suave entra no termo do sol e o PCSS usa o gap de plano por tap.
+    assert!(SCREEN_SHADER.contains("visibility * cloud_visibility * termination"));
+    assert!(SCREEN_SHADER.contains("shadow_plane_gap(length(offset)"));
 }

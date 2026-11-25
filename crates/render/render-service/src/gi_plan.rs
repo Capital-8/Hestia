@@ -151,6 +151,20 @@ mod tests {
         assert!(shadow_denoise_enabled(true));
     }
 
+    /// W25b: a prévia padrão (`balanced` ⇒ `medium`) roda **só CSM+PCSS**: o plano não pede raios, então
+    /// o nó `shadows-rt` não executa e o denoise (F4.4) não tem máscara a filtrar. Com raios (`high` e o
+    /// still), o nó executa e o denoise é aplicado (`shadow_denoise_enabled`).
+    #[test]
+    fn previa_balanced_e_csm_pcss_e_o_denoise_so_liga_quando_ha_raio() {
+        use render_core::{QualityPlan, RenderSettings, Tier};
+        let preview = QualityPlan::for_preview(&RenderSettings::default());
+        assert_eq!(preview.tier, Tier::Medium);
+        assert_eq!(preview.rt_shadow_samples, 0);
+        assert!(!shadow_denoise_enabled(preview.rt_shadow_samples > 0));
+        assert_eq!(QualityPlan::for_tier(Tier::High).rt_shadow_samples, 1);
+        assert!(shadow_denoise_enabled(QualityPlan::for_tier(Tier::High).rt_shadow_samples > 0));
+    }
+
     #[test]
     fn reset_do_historico_segue_a_regra_do_taa() {
         // Primeiro quadro, salto de câmera e corte de cena reiniciam.

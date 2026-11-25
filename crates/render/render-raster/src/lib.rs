@@ -49,6 +49,7 @@ pub mod pipeline;
 pub mod readback;
 pub mod rt;
 pub mod shadow;
+pub mod shadow_bias;
 pub mod shadow_denoise;
 pub mod shadow_denoise_cpu;
 pub mod texture_cpu;

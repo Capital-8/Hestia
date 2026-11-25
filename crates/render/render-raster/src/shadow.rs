@@ -11,7 +11,8 @@
 //!   luz; `d = 1` na face do sol e `d = 0` no fundo. Em metros, `Δz = (d_mapa − d_receptor)·depth_range`;
 //! - teste: receptor **iluminado** ⇔ `d_receptor ≥ d_mapa`; bloqueador ⇔ `d_mapa > d_receptor`;
 //! - sem corte de faces no passe de sombra: paredes finas projetam dos dois lados; o acne é tratado
-//!   pelo bias do receptor (normal geométrica + constante + inclinação), no shader.
+//!   no shader pelo bias do receptor (normal geométrica + constante + inclinação), pelo gap de plano de
+//!   cada tap do PCSS (`shadow_bias.rs`, W25b) e pela terminação suave em `n·l` pequeno.
 //!
 //! **Encaixe de texel:** `texel = 2·raio/resolução`. O centro da esfera é projetado nos eixos da luz
 //! e arredondado a múltiplos de `texel`; assim a translação da matriz é múltipla do texel e a

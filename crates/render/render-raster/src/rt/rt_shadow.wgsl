@@ -7,6 +7,10 @@
 const TAU: f32 = 6.283185307179586;
 const PI: f32 = 3.141592653589793;
 const SHADOW_MISS: u32 = 0xffffffffu;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — teto do deslocamento da origem por inclinação (m; `RT_ORIGIN_OFFSET_MAX_M`).
+const RT_ORIGIN_OFFSET_MAX_M: f32 = 0.01;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — teto do `tan θ` no deslocamento da origem (`RT_SLOPE_TAN_MAX`).
+const RT_SLOPE_TAN_MAX: f32 = 64.0;
 
 struct Frame {
     view_proj: mat4x4<f32>,
@@ -142,6 +146,12 @@ fn temporal_hash(p: vec2<u32>, n: u32) -> vec2<f32> {
     return fract(base + f32(n % 65536u) * vec2<f32>(0.7548776662, 0.5698402910));
 }
 
+// `tan θ` da normal geométrica ao sol, limitado (mesmo modelo de `screen.wgsl::shadow_slope_tan`).
+fn grazing_slope_tan(n_dot_l: f32) -> f32 {
+    let c = clamp(n_dot_l, 0.0, 1.0);
+    return min(sqrt(max(1.0 - c * c, 0.0)) / max(c, 1e-3), RT_SLOPE_TAN_MAX);
+}
+
 // Saída da caixa da cena ao longo do raio: `t_max` de cada raio de sombra.
 fn scene_exit(origin: vec3<f32>, dir: vec3<f32>) -> f32 {
     let inv = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
@@ -202,7 +212,13 @@ fn shadow_main(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             let p = world_from_depth(pixel, depth);
             let z_view = abs(linear_depth(depth));
-            let offset = rt.offsets.x + length(p) * rt.offsets.y + z_view * rt.offsets.z;
+            // Deslocamento da origem proporcional à inclinação: numa face quase paralela ao sol o raio
+            // anda junto da superfície e qualquer ondulação de milímetros o faria acertar o próprio
+            // material (auto-sombreamento pontilhado). Acima de 45° a origem sobe, limitada em metros
+            // para preservar o contato da sombra (ficha W25b).
+            let slope_excess = max(grazing_slope_tan(dot(n, sun)) - 1.0, 0.0);
+            let base_offset = rt.offsets.x + length(p) * rt.offsets.y + z_view * rt.offsets.z;
+            let offset = min(base_offset * (1.0 + slope_excess), RT_ORIGIN_OFFSET_MAX_M);
             let origin = p + n * offset;
             let t_min = rt.offsets.w + z_view * rt.ray.x;
             visible = cone_visibility(origin, sun, t_min, gid.xy);
