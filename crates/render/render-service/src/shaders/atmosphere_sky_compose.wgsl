@@ -8,7 +8,7 @@
 // a conversão de escala.
 
 struct ComposeFrame {
-    // x = escala radiação→raster; y = nuvens (0/1); z/w não usados.
+    // x = escala radiação→raster; y = nuvens (0/1); z = noite (0 de dia, 1 com o sol bem abaixo do horizonte); w livre.
     params: vec4<f32>,
 };
 
@@ -46,5 +46,7 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
         let radiance = textureLoad(cloud_radiance, coord, 0).rgb * compose.params.x;
         color = color * transmittance + radiance;
     }
+    // Céu noturno: piso azul escuro (o céu físico sem lua é preto).
+    color = max(color, vec3<f32>(0.002, 0.004, 0.010) * compose.params.z);
     return vec4<f32>(min(color, vec3<f32>(HDR_F16_MAX)), 1.0);
 }

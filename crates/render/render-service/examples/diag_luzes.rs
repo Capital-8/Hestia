@@ -39,13 +39,19 @@ fn main() {
         ..Default::default()
     };
     // (nome, luzes, nuvens, hora)
-    let duas = || vec![luz("a", 0.0, 64.0), luz("b", 2.0, 64.0)];
+    let em = |id: &str, x: f32, y: f32, z: f32, cd: f32| {
+        let mut l = luz(id, 0.0, cd);
+        l.position = render_core::Vec3 { x, y, z };
+        l
+    };
+    let duas = || vec![em("a", -4.0, -3.0, 3.0, 64.0), em("b", 4.0, -3.0, 3.0, 64.0)];
     let casos: Vec<(&str, Vec<SceneLight>, f64, f64)> = vec![
-        ("base_sem_nuvem", vec![], 0.0, 12.0),
-        ("nuvem_04", vec![], 0.4, 12.0),
-        ("nuvem_04_poente", vec![], 0.4, 17.25),
-        ("luzes_sem_nuvem", duas(), 0.0, 12.0),
-        ("luzes_com_nuvem", duas(), 0.4, 12.0),
+        ("h07", vec![], 0.0, 7.0),
+        ("h12", vec![], 0.0, 12.0),
+        ("h1730", vec![], 0.0, 17.5),
+        ("h19", vec![], 0.0, 19.0),
+        ("h22", vec![], 0.0, 22.0),
+        ("h22_luzes", duas(), 0.0, 22.0),
     ];
     for (nome, luzes, nuvens, hora) in casos {
         let mut snap = base.clone();
@@ -55,7 +61,8 @@ fn main() {
         settings.atmosphere.time_of_day = hora;
         let mut ultimo = None;
         let mut ms = Vec::new();
-        for _ in 0..12 {
+        for _ in 0..240 {
+            // a exposição automática precisa de centenas de quadros para convergir
             let t = Instant::now();
             let f = graph.run_frame(&snap, &snap.camera, &settings).expect("frame");
             ms.push(t.elapsed().as_secs_f64() * 1000.0);
@@ -68,7 +75,7 @@ fn main() {
         println!(
             "{nome}: luminancia_media={:.1}/255 mediana_ms={:.0} adaptador={} -> {}",
             media(&f.pixels),
-            ms[6],
+            ms[120],
             f.stats.adapter.name,
             saida.display()
         );

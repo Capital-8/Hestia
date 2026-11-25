@@ -28,6 +28,7 @@ use render_atmosphere::params::{
     LIGHT_STEPS_DRAFT, LIGHT_STEPS_HIGH, LIGHT_STEPS_MAX, LIGHT_STEPS_MEDIUM,
 };
 use render_atmosphere::sky_gpu::SkyGpu;
+use render_atmosphere::solar;
 use render_atmosphere::tables_gpu::{wgsl_source, COMBINE_WGSL, MULTIPLE_WGSL, SCATTER_WGSL, TRANSMITTANCE_WGSL};
 use render_atmosphere::SkyParams;
 use render_core::settings::RenderSettings;
@@ -686,7 +687,8 @@ impl AtmosphereLink {
         }
 
         let clouds_on = if self.clouds.is_some() { 1.0_f32 } else { 0.0 };
-        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING, clouds_on, 0.0, 0.0];
+        let night = 1.0 - solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING, clouds_on, night, 0.0];
         queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&params));
         let (radiance, transmittance) = match &self.clouds {
             Some(clouds) => (clouds.radiance_view(), clouds.transmittance_view()),

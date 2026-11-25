@@ -578,7 +578,9 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let bent_length = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_length, bent_length > 1e-6);
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez (Lambert: albedo/π · E).
-    let irradiance = sh9_irradiance(bent) / PI;
+    // Noite (`lighting.w` = noite × (LIGHT_NIGHT_BOOST − 1)): luar/brilho do céu fraco e azulado, para o modelo não virar um vazio preto.
+    let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
+    let irradiance = sh9_irradiance(bent) / PI + vec3<f32>(0.008, 0.011, 0.018) * night;
     // Intensidade do ambiente da F1 (`lighting.x`), agora multiplicada pela oclusão do GTAO.
     let diffuse = albedo * (1.0 - metalness) * irradiance * frame.lighting.x * ao;
     // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis, com oclusão especular.
