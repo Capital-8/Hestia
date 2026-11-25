@@ -25,7 +25,7 @@ import {
   panNaTela,
   passoRoda,
 } from './navegacao.ts';
-import { IndicePickCena, raioDaCamera, type CenaPick } from './pick.ts';
+import { IndicePickCena, pontoSobPonteiro, raioDaCamera, type CenaPick } from './pick.ts';
 
 export interface ContextoLivre {
   camera(): SceneCamera;
@@ -243,6 +243,25 @@ export class NavegacaoLivre {
     this.velocidadeAtual = comprimento(this.inerciaVoo);
     if (resultado.camera !== camera) this.ctx.aoCamera(resultado.camera);
     return true;
+  }
+
+  /**
+   * Ponto do mundo sob o pixel (duplo clique): raio da câmera + BVH da versão de cena.
+   * `null` sem cena ou quando o raio não acerta nada (o "ir ao ponto" não inventa alvo).
+   */
+  pontoSob(xPx: number, yPx: number): Vec3 | null {
+    const cena = this.ctx.cena();
+    if (!cena) return null;
+    const acerto = pontoSobPonteiro(
+      this.ctx.camera(),
+      cena,
+      this.indice,
+      xPx,
+      yPx,
+      this.ctx.largura(),
+      this.ctx.altura(),
+    );
+    return acerto?.ponto ?? null;
   }
 
   /** Ponto sob o pixel: raio da câmera + BVH da versão; sem acerto, 10 m à frente. */

@@ -21,6 +21,7 @@ import {
   orbitarNoPonto,
   panNaTela,
   passoRoda,
+  slotDeTecla,
 } from './navegacao.ts';
 
 const camera: SceneCamera = {
@@ -47,6 +48,9 @@ describe('NAVEGACAO_ENSCAPE', () => {
       'velocidade',
       'enquadrar',
       'home',
+      'ponto',
+      'vista-salvar',
+      'vista-ir',
       'escapar',
     ]);
     expect(OLHAR.botao).toBe(0);
@@ -117,5 +121,15 @@ describe('olhar em volta', () => {
   it('100 px a 0,003 rad/px giram 0,3 rad no lugar', () => {
     expect(OLHAR.sensibilidadePx).toBe(0.003);
     expect(100 * (OLHAR.sensibilidadePx ?? 0)).toBeCloseTo(0.3, 12);
+  });
+});
+
+describe('slotDeTecla', () => {
+  it('só os dígitos 1…9 são slots de vista', () => {
+    expect(slotDeTecla('1')).toBe(1);
+    expect(slotDeTecla('9')).toBe(9);
+    expect(slotDeTecla('0')).toBeNull();
+    expect(slotDeTecla('10')).toBeNull();
+    expect(slotDeTecla('a')).toBeNull();
   });
 });

@@ -56,14 +56,16 @@ const azimute = (camera: SceneCamera): number =>
   Math.atan2(camera.target.y - camera.position.y, camera.target.x - camera.position.x);
 
 describe('modo livre', () => {
-  it('é o padrão e o modo antigo continua acessível por 1/2', () => {
+  it('é o padrão; o modo antigo continua acessível pela API, não pelos números', () => {
     const a = acoes();
     const entrada = new EntradaCamera(a.base);
     expect(entrada.modo()).toBe('livre');
     entrada.definirFoco(true);
     entrada.aoKeyDown(tecla('2'));
+    expect(a.chamadas).not.toContain('modo:fly');
+    entrada.definirModo('fly');
     expect(a.chamadas).toContain('modo:fly');
-    entrada.aoKeyDown(tecla('1'));
+    entrada.definirModo('orbit');
     expect(a.chamadas).toContain('modo:orbit');
   });
 

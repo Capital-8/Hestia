@@ -208,6 +208,24 @@ export interface RenderOutputDefaults {
   basenamePattern?: string;
 }
 
+/** Pose de uma vista salva do render (mesma forma de `SceneCamera`, sem dependência de plugin). */
+export interface RenderSavedViewPose {
+  projection: 'perspective' | 'orthographic';
+  target: { x: number; y: number; z: number };
+  position: { x: number; y: number; z: number };
+  up: { x: number; y: number; z: number };
+  fovY: number;
+  orthoHeight: number;
+  near: number;
+  far: number;
+}
+
+/** Vista salva do render: slot fixo de 1 a 9 (Ctrl+N grava, N restaura). */
+export interface RenderSavedView {
+  slot: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  camera: RenderSavedViewPose;
+}
+
 /** Bloco persistido do projeto. */
 export interface ProjectRender {
   version: 1;
@@ -219,6 +237,8 @@ export interface ProjectRender {
   materialOverrides: Record<Id, RenderMaterialOverride>;
   /** Lente de pós; ausente = desligada (arquivos antigos continuam válidos). */
   lens?: RenderLensSettings;
+  /** Vistas salvas da câmera do render (W28-C3); ausente = nenhuma. Fora do contrato do fio. */
+  views?: RenderSavedView[];
 }
 
 /** `settings` canônico projetado para o fio/job. */
@@ -860,7 +880,81 @@ function normalizeRender(
   const lens = normalizeLens(raw.lens, 'render.lens', ctx);
   if (lens === undefined) delete out.lens;
   else out.lens = lens;
+  const views = normalizeSavedViews(raw.views, 'render.views', ctx);
+  if (views === undefined) delete out.views;
+  else out.views = views;
   return out;
+}
+
+/**
+ * Vistas salvas do render (`Project.render.views`, W28-C3). Ausente = `undefined` (arquivos antigos
+ * não materializam a chave); cada entrada inválida vira aviso e é descartada. Slots repetidos: vence
+ * o último, como um `Ctrl+N` regravando a mesma vista.
+ */
+function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx): RenderSavedView[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  const porSlot = new Map<number, RenderSavedView>();
+  raw.forEach((entrada, indice) => {
+    const item = indice === 0 ? path : `${path}[${indice}]`;
+    if (!isObject(entrada)) {
+      markInvalid(ctx, item);
+      return;
+    }
+    const slot = entrada.slot;
+    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1 || slot > 9) {
+      markInvalid(ctx, `${item}.slot`);
+      return;
+    }
+    const camera = entrada.camera;
+    if (!isObject(camera)) {
+      markInvalid(ctx, `${item}.camera`);
+      return;
+    }
+    const posicao = (valor: unknown): valor is { x: number; y: number; z: number } =>
+      isObject(valor) &&
+      typeof valor.x === 'number' && Number.isFinite(valor.x) &&
+      typeof valor.y === 'number' && Number.isFinite(valor.y) &&
+      typeof valor.z === 'number' && Number.isFinite(valor.z);
+    const { position, target, up } = camera;
+    const fovY = camera.fovY;
+    const orthoHeight = camera.orthoHeight;
+    const near = camera.near;
+    const far = camera.far;
+    if (!posicao(position) || !posicao(target) || !posicao(up)) {
+      markInvalid(ctx, `${item}.camera`);
+      return;
+    }
+    if (typeof fovY !== 'number' || !Number.isFinite(fovY) || fovY <= 0 ||
+        typeof orthoHeight !== 'number' || !Number.isFinite(orthoHeight) || orthoHeight < 0 ||
+        typeof near !== 'number' || !Number.isFinite(near) || near <= 0 ||
+        typeof far !== 'number' || !Number.isFinite(far) || far <= near) {
+      markInvalid(ctx, `${item}.camera`);
+      return;
+    }
+    const projection = camera.projection === 'orthographic' ? 'orthographic' : camera.projection === 'perspective' ? 'perspective' : null;
+    if (!projection) {
+      markInvalid(ctx, `${item}.camera.projection`);
+      return;
+    }
+    porSlot.set(slot, {
+      slot: slot as RenderSavedView['slot'],
+      camera: {
+        projection,
+        position: { x: position.x, y: position.y, z: position.z },
+        target: { x: target.x, y: target.y, z: target.z },
+        up: { x: up.x, y: up.y, z: up.z },
+        fovY,
+        orthoHeight,
+        near,
+        far,
+      },
+    });
+  });
+  return [...porSlot.values()].sort((a, b) => a.slot - b.slot);
 }
 
 /** Resultado da normalização de um bloco cru: o bloco efetivo e os caminhos inválidos (para aviso/recusa). */

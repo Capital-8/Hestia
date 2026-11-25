@@ -71,11 +71,16 @@ describe('linhas de céu derivadas de ATALHOS_CEU', () => {
       'nav-velocidade',
       'nav-enquadrar',
       'nav-home',
+      'nav-ponto',
+      'nav-vista-salvar',
+      'nav-vista-ir',
       'nav-escapar',
     ]);
     expect(navegacao.itens.find((item) => item.id === 'nav-velocidade')?.teclas).toEqual(['Shift', 'Ctrl']);
     expect(navegacao.itens.find((item) => item.id === 'nav-orbitar')?.botoes).toEqual(['direito']);
     expect(navegacao.itens.find((item) => item.id === 'nav-pan')?.botoes).toEqual(['meio']);
+    expect(navegacao.itens.find((item) => item.id === 'nav-ponto')?.descricao).toBe('rv_dicas_nav_ponto');
+    expect(navegacao.itens.find((item) => item.id === 'nav-vista-ir')?.teclas).toEqual(['1…9']);
   });
 });
 
@@ -85,7 +90,7 @@ describe('chaves i18n do cartão nos sete idiomas', () => {
 
   it('toda chave de grupo/item/global existe e não está vazia em pt, en, es, de, fr, it e pl', () => {
     const chaves = [...chavesDicas(gruposDicas(TABELA)), ...CHAVES_GLOBAIS];
-    expect(chaves.length).toBe(32);
+    expect(chaves.length).toBe(35);
     for (const [lang, dicionario] of Object.entries(DICIONARIOS)) {
       for (const chave of chaves) {
         const texto = (dicionario as Record<string, string>)[chave] ?? '';

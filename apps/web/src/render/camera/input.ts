@@ -15,13 +15,13 @@
  * e sem `setState` por frame.
  */
 
+import type { SceneCamera } from '@hestia/plugin-api';
 import type { RenderNavMode } from '../session/types.ts';
 import {
   panOrbita,
   orbitar,
   zoomOrbita,
   enquadrarCaixa,
-  vec3,
   SENSIBILIDADE_ORBITA,
 } from './orbit.ts';
 import {
@@ -31,7 +31,7 @@ import {
   VELOCIDADE_MIN,
   VELOCIDADE_PADRAO,
 } from './fly.ts';
-import { inerciaParada, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
+import { TAU_INERCIA_MS } from './inercia.ts';
 import { elevarAoPiso, type OpcoesPiso } from './piso.ts';
 import { atalhoCeuDoEvento, type TipoCeu } from './atalhosCeu.ts';
 import {
@@ -44,6 +44,7 @@ import {
   TECLAS_CTRL_NAVEGACAO,
   TECLAS_MOVIMENTO,
   type AlvoCamera,
+  type EventoClique,
   type EventoPonteiro,
   type EventoRoda,
   type EventoTecla,
@@ -54,15 +55,19 @@ import {
   impulsoOrbita,
   olharPorTeclaLegado,
   panPorTeclaLegado,
-  quadroOrbitaLegado,
-  quadroVooLegado,
 } from './legado.ts';
+import { ExecucaoLegado, type ContextoLegado } from './execucaoLegado.ts';
+import { montarOuvintes, removerOuvintes, type OuvinteCamera } from './montagemEntrada.ts';
 import { NavegacaoLivre } from './navegacaoLivre.ts';
+import { slotDeTecla } from './navegacao.ts';
+import { cameraParaPonto, DISTANCIA_AO_PONTO } from './ponto.ts';
+import { DURACAO_TRANSICAO_MS, TransicaoCamera } from './transicao.ts';
 import type { AcoesEntradaCamera, OpcoesEntrada } from './tiposEntrada.ts';
 
 export { emCampoEditavel, TECLAS_FERRAMENTA, TECLAS_NAVEGACAO } from './eventos.ts';
 export type {
   AlvoCamera,
+  EventoClique,
   EventoPonteiro,
   EventoRoda,
   EventoTecla,
@@ -71,8 +76,6 @@ export type {
 } from './eventos.ts';
 export type { AcoesEntradaCamera, OpcoesEntrada } from './tiposEntrada.ts';
 
-const TECLA_ORBITA = '1';
-const TECLA_VOO = '2';
 const PASSO_ZOOM = 140;
 const SENSIBILIDADE_VOO = 0.003;
 /** Intervalo nominal entre eventos de ponteiro quando o relógio não avançou (ms). */
@@ -97,16 +100,15 @@ export class EntradaCamera {
   private alt = false;
   private ctrl = false;
   private velocidade = VELOCIDADE_PADRAO;
-  private velocidadeAtual = 0;
-  private inerciaVoo = vec3();
-  private inerciaOrbita: EstadoInercia = inerciaParada();
   private instantePonteiro: number | null = null;
   private readonly tauMs: number;
   private readonly piso: OpcoesPiso;
   private readonly agora: () => number;
   private readonly livre: NavegacaoLivre;
+  private readonly legadoExec = new ExecucaoLegado();
+  private readonly transicao: TransicaoCamera;
   private alvoMontado: AlvoCamera | null = null;
-  private ouvintes: Array<{ alvo: AlvoCamera | JanelaCamera; tipo: string; fn: (evento: never) => void; opcoes?: unknown }> = [];
+  private ouvintes: OuvinteCamera[] = [];
 
   constructor(
     private readonly acoes: AcoesEntradaCamera,
@@ -117,6 +119,7 @@ export class EntradaCamera {
     this.tauMs = opcoes.tauMs ?? TAU_INERCIA_MS;
     this.piso = { alturaMin: opcoes.alturaMin, pisoZ: opcoes.pisoZ };
     this.agora = opcoes.agora ?? relogioPadrao;
+    this.transicao = new TransicaoCamera(opcoes.transicaoMs ?? DURACAO_TRANSICAO_MS);
     this.livre = new NavegacaoLivre({
       camera: () => this.acoes.camera(),
       cena: () => this.acoes.cena?.() ?? null,
@@ -154,11 +157,10 @@ export class EntradaCamera {
     this.teclas.clear();
     this.encerrarCeu();
     this.arrastando = null;
-    this.velocidadeAtual = 0;
-    this.inerciaVoo = vec3();
-    this.inerciaOrbita = inerciaParada();
+    this.legadoExec.reiniciar();
     this.instantePonteiro = null;
     this.livre.reiniciar();
+    this.transicao.cancelar();
     this.acoes.aoModo(modo);
   }
 
@@ -184,10 +186,9 @@ export class EntradaCamera {
     this.ctrl = false;
     this.arrastando = null;
     this.instantePonteiro = null;
-    this.velocidadeAtual = 0;
-    this.inerciaVoo = vec3();
-    this.inerciaOrbita = inerciaParada();
+    this.legadoExec.reiniciar();
     this.livre.reiniciar();
+    this.transicao.cancelar();
   }
 
   aoKeyDown(evento: EventoTecla): boolean {
@@ -200,6 +201,14 @@ export class EntradaCamera {
     const ctrl = evento.ctrlKey === true || evento.metaKey === true;
 
     if (ctrl) {
+      const slot = slotDeTecla(tecla);
+      if (slot !== null) {
+        evento.preventDefault();
+        evento.stopPropagation();
+        this.transicao.cancelar();
+        this.acoes.aoSalvarVista?.(slot);
+        return true;
+      }
       if (tecla === 'enter') {
         evento.preventDefault();
         evento.stopPropagation();
@@ -211,18 +220,24 @@ export class EntradaCamera {
     }
 
     let consumida = TECLAS_NAVEGACAO.has(tecla) || TECLAS_FERRAMENTA.has(tecla);
-    if (tecla === TECLA_ORBITA) this.definirModo('orbit');
-    else if (tecla === TECLA_VOO) this.definirModo('fly');
-    else if (tecla === 'f') this.enquadrar();
-    else if (tecla === 'home') this.acoes.aoCamera(this.acoes.cameraInicial());
+    const slot = slotDeTecla(tecla);
+    if (slot !== null) {
+      const pose = this.acoes.vistaSalva?.(slot) ?? null;
+      if (pose) this.iniciarTransicao(pose);
+    } else if (tecla === 'f') this.enquadrar();
+    else if (tecla === 'home') this.iniciarTransicao(this.acoes.cameraInicial());
     else if (tecla === 'p') this.acoes.aoPausar();
     else if (tecla === 'g') this.acoes.aoGaleria();
     else if (tecla === '?') this.acoes.aoAjuda();
     else if (tecla === 'escape') {
-      if (this.modoAtual === 'fly') this.definirModo('orbit');
-      this.acoes.aoEscapar();
+      if (this.transicao.ativa()) this.transicao.cancelar();
+      else {
+        if (this.modoAtual === 'fly') this.definirModo('orbit');
+        this.acoes.aoEscapar();
+      }
     } else if (this.modoAtual === 'livre') {
       if (TECLAS_MOVIMENTO.has(tecla)) {
+        this.transicao.cancelar();
         this.teclas.add(tecla);
         this.acoes.aoAtividade?.();
       }
@@ -230,10 +245,10 @@ export class EntradaCamera {
     } else if (this.modoAtual === 'fly') {
       this.teclas.add(tecla);
       if (tecla === 'arrowleft' || tecla === 'arrowright' || tecla === 'arrowup' || tecla === 'arrowdown') {
-        this.olharPorTecla(tecla);
+        this.acoes.aoCamera(olharPorTeclaLegado(this.acoes.camera(), tecla));
       }
     } else if (tecla === 'arrowleft' || tecla === 'arrowright' || tecla === 'arrowup' || tecla === 'arrowdown') {
-      this.panPorTecla(tecla);
+      this.acoes.aoCamera(panPorTeclaLegado(this.acoes.camera(), tecla, this.alturaViewport, this.piso));
     } else if (tecla === '+' || tecla === '=') {
       this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), -PASSO_ZOOM));
     } else if (tecla === '-' || tecla === '_') {
@@ -266,6 +281,7 @@ export class EntradaCamera {
   aoPonteiroDown(evento: EventoPonteiro): void {
     if (emCampoEditavel(evento.target)) return;
     if (evento.button !== 0 && evento.button !== 1 && evento.button !== 2) return;
+    this.transicao.cancelar();
     this.ultimoX = evento.clientX;
     this.ultimoY = evento.clientY;
     this.ponteiro = evento.pointerId ?? -1;
@@ -293,7 +309,7 @@ export class EntradaCamera {
     const olhar = this.modoAtual === 'fly' && (evento.button === 0 || evento.button === 2);
     this.arrastando = olhar ? 'olhar' : evento.button === 0 ? 'orbita' : 'pan';
     this.instantePonteiro = this.agora();
-    this.inerciaOrbita = inerciaParada();
+    this.legadoExec.reiniciarOrbita();
     evento.preventDefault?.();
   }
 
@@ -328,7 +344,7 @@ export class EntradaCamera {
       const dAzimute = -dx * SENSIBILIDADE_ORBITA;
       const dElevacao = dy * SENSIBILIDADE_ORBITA;
       this.acoes.aoCamera(orbitar(camera, dx, dy, this.piso));
-      this.inerciaOrbita = impulsoOrbita(dAzimute, dElevacao, intervaloMs);
+      this.legadoExec.definirInerciaOrbita(impulsoOrbita(dAzimute, dElevacao, intervaloMs));
     } else if (this.arrastando === 'pan') this.acoes.aoCamera(panOrbita(camera, dx, dy, this.alturaViewport, this.piso));
     else this.acoes.aoCamera(olhar(camera, -dx * SENSIBILIDADE_VOO, -dy * SENSIBILIDADE_VOO));
     evento.preventDefault?.();
@@ -352,9 +368,25 @@ export class EntradaCamera {
     this.acoes.aoCeu?.('fim', ceu.tipo, ceu.px);
   }
 
+  /**
+   * Duplo clique: aproxima até `DISTANCIA_AO_PONTO` do ponto atingido, olhando para ele.
+   * O ponto vem do BVH da W28-C1 (`pick.ts`); sem acerto, nada se move.
+   */
+  aoDuploClique(evento: EventoClique): boolean {
+    if (emCampoEditavel(evento.target)) return false;
+    const ponto = this.coordenadaBuffer(evento);
+    const alvo = this.livre.pontoSob(ponto.x, ponto.y);
+    if (!alvo) return false;
+    this.iniciarTransicao(cameraParaPonto(this.acoes.camera(), alvo, { ...this.piso, distancia: DISTANCIA_AO_PONTO }));
+    evento.preventDefault?.();
+    evento.stopPropagation?.();
+    return true;
+  }
+
   aoRoda(evento: EventoRoda): void {
     if (emCampoEditavel(evento.target)) return;
     evento.preventDefault?.();
+    this.transicao.cancelar();
     if (this.modoAtual === 'livre') {
       const ponto = this.coordenadaRoda(evento);
       this.livre.roda(evento.deltaY, ponto.x, ponto.y);
@@ -375,6 +407,11 @@ export class EntradaCamera {
    */
   aoQuadro(dtMs: number): boolean {
     if (!this.focado || this.arrastando || !(dtMs > 0)) return false;
+    if (this.transicao.ativa()) {
+      const pose = this.transicao.aoQuadro(dtMs);
+      if (pose) this.acoes.aoCamera(pose);
+      return this.transicao.ativa();
+    }
     const camera = this.acoes.camera();
     const corrigida = elevarAoPiso(camera, { ...this.piso, moverAlvo: this.modoAtual !== 'orbit' });
     if (corrigida !== camera) this.acoes.aoCamera(corrigida);
@@ -386,37 +423,20 @@ export class EntradaCamera {
         this.velocidade,
       );
     }
-    if (this.modoAtual === 'fly') return this.quadroVoo(dtMs);
-    return this.quadroOrbita(dtMs);
+    if (this.modoAtual === 'fly') return this.legadoExec.voo(this.contextoLegado(), dtMs);
+    return this.legadoExec.orbita(this.contextoLegado(), dtMs);
   }
 
-  private quadroVoo(dtMs: number): boolean {
-    const camera = this.acoes.camera();
-    const resultado = quadroVooLegado(
-      camera,
-      this.inerciaVoo,
-      this.teclas,
-      dtMs,
-      this.velocidade,
-      this.velocidadeAtual,
-      { shift: this.shift, alt: this.alt, ctrl: this.ctrl },
-      { ...this.piso, tauMs: this.tauMs },
-    );
-    this.inerciaVoo = resultado.estado;
-    this.velocidadeAtual = resultado.velocidadeAtual;
-    if (resultado.camera !== camera) this.acoes.aoCamera(resultado.camera);
-    return resultado.continua;
-  }
-
-  private quadroOrbita(dtMs: number): boolean {
-    const camera = this.acoes.camera();
-    const resultado = quadroOrbitaLegado(camera, this.inerciaOrbita, dtMs, {
-      ...this.piso,
+  private contextoLegado(): ContextoLegado {
+    return {
+      camera: () => this.acoes.camera(),
+      aoCamera: (camera) => this.acoes.aoCamera(camera),
+      teclas: () => this.teclas,
+      modificadores: () => ({ shift: this.shift, alt: this.alt, ctrl: this.ctrl }),
+      velocidade: () => this.velocidade,
+      piso: this.piso,
       tauMs: this.tauMs,
-    });
-    this.inerciaOrbita = resultado.estado;
-    if (resultado.camera !== camera) this.acoes.aoCamera(resultado.camera);
-    return resultado.continua;
+    };
   }
 
   /** Registra os eventos no canvas e na janela (captura de teclado). */
@@ -424,43 +444,28 @@ export class EntradaCamera {
     if (this.alvoMontado) return;
     this.alvoMontado = alvo;
     if (alvo.ownerDocument && alvo.ownerDocument.activeElement === alvo) this.focado = true;
-    this.escutar(alvo, 'pointerdown', (e) => this.aoPonteiroDown(e as EventoPonteiro));
-    this.escutar(alvo, 'pointermove', (e) => this.aoPonteiroMove(e as EventoPonteiro));
-    this.escutar(alvo, 'pointerup', (e) => this.aoPonteiroUp(e as EventoPonteiro));
-    this.escutar(alvo, 'pointercancel', () => this.aoPonteiroUp());
-    this.escutar(alvo, 'wheel', (e) => this.aoRoda(e as EventoRoda), { passive: false });
-    this.escutar(alvo, 'focus', () => this.definirFoco(true));
-    this.escutar(alvo, 'blur', () => this.definirFoco(false));
-    this.escutar(janela, 'keydown', (e) => this.aoKeyDown(e as EventoTecla), true);
-    this.escutar(janela, 'keyup', (e) => this.aoKeyUp(e as EventoTecla), true);
-    this.escutar(janela, 'blur', () => this.soltarTudo());
+    this.ouvintes = montarOuvintes(alvo, janela, this);
   }
 
   desmontar(): void {
-    for (const ouvinte of this.ouvintes) {
-      ouvinte.alvo.removeEventListener?.(ouvinte.tipo, ouvinte.fn, ouvinte.opcoes);
-    }
+    removerOuvintes(this.ouvintes);
     this.ouvintes = [];
     this.alvoMontado = null;
     this.soltarTudo();
   }
 
-  private escutar(alvo: AlvoCamera | JanelaCamera, tipo: string, fn: (evento: never) => void, opcoes?: unknown): void {
-    (alvo as AlvoCamera).addEventListener(tipo, fn, opcoes);
-    this.ouvintes.push({ alvo, tipo, fn, opcoes });
-  }
-
   private enquadrar(): void {
     const caixa = this.acoes.caixa();
-    if (caixa) this.acoes.aoCamera(enquadrarCaixa(this.acoes.camera(), caixa, 16 / 9, this.piso));
+    if (caixa) this.iniciarTransicao(enquadrarCaixa(this.acoes.camera(), caixa, this.larguraViewport / this.alturaViewport, this.piso));
   }
 
-  private panPorTecla(tecla: string): void {
-    this.acoes.aoCamera(panPorTeclaLegado(this.acoes.camera(), tecla, this.alturaViewport, this.piso));
-  }
-
-  private olharPorTecla(tecla: string): void {
-    this.acoes.aoCamera(olharPorTeclaLegado(this.acoes.camera(), tecla));
+  /** Inicia uma transição de pose e liga o rAF da view (a câmera sai por `aoCamera` em `aoQuadro`). */
+  private iniciarTransicao(para: SceneCamera): void {
+    this.teclas.clear();
+    this.legadoExec.reiniciar();
+    this.livre.reiniciar();
+    this.transicao.iniciar(this.acoes.camera(), para);
+    this.acoes.aoAtividade?.();
   }
 
   /** Converte o ponteiro (CSS) para pixels do buffer; sem retângulo, o teste usa os valores crus. */

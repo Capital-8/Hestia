@@ -4,8 +4,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { SceneCamera } from '@hestia/plugin-api';
+import type { SceneCamera, SceneEntity } from '@hestia/plugin-api';
 import { EntradaCamera, emCampoEditavel, TECLAS_FERRAMENTA, type AcoesEntradaCamera, type EventoTecla } from './input.ts';
+import type { CenaPick } from './pick.ts';
 import type { FaseCeu, TipoCeu } from './atalhosCeu.ts';
 import type { RenderNavMode } from '../session/types.ts';
 import { CAMERA_TESTE } from '../session/testkit.ts';
@@ -35,7 +36,7 @@ function tecla(key: string, extra: Partial<EventoTecla> = {}): EventoControlado 
   return { evento, prevencoes: () => prevencoes, paradas: () => paradas };
 }
 
-function acoesIniciais(cameraInicial: SceneCamera = CAMERA_TESTE) {
+function acoesIniciais(cameraInicial: SceneCamera = CAMERA_TESTE, cena: CenaPick | null = null) {
   let camera = cameraInicial;
   let modo: RenderNavMode = 'orbit';
   const cameras: SceneCamera[] = [];
@@ -45,6 +46,7 @@ function acoesIniciais(cameraInicial: SceneCamera = CAMERA_TESTE) {
     modo: () => modo,
     cameraInicial: () => cameraInicial,
     caixa: () => ({ min: { x: -5, y: -5, z: 0 }, max: { x: 5, y: 5, z: 10 } }),
+    cena: () => cena,
     aoCamera: (nova) => {
       camera = nova;
       cameras.push(nova);
@@ -122,29 +124,91 @@ describe('EntradaCamera — posse do teclado', () => {
     expect(a.chamadas).toContain('capturar');
   });
 
-  it('troca de modo, pausa, galeria, ajuda e Esc não fecham a view', () => {
+  it('números são vistas salvas, pausa, galeria, ajuda e Esc não fecham a view', () => {
     const a = acoesIniciais();
     const entrada = new EntradaCamera(a.acoes);
     entrada.definirFoco(true);
     entrada.aoKeyDown(tecla('2').evento);
-    expect(a.modo()).toBe('fly');
+    expect(a.modo()).toBe('orbit');
+    expect(a.chamadas).not.toContain('modo:fly');
+    entrada.definirModo('fly');
     entrada.aoKeyDown(tecla('escape').evento);
     expect(a.modo()).toBe('orbit');
-    entrada.aoKeyDown(tecla('1').evento);
+    expect(a.chamadas).toEqual(expect.arrayContaining(['modo:fly', 'escapar', 'modo:orbit']));
     entrada.aoKeyDown(tecla('p').evento);
     entrada.aoKeyDown(tecla('g').evento);
     entrada.aoKeyDown(tecla('?', { shiftKey: true }).evento);
-    expect(a.chamadas).toEqual(expect.arrayContaining(['modo:fly', 'escapar', 'modo:orbit', 'pausar', 'galeria', 'ajuda']));
+    expect(a.chamadas).toEqual(expect.arrayContaining(['pausar', 'galeria', 'ajuda']));
   });
 
-  it('F enquadra e Home repõe a câmera inicial', () => {
+  it('F enquadra e Home repõe a câmera inicial, com transição suave', () => {
     const a = acoesIniciais();
     const entrada = new EntradaCamera(a.acoes);
     entrada.definirFoco(true);
     entrada.aoKeyDown(tecla('f').evento);
+    entrada.aoQuadro(600);
     expect(a.cameras.at(-1)!.target).toEqual({ x: 0, y: 0, z: 5 });
     entrada.aoKeyDown(tecla('home').evento);
+    entrada.aoQuadro(600);
     expect(a.cameras.at(-1)).toEqual(CAMERA_TESTE);
+  });
+
+  it('duplo clique leva a 3 m do ponto atingido, olhando para ele', () => {
+    const base: SceneCamera = {
+      ...CAMERA_TESTE,
+      position: { x: 0.25, y: 0.25, z: 5 },
+      target: { x: 0.25, y: 0.25, z: 0 },
+    };
+    const triangulo: SceneEntity = {
+      id: 'tri',
+      kind: 'slab',
+      transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      visible: true,
+      mesh: {
+        vertexCount: 3,
+        indexCount: 3,
+        positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+        indices: [0, 1, 2],
+        groups: [],
+        hash: 'tri',
+      },
+    };
+    const a = acoesIniciais(base, { revision: 1, entities: [triangulo] });
+    const entrada = new EntradaCamera(a.acoes);
+    entrada.definirFoco(true);
+    entrada.definirLarguraViewport(100);
+    entrada.definirAlturaViewport(100);
+    expect(entrada.aoDuploClique({ clientX: 50, clientY: 50 })).toBe(true);
+    entrada.aoQuadro(600);
+    expect(a.camera().position).toEqual({ x: 0.25, y: 0.25, z: 3 });
+    expect(a.camera().target).toEqual({ x: 0.25, y: 0.25, z: 0 });
+  });
+
+  it('duplo clique no céu não inventa alvo', () => {
+    const a = acoesIniciais();
+    const entrada = new EntradaCamera(a.acoes);
+    entrada.definirFoco(true);
+    expect(entrada.aoDuploClique({ clientX: 10, clientY: 10 })).toBe(false);
+    expect(a.cameras).toHaveLength(0);
+  });
+
+  it('Ctrl+1…9 salva a pose e 1…9 volta a ela com a mesma pose', () => {
+    const a = acoesIniciais();
+    const salvas: Array<SceneCamera | undefined> = [];
+    a.acoes.aoSalvarVista = (slot) => {
+      salvas[slot] = a.camera();
+    };
+    a.acoes.vistaSalva = (slot) => salvas[slot] ?? null;
+    const entrada = new EntradaCamera(a.acoes);
+    entrada.definirFoco(true);
+    const pose: SceneCamera = { ...CAMERA_TESTE, position: { x: 5, y: 6, z: 7 } };
+    a.acoes.aoCamera(pose);
+    expect(entrada.aoKeyDown(tecla('3', { ctrlKey: true }).evento)).toBe(true);
+    expect(salvas[3]).toEqual(pose);
+    a.acoes.aoCamera(CAMERA_TESTE);
+    expect(entrada.aoKeyDown(tecla('3').evento)).toBe(true);
+    entrada.aoQuadro(600);
+    expect(a.camera()).toEqual(pose);
   });
 });
 
@@ -177,8 +241,8 @@ describe('EntradaCamera — voo e mouse', () => {
     entrada.aoQuadro(16);
     const cameraVoo = a.camera();
 
-    entrada.aoKeyDown(tecla('1').evento);
-    entrada.aoKeyDown(tecla('2').evento);
+    entrada.definirModo('orbit');
+    entrada.definirModo('fly');
     expect(entrada.modo()).toBe('fly');
     expect(entrada.velocidadeBase()).toBe(7);
     expect(a.camera()).toEqual(cameraVoo);

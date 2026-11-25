@@ -43,9 +43,9 @@ export interface RenderHudTextos {
 
 /** Chaves i18n das dicas padrão por modo (linha 2 contextual; linha 3 de atalhos é comum). */
 const DICAS_KEYS: Record<RenderNavMode, { contexto: keyof Dict; atalhos: keyof Dict }> = {
-  livre: { contexto: 'rv_hud_tip_livre', atalhos: 'render.hud.shortcuts' },
-  orbit: { contexto: 'rv_hud_tip_orbit', atalhos: 'render.hud.shortcuts' },
-  fly: { contexto: 'render.hud.tip.fly', atalhos: 'render.hud.shortcuts' },
+  livre: { contexto: 'rv_hud_tip_livre', atalhos: 'rv_hud_shortcuts' },
+  orbit: { contexto: 'rv_hud_tip_orbit', atalhos: 'rv_hud_shortcuts' },
+  fly: { contexto: 'render.hud.tip.fly', atalhos: 'rv_hud_shortcuts' },
 };
 
 /** Chaves i18n dos rótulos de modo e backend da linha 1. */

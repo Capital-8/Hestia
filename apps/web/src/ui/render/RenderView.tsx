@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useMemo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import type { RenderCamera } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_OUTPUT,
   RENDER_DESKTOP_LIMITS,
@@ -30,7 +31,8 @@ import {
 import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
 import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
 import { cameraInicial } from '../../render/camera/orbit.ts';
-import { RenderStage, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
+import { cameraDaVista, salvarVista } from '../../render/camera/vistas.ts';
+import { RenderStage, type RenderStageAcoes, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
 import { RenderPanel, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
 import { sectionResetPatch } from './panel/projectSettings.ts';
@@ -160,6 +162,18 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     integracao.atualizarSettings();
   };
 
+  // W28-C3b: vistas da câmera. Ctrl+1…9 grava no bloco do projeto (fora do contrato do fio) e 1…9
+  // devolve a pose; a transição fica com a entrada da câmera, não com o React.
+  const salvarVistaSlot = (slot: number): void => {
+    if (renderBlockStatus(editor.project) === 'newer') return;
+    const camera = (sessaoEfetiva ?? SESSAO_PENDENTE).cameraAtual();
+    const views = salvarVista(renderOf(editor.project).views, slot, camera);
+    editor.store.exec({ type: 'setRender', patch: { views } }, 'rv_view_save');
+    integracao.atualizarSettings();
+  };
+  const lerVistaSlot = (slot: number): RenderCamera | null => cameraDaVista(renderOf(editor.project).views, slot);
+  const acoesPalco: RenderStageAcoes = { salvarVista: salvarVistaSlot, lerVista: lerVistaSlot };
+
   // W16c: gesto de céu no palco. A base é lida do projeto no pointerdown; cada atualização passa
   // pelo mesmo `setRender` do painel, dentro de uma transação com a sessão do gesto (≈30 Hz), então
   // o gesto inteiro é um único passo de desfazer.
@@ -253,6 +267,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           ativa={ativa}
           previa={integracao.previa()}
           ceu={ceu}
+          acoes={acoesPalco}
           hud={{
             modo: s.navMode,
             fps: 0,

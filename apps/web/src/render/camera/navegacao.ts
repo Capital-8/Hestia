@@ -1,9 +1,11 @@
 /**
- * Navegação livre estilo Enscape da view Render (W28-C1).
+ * Navegação livre estilo Enscape da view Render (W28-C1; extras da W28-C3b).
  *
  * A tabela `NAVEGACAO_ENSCAPE` é a **única** fonte dos gestos: botões do rato, teclas, sentidos e
  * números (sensibilidade, fração da roda, multiplicadores). Trocar um gesto é trocar uma linha
  * desta tabela; `input.ts`, `navegacaoLivre.ts` e o cartão de dicas (`ui/render/dicas`) leem dela.
+ * Desde a W28-C3b ela também descreve o duplo clique ("ir ao ponto") e as vistas salvas (`Ctrl+1…9`
+ * grava, `1…9` volta).
  *
  * Convenções: mundo Z-up, metros, radianos; a câmera é a `SceneCamera` da sessão. As funções aqui
  * são puras (sem DOM e sem React) e o piso só é aplicado pelo chamador (`piso.ts`).
@@ -35,6 +37,9 @@ export type GestoLivre =
   | 'velocidade'
   | 'enquadrar'
   | 'home'
+  | 'ponto'
+  | 'vista-salvar'
+  | 'vista-ir'
   | 'escapar';
 
 /** Linha da tabela de gestos. Só os campos do gesto são preenchidos. */
@@ -99,6 +104,9 @@ export const NAVEGACAO_ENSCAPE: readonly RegraNavegacao[] = [
   },
   { id: 'enquadrar', teclas: ['F'], descricao: 'rv_dicas_nav_enquadrar' },
   { id: 'home', teclas: ['Home'], descricao: 'rv_dicas_nav_home' },
+  { id: 'ponto', teclas: [], botao: 0, descricao: 'rv_dicas_nav_ponto' },
+  { id: 'vista-salvar', teclas: ['Ctrl', '1…9'], descricao: 'rv_dicas_nav_vista_salvar' },
+  { id: 'vista-ir', teclas: ['1…9'], descricao: 'rv_dicas_nav_vista_ir' },
   { id: 'escapar', teclas: ['Esc'], descricao: 'rv_dicas_nav_escapar_livre' },
 ];
 
@@ -203,4 +211,10 @@ export function passoRoda(
   const bruto = -deltaY * fracao * distancia;
   const limite = Math.max(0, distancia - margem);
   return Math.max(-limite, Math.min(limite, bruto));
+}
+
+/** `true` para um slot de vista 1–9 (Ctrl+1…9 grava, 1…9 volta). */
+export function slotDeTecla(tecla: string): number | null {
+  if (tecla.length !== 1 || tecla < '1' || tecla > '9') return null;
+  return Number(tecla);
 }

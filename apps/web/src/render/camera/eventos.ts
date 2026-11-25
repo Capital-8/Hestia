@@ -8,10 +8,13 @@
 /** Teclas que a view consome; as demais seguem para os atalhos globais do app. */
 export const TECLAS_NAVEGACAO: ReadonlySet<string> = new Set([
   'w', 's', 'a', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', '+', '-', '=',
-  '1', '2', 'f', 'home', 'p', 'g', 'escape', '?',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', 'f', 'home', 'p', 'g', 'escape', '?',
 ]);
 /** Teclas de ferramenta do editor que nunca podem escapar da view (`UI §6.4`). */
-export const TECLAS_FERRAMENTA: ReadonlySet<string> = new Set(['w', 'd', 'a', 's', 'q', 'e', 'f', 'p', 'g', '1', '2']);
+export const TECLAS_FERRAMENTA: ReadonlySet<string> = new Set([
+  'w', 'd', 'a', 's', 'q', 'e', 'f', 'p', 'g',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9',
+]);
 
 export interface EventoTecla {
   key: string;
@@ -46,6 +49,15 @@ export interface EventoRoda {
   clientY?: number;
   target?: unknown;
   preventDefault?(): void;
+}
+
+/** `dblclick`: só o pixel e o alvo importam para o "ir ao ponto". */
+export interface EventoClique {
+  clientX: number;
+  clientY: number;
+  target?: unknown;
+  preventDefault?(): void;
+  stopPropagation?(): void;
 }
 
 /** Retângulo do canvas em CSS pixels (`getBoundingClientRect`), usado para ir ao buffer. */

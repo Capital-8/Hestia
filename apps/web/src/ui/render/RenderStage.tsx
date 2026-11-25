@@ -89,13 +89,17 @@ export interface RenderStagePrevia {
   aoMudancaCanal?: (canal: PreviewChannel, motivo: string | null) => void;
 }
 
-/** Ações da view (pausa/galeria/captura/ajuda) usadas pelo teclado do canvas. */
+/** Ações da view (pausa/galeria/captura/ajuda/vistas) usadas pelo teclado do canvas. */
 export interface RenderStageAcoes {
   aoPausar?: () => void;
   aoGaleria?: () => void;
   aoCapturar?: () => void;
   aoAjuda?: () => void;
   aoEscapar?: () => void;
+  /** Ctrl+1…9 no canvas: grava a pose atual na vista do projeto. */
+  salvarVista?: (slot: number) => void;
+  /** 1…9 no canvas: pose da vista salva (a composição lê o projeto). */
+  lerVista?: (slot: number) => RenderCamera | null;
 }
 
 /** Fábrica da entrada de câmera (F1.12); injetável em teste. */
@@ -455,6 +459,8 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       },
       aoEscapar: () => acoesRef.current?.aoEscapar?.(),
       cena: () => sessaoRef.current.cenaAtual?.() ?? null,
+      aoSalvarVista: (slot) => acoesRef.current?.salvarVista?.(slot),
+      vistaSalva: (slot) => acoesRef.current?.lerVista?.(slot) ?? null,
       aoAtividade: () => loopRef.current?.iniciar(),
       ...(ceuRef.current
         ? {
