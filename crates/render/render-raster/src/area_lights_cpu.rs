@@ -89,13 +89,13 @@ fn normalize(a: [f32; 3]) -> [f32; 3] {
     [a[0] / len, a[1] / len, a[2] / len]
 }
 
-struct Basis {
-    right: [f32; 3],
-    up: [f32; 3],
+pub(crate) struct Basis {
+    pub(crate) right: [f32; 3],
+    pub(crate) up: [f32; 3],
 }
 
 /// Base `(right, up)` determinística com `right × up = dir`; espelho de `area_light_basis`.
-fn area_light_basis(dir: [f32; 3]) -> Basis {
+pub(crate) fn area_light_basis(dir: [f32; 3]) -> Basis {
     let reference = if dir[2].abs() > AREA_LIGHT_AXIS_Z_EPS {
         [0.0, 1.0, 0.0]
     } else {

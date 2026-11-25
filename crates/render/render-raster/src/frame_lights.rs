@@ -1,15 +1,17 @@
 //! Liga as luzes artificiais ao passe `direct-lighting-materials` (W16a).
 //!
 //! Junta os dois módulos prontos (`lights.rs`, pontual/spot, e `area_lights.rs`, área) num **único
-//! grupo de bind** (grupo 3 do `fs_direct`) com cinco entradas:
+//! grupo de bind** (grupo 3 do `fs_direct`) com sete entradas:
 //!
 //! | binding | conteúdo |
 //! |---:|---|
 //! | 0 | `LightsCount` (uniform, `x` luzes, `y` capacidade, `z` camadas de sombra válidas) |
 //! | 1 | `array<GpuLight>` (storage, 64 B por luz) |
-//! | 2 | `AreaLightsCount` (uniform, `x` luzes, `y` capacidade) |
+//! | 2 | `AreaLightsCount` (uniform, `x` luzes, `y` capacidade, `z` camadas de sombra de área) |
 //! | 3 | `array<GpuAreaLight>` (storage, 64 B por luz) |
 //! | 4 | máscara de sombra das luzes pontual/spot (`texture_2d_array<f32>`, `R32Float`) |
+//! | 5 | máscara de sombra das luzes de área (`texture_2d_array<f32>`, `R32Float`, W22a) |
+//! | 6 | perfis IES (`texture_2d_array<f32>`, `R16Float` 128 × 64, uma camada por luz, W22a) |
 //!
 //! Um grupo só porque `wgpu::Limits::default()` tem `max_bind_groups = 4`: o `fs_direct` já usa os
 //! grupos 0 (frame), 1 (texturas) e 2 (sombra do sol), então as luzes precisam caber no grupo 3.
@@ -23,6 +25,20 @@
 //! `z` fica em 0 (sem máscara); quem executou o passe de sombra chama
 //! [`FrameLights::set_shadow_layers`] para publicar o número de camadas desenhadas. `z = 0` ⇒ o
 //! `fs_direct` não lê a máscara: cena sem luzes com sombra ou sem BVH mantém a saída de hoje.
+//!
+//! ## Sombras das luzes de área (W22a)
+//!
+//! Mesma receita: até [`RT_AREA_SHADOW_MAX`] luzes de área com `castShadow` ganham camada (as mais
+//! importantes), o `info.z` vira o índice (`AREA_SHADOW_MASK_NONE` nas demais) e o pacote sai em
+//! [`FrameLightPacks::area_shadow`], na ordem das camadas, para o compute `area-shadow`. O
+//! `AreaLightsCount.z` nasce `0` e o passe chama [`FrameLights::set_area_shadow_layers`]; `z = 0` ⇒
+//! o `fs_direct` não lê a máscara de área (imagem de hoje).
+//!
+//! ## IES (W22a)
+//!
+//! [`FrameLights::apply_ies`] recebe o [`IesPack`] (`ies_lights.rs`), escreve a textura e carimba
+//! `info.w = camada + 1` nas luzes com perfil (`0` = sem perfil, o valor de hoje). Sem perfil na
+//! cena, nada é reescrito e a imagem é a de hoje; um perfil isotrópico devolve fator `1.0` exato.
 //!
 //! ## Seleção determinística
 //!
@@ -50,11 +66,16 @@ use bytemuck::Pod;
 use render_core::params::{LIGHTS_MAX_DESKTOP, LIGHT_RANGE_MAX_M};
 use render_core::scene::{LightKind, SceneLight};
 
-use crate::area_lights::{resolve_area_lights, AreaLightPack, AreaLightsCount, GPU_AREA_LIGHT_BYTES};
+use crate::area_lights::{resolve_area_lights, AreaLightPack, AreaLightsCount, GpuAreaLight, GPU_AREA_LIGHT_BYTES};
 use crate::gpu::GpuContext;
+use crate::ies_lights::{self, IesPack};
 use crate::lights::{derived_range, resolve_lights, LightPack, LightsCount, GPU_LIGHT_BYTES};
-use crate::params::RT_LIGHT_SHADOW_MAX;
+use crate::params::{IES_PROFILE_MAX, IES_TEXTURE_HEIGHT, IES_TEXTURE_WIDTH, RT_AREA_SHADOW_MAX, RT_LIGHT_SHADOW_MAX};
+use crate::rt::area_shadow::{assign_area_shadow_layers, select_area_shadow_lights, RT_AREA_SHADOW_FORMAT};
 use crate::rt::light_shadow::RT_LIGHT_SHADOW_FORMAT;
+
+/// Formato da textura de perfis IES (`ies_lights.rs` e `shaders/ies.wgsl`).
+pub const FRAME_LIGHTS_IES_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
 /// Capacidade de cada buffer do grupo de luzes.
 // spec: CONTRATO-CENA §3.6 — teto de luzes por snapshot no desktop (4.096); pontual/spot e área
@@ -190,6 +211,8 @@ pub struct FrameLightPacks {
     pub area: AreaLightPack,
     /// Luzes com `castShadow` que ganharam camada, **na ordem das camadas** (`info.y`).
     pub shadow: Vec<crate::lights::GpuLight>,
+    /// Luzes de área com `castShadow` que ganharam camada, **na ordem das camadas** (`info.z`).
+    pub area_shadow: Vec<GpuAreaLight>,
 }
 
 /// Buffer combinado das luzes do `fs_direct`: grupo 3 do passe direto.
@@ -201,10 +224,18 @@ pub struct FrameLights {
     area_count: wgpu::Buffer,
     /// Luzes com `castShadow` na ordem das camadas (`info.y`), lidas pelo compute `light-shadow`.
     shadow_storage: wgpu::Buffer,
+    /// Luzes de área com `castShadow` na ordem das camadas (`info.z`), lidas pelo compute `area-shadow`.
+    area_shadow_storage: wgpu::Buffer,
     /// Máscara `R32Float` em array, uma camada por luz com sombra; vive aqui porque o grupo 3 é um só.
     /// Mantida viva junto do `mask_view` (o view sozinho não é dono do recurso).
     _mask: wgpu::Texture,
     mask_view: wgpu::TextureView,
+    /// Máscara `R32Float` em array das luzes de área (W22a), mesmo motivo.
+    _area_mask: wgpu::Texture,
+    area_mask_view: wgpu::TextureView,
+    /// Perfis IES `R16Float` 128 × 64 em array, uma camada por luz com perfil (W22a).
+    _ies: wgpu::Texture,
+    ies_view: wgpu::TextureView,
     layout: wgpu::BindGroupLayout,
     bind: wgpu::BindGroup,
     width: u32,
@@ -259,8 +290,14 @@ fn shadow_mask_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// Entrada da textura de perfis IES (`texture_2d_array<f32>` `R16Float`, sem filtro: o shader lê
+/// quatro texels e interpola na mão, para GPU e CPU darem o mesmo valor).
+fn ies_texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    shadow_mask_entry(binding)
+}
+
 impl FrameLights {
-    /// Layout do grupo 3 do `fs_direct` (as cinco entradas da tabela do topo).
+    /// Layout do grupo 3 do `fs_direct` (as sete entradas da tabela do topo).
     ///
     /// `capacity` precisa ser ≥ 1: o buffer de storage tem de existir mesmo sem luzes na cena.
     #[must_use]
@@ -275,24 +312,42 @@ impl FrameLights {
                 uniform_entry::<AreaLightsCount>(2),
                 storage_entry(3, capacity, GPU_AREA_LIGHT_BYTES),
                 shadow_mask_entry(4),
+                shadow_mask_entry(5),
+                ies_texture_entry(6),
             ],
         })
     }
 
     /// Cria os buffers e o bind group com o layout já criado por
-    /// [`Self::create_bind_group_layout`] (o mesmo que o pipeline direto usa). A máscara nasce no
-    /// tamanho da tela (`width × height`, `RT_LIGHT_SHADOW_MAX` camadas).
+    /// [`Self::create_bind_group_layout`] (o mesmo que o pipeline direto usa). As máscaras nascem no
+    /// tamanho da tela (`width × height`, `RT_LIGHT_SHADOW_MAX` e `RT_AREA_SHADOW_MAX` camadas) e a
+    /// textura IES com `IES_PROFILE_MAX` camadas (vazia até `apply_ies`).
     #[must_use]
     pub fn new(gpu: &mut GpuContext, capacity: u32, layout: &wgpu::BindGroupLayout, width: u32, height: u32) -> Self {
         assert!(capacity > 0, "FrameLights: capacidade 0 não tem o que ligar");
-        let (mask, mask_view) = create_mask(gpu, width.max(1), height.max(1));
+        let width = width.max(1);
+        let height = height.max(1);
+        let (mask, mask_view) = create_mask(gpu, "light.shadow.mask", width, height, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_FORMAT);
+        let (area_mask, area_mask_view) = create_mask(gpu, "area.shadow.mask", width, height, RT_AREA_SHADOW_MAX, RT_AREA_SHADOW_FORMAT);
+        let (ies, ies_view) = create_ies(gpu);
         let device = &gpu.device;
         let point_storage = create_storage(device, "hestia.frame_lights.point", capacity, GPU_LIGHT_BYTES);
         let point_count = create_uniform(device, "hestia.frame_lights.point.count", std::mem::size_of::<LightsCount>() as u64);
         let area_storage = create_storage(device, "hestia.frame_lights.area", capacity, GPU_AREA_LIGHT_BYTES);
         let area_count = create_uniform(device, "hestia.frame_lights.area.count", std::mem::size_of::<AreaLightsCount>() as u64);
         let shadow_storage = create_storage(device, "hestia.frame_lights.shadow", RT_LIGHT_SHADOW_MAX, GPU_LIGHT_BYTES);
-        let bind = create_bind_group(device, layout, &point_count, &point_storage, &area_count, &area_storage, &mask_view);
+        let area_shadow_storage = create_storage(device, "hestia.frame_lights.area_shadow", RT_AREA_SHADOW_MAX, GPU_AREA_LIGHT_BYTES);
+        let bind = create_bind_group(
+            device,
+            layout,
+            &point_count,
+            &point_storage,
+            &area_count,
+            &area_storage,
+            &mask_view,
+            &area_mask_view,
+            &ies_view,
+        );
         Self {
             capacity,
             point_storage,
@@ -300,16 +355,21 @@ impl FrameLights {
             area_storage,
             area_count,
             shadow_storage,
+            area_shadow_storage,
             _mask: mask,
             mask_view,
+            _area_mask: area_mask,
+            area_mask_view,
+            _ies: ies,
+            ies_view,
             layout: layout.clone(),
             bind,
-            width: width.max(1),
-            height: height.max(1),
+            width,
+            height,
         }
     }
 
-    /// Recria a máscara no tamanho novo e o bind group do grupo 3. O chamador já zerou
+    /// Recria as máscaras no tamanho novo e o bind group do grupo 3. O chamador já zerou
     /// `GpuContext::texture_bytes` (o `FrameGraph::resize` faz isso antes de recontar).
     pub fn resize(&mut self, gpu: &mut GpuContext, width: u32, height: u32) {
         let width = width.max(1);
@@ -317,9 +377,12 @@ impl FrameLights {
         if self.width == width && self.height == height {
             return;
         }
-        let (mask, mask_view) = create_mask(gpu, width, height);
+        let (mask, mask_view) = create_mask(gpu, "light.shadow.mask", width, height, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_FORMAT);
+        let (area_mask, area_mask_view) = create_mask(gpu, "area.shadow.mask", width, height, RT_AREA_SHADOW_MAX, RT_AREA_SHADOW_FORMAT);
         self._mask = mask;
         self.mask_view = mask_view;
+        self._area_mask = area_mask;
+        self.area_mask_view = area_mask_view;
         self.bind = create_bind_group(
             &gpu.device,
             &self.layout,
@@ -328,12 +391,14 @@ impl FrameLights {
             &self.area_count,
             &self.area_storage,
             &self.mask_view,
+            &self.area_mask_view,
+            &self.ies_view,
         );
         self.width = width;
         self.height = height;
     }
 
-    /// Bind group do grupo 3 (uniform de contagem, storage dos dois tipos e a máscara de sombra).
+    /// Bind group do grupo 3 (contagens, storages das luzes, máscaras e perfis IES).
     #[must_use]
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind
@@ -351,18 +416,37 @@ impl FrameLights {
         &self.mask_view
     }
 
+    /// Buffer das luzes de área com `castShadow`, na ordem das camadas (`info.z`) — compute `area-shadow`.
+    #[must_use]
+    pub fn area_shadow_lights(&self) -> &wgpu::Buffer {
+        &self.area_shadow_storage
+    }
+
+    /// Visão da máscara `R32Float` em array das luzes de área (W22a).
+    #[must_use]
+    pub fn area_mask_view(&self) -> &wgpu::TextureView {
+        &self.area_mask_view
+    }
+
+    /// Visão da textura de perfis IES (`R16Float`, `texture_2d_array<f32>`).
+    #[must_use]
+    pub fn ies_view(&self) -> &wgpu::TextureView {
+        &self.ies_view
+    }
+
     /// Capacidade de cada buffer de luzes.
     #[must_use]
     pub const fn capacity(&self) -> u32 {
         self.capacity
     }
 
-    /// Bytes dos buffers do grupo 3 (contabilidade do working set). A máscara é uma textura e entra
-    /// na conta de `GpuContext::texture_bytes`, não aqui.
+    /// Bytes dos buffers do grupo 3 (contabilidade do working set). As máscaras e a textura IES são
+    /// texturas e entram na conta de `GpuContext::texture_bytes`, não aqui.
     #[must_use]
     pub fn bytes(&self) -> u64 {
         u64::from(self.capacity) * (GPU_LIGHT_BYTES as u64 + GPU_AREA_LIGHT_BYTES as u64)
             + u64::from(RT_LIGHT_SHADOW_MAX) * GPU_LIGHT_BYTES as u64
+            + u64::from(RT_AREA_SHADOW_MAX) * GPU_AREA_LIGHT_BYTES as u64
             + (std::mem::size_of::<LightsCount>() + std::mem::size_of::<AreaLightsCount>()) as u64
     }
 
@@ -392,13 +476,26 @@ impl FrameLights {
 
         let area_selection = select_lights(lights, LightClass::Area, self.capacity, camera);
         let area_subset: Vec<SceneLight> = area_selection.indices.iter().map(|&index| lights[index].clone()).collect();
-        let area = resolve_area_lights(&area_subset, self.capacity);
+        let mut area = resolve_area_lights(&area_subset, self.capacity);
+        // W22a: as camadas de sombra de área são as luzes com `castShadow` mais importantes; `info.z`
+        // vira o índice e o pacote sai na ordem das camadas para o compute `area-shadow`.
+        let area_layer_ids = select_area_shadow_lights(&area_subset, camera, RT_AREA_SHADOW_MAX);
+        let area_shadow = assign_area_shadow_layers(&mut area, &area_layer_ids, RT_AREA_SHADOW_MAX);
         if !area.lights.is_empty() {
             queue.write_buffer(&self.area_storage, 0, bytemuck::cast_slice(&area.lights));
         }
+        if !area_shadow.is_empty() {
+            queue.write_buffer(&self.area_shadow_storage, 0, bytemuck::cast_slice(&area_shadow));
+        }
+        // z = 0: nenhuma camada de área publicada; o passe de sombra chama `set_area_shadow_layers`.
         queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&area.counts()));
 
-        FrameLightPacks { point, area, shadow }
+        FrameLightPacks {
+            point,
+            area,
+            shadow,
+            area_shadow,
+        }
     }
 
     /// Publica quantas camadas de sombra foram desenhadas neste frame (`LightsCount.count.z`).
@@ -411,6 +508,49 @@ impl FrameLights {
             count: [light_count, self.capacity, layers, 0],
         };
         queue.write_buffer(&self.point_count, 0, bytemuck::bytes_of(&counts));
+    }
+
+    /// Publica quantas camadas de sombra de área foram desenhadas neste frame
+    /// (`AreaLightsCount.count.z`). `layers = 0` desliga a leitura da máscara de área.
+    pub fn set_area_shadow_layers(&self, queue: &wgpu::Queue, area_light_count: u32, layers: u32) {
+        let layers = layers.min(RT_AREA_SHADOW_MAX);
+        let counts = AreaLightsCount {
+            count: [area_light_count, self.capacity, layers, 0],
+        };
+        queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&counts));
+    }
+
+    /// Envia os perfis IES para a textura e carimba `info.w = camada + 1` nas luzes com perfil
+    /// (`0` = sem perfil). Devolve quantas luzes ganharam perfil.
+    ///
+    /// Reescreve os storages do ponto e da área (e as cópias das camadas de sombra) com os registros
+    /// carimbados. Sem nenhum perfil, **não escreve nada** e a cena fica bit a bit a de hoje.
+    pub fn apply_ies(&self, queue: &wgpu::Queue, packs: &mut FrameLightPacks, ies: &IesPack) -> u32 {
+        if ies.count() == 0 {
+            return 0;
+        }
+        write_ies_texture(queue, &self._ies, ies);
+        let point = ies_lights::stamp_point_pack(&mut packs.point, ies);
+        let area = ies_lights::stamp_area_pack(&mut packs.area, ies);
+        if !packs.point.lights.is_empty() {
+            queue.write_buffer(&self.point_storage, 0, bytemuck::cast_slice(&packs.point.lights));
+        }
+        if !packs.area.lights.is_empty() {
+            queue.write_buffer(&self.area_storage, 0, bytemuck::cast_slice(&packs.area.lights));
+        }
+        // As cópias na ordem das camadas de sombra vêm do `upload`; o `info.w` delas também precisa
+        // acompanhar, senão a luz sombreada perde o perfil. A camada de sombra é o `info[1]`.
+        let mut changed = false;
+        for record in &mut packs.shadow {
+            if let Some(source) = packs.point.lights.iter().find(|candidate| candidate.info[1] == record.info[1]) {
+                record.info[3] = source.info[3];
+                changed = true;
+            }
+        }
+        if changed {
+            queue.write_buffer(&self.shadow_storage, 0, bytemuck::cast_slice(&packs.shadow));
+        }
+        (point + area) as u32
     }
 }
 
@@ -446,30 +586,80 @@ fn assign_shadow_layers(pack: &mut LightPack, subset: &[SceneLight], camera: [f3
     shadow
 }
 
-fn create_mask(gpu: &mut GpuContext, width: u32, height: u32) -> (wgpu::Texture, wgpu::TextureView) {
+fn create_mask(gpu: &mut GpuContext, label: &str, width: u32, height: u32, layers: u32, format: wgpu::TextureFormat) -> (wgpu::Texture, wgpu::TextureView) {
     let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("light.shadow.mask"),
+        label: Some(label),
         size: wgpu::Extent3d {
             width,
             height,
-            depth_or_array_layers: RT_LIGHT_SHADOW_MAX,
+            depth_or_array_layers: layers,
         },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: RT_LIGHT_SHADOW_FORMAT,
+        format,
         usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
-    gpu.texture_bytes += crate::gpu::texture_bytes_for(RT_LIGHT_SHADOW_FORMAT, width, height) * u64::from(RT_LIGHT_SHADOW_MAX);
+    gpu.texture_bytes += crate::gpu::texture_bytes_for(format, width, height) * u64::from(layers);
     let view = texture.create_view(&wgpu::TextureViewDescriptor {
-        label: Some("light.shadow.mask.view"),
+        label: Some(label),
         dimension: Some(wgpu::TextureViewDimension::D2Array),
         ..wgpu::TextureViewDescriptor::default()
     });
     (texture, view)
 }
 
+/// Textura dos perfis IES (`R16Float`, 128 × 64, `IES_PROFILE_MAX` camadas), vazia até `apply_ies`.
+fn create_ies(gpu: &mut GpuContext) -> (wgpu::Texture, wgpu::TextureView) {
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("hestia.frame_lights.ies"),
+        size: wgpu::Extent3d {
+            width: IES_TEXTURE_WIDTH,
+            height: IES_TEXTURE_HEIGHT,
+            depth_or_array_layers: IES_PROFILE_MAX,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FRAME_LIGHTS_IES_FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    gpu.texture_bytes += crate::gpu::texture_bytes_for(FRAME_LIGHTS_IES_FORMAT, IES_TEXTURE_WIDTH, IES_TEXTURE_HEIGHT) * u64::from(IES_PROFILE_MAX);
+    let view = texture.create_view(&wgpu::TextureViewDescriptor {
+        label: Some("hestia.frame_lights.ies.view"),
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..wgpu::TextureViewDescriptor::default()
+    });
+    (texture, view)
+}
+
+/// Escreve as camadas do pacote IES na textura (`128 × 64 × camadas`, `R16Float`).
+fn write_ies_texture(queue: &wgpu::Queue, texture: &wgpu::Texture, ies: &IesPack) {
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        bytemuck::cast_slice(&ies.texels),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            // 128 texels de 2 B = 256 B por linha (o alinhamento exigido pelo wgpu).
+            bytes_per_row: Some(IES_TEXTURE_WIDTH * 2),
+            rows_per_image: Some(IES_TEXTURE_HEIGHT),
+        },
+        wgpu::Extent3d {
+            width: IES_TEXTURE_WIDTH,
+            height: IES_TEXTURE_HEIGHT,
+            depth_or_array_layers: ies.count(),
+        },
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
 fn create_bind_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
@@ -478,6 +668,8 @@ fn create_bind_group(
     area_count: &wgpu::Buffer,
     area_storage: &wgpu::Buffer,
     mask_view: &wgpu::TextureView,
+    area_mask_view: &wgpu::TextureView,
+    ies_view: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("hestia.frame_lights.bind"),
@@ -502,6 +694,14 @@ fn create_bind_group(
             wgpu::BindGroupEntry {
                 binding: 4,
                 resource: wgpu::BindingResource::TextureView(mask_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(area_mask_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(ies_view),
             },
         ],
     })

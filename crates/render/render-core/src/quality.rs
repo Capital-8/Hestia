@@ -49,6 +49,9 @@ pub struct QualityPlan {
     /// Raios de sombra do sol por pixel no passe `shadows-rt` (F4.3); `0` = RT desligado.
     /// Liga a partir de `high` e no still (`SPEC-GI-RT-SOMBRAS §7.4`).
     pub rt_shadow_samples: u32,
+    /// Amostras sobre o emissor, por pixel e por luz de área, no passe `area-shadow` (W22a);
+    /// `0` = passe desligado. Poucas na prévia, a referência estocástica na captura.
+    pub area_shadow_samples: u32,
     pub ao: AoPlan,
     pub texture_max_side: u32,
 }
@@ -107,6 +110,7 @@ impl QualityPlan {
             tier,
             shadow: shadow_plan(tier),
             rt_shadow_samples: rt_shadow_samples(tier),
+            area_shadow_samples: area_shadow_samples(tier),
             ao: ao_plan(tier),
             texture_max_side: tier_texture_max_side(tier),
         }
@@ -122,6 +126,7 @@ impl QualityPlan {
             tier: preview_tier,
             shadow: if settings.shadows.enabled { shadow_plan(shadow_tier) } else { SHADOW_OFF },
             rt_shadow_samples: if settings.shadows.enabled { rt_shadow_samples(shadow_tier) } else { 0 },
+            area_shadow_samples: if settings.shadows.enabled { area_shadow_samples(shadow_tier) } else { 0 },
             ao: ao_plan(preview_tier),
             texture_max_side: texture_max_side(settings, preview_tier),
         }
@@ -135,6 +140,7 @@ impl QualityPlan {
             tier,
             shadow: if settings.shadows.enabled { shadow_plan(tier) } else { SHADOW_OFF },
             rt_shadow_samples: if settings.shadows.enabled { rt_shadow_samples(tier) } else { 0 },
+            area_shadow_samples: if settings.shadows.enabled { area_shadow_samples(tier) } else { 0 },
             ao: ao_plan(tier),
             texture_max_side: texture_max_side(settings, tier),
         }
@@ -211,6 +217,24 @@ fn rt_shadow_samples(tier: Tier) -> u32 {
         Tier::Ultra => 4,
         // spec: SPEC-GI-RT-SOMBRAS §7.4 — still (`capture`) com 8 raios.
         Tier::Capture => 8,
+    }
+}
+
+/// Amostras sobre o emissor das luzes de área (W22a): poucas na prévia e a referência estocástica
+/// (32, o modo 2 do `SPEC-ILUMINACAO-ARTIFICIAL §2.1`) na captura. O custo é `amostras × pixels ×
+/// luzes de área com sombra` (`RT_AREA_SHADOW_MAX` camadas).
+fn area_shadow_samples(tier: Tier) -> u32 {
+    match tier {
+        // spec: SPEC-ILUMINACAO-ARTIFICIAL §2.1 — a prévia usa poucas amostras (escolha nossa: 2 no `draft`).
+        Tier::Draft => 2,
+        // spec: SPEC-ILUMINACAO-ARTIFICIAL §2.1 — a prévia usa poucas amostras (escolha nossa: 4 no `medium`).
+        Tier::Medium => 4,
+        // spec: SPEC-ILUMINACAO-ARTIFICIAL §2.1 — 8 amostras no `high` (escolha nossa).
+        Tier::High => 8,
+        // spec: SPEC-ILUMINACAO-ARTIFICIAL §2.1 — 16 amostras no `ultra` (escolha nossa).
+        Tier::Ultra => 16,
+        // spec: SPEC-ILUMINACAO-ARTIFICIAL §2.1 — o modo 2 de referência estocástica usa 32 amostras.
+        Tier::Capture => 32,
     }
 }
 
@@ -342,6 +366,26 @@ mod tests {
         assert_eq!(shadow_of(plan), (4, 4_096, 8, 8));
         assert_eq!(ao_of(plan), (false, 8, 4));
         assert_eq!(plan.texture_max_side, 8_192);
+    }
+
+    #[test]
+    fn area_shadow_cresce_do_preview_para_a_captura_e_desliga_com_a_sombra() {
+        // W22a: poucas amostras na prévia, a referência estocástica (32) na captura.
+        assert_eq!(QualityPlan::for_tier(Tier::Draft).area_shadow_samples, 2);
+        assert_eq!(QualityPlan::for_tier(Tier::Medium).area_shadow_samples, 4);
+        assert_eq!(QualityPlan::for_tier(Tier::High).area_shadow_samples, 8);
+        assert_eq!(QualityPlan::for_tier(Tier::Ultra).area_shadow_samples, 16);
+        assert_eq!(QualityPlan::for_tier(Tier::Capture).area_shadow_samples, 32);
+
+        // Segue a mesma precedência de sombra do RT e o on/off de `shadows.enabled`.
+        let mut settings = RenderSettings::default();
+        assert_eq!(QualityPlan::for_preview(&settings).area_shadow_samples, 4);
+        settings.quality.preview = PreviewQuality::High;
+        settings.shadows.quality = QualityLevel::Draft;
+        assert_eq!(QualityPlan::for_preview(&settings).area_shadow_samples, 2);
+        settings.shadows.enabled = false;
+        assert_eq!(QualityPlan::for_preview(&settings).area_shadow_samples, 0);
+        assert_eq!(QualityPlan::for_capture(&settings).area_shadow_samples, 0);
     }
 
     #[test]
