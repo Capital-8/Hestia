@@ -77,9 +77,33 @@ fn literais_do_kernel_no_wgsl_batem_com_bloom_rs() {
 #[test]
 fn uniforme_do_bloom_leva_o_limiar_so_no_primeiro_nivel() {
     let plan = BloomPlan::default();
-    let down = BloomUniform::new(&plan, true);
+    let down = BloomUniform::new(&plan, true, false);
     assert_eq!(down.shape, [0.0, 0.0, 0.5, 1.0]);
     assert_eq!(down.flags, [1, 0, 0, 0]);
-    let next = BloomUniform::new(&plan, false);
+    let next = BloomUniform::new(&plan, false, false);
     assert_eq!(next.flags, [0, 0, 0, 0]);
+    // W26c: o nível 0 do frame graph também pesa o fundo (céu 0,15; chão sintético fora).
+    let fundo = BloomUniform::new(&plan, true, true);
+    assert_eq!(fundo.flags, [1, 1, 0, 0]);
+}
+
+#[test]
+fn shader_do_bloom_atenua_o_fundo_no_primeiro_nivel() {
+    use render_post::bloom::{BLOOM_BACKGROUND_ATTENUATION, BLOOM_SYNTHETIC_GROUND_WEIGHT};
+    let module = validate("bloom", BLOOM_SHADER);
+    for name in ["gbuffer_depth", "gbuffer_ext"] {
+        let binding = module
+            .global_variables
+            .iter()
+            .find_map(|(_, variable)| (variable.name.as_deref() == Some(name)).then_some(variable.binding))
+            .flatten()
+            .unwrap_or_else(|| panic!("{name} declarado no bloom.wgsl"));
+        assert_eq!((binding.group, binding.binding), (1, if name == "gbuffer_depth" { 4 } else { 5 }));
+    }
+    assert_eq!(wgsl_const_f32(BLOOM_SHADER, "BACKGROUND_ATTENUATION"), BLOOM_BACKGROUND_ATTENUATION);
+    assert_eq!(wgsl_const_f32(BLOOM_SHADER, "SYNTHETIC_GROUND_WEIGHT"), BLOOM_SYNTHETIC_GROUND_WEIGHT);
+    assert!(
+        BLOOM_SHADER.contains("textureStore(dst_tex, id.xy, vec4<f32>(sanitize(acc * background_weight(id.xy)), 1.0));"),
+        "o primeiro downsample precisa aplicar o peso do fundo"
+    );
 }

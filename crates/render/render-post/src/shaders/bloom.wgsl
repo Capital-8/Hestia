@@ -19,6 +19,9 @@ struct Bloom {
 @group(1) @binding(1) var source_sampler: sampler;
 @group(1) @binding(2) var dst_tex: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(3) var blend_tex: texture_2d<f32>;
+// W26c: fundo do mundo no primeiro downsample. `depth <= 0` = céu; `ext.a > 0,5` = chão sintético.
+@group(1) @binding(4) var gbuffer_depth: texture_depth_2d;
+@group(1) @binding(5) var gbuffer_ext: texture_2d<f32>;
 
 // spec: SPEC-POST-AA-LENTE §2.2 — k = 1e-4 na média de Karis.
 const KARIS_K: f32 = 0.0001;
@@ -32,6 +35,11 @@ const W_AXIAL: f32 = 0.0625;
 const W_DIAGONAL: f32 = 0.03125;
 // spec: SPEC-POST-AA-LENTE §2.2 — FIX_INFINITE_FLOATS satura em ±65504.
 const FLOAT_MAX: f32 = 65504.0;
+// spec: SPEC-POST-AA-LENTE §2.5 — `if (depth == FAR) pixoutput.xyz *= 0.15` no `BlurDownsample`.
+const BACKGROUND_ATTENUATION: f32 = 0.15;
+// fonte: decisão W26c — o chão sintético é auxiliar de visibilidade, não radiação do projeto: ele
+// fica fora do bloom (senão o plano enorme lavava o piso/laje/terreno coplanar que só cobre).
+const SYNTHETIC_GROUND_WEIGHT: f32 = 0.0;
 
 const CORNERS: array<vec2<f32>, 4> = array<vec2<f32>, 4>(
     vec2<f32>(-1.0, -1.0),
@@ -67,6 +75,25 @@ fn sanitize(c: vec3<f32>) -> vec3<f32> {
 
 fn karis(c: vec3<f32>) -> vec3<f32> {
     return c / (1.0 + luma(c) * KARIS_K);
+}
+
+// Peso do fundo no primeiro nível do down: 1 (projeto), `BACKGROUND_ATTENUATION` (céu) ou
+// `SYNTHETIC_GROUND_WEIGHT` (chão sintético, marcado em `ext.a`). Só é chamado com `flags.y = 1`;
+// nos demais níveis o peso é 1.
+fn background_weight(id: vec2<u32>) -> f32 {
+    if (bloom.flags.y == 0u) {
+        return 1.0;
+    }
+    // O nível 0 tem exatamente metade da tela (fonte do bloom): `id·2` é o texel de origem.
+    let size = vec2<i32>(textureDimensions(gbuffer_depth));
+    let src = clamp(vec2<i32>(id) * 2, vec2<i32>(0), max(size - vec2<i32>(1), vec2<i32>(0)));
+    if (textureLoad(gbuffer_depth, src, 0) <= 0.0) {
+        return BACKGROUND_ATTENUATION;
+    }
+    if (textureLoad(gbuffer_ext, src, 0).a > 0.5) {
+        return SYNTHETIC_GROUND_WEIGHT;
+    }
+    return 1.0;
 }
 
 // Limiar suave em luminância: degrau quando knee = 0, `smoothstep` quando knee > 0.
@@ -118,7 +145,7 @@ fn cs_down(@builtin(global_invocation_id) id: vec3<u32>) {
         acc += tap(uv + DIAGONALS[q] * texel) * W_DIAGONAL;
         acc += tap(uv + AXIALS[q] * texel) * W_AXIAL;
     }
-    textureStore(dst_tex, id.xy, vec4<f32>(sanitize(acc), 1.0));
+    textureStore(dst_tex, id.xy, vec4<f32>(sanitize(acc * background_weight(id.xy)), 1.0));
 }
 
 @compute @workgroup_size(8, 8, 1)
