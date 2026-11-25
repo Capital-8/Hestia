@@ -326,6 +326,7 @@ export class IntegracaoRenderView {
       cameraAtual: () => store.cameraAtual(),
       cameraInicialDaSessao: () => store.cameraInicialDaSessao(),
       caixaDaCenaAtual: () => store.caixaDaCenaAtual(),
+      cenaAtual: () => store.cenaAtual(),
       definirModo: (modo) => store.definirModo(modo),
       abaOculta: () => store.abaOculta(),
       abaVisivel: () => store.abaVisivel(),

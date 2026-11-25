@@ -142,7 +142,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     : s.state === 'rendering-still' ? t('rv_capture_blocked_rendering') : null;
 
   const textosHud: RenderHudTextos = {
-    modos: { orbit: t('rv_nav_orbit'), fly: t('rv_nav_fly') },
+    modos: { livre: t('rv_nav_livre'), orbit: t('rv_nav_orbit'), fly: t('rv_nav_fly') },
     backends: { nativo: t('rv_status_backend_native'), wasm: t('rv_status_backend_wasm'), indisponivel: t('rv_status_backend_absent') },
     pausar: t('rv_session_pause'),
     retomar: t('rv_session_resume'),
@@ -238,7 +238,9 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const ui: RenderPanelUiState = { advanced: s.panel.advanced, openSections: s.panel.openSections };
 
   const dicas = {
-    contexto: t(s.navMode === 'orbit' ? 'rv_hud_tip_orbit' : 'rv_hud_tip_fly'),
+    contexto: t(
+      s.navMode === 'livre' ? 'rv_hud_tip_livre' : s.navMode === 'fly' ? 'rv_hud_tip_fly' : 'rv_hud_tip_orbit',
+    ),
     atalhos: t('rv_hud_shortcuts'),
   };
 

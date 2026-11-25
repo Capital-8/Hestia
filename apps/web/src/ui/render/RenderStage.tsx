@@ -21,6 +21,7 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
 import type { PreviewChannel, RenderCamera } from '@hestia/plugin-api';
 import type { Caixa3 } from '../../render/camera/orbit.ts';
+import type { CenaPick } from '../../render/camera/pick.ts';
 import {
   emCampoEditavel,
   montarEntradaCamera as montarEntradaCameraPadrao,
@@ -52,6 +53,8 @@ export interface RenderStageSessao {
   cameraAtual(): RenderCamera;
   cameraInicialDaSessao(): RenderCamera;
   caixaDaCenaAtual(): Caixa3 | null;
+  /** W28-C1: snapshot da cena para o raycast da navegação livre; ausente = sem acerto. */
+  cenaAtual?(): CenaPick | null;
   definirModo(modo: RenderNavMode): void;
   /** Pausa automática por aba oculta (`FLUXO §3.2`). */
   abaOculta?(): void;
@@ -269,9 +272,9 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       aoFps: (valor: number) => {
         setFps((anterior) => (Math.abs(anterior - valor) < 0.5 ? anterior : valor));
         const base = entradaRef.current?.velocidadeBase();
-        const emVoo = entradaRef.current?.modo() === 'fly';
+        const emMovimento = entradaRef.current?.modo() !== 'orbit';
         setVelocidade((anterior) => {
-          if (!emVoo) return anterior === null ? anterior : null;
+          if (!emMovimento) return anterior === null ? anterior : null;
           return typeof base === 'number' && Number.isFinite(base) && base !== anterior ? base : anterior;
         });
       },
@@ -431,7 +434,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         modoRef.current = novo;
         setModo(novo);
         sessaoRef.current.definirModo(novo);
-        if (novo === 'fly') loopRef.current?.iniciar();
+        if (novo !== 'orbit') loopRef.current?.iniciar();
         else loopRef.current?.parar();
       },
       aoPausar: () => {
@@ -451,6 +454,8 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         else setDicasVisiveis((visivel) => !visivel);
       },
       aoEscapar: () => acoesRef.current?.aoEscapar?.(),
+      cena: () => sessaoRef.current.cenaAtual?.() ?? null,
+      aoAtividade: () => loopRef.current?.iniciar(),
       ...(ceuRef.current
         ? {
             aoCeu: (fase: FaseCeu, tipo: TipoCeu, px: number) => {
@@ -475,6 +480,8 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
 
     const entrada = ganchos.montarEntradaCamera(canvas as unknown as AlvoCamera, window as unknown as JanelaCamera, acoesEntrada, modoRef.current);
     entradaRef.current = entrada;
+    entrada.definirLarguraViewport(capacidadesRef.current.largura);
+    entrada.definirAlturaViewport(capacidadesRef.current.altura);
     if (ativaRef.current && typeof document !== 'undefined' && document.activeElement !== canvas && !emCampoEditavel(document.activeElement)) {
       canvas.focus();
     }
@@ -488,10 +495,9 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       const dt = Math.max(0, Math.min(50, agora - anterior));
       anterior = agora;
       const entradaAtual = entradaRef.current;
-      entradaAtual?.aoQuadro(dt);
-      // Fora do Voo nada consome `dt` (`input.ts` retorna cedo): segurar o rAF evita acordar a
-      // thread a 60 Hz à toa em Órbita (B2).
-      if (!requisitarQuadro || entradaAtual?.modo() !== 'fly') {
+      const continua = entradaAtual?.aoQuadro(dt) ?? false;
+      // O livre mantém o rAF só enquanto há tecla/inércia; a órbita legada retorna cedo e para (B2).
+      if (!requisitarQuadro || !continua) {
         rodando = false;
         quadro = 0;
         return;
@@ -510,7 +516,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       quadro = 0;
     };
     loopRef.current = { iniciar, parar };
-    if (modoRef.current === 'fly') iniciar();
+    if (modoRef.current !== 'orbit') iniciar();
 
     return () => {
       parar();
@@ -527,9 +533,15 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
     // M9: a faixa também muda o modo direto na casca; leva à sessão para o snapshot (e o F5) não
     // voltarem ao valor antigo na próxima notificação.
     sessaoRef.current.definirModo(hud.modo);
-    if (hud.modo === 'fly') loopRef.current?.iniciar();
+    if (hud.modo !== 'orbit') loopRef.current?.iniciar();
     else loopRef.current?.parar();
   }, [hud.modo]);
+
+  // W28-C1: raycast em pixels do buffer (o canvas é só escalado pelo CSS).
+  useEffect(() => {
+    entradaRef.current?.definirLarguraViewport(capacidades.largura);
+    entradaRef.current?.definirAlturaViewport(capacidades.altura);
+  }, [capacidades.largura, capacidades.altura]);
 
   const larguraHud = resolucaoQuadro?.largura ?? capacidades.largura;
   const alturaHud = resolucaoQuadro?.altura ?? capacidades.altura;
@@ -576,7 +588,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         altura={alturaHud}
         backend={backendHud}
         dicasVisiveis={dicasVisiveis && !repouso}
-        velocidade={modo === 'fly' ? velocidade ?? hud.velocidade ?? null : null}
+        velocidade={modo !== 'orbit' ? velocidade ?? hud.velocidade ?? null : null}
         {...(onPausar ? { onPausar } : {})}
         {...(onGaleria ? { onGaleria } : {})}
         {...(onCapturar ? { onCapturar } : {})}

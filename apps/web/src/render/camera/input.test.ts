@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { SceneCamera } from '@hestia/plugin-api';
 import { EntradaCamera, emCampoEditavel, TECLAS_FERRAMENTA, type AcoesEntradaCamera, type EventoTecla } from './input.ts';
 import type { FaseCeu, TipoCeu } from './atalhosCeu.ts';
+import type { RenderNavMode } from '../session/types.ts';
 import { CAMERA_TESTE } from '../session/testkit.ts';
 
 interface EventoControlado {
@@ -36,7 +37,7 @@ function tecla(key: string, extra: Partial<EventoTecla> = {}): EventoControlado 
 
 function acoesIniciais(cameraInicial: SceneCamera = CAMERA_TESTE) {
   let camera = cameraInicial;
-  let modo: 'orbit' | 'fly' = 'orbit';
+  let modo: RenderNavMode = 'orbit';
   const cameras: SceneCamera[] = [];
   const chamadas: string[] = [];
   const acoes: AcoesEntradaCamera = {
@@ -188,7 +189,7 @@ describe('EntradaCamera — voo e mouse', () => {
     entrada.aoKeyUp(tecla('w').evento);
   });
 
-  it('Shift triplica e Alt reduz a velocidade; roda ajusta a base', () => {
+  it('Shift quadruplica e Alt reduz a velocidade; roda ajusta a base', () => {
     const a = acoesIniciais({ ...CAMERA_TESTE, target: { x: 13, y: -18, z: 10 } });
     const entrada = new EntradaCamera(a.acoes, 'fly');
     entrada.definirFoco(true);

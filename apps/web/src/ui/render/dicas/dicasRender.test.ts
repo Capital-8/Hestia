@@ -57,25 +57,25 @@ describe('linhas de céu derivadas de ATALHOS_CEU', () => {
     expect(grupos.find((grupo) => grupo.id === 'ceu')?.itens).toEqual(linhasCeu(TABELA_TESTE));
   });
 
-  it('navegação lista só atalhos reais do input (amostra literal)', () => {
+  it('navegação lista só gestos reais de NAVEGACAO_ENSCAPE (amostra literal)', () => {
     const navegacao = gruposDicas(TABELA)[0];
     if (!navegacao) throw new Error('grupo de navegação ausente');
     expect(navegacao.itens.map((item) => item.id)).toEqual([
-      'nav-orbita',
       'nav-olhar',
+      'nav-orbitar',
       'nav-pan',
       'nav-roda',
+      'nav-andar',
       'nav-setas',
-      'nav-zoom',
-      'nav-modos',
-      'nav-wasd',
-      'nav-qe',
+      'nav-q/e',
       'nav-velocidade',
       'nav-enquadrar',
       'nav-home',
       'nav-escapar',
     ]);
-    expect(navegacao.itens.find((item) => item.id === 'nav-velocidade')?.teclas).toEqual(['Shift', 'Alt']);
+    expect(navegacao.itens.find((item) => item.id === 'nav-velocidade')?.teclas).toEqual(['Shift', 'Ctrl']);
+    expect(navegacao.itens.find((item) => item.id === 'nav-orbitar')?.botoes).toEqual(['direito']);
+    expect(navegacao.itens.find((item) => item.id === 'nav-pan')?.botoes).toEqual(['meio']);
   });
 });
 
@@ -85,7 +85,7 @@ describe('chaves i18n do cartão nos sete idiomas', () => {
 
   it('toda chave de grupo/item/global existe e não está vazia em pt, en, es, de, fr, it e pl', () => {
     const chaves = [...chavesDicas(gruposDicas(TABELA)), ...CHAVES_GLOBAIS];
-    expect(chaves.length).toBe(34);
+    expect(chaves.length).toBe(32);
     for (const [lang, dicionario] of Object.entries(DICIONARIOS)) {
       for (const chave of chaves) {
         const texto = (dicionario as Record<string, string>)[chave] ?? '';

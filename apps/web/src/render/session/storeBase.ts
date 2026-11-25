@@ -6,7 +6,7 @@
  * `UiState` ou `DialogKind`.
  */
 
-import { type RenderCamera, type RenderSettings } from '@hestia/plugin-api';
+import { type RenderCamera, type RenderSettings, type SceneSnapshot } from '@hestia/plugin-api';
 import { type Caixa3, cameraInicial } from '../camera/orbit.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { backendDoSupervisor, relogioSessaoPadrao, type BackendRender, type RelogioSessao } from './boot.ts';
@@ -68,7 +68,7 @@ export class RenderSessionBase {
 
   protected estadoAtual: RenderSessionState = 'idle';
   protected pausa: RenderPauseReason | null = null;
-  protected navMode: RenderNavMode = 'orbit';
+  protected navMode: RenderNavMode = 'livre';
   protected readonly canal: CanalCena;
   protected settings: RenderSettings | null = null;
   protected settingsRev = 0;
@@ -184,6 +184,11 @@ export class RenderSessionBase {
 
   caixaDaCenaAtual(): Caixa3 | null {
     return this.canal.caixaAtual();
+  }
+
+  /** Snapshot atual para o raycast da navegação livre (na mesma revisão enviada ao render). */
+  cenaAtual(): SceneSnapshot | null {
+    return this.canal.cenaAtual();
   }
 
   cameraInicialDaSessao(): RenderCamera {

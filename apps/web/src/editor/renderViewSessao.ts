@@ -104,7 +104,7 @@ export function lerCascaRender(): CascaRenderSalva | null {
     if (!panel || !panelSession) return null;
     const camera = cameraValidaSalva(o.camera);
     return {
-      navMode: o.navMode === 'fly' ? 'fly' : 'orbit',
+      navMode: o.navMode === 'fly' ? 'fly' : o.navMode === 'livre' ? 'livre' : 'orbit',
       panel,
       panelSession,
       ...(camera ? { camera } : {}),

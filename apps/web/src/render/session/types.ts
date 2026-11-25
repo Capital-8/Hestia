@@ -27,8 +27,11 @@ export type RenderSessionState = 'idle' | 'preparing' | 'preview' | 'rendering-s
 /** Motivo da pausa (`FLUXO §3.2/§3.8`). Só `hidden`/`inactive`/`gallery` retomam sozinhos. */
 export type RenderPauseReason = 'user' | 'hidden' | 'inactive' | 'gallery';
 
-/** Modo de navegação (`UI §6.1/§6.2`). */
-export type RenderNavMode = 'orbit' | 'fly';
+/**
+ * Modo de navegação (`UI §6.1/§6.2`). W28-C1: `livre` (Enscape) é o padrão; `orbit`/`fly` ficam
+ * por compatibilidade (atalhos `1`/`2` e cascas antigas).
+ */
+export type RenderNavMode = 'livre' | 'orbit' | 'fly';
 
 /** Etapas nomeadas da preparação (`FLUXO §3.2`; `E2` — sem % inventado). */
 export type RenderPrepareStep = 'backend' | 'handshake' | 'cena' | 'settings' | 'primeiro-frame';
