@@ -47,6 +47,10 @@ pub const GBUFFER_EXT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Un
 pub const GBUFFER_GEOM_NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 /// `gbuffer.velocity`: velocidade em UV (`Rg16Float`).
 pub const GBUFFER_VELOCITY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+// spec: WebGPU §render target byte cost — albedo 8 + normal 8 + material 8 + geomNormal 4 + velocity 4 + ext 8.
+/// Bytes por amostra dos alvos de cor do G-buffer, como o wgpu conta (com alinhamento).
+pub const GBUFFER_BYTES_PER_SAMPLE: u32 = 40;
+
 /// Os seis alvos de cor do GBuffer, na ordem dos `@location` do fragmento (`ext` é o último).
 pub const GBUFFER_COLOR_FORMATS: [wgpu::TextureFormat; 6] = [
     GBUFFER_ALBEDO_FORMAT,
@@ -262,5 +266,28 @@ mod tests {
             crate::gpu::texture_bytes_for(SKY_IRRADIANCE_FORMAT, SKY_IRRADIANCE_SIDE, SKY_IRRADIANCE_SIDE),
             16
         );
+    }
+}
+
+#[cfg(test)]
+mod byte_cost_tests {
+    use super::*;
+
+    /// O mesmo cálculo da validação do wgpu: cada alvo alinhado e somado pelo seu custo. Pega na CPU o erro
+    /// "total number of bytes per sample in color attachments exceeds the limit", que antes só aparecia na GPU.
+    #[test]
+    fn alvos_do_gbuffer_cabem_no_limite_pedido_ao_dispositivo() {
+        let total = GBUFFER_COLOR_FORMATS.iter().fold(0u32, |sum, format| {
+            let align = format.target_component_alignment().expect("formato de alvo");
+            sum.next_multiple_of(align) + format.target_pixel_byte_cost().expect("formato de alvo")
+        });
+        assert_eq!(total, GBUFFER_BYTES_PER_SAMPLE);
+        let adapter = wgpu::Limits {
+            max_color_attachment_bytes_per_sample: 128,
+            ..wgpu::Limits::default()
+        };
+        assert!(total <= crate::gpu::raster_limits(&adapter).max_color_attachment_bytes_per_sample);
+        // Adaptador no mínimo do padrão: nunca pede mais do que ele oferece.
+        assert_eq!(crate::gpu::raster_limits(&wgpu::Limits::default()).max_color_attachment_bytes_per_sample, 32);
     }
 }

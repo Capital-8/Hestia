@@ -75,6 +75,18 @@ pub struct GpuContext {
     pub buffer_bytes: u64,
 }
 
+/// Limites pedidos ao dispositivo: o padrão do wgpu, com espaço para os alvos do G-buffer (o `ext` do
+/// clearcoat/subsurface leva o total a [`crate::gbuffer::GBUFFER_BYTES_PER_SAMPLE`], acima do padrão de 32).
+/// Nunca pede mais do que o adaptador oferece.
+#[must_use]
+pub fn raster_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
+    let mut limits = wgpu::Limits::default();
+    limits.max_color_attachment_bytes_per_sample = limits
+        .max_color_attachment_bytes_per_sample
+        .max(crate::gbuffer::GBUFFER_BYTES_PER_SAMPLE.min(adapter.max_color_attachment_bytes_per_sample));
+    limits
+}
+
 impl GpuContext {
     /// Cria o contexto (assíncrono, funciona no nativo e no worker web).
     pub async fn new() -> Result<Self, GpuError> {
@@ -92,7 +104,7 @@ impl GpuContext {
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("hestia-raster"),
                 required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::default(),
+                required_limits: raster_limits(&adapter.limits()),
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 memory_hints: wgpu::MemoryHints::Performance,
                 trace: wgpu::Trace::Off,
