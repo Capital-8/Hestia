@@ -38,18 +38,20 @@ fn main() {
         height: None,
         ..Default::default()
     };
+    // (nome, luzes, nuvens, hora)
+    let duas = || vec![luz("a", 0.0, 64.0), luz("b", 2.0, 64.0)];
     let casos: Vec<(&str, Vec<SceneLight>, f64, f64)> = vec![
-        ("sem_luzes_bloom0", vec![], 0.0, 12.0),
-        ("noite_sem_luzes", vec![], 0.1, 0.0),
-        ("noite_2x_64cd", vec![luz("a", 0.0, 64.0), luz("b", 2.0, 64.0)], 0.1, 0.0),
-        ("noite_2x_1000cd", vec![luz("a", 0.0, 1000.0), luz("b", 2.0, 1000.0)], 0.1, 0.0),
-        ("dia_2x_1000cd", vec![luz("a", 0.0, 1000.0), luz("b", 2.0, 1000.0)], 0.1, 12.0),
+        ("base_sem_nuvem", vec![], 0.0, 12.0),
+        ("nuvem_04", vec![], 0.4, 12.0),
+        ("nuvem_04_poente", vec![], 0.4, 17.25),
+        ("luzes_sem_nuvem", duas(), 0.0, 12.0),
+        ("luzes_com_nuvem", duas(), 0.4, 12.0),
     ];
-    for (nome, luzes, bloom, hora) in casos {
+    for (nome, luzes, nuvens, hora) in casos {
         let mut snap = base.clone();
         snap.lights = luzes;
         let mut settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
-        settings.atmosphere.grade.bloom = bloom;
+        settings.atmosphere.clouds.density = nuvens;
         settings.atmosphere.time_of_day = hora;
         let mut ultimo = None;
         let mut ms = Vec::new();

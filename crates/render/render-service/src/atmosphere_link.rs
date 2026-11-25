@@ -112,7 +112,20 @@ pub struct AtmospherePlan {
     pub steps: AtmosphereSteps,
 }
 
+/// Nuvens no render de produção. **Desligadas** (2026-11-24, teste do dono): a marcha sem cache nem acúmulo temporal
+/// saía em estrias e pontos, custava +32 ms por quadro a 960×540 numa RX 580 e a sombra de nuvem 1×1 (um único ponto)
+/// apagava o sol da cena inteira. O módulo e os testes continuam; religar só com cache por direção e sombra por ponto.
+pub const CLOUDS_IN_PRODUCTION: bool = false;
+
 impl AtmospherePlan {
+    /// Aplica os interruptores de produção ao plano decidido pelos settings.
+    #[must_use]
+    pub fn for_production(mut self) -> Self {
+        self.clouds = self.clouds && CLOUDS_IN_PRODUCTION;
+        self.cloud_shadow = self.cloud_shadow && CLOUDS_IN_PRODUCTION;
+        self
+    }
+
     /// Decide os sub-passos da atmosfera a partir dos settings e do preset.
     ///
     /// `capture = true` (still) força os passos máximos (`SPEC-QUALIDADE-PRESETS`); a prévia segue

@@ -708,7 +708,7 @@ impl FrameGraph {
             .ok_or_else(|| FrameError::InvalidCamera("view-projection sem inversa".to_owned()))?;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let sky = SkyParams::from_settings(settings);
-        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, matches!(exposure, ExposureFrame::Still { .. }));
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, matches!(exposure, ExposureFrame::Still { .. })).for_production();
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
