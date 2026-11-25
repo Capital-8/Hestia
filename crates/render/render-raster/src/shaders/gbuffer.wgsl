@@ -1,4 +1,4 @@
-// GBuffer v2 (F2.1) com materiais na GPU (F2.2): cinco saídas de cor + profundidade reverse-Z.
+// GBuffer v3 (W24) com materiais na GPU (F2.2): seis saídas de cor + profundidade reverse-Z.
 //   @location(0) albedo        Rgba8UnormSrgb  — cor linear = textura sRGB decodificada × fator (tint em linear);
 //                                                `a` = AO do slot (canal R), 1,0 sem textura (W20d)
 //   @location(1) normalRough   Rgba16Float     — normal de mundo `xyz` (com normal map), rugosidade `w` filtrada
@@ -6,6 +6,7 @@
 //                                                1 bit de specular desligado (W20d; specular 0,5 reconstruído no `screen.wgsl`)
 //   @location(3) geomNormal    Rg16Float       — normal facetada (`cross(dpdx, dpdy)`) octaédrica
 //   @location(4) velocity      Rg16Float       — `(ndc_atual − ndc_anterior) * 0,5`, y invertido
+//   @location(5) ext           Rgba8Unorm      — clearcoat, √clearcoatRoughness, subsurface (W21/W24)
 // A geometria já chega em espaço de mundo (baked no upload). O material é um por draw: o índice
 // vem do `instance_index` (= `first_instance` do draw) e lê a tabela `materials` (grupo 1).
 
@@ -22,6 +23,8 @@ struct MaterialGpu {
     flags: vec4<u32>,
     // rgb: cor linear do fator emissivo; a: intensidade (cd/m² = rgb · a · textura). Zero desliga (W20d).
     emissive: vec4<f32>,
+    // x: clearcoat; y: clearcoatRoughness; z: subsurface; w: thickness (W21).
+    ext: vec4<f32>,
 };
 
 @group(1) @binding(0) var<storage, read> materials: array<MaterialGpu>;
@@ -138,6 +141,7 @@ struct GBufferOut {
     @location(2) material: vec4<f32>,
     @location(3) geom_normal: vec2<f32>,
     @location(4) velocity: vec2<f32>,
+    @location(5) ext: vec4<f32>,
 };
 
 // Uniformidade: todas as derivadas e amostragens ficam fora de `if`/`discard` (o `discard` é o
@@ -220,6 +224,11 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
         emissive_encode(emissive_radiance.g),
         f32((emissive_b_bits << 1u) | specular_off) / 255.0,
     );
+    // W21/W24: alvo próprio `gbuffer.ext` — r = clearcoat, g = √clearcoatRoughness (0 quando o coat
+    // está desligado), b = subsurface, a = 0. Espelho CPU: `material::encode_clearcoat*`.
+    let coat = clamp(m.ext.x, 0.0, 1.0);
+    let coat_roughness = select(0.0, sqrt(clamp(m.ext.y, 0.0, 1.0)), coat > 0.0);
+    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), 0.0);
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);

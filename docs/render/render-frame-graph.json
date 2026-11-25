@@ -61,11 +61,12 @@
         "gbuffer.albedo",
         "gbuffer.normalRough",
         "gbuffer.material",
+        "gbuffer.ext",
         "gbuffer.geomNormal",
         "gbuffer.velocity",
         "gbuffer.depth"
       ],
-      "note": "Culling CPU + GBuffer v2 (PLANO-F2 §2.1): albedo sRGB (decode EOTF exata, DV-11), normal+roughness, material, normal geométrica, velocidade e profundidade reverse-Z."
+      "note": "Culling CPU + GBuffer v3 (PLANO-F2 §2.1, W24): albedo sRGB (decode EOTF exata, DV-11), normal+roughness, material, material estendido (clearcoat/subsurface, alvo próprio), normal geométrica, velocidade e profundidade reverse-Z; 28 B/px."
     },
     {
       "id": "shadows-csm",
@@ -110,6 +111,7 @@
         "gbuffer.albedo",
         "gbuffer.normalRough",
         "gbuffer.material",
+        "gbuffer.ext",
         "gbuffer.depth",
         "shadow.csm",
         "shadow.rt",
@@ -162,6 +164,7 @@
         "gbuffer.albedo",
         "gbuffer.normalRough",
         "gbuffer.material",
+        "gbuffer.ext",
         "gbuffer.depth",
         "sky.color",
         "gi.diffuse",

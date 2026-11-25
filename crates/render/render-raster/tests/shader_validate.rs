@@ -39,8 +39,9 @@ fn shaders_do_raster_parseiam_e_validam_na_cpu() {
     }
 }
 
-/// W20d: o `MaterialGpu` do WGSL tem de continuar do mesmo tamanho que o Rust (96 B) e o grupo 1 do
-/// GBuffer tem de expor as seis texturas (cor, normal, roughness, metalness, AO, emissivo).
+/// W20d/W24: o `MaterialGpu` do WGSL tem de continuar do mesmo tamanho que o Rust (112 B, com o
+/// emissivo da W20d e o `ext` da W21/W24) e o grupo 1 do GBuffer tem de expor as seis texturas
+/// (cor, normal, roughness, metalness, AO, emissivo).
 #[test]
 fn material_gpu_do_gbuffer_bate_com_o_rust_e_tem_as_seis_texturas() {
     let (module, _) = validate("gbuffer", GBUFFER_SHADER);
@@ -53,8 +54,8 @@ fn material_gpu_do_gbuffer_bate_com_o_rust_e_tem_as_seis_texturas() {
         panic!("MaterialGpu não é struct");
     };
     assert_eq!(*span as usize, std::mem::size_of::<MaterialGpu>());
-    assert_eq!(*span, 96);
-    assert_eq!(members.len(), 6, "cor, params, mapping, offset, flags e emissivo");
+    assert_eq!(*span, 112);
+    assert_eq!(members.len(), 7, "cor, params, mapping, offset, flags, emissivo e ext");
     let mut bindings: Vec<(u32, u32)> = module
         .global_variables
         .iter()
@@ -82,6 +83,40 @@ fn constantes_do_emissivo_e_do_specular_batem_com_params_rs() {
     assert_eq!(wgsl_const_f32(GBUFFER_SHADER, "EMISSIVE_LOG_MAX"), EMISSIVE_GBUFFER_LOG_MAX);
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "EMISSIVE_LOG_MAX"), EMISSIVE_GBUFFER_LOG_MAX);
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "GBUFFER_SPECULAR_UNORM"), GBUFFER_SPECULAR_UNORM);
+}
+
+/// W24: o `screen.wgsl` lê o alvo `gbuffer.ext` no grupo 1 binding 7 e o `gbuffer.wgsl` escreve a
+/// sexta location (`ext`) — o layout de canais está em `docs/render/W24-material-layout.md`.
+#[test]
+fn screen_le_o_alvo_ext_e_o_gbuffer_escreve_a_sexta_location() {
+    let (module, _) = validate("screen", SCREEN_LIGHTS_SHADER);
+    let binding = module
+        .global_variables
+        .iter()
+        .find_map(|(_, variable)| (variable.name.as_deref() == Some("gbuffer_ext")).then_some(variable.binding))
+        .flatten()
+        .expect("gbuffer_ext declarado no screen.wgsl");
+    assert_eq!((binding.group, binding.binding), (1, 7));
+
+    let (module, _) = validate("gbuffer", GBUFFER_SHADER);
+    let out = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("GBufferOut")).then_some(ty))
+        .expect("struct GBufferOut");
+    let TypeInner::Struct { members, span } = &out.inner else {
+        panic!("GBufferOut não é struct");
+    };
+    assert_eq!(members.len(), 6, "albedo, normalRough, material, geomNormal, velocity e ext");
+    assert_eq!(*span, 16 * 4 + 8 + 8, "4 vec4 (albedo, normalRough, material, ext) + 2 vec2");
+    let locations: Vec<u32> = members
+        .iter()
+        .map(|member| match member.binding.as_ref().expect("location") {
+            wgpu::naga::Binding::Location { location, .. } => *location,
+            other => panic!("GBufferOut com binding não-location: {other:?}"),
+        })
+        .collect();
+    assert_eq!(locations, vec![0, 1, 2, 3, 4, 5], "ext é a location 5, no fim");
 }
 
 #[test]

@@ -24,6 +24,56 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::ibl_cpu::IblSettings;
 
+/// Decisão do IBL especular por preset (W21): `draft` mantém o termo analítico de hoje; do
+/// `medium` para cima o passe ambiente amostra o pré-filtro e a LUT.
+// ficha W21 — "preset draft desliga o IBL especular (volta ao termo atual)".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IblPlan {
+    /// `true` quando o `fs_ambient` usa o mapa pré-filtrado + LUT de BRDF.
+    pub specular: bool,
+}
+
+impl IblPlan {
+    /// Plano a partir do preset efetivo da prévia/captura.
+    #[must_use]
+    pub const fn from_tier(tier: render_core::Tier) -> Self {
+        Self {
+            specular: !matches!(tier, render_core::Tier::Draft),
+        }
+    }
+}
+
+/// Chave de cache do IBL do céu: direção normalizada do sol (a única entrada física do céu GPU que
+/// muda a radiância; as tabelas do Bruneton são fixas — mesma ideia da `SkyTablesKey`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkyIblKey(u64);
+
+impl SkyIblKey {
+    /// Assinatura FNV-1a dos bits da direção do sol (normalizada; vetor nulo cai no zênite).
+    #[must_use]
+    pub fn from_sun(sun_direction: [f32; 3]) -> Self {
+        let len = (sun_direction[0] * sun_direction[0] + sun_direction[1] * sun_direction[1] + sun_direction[2] * sun_direction[2]).sqrt();
+        let dir = if len > 1e-12 {
+            [sun_direction[0] / len, sun_direction[1] / len, sun_direction[2] / len]
+        } else {
+            [0.0, 0.0, 1.0]
+        };
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for value in dir {
+            for byte in value.to_bits().to_le_bytes() {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+            }
+        }
+        Self(hash)
+    }
+
+    /// Valor de 64 bits (depuração/testes).
+    #[must_use]
+    pub const fn value(self) -> u64 {
+        self.0
+    }
+}
+
 /// Shader do IBL (pontos de entrada `cs_prefilter` e `cs_brdf_lut`).
 pub const IBL_WGSL: &str = include_str!("shaders/ibl.wgsl");
 
@@ -328,6 +378,13 @@ impl IblGpu {
         &self.brdf_lut_view
     }
 
+    /// Bytes de GPU das duas saídas (cadeia de mips + LUT), para a contabilidade do frame graph.
+    #[must_use]
+    pub fn texture_bytes(&self) -> u64 {
+        let chain: u32 = (0..PREFILTER_MIPS).map(|mip| mip_size(mip) * mip_size(mip)).sum();
+        u64::from(chain) * 8 + u64::from(BRDF_LUT_SIZE) * u64::from(BRDF_LUT_SIZE) * 8
+    }
+
     /// Executa os 7 mips do pré-filtro e a LUT de 64² (depois de [`Self::set_settings`]).
     pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, inputs: &IblInputs<'_>) {
         for (mip, view) in self.mip_views.iter().enumerate() {
@@ -425,5 +482,31 @@ mod tests {
         assert_eq!(IblParams::new(3, &IblSettings::default()).sample_count, 128);
         assert_eq!(IblParams::new(3, &IblSettings::disabled()).sample_count, 0);
         assert_eq!(IblParams::new(3, &IblSettings::default()).source_size, 128);
+    }
+
+    #[test]
+    fn plano_do_ibl_desliga_no_draft_e_liga_do_medium_para_cima() {
+        use render_core::Tier;
+        assert!(!IblPlan::from_tier(Tier::Draft).specular, "draft volta ao termo analítico");
+        assert!(IblPlan::from_tier(Tier::Medium).specular);
+        assert!(IblPlan::from_tier(Tier::High).specular);
+        assert!(IblPlan::from_tier(Tier::Ultra).specular);
+        assert!(IblPlan::from_tier(Tier::Capture).specular);
+    }
+
+    #[test]
+    fn chave_do_ibl_muda_com_o_sol_e_e_estavel_em_tres_execucoes() {
+        let sun = [0.2, 0.3, 0.932_737_9];
+        let a = SkyIblKey::from_sun(sun);
+        let b = SkyIblKey::from_sun(sun);
+        let c = SkyIblKey::from_sun(sun);
+        assert_eq!(a, b);
+        assert_eq!(b, c);
+        assert_ne!(a, SkyIblKey::from_sun([0.2, 0.3, 0.9]));
+        // O comprimento não muda a chave (a direção é normalizada).
+        assert_eq!(a, SkyIblKey::from_sun([0.4, 0.6, 1.865_475_8]));
+        // Vetor nulo cai no zênite; a chave é finita e estável.
+        assert_eq!(SkyIblKey::from_sun([0.0, 0.0, 0.0]), SkyIblKey::from_sun([0.0, 0.0, 2.0]));
+        assert_ne!(a.value(), 0);
     }
 }

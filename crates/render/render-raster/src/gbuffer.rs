@@ -1,17 +1,19 @@
 //! Alvos do frame graph: GBuffer, céu, HDR, LDR e a irradiância média do céu.
 //!
 //! Formatos e usos seguem os nós de `render-frame-graph.json`: o GBuffer escreve albedo, normal+
-//! rugosidade, material, normal geométrica, velocidade e profundidade; `sky-atmosphere` escreve
+//! rugosidade, material, material estendido (clearcoat/subsurface), normal geométrica, velocidade
+//! e profundidade; `sky-atmosphere` escreve
 //! `sky.color`/`sky.irradiance`; a luz direta e o ambiente escrevem HDR; `tonemap` escreve
 //! `ldr.linear`; `encode` lê o LDR fora do frame time.
 //!
-//! **GBuffer v2 (F2.1, `PLANO-F2 §2.1`, DV-11):** 24 B de cor por amostra (limite padrão do wgpu: 32 B).
+//! **GBuffer v3 (W24, `W24-material-layout.md`):** 28 B de cor por amostra (limite padrão do wgpu: 32 B).
 //!
 //! | Alvo | Formato | B/px | Conteúdo |
 //! |---|---|---:|---|
 //! | `gbuffer.albedo` | `Rgba8UnormSrgb` | 4 | albedo; `a` = AO do material (1,0 sem textura, W20d) |
 //! | `gbuffer.normalRough` | `Rgba16Float` | 8 | `xyz` normal de mundo (sem `*0,5+0,5`), `w` rugosidade perceptual |
 //! | `gbuffer.material` | `Rgba8Unorm` | 4 | `r` metalness; `g`/`b` emissivo R/G em log1p; `a` 7 bits do B + bit de specular 0 (W20d) |
+//! | `gbuffer.ext` | `Rgba8Unorm` | 4 | `r` clearcoat; `g` √clearcoatRoughness; `b` subsurface; `a` 0 (W21/W24) |
 //! | `gbuffer.geomNormal` | `Rg16Float` | 4 | normal facetada virada para a câmera, octaédrica em `[-1,1]²` |
 //! | `gbuffer.velocity` | `Rg16Float` | 4 | `(ndc_atual − ndc_anterior) * 0,5` com y invertido (UV desce); jitter removido |
 //! | `gbuffer.depth` | `Depth32Float` | 4 | reverse-Z |
@@ -39,17 +41,20 @@ pub const GBUFFER_ALBEDO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba
 pub const GBUFFER_NORMAL_ROUGH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// `gbuffer.material`: `r` metalness, `g`/`b` emissivo R/G, `a` 7 bits do B + specular 0 (W20d).
 pub const GBUFFER_MATERIAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// `gbuffer.ext`: `r` clearcoat, `g` √clearcoatRoughness, `b` subsurface, `a` 0 (W21/W24).
+pub const GBUFFER_EXT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// `gbuffer.geomNormal`: normal geométrica octaédrica em `[-1,1]²`.
 pub const GBUFFER_GEOM_NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 /// `gbuffer.velocity`: velocidade em UV (`Rg16Float`).
 pub const GBUFFER_VELOCITY_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
-/// Os cinco alvos de cor do GBuffer v2, na ordem dos `@location` do fragmento.
-pub const GBUFFER_COLOR_FORMATS: [wgpu::TextureFormat; 5] = [
+/// Os seis alvos de cor do GBuffer, na ordem dos `@location` do fragmento (`ext` é o último).
+pub const GBUFFER_COLOR_FORMATS: [wgpu::TextureFormat; 6] = [
     GBUFFER_ALBEDO_FORMAT,
     GBUFFER_NORMAL_ROUGH_FORMAT,
     GBUFFER_MATERIAL_FORMAT,
     GBUFFER_GEOM_NORMAL_FORMAT,
     GBUFFER_VELOCITY_FORMAT,
+    GBUFFER_EXT_FORMAT,
 ];
 /// Formato da profundidade (reverse-Z, `d = 0` no far).
 pub const GBUFFER_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -109,6 +114,8 @@ pub struct FrameTargets {
     pub gbuffer_normal_rough: ColorTarget,
     /// `gbuffer.material`: metalness e emissivo em log1p (`Rgba8Unorm`, W20d).
     pub gbuffer_material: ColorTarget,
+    /// `gbuffer.ext`: clearcoat, √clearcoatRoughness e subsurface (`Rgba8Unorm`, W21/W24).
+    pub gbuffer_ext: ColorTarget,
     /// `gbuffer.geomNormal`: normal facetada octaédrica (`Rg16Float`).
     pub gbuffer_geom_normal: ColorTarget,
     /// `gbuffer.velocity`: velocidade em UV (`Rg16Float`).
@@ -138,6 +145,7 @@ impl FrameTargets {
         let gbuffer_albedo = ColorTarget::new(gpu, "gbuffer.albedo", GBUFFER_ALBEDO_FORMAT, width, height, sample_attachment);
         let gbuffer_normal_rough = ColorTarget::new(gpu, "gbuffer.normalRough", GBUFFER_NORMAL_ROUGH_FORMAT, width, height, sample_attachment);
         let gbuffer_material = ColorTarget::new(gpu, "gbuffer.material", GBUFFER_MATERIAL_FORMAT, width, height, sample_attachment);
+        let gbuffer_ext = ColorTarget::new(gpu, "gbuffer.ext", GBUFFER_EXT_FORMAT, width, height, sample_attachment);
         let gbuffer_geom_normal = ColorTarget::new(gpu, "gbuffer.geomNormal", GBUFFER_GEOM_NORMAL_FORMAT, width, height, sample_attachment);
         let gbuffer_velocity = ColorTarget::new(gpu, "gbuffer.velocity", GBUFFER_VELOCITY_FORMAT, width, height, sample_attachment);
         let sky_color = ColorTarget::new(gpu, "sky.color", HDR_FORMAT, width, height, sample_attachment);
@@ -186,16 +194,20 @@ impl FrameTargets {
         gpu.account_texture(GBUFFER_DEPTH_FORMAT, width, height);
         let ground_project_depth_view = ground_project_depth.create_view(&wgpu::TextureViewDescriptor::default());
         let pixels = u64::from(width) * u64::from(height);
-        // 4 (albedo) + 8 (normalRough) + 4 (material) + 4 (geomNormal) + 4 (velocity) = 24 B de cor,
+        // 4 (albedo) + 8 (normalRough) + 4 (material) + 4 (ext) + 4 (geomNormal) + 4 (velocity) = 28 B de cor,
         // + sky.color e hdr (8 B cada) + ldr (4 B) + profundidade (4 B) + cópia da profundidade do projeto (4 B, F2.8) + irradiância 1×1.
-        let bytes =
-            pixels * (4 + 8 + 4 + 4 + 4) + pixels * 8 * 2 + pixels * 4 + u64::from(SKY_IRRADIANCE_SIDE) * u64::from(SKY_IRRADIANCE_SIDE) * 16 + pixels * 4 * 2;
+        let bytes = pixels * (4 + 8 + 4 + 4 + 4 + 4)
+            + pixels * 8 * 2
+            + pixels * 4
+            + u64::from(SKY_IRRADIANCE_SIDE) * u64::from(SKY_IRRADIANCE_SIDE) * 16
+            + pixels * 4 * 2;
         Self {
             width,
             height,
             gbuffer_albedo,
             gbuffer_normal_rough,
             gbuffer_material,
+            gbuffer_ext,
             gbuffer_geom_normal,
             gbuffer_velocity,
             gbuffer_depth,
@@ -233,12 +245,13 @@ mod tests {
     fn formatos_do_gbuffer_v2_tem_os_bytes_da_spec() {
         assert_eq!(GBUFFER_NORMAL_ROUGH_FORMAT, wgpu::TextureFormat::Rgba16Float);
         assert_eq!(GBUFFER_MATERIAL_FORMAT, wgpu::TextureFormat::Rgba8Unorm);
+        assert_eq!(GBUFFER_EXT_FORMAT, wgpu::TextureFormat::Rgba8Unorm);
         assert_eq!(GBUFFER_GEOM_NORMAL_FORMAT, wgpu::TextureFormat::Rg16Float);
         assert_eq!(GBUFFER_VELOCITY_FORMAT, wgpu::TextureFormat::Rg16Float);
         let sizes: Vec<Option<u32>> = GBUFFER_COLOR_FORMATS.iter().map(|format| format.block_copy_size(None)).collect();
-        assert_eq!(sizes, vec![Some(4), Some(8), Some(4), Some(4), Some(4)]);
+        assert_eq!(sizes, vec![Some(4), Some(8), Some(4), Some(4), Some(4), Some(4)]);
         let total: u32 = sizes.iter().map(|size| size.unwrap()).sum();
-        assert_eq!(total, 24);
+        assert_eq!(total, 28, "GBuffer v3: 28 B ≤ 32 B por amostra");
     }
 
     #[test]

@@ -56,6 +56,8 @@ sobe **uma vez** e cada slot lê o seu canal (o mesmo vale para cor/emissivo com
   adequada a emissivo e bloom.
 - Com os três slots ausentes: AO = 1,0, metalness = fator, emissivo = 0 e o `if` do emissivo no
   `fs_direct` não executa. A imagem final é a de hoje.
+- **W24:** este layout foi mantido intacto no merge com a W21; o clearcoat/subsurface ganhou um alvo
+  próprio (`gbuffer.ext`, 28 B/px no total). Ver `docs/render/W24-material-layout.md`.
 
 ## 4. Testes de CPU (valores literais)
 

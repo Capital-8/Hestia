@@ -607,6 +607,14 @@ impl AtmosphereLink {
         self.clouds.is_some()
     }
 
+    /// W21: captura octaédrica do céu para o IBL (mesmo uniforme de sol do frame).
+    ///
+    /// Chamado pelo frame graph só quando a [`crate::frame_graph`] detecta mudança da direção do
+    /// sol; a escala é `SKY_RADIANCE_TO_WORKING` (a mesma da composição do céu).
+    pub fn encode_ibl_capture(&self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, sky_params: &SkyParams) {
+        self.sky.encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING);
+    }
+
     fn ensure_clouds(&mut self, device: &wgpu::Device, plan: &AtmospherePlan) {
         let clouds_bytes = u64::from(self.width) * u64::from(self.height) * 16 * 2 + 16;
         if !plan.clouds {

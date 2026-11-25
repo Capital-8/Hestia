@@ -9,7 +9,7 @@
 //! valores da integração de referência (tolerância 2e-2, absorvendo math rápida do driver).
 
 use render_atmosphere::ibl::{mip_size, IblGpu, IblInputs, BRDF_LUT_SIZE, PREFILTER_MIPS};
-use render_atmosphere::ibl_cpu::brdf_lut_texel;
+use render_atmosphere::ibl_cpu::{brdf_lut, brdf_lut_texel, ibl_specular_cpu, mip_from_roughness, prefilter_chain, IblSettings, SkyMap};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::{GpuContext, GpuError};
 
@@ -169,4 +169,60 @@ fn pre_filtro_e_lut_da_gpu_batem_com_a_referencia_em_cpu() {
     let cpu = brdf_lut_texel(63, 32, BRDF_LUT_SIZE);
     assert!((mid[0] - cpu[0]).abs() <= 2e-2, "A em (63,32): GPU {} × CPU {}", mid[0], cpu[0]);
     assert!((mid[1] - cpu[1]).abs() <= 2e-2, "B em (63,32): GPU {} × CPU {}", mid[1], cpu[1]);
+}
+
+/// W21 — a ligação do `fs_ambient` (`mapa(mip(√r·5)) · (F0·A + B)`) bate com a referência em CPU.
+///
+/// Céu uniforme (todos os mips = L) para isolar o mapeamento de mip e a consulta da LUT: o teste
+/// compara a MESMA conta feita com os texels lidos da GPU (mapa + LUT) e com `ibl_specular_cpu`.
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn ligacao_especular_bate_com_a_referencia_em_cpu() {
+    let Some(gpu) = try_gpu() else {
+        return;
+    };
+    let sky = write_uniform_sky(&gpu);
+    let sky_view = sky.create_view(&wgpu::TextureViewDescriptor::default());
+    let ibl = IblGpu::new(&gpu.device, &gpu.queue);
+    let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("teste.ibl.ligacao"),
+    });
+    ibl.encode(&mut encoder, &IblInputs { sky: &sky_view });
+    gpu.queue.submit(Some(encoder.finish()));
+
+    let lut_gpu = read_texture(&gpu, ibl.brdf_lut(), BRDF_LUT_SIZE, BRDF_LUT_SIZE).expect("leitura da LUT");
+    let lut_texel = |x: u32, y: u32| {
+        let offset = (y * BRDF_LUT_SIZE + x) as usize * 8;
+        [
+            f16_to_f32(u16::from_le_bytes([lut_gpu[offset], lut_gpu[offset + 1]])),
+            f16_to_f32(u16::from_le_bytes([lut_gpu[offset + 2], lut_gpu[offset + 3]])),
+        ]
+    };
+    // A LUT de referência em CPU (mesma interpolação bilinear da amostragem da GPU).
+    let lut_cpu = brdf_lut(BRDF_LUT_SIZE);
+    let sky_cpu = SkyMap::uniform(128, RADIANCE);
+    let chain_cpu = prefilter_chain(&sky_cpu, &IblSettings::default());
+
+    for (f0, roughness, n_dot_v) in [(0.04, 0.0, 1.0), (0.04, 0.25, 0.5), (1.0, 1.0, 0.1)] {
+        let mip = mip_from_roughness(roughness);
+        let size = mip_size(mip);
+        let texel = read_mip(&gpu, ibl.prefiltered(), size, size, mip);
+        // Centro do mip (fora da borda do octaedro).
+        let center = texel[(size * size / 2 + size / 2) as usize];
+        assert!((center[0] - RADIANCE[0]).abs() <= 5e-3, "mip {mip}: mapa {center:?} ≠ {RADIANCE:?}");
+
+        // A conta de ligação com os valores da GPU: L·(F0·A + B), A/B lidos no texel da LUT
+        // correspondente a `(N·V², r)` (arredondado para o texel, como o teste da LUT).
+        let x = ((n_dot_v * n_dot_v) * BRDF_LUT_SIZE as f32).round().clamp(0.0, 63.0) as u32;
+        let y = (roughness * BRDF_LUT_SIZE as f32).round().clamp(0.0, 63.0) as u32;
+        let ab = lut_texel(x, y);
+        let expected = center[0] * (f0 * ab[0] + ab[1]);
+        let cpu = ibl_specular_cpu(&chain_cpu, 128, &lut_cpu, BRDF_LUT_SIZE, f0, roughness, n_dot_v, [0.0, 0.0, 1.0]);
+        // A diferença absorve a quantização da LUT em 16F e a interpolação do texel.
+        assert!(
+            (expected - cpu[0]).abs() <= 2e-2 * (1.0 + cpu[0].abs()),
+            "f0 {f0}, r {roughness}, N·V {n_dot_v}: GPU {expected} × CPU {}",
+            cpu[0]
+        );
+    }
 }

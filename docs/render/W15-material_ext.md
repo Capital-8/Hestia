@@ -53,6 +53,10 @@ Criar o passe no frame graph, mapear os campos do contrato 1.3 para `ExtParams` 
 foi deixado intacto; este worktree ainda não expõe `clearcoat`/`subsurface` como campos, então o
 chamador passa os valores explicitamente.
 
+**W24:** a ligação foi feita direto no GBuffer (sem passe novo): `MaterialGpu.ext` →
+`gbuffer.ext` (`r` clearcoat, `g` √coatRoughness, `b` subsurface) → `fs_direct`/`fs_ambient`.
+O canal por canal está em `docs/render/W24-material-layout.md`.
+
 ## Riscos
 - O pico do coat com `roughness = 0,005` é altíssimo (`D ≈ 5,09e8` no polo); o tonemap precisa
   existir antes de avaliar a imagem. O caso já é coberto pelo teste de borda numérico.

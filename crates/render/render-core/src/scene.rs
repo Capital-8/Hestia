@@ -668,6 +668,34 @@ pub struct SceneMaterial {
     // spec: CONTRATO-CENA §3.4 (alphaCutoff, 1.3)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alpha_cutoff: Option<f32>,
+    /// Peso do lóbulo de clearcoat em `[0, 1]`; `0` desliga (`SPEC-MATERIAIS-PBR §5.4`).
+    // spec: SPEC-MATERIAIS-PBR §5.4 (clearcoat, contrato 1.3)
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub clearcoat: f32,
+    /// Roughness perceptual do clearcoat (glTF direto, `α = r²`); ausente = 0,005.
+    // spec: SPEC-MATERIAIS-PBR §5.4 (clearcoatRoughness, contrato 1.3)
+    #[serde(default = "clearcoat_roughness_default", skip_serializing_if = "is_default_clearcoat_roughness")]
+    pub clearcoat_roughness: f32,
+    /// Peso da translucidez/subsurface em `[0, 1]`; `0` desliga (`SPEC-MATERIAIS-PBR §5.5`).
+    // spec: SPEC-MATERIAIS-PBR §5.5 (subsurface, contrato 1.3)
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub subsurface: f32,
+}
+
+/// Roughness default do clearcoat (`SPEC-MATERIAIS-PBR §5.4`: 0,005).
+// spec: SPEC-MATERIAIS-PBR §5.4 — roughness fixa do brilho do clearcoat (`BRDFlib.glsl:221`).
+pub const CLEARCOAT_ROUGHNESS_DEFAULT: f32 = 0.005;
+
+fn is_zero_f32(value: &f32) -> bool {
+    *value == 0.0
+}
+
+fn clearcoat_roughness_default() -> f32 {
+    CLEARCOAT_ROUGHNESS_DEFAULT
+}
+
+fn is_default_clearcoat_roughness(value: &f32) -> bool {
+    *value == CLEARCOAT_ROUGHNESS_DEFAULT
 }
 
 /// Emissivo do material (`§3.4`, 1.3): cor sRGB e multiplicador de intensidade.
@@ -700,6 +728,9 @@ impl SceneMaterial {
             uv_source: UvSource::World,
             emissive: None,
             alpha_cutoff: None,
+            clearcoat: 0.0,
+            clearcoat_roughness: CLEARCOAT_ROUGHNESS_DEFAULT,
+            subsurface: 0.0,
         }
     }
 }

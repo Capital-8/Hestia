@@ -19,6 +19,10 @@ use crate::SkyParams;
 pub const SKY_WGSL: &str = include_str!("shaders/sky_gpu.wgsl");
 /// Shader da irradiância difusa/oclusão 1×1 (`cs_sun_occlusion`).
 pub const SUN_OCCLUSION_WGSL: &str = include_str!("shaders/sky_sun_occlusion.wgsl");
+/// Lado da captura octaédrica do céu para o IBL (mesma base da cadeia pré-filtrada, W15c).
+pub const SKY_CAPTURE_SIZE: u32 = crate::ibl::PREFILTER_BASE_SIZE;
+/// Formato da captura octaédrica: `Rgba16Float` (filtrável, o mesmo do mapa pré-filtrado).
+pub const SKY_CAPTURE_FORMAT: wgpu::TextureFormat = crate::ibl::PREFILTER_FORMAT;
 
 /// Passo de céu da E6b: tabelas, pipelines, uniforme e a textura 1×1.
 pub struct SkyGpu {
@@ -31,6 +35,10 @@ pub struct SkyGpu {
     occlusion_bind: wgpu::BindGroup,
     sky_pipeline: wgpu::RenderPipeline,
     occlusion_pipeline: wgpu::ComputePipeline,
+    /// W21: uniforme e pipeline da captura octaédrica do céu para o IBL.
+    capture_uniform: wgpu::Buffer,
+    capture_uniform_bind: wgpu::BindGroup,
+    capture_pipeline: wgpu::RenderPipeline,
     sky_irradiance: wgpu::Texture,
     sky_irradiance_view: wgpu::TextureView,
 }
@@ -162,6 +170,22 @@ impl SkyGpu {
                 resource: uniform.as_entire_binding(),
             }],
         });
+        // W21: uniforme separado da captura (a escala do raster entra em `geometry.w` sem tocar no
+        // uniforme do céu de tela).
+        let capture_uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.sky.capture.uniform"),
+            size: std::mem::size_of::<SkyUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let capture_uniform_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.sky.capture.uniform"),
+            layout: &uniform_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: capture_uniform.as_entire_binding(),
+            }],
+        });
         let sky_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.sky.inputs"),
             layout: &sky_layout,
@@ -255,6 +279,31 @@ impl SkyGpu {
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             cache: None,
         });
+        let capture_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.sky.capture.pipeline"),
+            layout: Some(&sky_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &sky_module,
+                entry_point: Some("vs_fullscreen"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &sky_module,
+                entry_point: Some("fs_sky_octa"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: SKY_CAPTURE_FORMAT,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
 
         Self {
             width,
@@ -266,6 +315,9 @@ impl SkyGpu {
             occlusion_bind,
             sky_pipeline,
             occlusion_pipeline,
+            capture_uniform,
+            capture_uniform_bind,
+            capture_pipeline,
             sky_irradiance,
             sky_irradiance_view,
         }
@@ -330,5 +382,36 @@ impl SkyGpu {
             pass.set_bind_group(1, &self.sky_bind, &[]);
             pass.draw(0..3, 0..1);
         }
+    }
+
+    /// W21: captura octaédrica do céu (`SKY_CAPTURE_SIZE²`, `Rgba16Float`) na escala do raster.
+    ///
+    /// Roda só quando a chave do IBL muda; o disco solar não entra (o `fs_direct` já o ilumina) e a
+    /// escala (`SKY_RADIANCE_TO_WORKING`) vai em `geometry.w` do uniforme próprio da captura.
+    pub fn encode_capture(&self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, params: &SkyParams, scale: f32) {
+        let size = SKY_CAPTURE_SIZE;
+        let mut uniform = SkyUniform::new(size, size, [[0.0; 4]; 4], [0.0, 0.0, 0.0], params);
+        uniform.geometry[3] = scale;
+        queue.write_buffer(&self.capture_uniform, 0, bytemuck::bytes_of(&uniform));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("sky-atmosphere-capture"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.capture_pipeline);
+        pass.set_bind_group(0, &self.capture_uniform_bind, &[]);
+        pass.set_bind_group(1, &self.sky_bind, &[]);
+        pass.draw(0..3, 0..1);
     }
 }

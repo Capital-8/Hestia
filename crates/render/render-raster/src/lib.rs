@@ -12,7 +12,7 @@
 //!
 //! | # | Nó | Implementação F1 |
 //! |---:|---|---|
-//! | 1 | `gbuffer-culling` | culling CPU + GBuffer v2 (5 alvos de cor + profundidade) |
+//! | 1 | `gbuffer-culling` | culling CPU + GBuffer v3 (6 alvos de cor + profundidade) |
 //! | 2 | `shadows-csm` | CSM de 4 cascatas + PCSS (F2.4, `shadow.rs`); no-op só com `shadows.enabled = false` |
 //! | 3 | `sky-atmosphere` | céu físico GPU (W20a) no serviço; aqui ficam o gradiente analítico e o disco solar de fallback |
 //! | 4 | `direct-lighting-materials` | PBR direto (GGX + Smith + Schlick, F2.3) com a sombra do sol (F2.4) |
@@ -60,8 +60,8 @@ pub use brdf::{alpha_from_roughness, d_ggx, env_brdf_karis, f0_de, f_schlick, v_
 pub use culling::{cull, CullResult, Frustum, Plane};
 pub use frame_lights::{select_lights, FrameLightPacks, FrameLights, LightClass, LightSelection, FRAME_LIGHTS_CAPACITY};
 pub use gbuffer::{
-    ColorTarget, FrameTargets, GBUFFER_ALBEDO_FORMAT, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, GBUFFER_GEOM_NORMAL_FORMAT, GBUFFER_MATERIAL_FORMAT,
-    GBUFFER_NORMAL_ROUGH_FORMAT, GBUFFER_VELOCITY_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
+    ColorTarget, FrameTargets, GBUFFER_ALBEDO_FORMAT, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, GBUFFER_EXT_FORMAT, GBUFFER_GEOM_NORMAL_FORMAT,
+    GBUFFER_MATERIAL_FORMAT, GBUFFER_NORMAL_ROUGH_FORMAT, GBUFFER_VELOCITY_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
 };
 pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use ies_cpu::{apply_ies, ies_factor, IES_RAD_TO_DEG};
@@ -96,6 +96,7 @@ pub const SCENE_STAGE: [PassSpec; 9] = [
             "gbuffer.albedo",
             "gbuffer.normalRough",
             "gbuffer.material",
+            "gbuffer.ext",
             "gbuffer.geomNormal",
             "gbuffer.velocity",
             "gbuffer.depth",
@@ -122,6 +123,7 @@ pub const SCENE_STAGE: [PassSpec; 9] = [
             "gbuffer.albedo",
             "gbuffer.normalRough",
             "gbuffer.material",
+            "gbuffer.ext",
             "gbuffer.depth",
             "shadow.csm",
             "shadow.rt",
@@ -160,6 +162,7 @@ pub const SCENE_STAGE: [PassSpec; 9] = [
             "gbuffer.albedo",
             "gbuffer.normalRough",
             "gbuffer.material",
+            "gbuffer.ext",
             "gbuffer.depth",
             "sky.color",
             "gi.diffuse",
