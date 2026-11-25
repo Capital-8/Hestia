@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use render_core::scene::{AlphaMode, MaterialTexture, MeshGroup, SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot, TextureSlot};
 use render_core::{Camera, ShadowPlan, Vec3};
+use render_raster::frame_lights::{FrameLights, FRAME_LIGHTS_CAPACITY};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
 use render_raster::texture_cpu::CpuImage;
@@ -67,6 +68,7 @@ struct Frame {
 static GPU_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 struct Rig {
+    lights: FrameLights,
     _serial: std::sync::MutexGuard<'static, ()>,
     gpu: GpuContext,
     targets: FrameTargets,
@@ -98,7 +100,10 @@ impl Rig {
         });
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
         let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        let (width, height) = (targets.gbuffer_albedo.texture.width(), targets.gbuffer_albedo.texture.height());
+        let lights = FrameLights::new(&mut gpu, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout, width, height);
         Some(Self {
+            lights,
             _serial: serial,
             gpu,
             targets,
@@ -200,6 +205,7 @@ impl Rig {
             pass.set_bind_group(0, &self.frame_bind, &[]);
             pass.set_bind_group(1, &self.texture_bind, &[]);
             pass.set_bind_group(2, self.shadow.sample_bind_group(), &[]);
+            pass.set_bind_group(3, self.lights.bind_group(), &[]);
             pass.draw(0..3, 0..1);
         }
         self.gpu.queue.submit(Some(encoder.finish()));
