@@ -28,6 +28,11 @@ export interface AcertoPick {
   distancia: number;
   /** Entidade dona do triângulo atingido. */
   entidadeId: string;
+  /**
+   * Normal geométrica do triângulo (W28-C2), sem orientação garantida pela winding: os dois lados
+   * são atingidos, então o chamador orienta contra o movimento. `normalizar` já devolve unitária.
+   */
+  normal: Vec3;
 }
 
 export interface RaioPick {
@@ -107,6 +112,7 @@ export class IndicePickCena {
     let melhor = maxDist;
     let melhorFace = -1;
     let melhorDono = -1;
+    let melhorNormal: Vec3 = vec3(0, 0, 1);
     const pilha: number[] = [0];
     while (pilha.length) {
       const no = pilha.pop()!;
@@ -116,11 +122,12 @@ export class IndicePickCena {
         const fim = inicio + quantidade[no]!;
         for (let i = inicio; i < fim; i++) {
           const face = order[i]!;
-          const t = intersectarTriangulo(positions, indices, face, origem, d);
-          if (t !== null && t < melhor) {
-            melhor = t;
+          const golpe = intersectarTriangulo(positions, indices, face, origem, d);
+          if (golpe !== null && golpe.t < melhor) {
+            melhor = golpe.t;
             melhorFace = face;
             melhorDono = this.dono[face]!;
+            melhorNormal = golpe.normal;
           }
         }
       } else {
@@ -132,6 +139,7 @@ export class IndicePickCena {
       ponto: somar(origem, { x: d.x * melhor, y: d.y * melhor, z: d.z * melhor }),
       distancia: melhor,
       entidadeId: this.ids[melhorDono] ?? '',
+      normal: melhorNormal,
     };
   }
 
@@ -348,7 +356,7 @@ function intersectarTriangulo(
   face: number,
   origem: Vec3,
   d: Vec3,
-): number | null {
+): { t: number; normal: Vec3 } | null {
   const ia = indices[face * 3]! * 3;
   const ib = indices[face * 3 + 1]! * 3;
   const ic = indices[face * 3 + 2]! * 3;
@@ -378,7 +386,11 @@ function intersectarTriangulo(
   const v = (d.x * qx + d.y * qy + d.z * qz) * inv;
   if (v < 0 || u + v > 1) return null;
   const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
-  return t >= 0 ? t : null;
+  if (!(t >= 0)) return null;
+  return {
+    t,
+    normal: normalizar(vec3(e1y * e2z - e1z * e2y, e1z * e2x - e1x * e2z, e1x * e2y - e1y * e2x)),
+  };
 }
 
 /**

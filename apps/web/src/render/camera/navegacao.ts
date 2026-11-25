@@ -32,6 +32,7 @@ export type GestoLivre =
   | 'pan'
   | 'roda'
   | 'andar'
+  | 'caminhada'
   | 'setas'
   | 'q/e'
   | 'velocidade'
@@ -73,7 +74,8 @@ export interface RegraNavegacao {
  * - direito: orbitar em torno do ponto sob o mouse no início do arrasto;
  * - meio: deslocar no plano da tela, proporcional à distância do ponto;
  * - roda: andar na direção do mouse, sem atravessar o ponto;
- * - W/A/S/D e setas: andar/virar sempre; Q/E: descer/subir; Shift ×4 e Ctrl ×0,25.
+ * - W/A/S/D e setas: andar/virar sempre; Espaço: alterna voo e caminhada (W28-C2); Q/E: descer/subir
+ *   no voo (na caminhada o eixo vertical é da gravidade); Shift ×4 e Ctrl ×0,25.
  */
 export const NAVEGACAO_ENSCAPE: readonly RegraNavegacao[] = [
   { id: 'olhar', botao: 0, sensibilidadePx: 0.003, descricao: 'rv_dicas_nav_olhar_livre' },
@@ -93,6 +95,11 @@ export const NAVEGACAO_ENSCAPE: readonly RegraNavegacao[] = [
     descricao: 'rv_dicas_nav_roda_livre',
   },
   { id: 'andar', teclas: ['W', 'A', 'S', 'D'], descricao: 'rv_dicas_nav_andar_livre' },
+  {
+    id: 'caminhada',
+    teclas: ['Espaço'],
+    descricao: 'rv_dicas_nav_caminhada',
+  },
   { id: 'setas', teclas: ['←', '↑', '↓', '→'], giroRadPorSegundo: 1.6, descricao: 'rv_dicas_nav_setas_livre' },
   { id: 'q/e', teclas: ['Q', 'E'], descricao: 'rv_dicas_nav_qe_livre' },
   {

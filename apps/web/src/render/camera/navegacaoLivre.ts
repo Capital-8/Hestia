@@ -26,6 +26,7 @@ import {
   passoRoda,
 } from './navegacao.ts';
 import { IndicePickCena, pontoSobPonteiro, raioDaCamera, type CenaPick } from './pick.ts';
+import { NavegacaoCaminhada } from './caminhada.ts';
 
 export interface ContextoLivre {
   camera(): SceneCamera;
@@ -37,6 +38,8 @@ export interface ContextoLivre {
   altura(): number;
   piso: OpcoesPiso;
   agora(): number;
+  /** Índice compartilhado com a caminhada (W28-C2); sem ele, cria um próprio. */
+  indice?: IndicePickCena;
 }
 
 type GestoRato = 'olhar' | 'orbitar' | 'pan' | null;
@@ -62,9 +65,28 @@ export class NavegacaoLivre {
   private inerciaAngular: EstadoInercia = inerciaParada();
   private inerciaVoo = vec3();
   private velocidadeAtual = 0;
-  private readonly indice = new IndicePickCena();
+  private readonly indice: IndicePickCena;
+  /** W28-C2: sub-modo de caminhada (voo ↔ caminhada pela barra de espaço). */
+  private readonly caminhada: NavegacaoCaminhada;
+  private caminhando = false;
 
-  constructor(private readonly ctx: ContextoLivre) {}
+  constructor(private readonly ctx: ContextoLivre) {
+    this.indice = ctx.indice ?? new IndicePickCena();
+    this.caminhada = new NavegacaoCaminhada({
+      camera: ctx.camera,
+      cena: ctx.cena,
+      aoCamera: ctx.aoCamera,
+      piso: ctx.piso,
+      indice: this.indice,
+    });
+  }
+
+  /** Liga/desliga o sub-modo de caminhada; ao entrar, põe os olhos no piso via `aoCamera`. */
+  definirCaminhada(ativa: boolean, entrarNoPiso = true): void {
+    this.caminhando = ativa;
+    this.caminhada.reiniciar();
+    if (ativa && entrarNoPiso) this.ctx.aoCamera(this.caminhada.entrar(this.ctx.camera()));
+  }
 
   /** Gesto de rato em andamento (`null` = solto). */
   ativo(): boolean {
@@ -83,6 +105,12 @@ export class NavegacaoLivre {
     this.ultimoInstante = this.ctx.agora();
     this.inerciaAngular = inerciaParada();
     this.pivoInercia = null;
+    if (this.caminhando) {
+      // Qualquer botão arrastado olha em volta; o passo é do WASD.
+      this.gesto = 'olhar';
+      this.pivo = null;
+      return true;
+    }
     if (botao === OLHAR.botao) {
       this.gesto = 'olhar';
       this.pivo = null;
@@ -164,10 +192,13 @@ export class NavegacaoLivre {
     this.inerciaAngular = inerciaParada();
     this.inerciaVoo = vec3();
     this.velocidadeAtual = 0;
+    this.caminhada.reiniciar();
   }
 
   /** Roda: anda na direção do mouse uma fração da distância do ponto (nunca o atravessa). */
   roda(deltaY: number, xPx: number, yPx: number): void {
+    // Na caminhada a roda não anda nem muda a velocidade (W28-C2).
+    if (this.caminhando) return;
     const camera = this.ctx.camera();
     const alvo = this.alvoDoRato(xPx, yPx);
     const passo = passoRoda(alvo.distancia, deltaY);
@@ -187,6 +218,7 @@ export class NavegacaoLivre {
     velocidadeBase: number,
   ): boolean {
     if (!(dtMs > 0)) return false;
+    if (this.caminhando) return this.caminhada.quadro(dtMs, teclas, modificadores, velocidadeBase);
     let continua = false;
     const dtSegundos = dtMs / 1000;
 
@@ -250,6 +282,8 @@ export class NavegacaoLivre {
    * `null` sem cena ou quando o raio não acerta nada (o "ir ao ponto" não inventa alvo).
    */
   pontoSob(xPx: number, yPx: number): Vec3 | null {
+    // Na caminhada o duplo clique não teleporta: os pés seguem no piso atual.
+    if (this.caminhando) return null;
     const cena = this.ctx.cena();
     if (!cena) return null;
     const acerto = pontoSobPonteiro(

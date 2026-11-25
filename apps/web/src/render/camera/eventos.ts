@@ -8,7 +8,7 @@
 /** Teclas que a view consome; as demais seguem para os atalhos globais do app. */
 export const TECLAS_NAVEGACAO: ReadonlySet<string> = new Set([
   'w', 's', 'a', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', '+', '-', '=',
-  '1', '2', '3', '4', '5', '6', '7', '8', '9', 'f', 'home', 'p', 'g', 'escape', '?',
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', 'f', 'home', 'p', 'g', 'escape', '?', ' ',
 ]);
 /** Teclas de ferramenta do editor que nunca podem escapar da view (`UI §6.4`). */
 export const TECLAS_FERRAMENTA: ReadonlySet<string> = new Set([

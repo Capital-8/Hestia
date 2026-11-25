@@ -123,6 +123,21 @@
   font-weight: 600;
 }
 
+/* W28-C2: estado que a barra de espaço alterna, discreto como o resto da linha. */
+.rv-hud-navegacao {
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  color: #d7dee8;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.rv-hud-navegacao[data-navegacao='caminhada'] {
+  border-color: rgba(89, 214, 122, 0.55);
+  color: #bfe9cb;
+}
+
 .rv-hud-dica,
 .rv-hud-atalhos {
   margin: 0;

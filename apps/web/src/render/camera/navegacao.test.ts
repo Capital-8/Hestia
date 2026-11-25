@@ -43,6 +43,7 @@ describe('NAVEGACAO_ENSCAPE', () => {
       'pan',
       'roda',
       'andar',
+      'caminhada',
       'setas',
       'q/e',
       'velocidade',
@@ -58,6 +59,8 @@ describe('NAVEGACAO_ENSCAPE', () => {
     expect(ORBITAR.distanciaSemAcerto).toBe(10);
     expect(NAVEGACAO_ENSCAPE.find((regra) => regra.id === 'pan')?.botao).toBe(1);
     expect(NAVEGACAO_ENSCAPE.find((regra) => regra.id === 'andar')?.teclas).toEqual(['W', 'A', 'S', 'D']);
+    // W28-C2: a barra de espaço alterna voo e caminhada.
+    expect(NAVEGACAO_ENSCAPE.find((regra) => regra.id === 'caminhada')?.teclas).toEqual(['Espaço']);
     expect(PIVO_SEM_ACERTO_M).toBe(10);
   });
 

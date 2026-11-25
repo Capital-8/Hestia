@@ -66,6 +66,7 @@ describe('linhas de céu derivadas de ATALHOS_CEU', () => {
       'nav-pan',
       'nav-roda',
       'nav-andar',
+      'nav-caminhada',
       'nav-setas',
       'nav-q/e',
       'nav-velocidade',
@@ -81,6 +82,8 @@ describe('linhas de céu derivadas de ATALHOS_CEU', () => {
     expect(navegacao.itens.find((item) => item.id === 'nav-pan')?.botoes).toEqual(['meio']);
     expect(navegacao.itens.find((item) => item.id === 'nav-ponto')?.descricao).toBe('rv_dicas_nav_ponto');
     expect(navegacao.itens.find((item) => item.id === 'nav-vista-ir')?.teclas).toEqual(['1…9']);
+    // W28-C2: a barra de espaço alterna voo e caminhada.
+    expect(navegacao.itens.find((item) => item.id === 'nav-caminhada')?.teclas).toEqual(['Espaço']);
   });
 });
 
@@ -90,7 +93,7 @@ describe('chaves i18n do cartão nos sete idiomas', () => {
 
   it('toda chave de grupo/item/global existe e não está vazia em pt, en, es, de, fr, it e pl', () => {
     const chaves = [...chavesDicas(gruposDicas(TABELA)), ...CHAVES_GLOBAIS];
-    expect(chaves.length).toBe(35);
+    expect(chaves.length).toBe(36);
     for (const [lang, dicionario] of Object.entries(DICIONARIOS)) {
       for (const chave of chaves) {
         const texto = (dicionario as Record<string, string>)[chave] ?? '';
