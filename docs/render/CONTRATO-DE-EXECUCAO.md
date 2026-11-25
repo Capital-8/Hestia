@@ -52,3 +52,4 @@ Publicação/merge na branch principal · entourage (vegetação, pessoas) em V1
 ## 7. Registro
 2026-11-23: contrato criado a partir do plano aprovado em conversa; estado de partida: texturas e cores completas no render (validado em GPU), abertura corrigida (cena enviada sem textura provisória, ~0,9 s).
 2026-11-24: Onda 1 concluída e mesclada na integração (céu GPU, denoiser GI, F4.4, IES+EXR, L4/L5/L6, sol, galeria, abertura) e, da Onda 2, L2b e luzes pontual/spot (módulo ainda não ligado ao grafo). Portão de CPU aprovado. Dono pediu parar por hoje; retomar por `RETOMADA-2026-11-22-noite.md`.
+2026-11-24 (23:55): parada do dia. Dia/noite confirmado pelo dono. Nuvens e GI desligados em produção até corrigidos; quatro frentes salvas como `wip` (ver a retomada). Critério novo: nada é entregue para teste sem imagem conferida na GPU e tempo por quadro medido.
