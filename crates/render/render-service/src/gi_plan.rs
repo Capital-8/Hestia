@@ -31,7 +31,7 @@ pub struct GiRunPlan {
 /// histórico temporal pela rejeição de luma absoluta (0,08 num sinal de GI de ~0,06), que zerava a
 /// variância e desligava o à-trous; com o piso de variância da rejeição o acúmulo converge e o
 /// preset `medium` cabe no orçamento em um quarto de resolução. Desligar volta a imagem de hoje.
-pub const GI_IN_PRODUCTION: bool = true;
+pub const GI_IN_PRODUCTION: bool = false;
 
 impl GiRunPlan {
     /// Aplica o interruptor de produção à decisão do preset.

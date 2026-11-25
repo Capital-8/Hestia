@@ -29,7 +29,9 @@ const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
 /// sombra CSM e o AO mudaram sub-pixel; o hash anterior era `0x8db2_a7b8_8279_ec7f`.
 /// Atualizado de novo quando o plano do chão sintético desceu 1 cm (`ground.rs`, z-fighting com o topo do
 /// piso em z = 0), sem outra mudança na imagem; o anterior era `0x808d_ad6f_403f_b558`.
-const HASH_REFERENCIA_SEM_RT: u64 = 0xdbdf_b6b2_482b_e8a2;
+// Atualizado em 2026-11-25: o sol passou a seguir data, hora e local (antes arco fixo 6–18 h), e o céu, a névoa
+// e as nuvens entraram no grafo; a imagem de referência foi conferida visualmente antes da troca.
+const HASH_REFERENCIA_SEM_RT: u64 = 0xa9a1_b685_2fce_37ed;
 
 /// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
 /// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em
@@ -72,14 +74,17 @@ fn referencia() -> (SceneSnapshot, RenderSettings) {
     (snapshot, settings_fixture())
 }
 
-/// Hora e norte que dão o sol de `elevation_deg` apontando para −X (azimute π), pelo modelo do céu da F1.
+/// Lugar, data e hora que dão o sol de `elevation_deg` apontando para −X (oeste), pelo modelo solar do
+/// projeto (`render_atmosphere::solar`): Equador, 21/03 (declinação −0,017°), à tarde o sol desce a oeste
+/// passando pelo zênite, então a elevação é `90° − ângulo horário` (15° por hora depois do meio-dia).
 fn settings_sol_em(elevation_deg: f64) -> RenderSettings {
     let mut settings = settings_fixture();
-    let k = elevation_deg.to_radians() / 1.05;
-    let day_pi = k.asin();
-    let day = day_pi / std::f64::consts::PI;
-    settings.atmosphere.time_of_day = 6.0 + 12.0 * day;
-    settings.atmosphere.true_north_offset = (std::f64::consts::PI - day_pi).to_degrees();
+    settings.atmosphere.latitude = 0.0;
+    settings.atmosphere.longitude = 0.0;
+    settings.atmosphere.time_zone = 0;
+    settings.atmosphere.date = "2026-03-21".to_owned();
+    settings.atmosphere.true_north_offset = 0.0;
+    settings.atmosphere.time_of_day = 12.0 + (90.0 - elevation_deg) / 15.0;
     settings.ground.mode = GroundMode::None;
     settings.shadows.enabled = true;
     // O TAA (F4.5) jitteriza a projeção a cada frame: a máscara do RT muda de frame para frame

@@ -77,7 +77,9 @@ fn assert_same_color(name: &str, gpu: [f32; 3], cpu: [f32; 3], tolerance: f32) {
 
 fn sky_settings() -> RenderSettings {
     let mut settings = RenderSettings::default();
-    settings.atmosphere.time_of_day = 12.0;
+    // 10 h (sol a ~60° a leste no Equador): com o sol pela data e local, ao meio-dia de 21/03 ele fica no
+    // zênite e a amostra do zênite cairia sobre o disco solar (saturado), não no céu.
+    settings.atmosphere.time_of_day = 10.0;
     settings.atmosphere.clouds.density = 0.0;
     settings.atmosphere.fog.density = 0.0;
     settings
