@@ -4,6 +4,7 @@
 
 use crate::denoise::atrous::B3_KERNEL;
 use crate::denoise::gpu::{DenoiseUniform, DENOISE_ATROUS_SHADER, DENOISE_LOCAL_SIZE, DENOISE_TEMPORAL_SHADER, DENOISE_TEMPORAL_STORAGE_BINDINGS};
+use crate::denoise::{GI_DENOISE_LUMA_REL_STD_FLOOR, GI_DENOISE_LUMA_STD_FLOOR};
 use wgpu::naga::valid::{Capabilities, ModuleInfo, ValidationFlags, Validator};
 use wgpu::naga::{front::wgsl, Block, Expression, Function, Handle, ImageClass, Module, ShaderStage, Statement, TypeInner};
 
@@ -202,4 +203,14 @@ fn constantes_do_kernel_b3_no_wgsl_batem_com_atrous_rs() {
     assert_eq!(wgsl_const_f32(DENOISE_ATROUS_SHADER, "K0"), B3_KERNEL[0]);
     assert_eq!(wgsl_const_f32(DENOISE_ATROUS_SHADER, "K1"), B3_KERNEL[1]);
     assert_eq!(wgsl_const_f32(DENOISE_ATROUS_SHADER, "K2"), B3_KERNEL[2]);
+}
+
+#[test]
+fn piso_de_variancia_da_rejeicao_de_luma_bate_com_rust() {
+    // O reinício do histórico a cada quadro pela luma era o grão da W25d; os pisos têm de ser os
+    // mesmos nos dois lados (0,1 absoluto e 20 % relativo).
+    assert_eq!(wgsl_const_f32(DENOISE_TEMPORAL_SHADER, "LUMA_STD_FLOOR"), GI_DENOISE_LUMA_STD_FLOOR);
+    assert_eq!(wgsl_const_f32(DENOISE_TEMPORAL_SHADER, "LUMA_REL_STD_FLOOR"), GI_DENOISE_LUMA_REL_STD_FLOOR);
+    assert_eq!(GI_DENOISE_LUMA_STD_FLOOR, 0.1);
+    assert_eq!(GI_DENOISE_LUMA_REL_STD_FLOOR, 0.2);
 }

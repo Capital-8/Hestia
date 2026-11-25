@@ -67,6 +67,18 @@ pub const GI_DENOISE_LUMA_REJECT_SIGMA: f32 = 3.0;
 // spec: SPEC-GI-RT-SOMBRAS §4.3 — piso de feedback (escolha nossa, 0,08 em irradiância linear).
 pub const GI_DENOISE_LUMA_REJECT_ABS: f32 = 0.08;
 
+/// Piso do **desvio-padrão** usado na rejeição de luminância do temporal, absoluto e relativo à
+/// luminância do histórico. Sem ele, um pixel de GI de ~0,06 com dois raios oscila ±0,13 por quadro,
+/// o desvio histórico começa em zero e `|Δluma| > 3σ + 0,08` reiniciava o histórico em quase todo
+/// quadro (ficha W25d: o grão em todas as superfícies). O piso só segura o ruído de amostragem; uma
+/// mudança real de luz (ex.: 1,0 → 0,2, Δ = 0,8) continua acima de `3·0,2 + 0,08 = 0,68` e reinicia.
+/// O piso **relativo** cobre as superfícies iluminadas (radância O(1) no sol), em que o ruído cresce
+/// com o sinal.
+// spec: SPEC-GI-RT-SOMBRAS §4.3 — escolha nossa (W25d): σ mínimo 0,1 e 20 % da luminância.
+pub const GI_DENOISE_LUMA_STD_FLOOR: f32 = 0.1;
+// spec: SPEC-GI-RT-SOMBRAS §4.3 — escolha nossa (W25d): piso relativo de 20 % da luma do histórico.
+pub const GI_DENOISE_LUMA_REL_STD_FLOOR: f32 = 0.2;
+
 /// Largura relativa da guia de profundidade no à-trous: `exp(−|Δz| / (0,05·|z|))`.
 // spec: SPEC-GI-RT-SOMBRAS §7.6 — edge-stopping de profundidade (escolha nossa).
 pub const GI_DENOISE_SIGMA_DEPTH_REL: f32 = 0.05;

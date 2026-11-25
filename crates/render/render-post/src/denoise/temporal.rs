@@ -72,6 +72,16 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+/// Piso do desvio-padrão da luma para a rejeição do histórico: `max(0,1; 0,2·|luma|)`.
+///
+/// O ruído de dois raios cresce com o sinal (uma superfície ao sol tem radância O(1) e um raio que
+/// erra vale 0), então um piso só absoluto reiniciaria o histórico nas superfícies claras. Espelho de
+/// `LUMA_STD_FLOOR`/`LUMA_REL_STD_FLOOR` no WGSL.
+#[must_use]
+pub fn luma_std_floor(luma: f32) -> f32 {
+    (crate::denoise::GI_DENOISE_LUMA_REL_STD_FLOOR * luma.abs()).max(crate::denoise::GI_DENOISE_LUMA_STD_FLOOR)
+}
+
 /// Acumula a amostra no histórico, com rejeição por geometria e por desvio de luminância.
 ///
 /// `history = None` (primeiro quadro, disoclusão ou reset) devolve o histórico da amostra atual.
@@ -84,8 +94,10 @@ pub fn accumulate(history: Option<&History>, sample: &TemporalSample, plan: &GiD
     let depth_ok = (history.depth - sample.depth).abs() <= plan.depth_reject_rel * depth_scale;
     let normal_ok = dot(history.normal, sample.normal) >= plan.normal_reject_cos;
     let material_ok = history.material == sample.material;
-    let sigma = luminance(variance(history.mean, history.mean_sq)).max(0.0).sqrt();
-    let luma_step = (luminance(sample.irradiance) - luminance(history.mean)).abs();
+    let luma_history = luminance(history.mean);
+    let floor = luma_std_floor(luma_history);
+    let sigma = luminance(variance(history.mean, history.mean_sq)).max(floor * floor).sqrt();
+    let luma_step = (luminance(sample.irradiance) - luma_history).abs();
     let luma_ok = luma_step <= plan.luma_reject_sigma * sigma + plan.luma_reject_abs;
     if !(depth_ok && normal_ok && material_ok && luma_ok) {
         return History::from_sample(sample);
@@ -172,7 +184,7 @@ mod tests {
     #[test]
     fn mudanca_brusca_de_luz_converge_em_ate_tres_quadros() {
         // Histórico estável em 1,0 durante 8 quadros (variância ~0). No quadro 9 a luz cai para
-        // 0,2: |Δluma| = 0,8 > 3·0 + 0,08 ⇒ rejeita e reinicia com 0,2 exato.
+        // 0,2: |Δluma| = 0,8 > 3·max(0,1; 0,2·1,0) + 0,08 = 0,68 ⇒ rejeita e reinicia com 0,2 exato.
         let plan = GiDenoisePlan::high();
         let mut history = accumulate(None, &sample(1.0, 3.0, [0.0, 1.0, 0.0], 1), &plan);
         for _ in 0..7 {

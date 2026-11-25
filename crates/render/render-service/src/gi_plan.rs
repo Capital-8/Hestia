@@ -7,9 +7,11 @@
 //!
 //! O mapeamento é por preset de renderização (`render_core::Tier`):
 //! - `draft`: GI **desligado**;
-//! - `medium` (prévia “balanced”): GI em **meia resolução**;
-//! - `high`, `ultra` e `capture`: GI em **resolução cheia** (o traço ganha mais raios em `ultra`/
-//!   `capture`, ver [`gi_rays`]).
+//! - `medium` (prévia “balanced”): traço em **um quarto** de resolução (`scale = 4`) — o preset de
+//!   prévia tem o orçamento de 3 ms a 1280×720 e o traço é o passe mais caro; o upscale bilateral
+//!   na composição reconstrói a borda;
+//! - `high`: traço em **meia** resolução (`scale = 2`);
+//! - `ultra` e `capture`: resolução cheia (`scale = 1`), com mais raios em [`gi_rays`].
 //!
 //! O denoise da máscara de sombra (F4.4) só roda quando o nó `shadows-rt` executou de fato; sem RT
 //! não há máscara a filtrar e o `fs_direct` continua lendo a visibilidade branca neutra.
@@ -21,14 +23,15 @@ use render_core::Tier;
 pub struct GiRunPlan {
     /// O traço e o denoiser do GI executam.
     pub enabled: bool,
-    /// O traço e o denoise rodam em meia resolução (upscale bilateral na composição).
-    pub half_resolution: bool,
+    /// Fator de redução do traço: `1` (cheia), `2` (meia) ou `4` (quarto). Ignorado quando desligado.
+    pub scale: u32,
 }
 
-/// GI no render de produção. **Desligado** (2026-11-24, conferência em GPU): o traço em tela saía com grão visível em
-/// todas as superfícies a 07 h e custava ~5 ms por quadro a 960×540. O módulo e os testes continuam; religar só
-/// quando a imagem ficar limpa (acúmulo temporal + denoiser) e dentro do orçamento de quadro.
-pub const GI_IN_PRODUCTION: bool = false;
+/// GI no render de produção. **Ligado** (2026-11-24, ficha W25d): o grão vinha do reinício do
+/// histórico temporal pela rejeição de luma absoluta (0,08 num sinal de GI de ~0,06), que zerava a
+/// variância e desligava o à-trous; com o piso de variância da rejeição o acúmulo converge e o
+/// preset `medium` cabe no orçamento em um quarto de resolução. Desligar volta a imagem de hoje.
+pub const GI_IN_PRODUCTION: bool = true;
 
 impl GiRunPlan {
     /// Aplica o interruptor de produção à decisão do preset.
@@ -38,11 +41,11 @@ impl GiRunPlan {
         self
     }
 
-    /// Fator de redução do traço: `2` em meia resolução, `1` em resolução cheia (e no desligado).
+    /// Fator de redução do traço (sempre `1` com o GI desligado).
     #[must_use]
     pub const fn scale(self) -> u32 {
-        if self.enabled && self.half_resolution {
-            2
+        if self.enabled {
+            self.scale
         } else {
             1
         }
@@ -54,25 +57,13 @@ impl GiRunPlan {
 pub const fn gi_run_plan(tier: Tier) -> GiRunPlan {
     match tier {
         // spec: SPEC-QUALIDADE-PRESETS §7 (GI v1 desligada; a ficha W22b liga por preset) — `draft` sem GI.
-        Tier::Draft => GiRunPlan {
-            enabled: false,
-            half_resolution: false,
-        },
-        // spec: ficha W22b — prévia `balanced` (medium) com o traço do GI em meia resolução.
-        Tier::Medium => GiRunPlan {
-            enabled: true,
-            half_resolution: true,
-        },
-        // spec: ficha W22b — `high` com o traço do GI em resolução cheia.
-        Tier::High => GiRunPlan {
-            enabled: true,
-            half_resolution: false,
-        },
-        // spec: ficha W22b — presets acima de `high` mantêm a resolução cheia (nunca menos que `high`).
-        Tier::Ultra | Tier::Capture => GiRunPlan {
-            enabled: true,
-            half_resolution: false,
-        },
+        Tier::Draft => GiRunPlan { enabled: false, scale: 1 },
+        // spec: ficha W25d §Orçamento — `medium` num quarto de resolução para caber em ≤ 3 ms a 1280×720.
+        Tier::Medium => GiRunPlan { enabled: true, scale: 4 },
+        // spec: ficha W25d §Orçamento — `high` em meia resolução (o custo do `medium` antigo).
+        Tier::High => GiRunPlan { enabled: true, scale: 2 },
+        // spec: ficha W22b — presets acima de `high` em resolução cheia (nunca menos que `high`).
+        Tier::Ultra | Tier::Capture => GiRunPlan { enabled: true, scale: 1 },
     }
 }
 
@@ -107,36 +98,18 @@ mod tests {
 
     #[test]
     fn gi_por_preset_tem_valores_literais() {
-        assert_eq!(
-            gi_run_plan(Tier::Draft),
-            GiRunPlan {
-                enabled: false,
-                half_resolution: false
-            }
-        );
-        assert_eq!(
-            gi_run_plan(Tier::Medium),
-            GiRunPlan {
-                enabled: true,
-                half_resolution: true
-            }
-        );
-        assert_eq!(
-            gi_run_plan(Tier::High),
-            GiRunPlan {
-                enabled: true,
-                half_resolution: false
-            }
-        );
-        assert_eq!(gi_run_plan(Tier::Ultra), gi_run_plan(Tier::High));
-        assert_eq!(gi_run_plan(Tier::Capture), gi_run_plan(Tier::High));
+        assert_eq!(gi_run_plan(Tier::Draft), GiRunPlan { enabled: false, scale: 1 });
+        assert_eq!(gi_run_plan(Tier::Medium), GiRunPlan { enabled: true, scale: 4 });
+        assert_eq!(gi_run_plan(Tier::High), GiRunPlan { enabled: true, scale: 2 });
+        assert_eq!(gi_run_plan(Tier::Ultra), GiRunPlan { enabled: true, scale: 1 });
+        assert_eq!(gi_run_plan(Tier::Capture), gi_run_plan(Tier::Ultra));
     }
 
     #[test]
     fn escala_e_raios_por_preset_sao_literais() {
         assert_eq!(gi_run_plan(Tier::Draft).scale(), 1);
-        assert_eq!(gi_run_plan(Tier::Medium).scale(), 2);
-        assert_eq!(gi_run_plan(Tier::High).scale(), 1);
+        assert_eq!(gi_run_plan(Tier::Medium).scale(), 4);
+        assert_eq!(gi_run_plan(Tier::High).scale(), 2);
         assert_eq!(gi_run_plan(Tier::Ultra).scale(), 1);
         assert_eq!(gi_rays(Tier::Draft), 2);
         assert_eq!(gi_rays(Tier::Medium), 2);
