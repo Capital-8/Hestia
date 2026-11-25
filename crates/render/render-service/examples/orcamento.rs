@@ -1,0 +1,175 @@
+//! Orçamento de tempo por recurso da prévia (ficha W25c).
+//!
+//! Renderiza `REF-praca-v1.json` a **1280×720** e mede a mediana e o p95 do tempo de quadro
+//! (parede, submit + readback do `run_frame`) depois de 120 quadros de aquecimento, em variantes
+//! cumulativas e isoladas: base (`settings.default.json`), +2 pontuais com sombra, +1 luz de área
+//! com sombra, bloom, grade, DOF, motion blur, névoa, nuvens e os presets `draft`/`balanced`/`high`.
+//! Recursos sem campo nos settings (IBL, GI por campo dedicado e o denoise da sombra) são pulados
+//! e registrados; o GI e o denoise da sombra aparecem nas variantes de preset.
+//!
+//! Saída: tabela Markdown no stdout e JSON em `/tmp/orcamento.json`. Código de saída **2** quando a
+//! mediana da prévia padrão (`balanced`) passa de 16,7 ms.
+//!
+//! Uso:
+//! `cargo run --release -p render-service --example orcamento -- [--quadros N] [--aquecimento N]`
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use render_core::scene::SceneSnapshot;
+use render_core::settings::RenderSettings;
+use render_service::frame_graph::FrameGraph;
+use render_service::orcamento::{
+    formatar_tabela, json_resultado, mediana, montar_linhas, montar_variantes, p95, AdaptadorResumo, Medicao, ResumoExecucao, Tipo, ALVO_MEDIANA_MS,
+    AQUECIMENTO_PADRAO, QUADROS_PADRAO,
+};
+
+const LARGURA: u32 = 1280;
+const ALTURA: u32 = 720;
+
+fn main() {
+    let (quadros, aquecimento) = match argumentos() {
+        Ok(valores) => valores,
+        Err(mensagem) => {
+            eprintln!("{mensagem}");
+            eprintln!("uso: orcamento [--quadros N] [--aquecimento N]");
+            std::process::exit(64);
+        }
+    };
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let scene_path = root.join("tests/render/reference/scenes/REF-praca-v1.json");
+    let raw = std::fs::read_to_string(&scene_path).unwrap_or_else(|error| panic!("{}: {error}", scene_path.display()));
+    let envelope: serde_json::Value = serde_json::from_str(&raw).expect("JSON da cena");
+    let mut snapshot: SceneSnapshot = serde_json::from_value(envelope["snapshot"].clone()).expect("snapshot render-scene/1.2");
+    let settings: RenderSettings =
+        serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).expect("settings.default.json");
+
+    let plano = montar_variantes(&settings, snapshot.camera.position);
+    let mut graph = FrameGraph::new(LARGURA, ALTURA).expect("GpuContext");
+    let adaptador = graph.adapter().clone();
+    if adaptador.is_software {
+        eprintln!("aviso: adaptador de software ({}) — os tempos não servem como orçamento de GPU", adaptador.name);
+    }
+    eprintln!(
+        "orcamento: {} variantes, {} aquecimento + {} medidos a {LARGURA}x{ALTURA} em {}",
+        plano.variantes.len(),
+        aquecimento,
+        quadros,
+        adaptador.name
+    );
+
+    let mut medicoes = Vec::with_capacity(plano.variantes.len());
+    for variante in &plano.variantes {
+        snapshot.lights = variante.luzes.clone();
+        for _ in 0..aquecimento {
+            graph
+                .run_frame(&snapshot, &snapshot.camera, &variante.settings)
+                .unwrap_or_else(|error| panic!("aquecimento de {:?}: {error}", variante.nome));
+        }
+        let mut amostras = Vec::with_capacity(quadros as usize);
+        for _ in 0..quadros {
+            let started = Instant::now();
+            graph
+                .run_frame(&snapshot, &snapshot.camera, &variante.settings)
+                .unwrap_or_else(|error| panic!("frame medido de {:?}: {error}", variante.nome));
+            amostras.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        let mediana_ms = mediana(&amostras).expect("--quadros N > 0 garante amostras");
+        let p95_ms = p95(&amostras).expect("--quadros N > 0 garante amostras");
+        eprintln!("  {:>34}: mediana {mediana_ms:7.2} ms  p95 {p95_ms:7.2} ms", variante.nome);
+        medicoes.push(Medicao {
+            nome: variante.nome.to_owned(),
+            tipo: variante.tipo,
+            mediana_ms,
+            p95_ms,
+        });
+    }
+
+    let linhas = montar_linhas(&medicoes);
+    // A prévia padrão é a variante-base (`settings.default.json`, `balanced`).
+    let previa_ms = linhas
+        .iter()
+        .find(|linha| linha.tipo == Tipo::Base)
+        .map_or(f64::INFINITY, |linha| linha.mediana_ms);
+    let codigo_saida = i32::from(previa_ms > ALVO_MEDIANA_MS) * 2;
+
+    println!("# Orçamento de tempo por recurso — REF-praca-v1 @ {LARGURA}×{ALTURA}");
+    println!();
+    println!("Adaptador: {} ({}, software: {})", adaptador.name, adaptador.backend, adaptador.is_software);
+    println!("Aquecimento: {aquecimento} quadros · medidos: {quadros} quadros por variante");
+    println!();
+    println!("{}", formatar_tabela(&linhas));
+    println!();
+    if !plano.puladas.is_empty() {
+        println!("Recursos pulados (sem campo nos settings):");
+        for pulada in &plano.puladas {
+            println!("- **{}**: {}", pulada.nome, pulada.motivo);
+        }
+        println!();
+    }
+    println!(
+        "Prévia padrão (balanced): {previa_ms:.2} ms de mediana · alvo {ALVO_MEDIANA_MS:.1} ms · {}",
+        if codigo_saida == 0 {
+            "dentro do alvo".to_owned()
+        } else {
+            "ACIMA do alvo (código 2)".to_owned()
+        }
+    );
+    println!(
+        "Nota: a sombra da luz de área (`area-shadow`) ainda não está ligada ao frame graph desta branch; a variante mede a luz de área na iluminação direta."
+    );
+
+    let resumo = ResumoExecucao {
+        cena: "tests/render/reference/scenes/REF-praca-v1.json",
+        largura: LARGURA,
+        altura: ALTURA,
+        aquecimento,
+        quadros,
+        adaptador: AdaptadorResumo {
+            nome: &adaptador.name,
+            backend: &adaptador.backend,
+            software: adaptador.is_software,
+        },
+        linhas: &linhas,
+        puladas: &plano.puladas,
+        codigo_saida,
+    };
+    let json = json_resultado(&resumo);
+    let json_path = std::env::temp_dir().join("orcamento.json");
+    let texto = serde_json::to_string_pretty(&json).expect("JSON do orçamento serializa");
+    std::fs::write(&json_path, format!("{texto}\n")).unwrap_or_else(|error| panic!("{}: {error}", json_path.display()));
+    eprintln!("JSON: {} (todas as medições com 3 casas)", json_path.display());
+
+    if codigo_saida != 0 {
+        std::process::exit(codigo_saida);
+    }
+}
+
+/// Lê `--quadros N` (medidos) e `--aquecimento N`; ambos positivos.
+fn argumentos() -> Result<(u32, u32), String> {
+    let mut quadros = QUADROS_PADRAO;
+    let mut aquecimento = AQUECIMENTO_PADRAO;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--quadros" => quadros = valor(&mut args, "--quadros")?,
+            "--aquecimento" => aquecimento = valor(&mut args, "--aquecimento")?,
+            "--ajuda" | "-h" => {
+                println!("uso: orcamento [--quadros N] [--aquecimento N]");
+                std::process::exit(0);
+            }
+            outro => return Err(format!("argumento desconhecido: {outro}")),
+        }
+    }
+    Ok((quadros, aquecimento))
+}
+
+fn valor(args: &mut impl Iterator<Item = String>, nome: &str) -> Result<u32, String> {
+    let bruto = args.next().ok_or_else(|| format!("{nome} exige um valor"))?;
+    let numero: u32 = bruto.parse().map_err(|_| format!("{nome}: {bruto:?} não é inteiro positivo"))?;
+    if numero == 0 {
+        return Err(format!("{nome} precisa ser ≥ 1"));
+    }
+    Ok(numero)
+}
