@@ -1,8 +1,8 @@
 /**
  * Varredura `forma do vão × geometria da parede` com o Rust REAL (ficha EV-1). Não corrige produto: registra a TABELA de
- * veredito como golden de regressão (`tests/golden/varredura-formas.json`) e fixa o contrato documentado: reta e curva furam
- * a forma; inclinada ignora com o aviso `forma-vao-ignorada-na-parede`. Roda só em `npm run test:wasm`; sem o binário com as
- * exportações a suíte é pulada.
+ * veredito como golden de regressão (`tests/golden/varredura-formas.json`) e fixa o contrato documentado: reta, curva e
+ * inclinada RETA furam a forma; só a curva inclinada ignora com o aviso `forma-vao-ignorada-na-parede` nesta entrega
+ * (docs/esquadrias/FURO-INCLINADO §6). Roda só em `npm run test:wasm`; sem o binário com as exportações a suíte é pulada.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -53,13 +53,22 @@ describe.skipIf(!temExportacoes)(`varredura das formas do vão x geometrias de p
       for (const forma of ['meia-lua', 'arco abatido']) expect(da(forma, parede).veredito, `${forma} + ${parede}`).toBe('OK');
     }
 
-    // Contrato 3: parede inclinada (tilt != 0) ignora a forma COM o aviso; listar as violações pelo nome faz o defeito aparecer.
-    const forcadas: Record<string, { tilt?: number }> = Object.fromEntries(PAREDES_VARREDURA.map((p) => [p.nome, p.extra]));
+    // Contrato 3: a curva INCLINADA (sag e tilt) ignora a forma COM o aviso; listar as violações pelo nome faz o defeito aparecer.
+    const forcadas: Record<string, { tilt?: number; sag?: number }> = Object.fromEntries(PAREDES_VARREDURA.map((p) => [p.nome, p.extra]));
+    const curvaInclinada = (nome: string): boolean => (forcadas[nome]!.tilt ?? 0) !== 0 && (forcadas[nome]!.sag ?? 0) !== 0;
     const violam = celulas.filter((c) => {
       const ehRect = FORMAS_VARREDURA.find((f) => f.nome === c.forma)!.shape.kind === 'rect';
-      return (forcadas[c.parede]!.tilt ?? 0) !== 0 && !ehRect && !c.cortou && c.veredito !== 'PAREDE_INVALIDA' && !c.avisos.includes('forma-vao-ignorada-na-parede');
+      return curvaInclinada(c.parede) && !ehRect && !c.cortou && c.veredito !== 'PAREDE_INVALIDA' && !c.avisos.includes('forma-vao-ignorada-na-parede');
     }).map(chave);
-    expect(violam, 'células inclinadas que ignoraram a forma sem o aviso forma-vao-ignorada-na-parede').toEqual([]);
+    expect(violam, 'células curva+inclinada que ignoraram a forma sem o aviso forma-vao-ignorada-na-parede').toEqual([]);
+
+    // Contrato 3b: a inclinada RETA (sem curva) fura a forma, sem o aviso.
+    const retaInclinada = celulas.filter((c) => {
+      const ehRect = FORMAS_VARREDURA.find((f) => f.nome === c.forma)!.shape.kind === 'rect';
+      return (forcadas[c.parede]!.tilt ?? 0) !== 0 && (forcadas[c.parede]!.sag ?? 0) === 0 && !ehRect && c.veredito !== 'PAREDE_INVALIDA';
+    });
+    expect(retaInclinada.map((c) => `${chave(c)}:${c.veredito}`)).toEqual(retaInclinada.map((c) => `${chave(c)}:OK`));
+    expect(retaInclinada.filter((c) => c.avisos.includes('forma-vao-ignorada-na-parede')).map(chave)).toEqual([]);
 
     // Contrato 4: nenhuma célula cai em exceção.
     expect(celulas.filter((c) => c.veredito === 'ERRO').map(chave)).toEqual([]);

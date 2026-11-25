@@ -168,7 +168,9 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
         : openingSymbolPaths(g).map((s) => ({ pts: s.pts, closed: s.closed, dashed: s.dash !== undefined }));
       // Corte: a cota do plano; projeção: a meia altura do vão (como na tela, `simboloDoVaoComContorno`).
       const cutAbs = state === 'cut' ? view.cutZ : (rw?.baseZ ?? 0) + g.sill + (g.forma?.height ?? 0) / 2;
-      const contorno = porContorno && rw ? simboloPlantaDoContorno(g, rw.baseZ, cutAbs) : null;
+      // EV-INCL-2 (planta/DXF): na inclinada RETA o símbolo de planta segue o desenho de hoje; só o 3D e os quantitativos usam
+      // o furo de contorno nesta entrega.
+      const contorno = porContorno && rw && !(rw.tilt && !rw.sag) ? simboloPlantaDoContorno(g, rw.baseZ, cutAbs) : null;
       const symbol: DxfSymbolPath[] = contorno ? contorno.map((s) => ({ pts: s.pts, closed: s.closed, dashed: s.dash !== undefined })) : symbolModelo;
       return [{ center: g.center, u: g.u, width: g.width, thickness: g.thickness, state, symbol }];
     }),

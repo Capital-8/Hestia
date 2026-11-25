@@ -427,7 +427,14 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
     });
     const opens = group.flatMap((f) => openingsOfWall(p, f.wall.id).map((o) => openingGeometry(p, o, f)));
     const semRegioes = group.some((f) => !!f.wall.tilt), isentos = paresQueSeCruzam(group, estrutura.status);
-    const contorno = contornoDoGrupo(p, group, opens, wz, semRegioes, (id) => opts.cutZ ?? wz.get(id)!.z0 + PLAN_CUT);
+    // Junção inclinada DE FATO (parede inclinada ligada a outra; `tiltRelations` em wallTiltJoinLevel): só ela bloqueia o
+    // contorno numa inclinada. A inclinada isolada (pontas livres) não tem junção e vai por contorno (docs/esquadrias/FURO-INCLINADO).
+    const ligada = (f: WallFrame): boolean => (['a', 'b'] as const).some((w) => {
+      const k = estrutura.status(f.wall.id, w).kind;
+      return k === 'pair' || k === 'node' || k === 'tee';
+    });
+    const juncaoInclinada = group.some((f) => !!f.wall.tilt && ligada(f));
+    const contorno = contornoDoGrupo(p, group, opens, wz, juncaoInclinada, (id) => opts.cutZ ?? wz.get(id)!.z0 + PLAN_CUT);
     const returns: Returns = new Map();
     for (const f of group) {
       for (const o of openingsOfWall(p, f.wall.id)) {

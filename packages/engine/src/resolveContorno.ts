@@ -33,6 +33,11 @@ export interface ContornoDoCluster {
   /** Pegadas dos retornos (para recortar contra as vizinhas, docs/estudo-esquadrias/33 §2.2). */
   pegadas: readonly PegadaDoRetorno[];
   furos: ReadonlyMap<Id, FuroContornoDaParede[]>;
+  /**
+   * Vãos cuja PLANTA segue o retângulo de sempre nesta entrega (inclinada RETA): o desenho da planta/DXF é EV-INCL-2; o 3D e
+   * os quantitativos já usam o contorno real.
+   */
+  plantaRetangular: ReadonlySet<Id>;
   /** Cota absoluta do corte da planta, por parede. */
   cutZ: (wallId: Id) => number;
 }
@@ -50,14 +55,16 @@ function retornosDoContorno(p: Project, f: WallFrame, o: Opening): FuroContornoD
 }
 
 /** O contorno do grupo de paredes de um cluster, ou `undefined` quando nenhum vão vai por contorno (o caso de sempre). */
-export function contornoDoGrupo(p: Project, group: readonly WallFrame[], opens: readonly OpeningGeometry[], wz: ReadonlyMap<Id, WallZ>, semRegioes: boolean, cutZ: (wallId: Id) => number): ContornoDoCluster | undefined {
+export function contornoDoGrupo(p: Project, group: readonly WallFrame[], opens: readonly OpeningGeometry[], wz: ReadonlyMap<Id, WallZ>, clusterInclinado: boolean, cutZ: (wallId: Id) => number): ContornoDoCluster | undefined {
   const ids = new Set<Id>();
+  const plantaRetangular = new Set<Id>();
   const furos = new Map<Id, FuroContornoDaParede[]>();
   const pegadas: PegadaDoRetorno[] = [];
   for (const g of opens) {
     const f = group.find((x) => x.wall.id === g.hostId);
     const z = wz.get(g.hostId);
-    if (!f || !z || rotaDoVao(g, { tilt: f.wall.tilt, perfil: !!(z.profile || z.bottomProfile), clusterInclinado: semRegioes }).via !== 'contorno') continue;
+    if (!f || !z || rotaDoVao(g, { tilt: f.wall.tilt, perfil: !!(z.profile || z.bottomProfile), clusterInclinado }).via !== 'contorno') continue;
+    if (f.wall.tilt && !f.wall.sag) plantaRetangular.add(g.openingId);
     ids.add(g.openingId);
     const retornos = retornosDoContorno(p, f, p.elements[g.openingId] as Opening);
     furos.set(g.hostId, [...(furos.get(g.hostId) ?? []), { g, retornos }]);
@@ -71,7 +78,7 @@ export function contornoDoGrupo(p: Project, group: readonly WallFrame[], opens: 
       pegadas.push({ key: `${g.openingId}|${r.layerIndex}|${r.y0}`, openingId: g.openingId, layerIndex: r.layerIndex, y0: r.y0, wallId: g.hostId, piece: { poly: [[anel]] }, zlo: g.sill + Math.min(...zs), zhi: g.sill + Math.max(...zs) });
     }
   }
-  return ids.size ? { ids, pegadas, furos, cutZ } : undefined;
+  return ids.size ? { ids, pegadas, furos, plantaRetangular, cutZ } : undefined;
 }
 
 /**
@@ -80,6 +87,8 @@ export function contornoDoGrupo(p: Project, group: readonly WallFrame[], opens: 
  */
 export function furoDePlanta(g: OpeningGeometry, contorno: ContornoDoCluster | undefined, baseZ: number): MultiPolygon {
   if (!contorno?.ids.has(g.openingId) || !g.forma) return openingHole(g);
+  // Inclinada RETA: a planta ainda desenha o retângulo de hoje (EV-INCL-2); o 3D/quantitativo seguem o contorno real.
+  if (contorno.plantaRetangular.has(g.openingId)) return openingHole(g);
   const hw = cutHalfWidth(g.forma, { along: g.offset, sill: baseZ + g.sill }, contorno.cutZ(g.hostId));
   return hw > 0 ? [[openingBandRing(g, hw)]] : [];
 }

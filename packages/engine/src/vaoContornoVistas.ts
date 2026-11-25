@@ -13,6 +13,7 @@ import { fuseBands } from './bandFuse.ts';
 import type { FuroContornoDaParede, LayerBand, OpeningGeometry } from './types.ts';
 import { bandasRetangulares } from './furoContornoParede.ts';
 import { elevationOutline, openingPlanSymbolPaths, verticalCutProfile } from './openingShapeViews.ts';
+import { openingTiltGeom } from './openingTilt.ts';
 
 const EPS = 1e-9;
 /** Tolerância de paralelismo/perpendicularidade entre a linha de corte e o eixo do vão (cosseno). */
@@ -67,6 +68,32 @@ export const vaosCurvosSemContornoNaVista = (vaos: readonly VaoDeContorno[], lin
 export function faixasNaVista(faixas: LayerBand[], vaos: readonly VaoDeContorno[], linha: LinhaDeCorte): LayerBand[] {
   const curvos = vaosCurvosSemContornoNaVista(vaos, linha);
   return curvos.length > 0 ? fuseBands(bandasRetangulares(faixas, curvos)) : faixas;
+}
+
+/**
+ * Faixas de uma camada para a vista. Parede inclinada RETA: o furo retangular de hoje (as faixas já furadas, como antes do
+ * contorno); o resto segue `faixasNaVista`.
+ */
+export function faixasDaVistaDaParede(rw: { tilt?: number; sag?: number; furosContorno?: FuroContornoDaParede[] }, fundidas: LayerBand[], vaos: readonly VaoDeContorno[], linha: LinhaDeCorte): LayerBand[] {
+  if (rw.tilt && !rw.sag && rw.furosContorno?.length) return bandasRetangulares(fundidas, rw.furosContorno.flatMap((f) => (f.g.forma ? [f.g] : [])));
+  return faixasNaVista(fundidas, vaos, linha);
+}
+
+/**
+ * Geometria vertical do vão na seção: `z0` (soleira absoluta), `zTop` (topo: `h·cosθ` na inclinada), recuo do caixilho em
+ * profundidade (`shiftDepth`) e as projeções de `d` em `u` (`du`) e em `n` (`dn`). Parede inclinada (F2.8): 'inclinado' ocupa
+ * h·cosθ na vertical e o plano do caixilho desloca (s + h·cosθ/2)·tanθ ao longo de n; 'vertical' fica a prumo, ancorado na face.
+ */
+export function geometriaDoVaoNaSecao(rw: { baseZ: number; tilt?: number }, g: OpeningGeometry, d: Vec2, n: Vec2): { z0: number; zTop: number; shiftDepth: number; du: number; dn: number } {
+  const z0 = rw.baseZ + g.sill;
+  const tg = rw.tilt ? openingTiltGeom({ plane: g.tiltPlane ?? 'vertical', theta: (rw.tilt * Math.PI) / 180, t: g.thickness, w: g.width, h: g.height, s: g.sill }) : undefined;
+  return {
+    z0,
+    zTop: tg ? rw.baseZ + tg.topZ : z0 + g.height,
+    shiftDepth: tg && g.tiltPlane ? tg.frameShift * (g.n.x * n.x + g.n.y * n.y) : 0,
+    du: d.x * g.u.x + d.y * g.u.y,
+    dn: d.x * g.n.x + d.y * g.n.y,
+  };
 }
 
 /** Posição do corte no eixo do vão (m, a partir do centro): é o `along` do perfil. */

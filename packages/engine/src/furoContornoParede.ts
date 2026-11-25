@@ -25,13 +25,25 @@ export function areaPerimetroDoContorno(forma: OpeningShape): { area: number; pe
   return { area: Math.abs(a2) / 2, perimetro: per };
 }
 
-/** Os vãos da parede no formato do cliente (contorno anti-horário, x = offset, soleira = peitoril). */
-export const vaosDoContorno = (fc: readonly FuroContornoDaParede[]): VaoComContorno[] =>
-  fc.filter((f) => f.g.forma).map(({ g }) => ({ openingId: g.openingId, contorno: outline(g.forma!), x: g.offset, soleira: g.sill }));
+/** Os vãos da parede no formato do cliente (contorno anti-horário, x = offset, soleira = peitoril). Parede inclinada
+ * reta: o contorno vai comprimido em z por `cos(tilt)` (docs/esquadrias/FURO-INCLINADO §4). */
+export const vaosDoContorno = (fc: readonly FuroContornoDaParede[], tiltDeg = 0): VaoComContorno[] => {
+  const cos = tiltDeg ? Math.cos(rad(tiltDeg)) : 1;
+  return fc.filter((f) => f.g.forma).map(({ g }) => ({
+    openingId: g.openingId,
+    contorno: cos === 1 ? outline(g.forma!) : outline(g.forma!).map(([x, z]): OPt => [x, z * cos]),
+    x: g.offset,
+    soleira: g.sill,
+  }));
+};
 
-/** Ponto da malha do cliente (x = u, y = s, z relativo) no mundo. */
-export function malhaParaMundo(rw: Pick<ResolvedWall, 'a' | 'u' | 'n' | 'baseZ'>, x: number, y: number, z: number): [number, number, number] {
-  return [rw.a.x + rw.u.x * x + rw.n.x * y, rw.a.y + rw.u.y * x + rw.n.y * y, rw.baseZ + z];
+const rad = (graus: number): number => (graus * Math.PI) / 180;
+
+/** Ponto da malha do cliente (x = u, y = s, z relativo) no mundo. Parede inclinada reta: aplica o `tiltMap` do sólido
+ * (`s' = s/cosθ + z·tanθ`, `z' = z`), que é o mesmo mapa das faixas e da extrusão retangular. */
+export function malhaParaMundo(rw: Pick<ResolvedWall, 'a' | 'u' | 'n' | 'baseZ'> & { tilt?: number; sag?: number }, x: number, y: number, z: number): [number, number, number] {
+  const s = rw.tilt && !rw.sag ? y / Math.cos(rad(rw.tilt)) + z * Math.tan(rad(rw.tilt)) : y;
+  return [rw.a.x + rw.u.x * x + rw.n.x * s, rw.a.y + rw.u.y * x + rw.n.y * s, rw.baseZ + z];
 }
 
 /** Faixas com os vãos recortados em retângulo (o furo de sempre, o da rota retangular): rede de segurança sem cliente que sirva. */
@@ -109,7 +121,11 @@ const LIMITE_PRISMAS = 32; // limite de camadas por chamada da ABI (doc 25 §4)
 export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBand[]): CamadaFurada | null {
   const fc = rw.furosContorno;
   if (!fc?.length) return null;
-  const vaos = vaosDoContorno(fc);
+  // Parede inclinada RETA: o cliente corta o prisma perpendicular às faces com o contorno comprimido em z; o kernel devolve o
+  // volume do pré-mapa, que vira mundo por `1/cosθ` (a malha continua no pré-mapa para o `tiltMap` do 3D).
+  const inclinada = !!rw.tilt && !rw.sag;
+  const inv = inclinada ? 1 / Math.cos(rad(rw.tilt!)) : 1;
+  const vaos = vaosDoContorno(fc, inclinada ? rw.tilt : 0);
   const raio = raioDaParede(fc);
   const prismas = bands.filter((b) => b.poly.length > 0);
   let malhas: CamadaFurada['malhas'] = null;
@@ -117,13 +133,14 @@ export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBan
   // Faixa com topo inclinado só segue por contorno com o cliente que o aceita; sem ele (ou com plano fora do eixo), recua para retângulo.
   // Parede curva: o prisma não tem topo inclinado (o perfil já a deixa retangular na rota); faixa com `slope` recua para retângulo.
   if (prismas.length > 0 && topos.every((t) => t !== null) && (clienteFuroContorno()?.topoInclinado === true || topos.every((t) => t === undefined)) && (raio === undefined || topos.every((t) => t === undefined))) {
+    const sRef = inclinada ? (rw.sHi + rw.sLo) / 2 : undefined;
     const feitas: NonNullable<CamadaFurada['malhas']> = [];
     for (let i = 0; i < prismas.length; i += LIMITE_PRISMAS) {
       const parte = prismas.slice(i, i + LIMITE_PRISMAS);
       const r = furarPrismaPorContorno({ wallId: rw.wallId, camadas: parte.map((b, k) => {
           const topo = topos[i + k];
           return { poligonos: paraPlanta(rw, b.poly), z0: b.z0, z1: b.z1, ...(topo ? { topo } : {}) };
-        }), vaos, ...(raio !== undefined ? { raio } : {}) });
+        }), vaos, ...(raio !== undefined ? { raio } : {}), ...(inclinada ? { tilt: rw.tilt!, sRef } : {}) });
       if (!r || r.camadas.length !== parte.length) {
         feitas.length = 0;
         break;
@@ -133,7 +150,9 @@ export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBan
     if (feitas.length === prismas.length) malhas = feitas;
   }
   const retornos: ResultadoRetornoVao[] = [];
-  for (const f of fc) {
+  // Retorno oblíquo da parede inclinada é dívida (FURO-INCLINADO §6, EV-INCL-4): sem retorno por contorno aqui, em vez de um
+  // retorno horizontal errado.
+  if (!inclinada) for (const f of fc) {
     for (const r of f.retornos) {
       if (r.layerIndex !== l.layerIndex || !f.g.forma) continue;
       if (r.recorte && r.recorte.length === 0) continue; // a vizinha cobre toda a pegada do retorno
@@ -145,11 +164,17 @@ export function camadaFurada(rw: ResolvedWall, l: ResolvedLayer, bands: LayerBan
     }
   }
   const efetivas = malhas ? bands : bandasRetangulares(bands, fc.map((f) => f.g));
-  const removido = malhas ? malhas.reduce((s, m) => s + (m.malha.volumeSemFuro - m.malha.volume), 0) : 0;
-  const volumeBruto = efetivas.reduce((s, b) => s + bandVolume(b), 0);
-  const volume = volumeBruto - removido + retornos.reduce((s, r) => s + r.volume, 0);
-  return { bands: efetivas, malhas, retornos, removido, volume, volumeBruto, areaFuroNaFace: malhas && raio === undefined ? areaFuroNaFaceDaParede(rw, vaos) : null };
+  // Volumes no mundo: parede inclinada reta estica o pré-mapa por `1/cosθ` (as faixas e o removido escalam juntos).
+  const removido = malhas ? malhas.reduce((s, m) => s + (m.malha.volumeSemFuro - m.malha.volume), 0) * inv : 0;
+  const volumeBruto = efetivas.reduce((s, b) => s + bandVolume(b), 0) * inv;
+  const volumeRetornos = retornos.reduce((s, r) => s + r.volume, 0) * inv;
+  const volume = volumeBruto - removido + volumeRetornos;
+  return { bands: efetivas, malhas, retornos, removido, volume, volumeBruto, areaFuroNaFace: malhas ? (inclinada ? areaDoContornoNaFace(fc) : raio === undefined ? areaFuroNaFaceDaParede(rw, vaos) : null) : null };
 }
+
+/** Área REAL dos contornos na face (soma das formas), sem a compressão em z da inclinada. */
+const areaDoContornoNaFace = (fc: readonly FuroContornoDaParede[]): number =>
+  fc.reduce((s, f) => s + (f.g.forma ? areaPerimetroDoContorno(f.g.forma).area : 0), 0);
 
 /**
  * Área dos contornos na face da parede, medida na malha da placa pela `furo_quant_parede` (via cliente): contorno recortado pela

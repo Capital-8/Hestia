@@ -27,8 +27,7 @@ import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclu
 import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
 import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
 import { membraneCutsOf, type SectionMembrane } from './sectionMembrane.ts';
-import { openingTiltGeom } from './openingTilt.ts';
-import { contornoDoOpeningNaSecao, faixasSemVazio, vazioDoVaoNaVista, faixasNaVista, vaosDeContornoDaParede, vaziosDoCorte, type SecaoSegmento } from './vaoContornoVistas.ts';
+import { contornoDoOpeningNaSecao, faixasDaVistaDaParede, faixasSemVazio, geometriaDoVaoNaSecao, vazioDoVaoNaVista, vaosDeContornoDaParede, vaziosDoCorte, type SecaoSegmento } from './vaoContornoVistas.ts';
 import { tiltBandBeyond, tiltBandCut, tiltSectionMap } from './wallTiltSection.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
@@ -347,12 +346,13 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
     const rw = resolved.walls[w.id];
     if (!rw) continue;
     // Vãos com contorno da parede (troca atômica, doc 29): o corte perpendicular abre o perfil; a face além do plano perde o vão.
-    const vaosCont = vaosDeContornoDaParede(rw);
+    // Inclinada RETA: a vista segue o furo retangular de hoje (EV-INCL-2 troca isso); o 3D e os quantitativos já usam o real.
+    const vaosCont = rw.tilt && !rw.sag ? [] : vaosDeContornoDaParede(rw);
     const vaziosCorte = vaziosDoCorte(vaosCont, { a: line.a, d });
     for (const layer of rw.layers) {
       // Parede recortada pela junção (0023 §3, regra B): a faixa cortada entra só com as partes que sobram.
       // Faixas fundidas em prismas (bandFuse): sem contorno horizontal falso entre faixas da mesma região.
-      for (const band of faixasNaVista(fuseBands(wallLayerBandsAfterJunction(jl, rw, layer)), vaosCont, { a: line.a, d })) {
+      for (const band of faixasDaVistaDaParede(rw, fuseBands(wallLayerBandsAfterJunction(jl, rw, layer)), vaosCont, { a: line.a, d })) {
         const z0 = rw.baseZ + band.z0;
         const z1 = rw.baseZ + band.z1;
         // Parede inclinada (F2.6): a seção é o paralelogramo regrado; vertical sem junção inclinada segue o caminho abaixo.
@@ -411,18 +411,11 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
       const t0 = Math.max(0, Math.min(...foot.map(along)));
       const t1 = Math.min(length, Math.max(...foot.map(along)));
       if (t1 - t0 < EPS_T) continue;
-      const z0 = rw.baseZ + g.sill;
-      const model = buildOpeningModel(p, o, g, f);
-      const ot = openingType(p, o);
+      const model = buildOpeningModel(p, o, g, f), ot = openingType(p, o);
       // Vão com contorno: o perfil no corte e o contorno na elevação; retangular (ou oblíquo) segue `rect`.
       const contornoVao = contornoDoOpeningNaSecao(vaosCont, o.id, { a: line.a, d }, t0, t1);
-      // Parede inclinada (F2.8): 'inclinado' ocupa h·cosθ na vertical e o plano do caixilho desloca (s + h·cosθ/2)·tanθ ao
-      // longo de n; 'vertical' fica a prumo (topo em s + h), ancorado na face. Parede vertical: nada muda.
-      const tg = rw.tilt ? openingTiltGeom({ plane: g.tiltPlane ?? 'vertical', theta: (rw.tilt * Math.PI) / 180, t: g.thickness, w: g.width, h: g.height, s: g.sill }) : undefined;
-      const zTop = tg ? rw.baseZ + tg.topZ : z0 + g.height;
-      const shiftDepth = tg && g.tiltPlane ? tg.frameShift * (g.n.x * n.x + g.n.y * n.y) : 0;
-      const du = d.x * g.u.x + d.y * g.u.y;
-      const dn = d.x * g.n.x + d.y * g.n.y;
+      // Parede inclinada (F2.8): topo, recuo do caixilho e projeções de `d` (geometriaDoVaoNaSecao). Vertical: nada muda.
+      const { z0, zTop, shiftDepth, du, dn } = geometriaDoVaoNaSecao(rw, g, d, n);
       openings.push({
         openingId: o.id,
         kind: g.kind,

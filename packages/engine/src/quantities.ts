@@ -93,7 +93,8 @@ function quantifyLevelCom(p: Project, r: ResolvedLevel, rust: QuantidadesRust | 
       // Junção exata de arco inclinado (J4): o volume é o da malha do 3D (anéis por nível); senão, o fator de sempre.
       const ex = juncao ? tiltJoinLayerVolume(rw, l, juncao) : undefined;
       if (ex && !tf) grossVol *= ex.factor;
-      if (tf) {
+      // Vão por contorno na inclinada já traz o volume no mundo (`camadaFurada`): não aplicar de novo o fator do retângulo.
+      if (tf && !fc) {
         // Furo vertical sai escalado; furo perpendicular (plano inclinado) mantém w·h·t: devolve (f − 1) do furo vertical.
         const wtl = p.wallTypes[w.typeId];
         const esp = (l.layerIndex >= 0 ? wtl?.layers[l.layerIndex]?.thickness : wtl?.strips[-l.layerIndex - 1]?.thickness) ?? 0;

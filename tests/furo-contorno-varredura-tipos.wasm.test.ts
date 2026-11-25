@@ -160,9 +160,11 @@ describe.skipIf(!temExportacoes)(`varredura das formas x tipos de parede (pulado
         }
       }
     }
-    // Contrato 2: inclinada ignora a forma COM o aviso.
+    // Contrato 2: inclinada RETA fura a forma por contorno nos cinco tipos, sem o aviso (a curva inclinada não entra aqui).
     for (const c of celulas.filter((x) => x.parede === 'inclinada +10')) {
-      if (!c.cortou) expect(c.avisos, chave(c)).toContain('forma-vao-ignorada-na-parede');
+      expect(c.cortou, chave(c)).toBe(true);
+      expect(c.veredito, chave(c)).toBe('OK');
+      expect(c.avisos, chave(c)).not.toContain('forma-vao-ignorada-na-parede');
     }
     // Contrato 3: nenhuma célula cai em exceção.
     expect(celulas.filter((c) => c.veredito === 'ERRO').map(chave)).toEqual([]);

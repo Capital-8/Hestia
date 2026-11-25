@@ -3,9 +3,10 @@
  * quantitativo diz do vão e do volume removido, comparando o projeto COM o vão com o MESMO projeto sem a abertura. NÃO corrige
  * produto: só grava a tabela de veredito no golden `tests/golden/varredura-quant.json`.
  *
- * - `openingsArea` deve ser a ÁREA do contorno nas paredes em que o furo corta (`reta`, `curva ±1`), dentro de 1e-9 relativo;
+ * - `openingsArea` deve ser a ÁREA do contorno nas paredes em que o furo corta (`reta`, `curva ±1` e `inclinada` RETA), dentro
+ *   de 1e-9 relativo;
  * - `volume(sem) − volume(com)` deve ser `Σ removido − Σ retornos` (como no quantitativo da parede curva);
- * - nas paredes inclinadas o vão não segue por contorno (rota retangular): os números são registrados, sem veredito de divergência.
+ * - só na curva INCLINADA o vão não segue por contorno (rota retangular): os números são registrados, sem veredito.
  *
  * Roda só em `npm run test:wasm` (`KERNEL_WASM_PATH=$PWD/packages/geom/assets/geom_wasm.wasm`); sem as exportações, a suíte é pulada.
  */
@@ -79,8 +80,8 @@ const quant = (p: Project) => quantifyLevel(p, resolveLevel(p, 'lv_0')).walls[0]
 const difRelativa = (a: number, b: number): number => Math.abs(a - b) / Math.max(Math.abs(b), 1e-12);
 
 /**
- * Avalia UMA célula (forma × parede). Nunca lança: exceção vira `ERRO` com a mensagem. Nas paredes inclinadas o vão não corta por
- * contorno (rota retangular), então área e volume são só registrados; nas demais, área do contorno e volume removido são exigidos.
+ * Avalia UMA célula (forma × parede). Nunca lança: exceção vira `ERRO` com a mensagem. Só na curva inclinada o vão não corta
+ * por contorno (rota retangular), então área e volume são só registrados; nas demais, área do contorno e volume removido são exigidos.
  */
 function avaliarQuant(forma: FormaVarredura, parede: ParedeVarredura): CelulaQuant {
   const inclinada = ehInclinada(parede.nome);
@@ -123,7 +124,7 @@ function avaliarQuant(forma: FormaVarredura, parede: ParedeVarredura): CelulaQua
       volumeEsperado,
       volumeDifRel,
     };
-    if (inclinada) return celula;
+    if (inclinada && parede.nome.includes('curva')) return celula;
 
     const problemas: string[] = [];
     if (areaDifRel > 1e-9) problemas.push(`openingsArea: diferença relativa ${areaDifRel}`);

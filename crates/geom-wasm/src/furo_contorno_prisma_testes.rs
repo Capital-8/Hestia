@@ -257,6 +257,77 @@ fn prisma_com_z0_deslocado() {
     quase(r.camadas[0].volume_sem_furo, 2.0 * 0.2 * 2.0, 1e-12, "sem furo");
 }
 
+// ---- Parede inclinada (docs/esquadrias/FURO-INCLINADO §4) ---------------------------------------
+
+/// Círculo do modelo (`ellipseRing`: 48 vértices com corda de 1 mm), de raio `r`, centro em (0, r).
+fn circulo_48(r: f64) -> Vec<[f64; 2]> {
+    let n = 48;
+    (0..n).map(|i| { let t = 2.0 * PI * i as f64 / n as f64; [r * t.cos(), r + r * t.sin()] }).collect()
+}
+
+/// Área do polígono (shoelace), independente do kernel.
+fn area_poli(r: &[[f64; 2]]) -> f64 {
+    let mut a = 0.0;
+    for i in 0..r.len() {
+        let (p, q) = (r[i], r[(i + 1) % r.len()]);
+        a += p[0] * q[1] - q[0] * p[1];
+    }
+    a.abs() / 2.0
+}
+
+/// Cisalhamento e compressão da parede inclinada: contorno `z` já comprimido por `cos(θ)`; o removido de saída é o do
+/// pré-mapa e vira mundo ao dividir por `cos(θ)`. Confere o círculo (A = 0,501220578, A·e = 0,070170881 com e = 0,14) e
+/// o retângulo (o mesmo 0,0896 do furo retangular atual), em θ = ±10°.
+#[test]
+fn prisma_inclinado_volume_perpendicular_as_faces() {
+    let e = 0.14;
+    let s_ref = e / 2.0;
+    // Bloco de 0,14 m de espessura (s de 0 a 0,14), 2 m de comprimento e 2,8 m de altura.
+    let camadas = [camada(vec![ret(-1.0, 0.0, 1.0, e)], 0.0, 2.8)];
+    let circulo = circulo_48(0.4);
+    let area_circulo = area_poli(&circulo);
+    quase(area_circulo, 0.501220578, 1e-9, "área do círculo de 48 lados");
+    for graus in [10.0_f64, -10.0] {
+        let rad = graus * PI / 180.0;
+        let cos = rad.cos();
+        // O TS comprime o contorno em z por cos(θ); o Rust cisa z -= (s - s_ref)·sen(θ).
+        let v = Vao { contorno: circulo.iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: 1.2 };
+        let r = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
+        // O kernel devolve o volume do pré-mapa; o mundo é o pré-mapa dividido por cos(θ).
+        let mundo = r.volume_removido / cos;
+        quase(mundo, 0.070170881, 1e-6, &format!("círculo em tilt {graus}"));
+        // Sem a compressão do TS o volume do pré-mapa seria A·cos(θ)·e; com ela o mundo é exatamente A·e.
+        quase(r.volume_removido, area_circulo * cos * e, 1e-9, "pré-mapa = A·cosθ·e");
+        assert_eq!(checar_fechada(&r.camadas[0]), 1, "furo atravessa a camada: genus 1");
+    }
+    // Retângulo 0,8 × 0,8: reproduz o furo retangular atual (w·h·e = 0,0896), nos dois sinais.
+    for graus in [10.0_f64, -10.0] {
+        let rad = graus * PI / 180.0;
+        let cos = rad.cos();
+        let v = Vao { contorno: retangulo_vao(0.8, 0.8).iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: 1.2 };
+        let r = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
+        quase(r.volume_removido / cos, 0.8 * 0.8 * e, 1e-9, &format!("retângulo em tilt {graus}"));
+    }
+    // Porta no piso (soleira 0) numa camada FORA do eixo: a base não pode sair da parede; o volume do mundo segue w·h·e.
+    let fora = [camada(vec![ret(-1.0, e, 1.0, 2.0 * e)], 0.0, 2.8)];
+    for graus in [10.0_f64, -10.0] {
+        let rad = graus * PI / 180.0;
+        let cos = rad.cos();
+        let v = Vao { contorno: retangulo_vao(0.8, 0.8).iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: 0.0 };
+        let r = furar_prisma_cis(&fora, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(rad), s_ref).unwrap();
+        quase(r.volume_removido / cos, 0.8 * 0.8 * e, 1e-9, &format!("porta no piso em tilt {graus}"));
+    }
+}
+
+#[test]
+fn prisma_inclinado_valida_a_entrada() {
+    let c = [camada(vec![ret(-1.0, 0.0, 1.0, 0.14)], 0.0, 2.8)];
+    let v = Vao { contorno: retangulo_vao(0.5, 0.5), x: 0.0, soleira: 1.0 };
+    assert!(matches!(furar_prisma_cis(&c, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(f64::NAN), 0.07), Err(ErroPrisma::Inclinacao(_))));
+    assert!(matches!(furar_prisma_cis(&c, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recusar, None, Some(0.1), f64::INFINITY), Err(ErroPrisma::Inclinacao(_))));
+}
+
+
 // Vão que não toca a camada: nada é removido (camada intacta, malha fechada).
 #[test]
 fn prisma_vao_que_nao_toca_a_camada() {
