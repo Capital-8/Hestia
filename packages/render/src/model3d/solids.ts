@@ -396,7 +396,7 @@ export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][numbe
   // Vão por contorno (docs/estudo-esquadrias/26): a malha furada do cliente no lugar da extrusão com furo retangular em faixas.
   // Parede inclinada RETA sem junção inclinada: o furo também é por contorno (docs/esquadrias/FURO-INCLINADO §6), com a malha
   // do pré-mapa levada ao mundo pelo `tiltMap` em `malhaParaMundo`.
-  const contornoInclinado = !!rw.tilt && !rw.sag && !tj;
+  const contornoInclinado = !!rw.tilt && !tj;
   const furada = tilted && !contornoInclinado ? null : camadaFurada(rw, l, fused);
   ofElement(local, rw.wallId, () => {
     if (!furada) return tilted ? extrudeLayerTilted(local, fused, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj) : extrudeLayer(local, fused, rw.baseZ);

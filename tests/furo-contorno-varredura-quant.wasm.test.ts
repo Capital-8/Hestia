@@ -124,7 +124,6 @@ function avaliarQuant(forma: FormaVarredura, parede: ParedeVarredura): CelulaQua
       volumeEsperado,
       volumeDifRel,
     };
-    if (inclinada && parede.nome.includes('curva')) return celula;
 
     const problemas: string[] = [];
     if (areaDifRel > 1e-9) problemas.push(`openingsArea: diferença relativa ${areaDifRel}`);

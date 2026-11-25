@@ -84,7 +84,8 @@ export function clienteFuroContornoReal(opcoes: OpcoesClienteReal = {}): Cliente
       const inclinada = pedido.tilt !== undefined && pedido.tilt !== 0;
       const rad = ((pedido.tilt ?? 0) * Math.PI) / 180;
       // Parede curva (docs/estudo-esquadrias/33 §4): `x` é comprimento de eixo, não u, então o envelope não se confere aqui; o Rust recorta.
-      const curvo = pedido.raio !== undefined && !inclinada;
+      // Parede curva (também inclinada, EV-INCL-3): `x` é comprimento de eixo; o envelope não se confere e o Rust recorta.
+      const curvo = pedido.raio !== undefined;
       const vaos = curvo ? todos : vaosNoEnvelope(camadas, todos);
       // Com a ABI estendida o vão que sai só em parte do envelope é furado pela parte que cabe (docs/estudo-esquadrias/33 §2.3);
       // sem ela a ABI recusa o pedido e o chamador recua para faixas retangulares. Na inclinada o contorno é perpendicular às

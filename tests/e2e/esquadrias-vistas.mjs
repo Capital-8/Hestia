@@ -1,7 +1,7 @@
 // Vistas do furo com forma (EV-INCL-2): no app real (build de produção servido em APP_URL), monta um projeto com paredes RETA,
-// CURVA e INCLINADA +10°, cada uma com um vão círculo e um arco abatido, e captura a ELEVAÇÃO e o CORTE de cada parede em
+// CURVA, INCLINADA +10° e CURVA INCLINADA +10°, cada uma com um vão círculo e um arco abatido, e captura a ELEVAÇÃO e o CORTE de cada parede em
 // $SHOTS. Também mede no próprio engine (computeSection, na página) a área do vão na elevação e a faixa aberta no corte, para
-// o relatório. A curva inclinada entra só quando a ficha 3 estiver feita (aqui fica de fora).
+// o relatório. Inclui a curva inclinada +10° (EV-INCL-3) e captura a planta de cada parede (furo na cota do corte).
 //   npm run build && (npx vite preview --port 4834 --strictPort --host 127.0.0.1 &) && CHROME_PATH=/usr/bin/google-chrome SHOTS=<pasta> node tests/e2e/esquadrias-vistas.mjs
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -27,6 +27,7 @@ const PAREDES = [
   { nome: 'reta', id: 'w_reta', a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, extra: {} },
   { nome: 'curva', id: 'w_curva', a: { x: 0, y: 6 }, b: { x: 6, y: 6 }, extra: { sag: 1 } },
   { nome: 'inclinada', id: 'w_incl', a: { x: 0, y: 12 }, b: { x: 6, y: 12 }, extra: { tilt: 10 } },
+  { nome: 'curva inclinada', id: 'w_curvainc', a: { x: 0, y: 18 }, b: { x: 6, y: 18 }, extra: { sag: 1, tilt: 10 } },
 ];
 const VAOS = [
   { id: 'o_circ', type: 'ot_circ', kind: 'window', offset: 1.2, sill: 1.2, shape: { kind: 'circle', width: 0.8, height: 0.8 }, w: 0.8, h: 0.8 },
@@ -49,7 +50,22 @@ await rep.step('1 · Projeto com as três paredes e os vãos com forma', async (
     }
   }, { paredes: PAREDES, vaos: VAOS });
   const n = await page.evaluate(() => Object.keys(window.__hestia.editor.project.elements).filter((k) => k.startsWith('o_')).length);
-  rep.check('seis vãos criados (3 paredes × 2)', n === 6, `n=${n}`);
+  rep.check('vãos criados (paredes × 2)', n === PAREDES.length * 2, `n=${n}`);
+});
+
+// Planta de cada parede (tela), antes de criar as vistas (que deixam marcas na planta).
+await rep.step('4 · Planta de cada parede (furo na cota do corte)', async () => {
+  await page.evaluate(() => window.__hestia.useUi.setState({ view: 'plan', planKind: 'floor', levelId: 'lv_0', sectionId: null }));
+  await page.waitForTimeout(500);
+  for (const par of PAREDES) {
+    await page.evaluate((y) => {
+      const r = document.querySelector('.canvas-wrap').getBoundingClientRect();
+      window.__hestia.editor.setViewport({ cx: 3, cy: y, zoom: 60, width: Math.round(r.width), height: Math.round(r.height) });
+    }, PAREDES.find((x) => x.nome === par.nome).a.y);
+    await page.waitForTimeout(400);
+    await page.locator('.canvas-wrap').screenshot({ path: path.join(OUT, `planta-${par.nome.replace(/ /g, '-')}.png`) });
+    rep.check(`planta de ${par.nome} capturada`, true, path.join(OUT, `planta-${par.nome.replace(/ /g, '-')}.png`));
+  }
 });
 
 // Medidas no engine (na página): área da elevação do vão e faixa aberta do corte, para comparar com o contorno esperado.
@@ -66,7 +82,7 @@ const medir = (nome, vao) => page.evaluate(({ nome, vao, LINHA_DA_CORDA }) => {
   const { editor: ed, engine: E } = window.__hestia;
   const linhaDaCorda = eval(LINHA_DA_CORDA);
   const p = ed.project;
-  const wid = nome === 'reta' ? 'w_reta' : nome === 'curva' ? 'w_curva' : 'w_incl';
+  const wid = { reta: 'w_reta', curva: 'w_curva', inclinada: 'w_incl', 'curva inclinada': 'w_curvainc' }[nome];
   const oid = `${vao}_${nome}`;
   const el = E.computeSection(p, linhaDaCorda(p, wid));
   const eo = el.openings.find((x) => x.openingId === oid);

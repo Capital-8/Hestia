@@ -120,10 +120,14 @@ describe.skipIf(!temExportacoes)(`furo por contorno em parede inclinada reta, Ru
     expect(avisoIgnorada(p)).toBe(true);
     definirClienteFuroContorno(real);
     expect(avisoIgnorada(p)).toBe(false);
-    // Curva inclinada (sag + tilt) segue retangular e com o aviso nesta entrega.
+    // Curva inclinada (sag + tilt) vai por contorno com o cliente `curva` (EV-INCL-3); sem ele, retangular com o aviso.
     const comArco = projeto([lua], 10, 1);
+    expect(rotaDoVao(geom(comArco, 'o_lua'), { tilt: 10 })).toEqual({ via: 'contorno' });
+    expect(avisoIgnorada(comArco)).toBe(false);
+    definirClienteFuroContorno({ ...real, curva: undefined });
     expect(rotaDoVao(geom(comArco, 'o_lua'), { tilt: 10 })).toEqual({ via: 'retangular', motivo: 'parede-inclinada' });
     expect(avisoIgnorada(comArco)).toBe(true);
+    definirClienteFuroContorno(real);
   });
 
   for (const tilt of [10, -10]) {
@@ -380,5 +384,139 @@ describe.skipIf(!temExportacoes)('vistas do furo com forma (EV-INCL-2): geometri
     const { a, b, depth } = linhaDoCorte(p, 'o_circ');
     const co = computeSection(p, { a, b, depth }).openings.find((x) => x.openingId === 'o_circ')!;
     expect(co.contorno!.aneis.length).toBeGreaterThan(0);
+  });
+});
+
+/** Raio médio de uma faixa (planta do arco): média entre o menor e o maior raio dos vértices. */
+function raioMedioDaFaixa(poly: MultiPolygon, c: { x: number; y: number }): number {
+  const rs = poly.flatMap((pl) => (pl[0] ? pl[0] : [])).map((q) => Math.hypot(q.x - c.x, q.y - c.y));
+  return (Math.min(...rs) + Math.max(...rs)) / 2;
+}
+
+/** Linha de elevação paralela à corda da parede, 3 m à frente do meio da corda (mesmo critério do bloco de vistas). */
+function linhaDaCordaG(p: Project): { a: { x: number; y: number }; b: { x: number; y: number }; depth: number } {
+  const w = p.elements.w1 as { a: { x: number; y: number }; b: { x: number; y: number } };
+  const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  const d = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+  const n = { x: -d.y, y: d.x };
+  const m = { x: (w.a.x + w.b.x) / 2 - n.x * 3, y: (w.a.y + w.b.y) / 2 - n.y * 3 };
+  return { a: { x: m.x - d.x * 4, y: m.y - d.y * 4 }, b: { x: m.x + d.x * 4, y: m.y + d.y * 4 }, depth: 7 };
+}
+
+/** Linha de corte perpendicular à parede no centro do vão `oid` (`a`, `b`, `depth`). */
+function linhaDoCorteG(p: Project, oid: string): { a: { x: number; y: number }; b: { x: number; y: number }; depth: number } {
+  const g = openingGeometry(p, p.elements[oid] as Opening, frameOfWall(p, 'w1')!);
+  const { x, y } = g.center;
+  const n = g.n;
+  return { a: { x: x - n.x * 2, y: y - n.y * 2 }, b: { x: x + n.x * 2, y: y + n.y * 2 }, depth: 6 };
+}
+
+describe.skipIf(!temExportacoes)('parede CURVA inclinada (EV-INCL-3, FURO-INCLINADO §5): volume, rota e 3D, Rust real', () => {
+  beforeAll(async () => {
+    definirClienteFuroContorno(null);
+    await instalarClienteFuroReal(bytes as Uint8Array);
+  });
+  afterAll(() => {
+    definirClienteFuroContorno(null);
+    clearWallLayerCache();
+  });
+
+  it('a rota da curva inclinada vai por contorno com o cliente `curva` + `inclinada`; sem `curva` fica retangular com o aviso', () => {
+    const p = projeto([circulo], 10, 1);
+    const g = geom(p, 'o_circ');
+    expect(rotaDoVao(g, { tilt: 10, clusterInclinado: false })).toEqual({ via: 'contorno' });
+    expect(avisoIgnorada(p)).toBe(false);
+    definirClienteFuroContorno({ ...real, curva: undefined });
+    expect(rotaDoVao(g, { tilt: 10 })).toEqual({ via: 'retangular', motivo: 'parede-inclinada' });
+    expect(avisoIgnorada(p)).toBe(true);
+    definirClienteFuroContorno(real);
+  });
+
+  it('o vão com plano VERTICAL numa parede inclinada (reta ou curva) fica retangular com o aviso', () => {
+    for (const sag of [0, 1]) {
+      const s = new ProjectStore(createEmptyProject());
+      const base = s.project;
+      base.openingTypes.ot_c = { ...base.openingTypes.ot_j120!, id: 'ot_c', width: 0.8, height: 0.8, sill: 1.2, leaves: 0, closure: 'none', shape: CIRCULO };
+      s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: H, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, tilt: 10, ...(sag ? { sag } : {}) }) });
+      s.exec({ type: 'addOpening', opening: { id: 'o_circ', kind: 'window', typeId: 'ot_c', hostId: 'w1', offset: 1.2, flipHand: false, flipFacing: false, sillOverride: null, mark: '', plano: 'vertical' } as Opening });
+      const p = s.project;
+      const g = openingGeometry(p, p.elements.o_circ as Opening, frameOfWall(p, 'w1')!);
+      expect(rotaDoVao(g, { tilt: 10, planoVertical: true, ...(sag ? { curve: undefined } : {}) })).toEqual({ via: 'retangular', motivo: 'parede-inclinada' });
+      expect(lv(p).walls.w1!.furosContorno, `sag ${sag}: sem furo por contorno`).toBeUndefined();
+      expect(avisoIgnorada(p), `sag ${sag}`).toBe(true);
+    }
+  });
+
+  for (const tilt of [10, -10]) {
+    it(`círculo na curva inclinada ${tilt > 0 ? '+' : '−'}10°: removido por camada = A·e·(1 + (ρ−R)/(R·cosθ) + k·z̄·tanθ/R) (tolerância 5e-3)`, () => {
+      const p = projeto([circulo], tilt, 1);
+      const rw = lv(p).walls.w1!;
+      expect(rw.furosContorno).toHaveLength(1);
+      const arc = rw.furosContorno![0]!.g.curve!.arc;
+      const th = (tilt * Math.PI) / 180;
+      const z̄ = 1.2 + (0.8 * Math.cos(th)) / 2;
+      const A = areaPerimetroDoContorno(CIRCULO).area;
+      for (const l of rw.layers) {
+        const cf = camadaFurada(rw, l, l.bands)!;
+        expect(cf.malhas).not.toBeNull();
+        const rho = raioMedioDaFaixa(l.bands[0]!.poly, arc.center);
+        const fechada = A * espDe(p, l) * (1 + (rho - arc.radius) / (arc.radius * Math.cos(th)) + (arc.k * z̄ * Math.tan(th)) / arc.radius);
+        expect(Math.abs(cf.removido - fechada), `camada ${l.layerIndex}: ${cf.removido} x ${fechada}`).toBeLessThanOrEqual(5e-3 * fechada);
+      }
+    });
+  }
+
+  it('elevação e corte da curva inclinada: a elevação é a da curva vertical vezes cos θ (área e cotas); o corte pelo círculo abre a faixa', () => {
+    const pV = projeto([circulo], 0, 1);
+    const pI = projeto([circulo], 10, 1);
+    const cos = Math.cos((10 * Math.PI) / 180);
+    const oV = computeSection(pV, linhaDaCordaG(pV)).openings.find((x) => x.openingId === 'o_circ')!;
+    const oI = computeSection(pI, linhaDaCordaG(pI)).openings.find((x) => x.openingId === 'o_circ')!;
+    expect(oI.contorno, 'elevação com contorno').toBeDefined();
+    // A elevação inclinada é a vertical com as cotas × cosθ (o contorno é comprimido em z): área e topo.
+    expect(Math.abs(areaDoMulti(oI.polygons) - cos * areaDoMulti(oV.polygons))).toBeLessThanOrEqual(1e-6);
+    expect(Math.max(...verticesDe(oI.polygons).map((v) => v.y))).toBeCloseTo(1.2 + 0.8 * cos, 3);
+    // Corte radial pelo centro do círculo: a parede fica aberta na faixa do vão e cheia acima (como na reta, com a curvatura).
+    const { a, b, depth } = linhaDoCorteG(pI, 'o_circ');
+    const r = computeSection(pI, { a, b, depth });
+    const cortesW1: MultiPolygon = r.cut.filter((cc) => cc.sources.some((s) => s.wallId === 'w1')).map((cc) => cc.polygons).flat();
+    expect(areaNaFaixaZ(cortesW1, 1.3, 1.9), 'faixa do vão').toBeLessThanOrEqual(2e-3);
+    expect(areaNaFaixaZ(cortesW1, 2.1, 2.3), 'parede cheia acima').toBeGreaterThan(0.02);
+  });
+
+  it('3D: a malha furada da curva inclinada tem o volume do bloco sem vão menos o removido (tolerância de corda 5e-3)', () => {
+    const p = projeto([circulo], 10, 1);
+    const sem = projeto([], 10, 1);
+    const rw = lv(p).walls.w1!;
+    const removido = rw.layers.reduce((s, l) => s + camadaFurada(rw, l, l.bands)!.removido, 0);
+    const esperado = volumeDasMalhas(sem) - removido;
+    expect(Math.abs(volumeDasMalhas(p) - esperado) / esperado).toBeLessThanOrEqual(5e-3);
+  });
+});
+
+describe.skipIf(!temExportacoes)('planta da parede inclinada com vão de forma (EV-INCL-3, item 2): a largura do furo na cota do corte é a do contorno comprimido', () => {
+  it('círculo 0,8 em parede inclinada ±10°: o furo da planta tem meia-largura do contorno na cota z/cosθ (e não o retângulo)', async () => {
+    definirClienteFuroContorno(null);
+    await instalarClienteFuroReal(bytes as Uint8Array);
+    const { furoDePlanta } = await import('../packages/engine/src/resolveContorno.ts');
+    for (const tilt of [10, -10]) {
+      const p = projeto([circulo], tilt);
+      const g = geom(p, 'o_circ');
+      const cos = Math.cos((tilt * Math.PI) / 180);
+      const id = 'o_circ';
+      const contorno = { ids: new Set([id]), fatorPlanta: new Map([[id, cos]]), cutZ: () => 1.2 + 0.4 * cos } as never;
+      // Cota do corte no centro do vão (compressa): a largura é a do diâmetro (0,8), ou seja meia-largura 0,4.
+      const m = furoDePlanta(g, contorno, 0);
+      const xs = m.flatMap((pl) => pl.flatMap((r) => r.map((q) => (q.x - g.center.x) * g.u.x + (q.y - g.center.y) * g.u.y)));
+      expect(Math.max(...xs) - Math.min(...xs), `tilt ${tilt}`).toBeCloseTo(0.8, 6);
+      // Cota fora do centro: 0,1 m acima do centro comprimido. Meia-largura do círculo na cota (1,6 + 0,1/cosθ).
+      const cutZ = 1.2 + 0.4 * cos + 0.1;
+      const contorno2 = { ids: new Set([id]), fatorPlanta: new Map([[id, cos]]), cutZ: () => cutZ } as never;
+      const m2 = furoDePlanta(g, contorno2, 0);
+      const xs2 = m2.flatMap((pl) => pl.flatMap((r) => r.map((q) => (q.x - g.center.x) * g.u.x + (q.y - g.center.y) * g.u.y)));
+      const dz = 0.1 / cos;
+      const hwEsp = Math.sqrt(0.16 - dz * dz);
+      expect((Math.max(...xs2) - Math.min(...xs2)) / 2, `tilt ${tilt}, cota 0,1 acima`).toBeCloseTo(hwEsp, 2);
+    }
   });
 });

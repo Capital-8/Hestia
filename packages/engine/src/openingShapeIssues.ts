@@ -8,8 +8,12 @@ import { ferragemIssues } from './openingFerragemIssues.ts';
 /** Parede curva atendida pelo contorno: cliente com `curva` e sem perfil de topo/base (docs/estudo-esquadrias/33 §4). */
 const curvaPorContorno = (w: { topProfile?: unknown; attachTopToRoof?: boolean; attachTopToFloor?: boolean }): boolean => clienteFuroContorno()?.curva === true && !w.topProfile && !w.attachTopToRoof && !w.attachTopToFloor;
 
-/** Parede inclinada RETA atendida pelo contorno: cliente com `inclinada`, sem `sag` e sem perfil de topo/base (docs/esquadrias/FURO-INCLINADO §6). */
-const inclinadaPorContorno = (w: { sag?: number; topProfile?: unknown; attachTopToRoof?: boolean; attachTopToFloor?: boolean }): boolean => clienteFuroContorno()?.inclinada === true && !w.sag && !w.topProfile && !w.attachTopToRoof && !w.attachTopToFloor;
+/**
+ * Parede inclinada atendida pelo contorno: cliente com `inclinada` (e `curva`, na curva), sem perfil de topo/base e com o plano
+ * do vão 'inclinado' (o prisma perpendicular; o plano vertical fica retangular). FURO-INCLINADO §6.
+ */
+const inclinadaPorContorno = (w: { sag?: number; topProfile?: unknown; attachTopToRoof?: boolean; attachTopToFloor?: boolean }, o: { plano?: string }): boolean =>
+  clienteFuroContorno()?.inclinada === true && (!w.sag || clienteFuroContorno()?.curva === true) && !w.topProfile && !w.attachTopToRoof && !w.attachTopToFloor && (o.plano ?? 'inclinado') === 'inclinado';
 
 /** Nome curto da forma na mensagem (pt e en; os outros idiomas usam o inglês). */
 const NOME_FORMA: Readonly<Record<'pt' | 'en', Readonly<Record<OpeningShapeKind, string>>>> = {
@@ -72,7 +76,7 @@ export function openingShapeIssues(p: Project, lang: Lang = 'pt'): ValidationIss
     // Parede curva: só avisa se o vão não vai por contorno (sem cliente com `curva`, ou com perfil de topo/base). Inclinada:
     // idem para a inclinada RETA com o cliente `inclinada`; a curva inclinada (e o perfil) segue retangular e avisa.
     const curvaRetangular = isWall(host) && host.sag !== 0 && !host.tilt && !curvaPorContorno(host);
-    const inclinadaRetangular = isWall(host) && !!host.tilt && !inclinadaPorContorno(host);
+    const inclinadaRetangular = isWall(host) && !!host.tilt && !inclinadaPorContorno(host, o);
     if (isWall(host) && (inclinadaRetangular || curvaRetangular)) {
       const chave = (host.tilt ?? 0) !== 0 ? 'egb_issue_opening_shape_host_tilt' : 'egb_issue_opening_shape_host';
       out.push({ severity: 'warning', code: 'forma-vao-ignorada-na-parede', message: tr(lang, chave, { id: o.id, wall: host.id }), elementId: o.id, ids: [o.id, host.id] });

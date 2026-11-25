@@ -15,7 +15,7 @@ import type { FuroContornoDaParede, LayerBand, OpeningGeometry } from './types.t
 import { bandasRetangulares } from './furoContornoParede.ts';
 import { openingPlanSymbolPaths, verticalCutProfile } from './openingShapeViews.ts';
 import { tiltPlanMap, type PlanMap } from './wallTiltPlan.ts';
-import { arcPointAt, type Arc } from '@hestia/geom';
+import { arcFromSagitta, arcPointAt, type Arc } from '@hestia/geom';
 import { openingTiltGeom } from './openingTilt.ts';
 
 const EPS = 1e-9;
@@ -51,7 +51,7 @@ export interface VaoDeContorno {
 
 /** Vãos de contorno de uma parede resolvida (vazio quando nenhum vão vai por contorno: o caso de sempre). */
 export function vaosDeContornoDaParede(rw: { baseZ: number; tilt?: number; sag?: number; furosContorno?: FuroContornoDaParede[] }): VaoDeContorno[] {
-  const fatorZ = rw.tilt && !rw.sag ? Math.cos((rw.tilt * Math.PI) / 180) : 1;
+  const fatorZ = rw.tilt ? Math.cos((rw.tilt * Math.PI) / 180) : 1;
   return (rw.furosContorno ?? []).flatMap((f): VaoDeContorno[] => (f.g.forma ? [{ g: { ...f.g, forma: f.g.forma }, sillAbs: rw.baseZ + f.g.sill, fatorZ }] : []));
 }
 
@@ -69,11 +69,12 @@ function modoDoVao(v: VaoDeContorno, d: Vec2): 'corte' | 'elevacao' | null {
   if (c > 1 - COS_TOL) return 'elevacao';
   // Parede curva: a elevação é paralela à corda (não ao eixo local do vão, que gira com o arco); o contorno é projetado no arco.
   if (g.curve && Math.abs(d.x * corda(g.curve.arc).x + d.y * corda(g.curve.arc).y) > 1 - COS_TOL) return 'elevacao';
+  // Plano oblíquo ao eixo do vão: fica de fora (retângulo, como sempre; convenção de docs/estudo-esquadrias/29 e 33).
   return null;
 }
 
 /** Direção unitária da corda do arco (do início ao fim do eixo). */
-function corda(arc: Arc): Vec2 {
+export function corda(arc: Arc): Vec2 {
   const p0 = arcPointAt(arc, 0, 0);
   const p1 = arcPointAt(arc, arc.length, 0);
   const L = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
@@ -193,6 +194,8 @@ export interface MapaDoFuroInclinado {
   a: Vec2;
   u: Vec2;
   n: Vec2;
+  /** Eixo do arco (parede curva inclinada): o ponto da premap é `arcPointAt(arc, x, s)`, e `s` é o raio desvio com o sinal de `k`. */
+  arc?: Arc;
   baseZ: number;
   /** Faces da parede na premap (`sLo`, `sHi`) e o meio da espessura, referência do cisalhamento (FURO-INCLINADO §4). */
   sLo: number;
@@ -217,7 +220,8 @@ export interface ParedeDoMapa {
 
 /** Mapa do furo de uma parede inclinada reta (sem junção). `rw` é a parede resolvida; `mapa` o mapa de planta da camada. */
 export function mapaDoFuroInclinado(rw: ParedeDoMapa, mapa: PlanMap): MapaDoFuroInclinado {
-  return { mapa, a: rw.a, u: rw.u, n: rw.n, baseZ: rw.baseZ, sLo: rw.sLo, sHi: rw.sHi, sRef: (rw.sLo + rw.sHi) / 2, theta: ((rw.tilt ?? 0) * Math.PI) / 180 };
+  const arc = (rw.sag ? arcFromSagitta(rw.a, rw.b, rw.sag) : null) ?? undefined;
+  return { mapa, a: rw.a, u: rw.u, n: rw.n, arc, baseZ: rw.baseZ, sLo: rw.sLo, sHi: rw.sHi, sRef: (rw.sLo + rw.sHi) / 2, theta: ((rw.tilt ?? 0) * Math.PI) / 180 };
 }
 
 /**
@@ -228,7 +232,8 @@ export function mapaDoFuroInclinado(rw: ParedeDoMapa, mapa: PlanMap): MapaDoFuro
 export function furosInclinadosNaSecao(v: VaoDeContorno, linha: LinhaDeCorte, m: MapaDoFuroInclinado, sa: number, sb: number): Ring[] {
   const f = v.fatorZ ?? 1;
   const cut = cortePelaLinha(v.g, linha);
-  const x0 = (linha.a.x - m.a.x) * m.u.x + (linha.a.y - m.a.y) * m.u.y;
+  // Ponto da premap a (x0, s): na reta, a + u·x0 + n·s; na curva, o arco a partir do início (x0 = comprimento de eixo do vão).
+  const x0 = m.arc ? v.g.offset + cut : (linha.a.x - m.a.x) * m.u.x + (linha.a.y - m.a.y) * m.u.y;
   const sn = Math.sin(m.theta);
   // Vão no piso (soleira 0): a base fica horizontal e o cisalhamento cresce até o topo (rampa do cortador, `z/H`).
   const zmax = Math.max(...outline(v.g.forma).map(([, z]) => z)) * f;
@@ -237,7 +242,8 @@ export function furosInclinadosNaSecao(v: VaoDeContorno, linha: LinhaDeCorte, m:
   for (const [za, zb] of verticalCutProfile(v.g.forma, { along: 0, sill: 0 }, cut)) {
     const pt = (s: number, z: number): Vec2 => {
       const dz = z - (s - m.sRef) * sn * (rampa ? (z - v.g.sill) / zmax : 1);
-      const [x, y] = m.mapa(m.a.x + m.u.x * x0 + m.n.x * s, m.a.y + m.u.y * x0 + m.n.y * s, dz);
+      const P = m.arc ? arcPointAt(m.arc, x0, s) : { x: m.a.x + m.u.x * x0 + m.n.x * s, y: m.a.y + m.u.y * x0 + m.n.y * s };
+      const [x, y] = m.mapa(P.x, P.y, dz);
       return { x: (x - linha.a.x) * linha.d.x + (y - linha.a.y) * linha.d.y, y: m.baseZ + dz };
     };
     const lo = v.g.sill + za * f;
@@ -248,8 +254,9 @@ export function furosInclinadosNaSecao(v: VaoDeContorno, linha: LinhaDeCorte, m:
 }
 
 /** Faixa de s (espessura na premap) de um polígono de planta da faixa: a referência do furo por camada. */
-export function intervaloS(poly: MultiPolygon, m: { a: Vec2; n: Vec2 }): [number, number] {
-  const ss = poly.flatMap((pl) => pl.flatMap((r) => r.map((p) => (p.x - m.a.x) * m.n.x + (p.y - m.a.y) * m.n.y)));
+export function intervaloS(poly: MultiPolygon, m: { a: Vec2; n: Vec2; b?: Vec2; sag?: number }): [number, number] {
+  const arc = (m.sag ? arcFromSagitta(m.a, m.b!, m.sag) : null) ?? undefined;
+  const ss = poly.flatMap((pl) => pl.flatMap((r) => r.map((p) => (arc ? arc.k * (Math.hypot(p.x - arc.center.x, p.y - arc.center.y) - arc.radius) : (p.x - m.a.x) * m.n.x + (p.y - m.a.y) * m.n.y))));
   return [Math.min(...ss), Math.max(...ss)];
 }
 
@@ -323,13 +330,15 @@ export function contornoDoOpeningNaSecao(vaos: readonly VaoDeContorno[], opening
  * Símbolo de planta do vão com contorno, folha zero: o `openingPlanSymbolPaths` com os traços de caixilho na meia-largura real
  * da cota `cutAbs` (cota absoluta). `null` sem forma ou com folha (o símbolo do modelo segue, fase 3).
  */
-export function simboloPlantaDoContorno(g: OpeningGeometry, baseZ: number, cutAbs: number): OpeningSymbolStroke[] | null {
+export function simboloPlantaDoContorno(g: OpeningGeometry, baseZ: number, cutAbs: number, fatorZ = 1): OpeningSymbolStroke[] | null {
   if (!g.forma || g.leaves !== 0) return null;
+  const sill = baseZ + g.sill;
+  // Parede inclinada: a cota do corte é lida no contorno comprimido por `fatorZ` (cosseno), como em `furoDePlanta`.
   return openingPlanSymbolPaths(
     { kind: g.kind, center: g.center, u: g.u, n: g.n, width: g.forma.width, thickness: g.thickness, sHi: g.sHi, sLo: g.sLo, leaves: g.leaves, plan: g.plan, flipHand: g.flipHand, flipFacing: g.flipFacing },
     g.forma,
-    { along: g.offset, sill: baseZ + g.sill },
-    cutAbs,
+    { along: g.offset, sill },
+    sill + (cutAbs - sill) / fatorZ,
   );
 }
 

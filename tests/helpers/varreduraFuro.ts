@@ -149,13 +149,39 @@ const areaDoVao = (p: Project): number => {
  * parede é `A·e`. Devolve o fator (1 nos outros casos).
  */
 const fatorRampaDe = (rw: ResolvedWall, l: ResolvedLayer, forma: FormaVarredura, parede: ParedeVarredura): number => {
-  if (forma.sill !== 0 || !parede.extra.tilt || parede.extra.sag) return 1;
+  if (forma.sill !== 0 || !parede.extra.tilt) return 1;
   const th = (parede.extra.tilt * Math.PI) / 180;
   const H = Math.max(...outline(forma.shape).map(([, z]) => z)) * Math.cos(th);
-  const ss = l.bands.flatMap((b) => b.poly.flatMap((pl) => pl.flatMap((r) => r.map((q) => (q.x - rw.a.x) * rw.n.x + (q.y - rw.a.y) * rw.n.y))));
+  const arc = rw.furosContorno?.[0]?.g.curve?.arc;
+  // Curva: a "distância" à face é o raio menos o do eixo, com o sinal de `k` (a espessura radial).
+  const ss = l.bands.flatMap((b) => b.poly.flatMap((pl) => pl.flatMap((r) => r.map((q) => (arc ? arc.k * (Math.hypot(q.x - arc.center.x, q.y - arc.center.y) - arc.radius) : (q.x - rw.a.x) * rw.n.x + (q.y - rw.a.y) * rw.n.y)))));
   const sc = (Math.min(...ss) + Math.max(...ss)) / 2;
-  const sRef = (rw.sLo + rw.sHi) / 2;
+  const sRef = arc ? 0 : (rw.sLo + rw.sHi) / 2;
   return 1 - (Math.sin(th) * (sc - sRef)) / H;
+};
+
+/**
+ * Curva INCLINADA (FURO-INCLINADO §5): o fator do volume do pré-mapa para o mundo, `1 + (ρ−R)/(R·cosθ) + k·z̄·tanθ/R`, com ρ o
+ * raio médio da camada e z̄ a altura do centro do vão (contorno comprimido). Aproximação: o restante (cordas) fica na tolerância.
+ */
+const fatorCurvaInclinadaDe = (l: ResolvedLayer, forma: FormaVarredura, parede: ParedeVarredura, arc: { center: { x: number; y: number }; radius: number; k: number }): number => {
+  const th = (parede.extra.tilt! * Math.PI) / 180;
+  const zs = outline(forma.shape).map(([, z]) => z);
+  // z̄: a cota absoluta do centroide do vão (soleira + centroide em z do contorno comprimido, área ponderada).
+  const pts = outline(forma.shape);
+  let a2 = 0;
+  let mz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!;
+    const q = pts[(i + 1) % pts.length]!;
+    const c = p[0] * q[1] - q[0] * p[1];
+    a2 += c;
+    mz += (p[1] + q[1]) * c;
+  }
+  const centroide = a2 === 0 ? zs.reduce((s, z) => s + z, 0) / zs.length : (mz / (3 * a2)) * Math.cos(th);
+  const zbar = forma.sill + centroide;
+  const rho = rhoMedioDe(l, arc);
+  return 1 + (rho - arc.radius) / (arc.radius * Math.cos(th)) + (arc.k * zbar * Math.tan(th)) / arc.radius;
 };
 
 const rhoMedioDe = (l: ResolvedLayer, arc: { center: { x: number; y: number } }): number => {
@@ -212,9 +238,13 @@ export function avaliarCelula(
     for (const l of rw.layers) {
       const removido = camadaFurada(rw, l, l.bands)!.removido;
       const espessura = espessuraDe(p, tipoParede, l);
-      const esperado = (arc ? area * espessura * (rhoMedioDe(l, arc) / arc.radius) : area * espessura) * fatorRampaDe(rw, l, forma, parede);
+      const curvaInclinada = !!arc && !!parede.extra.tilt;
+      const base = arc ? (curvaInclinada ? area * espessura * fatorCurvaInclinadaDe(l, forma, parede, arc) : area * espessura * (rhoMedioDe(l, arc) / arc.radius)) : area * espessura;
+      const esperado = base * fatorRampaDe(rw, l, forma, parede);
       camadas.push({ removido, esperado, ...(detalharTipo ? { espessura } : {}) });
-      if (Math.abs(removido - esperado) > tol * Math.max(Math.abs(esperado), 1e-12)) {
+      // Curva inclinada: cordas do arco e a aproximação do fator (ficha EV-INCL-3): 5·10⁻³; o arco no piso soma a rampa (2·10⁻²).
+      const tolCelula = curvaInclinada ? (forma.sill === 0 ? 2e-2 : 5e-3) : tol;
+      if (Math.abs(removido - esperado) > tolCelula * Math.max(Math.abs(esperado), 1e-12)) {
         return { ...celula, veredito: 'VOLUME_DIVERGE', camadas, detalhe: `camada ${l.layerIndex}` };
       }
     }

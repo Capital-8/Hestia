@@ -62,7 +62,8 @@
     "parede": "inclinada +10",
     "elevacao": "OK",
     "corte": "OK",
-    "dxf": "OK"
+    "dxf": "DIVERGE",
+    "detalhe": "dxf: polilinhas fechadas com o vão 6, sem o vão 6"
   },
   {
     "forma": "empena",

@@ -323,6 +323,62 @@ fn prisma_inclinado_volume_perpendicular_as_faces() {
     }
 }
 
+/// Ponto (t, s) do referencial curvo em planta (mesmo de `furo_contorno_curvo_testes::local`): ρ = R + s, ângulo t/R.
+fn local_curvo(raio: f64, t: f64, s: f64) -> [f64; 2] {
+    let r = raio.abs();
+    if raio > 0.0 {
+        let rho = r + s;
+        [rho * (t / r).sin(), -r + rho * (t / r).cos()]
+    } else {
+        let rho = r - s;
+        [rho * (t / r).sin(), r - rho * (t / r).cos()]
+    }
+}
+
+/// Setor anular em cordas (planta local), t em [t0, t1], lateral s em [s0, s1].
+fn setor_curvo(raio: f64, t0: f64, t1: f64, s0: f64, s1: f64, n: usize) -> Vec<[f64; 2]> {
+    let mut p = Vec::new();
+    for i in 0..=n {
+        p.push(local_curvo(raio, t0 + (t1 - t0) * i as f64 / n as f64, s0));
+    }
+    for i in (0..=n).rev() {
+        p.push(local_curvo(raio, t0 + (t1 - t0) * i as f64 / n as f64, s1));
+    }
+    p
+}
+
+/// Parede curva INCLINADA (EV-INCL-3, FURO-INCLINADO §5): bloco centrado no eixo (R = 5, sag +1 numa corda de 6 m, k = +1).
+/// O kernel devolve o volume do PRÉ-MAPA: A·cos θ·e·(ρ/R) com ρ = R na camada centrada, ou seja A·cos θ·e. O TS multiplica pelo
+/// jacobiano do `tiltMap` radial, (ρ'/ρ)/cos θ com ρ' = R + k·z̄·tan θ, e o mundo fica A·e·(1 + k·z̄·tan θ/R), com z̄ = sill + h·cos θ/2.
+#[test]
+fn prisma_inclinado_curvo_volume_pre_mapa_e_jacobiano() {
+    let e = 0.14;
+    let r = 5.0;
+    let k = 1.0_f64;
+    let sill = 1.2;
+    // A camada curva vem em PLANTA local (`local(raio, t, s)`: ρ = R + k·s, ângulo t/R), como o `setor` do teste curvo.
+    let camadas = [CamadaPrisma { poligonos: vec![vec![setor_curvo(k * r, -1.0, 1.0, -e / 2.0, e / 2.0, 60)]], z0: 0.0, z1: 2.8 }];
+    let casos: [(&str, Vec<[f64; 2]>, f64); 2] = [
+        ("círculo 0,8", circulo_48(0.4), area_poli(&circulo_48(0.4))),
+        ("retângulo 0,8", retangulo_vao(0.8, 0.8), 0.64),
+    ];
+    for (nome, contorno, area) in casos.iter() {
+        for graus in [10.0_f64, -10.0] {
+            let th = graus * PI / 180.0;
+            let cos = th.cos();
+            let zc = sill + 0.8 * cos / 2.0;
+            let v = Vao { contorno: contorno.iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: sill };
+            let res = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recortar, Some(k * r), Some(th), 0.0).unwrap();
+            let pre = res.volume_removido;
+            quase(pre, area * cos * e, 1e-4, &format!("{nome} pré-mapa em tilt {graus}"));
+            let jac = (1.0 + k * zc * th.tan() / r) / cos;
+            let mundo = pre * jac;
+            let esperado = area * e * (1.0 + k * zc * th.tan() / r);
+            quase(mundo, esperado, 5e-3, &format!("{nome} mundo em tilt {graus}"));
+        }
+    }
+}
+
 #[test]
 fn prisma_inclinado_valida_a_entrada() {
     let c = [camada(vec![ret(-1.0, 0.0, 1.0, 0.14)], 0.0, 2.8)];
@@ -525,3 +581,4 @@ fn abi_prisma_erros() {
     assert!(e.erro().is_empty());
     assert_eq!(e.saida_n(), 5);
 }
+

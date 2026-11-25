@@ -230,6 +230,8 @@ export interface ParedeDoFuro {
   perfil?: boolean;
   /** Parede do mesmo cluster é inclinada: a junção inclinada refaz as faixas, fica no caminho retangular. */
   clusterInclinado?: boolean;
+  /** Vão com plano VERTICAL (topo e base horizontais) numa parede inclinada: o contorno só corta o prisma perpendicular, fica retangular. */
+  planoVertical?: boolean;
 }
 
 /** Motivo de o vão com forma NÃO ir pelo contorno (para o aviso e a documentação). */
@@ -251,7 +253,9 @@ export function rotaDoVao(g: Pick<OpeningGeometry, 'forma' | 'curve'>, parede: P
   // Parede inclinada reta: só o cliente com o cortador oblíquo (`inclinada`) fura pela forma. A curva inclinada continua no
   // retângulo, e o topo/perfil (que a ABI inclinada não recebe) também.
   if (parede.tilt) {
-    if (g.curve || parede.perfil || !cliente?.inclinada) return { via: 'retangular', motivo: 'parede-inclinada' };
+    if (parede.planoVertical || parede.perfil || !cliente?.inclinada) return { via: 'retangular', motivo: 'parede-inclinada' };
+    // Parede inclinada curva (EV-INCL-3): precisa do cliente com `curva` também (o cortador radial e o oblíquo juntos).
+    if (g.curve && !cliente?.curva) return { via: 'retangular', motivo: 'parede-inclinada' };
     return { via: 'contorno' };
   }
   // Parede curva (docs/estudo-esquadrias/33 §4): o prisma é a planta em setor e o cortador é radial; o perfil de topo/base depende
