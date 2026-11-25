@@ -131,7 +131,7 @@ export function capacidadesPadrao(perfil: RenderPerfil = perfilDoHost()): Render
 
 export const useRenderView = create<RenderViewShellState>((set) => ({
   gallery: false,
-  navMode: 'orbit',
+  navMode: 'livre',
   paused: false,
   state: 'idle',
   backend: 'absent',

@@ -12,6 +12,7 @@
 
 import type { Dict } from '../../../editor/i18n.ts';
 import { ATALHOS_CEU, type AtalhoCeu, type TipoCeu } from '../../../render/camera/atalhosCeu.ts';
+import { NAVEGACAO_ENSCAPE, type RegraNavegacao } from '../../../render/camera/navegacao.ts';
 
 /** Chave i18n de uma linha/grupo (restrita ao dicionário real). */
 export type ChaveDica = keyof Dict;
@@ -73,22 +74,18 @@ export function linhasCeu(tabela: readonly AtalhoCeu[] = ATALHOS_CEU): ItemDica[
   });
 }
 
-/** Linhas fixas de navegação — cada uma corresponde a um ramo real de `input.ts`. */
-const ITENS_NAVEGACAO: readonly ItemDica[] = [
-  { id: 'nav-orbita', teclas: [], botoes: ['esquerdo'], descricao: 'rv_dicas_nav_orbita' },
-  { id: 'nav-olhar', teclas: [], botoes: ['esquerdo', 'direito'], descricao: 'rv_dicas_nav_olhar' },
-  { id: 'nav-pan', teclas: [], botoes: ['direito', 'meio'], descricao: 'rv_dicas_nav_pan' },
-  { id: 'nav-roda', teclas: [], descricao: 'rv_dicas_nav_roda' },
-  { id: 'nav-setas', teclas: ['←', '↑', '↓', '→'], descricao: 'rv_dicas_nav_setas' },
-  { id: 'nav-zoom', teclas: ['+', '−'], descricao: 'rv_dicas_nav_zoom' },
-  { id: 'nav-modos', teclas: ['1', '2'], descricao: 'rv_dicas_nav_modos' },
-  { id: 'nav-wasd', teclas: ['W', 'A', 'S', 'D'], descricao: 'rv_dicas_nav_wasd' },
-  { id: 'nav-qe', teclas: ['Q', 'E'], descricao: 'rv_dicas_nav_qe' },
-  { id: 'nav-velocidade', teclas: ['Shift', 'Alt'], descricao: 'rv_dicas_nav_velocidade' },
-  { id: 'nav-enquadrar', teclas: ['F'], descricao: 'rv_dicas_nav_enquadrar' },
-  { id: 'nav-home', teclas: ['Home'], descricao: 'rv_dicas_nav_home' },
-  { id: 'nav-escapar', teclas: ['Esc'], descricao: 'rv_dicas_nav_escapar' },
-];
+/** Linhas fixas de navegação — cada uma corresponde a uma linha real de `NAVEGACAO_ENSCAPE`. */
+export function linhasNavegacao(tabela: readonly RegraNavegacao[] = NAVEGACAO_ENSCAPE): ItemDica[] {
+  return tabela.map((regra) => {
+    const botao = regra.botao === undefined ? undefined : BOTAO_RATO[regra.botao];
+    return {
+      id: `nav-${regra.id}`,
+      teclas: [...(regra.teclas ?? [])],
+      ...(botao ? { botoes: [botao] } : {}),
+      descricao: regra.descricao as ChaveDica,
+    };
+  });
+}
 
 /** Linhas fixas de captura/galeria — só os atalhos e botões que existem no HUD. */
 const ITENS_CAPTURA: readonly ItemDica[] = [
@@ -112,7 +109,7 @@ const ITENS_RAPIDAS: readonly ItemDica[] = [
  */
 export function gruposDicas(tabela: readonly AtalhoCeu[] = ATALHOS_CEU): GrupoDicas[] {
   return [
-    { id: 'navegacao', titulo: 'rv_dicas_grupo_navegacao', itens: ITENS_NAVEGACAO },
+    { id: 'navegacao', titulo: 'rv_dicas_grupo_navegacao', itens: linhasNavegacao() },
     { id: 'ceu', titulo: 'rv_dicas_grupo_ceu', itens: linhasCeu(tabela) },
     { id: 'captura', titulo: 'rv_dicas_grupo_captura', itens: ITENS_CAPTURA },
     { id: 'rapidas', titulo: 'rv_dicas_grupo_rapidas', itens: ITENS_RAPIDAS },

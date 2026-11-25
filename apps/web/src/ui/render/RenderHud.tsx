@@ -43,12 +43,17 @@ export interface RenderHudTextos {
 
 /** Chaves i18n das dicas padrão por modo (linha 2 contextual; linha 3 de atalhos é comum). */
 const DICAS_KEYS: Record<RenderNavMode, { contexto: keyof Dict; atalhos: keyof Dict }> = {
+  livre: { contexto: 'rv_hud_tip_livre', atalhos: 'render.hud.shortcuts' },
   orbit: { contexto: 'rv_hud_tip_orbit', atalhos: 'render.hud.shortcuts' },
   fly: { contexto: 'render.hud.tip.fly', atalhos: 'render.hud.shortcuts' },
 };
 
 /** Chaves i18n dos rótulos de modo e backend da linha 1. */
-const MODO_KEYS: Record<RenderNavMode, keyof Dict> = { orbit: 'rv_nav_orbit', fly: 'rv_nav_fly' };
+const MODO_KEYS: Record<RenderNavMode, keyof Dict> = {
+  livre: 'rv_nav_livre',
+  orbit: 'rv_nav_orbit',
+  fly: 'rv_nav_fly',
+};
 const BACKEND_KEYS: Record<RenderHudBackend, keyof Dict> = {
   nativo: 'render.hud.backend.native',
   wasm: 'rv_status_backend_wasm',
@@ -75,11 +80,13 @@ const renderTexts = <K extends string>(lang: Lang, keys: Record<K, keyof Dict>):
 
 /** Dicas padrão por modo no PT do contrato; a composição sobrescreve por i18n (`rv_*`/`render.hud.*`). */
 export const DICAS_PADRAO: Record<RenderNavMode, RenderHudDicas> = {
+  livre: { contexto: t('pt', DICAS_KEYS.livre.contexto), atalhos: t('pt', DICAS_KEYS.livre.atalhos) },
   orbit: { contexto: t('pt', DICAS_KEYS.orbit.contexto), atalhos: t('pt', DICAS_KEYS.orbit.atalhos) },
   fly: { contexto: t('pt', DICAS_KEYS.fly.contexto), atalhos: t('pt', DICAS_KEYS.fly.atalhos) },
 };
 
 export const ROTULO_MODO: Record<RenderNavMode, string> = {
+  livre: t('pt', MODO_KEYS.livre),
   orbit: t('pt', MODO_KEYS.orbit),
   fly: t('pt', MODO_KEYS.fly),
 };
@@ -159,7 +166,7 @@ export function RenderHud(props: RenderHudProps): ReactElement {
   const rotuloModo = textos?.modos?.[modo] ?? t(lang, MODO_KEYS[modo]);
   const rotuloBackend = textos?.backends?.[backend] ?? t(lang, BACKEND_KEYS[backend]);
   const rotuloPausa = pausado ? txt.retomar : txt.pausar;
-  const mostrarVelocidade = modo === 'fly' && typeof velocidade === 'number' && Number.isFinite(velocidade);
+  const mostrarVelocidade = modo !== 'orbit' && typeof velocidade === 'number' && Number.isFinite(velocidade);
 
   return (
     <>

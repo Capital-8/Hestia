@@ -59,8 +59,9 @@ describe('voar', () => {
   it('a velocidade base padrão é 3 m/s', () => {
     expect(VELOCIDADE_PADRAO).toBe(3);
     expect(multiplicadorDeVelocidade(false, false)).toBe(1);
-    expect(multiplicadorDeVelocidade(true, false)).toBe(3);
+    expect(multiplicadorDeVelocidade(true, false)).toBe(4);
     expect(multiplicadorDeVelocidade(false, true)).toBe(0.3);
+    expect(multiplicadorDeVelocidade(false, false, true)).toBe(0.25);
   });
 });
 

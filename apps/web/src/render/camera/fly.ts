@@ -3,8 +3,8 @@
  *
  * Sem gravidade e sem colisão com paredes; o piso é o único plano (`piso.ts`). A velocidade é
  * suavizada em ~150 ms enquanto a tecla está pressionada; ao soltar, a inércia (`inercia.ts`,
- * τ = 120 ms) desliza e para. `Shift` ×3 e `Alt` ×0,3 são aplicados pelo dono da entrada; `Ctrl`
- * nunca é modificador de velocidade.
+ * τ = 120 ms) desliza e para. `Shift` ×4 e `Ctrl` ×0,25 são os multiplicadores da navegação livre
+ * (W28-C1); `Alt` ×0,3 fica para as fases antigas.
  */
 
 import type { SceneCamera, Vec3 } from '@hestia/plugin-api';
@@ -139,9 +139,13 @@ export function ajustarVelocidadeRoda(atual: number, deltaY: number): number {
   return Math.max(VELOCIDADE_MIN, Math.min(VELOCIDADE_MAX, proxima));
 }
 
-/** Multiplicador de `Shift`/`Alt` (`UI §6.2`); `Ctrl` fica de fora de propósito. */
-export function multiplicadorDeVelocidade(shift: boolean, alt: boolean): number {
-  if (shift) return 3;
+/**
+ * Multiplicador de `Shift`/`Ctrl` da navegação livre (W28-C1: ×4 e ×0,25). `Alt` ×0,3 continua
+ * valendo para as fases antigas; `Ctrl` tem prioridade para o modo lento.
+ */
+export function multiplicadorDeVelocidade(shift: boolean, alt: boolean, ctrl = false): number {
+  if (ctrl) return 0.25;
+  if (shift) return 4;
   if (alt) return 0.3;
   return 1;
 }
