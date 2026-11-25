@@ -2,21 +2,17 @@
 //! 3×3 com mistura entre níveis (`SPEC-POST-AA-LENTE §2.2–§2.3`).
 //!
 //! Módulo **isolado**: não está ligado ao frame graph (o coordenador liga depois). A API é
-//! [`BloomPass::new`] + [`BloomPass::encode`], independente do grafo: quem liga fornece a cor HDR, a
-//! view de saída e, opcionalmente, a profundidade e o `ext` do GBuffer para pesar o fundo do mundo
-//! (céu a 0,15 e chão sintético fora; sem eles a atenuação fica desligada). A saída é o buffer de
-//! bloom em `Rgba16Float` na resolução da entrada; o peso da composição é [`BloomPlan::intensity`] e
-//! **não** é aplicado aqui (`SPEC-POST-AA-LENTE §2.4`: a composição `c + bloom·k` mora no tonemap,
-//! sem a dupla aplicação de intensidade do original). Espelho em CPU com a mesma matemática:
-//! [`crate::bloom_cpu`].
+//! [`BloomPass::new`] + [`BloomPass::encode`], independente do grafo: quem liga fornece a cor HDR e
+//! a view de saída. A saída é o buffer de bloom em `Rgba16Float` na resolução da entrada; o peso da
+//! composição é [`BloomPlan::intensity`] e **não** é aplicado aqui (`SPEC-POST-AA-LENTE §2.4`: a
+//! composição `c + bloom·k` mora no tonemap, sem a dupla aplicação de intensidade do original).
+//! Espelho em CPU com a mesma matemática: [`crate::bloom_cpu`].
 //!
 //! ## Fluxo (por frame)
 //! 1. **Down** (`cs_down`): `input` → `lvl[0]` … → `lvl[n−1]`, cada nível com metade do anterior.
 //!    Cada pixel é o kernel de 13 taps (centro 0,125; cantos ±1 texel 0,125; axiais ±2 0,0625;
 //!    diagonais ±2 0,03125 — soma 1) com `Karis(c) = c/(1 + luma(c)·1e-4)` por tap. O limiar suave
-//!    em luminância só vale no primeiro nível (default 0 = sem limiar, `§2.5`). No primeiro nível,
-//!    com `depth`/`ext` ligados, o resultado é pesado pelo fundo: céu (profundidade 0) a 0,15 e chão
-//!    sintético (`ext.a = 1`) a 0 (`§2.5` + W26c; ver [`BLOOM_SYNTHETIC_GROUND_WEIGHT`]).
+//!    em luminância só vale no primeiro nível (default 0 = sem limiar, `§2.5`).
 //! 2. **Up** (`cs_up`): do nível menor ao maior, `mix(tent3×3(lvl[i]), lvl[i−1], blend)`; o último
 //!    passo (`cs_up_final`) leva o nível 0 à resolução cheia sem fonte de mistura.
 //!
@@ -84,15 +80,6 @@ pub const BLOOM_OFFSETS: [[i32; 2]; 12] = [
 /// Saturação dos valores não finitos (`FIX_INFINITE_FLOATS`): ±65504.
 // spec: SPEC-POST-AA-LENTE §2.2 — NaN/Inf viram ±65504 (`Color.glsl:83–94`).
 pub const BLOOM_FLOAT_MAX: f32 = 65504.0;
-/// Peso do céu no primeiro downsample do bloom.
-// spec: SPEC-POST-AA-LENTE §2.5 — `if (depth == FAR) pixoutput.xyz *= 0.15` no `BlurDownsample`.
-pub const BLOOM_BACKGROUND_ATTENUATION: f32 = 0.15;
-/// Peso do chão sintético no primeiro downsample do bloom: **fora** (o auxiliar de visibilidade não
-/// gera veiling glare sobre o projeto). `ground.mode = plane` e o plano de fallback de `project` são
-/// planos enormes e claros que, no bloom, lavavam o piso/laje/terreno coplanar que eles só cobrem
-/// (W26c). O terreno real do projeto (`terrain.entityId`) não é chão sintético e pesa 1.
-// fonte: decisão W26c — o chão sintético é auxiliar de visibilidade (`ground::casts_shadow`), não radiação do projeto.
-pub const BLOOM_SYNTHETIC_GROUND_WEIGHT: f32 = 0.0;
 
 /// Parâmetros do bloom. O preset padrão vem das constantes acima; [`BloomPlan::from_settings`]
 /// troca só o peso da composição pelo `grade.bloom` do projeto.
@@ -152,18 +139,17 @@ impl BloomPlan {
 pub struct BloomUniform {
     /// `(limiar, knee, blend, raio)`.
     pub shape: [f32; 4],
-    /// `(aplicar limiar, atenuar fundo, 0, 0)`: os dois só no primeiro nível do down.
+    /// `(aplicar limiar, 0, 0, 0)`: 1 só no primeiro nível do down.
     pub flags: [u32; 4],
 }
 
 impl BloomUniform {
-    /// Uniform do nível: `apply_threshold` liga o limiar suave e `attenuate_background` atenua o
-    /// fundo do mundo (céu e chão sintético) — ambos só no primeiro downsample.
+    /// Uniform do nível: `apply_threshold` liga o limiar suave (só no primeiro downsample).
     #[must_use]
-    pub fn new(plan: &BloomPlan, apply_threshold: bool, attenuate_background: bool) -> Self {
+    pub fn new(plan: &BloomPlan, apply_threshold: bool) -> Self {
         Self {
             shape: [plan.threshold, plan.knee, plan.blend, plan.radius],
-            flags: [u32::from(apply_threshold), u32::from(attenuate_background), 0, 0],
+            flags: [u32::from(apply_threshold), 0, 0, 0],
         }
     }
 }
@@ -172,12 +158,6 @@ impl BloomUniform {
 pub struct BloomInputs<'a> {
     /// Cor HDR do frame (`Rgba16Float`, `TEXTURE_BINDING`, filtro linear), resolução da tela.
     pub color: &'a wgpu::TextureView,
-    /// Profundidade do GBuffer (`Depth32Float`): `0` = céu (fundo), atenuado a 0,15 no primeiro nível.
-    /// `None` desliga a atenuação (módulo isolado/testes sem cena).
-    pub depth: Option<&'a wgpu::TextureView>,
-    /// `gbuffer.ext` (`Rgba8Unorm`): `a = 1` no chão sintético, que fica **fora** do bloom
-    /// (`BLOOM_SYNTHETIC_GROUND_WEIGHT`, W26c).
-    pub ext: Option<&'a wgpu::TextureView>,
 }
 
 /// Saídas do bloom.
@@ -207,15 +187,6 @@ pub struct BloomPass {
     /// Um uniform por passo: `[0..levels]` no down, `[levels..]` no up.
     uniforms: Vec<wgpu::Buffer>,
     uniform_binds: Vec<wgpu::BindGroup>,
-    /// Uniform alternativo do nível 0 com a atenuação do fundo ligada (o frame graph passa a
-    /// profundidade e o `ext`; sem eles o nível 0 usa [`Self::uniform_binds`] e não lê os dummies).
-    attenuate_uniform: wgpu::Buffer,
-    attenuate_bind: wgpu::BindGroup,
-    /// Dummies 1×1 para os níveis sem cena (nunca lidos: `flags.y = 0`).
-    _dummy_depth: wgpu::Texture,
-    dummy_depth_view: wgpu::TextureView,
-    _dummy_ext: wgpu::Texture,
-    dummy_ext_view: wgpu::TextureView,
     pyramid: Vec<Level>,
     /// Rascunhos do upsample: `scratch[i]` tem o tamanho de `pyramid[i]` (`0..levels−1`).
     scratch: Vec<Level>,
@@ -275,24 +246,7 @@ impl BloomPass {
         };
         let down_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.bloom.down"),
-            entries: &[
-                texture(0),
-                sampler_entry,
-                storage,
-                // W26c: profundidade (céu = 0) e `ext.a = 1` (chão sintético) para a atenuação do
-                // fundo no primeiro nível (`SPEC-POST-AA-LENTE §2.5`).
-                wgpu::BindGroupLayoutEntry {
-                    binding: 4,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Depth,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                texture(5),
-            ],
+            entries: &[texture(0), sampler_entry, storage],
         });
         let up_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.bloom.up"),
@@ -353,7 +307,7 @@ impl BloomPass {
         for pass in 0..levels * 2 {
             let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("hestia.bloom.uniform"),
-                contents: bytemuck::bytes_of(&BloomUniform::new(&plan, pass == 0, false)),
+                contents: bytemuck::bytes_of(&BloomUniform::new(&plan, pass == 0)),
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             });
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -367,51 +321,6 @@ impl BloomPass {
             uniforms.push(buffer);
             uniform_binds.push(bind);
         }
-        // Nível 0 com a atenuação do fundo ligada (usado quando o frame graph passa profundidade/ext).
-        let attenuate_uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("hestia.bloom.uniform.fundo"),
-            contents: bytemuck::bytes_of(&BloomUniform::new(&plan, true, true)),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-        let attenuate_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.bloom.uniform.fundo"),
-            layout: &uniform_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: attenuate_uniform.as_entire_binding(),
-            }],
-        });
-        // Dummies 1×1: níveis > 0 não têm cena e o nível 0 sem entradas também não lê (flags.y = 0).
-        let dummy_depth = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("hestia.bloom.dummy.depth"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        let dummy_depth_view = dummy_depth.create_view(&wgpu::TextureViewDescriptor::default());
-        let dummy_ext = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("hestia.bloom.dummy.ext"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        let dummy_ext_view = dummy_ext.create_view(&wgpu::TextureViewDescriptor::default());
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("hestia.bloom"),
@@ -437,12 +346,6 @@ impl BloomPass {
             sampler,
             uniforms,
             uniform_binds,
-            attenuate_uniform,
-            attenuate_bind,
-            _dummy_depth: dummy_depth,
-            dummy_depth_view,
-            _dummy_ext: dummy_ext,
-            dummy_ext_view,
             pyramid,
             scratch,
             _textures: textures,
@@ -470,20 +373,14 @@ impl BloomPass {
     /// Regrava os uniforms com um plano novo (mesmo tamanho de tela); a pirâmide é mantida.
     pub fn set_plan(&self, queue: &wgpu::Queue, plan: BloomPlan) {
         for pass in 0..self.levels as usize * 2 {
-            let uniform = BloomUniform::new(&plan, pass == 0, false);
+            let uniform = BloomUniform::new(&plan, pass == 0);
             queue.write_buffer(&self.uniforms[pass], 0, bytemuck::bytes_of(&uniform));
         }
-        queue.write_buffer(&self.attenuate_uniform, 0, bytemuck::bytes_of(&BloomUniform::new(&plan, true, true)));
     }
 
     /// Grava o down completo, o up encadeado e o up final no encoder.
     pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, inputs: &BloomInputs<'_>, outputs: &BloomOutputs<'_>) {
         let mut source = inputs.color;
-        // W26c: com a cena disponível o nível 0 recebe a profundidade (céu) e o `ext` (chão
-        // sintético) e usa a atenuação do fundo; sem eles, os dummies e o uniform original.
-        let attenuate = inputs.depth.is_some();
-        let depth = inputs.depth.unwrap_or(&self.dummy_depth_view);
-        let ext = inputs.ext.unwrap_or(&self.dummy_ext_view);
 
         for level in 0..self.levels as usize {
             let (w, h) = level_size(self.width, self.height, level as u32);
@@ -503,14 +400,6 @@ impl BloomPass {
                         binding: 2,
                         resource: wgpu::BindingResource::TextureView(&self.pyramid[level].view),
                     },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::TextureView(depth),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 5,
-                        resource: wgpu::BindingResource::TextureView(ext),
-                    },
                 ],
             });
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -518,12 +407,7 @@ impl BloomPass {
                 timestamp_writes: None,
             });
             pass.set_pipeline(&self.down_pipeline);
-            let uniform = if level == 0 && attenuate {
-                &self.attenuate_bind
-            } else {
-                &self.uniform_binds[level]
-            };
-            pass.set_bind_group(0, uniform, &[]);
+            pass.set_bind_group(0, &self.uniform_binds[level], &[]);
             pass.set_bind_group(1, &bind, &[]);
             pass.dispatch_workgroups(w.div_ceil(BLOOM_LOCAL_SIZE), h.div_ceil(BLOOM_LOCAL_SIZE), 1);
             source = &self.pyramid[level].view;

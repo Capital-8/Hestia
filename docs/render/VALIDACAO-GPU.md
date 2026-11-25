@@ -277,7 +277,6 @@ Estes cinco (e os oito da §2.8) são os únicos com `#[ignore]`; os outros 25 *
 ```
 - **Prova:** piso `#c04030` no topo z = 0 contra o plano do chão, 3 câmeras (6 m, 25 m, 90 m rasante) × TAA off/on.
 - **Esperado:** centro `[R>B+20]`; contra a referência sem chão, cada canal ±2 e janela 9×9 ≤ 2/255 nos 3 jitters.
-  *(W26c: a diferença de 3/255 vinha do bloom do plano do chão; com o chão fora do primeiro downsample e o céu a 0,15, a janela deve voltar a ≤ 2.)*
 
 #### V27 · `piso_sobre_chao::piso_na_cota_do_chao_com_camera_distante_e_far_grande`
 - **Ignorado?** SIM.
@@ -295,7 +294,6 @@ Estes cinco (e os oito da §2.8) são os únicos com `#[ignore]`; os outros 25 *
 - **Prova:** terreno `terrain.entityId`; `project` sem plano; `plane` com máscara na rampa (abaixo, acima e coplanar).
 - **Esperado:** `project` = 0 pixels diferentes de `none`; rampa abaixo ⇒ chão comum ±2 e ≠ rampa > 8; acima ⇒
   rampa visível; faixa a 1 cm ⇒ rampa visível ±2.
-  *(W26c: a faixa coplanar ficava 3/255 mais clara pelo bloom do chão; conferir com o chão fora do bloom.)*
 
 #### V29 · `piso_sobre_chao::borda_de_laje_sem_vao_nem_vazamento_e_com_sombra_de_contato`
 - **Ignorado?** SIM.

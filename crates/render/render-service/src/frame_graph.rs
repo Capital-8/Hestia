@@ -316,8 +316,8 @@ struct PostTarget {
 }
 
 enum PostPass {
-    Bloom(Box<BloomPass>),
-    Grade(Box<GradePass>),
+    Bloom(BloomPass),
+    Grade(GradePass),
     Dof(Box<DofPass>),
     MotionBlur(Box<MotionBlurPass>),
 }
@@ -333,7 +333,7 @@ impl PostTarget {
             wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
         );
         Self {
-            pass: PostPass::Bloom(Box::new(pass)),
+            pass: PostPass::Bloom(pass),
             view,
             width,
             height,
@@ -351,7 +351,7 @@ impl PostTarget {
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         );
         Self {
-            pass: PostPass::Grade(Box::new(pass)),
+            pass: PostPass::Grade(pass),
             view,
             width,
             height,
@@ -798,12 +798,11 @@ impl FrameGraph {
         let point_light_count = light_packs.point.lights.len() as u32;
         let shadow_light_count = light_packs.shadow.len() as u32;
 
-        // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB dos **oclusores**
-        // do projeto (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
-        // W26b/W26c: o chão sintético não entra como caster nem no AABB do volume: é auxiliar de
-        // visibilidade e, a 1 cm do piso, escureceria justamente o que cobre. Ele continua receptor
-        // (está no GBuffer), então a sombra de contato do projeto nele fica. Os limites da cascata são
-        // os mesmos do quadro sem chão (`ground::union_caster_bounds`, teste de CPU em `ground.rs`).
+        // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
+        // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
+        // W26b: o chão sintético não entra como caster nem no AABB do volume: é auxiliar de
+        // visibilidade e, a 1 cm do piso, escureceria justamente o que cobre (`ground::casts_shadow`).
+        // Ele continua receptor (está no GBuffer), então a sombra de contato do projeto nele fica.
         let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
         let shadow_entities: Vec<UploadedEntity> = upload
             .entities
@@ -811,7 +810,7 @@ impl FrameGraph {
             .filter(|entity| crate::ground::casts_shadow(&entity.id))
             .cloned()
             .collect();
-        let scene_bounds = crate::ground::union_caster_bounds(upload.entities.iter().map(|entity| (entity.id.as_str(), entity.bounds_world)));
+        let scene_bounds = shadow_entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
         let shadow_frame = if shadows_enabled {
             self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
             build_shadow_frame(camera, aspect, sky.sun_direction, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
@@ -1442,17 +1441,7 @@ impl FrameGraph {
             let PostPass::Bloom(pass) = &target.pass else {
                 unreachable!("alvo de bloom com passe de grade")
             };
-            pass.encode(
-                &mut encoder,
-                &BloomInputs {
-                    color: scene_view,
-                    // W26c: o bloom pesa o fundo do mundo (céu a 0,15; chão sintético fora) para o
-                    // plano do chão não lavar por glare o piso/laje/terreno coplanar.
-                    depth: Some(&self.targets.gbuffer_depth_view),
-                    ext: Some(&self.targets.gbuffer_ext.view),
-                },
-                &BloomOutputs { bloom: &target.view },
-            );
+            pass.encode(&mut encoder, &BloomInputs { color: scene_view }, &BloomOutputs { bloom: &target.view });
             passes.push(PassRun::new("bloom-down", PassStatus::Executed));
             passes.push(PassRun::new("bloom-up", PassStatus::Executed));
         } else {
@@ -1775,6 +1764,11 @@ fn zero_uniforms(width: u32, height: u32) -> FrameUniforms {
         prev_view_proj: [[0.0; 4]; 4],
         jitter: [0.0; 4],
     }
+}
+
+/// União de dois AABBs `[min xyz, max xyz]` (base do volume de profundidade da luz).
+fn union_bounds(a: [f32; 6], b: [f32; 6]) -> [f32; 6] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2]), a[3].max(b[3]), a[4].max(b[4]), a[5].max(b[5])]
 }
 
 /// AA temporal ligado: preset `medium`, `high` ou `ultra` (ou prévia equivalente) e `temporalAA`.

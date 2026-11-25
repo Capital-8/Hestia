@@ -41,10 +41,8 @@ O **peso** `k` é `BloomPlan::intensity` (vem de `atmosphere.grade.bloom`) e **n
 
 - **Lens star** (`§2.3`): exige `lensstar.png`/matriz de rotação e texturas de asset que o worktree
   não tem — fica fora desta ficha (parâmetro `lens_flare` do projeto continua sem consumidor).
-- **Atenuação do céu a 0,15** (`§2.5`): implementada na ligação do grafo (W26c): o primeiro downsample
-  lê `gbuffer.depth` e multiplica o céu por `BLOOM_BACKGROUND_ATTENUATION = 0,15`. O chão sintético
-  (`ext.a = 1`) tem peso 0 (`BLOOM_SYNTHETIC_GROUND_WEIGHT`): é auxiliar de visibilidade e não pode
-  gerar veiling glare sobre o piso/laje coplanar que cobre (`PISO-MASCARA.md`, W26c).
+- **Atenuação do céu a 0,15** (`§2.5`): precisaria da profundidade como segunda entrada; o buffer de
+  bloom recebe a cor já composta, então a atenuação fica para a ligação no grafo.
 - Ligação no frame graph (entrada/saída e peso no tonemap) é do coordenador; a janela de GPU roda
   `cargo test -p render-post --test bloom_gpu -- --ignored --test-threads=1`.
 

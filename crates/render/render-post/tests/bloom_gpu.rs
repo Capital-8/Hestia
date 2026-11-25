@@ -120,15 +120,7 @@ fn gpu_do_bloom_bate_com_a_referencia_em_cpu() {
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("bloom.teste") });
-    pass.encode(
-        &mut encoder,
-        &BloomInputs {
-            color: &input_view,
-            depth: None,
-            ext: None,
-        },
-        &BloomOutputs { bloom: &output_view },
-    );
+    pass.encode(&mut encoder, &BloomInputs { color: &input_view }, &BloomOutputs { bloom: &output_view });
     gpu.queue.submit([encoder.finish()]);
 
     let gpu_bytes = read_texture(&gpu, &output, WIDTH, HEIGHT).expect("readback do bloom");

@@ -45,20 +45,6 @@ pub fn casts_shadow(id: &str) -> bool {
     id != GROUND_ENTITY_ID
 }
 
-/// União dos AABBs dos **oclusores** (projeto) para o volume em profundidade da CSM (F2.4).
-///
-/// Entrada `(id, bounds_world)` de todas as entidades visíveis do frame; o chão sintético
-/// (`casts_shadow` falso) fica de fora, então os limites da cascata são **iguais aos do mesmo quadro
-/// sem chão** (W26c). Sem a filtragem, o plano enorme (500 m de meia-largura ou 20× a cena) esticava
-/// o volume da luz e mudava a precisão/vieses da CSM/PCSS no piso. Devolve `None` sem oclusores.
-#[must_use]
-pub fn union_caster_bounds<'a>(entities: impl Iterator<Item = (&'a str, [f32; 6])>) -> Option<[f32; 6]> {
-    entities
-        .filter(|(id, _)| casts_shadow(id))
-        .map(|(_, bounds)| bounds)
-        .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].min(b[2]), a[3].max(b[3]), a[4].max(b[4]), a[5].max(b[5])])
-}
-
 /// Resultado de [`ground_plane`]: o que o frame graph deve somar à cena.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroundPlan {
@@ -246,24 +232,6 @@ mod tests {
         assert!(casts_shadow("piso"));
         assert!(casts_shadow("terreno"), "terreno do projeto é geometria comum, continua oclusor");
         assert!(casts_shadow("hestia.ground.ref"), "só o id estável do plano sintético fica de fora");
-    }
-
-    #[test]
-    fn limites_da_cascata_sao_os_mesmos_com_e_sem_o_chao_sintetico() {
-        // Piso de 40 × 40 m com o topo em z = 0 (o mesmo do V26) e o plano do chão em −1 cm, com a
-        // meia-largura mínima de 500 m (`GROUND_MIN_HALF_EXTENT_M`).
-        let piso = [-20.0, -20.0, 0.0, 20.0, 20.0, 0.0];
-        let chao = [-500.0, -500.0, -0.01, 500.0, 500.0, -0.01];
-        let sem_chao = union_caster_bounds([("piso", piso)].into_iter()).expect("piso");
-        let com_chao = union_caster_bounds([("piso", piso), (GROUND_ENTITY_ID, chao)].into_iter()).expect("piso sem chão");
-        assert_eq!(com_chao, sem_chao, "o chão não pode esticar o volume da CSM");
-        assert_eq!(com_chao, piso, "o volume é exatamente o do projeto");
-        // Só o chão na cena: nenhum oclusor (cascatas só com a esfera da câmera).
-        assert_eq!(union_caster_bounds([(GROUND_ENTITY_ID, chao)].into_iter()), None);
-        // Dois oclusores do projeto: a união é literal.
-        let caixa = [10.0, -5.0, 0.0, 30.0, 5.0, 4.0];
-        let uniao = union_caster_bounds([("piso", piso), ("caixa", caixa)].into_iter()).expect("união");
-        assert_eq!(uniao, [-20.0, -20.0, 0.0, 30.0, 20.0, 4.0]);
     }
 
     #[test]
