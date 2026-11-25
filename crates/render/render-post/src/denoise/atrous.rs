@@ -34,12 +34,19 @@ struct EdgeSample {
 }
 
 /// Pesos da iteração para um par de pixels: `w_depth · w_normal · w_luma` (o kernel entra fora).
+///
+/// O denominador da guia de luma tem dois pisos: a variância do temporal (`2σ`) e um piso **relativo**
+/// à luma do centro. Numa face plana convergida a variância tende a zero e o piso relativo é o que
+/// deixa o filtro continuar misturando o erro de baixa frequência que sobrou do traço (ver
+/// [`crate::denoise::GI_DENOISE_LUMA_FLOOR_REL`]); as bordas de geometria continuam paradas pelo
+/// peso de normal e de profundidade.
 fn edge_weight(plan: &GiDenoisePlan, p: EdgeSample, q: EdgeSample, variance_p: f32) -> f32 {
     let depth_scale = (plan.sigma_depth_rel * p.depth.abs()).max(1.0e-3);
     let depth = (-(q.depth - p.depth).abs() / depth_scale).exp();
     let normal = dot(p.normal, q.normal).clamp(0.0, 1.0).powf(plan.normal_power);
     let sigma = variance_p.max(0.0).sqrt();
-    let luma = (-(q.luma - p.luma).abs() / (plan.sigma_luma * sigma + plan.variance_floor)).exp();
+    let luma_floor = (plan.luma_floor_rel * p.luma.abs()).max(plan.variance_floor);
+    let luma = (-(q.luma - p.luma).abs() / (plan.sigma_luma * sigma + luma_floor)).exp();
     depth * normal * luma
 }
 
@@ -179,6 +186,69 @@ mod tests {
         let filtered = atrous_filter(&color, &guide, SIDE, SIDE, &GiDenoisePlan::high());
         for value in filtered {
             assert!((value[0] - 0.4).abs() < 1e-6, "campo constante virou {}", value[0]);
+        }
+    }
+
+    /// Face plana: mesma normal, mesma profundidade, geometria sem borda nenhuma.
+    fn face_plana() -> CornerScene {
+        let mut color = vec![[0.4_f32; 3]; SIDE * SIDE];
+        // Mancha central de 6 × 6 texels 25 % acima do resto (o erro de baixa frequência que sobra do
+        // traço de 2 raios em um quarto de resolução).
+        for y in 5..11 {
+            for x in 5..11 {
+                color[y * SIDE + x] = [0.5; 3];
+            }
+        }
+        CornerScene {
+            color,
+            depth: vec![3.0; SIDE * SIDE],
+            normal: vec![[0.0, 0.0, 1.0]; SIDE * SIDE],
+            // Variância temporal nula: a face convergiu e o estimador parou de oscilar.
+            variance: vec![[0.0; 3]; SIDE * SIDE],
+        }
+    }
+
+    #[test]
+    fn mancha_de_baixa_frequencia_numa_face_plana_e_suavizada() {
+        // Sem o piso relativo da luma (W26a), a variância zero fazia o denominador da guia ser 1e-4:
+        // `|Δluma| = 0,1` dava `exp(−1000)` e o filtro não misturava nenhum vizinho — a mancha ficava
+        // congelada. Com o piso de 20 % da luma, o centro cai de 0,5 para perto de 0,4.
+        let scene = face_plana();
+        let guide = AtrousGuide {
+            depth: &scene.depth,
+            normal: &scene.normal,
+            variance: &scene.variance,
+        };
+        let filtered = atrous_filter(&scene.color, &guide, SIDE, SIDE, &GiDenoisePlan::high());
+        let centro = filtered[8 * SIDE + 8][0];
+        assert!(centro <= 0.47, "mancha central continua em {centro}");
+        assert!(centro >= 0.4, "o filtro passou do valor do fundo: {centro}");
+        // O fundo (longe da mancha) fica praticamente no valor original.
+        let fundo = filtered[SIDE + 1][0];
+        assert!((fundo - 0.4).abs() < 5e-3, "fundo = {fundo}");
+    }
+
+    #[test]
+    fn degrau_real_de_luminancia_nao_e_borrado_pela_nova_guia() {
+        // Degrau real na mesma face: metade escura (0,1) e metade clara (1,0). A guia relativa preserva
+        // as duas bordas (o piso do lado escuro é 0,02, o do claro 0,2; nenhum aceita Δ = 0,9).
+        let mut scene = face_plana();
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                scene.color[y * SIDE + x] = if x < BORDER { [0.1; 3] } else { [1.0; 3] };
+            }
+        }
+        let guide = AtrousGuide {
+            depth: &scene.depth,
+            normal: &scene.normal,
+            variance: &scene.variance,
+        };
+        let filtered = atrous_filter(&scene.color, &guide, SIDE, SIDE, &GiDenoisePlan::high());
+        for y in 0..SIDE {
+            let escuro = filtered[y * SIDE + BORDER - 1][0];
+            let claro = filtered[y * SIDE + BORDER][0];
+            assert!((escuro - 0.1).abs() < 0.01, "lado escuro y={y}: {escuro}");
+            assert!((claro - 1.0).abs() < 0.02, "lado claro y={y}: {claro}");
         }
     }
 }

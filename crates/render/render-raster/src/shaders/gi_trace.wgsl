@@ -5,7 +5,9 @@
 //   1. `cs_hiz_init`: nível 0 da hierarquia = profundidade linear (min = max = linear).
 //   2. `cs_hiz_down`: nível l a partir de l − 1 (min da linear mais próxima, max da mais distante, 2×2).
 //   3. `cs_trace`: `counts.x` raios cosseno por pixel; saída `rgb` = média das cores dos raios
-//      resolvidos e `a` = confiança (fração resolvida na tela). Céu/sem normal: (0,0,0,1).
+//      **resolvidos** (dividida pelo número de acertos, não pelos raios) e `a` = confiança (fração
+//      resolvida na tela). Céu/sem normal: (0,0,0,1). Cada amostra é limitada a `GI_MAX_RADIANCE`
+//      antes de entrar na soma (clamp/firefly).
 //
 // Travessia: a reta do raio é projetada na tela (`s(u)` linear em `u`, com `1/w` linear em `u`);
 // cada passo anda até a borda da célula do nível atual. Se a faixa de profundidade do raio no
@@ -16,6 +18,9 @@ const GI_THICKNESS_BASE_M: f32 = 0.03;
 const GI_THICKNESS_PER_DEPTH: f32 = 0.005;
 const GI_ORIGIN_OFFSET_M: f32 = 0.002;
 const GI_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0001;
+// spec: ficha W26a §Objetivo (limite de radiância por amostra) — teto por amostra (2× o céu claro e a
+// superfície branca ao sol pleno; corta o disco solar e o realce especular do sol). Espelho de `GI_MAX_RADIANCE`.
+const GI_MAX_RADIANCE: f32 = 2.0e4;
 const GI_FAR_LINEAR_M: f32 = 1.0e30;
 const GI_LOCAL_SIZE: u32 = 8u;
 const GI_EPS_U: f32 = 1e-5;
@@ -242,13 +247,21 @@ fn shade_pixel(q: vec2<i32>) -> vec4<f32> {
         if (hit.hit) {
             let rp = reproject(hit.q);
             if (rp.ok) {
-                acc = acc + textureLoad(history, rp.q, 0).rgb;
+                // Clamp/firefly por amostra: uma única leitura do HDR do quadro anterior não pode valer
+                // mais que `GI_MAX_RADIANCE` (o disco solar, o realce especular do sol e a média do bloco
+                // de 4×4 texels na borda do céu passam disso e viravam pontos/pachos brancos presos no
+                // histórico temporal).
+                acc = acc + clamp(textureLoad(history, rp.q, 0).rgb, vec3<f32>(0.0), vec3<f32>(GI_MAX_RADIANCE));
                 hits = hits + 1u;
             }
         }
     }
-    let inv = 1.0 / f32(rays);
-    return vec4<f32>(acc * inv, f32(hits) * inv);
+    // Média dos raios **resolvidos**: dividir por `rays` (raio que erra contando zero) escalava a
+    // irradiância pela taxa de acerto do pixel, que varia de 0 a 1 em poucos texels e deixava manchas
+    // escuras de baixa frequência. A confiança `a` continua sendo a fração resolvida, e o F5.2 compõe
+    // `a · rgb + (1 − a) · L_bvh` com a cor do miss.
+    let inv = 1.0 / max(f32(hits), 1.0);
+    return vec4<f32>(acc * inv, f32(hits) / f32(rays));
 }
 
 @compute @workgroup_size(GI_LOCAL_SIZE, GI_LOCAL_SIZE)

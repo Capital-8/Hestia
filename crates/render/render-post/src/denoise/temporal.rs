@@ -53,6 +53,13 @@ impl History {
 pub struct TemporalSample {
     /// Irradiância demodulada (sem albedo).
     pub irradiance: [f32; 3],
+    /// Confiança do traço: fração dos raios resolvidos na tela (0 = nenhum).
+    ///
+    /// Pesa o passo da acumulação (`α · confiança`): um pixel cujo raio não resolveu nada **não tem
+    /// informação** e não pode escurecer o histórico; com um de dois raios o passo vale metade. Sem
+    /// isso, a taxa de acerto do pixel (que varia em poucos texels) escorria para dentro da média
+    /// temporal como mancha escura de baixa frequência.
+    pub confidence: f32,
     /// Profundidade linear (m); `0` ou `inf` = céu.
     pub depth: f32,
     /// Normal de mundo (unitária).
@@ -85,11 +92,18 @@ pub fn luma_std_floor(luma: f32) -> f32 {
 /// Acumula a amostra no histórico, com rejeição por geometria e por desvio de luminância.
 ///
 /// `history = None` (primeiro quadro, disoclusão ou reset) devolve o histórico da amostra atual.
+/// O passo da média é `max(1/n, α_min) · confiança`, e a rejeição **preserva a variância** do histórico
+/// rejeitado (a guia do à-trous precisa dela para continuar filtrando depois da disoclusão).
 #[must_use]
 pub fn accumulate(history: Option<&History>, sample: &TemporalSample, plan: &GiDenoisePlan) -> History {
     let Some(history) = history else {
         return History::from_sample(sample);
     };
+    // Nenhum raio resolvido: a amostra não tem informação nenhuma. Não entra na média **e não
+    // reinicia o histórico** (o 0 do traço não é uma medição de luz; era ele que virava mancha escura).
+    if sample.confidence <= 0.0 {
+        return *history;
+    }
     let depth_scale = history.depth.abs().max(1.0e-3);
     let depth_ok = (history.depth - sample.depth).abs() <= plan.depth_reject_rel * depth_scale;
     let normal_ok = dot(history.normal, sample.normal) >= plan.normal_reject_cos;
@@ -100,11 +114,24 @@ pub fn accumulate(history: Option<&History>, sample: &TemporalSample, plan: &GiD
     let luma_step = (luminance(sample.irradiance) - luma_history).abs();
     let luma_ok = luma_step <= plan.luma_reject_sigma * sigma + plan.luma_reject_abs;
     if !(depth_ok && normal_ok && material_ok && luma_ok) {
-        return History::from_sample(sample);
+        // Rejeição = reinício do histórico (média e comprimento), **não** da variância: guardar
+        // `mean_sq = c² + σ²` mantém `variance(m1, m2)` igual à do histórico rejeitado, e o à-trous
+        // continua com a régua de variância certa para o primeiro quadro novo (variância nula
+        // congelava a guia de luma e mantinha o grão).
+        let kept = variance(history.mean, history.mean_sq);
+        let c = sample.irradiance;
+        return History {
+            mean: c,
+            mean_sq: [c[0] * c[0] + kept[0], c[1] * c[1] + kept[1], c[2] * c[2] + kept[2]],
+            length: 1.0,
+            depth: sample.depth,
+            normal: sample.normal,
+            material: sample.material,
+        };
     }
 
     let length = (history.length + 1.0).min(plan.max_history as f32);
-    let alpha = (1.0 / length).max(plan.alpha_min);
+    let alpha = (1.0 / length).max(plan.alpha_min) * sample.confidence.clamp(0.0, 1.0);
     let mean = [0, 1, 2].map(|k| history.mean[k] + alpha * (sample.irradiance[k] - history.mean[k]));
     let mean_sq = [0, 1, 2].map(|k| {
         let c2 = sample.irradiance[k] * sample.irradiance[k];
@@ -128,10 +155,16 @@ mod tests {
     fn sample(irradiance: f32, depth: f32, normal: [f32; 3], material: u32) -> TemporalSample {
         TemporalSample {
             irradiance: [irradiance; 3],
+            confidence: 1.0,
             depth,
             normal,
             material,
         }
+    }
+
+    fn with_confidence(mut sample: TemporalSample, confidence: f32) -> TemporalSample {
+        sample.confidence = confidence;
+        sample
     }
 
     #[test]
@@ -161,7 +194,7 @@ mod tests {
         let plan = GiDenoisePlan::high();
         let base = History {
             mean: [1.0; 3],
-            mean_sq: [1.0; 3],
+            mean_sq: [1.25; 3],
             length: 12.0,
             depth: 2.0,
             normal: [0.0, 0.0, 1.0],
@@ -179,6 +212,30 @@ mod tests {
         // Tudo igual e sem desvio de luma ⇒ aceita e acumula (n = 13).
         let accepted = accumulate(Some(&base), &sample(1.0, 2.0, [0.0, 0.0, 1.0], 3), &plan);
         assert!((accepted.length - 13.0).abs() < 1e-6);
+        // A variância do histórico rejeitado é preservada: 1,25 − 1,0 = 0,25 (√ = 0,5) nos três reinícios.
+        for rejected in [&depth_reject, &normal_reject, &material_reject] {
+            let var = variance(rejected.mean, rejected.mean_sq);
+            assert!((var[0] - 0.25).abs() < 1e-6, "variância preservada = {}", var[0]);
+        }
+    }
+
+    #[test]
+    fn amostra_sem_raio_resolvido_nao_escurece_o_historico() {
+        // Confiança 0 (nenhum dos dois raios resolveu na tela): a média e os momentos ficam intactos —
+        // antes, o 0 do traço entrava com α = 0,1 e virava mancha escura. Com 1 de 2 raios o passo é a
+        // metade: m1 = 1,0 + 0,5·(0,2 − 1,0) = 0,6.
+        let plan = GiDenoisePlan::high();
+        let mut history = accumulate(None, &sample(1.0, 3.0, [0.0, 1.0, 0.0], 1), &plan);
+        for _ in 0..7 {
+            history = accumulate(Some(&history), &sample(1.0, 3.0, [0.0, 1.0, 0.0], 1), &plan);
+        }
+        assert_eq!(history.mean, [1.0; 3]);
+        let sem_raio = accumulate(Some(&history), &with_confidence(sample(0.0, 3.0, [0.0, 1.0, 0.0], 1), 0.0), &plan);
+        assert_eq!(sem_raio.mean, [1.0; 3], "confiança 0 mudou a média");
+        assert_eq!(history.mean, [1.0; 3]);
+        let meio = accumulate(Some(&history), &with_confidence(sample(0.9, 3.0, [0.0, 1.0, 0.0], 1), 0.5), &plan);
+        // α = max(1/9; 0,1)·0,5 = 1/18 ⇒ 1,0 − (1/18)·0,1 = 0,9944444.
+        assert!((meio.mean[0] - (1.0 - 0.1 / 18.0)).abs() < 1e-6, "m1 = {}", meio.mean[0]);
     }
 
     #[test]

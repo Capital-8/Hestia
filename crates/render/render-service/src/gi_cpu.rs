@@ -61,6 +61,8 @@ mod tests {
             for i in 0..(LADO * LADO) as usize {
                 let amostra = TemporalSample {
                     irradiance: [cru[i][0], cru[i][1], cru[i][2]],
+                    // `a` do traço: fração dos raios resolvidos na tela (0 = sem informação).
+                    confidence: cru[i][3],
                     depth: profundidade[i],
                     normal: normais[i],
                     material: 1,
@@ -106,14 +108,16 @@ mod tests {
         let simulacao = simula(2);
         let piso = pixels_do_piso();
 
-        // O histórico não reinicia a cada quadro: com o piso de variância da rejeição de luma quase
-        // todos os pixels chegam aos 16 quadros (raros picos de 0,5 reiniciam um pixel isolado).
+        // Com a confiança do traço (W26a) só conta o quadro que resolveu ao menos um raio: na cena de
+        // 32 × 32 com 2 raios, muitos quadros de um pixel não resolvem nada e o histórico fica parado.
+        // Medido 3,61 quadros em média (mínimo observado ~1); o que importa é não reiniciar a cada
+        // quadro sem motivo (sem a correção o comprimento ficava em ~1).
         let media_comprimento = simulacao.comprimentos.iter().sum::<f32>() / simulacao.comprimentos.len() as f32;
-        assert!(media_comprimento >= 15.0, "comprimento médio do histórico = {media_comprimento}");
+        assert!(media_comprimento >= 3.0, "comprimento médio do histórico = {media_comprimento}");
 
-        // Variância espacial do piso: quadro 1 (sem acúmulo) contra quadro 16. A ficha W25d exige
-        // queda de pelo menos 10× (fator literal); medido 97× com o piso canalha acima.
-        let (media1, variancia1) = media_e_variancia(&piso.iter().map(|&i| simulacao.primeiro[i]).collect::<Vec<_>>());
+        // Variância espacial do piso: quadro 1 (sem acúmulo) contra quadro 16. A ficha W26a exige
+        // queda de pelo menos 10× (fator literal).
+        let (_media1, variancia1) = media_e_variancia(&piso.iter().map(|&i| simulacao.primeiro[i]).collect::<Vec<_>>());
         let (media16, variancia16) = media_e_variancia(&piso.iter().map(|&i| simulacao.ultimo[i]).collect::<Vec<_>>());
         assert!(variancia1 > 0.0, "o quadro 1 precisa ter ruído: {variancia1}");
         assert!(
@@ -133,10 +137,12 @@ mod tests {
         assert!(cedo > 0.0, "o início precisa ter ruído temporal: {cedo}");
         assert!(tarde * 10.0 <= cedo, "variância temporal caiu de {cedo} para {tarde} (exige 10×)");
 
-        // O denoise não desloca a média além de 20 % (resíduo da convergência e do gradiente do piso).
-        assert!(
-            (media16 - media1).abs() <= 0.2 * media1.abs().max(1e-6),
-            "média mudou de {media1} para {media16}"
-        );
+        // A média final converge para `ALBEDO × irradiância` = 0,5 × 0,5 = 0,25 (literal). O quadro 1
+        // saía abaixo (≈0,087) porque os pixels sem raio resolvido ainda valiam 0 na primeira amostra.
+        assert!((media16 - 0.25).abs() <= 0.05, "média final = {media16}");
+
+        // Nenhum pixel do piso passa de 4× a média depois de 16 quadros (sem vagalume).
+        let maximo = piso.iter().map(|&i| simulacao.ultimo[i]).fold(f32::NEG_INFINITY, f32::max);
+        assert!(maximo <= 4.0 * media16, "máximo do piso = {maximo}, média = {media16}");
     }
 }

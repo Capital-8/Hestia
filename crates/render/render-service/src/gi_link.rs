@@ -25,6 +25,12 @@
 //! e ao fim do frame é atualizado com o HDR composto (direto + ambiente + GI). O histórico do
 //! denoiser reinicia pelo uniform `reset`.
 //!
+//! ## Ruído e semente
+//! A semente do traço muda a cada quadro (a mesma do `shaders-rt` quando há TAA, mais um contador
+//! próprio desta ligação que reinicia com o histórico) — com semente fixa o ruído de 2 raios é
+//! perfeitamente correlacionado entre quadros e a média temporal não converge. As amostras do traço
+//! são limitadas por `GI_MAX_RADIANCE` (clamp/firefly) antes de entrar na média.
+//!
 //! ## Regra de ouro
 //! Com o GI desligado (`draft` ou falha de dispositivo) nenhuma textura é alocada, nenhum passe roda
 //! e a composição não existe: a imagem é bit a bit a de hoje.
@@ -49,6 +55,32 @@ pub const GI_COMPOSITE_WGSL: &str = include_str!("shaders/gi_composite.wgsl");
 /// Lado do grupo de trabalho dos computes desta ligação (o mesmo do traço e do denoiser).
 // spec: docs/render/GI-F5.1.md §Parâmetros — `GI_LOCAL_SIZE = 8` (estrutural, não é orçamento).
 pub const GI_LINK_LOCAL_SIZE: u32 = 8;
+
+/// Semente do traço do quadro: mistura a base de quem chama (`rt_frame`) com o contador da ligação.
+///
+/// A base sozinha vale `1` quando não há TAA (prévia sem TAA, still), o que deixava o ruído de 2
+/// raios idêntico em todos os quadros; o contador garante uma semente nova por quadro.
+#[must_use]
+pub const fn gi_seed(base: u32, frame: u32) -> u32 {
+    let base = if base == 0 { 1 } else { base };
+    base.wrapping_mul(0x9E37_79B1) ^ frame.wrapping_mul(0x85EB_CA77)
+}
+
+/// Próximo valor do contador de quadros da semente: reinicia em `1` com o histórico (`reset`) e
+/// nunca volta a zero (zero é a semente "sem quadro", dos testes de CPU).
+#[must_use]
+pub const fn next_seed_frame(current: u32, reset: bool) -> u32 {
+    if reset {
+        1
+    } else {
+        let next = current.wrapping_add(1);
+        if next == 0 {
+            1
+        } else {
+            next
+        }
+    }
+}
 
 /// Uniform dos computes de tamanho (`sizes = (largura, altura, fator, 0)`).
 #[repr(C)]
@@ -101,6 +133,8 @@ pub struct GiLink {
     trace_height: u32,
     scale: u32,
     rays: u32,
+    /// Contador de quadros da semente do traço (reinicia com o histórico, `reset`).
+    seed_frame: u32,
     trace: GiTrace,
     denoise: GiDenoise,
     raw: Image,
@@ -316,7 +350,8 @@ impl GiLink {
             label: Some("hestia.gi.history"),
             entries: &[
                 texture_entry(0, compute, non_filterable, wgpu::TextureViewDimension::D2),
-                storage_entry(1, wgpu::TextureFormat::Rgba16Float),
+                texture_entry(1, compute, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2),
+                storage_entry(2, wgpu::TextureFormat::Rgba16Float),
             ],
         });
         let composite_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -336,6 +371,7 @@ impl GiLink {
                 texture_entry(2, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
                 texture_entry(3, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
                 texture_entry(4, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2),
+                texture_entry(5, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
             ],
         });
 
@@ -427,6 +463,7 @@ impl GiLink {
             trace_height,
             scale,
             rays: rays.max(1),
+            seed_frame: 0,
             trace,
             denoise,
             raw,
@@ -503,10 +540,16 @@ impl GiLink {
     }
 
     /// Grava o pacote do GBuffer, o histórico inicial e o traço no encoder (`gi-trace`).
-    pub fn encode_trace(&self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, targets: &FrameTargets, camera: &GiCamera, seed: u32, reset: bool) {
-        self.trace.set_frame(queue, camera, seed);
+    ///
+    /// `seed` é o contador de quadros de quem chama (a base do TAA); esta ligação o mistura com um
+    /// contador próprio, de modo que a semente mude **a cada quadro** mesmo sem TAA (semente fixa =
+    /// ruído de 2 raios perfeitamente correlacionado, que a média temporal não reduz) e reinicie com
+    /// o histórico (o still continua determinístico).
+    pub fn encode_trace(&mut self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, targets: &FrameTargets, camera: &GiCamera, seed: u32, reset: bool) {
+        self.seed_frame = next_seed_frame(self.seed_frame, reset);
+        self.trace.set_frame(queue, camera, gi_seed(seed, self.seed_frame));
         if reset {
-            self.encode_history(encoder, queue, &targets.hdr.view);
+            self.encode_history(encoder, queue, targets);
         }
 
         let pack = SizeUniform {
@@ -592,6 +635,7 @@ impl GiLink {
                 entry(2, &targets.gbuffer_albedo.view),
                 entry(3, &targets.gbuffer_material.view),
                 entry(4, &targets.gbuffer_depth_view),
+                entry(5, &targets.gbuffer_normal_rough.view),
             ],
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -616,12 +660,19 @@ impl GiLink {
     }
 
     /// Atualiza o histórico do traço com o HDR do frame (`hdr` = direto no reset, composto no fim).
-    pub fn encode_history(&self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, hdr: &wgpu::TextureView) {
+    ///
+    /// A profundidade do GBuffer entra junto para o downsample descartar os texels de fundo (céu): o
+    /// traço nunca resolve um raio no céu, e a radância do céu no bloco 4×4 de um texel de silhueta
+    /// virava ponto branco no histórico.
+    pub fn encode_history(&self, encoder: &mut wgpu::CommandEncoder, queue: &wgpu::Queue, targets: &FrameTargets) {
         let uniform = SizeUniform {
             sizes: [self.trace_width, self.trace_height, self.scale(), 0],
         };
         queue.write_buffer(&self.history_uniform, 0, bytemuck::bytes_of(&uniform));
-        let bind = self.device_bind(&self.history_layout, &[entry(0, hdr), entry(1, &self.history.view)]);
+        let bind = self.device_bind(
+            &self.history_layout,
+            &[entry(0, &targets.hdr.view), entry(1, &targets.gbuffer_depth_view), entry(2, &self.history.view)],
+        );
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("gi-history"),
             timestamp_writes: None,
@@ -727,6 +778,53 @@ mod tests {
     fn uniformes_tem_16_bytes() {
         assert_eq!(std::mem::size_of::<SizeUniform>(), 16);
         assert_eq!(std::mem::size_of::<CompositeUniform>(), 16);
+    }
+
+    #[test]
+    fn semente_do_traco_muda_por_quadro_e_reinicia_com_o_historico() {
+        // Progressão do contador: 0 → 1 → 2 → 3; reset volta a 1; nunca zero.
+        assert_eq!(next_seed_frame(0, false), 1);
+        assert_eq!(next_seed_frame(1, false), 2);
+        assert_eq!(next_seed_frame(3, true), 1);
+        assert_eq!(next_seed_frame(u32::MAX, false), 1);
+        // Sem TAA a base é sempre 1 (era o caso da semente fixa): a semente ainda muda por quadro.
+        let mut vistas = Vec::new();
+        let mut frame = 0;
+        for _ in 0..64 {
+            frame = next_seed_frame(frame, false);
+            vistas.push(gi_seed(1, frame));
+        }
+        for (i, a) in vistas.iter().enumerate() {
+            for b in &vistas[i + 1..] {
+                assert_ne!(a, b, "semente repetida: {a:#010x}");
+            }
+        }
+        // Literal: gi_seed(1, 1) = 0x9E3779B1 ^ 0x85EBCA77 = 0x1BDCB3C6.
+        assert_eq!(gi_seed(1, 1), 0x1BDC_B3C6);
+        // A base 0 é tratada como 1 (o contador de quem chama nunca é zero em produção).
+        assert_eq!(gi_seed(0, 1), gi_seed(1, 1));
+        // 3 execuções do mesmo caso dão a mesma sequência (determinismo).
+        for _ in 0..3 {
+            let mut frame = 0;
+            let mut seq = Vec::new();
+            for _ in 0..8 {
+                frame = next_seed_frame(frame, false);
+                seq.push(gi_seed(9, frame));
+            }
+            assert_eq!(
+                seq,
+                [
+                    gi_seed(9, 1),
+                    gi_seed(9, 2),
+                    gi_seed(9, 3),
+                    gi_seed(9, 4),
+                    gi_seed(9, 5),
+                    gi_seed(9, 6),
+                    gi_seed(9, 7),
+                    gi_seed(9, 8)
+                ]
+            );
+        }
     }
 
     #[test]
@@ -867,7 +965,7 @@ mod tests {
         );
 
         let plan = GiRunPlan { enabled: true, scale: 1 };
-        let link = GiLink::new(&mut gpu, SIDE, SIDE, plan, 2).expect("ligação do GI");
+        let mut link = GiLink::new(&mut gpu, SIDE, SIDE, plan, 2).expect("ligação do GI");
         let identity = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
         let camera = GiCamera {
             view_proj: identity,

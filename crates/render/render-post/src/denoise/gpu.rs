@@ -57,7 +57,7 @@ pub struct DenoiseCamera {
     pub near: f32,
 }
 
-/// Uniform dos três computes (240 B; `struct DenoiseFrame` no WGSL).
+/// Uniform dos três computes (256 B; `struct DenoiseFrame` no WGSL).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct DenoiseUniform {
@@ -77,6 +77,8 @@ pub struct DenoiseUniform {
     pub flags: [f32; 4],
     /// `(jitter x, jitter y, 0, 0)` em NDC.
     pub jitter: [f32; 4],
+    /// `(piso relativo da luma na guia do à-trous, 0, 0, 0)`.
+    pub guide: [f32; 4],
 }
 
 impl DenoiseUniform {
@@ -99,6 +101,7 @@ impl DenoiseUniform {
                 GI_DENOISE_ALBEDO_FLOOR,
             ],
             jitter: [camera.jitter[0], camera.jitter[1], 0.0, 0.0],
+            guide: [plan.luma_floor_rel, 0.0, 0.0, 0.0],
         }
     }
 
@@ -545,9 +548,9 @@ mod tests {
     use crate::denoise::GiDenoisePlan;
 
     #[test]
-    fn uniforme_tem_240_bytes_como_o_shader() {
-        // 2 matrizes (128 B) + 7 × vec4 (112 B) = 240 B, o mesmo span de `struct DenoiseFrame`.
-        assert_eq!(std::mem::size_of::<DenoiseUniform>(), 240);
+    fn uniforme_tem_256_bytes_como_o_shader() {
+        // 2 matrizes (128 B) + 8 × vec4 (128 B) = 256 B, o mesmo span de `struct DenoiseFrame`.
+        assert_eq!(std::mem::size_of::<DenoiseUniform>(), 256);
     }
 
     #[test]
@@ -563,5 +566,6 @@ mod tests {
         assert_eq!(uniform.depth_ab[0], -0.1);
         assert_eq!(uniform.temporal, [0.1, 32.0, 0.1, 0.9]);
         assert_eq!(uniform.flags[0], 1.0);
+        assert_eq!(uniform.guide[0], 0.2);
     }
 }

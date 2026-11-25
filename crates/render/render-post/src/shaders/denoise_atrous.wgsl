@@ -3,13 +3,18 @@
 //
 // `cs_atrous`: 5 iterações com kernel B3 separável de 5 taps e passo 2^i. Os pesos de borda
 // multiplicam o kernel: profundidade (relativa), normal (potência `spatial.y`) e luminância
-// normalizada pela variância (`spatial.z · σ + spatial.w`). A variância vem do alpha dos momentos
-// temporais (só a luminância de `max(m2 − m1², 0)` é usada no peso) — ver `denoise_temporal.wgsl`.
+// normalizada pela variância, com dois pisos no denominador — a variância do temporal
+// (`spatial.z · σ`) e um piso **relativo** à luma do centro (`guide.x · |luma|`), que impede a guia
+// de congelar numa face plana convergida (σ → 0) e deixar a mancha de baixa frequência presa. Ver
+// `GI_DENOISE_LUMA_FLOOR_REL`. A variância vem do alpha dos momentos temporais (só a luminância de
+// `max(m2 − m1², 0)` é usada no peso) — ver `denoise_temporal.wgsl`.
 // `cs_remodulate`: reaplica o albedo na irradiância filtrada (F5.5).
 
 const K0: f32 = 0.0625;
 const K1: f32 = 0.25;
 const K2: f32 = 0.375;
+// spec: GI_DENOISE_LUMA_FLOOR_REL (denoise/mod.rs) — piso relativo da guia de luma (20 % do centro).
+const LUMA_GUIDE_FLOOR_REL: f32 = 0.2;
 
 struct DenoiseFrame {
     prev_view_proj: mat4x4<f32>,
@@ -21,6 +26,7 @@ struct DenoiseFrame {
     pass_data: vec4<u32>,
     flags: vec4<f32>,
     jitter: vec4<f32>,
+    guide: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> d: DenoiseFrame;
@@ -71,7 +77,8 @@ fn cs_atrous(@builtin(global_invocation_id) id: vec3<u32>) {
             let depth_scale = max(d.spatial.x * abs(center_depth), 1.0e-3);
             let w_depth = exp(-abs(q_depth - center_depth) / depth_scale);
             let w_normal = pow(max(dot(center_normal, q_normal), 0.0), d.spatial.y);
-            let w_luma = exp(-abs(lum(c) - center_luma) / (d.spatial.z * sqrt(center_var) + d.spatial.w));
+            let luma_floor = max(LUMA_GUIDE_FLOOR_REL * abs(center_luma), d.spatial.w);
+            let w_luma = exp(-abs(lum(c) - center_luma) / (d.spatial.z * sqrt(center_var) + luma_floor));
             let w = weights[u32(kx + 2)] * weights[u32(ky + 2)] * w_depth * w_normal * w_luma;
             sum += c * w;
             weight_sum += w;

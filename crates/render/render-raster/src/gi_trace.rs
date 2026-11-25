@@ -20,10 +20,13 @@
 //! - `jitter`: deslocamento do TAA em NDC; `near`: plano próximo (m), que é também o `depth_ab.x` negado.
 //!
 //! ## Saída (`GiOutputs`)
-//! - `radiance`: `Rgba16Float` `STORAGE_BINDING`, tamanho da tela. `rgb` = soma das cores dos raios que
-//!   acertaram, dividida por `rays_per_pixel` (raio que errou conta zero); `a` = **confiança** = fração dos
-//!   raios resolvidos na tela. `1 − a` é a fração a enviar ao BVH. Pixel de céu ou sem normal: `(0,0,0,1)`
-//!   (nada a traçar). A cor é radiância **sem albedo**; o albedo entra no passe de iluminação ambiente.
+//! - `radiance`: `Rgba16Float` `STORAGE_BINDING`, tamanho da tela. `rgb` = **média das cores dos raios
+//!   resolvidos** (dividida pelo número de acertos; raio que erra não entra na média e é contado em
+//!   `a`); `a` = **confiança** = fração dos raios resolvidos na tela. `1 − a` é a fração a enviar ao
+//!   BVH, que compõe `a · rgb + (1 − a) · L_bvh` (F5.2). Cada amostra é limitada a
+//!   [`crate::params::GI_MAX_RADIANCE`] antes de entrar na média (clamp/firefly). Pixel de céu ou sem
+//!   normal: `(0,0,0,1)` (nada a traçar). A cor é radiância **sem albedo**; o albedo entra no passe de
+//!   iluminação ambiente.
 //!
 //! O traço não lê o frame graph: quem liga (coordenador) cria as texturas e chama `set_frame` + `encode`.
 //! Os parâmetros de qualidade vêm de [`GiPlan`]; as constantes de cada um estão em `params.rs`.
@@ -38,7 +41,8 @@ use crate::params::{
 
 /// Shader do traço (`shaders/gi_trace.wgsl`): pontos de entrada `cs_hiz_init`, `cs_hiz_down`, `cs_trace`.
 pub const GI_SHADER: &str = include_str!("shaders/gi_trace.wgsl");
-/// Formato da saída: `rgb` = radiância média dos raios resolvidos, `a` = confiança.
+/// Formato da saída: `rgb` = média da radiância dos raios resolvidos (cada um limitado a
+/// [`crate::params::GI_MAX_RADIANCE`]), `a` = confiança (fração resolvida).
 pub const GI_OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Formato da hierarquia Hi-Z: `r` = linear mínima (superfície mais próxima), `g` = linear máxima (mais distante).
 ///

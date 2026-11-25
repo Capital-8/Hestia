@@ -95,6 +95,17 @@ pub const GI_DENOISE_SIGMA_LUMA: f32 = 2.0;
 // spec: SPEC-GI-RT-SOMBRAS §7.6 — evita divisão por zero em superfícies planas (escolha nossa).
 pub const GI_DENOISE_VARIANCE_FLOOR: f32 = 1.0e-4;
 
+/// Piso **relativo** do denominador da guia de luminância do à-trous: `0,2 · |luma do centro|`.
+///
+/// A variância temporal tende a zero numa face plana convergida (o estimador deixa de oscilar), e aí a
+/// guia de luma só aceitava o próprio texel: o erro de baixa frequência que sobrou do traço (2 raios em
+/// um quarto de resolução) ficava **congelado** como mancha. Com o piso relativo, uma variação de até
+/// 20 % da luma ainda mistura vizinhos (peso `exp(−1) = 0,37`); a guia de normal e de profundidade é
+/// quem preserva as bordas de geometria (no canto parede×piso o peso normal é zero).
+// spec: ficha W26a §Objetivo (manchas = filtro curto demais) — escolha nossa: 20 % da luma, o mesmo piso
+// relativo da rejeição temporal (`GI_DENOISE_LUMA_REL_STD_FLOOR`).
+pub const GI_DENOISE_LUMA_FLOOR_REL: f32 = 0.2;
+
 /// Piso do albedo na desmodulação (`beauty / max(albedo, piso)`).
 // spec: SPEC-GI-RT-SOMBRAS §4.5 — reaplicação da BRDF depois do denoiser (escolha nossa, 1e-3).
 pub const GI_DENOISE_ALBEDO_FLOOR: f32 = 1.0e-3;
@@ -124,6 +135,8 @@ pub struct GiDenoisePlan {
     pub sigma_luma: f32,
     /// Piso da variância da guia de luminância.
     pub variance_floor: f32,
+    /// Piso relativo da guia de luminância (fração da luma do centro).
+    pub luma_floor_rel: f32,
     /// Piso do albedo na desmodulação.
     pub albedo_floor: f32,
 }
@@ -144,6 +157,7 @@ impl GiDenoisePlan {
             normal_power: GI_DENOISE_NORMAL_POWER,
             sigma_luma: GI_DENOISE_SIGMA_LUMA,
             variance_floor: GI_DENOISE_VARIANCE_FLOOR,
+            luma_floor_rel: GI_DENOISE_LUMA_FLOOR_REL,
             albedo_floor: GI_DENOISE_ALBEDO_FLOOR,
         }
     }

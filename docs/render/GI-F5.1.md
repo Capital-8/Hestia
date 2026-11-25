@@ -31,7 +31,7 @@ Espelho exato em CPU: `gi_trace_cpu.rs`. Os testes usam cena de caixas analític
 
 | Saída | Formato | Conteúdo |
 |---|---|---|
-| `radiance` | `Rgba16Float`, `STORAGE` | `rgb` = média das cores dos raios resolvidos (erro conta 0); `a` = **confiança** = fração resolvida na tela |
+| `radiance` | `Rgba16Float`, `STORAGE` | `rgb` = média das cores dos raios **resolvidos** (dividida pelo número de acertos; o raio que erra não entra), cada amostra limitada por `GI_MAX_RADIANCE`; `a` = **confiança** = fração resolvida na tela |
 
 Pixel de céu ou sem normal: `(0,0,0,1)`, nada a traçar. A cor é radiância **sem albedo**; o albedo entra no passe
 de iluminação ambiente.
