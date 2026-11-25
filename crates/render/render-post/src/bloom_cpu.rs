@@ -8,7 +8,8 @@
 //! linear do shader.
 
 use crate::bloom::{
-    BloomPlan, BLOOM_FLOAT_MAX, BLOOM_KARIS_K, BLOOM_OFFSETS, BLOOM_WEIGHT_AXIAL, BLOOM_WEIGHT_CENTER, BLOOM_WEIGHT_CORNER, BLOOM_WEIGHT_DIAGONAL,
+    BloomPlan, BLOOM_BACKGROUND_ATTENUATION, BLOOM_FLOAT_MAX, BLOOM_KARIS_K, BLOOM_OFFSETS, BLOOM_SYNTHETIC_GROUND_WEIGHT, BLOOM_WEIGHT_AXIAL,
+    BLOOM_WEIGHT_CENTER, BLOOM_WEIGHT_CORNER, BLOOM_WEIGHT_DIAGONAL,
 };
 
 /// Luma Rec.709 (a mesma do WGSL).
@@ -103,6 +104,28 @@ fn down_tap(image: &Image, px: f32, py: f32, plan: &BloomPlan, apply_threshold: 
 /// 0,03125 (soma 1). Os offsets são em texels da fonte, como no WGSL.
 #[must_use]
 pub fn downsample(source: &Image, plan: &BloomPlan, apply_threshold: bool) -> Image {
+    downsample_with_background(source, plan, apply_threshold, None)
+}
+
+/// Peso do fundo do mundo no primeiro downsample (espelho de `background_weight` no WGSL):
+/// céu → [`BLOOM_BACKGROUND_ATTENUATION`], chão sintético → [`BLOOM_SYNTHETIC_GROUND_WEIGHT`],
+/// projeto → 1.
+#[must_use]
+pub fn background_weight(is_sky: bool, is_synthetic_ground: bool) -> f32 {
+    if is_sky {
+        BLOOM_BACKGROUND_ATTENUATION
+    } else if is_synthetic_ground {
+        BLOOM_SYNTHETIC_GROUND_WEIGHT
+    } else {
+        1.0
+    }
+}
+
+/// Como [`downsample`], com o **peso do fundo** por texel da fonte (primeiro nível): 1 = projeto,
+/// 0,15 = céu, 0 = chão sintético ([`background_weight`]). Nos níveis seguintes a máscara é `None`
+/// (o fundo já foi pesado).
+#[must_use]
+pub fn downsample_with_background(source: &Image, plan: &BloomPlan, apply_threshold: bool, background: Option<&[f32]>) -> Image {
     let width = (source.width >> 1).max(1);
     let height = (source.height >> 1).max(1);
     let mut pixels = Vec::with_capacity((width * height) as usize);
@@ -120,6 +143,17 @@ pub fn downsample(source: &Image, plan: &BloomPlan, apply_threshold: bool) -> Im
                 };
                 let tap = down_tap(source, px + offset[0] as f32, py + offset[1] as f32, plan, apply_threshold);
                 acc = [0, 1, 2].map(|k| acc[k] + tap[k] * weight);
+            }
+            // Espelho do WGSL: o texel de origem do nível 0 é `id · 2` (o destino tem metade da fonte).
+            if apply_threshold {
+                if let Some(weights) = background {
+                    let sx = (x * 2).min(source.width - 1);
+                    let sy = (y * 2).min(source.height - 1);
+                    let weight = weights[(sy * source.width + sx) as usize];
+                    if weight != 1.0 {
+                        acc = acc.map(|channel| channel * weight);
+                    }
+                }
             }
             pixels.push(acc.map(sanitize));
         }
@@ -171,11 +205,19 @@ pub fn blend_levels(tent: &Image, blend_source: &Image, blend: f32) -> Image {
 /// Devolve o buffer de bloom (sem o peso da composição).
 #[must_use]
 pub fn bloom_chain(source: &Image, plan: &BloomPlan) -> Image {
+    bloom_chain_with_background(source, plan, None)
+}
+
+/// Como [`bloom_chain`], pesando o fundo do mundo no primeiro nível (`background` na resolução da
+/// fonte, por texel: 1 = projeto, 0,15 = céu, 0 = chão sintético). Espelho de `cs_down` no WGSL.
+#[must_use]
+pub fn bloom_chain_with_background(source: &Image, plan: &BloomPlan, background: Option<&[f32]>) -> Image {
     let levels = plan.levels(source.width, source.height);
     let mut pyramid = Vec::with_capacity(levels as usize);
     let mut current = source.clone();
     for level in 0..levels {
-        let next = downsample(&current, plan, level == 0);
+        let mask = if level == 0 { background } else { None };
+        let next = downsample_with_background(&current, plan, level == 0, mask);
         pyramid.push(next.clone());
         current = next;
     }
@@ -380,5 +422,107 @@ mod tests {
         for _ in 0..2 {
             assert_eq!(hash(&bloom_chain(&source, &plan)), first);
         }
+    }
+}
+
+#[cfg(test)]
+mod fundo {
+    use super::*;
+    use crate::encode_png::linear_to_srgb;
+    use crate::params::TONE_MAP_SCALE_DEFAULT;
+    use crate::tonemap_cpu::aces_hill;
+
+    /// Radiances do espaço de trabalho (1,0 = 1 cd/m²) do modelo do V28 (rampa a 1 cm do chão):
+    /// chão sintético `#9d9c96` ao sol, rampa `#3f7a2a` e céu físico visto de perto.
+    const CEU: [f32; 3] = [0.30, 0.38, 0.55];
+    const CHAO: [f32; 3] = [0.82, 0.78, 0.70];
+    const RAMPA: [f32; 3] = [0.08, 0.30, 0.04];
+    /// Linha da tela em que o chão sintético cobre a rampa (o ponto medido fica 4 px acima).
+    const FRONTEIRA_Y: u32 = 120;
+    /// Ponto medido: a rampa coplanar, a 4 px da fronteira com o chão.
+    const AMOSTRA_Y: u32 = 116;
+
+    fn plano() -> BloomPlan {
+        BloomPlan {
+            intensity: 0.1,
+            ..BloomPlan::default()
+        }
+    }
+
+    /// Quadro da câmera `close` do V28: céu nas 20 linhas de cima, rampa no resto; no quadro com o
+    /// chão (`com_chao`) as linhas a partir da fronteira são o chão sintético. Devolve a imagem e o
+    /// peso do fundo por texel (1 = projeto, 0,15 = céu, 0 = chão sintético).
+    fn quadro(com_chao: bool) -> (Image, Vec<f32>) {
+        let (width, height) = (320u32, 180u32);
+        let mut pixels = Vec::with_capacity((width * height) as usize);
+        let mut weights = Vec::with_capacity((width * height) as usize);
+        for y in 0..height {
+            for _ in 0..width {
+                let (color, weight) = if y < 20 {
+                    (CEU, BLOOM_BACKGROUND_ATTENUATION)
+                } else if com_chao && y >= FRONTEIRA_Y {
+                    (CHAO, BLOOM_SYNTHETIC_GROUND_WEIGHT)
+                } else {
+                    (RAMPA, 1.0)
+                };
+                pixels.push(color);
+                weights.push(weight);
+            }
+        }
+        (Image { width, height, pixels }, weights)
+    }
+
+    /// Compõe o bloom e aplica o tonemap do frame graph (exposição 1/(1,2·2^EV) com EV 0, ACES Hill
+    /// a 2,0 e OETF sRGB): o mesmo caminho do `fs_tonemap` + `encode` 8 bits.
+    fn tonemap_8bit(color: [f32; 3], bloom: [f32; 3]) -> [u8; 3] {
+        let lit = compose(color, bloom, 0.1);
+        let toned = aces_hill(lit.map(|value| value / 1.2), TONE_MAP_SCALE_DEFAULT);
+        toned.map(|value| (linear_to_srgb(value) * 255.0).round() as u8)
+    }
+
+    fn pixel(img: &Image, bloom: &Image) -> [u8; 3] {
+        let index = (AMOSTRA_Y * img.width + 160) as usize;
+        tonemap_8bit(img.pixels[index], bloom.pixels[index])
+    }
+
+    fn delta(a: [u8; 3], b: [u8; 3]) -> [i32; 3] {
+        [0, 1, 2].map(|channel| i32::from(b[channel]) - i32::from(a[channel]))
+    }
+
+    #[test]
+    fn peso_do_fundo_vale_015_no_ceu_e_zero_no_chao_sintetico() {
+        assert_eq!(background_weight(true, false), 0.15);
+        assert_eq!(background_weight(false, true), 0.0);
+        assert_eq!(background_weight(false, false), 1.0);
+        assert_eq!(BLOOM_BACKGROUND_ATTENUATION, 0.15);
+        assert_eq!(BLOOM_SYNTHETIC_GROUND_WEIGHT, 0.0);
+        // O terreno do projeto não é chão sintético: pesa 1 (a decisão fica no frame graph, que só
+        // marca `ext.a = 1` no plano sintético).
+        assert_eq!(background_weight(false, false), 1.0);
+    }
+
+    #[test]
+    fn chao_sintetico_fora_do_bloom_nao_lava_o_piso_coplanar() {
+        let plan = plano();
+        let (sem_chao, _) = quadro(false);
+        let (com_chao, pesos) = quadro(true);
+        let referencia = bloom_chain(&sem_chao, &plan);
+        let esperado = pixel(&sem_chao, &referencia);
+
+        // Sem a regra: o chão entra na pirâmide com o brilho cheio e clareia o ponto coplanar.
+        let sem_regra = bloom_chain(&com_chao, &plan);
+        let vazado = delta(esperado, pixel(&com_chao, &sem_regra));
+        assert!(
+            vazado.iter().any(|channel| channel.abs() > 2),
+            "o bloom do chão deveria vazar > 2/255 antes da regra: {vazado:?}"
+        );
+
+        // Com a regra (céu a 0,15, chão sintético a 0): o ponto coplanar volta à referência.
+        let com_regra = bloom_chain_with_background(&com_chao, &plan, Some(&pesos));
+        let de_volta = delta(esperado, pixel(&com_chao, &com_regra));
+        assert!(
+            de_volta.iter().all(|channel| channel.abs() <= 2),
+            "o chão sintético não pode mudar o piso coplanar em mais de 2/255: {de_volta:?} (bare {esperado:?})"
+        );
     }
 }

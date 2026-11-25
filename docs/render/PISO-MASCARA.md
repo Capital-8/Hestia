@@ -30,8 +30,28 @@ O chão **continua existindo** como **receptor** fora da visão primária: está
 visível, recebe a CSM/RT do projeto e entra no AO/GI como superfície. Ele **não é oclusor** (W26b): não entra no
 CSM, no BVH da sombra RT nem no AABB das cascatas (`ground::casts_shadow`), e o GTAO ignora um vizinho do chão
 quando o receptor está a menos de 2 cm dele (`ground_mask::ignores_ground_occluder`, marca `ext.a = 1` no GBuffer).
-Sem isso, o plano 1 cm abaixo do piso/terreno continuava escurecendo o que cobre (3/255 na janela central). Sem
-vão nas bordas: o descarte só acontece onde o projeto já escreveu profundidade naquele pixel.
+Sem vão nas bordas: o descarte só acontece onde o projeto já escreveu profundidade naquele pixel.
+
+## O brilho do chão no pós (W26c)
+
+A diferença de 3/255 que sobrava depois do W26b **não era iluminação nem AO**: era o **bloom**. Desde a ligação
+do bloom no grafo (`fd53d1e5`), o primeiro downsample recebe a cor HDR inteira e, com `threshold = 0` (decisão da
+spec, sem bright-pass), o plano do chão — enorme e claro — somava um *veiling glare* de ~3/255 por cima do piso/laje
+coplanar (e da rampa a 1 cm, que ficava mais clara que sem chão). O CSM e o AO do W26b não podiam corrigir isso.
+
+Correção (W26c), no primeiro nível do bloom (`render-post::bloom`):
+
+| Pixel do fundo | Peso no bloom |
+|---|---:|
+| céu (profundidade `0`) | 0,15 (`SPEC-POST-AA-LENTE §2.5`) |
+| chão sintético (`ext.a = 1`: `plane` ou fallback de `project`) | 0 (auxiliar de visibilidade, não radiação do projeto) |
+| projeto (piso, laje, terreno real) | 1 |
+
+O frame graph passa `gbuffer.depth` e `gbuffer.ext` ao bloom (`BloomInputs`); sem eles (módulo isolado) a
+atenuação fica desligada. `bloom_cpu::background_weight` espelha a regra e o teste de CPU
+`chao_sintetico_fora_do_bloom_nao_lava_o_piso_coplanar` mostra o vazamento > 2/255 sem a regra e ≤ 2/255 com ela.
+Os limites da cascata também ganharam teste de CPU: `ground::union_caster_bounds` devolve o mesmo AABB com e sem
+o chão (`limites_da_cascata_sao_os_mesmos_com_e_sem_o_chao_sintetico`).
 
 ## Oclusão (W26b)
 
@@ -42,6 +62,7 @@ O chão sintético é um auxiliar de **visibilidade**, não geometria física. O
 | CSM (`shadows-csm`) e AABB das cascatas | fora (não desenhado no mapa; volume só do projeto) |
 | BVH da sombra RT e da sombra das luzes | fora (`scene_triangles` só com a cena) |
 | GTAO/AO (`ao.wgsl`) | vizinho do chão ignorado para receptor a `|Δz| < 2 cm` (mesmo critério da máscara) |
+| Bloom (`render-post::bloom`, W26c) | fora do primeiro downsample (`BLOOM_SYNTHETIC_GROUND_WEIGHT = 0`; céu a 0,15) |
 | Receptor (sombra de contato, AO do próprio chão) | mantido (o chão está no GBuffer e recebe a sombra do projeto) |
 
 Assim, um ponto do projeto 1 cm abaixo do chão tem visibilidade do sol e AO **idênticos** aos do mesmo quadro sem
