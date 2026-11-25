@@ -146,10 +146,10 @@
     "inclinada": true,
     "openingsArea": 3.229010511,
     "razaoArea": 0.961015033,
-    "volumeCom": 3.179861373,
-    "volumeDesconto": 0.617870007,
+    "volumeCom": 3.179856676,
+    "volumeDesconto": 0.617874704,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.617870007,
+    "volumeEsperado": 0.617874704,
     "volumeSem": 3.79773138
   },
   {
@@ -163,10 +163,10 @@
     "inclinada": true,
     "openingsArea": 0.501220578,
     "razaoArea": 0.783157153,
-    "volumeCom": 3.700335857,
-    "volumeDesconto": 0.097395523,
+    "volumeCom": 3.700335856,
+    "volumeDesconto": 0.097395524,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.097395523,
+    "volumeEsperado": 0.097395524,
     "volumeSem": 3.79773138
   },
   {
@@ -180,10 +180,10 @@
     "inclinada": true,
     "openingsArea": 1.5,
     "razaoArea": 0.833333333,
-    "volumeCom": 3.506195606,
-    "volumeDesconto": 0.291535774,
+    "volumeCom": 3.506939333,
+    "volumeDesconto": 0.290792047,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.291535774,
+    "volumeEsperado": 0.290792047,
     "volumeSem": 3.79773138
   },
   {
@@ -197,10 +197,10 @@
     "inclinada": true,
     "openingsArea": 1.712179202,
     "razaoArea": 0.81532343,
-    "volumeCom": 3.471278036,
-    "volumeDesconto": 0.326453344,
+    "volumeCom": 3.471276741,
+    "volumeDesconto": 0.326454639,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.326453344,
+    "volumeEsperado": 0.326454639,
     "volumeSem": 3.79773138
   },
   {
@@ -214,10 +214,10 @@
     "inclinada": true,
     "openingsArea": 0.56430096,
     "razaoArea": 0.783751333,
-    "volumeCom": 3.684292729,
-    "volumeDesconto": 0.113438651,
+    "volumeCom": 3.6853082,
+    "volumeDesconto": 0.11242318,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.113438651,
+    "volumeEsperado": 0.11242318,
     "volumeSem": 3.79773138
   },
   {
@@ -231,10 +231,10 @@
     "inclinada": true,
     "openingsArea": 1.746772001,
     "razaoArea": 0.92421799,
-    "volumeCom": 3.465491219,
-    "volumeDesconto": 0.332240161,
+    "volumeCom": 3.465490066,
+    "volumeDesconto": 0.332241314,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.332240161,
+    "volumeEsperado": 0.332241314,
     "volumeSem": 3.79773138
   },
   {
@@ -248,10 +248,10 @@
     "inclinada": true,
     "openingsArea": 0.8,
     "razaoArea": 0.555555556,
-    "volumeCom": 3.642973709,
-    "volumeDesconto": 0.154757671,
+    "volumeCom": 3.643630769,
+    "volumeDesconto": 0.154100611,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.154757671,
+    "volumeEsperado": 0.154100611,
     "volumeSem": 3.79773138
   },
   {
@@ -265,10 +265,10 @@
     "inclinada": true,
     "openingsArea": 1.155,
     "razaoArea": 0.75,
-    "volumeCom": 3.572809189,
-    "volumeDesconto": 0.224922191,
+    "volumeCom": 3.574138258,
+    "volumeDesconto": 0.223593122,
     "volumeDifRel": 0,
-    "volumeEsperado": 0.224922191,
+    "volumeEsperado": 0.223593122,
     "volumeSem": 3.79773138
   },
   {

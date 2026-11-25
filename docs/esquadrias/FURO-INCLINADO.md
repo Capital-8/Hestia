@@ -108,3 +108,18 @@ deixava o topo do vão degrau de até `e_i·sen θ` entre camadas, e foi trocado
 **Pendências.** A planta e o símbolo de planta (DXF) da inclinada reta seguem o retângulo (`plantaRetangular`); a curva
 inclinada segue retangular (EV-INCL-3, com aviso). O golden da planta (DXF "polilinhas fechadas") tem DIVERGE nos vãos
 redondos de todas as paredes, herdado da versão anterior.
+
+**Curva inclinada: aresta longa do contorno (causa das ±1 % da meia-lua e dos trapézios).** O cortador do parede curva é
+extrudado e depois levado ao mapa radial por vértice. Com o cisalhamento, uma aresta longa do contorno (fundo de 1,2 m do
+meia-lua; lados do trapézio) vira uma face mal aproximada, e o volume do cortador passava a depender do sinal da inclinação
+(+10°: +1,1 %; −10°: −1,1 % do pré-mapa; o retângulo e o círculo, com arestas curtas, não). Correção: o cortador de parede curva
+inclinada quebra as arestas do contorno em pedaços de até 0,01 m (`densifica_aresta`, `ARESTA_MAX_INCL`). Verificado: o
+pré-mapa do meia-lua fica em A·cosθ·e com erro de 2·10⁻⁷, nos dois sinais.
+
+**Juiz independente (integral numérica).** Integra-se o removido da camada sobre a forma na face, com ρ' = R + k·z·tanθ + k·s/cosθ
+e o jacobiano (ρ'/R)/cosθ, sem o kernel. Resultados (camada 0, e = 0,002 m, +10°): meia-lua: kernel 1,242827·10⁻³, integral
+1,242556·10⁻³, fórmula fechada 1,243011·10⁻³ (A·e·(1 + (ρ−R)/(R·cosθ) + k·z̄·tanθ/R), z̄ = centroide em z do contorno
+comprimido); trapézio (topo maior): 2,600108·10⁻³, 2,599820·10⁻³, 2,600494·10⁻³. Os três concordam em 4·10⁻⁴ (erro de grade da
+integral). A fórmula com o centroide real está correta; o defeito era do kernel. Testes: `juiz independente` em
+tests/furo-contorno-inclinado.wasm.test.ts (1·10⁻³). Os goldens de curva inclinada ±10° ficam com todas as células OK; os
+valores das formas com arestas longas (empena, L, trapézios, meia-lua) mudam até 4·10⁻³ por camada, na direção da integral.

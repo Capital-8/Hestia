@@ -234,6 +234,24 @@ pub(crate) fn mapa_curvo_inverso(raio: f64, p: [f64; 2], t_ref: f64) -> (f64, f6
     (t_ref - d * raio, k * (rho - raio.abs()))
 }
 
+/// Comprimento máximo da aresta do contorno no cortador de parede curva inclinada (m).
+const ARESTA_MAX_INCL: f64 = 0.01;
+
+/// Divide cada aresta do anel fechado `c` em pedaços de comprimento até `h` (os vértices originais continuam).
+fn densifica_aresta(c: &[[f64; 2]], h: f64) -> Vec<[f64; 2]> {
+    let mut out = Vec::with_capacity(c.len());
+    for i in 0..c.len() {
+        let (a, b) = (c[i], c[(i + 1) % c.len()]);
+        let len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+        let n = ((len / h).ceil() as usize).max(1);
+        for j in 0..n {
+            let t = j as f64 / n as f64;
+            out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    out
+}
+
 /// Cortador radial em leque: o contorno [x, z] (x = comprimento de eixo) extrudado na lateral, de `rho_lo` a `rho_hi`, e
 /// levado ao referencial local pelo `mapa_curvo` (a face lateral de cada ponto do contorno é radial). O tampo externo é
 /// plano entre vértices: `rho_hi` já vem dividido por `cos(meio ângulo)` para a corda não entrar na camada. Com
@@ -243,7 +261,11 @@ fn cortador_curvo(v: &Vao, raio: f64, rho_lo: f64, rho_hi: f64, inclinacao: Opti
     // s = k rho - raio  (pois rho = R + k s e raio = k R).
     let (s_a, s_b) = (k * rho_lo - raio, k * rho_hi - raio);
     let (sa, sb) = (s_a.min(s_b), s_a.max(s_b));
-    let anel: Vec<Vec2> = v.contorno.iter().map(|p| Vec2::new(p[0], p[1])).collect();
+    // Parede curva INCLINADA: as arestas do contorno são quebradas em pedaços de até `ARESTA_MAX_INCL` antes do mapa radial. Com
+    // uma aresta longa (fundo de 1,2 m, por exemplo) a face do cortador vira uma corda grossa no mapa radial, e o volume do
+    // cortador passa a depender do sinal da inclinação (cisalhamento): ±1 % no meia-lua (docs/esquadrias/FURO-INCLINADO §8).
+    let contorno = if inclinacao.is_some() { densifica_aresta(&v.contorno, ARESTA_MAX_INCL) } else { v.contorno.clone() };
+    let anel: Vec<Vec2> = contorno.iter().map(|p| Vec2::new(p[0], p[1])).collect();
     let m = Manifold::extrude(&vec![anel], sb - sa, 0, 0.0, Vec2::new(1.0, 1.0))
         .rotate(90.0, 0.0, 0.0)
         .translate(Vec3::new(v.x, sb, v.soleira));

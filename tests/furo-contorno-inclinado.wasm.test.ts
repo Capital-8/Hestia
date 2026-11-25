@@ -16,6 +16,8 @@ import {
 } from '../packages/engine/src/index.ts';
 import { buildLevelSolids, clearWallLayerCache } from '../packages/render/src/index.ts';
 import { arcPointAt, type MultiPolygon } from '../packages/geom/src/index.ts';
+import { outline as contornoDaForma } from '../packages/model/src/openingShape.ts';
+import { FORMAS_VARREDURA, PAREDES_VARREDURA, projetoVarredura, type FormaVarredura } from './helpers/varreduraFuro.ts';
 import { caminhoDoWasm } from '../packages/geom/src/kernel/caminhoWasm.ts';
 
 const caminho = caminhoDoWasm();
@@ -492,6 +494,97 @@ describe.skipIf(!temExportacoes)('parede CURVA inclinada (EV-INCL-3, FURO-INCLIN
     const esperado = volumeDasMalhas(sem) - removido;
     expect(Math.abs(volumeDasMalhas(p) - esperado) / esperado).toBeLessThanOrEqual(5e-3);
   });
+});
+
+/** Largura em x do contorno fechado [x, z] na cota z (regra par-ímpar). */
+function larguraNaCota(c: number[][], y: number): number {
+  const xs: number[] = [];
+  for (let i = 0; i < c.length; i++) {
+    const a = c[i]!;
+    const b = c[(i + 1) % c.length]!;
+    if ((a[1]! <= y) !== (b[1]! <= y)) xs.push(a[0]! + ((y - a[1]!) / (b[1]! - a[1]!)) * (b[0]! - a[0]!));
+  }
+  xs.sort((p, q) => p - q);
+  let tot = 0;
+  for (let i = 0; i + 1 < xs.length; i += 2) tot += xs[i + 1]! - xs[i]!;
+  return tot;
+}
+
+/**
+ * Juiz independente do kernel (FURO-INCLINADO §5): integra o removido da camada sobre a forma na face, com o jacobiano do tiltMap
+ * radial. Coordenadas: t (comprimento de eixo, = x do contorno), s (lateral; ρ = R + k·s), z (cota). Na premapa o furo é o contorno
+ * comprimido em z e cisalhado: `z_contorno = z − sill + (s − s_ref)·sen θ`. O volume do mundo é ∫ w(s,z)·ρ'/(R·cosθ) ds dz, com
+ * ρ' = R + k·z·tanθ + k·s/cosθ, e w a largura do contorno na cota do contorno. Grade de 200 × 1500: erro de grade ~5·10⁻⁴.
+ */
+function removidoPelaIntegral(rw: ResolvedWall, l: ResolvedLayer, forma: FormaVarredura, tiltDeg: number): number {
+  const arc = rw.furosContorno![0]!.g.curve!.arc;
+  const th = (tiltDeg * Math.PI) / 180;
+  const cs = Math.cos(th), sn = Math.sin(th), tn = Math.tan(th);
+  const R = arc.radius, k = arc.k;
+  const c = contornoDaForma(forma.shape).map(([x, z]) => [x, z * cs] as number[]);
+  const zmax = Math.max(...c.map((q) => q[1]!));
+  const rs = l.bands.flatMap((b) => b.poly.flatMap((pl) => (pl[0] ? pl[0] : []))).map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y));
+  const sa = Math.min(k * (Math.min(...rs) - R), k * (Math.max(...rs) - R));
+  const sb = Math.max(k * (Math.min(...rs) - R), k * (Math.max(...rs) - R));
+  const sRef = (rw.sLo + rw.sHi) / 2;
+  const nS = 200, nZ = 1500;
+  const z0 = forma.sill - 0.05, z1 = forma.sill + zmax + 0.05;
+  let tot = 0;
+  for (let i = 0; i < nS; i++) {
+    const s = sa + ((sb - sa) * (i + 0.5)) / nS;
+    for (let j = 0; j < nZ; j++) {
+      const z = z0 + ((z1 - z0) * (j + 0.5)) / nZ;
+      const w = larguraNaCota(c, z - forma.sill + (s - sRef) * sn);
+      if (w === 0) continue;
+      tot += w * ((R + k * z * tn + (k * s) / cs) / (R * cs)) * ((sb - sa) / nS) * ((z1 - z0) / nZ);
+    }
+  }
+  return tot;
+}
+
+describe.skipIf(!temExportacoes)('juiz independente: removido da curva inclinada (meia-lua e trapézio) = integral = fórmula fechada (FURO-INCLINADO §5)', () => {
+  beforeAll(async () => {
+    definirClienteFuroContorno(null);
+    await instalarClienteFuroReal(bytes as Uint8Array);
+  });
+  afterAll(() => {
+    definirClienteFuroContorno(null);
+    clearWallLayerCache();
+  });
+
+  for (const nome of ['meia-lua', 'trapézio (topo maior)']) {
+    for (const tiltNome of ['curva +1 inclinada +10', 'curva +1 inclinada -10']) {
+      it(`${nome}, ${tiltNome}: kernel e integral dentro de 1·10⁻³, e a fórmula fechada dentro de 1·10⁻³ (camadas 0 e 1)`, () => {
+        const forma = FORMAS_VARREDURA.find((f) => f.nome === nome)!;
+        const parede = PAREDES_VARREDURA.find((x) => x.nome === tiltNome)!;
+        const p = projetoVarredura(forma, parede);
+        const rw = lv(p).walls.w1!;
+        const arc = rw.furosContorno![0]!.g.curve!.arc;
+        const th = (parede.extra.tilt! * Math.PI) / 180;
+        const cs = Math.cos(th), tn = Math.tan(th);
+        const pts = contornoDaForma(forma.shape).map(([x, z]) => [x, z * cs] as number[]);
+        let a2 = 0, mz = 0;
+        for (let i = 0; i < pts.length; i++) {
+          const q0 = pts[i]!, q1 = pts[(i + 1) % pts.length]!;
+          const cr = q0[0]! * q1[1]! - q1[0]! * q0[1]!;
+          a2 += cr;
+          mz += (q0[1]! + q1[1]!) * cr;
+        }
+        const zbar = forma.sill + mz / (3 * a2); // centroide em z do contorno comprimido, cota absoluta
+        const A = areaPerimetroDoContorno(forma.shape).area;
+        for (const l of rw.layers.slice(0, 2)) {
+          const kernel = camadaFurada(rw, l, l.bands)!.removido;
+          const integral = removidoPelaIntegral(rw, l, forma, parede.extra.tilt!);
+          const rhos = l.bands.flatMap((b) => b.poly.flatMap((pl) => (pl[0] ? pl[0] : []))).map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y));
+          const rho = (Math.min(...rhos) + Math.max(...rhos)) / 2;
+          const e = espDe(p, l);
+          const formula = A * e * (1 + (rho - arc.radius) / (arc.radius * cs) + (arc.k * zbar * tn) / arc.radius);
+          expect(Math.abs(kernel / integral - 1), `camada ${l.layerIndex}: kernel ${kernel} x integral ${integral}`).toBeLessThanOrEqual(1e-3);
+          expect(Math.abs(integral / formula - 1), `camada ${l.layerIndex}: integral ${integral} x fórmula ${formula}`).toBeLessThanOrEqual(1e-3);
+        }
+      });
+    }
+  }
 });
 
 describe.skipIf(!temExportacoes)('planta da parede inclinada com vão de forma (EV-INCL-3, item 2): a largura do furo na cota do corte é a do contorno comprimido', () => {

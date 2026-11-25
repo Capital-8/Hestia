@@ -582,3 +582,23 @@ fn abi_prisma_erros() {
     assert_eq!(e.saida_n(), 5);
 }
 
+
+/// Parede curva inclinada com aresta longa (meia-lua: fundo de 1,2 m): o volume do cortador tem de ser o mesmo com +θ e com −θ
+/// (o cisalhamento preserva volume) e igual a A·cosθ·e no pré-mapa. Antes, o fundo longo dava ±1 % conforme o sinal.
+#[test]
+fn prisma_inclinado_curvo_aresta_longa_simetrica() {
+    let r = 5.0;
+    for e in [0.002_f64, 0.14] {
+        let camadas = [CamadaPrisma { poligonos: vec![vec![setor_curvo(r, -1.0, 1.0, -e / 2.0, e / 2.0, 60)]], z0: 0.0, z1: 2.8 }];
+        let base: Vec<[f64; 2]> = (1..16).map(|i| { let a = PI * i as f64 / 16.0; [0.6 * a.cos(), 0.6 * a.sin()] }).collect();
+        let area = area_poli(&base);
+        for graus in [10.0_f64, -10.0] {
+            let th = graus * PI / 180.0;
+            let cos = th.cos();
+            let contorno: Vec<[f64; 2]> = base.iter().map(|p| [p[0], p[1] * cos]).collect();
+            let v = Vao { contorno, x: 0.0, soleira: 2.1 };
+            let res = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recortar, Some(r), Some(th), 0.0).unwrap();
+            quase(res.volume_removido, area * cos * e, 1e-5, &format!("meia-lua e={e} tilt {graus}"));
+        }
+    }
+}
