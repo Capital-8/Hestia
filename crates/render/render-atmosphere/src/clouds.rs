@@ -12,14 +12,19 @@
 //! canais) no mapa do hemisfério; `shadow` (256², transmitância do sol no chão). Quem liga compõe
 //! `céu · transmitância + radiância`.
 //!
-//! Desvios declarados: laje **horizontal local** (mundo Z-up); `weather`/`cirrus`/`cloudShape` são
-//! ruído fBm **procedural com semente fixa** (§8.1); `contrails` (§4.5) fica como parâmetro
-//! desligado; a translação da câmera é ignorada no cache de direção (o Sol/vento não mudam).
+//! W28-N1: a criação também gera (uma vez) as texturas de ruído `CloudNoise` — forma 128³,
+//! detalhe 32³ e curl 128², periódicas —, mas a densidade ainda **não** as amostra (a N3 liga).
+//!
+//! Desvios declarados: laje **horizontal local** (mundo Z-up); `weather`/`cirrus` são ruído fBm
+//! **procedural com semente fixa** (§8.1) e `cloudShape` é a textura periódica do W28-N1 (ainda não
+//! amostrada pela densidade); `contrails` (§4.5) fica como parâmetro desligado; a translação da
+//! câmera é ignorada no cache de direção (o Sol/vento não mudam).
 
 use std::num::NonZeroU64;
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::cloud_noise::CloudNoise;
 use crate::clouds_cache::{
     blocks, cache_key, CloudCacheKey, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_MAX_UNIFORMS_PER_FRAME,
     CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
@@ -340,6 +345,7 @@ pub struct CloudsGpu {
     sets: [CacheSet; 2],
     cloud_blocks: Vec<[u32; 4]>,
     shadow_blocks: Vec<[u32; 4]>,
+    noise: CloudNoise,
     key: Option<CloudCacheKey>,
     current: usize,
     next: usize,
@@ -489,6 +495,8 @@ impl CloudsGpu {
             write_map(queue, &set._transmittance, cache_width, cache_height, 1.0);
             write_map(queue, &set._shadow, shadow_size, shadow_size, 1.0);
         }
+        // W28-N1: forma/detalhe/curl gerados uma única vez; a N3 liga a densidade a eles.
+        let noise = CloudNoise::new(device, queue);
         Self {
             device: device.clone(),
             cache_width,
@@ -501,6 +509,7 @@ impl CloudsGpu {
             sets,
             cloud_blocks: blocks(cache_width, cache_height, CLOUD_CACHE_BLOCK),
             shadow_blocks: blocks(shadow_size, shadow_size, CLOUD_SHADOW_BLOCK),
+            noise,
             key: None,
             current: 0,
             next: 1,
@@ -510,12 +519,12 @@ impl CloudsGpu {
         }
     }
 
-    /// Bytes de GPU do cache (dois conjuntos) e do mapa de sombra.
+    /// Bytes de GPU do cache (dois conjuntos), do mapa de sombra e do ruído 3D/2D.
     #[must_use]
     pub const fn texture_bytes(cache_width: u32, cache_height: u32, shadow_size: u32) -> u64 {
         let texel = 16_u64;
         let one_set = 2 * cache_width as u64 * cache_height as u64 * texel + shadow_size as u64 * shadow_size as u64 * texel;
-        2 * one_set
+        2 * one_set + CloudNoise::texture_bytes()
     }
 
     /// Tamanho do cache `(largura, altura)`.
@@ -570,6 +579,12 @@ impl CloudsGpu {
     #[must_use]
     pub fn shadow_texture(&self) -> &wgpu::Texture {
         &self.sets[self.current]._shadow
+    }
+
+    /// Ruído 3D/2D das nuvens (forma, detalhe, curl) — gerado uma vez na criação (W28-N1).
+    #[must_use]
+    pub const fn cloud_noise(&self) -> &CloudNoise {
+        &self.noise
     }
 
     /// Renderiza a próxima leva de blocos (nuvens + sombra) e, quando a geração fecha, troca o cache

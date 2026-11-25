@@ -16,6 +16,8 @@
 //! fallback automático quando a geração do céu GPU não está disponível.
 
 pub mod bruneton_cpu;
+pub mod cloud_noise;
+pub mod cloud_noise_cpu;
 pub mod clouds;
 pub mod clouds_cache;
 pub mod clouds_cpu;
