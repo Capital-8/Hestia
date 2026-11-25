@@ -263,6 +263,24 @@ pub const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
 // spec: SPEC-ILUMINACAO-ARTIFICIAL §8.10 — `inner == outer` produz borda dura; abaixo deste span (em cosseno) o cone é degrau.
 pub const LIGHT_CONE_HARD_EDGE_EPS: f32 = 1.0e-6;
 
+// --- Sombra das luzes de área por raio (W22a: `rt/area_shadow.rs`, `area_shadow_cpu.rs`) --------
+
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §8.8 — orçamento de `max_shadow_updates_per_frame` (8 mapas por quadro); a
+// área fica com 4 (as mais importantes) e as outras 4 seguem com pontual/spot (escolha nossa, ver W22a).
+pub const RT_AREA_SHADOW_MAX: u32 = 4;
+// Estrutural (não é orçamento): lado do grupo de trabalho do compute `area-shadow` (8×8 pixels).
+pub const RT_AREA_SHADOW_LOCAL_SIZE: u32 = 8;
+
+// --- Perfil IES nas luzes (W22a: `ies_lights.rs`, `ies_cpu.rs`, `shaders/ies.wgsl`) -------------
+
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §8.7 — textura `R16Float` em `texture_2d_array` de 128 colunas de azimute.
+pub const IES_TEXTURE_WIDTH: u32 = 128;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §8.7 — 64 linhas polares (θ = 0 na primeira linha = eixo de emissão).
+pub const IES_TEXTURE_HEIGHT: u32 = 64;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §8.7 — uma camada por perfil; o limite é nosso: 32 perfis simultâneos
+// (32 × 128 × 64 × 2 B = 512 KiB), acima do que um projeto real usa e muito abaixo dos 255 do Enscape.
+pub const IES_PROFILE_MAX: u32 = 32;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.
