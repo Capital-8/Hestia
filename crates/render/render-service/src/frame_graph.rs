@@ -28,7 +28,7 @@
 
 use std::time::Instant;
 
-use render_atmosphere::SkyParams;
+use render_atmosphere::{solar, SkyParams};
 use render_core::scene::{SceneHash, SceneSnapshot};
 use render_core::settings::RenderSettings;
 use render_core::validate::SceneWarning;
@@ -37,13 +37,13 @@ use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
 use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
 use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
 use render_post::motion_blur::{MotionBlurInputs, MotionBlurOutputs, MotionBlurParams, MotionBlurPass};
-use render_post::params::{EXPOSURE_FRAME_DT_S, TAA_CAMERA_JUMP_M};
+use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT_EV_LIMIT, TAA_CAMERA_JUMP_M};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::params::{
-    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, RT_LIGHT_SHADOW_MAX,
-    RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST,
-    RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
+    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST,
+    RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH,
+    RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
 };
 use render_raster::rt::{
     cone_cos_for_light_tan, scene_triangles, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams, RtShadowPass,
@@ -708,6 +708,8 @@ impl FrameGraph {
             .ok_or_else(|| FrameError::InvalidCamera("view-projection sem inversa".to_owned()))?;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let sky = SkyParams::from_settings(settings);
+        // 1 de dia, 0 com o sol bem abaixo do horizonte: limita a auto-exposição e realça as luzes artificiais à noite.
+        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, matches!(exposure, ExposureFrame::Still { .. })).for_production();
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
@@ -793,7 +795,12 @@ impl FrameGraph {
             sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
             sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
             depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
-            lighting: [AMBIENT_STRENGTH, settings.atmosphere.exposure.ev as f32, 0.0, 0.0],
+            lighting: [
+                AMBIENT_STRENGTH,
+                settings.atmosphere.exposure.ev as f32,
+                0.0,
+                (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0),
+            ],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
             jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
@@ -829,8 +836,11 @@ impl FrameGraph {
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         self.tonemap.update(&self.gpu.queue, tone);
         if auto_exposure {
-            self.exposure
-                .update(&self.gpu.queue, ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still));
+            self.exposure.update(&self.gpu.queue, {
+                let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
+                params.ev_limit = EXPOSURE_NIGHT_EV_LIMIT + (EXPOSURE_EV_LIMIT - EXPOSURE_NIGHT_EV_LIMIT) * daylight;
+                params
+            });
         }
         // Texturas do bloom/grade/DOF/motion blur sob demanda: com os controles neutros nada é
         // alocado (e o que estava alocado é liberado quando o controle desliga).

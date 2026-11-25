@@ -483,7 +483,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                     let n_dot_h_light = max(dot(normal, half_vec), 0.0);
                     let v_dot_h_light = max(dot(view, half_vec), 0.0);
                     let spec_light = d_ggx(n_dot_h_light, alpha) * v_smith_ggx_correlated(n_dot_l_light, n_dot_v, alpha) * f_schlick(v_dot_h_light, f0);
-                    let incident = sample.radiance * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE * shadow;
+                    let incident = sample.radiance * n_dot_l_light / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
                     artificial = artificial + diffuse * incident + incident * (PI * spec_light);
                 }
             }
@@ -498,7 +498,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         for (var i = 0u; i < area_lights_count.count.x; i = i + 1u) {
             let sample = area_light_sample(world, normal, view, diffuse, f0, roughness, area_lights[i]);
             if (sample.visible) {
-                artificial = artificial + (sample.diffuse + sample.specular) * LIGHT_TO_RASTER_SCALE;
+                artificial = artificial + (sample.diffuse + sample.specular) * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w);
             }
         }
         direct = min(direct + artificial, vec3<f32>(HDR_F16_MAX));

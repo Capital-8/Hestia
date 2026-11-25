@@ -384,10 +384,10 @@ mod tests {
             [1.0, 2.0, 3.0],
             &sky,
         );
-        // Sol das 12 h no modelo da F1: x ≈ 0, y = cos(1,05) = 0,497571, z = sin(1,05) = 0,867423.
+        // 12 h em 21/03 no Equador (declinação −0,0659° ⇒ elevação 89,934°, azimute sul): x = 0, y = −0,0011506, z = 0,9999993.
         assert!(perto(f64::from(uniform.sun_dir[0]), 0.0, 1e-6));
-        assert!(perto(f64::from(uniform.sun_dir[1]), 0.497_571_04, 1e-5));
-        assert!(perto(f64::from(uniform.sun_dir[2]), 0.867_423_43, 1e-5));
+        assert!(perto(f64::from(uniform.sun_dir[1]), -0.001_150_59, 1e-5));
+        assert!(perto(f64::from(uniform.sun_dir[2]), 0.999_999_34, 1e-5));
         assert_eq!(uniform.sun_dir[3], 0.0);
         assert_eq!(uniform.screen, [1280.0, 720.0, 1.0 / 1280.0, 1.0 / 720.0]);
         assert_eq!(uniform.camera_pos, [1.0, 2.0, 3.0, 1.0]);

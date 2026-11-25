@@ -1,0 +1,108 @@
+//! Posição do sol e fatores dia/noite do render. Mesmo modelo do painel (`sunPosition.ts`, NOAA/Meeus simplificado,
+//! sem equação do tempo): o que o painel mostra (elevação, nascer, pôr) é o que o render desenha.
+
+use render_core::settings::RenderSettings;
+
+/// Posição aparente do sol em radianos.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SolarPosition {
+    /// Elevação sobre o horizonte; negativa = sol abaixo do horizonte.
+    pub elevation: f32,
+    /// Azimute a partir do norte, no sentido horário (90° = leste).
+    pub azimuth: f32,
+}
+
+/// Dia do ano (1–366) de uma data `AAAA-MM-DD`; `None` quando o texto não é uma data.
+#[must_use]
+pub fn day_of_year(date: &str) -> Option<u32> {
+    let mut parts = date.trim().split('-');
+    let year: u32 = parts.next()?.parse().ok()?;
+    let month: usize = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let before = [0u32, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    Some(before[month - 1] + day + u32::from(leap && month > 2))
+}
+
+/// Posição do sol para lugar (graus), data, hora local (0–24) e fuso (horas). Data inválida usa o equinócio.
+#[must_use]
+pub fn solar_position(latitude_deg: f64, longitude_deg: f64, date: &str, local_hour: f64, time_zone: f64) -> SolarPosition {
+    let day = f64::from(day_of_year(date).unwrap_or(80));
+    let gamma = std::f64::consts::TAU / 365.0 * (day - 1.0 + (local_hour - 12.0) / 24.0);
+    // Declinação em radianos pelo ajuste de Fourier do NOAA.
+    let declination = 0.006_918 - 0.399_912 * gamma.cos() + 0.070_257 * gamma.sin() - 0.006_758 * (2.0 * gamma).cos() + 0.000_907 * (2.0 * gamma).sin()
+        - 0.002_697 * (3.0 * gamma).cos()
+        + 0.001_48 * (3.0 * gamma).sin();
+    let phi = latitude_deg.to_radians();
+    // Hora solar média: hora local + (longitude − 15·fuso)/15.
+    let solar_hour = local_hour + (longitude_deg - 15.0 * time_zone) / 15.0;
+    let hour_angle = ((solar_hour - 12.0) * 15.0).to_radians();
+    let sin_elevation = phi.sin() * declination.sin() + phi.cos() * declination.cos() * hour_angle.cos();
+    let elevation = sin_elevation.clamp(-1.0, 1.0).asin();
+    let east = -declination.cos() * hour_angle.sin();
+    let north = declination.sin() * phi.cos() - declination.cos() * phi.sin() * hour_angle.cos();
+    let azimuth = east.atan2(north).rem_euclid(std::f64::consts::TAU);
+    SolarPosition {
+        elevation: elevation as f32,
+        azimuth: azimuth as f32,
+    }
+}
+
+/// Posição do sol dos settings do projeto.
+#[must_use]
+pub fn from_settings(settings: &RenderSettings) -> SolarPosition {
+    let a = &settings.atmosphere;
+    solar_position(a.latitude, a.longitude, &a.date, a.time_of_day, f64::from(a.time_zone))
+}
+
+/// Degrau suave 0→1 entre duas elevações em graus.
+#[must_use]
+pub fn ramp(elevation_rad: f32, from_deg: f32, to_deg: f32) -> f32 {
+    let t = ((elevation_rad.to_degrees() - from_deg) / (to_deg - from_deg)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equinocio_ao_meio_dia_no_equador_fica_a_pino() {
+        let sun = solar_position(0.0, 0.0, "2026-03-20", 12.0, 0.0);
+        assert!(sun.elevation.to_degrees() > 89.0, "{sun:?}");
+    }
+
+    #[test]
+    fn meia_noite_o_sol_esta_abaixo_do_horizonte_e_o_dia_acaba() {
+        let sun = solar_position(-23.55, -46.63, "2026-03-20", 0.0, -3.0);
+        assert!(sun.elevation.to_degrees() < -60.0, "{sun:?}");
+        assert_eq!(ramp(sun.elevation, -0.8, 8.0), 0.0);
+    }
+
+    #[test]
+    fn as_estacoes_mudam_a_altura_do_sol_ao_meio_dia() {
+        // São Paulo: verão (dezembro) ≈ 90°, inverno (junho) ≈ 43°.
+        let verao = solar_position(-23.55, -46.63, "2026-12-21", 12.0, -3.0).elevation.to_degrees();
+        let inverno = solar_position(-23.55, -46.63, "2026-06-21", 12.0, -3.0).elevation.to_degrees();
+        assert!((verao - 88.0).abs() < 3.0, "verão = {verao}");
+        assert!((inverno - 43.0).abs() < 2.0, "inverno = {inverno}");
+    }
+
+    #[test]
+    fn manha_o_sol_vem_do_leste_e_a_tarde_do_oeste() {
+        let manha = solar_position(0.0, 0.0, "2026-03-20", 7.0, 0.0).azimuth.to_degrees();
+        let tarde = solar_position(0.0, 0.0, "2026-03-20", 17.0, 0.0).azimuth.to_degrees();
+        assert!((manha - 90.0).abs() < 3.0, "manhã = {manha}");
+        assert!((tarde - 270.0).abs() < 3.0, "tarde = {tarde}");
+    }
+
+    #[test]
+    fn dia_do_ano_considera_o_ano_bissexto() {
+        assert_eq!(day_of_year("2026-03-20"), Some(79));
+        assert_eq!(day_of_year("2024-03-01"), Some(61));
+        assert_eq!(day_of_year("20/03/2026"), None);
+    }
+}

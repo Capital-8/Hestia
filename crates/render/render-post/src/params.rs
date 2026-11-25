@@ -57,6 +57,9 @@ pub const EXPOSURE_KEY_OFFSET_STOPS: f32 = 1.34;
 /// Limite de EV da compensação e do teto do multiplicador (faixa de `atmosphere.exposure.ev`).
 // spec: SCHEMAS (tabela `atmosphere.exposure`): ev em −5…+5.
 pub const EXPOSURE_EV_LIMIT: f32 = 5.0;
+// fonte: teste do dono em 2026-11-24 — com ±5 EV a auto-exposição clareava a noite até parecer dia; com o sol abaixo do
+// horizonte o ganho/atenuação automático fica limitado a este valor (interpolado até `EXPOSURE_EV_LIMIT` de dia).
+pub const EXPOSURE_NIGHT_EV_LIMIT: f32 = 1.0;
 
 /// Uniform do passe de tonemap (32 bytes, `std140`-compatível).
 #[repr(C)]

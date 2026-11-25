@@ -260,6 +260,9 @@ pub const LIGHT_MAX_INCIDENT_LUX: f32 = 65_504.0;
 // spec: docs/render/E9-LUZES.md §4 — o sol do raster vale `sun_color` = 2,4 (E/π) para ~100 000 lx de sol de céu claro; as luzes
 // vêm em unidades físicas (cd, cd/m²) e entram multiplicadas por 2,4/(100 000/π) ≈ 7,5e-5, senão 1 000 cd a 1 m já supera o sol.
 pub const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
+// fonte: calibração em GPU de 2026-11-24 — à noite a exposição não sobe o bastante para a escala física; as luzes
+// artificiais recebem este fator (interpolado a 1 de dia) para uma luminária de 800 lm ler como luz acesa.
+pub const LIGHT_NIGHT_BOOST: f32 = 120.0;
 // spec: SPEC-ILUMINACAO-ARTIFICIAL §8.10 — `inner == outer` produz borda dura; abaixo deste span (em cosseno) o cone é degrau.
 pub const LIGHT_CONE_HARD_EDGE_EPS: f32 = 1.0e-6;
 

@@ -26,6 +26,7 @@ pub mod ibl_cpu;
 pub mod multiplo;
 pub mod params;
 pub mod sky_gpu;
+pub mod solar;
 pub mod tables_gpu;
 
 pub use gpu_params::SkyUniform;
@@ -50,23 +51,30 @@ pub struct SkyParams {
 }
 
 impl SkyParams {
-    /// Deriva o céu reduzido de `settings.atmosphere` — sem LUT e sem física de F3.
+    /// Deriva o céu reduzido de `settings.atmosphere`: sol pela data, hora, fuso, latitude, longitude e norte do
+    /// projeto (`solar`), apagado abaixo do horizonte e avermelhado quando baixo. Mundo: +X leste, +Y norte, +Z cima.
     #[must_use]
     pub fn from_settings(settings: &RenderSettings) -> Self {
-        let hour = settings.atmosphere.time_of_day as f32;
+        let sun = solar::from_settings(settings);
         let north = settings.atmosphere.true_north_offset.to_radians() as f32;
-        // Arco solar simples: nasce 6h, culmina 12h, se põe 18h. Declarado como modelo da F1.
-        let day = ((hour - 6.0) / 12.0).clamp(0.0, 1.0);
-        let azimuth = day * std::f32::consts::PI + north;
-        let elevation = (day * std::f32::consts::PI).sin() * 1.05;
-        let direction = [elevation.cos() * azimuth.cos(), elevation.cos() * azimuth.sin(), elevation.sin()];
+        let east = sun.elevation.cos() * sun.azimuth.sin();
+        let northward = sun.elevation.cos() * sun.azimuth.cos();
+        let direction = [
+            east * north.cos() - northward * north.sin(),
+            east * north.sin() + northward * north.cos(),
+            sun.elevation.sin(),
+        ];
         let sun_direction = Vec3::new(direction[0], direction[1], direction[2])
             .try_normalized()
             .unwrap_or(Vec3::new(0.0, 0.0, 1.0));
-        let intensity = settings.atmosphere.sun.intensity as f32;
-        let sun_color = [2.5 * intensity, 2.4 * intensity, 2.2 * intensity];
-        let zenith = [0.22, 0.42, 0.78];
-        let horizon = [0.68, 0.78, 0.92];
+        let intensity = settings.atmosphere.sun.intensity as f32 * solar::ramp(sun.elevation, -0.8, 8.0);
+        // Sol baixo perde verde e azul (caminho maior na atmosfera); alto mantém a cor de referência.
+        let high = solar::ramp(sun.elevation, 0.0, 25.0);
+        let sun_color = [2.5 * intensity, 2.4 * (0.7 + 0.3 * high) * intensity, 2.2 * (0.45 + 0.55 * high) * intensity];
+        // Céu de reserva (sem o céu físico em GPU): escurece no crepúsculo até quase preto à noite.
+        let daylight = 0.02 + 0.98 * solar::ramp(sun.elevation, -12.0, 8.0);
+        let zenith = [0.22 * daylight, 0.42 * daylight, 0.78 * daylight];
+        let horizon = [0.68 * daylight, 0.78 * daylight, 0.92 * daylight];
         let irradiance = [
             horizon[0] * 0.65 + zenith[0] * 0.35,
             horizon[1] * 0.65 + zenith[1] * 0.35,
