@@ -1,6 +1,6 @@
 //! Traço do GI em espaço de tela (F5.1, `shaders/gi_trace.wgsl`, `SPEC-GI-RT-SOMBRAS §2`).
 //!
-//! Dois passes de compute por frame: (1) a hierarquia de profundidade (Hi-Z) em `Rg32Float`, em que
+//! Dois passes de compute por frame: (1) a hierarquia de profundidade (Hi-Z) em `Rgba32Float`, em que
 //! cada célula guarda `r` = profundidade linear mínima (a superfície mais próxima) e `g` = máxima (a
 //! mais distante); (2) o traço, que para cada pixel lança `rays_per_pixel` raios com distribuição
 //! cosseno no hemisfério da normal e anda pela tela no Hi-Z. Um raio que acerta uma superfície visível
@@ -30,6 +30,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::gpu::texture_bytes_for;
 use crate::params::{
     GI_FAR_LINEAR_M, GI_HIZ_MAX_LEVEL, GI_HIZ_START_LEVEL, GI_LOCAL_SIZE, GI_MAX_DISTANCE_M, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_RAYS_HIGH,
     GI_RAYS_ULTRA, GI_SCREEN_MAX_STEPS, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH,
@@ -40,7 +41,11 @@ pub const GI_SHADER: &str = include_str!("shaders/gi_trace.wgsl");
 /// Formato da saída: `rgb` = radiância média dos raios resolvidos, `a` = confiança.
 pub const GI_OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Formato da hierarquia Hi-Z: `r` = linear mínima (superfície mais próxima), `g` = linear máxima (mais distante).
-pub const GI_HIZ_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Float;
+///
+/// `Rgba32Float` (e não `Rg32Float`) porque o wgpu só aceita `R32*` e `Rgba8/16/32` como
+/// `STORAGE_BINDING`; `Rg32Float` é rejeitado na criação do pipeline em GPU. Os canais `b` e `a`
+/// ficam em zero e não são lidos.
+pub const GI_HIZ_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 /// Parâmetros de qualidade do traço (o coordenador mapeia o `QualityPlan` para isto).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -361,6 +366,20 @@ impl GiTrace {
     #[must_use]
     pub const fn levels(&self) -> u32 {
         self.levels
+    }
+
+    /// Bytes das texturas do Hi-Z (todos os níveis, `Rgba32Float`).
+    #[must_use]
+    pub fn texture_bytes(&self) -> u64 {
+        (0..self.levels)
+            .map(|level| texture_bytes_for(GI_HIZ_FORMAT, hiz_dim(self.width, level), hiz_dim(self.height, level)))
+            .sum()
+    }
+
+    /// Bytes do uniform do quadro.
+    #[must_use]
+    pub fn buffer_bytes(&self) -> u64 {
+        std::mem::size_of::<GiUniform>() as u64
     }
 
     /// Escreve o uniform do quadro. `seed` muda por quadro (decorrelaciona o ruído entre quadros).

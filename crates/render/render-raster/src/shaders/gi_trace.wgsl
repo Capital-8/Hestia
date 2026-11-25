@@ -39,7 +39,7 @@ struct GiFrame {
 
 // Grupo 1 de construção (`cs_hiz_init`, `cs_hiz_down`): entrada e nível de destino.
 @group(1) @binding(0) var hiz_src: texture_2d<f32>;
-@group(1) @binding(1) var hiz_dst: texture_storage_2d<rg32float, write>;
+@group(1) @binding(1) var hiz_dst: texture_storage_2d<rgba32float, write>;
 
 // Grupo 1 do traço (`cs_trace`).
 @group(1) @binding(2) var depth_raw: texture_2d<f32>;

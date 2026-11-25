@@ -34,12 +34,14 @@ use render_core::settings::RenderSettings;
 use render_core::validate::SceneWarning;
 use render_core::{Bvh, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
+use render_post::denoise::DenoiseCamera;
 use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
 use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
 use render_post::motion_blur::{MotionBlurInputs, MotionBlurOutputs, MotionBlurParams, MotionBlurPass};
 use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT_EV_LIMIT, TAA_CAMERA_JUMP_M};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
+use render_raster::gi_trace::GiCamera;
 use render_raster::params::{
     DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST,
     RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH,
@@ -56,8 +58,11 @@ use render_raster::{
 use wgpu::util::DeviceExt;
 
 use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, AtmosphereRun, SkyTablesKey};
+use crate::gi_link::GiLink;
+use crate::gi_plan::{gi_history_reset, gi_rays, gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
+use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
 
@@ -269,6 +274,16 @@ pub struct FrameGraph {
     atmosphere_bytes: u64,
     /// Chave física das tabelas do céu; se mudar, a ligação é recriada (a hora não muda a chave).
     atmosphere_key: Option<SkyTablesKey>,
+    /// GI por traço em tela + denoiser (W22b), criado sob demanda pelo preset; `None` = desligado.
+    gi: Option<GiLink>,
+    /// `false` no primeiro quadro, depois de resize/corte de cena/salto de câmera: o GI reinicia o histórico.
+    gi_valid: bool,
+    /// Denoise da máscara de sombra RT (F4.4), criado só quando o nó `shadows-rt` executa.
+    shadow_denoise: Option<ShadowDenoiseLink>,
+    /// Chave da tentativa de criação do GI que já falhou (evita logar/retentar todo frame).
+    gi_failed: Option<(bool, u32, u32)>,
+    /// Tentativa de criação do denoise da sombra que já falhou (mesmo tamanho).
+    shadow_denoise_failed: Option<(u32, u32)>,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -532,6 +547,11 @@ impl FrameGraph {
             atmosphere_tried: false,
             atmosphere_bytes: 0,
             atmosphere_key: None,
+            gi: None,
+            gi_valid: false,
+            shadow_denoise: None,
+            gi_failed: None,
+            shadow_denoise_failed: None,
         }
     }
 
@@ -575,6 +595,13 @@ impl FrameGraph {
         self.taa.resize(&mut self.gpu, &self.targets);
         self.taa_valid = false;
         self.taa_custom_input = false;
+        // GI e denoise da sombra têm texturas do tamanho da tela: descartados e recriados sob
+        // demanda no próximo frame. `texture_bytes` já foi zerado acima, então não há o que subtrair.
+        self.gi = None;
+        self.gi_valid = false;
+        self.gi_failed = None;
+        self.shadow_denoise = None;
+        self.shadow_denoise_failed = None;
         // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
         self.post = PostPasses::default();
         // A ligação da atmosfera tem texturas do tamanho da tela: descartada e recriada no próximo
@@ -810,7 +837,9 @@ impl FrameGraph {
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
         let reset = !self.taa_valid || camera_jump || scene_cut;
         // Reprojeção do céu: `prev · inv(cur)` sem jitter (o céu não escreve velocidade no GBuffer).
-        let reproj = self.prev_unjittered_vp.unwrap_or(view_projection).mul_mat4(&inv_view_projection);
+        // O GI (F5.1) também reprojeta com a view-projection **sem jitter** do quadro anterior.
+        let prev_unjittered_vp = self.prev_unjittered_vp.unwrap_or(view_projection);
+        let reproj = prev_unjittered_vp.mul_mat4(&inv_view_projection);
         self.prev_view_proj = Some(jittered_vp);
         self.prev_jitter = Some(jitter);
         self.prev_unjittered_vp = Some(view_projection);
@@ -873,6 +902,14 @@ impl FrameGraph {
             let params = MotionBlurParams::new(self.width, self.height, settings_mb, Some((depth_a, depth_b)));
             self.post.ensure_motion_blur(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
         }
+
+        // W22b: GI por preset (`draft` desligado; `balanced` em meia resolução; `high`+ cheia).
+        // A ligação só é criada com o GI ligado; desligada, o caminho de hoje fica intacto.
+        let gi_plan = gi_run_plan(plan.tier);
+        self.ensure_gi(gi_plan, gi_rays(plan.tier));
+        // Still: o primeiro quadro da captura reinicia o histórico (determinismo; não herda a prévia).
+        let first_still = still && rt_frame == 1;
+        let gi_reset = gi_history_reset(self.gi_valid, camera_jump, scene_cut) || first_still;
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
         let mut encoder = self
@@ -1024,8 +1061,19 @@ impl FrameGraph {
             rt_status
         };
         passes.push(PassRun::new("shadows-rt", rt_node_status));
-        // A híbrida `min(CSM, RT)` lê a máscara; sem RT ela é a textura branca (multiplicação neutra).
+        // W22b/F4.4: denoise temporal + à-trous da máscara do sol, **só com o RT ligado**. Sem RT
+        // (ou se a ligação não puder ser criada) o `fs_direct` segue lendo a máscara branca/RT crua.
+        let rt_denoised = if shadow_denoise_enabled(rt_status == PassStatus::Executed) && self.ensure_shadow_denoise() {
+            let rt_mask = self.rt.output_view();
+            let link = self.shadow_denoise.as_mut().expect("denoise criado acima");
+            Some(link.encode(&mut encoder, &self.targets, rt_mask, [depth_a, depth_b], first_still))
+        } else {
+            self.release_shadow_denoise();
+            None
+        };
+        // A híbrida `min(CSM, RT)` lê a máscara denoised quando existe; sem RT, a textura branca.
         let rt_view = (rt_status == PassStatus::Executed).then(|| self.rt.output_view());
+        let rt_visibility_view = rt_denoised.as_ref().or(rt_view);
 
         // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; sem ligação, o gradiente analítico.
         //    As tabelas são geradas uma vez (cache estável pelas SkyParams físicas; a hora não muda
@@ -1122,7 +1170,7 @@ impl FrameGraph {
         };
         // Sombra de nuvem 1×1 (0..1) no termo solar direto; branca quando as nuvens estão desligadas.
         let cloud_shadow = self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view);
-        self.shadow.set_visibility(&self.gpu.device, &self.pipelines, rt_view, cloud_shadow);
+        self.shadow.set_visibility(&self.gpu.device, &self.pipelines, rt_visibility_view, cloud_shadow);
 
         // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
         // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
@@ -1157,9 +1205,36 @@ impl FrameGraph {
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
-        // 4b. gi-trace e gi-denoise: no-ops declarados (GI híbrida é a etapa E8/F5).
-        passes.push(PassRun::new("gi-trace", PassStatus::NoOp("GI híbrida (tela + BVH) é a etapa E8 (F5)")));
-        passes.push(PassRun::new("gi-denoise", PassStatus::NoOp("denoise do GI é a etapa E8 (F5)")));
+        // 4b. gi-trace (F5.1) e gi-denoise (F5.4): traço em tela + denoiser, por preset (W22b).
+        let gi_camera = GiCamera {
+            view_proj: mat4_to_uniform(&jittered_vp),
+            inv_view_proj: mat4_to_uniform(&inv_view_projection),
+            prev_view_proj: mat4_to_uniform(&prev_unjittered_vp),
+            jitter,
+            near: camera.near,
+        };
+        let denoise_camera = DenoiseCamera {
+            prev_view_proj: mat4_to_uniform(&prev_unjittered_vp),
+            inv_view_proj: mat4_to_uniform(&inv_view_projection),
+            jitter,
+            near: camera.near,
+        };
+        let gi_reason = if gi_plan.enabled {
+            "GI indisponível neste dispositivo"
+        } else {
+            "GI desligado no preset draft"
+        };
+        let (gi_trace_status, gi_denoise_status) = match self.gi.as_mut() {
+            Some(link) => {
+                link.encode_trace(&mut encoder, &self.gpu.queue, &self.targets, &gi_camera, rt_frame, gi_reset);
+                link.encode_denoise(&mut encoder, &self.gpu.queue, &denoise_camera, gi_reset);
+                self.gi_valid = true;
+                (PassStatus::Executed, PassStatus::Executed)
+            }
+            None => (PassStatus::NoOp(gi_reason), PassStatus::NoOp(gi_reason)),
+        };
+        passes.push(PassRun::new("gi-trace", gi_trace_status));
+        passes.push(PassRun::new("gi-denoise", gi_denoise_status));
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("ambient-ibl-ssao"),
@@ -1184,6 +1259,12 @@ impl FrameGraph {
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
+        // W22b/F5.5: soma a irradiância do GI ao ambiente difuso (aditivo, só com o GI ligado) e
+        // atualiza o histórico do traço com o HDR composto para o quadro seguinte.
+        if let Some(link) = self.gi.as_ref() {
+            link.encode_composite(&mut encoder, &self.gpu.queue, &self.targets);
+            link.encode_history(&mut encoder, &self.gpu.queue, &self.targets.hdr.view);
+        }
         // 4c. névoa/perspectiva aérea (W20a): lê a profundidade linear e compõe `hdr = hdr·T + L`
         // antes dos pós. Densidade 0 ⇒ nenhum compute e nenhum passe (NoOp declarado).
         if let Some(link) = self.atmosphere.as_mut() {
@@ -1407,6 +1488,73 @@ impl FrameGraph {
     #[must_use]
     pub fn debug_shadow_rt(&self) -> Option<Vec<f32>> {
         self.rt.read_visibility(&self.gpu)
+    }
+
+    /// Garante a ligação do GI para o preset/tamanho do frame; desligado ou inválido, libera os recursos.
+    fn ensure_gi(&mut self, plan: crate::gi_plan::GiRunPlan, rays: u32) {
+        if !plan.enabled {
+            self.release_gi();
+            self.gi_valid = false;
+            self.gi_failed = None;
+            return;
+        }
+        let key = (plan.half_resolution, self.width, self.height);
+        if self.gi.as_ref().is_some_and(|link| link.key() == key) {
+            return;
+        }
+        if self.gi_failed == Some(key) {
+            return;
+        }
+        self.release_gi();
+        match GiLink::new(&mut self.gpu, self.width, self.height, plan, rays) {
+            Ok(link) => {
+                self.gi = Some(link);
+                self.gi_failed = None;
+            }
+            Err(error) => {
+                eprintln!("GI indisponível neste dispositivo: {error}");
+                self.gi_failed = Some(key);
+            }
+        }
+        self.gi_valid = false;
+    }
+
+    fn release_gi(&mut self) {
+        if let Some(old) = self.gi.take() {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(old.texture_bytes_total());
+        }
+    }
+
+    fn release_shadow_denoise(&mut self) {
+        if let Some(old) = self.shadow_denoise.take() {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(old.texture_bytes_total());
+        }
+    }
+
+    /// Garante o denoise da máscara de sombra RT no tamanho atual. `false` = não foi possível criar.
+    fn ensure_shadow_denoise(&mut self) -> bool {
+        let size = (self.width, self.height);
+        if self.shadow_denoise.as_ref().is_some_and(|link| link.size() == size) {
+            return true;
+        }
+        if self.shadow_denoise_failed == Some(size) {
+            return false;
+        }
+        if let Some(old) = self.shadow_denoise.take() {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(old.texture_bytes_total());
+        }
+        match ShadowDenoiseLink::new(&mut self.gpu, self.width, self.height) {
+            Ok(link) => {
+                self.shadow_denoise = Some(link);
+                self.shadow_denoise_failed = None;
+                true
+            }
+            Err(error) => {
+                eprintln!("denoise da sombra indisponível neste dispositivo: {error}");
+                self.shadow_denoise_failed = Some(size);
+                false
+            }
+        }
     }
 
     fn read_ldr(&self) -> Result<Vec<u8>, FrameError> {
