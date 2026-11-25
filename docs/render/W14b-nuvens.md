@@ -23,6 +23,9 @@
 - `CloudsParams::from_settings(settings, time_seconds)` lê `Clouds` e `Wind` do contrato
   (`density`, `variety`, `cirrus`, `contrails`, `baseHeight`, `thickness`, `offsetX/Z`; o vento
   desloca o domínio de ruído). `offsetX/Z` são as duas direções **horizontais** (x, y) no mundo Z-up.
+  **W28-N4:** o vento anda `20 · força · segundos` m (força 1 = 20 m/s) e entra no `offset` em
+  metros (mapa de clima) e no domínio da forma em `vento ÷ (1,5·thickness)`; `seconds` é o tempo do
+  projeto (`time_of_day × 3600`, desde 00:00 da data). A sombra usa o mesmo offset.
 - `march = (passos, passos de luz, semente, 0)`; `with_seed` e `with_shadow_point` ajustam o resto.
 
 ## Saídas (`CloudsGpu::outputs`)

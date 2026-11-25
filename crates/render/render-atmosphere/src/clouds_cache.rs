@@ -91,6 +91,33 @@ pub fn horizon_fade(dir: [f32; 3]) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+// spec: SPEC-ATMOSFERA-V2 §4.1 — o mapa de clima é um plano horizontal: deslocar o domínio em `d`
+// metros equivale a andar `d` na laje; a direção de onde o mesmo ponto é visto muda por paralaxe.
+/// Tangente máxima da elevação usada na reprojeção (tan 80°): evita girar o mapa no zênite, onde o
+/// raio encontra a laje muito perto do olho.
+pub const CLOUD_REPROJECT_MAX_TAN: f32 = 5.671_281_5;
+
+/// Reprojeção barata do cache de direção para um deslocamento horizontal `shift_m` (metros, mundo
+/// Z-up), com a laje a `layer_m` acima do olho (W28-N4).
+///
+/// Para um raio de elevação θ e azimute φ, o ponto na laje está a `r = layer_m / tan θ`. Um
+/// deslocamento `shift` move o ponto tangencialmente em `Δφ = (shift · ê_perp) / r` (só a componente
+/// tangencial entra; a radial mudaria a elevação e é ignorada) e o mapa é amostrado em
+/// `u + Δφ/2π`, com contorno periódico. Perto do horizonte `r → ∞` e a nuvem quase não anda; a
+/// tangente é limitada a [`CLOUD_REPROJECT_MAX_TAN`] (80°). Espelho de `cloud_uv` no WGSL.
+#[must_use]
+pub fn reproject_uv(uv: [f32; 2], shift_m: [f32; 2], layer_m: f32) -> [f32; 2] {
+    let azimuth = (uv[0] - 0.5) * TAU;
+    let elevation = uv[1].clamp(0.0, 1.0) * HALF_PI;
+    let (sin_az, cos_az) = azimuth.sin_cos();
+    let tan_elevation = elevation.tan().clamp(0.0, CLOUD_REPROJECT_MAX_TAN);
+    let radius = (layer_m.max(1.0) / tan_elevation.max(1e-3)).max(1.0);
+    let tangential = shift_m[1] * cos_az - shift_m[0] * sin_az;
+    let mut u = uv[0] + tangential / (TAU * radius);
+    u -= u.floor();
+    [u, uv[1]]
+}
+
 /// Distância máxima usada pela marcha (m) — espelho de `CLOUD_MAX_DISTANCE_M` no WGSL.
 #[must_use]
 pub const fn max_distance_m() -> f32 {
@@ -344,5 +371,28 @@ mod tests {
         assert_eq!(shadow_uv([0.0, 0.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [0.5, 0.5]);
         assert_eq!(shadow_uv([2000.0, -2000.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [1.0, 0.0]);
         assert_eq!(shadow_uv([0.0, 2000.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [0.5, 1.0]);
+    }
+
+    /// W28-N4: reprojeção do cache por paralaxe, com literais. Em u = 0,5 (azimute 0, +x) e 45° de
+    /// elevação a laje a 1 600 m fica a r = 1 600 m; 160 m tangenciais (em +y) dão
+    /// `Δu = 160/(2π·1600) = 0,0159155`. A componente radial (em +x) não desloca `u`; no horizonte
+    /// o deslocamento tende a zero e o contorno periódico vale (u = 0 e u = 1 coincidem).
+    #[test]
+    fn reprojecao_do_cache_bate_com_os_literais() {
+        let shifted = reproject_uv([0.5, 0.5], [0.0, 160.0], 1600.0);
+        assert_eq!(shifted[1], 0.5);
+        assert!((shifted[0] - 0.515_915_5).abs() < 1e-6, "{shifted:?}");
+        // Radial puro: nenhum deslocamento angular.
+        assert_eq!(reproject_uv([0.5, 0.5], [160.0, 0.0], 1600.0), [0.5, 0.5]);
+        // Horizonte: quase parado.
+        let horizon = reproject_uv([0.5, 0.0], [0.0, 160.0], 1600.0);
+        assert!((horizon[0] - 0.5).abs() < 1e-4, "{horizon:?}");
+        // Contorno periódico: u = 0 e u = 1 são o mesmo azimute (±π) e dão a mesma amostra.
+        let left = reproject_uv([0.0, 0.5], [0.0, 160.0], 1600.0);
+        let right = reproject_uv([1.0, 0.5], [0.0, 160.0], 1600.0);
+        assert!((left[0] - right[0]).abs() < 1e-6, "{left:?} vs {right:?}");
+        assert!((0.0..1.0).contains(&left[0]), "{left:?}");
+        // Deslocamento nulo é identidade.
+        assert_eq!(reproject_uv([0.37, 0.8], [0.0, 0.0], 1600.0), [0.37, 0.8]);
     }
 }

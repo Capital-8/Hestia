@@ -35,8 +35,8 @@ fn shaders_novos_parseiam_e_tem_os_pontos_de_entrada() {
 }
 
 /// W25a: a composição do céu precisa da view-projection inversa e da câmera para amostrar as nuvens
-/// por direção; o uniforme passa de 16 B (escala) para 96 B (mat4 + vec4 + vec4). Névoa e
-/// irradiância continuam com 16 B.
+/// por direção; W28-N4 acrescenta o `vec4` do vento (`cloud_shift`). O uniforme passa de 16 B
+/// (escala) para 96 B e agora 112 B (mat4 + 3 vec4). Névoa e irradiância continuam com 16 B.
 #[test]
 fn uniforme_da_composicao_tem_o_tamanho_do_seu_shader() {
     let (module, _) = validate("atmosphere_sky_compose", SKY_COMPOSE_WGSL);
@@ -48,9 +48,14 @@ fn uniforme_da_composicao_tem_o_tamanho_do_seu_shader() {
     let TypeInner::Struct { members, span } = &ty.inner else {
         panic!("atmosphere_sky_compose: uniforme do compose não é struct");
     };
-    assert_eq!(*span as usize, 96);
-    assert_eq!(*span as usize, std::mem::size_of::<[[f32; 4]; 4]>() + 32);
-    assert_eq!(members.len(), 3, "inv_view_proj, camera_pos e params");
+    assert_eq!(*span as usize, 112);
+    assert_eq!(*span as usize, std::mem::size_of::<[[f32; 4]; 4]>() + 48);
+    assert_eq!(members.len(), 4, "inv_view_proj, camera_pos, params e cloud_shift");
+    assert!(SKY_COMPOSE_WGSL.contains("fn cloud_uv"), "reprojeção do vento ausente");
+    assert!(
+        SKY_COMPOSE_WGSL.contains("const CLOUD_REPROJECT_MAX_TAN: f32 = 5.6712815;"),
+        "tan 80° da reprojeção ausente"
+    );
     for (name, source) in [("atmosphere_fog_compose", FOG_COMPOSE_WGSL), ("atmosphere_irradiance", IRRADIANCE_WGSL)] {
         let (module, _) = validate(name, source);
         let ty = module
