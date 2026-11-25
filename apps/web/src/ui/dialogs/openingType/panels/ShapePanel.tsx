@@ -33,6 +33,7 @@ export function ShapePanel({ d, onChange }: PanelProps): ReactElement {
           })}
         </select>
       </div>
+      <p className="hint" id="op-shape-tilt-hint" style={{ padding: '0 0 8px' }}>{t('dlt_shape_tilt_hint')}</p>
       {verdictMessageKey(verdict.verdict) ? (
         <p className="hint op-shape-compat" role="status" id="op-shape-compat" data-verdict={verdict.verdict} data-rule={verdict.rule} style={{ color: 'var(--warn)', padding: '0 0 8px' }}>
           {verdictMark(verdict.verdict)?.icon} {t(verdictMessageKey(verdict.verdict)!)} <span className="op-shape-compat-why" lang="pt">{verdict.reason}</span>

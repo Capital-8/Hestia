@@ -68,7 +68,8 @@ export function openingShapeIssues(p: Project, lang: Lang = 'pt'): ValidationIss
     // Parede curva: só avisa se o vão não vai por contorno (sem cliente com `curva`, ou com perfil de topo/base); inclinada sempre avisa.
     const curvaRetangular = isWall(host) && host.sag !== 0 && !host.tilt && !curvaPorContorno(host);
     if (isWall(host) && (!!host.tilt || curvaRetangular)) {
-      out.push({ severity: 'warning', code: 'forma-vao-ignorada-na-parede', message: tr(lang, 'egb_issue_opening_shape_host', { id: o.id, wall: host.id }), elementId: o.id, ids: [o.id, host.id] });
+      const chave = (host.tilt ?? 0) !== 0 ? 'egb_issue_opening_shape_host_tilt' : 'egb_issue_opening_shape_host';
+      out.push({ severity: 'warning', code: 'forma-vao-ignorada-na-parede', message: tr(lang, chave, { id: o.id, wall: host.id }), elementId: o.id, ids: [o.id, host.id] });
     }
     const excesso = excessoForaDoEnvelope(p, o);
     if (excesso > 0) {

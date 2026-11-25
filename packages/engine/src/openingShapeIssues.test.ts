@@ -40,6 +40,13 @@ describe('openingShapeIssues', () => {
     const incl = openingShapeIssues(projeto({ kind: 'round', width: 1, height: 1 }, { tilt: 5 }));
     expect(incl.map((i) => i.code)).toEqual(['forma-vao-ignorada-na-parede']);
   });
+
+  it('parede inclinada (tilt ≠ 0) usa o texto da parede inclinada, sem falar em curva', () => {
+    const av = openingShapeIssues(projeto({ kind: 'round', width: 1, height: 1 }, { tilt: 10 }), 'pt');
+    expect(av).toHaveLength(1);
+    expect(av[0]!.message).toContain('inclinada');
+    expect(av[0]!.message).not.toContain('curva');
+  });
 });
 
 describe('forma-incompatível-com-operação (matriz shapeCompat, docs/estudo-esquadrias/39)', () => {
