@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
-import { ProjectStore, createEmptyProject, makeWall, type Opening, type OpeningShape, type Project } from '@hestia/model';
+import { ProjectStore, createEmptyProject, makeWall, type Opening, type OpeningShape, type ProfilePoint, type Project } from '@hestia/model';
 import {
   areaPerimetroDoContorno, camadaFurada, frameOfWall, openingGeometry, openingShapeIssues, resolveLevel,
   type ResolvedLayer, type ResolvedWall,
@@ -30,10 +30,12 @@ export interface ParedeVarredura {
 export interface CelulaVarredura {
   forma: string;
   parede: string;
+  /** Tipo de parede da célula; só entra na tabela quando `avaliarCelula` é chamada com `detalharTipo` (EV-2). */
+  tipoParede?: string;
   veredito: Veredito;
   cortou: boolean;
   avisos: string[];
-  camadas: Array<{ removido: number; esperado: number }>;
+  camadas: Array<{ removido: number; esperado: number; espessura?: number }>;
   detalhe?: string;
 }
 
@@ -91,11 +93,17 @@ export const PAREDES_VARREDURA: ParedeVarredura[] = [
 ];
 
 /**
- * Parede `w1` de corda 6 m e altura 3, de (0,0) a (6,0), com a geometria extra (`sag`/`tilt`), e UM vão `o_forma` em
- * `offset: 3`, com o tipo copiado de `ot_j120` (janela) ou `ot_p80` (porta) conforme `forma.kind`. Como no teste curvo,
- * `addWall` lança para parede inválida; quem trata é `avaliarCelula` (`PAREDE_INVALIDA`).
+ * Parede `w1` de corda 6 m e altura 3 (ou `opcoes.height`), de (0,0) a (6,0), com a geometria extra (`sag`/`tilt`) e o
+ * `opcoes.topProfile` opcional (EV-2), e UM vão `o_forma` em `offset: 3`, com o tipo copiado de `ot_j120` (janela) ou
+ * `ot_p80` (porta) conforme `forma.kind`. Como no teste curvo, `addWall` lança para parede inválida; quem trata é
+ * `avaliarCelula` (`PAREDE_INVALIDA`).
  */
-export function projetoVarredura(forma: FormaVarredura, parede: ParedeVarredura, tipoParede = 'wt_alv14'): Project {
+export function projetoVarredura(
+  forma: FormaVarredura,
+  parede: ParedeVarredura,
+  tipoParede = 'wt_alv14',
+  opcoes: { height?: number; topProfile?: ProfilePoint[] } = {},
+): Project {
   const base = createEmptyProject();
   const tipo = forma.kind === 'door' ? 'ot_p80' : 'ot_j120';
   base.openingTypes.ot_forma = {
@@ -109,7 +117,14 @@ export function projetoVarredura(forma: FormaVarredura, parede: ParedeVarredura,
     shape: forma.shape,
   };
   const s = new ProjectStore(base);
-  s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: tipoParede, levelId: 'lv_0', height: 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, ...parede.extra }) });
+  s.exec({
+    type: 'addWall',
+    wall: makeWall({
+      id: 'w1', typeId: tipoParede, levelId: 'lv_0', height: opcoes.height ?? 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 },
+      ...(opcoes.topProfile ? { topProfile: opcoes.topProfile } : {}),
+      ...parede.extra,
+    }),
+  });
   s.exec({
     type: 'addOpening',
     opening: { id: 'o_forma', kind: forma.kind, typeId: 'ot_forma', hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening,
@@ -135,9 +150,23 @@ const rhoMedioDe = (l: ResolvedLayer, arc: { center: { x: number; y: number } })
 /**
  * Avalia UMA célula (forma × parede). O chamador já instalou o cliente real (como o `beforeAll` do teste real). Nunca lança:
  * `addWall` recusado vira `PAREDE_INVALIDA` e qualquer outra exceção vira `ERRO`, ambas com a mensagem em `detalhe`.
+ * Com `detalharTipo` a célula leva `tipoParede` e a `espessura` de cada camada (EV-2); sem ele o golden da EV-1 não muda.
  */
-export function avaliarCelula(forma: FormaVarredura, parede: ParedeVarredura, tipoParede = 'wt_alv14'): CelulaVarredura {
-  const base = (): CelulaVarredura => ({ forma: forma.nome, parede: parede.nome, veredito: 'ERRO', cortou: false, avisos: [], camadas: [] });
+export function avaliarCelula(
+  forma: FormaVarredura,
+  parede: ParedeVarredura,
+  tipoParede = 'wt_alv14',
+  detalharTipo = false,
+): CelulaVarredura {
+  const base = (): CelulaVarredura => ({
+    forma: forma.nome,
+    parede: parede.nome,
+    ...(detalharTipo ? { tipoParede } : {}),
+    veredito: 'ERRO',
+    cortou: false,
+    avisos: [],
+    camadas: [],
+  });
   let p: Project;
   try {
     p = projetoVarredura(forma, parede, tipoParede);
@@ -168,7 +197,7 @@ export function avaliarCelula(forma: FormaVarredura, parede: ParedeVarredura, ti
       const removido = camadaFurada(rw, l, l.bands)!.removido;
       const espessura = espessuraDe(p, tipoParede, l);
       const esperado = arc ? area * espessura * (rhoMedioDe(l, arc) / arc.radius) : area * espessura;
-      camadas.push({ removido, esperado });
+      camadas.push({ removido, esperado, ...(detalharTipo ? { espessura } : {}) });
       if (Math.abs(removido - esperado) > tol * Math.max(Math.abs(esperado), 1e-12)) {
         return { ...celula, veredito: 'VOLUME_DIVERGE', camadas, detalhe: `camada ${l.layerIndex}` };
       }
@@ -181,18 +210,27 @@ export function avaliarCelula(forma: FormaVarredura, parede: ParedeVarredura, ti
 
 const arredondar = (v: number): number => Math.round(v * 1e9) / 1e9;
 
-const compararParedeForma = (a: CelulaVarredura, b: CelulaVarredura): number =>
-  a.parede < b.parede ? -1 : a.parede > b.parede ? 1 : a.forma < b.forma ? -1 : a.forma > b.forma ? 1 : 0;
+const compararParedeForma = (a: CelulaVarredura, b: CelulaVarredura): number => {
+  const ta = a.tipoParede ?? '';
+  const tb = b.tipoParede ?? '';
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  return a.parede < b.parede ? -1 : a.parede > b.parede ? 1 : a.forma < b.forma ? -1 : a.forma > b.forma ? 1 : 0;
+};
 
-/** Golden serializável: todo número com 9 casas e uma célula por entrada, ordenado por parede e forma. */
+/** Golden serializável: todo número com 9 casas e uma célula por entrada, ordenado por tipo, parede e forma. */
 function paraGolden(celulas: CelulaVarredura[]): CelulaVarredura[] {
   return [...celulas].sort(compararParedeForma).map((c) => ({
     forma: c.forma,
     parede: c.parede,
+    ...(c.tipoParede !== undefined ? { tipoParede: c.tipoParede } : {}),
     veredito: c.veredito,
     cortou: c.cortou,
     avisos: c.avisos,
-    camadas: c.camadas.map((x) => ({ removido: arredondar(x.removido), esperado: arredondar(x.esperado) })),
+    camadas: c.camadas.map((x) => ({
+      removido: arredondar(x.removido),
+      esperado: arredondar(x.esperado),
+      ...(x.espessura !== undefined ? { espessura: arredondar(x.espessura) } : {}),
+    })),
     ...(c.detalhe !== undefined ? { detalhe: c.detalhe } : {}),
   }));
 }
