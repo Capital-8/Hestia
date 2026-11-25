@@ -7,8 +7,9 @@ escrito e não foi executado. **Spec:** `SPEC-GI-RT-SOMBRAS §2`; **plano:** `PL
 
 Dois passes de compute por frame (`crates/render/render-raster/src/gi_trace.rs`, `shaders/gi_trace.wgsl`):
 
-1. **Hi-Z** (`cs_hiz_init`, `cs_hiz_down`): `Rg32Float` com mips. `r` = profundidade linear mínima (superfície mais
-   próxima), `g` = máxima. Nível 0 vem da profundidade bruta reverse-Z (`linear = near / raw`, `0` = céu).
+1. **Hi-Z** (`cs_hiz_init`, `cs_hiz_down`): `Rgba32Float` com mips (`Rg32Float` não é formato de armazenamento do
+   wgpu; `b`/`a` ficam em zero). `r` = profundidade linear mínima (superfície mais próxima), `g` = máxima. Nível 0
+   vem da profundidade bruta reverse-Z (`linear = near / raw`, `0` = céu).
 2. **Traço** (`cs_trace`): para cada pixel, `rays_per_pixel` raios com distribuição cosseno no hemisfério da normal.
    A reta do raio é projetada na tela (com `1/w` linear na tela, perspectiva correta). A travessia anda célula a célula:
    - trecho do raio sem sobreposição com `[mín, máx + espessura]` da célula: avança e sobe de nível;

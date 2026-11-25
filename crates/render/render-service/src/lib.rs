@@ -16,6 +16,8 @@ pub mod atmosphere_link;
 pub mod buffer;
 pub mod dispatch;
 pub mod frame_graph;
+pub mod gi_link;
+pub mod gi_plan;
 pub mod ground;
 pub mod heartbeat;
 pub mod overrides;
@@ -23,6 +25,7 @@ pub mod params;
 pub mod post_plan;
 pub mod scene_channel;
 pub mod settings;
+pub mod shadow_denoise_link;
 pub mod state;
 
 #[cfg(feature = "native")]

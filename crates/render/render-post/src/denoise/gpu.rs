@@ -381,6 +381,23 @@ impl GiDenoise {
         self.plan
     }
 
+    /// Bytes das texturas internas: dois conjuntos de histórico (`Rgba16Float` cor/momentos/
+    /// normal = 8 B/px cada, `R32Uint` material e `R32Float` profundidade = 4 B/px cada) e dois
+    /// `scratch` `Rgba16Float`.
+    #[must_use]
+    pub fn texture_bytes(&self) -> u64 {
+        let px = u64::from(self.width) * u64::from(self.height);
+        let history_set = (8 + 8 + 8 + 4 + 4) * px;
+        let scratch = 2 * 8 * px;
+        2 * history_set + scratch
+    }
+
+    /// Bytes dos uniforms (um por quadro + um por iteração do à-trous).
+    #[must_use]
+    pub fn buffer_bytes(&self) -> u64 {
+        self.uniforms.len() as u64 * std::mem::size_of::<DenoiseUniform>() as u64
+    }
+
     /// Escreve os uniforms do quadro (um por iteração do à-trous). `reset` reinicia o histórico.
     pub fn set_frame(&self, queue: &wgpu::Queue, camera: &DenoiseCamera, reset: bool) {
         let base = DenoiseUniform::new(self.width, self.height, camera, &self.plan, reset);
