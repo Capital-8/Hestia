@@ -89,6 +89,8 @@ fn piso_na_cota_do_chao_do_mundo_nao_briga_em_profundidade() {
             let mut settings = RenderSettings::default();
             settings.atmosphere.exposure.auto = false;
             settings.quality.temporal_aa = taa;
+            // Mede a máscara, não o pós: sem bloom (o brilho legítimo do chão claro somaria ~3/255 ao piso).
+            settings.atmosphere.grade.bloom = 0.0;
 
             // Referência: o mesmo piso sem chão do mundo.
             settings.ground.mode = GroundMode::None;
@@ -134,6 +136,9 @@ fn settings_for(mode: GroundMode, taa: bool) -> RenderSettings {
     settings.atmosphere.exposure.auto = false;
     settings.quality.temporal_aa = taa;
     settings.ground.mode = mode;
+    // Estes testes medem a máscara de profundidade do chão, não o pós: o bloom (padrão 0,1, ligado em W14a)
+    // soma o brilho legítimo do chão claro por cima do piso e mudaria os pixels comparados em ~3/255.
+    settings.atmosphere.grade.bloom = 0.0;
     settings
 }
 

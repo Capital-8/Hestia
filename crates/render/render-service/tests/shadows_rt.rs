@@ -31,7 +31,8 @@ const CONE_MAX_ANGLE_RAD: f32 = 0.004_651;
 /// piso em z = 0), sem outra mudança na imagem; o anterior era `0x808d_ad6f_403f_b558`.
 // Atualizado em 2026-11-25: o sol passou a seguir data, hora e local (antes arco fixo 6–18 h), e o céu, a névoa
 // e as nuvens entraram no grafo; a imagem de referência foi conferida visualmente antes da troca.
-const HASH_REFERENCIA_SEM_RT: u64 = 0xa9a1_b685_2fce_37ed;
+// 2026-11-25 (W26b): o GTAO deixou de usar o chão sintético como oclusor do projeto coplanar; anterior 0xa9a1_b685_2fce_37ed.
+const HASH_REFERENCIA_SEM_RT: u64 = 0x3cd1_cd13_eab0_a321;
 
 /// Os testes de GPU criam um `FrameGraph` cada um. Com `--test-threads=4` o llvmpipe (Vulkan
 /// por software) derruba o processo com SIGSEGV ao criar e submeter vários dispositivos em
