@@ -47,6 +47,14 @@ describe('openingShapeIssues', () => {
     expect(av[0]!.message).toContain('inclinada');
     expect(av[0]!.message).not.toContain('curva');
   });
+
+  it('parede curva sem contorno usa o texto da parede curva, sem falar em inclinada', () => {
+    const av = openingShapeIssues(projeto({ kind: 'round', width: 1, height: 1 }, { sag: 1 }), 'pt');
+    expect(av).toHaveLength(1);
+    expect(av[0]!.message).toContain('curva');
+    expect(av[0]!.message).not.toContain('inclinada');
+    expect(openingShapeIssues(projeto({ kind: 'round', width: 1, height: 1 }, { sag: 1 }), 'en')[0]!.message).toContain('curved wall');
+  });
 });
 
 describe('forma-incompatível-com-operação (matriz shapeCompat, docs/estudo-esquadrias/39)', () => {

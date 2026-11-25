@@ -131,8 +131,8 @@ describe('t() e helpers de idioma', () => {
 });
 
 describe('dicionário dos sete idiomas (forma do vão)', () => {
-  it('egb_issue_opening_shape_host_tilt e dlt_shape_tilt_hint não estão vazias em pt, en, es, de, fr, it e pl', () => {
-    const chaves = ['egb_issue_opening_shape_host_tilt', 'dlt_shape_tilt_hint'] as const;
+  it('egb_issue_opening_shape_host_tilt e dsh_tilt_hint não estão vazias em pt, en, es, de, fr, it e pl', () => {
+    const chaves = ['egb_issue_opening_shape_host_tilt', 'dsh_tilt_hint'] as const;
     for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
       for (const k of chaves) expect(I18N[lang][k], `${lang} ${k}`).toBeTruthy();
     }
