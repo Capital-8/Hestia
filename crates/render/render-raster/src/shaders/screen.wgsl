@@ -44,7 +44,8 @@ struct Frame {
 @group(1) @binding(5) var gbuffer_material: texture_2d<f32>;
 // F2.4: normal geométrica octaédrica; é ela que desloca o receptor (bias por normal).
 @group(1) @binding(6) var gbuffer_geom_normal: texture_2d<f32>;
-// W24: material estendido — r clearcoat, g √clearcoatRoughness, b subsurface, a 0 (W21/W24).
+// W24: material estendido — r clearcoat, g √clearcoatRoughness, b subsurface, a 0 no projeto e 1 no
+// chão sintético (W26b; o AO ignora o chão como oclusor do projeto coplanar).
 @group(1) @binding(7) var gbuffer_ext: texture_2d<f32>;
 
 struct ShadowCascadeData {

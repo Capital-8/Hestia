@@ -30,6 +30,8 @@ struct Frame {
 @group(1) @binding(0) var gbuffer_albedo: texture_2d<f32>;
 @group(1) @binding(1) var gbuffer_normal_rough: texture_2d<f32>;
 @group(1) @binding(2) var gbuffer_depth: texture_depth_2d;
+// W26b: `ext.a = 1` nos pixels do chão sintético (`gbuffer.wgsl::fs_ground`); 0 no projeto.
+@group(1) @binding(7) var gbuffer_ext: texture_2d<f32>;
 
 struct AoParams {
     // x: raio (m), y: fração do falloff, z: foco em pixels de resolução cheia, w: teto do raio (px).
@@ -84,12 +86,23 @@ fn linear_depth(depth: f32) -> f32 {
 
 // Cosseno (em relação a V) do horizonte dado por um pixel vizinho, com falloff pelo alcance.
 // Sem geometria (fundo) ou além do alcance, devolve −1 (céu aberto naquela direção).
+//
+// W26b: o chão sintético não oclui um receptor coplanar (|Δz| < tolerância da máscara, 2 cm).
+// Espelho de `ground_mask::ignores_ground_occluder`; a tolerância é o `depth_ab.z` do frame.
+fn ignores_ground_occluder(q: vec2<i32>, vertical_dz: f32) -> bool {
+    return textureLoad(gbuffer_ext, q, 0).a > 0.5 && abs(vertical_dz) < frame.depth_ab.z;
+}
+
 fn horizon_cos(q: vec2<i32>, p: vec3<f32>, v: vec3<f32>, radius: f32, falloff: f32) -> f32 {
     let d = textureLoad(gbuffer_depth, q, 0);
     if (d <= 0.0) {
         return -1.0;
     }
     let h = world_from_depth(vec2<f32>(q) + vec2<f32>(0.5), d) - p;
+    // O chão é auxiliar de visibilidade: a 1 cm do piso ele não pode escurecer o ambiente dele.
+    if (ignores_ground_occluder(q, h.z)) {
+        return -1.0;
+    }
     let dist = length(h);
     if (dist < 1e-6) {
         return -1.0;

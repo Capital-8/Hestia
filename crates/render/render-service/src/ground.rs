@@ -33,6 +33,18 @@ const GROUND_DEPTH_OFFSET_M: f32 = -0.01;
 /// Normal do plano (Z-up, `CONTRATO-CENA §2.2`).
 const GROUND_NORMAL: [f32; 3] = [0.0, 0.0, 1.0];
 
+/// O chão sintético pode entrar nos passes de oclusão (CSM, BVH do RT e sombra das luzes)?
+///
+/// **Não** (W26b): ele é só a superfície de visibilidade. O piso/laje/terreno do projeto fica na
+/// mesma cota (ou 1 cm abaixo) e o plano não tem espessura; como oclusor ele escureceria justamente
+/// o que cobre (CSM: o chão fica entre o sol e a superfície coplanar; BVH: idem por raio). O chão
+/// continua **receptor** de sombra (está no GBuffer), então a sombra de contato do projeto sobre ele
+/// não se perde. Mesmo critério da máscara de visão (`F2.8`, `PISO-MASCARA.md`).
+#[must_use]
+pub fn casts_shadow(id: &str) -> bool {
+    id != GROUND_ENTITY_ID
+}
+
 /// Resultado de [`ground_plane`]: o que o frame graph deve somar à cena.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroundPlan {
@@ -212,6 +224,14 @@ mod tests {
             .as_ref()
             .and_then(|entity| entity.mesh.as_ref())
             .expect("entidade de plano com malha")
+    }
+
+    #[test]
+    fn chao_sintetico_nao_e_oclusor_e_o_projeto_e() {
+        assert!(!casts_shadow(GROUND_ENTITY_ID), "o chão sintético não pode sombrear o projeto");
+        assert!(casts_shadow("piso"));
+        assert!(casts_shadow("terreno"), "terreno do projeto é geometria comum, continua oclusor");
+        assert!(casts_shadow("hestia.ground.ref"), "só o id estável do plano sintético fica de fora");
     }
 
     #[test]

@@ -55,7 +55,7 @@ use render_raster::rt::{
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo,
-    MeshUploader, RasterPipelines, ShadowMap, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
+    MeshUploader, RasterPipelines, ShadowMap, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -800,8 +800,17 @@ impl FrameGraph {
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
+        // W26b: o chão sintético não entra como caster nem no AABB do volume: é auxiliar de
+        // visibilidade e, a 1 cm do piso, escureceria justamente o que cobre (`ground::casts_shadow`).
+        // Ele continua receptor (está no GBuffer), então a sombra de contato do projeto nele fica.
         let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
-        let scene_bounds = upload.entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
+        let shadow_entities: Vec<UploadedEntity> = upload
+            .entities
+            .iter()
+            .filter(|entity| crate::ground::casts_shadow(&entity.id))
+            .cloned()
+            .collect();
+        let scene_bounds = shadow_entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
         let shadow_frame = if shadows_enabled {
             self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
             build_shadow_frame(camera, aspect, sky.sun_direction, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
@@ -809,7 +818,8 @@ impl FrameGraph {
             None
         };
 
-        // F4.3: BVH de mundo (cena + chão, o mesmo que a CSM vê) só se a geometria mudou.
+        // F4.3: BVH de mundo (só o projeto, como a CSM; o chão nunca oclui — `ground::casts_shadow`)
+        // só se a geometria mudou.
         let rt_samples = if shadows_enabled { plan.rt_shadow_samples } else { 0 };
         let sun = {
             let d = sky.sun_direction;
@@ -824,7 +834,7 @@ impl FrameGraph {
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
-            let world = scene_triangles(scene.entities.iter().chain(ground.entity.iter()));
+            let world = scene_triangles(scene.entities.iter());
             if world.indices.is_empty() {
                 Some("cena sem triângulos para o BVH da sombra RT")
             } else {
@@ -1029,7 +1039,7 @@ impl FrameGraph {
         };
         let shadow_draw_calls = self
             .shadow
-            .render(&self.gpu, &mut encoder, &self.pipelines, shadow_params, shadow_frame.as_ref(), &upload.entities);
+            .render(&self.gpu, &mut encoder, &self.pipelines, shadow_params, shadow_frame.as_ref(), &shadow_entities);
         let shadow_status = match (shadow_frame.is_some(), shadows_enabled) {
             (true, _) => PassStatus::Executed,
             (false, false) => PassStatus::NoOp("sombras desligadas"),
