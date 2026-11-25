@@ -27,17 +27,20 @@ const CLOUD_COVERAGE_MIN: f32 = 0.01;
 const CLOUD_COVERAGE_GAIN: f32 = 5.0;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 const CLOUD_COVERAGE_EPSILON: f32 = 1.000001;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — atenuação da luz do sol pela nuvem (0,8; 0,1; 0,002).
-const CLOUD_SUN_ATTENUATION_R: f32 = 0.1;
-const CLOUD_SUN_ATTENUATION_G: f32 = 0.1;
-const CLOUD_SUN_ATTENUATION_B: f32 = 0.1;
+// spec: SPEC-ATMOSFERA-V2 §2.5 — Beer–Lambert da nuvem, neutro: exp(−τ).
+// fonte: conferência em GPU de 2026-11-25 — as oitavas fazem o múltiplo espalhamento; a extinção é a física.
+const CLOUD_SUN_ATTENUATION_R: f32 = 1.0;
+const CLOUD_SUN_ATTENUATION_G: f32 = 1.0;
+const CLOUD_SUN_ATTENUATION_B: f32 = 1.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — ganho cromático da atenuação (2; 0,8; 0,4).
 const CLOUD_SUN_GAIN_R: f32 = 1.0;
 const CLOUD_SUN_GAIN_G: f32 = 1.0;
 const CLOUD_SUN_GAIN_B: f32 = 1.0;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — powder: exp(−80·dC) e peso τ·0,2.
+// spec: SPEC-ATMOSFERA-V2 §2.5 — powder: exp(−80·dC).
 const CLOUD_POWDER_DENSITY: f32 = 80.0;
-const CLOUD_POWDER_TAU: f32 = 0.2;
+// fonte: Schneider/Nubis (SIGGRAPH 2015) — força do powder e piso da borda fina.
+const CLOUD_POWDER_STRENGTH: f32 = 0.5;
+const CLOUD_POWDER_FLOOR: f32 = 0.5;
 // spec: SPEC-ATMOSFERA-V2 §2.2 — fase HG dual-lobe g = (−0,2; 0,8), peso 0,7 no frontal.
 const CLOUD_PHASE_G_BACK: f32 = -0.2;
 const CLOUD_PHASE_G_FORWARD: f32 = 0.8;
@@ -46,16 +49,17 @@ const CLOUD_PHASE_WEIGHT: f32 = 0.7;
 const CLOUD_PHASE_CHANNEL_R: f32 = 1.0;
 const CLOUD_PHASE_CHANNEL_G: f32 = 1.0;
 const CLOUD_PHASE_CHANNEL_B: f32 = 1.0;
+// fonte: Wrenninge (SIGGRAPH 2013/2015) — oitavas do múltiplo espalhamento: a^i extinção, b^i
+// espalhamento e c^i excentricidade da fase.
+const CLOUD_MS_OCTAVES: u32 = 4u;
+const CLOUD_MS_EXTINCTION: f32 = 0.5;
+const CLOUD_MS_SCATTERING: f32 = 0.5;
+const CLOUD_MS_ECCENTRICITY: f32 = 0.5;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — ambiente 0,2·LUT_irr e perfil 0,8 + 1,5·max(0, h−0,1).
 const CLOUD_AMBIENT: f32 = 0.2;
 const CLOUD_AMBIENT_BASE: f32 = 0.8;
 const CLOUD_AMBIENT_GAIN: f32 = 1.5;
 const CLOUD_AMBIENT_BIAS: f32 = 0.1;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — múltiplo espalhamento 15e−8 e tinta (0,3; 0,375; 0,45).
-const CLOUD_MULTIPLE: f32 = 0.00000015;
-const CLOUD_MULTIPLE_TINT_R: f32 = 0.3;
-const CLOUD_MULTIPLE_TINT_G: f32 = 0.375;
-const CLOUD_MULTIPLE_TINT_B: f32 = 0.45;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passo da marcha de luz (30 m).
 const CLOUD_LIGHT_STEP_M: f32 = 30.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passos da marcha de luz no preset `high` (12).
@@ -108,7 +112,12 @@ struct CloudsFrame {
     camera_pos: vec4<f32>,
     sun_dir: vec4<f32>,
     sun_light: vec4<f32>,
+    // Céu da LUT na base da laje.
     sky_light: vec4<f32>,
+    // Céu da LUT no topo da laje.
+    sky_light_top: vec4<f32>,
+    // Luz refletida pelo chão (albedo × sol + céu no solo).
+    ground_light: vec4<f32>,
     cloud: vec4<f32>,
     cloud_offset: vec4<f32>,
     cirrus: vec4<f32>,
@@ -305,11 +314,18 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
     return a + (b - a) * t;
 }
 
-fn phase_cloud(mu: f32) -> vec3<f32> {
-    let channel_r = lerp(hg(mu * CLOUD_PHASE_CHANNEL_R, CLOUD_PHASE_G_BACK), hg(mu * CLOUD_PHASE_CHANNEL_R, CLOUD_PHASE_G_FORWARD), CLOUD_PHASE_WEIGHT);
-    let channel_g = lerp(hg(mu * CLOUD_PHASE_CHANNEL_G, CLOUD_PHASE_G_BACK), hg(mu * CLOUD_PHASE_CHANNEL_G, CLOUD_PHASE_G_FORWARD), CLOUD_PHASE_WEIGHT);
-    let channel_b = lerp(hg(mu * CLOUD_PHASE_CHANNEL_B, CLOUD_PHASE_G_BACK), hg(mu * CLOUD_PHASE_CHANNEL_B, CLOUD_PHASE_G_FORWARD), CLOUD_PHASE_WEIGHT);
+fn phase_cloud_g(mu: f32, g_back: f32, g_forward: f32) -> vec3<f32> {
+    let channel_r = lerp(hg(mu * CLOUD_PHASE_CHANNEL_R, g_back), hg(mu * CLOUD_PHASE_CHANNEL_R, g_forward), CLOUD_PHASE_WEIGHT);
+    let channel_g = lerp(hg(mu * CLOUD_PHASE_CHANNEL_G, g_back), hg(mu * CLOUD_PHASE_CHANNEL_G, g_forward), CLOUD_PHASE_WEIGHT);
+    let channel_b = lerp(hg(mu * CLOUD_PHASE_CHANNEL_B, g_back), hg(mu * CLOUD_PHASE_CHANNEL_B, g_forward), CLOUD_PHASE_WEIGHT);
     return vec3<f32>(channel_r, channel_g, channel_b);
+}
+
+// Fase da oitava i: a excentricidade cai por c^i (mais isotrópica) — Wrenninge (SIGGRAPH 2015).
+// A oitava 0 é a fase dual-lobe simples de §2.2.
+fn phase_octave(mu: f32, octave: u32) -> vec3<f32> {
+    let ecc = pow(CLOUD_MS_ECCENTRICITY, f32(octave));
+    return phase_cloud_g(mu, CLOUD_PHASE_G_BACK * ecc, CLOUD_PHASE_G_FORWARD * ecc);
 }
 
 fn sun_attenuation(tau: f32) -> vec3<f32> {
@@ -320,9 +336,41 @@ fn sun_attenuation(tau: f32) -> vec3<f32> {
     );
 }
 
-fn powder_factor(density: f32, tau: f32) -> f32 {
-    let edge = 0.5 + 0.5 * clamp(1.0 - 2.0 * exp(-CLOUD_POWDER_DENSITY * density), 0.0, 1.0);
-    return lerp(edge, 1.0, clamp(tau * CLOUD_POWDER_TAU, 0.0, 1.0));
+// Soma das oitavas: Σ b^i · T(τ·a^i) · P(μ, g·c^i). Com 1 oitava é o espalhamento simples.
+fn sun_octaves(tau: f32, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    var extinction = 1.0;
+    var scatter = 1.0;
+    for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
+        sum += scatter * sun_attenuation(tau * extinction) * phases[octave];
+        extinction *= CLOUD_MS_EXTINCTION;
+        scatter *= CLOUD_MS_SCATTERING;
+    }
+    return sum;
+}
+
+// Beer-powder (Schneider/Nubis 2015): escurece só a borda fina iluminada de frente; no contraluz
+// (μ → 1) a fase manda (contraluz prateado). O piso impede que a borda apague.
+fn powder_factor(density: f32, mu: f32) -> f32 {
+    let dense = clamp(1.0 - exp(-CLOUD_POWDER_DENSITY * density), 0.0, 1.0);
+    let front = clamp(0.5 - 0.5 * mu, 0.0, 1.0);
+    let dark = CLOUD_POWDER_STRENGTH * (1.0 - dense) * front;
+    return max(1.0 - dark, CLOUD_POWDER_FLOOR);
+}
+
+// Ambiente na altura relativa h: céu da LUT (base→topo) com o perfil de §2.5 + chão na base.
+fn ambient_at(h: f32) -> vec3<f32> {
+    let height = clamp(h, 0.0, 1.0);
+    let profile = CLOUD_AMBIENT_BASE + CLOUD_AMBIENT_GAIN * max(0.0, height - CLOUD_AMBIENT_BIAS);
+    let sky = mix(frame.sky_light.rgb, frame.sky_light_top.rgb, height);
+    return CLOUD_AMBIENT * (sky * profile + frame.ground_light.rgb * (1.0 - height));
+}
+
+// Radiância de uma amostra: sol pelas oitavas × beer-powder + ambiente do céu e do chão.
+fn sample_light(p: vec3<f32>, density: f32, tau: f32, mu: f32, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> vec3<f32> {
+    let h = (p.z - frame.cloud.x) / frame.cloud.y;
+    let sun = sun_octaves(tau, phases) * powder_factor(density, mu);
+    return sun * frame.sun_light.rgb + ambient_at(h);
 }
 
 // spec: SPEC-ATMOSFERA-V2 §4.3 — a marcha não atravessa quilômetros no rasante (limite de 20 km).
@@ -397,9 +445,13 @@ fn cirrus_result(dir: vec3<f32>) -> RayResult {
         return RayResult(vec3<f32>(0.0), 1.0);
     }
     let sun = normalize3(frame.sun_dir.xyz);
-    let phase = phase_cloud(dot(dir, sun));
-    let transmitted = sun_attenuation(CIRRUS_LIGHT_TAU);
-    let source = transmitted * phase * frame.sun_light.rgb + CLOUD_AMBIENT * frame.sky_light.rgb;
+    let dir_sun = dot(dir, sun);
+    var phases: array<vec3<f32>, CLOUD_MS_OCTAVES>;
+    for (var i = 0u; i < CLOUD_MS_OCTAVES; i++) {
+        phases[i] = phase_octave(dir_sun, i);
+    }
+    let sun_light = sun_octaves(CIRRUS_LIGHT_TAU, phases);
+    let source = sun_light * frame.sun_light.rgb + CLOUD_AMBIENT * frame.sky_light.rgb;
     return RayResult(source * tau, exp(-tau * CIRRUS_EXTINCTION));
 }
 
@@ -417,7 +469,11 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
         if (interval.y > interval.x) {
             let step = (interval.y - interval.x) / f32(frame.march.x);
             let jitter = hash01(seed);
-            let phase = phase_cloud(dot(dir, sun));
+            let mu = dot(dir, sun);
+            var phases: array<vec3<f32>, CLOUD_MS_OCTAVES>;
+            for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
+                phases[octave] = phase_octave(mu, octave);
+            }
             for (var index = 0u; index < frame.march.x; index++) {
                 let t = interval.x + (f32(index) + jitter) * step;
                 if (t >= interval.y) {
@@ -426,15 +482,9 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
                 let p = eye + dir * t;
                 let rho = density_at(p);
                 if (rho > 0.0) {
-                    let h = (p.z - base) / thickness;
                     let tau = light_tau(p, sun);
                     let extinction = exp(-rho * step);
-                    let transmitted = sun_attenuation(tau);
-                    let powder = powder_factor(rho, tau);
-                    let height = CLOUD_AMBIENT_BASE + CLOUD_AMBIENT_GAIN * max(0.0, h - CLOUD_AMBIENT_BIAS);
-                    let ambient = CLOUD_AMBIENT * frame.sky_light.rgb * height;
-                    let multiple = CLOUD_MULTIPLE * vec3<f32>(CLOUD_MULTIPLE_TINT_R, CLOUD_MULTIPLE_TINT_G, CLOUD_MULTIPLE_TINT_B) * frame.sun_light.rgb * height;
-                    let source = transmitted * powder * frame.sun_light.rgb * phase + ambient + multiple;
+                    let source = sample_light(p, rho, tau, mu, phases);
                     out.radiance += out.transmittance * source * (1.0 - extinction);
                     out.transmittance *= extinction;
                 }

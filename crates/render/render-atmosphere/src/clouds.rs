@@ -67,16 +67,20 @@ pub const CLOUD_COVERAGE_EPSILON: f32 = 1.000_001;
 // Iluminação — SPEC-ATMOSFERA-V2 §2.5/§4.3
 // ---------------------------------------------------------------------------------------------
 
-// fonte: conferência em GPU de 2026-11-25 — os coeficientes por canal da spec (0,8/0,1/0,002 e ganho 2/0,8/0,4) deixavam
-// nuvem fina rosada e nuvem espessa azul-petróleo (o azul atravessava); o espalhamento em gotas é neutro: um valor só.
-pub const CLOUD_SUN_ATTENUATION: [f32; 3] = [0.1, 0.1, 0.1];
+// spec: SPEC-ATMOSFERA-V2 §2.5 — Beer–Lambert da nuvem, neutro: exp(−τ) (gotas extinguem igual nos três canais).
+// fonte: conferência em GPU de 2026-11-25 — os coeficientes por canal da spec (0,8/0,1/0,002) deixavam nuvem fina
+// rosada e nuvem espessa azul-petróleo; a extinção efetiva de 0,1 virava um "múltiplo embutido". Agora a extinção é
+// a física e o espalhamento múltiplo vem das oitavas (abaixo).
+pub const CLOUD_SUN_ATTENUATION: [f32; 3] = [1.0, 1.0, 1.0];
 // fonte: conferência em GPU de 2026-11-25 — os coeficientes por canal da spec (0,8/0,1/0,002 e ganho 2/0,8/0,4) deixavam
 // nuvem fina rosada e nuvem espessa azul-petróleo (o azul atravessava); o espalhamento em gotas é neutro: um valor só.
 pub const CLOUD_SUN_GAIN: [f32; 3] = [1.0, 1.0, 1.0];
 // spec: SPEC-ATMOSFERA-V2 §2.5 — powder: exp(−80·dC).
 pub const CLOUD_POWDER_DENSITY: f32 = 80.0;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — powder: peso τ·0,2.
-pub const CLOUD_POWDER_TAU: f32 = 0.2;
+// fonte: Schneider/Nubis (SIGGRAPH 2015) — força do powder (escurecimento da borda fina iluminada de frente).
+pub const CLOUD_POWDER_STRENGTH: f32 = 0.5;
+// fonte: Schneider/Nubis (SIGGRAPH 2015) — piso do powder: a borda fina escurece, nunca apaga.
+pub const CLOUD_POWDER_FLOOR: f32 = 0.5;
 // spec: SPEC-ATMOSFERA-V2 §2.2 — fase HG dual-lobe com g = −0,2 (lobe traseiro).
 pub const CLOUD_PHASE_G_BACK: f32 = -0.2;
 // spec: SPEC-ATMOSFERA-V2 §2.2 — fase HG dual-lobe com g = 0,8 (lobe frontal).
@@ -86,16 +90,20 @@ pub const CLOUD_PHASE_WEIGHT: f32 = 0.7;
 // fonte: conferência em GPU de 2026-11-25 — os coeficientes por canal da spec (0,8/0,1/0,002 e ganho 2/0,8/0,4) deixavam
 // nuvem fina rosada e nuvem espessa azul-petróleo (o azul atravessava); o espalhamento em gotas é neutro: um valor só.
 pub const CLOUD_PHASE_CHANNEL: [f32; 3] = [1.0, 1.0, 1.0];
+// fonte: Wrenninge (SIGGRAPH 2013/2015) — oitavas de espalhamento múltiplo somadas (Nubis/Hillaire).
+pub const CLOUD_MS_OCTAVES: u32 = 4;
+// fonte: Wrenninge (SIGGRAPH 2013/2015) — a^i: atenuação da extinção por oitava.
+pub const CLOUD_MS_EXTINCTION: f32 = 0.5;
+// fonte: Wrenninge (SIGGRAPH 2013/2015) — b^i: atenuação do espalhamento por oitava.
+pub const CLOUD_MS_SCATTERING: f32 = 0.5;
+// fonte: Wrenninge (SIGGRAPH 2013/2015) — c^i: atenuação da excentricidade da fase por oitava.
+pub const CLOUD_MS_ECCENTRICITY: f32 = 0.5;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — ambiente = 0,2·LUT_irr.
 pub const CLOUD_AMBIENT: f32 = 0.2;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — perfil do ambiente: 0,8 + 1,5·max(0, h−0,1).
 pub const CLOUD_AMBIENT_BASE: f32 = 0.8;
 pub const CLOUD_AMBIENT_GAIN: f32 = 1.5;
 pub const CLOUD_AMBIENT_BIAS: f32 = 0.1;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — múltiplo espalhamento: 15e−8 · tinta.
-pub const CLOUD_MULTIPLE: f32 = 15e-8;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — tinta do múltiplo espalhamento (0,3; 0,375; 0,45).
-pub const CLOUD_MULTIPLE_TINT: [f32; 3] = [0.3, 0.375, 0.45];
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passo da marcha de luz (30 m).
 pub const CLOUD_LIGHT_STEP_M: f32 = 30.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passos da marcha de luz no preset `high` (12).
@@ -172,7 +180,7 @@ pub const CLOUD_SEED_CIRRUS_TEX: u32 = 5150;
 // ficha W14b §4.1 — vento: 0..1 do contrato mapeia 0..20 m/s de deslocamento do domínio.
 pub const CLOUD_WIND_SPEED_MAX: f32 = 20.0;
 
-/// Uniforme de um bloco (176 B), espelho de `CloudsFrame` em `clouds.wgsl`.
+/// Uniforme de um bloco (208 B), espelho de `CloudsFrame` em `clouds.wgsl`.
 ///
 /// `march` guarda `(passos, passos de luz, semente, 0)`, `block` o bloco
 /// `(origem_x, origem_y, largura, altura)`, `cache` `(largura_do_cache, altura, distância_máxima,
@@ -186,8 +194,12 @@ pub struct CloudsUniform {
     pub sun_dir: [f32; 4],
     /// Irradiância solar que chega às nuvens (RGB); `w` = 0.
     pub sun_light: [f32; 4],
-    /// Irradiância difusa do céu nas nuvens (RGB); `w` = 0.
+    /// Irradiância difusa do céu na **base** da laje (RGB); `w` = 0.
     pub sky_light: [f32; 4],
+    /// Irradiância difusa do céu no **topo** da laje (RGB); `w` = 0.
+    pub sky_light_top: [f32; 4],
+    /// Irradiância refletida pelo chão (albedo × sol direto + céu no solo, RGB); `w` = 0.
+    pub ground_light: [f32; 4],
     /// `(base_m, espessura_m, densidade, variedade)`.
     pub cloud: [f32; 4],
     /// `(offset_x, offset_z, vento_x, vento_z)` em m (deslocam o domínio horizontal).
@@ -217,6 +229,13 @@ impl CloudsUniform {
             sun_dir: [sun[0], sun[1], sun[2], 0.0],
             sun_light: [lighting.sun_irradiance[0], lighting.sun_irradiance[1], lighting.sun_irradiance[2], 0.0],
             sky_light: [lighting.sky_irradiance[0], lighting.sky_irradiance[1], lighting.sky_irradiance[2], 0.0],
+            sky_light_top: [
+                lighting.sky_irradiance_top[0],
+                lighting.sky_irradiance_top[1],
+                lighting.sky_irradiance_top[2],
+                0.0,
+            ],
+            ground_light: [lighting.ground_irradiance[0], lighting.ground_irradiance[1], lighting.ground_irradiance[2], 0.0],
             cloud: [params.base_height, params.thickness, params.density, params.variety],
             cloud_offset: [params.offset[0], params.offset[1], params.wind_offset[0], params.wind_offset[1]],
             cirrus: [params.cirrus, 0.0, 0.0, 0.0],
@@ -705,14 +724,16 @@ mod tests {
             sun_direction: [0.2, 0.15, 0.97],
             sun_irradiance: [150.0, 180.0, 210.0],
             sky_irradiance: [20.0, 30.0, 50.0],
+            sky_irradiance_top: [16.0, 24.0, 40.0],
+            ground_irradiance: [10.0, 12.0, 13.0],
         }
     }
 
-    /// O uniforme é `repr(C)` de 176 B: 11 membros `vec4`/`mat4` sem padding extra. O `span` e os
+    /// O uniforme é `repr(C)` de 208 B: 13 membros `vec4`/`mat4` sem padding extra. O `span` e os
     /// offsets são conferidos também pelo naga em `tests/clouds_naga.rs`.
     #[test]
-    fn uniforme_tem_176_bytes_e_onze_membros() {
-        assert_eq!(std::mem::size_of::<CloudsUniform>(), 176);
+    fn uniforme_tem_208_bytes_e_treze_membros() {
+        assert_eq!(std::mem::size_of::<CloudsUniform>(), 208);
         let frame = CloudsUniform::new(&clouds(), &lighting());
         assert_eq!(frame.cache[0], 1536.0);
         assert_eq!(frame.cache[1], 384.0);
