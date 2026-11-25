@@ -11,8 +11,7 @@
     "parede": "curva +1",
     "elevacao": "OK",
     "corte": "OK",
-    "dxf": "DIVERGE",
-    "detalhe": "dxf: polilinhas fechadas com o vão 6, sem o vão 6"
+    "dxf": "OK"
   },
   {
     "forma": "empena",
@@ -33,8 +32,7 @@
     "parede": "curva +1",
     "elevacao": "OK",
     "corte": "OK",
-    "dxf": "DIVERGE",
-    "detalhe": "dxf: polilinhas fechadas com o vão 6, sem o vão 6"
+    "dxf": "OK"
   },
   {
     "forma": "ogival",
@@ -86,8 +84,8 @@
     "parede": "inclinada +10",
     "elevacao": "DIVERGE",
     "corte": "OK",
-    "dxf": "DIVERGE",
-    "detalhe": "elevacao: razão área/contorno 1.256532 (tol 3%); sem contorno do vão (forma não aplicada nesta vista); dxf: polilinhas fechadas com o vão 6, sem o vão 6"
+    "dxf": "OK",
+    "detalhe": "elevacao: razão área/contorno 1.256532 (tol 3%); sem contorno do vão (forma não aplicada nesta vista)"
   },
   {
     "forma": "ogival",
@@ -117,8 +115,7 @@
     "parede": "reta",
     "elevacao": "OK",
     "corte": "OK",
-    "dxf": "DIVERGE",
-    "detalhe": "dxf: polilinhas fechadas com o vão 6, sem o vão 6"
+    "dxf": "OK"
   },
   {
     "forma": "empena",
@@ -139,8 +136,7 @@
     "parede": "reta",
     "elevacao": "OK",
     "corte": "OK",
-    "dxf": "DIVERGE",
-    "detalhe": "dxf: polilinhas fechadas com o vão 6, sem o vão 6"
+    "dxf": "OK"
   },
   {
     "forma": "ogival",

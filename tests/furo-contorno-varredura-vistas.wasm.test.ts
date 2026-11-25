@@ -1,6 +1,6 @@
 /**
  * Varredura `forma do vão × parede` nas VISTAS com o Rust REAL (ficha EV-3). Para cada célula mede a área do vão na elevação,
- * se o corte transversal abre a parede e se o DXF do nível ganha uma polilinha fechada. NÃO corrige produto: grava a TABELA
+ * se o corte transversal abre a parede e se o DXF do nível mostra o vão (parede interrompida ou projeção, ver `medirDxf`). NÃO corrige produto: grava a TABELA
  * de veredito em `tests/golden/varredura-vistas.json`. Roda só em `npm run test:wasm`; sem o binário com as exportações a
  * suíte é pulada.
  */
@@ -185,6 +185,13 @@ function polilinhasFechadas(dxf: string): number {
   ).length;
 }
 
+/** Polilinhas (abertas ou fechadas) nas camadas da abertura (`ABERTURA_SIMBOLO`, `ABERTURA_ACIMA`, `ABERTURA_ABAIXO`, em pt). */
+function polilinhasDaAbertura(dxf: string): number {
+  return registrosDxf(dxf).filter((r) =>
+    (r.type === 'POLYLINE' || r.type === 'LWPOLYLINE') && r.pairs.some((p) => p.code === 8 && p.value.startsWith('ABERTURA')),
+  ).length;
+}
+
 /** O mesmo projeto sem o vão `o_forma`, para isolar o que o vão acrescenta ao DXF. */
 function projetoSemVao(p: Project): Project {
   const s = new ProjectStore(structuredClone(p));
@@ -192,18 +199,35 @@ function projetoSemVao(p: Project): Project {
   return s.project;
 }
 
+/** Cota do plano de corte da planta acima da base da parede quando o nível não define `cutZ` (`PLAN_CUT` de `resolve.ts`). */
+const CORTE_DA_PLANTA = 1.2;
+
 /**
- * DXF do nível: não pode lançar e precisa ganhar ao menos uma polilinha fechada em relação ao mesmo projeto sem o vão.
+ * DXF do nível: não pode lançar e o vão tem de aparecer. O critério depende de onde o vão fica em relação ao plano de
+ * corte da planta (1,20 m; parede e nível na cota 0):
+ * - vão que ATRAVESSA o plano (peitoril < 1,20 < topo): a parede cortada é interrompida, então o DXF ganha ao menos uma
+ *   polilinha fechada (a parede vira dois trechos);
+ * - vão todo acima, todo abaixo ou só tangente ao plano: a convenção da planta é NÃO interromper a parede (no plano de
+ *   corte não há furo) e desenhar o vão em projeção (`ABERTURA_ACIMA`/`ABERTURA_ABAIXO`, ou o símbolo). Exigir polilinha
+ *   fechada nesses casos era falso positivo: o círculo de peitoril 1,20 tem largura zero na cota 1,20 e a meia-lua de
+ *   peitoril 2,10 fica toda acima do corte; o controle retangular com peitoril 1,25 ou 2,10 dá o mesmo resultado (medido
+ *   na revisão do EV-3). Aí basta o vão acrescentar polilinhas nas camadas da abertura.
  * Um lançamento é DIVERGE (o DXF do nível é uma API disponível fora do app).
  */
-function medirDxf(p: Project): ResultadoColuna {
+function medirDxf(p: Project, forma: FormaVarredura): ResultadoColuna {
   try {
-    const com = planDxf(p, 'lv_0');
-    const sem = planDxf(projetoSemVao(p), 'lv_0');
+    const com = planDxf(p, 'lv_0', true, undefined, 'pt');
+    const sem = planDxf(projetoSemVao(p), 'lv_0', true, undefined, 'pt');
     const nCom = polilinhasFechadas(com);
     const nSem = polilinhasFechadas(sem);
-    if (nCom - nSem >= 1) return { veredito: 'OK' };
-    return { veredito: 'DIVERGE', detalhe: `polilinhas fechadas com o vão ${nCom}, sem o vão ${nSem}` };
+    const atravessa = forma.sill < CORTE_DA_PLANTA && forma.sill + forma.shape.height > CORTE_DA_PLANTA;
+    if (atravessa) {
+      if (nCom - nSem >= 1) return { veredito: 'OK' };
+      return { veredito: 'DIVERGE', detalhe: `vão atravessa o corte da planta e a parede não abre: polilinhas fechadas com o vão ${nCom}, sem o vão ${nSem}` };
+    }
+    const daAbertura = polilinhasDaAbertura(com) - polilinhasDaAbertura(sem);
+    if (daAbertura >= 1) return { veredito: 'OK' };
+    return { veredito: 'DIVERGE', detalhe: `vão fora do corte da planta sem projeção: polilinhas da abertura +${daAbertura}` };
   } catch (e) {
     return { veredito: 'DIVERGE', detalhe: `DXF lançou: ${mensagemDe(e)}` };
   }
@@ -219,7 +243,7 @@ function avaliarVistas(forma: FormaVarredura, parede: ParedeVarredura): CelulaVi
   }
   const elevacao = medirElevacao(p, forma, parede);
   const corte = medirCorte(p);
-  const dxf = medirDxf(p);
+  const dxf = medirDxf(p, forma);
   const detalhes: string[] = [];
   if (elevacao.veredito !== 'OK') detalhes.push(`elevacao: ${elevacao.detalhe ?? elevacao.veredito}`);
   if (corte.veredito !== 'OK') detalhes.push(`corte: ${corte.detalhe ?? corte.veredito}`);
