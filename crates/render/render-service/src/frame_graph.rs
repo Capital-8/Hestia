@@ -1066,7 +1066,9 @@ impl FrameGraph {
         let rt_denoised = if shadow_denoise_enabled(rt_status == PassStatus::Executed) && self.ensure_shadow_denoise() {
             let rt_mask = self.rt.output_view();
             let link = self.shadow_denoise.as_mut().expect("denoise criado acima");
-            Some(link.encode(&mut encoder, &self.targets, rt_mask, [depth_a, depth_b], first_still))
+            // W25b: o histórico do denoise reinicia nas mesmas condições do TAA/GI (primeiro quadro, salto
+            // de câmera e corte de cena), não só no primeiro quadro do still; senão a máscara antiga gruda.
+            Some(link.encode(&mut encoder, &self.targets, rt_mask, [depth_a, depth_b], reset || first_still))
         } else {
             self.release_shadow_denoise();
             None

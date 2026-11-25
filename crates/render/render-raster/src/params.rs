@@ -38,6 +38,15 @@ pub const SHADOW_NORMAL_OFFSET_TEXELS: f32 = 1.0;
 pub const SHADOW_CONST_BIAS_TEXELS: f32 = 1.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.2 — bias de inclinação (forma `slopeBias`), em texels × tan(θ); calibrado por imagem no F2.4.
 pub const SHADOW_SLOPE_BIAS_TEXELS: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — teto do `tan θ` (normal geométrica ao sol) no viés por inclinação; com o
+// sol quase paralelo à face o `tan` cresce sem limite e o teto evita bias infinito (a luz já é esmaecida).
+pub const SHADOW_SLOPE_TAN_MAX: f32 = 64.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — teto do deslocamento da origem ao longo da normal geométrica (m): um objeto
+// de 2 cm ainda mantém o contato da sombra com o chão (sem "peter-panning" visível).
+pub const SHADOW_NORMAL_OFFSET_MAX_M: f32 = 0.01;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — `n·l` até onde o termo do sol entra com terminação suave (`smoothstep`); abaixo
+// disso o auto-sombreamento rasante é esmaecido em vez de aparecer como teste binário (ficha W25b).
+pub const SHADOW_GRAZING_FADE_COS: f32 = 0.1;
 // spec: PLANO-F2 §2.4 — tan(θ) do tamanho aparente da luz com `shadows.sharpness = 0` (penumbra máxima).
 pub const SHADOW_LIGHT_TAN_MAX: f32 = 0.05;
 // spec: SPEC-GI-RT-SOMBRAS §1.3 — tan(θ) com `shadows.sharpness = 1` (penumbra mínima; disco solar real ≈ 0,0047).
@@ -159,6 +168,12 @@ pub const RT_ORIGIN_OFFSET_PER_DIST: f32 = 0.000_025;
 // Desvio declarado: a spec dá 0,01; nas unidades do Hestia (m) isso desloca 0,6 m a 60 m e encolhe a sombra
 // (medido: 154 px contra 182 px do oráculo). Usa-se 1e-5 (0,6 mm a 60 m), só precisão de ponto flutuante.
 pub const RT_ORIGIN_OFFSET_PER_DEPTH: f32 = 1e-5;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — teto do deslocamento da origem do raio crescido pela inclinação (m): o raio
+// sai mais da superfície rasante (evita auto-interseção) sem afastar o contato de sombra além de 1 cm.
+pub const RT_ORIGIN_OFFSET_MAX_M: f32 = 0.01;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — teto do `tan θ` usado no deslocamento da origem do raio (mesmo motivo de
+// `SHADOW_SLOPE_TAN_MAX`: face quase paralela ao sol não gera deslocamento infinito).
+pub const RT_SLOPE_TAN_MAX: f32 = 64.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.5 — `t_min` base (evita auto-interseção): 1e-3 m.
 pub const RT_T_MIN_BASE_M: f32 = 1e-3;
 // spec: SPEC-GI-RT-SOMBRAS §1.5 — `t_min` proporcional à profundidade linear |z_view|.

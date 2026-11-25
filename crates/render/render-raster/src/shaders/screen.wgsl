@@ -90,6 +90,14 @@ struct ShadowData {
 // `info.y` de uma luz sem máscara de sombra (espelho de `lights.rs::SHADOW_MASK_NONE`).
 const SHADOW_MASK_NONE: u32 = 0xffffffffu;
 
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — teto do `tan θ` no viés por inclinação (`params.rs::SHADOW_SLOPE_TAN_MAX`).
+const SHADOW_SLOPE_TAN_MAX: f32 = 64.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — teto do deslocamento da origem por normal em metros
+// (`params.rs::SHADOW_NORMAL_OFFSET_MAX_M`); preserva o contato da sombra com o chão.
+const SHADOW_NORMAL_OFFSET_MAX_M: f32 = 0.01;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — `n·l` da terminação suave do sol (`params.rs::SHADOW_GRAZING_FADE_COS`).
+const SHADOW_GRAZING_FADE_COS: f32 = 0.1;
+
 struct VsOut {
     @builtin(position) position: vec4<f32>,
 };
@@ -329,18 +337,39 @@ fn lit_bilinear(c: u32, texel_pos: vec2<f32>, d_receptor: f32) -> f32 {
     return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
 }
 
-// Visibilidade do sol numa cascata: bias do receptor (normal geométrica + constante + inclinação)
-// e PCSS. Fora do mapa devolve 1 (iluminado).
+// `tan θ` da normal geométrica ao sol, limitado (face quase paralela não gera bias infinito).
+fn shadow_slope_tan(n_dot_l: f32) -> f32 {
+    let c = clamp(n_dot_l, 0.0, 1.0);
+    return min(sqrt(max(1.0 - c * c, 0.0)) / max(c, 1e-3), SHADOW_SLOPE_TAN_MAX);
+}
+
+// Variação da profundidade reverse-Z do PRÓPRIO plano do receptor num tap a `distance_texels` do centro
+// da imagem da luz. Numa face rasante o footprint estica por `1/cos θ`, então o plano varia
+// `texel·tan θ` por texel; sem este gap cada tap do PCSS/PCF lê o mesmo plano com metros de diferença e
+// o conta como bloqueador — a causa do pontilhado de auto-sombreamento (ficha W25b).
+fn shadow_plane_gap(distance_texels: f32, texel: f32, tan_t: f32, depth_range: f32) -> f32 {
+    return distance_texels * texel * tan_t / depth_range;
+}
+
+// Terminação suave do termo do sol em `n·l` pequeno: `smoothstep(0, SHADOW_GRAZING_FADE_COS, n·l)`.
+fn sun_termination(n_dot_l: f32) -> f32 {
+    let t = clamp(n_dot_l / SHADOW_GRAZING_FADE_COS, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// Visibilidade do sol numa cascata: bias do receptor (normal geométrica + constante + inclinação),
+// gap de plano por tap e PCSS. Fora do mapa devolve 1 (iluminado).
 fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, rot: f32) -> f32 {
     let data = shadow.cascades[c];
     let texel = data.info.y;
     let depth_range = data.info.z;
     let res = f32(shadow.counts.y);
     let cos_t = clamp(dot(n, sun), 0.0, 1.0);
-    let sin_t = sqrt(max(1.0 - cos_t * cos_t, 0.0));
-    // Declive limitado: faces rasantes não geram bias sem fim (SPEC-GI-RT-SOMBRAS §1.2).
-    let tan_t = min(sin_t / max(cos_t, 1e-3), 10.0);
-    let p = world + n * (texel * shadow.params_b.y * sin_t);
+    // Declive limitado (SPEC-GI-RT-SOMBRAS §1.2): acima de ~0,015 de `n·l` o tan fica abaixo do teto.
+    let tan_t = shadow_slope_tan(cos_t);
+    // Origem deslocada proporcionalmente à inclinação, limitada em metros para não soltar o contato.
+    let normal_offset_m = min(texel * shadow.params_b.y * tan_t, SHADOW_NORMAL_OFFSET_MAX_M);
+    let p = world + n * normal_offset_m;
     let clip = data.view_proj * vec4<f32>(p, 1.0);
     let uv_texel = vec2<f32>(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5) * res;
     if (any(uv_texel < vec2<f32>(0.0)) || any(uv_texel >= vec2<f32>(res))) {
@@ -350,18 +379,21 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     let bias_m = texel * (shadow.params_b.z + shadow.params_b.w * tan_t);
     let d_r = clip.z + bias_m / depth_range;
 
-    // Busca de bloqueadores: raio = tan θ · profundidade de busca, em texels, limitado.
+    // Busca de bloqueadores: raio = tan θ · profundidade de busca, em texels, limitado. Cada tap
+    // compara contra o plano do receptor NAQUELE tap (gap de inclinação), não contra o centro.
     let tan_light = shadow.params_a.x;
     let search_texels = clamp(tan_light * shadow.params_a.y / texel, shadow.params_b.x, shadow.params_a.z);
     let blockers = shadow.counts.z;
     var blocker_sum = 0.0;
     var blocker_count = 0.0;
     for (var i = 0u; i < blockers; i = i + 1u) {
-        let p_t = uv_texel + spiral_offset(i, blockers, rot) * search_texels;
+        let offset = spiral_offset(i, blockers, rot) * search_texels;
+        let p_t = uv_texel + offset;
         let q = clamp(vec2<i32>(floor(p_t)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
         let d_s = textureLoad(shadow_map, q, i32(c), 0);
-        if (d_s > d_r) {
-            blocker_sum = blocker_sum + (d_s - d_r) * depth_range;
+        let d_plane = d_r + shadow_plane_gap(length(offset), texel, tan_t, depth_range);
+        if (d_s > d_plane) {
+            blocker_sum = blocker_sum + (d_s - d_plane) * depth_range;
             blocker_count = blocker_count + 1.0;
         }
     }
@@ -379,7 +411,10 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     }
     var lit = 0.0;
     for (var i = 0u; i < filters; i = i + 1u) {
-        lit = lit + lit_bilinear(c, uv_texel + spiral_offset(i, filters, rot) * penumbra_texels, d_r);
+        let offset = spiral_offset(i, filters, rot) * penumbra_texels;
+        // `+1` texel cobre os quatro texels do PCF bilinear ao redor do tap.
+        let d_tap = d_r + shadow_plane_gap(length(offset) + 1.0, texel, tan_t, depth_range);
+        lit = lit + lit_bilinear(c, uv_texel + offset, d_tap);
     }
     return lit / f32(filters);
 }
@@ -427,7 +462,11 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let world = world_from_depth(in.position.xy, depth);
     let sun = normalize(frame.sun_dir.xyz);
     let view = normalize(frame.camera_pos.xyz - world);
-    let n_dot_l = max(dot(normal, sun), 0.0);
+    let n_dot_l_raw = dot(normal, sun);
+    let n_dot_l = max(n_dot_l_raw, 0.0);
+    // Terminação suave (W25b): na faixa rasante o termo do sol esmaece em vez de exibir o auto-sombreamento
+    // como um teste binário (o pontilhado aparece justamente na transição lit/sombra de faces quasi paralelas).
+    let termination = sun_termination(n_dot_l_raw);
     let n_dot_v = max(dot(normal, view), 1e-4);
     let n_dot_h = max(dot(normal, normalize(sun + view)), 0.0);
     let v_dot_h = max(dot(view, normalize(sun + view)), 0.0);
@@ -455,7 +494,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     let spec_brdf = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, n_dot_v, alpha) * f_schlick(v_dot_h, f0);
     // A sombra multiplica só este termo do sol. W20a: a sombra de nuvem 1×1 (neutral 1,0 sem nuvens).
     let cloud_visibility = textureLoad(cloud_shadow, vec2<i32>(0, 0), 0).r;
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility);
+    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * termination);
     // A irradiância do céu entra só como preenchimento difuso declarado (F1, inalterado).
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;
     // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).
