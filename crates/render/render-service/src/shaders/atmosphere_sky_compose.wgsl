@@ -18,6 +18,8 @@ struct ComposeFrame {
     camera_pos: vec4<f32>,
     // x = escala radiação→raster; y = nuvens (0/1); z = noite (0 de dia, 1 com o sol bem abaixo do horizonte); w livre.
     params: vec4<f32>,
+    // W28-N4: x/y = vento desde o cache exibido (m); z = altura média da laje (m); w livre.
+    cloud_shift: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> compose: ComposeFrame;
@@ -29,6 +31,9 @@ struct ComposeFrame {
 const HDR_F16_MAX: f32 = 65504.0;
 const TAU: f32 = 6.2831855;
 const HALF_PI: f32 = 1.5707964;
+// spec: SPEC-ATMOSFERA-V2 §4.1 — tan 80°: limite da reprojeção no zênite (espelho de
+// `clouds_cache::CLOUD_REPROJECT_MAX_TAN`).
+const CLOUD_REPROJECT_MAX_TAN: f32 = 5.6712815;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -67,6 +72,25 @@ fn sky_uv(dir: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(u, asin(clamp(dir.z, 0.0, 1.0)) / HALF_PI);
 }
 
+// W28-N4: desloca a amostra do cache pela paralaxe do vento (`shift_m` desde o cache exibido, laje
+// a `layer_m`): `Δφ = (shift · ê_perp) / r`, com `r = layer / tan(elevação)`. Espelho de
+// `clouds_cache::reproject_uv`.
+fn cloud_uv(dir: vec3<f32>, shift_m: vec2<f32>, layer_m: f32) -> vec2<f32> {
+    var uv = sky_uv(dir);
+    let horizontal = length(dir.xy);
+    if (horizontal > 1e-5) {
+        let e = dir.xy / horizontal;
+        let perp = vec2<f32>(-e.y, e.x);
+        let elevation = uv.y * HALF_PI;
+        let tan_elevation = clamp(tan(elevation), 0.0, CLOUD_REPROJECT_MAX_TAN);
+        let radius = max(max(layer_m, 1.0) / max(tan_elevation, 1e-3), 1.0);
+        let tangential = dot(shift_m, perp);
+        uv.x = uv.x + tangential / (TAU * radius);
+        uv.x = uv.x - floor(uv.x);
+    }
+    return uv;
+}
+
 // Texel com contorno periódico em `x` e borda fixa em `y` (mapa `Rgba32Float`, sem sampler).
 fn cloud_texel(tex: texture_2d<f32>, x: i32, y: i32) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(tex));
@@ -95,7 +119,8 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     let coord = clamp(vec2<i32>(in.position.xy), vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1));
     var color = textureLoad(sky_raw, coord, 0).rgb * compose.params.x;
     if (compose.params.y > 0.5) {
-        let uv = sky_uv(sky_ray(in.position.xy, dims));
+        let dir = sky_ray(in.position.xy, dims);
+        let uv = cloud_uv(dir, compose.cloud_shift.xy, compose.cloud_shift.z);
         let transmittance = sample_cloud(cloud_transmittance, uv).r;
         let radiance = sample_cloud(cloud_radiance, uv).rgb * compose.params.x;
         color = color * transmittance + radiance;

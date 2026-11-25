@@ -12,8 +12,10 @@
 //! `E/π · escala` (`SKY_IRRADIANCE_TO_WORKING`).
 //!
 //! Decisões deixadas em aberto pela ficha:
-//! 1. o vento das nuvens usa `time_seconds = 0` (preview determinística; o vento animado é uma
-//!    decisão do dono, não desta ficha);
+//! 1. W28-N4: as nuvens andam com o relógio do projeto (`time_of_day × 3600` desde 00:00); a prévia
+//!    soma o relógio de parede (desligável por [`CLOUD_LIVE_ANIMATION`]) e o still congela no
+//!    horário do projeto. O cache por direção assa o vento em rebases de [`CLOUD_CACHE_REBASE_M`] e
+//!    a composição reprojeta o mapa entre eles (a sombra fica no máximo um passo atrás);
 //! 2. a sombra de nuvem é a saída 1×1 do `CloudsGpu` no ponto do chão sob a câmera, multiplicando o
 //!    termo solar direto do `fs_direct` (uma amostra para toda a cena, como o módulo entrega);
 //! 3. o disco solar pode passar do teto do `Rgba16Float`; ele é limitado na composição.
@@ -21,7 +23,7 @@
 use bytemuck::{Pod, Zeroable};
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
-use render_atmosphere::clouds_cpu::{CloudLighting, CloudsParams};
+use render_atmosphere::clouds_cpu::{params_with_wind, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
 use render_atmosphere::gpu_params::{SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
@@ -47,6 +49,38 @@ pub const FOG_COMPOSE_WGSL: &str = include_str!("shaders/atmosphere_fog_compose.
 /// Shader da conversão da irradiância 1×1 para a interface do `screen.wgsl`.
 pub const IRRADIANCE_WGSL: &str = include_str!("shaders/atmosphere_irradiance.wgsl");
 
+/// Animação ao vivo das nuvens na **prévia** (W28-N4). A captura (still) ignora o relógio de parede
+/// e usa só o relógio do projeto; `false` desliga a deriva também na prévia.
+pub const CLOUD_LIVE_ANIMATION: bool = true;
+/// Teto do avanço do relógio de parede por quadro (s): um quadro travado não teleporta as nuvens.
+// fonte: ficha W28-N4 — meio segundo absorve um engasgo de quadro sem salto visível na deriva.
+pub const CLOUD_LIVE_MAX_DELTA_S: f64 = 0.5;
+/// Passo de rebase do cache de direção (m): o vento desloca a laje até este valor antes de assar uma
+/// nova geração; entre rebases a composição reprojeta o mapa já calculado (W28-N4, meta ≤ 2 ms).
+/// A sombra no chão é assada junto (fica no máximo este passo atrás do céu reprojetado).
+// fonte: ficha W28-N4 — 64 m mantém a sombra a ≤ 1,6 % do mapa de 4 km e o paralaxe abaixo de 3°.
+pub const CLOUD_CACHE_REBASE_M: f32 = 64.0;
+
+/// Segundos simulados do projeto desde 00:00 da data (`atmosphere.date` + `time_of_day`).
+///
+/// A data ancora o dia; o deslocamento do vento é função da hora dentro dele (24 h = 86 400 s).
+#[must_use]
+pub fn project_seconds(settings: &RenderSettings) -> f32 {
+    (settings.atmosphere.time_of_day * 3600.0) as f32
+}
+
+/// Tempo (s) que desloca as nuvens: still = relógio do projeto; prévia = projeto + relógio de
+/// parede acumulado (se [`CLOUD_LIVE_ANIMATION`]). O still **não** lê o relógio de parede.
+#[must_use]
+pub fn cloud_time_seconds(settings: &RenderSettings, still: bool, wall_seconds: f64) -> f64 {
+    let project = f64::from(project_seconds(settings));
+    if still || !CLOUD_LIVE_ANIMATION {
+        project
+    } else {
+        project + wall_seconds.max(0.0)
+    }
+}
+
 /// Radiação física (cd/m²) → unidades do raster; a mesma escala de `LIGHT_TO_RASTER_SCALE`.
 // spec: SPEC-ATMOSFERA-V2 §2.4 — a radiação do céu entra no buffer HDR na escala do raster.
 pub const SKY_RADIANCE_TO_WORKING: f32 = LIGHT_TO_RASTER_SCALE;
@@ -64,14 +98,17 @@ pub const HDR_F16_MAX_LITERAL: f32 = 65_504.0;
 /// Formato bruto do céu (precisa do disco solar acima do teto do `Rgba16Float`).
 pub const SKY_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
-/// Uniforme da composição do céu (96 B): inversa da view-projection + câmera + escala/noite. As
-/// nuvens são amostradas por direção do pixel (W25a), então a composição precisa reconstruir o raio.
+/// Uniforme da composição do céu (112 B): inversa da view-projection + câmera + escala/noite +
+/// reprojeção do vento. As nuvens são amostradas por direção do pixel (W25a), então a composição
+/// precisa reconstruir o raio; o vento anda em metros (W28-N4) e a amostra desloca por paralaxe.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 struct SkyComposeUniform {
     inv_view_proj: [[f32; 4]; 4],
     camera_pos: [f32; 4],
     params: [f32; 4],
+    /// `(shift_x_m, shift_y_m, altura_da_laje_m, 0)` do vento desde o cache exibido.
+    cloud_shift: [f32; 4],
 }
 
 /// Passos de nuvem/névoa por preset (`SPEC-QUALIDADE-PRESETS`/`SCHEMAS §3.2`).
@@ -233,6 +270,36 @@ pub struct AtmosphereRun {
     pub steps: AtmosphereSteps,
 }
 
+/// Vento (m) do cache por direção (W28-N4): `baked` é a geração em andamento/última e `displayed`
+/// é o conjunto de texturas que está sendo amostrado (a geração anterior segue valendo até a nova
+/// fechar). A diferença `current − displayed` é a reprojeção aplicada na composição.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CloudWindState {
+    baked: [f32; 2],
+    displayed: [f32; 2],
+}
+
+impl CloudWindState {
+    const fn new(wind: [f32; 2]) -> Self {
+        Self { baked: wind, displayed: wind }
+    }
+
+    /// Decide o vento da próxima geração: só reassa com o cache pronto e depois de
+    /// [`CLOUD_CACHE_REBASE_M`]; durante a geração o vento assado fica congelado (chave estável).
+    fn advance(self, current: [f32; 2], ready: bool) -> Self {
+        let dx = current[0] - self.baked[0];
+        let dy = current[1] - self.baked[1];
+        if ready && dx.hypot(dy) >= CLOUD_CACHE_REBASE_M {
+            Self {
+                baked: current,
+                displayed: self.displayed,
+            }
+        } else {
+            self
+        }
+    }
+}
+
 /// Valida na CPU (naga) todos os shaders que o céu físico pode compilar.
 ///
 /// É o *preflight* do fallback automático: se o dispositivo não suporta os limites usados ou um
@@ -377,6 +444,11 @@ pub struct AtmosphereLink {
     _dummy_one: wgpu::Texture,
     dummy_one_view: wgpu::TextureView,
     texture_bytes: u64,
+    /// Vento do cache por direção (W28-N4); `None` sem nuvens.
+    cloud_wind: Option<CloudWindState>,
+    /// Relógio de parede acumulado da prévia (s) e o instante do quadro anterior.
+    preview_wall_seconds: f64,
+    last_wall: Option<std::time::Instant>,
 }
 
 impl AtmosphereLink {
@@ -614,6 +686,9 @@ impl AtmosphereLink {
             _dummy_one: dummy_one,
             dummy_one_view,
             texture_bytes,
+            cloud_wind: None,
+            preview_wall_seconds: 0.0,
+            last_wall: None,
         })
     }
 
@@ -660,13 +735,27 @@ impl AtmosphereLink {
         if !plan.clouds {
             if self.clouds.take().is_some() {
                 self.texture_bytes = self.texture_bytes.saturating_sub(clouds_bytes);
+                self.cloud_wind = None;
             }
             return;
         }
         if self.clouds.is_none() {
             self.clouds = Some(CloudsGpu::new(device, queue, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE));
             self.texture_bytes += clouds_bytes;
+            self.cloud_wind = None;
         }
+    }
+
+    /// Avança e devolve o relógio de parede acumulado da prévia (s), limitado por
+    /// [`CLOUD_LIVE_MAX_DELTA_S`] por quadro. Só é chamado fora do still.
+    fn advance_preview_clock(&mut self) -> f64 {
+        let now = std::time::Instant::now();
+        if let Some(last) = self.last_wall {
+            let delta = now.duration_since(last).as_secs_f64().min(CLOUD_LIVE_MAX_DELTA_S);
+            self.preview_wall_seconds += delta.max(0.0);
+        }
+        self.last_wall = Some(now);
+        self.preview_wall_seconds
     }
 
     fn ensure_fog(&mut self, device: &wgpu::Device, plan: &AtmospherePlan) {
@@ -700,6 +789,9 @@ impl AtmosphereLink {
     }
 
     /// Executa céu físico, nuvens (se ligadas) e a composição em `sky.color` + irradiância 1×1.
+    ///
+    /// `still = true` (captura) congela as nuvens no relógio do projeto; na prévia elas derivam com
+    /// o vento em tempo real (se [`CLOUD_LIVE_ANIMATION`]) e o cache é reprojetado entre rebases.
     #[allow(clippy::too_many_arguments)]
     pub fn encode_sky(
         &mut self,
@@ -712,12 +804,22 @@ impl AtmosphereLink {
         sky_params: &SkyParams,
         settings: &RenderSettings,
         plan: &AtmospherePlan,
+        still: bool,
     ) {
         self.ensure_clouds(device, queue, plan);
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
         self.cloud_run = CloudCacheRun::idle();
+        let mut cloud_shift = [0.0_f32; 2];
+        let mut cloud_layer_m = 1.0_f32;
+        // O still não lê o relógio de parede: o tempo vem só de `date + time_of_day`.
+        let wall_seconds = if still { 0.0 } else { self.advance_preview_clock() };
         if let Some(clouds) = &mut self.clouds {
-            let params = CloudsParams::from_settings(settings, 0.0);
+            let seconds = cloud_time_seconds(settings, still, wall_seconds);
+            let current = wind_displacement_m(&settings.atmosphere.wind, seconds as f32);
+            let ready = clouds.ready();
+            let state = self.cloud_wind.unwrap_or_else(|| CloudWindState::new(current)).advance(current, ready);
+            // A geração assa o vento do rebase; o mapa exibido (anterior) segue valendo até fechar.
+            let params = params_with_wind(settings, state.baked);
             let lighting = CloudLighting::from_settings(settings);
             let center = shadow_center(camera_pos);
             let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
@@ -726,7 +828,22 @@ impl AtmosphereLink {
                 .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                 .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
             // W25a: grava a próxima leva de blocos e troca o cache corrente quando a geração fecha.
-            self.cloud_run = clouds.encode(queue, encoder, &frame, key);
+            let run = clouds.encode(queue, encoder, &frame, key);
+            let state = if run.completed {
+                CloudWindState {
+                    baked: state.baked,
+                    displayed: state.baked,
+                }
+            } else {
+                state
+            };
+            self.cloud_run = run;
+            self.cloud_wind = Some(state);
+            // W28-N4: vento desde o cache exibido; a composição desloca a amostra por paralaxe.
+            cloud_shift = [current[0] - state.displayed[0], current[1] - state.displayed[1]];
+            cloud_layer_m = params.base_height + 0.5 * params.thickness;
+        } else {
+            self.cloud_wind = None;
         }
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
@@ -738,6 +855,7 @@ impl AtmosphereLink {
             inv_view_proj,
             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
             params: [SKY_RADIANCE_TO_WORKING, clouds_on, night, 0.0],
+            cloud_shift: [cloud_shift[0], cloud_shift[1], cloud_layer_m, 0.0],
         };
         queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&compose));
         let (radiance, transmittance) = match &self.clouds {
@@ -911,6 +1029,7 @@ impl AtmosphereLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use render_atmosphere::clouds_cpu::CloudsParams;
 
     fn settings() -> RenderSettings {
         RenderSettings::default()
@@ -1003,5 +1122,57 @@ mod tests {
         assert_eq!(SKY_RADIANCE_TO_WORKING, 7.5e-5);
         assert_eq!(HDR_F16_MAX_LITERAL, 65_504.0);
         assert_eq!(std::mem::size_of::<[f32; 4]>(), 16);
+    }
+
+    /// W28-N4: o relógio do projeto é `time_of_day × 3600` s (6 h = 21 600 s, 14 h = 50 400 s) e o
+    /// still **não** depende do relógio de parede; a prévia soma o relógio acumulado.
+    #[test]
+    fn relogio_do_projeto_e_o_still_nao_le_o_relogio_de_parede() {
+        let mut settings = settings();
+        settings.atmosphere.time_of_day = 6.0;
+        assert_eq!(project_seconds(&settings), 21_600.0);
+        assert_eq!(cloud_time_seconds(&settings, true, 0.0), 21_600.0);
+        assert_eq!(cloud_time_seconds(&settings, true, 999.0), 21_600.0);
+        assert_eq!(cloud_time_seconds(&settings, true, -5.0), 21_600.0);
+        let preview = cloud_time_seconds(&settings, false, 12.5);
+        let expected = if CLOUD_LIVE_ANIMATION { 21_612.5 } else { 21_600.0 };
+        assert_eq!(preview, expected);
+        settings.atmosphere.time_of_day = 14.0;
+        assert_eq!(project_seconds(&settings), 50_400.0);
+    }
+
+    /// Mesmo horário ⇒ mesmo offset e mesma chave de cache, mesmo com relógios de parede
+    /// diferentes no still (o cache não recomeça entre quadros da captura).
+    #[test]
+    fn mesmo_horario_mesma_chave_de_cache_no_still() {
+        let mut settings = settings();
+        settings.atmosphere.time_of_day = 9.0;
+        settings.atmosphere.wind.strength = 0.5;
+        settings.atmosphere.wind.direction = 0.0;
+        let params = CloudsParams::from_settings(&settings, project_seconds(&settings));
+        // 20 · 0,5 · 32 400 = 324 000 m; offsetX/Z default = 0.
+        assert_eq!(params.offset, [324_000.0, 0.0]);
+        let late = CloudsParams::from_settings(&settings, cloud_time_seconds(&settings, true, 42.0) as f32);
+        assert_eq!(params, late);
+        let lighting = CloudLighting::from_settings(&settings);
+        let key = cache_key(&params, &lighting, 96, 12, [0.0, 0.0]);
+        assert_eq!(key, cache_key(&late, &lighting, 96, 12, [0.0, 0.0]));
+        assert_ne!(key.value(), 0);
+    }
+
+    /// O rebase do cache: só com o cache pronto e depois de 64 m de vento; durante a geração o
+    /// vento assado fica congelado (a chave não muda a cada quadro).
+    #[test]
+    fn rebase_do_cache_so_acontece_pronto_e_depois_do_passo() {
+        assert_eq!(CLOUD_CACHE_REBASE_M, 64.0);
+        let start = CloudWindState::new([0.0, 0.0]);
+        assert_eq!(start.advance([63.9, 0.0], true).baked, [0.0, 0.0]);
+        assert_eq!(start.advance([500.0, 0.0], false).baked, [0.0, 0.0]);
+        let rebased = start.advance([0.0, 64.0], true);
+        assert_eq!(rebased.baked, [0.0, 64.0]);
+        assert_eq!(rebased.displayed, [0.0, 0.0], "o mapa antigo segue exibido até fechar");
+        // Diagonal: o passo é o módulo do vetor (64, 64) = 90 m, acima do limiar.
+        assert_eq!(start.advance([64.0, 64.0], true).baked, [64.0, 64.0]);
+        assert_eq!(start.advance([32.0, 64.0], true).baked, [32.0, 64.0]);
     }
 }

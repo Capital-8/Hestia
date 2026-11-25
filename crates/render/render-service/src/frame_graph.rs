@@ -1156,6 +1156,7 @@ impl FrameGraph {
                 &sky,
                 settings,
                 &atmosphere_plan,
+                still,
             );
             sky_backend(true)
         } else {

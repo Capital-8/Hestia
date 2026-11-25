@@ -19,6 +19,10 @@
 //! perfil vertical por tipo (estrato/cúmulo/cúmulo-nimbo), forma = remap da textura 128³ pela
 //! cobertura e erosão das bordas pela textura 32³ distorcida pelo curl (grupo de bindings 2).
 //!
+//! W28-N4: o vento vira deslocamento em metros (`20 · força · segundos`, segundos desde 00:00 do
+//! projeto) somado ao offset do weather e, em domínios da forma, ao ruído 3D. A ligação assa o vento
+//! no cache por direção, reprojeta o mapa entre rebases (paralaxe) e mantém a sombra no mesmo offset.
+//!
 //! Desvios declarados: laje **horizontal local** (mundo Z-up); `weather`/`cirrus` são ruído fBm
 //! **procedural com semente fixa** (§8.1); `contrails` (§4.5) fica como parâmetro desligado; a
 //! translação da câmera é ignorada no cache de direção (o Sol/vento não mudam); a fórmula de §4.1
@@ -229,7 +233,8 @@ pub const CLOUD_SEED_WEATHER_G: u32 = 7331;
 pub const CLOUD_SEED_WEATHER_B: u32 = 31337;
 pub const CLOUD_SEED_CIRRUS: u32 = 4242;
 pub const CLOUD_SEED_CIRRUS_TEX: u32 = 5150;
-// ficha W14b §4.1 — vento: 0..1 do contrato mapeia 0..20 m/s de deslocamento do domínio.
+// ficha W14b §4.1 — vento: 0..1 do contrato mapeia 0..20 m/s de velocidade do campo (W28-N4: o
+// deslocamento é `20 · força · segundos` metros, com `segundos` desde 00:00 do projeto).
 pub const CLOUD_WIND_SPEED_MAX: f32 = 20.0;
 
 /// Uniforme de um bloco (208 B), espelho de `CloudsFrame` em `clouds.wgsl`.
@@ -255,7 +260,8 @@ pub struct CloudsUniform {
     pub ground_light: [f32; 4],
     /// `(base_m, espessura_m, densidade, variedade)`.
     pub cloud: [f32; 4],
-    /// `(offset_x, offset_z, vento_x, vento_z)` em m (deslocam o domínio horizontal).
+    /// `(offset_x, offset_z, vento_x, vento_z)` — os dois primeiros em m (weather) e os dois
+    /// últimos em domínios da forma (`vento_m ÷ (1,5·espessura)`).
     pub cloud_offset: [f32; 4],
     /// `(cirros, 0, 0, 0)` — `contrails` não é desenhado nesta frente.
     pub cirrus: [f32; 4],

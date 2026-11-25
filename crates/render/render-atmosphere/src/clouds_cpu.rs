@@ -26,12 +26,14 @@ use crate::clouds::{
 };
 use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
-use render_core::settings::RenderSettings;
+use render_core::settings::{RenderSettings, Wind};
 
 /// Parâmetros das nuvens (§4.1–§4.5 e `SCHEMAS §1`).
 ///
 /// `offset`/`wind_offset` são deslocamentos no plano **horizontal** (x, y no mundo Z-up); os nomes
-/// `offset_x`/`offset_z` do contrato vêm da convenção Y-up do Enscape.
+/// `offset_x`/`offset_z` do contrato vêm da convenção Y-up do Enscape. O vento entra em `offset`
+/// em **metros** (desloca o mapa de clima) e em `wind_offset` em **domínios** (o mesmo deslocamento
+/// ÷ `1,5·thickness`, para a forma 3D andar junto).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CloudsParams {
     /// Base da laje (m).
@@ -46,9 +48,9 @@ pub struct CloudsParams {
     pub cirrus: f32,
     /// Nº de "aviões" dos contrails (§4.5); desligado nesta frente.
     pub contrails: u32,
-    /// Deslocamento horizontal fixo do weather (m).
+    /// Deslocamento horizontal do weather (m): `offsetX/Z` do contrato + vento × tempo.
     pub offset: [f32; 2],
-    /// Deslocamento horizontal do domínio de ruído pelo vento (m).
+    /// Deslocamento do domínio de ruído em **domínios** (metros ÷ `1,5·thickness`).
     pub wind_offset: [f32; 2],
 }
 
@@ -68,23 +70,49 @@ impl Default for CloudsParams {
 }
 
 impl CloudsParams {
-    /// Deriva os parâmetros do contrato; `time_seconds` desloca o domínio pelo vento (determinístico).
+    /// Deriva os parâmetros do contrato; `time_seconds` desloca o campo pelo vento (determinístico).
+    ///
+    /// Equivale a [`params_with_wind`] com o deslocamento de [`wind_displacement_m`]: o vento anda
+    /// `CLOUD_WIND_SPEED_MAX · força · tempo` metros no plano horizontal, na direção do contrato.
     #[must_use]
     pub fn from_settings(settings: &RenderSettings, time_seconds: f32) -> Self {
-        let clouds = &settings.atmosphere.clouds;
-        let wind = &settings.atmosphere.wind;
-        let angle = (wind.direction as f32).to_radians();
-        let speed = CLOUD_WIND_SPEED_MAX * (wind.strength as f32) * time_seconds;
-        Self {
-            base_height: clouds.base_height as f32,
-            thickness: clouds.thickness as f32,
-            density: clouds.density as f32,
-            variety: clouds.variety as f32,
-            cirrus: clouds.cirrus as f32,
-            contrails: clouds.contrails,
-            offset: [clouds.offset_x as f32, clouds.offset_z as f32],
-            wind_offset: [angle.cos() * speed, angle.sin() * speed],
-        }
+        params_with_wind(settings, wind_displacement_m(&settings.atmosphere.wind, time_seconds))
+    }
+}
+
+/// Deslocamento horizontal do vento em **metros** para `seconds` segundos simulados.
+///
+/// Conversão documentada: `wind.strength` (0..1) vira `0..CLOUD_WIND_SPEED_MAX` m/s (20 m/s), então
+/// `|deslocamento| = 20 · força · segundos`. `wind.direction` é em graus, a mesma convenção do
+/// `offset` do contrato (0° = +x, 90° = +y no mundo Z-up).
+#[must_use]
+pub fn wind_displacement_m(wind: &Wind, seconds: f32) -> [f32; 2] {
+    let angle = (wind.direction as f32).to_radians();
+    let speed = CLOUD_WIND_SPEED_MAX * (wind.strength as f32) * seconds;
+    [angle.cos() * speed, angle.sin() * speed]
+}
+
+/// Parâmetros com um deslocamento de vento explícito em metros (o resto vem do contrato).
+///
+/// O `offset` do weather vira `offsetX/Z + vento` (metros) e o domínio da forma recebe o mesmo
+/// deslocamento em domínios (`vento ÷ (1,5·thickness)`), para o mapa de clima e o ruído 3D andarem
+/// juntos. O cache por direção assa uma versão deste com o vento do início da geração.
+#[must_use]
+pub fn params_with_wind(settings: &RenderSettings, wind_m: [f32; 2]) -> CloudsParams {
+    let clouds = &settings.atmosphere.clouds;
+    let thickness = clouds.thickness as f32;
+    // `density_at_with` divide o mundo por `thickness · CLOUD_NOISE_DOMAIN`; o vento em metros vira
+    // o mesmo deslocamento nesse domínio. O piso de 1 m evita divisão por zero em settings inválidos.
+    let domain = (thickness * CLOUD_NOISE_DOMAIN).max(1.0);
+    CloudsParams {
+        base_height: clouds.base_height as f32,
+        thickness,
+        density: clouds.density as f32,
+        variety: clouds.variety as f32,
+        cirrus: clouds.cirrus as f32,
+        contrails: clouds.contrails,
+        offset: [clouds.offset_x as f32 + wind_m[0], clouds.offset_z as f32 + wind_m[1]],
+        wind_offset: [wind_m[0] / domain, wind_m[1] / domain],
     }
 }
 
@@ -861,6 +889,37 @@ mod tests {
             }
         }
         assert!(estritamente_menor, "nenhuma borda foi erodida");
+    }
+
+    /// W28-N4: o vento anda em metros (`20 · força · segundos`) no plano horizontal e entra no
+    /// `offset` do weather e no domínio da forma. Literais: força 0,5 → 10 m/s; 6 h = 21 600 s ⇒
+    /// 216 000 m; `offsetX = 100` e `offsetZ = -50` do contrato somam; o domínio é 1,5·800 = 1 200 m.
+    #[test]
+    fn vento_anda_com_o_relogio_e_bate_com_os_literais() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.wind.strength = 0.5;
+        settings.atmosphere.wind.direction = 0.0;
+        settings.atmosphere.clouds.offset_x = 100.0;
+        settings.atmosphere.clouds.offset_z = -50.0;
+        let params = CloudsParams::from_settings(&settings, 21_600.0);
+        assert_eq!(params.offset, [216_100.0, -50.0]);
+        // cos 0° = 1 e sin 0° = 0 em f32: 216 000 / 1 200 = 180 domínios.
+        assert_eq!(params.wind_offset, [180.0, 0.0]);
+        assert_eq!(params.thickness, 800.0);
+
+        // Mesmo tempo ⇒ mesmo offset (determinismo); uma hora depois, o dobro do deslocamento.
+        assert_eq!(params, CloudsParams::from_settings(&settings, 21_600.0));
+        let later = CloudsParams::from_settings(&settings, 43_200.0);
+        assert_eq!(later.offset, [432_100.0, -50.0]);
+        assert_eq!(later.wind_offset, [360.0, 0.0]);
+
+        // Direção 90° desloca em +y; a força escala linearmente. O `offsetX = 100` do contrato
+        // permanece (cos 90° ≈ −4,37e−8 ⇒ −0,009 m).
+        let mut east = settings.clone();
+        east.atmosphere.wind.direction = 90.0;
+        let east = CloudsParams::from_settings(&east, 21_600.0);
+        assert!((east.offset[0] - 100.0).abs() < 0.02, "cos 90° ≈ 0: {}", east.offset[0]);
+        assert_eq!(east.offset[1], 215_950.0);
     }
 
     /// A densidade é determinística (FNV dos bits em três execuções) e o vento desloca o domínio.

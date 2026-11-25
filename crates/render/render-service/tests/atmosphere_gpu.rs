@@ -14,7 +14,7 @@ use render_core::settings::RenderSettings;
 use render_core::Tier;
 use render_raster::readback::{fill_depth_texture, read_texture};
 use render_raster::{FrameTargets, GpuContext, GpuError};
-use render_service::atmosphere_link::{AtmosphereLink, AtmospherePlan, SKY_RADIANCE_TO_WORKING};
+use render_service::atmosphere_link::{project_seconds, AtmosphereLink, AtmospherePlan, SKY_RADIANCE_TO_WORKING};
 
 const IDENTITY: [[f32; 4]; 4] = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
 
@@ -102,7 +102,18 @@ fn ligacao_do_ceu_bate_com_a_referencia_em_cpu() {
         let camera = [-direction[0], -direction[1], -direction[2]];
         {
             let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.sky") });
-            link.encode_sky(&gpu.device, &gpu.queue, &mut encoder, &targets, IDENTITY, camera, &sky_params, &settings, &plan);
+            link.encode_sky(
+                &gpu.device,
+                &gpu.queue,
+                &mut encoder,
+                &targets,
+                IDENTITY,
+                camera,
+                &sky_params,
+                &settings,
+                &plan,
+                true,
+            );
             gpu.queue.submit(Some(encoder.finish()));
         }
         let pixel = read_rgba16(&gpu, &targets.sky_color.texture, 1, 1)[0];
@@ -133,7 +144,18 @@ fn ligacao_das_nuvens_bate_com_a_referencia_em_cpu_no_preset_high() {
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("teste.nuvens") });
-        link.encode_sky(&gpu.device, &gpu.queue, &mut encoder, &targets, IDENTITY, camera, &sky_params, &settings, &plan);
+        link.encode_sky(
+            &gpu.device,
+            &gpu.queue,
+            &mut encoder,
+            &targets,
+            IDENTITY,
+            camera,
+            &sky_params,
+            &settings,
+            &plan,
+            true,
+        );
         gpu.queue.submit(Some(encoder.finish()));
         if link.cloud_cache_ready() {
             break;
@@ -144,7 +166,7 @@ fn ligacao_das_nuvens_bate_com_a_referencia_em_cpu_no_preset_high() {
 
     let direction = [0.0, 0.0, 1.0];
     let cpu_sky = bruneton_cpu::sky_radiance_cpu(50.0, direction, sky_params.sun_direction);
-    let clouds = CloudsParams::from_settings(&settings, 0.0);
+    let clouds = CloudsParams::from_settings(&settings, project_seconds(&settings));
     let lighting = CloudLighting::from_settings(&settings);
     let ray = cloud_march([0.0, 0.0, 0.0], direction, &clouds, &lighting, 0);
     let expected = [0, 1, 2].map(|channel| (cpu_sky[channel] * ray.transmittance + ray.radiance[channel]) * SKY_RADIANCE_TO_WORKING);
