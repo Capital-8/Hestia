@@ -14,11 +14,12 @@ use crate::clouds::{
     CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW,
     CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
     CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_DENSITY_BASE, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_STEPS,
-    CLOUD_LIGHT_STEP_M, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING,
-    CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_NOISE_FREQ, CLOUD_NOISE_OCTAVES, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD,
-    CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_NOISE,
-    CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN,
-    CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M,
+    CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_NOISE_FREQ,
+    CLOUD_NOISE_OCTAVES, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR,
+    CLOUD_POWDER_STRENGTH, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_NOISE, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R,
+    CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES,
+    CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
 };
 use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
@@ -89,7 +90,8 @@ impl CloudsParams {
 pub struct CloudLighting {
     /// Direção do sol normalizada (mundo, Z-up; aponta para o sol).
     pub sun_direction: [f32; 3],
-    /// Irradiância solar que chega à nuvem por canal (já atenuada pela atmosfera).
+    /// Irradiância solar que chega à nuvem por canal (já atenuada pela atmosfera): fluxo
+    /// perpendicular ao feixe com o sol baixo e fluxo de plano horizontal acima de 30°.
     pub sun_irradiance: [f32; 3],
     /// Irradiância difusa do céu na **base** da laje por canal.
     pub sky_irradiance: [f32; 3],
@@ -102,8 +104,9 @@ pub struct CloudLighting {
 impl CloudLighting {
     /// Iluminação física da camada: sol direto + ambiente da LUT de irradiância, ambos de
     /// `bruneton_cpu`/`multiplo` nas altitudes da laje. O sol baixo escurece e avermelha
-    /// sozinho, pela transmitância espectral da atmosfera (`SPEC-ATMOSFERA-V2 §2.3`); o céu é
-    /// amostrado na base e no topo (a amostra interpola por altura) e o chão devolve
+    /// sozinho, pela transmitância espectral da atmosfera (`SPEC-ATMOSFERA-V2 §2.3`); abaixo de
+    /// 30° o fluxo do sol passa a ser o perpendicular ao feixe (a fase HG já traz a geometria) e o
+    /// céu é amostrado na base e no topo (a amostra interpola por altura); o chão devolve
     /// `ALBEDO_SOLO · E_solo` para a base da nuvem (§2.1).
     #[must_use]
     pub fn from_settings(settings: &RenderSettings) -> Self {
@@ -115,7 +118,14 @@ impl CloudLighting {
         let middle_km = 0.5 * (base_km + top_km);
         let mu_s = f64::from(sun[2]);
         let intensity = settings.atmosphere.sun.intensity;
-        let direct = crate::bruneton_cpu::direct_irradiance(middle_km, mu_s);
+        // O sol da nuvem usa o fluxo perpendicular ao feixe (a fase HG já resolve a geometria
+        // sol–observador). Acima de 30° o modelo calibrado de camada horizontal é mantido
+        // (fluxo × sin); perto do horizonte a camada falha e o fluxo perpendicular evita o
+        // escurecimento de ~7× que apagava o topo.
+        let horizontal = crate::bruneton_cpu::direct_irradiance(middle_km, mu_s);
+        let perpendicular = crate::bruneton_cpu::direct_illuminance(middle_km, mu_s);
+        let low_sun = f64::from(smooth01(CLOUD_LOW_SUN_MAX_SIN, CLOUD_LOW_SUN_FULL_SIN, sun[2]));
+        let direct = [0, 1, 2].map(|c| horizontal[c] + (perpendicular[c] - horizontal[c]) * low_sun);
         let sky_base = crate::multiplo::irradiancia_indireta(base_km.max(0.0), mu_s);
         let sky_top = crate::multiplo::irradiancia_indireta(top_km.max(0.0), mu_s);
         let sky_ground = crate::multiplo::irradiancia_indireta(0.0, mu_s);
@@ -468,6 +478,12 @@ pub fn horizon_fade(dir: [f32; 3]) -> f32 {
 }
 
 /// Profundidade óptica até o sol a partir de `p`: `Σ ρ(p + k·30 m·sun)·30` (§4.3).
+///
+/// No rasante a mesma coluna de nuvem é atravessada na diagonal (`1/sun.z` mais longa) e a laje
+/// plana escurece o topo inteiro, que na natureza é convexo e deixa a luz sair pela face superior.
+/// Abaixo de 30° de elevação o τ passa a ser limitado pela coluna **vertical** até o topo (a saída
+/// mais curta, integrada pelo trapézio para não inflar o primeiro passo de 30 m); a correção entra
+/// suavemente entre 30° e ~17° e com o sol a pino não existe, então o meio-dia não muda.
 #[must_use]
 pub fn light_tau(p: [f32; 3], params: &CloudsParams, sun: [f32; 3]) -> f32 {
     if sun[2] <= 0.0 {
@@ -483,7 +499,31 @@ pub fn light_tau(p: [f32; 3], params: &CloudsParams, sun: [f32; 3]) -> f32 {
             q[2] + sun[2] * CLOUD_LIGHT_STEP_M,
         ];
     }
-    tau
+    if sun[2] >= CLOUD_LOW_SUN_MAX_SIN {
+        return tau;
+    }
+    let h = if params.thickness > 0.0 {
+        (p[2] - params.base_height) / params.thickness
+    } else {
+        0.0
+    };
+    if h <= CLOUD_LIGHT_VERTICAL_FROM_H {
+        return tau;
+    }
+    let mut vertical = 0.0;
+    let mut qz = p;
+    // Passo adaptativo: os 12 passos verticais cobrem o resto da laje a partir de `p`, para a
+    // coluna até o topo não ser truncada em 360 m perto da face superior.
+    let remaining = (1.0 - h).max(0.0) * params.thickness;
+    let vertical_step = (remaining / CLOUD_LIGHT_STEPS as f32).min(CLOUD_LIGHT_STEP_M);
+    for _ in 0..CLOUD_LIGHT_STEPS {
+        let low = density_at(qz, params);
+        qz[2] += vertical_step;
+        let high = density_at(qz, params);
+        vertical += 0.5 * (low + high) * vertical_step;
+    }
+    let weight = smooth01(CLOUD_LOW_SUN_MAX_SIN, CLOUD_LOW_SUN_FULL_SIN, sun[2]);
+    lerp(tau, tau.min(vertical), weight)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -911,6 +951,75 @@ mod tests {
             "R/B topo 17:30 {:.3} vs meio-dia {:.3}",
             razao(top_dusk),
             razao(top_noon)
+        );
+    }
+
+    /// Cenário da REF-praca (São Paulo, 21/03): às 17:30 o sol fica a ~8° (sin = 0,145).
+    fn lighting_at_sp(time: f64) -> CloudLighting {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.date = "2026-03-21".to_owned();
+        settings.atmosphere.latitude = -23.55;
+        settings.atmosphere.longitude = -46.63;
+        settings.atmosphere.time_zone = -3;
+        settings.atmosphere.time_of_day = time;
+        CloudLighting::from_settings(&settings)
+    }
+
+    /// W28-N2b: com o sol a 8° a luz chegava à nuvem como irradiância de **plano horizontal**
+    /// (×sin 8° ≈ 0,145) e a marcha de luz atravessava a laje no rasante (τ ≈ 3,3), então até o
+    /// topo virava silhueta cinza. O fluxo perpendicular ao feixe e o limite de τ pela coluna
+    /// vertical devolvem o topo dourado: medido, razão 2,03 sobre o céu na mesma direção e
+    /// R/B = 1,96 (τ = 2,11). Sem as duas correções a razão ficava abaixo de 0,2.
+    #[test]
+    fn fim_da_tarde_o_topo_virado_para_o_sol_ganha_do_ceu() {
+        let dusk = lighting_at_sp(17.5);
+        let clouds = params(0.6);
+        // Coluna densa do weather (semente fixa), no alto da laje: o topo que o sol rasante ilumina.
+        let top = [1800.0, -4200.0, 1200.0 + 0.88 * 800.0];
+        let rho = density_at(top, &clouds);
+        assert!(rho > 0.1, "sem nuvem no ponto do teste: ρ = {rho}");
+        let tau = light_tau(top, &clouds, dusk.sun_direction);
+        assert!(tau < 2.5, "τ do sol no topo {tau} (rasante sem o limite vertical dava ~3,3)");
+        let cloud = sample_light(top, rho, tau, &clouds, &dusk, 1.0);
+        let sky = crate::bruneton_cpu::sky_radiance_cpu(0.0, dusk.sun_direction, dusk.sun_direction);
+        let razao = luminance(cloud) / luminance(sky);
+        assert!(razao >= 1.2, "topo {cloud:?} vs céu {sky:?} (razão {razao:.2})");
+        assert!(cloud[0] / cloud[2] > 1.3, "topo não dourado: {:?} (R/B {:.2})", cloud, cloud[0] / cloud[2]);
+    }
+
+    /// Ao meio-dia (equador de 21/03, sol a pino) nada muda: a irradiância perpendicular ao feixe
+    /// é a mesma do plano horizontal com μ_s = 1 e a correção de rasante só entra abaixo de 30°.
+    /// Os literais são os do código anterior (medidos antes da W28-N2b), tolerância de 5 %.
+    #[test]
+    fn meio_dia_nao_muda_mais_de_cinco_por_cento() {
+        const ANTES: [f32; 3] = [100_812.734, 118_091.15, 110_302.59];
+        const TOPO_ANTES: [f32; 3] = [168_377.78, 198_675.8, 189_247.55];
+        let noon = lighting_at(12.0);
+        assert!(noon.sun_direction[2] > 0.999, "o cenário do teste precisa do sol a pino");
+        for (channel, antes) in ANTES.iter().enumerate() {
+            let relative = (noon.sun_irradiance[channel] - antes).abs() / antes;
+            assert!(relative <= 0.05, "canal {channel}: {:.4} de mudança no sol", relative);
+        }
+        // O mesmo no meio-dia da REF-praca (São Paulo, sol a 66°): o gate de sol baixo mantém o
+        // fluxo de camada horizontal que estava calibrado.
+        const SP_ANTES: [f32; 3] = [92_016.65, 107_123.945, 99_171.61];
+        let noon_sp = lighting_at_sp(12.0);
+        for (channel, antes) in SP_ANTES.iter().enumerate() {
+            let relative = (noon_sp.sun_irradiance[channel] - antes).abs() / antes;
+            assert!(relative <= 0.05, "São Paulo, canal {channel}: {:.4} de mudança", relative);
+        }
+        let clouds = params(0.6);
+        let top = sample_light(at(0.9), 0.05, 0.5, &clouds, &noon, 1.0);
+        for (channel, antes) in TOPO_ANTES.iter().enumerate() {
+            let relative = (top[channel] - antes).abs() / antes;
+            assert!(relative <= 0.05, "canal {channel}: {:.4} de mudança no topo", relative);
+        }
+        // Com o sol a pino a correção de rasante nem é calculada (`sun.z ≥ 0,5`): τ da diagonal.
+        let diagonal = light_tau(at(0.9), &clouds, noon.sun_direction);
+        let vertical = light_tau(at(0.9), &clouds, [0.0, 0.0, 1.0]);
+        assert!(
+            (diagonal - vertical).abs() <= 0.05 * vertical,
+            "τ do topo ao meio-dia mudou: {diagonal} vs {vertical}"
         );
     }
 

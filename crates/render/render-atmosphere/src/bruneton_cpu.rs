@@ -269,13 +269,24 @@ pub fn sun_illuminance_channels() -> [f64; 3] {
     SOLAR_IRRADIANCE_RGB.map(|i| k * i)
 }
 
-/// Iluminância direta do sol sobre um plano horizontal a `altitude_km`, com `μ_s`: `E · T_sun · max(μ_s, 0)`.
+/// Iluminância direta do sol **perpendicular ao feixe** a `altitude_km`: `E · T_sun`.
+///
+/// É o fluxo que alimenta a função de fase do espalhamento volumétrico (nuvens): a geometria
+/// sol–observador já está na fase HG, então o cosseno do zênite não entra. O `max(μ_s, 0)` de
+/// [`direct_irradiance`] é a projeção num plano horizontal (superfícies) e, aplicado também à
+/// nuvem, contava a geometria duas vezes — com o sol a 8° reduzia a luz direta em ~7×.
 #[must_use]
-pub fn direct_irradiance(altitude_km: f64, mu_s: f64) -> [f64; 3] {
+pub fn direct_illuminance(altitude_km: f64, mu_s: f64) -> [f64; 3] {
     let r = R_BOTTOM_KM + altitude_km;
     let e = sun_illuminance_channels();
     let t = sun_transmittance(cached_transmittance(), r, mu_s);
-    [0, 1, 2].map(|c| e[c] * t[c] * mu_s.max(0.0))
+    [0, 1, 2].map(|c| e[c] * t[c])
+}
+
+/// Iluminância direta do sol sobre um plano horizontal a `altitude_km`, com `μ_s`: `E · T_sun · max(μ_s, 0)`.
+#[must_use]
+pub fn direct_irradiance(altitude_km: f64, mu_s: f64) -> [f64; 3] {
+    direct_illuminance(altitude_km, mu_s).map(|value| value * mu_s.max(0.0))
 }
 
 /// Irradiância 64×16 (x: μ_s em `[−1, 1]`, y: altitude em `[R_b, R_t]`, §3.3). Linha-maior.
