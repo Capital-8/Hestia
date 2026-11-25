@@ -20,6 +20,7 @@ export { ErroEsquadriaCelula } from './curtainOpeningCommands.ts';
 export { embutirNaCortina, folgasDaRegiao, folhaMinima, retanguloDaRegiao, type FolgasRegiao, type Retangulo } from './curtainOpening.ts';
 export { t as tDoModelo, type Key as ChaveModelo } from './i18n.ts';
 export * from './queries.ts';
+export * from './projetoDaPlanta.ts';
 export * from './semEsquadrias.ts';
 export * from './hostedOffset.ts';
 export * from './ids.ts';
@@ -114,6 +115,27 @@ export { materialReferences } from './pluginContentCommands.ts'; // SUPLEMENTOS:
 export * from './areaPlan.ts';
 export * from './viewProfile.ts';
 export * from './areaPlanCommands.ts';
+export * from './planView.ts';
+export * from './planViewCommands.ts';
+export * from './view3dViews.ts';
+export * from './view3dViewCommands.ts';
+export * from './discipline.ts';
+// `disciplinaDaCategoria` no barril é a versão por projeto (remapeamento + registro): a do registro puro continua em
+// `registroCategorias.ts` e é re-exportada abaixo; o export explícito aqui resolve o nome ambíguo.
+export {
+  apresentacaoDaCategoria,
+  disciplinaDaCategoria,
+  disciplinaExiste,
+  disciplinasDoProjeto,
+  perfilDaDisciplina,
+  podeEditar,
+  presetApresentacao,
+  tomDaCategoria,
+  type DisciplineProfile,
+  type ProjectDiscipline,
+} from './disciplineProfile.ts';
+export * from './disciplineProfileCommands.ts';
+export * from './registroCategorias.ts';
 export * from './grid.ts';
 export * from './dimensionSettings.ts';
 export * from './units.ts';
@@ -145,3 +167,5 @@ export * from './pluginScheduleUnits.ts'; // SUPLEMENTOS: quantitativos nas unid
 export * from './familia/index.ts';
 export * from './furniture/index.ts';
 export * from './facePaint.ts';
+export * from './collabTypes.ts';
+export * from './collabHistory.ts';

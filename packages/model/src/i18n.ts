@@ -45,6 +45,8 @@ const PT = {
   md_tpl_building10_desc: 'Núcleo de circulação central e quatro unidades por andar; lajes e pisos param no núcleo.',
   md_tpl_studio: 'Quitinete',
   md_tpl_studio_desc: 'Ambiente único com banheiro, para testar rápido.',
+  md_tpl_casa_disciplinas: 'Teste de disciplinas (completo)',
+  md_tpl_casa_disciplinas_desc: 'Dois pavimentos de 6 × 8 m com todas as categorias gráficas, componentes de cada disciplina, oito plantas de disciplina, anotações de teste e uma prancha com Estrutura e Elétrico.',
 
   // ---- templates: tipos e vistas próprias ----------------------------------------------------------------
   md_tpl_pd_slab: 'Laje maciça 19 (prédio)',
@@ -73,6 +75,26 @@ const PT = {
   md_cat_room: 'ambiente',
   md_cat_annotation: 'anotação',
   md_cat_generic: 'objeto importado',
+  md_cat_column: 'pilar',
+  md_cat_beam: 'viga',
+  md_cat_footing: 'sapata',
+  md_cat_ceiling: 'forro',
+  md_cat_ramp: 'rampa',
+  md_cat_component: 'componente',
+  md_cat_plumbing_fixture: 'aparelho hidrossanitário',
+  md_cat_electrical_fixture: 'dispositivo elétrico',
+  md_cat_mechanical_equipment: 'equipamento de HVAC',
+
+  // ---- disciplinas e tons (decisão 0060) --------------------------------------------------------------
+  md_disc_arquitetura: 'Arquitetura',
+  md_disc_estrutura: 'Estrutura',
+  md_disc_hidrossanitario: 'Hidrossanitário',
+  md_disc_eletrico: 'Elétrico',
+  md_disc_hvac: 'HVAC',
+  md_tone_hidden: 'Oculto',
+  md_tone_halftone: 'Meio-tom',
+  md_tone_normal: 'Normal',
+  md_cmd_discipline_invalid: 'Disciplina desconhecida: "{id}"',
 
   // ---- papel da elevação ----------------------------------------------------------------------------------
   md_role_north: 'Norte',
@@ -278,6 +300,7 @@ const PT = {
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nível inexistente',
   md_area_plan_missing: 'Planta de área inexistente',
+  md_plan_view_missing: 'Planta inexistente',
   md_view_missing: 'Vista inexistente',
 
   // ---- comandos: validações -------------------------------------------------------------------------------
@@ -365,6 +388,14 @@ const PT = {
   md_cmd_separator_coords: 'As coordenadas da linha de separação devem ser números finitos.',
   md_cmd_separator_two_points: 'A linha de separação precisa de dois pontos distintos.',
   md_cmd_plan_id_exists: 'Já existe planta de área com este id',
+  md_cmd_plan_view_id_exists: 'Já existe planta com este id',
+  md_cmd_disc_missing: 'Disciplina do projeto inexistente: {id}',
+  md_cmd_disc_id_invalid: 'Identificador de disciplina inválido: {id}',
+  md_cmd_disc_exists: 'Já existe uma disciplina com este id',
+  md_cmd_disc_builtin: 'Disciplina embutida não pode ser alterada nem removida: {id}',
+  md_cmd_disc_name: 'A disciplina precisa de nome (até 60 caracteres)',
+  md_cmd_disc_category: 'Categoria gráfica desconhecida: {category}',
+  md_cmd_disc_tone: 'Tom desconhecido: {tone}',
   md_cmd_tag_wrong_plan: 'A etiqueta aponta para outra planta',
   md_cmd_tag_id_exists: 'Já existe etiqueta com este id na planta',
   md_cmd_room_tag_exists: 'Este ambiente já tem etiqueta nesta planta',
@@ -443,6 +474,13 @@ const PT = {
   md_v3d_exists: 'Ponto de vista 3D já existe',
   md_v3d_order_incomplete: 'A ordem dos pontos de vista 3D está incompleta.',
   md_v3d_order_unknown: 'A ordem dos pontos de vista 3D cita um ponto inexistente.',
+  md_v3dview_missing: 'Vista 3D salva inexistente: {id}',
+  md_v3dview_id_invalid: 'A vista 3D precisa de um id válido.',
+  md_v3dview_id_exists: 'Já existe vista 3D com este id: {id}',
+  md_v3dview_name_required: 'A vista 3D precisa de nome.',
+  md_v3dview_name_exists: 'Já existe vista 3D chamada "{name}".',
+  md_v3dview_camera: 'A câmera da vista 3D precisa de ângulos finitos, distância maior que zero e alvo finito.',
+  md_v3dview_settings: 'Os gráficos da vista 3D são inválidos.',
 
   // ---- guarda-corpo e corrimão (decisão 0055) ------------------------------------------------------------------
   md_cat_railing: 'guarda-corpo',
@@ -637,6 +675,8 @@ const EN: Record<Key, string> = {
   md_tpl_building10_desc: 'Central circulation core and four units per floor; slabs and floors stop at the core.',
   md_tpl_studio: 'Studio Apartment',
   md_tpl_studio_desc: 'Single room with bathroom, for quick testing.',
+  md_tpl_casa_disciplinas: 'Discipline Test (Full)',
+  md_tpl_casa_disciplinas_desc: 'Two 6 × 8 m floors with every graphics category, components for each discipline, eight discipline plans, test annotations and a sheet with Structure and Electrical.',
 
   md_tpl_pd_slab: 'Solid Slab 19 (Building)',
   md_tpl_pd_slab_desc: 'Leveling and ceiling stop at the inner face of the core; the structure stops at the outer face of the core.',
@@ -662,6 +702,25 @@ const EN: Record<Key, string> = {
   md_cat_room: 'room',
   md_cat_annotation: 'annotation',
   md_cat_generic: 'imported object',
+  md_cat_column: 'column',
+  md_cat_beam: 'beam',
+  md_cat_footing: 'footing',
+  md_cat_ceiling: 'ceiling',
+  md_cat_ramp: 'ramp',
+  md_cat_component: 'component',
+  md_cat_plumbing_fixture: 'plumbing fixture',
+  md_cat_electrical_fixture: 'electrical fixture',
+  md_cat_mechanical_equipment: 'mechanical equipment',
+
+  md_disc_arquitetura: 'Architecture',
+  md_disc_estrutura: 'Structure',
+  md_disc_hidrossanitario: 'Plumbing',
+  md_disc_eletrico: 'Electrical',
+  md_disc_hvac: 'HVAC',
+  md_tone_hidden: 'Hidden',
+  md_tone_halftone: 'Halftone',
+  md_tone_normal: 'Normal',
+  md_cmd_discipline_invalid: 'Unknown discipline: "{id}"',
 
   md_role_north: 'North',
   md_role_south: 'South',
@@ -849,6 +908,7 @@ const EN: Record<Key, string> = {
 
   md_level_missing: 'Level does not exist',
   md_area_plan_missing: 'Area plan does not exist',
+  md_plan_view_missing: 'Plan view does not exist',
   md_view_missing: 'View does not exist',
 
   md_cmd_not_cad: 'Element is not CAD: {id}',
@@ -935,6 +995,14 @@ const EN: Record<Key, string> = {
   md_cmd_separator_coords: 'The room separator coordinates must be finite numbers.',
   md_cmd_separator_two_points: 'The room separator needs two distinct points.',
   md_cmd_plan_id_exists: 'An area plan with this id already exists',
+  md_cmd_plan_view_id_exists: 'A plan view with this id already exists',
+  md_cmd_disc_missing: 'Project discipline does not exist: {id}',
+  md_cmd_disc_id_invalid: 'Invalid discipline id: {id}',
+  md_cmd_disc_exists: 'A discipline with this id already exists',
+  md_cmd_disc_builtin: 'Built-in disciplines cannot be changed or removed: {id}',
+  md_cmd_disc_name: 'The discipline needs a name (up to 60 characters)',
+  md_cmd_disc_category: 'Unknown graphics category: {category}',
+  md_cmd_disc_tone: 'Unknown tone: {tone}',
   md_cmd_tag_wrong_plan: 'The tag points to another plan',
   md_cmd_tag_id_exists: 'A tag with this id already exists in the plan',
   md_cmd_room_tag_exists: 'This room already has a tag in this plan',
@@ -1010,6 +1078,13 @@ const EN: Record<Key, string> = {
   md_v3d_exists: '3D view point already exists',
   md_v3d_order_incomplete: 'The 3D view point order is incomplete.',
   md_v3d_order_unknown: 'The 3D view point order mentions a point that does not exist.',
+  md_v3dview_missing: 'Saved 3D view not found: {id}',
+  md_v3dview_id_invalid: 'The 3D view needs a valid id.',
+  md_v3dview_id_exists: 'A 3D view with this id already exists: {id}',
+  md_v3dview_name_required: 'The 3D view needs a name.',
+  md_v3dview_name_exists: 'A 3D view named "{name}" already exists.',
+  md_v3dview_camera: 'The 3D view camera needs finite angles, a distance greater than zero and a finite target.',
+  md_v3dview_settings: 'The 3D view graphics are invalid.',
 
   // ---- guarda-corpo e corrimão (decisão 0055) ------------------------------------------------------------------
   md_cat_railing: 'railings',
@@ -1305,6 +1380,8 @@ const ES: Record<Key, string> = {
   md_tpl_building10_desc: 'Núcleo de circulación central y cuatro unidades por planta; losas y suelos terminan en el núcleo.',
   md_tpl_studio: 'Estudio',
   md_tpl_studio_desc: 'Ambiente único con baño, para probar rápido.',
+  md_tpl_casa_disciplinas: 'Prueba de disciplinas (completa)',
+  md_tpl_casa_disciplinas_desc: 'Dos plantas de 6 × 8 m con todas las categorías gráficas, componentes de cada disciplina, ocho plantas de disciplina, anotaciones de prueba y una lámina con Estructura y Eléctrico.',
 
   // ---- templates: tipos e vistas próprias ----------------------------------------------------------------
   md_tpl_pd_slab: 'Losa maciza 19 (edificio)',
@@ -1333,6 +1410,26 @@ const ES: Record<Key, string> = {
   md_cat_room: 'ambiente',
   md_cat_annotation: 'anotación',
   md_cat_generic: 'objeto importado',
+  md_cat_column: 'columna',
+  md_cat_beam: 'viga',
+  md_cat_footing: 'zapata',
+  md_cat_ceiling: 'cielorraso',
+  md_cat_ramp: 'rampa',
+  md_cat_component: 'componente',
+  md_cat_plumbing_fixture: 'aparato sanitario',
+  md_cat_electrical_fixture: 'dispositivo eléctrico',
+  md_cat_mechanical_equipment: 'equipo de climatización',
+
+  // ---- disciplinas e tons (decisão 0060) --------------------------------------------------------------
+  md_disc_arquitetura: 'Arquitectura',
+  md_disc_estrutura: 'Estructura',
+  md_disc_hidrossanitario: 'Hidrosanitario',
+  md_disc_eletrico: 'Eléctrico',
+  md_disc_hvac: 'HVAC',
+  md_tone_hidden: 'Oculto',
+  md_tone_halftone: 'Semitono',
+  md_tone_normal: 'Normal',
+  md_cmd_discipline_invalid: 'Disciplina desconocida: "{id}"',
 
   // ---- papel da elevação ----------------------------------------------------------------------------------
   md_role_north: 'Norte',
@@ -1538,6 +1635,7 @@ const ES: Record<Key, string> = {
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nivel inexistente',
   md_area_plan_missing: 'Planta de área inexistente',
+  md_plan_view_missing: 'Planta inexistente',
   md_view_missing: 'Vista inexistente',
 
   // ---- comandos: validações -------------------------------------------------------------------------------
@@ -1625,6 +1723,14 @@ const ES: Record<Key, string> = {
   md_cmd_separator_coords: 'Las coordenadas de la línea de separación deben ser números finitos.',
   md_cmd_separator_two_points: 'La línea de separación necesita dos puntos distintos.',
   md_cmd_plan_id_exists: 'Ya existe una planta de área con este id',
+  md_cmd_plan_view_id_exists: 'Ya existe una planta con este id',
+  md_cmd_disc_missing: 'La disciplina del proyecto no existe: {id}',
+  md_cmd_disc_id_invalid: 'Identificador de disciplina inválido: {id}',
+  md_cmd_disc_exists: 'Ya existe una disciplina con este id',
+  md_cmd_disc_builtin: 'Las disciplinas integradas no se pueden cambiar ni eliminar: {id}',
+  md_cmd_disc_name: 'La disciplina necesita un nombre (hasta 60 caracteres)',
+  md_cmd_disc_category: 'Categoría gráfica desconocida: {category}',
+  md_cmd_disc_tone: 'Tono desconocido: {tone}',
   md_cmd_tag_wrong_plan: 'La etiqueta apunta a otra planta',
   md_cmd_tag_id_exists: 'Ya existe una etiqueta con este id en la planta',
   md_cmd_room_tag_exists: 'Este ambiente ya tiene etiqueta en esta planta',
@@ -1703,6 +1809,13 @@ const ES: Record<Key, string> = {
   md_v3d_exists: 'El punto de vista 3D ya existe',
   md_v3d_order_incomplete: 'El orden de los puntos de vista 3D está incompleto.',
   md_v3d_order_unknown: 'El orden de los puntos de vista 3D menciona un punto inexistente.',
+  md_v3dview_missing: 'Vista 3D guardada inexistente: {id}',
+  md_v3dview_id_invalid: 'La vista 3D necesita un id válido.',
+  md_v3dview_id_exists: 'Ya existe una vista 3D con este id: {id}',
+  md_v3dview_name_required: 'La vista 3D necesita un nombre.',
+  md_v3dview_name_exists: 'Ya existe una vista 3D llamada "{name}".',
+  md_v3dview_camera: 'La cámara de la vista 3D necesita ángulos finitos, distancia mayor que cero y objetivo finito.',
+  md_v3dview_settings: 'Los gráficos de la vista 3D no son válidos.',
 
   // ---- guarda-corpo e corrimão (decisão 0055) ------------------------------------------------------------------
   md_cat_railing: 'barandillas',
@@ -1898,6 +2011,8 @@ const DE: Record<Key, string> = {
   md_tpl_building10_desc: 'Zentraler Erschließungskern und vier Einheiten pro Geschoss; Decken und Böden enden am Kern.',
   md_tpl_studio: 'Einzimmerwohnung',
   md_tpl_studio_desc: 'Ein einziger Raum mit Bad, zum schnellen Testen.',
+  md_tpl_casa_disciplinas: 'Disziplinen-Test (vollständig)',
+  md_tpl_casa_disciplinas_desc: 'Zwei Geschosse von 6 × 8 m mit allen Grafik-Kategorien, Komponenten jeder Disziplin, acht Disziplinansichten, Testbeschriftungen und einem Plan mit Tragwerk und Elektro.',
 
   // ---- templates: tipos e vistas próprias ----------------------------------------------------------------
   md_tpl_pd_slab: 'Massivdecke 19 (Gebäude)',
@@ -1926,6 +2041,26 @@ const DE: Record<Key, string> = {
   md_cat_room: 'Raum',
   md_cat_annotation: 'Beschriftung',
   md_cat_generic: 'importiertes Objekt',
+  md_cat_column: 'Stütze',
+  md_cat_beam: 'Träger',
+  md_cat_footing: 'Fundament',
+  md_cat_ceiling: 'Unterdecke',
+  md_cat_ramp: 'Rampe',
+  md_cat_component: 'Komponente',
+  md_cat_plumbing_fixture: 'Sanitärbauteil',
+  md_cat_electrical_fixture: 'Elektrobauteil',
+  md_cat_mechanical_equipment: 'HLK-Gerät',
+
+  // ---- disciplinas e tons (decisão 0060) --------------------------------------------------------------
+  md_disc_arquitetura: 'Architektur',
+  md_disc_estrutura: 'Tragwerk',
+  md_disc_hidrossanitario: 'Sanitär',
+  md_disc_eletrico: 'Elektro',
+  md_disc_hvac: 'HLK',
+  md_tone_hidden: 'Ausgeblendet',
+  md_tone_halftone: 'Halbton',
+  md_tone_normal: 'Normal',
+  md_cmd_discipline_invalid: 'Unbekannte Disziplin: "{id}"',
 
   // ---- papel da elevação ----------------------------------------------------------------------------------
   md_role_north: 'Norden',
@@ -2131,6 +2266,7 @@ const DE: Record<Key, string> = {
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Ebene nicht vorhanden',
   md_area_plan_missing: 'Flächenplan nicht vorhanden',
+  md_plan_view_missing: 'Grundrissansicht nicht vorhanden',
   md_view_missing: 'Ansicht nicht vorhanden',
 
   // ---- comandos: validações -------------------------------------------------------------------------------
@@ -2218,6 +2354,14 @@ const DE: Record<Key, string> = {
   md_cmd_separator_coords: 'Die Koordinaten der Raumtrennlinie müssen endliche Zahlen sein.',
   md_cmd_separator_two_points: 'Die Raumtrennlinie benötigt zwei unterschiedliche Punkte.',
   md_cmd_plan_id_exists: 'Ein Flächenplan mit dieser ID ist bereits vorhanden',
+  md_cmd_plan_view_id_exists: 'Eine Grundrissansicht mit dieser ID ist bereits vorhanden',
+  md_cmd_disc_missing: 'Projektdisziplin nicht vorhanden: {id}',
+  md_cmd_disc_id_invalid: 'Ungültige Disziplin-ID: {id}',
+  md_cmd_disc_exists: 'Eine Disziplin mit dieser ID ist bereits vorhanden',
+  md_cmd_disc_builtin: 'Eingebaute Disziplinen können nicht geändert oder entfernt werden: {id}',
+  md_cmd_disc_name: 'Die Disziplin benötigt einen Namen (bis zu 60 Zeichen)',
+  md_cmd_disc_category: 'Unbekannte Grafikkategorie: {category}',
+  md_cmd_disc_tone: 'Unbekannter Ton: {tone}',
   md_cmd_tag_wrong_plan: 'Die Beschriftung verweist auf einen anderen Plan',
   md_cmd_tag_id_exists: 'Eine Beschriftung mit dieser ID ist im Plan bereits vorhanden',
   md_cmd_room_tag_exists: 'Dieser Raum hat in diesem Plan bereits eine Beschriftung',
@@ -2296,6 +2440,13 @@ const DE: Record<Key, string> = {
   md_v3d_exists: 'Der 3D-Ansichtspunkt ist bereits vorhanden',
   md_v3d_order_incomplete: 'Die Reihenfolge der 3D-Ansichtspunkte ist unvollständig.',
   md_v3d_order_unknown: 'Die Reihenfolge der 3D-Ansichtspunkte verweist auf einen nicht vorhandenen Punkt.',
+  md_v3dview_missing: 'Gespeicherte 3D-Ansicht nicht vorhanden: {id}',
+  md_v3dview_id_invalid: 'Die 3D-Ansicht benötigt eine gültige ID.',
+  md_v3dview_id_exists: 'Eine 3D-Ansicht mit dieser ID ist bereits vorhanden: {id}',
+  md_v3dview_name_required: 'Die 3D-Ansicht benötigt einen Namen.',
+  md_v3dview_name_exists: 'Eine 3D-Ansicht namens "{name}" ist bereits vorhanden.',
+  md_v3dview_camera: 'Die Kamera der 3D-Ansicht benötigt endliche Winkel, einen Abstand größer als null und ein endliches Ziel.',
+  md_v3dview_settings: 'Die Grafik der 3D-Ansicht ist ungültig.',
 
   // ---- guarda-corpo e corrimão (decisão 0055) ------------------------------------------------------------------
   md_cat_railing: 'Geländer',
@@ -2491,6 +2642,8 @@ const FR: Record<Key, string> = {
   md_tpl_building10_desc: 'Noyau de circulation central et quatre unités par étage ; les dalles et les sols s\'arrêtent au noyau.',
   md_tpl_studio: 'Studio',
   md_tpl_studio_desc: 'Pièce unique avec salle de bains, pour tester rapidement.',
+  md_tpl_casa_disciplinas: 'Test des disciplines (complet)',
+  md_tpl_casa_disciplinas_desc: 'Deux niveaux de 6 × 8 m avec toutes les catégories graphiques, des composants pour chaque discipline, huit vues de discipline, des annotations de test et une planche avec Structure et Électricité.',
 
   // ---- templates: tipos e vistas próprias ----------------------------------------------------------------
   md_tpl_pd_slab: 'Dalle pleine 19 (immeuble)',
@@ -2519,6 +2672,26 @@ const FR: Record<Key, string> = {
   md_cat_room: 'pièce',
   md_cat_annotation: 'annotation',
   md_cat_generic: 'objet importé',
+  md_cat_column: 'poteau',
+  md_cat_beam: 'poutre',
+  md_cat_footing: 'semelle',
+  md_cat_ceiling: 'plafond',
+  md_cat_ramp: 'rampe',
+  md_cat_component: 'composant',
+  md_cat_plumbing_fixture: 'appareil sanitaire',
+  md_cat_electrical_fixture: 'appareil électrique',
+  md_cat_mechanical_equipment: 'équipement de CVC',
+
+  // ---- disciplinas e tons (decisão 0060) --------------------------------------------------------------
+  md_disc_arquitetura: 'Architecture',
+  md_disc_estrutura: 'Structure',
+  md_disc_hidrossanitario: 'Plomberie',
+  md_disc_eletrico: 'Électricité',
+  md_disc_hvac: 'CVC',
+  md_tone_hidden: 'Masqué',
+  md_tone_halftone: 'Demi-teinte',
+  md_tone_normal: 'Normal',
+  md_cmd_discipline_invalid: 'Discipline inconnue : "{id}"',
 
   // ---- papel da elevação ----------------------------------------------------------------------------------
   md_role_north: 'Nord',
@@ -2724,6 +2897,7 @@ const FR: Record<Key, string> = {
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Niveau inexistant',
   md_area_plan_missing: 'Plan de surface inexistant',
+  md_plan_view_missing: 'Plan inexistant',
   md_view_missing: 'Vue inexistante',
 
   // ---- comandos: validações -------------------------------------------------------------------------------
@@ -2811,6 +2985,14 @@ const FR: Record<Key, string> = {
   md_cmd_separator_coords: 'Les coordonnées de la ligne de séparation doivent être des nombres finis.',
   md_cmd_separator_two_points: 'La ligne de séparation doit avoir deux points distincts.',
   md_cmd_plan_id_exists: 'Un plan de surface avec cet identifiant existe déjà',
+  md_cmd_plan_view_id_exists: 'Un plan avec cet identifiant existe déjà',
+  md_cmd_disc_missing: 'Discipline du projet inexistante : {id}',
+  md_cmd_disc_id_invalid: 'Identifiant de discipline invalide : {id}',
+  md_cmd_disc_exists: 'Une discipline avec cet identifiant existe déjà',
+  md_cmd_disc_builtin: 'Les disciplines intégrées ne peuvent pas être modifiées ni supprimées : {id}',
+  md_cmd_disc_name: 'La discipline doit avoir un nom (jusqu’à 60 caractères)',
+  md_cmd_disc_category: 'Catégorie graphique inconnue : {category}',
+  md_cmd_disc_tone: 'Ton inconnu : {tone}',
   md_cmd_tag_wrong_plan: 'L\'étiquette pointe vers un autre plan',
   md_cmd_tag_id_exists: 'Une étiquette avec cet identifiant existe déjà dans le plan',
   md_cmd_room_tag_exists: 'Cette pièce a déjà une étiquette dans ce plan',
@@ -2889,6 +3071,13 @@ const FR: Record<Key, string> = {
   md_v3d_exists: 'Le point de vue 3D existe déjà',
   md_v3d_order_incomplete: 'L\'ordre des points de vue 3D est incomplet.',
   md_v3d_order_unknown: 'L\'ordre des points de vue 3D mentionne un point inexistant.',
+  md_v3dview_missing: 'Vue 3D enregistrée inexistante : {id}',
+  md_v3dview_id_invalid: 'La vue 3D nécessite un identifiant valide.',
+  md_v3dview_id_exists: 'Une vue 3D avec cet identifiant existe déjà : {id}',
+  md_v3dview_name_required: 'La vue 3D nécessite un nom.',
+  md_v3dview_name_exists: 'Une vue 3D nommée « {name} » existe déjà.',
+  md_v3dview_camera: 'La caméra de la vue 3D nécessite des angles finis, une distance supérieure à zéro et une cible finie.',
+  md_v3dview_settings: 'Les graphismes de la vue 3D sont invalides.',
 
   // ---- guarda-corpo e corrimão (decisão 0055) ------------------------------------------------------------------
   md_cat_railing: 'garde-corps',
@@ -3084,6 +3273,8 @@ const IT: Record<Key, string> = {
   md_tpl_building10_desc: 'Nucleo di circolazione centrale e quattro unità per piano; solai e pavimenti si fermano al nucleo.',
   md_tpl_studio: 'Monolocale',
   md_tpl_studio_desc: 'Ambiente unico con bagno, per testare rapidamente.',
+  md_tpl_casa_disciplinas: 'Test delle discipline (completo)',
+  md_tpl_casa_disciplinas_desc: 'Due piani di 6 × 8 m con tutte le categorie grafiche, componenti per ogni disciplina, otto piante di disciplina, annotazioni di prova e una tavola con Struttura ed Elettrico.',
 
   // ---- templates: tipos e vistas próprias ----------------------------------------------------------------
   md_tpl_pd_slab: 'Solaio pieno 19 (edificio)',
@@ -3112,6 +3303,26 @@ const IT: Record<Key, string> = {
   md_cat_room: 'locale',
   md_cat_annotation: 'annotazione',
   md_cat_generic: 'oggetto importato',
+  md_cat_column: 'pilastro',
+  md_cat_beam: 'trave',
+  md_cat_footing: 'plinto',
+  md_cat_ceiling: 'controsoffitto',
+  md_cat_ramp: 'rampa',
+  md_cat_component: 'componente',
+  md_cat_plumbing_fixture: 'apparecchio sanitario',
+  md_cat_electrical_fixture: 'dispositivo elettrico',
+  md_cat_mechanical_equipment: 'apparecchiatura HVAC',
+
+  // ---- disciplinas e tons (decisão 0060) --------------------------------------------------------------
+  md_disc_arquitetura: 'Architettura',
+  md_disc_estrutura: 'Struttura',
+  md_disc_hidrossanitario: 'Idraulico',
+  md_disc_eletrico: 'Elettrico',
+  md_disc_hvac: 'HVAC',
+  md_tone_hidden: 'Nascosto',
+  md_tone_halftone: 'Mezzatinta',
+  md_tone_normal: 'Normale',
+  md_cmd_discipline_invalid: 'Disciplina sconosciuta: "{id}"',
 
   // ---- papel da elevação ----------------------------------------------------------------------------------
   md_role_north: 'Nord',
@@ -3317,6 +3528,7 @@ const IT: Record<Key, string> = {
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Livello inesistente',
   md_area_plan_missing: 'Pianta di area inesistente',
+  md_plan_view_missing: 'Pianta inesistente',
   md_view_missing: 'Vista inesistente',
 
   // ---- comandos: validações -------------------------------------------------------------------------------
@@ -3404,6 +3616,14 @@ const IT: Record<Key, string> = {
   md_cmd_separator_coords: 'Le coordinate della linea di separazione devono essere numeri finiti.',
   md_cmd_separator_two_points: 'La linea di separazione richiede due punti distinti.',
   md_cmd_plan_id_exists: 'Esiste già una pianta di area con questo id',
+  md_cmd_plan_view_id_exists: 'Esiste già una pianta con questo id',
+  md_cmd_disc_missing: 'Disciplina del progetto inesistente: {id}',
+  md_cmd_disc_id_invalid: 'Identificatore di disciplina non valido: {id}',
+  md_cmd_disc_exists: 'Esiste già una disciplina con questo id',
+  md_cmd_disc_builtin: 'Le discipline integrate non possono essere modificate né rimosse: {id}',
+  md_cmd_disc_name: 'La disciplina richiede un nome (fino a 60 caratteri)',
+  md_cmd_disc_category: 'Categoria grafica sconosciuta: {category}',
+  md_cmd_disc_tone: 'Tono sconosciuto: {tone}',
   md_cmd_tag_wrong_plan: 'L\'etichetta punta a un\'altra pianta',
   md_cmd_tag_id_exists: 'Esiste già un\'etichetta con questo id nella pianta',
   md_cmd_room_tag_exists: 'Questo locale ha già un\'etichetta in questa pianta',
@@ -3482,6 +3702,13 @@ const IT: Record<Key, string> = {
   md_v3d_exists: 'Il punto di vista 3D esiste già',
   md_v3d_order_incomplete: 'L\'ordine dei punti di vista 3D è incompleto.',
   md_v3d_order_unknown: 'L\'ordine dei punti di vista 3D menziona un punto inesistente.',
+  md_v3dview_missing: 'Vista 3D salvata inesistente: {id}',
+  md_v3dview_id_invalid: 'La vista 3D richiede un id valido.',
+  md_v3dview_id_exists: 'Esiste già una vista 3D con questo id: {id}',
+  md_v3dview_name_required: 'La vista 3D richiede un nome.',
+  md_v3dview_name_exists: 'Esiste già una vista 3D chiamata "{name}".',
+  md_v3dview_camera: 'La camera della vista 3D richiede angoli finiti, distanza maggiore di zero e obiettivo finito.',
+  md_v3dview_settings: 'La grafica della vista 3D non è valida.',
 
   // ---- guarda-corpo e corrimão (decisão 0055) ------------------------------------------------------------------
   md_cat_railing: 'parapetti',
@@ -3690,6 +3917,8 @@ const PL: Record<Key, string> = {
   md_tpl_building10_desc: 'Centralny rdzeń komunikacyjny i cztery lokale na kondygnacji; stropy i posadzki kończą się przy rdzeniu.',
   md_tpl_studio: 'Kawalerka',
   md_tpl_studio_desc: 'Jedno pomieszczenie z łazienką, do szybkich testów.',
+  md_tpl_casa_disciplinas: 'Test dyscyplin (kompletny)',
+  md_tpl_casa_disciplinas_desc: 'Dwie kondygnacje 6 × 8 m ze wszystkimi kategoriami graficznymi, komponentami każdej dyscypliny, ośmioma rzutami dyscyplin, adnotacjami testowymi i arkuszem z Konstrukcją i Elektryką.',
 
   // ---- templates: tipos e vistas próprias ----------------------------------------------------------------
   md_tpl_pd_slab: 'Strop pełny 19 (budynek)',
@@ -3718,6 +3947,26 @@ const PL: Record<Key, string> = {
   md_cat_room: 'pomieszczenie',
   md_cat_annotation: 'adnotacja',
   md_cat_generic: 'obiekt importowany',
+  md_cat_column: 'słup',
+  md_cat_beam: 'belka',
+  md_cat_footing: 'stopa fundamentowa',
+  md_cat_ceiling: 'sufit podwieszany',
+  md_cat_ramp: 'rampa',
+  md_cat_component: 'komponent',
+  md_cat_plumbing_fixture: 'przybór sanitarny',
+  md_cat_electrical_fixture: 'osprzęt elektryczny',
+  md_cat_mechanical_equipment: 'urządzenie HVAC',
+
+  // ---- disciplinas e tons (decisão 0060) --------------------------------------------------------------
+  md_disc_arquitetura: 'Architektura',
+  md_disc_estrutura: 'Konstrukcja',
+  md_disc_hidrossanitario: 'Instalacje sanitarne',
+  md_disc_eletrico: 'Elektryka',
+  md_disc_hvac: 'HVAC',
+  md_tone_hidden: 'Ukryty',
+  md_tone_halftone: 'Półton',
+  md_tone_normal: 'Normalny',
+  md_cmd_discipline_invalid: 'Nieznana dyscyplina: "{id}"',
 
   // ---- papel da elevação ----------------------------------------------------------------------------------
   md_role_north: 'Północ',
@@ -3923,6 +4172,7 @@ const PL: Record<Key, string> = {
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Poziom nie istnieje',
   md_area_plan_missing: 'Rzut powierzchni nie istnieje',
+  md_plan_view_missing: 'Rzut nie istnieje',
   md_view_missing: 'Widok nie istnieje',
 
   // ---- comandos: validações -------------------------------------------------------------------------------
@@ -4010,6 +4260,14 @@ const PL: Record<Key, string> = {
   md_cmd_separator_coords: 'Współrzędne linii podziału muszą być skończonymi liczbami.',
   md_cmd_separator_two_points: 'Linia podziału wymaga dwóch różnych punktów.',
   md_cmd_plan_id_exists: 'Rzut powierzchni o tym identyfikatorze już istnieje',
+  md_cmd_plan_view_id_exists: 'Rzut o tym identyfikatorze już istnieje',
+  md_cmd_disc_missing: 'Dyscyplina projektu nie istnieje: {id}',
+  md_cmd_disc_id_invalid: 'Nieprawidłowy identyfikator dyscypliny: {id}',
+  md_cmd_disc_exists: 'Dyscyplina o tym identyfikatorze już istnieje',
+  md_cmd_disc_builtin: 'Wbudowanych dyscyplin nie można zmieniać ani usuwać: {id}',
+  md_cmd_disc_name: 'Dyscyplina wymaga nazwy (do 60 znaków)',
+  md_cmd_disc_category: 'Nieznana kategoria graficzna: {category}',
+  md_cmd_disc_tone: 'Nieznany ton: {tone}',
   md_cmd_tag_wrong_plan: 'Etykieta wskazuje inny rzut',
   md_cmd_tag_id_exists: 'Etykieta o tym identyfikatorze już istnieje na rzucie',
   md_cmd_room_tag_exists: 'To pomieszczenie ma już etykietę na tym rzucie',
@@ -4088,6 +4346,13 @@ const PL: Record<Key, string> = {
   md_v3d_exists: 'Punkt widoku 3D już istnieje',
   md_v3d_order_incomplete: 'Kolejność punktów widoku 3D jest niekompletna.',
   md_v3d_order_unknown: 'Kolejność punktów widoku 3D odwołuje się do nieistniejącego punktu.',
+  md_v3dview_missing: 'Zapisany widok 3D nie istnieje: {id}',
+  md_v3dview_id_invalid: 'Widok 3D wymaga prawidłowego identyfikatora.',
+  md_v3dview_id_exists: 'Widok 3D o tym identyfikatorze już istnieje: {id}',
+  md_v3dview_name_required: 'Widok 3D wymaga nazwy.',
+  md_v3dview_name_exists: 'Widok 3D o nazwie „{name}” już istnieje.',
+  md_v3dview_camera: 'Kamera widoku 3D wymaga skończonych kątów, odległości większej od zera i skończonego celu.',
+  md_v3dview_settings: 'Grafika widoku 3D jest nieprawidłowa.',
 
   // ---- guarda-corpo e corrimão (decisão 0055) ------------------------------------------------------------------
   md_cat_railing: 'balustrady',

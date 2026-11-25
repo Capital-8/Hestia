@@ -300,6 +300,19 @@ const migrations: Record<number, Migration> = {
   // (`facePaints` em paredes, pisos e lajes, mais os materiais extras do catálogo). Nenhum dado é
   // reescrito; a migração só avança a versão, e assim um programa antigo recusa um arquivo com esses campos.
   29: (raw) => ({ ...raw }),
+  // v30 → v31: `Project.planViews` (plantas de piso adicionais por disciplina, decisão 0060) e `planId` opcional na fonte de
+  // vista 'plan' da prancha. Aditivo e opcional: a migração só adiciona o que falta, e nada falta (ausente = nenhuma planta
+  // adicional). O bump existe porque um programa antigo ignoraria a coleção e a apagaria ao salvar: com ele, recusa o arquivo.
+  30: (raw) => ({ ...raw }),
+  // v31 → v32: perfis por disciplina, disciplinas do projeto, remapeamento de categoria, disciplina da planta padrão e do
+  // 3D (decisão 0060, adendo 3). Tudo opcional e aditivo: ausente = predefinido (as embutidas e a origem do registro), sem
+  // nada a converter. O bump existe porque um programa antigo ignoraria esses campos e os apagaria ao salvar.
+  31: (raw) => ({ ...raw }),
+  // v32 → v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`,
+  // e terreno/lote passam a Arquitetura (plano de UX das disciplinas, 2026-11-23). Identidade: todo valor novo é opcional
+  // e ausente preserva o comportamento anterior; a disciplina de terreno/lote é derivada e não está gravada no arquivo.
+  // O bump existe porque um programa antigo ignoraria clareamento/opacidade e os apagaria ao salvar.
+  32: (raw) => ({ ...raw }),
 };
 
 import { normalizeProjectMeshes } from './meshArrays.ts';

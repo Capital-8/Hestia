@@ -6,9 +6,12 @@ import { useProjetoDerivado } from './editor/projetoDerivado.ts';
 import { useUi } from './editor/state.ts';
 import { useI18n } from './editor/i18n.ts';
 import { atalhoAtual } from './editor/shortcutConfig.ts';
-import { guardarSessao, lerSessao, limparSessao } from './editor/sessao.ts';
+import { guardarSessao, lerSessao, limparSessao, sessaoNoProjeto } from './editor/sessao.ts';
 import { tabOf } from './editor/viewTabActions.ts';
 import type { OpenView, PlanKind } from './editor/openViews.ts';
+import { useCollabIntegration } from './collab/useCollabIntegration.ts';
+import { parseCollabUrlParams } from './collab/tokens.ts';
+import { CollabPresenceOverlay } from './ui/collab/CollabPresenceOverlay.tsx';
 import { dockWidths } from './editor/dockLayout.ts';
 import { Dock } from './ui/Dock.tsx';
 import { FileMenu } from './ui/FileMenu.tsx';
@@ -45,6 +48,7 @@ import { LevelsDialog, OpeningTypeDialog, ShortcutsDialog, StartDialog } from '.
 import { UnitsDialog } from './ui/dialogs/UnitsDialog.tsx';
 import { HostedLossDialog } from './ui/dialogs/HostedLossDialog.tsx';
 import { ConfirmacaoDialog } from './ui/dialogs/ConfirmacaoDialog.tsx';
+import { RoofStepDialog } from './ui/dialogs/RoofStepDialog.tsx';
 import { AlertaDialog } from './ui/dialogs/AlertaDialog.tsx';
 import { AreaMergeDialog } from './ui/dialogs/AreaMergeDialog.tsx';
 import { DimensionSettingsDialog } from './ui/dialogs/DimensionSettingsDialog.tsx';
@@ -75,6 +79,7 @@ import { MassPisosDialog } from './ui/dialogs/MassPisosDialog.tsx';
 import { MassParedesDialog } from './ui/dialogs/MassParedesDialog.tsx';
 import { OpeningScheduleDialog } from './ui/dialogs/OpeningScheduleDialog.tsx';
 import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.tsx';
+import { DisciplineConfigDialog } from './ui/dialogs/DisciplineConfigDialog.tsx';
 import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
 import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
@@ -198,6 +203,8 @@ function Dialogs(): ReactElement | null {
       return <HostedLossDialog />;
     case 'confirmacao':
       return <ConfirmacaoDialog />;
+    case 'roofStep':
+      return <RoofStepDialog />;
     case 'alerta':
       return <AlertaDialog />;
     case 'areaMerge':
@@ -228,6 +235,8 @@ function Dialogs(): ReactElement | null {
       return arg ? <RevisionDialog sheetId={arg} /> : null;
     case 'graphicsVisibility':
       return arg ? <GraphicsVisibilityDialog target={arg} /> : null;
+    case 'disciplineConfig':
+      return <DisciplineConfigDialog />;
     case 'lineWeights':
       return <LineWeightsDialog />;
     case 'dxfLayers':
@@ -290,6 +299,7 @@ function Palco(): ReactElement {
         <Tutorial />
         <div style={{ position: 'relative', minHeight: 0, flex: 1, display: 'grid' }}>
           {semVistas ? <EmptyViews /> : <PaneGrid />}
+          {!semVistas && <CollabPresenceOverlay />}
         </div>
       </div>
       {!semVistas && <ViewControlBar />}
@@ -310,6 +320,7 @@ export function App(): ReactElement {
   const nivelAtivo = useUi((s) => s.levelId);
   const planKind = useUi((s) => s.planKind);
   const areaPlanId = useUi((s) => s.areaPlanId);
+  const planViewId = useUi((s) => s.planViewId);
   const sectionId = useUi((s) => s.sectionId);
   const faceView = useUi((s) => s.faceView);
   const abas = useUi((s) => s.openViews);
@@ -342,13 +353,14 @@ export function App(): ReactElement {
   useEffect(() => { pluginHost().start(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
   useEffect(() => { startSupplements(); }, []);
+  useCollabIntegration(vista, nivelAtivo, sectionId);
 
   // Retomada: só existe sessão quando a página foi recarregada (F5). Abrir a aba ou o programa de novo cai na tela de
   // projetos, que é onde o usuário escolhe o que abrir.
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
-    const sessao = lerSessao();
+    const sessao = typeof window !== 'undefined' && parseCollabUrlParams(window.location.search) ? null : lerSessao();
     if (!sessao) {
       setRestaurando(false);
       return;
@@ -361,10 +373,12 @@ export function App(): ReactElement {
           limparSessao();
           return;
         }
+        // Planta de disciplina que não existe mais no projeto aberto vira planta padrão (vista ativa e abas).
+        const s = sessaoNoProjeto(sessao, editor.project);
         useUi.setState({
-          tela: 'editor', view: sessao.view, levelId: sessao.levelId, planKind: sessao.planKind as PlanKind, areaPlanId: sessao.areaPlanId, sectionId: sessao.sectionId,
-          ...(sessao.faceView ? { faceView: sessao.faceView } : {}),
-          ...(sessao.openViews.length ? { openViews: sessao.openViews as OpenView[] } : {}),
+          tela: 'editor', view: s.view, levelId: s.levelId, planKind: s.planKind as PlanKind, areaPlanId: s.areaPlanId, planViewId: s.planViewId ?? null, sectionId: s.sectionId,
+          ...(s.faceView ? { faceView: s.faceView } : {}),
+          ...(s.openViews.length ? { openViews: s.openViews as OpenView[] } : {}),
         });
       } finally {
         // Sucesso ou falha: a tela neutra sai; quem manda daqui em diante é o estado (`editor` ou `home`).
@@ -376,8 +390,8 @@ export function App(): ReactElement {
   // Guarda a sessão a cada mudança de vista/projeto: é o que o F5 reabre.
   useEffect(() => {
     if (tela !== 'editor') return;
-    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, sectionId, ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
-  }, [tela, vista, nivelAtivo, planKind, areaPlanId, sectionId, faceView, abas]);
+    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, ...(planViewId ? { planViewId } : {}), sectionId, ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
+  }, [tela, vista, nivelAtivo, planKind, areaPlanId, planViewId, sectionId, faceView, abas]);
 
   // Voltar de propósito para a tela de projetos encerra a sessão da aba: F5 ali continua na tela de projetos. Durante
   // a retomada o estado ainda é `home`, mas a sessão está sendo usada — não pode ser apagada agora.

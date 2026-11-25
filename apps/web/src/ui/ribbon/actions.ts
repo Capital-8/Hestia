@@ -11,6 +11,7 @@ import { createSimilarTarget, startCreateSimilar } from '../../editor/createSimi
 import { resetDock, setDock } from '../../editor/dockActions.ts';
 import type { DockLayout, DockPanel } from '../../editor/dockLayout.ts';
 import { editThinLines, thinLinesOn } from '../../editor/graphicsActions.ts';
+import { planDialogTarget, planViewIdDe } from '../../editor/viewIdentity.ts';
 import { perimeterActions } from '../../editor/perimeter.ts';
 import { addSheetAction } from '../../editor/sheetActions.ts';
 import { sheetsPerLevelAction } from '../../editor/sheetInsert.ts';
@@ -33,6 +34,8 @@ import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../editor/wal
 import { usePaletaMoveis } from '../PaletaMoveis.tsx';
 import { useMontarFila } from '../MontarFila.tsx';
 import { useOrcamento } from '../OrcamentoProjeto.tsx';
+import { collabManager, useCollab } from '../../collab/session.ts';
+import { lerCollabExperimental } from '../../editor/preferenciasCollab.ts';
 import { t, type ActionId, type Txt } from './model.ts';
 
 /** Liga a ferramenta Região de terreno numa predefinição (Subdivisão, Plataforma ou Região nivelada); `porElemento` só vale na plataforma. */
@@ -66,6 +69,8 @@ export interface RibbonCtx {
   view: UiState['view'];
   planKind: UiState['planKind'];
   areaPlanId: Id | null;
+  /** Planta de disciplina ativa (só com `planKind` 'floor'); ausente ou null = planta padrão. */
+  planViewId?: Id | null;
   levelId: Id;
   showGrid: boolean;
   showUnderlay: boolean;
@@ -160,12 +165,14 @@ const stairsIn = (c: RibbonCtx): Array<{ typeId: Id }> => c.selection.map((id) =
 const rampsIn = (c: RibbonCtx): Ramp[] => c.selection.map((id) => c.p.elements[id]).filter(isRamp);
 const wallsIn = (c: RibbonCtx): Wall[] => c.selection.map((id) => c.p.elements[id]).filter(isWall);
 
-function thinTarget(): { levelId: Id } | 'section' {
+function thinTarget(): { levelId: Id; planId?: Id } | 'section' {
   const ui = useUi.getState();
-  return ui.view === 'section' ? 'section' : { levelId: ui.levelId };
+  return ui.view === 'section' ? 'section' : { levelId: ui.levelId, planId: planViewIdDe(ui) };
 }
 
 const sched = (label: Txt, dialog: DialogKind): ActionDef => ({ label, icon: 'schedule', run: openDialog(dialog) });
+const collabDisabled = (): Txt | false =>
+  lerCollabExperimental() ? false : t('Recurso experimental desativado em Experimentais.', 'Experimental feature disabled in Experiments.');
 
 /** Ambiente mínimo das ações de conjunto: elas leem a seleção e gravam comandos de componente. */
 const envDeConjunto = (): ToolEnv => ({
@@ -380,7 +387,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
       const r = editThinLines(editor.store, target, !thinLinesOn(editor.project, target));
       if (!r.ok) useUi.setState({ status: r.error ?? { key: 'shr_status_thin_lines_error' } });
     },
-    pressed: (c) => planOrSection(c) && thinLinesOn(c.p, c.view === 'section' ? 'section' : { levelId: c.levelId }),
+    pressed: (c) => planOrSection(c) && thinLinesOn(c.p, c.view === 'section' ? 'section' : { levelId: c.levelId, planId: planViewIdDe(c) }),
     disabled: (c) => (planOrSection(c) ? false : t('Só em planta ou corte.', 'Plan or section views only.')),
   },
   grid: { label: t('Grade', 'Grid'), icon: 'grid', hint: t('Grade de pontos na planta: mostra os pontos e o cursor os captura.', 'Dot grid in plan: shows the dots and the cursor snaps to them.'), run: () => setSnap({ grid: !useUi.getState().showGrid }), pressed: (c) => c.showGrid },
@@ -411,7 +418,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     hint: t('Visibilidade por categoria e gráficos da vista ativa.', 'Category visibility and graphics of the active view.'),
     run: () => {
       const s = useUi.getState();
-      useUi.setState({ dialog: 'graphicsVisibility', dialogArg: s.view === 'section' ? 'section' : s.view === '3d' ? '3d' : s.levelId });
+      useUi.setState({ dialog: 'graphicsVisibility', dialogArg: s.view === 'section' ? 'section' : s.view === '3d' ? '3d' : planDialogTarget(s.levelId, planViewIdDe(s)) });
     },
     disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
   },
@@ -809,6 +816,66 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     },
     pressed: (c) => c.view === '3d' && c.facePaintActive === true && c.facePaintMode === 'studioPick',
   },
+  collabSession: {
+    label: t('Colaborar', 'Collaborate'),
+    icon: 'user',
+    hint: t('Abre o painel de colaboração em tempo real para hospedar ou gerenciar a sessão.', 'Opens the live collaboration panel to host or manage the session.'),
+    run: openDialog('collab' as DialogKind, 'session'),
+    pressed: () => useCollab.getState().mode !== 'off',
+    disabled: collabDisabled,
+  },
+  collabShare: {
+    label: t('Compartilhar link', 'Share Link'),
+    icon: 'copy',
+    hint: t('Gera e copia links de acesso para compartilhar o projeto com leitura ou edição.', 'Generates and copies access links to share the project with read or edit access.'),
+    run: openDialog('collab' as DialogKind, 'session'),
+    disabled: collabDisabled,
+  },
+  collabJoin: {
+    label: t('Entrar na sessão', 'Join Session'),
+    icon: 'open',
+    hint: t('Conecta-se a um projeto compartilhado usando um link de convite ou código.', 'Connects to a shared project using an invite link or code.'),
+    run: openDialog('collab' as DialogKind, 'join'),
+    disabled: collabDisabled,
+  },
+  collabPeers: {
+    label: t('Participantes', 'Participants'),
+    icon: 'user',
+    hint: t('Exibe os participantes conectados e a fila de solicitações de entrada para aprovação.', 'Displays connected participants and the pending join approval queue.'),
+    run: openDialog('collab' as DialogKind, 'peers'),
+    pressed: () => useCollab.getState().pendingRequests.length > 0,
+    disabled: collabDisabled,
+  },
+  collabSync: {
+    label: t('Sincronizar', 'Synchronize'),
+    icon: 'nav',
+    hint: t('Solicita sincronização imediata com a sessão colaborativa ou abre a configuração.', 'Requests immediate sync with the collaborative session or opens session setup.'),
+    run: () => {
+      const { mode } = useCollab.getState();
+      if (mode === 'guest') {
+        collabManager.requestSync();
+      } else if (mode === 'host') {
+        useUi.setState({ status: { key: 'collab_status_synced' } });
+      } else {
+        useUi.setState({ dialog: 'collab' as DialogKind, dialogArg: 'session' });
+      }
+    },
+    disabled: collabDisabled,
+  },
+  collabActivity: {
+    label: t('Histórico da sessão', 'Session History'),
+    icon: 'qundo',
+    hint: t('Mostra o registro de alterações e participantes da sessão colaborativa.', 'Shows the change log and participants of the collaborative session.'),
+    run: openDialog('collab' as DialogKind, 'activity'),
+    disabled: collabDisabled,
+  },
+  collabWorksets: {
+    label: t('Conjuntos de trabalho', 'Worksets'),
+    icon: 'layers',
+    hint: t('Exibe os elementos reservados e bloqueios ativos na colaboração.', 'Displays reserved elements and active collaboration locks.'),
+    run: openDialog('collab' as DialogKind, 'worksets'),
+    disabled: collabDisabled,
+  },
 };
 
 /** Contexto lido na hora do clique (os `run` nunca usam o valor de um render antigo). */
@@ -816,7 +883,7 @@ export function ctxNow(): RibbonCtx {
   const s = useUi.getState();
   const perim = editor.perimetro.view();
   return {
-    tool: s.tool, selection: s.selection, view: s.view, planKind: s.planKind, areaPlanId: s.areaPlanId, levelId: s.levelId,
+    tool: s.tool, selection: s.selection, view: s.view, planKind: s.planKind, areaPlanId: s.areaPlanId, planViewId: s.planViewId, levelId: s.levelId,
     showGrid: s.showGrid, showUnderlay: s.showUnderlay,
     showRoofProjection: s.showRoofProjection, mapaCorteAterro: s.mapaCorteAterro, propsOpen: s.propsOpen, browserOpen: s.browserOpen, sides: s.dock.sides, options: s.options, p: editor.project,
     facePaintActive: s.facePaint.active,

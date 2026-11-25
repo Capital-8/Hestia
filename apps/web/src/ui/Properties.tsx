@@ -25,6 +25,8 @@ import {
   isFooting,
   isCurtainType,
   isWall,
+  disciplinasDoProjeto,
+  planOf,
   type DetailLevel,
   type JoinKind,
   openingHeight,
@@ -45,6 +47,8 @@ import {
 import { editor, useProject } from '../editor/controller.ts';
 import { fmtNum, t as traduz, toolLabel, useT, type Lang } from '../editor/i18n.ts';
 import { editViewRange, restoreViewRangeDefault } from '../editor/viewRangeActions.ts';
+import { planViewIdDe } from '../editor/viewIdentity.ts';
+import { definirDisciplinaDaPlanta, definirDisciplinaDaPlantaPadrao, renomearPlanta, rotuloDaDisciplina } from '../editor/planViewActions.ts';
 import { setGridStep, setRoofProjection, setSnap, useUi } from '../editor/state.ts';
 import { avisoLimiteInclinacao, grauDeRad, inclinarParedes, radDeGrau, TILT_MAX_RAD } from '../editor/wallTiltActions.ts';
 import { avisoSemNivelAcima, proximoNivelAcima, setBaseNoPiso, setTopoNoPiso } from '../editor/wallFloorActions.ts';
@@ -55,7 +59,7 @@ import { SectionViewProps, selectedView } from './SectionViewProps.tsx';
 import { LevelGraphicsGroup, SectionGraphicsGroup, View3DGroup } from './GraphicsProps.tsx';
 import { LevelField } from './LevelField.tsx';
 import { LevelProps } from './LevelProps.tsx';
-import { UnderlayRow } from './ViewOptionRows.tsx';
+import { OrigemEixosRow, UnderlayRow } from './ViewOptionRows.tsx';
 import { ProfileRow } from './ProfileRow.tsx';
 import { AlturaDaAbertura } from './OpeningHeightRows.tsx';
 import { FloorProperties } from './FloorProperties.tsx';
@@ -409,7 +413,7 @@ function ViewRangeGroup({ levelId }: { levelId: Id }): ReactElement {
 }
 
 function ViewProps(): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
   const fmt = useFormat(); const p = useProject();
   const s = useUi();
   const lvl = p.levels.find((l) => l.id === s.levelId);
@@ -417,7 +421,13 @@ function ViewProps(): ReactElement {
   // A planta de cobertura mostra as mesmas propriedades da de piso do nível; só o nome do tipo muda.
   const roof = s.view === 'plan' && s.planKind === 'roof';
   const areaPlan = s.view === 'plan' && s.planKind === 'area' ? activeAreaPlan(p, s.areaPlanId) : undefined;
-  const title = s.view === 'plan' ? areaPlan ? `${areaPlan.name} · ${lvl?.name ?? ''}` : `${roof ? t('prc_view_roof_plan') : t('prc_view_plan')} · ${lvl?.name ?? ''}` : s.view === 'section' ? `${section?.kind === 'elevation' ? t('prc_view_elevation') : t('prc_view_section')} · ${section?.name ?? ''}` : t('prc_view_3d');
+  const activePlanViewId = planViewIdDe(s);
+  const resolvedPlan = activePlanViewId ? planOf(p, s.levelId, activePlanViewId) : undefined;
+  const disciplinePlan = resolvedPlan && !resolvedPlan.isDefault ? resolvedPlan : undefined;
+  const opcoesDeDisciplina = disciplinasDoProjeto(p).map((d) => <option key={d.id} value={d.id}>{rotuloDaDisciplina(p, lang, d.id)}</option>);
+  const title = s.view === 'plan'
+    ? disciplinePlan ? `${disciplinePlan.name} · ${lvl?.name ?? ''}` : areaPlan ? `${areaPlan.name} · ${lvl?.name ?? ''}` : `${roof ? t('prc_view_roof_plan') : t('prc_view_plan')} · ${lvl?.name ?? ''}`
+    : s.view === 'section' ? `${section?.kind === 'elevation' ? t('prc_view_elevation') : t('prc_view_section')} · ${section?.name ?? ''}` : t('prc_view_3d');
   const kindLabel = s.view === 'plan' ? (areaPlan ? t('prc_view_area_plan') : roof ? t('prc_view_roof_plan') : t('prc_view_floor_plan')) : s.view === 'section' ? (section?.kind === 'elevation' ? t('prc_view_elevation') : t('prc_view_section')) : t('prc_view_3d');
   return (
     <>
@@ -425,6 +435,29 @@ function ViewProps(): ReactElement {
         <div className="rv-head"><b>{kindLabel}</b><span>{title}</span></div>
       </div>
       <Group title={t('prc_pgrp_view')} stateKey="view">
+        {disciplinePlan && (
+          <>
+            <Row label={t('prd_fld_name')} htmlFor="v-plan-name">
+              <TextField id="v-plan-name" value={disciplinePlan.name} onCommit={(v) => { if (v.trim()) renomearPlanta(editor.store, disciplinePlan.planId!, v); }} />
+            </Row>
+            <Row label={t('prd_fld_discipline')} htmlFor="v-plan-discipline">
+              <select id="v-plan-discipline" className="select" value={disciplinePlan.discipline} onChange={(e) => definirDisciplinaDaPlanta(editor.store, disciplinePlan.planId!, e.target.value)}>
+                {opcoesDeDisciplina}
+              </select>
+            </Row>
+            <div className="prow"><span /><button className="chiplink" disabled={disciplinePlan.discipline === 'arquitetura'} onClick={() => definirDisciplinaDaPlanta(editor.store, disciplinePlan.planId!, 'arquitetura')}>{t('prd_btn_restore_discipline')}</button></div>
+          </>
+        )}
+        {!disciplinePlan && s.view === 'plan' && s.planKind === 'floor' && (
+          <>
+            <Row label={t('prd_fld_discipline')} htmlFor="v-level-discipline">
+              <select id="v-level-discipline" className="select" value={lvl?.discipline ?? 'arquitetura'} onChange={(e) => definirDisciplinaDaPlantaPadrao(editor.store, s.levelId, e.target.value)}>
+                {opcoesDeDisciplina}
+              </select>
+            </Row>
+            <div className="prow"><span /><button className="chiplink" disabled={lvl?.discipline === undefined} onClick={() => definirDisciplinaDaPlantaPadrao(editor.store, s.levelId, undefined)}>{t('prd_btn_restore_discipline')}</button></div>
+          </>
+        )}
         <Row label={t('prc_fld_level')} htmlFor="v-level">
           <select id="v-level" className="select" value={s.levelId} onChange={(e) => editor.selectLevel(e.target.value, s.planKind)}>
             {p.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -439,7 +472,7 @@ function ViewProps(): ReactElement {
           </select>
         </Row>
         <Row label={t('prc_fld_underlay')}><Check id="v-under" checked={s.showUnderlay} onChange={(v) => useUi.setState({ showUnderlay: v })} /></Row>
-        <UnderlayRow />
+        <UnderlayRow /><OrigemEixosRow />
         <Row label={t('prc_fld_roof_projection')}><Check id="v-roofproj" checked={s.showRoofProjection} onChange={(v) => setRoofProjection(v)} /></Row>
         <Row label={t('prc_fld_debug_joins')}><Check id="v-debugjoins" checked={p.settings.debugJoins} onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { debugJoins: v } })} /></Row>
         <Row label={t('prc_fld_detail_level')} htmlFor="v-detail">
@@ -453,7 +486,7 @@ function ViewProps(): ReactElement {
       </Group>
       {areaPlan ? <AreaProfileGroups key={`ap-${areaPlan.id}`} plan={areaPlan} /> : null}
       {s.view === 'plan' && <ViewRangeGroup key={`vr-${s.levelId}`} levelId={s.levelId} />}
-      {s.view === 'plan' && <LevelGraphicsGroup key={`lg-${s.levelId}`} levelId={s.levelId} />}
+      {s.view === 'plan' && <LevelGraphicsGroup key={`lg-${s.levelId}-${planViewIdDe(s) ?? ''}`} levelId={s.levelId} planViewId={planViewIdDe(s)} />}
       {s.view === '3d' && <View3DGroup />}
       {s.view === 'section' && <SectionGraphicsGroup />}
       {s.view === 'section' && section ? <SectionViewProps view={section} /> : null}
@@ -477,7 +510,7 @@ export function Properties(): ReactElement {
   const sel = useDeferredValue(useUi((s) => s.selection));
   // Na planta de área, cotas/textos vivem em `plan.annotations`; no corte/elevação, em `SectionView.annotations`: a
   // seleção precisa procurar na vista certa, não no nível.
-  const planId = useUi((s) => (s.planKind === 'area' ? s.areaPlanId : null));
+  const planId = useUi((s) => (s.planKind === 'area' ? s.areaPlanId : (planViewIdDe(s) ?? null)));
   const sectionId = useUi((s) => (s.view === 'section' ? s.sectionId : null));
   const note = selectedNote(p, useUi((s) => s.levelId), sel, planId, sectionId);
   const view = selectedView(p, sel);

@@ -3,7 +3,7 @@ import { guardaCorpoCorteOps } from './guardaCorpo.ts';
 import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type GraphicsCategory, type HatchKind, type Id, type Material, type Project, type ResolvedUnits } from '@hestia/model';
+import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { mix } from '../plan/color.ts';
 import { corPadraoCorte, corPadraoSuperficie } from '../plan/materialPlan.ts';
@@ -37,6 +37,10 @@ export interface SectionInput {
   highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[] };
   /** Linhas finas só na tela (decisão 0015): todo traço do modelo sai com 1 px. Padrão desligado; a prancha não passa. */
   thinLines?: boolean;
+  /** Tom por categoria da disciplina de trabalho (decisão 0060, adendo 3, decisão 4): `hidden`/`halftone`/`normal`. */
+  toneCategories?: Partial<Record<GraphicsCategory, Tone>>;
+  /** Apresentação da disciplina de trabalho por categoria (tom, clareamento e opacidade); vence o tom legado. */
+  apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>;
 }
 
 /** Caixilho de vidro (opaco na linha oculta, como o dono decidiu) e folha de porta: cores fixas do desenho. */
@@ -65,8 +69,11 @@ const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
 
 const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${formatQuantity(u, 'length', Math.abs(z), { withUnit: false })}`;
 
-/** Categoria gráfica de uma origem do motor (parede, piso, laje, telhado ou escada). */
-const categoryOf = (o: SectionOrigin): GraphicsCategory => ownerOf(o)?.kind ?? 'wall';
+/**
+ * Categoria gráfica de uma origem do motor. Vem de `ownerOf` → `categoriaDoElemento` (a regra única do modelo): pilar,
+ * viga, sapata, forro, rampa e componente têm categoria própria também no corte (adendo 2 do ADR 0060).
+ */
+const categoryOf = (o: SectionOrigin, p: Project): GraphicsCategory => ownerOf(o, p)?.kind ?? 'wall';
 
 const materialComponente = (id: Id): Material | undefined =>
   MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined);
@@ -84,7 +91,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const labels: LabelOp[] = [];
   const paper = input.dark ? theme.bg : '#ffffff';
   const maxDepth = Math.max(1e-6, ...s.beyond.map((b) => b.depth), ...s.openings.map((o) => o.depth));
-  const style = sectionStyleOf(p, v.zoom);
+  const style = sectionStyleOf(p, v.zoom, input.toneCategories, input.apresentacoes);
   const { detail, paint, visual, saved } = style;
   // Arame e grosso não têm superfícies: no arame só contornos; no grosso, só os contornos do modelo.
   const wire = visual === 'wireframe';
@@ -112,7 +119,9 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hatchZoomMin = detail === 'fine' ? 0 : SECTION_HATCH_ZOOM_MIN - HATCH_ZOOM_EPS;
   const hatchFor = (kind: HatchKind | undefined, color: string): { kind: HatchKind; color: string; zoomMin?: number } | undefined =>
     !wire && kind && kind !== 'none' ? { kind, color, ...(hatchZoomMin > 0 ? { zoomMin: hatchZoomMin } : {}) } : undefined;
-  const halftone = (color: string, pt: PlanPaint): string => (pt.halftone ? mix(color, paper, 0.5) : color);
+  const halftone = (color: string, pt: PlanPaint): string => ((pt.clareamento ?? 0) > 0 ? mix(color, paper, pt.clareamento!) : color);
+  /** Fator de opacidade das linhas: nunca abaixo de 0,3 para o traço não sumir. */
+  const linhaOpacidade = (pt: PlanPaint): number => Math.max(0.3, Math.min(1, Math.max(0, pt.opacidade ?? 1)));
   // Para o contorno externo de uma vista com categoria oculta: a silhueta do motor une tudo, então ela é refeita dos itens visíveis.
   const silhouetteParts: MultiPolygon[] = [];
   // Hide in View/Reveal: o input já traz os conjuntos efetivos da vista. `hidden` não é desenhado; `revealed` só ganha
@@ -120,6 +129,8 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const hidden = input.hidden;
   const revealed = input.revealed;
   const hasHidden = (hidden?.size ?? 0) > 0;
+  // Categoria oculta pela vista (substituição `visible:false`): vale para cada peça, como o Hide in View por elemento.
+  const hasCategoryHidden = GRAPHICS_CATEGORIES.some((c) => !paint[c].visible);
   const isHidden = (id: Id | undefined): boolean => id !== undefined && (hidden?.has(id) ?? false);
   const isRevealed = (id: Id | undefined): boolean => id !== undefined && (revealed?.has(id) ?? false);
   /** Origem oculta: o dono (parede, piso, laje, telhado, escada, rampa) ou o próprio vão. */
@@ -173,9 +184,9 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // as camadas de baixo só fora dela, a silhueta e uma linha por divisa); a tela e o DXF usam a mesma geometria.
   const roofItems: SectionBeyond[] = [];
   const drawBeyond = (b: SectionBeyond): void => {
-    const owner = ownerOf(b);
+    const owner = ownerOf(b, p);
     if (owner && isHidden(owner.id)) return;
-    const cat = categoryOf(b);
+    const cat = categoryOf(b, p);
     const pt = paint[cat];
     if (!pt.visible) return;
     if (b.roofId !== undefined) {
@@ -190,10 +201,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const fade = 0.55 + 0.35 * (b.depth / maxDepth);
       const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
       const hatch = cpB.padrao ? hatchFor(cpB.padrao.kind, halftone(cpB.padrao.color, pt)) : undefined;
-      fills.push({ polygons: b.polygons, color: halftone(color, pt), alpha: pt.alpha, hatch });
+      fills.push({ polygons: b.polygons, color: halftone(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
     }
     const line = mix(theme.ink, paper, 0.5 * (b.depth / maxDepth));
-    for (const ring of ringsOf(b.polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(byProximity(projWidth(cat), b.depth)), color: halftone(line, pt), alpha: 1 });
+    for (const ring of ringsOf(b.polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(byProximity(projWidth(cat), b.depth)), color: halftone(line, pt), alpha: linhaOpacidade(pt) });
     if (owner && isRevealed(owner.id)) revealOutline(b.polygons);
   };
 
@@ -212,17 +223,17 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
     if (isRevealed(o.openingId)) revealOutline(polygons);
     const edge = openingEdge(kind, cut);
     const outline = (): void => {
-      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cut ? edge : byProximity(edge, o.depth)), color: halftone(theme.ink, pt), alpha: 1 });
+      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cut ? edge : byProximity(edge, o.depth)), color: halftone(theme.ink, pt), alpha: linhaOpacidade(pt) });
     };
     const symbol = (pts: Vec2[], dashed: boolean): void => {
       if (detail === 'coarse') return;
-      strokes.push({ pts, closed: false, ...strokeWidth(symbolWidth(kind)), color: halftone(theme.inkSoft, pt), alpha: 1, ...(dashed ? { dash: [4, 3] as [number, number] } : {}) });
+      strokes.push({ pts, closed: false, ...strokeWidth(symbolWidth(kind)), color: halftone(theme.inkSoft, pt), alpha: linhaOpacidade(pt), ...(dashed ? { dash: [4, 3] as [number, number] } : {}) });
     };
     // Sem modelo (lista sintética): o perfil do vão (ou o retângulo), com o miolo preenchido. Vão com contorno (`o.contorno`) e
     // modelo seguem o caminho completo abaixo: o modelo já vem recortado pelo contorno (`contornoDoModelo`), com as mesmas
     // peças do retangular (caixilho contínuo, folhas, vidros, divisões, almofadas, ferragens), e `outline()` traz o perfil do vão.
     if (!model) {
-      if (!noFill) fills.push({ polygons, color: halftone(pt.color ?? (kind === 'window' ? GLASS_FILL : DOOR_FILL), pt), alpha: pt.alpha });
+      if (!noFill) fills.push({ polygons, color: halftone(pt.color ?? (kind === 'window' ? GLASS_FILL : DOOR_FILL), pt), alpha: pt.alpha * pt.opacidade });
       outline();
       return;
     }
@@ -308,9 +319,9 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const primeira = item.itens[0]!.part;
       const cortada = item.itens.find((x) => isCut(x.part))?.part;
       const hatch = cortada ? hatchOf(cortada) : undefined;
-      if (!noFill) fills.push({ polygons, color: halftone(colorOf(primeira), pt), alpha: pt.alpha, ...(hatch ? { hatch } : {}) });
+      if (!noFill) fills.push({ polygons, color: halftone(colorOf(primeira), pt), alpha: pt.alpha * pt.opacidade, ...(hatch ? { hatch } : {}) });
       const dash = primeira.dashed ? { dash: [6, 3] as [number, number] } : {};
-      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(edge), color: halftone(theme.ink, pt), alpha: 1, ...dash });
+      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(edge), color: halftone(theme.ink, pt), alpha: linhaOpacidade(pt), ...dash });
     }
     // Linha central só na janela de correr (2 ou 3 folhas), como antes (C6).
     const slides = model.openings.filter((x) => x.kind === 'slide').length;
@@ -334,25 +345,27 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // Pintura do mais longe ao mais perto: além e vãos pela profundidade; o corte (profundidade 0) por último.
   type Paint = { depth: number; cut: boolean; draw: () => void };
   const cutPaint = s.cut.flatMap((r): Paint[] => {
-    // Corte unido por material: `parts` guarda o polígono visível de cada origem. Com Hide in View, some só a peça oculta;
-    // sem `parts` (lista sintética), a região inteira só some quando todas as origens estiverem ocultas.
+    // Corte unido por material: `parts` guarda o polígono visível de cada origem. Com Hide in View ou categoria oculta,
+    // some só a peça daquela origem; sem `parts` (lista sintética), a região inteira só some quando todas as origens
+    // estiverem ocultas.
     let polygons = r.polygons;
     let sources = r.sources;
     let parts = r.parts;
-    if (hasHidden) {
+    if (hasHidden || hasCategoryHidden) {
+      const visivel = (o: SectionOrigin): boolean => !originHidden(o) && paint[categoryOf(o, p)].visible;
       if (r.parts) {
-        const kept = r.parts.filter((part) => !originHidden(part.origin));
+        const kept = r.parts.filter((part) => visivel(part.origin));
         if (kept.length === 0) return [];
         if (kept.length !== r.parts.length) polygons = union(...kept.map((part) => part.polygons));
         parts = kept;
         sources = kept.map((part) => part.origin);
       } else {
-        const kept = r.sources.filter((o) => !originHidden(o));
+        const kept = r.sources.filter(visivel);
         if (r.sources.length > 0 && kept.length === 0) return [];
         sources = kept.length > 0 ? kept : r.sources;
       }
     }
-    const cats = [...new Set(sources.map(categoryOf))];
+    const cats = [...new Set(sources.map((o) => categoryOf(o, p)))];
     if (!cats.some((c) => paint[c].visible)) return [];
     const cat = cats.find((c) => paint[c].visible) ?? 'wall';
     const pt = paint[cat];
@@ -367,10 +380,10 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
           const base = pt.color ?? cp.fundo;
           const color = pt.visual === 'shaded' ? base : mix(base, paper, input.dark ? 0.5 : 0.58);
           const hatch = cp.padrao ? hatchFor(cp.padrao.kind, halftone(cp.padrao.color, pt)) : undefined;
-          fills.push({ polygons, color: halftone(color, pt), alpha: pt.alpha, hatch });
+          fills.push({ polygons, color: halftone(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
         }
         const line = halftone(mix(theme.ink, paper, 0.35), pt);
-        for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth(cat)), color: line, alpha: 1 });
+        for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
         // Reveal do corte unido: contorna só as peças reveladas (sem `parts`, a região inteira, se alguma origem foi revelada).
         const revealParts = parts?.filter((part) => isRevealed(ownerOf(part.origin)?.id));
         if (revealParts && revealParts.length > 0) for (const part of revealParts) revealOutline(part.polygons);
@@ -388,7 +401,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // Telhado visto de fora (ver `roofDrawingsOf`): preenchimentos, silhueta e uma linha por divisa, no peso por proximidade.
   for (const rd of roofDrawingsOf(roofItems, s.roofEdges)) {
     const sample = rd.fills[0]?.sample ?? roofItems.find((x) => x.roofId === rd.roofId)!;
-    const cat = categoryOf(sample);
+    const cat = categoryOf(sample, p);
     const pt = paint[cat];
     const line = halftone(mix(theme.ink, paper, 0.5 * (rd.depth / maxDepth)), pt);
     if (!noFill) {
@@ -398,19 +411,19 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         const fade = 0.55 + 0.35 * (f.sample.depth / maxDepth);
         const color = pt.visual === 'shaded' ? base : mix(mix(base, paper, 0.55), paper, fade * 0.35);
         const hatch = cpF.padrao ? hatchFor(cpF.padrao.kind, halftone(cpF.padrao.color, pt)) : undefined;
-        fills.push({ polygons: f.polygons, color: halftone(color, pt), alpha: pt.alpha, hatch });
+        fills.push({ polygons: f.polygons, color: halftone(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
       }
     }
     if (rd.silhouette.length > 0) silhouetteParts.push(rd.silhouette);
     const width = strokeWidth(byProximity(projWidth(cat), rd.depth));
-    for (const ring of ringsOf(rd.silhouette)) strokes.push({ pts: ring, closed: true, ...width, color: line, alpha: 1 });
-    for (const [a, b] of rd.segments) strokes.push({ pts: [a, b], closed: false, ...width, color: line, alpha: 1 });
+    for (const ring of ringsOf(rd.silhouette)) strokes.push({ pts: ring, closed: true, ...width, color: line, alpha: linhaOpacidade(pt) });
+    for (const [a, b] of rd.segments) strokes.push({ pts: [a, b], closed: false, ...width, color: line, alpha: linhaOpacidade(pt) });
   }
   // Membranas de piso e laje: linha tracejada na cota da face (decisão 0023 §5), na espessura do corte do dono.
   for (const m of s.membranes) {
-    const owner = ownerOf(m);
+    const owner = ownerOf(m, p);
     if (owner && isHidden(owner.id)) continue;
-    const cat = categoryOf(m);
+    const cat = categoryOf(m, p);
     if (!paint[cat].visible) continue;
     strokes.push({ pts: [...m.pts], closed: false, ...strokeWidth(cutWidth(cat)), color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
     if (owner && isRevealed(owner.id)) revealStrokes.push({ pts: [...m.pts], closed: false, widthPx: REVEAL_WIDTH, color: REVEAL_COLOR, alpha: 1 });
