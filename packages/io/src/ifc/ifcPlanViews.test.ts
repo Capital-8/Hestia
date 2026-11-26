@@ -58,9 +58,10 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     const p = new ProjectStore(buildTemplate('house2')).project;
     const texto = exportIfc(p, VAZIA, { timestamp: TS });
     expect(texto).not.toContain('PlanViewsJSON');
-    // O arquivo é o de antes (SchemaVersion 33) mais os tipos de vão com forma do catálogo (`catalogoFormas`: arco, abatido,
-    // ogival, círculo), que os projetos novos passam a trazer por padrão; na main sem as esquadrias era [95531, 'f059b474'].
-    expect([texto.length, fnv(texto)]).toEqual([98961, '5833a1f4']);
+    // O arquivo é o de antes (SchemaVersion 33) mais o que os projetos NOVOS passaram a trazer por padrão: 10 materiais
+    // (+ a hachura nova de lã mineral, gesso e aço; sem eles era [95531, 'f059b474']) e os tipos de vão com forma do
+    // catálogo (`catalogoFormas`: arco, abatido, ogival, círculo; só eles davam [98961, '5833a1f4']).
+    expect([texto.length, fnv(texto)]).toEqual([100411, '3af7755a']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {
