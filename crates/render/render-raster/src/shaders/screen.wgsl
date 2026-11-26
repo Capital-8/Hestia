@@ -630,8 +630,9 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
     let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * termination);
-    // A irradiância do céu entra só como preenchimento difuso declarado (F1, inalterado).
-    let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * 0.08;
+    // A irradiância do céu entra só como preenchimento difuso declarado quando GI está desligada
+    // (`lighting.x > 0`); com DDGI ligado, o preenchimento global não vaza para interiores fechados.
+    let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * select(0.0, 0.08, frame.lighting.x > 0.0);
     // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).
     let spec_radiance = min(sun_term * (PI * spec_brdf), vec3<f32>(HDR_F16_MAX));
     // W21/W24: clearcoat/subsurface do material (0 nos dois ⇒ `direct` é a expressão de hoje).
@@ -809,9 +810,11 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let coat_roughness = ext_clearcoat_roughness(ext);
     let subsurface_weight = ext_subsurface(ext);
     let ibl_on = frame.lighting.z > 0.5;
+    // Com DDGI ativo (lighting.x == 0), atenua o IBL de céu aberto conforme a rugosidade (superfícies foscas não vazam céu azul em salas fechadas).
+    let ddgi_spec_scale = select(1.0, (1.0 - roughness) * (1.0 - roughness), frame.lighting.x <= 0.0);
     if (!ibl_on && coat_weight == 0.0 && subsurface_weight == 0.0) {
         let sky_reflection = sky_radiance_sem_sol(reflection_dir);
-        let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion;
+        let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion * ddgi_spec_scale;
         return vec4<f32>(diffuse + specular, 1.0);
     }
 
@@ -823,9 +826,9 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
         let mip = clamp(round(sqrt(r) * IBL_GGX_MIP_MAX), 0.0, IBL_GGX_MIP_MAX);
         let prefiltered = textureSampleLevel(ibl_prefiltered, ibl_sampler, dir_to_uv(reflection_dir), mip).rgb;
         let ab = textureSampleLevel(ibl_brdf_lut, ibl_sampler, vec2(n_dot_v * n_dot_v, r), 0.0).rg;
-        specular = prefiltered * (f0 * ab.x + vec3<f32>(ab.y)) * spec_occlusion;
+        specular = prefiltered * (f0 * ab.x + vec3<f32>(ab.y)) * spec_occlusion * ddgi_spec_scale;
     } else {
-        specular = sky_radiance_sem_sol(reflection_dir) * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion;
+        specular = sky_radiance_sem_sol(reflection_dir) * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion * ddgi_spec_scale;
     }
 
     // Subsurface no ambiente: o céu é o hemisfério de cima, então `N·L` aproximado por `bent.z`.

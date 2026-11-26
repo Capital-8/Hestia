@@ -14,6 +14,7 @@
 
 pub mod atmosphere_link;
 pub mod buffer;
+pub mod ddgi_link;
 pub mod dispatch;
 pub mod frame_graph;
 #[cfg(test)]

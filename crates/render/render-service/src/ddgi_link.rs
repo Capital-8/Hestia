@@ -1,0 +1,306 @@
+//! Ligação de produção do DDGI em espaço de mundo no frame graph (`ddgi_link.rs`, W37).
+//!
+//! Mantém o volume `16×16×8` (`2.048` sondas) entre quadros e o atualiza por fatias cíclicas,
+//! adaptando o orçamento ao estado da câmera (andando × parada × captura) e disparando histerese
+//! rápida quando sol ou luminárias mudam sem reiniciar o volume para preto.
+
+use render_atmosphere::SkyParams;
+use render_core::scene::SceneHash;
+use render_core::{Tier, Vec3};
+use render_raster::ddgi::{DdgiCompositeInputs, DdgiFrameDesc, DdgiPass, DdgiTraceInputs};
+use render_raster::ddgi_cpu::DdgiGrid;
+use render_raster::params::{
+    DDGI_CAPTURE_PASSES, DDGI_HYSTERESIS_FAST, DDGI_HYSTERESIS_STEADY, DDGI_PROBES_CAPTURE, DDGI_PROBES_HIGH, DDGI_PROBES_MOVING, DDGI_PROBES_STILL,
+    DDGI_RAYS_CAPTURE, DDGI_RAYS_HIGH, DDGI_RAYS_MOVING, DDGI_RAYS_STILL, LIGHT_NIGHT_BOOST,
+};
+use render_raster::{FrameTargets, GpuContext};
+
+// fonte: câmera em prévia W37 — abaixo de 1 mm entre quadros consecutivos é tratada como parada.
+const DDGI_CAMERA_STILL_EPS_M: f32 = 1e-3;
+// fonte: histerese de grade W37 — só reinicia o volume quando a câmera anda mais que 1 passo da grade fora do miolo.
+const DDGI_GRID_RECENTER_STEPS: f32 = 1.0;
+// fonte: histerese rápida de iluminação W37 — diferença > 0,04 na assinatura normalizada aciona adaptação rápida.
+const DDGI_LIGHT_CHANGE_EPS: f32 = 0.04;
+// fonte: contagem de passes W37 — converge a cena em 1 passagem completa após criação antes de parar `settling`.
+const DDGI_MIN_SETTLED_PASSES: u32 = 1;
+
+/// Orçamento `(sondas, raios_por_sonda)` deste frame segundo o preset e o movimento da câmera.
+#[must_use]
+pub const fn ddgi_step_budget(tier: Tier, camera_moving: bool) -> (u32, u32) {
+    match tier {
+        Tier::Draft => (0, 0),
+        Tier::Medium if camera_moving => (DDGI_PROBES_MOVING, DDGI_RAYS_MOVING),
+        Tier::Medium => (DDGI_PROBES_STILL, DDGI_RAYS_STILL),
+        Tier::High | Tier::Ultra => (DDGI_PROBES_HIGH, DDGI_RAYS_HIGH),
+        Tier::Capture => (DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE),
+    }
+}
+
+/// Parâmetros de cena/luz de um passo do DDGI fornecidos pelo `FrameGraph`.
+#[derive(Debug, Clone)]
+pub struct DdgiSceneLighting<'a> {
+    pub scene_hash: &'a SceneHash,
+    pub scene_bounds: ([f32; 3], [f32; 3]),
+    pub camera_pos: Vec3,
+    pub sky: &'a SkyParams,
+    pub night: f32,
+    pub ambient_strength: f32,
+    pub point_light_count: u32,
+    pub ground_enabled: bool,
+    pub ground_color: [f32; 3],
+}
+
+/// Estado persistente do volume DDGI no `FrameGraph`.
+pub struct DdgiLink {
+    pass: DdgiPass,
+    grid: Option<DdgiGrid>,
+    scene_hash: Option<SceneHash>,
+    cursor: u32,
+    pass_progress: u32,
+    full_passes_done: u32,
+    last_camera_pos: Option<Vec3>,
+    last_lighting_sig: Option<[f32; 6]>,
+    fast_adapt_probes: u32,
+    frame_counter: u32,
+}
+
+impl DdgiLink {
+    /// Cria o volume DDGI na GPU (atlas 2D + buffers).
+    pub fn new(gpu: &GpuContext, frame_layout: &wgpu::BindGroupLayout) -> Result<Self, String> {
+        let pass = DdgiPass::new(&gpu.device, &gpu.queue, frame_layout)?;
+        Ok(Self {
+            pass,
+            grid: None,
+            scene_hash: None,
+            cursor: 0,
+            pass_progress: 0,
+            full_passes_done: 0,
+            last_camera_pos: None,
+            last_lighting_sig: None,
+            fast_adapt_probes: 0,
+            frame_counter: 0,
+        })
+    }
+
+    /// Bytes em texturas GPU (para `gpu.texture_bytes`).
+    #[must_use]
+    pub const fn texture_bytes(&self) -> u64 {
+        self.pass.texture_bytes()
+    }
+
+    /// Bytes em buffers GPU (para `gpu.buffer_bytes`).
+    #[must_use]
+    pub const fn buffer_bytes(&self) -> u64 {
+        self.pass.buffer_bytes()
+    }
+
+    /// Memória total exclusiva do DDGI (texturas + buffers).
+    #[must_use]
+    pub const fn total_bytes(&self) -> u64 {
+        self.pass.texture_bytes() + self.pass.buffer_bytes()
+    }
+
+    /// Verdadeiro se a câmera se moveu entre o quadro anterior e o atual.
+    #[must_use]
+    pub fn camera_moving(&self, camera_pos: Vec3) -> bool {
+        self.last_camera_pos.is_some_and(|prev| (camera_pos - prev).length() > DDGI_CAMERA_STILL_EPS_M)
+    }
+
+    /// Ainda convergindo após corte de cena, troca de grade ou mudança brusca de luz?
+    #[must_use]
+    pub const fn settling(&self) -> bool {
+        self.full_passes_done < DDGI_MIN_SETTLED_PASSES || self.fast_adapt_probes > 0
+    }
+
+    /// Já completou as passadas de aquecimento de captura (`DDGI_CAPTURE_PASSES`)?
+    #[must_use]
+    pub const fn capture_passes_done(&self, start_passes: u32) -> bool {
+        self.full_passes_done.saturating_sub(start_passes) >= DDGI_CAPTURE_PASSES
+    }
+
+    /// Quantas passadas completas de 2.048 sondas já fecharam desde o último reset.
+    #[must_use]
+    pub const fn full_passes_done(&self) -> u32 {
+        self.full_passes_done
+    }
+
+    /// Reinicia o volume ao detectar troca de cena ou deslocamento de grade.
+    pub fn reset(&mut self, queue: &wgpu::Queue) {
+        self.pass.reset_probes(queue);
+        self.cursor = 0;
+        self.pass_progress = 0;
+        self.full_passes_done = 0;
+        self.fast_adapt_probes = 0;
+    }
+
+    /// Prepara o próximo passo de atualização do volume, rastreando grade e histerese.
+    pub fn begin_step(&mut self, queue: &wgpu::Queue, tier: Tier, info: &DdgiSceneLighting<'_>, budget_override: Option<(u32, u32)>) -> DdgiFrameDesc {
+        let moving = self.camera_moving(info.camera_pos);
+        self.last_camera_pos = Some(info.camera_pos);
+
+        let target_grid = DdgiGrid::from_scene(info.scene_bounds, [info.camera_pos.x, info.camera_pos.y, info.camera_pos.z]);
+        let scene_changed = self.scene_hash.as_ref() != Some(info.scene_hash);
+        let grid_shifted = self.grid.is_none_or(|cur| grid_needs_recenter(cur, target_grid));
+        if scene_changed || grid_shifted {
+            self.grid = Some(target_grid);
+            self.scene_hash = Some(info.scene_hash.clone());
+            self.reset(queue);
+        }
+        let grid = self.grid.expect("grade DDGI definida logo acima");
+        let total = grid.total_probes();
+
+        let sig = lighting_signature(info.sky, info.night, info.point_light_count);
+        if self.last_lighting_sig.is_some_and(|prev| sig_delta(prev, sig) > DDGI_LIGHT_CHANGE_EPS) {
+            self.fast_adapt_probes = total;
+        }
+        self.last_lighting_sig = Some(sig);
+
+        let (probe_count, rays_per_probe) = budget_override.unwrap_or_else(|| ddgi_step_budget(tier, moving));
+        let probe_count = probe_count.clamp(1, total.max(1));
+        let start_probe = self.cursor % total.max(1);
+        let hysteresis = if self.fast_adapt_probes > 0 {
+            self.fast_adapt_probes = self.fast_adapt_probes.saturating_sub(probe_count);
+            DDGI_HYSTERESIS_FAST
+        } else {
+            DDGI_HYSTERESIS_STEADY
+        };
+
+        self.cursor = (start_probe + probe_count) % total.max(1);
+        self.pass_progress += probe_count;
+        if self.pass_progress >= total {
+            self.full_passes_done = self.full_passes_done.saturating_add(self.pass_progress / total);
+            self.pass_progress %= total;
+        }
+        self.frame_counter = self.frame_counter.wrapping_add(1);
+
+        let len = (info.sky.sun_direction[0] * info.sky.sun_direction[0]
+            + info.sky.sun_direction[1] * info.sky.sun_direction[1]
+            + info.sky.sun_direction[2] * info.sky.sun_direction[2])
+            .sqrt()
+            .max(1e-12);
+        let sun_dir = [
+            info.sky.sun_direction[0] / len,
+            info.sky.sun_direction[1] / len,
+            info.sky.sun_direction[2] / len,
+        ];
+
+        DdgiFrameDesc {
+            grid,
+            start_probe,
+            probe_count,
+            rays_per_probe,
+            seed: self.frame_counter,
+            hysteresis,
+            ambient_strength: info.ambient_strength,
+            sun_dir,
+            sun_color: info.sky.sun_color,
+            sky_zenith: info.sky.zenith,
+            sky_horizon: info.sky.horizon,
+            night: info.night,
+            ground_enabled: info.ground_enabled,
+            ground_color: info.ground_color,
+            night_boost: info.night * (LIGHT_NIGHT_BOOST - 1.0),
+        }
+    }
+
+    /// Grava apenas o traço + integração do próximo bloco (`gi-trace` e `gi-denoise`), sem compor.
+    pub fn encode_update(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        desc: &DdgiFrameDesc,
+        inputs: &DdgiTraceInputs<'_>,
+    ) {
+        self.pass.encode_trace(device, queue, encoder, desc, inputs);
+        self.pass.encode_integrate(encoder, desc.probe_count);
+    }
+
+    /// Grava a composição em resolução cheia no `hdr` mantendo o uniforme atualizado quando congelado em captura.
+    pub fn encode_composite(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        frame_bind: &wgpu::BindGroup,
+        targets: &FrameTargets,
+        ao_view: &wgpu::TextureView,
+        sky_sh: &wgpu::Buffer,
+    ) {
+        self.pass.encode_composite(
+            device,
+            encoder,
+            &DdgiCompositeInputs {
+                frame_bind,
+                targets,
+                ao_view,
+                sky_sh,
+            },
+        );
+    }
+}
+
+fn grid_needs_recenter(cur: DdgiGrid, target: DdgiGrid) -> bool {
+    if cur.counts != target.counts {
+        return true;
+    }
+    cur.spacing
+        .iter()
+        .zip(target.spacing)
+        .zip(cur.origin.iter().zip(target.origin))
+        .any(|((&cs, ts), (&co, to))| {
+            let spacing_diff = (cs - ts).abs();
+            let origin_diff = (co - to).abs();
+            spacing_diff > 0.05 * cs.max(0.1) || origin_diff > DDGI_GRID_RECENTER_STEPS * cs.max(0.1)
+        })
+}
+
+fn lighting_signature(sky: &SkyParams, night: f32, lights: u32) -> [f32; 6] {
+    [
+        sky.sun_direction[0],
+        sky.sun_direction[1],
+        sky.sun_direction[2],
+        (sky.sun_color[0] + sky.sun_color[1] + sky.sun_color[2]) * 0.1,
+        night,
+        lights as f32 * 0.1,
+    ]
+}
+
+fn sig_delta(a: [f32; 6], b: [f32; 6]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0_f32, f32::max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orcamento_por_preset_e_movimento() {
+        assert_eq!(ddgi_step_budget(Tier::Draft, false), (0, 0));
+        assert_eq!(ddgi_step_budget(Tier::Medium, true), (DDGI_PROBES_MOVING, DDGI_RAYS_MOVING));
+        assert_eq!(ddgi_step_budget(Tier::Medium, false), (DDGI_PROBES_STILL, DDGI_RAYS_STILL));
+        assert_eq!(ddgi_step_budget(Tier::High, true), (DDGI_PROBES_HIGH, DDGI_RAYS_HIGH));
+        assert_eq!(ddgi_step_budget(Tier::Capture, false), (DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE));
+    }
+
+    #[test]
+    fn recentralizacao_respeita_histerese_de_um_passo() {
+        let a = DdgiGrid::from_scene(([-4.0, -4.0, 0.0], [4.0, 4.0, 4.0]), [0.0, 0.0, 1.5]);
+        let mut b = a;
+        b.origin[0] += a.spacing[0] * 0.4;
+        assert!(!grid_needs_recenter(a, b));
+        b.origin[0] += a.spacing[0] * 1.1;
+        assert!(grid_needs_recenter(a, b));
+    }
+
+    #[test]
+    fn assinatura_de_luz_dispara_adaptacao_na_troca_de_sol() {
+        let defaults = render_core::settings::RenderSettings::default();
+        let s1 = lighting_signature(&SkyParams::from_settings(&defaults), 0.0, 0);
+        let mut sky2 = SkyParams::from_settings(&defaults);
+        sky2.sun_direction = [-0.5, 0.2, 0.3];
+        let s2 = lighting_signature(&sky2, 0.0, 0);
+        assert!(sig_delta(s1, s2) > DDGI_LIGHT_CHANGE_EPS);
+        let s3 = lighting_signature(&SkyParams::from_settings(&defaults), 0.0, 1);
+        assert!(sig_delta(s1, s3) > DDGI_LIGHT_CHANGE_EPS);
+    }
+}

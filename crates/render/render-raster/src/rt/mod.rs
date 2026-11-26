@@ -16,7 +16,7 @@ pub use area_shadow::{
     assign_area_shadow_layers, select_area_shadow_lights, RtAreaShadowInputs, RtAreaShadowParams, RtAreaShadowPass, AREA_SHADOW_MASK_NONE,
     RT_AREA_SHADOW_FORMAT,
 };
-pub use bvh_gpu::{GpuBvh, GpuHit, GpuNode, GpuRay, GpuTri, RayBatch, RtError, RtTraverser, TraceMode, MISS_PRIM};
+pub use bvh_gpu::{upload_tri_surfaces, GpuBvh, GpuHit, GpuNode, GpuRay, GpuTri, RayBatch, RtError, RtTraverser, TraceMode, MISS_PRIM};
 pub use light_shadow::{RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RT_LIGHT_SHADOW_FORMAT};
 pub use shadow_pass::{cone_cos_for_light_tan, sun_cone_directions, sun_cos_max, RtShadowInputs, RtShadowParams, RtShadowPass, RT_SHADOW_FORMAT};
-pub use world::{scene_triangles, WorldTriangles};
+pub use world::{scene_tri_surfaces, scene_triangles, GpuTriSurface, WorldSurfaces, WorldTriangles};

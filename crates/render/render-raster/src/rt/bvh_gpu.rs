@@ -12,6 +12,7 @@ use render_core::Bvh;
 use wgpu::util::DeviceExt;
 
 use crate::gpu::GpuContext;
+use crate::rt::world::GpuTriSurface;
 
 /// `prim_id` devolvido em caso de miss.
 pub const MISS_PRIM: u32 = u32::MAX;
@@ -213,6 +214,20 @@ impl GpuBvh {
             upload_bytes: (std::mem::size_of_val(nodes.as_slice()) + std::mem::size_of_val(tris.as_slice())) as u64,
         })
     }
+}
+
+/// Envia a tabela [`GpuTriSurface`] alinhada a `prim` (mínimo 1 elemento neutro).
+#[must_use]
+pub fn upload_tri_surfaces(gpu: &GpuContext, surfaces: &[GpuTriSurface]) -> (wgpu::Buffer, u64) {
+    let fallback = [GpuTriSurface::neutral()];
+    let slice = if surfaces.is_empty() { &fallback[..] } else { surfaces };
+    let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("hestia.rt.tri_surfaces"),
+        contents: bytemuck::cast_slice(slice),
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+    });
+    let bytes = std::mem::size_of_val(slice) as u64;
+    (buffer, bytes)
 }
 
 /// Pipeline de travessia.

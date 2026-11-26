@@ -282,6 +282,18 @@ impl AoPass {
         self.targets.as_ref().map(|targets| &targets.ambient)
     }
 
+    /// Buffer uniform com os coeficientes SH9 do céu (usado pelo fallback fora do volume DDGI).
+    #[must_use]
+    pub fn sky_sh_buffer(&self) -> &wgpu::Buffer {
+        &self.sky_sh
+    }
+
+    /// View do `ao_full` em resolução cheia (`rgb` = bent normal, `a` = AO). Válido depois de `prepare`.
+    #[must_use]
+    pub fn ao_full_view(&self) -> Option<&wgpu::TextureView> {
+        self.targets.as_ref().map(|targets| &targets.full.view)
+    }
+
     /// Último registro de `prepare` (para as estatísticas do frame).
     #[must_use]
     pub fn last_run(&self) -> Option<AoRun> {
