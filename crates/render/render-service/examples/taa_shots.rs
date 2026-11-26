@@ -136,8 +136,8 @@ fn main() {
     }
     assert!(taa.stats.taa && !plain.stats.taa, "o par precisa diferir só pelo TAA");
     assert_eq!(taa.stats.samples, 1, "prévia reporta 1 amostra por frame");
-    render_post::write_png_atomic_overwriting(&dir.join("S1-sem-taa.png"), plain.width, plain.height, &plain.pixels).expect("PNG");
-    render_post::write_png_atomic_overwriting(&dir.join("S1-com-taa.png"), taa.width, taa.height, &taa.pixels).expect("PNG");
+    render_post::write_png_atomic_srgb_overwriting(&dir.join("S1-sem-taa.png"), plain.width, plain.height, &plain.pixels).expect("PNG");
+    render_post::write_png_atomic_srgb_overwriting(&dir.join("S1-com-taa.png"), taa.width, taa.height, &taa.pixels).expect("PNG");
 
     // Recortes 160×90 ampliados 4× nas bordas que a ficha pede julgar: a aresta do telhado do cubo
     // em (360, 100) — a silhueta horizontal do topo está em y≈143, x 367..593 (cantos (−5,0,10) e
@@ -148,7 +148,7 @@ fn main() {
     for (name, frame) in [("zoom-sem-taa.png", &plain), ("zoom-com-taa.png", &taa)] {
         let tiles: Vec<Vec<u8>> = crops.iter().map(|(x, y)| zoom(frame, *x, *y, 160, 90, 4)).collect();
         let (w, h, pixels) = sheet(&tiles, 640, 360, 3);
-        render_post::write_png_atomic_overwriting(&dir.join(name), w, h, &pixels).expect("PNG");
+        render_post::write_png_atomic_srgb_overwriting(&dir.join(name), w, h, &pixels).expect("PNG");
     }
 
     // Sequência: órbita lenta, 8 frames com TAA, metade do tamanho, em grade de 4 colunas.
@@ -161,6 +161,6 @@ fn main() {
         tiles.push(half(&frame));
     }
     let (w, h, pixels) = sheet(&tiles, WIDTH / 2, HEIGHT / 2, 4);
-    render_post::write_png_atomic_overwriting(&dir.join("sequencia-8-frames.png"), w, h, &pixels).expect("PNG");
+    render_post::write_png_atomic_srgb_overwriting(&dir.join("sequencia-8-frames.png"), w, h, &pixels).expect("PNG");
     println!("{} | frames: sem TAA e com TAA, zoom, sequência de {SEQUENCE_FRAMES}", dir.display());
 }

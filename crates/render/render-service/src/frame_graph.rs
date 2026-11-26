@@ -171,7 +171,8 @@ pub const fn frame_settling(clouds: bool, exposure: bool, temporal_warmup: u32) 
     clouds || exposure || temporal_warmup > 0
 }
 
-/// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
+/// Frame renderizado: LDR RGBA8 (sRGB codificado pelo tonemap desde a W36) + estatísticas.
+/// `encode` não acontece aqui.
 #[derive(Debug, Clone)]
 pub struct Frame {
     pub width: u32,
@@ -1143,6 +1144,18 @@ impl FrameGraph {
         };
         // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
+        // W36: o dither sRGB gira com a amostra do still (múltiplos de 4 amostras cancelam o
+        // ruído na média; o jitter usa 8 e o still padrão 16); na prévia fica 0, com o padrão Bayer
+        // fixo e sem cintilar. `sample` é 1-based (Halton).
+        // fonte: ficha W36 (2026-11-26).
+        let tone = if still {
+            ToneParams {
+                dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
+                ..tone
+            }
+        } else {
+            tone
+        };
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
@@ -1740,8 +1753,9 @@ impl FrameGraph {
             ));
         }
 
-        // 10. tonemap (HDR → ldr.linear). Com bloom ligado o uniform soma `bloom·k` ao HDR
-        // (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a própria cor (não lida).
+        // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36). Com bloom ligado o uniform
+        // soma `bloom·k` ao HDR (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a
+        // própria cor (não lida).
         let color_view = grade_view.unwrap_or(scene_view);
         let bloom_view = if bloom_active {
             &self.post.bloom.as_ref().expect("bloom ativo").view

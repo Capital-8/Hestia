@@ -283,7 +283,7 @@
       "writes": [
         "ldr.linear"
       ],
-      "note": "ACES Hill (toneMapScale explícito) + grade em linear + vinheta; um único encode sRGB no encode. Narkowicz na F1 (DV-57)."
+      "note": "ACES Hill (toneMapScale explícito) + grade em linear + vinheta; OETF sRGB exata + dither de ½ LSB no próprio shader (W36) — o alvo ldr.linear guarda sRGB 8-bit. Narkowicz na F1 (DV-57)."
     },
     {
       "id": "encode",
@@ -295,7 +295,7 @@
         "file.png",
         "file.exr"
       ],
-      "note": "Escrita de arquivo (PNG sRGB + ICC, EXR linear); fora do frame time da prévia."
+      "note": "Escrita de arquivo (PNG sRGB + ICC, EXR linear); o PNG só empacota o LDR já sRGB (W36); fora do frame time da prévia."
     }
   ],
   "deferred": [

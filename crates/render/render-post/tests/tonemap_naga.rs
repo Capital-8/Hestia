@@ -24,8 +24,9 @@ fn shader_do_tonemap_parseia_e_valida_na_cpu() {
 }
 
 #[test]
-fn struct_do_uniforme_tem_o_vec4_do_bloom() {
-    // spec: SPEC-POST-AA-LENTE §2.4 — `struct Tone`: 4 f32 + vec4 (32 B), o mesmo de `ToneParams`.
+fn struct_do_uniforme_tem_o_vec4_do_bloom_e_o_do_dither() {
+    // spec: SPEC-POST-AA-LENTE §2.4 — `struct Tone`: 4 f32 + 2 vec4 (48 B), o mesmo de `ToneParams`.
+    // fonte: ficha W36 (2026-11-26) — o segundo vec4 carrega o índice da amostra do dither.
     let module = validate("tonemap", TONEMAP_SHADER);
     let ty = module
         .types
@@ -36,9 +37,10 @@ fn struct_do_uniforme_tem_o_vec4_do_bloom() {
         panic!("Tone não é struct");
     };
     assert_eq!(*span as usize, std::mem::size_of::<ToneParams>());
-    assert_eq!(*span, 32);
-    assert_eq!(members.len(), 5, "exposure, saturation, vignette, tone_map_scale, bloom");
+    assert_eq!(*span, 48);
+    assert_eq!(members.len(), 6, "exposure, saturation, vignette, tone_map_scale, bloom, dither");
     assert_eq!(members[4].name.as_deref(), Some("bloom"));
+    assert_eq!(members[5].name.as_deref(), Some("dither"));
 }
 
 #[test]

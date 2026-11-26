@@ -75,7 +75,7 @@ fn main() {
         for (label, plan) in runs {
             let frame: Frame = graph.run_frame_with_plan(&snapshot, &camera, &settings, &plan).expect("frame de captura");
             let path = dir.join(format!("{id}-{label}.png"));
-            render_post::write_png_atomic_overwriting(&path, frame.width, frame.height, &frame.pixels).expect("PNG");
+            render_post::write_png_atomic_srgb_overwriting(&path, frame.width, frame.height, &frame.pixels).expect("PNG");
             println!(
                 "{} | shadows-rt: {:?} | raios RT: {}",
                 path.display(),
