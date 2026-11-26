@@ -56,66 +56,76 @@ pub use render_raster::params::CLOUD_SHADOW_EXTENT_M;
 // Distância, horizonte e cache — ficha W25a
 // ---------------------------------------------------------------------------------------------
 
-// spec: SPEC-ATMOSFERA-V2 §4.3 — a marcha não atravessa quilômetros no rasante; limite de 20 km.
-pub const CLOUD_MAX_DISTANCE_M: f32 = 20_000.0;
+// spec: SPEC-ATMOSFERA-V2 §4.3 + W31 — alcance de 30 km traz bancos distantes para o horizonte.
+pub const CLOUD_MAX_DISTANCE_M: f32 = 30_000.0;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — fade do horizonte: sin(3°) = 0,052335956.
 pub const CLOUD_HORIZON_FADE_SIN: f32 = 0.052_335_956;
+// fonte: calibração visual W31 (2026-11-25) — perspectiva aérea das nuvens distantes (m⁻¹):
+// dissolve nuvens a 15–30 km suavemente sem tingir de azul os bancos médios.
+pub const CLOUD_AERIAL_EXTINCTION: f32 = 0.000_018;
 
 // ---------------------------------------------------------------------------------------------
 // Densidade e perfil vertical — SPEC-ATMOSFERA-V2 §4.1/§4.2
 // ---------------------------------------------------------------------------------------------
 
-// spec: SPEC-ATMOSFERA-V2 §4.1 — densidade base da nuvem (m⁻¹).
-pub const CLOUD_DENSITY_BASE: f32 = 0.12;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — densidade base calibrada (0,088 m⁻¹)
+// para dar núcleo opaco branco (sem azul do céu vazando) e bordas de couve-flor limpas.
+pub const CLOUD_DENSITY_BASE: f32 = 0.088;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — escala do weather: 0,7·xz/10 000 m (1 texel ≈ 27,9 m).
 pub const CLOUD_WEATHER_SCALE: f32 = 0.000_07;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — domínio do ruído 3D: mundo/(1,5·thickness).
 pub const CLOUD_NOISE_DOMAIN: f32 = 1.5;
-// spec: SPEC-ATMOSFERA-V2 §4.1 — limiar do ruído na razão de cobertura (0,6).
-pub const CLOUD_COVERAGE_NOISE: f32 = 0.6;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — limiar do ruído na cobertura (0,60)
+// para recortar múltiplos lóbulos de cúmulo mantendo bordas de couve-flor.
+pub const CLOUD_COVERAGE_NOISE: f32 = 0.60;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — cobertura mínima para amostrar (0,01).
 pub const CLOUD_COVERAGE_MIN: f32 = 0.01;
-// spec: SPEC-ATMOSFERA-V2 §4.1 — fator 5 do remap da cobertura.
-pub const CLOUD_COVERAGE_GAIN: f32 = 5.0;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — fator 3,8 do remap da cobertura.
+pub const CLOUD_COVERAGE_GAIN: f32 = 3.8;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 pub const CLOUD_COVERAGE_EPSILON: f32 = 1.000_001;
-// spec: SPEC-ATMOSFERA-V2 §4.1 — o limiar desce 0,5·h com a altura (base mais densa).
-pub const CLOUD_COVERAGE_HEIGHT: f32 = 0.5;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — o limiar sobe 0,35·h com a altura,
+// permitindo que os topos dos cúmulos cresçam até o platô do perfil vertical.
+pub const CLOUD_COVERAGE_HEIGHT: f32 = 0.35;
+// fonte: calibração visual W31 (2026-11-25) — fator de escala de `density` no limiar do fBm
+// (`1 - 1,58·density`): calibra `density = 0,4` para ~20 % de cobertura com recorte Worley.
+pub const CLOUD_DENSITY_SCALE: f32 = 1.58;
 
 // ---------------------------------------------------------------------------------------------
 // Mapa de clima e tipos — W28-N3 (modelo Nubis, `SPEC-ATMOSFERA-V2 §4.1`–§4.2)
 // ---------------------------------------------------------------------------------------------
 
-// fonte: ficha W28-N3 — 5 células de 2,9 km por domínio do weather: manchas de 1–3 km (as três
-// oitavas descem até ~700 m) em vez do ruído de 1,8 km das 8 células da W14b.
-pub const CLOUD_WEATHER_FREQ: f32 = 5.0;
-// fonte: ficha W28-N3 — oitavas do fBm do weather (mancha + duas escalas de detalhe).
+// fonte: calibração visual W31 (2026-11-25) — 18,5 células por domínio do weather: aglomerados de
+// 300–650 m bem distribuídos no céu alto (y = 0..130) e bancos até o horizonte.
+pub const CLOUD_WEATHER_FREQ: f32 = 18.5;
+// fonte: ficha W28-N3 + calibração visual W31 — 3 oitavas no fBm do weather mantêm σ ≈ 0,18 e
+// transições suaves (< 0,1 em 25 m).
 pub const CLOUD_WEATHER_OCTAVES: u32 = 3;
-// fonte: ficha W28-N3 + medição em CPU de 2026-11-25 — contraste 2,5 do weather: com o fBm de 3
-// oitavas (σ ≈ 0,18) o histograma do canal de cobertura precisa abrir para ~20 % da área passar do
-// limiar em `density = 0,4`; com 1,3 só ~1 % do volume virava nuvem (céu quase limpo). O mapa
-// continua espacialmente suave (manchas de 1–3 km, sem ruído de pixel).
-pub const CLOUD_WEATHER_CONTRAST: f32 = 2.5;
+// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — contraste suave 1,95 evita saturar o
+// weather em 1,0 (sem "panquecas lisas"), preservando bordas esculpidas em todo o volume.
+pub const CLOUD_WEATHER_CONTRAST: f32 = 1.95;
 // fonte: ficha W28-N3 — o tipo local desloca a mistura global de `variety` em ±0,3 (o canal de tipo
 // do weather em [0,1] vira uma vizinhança de ±0,15 × 2 em torno de 0,5).
 pub const CLOUD_TYPE_DRIFT: f32 = 0.6;
 // fonte: medição em CPU de 2026-11-25 — a média do canal R do volume de forma 128³ é 0,396; o
-// ganho 1,25 normaliza a forma para ~0,5, preservando a semântica "density = cobertura".
+// ganho 1,25 normaliza a forma para ~0,5 sem saturar o miolo em 1,0.
 pub const CLOUD_SHAPE_GAIN: f32 = 1.25;
-// fonte: ficha W28-N3 — o detalhe 32³ repete 8× por domínio (tile de ~150 m, texel de 4,7 m): a
-// erosão age em escala de borda de cúmulo, sem serrilhado de texel.
-pub const CLOUD_DETAIL_SCALE: f32 = 8.0;
+// fonte: calibração visual W31 (2026-11-25) — erosão dos canais Worley G/B/A da forma 128³ sobre R:
+// quebra massas extensas em múltiplos floretes individuais de cúmulo sem serrilhado.
+pub const CLOUD_SHAPE_WORLEY_EROSION: f32 = 0.28;
+// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — detalhe 32³ repete 10,5× por domínio
+// (tile ~115 m): lóbulos de couve-flor limpos sem estrias verticais.
+pub const CLOUD_DETAIL_SCALE: f32 = 10.5;
 // fonte: ficha W28-N3 — pesos do fBm dos canais Worley do detalhe (8/4/2 células); somam 1,0.
 pub const CLOUD_DETAIL_WEIGHTS: [f32; 3] = [0.625, 0.25, 0.125];
-// fonte: ficha W28-N3 — o curl 2D repete 3× por domínio (tile de 400 m, texel de 3,1 m).
-pub const CLOUD_CURL_SCALE: f32 = 3.0;
-// fonte: ficha W28-N3 — amplitude do deslocamento do detalhe pelo curl, no domínio da forma
-// (±0,05 de 1,5·thickness ≈ ±60 m na laje padrão); o ±0,15 de §4.1 dobrava o padrão do detalhe.
-pub const CLOUD_CURL_STRENGTH: f32 = 0.05;
-// fonte: ficha W28-N3 — erosão da borda na base (0,25) e no topo (0,55): mais erosão no topo,
-// base mais lisa ("topo arredondado, base reta" do cúmulo).
-pub const CLOUD_EROSION_BASE: f32 = 0.25;
-pub const CLOUD_EROSION_TOP: f32 = 0.55;
+// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — o curl 2D repete 4× por domínio.
+pub const CLOUD_CURL_SCALE: f32 = 4.0;
+// fonte: calibração visual W31 (2026-11-25) — amplitude do curl 0,095 (±114 m na laje padrão).
+pub const CLOUD_CURL_STRENGTH: f32 = 0.095;
+// fonte: calibração visual W31 (2026-11-25) — erosão base (0,26) / topo (0,74) com borda sqrt(1−r):
+// esculpe topos de couve-flor mantendo a base limpa e sem estrias verticais.
+pub const CLOUD_EROSION_BASE: f32 = 0.26;
+pub const CLOUD_EROSION_TOP: f32 = 0.74;
 // fonte: ficha W28-N3 — a precipitação do mapa de clima adensa a base em até 60 % (base escura do
 // cúmulo-nimbo), sumindo no topo por (1−h).
 pub const CLOUD_PRECIP_GAIN: f32 = 0.6;
@@ -155,14 +165,18 @@ pub const CLOUD_MS_EXTINCTION: f32 = 0.5;
 pub const CLOUD_MS_SCATTERING: f32 = 0.5;
 // fonte: Wrenninge (SIGGRAPH 2013/2015) — c^i: atenuação da excentricidade da fase por oitava.
 pub const CLOUD_MS_ECCENTRICITY: f32 = 0.5;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — ambiente = 0,2·LUT_irr.
-pub const CLOUD_AMBIENT: f32 = 0.2;
+// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — ambiente = 0,22·LUT_irr (equilíbrio p10/brancura).
+pub const CLOUD_AMBIENT: f32 = 0.22;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — perfil do ambiente: 0,8 + 1,5·max(0, h−0,1).
 pub const CLOUD_AMBIENT_BASE: f32 = 0.8;
 pub const CLOUD_AMBIENT_GAIN: f32 = 1.5;
 pub const CLOUD_AMBIENT_BIAS: f32 = 0.1;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — passo da marcha de luz (30 m).
-pub const CLOUD_LIGHT_STEP_M: f32 = 30.0;
+// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — passo inicial da marcha de luz exponencial (8,5 m).
+pub const CLOUD_LIGHT_STEP_M: f32 = 8.5;
+// fonte: calibração visual W31 (2026-11-25) — fator geométrico da marcha de luz (1,50× por passo).
+pub const CLOUD_LIGHT_STEP_GROWTH: f32 = 1.50;
+// fonte: calibração visual W31 (2026-11-25) — teto de passos na marcha de luz exponencial (8 cobre ~1 km).
+pub const CLOUD_LIGHT_MAX_STEPS: u32 = 8;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passos da marcha de luz no preset `high` (12).
 pub const CLOUD_LIGHT_STEPS: u32 = 12;
 // fonte: W28-N2b (2026-11-25) — acima desta altura relativa o τ do sol também é limitado pela coluna
@@ -193,16 +207,17 @@ pub const CLOUD_SHADOW_STRENGTH: f32 = 1.0;
 // Cirros — SPEC-ATMOSFERA-V2 §4.4
 // ---------------------------------------------------------------------------------------------
 
-// spec: SPEC-ATMOSFERA-V2 §4.4 — ganho da camada baixa (1,2) e da alta (0,6).
-pub const CIRRUS_GAIN_LOW: f32 = 1.2;
-pub const CIRRUS_GAIN_HIGH: f32 = 0.6;
-// spec: SPEC-ATMOSFERA-V2 §4.4 — limiares de cobertura das duas camadas (0,6 e 0,7).
-pub const CIRRUS_THRESHOLD_LOW: f32 = 0.6;
-pub const CIRRUS_THRESHOLD_HIGH: f32 = 0.7;
+// spec: SPEC-ATMOSFERA-V2 §4.4 + calibração W31 (2026-11-25) — cirros translúcidos e estriados
+// em vez de manchas opacas no zênite.
+pub const CIRRUS_GAIN_LOW: f32 = 0.12;
+pub const CIRRUS_GAIN_HIGH: f32 = 0.07;
+// spec: SPEC-ATMOSFERA-V2 §4.4 + calibração W31 — limiares localizados para preservar zênite azul profundo.
+pub const CIRRUS_THRESHOLD_LOW: f32 = 0.36;
+pub const CIRRUS_THRESHOLD_HIGH: f32 = 0.46;
 // spec: SPEC-ATMOSFERA-V2 §4.4 — τ fixo da iluminação dos cirros (0,002).
 pub const CIRRUS_LIGHT_TAU: f32 = 0.002;
-// spec: SPEC-ATMOSFERA-V2 §4.4 — extinção por densidade: 0,002·1e3 = 2,0.
-pub const CIRRUS_EXTINCTION: f32 = 2.0;
+// spec: SPEC-ATMOSFERA-V2 §4.4 + calibração W31 — extinção suave dos cirros (1,0) para manter zênite profundo.
+pub const CIRRUS_EXTINCTION: f32 = 1.0;
 // spec: SPEC-ATMOSFERA-V2 §4.4 — 0,8·dir/(|dir.z| + 0,02) e 3e−4 do offset.
 pub const CIRRUS_UV_SCALE: f32 = 0.8;
 pub const CIRRUS_HORIZON_EPS: f32 = 0.02;
@@ -222,11 +237,19 @@ pub const CIRRUS_TEX_HIGH: f32 = 0.4;
 
 // ficha W14b §4.1/§4.4 — contraste do surrogate procedural dos cirros.
 pub const CLOUD_NOISE_CONTRAST: f32 = 2.5;
-// ficha W14b §4.4 — frequência e oitavas do ruído dos cirros (128³ do original).
+// ficha W14b §4.4 + W31 — frequência, 4 oitavas e estiramento estriado dos cirros.
 pub const CIRRUS_NOISE_FREQ: f32 = 128.0;
-pub const CIRRUS_OCTAVES: u32 = 3;
-// ficha W14b §4.4 — frequência do surrogate da textura de cirros 1024².
-pub const CIRRUS_TEX_FREQ: f32 = 8.0;
+pub const CIRRUS_OCTAVES: u32 = 4;
+// ficha W14b §4.4 + W31 — frequência fina das estrias dos cirros (16×).
+pub const CIRRUS_TEX_FREQ: f32 = 16.0;
+// fonte: calibração visual W31 (2026-11-25) — distorção anisotrópica e rotação ~25° dos cirros
+// para gerar filamentos finos ao vento em vez de manchas circulares.
+pub const CIRRUS_WARP_FREQ: f32 = 3.0;
+pub const CIRRUS_WARP_STRENGTH: f32 = 0.18;
+pub const CIRRUS_STRETCH: f32 = 5.5;
+pub const CIRRUS_NOISE_STRETCH: f32 = 2.5;
+pub const CIRRUS_ROT_COS: f32 = 0.906_307_8;
+pub const CIRRUS_ROT_SIN: f32 = 0.422_618_3;
 // ficha W14b §8.1 — sementes fixas do ruído (determinismo; nada de tempo/aleatoriedade).
 pub const CLOUD_SEED_WEATHER_R: u32 = 1337;
 pub const CLOUD_SEED_WEATHER_G: u32 = 7331;
@@ -808,9 +831,9 @@ mod tests {
     fn uniforme_tem_208_bytes_e_treze_membros() {
         assert_eq!(std::mem::size_of::<CloudsUniform>(), 208);
         let frame = CloudsUniform::new(&clouds(), &lighting());
-        assert_eq!(frame.cache[0], 1536.0);
-        assert_eq!(frame.cache[1], 384.0);
-        assert_eq!(frame.cache[2], 20_000.0);
+        assert_eq!(frame.cache[0], 2048.0);
+        assert_eq!(frame.cache[1], 512.0);
+        assert_eq!(frame.cache[2], 30_000.0);
         assert_eq!(frame.cache[3], 0.052_335_956);
         assert_eq!(frame.shadow[2], 4000.0);
         assert_eq!(frame.shadow[3], 256.0);

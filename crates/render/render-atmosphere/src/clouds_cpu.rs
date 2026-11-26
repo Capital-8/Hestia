@@ -13,16 +13,17 @@
 use crate::cloud_noise_cpu::{production_fields, CloudNoiseFields};
 use crate::clouds::{
     CIRRUS_EXTINCTION, CIRRUS_GAIN_HIGH, CIRRUS_GAIN_LOW, CIRRUS_HORIZON_EPS, CIRRUS_LIGHT_TAU, CIRRUS_NOISE_FREQ, CIRRUS_NOISE_HIGH, CIRRUS_NOISE_LOW,
-    CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW,
-    CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
-    CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH,
-    CLOUD_DENSITY_BASE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_STEPS,
-    CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M,
-    CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL,
-    CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN,
-    CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH,
-    CLOUD_SHAPE_GAIN, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ,
-    CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CIRRUS_NOISE_OFFSET_HIGH, CIRRUS_NOISE_OFFSET_LOW, CIRRUS_NOISE_STRETCH, CIRRUS_OCTAVES, CIRRUS_OFFSET_SCALE, CIRRUS_ROT_COS, CIRRUS_ROT_SIN,
+    CIRRUS_STRETCH, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW, CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CIRRUS_WARP_FREQ,
+    CIRRUS_WARP_STRENGTH, CLOUD_AERIAL_EXTINCTION, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN, CLOUD_COVERAGE_EPSILON,
+    CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH, CLOUD_DENSITY_BASE,
+    CLOUD_DENSITY_SCALE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_MAX_STEPS,
+    CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN,
+    CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST,
+    CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR,
+    CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R,
+    CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY,
+    CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
 };
 use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
@@ -319,19 +320,25 @@ pub fn type_kind(variety: f32, weather_type: f32) -> f32 {
     (variety + CLOUD_TYPE_DRIFT * (weather_type - 0.5)).clamp(0.0, 1.0)
 }
 
-/// Erosão da borda (§4.1, modelo Nubis): devolve a cobertura `ratio` depois de comer as bordas com
-/// a textura de detalhe (`detail`, 1 no ponto de feature do Worley) e **mais** no topo.
+/// Erosão da borda (§4.1, modelo Nubis + W31): devolve a cobertura `ratio` depois de comer as
+/// bordas com a textura de detalhe (`detail`, 1 no ponto de feature do Worley) e **mais** no topo.
 ///
-/// A força sobe da base (`CLOUD_EROSION_BASE`) ao topo (`CLOUD_EROSION_TOP`); o miolo
-/// (`ratio = 1`) nunca é erodido (`edge = 0`) e a borda rasa (`ratio → 0`) é a mais comida. A
-/// fórmula `(r − k)/(1 − k)` com `k = força · (1 − detail) · edge` preserva a monotonia em `r`.
+/// A força sobe da base (`CLOUD_EROSION_BASE`) ao topo (`CLOUD_EROSION_TOP`); `sqrt(1 − r)` esculpe
+/// bordas de couve-flor também nos topos espessos mantendo `erode(1, *) = 1` e monotonia em `r`.
 #[must_use]
 pub fn erode_coverage(ratio: f32, detail: f32, h: f32) -> f32 {
     let r = ratio.clamp(0.0, 1.0);
     let strength = lerp(CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, h.clamp(0.0, 1.0));
-    let edge = 1.0 - r;
+    let edge = (1.0 - r).max(0.0).sqrt();
     let k = (strength * (1.0 - detail.clamp(0.0, 1.0)) * edge).clamp(0.0, 0.999);
     ((r - k) / (1.0 - k)).clamp(0.0, 1.0)
+}
+
+/// Forma 128³ combinando R (Perlin-Worley) com os 3 canais Worley G/B/A para esculpir floretes.
+fn shape_value(d: [f32; 3], noise: &CloudNoiseFields) -> f32 {
+    let s = noise.sample_shape(d);
+    let low_fbm = CLOUD_DETAIL_WEIGHTS[0] * s[1] + CLOUD_DETAIL_WEIGHTS[1] * s[2] + CLOUD_DETAIL_WEIGHTS[2] * s[3];
+    (s[0] * CLOUD_SHAPE_GAIN - (1.0 - low_fbm) * CLOUD_SHAPE_WORLEY_EROSION).clamp(0.0, 1.0)
 }
 
 /// Valor da textura de detalhe 32³ em `[0,1]` na posição normalizada `d` (domínio da forma),
@@ -344,6 +351,31 @@ fn detail_at(d: [f32; 3], noise: &CloudNoiseFields) -> f32 {
         d[2] * CLOUD_DETAIL_SCALE,
     ]);
     CLOUD_DETAIL_WEIGHTS[0] * detail[0] + CLOUD_DETAIL_WEIGHTS[1] * detail[1] + CLOUD_DETAIL_WEIGHTS[2] * detail[2]
+}
+
+/// Forma barata sem detalhe/curl para pular espaço vazio na marcha adaptativa.
+fn density_cheap(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFields) -> f32 {
+    if params.thickness <= 0.0 {
+        return 0.0;
+    }
+    let h = (p[2] - params.base_height) / params.thickness;
+    if !(0.0..1.0).contains(&h) {
+        return 0.0;
+    }
+    let w = weather(p, params.offset);
+    let profile = vertical_profile(h, type_kind(params.variety, w[0]));
+    if profile <= 0.0 {
+        return 0.0;
+    }
+    let threshold = (1.0 - CLOUD_DENSITY_SCALE * params.density + CLOUD_COVERAGE_HEIGHT * h).clamp(0.0, 1.0);
+    let cov = ((w[1] - threshold) / (CLOUD_COVERAGE_EPSILON - threshold)).clamp(0.0, 1.0) * profile;
+    if cov < CLOUD_COVERAGE_MIN {
+        return 0.0;
+    }
+    let domain = params.thickness * CLOUD_NOISE_DOMAIN;
+    let d = [p[0] / domain + params.wind_offset[0], p[1] / domain + params.wind_offset[1], p[2] / domain];
+    let n = 1.0 - shape_value(d, noise);
+    ((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n)).clamp(0.0, 1.0)
 }
 
 /// Densidade da nuvem em `p` (mundo, metros), em m⁻¹ (§4.1). Fora da laje ou sob o limiar: 0.
@@ -372,7 +404,7 @@ pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFie
     }
     // O remap de §4.1 só é definido com limiar ≤ 1; o contrato diz 0 = sem nuvem e 1 = teto cheio,
     // então o limiar satura em 1 (densidade < 0,5 deixaria o denominador negativo).
-    let threshold = (1.0 - params.density + CLOUD_COVERAGE_HEIGHT * h).clamp(0.0, 1.0);
+    let threshold = (1.0 - CLOUD_DENSITY_SCALE * params.density + CLOUD_COVERAGE_HEIGHT * h).clamp(0.0, 1.0);
     let cov = ((w[1] - threshold) / (CLOUD_COVERAGE_EPSILON - threshold)).clamp(0.0, 1.0) * profile;
     if cov < CLOUD_COVERAGE_MIN {
         return 0.0;
@@ -380,9 +412,8 @@ pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFie
     // Domínio da forma: mundo/(1,5·thickness), deslocado pelo vento no plano horizontal (Z-up).
     let domain = params.thickness * CLOUD_NOISE_DOMAIN;
     let d = [p[0] / domain + params.wind_offset[0], p[1] / domain + params.wind_offset[1], p[2] / domain];
-    // Forma = remap da textura 128³ (R = Perlin-Worley) pela cobertura (§4.1).
-    let shape = (noise.sample_shape(d)[0] * CLOUD_SHAPE_GAIN).clamp(0.0, 1.0);
-    let n = 1.0 - shape;
+    // Forma = remap da textura 128³ (R erodido por G/B/A) pela cobertura (§4.1).
+    let n = 1.0 - shape_value(d, noise);
     let ratio = ((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n)).clamp(0.0, 1.0);
     // Fora da forma (ratio 0) a densidade é 0: evita amostrar detalhe e curl na maioria dos passos.
     if ratio <= 0.0 {
@@ -553,31 +584,31 @@ pub fn light_tau(p: [f32; 3], params: &CloudsParams, sun: [f32; 3]) -> f32 {
     if sun[2] <= 0.0 {
         return 0.0;
     }
+    let base = params.base_height;
+    let top = base + params.thickness;
+    let steps = CLOUD_LIGHT_STEPS.min(CLOUD_LIGHT_MAX_STEPS);
+    let mut step = CLOUD_LIGHT_STEP_M;
+    let mut t = 0.5 * step;
     let mut tau = 0.0;
-    let mut q = p;
-    for _ in 0..CLOUD_LIGHT_STEPS {
-        tau += density_at(q, params) * CLOUD_LIGHT_STEP_M;
-        q = [
-            q[0] + sun[0] * CLOUD_LIGHT_STEP_M,
-            q[1] + sun[1] * CLOUD_LIGHT_STEP_M,
-            q[2] + sun[2] * CLOUD_LIGHT_STEP_M,
-        ];
+    for _ in 0..steps {
+        let q = [p[0] + sun[0] * t, p[1] + sun[1] * t, p[2] + sun[2] * t];
+        if q[2] >= top || q[2] < base {
+            break;
+        }
+        tau += density_at(q, params) * step;
+        t += step;
+        step *= CLOUD_LIGHT_STEP_GROWTH;
     }
     if sun[2] >= CLOUD_LOW_SUN_MAX_SIN {
         return tau;
     }
-    let h = if params.thickness > 0.0 {
-        (p[2] - params.base_height) / params.thickness
-    } else {
-        0.0
-    };
+    let h = if params.thickness > 0.0 { (p[2] - base) / params.thickness } else { 0.0 };
     if h <= CLOUD_LIGHT_VERTICAL_FROM_H {
         return tau;
     }
     let mut vertical = 0.0;
     let mut qz = p;
-    // Passo adaptativo: os 12 passos verticais cobrem o resto da laje a partir de `p`, para a
-    // coluna até o topo não ser truncada em 360 m perto da face superior.
+    // Passo adaptativo: os 12 passos verticais cobrem o resto da laje a partir de `p`.
     let remaining = (1.0 - h).max(0.0) * params.thickness;
     let vertical_step = (remaining / CLOUD_LIGHT_STEPS as f32).min(CLOUD_LIGHT_STEP_M);
     for _ in 0..CLOUD_LIGHT_STEPS {
@@ -594,7 +625,8 @@ pub fn light_tau(p: [f32; 3], params: &CloudsParams, sun: [f32; 3]) -> f32 {
 // Cirros (§4.4)
 // ---------------------------------------------------------------------------------------------
 
-/// Profundidade óptica dos cirros na direção `dir`: duas camadas 2D projetadas no plano distante.
+/// Profundidade óptica dos cirros na direção `dir`: duas camadas 2D projetadas no plano distante
+/// com rotação e estiramento anisotrópico para gerar filamentos finos ao vento (W31).
 #[must_use]
 pub fn cirrus_optical_depth(dir: [f32; 3], params: &CloudsParams) -> f32 {
     let amount = params.cirrus;
@@ -604,25 +636,29 @@ pub fn cirrus_optical_depth(dir: [f32; 3], params: &CloudsParams) -> f32 {
     let offset = [params.offset[0] * CIRRUS_OFFSET_SCALE, params.offset[1] * CIRRUS_OFFSET_SCALE];
     let denom = dir[2].abs() + CIRRUS_HORIZON_EPS;
     let uv = [dir[0] * CIRRUS_UV_SCALE / denom + offset[0], dir[1] * CIRRUS_UV_SCALE / denom + offset[1]];
+    let rot = [uv[0] * CIRRUS_ROT_COS - uv[1] * CIRRUS_ROT_SIN, uv[0] * CIRRUS_ROT_SIN + uv[1] * CIRRUS_ROT_COS];
+    let warp = fbm2([rot[0] * CIRRUS_WARP_FREQ, rot[1] * CIRRUS_WARP_FREQ], CLOUD_SEED_CIRRUS ^ 0x9e37, 2) - 0.5;
+    let streak = [rot[0], rot[1] * CIRRUS_STRETCH + warp * CIRRUS_WARP_STRENGTH];
+    let band = [rot[0], rot[1] * CIRRUS_NOISE_STRETCH + warp * CIRRUS_WARP_STRENGTH];
     let noise_low = [
-        (uv[0] + CIRRUS_NOISE_OFFSET_LOW * offset[0]) * CIRRUS_NOISE_LOW * CIRRUS_NOISE_FREQ,
-        (uv[1] + CIRRUS_NOISE_OFFSET_LOW * offset[1]) * CIRRUS_NOISE_LOW * CIRRUS_NOISE_FREQ,
+        (band[0] + CIRRUS_NOISE_OFFSET_LOW * offset[0]) * CIRRUS_NOISE_LOW * CIRRUS_NOISE_FREQ,
+        (band[1] + CIRRUS_NOISE_OFFSET_LOW * offset[1]) * CIRRUS_NOISE_LOW * CIRRUS_NOISE_FREQ,
     ];
     let noise_high = [
-        (uv[0] + CIRRUS_NOISE_OFFSET_HIGH * offset[0]) * CIRRUS_NOISE_HIGH * CIRRUS_NOISE_FREQ,
-        (uv[1] + CIRRUS_NOISE_OFFSET_HIGH * offset[1]) * CIRRUS_NOISE_HIGH * CIRRUS_NOISE_FREQ,
+        (band[0] + CIRRUS_NOISE_OFFSET_HIGH * offset[0]) * CIRRUS_NOISE_HIGH * CIRRUS_NOISE_FREQ,
+        (band[1] + CIRRUS_NOISE_OFFSET_HIGH * offset[1]) * CIRRUS_NOISE_HIGH * CIRRUS_NOISE_FREQ,
     ];
     let n_low = contrast(fbm2(noise_low, CLOUD_SEED_CIRRUS, CIRRUS_OCTAVES));
     let n_high = contrast(fbm2(noise_high, CLOUD_SEED_CIRRUS, CIRRUS_OCTAVES));
     let m_low = ((n_low - 1.0 + CIRRUS_THRESHOLD_LOW * amount) / amount).clamp(0.0, 1.0);
     let m_high = ((n_high - 1.0 + CIRRUS_THRESHOLD_HIGH * amount) / amount).clamp(0.0, 1.0);
     let tex_low = fbm2(
-        [uv[0] * CIRRUS_TEX_LOW * CIRRUS_TEX_FREQ, uv[1] * CIRRUS_TEX_LOW * CIRRUS_TEX_FREQ],
+        [streak[0] * CIRRUS_TEX_LOW * CIRRUS_TEX_FREQ, streak[1] * CIRRUS_TEX_LOW * CIRRUS_TEX_FREQ],
         CLOUD_SEED_CIRRUS_TEX,
         CIRRUS_OCTAVES,
     );
     let tex_high = fbm2(
-        [uv[0] * CIRRUS_TEX_HIGH * CIRRUS_TEX_FREQ, uv[1] * CIRRUS_TEX_HIGH * CIRRUS_TEX_FREQ],
+        [streak[0] * CIRRUS_TEX_HIGH * CIRRUS_TEX_FREQ, streak[1] * CIRRUS_TEX_HIGH * CIRRUS_TEX_FREQ],
         CLOUD_SEED_CIRRUS_TEX,
         CIRRUS_OCTAVES,
     );
@@ -658,6 +694,7 @@ fn cirrus_result(dir: [f32; 3], params: &CloudsParams, lighting: &CloudLighting)
 pub fn march(eye: [f32; 3], dir: [f32; 3], params: &CloudsParams, lighting: &CloudLighting, seed: u32) -> RayResult {
     let dir = normalize3(dir);
     let sun = normalize3(lighting.sun_direction);
+    let fields = production_fields();
     let mut out = RayResult {
         radiance: [0.0; 3],
         transmittance: 1.0,
@@ -666,33 +703,61 @@ pub fn march(eye: [f32; 3], dir: [f32; 3], params: &CloudsParams, lighting: &Clo
         let base = params.base_height;
         let top = base + params.thickness;
         if let Some((t0, t1)) = slab_interval(eye, dir, base, top, CLOUD_MAX_DISTANCE_M) {
-            let step = (t1 - t0) / CLOUD_MARCH_STEPS as f32;
+            let max_fine_steps = CLOUD_MARCH_STEPS * 2;
+            let fine_step = (t1 - t0) / max_fine_steps as f32;
+            let coarse_step = 2.0 * fine_step;
             let jitter = hash01(seed);
             let mu = dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2];
             let phases = phase_octaves(mu);
-            let mut index = 0;
-            while index < CLOUD_MARCH_STEPS {
-                let t = t0 + (index as f32 + jitter) * step;
-                if t >= t1 {
+            let mut t = t0 + jitter * coarse_step;
+            let mut in_cloud = false;
+            let mut empty_fine = 0u32;
+            let mut t_sum = 0.0f32;
+            let mut w_sum = 0.0f32;
+            let max_iters = max_fine_steps + 16;
+            for _ in 0..max_iters {
+                if t >= t1 || out.transmittance < CLOUD_TRANSMITTANCE_EARLY {
                     break;
                 }
                 let p = [eye[0] + dir[0] * t, eye[1] + dir[1] * t, eye[2] + dir[2] * t];
-                let rho = density_at(p, params);
-                if rho > 0.0 {
-                    let tau = light_tau(p, params, sun);
-                    let extinction = (-rho * step).exp();
-                    let source = sample_light_with(p, rho, tau, params, lighting, mu, &phases);
-                    let weight = 1.0 - extinction;
-                    let transmittance = out.transmittance;
-                    for (accumulated, value) in out.radiance.iter_mut().zip(source) {
-                        *accumulated += transmittance * value * weight;
+                if !in_cloud {
+                    if density_cheap(p, params, fields) > 0.0 {
+                        in_cloud = true;
+                        empty_fine = 0;
+                        t = (t - fine_step).max(t0);
+                        continue;
                     }
-                    out.transmittance *= extinction;
+                    t += coarse_step;
+                } else {
+                    let rho = density_at_with(p, params, fields);
+                    if rho > 0.0 {
+                        empty_fine = 0;
+                        let tau = light_tau(p, params, sun);
+                        let extinction = (-rho * fine_step).exp();
+                        let source = sample_light_with(p, rho, tau, params, lighting, mu, &phases);
+                        let weight = out.transmittance * (1.0 - extinction);
+                        for (accumulated, value) in out.radiance.iter_mut().zip(source) {
+                            *accumulated += value * weight;
+                        }
+                        out.transmittance *= extinction;
+                        t_sum += t * weight;
+                        w_sum += weight;
+                    } else {
+                        empty_fine += 1;
+                        if empty_fine >= 2 {
+                            in_cloud = false;
+                        }
+                    }
+                    t += fine_step;
                 }
-                if out.transmittance < CLOUD_TRANSMITTANCE_EARLY {
-                    break;
+            }
+            if w_sum > 1e-6 {
+                let t_avg = t_sum / w_sum;
+                let aerial = (-t_avg * CLOUD_AERIAL_EXTINCTION).exp();
+                for channel in &mut out.radiance {
+                    *channel *= aerial;
                 }
-                index += 1;
+                out.transmittance = 1.0 + (out.transmittance - 1.0) * aerial;
             }
         }
     }
@@ -849,16 +914,19 @@ mod tests {
         assert_eq!(type_kind(0.9, 1.0), 1.0, "satura em 1");
     }
 
-    /// Erosão da borda (§4.1): o miolo (`ratio = 1`) nunca é erodido, a borda rasa é, e o topo é
-    /// mais erodido que a base. Literais: `(r − k)/(1 − k)` com `k = força · (1 − detalhe) · (1 − r)`.
+    /// Erosão da borda (§4.1 + W31): o miolo (`ratio = 1`) nunca é erodido, a borda rasa é, e o topo é
+    /// mais erodido que a base. Literais: `(r − k)/(1 − k)` com `k = força · (1 − detalhe) · sqrt(1 − r)`.
+    /// W31 (2026-11-25): força base 0,26, topo 0,74 e borda `sqrt(1 − r)` para esculpir topos densos.
     #[test]
     fn erosao_diminui_a_cobertura_na_borda_e_mais_no_topo() {
-        // Base: força 0,25; borda de r = 0,5 → k = 0,25·0,5 = 0,125 → 0,375/0,875.
-        assert!((erode_coverage(0.5, 0.0, 0.0) - 0.428_571_4).abs() < 1e-6);
-        // Topo: força 0,55 → k = 0,275 → 0,225/0,725.
-        assert!((erode_coverage(0.5, 0.0, 1.0) - 0.310_344_8).abs() < 1e-6);
-        assert!(erode_coverage(0.5, 0.0, 1.0) < erode_coverage(0.5, 0.0, 0.0), "topo tem de erodir mais");
-        // r = 0,2 na base: k = 0,25·0,8 = 0,2 → zero exato (a borda some).
+        // Base em r = 0,7: força 0,26; sqrt(0,3) = 0,54772256 → k = 0,14240787 → 0,55759213/0,85759213.
+        assert!((erode_coverage(0.7, 0.0, 0.0) - 0.650_183_4).abs() < 1e-6);
+        // Topo em r = 0,7: força 0,74 → k = 0,40531469 → 0,29468531/0,59468531.
+        assert!((erode_coverage(0.7, 0.0, 1.0) - 0.495_531_5).abs() < 1e-6);
+        assert!(erode_coverage(0.7, 0.0, 1.0) < erode_coverage(0.7, 0.0, 0.0), "topo tem de erodir mais");
+        // Base em r = 0,5: força 0,26; sqrt(0,5) = 0,70710678 → k = 0,18384776 → 0,31615224/0,81615224.
+        assert!((erode_coverage(0.5, 0.0, 0.0) - 0.387_369_2).abs() < 1e-6);
+        // r = 0,2 na base: k = 0,26·sqrt(0,8) = 0,23255107 → (0,2−0,2326)/(…) → clamp 0.
         assert_eq!(erode_coverage(0.2, 0.0, 0.0), 0.0);
         // No ponto de feature do Worley (detalhe = 1) não há erosão; o miolo (r = 1) nunca erode.
         assert_eq!(erode_coverage(0.5, 1.0, 1.0), 0.5);
@@ -1123,16 +1191,16 @@ mod tests {
         }
     }
 
-    /// W25a: abaixo de ~3° a nuvem se dissolve no céu (fade) e acima de 20 km de caminho não há
-    /// mais marcha. Literais de §4.3 e do fade `smoothstep(0, sin 3°, dir.z)`.
+    /// W25a + W31: abaixo de ~3° a nuvem se dissolve no céu (fade) e acima de 30 km de caminho não
+    /// há mais marcha. Literais do alcance de 30 km e do fade `smoothstep(0, sin 3°, dir.z)`.
     #[test]
     fn horizonte_esmaece_e_a_distancia_da_marcha_termina_em_vinte_km() {
         let clouds = params(0.8);
         let horizontal = march([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], &clouds, &lighting(), 7);
         assert_eq!(horizontal.transmittance, 1.0);
         assert_eq!(horizontal.radiance, [0.0, 0.0, 0.0]);
-        // 2,87°: t0 = 1200/0,05 = 24 000 m > 20 000 m — nenhuma amostra.
-        let rasante = march([0.0, 0.0, 0.0], normalize3([1.0, 0.0, 0.05]), &clouds, &lighting(), 7);
+        // 1,72°: t0 = 1200/0,03 = 40 000 m > 30 000 m — nenhuma amostra.
+        let rasante = march([0.0, 0.0, 0.0], normalize3([1.0, 0.0, 0.03]), &clouds, &lighting(), 7);
         assert_eq!(rasante.transmittance, 1.0);
         assert_eq!(horizon_fade([0.0, 0.0, 0.0]), 0.0);
         assert!((horizon_fade([0.0, 0.0, 0.026_167_98]) - 0.5).abs() < 1e-6);
