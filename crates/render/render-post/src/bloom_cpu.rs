@@ -1,6 +1,6 @@
-//! Espelho em CPU do bloom (`shaders/bloom.wgsl`): média de Karis, kernel de 13 taps, limiar
-//! suave em luminância do primeiro nível, tent de upsample com mistura entre níveis e a composição
-//! aditiva do tonemap.
+//! Espelho em CPU do bloom barato (`shaders/bloom.wgsl`, W39): prefilter 2×2 com a média de Karis,
+//! kernel de 13 taps a partir da metade, tent 3×3 em quatro buscas bilineares, up final bilinear e a
+//! composição aditiva do tonemap.
 //!
 //! Oráculo dos testes unitários aqui e de `tests/bloom_gpu.rs`. Não entra no caminho de render: o
 //! bloom roda na GPU. Qualquer mudança de fórmula aqui exige a mesma mudança no WGSL (mesma ordem
@@ -9,6 +9,7 @@
 
 use crate::bloom::{
     BloomPlan, BLOOM_FLOAT_MAX, BLOOM_KARIS_K, BLOOM_OFFSETS, BLOOM_WEIGHT_AXIAL, BLOOM_WEIGHT_CENTER, BLOOM_WEIGHT_CORNER, BLOOM_WEIGHT_DIAGONAL,
+    BLOOM_WEIGHT_TENT,
 };
 
 /// Luma Rec.709 (a mesma do WGSL).
@@ -87,22 +88,44 @@ impl Image {
             top + (bottom - top) * fy
         })
     }
+
+    /// Soma de todos os canais (energia total do buffer).
+    #[must_use]
+    pub fn energy(&self) -> f64 {
+        self.pixels.iter().flatten().map(|value| f64::from(*value)).sum()
+    }
 }
 
-/// Um tap do downsample: sanitiza e, no primeiro nível, aplica o limiar antes do Karis.
-fn down_tap(image: &Image, px: f32, py: f32, plan: &BloomPlan, apply_threshold: bool) -> [f32; 3] {
-    let mut color = image.sample(px, py).map(sanitize);
-    if apply_threshold {
-        let weight = threshold_weight(luma(color), plan.threshold, plan.knee);
-        color = color.map(|channel| channel * weight);
+/// Prefilter do primeiro nível: tela cheia → metade em uma busca bilinear (média 2×2), com o limiar
+/// suave e a média de Karis uma única vez (`§2.2`/`§2.5`).
+#[must_use]
+pub fn prefilter(source: &Image, plan: &BloomPlan) -> Image {
+    let width = (source.width >> 1).max(1);
+    let height = (source.height >> 1).max(1);
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let px = (x as f32 + 0.5) * source.width as f32 / width as f32 - 0.5;
+            let py = (y as f32 + 0.5) * source.height as f32 / height as f32 - 0.5;
+            let mut color = source.sample(px, py).map(sanitize);
+            let weight = threshold_weight(luma(color), plan.threshold, plan.knee);
+            color = color.map(|channel| channel * weight);
+            pixels.push(karis(color).map(sanitize));
+        }
     }
-    karis(color)
+    Image { width, height, pixels }
+}
+
+/// Um tap do downsample de 13: sanitiza e aplica a média de Karis (sem limiar; ele já entrou no
+/// prefilter).
+fn down_tap(image: &Image, px: f32, py: f32) -> [f32; 3] {
+    karis(image.sample(px, py).map(sanitize))
 }
 
 /// Downsample de 13 taps (`§2.2`): centro 0,125; cantos ±1 0,125; axiais ±2 0,0625; diagonais ±2
 /// 0,03125 (soma 1). Os offsets são em texels da fonte, como no WGSL.
 #[must_use]
-pub fn downsample(source: &Image, plan: &BloomPlan, apply_threshold: bool) -> Image {
+pub fn downsample13(source: &Image) -> Image {
     let width = (source.width >> 1).max(1);
     let height = (source.height >> 1).max(1);
     let mut pixels = Vec::with_capacity((width * height) as usize);
@@ -111,14 +134,14 @@ pub fn downsample(source: &Image, plan: &BloomPlan, apply_threshold: bool) -> Im
             // Centro do texel de destino em texels da fonte (mesma conta do WGSL: uv · lado da fonte).
             let px = (x as f32 + 0.5) * source.width as f32 / width as f32 - 0.5;
             let py = (y as f32 + 0.5) * source.height as f32 / height as f32 - 0.5;
-            let mut acc = down_tap(source, px, py, plan, apply_threshold).map(|channel| channel * BLOOM_WEIGHT_CENTER);
+            let mut acc = down_tap(source, px, py).map(|channel| channel * BLOOM_WEIGHT_CENTER);
             for offset in BLOOM_OFFSETS {
                 let weight = match offset {
                     [-1 | 1, -1 | 1] => BLOOM_WEIGHT_CORNER,
                     [0, _] | [_, 0] => BLOOM_WEIGHT_AXIAL,
                     _ => BLOOM_WEIGHT_DIAGONAL,
                 };
-                let tap = down_tap(source, px + offset[0] as f32, py + offset[1] as f32, plan, apply_threshold);
+                let tap = down_tap(source, px + offset[0] as f32, py + offset[1] as f32);
                 acc = [0, 1, 2].map(|k| acc[k] + tap[k] * weight);
             }
             pixels.push(acc.map(sanitize));
@@ -127,25 +150,36 @@ pub fn downsample(source: &Image, plan: &BloomPlan, apply_threshold: bool) -> Im
     Image { width, height, pixels }
 }
 
-/// Tent 3×3 do upsample (`§2.3`): centro 4/16, arestas 2/16, diagonais 1/16; raio em texels da fonte.
+/// Tent 3×3 do upsample (`§2.3`) em quatro buscas bilineares a ±0,5·`radius` texel da fonte, peso
+/// 0,25 cada (o kernel 4/16, 2/16, 1/16 do W13a); `radius = 1` é o default.
 #[must_use]
 pub fn tent_upsample(source: &Image, width: u32, height: u32, radius: f32) -> Image {
+    let offset = 0.5 * radius;
     let mut pixels = Vec::with_capacity((width * height) as usize);
     for y in 0..height {
         for x in 0..width {
             let px = (x as f32 + 0.5) * source.width as f32 / width as f32 - 0.5;
             let py = (y as f32 + 0.5) * source.height as f32 / height as f32 - 0.5;
-            let mut tent = source.sample(px, py).map(|channel| channel * 2.0);
-            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-                let s = source.sample(px + dx * radius, py + dy * radius);
-                tent = [0, 1, 2].map(|k| tent[k] + s[k]);
+            let mut tent = source.sample(px - offset, py - offset);
+            for (dx, dy) in [(1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                let sample = source.sample(px + dx * offset, py + dy * offset);
+                tent = [0, 1, 2].map(|k| tent[k] + sample[k]);
             }
-            tent = tent.map(|channel| channel * 2.0);
-            for (dx, dy) in [(1.0, 1.0), (-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0)] {
-                let s = source.sample(px + dx * radius, py + dy * radius);
-                tent = [0, 1, 2].map(|k| tent[k] + s[k]);
-            }
-            pixels.push(tent.map(|channel| sanitize(channel / 16.0)));
+            pixels.push(tent.map(|channel| sanitize(channel * BLOOM_WEIGHT_TENT)));
+        }
+    }
+    Image { width, height, pixels }
+}
+
+/// Up final: nível 0 (metade) → resolução cheia em uma busca bilinear.
+#[must_use]
+pub fn bilinear_upsample(source: &Image, width: u32, height: u32) -> Image {
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let px = (x as f32 + 0.5) * source.width as f32 / width as f32 - 0.5;
+            let py = (y as f32 + 0.5) * source.height as f32 / height as f32 - 0.5;
+            pixels.push(source.sample(px, py).map(sanitize));
         }
     }
     Image { width, height, pixels }
@@ -167,17 +201,18 @@ pub fn blend_levels(tent: &Image, blend_source: &Image, blend: f32) -> Image {
     }
 }
 
-/// Cadeia completa: down de todos os níveis, up com mistura e up final à resolução da entrada.
-/// Devolve o buffer de bloom (sem o peso da composição).
+/// Cadeia completa: prefilter para a metade, down de 13 taps até o último nível, up com tent e
+/// mistura, e up final bilinear à resolução da entrada. Devolve o buffer de bloom (sem o peso da
+/// composição).
 #[must_use]
 pub fn bloom_chain(source: &Image, plan: &BloomPlan) -> Image {
     let levels = plan.levels(source.width, source.height);
     let mut pyramid = Vec::with_capacity(levels as usize);
-    let mut current = source.clone();
-    for level in 0..levels {
-        let next = downsample(&current, plan, level == 0);
-        pyramid.push(next.clone());
-        current = next;
+    let mut current = prefilter(source, plan);
+    pyramid.push(current.clone());
+    for _ in 1..levels {
+        current = downsample13(&current);
+        pyramid.push(current.clone());
     }
     // Up encadeado: do nível menor ao 1, com o downsample do nível imediatamente maior.
     let mut current = pyramid[levels as usize - 1].clone();
@@ -186,7 +221,7 @@ pub fn bloom_chain(source: &Image, plan: &BloomPlan) -> Image {
         let tent = tent_upsample(&current, blend_source.width, blend_source.height, plan.radius);
         current = blend_levels(&tent, blend_source, plan.blend);
     }
-    tent_upsample(&current, source.width, source.height, plan.radius)
+    bilinear_upsample(&current, source.width, source.height)
 }
 
 /// Composição aditiva do tonemap (`§9.6`): `c + bloom · intensity`. Com `intensity = 0` a saída é a
@@ -242,36 +277,40 @@ mod tests {
     }
 
     #[test]
-    fn downsample_de_imagem_constante_aplica_karis_uma_vez() {
-        // 4×4 de 0,5 uniforme, pesos do kernel somando 1 ⇒ saída = karis(0,5).
-        // Literal de Python float32 independente (fórmulas de §2.2): 0,4999750852584839; a conta
-        // exata 0,5/(1 + 0,5·1e-4) = 0,49997500125 fica a menos de 1e-7.
+    fn prefilter_e_downsample13_de_imagem_constante_aplicam_karis_uma_vez() {
+        // 4×4 de 0,5 uniforme: a média 2×2 do prefilter e o kernel de 13 taps somam 1 ⇒ karis(0,5).
+        // Literal (C float independente, fórmulas de §2.2): 0,4999750257.
         let source = Image::constant(4, 4, [0.5, 0.5, 0.5]);
-        let down = downsample(&source, &plan(0.0, 0.0, 0.5), true);
+        let down = prefilter(&source, &plan(0.0, 0.0, 0.5));
         assert_eq!((down.width, down.height), (2, 2));
         for pixel in &down.pixels {
             for channel in pixel {
-                assert!(close(*channel, 0.499_975, 1e-6), "constante: {channel}");
+                assert!(close(*channel, 0.499_975_03, 1e-7), "prefilter: {channel}");
             }
+        }
+        let chain = downsample13(&down);
+        assert_eq!((chain.width, chain.height), (1, 1));
+        for channel in chain.pixels[0] {
+            assert!(close(channel, 0.499_950_05, 1e-7), "down13: {channel}");
         }
     }
 
     #[test]
     fn cadeia_constante_composta_bate_com_o_literal_do_tent_e_do_blend() {
-        // 4×4 de 0,5 uniforme: nível 0 = karis(0,5) (0,49997509); nível 1 = karis(karis(0,5))
-        // (0,49995011); o up mistura os dois com blend 0,5 ⇒ 0,49996260 e o tent final preserva.
-        // Literais de Python float32 independente (mesmas fórmulas da spec): 0,4999626576900482.
+        // 4×4 de 0,5 uniforme, 2 níveis: prefilter = karis(0,5) (0,49997503); down13 = karis disso
+        // (0,49995005); o up mistura os dois com blend 0,5 ⇒ 0,49996254 e o up final bilinear preserva.
+        // Literal (C float independente, mesmas fórmulas da spec): 0,4999625385.
         let source = Image::constant(4, 4, [0.5, 0.5, 0.5]);
         let bloom = bloom_chain(&source, &plan(0.0, 0.0, 0.5));
         assert_eq!((bloom.width, bloom.height), (4, 4));
         for pixel in &bloom.pixels {
             for channel in pixel {
-                assert!(close(*channel, 0.499_962_66, 1e-7), "cadeia: {channel}");
+                assert!(close(*channel, 0.499_962_54, 1e-7), "cadeia: {channel}");
             }
         }
-        // Composição com peso 0,5: 0,5 + 0,5·0,49996265769 = 0,7499813288450241.
+        // Composição com peso 0,5: 0,5 + 0,5·0,4999625385 = 0,7499812841.
         let out = compose([0.5, 0.5, 0.5], bloom.pixels[0], 0.5);
-        assert!(close(out[0], 0.749_981_34, 1e-7), "composto: {}", out[0]);
+        assert!(close(out[0], 0.749_981_3, 1e-7), "composto: {}", out[0]);
     }
 
     #[test]
@@ -284,7 +323,7 @@ mod tests {
         assert!(close(threshold_weight(1.0, 0.5, 1.0), 0.5, 1e-7));
         assert_eq!(threshold_weight(1.5, 0.5, 1.0), 1.0);
         assert_eq!(threshold_weight(0.25, 0.5, 1.0), 0.0);
-        // Abaixo do limiar o primeiro downsample não contribui: imagem 0,25 inteira ⇒ bloom preto.
+        // Abaixo do limiar o prefilter não contribui: imagem 0,25 inteira ⇒ bloom preto.
         let source = Image::constant(2, 2, [0.25, 0.25, 0.25]);
         let bloom = bloom_chain(&source, &plan(0.5, 0.0, 0.5));
         assert!(bloom.pixels.iter().flatten().all(|value| *value == 0.0));
@@ -314,7 +353,7 @@ mod tests {
 
     #[test]
     fn upsampling_de_constante_preserva_o_valor() {
-        // Tent com pesos 4/16 + 4·2/16 + 4·1/16 = 16/16: constante 0,75 atravessa exata.
+        // Tent de 4 buscas com pesos 0,25: constante 0,75 atravessa exata.
         let source = Image::constant(3, 2, [0.75, 0.75, 0.75]);
         let up = tent_upsample(&source, 6, 4, 1.0);
         for pixel in &up.pixels {
@@ -329,26 +368,72 @@ mod tests {
                 assert!(close(*channel, 0.5, 1e-7), "blend: {channel}");
             }
         }
+        // Up final bilinear também preserva a constante.
+        let final_up = bilinear_upsample(&up, 12, 8);
+        for pixel in &final_up.pixels {
+            for channel in pixel {
+                assert!(close(*channel, 0.75, 1e-7), "final: {channel}");
+            }
+        }
     }
 
     #[test]
-    fn downsample_de_um_hotspot_segue_os_pesos_do_kernel() {
-        // 4×4 com um único texel claro (1,0) em (1,1). O destino 2×2 recebe o kernel: o centro de
-        // cada texel de destino cai na fronteira de um bloco 2×2 da fonte, então o hotspot entra
-        // com 1/4 no tap central e 1/4 no canto +1 do destino (0,0) (e no canto −1 do (1,1)).
+    fn prefilter_e_downsample13_de_um_hotspot_seguem_os_pesos_do_kernel() {
+        // 4×4 com um único texel claro (1,0) em (1,1). O prefilter 2×2 do destino (0,0) cobre
+        // exatamente (0,0)-(1,1), então recebe 0,25 do hotspot antes do Karis.
+        // Literal (C float independente): 0,2499937415.
         let mut source = Image::constant(4, 4, [0.0, 0.0, 0.0]);
         source.pixels[5] = [1.0, 1.0, 1.0];
-        let down = downsample(&source, &plan(0.0, 0.0, 0.5), true);
+        let down = prefilter(&source, &plan(0.0, 0.0, 0.5));
         assert_eq!((down.width, down.height), (2, 2));
-        // Ponto de amostragem do centro do destino (0,0): (0,5; 0,5) em texels da fonte; o hotspot
-        // em (1,5; 1,5) entra no bilinear com peso 0,25; o canto (+1,+1) amostra (1,5; 1,5) com peso
-        // 0,25 do hotspot. Os demais 10 taps não o veem.
-        // Literal (Python float32 independente): 0,062498435378074646.
-        let expected = 0.062_498_435;
-        assert!(close(down.pixels[0][0], expected, 1e-7), "hotspot: {} vs {expected}", down.pixels[0][0]);
-        // O texel oposto (1,1) vê o hotspot pelo canto (−1,−1) com peso 0,125 (0,25 de bilinear) e
-        // pela diagonal (−2,−2) com peso 0,03125: 0,15625·karis(0,25) = 0,0390615239739418.
-        assert!(close(down.pixels[3][0], 0.039_061_524, 1e-7), "oposto: {}", down.pixels[3][0]);
+        assert!(close(down.pixels[0][0], 0.249_993_74, 1e-7), "prefilter hotspot: {}", down.pixels[0][0]);
+        // O 13-tap de 2×2 → 1×1 soma os quatro cantos do bloco: o hotspot entra com 1/4 do centro
+        // e 1/4 do canto (+1,+1) do destino, com Karis em cada tap. Literal: 0,0624972098.
+        let chain = downsample13(&down);
+        assert!(close(chain.pixels[0][0], 0.062_497_21, 1e-7), "down13 hotspot: {}", chain.pixels[0][0]);
+    }
+
+    #[test]
+    fn ponto_brilhante_espalha_simetrico_e_conserva_energia() {
+        // 128×128 com um bloco 4×4 claro no centro (centro no meio do bloco, alinhado à grade de
+        // metade): a cadeia de 6 níveis espalha simétrico e conserva a energia de 16,0 dentro de 2 %.
+        // Literais (C float independente): centro 0,543522537; energia 15,9218486884 (99,51 %).
+        let mut source = Image::constant(128, 128, [0.0, 0.0, 0.0]);
+        for y in 62..=65 {
+            for x in 62..=65 {
+                source.pixels[(y * 128 + x) as usize] = [1.0, 1.0, 1.0];
+            }
+        }
+        let bloom = bloom_chain(&source, &BloomPlan::default());
+        assert_eq!((bloom.width, bloom.height), (128, 128));
+        let center = 63 * 128 + 63;
+        let expected = 0.543_522_54;
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let value = bloom.pixels[(center + dy * 128 + dx) as usize][0];
+            assert!(close(value, expected, 1e-6), "centro ({dx},{dy}): {value} vs {expected}");
+        }
+        // Simetria de espelho em torno da fronteira central do bloco, com a tolerância do f32.
+        for distance in 1..=8_usize {
+            let left = bloom.pixels[63 * 128 + (63 + distance)][0];
+            let right = bloom.pixels[63 * 128 + (64 - distance)][0];
+            assert!(close(left, right, 1e-6), "x a {distance}: {left} vs {right}");
+            let up = bloom.pixels[(63 + distance) * 128 + 63][0];
+            let down = bloom.pixels[(64 - distance) * 128 + 63][0];
+            assert!(close(up, down, 1e-6), "y a {distance}: {up} vs {down}");
+            if distance <= 4 {
+                let diagonal = bloom.pixels[(63 - distance) * 128 + (63 - distance)][0];
+                let opposite = bloom.pixels[(64 + distance) * 128 + (64 + distance)][0];
+                assert!(close(diagonal, opposite, 1e-6), "diagonal a {distance}: {diagonal} vs {opposite}");
+            }
+        }
+        // `energy` soma os três canais; como o bloco é branco, a energia por canal é 1/3 disso.
+        let energy = bloom.energy();
+        assert!(close_f64(energy, 47.765_546_065_2, 1e-5), "energia: {energy}");
+        assert!((energy - 48.0).abs() <= 0.02 * 48.0, "energia fora de ±2 %: {energy}");
+    }
+
+    fn close_f64(a: f64, b: f64, tolerance: f64) -> bool {
+        (a - b).abs() <= tolerance
     }
 
     #[test]

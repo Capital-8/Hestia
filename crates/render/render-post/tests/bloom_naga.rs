@@ -1,9 +1,10 @@
-//! Validação na CPU do shader do bloom (W13a), sem dispositivo: `naga` (a mesma crate que o wgpu
+//! Validação na CPU do shader do bloom (W39), sem dispositivo: `naga` (a mesma crate que o wgpu
 //! usa) faz o parse e a validação completa. Também fixa o contrato do uniform (`struct Bloom` = 32 B)
 //! e os literais do kernel espelhados de `bloom.rs` (`BLOOM_*`).
 
 use render_post::bloom::{
-    BloomPlan, BloomUniform, BLOOM_KARIS_K, BLOOM_LOCAL_SIZE, BLOOM_SHADER, BLOOM_WEIGHT_AXIAL, BLOOM_WEIGHT_CENTER, BLOOM_WEIGHT_CORNER, BLOOM_WEIGHT_DIAGONAL,
+    shader_source, BloomPlan, BloomUniform, BLOOM_COMPACT_FORMAT, BLOOM_FORMAT, BLOOM_KARIS_K, BLOOM_LOCAL_SIZE, BLOOM_SHADER, BLOOM_WEIGHT_AXIAL,
+    BLOOM_WEIGHT_CENTER, BLOOM_WEIGHT_CORNER, BLOOM_WEIGHT_DIAGONAL, BLOOM_WEIGHT_TENT,
 };
 use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
 use wgpu::naga::{front::wgsl, Module, ShaderStage, TypeInner};
@@ -39,13 +40,25 @@ fn shader_do_bloom_parseia_e_valida_na_cpu() {
 }
 
 #[test]
-fn shader_do_bloom_tem_down_up_e_up_final() {
+fn shader_do_bloom_tem_prefilter_down_up_e_up_final() {
     let module = validate("bloom", BLOOM_SHADER);
     let names = entries(&module);
-    assert_eq!(names.len(), 3, "{names:?}");
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert!(names.contains(&("cs_prefilter", ShaderStage::Compute)), "{names:?}");
     assert!(names.contains(&("cs_down", ShaderStage::Compute)), "{names:?}");
     assert!(names.contains(&("cs_up", ShaderStage::Compute)), "{names:?}");
     assert!(names.contains(&("cs_up_final", ShaderStage::Compute)), "{names:?}");
+}
+
+#[test]
+fn shader_compacto_da_intermediaria_valida_na_cpu() {
+    // spec: ficha W39 — a variante `Rg11b10Ufloat` (se o device suportar storage) é o mesmo WGSL
+    // com outro formato de storage; a de saída continua `rgba16float`.
+    let compact = shader_source(BLOOM_COMPACT_FORMAT);
+    let module = validate("bloom compacto", &compact);
+    assert_eq!(module.entry_points.len(), 4);
+    assert!(compact.contains("texture_storage_2d<rg11b10ufloat, write>"));
+    assert_eq!(shader_source(BLOOM_FORMAT), BLOOM_SHADER);
 }
 
 #[test]
@@ -72,10 +85,11 @@ fn literais_do_kernel_no_wgsl_batem_com_bloom_rs() {
     assert_eq!(wgsl_const_f32(BLOOM_SHADER, "W_CORNER"), BLOOM_WEIGHT_CORNER);
     assert_eq!(wgsl_const_f32(BLOOM_SHADER, "W_AXIAL"), BLOOM_WEIGHT_AXIAL);
     assert_eq!(wgsl_const_f32(BLOOM_SHADER, "W_DIAGONAL"), BLOOM_WEIGHT_DIAGONAL);
+    assert_eq!(wgsl_const_f32(BLOOM_SHADER, "W_TENT"), BLOOM_WEIGHT_TENT);
 }
 
 #[test]
-fn uniforme_do_bloom_leva_o_limiar_so_no_primeiro_nivel() {
+fn uniforme_do_bloom_leva_o_limiar_so_no_prefilter() {
     let plan = BloomPlan::default();
     let down = BloomUniform::new(&plan, true);
     assert_eq!(down.shape, [0.0, 0.0, 0.5, 1.0]);
