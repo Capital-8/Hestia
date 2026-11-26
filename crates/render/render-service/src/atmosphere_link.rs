@@ -99,11 +99,19 @@ pub fn project_seconds(settings: &RenderSettings) -> f32 {
     (settings.atmosphere.time_of_day * 3600.0) as f32
 }
 
-/// Tempo (s) que desloca as nuvens: still = relógio do projeto; prévia = projeto + relógio de
-/// parede acumulado (se [`CLOUD_LIVE_ANIMATION`]). O still **não** lê o relógio de parede.
+/// Quanto a hora do projeto desloca/evolui as nuvens, em time-lapse: 1 h do relógio do projeto
+/// = 1 min de vento real. Com 1:1 (antes) arrastar 1 h movia o céu 72 km (vento 20 m/s) e cada
+/// quadro do arrasto mostrava um céu sem relação com o anterior ("nuvem tremendo"). Com 1/60 o
+/// arrasto 10h→16h desliza ~7 km no total, contínuo quadro a quadro, como um time-lapse.
+// fonte: teste no app (2026-11-26) — arrastar a hora do dia fazia as nuvens tremerem.
+pub const CLOUD_PROJECT_TIME_SCALE: f64 = 1.0 / 60.0;
+
+/// Tempo (s) que desloca as nuvens: still = relógio do projeto em time-lapse
+/// ([`CLOUD_PROJECT_TIME_SCALE`]); prévia = isso + relógio de parede acumulado (se
+/// [`CLOUD_LIVE_ANIMATION`]). O still **não** lê o relógio de parede.
 #[must_use]
 pub fn cloud_time_seconds(settings: &RenderSettings, still: bool, wall_seconds: f64) -> f64 {
-    let project = f64::from(project_seconds(settings));
+    let project = f64::from(project_seconds(settings)) * CLOUD_PROJECT_TIME_SCALE;
     if still || !CLOUD_LIVE_ANIMATION {
         project
     } else {
@@ -1653,14 +1661,29 @@ mod tests {
         let mut settings = settings();
         settings.atmosphere.time_of_day = 6.0;
         assert_eq!(project_seconds(&settings), 21_600.0);
-        assert_eq!(cloud_time_seconds(&settings, true, 0.0), 21_600.0);
-        assert_eq!(cloud_time_seconds(&settings, true, 999.0), 21_600.0);
-        assert_eq!(cloud_time_seconds(&settings, true, -5.0), 21_600.0);
+        // Time-lapse 1/60: 6 h do projeto = 360 s de vento.
+        assert_eq!(cloud_time_seconds(&settings, true, 0.0), 360.0);
+        assert_eq!(cloud_time_seconds(&settings, true, 999.0), 360.0);
+        assert_eq!(cloud_time_seconds(&settings, true, -5.0), 360.0);
         let preview = cloud_time_seconds(&settings, false, 12.5);
-        let expected = if CLOUD_LIVE_ANIMATION { 21_612.5 } else { 21_600.0 };
+        let expected = if CLOUD_LIVE_ANIMATION { 372.5 } else { 360.0 };
         assert_eq!(preview, expected);
         settings.atmosphere.time_of_day = 14.0;
         assert_eq!(project_seconds(&settings), 50_400.0);
+    }
+
+    /// Arrastar a hora do dia desloca as nuvens de forma contínua: 1 min do projeto (um passo de
+    /// arrasto típico a 30 Hz) move no máximo 20 m com vento cheio (antes: 1 200 m por passo).
+    #[test]
+    fn arrastar_a_hora_desliza_as_nuvens_sem_saltar() {
+        let mut settings = settings();
+        settings.atmosphere.wind.strength = 1.0;
+        settings.atmosphere.time_of_day = 10.0;
+        let a = cloud_time_seconds(&settings, true, 0.0);
+        settings.atmosphere.time_of_day = 10.0 + 1.0 / 60.0;
+        let b = cloud_time_seconds(&settings, true, 0.0);
+        let passo_m = (b - a) * 20.0;
+        assert!((passo_m - 20.0).abs() < 0.01, "passo {passo_m} m");
     }
 
     /// Mesmo horário ⇒ mesmo offset e mesma chave de cache, mesmo com relógios de parede
@@ -1671,9 +1694,9 @@ mod tests {
         settings.atmosphere.time_of_day = 9.0;
         settings.atmosphere.wind.strength = 0.5;
         settings.atmosphere.wind.direction = 0.0;
-        let params = CloudsParams::from_settings(&settings, project_seconds(&settings));
-        // 20 · 0,5 · 32 400 = 324 000 m; offsetX/Z default = 0.
-        assert_eq!(params.offset, [324_000.0, 0.0]);
+        let params = CloudsParams::from_settings(&settings, cloud_time_seconds(&settings, true, 0.0) as f32);
+        // Time-lapse 1/60: 20 · 0,5 · (32 400 / 60) = 5 400 m; offsetX/Z default = 0.
+        assert_eq!(params.offset, [5_400.0, 0.0]);
         let late = CloudsParams::from_settings(&settings, cloud_time_seconds(&settings, true, 42.0) as f32);
         assert_eq!(params, late);
         let lighting = CloudLighting::from_settings(&settings);
