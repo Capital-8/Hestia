@@ -251,3 +251,67 @@ fn ligacao_da_nevoa_bate_com_a_referencia_em_cpu() {
         assert!((*value - expected).abs() <= 2e-3, "névoa canal {channel}: GPU {} vs CPU {expected}", value);
     }
 }
+
+/// W32 — teste de GPU **ignorado**: mudar a densidade das nuvens **sem mover a câmera** e rodar
+/// quadros de prévia até a geração nova fechar. O cache depende de uma geração completa: são
+/// `CLOUD_CACHE_ACCUM_SAMPLES = 4` passadas × 16 quadros de blocos (`2048×512` em blocos de 64²,
+/// 16 blocos/quadro) = 64 quadros, mais a espera de `CLOUD_SETTLE_FRAMES = 8` antes de reasser.
+/// Por isso o orçamento real é ~72 quadros (a ficha citava ≤ 20, que não cobre a acumulação).
+/// A prévia continuar renderizando nesse intervalo é o que o teste de CPU do `PreviewGate` cobre.
+#[test]
+#[ignore = "gpu: roda só na validação de qualidade"]
+fn mudanca_de_densidade_converge_o_cache_novo_sem_mover_a_camera() {
+    let Some(mut gpu) = try_gpu() else {
+        return;
+    };
+    let mut settings = sky_settings();
+    settings.atmosphere.clouds.density = 0.2;
+    let sky_params = SkyParams::from_settings(&settings);
+    let mut plan = AtmospherePlan::from_settings(&settings, Tier::High, false);
+    let targets = FrameTargets::new(&mut gpu, 1, 1);
+    let mut link = AtmosphereLink::new(&gpu.device, &gpu.queue, 1, 1).expect("preflight do céu GPU");
+    let camera = [0.0, 0.0, -1.0];
+    let encode = |link: &mut AtmosphereLink, gpu: &GpuContext, targets: &FrameTargets, settings: &RenderSettings, plan: &AtmospherePlan| {
+        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("teste.previa.nuvens"),
+        });
+        link.encode_sky(
+            &gpu.device,
+            &gpu.queue,
+            &mut encoder,
+            targets,
+            IDENTITY,
+            camera,
+            &sky_params,
+            settings,
+            plan,
+            false,
+        );
+        gpu.queue.submit(Some(encoder.finish()));
+    };
+
+    // Geração inicial fechada antes de medir a mudança (o teste não depende do wall clock).
+    for _ in 0..96 {
+        if link.cloud_cache_ready() {
+            break;
+        }
+        encode(&mut link, &gpu, &targets, &settings, &plan);
+    }
+    assert!(link.cloud_cache_ready(), "cache inicial não completou em 96 quadros");
+
+    // Muda só a densidade; câmera e tempo do projeto ficam iguais.
+    settings.atmosphere.clouds.density = 0.6;
+    plan = AtmospherePlan::from_settings(&settings, Tier::High, false);
+    let mut frames = 0_u32;
+    for _ in 0..96 {
+        encode(&mut link, &gpu, &targets, &settings, &plan);
+        frames += 1;
+        if !link.cloud_settling() {
+            break;
+        }
+    }
+    assert!(!link.cloud_settling(), "a prévia não convergiu o cache novo em {frames} quadros");
+    assert!(link.cloud_cache_ready());
+    // 8 de assentamento + 64 de acumulação, com folga; o teto de 180 do gate nunca é atingido.
+    assert!(frames <= 80, "convergência levou {frames} quadros (esperado ≤ 80)");
+}

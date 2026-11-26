@@ -144,22 +144,43 @@ pub fn percentile_bin(bins: &[u32; HIST_BINS], p: f32) -> Option<usize> {
     percentile_position(bins, p).map(|(bin, _)| bin)
 }
 
-/// EV-alvo da cena (convenção da ficha F2.6b): `log2(alvo / L̄) − ev`, limitado a
-/// `±EXPOSURE_EV_LIMIT`. Positivo = cena mais escura que o alvo (pede mais ganho). O `ev` manual
-/// tem o mesmo sentido do manual: `ev` maior escurece. Sem pixel válido, `L̄ = alvo`.
+/// EV-alvo da cena (convenção da ficha F2.6b): `log2(alvo / L̄) − ev`, limitado a `±limit`.
+/// Positivo = cena mais escura que o alvo (pede mais ganho). O `ev` manual tem o mesmo sentido do
+/// manual: `ev` maior escurece. Sem pixel válido, `L̄ = alvo`.
 #[must_use]
-pub fn ev_alvo(log2_mean: Option<f32>, target: f32, ev: f32) -> f32 {
+pub fn ev_alvo_limitado(log2_mean: Option<f32>, target: f32, ev: f32, limit: f32) -> f32 {
     let scene = match log2_mean {
         Some(mean) => target.log2() - mean,
         None => 0.0,
     };
-    (scene - ev).clamp(-EXPOSURE_EV_LIMIT, EXPOSURE_EV_LIMIT)
+    (scene - ev).clamp(-limit, limit)
+}
+
+/// EV-alvo limitado pelo teto padrão da exposição (`EXPOSURE_EV_LIMIT`).
+#[must_use]
+pub fn ev_alvo(log2_mean: Option<f32>, target: f32, ev: f32) -> f32 {
+    ev_alvo_limitado(log2_mean, target, ev, EXPOSURE_EV_LIMIT)
 }
 
 /// EV-alvo com o desvio de calibração (`EXPOSURE_KEY_OFFSET_STOPS`), o que o passe aplica.
 #[must_use]
 pub fn calibrated_ev_alvo(log2_mean: Option<f32>, target: f32, ev: f32) -> f32 {
     ev_alvo(log2_mean, target, ev) + EXPOSURE_KEY_OFFSET_STOPS
+}
+
+/// `true` enquanto a auto-exposição ainda está a mais de `threshold` EV do alvo da cena (W32).
+///
+/// `applied_ev` é o EV efetivamente aplicado (`ExposureSolve::ev`, o mesmo `exposureEv` do still);
+/// o alvo aplicado é o negativo de [`calibrated_ev_alvo`], com o mesmo `limit` que o passe usa
+/// (a noite reduz o limite para `EXPOSURE_NIGHT_EV_LIMIT`). Sem pixel válido no histograma
+/// (`log2_mean = None`) a exposição segura o estado anterior e não há o que convergir.
+#[must_use]
+pub fn auto_exposure_adapting(applied_ev: f32, log2_mean: Option<f32>, target: f32, manual_ev: f32, limit: f32, threshold: f32) -> bool {
+    if log2_mean.is_none() {
+        return false;
+    }
+    let target_ev = ev_alvo_limitado(log2_mean, target, manual_ev, limit) + EXPOSURE_KEY_OFFSET_STOPS;
+    (applied_ev + target_ev).abs() > threshold
 }
 
 /// Multiplicador de um EV-alvo: `2^EV_alvo / 1,2` (igual a `1/(1,2·2^EV)` com `EV = −EV_alvo`).
@@ -353,5 +374,24 @@ mod tests {
         let solved = solve(&black, 0.18, 0.0, Some(0.5), 0.9);
         assert_eq!(solved.multiplier, 0.5);
         assert_eq!(solved.log2_mean, None);
+    }
+
+    #[test]
+    fn auto_exposicao_adaptando_usa_o_erro_contra_o_alvo() {
+        // log2(0,18) = −2,473900; alvo calibrado = 0 − (−2,473900) + 1,34 = 1,34; EV aplicado
+        // convergido = −1,34 (literais calculados à mão, não pelo código testado).
+        assert!(!auto_exposure_adapting(-1.34, Some(-2.473_9), 0.18, 0.0, 5.0, 0.05));
+        // 0,04 EV de erro ainda é convergido; 0,06 EV não é.
+        assert!(!auto_exposure_adapting(-1.30, Some(-2.473_9), 0.18, 0.0, 5.0, 0.05));
+        assert!(auto_exposure_adapting(-1.28, Some(-2.473_9), 0.18, 0.0, 5.0, 0.05));
+        // Cena 1 EV mais clara (log2 médio −1,473900): alvo calibrado 0,34; o EV aplicado de −1,34
+        // deixa 1 EV de erro.
+        assert!(auto_exposure_adapting(-1.34, Some(-1.473_9), 0.18, 0.0, 5.0, 0.05));
+        // Noite: limite de 1 EV. Cena 3,526 EV mais escura ⇒ alvo bruto 3,526, limitado a 1,00,
+        // + 1,34 de calibração = 2,34; aplicado −2,34 está convergido (−1,34 deixaria 1 EV).
+        assert!(!auto_exposure_adapting(-2.34, Some(-6.0), 0.18, 0.0, 1.0, 0.05));
+        assert!(auto_exposure_adapting(-1.34, Some(-6.0), 0.18, 0.0, 1.0, 0.05));
+        // Histograma sem pixel válido: nada a convergir.
+        assert!(!auto_exposure_adapting(-1.34, None, 0.18, 0.0, 5.0, 0.05));
     }
 }

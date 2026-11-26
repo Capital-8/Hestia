@@ -477,6 +477,15 @@ impl CloudTransitionState {
     }
 }
 
+/// `true` enquanto o cache de direção das nuvens ainda tem trabalho pendente para esta cena.
+///
+/// Função pura para o `FrameStats::settling`: só vale com nuvens ligadas, e para quando o cache
+/// corrente já fechou a geração e não há reconstrução agendada.
+#[must_use]
+pub const fn clouds_settling(enabled: bool, ready: bool, pending_resync: bool) -> bool {
+    enabled && (!ready || pending_resync)
+}
+
 /// Valida na CPU (naga) todos os shaders que o céu físico pode compilar.
 ///
 /// É o *preflight* do fallback automático: se o dispositivo não suporta os limites usados ou um
@@ -911,6 +920,18 @@ impl AtmosphereLink {
         self.cloud_run
     }
 
+    /// `true` enquanto o cache das nuvens ainda tem trabalho para convergir na prévia (W32).
+    ///
+    /// O deslizamento contínuo do vento ao vivo **não** conta: a deriva existe em toda prévia e
+    /// manteria o gate rearmado para sempre. Quando uma geração fecha, `finish_generation` alinha
+    /// o deslizamento ao alvo, então não sobra resíduo depois do cache pronto.
+    #[must_use]
+    pub fn cloud_settling(&self) -> bool {
+        let enabled = self.clouds.is_some();
+        let pending_resync = self.cloud_transition.is_some_and(|transition| transition.pending_resync);
+        clouds_settling(enabled, self.cloud_cache_ready(), pending_resync)
+    }
+
     fn ensure_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, plan: &AtmospherePlan) {
         let clouds_bytes = CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         if !plan.clouds {
@@ -1329,6 +1350,26 @@ mod tests {
         assert_eq!(SKY_RADIANCE_TO_WORKING, 7.5e-5);
         assert_eq!(HDR_F16_MAX_LITERAL, 65_504.0);
         assert_eq!(std::mem::size_of::<[f32; 4]>(), 16);
+    }
+
+    #[test]
+    fn settling_das_nuvens_so_vale_com_cache_incompleto_ou_espera() {
+        // Literais: nuvens desligadas nunca seguram a prévia, mesmo com trabalho residual.
+        assert!(!clouds_settling(false, false, false));
+        assert!(!clouds_settling(false, false, true));
+        assert!(!clouds_settling(false, true, true));
+        // Nuvens ligadas: cache recém-reiniciado ou em acumulação (ready = false) ainda converge.
+        assert!(clouds_settling(true, false, false));
+        // Cache antigo pronto durante a espera de CLOUD_SETTLE_FRAMES ainda converge.
+        assert!(clouds_settling(true, true, true));
+        // Tudo pronto e sem reconstrução agendada: a prévia pode parar.
+        assert!(!clouds_settling(true, true, false));
+
+        let mut tr = CloudTransitionState::new([0.0, 0.0], 100.0, 1);
+        assert!(!tr.pending_resync, "cache recém-criado não tem reconstrução agendada");
+        let changed = tr.step(2, [1000.0, 0.0], 100.0, 1.0 / 60.0, true, true);
+        assert!(changed.cancel_pending);
+        assert!(tr.pending_resync, "espera de CLOUD_SETTLE_FRAMES antes de reasser");
     }
 
     /// W28-N4: o relógio do projeto é `time_of_day × 3600` s (6 h = 21 600 s, 14 h = 50 400 s) e o

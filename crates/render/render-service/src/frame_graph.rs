@@ -38,9 +38,10 @@ use render_core::{Bvh, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
 use render_post::denoise::DenoiseCamera;
 use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
+use render_post::exposure_cpu::auto_exposure_adapting;
 use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
 use render_post::motion_blur::{MotionBlurInputs, MotionBlurOutputs, MotionBlurParams, MotionBlurPass};
-use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT_EV_LIMIT, TAA_CAMERA_JUMP_M};
+use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M, TAA_HALTON_SAMPLES};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::gi_trace::GiCamera;
@@ -101,6 +102,12 @@ pub enum PassStatus {
     OutsideFrame,
 }
 
+/// Quadros de preparo da captura (still) para o cache das nuvens fechar antes da foto (W32).
+/// Uma geração completa gasta 4 passadas de acumulação × 16 quadros (`2048×512` em blocos de 64²,
+/// 16 blocos/quadro) = 64 quadros; 96 dá margem à espera de assentamento e a um reinício.
+// fonte: ficha W32 (2026-11-26) — 64 quadros de cache + margem de 32.
+pub const CAPTURE_CLOUD_PREP_MAX_FRAMES: u32 = 96;
+
 /// Registro de um nó no frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PassRun {
@@ -149,8 +156,19 @@ pub struct FrameStats {
     pub passes: Vec<PassRun>,
     /// EV efetivo do frame, registrado no still (`exposureEv`, `D-EXPOSICAO-STILL`). `None` na prévia.
     pub exposure_ev: Option<f64>,
+    /// A cena ainda tem trabalho para convergir neste frame (W32): cache de nuvens incompleto ou
+    /// em espera de assentamento, auto-exposição a mais de `EXPOSURE_SETTLE_EV` do alvo, ou
+    /// histórico temporal (TAA/denoise) nos primeiros quadros após um reset. `false` = pode parar.
+    pub settling: bool,
     /// Avisos de textura novos neste frame (slot que caiu para o fator). Vazio se tudo carregou.
     pub texture_warnings: Vec<SceneWarning>,
+}
+
+/// Função pura do `FrameStats::settling`: há trabalho pendente se as nuvens ainda convergem, se a
+/// auto-exposição está adaptando ou se o histórico temporal ainda aquece.
+#[must_use]
+pub const fn frame_settling(clouds: bool, exposure: bool, temporal_warmup: u32) -> bool {
+    clouds || exposure || temporal_warmup > 0
 }
 
 /// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
@@ -183,6 +201,9 @@ struct FrameOptions {
     /// Índice temporal da sombra RT (0 = cone determinístico). Prévia com TAA: contador do quadro, para o
     /// histórico acumular a penumbra; prévia sem TAA: 1 (dither fixo no espaço); still: índice da amostra + 1.
     rt_frame: u32,
+    /// Lê o `ldr` de volta para a CPU. `false` só nos quadros de preparo da captura (W32), que
+    /// existem para fechar o cache das nuvens e não publicam pixels.
+    readback: bool,
 }
 
 /// Falha de um frame.
@@ -259,6 +280,9 @@ pub struct FrameGraph {
     taa_camera: Option<Vec3>,
     /// Índice de jitter do próximo frame de prévia com TAA (cicla em `TAA_HALTON_SAMPLES`).
     jitter_frame: u32,
+    /// Quadros de aquecimento restantes do histórico temporal (TAA/denoise) desde o último reset
+    /// (W32). Conta o frame atual: `TAA_HALTON_SAMPLES` no frame do reset e decrementa até 0.
+    taa_warmup: u32,
     /// `view_proj` sem jitter do frame anterior (reprojeção do céu no TAA).
     prev_unjittered_vp: Option<Mat4>,
     /// Jitter (NDC) do frame anterior, junto de `prev_view_proj` (que já leva o jitter).
@@ -572,6 +596,7 @@ impl FrameGraph {
             taa_scene: None,
             taa_camera: None,
             jitter_frame: 0,
+            taa_warmup: 0,
             prev_unjittered_vp: None,
             prev_jitter: None,
             #[cfg(feature = "native")]
@@ -639,6 +664,7 @@ impl FrameGraph {
         self.taa.resize(&mut self.gpu, &self.targets);
         self.taa_valid = false;
         self.taa_custom_input = false;
+        self.taa_warmup = 0;
         // GI e denoise da sombra têm texturas do tamanho da tela: descartados e recriados sob
         // demanda no próximo frame. `texture_bytes` já foi zerado acima, então não há o que subtrair.
         self.gi = None;
@@ -690,6 +716,11 @@ impl FrameGraph {
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
         let plan = QualityPlan::for_capture(settings);
+        // W32: as nuvens vivem num cache por direção que fecha em blocos; sem preparo, a foto de
+        // 16 amostras sairia com a geração anterior (ou nenhuma, no primeiro still) e o céu
+        // "sumiria" no render final. Prepara no MESMO deslocamento de tempo do still (relógio do
+        // projeto, sem o relógio de parede da prévia) antes de acumular a média.
+        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
         let samples = CAPTURE_JITTER_SAMPLES;
         let mut sums: Vec<u32> = Vec::new();
         let mut last = None;
@@ -703,6 +734,7 @@ impl FrameGraph {
                 taa_on: false,
                 exposure: ExposureFrame::Still { frozen_ev },
                 rt_frame: index + 1,
+                readback: true,
             };
             let frame = self.render_once(scene, camera, settings, &plan, options)?;
             frozen_ev = frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
@@ -719,6 +751,43 @@ impl FrameGraph {
         frame.pixels = sums.iter().map(|sum| ((sum * 2 + samples) / (2 * samples)) as u8).collect();
         frame.stats.samples = samples;
         Ok(frame)
+    }
+
+    /// Roda quadros de preparo até o cache de direção das nuvens fechar, no mesmo relógio do
+    /// still (o do projeto). Sem nuvens ligadas ou sem céu GPU, não há cache a esperar.
+    fn prepare_capture_clouds(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(), FrameError> {
+        if !AtmospherePlan::from_settings(settings, plan.tier, true).for_production().clouds {
+            return Ok(());
+        }
+        for _ in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
+            if cancel() {
+                return Err(FrameError::Cancelled);
+            }
+            let options = FrameOptions {
+                sample: None,
+                taa_on: false,
+                // EV congelado evita leitura de exposição no preparo; os pixels não são usados.
+                exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
+                rt_frame: 1,
+                readback: false,
+            };
+            self.render_once(scene, camera, settings, plan, options)?;
+            let Some(link) = self.atmosphere.as_ref() else {
+                // Céu GPU indisponível: o gradiente analítico não tem cache de nuvens.
+                break;
+            };
+            if !link.clouds_active() || link.cloud_cache_ready() {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Frame com plano explícito: sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
@@ -738,6 +807,7 @@ impl FrameGraph {
             taa_on,
             exposure: ExposureFrame::Preview,
             rt_frame: if taa_on { self.jitter_frame.max(1) } else { 1 },
+            readback: true,
         };
         self.render_once(scene, camera, settings, plan, options)
     }
@@ -769,6 +839,7 @@ impl FrameGraph {
             taa_on,
             exposure,
             rt_frame,
+            readback,
         } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
@@ -894,6 +965,17 @@ impl FrameGraph {
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
         let reset = !self.taa_valid || camera_jump || scene_cut;
+        // W32: aquecimento do histórico temporal. Conta o frame do reset como o primeiro de
+        // `TAA_HALTON_SAMPLES`; sem TAA (draft/still) não há histórico a aquecer.
+        self.taa_warmup = if taa_on {
+            if reset {
+                TAA_HALTON_SAMPLES
+            } else {
+                self.taa_warmup.saturating_sub(1)
+            }
+        } else {
+            0
+        };
         // Reprojeção do céu: `prev · inv(cur)` sem jitter (o céu não escreve velocidade no GBuffer).
         // O GI (F5.1) também reprojeta com a view-projection **sem jitter** do quadro anterior.
         let prev_unjittered_vp = self.prev_unjittered_vp.unwrap_or(view_projection);
@@ -922,10 +1004,13 @@ impl FrameGraph {
         // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         self.tonemap.update(&self.gpu.queue, tone);
+        // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
+        // o sinal de convergência da W32 precisa usar exatamente este valor.
+        let exposure_ev_limit = EXPOSURE_NIGHT_EV_LIMIT + (EXPOSURE_EV_LIMIT - EXPOSURE_NIGHT_EV_LIMIT) * daylight;
         if auto_exposure {
             self.exposure.update(&self.gpu.queue, {
                 let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
-                params.ev_limit = EXPOSURE_NIGHT_EV_LIMIT + (EXPOSURE_EV_LIMIT - EXPOSURE_NIGHT_EV_LIMIT) * daylight;
+                params.ev_limit = exposure_ev_limit;
                 params
             });
         }
@@ -1220,6 +1305,9 @@ impl FrameGraph {
             sky_backend(false)
         };
         passes.push(PassRun::new("sky-atmosphere", PassStatus::Executed));
+        // W32: trabalho pendente do cache de nuvens neste frame (consulta depois do `encode_sky`,
+        // que avança blocos e pode fechar a geração).
+        let cloud_settling = self.atmosphere.as_ref().is_some_and(AtmosphereLink::cloud_settling);
         let clouds_run = match (self.atmosphere.is_some(), atmosphere_plan.clouds) {
             (true, true) => PassStatus::Executed,
             (true, false) => PassStatus::NoOp("densidade de nuvens 0: nuvens desligadas"),
@@ -1528,14 +1616,22 @@ impl FrameGraph {
 
         self.gpu.queue.submit(Some(encoder.finish()));
         self.taa_valid = taa_on;
-        let pixels = self.read_ldr()?;
+        // Preparo da captura (W32) não publica pixels: só avança o cache das nuvens.
+        let pixels = if readback { self.read_ldr()? } else { Vec::new() };
         // EV efetivo: no still, o que o frame aplicou (medido no primeiro quadro, congelado nos
-        // demais, ou manual). Na prévia não há leitura.
+        // demais, ou manual). Na prévia a leitura serve de sinal de convergência da auto-exposição.
+        let needs_exposure_read = auto_exposure && (!still || frozen_ev.is_none());
+        let exposure_readback = if needs_exposure_read {
+            Some(self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?)
+        } else {
+            None
+        };
         let exposure_ev = if still {
             if auto_exposure {
-                Some(match frozen_ev {
-                    Some(ev) => f64::from(ev),
-                    None => f64::from(self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?.solve.ev),
+                Some(match (frozen_ev, exposure_readback.as_ref()) {
+                    (Some(ev), _) => f64::from(ev),
+                    (None, Some(readback)) => f64::from(readback.solve.ev),
+                    (None, None) => return Err(FrameError::Gpu("exposição automática sem leitura".to_owned())),
                 })
             } else {
                 Some(settings.atmosphere.exposure.ev)
@@ -1543,6 +1639,18 @@ impl FrameGraph {
         } else {
             None
         };
+        let exposure_settling = !still
+            && exposure_readback.as_ref().is_some_and(|readback| {
+                auto_exposure_adapting(
+                    readback.solve.ev,
+                    readback.solve.log2_mean,
+                    settings.atmosphere.exposure.target as f32,
+                    settings.atmosphere.exposure.ev as f32,
+                    exposure_ev_limit,
+                    EXPOSURE_SETTLE_EV,
+                )
+            });
+        let settling = frame_settling(cloud_settling, exposure_settling, self.taa_warmup);
 
         self.gpu.buffer_bytes = self.uploader.resident_bytes()
             + self.readback.size()
@@ -1574,6 +1682,7 @@ impl FrameGraph {
             cpu_ms: started.elapsed().as_secs_f64() * 1000.0,
             passes,
             exposure_ev,
+            settling,
         };
         Ok(Frame {
             width: self.width,
@@ -1848,6 +1957,24 @@ pub fn linear_color(hex: &str) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settling_do_frame_e_a_uniao_dos_trabalhos_pendentes() {
+        // Nenhum trabalho pendente: a prévia pode parar.
+        assert!(!frame_settling(false, false, 0));
+        // Qualquer um dos três sinais segura a prévia.
+        assert!(frame_settling(true, false, 0));
+        assert!(frame_settling(false, true, 0));
+        assert!(frame_settling(false, false, 1));
+        // Os três juntos continuam sendo apenas `true`.
+        assert!(frame_settling(true, true, 8));
+        // O aquecimento só conta enquanto há quadros restantes.
+        assert!(frame_settling(false, false, TAA_HALTON_SAMPLES));
+        assert!(!frame_settling(false, false, 0));
+        // O teto literal da ficha W32.
+        assert_eq!(CAPTURE_CLOUD_PREP_MAX_FRAMES, 96);
+        assert_eq!(EXPOSURE_SETTLE_EV, 0.05);
+    }
 
     #[test]
     fn ordem_do_grafo_e_identica_ao_json() {
