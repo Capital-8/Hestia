@@ -48,9 +48,9 @@ fn uniforme_da_composicao_tem_o_tamanho_do_seu_shader() {
     let TypeInner::Struct { members, span } = &ty.inner else {
         panic!("atmosphere_sky_compose: uniforme do compose não é struct");
     };
-    assert_eq!(*span as usize, 112);
-    assert_eq!(*span as usize, std::mem::size_of::<[[f32; 4]; 4]>() + 48);
-    assert_eq!(members.len(), 4, "inv_view_proj, camera_pos, params e cloud_shift");
+    assert_eq!(*span as usize, 128);
+    assert_eq!(*span as usize, std::mem::size_of::<[[f32; 4]; 4]>() + 64);
+    assert_eq!(members.len(), 5, "inv_view_proj, camera_pos, params, cloud_shift e cloud_live");
     assert!(SKY_COMPOSE_WGSL.contains("fn cloud_uv"), "reprojeção do vento ausente");
     assert!(
         SKY_COMPOSE_WGSL.contains("const CLOUD_REPROJECT_MAX_TAN: f32 = 5.6712815;"),

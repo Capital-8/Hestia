@@ -37,7 +37,7 @@ const CLOUD_COVERAGE_EPSILON: f32 = 1.000001;
 // spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — o limiar sobe 0,35·h com a altura.
 const CLOUD_COVERAGE_HEIGHT: f32 = 0.35;
 // fonte: calibração visual W31 (2026-11-25) — fator de escala de `density` no limiar do fBm.
-const CLOUD_DENSITY_SCALE: f32 = 1.70;
+const CLOUD_DENSITY_SCALE: f32 = 1.62;
 // fonte: calibração visual W31 (2026-11-25) — perspectiva aérea das nuvens distantes (m⁻¹).
 const CLOUD_AERIAL_EXTINCTION: f32 = 0.000018;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — Beer–Lambert da nuvem, neutro: exp(−τ).
@@ -158,6 +158,11 @@ const CLOUD_DETAIL_WEIGHT_B: f32 = 0.125;
 const CLOUD_CURL_SCALE: f32 = 3.8;
 // fonte: calibração visual W31 (2026-11-25) — amplitude do curl 0,120 desfia bordas em filamentos.
 const CLOUD_CURL_STRENGTH: f32 = 0.120;
+// fonte: ficha W31 (2026-11-26) — evolução contínua de forma com o relógio (gás/fumaça determinístico).
+const CLOUD_EVOLVE_SHAPE_Z_RATE: f32 = 0.00025;
+const CLOUD_EVOLVE_DETAIL_RATE: f32 = 0.00065;
+const CLOUD_EVOLVE_WEATHER_RATE: f32 = 0.00055;
+const CLOUD_EVOLVE_WEATHER_MIX: f32 = 0.24;
 // fonte: calibração visual W31 (2026-11-25) — erosão base 0,22 / topo 0,64 com borda linear (1−r).
 const CLOUD_EROSION_BASE: f32 = 0.22;
 const CLOUD_EROSION_TOP: f32 = 0.64;
@@ -179,6 +184,7 @@ struct CloudsFrame {
     ground_light: vec4<f32>,
     cloud: vec4<f32>,
     cloud_offset: vec4<f32>,
+    // (cirros, evolução_s, 0, 0).
     cirrus: vec4<f32>,
     march: vec4<u32>,
     // Bloco do dispatch: (origem_x, origem_y, largura, altura).
@@ -195,6 +201,10 @@ const HALF_PI: f32 = 1.5707964;
 struct RayResult {
     radiance: vec3<f32>,
     transmittance: f32,
+    cumulus_tau: f32,
+    cirrus_tau: f32,
+    base_cov: f32,
+    ref_lum: f32,
 };
 
 @group(0) @binding(0) var<uniform> frame: CloudsFrame;
@@ -293,14 +303,19 @@ fn weather_contrast(n: f32) -> f32 {
     return clamp(0.5 + (n - 0.5) * CLOUD_WEATHER_CONTRAST, 0.0, 1.0);
 }
 
-// Mapa de clima 2D (§4.1): (tipo, cobertura, precipitação) em [0,1].
+// Mapa de clima 2D (§4.1): (tipo, cobertura, precipitação) em [0,1], com evolução temporal
+// determinística (`frame.cirrus.y`).
 fn weather(p: vec3<f32>) -> vec3<f32> {
     let offset = vec2<f32>(frame.cloud_offset.x, frame.cloud_offset.y);
     let uv = vec2<f32>((p.x + offset.x) * CLOUD_WEATHER_SCALE, (p.y + offset.y) * CLOUD_WEATHER_SCALE);
     let sample = uv * CLOUD_WEATHER_FREQ;
+    let evo_shift = frame.cirrus.y * CLOUD_EVOLVE_WEATHER_RATE;
+    let primary_cov = fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES);
+    let evo_cov = fbm2(sample * 1.35 + vec2<f32>(evo_shift, -evo_shift * 0.73), CLOUD_SEED_WEATHER_G ^ 0x51a7u, 2u);
+    let cov_fbm = mix(primary_cov, evo_cov, CLOUD_EVOLVE_WEATHER_MIX);
     return vec3<f32>(
         weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
-        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(cov_fbm),
         weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
     );
 }
@@ -327,13 +342,15 @@ fn shape_value(d: vec3<f32>) -> f32 {
     return clamp(s.r * CLOUD_SHAPE_GAIN - (1.0 - low_fbm) * CLOUD_SHAPE_WORLEY_EROSION, 0.0, 1.0);
 }
 
-// Detalhe 32³ na posição `d` (domínio da forma), distorcido pelo curl 2D em `xy`.
+// Detalhe 32³ na posição `d` (domínio da forma), distorcido pelo curl 2D e evoluído com o relógio.
 fn detail_at(d: vec3<f32>) -> f32 {
-    let curl = sample_cloud_curl(vec2<f32>(d.x * CLOUD_CURL_SCALE, d.y * CLOUD_CURL_SCALE));
+    let evo = frame.cirrus.y;
+    let curl_shift = vec2<f32>(fract(evo * CLOUD_EVOLVE_DETAIL_RATE * 0.5), fract(-evo * CLOUD_EVOLVE_DETAIL_RATE * 0.35));
+    let curl = sample_cloud_curl(vec2<f32>(d.x * CLOUD_CURL_SCALE + curl_shift.x, d.y * CLOUD_CURL_SCALE + curl_shift.y));
     let detail = sample_cloud_detail(vec3<f32>(
         (d.x + curl.x * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
         (d.y + curl.y * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
-        d.z * CLOUD_DETAIL_SCALE,
+        d.z * CLOUD_DETAIL_SCALE + fract(evo * CLOUD_EVOLVE_DETAIL_RATE),
     ));
     return CLOUD_DETAIL_WEIGHT_R * detail.r + CLOUD_DETAIL_WEIGHT_G * detail.g + CLOUD_DETAIL_WEIGHT_B * detail.b;
 }
@@ -362,8 +379,9 @@ fn density_cheap(p: vec3<f32>) -> f32 {
         return 0.0;
     }
     let domain = thickness * CLOUD_NOISE_DOMAIN;
+    let evo_z = fract(frame.cirrus.y * CLOUD_EVOLVE_SHAPE_Z_RATE);
     let d = vec3<f32>(p.x / domain + frame.cloud_offset.z, p.y / domain + frame.cloud_offset.w, p.z / domain);
-    let n = 1.0 - shape_value(d);
+    let n = 1.0 - shape_value(vec3<f32>(d.x, d.y, d.z + evo_z));
     return clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
 }
 
@@ -392,9 +410,10 @@ fn density_at(p: vec3<f32>) -> f32 {
     }
     // Domínio da forma: mundo/(1,5·thickness), deslocado pelo vento no plano horizontal (Z-up).
     let domain = thickness * CLOUD_NOISE_DOMAIN;
+    let evo_z = fract(frame.cirrus.y * CLOUD_EVOLVE_SHAPE_Z_RATE);
     let d = vec3<f32>(p.x / domain + frame.cloud_offset.z, p.y / domain + frame.cloud_offset.w, p.z / domain);
     // Forma = remap da textura 128³ (R erodido por G/B/A) pela cobertura (§4.1).
-    let n = 1.0 - shape_value(d);
+    let n = 1.0 - shape_value(vec3<f32>(d.x, d.y, d.z + evo_z));
     let ratio = clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
     // Fora da forma (ratio 0) a densidade é 0: evita amostrar detalhe e curl na maioria dos passos.
     if (ratio <= 0.0) {
@@ -500,14 +519,16 @@ fn horizon_fade(dir: vec3<f32>) -> f32 {
     return smooth_ramp(clamp(dir.z / frame.cache.w, 0.0, 1.0));
 }
 
-// Direção do centro do texel do mapa equiretangular do hemisfério (mesma conta de `clouds_cache`, warp W31).
+// Direção do centro do texel do mapa octaédrico do hemisfério superior (mesma conta de `clouds_cache`, W31).
 fn texel_to_direction(texel: vec2<u32>) -> vec3<f32> {
     let dims = vec2<f32>(frame.cache.x, frame.cache.y);
     let uv = (vec2<f32>(texel) + vec2<f32>(0.5, 0.5)) / dims;
-    let azimuth = (uv.x - 0.5) * TAU;
-    let sin_el = uv.y * uv.y;
-    let cos_el = sqrt(max(0.0, 1.0 - sin_el * sin_el));
-    return vec3<f32>(cos_el * cos(azimuth), cos_el * sin(azimuth), sin_el);
+    let a = uv.x * 2.0 - 1.0;
+    let b = uv.y * 2.0 - 1.0;
+    let ox = 0.5 * (a + b);
+    let oy = 0.5 * (a - b);
+    let oz = max(0.0, 1.0 - abs(ox) - abs(oy));
+    return normalize3(vec3<f32>(ox, oy, oz));
 }
 
 fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
@@ -587,7 +608,7 @@ fn cirrus_optical_depth(dir: vec3<f32>) -> f32 {
 fn cirrus_result(dir: vec3<f32>) -> RayResult {
     let tau = cirrus_optical_depth(dir);
     if (tau <= 0.0) {
-        return RayResult(vec3<f32>(0.0), 1.0);
+        return RayResult(vec3<f32>(0.0), 1.0, 0.0, 0.0, 0.0, 0.0);
     }
     let sun = normalize3(frame.sun_dir.xyz);
     let dir_sun = dot(dir, sun);
@@ -597,7 +618,7 @@ fn cirrus_result(dir: vec3<f32>) -> RayResult {
     }
     let sun_light = sun_octaves(CIRRUS_LIGHT_TAU, phases);
     let source = sun_light * frame.sun_light.rgb + CLOUD_AMBIENT * frame.sky_light.rgb;
-    return RayResult(source * tau, exp(-tau * CIRRUS_EXTINCTION));
+    return RayResult(source * tau, exp(-tau * CIRRUS_EXTINCTION), 0.0, tau * CIRRUS_EXTINCTION, 0.0, 0.0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -614,18 +635,20 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
     let base = frame.cloud.x;
     let thickness = frame.cloud.y;
     let sun = normalize3(frame.sun_dir.xyz);
-    var out = RayResult(vec3<f32>(0.0), 1.0);
+    let mu = dot(dir, sun);
+    var phases: array<vec3<f32>, CLOUD_MS_OCTAVES>;
+    for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
+        phases[octave] = phase_octave(mu, octave);
+    }
+    var out = RayResult(vec3<f32>(0.0), 1.0, 0.0, 0.0, 0.0, 0.0);
+    var best_w_prof = 0.0;
+    var best_p = vec3<f32>(0.0);
     if (thickness > 0.0) {
         let interval = slab_interval(eye, dir, base, base + thickness, frame.cache.z);
         if (interval.y > interval.x) {
             let max_fine_steps = frame.march.x * 2u;
             let fine_step = (interval.y - interval.x) / f32(max_fine_steps);
             let coarse_step = 2.0 * fine_step;
-            let mu = dot(dir, sun);
-            var phases: array<vec3<f32>, CLOUD_MS_OCTAVES>;
-            for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
-                phases[octave] = phase_octave(mu, octave);
-            }
             var t = interval.x + jitter * coarse_step;
             var in_cloud = false;
             var empty_fine = 0u;
@@ -638,6 +661,16 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                 }
                 let p = eye + dir * t;
                 if (!in_cloud) {
+                    let h = (p.z - base) / thickness;
+                    if (h >= 0.0 && h < 1.0) {
+                        let w = weather(p);
+                        let prof = vertical_profile(h, type_kind(frame.cloud.w, w.x));
+                        let wp = w.y * prof;
+                        if (wp > best_w_prof) {
+                            best_w_prof = wp;
+                            best_p = p;
+                        }
+                    }
                     if (density_cheap(p) > 0.0) {
                         in_cloud = true;
                         empty_fine = 0u;
@@ -646,6 +679,16 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                     }
                     t += coarse_step;
                 } else {
+                    let h = (p.z - base) / thickness;
+                    if (h >= 0.0 && h < 1.0) {
+                        let w = weather(p);
+                        let prof = vertical_profile(h, type_kind(frame.cloud.w, w.x));
+                        let wp = w.y * prof;
+                        if (wp > best_w_prof) {
+                            best_w_prof = wp;
+                            best_p = p;
+                        }
+                    }
                     let rho = density_at(p);
                     if (rho > 0.0) {
                         empty_fine = 0u;
@@ -670,17 +713,32 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                 let t_avg = t_sum / w_sum;
                 let aerial = exp(-t_avg * CLOUD_AERIAL_EXTINCTION);
                 out.radiance *= aerial;
-                out.transmittance = mix(1.0, out.transmittance, aerial);
+                out.transmittance = 1.0 + (out.transmittance - 1.0) * aerial;
             }
         }
+    }
+    let fade = horizon_fade(dir);
+    let cumulus_t_faded = mix(1.0, out.transmittance, fade);
+    out.cumulus_tau = -log(max(cumulus_t_faded, 1e-4));
+    if (best_w_prof > 0.05 && fade > 0.001) {
+        let domain = thickness * CLOUD_NOISE_DOMAIN;
+        let evo_z = fract(frame.cirrus.y * CLOUD_EVOLVE_SHAPE_Z_RATE);
+        let d = vec3<f32>(best_p.x / domain + frame.cloud_offset.z, best_p.y / domain + frame.cloud_offset.w, best_p.z / domain + evo_z);
+        let shape_val = shape_value(d);
+        out.base_cov = clamp(best_w_prof * (0.45 + 0.55 * shape_val), 0.0, 1.0) * fade;
+    }
+    if (fade > 0.001 && thickness > 0.0) {
+        let mid_p = vec3<f32>(0.0, 0.0, base + 0.5 * thickness);
+        let ref_rgb = sample_light(mid_p, 0.05, 0.8, mu, phases);
+        out.ref_lum = (0.2126 * ref_rgb.r + 0.7152 * ref_rgb.g + 0.0722 * ref_rgb.b) * fade;
     }
     let cirrus = cirrus_result(dir);
     out.radiance += out.transmittance * cirrus.radiance;
     out.transmittance *= cirrus.transmittance;
     // W25a: no rasante a nuvem se dissolve no céu (transmitância → 1, radiância → 0).
-    let fade = horizon_fade(dir);
     out.radiance *= fade;
     out.transmittance = mix(1.0, out.transmittance, fade);
+    out.cirrus_tau = cirrus.cirrus_tau * fade;
     return out;
 }
 
@@ -724,17 +782,17 @@ fn cs_clouds(@builtin(global_invocation_id) id: vec3<u32>) {
     let jitter = (f32(accum_pass) + ign(texel, frame.march.z)) / f32(accum_total);
     let sample = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
     let coord = vec2<i32>(texel);
-    var out_rad = sample.radiance;
-    var out_t = sample.transmittance;
+    var out_rad = vec4<f32>(sample.radiance, sample.ref_lum);
+    var out_tr = vec4<f32>(sample.transmittance, sample.cumulus_tau, sample.cirrus_tau, sample.base_cov);
     if (accum_pass > 0u) {
         let w = 1.0 / f32(accum_pass + 1u);
-        let prev_rad = textureLoad(radiance_prev, coord, 0).rgb;
-        let prev_t = textureLoad(transmittance_prev, coord, 0).r;
-        out_rad = mix(prev_rad, sample.radiance, w);
-        out_t = mix(prev_t, sample.transmittance, w);
+        let prev_rad = textureLoad(radiance_prev, coord, 0);
+        let prev_tr = textureLoad(transmittance_prev, coord, 0);
+        out_rad = mix(prev_rad, out_rad, w);
+        out_tr = mix(prev_tr, out_tr, w);
     }
-    textureStore(radiance_out, coord, vec4<f32>(out_rad, 1.0));
-    textureStore(transmittance_out, coord, vec4<f32>(out_t, out_t, out_t, 1.0));
+    textureStore(radiance_out, coord, out_rad);
+    textureStore(transmittance_out, coord, out_tr);
 }
 
 // Mapa 2D da sombra no chão: cada texel é um ponto do plano XY a ±2 km da câmera (Z-up).

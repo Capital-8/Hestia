@@ -169,6 +169,12 @@ pub struct PreviewRenderer {
 }
 
 impl PreviewRenderer {
+    /// Estado das nuvens exibido pela prévia no último quadro (W31 item 1).
+    #[must_use]
+    pub fn cloud_snapshot(&self) -> Option<crate::atmosphere_link::CloudPreviewSnapshot> {
+        self.graph.cloud_preview_snapshot()
+    }
+
     /// Abre o mesmo canal que o `hello` anunciou e cria o frame graph 1920×1080.
     ///
     /// Falha aqui (sem GPU, sem `/dev/shm` para o segmento pedido) **não** derruba a sessão: o

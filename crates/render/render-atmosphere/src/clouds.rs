@@ -90,9 +90,9 @@ pub const CLOUD_COVERAGE_EPSILON: f32 = 1.000_001;
 // spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — o limiar sobe 0,35·h com a altura,
 // permitindo que os topos dos cúmulos cresçam até o platô do perfil vertical.
 pub const CLOUD_COVERAGE_HEIGHT: f32 = 0.35;
-// fonte: calibração visual W31 (2026-11-25) — fator de escala de `density` no limiar do fBm
-// (`1 - 1,70·density`): centra cobertura em ~20,5 % com bordas suaves e fiapos bem espalhados.
-pub const CLOUD_DENSITY_SCALE: f32 = 1.70;
+// fonte: calibração visual W31 (2026-11-26) — fator de escala de `density` no limiar do fBm
+// (`1 - 1,62·density`): centra cobertura em ~20,5 % (faixa 18..24 %) com a evolução temporal ativa.
+pub const CLOUD_DENSITY_SCALE: f32 = 1.62;
 
 // ---------------------------------------------------------------------------------------------
 // Mapa de clima e tipos — W28-N3 (modelo Nubis, `SPEC-ATMOSFERA-V2 §4.1`–§4.2)
@@ -261,6 +261,14 @@ pub const CLOUD_SEED_CIRRUS_TEX: u32 = 5150;
 // ficha W14b §4.1 — vento: 0..1 do contrato mapeia 0..20 m/s de velocidade do campo (W28-N4: o
 // deslocamento é `20 · força · segundos` metros, com `segundos` desde 00:00 do projeto).
 pub const CLOUD_WIND_SPEED_MAX: f32 = 20.0;
+// fonte: ficha W31 (2026-11-26) — evolução contínua de forma com o relógio (gás/fumaça determinístico).
+pub const CLOUD_EVOLVE_SHAPE_Z_RATE: f32 = 0.000_25;
+// fonte: ficha W31 (2026-11-26) — evolução temporal do detalhe 32³ e curl 128².
+pub const CLOUD_EVOLVE_DETAIL_RATE: f32 = 0.000_65;
+// fonte: ficha W31 (2026-11-26) — evolução temporal da onda secundária de cobertura no weather.
+pub const CLOUD_EVOLVE_WEATHER_RATE: f32 = 0.000_55;
+// fonte: ficha W31 (2026-11-26) — peso da onda secundária de cobertura no mapa de clima.
+pub const CLOUD_EVOLVE_WEATHER_MIX: f32 = 0.24;
 
 /// Uniforme de um bloco (208 B), espelho de `CloudsFrame` em `clouds.wgsl`.
 ///
@@ -288,7 +296,7 @@ pub struct CloudsUniform {
     /// `(offset_x, offset_z, vento_x, vento_z)` — os dois primeiros em m (weather) e os dois
     /// últimos em domínios da forma (`vento_m ÷ (1,5·espessura)`).
     pub cloud_offset: [f32; 4],
-    /// `(cirros, 0, 0, 0)` — `contrails` não é desenhado nesta frente.
+    /// `(cirros, evolucao_s, 0, 0)` — `contrails` não é desenhado nesta frente.
     pub cirrus: [f32; 4],
     /// `(passos, passos de luz, semente, 0)`.
     pub march: [u32; 4],
@@ -322,7 +330,7 @@ impl CloudsUniform {
             ground_light: [lighting.ground_irradiance[0], lighting.ground_irradiance[1], lighting.ground_irradiance[2], 0.0],
             cloud: [params.base_height, params.thickness, params.density, params.variety],
             cloud_offset: [params.offset[0], params.offset[1], params.wind_offset[0], params.wind_offset[1]],
-            cirrus: [params.cirrus, 0.0, 0.0, 0.0],
+            cirrus: [params.cirrus, params.evolution, 0.0, 0.0],
             march: [CLOUD_MARCH_STEPS, CLOUD_LIGHT_STEPS, 0, 0],
             block: [0, 0, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT],
             cache: [
@@ -906,6 +914,7 @@ mod tests {
             contrails: 0,
             offset: [150.0, -300.0],
             wind_offset: [0.05, -0.02],
+            evolution: 0.0,
         }
     }
 
@@ -925,8 +934,8 @@ mod tests {
     fn uniforme_tem_208_bytes_e_treze_membros() {
         assert_eq!(std::mem::size_of::<CloudsUniform>(), 208);
         let frame = CloudsUniform::new(&clouds(), &lighting());
-        assert_eq!(frame.cache[0], 2048.0);
-        assert_eq!(frame.cache[1], 512.0);
+        assert_eq!(frame.cache[0], 1024.0);
+        assert_eq!(frame.cache[1], 1024.0);
         assert_eq!(frame.cache[2], 30_000.0);
         assert_eq!(frame.cache[3], 0.052_335_956);
         assert_eq!(frame.shadow[2], 4000.0);

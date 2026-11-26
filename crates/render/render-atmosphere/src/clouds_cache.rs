@@ -15,12 +15,12 @@
 use crate::clouds::{CLOUD_HORIZON_FADE_SIN, CLOUD_MAX_DISTANCE_M};
 use crate::clouds_cpu::{normalize3, CloudLighting, CloudsParams};
 
-/// Largura do mapa equiretangular do hemisfério (texels) — `ficha W25a` + calibração W31.
-// fonte: ficha W31 (2026-11-25) — 2048×512 dá ~0,175°/texel no azimute e mais nitidez nas bordas.
-pub const CLOUD_CACHE_WIDTH: u32 = 2048;
-/// Altura do mapa equiretangular: 0 rad no horizonte, π/2 no zênite — `ficha W25a` + warp W31.
-// fonte: ficha W31 (2026-11-25) — 512 texels verticais com warp quadrático concentrado no horizonte.
-pub const CLOUD_CACHE_HEIGHT: u32 = 512;
+/// Largura do mapa octaédrico do hemisfério superior (texels) — W31.
+// fonte: ficha W31 (2026-11-26) — 1024×1024 octaédrico hemisférico elimina polo/anel circular no zênite.
+pub const CLOUD_CACHE_WIDTH: u32 = 1024;
+/// Altura do mapa octaédrico do hemisfério superior (texels) — W31.
+// fonte: ficha W31 (2026-11-26) — mesma contagem de texels (256 blocos de 64² = 64 quadros).
+pub const CLOUD_CACHE_HEIGHT: u32 = 1024;
 /// Lado do bloco do cache (texels). 32×8 = 256 blocos.
 pub const CLOUD_CACHE_BLOCK: u32 = 64;
 /// Blocos do cache de nuvens por quadro (256/16 = 16 quadros).
@@ -42,37 +42,30 @@ pub const CLOUD_SHADOW_CENTER_SNAP_M: f32 = 256.0;
 /// Maior número de uniformes gravados num quadro (blocos de nuvem + blocos de sombra).
 pub const CLOUD_MAX_UNIFORMS_PER_FRAME: usize = (CLOUD_CACHE_BLOCKS_PER_FRAME + CLOUD_SHADOW_BLOCKS_PER_FRAME) as usize;
 
-const TAU: f32 = 6.283_185_5;
-
-/// Converte uma direção normalizada em `(u, v)` equiretangular do hemisfério superior.
+/// Converte uma direção normalizada em `(u, v)` octaédrico do hemisfério superior.
 ///
-/// `u` dá a volta completa no azimute (`0` em −π e `1` em +π, com contorno periódico) e `v` usa
-/// `sqrt(clamp(dir.z, 0, 1))` para concentrar texels perto do horizonte (onde ficam a maioria das
-/// nuvens). Direções abaixo do horizonte caem no horizonte (`v = 0`).
+/// Sem singularidade nem compressão no zênite (`[0, 0, 1] → (0,5, 0,5)`) e sem costura no azimute:
+/// os quatro cantos do mapa mapeiam as direções cardeais do horizonte e todas as bordas ficam em
+/// `dir.z = 0` (onde `horizon_fade` zera). Direções abaixo do horizonte são projetadas em `z = 0`.
 #[must_use]
 pub fn direction_to_uv(dir: [f32; 3]) -> [f32; 2] {
     let dir = normalize3(dir);
-    let azimuth = dir[1].atan2(dir[0]);
-    let mut u = azimuth / TAU + 0.5;
-    if u >= 1.0 {
-        u -= 1.0;
-    }
-    if u < 0.0 {
-        u += 1.0;
-    }
-    let v = dir[2].clamp(0.0, 1.0).sqrt();
-    [u, v]
+    let z = dir[2].max(0.0);
+    let sum = (dir[0].abs() + dir[1].abs() + z).max(1e-6);
+    let ox = dir[0] / sum;
+    let oy = dir[1] / sum;
+    [(0.5 * (ox + oy) + 0.5).clamp(0.0, 1.0), (0.5 * (ox - oy) + 0.5).clamp(0.0, 1.0)]
 }
 
-/// Inversa de [`direction_to_uv`].
+/// Inversa de [`direction_to_uv`] no hemisfério superior.
 #[must_use]
 pub fn uv_to_direction(uv: [f32; 2]) -> [f32; 3] {
-    let azimuth = (uv[0] - 0.5) * TAU;
-    let v = uv[1].clamp(0.0, 1.0);
-    let sin_el = v * v;
-    let cos_el = (1.0 - sin_el * sin_el).max(0.0).sqrt();
-    let (sin_az, cos_az) = azimuth.sin_cos();
-    [cos_el * cos_az, cos_el * sin_az, sin_el]
+    let a = uv[0].clamp(0.0, 1.0) * 2.0 - 1.0;
+    let b = uv[1].clamp(0.0, 1.0) * 2.0 - 1.0;
+    let ox = 0.5 * (a + b);
+    let oy = 0.5 * (a - b);
+    let oz = (1.0 - ox.abs() - oy.abs()).max(0.0);
+    normalize3([ox, oy, oz])
 }
 
 /// Direção do centro do texel `(x, y)` de um mapa `width × height`.
@@ -109,33 +102,32 @@ pub const CLOUD_REPROJECT_MAX_TAN: f32 = 5.671_281_5;
 ///
 /// Projeta o raio no plano horizontal `z = layer_m` (limitado a `CLOUD_MAX_DISTANCE_M` no rasante),
 /// soma `shift_m` atenuado perto do horizonte (`smoothstep(0, 0.08, dir.z)`) e converte o ponto
-/// anterior de volta em `(u, v)`. Funciona em qualquer direção (lateral e radial). Espelho de
-/// `cloud_uv` no WGSL.
+/// anterior de volta em `(u, v)` octaédrico (sem padrão circular nem singularidade no zênite).
+/// Espelho de `cloud_uv` no WGSL.
 #[must_use]
 pub fn reproject_uv(uv: [f32; 2], shift_m: [f32; 2], layer_m: f32) -> [f32; 2] {
     if shift_m[0] * shift_m[0] + shift_m[1] * shift_m[1] <= 1e-8 {
         return uv;
     }
-    let azimuth = (uv[0] - 0.5) * TAU;
-    let v = uv[1].clamp(0.0, 1.0);
-    let sin_el = v * v;
-    let t = (sin_el / 0.08).clamp(0.0, 1.0);
+    let dir = uv_to_direction(uv);
+    let z = dir[2].clamp(0.0, 1.0);
+    let t = (z / 0.08).clamp(0.0, 1.0);
     let horizon_w = t * t * (3.0 - 2.0 * t);
     let eff = [shift_m[0] * horizon_w, shift_m[1] * horizon_w];
     if eff[0] * eff[0] + eff[1] * eff[1] <= 1e-10 {
         return uv;
     }
-    let cos_el = (1.0 - sin_el * sin_el).max(0.0).sqrt();
-    let (sin_az, cos_az) = azimuth.sin_cos();
+    let h_len = dir[0].hypot(dir[1]);
     let layer = layer_m.max(1.0);
-    let r_slab = layer * cos_el / sin_el.max(0.02);
+    let r_slab = layer * h_len / z.max(0.02);
     let dist_xy = r_slab.min(CLOUD_MAX_DISTANCE_M);
     let z_coord = if r_slab > CLOUD_MAX_DISTANCE_M {
-        dist_xy * sin_el / cos_el.max(1e-4)
+        dist_xy * z / h_len.max(1e-4)
     } else {
         layer
     };
-    let p_old = [dist_xy * cos_az + eff[0], dist_xy * sin_az + eff[1], z_coord];
+    let (ux, uy) = if h_len > 1e-5 { (dir[0] / h_len, dir[1] / h_len) } else { (0.0, 0.0) };
+    let p_old = [ux * dist_xy + eff[0], uy * dist_xy + eff[1], z_coord];
     direction_to_uv(p_old)
 }
 
@@ -145,8 +137,8 @@ pub const fn max_distance_m() -> f32 {
     CLOUD_MAX_DISTANCE_M
 }
 
-/// Amostra bilinear do mapa com **contorno periódico em `u`** e borda fixa em `v` (mesma conta do
-/// `sample_cloud` do `atmosphere_sky_compose.wgsl`).
+/// Amostra bilinear do mapa octaédrico com bordas fixas em `u` e `v` (todas as bordas do mapa são
+/// o horizonte em `z = 0`, sem costura interna de azimute). Espelho de `sample_cloud`.
 #[must_use]
 pub fn sample_bilinear(map: &[[f32; 3]], width: u32, height: u32, uv: [f32; 2]) -> [f32; 3] {
     if width == 0 || height == 0 || map.is_empty() {
@@ -154,15 +146,15 @@ pub fn sample_bilinear(map: &[[f32; 3]], width: u32, height: u32, uv: [f32; 2]) 
     }
     let w = i64::from(width);
     let h = i64::from(height);
-    let x = uv[0] * width as f32 - 0.5;
+    let x = uv[0].clamp(0.0, 1.0) * width as f32 - 0.5;
     let y = uv[1].clamp(0.0, 1.0) * height as f32 - 0.5;
-    let x0 = x.floor();
-    let y0 = y.floor();
-    let fx = x - x0;
-    let fy = y - y0;
-    let x0 = (x0 as i64).rem_euclid(w);
-    let y0 = (y0 as i64).clamp(0, h - 1);
-    let x1 = (x0 + 1).rem_euclid(w);
+    let x0f = x.floor();
+    let y0f = y.floor();
+    let fx = x - x0f;
+    let fy = y - y0f;
+    let x0 = (x0f as i64).clamp(0, w - 1);
+    let y0 = (y0f as i64).clamp(0, h - 1);
+    let x1 = (x0 + 1).clamp(0, w - 1);
     let y1 = (y0 + 1).clamp(0, h - 1);
     let at = |x: i64, y: i64| -> [f32; 3] { map[(y * w + x) as usize] };
     let top = [0, 1, 2].map(|c| at(x0, y0)[c] + (at(x1, y0)[c] - at(x0, y0)[c]) * fx);
@@ -257,6 +249,7 @@ pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, li
         params.density,
         params.variety,
         params.cirrus,
+        params.evolution,
         params.offset[0],
         params.offset[1],
         params.wind_offset[0],
@@ -286,6 +279,7 @@ mod tests {
             contrails: 0,
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
+            evolution: 0.0,
         }
     }
 
@@ -299,59 +293,63 @@ mod tests {
         }
     }
 
-    /// Direções cardinais com literais de `u`/`v`: +X no meio do mapa, +Y em 3/4, +Z no topo.
+    /// Direções cardinais no octaédrico hemisférico: `+Z` no centro `(0,5, 0,5)` e os quatro pontos
+    /// cardeais do horizonte nos cantos.
     #[test]
     fn direcao_para_uv_bate_com_os_literais_das_direcoes_cardinais() {
-        assert_eq!(direction_to_uv([0.0, 0.0, 1.0]), [0.5, 1.0]);
-        assert_eq!(direction_to_uv([1.0, 0.0, 0.0]), [0.5, 0.0]);
-        assert!((direction_to_uv([0.0, 1.0, 0.0])[0] - 0.75).abs() < 1e-6);
-        assert!((direction_to_uv([0.0, -1.0, 0.0])[0] - 0.25).abs() < 1e-6);
-        // −X é o azimute π: uv = (1, 0) ou (0, 0) depois do contorno periódico.
+        assert_eq!(direction_to_uv([0.0, 0.0, 1.0]), [0.5, 0.5]);
+        assert_eq!(direction_to_uv([1.0, 0.0, 0.0]), [1.0, 1.0]);
         assert_eq!(direction_to_uv([-1.0, 0.0, 0.0]), [0.0, 0.0]);
+        assert_eq!(direction_to_uv([0.0, 1.0, 0.0]), [1.0, 0.0]);
+        assert_eq!(direction_to_uv([0.0, -1.0, 0.0]), [0.0, 1.0]);
     }
 
-    /// Texel → direção com literais calculados à mão (W=8, H=4; texel (0,0)).
-    /// W31: `v = sqrt(dir.z)` ⇒ `sin(el) = 0,125² = 0,015625` e `cos(el) = 0,99987792`.
+    /// Texel → direção no octaédrico hemisférico (W=8, H=8; texel (0,0) ⇒ uv = (0,0625; 0,0625)).
+    /// `a = b = -0,875` ⇒ `ox = -0,875, oy = 0, oz = 0,125` ⇒ `normalize = (-7/sqrt(50), 0, 1/sqrt(50))`.
     #[test]
     fn texel_para_direcao_bate_com_os_literais() {
-        let dir = texel_to_direction([0, 0], 8, 4);
-        // u = 0,5/8 = 0,0625 → az = −2,7488936 rad; v = 0,5/4 = 0,125 → sin_el = 0,015625.
-        let expected = [-0.923_766_7, -0.382_636_7, 0.015_625];
+        let dir = texel_to_direction([0, 0], 8, 8);
+        let expected = [-0.989_949_5, 0.0, 0.141_421_36];
         for (actual, literal) in dir.iter().zip(expected) {
             assert!((actual - literal).abs() < 1e-5, "direção {dir:?} vs {expected:?}");
         }
         // Ida e volta direção→texel.
-        assert_eq!(direction_to_texel(dir, 8, 4), [0, 0]);
-        // Zênite cai na última linha e no meio do azimute.
-        assert_eq!(direction_to_texel([0.0, 0.0, 1.0], 8, 4), [4, 3]);
+        assert_eq!(direction_to_texel(dir, 8, 8), [0, 0]);
+        // Zênite cai no centro geométrico do mapa octaédrico.
+        assert_eq!(direction_to_texel([0.0, 0.0, 1.0], 8, 8), [4, 4]);
     }
 
-    /// A amostra em `u` perto de 0 e perto de 1 coincide: o contorno periódico não deixa costura.
+    /// No octaédrico hemisférico o azimute ±π é diagonal interna contínua e o zênite (0,5; 0,5) é
+    /// perfeitamente isotrópico e bilinear sem descontinuidade polar.
     #[test]
     fn amostra_bilinear_nao_tem_costura_no_azimute() {
-        const WIDTH: u32 = 8;
-        const HEIGHT: u32 = 1;
-        let map: Vec<[f32; 3]> = (0..WIDTH)
-            .map(|i| {
-                let value = (TAU * (i as f32 + 0.5) / WIDTH as f32).cos();
-                [value, value, value]
+        const SIDE: u32 = 8;
+        let map: Vec<[f32; 3]> = (0..SIDE)
+            .flat_map(|y| {
+                (0..SIDE).map(move |x| {
+                    let dir = texel_to_direction([x, y], SIDE, SIDE);
+                    [dir[0], dir[1], dir[2]]
+                })
             })
             .collect();
-        let before = sample_bilinear(&map, WIDTH, HEIGHT, [0.999_9, 0.5]);
-        let after = sample_bilinear(&map, WIDTH, HEIGHT, [0.000_1, 0.5]);
-        assert!((before[0] - after[0]).abs() < 1e-3, "{before:?} vs {after:?}");
-        // No meio (u = 0) a interpolação usa os texels 7 e 0: ambos valem cos(0,3927) = 0,92388.
-        let middle = sample_bilinear(&map, WIDTH, HEIGHT, [0.0, 0.5]);
-        assert!((middle[0] - 0.923_880).abs() < 1e-3, "{middle:?}");
+        // Transição pelo azimute ±π (`dir = [-1, 0, 0.3]`): lado +y vs −y na direção do oeste.
+        let north_west = sample_bilinear(&map, SIDE, SIDE, direction_to_uv(normalize3([-1.0, 0.001, 0.3])));
+        let south_west = sample_bilinear(&map, SIDE, SIDE, direction_to_uv(normalize3([-1.0, -0.001, 0.3])));
+        for c in 0..3 {
+            assert!((north_west[c] - south_west[c]).abs() < 1e-2, "{north_west:?} vs {south_west:?}");
+        }
+        // Centro exato (zênite): amostra simétrica média os 4 texels centrais ⇒ `z ≈ 0,98`.
+        let zenith = sample_bilinear(&map, SIDE, SIDE, [0.5, 0.5]);
+        assert!(zenith[0].abs() < 1e-5 && zenith[1].abs() < 1e-5 && zenith[2] > 0.95, "{zenith:?}");
     }
 
-    /// 2048×512 com blocos de 64² dá 32×8 = 256 blocos; 16 por quadro fecham em 16 quadros (W31).
+    /// 1024×1024 com blocos de 64² dá 16×16 = 256 blocos; 16 por quadro fecham em 16 quadros (W31).
     #[test]
     fn numero_de_blocos_por_quadro_bate_com_os_literais() {
         let clouds = blocks(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_BLOCK);
         assert_eq!(clouds.len(), 256);
         assert_eq!(clouds[0], [0, 0, 64, 64]);
-        assert_eq!(clouds[255], [1984, 448, 64, 64]);
+        assert_eq!(clouds[255], [960, 960, 64, 64]);
         assert_eq!(frames_to_complete(clouds.len() as u32, CLOUD_CACHE_BLOCKS_PER_FRAME), 16);
         let shadows = blocks(CLOUD_SHADOW_SIZE, CLOUD_SHADOW_SIZE, CLOUD_SHADOW_BLOCK);
         assert_eq!(shadows.len(), 64);
@@ -395,26 +393,25 @@ mod tests {
         assert_eq!(shadow_uv([0.0, 2000.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [0.5, 1.0]);
     }
 
-    /// W28-N4 + reprojeção planar 3D W31: em `u = 0,5` e `v = 0,5` (`sin_el = 0,25`, `cos_el = sqrt(15)/4`),
-    /// a laje a 1 600 m fica a `r_xy = 6 196,7734 m`; 160 m em `+y` dão `u = 0,5041085` e `v ≈ 0,49992`,
-    /// e 160 m radiais em `+x` aproximam a nuvem do horizonte (`v = 0,4940516`).
+    /// W28-N4 + reprojeção planar 3D no octaédrico hemisférico (W31):
+    /// - no zênite `[0,5; 0,5]`, laje a 1 600 m, `shift = [0, 160]` ⇒ `ox = 0, oy = 1/11`, `uv = (0,5454546; 0,4545454)`;
+    /// - em `dir = normalize([1, 0, 0,5])` (`uv = [5/6, 5/6]`), ponto na laje `(3200, 0, 1600)`:
+    ///   - lateral `+320 m` em `y` ⇒ `ox = 3200/5120 = 0,625`, `oy = 320/5120 = 0,0625` ⇒ `[0,84375; 0,78125]`;
+    ///   - radial `+320 m` em `x` ⇒ `ox = 3520/5120 = 0,6875`, `oy = 0` ⇒ `[0,84375; 0,84375]`.
     #[test]
     fn reprojecao_do_cache_bate_com_os_literais() {
-        let shifted = reproject_uv([0.5, 0.5], [0.0, 160.0], 1600.0);
-        assert!((shifted[0] - 0.504_108_5).abs() < 1e-5, "{shifted:?}");
-        assert!((shifted[1] - 0.499_921_9).abs() < 1e-5, "{shifted:?}");
-        // Radial (+x): desliza na direção da vista sem girar o azimute.
-        let radial = reproject_uv([0.5, 0.5], [160.0, 0.0], 1600.0);
-        assert!((radial[0] - 0.5).abs() < 1e-6, "{radial:?}");
-        assert!((radial[1] - 0.494_051_6).abs() < 1e-5, "{radial:?}");
-        // Horizonte exato: ancorado pela atenuação smoothstep(0, 0.08, dir.z).
-        let horizon = reproject_uv([0.5, 0.0], [0.0, 160.0], 1600.0);
-        assert_eq!(horizon, [0.5, 0.0]);
-        // Contorno periódico: u = 0 e u = 1 são o mesmo azimute (±π) e dão a mesma amostra.
-        let left = reproject_uv([0.0, 0.5], [0.0, 160.0], 1600.0);
-        let right = reproject_uv([1.0, 0.5], [0.0, 160.0], 1600.0);
-        assert!((left[0] - right[0]).abs() < 1e-6, "{left:?} vs {right:?}");
-        assert!((left[1] - right[1]).abs() < 1e-6, "{left:?} vs {right:?}");
+        let zenith = reproject_uv([0.5, 0.5], [0.0, 160.0], 1600.0);
+        assert!((zenith[0] - 0.545_454_6).abs() < 1e-5, "{zenith:?}");
+        assert!((zenith[1] - 0.454_545_4).abs() < 1e-5, "{zenith:?}");
+        let mid = direction_to_uv(normalize3([1.0, 0.0, 0.5]));
+        let sideways = reproject_uv(mid, [0.0, 320.0], 1600.0);
+        assert!((sideways[0] - 0.843_75).abs() < 1e-5, "{sideways:?}");
+        assert!((sideways[1] - 0.781_25).abs() < 1e-5, "{sideways:?}");
+        let radial = reproject_uv(mid, [320.0, 0.0], 1600.0);
+        assert!((radial[0] - 0.843_75).abs() < 1e-5, "{radial:?}");
+        assert!((radial[1] - 0.843_75).abs() < 1e-5, "{radial:?}");
+        // Horizonte exato (+X ⇒ [1, 1]): ancorado pela atenuação smoothstep(0, 0.08, dir.z).
+        assert_eq!(reproject_uv([1.0, 1.0], [0.0, 160.0], 1600.0), [1.0, 1.0]);
         // Deslocamento nulo é identidade.
         assert_eq!(reproject_uv([0.37, 0.8], [0.0, 0.0], 1600.0), [0.37, 0.8]);
     }
