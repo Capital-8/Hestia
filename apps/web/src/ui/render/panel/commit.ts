@@ -4,16 +4,16 @@
  * Duas regras convivem e **não** podem virar uma só:
  * - **um gesto = um comando = um undo**: enquanto o usuário digita, arrasta ou usa as setas, o valor
  *   fica só no rascunho (`change`); ao soltar/confirmar, `end` entrega **um** valor ao comando;
- * - **prévia contínua**: durante o gesto, o valor vai para a prévia com debounce de 80 ms e no máximo
- *   20 envios por segundo. A prévia nunca grava no projeto e é a sessão (F1.12) quem fala com o backend.
+ * - **prévia contínua**: durante o gesto, o valor vai para a prévia a cada ~33 ms e no máximo 30
+ *   envios por segundo. A prévia nunca grava no projeto e é a sessão (F1.12) quem fala com o backend.
  *
  * O relógio e os temporizadores são injetáveis para o teste não depender de tempo real.
  */
 
-/** Espera do debounce da prévia (`UI §7.12`: ~80 ms). */
-export const PREVIEW_DEBOUNCE_MS = 80;
-/** Teto de envios da prévia: 20 por segundo (`F1.15`; `UI §7.12`). */
-export const PREVIEW_MAX_PER_SECOND = 20;
+/** Janela da prévia durante o arrasto (`W34`: ~30 envios/s). */
+export const PREVIEW_DEBOUNCE_MS = 33;
+/** Teto de envios da prévia: 30 por segundo (`W34`). */
+export const PREVIEW_MAX_PER_SECOND = 30;
 
 export interface TimerApi {
   now: () => number;
@@ -39,8 +39,9 @@ export interface PreviewScheduler<T> {
 }
 
 /**
- * Agenda envios contínuos: cada `push` reinicia o debounce de 80 ms e o envio respeita o intervalo
- * mínimo de 50 ms. Um `push` mais novo sempre substitui o anterior (*latest-wins*).
+ * Agenda envios contínuos: o primeiro `push` agenda a janela de 33 ms e os seguintes só substituem o
+ * valor pendente (sem reiniciar o relógio, senão um arrasto contínuo nunca emitiria). O envio respeita
+ * o intervalo mínimo de ~33 ms. Um `push` mais novo sempre substitui o anterior (*latest-wins*).
  */
 export function createPreviewScheduler<T>(emit: (value: T) => void, timers: Partial<TimerApi> = {}): PreviewScheduler<T> {
   const api: TimerApi = { ...defaultTimers, ...timers };
@@ -88,7 +89,7 @@ export function createPreviewScheduler<T>(emit: (value: T) => void, timers: Part
     push(next) {
       value = next;
       has = true;
-      schedule(debounceMs);
+      if (handle === null) schedule(debounceMs);
     },
     flush() {
       clear();

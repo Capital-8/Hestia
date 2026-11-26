@@ -278,6 +278,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
           />
         </RenderSection>
 
@@ -298,6 +299,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
           />
         </RenderSection>
 
@@ -319,6 +321,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
           />
         </RenderSection>
 
@@ -339,6 +342,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
           />
         </RenderSection>
 

@@ -55,9 +55,11 @@ export interface CeuSectionProps {
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
+  /** Prévia contínua dos deslizadores (nunca grava no projeto). */
+  onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onCommit }: CeuSectionProps): ReactElement {
+export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onCommit, onPreview }: CeuSectionProps): ReactElement {
   const { t: tr } = useT();
   const { clouds, wind, fog, sun } = atmosphere;
 
@@ -87,6 +89,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(density) => onCommit(atmospherePatch({ clouds: { density } }), 'render.undo.cloudDensity')}
+        onPreview={(density) => onPreview?.(atmospherePatch({ clouds: { density } }))}
         onReset={() =>
           onCommit(atmospherePatch({ clouds: { density: DEFAULT_RENDER_CLOUDS.density } }), 'render.undo.resetCloudDensity')
         }
@@ -103,6 +106,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(variety) => onCommit(atmospherePatch({ clouds: { variety } }), 'render.undo.cloudVariety')}
+        onPreview={(variety) => onPreview?.(atmospherePatch({ clouds: { variety } }))}
         onReset={() =>
           onCommit(atmospherePatch({ clouds: { variety: DEFAULT_RENDER_CLOUDS.variety } }), 'render.undo.resetCloudVariety')
         }
@@ -119,6 +123,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(cirrus) => onCommit(atmospherePatch({ clouds: { cirrus } }), 'render.undo.cloudCirrus')}
+        onPreview={(cirrus) => onPreview?.(atmospherePatch({ clouds: { cirrus } }))}
         onReset={() =>
           onCommit(atmospherePatch({ clouds: { cirrus: DEFAULT_RENDER_CLOUDS.cirrus } }), 'render.undo.resetCloudCirrus')
         }
@@ -137,6 +142,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(baseHeight) => onCommit(atmospherePatch({ clouds: { baseHeight } }), 'render.undo.cloudBaseHeight')}
+            onPreview={(baseHeight) => onPreview?.(atmospherePatch({ clouds: { baseHeight } }))}
             onReset={() =>
               onCommit(
                 atmospherePatch({ clouds: { baseHeight: DEFAULT_RENDER_CLOUDS.baseHeight } }),
@@ -156,6 +162,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(thickness) => onCommit(atmospherePatch({ clouds: { thickness } }), 'render.undo.cloudThickness')}
+            onPreview={(thickness) => onPreview?.(atmospherePatch({ clouds: { thickness } }))}
             onReset={() =>
               onCommit(
                 atmospherePatch({ clouds: { thickness: DEFAULT_RENDER_CLOUDS.thickness } }),
@@ -175,6 +182,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(offsetX) => onCommit(atmospherePatch({ clouds: { offsetX } }), 'render.undo.cloudOffsetX')}
+            onPreview={(offsetX) => onPreview?.(atmospherePatch({ clouds: { offsetX } }))}
             onReset={() =>
               onCommit(atmospherePatch({ clouds: { offsetX: DEFAULT_RENDER_CLOUDS.offsetX } }), 'render.undo.resetCloudOffsetX')
             }
@@ -191,6 +199,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(offsetZ) => onCommit(atmospherePatch({ clouds: { offsetZ } }), 'render.undo.cloudOffsetZ')}
+            onPreview={(offsetZ) => onPreview?.(atmospherePatch({ clouds: { offsetZ } }))}
             onReset={() =>
               onCommit(atmospherePatch({ clouds: { offsetZ: DEFAULT_RENDER_CLOUDS.offsetZ } }), 'render.undo.resetCloudOffsetZ')
             }
@@ -211,6 +220,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(strength) => onCommit(atmospherePatch({ wind: { strength } }), 'render.undo.windStrength')}
+        onPreview={(strength) => onPreview?.(atmospherePatch({ wind: { strength } }))}
         onReset={() =>
           onCommit(atmospherePatch({ wind: { strength: DEFAULT_RENDER_WIND.strength } }), 'render.undo.resetWindStrength')
         }
@@ -227,6 +237,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(direction) => onCommit(atmospherePatch({ wind: { direction } }), 'render.undo.windDirection')}
+        onPreview={(direction) => onPreview?.(atmospherePatch({ wind: { direction } }))}
         onReset={() =>
           onCommit(atmospherePatch({ wind: { direction: DEFAULT_RENDER_WIND.direction } }), 'render.undo.resetWindDirection')
         }
@@ -247,6 +258,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(density) => onCommit(atmospherePatch({ fog: { density } }), 'render.undo.fogDensity')}
+            onPreview={(density) => onPreview?.(atmospherePatch({ fog: { density } }))}
             onReset={() =>
               onCommit(atmospherePatch({ fog: { density: DEFAULT_RENDER_FOG.density } }), 'render.undo.resetFogDensity')
             }
@@ -263,6 +275,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(height) => onCommit(atmospherePatch({ fog: { height } }), 'render.undo.fogHeight')}
+            onPreview={(height) => onPreview?.(atmospherePatch({ fog: { height } }))}
             onReset={() =>
               onCommit(atmospherePatch({ fog: { height: DEFAULT_RENDER_FOG.height } }), 'render.undo.resetFogHeight')
             }
@@ -280,6 +293,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(steps) => onCommit(atmospherePatch({ fog: { steps } }), 'render.undo.fogSteps')}
+            onPreview={(steps) => onPreview?.(atmospherePatch({ fog: { steps } }))}
             onReset={() =>
               onCommit(atmospherePatch({ fog: { steps: DEFAULT_RENDER_FOG.steps } }), 'render.undo.resetFogSteps')
             }
@@ -300,6 +314,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(moonIntensity) => onCommit(atmospherePatch({ sun: { moonIntensity } }), 'render.undo.moonIntensity')}
+        onPreview={(moonIntensity) => onPreview?.(atmospherePatch({ sun: { moonIntensity } }))}
         onReset={() =>
           onCommit(
             atmospherePatch({ sun: { moonIntensity: DEFAULT_RENDER_SUN.moonIntensity } }),
@@ -319,6 +334,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(moonSize) => onCommit(atmospherePatch({ sun: { moonSize } }), 'render.undo.moonSize')}
+        onPreview={(moonSize) => onPreview?.(atmospherePatch({ sun: { moonSize } }))}
         onReset={() =>
           onCommit(atmospherePatch({ sun: { moonSize: DEFAULT_RENDER_SUN.moonSize } }), 'render.undo.resetMoonSize')
         }
@@ -335,6 +351,7 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(starBrightness) => onCommit(atmospherePatch({ sun: { starBrightness } }), 'render.undo.starBrightness')}
+        onPreview={(starBrightness) => onPreview?.(atmospherePatch({ sun: { starBrightness } }))}
         onReset={() =>
           onCommit(
             atmospherePatch({ sun: { starBrightness: DEFAULT_RENDER_SUN.starBrightness } }),

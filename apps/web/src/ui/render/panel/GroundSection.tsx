@@ -49,9 +49,11 @@ export interface GroundSectionProps {
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
+  /** Prévia contínua do deslizador (nunca grava no projeto). */
+  onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function GroundSection({ ground, advanced, disabled, disabledReason, onCommit }: GroundSectionProps): ReactElement {
+export function GroundSection({ ground, advanced, disabled, disabledReason, onCommit, onPreview }: GroundSectionProps): ReactElement {
   const { t: tr } = useT();
   const plane = ground.mode === 'plane';
   const onlyPlaneReason = disabled ? disabledReason : plane ? undefined : tr('render.ground.onlyPlane');
@@ -95,6 +97,7 @@ export function GroundSection({ ground, advanced, disabled, disabledReason, onCo
           disabled={disabled || !plane}
           disabledReason={onlyPlaneReason}
           onCommit={(roughness) => onCommit(groundPatch({ roughness }), 'render.undo.groundRoughness')}
+          onPreview={(roughness) => onPreview?.(groundPatch({ roughness }))}
           onReset={() => onCommit(groundPatch({ roughness: DEFAULT_RENDER_GROUND.roughness }), 'render.undo.resetGroundRoughness')}
         />
       ) : null}

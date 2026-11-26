@@ -531,6 +531,29 @@
   gap: 4px;
 }
 
+/* W34: número editável + trilho ao lado; o rótulo vira alça de arrasto horizontal. */
+.rp-number-input {
+  flex: 0 0 76px;
+  width: 76px;
+}
+
+.rp-range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.rp-slider {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  cursor: ew-resize;
+}
+
+.rp-drag-label {
+  cursor: ew-resize;
+  user-select: none;
+}
+
 .rp-unit {
   color: var(--fg-faint);
   font-size: 11px;

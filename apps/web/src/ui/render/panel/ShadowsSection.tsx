@@ -48,9 +48,11 @@ export interface ShadowsSectionProps {
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
+  /** Prévia contínua do deslizador (nunca grava no projeto). */
+  onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function ShadowsSection({ shadows, advanced, disabled, disabledReason, onCommit }: ShadowsSectionProps): ReactElement {
+export function ShadowsSection({ shadows, advanced, disabled, disabledReason, onCommit, onPreview }: ShadowsSectionProps): ReactElement {
   const { t: tr } = useT();
   const off = !shadows.enabled;
   const offReason = disabled ? disabledReason : off ? tr('render.shadows.off') : undefined;
@@ -92,6 +94,7 @@ export function ShadowsSection({ shadows, advanced, disabled, disabledReason, on
             disabled={disabled || off}
             disabledReason={offReason}
             onCommit={(sharpness) => onCommit(shadowsPatch({ sharpness }), 'render.undo.shadowSharpness')}
+            onPreview={(sharpness) => onPreview?.(shadowsPatch({ sharpness }))}
             onReset={() => onCommit(shadowsPatch({ sharpness: DEFAULT_RENDER_SHADOWS.sharpness }), 'render.undo.resetShadowSharpness')}
           />
           <ToggleField

@@ -196,9 +196,11 @@ export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onP
         step={SUN_LIMITS.timeOfDayStep}
         unit="h"
         hint={tr('render.sun.hour.hint')}
+        slider={false}
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(timeOfDay) => onCommit(sunPatch({ timeOfDay }), 'render.undo.sunTime')}
+        onPreview={(timeOfDay) => onPreview?.(sunPatch({ timeOfDay }))}
         onReset={() =>
           onCommit(sunPatch({ timeOfDay: DEFAULT_RENDER_ATMOSPHERE.timeOfDay }), 'render.undo.resetSunTime')
         }
@@ -260,6 +262,7 @@ export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onP
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(timeZone) => onCommit(sunPatch({ timeZone }), 'render.undo.sunTimeZone')}
+        onPreview={(timeZone) => onPreview?.(sunPatch({ timeZone }))}
         onReset={() =>
           onCommit(sunPatch({ timeZone: DEFAULT_RENDER_ATMOSPHERE.timeZone }), 'render.undo.resetSunTimeZone')
         }
@@ -272,9 +275,11 @@ export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onP
         min={SUN_LIMITS.latitudeMin}
         max={SUN_LIMITS.latitudeMax}
         step={SUN_LIMITS.coordinateStep}
+        slider={false}
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(latitude) => onCommit(sunPatch({ latitude }), 'render.undo.sunLatitude')}
+        onPreview={(latitude) => onPreview?.(sunPatch({ latitude }))}
         onReset={() =>
           onCommit(sunPatch({ latitude: DEFAULT_RENDER_ATMOSPHERE.latitude }), 'render.undo.resetSunLatitude')
         }
@@ -287,9 +292,11 @@ export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onP
         min={SUN_LIMITS.longitudeMin}
         max={SUN_LIMITS.longitudeMax}
         step={SUN_LIMITS.coordinateStep}
+        slider={false}
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(longitude) => onCommit(sunPatch({ longitude }), 'render.undo.sunLongitude')}
+        onPreview={(longitude) => onPreview?.(sunPatch({ longitude }))}
         onReset={() =>
           onCommit(sunPatch({ longitude: DEFAULT_RENDER_ATMOSPHERE.longitude }), 'render.undo.resetSunLongitude')
         }
@@ -306,6 +313,7 @@ export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onP
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(trueNorthOffset) => onCommit(sunPatch({ trueNorthOffset }), 'render.undo.sunNorth')}
+        onPreview={(trueNorthOffset) => onPreview?.(sunPatch({ trueNorthOffset }))}
         onReset={() =>
           onCommit(sunPatch({ trueNorthOffset: DEFAULT_RENDER_ATMOSPHERE.trueNorthOffset }), 'render.undo.resetSunNorth')
         }
@@ -322,6 +330,7 @@ export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onP
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(intensity) => onCommit(sunPatch({ sun: { intensity } }), 'render.undo.sunIntensity')}
+        onPreview={(intensity) => onPreview?.(sunPatch({ sun: { intensity } }))}
         onReset={() =>
           onCommit(sunPatch({ sun: { intensity: DEFAULT_RENDER_SUN.intensity } }), 'render.undo.resetSunIntensity')
         }

@@ -6,7 +6,13 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyProject, makeWall, renderOf } from '@hestia/model';
 import { cameraInicial } from '../camera/orbit.ts';
-import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import {
+  formatosDaCaptura,
+  montarCenaDoProjeto,
+  montarSettingsComPatch,
+  montarSettingsDoProjeto,
+  rascunhoDeCaptura,
+} from './cenaHost.ts';
 
 const CAMERA = cameraInicial(null);
 
@@ -34,6 +40,19 @@ describe('cena/settings do projeto para a sessão de render', () => {
     expect(settings.quality.temporalAA).toBe(false);
     expect(settings.quality.maxFps).toBe(30);
     expect(settings.quality.denoise).toBe(false);
+  });
+
+  it('W34: prévia projeta o patch sem gravar no projeto (mesmo valor do commit, sem undo)', () => {
+    const p = projeto();
+    const antes = JSON.stringify(p);
+    const settings = montarSettingsComPatch(
+      p,
+      { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 },
+      { atmosphere: { clouds: { density: 0.85 } } },
+    );
+    expect(settings.atmosphere.clouds.density).toBe(0.85);
+    expect(JSON.stringify(p)).toBe(antes);
+    expect(renderOf(p).atmosphere.clouds.density).toBe(0.4);
   });
 
   it('rascunho de captura espelha o output do projeto (sem clamp)', () => {

@@ -1,15 +1,19 @@
 /**
- * Campo numérico decimal do painel Render (F2.7; `UI §7.2`).
+ * Campo numérico decimal do painel Render (F2.7; `UI §7.2`), com deslizador e arrasto no rótulo (W34).
  *
  * Mesma transação do `NumberField`: setas só geram prévia, `Enter`/saída confirmam uma vez e `Esc`
- * reverte. Fora da faixa vira erro abaixo do campo, **sem clamp**; aceita vírgula ou ponto.
+ * reverte. Fora da faixa vira erro abaixo do campo, **sem clamp**; aceita vírgula ou ponto. O trilho
+ * e o arrasto horizontal presos a `min`/`max` fazem prévia contínua e um único commit ao soltar.
  */
 
 import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useT } from '../../../editor/i18n.ts';
 import { createFieldTransaction, type FieldTransaction } from './commit.ts';
 import { createFieldKeyController, type FieldKeyController } from './fieldKeys.ts';
 import { decimalProblem, parseDecimal } from './limits.ts';
-import { Frame } from './fields.tsx';
+import { Frame } from './Frame.tsx';
+import { Slider, formatDragText, useNumberDrag } from './Slider.tsx';
+import { doubleClickReset } from './slider.ts';
 
 export interface DecimalFieldProps {
   id: string;
@@ -25,9 +29,11 @@ export interface DecimalFieldProps {
   disabledReason?: string;
   /** Valor já gravado fora do limite: marca `aria-invalid` mesmo antes de qualquer commit. */
   invalid?: boolean;
+  /** `false` esconde o trilho, mas mantém o arrasto sobre número/rótulo. */
+  slider?: boolean;
   validate?: (value: number) => string | null;
   onCommit: (value: number) => void;
-  /** Setas: prévia contínua (sem undo); o commit continua sendo um só, ao sair do campo. */
+  /** Setas/trilho/arrasto: prévia contínua (sem undo); o commit continua sendo um só ao soltar. */
   onPreview?: (value: number) => void;
   onReset?: () => void;
 }
@@ -39,7 +45,26 @@ const decimalsOf = (n: number): number => {
 };
 
 export function DecimalField(props: DecimalFieldProps): ReactElement {
-  const { id, label, value, min, max, step = 0.05, unit, hint, scope, disabled, disabledReason, invalid, validate, onCommit, onPreview, onReset } = props;
+  const {
+    id,
+    label,
+    value,
+    min,
+    max,
+    step = 0.05,
+    unit,
+    hint,
+    scope,
+    disabled,
+    disabledReason,
+    invalid,
+    slider = true,
+    validate,
+    onCommit,
+    onPreview,
+    onReset,
+  } = props;
+  const { t } = useT();
   const [text, setText] = useState(String(value));
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
@@ -76,6 +101,39 @@ export function DecimalField(props: DecimalFieldProps): ReactElement {
     onPreview?.(next);
   };
 
+  const dragPreview = (next: number): void => {
+    setText(formatDragText(next));
+    setError(null);
+    onPreview?.(next);
+  };
+
+  const dragCommit = (next: number): void => {
+    setText(formatDragText(next));
+    setError(null);
+    latestCommit.current(next);
+  };
+
+  const drag = useNumberDrag({
+    value: parseDecimal(text) ?? value,
+    step,
+    min,
+    max,
+    disabled,
+    validate,
+    onPreview: dragPreview,
+    onCommit: dragCommit,
+  });
+
+  const hasRange = min !== undefined && max !== undefined;
+  const showSlider = slider && hasRange;
+
+  const labelProps = {
+    ...drag,
+    className: 'rp-drag-label',
+    title: t('render.slider.dragHint'),
+    onDoubleClick: doubleClickReset(onReset),
+  };
+
   const detailId = `${id}-detalhe`;
   return (
     <Frame
@@ -87,11 +145,13 @@ export function DecimalField(props: DecimalFieldProps): ReactElement {
       disabled={disabled}
       disabledReason={disabledReason}
       onReset={onReset}
+      labelProps={labelProps}
     >
       <span className="rp-number">
         <input
+          {...drag}
           id={id}
-          className="rp-input"
+          className="rp-input rp-number-input"
           value={text}
           inputMode="decimal"
           disabled={disabled}
@@ -133,6 +193,21 @@ export function DecimalField(props: DecimalFieldProps): ReactElement {
           }}
         />
         {unit ? <span className="rp-unit">{unit}</span> : null}
+        {showSlider ? (
+          <Slider
+            id={`${id}-range`}
+            label={label}
+            value={value}
+            min={min}
+            max={max}
+            step={step}
+            disabled={disabled}
+            validate={validate}
+            hintId={error || hint ? detailId : undefined}
+            onPreview={dragPreview}
+            onCommit={dragCommit}
+          />
+        ) : null}
       </span>
     </Frame>
   );
