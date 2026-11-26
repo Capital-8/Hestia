@@ -444,6 +444,8 @@ pub struct CloudsGpu {
     cloud_next: usize,
     shadow_next: usize,
     accum_pass: u32,
+    /// Passadas de acumulação da geração em andamento (W42: 1 no time-lapse, `CLOUD_CACHE_ACCUM_SAMPLES` no resto).
+    job_accum: u32,
     has_completed_once: bool,
     job_active: bool,
 }
@@ -655,6 +657,7 @@ impl CloudsGpu {
             cloud_next: 0,
             shadow_next: 0,
             accum_pass: 0,
+            job_accum: CLOUD_CACHE_ACCUM_SAMPLES,
             has_completed_once: false,
             job_active: false,
         }
@@ -755,7 +758,6 @@ impl CloudsGpu {
 
     /// Igual a [`Self::encode`], mas permite limitar quantos blocos de nuvem e sombra são
     /// despachados neste quadro. Com `(0, 0)`, pausa o trabalho sem perder o progresso atual.
-    #[allow(clippy::too_many_lines)]
     pub fn encode_with_budget(
         &mut self,
         queue: &wgpu::Queue,
@@ -765,15 +767,42 @@ impl CloudsGpu {
         cloud_blocks_per_frame: u32,
         shadow_blocks_per_frame: u32,
     ) -> CloudCacheRun {
+        self.encode_with_budget_accum(
+            queue,
+            encoder,
+            frame,
+            key,
+            cloud_blocks_per_frame,
+            shadow_blocks_per_frame,
+            CLOUD_CACHE_ACCUM_SAMPLES,
+        )
+    }
+
+    /// Igual a [`Self::encode_with_budget`], escolhendo quantas passadas de acumulação a geração usa
+    /// (W42: `1` enquanto a hora é arrastada, para o cache acompanhar o time-lapse; o valor faz parte
+    /// da identidade da geração — trocar reinicia).
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    pub fn encode_with_budget_accum(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &CloudsUniform,
+        key: CloudCacheKey,
+        cloud_blocks_per_frame: u32,
+        shadow_blocks_per_frame: u32,
+        accum_samples: u32,
+    ) -> CloudCacheRun {
+        let accum_samples = accum_samples.clamp(1, CLOUD_CACHE_ACCUM_SAMPLES.max(1));
         let cloud_budget = (cloud_blocks_per_frame as usize).min(CLOUD_CACHE_BLOCKS_PER_FRAME as usize);
         let shadow_budget = (shadow_blocks_per_frame as usize).min(CLOUD_SHADOW_BLOCKS_PER_FRAME as usize);
         if cloud_budget == 0 && shadow_budget == 0 {
             return CloudCacheRun::idle();
         }
         let mut restarted = false;
-        if self.key != Some(key) {
+        if self.key != Some(key) || self.job_accum != accum_samples {
             restarted = self.key.is_some() || self.has_completed_once;
             self.key = Some(key);
+            self.job_accum = accum_samples;
             self.next = 1 - self.current;
             self.cloud_next = 0;
             self.shadow_next = 0;
@@ -783,7 +812,7 @@ impl CloudsGpu {
         if !self.job_active {
             return CloudCacheRun::idle();
         }
-        let accum_total = CLOUD_CACHE_ACCUM_SAMPLES.max(1);
+        let accum_total = self.job_accum.max(1);
         let accum_pass = self.accum_pass;
         let cloud_end = (self.cloud_next + cloud_budget).min(self.cloud_blocks.len());
         let shadow_end = if accum_pass == 0 {

@@ -334,6 +334,9 @@ struct Quadro {
     t_ms: f64,
     lum: f32,
     ceu: f32,
+    /// Diferença média por canal (0…255) entre este quadro e o anterior na faixa do céu (40 % de
+    /// cima) — mede se as nuvens andam no time-lapse (W42). `NaN` quando o anterior tem outro tamanho.
+    mov: f32,
 }
 
 struct Sessao {
@@ -346,6 +349,10 @@ struct Sessao {
     posadas: Vec<PosadaZenite>,
     settings: Value,
     ultima_ceu: f32,
+    /// Pixels do quadro anterior (para o movimento do céu) e pasta para salvar quadros (`HESTIA_BANCO_QUADROS`).
+    anterior: Vec<u8>,
+    salvar: Option<std::path::PathBuf>,
+    n_quadro: u32,
     proximo_camera_ms: f64,
     proximo_settings_ms: f64,
     proximo_marcador_ms: f64,
@@ -422,10 +429,50 @@ impl Sessao {
         let t_ms = self.agora_ms();
         let ceu = luminancia_ceu(pixels, width, height);
         self.ultima_ceu = ceu;
+        let mov = if self.anterior.len() == pixels.len() {
+            let faixa = (width as usize) * 4 * ((height as usize) * 2 / 5);
+            let soma: u64 = pixels[..faixa]
+                .iter()
+                .zip(&self.anterior[..faixa])
+                .enumerate()
+                .filter(|(i, _)| i % 4 != 3)
+                .map(|(_, (a, b))| u64::from(a.abs_diff(*b)))
+                .sum();
+            soma as f32 / (faixa as f32 * 0.75)
+        } else {
+            f32::NAN
+        };
+        self.anterior.clear();
+        self.anterior.extend_from_slice(pixels);
+        self.n_quadro += 1;
+        if let Some(dir) = &self.salvar {
+            // Miniatura ¼ (média 4×4) a cada 2 quadros: barato o bastante para não atrasar a leitura.
+            if self.n_quadro.is_multiple_of(2) && width >= 4 && height >= 4 {
+                let (w, h) = (width / 4, height / 4);
+                let mut mini = vec![0u8; (w * h * 4) as usize];
+                for y in 0..h as usize {
+                    for x in 0..w as usize {
+                        for c in 0..4 {
+                            let mut soma = 0u32;
+                            for dy in 0..4 {
+                                for dx in 0..4 {
+                                    soma += u32::from(pixels[((y * 4 + dy) * width as usize + x * 4 + dx) * 4 + c]);
+                                }
+                            }
+                            mini[(y * w as usize + x) * 4 + c] = (soma / 16) as u8;
+                        }
+                    }
+                }
+                let _ = std::fs::create_dir_all(dir);
+                let caminho = dir.join(format!("q{:07.0}.png", t_ms));
+                let _ = render_post::write_png_atomic_srgb_overwriting(&caminho, w, h, &mini);
+            }
+        }
         self.quadros.push(Quadro {
             t_ms,
             lum: luminancia_media(pixels),
             ceu,
+            mov,
         });
     }
 
@@ -633,6 +680,9 @@ fn executar() -> Result<(), String> {
         posadas: Vec::new(),
         settings: settings.clone(),
         ultima_ceu: 0.0,
+        anterior: Vec::new(),
+        salvar: std::env::var_os("HESTIA_BANCO_QUADROS").map(std::path::PathBuf::from),
+        n_quadro: 0,
         proximo_camera_ms: f64::NEG_INFINITY,
         proximo_settings_ms: 0.0,
         proximo_marcador_ms: 0.0,
@@ -765,6 +815,22 @@ fn executar() -> Result<(), String> {
         .map(|q| q.ceu)
         .collect();
     let tremor = tremor_ceu(&ceu_da_hora);
+    // W42: movimento das nuvens no arrasto da hora (sempre > 0, sem picos).
+    let mut mov_hora: Vec<f32> = sessao
+        .quadros
+        .iter()
+        .filter(|q| q.t_ms >= hora_t0 && q.t_ms <= hora_t1 && q.mov.is_finite())
+        .map(|q| q.mov)
+        .collect();
+    let mov_serie = mov_hora.clone();
+    mov_hora.sort_by(f32::total_cmp);
+    let mov_mediana = mov_hora.get(mov_hora.len() / 2).copied().unwrap_or(f32::NAN);
+    let mov_maior = mov_hora.last().copied().unwrap_or(f32::NAN);
+    let mov_zeros = mov_hora.iter().filter(|v| **v < 0.05).count();
+    println!(
+        "movimento do céu na hora: mediana {mov_mediana:.2}/255  maior {mov_maior:.2}/255  quadros parados {mov_zeros}/{}  (janela {hora_t0:.0}–{hora_t1:.0} ms)",
+        mov_hora.len()
+    );
 
     let (primeiro_terco, ultimo_terco) = tendencia_latencia.map_or((f64::NAN, f64::NAN), |(a, b)| (a, b));
     let cresce = tendencia_latencia.is_some_and(|(primeiro, ultimo)| ultimo > primeiro + META_LATENCIA_MS * 0.25);
@@ -785,6 +851,10 @@ fn executar() -> Result<(), String> {
         "tremorCeu": {
             "maiorSalto255": numero(f64::from(tremor.maior_salto) * 255.0),
             "quadrosRepetidos": tremor.quadros_repetidos,
+            "movimentoMediana255": f64::from(mov_mediana),
+            "movimentoMaior255": f64::from(mov_maior),
+            "movimentoParados": mov_zeros,
+            "movimentoSerie255": mov_serie.iter().map(|v| (f64::from(*v) * 100.0).round() / 100.0).collect::<Vec<_>>(),
             "serie255": ceu_da_hora.iter().map(|v| (f64::from(*v) * 2550.0).round() / 10.0).collect::<Vec<_>>(),
             "quadros": ceu_da_hora.len(),
         },
