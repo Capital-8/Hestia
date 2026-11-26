@@ -27,10 +27,9 @@ pub struct GiRunPlan {
     pub scale: u32,
 }
 
-/// GI no render de produção. **Desligado** (2026-11-25, terceira conferência em GPU): depois da W26a sumiram os
-/// vagalumes, mas ficaram blocos serrilhados (upscale de baixa resolução) na esfera, na parede e no cilindro com sol
-/// baixo, e +4–5 ms por quadro a 960×540. Religar só com a imagem limpa e dentro do orçamento.
-pub const GI_IN_PRODUCTION: bool = false;
+/// GI no render de produção (W37): volume DDGI `16×16×8` em espaço de mundo sobre BVH GPU,
+/// atualizado por fatia cíclica por quadro (`draft` fica desligado; `balanced`+ e captura usam DDGI).
+pub const GI_IN_PRODUCTION: bool = true;
 
 impl GiRunPlan {
     /// Aplica o interruptor de produção à decisão do preset.

@@ -29,6 +29,8 @@ pub mod area_lights_cpu;
 pub mod area_shadow_cpu;
 pub mod brdf;
 pub mod culling;
+pub mod ddgi;
+pub mod ddgi_cpu;
 pub mod frame_lights;
 pub mod gbuffer;
 pub mod gi_trace;

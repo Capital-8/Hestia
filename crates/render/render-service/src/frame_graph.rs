@@ -36,7 +36,6 @@ use render_core::settings::RenderSettings;
 use render_core::validate::SceneWarning;
 use render_core::{Bvh, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
-use render_post::denoise::DenoiseCamera;
 use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
 use render_post::exposure_cpu::auto_exposure_adapting;
 use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
@@ -44,14 +43,15 @@ use render_post::motion_blur::{MotionBlurInputs, MotionBlurOutputs, MotionBlurPa
 use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M, TAA_HALTON_SAMPLES};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
-use render_raster::gi_trace::GiCamera;
+use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::params::{
-    DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST,
-    RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH,
-    RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
+    DDGI_CAPTURE_PASSES, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS,
+    GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES,
+    RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
 };
 use render_raster::rt::{
-    cone_cos_for_light_tan, scene_triangles, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams, RtShadowPass,
+    cone_cos_for_light_tan, scene_tri_surfaces, scene_triangles, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass,
+    RtShadowInputs, RtShadowParams, RtShadowPass,
 };
 use render_raster::shadow::ShadowParams;
 use render_raster::{
@@ -61,8 +61,8 @@ use render_raster::{
 use wgpu::util::DeviceExt;
 
 use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, AtmosphereRun, CloudPreviewSnapshot, SkyTablesKey};
-use crate::gi_link::GiLink;
-use crate::gi_plan::{gi_history_reset, gi_rays, gi_run_plan, shadow_denoise_enabled};
+use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
+use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
 use crate::shadow_denoise_link::ShadowDenoiseLink;
@@ -281,6 +281,8 @@ struct FrameOptions {
     /// Como o `ldr` volta para a CPU (W33c): `Sync` no still e nos exemplos de orçamento, `Async` na
     /// prévia (anel de 2–3 buffers, publica o quadro N−1) e `None` no preparo da captura.
     readback: Readback,
+    /// Captura still com volume DDGI já convergido: congela o passo de atualização durante as amostras.
+    gi_capture_freeze: bool,
 }
 
 /// Modo de leitura do `ldr.linear` de um frame (W33c).
@@ -904,14 +906,14 @@ pub struct FrameGraph {
     atmosphere_key: Option<SkyTablesKey>,
     /// Instantâneo opcional de tempo/vento das nuvens da prévia fixado para captura still (W31 item 1).
     capture_cloud_snapshot: Option<CloudPreviewSnapshot>,
-    /// GI por traço em tela + denoiser (W22b), criado sob demanda pelo preset; `None` = desligado.
-    gi: Option<GiLink>,
-    /// `false` no primeiro quadro, depois de resize/corte de cena/salto de câmera: o GI reinicia o histórico.
-    gi_valid: bool,
+    /// Volume DDGI em espaço de mundo sobre BVH GPU (W37), criado sob demanda pelo preset; `None` = desligado.
+    ddgi: Option<DdgiLink>,
+    /// Tentativa de criação do DDGI que já falhou neste dispositivo (evita retentar todo frame).
+    ddgi_failed: bool,
+    /// Sobrescrita de depuração/medição do GI (`Some(true/false)` força ligar/desligar nos testes).
+    gi_override: Option<bool>,
     /// Denoise da máscara de sombra RT (F4.4), criado só quando o nó `shadows-rt` executa.
     shadow_denoise: Option<ShadowDenoiseLink>,
-    /// Chave da tentativa de criação do GI que já falhou (evita logar/retentar todo frame).
-    gi_failed: Option<(u32, u32, u32, u32)>,
     /// Tentativa de criação do denoise da sombra que já falhou (mesmo tamanho).
     shadow_denoise_failed: Option<(u32, u32)>,
     /// W21: IBL do céu (pré-filtro + LUT) e a captura octaédrica 128² que o alimenta.
@@ -1109,6 +1111,7 @@ struct RtScene {
     key: u64,
     bvh: GpuBvh,
     bounds: ([f32; 3], [f32; 3]),
+    tri_surfaces: Option<(wgpu::Buffer, u64)>,
 }
 
 impl FrameGraph {
@@ -1214,10 +1217,10 @@ impl FrameGraph {
             atmosphere_bytes: 0,
             atmosphere_key: None,
             capture_cloud_snapshot: None,
-            gi: None,
-            gi_valid: false,
+            ddgi: None,
+            ddgi_failed: false,
+            gi_override: None,
             shadow_denoise: None,
-            gi_failed: None,
             shadow_denoise_failed: None,
             ibl,
             _ibl_capture: ibl_capture,
@@ -1263,6 +1266,25 @@ impl FrameGraph {
         self.capture_cloud_snapshot = snap;
     }
 
+    /// Sobrescreve a ativação da GI (depuração, medição e comparação ligada × desligada).
+    pub fn set_gi_override(&mut self, enabled: Option<bool>) {
+        self.gi_override = enabled;
+    }
+
+    /// Bytes de GPU ocupados pelo volume DDGI `(texturas, buffers)`.
+    #[must_use]
+    pub fn ddgi_memory_bytes(&self) -> (u64, u64) {
+        self.ddgi.as_ref().map_or((0, 0), |d| (d.texture_bytes(), d.buffer_bytes()))
+    }
+
+    fn effective_gi_plan(&self, tier: Tier) -> crate::gi_plan::GiRunPlan {
+        let mut plan = gi_run_plan(tier).for_production();
+        if let Some(ov) = self.gi_override {
+            plan.enabled = ov;
+        }
+        plan
+    }
+
     /// Redimensiona os alvos (sem recriar o device nem os pipelines).
     ///
     /// W33c: só os recursos **dependentes do tamanho da tela** são recriados. A ligação da
@@ -1277,9 +1299,10 @@ impl FrameGraph {
         }
         self.gpu.texture_bytes = 0;
         self.targets = FrameTargets::new(&mut self.gpu, width, height);
-        // `texture_bytes` foi zerado: `shadow.csm` e o IBL (fixos) continuam vivos e voltam a ser contados.
+        // `texture_bytes` foi zerado: `shadow.csm`, IBL e DDGI (independentes de tela) voltam a ser contados.
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.gpu.texture_bytes += self.ibl.texture_bytes();
+        self.gpu.texture_bytes += self.ddgi.as_ref().map_or(0, DdgiLink::texture_bytes);
         self.gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
         self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
         self.rt.resize(&mut self.gpu, width, height);
@@ -1289,11 +1312,8 @@ impl FrameGraph {
         self.taa_valid = false;
         self.taa_custom_input = false;
         self.taa_warmup = 0;
-        // GI e denoise da sombra têm texturas do tamanho da tela: descartados e recriados sob
-        // demanda no próximo frame. `texture_bytes` já foi zerado acima, então não há o que subtrair.
-        self.gi = None;
-        self.gi_valid = false;
-        self.gi_failed = None;
+        // Denoise da sombra tem texturas do tamanho da tela: descartado e recriado sob demanda;
+        // o volume DDGI vive em espaço de mundo e preserva a convergência ao redimensionar.
         self.shadow_denoise = None;
         self.shadow_denoise_failed = None;
         // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
@@ -1391,6 +1411,91 @@ impl FrameGraph {
         Ok(frame)
     }
 
+    /// Garante múltiplos passes completos do DDGI em captura still antes das amostras jitteradas (W37).
+    fn prepare_capture_gi(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(), FrameError> {
+        if !self.effective_gi_plan(plan.tier).enabled {
+            return Ok(());
+        }
+        if cancel() {
+            return Err(FrameError::Cancelled);
+        }
+        // Um quadro inicial garante `rt_scene` (`tri_surfaces`), luzes e volume `ddgi` alocados.
+        let prep = FrameOptions {
+            sample: None,
+            taa_on: false,
+            exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
+            rt_frame: 1,
+            readback: Readback::None,
+            gi_capture_freeze: false,
+        };
+        self.render_once(scene, camera, settings, plan, prep)?;
+        let sky = SkyParams::from_settings(settings);
+        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let night = 1.0 - daylight;
+        let ground = ground_plane(settings, scene, camera.far);
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
+        let Some(rt_scene) = self.rt_scene.as_ref() else {
+            return Ok(());
+        };
+        let Some((tri_surfaces, _)) = rt_scene.tri_surfaces.as_ref() else {
+            return Ok(());
+        };
+        let Some(ddgi) = self.ddgi.as_mut() else {
+            return Ok(());
+        };
+        let info = DdgiSceneLighting {
+            scene_hash: &scene.scene_hash,
+            scene_bounds: rt_scene.bounds,
+            camera_pos: camera.position,
+            sky: &sky,
+            night,
+            ambient_strength: AMBIENT_STRENGTH,
+            point_light_count: scene.lights.len() as u32,
+            ground_enabled: ground.entity.is_some(),
+            ground_color,
+        };
+        let start_passes = ddgi.full_passes_done();
+        let dispatches_per_pass = 2048_u32.div_ceil(DDGI_PROBES_CAPTURE).max(1);
+        for _ in 0..DDGI_CAPTURE_PASSES {
+            if ddgi.capture_passes_done(start_passes) {
+                break;
+            }
+            for _ in 0..dispatches_per_pass {
+                if cancel() {
+                    return Err(FrameError::Cancelled);
+                }
+                let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("hestia.ddgi.prep"),
+                });
+                let desc = ddgi.begin_step(&self.gpu.queue, Tier::Capture, &info, Some((DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE)));
+                ddgi.encode_update(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &desc,
+                    &DdgiTraceInputs {
+                        bvh: &rt_scene.bvh,
+                        tri_surfaces,
+                        lights: &self.lights,
+                    },
+                );
+                self.gpu.queue.submit(Some(encoder.finish()));
+            }
+            let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        }
+        Ok(())
+    }
+
     /// Prepara um still (plano `for_capture`, cache de nuvens) e devolve o estado da acumulação.
     /// O índice de jitter recomeça em 1 a cada `begin_capture`: o arquivo é determinístico.
     pub fn begin_capture(
@@ -1402,6 +1507,8 @@ impl FrameGraph {
     ) -> Result<CaptureAccumulation, FrameError> {
         let plan = QualityPlan::for_capture(settings);
         self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
+        // W37: o volume DDGI converge antes das amostras (congelado durante a acumulação).
+        self.prepare_capture_gi(scene, camera, settings, &plan, cancel)?;
         Ok(CaptureAccumulation {
             plan,
             frozen_ev: None,
@@ -1429,6 +1536,7 @@ impl FrameGraph {
             exposure: ExposureFrame::Still { frozen_ev: state.frozen_ev },
             rt_frame: index + 1,
             readback: Readback::Sync,
+            gi_capture_freeze: true,
         };
         let frame = self.render_once(scene, camera, settings, &state.plan, options)?;
         state.frozen_ev = state.frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
@@ -1460,6 +1568,7 @@ impl FrameGraph {
                 exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
                 rt_frame: 1,
                 readback: Readback::None,
+                gi_capture_freeze: false,
             };
             self.render_once(scene, camera, settings, plan, options)?;
             let Some(link) = self.atmosphere.as_ref() else {
@@ -1512,6 +1621,7 @@ impl FrameGraph {
             exposure: ExposureFrame::Preview,
             rt_frame: if taa_on { self.jitter_frame.max(1) } else { 1 },
             readback,
+            gi_capture_freeze: false,
         };
         self.render_once(scene, camera, settings, plan, options)
     }
@@ -1544,6 +1654,7 @@ impl FrameGraph {
             exposure,
             rt_frame,
             readback,
+            gi_capture_freeze,
         } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
@@ -1617,8 +1728,9 @@ impl FrameGraph {
         // W19a: a sombra das luzes usa o mesmo BVH, então ele também é construído quando há luzes com
         // `castShadow` mesmo em preset sem RT do Sol (interior em prévia). Sem BVH, o passe novo não
         // roda e a máscara fica desligada (comportamento de hoje).
+        let gi_plan = self.effective_gi_plan(plan.tier);
         let light_shadow_wanted = shadows_enabled && shadow_light_count > 0;
-        let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted;
+        let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled;
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
@@ -1634,7 +1746,17 @@ impl FrameGraph {
                         key: world.key,
                         bvh,
                         bounds: world.bounds,
+                        tri_surfaces: None,
                     });
+                }
+                if gi_plan.enabled {
+                    if let Some(rt_scene) = self.rt_scene.as_mut() {
+                        if rt_scene.tri_surfaces.is_none() {
+                            let surfaces = scene_tri_surfaces(scene);
+                            let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
+                            rt_scene.tri_surfaces = Some((buf, bytes));
+                        }
+                    }
                 }
                 self.rt_scene.is_none().then_some("BVH da sombra RT não coube (pilha ou limite de compute)")
             }
@@ -1762,13 +1884,9 @@ impl FrameGraph {
             self.post.ensure_motion_blur(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
         }
 
-        // W22b: GI por preset (`draft` desligado; `balanced` em meia resolução; `high`+ cheia).
-        // A ligação só é criada com o GI ligado; desligada, o caminho de hoje fica intacto.
-        let gi_plan = gi_run_plan(plan.tier).for_production();
-        self.ensure_gi(gi_plan, gi_rays(plan.tier));
-        // Still: o primeiro quadro da captura reinicia o histórico (determinismo; não herda a prévia).
+        // W37: volume DDGI em espaço de mundo por preset (`draft` desligado; prévia fatia sondas).
+        self.ensure_ddgi(gi_plan.enabled);
         let first_still = still && rt_frame == 1;
-        let gi_reset = gi_history_reset(self.gi_valid, camera_jump, scene_cut) || first_still;
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
         let mut encoder = self
@@ -2074,6 +2192,11 @@ impl FrameGraph {
                 }
             }
         }
+        let ddgi_ready = self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
+        if ddgi_ready {
+            // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto.
+            uniforms.lighting[0] = 0.0;
+        }
         uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
 
@@ -2117,33 +2240,48 @@ impl FrameGraph {
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
-        // 4b. gi-trace (F5.1) e gi-denoise (F5.4): traço em tela + denoiser, por preset (W22b).
-        let gi_camera = GiCamera {
-            view_proj: mat4_to_uniform(&jittered_vp),
-            inv_view_proj: mat4_to_uniform(&inv_view_projection),
-            prev_view_proj: mat4_to_uniform(&prev_unjittered_vp),
-            jitter,
-            near: camera.near,
-        };
-        let denoise_camera = DenoiseCamera {
-            prev_view_proj: mat4_to_uniform(&prev_unjittered_vp),
-            inv_view_proj: mat4_to_uniform(&inv_view_projection),
-            jitter,
-            near: camera.near,
-        };
-        let gi_reason = if gi_plan.enabled {
-            "GI indisponível neste dispositivo"
+        // 4b. gi-trace e gi-denoise (W37 DDGI): traço de fatia no BVH + integração em atlas octaédricos.
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
+        let gi_reason = if !gi_plan.enabled {
+            "GI desligado no preset"
         } else {
-            "GI desligado no preset draft"
+            rt_skip.unwrap_or("GI indisponível neste dispositivo")
         };
-        let (gi_trace_status, gi_denoise_status) = match self.gi.as_mut() {
-            Some(link) => {
-                link.encode_trace(&mut encoder, &self.gpu.queue, &self.targets, &gi_camera, rt_frame, gi_reset);
-                link.encode_denoise(&mut encoder, &self.gpu.queue, &denoise_camera, gi_reset);
-                self.gi_valid = true;
-                (PassStatus::Executed, PassStatus::Executed)
+        let (gi_trace_status, gi_denoise_status) = if ddgi_ready {
+            if !gi_capture_freeze {
+                let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
+                let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref().expect("tri_surfaces validado");
+                let ddgi = self.ddgi.as_mut().expect("ddgi validado");
+                let info = DdgiSceneLighting {
+                    scene_hash: &scene.scene_hash,
+                    scene_bounds: rt_scene.bounds,
+                    camera_pos: camera.position,
+                    sky: &sky,
+                    night: 1.0 - daylight,
+                    ambient_strength: AMBIENT_STRENGTH,
+                    point_light_count,
+                    ground_enabled: ground.entity.is_some(),
+                    ground_color,
+                };
+                let desc = ddgi.begin_step(&self.gpu.queue, plan.tier, &info, None);
+                ddgi.encode_update(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &desc,
+                    &DdgiTraceInputs {
+                        bvh: &rt_scene.bvh,
+                        tri_surfaces,
+                        lights: &self.lights,
+                    },
+                );
             }
-            None => (PassStatus::NoOp(gi_reason), PassStatus::NoOp(gi_reason)),
+            (PassStatus::Executed, PassStatus::Executed)
+        } else {
+            (PassStatus::NoOp(gi_reason), PassStatus::NoOp(gi_reason))
         };
         passes.push(PassRun::new("gi-trace", gi_trace_status));
         passes.push(PassRun::new("gi-denoise", gi_denoise_status));
@@ -2171,11 +2309,18 @@ impl FrameGraph {
             pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
         }
         passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
-        // W22b/F5.5: soma a irradiância do GI ao ambiente difuso (aditivo, só com o GI ligado) e
-        // atualiza o histórico do traço com o HDR composto para o quadro seguinte.
-        if let Some(link) = self.gi.as_ref() {
-            link.encode_composite(&mut encoder, &self.gpu.queue, &self.targets);
-            link.encode_history(&mut encoder, &self.gpu.queue, &self.targets);
+        // W37: soma a irradiância difusa indireta das sondas DDGI em resolução cheia no `hdr`.
+        if ddgi_ready {
+            if let (Some(ddgi), Some(ao_view)) = (self.ddgi.as_ref(), self.ao.ao_full_view()) {
+                ddgi.encode_composite(
+                    &self.gpu.device,
+                    &mut encoder,
+                    &self.frame_bind,
+                    &self.targets,
+                    ao_view,
+                    self.ao.sky_sh_buffer(),
+                );
+            }
         }
         // 4c. névoa/perspectiva aérea (W20a): lê a profundidade linear e compõe `hdr = hdr·T + L`
         // antes dos pós. Densidade 0 ⇒ nenhum compute e nenhum passe (NoOp declarado).
@@ -2392,7 +2537,8 @@ impl FrameGraph {
                     EXPOSURE_SETTLE_EV,
                 )
             });
-        let settling = frame_settling(cloud_settling, exposure_settling, self.taa_warmup);
+        let gi_settling = ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling);
+        let settling = frame_settling(cloud_settling || gi_settling, exposure_settling, self.taa_warmup);
 
         self.gpu.buffer_bytes = self.uploader.resident_bytes()
             + self.readback.size()
@@ -2400,7 +2546,10 @@ impl FrameGraph {
             + std::mem::size_of::<FrameUniforms>() as u64
             + self.shadow.buffer_bytes()
             + self.lights.bytes()
-            + self.rt_scene.as_ref().map_or(0, |rt_scene| rt_scene.bvh.upload_bytes);
+            + self.rt_scene.as_ref().map_or(0, |rt_scene| {
+                rt_scene.bvh.upload_bytes + rt_scene.tri_surfaces.as_ref().map_or(0, |(_, bytes)| *bytes)
+            })
+            + self.ddgi.as_ref().map_or(0, DdgiLink::buffer_bytes);
         let stats = FrameStats {
             width: self.width,
             height: self.height,
@@ -2448,38 +2597,32 @@ impl FrameGraph {
         self.rt.read_visibility(&self.gpu)
     }
 
-    /// Garante a ligação do GI para o preset/tamanho do frame; desligado ou inválido, libera os recursos.
-    fn ensure_gi(&mut self, plan: crate::gi_plan::GiRunPlan, rays: u32) {
-        if !plan.enabled {
-            self.release_gi();
-            self.gi_valid = false;
-            self.gi_failed = None;
+    /// Garante o volume DDGI quando o GI está habilitado; desligado, libera os atlas e zera a conta.
+    fn ensure_ddgi(&mut self, enabled: bool) {
+        if !enabled {
+            self.release_ddgi();
+            self.ddgi_failed = false;
             return;
         }
-        let key = (plan.scale(), rays, self.width, self.height);
-        if self.gi.as_ref().is_some_and(|link| link.key() == key) {
+        if self.ddgi.is_some() || self.ddgi_failed {
             return;
         }
-        if self.gi_failed == Some(key) {
-            return;
-        }
-        self.release_gi();
-        match GiLink::new(&mut self.gpu, self.width, self.height, plan, rays) {
+        match DdgiLink::new(&self.gpu, &self.pipelines.frame_layout) {
             Ok(link) => {
-                self.gi = Some(link);
-                self.gi_failed = None;
+                self.gpu.texture_bytes += link.texture_bytes();
+                self.ddgi = Some(link);
+                self.ddgi_failed = false;
             }
             Err(error) => {
-                eprintln!("GI indisponível neste dispositivo: {error}");
-                self.gi_failed = Some(key);
+                eprintln!("DDGI indisponível neste dispositivo: {error}");
+                self.ddgi_failed = true;
             }
         }
-        self.gi_valid = false;
     }
 
-    fn release_gi(&mut self) {
-        if let Some(old) = self.gi.take() {
-            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(old.texture_bytes_total());
+    fn release_ddgi(&mut self) {
+        if let Some(old) = self.ddgi.take() {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(old.texture_bytes());
         }
     }
 

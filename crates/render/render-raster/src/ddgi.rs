@@ -1,0 +1,752 @@
+//! Volume DDGI (Dynamic Diffuse Global Illumination) em espaço de mundo sobre BVH GPU (W37).
+//!
+//! Mantém uma grade `16×16×8` (`2.048` sondas) com dois atlas ping-pong em `Rgba16Float`:
+//! - irradiância octaédrica (`512×256`, tiles `8×8`, miolo `6×6` com borda espelhada, curva γ=2);
+//! - visibilidade radial (`1024×512`, tiles `16×16`, miolo `14×14`, momentos `E[d], E[d²]`).
+//!
+//! Em cada quadro da prévia apenas uma fatia cíclica de sondas é traçada e integrada; com a
+//! câmera parada e na captura still o volume converge com múltiplas passadas multi-rebote sem
+//! alocação extra por resolução de tela e sem depender do espaço de tela.
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::ddgi_cpu::{atlas_dimensions, random_rotation_quat, DdgiGrid};
+use crate::frame_lights::FrameLights;
+use crate::gbuffer::{FrameTargets, HDR_FORMAT};
+use crate::gpu::texture_bytes_for;
+use crate::params::{
+    DDGI_ATLAS_COLS, DDGI_ATLAS_ROWS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_SHARPNESS, DDGI_DEPTH_TILE, DDGI_GAMMA, DDGI_IRRAD_TILE, DDGI_LOCAL_SIZE,
+    DDGI_MAX_RADIANCE, DDGI_MULTIBOUNCE_GAIN, DDGI_NORMAL_BIAS, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DDGI_RELOCATE_MAX_FRAC, DDGI_VIEW_BIAS,
+};
+use crate::rt::GpuBvh;
+
+/// Fonte concatenado de traço (`rt_core + lights + area_lights + ddgi_trace.wgsl`).
+pub const DDGI_TRACE_WGSL: &str = concat!(
+    include_str!("rt/rt_core.wgsl"),
+    "\n",
+    include_str!("shaders/lights.wgsl"),
+    "\n",
+    include_str!("shaders/area_lights.wgsl"),
+    "\n",
+    include_str!("shaders/ddgi_trace.wgsl"),
+);
+/// Shader de integração temporal/esférica das sondas (`ddgi_update.wgsl`).
+pub const DDGI_UPDATE_WGSL: &str = include_str!("shaders/ddgi_update.wgsl");
+/// Shader de composição cheia em `hdr` (`ddgi_composite.wgsl`).
+pub const DDGI_COMPOSITE_WGSL: &str = include_str!("shaders/ddgi_composite.wgsl");
+
+/// Formato dos atlas de irradiância e profundidade (aceito em `STORAGE_BINDING` + filtro linear).
+pub const DDGI_ATLAS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+
+/// Uniforme do DDGI (208 B, espelho de `DdgiFrame` nos três shaders `ddgi_*.wgsl`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct DdgiUniform {
+    pub grid_origin: [f32; 4],
+    pub grid_spacing: [f32; 4],
+    pub grid_counts: [u32; 4],
+    pub dispatch: [u32; 4],
+    pub params: [f32; 4],
+    pub bias: [f32; 4],
+    pub sun_dir: [f32; 4],
+    pub sun_color: [f32; 4],
+    pub sky_zenith: [f32; 4],
+    pub sky_horizon: [f32; 4],
+    pub ground_color: [f32; 4],
+    pub rotation: [f32; 4],
+    pub atlas: [u32; 4],
+}
+
+/// Parâmetros de iluminação de um despacho DDGI.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DdgiFrameDesc {
+    pub grid: DdgiGrid,
+    pub start_probe: u32,
+    pub probe_count: u32,
+    pub rays_per_probe: u32,
+    pub seed: u32,
+    pub hysteresis: f32,
+    pub ambient_strength: f32,
+    pub sun_dir: [f32; 3],
+    pub sun_color: [f32; 3],
+    pub sky_zenith: [f32; 3],
+    pub sky_horizon: [f32; 3],
+    pub night: f32,
+    pub ground_enabled: bool,
+    pub ground_color: [f32; 3],
+    pub night_boost: f32,
+}
+
+impl DdgiUniform {
+    #[must_use]
+    pub fn from_desc(desc: &DdgiFrameDesc) -> Self {
+        let total = desc.grid.total_probes();
+        Self {
+            grid_origin: [desc.grid.origin[0], desc.grid.origin[1], desc.grid.origin[2], 0.0],
+            grid_spacing: [desc.grid.spacing[0], desc.grid.spacing[1], desc.grid.spacing[2], 0.0],
+            grid_counts: [desc.grid.counts[0], desc.grid.counts[1], desc.grid.counts[2], total],
+            dispatch: [
+                desc.start_probe % total.max(1),
+                desc.probe_count.min(DDGI_PROBES_CAPTURE).min(total),
+                desc.rays_per_probe.clamp(1, DDGI_RAYS_CAPTURE),
+                desc.seed,
+            ],
+            params: [desc.hysteresis, DDGI_MULTIBOUNCE_GAIN, DDGI_MAX_RADIANCE, desc.ambient_strength],
+            bias: [DDGI_NORMAL_BIAS, DDGI_VIEW_BIAS, DDGI_DEPTH_SHARPNESS, DDGI_GAMMA],
+            sun_dir: [desc.sun_dir[0], desc.sun_dir[1], desc.sun_dir[2], f32::from(u8::from(desc.ground_enabled))],
+            sun_color: [desc.sun_color[0], desc.sun_color[1], desc.sun_color[2], 0.0],
+            sky_zenith: [desc.sky_zenith[0], desc.sky_zenith[1], desc.sky_zenith[2], desc.night],
+            sky_horizon: [desc.sky_horizon[0], desc.sky_horizon[1], desc.sky_horizon[2], 0.0],
+            ground_color: [desc.ground_color[0], desc.ground_color[1], desc.ground_color[2], 1.0 + desc.night_boost],
+            rotation: random_rotation_quat(desc.seed),
+            atlas: [DDGI_ATLAS_COLS, DDGI_ATLAS_ROWS, DDGI_IRRAD_TILE, DDGI_DEPTH_TILE],
+        }
+    }
+}
+
+/// Entradas do despacho de traço/integração das sondas.
+pub struct DdgiTraceInputs<'a> {
+    pub bvh: &'a GpuBvh,
+    pub tri_surfaces: &'a wgpu::Buffer,
+    pub lights: &'a FrameLights,
+}
+
+/// Entradas da composição em tela cheia (`hdr`).
+pub struct DdgiCompositeInputs<'a> {
+    pub frame_bind: &'a wgpu::BindGroup,
+    pub targets: &'a FrameTargets,
+    pub ao_view: &'a wgpu::TextureView,
+    pub sky_sh: &'a wgpu::Buffer,
+}
+
+struct AtlasTex {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+}
+
+/// Volume completo de sondas DDGI na GPU.
+pub struct DdgiPass {
+    irradiance: [AtlasTex; 2],
+    depth: [AtlasTex; 2],
+    current: usize,
+    irrad_dims: [u32; 2],
+    depth_dims: [u32; 2],
+    uniform: wgpu::Buffer,
+    probe_offsets: wgpu::Buffer,
+    ray_hits: wgpu::Buffer,
+    total_probes: u32,
+    texture_bytes: u64,
+    buffer_bytes: u64,
+    _sampler: wgpu::Sampler,
+    trace_pipeline: wgpu::ComputePipeline,
+    trace_bvh_layout: wgpu::BindGroupLayout,
+    trace_lights_layout: wgpu::BindGroupLayout,
+    trace_atlas_binds: [wgpu::BindGroup; 2],
+    irrad_pipeline: wgpu::ComputePipeline,
+    depth_pipeline: wgpu::ComputePipeline,
+    update_binds: [wgpu::BindGroup; 2],
+    composite_pipeline: wgpu::RenderPipeline,
+    composite_gbuf_layout: wgpu::BindGroupLayout,
+    composite_atlas_binds: [wgpu::BindGroup; 2],
+}
+
+impl DdgiPass {
+    /// Cria o volume DDGI na GPU; devolve `Err` se algum shader não validar ou faltar limite.
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, frame_layout: &wgpu::BindGroupLayout) -> Result<Self, String> {
+        let limits = device.limits();
+        if limits.max_storage_textures_per_shader_stage < 2 || limits.max_storage_buffers_per_shader_stage < 7 {
+            return Err("DDGI: limites de storage insuficientes no dispositivo".to_owned());
+        }
+        let _ = (DDGI_BACKFACE_THRESHOLD, DDGI_RELOCATE_MAX_FRAC);
+        let (irrad_dims, depth_dims) = atlas_dimensions();
+        let total_probes = DDGI_ATLAS_COLS * DDGI_ATLAS_ROWS;
+
+        let make_atlas = |label: &str, dims: [u32; 2]| -> AtlasTex {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: dims[0],
+                    height: dims[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: DDGI_ATLAS_FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::STORAGE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            AtlasTex { texture, view }
+        };
+        let irradiance = [
+            make_atlas("hestia.ddgi.irradiance.0", irrad_dims),
+            make_atlas("hestia.ddgi.irradiance.1", irrad_dims),
+        ];
+        let depth = [make_atlas("hestia.ddgi.depth.0", depth_dims), make_atlas("hestia.ddgi.depth.1", depth_dims)];
+        let texture_bytes =
+            2 * texture_bytes_for(DDGI_ATLAS_FORMAT, irrad_dims[0], irrad_dims[1]) + 2 * texture_bytes_for(DDGI_ATLAS_FORMAT, depth_dims[0], depth_dims[1]);
+
+        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.ddgi.uniform"),
+            size: std::mem::size_of::<DdgiUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let offsets_bytes = u64::from(total_probes) * 16;
+        let probe_offsets = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.ddgi.probe_offsets"),
+            size: offsets_bytes,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let ray_hits_bytes = u64::from(DDGI_PROBES_CAPTURE * DDGI_RAYS_CAPTURE) * 32;
+        let ray_hits = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.ddgi.ray_hits"),
+            size: ray_hits_bytes,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        let buffer_bytes = std::mem::size_of::<DdgiUniform>() as u64 + offsets_bytes + ray_hits_bytes;
+
+        let zeros = vec![0_u8; offsets_bytes as usize];
+        queue.write_buffer(&probe_offsets, 0, &zeros);
+
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("hestia.ddgi.sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            ..Default::default()
+        });
+
+        let trace_bvh_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ddgi.trace.bvh"),
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::COMPUTE, std::mem::size_of::<DdgiUniform>() as u64),
+                storage_entry(1, wgpu::ShaderStages::COMPUTE, true),
+                storage_entry(2, wgpu::ShaderStages::COMPUTE, true),
+                storage_entry(3, wgpu::ShaderStages::COMPUTE, true),
+                storage_entry(4, wgpu::ShaderStages::COMPUTE, true),
+                storage_entry(5, wgpu::ShaderStages::COMPUTE, false),
+            ],
+        });
+        let trace_lights_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ddgi.trace.lights"),
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::COMPUTE, 16),
+                storage_entry(1, wgpu::ShaderStages::COMPUTE, true),
+                uniform_entry(2, wgpu::ShaderStages::COMPUTE, 16),
+                storage_entry(3, wgpu::ShaderStages::COMPUTE, true),
+            ],
+        });
+        let trace_atlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ddgi.trace.atlas"),
+            entries: &[
+                tex_entry(0, wgpu::ShaderStages::COMPUTE, wgpu::TextureSampleType::Float { filterable: true }),
+                tex_entry(1, wgpu::ShaderStages::COMPUTE, wgpu::TextureSampleType::Float { filterable: true }),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let trace_atlas_binds = [0, 1].map(|idx| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.ddgi.trace.atlas"),
+                layout: &trace_atlas_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&irradiance[idx].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&depth[idx].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(&sampler),
+                    },
+                ],
+            })
+        });
+
+        let update_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ddgi.update"),
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::COMPUTE, std::mem::size_of::<DdgiUniform>() as u64),
+                storage_entry(1, wgpu::ShaderStages::COMPUTE, true),
+                storage_entry(2, wgpu::ShaderStages::COMPUTE, false),
+                storage_tex_entry(3, DDGI_ATLAS_FORMAT),
+                tex_entry(4, wgpu::ShaderStages::COMPUTE, wgpu::TextureSampleType::Float { filterable: false }),
+                storage_tex_entry(5, DDGI_ATLAS_FORMAT),
+                tex_entry(6, wgpu::ShaderStages::COMPUTE, wgpu::TextureSampleType::Float { filterable: false }),
+            ],
+        });
+        let update_binds = [0, 1].map(|prev_idx| {
+            let next_idx = 1 - prev_idx;
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.ddgi.update"),
+                layout: &update_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: ray_hits.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: probe_offsets.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&irradiance[next_idx].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&irradiance[prev_idx].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::TextureView(&depth[next_idx].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: wgpu::BindingResource::TextureView(&depth[prev_idx].view),
+                    },
+                ],
+            })
+        });
+
+        let composite_gbuf_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ddgi.composite.gbuf"),
+            entries: &[
+                tex_entry(0, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
+                tex_entry(1, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
+                tex_entry(2, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Depth),
+                tex_entry(3, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
+                tex_entry(4, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
+                tex_entry(5, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: false }),
+                uniform_entry(6, wgpu::ShaderStages::FRAGMENT, 144),
+            ],
+        });
+        let composite_atlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.ddgi.composite.atlas"),
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::FRAGMENT, std::mem::size_of::<DdgiUniform>() as u64),
+                tex_entry(1, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: true }),
+                tex_entry(2, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Float { filterable: true }),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                storage_entry(4, wgpu::ShaderStages::FRAGMENT, true),
+            ],
+        });
+        let composite_atlas_binds = [0, 1].map(|idx| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.ddgi.composite.atlas"),
+                layout: &composite_atlas_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&irradiance[idx].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&depth[idx].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::Sampler(&sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: probe_offsets.as_entire_binding(),
+                    },
+                ],
+            })
+        });
+
+        let trace_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.ddgi.trace"),
+            source: wgpu::ShaderSource::Wgsl(DDGI_TRACE_WGSL.into()),
+        });
+        let trace_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.ddgi.trace"),
+            bind_group_layouts: &[Some(&trace_bvh_layout), Some(&trace_lights_layout), Some(&trace_atlas_layout)],
+            immediate_size: 0,
+        });
+        let trace_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("hestia.ddgi.trace"),
+            layout: Some(&trace_layout),
+            module: &trace_module,
+            entry_point: Some("cs_ddgi_trace"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+
+        let update_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.ddgi.update"),
+            source: wgpu::ShaderSource::Wgsl(DDGI_UPDATE_WGSL.into()),
+        });
+        let update_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.ddgi.update"),
+            bind_group_layouts: &[Some(&update_layout)],
+            immediate_size: 0,
+        });
+        let irrad_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("hestia.ddgi.irradiance"),
+            layout: Some(&update_pipe_layout),
+            module: &update_module,
+            entry_point: Some("cs_ddgi_irradiance"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+        let depth_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("hestia.ddgi.depth"),
+            layout: Some(&update_pipe_layout),
+            module: &update_module,
+            entry_point: Some("cs_ddgi_depth"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+
+        let composite_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.ddgi.composite"),
+            source: wgpu::ShaderSource::Wgsl(DDGI_COMPOSITE_WGSL.into()),
+        });
+        let composite_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.ddgi.composite"),
+            bind_group_layouts: &[Some(frame_layout), Some(&composite_gbuf_layout), Some(&composite_atlas_layout)],
+            immediate_size: 0,
+        });
+        let composite_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.ddgi.composite"),
+            layout: Some(&composite_layout),
+            vertex: wgpu::VertexState {
+                module: &composite_module,
+                entry_point: Some("vs_ddgi_composite"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &composite_module,
+                entry_point: Some("fs_ddgi_composite"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: HDR_FORMAT,
+                    blend: Some(wgpu::BlendState {
+                        color: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                        alpha: wgpu::BlendComponent {
+                            src_factor: wgpu::BlendFactor::One,
+                            dst_factor: wgpu::BlendFactor::One,
+                            operation: wgpu::BlendOperation::Add,
+                        },
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        Ok(Self {
+            irradiance,
+            depth,
+            current: 0,
+            irrad_dims,
+            depth_dims,
+            uniform,
+            probe_offsets,
+            ray_hits,
+            total_probes,
+            texture_bytes,
+            buffer_bytes,
+            _sampler: sampler,
+            trace_pipeline,
+            trace_bvh_layout,
+            trace_lights_layout,
+            trace_atlas_binds,
+            irrad_pipeline,
+            depth_pipeline,
+            update_binds,
+            composite_pipeline,
+            composite_gbuf_layout,
+            composite_atlas_binds,
+        })
+    }
+
+    /// Memória de texturas (atlas duplos de irradiância + profundidade).
+    #[must_use]
+    pub const fn texture_bytes(&self) -> u64 {
+        self.texture_bytes
+    }
+
+    /// Memória de buffers (uniforme, offsets de sondas e hits por despacho).
+    #[must_use]
+    pub const fn buffer_bytes(&self) -> u64 {
+        self.buffer_bytes
+    }
+
+    /// Zera os offsets/flags das sondas (troca de cena ou reposicionamento de grade).
+    pub fn reset_probes(&mut self, queue: &wgpu::Queue) {
+        let zeros = vec![0_u8; self.total_probes as usize * 16];
+        queue.write_buffer(&self.probe_offsets, 0, &zeros);
+    }
+
+    /// Grava o traço das sondas atualizadas neste despacho (`gi-trace`).
+    pub fn encode_trace(&self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, desc: &DdgiFrameDesc, inputs: &DdgiTraceInputs) {
+        let uniform = DdgiUniform::from_desc(desc);
+        queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+
+        let bvh_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.ddgi.trace.bvh"),
+            layout: &self.trace_bvh_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: self.uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: inputs.bvh.nodes.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: inputs.bvh.tris.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: inputs.tri_surfaces.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self.probe_offsets.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: self.ray_hits.as_entire_binding(),
+                },
+            ],
+        });
+        let lights_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.ddgi.trace.lights"),
+            layout: &self.trace_lights_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: inputs.lights.point_count_buffer().as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: inputs.lights.point_storage_buffer().as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: inputs.lights.area_count_buffer().as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: inputs.lights.area_storage_buffer().as_entire_binding(),
+                },
+            ],
+        });
+        let total_rays = uniform.dispatch[1] * uniform.dispatch[2];
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("ddgi-trace"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.trace_pipeline);
+        pass.set_bind_group(0, &bvh_bind, &[]);
+        pass.set_bind_group(1, &lights_bind, &[]);
+        pass.set_bind_group(2, &self.trace_atlas_binds[self.current], &[]);
+        pass.dispatch_workgroups(total_rays.div_ceil(DDGI_LOCAL_SIZE).max(1), 1, 1);
+    }
+
+    /// Copia o atlas anterior e integra as sondas atualizadas em irradiância + profundidade (`gi-denoise`).
+    pub fn encode_integrate(&mut self, encoder: &mut wgpu::CommandEncoder, probe_count: u32) {
+        let prev = self.current;
+        let next = 1 - prev;
+        let copy_atlas = |src: &wgpu::Texture, dst: &wgpu::Texture, dims: [u32; 2], encoder: &mut wgpu::CommandEncoder| {
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: src,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: dst,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width: dims[0],
+                    height: dims[1],
+                    depth_or_array_layers: 1,
+                },
+            );
+        };
+        copy_atlas(&self.irradiance[prev].texture, &self.irradiance[next].texture, self.irrad_dims, encoder);
+        copy_atlas(&self.depth[prev].texture, &self.depth[next].texture, self.depth_dims, encoder);
+
+        let count = probe_count.clamp(1, DDGI_PROBES_CAPTURE.min(self.total_probes).max(1));
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("ddgi-irradiance"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.irrad_pipeline);
+            pass.set_bind_group(0, &self.update_binds[prev], &[]);
+            pass.dispatch_workgroups(count, 1, 1);
+        }
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("ddgi-depth"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.depth_pipeline);
+            pass.set_bind_group(0, &self.update_binds[prev], &[]);
+            pass.dispatch_workgroups(count, 1, 1);
+        }
+        self.current = next;
+    }
+
+    /// Compõe a irradiância DDGI difusa sobre `targets.hdr` em resolução cheia (`ambient-ibl-ssao`).
+    pub fn encode_composite(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, inputs: &DdgiCompositeInputs) {
+        let gbuf_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.ddgi.composite.gbuf"),
+            layout: &self.composite_gbuf_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&inputs.targets.gbuffer_albedo.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&inputs.targets.gbuffer_material.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&inputs.targets.gbuffer_depth_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&inputs.targets.gbuffer_normal_rough.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&inputs.targets.gbuffer_geom_normal.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(inputs.ao_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: inputs.sky_sh.as_entire_binding(),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("ddgi-composite"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &inputs.targets.hdr.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.composite_pipeline);
+        pass.set_bind_group(0, inputs.frame_bind, &[]);
+        pass.set_bind_group(1, &gbuf_bind, &[]);
+        pass.set_bind_group(2, &self.composite_atlas_binds[self.current], &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
+fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages, min_bytes: u64) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: wgpu::BufferSize::new(min_bytes),
+        },
+        count: None,
+    }
+}
+
+fn storage_entry(binding: u32, visibility: wgpu::ShaderStages, read_only: bool) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Storage { read_only },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
+fn tex_entry(binding: u32, visibility: wgpu::ShaderStages, sample_type: wgpu::TextureSampleType) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty: wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn storage_tex_entry(binding: u32, format: wgpu::TextureFormat) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::StorageTexture {
+            access: wgpu::StorageTextureAccess::WriteOnly,
+            format,
+            view_dimension: wgpu::TextureViewDimension::D2,
+        },
+        count: None,
+    }
+}

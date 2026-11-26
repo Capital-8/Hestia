@@ -307,6 +307,79 @@ pub const IES_TEXTURE_HEIGHT: u32 = 64;
 // (32 × 128 × 64 × 2 B = 512 KiB), acima do que um projeto real usa e muito abaixo dos 255 do Enscape.
 pub const IES_PROFILE_MAX: u32 = 32;
 
+// --- DDGI: cache de irradiância em sondas de mundo (F5-DDGI: `ddgi.rs`, `ddgi_cpu.rs`) ------
+
+// fonte: Majercik et al. (JCGT 2019, DDGI) — resolução da grade de sondas em mundo (16×16×8 = 2048 sondas).
+pub const DDGI_GRID_X: u32 = 16;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — eixo Y da grade de sondas.
+pub const DDGI_GRID_Y: u32 = 16;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — eixo Z (vertical) da grade de sondas.
+pub const DDGI_GRID_Z: u32 = 8;
+// fonte: layout compacto do atlas de sondas — 64 colunas × 32 linhas = 2048 tiles (`z * GRID_Y + y`, `x`).
+pub const DDGI_ATLAS_COLS: u32 = 64;
+// fonte: layout compacto do atlas de sondas — 32 linhas de tiles no atlas 2D.
+pub const DDGI_ATLAS_ROWS: u32 = 32;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — miolo octaédrico 6×6 da irradiância difusa por sonda.
+pub const DDGI_IRRAD_INNER: u32 = 6;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — tile 8×8 com 1 texel de borda octaédrica espelhada para filtro linear.
+pub const DDGI_IRRAD_TILE: u32 = 8;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — miolo octaédrico 14×14 da visibilidade radial (dist, dist²).
+pub const DDGI_DEPTH_INNER: u32 = 14;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — tile 16×16 com 1 texel de borda octaédrica espelhada para Chebyshev.
+pub const DDGI_DEPTH_TILE: u32 = 16;
+// fonte: calibre de interiores/exteriores W37 — espaçamento mínimo entre sondas (0,45 m) em salas pequenas.
+pub const DDGI_MIN_SPACING_M: f32 = 0.45;
+// fonte: calibre de interiores/exteriores W37 — espaçamento máximo entre sondas (3,5 m) em sítios amplos.
+pub const DDGI_MAX_SPACING_M: f32 = 3.5;
+// fonte: calibre W37 — folga horizontal (m) ao redor do AABB da cena para cobrir cantos e tetos.
+pub const DDGI_VOLUME_PAD_XY_M: f32 = 1.5;
+// fonte: calibre W37 — folga vertical (m) acima/abaixo do AABB da cena.
+pub const DDGI_VOLUME_PAD_Z_M: f32 = 1.0;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — curva perceptual γ = 2,0 na integração/amostragem da irradiância.
+pub const DDGI_GAMMA: f32 = 2.0;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — expoente cosseno^32 na filtragem de profundidade (cone ~24°, reduz auto-sombra em paredes).
+pub const DDGI_DEPTH_SHARPNESS: f32 = 32.0;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — viés normal (fraç. do menor passo limitado a 1,2 m).
+pub const DDGI_NORMAL_BIAS: f32 = 0.06;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — viés na direção da câmera (fraç. do menor passo limitado a 1,2 m).
+pub const DDGI_VIEW_BIAS: f32 = 0.14;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — histerese temporal estável (96 % histórico, convergência lisa sem manchas nem cintilar).
+pub const DDGI_HYSTERESIS_STEADY: f32 = 0.96;
+// fonte: calibre W37 — histerese rápida (25 % histórico) na troca brusca de horário/luz para adaptar sem apagar o brilho.
+pub const DDGI_HYSTERESIS_FAST: f32 = 0.25;
+// fonte: conservação física de energia (< 1) — ganho do re-rebote múltiplo sobre irradiância do quadro anterior.
+pub const DDGI_MULTIBOUNCE_GAIN: f32 = 0.90;
+// fonte: guarda anti-vagalume (raster units) — teto por amostra de raio de sonda no trace do DDGI.
+pub const DDGI_MAX_RADIANCE: f32 = 12.0;
+// fonte: Majercik et al. (JCGT 2019, DDGI §3.2) — fração de costas acima da qual a sonda é ignorada/realocada.
+pub const DDGI_BACKFACE_THRESHOLD: f32 = 0.25;
+// fonte: Majercik et al. (JGT/SIGGRAPH 2020, DDGI relocation) — deslocamento máximo (±0,45 passo) fora de paredes sólidas.
+pub const DDGI_RELOCATE_MAX_FRAC: f32 = 0.45;
+// fonte: orçamento W37 (≤ 2,5 ms a 720p em RX 580) — 32 sondas × 48 raios em prévia com câmera andando (1 536 raios/quadro).
+pub const DDGI_PROBES_MOVING: u32 = 32;
+// fonte: orçamento W37 — 48 raios por sonda em movimento.
+pub const DDGI_RAYS_MOVING: u32 = 48;
+// fonte: orçamento W37 — 96 sondas × 96 raios com câmera parada em balanced (refinamento progressivo mais liso).
+pub const DDGI_PROBES_STILL: u32 = 96;
+// fonte: orçamento W37 — 96 raios por sonda com câmera parada (reduz ruído/manchas em interiores).
+pub const DDGI_RAYS_STILL: u32 = 96;
+// fonte: orçamento W37 — 128 sondas por quadro em prévia high/ultra.
+pub const DDGI_PROBES_HIGH: u32 = 128;
+// fonte: orçamento W37 — 64 raios por sonda em prévia high/ultra.
+pub const DDGI_RAYS_HIGH: u32 = 64;
+// fonte: captura still W37 — 256 sondas × 128 raios por despacho no preparo do still.
+pub const DDGI_PROBES_CAPTURE: u32 = 256;
+// fonte: captura still W37 — 128 raios por sonda no preparo do still.
+pub const DDGI_RAYS_CAPTURE: u32 = 128;
+// fonte: captura still W37 — 8 passadas completas multi-rebote (1 024 raios estratificados/sonda) antes das amostras jitteradas.
+pub const DDGI_CAPTURE_PASSES: u32 = 8;
+// fonte: custo limitado por raio no DDGI — até 16 luzes pontuais/spot mais importantes avaliadas por rebote.
+pub const DDGI_MAX_POINT_LIGHTS: u32 = 16;
+// fonte: custo limitado por raio no DDGI — até 8 luzes de área avaliadas por rebote.
+pub const DDGI_MAX_AREA_LIGHTS: u32 = 8;
+// fonte: estrutural (wavefront GCN 64) — tamanho do grupo de trabalho do compute de traço do DDGI.
+pub const DDGI_LOCAL_SIZE: u32 = 64;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.

@@ -141,6 +141,89 @@ fn main() {
     std::fs::write(&json_path, format!("{texto}\n")).unwrap_or_else(|error| panic!("{}: {error}", json_path.display()));
     eprintln!("JSON: {} (todas as medições com 3 casas)", json_path.display());
 
+    // Medição isolada da GI mundial (DDGI, W37) a 1280×720 em balanced (parada × andando × desligada).
+    snapshot.lights.clear();
+    let medir_gi = |graph: &mut FrameGraph, gi_on: Option<bool>, move_cam: bool| -> (f64, f64) {
+        graph.set_gi_override(gi_on);
+        let mut cam = snapshot.camera;
+        for f in 0..aquecimento {
+            if move_cam {
+                let ang = f as f32 * 0.03;
+                cam.position.x = snapshot.camera.position.x + ang.sin() * 0.35;
+                cam.position.y = snapshot.camera.position.y + ang.cos() * 0.35;
+            }
+            graph.run_frame(&snapshot, &cam, &settings).expect("aquecimento gi");
+        }
+        let mut samples = Vec::with_capacity(quadros as usize);
+        for f in 0..quadros {
+            if move_cam {
+                let ang = (aquecimento + f) as f32 * 0.03;
+                cam.position.x = snapshot.camera.position.x + ang.sin() * 0.35;
+                cam.position.y = snapshot.camera.position.y + ang.cos() * 0.35;
+            }
+            let started = Instant::now();
+            graph.run_frame(&snapshot, &cam, &settings).expect("medida gi");
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        (mediana(&samples).expect("amostras"), p95(&samples).expect("amostras"))
+    };
+    let (off_still_med, off_still_p95) = medir_gi(&mut graph, Some(false), false);
+    let (still_med, still_p95) = medir_gi(&mut graph, Some(true), false);
+    let (off_move_med, off_move_p95) = medir_gi(&mut graph, Some(false), true);
+    let (move_med, move_p95) = medir_gi(&mut graph, Some(true), true);
+    let (ddgi_tex_b, ddgi_buf_b) = graph.ddgi_memory_bytes();
+    graph.set_gi_override(None);
+    println!();
+    println!("GI DDGI isolada (balanced @ {LARGURA}×{ALTURA}):");
+    println!("- desligada (parada): mediana {off_still_med:.2} ms · p95 {off_still_p95:.2} ms");
+    println!(
+        "- câmera parada (GI ON): mediana {still_med:.2} ms (delta {:+.2} ms) · p95 {still_p95:.2} ms",
+        still_med - off_still_med
+    );
+    println!("- desligada (movendo): mediana {off_move_med:.2} ms · p95 {off_move_p95:.2} ms");
+    println!(
+        "- câmera movendo (GI ON): mediana {move_med:.2} ms (delta {:+.2} ms) · p95 {move_p95:.2} ms",
+        move_med - off_move_med
+    );
+    println!(
+        "- VRAM DDGI: {:.2} MiB ({:.2} MiB texturas + {:.2} MiB buffers)",
+        (ddgi_tex_b + ddgi_buf_b) as f64 / (1024.0 * 1024.0),
+        ddgi_tex_b as f64 / (1024.0 * 1024.0),
+        ddgi_buf_b as f64 / (1024.0 * 1024.0),
+    );
+
+    // Medição isolada das nuvens com a câmera em movimento (cruzando x=0 e orbitando, W37 rodada 2).
+    let medir_nuvens_movendo = |graph: &mut FrameGraph, clouds_on: bool| -> (f64, f64) {
+        let mut st = settings.clone();
+        st.atmosphere.clouds.density = if clouds_on { 0.4 } else { 0.0 };
+        let mut cam = snapshot.camera;
+        for f in 0..aquecimento {
+            let ang = f as f32 * 0.03;
+            cam.position.x = snapshot.camera.position.x + ang.sin() * 0.35;
+            cam.position.y = snapshot.camera.position.y + ang.cos() * 0.35;
+            graph.run_frame(&snapshot, &cam, &st).expect("aquecimento nuvens movendo");
+        }
+        let mut samples = Vec::with_capacity(quadros as usize);
+        for f in 0..quadros {
+            let ang = (aquecimento + f) as f32 * 0.03;
+            cam.position.x = snapshot.camera.position.x + ang.sin() * 0.35;
+            cam.position.y = snapshot.camera.position.y + ang.cos() * 0.35;
+            let started = Instant::now();
+            graph.run_frame(&snapshot, &cam, &st).expect("medida nuvens movendo");
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        (mediana(&samples).expect("amostras"), p95(&samples).expect("amostras"))
+    };
+    let (cld_off_med, cld_off_p95) = medir_nuvens_movendo(&mut graph, false);
+    let (cld_on_med, cld_on_p95) = medir_nuvens_movendo(&mut graph, true);
+    println!();
+    println!("Nuvens com câmera em movimento (balanced @ {LARGURA}×{ALTURA}):");
+    println!("- nuvens OFF (movendo): mediana {cld_off_med:.2} ms · p95 {cld_off_p95:.2} ms");
+    println!(
+        "- nuvens ON (movendo): mediana {cld_on_med:.2} ms (delta {:+.2} ms) · p95 {cld_on_p95:.2} ms",
+        cld_on_med - cld_off_med
+    );
+
     if codigo_saida != 0 {
         std::process::exit(codigo_saida);
     }

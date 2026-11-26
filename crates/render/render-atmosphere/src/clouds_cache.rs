@@ -169,10 +169,18 @@ pub fn shadow_uv(world: [f32; 3], center: [f32; 2], extent: f32) -> [f32; 2] {
     [(world[0] - center[0]) / extent + 0.5, (world[1] - center[1]) / extent + 0.5]
 }
 
+fn canonical_zero(value: f32) -> f32 {
+    if value == 0.0 {
+        0.0
+    } else {
+        value
+    }
+}
+
 /// Centro do mapa de sombra: a câmera encaixada na grade de 256 m (chave de cache estável).
 #[must_use]
 pub fn shadow_center(camera: [f32; 3]) -> [f32; 2] {
-    let snap = |value: f32| (value / CLOUD_SHADOW_CENTER_SNAP_M).round() * CLOUD_SHADOW_CENTER_SNAP_M;
+    let snap = |value: f32| canonical_zero((value / CLOUD_SHADOW_CENTER_SNAP_M).round() * CLOUD_SHADOW_CENTER_SNAP_M);
     [snap(camera[0]), snap(camera[1])]
 }
 
@@ -217,7 +225,7 @@ impl CloudCacheKey {
 }
 
 fn mix(hash: &mut u64, value: f32) {
-    for byte in value.to_bits().to_le_bytes() {
+    for byte in canonical_zero(value).to_bits().to_le_bytes() {
         *hash = (*hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
 }
@@ -426,5 +434,17 @@ mod tests {
         let frames_per_pass = blocks.div_ceil(CLOUD_CACHE_BLOCKS_PER_FRAME);
         assert_eq!(frames_per_pass, 16);
         assert_eq!(frames_per_pass * CLOUD_CACHE_ACCUM_SAMPLES, 64);
+    }
+
+    #[test]
+    fn shadow_center_canoniza_zero_negativo() {
+        let neg = shadow_center([-0.1, -0.1, 1.6]);
+        let pos = shadow_center([0.1, 0.1, 1.6]);
+        assert_eq!(neg[0].to_bits(), 0.0_f32.to_bits());
+        assert_eq!(neg[1].to_bits(), 0.0_f32.to_bits());
+        assert_eq!(neg[0].to_bits(), pos[0].to_bits());
+        let p = params(0.4);
+        let l = lighting();
+        assert_eq!(cache_key(&p, &l, 48, 8, neg), cache_key(&p, &l, 48, 8, pos));
     }
 }

@@ -1,0 +1,255 @@
+// DDGI Composite (`vs_ddgi_composite` / `fs_ddgi_composite`): aplica a irradiância das sondas
+// em resolução cheia com filtro trilinear, peso de costas suave e teste de Chebyshev, somando ao HDR.
+
+struct Frame {
+    view_proj: mat4x4<f32>,
+    inv_view_proj: mat4x4<f32>,
+    camera_pos: vec4<f32>,
+    sun_dir: vec4<f32>,
+    sun_color: vec4<f32>,
+    sky_zenith: vec4<f32>,
+    sky_horizon: vec4<f32>,
+    depth_ab: vec4<f32>,
+    lighting: vec4<f32>,
+    screen: vec4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    jitter: vec4<f32>,
+};
+
+struct DdgiFrame {
+    grid_origin: vec4<f32>,
+    grid_spacing: vec4<f32>,
+    grid_counts: vec4<u32>,
+    dispatch: vec4<u32>,
+    params: vec4<f32>,
+    bias: vec4<f32>,
+    sun_dir: vec4<f32>,
+    sun_color: vec4<f32>,
+    sky_zenith: vec4<f32>,
+    sky_horizon: vec4<f32>,
+    ground_color: vec4<f32>,
+    rotation: vec4<f32>,
+    atlas: vec4<u32>,
+};
+
+@group(0) @binding(0) var<uniform> frame: Frame;
+
+@group(1) @binding(0) var gbuffer_albedo: texture_2d<f32>;
+@group(1) @binding(1) var gbuffer_material: texture_2d<f32>;
+@group(1) @binding(2) var gbuffer_depth: texture_depth_2d;
+@group(1) @binding(3) var gbuffer_normal_rough: texture_2d<f32>;
+@group(1) @binding(4) var gbuffer_geom_normal: texture_2d<f32>;
+@group(1) @binding(5) var ao_texture: texture_2d<f32>;
+@group(1) @binding(6) var<uniform> ambient_sh: array<vec4<f32>, 9>;
+
+@group(2) @binding(0) var<uniform> ddgi: DdgiFrame;
+@group(2) @binding(1) var ddgi_irradiance: texture_2d<f32>;
+@group(2) @binding(2) var ddgi_depth: texture_2d<f32>;
+@group(2) @binding(3) var atlas_sampler: sampler;
+@group(2) @binding(4) var<storage, read> probe_offsets: array<vec4<f32>>;
+
+const PI: f32 = 3.14159265358979;
+const DDGI_IRRAD_INNER: u32 = 6u;
+const DDGI_DEPTH_INNER: u32 = 14u;
+
+@vertex
+fn vs_ddgi_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
+    let corner = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+    return vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
+}
+
+fn sign_nz(v: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
+}
+
+fn oct_decode_comp(e: vec2<f32>) -> vec3<f32> {
+    var n = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) {
+        let folded = (vec2<f32>(1.0) - abs(n.yx)) * sign_nz(n.xy);
+        n = vec3<f32>(folded, n.z);
+    }
+    return normalize(n);
+}
+
+fn oct_encode_comp(n: vec3<f32>) -> vec2<f32> {
+    let s = max(abs(n.x) + abs(n.y) + abs(n.z), 1e-8);
+    var p = n.xy / s;
+    if (n.z < 0.0) {
+        p = (vec2<f32>(1.0) - abs(p.yx)) * sign_nz(p);
+    }
+    return p;
+}
+
+fn atlas_uv_comp(probe_index: u32, dir: vec3<f32>, inner_size: u32, tile_size: u32) -> vec2<f32> {
+    let cols = ddgi.atlas.x;
+    let rows = ddgi.atlas.y;
+    let oct = oct_encode_comp(normalize(dir));
+    let col = probe_index % cols;
+    let row = probe_index / cols;
+    let u = 1.0 + (oct.x * 0.5 + 0.5) * f32(inner_size);
+    let v = 1.0 + (oct.y * 0.5 + 0.5) * f32(inner_size);
+    return vec2<f32>(
+        (f32(col * tile_size) + u) / f32(cols * tile_size),
+        (f32(row * tile_size) + v) / f32(rows * tile_size),
+    );
+}
+
+fn world_from_depth_comp(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
+    let uv = pixel * frame.screen.zw;
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - frame.jitter.xy;
+    let clip = vec4<f32>(ndc, depth, 1.0);
+    let world = frame.inv_view_proj * clip;
+    return world.xyz / world.w;
+}
+
+fn sh9_basis_comp(n: vec3<f32>) -> array<f32, 9> {
+    return array<f32, 9>(
+        0.2820948,
+        0.4886025 * n.y,
+        0.4886025 * n.z,
+        0.4886025 * n.x,
+        1.0925484 * n.x * n.y,
+        1.0925484 * n.y * n.z,
+        0.3153916 * (3.0 * n.z * n.z - 1.0),
+        1.0925484 * n.x * n.z,
+        0.5462742 * (n.x * n.x - n.y * n.y),
+    );
+}
+
+fn sh9_fallback(bent: vec3<f32>) -> vec3<f32> {
+    let basis = sh9_basis_comp(bent);
+    var out = vec3<f32>(0.0);
+    for (var k = 0u; k < 9u; k = k + 1u) {
+        out = out + ambient_sh[k].xyz * basis[k];
+    }
+    let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
+    return (max(out, vec3<f32>(0.0)) / PI + vec3<f32>(0.008, 0.011, 0.018) * night) * ddgi.params.w;
+}
+
+fn volume_fade(rel: vec3<f32>) -> f32 {
+    let max_coord = vec3<f32>(ddgi.grid_counts.xyz) - vec3<f32>(1.0);
+    let d_lo = min(min(rel.x, rel.y), rel.z);
+    let d_hi = min(min(max_coord.x - rel.x, max_coord.y - rel.y), max_coord.z - rel.z);
+    return clamp(min(d_lo, d_hi), 0.0, 1.0);
+}
+
+fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: vec3<f32>, bent: vec3<f32>) -> vec3<f32> {
+    let min_step = min(min(ddgi.grid_spacing.x, ddgi.grid_spacing.y), ddgi.grid_spacing.z);
+    let bias_step = min(min_step, 1.2);
+    let bias_vec = (geom_n * ddgi.bias.x + view * ddgi.bias.y) * bias_step;
+    let sample_pos = world_pos + bias_vec;
+    let rel = (sample_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
+    let fade = volume_fade(rel);
+    if (fade <= 0.0) {
+        return sh9_fallback(bent);
+    }
+
+    let base = clamp(vec3<i32>(floor(rel)), vec3<i32>(0), vec3<i32>(ddgi.grid_counts.xyz) - vec3<i32>(2));
+    let alpha = clamp(rel - vec3<f32>(base), vec3<f32>(0.0), vec3<f32>(1.0));
+    let gx = i32(ddgi.grid_counts.x);
+    let gy = i32(ddgi.grid_counts.y);
+    var sum_irr = vec3<f32>(0.0);
+    var sum_w = 0.0;
+    var any_init = false;
+
+    let oct_n = oct_encode_comp(normalize(normal));
+    let u_n = 1.0 + (oct_n.x * 0.5 + 0.5) * f32(DDGI_IRRAD_INNER);
+    let v_n = 1.0 + (oct_n.y * 0.5 + 0.5) * f32(DDGI_IRRAD_INNER);
+    let irrad_cols = ddgi.atlas.x;
+    let inv_irrad_size = vec2<f32>(1.0 / f32(irrad_cols * ddgi.atlas.z), 1.0 / f32(ddgi.atlas.y * ddgi.atlas.z));
+
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
+        let p_coord = base + off;
+        let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
+        let po = probe_offsets[probe_idx];
+        if (abs(po.w) > 0.5) {
+            any_init = true;
+        }
+        if (po.w <= 0.5) {
+            continue;
+        }
+        let probe_pos = ddgi.grid_origin.xyz + vec3<f32>(p_coord) * ddgi.grid_spacing.xyz + po.xyz;
+
+        let unbias_to_probe = probe_pos - world_pos;
+        let dir_unbias = select(normal, unbias_to_probe / max(length(unbias_to_probe), 1e-4), dot(unbias_to_probe, unbias_to_probe) > 1e-8);
+        let bias_to_probe = probe_pos - sample_pos;
+        let dist = length(bias_to_probe);
+        let dir_bias = select(-dir_unbias, -bias_to_probe / dist, dist > 1e-4);
+
+        let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
+            * select(1.0 - alpha.y, alpha.y, off.y == 1)
+            * select(1.0 - alpha.z, alpha.z, off.z == 1);
+        let front_plane = clamp((dot(dir_unbias, geom_n) + 0.15) / 0.20, 0.0, 1.0);
+        let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
+        let smooth_back = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
+        var w = (smooth_back * smooth_back) * plane_gate;
+
+        let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
+        let moments = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0).rg;
+        if (dist > moments.x) {
+            let variance = max(moments.y - moments.x * moments.x, 0.012);
+            let delta = dist - moments.x;
+            let cheb = variance / (variance + delta * delta);
+            w = w * max(cheb * cheb * cheb, 0.0);
+        }
+
+        let crush = 0.12;
+        if (w < crush) {
+            w = w * (w / crush);
+        }
+        w = w * trilinear;
+        if (w <= 1e-5) {
+            continue;
+        }
+
+        let col_i = probe_idx % irrad_cols;
+        let row_i = probe_idx / irrad_cols;
+        let uv_i = vec2<f32>(f32(col_i * ddgi.atlas.z) + u_n, f32(row_i * ddgi.atlas.z) + v_n) * inv_irrad_size;
+        let irr_enc = max(textureSampleLevel(ddgi_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
+        let irr = irr_enc * irr_enc;
+        sum_irr = sum_irr + irr * w;
+        sum_w = sum_w + w;
+    }
+
+    if (sum_w <= 1e-6) {
+        return select(sh9_fallback(bent), vec3<f32>(0.0), any_init);
+    }
+    let ddgi_irr = sum_irr / sum_w;
+    if (fade >= 1.0) {
+        return ddgi_irr;
+    }
+    return mix(sh9_fallback(bent), ddgi_irr, fade);
+}
+
+@fragment
+fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let coord = vec2<i32>(clamp(position.xy, vec2<f32>(0.0), frame.screen.xy - vec2<f32>(1.0)));
+    let raw = textureLoad(gbuffer_depth, coord, 0);
+    if (raw <= 0.0) {
+        return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+    }
+    let normal_rough = textureLoad(gbuffer_normal_rough, coord, 0);
+    let normal = normalize(normal_rough.xyz);
+    let roughness = clamp(normal_rough.w, 0.0, 1.0);
+    var geom_n = oct_decode_comp(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+    let world = world_from_depth_comp(position.xy, raw);
+    let view = normalize(frame.camera_pos.xyz - world);
+    if (dot(geom_n, view) < 0.0) {
+        geom_n = -geom_n;
+    }
+    let albedo_sample = textureLoad(gbuffer_albedo, coord, 0);
+    let albedo = albedo_sample.rgb;
+    let material_ao = albedo_sample.a;
+    let metalness = textureLoad(gbuffer_material, coord, 0).r;
+    let occlusion = textureLoad(ao_texture, coord, 0);
+    let ao = clamp(clamp(occlusion.a, 0.0, 1.0) * material_ao, 0.0, 1.0);
+    let bent_len = length(occlusion.xyz);
+    let bent = select(normal, occlusion.xyz / bent_len, bent_len > 1e-6);
+
+    let irradiance = eval_ddgi(world, normal, geom_n, view, bent);
+    let rough_spec_mix = 1.0 - (1.0 - roughness) * (1.0 - roughness);
+    let f0_est = vec3<f32>(0.04) * (1.0 - metalness) + albedo * metalness;
+    let rough_spec = f0_est * (0.35 * rough_spec_mix);
+    return vec4<f32>((albedo * (1.0 - metalness) + rough_spec) * irradiance * ao, 0.0);
+}

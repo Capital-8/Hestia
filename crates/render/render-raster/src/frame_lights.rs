@@ -398,6 +398,30 @@ impl FrameLights {
         self.height = height;
     }
 
+    /// Buffer de contagem das luzes pontuais/spot (`LightsCount`, read-only no compute).
+    #[must_use]
+    pub fn point_count_buffer(&self) -> &wgpu::Buffer {
+        &self.point_count
+    }
+
+    /// Storage buffer das luzes pontuais/spot empacotadas (`GpuLight`).
+    #[must_use]
+    pub fn point_storage_buffer(&self) -> &wgpu::Buffer {
+        &self.point_storage
+    }
+
+    /// Buffer de contagem das luzes de área (`AreaLightsCount`, read-only no compute).
+    #[must_use]
+    pub fn area_count_buffer(&self) -> &wgpu::Buffer {
+        &self.area_count
+    }
+
+    /// Storage buffer das luzes de área empacotadas (`GpuAreaLight`).
+    #[must_use]
+    pub fn area_storage_buffer(&self) -> &wgpu::Buffer {
+        &self.area_storage
+    }
+
     /// Bind group do grupo 3 (contagens, storages das luzes, máscaras e perfis IES).
     #[must_use]
     pub fn bind_group(&self) -> &wgpu::BindGroup {

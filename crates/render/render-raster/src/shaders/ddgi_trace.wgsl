@@ -1,0 +1,286 @@
+// DDGI Trace (`cs_ddgi_trace`): traça raios das sondas em mundo contra o BVH + chão + luzes + multibounce.
+// Concatenado após `rt_core.wgsl`, `lights.wgsl` e `area_lights.wgsl` (não redeclara seus structs/constantes).
+
+struct GpuTriSurface {
+    albedo_metal: vec4<f32>,
+    emissive_flags: vec4<f32>,
+    normal_pad: vec4<f32>,
+};
+
+struct DdgiRayHit {
+    rad_dist: vec4<f32>,
+    dir_pad: vec4<f32>,
+};
+
+struct DdgiFrame {
+    grid_origin: vec4<f32>,
+    grid_spacing: vec4<f32>,
+    grid_counts: vec4<u32>,
+    dispatch: vec4<u32>,
+    params: vec4<f32>,
+    bias: vec4<f32>,
+    sun_dir: vec4<f32>,
+    sun_color: vec4<f32>,
+    sky_zenith: vec4<f32>,
+    sky_horizon: vec4<f32>,
+    ground_color: vec4<f32>,
+    rotation: vec4<f32>,
+    atlas: vec4<u32>,
+};
+
+@group(0) @binding(0) var<uniform> ddgi: DdgiFrame;
+@group(0) @binding(1) var<storage, read> nodes: array<Node>;
+@group(0) @binding(2) var<storage, read> tris: array<Tri>;
+@group(0) @binding(3) var<storage, read> tri_surfaces: array<GpuTriSurface>;
+@group(0) @binding(4) var<storage, read> probe_offsets: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read_write> ray_hits: array<DdgiRayHit>;
+
+@group(1) @binding(0) var<uniform> lights_count: LightsCount;
+@group(1) @binding(1) var<storage, read> lights: array<GpuLight>;
+@group(1) @binding(2) var<uniform> area_lights_count: AreaLightsCount;
+@group(1) @binding(3) var<storage, read> area_lights: array<GpuAreaLight>;
+
+@group(2) @binding(0) var prev_irradiance: texture_2d<f32>;
+@group(2) @binding(1) var prev_depth: texture_2d<f32>;
+@group(2) @binding(2) var atlas_sampler: sampler;
+
+const DDGI_TAU: f32 = 6.283185307179586;
+const DDGI_PHI_GOLDEN: f32 = 0.6180339887498949;
+const DDGI_MAX_DIST: f32 = 200.0;
+const DDGI_MAX_POINT_LIGHTS: u32 = 16u;
+const DDGI_MAX_AREA_LIGHTS: u32 = 8u;
+const DDGI_IRRAD_INNER: u32 = 6u;
+const DDGI_DEPTH_INNER: u32 = 14u;
+const DDGI_GROUND_Z_M: f32 = -0.01;
+const DDGI_WORKGROUP_SIZE: u32 = 64u;
+const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
+
+fn ddgi_fibonacci(index: u32, count: u32, probe_idx: u32) -> vec3<f32> {
+    let n = max(f32(count), 1.0);
+    let phi = DDGI_TAU * fract(f32(index) * DDGI_PHI_GOLDEN + f32(probe_idx) * 0.7548776662);
+    let z = 1.0 - (2.0 * f32(index) + 1.0) / n;
+    let r = sqrt(max(1.0 - z * z, 0.0));
+    return vec3<f32>(cos(phi) * r, sin(phi) * r, z);
+}
+
+fn ddgi_rotate_quat(v: vec3<f32>, q: vec4<f32>) -> vec3<f32> {
+    let uv = cross(q.xyz, v);
+    let uuv = cross(q.xyz, uv);
+    return v + 2.0 * (q.w * uv + uuv);
+}
+
+fn ddgi_sign_nz(v: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
+}
+
+fn ddgi_oct_encode(n: vec3<f32>) -> vec2<f32> {
+    let s = max(abs(n.x) + abs(n.y) + abs(n.z), 1e-8);
+    var p = n.xy / s;
+    if (n.z < 0.0) {
+        p = (vec2<f32>(1.0) - abs(p.yx)) * ddgi_sign_nz(p);
+    }
+    return p;
+}
+
+fn ddgi_atlas_uv(probe_index: u32, dir: vec3<f32>, inner_size: u32, tile_size: u32) -> vec2<f32> {
+    let cols = ddgi.atlas.x;
+    let rows = ddgi.atlas.y;
+    let oct = ddgi_oct_encode(normalize(dir));
+    let col = probe_index % cols;
+    let row = probe_index / cols;
+    let u = 1.0 + (oct.x * 0.5 + 0.5) * f32(inner_size);
+    let v = 1.0 + (oct.y * 0.5 + 0.5) * f32(inner_size);
+    return vec2<f32>(
+        (f32(col * tile_size) + u) / f32(cols * tile_size),
+        (f32(row * tile_size) + v) / f32(rows * tile_size),
+    );
+}
+
+fn ddgi_sky_miss(dir: vec3<f32>) -> vec3<f32> {
+    let t = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
+    let sky_rad = mix(ddgi.sky_horizon.rgb, ddgi.sky_zenith.rgb, pow(t, 0.65));
+    let night = ddgi.sky_zenith.w;
+    let moonlight = vec3<f32>(0.008, 0.011, 0.018) * night;
+    return (sky_rad + moonlight) * ddgi.params.w;
+}
+
+fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+    let rel = (world_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
+    let max_idx = vec3<f32>(ddgi.grid_counts.xyz) - vec3<f32>(1.0);
+    if (any(rel < vec3<f32>(0.0)) || any(rel > max_idx)) {
+        return ddgi_sky_miss(normal);
+    }
+    let base = clamp(vec3<i32>(floor(rel)), vec3<i32>(0), vec3<i32>(ddgi.grid_counts.xyz) - vec3<i32>(2));
+    let alpha = clamp(rel - vec3<f32>(base), vec3<f32>(0.0), vec3<f32>(1.0));
+    let gx = i32(ddgi.grid_counts.x);
+    let gy = i32(ddgi.grid_counts.y);
+    var sum_irr = vec3<f32>(0.0);
+    var sum_w = 0.0;
+    for (var i = 0u; i < 8u; i = i + 1u) {
+        let off = vec3<i32>(i32(i & 1u), i32((i >> 1u) & 1u), i32((i >> 2u) & 1u));
+        let p_coord = base + off;
+        let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
+        let po = probe_offsets[probe_idx];
+        if (po.w <= 0.5) {
+            continue;
+        }
+        let probe_pos = ddgi.grid_origin.xyz + vec3<f32>(p_coord) * ddgi.grid_spacing.xyz + po.xyz;
+        let to_probe = probe_pos - world_pos;
+        let dist = length(to_probe);
+        let dir_to_probe = select(normal, to_probe / dist, dist > 1e-4);
+        let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
+            * select(1.0 - alpha.y, alpha.y, off.y == 1)
+            * select(1.0 - alpha.z, alpha.z, off.z == 1);
+        let front_plane = clamp((dot(dir_to_probe, normal) + 0.15) / 0.20, 0.0, 1.0);
+        let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
+        let backface = max(dot(dir_to_probe, normal) * 0.5 + 0.5, 0.0);
+        var w = (backface * backface) * plane_gate;
+        let uv_d = ddgi_atlas_uv(probe_idx, -dir_to_probe, DDGI_DEPTH_INNER, ddgi.atlas.w);
+        let moments = textureSampleLevel(prev_depth, atlas_sampler, uv_d, 0.0).rg;
+        if (dist > moments.x) {
+            let variance = max(moments.y - moments.x * moments.x, 0.012);
+            let delta = dist - moments.x;
+            let cheb = variance / (variance + delta * delta);
+            w = w * max(cheb * cheb * cheb, 0.0);
+        }
+        w = w * trilinear;
+        let uv_i = ddgi_atlas_uv(probe_idx, normal, DDGI_IRRAD_INNER, ddgi.atlas.z);
+        let irr_enc = max(textureSampleLevel(prev_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
+        let irr = irr_enc * irr_enc;
+        sum_irr = sum_irr + irr * w;
+        sum_w = sum_w + w;
+    }
+    if (sum_w <= 1e-6) {
+        return vec3<f32>(0.0);
+    }
+    return sum_irr / sum_w;
+}
+
+@compute @workgroup_size(64, 1, 1)
+fn cs_ddgi_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let idx = gid.x;
+    let total_rays = ddgi.dispatch.y * ddgi.dispatch.z;
+    if (idx >= total_rays) {
+        return;
+    }
+    let local_probe = idx / ddgi.dispatch.z;
+    let ray_idx = idx % ddgi.dispatch.z;
+    let probe_idx = (ddgi.dispatch.x + local_probe) % ddgi.grid_counts.w;
+
+    let gx = ddgi.grid_counts.x;
+    let gy = ddgi.grid_counts.y;
+    let pz = probe_idx / (gx * gy);
+    let rem = probe_idx - pz * gx * gy;
+    let py = rem / gx;
+    let px = rem - py * gx;
+    let base_pos = ddgi.grid_origin.xyz + vec3<f32>(f32(px), f32(py), f32(pz)) * ddgi.grid_spacing.xyz;
+    let probe_pos = base_pos + probe_offsets[probe_idx].xyz;
+
+    let dir = normalize(ddgi_rotate_quat(ddgi_fibonacci(ray_idx, ddgi.dispatch.z, probe_idx), ddgi.rotation));
+    let tr = traverse(probe_pos, dir, 1e-3, DDGI_MAX_DIST, false);
+
+    var hit_dist = DDGI_MAX_DIST;
+    var hit_tri = false;
+    var hit_ground = false;
+    if (tr.hit.prim != MISS) {
+        hit_dist = tr.hit.t;
+        hit_tri = true;
+    }
+    if (ddgi.sun_dir.w > 0.5 && dir.z < -1e-5) {
+        let tg = (DDGI_GROUND_Z_M - probe_pos.z) / dir.z;
+        if (tg > 1e-3 && tg < hit_dist) {
+            hit_dist = tg;
+            hit_tri = false;
+            hit_ground = true;
+        }
+    }
+
+    if (!hit_tri && !hit_ground) {
+        let sky_rad = min(ddgi_sky_miss(dir), vec3<f32>(ddgi.params.z));
+        ray_hits[idx] = DdgiRayHit(vec4<f32>(sky_rad, DDGI_MAX_DIST), vec4<f32>(dir, 1.0));
+        return;
+    }
+
+    var n_hit = vec3<f32>(0.0, 0.0, 1.0);
+    var albedo = ddgi.ground_color.rgb;
+    var metalness = 0.0;
+    var emissive = vec3<f32>(0.0);
+    if (hit_tri) {
+        let surf = tri_surfaces[tr.hit.prim];
+        let face_n = surf.normal_pad.xyz;
+        let double_sided = surf.emissive_flags.w > 0.5;
+        let from_back = dot(dir, face_n) > 0.0;
+        if (from_back && !double_sided) {
+            ray_hits[idx] = DdgiRayHit(vec4<f32>(0.0, 0.0, 0.0, -0.2 * hit_dist), vec4<f32>(dir, 0.0));
+            return;
+        }
+        n_hit = select(face_n, -face_n, from_back);
+        albedo = surf.albedo_metal.rgb;
+        metalness = surf.albedo_metal.a;
+        emissive = surf.emissive_flags.rgb;
+    }
+
+    let p_hit = probe_pos + dir * hit_dist;
+    let diffuse = albedo * (1.0 - metalness);
+    let p_shadow = p_hit + n_hit * 0.015;
+    var rad = emissive;
+
+    // 1. Luz solar direta com teste de visibilidade no BVH.
+    let sun = normalize(ddgi.sun_dir.xyz);
+    let n_dot_sun = dot(n_hit, sun);
+    if (sun.z > 0.0 && n_dot_sun > 0.0) {
+        let sun_tr = traverse(p_shadow, sun, 1e-3, DDGI_MAX_DIST, true);
+        if (sun_tr.hit.prim == MISS) {
+            rad = rad + diffuse * ddgi.sun_color.rgb * n_dot_sun;
+        }
+    }
+
+    // 2. Luzes pontuais e spot (limitadas ao orçamento por raio).
+    let n_pts = min(lights_count.count.x, DDGI_MAX_POINT_LIGHTS);
+    let light_scale = LIGHT_TO_RASTER_SCALE * ddgi.ground_color.w;
+    for (var i = 0u; i < n_pts; i = i + 1u) {
+        let s = light_incident(p_hit, lights[i]);
+        if (s.visible) {
+            let nl = max(dot(n_hit, s.l), 0.0);
+            if (nl > 0.0) {
+                var vis = true;
+                if ((lights[i].info.x & LIGHT_FLAG_CAST_SHADOW) != 0u) {
+                    let dist_l = length(lights[i].pos_range.xyz - p_hit);
+                    if (dist_l > 0.03) {
+                        let sh = traverse(p_shadow, s.l, 1e-3, dist_l - 0.02, true);
+                        vis = sh.hit.prim == MISS;
+                    }
+                }
+                if (vis) {
+                    rad = rad + diffuse * s.radiance * (nl / AREA_LIGHT_PI * light_scale);
+                }
+            }
+        }
+    }
+
+    // 3. Luzes de área.
+    let n_area = min(area_lights_count.count.x, DDGI_MAX_AREA_LIGHTS);
+    for (var i = 0u; i < n_area; i = i + 1u) {
+        let s = area_light_sample(p_hit, n_hit, -dir, diffuse, vec3<f32>(0.04), 1.0, area_lights[i]);
+        if (s.visible) {
+            var vis = true;
+            if ((area_lights[i].info.y & 1u) != 0u) {
+                let to_area = area_lights[i].pos_halfw.xyz - p_hit;
+                let dist_a = length(to_area);
+                if (dist_a > 0.04) {
+                    let sh = traverse(p_shadow, to_area / dist_a, 1e-3, dist_a - 0.03, true);
+                    vis = sh.hit.prim == MISS;
+                }
+            }
+            if (vis) {
+                rad = rad + s.diffuse * light_scale;
+            }
+        }
+    }
+
+    // 4. Multi-rebote sobre o cache anterior de sondas (conservando energia < 1).
+    let prev_irr = sample_prev_ddgi(p_hit + n_hit * 0.08, n_hit);
+    rad = rad + diffuse * prev_irr * ddgi.params.y;
+    rad = min(max(rad, vec3<f32>(0.0)), vec3<f32>(ddgi.params.z));
+    ray_hits[idx] = DdgiRayHit(vec4<f32>(rad, hit_dist), vec4<f32>(dir, 1.0));
+}

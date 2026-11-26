@@ -3,8 +3,48 @@
 //! A malha de cada entidade visível é assada em mundo pela `transform` (mesma regra do upload da
 //! F1). O chão sintético entra pela mesma função, para que a sombra RT veja o que a CSM vê.
 
+use bytemuck::{Pod, Zeroable};
 use render_core::math::Vec3;
-use render_core::scene::SceneEntity;
+use render_core::scene::{SceneEntity, SceneMaterial, SceneMesh, SceneSnapshot};
+
+use crate::material::MaterialGpu;
+use crate::upload::srgb_hex_to_linear;
+
+/// Propriedades de superfície por triângulo do BVH (`GpuTriSurface`, 48 bytes, `std430`).
+///
+/// Armazena `albedo.rgb + metalness`, `emissive.rgb + double_sided` e `normal.xyz` no mesmo índice
+/// `prim` de [`scene_triangles`], permitindo rebote difuso colorido, teste de frente/verso e
+/// emissivos reais sem texturas por hit.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct GpuTriSurface {
+    /// `rgb` = albedo linear, `a` = metalness em `0..1`.
+    pub albedo_metal: [f32; 4],
+    /// `rgb` = radiância emissiva linear (`cd/m²`), `a` = `1.0` se `double_sided`.
+    pub emissive_flags: [f32; 4],
+    /// `xyz` = normal geométrica unitária da face em mundo, `w` = 0.
+    pub normal_pad: [f32; 4],
+}
+
+impl GpuTriSurface {
+    /// Superfície neutra de fallback (`MaterialGpu::neutral()`).
+    #[must_use]
+    pub fn neutral() -> Self {
+        let m = MaterialGpu::neutral();
+        Self {
+            albedo_metal: [m.color[0], m.color[1], m.color[2], m.params[1]],
+            emissive_flags: [0.0, 0.0, 0.0, 0.0],
+            normal_pad: [0.0, 0.0, 1.0, 0.0],
+        }
+    }
+}
+
+/// Tabela por triângulo alinhada à ordem de [`scene_triangles`] e sua chave FNV-1a.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorldSurfaces {
+    pub surfaces: Vec<GpuTriSurface>,
+    pub key: u64,
+}
 
 /// Triângulos de mundo prontos para `Bvh::build`, mais a chave de mudança da cena.
 #[derive(Debug, Clone, PartialEq)]
@@ -79,4 +119,218 @@ fn fnv_key(positions: &[[f32; 3]], indices: &[u32]) -> u64 {
         mix(i);
     }
     hash
+}
+
+fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -> GpuTriSurface {
+    let Some(mat) = material else {
+        return GpuTriSurface::neutral();
+    };
+    let mut gpu = MaterialGpu::from_material(mat);
+    if let Some(ov) = scene.overrides.get(&mat.id) {
+        if let Some(hex) = ov.color.as_deref() {
+            let linear = srgb_hex_to_linear(hex);
+            gpu.color[0] = linear[0];
+            gpu.color[1] = linear[1];
+            gpu.color[2] = linear[2];
+        }
+    }
+    let e_scale = gpu.emissive[3];
+    GpuTriSurface {
+        albedo_metal: [gpu.color[0], gpu.color[1], gpu.color[2], gpu.params[1]],
+        emissive_flags: [
+            gpu.emissive[0] * e_scale,
+            gpu.emissive[1] * e_scale,
+            gpu.emissive[2] * e_scale,
+            f32::from(u8::from(mat.double_sided)),
+        ],
+        normal_pad: [0.0, 0.0, 1.0, 0.0],
+    }
+}
+
+fn tri_face_normal(positions: &[[f32; 3]], indices: &[u32], tri: usize, flip: bool) -> [f32; 4] {
+    let base = tri * 3;
+    let a = positions[indices[base] as usize];
+    let b = positions[indices[base + 1] as usize];
+    let c = positions[indices[base + 2] as usize];
+    let e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let mut nx = e1[1] * e2[2] - e1[2] * e2[1];
+    let mut ny = e1[2] * e2[0] - e1[0] * e2[2];
+    let mut nz = e1[0] * e2[1] - e1[1] * e2[0];
+    if flip {
+        nx = -nx;
+        ny = -ny;
+        nz = -nz;
+    }
+    let len = (nx * nx + ny * ny + nz * nz).sqrt();
+    if len > 1e-12 {
+        [nx / len, ny / len, nz / len, 0.0]
+    } else {
+        [0.0, 0.0, 1.0, 0.0]
+    }
+}
+
+fn entity_fallback_material<'a>(scene: &'a SceneSnapshot, entity: &SceneEntity) -> Option<&'a SceneMaterial> {
+    let by_id = entity.material_ids.first().and_then(|id| scene.materials.iter().find(|m| m.id == *id));
+    let group_id = entity
+        .mesh
+        .as_ref()
+        .and_then(|mesh| mesh.groups.first())
+        .and_then(|group| group.material_id.as_deref());
+    by_id.or_else(|| group_id.and_then(|id| scene.materials.iter().find(|m| m.id == *id)))
+}
+
+fn append_mesh_surfaces(scene: &SceneSnapshot, entity: &SceneEntity, mesh: &SceneMesh, raw_idx_start: usize, out: &mut Vec<GpuTriSurface>) -> usize {
+    let vertex_count = mesh.positions.len() / 3;
+    let mut world_pos = Vec::with_capacity(vertex_count);
+    for v in 0..vertex_count {
+        let local = Vec3::new(mesh.positions[v * 3], mesh.positions[v * 3 + 1], mesh.positions[v * 3 + 2]);
+        let world = entity.transform.transform_point(local);
+        world_pos.push([world.x, world.y, world.z]);
+    }
+    let local_indices: Vec<u32> = if mesh.indices.is_empty() {
+        (0..vertex_count as u32 / 3 * 3).collect()
+    } else {
+        mesh.indices.iter().copied().filter(|&i| (i as usize) < vertex_count).collect()
+    };
+    let idx_count = local_indices.len();
+    let fallback = resolve_tri_surface(scene, entity_fallback_material(scene, entity));
+    let start_tri = raw_idx_start / 3;
+    let end_tri = (raw_idx_start + idx_count) / 3;
+    let added = end_tri.saturating_sub(start_tri);
+    let base_out = out.len();
+    let flip = entity.transform.determinant() < 0.0;
+    out.resize(base_out + added, fallback);
+    if !mesh.groups.is_empty() {
+        let index_total = mesh.indices.len() as u32;
+        for group in &mesh.groups {
+            let start = group.start.min(index_total);
+            let count = group.count.min(index_total - start);
+            if count == 0 {
+                continue;
+            }
+            let surf = group
+                .material_id
+                .as_deref()
+                .and_then(|id| scene.materials.iter().find(|m| m.id == *id))
+                .map_or(fallback, |m| resolve_tri_surface(scene, Some(m)));
+            let g_start_tri = (start as usize) / 3;
+            let g_end_tri = ((start + count) as usize) / 3;
+            for t in g_start_tri..g_end_tri.min(added) {
+                out[base_out + t] = surf;
+            }
+        }
+    }
+    let carryover = raw_idx_start % 3;
+    if carryover == 0 {
+        for t in 0..added {
+            out[base_out + t].normal_pad = tri_face_normal(&world_pos, &local_indices, t, flip);
+        }
+    }
+    raw_idx_start + idx_count
+}
+
+/// Constrói [`GpuTriSurface`] para cada triângulo de [`scene_triangles`] na mesma ordem de `prim`.
+#[must_use]
+pub fn scene_tri_surfaces(scene: &SceneSnapshot) -> WorldSurfaces {
+    let mut surfaces = Vec::new();
+    let mut raw_idx = 0_usize;
+    for entity in &scene.entities {
+        if !entity.visible {
+            continue;
+        }
+        let Some(mesh) = entity.mesh.as_ref() else {
+            continue;
+        };
+        if mesh.positions.len() < 9 || mesh.positions.len() % 3 != 0 {
+            continue;
+        }
+        raw_idx = append_mesh_surfaces(scene, entity, mesh, raw_idx, &mut surfaces);
+    }
+    let usable_tris = raw_idx / 3;
+    surfaces.truncate(usable_tris);
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut mix = |word: u32| {
+        for byte in word.to_le_bytes() {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for s in &surfaces {
+        for v in s.albedo_metal.iter().chain(s.emissive_flags.iter()).chain(s.normal_pad.iter()) {
+            mix(v.to_bits());
+        }
+    }
+    WorldSurfaces { surfaces, key: hash }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use render_core::scene::{MaterialOverride, MeshGroup, SceneAxes, SceneHash, SceneSnapshot, SceneUnits, Terrain, Visibility};
+    use std::collections::BTreeMap;
+
+    fn empty_scene() -> SceneSnapshot {
+        SceneSnapshot {
+            contract: "render-scene/1.2".into(),
+            project_id: "p".into(),
+            project_name: "p".into(),
+            revision: 1,
+            units: SceneUnits::default(),
+            axes: SceneAxes::default(),
+            scene_hash: SceneHash::sha256("0".repeat(64)),
+            entities: Vec::new(),
+            materials: Vec::new(),
+            textures: Vec::new(),
+            lights: Vec::new(),
+            camera: render_core::Camera::default(),
+            terrain: Terrain::default(),
+            visibility: Visibility::default(),
+            overrides: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn superficies_alinham_com_triangulos_e_aplicam_override() {
+        let mut scene = empty_scene();
+        let mut red = SceneMaterial::renderer_default();
+        red.id = "red".into();
+        red.color = "#ff0000".into();
+        red.double_sided = true;
+        scene.materials.push(red);
+
+        let mut e = SceneEntity::new("wall", "wall");
+        e.material_ids = vec!["red".into()];
+        e.mesh = Some(SceneMesh {
+            positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            groups: vec![MeshGroup {
+                start: 0,
+                count: 6,
+                material_id: Some("red".into()),
+            }],
+            ..SceneMesh::default()
+        });
+        scene.entities.push(e);
+
+        let tris = scene_triangles(scene.entities.iter());
+        let surfs = scene_tri_surfaces(&scene);
+        assert_eq!(surfs.surfaces.len(), tris.indices.len() / 3);
+        assert_eq!(surfs.surfaces.len(), 2);
+        assert!(surfs.surfaces[0].albedo_metal[0] > 0.9);
+        assert!(surfs.surfaces[0].albedo_metal[1] < 1e-4);
+        assert_eq!(surfs.surfaces[0].emissive_flags[3], 1.0);
+
+        let old_key = surfs.key;
+        scene.overrides.insert(
+            "red".into(),
+            MaterialOverride {
+                color: Some("#00ff00".into()),
+                ..MaterialOverride::default()
+            },
+        );
+        let ov_surfs = scene_tri_surfaces(&scene);
+        assert_ne!(ov_surfs.key, old_key);
+        assert!(ov_surfs.surfaces[0].albedo_metal[1] > 0.9);
+        assert!(ov_surfs.surfaces[0].albedo_metal[0] < 1e-4);
+    }
 }
