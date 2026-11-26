@@ -1,17 +1,32 @@
 /**
- * Host da galeria (W10c): comandos Tauri de `desktop/src-tauri/src/render.rs`.
+ * Host da galeria (W10c/W35b): comandos Tauri de `desktop/src-tauri/src/render.rs`.
  *
  * O webview só manda o **nome** do arquivo; o Rust valida (sem separadores, sem `..`, ≤120
- * caracteres, extensão `.png`/`.exr`), resolve tudo dentro de `<Documentos>/Hestia/Renderizacoes`
- * canonicalizada e limita a leitura a 64 MiB. No navegador não há disco: `disponivel() === false` e
- * a galeria mostra a nota honesta em vez de uma grade vazia sem explicação.
+ * caracteres, extensão `.png`/`.exr`), resolve tudo dentro de `<projeto>/Renders` (ou de
+ * `<Documentos>/Hestia/Renderizacoes` quando o projeto ainda não foi salvo) e limita a leitura a
+ * 64 MiB. No navegador não há disco: `disponivel() === false` e a galeria mostra a nota honesta.
+ *
+ * W35b: o contexto do projeto é injetável (teste) e, em produção, vem do editor aberto
+ * (`pastaDoProjetoParaRender`). "Salvar como…", abrir a pasta, preferências e mover capturas
+ * antigas são opcionais na porta para dublês antigos continuarem válidos.
  */
+
+import { editor } from '../../../editor/controller.ts';
+import { normalizarMetadados, type MetadadosCaptura } from '../../../render/captura/metadados.ts';
+import type { PastaProjeto } from '../../../render/captura/pasta.ts';
 
 /** Metadados como o host devolve (`CapturaInfo` com `serde(rename_all = "camelCase")`). */
 export interface CapturaDoHost {
   nome: string;
   tamanhoBytes: number;
   modificadoEpochMs: number;
+  metadados?: MetadadosCaptura | null;
+}
+
+/** Preferências da saída de capturas (`render-preferencias.json` no host). */
+export interface PreferenciasSaida {
+  ultimaPasta?: string;
+  salvarSemPerguntar: boolean;
 }
 
 /** Porta da galeria: injetável no teste (nada de `invoke` real na suíte de CPU). */
@@ -22,9 +37,21 @@ export interface GaleriaHost {
   /** Bytes crus da captura (`Response` do Tauri chega como `ArrayBuffer`). */
   ler(nome: string): Promise<Uint8Array>;
   excluir(nome: string): Promise<void>;
+  /** Pasta de capturas efetiva (projeto ou fallback), já criada. */
+  pastaAtual?(): Promise<string | null>;
+  /** Diálogo "Salvar como…" (ou cópia direta com a preferência ligada); `null` = cancelou. */
+  salvarComo?(nome: string): Promise<string | null>;
+  abrirPasta?(): Promise<void>;
+  preferencias?(): Promise<PreferenciasSaida>;
+  definirSalvarSemPerguntar?(valor: boolean): Promise<void>;
+  /** Move as capturas antigas de Documentos para a pasta do projeto; devolve quantas. */
+  moverDoPadrao?(): Promise<number>;
+  /** Capturas na pasta padrão antiga (para o aviso de mover). */
+  listarPadrao?(): Promise<CapturaDoHost[]>;
 }
 
 type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
+export type ContextoProjeto = () => PastaProjeto | null;
 
 interface JanelaTauri {
   __TAURI__?: { core?: { invoke?: Invoke } };
@@ -49,11 +76,13 @@ function normalizarLista(valor: unknown): CapturaDoHost[] {
     if (item === null || typeof item !== 'object') return [];
     const bruto = item as Record<string, unknown>;
     if (typeof bruto.nome !== 'string' || bruto.nome === '') return [];
+    const metadados = normalizarMetadados(bruto.metadados);
     return [
       {
         nome: bruto.nome,
         tamanhoBytes: numero(bruto.tamanhoBytes),
         modificadoEpochMs: numero(bruto.modificadoEpochMs),
+        ...(metadados ? { metadados } : {}),
       },
     ];
   });
@@ -66,34 +95,73 @@ function bytesDe(valor: unknown): Uint8Array | null {
   return null;
 }
 
+function texto(valor: unknown): string | null {
+  return typeof valor === 'string' && valor !== '' ? valor : null;
+}
+
+function normalizarPreferencias(valor: unknown): PreferenciasSaida {
+  if (valor === null || typeof valor !== 'object') return { salvarSemPerguntar: false };
+  const bruto = valor as Record<string, unknown>;
+  const ultima = texto(bruto.ultimaPasta);
+  return { ...(ultima ? { ultimaPasta: ultima } : {}), salvarSemPerguntar: bruto.salvarSemPerguntar === true };
+}
+
 /** Porta sobre um `invoke` (o teste passa um dublê; em produção é o do Tauri). */
-export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri()): GaleriaHost {
+export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri(), contexto?: ContextoProjeto): GaleriaHost {
   if (!invoke) {
     const semDesktop = (): never => {
       throw new Error('a galeria do disco só existe no app desktop');
     };
     return { disponivel: () => false, listar: async () => semDesktop(), ler: async () => semDesktop(), excluir: async () => semDesktop() };
   }
+  const projeto = (): PastaProjeto | null => contexto?.() ?? null;
+  const comProjeto = (extra: Record<string, unknown>): Record<string, unknown> => {
+    const p = projeto();
+    return p ? { ...extra, projeto: p } : extra;
+  };
   return {
     disponivel: () => true,
     async listar() {
-      return normalizarLista(await invoke('render_listar_capturas'));
+      const p = projeto();
+      return normalizarLista(await invoke('render_listar_capturas', p ? { projeto: p } : undefined));
     },
     async ler(nome) {
-      const bytes = bytesDe(await invoke('render_ler_captura', { nome }));
+      const bytes = bytesDe(await invoke('render_ler_captura', comProjeto({ nome })));
       if (!bytes) throw new Error(`render_ler_captura não devolveu bytes para ${nome}`);
       return bytes;
     },
     async excluir(nome) {
-      await invoke('render_excluir_captura', { nome });
+      await invoke('render_excluir_captura', comProjeto({ nome }));
+    },
+    async pastaAtual() {
+      return texto(await invoke('render_pasta_capturas', comProjeto({})));
+    },
+    async salvarComo(nome) {
+      return texto(await invoke('render_salvar_captura_como', comProjeto({ imagem: nome })));
+    },
+    async abrirPasta() {
+      await invoke('render_abrir_pasta', comProjeto({}));
+    },
+    async preferencias() {
+      return normalizarPreferencias(await invoke('render_preferencias_ler'));
+    },
+    async definirSalvarSemPerguntar(valor) {
+      await invoke('render_preferencias_gravar', { salvarSemPerguntar: valor });
+    },
+    async moverDoPadrao() {
+      const resposta = await invoke('render_mover_capturas_do_padrao', comProjeto({}));
+      return typeof resposta === 'number' && Number.isFinite(resposta) ? resposta : 0;
+    },
+    async listarPadrao() {
+      return normalizarLista(await invoke('render_listar_capturas'));
     },
   };
 }
 
 let hostPadrao: GaleriaHost | null = null;
 
-/** Host memoizado da galeria (o `invoke` é o mesmo em qualquer view). */
+/** Host memoizado da galeria (o `invoke` e o projeto aberto são os mesmos em qualquer view). */
 export function hostDaGaleria(): GaleriaHost {
-  hostPadrao ??= criarHostGaleria();
+  hostPadrao ??= criarHostGaleria(undefined, () => editor.pastaDoProjetoParaRender());
   return hostPadrao;
 }

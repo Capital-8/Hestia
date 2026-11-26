@@ -80,6 +80,8 @@ export interface PortaRender {
   quadroPrevia(nome: string): Promise<Uint8Array | null>;
   /** Pasta padrão das capturas (`<Documentos>/Hestia/Renderizacoes`), já criada; `null` se o host não souber. */
   pastaSaidaPadrao(): Promise<string | null>;
+  /** W35b: pasta de capturas do projeto aberto (`<pasta>/Renders`) ou o padrão, já criada. */
+  pastaCapturas?(projeto: import('./captura/pasta.ts').PastaProjeto | null): Promise<string | null>;
 }
 
 export interface Relogio {

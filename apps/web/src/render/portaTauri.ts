@@ -13,6 +13,7 @@
 
 import { ErroSupervisor } from './erros.ts';
 import type { PortaRender, ProntoSidecar, StatusSidecar } from './supervisor.ts';
+import type { PastaProjeto } from './captura/pasta.ts';
 
 type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
 
@@ -108,6 +109,16 @@ class PortaTauriRender implements PortaRender {
     }
   }
 
+  /** W35b: `<projeto>/Renders` (ou o padrão) já criada pelo host; `null` quando o host não sabe. */
+  async pastaCapturas(projeto: PastaProjeto | null): Promise<string | null> {
+    try {
+      const bruto = await this.invoke()('render_pasta_capturas', { projeto });
+      return typeof bruto === 'string' && bruto.length > 0 ? bruto : null;
+    } catch {
+      return null;
+    }
+  }
+
   async quadroPrevia(nome: string): Promise<Uint8Array | null> {
     // `tauri::ipc::Response` chega como ArrayBuffer: bytes crus, sem base64/JSON.
     const bruto = await this.invoke()('render_preview_frame', { name: nome });
@@ -124,4 +135,14 @@ let portaPadrao: PortaRender | null = null;
 export function portaRenderDoDesktop(): PortaRender {
   portaPadrao ??= new PortaTauriRender();
   return portaPadrao;
+}
+
+/**
+ * W35b: grava o `.json` de metadados ao lado da captura. Silencioso por contrato: uma falha aqui
+ * nunca invalida a imagem já renderizada (a galeria mostra a captura sem o "Refazer").
+ */
+export async function gravarMetadadosDaCaptura(pasta: string, imagem: string, metadados: unknown): Promise<void> {
+  const invoke = invokeDoTauri();
+  if (!invoke) return;
+  await invoke('render_gravar_metadados', { pasta, imagem, metadados });
 }

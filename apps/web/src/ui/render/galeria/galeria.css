@@ -242,6 +242,56 @@
   font-size: 12px;
 }
 
+.rv-gal-aviso {
+  margin: 0;
+  color: var(--fg-soft);
+  font-size: 12px;
+}
+
+/* W35b: caminho da pasta do projeto no cabeçalho e o aviso de mover capturas antigas. */
+.rv-gal-cabeca-titulo {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rv-gal-pasta {
+  margin: 0;
+  overflow: hidden;
+  max-width: 44ch;
+  color: var(--fg-soft);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rv-gal-mover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+  font-size: 12px;
+}
+
+.rv-gal-mover p {
+  margin: 0;
+  flex: 1;
+  min-width: 240px;
+}
+
+.rv-gal-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-soft);
+  font-size: 11px;
+}
+
 /* Captura ampliada e comparação: tela cheia dentro da view, sem janela nova (U4). */
 .rv-gal-overlay {
   position: absolute;

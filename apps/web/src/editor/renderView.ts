@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { PreviewChannel } from '@hestia/plugin-api';
 import type { RenderNavMode } from '../render/session/types.ts';
+import type { MetadadosCaptura } from '../render/captura/metadados.ts';
 import { t, useI18n } from './i18n.ts';
 import type { OpenView } from './openViews.ts';
 import type { ViewKind } from './state.ts';
@@ -43,6 +44,8 @@ export interface RenderViewActions {
   precisaConfirmacaoFechamento?(): boolean;
   /** Encerra a sessão de verdade (aba fechada, `×`), distinto de trocar de vista. */
   fecharSessao?(): void;
+  /** W35b: restaura a vista/configurações de uma captura e pede um still novo. */
+  refazerCaptura?(metadados: MetadadosCaptura): void;
 }
 
 export interface RenderViewPanelState {
@@ -218,6 +221,17 @@ export function reporCameraRender(): void {
 /** Pede uma captura (`Ctrl+Enter`); a sessão decide se o backend está pronto. */
 export function capturarRender(): void {
   useRenderView.getState().actions?.capturar();
+}
+
+/**
+ * W35b: "Refazer este render". Sai da galeria (a sessão volta da pausa `gallery`) e a integração
+ * restaura a pose, atmosfera/nuvens, qualidade e resolução antes de pedir o still de novo.
+ */
+export function refazerRender(metadados: MetadadosCaptura | null | undefined): void {
+  if (!metadados) return;
+  const s = useRenderView.getState();
+  if (s.gallery) fecharGaleriaRender();
+  useRenderView.getState().actions?.refazerCaptura?.(metadados);
 }
 
 /** O que fazer com a tecla quando a view Render é dona do teclado. */
