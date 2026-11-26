@@ -181,7 +181,9 @@ const fatorCurvaInclinadaDe = (l: ResolvedLayer, forma: FormaVarredura, parede: 
   const centroide = a2 === 0 ? zs.reduce((s, z) => s + z, 0) / zs.length : (mz / (3 * a2)) * Math.cos(th);
   const zbar = forma.sill + centroide;
   const rho = rhoMedioDe(l, arc);
-  return 1 + (rho - arc.radius) / (arc.radius * Math.cos(th)) + (arc.k * zbar * Math.tan(th)) / arc.radius;
+  // Largura tangencial constante (FURO-INCLINADO §8): o volume é A·e·(1 + (ρ−R)/(cosθ·R_z)), com R_z = R + k·z̄·tanθ.
+  const rz = arc.radius + arc.k * zbar * Math.tan(th);
+  return 1 + (rho - arc.radius) / (Math.cos(th) * rz);
 };
 
 const rhoMedioDe = (l: ResolvedLayer, arc: { center: { x: number; y: number } }): number => {

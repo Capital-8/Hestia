@@ -369,12 +369,13 @@ fn prisma_inclinado_curvo_volume_pre_mapa_e_jacobiano() {
             let zc = sill + 0.8 * cos / 2.0;
             let v = Vao { contorno: contorno.iter().map(|p| [p[0], p[1] * cos]).collect(), x: 0.0, soleira: sill };
             let res = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recortar, Some(k * r), Some(th), 0.0).unwrap();
+            // Pré-mapa: o ângulo é t/R_z(z), então o volume do pré-mapa é A·cosθ·e·R/R_z(z̄) (z̄ = centro do furo).
+            let rz = r + k * zc * th.tan();
             let pre = res.volume_removido;
-            quase(pre, area * cos * e, 1e-4, &format!("{nome} pré-mapa em tilt {graus}"));
-            let jac = (1.0 + k * zc * th.tan() / r) / cos;
-            let mundo = pre * jac;
-            let esperado = area * e * (1.0 + k * zc * th.tan() / r);
-            quase(mundo, esperado, 5e-3, &format!("{nome} mundo em tilt {graus}"));
+            quase(pre, area * cos * e * r / rz, 5e-3, &format!("{nome} pré-mapa em tilt {graus}"));
+            // Mundo: o jacobiano radial (ρ'/ρ)/cosθ com ρ' = R_z(z̄) dá A·e (a largura tangencial é a do contorno, em qualquer altura).
+            let jac = rz / (r * cos);
+            quase(pre * jac, area * e, 5e-3, &format!("{nome} mundo em tilt {graus}"));
         }
     }
 }
@@ -598,7 +599,11 @@ fn prisma_inclinado_curvo_aresta_longa_simetrica() {
             let contorno: Vec<[f64; 2]> = base.iter().map(|p| [p[0], p[1] * cos]).collect();
             let v = Vao { contorno, x: 0.0, soleira: 2.1 };
             let res = furar_prisma_cis(&camadas, &[], std::slice::from_ref(&v), ForaDoEnvelope::Recortar, Some(r), Some(th), 0.0).unwrap();
-            quase(res.volume_removido, area * cos * e, 1e-5, &format!("meia-lua e={e} tilt {graus}"));
+            // Simetria em ±θ: o mundo (pré-mapa × R_z(z̄)/(R·cosθ)) é o mesmo nos dois sinais e vale A·e.
+            let zbar = 2.1 + 0.6 * cos / 2.0;
+            let rz = r + th.tan() * zbar;
+            let mundo = res.volume_removido * rz / (r * cos);
+            quase(mundo, area * e, 2e-3, &format!("meia-lua e={e} mundo tilt {graus}"));
         }
     }
 }

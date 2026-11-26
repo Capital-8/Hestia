@@ -269,8 +269,17 @@ fn cortador_curvo(v: &Vao, raio: f64, rho_lo: f64, rho_hi: f64, inclinacao: Opti
     let m = Manifold::extrude(&vec![anel], sb - sa, 0, 0.0, Vec2::new(1.0, 1.0))
         .rotate(90.0, 0.0, 0.0)
         .translate(Vec3::new(v.x, sb, v.soleira));
+    // Parede curva INCLINADA (FURO-INCLINADO §8): a largura do furo medida na tangente é a do contorno em cada altura, como
+    // no caixilho plano. O ângulo do ponto é `t / R_z(z)`, com `R_z = R + k·z·tanθ` o raio do cone naquela altura (o mesmo do
+    // `tiltMap`): as laterais do furo ficam a `t` da tangente, e não radiais (que alargariam com z, R_z/R).
+    let tan_th = inclinacao.map(|th| th.tan());
+    let ra = raio.abs();
     cisalhar(m, inclinacao, s_ref, rampa(v)).warp(move |p: &mut Vec3| {
-        let q = mapa_curvo(raio, p.x, p.y);
+        let t_eff = match tan_th {
+            Some(tn) => p.x * ra / (ra + k * p.z * tn),
+            None => p.x,
+        };
+        let q = mapa_curvo(raio, t_eff, p.y);
         p.x = q[0];
         p.y = q[1];
     })

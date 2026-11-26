@@ -462,7 +462,7 @@ describe.skipIf(!temExportacoes)('parede CURVA inclinada (EV-INCL-3, FURO-INCLIN
         const cf = camadaFurada(rw, l, l.bands)!;
         expect(cf.malhas).not.toBeNull();
         const rho = raioMedioDaFaixa(l.bands[0]!.poly, arc.center);
-        const fechada = A * espDe(p, l) * (1 + (rho - arc.radius) / (arc.radius * Math.cos(th)) + (arc.k * z̄ * Math.tan(th)) / arc.radius);
+        const fechada = A * espDe(p, l) * (1 + (rho - arc.radius) / (Math.cos(th) * (arc.radius + arc.k * z̄ * Math.tan(th))));
         expect(Math.abs(cf.removido - fechada), `camada ${l.layerIndex}: ${cf.removido} x ${fechada}`).toBeLessThanOrEqual(5e-3 * fechada);
       }
     });
@@ -536,7 +536,8 @@ function removidoPelaIntegral(rw: ResolvedWall, l: ResolvedLayer, forma: FormaVa
       const z = z0 + ((z1 - z0) * (j + 0.5)) / nZ;
       const w = larguraNaCota(c, z - forma.sill + (s - sRef) * sn);
       if (w === 0) continue;
-      tot += w * ((R + k * z * tn + (k * s) / cs) / (R * cs)) * ((sb - sa) / nS) * ((z1 - z0) / nZ);
+      // Largura tangencial constante: o ângulo é t/R_z(z), então o elemento de volume do pré-mapa é (ρ/R_z)·dt·ds·dz.
+      tot += w * ((R + k * z * tn + (k * s) / cs) / ((R + k * z * tn) * cs)) * ((sb - sa) / nS) * ((z1 - z0) / nZ);
     }
   }
   return tot;
@@ -578,7 +579,7 @@ describe.skipIf(!temExportacoes)('juiz independente: removido da curva inclinada
           const rhos = l.bands.flatMap((b) => b.poly.flatMap((pl) => (pl[0] ? pl[0] : []))).map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y));
           const rho = (Math.min(...rhos) + Math.max(...rhos)) / 2;
           const e = espDe(p, l);
-          const formula = A * e * (1 + (rho - arc.radius) / (arc.radius * cs) + (arc.k * zbar * tn) / arc.radius);
+          const formula = A * e * (1 + (rho - arc.radius) / (cs * (arc.radius + arc.k * zbar * tn)));
           expect(Math.abs(kernel / integral - 1), `camada ${l.layerIndex}: kernel ${kernel} x integral ${integral}`).toBeLessThanOrEqual(1e-3);
           expect(Math.abs(integral / formula - 1), `camada ${l.layerIndex}: integral ${integral} x fórmula ${formula}`).toBeLessThanOrEqual(1e-3);
         }

@@ -242,7 +242,8 @@ export function furosInclinadosNaSecao(v: VaoDeContorno, linha: LinhaDeCorte, m:
   for (const [za, zb] of verticalCutProfile(v.g.forma, { along: 0, sill: 0 }, cut)) {
     const pt = (s: number, z: number): Vec2 => {
       const dz = z - (s - m.sRef) * sn * (rampa ? (z - v.g.sill) / zmax : 1);
-      const P = m.arc ? arcPointAt(m.arc, x0, s) : { x: m.a.x + m.u.x * x0 + m.n.x * s, y: m.a.y + m.u.y * x0 + m.n.y * s };
+      // Curva inclinada: o ângulo do furo é x0/R_z(z) (largura tangencial constante, FURO-INCLINADO §8), com z a cota do pré-mapa.
+      const P = m.arc ? arcPointAt(m.arc, (x0 * m.arc.radius) / (m.arc.radius + m.arc.k * dz * Math.tan(m.theta)), s) : { x: m.a.x + m.u.x * x0 + m.n.x * s, y: m.a.y + m.u.y * x0 + m.n.y * s };
       const [x, y] = m.mapa(P.x, P.y, dz);
       return { x: (x - linha.a.x) * linha.d.x + (y - linha.a.y) * linha.d.y, y: m.baseZ + dz };
     };

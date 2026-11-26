@@ -425,24 +425,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.006789866,
-        "esperado": 0.00679068
+        "removido": 0.006532896,
+        "esperado": 0.006528824
       },
       {
-        "removido": 0.067811232,
-        "esperado": 0.067818628
+        "removido": 0.065243128,
+        "esperado": 0.065203471
       },
       {
-        "removido": 0.470130081,
-        "esperado": 0.470192586
+        "removido": 0.452227147,
+        "esperado": 0.452061472
       },
       {
-        "removido": 0.066502447,
-        "esperado": 0.066509777
+        "removido": 0.06395559,
+        "esperado": 0.063945091
       },
       {
-        "removido": 0.006641079,
-        "esperado": 0.006641798
+        "removido": 0.006386547,
+        "esperado": 0.006385684
       }
     ]
   },
@@ -454,24 +454,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003767151,
-        "esperado": 0.003767608
+        "removido": 0.003642535,
+        "esperado": 0.003640693
       },
       {
-        "removido": 0.03762722,
-        "esperado": 0.037631171
+        "removido": 0.03638144,
+        "esperado": 0.036363527
       },
       {
-        "removido": 0.26106583,
-        "esperado": 0.261100443
+        "removido": 0.252366583,
+        "esperado": 0.252305011
       },
       {
-        "removido": 0.036957135,
-        "esperado": 0.036961089
+        "removido": 0.035717712,
+        "esperado": 0.035716017
       },
       {
-        "removido": 0.003691012,
-        "esperado": 0.003691386
+        "removido": 0.003567109,
+        "esperado": 0.003567038
       }
     ]
   },
@@ -491,24 +491,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001077155,
-        "esperado": 0.001077315
+        "removido": 0.001020404,
+        "esperado": 0.001019981
       },
       {
-        "removido": 0.010749318,
-        "esperado": 0.010750752
+        "removido": 0.010182373,
+        "esperado": 0.010178609
       },
       {
-        "removido": 0.0741053,
-        "esperado": 0.074115209
+        "removido": 0.070164849,
+        "esperado": 0.070170881
       },
       {
-        "removido": 0.010423621,
-        "esperado": 0.010425022
+        "removido": 0.0098647,
+        "esperado": 0.009870214
       },
       {
-        "removido": 0.001040128,
-        "esperado": 0.001040263
+        "removido": 0.000984292,
+        "esperado": 0.000984901
       }
     ]
   },
@@ -520,24 +520,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001409861,
-        "esperado": 0.00141007
+        "removido": 0.001342269,
+        "esperado": 0.001341713
       },
       {
-        "removido": 0.014069369,
-        "esperado": 0.014071244
+        "removido": 0.013394036,
+        "esperado": 0.013389105
       },
       {
-        "removido": 0.096986251,
-        "esperado": 0.096999174
+        "removido": 0.092288987,
+        "esperado": 0.092296896
       },
       {
-        "removido": 0.013640982,
-        "esperado": 0.013642806
+        "removido": 0.012974102,
+        "esperado": 0.012981437
       },
       {
-        "removido": 0.001361159,
-        "esperado": 0.001361335
+        "removido": 0.001294527,
+        "esperado": 0.001295341
       }
     ]
   },
@@ -549,24 +549,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003216174,
-        "esperado": 0.003216645
+        "removido": 0.003054226,
+        "esperado": 0.003052615
       },
       {
-        "removido": 0.032095174,
-        "esperado": 0.032099434
+        "removido": 0.030477243,
+        "esperado": 0.03046255
       },
       {
-        "removido": 0.221254856,
-        "esperado": 0.221284201
+        "removido": 0.210005836,
+        "esperado": 0.21
       },
       {
-        "removido": 0.031120483,
-        "esperado": 0.031124624
+        "removido": 0.029524193,
+        "esperado": 0.02953745
       },
       {
-        "removido": 0.00310536,
-        "esperado": 0.003105761
+        "removido": 0.002945876,
+        "esperado": 0.002947385
       }
     ]
   },
@@ -578,24 +578,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001289441,
-        "esperado": 0.001289629
+        "removido": 0.00122155,
+        "esperado": 0.001220997
       },
       {
-        "removido": 0.012867782,
-        "esperado": 0.012869486
+        "removido": 0.012189566,
+        "esperado": 0.012184586
       },
       {
-        "removido": 0.088709888,
-        "esperado": 0.088721668
+        "removido": 0.083995768,
+        "esperado": 0.084
       },
       {
-        "removido": 0.012477898,
-        "esperado": 0.012479562
+        "removido": 0.011809271,
+        "esperado": 0.011815414
       },
       {
-        "removido": 0.001245114,
-        "esperado": 0.001245275
+        "removido": 0.001178322,
+        "esperado": 0.001179003
       }
     ]
   },
@@ -607,24 +607,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003584211,
-        "esperado": 0.003584646
+        "removido": 0.003460611,
+        "esperado": 0.00345879
       },
       {
-        "removido": 0.035800063,
-        "esperado": 0.035803836
+        "removido": 0.034564429,
+        "esperado": 0.034546773
       },
       {
-        "removido": 0.248394269,
-        "esperado": 0.248427305
+        "removido": 0.239765864,
+        "esperado": 0.239705088
       },
       {
-        "removido": 0.035164143,
-        "esperado": 0.03516792
+        "removido": 0.033934784,
+        "esperado": 0.033933183
       },
       {
-        "removido": 0.003511953,
-        "esperado": 0.00351231
+        "removido": 0.003389058,
+        "esperado": 0.003388994
       }
     ]
   },
@@ -636,24 +636,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001242827,
-        "esperado": 0.001243011
+        "removido": 0.001148308,
+        "esperado": 0.001147863
       },
       {
-        "removido": 0.012403251,
-        "esperado": 0.012404901
+        "removido": 0.011459289,
+        "esperado": 0.011455345
       },
       {
-        "removido": 0.085539392,
-        "esperado": 0.08555077
+        "removido": 0.07899444,
+        "esperado": 0.079002134
       },
       {
-        "removido": 0.012036569,
-        "esperado": 0.012038177
+        "removido": 0.011110452,
+        "esperado": 0.011116693
       },
       {
-        "removido": 0.001201141,
-        "esperado": 0.001201296
+        "removido": 0.001108649,
+        "esperado": 0.001109341
       }
     ]
   },
@@ -665,24 +665,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003647898,
-        "esperado": 0.003648341
+        "removido": 0.00353052,
+        "esperado": 0.003528822
       },
       {
-        "removido": 0.03643602,
-        "esperado": 0.036439845
+        "removido": 0.035262607,
+        "esperado": 0.035246079
       },
       {
-        "removido": 0.252797278,
-        "esperado": 0.252830794
+        "removido": 0.244603371,
+        "esperado": 0.24454808
       },
       {
-        "removido": 0.035786071,
-        "esperado": 0.035789899
+        "removido": 0.034618665,
+        "esperado": 0.034617425
       },
       {
-        "removido": 0.003574047,
-        "esperado": 0.003574409
+        "removido": 0.003457344,
+        "esperado": 0.003457312
       }
     ]
   },
@@ -694,24 +694,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003124207,
-        "esperado": 0.003124692
+        "removido": 0.002972942,
+        "esperado": 0.002971315
       },
       {
-        "removido": 0.03117734,
-        "esperado": 0.031181686
+        "removido": 0.029665992,
+        "esperado": 0.029651121
       },
       {
-        "removido": 0.214920102,
-        "esperado": 0.214950952
+        "removido": 0.204408356,
+        "esperado": 0.2044
       },
       {
-        "removido": 0.030228641,
-        "esperado": 0.030232872
+        "removido": 0.028736461,
+        "esperado": 0.028748879
       },
       {
-        "removido": 0.003016357,
-        "esperado": 0.003016764
+        "removido": 0.002867265,
+        "esperado": 0.002868685
       }
     ]
   },
@@ -725,24 +725,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.001704541,
-        "esperado": 0.001704801
+        "removido": 0.001629049,
+        "esperado": 0.001628241
       },
       {
-        "removido": 0.017009983,
-        "esperado": 0.017012268
+        "removido": 0.016255599,
+        "esperado": 0.016248275
       },
       {
-        "removido": 0.117250495,
-        "esperado": 0.117266228
+        "removido": 0.111998953,
+        "esperado": 0.112
       },
       {
-        "removido": 0.016490147,
-        "esperado": 0.016492369
+        "removido": 0.015744058,
+        "esperado": 0.015751725
       },
       {
-        "removido": 0.001645445,
-        "esperado": 0.001645663
+        "removido": 0.001570887,
+        "esperado": 0.001571759
       }
     ]
   },
@@ -756,24 +756,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.000693481,
-        "esperado": 0.000693583
+        "removido": 0.000660812,
+        "esperado": 0.000660542
       },
       {
-        "removido": 0.006920406,
-        "esperado": 0.006921327
+        "removido": 0.006593987,
+        "esperado": 0.006591612
       },
       {
-        "removido": 0.047704687,
-        "esperado": 0.047711062
+        "removido": 0.045433378,
+        "esperado": 0.045438225
       },
       {
-        "removido": 0.006709504,
-        "esperado": 0.006710405
+        "removido": 0.00638707,
+        "esperado": 0.006390738
       },
       {
-        "removido": 0.000669503,
-        "esperado": 0.00066959
+        "removido": 0.000637291,
+        "esperado": 0.000637693
       }
     ]
   },
@@ -785,24 +785,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002600108,
-        "esperado": 0.002600493
+        "removido": 0.002463534,
+        "esperado": 0.002462348
       },
       {
-        "removido": 0.025947404,
-        "esperado": 0.02595087
+        "removido": 0.024583016,
+        "esperado": 0.024572287
       },
       {
-        "removido": 0.17888,
-        "esperado": 0.178903878
+        "removido": 0.16939728,
+        "esperado": 0.1694
       },
       {
-        "removido": 0.025161154,
-        "esperado": 0.025164524
+        "removido": 0.023815982,
+        "esperado": 0.023827713
       },
       {
-        "removido": 0.00251072,
-        "esperado": 0.002511046
+        "removido": 0.002376328,
+        "esperado": 0.002377652
       }
     ]
   },
@@ -814,24 +814,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002473009,
-        "esperado": 0.002473375
+        "removido": 0.002351708,
+        "esperado": 0.002350571
       },
       {
-        "removido": 0.024678855,
-        "esperado": 0.024682146
+        "removido": 0.023466929,
+        "esperado": 0.023456668
       },
       {
-        "removido": 0.170125233,
-        "esperado": 0.170147908
+        "removido": 0.161697249,
+        "esperado": 0.1617
       },
       {
-        "removido": 0.023928342,
-        "esperado": 0.023931542
+        "removido": 0.022732077,
+        "esperado": 0.022743332
       },
       {
-        "removido": 0.002387684,
-        "esperado": 0.002387994
+        "removido": 0.002268162,
+        "esperado": 0.002269429
       }
     ]
   },
@@ -843,24 +843,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.006359519,
-        "esperado": 0.006360597
+        "removido": 0.006631101,
+        "esperado": 0.006626365
       },
       {
-        "removido": 0.063399795,
-        "esperado": 0.063409792
+        "removido": 0.066104873,
+        "esperado": 0.066059273
       },
       {
-        "removido": 0.433872329,
-        "esperado": 0.433930357
+        "removido": 0.45227624,
+        "esperado": 0.452061472
       },
       {
-        "removido": 0.060573119,
-        "esperado": 0.060582644
+        "removido": 0.063125724,
+        "esperado": 0.063113997
       },
       {
-        "removido": 0.006038066,
-        "esperado": 0.006039009
+        "removido": 0.006292267,
+        "esperado": 0.00629134
       }
     ]
   },
@@ -872,24 +872,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003571773,
-        "esperado": 0.003572409
+        "removido": 0.003703502,
+        "esperado": 0.003701442
       },
       {
-        "removido": 0.03560457,
-        "esperado": 0.035610282
+        "removido": 0.036916301,
+        "esperado": 0.036896506
       },
       {
-        "removido": 0.243477107,
-        "esperado": 0.243509578
+        "removido": 0.252388077,
+        "esperado": 0.252305011
       },
       {
-        "removido": 0.033966295,
-        "esperado": 0.03397175
+        "removido": 0.035200179,
+        "esperado": 0.035198791
       },
       {
-        "removido": 0.003385498,
-        "esperado": 0.003386026
+        "removido": 0.003508362,
+        "esperado": 0.003508327
       }
     ]
   },
@@ -909,24 +909,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.000964477,
-        "esperado": 0.000964619
+        "removido": 0.001022594,
+        "esperado": 0.00102207
       },
       {
-        "removido": 0.009622517,
-        "esperado": 0.009623801
+        "removido": 0.010201592,
+        "esperado": 0.010196976
       },
       {
-        "removido": 0.066217698,
-        "esperado": 0.066226553
+        "removido": 0.070167761,
+        "esperado": 0.070170881
       },
       {
-        "removido": 0.009296822,
-        "esperado": 0.009298071
+        "removido": 0.009846081,
+        "esperado": 0.009851847
       },
       {
-        "removido": 0.000927448,
-        "esperado": 0.000927568
+        "removido": 0.000982169,
+        "esperado": 0.000982812
       }
     ]
   },
@@ -938,24 +938,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.00127553,
-        "esperado": 0.001275719
+        "removido": 0.001344864,
+        "esperado": 0.001344203
       },
       {
-        "removido": 0.01272604,
-        "esperado": 0.012727736
+        "removido": 0.013416783,
+        "esperado": 0.013410989
       },
       {
-        "removido": 0.087582947,
-        "esperado": 0.087594618
+        "removido": 0.092291058,
+        "esperado": 0.092296896
       },
       {
-        "removido": 0.012297653,
-        "esperado": 0.012299298
+        "removido": 0.012951782,
+        "esperado": 0.012959552
       },
       {
-        "removido": 0.001226826,
-        "esperado": 0.001226984
+        "removido": 0.001291986,
+        "esperado": 0.001292852
       }
     ]
   },
@@ -967,24 +967,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002893815,
-        "esperado": 0.002894239
+        "removido": 0.003060569,
+        "esperado": 0.003058591
       },
       {
-        "removido": 0.028871539,
-        "esperado": 0.028875376
+        "removido": 0.030532977,
+        "esperado": 0.030515082
       },
       {
-        "removido": 0.198689408,
-        "esperado": 0.198715799
+        "removido": 0.210019225,
+        "esperado": 0.21
       },
       {
-        "removido": 0.027896849,
-        "esperado": 0.027900566
+        "removido": 0.029471701,
+        "esperado": 0.029484918
       },
       {
-        "removido": 0.002782995,
-        "esperado": 0.002783355
+        "removido": 0.002939876,
+        "esperado": 0.002941409
       }
     ]
   },
@@ -996,24 +996,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001154555,
-        "esperado": 0.001154725
+        "removido": 0.001224195,
+        "esperado": 0.001223498
       },
       {
-        "removido": 0.011518903,
-        "esperado": 0.011520438
+        "removido": 0.012212824,
+        "esperado": 0.012206573
       },
       {
-        "removido": 0.079267741,
-        "esperado": 0.079278332
+        "removido": 0.084001724,
+        "esperado": 0.084
       },
       {
-        "removido": 0.01112902,
-        "esperado": 0.011130514
+        "removido": 0.011787224,
+        "esperado": 0.011793427
       },
       {
-        "removido": 0.001110226,
-        "esperado": 0.001110371
+        "removido": 0.001175801,
+        "esperado": 0.001176502
       }
     ]
   },
@@ -1025,24 +1025,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003388133,
-        "esperado": 0.003388737
+        "removido": 0.003518751,
+        "esperado": 0.0035167
       },
       {
-        "removido": 0.033773852,
-        "esperado": 0.033779292
+        "removido": 0.035074535,
+        "esperado": 0.035054842
       },
       {
-        "removido": 0.23095192,
-        "esperado": 0.230982872
+        "removido": 0.239787514,
+        "esperado": 0.239705088
       },
       {
-        "removido": 0.032218093,
-        "esperado": 0.032223289
+        "removido": 0.033441499,
+        "esperado": 0.033440083
       },
       {
-        "removido": 0.003211239,
-        "esperado": 0.003211741
+        "removido": 0.003333056,
+        "esperado": 0.003333021
       }
     ]
   },
@@ -1054,24 +1054,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001055751,
-        "esperado": 0.001055907
+        "removido": 0.001151936,
+        "esperado": 0.001151345
       },
       {
-        "removido": 0.010532456,
-        "esperado": 0.010533862
+        "removido": 0.011491091,
+        "esperado": 0.011485954
       },
       {
-        "removido": 0.072443828,
-        "esperado": 0.072453499
+        "removido": 0.0789971,
+        "esperado": 0.079002134
       },
       {
-        "removido": 0.010165776,
-        "esperado": 0.010167138
+        "removido": 0.011079217,
+        "esperado": 0.011086084
       },
       {
-        "removido": 0.001014061,
-        "esperado": 0.001014193
+        "removido": 0.00110509,
+        "esperado": 0.001105859
       }
     ]
   },
@@ -1083,24 +1083,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003465449,
-        "esperado": 0.003466066
+        "removido": 0.003589462,
+        "esperado": 0.003587575
       },
       {
-        "removido": 0.034544775,
-        "esperado": 0.034550319
+        "removido": 0.035779683,
+        "esperado": 0.035761543
       },
       {
-        "removido": 0.23623385,
-        "esperado": 0.236265366
+        "removido": 0.244623235,
+        "esperado": 0.24454808
       },
       {
-        "removido": 0.032956403,
-        "esperado": 0.032961697
+        "removido": 0.034118087,
+        "esperado": 0.034117229
       },
       {
-        "removido": 0.003284847,
-        "esperado": 0.00328536
+        "removido": 0.003400523,
+        "esperado": 0.003400534
       }
     ]
   },
@@ -1112,24 +1112,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002822798,
-        "esperado": 0.002823236
+        "removido": 0.002978879,
+        "esperado": 0.002976901
       },
       {
-        "removido": 0.028163197,
-        "esperado": 0.028167128
+        "removido": 0.029718183,
+        "esperado": 0.029700229
       },
       {
-        "removido": 0.193821189,
-        "esperado": 0.193849048
+        "removido": 0.20442169,
+        "esperado": 0.2044
       },
       {
-        "removido": 0.0272145,
-        "esperado": 0.027218314
+        "removido": 0.028687474,
+        "esperado": 0.028699771
       },
       {
-        "removido": 0.002714941,
-        "esperado": 0.002715308
+        "removido": 0.002861674,
+        "esperado": 0.002863099
       }
     ]
   },
@@ -1143,24 +1143,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.001554101,
-        "esperado": 0.001554337
+        "removido": 0.001632012,
+        "esperado": 0.001631028
       },
       {
-        "removido": 0.015505549,
-        "esperado": 0.015507631
+        "removido": 0.016281764,
+        "esperado": 0.016272775
       },
       {
-        "removido": 0.106719451,
-        "esperado": 0.106733772
+        "removido": 0.112007131,
+        "esperado": 0.112
       },
       {
-        "removido": 0.014985713,
-        "esperado": 0.014987732
+        "removido": 0.015719755,
+        "esperado": 0.015727225
       },
       {
-        "removido": 0.001495001,
-        "esperado": 0.001495199
+        "removido": 0.001568116,
+        "esperado": 0.001568972
       }
     ]
   },
@@ -1174,24 +1174,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.000628553,
-        "esperado": 0.000628645
+        "removido": 0.000662088,
+        "esperado": 0.000661745
       },
       {
-        "removido": 0.00627111,
-        "esperado": 0.006271945
+        "removido": 0.006605239,
+        "esperado": 0.006602189
       },
       {
-        "removido": 0.043159619,
-        "esperado": 0.043165387
+        "removido": 0.04543725,
+        "esperado": 0.045438225
       },
       {
-        "removido": 0.00606021,
-        "esperado": 0.006061023
+        "removido": 0.006376525,
+        "esperado": 0.006380161
       },
       {
-        "removido": 0.000604573,
-        "esperado": 0.000604652
+        "removido": 0.00063608,
+        "esperado": 0.00063649
       }
     ]
   },
@@ -1203,24 +1203,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002328609,
-        "esperado": 0.002328954
+        "removido": 0.002468847,
+        "esperado": 0.002467382
       },
       {
-        "removido": 0.023232379,
-        "esperado": 0.023235476
+        "removido": 0.024629674,
+        "esperado": 0.024616543
       },
       {
-        "removido": 0.159874824,
-        "esperado": 0.159896122
+        "removido": 0.169406538,
+        "esperado": 0.1694
       },
       {
-        "removido": 0.02244613,
-        "esperado": 0.02244913
+        "removido": 0.023771478,
+        "esperado": 0.023783457
       },
       {
-        "removido": 0.002239216,
-        "esperado": 0.002239507
+        "removido": 0.002371252,
+        "esperado": 0.002372618
       }
     ]
   },
@@ -1232,24 +1232,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002231675,
-        "esperado": 0.002232006
+        "removido": 0.00235643,
+        "esperado": 0.002355044
       },
       {
-        "removido": 0.022265481,
-        "esperado": 0.022268458
+        "removido": 0.023508402,
+        "esperado": 0.02349599
       },
       {
-        "removido": 0.153231619,
-        "esperado": 0.153252092
+        "removido": 0.161705741,
+        "esperado": 0.1617
       },
       {
-        "removido": 0.02151497,
-        "esperado": 0.021517854
+        "removido": 0.022692546,
+        "esperado": 0.02270401
       },
       {
-        "removido": 0.002146346,
-        "esperado": 0.002146625
+        "removido": 0.00226365,
+        "esperado": 0.002264956
       }
     ]
   },
@@ -1679,24 +1679,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.006038066,
-        "esperado": 0.006039009
+        "removido": 0.0062922,
+        "esperado": 0.00629134
       },
       {
-        "removido": 0.060573119,
-        "esperado": 0.060582644
+        "removido": 0.063124958,
+        "esperado": 0.063113997
       },
       {
-        "removido": 0.433872329,
-        "esperado": 0.433930357
+        "removido": 0.452267078,
+        "esperado": 0.452061472
       },
       {
-        "removido": 0.063399795,
-        "esperado": 0.063409792
+        "removido": 0.066104082,
+        "esperado": 0.066059273
       },
       {
-        "removido": 0.006359519,
-        "esperado": 0.006360597
+        "removido": 0.006631031,
+        "esperado": 0.006626365
       }
     ]
   },
@@ -1708,24 +1708,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003385498,
-        "esperado": 0.003386026
+        "removido": 0.00350831,
+        "esperado": 0.003508327
       },
       {
-        "removido": 0.033966295,
-        "esperado": 0.03397175
+        "removido": 0.035199579,
+        "esperado": 0.035198791
       },
       {
-        "removido": 0.243477107,
-        "esperado": 0.243509578
+        "removido": 0.252380752,
+        "esperado": 0.252305011
       },
       {
-        "removido": 0.03560457,
-        "esperado": 0.035610282
+        "removido": 0.036915681,
+        "esperado": 0.036896506
       },
       {
-        "removido": 0.003571773,
-        "esperado": 0.003572409
+        "removido": 0.003703448,
+        "esperado": 0.003701442
       }
     ]
   },
@@ -1745,24 +1745,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.000927448,
-        "esperado": 0.000927568
+        "removido": 0.000982155,
+        "esperado": 0.000982812
       },
       {
-        "removido": 0.009296822,
-        "esperado": 0.009298071
+        "removido": 0.009845916,
+        "esperado": 0.009851847
       },
       {
-        "removido": 0.066217698,
-        "esperado": 0.066226553
+        "removido": 0.070165759,
+        "esperado": 0.070170881
       },
       {
-        "removido": 0.009622517,
-        "esperado": 0.009623801
+        "removido": 0.010201426,
+        "esperado": 0.010196976
       },
       {
-        "removido": 0.000964477,
-        "esperado": 0.000964619
+        "removido": 0.00102258,
+        "esperado": 0.00102207
       }
     ]
   },
@@ -1774,24 +1774,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001226826,
-        "esperado": 0.001226984
+        "removido": 0.001291975,
+        "esperado": 0.001292852
       },
       {
-        "removido": 0.012297653,
-        "esperado": 0.012299298
+        "removido": 0.012951659,
+        "esperado": 0.012959552
       },
       {
-        "removido": 0.087582947,
-        "esperado": 0.087594618
+        "removido": 0.092289598,
+        "esperado": 0.092296896
       },
       {
-        "removido": 0.01272604,
-        "esperado": 0.012727736
+        "removido": 0.01341666,
+        "esperado": 0.013410989
       },
       {
-        "removido": 0.00127553,
-        "esperado": 0.001275719
+        "removido": 0.001344853,
+        "esperado": 0.001344203
       }
     ]
   },
@@ -1803,24 +1803,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002782995,
-        "esperado": 0.002783355
+        "removido": 0.002939837,
+        "esperado": 0.002941409
       },
       {
-        "removido": 0.027896849,
-        "esperado": 0.027900566
+        "removido": 0.029471255,
+        "esperado": 0.029484918
       },
       {
-        "removido": 0.198689408,
-        "esperado": 0.198715799
+        "removido": 0.210013922,
+        "esperado": 0.21
       },
       {
-        "removido": 0.028871539,
-        "esperado": 0.028875376
+        "removido": 0.030532526,
+        "esperado": 0.030515082
       },
       {
-        "removido": 0.002893815,
-        "esperado": 0.002894239
+        "removido": 0.00306053,
+        "esperado": 0.003058591
       }
     ]
   },
@@ -1832,24 +1832,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001110226,
-        "esperado": 0.001110371
+        "removido": 0.001175769,
+        "esperado": 0.001176502
       },
       {
-        "removido": 0.01112902,
-        "esperado": 0.011130514
+        "removido": 0.01178686,
+        "esperado": 0.011793427
       },
       {
-        "removido": 0.07926774,
-        "esperado": 0.079278332
+        "removido": 0.083997361,
+        "esperado": 0.084
       },
       {
-        "removido": 0.011518903,
-        "esperado": 0.011520438
+        "removido": 0.012212457,
+        "esperado": 0.012206573
       },
       {
-        "removido": 0.001154555,
-        "esperado": 0.001154725
+        "removido": 0.001224163,
+        "esperado": 0.001223498
       }
     ]
   },
@@ -1861,24 +1861,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003211239,
-        "esperado": 0.003211741
+        "removido": 0.003333006,
+        "esperado": 0.003333021
       },
       {
-        "removido": 0.032218093,
-        "esperado": 0.032223289
+        "removido": 0.033440923,
+        "esperado": 0.033440083
       },
       {
-        "removido": 0.23095192,
-        "esperado": 0.230982872
+        "removido": 0.239780513,
+        "esperado": 0.239705088
       },
       {
-        "removido": 0.033773852,
-        "esperado": 0.033779292
+        "removido": 0.035073939,
+        "esperado": 0.035054842
       },
       {
-        "removido": 0.003388133,
-        "esperado": 0.003388737
+        "removido": 0.003518699,
+        "esperado": 0.0035167
       }
     ]
   },
@@ -1890,24 +1890,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001014061,
-        "esperado": 0.001014193
+        "removido": 0.001105077,
+        "esperado": 0.001105859
       },
       {
-        "removido": 0.010165776,
-        "esperado": 0.010167138
+        "removido": 0.011079069,
+        "esperado": 0.011086084
       },
       {
-        "removido": 0.072443828,
-        "esperado": 0.072453499
+        "removido": 0.078995347,
+        "esperado": 0.079002134
       },
       {
-        "removido": 0.010532456,
-        "esperado": 0.010533862
+        "removido": 0.011490942,
+        "esperado": 0.011485954
       },
       {
-        "removido": 0.001055751,
-        "esperado": 0.001055907
+        "removido": 0.001151923,
+        "esperado": 0.001151345
       }
     ]
   },
@@ -1919,24 +1919,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003284847,
-        "esperado": 0.00328536
+        "removido": 0.003400472,
+        "esperado": 0.003400534
       },
       {
-        "removido": 0.032956403,
-        "esperado": 0.032961697
+        "removido": 0.034117496,
+        "esperado": 0.034117229
       },
       {
-        "removido": 0.23623385,
-        "esperado": 0.236265366
+        "removido": 0.244616018,
+        "esperado": 0.24454808
       },
       {
-        "removido": 0.034544775,
-        "esperado": 0.034550319
+        "removido": 0.035779072,
+        "esperado": 0.035761543
       },
       {
-        "removido": 0.003465449,
-        "esperado": 0.003466066
+        "removido": 0.003589409,
+        "esperado": 0.003587575
       }
     ]
   },
@@ -1948,24 +1948,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.00271497,
-        "esperado": 0.002715308
+        "removido": 0.002861665,
+        "esperado": 0.002863099
       },
       {
-        "removido": 0.027214825,
-        "esperado": 0.027218314
+        "removido": 0.028687369,
+        "esperado": 0.028699771
       },
       {
-        "removido": 0.193825061,
-        "esperado": 0.193849048
+        "removido": 0.204420433,
+        "esperado": 0.2044
       },
       {
-        "removido": 0.028163524,
-        "esperado": 0.028167128
+        "removido": 0.029718077,
+        "esperado": 0.029700229
       },
       {
-        "removido": 0.002822826,
-        "esperado": 0.002823236
+        "removido": 0.00297887,
+        "esperado": 0.002976901
       }
     ]
   },
@@ -1979,24 +1979,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.001495001,
-        "esperado": 0.001495199
+        "removido": 0.001568084,
+        "esperado": 0.001568972
       },
       {
-        "removido": 0.014985713,
-        "esperado": 0.014987732
+        "removido": 0.015719389,
+        "esperado": 0.015727225
       },
       {
-        "removido": 0.106719451,
-        "esperado": 0.106733772
+        "removido": 0.11200278,
+        "esperado": 0.112
       },
       {
-        "removido": 0.015505549,
-        "esperado": 0.015507631
+        "removido": 0.016281395,
+        "esperado": 0.016272775
       },
       {
-        "removido": 0.001554101,
-        "esperado": 0.001554337
+        "removido": 0.00163198,
+        "esperado": 0.001631028
       }
     ]
   },
@@ -2010,24 +2010,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.000604573,
-        "esperado": 0.000604652
+        "removido": 0.000636055,
+        "esperado": 0.00063649
       },
       {
-        "removido": 0.00606021,
-        "esperado": 0.006061023
+        "removido": 0.006376233,
+        "esperado": 0.006380161
       },
       {
-        "removido": 0.043159619,
-        "esperado": 0.043165387
+        "removido": 0.045433743,
+        "esperado": 0.045438225
       },
       {
-        "removido": 0.00627111,
-        "esperado": 0.006271945
+        "removido": 0.006604944,
+        "esperado": 0.006602189
       },
       {
-        "removido": 0.000628553,
-        "esperado": 0.000628645
+        "removido": 0.000662062,
+        "esperado": 0.000661745
       }
     ]
   },
@@ -2039,24 +2039,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002239216,
-        "esperado": 0.002239507
+        "removido": 0.00237122,
+        "esperado": 0.002372618
       },
       {
-        "removido": 0.02244613,
-        "esperado": 0.02244913
+        "removido": 0.023771108,
+        "esperado": 0.023783457
       },
       {
-        "removido": 0.159874824,
-        "esperado": 0.159896122
+        "removido": 0.169402163,
+        "esperado": 0.1694
       },
       {
-        "removido": 0.023232379,
-        "esperado": 0.023235476
+        "removido": 0.024629301,
+        "esperado": 0.024616543
       },
       {
-        "removido": 0.002328609,
-        "esperado": 0.002328954
+        "removido": 0.002468815,
+        "esperado": 0.002467382
       }
     ]
   },
@@ -2068,24 +2068,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002146346,
-        "esperado": 0.002146625
+        "removido": 0.002263618,
+        "esperado": 0.002264956
       },
       {
-        "removido": 0.02151497,
-        "esperado": 0.021517854
+        "removido": 0.022692177,
+        "esperado": 0.02270401
       },
       {
-        "removido": 0.15323162,
-        "esperado": 0.153252092
+        "removido": 0.161701374,
+        "esperado": 0.1617
       },
       {
-        "removido": 0.022265481,
-        "esperado": 0.022268458
+        "removido": 0.023508029,
+        "esperado": 0.02349599
       },
       {
-        "removido": 0.002231675,
-        "esperado": 0.002232006
+        "removido": 0.002356398,
+        "esperado": 0.002355044
       }
     ]
   },
@@ -2097,24 +2097,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.006641079,
-        "esperado": 0.006641798
+        "removido": 0.006386611,
+        "esperado": 0.006385684
       },
       {
-        "removido": 0.066502447,
-        "esperado": 0.066509777
+        "removido": 0.063956312,
+        "esperado": 0.063945091
       },
       {
-        "removido": 0.470130081,
-        "esperado": 0.470192586
+        "removido": 0.452235567,
+        "esperado": 0.452061472
       },
       {
-        "removido": 0.067811232,
-        "esperado": 0.067818628
+        "removido": 0.065243838,
+        "esperado": 0.065203471
       },
       {
-        "removido": 0.006789866,
-        "esperado": 0.00679068
+        "removido": 0.006532959,
+        "esperado": 0.006528824
       }
     ]
   },
@@ -2126,24 +2126,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003691012,
-        "esperado": 0.003691386
+        "removido": 0.003567159,
+        "esperado": 0.003567038
       },
       {
-        "removido": 0.036957135,
-        "esperado": 0.036961089
+        "removido": 0.035718285,
+        "esperado": 0.035716017
       },
       {
-        "removido": 0.26106583,
-        "esperado": 0.261100443
+        "removido": 0.25237338,
+        "esperado": 0.252305011
       },
       {
-        "removido": 0.03762722,
-        "esperado": 0.037631171
+        "removido": 0.036382,
+        "esperado": 0.036363527
       },
       {
-        "removido": 0.003767151,
-        "esperado": 0.003767608
+        "removido": 0.003642584,
+        "esperado": 0.003640693
       }
     ]
   },
@@ -2163,24 +2163,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001040128,
-        "esperado": 0.001040263
+        "removido": 0.000984305,
+        "esperado": 0.000984901
       },
       {
-        "removido": 0.010423621,
-        "esperado": 0.010425022
+        "removido": 0.009864847,
+        "esperado": 0.009870214
       },
       {
-        "removido": 0.0741053,
-        "esperado": 0.074115209
+        "removido": 0.070166638,
+        "esperado": 0.070170881
       },
       {
-        "removido": 0.010749318,
-        "esperado": 0.010750752
+        "removido": 0.010182522,
+        "esperado": 0.010178609
       },
       {
-        "removido": 0.001077155,
-        "esperado": 0.001077315
+        "removido": 0.001020417,
+        "esperado": 0.001019981
       }
     ]
   },
@@ -2192,24 +2192,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001361159,
-        "esperado": 0.001361335
+        "removido": 0.001294537,
+        "esperado": 0.001295341
       },
       {
-        "removido": 0.013640982,
-        "esperado": 0.013642806
+        "removido": 0.012974214,
+        "esperado": 0.012981437
       },
       {
-        "removido": 0.096986251,
-        "esperado": 0.096999174
+        "removido": 0.092290318,
+        "esperado": 0.092296896
       },
       {
-        "removido": 0.014069369,
-        "esperado": 0.014071244
+        "removido": 0.013394149,
+        "esperado": 0.013389105
       },
       {
-        "removido": 0.001409861,
-        "esperado": 0.00141007
+        "removido": 0.001342278,
+        "esperado": 0.001341713
       }
     ]
   },
@@ -2221,24 +2221,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.00310536,
-        "esperado": 0.003105761
+        "removido": 0.002945911,
+        "esperado": 0.002947385
       },
       {
-        "removido": 0.031120483,
-        "esperado": 0.031124624
+        "removido": 0.029524591,
+        "esperado": 0.02953745
       },
       {
-        "removido": 0.221254856,
-        "esperado": 0.221284201
+        "removido": 0.210010555,
+        "esperado": 0.21
       },
       {
-        "removido": 0.032095174,
-        "esperado": 0.032099434
+        "removido": 0.030477643,
+        "esperado": 0.03046255
       },
       {
-        "removido": 0.003216174,
-        "esperado": 0.003216645
+        "removido": 0.003054261,
+        "esperado": 0.003052615
       }
     ]
   },
@@ -2250,24 +2250,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001245114,
-        "esperado": 0.001245275
+        "removido": 0.001178349,
+        "esperado": 0.001179003
       },
       {
-        "removido": 0.012477897,
-        "esperado": 0.012479562
+        "removido": 0.011809585,
+        "esperado": 0.011815414
       },
       {
-        "removido": 0.088709888,
-        "esperado": 0.088721668
+        "removido": 0.083999538,
+        "esperado": 0.084
       },
       {
-        "removido": 0.012867782,
-        "esperado": 0.012869486
+        "removido": 0.012189883,
+        "esperado": 0.012184586
       },
       {
-        "removido": 0.001289441,
-        "esperado": 0.001289629
+        "removido": 0.001221578,
+        "esperado": 0.001220997
       }
     ]
   },
@@ -2279,24 +2279,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003511953,
-        "esperado": 0.00351231
+        "removido": 0.003389106,
+        "esperado": 0.003388994
       },
       {
-        "removido": 0.035164143,
-        "esperado": 0.03516792
+        "removido": 0.033935338,
+        "esperado": 0.033933183
       },
       {
-        "removido": 0.248394269,
-        "esperado": 0.248427305
+        "removido": 0.239772409,
+        "esperado": 0.239705088
       },
       {
-        "removido": 0.035800063,
-        "esperado": 0.035803836
+        "removido": 0.034564971,
+        "esperado": 0.034546773
       },
       {
-        "removido": 0.003584211,
-        "esperado": 0.003584646
+        "removido": 0.003460658,
+        "esperado": 0.00345879
       }
     ]
   },
@@ -2308,24 +2308,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.001201141,
-        "esperado": 0.001201296
+        "removido": 0.00110866,
+        "esperado": 0.001109341
       },
       {
-        "removido": 0.012036569,
-        "esperado": 0.012038177
+        "removido": 0.011110579,
+        "esperado": 0.011116693
       },
       {
-        "removido": 0.085539392,
-        "esperado": 0.08555077
+        "removido": 0.078995943,
+        "esperado": 0.079002134
       },
       {
-        "removido": 0.012403251,
-        "esperado": 0.012404901
+        "removido": 0.011459416,
+        "esperado": 0.011455345
       },
       {
-        "removido": 0.001242827,
-        "esperado": 0.001243011
+        "removido": 0.001148319,
+        "esperado": 0.001147863
       }
     ]
   },
@@ -2337,24 +2337,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003574047,
-        "esperado": 0.003574409
+        "removido": 0.003457393,
+        "esperado": 0.003457312
       },
       {
-        "removido": 0.035786071,
-        "esperado": 0.035789899
+        "removido": 0.034619228,
+        "esperado": 0.034617425
       },
       {
-        "removido": 0.252797278,
-        "esperado": 0.252830794
+        "removido": 0.244610064,
+        "esperado": 0.24454808
       },
       {
-        "removido": 0.03643602,
-        "esperado": 0.036439845
+        "removido": 0.035263158,
+        "esperado": 0.035246079
       },
       {
-        "removido": 0.003647898,
-        "esperado": 0.003648341
+        "removido": 0.003530568,
+        "esperado": 0.003528822
       }
     ]
   },
@@ -2366,24 +2366,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.003016388,
-        "esperado": 0.003016764
+        "removido": 0.002867331,
+        "esperado": 0.002868685
       },
       {
-        "removido": 0.030229002,
-        "esperado": 0.030232872
+        "removido": 0.028737223,
+        "esperado": 0.028748879
       },
       {
-        "removido": 0.214924396,
-        "esperado": 0.214950952
+        "removido": 0.20441744,
+        "esperado": 0.2044
       },
       {
-        "removido": 0.031177702,
-        "esperado": 0.031181686
+        "removido": 0.029666758,
+        "esperado": 0.029651121
       },
       {
-        "removido": 0.003124239,
-        "esperado": 0.003124692
+        "removido": 0.002973009,
+        "esperado": 0.002971315
       }
     ]
   },
@@ -2397,24 +2397,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.001645445,
-        "esperado": 0.001645663
+        "removido": 0.001570916,
+        "esperado": 0.001571759
       },
       {
-        "removido": 0.016490147,
-        "esperado": 0.016492369
+        "removido": 0.015744385,
+        "esperado": 0.015751725
       },
       {
-        "removido": 0.117250495,
-        "esperado": 0.117266228
+        "removido": 0.112002828,
+        "esperado": 0.112
       },
       {
-        "removido": 0.017009983,
-        "esperado": 0.017012268
+        "removido": 0.016255927,
+        "esperado": 0.016248275
       },
       {
-        "removido": 0.001704541,
-        "esperado": 0.001704801
+        "removido": 0.001629077,
+        "esperado": 0.001628241
       }
     ]
   },
@@ -2428,24 +2428,24 @@
     ],
     "camadas": [
       {
-        "removido": 0.000669503,
-        "esperado": 0.00066959
+        "removido": 0.000637315,
+        "esperado": 0.000637693
       },
       {
-        "removido": 0.006709505,
-        "esperado": 0.006710405
+        "removido": 0.006387335,
+        "esperado": 0.006390738
       },
       {
-        "removido": 0.047704687,
-        "esperado": 0.047711062
+        "removido": 0.045436552,
+        "esperado": 0.045438225
       },
       {
-        "removido": 0.006920406,
-        "esperado": 0.006921327
+        "removido": 0.006594254,
+        "esperado": 0.006591612
       },
       {
-        "removido": 0.000693481,
-        "esperado": 0.000693583
+        "removido": 0.000660835,
+        "esperado": 0.000660542
       }
     ]
   },
@@ -2457,24 +2457,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.00251072,
-        "esperado": 0.002511046
+        "removido": 0.002376358,
+        "esperado": 0.002377652
       },
       {
-        "removido": 0.025161154,
-        "esperado": 0.025164524
+        "removido": 0.023816316,
+        "esperado": 0.023827713
       },
       {
-        "removido": 0.17888,
-        "esperado": 0.178903878
+        "removido": 0.169401228,
+        "esperado": 0.1694
       },
       {
-        "removido": 0.025947404,
-        "esperado": 0.02595087
+        "removido": 0.024583353,
+        "esperado": 0.024572287
       },
       {
-        "removido": 0.002600108,
-        "esperado": 0.002600493
+        "removido": 0.002463564,
+        "esperado": 0.002462348
       }
     ]
   },
@@ -2486,24 +2486,24 @@
     "avisos": [],
     "camadas": [
       {
-        "removido": 0.002387684,
-        "esperado": 0.002387994
+        "removido": 0.002268191,
+        "esperado": 0.002269429
       },
       {
-        "removido": 0.023928342,
-        "esperado": 0.023931542
+        "removido": 0.022732406,
+        "esperado": 0.022743332
       },
       {
-        "removido": 0.170125234,
-        "esperado": 0.170147908
+        "removido": 0.161701143,
+        "esperado": 0.1617
       },
       {
-        "removido": 0.024678855,
-        "esperado": 0.024682146
+        "removido": 0.02346726,
+        "esperado": 0.023456668
       },
       {
-        "removido": 0.002473009,
-        "esperado": 0.002473375
+        "removido": 0.002351737,
+        "esperado": 0.002350571
       }
     ]
   },
