@@ -62,6 +62,22 @@ pub const PREVIEW_FULL_AFTER_MS: u64 = 250;
 /// do laço 158 ms. Religar só quando o banco de prova (W38) passar com ela ligada.
 pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = false;
 
+/// Chave de teste do banco de prova (W38): `0`/`1` sobrepõe [`PREVIEW_ADAPTIVE_RESOLUTION`] sem
+/// recompilar. Lida uma única vez na abertura do [`PreviewRenderer`].
+// fonte: ficha W38 (2026-11-26) — A/B da resolução adaptativa no banco de prova.
+pub const ADAPTIVE_ENV: &str = "HESTIA_PREVIEW_ADAPTIVE";
+
+/// Resolução adaptativa efetiva: `Some("0")` desliga, `Some("1")` liga e qualquer outro valor
+/// (ausente, vazio, lixo) mantém a constante. Pura: o teste cobre a leitura sem ambiente.
+#[must_use]
+pub fn adaptive_resolution_override(valor: Option<&str>) -> bool {
+    match valor.map(str::trim) {
+        Some("0") => false,
+        Some("1") => true,
+        _ => PREVIEW_ADAPTIVE_RESOLUTION,
+    }
+}
+
 /// Resolução adaptativa da prévia: meia durante a interação, cheia `PREVIEW_FULL_AFTER_MS`
 /// depois do último quadro diferente (câmera/arrasto de controle/cena/settings).
 ///
@@ -269,6 +285,8 @@ pub struct PreviewRenderer {
     base: Geometry,
     /// Geometria do quadro corrente (base em repouso; meia durante a interação no `ws`).
     geometry: Geometry,
+    /// Liga a troca de resolução nesta sessão (`HESTIA_PREVIEW_ADAPTIVE` vence a constante).
+    adaptativa: bool,
     adaptive: AdaptivePreview,
     gate: PreviewGate,
     scene_cache: Option<(u64, u64, SceneSnapshot)>,
@@ -301,11 +319,14 @@ impl PreviewRenderer {
         }
         let base = sink.geometry();
         let graph = FrameGraph::new(base.width, base.height).map_err(|error| format!("frame graph da prévia: {error}"))?;
+        // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
+        let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
         Ok(Self {
             graph,
             sink,
             base,
             geometry: base,
+            adaptativa,
             adaptive: AdaptivePreview::new(base),
             gate: PreviewGate::default(),
             scene_cache: None,
@@ -360,7 +381,7 @@ impl PreviewRenderer {
         // Resolução adaptativa (W33a): a chave muda quando câmera/cena/settings/override mudam.
         // No `shm` o segmento tem geometria fixa (`§3.5` #1), então o quadro publicado continua na
         // base; no `ws` o fallback aceita o tamanho corrente do frame.
-        let desejada = if PREVIEW_ADAPTIVE_RESOLUTION {
+        let desejada = if self.adaptativa {
             self.adaptive.observe(input.now_ms, key)
         } else {
             self.base
@@ -645,5 +666,15 @@ mod tests {
         assert_eq!(same_key_frames, PREVIEW_SETTLE_MAX_FRAMES, "teto literal da ficha W32");
         assert_eq!(PREVIEW_SETTLE_MAX_FRAMES, 180);
         assert!(!gate.admit(now + 33, k), "o teto segura a prévia com a cena parada");
+    }
+
+    #[test]
+    fn chave_de_ab_sobrepoe_a_constante_sem_ambiguidade() {
+        assert!(adaptive_resolution_override(Some("1")));
+        assert!(!adaptive_resolution_override(Some("0")));
+        assert!(adaptive_resolution_override(Some(" 1 ")), "espaços em volta não mudam o valor");
+        assert!(!adaptive_resolution_override(None));
+        assert!(!adaptive_resolution_override(Some("")));
+        assert!(!adaptive_resolution_override(Some("ligado")));
     }
 }
