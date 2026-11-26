@@ -6,8 +6,8 @@
  * Canvas2D é o fallback garantido do WebKitGTK (sem WebGPU); a interface `ApresentadorPrevia`
  * permite plugar WebGL2/WebGPU sem tocar no canal nem na sessão.
  *
- * O buffer do canvas é o da prévia (1920×1080 na F1). O CSS pode escalar a exibição; o DPR não
- * muda o buffer — por isso redimensionar a janela ou mudar o zoom nunca recria o canal.
+ * O buffer do canvas é o do quadro da prévia (1920×1080 em repouso, 960×540 durante a interação
+ * na W33a). O CSS escala a exibição; o DPR não recria o canal.
  *
  * Tipos estruturais (`CanvasDesenho`/`ContextoDesenho2d`) deixam o teste rodar em `node` com um
  * dublê, sem jsdom e sem criar elemento real.
@@ -55,6 +55,11 @@ export interface ApresentadorPrevia {
 export interface OpcoesApresentadorCanvas {
   /** Fábrica de imagem injetável no teste; default usa `ctx.createImageData`. */
   criarImagem?: (largura: number, altura: number) => ImagemDesenho;
+  /**
+   * W33a: o palco adota o buffer do quadro (base ou meia resolução) para `putImageData` 1:1;
+   * o CSS escala a exibição. Fora do palco o default segue o B6 (buffer explícito manda).
+   */
+  adotarResolucaoDoQuadro?: boolean;
 }
 
 const BITS_FF00FF00 = 0xff00ff00;
@@ -128,6 +133,7 @@ export class ApresentadorCanvas2d implements ApresentadorPrevia {
     private readonly canvas: CanvasDesenho,
     private readonly contexto: ContextoDesenho2d,
     private readonly criarImagem?: (largura: number, altura: number) => ImagemDesenho,
+    private readonly adotarResolucaoDoQuadro = false,
   ) {
     this.adotaBufferDoQuadro = canvas.width <= 0 || canvas.height <= 0;
   }
@@ -157,10 +163,10 @@ export class ApresentadorCanvas2d implements ApresentadorPrevia {
 
   private garantirImagem(largura: number, altura: number): ImagemDesenho | null {
     if (this.imagem && this.imagem.width === largura && this.imagem.height === altura) return this.imagem;
-    // O buffer do palco é fixo (`capacidades.largura/altura`); um quadro de outra resolução não pode
-    // trocá-lo (o setter de `width/height` ainda limparia o canvas antes do desenho). Só um canvas
-    // sem buffer inicial adota a resolução do quadro (B6).
-    if (this.adotaBufferDoQuadro) {
+    // No palco (W33a) o buffer acompanha o quadro para o `putImageData` ser 1:1 e o CSS escalar;
+    // fora dele o buffer explícito continua sendo o dono (B6). Só um canvas sem buffer inicial
+    // adota a resolução do quadro.
+    if (this.adotaBufferDoQuadro || this.adotarResolucaoDoQuadro) {
       if (this.canvas.width !== largura) this.canvas.width = largura;
       if (this.canvas.height !== altura) this.canvas.height = altura;
     }
@@ -190,5 +196,5 @@ export function criarApresentadorCanvas2d(
     contexto = null;
   }
   if (!contexto) return null;
-  return new ApresentadorCanvas2d(canvas, contexto, opcoes.criarImagem);
+  return new ApresentadorCanvas2d(canvas, contexto, opcoes.criarImagem, opcoes.adotarResolucaoDoQuadro === true);
 }

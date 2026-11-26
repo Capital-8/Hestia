@@ -48,5 +48,7 @@ export function criarApresentadorPrevia(
     // O canvas já recebeu um contexto WebGL: não há como voltar ao 2D no mesmo elemento.
     return apresentador;
   }
-  return criarApresentadorCanvas2d(canvas);
+  // W33a: o quadro da prévia muda de tamanho (meia resolução durante a interação); o Canvas2D adota
+  // a resolução do quadro e o CSS escala a exibição. O WebGL faz isso pela textura por resolução.
+  return criarApresentadorCanvas2d(canvas, { adotarResolucaoDoQuadro: true });
 }

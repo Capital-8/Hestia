@@ -16,6 +16,8 @@
  * `aoMudancaCanal` e o motivo fica em `stats().previewFallback`.
  */
 
+import { geometriaDoPayload } from './resolucao.ts';
+
 /** Canal escolhido/negociado (`PROTOCOLO §2.1`). */
 export type CanalPrevia = 'shm' | 'ws' | 'none';
 
@@ -173,21 +175,23 @@ export function lerSlot(bytes: Uint8Array): { quadro: QuadroPrevia; rasgado: boo
 /**
  * Lê um quadro binário do fallback (`kind=2`): 32 bytes de protocolo + pixels compactos.
  *
- * A geometria vem do `hello`/sessão (o quadro de fallback não carrega `width`/`height`; `§6.5`).
- * Só aceita um chunk; o canal remonta os demais (`PROTOCOLO §1.4`).
+ * A geometria base vem do `hello`/sessão (o quadro de fallback não carrega `width`/`height`;
+ * `§6.5`), mas o `payloadLen` identifica a escala efetiva da W33a (1,0 ou 0,5 por eixo) sem mudar
+ * o fio. Só aceita um chunk; o canal remonta os demais (`PROTOCOLO §1.4`).
  */
 export function lerQuadroWs(bytes: Uint8Array, largura: number, altura: number): QuadroPrevia | null {
   const cabecalho = lerCabecalhoWs(bytes);
   if (!cabecalho || cabecalho.chunkCount !== 1 || cabecalho.chunkIndex !== 0) return null;
-  const esperado = largura * 4 * altura;
-  if (cabecalho.payloadLen !== esperado || esperado > WS_MAX_FRAME_BYTES) return null;
-  const pixels = bytes.subarray(WS_HEADER_BYTES, WS_HEADER_BYTES + esperado);
+  if (cabecalho.payloadLen > WS_MAX_FRAME_BYTES) return null;
+  const geometria = geometriaDoPayload(cabecalho.payloadLen, { largura, altura });
+  if (!geometria) return null;
+  const pixels = bytes.subarray(WS_HEADER_BYTES, WS_HEADER_BYTES + cabecalho.payloadLen);
   return {
     frameId: cabecalho.frameId,
     timestampNs: 0,
-    width: largura,
-    height: altura,
-    stride: largura * 4,
+    width: geometria.largura,
+    height: geometria.altura,
+    stride: geometria.largura * 4,
     format: 'rgba8',
     colorSpace: 'srgb',
     flags: cabecalho.flags,
@@ -482,8 +486,9 @@ export class CanalPreviaWebview {
     if (parcial.proximo < parcial.chunkCount) return undefined;
 
     this.wsParcial = null;
-    const esperado = this.opcoes.largura * 4 * this.opcoes.altura;
-    if (parcial.total !== esperado || esperado > WS_MAX_FRAME_BYTES) return null;
+    if (parcial.total > WS_MAX_FRAME_BYTES) return null;
+    const geometria = geometriaDoPayload(parcial.total, { largura: this.opcoes.largura, altura: this.opcoes.altura });
+    if (!geometria) return null;
     const pixels = new Uint8Array(parcial.total);
     let deslocamento = 0;
     for (const parte of parcial.partes) {
@@ -493,9 +498,9 @@ export class CanalPreviaWebview {
     return {
       frameId: parcial.frameId,
       timestampNs: 0,
-      width: this.opcoes.largura,
-      height: this.opcoes.altura,
-      stride: this.opcoes.largura * 4,
+      width: geometria.largura,
+      height: geometria.altura,
+      stride: geometria.largura * 4,
       format: 'rgba8',
       colorSpace: 'srgb',
       flags: cabecalho.flags,

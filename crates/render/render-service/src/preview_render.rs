@@ -2,7 +2,13 @@
 //!
 //! Até aqui o [`crate::preview::Sink`] existia mas ninguém publicava: a view Render conectava,
 //! passava por `hello`/`welcome` e ficava em “Preparando o renderizador…” com o canvas preto. Este
-//! módulo é o elo que faltava — dono do [`FrameGraph`] 1920×1080 da prévia e do `Sink` do canal.
+//! módulo é o elo que faltava — dono do [`FrameGraph`] da prévia (até 1920×1080, na geometria do
+//! canal) e do `Sink` do canal.
+//!
+//! Resolução adaptativa (W33a): enquanto a chave de estado muda (câmera/controle) o quadro sai em
+//! 0,5 por eixo (¼ dos pixels); `PREVIEW_FULL_AFTER_MS` depois da última mudança volta a 1,0. A
+//! troca usa [`FrameGraph::resize`] (mesmos pipelines/device) e reinicia o gate para publicar o
+//! quadro da nova escala sem recriar a sessão.
 //!
 //! Regras:
 //! - um frame só é produzido em [`crate::dispatch::SessionPhase::Preview`], com cena, câmera e
@@ -42,6 +48,98 @@ pub const PREVIEW_SETTLE_MAX_FRAMES: u32 = 180;
 pub const PREVIEW_WIDTH: u32 = 1_920;
 /// Altura do canvas da prévia na v1 (`ARQUITETURA-RUST §3.8`).
 pub const PREVIEW_HEIGHT: u32 = 1_080;
+/// Fração por eixo enquanto há interação (¼ dos pixels), como Enscape/Unreal (ficha W33a).
+pub const PREVIEW_INTERACTION_SCALE: f64 = 0.5;
+/// Resolução cheia da prévia parada (ficha W33a).
+pub const PREVIEW_FULL_SCALE: f64 = 1.0;
+/// Histerese para voltar à resolução cheia depois da última interação (ficha W33a).
+pub const PREVIEW_FULL_AFTER_MS: u64 = 250;
+
+/// Resolução adaptativa da prévia: meia durante a interação, cheia `PREVIEW_FULL_AFTER_MS`
+/// depois do último quadro diferente (câmera/arrasto de controle/cena/settings).
+///
+/// O relógio vem do chamador (`PreviewInput::now_ms`) e a decisão é pura: mesma sequência de
+/// `(now_ms, key)` produz sempre a mesma escala, sem `HashMap`, `Instant` ou aleatoriedade.
+#[derive(Debug, Clone)]
+pub struct AdaptivePreview {
+    base: Geometry,
+    scale: f64,
+    last_key: Option<PreviewKey>,
+    last_interaction_ms: u64,
+}
+
+impl AdaptivePreview {
+    #[must_use]
+    pub fn new(base: Geometry) -> Self {
+        Self {
+            base,
+            scale: PREVIEW_FULL_SCALE,
+            last_key: None,
+            last_interaction_ms: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn scale(&self) -> f64 {
+        self.scale
+    }
+
+    /// Observa o estado corrente e devolve a geometria que deve ser publicada.
+    ///
+    /// O primeiro quadro sai cheio (abertura nítida); a partir daí, qualquer chave diferente da
+    /// anterior conta como interação e mantém `0,5`. Sem mudanças por `PREVIEW_FULL_AFTER_MS`, a
+    /// escala volta a `1,0`.
+    pub fn observe(&mut self, now_ms: u64, key: PreviewKey) -> Geometry {
+        match self.last_key {
+            None => {
+                // Abertura: não há gesto anterior; o primeiro frame não é "interação".
+                self.last_interaction_ms = now_ms;
+            }
+            Some(previous) if previous != key => {
+                self.last_interaction_ms = now_ms;
+                self.scale = PREVIEW_INTERACTION_SCALE;
+            }
+            Some(_) => {}
+        }
+        if now_ms.saturating_sub(self.last_interaction_ms) >= PREVIEW_FULL_AFTER_MS {
+            self.scale = PREVIEW_FULL_SCALE;
+        }
+        self.last_key = Some(key);
+        self.geometry()
+    }
+
+    /// Geometria da escala corrente, limitada à base do canal.
+    #[must_use]
+    pub fn geometry(&self) -> Geometry {
+        if (self.scale - PREVIEW_INTERACTION_SCALE).abs() > f64::EPSILON {
+            return self.base;
+        }
+        let width = scaled_side(self.base.width, PREVIEW_INTERACTION_SCALE);
+        let height = scaled_side(self.base.height, PREVIEW_INTERACTION_SCALE);
+        Geometry::with_format(width, height, self.base.format, self.base.color_space).unwrap_or(self.base)
+    }
+}
+
+/// Lado arredondado (metade para cima) e nunca zero: 1920→960, 1365→683, 1→1.
+#[must_use]
+pub fn scaled_side(side: u32, scale: f64) -> u32 {
+    ((f64::from(side) * scale).round() as u32).max(1)
+}
+
+/// Geometria a publicar no canal corrente.
+///
+/// No `ws` o quadro de fallback carrega só os pixels e o app deduz a escala pelo `payloadLen`
+/// (`§6.5`), então a adaptativa vale. No `shm` o segmento tem geometria fixa por sessão
+/// (`§3.5` #1): publicar a meia resolução ali viraria `geometry_mismatch` e derrubaria o canal, por
+/// isso o quadro continua na base (o app dimensiona o segmento e lê a geometria do cabeçalho HSPV).
+#[must_use]
+pub fn published_geometry(channel: PreviewChannel, base: Geometry, adaptive: Geometry) -> Geometry {
+    if channel == PreviewChannel::Ws {
+        adaptive
+    } else {
+        base
+    }
+}
 
 /// Identidade do estado já renderizado. Qualquer campo diferente significa frame novo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,7 +258,11 @@ pub struct PreviewInput<'a> {
 pub struct PreviewRenderer {
     graph: FrameGraph,
     sink: Sink,
+    /// Geometria cheia do canal (segmento `shm` ou teto do `ws`).
+    base: Geometry,
+    /// Geometria do quadro corrente (base em repouso; meia durante a interação no `ws`).
     geometry: Geometry,
+    adaptive: AdaptivePreview,
     gate: PreviewGate,
     scene_cache: Option<(u64, u64, SceneSnapshot)>,
     settings_cache: Option<(u32, CoreSettings)>,
@@ -175,30 +277,41 @@ impl PreviewRenderer {
         self.graph.cloud_preview_snapshot()
     }
 
-    /// Abre o mesmo canal que o `hello` anunciou e cria o frame graph 1920×1080.
+    /// Abre o mesmo canal que o `hello` anunciou e cria o frame graph na geometria do canal.
     ///
     /// Falha aqui (sem GPU, sem `/dev/shm` para o segmento pedido) **não** derruba a sessão: o
     /// chamador loga e segue sem prévia. O `Sink` já cai para `ws` com motivo quando o segmento é
     /// inválido.
     pub fn open() -> Result<Self, String> {
-        let geometry = Geometry::preview_1080p();
-        debug_assert_eq!((geometry.width, geometry.height), (PREVIEW_WIDTH, PREVIEW_HEIGHT));
+        // Teto do perfil; no `shm` o segmento anexado manda e pode ter o tamanho real da
+        // exibição (o app o cria antes do spawn — `§3.5` #1). O `ws` usa este teto porque o
+        // quadro do fallback não carrega `width`/`height` no fio (`§6.5`).
+        let requested = Geometry::preview_1080p();
         let name = std::env::var(PREVIEW_SHM_ENV).ok();
-        let sink = Sink::init(false, name.as_deref(), geometry);
+        let sink = Sink::init(false, name.as_deref(), requested);
         if sink.channel() == PreviewChannel::None {
             return Err("canal de prévia desligado (headless ou HESTIA_PREVIEW=none)".to_owned());
         }
-        let graph = FrameGraph::new(geometry.width, geometry.height).map_err(|error| format!("frame graph da prévia: {error}"))?;
+        let base = sink.geometry();
+        let graph = FrameGraph::new(base.width, base.height).map_err(|error| format!("frame graph da prévia: {error}"))?;
         Ok(Self {
             graph,
             sink,
-            geometry,
+            base,
+            geometry: base,
+            adaptive: AdaptivePreview::new(base),
             gate: PreviewGate::default(),
             scene_cache: None,
             settings_cache: None,
             rendered: 0,
             failed: 0,
         })
+    }
+
+    /// Geometria cheia do canal (para o log de abertura e diagnóstico).
+    #[must_use]
+    pub fn base_dimensions(&self) -> (u32, u32) {
+        (self.base.width, self.base.height)
     }
 
     #[must_use]
@@ -228,6 +341,19 @@ impl PreviewRenderer {
             settings_revision: input.settings_revision,
             overrides: input.overrides,
         };
+        // Resolução adaptativa (W33a): a chave muda quando câmera/cena/settings/override mudam.
+        // No `shm` o segmento tem geometria fixa (`§3.5` #1), então o quadro publicado continua na
+        // base; no `ws` o fallback aceita o tamanho corrente do frame.
+        let desejada = self.adaptive.observe(input.now_ms, key);
+        let alvo = published_geometry(self.sink.channel(), self.base, desejada);
+        if alvo != self.geometry {
+            // `resize` reaproveita device/pipelines e recria só os alvos dependentes do tamanho.
+            self.graph.resize(alvo.width, alvo.height);
+            self.geometry = alvo;
+            // A troca de escala precisa de um quadro mesmo com a mesma chave (ex.: tela parada
+            // voltando a 1,0 após 250 ms).
+            self.gate.rearm();
+        }
         if !self.gate.admit(input.now_ms, key) {
             return Ok(None);
         }
@@ -391,6 +517,82 @@ mod tests {
         gate.settle(false);
         assert!(!gate.admit(1_000, k), "convergiu: a mesma chave não re-renderiza");
         assert!(!gate.admit(1_033, k));
+    }
+
+    #[test]
+    fn primeiro_quadro_sai_cheio_e_a_interacao_vira_meia_resolucao() {
+        let base = Geometry::preview_1080p();
+        let mut adaptive = AdaptivePreview::new(base);
+        assert_eq!(adaptive.observe(0, key(1, 1, 1)), base, "abertura nítida em 1,0");
+        assert_eq!(adaptive.scale(), 1.0);
+
+        // 1365×767 (lado ímpar) documenta o arredondamento literal da metade.
+        let impar = Geometry::new(1_365, 767).unwrap();
+        let mut adaptive_impar = AdaptivePreview::new(impar);
+        assert_eq!(adaptive_impar.observe(0, key(1, 1, 1)), impar);
+        let meia = adaptive_impar.observe(33, key(1, 2, 1));
+        assert_eq!((meia.width, meia.height), (683, 384), "metade arredonda 682,5→683 e 383,5→384");
+        assert_eq!(adaptive_impar.scale(), 0.5);
+    }
+
+    #[test]
+    fn volta_a_resolucao_cheia_250ms_depois_da_ultima_interacao() {
+        let base = Geometry::preview_1080p();
+        let mut adaptive = AdaptivePreview::new(base);
+        let k1 = key(1, 1, 1);
+        let k2 = key(1, 2, 1);
+        assert_eq!(adaptive.observe(0, k1), base);
+        assert_eq!(adaptive.observe(33, k2), Geometry::new(960, 540).unwrap());
+        assert_eq!(adaptive.observe(66, k2), Geometry::new(960, 540).unwrap());
+        // A última interação foi em 33 (a chave não mudou em 66): 33 + 249 = 282 ainda é meia.
+        assert_eq!(adaptive.observe(282, k2), Geometry::new(960, 540).unwrap());
+        // 33 + 250 = 283: volta a 1,0.
+        assert_eq!(adaptive.observe(283, k2), base);
+        assert_eq!(adaptive.scale(), 1.0);
+        // Parado depois disso não volta a piscar meia.
+        assert_eq!(adaptive.observe(1_000, k2), base);
+    }
+
+    #[test]
+    fn interacao_continua_renova_a_histerese() {
+        let base = Geometry::preview_1080p();
+        let mut adaptive = AdaptivePreview::new(base);
+        assert_eq!(adaptive.observe(0, key(1, 1, 1)), base);
+        // Câmera muda a cada 100 ms: 0,5 indefinidamente.
+        for (indice, now) in (100_u64..=500).step_by(100).enumerate() {
+            let revisao = u32::try_from(indice + 2).unwrap();
+            assert_eq!(adaptive.observe(now, key(1, revisao, 1)), Geometry::new(960, 540).unwrap());
+        }
+        // Última interação em 500; 749 ainda meia, 750 cheia.
+        assert_eq!(adaptive.observe(749, key(1, 6, 1)), Geometry::new(960, 540).unwrap());
+        assert_eq!(adaptive.observe(750, key(1, 6, 1)), base);
+    }
+
+    #[test]
+    fn escala_literal_da_ficha_e_meia_com_um_pixel_nunca_zera() {
+        assert_eq!(PREVIEW_INTERACTION_SCALE, 0.5);
+        assert_eq!(PREVIEW_FULL_SCALE, 1.0);
+        assert_eq!(PREVIEW_FULL_AFTER_MS, 250);
+        assert_eq!(scaled_side(1_920, 0.5), 960);
+        assert_eq!(scaled_side(1_080, 0.5), 540);
+        assert_eq!(scaled_side(1, 0.5), 1);
+    }
+
+    #[test]
+    fn so_o_canal_ws_publica_a_meia_resolucao() {
+        let base = Geometry::preview_1080p();
+        let meia = Geometry::new(960, 540).unwrap();
+        assert_eq!(
+            published_geometry(PreviewChannel::Ws, base, meia),
+            meia,
+            "o payloadLen do fallback carrega a escala"
+        );
+        assert_eq!(
+            published_geometry(PreviewChannel::Shm, base, meia),
+            base,
+            "segmento shm tem geometria fixa; meia resolução viraria geometry_mismatch"
+        );
+        assert_eq!(published_geometry(PreviewChannel::None, base, meia), base);
     }
 
     #[test]
