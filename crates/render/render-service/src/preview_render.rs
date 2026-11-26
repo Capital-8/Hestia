@@ -57,11 +57,10 @@ pub const PREVIEW_INTERACTION_SCALE: f64 = 0.5;
 pub const PREVIEW_FULL_SCALE: f64 = 1.0;
 /// Histerese para voltar à resolução cheia depois da última interação (ficha W33a).
 pub const PREVIEW_FULL_AFTER_MS: u64 = 250;
-/// Liga a troca de resolução durante a interação. **Religada** pela W33c (2026-11-26): o
-/// `FrameGraph::resize` agora preserva a ligação da atmosfera (ruído/tabelas/cache das nuvens), o
-/// IBL e o EV da exposição automática, então trocar 0,5↔1,0 não faz nuvens sumirem nem a exposição
-/// piscar.
-pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = true;
+/// Liga a troca de resolução durante a interação. **Desligada de novo** (2026-11-26, `previa_ritmo`
+/// na RX 580): mesmo com a W33c o salto de luminância do céu na troca foi 8,7/255 (limite 3) e o p95
+/// do laço 158 ms. Religar só quando o banco de prova (W38) passar com ela ligada.
+pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = false;
 
 /// Resolução adaptativa da prévia: meia durante a interação, cheia `PREVIEW_FULL_AFTER_MS`
 /// depois do último quadro diferente (câmera/arrasto de controle/cena/settings).
@@ -605,9 +604,9 @@ mod tests {
         assert_eq!(scaled_side(1_920, 0.5), 960);
         assert_eq!(scaled_side(1_080, 0.5), 540);
         assert_eq!(scaled_side(1, 0.5), 1);
-        // W33c: o resize preserva atmosfera/IBL/exposição, então a adaptativa volta a valer.
+        // Desligada até o banco de prova (W38) passar com ela ligada (previa_ritmo: salto 8,7/255).
         let adaptativa = PREVIEW_ADAPTIVE_RESOLUTION;
-        assert!(adaptativa);
+        assert!(!adaptativa);
     }
 
     #[test]
