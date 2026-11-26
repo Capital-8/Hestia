@@ -996,6 +996,56 @@ fn still_request(seq: u32, job: &str, scene_revision: u64) -> Value {
     })
 }
 
+/// Teto de espera do terminal de um job pelo fio (W40). É **só limite superior**: `recv_until` sai
+/// assim que o terminal chega. Com as nuvens desligadas o still não paga o cache de direção (W32),
+/// então 20 s cobrem a máquina sob fila sem esconder um job travado.
+// fonte: ficha W40 (2026-11-26) — prazo teto de 20 s; os testes do fio saem no terminal.
+const TERMINAL_DO_JOB_ATE: Duration = Duration::from_secs(20);
+
+/// Teto do encerramento limpo depois do `bye` (W40). O job pode ter acabado de soltar o quadro da
+/// GPU; com a máquina compartilhada carregada o término do processo passou de 2 s sem defeito.
+/// É teto de diagnóstico: na máquina livre o processo sai em milissegundos.
+// fonte: ficha W40 (2026-11-26) — 2 s fixos flocaram sob carga (job cancelado + GPU ocupada).
+const ENCERRAMENTO_ATE: Duration = Duration::from_secs(10);
+
+/// `bye` + dreno do socket até o fechamento. A prévia `ws` publica frames grandes (~1080p) e o
+/// laço do sidecar é um só: se o cliente parar de ler, a escrita prende o laço e o `bye` nunca é
+/// processado (o processo não sai). Um host real continua lendo; o teto é só diagnóstico.
+fn encerra_pelo_bye(sidecar: &mut Sidecar, ws: &mut Ws) {
+    send(ws, json!({"t": "bye", "reason": "test_done"}));
+    let deadline = Instant::now() + ENCERRAMENTO_ATE;
+    set_read_timeout(ws, Some(Duration::from_millis(50)));
+    while Instant::now() < deadline {
+        match ws.read() {
+            // Fim limpo: o processo fechou o socket (ou mandou o close do WebSocket).
+            Ok(Message::Close(_)) => break,
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(error)) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            // FIN/RST do processo que já está saindo.
+            Err(_) => break,
+        }
+    }
+    assert_eq!(sidecar.wait_exit(ENCERRAMENTO_ATE).code(), Some(0));
+}
+
+/// Settings dos testes de protocolo do job, com as nuvens desligadas (`density = 0`, sem cirros).
+/// Estes testes exercitam o fio, não o céu: sem nuvens o plano não liga o passe
+/// (`AtmospherePlan::from_settings` exige `density > 0`) e a captura não espera o cache de direção.
+// fonte: ficha W40 (2026-11-26) — nuvens fora do still de protocolo; `atmosphere_link.rs` (`clouds = density > 0`).
+fn settings_do_protocolo() -> Value {
+    let mut settings = settings_value();
+    settings["atmosphere"]["clouds"]["density"] = json!(0.0);
+    settings["atmosphere"]["clouds"]["cirrus"] = json!(0.0);
+    settings
+}
+
+/// `still_request` com os settings sem nuvens (W40).
+fn still_request_do_protocolo(seq: u32, job: &str, scene_revision: u64) -> Value {
+    let mut request = still_request(seq, job, scene_revision);
+    request["settings"] = settings_do_protocolo();
+    request
+}
+
 /// `M1`/`T-V1-002` pelo fio: o job do `still` é admitido pelo laço real; um segundo pedido recebe
 /// `busy`, o delta durante o job fica bufferizado e o `render.cancel` é o terminal que o aplica.
 #[test]
@@ -1283,7 +1333,7 @@ fn terminal_com_delta_invalido_propaga_erro_no_fio() {
     assert_eq!(recv_control(&mut ws)["ack"], 2);
     send(
         &mut ws,
-        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_value()}),
+        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_do_protocolo()}),
     );
     assert_eq!(recv_control(&mut ws)["ack"], 3);
     send(
@@ -1293,7 +1343,7 @@ fn terminal_com_delta_invalido_propaga_erro_no_fio() {
     assert_eq!(recv_control(&mut ws)["ack"], 4);
     sidecar.wait_log("cameraRev 1 aplicado");
 
-    send(&mut ws, still_request(5, "job_bad", 7));
+    send(&mut ws, still_request_do_protocolo(5, "job_bad", 7));
     let mut accepted = None;
     let mut acked = None;
     for _ in 0..2 {
@@ -1323,9 +1373,9 @@ fn terminal_com_delta_invalido_propaga_erro_no_fio() {
     // ...e no terminal falha ao aplicar. O host precisa saber, não receber `cancelled`.
     send(&mut ws, json!({"t": "render.cancel", "seq": 7, "id": "cancel_bad", "jobId": "job_bad"}));
     // F4.5: o still acumula 16 amostras (`CAPTURE_JITTER_SAMPLES`), então o terminal chega depois
-    // dos 800 ms que a janela fixa antiga esperava. Espera o próprio terminal (fatias de 50 ms) em
-    // vez de uma janela longa: janela longa sem `ack` estoura o timeout do sidecar.
-    let frames = recv_until(&mut ws, Duration::from_secs(10), |frame| frame["t"] == "render.job.error");
+    // dos 800 ms que a janela fixa antiga esperava. `recv_until` sai no próprio terminal (fatias de
+    // 50 ms) e o teto só cobre a máquina lenta: janela longa sem `ack` estoura o timeout do sidecar.
+    let frames = recv_until(&mut ws, TERMINAL_DO_JOB_ATE, |frame| frame["t"] == "render.job.error");
     assert!(
         frames
             .iter()
@@ -1343,8 +1393,7 @@ fn terminal_com_delta_invalido_propaga_erro_no_fio() {
         "a falha do terminal não pode ser mascarada por cancelled: {frames:?}"
     );
 
-    send(&mut ws, json!({"t": "bye", "reason": "test_done"}));
-    assert_eq!(sidecar.wait_exit(Duration::from_secs(2)).code(), Some(0));
+    encerra_pelo_bye(&mut sidecar, &mut ws);
 }
 
 /// F1.11 pelo fio: `render.still.request` conclui com `render.job.done` e um PNG real em
@@ -1370,7 +1419,7 @@ fn still_completo_pelo_fio_responde_done_com_png_e_sem_pixels() {
     assert_eq!(recv_control(&mut ws)["ack"], 2);
     send(
         &mut ws,
-        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_value()}),
+        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_do_protocolo()}),
     );
     assert_eq!(recv_control(&mut ws)["ack"], 3);
     send(
@@ -1385,14 +1434,14 @@ fn still_completo_pelo_fio_responde_done_com_png_e_sem_pixels() {
     let part = std::env::temp_dir().join(format!("{basename}.png.part"));
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&part);
-    let mut request = still_request(5, "job_done", 7);
+    let mut request = still_request_do_protocolo(5, "job_done", 7);
     request["output"]["dir"] = json!(std::env::temp_dir().display().to_string());
     request["output"]["basename"] = json!(basename);
     request["output"]["width"] = json!(640);
     request["output"]["height"] = json!(360);
     send(&mut ws, request);
 
-    let frames = recv_json_during(&mut ws, Duration::from_secs(4));
+    let frames = recv_until(&mut ws, TERMINAL_DO_JOB_ATE, |frame| frame["t"] == "render.job.done");
     assert!(frames.iter().any(|frame| frame["t"] == "render.job.accepted"), "aceite ausente: {frames:?}");
     let done = frames
         .iter()
@@ -1417,8 +1466,7 @@ fn still_completo_pelo_fio_responde_done_com_png_e_sem_pixels() {
     }
     let _ = std::fs::remove_file(path);
 
-    send(&mut ws, json!({"t": "bye", "reason": "test_done"}));
-    assert_eq!(sidecar.wait_exit(Duration::from_secs(2)).code(), Some(0));
+    encerra_pelo_bye(&mut sidecar, &mut ws);
 }
 
 /// B1/A1 pelo fio: um `render.cancel` **depois do `done`** não troca o terminal nem apaga o PNG;
@@ -1436,7 +1484,7 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
     assert_eq!(recv_control(&mut ws)["ack"], 2);
     send(
         &mut ws,
-        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_value()}),
+        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_do_protocolo()}),
     );
     assert_eq!(recv_control(&mut ws)["ack"], 3);
     send(
@@ -1449,13 +1497,13 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
     let basename = format!("hestia_f111_late_cancel_{}", std::process::id());
     let path = std::env::temp_dir().join(format!("{basename}.png"));
     let _ = std::fs::remove_file(&path);
-    let mut request = still_request(5, "job_keep", 7);
+    let mut request = still_request_do_protocolo(5, "job_keep", 7);
     request["output"]["basename"] = json!(basename);
     request["output"]["width"] = json!(640);
     request["output"]["height"] = json!(360);
     send(&mut ws, request);
 
-    let frames = recv_until(&mut ws, Duration::from_secs(6), |frame| frame["t"] == "render.job.done");
+    let frames = recv_until(&mut ws, TERMINAL_DO_JOB_ATE, |frame| frame["t"] == "render.job.done");
     let done = frames
         .iter()
         .find(|frame| frame["t"] == "render.job.done")
@@ -1463,9 +1511,10 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
     let done_hash = done["outputs"][0]["hash"].as_str().expect("hash do done").to_owned();
     assert!(path.exists(), "done precisa do PNG final");
 
-    // Cancel depois do done: só `ack`; nada de `render.job.error{cancelled}`.
+    // Cancel depois do done: só `ack`; nada de `render.job.error{cancelled}`. O ack é o próprio
+    // evento de parada (janela fixa de 300 ms perdia o ack sob carga e flocava).
     send(&mut ws, json!({"t": "render.cancel", "seq": 6, "id": "cancel_late", "jobId": "job_keep"}));
-    let late = recv_json_during(&mut ws, Duration::from_millis(300));
+    let late = recv_until(&mut ws, TERMINAL_DO_JOB_ATE, |frame| frame["t"] == "ack" && frame["ack"] == 6);
     assert!(
         late.iter().any(|frame| frame["t"] == "ack" && frame["ack"] == 6),
         "cancel tardio precisa de ack: {late:?}"
@@ -1477,7 +1526,7 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
 
     // Segundo cancel do mesmo job: idempotente (ack, sem `unknown_job`).
     send(&mut ws, json!({"t": "render.cancel", "seq": 7, "id": "cancel_late2", "jobId": "job_keep"}));
-    let second = recv_json_during(&mut ws, Duration::from_millis(300));
+    let second = recv_until(&mut ws, TERMINAL_DO_JOB_ATE, |frame| frame["t"] == "ack" && frame["ack"] == 7);
     assert!(
         second.iter().any(|frame| frame["t"] == "ack" && frame["ack"] == 7),
         "segundo cancel precisa de ack: {second:?}"
@@ -1489,7 +1538,7 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
 
     // Id que nunca existiu nesta conexão continua `unknown_job`.
     send(&mut ws, json!({"t": "render.cancel", "seq": 8, "id": "cancel_ghost", "jobId": "job_ghost"}));
-    let ghost = recv_json_during(&mut ws, Duration::from_millis(300));
+    let ghost = recv_until(&mut ws, TERMINAL_DO_JOB_ATE, |frame| frame["t"] == "render.job.error");
     let error = ghost
         .iter()
         .find(|frame| frame["t"] == "render.job.error")
@@ -1502,8 +1551,7 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
     assert_eq!(render_core::blake3_tagged(&bytes), done_hash);
 
     let _ = std::fs::remove_file(path);
-    send(&mut ws, json!({"t": "bye", "reason": "test_done"}));
-    assert_eq!(sidecar.wait_exit(Duration::from_secs(2)).code(), Some(0));
+    encerra_pelo_bye(&mut sidecar, &mut ws);
 }
 
 /// A2 pelo fio: um job que termina **bem** enquanto um delta bufferizado é inválido anuncia
@@ -1523,7 +1571,7 @@ fn done_vence_delta_bufferizado_invalido_no_terminal() {
     assert_eq!(recv_control(&mut ws)["ack"], 2);
     send(
         &mut ws,
-        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_value()}),
+        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_do_protocolo()}),
     );
     assert_eq!(recv_control(&mut ws)["ack"], 3);
     send(
@@ -1536,7 +1584,7 @@ fn done_vence_delta_bufferizado_invalido_no_terminal() {
     let basename = format!("hestia_f111_done_buffer_{}", std::process::id());
     let path = std::env::temp_dir().join(format!("{basename}.png"));
     let _ = std::fs::remove_file(&path);
-    let mut request = still_request(5, "job_bufdone", 7);
+    let mut request = still_request_do_protocolo(5, "job_bufdone", 7);
     request["output"]["basename"] = json!(basename);
     request["output"]["width"] = json!(1280);
     request["output"]["height"] = json!(720);
@@ -1567,7 +1615,7 @@ fn done_vence_delta_bufferizado_invalido_no_terminal() {
     send_scene_json(&mut ws, &delta);
     assert_eq!(recv_control(&mut ws)["ack"], 6);
 
-    let frames = recv_until(&mut ws, Duration::from_secs(8), |frame| frame["t"] == "render.job.done");
+    let frames = recv_until(&mut ws, TERMINAL_DO_JOB_ATE, |frame| frame["t"] == "render.job.done");
     assert!(
         frames
             .iter()
@@ -1590,8 +1638,7 @@ fn done_vence_delta_bufferizado_invalido_no_terminal() {
     assert!(!std::env::temp_dir().join(format!("{basename}.png.part")).exists());
 
     let _ = std::fs::remove_file(path);
-    send(&mut ws, json!({"t": "bye", "reason": "test_done"}));
-    assert_eq!(sidecar.wait_exit(Duration::from_secs(2)).code(), Some(0));
+    encerra_pelo_bye(&mut sidecar, &mut ws);
 }
 
 /// M3 pelo fio: `welcome` sem `render.outputRoots` não autoriza escrita em `/tmp`; o still é
