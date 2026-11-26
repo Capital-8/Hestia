@@ -387,6 +387,12 @@ impl IblGpu {
 
     /// Executa os 7 mips do pré-filtro e a LUT de 64² (depois de [`Self::set_settings`]).
     pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, inputs: &IblInputs<'_>) {
+        self.encode_prefilter(encoder, inputs);
+        self.encode_brdf_lut(encoder, inputs);
+    }
+
+    /// Executa apenas os 7 mips do pré-filtro GGX sobre a captura octaédrica do céu.
+    pub fn encode_prefilter(&self, encoder: &mut wgpu::CommandEncoder, inputs: &IblInputs<'_>) {
         for (mip, view) in self.mip_views.iter().enumerate() {
             let frame = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("hestia.ibl.frame"),
@@ -417,6 +423,10 @@ impl IblGpu {
             pass.set_bind_group(1, &outputs, &[]);
             pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), 1);
         }
+    }
+
+    /// Executa apenas a LUT de BRDF 64² (constante, independente da posição do sol).
+    pub fn encode_brdf_lut(&self, encoder: &mut wgpu::CommandEncoder, inputs: &IblInputs<'_>) {
         let frame = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.ibl.frame"),
             layout: &self.frame_layout,

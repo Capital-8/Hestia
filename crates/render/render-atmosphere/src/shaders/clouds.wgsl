@@ -18,24 +18,26 @@
 
 const PI: f32 = 3.14159265358979;
 
-// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — densidade base calibrada (0,088 m⁻¹).
-const CLOUD_DENSITY_BASE: f32 = 0.088;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — densidade base calibrada (0,105 m⁻¹).
+const CLOUD_DENSITY_BASE: f32 = 0.105;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — escala do weather: 0,7·xz/10 000 m.
 const CLOUD_WEATHER_SCALE: f32 = 0.00007;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — domínio do ruído 3D: mundo/(1,5·thickness).
 const CLOUD_NOISE_DOMAIN: f32 = 1.5;
-// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — limiar do ruído na razão de cobertura (0,60).
-const CLOUD_COVERAGE_NOISE: f32 = 0.60;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — limiar do ruído na razão de cobertura (0,62).
+const CLOUD_COVERAGE_NOISE: f32 = 0.62;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — cobertura mínima para amostrar (0,01).
 const CLOUD_COVERAGE_MIN: f32 = 0.01;
-// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — fator 3,8 do remap da cobertura.
-const CLOUD_COVERAGE_GAIN: f32 = 3.8;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — fator 3,3 do remap da cobertura.
+const CLOUD_COVERAGE_GAIN: f32 = 3.3;
+// fonte: calibração visual W31 (2026-11-25) — expoente convexo da borda para degradê longo e suave.
+const CLOUD_EDGE_POWER: f32 = 1.28;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 const CLOUD_COVERAGE_EPSILON: f32 = 1.000001;
 // spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — o limiar sobe 0,35·h com a altura.
 const CLOUD_COVERAGE_HEIGHT: f32 = 0.35;
 // fonte: calibração visual W31 (2026-11-25) — fator de escala de `density` no limiar do fBm.
-const CLOUD_DENSITY_SCALE: f32 = 1.58;
+const CLOUD_DENSITY_SCALE: f32 = 1.70;
 // fonte: calibração visual W31 (2026-11-25) — perspectiva aérea das nuvens distantes (m⁻¹).
 const CLOUD_AERIAL_EXTINCTION: f32 = 0.000018;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — Beer–Lambert da nuvem, neutro: exp(−τ).
@@ -66,8 +68,8 @@ const CLOUD_MS_OCTAVES: u32 = 4u;
 const CLOUD_MS_EXTINCTION: f32 = 0.5;
 const CLOUD_MS_SCATTERING: f32 = 0.5;
 const CLOUD_MS_ECCENTRICITY: f32 = 0.5;
-// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — ambiente 0,22·LUT_irr.
-const CLOUD_AMBIENT: f32 = 0.22;
+// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — ambiente 0,23·LUT_irr.
+const CLOUD_AMBIENT: f32 = 0.23;
 const CLOUD_AMBIENT_BASE: f32 = 0.8;
 const CLOUD_AMBIENT_GAIN: f32 = 1.5;
 const CLOUD_AMBIENT_BIAS: f32 = 0.1;
@@ -138,27 +140,27 @@ const CLOUD_SEED_CIRRUS_TEX: u32 = 5150u;
 const CLOUD_WEATHER_FREQ: f32 = 18.5;
 // fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — 3 oitavas do fBm do weather.
 const CLOUD_WEATHER_OCTAVES: u32 = 3u;
-// fonte: calibração visual W31 (2026-11-25) — contraste 1,95 evita saturar em panquecas lisas.
-const CLOUD_WEATHER_CONTRAST: f32 = 1.95;
+// fonte: calibração visual W31 (2026-11-25) — contraste suave 1,70 espalha bordas e partes ralas.
+const CLOUD_WEATHER_CONTRAST: f32 = 1.70;
 // fonte: ficha W28-N3 — o tipo local desloca a mistura global de `variety` em ±0,3.
 const CLOUD_TYPE_DRIFT: f32 = 0.6;
 // fonte: medição em CPU de 2026-11-25 — média do canal R do volume 128³ = 0,396; ganho 1,25 normaliza.
 const CLOUD_SHAPE_GAIN: f32 = 1.25;
 // fonte: calibração visual W31 (2026-11-25) — erosão dos canais Worley G/B/A da forma 128³ sobre R.
-const CLOUD_SHAPE_WORLEY_EROSION: f32 = 0.28;
-// fonte: calibração visual W31 (2026-11-25) — detalhe 32³ repete 10,5× por domínio.
-const CLOUD_DETAIL_SCALE: f32 = 10.5;
+const CLOUD_SHAPE_WORLEY_EROSION: f32 = 0.30;
+// fonte: calibração visual W31 (2026-11-25) — detalhe 32³ repete 11,2× por domínio.
+const CLOUD_DETAIL_SCALE: f32 = 11.2;
 // fonte: ficha W28-N3 — pesos do fBm dos canais Worley do detalhe (8/4/2 células); somam 1,0.
 const CLOUD_DETAIL_WEIGHT_R: f32 = 0.625;
 const CLOUD_DETAIL_WEIGHT_G: f32 = 0.25;
 const CLOUD_DETAIL_WEIGHT_B: f32 = 0.125;
-// fonte: calibração visual W31 (2026-11-25) — curl 4× por domínio.
-const CLOUD_CURL_SCALE: f32 = 4.0;
-// fonte: calibração visual W31 (2026-11-25) — amplitude do curl 0,095 (±114 m); bordas couve-flor.
-const CLOUD_CURL_STRENGTH: f32 = 0.095;
-// fonte: calibração visual W31 (2026-11-25) — erosão base 0,26 / topo 0,74 (bordas nítidas).
-const CLOUD_EROSION_BASE: f32 = 0.26;
-const CLOUD_EROSION_TOP: f32 = 0.74;
+// fonte: calibração visual W31 (2026-11-25) — curl 3,8× por domínio.
+const CLOUD_CURL_SCALE: f32 = 3.8;
+// fonte: calibração visual W31 (2026-11-25) — amplitude do curl 0,120 desfia bordas em filamentos.
+const CLOUD_CURL_STRENGTH: f32 = 0.120;
+// fonte: calibração visual W31 (2026-11-25) — erosão base 0,22 / topo 0,64 com borda linear (1−r).
+const CLOUD_EROSION_BASE: f32 = 0.22;
+const CLOUD_EROSION_TOP: f32 = 0.64;
 // fonte: ficha W28-N3 — a precipitação adensa a base em até 60 % (base escura do cúmulo-nimbo).
 const CLOUD_PRECIP_GAIN: f32 = 0.6;
 
@@ -199,6 +201,8 @@ struct RayResult {
 @group(1) @binding(0) var radiance_out: texture_storage_2d<rgba32float, write>;
 @group(1) @binding(1) var transmittance_out: texture_storage_2d<rgba32float, write>;
 @group(1) @binding(2) var shadow_out: texture_storage_2d<rgba32float, write>;
+@group(1) @binding(3) var radiance_prev: texture_2d<f32>;
+@group(1) @binding(4) var transmittance_prev: texture_2d<f32>;
 
 // ---------------------------------------------------------------------------------------------
 // Ruído procedural determinístico (o mesmo algoritmo de `clouds_cpu.rs`)
@@ -307,11 +311,11 @@ fn type_kind(variety: f32, weather_type: f32) -> f32 {
     return clamp(variety + CLOUD_TYPE_DRIFT * (weather_type - 0.5), 0.0, 1.0);
 }
 
-// Erosão da borda: (r − k)/(1 − k) com k = força · (1 − detalhe) · sqrt(1 − r); mais força no topo.
+// Erosão da borda: (r − k)/(1 − k) com k = força · (1 − detalhe) · (1 − r); transição longa nas bordas.
 fn erode_coverage(ratio: f32, detail: f32, h: f32) -> f32 {
     let r = clamp(ratio, 0.0, 1.0);
     let strength = mix(CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, clamp(h, 0.0, 1.0));
-    let edge = sqrt(max(0.0, 1.0 - r));
+    let edge = 1.0 - r;
     let k = clamp(strength * (1.0 - clamp(detail, 0.0, 1.0)) * edge, 0.0, 0.999);
     return clamp((r - k) / (1.0 - k), 0.0, 1.0);
 }
@@ -396,11 +400,11 @@ fn density_at(p: vec3<f32>) -> f32 {
     if (ratio <= 0.0) {
         return 0.0;
     }
-    // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl.
+    // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl + degradê longo pow(eroded, 1,55).
     let eroded = erode_coverage(ratio, detail_at(d), h);
     // Base escura: a precipitação adensa a base (1−h) em até CLOUD_PRECIP_GAIN.
     let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * clamp(w.z, 0.0, 1.0) * (1.0 - h);
-    return CLOUD_DENSITY_BASE * precip_gain * pow(CLOUD_COVERAGE_GAIN * eroded, 1.0 - h);
+    return CLOUD_DENSITY_BASE * precip_gain * CLOUD_COVERAGE_GAIN * pow(eroded, CLOUD_EDGE_POWER);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -600,7 +604,13 @@ fn cirrus_result(dir: vec3<f32>) -> RayResult {
 // Marcha principal (§4.3) e sombra de nuvem (§2.6)
 // ---------------------------------------------------------------------------------------------
 
-fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
+fn ign(texel: vec2<u32>, seed: u32) -> f32 {
+    let shift = f32(seed & 0xffu) * 0.61803399;
+    let p = vec2<f32>(f32(texel.x), f32(texel.y)) + vec2<f32>(shift * 17.0, shift * 31.0);
+    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+}
+
+fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult {
     let base = frame.cloud.x;
     let thickness = frame.cloud.y;
     let sun = normalize3(frame.sun_dir.xyz);
@@ -611,7 +621,6 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
             let max_fine_steps = frame.march.x * 2u;
             let fine_step = (interval.y - interval.x) / f32(max_fine_steps);
             let coarse_step = 2.0 * fine_step;
-            let jitter = hash01(seed);
             let mu = dot(dir, sun);
             var phases: array<vec3<f32>, CLOUD_MS_OCTAVES>;
             for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
@@ -675,6 +684,10 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
     return out;
 }
 
+fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
+    return march_clouds_jitter(eye, dir, hash01(seed));
+}
+
 fn cloud_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
     if (sun.z <= 0.0 || frame.cloud.y <= 0.0) {
         return 1.0;
@@ -692,9 +705,9 @@ fn cloud_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
     return clamp(exp(-tau * CLOUD_SHADOW_STRENGTH), 0.0, 1.0);
 }
 
-// Renderiza um bloco do cache equiretangular: cada texel é uma direção do hemisfério, com jitter
-// estável (hash do texel, sem tempo). A textura anterior só é trocada quando a geração inteira
-// termina (duplo buffer no Rust); aqui não há estado entre quadros.
+// Renderiza um bloco do cache equiretangular: cada texel acumula `accum_total` amostras com
+// jitter estratificado por IGN; `accum_pass = 0` grava direto, os seguintes fazem média móvel
+// com `radiance_prev`/`transmittance_prev`. O conjunto corrente só é trocado após a última passada.
 @compute @workgroup_size(8, 8, 1)
 fn cs_clouds(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= frame.block.z || id.y >= frame.block.w) {
@@ -706,11 +719,22 @@ fn cs_clouds(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let dir = texel_to_direction(texel);
-    let seed = frame.march.z ^ hash_u32(texel.x * 0x9e3779b1u ^ texel.y * 0x85ebca77u);
-    let result = march_clouds(frame.camera_pos.xyz, dir, seed);
+    let accum_pass = frame.march.w & 0xffffu;
+    let accum_total = max(frame.march.w >> 16u, 1u);
+    let jitter = (f32(accum_pass) + ign(texel, frame.march.z)) / f32(accum_total);
+    let sample = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
     let coord = vec2<i32>(texel);
-    textureStore(radiance_out, coord, vec4<f32>(result.radiance, 1.0));
-    textureStore(transmittance_out, coord, vec4<f32>(result.transmittance, result.transmittance, result.transmittance, 1.0));
+    var out_rad = sample.radiance;
+    var out_t = sample.transmittance;
+    if (accum_pass > 0u) {
+        let w = 1.0 / f32(accum_pass + 1u);
+        let prev_rad = textureLoad(radiance_prev, coord, 0).rgb;
+        let prev_t = textureLoad(transmittance_prev, coord, 0).r;
+        out_rad = mix(prev_rad, sample.radiance, w);
+        out_t = mix(prev_t, sample.transmittance, w);
+    }
+    textureStore(radiance_out, coord, vec4<f32>(out_rad, 1.0));
+    textureStore(transmittance_out, coord, vec4<f32>(out_t, out_t, out_t, 1.0));
 }
 
 // Mapa 2D da sombra no chão: cada texel é um ponto do plano XY a ±2 km da câmera (Z-up).

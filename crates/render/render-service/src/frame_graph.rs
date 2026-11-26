@@ -293,6 +293,12 @@ pub struct FrameGraph {
     _ibl_capture: wgpu::Texture,
     /// Chave do céu do último pré-filtro; `None` força recalcular no próximo frame com IBL ligado.
     ibl_key: Option<SkyIblKey>,
+    /// A LUT de BRDF 64² não depende do sol e é gerada uma única vez por vida do grafo.
+    ibl_brdf_ready: bool,
+    /// Direção do sol usada no último pré-filtro do IBL (histerese angular na prévia).
+    ibl_sun: Option<[f32; 3]>,
+    ibl_last_sun: Option<[f32; 3]>,
+    ibl_stable_frames: u32,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -584,6 +590,10 @@ impl FrameGraph {
             _ibl_capture: ibl_capture,
             ibl_capture_view,
             ibl_key: None,
+            ibl_brdf_ready: false,
+            ibl_sun: None,
+            ibl_last_sun: None,
+            ibl_stable_frames: 0,
         }
     }
 
@@ -646,6 +656,9 @@ impl FrameGraph {
         self.atmosphere_bytes = 0;
         self.atmosphere_key = None;
         self.ibl_key = None;
+        self.ibl_sun = None;
+        self.ibl_last_sun = None;
+        self.ibl_stable_frames = 0;
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
         self.width = width;
@@ -1223,17 +1236,36 @@ impl FrameGraph {
         let cloud_shadow = self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view);
         self.shadow.set_visibility(&self.gpu.device, &self.pipelines, rt_visibility_view, cloud_shadow);
 
-        // W21: IBL especular do céu (preset ≥ medium e céu GPU disponível). A captura octaédrica e o
-        // pré-filtro só rodam quando a direção do sol muda (`SkyIblKey`); o `fs_ambient` lê o mapa +
-        // a LUT pelo grupo 2. `draft` (ou sem céu GPU) mantém o termo analítico de hoje.
+        // W21 + W31: IBL especular do céu (preset ≥ medium e céu GPU disponível). A LUT de BRDF
+        // constante roda uma única vez; na prévia o pré-filtro usa histerese angular de 5°
+        // (`IBL_PREVIEW_MIN_COS`) e só refina ao sol exato depois de estabilizar 4 quadros.
         let ibl_on = IblPlan::from_tier(plan.tier).specular && self.atmosphere.is_some();
         if ibl_on {
-            let key = SkyIblKey::from_sun(sky.sun_direction);
-            if self.ibl_key != Some(key) {
+            let key = SkyIblKey::from_sun(sun);
+            if self.ibl_last_sun == Some(sun) {
+                self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
+            } else {
+                self.ibl_last_sun = Some(sun);
+                self.ibl_stable_frames = 0;
+            }
+            let sun_moved_enough = self
+                .ibl_sun
+                .is_none_or(|baked| sun[0] * baked[0] + sun[1] * baked[1] + sun[2] * baked[2] < IBL_PREVIEW_MIN_COS);
+            let refresh_prefilter = self.ibl_key.is_none()
+                || (still && self.ibl_key != Some(key))
+                || (!still && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
+            if refresh_prefilter || !self.ibl_brdf_ready {
                 let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
-                link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky);
-                self.ibl.encode(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });
-                self.ibl_key = Some(key);
+                if refresh_prefilter {
+                    link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky);
+                    self.ibl.encode_prefilter(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });
+                    self.ibl_key = Some(key);
+                    self.ibl_sun = Some(sun);
+                }
+                if !self.ibl_brdf_ready {
+                    self.ibl.encode_brdf_lut(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });
+                    self.ibl_brdf_ready = true;
+                }
             }
         }
         uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
@@ -1697,6 +1729,9 @@ pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera,
 
 /// Força do ambiente hemisférico (constante da F1, mantida na F2.5; o AO multiplica o termo difuso).
 const AMBIENT_STRENGTH: f32 = 0.35;
+/// Cosseno do passo mínimo angular do sol (5°) para atualizar o pré-filtro do IBL durante arraste.
+// fonte: ficha W31 (2026-11-25) — evita refazer 7 mips do pré-filtro em todo quadro de slider.
+const IBL_PREVIEW_MIN_COS: f32 = 0.996_194_7;
 
 fn padded_bytes_per_row(width: u32) -> u32 {
     let bytes = width * 4;

@@ -26,6 +26,9 @@ pub const CLOUD_CACHE_BLOCK: u32 = 64;
 /// Blocos do cache de nuvens por quadro (256/16 = 16 quadros).
 // fonte: ficha W31 (2026-11-25) — 16 blocos de 64² por quadro fecham os 256 blocos em 16 quadros.
 pub const CLOUD_CACHE_BLOCKS_PER_FRAME: u32 = 16;
+/// Passadas de acumulação temporal por geração do cache (4 amostras estratificadas = zero pontilhado).
+// fonte: ficha W31 (2026-11-25) — 4 passadas × 16 quadros fecham em 64 quadros sem ruído cinza.
+pub const CLOUD_CACHE_ACCUM_SAMPLES: u32 = 4;
 /// Lado do mapa 2D da sombra no chão (texels).
 pub const CLOUD_SHADOW_SIZE: u32 = 256;
 /// Lado do bloco do mapa de sombra. 8×8 = 64 blocos.
@@ -101,27 +104,39 @@ pub fn horizon_fade(dir: [f32; 3]) -> f32 {
 /// raio encontra a laje muito perto do olho.
 pub const CLOUD_REPROJECT_MAX_TAN: f32 = 5.671_281_5;
 
-/// Reprojeção barata do cache de direção para um deslocamento horizontal `shift_m` (metros, mundo
-/// Z-up), com a laje a `layer_m` acima do olho (W28-N4).
+/// Reprojeção planar 3D do cache de direção para um deslocamento horizontal `shift_m` (metros, mundo
+/// Z-up), com a laje a `layer_m` acima do olho (W28-N4 + W31).
 ///
-/// Para um raio de elevação θ e azimute φ, o ponto na laje está a `r = layer_m / tan θ`. Um
-/// deslocamento `shift` move o ponto tangencialmente em `Δφ = (shift · ê_perp) / r` (só a componente
-/// tangencial entra; a radial mudaria a elevação e é ignorada) e o mapa é amostrado em
-/// `u + Δφ/2π`, com contorno periódico. Perto do horizonte `r → ∞` e a nuvem quase não anda; a
-/// tangente é limitada a [`CLOUD_REPROJECT_MAX_TAN`] (80°). Espelho de `cloud_uv` no WGSL.
+/// Projeta o raio no plano horizontal `z = layer_m` (limitado a `CLOUD_MAX_DISTANCE_M` no rasante),
+/// soma `shift_m` atenuado perto do horizonte (`smoothstep(0, 0.08, dir.z)`) e converte o ponto
+/// anterior de volta em `(u, v)`. Funciona em qualquer direção (lateral e radial). Espelho de
+/// `cloud_uv` no WGSL.
 #[must_use]
 pub fn reproject_uv(uv: [f32; 2], shift_m: [f32; 2], layer_m: f32) -> [f32; 2] {
+    if shift_m[0] * shift_m[0] + shift_m[1] * shift_m[1] <= 1e-8 {
+        return uv;
+    }
     let azimuth = (uv[0] - 0.5) * TAU;
     let v = uv[1].clamp(0.0, 1.0);
     let sin_el = v * v;
+    let t = (sin_el / 0.08).clamp(0.0, 1.0);
+    let horizon_w = t * t * (3.0 - 2.0 * t);
+    let eff = [shift_m[0] * horizon_w, shift_m[1] * horizon_w];
+    if eff[0] * eff[0] + eff[1] * eff[1] <= 1e-10 {
+        return uv;
+    }
     let cos_el = (1.0 - sin_el * sin_el).max(0.0).sqrt();
     let (sin_az, cos_az) = azimuth.sin_cos();
-    let tan_elevation = (sin_el / cos_el.max(1e-4)).clamp(0.0, CLOUD_REPROJECT_MAX_TAN);
-    let radius = (layer_m.max(1.0) / tan_elevation.max(1e-3)).max(1.0);
-    let tangential = shift_m[1] * cos_az - shift_m[0] * sin_az;
-    let mut u = uv[0] + tangential / (TAU * radius);
-    u -= u.floor();
-    [u, uv[1]]
+    let layer = layer_m.max(1.0);
+    let r_slab = layer * cos_el / sin_el.max(0.02);
+    let dist_xy = r_slab.min(CLOUD_MAX_DISTANCE_M);
+    let z_coord = if r_slab > CLOUD_MAX_DISTANCE_M {
+        dist_xy * sin_el / cos_el.max(1e-4)
+    } else {
+        layer
+    };
+    let p_old = [dist_xy * cos_az + eff[0], dist_xy * sin_az + eff[1], z_coord];
+    direction_to_uv(p_old)
 }
 
 /// Distância máxima usada pela marcha (m) — espelho de `CLOUD_MAX_DISTANCE_M` no WGSL.
@@ -380,24 +395,26 @@ mod tests {
         assert_eq!(shadow_uv([0.0, 2000.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [0.5, 1.0]);
     }
 
-    /// W28-N4 + warp W31: em `u = 0,5` e `v = 0,5` (`sin_el = 0,25`, `tan_el = 0,2581989`),
-    /// a laje a 1 600 m fica a `r = 6 196,773 m`; 160 m tangenciais (em +y) dão
-    /// `Δu = 160/(2π·6196,773) = 0,0041094`.
+    /// W28-N4 + reprojeção planar 3D W31: em `u = 0,5` e `v = 0,5` (`sin_el = 0,25`, `cos_el = sqrt(15)/4`),
+    /// a laje a 1 600 m fica a `r_xy = 6 196,7734 m`; 160 m em `+y` dão `u = 0,5041085` e `v ≈ 0,49992`,
+    /// e 160 m radiais em `+x` aproximam a nuvem do horizonte (`v = 0,4940516`).
     #[test]
     fn reprojecao_do_cache_bate_com_os_literais() {
         let shifted = reproject_uv([0.5, 0.5], [0.0, 160.0], 1600.0);
-        assert_eq!(shifted[1], 0.5);
-        assert!((shifted[0] - 0.504_109_4).abs() < 1e-6, "{shifted:?}");
-        // Radial puro: nenhum deslocamento angular.
-        assert_eq!(reproject_uv([0.5, 0.5], [160.0, 0.0], 1600.0), [0.5, 0.5]);
-        // Horizonte: quase parado.
+        assert!((shifted[0] - 0.504_108_5).abs() < 1e-5, "{shifted:?}");
+        assert!((shifted[1] - 0.499_921_9).abs() < 1e-5, "{shifted:?}");
+        // Radial (+x): desliza na direção da vista sem girar o azimute.
+        let radial = reproject_uv([0.5, 0.5], [160.0, 0.0], 1600.0);
+        assert!((radial[0] - 0.5).abs() < 1e-6, "{radial:?}");
+        assert!((radial[1] - 0.494_051_6).abs() < 1e-5, "{radial:?}");
+        // Horizonte exato: ancorado pela atenuação smoothstep(0, 0.08, dir.z).
         let horizon = reproject_uv([0.5, 0.0], [0.0, 160.0], 1600.0);
-        assert!((horizon[0] - 0.5).abs() < 1e-4, "{horizon:?}");
+        assert_eq!(horizon, [0.5, 0.0]);
         // Contorno periódico: u = 0 e u = 1 são o mesmo azimute (±π) e dão a mesma amostra.
         let left = reproject_uv([0.0, 0.5], [0.0, 160.0], 1600.0);
         let right = reproject_uv([1.0, 0.5], [0.0, 160.0], 1600.0);
         assert!((left[0] - right[0]).abs() < 1e-6, "{left:?} vs {right:?}");
-        assert!((0.0..1.0).contains(&left[0]), "{left:?}");
+        assert!((left[1] - right[1]).abs() < 1e-6, "{left:?} vs {right:?}");
         // Deslocamento nulo é identidade.
         assert_eq!(reproject_uv([0.37, 0.8], [0.0, 0.0], 1600.0), [0.37, 0.8]);
     }

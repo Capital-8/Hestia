@@ -35,8 +35,8 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::cloud_noise::CloudNoise;
 use crate::clouds_cache::{
-    blocks, cache_key, CloudCacheKey, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_MAX_UNIFORMS_PER_FRAME,
-    CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
+    blocks, cache_key, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH,
+    CLOUD_MAX_UNIFORMS_PER_FRAME, CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
 };
 use crate::clouds_cpu::{CloudLighting, CloudsParams};
 
@@ -68,42 +68,45 @@ pub const CLOUD_AERIAL_EXTINCTION: f32 = 0.000_018;
 // Densidade e perfil vertical — SPEC-ATMOSFERA-V2 §4.1/§4.2
 // ---------------------------------------------------------------------------------------------
 
-// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — densidade base calibrada (0,088 m⁻¹)
-// para dar núcleo opaco branco (sem azul do céu vazando) e bordas de couve-flor limpas.
-pub const CLOUD_DENSITY_BASE: f32 = 0.088;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — densidade base calibrada (0,105 m⁻¹)
+// para manter miolo volumoso com degradação longa e suave nas bordas desfiadas.
+pub const CLOUD_DENSITY_BASE: f32 = 0.105;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — escala do weather: 0,7·xz/10 000 m (1 texel ≈ 27,9 m).
 pub const CLOUD_WEATHER_SCALE: f32 = 0.000_07;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — domínio do ruído 3D: mundo/(1,5·thickness).
 pub const CLOUD_NOISE_DOMAIN: f32 = 1.5;
-// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — limiar do ruído na cobertura (0,60)
-// para recortar múltiplos lóbulos de cúmulo mantendo bordas de couve-flor.
-pub const CLOUD_COVERAGE_NOISE: f32 = 0.60;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — limiar do ruído na cobertura (0,62)
+// para quebrar saias externas em fiapos mantendo boa definição de detalhe.
+pub const CLOUD_COVERAGE_NOISE: f32 = 0.62;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — cobertura mínima para amostrar (0,01).
 pub const CLOUD_COVERAGE_MIN: f32 = 0.01;
-// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — fator 3,8 do remap da cobertura.
-pub const CLOUD_COVERAGE_GAIN: f32 = 3.8;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — fator 3,3 do remap da cobertura.
+pub const CLOUD_COVERAGE_GAIN: f32 = 3.3;
+// fonte: calibração visual W31 (2026-11-25) — expoente convexo da borda (`pow(eroded, 1,28)`):
+// cria degradê longo e ralo nas extremidades sem apagar os fiapos finos.
+pub const CLOUD_EDGE_POWER: f32 = 1.28;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 pub const CLOUD_COVERAGE_EPSILON: f32 = 1.000_001;
 // spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — o limiar sobe 0,35·h com a altura,
 // permitindo que os topos dos cúmulos cresçam até o platô do perfil vertical.
 pub const CLOUD_COVERAGE_HEIGHT: f32 = 0.35;
 // fonte: calibração visual W31 (2026-11-25) — fator de escala de `density` no limiar do fBm
-// (`1 - 1,58·density`): calibra `density = 0,4` para ~20 % de cobertura com recorte Worley.
-pub const CLOUD_DENSITY_SCALE: f32 = 1.58;
+// (`1 - 1,70·density`): centra cobertura em ~20,5 % com bordas suaves e fiapos bem espalhados.
+pub const CLOUD_DENSITY_SCALE: f32 = 1.70;
 
 // ---------------------------------------------------------------------------------------------
 // Mapa de clima e tipos — W28-N3 (modelo Nubis, `SPEC-ATMOSFERA-V2 §4.1`–§4.2)
 // ---------------------------------------------------------------------------------------------
 
-// fonte: calibração visual W31 (2026-11-25) — 18,5 células por domínio do weather: aglomerados de
-// 300–650 m bem distribuídos no céu alto (y = 0..130) e bancos até o horizonte.
+// fonte: calibração visual W31 (2026-11-25) — 18,5 células por domínio do weather para espalhar
+// bancos e aglomerados por todo o céu sem amontoar blocos rígidos.
 pub const CLOUD_WEATHER_FREQ: f32 = 18.5;
 // fonte: ficha W28-N3 + calibração visual W31 — 3 oitavas no fBm do weather mantêm σ ≈ 0,18 e
 // transições suaves (< 0,1 em 25 m).
 pub const CLOUD_WEATHER_OCTAVES: u32 = 3;
-// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — contraste suave 1,95 evita saturar o
-// weather em 1,0 (sem "panquecas lisas"), preservando bordas esculpidas em todo o volume.
-pub const CLOUD_WEATHER_CONTRAST: f32 = 1.95;
+// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — contraste suave 1,70 alonga a transição
+// entre nuvem e céu limpo (bordas ralas e espalhadas em vez de blocos densos).
+pub const CLOUD_WEATHER_CONTRAST: f32 = 1.70;
 // fonte: ficha W28-N3 — o tipo local desloca a mistura global de `variety` em ±0,3 (o canal de tipo
 // do weather em [0,1] vira uma vizinhança de ±0,15 × 2 em torno de 0,5).
 pub const CLOUD_TYPE_DRIFT: f32 = 0.6;
@@ -111,21 +114,20 @@ pub const CLOUD_TYPE_DRIFT: f32 = 0.6;
 // ganho 1,25 normaliza a forma para ~0,5 sem saturar o miolo em 1,0.
 pub const CLOUD_SHAPE_GAIN: f32 = 1.25;
 // fonte: calibração visual W31 (2026-11-25) — erosão dos canais Worley G/B/A da forma 128³ sobre R:
-// quebra massas extensas em múltiplos floretes individuais de cúmulo sem serrilhado.
-pub const CLOUD_SHAPE_WORLEY_EROSION: f32 = 0.28;
-// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — detalhe 32³ repete 10,5× por domínio
-// (tile ~115 m): lóbulos de couve-flor limpos sem estrias verticais.
-pub const CLOUD_DETAIL_SCALE: f32 = 10.5;
+// quebra massas extensas em floretes e partes ralas.
+pub const CLOUD_SHAPE_WORLEY_EROSION: f32 = 0.30;
+// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — detalhe 32³ repete 11,2× por domínio.
+pub const CLOUD_DETAIL_SCALE: f32 = 11.2;
 // fonte: ficha W28-N3 — pesos do fBm dos canais Worley do detalhe (8/4/2 células); somam 1,0.
 pub const CLOUD_DETAIL_WEIGHTS: [f32; 3] = [0.625, 0.25, 0.125];
-// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — o curl 2D repete 4× por domínio.
-pub const CLOUD_CURL_SCALE: f32 = 4.0;
-// fonte: calibração visual W31 (2026-11-25) — amplitude do curl 0,095 (±114 m na laje padrão).
-pub const CLOUD_CURL_STRENGTH: f32 = 0.095;
-// fonte: calibração visual W31 (2026-11-25) — erosão base (0,26) / topo (0,74) com borda sqrt(1−r):
-// esculpe topos de couve-flor mantendo a base limpa e sem estrias verticais.
-pub const CLOUD_EROSION_BASE: f32 = 0.26;
-pub const CLOUD_EROSION_TOP: f32 = 0.74;
+// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — o curl 2D repete 3,8× por domínio.
+pub const CLOUD_CURL_SCALE: f32 = 3.8;
+// fonte: calibração visual W31 (2026-11-25) — amplitude do curl 0,120 desfia bordas em filamentos.
+pub const CLOUD_CURL_STRENGTH: f32 = 0.120;
+// fonte: calibração visual W31 (2026-11-25) — erosão base (0,22) / topo (0,64) com borda linear (1−r):
+// degrada suavemente a densidade na borda para desfiar sem morder o miolo.
+pub const CLOUD_EROSION_BASE: f32 = 0.22;
+pub const CLOUD_EROSION_TOP: f32 = 0.64;
 // fonte: ficha W28-N3 — a precipitação do mapa de clima adensa a base em até 60 % (base escura do
 // cúmulo-nimbo), sumindo no topo por (1−h).
 pub const CLOUD_PRECIP_GAIN: f32 = 0.6;
@@ -165,8 +167,8 @@ pub const CLOUD_MS_EXTINCTION: f32 = 0.5;
 pub const CLOUD_MS_SCATTERING: f32 = 0.5;
 // fonte: Wrenninge (SIGGRAPH 2013/2015) — c^i: atenuação da excentricidade da fase por oitava.
 pub const CLOUD_MS_ECCENTRICITY: f32 = 0.5;
-// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — ambiente = 0,22·LUT_irr (equilíbrio p10/brancura).
-pub const CLOUD_AMBIENT: f32 = 0.22;
+// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — ambiente = 0,23·LUT_irr (equilíbrio p10/brancura).
+pub const CLOUD_AMBIENT: f32 = 0.23;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — perfil do ambiente: 0,8 + 1,5·max(0, h−0,1).
 pub const CLOUD_AMBIENT_BASE: f32 = 0.8;
 pub const CLOUD_AMBIENT_GAIN: f32 = 1.5;
@@ -405,11 +407,14 @@ struct CacheSet {
     transmittance_view: wgpu::TextureView,
     _shadow: wgpu::Texture,
     shadow_view: wgpu::TextureView,
-    bind: wgpu::BindGroup,
+    /// Escreve no conjunto (0,1,2) e lê acumulação anterior do scratch (3,4).
+    to_set_bind: wgpu::BindGroup,
+    /// Escreve acumulação no scratch (0,1) + sombra do conjunto (2) e lê o conjunto (3,4).
+    to_scratch_bind: wgpu::BindGroup,
 }
 
 /// Passe de nuvens (W25a): uniforme com offsets dinâmicos, pipelines de compute e o duplo buffer
-/// do cache de direção + mapa de sombra.
+/// do cache de direção + mapa de sombra com acumulação temporal multi-amostra (W31).
 pub struct CloudsGpu {
     device: wgpu::Device,
     cache_width: u32,
@@ -420,6 +425,8 @@ pub struct CloudsGpu {
     clouds_pipeline: wgpu::ComputePipeline,
     shadow_pipeline: wgpu::ComputePipeline,
     sets: [CacheSet; 2],
+    _scratch_radiance: wgpu::Texture,
+    _scratch_transmittance: wgpu::Texture,
     cloud_blocks: Vec<[u32; 4]>,
     shadow_blocks: Vec<[u32; 4]>,
     noise: CloudNoise,
@@ -428,6 +435,8 @@ pub struct CloudsGpu {
     next: usize,
     cloud_next: usize,
     shadow_next: usize,
+    accum_pass: u32,
+    has_completed_once: bool,
     job_active: bool,
 }
 
@@ -466,9 +475,19 @@ impl CloudsGpu {
             },
             count: None,
         };
+        let readonly_tex = |binding: u32| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: compute,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let outputs_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.clouds.outputs"),
-            entries: &[storage(0), storage(1), storage(2)],
+            entries: &[storage(0), storage(1), storage(2), readonly_tex(3), readonly_tex(4)],
         });
         let texture = |label: &str, w: u32, h: u32| {
             device.create_texture(&wgpu::TextureDescriptor {
@@ -533,6 +552,38 @@ impl CloudsGpu {
         let clouds_pipeline = pipeline("hestia.clouds.cache", "cs_clouds");
         let shadow_pipeline = pipeline("hestia.clouds.shadow", "cs_cloud_shadow");
 
+        let scratch_radiance = texture("hestia.clouds.scratch.radiance", cache_width, cache_height);
+        let scratch_transmittance = texture("hestia.clouds.scratch.transmittance", cache_width, cache_height);
+        let scratch_radiance_view = scratch_radiance.create_view(&wgpu::TextureViewDescriptor::default());
+        let scratch_transmittance_view = scratch_transmittance.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_io = |out_r: &wgpu::TextureView, out_t: &wgpu::TextureView, out_s: &wgpu::TextureView, in_r: &wgpu::TextureView, in_t: &wgpu::TextureView| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.clouds.outputs"),
+                layout: &outputs_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(out_r),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(out_t),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(out_s),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(in_r),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(in_t),
+                    },
+                ],
+            })
+        };
         let make_set = |index: usize| {
             let radiance = texture(&format!("hestia.clouds.radiance.{index}"), cache_width, cache_height);
             let transmittance = texture(&format!("hestia.clouds.transmittance.{index}"), cache_width, cache_height);
@@ -540,24 +591,20 @@ impl CloudsGpu {
             let radiance_view = radiance.create_view(&wgpu::TextureViewDescriptor::default());
             let transmittance_view = transmittance.create_view(&wgpu::TextureViewDescriptor::default());
             let shadow_view = shadow.create_view(&wgpu::TextureViewDescriptor::default());
-            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("hestia.clouds.outputs"),
-                layout: &outputs_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&radiance_view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&transmittance_view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&shadow_view),
-                    },
-                ],
-            });
+            let to_set_bind = bind_io(
+                &radiance_view,
+                &transmittance_view,
+                &shadow_view,
+                &scratch_radiance_view,
+                &scratch_transmittance_view,
+            );
+            let to_scratch_bind = bind_io(
+                &scratch_radiance_view,
+                &scratch_transmittance_view,
+                &shadow_view,
+                &radiance_view,
+                &transmittance_view,
+            );
             CacheSet {
                 _radiance: radiance,
                 radiance_view,
@@ -565,16 +612,19 @@ impl CloudsGpu {
                 transmittance_view,
                 _shadow: shadow,
                 shadow_view,
-                bind,
+                to_set_bind,
+                to_scratch_bind,
             }
         };
         let sets = [make_set(0), make_set(1)];
-        // Estado inicial neutro: radiância 0, transmitância 1 e sem sombra (1,0) nas duas metades.
+        // Estado inicial neutro: radiância 0, transmitância 1 e sem sombra (1,0) nas duas metades + scratch.
         for set in &sets {
             write_map(queue, &set._radiance, cache_width, cache_height, 0.0);
             write_map(queue, &set._transmittance, cache_width, cache_height, 1.0);
             write_map(queue, &set._shadow, shadow_size, shadow_size, 1.0);
         }
+        write_map(queue, &scratch_radiance, cache_width, cache_height, 0.0);
+        write_map(queue, &scratch_transmittance, cache_width, cache_height, 1.0);
         // W28-N1: forma/detalhe/curl gerados uma única vez na criação (a N3 os amostra na densidade).
         Self {
             device: device.clone(),
@@ -586,6 +636,8 @@ impl CloudsGpu {
             clouds_pipeline,
             shadow_pipeline,
             sets,
+            _scratch_radiance: scratch_radiance,
+            _scratch_transmittance: scratch_transmittance,
             cloud_blocks: blocks(cache_width, cache_height, CLOUD_CACHE_BLOCK),
             shadow_blocks: blocks(shadow_size, shadow_size, CLOUD_SHADOW_BLOCK),
             noise,
@@ -594,16 +646,19 @@ impl CloudsGpu {
             next: 1,
             cloud_next: 0,
             shadow_next: 0,
+            accum_pass: 0,
+            has_completed_once: false,
             job_active: false,
         }
     }
 
-    /// Bytes de GPU do cache (dois conjuntos), do mapa de sombra e do ruído 3D/2D.
+    /// Bytes de GPU do cache (dois conjuntos + scratch de acumulação), do mapa de sombra e do ruído 3D/2D.
     #[must_use]
     pub const fn texture_bytes(cache_width: u32, cache_height: u32, shadow_size: u32) -> u64 {
         let texel = 16_u64;
-        let one_set = 2 * cache_width as u64 * cache_height as u64 * texel + shadow_size as u64 * shadow_size as u64 * texel;
-        2 * one_set + CloudNoise::texture_bytes()
+        let cache_pair = 2 * cache_width as u64 * cache_height as u64 * texel;
+        let one_set = cache_pair + shadow_size as u64 * shadow_size as u64 * texel;
+        2 * one_set + cache_pair + CloudNoise::texture_bytes()
     }
 
     /// Tamanho do cache `(largura, altura)`.
@@ -622,6 +677,24 @@ impl CloudsGpu {
     #[must_use]
     pub const fn ready(&self) -> bool {
         self.key.is_some() && !self.job_active
+    }
+
+    /// `true` depois que o cache fechou ao menos uma geração convergida inteira (evita mostrar bloco
+    /// parcialmente convergido ou neutro).
+    #[must_use]
+    pub const fn has_completed_once(&self) -> bool {
+        self.has_completed_once
+    }
+
+    /// Aborta a geração em andamento mantendo intacto `sets[self.current]` enquanto controles mudam.
+    pub fn cancel_pending(&mut self) {
+        if self.job_active {
+            self.job_active = false;
+            self.key = None;
+            self.cloud_next = 0;
+            self.shadow_next = 0;
+            self.accum_pass = 0;
+        }
     }
 
     /// View da radiância corrente (a anterior segue valendo enquanto a nova não fica pronta).
@@ -666,24 +739,31 @@ impl CloudsGpu {
         &self.noise
     }
 
-    /// Renderiza a próxima leva de blocos (nuvens + sombra) e, quando a geração fecha, troca o cache
-    /// corrente. Devolve o que rodou neste quadro.
+    /// Renderiza a próxima leva de blocos (nuvens em múltiplas passadas de acumulação + sombra) e,
+    /// quando todas as passadas convergem, troca o cache corrente. Devolve o que rodou neste quadro.
     #[allow(clippy::too_many_lines)]
     pub fn encode(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, frame: &CloudsUniform, key: CloudCacheKey) -> CloudCacheRun {
         let mut restarted = false;
         if self.key != Some(key) {
-            restarted = self.key.is_some();
+            restarted = self.key.is_some() || self.has_completed_once;
             self.key = Some(key);
             self.next = 1 - self.current;
             self.cloud_next = 0;
             self.shadow_next = 0;
+            self.accum_pass = 0;
             self.job_active = true;
         }
         if !self.job_active {
             return CloudCacheRun::idle();
         }
+        let accum_total = CLOUD_CACHE_ACCUM_SAMPLES.max(1);
+        let accum_pass = self.accum_pass;
         let cloud_end = (self.cloud_next + CLOUD_CACHE_BLOCKS_PER_FRAME as usize).min(self.cloud_blocks.len());
-        let shadow_end = (self.shadow_next + CLOUD_SHADOW_BLOCKS_PER_FRAME as usize).min(self.shadow_blocks.len());
+        let shadow_end = if accum_pass == 0 {
+            (self.shadow_next + CLOUD_SHADOW_BLOCKS_PER_FRAME as usize).min(self.shadow_blocks.len())
+        } else {
+            self.shadow_next
+        };
         let cloud_batch = self.cloud_blocks[self.cloud_next..cloud_end].to_vec();
         let shadow_batch = self.shadow_blocks[self.shadow_next..shadow_end].to_vec();
         self.cloud_next = cloud_end;
@@ -692,10 +772,12 @@ impl CloudsGpu {
         let stride = CLOUD_UNIFORM_STRIDE as usize;
         let mut raw = vec![0u8; stride * CLOUD_MAX_UNIFORMS_PER_FRAME];
         let uniform_size = std::mem::size_of::<CloudsUniform>();
+        let packed_accum = (accum_pass & 0xffff) | ((accum_total & 0xffff) << 16);
         let mut count = 0;
         for block in &cloud_batch {
             let mut value = *frame;
             value.block = *block;
+            value.march[3] = packed_accum;
             raw[count * stride..count * stride + uniform_size].copy_from_slice(bytemuck::bytes_of(&value));
             count += 1;
         }
@@ -703,12 +785,18 @@ impl CloudsGpu {
         for block in &shadow_batch {
             let mut value = *frame;
             value.block = *block;
+            value.march[3] = packed_accum;
             raw[count * stride..count * stride + uniform_size].copy_from_slice(bytemuck::bytes_of(&value));
             count += 1;
         }
         if count > 0 {
             queue.write_buffer(&self.uniform, 0, &raw[..count * stride]);
-            let bind = &self.sets[self.next].bind;
+            let write_to_set = (accum_total - 1 - accum_pass).is_multiple_of(2);
+            let bind = if write_to_set {
+                &self.sets[self.next].to_set_bind
+            } else {
+                &self.sets[self.next].to_scratch_bind
+            };
             if !cloud_batch.is_empty() {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some("clouds-cache"),
@@ -739,10 +827,16 @@ impl CloudsGpu {
         }
 
         let mut completed = false;
-        if self.cloud_next >= self.cloud_blocks.len() && self.shadow_next >= self.shadow_blocks.len() {
-            self.current = self.next;
-            self.job_active = false;
-            completed = true;
+        if self.cloud_next >= self.cloud_blocks.len() {
+            if self.accum_pass + 1 < accum_total {
+                self.accum_pass += 1;
+                self.cloud_next = 0;
+            } else if self.shadow_next >= self.shadow_blocks.len() {
+                self.current = self.next;
+                self.job_active = false;
+                self.has_completed_once = true;
+                completed = true;
+            }
         }
         CloudCacheRun {
             cloud_blocks: cloud_batch.len() as u32,
