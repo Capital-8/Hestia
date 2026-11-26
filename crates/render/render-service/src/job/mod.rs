@@ -17,6 +17,8 @@ use std::thread::JoinHandle;
 use render_core::scene::SceneSnapshot;
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, Phase, StillRequest};
 
+use crate::atmosphere_link::CloudPreviewSnapshot;
+
 pub use cancel::CancelToken;
 pub use output::{remove_part, write_png_cancellable, OutputPolicy, OutputTarget};
 pub use state::{JobPhase, JobState, StateError};
@@ -130,6 +132,16 @@ pub struct ActiveJob {
 impl ActiveJob {
     /// Valida o caminho **antes** de criar a thread (erro de allowlist não vira job ativo).
     pub fn start(request: StillRequest, scene: SceneSnapshot, policy: OutputPolicy) -> Result<Self, StillError> {
+        Self::start_with_clouds(request, scene, policy, None)
+    }
+
+    /// Igual a [`Self::start`], herdando o instantâneo exato das nuvens exibido pela prévia (W31 item 1).
+    pub fn start_with_clouds(
+        request: StillRequest,
+        scene: SceneSnapshot,
+        policy: OutputPolicy,
+        cloud_snapshot: Option<CloudPreviewSnapshot>,
+    ) -> Result<Self, StillError> {
         preflight(&request, &policy)?;
         let job_id = request.job_id.clone();
         let re = request.envelope.id.clone();
@@ -140,7 +152,7 @@ impl ActiveJob {
         let handle = std::thread::Builder::new()
             .name(format!("hestia-still-{worker_job}"))
             .spawn(move || {
-                let mut renderer = GpuStillRenderer;
+                let mut renderer = GpuStillRenderer::new(cloud_snapshot);
                 run_still(&request, &scene, &policy, &mut renderer, &worker_cancel, &mut |state| {
                     let _ = sender.send(JobProgressEvent {
                         job_id: state.job_id().to_owned(),

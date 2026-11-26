@@ -8,18 +8,20 @@
 // `Rgba16Float`. Sem nuvens (`params.y = 0`) as texturas delas não são lidas e a composição é só
 // a conversão de escala.
 //
-// W25a: as nuvens são um mapa equiretangular do hemisfério superior (1536×384). A direção do pixel
-// vem da inversa da view-projection com `z = 0,5` (um plano intermediário; o `z = 0` do reverse-Z
-// anula o `w` e destrói a direção em f32). A amostra é bilinear com contorno periódico no azimute
-// (0/2π), a mesma conta de `clouds_cache::sample_bilinear`.
+// W25a/W31: as nuvens são um mapa octaédrico do hemisfério superior (1024×1024). A direção do
+// pixel vem da inversa da view-projection com `z = 0,5` (um plano intermediário; o `z = 0` do
+// reverse-Z anula o `w` e destrói a direção em f32). A amostra é bilinear com borda fixa (sem
+// singularidade no zênite e com horizonte na borda, `horizon_fade = 0`).
 
 struct ComposeFrame {
     inv_view_proj: mat4x4<f32>,
     camera_pos: vec4<f32>,
     // x = escala radiação→raster; y = nuvens (0/1); z = noite (0 de dia, 1 com o sol bem abaixo do horizonte); w = fator de luz das nuvens durante deslizamento.
     params: vec4<f32>,
-    // W28-N4: x/y = deslocamento desde o cache exibido (m); z = altura média da laje (m); w livre.
+    // W28-N4 + W31: x/y = deslocamento direto (m) ou vetor de ciclo do fluxo infinito (m); z = altura média da laje (m); w = 0 direto, ≥1 fase do fluxo infinito (1 + fract(phase)).
     cloud_shift: vec4<f32>,
+    // W31 item 4: x = ganho de cúmulos, y = viés de cobertura, z = ganho de cirros, w = modo ativo (>0,5).
+    cloud_live: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> compose: ComposeFrame;
@@ -68,21 +70,22 @@ fn sky_ray(pixel: vec2<f32>, dims: vec2<u32>) -> vec3<f32> {
     return normalize(world.xyz / world.w - compose.camera_pos.xyz);
 }
 
-// Direção → (u, v) equiretangular do hemisfério: `u` dá a volta no azimute e `v = sqrt(clamp(dir.z, 0, 1))`
-// concentra texels perto do horizonte (espelho de `clouds_cache::direction_to_uv`).
+// Direção → (u, v) octaédrico do hemisfério superior (espelho de `clouds_cache::direction_to_uv`, W31).
+// Sem polo nem padrão circular no zênite: `[0, 0, 1] → (0,5, 0,5)`, com amostragem isotrópica em cima.
 fn sky_uv(dir: vec3<f32>) -> vec2<f32> {
-    var u = atan2(dir.y, dir.x) / TAU + 0.5;
-    if (u >= 1.0) {
-        u -= 1.0;
-    }
-    if (u < 0.0) {
-        u += 1.0;
-    }
-    return vec2<f32>(u, sqrt(clamp(dir.z, 0.0, 1.0)));
+    let n = normalize(dir);
+    let z = max(n.z, 0.0);
+    let sum = max(abs(n.x) + abs(n.y) + z, 1e-6);
+    let ox = n.x / sum;
+    let oy = n.y / sum;
+    return vec2<f32>(
+        clamp(0.5 * (ox + oy) + 0.5, 0.0, 1.0),
+        clamp(0.5 * (ox - oy) + 0.5, 0.0, 1.0),
+    );
 }
 
 // W28-N4 + reprojeção planar 3D W31: projeta o raio no plano `z = layer_m`, soma `shift_m`
-// atenuado no horizonte e reconverte em `(u, v)`. Espelho de `clouds_cache::reproject_uv`.
+// atenuado no horizonte e reconverte em `(u, v)` octaédrico. Espelho de `clouds_cache::reproject_uv`.
 fn cloud_uv(dir: vec3<f32>, shift_m: vec2<f32>, layer_m: f32) -> vec2<f32> {
     let uv = sky_uv(dir);
     if (dir.z <= 0.0 || dot(shift_m, shift_m) <= 1e-8) {
@@ -104,18 +107,16 @@ fn cloud_uv(dir: vec3<f32>, shift_m: vec2<f32>, layer_m: f32) -> vec2<f32> {
     return sky_uv(normalize(vec3<f32>(p_xy.x, p_xy.y, z_coord)));
 }
 
-// Texel com contorno periódico em `x` e borda fixa em `y` (mapa `Rgba32Float`, sem sampler).
+// Texel do mapa octaédrico (borda fixa nas 4 arestas, todas em `dir.z = 0`).
 fn cloud_texel(tex: texture_2d<f32>, x: i32, y: i32) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(tex));
-    let wrapped = ((x % dims.x) + dims.x) % dims.x;
-    return textureLoad(tex, vec2<i32>(wrapped, clamp(y, 0, dims.y - 1)), 0);
+    return textureLoad(tex, clamp(vec2<i32>(x, y), vec2<i32>(0), dims - vec2<i32>(1)), 0);
 }
 
-// Bilinear com contorno periódico no azimute: sem costura em 0/2π. Espelho de
-// `clouds_cache::sample_bilinear`.
+// Bilinear no mapa octaédrico. Espelho de `clouds_cache::sample_bilinear`.
 fn sample_cloud(tex: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
     let dims = vec2<f32>(textureDimensions(tex));
-    let x = uv.x * dims.x - 0.5;
+    let x = clamp(uv.x, 0.0, 1.0) * dims.x - 0.5;
     let y = clamp(uv.y, 0.0, 1.0) * dims.y - 0.5;
     let base = vec2<i32>(floor(vec2<f32>(x, y)));
     let frac = vec2<f32>(x, y) - floor(vec2<f32>(x, y));
@@ -136,10 +137,52 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     let sky_tint = mix(vec3<f32>(1.0), vec3<f32>(SKY_ZENITH_TINT_R, SKY_ZENITH_TINT_G, SKY_ZENITH_TINT_B), zenith_t);
     color *= sky_tint;
     if (compose.params.y > 0.5) {
-        let uv = cloud_uv(dir, compose.cloud_shift.xy, compose.cloud_shift.z);
-        let transmittance = sample_cloud(cloud_transmittance, uv).r;
-        let radiance = sample_cloud(cloud_radiance, uv).rgb * compose.params.x * compose.params.w;
-        color = color * transmittance + radiance;
+        var rad_tex: vec4<f32>;
+        var tr_tex: vec4<f32>;
+        if (compose.cloud_shift.w > 0.5) {
+            let phase0 = fract(compose.cloud_shift.w - 1.0);
+            let phase1 = fract(phase0 + 0.5);
+            let s0 = (phase0 - 0.5) * compose.cloud_shift.xy;
+            let s1 = (phase1 - 0.5) * compose.cloud_shift.xy;
+            let w0 = 0.5 - 0.5 * cos(TAU * phase0);
+            let w1 = 1.0 - w0;
+            let uv0 = cloud_uv(dir, s0, compose.cloud_shift.z);
+            let uv1 = cloud_uv(dir, s1, compose.cloud_shift.z);
+            rad_tex = sample_cloud(cloud_radiance, uv0) * w0 + sample_cloud(cloud_radiance, uv1) * w1;
+            tr_tex = sample_cloud(cloud_transmittance, uv0) * w0 + sample_cloud(cloud_transmittance, uv1) * w1;
+        } else {
+            let uv = cloud_uv(dir, compose.cloud_shift.xy, compose.cloud_shift.z);
+            rad_tex = sample_cloud(cloud_radiance, uv);
+            tr_tex = sample_cloud(cloud_transmittance, uv);
+        }
+        if (compose.cloud_live.w > 0.5) {
+            let c_tau_b = tr_tex.g;
+            let ci_tau_b = tr_tex.b;
+            let base_cov = tr_tex.a;
+            let ref_lum = rad_tex.a;
+            let cumulus_gain = compose.cloud_live.x;
+            let cov_shift = compose.cloud_live.y;
+            let cirrus_gain = compose.cloud_live.z;
+            let cov_factor = smoothstep(-0.35, 0.35, base_cov + cov_shift - 0.15);
+            let eff_scale = mix(cumulus_gain, cumulus_gain * cov_factor, clamp(abs(cov_shift) * 1.4, 0.0, 1.0));
+            let new_c_tau = max(0.0, c_tau_b * eff_scale);
+            let new_ci_tau = max(0.0, ci_tau_b * cirrus_gain);
+            let tr_live = exp(-(new_c_tau + new_ci_tau));
+            let old_opacity = max(1.0 - tr_tex.r, 1e-5);
+            let new_opacity = clamp(1.0 - tr_live, 0.0, 1.0);
+            var rad_live = select(vec3<f32>(0.0), rad_tex.rgb * (new_opacity / old_opacity), tr_tex.r < 0.99999);
+            let latent = clamp((base_cov + cov_shift - 0.28) / 0.72, 0.0, 1.0);
+            let expand_w = max(0.0, latent - clamp(c_tau_b * 1.8, 0.0, 1.0)) * clamp(cov_shift * 2.0, 0.0, 1.0);
+            let tr_expand = exp(-expand_w * 0.9 * max(cumulus_gain, 0.35));
+            let expand_opacity = 1.0 - tr_expand;
+            rad_live += vec3<f32>(ref_lum) * expand_opacity * 0.92;
+            let final_tr = min(tr_live, tr_expand);
+            color = color * final_tr + rad_live * compose.params.x * compose.params.w;
+        } else {
+            let transmittance = tr_tex.r;
+            let radiance = rad_tex.rgb * compose.params.x * compose.params.w;
+            color = color * transmittance + radiance;
+        }
     }
     // Céu noturno: piso azul escuro (o céu físico sem lua é preto).
     color = max(color, vec3<f32>(0.002, 0.004, 0.010) * compose.params.z);

@@ -39,6 +39,7 @@ fn clouds() -> CloudsParams {
         contrails: 0,
         offset: [150.0, -300.0],
         wind_offset: [0.05, -0.02],
+        evolution: 0.0,
     }
 }
 

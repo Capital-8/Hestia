@@ -17,13 +17,14 @@ use crate::clouds::{
     CIRRUS_STRETCH, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW, CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CIRRUS_WARP_FREQ,
     CIRRUS_WARP_STRENGTH, CLOUD_AERIAL_EXTINCTION, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN, CLOUD_COVERAGE_EPSILON,
     CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH, CLOUD_DENSITY_BASE,
-    CLOUD_DENSITY_SCALE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EDGE_POWER, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_HORIZON_FADE_SIN,
-    CLOUD_LIGHT_MAX_STEPS, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN,
-    CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING,
-    CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY,
-    CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G,
-    CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN,
-    CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CLOUD_DENSITY_SCALE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EDGE_POWER, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_EVOLVE_DETAIL_RATE,
+    CLOUD_EVOLVE_SHAPE_Z_RATE, CLOUD_EVOLVE_WEATHER_MIX, CLOUD_EVOLVE_WEATHER_RATE, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_MAX_STEPS, CLOUD_LIGHT_STEPS,
+    CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS,
+    CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN,
+    CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH,
+    CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS,
+    CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT,
+    CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
 };
 use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
@@ -53,6 +54,8 @@ pub struct CloudsParams {
     pub offset: [f32; 2],
     /// Deslocamento do domínio de ruído em **domínios** (metros ÷ `1,5·thickness`).
     pub wind_offset: [f32; 2],
+    /// Tempo (s) que evolui a forma 3D e o mapa de clima como gás/fumaça ao longo do tempo (W31).
+    pub evolution: f32,
 }
 
 impl Default for CloudsParams {
@@ -66,18 +69,17 @@ impl Default for CloudsParams {
             contrails: 0,
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
+            evolution: 0.0,
         }
     }
 }
 
 impl CloudsParams {
-    /// Deriva os parâmetros do contrato; `time_seconds` desloca o campo pelo vento (determinístico).
-    ///
-    /// Equivale a [`params_with_wind`] com o deslocamento de [`wind_displacement_m`]: o vento anda
-    /// `CLOUD_WIND_SPEED_MAX · força · tempo` metros no plano horizontal, na direção do contrato.
+    /// Deriva os parâmetros do contrato; `time_seconds` desloca o campo pelo vento e evolui a forma
+    /// (determinístico: mesmo tempo ⇒ mesmo céu).
     #[must_use]
     pub fn from_settings(settings: &RenderSettings, time_seconds: f32) -> Self {
-        params_with_wind(settings, wind_displacement_m(&settings.atmosphere.wind, time_seconds))
+        params_with_wind_and_time(settings, wind_displacement_m(&settings.atmosphere.wind, time_seconds), time_seconds)
     }
 }
 
@@ -102,8 +104,16 @@ pub fn wind_displacement_m(wind: &Wind, seconds: f32) -> [f32; 2] {
 /// **W28-N5:** cobertura, variedade e cirros vêm de [`crate::climate`]. Com
 /// `atmosphere.clouds.auto = false` (o padrão) são os valores manuais de hoje, sem arredondar; ligado,
 /// a hora, a data e a latitude modulam a base do painel.
+/// [`params_with_wind`] com `evolution = 0` (mantido para testes unitários sem evolução temporal).
 #[must_use]
 pub fn params_with_wind(settings: &RenderSettings, wind_m: [f32; 2]) -> CloudsParams {
+    params_with_wind_and_time(settings, wind_m, 0.0)
+}
+
+/// Parâmetros com deslocamento de vento explícito e tempo simulado `time_seconds` (s) para a
+/// evolução contínua da forma (W31).
+#[must_use]
+pub fn params_with_wind_and_time(settings: &RenderSettings, wind_m: [f32; 2], time_seconds: f32) -> CloudsParams {
     let clouds = &settings.atmosphere.clouds;
     let effective = crate::climate::effective_clouds_for(settings);
     let thickness = clouds.thickness as f32;
@@ -119,6 +129,7 @@ pub fn params_with_wind(settings: &RenderSettings, wind_m: [f32; 2]) -> CloudsPa
         contrails: clouds.contrails,
         offset: [clouds.offset_x as f32 + wind_m[0], clouds.offset_z as f32 + wind_m[1]],
         wind_offset: [wind_m[0] / domain, wind_m[1] / domain],
+        evolution: time_seconds,
     }
 }
 
@@ -283,16 +294,29 @@ fn weather_contrast(n: f32) -> f32 {
 
 /// Mapa de clima 2D procedural (§4.1): `(tipo, cobertura, precipitação)` em `[0,1]`.
 ///
-/// As manchas têm 1–3 km (`CLOUD_WEATHER_FREQ`); o contraste é suave (1,3) para o mapa ser uma
-/// mancha contínua e não ruído. O canal de tipo é a base local do perfil vertical; a cobertura é o
-/// limiar de `density`; a precipitação adensa a base (escuridão do cúmulo-nimbo).
+/// Usa `evolution = 0` (forma de referência para testes); em produção [`weather_at`] recebe
+/// `params.evolution` para fazer nuvens se formarem e se dissiparem continuamente no tempo.
 #[must_use]
 pub fn weather(p: [f32; 3], offset: [f32; 2]) -> [f32; 3] {
+    weather_at(p, offset, 0.0)
+}
+
+/// Mapa de clima 2D com evolução temporal determinística `evolution` (W31 item 3c).
+#[must_use]
+pub fn weather_at(p: [f32; 3], offset: [f32; 2], evolution: f32) -> [f32; 3] {
     let uv = ((p[0] + offset[0]) * CLOUD_WEATHER_SCALE, (p[1] + offset[1]) * CLOUD_WEATHER_SCALE);
     let sample = [uv.0 * CLOUD_WEATHER_FREQ, uv.1 * CLOUD_WEATHER_FREQ];
+    let primary_cov = fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES);
+    let evo_shift = evolution * CLOUD_EVOLVE_WEATHER_RATE;
+    let evo_cov = fbm2(
+        [sample[0] * 1.35 + evo_shift, sample[1] * 1.35 - evo_shift * 0.73],
+        CLOUD_SEED_WEATHER_G ^ 0x51a7,
+        2,
+    );
+    let cov_fbm = lerp(primary_cov, evo_cov, CLOUD_EVOLVE_WEATHER_MIX);
     [
         weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
-        weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES)),
+        weather_contrast(cov_fbm),
         weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
     ]
 }
@@ -347,13 +371,16 @@ fn shape_value(d: [f32; 3], noise: &CloudNoiseFields) -> f32 {
 }
 
 /// Valor da textura de detalhe 32³ em `[0,1]` na posição normalizada `d` (domínio da forma),
-/// distorcida pelo curl 2D em `xy` (`CLOUD_CURL_STRENGTH`).
-fn detail_at(d: [f32; 3], noise: &CloudNoiseFields) -> f32 {
-    let curl = noise.sample_curl([d[0] * CLOUD_CURL_SCALE, d[1] * CLOUD_CURL_SCALE]);
+/// distorcida pelo curl 2D em `xy` e evoluída com `evolution` (periódico em `[0,1)`).
+fn detail_at(d: [f32; 3], evolution: f32, noise: &CloudNoiseFields) -> f32 {
+    let curl_shift_x = (evolution * CLOUD_EVOLVE_DETAIL_RATE * 0.5).rem_euclid(1.0);
+    let curl_shift_y = (-evolution * CLOUD_EVOLVE_DETAIL_RATE * 0.35).rem_euclid(1.0);
+    let curl = noise.sample_curl([d[0] * CLOUD_CURL_SCALE + curl_shift_x, d[1] * CLOUD_CURL_SCALE + curl_shift_y]);
+    let detail_shift_z = (evolution * CLOUD_EVOLVE_DETAIL_RATE).rem_euclid(1.0);
     let detail = noise.sample_detail([
         (d[0] + curl[0] * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
         (d[1] + curl[1] * CLOUD_CURL_STRENGTH) * CLOUD_DETAIL_SCALE,
-        d[2] * CLOUD_DETAIL_SCALE,
+        d[2] * CLOUD_DETAIL_SCALE + detail_shift_z,
     ]);
     CLOUD_DETAIL_WEIGHTS[0] * detail[0] + CLOUD_DETAIL_WEIGHTS[1] * detail[1] + CLOUD_DETAIL_WEIGHTS[2] * detail[2]
 }
@@ -367,7 +394,7 @@ fn density_cheap(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFields) -
     if !(0.0..1.0).contains(&h) {
         return 0.0;
     }
-    let w = weather(p, params.offset);
+    let w = weather_at(p, params.offset, params.evolution);
     let profile = vertical_profile(h, type_kind(params.variety, w[0]));
     if profile <= 0.0 {
         return 0.0;
@@ -378,8 +405,9 @@ fn density_cheap(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFields) -
         return 0.0;
     }
     let domain = params.thickness * CLOUD_NOISE_DOMAIN;
+    let evo_z = (params.evolution * CLOUD_EVOLVE_SHAPE_Z_RATE).rem_euclid(1.0);
     let d = [p[0] / domain + params.wind_offset[0], p[1] / domain + params.wind_offset[1], p[2] / domain];
-    let n = 1.0 - shape_value(d, noise);
+    let n = 1.0 - shape_value([d[0], d[1], d[2] + evo_z], noise);
     ((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n)).clamp(0.0, 1.0)
 }
 
@@ -402,7 +430,7 @@ pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFie
     if !(0.0..1.0).contains(&h) {
         return 0.0;
     }
-    let w = weather(p, params.offset);
+    let w = weather_at(p, params.offset, params.evolution);
     let profile = vertical_profile(h, type_kind(params.variety, w[0]));
     if profile <= 0.0 {
         return 0.0;
@@ -416,16 +444,17 @@ pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFie
     }
     // Domínio da forma: mundo/(1,5·thickness), deslocado pelo vento no plano horizontal (Z-up).
     let domain = params.thickness * CLOUD_NOISE_DOMAIN;
+    let evo_z = (params.evolution * CLOUD_EVOLVE_SHAPE_Z_RATE).rem_euclid(1.0);
     let d = [p[0] / domain + params.wind_offset[0], p[1] / domain + params.wind_offset[1], p[2] / domain];
     // Forma = remap da textura 128³ (R erodido por G/B/A) pela cobertura (§4.1).
-    let n = 1.0 - shape_value(d, noise);
+    let n = 1.0 - shape_value([d[0], d[1], d[2] + evo_z], noise);
     let ratio = ((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n)).clamp(0.0, 1.0);
     // Fora da forma (ratio 0) a densidade é 0: evita amostrar detalhe e curl na maioria dos passos.
     if ratio <= 0.0 {
         return 0.0;
     }
     // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl + degradê longo pow(eroded, 1,55).
-    let eroded = erode_coverage(ratio, detail_at(d, noise), h);
+    let eroded = erode_coverage(ratio, detail_at(d, params.evolution, noise), h);
     // Base escura: a precipitação adensa a base (1−h) em até `CLOUD_PRECIP_GAIN`.
     let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * w[2].clamp(0.0, 1.0) * (1.0 - h);
     CLOUD_DENSITY_BASE * precip_gain * CLOUD_COVERAGE_GAIN * eroded.powf(CLOUD_EDGE_POWER)
@@ -835,6 +864,7 @@ mod tests {
             contrails: 0,
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
+            evolution: 0.0,
         }
     }
 
@@ -1032,7 +1062,7 @@ mod tests {
     /// A densidade é determinística (FNV dos bits em três execuções) e o vento desloca o domínio.
     #[test]
     fn densidade_e_deterministica_e_o_vento_muda_o_dominio() {
-        let hash = |wind: [f32; 2]| {
+        let hash = |wind: [f32; 2], evolution: f32| {
             let clouds = CloudsParams {
                 base_height: 1200.0,
                 thickness: 800.0,
@@ -1042,6 +1072,7 @@ mod tests {
                 contrails: 0,
                 offset: [0.0, 0.0],
                 wind_offset: wind,
+                evolution,
             };
             let mut hash = 0xcbf2_9ce4_8422_2325_u64;
             for iz in 0..6 {
@@ -1057,11 +1088,13 @@ mod tests {
             }
             hash
         };
-        let a = hash([0.0, 0.0]);
-        assert_eq!(a, hash([0.0, 0.0]));
-        assert_eq!(a, hash([0.0, 0.0]));
+        let a = hash([0.0, 0.0], 0.0);
+        assert_eq!(a, hash([0.0, 0.0], 0.0));
+        assert_eq!(a, hash([0.0, 0.0], 0.0));
         assert_ne!(a, 0);
-        assert_ne!(a, hash([0.05, 0.0]), "o vento não deslocou o domínio");
+        assert_ne!(a, hash([0.05, 0.0], 0.0), "o vento não deslocou o domínio");
+        assert_ne!(a, hash([0.0, 0.0], 1800.0), "a evolução temporal não alterou a forma das nuvens");
+        assert_eq!(hash([0.0, 0.0], 1800.0), hash([0.0, 0.0], 1800.0), "mesmo horário ⇒ mesmo céu");
     }
 
     /// O mapa de clima é um campo suave em [0,1]: o tipo, a cobertura e a precipitação não pulam

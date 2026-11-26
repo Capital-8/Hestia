@@ -21,9 +21,10 @@
 //! 3. o disco solar pode passar do teto do `Rgba16Float`; ele é limitado na composição.
 
 use bytemuck::{Pod, Zeroable};
+use render_atmosphere::climate::{effective_clouds_for, EffectiveClouds};
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
-use render_atmosphere::clouds_cpu::{params_with_wind, wind_displacement_m, CloudLighting};
+use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
 use render_atmosphere::gpu_params::{SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
@@ -66,9 +67,29 @@ pub const CLOUD_GLIDE_TAU_S: f32 = 0.28;
 /// Alcance máximo saturado (m) da reprojeção planar ao deslizar mudanças longas de hora/data.
 // fonte: ficha W31 (2026-11-25) — evita colapso do céu quando a hora ou data saltam várias horas.
 pub const CLOUD_REPROJECT_MAX_M: f32 = 750.0;
+/// Alcance direto (m) antes de entrar no fluxo periódico infinito (1 amostra, nitidez máxima).
+// fonte: ficha W31 (2026-11-26) — acima deste deslocamento o shader comuta para fluxo infinito em dupla fase.
+pub const CLOUD_FLOW_DIRECT_M: f32 = 350.0;
+/// Ciclo periódico (m) do fluxo infinito em dupla fase na composição do céu.
+// fonte: ficha W31 (2026-11-26) — desloca até ±130 m em duas fases suaves sem borda, fantasma nem parada.
+pub const CLOUD_FLOW_CYCLE_M: f32 = 260.0;
+/// Velocidade visual máxima (m/s) do fluxo na composição durante varreduras bruscas de horário.
+// fonte: ficha W31 (2026-11-26) — mantém movimento contínuo e legível em saltos multi-hora por quadro.
+pub const CLOUD_FLOW_MAX_SPEED_M_S: f32 = 1800.0;
 /// Quadros estáveis antes de reconstruir o cache após mudanças de hora/data/painel na prévia.
 // fonte: ficha W31 (2026-11-25) — evita recomeçar o cache em blocos enquanto controles mudam.
 pub const CLOUD_SETTLE_FRAMES: u32 = 8;
+
+/// Instantâneo exato do estado das nuvens exibido pela prévia no clique do still (W31 item 1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CloudPreviewSnapshot {
+    /// Horário do projeto (`time_of_day * 3600`) correspondente ao quadro da prévia.
+    pub project_seconds: f32,
+    /// Relógio simulado total (projeto + deriva acumulada da prévia) exibido na tela.
+    pub time_seconds: f64,
+    /// Deslocamento horizontal do vento (m) exibido na prévia.
+    pub wind_m: [f32; 2],
+}
 
 /// Segundos simulados do projeto desde 00:00 da data (`atmosphere.date` + `time_of_day`).
 ///
@@ -107,17 +128,18 @@ pub const HDR_F16_MAX_LITERAL: f32 = 65_504.0;
 /// Formato bruto do céu (precisa do disco solar acima do teto do `Rgba16Float`).
 pub const SKY_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
-/// Uniforme da composição do céu (112 B): inversa da view-projection + câmera + escala/noite +
-/// reprojeção do vento. As nuvens são amostradas por direção do pixel (W25a), então a composição
-/// precisa reconstruir o raio; o vento anda em metros (W28-N4) e a amostra desloca por paralaxe.
+/// Uniforme da composição do céu (128 B): inversa da view-projection + câmera + escala/noite +
+/// reprojeção/fluxo do vento + ajuste óptico ao vivo durante arrasto do painel.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 struct SkyComposeUniform {
     inv_view_proj: [[f32; 4]; 4],
     camera_pos: [f32; 4],
     params: [f32; 4],
-    /// `(shift_x_m, shift_y_m, altura_da_laje_m, 0)` do vento desde o cache exibido.
+    /// `(shift_x_m, shift_y_m, altura_da_laje_m, fase_fluxo)` do vento desde o cache exibido.
     cloud_shift: [f32; 4],
+    /// `(ganho_cumulos, vies_cobertura, ganho_cirros, ativo)` do arrasto ao vivo no painel.
+    cloud_live: [f32; 4],
 }
 
 /// Passos de nuvem/névoa por preset (`SPEC-QUALIDADE-PRESETS`/`SCHEMAS §3.2`).
@@ -357,7 +379,33 @@ fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, sha
     for value in shadow_center {
         hash_bytes(&mut hash, &value.to_bits().to_le_bytes());
     }
+    hash_bytes(&mut hash, &[u8::from(a.clouds.auto)]);
     hash
+}
+
+fn live_cloud_modulation(baked: EffectiveClouds, target: EffectiveClouds) -> [f32; 4] {
+    let eps = 1e-4_f32;
+    if (baked.density - target.density).abs() <= eps && (baked.variety - target.variety).abs() <= eps && (baked.cirrus - target.cirrus).abs() <= eps {
+        return [1.0, 0.0, 1.0, 0.0];
+    }
+    let cumulus_gain = if target.density <= 0.0 {
+        0.0
+    } else if baked.density > 1e-4 {
+        target.density / baked.density
+    } else {
+        target.density / 0.35
+    }
+    .clamp(0.0, 6.0);
+    let cov_shift = ((target.density - baked.density) * 0.75 + (target.variety - baked.variety) * 0.22).clamp(-1.0, 1.0);
+    let cirrus_gain = if target.cirrus <= 0.0 {
+        0.0
+    } else if baked.cirrus > 1e-4 {
+        target.cirrus / baked.cirrus
+    } else {
+        2.0
+    }
+    .clamp(0.0, 6.0);
+    [cumulus_gain, cov_shift, cirrus_gain, 1.0]
 }
 
 fn lighting_luminance(lighting: &CloudLighting) -> f32 {
@@ -369,16 +417,25 @@ fn lighting_luminance(lighting: &CloudLighting) -> f32 {
     0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 }
 
-/// Estado da transição suave das nuvens na prévia (W31 item 4):
+/// Estado da transição suave das nuvens na prévia (W31):
 /// - interpola o deslocamento de reprojeção ao longo de ~1 s (`CLOUD_GLIDE_TAU_S`) até o alvo;
-/// - pausa novas reconstruções completas do cache enquanto parâmetros mudam; só reconstrói quando
-///   estabilizar por `CLOUD_SETTLE_FRAMES` quadros, mantendo a geração anterior exibida até convergir.
+/// - além de `CLOUD_REPROJECT_MAX_M`, entra em fluxo infinito em dupla fase para nunca travar o céu;
+/// - pausa reconstruções completas enquanto controles mudam, aplicando ajuste óptico instantâneo
+///   (`cloud_live`) e refinando em segundo plano após `CLOUD_SETTLE_FRAMES` quadros estáveis.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CloudTransitionState {
     wind: CloudWindState,
+    baked_time_s: f64,
+    displayed_time_s: f64,
+    baked_effective: EffectiveClouds,
+    displayed_effective: EffectiveClouds,
     baked_lum: f32,
     displayed_lum: f32,
     glide_shift: [f32; 2],
+    flow_active: bool,
+    flow_phase: f32,
+    flow_dir: [f32; 2],
+    prev_wind_for_flow: [f32; 2],
     target_sig: Option<u64>,
     stable_frames: u32,
     pending_resync: bool,
@@ -389,24 +446,47 @@ struct CloudStepDecision {
     should_bake: bool,
     cancel_pending: bool,
     baked_wind: [f32; 2],
+    baked_time_s: f64,
     compose_shift: [f32; 2],
+    flow_cycle_vec: [f32; 2],
+    flow_param: f32,
     light_scale: f32,
+    cloud_live: [f32; 4],
 }
 
 impl CloudTransitionState {
-    fn new(current_wind: [f32; 2], current_lum: f32, sig: u64) -> Self {
+    fn new(current_wind: [f32; 2], current_time_s: f64, effective: EffectiveClouds, current_lum: f32, sig: u64) -> Self {
         Self {
             wind: CloudWindState::new(current_wind),
+            baked_time_s: current_time_s,
+            displayed_time_s: current_time_s,
+            baked_effective: effective,
+            displayed_effective: effective,
             baked_lum: current_lum,
             displayed_lum: current_lum,
             glide_shift: [0.0, 0.0],
+            flow_active: false,
+            flow_phase: 0.0,
+            flow_dir: [1.0, 0.0],
+            prev_wind_for_flow: current_wind,
             target_sig: Some(sig),
             stable_frames: 0,
             pending_resync: false,
         }
     }
 
-    fn step(&mut self, sig: u64, current_wind: [f32; 2], current_lum: f32, dt_s: f32, ready: bool, has_completed_once: bool) -> CloudStepDecision {
+    #[allow(clippy::too_many_arguments)]
+    fn step(
+        &mut self,
+        sig: u64,
+        current_wind: [f32; 2],
+        current_time_s: f64,
+        target_effective: EffectiveClouds,
+        current_lum: f32,
+        dt_s: f32,
+        ready: bool,
+        has_completed_once: bool,
+    ) -> CloudStepDecision {
         let mut cancel_pending = false;
         let should_bake = if !has_completed_once {
             // Arranque frio: assa o cache inicial imediatamente; congela `baked` enquanto o alvo
@@ -414,6 +494,8 @@ impl CloudTransitionState {
             if self.target_sig != Some(sig) {
                 self.target_sig = Some(sig);
                 self.wind.baked = current_wind;
+                self.baked_time_s = current_time_s;
+                self.baked_effective = target_effective;
                 self.baked_lum = current_lum;
             }
             self.pending_resync = false;
@@ -430,49 +512,113 @@ impl CloudTransitionState {
                 if self.stable_frames >= CLOUD_SETTLE_FRAMES {
                     self.pending_resync = false;
                     self.wind.baked = current_wind;
+                    self.baked_time_s = current_time_s;
+                    self.baked_effective = target_effective;
                     self.baked_lum = current_lum;
                     true
                 } else {
                     false
                 }
             } else {
+                let prev_baked = self.wind.baked;
                 self.wind = self.wind.advance(current_wind, ready);
-                if self.wind.baked == current_wind {
+                if self.wind.baked != prev_baked || (ready && (current_time_s - self.baked_time_s).abs() >= 120.0) {
+                    self.wind.baked = current_wind;
+                    self.baked_time_s = current_time_s;
+                    self.baked_effective = target_effective;
                     self.baked_lum = current_lum;
                 }
                 true
             }
         };
 
+        let step_dx = current_wind[0] - self.prev_wind_for_flow[0];
+        let step_dy = current_wind[1] - self.prev_wind_for_flow[1];
+        self.prev_wind_for_flow = current_wind;
+        let step_len = step_dx.hypot(step_dy);
+
         let raw_delta = [current_wind[0] - self.wind.displayed[0], current_wind[1] - self.wind.displayed[1]];
+        let raw_len = raw_delta[0].hypot(raw_delta[1]);
         let desired_shift = bounded_cloud_shift(raw_delta);
+        let effective_dt = dt_s.clamp(1.0 / 120.0, 0.25);
         let alpha = if !has_completed_once {
             1.0
         } else {
-            1.0 - (-dt_s.clamp(1.0 / 120.0, 0.25) / CLOUD_GLIDE_TAU_S).exp()
+            1.0 - (-effective_dt / CLOUD_GLIDE_TAU_S).exp()
         };
         self.glide_shift = [
             self.glide_shift[0] + (desired_shift[0] - self.glide_shift[0]) * alpha,
             self.glide_shift[1] + (desired_shift[1] - self.glide_shift[1]) * alpha,
         ];
+
+        // Se o vento ultrapassar o alcance planar direto OU estiver em movimento contínuo multi-km,
+        // entra no fluxo periódico infinito em dupla fase (W31 item 3b).
+        if has_completed_once && (raw_len > CLOUD_FLOW_DIRECT_M && (self.flow_active || step_len > 1.0)) {
+            if !self.flow_active {
+                self.flow_active = true;
+                let dir_src = if step_len > 1e-4 {
+                    [step_dx / step_len, step_dy / step_len]
+                } else {
+                    [raw_delta[0] / raw_len.max(1e-6), raw_delta[1] / raw_len.max(1e-6)]
+                };
+                self.flow_dir = dir_src;
+                let cur_proj = self.glide_shift[0] * dir_src[0] + self.glide_shift[1] * dir_src[1];
+                self.flow_phase = (0.5 + cur_proj / CLOUD_FLOW_CYCLE_M).rem_euclid(1.0);
+            }
+            if step_len > 1e-4 {
+                let target_dir = [step_dx / step_len, step_dy / step_len];
+                let dot = self.flow_dir[0] * target_dir[0] + self.flow_dir[1] * target_dir[1];
+                if dot >= 0.0 {
+                    let bx = self.flow_dir[0] * 0.75 + target_dir[0] * 0.25;
+                    let by = self.flow_dir[1] * 0.75 + target_dir[1] * 0.25;
+                    let blen = bx.hypot(by).max(1e-6);
+                    self.flow_dir = [bx / blen, by / blen];
+                } else {
+                    self.flow_dir = target_dir;
+                    self.flow_phase = (1.0 - self.flow_phase).rem_euclid(1.0);
+                }
+                let proj = step_dx * self.flow_dir[0] + step_dy * self.flow_dir[1];
+                let max_step = CLOUD_FLOW_MAX_SPEED_M_S * effective_dt;
+                let advance = proj.clamp(-max_step, max_step);
+                self.flow_phase = (self.flow_phase + advance / CLOUD_FLOW_CYCLE_M).rem_euclid(1.0);
+            }
+        } else if !has_completed_once || raw_len <= CLOUD_FLOW_DIRECT_M {
+            self.flow_active = false;
+            self.flow_phase = 0.0;
+        }
+
         let light_scale = if !has_completed_once || self.displayed_lum <= 1.0 {
             1.0
         } else {
             (current_lum / self.displayed_lum).clamp(0.0, 2.5)
+        };
+        let cloud_live = if has_completed_once {
+            live_cloud_modulation(self.displayed_effective, target_effective)
+        } else {
+            [1.0, 0.0, 1.0, 0.0]
         };
 
         CloudStepDecision {
             should_bake,
             cancel_pending,
             baked_wind: self.wind.baked,
+            baked_time_s: self.baked_time_s,
             compose_shift: self.glide_shift,
+            flow_cycle_vec: [self.flow_dir[0] * CLOUD_FLOW_CYCLE_M, self.flow_dir[1] * CLOUD_FLOW_CYCLE_M],
+            flow_param: if self.flow_active { 1.0 + self.flow_phase } else { 0.0 },
             light_scale,
+            cloud_live,
         }
     }
 
-    fn finish_generation(&mut self, current_wind: [f32; 2]) {
+    fn finish_generation(&mut self, current_wind: [f32; 2], current_time_s: f64) {
         self.wind.displayed = self.wind.baked;
+        self.displayed_time_s = self.baked_time_s;
+        self.displayed_effective = self.baked_effective;
         self.displayed_lum = self.baked_lum;
+        self.flow_active = false;
+        self.flow_phase = 0.0;
+        let _ = current_time_s;
         self.glide_shift = bounded_cloud_shift([current_wind[0] - self.wind.displayed[0], current_wind[1] - self.wind.displayed[1]]);
     }
 }
@@ -633,6 +779,12 @@ pub struct AtmosphereLink {
     texture_bytes: u64,
     /// Estado de transição e reprojeção suave das nuvens (W28-N4 + W31); `None` sem nuvens.
     cloud_transition: Option<CloudTransitionState>,
+    /// Nuvens ativas neste frame (`plan.clouds`). Permite manter o cache aquecido quando a densidade vai a 0.
+    clouds_enabled_frame: bool,
+    /// Instantâneo do último quadro de prévia com nuvens (W31 item 1).
+    last_preview_cloud: Option<CloudPreviewSnapshot>,
+    /// Instantâneo opcional fixado para o still (W31 item 1).
+    still_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// Relógio de parede acumulado da prévia (s) e o instante do quadro anterior.
     preview_wall_seconds: f64,
     last_wall: Option<std::time::Instant>,
@@ -876,6 +1028,9 @@ impl AtmosphereLink {
             dummy_one_view,
             texture_bytes,
             cloud_transition: None,
+            clouds_enabled_frame: false,
+            last_preview_cloud: None,
+            still_cloud_snapshot: None,
             preview_wall_seconds: 0.0,
             last_wall: None,
             last_wall_delta: 1.0 / 60.0,
@@ -891,13 +1046,28 @@ impl AtmosphereLink {
     /// View do mapa 2D da sombra de nuvem (256², só com o passe de nuvens ativo neste frame).
     #[must_use]
     pub fn cloud_shadow_view(&self) -> Option<&wgpu::TextureView> {
-        self.clouds.as_ref().map(CloudsGpu::shadow_view)
+        if self.clouds_enabled_frame {
+            self.clouds.as_ref().map(CloudsGpu::shadow_view)
+        } else {
+            None
+        }
     }
 
     /// `true` quando as nuvens executaram neste frame.
     #[must_use]
     pub const fn clouds_active(&self) -> bool {
-        self.clouds.is_some()
+        self.clouds_enabled_frame
+    }
+
+    /// Instantâneo exato de tempo/vento exibido pela prévia no último quadro com nuvens (W31 item 1).
+    #[must_use]
+    pub const fn cloud_preview_snapshot(&self) -> Option<CloudPreviewSnapshot> {
+        self.last_preview_cloud
+    }
+
+    /// Define o instantâneo de nuvens da prévia para a próxima renderização still (W31 item 1).
+    pub fn set_still_cloud_snapshot(&mut self, snap: Option<CloudPreviewSnapshot>) {
+        self.still_cloud_snapshot = snap;
     }
 
     /// W21: captura octaédrica do céu para o IBL (mesmo uniforme de sol do frame).
@@ -927,15 +1097,17 @@ impl AtmosphereLink {
     /// o deslizamento ao alvo, então não sobra resíduo depois do cache pronto.
     #[must_use]
     pub fn cloud_settling(&self) -> bool {
-        let enabled = self.clouds.is_some();
+        let enabled = self.clouds_enabled_frame;
         let pending_resync = self.cloud_transition.is_some_and(|transition| transition.pending_resync);
         clouds_settling(enabled, self.cloud_cache_ready(), pending_resync)
     }
 
     fn ensure_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, plan: &AtmospherePlan) {
+        self.clouds_enabled_frame = plan.clouds;
         let clouds_bytes = CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         if !plan.clouds {
-            if self.clouds.take().is_some() {
+            let keep_warm = self.clouds.as_ref().is_some_and(CloudsGpu::has_completed_once);
+            if !keep_warm && self.clouds.take().is_some() {
                 self.texture_bytes = self.texture_bytes.saturating_sub(clouds_bytes);
                 self.cloud_transition = None;
             }
@@ -1014,76 +1186,117 @@ impl AtmosphereLink {
         self.ensure_clouds(device, queue, plan);
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
         self.cloud_run = CloudCacheRun::idle();
-        let mut cloud_shift = [0.0_f32; 2];
+        let mut cloud_shift_vec = [0.0_f32; 2];
+        let mut cloud_flow_param = 0.0_f32;
         let mut cloud_layer_m = 1.0_f32;
         let mut cloud_light_scale = 1.0_f32;
-        // O still não lê o relógio de parede: o tempo vem só de `date + time_of_day`.
+        let mut cloud_live = [1.0_f32, 0.0, 1.0, 0.0];
         let (wall_seconds, dt_s) = if still { (0.0, 0.0) } else { self.advance_preview_clock() };
-        if let Some(clouds) = &mut self.clouds {
-            let seconds = cloud_time_seconds(settings, still, wall_seconds);
-            let current = wind_displacement_m(&settings.atmosphere.wind, seconds as f32);
-            let lighting = CloudLighting::from_settings(settings);
-            let center = shadow_center(camera_pos);
-            if still {
-                let params = params_with_wind(settings, current);
-                let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
-                let frame = CloudsUniform::new(&params, &lighting)
-                    .with_march(plan.steps.cloud, plan.steps.cloud_light)
-                    .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
-                    .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
-                self.cloud_run = clouds.encode(queue, encoder, &frame, key);
-                cloud_layer_m = params.base_height + 0.5 * params.thickness;
-            } else {
-                let ready = clouds.ready();
-                let completed_once = clouds.has_completed_once();
-                let current_lum = lighting_luminance(&lighting);
-                let sig = cloud_target_signature(settings, plan.steps, center);
-                let mut transition = self.cloud_transition.unwrap_or_else(|| CloudTransitionState::new(current, current_lum, sig));
-                let decision = transition.step(sig, current, current_lum, dt_s, ready, completed_once);
-                if decision.cancel_pending {
-                    clouds.cancel_pending();
-                }
-                if decision.should_bake {
-                    let params = params_with_wind(settings, decision.baked_wind);
+        if self.clouds_enabled_frame {
+            if let Some(clouds) = &mut self.clouds {
+                let project_s = project_seconds(settings);
+                let still_snap = if still {
+                    self.still_cloud_snapshot
+                        .or(self.last_preview_cloud)
+                        .filter(|snap| (snap.project_seconds - project_s).abs() <= 1.0)
+                } else {
+                    None
+                };
+                let seconds = match still_snap {
+                    Some(snap) => snap.time_seconds,
+                    None => cloud_time_seconds(settings, still, wall_seconds),
+                };
+                let current = match still_snap {
+                    Some(snap) => snap.wind_m,
+                    None => wind_displacement_m(&settings.atmosphere.wind, seconds as f32),
+                };
+                let lighting = CloudLighting::from_settings(settings);
+                let center = shadow_center(camera_pos);
+                let target_effective = effective_clouds_for(settings);
+                if still {
+                    let params = params_with_wind_and_time(settings, current, seconds as f32);
                     let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
                     let frame = CloudsUniform::new(&params, &lighting)
                         .with_march(plan.steps.cloud, plan.steps.cloud_light)
                         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
-                    let run = clouds.encode(queue, encoder, &frame, key);
-                    if run.completed {
-                        transition.finish_generation(current);
+                    self.cloud_run = clouds.encode(queue, encoder, &frame, key);
+                    cloud_layer_m = params.base_height + 0.5 * params.thickness;
+                } else {
+                    let ready = clouds.ready();
+                    let completed_once = clouds.has_completed_once();
+                    let current_lum = lighting_luminance(&lighting);
+                    let sig = cloud_target_signature(settings, plan.steps, center);
+                    let mut transition = self
+                        .cloud_transition
+                        .unwrap_or_else(|| CloudTransitionState::new(current, seconds, target_effective, current_lum, sig));
+                    let decision = transition.step(sig, current, seconds, target_effective, current_lum, dt_s, ready, completed_once);
+                    if decision.cancel_pending {
+                        clouds.cancel_pending();
                     }
-                    self.cloud_run = run;
+                    if decision.should_bake {
+                        let params = params_with_wind_and_time(settings, decision.baked_wind, decision.baked_time_s as f32);
+                        let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
+                        let frame = CloudsUniform::new(&params, &lighting)
+                            .with_march(plan.steps.cloud, plan.steps.cloud_light)
+                            .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
+                            .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+                        let run = clouds.encode(queue, encoder, &frame, key);
+                        if run.completed {
+                            transition.finish_generation(current, seconds);
+                        }
+                        self.cloud_run = run;
+                    }
+                    let displayed_wind = if decision.should_bake && self.cloud_run.completed {
+                        cloud_shift_vec = transition.glide_shift;
+                        cloud_flow_param = 0.0;
+                        cloud_light_scale = 1.0;
+                        cloud_live = live_cloud_modulation(transition.displayed_effective, target_effective);
+                        [
+                            transition.wind.displayed[0] + cloud_shift_vec[0],
+                            transition.wind.displayed[1] + cloud_shift_vec[1],
+                        ]
+                    } else if decision.flow_param > 0.5 {
+                        cloud_shift_vec = decision.flow_cycle_vec;
+                        cloud_flow_param = decision.flow_param;
+                        cloud_light_scale = decision.light_scale;
+                        cloud_live = decision.cloud_live;
+                        current
+                    } else {
+                        cloud_shift_vec = decision.compose_shift;
+                        cloud_flow_param = 0.0;
+                        cloud_light_scale = decision.light_scale;
+                        cloud_live = decision.cloud_live;
+                        [
+                            transition.wind.displayed[0] + cloud_shift_vec[0],
+                            transition.wind.displayed[1] + cloud_shift_vec[1],
+                        ]
+                    };
+                    self.cloud_transition = Some(transition);
+                    let layer_params = params_with_wind_and_time(settings, transition.wind.displayed, transition.displayed_time_s as f32);
+                    cloud_layer_m = layer_params.base_height + 0.5 * layer_params.thickness;
+                    self.last_preview_cloud = Some(CloudPreviewSnapshot {
+                        project_seconds: project_s,
+                        time_seconds: seconds,
+                        wind_m: displayed_wind,
+                    });
                 }
-                self.cloud_transition = Some(transition);
-                cloud_shift = if decision.should_bake && self.cloud_run.completed {
-                    transition.glide_shift
-                } else {
-                    decision.compose_shift
-                };
-                cloud_light_scale = if decision.should_bake && self.cloud_run.completed {
-                    1.0
-                } else {
-                    decision.light_scale
-                };
-                let layer_params = params_with_wind(settings, transition.wind.displayed);
-                cloud_layer_m = layer_params.base_height + 0.5 * layer_params.thickness;
             }
-        } else {
-            self.cloud_transition = None;
+        } else if !still {
+            self.last_preview_cloud = None;
         }
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
         self.sky.encode(encoder, &self.sky_raw_view);
 
-        let clouds_on = if self.clouds.is_some() { 1.0_f32 } else { 0.0 };
+        let clouds_on = if self.clouds_enabled_frame { 1.0_f32 } else { 0.0 };
         let night = 1.0 - solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let compose = SkyComposeUniform {
             inv_view_proj,
             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
             params: [SKY_RADIANCE_TO_WORKING, clouds_on, night, cloud_light_scale],
-            cloud_shift: [cloud_shift[0], cloud_shift[1], cloud_layer_m, 0.0],
+            cloud_shift: [cloud_shift_vec[0], cloud_shift_vec[1], cloud_layer_m, cloud_flow_param],
+            cloud_live,
         };
         queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&compose));
         let (radiance, transmittance) = match &self.clouds {
@@ -1365,9 +1578,14 @@ mod tests {
         // Tudo pronto e sem reconstrução agendada: a prévia pode parar.
         assert!(!clouds_settling(true, true, false));
 
-        let mut tr = CloudTransitionState::new([0.0, 0.0], 100.0, 1);
+        let eff = EffectiveClouds {
+            density: 0.4,
+            variety: 0.4,
+            cirrus: 0.25,
+        };
+        let mut tr = CloudTransitionState::new([0.0, 0.0], 43_200.0, eff, 100.0, 1);
         assert!(!tr.pending_resync, "cache recém-criado não tem reconstrução agendada");
-        let changed = tr.step(2, [1000.0, 0.0], 100.0, 1.0 / 60.0, true, true);
+        let changed = tr.step(2, [1000.0, 0.0], 43_200.0, eff, 100.0, 1.0 / 60.0, true, true);
         assert!(changed.cancel_pending);
         assert!(tr.pending_resync, "espera de CLOUD_SETTLE_FRAMES antes de reasser");
     }
@@ -1426,18 +1644,24 @@ mod tests {
 
     #[test]
     fn transicao_desliza_em_um_segundo_e_espera_estabilizar_para_refazer() {
-        let mut tr = CloudTransitionState::new([0.0, 0.0], 100.0, 1);
+        let eff = EffectiveClouds {
+            density: 0.4,
+            variety: 0.4,
+            cirrus: 0.25,
+        };
+        let mut tr = CloudTransitionState::new([0.0, 0.0], 43_200.0, eff, 100.0, 1);
         // Durante varredura contínua de controles, cancela trabalho pendente e desliza sem assar.
-        let d1 = tr.step(2, [5000.0, 0.0], 50.0, 0.016, true, true);
+        let d1 = tr.step(2, [5000.0, 0.0], 43_700.0, eff, 50.0, 0.016, true, true);
         assert!(!d1.should_bake);
         assert!(d1.cancel_pending);
         assert!((d1.light_scale - 0.5).abs() < 1e-6);
         assert!(d1.compose_shift[0] > 0.0 && d1.compose_shift[0] < CLOUD_REPROJECT_MAX_M);
+        assert!(d1.flow_param > 0.5, "salto acima de {CLOUD_FLOW_DIRECT_M} m deve ativar fluxo infinito");
 
         // Após ~1 s em passo de 1/60 s com alvo estável, o deslizamento chega a ≥ 95 % do limite saturado.
         let mut last = d1;
         for frame in 0..60 {
-            last = tr.step(2, [5000.0, 0.0], 50.0, 1.0 / 60.0, false, true);
+            last = tr.step(2, [5000.0, 0.0], 43_700.0, eff, 50.0, 1.0 / 60.0, false, true);
             if frame + 1 < CLOUD_SETTLE_FRAMES {
                 assert!(!last.should_bake, "assou antes de estabilizar no quadro {frame}");
             } else {
@@ -1447,10 +1671,38 @@ mod tests {
         let target = bounded_cloud_shift([5000.0, 0.0])[0];
         assert!(last.compose_shift[0] > 0.95 * target, "{} vs {target}", last.compose_shift[0]);
 
+        // Fluxo infinito: avançar continuamente sem assar nunca congela `flow_param`.
+        let mut phases = Vec::new();
+        for step in 1..=20 {
+            let d = tr.step(
+                2 + step,
+                [5000.0 + step as f32 * 400.0, 0.0],
+                43_700.0 + step as f64 * 40.0,
+                eff,
+                50.0,
+                1.0 / 60.0,
+                false,
+                true,
+            );
+            assert!(d.flow_param > 0.5);
+            phases.push(d.flow_param);
+        }
+        assert!(phases.windows(2).any(|w| (w[1] - w[0]).abs() > 1e-4));
+
+        // Modulação óptica ao vivo acompanha cobertura sem reasser durante arrasto.
+        let low = EffectiveClouds {
+            density: 0.05,
+            variety: 0.4,
+            cirrus: 0.0,
+        };
+        let dl = tr.step(99, [5000.0, 0.0], 43_700.0, low, 50.0, 1.0 / 60.0, true, true);
+        assert!(!dl.should_bake);
+        assert!(dl.cloud_live[3] > 0.5 && dl.cloud_live[0] < 0.25);
+
         // Arranque frio: deriva contínua do vento ao vivo sem mudança de `sig` não pode reiniciar `baked_wind`.
-        let mut cold = CloudTransitionState::new([10.0, 0.0], 100.0, 42);
+        let mut cold = CloudTransitionState::new([10.0, 0.0], 43_200.0, eff, 100.0, 42);
         for step in 1..10 {
-            let d = cold.step(42, [10.0 + step as f32, 0.0], 100.0, 1.0 / 60.0, false, false);
+            let d = cold.step(42, [10.0 + step as f32, 0.0], 43_200.0 + step as f64, eff, 100.0, 1.0 / 60.0, false, false);
             assert!(d.should_bake);
             assert_eq!(d.baked_wind, [10.0, 0.0], "baked_wind mudou no arranque frio (passo {step})");
         }

@@ -60,7 +60,7 @@ use render_raster::{
 };
 use wgpu::util::DeviceExt;
 
-use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, AtmosphereRun, SkyTablesKey};
+use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, AtmosphereRun, CloudPreviewSnapshot, SkyTablesKey};
 use crate::gi_link::GiLink;
 use crate::gi_plan::{gi_history_reset, gi_rays, gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
@@ -300,6 +300,8 @@ pub struct FrameGraph {
     atmosphere_bytes: u64,
     /// Chave física das tabelas do céu; se mudar, a ligação é recriada (a hora não muda a chave).
     atmosphere_key: Option<SkyTablesKey>,
+    /// Instantâneo opcional de tempo/vento das nuvens da prévia fixado para captura still (W31 item 1).
+    capture_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// GI por traço em tela + denoiser (W22b), criado sob demanda pelo preset; `None` = desligado.
     gi: Option<GiLink>,
     /// `false` no primeiro quadro, depois de resize/corte de cena/salto de câmera: o GI reinicia o histórico.
@@ -606,6 +608,7 @@ impl FrameGraph {
             atmosphere_tried: false,
             atmosphere_bytes: 0,
             atmosphere_key: None,
+            capture_cloud_snapshot: None,
             gi: None,
             gi_valid: false,
             shadow_denoise: None,
@@ -642,6 +645,17 @@ impl FrameGraph {
     #[must_use]
     pub fn adapter(&self) -> &GpuInfo {
         &self.gpu.info
+    }
+
+    /// Estado exato das nuvens exibido pela prévia no último quadro (W31 item 1).
+    #[must_use]
+    pub fn cloud_preview_snapshot(&self) -> Option<CloudPreviewSnapshot> {
+        self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_preview_snapshot)
+    }
+
+    /// Fixa o estado de nuvens da prévia a ser reproduzido nas capturas still (W31 item 1).
+    pub fn set_capture_cloud_snapshot(&mut self, snap: Option<CloudPreviewSnapshot>) {
+        self.capture_cloud_snapshot = snap;
     }
 
     /// Redimensiona os alvos (sem recriar o device nem os pipelines).
@@ -716,11 +730,24 @@ impl FrameGraph {
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
         let plan = QualityPlan::for_capture(settings);
-        // W32: as nuvens vivem num cache por direção que fecha em blocos; sem preparo, a foto de
-        // 16 amostras sairia com a geração anterior (ou nenhuma, no primeiro still) e o céu
-        // "sumiria" no render final. Prepara no MESMO deslocamento de tempo do still (relógio do
-        // projeto, sem o relógio de parede da prévia) antes de acumular a média.
-        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
+        let prev_snapshot = self.capture_cloud_snapshot;
+        self.capture_cloud_snapshot = prev_snapshot.or_else(|| self.cloud_preview_snapshot());
+        let result = self.run_capture_frame_inner(scene, camera, settings, &plan, cancel);
+        self.capture_cloud_snapshot = prev_snapshot;
+        result
+    }
+
+    fn run_capture_frame_inner(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Frame, FrameError> {
+        // W31/W32: as nuvens vivem num cache por direção; prepara no mesmo estado de tempo/vento
+        // exibido pela prévia no instante do clique (ou no relógio do projeto sem prévia).
+        self.prepare_capture_clouds(scene, camera, settings, plan, cancel)?;
         let samples = CAPTURE_JITTER_SAMPLES;
         let mut sums: Vec<u32> = Vec::new();
         let mut last = None;
@@ -736,7 +763,7 @@ impl FrameGraph {
                 rt_frame: index + 1,
                 readback: true,
             };
-            let frame = self.render_once(scene, camera, settings, &plan, options)?;
+            let frame = self.render_once(scene, camera, settings, plan, options)?;
             frozen_ev = frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
             if sums.is_empty() {
                 sums = vec![0; frame.pixels.len()];
@@ -1244,6 +1271,7 @@ impl FrameGraph {
             }
         }
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
+            link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
             link.encode_sky(
                 &self.gpu.device,
                 &self.gpu.queue,

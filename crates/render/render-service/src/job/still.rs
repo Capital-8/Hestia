@@ -17,6 +17,7 @@ use render_core::Camera as CoreCamera;
 use render_protocol::render::{Backend, CapturePreset, JobDoneMsg, OutputFile, Stats, StillFormat};
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Message, Phase, RenderSettings, StillRequest};
 
+use crate::atmosphere_link::CloudPreviewSnapshot;
 use crate::frame_graph::{Frame, FrameError, FrameGraph};
 use crate::job::output::{write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
@@ -36,7 +37,18 @@ pub trait StillRenderer {
 }
 
 /// Renderer real: um `FrameGraph` novo no tamanho pedido (o framebuffer da prévia nunca é lido).
-pub struct GpuStillRenderer;
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GpuStillRenderer {
+    cloud_snapshot: Option<CloudPreviewSnapshot>,
+}
+
+impl GpuStillRenderer {
+    /// Cria o renderer still opcionalmente alinhado ao instante de nuvens da prévia (W31 item 1).
+    #[must_use]
+    pub const fn new(cloud_snapshot: Option<CloudPreviewSnapshot>) -> Self {
+        Self { cloud_snapshot }
+    }
+}
 
 impl StillRenderer for GpuStillRenderer {
     fn render(
@@ -52,6 +64,7 @@ impl StillRenderer for GpuStillRenderer {
             return Err(StillError::Cancelled);
         }
         let mut graph = FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?;
+        graph.set_capture_cloud_snapshot(self.cloud_snapshot);
         // Still = captura: o plano de sombra é `QualityPlan::for_capture` (F2.4). O cancelamento é
         // conferido entre as amostras jitteradas (o RT roda uma vez por amostra).
         let frame = graph

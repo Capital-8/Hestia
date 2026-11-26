@@ -85,7 +85,7 @@ fn still_1920x1080_gera_png_real_com_hash_e_sem_pixels_no_done() {
     let request = request(&dir_text, "smoke_1920x1080", camera, settings, revision);
     let policy = OutputPolicy::new([dir.clone()]);
     let cancel = CancelToken::new();
-    let mut renderer = GpuStillRenderer;
+    let mut renderer = GpuStillRenderer::default();
     let mut fractions = Vec::new();
     let mut phases = Vec::new();
     let outcome = run_still(&request, &scene_view, &policy, &mut renderer, &cancel, &mut |state| {

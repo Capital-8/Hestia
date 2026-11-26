@@ -22,6 +22,7 @@ use render_protocol::{
 use serde_json::{json, Value};
 use tungstenite::{Error as WsError, Message as WsMessage, WebSocket};
 
+use crate::atmosphere_link::CloudPreviewSnapshot;
 use crate::auth::{self, AuthMode, Lockout};
 use crate::dispatch::{CameraDecision, Dispatch, Inbound, JobPins, LegacyKind, PinError, SessionPhase};
 use crate::heartbeat::HeartbeatAction;
@@ -263,6 +264,7 @@ fn run_connection_inner(
                     limits,
                     &mut channel,
                     requested_resume,
+                    preview.as_ref().and_then(PreviewRenderer::cloud_snapshot),
                 );
                 if let Err(end) = result {
                     return end;
@@ -511,6 +513,7 @@ fn on_text(
     limits: &ProtocolLimits,
     channel: &mut SceneChannel,
     requested_resume: bool,
+    preview_clouds: Option<CloudPreviewSnapshot>,
 ) -> Result<(), End> {
     let Ok(raw) = serde_json::from_str::<Value>(text) else {
         logger.warn("session", "JSON inválido recebido do host");
@@ -641,7 +644,7 @@ fn on_text(
             // O ack da cena é do canal (depois dos blobs); não confirmar aqui.
             return on_scene(peer, scene, dispatch, logger, message, channel);
         }
-        other => dispatch_message(peer, scene, dispatch, session_id, logger, other, now, requested_resume),
+        other => dispatch_message(peer, scene, dispatch, session_id, logger, other, now, requested_resume, preview_clouds),
     };
 
     if let Some(seq) = ack_after {
@@ -664,6 +667,7 @@ fn dispatch_message(
     message: Message,
     now: u64,
     requested_resume: bool,
+    preview_clouds: Option<CloudPreviewSnapshot>,
 ) -> Option<End> {
     match message {
         Message::Ack(ack) => {
@@ -898,7 +902,7 @@ fn dispatch_message(
             // M3: sem `welcome.render.outputRoots` não há raiz autorizada; `resolve` responde
             // `bad_output`. O fallback de `/tmp` não existe no perfil nativo.
             let policy = OutputPolicy::new(peer.output_roots.clone());
-            match ActiveJob::start(request.clone(), scene_snapshot, policy) {
+            match ActiveJob::start_with_clouds(request.clone(), scene_snapshot, policy, preview_clouds) {
                 Ok(job) => {
                     peer.known_jobs.insert(request.job_id.clone());
                     peer.job = Some(job);
