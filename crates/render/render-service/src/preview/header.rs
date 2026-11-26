@@ -8,6 +8,10 @@
 //! O `writeSeq` é o *seqlock* de `§3.5`: escritor grava ímpar, pixels/cabeçalho, par; leitor lê
 //! antes e depois e descarta se ímpar ou se mudou. `frameId` e `timestampNs` são dois `u64`
 //! separados — é justamente por isso que o *seqlock* os protege.
+//!
+//! **Cor (W36):** o `ldr` do grafo passou a guardar sRGB já codificado com dither no tonemap, então
+//! `ColorSpace::Srgb` (0) — o padrão de [`Geometry::new`]/[`Geometry::preview_1080p`] — descreve os
+//! bytes de verdade. O app (`preview/channel.ts` → `present/frame.ts`) não aplica LUT em sRGB.
 
 use std::sync::atomic::{fence, Ordering};
 
@@ -66,7 +70,7 @@ impl Format {
     }
 }
 
-/// Espaço de cor declarado no slot.
+/// Espaço de cor declarado no slot. W36: os bytes do LDR já são sRGB codificado (sem LUT no app).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColorSpace {
     Srgb = 0,

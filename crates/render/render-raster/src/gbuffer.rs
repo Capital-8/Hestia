@@ -4,7 +4,7 @@
 //! rugosidade, material, material estendido (clearcoat/subsurface), normal geométrica, velocidade
 //! e profundidade; `sky-atmosphere` escreve
 //! `sky.color`/`sky.irradiance`; a luz direta e o ambiente escrevem HDR; `tonemap` escreve
-//! `ldr.linear`; `encode` lê o LDR fora do frame time.
+//! `ldr.linear` (**sRGB 8-bit com dither desde a W36**); `encode` lê o LDR fora do frame time.
 //!
 //! **GBuffer v3 (W24, `W24-material-layout.md`):** 28 B de cor por amostra (limite padrão do wgpu: 32 B).
 //!
@@ -68,7 +68,9 @@ pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// e por um compute 1×1 do céu físico na ligação W20a (sem segundo render pass — M3/F1.10). 16 B no
 /// total; a precisão `f32` evita conversão para `f16`.
 pub const SKY_IRRADIANCE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-/// Formato do `ldr.linear` consumido pelo `encode` (8-bit linear, sem OETF — o encode aplica sRGB).
+/// Formato do `ldr.linear` consumido pelo `encode` (8-bit; **conteúdo sRGB já codificado com
+/// dither** pelo tonemap desde a W36, o nome do nó é canônico). Nenhum consumidor aplica OETF de
+/// novo: PNG só empacota e a prévia apresenta os bytes como sRGB.
 pub const LDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Alvo de cor com textura e view próprias.
@@ -136,7 +138,7 @@ pub struct FrameTargets {
     pub sky_irradiance: ColorTarget,
     /// `hdr.direct`/`hdr.ambient`/`hdr.dof`/`hdr.bloom`/`hdr.sharp`: a mesma alocação.
     pub hdr: ColorTarget,
-    /// `ldr.linear`: destino do `tonemap` e fonte do `encode`.
+    /// `ldr.linear`: destino do `tonemap` (sRGB 8-bit com dither, W36) e fonte do `encode`.
     pub ldr: ColorTarget,
     pub bytes: u64,
 }

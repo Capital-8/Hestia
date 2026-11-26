@@ -80,7 +80,7 @@ pub const CAPTURE_PREVIEW_INTERVAL_MS: u64 = 250;
 // spec: ficha W35a (2026-11-26) — fração assintótica para a captura sem alvo.
 const CAPTURE_PROGRESS_HALF_SAMPLES: f64 = 32.0;
 
-/// Renderer abstrato do still: recebe o alvo no tamanho do pedido e devolve `ldr.linear`.
+/// Renderer abstrato do still: recebe o alvo no tamanho do pedido e devolve o LDR RGBA8 (sRGB).
 pub trait StillRenderer {
     fn render(
         &mut self,
@@ -207,7 +207,10 @@ fn map_frame_error(error: FrameError) -> StillError {
     }
 }
 
-/// Soma determinística das amostras em `ldr.linear` (RGBA8).
+/// Soma determinística das amostras em LDR RGBA8 (sRGB já codificado pelo tonemap desde a W36).
+///
+/// A média é feita nos bytes sRGB (é o que o shader entrega); o dither gira por amostra e a média
+/// cancela o ruído. Um alvo que não seja múltiplo do ciclo de 16 do Bayer fica com resíduo < ½ LSB.
 pub(crate) struct Accumulator {
     width: u32,
     height: u32,
@@ -453,9 +456,10 @@ pub fn run_still_with(
             return Err(StillError::Cancelled);
         }
 
-        // 3. `encoding`: PNG 8-bit sRGB fora do frame time.
+        // 3. `encoding`: PNG 8-bit sRGB fora do frame time. O tonemap já entregou sRGB com dither
+        // (W36); o encode só empacota — nada de OETF aplicada duas vezes.
         enter(&mut state, JobPhase::Encoding, 0.92, progress)?;
-        let png = render_post::encode_png_with_alpha(frame.width, frame.height, &frame.pixels, request.output.alpha)
+        let png = render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, request.output.alpha)
             .map_err(|error| StillError::Png(error.to_string()))?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);

@@ -1,10 +1,17 @@
 // Tonemap (F2.6a/F2.6b): exposição, saturação e vinheta em linear, depois ACES Hill (RRT+ODT).
-// Ordem (SPEC-COLOR-MANAGEMENT §7.3 itens 8–9, correção em relação ao original, que faz a grade depois):
-//   c = hdr · exposure → saturação (Rec.709, linear) → vinheta (linear) → ACES Hill(toneMapScale) → saturate.
-// O destino é `ldr.linear` em `Rgba8Unorm`; a OETF sRGB e o PNG acontecem no `encode`, fora do
-// frame time (`SPEC-POST-AA-LENTE §9.2`). A exposição vem do uniform: manual (`ToneParams`) ou medida pelo
-// passe `exposure` (F2.6b, cópia no mesmo encoder). O bloom é somado ao HDR antes da exposição
-// quando `tone.bloom.x > 0` (`SPEC-POST-AA-LENTE §2.4`); sem AA ou tint.
+// Ordem (SPEC-COLOR-MANAGEMENT §7.3 itens 8–10, correção em relação ao original, que faz a grade depois):
+//   c = hdr · exposure → saturação (Rec.709, linear) → vinheta (linear) → ACES Hill(toneMapScale) → saturate
+//   → OETF sRGB exata + dither de ½ LSB → 8 bits.
+// A exposição vem do uniform: manual (`ToneParams`) ou medida pelo passe `exposure` (F2.6b, cópia no
+// mesmo encoder). O bloom é somado ao HDR antes da exposição quando `tone.bloom.x > 0`
+// (`SPEC-POST-AA-LENTE §2.4`); sem AA ou tint.
+//
+// W36 (fonte: ficha W36, 2026-11-26): o alvo `ldr.linear` (RGBA8Unorm) passa a guardar **sRGB já
+// codificado com dither**. Antes o shader gravava a luz linear em 8 bits, o que deixava ~3 níveis nos
+// escuros e penumbras em faixas; a conversão no `encode` chegava tarde. A OETF aqui é a mesma de
+// `linear_to_srgb` (`render-post/src/encode_png.rs`). O dither gira com o índice da amostra do
+// still (desloca a linha do Bayer; 4 amostras já dão média 0 e 8/16 são múltiplos do ciclo); na
+// prévia o índice é 0, padrão fixo e sem cintilar.
 // Espelho em CPU das mesmas fórmulas: `src/tonemap_cpu.rs`. Manter os dois idênticos.
 
 struct Tone {
@@ -14,6 +21,8 @@ struct Tone {
     tone_map_scale: f32,
     // x = peso do bloom (`c + bloom·k`, SPEC-POST-AA-LENTE §2.4); yzw reservado.
     bloom: vec4<f32>,
+    // x = índice da amostra do dither (0 na prévia; 0..N no still, cancela a média); yzw reservado.
+    dither: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> tone: Tone;
@@ -66,6 +75,43 @@ fn aces_hill(c: vec3<f32>, scale: f32) -> vec3<f32> {
     return clamp(aces_output(aces_fit(aces_input(c * scale))), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// spec: SPEC-COLOR-MANAGEMENT §7.3 item 10 — OETF sRGB exata (a inversa da EOTF do upload):
+// c ≤ 0,0031308 → 12,92·c; senão 1,055·c^(1/2,4) − 0,055. Mesma fórmula de `linear_to_srgb`.
+fn srgb_oetf(c: f32) -> f32 {
+    if (c <= 0.0031308) {
+        return 12.92 * c;
+    }
+    return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+// fonte: ficha W36 (2026-11-26) — Bayer 4×4 (0…15), os mesmos valores do dither do `encode_png`.
+// A rotação por amostra desloca a linha (`y + s`) e mantém a coluna: as quatro colunas do Bayer somam
+// o mesmo total (120/4 = 30), então 4 amostras fazem a média 0 em cada pixel. O jitter usa 8 amostras
+// de Halton e o still 16, múltiplos do ciclo; com `s = 0` (prévia) o padrão é fixo.
+fn bayer_index(x: u32, y: u32, sample: u32) -> u32 {
+    var bayer = array<u32, 16>(
+        0u, 8u, 2u, 10u,
+        12u, 4u, 14u, 6u,
+        3u, 11u, 1u, 9u,
+        15u, 7u, 13u, 5u
+    );
+    return bayer[((y + sample) % 4u) * 4u + (x % 4u)];
+}
+
+// Deslocamento em LSB no intervalo [−0,5, +0,4375] (média 0 nas 16 posições).
+// fonte: ficha W36 (2026-11-26) — dither de ½ LSB antes da quantização.
+fn dither_lsb(x: u32, y: u32, sample: u32) -> f32 {
+    return (f32(bayer_index(x, y, sample)) + 0.5) / 16.0 - 0.5;
+}
+
+// OETF + dither + quantização em 8 bits, devolvida como float no passo 1/255 para o alvo
+// `Rgba8Unorm` guardar exatamente o nível (o arredondamento é feito aqui, não pelo hardware).
+fn encode_srgb_8(linear: vec3<f32>, dither: f32) -> vec3<f32> {
+    let encoded = vec3<f32>(srgb_oetf(linear.x), srgb_oetf(linear.y), srgb_oetf(linear.z));
+    let level = floor(encoded * 255.0 + vec3<f32>(dither) + vec3<f32>(0.5)) / 255.0;
+    return clamp(level, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let coord = vec2<i32>(in.position.xy);
@@ -88,6 +134,9 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     }
     // Saturação com k > 1 pode deixar canal negativo: o ACES espera luz não negativa.
     let ldr = aces_hill(max(color, vec3<f32>(0.0)), tone.tone_map_scale);
-    // `ldr.linear`: sem OETF aqui; o encode aplica sRGB e dither.
-    return vec4<f32>(ldr, 1.0);
+    // W36: OETF sRGB exata + dither de ½ LSB antes de quantizar em 8 bits. A prévia usa sempre a
+    // amostra 0 (padrão fixo); o still incrementa `dither.x` por amostra e a média cancela o ruído.
+    let sample = u32(tone.dither.x);
+    let offset = dither_lsb(u32(coord.x), u32(coord.y), sample);
+    return vec4<f32>(encode_srgb_8(ldr, offset), 1.0);
 }

@@ -115,7 +115,7 @@ fn main() {
         for (label, scene) in [("antes", &snapshot), ("depois", &depois)] {
             let frame = graph.run_capture_frame(scene, &camera, &settings).expect("frame de captura");
             let path = dir.join(format!("{id}-{label}.png"));
-            render_post::write_png_atomic_overwriting(&path, frame.width, frame.height, &frame.pixels).expect("PNG");
+            render_post::write_png_atomic_srgb_overwriting(&path, frame.width, frame.height, &frame.pixels).expect("PNG");
             println!("{} | avisos de textura: {}", path.display(), frame.stats.texture_warnings.len());
             for warning in &frame.stats.texture_warnings {
                 println!("  {warning:?}");

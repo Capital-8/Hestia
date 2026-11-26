@@ -1,7 +1,11 @@
 //! Encode PNG 8-bit sRGB e escrita atômica do still (`PLANO-F1` F1.11, `ARQUITETURA §3.9`).
 //!
-//! `encode` roda **fora do frame time**: recebe `ldr.linear` RGBA8 já lido e devolve os bytes do
-//! PNG. O OETF sRGB é aplicado uma única vez, com dither Bayer 4×4 determinístico de ½ LSB.
+//! `encode` roda **fora do frame time**: recebe o LDR RGBA8 já lido e devolve os bytes do PNG.
+//! Desde a W36 o `tonemap` grava **sRGB já codificado com dither de ½ LSB** no próprio shader, então
+//! o caminho do still é [`encode_png_srgb`]: só empacota. As funções antigas
+//! ([`encode_png`]/[`encode_png_with_alpha`]) continuam para quem constrói pixels **lineares** fora
+//! do grafo (oráculos e máscaras de diagnóstico): essas aplicam a OETF sRGB uma única vez, com o
+//! mesmo dither Bayer 4×4 determinístico.
 //!
 //! A escrita é `<path>.part` → `write` → `fsync` → `rename` → `fsync` do diretório. Em erro, o
 //! `.part` é removido; o still recusa sobrescrever o destino (M6/T-V1-043).
@@ -59,7 +63,10 @@ fn dither_lsb(x: usize, y: usize) -> f32 {
     (f32::from(BAYER_4X4[y % 4][x % 4]) + 0.5) / 16.0 - 0.5
 }
 
-/// Converte `ldr.linear` RGBA8 para RGBA8 sRGB (a forma do PNG), com dither de ½ LSB.
+/// Converte RGBA8 de luz **linear** para RGBA8 sRGB, com dither de ½ LSB.
+///
+/// Desde a W36 o grafo já entrega sRGB no LDR; esta função fica para pixels lineares construídos
+/// fora do grafo (oráculos/máscaras) e para compatibilidade das variantes de encode.
 #[must_use]
 pub fn linear_rgba_to_srgb(rgba: &[u8], width: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(rgba.len());
@@ -88,21 +95,45 @@ pub fn encode_png(width: u32, height: u32, rgba_linear: &[u8]) -> Result<Vec<u8>
 ///
 /// `alpha = false` produz RGB (o alfa da fonte é descartado); `true` mantém o canal A.
 pub fn encode_png_with_alpha(width: u32, height: u32, rgba_linear: &[u8], alpha: bool) -> Result<Vec<u8>, EncodeError> {
+    validate_geometry(width, height, rgba_linear)?;
+    let srgb = linear_rgba_to_srgb(rgba_linear, width as usize);
+    write_png(width, height, &srgb, alpha)
+}
+
+/// Empacota RGBA8 **já em sRGB** (saída do tonemap desde a W36) em PNG 8-bit sRGB.
+///
+/// Não aplica OETF nem dither: o shader já fez os dois. É o caminho do still; a versão linear
+/// continua em [`encode_png`] para pixels construídos fora do grafo.
+pub fn encode_png_srgb(width: u32, height: u32, rgba_srgb: &[u8]) -> Result<Vec<u8>, EncodeError> {
+    encode_png_srgb_with_alpha(width, height, rgba_srgb, true)
+}
+
+/// Como [`encode_png_srgb`], com ou sem canal alfa (`output.alpha`).
+pub fn encode_png_srgb_with_alpha(width: u32, height: u32, rgba_srgb: &[u8], alpha: bool) -> Result<Vec<u8>, EncodeError> {
+    validate_geometry(width, height, rgba_srgb)?;
+    write_png(width, height, rgba_srgb, alpha)
+}
+
+fn validate_geometry(width: u32, height: u32, rgba: &[u8]) -> Result<(), EncodeError> {
     let expected = width as usize * height as usize * 4;
-    if rgba_linear.len() != expected {
+    if rgba.len() != expected {
         return Err(EncodeError::Png(format!(
             "buffer tem {} bytes; {}×{} RGBA8 precisa de {expected}",
-            rgba_linear.len(),
+            rgba.len(),
             width,
             height
         )));
     }
-    let srgb = linear_rgba_to_srgb(rgba_linear, width as usize);
+    Ok(())
+}
+
+/// Monta o PNG a partir de RGBA8 no espaço final (sRGB), com ou sem alfa.
+fn write_png(width: u32, height: u32, rgba_srgb: &[u8], alpha: bool) -> Result<Vec<u8>, EncodeError> {
     let pixels = if alpha {
-        srgb
+        rgba_srgb.to_vec()
     } else {
         let mut rgb = Vec::with_capacity(width as usize * height as usize * 3);
-        for pixel in srgb.chunks_exact(4) {
+        for pixel in rgba_srgb.chunks_exact(4) {
             rgb.extend_from_slice(&pixel[..3]);
         }
         rgb
@@ -125,12 +156,25 @@ pub fn encode_png_with_alpha(width: u32, height: u32, rgba_linear: &[u8], alpha:
 /// diretório (`ARQUITETURA §3.9`), **recusando sobrescrever** o destino (M6/F1.10).
 ///
 /// Em erro, o `.part` é removido. Quem precisa substituir um arquivo de rascunho (ex.: o bench)
-/// chama [`write_png_atomic_overwriting`] explicitamente.
+/// chama [`write_png_atomic_overwriting`] explicitamente. `rgba_linear` é luz linear: a OETF sRGB
+/// é aplicada aqui (pixels do grafo desde a W36 já vêm em sRGB — use [`write_png_atomic_srgb`]).
 pub fn write_png_atomic(path: &std::path::Path, width: u32, height: u32, rgba_linear: &[u8]) -> Result<u64, EncodeError> {
+    write_png_atomic_with(path, encode_png, width, height, rgba_linear)
+}
+
+/// Como [`write_png_atomic`] para pixels **já em sRGB** (saída do tonemap): só empacota.
+pub fn write_png_atomic_srgb(path: &std::path::Path, width: u32, height: u32, rgba_srgb: &[u8]) -> Result<u64, EncodeError> {
+    write_png_atomic_with(path, encode_png_srgb, width, height, rgba_srgb)
+}
+
+/// Função de encode usada pelas variantes atômicas (`encode_png` linear ou `encode_png_srgb`).
+type Encoder = fn(u32, u32, &[u8]) -> Result<Vec<u8>, EncodeError>;
+
+fn write_png_atomic_with(path: &std::path::Path, encode: Encoder, width: u32, height: u32, rgba: &[u8]) -> Result<u64, EncodeError> {
     if path.exists() {
         return Err(EncodeError::AlreadyExists(path.to_path_buf()));
     }
-    let bytes = encode_png(width, height, rgba_linear)?;
+    let bytes = encode(width, height, rgba)?;
     let part = path.with_extension("png.part");
     let written = write_part(&part, &bytes).and_then(|()| {
         std::fs::rename(&part, path)?;
@@ -148,12 +192,21 @@ pub fn write_png_atomic(path: &std::path::Path, width: u32, height: u32, rgba_li
 /// É para rascunho/bench, onde o caminho é escolhido pelo operador. O still usa a variante que
 /// recusa sobrescrita (T-V1-043).
 pub fn write_png_atomic_overwriting(path: &std::path::Path, width: u32, height: u32, rgba_linear: &[u8]) -> Result<u64, EncodeError> {
+    write_png_atomic_overwriting_with(path, encode_png, width, height, rgba_linear)
+}
+
+/// Como [`write_png_atomic_overwriting`] para pixels **já em sRGB** (saída do tonemap).
+pub fn write_png_atomic_srgb_overwriting(path: &std::path::Path, width: u32, height: u32, rgba_srgb: &[u8]) -> Result<u64, EncodeError> {
+    write_png_atomic_overwriting_with(path, encode_png_srgb, width, height, rgba_srgb)
+}
+
+fn write_png_atomic_overwriting_with(path: &std::path::Path, encode: Encoder, width: u32, height: u32, rgba: &[u8]) -> Result<u64, EncodeError> {
     match std::fs::remove_file(path) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(EncodeError::Io(error)),
     }
-    write_png_atomic(path, width, height, rgba_linear)
+    write_png_atomic_with(path, encode, width, height, rgba)
 }
 
 pub(crate) fn write_part(part: &std::path::Path, bytes: &[u8]) -> Result<(), EncodeError> {
@@ -206,6 +259,23 @@ mod tests {
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         assert!(png.len() > 8);
         assert!(encode_png(16, 8, &pixels[..10]).is_err());
+    }
+
+    /// W36: o caminho do still recebe sRGB do tonemap; `encode_png_srgb` só empacota (sem OETF).
+    #[test]
+    fn png_srgb_so_empacota_sem_segundo_encode() {
+        // Pixels no formato que o shader entrega: 13/22/28 são os 3 primeiros níveis lineares
+        // convertidos uma vez (13→59/255 no sRGB antigo do `encode`).
+        let pixels = [13_u8, 22, 28, 255, 88, 140, 200, 128];
+        let png = encode_png_srgb(2, 1, &pixels).expect("PNG válido");
+        let decoder = png::Decoder::new(std::io::Cursor::new(&png));
+        let mut reader = decoder.read_info().expect("IHDR");
+        let mut decoded = vec![0_u8; reader.output_buffer_size()];
+        let info = reader.next_frame(&mut decoded).expect("IDAT");
+        assert_eq!(&decoded[..info.buffer_size()], &pixels, "os bytes sRGB precisam sair intactos");
+        // A API linear continua convertendo os mesmos bytes (não é o caminho do grafo).
+        let linear = encode_png(2, 1, &pixels).expect("PNG linear");
+        assert_ne!(linear, png, "o caminho linear não pode ser o mesmo do sRGB");
     }
 
     /// M2: o `done.icc = "sRGB2014"` precisa de metadado no arquivo. O PNG declara `sRGB`

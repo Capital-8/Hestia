@@ -60,6 +60,15 @@ describe('prepararRgba', () => {
     expect([...destino]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
+  it('W36: quadro sRGB com tons escuros não passa pela LUT (o tonemap já codificou)', () => {
+    // 13/22/28 são os níveis que a quantização linear antiga gerava para a mesma penumbra; se a
+    // prévia aplicasse a LUT de novo eles subiriam para ~59/75/85 e o escuro clarearia.
+    const pixels = Uint8Array.from([13, 22, 28, 255]);
+    const destino = new Uint8ClampedArray(4);
+    expect(prepararRgba(quadro({ width: 1, height: 1, colorSpace: 'srgb', pixels }), destino)).toBe(true);
+    expect([...destino]).toEqual([13, 22, 28, 255]);
+  });
+
   it('troca BGRA→RGBA sem perder alpha', () => {
     const pixels = Uint8Array.from([10, 20, 30, 255, 40, 50, 60, 128]);
     const destino = new Uint8ClampedArray(8);

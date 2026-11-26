@@ -3,6 +3,9 @@
 //! Entradas HDR em f16 (formato do alvo `hdr`), com bits literais. Os valores esperados são
 //! literais calculados por Python independente (fórmulas da spec, sem o código testado): script
 //! `scratchpad/aces_ref.py` e `scratchpad/gpu_ref.py`, registrados no relatório da ficha.
+//!
+//! W36: o alvo `ldr.linear` passou a guardar sRGB codificado com dither, então os literais de pixel
+//! são a OETF sRGB dos valores ACES (Python independente; dither ≤ ½ LSB → tolerância de 1 LSB).
 
 use render_post::{tonemap_cpu::aces_hill, ToneParams, TonemapPass};
 use render_raster::gbuffer::{ColorTarget, HDR_FORMAT};
@@ -28,6 +31,13 @@ const ESPERADO_SATURADO: [f32; 3] = [0.837_502, 0.337_680, 0.168_166];
 const ESPERADO_REALCE: [f32; 3] = [0.995_285_1, 0.995_285_1, 0.995_275_15];
 /// ACES Hill de cinza com a luma Rec.709 de (0,8; 0,2; 0,1) = 0,32026179: 0,46346805.
 const ESPERADO_LUMA_CINZA: f32 = 0.463_468_05;
+
+/// OETF sRGB dos mesmos literais (Python independente, W36) — o que o alvo 8 bits guarda.
+const ESPERADO_CINZA_SRGB: [f32; 3] = [0.552_061_5, 0.552_061_5, 0.552_059];
+const ESPERADO_BRANCO_SRGB: [f32; 3] = [0.908_112_8, 0.908_112_8, 0.908_108_8];
+const ESPERADO_SATURADO_SRGB: [f32; 3] = [0.924_858_2, 0.616_114_1, 0.446_930_25];
+const ESPERADO_REALCE_SRGB: [f32; 3] = [0.997_924_55, 0.997_924_55, 0.997_920_17];
+const ESPERADO_LUMA_CINZA_SRGB: f32 = 0.710_762_4;
 
 const LSB: f32 = 1.0 / 255.0;
 
@@ -115,6 +125,8 @@ fn neutro() -> ToneParams {
         tone_map_scale: 2.0,
         // W14a: sem bloom, o shader não lê a segunda textura.
         bloom: [0.0; 4],
+        // W36: prévia = amostra 0 (padrão Bayer fixo).
+        dither: [0.0; 4],
     }
 }
 
@@ -123,11 +135,13 @@ fn hdr_4x4_coincide_com_o_espelho_em_1_255() {
     let Some(mut gpu) = gpu() else { return };
     // O espelho em CPU, na mesma escala e com a mesma entrada f16, bate com o literal antes da GPU.
     assert!((aces_hill([0.180_053_71; 3], 2.0)[0] - ESPERADO_CINZA[0]).abs() < 1e-5);
+    assert!((aces_hill([0.799_804_7, 0.199_951_17, 0.099_975_59], 2.0)[0] - ESPERADO_SATURADO[0]).abs() < 1e-5);
+    assert!((aces_hill([10.0; 3], 2.0)[0] - ESPERADO_REALCE[0]).abs() < 1e-5);
     let palette = [
-        (CINZA_018, CINZA_018, CINZA_018, ESPERADO_CINZA),
-        (BRANCO, BRANCO, BRANCO, ESPERADO_BRANCO),
-        (SATURADO[0], SATURADO[1], SATURADO[2], ESPERADO_SATURADO),
-        (REALCE, REALCE, REALCE, ESPERADO_REALCE),
+        (CINZA_018, CINZA_018, CINZA_018, ESPERADO_CINZA_SRGB),
+        (BRANCO, BRANCO, BRANCO, ESPERADO_BRANCO_SRGB),
+        (SATURADO[0], SATURADO[1], SATURADO[2], ESPERADO_SATURADO_SRGB),
+        (REALCE, REALCE, REALCE, ESPERADO_REALCE_SRGB),
     ];
     let mut texels = [[0u16; 4]; 16];
     for (index, texel) in texels.iter_mut().enumerate() {
@@ -154,12 +168,19 @@ fn saturacao_zero_vira_cinza_antes_do_aces() {
     let Some(mut gpu) = gpu() else { return };
     let mut params = neutro();
     params.saturation = 0.0;
+    // Luma Rec.709 de (0,8; 0,2; 0,1) = 0,32026179 → ACES 0,46346805 (literal antes da GPU).
+    let luma = 0.2126 * 0.799_804_7 + 0.7152 * 0.199_951_17 + 0.0722 * 0.099_975_59;
+    assert!((aces_hill([luma; 3], 2.0)[0] - ESPERADO_LUMA_CINZA).abs() < 1e-5);
     let bytes = render(&mut gpu, params, &texel_row(SATURADO));
     let got = pixel(&bytes, 0, 0);
     // R = G = B exatamente: a grade roda em linear antes do ACES, então a saída é cinza.
     assert_eq!(bytes[0], bytes[1]);
     assert_eq!(bytes[1], bytes[2]);
-    assert!((got[0] - ESPERADO_LUMA_CINZA).abs() <= LSB, "cinza: {} vs {ESPERADO_LUMA_CINZA}", got[0]);
+    assert!(
+        (got[0] - ESPERADO_LUMA_CINZA_SRGB).abs() <= LSB,
+        "cinza: {} vs {ESPERADO_LUMA_CINZA_SRGB}",
+        got[0]
+    );
 }
 
 #[test]
@@ -168,12 +189,12 @@ fn vinheta_um_escurece_o_canto_em_relacao_ao_centro() {
     let mut params = neutro();
     params.vignette = 1.0;
     let bytes = render(&mut gpu, params, &[[BRANCO; 4]; 16]);
-    // Canto (0,0): uv = −0,75 ⇒ falloff 0,71875 ⇒ ACES(0,71875) = 0,72640133.
-    // Centro (1,1): uv = −0,25 ⇒ falloff 0,96875 ⇒ ACES(0,96875) = 0,79698868.
+    // Canto (0,0): uv = −0,75 ⇒ falloff 0,71875 ⇒ ACES(0,71875) = 0,72640133 → sRGB 0,8684415.
+    // Centro (1,1): uv = −0,25 ⇒ falloff 0,96875 ⇒ ACES(0,96875) = 0,79698868 → sRGB 0,90482235.
     let corner = pixel(&bytes, 0, 0)[0];
     let centre = pixel(&bytes, 1, 1)[0];
-    assert!((corner - 0.726_401).abs() <= LSB, "canto: {corner}");
-    assert!((centre - 0.796_988_68).abs() <= LSB, "centro: {centre}");
+    assert!((corner - 0.868_441_5).abs() <= LSB, "canto: {corner}");
+    assert!((centre - 0.904_822_35).abs() <= LSB, "centro: {centre}");
     assert!(corner < centre);
 }
 
@@ -182,11 +203,11 @@ fn exposicao_meio_escurece_antes_do_aces() {
     let Some(mut gpu) = gpu() else { return };
     let mut params = neutro();
     // Multiplicador puro 0,5 (a fórmula 1/(1,2·2^EV) fica no `from_settings`). O escurecimento é
-    // aplicado antes do ACES: ACES(0,5) = 0,61911543, não 0,5 × ACES(1,0) = 0,40178.
+    // aplicado antes do ACES: ACES(0,5) = 0,61911543 → sRGB 0,80895404, não 0,5 × ACES(1,0).
     params.exposure = 0.5;
     let bytes = render(&mut gpu, params, &[[BRANCO; 4]; 16]);
     let got = pixel(&bytes, 2, 2)[0];
-    assert!((got - 0.619_115).abs() <= LSB, "exposição 0,5: {got}");
+    assert!((got - 0.808_954_04).abs() <= LSB, "exposição 0,5: {got}");
     // Razão ACES(0,5)/ACES(1,0) = 0,77046400, não 0,5.
     let ratio = 0.619_115 / ESPERADO_BRANCO[0];
     assert!((ratio - 0.770_464).abs() < 1e-5);
