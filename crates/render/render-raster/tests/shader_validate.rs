@@ -221,7 +221,7 @@ fn gi_trace_parseia_e_valida_na_cpu_com_os_tres_computes() {
 #[test]
 fn gi_trace_struct_do_uniform_bate_com_o_tamanho_rust() {
     // `GiFrame` (WGSL) e `GiUniform` (Rust, `Pod`) precisam ter o mesmo tamanho e o mesmo número de campos:
-    // 3 matrizes (192 B) e 7 vetores de 16 B = 304 B.
+    // 3 matrizes (192 B) e 8 vetores de 16 B = 320 B (o último é `hiz`: fator e resolução cheia).
     let (module, _) = validate("gi_trace", GI_SHADER);
     let ty = module
         .types
@@ -232,8 +232,8 @@ fn gi_trace_struct_do_uniform_bate_com_o_tamanho_rust() {
         panic!("GiFrame não é struct");
     };
     assert_eq!(*span as usize, std::mem::size_of::<GiUniform>());
-    assert_eq!(*span, 304);
-    assert_eq!(members.len(), 10);
+    assert_eq!(*span, 320);
+    assert_eq!(members.len(), 11);
 }
 
 #[test]

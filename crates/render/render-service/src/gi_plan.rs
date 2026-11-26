@@ -137,6 +137,22 @@ mod tests {
         assert!(shadow_denoise_enabled(QualityPlan::for_tier(Tier::High).rt_shadow_samples > 0));
     }
 
+    /// Regra de ouro da W22b: com o GI desligado em produção nenhum recurso é alocado e a imagem é a
+    /// de hoje. O interruptor `GI_IN_PRODUCTION` é o único ponto que liga o módulo em todos os presets.
+    #[test]
+    fn gi_desligado_em_producao_nao_aloca_nem_muda_a_imagem() {
+        // `draft` nunca roda o GI (contrato do preset); os demais seguem o interruptor de produção.
+        assert!(!gi_run_plan(Tier::Draft).for_production().enabled);
+        for tier in [Tier::Medium, Tier::High, Tier::Ultra, Tier::Capture] {
+            let plan = gi_run_plan(tier).for_production();
+            assert_eq!(plan.enabled, GI_IN_PRODUCTION, "{tier:?}");
+            if !GI_IN_PRODUCTION {
+                assert!(!plan.enabled, "{tier:?} ligou o GI com o interruptor desligado");
+                assert_eq!(plan.scale(), 1, "{tier:?}: sem redução quando o GI não roda");
+            }
+        }
+    }
+
     #[test]
     fn reset_do_historico_segue_a_regra_do_taa() {
         // Primeiro quadro, salto de câmera e corte de cena reiniciam.

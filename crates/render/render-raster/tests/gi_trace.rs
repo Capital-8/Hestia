@@ -9,7 +9,7 @@
 use bytemuck::cast_slice;
 use render_raster::gi_trace::{GiInputs, GiOutputs, GiPlan, GiTrace, GI_OUTPUT_FORMAT};
 use render_raster::gi_trace_cpu::{cena_validacao, render_gi, render_synthetic, synthetic_camera};
-use render_raster::readback::{f16_to_f32, read_texture};
+use render_raster::readback::{f16_to_f32, fill_depth_texture, read_texture};
 use render_raster::{GpuContext, GpuError};
 
 const SIDE: u32 = 16;
@@ -65,6 +65,13 @@ fn traco_em_tela_na_gpu_bate_com_a_referencia_em_cpu() {
         wgpu::TextureFormat::R32Float,
         wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
     );
+    let depth_full = textura(
+        &gpu,
+        "teste.gi.depth.full",
+        wgpu::TextureFormat::Depth32Float,
+        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+    );
+    fill_depth_texture(&gpu, &depth_full, &frame.raw);
     let normal = textura(
         &gpu,
         "teste.gi.normal",
@@ -118,6 +125,7 @@ fn traco_em_tela_na_gpu_bate_com_a_referencia_em_cpu() {
     let trace = GiTrace::new(&gpu.device, SIDE, SIDE, plan);
     let uniform = trace.set_frame(&gpu.queue, &camera, 0);
     let depth_view = depth.create_view(&wgpu::TextureViewDescriptor::default());
+    let depth_full_view = depth_full.create_view(&wgpu::TextureViewDescriptor::default());
     let normal_view = normal.create_view(&wgpu::TextureViewDescriptor::default());
     let hist_view = hist.create_view(&wgpu::TextureViewDescriptor::default());
     let out_view = out.create_view(&wgpu::TextureViewDescriptor::default());
@@ -128,6 +136,7 @@ fn traco_em_tela_na_gpu_bate_com_a_referencia_em_cpu() {
         &mut encoder,
         &GiInputs {
             depth: &depth_view,
+            hiz_depth: &depth_full_view,
             normal_rough: &normal_view,
             history: &hist_view,
         },
