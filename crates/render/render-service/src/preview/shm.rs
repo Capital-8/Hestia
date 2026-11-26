@@ -177,6 +177,27 @@ fn ler_cabecalho(file: &mut File) -> Result<Header, ShmError> {
     Header::decode(&bytes).map_err(ShmError::Header)
 }
 
+/// Geometria de um segmento já criado pelo app, **sem mapear**: só o cabeçalho de 256 bytes.
+///
+/// Mesmas checagens do [`ShmWriter::attach_in`] antes do `mmap` (nome, `0600` exato, dono, arquivo
+/// regular, magic/versão/`stride` e tamanho do segmento). `None` = sem segmento válido; quem chama
+/// cai no teto do perfil. Serve para o `hello` anunciar a geometria real da exibição (W33a).
+#[must_use]
+pub fn geometry_of(dir: &Path, name: &str) -> Option<Geometry> {
+    if !caminho_valido(name) {
+        return None;
+    }
+    let path = caminho(dir, name);
+    let mut file = OpenOptions::new().read(true).custom_flags(O_NOFOLLOW).open(&path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.mode() & 0o777 != 0o600 || !dono_confere(&meta) {
+        return None;
+    }
+    let header = ler_cabecalho(&mut file).ok()?;
+    confere_tamanho(meta.len(), header.geometry).ok()?;
+    Some(header.geometry)
+}
+
 /// Lado escritor do segmento (sidecar/render). Um escritor por segmento.
 #[derive(Debug)]
 pub struct ShmWriter {
@@ -688,6 +709,28 @@ mod tests {
             *byte = seed.wrapping_add((i % 251) as u8);
         }
         pixels
+    }
+
+    #[test]
+    fn geometry_of_le_o_segmento_real_da_exibicao_sem_mapear() {
+        let dir = dir();
+        let geo = Geometry::new(1_280, 720).unwrap();
+        let name = nome(20);
+        let _writer = ShmWriter::create_in(&dir, &name, geo).unwrap();
+        assert_eq!(geometry_of(&dir, &name), Some(geo), "o hello anuncia 1280×720, não o teto 1920×1080");
+    }
+
+    #[test]
+    fn geometry_of_recusa_nome_invalido_ausente_e_permissao_larga() {
+        let dir = dir();
+        assert_eq!(geometry_of(&dir, "outro-nome"), None, "nome fora do contrato não abre segmento");
+        assert_eq!(geometry_of(&dir, &nome(21)), None, "segmento ausente cai no teto");
+
+        let geo = Geometry::new(640, 360).unwrap();
+        let name = nome(22);
+        let _writer = ShmWriter::create_in(&dir, &name, geo).unwrap();
+        std::fs::set_permissions(caminho(&dir, &name), std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(geometry_of(&dir, &name), None, "permissão além de 0600 é recusada como no attach");
     }
 
     #[test]

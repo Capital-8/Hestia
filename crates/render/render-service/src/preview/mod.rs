@@ -27,7 +27,7 @@ use render_protocol::hello::{ShmBlock, ShmPreview};
 use render_protocol::PreviewChannel;
 use serde_json::{json, Value};
 
-use crate::host::{PreviewInit, PREVIEW_MAX_HEIGHT, PREVIEW_MAX_WIDTH, PREVIEW_SHM_PREFIX};
+use crate::host::{PreviewInit, PREVIEW_SHM_PREFIX};
 use crate::params::{PREVIEW_SHM_SLOTS, PREVIEW_STRIDE_ALIGNMENT};
 use header::{ColorSpace, Format, Geometry};
 
@@ -138,6 +138,27 @@ pub fn plan(headless: bool, env_name: Option<&str>) -> PreviewInit {
 /// plataforma (Windows/macOS) nesta máquina Unix (`MÉDIO-2`).
 #[must_use]
 pub fn plan_com(headless: bool, env_name: Option<&str>, shm_suportado: bool) -> PreviewInit {
+    plan_with(headless, env_name, shm_suportado, segment_geometry)
+}
+
+/// Geometria do segmento já criado pelo app, sem mapear (só o cabeçalho de 256 bytes).
+///
+/// O app cria o segmento no tamanho real da área de exibição (`§3.5` #1); anunciar essa geometria
+/// no `hello.render.shm.preview` é o caminho existente para a prévia seguir a exibição em vez do
+/// teto fixo 1920×1080 (W33a). Sem segmento (ou inválido), cai no teto do perfil.
+#[cfg(unix)]
+fn segment_geometry(name: &str) -> Option<Geometry> {
+    shm::geometry_of(std::path::Path::new(shm::SHM_DIR), name)
+}
+
+/// Em plataforma sem `shm` não há segmento para medir (`MÉDIO-2`).
+#[cfg(not(unix))]
+fn segment_geometry(_name: &str) -> Option<Geometry> {
+    None
+}
+
+/// Corpo de [`plan_com`] com a sonda de geometria injetável (teste sem `/dev/shm`).
+fn plan_with(headless: bool, env_name: Option<&str>, shm_suportado: bool, geometry: impl Fn(&str) -> Option<Geometry>) -> PreviewInit {
     if headless {
         return PreviewInit {
             channel: PreviewChannel::None,
@@ -161,22 +182,25 @@ pub fn plan_com(headless: bool, env_name: Option<&str>, shm_suportado: bool) -> 
             fallback: None,
         },
         Mode::Auto | Mode::Shm => match env_name {
-            Some(name) if shm_nome_valido(name) && shm_suportado => PreviewInit {
-                channel: PreviewChannel::Shm,
-                shm: Some(ShmBlock {
-                    preview: ShmPreview {
-                        slots: PREVIEW_SHM_SLOTS,
-                        stride_align: PREVIEW_STRIDE_ALIGNMENT,
-                        max_width: PREVIEW_MAX_WIDTH,
-                        max_height: PREVIEW_MAX_HEIGHT,
-                        header: "HSPV".to_owned(),
-                        version: header::VERSION.into(),
-                        unlink_after_first_frame: true,
-                    },
-                }),
-                refusal: aviso,
-                fallback: None,
-            },
+            Some(name) if shm_nome_valido(name) && shm_suportado => {
+                let medida = geometry(name).unwrap_or_else(Geometry::preview_1080p);
+                PreviewInit {
+                    channel: PreviewChannel::Shm,
+                    shm: Some(ShmBlock {
+                        preview: ShmPreview {
+                            slots: PREVIEW_SHM_SLOTS,
+                            stride_align: PREVIEW_STRIDE_ALIGNMENT,
+                            max_width: medida.width,
+                            max_height: medida.height,
+                            header: "HSPV".to_owned(),
+                            version: header::VERSION.into(),
+                            unlink_after_first_frame: true,
+                        },
+                    }),
+                    refusal: aviso,
+                    fallback: None,
+                }
+            }
             // `shm` não existe nesta plataforma (Windows): o `hello` anuncia `ws`, e não um `shm`
             // que o runtime não consegue abrir (`MÉDIO-2`).
             Some(_name) if !shm_suportado => PreviewInit {
@@ -284,6 +308,9 @@ pub struct Sink {
     inner: Mutex<Inner>,
     ws: WsSink,
     channel: AtomicU8,
+    /// Geometria do segmento/canal: no `shm` é a do segmento anexado (o app pode criá-lo no
+    /// tamanho real da exibição); no `ws` é a geometria pedida (o teto do perfil).
+    geometry: Geometry,
     published: std::sync::atomic::AtomicU64,
     dropped: std::sync::atomic::AtomicU64,
     /// `(código, detalhe)` do fallback; `None` enquanto o canal anunciado funciona.
@@ -309,35 +336,52 @@ fn canal_de_codigo(code: u8) -> PreviewChannel {
 impl Sink {
     #[must_use]
     pub fn none() -> Self {
-        Self::montar(Inner::None)
+        Self::montar(Inner::None, Geometry::preview_1080p())
     }
 
     #[must_use]
     pub fn ws() -> Self {
-        Self::montar(Inner::Ws)
+        Self::ws_com(Geometry::preview_1080p())
+    }
+
+    #[must_use]
+    fn ws_com(geometry: Geometry) -> Self {
+        Self::montar(Inner::Ws, geometry)
     }
 
     #[cfg(unix)]
     #[must_use]
     pub fn shm(writer: ShmWriter) -> Self {
-        Self::montar(Inner::Shm(writer))
+        Self::montar(Inner::Shm(writer), Geometry::preview_1080p())
     }
 
-    fn montar(inner: Inner) -> Self {
+    fn montar(inner: Inner, geometry: Geometry) -> Self {
         let channel = match inner {
             Inner::None => PreviewChannel::None,
             Inner::Ws => PreviewChannel::Ws,
             #[cfg(unix)]
             Inner::Shm(_) => PreviewChannel::Shm,
         };
+        let geometry = match &inner {
+            #[cfg(unix)]
+            Inner::Shm(writer) => writer.geometry(),
+            _ => geometry,
+        };
         Self {
             inner: Mutex::new(inner),
             ws: WsSink::new(),
             channel: AtomicU8::new(canal_codigo(channel)),
+            geometry,
             published: std::sync::atomic::AtomicU64::new(0),
             dropped: std::sync::atomic::AtomicU64::new(0),
             fallback: Mutex::new(None),
         }
+    }
+
+    /// Geometria do canal (segmento no `shm`; teto pedido no `ws`).
+    #[must_use]
+    pub fn geometry(&self) -> Geometry {
+        self.geometry
     }
 
     /// Abre o sink conforme o canal anunciado. Falha de shm cai para `ws` com o motivo em `stats`.
@@ -361,26 +405,26 @@ impl Sink {
     #[must_use]
     pub fn open_in(dir: &std::path::Path, channel: PreviewChannel, shm_name: Option<&str>, geometry: Geometry) -> Self {
         match channel {
-            PreviewChannel::None => Self::none(),
-            PreviewChannel::Ws => Self::ws(),
+            PreviewChannel::None => Self::montar(Inner::None, geometry),
+            PreviewChannel::Ws => Self::ws_com(geometry),
             PreviewChannel::Shm => {
                 #[cfg(unix)]
                 {
                     let Some(name) = shm_name.filter(|name| shm_nome_valido(name)) else {
-                        return Self::fallback("shm_invalid", "bad_name");
+                        return Self::fallback("shm_invalid", "bad_name", geometry);
                     };
                     match ShmWriter::attach_in(dir, name).or_else(|error| match error {
                         ShmError::Open => ShmWriter::create_in(dir, name, geometry),
                         other => Err(other),
                     }) {
                         Ok(writer) => Self::shm(writer),
-                        Err(error) => Self::fallback("shm_invalid", error.detail()),
+                        Err(error) => Self::fallback("shm_invalid", error.detail(), geometry),
                     }
                 }
                 #[cfg(not(unix))]
                 {
                     let _ = (dir, shm_name, geometry);
-                    Self::fallback("shm_invalid", "unsupported")
+                    Self::fallback("shm_invalid", "unsupported", geometry)
                 }
             }
         }
@@ -405,8 +449,8 @@ impl Sink {
         sink
     }
 
-    fn fallback(fallback: &'static str, detail: &'static str) -> Self {
-        let sink = Self::ws();
+    fn fallback(fallback: &'static str, detail: &'static str, geometry: Geometry) -> Self {
+        let sink = Self::ws_com(geometry);
         *sink.fallback.lock().unwrap_or_else(|envenenado| envenenado.into_inner()) = Some((fallback, detail));
         sink
     }
@@ -592,6 +636,42 @@ mod tests {
         let frame = Frame::new(geo, &pixels).unwrap();
         assert_eq!(sink.publish(&frame, 1).channel, PreviewChannel::Ws);
         assert!(sink.take_ws_frame().is_some());
+    }
+
+    #[test]
+    fn plan_anuncia_a_geometria_real_do_segmento_e_cai_no_teto_sem_ele() {
+        let pedido = nome(23);
+        let com_segmento = plan_with(false, Some(&pedido), true, |_| Geometry::new(1_280, 720).ok());
+        assert_eq!(com_segmento.channel, PreviewChannel::Shm);
+        let shm = com_segmento.shm.expect("bloco shm");
+        assert_eq!(
+            (shm.preview.max_width, shm.preview.max_height),
+            (1_280, 720),
+            "o hello anuncia o tamanho real da exibição, não o teto"
+        );
+
+        let sem_segmento = plan_with(false, Some(&pedido), true, |_| None);
+        let shm = sem_segmento.shm.expect("bloco shm");
+        assert_eq!(
+            (shm.preview.max_width, shm.preview.max_height),
+            (1_920, 1_080),
+            "sem segmento anuncia o teto do perfil"
+        );
+    }
+
+    #[test]
+    fn geometria_do_sink_vem_do_segmento_no_shm_e_do_pedido_no_ws() {
+        let dir = dir();
+        let geo = Geometry::new(640, 360).unwrap();
+        let name = nome(13);
+        let writer = ShmWriter::create_in(&dir, &name, geo).unwrap();
+        let shm = Sink::shm(writer);
+        assert_eq!(shm.geometry(), geo, "o segmento do app manda no tamanho real da exibição");
+
+        let pedida = Geometry::new(1_280, 720).unwrap();
+        assert_eq!(Sink::ws_com(pedida).geometry(), pedida);
+        // Fallback anuncia o motivo sem perder a geometria pedida.
+        assert_eq!(Sink::fallback("shm_invalid", "bad_name", pedida).geometry(), pedida);
     }
 
     #[test]

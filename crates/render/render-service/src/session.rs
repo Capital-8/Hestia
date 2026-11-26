@@ -372,9 +372,13 @@ fn render_preview(
     if preview.is_none() {
         match PreviewRenderer::open() {
             Ok(renderer) => {
+                let (width, height) = renderer.base_dimensions();
                 logger.info(
                     "preview",
-                    &format!("prévia ativa: 1920×1080 a 30 Hz (canal {})", crate::preview::canal_nome(renderer.channel())),
+                    &format!(
+                        "prévia ativa: {width}×{height} a 30 Hz (canal {}; 0,5 durante a interação)",
+                        crate::preview::canal_nome(renderer.channel())
+                    ),
                 );
                 *preview = Some(renderer);
             }

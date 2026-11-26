@@ -3,9 +3,10 @@
  * Palco da view Render — canvas, HUD e apresentação (F1.14; `UI §2.4`/`§5`).
  *
  * Publica o contrato que a F1.13 importa: um `<section class="rv-stage">` com o `<canvas
- * class="rv-canvas">` no buffer real da prévia (1920×1080 na F1; o CSS só escala a exibição) e o
- * `RenderHud`. A composição continua sendo da F1.13; este arquivo não edita `RenderView.tsx`, nem
- * a folha `renderView.css`.
+ * class="rv-canvas">` no buffer real da prévia e o `RenderHud`. W33a: a área do palco × DPR
+ * (limitada a 1920×1080) define o buffer de exibição; o apresentador adota a resolução do quadro
+ * (1,0 ou 0,5 durante a interação) e o CSS escala. A composição continua sendo da F1.13; este
+ * arquivo não edita `RenderView.tsx`, nem a folha `renderView.css`.
  *
  * Três ganchos são publicados por `ref` e por `criarGanchosStage` (testável sem DOM):
  * - `primeiroFrameApresentado` é chamado **uma vez por sessão**, quando um quadro foi realmente
@@ -31,6 +32,7 @@ import {
   type JanelaCamera,
 } from '../../render/camera/input.ts';
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
+import { tamanhoDaExibicao } from '../../render/preview/resolucao.ts';
 import type { AcoesCeuPalco, FaseCeu, TipoCeu } from '../../render/camera/atalhosCeu.ts';
 import type { RenderNavMode } from '../../render/session/types.ts';
 import { supervisorDaView } from '../../render/supervisor.ts';
@@ -205,6 +207,7 @@ export function aplicarVisibilidade(
 
 export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, ceu, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
   const { t } = useT();
+  const palcoRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controladorRef = useRef<ControladorApresentacao | null>(null);
   const apresentadorRef = useRef<ApresentadorPrevia | null>(null);
@@ -231,6 +234,9 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   ceuRef.current = ceu;
 
   const [fps, setFps] = useState(0);
+  // W33a: buffer de exibição = área real do palco × DPR, limitado a 1920×1080. O palco adota a
+  // resolução do quadro (base ou meia) no apresentador; este tamanho é o alvo de apresentação.
+  const [exibicao, setExibicao] = useState<ResolucaoQuadro>({ largura: capacidades.largura, altura: capacidades.altura });
   const [velocidade, setVelocidade] = useState<number | null>(null);
   const [modo, setModo] = useState<RenderNavMode>(hud.modo);
   const [resolucaoQuadro, setResolucaoQuadro] = useState<ResolucaoQuadro | null>(null);
@@ -253,6 +259,33 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   );
   useImperativeHandle(ref, () => ganchos, [ganchos]);
 
+  // W33a: a área real do palco (× DPR, limitada a 1920×1080) define o buffer de exibição **antes**
+  // do primeiro quadro. Depois dele o apresentador adota a resolução do quadro (1,0 ou 0,5) e o CSS
+  // escala; redimensionar o canvas aqui o limparia até a próxima mudança de cena (a prévia só
+  // publica quando algo muda), então a medida só é aplicada enquanto nada foi desenhado.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof ResizeObserver !== 'function') return;
+    const elemento = palcoRef.current;
+    if (!elemento) return;
+    const medir = (): void => {
+      if (resolucaoRef.current) return;
+      const rect = elemento.getBoundingClientRect();
+      const tamanho = tamanhoDaExibicao(rect.width, rect.height, window.devicePixelRatio || 1);
+      if (!tamanho) return;
+      setExibicao((anterior) =>
+        anterior.largura === tamanho.largura && anterior.altura === tamanho.altura ? anterior : tamanho,
+      );
+    };
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(elemento);
+    window.addEventListener('resize', medir);
+    return () => {
+      observador.disconnect();
+      window.removeEventListener('resize', medir);
+    };
+  }, []);
+
   // Apresentação: abre o canal uma vez por sessão; redimensionar o canvas não recria o canal.
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -260,7 +293,8 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
     const depsAtuais = depsRef.current;
     const dimensoes = capacidadesRef.current;
     const criar = (): ApresentadorPrevia | null =>
-      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ?? criarApresentadorCanvas2d(canvas);
+      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ??
+      criarApresentadorCanvas2d(canvas, { adotarResolucaoDoQuadro: true });
     const apresentador = apresentadorParaStage(dimensoes, criar);
     if (!apresentador) {
       setApresentadorAusente(true);
@@ -335,14 +369,16 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
     previa?.nomeShm,
   ]);
 
-  // Buffer real: mudar o tamanho da janela/DPR não toca no canal; só ajusta o canvas.
+  // Buffer de exibição: enquanto nada foi apresentado, a área real do palco manda; depois o
+  // apresentador adota a resolução do quadro (W33a) e o CSS escala. Nunca recriar o canal aqui.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (canvas.width !== capacidades.largura) canvas.width = capacidades.largura;
-    if (canvas.height !== capacidades.altura) canvas.height = capacidades.altura;
-    apresentadorRef.current?.redimensionar(capacidades.largura, capacidades.altura);
-  }, [capacidades.largura, capacidades.altura]);
+    if (resolucaoRef.current) return;
+    if (canvas.width !== exibicao.largura) canvas.width = exibicao.largura;
+    if (canvas.height !== exibicao.altura) canvas.height = exibicao.altura;
+    apresentadorRef.current?.redimensionar(exibicao.largura, exibicao.altura);
+  }, [exibicao.largura, exibicao.altura]);
 
   // Pausa automática por aba oculta: para o polling e retoma sem recriar o canal.
   useEffect(() => {
@@ -558,6 +594,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
 
   return (
     <section
+      ref={palcoRef}
       className="rv-stage"
       aria-label={hud.textos?.palco ?? t('rv_aria_stage')}
       data-perfil={capacidades.perfil}
@@ -570,8 +607,8 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       <canvas
         ref={canvasRef}
         className="rv-canvas"
-        width={capacidades.largura}
-        height={capacidades.altura}
+        width={exibicao.largura}
+        height={exibicao.altura}
         tabIndex={0}
         aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
       />

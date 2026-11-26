@@ -189,6 +189,15 @@ describe('parsing do fallback WS', () => {
     expect(quadro!.stride).toBe(32);
   });
 
+  it('reconhece a meia resolução da W33a pelo payloadLen', () => {
+    const metade = lerQuadroWs(quadroWsBytes(9, 4, 1), 8, 2);
+    expect(metade).not.toBeNull();
+    expect(metade!.width).toBe(4);
+    expect(metade!.height).toBe(1);
+    expect(metade!.stride).toBe(16);
+    expect(metade!.pixels).toHaveLength(4 * 4 * 1);
+  });
+
   it('recusa kind/tamanho divergentes', () => {
     const bytes = quadroWsBytes(1);
     bytes[5] = 1;

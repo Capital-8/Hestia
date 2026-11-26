@@ -112,6 +112,20 @@ describe('ApresentadorCanvas2d', () => {
     expect(desenhos.at(-1)).toMatchObject({ width: 4, height: 2 });
   });
 
+  it('W33a: no palco adota a resolução do quadro (1,0 ou 0,5) para putImageData 1:1', () => {
+    const { canvas, desenhos } = canvasFalso();
+    canvas.width = 1920;
+    canvas.height = 1080;
+    const apresentador = new ApresentadorCanvas2d(canvas, canvas.getContext('2d')!, undefined, true);
+    expect(apresentador.desenhar(quadro({ width: 960, height: 540, pixels: new Uint8Array(960 * 540 * 4) }))).toBe(true);
+    expect(canvas.width).toBe(960);
+    expect(canvas.height).toBe(540);
+    expect(desenhos[0]).toMatchObject({ width: 960, height: 540 });
+    expect(apresentador.desenhar(quadro({ frameId: 2, width: 1920, height: 1080, pixels: new Uint8Array(1920 * 1080 * 4) }))).toBe(true);
+    expect(canvas.width).toBe(1920);
+    expect(canvas.height).toBe(1080);
+  });
+
   it('não troca o buffer do palco pela resolução do quadro (B6)', () => {
     const { canvas, desenhos, contexto } = canvasFalso();
     canvas.width = 1920;
