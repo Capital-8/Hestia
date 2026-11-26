@@ -22,6 +22,8 @@ struct ComposeFrame {
     cloud_shift: vec4<f32>,
     // W31 item 4: x = ganho de cúmulos, y = viés de cobertura, z = ganho de cirros, w = modo ativo (>0,5).
     cloud_live: vec4<f32>,
+    // W41: x = fração do fade de abertura das nuvens (0 = céu limpo, 1 = nuvens plenas); yzw livres.
+    cloud_fade: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> compose: ComposeFrame;
@@ -137,6 +139,7 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     let sky_tint = mix(vec3<f32>(1.0), vec3<f32>(SKY_ZENITH_TINT_R, SKY_ZENITH_TINT_G, SKY_ZENITH_TINT_B), zenith_t);
     color *= sky_tint;
     if (compose.params.y > 0.5) {
+        let fade = clamp(compose.cloud_fade.x, 0.0, 1.0);
         var rad_tex: vec4<f32>;
         var tr_tex: vec4<f32>;
         if (compose.cloud_shift.w > 0.5) {
@@ -177,11 +180,11 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             let expand_opacity = 1.0 - tr_expand;
             rad_live += vec3<f32>(ref_lum) * expand_opacity * 0.92;
             let final_tr = min(tr_live, tr_expand);
-            color = color * final_tr + rad_live * compose.params.x * compose.params.w;
+            color = mix(color, color * final_tr + rad_live * compose.params.x * compose.params.w, fade);
         } else {
             let transmittance = tr_tex.r;
             let radiance = rad_tex.rgb * compose.params.x * compose.params.w;
-            color = color * transmittance + radiance;
+            color = mix(color, color * transmittance + radiance, fade);
         }
     }
     // Céu noturno: piso azul escuro (o céu físico sem lua é preto).

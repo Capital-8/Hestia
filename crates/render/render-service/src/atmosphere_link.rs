@@ -22,6 +22,8 @@
 
 use bytemuck::{Pod, Zeroable};
 use render_atmosphere::climate::{effective_clouds_for, EffectiveClouds};
+use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
+use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
@@ -97,6 +99,23 @@ pub const CLOUD_PREVIEW_SHADOW_BLOCKS_STILL: u32 = 1;
 /// Blocos/quadro caso o arranque frio ocorra com câmera em movimento (≤ 2 ms/quadro na RX 580).
 // fonte: orçamento W37 rodada 2 — mantém nuvens dentro de ≤ 4 ms mesmo antes de aquecer.
 pub const CLOUD_PREVIEW_BLOCKS_MOVING_COLD: u32 = 1;
+/// Duração (s) do fade de entrada das nuvens na abertura (W41 item 2): quando o ruído/cache fica
+/// pronto, as nuvens entram com este fade curto em vez de aparecer de repente.
+// fonte: ficha W41 (2026-11-26) — fade de abertura ≤ 0,5 s.
+pub const CLOUD_OPEN_FADE_S: f32 = 0.5;
+
+/// Fração do fade de abertura em `elapsed_s` (linear: 0 no instante zero, 1 em
+/// [`CLOUD_OPEN_FADE_S`] e depois).
+#[must_use]
+pub fn cloud_open_fade(elapsed_s: f32) -> f32 {
+    (elapsed_s / CLOUD_OPEN_FADE_S).clamp(0.0, 1.0)
+}
+
+/// `true` enquanto o fade de abertura ainda está em curso (`elapsed_s < CLOUD_OPEN_FADE_S`).
+#[must_use]
+pub fn cloud_open_fade_active(elapsed_s: f32) -> bool {
+    elapsed_s < CLOUD_OPEN_FADE_S
+}
 
 /// Instantâneo exato do estado das nuvens exibido pela prévia no clique do still (W31 item 1).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -154,8 +173,8 @@ pub const HDR_F16_MAX_LITERAL: f32 = 65_504.0;
 /// Formato bruto do céu (precisa do disco solar acima do teto do `Rgba16Float`).
 pub const SKY_RAW_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
-/// Uniforme da composição do céu (128 B): inversa da view-projection + câmera + escala/noite +
-/// reprojeção/fluxo do vento + ajuste óptico ao vivo durante arrasto do painel.
+/// Uniforme da composição do céu (144 B): inversa da view-projection + câmera + escala/noite +
+/// reprojeção/fluxo do vento + ajuste óptico ao vivo durante arrasto do painel + fade de abertura.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 struct SkyComposeUniform {
@@ -166,6 +185,8 @@ struct SkyComposeUniform {
     cloud_shift: [f32; 4],
     /// `(ganho_cumulos, vies_cobertura, ganho_cirros, ativo)` do arrasto ao vivo no painel.
     cloud_live: [f32; 4],
+    /// W41: `x` = fração do fade de abertura (0 = céu limpo, 1 = nuvens plenas); `yzw` livres.
+    cloud_fade: [f32; 4],
 }
 
 /// Passos de nuvem/névoa por preset (`SPEC-QUALIDADE-PRESETS`/`SCHEMAS §3.2`).
@@ -827,6 +848,40 @@ fn texture_entry_fragment(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// Fade de entrada das nuvens na abertura (W41 item 2).
+///
+/// O primeiro quadro da prévia sai **sem nuvens** enquanto o ruído é carregado/gerado e o cache
+/// por direção não fecha; quando a primeira geração completa, [`Self::start`] arma o relógio e a
+/// composição leva [`CLOUD_OPEN_FADE_S`] para chegar a 1,0. O still não passa pelo fade: a captura
+/// espera as nuvens como antes (W32).
+#[derive(Debug, Clone, Copy, Default)]
+struct CloudOpenFade {
+    started: Option<std::time::Instant>,
+}
+
+impl CloudOpenFade {
+    fn start(&mut self) {
+        if self.started.is_none() {
+            self.started = Some(std::time::Instant::now());
+        }
+    }
+
+    fn reset(&mut self) {
+        self.started = None;
+    }
+
+    fn value(&self, still: bool) -> f32 {
+        if still {
+            return 1.0;
+        }
+        self.started.map_or(0.0, |started| cloud_open_fade(started.elapsed().as_secs_f32()))
+    }
+
+    fn is_active(&self) -> bool {
+        self.started.is_some_and(|started| cloud_open_fade_active(started.elapsed().as_secs_f32()))
+    }
+}
+
 /// Passeios ligados ao grafo: céu físico, nuvens e névoa (criados sob demanda).
 pub struct AtmosphereLink {
     width: u32,
@@ -873,6 +928,15 @@ pub struct AtmosphereLink {
     /// Posição e matriz inversa anteriores da câmera na prévia (detecção de câmera em movimento).
     last_camera_pos: Option<[f32; 3]>,
     last_inv_view_proj: Option<[[f32; 4]; 4]>,
+    /// W41: volumes de ruído lidos do cache na abertura (abertura morna, sem gerar).
+    noise_fields: Option<CloudNoiseFields>,
+    /// W41: carga/geração do ruído em segundo plano (abertura fria).
+    noise_job: Option<CloudNoiseJob>,
+    /// W41: fade de entrada das nuvens quando a primeira geração do cache fecha.
+    cloud_open_fade: CloudOpenFade,
+    /// W41: quadros de prévia já codificados (o passe de nuvens só é instalado a partir do 2º,
+    /// depois de o 1º quadro sem nuvens já ter sido submetido/publicado).
+    preview_frames: u32,
 }
 
 impl AtmosphereLink {
@@ -882,6 +946,17 @@ impl AtmosphereLink {
     /// Falha do preflight (naga/limites) — o chamador cai no gradiente analítico.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32) -> Result<Self, String> {
         preflight(device)?;
+        // W41: abertura morna lê o cache em disco (8,5 MB, rápido) sem gerar; se faltar/for de
+        // outra versão, a carga/geração vai para uma thread e o 1º quadro sai sem nuvens.
+        let cache_dir = cloud_noise_cache::default_cache_dir();
+        let noise_fields = cache_dir
+            .as_deref()
+            .and_then(|dir| cloud_noise_cache::read_file(&cloud_noise_cache::cache_file(dir)).ok());
+        let noise_job = if noise_fields.is_none() {
+            Some(CloudNoiseJob::spawn(cache_dir))
+        } else {
+            None
+        };
         let sky = SkyGpu::new(device, queue, width, height, SKY_RAW_FORMAT);
         let (sky_raw, sky_raw_view) = texture(
             device,
@@ -1119,6 +1194,10 @@ impl AtmosphereLink {
             last_wall_delta: 1.0 / 60.0,
             last_camera_pos: None,
             last_inv_view_proj: None,
+            noise_fields,
+            noise_job,
+            cloud_open_fade: CloudOpenFade::default(),
+            preview_frames: 0,
         })
     }
 
@@ -1231,7 +1310,9 @@ impl AtmosphereLink {
         self.cloud_run
     }
 
-    /// `true` enquanto o cache das nuvens ainda tem trabalho para convergir na prévia (W32).
+    /// `true` enquanto o cache das nuvens ainda tem trabalho para convergir na prévia (W32), ou
+    /// enquanto o fade de abertura (W41) está em curso — o gate precisa de quadros para o fade
+    /// progredir mesmo com a cena parada.
     ///
     /// O deslizamento contínuo do vento ao vivo **não** conta: a deriva existe em toda prévia e
     /// manteria o gate rearmado para sempre. Quando uma geração fecha, `finish_generation` alinha
@@ -1240,10 +1321,10 @@ impl AtmosphereLink {
     pub fn cloud_settling(&self) -> bool {
         let enabled = self.clouds_enabled_frame;
         let pending_resync = self.cloud_transition.is_some_and(|transition| transition.pending_resync);
-        clouds_settling(enabled, self.cloud_cache_ready(), pending_resync)
+        clouds_settling(enabled, self.cloud_cache_ready(), pending_resync) || (enabled && self.cloud_open_fade.is_active())
     }
 
-    fn ensure_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, plan: &AtmospherePlan) {
+    fn ensure_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, plan: &AtmospherePlan, still: bool) {
         self.clouds_enabled_frame = plan.clouds;
         let clouds_bytes = CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         if !plan.clouds {
@@ -1255,9 +1336,70 @@ impl AtmosphereLink {
             return;
         }
         if self.clouds.is_none() {
-            self.clouds = Some(CloudsGpu::new(device, queue, CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE));
-            self.texture_bytes += clouds_bytes;
-            self.cloud_transition = None;
+            // W41: na prévia, um resultado ainda pendente não bloqueia o quadro (publica o céu sem
+            // nuvens); no still a captura espera o ruído como espera o cache (W32). O passe só é
+            // instalado a partir do 2º quadro da prévia: o 1º fecha sem upload/compilação das nuvens.
+            if still || self.preview_frames > 0 {
+                if let Some(fields) = self.take_noise_fields(still) {
+                    self.install_clouds(device, queue, &fields);
+                }
+            }
+        }
+    }
+
+    /// Pega os volumes de ruído prontos: cache lido na abertura, resultado da thread (prévia) ou
+    /// espera/geração em CPU (still e último recurso).
+    fn take_noise_fields(&mut self, still: bool) -> Option<CloudNoiseFields> {
+        if let Some(fields) = self.noise_fields.take() {
+            return Some(fields);
+        }
+        if still {
+            let job = self.noise_job.take();
+            return Some(job.map_or_else(CloudNoiseFields::generate, CloudNoiseJob::wait_fallback));
+        }
+        let polled = self.noise_job.as_mut().map(CloudNoiseJob::poll);
+        if polled.is_none() {
+            // Sem cache lido e sem thread (ex.: nuvens desligadas antes da 1ª geração fechar): recomeça
+            // a carga em segundo plano em vez de gerar no quadro da prévia.
+            self.noise_job = Some(CloudNoiseJob::spawn(cloud_noise_cache::default_cache_dir()));
+            return None;
+        }
+        match polled {
+            Some(CloudNoisePoll::Ready(fields)) => {
+                self.noise_job = None;
+                Some(fields)
+            }
+            Some(CloudNoisePoll::Failed) => {
+                // A thread caiu sem entregar: gera em CPU como hoje (caminho excepcional).
+                self.noise_job = None;
+                Some(CloudNoiseFields::generate())
+            }
+            _ => None,
+        }
+    }
+
+    fn install_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, fields: &CloudNoiseFields) {
+        self.clouds = Some(CloudsGpu::from_fields(
+            device,
+            queue,
+            CLOUD_CACHE_WIDTH,
+            CLOUD_CACHE_HEIGHT,
+            CLOUD_SHADOW_SIZE,
+            fields,
+        ));
+        self.texture_bytes += CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
+        self.cloud_transition = None;
+        self.cloud_open_fade.reset();
+    }
+
+    /// Prepara o ruído e o passe de nuvens **fora da prévia** (still/testes): espera a thread de
+    /// carga/geração, cria as texturas e reinicia o fade. Idempotente.
+    pub fn prepare_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        if self.clouds.is_some() {
+            return;
+        }
+        if let Some(fields) = self.take_noise_fields(true) {
+            self.install_clouds(device, queue, &fields);
         }
     }
 
@@ -1324,7 +1466,7 @@ impl AtmosphereLink {
         plan: &AtmospherePlan,
         still: bool,
     ) {
-        self.ensure_clouds(device, queue, plan);
+        self.ensure_clouds(device, queue, plan, still);
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
         self.cloud_run = CloudCacheRun::idle();
         let mut cloud_shift_vec = [0.0_f32; 2];
@@ -1428,10 +1570,16 @@ impl AtmosphereLink {
                         wind_m: displayed_wind,
                     });
                 }
+                // W41: a primeira geração fechada arma o fade de entrada das nuvens (≤ 0,5 s).
+                if clouds.has_completed_once() {
+                    self.cloud_open_fade.start();
+                }
             }
         } else if !still {
             self.last_preview_cloud = None;
         }
+
+        let cloud_fade = self.cloud_open_fade.value(still);
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
         self.sky.encode(encoder, &self.sky_raw_view);
@@ -1444,6 +1592,7 @@ impl AtmosphereLink {
             params: [SKY_RADIANCE_TO_WORKING, clouds_on, night, cloud_light_scale],
             cloud_shift: [cloud_shift_vec[0], cloud_shift_vec[1], cloud_layer_m, cloud_flow_param],
             cloud_live,
+            cloud_fade: [cloud_fade, 0.0, 0.0, 0.0],
         };
         queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&compose));
         let (radiance, transmittance) = match &self.clouds {
@@ -1517,6 +1666,11 @@ impl AtmosphereLink {
             pass.set_bind_group(0, &self.irradiance_uniform_bind, &[]);
             pass.set_bind_group(1, &irradiance_bind, &[]);
             pass.dispatch_workgroups(1, 1, 1);
+        }
+
+        // W41: conta o quadro de prévia já codificado (o passe de nuvens entra a partir do 2º).
+        if !still {
+            self.preview_frames = self.preview_frames.saturating_add(1);
         }
     }
 
@@ -1802,6 +1956,34 @@ mod tests {
         // Diagonal: o passo é o módulo do vetor (64, 64) = 90 m, acima do limiar.
         assert_eq!(start.advance([64.0, 64.0], true).baked, [64.0, 64.0]);
         assert_eq!(start.advance([32.0, 64.0], true).baked, [32.0, 64.0]);
+    }
+
+    /// W41: o fade de abertura é linear e chega a 1,0 em 0,5 s (literais); o uniforme da
+    /// composição cresce para 144 B com o campo novo.
+    #[test]
+    fn fade_de_abertura_chega_a_um_em_meio_segundo() {
+        assert_eq!(CLOUD_OPEN_FADE_S, 0.5);
+        assert_eq!(cloud_open_fade(-0.25), 0.0);
+        assert_eq!(cloud_open_fade(0.0), 0.0);
+        assert!((cloud_open_fade(0.125) - 0.25).abs() <= 1e-6);
+        assert!((cloud_open_fade(0.25) - 0.5).abs() <= 1e-6);
+        assert!((cloud_open_fade(0.375) - 0.75).abs() <= 1e-6);
+        assert_eq!(cloud_open_fade(0.5), 1.0);
+        assert_eq!(cloud_open_fade(2.0), 1.0);
+        assert!(cloud_open_fade_active(0.0));
+        assert!(cloud_open_fade_active(0.499));
+        assert!(!cloud_open_fade_active(0.5));
+        assert!(!cloud_open_fade_active(2.0));
+        assert_eq!(std::mem::size_of::<SkyComposeUniform>(), 144);
+        let mut fade = CloudOpenFade::default();
+        assert_eq!(fade.value(false), 0.0, "sem a primeira geração não há nuvens");
+        assert_eq!(fade.value(true), 1.0, "o still nunca passa pelo fade (W32)");
+        fade.start();
+        assert_eq!(fade.value(true), 1.0);
+        let value = fade.value(false);
+        assert!((0.0..=1.0).contains(&value), "fração do fade fora de [0,1]: {value}");
+        fade.reset();
+        assert_eq!(fade.value(false), 0.0);
     }
 
     #[test]

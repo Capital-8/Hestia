@@ -3,7 +3,8 @@
 //! Os dados vêm de [`crate::cloud_noise_cpu`] (mesma matemática da referência em CPU), são enviados
 //! **uma vez** por [`CloudNoise::new`] e ficam prontos para o `clouds.wgsl` da N3. As três texturas
 //! são periódicas (período 1,0 em coordenadas normalizadas) e o sampler usa `address_mode = repeat`
-//! com filtro trilinear — repetir o domínio não deixa costura.
+//! com filtro trilinear — repetir o domínio não deixa costura. Produção usa
+//! [`CloudNoise::from_fields`] com os volumes lidos do cache em disco (W41).
 //!
 //! | Textura | Dimensão | Formato | Bytes |
 //! |---|---|---|---|
@@ -50,10 +51,17 @@ impl CloudNoise {
     /// Os volumes vêm de [`cpu::production_fields`] (gerados uma única vez por processo e
     /// compartilhados com a referência em CPU). Custo de boot documentado em
     /// [`cpu::generate_shape`]: ~1,8 s e ~8 MiB.
+    ///
+    /// Produção usa [`Self::from_fields`] com os campos carregados do cache em disco (W41); esta
+    /// porta fica para os testes de GPU e ferramentas que aceitam o custo de geração.
     #[must_use]
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
-        let fields = cpu::production_fields();
+        Self::from_fields(device, queue, cpu::production_fields())
+    }
 
+    /// Igual a [`Self::new`], mas com os volumes já prontos (cache em disco ou geração assíncrona).
+    #[must_use]
+    pub fn from_fields(device: &wgpu::Device, queue: &wgpu::Queue, fields: &cpu::CloudNoiseFields) -> Self {
         let shape = create_texture_3d(device, "hestia.clouds.shape", cpu::SHAPE_SIZE, CLOUD_SHAPE_FORMAT);
         let detail = create_texture_3d(device, "hestia.clouds.detail", cpu::DETAIL_SIZE, CLOUD_DETAIL_FORMAT);
         let curl = create_texture_2d(device, "hestia.clouds.curl", cpu::CURL_SIZE, CLOUD_CURL_FORMAT);

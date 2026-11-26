@@ -44,10 +44,12 @@ use crate::state::SceneState;
 /// desvio DV-80). Com 30 Hz a prévia nunca passava de 30 fps (banco de prova W38, 2026-11-26).
 pub const PREVIEW_INTERVAL_MS: u64 = 1_000 / 60;
 /// Teto de segurança de quadros **seguidos com a mesma chave** para convergir a prévia (W32).
-/// Uma geração de nuvens gasta 64 quadros; 180 cobre nuvens + exposição + histórico com folga e
+/// Uma geração de nuvens gasta 64 quadros; 300 cobre nuvens + exposição + histórico com folga e
 /// impede que uma condição de convergência teimosa mantenha a GPU ocupada com a cena parada.
-// fonte: ficha W32 (2026-11-26) — limite de ~180 quadros (~6 s a 30 Hz).
-pub const PREVIEW_SETTLE_MAX_FRAMES: u32 = 180;
+// fonte: ficha W32 (2026-11-26) — limite original de ~180 quadros (~6 s a 30 Hz).
+// fonte: ficha W41 (2026-11-26) — a geração do ruído saiu do 1º quadro e roda em paralelo; o teto
+// sobe para 300 (~5 s a 60 Hz) para cobrir ruído + cache + fade de 0,5 s no arranque frio.
+pub const PREVIEW_SETTLE_MAX_FRAMES: u32 = 300;
 /// Largura do canvas da prévia na v1 (`ARQUITETURA-RUST §3.8`).
 pub const PREVIEW_WIDTH: u32 = 1_920;
 /// Altura do canvas da prévia na v1 (`ARQUITETURA-RUST §3.8`).
@@ -688,23 +690,23 @@ mod tests {
     }
 
     #[test]
-    fn settling_tem_teto_de_180_quadros_seguidos_com_a_mesma_chave() {
+    fn settling_tem_teto_de_300_quadros_seguidos_com_a_mesma_chave() {
         let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
         let k = key(1, 1, 1);
         assert!(gate.admit(0, k));
         gate.settle(true);
         let mut same_key_frames = 0_u32;
         let mut now = 0_u64;
-        // 240 tiques de 33 ms: os 180 primeiros com a mesma chave são admitidos; o 181º não.
-        for _ in 0..240 {
+        // 360 tiques de 33 ms: os 300 primeiros com a mesma chave são admitidos; o 301º não.
+        for _ in 0..360 {
             now += 33;
             if gate.admit(now, k) {
                 same_key_frames += 1;
                 gate.settle(true);
             }
         }
-        assert_eq!(same_key_frames, PREVIEW_SETTLE_MAX_FRAMES, "teto literal da ficha W32");
-        assert_eq!(PREVIEW_SETTLE_MAX_FRAMES, 180);
+        assert_eq!(same_key_frames, PREVIEW_SETTLE_MAX_FRAMES, "teto literal das fichas W32 + W41");
+        assert_eq!(PREVIEW_SETTLE_MAX_FRAMES, 300);
         assert!(!gate.admit(now + 33, k), "o teto segura a prévia com a cena parada");
     }
 
