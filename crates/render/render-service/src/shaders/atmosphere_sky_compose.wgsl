@@ -34,6 +34,13 @@ const HALF_PI: f32 = 1.5707964;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — tan 80°: limite da reprojeção no zênite (espelho de
 // `clouds_cache::CLOUD_REPROJECT_MAX_TAN`).
 const CLOUD_REPROJECT_MAX_TAN: f32 = 5.6712815;
+// fonte: calibração visual W31 (2026-11-25) — correção espectral do zênite Bruneton 3-bandas
+// para azul cobalto profundo em elevação alta, mantendo o horizonte e o pôr do sol intactos.
+const SKY_ZENITH_MIN_Z: f32 = 0.08;
+const SKY_ZENITH_MAX_Z: f32 = 0.65;
+const SKY_ZENITH_TINT_R: f32 = 0.73;
+const SKY_ZENITH_TINT_G: f32 = 0.66;
+const SKY_ZENITH_TINT_B: f32 = 0.81;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -59,8 +66,8 @@ fn sky_ray(pixel: vec2<f32>, dims: vec2<u32>) -> vec3<f32> {
     return normalize(world.xyz / world.w - compose.camera_pos.xyz);
 }
 
-// Direção → (u, v) equiretangular do hemisfério: `u` dá a volta no azimute e `v` vai do horizonte
-// (0) ao zênite (1). Espelho de `clouds_cache::direction_to_uv`.
+// Direção → (u, v) equiretangular do hemisfério: `u` dá a volta no azimute e `v = sqrt(clamp(dir.z, 0, 1))`
+// concentra texels perto do horizonte (espelho de `clouds_cache::direction_to_uv`).
 fn sky_uv(dir: vec3<f32>) -> vec2<f32> {
     var u = atan2(dir.y, dir.x) / TAU + 0.5;
     if (u >= 1.0) {
@@ -69,20 +76,21 @@ fn sky_uv(dir: vec3<f32>) -> vec2<f32> {
     if (u < 0.0) {
         u += 1.0;
     }
-    return vec2<f32>(u, asin(clamp(dir.z, 0.0, 1.0)) / HALF_PI);
+    return vec2<f32>(u, sqrt(clamp(dir.z, 0.0, 1.0)));
 }
 
-// W28-N4: desloca a amostra do cache pela paralaxe do vento (`shift_m` desde o cache exibido, laje
-// a `layer_m`): `Δφ = (shift · ê_perp) / r`, com `r = layer / tan(elevação)`. Espelho de
-// `clouds_cache::reproject_uv`.
+// W28-N4 + warp W31: desloca a amostra do cache pela paralaxe do vento (`shift_m` desde o cache
+// exibido, laje a `layer_m`): `Δφ = (shift · ê_perp) / r`, com `r = layer / tan(elevação)`.
+// Espelho de `clouds_cache::reproject_uv`.
 fn cloud_uv(dir: vec3<f32>, shift_m: vec2<f32>, layer_m: f32) -> vec2<f32> {
     var uv = sky_uv(dir);
     let horizontal = length(dir.xy);
     if (horizontal > 1e-5) {
         let e = dir.xy / horizontal;
         let perp = vec2<f32>(-e.y, e.x);
-        let elevation = uv.y * HALF_PI;
-        let tan_elevation = clamp(tan(elevation), 0.0, CLOUD_REPROJECT_MAX_TAN);
+        let sin_el = uv.y * uv.y;
+        let cos_el = sqrt(max(0.0, 1.0 - sin_el * sin_el));
+        let tan_elevation = clamp(sin_el / max(cos_el, 1e-4), 0.0, CLOUD_REPROJECT_MAX_TAN);
         let radius = max(max(layer_m, 1.0) / max(tan_elevation, 1e-3), 1.0);
         let tangential = dot(shift_m, perp);
         uv.x = uv.x + tangential / (TAU * radius);
@@ -118,8 +126,11 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     let dims = textureDimensions(sky_raw);
     let coord = clamp(vec2<i32>(in.position.xy), vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1));
     var color = textureLoad(sky_raw, coord, 0).rgb * compose.params.x;
+    let dir = sky_ray(in.position.xy, dims);
+    let zenith_t = smoothstep(SKY_ZENITH_MIN_Z, SKY_ZENITH_MAX_Z, max(dir.z, 0.0)) * (1.0 - compose.params.z);
+    let sky_tint = mix(vec3<f32>(1.0), vec3<f32>(SKY_ZENITH_TINT_R, SKY_ZENITH_TINT_G, SKY_ZENITH_TINT_B), zenith_t);
+    color *= sky_tint;
     if (compose.params.y > 0.5) {
-        let dir = sky_ray(in.position.xy, dims);
         let uv = cloud_uv(dir, compose.cloud_shift.xy, compose.cloud_shift.z);
         let transmittance = sample_cloud(cloud_transmittance, uv).r;
         let radiance = sample_cloud(cloud_radiance, uv).rgb * compose.params.x;

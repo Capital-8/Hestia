@@ -18,22 +18,26 @@
 
 const PI: f32 = 3.14159265358979;
 
-// spec: SPEC-ATMOSFERA-V2 §4.1 — densidade base da nuvem (m⁻¹).
-const CLOUD_DENSITY_BASE: f32 = 0.12;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 (2026-11-25) — densidade base calibrada (0,088 m⁻¹).
+const CLOUD_DENSITY_BASE: f32 = 0.088;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — escala do weather: 0,7·xz/10 000 m.
 const CLOUD_WEATHER_SCALE: f32 = 0.00007;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — domínio do ruído 3D: mundo/(1,5·thickness).
 const CLOUD_NOISE_DOMAIN: f32 = 1.5;
-// spec: SPEC-ATMOSFERA-V2 §4.1 — limiar do ruído na razão de cobertura (0,6).
-const CLOUD_COVERAGE_NOISE: f32 = 0.6;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — limiar do ruído na razão de cobertura (0,60).
+const CLOUD_COVERAGE_NOISE: f32 = 0.60;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — cobertura mínima para amostrar (0,01).
 const CLOUD_COVERAGE_MIN: f32 = 0.01;
-// spec: SPEC-ATMOSFERA-V2 §4.1 — fator 5 do remap da cobertura.
-const CLOUD_COVERAGE_GAIN: f32 = 5.0;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — fator 3,8 do remap da cobertura.
+const CLOUD_COVERAGE_GAIN: f32 = 3.8;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — denominador 1,000001 do remap da cobertura.
 const CLOUD_COVERAGE_EPSILON: f32 = 1.000001;
-// spec: SPEC-ATMOSFERA-V2 §4.1 — o limiar desce 0,5·h com a altura (base mais densa).
-const CLOUD_COVERAGE_HEIGHT: f32 = 0.5;
+// spec: SPEC-ATMOSFERA-V2 §4.1 + calibração W31 — o limiar sobe 0,35·h com a altura.
+const CLOUD_COVERAGE_HEIGHT: f32 = 0.35;
+// fonte: calibração visual W31 (2026-11-25) — fator de escala de `density` no limiar do fBm.
+const CLOUD_DENSITY_SCALE: f32 = 1.58;
+// fonte: calibração visual W31 (2026-11-25) — perspectiva aérea das nuvens distantes (m⁻¹).
+const CLOUD_AERIAL_EXTINCTION: f32 = 0.000018;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — Beer–Lambert da nuvem, neutro: exp(−τ).
 // fonte: conferência em GPU de 2026-11-25 — as oitavas fazem o múltiplo espalhamento; a extinção é a física.
 const CLOUD_SUN_ATTENUATION_R: f32 = 1.0;
@@ -62,13 +66,17 @@ const CLOUD_MS_OCTAVES: u32 = 4u;
 const CLOUD_MS_EXTINCTION: f32 = 0.5;
 const CLOUD_MS_SCATTERING: f32 = 0.5;
 const CLOUD_MS_ECCENTRICITY: f32 = 0.5;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — ambiente 0,2·LUT_irr e perfil 0,8 + 1,5·max(0, h−0,1).
-const CLOUD_AMBIENT: f32 = 0.2;
+// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — ambiente 0,22·LUT_irr.
+const CLOUD_AMBIENT: f32 = 0.22;
 const CLOUD_AMBIENT_BASE: f32 = 0.8;
 const CLOUD_AMBIENT_GAIN: f32 = 1.5;
 const CLOUD_AMBIENT_BIAS: f32 = 0.1;
-// spec: SPEC-ATMOSFERA-V2 §2.5 — passo da marcha de luz (30 m).
-const CLOUD_LIGHT_STEP_M: f32 = 30.0;
+// spec: SPEC-ATMOSFERA-V2 §2.5 + calibração W31 — passo inicial da marcha de luz exponencial (8,5 m).
+const CLOUD_LIGHT_STEP_M: f32 = 8.5;
+// fonte: calibração visual W31 (2026-11-25) — crescimento geométrico da marcha de luz (1,50×).
+const CLOUD_LIGHT_STEP_GROWTH: f32 = 1.50;
+// fonte: calibração visual W31 (2026-11-25) — teto de passos na marcha de luz exponencial.
+const CLOUD_LIGHT_MAX_STEPS: u32 = 8u;
 // spec: SPEC-ATMOSFERA-V2 §2.5 — passos da marcha de luz no preset `high` (12).
 const CLOUD_LIGHT_STEPS: u32 = 12u;
 // fonte: W28-N2b (2026-11-25) — acima desta altura relativa o τ do sol também é limitado pela coluna
@@ -86,13 +94,13 @@ const CLOUD_TRANSMITTANCE_EARLY: f32 = 0.001;
 // spec: SPEC-ATMOSFERA-V2 §2.6 — passos da sombra de nuvem (100) e força (default 1).
 const CLOUD_SHADOW_STEPS: u32 = 100u;
 const CLOUD_SHADOW_STRENGTH: f32 = 1.0;
-// spec: SPEC-ATMOSFERA-V2 §4.4 — cirros: ganhos 1,2/0,6, limiares 0,6/0,7, τ 0,002 e extinção 2,0.
-const CIRRUS_GAIN_LOW: f32 = 1.2;
-const CIRRUS_GAIN_HIGH: f32 = 0.6;
-const CIRRUS_THRESHOLD_LOW: f32 = 0.6;
-const CIRRUS_THRESHOLD_HIGH: f32 = 0.7;
+// spec: SPEC-ATMOSFERA-V2 §4.4 + calibração W31 — cirros translúcidos e estriados.
+const CIRRUS_GAIN_LOW: f32 = 0.12;
+const CIRRUS_GAIN_HIGH: f32 = 0.07;
+const CIRRUS_THRESHOLD_LOW: f32 = 0.36;
+const CIRRUS_THRESHOLD_HIGH: f32 = 0.46;
 const CIRRUS_LIGHT_TAU: f32 = 0.002;
-const CIRRUS_EXTINCTION: f32 = 2.0;
+const CIRRUS_EXTINCTION: f32 = 1.0;
 // spec: SPEC-ATMOSFERA-V2 §4.4 — 0,8·dir/(|dir.z|+0,02), 3e−4 do offset e 0,03/0,02 do ruído.
 const CIRRUS_UV_SCALE: f32 = 0.8;
 const CIRRUS_HORIZON_EPS: f32 = 0.02;
@@ -104,11 +112,17 @@ const CIRRUS_NOISE_OFFSET_HIGH: f32 = 0.005;
 // spec: SPEC-ATMOSFERA-V2 §4.4 — textura dos cirros em 0,5·uv (R) e 0,4·uv (G).
 const CIRRUS_TEX_LOW: f32 = 0.5;
 const CIRRUS_TEX_HIGH: f32 = 0.4;
-// ficha W14b §4.1/§4.4 — contraste do surrogate procedural dos cirros.
+// ficha W14b §4.1/§4.4 + W31 — cirros com 4 oitavas, estrias finas e rotação ~25°.
 const CLOUD_NOISE_CONTRAST: f32 = 2.5;
 const CIRRUS_NOISE_FREQ: f32 = 128.0;
-const CIRRUS_OCTAVES: u32 = 3u;
-const CIRRUS_TEX_FREQ: f32 = 8.0;
+const CIRRUS_OCTAVES: u32 = 4u;
+const CIRRUS_TEX_FREQ: f32 = 16.0;
+const CIRRUS_WARP_FREQ: f32 = 3.0;
+const CIRRUS_WARP_STRENGTH: f32 = 0.18;
+const CIRRUS_STRETCH: f32 = 5.5;
+const CIRRUS_NOISE_STRETCH: f32 = 2.5;
+const CIRRUS_ROT_COS: f32 = 0.9063078;
+const CIRRUS_ROT_SIN: f32 = 0.4226183;
 // ficha W14b §8.1 — sementes fixas do ruído (determinismo; sem tempo nem aleatoriedade).
 const CLOUD_SEED_WEATHER_R: u32 = 1337u;
 const CLOUD_SEED_WEATHER_G: u32 = 7331u;
@@ -120,31 +134,31 @@ const CLOUD_SEED_CIRRUS_TEX: u32 = 5150u;
 // Mapa de clima e tipos — W28-N3 (modelo Nubis, SPEC-ATMOSFERA-V2 §4.1–§4.2)
 // ---------------------------------------------------------------------------------------------
 
-// fonte: ficha W28-N3 — 5 células de 2,9 km por domínio do weather: manchas de 1–3 km.
-const CLOUD_WEATHER_FREQ: f32 = 5.0;
-// fonte: ficha W28-N3 — oitavas do fBm do weather (mancha + duas escalas de detalhe).
+// fonte: calibração visual W31 (2026-11-25) — 18,5 células por domínio do weather.
+const CLOUD_WEATHER_FREQ: f32 = 18.5;
+// fonte: ficha W28-N3 + calibração visual W31 (2026-11-25) — 3 oitavas do fBm do weather.
 const CLOUD_WEATHER_OCTAVES: u32 = 3u;
-// fonte: ficha W28-N3 + medição em CPU de 2026-11-25 — contraste 2,5 do weather (fBm de 3 oitavas,
-// σ ≈ 0,18): abre o histograma da cobertura para ~20 % da área passar do limiar em `density = 0,4`.
-const CLOUD_WEATHER_CONTRAST: f32 = 2.5;
+// fonte: calibração visual W31 (2026-11-25) — contraste 1,95 evita saturar em panquecas lisas.
+const CLOUD_WEATHER_CONTRAST: f32 = 1.95;
 // fonte: ficha W28-N3 — o tipo local desloca a mistura global de `variety` em ±0,3.
 const CLOUD_TYPE_DRIFT: f32 = 0.6;
-// fonte: medição em CPU de 2026-11-25 — média do canal R do volume 128³ = 0,396; o ganho 1,25 a
-// normaliza para ~0,5 e preserva "density = cobertura".
+// fonte: medição em CPU de 2026-11-25 — média do canal R do volume 128³ = 0,396; ganho 1,25 normaliza.
 const CLOUD_SHAPE_GAIN: f32 = 1.25;
-// fonte: ficha W28-N3 — o detalhe 32³ repete 8× por domínio (tile de ~150 m, texel de 4,7 m).
-const CLOUD_DETAIL_SCALE: f32 = 8.0;
+// fonte: calibração visual W31 (2026-11-25) — erosão dos canais Worley G/B/A da forma 128³ sobre R.
+const CLOUD_SHAPE_WORLEY_EROSION: f32 = 0.28;
+// fonte: calibração visual W31 (2026-11-25) — detalhe 32³ repete 10,5× por domínio.
+const CLOUD_DETAIL_SCALE: f32 = 10.5;
 // fonte: ficha W28-N3 — pesos do fBm dos canais Worley do detalhe (8/4/2 células); somam 1,0.
 const CLOUD_DETAIL_WEIGHT_R: f32 = 0.625;
 const CLOUD_DETAIL_WEIGHT_G: f32 = 0.25;
 const CLOUD_DETAIL_WEIGHT_B: f32 = 0.125;
-// fonte: ficha W28-N3 — o curl 2D repete 3× por domínio (tile de 400 m, texel de 3,1 m).
-const CLOUD_CURL_SCALE: f32 = 3.0;
-// fonte: ficha W28-N3 — amplitude do deslocamento do detalhe pelo curl (±0,05 de 1,5·thickness).
-const CLOUD_CURL_STRENGTH: f32 = 0.05;
-// fonte: ficha W28-N3 — erosão da borda na base (0,25) e no topo (0,55): topo mais erodido.
-const CLOUD_EROSION_BASE: f32 = 0.25;
-const CLOUD_EROSION_TOP: f32 = 0.55;
+// fonte: calibração visual W31 (2026-11-25) — curl 4× por domínio.
+const CLOUD_CURL_SCALE: f32 = 4.0;
+// fonte: calibração visual W31 (2026-11-25) — amplitude do curl 0,095 (±114 m); bordas couve-flor.
+const CLOUD_CURL_STRENGTH: f32 = 0.095;
+// fonte: calibração visual W31 (2026-11-25) — erosão base 0,26 / topo 0,74 (bordas nítidas).
+const CLOUD_EROSION_BASE: f32 = 0.26;
+const CLOUD_EROSION_TOP: f32 = 0.74;
 // fonte: ficha W28-N3 — a precipitação adensa a base em até 60 % (base escura do cúmulo-nimbo).
 const CLOUD_PRECIP_GAIN: f32 = 0.6;
 
@@ -293,13 +307,20 @@ fn type_kind(variety: f32, weather_type: f32) -> f32 {
     return clamp(variety + CLOUD_TYPE_DRIFT * (weather_type - 0.5), 0.0, 1.0);
 }
 
-// Erosão da borda: (r − k)/(1 − k) com k = força · (1 − detalhe) · borda; mais força no topo.
+// Erosão da borda: (r − k)/(1 − k) com k = força · (1 − detalhe) · sqrt(1 − r); mais força no topo.
 fn erode_coverage(ratio: f32, detail: f32, h: f32) -> f32 {
     let r = clamp(ratio, 0.0, 1.0);
     let strength = mix(CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, clamp(h, 0.0, 1.0));
-    let edge = 1.0 - r;
+    let edge = sqrt(max(0.0, 1.0 - r));
     let k = clamp(strength * (1.0 - clamp(detail, 0.0, 1.0)) * edge, 0.0, 0.999);
     return clamp((r - k) / (1.0 - k), 0.0, 1.0);
+}
+
+// Forma 128³ combinando R (Perlin-Worley) com os 3 canais Worley G/B/A para esculpir floretes.
+fn shape_value(d: vec3<f32>) -> f32 {
+    let s = sample_cloud_shape(d);
+    let low_fbm = CLOUD_DETAIL_WEIGHT_R * s.g + CLOUD_DETAIL_WEIGHT_G * s.b + CLOUD_DETAIL_WEIGHT_B * s.a;
+    return clamp(s.r * CLOUD_SHAPE_GAIN - (1.0 - low_fbm) * CLOUD_SHAPE_WORLEY_EROSION, 0.0, 1.0);
 }
 
 // Detalhe 32³ na posição `d` (domínio da forma), distorcido pelo curl 2D em `xy`.
@@ -311,6 +332,35 @@ fn detail_at(d: vec3<f32>) -> f32 {
         d.z * CLOUD_DETAIL_SCALE,
     ));
     return CLOUD_DETAIL_WEIGHT_R * detail.r + CLOUD_DETAIL_WEIGHT_G * detail.g + CLOUD_DETAIL_WEIGHT_B * detail.b;
+}
+
+// Forma barata sem detalhe/curl para pular espaço vazio na marcha adaptativa.
+fn density_cheap(p: vec3<f32>) -> f32 {
+    let base = frame.cloud.x;
+    let thickness = frame.cloud.y;
+    let density = frame.cloud.z;
+    let variety = frame.cloud.w;
+    if (thickness <= 0.0) {
+        return 0.0;
+    }
+    let h = (p.z - base) / thickness;
+    if (h < 0.0 || h >= 1.0) {
+        return 0.0;
+    }
+    let w = weather(p);
+    let profile = vertical_profile(h, type_kind(variety, w.x));
+    if (profile <= 0.0) {
+        return 0.0;
+    }
+    let threshold = clamp(1.0 - CLOUD_DENSITY_SCALE * density + CLOUD_COVERAGE_HEIGHT * h, 0.0, 1.0);
+    let cov = clamp((w.y - threshold) / (CLOUD_COVERAGE_EPSILON - threshold), 0.0, 1.0) * profile;
+    if (cov < CLOUD_COVERAGE_MIN) {
+        return 0.0;
+    }
+    let domain = thickness * CLOUD_NOISE_DOMAIN;
+    let d = vec3<f32>(p.x / domain + frame.cloud_offset.z, p.y / domain + frame.cloud_offset.w, p.z / domain);
+    let n = 1.0 - shape_value(d);
+    return clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
 }
 
 fn density_at(p: vec3<f32>) -> f32 {
@@ -331,7 +381,7 @@ fn density_at(p: vec3<f32>) -> f32 {
         return 0.0;
     }
     // O remap de §4.1 só é definido com limiar ≤ 1 (0 = sem nuvem no contrato).
-    let threshold = clamp(1.0 - density + CLOUD_COVERAGE_HEIGHT * h, 0.0, 1.0);
+    let threshold = clamp(1.0 - CLOUD_DENSITY_SCALE * density + CLOUD_COVERAGE_HEIGHT * h, 0.0, 1.0);
     let cov = clamp((w.y - threshold) / (CLOUD_COVERAGE_EPSILON - threshold), 0.0, 1.0) * profile;
     if (cov < CLOUD_COVERAGE_MIN) {
         return 0.0;
@@ -339,9 +389,8 @@ fn density_at(p: vec3<f32>) -> f32 {
     // Domínio da forma: mundo/(1,5·thickness), deslocado pelo vento no plano horizontal (Z-up).
     let domain = thickness * CLOUD_NOISE_DOMAIN;
     let d = vec3<f32>(p.x / domain + frame.cloud_offset.z, p.y / domain + frame.cloud_offset.w, p.z / domain);
-    // Forma = remap da textura 128³ (R = Perlin-Worley) pela cobertura (§4.1).
-    let shape = clamp(sample_cloud_shape(d).r * CLOUD_SHAPE_GAIN, 0.0, 1.0);
-    let n = 1.0 - shape;
+    // Forma = remap da textura 128³ (R erodido por G/B/A) pela cobertura (§4.1).
+    let n = 1.0 - shape_value(d);
     let ratio = clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
     // Fora da forma (ratio 0) a densidade é 0: evita amostrar detalhe e curl na maioria dos passos.
     if (ratio <= 0.0) {
@@ -447,39 +496,48 @@ fn horizon_fade(dir: vec3<f32>) -> f32 {
     return smooth_ramp(clamp(dir.z / frame.cache.w, 0.0, 1.0));
 }
 
-// Direção do centro do texel do mapa equiretangular do hemisfério (mesma conta de `clouds_cache`).
+// Direção do centro do texel do mapa equiretangular do hemisfério (mesma conta de `clouds_cache`, warp W31).
 fn texel_to_direction(texel: vec2<u32>) -> vec3<f32> {
     let dims = vec2<f32>(frame.cache.x, frame.cache.y);
     let uv = (vec2<f32>(texel) + vec2<f32>(0.5, 0.5)) / dims;
     let azimuth = (uv.x - 0.5) * TAU;
-    let elevation = uv.y * HALF_PI;
-    let cos_el = cos(elevation);
-    return vec3<f32>(cos_el * cos(azimuth), cos_el * sin(azimuth), sin(elevation));
+    let sin_el = uv.y * uv.y;
+    let cos_el = sqrt(max(0.0, 1.0 - sin_el * sin_el));
+    return vec3<f32>(cos_el * cos(azimuth), cos_el * sin(azimuth), sin_el);
 }
 
 fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
     if (sun.z <= 0.0) {
         return 0.0;
     }
+    let base = frame.cloud.x;
+    let top = base + frame.cloud.y;
+    let steps = min(frame.march.y, CLOUD_LIGHT_MAX_STEPS);
+    var step = CLOUD_LIGHT_STEP_M;
+    var t = 0.5 * step;
     var tau = 0.0;
-    var q = p;
-    for (var k = 0u; k < frame.march.y; k++) {
-        tau += density_at(q) * CLOUD_LIGHT_STEP_M;
-        q += sun * CLOUD_LIGHT_STEP_M;
+    for (var k = 0u; k < steps; k++) {
+        let q = p + sun * t;
+        if (q.z >= top || q.z < base) {
+            break;
+        }
+        tau += density_at(q) * step;
+        t += step;
+        step *= CLOUD_LIGHT_STEP_GROWTH;
     }
     // Rasante numa laje plana: o τ pela diagonal é ~1/sun.z maior que o da coluna vertical e o
     // topo (convexo na natureza) ficaria todo na sombra. Abaixo de 30° o τ passa a ser limitado
-    // pela coluna vertical acima (trapézio; o primeiro passo de 30 m não infla a saída do topo).
+    // pela coluna vertical acima (trapézio; o primeiro passo não infla a saída do topo).
     if (sun.z >= CLOUD_LOW_SUN_MAX_SIN) {
         return tau;
     }
-    let h = (p.z - frame.cloud.x) / frame.cloud.y;
+    let h = (p.z - base) / frame.cloud.y;
     if (h <= CLOUD_LIGHT_VERTICAL_FROM_H) {
         return tau;
     }
     var vertical = 0.0;
     var qz = p;
-    // Passo adaptativo: os passos verticais cobrem o resto da laje a partir de `p` (até 30 m).
+    // Passo adaptativo: os passos verticais cobrem o resto da laje a partir de `p`.
     let remaining = max(1.0 - h, 0.0) * frame.cloud.y;
     let vertical_step = min(remaining / f32(frame.march.y), CLOUD_LIGHT_STEP_M);
     for (var k = 0u; k < frame.march.y; k++) {
@@ -493,7 +551,7 @@ fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Cirros (§4.4)
+// Cirros (§4.4) — estriados e translúcidos (W31)
 // ---------------------------------------------------------------------------------------------
 
 fn cirrus_optical_depth(dir: vec3<f32>) -> f32 {
@@ -504,14 +562,21 @@ fn cirrus_optical_depth(dir: vec3<f32>) -> f32 {
     let offset = vec2<f32>(frame.cloud_offset.x, frame.cloud_offset.y) * CIRRUS_OFFSET_SCALE;
     let denom = abs(dir.z) + CIRRUS_HORIZON_EPS;
     let uv = vec2<f32>(dir.x, dir.y) * CIRRUS_UV_SCALE / denom + offset;
-    let noise_low = (uv + offset * CIRRUS_NOISE_OFFSET_LOW) * CIRRUS_NOISE_LOW * CIRRUS_NOISE_FREQ;
-    let noise_high = (uv + offset * CIRRUS_NOISE_OFFSET_HIGH) * CIRRUS_NOISE_HIGH * CIRRUS_NOISE_FREQ;
+    let rot = vec2<f32>(
+        uv.x * CIRRUS_ROT_COS - uv.y * CIRRUS_ROT_SIN,
+        uv.x * CIRRUS_ROT_SIN + uv.y * CIRRUS_ROT_COS,
+    );
+    let warp = fbm2(rot * CIRRUS_WARP_FREQ, CLOUD_SEED_CIRRUS ^ 0x9e37u, 2u) - 0.5;
+    let streak = vec2<f32>(rot.x, rot.y * CIRRUS_STRETCH + warp * CIRRUS_WARP_STRENGTH);
+    let band = vec2<f32>(rot.x, rot.y * CIRRUS_NOISE_STRETCH + warp * CIRRUS_WARP_STRENGTH);
+    let noise_low = (band + offset * CIRRUS_NOISE_OFFSET_LOW) * CIRRUS_NOISE_LOW * CIRRUS_NOISE_FREQ;
+    let noise_high = (band + offset * CIRRUS_NOISE_OFFSET_HIGH) * CIRRUS_NOISE_HIGH * CIRRUS_NOISE_FREQ;
     let n_low = contrast(fbm2(noise_low, CLOUD_SEED_CIRRUS, CIRRUS_OCTAVES));
     let n_high = contrast(fbm2(noise_high, CLOUD_SEED_CIRRUS, CIRRUS_OCTAVES));
     let m_low = clamp((n_low - 1.0 + CIRRUS_THRESHOLD_LOW * amount) / amount, 0.0, 1.0);
     let m_high = clamp((n_high - 1.0 + CIRRUS_THRESHOLD_HIGH * amount) / amount, 0.0, 1.0);
-    let tex_low = fbm2(uv * CIRRUS_TEX_LOW * CIRRUS_TEX_FREQ, CLOUD_SEED_CIRRUS_TEX, CIRRUS_OCTAVES);
-    let tex_high = fbm2(uv * CIRRUS_TEX_HIGH * CIRRUS_TEX_FREQ, CLOUD_SEED_CIRRUS_TEX, CIRRUS_OCTAVES);
+    let tex_low = fbm2(streak * CIRRUS_TEX_LOW * CIRRUS_TEX_FREQ, CLOUD_SEED_CIRRUS_TEX, CIRRUS_OCTAVES);
+    let tex_high = fbm2(streak * CIRRUS_TEX_HIGH * CIRRUS_TEX_FREQ, CLOUD_SEED_CIRRUS_TEX, CIRRUS_OCTAVES);
     return CIRRUS_GAIN_LOW * smooth_ramp(m_low) * tex_low + CIRRUS_GAIN_HIGH * smooth_ramp(m_high) * tex_high;
 }
 
@@ -543,30 +608,60 @@ fn march_clouds(eye: vec3<f32>, dir: vec3<f32>, seed: u32) -> RayResult {
     if (thickness > 0.0) {
         let interval = slab_interval(eye, dir, base, base + thickness, frame.cache.z);
         if (interval.y > interval.x) {
-            let step = (interval.y - interval.x) / f32(frame.march.x);
+            let max_fine_steps = frame.march.x * 2u;
+            let fine_step = (interval.y - interval.x) / f32(max_fine_steps);
+            let coarse_step = 2.0 * fine_step;
             let jitter = hash01(seed);
             let mu = dot(dir, sun);
             var phases: array<vec3<f32>, CLOUD_MS_OCTAVES>;
             for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
                 phases[octave] = phase_octave(mu, octave);
             }
-            for (var index = 0u; index < frame.march.x; index++) {
-                let t = interval.x + (f32(index) + jitter) * step;
-                if (t >= interval.y) {
+            var t = interval.x + jitter * coarse_step;
+            var in_cloud = false;
+            var empty_fine = 0u;
+            var t_sum = 0.0;
+            var w_sum = 0.0;
+            let max_iters = max_fine_steps + 16u;
+            for (var iter = 0u; iter < max_iters; iter++) {
+                if (t >= interval.y || out.transmittance < CLOUD_TRANSMITTANCE_EARLY) {
                     break;
                 }
                 let p = eye + dir * t;
-                let rho = density_at(p);
-                if (rho > 0.0) {
-                    let tau = light_tau(p, sun);
-                    let extinction = exp(-rho * step);
-                    let source = sample_light(p, rho, tau, mu, phases);
-                    out.radiance += out.transmittance * source * (1.0 - extinction);
-                    out.transmittance *= extinction;
+                if (!in_cloud) {
+                    if (density_cheap(p) > 0.0) {
+                        in_cloud = true;
+                        empty_fine = 0u;
+                        t = max(interval.x, t - fine_step);
+                        continue;
+                    }
+                    t += coarse_step;
+                } else {
+                    let rho = density_at(p);
+                    if (rho > 0.0) {
+                        empty_fine = 0u;
+                        let tau = light_tau(p, sun);
+                        let extinction = exp(-rho * fine_step);
+                        let source = sample_light(p, rho, tau, mu, phases);
+                        let weight = out.transmittance * (1.0 - extinction);
+                        out.radiance += source * weight;
+                        out.transmittance *= extinction;
+                        t_sum += t * weight;
+                        w_sum += weight;
+                    } else {
+                        empty_fine += 1u;
+                        if (empty_fine >= 2u) {
+                            in_cloud = false;
+                        }
+                    }
+                    t += fine_step;
                 }
-                if (out.transmittance < CLOUD_TRANSMITTANCE_EARLY) {
-                    break;
-                }
+            }
+            if (w_sum > 1e-6) {
+                let t_avg = t_sum / w_sum;
+                let aerial = exp(-t_avg * CLOUD_AERIAL_EXTINCTION);
+                out.radiance *= aerial;
+                out.transmittance = mix(1.0, out.transmittance, aerial);
             }
         }
     }

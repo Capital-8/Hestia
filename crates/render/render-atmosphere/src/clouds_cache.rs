@@ -15,14 +15,17 @@
 use crate::clouds::{CLOUD_HORIZON_FADE_SIN, CLOUD_MAX_DISTANCE_M};
 use crate::clouds_cpu::{normalize3, CloudLighting, CloudsParams};
 
-/// Largura do mapa equiretangular do hemisfério (texels) — `ficha W25a`.
-pub const CLOUD_CACHE_WIDTH: u32 = 1536;
-/// Altura do mapa equiretangular: 0 rad no horizonte, π/2 no zênite — `ficha W25a`.
-pub const CLOUD_CACHE_HEIGHT: u32 = 384;
-/// Lado do bloco do cache (texels). 24×6 = 144 blocos.
+/// Largura do mapa equiretangular do hemisfério (texels) — `ficha W25a` + calibração W31.
+// fonte: ficha W31 (2026-11-25) — 2048×512 dá ~0,175°/texel no azimute e mais nitidez nas bordas.
+pub const CLOUD_CACHE_WIDTH: u32 = 2048;
+/// Altura do mapa equiretangular: 0 rad no horizonte, π/2 no zênite — `ficha W25a` + warp W31.
+// fonte: ficha W31 (2026-11-25) — 512 texels verticais com warp quadrático concentrado no horizonte.
+pub const CLOUD_CACHE_HEIGHT: u32 = 512;
+/// Lado do bloco do cache (texels). 32×8 = 256 blocos.
 pub const CLOUD_CACHE_BLOCK: u32 = 64;
-/// Blocos do cache de nuvens por quadro (~2 ms na prévia; 144/9 = 16 quadros).
-pub const CLOUD_CACHE_BLOCKS_PER_FRAME: u32 = 9;
+/// Blocos do cache de nuvens por quadro (256/16 = 16 quadros).
+// fonte: ficha W31 (2026-11-25) — 16 blocos de 64² por quadro fecham os 256 blocos em 16 quadros.
+pub const CLOUD_CACHE_BLOCKS_PER_FRAME: u32 = 16;
 /// Lado do mapa 2D da sombra no chão (texels).
 pub const CLOUD_SHADOW_SIZE: u32 = 256;
 /// Lado do bloco do mapa de sombra. 8×8 = 64 blocos.
@@ -37,12 +40,12 @@ pub const CLOUD_SHADOW_CENTER_SNAP_M: f32 = 256.0;
 pub const CLOUD_MAX_UNIFORMS_PER_FRAME: usize = (CLOUD_CACHE_BLOCKS_PER_FRAME + CLOUD_SHADOW_BLOCKS_PER_FRAME) as usize;
 
 const TAU: f32 = 6.283_185_5;
-const HALF_PI: f32 = 1.570_796_4;
 
 /// Converte uma direção normalizada em `(u, v)` equiretangular do hemisfério superior.
 ///
-/// `u` dá a volta completa no azimute (`0` em −π e `1` em +π, com contorno periódico) e `v` vai do
-/// horizonte (`0`) ao zênite (`1`). Direções abaixo do horizonte caem no horizonte (`v = 0`).
+/// `u` dá a volta completa no azimute (`0` em −π e `1` em +π, com contorno periódico) e `v` usa
+/// `sqrt(clamp(dir.z, 0, 1))` para concentrar texels perto do horizonte (onde ficam a maioria das
+/// nuvens). Direções abaixo do horizonte caem no horizonte (`v = 0`).
 #[must_use]
 pub fn direction_to_uv(dir: [f32; 3]) -> [f32; 2] {
     let dir = normalize3(dir);
@@ -54,7 +57,7 @@ pub fn direction_to_uv(dir: [f32; 3]) -> [f32; 2] {
     if u < 0.0 {
         u += 1.0;
     }
-    let v = dir[2].clamp(0.0, 1.0).asin() / HALF_PI;
+    let v = dir[2].clamp(0.0, 1.0).sqrt();
     [u, v]
 }
 
@@ -62,9 +65,10 @@ pub fn direction_to_uv(dir: [f32; 3]) -> [f32; 2] {
 #[must_use]
 pub fn uv_to_direction(uv: [f32; 2]) -> [f32; 3] {
     let azimuth = (uv[0] - 0.5) * TAU;
-    let elevation = uv[1].clamp(0.0, 1.0) * HALF_PI;
+    let v = uv[1].clamp(0.0, 1.0);
+    let sin_el = v * v;
+    let cos_el = (1.0 - sin_el * sin_el).max(0.0).sqrt();
     let (sin_az, cos_az) = azimuth.sin_cos();
-    let (sin_el, cos_el) = elevation.sin_cos();
     [cos_el * cos_az, cos_el * sin_az, sin_el]
 }
 
@@ -108,9 +112,11 @@ pub const CLOUD_REPROJECT_MAX_TAN: f32 = 5.671_281_5;
 #[must_use]
 pub fn reproject_uv(uv: [f32; 2], shift_m: [f32; 2], layer_m: f32) -> [f32; 2] {
     let azimuth = (uv[0] - 0.5) * TAU;
-    let elevation = uv[1].clamp(0.0, 1.0) * HALF_PI;
+    let v = uv[1].clamp(0.0, 1.0);
+    let sin_el = v * v;
+    let cos_el = (1.0 - sin_el * sin_el).max(0.0).sqrt();
     let (sin_az, cos_az) = azimuth.sin_cos();
-    let tan_elevation = elevation.tan().clamp(0.0, CLOUD_REPROJECT_MAX_TAN);
+    let tan_elevation = (sin_el / cos_el.max(1e-4)).clamp(0.0, CLOUD_REPROJECT_MAX_TAN);
     let radius = (layer_m.max(1.0) / tan_elevation.max(1e-3)).max(1.0);
     let tangential = shift_m[1] * cos_az - shift_m[0] * sin_az;
     let mut u = uv[0] + tangential / (TAU * radius);
@@ -290,11 +296,12 @@ mod tests {
     }
 
     /// Texel → direção com literais calculados à mão (W=8, H=4; texel (0,0)).
+    /// W31: `v = sqrt(dir.z)` ⇒ `sin(el) = 0,125² = 0,015625` e `cos(el) = 0,99987792`.
     #[test]
     fn texel_para_direcao_bate_com_os_literais() {
         let dir = texel_to_direction([0, 0], 8, 4);
-        // u = 0,5/8 = 0,0625 → az = −2,7488936 rad; v = 0,5/4 = 0,125 → el = 11,25°.
-        let expected = [-0.906_127_4, -0.375_330_1, 0.195_090_2];
+        // u = 0,5/8 = 0,0625 → az = −2,7488936 rad; v = 0,5/4 = 0,125 → sin_el = 0,015625.
+        let expected = [-0.923_766_7, -0.382_636_7, 0.015_625];
         for (actual, literal) in dir.iter().zip(expected) {
             assert!((actual - literal).abs() < 1e-5, "direção {dir:?} vs {expected:?}");
         }
@@ -323,18 +330,18 @@ mod tests {
         assert!((middle[0] - 0.923_880).abs() < 1e-3, "{middle:?}");
     }
 
-    /// 1536×384 com blocos de 64² dá 24×6 = 144 blocos; 9 por quadro fecham em 16 quadros.
+    /// 2048×512 com blocos de 64² dá 32×8 = 256 blocos; 16 por quadro fecham em 16 quadros (W31).
     #[test]
     fn numero_de_blocos_por_quadro_bate_com_os_literais() {
         let clouds = blocks(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_BLOCK);
-        assert_eq!(clouds.len(), 144);
+        assert_eq!(clouds.len(), 256);
         assert_eq!(clouds[0], [0, 0, 64, 64]);
-        assert_eq!(clouds[143], [1472, 320, 64, 64]);
+        assert_eq!(clouds[255], [1984, 448, 64, 64]);
         assert_eq!(frames_to_complete(clouds.len() as u32, CLOUD_CACHE_BLOCKS_PER_FRAME), 16);
         let shadows = blocks(CLOUD_SHADOW_SIZE, CLOUD_SHADOW_SIZE, CLOUD_SHADOW_BLOCK);
         assert_eq!(shadows.len(), 64);
         assert_eq!(frames_to_complete(shadows.len() as u32, CLOUD_SHADOW_BLOCKS_PER_FRAME), 16);
-        assert_eq!(CLOUD_MAX_UNIFORMS_PER_FRAME, 13);
+        assert_eq!(CLOUD_MAX_UNIFORMS_PER_FRAME, 20);
         assert!(CLOUD_UNIFORM_STRIDE >= std::mem::size_of::<crate::clouds::CloudsUniform>() as u64);
     }
 
@@ -361,27 +368,26 @@ mod tests {
         assert_ne!(key, cache_key(&base, &light, 96, 12, [256.0, 0.0]));
     }
 
-    /// Fade do horizonte e projeção do mapa de sombra com literais.
+    /// Fade do horizonte e projeção do mapa de sombra com literais (W31: alcance 30 km).
     #[test]
     fn fade_do_horizonte_e_projecao_da_sombra_batem_com_os_literais() {
         assert_eq!(horizon_fade([1.0, 0.0, 0.0]), 0.0);
         assert!((horizon_fade([0.0, 0.0, 0.026_167_98]) - 0.5).abs() < 1e-6);
         assert_eq!(horizon_fade([0.0, 0.0, 1.0]), 1.0);
-        assert_eq!(max_distance_m(), 20_000.0);
+        assert_eq!(max_distance_m(), 30_000.0);
         assert_eq!(shadow_uv([0.0, 0.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [0.5, 0.5]);
         assert_eq!(shadow_uv([2000.0, -2000.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [1.0, 0.0]);
         assert_eq!(shadow_uv([0.0, 2000.0, 0.0], [0.0, 0.0], CLOUD_SHADOW_EXTENT_M), [0.5, 1.0]);
     }
 
-    /// W28-N4: reprojeção do cache por paralaxe, com literais. Em u = 0,5 (azimute 0, +x) e 45° de
-    /// elevação a laje a 1 600 m fica a r = 1 600 m; 160 m tangenciais (em +y) dão
-    /// `Δu = 160/(2π·1600) = 0,0159155`. A componente radial (em +x) não desloca `u`; no horizonte
-    /// o deslocamento tende a zero e o contorno periódico vale (u = 0 e u = 1 coincidem).
+    /// W28-N4 + warp W31: em `u = 0,5` e `v = 0,5` (`sin_el = 0,25`, `tan_el = 0,2581989`),
+    /// a laje a 1 600 m fica a `r = 6 196,773 m`; 160 m tangenciais (em +y) dão
+    /// `Δu = 160/(2π·6196,773) = 0,0041094`.
     #[test]
     fn reprojecao_do_cache_bate_com_os_literais() {
         let shifted = reproject_uv([0.5, 0.5], [0.0, 160.0], 1600.0);
         assert_eq!(shifted[1], 0.5);
-        assert!((shifted[0] - 0.515_915_5).abs() < 1e-6, "{shifted:?}");
+        assert!((shifted[0] - 0.504_109_4).abs() < 1e-6, "{shifted:?}");
         // Radial puro: nenhum deslocamento angular.
         assert_eq!(reproject_uv([0.5, 0.5], [160.0, 0.0], 1600.0), [0.5, 0.5]);
         // Horizonte: quase parado.
