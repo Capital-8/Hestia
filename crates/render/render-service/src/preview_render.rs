@@ -54,6 +54,11 @@ pub const PREVIEW_INTERACTION_SCALE: f64 = 0.5;
 pub const PREVIEW_FULL_SCALE: f64 = 1.0;
 /// Histerese para voltar à resolução cheia depois da última interação (ficha W33a).
 pub const PREVIEW_FULL_AFTER_MS: u64 = 250;
+/// Liga a troca de resolução durante a interação. **Desligada** (2026-11-26, teste no app): o
+/// `FrameGraph::resize` descarta a ligação da atmosfera (ruído/tabelas/cache das nuvens), o IBL e o
+/// pós a cada troca — nuvens somem e voltam, a exposição pisca e o quadro trava (2–3 fps). Religar só
+/// quando o resize preservar os recursos que não dependem do tamanho da tela.
+pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = false;
 
 /// Resolução adaptativa da prévia: meia durante a interação, cheia `PREVIEW_FULL_AFTER_MS`
 /// depois do último quadro diferente (câmera/arrasto de controle/cena/settings).
@@ -344,7 +349,11 @@ impl PreviewRenderer {
         // Resolução adaptativa (W33a): a chave muda quando câmera/cena/settings/override mudam.
         // No `shm` o segmento tem geometria fixa (`§3.5` #1), então o quadro publicado continua na
         // base; no `ws` o fallback aceita o tamanho corrente do frame.
-        let desejada = self.adaptive.observe(input.now_ms, key);
+        let desejada = if PREVIEW_ADAPTIVE_RESOLUTION {
+            self.adaptive.observe(input.now_ms, key)
+        } else {
+            self.base
+        };
         let alvo = published_geometry(self.sink.channel(), self.base, desejada);
         if alvo != self.geometry {
             // `resize` reaproveita device/pipelines e recria só os alvos dependentes do tamanho.
