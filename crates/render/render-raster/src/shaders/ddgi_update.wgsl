@@ -185,14 +185,16 @@ fn cs_ddgi_depth(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
         var offset = probe_offsets[probe_idx].xyz;
         let back_frac = f32(back_count) / max(f32(ddgi.dispatch.z), 1.0);
         let limit = ddgi.grid_spacing.xyz * DDGI_RELOCATE_MAX_FRAC;
+        let min_step = min(min(ddgi.grid_spacing.x, ddgi.grid_spacing.y), ddgi.grid_spacing.z);
+        let min_front = clamp(min_step * 0.45, 0.28, 0.55);
         if (back_frac > DDGI_BACKFACE_THRESHOLD) {
-            offset = offset + closest_back_dir * min(closest_back_t + 0.15, 0.35);
-        } else if (closest_front_t < 0.08 && back_count == 0u) {
-            offset = offset - closest_front_dir * 0.10;
+            offset = offset + closest_back_dir * min(closest_back_t + min_front, min_step * 0.45);
+        } else if (closest_front_t < min_front && back_count == 0u) {
+            offset = offset - closest_front_dir * min(min_front - closest_front_t, min_step * 0.25);
         }
         offset = clamp(offset, -limit, limit);
-        let next_count = min(abs(probe_offsets[probe_idx].w) + 1.0, 32.0);
-        let active_state = select(next_count, -next_count, back_frac > DDGI_BACKFACE_THRESHOLD);
+        let next_count = min(abs(probe_offsets[probe_idx].w) + 1.0, 48.0);
+        let active_state = select(next_count, -next_count, back_frac > 0.15);
         probe_offsets[probe_idx] = vec4<f32>(offset, active_state);
     }
 }

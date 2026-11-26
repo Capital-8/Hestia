@@ -192,6 +192,38 @@ fn main() {
         ddgi_buf_b as f64 / (1024.0 * 1024.0),
     );
 
+    // Medição isolada das nuvens com a câmera em movimento (cruzando x=0 e orbitando, W37 rodada 2).
+    let medir_nuvens_movendo = |graph: &mut FrameGraph, clouds_on: bool| -> (f64, f64) {
+        let mut st = settings.clone();
+        st.atmosphere.clouds.density = if clouds_on { 0.4 } else { 0.0 };
+        let mut cam = snapshot.camera;
+        for f in 0..aquecimento {
+            let ang = f as f32 * 0.03;
+            cam.position.x = snapshot.camera.position.x + ang.sin() * 0.35;
+            cam.position.y = snapshot.camera.position.y + ang.cos() * 0.35;
+            graph.run_frame(&snapshot, &cam, &st).expect("aquecimento nuvens movendo");
+        }
+        let mut samples = Vec::with_capacity(quadros as usize);
+        for f in 0..quadros {
+            let ang = (aquecimento + f) as f32 * 0.03;
+            cam.position.x = snapshot.camera.position.x + ang.sin() * 0.35;
+            cam.position.y = snapshot.camera.position.y + ang.cos() * 0.35;
+            let started = Instant::now();
+            graph.run_frame(&snapshot, &cam, &st).expect("medida nuvens movendo");
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        (mediana(&samples).expect("amostras"), p95(&samples).expect("amostras"))
+    };
+    let (cld_off_med, cld_off_p95) = medir_nuvens_movendo(&mut graph, false);
+    let (cld_on_med, cld_on_p95) = medir_nuvens_movendo(&mut graph, true);
+    println!();
+    println!("Nuvens com câmera em movimento (balanced @ {LARGURA}×{ALTURA}):");
+    println!("- nuvens OFF (movendo): mediana {cld_off_med:.2} ms · p95 {cld_off_p95:.2} ms");
+    println!(
+        "- nuvens ON (movendo): mediana {cld_on_med:.2} ms (delta {:+.2} ms) · p95 {cld_on_p95:.2} ms",
+        cld_on_med - cld_off_med
+    );
+
     if codigo_saida != 0 {
         std::process::exit(codigo_saida);
     }

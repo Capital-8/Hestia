@@ -53,7 +53,8 @@ impl DdgiGrid {
                     origin[axis] = center - 0.5 * grid_extent;
                 } else {
                     let raw_origin = camera_pos[axis] - 0.5 * grid_extent;
-                    origin[axis] = (raw_origin / step).round() * step;
+                    // Desloca em meio passo para fachadas em coordenadas inteiras não coincidirem com planos de sondas.
+                    origin[axis] = ((raw_origin / step).round() + 0.5) * step;
                 }
             }
         } else {

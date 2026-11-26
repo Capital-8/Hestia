@@ -749,8 +749,27 @@ impl CloudsGpu {
 
     /// Renderiza a próxima leva de blocos (nuvens em múltiplas passadas de acumulação + sombra) e,
     /// quando todas as passadas convergem, troca o cache corrente. Devolve o que rodou neste quadro.
-    #[allow(clippy::too_many_lines)]
     pub fn encode(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, frame: &CloudsUniform, key: CloudCacheKey) -> CloudCacheRun {
+        self.encode_with_budget(queue, encoder, frame, key, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_SHADOW_BLOCKS_PER_FRAME)
+    }
+
+    /// Igual a [`Self::encode`], mas permite limitar quantos blocos de nuvem e sombra são
+    /// despachados neste quadro. Com `(0, 0)`, pausa o trabalho sem perder o progresso atual.
+    #[allow(clippy::too_many_lines)]
+    pub fn encode_with_budget(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &CloudsUniform,
+        key: CloudCacheKey,
+        cloud_blocks_per_frame: u32,
+        shadow_blocks_per_frame: u32,
+    ) -> CloudCacheRun {
+        let cloud_budget = (cloud_blocks_per_frame as usize).min(CLOUD_CACHE_BLOCKS_PER_FRAME as usize);
+        let shadow_budget = (shadow_blocks_per_frame as usize).min(CLOUD_SHADOW_BLOCKS_PER_FRAME as usize);
+        if cloud_budget == 0 && shadow_budget == 0 {
+            return CloudCacheRun::idle();
+        }
         let mut restarted = false;
         if self.key != Some(key) {
             restarted = self.key.is_some() || self.has_completed_once;
@@ -766,9 +785,9 @@ impl CloudsGpu {
         }
         let accum_total = CLOUD_CACHE_ACCUM_SAMPLES.max(1);
         let accum_pass = self.accum_pass;
-        let cloud_end = (self.cloud_next + CLOUD_CACHE_BLOCKS_PER_FRAME as usize).min(self.cloud_blocks.len());
+        let cloud_end = (self.cloud_next + cloud_budget).min(self.cloud_blocks.len());
         let shadow_end = if accum_pass == 0 {
-            (self.shadow_next + CLOUD_SHADOW_BLOCKS_PER_FRAME as usize).min(self.shadow_blocks.len())
+            (self.shadow_next + shadow_budget).min(self.shadow_blocks.len())
         } else {
             self.shadow_next
         };

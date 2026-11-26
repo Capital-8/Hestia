@@ -131,12 +131,14 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
             * select(1.0 - alpha.y, alpha.y, off.y == 1)
             * select(1.0 - alpha.z, alpha.z, off.z == 1);
+        let front_plane = clamp((dot(dir_to_probe, normal) + 0.15) / 0.20, 0.0, 1.0);
+        let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
         let backface = max(dot(dir_to_probe, normal) * 0.5 + 0.5, 0.0);
-        var w = backface * backface + 0.02;
+        var w = (backface * backface) * plane_gate;
         let uv_d = ddgi_atlas_uv(probe_idx, -dir_to_probe, DDGI_DEPTH_INNER, ddgi.atlas.w);
         let moments = textureSampleLevel(prev_depth, atlas_sampler, uv_d, 0.0).rg;
         if (dist > moments.x) {
-            let variance = max(moments.y - moments.x * moments.x, 0.015);
+            let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;
             let cheb = variance / (variance + delta * delta);
             w = w * max(cheb * cheb * cheb, 0.0);

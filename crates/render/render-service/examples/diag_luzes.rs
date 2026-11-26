@@ -156,6 +156,23 @@ fn run_gi_diag_suite(base: &SceneSnapshot, duas: &[SceneLight]) {
         .expect("gi_interior_capture");
     save("gi_interior_capture", &cap);
 
+    // Estabilidade temporal da GI com câmera andando em interior (10 quadros seguidos).
+    let mut prev_lum = media(&cap.pixels);
+    let mut max_step_lum = 0.0_f32;
+    let mut walk_cam = interior.camera;
+    for step in 0..10 {
+        let t = (step as f32 + 1.0) * 0.08;
+        walk_cam.position.x = interior.camera.position.x + t.sin() * 0.25;
+        walk_cam.position.y = interior.camera.position.y + t * 0.4;
+        let f = graph.run_frame(&interior, &walk_cam, &room_settings).expect("gi_interior_walk");
+        let l = media(&f.pixels);
+        if step > 0 {
+            max_step_lum = max_step_lum.max((l - prev_lum).abs());
+        }
+        prev_lum = l;
+    }
+    println!("gi_interior_walk(10q): max_step_lum={max_step_lum:.2}/255");
+
     let exterior_cases: [(&str, Vec<SceneLight>, f64); 3] = [("h12", vec![], 12.0), ("h1730", vec![], 17.5), ("h22_luzes", duas.to_vec(), 22.0)];
     for (nome, luzes, hora) in exterior_cases {
         let mut snap = base.clone();

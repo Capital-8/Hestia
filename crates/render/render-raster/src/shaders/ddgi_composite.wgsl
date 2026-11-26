@@ -135,7 +135,8 @@ fn volume_fade(rel: vec3<f32>) -> f32 {
 
 fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: vec3<f32>, bent: vec3<f32>) -> vec3<f32> {
     let min_step = min(min(ddgi.grid_spacing.x, ddgi.grid_spacing.y), ddgi.grid_spacing.z);
-    let bias_vec = (geom_n * ddgi.bias.x + view * ddgi.bias.y) * min_step;
+    let bias_step = min(min_step, 1.2);
+    let bias_vec = (geom_n * ddgi.bias.x + view * ddgi.bias.y) * bias_step;
     let sample_pos = world_pos + bias_vec;
     let rel = (sample_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
     let fade = volume_fade(rel);
@@ -179,21 +180,23 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
             * select(1.0 - alpha.y, alpha.y, off.y == 1)
             * select(1.0 - alpha.z, alpha.z, off.z == 1);
+        let front_plane = clamp((dot(dir_unbias, geom_n) + 0.15) / 0.20, 0.0, 1.0);
+        let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
         let smooth_back = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
-        var w = smooth_back * smooth_back + 0.02;
+        var w = (smooth_back * smooth_back) * plane_gate;
 
         let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
         let moments = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0).rg;
         if (dist > moments.x) {
-            let variance = max(moments.y - moments.x * moments.x, 0.015);
+            let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;
             let cheb = variance / (variance + delta * delta);
             w = w * max(cheb * cheb * cheb, 0.0);
         }
 
-        let crush = 0.2;
+        let crush = 0.12;
         if (w < crush) {
-            w = w * (w * w) * (1.0 / (crush * crush));
+            w = w * (w / crush);
         }
         w = w * trilinear;
         if (w <= 1e-5) {

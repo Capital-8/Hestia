@@ -337,14 +337,14 @@ pub const DDGI_VOLUME_PAD_XY_M: f32 = 1.5;
 pub const DDGI_VOLUME_PAD_Z_M: f32 = 1.0;
 // fonte: Majercik et al. (JCGT 2019, DDGI) — curva perceptual γ = 2,0 na integração/amostragem da irradiância.
 pub const DDGI_GAMMA: f32 = 2.0;
-// fonte: Majercik et al. (JCGT 2019, DDGI) — expoente cosseno^12 na filtragem de profundidade (compatível com 48–64 raios/sonda).
-pub const DDGI_DEPTH_SHARPNESS: f32 = 12.0;
-// fonte: Majercik et al. (JCGT 2019, DDGI) — viés normal (fraç. do menor passo) para bloquear vazamento em paredes finas.
-pub const DDGI_NORMAL_BIAS: f32 = 0.08;
-// fonte: Majercik et al. (JCGT 2019, DDGI) — viés na direção da câmera (fraç. do menor passo) contra auto-sombra.
-pub const DDGI_VIEW_BIAS: f32 = 0.22;
-// fonte: Majercik et al. (JCGT 2019, DDGI) — histerese temporal estável (94 % histórico, convergência limpa sem cintilar).
-pub const DDGI_HYSTERESIS_STEADY: f32 = 0.94;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — expoente cosseno^32 na filtragem de profundidade (cone ~24°, reduz auto-sombra em paredes).
+pub const DDGI_DEPTH_SHARPNESS: f32 = 32.0;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — viés normal (fraç. do menor passo limitado a 1,2 m).
+pub const DDGI_NORMAL_BIAS: f32 = 0.06;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — viés na direção da câmera (fraç. do menor passo limitado a 1,2 m).
+pub const DDGI_VIEW_BIAS: f32 = 0.14;
+// fonte: Majercik et al. (JCGT 2019, DDGI) — histerese temporal estável (96 % histórico, convergência lisa sem manchas nem cintilar).
+pub const DDGI_HYSTERESIS_STEADY: f32 = 0.96;
 // fonte: calibre W37 — histerese rápida (25 % histórico) na troca brusca de horário/luz para adaptar sem apagar o brilho.
 pub const DDGI_HYSTERESIS_FAST: f32 = 0.25;
 // fonte: conservação física de energia (< 1) — ganho do re-rebote múltiplo sobre irradiância do quadro anterior.
@@ -359,10 +359,10 @@ pub const DDGI_RELOCATE_MAX_FRAC: f32 = 0.45;
 pub const DDGI_PROBES_MOVING: u32 = 32;
 // fonte: orçamento W37 — 48 raios por sonda em movimento.
 pub const DDGI_RAYS_MOVING: u32 = 48;
-// fonte: orçamento W37 — 64 sondas × 64 raios com câmera parada em balanced (4 096 raios/quadro).
-pub const DDGI_PROBES_STILL: u32 = 64;
-// fonte: orçamento W37 — 64 raios por sonda com câmera parada ou preset high/ultra.
-pub const DDGI_RAYS_STILL: u32 = 64;
+// fonte: orçamento W37 — 96 sondas × 96 raios com câmera parada em balanced (refinamento progressivo mais liso).
+pub const DDGI_PROBES_STILL: u32 = 96;
+// fonte: orçamento W37 — 96 raios por sonda com câmera parada (reduz ruído/manchas em interiores).
+pub const DDGI_RAYS_STILL: u32 = 96;
 // fonte: orçamento W37 — 128 sondas por quadro em prévia high/ultra.
 pub const DDGI_PROBES_HIGH: u32 = 128;
 // fonte: orçamento W37 — 64 raios por sonda em prévia high/ultra.

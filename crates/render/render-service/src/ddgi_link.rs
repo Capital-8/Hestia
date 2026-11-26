@@ -21,8 +21,8 @@ const DDGI_CAMERA_STILL_EPS_M: f32 = 1e-3;
 const DDGI_GRID_RECENTER_STEPS: f32 = 1.0;
 // fonte: histerese rápida de iluminação W37 — diferença > 0,04 na assinatura normalizada aciona adaptação rápida.
 const DDGI_LIGHT_CHANGE_EPS: f32 = 0.04;
-// fonte: contagem de passes W37 — converge a cena em 1 passagem completa após criação antes de parar `settling`.
-const DDGI_MIN_SETTLED_PASSES: u32 = 1;
+// fonte: contagem de passes W37 (rodada 2) — converge 6 passadas completas antes de parar `settling` (~576 raios/sonda).
+const DDGI_MIN_SETTLED_PASSES: u32 = 6;
 
 /// Orçamento `(sondas, raios_por_sonda)` deste frame segundo o preset e o movimento da câmera.
 #[must_use]

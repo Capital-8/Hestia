@@ -334,12 +334,10 @@ fn rt_visibility(coord: vec2<i32>, depth: f32, normal: vec3<f32>, rt_size: vec2<
     return sum / weight_sum;
 }
 
-// Hash determinístico do pixel (sem tempo nem frame): gira o padrão do PCSS em [0, 1).
+// Interleaved Gradient Noise determinístico do pixel (sem tempo nem frame): evita aglomerados de baixa frequência no PCSS.
 fn pixel_hash(p: vec2<u32>) -> f32 {
-    var h = p.x * 374761393u + p.y * 668265263u;
-    h = (h ^ (h >> 13u)) * 1274126177u;
-    h = h ^ (h >> 16u);
-    return f32(h) * (1.0 / 4294967296.0);
+    let fp = vec2<f32>(p);
+    return fract(52.9829189 * fract(dot(fp, vec2<f32>(0.06711056, 0.00583715))));
 }
 
 // Ponto i de um disco espiral de `count` amostras (raio em [0, 1], ângulo áureo), rotacionado.
@@ -418,10 +416,11 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     let tan_light = shadow.params_a.x;
     let search_texels = clamp(tan_light * shadow.params_a.y / texel, shadow.params_b.x, shadow.params_a.z);
     let blockers = shadow.counts.z;
+    let blocker_steps = select(blockers, max(blockers * 2u, 16u), blockers > 0u && search_texels > 3.0);
     var blocker_sum = 0.0;
     var blocker_count = 0.0;
-    for (var i = 0u; i < blockers; i = i + 1u) {
-        let offset = spiral_offset(i, blockers, rot) * search_texels;
+    for (var i = 0u; i < blocker_steps; i = i + 1u) {
+        let offset = spiral_offset(i, blocker_steps, rot) * search_texels;
         let p_t = uv_texel + offset;
         let q = clamp(vec2<i32>(floor(p_t)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
         let d_s = textureLoad(shadow_map, q, i32(c), 0);
@@ -443,14 +442,16 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     if (filters == 0u) {
         return 1.0;
     }
+    let long_penumbra = select(max(filters * 4u, 32u), max(filters * 6u, 48u), penumbra_texels > 8.0);
+    let filter_steps = select(filters, long_penumbra, penumbra_texels > 1.5);
     var lit = 0.0;
-    for (var i = 0u; i < filters; i = i + 1u) {
-        let offset = spiral_offset(i, filters, rot) * penumbra_texels;
+    for (var i = 0u; i < filter_steps; i = i + 1u) {
+        let offset = spiral_offset(i, filter_steps, rot) * penumbra_texels;
         // `+1` texel cobre os quatro texels do PCF bilinear ao redor do tap.
         let d_tap = d_r + shadow_plane_gap(length(offset) + 1.0, texel, tan_t, depth_range);
         lit = lit + lit_bilinear(c, uv_texel + offset, d_tap);
     }
-    return lit / f32(filters);
+    return lit / f32(filter_steps);
 }
 
 // Visibilidade do sol com blend determinístico: cascata pela distância; na faixa final da fatia

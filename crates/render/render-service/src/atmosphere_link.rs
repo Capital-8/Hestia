@@ -79,6 +79,24 @@ pub const CLOUD_FLOW_MAX_SPEED_M_S: f32 = 1800.0;
 /// Quadros estáveis antes de reconstruir o cache após mudanças de hora/data/painel na prévia.
 // fonte: ficha W31 (2026-11-25) — evita recomeçar o cache em blocos enquanto controles mudam.
 pub const CLOUD_SETTLE_FRAMES: u32 = 8;
+/// Deslocamento mínimo da câmera (m) entre quadros para considerar câmera em movimento nas nuvens.
+// fonte: orçamento W37 rodada 2 — mesmo limiar sub-milimétrico usado no DDGI.
+pub const CLOUD_CAMERA_MOVE_EPS_M: f32 = 1e-3;
+/// Variação mínima em `inv_view_proj` para detectar rotação/órbita de câmera mesmo sem translação.
+// fonte: orçamento W37 rodada 2 — protege o teto de 60 fps quando a câmera gira no lugar.
+pub const CLOUD_CAMERA_MATRIX_EPS: f32 = 1e-4;
+/// Blocos/quadro de arranque frio com câmera parada (fecha uma geração completa em 64 quadros).
+// fonte: orçamento W37 rodada 2 — preserva convergência completa no aquecimento sem spike ao vivo.
+pub const CLOUD_PREVIEW_BLOCKS_COLD: u32 = 16;
+/// Blocos/quadro para rebase em segundo plano com câmera parada (≤ 3,5 ms/quadro na RX 580).
+// fonte: orçamento W37 rodada 2 — amortiza rebases de vento/hora após primeira geração.
+pub const CLOUD_PREVIEW_BLOCKS_STILL: u32 = 2;
+/// Blocos/quadro de sombra de nuvem em rebase de fundo com câmera parada.
+// fonte: orçamento W37 rodada 2 — acompanha a cadência amortizada com custo < 0,3 ms.
+pub const CLOUD_PREVIEW_SHADOW_BLOCKS_STILL: u32 = 1;
+/// Blocos/quadro caso o arranque frio ocorra com câmera em movimento (≤ 2 ms/quadro na RX 580).
+// fonte: orçamento W37 rodada 2 — mantém nuvens dentro de ≤ 4 ms mesmo antes de aquecer.
+pub const CLOUD_PREVIEW_BLOCKS_MOVING_COLD: u32 = 1;
 
 /// Instantâneo exato do estado das nuvens exibido pela prévia no clique do still (W31 item 1).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -358,6 +376,60 @@ fn hash_bytes(hash: &mut u64, bytes: &[u8]) {
     }
 }
 
+fn canonical_f64(value: f64) -> f64 {
+    if value == 0.0 {
+        0.0
+    } else {
+        value
+    }
+}
+
+fn canonical_f32(value: f32) -> f32 {
+    if value == 0.0 {
+        0.0
+    } else {
+        value
+    }
+}
+
+/// Orçamento `(blocos_nuvem, blocos_sombra)` por quadro na prévia ao vivo:
+/// - câmera andando após o primeiro cache aquecido: `(0, 0)` (usa reprojeção barata);
+/// - câmera andando antes do cache aquecer: `(1, 1)` (≤ 2 ms);
+/// - câmera parada no arranque frio: `(16, 4)` (fecha em 64 quadros);
+/// - câmera parada em rebases de fundo: `(2, 1)` (amortizado em ≤ 3,5 ms).
+#[must_use]
+pub const fn cloud_preview_budget(camera_moving: bool, completed_once: bool) -> (u32, u32) {
+    match (camera_moving, completed_once) {
+        (true, true) => (0, 0),
+        (true, false) => (CLOUD_PREVIEW_BLOCKS_MOVING_COLD, 1),
+        (false, false) => (CLOUD_PREVIEW_BLOCKS_COLD, 4),
+        (false, true) => (CLOUD_PREVIEW_BLOCKS_STILL, CLOUD_PREVIEW_SHADOW_BLOCKS_STILL),
+    }
+}
+
+fn camera_has_moved(prev_pos: Option<[f32; 3]>, pos: [f32; 3], prev_inv_vp: Option<[[f32; 4]; 4]>, inv_vp: [[f32; 4]; 4]) -> bool {
+    let Some(p0) = prev_pos else {
+        return false;
+    };
+    let dx = pos[0] - p0[0];
+    let dy = pos[1] - p0[1];
+    let dz = pos[2] - p0[2];
+    if (dx * dx + dy * dy + dz * dz).sqrt() > CLOUD_CAMERA_MOVE_EPS_M {
+        return true;
+    }
+    let Some(m0) = prev_inv_vp else {
+        return false;
+    };
+    for col in 0..4 {
+        for row in 0..4 {
+            if (inv_vp[col][row] - m0[col][row]).abs() > CLOUD_CAMERA_MATRIX_EPS {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, shadow_center: [f32; 2]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     let a = &settings.atmosphere;
@@ -378,14 +450,14 @@ fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, sha
         a.wind.strength,
         a.wind.direction,
     ] {
-        hash_bytes(&mut hash, &value.to_bits().to_le_bytes());
+        hash_bytes(&mut hash, &canonical_f64(value).to_bits().to_le_bytes());
     }
     hash_bytes(&mut hash, a.date.as_bytes());
     for value in [steps.cloud, steps.cloud_light] {
         hash_bytes(&mut hash, &value.to_le_bytes());
     }
     for value in shadow_center {
-        hash_bytes(&mut hash, &value.to_bits().to_le_bytes());
+        hash_bytes(&mut hash, &canonical_f32(value).to_bits().to_le_bytes());
     }
     hash_bytes(&mut hash, &[u8::from(a.clouds.auto)]);
     hash
@@ -798,6 +870,9 @@ pub struct AtmosphereLink {
     last_wall: Option<std::time::Instant>,
     /// Duração (s) do último intervalo entre quadros na prévia.
     last_wall_delta: f32,
+    /// Posição e matriz inversa anteriores da câmera na prévia (detecção de câmera em movimento).
+    last_camera_pos: Option<[f32; 3]>,
+    last_inv_view_proj: Option<[[f32; 4]; 4]>,
 }
 
 impl AtmosphereLink {
@@ -1042,6 +1117,8 @@ impl AtmosphereLink {
             preview_wall_seconds: 0.0,
             last_wall: None,
             last_wall_delta: 1.0 / 60.0,
+            last_camera_pos: None,
+            last_inv_view_proj: None,
         })
     }
 
@@ -1256,6 +1333,11 @@ impl AtmosphereLink {
         let mut cloud_light_scale = 1.0_f32;
         let mut cloud_live = [1.0_f32, 0.0, 1.0, 0.0];
         let (wall_seconds, dt_s) = if still { (0.0, 0.0) } else { self.advance_preview_clock() };
+        let camera_moving = !still && camera_has_moved(self.last_camera_pos, camera_pos, self.last_inv_view_proj, inv_view_proj);
+        if !still {
+            self.last_camera_pos = Some(camera_pos);
+            self.last_inv_view_proj = Some(inv_view_proj);
+        }
         if self.clouds_enabled_frame {
             if let Some(clouds) = &mut self.clouds {
                 let project_s = project_seconds(settings);
@@ -1298,14 +1380,15 @@ impl AtmosphereLink {
                     if decision.cancel_pending {
                         clouds.cancel_pending();
                     }
-                    if decision.should_bake {
+                    let (cloud_budget, shadow_budget) = cloud_preview_budget(camera_moving, completed_once);
+                    if decision.should_bake && (cloud_budget > 0 || shadow_budget > 0) {
                         let params = params_with_wind_and_time(settings, decision.baked_wind, decision.baked_time_s as f32);
                         let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
                         let frame = CloudsUniform::new(&params, &lighting)
                             .with_march(plan.steps.cloud, plan.steps.cloud_light)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                             .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
-                        let run = clouds.encode(queue, encoder, &frame, key);
+                        let run = clouds.encode_with_budget(queue, encoder, &frame, key, cloud_budget, shadow_budget);
                         if run.completed {
                             transition.finish_generation(current, seconds);
                         }
@@ -1785,5 +1868,17 @@ mod tests {
             assert!(d.should_bake);
             assert_eq!(d.baked_wind, [10.0, 0.0], "baked_wind mudou no arranque frio (passo {step})");
         }
+
+        // Orçamento da prévia por estado de câmera + canonização de -0.0 na assinatura.
+        assert_eq!(cloud_preview_budget(true, true), (0, 0));
+        assert_eq!(cloud_preview_budget(true, false), (CLOUD_PREVIEW_BLOCKS_MOVING_COLD, 1));
+        assert_eq!(cloud_preview_budget(false, false), (CLOUD_PREVIEW_BLOCKS_COLD, 4));
+        assert_eq!(
+            cloud_preview_budget(false, true),
+            (CLOUD_PREVIEW_BLOCKS_STILL, CLOUD_PREVIEW_SHADOW_BLOCKS_STILL)
+        );
+        let st = settings();
+        let steps = steps_for_tier(Tier::Medium);
+        assert_eq!(cloud_target_signature(&st, steps, [-0.0, 0.0]), cloud_target_signature(&st, steps, [0.0, -0.0]));
     }
 }
