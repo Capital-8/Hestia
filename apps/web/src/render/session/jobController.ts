@@ -79,6 +79,7 @@ export class ControladorStill {
         totalUnits: null,
         accepted: false,
         cancelRequested: false,
+        stopRequested: false,
         terminal: null,
         startedAt: this.acoes.relogio.agora(),
         deadlineMs: pins.deadlineMs ?? this.acoes.deadlineMs ?? JOB_DEADLINE_PADRAO_MS,
@@ -103,6 +104,18 @@ export class ControladorStill {
     if (!job || job.terminal || job.cancelRequested) return;
     job.cancelRequested = true;
     this.acoes.enviar({ t: 'render.cancel', jobId: job.jobId });
+    this.acoes.notificar();
+  }
+
+  /**
+   * "Parar e salvar" (W35a): encerra a acumulação no próximo quadro e grava com a qualidade já
+   * obtida. O terminal continua sendo `render.job.done`; repetir o clique é no-op.
+   */
+  pararESalvar(): void {
+    const job = this.job;
+    if (!job || job.terminal || job.stopRequested || job.cancelRequested) return;
+    job.stopRequested = true;
+    this.acoes.enviar({ t: 'render.job.stop', jobId: job.jobId });
     this.acoes.notificar();
   }
 

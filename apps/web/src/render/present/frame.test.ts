@@ -60,6 +60,15 @@ describe('prepararRgba', () => {
     expect([...destino]).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
+  it('W36: quadro sRGB com tons escuros não passa pela LUT (o tonemap já codificou)', () => {
+    // 13/22/28 são os níveis que a quantização linear antiga gerava para a mesma penumbra; se a
+    // prévia aplicasse a LUT de novo eles subiriam para ~59/75/85 e o escuro clarearia.
+    const pixels = Uint8Array.from([13, 22, 28, 255]);
+    const destino = new Uint8ClampedArray(4);
+    expect(prepararRgba(quadro({ width: 1, height: 1, colorSpace: 'srgb', pixels }), destino)).toBe(true);
+    expect([...destino]).toEqual([13, 22, 28, 255]);
+  });
+
   it('troca BGRA→RGBA sem perder alpha', () => {
     const pixels = Uint8Array.from([10, 20, 30, 255, 40, 50, 60, 128]);
     const destino = new Uint8ClampedArray(8);
@@ -110,6 +119,20 @@ describe('ApresentadorCanvas2d', () => {
     expect(canvas.height).toBe(2);
     apresentador.desenhar(quadro({ width: 4, height: 2, pixels: new Uint8Array(32) }));
     expect(desenhos.at(-1)).toMatchObject({ width: 4, height: 2 });
+  });
+
+  it('W33a: no palco adota a resolução do quadro (1,0 ou 0,5) para putImageData 1:1', () => {
+    const { canvas, desenhos } = canvasFalso();
+    canvas.width = 1920;
+    canvas.height = 1080;
+    const apresentador = new ApresentadorCanvas2d(canvas, canvas.getContext('2d')!, undefined, true);
+    expect(apresentador.desenhar(quadro({ width: 960, height: 540, pixels: new Uint8Array(960 * 540 * 4) }))).toBe(true);
+    expect(canvas.width).toBe(960);
+    expect(canvas.height).toBe(540);
+    expect(desenhos[0]).toMatchObject({ width: 960, height: 540 });
+    expect(apresentador.desenhar(quadro({ frameId: 2, width: 1920, height: 1080, pixels: new Uint8Array(1920 * 1080 * 4) }))).toBe(true);
+    expect(canvas.width).toBe(1920);
+    expect(canvas.height).toBe(1080);
   });
 
   it('não troca o buffer do palco pela resolução do quadro (B6)', () => {

@@ -43,7 +43,7 @@
     "quality": { "atmosphere": "high", "shadows": "medium", "textures": "16k", "capture": "max", "denoise": "no" },
     "shadows": { "enabled": "true", "quality": "ultra", "sharpness": 2, "cloudShadow": 1 },
     "ground": { "mode": "grass", "color": "#12345", "roughness": 9 },
-    "output": { "width": 9000, "height": 640, "formats": ["png", "jpg"], "samples": 1, "alpha": "maybe", "basename": "../saida.png" },
+    "output": { "width": 9000, "height": 640, "formats": ["png", "jpg"], "samples": 65537, "alpha": "maybe", "basename": "../saida.png" },
     "materialOverrides": {
       "mat_fixture": { "color": "red", "gloss": 2, "opacity": -1, "textureMapping": "x", "futureParam": true }
     }

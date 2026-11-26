@@ -20,6 +20,7 @@ import {
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
+import { pastaDeRendersDoProjeto } from '../captura/pasta.ts';
 import {
   perfilDoHost,
   useRenderView,
@@ -28,8 +29,9 @@ import {
 } from '../../editor/renderView.ts';
 import { lerCascaRender, guardarCascaRender, limparCascaRender } from '../../editor/renderViewSessao.ts';
 import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
-import { RenderSessionStore, type OpcoesSessaoRender } from '../session/store.ts';
+import { RenderSessionStore } from '../session/store.ts';
 import type { RenderSessionSnapshot } from '../session/types.ts';
+import { capturaDoSnapshot, chaveDaVisibilidadeTemporaria3D, janelaPadrao, assinarProjetoDoRender, type JanelaEventos, type OpcoesIntegracao } from './sessaoViewTipos.ts';
 import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
 import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { supervisorDaView } from '../supervisor.ts';
@@ -37,59 +39,18 @@ import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
+import { gravarMetadadosDoResultado, refazerCaptura, resolverPastaCapturas } from './capturaSessao.ts';
 import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
 import { criarDiagDeSessao, diag } from './diagRender.ts';
-import {
-  formatosDaCaptura,
-  montarCenaDoProjeto,
-  montarSettingsComPatch,
-  montarSettingsDoProjeto,
-  rascunhoDeCaptura,
-} from './cenaHost.ts';
+import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
 const INTERVALO_CENA_MS = 400;
 
-/**
- * A5: chave do estado temporário da vista 3D. Hide temporário, isolamento e Reveal vivem no estado de interface (não no
- * projeto), então uma mudança neles precisa republicar a cena do render como qualquer edição.
- */
-function chaveDaVisibilidadeTemporaria3D(st: ReturnType<typeof useUi.getState>): string {
-  return JSON.stringify(st.viewTemp['3d'] ?? null);
-}
-
 // As projeções casca/palco ficam em `capacidadesView.ts` (limite de linhas); seguem exportadas daqui para quem já importa.
 export { backendDaCasca, capacidadesDaSessao, capacidadesDoStage, deveAbrirSessaoDaView, motivoSessaoIndisponivel } from './capacidadesView.ts';
-
-export interface OpcoesIntegracao {
-  /** Sessão injetada (teste); default = `RenderSessionStore` real. */
-  criarSessao?: (perfil: RenderPerfil) => RenderSessionStore;
-  perfil?: RenderPerfil;
-  /** Opções extra da sessão (relógio/teste). */
-  opcoesSessao?: OpcoesSessaoRender;
-  /** Debounce do snapshot quando o projeto muda (default 400 ms). */
-  intervaloCenaMs?: number;
-  /** Debounce da gravação da casca/câmera (default 250 ms; F5 sempre grava na hora). */
-  intervaloPersistenciaMs?: number;
-  /** Alvo de `pagehide`/`beforeunload` (teste); default = `globalThis` quando tiver ouvintes. */
-  janela?: JanelaEventos | null;
-  /** F1.17: no web o quadro vem do worker WebGPU; sem ele a sessão não deve esperar 60 s. */
-  temWorkerWeb?: boolean;
-}
-
-/** O mínimo de `Window` usado para gravar a casca no F5 (injetável no teste em Node). */
-export interface JanelaEventos {
-  addEventListener(tipo: string, ouvinte: () => void): void;
-  removeEventListener(tipo: string, ouvinte: () => void): void;
-}
-
-function janelaPadrao(): JanelaEventos | null {
-  const w = globalThis as unknown as Partial<JanelaEventos>;
-  return typeof w.addEventListener === 'function' && typeof w.removeEventListener === 'function'
-    ? (w as JanelaEventos)
-    : null;
-}
+export type { JanelaEventos, OpcoesIntegracao } from './sessaoViewTipos.ts';
 
 /** Dono do ciclo abrir/fechar da view; uma instância por app (a câmera sobrevive ao fechar a aba). */
 export class IntegracaoRenderView {
@@ -108,6 +69,8 @@ export class IntegracaoRenderView {
   private aberto = false;
   private jaAbriu = false;
   private capturaPendente = false;
+  /** W35b: último job cujo `.json` já foi gravado (evita reescrever a cada snapshot `done`). */
+  private jobMetadadosGravado: string | null = null;
   /** W10: sidecar/cena aquecidos no ocioso e cache da cena (abertura reaproveita em vez de pagar a `ModelScene`). */
   private readonly abertura: AberturaQuente;
   private readonly perfil: RenderPerfil;
@@ -126,7 +89,7 @@ export class IntegracaoRenderView {
         perfil,
         viewId: 'render',
         nomeShm: null,
-        ...(perfil === 'desktop' ? { pastaSaidaPadrao: () => portaRenderDoDesktop().pastaSaidaPadrao() } : {}),
+        ...(perfil === 'desktop' ? { pastaSaidaPadrao: () => resolverPastaCapturas() } : {}),
       }));
     this.intervaloCenaMs = opcoes.intervaloCenaMs ?? INTERVALO_CENA_MS;
     this.intervaloPersistenciaMs = opcoes.intervaloPersistenciaMs ?? 250;
@@ -200,7 +163,7 @@ export class IntegracaoRenderView {
       projectId: projectIdDoProjeto(editor.project),
     });
     useRenderView.setState({ elements: cena.entities.length });
-    this.assinaturaProjeto = editor.store.subscribe(() => this.agendarCena());
+    this.assinaturaProjeto = assinarProjetoDoRender(editor.store, () => editor.project, () => this.agendarCena(), () => this.atualizarSettings());
     // W8: o catálogo pode chegar depois da abertura; quando chega, a cena é republicada com texturas.
     this.assinaturaCatalogo = aoCarregarCatalogo(() => this.agendarCena());
     // A5: ocultar/isolate/Reveal da vista 3D não mudam o projeto; sem esta assinatura o render só veria a mudança de
@@ -213,11 +176,20 @@ export class IntegracaoRenderView {
       this.agendarCena();
     });
     this.jaAbriu = true;
+    // W35b: capturas na pasta do projeto (`<projeto>/Renders`); sem projeto salvo, o rascunho do
+    // projeto (ou o fallback de Documentos) decide. A criação/canonicalização é do host: dispara
+    // já, e o primeiro still só acontece depois do handshake e do primeiro frame.
+    const projetoPasta = editor.pastaDoProjetoParaRender();
+    const dirProjeto = pastaDeRendersDoProjeto(projetoPasta);
+    if (dirProjeto && !this.sessaoInjetada && this.perfil === 'desktop') {
+      void portaRenderDoDesktop().pastaCapturas?.(projetoPasta).catch(() => undefined);
+    }
+    const rascunho = rascunhoDeCaptura(editor.project);
     void store.abrir({
       cena: cenaEnviavel(cena),
       settings,
       ...(camera ? { camera } : {}),
-      captureDraft: rascunhoDeCaptura(editor.project),
+      captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
     });
     void this.prepararTexturas(cena);
   }
@@ -408,12 +380,22 @@ export class IntegracaoRenderView {
         const limites = this.perfil === 'desktop' ? RENDER_DESKTOP_LIMITS : RENDER_WEB_LIMITS;
         store.iniciarStill({ ...rascunho, formats: formatosDaCaptura(rascunho.formats ?? [], announcedFormats({ limits: limites })) });
       },
+      cancelarCaptura: () => this.store?.cancelarStill(),
+      pararSalvarCaptura: () => this.store?.pararESalvarStill(),
       pausar: () => this.store?.pausar(),
       retomar: () => this.store?.retomar(),
       abrirGaleria: () => this.store?.abrirGaleria(),
       fecharGaleria: () => this.store?.fecharGaleria(),
       precisaConfirmacaoFechamento: () => this.store?.precisaConfirmacaoFechamento() ?? false,
       fecharSessao: () => this.fechar(),
+      refazerCaptura: (meta) => refazerCaptura(meta, {
+        definirCamera: (camera) => this.definirCamera(camera),
+        atualizarSettings: () => this.atualizarSettings(),
+        capturar: () => {
+          this.capturaPendente = true;
+          this.acoes().capturar();
+        },
+      }),
     };
   }
 
@@ -520,7 +502,13 @@ export class IntegracaoRenderView {
       navMode: snap.navMode,
       message: snap.error ? snap.error.message : etapa,
       capacidades: capacidadesDaSessao(snap, this.perfil),
+      capture: capturaDoSnapshot(snap),
     });
+    // W35b: metadados ao lado do arquivo no terminal `done` (uma vez por job).
+    if (snap.state === 'done' && snap.job && snap.result && snap.job.jobId !== this.jobMetadadosGravado) {
+      this.jobMetadadosGravado = snap.job.jobId;
+      void gravarMetadadosDoResultado(snap);
+    }
     // A galeria pode ter sido aberta antes de a sessão chegar em `preview` (faixa/atalho): aplica a
     // pausa de galeria só agora, sem tocar numa pausa manual (`FLUXO §3.2`).
     if (s.gallery && snap.state === 'preview' && snap.pauseReason === null) this.store?.abrirGaleria();

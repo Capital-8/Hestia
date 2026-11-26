@@ -15,17 +15,18 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 /// Últimas linhas de `stderr` guardadas para o relatório de erro (`ARQUITETURA-RUST §3.6`).
 pub const STDERR_MAX_LINHAS: usize = 200;
@@ -53,6 +54,16 @@ const CAPTURA_NOME_MAX_CHARS: usize = 120;
 const CAPTURA_BYTES_MAX: u64 = 64 * 1024 * 1024;
 /// W10c: a galeria recebe no máximo 500 capturas por listagem (mais novas primeiro).
 const CAPTURAS_LISTA_MAX: usize = 500;
+/// W35b: subpasta de capturas dentro da pasta do projeto (`<pasta do projeto>/Renders`).
+const PASTA_RENDERS: &str = "Renders";
+/// W35b: sufixo do arquivo de metadados ao lado da imagem (`<imagem>.json`).
+const METADADOS_SUFIXO: &str = ".json";
+/// W35b: teto do JSON de metadados lido/gravado (câmera + atmosfera cabem com folga).
+const METADADOS_BYTES_MAX: u64 = 64 * 1024;
+/// W35b: arquivo de preferências da saída (`ultimaPasta`, `salvarSemPerguntar`).
+const ARQUIVO_PREFERENCIAS_SAIDA: &str = "render-preferencias.json";
+/// W35b: versão do formato dos metadados da captura.
+const METADADOS_VERSAO: u32 = 1;
 
 /// Estado do processo supervisionado. `filho = None` significa que não há processo nosso vivo.
 #[derive(Default)]
@@ -705,6 +716,63 @@ fn pasta_saida_padrao_em(base: &std::path::Path) -> Result<String, String> {
         .ok_or_else(|| "a pasta de saída padrão não é UTF-8".to_owned())
 }
 
+/// Pasta do projeto aberto, como o webview a conhece: raiz da biblioteca (ou local do
+/// "Salvar como…") + nome da pasta. Os dois campos são validados antes de tocar no disco.
+#[derive(Debug, Clone, Deserialize)]
+pub struct PastaProjeto {
+    pub raiz: String,
+    pub pasta: String,
+}
+
+/// Nome de pasta de projeto aceito: um único segmento, sem `..`, separadores ou drive.
+fn validar_pasta_projeto(pasta: &str) -> Result<(), String> {
+    if pasta.is_empty() || pasta == "." || pasta == ".." {
+        return Err(format!("nome de pasta do projeto inválido: {pasta:?}"));
+    }
+    if pasta.contains('/') || pasta.contains('\\') || pasta.contains(':') {
+        return Err("a pasta do projeto é um único segmento, sem separadores".to_owned());
+    }
+    Ok(())
+}
+
+/// W35b: `<raiz>/<pasta>/Renders`, criada se faltar e canonicalizada. Função pura (o teste usa
+/// pastas temporárias): a raiz precisa ser absoluta e a pasta do projeto já existir.
+fn pasta_capturas_do_projeto_em(raiz: &Path, pasta: &str) -> Result<PathBuf, String> {
+    validar_pasta_projeto(pasta)?;
+    if !raiz.is_absolute() {
+        return Err(format!("a raiz do projeto precisa ser absoluta: {}", raiz.display()));
+    }
+    if !raiz.is_dir() {
+        return Err(format!("a raiz do projeto não existe: {}", raiz.display()));
+    }
+    let pasta_projeto = raiz.join(pasta);
+    if !pasta_projeto.is_dir() {
+        return Err(format!("a pasta do projeto não existe: {}", pasta_projeto.display()));
+    }
+    let renders = pasta_projeto.join(PASTA_RENDERS);
+    std::fs::create_dir_all(&renders).map_err(|e| format!("não foi possível criar {}: {e}", renders.display()))?;
+    std::fs::canonicalize(&renders).map_err(|e| format!("não foi possível resolver {}: {e}", renders.display()))
+}
+
+/// Pasta de capturas pedida pela interface: a do projeto quando há uma; senão o padrão do app.
+fn resolver_pasta_capturas(app: &AppHandle, projeto: Option<&PastaProjeto>) -> Result<PathBuf, String> {
+    match projeto {
+        Some(projeto) => pasta_capturas_do_projeto_em(Path::new(&projeto.raiz), &projeto.pasta),
+        None => pasta_saida_do_app(app),
+    }
+}
+
+/// W35b: pasta de capturas do projeto (`<projeto>/Renders`) ou a padrão do app, já criada.
+#[tauri::command]
+pub async fn render_pasta_capturas(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
+        caminho_utf8(&pasta)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao resolver a pasta de capturas: {e}"))?
+}
+
 /// Pasta padrão das capturas do render no desktop (`<Documentos>/Hestia/Renderizacoes`), criada se
 /// faltar. É a única raiz que os comandos da galeria (W10c) conhecem.
 fn pasta_saida_do_app(app: &AppHandle) -> Result<PathBuf, String> {
@@ -824,12 +892,123 @@ pub async fn render_gravar_textura(app: AppHandle, nome: String, bytes: Vec<u8>)
 }
 
 /// Metadados de uma captura para a galeria (W10c), nunca o conteúdo.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapturaInfo {
     pub nome: String,
     pub tamanho_bytes: u64,
     pub modificado_epoch_ms: u64,
+    /// W35b: metadados gravados ao lado (`<nome>.json`), quando existem e são válidos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadados: Option<CapturaMetadados>,
+}
+
+/// Ponto 3D dos metadados (câmera e vetores da pose).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaVetor {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+/// Pose da câmera no momento da captura (mesma forma de `render.camera` do fio).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaCamera {
+    pub projection: String,
+    pub position: MetaVetor,
+    pub target: MetaVetor,
+    pub up: MetaVetor,
+    pub fov_y: f64,
+    pub ortho_height: f64,
+    pub near: f64,
+    pub far: f64,
+}
+
+/// Data, hora e local do sol usados na captura (`render.atmosphere`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaAtmosfera {
+    pub date: String,
+    pub time_of_day: f64,
+    pub time_zone: f64,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub true_north_offset: f64,
+}
+
+/// Nuvens do céu (`render.atmosphere.clouds`), guardadas inteiras para o "Refazer".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaNuvens {
+    pub auto: bool,
+    pub density: f64,
+    pub variety: f64,
+    pub cirrus: f64,
+    pub contrails: f64,
+    pub base_height: f64,
+    pub thickness: f64,
+    pub offset_x: f64,
+    pub offset_z: f64,
+}
+
+/// Qualidade e amostras do still.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaQualidade {
+    pub capture: String,
+    pub atmosphere: String,
+    pub shadows: String,
+    pub denoise: bool,
+    pub samples: u32,
+    pub preview: String,
+    #[serde(rename = "temporalAA")]
+    pub temporal_aa: bool,
+}
+
+/// Resolução efetiva do arquivo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaResolucao {
+    pub largura: u32,
+    pub altura: u32,
+}
+
+/// Vista salva da câmera (`render.views`) que corresponde à pose, quando existe.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaVista {
+    pub slot: u32,
+}
+
+/// W35b: `<imagem>.json` ao lado da captura. Tudo que o "Refazer este render" precisa e um
+/// retrato do que foi renderizado; nenhum pixel trafega.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapturaMetadados {
+    pub versao: u32,
+    pub criado_em_epoch_ms: u64,
+    pub imagem: String,
+    pub formato: String,
+    pub resolucao: MetaResolucao,
+    pub camera: MetaCamera,
+    pub atmosfera: MetaAtmosfera,
+    pub nuvens: MetaNuvens,
+    pub qualidade: MetaQualidade,
+    pub projeto_nome: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vista: Option<MetaVista>,
+}
+
+/// Preferências da saída de capturas (W35b), guardadas na configuração do app.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferenciasSaida {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ultima_pasta: Option<String>,
+    #[serde(default)]
+    pub salvar_sem_perguntar: bool,
 }
 
 /// Extensão aceita pela galeria: `png` (sRGB) ou `exr` (linear), sem diferenciar maiúsculas.
@@ -922,10 +1101,14 @@ fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String>
             nome,
             tamanho_bytes: meta.len(),
             modificado_epoch_ms: modificado_epoch_ms(&meta),
+            metadados: None,
         });
     }
     capturas.sort_by(|a, b| b.modificado_epoch_ms.cmp(&a.modificado_epoch_ms).then_with(|| a.nome.cmp(&b.nome)));
     capturas.truncate(CAPTURAS_LISTA_MAX);
+    for captura in &mut capturas {
+        captura.metadados = ler_metadados_em(&pasta, &captura.nome).ok().flatten();
+    }
     Ok(capturas)
 }
 
@@ -957,11 +1140,301 @@ fn excluir_captura_em(dir: &std::path::Path, nome: &str) -> Result<(), String> {
     std::fs::remove_file(&caminho).map_err(|e| format!("não foi possível excluir {nome}: {e}"))
 }
 
-/// Lista as capturas da pasta padrão para a galeria (W10c): metadados só, nunca bytes.
+/// Caminho do `.json` de metadados de uma captura dentro da pasta canônica.
+fn caminho_metadados(pasta_canonica: &Path, imagem: &str) -> Result<PathBuf, String> {
+    validar_nome_captura(imagem)?;
+    Ok(pasta_canonica.join(format!("{imagem}{METADADOS_SUFIXO}")))
+}
+
+/// W35b: grava `<imagem>.json` (atômico) ao lado da captura. O nome do arquivo e o formato são
+/// fixados pelo host; o JSON do front não pode apontar para outro arquivo.
+fn gravar_metadados_em(pasta: &Path, imagem: &str, mut metadados: CapturaMetadados) -> Result<(), String> {
+    let pasta = pasta_de_capturas(pasta)?;
+    let destino = caminho_metadados(&pasta, imagem)?;
+    metadados.versao = METADADOS_VERSAO;
+    metadados.imagem = imagem.to_owned();
+    metadados.formato = extensao_captura(imagem).unwrap_or("png").to_owned();
+    let json = serde_json::to_string_pretty(&metadados).map_err(|e| format!("metadados inválidos: {e}"))?;
+    if json.len() as u64 > METADADOS_BYTES_MAX {
+        return Err(format!("metadados acima do limite de {METADADOS_BYTES_MAX} bytes"));
+    }
+    let parcial = pasta.join(format!(".{imagem}{METADADOS_SUFIXO}.part"));
+    std::fs::write(&parcial, json.as_bytes()).map_err(|e| format!("não foi possível escrever {}: {e}", parcial.display()))?;
+    #[cfg(windows)]
+    let _ = std::fs::remove_file(&destino);
+    if let Err(erro) = std::fs::rename(&parcial, &destino) {
+        let _ = std::fs::remove_file(&parcial);
+        return Err(format!("não foi possível publicar {}: {erro}", destino.display()));
+    }
+    Ok(())
+}
+
+/// W35b: lê `<imagem>.json`; ausente ou ilegível devolve `None` (a galeria nunca quebra por um
+/// arquivo de metadados corrompido).
+fn ler_metadados_em(pasta: &Path, imagem: &str) -> Result<Option<CapturaMetadados>, String> {
+    let pasta = pasta_de_capturas(pasta)?;
+    let caminho = caminho_metadados(&pasta, imagem)?;
+    let meta = match std::fs::metadata(&caminho) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("não foi possível medir {}: {e}", caminho.display())),
+    };
+    if !meta.is_file() || meta.len() > METADADOS_BYTES_MAX {
+        return Ok(None);
+    }
+    let texto = std::fs::read_to_string(&caminho).map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
+    Ok(serde_json::from_str(&texto).ok())
+}
+
+/// W35b: grava os metadados de uma captura na pasta de saída efetiva (`output.dir` do still).
 #[tauri::command]
-pub async fn render_listar_capturas(app: AppHandle) -> Result<Vec<CapturaInfo>, String> {
+pub async fn render_gravar_metadados(pasta: String, imagem: String, metadados: CapturaMetadados) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || gravar_metadados_em(Path::new(&pasta), &imagem, metadados))
+        .await
+        .map_err(|e| format!("falha interna ao gravar os metadados: {e}"))?
+}
+
+/// W35b: lê os metadados de uma captura da pasta do projeto (ou do padrão quando não há projeto).
+#[tauri::command]
+pub async fn render_ler_metadados(app: AppHandle, projeto: Option<PastaProjeto>, imagem: String) -> Result<Option<CapturaMetadados>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pasta = pasta_saida_do_app(&app)?;
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
+        ler_metadados_em(&pasta, &imagem)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao ler os metadados: {e}"))?
+}
+
+/// Arquivo de preferências da saída (config do app), criado ao gravar.
+fn arquivo_preferencias(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| format!("sem a pasta de configuração do app: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("não foi possível criar {}: {e}", dir.display()))?;
+    Ok(dir.join(ARQUIVO_PREFERENCIAS_SAIDA))
+}
+
+/// Lê as preferências; arquivo ausente/corrompido cai no padrão (não pergunta nada ao usuário).
+fn ler_preferencias_em(arquivo: &Path) -> PreferenciasSaida {
+    std::fs::read_to_string(arquivo)
+        .ok()
+        .and_then(|texto| serde_json::from_str(&texto).ok())
+        .unwrap_or_default()
+}
+
+fn gravar_preferencias_em(arquivo: &Path, prefs: &PreferenciasSaida) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(prefs).map_err(|e| format!("preferências inválidas: {e}"))?;
+    std::fs::write(arquivo, json.as_bytes()).map_err(|e| format!("não foi possível gravar {}: {e}", arquivo.display()))
+}
+
+/// Preferências da saída de capturas (`ultimaPasta`, `salvarSemPerguntar`).
+#[tauri::command]
+pub fn render_preferencias_ler(app: AppHandle) -> Result<PreferenciasSaida, String> {
+    Ok(ler_preferencias_em(&arquivo_preferencias(&app)?))
+}
+
+/// Grava só a opção "salvar automaticamente sem perguntar" (a última pasta é atualizada ao salvar).
+#[tauri::command]
+pub fn render_preferencias_gravar(app: AppHandle, salvar_sem_perguntar: bool) -> Result<(), String> {
+    let arquivo = arquivo_preferencias(&app)?;
+    let mut prefs = ler_preferencias_em(&arquivo);
+    prefs.salvar_sem_perguntar = salvar_sem_perguntar;
+    gravar_preferencias_em(&arquivo, &prefs)
+}
+
+/// Pasta inicial do diálogo "Salvar como…": a última usada (quando ainda existe) ou a pasta de
+/// capturas do projeto. Função pura para o teste conferir a preferência com caminhos literais.
+fn pasta_inicial_salvar(ultima: Option<&str>, pasta_capturas: Option<&Path>) -> Option<PathBuf> {
+    if let Some(ultima) = ultima {
+        let caminho = PathBuf::from(ultima);
+        if caminho.is_dir() {
+            return Some(caminho);
+        }
+    }
+    pasta_capturas.filter(|pasta| pasta.is_dir()).map(Path::to_path_buf)
+}
+
+/// Copia a captura e o `.json` de metadados para o destino, criando a pasta quando faltar. Devolve
+/// o caminho final (com a extensão da origem quando o usuário não digitou uma).
+fn copiar_captura_para(origem: &Path, destino: &Path) -> Result<PathBuf, String> {
+    let pasta_destino = destino.parent().ok_or_else(|| format!("destino inválido: {}", destino.display()))?;
+    std::fs::create_dir_all(pasta_destino).map_err(|e| format!("não foi possível criar {}: {e}", pasta_destino.display()))?;
+    let mut final_ = destino.to_path_buf();
+    if final_.extension().is_none() {
+        let extensao = origem.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "png".to_owned());
+        final_.set_extension(extensao);
+    }
+    std::fs::copy(origem, &final_).map_err(|e| format!("não foi possível salvar {}: {e}", final_.display()))?;
+    let nome_origem = origem.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let metadados = origem.with_file_name(format!("{nome_origem}{METADADOS_SUFIXO}"));
+    if metadados.is_file() {
+        let nome_destino = final_.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let destino_meta = final_.with_file_name(format!("{nome_destino}{METADADOS_SUFIXO}"));
+        let _ = std::fs::copy(&metadados, &destino_meta);
+    }
+    Ok(final_)
+}
+
+/// W35b: "Salvar como…" de uma captura. Com a preferência ligada e uma última pasta válida, copia
+/// sem perguntar; senão abre o diálogo do sistema já na última pasta (ou na pasta do projeto).
+#[tauri::command]
+pub async fn render_salvar_captura_como(app: AppHandle, projeto: Option<PastaProjeto>, imagem: String) -> Result<Option<String>, String> {
+    let app_dialogo = app.clone();
+    let pasta_origem = {
+        let app_origem = app.clone();
+        let projeto_origem = projeto.clone();
+        tauri::async_runtime::spawn_blocking(move || resolver_pasta_capturas(&app_origem, projeto_origem.as_ref()))
+            .await
+            .map_err(|e| format!("falha interna ao resolver a captura: {e}"))??
+    };
+    let origem = captura_no_disco(&pasta_origem, &imagem)?;
+    let arquivo_prefs = arquivo_preferencias(&app)?;
+    let prefs = ler_preferencias_em(&arquivo_prefs);
+    let inicial = pasta_inicial_salvar(prefs.ultima_pasta.as_deref(), Some(&pasta_origem));
+    let destino = if prefs.salvar_sem_perguntar && inicial.is_some() {
+        let pasta = inicial.expect("verificado acima");
+        Some(pasta.join(imagem.clone()))
+    } else {
+        let mut dialogo = app_dialogo.dialog().file().set_file_name(&imagem);
+        if let Some(pasta) = inicial {
+            dialogo = dialogo.set_directory(pasta);
+        }
+        match tauri::async_runtime::spawn_blocking(move || dialogo.blocking_save_file())
+            .await
+            .map_err(|e| format!("diálogo de salvar falhou: {e}"))?
+        {
+            Some(caminho) => Some(caminho.into_path().map_err(|e| format!("caminho inválido: {e}"))?),
+            None => None,
+        }
+    };
+    let Some(destino) = destino else {
+        return Ok(None);
+    };
+    let final_ = copiar_captura_para(&origem, &destino)?;
+    if let Some(pai) = final_.parent() {
+        let mut novo = prefs;
+        novo.ultima_pasta = Some(pai.to_string_lossy().to_string());
+        let _ = gravar_preferencias_em(&arquivo_prefs, &novo);
+    }
+    Ok(Some(final_.to_string_lossy().to_string()))
+}
+
+/// Abre uma pasta no gerenciador de arquivos do sistema (sem shell do webview).
+fn abrir_pasta_no_sistema(pasta: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut comando = Command::new("explorer");
+    #[cfg(target_os = "macos")]
+    let mut comando = Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut comando = Command::new("xdg-open");
+    comando
+        .arg(pasta)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("não foi possível abrir {}: {e}", pasta.display()))
+}
+
+/// W35b: abre no sistema a pasta de capturas do projeto (ou a padrão).
+#[tauri::command]
+pub async fn render_abrir_pasta(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
+        abrir_pasta_no_sistema(&pasta)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao abrir a pasta: {e}"))?
+}
+
+/// Nome livre numa pasta, sem sobrescrever: `a.png` → `a-2.png` → `a-3.png`…
+fn nome_livre_em(pasta: &Path, nome: &str) -> String {
+    let candidato = pasta.join(nome);
+    if !candidato.exists() {
+        return nome.to_owned();
+    }
+    let (base, extensao) = match nome.rsplit_once('.') {
+        Some((base, extensao)) => (base, Some(extensao)),
+        None => (nome, None),
+    };
+    for n in 2..10_000_u32 {
+        let novo = match extensao {
+            Some(extensao) => format!("{base}-{n}.{extensao}"),
+            None => format!("{base}-{n}"),
+        };
+        if !pasta.join(&novo).exists() {
+            return novo;
+        }
+    }
+    nome.to_owned()
+}
+
+/// W35b: move as capturas (imagem + `.json`) da pasta padrão para a do projeto sem sobrescrever.
+/// Devolve quantas imagens foram movidas; metadados acompanham o novo nome.
+fn mover_capturas_entre(origem: &Path, destino: &Path) -> Result<u32, String> {
+    let origem = pasta_de_capturas(origem)?;
+    let destino = pasta_de_capturas(destino)?;
+    if origem == destino {
+        return Ok(0);
+    }
+    let entradas = std::fs::read_dir(&origem).map_err(|e| format!("não foi possível listar {}: {e}", origem.display()))?;
+    let mut movidas = 0_u32;
+    for entrada in entradas.flatten() {
+        let Ok(nome) = entrada.file_name().into_string() else { continue };
+        if validar_nome_captura(&nome).is_err() {
+            continue;
+        }
+        let Ok(tipo) = entrada.file_type() else { continue };
+        if !tipo.is_file() || tipo.is_symlink() {
+            continue;
+        }
+        let novo_nome = nome_livre_em(&destino, &nome);
+        let de = origem.join(&nome);
+        let para = destino.join(&novo_nome);
+        if std::fs::rename(&de, &para).is_err() {
+            continue;
+        }
+        let meta_de = origem.join(format!("{nome}{METADADOS_SUFIXO}"));
+        if meta_de.is_file() {
+            if novo_nome != nome {
+                if let Ok(Some(mut metadados)) = ler_metadados_em(&origem, &nome) {
+                    metadados.imagem = novo_nome.clone();
+                    let _ = gravar_metadados_em(&destino, &novo_nome, metadados);
+                    let _ = std::fs::remove_file(&meta_de);
+                } else {
+                    let meta_para = destino.join(format!("{novo_nome}{METADADOS_SUFIXO}"));
+                    let _ = std::fs::rename(&meta_de, &meta_para);
+                }
+            } else {
+                let meta_para = destino.join(format!("{novo_nome}{METADADOS_SUFIXO}"));
+                let _ = std::fs::rename(&meta_de, &meta_para);
+            }
+        }
+        movidas += 1;
+    }
+    Ok(movidas)
+}
+
+/// W35b: "oferece mover" — leva as capturas antigas de `Documentos/Hestia/Renderizacoes` para a
+/// pasta do projeto depois que ele é salvo. Nunca sobrescreve.
+#[tauri::command]
+pub async fn render_mover_capturas_do_padrao(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<u32, String> {
+    let Some(projeto) = projeto else {
+        return Err("o projeto ainda não tem pasta para receber as capturas".to_owned());
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let destino = pasta_capturas_do_projeto_em(Path::new(&projeto.raiz), &projeto.pasta)?;
+        let origem = pasta_saida_do_app(&app)?;
+        mover_capturas_entre(&origem, &destino)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao mover as capturas: {e}"))?
+}
+
+/// Lista as capturas da pasta do projeto (ou da padrão) para a galeria: metadados só, nunca bytes.
+#[tauri::command]
+pub async fn render_listar_capturas(app: AppHandle, projeto: Option<PastaProjeto>) -> Result<Vec<CapturaInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         listar_capturas_em(&pasta)
     })
     .await
@@ -970,9 +1443,9 @@ pub async fn render_listar_capturas(app: AppHandle) -> Result<Vec<CapturaInfo>, 
 
 /// Bytes crus de uma captura (`Response`, sem base64/JSON), com teto de 64 MiB (W10c).
 #[tauri::command]
-pub async fn render_ler_captura(app: AppHandle, nome: String) -> Result<Response, String> {
+pub async fn render_ler_captura(app: AppHandle, nome: String, projeto: Option<PastaProjeto>) -> Result<Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pasta = pasta_saida_do_app(&app)?;
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         ler_captura_em(&pasta, &nome, CAPTURA_BYTES_MAX)
     })
     .await
@@ -982,9 +1455,9 @@ pub async fn render_ler_captura(app: AppHandle, nome: String) -> Result<Response
 
 /// Exclui uma captura do disco (o front confirma antes; W10c). Nome validado e contido na pasta.
 #[tauri::command]
-pub async fn render_excluir_captura(app: AppHandle, nome: String) -> Result<(), String> {
+pub async fn render_excluir_captura(app: AppHandle, nome: String, projeto: Option<PastaProjeto>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let pasta = pasta_saida_do_app(&app)?;
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
         excluir_captura_em(&pasta, &nome)
     })
     .await
@@ -1219,5 +1692,170 @@ mod tests {
         assert!(excluir_captura_em(&dir, "./x.png").is_err());
         assert!(excluir_captura_em(&dir, "..").is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── W35b: pasta do projeto, metadados, salvar como e mover ────────────────
+
+    fn metadados_de_teste(imagem: &str) -> CapturaMetadados {
+        CapturaMetadados {
+            versao: METADADOS_VERSAO,
+            criado_em_epoch_ms: 1_795_435_200_000,
+            imagem: imagem.to_owned(),
+            formato: "png".to_owned(),
+            resolucao: MetaResolucao { largura: 3840, altura: 2160 },
+            camera: MetaCamera {
+                projection: "perspective".to_owned(),
+                position: MetaVetor { x: 1.5, y: -2.25, z: 1.6 },
+                target: MetaVetor { x: 0.0, y: 0.0, z: 1.2 },
+                up: MetaVetor { x: 0.0, y: 0.0, z: 1.0 },
+                fov_y: 0.5235987755982988,
+                ortho_height: 0.0,
+                near: 0.05,
+                far: 500.0,
+            },
+            atmosfera: MetaAtmosfera {
+                date: "2026-11-26".to_owned(),
+                time_of_day: 18.5,
+                time_zone: -3.0,
+                latitude: -23.55,
+                longitude: -46.63,
+                true_north_offset: 12.0,
+            },
+            nuvens: MetaNuvens {
+                auto: false,
+                density: 0.4,
+                variety: 0.5,
+                cirrus: 0.3,
+                contrails: 0.0,
+                base_height: 1200.0,
+                thickness: 800.0,
+                offset_x: 0.0,
+                offset_z: 0.0,
+            },
+            qualidade: MetaQualidade {
+                capture: "capture".to_owned(),
+                atmosphere: "high".to_owned(),
+                shadows: "high".to_owned(),
+                denoise: false,
+                samples: 64,
+                preview: "balanced".to_owned(),
+                temporal_aa: true,
+            },
+            projeto_nome: "Casa da Praça".to_owned(),
+            vista: Some(MetaVista { slot: 3 }),
+        }
+    }
+
+    #[test]
+    fn pasta_do_projeto_e_renders_com_canonicalizacao_e_recusa_escapar() {
+        let raiz = pasta_temporaria("w35b-raiz");
+        let projeto = raiz.join("Casa da Praça");
+        std::fs::create_dir_all(&projeto).expect("pasta do projeto");
+        let canonica = std::fs::canonicalize(&raiz).expect("raiz canônica");
+        let pasta = pasta_capturas_do_projeto_em(&raiz, "Casa da Praça").expect("pasta do projeto");
+        assert_eq!(pasta, canonica.join("Casa da Praça").join("Renders"));
+        assert!(pasta.is_dir(), "Renders criada");
+        assert_eq!(pasta_capturas_do_projeto_em(&raiz, "Casa da Praça").expect("idempotente"), pasta);
+        for invalida in ["", ".", "..", "a/b", "a\\b", "C:"] {
+            assert!(pasta_capturas_do_projeto_em(&raiz, invalida).is_err(), "{invalida:?} deveria falhar");
+        }
+        assert!(pasta_capturas_do_projeto_em(&raiz, "nao-existe").is_err());
+        assert!(
+            pasta_capturas_do_projeto_em(std::path::Path::new("relativa"), "Casa").is_err(),
+            "raiz relativa é recusada"
+        );
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn fallback_sem_projeto_continua_em_documentos_hestia_renderizacoes() {
+        let base = pasta_temporaria("w35b-fallback");
+        let pasta = pasta_saida_padrao_em(&base).expect("pasta padrão");
+        assert_eq!(
+            pasta,
+            std::fs::canonicalize(&base).expect("base canônica").join("Hestia").join("Renderizacoes").to_str().expect("utf-8")
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn metadados_gravados_e_lidos_com_valores_literais() {
+        let dir = pasta_temporaria("w35b-meta");
+        gravar_captura(&dir, "render-20261126-183000.png", b"PNG!", 1_000);
+        gravar_metadados_em(&dir, "render-20261126-183000.png", metadados_de_teste("ignorado.png")).expect("grava");
+
+        let lido = ler_metadados_em(&dir, "render-20261126-183000.png").expect("lê").expect("existe");
+        assert_eq!(lido.imagem, "render-20261126-183000.png", "host fixa o nome real");
+        assert_eq!(lido.formato, "png");
+        assert_eq!(lido.resolucao, MetaResolucao { largura: 3840, altura: 2160 });
+        assert_eq!(lido.camera.position, MetaVetor { x: 1.5, y: -2.25, z: 1.6 });
+        assert_eq!(lido.camera.fov_y, 0.5235987755982988);
+        assert_eq!(lido.atmosfera.date, "2026-11-26");
+        assert_eq!(lido.atmosfera.time_of_day, 18.5);
+        assert_eq!(lido.atmosfera.latitude, -23.55);
+        assert_eq!(lido.nuvens.base_height, 1200.0);
+        assert_eq!(lido.qualidade.samples, 64);
+        assert!(lido.qualidade.temporal_aa);
+        assert_eq!(lido.vista, Some(MetaVista { slot: 3 }));
+        let texto = std::fs::read_to_string(dir.join("render-20261126-183000.png.json")).expect("json");
+        assert!(texto.contains("\"temporalAA\": true"), "{texto}");
+        assert!(texto.contains("\"trueNorthOffset\": 12.0"), "{texto}");
+
+        // JSON corrompido não derruba a listagem nem o "Refazer": vira `None`.
+        std::fs::write(dir.join("render-20261126-183000.png.json"), b"{quebrado").expect("corrompe");
+        assert_eq!(ler_metadados_em(&dir, "render-20261126-183000.png").expect("tolerante"), None);
+        let lista = listar_capturas_em(&dir).expect("lista");
+        assert_eq!(lista[0].metadados, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn listagem_ordenada_traz_metadados_da_imagem() {
+        let dir = pasta_temporaria("w35b-lista-meta");
+        gravar_captura(&dir, "a.png", b"a", 1_000);
+        gravar_captura(&dir, "b.png", b"b", 2_000);
+        gravar_metadados_em(&dir, "b.png", metadados_de_teste("b.png")).expect("grava b");
+        let lista = listar_capturas_em(&dir).expect("lista");
+        let nomes: Vec<&str> = lista.iter().map(|c| c.nome.as_str()).collect();
+        assert_eq!(nomes, vec!["b.png", "a.png"]);
+        assert_eq!(lista[0].metadados.as_ref().map(|m| m.imagem.as_str()), Some("b.png"));
+        assert_eq!(lista[1].metadados, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn salvar_como_usa_a_ultima_pasta_quando_ela_ainda_existe() {
+        let raiz = pasta_temporaria("w35b-salvar");
+        let ultima = raiz.join("Escolhida");
+        let projeto = raiz.join("Projeto");
+        std::fs::create_dir_all(&ultima).expect("ultima");
+        std::fs::create_dir_all(&projeto).expect("projeto");
+        assert_eq!(pasta_inicial_salvar(Some(ultima.to_str().expect("utf-8")), Some(&projeto)), Some(ultima.clone()));
+        // Última pasta apagada: cai na pasta de capturas do projeto.
+        assert_eq!(pasta_inicial_salvar(Some("/nao/existe/mais"), Some(&projeto)), Some(projeto.clone()));
+        // Sem preferência e sem projeto: sem pasta inicial (o diálogo abre onde o sistema quiser).
+        assert_eq!(pasta_inicial_salvar(None, None), None);
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn mover_capturas_do_padrao_leva_imagem_e_metadados_sem_sobrescrever() {
+        let origem = pasta_temporaria("w35b-mover-origem");
+        let destino = pasta_temporaria("w35b-mover-destino");
+        gravar_captura(&origem, "a.png", b"a", 1_000);
+        gravar_metadados_em(&origem, "a.png", metadados_de_teste("a.png")).expect("meta");
+        gravar_captura(&origem, "b.png", b"b", 2_000);
+        gravar_captura(&destino, "b.png", b"antigo", 500);
+        assert_eq!(mover_capturas_entre(&origem, &destino).expect("move"), 2);
+        assert!(destino.join("a.png").is_file());
+        assert!(destino.join("a.png.json").is_file());
+        assert_eq!(std::fs::read(destino.join("a.png")).expect("a"), b"a".to_vec());
+        assert_eq!(std::fs::read(destino.join("b.png")).expect("b antigo"), b"antigo".to_vec());
+        assert_eq!(std::fs::read(destino.join("b-2.png")).expect("b novo"), b"b".to_vec());
+        let meta = ler_metadados_em(&destino, "a.png").expect("lê").expect("existe");
+        assert_eq!(meta.imagem, "a.png");
+        assert!(!origem.join("a.png").exists());
+        let _ = std::fs::remove_dir_all(&origem);
+        let _ = std::fs::remove_dir_all(&destino);
     }
 }

@@ -11,7 +11,8 @@ pub mod output;
 pub mod state;
 pub mod still;
 
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::Receiver;
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 
 use render_core::scene::SceneSnapshot;
@@ -19,10 +20,37 @@ use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, Phase, StillRequest};
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
 
-pub use cancel::CancelToken;
+pub use cancel::{CancelToken, StopToken};
 pub use output::{remove_part, write_png_cancellable, OutputPolicy, OutputTarget};
 pub use state::{JobPhase, JobState, StateError};
-pub use still::{preflight, run_still, GpuStillRenderer, StillOutcome, StillRenderer};
+pub use still::{preflight, run_still, run_still_with, CaptureTarget, GpuStillRenderer, StillOutcome, StillRenderer};
+
+/// Quadro ao vivo da captura (W35a): acumulado até agora, já reduzido à resolução da prévia.
+/// Trafega **só** no canal da prévia; nunca no protocolo de controle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveFrame {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// Caixa de profundidade 1 com o quadro ao vivo mais recente (o laço de controle publica).
+#[derive(Debug, Clone, Default)]
+pub struct LiveOutput(Arc<Mutex<Option<LiveFrame>>>);
+
+impl LiveOutput {
+    /// Guarda o quadro mais novo; um quadro antigo não publicado é descartado (último vence).
+    pub fn store(&self, frame: LiveFrame) {
+        if let Ok(mut slot) = self.0.lock() {
+            *slot = Some(frame);
+        }
+    }
+
+    #[must_use]
+    pub fn take(&self) -> Option<LiveFrame> {
+        self.0.lock().ok().and_then(|mut slot| slot.take())
+    }
+}
 
 /// Falha de job traduzida para `render.job.error` (`PROTOCOLO §3.13`).
 #[derive(Debug, Clone, PartialEq)]
@@ -118,6 +146,10 @@ pub struct JobProgressEvent {
     pub job_id: String,
     pub phase: &'static str,
     pub fraction: f64,
+    pub done: Option<u64>,
+    pub total: Option<u64>,
+    pub eta_ms: Option<u64>,
+    pub samples_done: Option<u64>,
 }
 
 /// Job em execução (thread própria) e canal de progresso.
@@ -125,6 +157,8 @@ pub struct ActiveJob {
     job_id: String,
     re: Option<String>,
     cancel: CancelToken,
+    stop: StopToken,
+    live: LiveOutput,
     progress: Receiver<JobProgressEvent>,
     handle: Option<JoinHandle<StillOutcome>>,
 }
@@ -146,26 +180,45 @@ impl ActiveJob {
         let job_id = request.job_id.clone();
         let re = request.envelope.id.clone();
         let cancel = CancelToken::new();
+        let stop = StopToken::new();
+        let live = LiveOutput::default();
         let (sender, progress) = mpsc::channel();
         let worker_cancel = cancel.clone();
+        let worker_stop = stop.clone();
+        let worker_live = live.clone();
         let worker_job = job_id.clone();
         let handle = std::thread::Builder::new()
             .name(format!("hestia-still-{worker_job}"))
             .spawn(move || {
                 let mut renderer = GpuStillRenderer::new(cloud_snapshot);
-                run_still(&request, &scene, &policy, &mut renderer, &worker_cancel, &mut |state| {
-                    let _ = sender.send(JobProgressEvent {
-                        job_id: state.job_id().to_owned(),
-                        phase: state.phase().as_str(),
-                        fraction: state.fraction(),
-                    });
-                })
+                run_still_with(
+                    &request,
+                    &scene,
+                    &policy,
+                    &mut renderer,
+                    &worker_cancel,
+                    &worker_stop,
+                    &worker_live,
+                    &mut |state| {
+                        let _ = sender.send(JobProgressEvent {
+                            job_id: state.job_id().to_owned(),
+                            phase: state.phase().as_str(),
+                            fraction: state.fraction(),
+                            done: state.samples_done(),
+                            total: state.samples_total(),
+                            eta_ms: state.eta_ms(),
+                            samples_done: state.samples_done(),
+                        });
+                    },
+                )
             })
             .map_err(|error| StillError::Internal(format!("não foi possível iniciar a thread do job: {error}")))?;
         Ok(Self {
             job_id,
             re,
             cancel,
+            stop,
+            live,
             progress,
             handle: Some(handle),
         })
@@ -185,6 +238,17 @@ impl ActiveJob {
     #[must_use]
     pub fn is_finished(&self) -> bool {
         self.handle.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// "Parar e salvar" (W35a): encerra a acumulação no próximo ponto seguro; o terminal é `done`.
+    pub fn request_stop_and_save(&self) {
+        self.stop.stop();
+    }
+
+    /// Retira o quadro acumulado mais recente para o canal da prévia (profundidade 1).
+    #[must_use]
+    pub fn take_live_frame(&self) -> Option<LiveFrame> {
+        self.live.take()
     }
 
     /// Aguarda o terminal natural.

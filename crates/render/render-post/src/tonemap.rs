@@ -1,8 +1,9 @@
 //! Passe de tonemap (`tonemap` do frame graph).
 //!
-//! Lê o HDR acumulado (direto + ambiente, com o céu no fundo) e escreve `ldr.linear`. Desde a W14a
-//! soma o buffer de bloom com o peso `k` do uniform (`c + bloom·k`, `SPEC-POST-AA-LENTE §2.4`); em
-//! `k = 0` a segunda textura não é lida e o caminho é bit a bit o anterior.
+//! Lê o HDR acumulado (direto + ambiente, com o céu no fundo) e escreve `ldr.linear` com **sRGB
+//! codificado + dither de ½ LSB** (W36). Desde a W14a soma o buffer de bloom com o peso `k` do
+//! uniform (`c + bloom·k`, `SPEC-POST-AA-LENTE §2.4`); em `k = 0` a segunda textura não é lida e o
+//! caminho é bit a bit o anterior.
 
 use render_raster::{FrameTargets, LDR_FORMAT};
 use wgpu::util::DeviceExt;
@@ -160,7 +161,7 @@ impl TonemapPass {
         })
     }
 
-    /// Executa o nó `tonemap`: HDR → `ldr.linear`.
+    /// Executa o nó `tonemap`: HDR → `ldr.linear` (sRGB 8-bit com dither desde a W36).
     pub fn render(&self, encoder: &mut wgpu::CommandEncoder, targets: &FrameTargets, uniform: &wgpu::BindGroup, texture: &wgpu::BindGroup) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("tonemap"),

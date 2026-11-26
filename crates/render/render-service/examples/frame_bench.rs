@@ -55,7 +55,7 @@ fn main() {
 
     // B1: o PNG anunciado como “primeiro frame” é o primeiro frame renderizado, não o 10º run.
     // O bench usa o caminho de rascunho (sobrescreve); o still usa a escrita que recusa overwrite.
-    render_post::write_png_atomic_overwriting(&output_path, frame.width, frame.height, &frame.pixels).expect("PNG do primeiro frame");
+    render_post::write_png_atomic_srgb_overwriting(&output_path, frame.width, frame.height, &frame.pixels).expect("PNG do primeiro frame");
 
     let stats = &last.stats;
     let median_fps = 1000.0 / median;

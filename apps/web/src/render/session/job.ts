@@ -13,6 +13,7 @@ import {
   RENDER_DEFAULT_SEED,
   RENDER_MAX_OUTPUT_PIXELS,
   RENDER_MAX_OUTPUT_SIDE,
+  RENDER_MAX_STILL_SAMPLES,
   RENDER_MIN_OUTPUT_SIDE,
   projectRenderMessage,
   renderSettingsHash,
@@ -137,6 +138,9 @@ export function montarOutputSpec(draft: RenderCaptureDraft, perfil: 'desktop' | 
   if (!Number.isInteger(width) || !Number.isInteger(height)) {
     throw new ErroSessaoRender('invalid_settings', 'resolução de saída precisa ser inteira', false);
   }
+  if (!Number.isInteger(samples) || samples < 0 || samples > RENDER_MAX_STILL_SAMPLES) {
+    throw new ErroSessaoRender('invalid_settings', `amostras fora de 0..${RENDER_MAX_STILL_SAMPLES}`, false);
+  }
   if (width < RENDER_MIN_OUTPUT_SIDE || height < RENDER_MIN_OUTPUT_SIDE || width > RENDER_MAX_OUTPUT_SIDE || height > RENDER_MAX_OUTPUT_SIDE) {
     throw new ErroSessaoRender('invalid_settings', `resolução fora de ${RENDER_MIN_OUTPUT_SIDE}..${RENDER_MAX_OUTPUT_SIDE} px (sem ajuste automático)`, false);
   }
@@ -157,6 +161,7 @@ export function montarOutputSpec(draft: RenderCaptureDraft, perfil: 'desktop' | 
     height,
     formats: [...formats],
     samples,
+    ...(draft.untilStopped ? { untilStopped: true } : {}),
     alpha,
     layers: [],
     layerFormat: 'exr',

@@ -171,13 +171,90 @@ pub const fn frame_settling(clouds: bool, exposure: bool, temporal_warmup: u32) 
     clouds || exposure || temporal_warmup > 0
 }
 
-/// Frame renderizado: `ldr.linear` RGBA8 + estatísticas. `encode` não acontece aqui.
+/// Frame renderizado: LDR RGBA8 (sRGB codificado pelo tonemap desde a W36) + estatísticas.
+/// `encode` não acontece aqui.
 #[derive(Debug, Clone)]
 pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
     pub stats: FrameStats,
+}
+
+/// Estado da acumulação do still (W35a): plano de captura, EV congelado e índice da próxima
+/// amostra. A soma/média fica no job ([`crate::job`]) para o laço ser testável sem GPU.
+pub struct CaptureAccumulation {
+    plan: QualityPlan,
+    frozen_ev: Option<f32>,
+    samples: u32,
+}
+
+impl CaptureAccumulation {
+    #[must_use]
+    pub const fn samples(&self) -> u32 {
+        self.samples
+    }
+}
+
+#[cfg(test)]
+impl Frame {
+    /// Frame sintético para os testes de acumulação (sem GPU).
+    pub fn test(width: u32, height: u32, pixels: Vec<u8>) -> Self {
+        Self {
+            width,
+            height,
+            pixels,
+            stats: FrameStats {
+                width,
+                height,
+                adapter: GpuInfo {
+                    name: "teste".to_owned(),
+                    backend: "vulkan".to_owned(),
+                    device_type: "cpu".to_owned(),
+                    driver: String::new(),
+                    driver_info: String::new(),
+                    is_software: true,
+                },
+                draw_calls: 0,
+                shadow_draw_calls: 0,
+                shadow_rt_rays: 0,
+                culled: 0,
+                vertices: 0,
+                skipped_binary: 0,
+                skipped_meshless: 0,
+                upload_bytes: 0,
+                terrain_missing: false,
+                ao: AoRun {
+                    executed: true,
+                    half_resolution: true,
+                    directions: 1,
+                    steps: 1,
+                    width,
+                    height,
+                },
+                atmosphere: AtmosphereRun {
+                    backend: sky_backend(false),
+                    clouds: PassStatus::NoOp("teste"),
+                    fog: PassStatus::NoOp("teste"),
+                    steps: crate::atmosphere_link::AtmosphereSteps {
+                        cloud: 0,
+                        cloud_light: 0,
+                        fog: 0,
+                    },
+                },
+                taa: false,
+                samples: 1,
+                working_set_mib: 0,
+                within_target: true,
+                within_limit: true,
+                cpu_ms: 0.0,
+                passes: Vec::new(),
+                exposure_ev: None,
+                settling: false,
+                texture_warnings: Vec::new(),
+            },
+        }
+    }
 }
 
 /// Como a exposição automática trata o frame (F2.6b) junto do jitter/TAA (F4.5).
@@ -201,11 +278,230 @@ struct FrameOptions {
     /// Índice temporal da sombra RT (0 = cone determinístico). Prévia com TAA: contador do quadro, para o
     /// histórico acumular a penumbra; prévia sem TAA: 1 (dither fixo no espaço); still: índice da amostra + 1.
     rt_frame: u32,
-    /// Lê o `ldr` de volta para a CPU. `false` só nos quadros de preparo da captura (W32), que
-    /// existem para fechar o cache das nuvens e não publicam pixels.
-    readback: bool,
-    /// Captura still com volume DDGI já convergido: congela o passo de atualização durante as 16 amostras.
+    /// Como o `ldr` volta para a CPU (W33c): `Sync` no still e nos exemplos de orçamento, `Async` na
+    /// prévia (anel de 2–3 buffers, publica o quadro N−1) e `None` no preparo da captura.
+    readback: Readback,
+    /// Captura still com volume DDGI já convergido: congela o passo de atualização durante as amostras.
     gi_capture_freeze: bool,
+}
+
+/// Modo de leitura do `ldr.linear` de um frame (W33c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Readback {
+    /// Nada é lido (quadros de preparo do still, W32).
+    None,
+    /// Espera o frame terminar e copia os pixels (captura determinística e exemplos).
+    Sync,
+    /// Submete a cópia para o anel e devolve os pixels de um quadro **anterior** (prévia fluida).
+    Async,
+}
+
+/// Quantos buffers mantêm a leitura assíncrona da prévia (W33c).
+// fonte: ficha W33c (2026-11-26) — anel de 3 buffers: dois em voo + um para publicar sem bloquear.
+const PREVIEW_READBACK_BUFFERS: usize = 3;
+
+/// Estado de um buffer do anel de leitura da prévia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RingSlot {
+    /// Nenhum quadro usa o buffer.
+    Free,
+    /// Cópia submetida ao `queue`; o `map_async` ainda não chamou de volta.
+    Pending(u64),
+    /// Mapeado e pronto para consumo.
+    Ready(u64),
+}
+
+/// Quadro agendado no anel: índice do buffer e número de sequência (crescente, sem lacunas).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RingFrame {
+    pub slot: usize,
+    pub seq: u64,
+}
+
+/// Agendador **puro** do anel de leitura (W33c), testável sem GPU: garante que a publicação
+/// nunca sai de ordem, que um buffer livre nunca espera e que o quadro velho é descartado quando
+/// um mais novo fica pronto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadbackRing {
+    slots: Vec<RingSlot>,
+    next_seq: u64,
+    last_published: Option<u64>,
+    dropped: u64,
+}
+
+impl ReadbackRing {
+    /// # Panics
+    /// Se `capacity < 2`: a prévia precisa de pelo menos um quadro em voo e um para publicar.
+    #[must_use]
+    pub fn new(capacity: usize) -> Self {
+        assert!(capacity >= 2, "o anel de leitura da prévia precisa de 2+ buffers");
+        Self {
+            slots: vec![RingSlot::Free; capacity],
+            next_seq: 0,
+            last_published: None,
+            dropped: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn capacity(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// Reserva um buffer livre. `None` significa que **todos** estão ocupados: só então o
+    /// chamador pode bloquear, no quadro mais antigo (W33c).
+    pub fn try_acquire(&mut self) -> Option<RingFrame> {
+        let slot = self.slots.iter().position(|state| *state == RingSlot::Free)?;
+        let seq = self.next_seq;
+        self.next_seq = self.next_seq.wrapping_add(1);
+        self.slots[slot] = RingSlot::Pending(seq);
+        Some(RingFrame { slot, seq })
+    }
+
+    /// Quadro em voo mais antigo (o que o chamador espera quando não há buffer livre).
+    #[must_use]
+    pub fn pending_oldest(&self) -> Option<RingFrame> {
+        self.slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, state)| match state {
+                RingSlot::Pending(seq) => Some(RingFrame { slot, seq: *seq }),
+                _ => None,
+            })
+            .min_by_key(|frame| frame.seq)
+    }
+
+    /// Marca o quadro como pronto depois do `map_async`. Devolve `false` se o quadro não estava em
+    /// voo (slot/sequência trocados), o que evita publicar um mapeamento velho por engano.
+    pub fn complete(&mut self, frame: RingFrame) -> bool {
+        match self.slots.get(frame.slot).copied() {
+            Some(RingSlot::Pending(seq)) if seq == frame.seq => {
+                self.slots[frame.slot] = RingSlot::Ready(seq);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Quadro em voo naquele slot (`None` se o slot não estiver pendente).
+    #[must_use]
+    pub fn pending_slot(&self, slot: usize) -> Option<RingFrame> {
+        match self.slots.get(slot).copied() {
+            Some(RingSlot::Pending(seq)) => Some(RingFrame { slot, seq }),
+            _ => None,
+        }
+    }
+
+    /// Entrega o quadro pronto **mais novo** e libera os mais velhos, que são descartados (latest
+    /// wins: um quadro de resolução/pose antiga não atrasa a prévia). Devolve também os slots
+    /// descartados para o chamador desmapear os buffers.
+    pub fn take_latest_ready(&mut self) -> Option<(RingFrame, Vec<usize>)> {
+        let latest = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, state)| match state {
+                RingSlot::Ready(seq) if Some(*seq) > self.last_published => Some(RingFrame { slot, seq: *seq }),
+                _ => None,
+            })
+            .max_by_key(|frame| frame.seq)?;
+        let mut dropped = Vec::new();
+        for (slot, state) in self.slots.iter_mut().enumerate() {
+            if slot != latest.slot && matches!(*state, RingSlot::Ready(_)) {
+                *state = RingSlot::Free;
+                self.dropped = self.dropped.saturating_add(1);
+                dropped.push(slot);
+            }
+        }
+        self.last_published = Some(latest.seq);
+        Some((latest, dropped))
+    }
+
+    /// Libera o buffer depois de consumido (ou descartado).
+    pub fn release(&mut self, slot: usize) {
+        if let Some(state) = self.slots.get_mut(slot) {
+            *state = RingSlot::Free;
+        }
+    }
+
+    /// Descarta um quadro pronto sem publicação (resolução antiga, mapa com erro).
+    pub fn discard(&mut self, slot: usize) {
+        if let Some(state) = self.slots.get_mut(slot) {
+            if matches!(*state, RingSlot::Ready(_)) {
+                self.dropped = self.dropped.saturating_add(1);
+            }
+            *state = RingSlot::Free;
+        }
+    }
+
+    /// Libera de uma vez todos os quadros prontos (backlog de uma GPU mais lenta que o laço) e
+    /// devolve os slots para o chamador desmapear. Não mexe em `last_published`.
+    pub fn discard_ready_all(&mut self) -> Vec<usize> {
+        let mut slots = Vec::new();
+        for (slot, state) in self.slots.iter_mut().enumerate() {
+            if matches!(*state, RingSlot::Ready(_)) {
+                *state = RingSlot::Free;
+                self.dropped = self.dropped.saturating_add(1);
+                slots.push(slot);
+            }
+        }
+        slots
+    }
+
+    #[must_use]
+    pub fn last_published(&self) -> Option<u64> {
+        self.last_published
+    }
+
+    #[must_use]
+    pub fn dropped(&self) -> u64 {
+        self.dropped
+    }
+
+    /// Limpa o anel (buffers recriados no `resize`); a numeração continua de onde parou.
+    pub fn reset(&mut self) {
+        for state in &mut self.slots {
+            *state = RingSlot::Free;
+        }
+    }
+}
+
+/// Contadores de geração dos recursos do grafo (W33c): separa o que independe do tamanho da tela
+/// (atmosfera, IBL e exposição automática) do que é recriado no `resize` (alvos de tela).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResourceGenerations {
+    /// G-buffer, HDR/LDR, TAA, pós e GI: mudam a cada `resize`.
+    pub screen: u32,
+    /// Ligação da atmosfera (tabelas do céu, ruído e cache de nuvens): só muda ao recriá-la.
+    pub atmosphere: u32,
+    /// IBL (pré-filtro 128² e LUT de BRDF): independente da tela.
+    pub ibl: u32,
+    /// Exposição automática (histórico/EV): independente da tela.
+    pub exposure: u32,
+}
+
+impl ResourceGenerations {
+    /// Gerações da criação inicial do grafo: alvos, IBL e exposição já existem; a atmosfera é
+    /// criada sob demanda no primeiro quadro com céu GPU (geração 0 até lá).
+    #[must_use]
+    pub const fn start() -> Self {
+        Self {
+            screen: 1,
+            atmosphere: 0,
+            ibl: 1,
+            exposure: 1,
+        }
+    }
+
+    /// O `resize` recria só os alvos de tela; atmosfera, IBL e exposição mantêm a geração.
+    pub fn note_screen_resize(&mut self) {
+        self.screen = self.screen.saturating_add(1);
+    }
+
+    /// A ligação da atmosfera foi recriada (mudança física das tabelas), não um resize.
+    pub fn note_atmosphere_recreated(&mut self) {
+        self.atmosphere = self.atmosphere.saturating_add(1);
+    }
 }
 
 /// Falha de um frame.
@@ -216,6 +512,8 @@ pub enum FrameError {
     EmptyFrame,
     /// Still cancelado entre amostras jitteradas (`render.cancel` do job, F1.11).
     Cancelled,
+    /// Still sem terminal dentro do `deadlineMs` (inclui "até eu parar" sem clique).
+    Timeout,
 }
 
 impl std::fmt::Display for FrameError {
@@ -225,6 +523,7 @@ impl std::fmt::Display for FrameError {
             Self::InvalidCamera(message) => write!(f, "câmera inválida: {message}"),
             Self::EmptyFrame => write!(f, "frame sem pixels"),
             Self::Cancelled => write!(f, "frame cancelado"),
+            Self::Timeout => write!(f, "captura excedeu o prazo"),
         }
     }
 }
@@ -235,6 +534,305 @@ impl From<GpuError> for FrameError {
     fn from(error: GpuError) -> Self {
         Self::Gpu(error.to_string())
     }
+}
+
+/// Amostra da auto-exposição pronta para o sinal de convergência (W33c).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ExposureSample {
+    ev: f32,
+    log2_mean: Option<f32>,
+}
+
+/// Quadro da leitura assíncrona da prévia, já fora da GPU.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadbackFrame {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+type MapReceiver = std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>;
+
+/// Anel de leitura assíncrona da prévia (W33c): os pixels do `ldr` e as 16 B da auto-exposição
+/// viajam em buffers próprios, mapeados sem bloquear o caminho da prévia. A captura continua
+/// síncrona e determinística pelo buffer de [`FrameGraph::readback`].
+struct PreviewReadback {
+    ring: ReadbackRing,
+    buffers: Vec<wgpu::Buffer>,
+    bytes_per_buffer: u64,
+    /// Dimensões da cópia de cada slot (a prévia troca 0,5↔1,0 sem recriar o anel).
+    sizes: Vec<(u32, u32)>,
+    receivers: Vec<Option<MapReceiver>>,
+    exposure_ring: ReadbackRing,
+    exposure_buffers: Vec<wgpu::Buffer>,
+    exposure_receivers: Vec<Option<MapReceiver>>,
+    exposure_last: Option<ExposureSample>,
+}
+
+impl PreviewReadback {
+    fn new(device: &wgpu::Device, width: u32, height: u32) -> Self {
+        let bytes = readback_bytes(width, height);
+        Self {
+            ring: ReadbackRing::new(PREVIEW_READBACK_BUFFERS),
+            buffers: (0..PREVIEW_READBACK_BUFFERS)
+                .map(|_| create_readback_sized(device, bytes, "hestia.preview.readback"))
+                .collect(),
+            bytes_per_buffer: bytes,
+            sizes: vec![(width, height); PREVIEW_READBACK_BUFFERS],
+            receivers: (0..PREVIEW_READBACK_BUFFERS).map(|_| None).collect(),
+            exposure_ring: ReadbackRing::new(PREVIEW_READBACK_BUFFERS),
+            exposure_buffers: (0..PREVIEW_READBACK_BUFFERS)
+                .map(|_| create_readback_sized(device, 16, "hestia.preview.exposure"))
+                .collect(),
+            exposure_receivers: (0..PREVIEW_READBACK_BUFFERS).map(|_| None).collect(),
+            exposure_last: None,
+        }
+    }
+
+    fn buffer_bytes(&self) -> u64 {
+        self.bytes_per_buffer * PREVIEW_READBACK_BUFFERS as u64 + 16 * PREVIEW_READBACK_BUFFERS as u64
+    }
+
+    /// Garante espaço para a resolução pedida. O anel é alocado no maior tamanho já visto (a
+    /// prévia adaptativa só encolhe), então 0,5↔1,0 **não** recria buffers nem interrompe a leitura.
+    fn ensure_capacity(&mut self, device: &wgpu::Device, width: u32, height: u32) {
+        let required = readback_bytes(width, height);
+        if required <= self.bytes_per_buffer {
+            return;
+        }
+        self.drain(device);
+        self.buffers = (0..PREVIEW_READBACK_BUFFERS)
+            .map(|_| create_readback_sized(device, required, "hestia.preview.readback"))
+            .collect();
+        self.bytes_per_buffer = required;
+        self.sizes = vec![(width, height); PREVIEW_READBACK_BUFFERS];
+        self.exposure_buffers = (0..PREVIEW_READBACK_BUFFERS)
+            .map(|_| create_readback_sized(device, 16, "hestia.preview.exposure"))
+            .collect();
+    }
+
+    /// Espera e desmapeia tudo (só no crescimento do alvo; a captura não usa o anel).
+    fn drain(&mut self, device: &wgpu::Device) {
+        if self.ring.pending_oldest().is_some() || self.exposure_ring.pending_oldest().is_some() {
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        }
+        for (slot, receiver) in self.receivers.iter_mut().enumerate() {
+            if let Some(receiver) = receiver.take() {
+                let _ = receiver.recv();
+                self.buffers[slot].unmap();
+            }
+        }
+        for slot in self.ring.discard_ready_all() {
+            self.buffers[slot].unmap();
+        }
+        self.ring.reset();
+        for (slot, receiver) in self.exposure_receivers.iter_mut().enumerate() {
+            if let Some(receiver) = receiver.take() {
+                let _ = receiver.recv();
+                self.exposure_buffers[slot].unmap();
+            }
+        }
+        for slot in self.exposure_ring.discard_ready_all() {
+            self.exposure_buffers[slot].unmap();
+        }
+        self.exposure_ring.reset();
+    }
+
+    /// Consulta o device sem bloquear e marca como prontos os mapeamentos concluídos. A exposição
+    /// mais nova atualiza o sinal de convergência; o `ldr` fica no anel para [`Self::poll_ready`].
+    fn poll(&mut self, device: &wgpu::Device) -> Result<(), FrameError> {
+        device.poll(wgpu::PollType::Poll).map_err(|error| FrameError::Gpu(error.to_string()))?;
+        for slot in 0..self.receivers.len() {
+            let Some(receiver) = self.receivers[slot].take() else {
+                continue;
+            };
+            match receiver.try_recv() {
+                Ok(Ok(())) => {
+                    if let Some(frame) = self.ring.pending_slot(slot) {
+                        self.ring.complete(frame);
+                    }
+                }
+                Ok(Err(error)) => {
+                    self.ring.discard(slot);
+                    return Err(FrameError::Gpu(error.to_string()));
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => self.receivers[slot] = Some(receiver),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.ring.discard(slot);
+                }
+            }
+        }
+        for slot in 0..self.exposure_receivers.len() {
+            let Some(receiver) = self.exposure_receivers[slot].take() else {
+                continue;
+            };
+            match receiver.try_recv() {
+                Ok(Ok(())) => {
+                    if let Some(frame) = self.exposure_ring.pending_slot(slot) {
+                        self.exposure_ring.complete(frame);
+                    }
+                }
+                Ok(Err(_)) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.exposure_ring.discard(slot);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => self.exposure_receivers[slot] = Some(receiver),
+            }
+        }
+        if let Some((frame, dropped)) = self.exposure_ring.take_latest_ready() {
+            for slot in dropped {
+                self.exposure_buffers[slot].unmap();
+            }
+            let result = self.exposure_buffers[frame.slot].slice(..).get_mapped_range();
+            match result {
+                Ok(data) => {
+                    if data.len() >= 16 {
+                        let words: [f32; 4] = bytemuck::pod_read_unaligned(&data[..16]);
+                        self.exposure_last = Some(ExposureSample {
+                            ev: words[1],
+                            log2_mean: (words[3] > 0.0).then_some(words[2]),
+                        });
+                    }
+                    drop(data);
+                    self.exposure_buffers[frame.slot].unmap();
+                    self.exposure_ring.release(frame.slot);
+                }
+                Err(error) => {
+                    self.exposure_buffers[frame.slot].unmap();
+                    self.exposure_ring.discard(frame.slot);
+                    return Err(FrameError::Gpu(error.to_string()));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Entrega o quadro `ldr` pronto mais novo (descartando os velhos). `None` enquanto a GPU não
+    /// terminou o próximo — o laço de prévia segue sem esperar.
+    fn poll_ready(&mut self, device: &wgpu::Device) -> Result<Option<ReadbackFrame>, FrameError> {
+        self.poll(device)?;
+        let Some((frame, dropped)) = self.ring.take_latest_ready() else {
+            return Ok(None);
+        };
+        for slot in dropped {
+            self.buffers[slot].unmap();
+        }
+        let (width, height) = self.sizes[frame.slot];
+        match copy_rows(&self.buffers[frame.slot], width, height) {
+            Ok(pixels) => {
+                self.buffers[frame.slot].unmap();
+                self.ring.release(frame.slot);
+                Ok(Some(ReadbackFrame { width, height, pixels }))
+            }
+            Err(error) => {
+                self.buffers[frame.slot].unmap();
+                self.ring.discard(frame.slot);
+                Err(error)
+            }
+        }
+    }
+
+    fn exposure_readback(&self) -> Option<ExposureSample> {
+        self.exposure_last
+    }
+
+    /// Submete a cópia do `ldr` (e das 16 B da exposição, quando ligada) para um buffer livre.
+    /// Só bloqueia quando os três buffers estão ocupados (W33c); nesse caso descarta o mais velho.
+    fn submit(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        texture: &wgpu::Texture,
+        width: u32,
+        height: u32,
+        exposure: Option<&wgpu::Buffer>,
+    ) -> Result<(), FrameError> {
+        let ldr = acquire_blocking(&mut self.ring, device, &self.buffers, &mut self.receivers);
+        self.sizes[ldr.slot] = (width, height);
+        let exposure_slot = exposure.map(|_| acquire_blocking(&mut self.exposure_ring, device, &self.exposure_buffers, &mut self.exposure_receivers));
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.preview.readback"),
+        });
+        let padded = padded_bytes_per_row(width);
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.buffers[ldr.slot],
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        if let (Some(buffer), Some(slot)) = (exposure, exposure_slot) {
+            encoder.copy_buffer_to_buffer(buffer, 0, &self.exposure_buffers[slot.slot], 0, 16);
+        }
+        queue.submit(Some(encoder.finish()));
+
+        let size = u64::from(padded) * u64::from(height);
+        map_async(&self.buffers[ldr.slot], size, &mut self.receivers[ldr.slot]);
+        if let Some(slot) = exposure_slot {
+            map_async(&self.exposure_buffers[slot.slot], 16, &mut self.exposure_receivers[slot.slot]);
+        }
+        Ok(())
+    }
+}
+
+/// Reserva um slot; quando o anel está cheio, espera o quadro mais antigo e o descarta (o novo
+/// quadro sempre vence). Nunca espera com buffer livre.
+fn acquire_blocking(ring: &mut ReadbackRing, device: &wgpu::Device, buffers: &[wgpu::Buffer], receivers: &mut [Option<MapReceiver>]) -> RingFrame {
+    loop {
+        if let Some(frame) = ring.try_acquire() {
+            return frame;
+        }
+        if let Some(frame) = ring.pending_oldest() {
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            if let Some(receiver) = receivers[frame.slot].take() {
+                let _ = receiver.recv();
+            }
+            buffers[frame.slot].unmap();
+            let _ = ring.complete(frame);
+            ring.discard(frame.slot);
+        } else {
+            for slot in ring.discard_ready_all() {
+                buffers[slot].unmap();
+            }
+        }
+    }
+}
+
+fn map_async(buffer: &wgpu::Buffer, size: u64, slot: &mut Option<MapReceiver>) {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    buffer.slice(0..size).map_async(wgpu::MapMode::Read, move |result| {
+        let _ = sender.send(result);
+    });
+    *slot = Some(receiver);
+}
+
+/// Copia as linhas do buffer mapeado sem o preenchimento de alinhamento do `wgpu`.
+fn copy_rows(buffer: &wgpu::Buffer, width: u32, height: u32) -> Result<Vec<u8>, FrameError> {
+    let padded = padded_bytes_per_row(width);
+    let size = u64::from(padded) * u64::from(height);
+    let data = buffer.slice(0..size).get_mapped_range().map_err(|error| FrameError::Gpu(error.to_string()))?;
+    let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+    for row in 0..height as usize {
+        let start = row * padded as usize;
+        pixels.extend_from_slice(&data[start..start + width as usize * 4]);
+    }
+    if pixels.is_empty() {
+        return Err(FrameError::EmptyFrame);
+    }
+    Ok(pixels)
 }
 
 /// Grafo persistente: device, alvos, pipelines, cache de malhas e readback.
@@ -256,6 +854,10 @@ pub struct FrameGraph {
     exposure: ExposurePass,
     exposure_texture_bind: wgpu::BindGroup,
     readback: wgpu::Buffer,
+    /// Anel de leitura assíncrona da prévia (W33c); a captura usa o buffer síncrono acima.
+    preview_readback: PreviewReadback,
+    /// Contadores de geração dos recursos (W33c): o `resize` só muda `screen`.
+    generations: ResourceGenerations,
     width: u32,
     height: u32,
     /// `view_proj` do frame anterior (velocidade do GBuffer v2); `None` antes do primeiro frame.
@@ -572,6 +1174,7 @@ impl FrameGraph {
         let exposure_texture_bind = exposure.texture_bind_group(&gpu.device, &targets);
         let readback = create_readback(&gpu.device, width, height);
         gpu.account_buffer(readback.size());
+        let preview_readback = PreviewReadback::new(&gpu.device, width, height);
         Self {
             gpu,
             targets,
@@ -587,6 +1190,8 @@ impl FrameGraph {
             exposure,
             exposure_texture_bind,
             readback,
+            preview_readback,
+            generations: ResourceGenerations::start(),
             width,
             height,
             prev_view_proj: None,
@@ -681,6 +1286,11 @@ impl FrameGraph {
     }
 
     /// Redimensiona os alvos (sem recriar o device nem os pipelines).
+    ///
+    /// W33c: só os recursos **dependentes do tamanho da tela** são recriados. A ligação da
+    /// atmosfera permanece (tabelas do céu, ruído e cache de nuvens), o IBL não refaz o pré-filtro
+    /// e a exposição automática conserva o EV/histórico — trocar 0,5↔1,0 na prévia não faz as
+    /// nuvens sumirem nem a exposição piscar.
     pub fn resize(&mut self, width: u32, height: u32) {
         let width = width.max(1);
         let height = height.max(1);
@@ -708,21 +1318,33 @@ impl FrameGraph {
         self.shadow_denoise_failed = None;
         // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
         self.post = PostPasses::default();
-        // A ligação da atmosfera tem texturas do tamanho da tela: descartada e recriada no próximo
-        // frame (as tabelas do céu são geradas de novo só no resize). `texture_bytes` já foi zerado
-        // e recontado acima, então só há que esquecer os bytes antigos da ligação.
-        self.atmosphere = None;
-        self.atmosphere_tried = false;
-        self.atmosphere_bytes = 0;
-        self.atmosphere_key = None;
-        self.ibl_key = None;
-        self.ibl_sun = None;
-        self.ibl_last_sun = None;
-        self.ibl_stable_frames = 0;
+        // A atmosfera guarda ruído, tabelas do céu e o cache das nuvens por direção, que não
+        // dependem da tela: redimensiona só o céu bruto, a névoa e a cópia do HDR (W33c).
+        if let Some(link) = self.atmosphere.as_mut() {
+            link.resize(&self.gpu.device, width, height);
+            self.atmosphere_bytes = link.texture_bytes();
+            self.gpu.texture_bytes += self.atmosphere_bytes;
+        }
+        // O pré-filtro do IBL é 128² e a LUT de BRDF é fixa: `ibl_key`/`ibl_sun` continuam válidos.
+        // A exposição automática mantém o histórico; só o bind da textura de tela muda.
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
         self.readback = create_readback(&self.gpu.device, width, height);
+        self.preview_readback.ensure_capacity(&self.gpu.device, width, height);
         self.width = width;
         self.height = height;
+        self.generations.note_screen_resize();
+    }
+
+    /// Contadores de geração dos recursos (W33c). Um `resize` muda só `screen`.
+    #[must_use]
+    pub const fn generations(&self) -> ResourceGenerations {
+        self.generations
+    }
+
+    /// Leitura assíncrona da prévia: devolve o quadro `ldr` já pronto (o mais novo) sem esperar o
+    /// próximo; `None` enquanto a GPU não terminou. Só a prévia usa este caminho (W33c).
+    pub fn poll_preview_readback(&mut self) -> Result<Option<ReadbackFrame>, FrameError> {
+        self.preview_readback.poll_ready(&self.gpu.device)
     }
 
     /// Executa um frame completo de **prévia**, na ordem de [`PASS_ORDER`] (plano `for_preview`).
@@ -749,10 +1371,9 @@ impl FrameGraph {
         settings: &RenderSettings,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
-        let plan = QualityPlan::for_capture(settings);
         let prev_snapshot = self.capture_cloud_snapshot;
         self.capture_cloud_snapshot = prev_snapshot.or_else(|| self.cloud_preview_snapshot());
-        let result = self.run_capture_frame_inner(scene, camera, settings, &plan, cancel);
+        let result = self.run_capture_frame_inner(scene, camera, settings, cancel);
         self.capture_cloud_snapshot = prev_snapshot;
         result
     }
@@ -762,31 +1383,19 @@ impl FrameGraph {
         scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
-        plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
-        // W31/W32: as nuvens vivem num cache por direção; prepara no mesmo estado de tempo/vento
-        // exibido pela prévia no instante do clique (ou no relógio do projeto sem prévia).
-        self.prepare_capture_clouds(scene, camera, settings, plan, cancel)?;
-        self.prepare_capture_gi(scene, camera, settings, plan, cancel)?;
+        // W31/W32: as nuvens vivem num cache por direção; `begin_capture` prepara no mesmo estado de
+        // tempo/vento exibido pela prévia no instante do clique (ou no relógio do projeto sem prévia).
+        let mut state = self.begin_capture(scene, camera, settings, cancel)?;
         let samples = CAPTURE_JITTER_SAMPLES;
         let mut sums: Vec<u32> = Vec::new();
         let mut last = None;
-        let mut frozen_ev = None;
-        for index in 0..samples {
+        for _ in 0..samples {
             if cancel() {
                 return Err(FrameError::Cancelled);
             }
-            let options = FrameOptions {
-                sample: Some(sample_index(index)),
-                taa_on: false,
-                exposure: ExposureFrame::Still { frozen_ev },
-                rt_frame: index + 1,
-                readback: true,
-                gi_capture_freeze: true,
-            };
-            let frame = self.render_once(scene, camera, settings, plan, options)?;
-            frozen_ev = frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
+            let frame = self.capture_sample(scene, camera, settings, &mut state, cancel)?;
             if sums.is_empty() {
                 sums = vec![0; frame.pixels.len()];
             }
@@ -823,7 +1432,7 @@ impl FrameGraph {
             taa_on: false,
             exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
             rt_frame: 1,
-            readback: false,
+            readback: Readback::None,
             gi_capture_freeze: false,
         };
         self.render_once(scene, camera, settings, plan, prep)?;
@@ -887,6 +1496,54 @@ impl FrameGraph {
         Ok(())
     }
 
+    /// Prepara um still (plano `for_capture`, cache de nuvens) e devolve o estado da acumulação.
+    /// O índice de jitter recomeça em 1 a cada `begin_capture`: o arquivo é determinístico.
+    pub fn begin_capture(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<CaptureAccumulation, FrameError> {
+        let plan = QualityPlan::for_capture(settings);
+        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
+        // W37: o volume DDGI converge antes das amostras (congelado durante a acumulação).
+        self.prepare_capture_gi(scene, camera, settings, &plan, cancel)?;
+        Ok(CaptureAccumulation {
+            plan,
+            frozen_ev: None,
+            samples: 0,
+        })
+    }
+
+    /// Uma amostra jitterada do still. A exposição automática mede o EV na primeira amostra e o
+    /// reutiliza nas demais, para a média não oscilar com a adaptação de cada quadro.
+    pub fn capture_sample(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        state: &mut CaptureAccumulation,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Frame, FrameError> {
+        if cancel() {
+            return Err(FrameError::Cancelled);
+        }
+        let index = state.samples;
+        let options = FrameOptions {
+            sample: Some(sample_index(index)),
+            taa_on: false,
+            exposure: ExposureFrame::Still { frozen_ev: state.frozen_ev },
+            rt_frame: index + 1,
+            readback: Readback::Sync,
+            gi_capture_freeze: true,
+        };
+        let frame = self.render_once(scene, camera, settings, &state.plan, options)?;
+        state.frozen_ev = state.frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
+        state.samples = state.samples.saturating_add(1);
+        Ok(frame)
+    }
+
     /// Roda quadros de preparo até o cache de direção das nuvens fechar, no mesmo relógio do
     /// still (o do projeto). Sem nuvens ligadas ou sem céu GPU, não há cache a esperar.
     fn prepare_capture_clouds(
@@ -910,7 +1567,7 @@ impl FrameGraph {
                 // EV congelado evita leitura de exposição no preparo; os pixels não são usados.
                 exposure: ExposureFrame::Still { frozen_ev: Some(0.0) },
                 rt_frame: 1,
-                readback: false,
+                readback: Readback::None,
                 gi_capture_freeze: false,
             };
             self.render_once(scene, camera, settings, plan, options)?;
@@ -927,7 +1584,28 @@ impl FrameGraph {
 
     /// Frame com plano explícito: sombra (cascatas, resolução, taps do PCSS) vem de `plan.shadow`.
     /// O TAA (F4.5) roda com preset ≥ medium e `temporalAA` ligado; nesse caso a projeção jittera.
+    /// O `ldr` é lido de forma síncrona (still/exemplos); a prévia usa [`Self::run_preview_frame`].
     pub fn run_frame_with_plan(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings, plan: &QualityPlan) -> Result<Frame, FrameError> {
+        self.run_once_with_plan(scene, camera, settings, plan, Readback::Sync)
+    }
+
+    /// Quadro da **prévia** com leitura em anel (W33c): submete a cópia do frame N e devolve o
+    /// `Frame` com `pixels` vazio (o quadro N−1 é retirado por [`Self::poll_preview_readback`]
+    /// no começo do tique). Nunca espera a GPU terminar, exceto quando os três buffers do anel
+    /// estão ocupados.
+    pub fn run_preview_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
+        let plan = QualityPlan::for_preview(settings);
+        self.run_once_with_plan(scene, camera, settings, &plan, Readback::Async)
+    }
+
+    fn run_once_with_plan(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        readback: Readback,
+    ) -> Result<Frame, FrameError> {
         let taa_on = taa_enabled(settings, plan);
         let sample = if taa_on {
             let index = sample_index(self.jitter_frame);
@@ -942,7 +1620,7 @@ impl FrameGraph {
             taa_on,
             exposure: ExposureFrame::Preview,
             rt_frame: if taa_on { self.jitter_frame.max(1) } else { 1 },
-            readback: true,
+            readback,
             gi_capture_freeze: false,
         };
         self.render_once(scene, camera, settings, plan, options)
@@ -1151,6 +1829,18 @@ impl FrameGraph {
         };
         // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
+        // W36: o dither sRGB gira com a amostra do still (múltiplos de 4 amostras cancelam o
+        // ruído na média; o jitter usa 8 e o still padrão 16); na prévia fica 0, com o padrão Bayer
+        // fixo e sem cintilar. `sample` é 1-based (Halton).
+        // fonte: ficha W36 (2026-11-26).
+        let tone = if still {
+            ToneParams {
+                dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
+                ..tone
+            }
+        } else {
+            tone
+        };
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
@@ -1385,6 +2075,7 @@ impl FrameGraph {
                 self.gpu.texture_bytes += link.texture_bytes();
                 self.atmosphere_bytes = link.texture_bytes();
                 self.atmosphere = Some(link);
+                self.generations.note_atmosphere_recreated();
             }
         }
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
@@ -1771,8 +2462,9 @@ impl FrameGraph {
             ));
         }
 
-        // 10. tonemap (HDR → ldr.linear). Com bloom ligado o uniform soma `bloom·k` ao HDR
-        // (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a própria cor (não lida).
+        // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36). Com bloom ligado o uniform
+        // soma `bloom·k` ao HDR (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a
+        // própria cor (não lida).
         let color_view = grade_view.unwrap_or(scene_view);
         let bloom_view = if bloom_active {
             &self.post.bloom.as_ref().expect("bloom ativo").view
@@ -1788,21 +2480,43 @@ impl FrameGraph {
 
         self.gpu.queue.submit(Some(encoder.finish()));
         self.taa_valid = taa_on;
-        // Preparo da captura (W32) não publica pixels: só avança o cache das nuvens.
-        let pixels = if readback { self.read_ldr()? } else { Vec::new() };
+        // W33c: a prévia enfileira a cópia do `ldr` (e das 16 B da exposição) num anel e devolve os
+        // pixels de um quadro anterior; a captura lê de forma síncrona e determinística.
+        let exposure_copy = auto_exposure.then(|| self.exposure.result_buffer());
+        let pixels = match readback {
+            Readback::Sync => self.read_ldr()?,
+            Readback::Async => {
+                self.preview_readback.submit(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &self.targets.ldr.texture,
+                    self.width,
+                    self.height,
+                    exposure_copy,
+                )?;
+                // Poll não bloqueante: atualiza a última amostra de exposição; os pixels ficam no anel.
+                self.preview_readback.poll(&self.gpu.device)?;
+                Vec::new()
+            }
+            Readback::None => Vec::new(),
+        };
         // EV efetivo: no still, o que o frame aplicou (medido no primeiro quadro, congelado nos
-        // demais, ou manual). Na prévia a leitura serve de sinal de convergência da auto-exposição.
+        // demais, ou manual). Na prévia a leitura serve de sinal de convergência da auto-exposição;
+        // no caminho assíncrono vale a última amostra pronta (latência de um quadro, W33c).
         let needs_exposure_read = auto_exposure && (!still || frozen_ev.is_none());
-        let exposure_readback = if needs_exposure_read {
-            Some(self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?)
-        } else {
-            None
+        let exposure_readback: Option<(f32, Option<f32>)> = match readback {
+            Readback::Sync if needs_exposure_read => {
+                let readback = self.exposure.read(&self.gpu.device).map_err(FrameError::Gpu)?;
+                Some((readback.solve.ev, readback.solve.log2_mean))
+            }
+            Readback::Async => self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean)),
+            _ => None,
         };
         let exposure_ev = if still {
             if auto_exposure {
-                Some(match (frozen_ev, exposure_readback.as_ref()) {
+                Some(match (frozen_ev, exposure_readback) {
                     (Some(ev), _) => f64::from(ev),
-                    (None, Some(readback)) => f64::from(readback.solve.ev),
+                    (None, Some((ev, _))) => f64::from(ev),
                     (None, None) => return Err(FrameError::Gpu("exposição automática sem leitura".to_owned())),
                 })
             } else {
@@ -1812,10 +2526,11 @@ impl FrameGraph {
             None
         };
         let exposure_settling = !still
-            && exposure_readback.as_ref().is_some_and(|readback| {
+            && auto_exposure
+            && exposure_readback.is_none_or(|(ev, log2_mean)| {
                 auto_exposure_adapting(
-                    readback.solve.ev,
-                    readback.solve.log2_mean,
+                    ev,
+                    log2_mean,
                     settings.atmosphere.exposure.target as f32,
                     settings.atmosphere.exposure.ev as f32,
                     exposure_ev_limit,
@@ -1827,6 +2542,7 @@ impl FrameGraph {
 
         self.gpu.buffer_bytes = self.uploader.resident_bytes()
             + self.readback.size()
+            + self.preview_readback.buffer_bytes()
             + std::mem::size_of::<FrameUniforms>() as u64
             + self.shadow.buffer_bytes()
             + self.lights.bytes()
@@ -2018,11 +2734,25 @@ fn padded_bytes_per_row(width: u32) -> u32 {
     bytes.div_ceil(align) * align
 }
 
+/// Bytes de uma cópia `width × height` RGBA8 com o preenchimento de linha do `wgpu`.
+fn readback_bytes(width: u32, height: u32) -> u64 {
+    u64::from(padded_bytes_per_row(width)) * u64::from(height)
+}
+
 fn create_readback(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Buffer {
     let padded = padded_bytes_per_row(width);
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("hestia.readback"),
         size: u64::from(padded) * u64::from(height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    })
+}
+
+fn create_readback_sized(device: &wgpu::Device, size: u64, label: &str) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     })
@@ -2191,5 +2921,94 @@ mod tests {
         }
         assert_eq!(PASS_ORDER.len(), 18);
         assert_eq!(PASS_ORDER[17], "encode");
+    }
+
+    #[test]
+    fn anel_de_leitura_nunca_publica_fora_de_ordem() {
+        let mut ring = ReadbackRing::new(3);
+        let a = ring.try_acquire().expect("buffer livre");
+        let b = ring.try_acquire().expect("buffer livre");
+        let c = ring.try_acquire().expect("buffer livre");
+        assert_eq!((a.slot, a.seq), (0, 0), "primeiro quadro no slot 0, sequência 0");
+        assert_eq!((b.slot, b.seq), (1, 1));
+        assert_eq!((c.slot, c.seq), (2, 2));
+        assert!(ring.try_acquire().is_none(), "três buffers ocupados");
+
+        // O mais novo (seq 1) fica pronto antes do seq 0: publica 1 e descarta 0.
+        assert!(ring.complete(b));
+        assert!(ring.complete(a));
+        let (first, dropped) = ring.take_latest_ready().expect("quadro pronto");
+        assert_eq!(first.seq, 1, "publica o mais novo, nunca o 0 depois dele");
+        assert_eq!(dropped, vec![a.slot], "o quadro velho do slot 0 é descartado");
+        assert_eq!(ring.last_published(), Some(1));
+        ring.release(first.slot);
+
+        assert!(ring.complete(c));
+        let (second, dropped) = ring.take_latest_ready().expect("próximo quadro");
+        assert_eq!(second.seq, 2);
+        assert!(dropped.is_empty());
+        assert_eq!(ring.last_published(), Some(2), "sequência publicada só cresce");
+    }
+
+    #[test]
+    fn anel_nunca_bloqueia_com_buffer_livre() {
+        let mut ring = ReadbackRing::new(2);
+        assert!(ring.try_acquire().is_some(), "slot 0 livre");
+        assert!(ring.try_acquire().is_some(), "slot 1 livre");
+        assert!(ring.try_acquire().is_none(), "só aqui o chamador pode esperar");
+        assert!(ring.pending_oldest().is_some(), "espera o quadro em voo mais antigo");
+        assert_eq!(ring.pending_oldest().map(|frame| frame.seq), Some(0));
+        ring.release(1);
+        assert!(ring.try_acquire().is_some(), "slot liberado volta sem espera");
+    }
+
+    #[test]
+    fn anel_descarta_quadro_velho_quando_chega_um_mais_novo() {
+        let mut ring = ReadbackRing::new(3);
+        let old = ring.try_acquire().expect("buffer velho");
+        let new = ring.try_acquire().expect("buffer novo");
+        assert!(ring.complete(old));
+        assert!(ring.complete(new));
+        let (published, dropped) = ring.take_latest_ready().expect("pronto");
+        assert_eq!(published.seq, 1, "o seq 1 vence o seq 0");
+        assert_eq!(dropped, vec![old.slot]);
+        assert_eq!(ring.dropped(), 1);
+        assert_eq!(ring.last_published(), Some(1));
+    }
+
+    #[test]
+    fn resize_preserva_geracoes_independentes_e_renova_as_de_tela() {
+        let mut generations = ResourceGenerations::start();
+        assert_eq!(
+            generations,
+            ResourceGenerations {
+                screen: 1,
+                atmosphere: 0,
+                ibl: 1,
+                exposure: 1
+            },
+            "criação: alvos/IBL/exposição prontos; a atmosfera nasce no primeiro quadro"
+        );
+        generations.note_atmosphere_recreated();
+        assert_eq!(generations.atmosphere, 1, "primeira ligação da atmosfera");
+        generations.note_screen_resize();
+        assert_eq!(
+            generations,
+            ResourceGenerations {
+                screen: 2,
+                atmosphere: 1,
+                ibl: 1,
+                exposure: 1
+            },
+            "só a tela é recriada: atmosfera, IBL e exposição mantêm a geração"
+        );
+        generations.note_screen_resize();
+        assert_eq!(generations.screen, 3);
+        assert_eq!(generations.atmosphere, 1);
+        assert_eq!(generations.ibl, 1);
+        assert_eq!(generations.exposure, 1);
+        generations.note_atmosphere_recreated();
+        assert_eq!(generations.atmosphere, 2, "recriar a atmosfera é outro evento, não o resize");
+        assert_eq!(generations.screen, 3);
     }
 }

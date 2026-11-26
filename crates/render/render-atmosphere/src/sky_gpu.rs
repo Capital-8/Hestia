@@ -323,6 +323,15 @@ impl SkyGpu {
         }
     }
 
+    /// Atualiza só o tamanho de tela usado no uniforme do céu (W33c). As tabelas de Bruneton, os
+    /// pipelines e a textura 1×1 de irradiância não dependem da resolução: um `resize` do grafo
+    /// não as recria (nuvens e céu não piscam ao trocar 0,5↔1,0 na prévia).
+    pub fn resize(&mut self, width: u32, height: u32) {
+        assert!(width > 0 && height > 0, "SkyGpu: tela vazia");
+        self.width = width;
+        self.height = height;
+    }
+
     /// Tabelas geradas (transmitância, espalhamento, irradiância, céu combinado).
     #[must_use]
     pub fn tables(&self) -> &AtmosTables {

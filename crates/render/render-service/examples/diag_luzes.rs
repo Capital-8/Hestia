@@ -284,7 +284,7 @@ fn main() {
         }
         let f = ultimo.unwrap();
         let saida = std::env::temp_dir().join(format!("diag-{nome}.png"));
-        render_post::write_png_atomic_overwriting(&saida, f.width, f.height, &f.pixels).unwrap();
+        render_post::write_png_atomic_srgb_overwriting(&saida, f.width, f.height, &f.pixels).unwrap();
         ms.sort_by(f64::total_cmp);
         println!(
             "{nome}: luminancia_media={:.1}/255 mediana_ms={:.0} adaptador={} -> {}",
@@ -312,7 +312,7 @@ fn main() {
         if i == 14 || i == 29 || i == 44 {
             let tag = i + 1;
             let out = std::env::temp_dir().join(format!("diag-nuvens_sweep_{tag}.png"));
-            render_post::write_png_atomic_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+            render_post::write_png_atomic_srgb_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
         }
     }
     sweep_ms.sort_by(f64::total_cmp);
@@ -335,15 +335,15 @@ fn main() {
         if i == 4 {
             topo_lums[0] = media_ceu_topo(&f.pixels, f.width, f.height);
             let out = std::env::temp_dir().join("diag-nuvens_cov_05.png");
-            render_post::write_png_atomic_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+            render_post::write_png_atomic_srgb_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
         } else if i == 29 {
             topo_lums[1] = media_ceu_topo(&f.pixels, f.width, f.height);
             let out = std::env::temp_dir().join("diag-nuvens_cov_30.png");
-            render_post::write_png_atomic_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+            render_post::write_png_atomic_srgb_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
         } else if i == 54 {
             topo_lums[2] = media_ceu_topo(&f.pixels, f.width, f.height);
             let out = std::env::temp_dir().join("diag-nuvens_cov_55.png");
-            render_post::write_png_atomic_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+            render_post::write_png_atomic_srgb_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
         }
     }
     cov_ms.sort_by(f64::total_cmp);
@@ -368,7 +368,7 @@ fn main() {
     }
     let zf = zenith_frame.unwrap();
     let zout = std::env::temp_dir().join("diag-nuvens_zenite.png");
-    render_post::write_png_atomic_overwriting(&zout, zf.width, zf.height, &zf.pixels).unwrap();
+    render_post::write_png_atomic_srgb_overwriting(&zout, zf.width, zf.height, &zf.pixels).unwrap();
     println!("nuvens_zenite -> {}", zout.display());
 
     // W31 item 1: sincronia prévia vs captura (mesmo grafo e grafo novo com snapshot da prévia).
@@ -384,17 +384,17 @@ fn main() {
     let pf = sync_preview.unwrap();
     let snap_cloud = graph.cloud_preview_snapshot().expect("snapshot das nuvens da prévia");
     let p_out = std::env::temp_dir().join("diag-previa_sync.png");
-    render_post::write_png_atomic_overwriting(&p_out, pf.width, pf.height, &pf.pixels).unwrap();
+    render_post::write_png_atomic_srgb_overwriting(&p_out, pf.width, pf.height, &pf.pixels).unwrap();
 
     let cf_same = graph.run_capture_frame(&base, &base.camera, &sync_settings).expect("captura mesmo grafo");
     let c_out = std::env::temp_dir().join("diag-captura_sync.png");
-    render_post::write_png_atomic_overwriting(&c_out, cf_same.width, cf_same.height, &cf_same.pixels).unwrap();
+    render_post::write_png_atomic_srgb_overwriting(&c_out, cf_same.width, cf_same.height, &cf_same.pixels).unwrap();
 
     let mut fresh_graph = FrameGraph::new(960, 540).expect("Fresh GpuContext");
     fresh_graph.set_capture_cloud_snapshot(Some(snap_cloud));
     let cf_fresh = fresh_graph.run_capture_frame(&base, &base.camera, &sync_settings).expect("captura novo grafo");
     let f_out = std::env::temp_dir().join("diag-captura_novo_grafo.png");
-    render_post::write_png_atomic_overwriting(&f_out, cf_fresh.width, cf_fresh.height, &cf_fresh.pixels).unwrap();
+    render_post::write_png_atomic_srgb_overwriting(&f_out, cf_fresh.width, cf_fresh.height, &cf_fresh.pixels).unwrap();
 
     let mae_same = mae_ceu_topo(&pf.pixels, &cf_same.pixels, pf.width, pf.height);
     let mae_fresh = mae_ceu_topo(&pf.pixels, &cf_fresh.pixels, pf.width, pf.height);

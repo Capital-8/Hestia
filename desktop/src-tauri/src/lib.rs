@@ -96,6 +96,15 @@ pub fn run() {
             render::render_listar_capturas,
             render::render_ler_captura,
             render::render_excluir_captura,
+            // W35b — pasta do projeto, metadados ao lado, salvar como, abrir pasta e mover antigas.
+            render::render_pasta_capturas,
+            render::render_gravar_metadados,
+            render::render_ler_metadados,
+            render::render_preferencias_ler,
+            render::render_preferencias_gravar,
+            render::render_salvar_captura_como,
+            render::render_abrir_pasta,
+            render::render_mover_capturas_do_padrao,
             render::render_diag,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta

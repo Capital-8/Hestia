@@ -58,7 +58,7 @@ fn main() {
         let camera = camera_of(shot);
         let frame = graph.run_capture_frame(&snapshot, &camera, &settings).expect("frame de captura");
         let path = dir.join(format!("{id}-{label}.png"));
-        render_post::write_png_atomic_overwriting(&path, frame.width, frame.height, &frame.pixels).expect("PNG");
+        render_post::write_png_atomic_srgb_overwriting(&path, frame.width, frame.height, &frame.pixels).expect("PNG");
         println!(
             "{} | shadows-csm: {:?} | draws de sombra: {}",
             path.display(),

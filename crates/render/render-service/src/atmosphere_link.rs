@@ -99,11 +99,19 @@ pub fn project_seconds(settings: &RenderSettings) -> f32 {
     (settings.atmosphere.time_of_day * 3600.0) as f32
 }
 
-/// Tempo (s) que desloca as nuvens: still = relógio do projeto; prévia = projeto + relógio de
-/// parede acumulado (se [`CLOUD_LIVE_ANIMATION`]). O still **não** lê o relógio de parede.
+/// Quanto a hora do projeto desloca/evolui as nuvens, em time-lapse: 1 h do relógio do projeto
+/// = 1 min de vento real. Com 1:1 (antes) arrastar 1 h movia o céu 72 km (vento 20 m/s) e cada
+/// quadro do arrasto mostrava um céu sem relação com o anterior ("nuvem tremendo"). Com 1/60 o
+/// arrasto 10h→16h desliza ~7 km no total, contínuo quadro a quadro, como um time-lapse.
+// fonte: teste no app (2026-11-26) — arrastar a hora do dia fazia as nuvens tremerem.
+pub const CLOUD_PROJECT_TIME_SCALE: f64 = 1.0 / 60.0;
+
+/// Tempo (s) que desloca as nuvens: still = relógio do projeto em time-lapse
+/// ([`CLOUD_PROJECT_TIME_SCALE`]); prévia = isso + relógio de parede acumulado (se
+/// [`CLOUD_LIVE_ANIMATION`]). O still **não** lê o relógio de parede.
 #[must_use]
 pub fn cloud_time_seconds(settings: &RenderSettings, still: bool, wall_seconds: f64) -> f64 {
-    let project = f64::from(project_seconds(settings));
+    let project = f64::from(project_seconds(settings)) * CLOUD_PROJECT_TIME_SCALE;
     if still || !CLOUD_LIVE_ANIMATION {
         project
     } else {
@@ -1043,6 +1051,62 @@ impl AtmosphereLink {
         self.texture_bytes
     }
 
+    /// Redimensiona **só** os recursos de tela da atmosfera (W33c): o céu bruto, a névoa e a
+    /// cópia do HDR. As tabelas do céu, o cache de nuvens por direção, a transição/vento e o
+    /// relógio da prévia são independentes do tamanho da tela e continuam os mesmos — é isso que
+    /// impede as nuvens de sumirem e voltarem a cada troca de resolução.
+    pub fn resize(&mut self, device: &wgpu::Device, width: u32, height: u32) {
+        let width = width.max(1);
+        let height = height.max(1);
+        if width == self.width && height == self.height {
+            return;
+        }
+        let old_screen = self.screen_texture_bytes();
+        self.width = width;
+        self.height = height;
+        self.sky.resize(width, height);
+        let (sky_raw, sky_raw_view) = texture(
+            device,
+            "hestia.atmosphere.sky.raw",
+            width,
+            height,
+            SKY_RAW_FORMAT,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        self._sky_raw = sky_raw;
+        self.sky_raw_view = sky_raw_view;
+        if self.fog.is_some() {
+            self.fog = Some(FogGpu::new(device, width, height));
+        }
+        if self.fog_temp.is_some() {
+            let (temp, view) = texture(
+                device,
+                "hestia.atmosphere.hdr.temp",
+                width,
+                height,
+                HDR_FORMAT,
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            );
+            self.fog_temp = Some((temp, view));
+        }
+        let new_screen = self.screen_texture_bytes();
+        self.texture_bytes = self.texture_bytes.saturating_sub(old_screen).saturating_add(new_screen);
+    }
+
+    /// Bytes das texturas internas que dependem do tamanho da tela (céu bruto, névoa e cópia). O
+    /// cache de nuvens e as tabelas do céu não entram: são independentes da resolução (W33c).
+    fn screen_texture_bytes(&self) -> u64 {
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        let mut bytes = pixels * 16;
+        if self.fog.is_some() {
+            bytes += pixels * 16;
+        }
+        if self.fog_temp.is_some() {
+            bytes += pixels * 8;
+        }
+        bytes
+    }
+
     /// View do mapa 2D da sombra de nuvem (256², só com o passe de nuvens ativo neste frame).
     #[must_use]
     pub fn cloud_shadow_view(&self) -> Option<&wgpu::TextureView> {
@@ -1597,14 +1661,29 @@ mod tests {
         let mut settings = settings();
         settings.atmosphere.time_of_day = 6.0;
         assert_eq!(project_seconds(&settings), 21_600.0);
-        assert_eq!(cloud_time_seconds(&settings, true, 0.0), 21_600.0);
-        assert_eq!(cloud_time_seconds(&settings, true, 999.0), 21_600.0);
-        assert_eq!(cloud_time_seconds(&settings, true, -5.0), 21_600.0);
+        // Time-lapse 1/60: 6 h do projeto = 360 s de vento.
+        assert_eq!(cloud_time_seconds(&settings, true, 0.0), 360.0);
+        assert_eq!(cloud_time_seconds(&settings, true, 999.0), 360.0);
+        assert_eq!(cloud_time_seconds(&settings, true, -5.0), 360.0);
         let preview = cloud_time_seconds(&settings, false, 12.5);
-        let expected = if CLOUD_LIVE_ANIMATION { 21_612.5 } else { 21_600.0 };
+        let expected = if CLOUD_LIVE_ANIMATION { 372.5 } else { 360.0 };
         assert_eq!(preview, expected);
         settings.atmosphere.time_of_day = 14.0;
         assert_eq!(project_seconds(&settings), 50_400.0);
+    }
+
+    /// Arrastar a hora do dia desloca as nuvens de forma contínua: 1 min do projeto (um passo de
+    /// arrasto típico a 30 Hz) move no máximo 20 m com vento cheio (antes: 1 200 m por passo).
+    #[test]
+    fn arrastar_a_hora_desliza_as_nuvens_sem_saltar() {
+        let mut settings = settings();
+        settings.atmosphere.wind.strength = 1.0;
+        settings.atmosphere.time_of_day = 10.0;
+        let a = cloud_time_seconds(&settings, true, 0.0);
+        settings.atmosphere.time_of_day = 10.0 + 1.0 / 60.0;
+        let b = cloud_time_seconds(&settings, true, 0.0);
+        let passo_m = (b - a) * 20.0;
+        assert!((passo_m - 20.0).abs() < 0.01, "passo {passo_m} m");
     }
 
     /// Mesmo horário ⇒ mesmo offset e mesma chave de cache, mesmo com relógios de parede
@@ -1615,9 +1694,9 @@ mod tests {
         settings.atmosphere.time_of_day = 9.0;
         settings.atmosphere.wind.strength = 0.5;
         settings.atmosphere.wind.direction = 0.0;
-        let params = CloudsParams::from_settings(&settings, project_seconds(&settings));
-        // 20 · 0,5 · 32 400 = 324 000 m; offsetX/Z default = 0.
-        assert_eq!(params.offset, [324_000.0, 0.0]);
+        let params = CloudsParams::from_settings(&settings, cloud_time_seconds(&settings, true, 0.0) as f32);
+        // Time-lapse 1/60: 20 · 0,5 · (32 400 / 60) = 5 400 m; offsetX/Z default = 0.
+        assert_eq!(params.offset, [5_400.0, 0.0]);
         let late = CloudsParams::from_settings(&settings, cloud_time_seconds(&settings, true, 42.0) as f32);
         assert_eq!(params, late);
         let lighting = CloudLighting::from_settings(&settings);

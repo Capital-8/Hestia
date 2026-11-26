@@ -10,8 +10,8 @@ use std::path::PathBuf;
 
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings as CoreSettings;
+use render_post::encode_png_srgb;
 use render_post::exposure_cpu::Histogram;
-use render_post::{encode_png, linear_rgba_to_srgb};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_service::frame_graph::{Frame, FrameGraph};
 
@@ -43,15 +43,19 @@ fn out_dir() -> PathBuf {
 
 fn save(frame: &Frame, name: &str) -> PathBuf {
     let path = out_dir().join(name);
-    let png = encode_png(frame.width, frame.height, &frame.pixels).expect("PNG");
+    // W36: o frame já chega em sRGB do tonemap; o encode só empacota.
+    let png = encode_png_srgb(frame.width, frame.height, &frame.pixels).expect("PNG");
     std::fs::write(&path, png).expect("gravar PNG");
     path
 }
 
 /// Brilho médio sRGB do frame em [0, 1] (média dos canais R, G, B).
 fn mean_srgb(frame: &Frame) -> f64 {
-    let srgb = linear_rgba_to_srgb(&frame.pixels, frame.width as usize);
-    let sum: u64 = srgb.chunks_exact(4).map(|px| u64::from(px[0]) + u64::from(px[1]) + u64::from(px[2])).sum();
+    let sum: u64 = frame
+        .pixels
+        .chunks_exact(4)
+        .map(|px| u64::from(px[0]) + u64::from(px[1]) + u64::from(px[2]))
+        .sum();
     sum as f64 / (3.0 * f64::from(frame.width) * f64::from(frame.height) * 255.0)
 }
 
@@ -123,14 +127,13 @@ fn degrade_escuro_claro_com_auto_e_manual() {
 
 /// Média sRGB de um retângulo (x0..x1, y0..y1) do frame, em [0, 1].
 fn probe_srgb(frame: &Frame, x0: usize, y0: usize, x1: usize, y1: usize) -> f64 {
-    let srgb = linear_rgba_to_srgb(&frame.pixels, frame.width as usize);
     let width = frame.width as usize;
     let mut sum = 0u64;
     let mut count = 0u64;
     for y in y0..y1 {
         for x in x0..x1 {
             let i = (y * width + x) * 4;
-            sum += u64::from(srgb[i]) + u64::from(srgb[i + 1]) + u64::from(srgb[i + 2]);
+            sum += u64::from(frame.pixels[i]) + u64::from(frame.pixels[i + 1]) + u64::from(frame.pixels[i + 2]);
             count += 3;
         }
     }

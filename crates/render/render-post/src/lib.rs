@@ -8,7 +8,9 @@
 //! `tonemap` executa somando o peso do bloom (`c + bloom·k`, `SPEC-POST-AA-LENTE §2.4`). `bloom`,
 //! `dof` (+ foco automático), `motion_blur` e `grade` (nitidez/cor/vinheta) têm módulo próprio e
 //! são ligados pelo frame graph sob demanda. `encode` roda **fora do frame time** e produz o PNG
-//! 8-bit sRGB a partir de `ldr.linear` ([`encode_png`]).
+//! 8-bit sRGB. Desde a W36 o `tonemap` já entrega sRGB com dither no `ldr.linear` (o nome do nó é
+//! canônico), então o caminho do still usa [`encode_png_srgb`] e só empacota; [`encode_png`]
+//! continua aplicando a OETF para pixels lineares construídos fora do grafo.
 
 pub mod autofocus;
 pub mod autofocus_cpu;
@@ -31,9 +33,12 @@ pub mod tonemap;
 pub mod tonemap_cpu;
 
 pub use denoise::{GiDenoise, GiDenoisePlan};
-pub use encode_png::{encode_png, encode_png_with_alpha, linear_rgba_to_srgb, linear_to_srgb, write_png_atomic, write_png_atomic_overwriting, EncodeError};
+pub use encode_png::{
+    encode_png, encode_png_srgb, encode_png_srgb_with_alpha, encode_png_with_alpha, linear_rgba_to_srgb, linear_to_srgb, write_png_atomic,
+    write_png_atomic_overwriting, write_png_atomic_srgb, write_png_atomic_srgb_overwriting, EncodeError,
+};
 pub use exposure::{ExposureParams, ExposurePass, ExposureReadback, EXPOSURE_SHADER};
 pub use params::{TaaParams, ToneParams, CAPTURE_JITTER_SAMPLES, EXPOSURE_SETTLE_EV, TAA_HALTON_SAMPLES, TONE_MAP_SCALE_DEFAULT};
 pub use taa::{TaaPass, TAA_SHADER};
 pub use tonemap::{TonemapPass, TONEMAP_SHADER};
-pub use tonemap_cpu::aces_hill;
+pub use tonemap_cpu::{aces_hill, dither_lsb, quantize_srgb, srgb_oetf};

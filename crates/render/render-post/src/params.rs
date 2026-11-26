@@ -65,7 +65,7 @@ pub const EXPOSURE_EV_LIMIT: f32 = 5.0;
 // horizonte o ganho/atenuação automático fica limitado a este valor (interpolado até `EXPOSURE_EV_LIMIT` de dia).
 pub const EXPOSURE_NIGHT_EV_LIMIT: f32 = 1.0;
 
-/// Uniform do passe de tonemap (32 bytes, `std140`-compatível).
+/// Uniform do passe de tonemap (48 bytes, `std140`-compatível).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct ToneParams {
@@ -80,6 +80,10 @@ pub struct ToneParams {
     /// Composição do bloom (`SPEC-POST-AA-LENTE §2.4`): `x` = peso `k` de `c + bloom·k`;
     /// `yzw` reservado. `x = 0` desliga a soma e o shader não lê a textura de bloom.
     pub bloom: [f32; 4],
+    /// W36: `x` = índice da amostra do dither (0 na prévia; 0..N no still, cuja média cancela o
+    /// ruído); `yzw` reservado. O shader desloca a linha do Bayer 4×4 por esse índice.
+    // fonte: ficha W36 (2026-11-26) — dither determinístico por amostra na captura.
+    pub dither: [f32; 4],
 }
 
 impl ToneParams {
@@ -95,6 +99,9 @@ impl ToneParams {
             tone_map_scale: TONE_MAP_SCALE_DEFAULT,
             // spec: SPEC-POST-AA-LENTE §2.4 — peso do bloom somado ao HDR antes do tonemap.
             bloom: [settings.atmosphere.grade.bloom as f32, 0.0, 0.0, 0.0],
+            // W36: a prévia usa a amostra 0 (padrão de dither fixo); o still sobrescreve por quadro.
+            // fonte: ficha W36 (2026-11-26).
+            dither: [0.0; 4],
         }
     }
 
@@ -182,10 +189,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn uniforme_tem_32_bytes_como_o_shader() {
-        // spec: SPEC-POST-AA-LENTE §9.3 — uniform de 32 B (4 f32 + vec4 do bloom), mesmo layout
-        // de `struct Tone` no WGSL.
-        assert_eq!(std::mem::size_of::<ToneParams>(), 32);
+    fn uniforme_tem_48_bytes_como_o_shader() {
+        // spec: SPEC-POST-AA-LENTE §9.3 — uniform de 48 B (4 f32 + vec4 do bloom + vec4 do dither,
+        // W36), mesmo layout de `struct Tone` no WGSL.
+        assert_eq!(std::mem::size_of::<ToneParams>(), 48);
     }
 
     #[test]

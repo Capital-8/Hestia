@@ -1,0 +1,372 @@
+/* Visualizador de mídia em tela cheia (W35c): overlay do app inteiro, sem janela nova.
+   Tokens do app + fundo escuro fixo das capturas; só a variável do divisor vai inline. */
+
+.rvv-raiz {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  flex-direction: column;
+  background: rgb(8 10 13 / 98%);
+  color: #f4f7fa;
+  font: inherit;
+  outline: none;
+}
+
+.rvv-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgb(244 247 250 / 12%);
+}
+
+.rvv-titulo {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.rvv-nome {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rvv-contador {
+  flex: none;
+  color: rgb(244 247 250 / 62%);
+  font-size: 11px;
+}
+
+.rvv-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rvv-btn {
+  display: inline-flex;
+  min-width: 30px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
+  border: 1px solid rgb(244 247 250 / 26%);
+  border-radius: var(--r, 3px);
+  background: rgb(244 247 250 / 8%);
+  color: #f4f7fa;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.rvv-btn:hover:not(:disabled) {
+  border-color: var(--accent, #0078d4);
+  background: rgb(0 120 212 / 24%);
+}
+
+.rvv-btn:focus-visible {
+  outline: 2px solid var(--accent, #0078d4);
+  outline-offset: 1px;
+}
+
+.rvv-btn[aria-pressed='true'] {
+  border-color: var(--accent, #0078d4);
+  background: var(--accent, #0078d4);
+  color: var(--accent-fg, #fff);
+}
+
+.rvv-btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.rvv-btn-perigo:hover:not(:disabled) {
+  border-color: var(--danger, #d13438);
+  background: rgb(209 52 56 / 26%);
+}
+
+.rvv-corpo {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.rvv-palco {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
+.rvv-arrastando .rvv-palco {
+  cursor: grabbing;
+}
+
+.rvv-figura {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.rvv-imagem {
+  display: block;
+  max-width: none;
+  max-height: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.rvv-estado {
+  margin: 0;
+  color: rgb(244 247 250 / 72%);
+  font-size: 12px;
+}
+
+.rvv-video {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.rvv-video-player {
+  max-width: 100%;
+  max-height: calc(100% - 44px);
+  background: #000;
+}
+
+.rvv-video-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.rvv-video-tempo {
+  min-width: 84px;
+  color: rgb(244 247 250 / 72%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Painel de informações à direita; rolagem própria para JSON grande. */
+.rvv-info {
+  width: 320px;
+  max-width: 42%;
+  flex: none;
+  overflow: auto;
+  padding: 12px 14px;
+  border-left: 1px solid rgb(244 247 250 / 14%);
+  background: rgb(16 20 26 / 88%);
+}
+
+.rvv-info-titulo,
+.rvv-info-json h4 {
+  margin: 0 0 8px;
+  color: #f4f7fa;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rvv-info-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.rvv-info-lista > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 40%) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.rvv-info-lista dt {
+  color: rgb(244 247 250 / 58%);
+  font-size: 11px;
+}
+
+.rvv-info-lista dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.rvv-info-json {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(244 247 250 / 12%);
+}
+
+/* Rodapé: navegação, zoom, atalhos e erro. */
+.rvv-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border-top: 1px solid rgb(244 247 250 / 12%);
+}
+
+.rvv-navegacao,
+.rvv-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rvv-posicao {
+  min-width: 92px;
+  color: rgb(244 247 250 / 72%);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.rvv-zoom-valor {
+  min-width: 46px;
+  color: rgb(244 247 250 / 82%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.rvv-atalhos {
+  flex: 1;
+  min-width: 220px;
+  margin: 0;
+  color: rgb(244 247 250 / 52%);
+  font-size: 11px;
+}
+
+.rvv-erro {
+  margin: 0;
+  color: #ffb4b4;
+  font-size: 12px;
+}
+
+.rvv-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Comparação lado a lado: o `range` cobre a área e a divisória segue a variável. */
+.rvv-compare {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: var(--rvv-divisor, 50%) minmax(0, 1fr);
+  overflow: hidden;
+  background: #0e1116;
+}
+
+.rvv-compare-painel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.rvv-compare-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.rvv-compare-rotulo {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(16 20 26 / 82%);
+  color: #f4f7fa;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rvv-compare-letra {
+  color: var(--accent, #4aa3ff);
+  font-weight: 700;
+}
+
+.rvv-compare-divisor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--rvv-divisor, 50%);
+  width: 2px;
+  background: var(--accent, #0078d4);
+  box-shadow: 0 0 0 1px rgb(8 10 13 / 60%);
+  pointer-events: none;
+  transform: translateX(-1px);
+}
+
+.rvv-compare-slider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  cursor: ew-resize;
+  opacity: 0.001;
+}
+
+.rvv-compare-slider:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--accent, #0078d4);
+  outline-offset: -4px;
+}
+
+@media (max-width: 720px) {
+  .rvv-info {
+    width: 100%;
+    max-width: none;
+    max-height: 38vh;
+    border-top: 1px solid rgb(244 247 250 / 14%);
+    border-left: none;
+  }
+
+  .rvv-corpo {
+    flex-direction: column;
+  }
+
+  .rvv-atalhos {
+    min-width: 0;
+  }
+}

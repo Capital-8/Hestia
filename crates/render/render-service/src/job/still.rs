@@ -14,6 +14,7 @@ use render_core::hash::blake3_tagged;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings as CoreSettings;
 use render_core::Camera as CoreCamera;
+use render_post::CAPTURE_JITTER_SAMPLES;
 use render_protocol::render::{Backend, CapturePreset, JobDoneMsg, OutputFile, Stats, StillFormat};
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Message, Phase, RenderSettings, StillRequest};
 
@@ -21,9 +22,65 @@ use crate::atmosphere_link::CloudPreviewSnapshot;
 use crate::frame_graph::{Frame, FrameError, FrameGraph};
 use crate::job::output::{write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
-use crate::job::{CancelToken, StillError};
+use crate::job::{CancelToken, LiveFrame, LiveOutput, StillError, StopToken};
+use crate::preview::header::Geometry;
 
-/// Renderer abstrato do still: recebe o alvo no tamanho do pedido e devolve `ldr.linear`.
+/// Alvo de amostras da captura (W35a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureTarget {
+    /// N amostras exatas (`1..=65 536`).
+    Fixed(u32),
+    /// "Até eu parar": acumula até `render.job.stop` (ou o `deadlineMs`).
+    UntilStopped,
+}
+
+impl CaptureTarget {
+    /// `output.samples`/`output.untilStopped` → alvo. `0` (auto legado) usa o padrão do still.
+    #[must_use]
+    pub fn from_output(samples: u32, until_stopped: bool) -> Self {
+        if until_stopped {
+            Self::UntilStopped
+        } else if samples == 0 {
+            Self::Fixed(CAPTURE_JITTER_SAMPLES)
+        } else {
+            Self::Fixed(samples)
+        }
+    }
+
+    #[must_use]
+    pub const fn total(self) -> Option<u32> {
+        match self {
+            Self::Fixed(n) => Some(n),
+            Self::UntilStopped => None,
+        }
+    }
+}
+
+/// Progresso de uma amostra acumulada (sem pixels; a prévia vai por [`LiveOutput`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CaptureTick {
+    pub samples_done: u32,
+    pub samples_total: Option<u32>,
+}
+
+/// Tudo que a captura precisa além de cena/câmera/settings (W35a).
+pub struct CaptureControl<'a> {
+    pub target: CaptureTarget,
+    pub cancel: &'a CancelToken,
+    pub stop: &'a StopToken,
+    pub deadline_at: Option<Instant>,
+    pub live: &'a LiveOutput,
+    pub on_sample: &'a mut dyn FnMut(CaptureTick),
+}
+
+/// Intervalo mínimo entre quadros ao vivo no canal da prévia (≤ ~4 Hz, W35a).
+// spec: ficha W35a (2026-11-26) — no máximo ~4 quadros por segundo no canal da prévia.
+pub const CAPTURE_PREVIEW_INTERVAL_MS: u64 = 250;
+/// Meia-vida da barra em "até eu parar" (sem total): a fração tende a 0,86 sem nunca saltar.
+// spec: ficha W35a (2026-11-26) — fração assintótica para a captura sem alvo.
+const CAPTURE_PROGRESS_HALF_SAMPLES: f64 = 32.0;
+
+/// Renderer abstrato do still: recebe o alvo no tamanho do pedido e devolve o LDR RGBA8 (sRGB).
 pub trait StillRenderer {
     fn render(
         &mut self,
@@ -34,6 +91,20 @@ pub trait StillRenderer {
         settings: &CoreSettings,
         cancel: &CancelToken,
     ) -> Result<Frame, StillError>;
+
+    /// Captura com alvo livre/até parar, prévia ao vivo e progresso por amostra (W35a).
+    /// O default preserva os renderers de teste que só implementam [`Self::render`].
+    fn render_capture(
+        &mut self,
+        width: u32,
+        height: u32,
+        scene: &SceneSnapshot,
+        camera: &CoreCamera,
+        settings: &CoreSettings,
+        control: &mut CaptureControl<'_>,
+    ) -> Result<Frame, StillError> {
+        self.render(width, height, scene, camera, settings, control.cancel)
+    }
 }
 
 /// Renderer real: um `FrameGraph` novo no tamanho pedido (o framebuffer da prévia nunca é lido).
@@ -60,24 +131,205 @@ impl StillRenderer for GpuStillRenderer {
         settings: &CoreSettings,
         cancel: &CancelToken,
     ) -> Result<Frame, StillError> {
+        let mut on_sample = |_tick: CaptureTick| {};
+        let mut control = CaptureControl {
+            target: CaptureTarget::Fixed(CAPTURE_JITTER_SAMPLES),
+            cancel,
+            stop: &StopToken::new(),
+            deadline_at: None,
+            live: &LiveOutput::default(),
+            on_sample: &mut on_sample,
+        };
+        self.render_capture(width, height, scene, camera, settings, &mut control)
+    }
+
+    fn render_capture(
+        &mut self,
+        width: u32,
+        height: u32,
+        scene: &SceneSnapshot,
+        camera: &CoreCamera,
+        settings: &CoreSettings,
+        control: &mut CaptureControl<'_>,
+    ) -> Result<Frame, StillError> {
+        let cancel = control.cancel;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
         let mut graph = FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?;
-        graph.set_capture_cloud_snapshot(self.cloud_snapshot);
-        // Still = captura: o plano de sombra é `QualityPlan::for_capture` (F2.4). O cancelamento é
-        // conferido entre as amostras jitteradas (o RT roda uma vez por amostra).
-        let frame = graph
-            .run_capture_frame_cancellable(scene, camera, settings, &|| cancel.is_cancelled())
-            .map_err(|error| match error {
-                FrameError::Cancelled => StillError::Cancelled,
-                other => StillError::from_gpu(other.to_string()),
-            })?;
+        // W31: a captura usa o mesmo tempo/vento das nuvens exibido pela prévia no clique.
+        let snapshot = self.cloud_snapshot.or_else(|| graph.cloud_preview_snapshot());
+        graph.set_capture_cloud_snapshot(snapshot);
+        let mut state = graph
+            .begin_capture(scene, camera, settings, &|| cancel.is_cancelled())
+            .map_err(map_frame_error)?;
+        let geometry = Geometry::preview_1080p();
+        let mut last_preview: Option<Instant> = None;
+        let live = control.live;
+        let on_sample = &mut *control.on_sample;
+        let frame = accumulate_capture(
+            control.target,
+            cancel,
+            control.stop,
+            control.deadline_at,
+            |_index| {
+                graph
+                    .capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled())
+                    .map_err(map_frame_error)
+            },
+            |accumulated, tick| {
+                let due = last_preview.is_none_or(|at| at.elapsed() >= Duration::from_millis(CAPTURE_PREVIEW_INTERVAL_MS));
+                if due {
+                    let pixels = accumulated.downsample(geometry.width, geometry.height);
+                    live.store(LiveFrame {
+                        width: geometry.width,
+                        height: geometry.height,
+                        pixels,
+                    });
+                    last_preview = Some(Instant::now());
+                }
+                on_sample(tick);
+                Ok(())
+            },
+        )?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
         Ok(frame)
     }
+}
+
+fn map_frame_error(error: FrameError) -> StillError {
+    match error {
+        FrameError::Cancelled => StillError::Cancelled,
+        FrameError::Timeout => StillError::Timeout,
+        other => StillError::from_gpu(other.to_string()),
+    }
+}
+
+/// Soma determinística das amostras em LDR RGBA8 (sRGB já codificado pelo tonemap desde a W36).
+///
+/// A média é feita nos bytes sRGB (é o que o shader entrega); o dither gira por amostra e a média
+/// cancela o ruído. Um alvo que não seja múltiplo do ciclo de 16 do Bayer fica com resíduo < ½ LSB.
+pub(crate) struct Accumulator {
+    width: u32,
+    height: u32,
+    sums: Vec<u32>,
+    count: u32,
+}
+
+impl Accumulator {
+    fn new(width: u32, height: u32) -> Self {
+        Self {
+            width,
+            height,
+            sums: vec![0; (width as usize) * (height as usize) * 4],
+            count: 0,
+        }
+    }
+
+    fn add(&mut self, frame: &Frame) -> Result<(), StillError> {
+        if frame.width != self.width || frame.height != self.height || frame.pixels.len() != self.sums.len() {
+            return Err(StillError::Internal(format!(
+                "amostra {}×{} divergente do alvo {}×{}",
+                frame.width, frame.height, self.width, self.height
+            )));
+        }
+        for (sum, value) in self.sums.iter_mut().zip(&frame.pixels) {
+            *sum += u32::from(*value);
+        }
+        self.count = self.count.saturating_add(1);
+        Ok(())
+    }
+
+    /// Média por inteiro, arredondada para a metade para cima: exata e determinística.
+    fn average(&self) -> Vec<u8> {
+        let count = self.count.max(1);
+        self.sums.iter().map(|sum| ((sum * 2 + count) / (2 * count)) as u8).collect()
+    }
+
+    /// Reduz a média acumulada para `dst_w × dst_h` por caixa (média de área, sem amostragem
+    /// aleatória): o quadro da prévia é o mesmo ainda que a captura continue.
+    fn downsample(&self, dst_w: u32, dst_h: u32) -> Vec<u8> {
+        let mut out = vec![0u8; (dst_w as usize) * (dst_h as usize) * 4];
+        let count = u64::from(self.count.max(1));
+        for y in 0..dst_h {
+            let y0 = (u64::from(y) * u64::from(self.height) / u64::from(dst_h)) as u32;
+            let y1 = (((u64::from(y) + 1) * u64::from(self.height) / u64::from(dst_h)) as u32).max(y0 + 1);
+            for x in 0..dst_w {
+                let x0 = (u64::from(x) * u64::from(self.width) / u64::from(dst_w)) as u32;
+                let x1 = (((u64::from(x) + 1) * u64::from(self.width) / u64::from(dst_w)) as u32).max(x0 + 1);
+                let pixels = u64::from(x1 - x0) * u64::from(y1 - y0);
+                let denom = count * pixels;
+                for channel in 0..4_usize {
+                    let mut total: u64 = 0;
+                    for sy in y0..y1.min(self.height) {
+                        let row = (sy as usize) * (self.width as usize) * 4;
+                        for sx in x0..x1.min(self.width) {
+                            total += u64::from(self.sums[row + (sx as usize) * 4 + channel]);
+                        }
+                    }
+                    let value = ((total * 2 + denom) / (2 * denom)) as u8;
+                    let index = ((y as usize) * (dst_w as usize) + (x as usize)) * 4 + channel;
+                    out[index] = value;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Laço de acumulação do still, independente de GPU (unit testável): pede N quadros (ou até o
+/// stop), soma em LDR e devolve a média. Consulta `cancel`/`stop` **entre** amostras.
+pub(crate) fn accumulate_capture(
+    target: CaptureTarget,
+    cancel: &CancelToken,
+    stop: &StopToken,
+    deadline_at: Option<Instant>,
+    mut sample: impl FnMut(u32) -> Result<Frame, StillError>,
+    mut tick: impl FnMut(&Accumulator, CaptureTick) -> Result<(), StillError>,
+) -> Result<Frame, StillError> {
+    let mut accumulated: Option<Accumulator> = None;
+    let mut last: Option<Frame> = None;
+    let mut done = 0_u32;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(StillError::Cancelled);
+        }
+        if deadline_at.is_some_and(|at| Instant::now() > at) {
+            return Err(StillError::Timeout);
+        }
+        if done > 0 {
+            if stop.is_stopped() {
+                break;
+            }
+            if let CaptureTarget::Fixed(total) = target {
+                if done >= total {
+                    break;
+                }
+            }
+        }
+        let frame = sample(done)?;
+        if accumulated.is_none() {
+            accumulated = Some(Accumulator::new(frame.width, frame.height));
+        }
+        let Some(acc) = accumulated.as_mut() else {
+            return Err(StillError::Internal("acumulador ausente".to_owned()));
+        };
+        acc.add(&frame)?;
+        last = Some(frame);
+        done = done.saturating_add(1);
+        let report = CaptureTick {
+            samples_done: done,
+            samples_total: target.total(),
+        };
+        tick(acc, report)?;
+    }
+    let mut frame = last.ok_or(FrameError::EmptyFrame).map_err(map_frame_error)?;
+    let acc = accumulated.ok_or(FrameError::EmptyFrame).map_err(map_frame_error)?;
+    frame.pixels = acc.average();
+    frame.stats.samples = acc.count;
+    Ok(frame)
 }
 
 /// Terminal do job, já na forma de fio.
@@ -129,6 +381,21 @@ pub fn run_still(
     cancel: &CancelToken,
     progress: &mut dyn FnMut(&JobState),
 ) -> StillOutcome {
+    run_still_with(request, scene, policy, renderer, cancel, &StopToken::new(), &LiveOutput::default(), progress)
+}
+
+/// Como [`run_still`], com "parar e salvar" (`stop`) e a prévia ao vivo (`live`) da W35a.
+#[allow(clippy::too_many_arguments)]
+pub fn run_still_with(
+    request: &StillRequest,
+    scene: &SceneSnapshot,
+    policy: &OutputPolicy,
+    renderer: &mut dyn StillRenderer,
+    cancel: &CancelToken,
+    stop: &StopToken,
+    live: &LiveOutput,
+    progress: &mut dyn FnMut(&JobState),
+) -> StillOutcome {
     let started = Instant::now();
     let mut state = JobState::new(request.job_id.clone());
     progress(&state);
@@ -149,9 +416,34 @@ pub fn run_still(
             return Err(StillError::Cancelled);
         }
 
-        // 2. `rendering`: alvo no tamanho do request (nunca o canvas da prévia).
+        // 2. `rendering`: alvo no tamanho do request (nunca o canvas da prévia). O número vem do
+        // pedido (`output.samples`/`untilStopped`); `CAPTURE_JITTER_SAMPLES` é só o default do auto.
         enter(&mut state, JobPhase::Rendering, 0.20, progress)?;
-        let frame = renderer.render(request.output.width, request.output.height, scene, &camera, &settings, cancel)?;
+        let capture_target = CaptureTarget::from_output(request.output.samples, request.output.until_stopped);
+        let deadline_at = started.checked_add(deadline);
+        let mut on_sample = |tick: CaptureTick| {
+            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+            let eta_ms = tick.samples_total.filter(|_| tick.samples_done > 0).map(|total| {
+                let done = f64::from(tick.samples_done);
+                (elapsed_ms * f64::from(total.saturating_sub(tick.samples_done)) / done).round() as u64
+            });
+            state.set_samples(tick.samples_done, tick.samples_total, eta_ms);
+            let fraction = match tick.samples_total {
+                Some(total) if total > 0 => 0.20 + 0.66 * f64::from(tick.samples_done.min(total)) / f64::from(total),
+                _ => 0.20 + 0.66 * f64::from(tick.samples_done) / (f64::from(tick.samples_done) + CAPTURE_PROGRESS_HALF_SAMPLES),
+            };
+            let _ = state.set_fraction(fraction.min(0.86));
+            progress(&state);
+        };
+        let mut control = CaptureControl {
+            target: capture_target,
+            cancel,
+            stop,
+            deadline_at,
+            live,
+            on_sample: &mut on_sample,
+        };
+        let frame = renderer.render_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control)?;
         if frame.width != request.output.width || frame.height != request.output.height {
             return Err(StillError::Internal(format!(
                 "frame {}×{} diverge do pedido {}×{}",
@@ -164,9 +456,10 @@ pub fn run_still(
             return Err(StillError::Cancelled);
         }
 
-        // 3. `encoding`: PNG 8-bit sRGB fora do frame time.
+        // 3. `encoding`: PNG 8-bit sRGB fora do frame time. O tonemap já entregou sRGB com dither
+        // (W36); o encode só empacota — nada de OETF aplicada duas vezes.
         enter(&mut state, JobPhase::Encoding, 0.92, progress)?;
-        let png = render_post::encode_png_with_alpha(frame.width, frame.height, &frame.pixels, request.output.alpha)
+        let png = render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, request.output.alpha)
             .map_err(|error| StillError::Png(error.to_string()))?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
@@ -338,4 +631,256 @@ fn map_preset(preset: render_core::settings::CaptureQuality) -> CapturePreset {
 /// Validação síncrona antes de criar a thread do job (usada por [`super::ActiveJob`]).
 pub fn preflight(request: &StillRequest, policy: &OutputPolicy) -> Result<OutputTarget, StillError> {
     policy.resolve(&request.output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use render_protocol::render::{OutputSpec, StillFormat};
+    use render_protocol::{Camera as WireCamera, Envelope};
+    use std::path::PathBuf;
+
+    fn root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+    }
+
+    fn reference() -> (SceneSnapshot, WireCamera, RenderSettings) {
+        let raw = std::fs::read_to_string(root().join("tests/render/reference/scenes/REF-praca-v1.json")).expect("cena");
+        let value: serde_json::Value = serde_json::from_str(&raw).expect("JSON");
+        let snapshot: SceneSnapshot = serde_json::from_value(value["snapshot"].clone()).expect("snapshot");
+        let camera: WireCamera = serde_json::from_value(serde_json::to_value(snapshot.camera).expect("câmera")).expect("câmera de fio");
+        let raw = std::fs::read_to_string(root().join("tests/render/contract/fixtures/settings.default.json")).expect("settings");
+        let settings: RenderSettings = serde_json::from_str(&raw).expect("settings de fio");
+        (snapshot, camera, settings)
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("relógio").as_nanos();
+        let dir = std::env::temp_dir().join(format!("hestia-w35a-{name}-{}-{stamp}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("diretório temporário");
+        dir
+    }
+
+    fn pixel(value: u8) -> Frame {
+        Frame::test(1, 1, vec![value, value / 2, 0, 255])
+    }
+
+    #[test]
+    fn alvo_fixo_pede_n_quadros_e_media_e_literal() {
+        let mut values = [10_u8, 20, 30, 40].into_iter();
+        let mut pedidos = 0_u32;
+        let mut ticks = Vec::new();
+        let frame = accumulate_capture(
+            CaptureTarget::Fixed(4),
+            &CancelToken::new(),
+            &StopToken::new(),
+            None,
+            |_| {
+                pedidos += 1;
+                Ok(pixel(values.next().expect("4 amostras")))
+            },
+            |_, tick| {
+                ticks.push((tick.samples_done, tick.samples_total));
+                Ok(())
+            },
+        )
+        .expect("captura");
+        assert_eq!(pedidos, 4, "N pedido = N quadros");
+        assert_eq!(ticks, vec![(1, Some(4)), (2, Some(4)), (3, Some(4)), (4, Some(4))]);
+        // Média literal: (10+20+30+40)/4 = 25; (5+10+15+20)/4 = 12,5 → 13 (metade para cima).
+        assert_eq!(&frame.pixels, &[25, 13, 0, 255]);
+        assert_eq!(frame.stats.samples, 4);
+    }
+
+    #[test]
+    fn parar_encerra_no_proximo_quadro_e_salva_as_amostras_feitas() {
+        let stop = StopToken::new();
+        let mut pedidos = 0_u32;
+        let frame = accumulate_capture(
+            CaptureTarget::Fixed(10),
+            &CancelToken::new(),
+            &stop,
+            None,
+            |index| {
+                pedidos += 1;
+                if index == 2 {
+                    assert!(stop.stop(), "clique em Parar e salvar");
+                }
+                Ok(pixel((index as u8 + 1) * 10))
+            },
+            |_, _| Ok(()),
+        )
+        .expect("captura parada");
+        assert_eq!(pedidos, 3, "o quadro em andamento termina; o próximo não começa");
+        assert_eq!(frame.stats.samples, 3);
+        // (10+20+30)/3 = 20, sem incluir uma 4ª amostra.
+        assert_eq!(frame.pixels[0], 20);
+    }
+
+    #[test]
+    fn ate_parar_nao_tem_total_e_termina_no_stop() {
+        let stop = StopToken::new();
+        let mut ticks = Vec::new();
+        let frame = accumulate_capture(
+            CaptureTarget::UntilStopped,
+            &CancelToken::new(),
+            &stop,
+            None,
+            |index| {
+                if index == 1 {
+                    stop.stop();
+                }
+                Ok(pixel(30))
+            },
+            |_, tick| {
+                ticks.push((tick.samples_done, tick.samples_total));
+                Ok(())
+            },
+        )
+        .expect("captura até parar");
+        assert_eq!(ticks, vec![(1, None), (2, None)]);
+        assert_eq!(frame.stats.samples, 2);
+        assert_eq!(CaptureTarget::UntilStopped.total(), None);
+        assert_eq!(CaptureTarget::from_output(0, false), CaptureTarget::Fixed(CAPTURE_JITTER_SAMPLES));
+        assert_eq!(CAPTURE_JITTER_SAMPLES, 16, "o padrão antigo virou só default");
+    }
+
+    struct TargetRecorder {
+        alvo: Option<CaptureTarget>,
+        amostras: u32,
+        progresso: Vec<(u32, Option<u32>)>,
+    }
+
+    impl StillRenderer for TargetRecorder {
+        fn render(
+            &mut self,
+            _width: u32,
+            _height: u32,
+            _scene: &SceneSnapshot,
+            _camera: &CoreCamera,
+            _settings: &CoreSettings,
+            _cancel: &CancelToken,
+        ) -> Result<Frame, StillError> {
+            unreachable!("o teste usa render_capture")
+        }
+
+        fn render_capture(
+            &mut self,
+            width: u32,
+            height: u32,
+            _scene: &SceneSnapshot,
+            _camera: &CoreCamera,
+            _settings: &CoreSettings,
+            control: &mut CaptureControl<'_>,
+        ) -> Result<Frame, StillError> {
+            let target = control.target;
+            self.alvo = Some(target);
+            let total = target.total().unwrap_or(2);
+            for done in 1..=total {
+                self.amostras += 1;
+                self.progresso.push((done, target.total()));
+                (control.on_sample)(CaptureTick {
+                    samples_done: done,
+                    samples_total: target.total(),
+                });
+            }
+            Ok(Frame::test(width, height, vec![7; (width as usize) * (height as usize) * 4]))
+        }
+    }
+
+    fn request(dir: &str, samples: u32, until_stopped: bool) -> StillRequest {
+        let (_, camera, settings) = reference();
+        StillRequest {
+            envelope: Envelope {
+                seq: None,
+                id: Some("job_w35a".to_owned()),
+                re: None,
+            },
+            job_id: "job_w35a".to_owned(),
+            scene_revision: 0,
+            camera_rev: None,
+            camera,
+            settings_rev: None,
+            settings,
+            settings_hash: None,
+            output: OutputSpec {
+                dir: Some(dir.to_owned()),
+                basename: "captura".to_owned(),
+                width: 320,
+                height: 180,
+                formats: vec![StillFormat::Png],
+                samples,
+                until_stopped,
+                alpha: false,
+                layers: Vec::new(),
+                layer_format: render_protocol::LayerFormat::Exr,
+                object_id_map: false,
+            },
+            deterministic: true,
+            seed: 42,
+            deadline_ms: 300_000,
+        }
+    }
+
+    #[test]
+    fn still_usa_o_numero_pedido_e_repassa_progresso_literal() {
+        let (snapshot, _, _) = reference();
+        let dir = temp_dir("pedido");
+        let request = request(&dir.display().to_string(), 5, false);
+        let policy = OutputPolicy::new([dir.clone()]);
+        let mut renderer = TargetRecorder {
+            alvo: None,
+            amostras: 0,
+            progresso: Vec::new(),
+        };
+        let mut eventos = Vec::new();
+        let outcome = run_still_with(
+            &request,
+            &snapshot,
+            &policy,
+            &mut renderer,
+            &CancelToken::new(),
+            &StopToken::new(),
+            &LiveOutput::default(),
+            &mut |state| {
+                if let Some(done) = state.samples_done() {
+                    eventos.push((done, state.samples_total(), state.eta_ms().is_some()));
+                }
+            },
+        );
+        assert!(outcome.is_done(), "still grava normalmente");
+        assert_eq!(renderer.alvo, Some(CaptureTarget::Fixed(5)), "fim do 16 fixo");
+        assert_eq!(renderer.amostras, 5);
+        assert_eq!(renderer.progresso, vec![(1, Some(5)), (2, Some(5)), (3, Some(5)), (4, Some(5)), (5, Some(5))]);
+        assert!(eventos.contains(&(5, Some(5), true)), "progresso final com total e ETA: {eventos:?}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn still_ate_parar_manda_until_stopped_ao_renderer() {
+        let (snapshot, _, _) = reference();
+        let dir = temp_dir("ate-parar");
+        let request = request(&dir.display().to_string(), 64, true);
+        let policy = OutputPolicy::new([dir.clone()]);
+        let mut renderer = TargetRecorder {
+            alvo: None,
+            amostras: 0,
+            progresso: Vec::new(),
+        };
+        let outcome = run_still_with(
+            &request,
+            &snapshot,
+            &policy,
+            &mut renderer,
+            &CancelToken::new(),
+            &StopToken::new(),
+            &LiveOutput::default(),
+            &mut |_| {},
+        );
+        assert!(outcome.is_done());
+        assert_eq!(renderer.alvo, Some(CaptureTarget::UntilStopped));
+        // Sem alvo, o mock para em 2 amostras e o progresso não inventa total.
+        assert_eq!(renderer.progresso, vec![(1, None), (2, None)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

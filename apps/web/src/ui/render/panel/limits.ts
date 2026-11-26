@@ -9,12 +9,11 @@
 import { fmtNum, t, useI18n, type Dict, type Lang } from '../../../editor/i18n.ts';
 import {
   RENDER_FORMATS,
-  RENDER_SAMPLES,
+  RENDER_MAX_STILL_SAMPLES,
   type RenderFormat,
   type RenderHostLimits,
   type RenderOutputDefaults,
   type RenderQualityPreset,
-  type RenderSamples,
 } from '@hestia/model';
 import { dataCivilValida } from './sunPosition.ts';
 
@@ -22,8 +21,19 @@ import { dataCivilValida } from './sunPosition.ts';
 export const MIN_OUTPUT_SIDE = 320;
 /** Acima disto a UI avisa, mas ainda aplica (aviso amarelo de `UI §7.11`). */
 export const WARN_MEGAPIXELS = 32;
-/** Amostras habilitadas na F1: auto, 32 e 64. */
-export const SAMPLES_F1: readonly RenderSamples[] = [0, 32, 64];
+/** Faixa das amostras da captura (W35a): inteiro livre de 1 a 65 536, além de "até eu parar". */
+export const SAMPLES_LIMITS = {
+  min: 1,
+  max: RENDER_MAX_STILL_SAMPLES,
+  /** `0` é auto no contrato legado; o campo mostra o default do still. */
+  padrao: 16,
+} as const;
+
+/** Amostras inválidas: recusa sem clamp (mesma regra do validador do fio). */
+export function samplesProblem(value: number): string | null {
+  if (Number.isInteger(value) && value >= SAMPLES_LIMITS.min && value <= SAMPLES_LIMITS.max) return null;
+  return t(langOf(), 'render.output.samples.error', { min: SAMPLES_LIMITS.min, max: SAMPLES_LIMITS.max });
+}
 
 /**
  * Faixas dos campos de Sol e localização (W10a; `UI §7.4`/`§7.5`). São os mesmos limites do schema e
@@ -315,18 +325,6 @@ export function formatOptions(announced: readonly RenderFormat[] = RENDER_FORMAT
   });
 }
 
-/** Amostras da F1 habilitadas; 128/256 aparecem, mas desabilitadas com a fase (`T-V1-051`). */
-export function sampleOptions(announced: readonly RenderSamples[] = SAMPLES_F1): Array<Choice<RenderSamples>> {
-  const lang = langOf();
-  return RENDER_SAMPLES.map((samples) => {
-    const label = samples === 0 ? 'Auto' : String(samples);
-    if (announced.includes(samples)) return { value: samples, label, disabled: false };
-    return samples === 0 || samples === 32 || samples === 64
-      ? { value: samples, label, disabled: true, reason: t(lang, 'render.samples.notAnnounced') }
-      : { value: samples, label, disabled: true, reason: t(lang, 'render.samples.phase') };
-  });
-}
-
 export type ResolutionPreset = 'hd' | 'qhd' | '4k' | 'custom';
 
 export const RESOLUTIONS: ReadonlyArray<{ value: Exclude<ResolutionPreset, 'custom'>; label: string; width: number; height: number }> = [
@@ -356,7 +354,11 @@ export function outputSummary(output: RenderOutputDefaults, capture: RenderQuali
   const divisor = mdc(output.width, output.height) || 1;
   const aspect = `${output.width / divisor}:${output.height / divisor}`;
   const formats = output.formats.map((f) => f.toUpperCase()).join(' + ') || '—';
-  const samples = output.samples === 0 ? 'auto' : t(lang, 'render.output.summary.samples', { n: output.samples });
+  const samples = output.untilStopped
+    ? t(lang, 'render.output.summary.samples.untilStopped')
+    : output.samples === 0
+      ? 'auto'
+      : t(lang, 'render.output.summary.samples', { n: output.samples });
   return t(lang, 'render.output.summary', {
     width: output.width,
     height: output.height,
