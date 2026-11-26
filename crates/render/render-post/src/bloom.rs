@@ -1,5 +1,6 @@
-//! Bloom físico (W13a): pirâmide de downsample de 13 taps com média de Karis e upsample em tent
-//! 3×3 com mistura entre níveis (`SPEC-POST-AA-LENTE §2.2–§2.3`).
+//! Bloom físico barato (W39): prefilter 2×2 da tela para a metade, cadeia de downsample de 13 taps
+//! (Jimenez/COD) a partir da metade, upsample tent 3×3 em quatro buscas bilineares e up final
+//! bilinear (`SPEC-POST-AA-LENTE §2.2–§2.3`).
 //!
 //! Módulo **isolado**: não está ligado ao frame graph (o coordenador liga depois). A API é
 //! [`BloomPass::new`] + [`BloomPass::encode`], independente do grafo: quem liga fornece a cor HDR e
@@ -9,26 +10,41 @@
 //! Espelho em CPU com a mesma matemática: [`crate::bloom_cpu`].
 //!
 //! ## Fluxo (por frame)
-//! 1. **Down** (`cs_down`): `input` → `lvl[0]` … → `lvl[n−1]`, cada nível com metade do anterior.
-//!    Cada pixel é o kernel de 13 taps (centro 0,125; cantos ±1 texel 0,125; axiais ±2 0,0625;
-//!    diagonais ±2 0,03125 — soma 1) com `Karis(c) = c/(1 + luma(c)·1e-4)` por tap. O limiar suave
-//!    em luminância só vale no primeiro nível (default 0 = sem limiar, `§2.5`).
-//! 2. **Up** (`cs_up`): do nível menor ao maior, `mix(tent3×3(lvl[i]), lvl[i−1], blend)`; o último
-//!    passo (`cs_up_final`) leva o nível 0 à resolução cheia sem fonte de mistura.
+//! 1. **Prefilter** (`cs_prefilter`): `input` (tela cheia) → `lvl[0]` (metade) em **uma** busca
+//!    bilinear, que devolve a média 2×2. O limiar suave em luminância e a média de Karis entram
+//!    aqui, uma vez (o limiar só vale no primeiro nível; default 0 = sem limiar, `§2.5`).
+//! 2. **Down** (`cs_down`): `lvl[0]` → … → `lvl[n−1]`, cada nível com metade do anterior. Cada pixel
+//!    é o kernel de 13 taps (centro 0,125; cantos ±1 texel 0,125; axiais ±2 0,0625; diagonais ±2
+//!    0,03125 — soma 1) com `Karis(c) = c/(1 + luma(c)·1e-4)` por tap.
+//! 3. **Up** (`cs_up`): do nível menor ao maior, `mix(tent3×3(lvl[i]), lvl[i−1], blend)`; o tent é
+//!    reconstruído com 4 buscas bilineares a ±0,5 texel (peso 0,25 cada), o mesmo kernel 4/16, 2/16
+//!    e 1/16 do W13a. O último passo (`cs_up_final`) leva a metade à resolução cheia com uma busca
+//!    bilinear (o halo já está suavizado).
 //!
 //! ## Formatos
 //! - Entrada: `Rgba16Float` (`HDR_FORMAT`, amostrável com filtro linear), mesmo tamanho da tela.
-//! - Pirâmide e rascunhos: `Rgba16Float`, `STORAGE_BINDING | TEXTURE_BINDING`, internos.
+//! - Pirâmide e rascunhos: `Rg11b10Ufloat` quando o formato aceita `STORAGE_BINDING` no device
+//!   ([`bloom_storage_format`]); no WebGPU/wgpu 30 ele **não** é formato de storage e o módulo cai
+//!   para `Rgba16Float` (o fallback previsto na ficha W39).
 //! - Saída: `Rgba16Float`, `STORAGE_BINDING | TEXTURE_BINDING`, mesmo tamanho da entrada.
+//!
+//! ## Custo
+//! Bind groups e texturas são criados **uma vez** em [`BloomPass::new`]. No `encode` só nascem os
+//! dois bind groups que dependem das views externas (entrada e saída). A conta de texels lidos e
+//! escritos antes × depois está em `docs/render/W39-bloom.md`.
 
 use bytemuck::{Pod, Zeroable};
 use render_raster::HDR_FORMAT;
 use wgpu::util::DeviceExt;
 
-/// Shader do down/up (`shaders/bloom.wgsl`, entradas `cs_down`, `cs_up` e `cs_up_final`).
+/// Shader do bloom (`shaders/bloom.wgsl`; entradas `cs_prefilter`, `cs_down`, `cs_up` e
+/// `cs_up_final`).
 pub const BLOOM_SHADER: &str = include_str!("shaders/bloom.wgsl");
-/// Formato do buffer de bloom e da pirâmide (o mesmo HDR do frame).
+/// Formato do buffer de bloom e da saída (o mesmo HDR do frame).
 pub const BLOOM_FORMAT: wgpu::TextureFormat = HDR_FORMAT;
+/// Candidato a formato compacto das texturas intermediárias (metade dos bytes por texel).
+// spec: ficha W39 — `Rg11b10Ufloat` nas intermediárias se suportado; fallback `Rgba16Float`.
+pub const BLOOM_COMPACT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg11b10Ufloat;
 /// Lado do grupo de trabalho dos computes.
 pub const BLOOM_LOCAL_SIZE: u32 = 8;
 /// Níveis da pirâmide por padrão (o nível 0 tem metade da tela).
@@ -37,7 +53,7 @@ pub const BLOOM_MIPS_DEFAULT: u32 = 6;
 /// Raio do tent de upsample, em texels do nível menor.
 // spec: SPEC-POST-AA-LENTE §2.5 — `RADIUS = 1,0` fixo no shader de upsample.
 pub const BLOOM_RADIUS_DEFAULT: f32 = 1.0;
-/// Limiar de luminância do primeiro downsample; 0 = sem limiar (só a média de Karis).
+/// Limiar de luminância do prefilter; 0 = sem limiar (só a média de Karis).
 // spec: SPEC-POST-AA-LENTE §2.5 — o Enscape não tem limiar (só a atenuação do céu a 0,15); 0 preserva o veiling glare físico.
 pub const BLOOM_THRESHOLD_DEFAULT: f32 = 0.0;
 /// Janela do limiar suave: `smoothstep(limiar, limiar + knee, luma)`; 0 = degrau.
@@ -61,6 +77,9 @@ pub const BLOOM_WEIGHT_AXIAL: f32 = 0.0625;
 /// Peso de cada diagonal ±2 texels do kernel de downsample.
 // spec: SPEC-POST-AA-LENTE §2.2 — equação efetiva: diagonais ±2 com 0,03125 cada.
 pub const BLOOM_WEIGHT_DIAGONAL: f32 = 0.03125;
+/// Peso de cada uma das quatro buscas bilineares do tent 3×3 (soma 1 no kernel).
+// spec: SPEC-POST-AA-LENTE §2.3 — tent 3×3 (4/16, 2/16, 1/16) em quatro buscas de 0,25.
+pub const BLOOM_WEIGHT_TENT: f32 = 0.25;
 /// Deslocamentos do kernel na ordem do shader: 4 cantos ±1, 4 diagonais ±2, 4 axiais ±2 (texels).
 // spec: SPEC-POST-AA-LENTE §2.2 — 13 taps: centro + cantos ±1 + diagonais ±2 + axiais ±2.
 pub const BLOOM_OFFSETS: [[i32; 2]; 12] = [
@@ -80,6 +99,54 @@ pub const BLOOM_OFFSETS: [[i32; 2]; 12] = [
 /// Saturação dos valores não finitos (`FIX_INFINITE_FLOATS`): ±65504.
 // spec: SPEC-POST-AA-LENTE §2.2 — NaN/Inf viram ±65504 (`Color.glsl:83–94`).
 pub const BLOOM_FLOAT_MAX: f32 = 65504.0;
+/// Trecho do WGSL que declara o formato da textura de storage (trocado por [`shader_source`]).
+const STORAGE_FORMAT_TOKEN: &str = "texture_storage_2d<rgba16float, write>";
+
+/// Formato WGSL de storage correspondente ao formato da textura intermediária.
+///
+/// # Panics
+/// Formato fora dos dois suportados pelo shader (`Rgba16Float` e `Rg11b10Ufloat`).
+#[must_use]
+pub fn wgsl_storage_format(format: wgpu::TextureFormat) -> &'static str {
+    match format {
+        wgpu::TextureFormat::Rgba16Float => "rgba16float",
+        wgpu::TextureFormat::Rg11b10Ufloat => "rg11b10ufloat",
+        outro => panic!("bloom: formato de storage não suportado no WGSL: {outro:?}"),
+    }
+}
+
+/// WGSL com o formato de storage da intermediária (o resto do shader é idêntico).
+#[must_use]
+pub fn shader_source(format: wgpu::TextureFormat) -> String {
+    let wgsl = wgsl_storage_format(format);
+    if wgsl == "rgba16float" {
+        BLOOM_SHADER.to_owned()
+    } else {
+        BLOOM_SHADER.replace(STORAGE_FORMAT_TOKEN, &format!("texture_storage_2d<{wgsl}, write>"))
+    }
+}
+
+/// `true` quando `format` aceita `STORAGE_BINDING` com as features dadas (as garantidas pelo
+/// WebGPU; features específicas do adaptador não são consultáveis a partir do `Device`).
+#[must_use]
+pub fn format_supports_storage(format: wgpu::TextureFormat, features: wgpu::Features) -> bool {
+    format
+        .guaranteed_format_features(features)
+        .allowed_usages
+        .contains(wgpu::TextureUsages::STORAGE_BINDING)
+}
+
+/// Formato das texturas intermediárias: `Rg11b10Ufloat` se ele aceitar storage, senão
+/// `Rgba16Float`. No wgpu 30/WebGPU o `Rg11b10Ufloat` não é formato de storage, então o caminho
+/// real de hoje é o fallback (ficha W39: "se suportado").
+#[must_use]
+pub fn bloom_storage_format(features: wgpu::Features) -> wgpu::TextureFormat {
+    if format_supports_storage(BLOOM_COMPACT_FORMAT, features) {
+        BLOOM_COMPACT_FORMAT
+    } else {
+        BLOOM_FORMAT
+    }
+}
 
 /// Parâmetros do bloom. O preset padrão vem das constantes acima; [`BloomPlan::from_settings`]
 /// troca só o peso da composição pelo `grade.bloom` do projeto.
@@ -89,7 +156,7 @@ pub struct BloomPlan {
     pub mips: u32,
     /// Raio do tent de upsample, em texels do nível menor.
     pub radius: f32,
-    /// Limiar de luminância do primeiro downsample (0 = sem limiar).
+    /// Limiar de luminância do prefilter (0 = sem limiar).
     pub threshold: f32,
     /// Janela do limiar suave (0 = degrau).
     pub knee: f32,
@@ -139,12 +206,12 @@ impl BloomPlan {
 pub struct BloomUniform {
     /// `(limiar, knee, blend, raio)`.
     pub shape: [f32; 4],
-    /// `(aplicar limiar, 0, 0, 0)`: 1 só no primeiro nível do down.
+    /// `(aplicar limiar, 0, 0, 0)`: 1 só no prefilter.
     pub flags: [u32; 4],
 }
 
 impl BloomUniform {
-    /// Uniform do nível: `apply_threshold` liga o limiar suave (só no primeiro downsample).
+    /// Uniform do nível: `apply_threshold` liga o limiar suave (só no prefilter).
     #[must_use]
     pub fn new(plan: &BloomPlan, apply_threshold: bool) -> Self {
         Self {
@@ -171,22 +238,40 @@ struct Level {
     view: wgpu::TextureView,
 }
 
-/// Prensa de bloom: pirâmide, rascunhos do upsample e os três pipelines. Não conhece o frame graph.
+/// Uniform + bind group fixos de um passe (criados uma vez; `set_plan` só regrava o buffer).
+struct UniformSlot {
+    buffer: wgpu::Buffer,
+    bind: wgpu::BindGroup,
+}
+
+/// Prensa de bloom: pirâmide, rascunhos do upsample, bind groups e os quatro pipelines. Não conhece
+/// o frame graph.
 pub struct BloomPass {
     device: wgpu::Device,
     plan: BloomPlan,
     width: u32,
     height: u32,
     levels: u32,
-    down_layout: wgpu::BindGroupLayout,
-    up_layout: wgpu::BindGroupLayout,
+    storage_format: wgpu::TextureFormat,
+    read_layout: wgpu::BindGroupLayout,
+    final_layout: wgpu::BindGroupLayout,
+    prefilter_pipeline: wgpu::ComputePipeline,
     down_pipeline: wgpu::ComputePipeline,
     up_pipeline: wgpu::ComputePipeline,
-    up_final_pipeline: wgpu::ComputePipeline,
+    final_pipeline: wgpu::ComputePipeline,
     sampler: wgpu::Sampler,
-    /// Um uniform por passo: `[0..levels]` no down, `[levels..]` no up.
-    uniforms: Vec<wgpu::Buffer>,
-    uniform_binds: Vec<wgpu::BindGroup>,
+    /// Uniform do prefilter (primeiro passo).
+    prefilter_uniform: UniformSlot,
+    /// Uniforms do down dos níveis `1..levels`.
+    down_uniforms: Vec<UniformSlot>,
+    /// Uniforms do up dos níveis `levels−1..1` (o último passo é o `final`).
+    up_uniforms: Vec<UniformSlot>,
+    /// Uniform do up final.
+    final_uniform: UniformSlot,
+    /// Bind groups fixos: `lvl[i−1] → lvl[i]` (`i = 1..levels`).
+    down_binds: Vec<wgpu::BindGroup>,
+    /// Bind groups fixos do up: `scratch[level] → scratch[level−1]` com `lvl[level−1]` de mistura.
+    up_binds: Vec<wgpu::BindGroup>,
     pyramid: Vec<Level>,
     /// Rascunhos do upsample: `scratch[i]` tem o tamanho de `pyramid[i]` (`0..levels−1`).
     scratch: Vec<Level>,
@@ -195,14 +280,19 @@ pub struct BloomPass {
 }
 
 impl BloomPass {
-    /// Cria pipelines, pirâmide e uniform para uma tela `width × height`. Trocar de tamanho exige um
-    /// [`BloomPass`] novo.
+    /// Cria pipelines, pirâmide, bind groups e uniforms para uma tela `width × height`. Trocar de
+    /// tamanho exige um [`BloomPass`] novo.
     #[must_use]
     pub fn new(device: &wgpu::Device, width: u32, height: u32, plan: BloomPlan) -> Self {
         assert!(width > 0 && height > 0, "bloom: tela vazia");
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("hestia.bloom"),
-            source: wgpu::ShaderSource::Wgsl(BLOOM_SHADER.into()),
+        let storage_format = bloom_storage_format(device.features());
+        let intermediate_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.bloom.intermediario"),
+            source: wgpu::ShaderSource::Wgsl(shader_source(storage_format).into()),
+        });
+        let output_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.bloom.saida"),
+            source: wgpu::ShaderSource::Wgsl(shader_source(BLOOM_FORMAT).into()),
         });
         let compute = wgpu::ShaderStages::COMPUTE;
         let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -234,39 +324,29 @@ impl BloomPass {
             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
             count: None,
         };
-        let storage = wgpu::BindGroupLayoutEntry {
+        let storage = |format: wgpu::TextureFormat| wgpu::BindGroupLayoutEntry {
             binding: 2,
             visibility: compute,
             ty: wgpu::BindingType::StorageTexture {
                 access: wgpu::StorageTextureAccess::WriteOnly,
-                format: BLOOM_FORMAT,
+                format,
                 view_dimension: wgpu::TextureViewDimension::D2,
             },
             count: None,
         };
-        let down_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("hestia.bloom.down"),
-            entries: &[texture(0), sampler_entry, storage],
+        let read_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.bloom.read"),
+            entries: &[texture(0), sampler_entry, storage(storage_format)],
         });
         let up_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.bloom.up"),
-            entries: &[
-                texture(0),
-                sampler_entry,
-                storage,
-                wgpu::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-            ],
+            entries: &[texture(0), sampler_entry, storage(storage_format), texture(3)],
         });
-        let pipeline = |label: &'static str, group: &wgpu::BindGroupLayout, entry: &'static str| {
+        let final_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.bloom.final"),
+            entries: &[texture(0), sampler_entry, storage(BLOOM_FORMAT)],
+        });
+        let pipeline = |label: &'static str, group: &wgpu::BindGroupLayout, module: &wgpu::ShaderModule, entry: &'static str| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
                 bind_group_layouts: &[Some(&uniform_layout), Some(group)],
@@ -275,15 +355,16 @@ impl BloomPass {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
-                module: &module,
+                module,
                 entry_point: Some(entry),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 cache: None,
             })
         };
-        let down_pipeline = pipeline("hestia.bloom.down", &down_layout, "cs_down");
-        let up_pipeline = pipeline("hestia.bloom.up", &up_layout, "cs_up");
-        let up_final_pipeline = pipeline("hestia.bloom.up.final", &up_layout, "cs_up_final");
+        let prefilter_pipeline = pipeline("hestia.bloom.prefilter", &read_layout, &intermediate_module, "cs_prefilter");
+        let down_pipeline = pipeline("hestia.bloom.down", &read_layout, &intermediate_module, "cs_down");
+        let up_pipeline = pipeline("hestia.bloom.up", &up_layout, &intermediate_module, "cs_up");
+        let final_pipeline = pipeline("hestia.bloom.final", &final_layout, &output_module, "cs_up_final");
 
         let levels = plan.levels(width, height);
         let mut textures = Vec::new();
@@ -291,35 +372,15 @@ impl BloomPass {
         for level in 0..levels {
             let (w, h) = level_size(width, height, level);
             pyramid.push(Level {
-                view: image(device, "hestia.bloom.pyramid", w, h, &mut textures),
+                view: image(device, "hestia.bloom.pyramid", w, h, storage_format, &mut textures),
             });
         }
         let mut scratch = Vec::with_capacity(levels.saturating_sub(1) as usize);
         for level in 0..levels.saturating_sub(1) {
             let (w, h) = level_size(width, height, level);
             scratch.push(Level {
-                view: image(device, "hestia.bloom.scratch", w, h, &mut textures),
+                view: image(device, "hestia.bloom.scratch", w, h, storage_format, &mut textures),
             });
-        }
-
-        let mut uniforms = Vec::new();
-        let mut uniform_binds = Vec::new();
-        for pass in 0..levels * 2 {
-            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("hestia.bloom.uniform"),
-                contents: bytemuck::bytes_of(&BloomUniform::new(&plan, pass == 0)),
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            });
-            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("hestia.bloom.uniform"),
-                layout: &uniform_layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: buffer.as_entire_binding(),
-                }],
-            });
-            uniforms.push(buffer);
-            uniform_binds.push(bind);
         }
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -332,20 +393,95 @@ impl BloomPass {
             ..Default::default()
         });
 
+        let uniform = |label: &'static str, apply_threshold: bool| {
+            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents: bytemuck::bytes_of(&BloomUniform::new(&plan, apply_threshold)),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            });
+            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout: &uniform_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: buffer.as_entire_binding(),
+                }],
+            });
+            UniformSlot { buffer, bind }
+        };
+        let prefilter_uniform = uniform("hestia.bloom.prefilter.uniform", true);
+        let mut down_uniforms = Vec::with_capacity(levels.saturating_sub(1) as usize);
+        for _ in 1..levels {
+            down_uniforms.push(uniform("hestia.bloom.down.uniform", false));
+        }
+        let mut up_uniforms = Vec::with_capacity(levels.saturating_sub(1) as usize);
+        for _ in 1..levels {
+            up_uniforms.push(uniform("hestia.bloom.up.uniform", false));
+        }
+        let final_uniform = uniform("hestia.bloom.final.uniform", false);
+
+        let mut down_binds = Vec::with_capacity(levels.saturating_sub(1) as usize);
+        for level in 1..levels as usize {
+            down_binds.push(bind_read(
+                device,
+                &read_layout,
+                &sampler,
+                &pyramid[level - 1].view,
+                &pyramid[level].view,
+                "hestia.bloom.down",
+            ));
+        }
+        let mut up_binds = Vec::with_capacity(levels.saturating_sub(1) as usize);
+        for level in (1..levels as usize).rev() {
+            let source = if level == levels as usize - 1 {
+                &pyramid[level].view
+            } else {
+                &scratch[level].view
+            };
+            up_binds.push(device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.bloom.up"),
+                layout: &up_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(source),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&scratch[level - 1].view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&pyramid[level - 1].view),
+                    },
+                ],
+            }));
+        }
+
         Self {
             device: device.clone(),
             plan,
             width,
             height,
             levels,
-            down_layout,
-            up_layout,
+            storage_format,
+            read_layout,
+            final_layout,
+            prefilter_pipeline,
             down_pipeline,
             up_pipeline,
-            up_final_pipeline,
+            final_pipeline,
             sampler,
-            uniforms,
-            uniform_binds,
+            prefilter_uniform,
+            down_uniforms,
+            up_uniforms,
+            final_uniform,
+            down_binds,
+            up_binds,
             pyramid,
             scratch,
             _textures: textures,
@@ -370,117 +506,82 @@ impl BloomPass {
         (self.width, self.height)
     }
 
-    /// Regrava os uniforms com um plano novo (mesmo tamanho de tela); a pirâmide é mantida.
-    pub fn set_plan(&self, queue: &wgpu::Queue, plan: BloomPlan) {
-        for pass in 0..self.levels as usize * 2 {
-            let uniform = BloomUniform::new(&plan, pass == 0);
-            queue.write_buffer(&self.uniforms[pass], 0, bytemuck::bytes_of(&uniform));
-        }
+    /// Formato efetivo das texturas intermediárias neste device ([`bloom_storage_format`]).
+    #[must_use]
+    pub fn storage_format(&self) -> wgpu::TextureFormat {
+        self.storage_format
     }
 
-    /// Grava o down completo, o up encadeado e o up final no encoder.
-    pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, inputs: &BloomInputs<'_>, outputs: &BloomOutputs<'_>) {
-        let mut source = inputs.color;
+    /// Regrava os uniforms com um plano novo (mesmo tamanho de tela); a pirâmide é mantida.
+    pub fn set_plan(&self, queue: &wgpu::Queue, plan: BloomPlan) {
+        write_uniform(queue, &self.prefilter_uniform.buffer, &plan, true);
+        for slot in &self.down_uniforms {
+            write_uniform(queue, &slot.buffer, &plan, false);
+        }
+        for slot in &self.up_uniforms {
+            write_uniform(queue, &slot.buffer, &plan, false);
+        }
+        write_uniform(queue, &self.final_uniform.buffer, &plan, false);
+    }
 
-        for level in 0..self.levels as usize {
+    /// Grava o prefilter, o down completo, o up encadeado e o up final no encoder.
+    pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, inputs: &BloomInputs<'_>, outputs: &BloomOutputs<'_>) {
+        // Só estes dois bind groups dependem das views externas (entrada e saída).
+        let prefilter_bind = bind_read(
+            &self.device,
+            &self.read_layout,
+            &self.sampler,
+            inputs.color,
+            &self.pyramid[0].view,
+            "hestia.bloom.prefilter",
+        );
+        dispatch(
+            encoder,
+            "bloom-prefilter",
+            &self.prefilter_pipeline,
+            &self.prefilter_uniform.bind,
+            &prefilter_bind,
+            level_size(self.width, self.height, 0),
+        );
+
+        for level in 1..self.levels as usize {
             let (w, h) = level_size(self.width, self.height, level as u32);
-            let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("hestia.bloom.down"),
-                layout: &self.down_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(source),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&self.pyramid[level].view),
-                    },
-                ],
-            });
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("bloom-down"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.down_pipeline);
-            pass.set_bind_group(0, &self.uniform_binds[level], &[]);
-            pass.set_bind_group(1, &bind, &[]);
-            pass.dispatch_workgroups(w.div_ceil(BLOOM_LOCAL_SIZE), h.div_ceil(BLOOM_LOCAL_SIZE), 1);
-            source = &self.pyramid[level].view;
+            dispatch(
+                encoder,
+                "bloom-down",
+                &self.down_pipeline,
+                &self.down_uniforms[level - 1].bind,
+                &self.down_binds[level - 1],
+                (w, h),
+            );
         }
 
         // Up: do nível menor ao 0, misturando com o downsample do nível maior.
         let last = self.levels as usize - 1;
-        for level in (1..=last).rev() {
+        for step in 0..last {
+            let level = last - step;
             let (w, h) = level_size(self.width, self.height, level as u32 - 1);
-            let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("hestia.bloom.up"),
-                layout: &self.up_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(source),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&self.scratch[level - 1].view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(&self.pyramid[level - 1].view),
-                    },
-                ],
-            });
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("bloom-up"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.up_pipeline);
-            pass.set_bind_group(0, &self.uniform_binds[self.levels as usize + level], &[]);
-            pass.set_bind_group(1, &bind, &[]);
-            pass.dispatch_workgroups(w.div_ceil(BLOOM_LOCAL_SIZE), h.div_ceil(BLOOM_LOCAL_SIZE), 1);
-            source = &self.scratch[level - 1].view;
+            dispatch(
+                encoder,
+                "bloom-up",
+                &self.up_pipeline,
+                &self.up_uniforms[step].bind,
+                &self.up_binds[step],
+                (w, h),
+            );
         }
 
-        // Up final: nível 0 → resolução cheia.
-        let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hestia.bloom.up.final"),
-            layout: &self.up_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(source),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(outputs.bloom),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(source),
-                },
-            ],
-        });
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("bloom-up-final"),
-            timestamp_writes: None,
-        });
-        pass.set_pipeline(&self.up_final_pipeline);
-        pass.set_bind_group(0, &self.uniform_binds[self.levels as usize], &[]);
-        pass.set_bind_group(1, &bind, &[]);
-        pass.dispatch_workgroups(self.width.div_ceil(BLOOM_LOCAL_SIZE), self.height.div_ceil(BLOOM_LOCAL_SIZE), 1);
+        // Up final: nível 0 (metade) → resolução cheia, uma busca bilinear.
+        let source = if last == 0 { &self.pyramid[0].view } else { &self.scratch[0].view };
+        let final_bind = device_bind_final(&self.device, &self.final_layout, &self.sampler, source, outputs.bloom);
+        dispatch(
+            encoder,
+            "bloom-up-final",
+            &self.final_pipeline,
+            &self.final_uniform.bind,
+            &final_bind,
+            (self.width, self.height),
+        );
     }
 }
 
@@ -491,7 +592,85 @@ pub fn level_size(width: u32, height: u32, level: u32) -> (u32, u32) {
     ((width >> shift).max(1), (height >> shift).max(1))
 }
 
-fn image(device: &wgpu::Device, label: &str, width: u32, height: u32, keep: &mut Vec<wgpu::Texture>) -> wgpu::TextureView {
+fn write_uniform(queue: &wgpu::Queue, buffer: &wgpu::Buffer, plan: &BloomPlan, apply_threshold: bool) {
+    let uniform = BloomUniform::new(plan, apply_threshold);
+    queue.write_buffer(buffer, 0, bytemuck::bytes_of(&uniform));
+}
+
+fn bind_read(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    source: &wgpu::TextureView,
+    destination: &wgpu::TextureView,
+    label: &str,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(source),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(destination),
+            },
+        ],
+    })
+}
+
+fn device_bind_final(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    source: &wgpu::TextureView,
+    destination: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("hestia.bloom.final"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(source),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(destination),
+            },
+        ],
+    })
+}
+
+fn dispatch(
+    encoder: &mut wgpu::CommandEncoder,
+    label: &'static str,
+    pipeline: &wgpu::ComputePipeline,
+    uniform: &wgpu::BindGroup,
+    bind: &wgpu::BindGroup,
+    size: (u32, u32),
+) {
+    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        timestamp_writes: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, uniform, &[]);
+    pass.set_bind_group(1, bind, &[]);
+    pass.dispatch_workgroups(size.0.div_ceil(BLOOM_LOCAL_SIZE), size.1.div_ceil(BLOOM_LOCAL_SIZE), 1);
+}
+
+fn image(device: &wgpu::Device, label: &str, width: u32, height: u32, format: wgpu::TextureFormat, keep: &mut Vec<wgpu::Texture>) -> wgpu::TextureView {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
@@ -502,7 +681,7 @@ fn image(device: &wgpu::Device, label: &str, width: u32, height: u32, keep: &mut
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: BLOOM_FORMAT,
+        format,
         usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
@@ -514,6 +693,7 @@ fn image(device: &wgpu::Device, label: &str, width: u32, height: u32, keep: &mut
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wgpu::Features;
 
     #[test]
     fn uniforme_tem_32_bytes_como_o_shader() {
@@ -546,6 +726,28 @@ mod tests {
         assert_eq!(BLOOM_WEIGHT_CORNER, 0.125);
         assert_eq!(BLOOM_WEIGHT_AXIAL, 0.0625);
         assert_eq!(BLOOM_WEIGHT_DIAGONAL, 0.03125);
+        // spec: SPEC-POST-AA-LENTE §2.3 — 4 buscas do tent a 0,25 cada somam 1.
+        assert_eq!(4.0 * BLOOM_WEIGHT_TENT, 1.0);
+    }
+
+    #[test]
+    fn formato_intermediario_cai_para_rgba16float_no_webgpu() {
+        // spec: ficha W39 — `Rg11b10Ufloat` só se aceitar storage; no WebGPU ele não aceita.
+        assert!(!format_supports_storage(BLOOM_COMPACT_FORMAT, Features::empty()));
+        assert!(!format_supports_storage(BLOOM_COMPACT_FORMAT, Features::RG11B10UFLOAT_RENDERABLE));
+        assert!(format_supports_storage(BLOOM_FORMAT, Features::empty()));
+        assert_eq!(bloom_storage_format(Features::empty()), wgpu::TextureFormat::Rgba16Float);
+        assert_eq!(bloom_storage_format(Features::RG11B10UFLOAT_RENDERABLE), wgpu::TextureFormat::Rgba16Float);
+    }
+
+    #[test]
+    fn shader_troca_apenas_o_formato_da_intermediaria() {
+        // O WGSL de saída continua `rgba16float`; o da intermediária pode virar `rg11b10ufloat`.
+        assert_eq!(shader_source(BLOOM_FORMAT), BLOOM_SHADER);
+        let compact = shader_source(BLOOM_COMPACT_FORMAT);
+        assert!(compact.contains("texture_storage_2d<rg11b10ufloat, write>"));
+        assert!(!compact.contains(STORAGE_FORMAT_TOKEN));
+        assert_eq!(wgsl_storage_format(BLOOM_COMPACT_FORMAT), "rg11b10ufloat");
     }
 
     #[test]

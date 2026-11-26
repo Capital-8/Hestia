@@ -1,5 +1,9 @@
 # W13a — bloom (pós-processamento)
 
+> **Atualização W39 (2026-11-26):** a cadeia foi barateada (prefilter 2×2, down de 13 taps a partir
+> da metade, tent em 4 buscas bilineares, up final bilinear e bind groups criados uma vez); a API e o
+> contrato de saída não mudaram. Ver `W39-bloom.md` para a conta de custo.
+
 **Ficha:** W13a · **Data:** 2026-11-24 · **Spec:** `enscape-like/SPEC-POST-AA-LENTE.md` §2.2–§2.5 e §9.6 ·
 **Crate:** `render-post` (`src/bloom.rs`, `src/bloom_cpu.rs`, `src/shaders/bloom.wgsl`).
 Módulo **isolado**: não está ligado ao frame graph (o coordenador liga depois).
