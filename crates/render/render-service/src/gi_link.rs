@@ -9,10 +9,12 @@
 //! ## Formatos
 //! O GBuffer guarda profundidade em `Depth32Float` e materiais em `Rgba8Unorm`/`Rgba8UnormSrgb`;
 //! o traço lê `texture_2d<f32>` e o denoiser espera `R32Float`/`R32Uint`/`Rgba16Float`. O compute
-//! `cs_pack` converte uma vez, na resolução do traço (cheia, meia ou um quarto). Nenhum `write_texture` é feito
-//! em `Depth32Float`; a profundidade vira `R32Float` por compute. O pacote escreve **quatro**
-//! texturas de armazenamento — o teto de `wgpu::Limits::default()` — e só formatos aceitos:
-//! `R32Float`, `R32Uint` e `Rgba16Float`.
+//! `cs_pack` converte uma vez, na resolução do traço (cheia, meia ou um quarto), e escolhe a amostra
+//! representativa do bloco `fator × fator` (cluster dominante; o índice vai em `normal.a` para a
+//! origem cheia do raio). Nenhum `write_texture` é feito em `Depth32Float`; a profundidade vira
+//! `R32Float` por compute e a profundidade cheia alimenta o nível 0 do Hi-Z. O pacote escreve
+//! **quatro** texturas de armazenamento — o teto de `wgpu::Limits::default()` — e só formatos
+//! aceitos: `R32Float`, `R32Uint` e `Rgba16Float`.
 //!
 //! ## Resolução
 //! `draft` não cria nada; `medium` (prévia “balanced”) roda o traço em **um quarto** de resolução,
@@ -55,6 +57,16 @@ pub const GI_COMPOSITE_WGSL: &str = include_str!("shaders/gi_composite.wgsl");
 /// Lado do grupo de trabalho dos computes desta ligação (o mesmo do traço e do denoiser).
 // spec: docs/render/GI-F5.1.md §Parâmetros — `GI_LOCAL_SIZE = 8` (estrutural, não é orçamento).
 pub const GI_LINK_LOCAL_SIZE: u32 = 8;
+
+/// Fator máximo do traço (`medium` = 4): limita o laço de amostras de `cs_pack`.
+/// spec: ficha W29 §Objetivo — bloco do traço em 1/4 de resolução no preset `medium` (escolha nossa, 4).
+pub const GI_PACK_MAX_SCALE: u32 = 4;
+/// Tolerância relativa de profundidade bruta para duas amostras do bloco serem a mesma superfície.
+/// spec: ficha W29 §Objetivo — amostra representativa por cluster dominante (escolha nossa, 0,02).
+pub const GI_PACK_DEPTH_REL: f32 = 0.02;
+/// Cosseno mínimo entre normais para duas amostras do bloco serem a mesma superfície (≈ 18°).
+/// spec: ficha W29 §Objetivo — amostra representativa por cluster dominante (escolha nossa, 0,95).
+pub const GI_PACK_NORMAL_COS: f32 = 0.95;
 
 /// Semente do traço do quadro: mistura a base de quem chama (`rt_frame`) com o contador da ligação.
 ///
@@ -210,7 +222,7 @@ impl GiLink {
         let scale = plan.scale();
         let trace_width = width.div_ceil(scale);
         let trace_height = height.div_ceil(scale);
-        let trace = GiTrace::new(&gpu.device, trace_width, trace_height, GiPlan::with_rays(rays.max(1)));
+        let trace = GiTrace::new_with_hiz(&gpu.device, trace_width, trace_height, GiPlan::with_rays(rays.max(1)), scale, width, height);
         let denoise = GiDenoise::new(&gpu.device, trace_width, trace_height, GiDenoisePlan::high());
         gpu.texture_bytes += trace.texture_bytes() + denoise.texture_bytes();
         gpu.buffer_bytes += trace.buffer_bytes() + denoise.buffer_bytes();
@@ -372,6 +384,8 @@ impl GiLink {
                 texture_entry(3, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
                 texture_entry(4, wgpu::ShaderStages::FRAGMENT, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::D2),
                 texture_entry(5, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
+                texture_entry(6, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
+                texture_entry(7, wgpu::ShaderStages::FRAGMENT, non_filterable, wgpu::TextureViewDimension::D2),
             ],
         });
 
@@ -572,6 +586,7 @@ impl GiLink {
             encoder,
             &GiInputs {
                 depth: &self.depth_pack.view,
+                hiz_depth: &targets.gbuffer_depth_view,
                 normal_rough: &self.normal_pack.view,
                 history: &self.history.view,
             },
@@ -636,6 +651,8 @@ impl GiLink {
                 entry(3, &targets.gbuffer_material.view),
                 entry(4, &targets.gbuffer_depth_view),
                 entry(5, &targets.gbuffer_normal_rough.view),
+                entry(6, &self.depth_pack.view),
+                entry(7, &self.normal_pack.view),
             ],
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -773,6 +790,111 @@ fn additive_blend() -> wgpu::BlendState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn constantes_do_pacote_batem_com_o_wgsl() {
+        assert_eq!(wgsl_const_f32(GI_PACK_WGSL, "PACK_DEPTH_REL"), GI_PACK_DEPTH_REL);
+        assert_eq!(wgsl_const_f32(GI_PACK_WGSL, "PACK_NORMAL_COS"), GI_PACK_NORMAL_COS);
+        assert_eq!(wgsl_const_u32(GI_PACK_WGSL, "PACK_MAX_SCALE"), GI_PACK_MAX_SCALE);
+        // Literais da ficha/da escolha: a distância separa 1 m de 10 m (relativa 0,9) e a normal
+        // aceita até ≈ 18° (cos 0,95) entre amostras do mesmo bloco.
+        assert_eq!((GI_PACK_DEPTH_REL, GI_PACK_NORMAL_COS, GI_PACK_MAX_SCALE), (0.02, 0.95, 4));
+    }
+
+    #[test]
+    fn pacote_escolhe_a_amostra_dominante_numa_borda_com_um_e_dez_metros() {
+        // Near 0,1 (reverse-Z): 1 m → bruto 0,1; 10 m → 0,01. Normais +z (parede) e +x (quina).
+        let perto = 0.1_f32;
+        let longe = 0.01_f32;
+        let z = [0.0_f32, 0.0, 1.0];
+        let x = [1.0_f32, 0.0, 0.0];
+        // Bloco 2 × 2 com uma amostra a 1 m e três a 10 m: vence o cluster de 10 m (índice 1).
+        let raws = [perto, longe, longe, longe];
+        let normals = [z, z, z, z];
+        assert_eq!(representative_sample(&raws, &normals), 1);
+        assert_eq!(raws[representative_sample(&raws, &normals)], 0.01);
+        // Bloco com maioria de céu e uma amostra de geometria: o pacote NUNCA escolhe céu (o céu não
+        // recebe GI); a geometria fica no índice 3.
+        let raws = [0.0, 0.0, 0.0, perto];
+        let normals = [[0.0; 3], [0.0; 3], [0.0; 3], z];
+        assert_eq!(representative_sample(&raws, &normals), 3);
+        // Empate de profundidade: vence a superfície mais próxima e, no mesmo bruto, o menor índice.
+        let raws = [perto, perto, longe, longe];
+        assert_eq!(representative_sample(&raws, &normals_of(&[z, z, z, z])), 0);
+        let raws = [longe, longe, perto, perto];
+        assert_eq!(representative_sample(&raws, &normals_of(&[z, z, z, z])), 2);
+        // Mesma profundidade, normais opostas (quina): cada par é um cluster; empate → menor índice.
+        let raws = [perto; 4];
+        let normals = [z, z, x, x];
+        assert_eq!(representative_sample(&raws, &normals), 0);
+        // Cluster dominante de 3 amostras: duas na parede a 10 m (+z) e uma no piso a 10 m (+y), mais
+        // uma amostra a 1 m (+z). O cluster maior é a parede; entre as duas de 10 m +z, menor índice 1.
+        let y = [0.0_f32, 1.0, 0.0];
+        let raws = [perto, longe, longe, longe];
+        let normals = [z, z, y, z];
+        assert_eq!(representative_sample(&raws, &normals), 1);
+    }
+
+    fn normals_of(normals: &[[f32; 3]; 4]) -> [[f32; 3]; 4] {
+        *normals
+    }
+
+    /// Espelho em CPU de `cs_pack` (escolha da amostra representativa do bloco).
+    fn representative_sample(raws: &[f32], normals: &[[f32; 3]]) -> usize {
+        let same = |a: usize, b: usize| {
+            if (raws[a] > 0.0) != (raws[b] > 0.0) {
+                return false;
+            }
+            if raws[a] <= 0.0 {
+                return true;
+            }
+            let rel = (raws[a] - raws[b]).abs() / raws[a].max(raws[b]);
+            if rel > GI_PACK_DEPTH_REL {
+                return false;
+            }
+            let dot = normals[a][0] * normals[b][0] + normals[a][1] * normals[b][1] + normals[a][2] * normals[b][2];
+            dot >= GI_PACK_NORMAL_COS
+        };
+        let mut best = 0;
+        let mut best_score = 0;
+        let mut found = false;
+        for i in 0..raws.len() {
+            if raws[i] <= 0.0 {
+                continue;
+            }
+            let score = (0..raws.len()).filter(|&j| same(i, j)).count();
+            let better = score > best_score || (found && score == best_score && (raws[i] > raws[best] || (raws[i] == raws[best] && i < best)));
+            if !found || better {
+                best = i;
+                best_score = score;
+                found = true;
+            }
+        }
+        best
+    }
+
+    fn wgsl_const_f32(source: &str, name: &str) -> f32 {
+        let prefix = format!("const {name}: f32 = ");
+        source
+            .lines()
+            .find_map(|line| line.strip_prefix(&prefix))
+            .unwrap_or_else(|| panic!("const {name} ausente no WGSL"))
+            .trim_end_matches(';')
+            .parse()
+            .expect("literal f32")
+    }
+
+    fn wgsl_const_u32(source: &str, name: &str) -> u32 {
+        let prefix = format!("const {name}: u32 = ");
+        source
+            .lines()
+            .find_map(|line| line.strip_prefix(&prefix))
+            .unwrap_or_else(|| panic!("const {name} ausente no WGSL"))
+            .trim_end_matches(';')
+            .trim_end_matches('u')
+            .parse()
+            .expect("literal u32")
+    }
 
     #[test]
     fn uniformes_tem_16_bytes() {

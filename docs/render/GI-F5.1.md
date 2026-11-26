@@ -9,7 +9,9 @@ Dois passes de compute por frame (`crates/render/render-raster/src/gi_trace.rs`,
 
 1. **Hi-Z** (`cs_hiz_init`, `cs_hiz_down`): `Rgba32Float` com mips (`Rg32Float` não é formato de armazenamento do
    wgpu; `b`/`a` ficam em zero). `r` = profundidade linear mínima (superfície mais próxima), `g` = máxima. Nível 0
-   vem da profundidade bruta reverse-Z (`linear = near / raw`, `0` = céu).
+   vem da profundidade bruta reverse-Z (`linear = near / raw`, `0` = céu), tirando o **mín e o máx de cada bloco
+   `fator × fator` da resolução cheia** (conservador: um oclusor fino nunca some do máximo). Os níveis seguintes
+   descem 2×2. O `fator` e as dimensões cheias vêm no uniform (`hiz`).
 2. **Traço** (`cs_trace`): para cada pixel, `rays_per_pixel` raios com distribuição cosseno no hemisfério da normal.
    A reta do raio é projetada na tela (com `1/w` linear na tela, perspectiva correta). A travessia anda célula a célula:
    - trecho do raio sem sobreposição com `[mín, máx + espessura]` da célula: avança e sobe de nível;
@@ -24,8 +26,9 @@ Espelho exato em CPU: `gi_trace_cpu.rs`. Os testes usam cena de caixas analític
 
 | Entrada | Formato | Conteúdo |
 |---|---|---|
-| `depth` | `R32Float` | profundidade bruta reverse-Z do GBuffer (0 = céu) |
-| `normal_rough` | float não filtrável | `xyz` = normal de mundo |
+| `depth` | `R32Float` | profundidade bruta reverse-Z do GBuffer (0 = céu), já reduzida para a resolução do traço |
+| `hiz_depth` | `Depth32Float` | profundidade bruta em **resolução cheia**: nível 0 do Hi-Z por mín/máx do bloco `fator × fator` |
+| `normal_rough` | float não filtrável | `xyz` = normal de mundo; `w` = índice do texel cheio escolhido por `cs_pack` (0..15) |
 | `history` | `Rgba16Float` | HDR do quadro anterior (`hdr.history`) |
 | câmera (`GiCamera`) | matrizes | `view_proj` (com jitter), `inv_view_proj` (sem), `prev_view_proj`, `jitter`, `near` |
 
@@ -77,10 +80,14 @@ própria). Se estourar: meia resolução para o traço (`half`), 1 raio no prese
 
 ## Testes
 
-- CPU (`cargo test -p render-raster --lib gi_trace`): 18 testes com valores literais (acerto do piso na parede no
+- CPU (`cargo test -p render-raster --lib gi_trace`): 22 testes com valores literais (acerto do piso na parede no
   pixel (8,4); saída da tela = 0; espessura rejeita parede a 2,0 e aceita a 2,4; raio rasante não acerta o próprio
-  piso; hierarquia = força bruta em 1024 raios, com 80 acertos; cosseno; Hi-Z min/max literal).
-- Naga (`cargo test -p render-raster --test shader_validate`): WGSL valida; três computes; `GiFrame` = 304 B
+  piso; hierarquia = força bruta em 1024 raios, com 80 acertos; cosseno; Hi-Z min/max literal; **W29**: nível 0
+  por mín/máx do bloco cheio `[1 m, 10 m]`, céu fora do mín/máx (`[3 m, 3 m]` com um texel de céu) e origem no
+  texel cheio escolhido).
+- CPU do pacote (`cargo test -p render-service --lib gi_link`): a amostra dominante do bloco com 1 m e 10 m, céu
+  nunca vence geometria, empate pelo mais próximo/menor índice; constantes do WGSL iguais às de `gi_link.rs`.
+- Naga (`cargo test -p render-raster --test shader_validate`): WGSL valida; três computes; `GiFrame` = 320 B
   (= `GiUniform`); constantes batem com `params.rs`.
 - GPU (`tests/gi_trace.rs`, `#[ignore]`, **não executado**): mesma cena, comparação com a referência CPU (tolerância
   de f16; até 2 % de divergência). Comando na validação: `~/hestia-tools/pesado.sh cargo test -p render-raster
@@ -91,7 +98,13 @@ própria). Se estourar: meia resolução para o traço (`half`), 1 raio no prese
 O traço e o denoiser (F5.4) rodam dentro dos nós `gi-trace`/`gi-denoise`; a composição aditiva entra em
 `ambient-ibl-ssao`. Resolução por preset (`render-service/src/gi_plan.rs`): `draft` desligado; `medium` em **um
 quarto** (`scale = 4`); `high` em **meia** (`2`); `ultra`/`capture` em resolução cheia (`1`), com 2/2/4 raios. O
-upscale da composição é bilateral guiado pela profundidade do GBuffer.
+upscale da composição é bilateral conjunto (3 × 3, guiado pela profundidade e normal empacotadas do traço), sem
+vizinho mais próximo.
+
+A **W29** corrigiu os degraus nas bordas curvas: o `cs_pack` escolhe a amostra do cluster dominante do bloco
+(céu nunca vence geometria) e a origem do raio sai da posição cheia desse texel; o Hi-Z de nível 0 usa o mín/máx
+do bloco cheio. O custo extra é o laço de até 16 amostras no `cs_pack` por texel do traço (a medição de GPU fica
+com o coordenador).
 
 A W25d corrigiu o grão: a rejeição de luma do temporal usava o desvio histórico cru (zero no primeiro quadro e nos
 reinsícios) e `|Δluma| > 3σ + 0,08` reiniciava o histórico em quase todo quadro; a variância ficava nula e a guia de

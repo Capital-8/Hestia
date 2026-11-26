@@ -11,7 +11,9 @@
 //! pixel `(i, j)` tem `ndc = ((i + 0,5)/8 − 1, 1 − (j + 0,5)/8)` e a direção `(ndc.x, ndc.y, −1)`.
 
 use crate::gi_trace::{hiz_dim, hiz_levels, linear_depth, GiCamera, GiPlan, GiUniform};
-use crate::params::{GI_LOCAL_SIZE, GI_MAX_RADIANCE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH};
+use crate::params::{
+    GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_MAX_RADIANCE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH,
+};
 
 /// Espelho de `GI_BIG` (`1e30`) e `GI_EPS_U` (`1e-5`) do shader.
 const BIG: f32 = 1.0e30;
@@ -54,9 +56,35 @@ fn screen_px(c: [f32; 4], width: f32, height: f32) -> [f32; 2] {
 #[must_use]
 pub fn world_from_pixel(u: &GiUniform, q: [i32; 2], raw: f32) -> [f32; 3] {
     let uv = [(q[0] as f32 + 0.5) * u.screen[2], (q[1] as f32 + 0.5) * u.screen[3]];
+    world_at_uv(u, uv, raw)
+}
+
+/// Posição de mundo do pixel de resolução cheia (o alvo do resultado), como `world_from_full_pixel`.
+#[must_use]
+pub fn world_from_full_pixel(u: &GiUniform, q: [i32; 2], raw: f32) -> [f32; 3] {
+    let full = [u.hiz[1].max(1) as f32, u.hiz[2].max(1) as f32];
+    let uv = [(q[0] as f32 + 0.5) / full[0], (q[1] as f32 + 0.5) / full[1]];
+    world_at_uv(u, uv, raw)
+}
+
+fn world_at_uv(u: &GiUniform, uv: [f32; 2], raw: f32) -> [f32; 3] {
     let ndc = [uv[0] * 2.0 - 1.0 - u.jitter[0], 1.0 - uv[1] * 2.0 - u.jitter[1]];
     let w = mat_vec(&u.inv_view_proj, [ndc[0], ndc[1], raw, 1.0]);
     [w[0] / w[3], w[1] / w[3], w[2] / w[3]]
+}
+
+/// Texel de resolução cheia escolhido por `cs_pack` (índice no canal `a` da normal empacotada).
+#[must_use]
+pub fn chosen_full_pixel(u: &GiUniform, q: [i32; 2], packed_normal: [f32; 4]) -> [i32; 2] {
+    let scale = u.hiz[0].max(1);
+    let full = [u.hiz[1].max(1) as i32 - 1, u.hiz[2].max(1) as i32 - 1];
+    if scale <= 1 {
+        return [q[0].clamp(0, full[0]), q[1].clamp(0, full[1])];
+    }
+    let index = packed_normal[3].max(0.0) as u32;
+    let dx = (index % scale) as i32;
+    let dy = (index / scale) as i32;
+    [(q[0] * scale as i32 + dx).clamp(0, full[0]), (q[1] * scale as i32 + dy).clamp(0, full[1])]
 }
 
 fn ign(x: f32, y: f32) -> f32 {
@@ -109,19 +137,51 @@ pub struct HizLevel {
 }
 
 impl HizCpu {
-    /// Constrói os níveis a partir da profundidade bruta (`raw`, `width × height`, linha a linha).
+    /// Constrói os níveis a partir da profundidade bruta (`raw`, `width × height`, linha a linha), em
+    /// resolução cheia (sem redução: `u.hiz[0] == 1`).
     #[must_use]
     pub fn build(u: &GiUniform, raw: &[f32]) -> Self {
+        Self::build_scaled(u, raw)
+    }
+
+    /// Constrói os níveis com o nível 0 tirando o **mín e o máx** de cada bloco `fator × fator` da
+    /// profundidade cheia (`raw`, `u.hiz[1] × u.hiz[2]`), como `cs_hiz_init`. `raw` cobre a tela cheia.
+    #[must_use]
+    pub fn build_scaled(u: &GiUniform, raw: &[f32]) -> Self {
         let width = u.screen[0] as u32;
         let height = u.screen[1] as u32;
+        let scale = u.hiz[0].max(1);
+        let full_width = u.hiz[1].max(width);
+        let full_height = u.hiz[2].max(height);
+        assert_eq!(raw.len(), (full_width * full_height) as usize, "Hi-Z: profundidade cheia incompleta");
         let count = u.counts[3] + 1;
-        let base: Vec<[f32; 2]> = raw
-            .iter()
-            .map(|&r| {
-                let l = linear_depth(u, r);
-                [l, l]
-            })
-            .collect();
+        let mut base: Vec<[f32; 2]> = Vec::with_capacity((width * height) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let mut mn = GI_FAR_LINEAR_M;
+                let mut mx = 0.0_f32;
+                let mut found = false;
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        let cx = (x * scale + dx).min(full_width - 1);
+                        let cy = (y * scale + dy).min(full_height - 1);
+                        let raw = raw[(cy * full_width + cx) as usize];
+                        // O céu (bruto 0) não é oclusor: fora do mín/máx; célula só de céu fica longe.
+                        if raw > 0.0 {
+                            let l = linear_depth(u, raw);
+                            mn = mn.min(l);
+                            mx = mx.max(l);
+                            found = true;
+                        }
+                    }
+                }
+                if !found {
+                    mn = GI_FAR_LINEAR_M;
+                    mx = GI_FAR_LINEAR_M;
+                }
+                base.push([mn, mx]);
+            }
+        }
         let mut levels = vec![HizLevel { width, height, texels: base }];
         for level in 1..count {
             let w = hiz_dim(width, level);
@@ -253,13 +313,13 @@ pub fn trace_ray(u: &GiUniform, hiz: &HizCpu, normals: &[[f32; 4]], origin: [f32
 
 /// Pixel do quadro anterior onde o acerto `q` aparecia (reprojeção com `prev_view_proj`); `None` se fora.
 #[must_use]
-pub fn reproject(u: &GiUniform, raw: &[f32], q: [i32; 2]) -> Option<[i32; 2]> {
+pub fn reproject(u: &GiUniform, raw: &[f32], normals: &[[f32; 4]], q: [i32; 2]) -> Option<[i32; 2]> {
     let width = u.screen[0] as i32;
     let r = raw[(q[1] * width + q[0]) as usize];
     if r <= 0.0 {
         return None;
     }
-    let world = world_from_pixel(u, q, r);
+    let world = world_from_full_pixel(u, chosen_full_pixel(u, q, normals[(q[1] * width + q[0]) as usize]), r);
     let pc = mat_vec(&u.prev_view_proj, [world[0], world[1], world[2], 1.0]);
     if pc[3] <= 0.0 {
         return None;
@@ -286,7 +346,7 @@ pub fn shade_pixel(u: &GiUniform, hiz: &HizCpu, raw: &[f32], normals: &[[f32; 4]
     let n = [nr[0] / nl, nr[1] / nl, nr[2] / nl];
     let lin = linear_depth(u, r);
     let offset = GI_ORIGIN_OFFSET_M + GI_ORIGIN_OFFSET_PER_DEPTH * lin;
-    let world = world_from_pixel(u, q, r);
+    let world = world_from_full_pixel(u, chosen_full_pixel(u, q, normals[idx]), r);
     let origin = [world[0] + n[0] * offset, world[1] + n[1] * offset, world[2] + n[2] * offset];
     let rays = u.counts[0];
     let mut acc = [0.0_f32; 3];
@@ -294,7 +354,7 @@ pub fn shade_pixel(u: &GiUniform, hiz: &HizCpu, raw: &[f32], normals: &[[f32; 4]
     for k in 0..rays {
         let dir = cosine_direction(n, ray_numbers(q, k, u.seed[0]));
         if let Some(hit) = trace_ray(u, hiz, normals, origin, dir) {
-            if let Some(hq) = reproject(u, raw, hit) {
+            if let Some(hq) = reproject(u, raw, normals, hit) {
                 let h = history[(hq[1] * width + hq[0]) as usize];
                 // Clamp/firefly por amostra (mirror de `GI_MAX_RADIANCE` no shader).
                 acc = [
@@ -495,8 +555,8 @@ mod tests {
     }
 
     #[test]
-    fn uniform_tem_304_bytes_como_no_wgsl() {
-        assert_eq!(std::mem::size_of::<GiUniform>(), 304);
+    fn uniform_tem_320_bytes_como_no_wgsl() {
+        assert_eq!(std::mem::size_of::<GiUniform>(), 320);
     }
 
     #[test]
@@ -509,6 +569,60 @@ mod tests {
         assert_eq!(hiz_dim(5, 1), 3);
         assert_eq!(hiz_dim(5, 2), 2);
         assert_eq!(hiz_dim(5, 3), 1);
+    }
+
+    #[test]
+    fn hiz_nivel_zero_tira_minimo_e_maximo_do_bloco_de_resolucao_cheia() {
+        // Traço 2 × 2 em um quarto: cada célula cobre 2 × 2 texels da tela cheia 4 × 4. Near 0,1:
+        // bruto 0,1/1 = 0,1 é a superfície a 1 m; 0,1/10 = 0,01 é a de 10 m.
+        let u = GiUniform::new(2, 2, &synthetic_camera(NEAR), plano(5, 0), 0).with_hiz(2, 4, 4);
+        let mut full = vec![NEAR / 10.0; 16];
+        // Bloco (0,0) = texels (0..2, 0..2): um texel a 1 m (oclusor fino) e três a 10 m.
+        full[0] = NEAR / 1.0;
+        // Bloco (0,1) = texels (0..2, 2..4): um texel a 2 m e três a 10 m.
+        full[2 * 4] = NEAR / 2.0;
+        // Bloco (1,1) = texels (2..4, 2..4): três a 3 m e um de céu (bruto 0). O céu não é oclusor:
+        // o par fica [3, 3], sem o "infinito" esticando o máximo.
+        for y in 2..4 {
+            for x in 2..4 {
+                full[y * 4 + x] = NEAR / 3.0;
+            }
+        }
+        full[2 * 4 + 2] = 0.0;
+        let hiz = HizCpu::build_scaled(&u, &full);
+        // Literais: [mín, máx] = [1, 10] e [2, 10]; o texel fino nunca some do máximo nem do mínimo.
+        let bloco_00 = hiz.levels[0].texels[0];
+        assert!((bloco_00[0] - 1.0).abs() < EPS, "mín = {}", bloco_00[0]);
+        assert!((bloco_00[1] - 10.0).abs() < EPS, "máx = {}", bloco_00[1]);
+        let bloco_01 = hiz.levels[0].texels[2];
+        assert!((bloco_01[0] - 2.0).abs() < EPS, "mín = {}", bloco_01[0]);
+        assert!((bloco_01[1] - 10.0).abs() < EPS, "máx = {}", bloco_01[1]);
+        let bloco_11 = hiz.levels[0].texels[3];
+        assert!((bloco_11[0] - 3.0).abs() < EPS && (bloco_11[1] - 3.0).abs() < EPS, "{bloco_11:?}");
+        // O bloco (1,0) não tem geometria a 1 ou 2 m: fica só em 10 m.
+        let bloco_10 = hiz.levels[0].texels[1];
+        assert!((bloco_10[0] - 10.0).abs() < EPS && (bloco_10[1] - 10.0).abs() < EPS, "{bloco_10:?}");
+        // Célula só de céu: longe em mín e máx (nunca recortada por um raio normal).
+        let vazio = HizCpu::build_scaled(&u, &[0.0; 16]);
+        let ceu = vazio.levels[0].texels[0];
+        assert_eq!(ceu, [GI_FAR_LINEAR_M, GI_FAR_LINEAR_M]);
+        // Com fator 1 o nível 0 é a própria profundidade (mín = máx).
+        let cheio = GiUniform::new(4, 4, &synthetic_camera(NEAR), plano(5, 0), 0);
+        let sem_reducao = HizCpu::build_scaled(&cheio, &full);
+        assert!((sem_reducao.levels[0].texels[0][0] - 1.0).abs() < EPS);
+        assert!((sem_reducao.levels[0].texels[0][1] - 1.0).abs() < EPS);
+    }
+
+    #[test]
+    fn origem_sai_do_texel_cheio_escolhido_pelo_pacote() {
+        // Fator 2, tela cheia 4 × 4: a célula (0,0) do traço escolhe o índice 3 do bloco = (1,1) cheio;
+        // a célula (1,0) com índice 2 = (0,1) relativo → (2,1) cheio.
+        let u = GiUniform::new(2, 2, &synthetic_camera(NEAR), plano(5, 0), 0).with_hiz(2, 4, 4);
+        assert_eq!(chosen_full_pixel(&u, [0, 0], [0.0, 0.0, 1.0, 3.0]), [1, 1]);
+        assert_eq!(chosen_full_pixel(&u, [1, 0], [0.0, 0.0, 1.0, 2.0]), [2, 1]);
+        // Em resolução cheia o índice é ignorado (o próprio pixel é o alvo).
+        let cheio = GiUniform::new(4, 4, &synthetic_camera(NEAR), plano(5, 0), 0);
+        assert_eq!(chosen_full_pixel(&cheio, [2, 3], [0.0, 0.0, 1.0, 9.0]), [2, 3]);
     }
 
     #[test]

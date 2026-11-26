@@ -2,15 +2,21 @@
 //!
 //! Dois passes de compute por frame: (1) a hierarquia de profundidade (Hi-Z) em `Rgba32Float`, em que
 //! cada célula guarda `r` = profundidade linear mínima (a superfície mais próxima) e `g` = máxima (a
-//! mais distante); (2) o traço, que para cada pixel lança `rays_per_pixel` raios com distribuição
-//! cosseno no hemisfério da normal e anda pela tela no Hi-Z. Um raio que acerta uma superfície visível
-//! devolve a cor do quadro anterior naquele ponto (reprojetado com `prev_view_proj`); um raio que sai
-//! da tela, passa atrás de tudo ou não acha nada devolve confiança 0 e fica para o BVH (F5.2).
+//! mais distante); o nível 0 tira o mín/máx de cada bloco `fator × fator` da profundidade cheia
+//! (conservador, não perde oclusor fino) e os seguintes descem 2×2; (2) o traço, que para cada pixel
+//! lança `rays_per_pixel` raios com distribuição cosseno no hemisfério da normal e anda pela tela no
+//! Hi-Z. Um raio que acerta uma superfície visível devolve a cor do quadro anterior naquele ponto
+//! (reprojetado com `prev_view_proj`); um raio que sai da tela, passa atrás de tudo ou não acha nada
+//! devolve confiança 0 e fica para o BVH (F5.2).
 //!
 //! ## Entradas (`GiInputs`)
-//! - `depth`: `R32Float`, profundidade **bruta reverse-Z** do GBuffer (`d = near/z`; `0` = céu/far).
-//!   Lida com `textureLoad`; a linear sai de `linear = -depth_ab.x / (raw - depth_ab.y)`, igual ao `ao.wgsl`.
-//! - `normal_rough`: qualquer formato float não filtrável; só `xyz` (normal de mundo, normalizada no shader) é lido.
+//! - `depth`: `R32Float`, profundidade **bruta reverse-Z** do GBuffer (`d = near/z`; `0` = céu/far) **na
+//!   resolução do traço**. Lida com `textureLoad`; a linear sai de `linear = -depth_ab.x / (raw - depth_ab.y)`,
+//!   igual ao `ao.wgsl`.
+//! - `hiz_depth`: `Depth32Float` da GBuffer em **resolução cheia**; o nível 0 do Hi-Z usa o mín/máx de cada
+//!   bloco `fator × fator` daqui.
+//! - `normal_rough`: qualquer formato float não filtrável; `xyz` (normal de mundo, normalizada no shader)
+//!   e `w` = índice (0..15) do texel cheio escolhido por `cs_pack` (origem e reprojeção usam a posição cheia).
 //! - `history`: `Rgba16Float`, HDR do quadro anterior (`hdr.history`); só `rgb` é lido.
 //!
 //! ## Entradas de câmera (`GiCamera`, via `set_frame`)
@@ -122,6 +128,9 @@ pub struct GiUniform {
     pub geom: [f32; 4],
     /// `(deslocamento da origem por profundidade, 0, 0, 0)`.
     pub geom2: [f32; 4],
+    /// `(fator de redução do traço, largura cheia, altura cheia, 0)`: o nível 0 do Hi-Z cobre
+    /// `fator × fator` texels da profundidade cheia e a origem do raio sai da posição cheia.
+    pub hiz: [u32; 4],
 }
 
 /// Número de níveis da hierarquia para uma tela `width × height`, com no máximo `max_level + 1`
@@ -157,15 +166,30 @@ impl GiUniform {
             seed: [seed, 0, 0, 0],
             geom: [GI_MAX_DISTANCE_M, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GI_ORIGIN_OFFSET_M],
             geom2: [GI_ORIGIN_OFFSET_PER_DEPTH, 0.0, 0.0, 0.0],
+            // Sem redução por padrão (testes de resolução cheia); a ligação usa `with_hiz`.
+            hiz: [1, width, height, 0],
         }
+    }
+
+    /// Informa a resolução de origem (GBuffer cheio) e o fator de redução do traço.
+    ///
+    /// Para `scale = 1` e `full == (width, height)` o resultado é idêntico ao de [`Self::new`],
+    /// que é o que os testes de CPU e a validação em resolução cheia usam.
+    #[must_use]
+    pub fn with_hiz(mut self, scale: u32, full_width: u32, full_height: u32) -> Self {
+        self.hiz = [scale.max(1), full_width.max(1), full_height.max(1), 0];
+        self
     }
 }
 
 /// Entradas do traço (texturas do frame; ver a documentação do módulo).
 pub struct GiInputs<'a> {
-    /// `R32Float`, profundidade bruta reverse-Z (0 = céu).
+    /// `R32Float`, profundidade bruta reverse-Z (0 = céu) **na resolução do traço**.
     pub depth: &'a wgpu::TextureView,
-    /// Normal de mundo em `xyz`.
+    /// `Depth32Float` da GBuffer, em **resolução cheia**: o nível 0 do Hi-Z tira o mínimo e o
+    /// máximo de cada bloco `fator × fator` daqui (conservador, não perde oclusor fino).
+    pub hiz_depth: &'a wgpu::TextureView,
+    /// Normal de mundo em `xyz` na resolução do traço; `w` = índice do texel cheio escolhido.
     pub normal_rough: &'a wgpu::TextureView,
     /// HDR do quadro anterior (cor no ponto de acerto).
     pub history: &'a wgpu::TextureView,
@@ -186,11 +210,15 @@ pub struct GiTrace {
     levels: u32,
     uniform: wgpu::Buffer,
     uniform_bind: wgpu::BindGroup,
-    build_layout: wgpu::BindGroupLayout,
     trace_layout: wgpu::BindGroupLayout,
     init_pipeline: wgpu::ComputePipeline,
     down_pipeline: wgpu::ComputePipeline,
     trace_pipeline: wgpu::ComputePipeline,
+    /// Layout do nível 0 (profundidade cheia); os níveis seguintes usam `down_binds` já criados.
+    init_layout: wgpu::BindGroupLayout,
+    hiz_scale: u32,
+    hiz_width: u32,
+    hiz_height: u32,
     /// Um view por nível (`base_mip_level = l`, um só mip), para o passe de construção.
     level_views: Vec<wgpu::TextureView>,
     /// Todos os níveis, para o traço ler qualquer célula com `textureLoad(.., level)`.
@@ -204,7 +232,17 @@ impl GiTrace {
     /// Cria pipelines e a hierarquia para uma tela `width × height`. Trocar de tamanho exige um `GiTrace` novo.
     #[must_use]
     pub fn new(device: &wgpu::Device, width: u32, height: u32, plan: GiPlan) -> Self {
+        Self::new_with_hiz(device, width, height, plan, 1, width, height)
+    }
+
+    /// Cria o traço em `width × height` lendo a profundidade de origem em `full_width × full_height`
+    /// (GBuffer cheio) com fator de redução `scale`: o nível 0 do Hi-Z cobre `scale × scale` texels
+    /// por célula e a origem do raio sai do texel cheio escolhido por `cs_pack`.
+    #[must_use]
+    pub fn new_with_hiz(device: &wgpu::Device, width: u32, height: u32, plan: GiPlan, scale: u32, full_width: u32, full_height: u32) -> Self {
         assert!(width > 0 && height > 0, "gi_trace: tela vazia");
+        assert!(full_width >= width && full_height >= height, "gi_trace: origem menor que o traço");
+        let scale = scale.max(1);
         let levels = hiz_levels(width, height, plan.max_level);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.gi.trace"),
@@ -243,9 +281,25 @@ impl GiTrace {
             },
             count: None,
         };
-        let build_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("hestia.gi.hiz.build"),
-            entries: &[float_texture(0), storage_texture(1, GI_HIZ_FORMAT)],
+        let init_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.gi.hiz.init.inputs"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                storage_texture(1, GI_HIZ_FORMAT),
+            ],
+        });
+        let down_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.gi.hiz.down.inputs"),
+            entries: &[storage_texture(1, GI_HIZ_FORMAT), float_texture(7)],
         });
         let trace_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.gi.trace.inputs"),
@@ -257,9 +311,14 @@ impl GiTrace {
                 storage_texture(6, GI_OUTPUT_FORMAT),
             ],
         });
-        let build_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("hestia.gi.hiz.layout"),
-            bind_group_layouts: &[Some(&uniform_layout), Some(&build_layout)],
+        let init_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.gi.hiz.init.layout"),
+            bind_group_layouts: &[Some(&uniform_layout), Some(&init_layout)],
+            immediate_size: 0,
+        });
+        let down_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.gi.hiz.down.layout"),
+            bind_group_layouts: &[Some(&uniform_layout), Some(&down_layout)],
             immediate_size: 0,
         });
         let trace_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -277,8 +336,8 @@ impl GiTrace {
                 cache: None,
             })
         };
-        let init_pipeline = compute("hestia.gi.hiz.init", &build_pipeline_layout, "cs_hiz_init");
-        let down_pipeline = compute("hestia.gi.hiz.down", &build_pipeline_layout, "cs_hiz_down");
+        let init_pipeline = compute("hestia.gi.hiz.init", &init_pipeline_layout, "cs_hiz_init");
+        let down_pipeline = compute("hestia.gi.hiz.down", &down_pipeline_layout, "cs_hiz_down");
         let trace_pipeline = compute("hestia.gi.trace", &trace_pipeline_layout, "cs_trace");
 
         let hiz = device.create_texture(&wgpu::TextureDescriptor {
@@ -310,10 +369,10 @@ impl GiTrace {
             .map(|level| {
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("hestia.gi.hiz.down"),
-                    layout: &build_layout,
+                    layout: &down_layout,
                     entries: &[
                         wgpu::BindGroupEntry {
-                            binding: 0,
+                            binding: 7,
                             resource: wgpu::BindingResource::TextureView(&level_views[level - 1]),
                         },
                         wgpu::BindGroupEntry {
@@ -348,11 +407,14 @@ impl GiTrace {
             levels,
             uniform,
             uniform_bind,
-            build_layout,
+            init_layout,
             trace_layout,
             init_pipeline,
             down_pipeline,
             trace_pipeline,
+            hiz_scale: scale,
+            hiz_width: full_width,
+            hiz_height: full_height,
             level_views,
             hiz_full,
             down_binds,
@@ -388,7 +450,7 @@ impl GiTrace {
 
     /// Escreve o uniform do quadro. `seed` muda por quadro (decorrelaciona o ruído entre quadros).
     pub fn set_frame(&self, queue: &wgpu::Queue, camera: &GiCamera, seed: u32) -> GiUniform {
-        let uniform = GiUniform::new(self.width, self.height, camera, self.plan, seed);
+        let uniform = GiUniform::new(self.width, self.height, camera, self.plan, seed).with_hiz(self.hiz_scale, self.hiz_width, self.hiz_height);
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         uniform
     }
@@ -398,11 +460,11 @@ impl GiTrace {
         let local = GI_LOCAL_SIZE;
         let init_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.gi.hiz.init"),
-            layout: &self.build_layout,
+            layout: &self.init_layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(inputs.depth),
+                    resource: wgpu::BindingResource::TextureView(inputs.hiz_depth),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,

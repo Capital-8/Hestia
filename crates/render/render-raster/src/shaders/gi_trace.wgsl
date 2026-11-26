@@ -2,7 +2,10 @@
 // `gi_trace_cpu.rs`; as constantes abaixo batem com `params.rs` (teste em `tests/shader_validate.rs`).
 //
 // Pontos de entrada (computes 8×8):
-//   1. `cs_hiz_init`: nível 0 da hierarquia = profundidade linear (min = max = linear).
+//   1. `cs_hiz_init`: nível 0 da hierarquia a partir do **mín e máx** da profundidade linear dos
+//      `fator × fator` texels de resolução cheia de cada célula. Conservador: um oclusor fino
+//      dentro do bloco sempre aparece no máximo e nunca é perdido na travessia. O `fator` e as
+//      dimensões cheias vêm de `gi.hiz` (o traço roda em 1, 1/2 ou 1/4 de resolução).
 //   2. `cs_hiz_down`: nível l a partir de l − 1 (min da linear mais próxima, max da mais distante, 2×2).
 //   3. `cs_trace`: `counts.x` raios cosseno por pixel; saída `rgb` = média das cores dos raios
 //      **resolvidos** (dividida pelo número de acertos, não pelos raios) e `a` = confiança (fração
@@ -38,13 +41,19 @@ struct GiFrame {
     seed: vec4<u32>,
     geom: vec4<f32>,
     geom2: vec4<f32>,
+    // x: fator de redução do traço (1 = cheia, 2 = meia, 4 = quarto); y, z: largura e altura de
+    // resolução cheia do GBuffer; w: 0 (reservado).
+    hiz: vec4<u32>,
 };
 
 @group(0) @binding(0) var<uniform> gi: GiFrame;
 
-// Grupo 1 de construção (`cs_hiz_init`, `cs_hiz_down`): entrada e nível de destino.
-@group(1) @binding(0) var hiz_src: texture_2d<f32>;
+// Grupo 1 de construção: o nível 0 lê a profundidade **cheia** (`cs_hiz_init`, binding 0) e os
+// níveis seguintes leem o nível anterior em float (`cs_hiz_down`, binding 7). O destino é o mesmo
+// (binding 1); cada pipeline usa só o layout com os bindings do seu ponto de entrada.
+@group(1) @binding(0) var hiz_depth: texture_depth_2d;
 @group(1) @binding(1) var hiz_dst: texture_storage_2d<rgba32float, write>;
+@group(1) @binding(7) var hiz_src: texture_2d<f32>;
 
 // Grupo 1 do traço (`cs_trace`).
 @group(1) @binding(2) var depth_raw: texture_2d<f32>;
@@ -85,12 +94,29 @@ fn screen_px(c: vec4<f32>) -> vec2<f32> {
     return vec2<f32>((ndc.x * 0.5 + 0.5) * gi.screen.x, (0.5 - ndc.y * 0.5) * gi.screen.y);
 }
 
-// Posição de mundo de um pixel (centro) com profundidade bruta; sem jitter (ver `ao.wgsl`).
-fn world_from_pixel(q: vec2<i32>, raw: f32) -> vec3<f32> {
-    let uv = (vec2<f32>(q) + vec2<f32>(0.5, 0.5)) * gi.screen.zw;
+// Posição de mundo do pixel de **resolução cheia** (o alvo que vai receber o resultado do GI). O
+// traço roda em 1/4 ou 1/2 de resolução: `cs_pack` grava em `normal_rough.a` o índice do texel
+// cheio escolhido dentro do bloco e a origem sai da posição desse texel, não do centro do bloco.
+fn world_from_full_pixel(q: vec2<i32>, raw: f32) -> vec3<f32> {
+    let full = vec2<f32>(gi.hiz.yz);
+    let uv = (vec2<f32>(q) + vec2<f32>(0.5, 0.5)) / full;
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0) - gi.jitter.xy;
     let w = gi.inv_view_proj * vec4<f32>(ndc, raw, 1.0);
     return w.xyz / w.w;
+}
+
+// Texel de resolução cheia escolhido por `cs_pack` para a célula `q` do traço.
+fn chosen_full_pixel(q: vec2<i32>, packed_normal: vec4<f32>) -> vec2<i32> {
+    let scale = i32(gi.hiz.x);
+    let full_dims = vec2<i32>(gi.hiz.yz) - vec2<i32>(1);
+    if (scale <= 1) {
+        return clamp(q, vec2<i32>(0, 0), full_dims);
+    }
+    let index = u32(max(packed_normal.a, 0.0));
+    let dx = i32(index % u32(scale));
+    let dy = i32(index / u32(scale));
+    // Borda de tela ímpar: o bloco do último texel do traço pode passar da largura cheia.
+    return clamp(q * scale + vec2<i32>(dx, dy), vec2<i32>(0, 0), full_dims);
 }
 
 fn ign(p: vec2<f32>) -> f32 {
@@ -208,11 +234,12 @@ fn trace_ray(origin: vec3<f32>, dir: vec3<f32>) -> TraceHit {
 // Pixel do quadro quente onde o ponto do acerto `q` aparecia no quadro anterior (sem jitter).
 fn reproject(q: vec2<i32>) -> Reproj {
     var out: Reproj;
+    let packed = textureLoad(normal_rough, q, 0);
     let raw = textureLoad(depth_raw, q, 0).r;
     if (raw <= 0.0) {
         return out;
     }
-    let world = world_from_pixel(q, raw);
+    let world = world_from_full_pixel(chosen_full_pixel(q, packed), raw);
     let pc = gi.prev_view_proj * vec4<f32>(world, 1.0);
     if (pc.w <= 0.0) {
         return out;
@@ -230,14 +257,14 @@ fn reproject(q: vec2<i32>) -> Reproj {
 
 fn shade_pixel(q: vec2<i32>) -> vec4<f32> {
     let raw = textureLoad(depth_raw, q, 0).r;
-    let nr = textureLoad(normal_rough, q, 0).xyz;
-    let nl = length(nr);
+    let nr = textureLoad(normal_rough, q, 0);
+    let nl = length(nr.xyz);
     if (raw <= 0.0 || nl < 1e-6) {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let n = nr / nl;
+    let n = nr.xyz / nl;
     let lin = linear_depth(raw);
-    let origin = world_from_pixel(q, raw) + n * (GI_ORIGIN_OFFSET_M + GI_ORIGIN_OFFSET_PER_DEPTH * lin);
+    let origin = world_from_full_pixel(chosen_full_pixel(q, nr), raw) + n * (GI_ORIGIN_OFFSET_M + GI_ORIGIN_OFFSET_PER_DEPTH * lin);
     let rays = gi.counts.x;
     var acc = vec3<f32>(0.0, 0.0, 0.0);
     var hits = 0u;
@@ -271,8 +298,32 @@ fn cs_hiz_init(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let q = vec2<i32>(gid.xy);
-    let lin = linear_depth(textureLoad(hiz_src, q, 0).r);
-    textureStore(hiz_dst, q, vec4<f32>(lin, lin, 0.0, 0.0));
+    // Cada célula do nível 0 cobre `fator × fator` texels da profundidade cheia. O mínimo e o
+    // máximo conservadores garantem que a travessia nunca "pula" um oclusor fino do bloco.
+    let scale = max(i32(gi.hiz.x), 1);
+    let full_dims = vec2<i32>(textureDimensions(hiz_depth)) - vec2<i32>(1);
+    let base = q * scale;
+    var mn = GI_FAR_LINEAR_M;
+    var mx = 0.0;
+    var found = false;
+    for (var dy = 0; dy < scale; dy = dy + 1) {
+        for (var dx = 0; dx < scale; dx = dx + 1) {
+            let c = min(base + vec2<i32>(dx, dy), full_dims);
+            let raw = textureLoad(hiz_depth, c, 0);
+            // O céu (bruto 0) não é oclusor: não entra no mín/máx. Uma célula só de céu fica longe.
+            if (raw > 0.0) {
+                let lin = linear_depth(raw);
+                mn = min(mn, lin);
+                mx = max(mx, lin);
+                found = true;
+            }
+        }
+    }
+    if (!found) {
+        mn = GI_FAR_LINEAR_M;
+        mx = GI_FAR_LINEAR_M;
+    }
+    textureStore(hiz_dst, q, vec4<f32>(mn, mx, 0.0, 0.0));
 }
 
 @compute @workgroup_size(GI_LOCAL_SIZE, GI_LOCAL_SIZE)
