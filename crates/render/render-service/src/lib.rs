@@ -13,6 +13,7 @@
 //! - [`heartbeat`] — `ping` de 5 s independente de job.
 
 pub mod atmosphere_link;
+pub mod banco_previa_medidas;
 pub mod buffer;
 pub mod dispatch;
 pub mod frame_graph;
