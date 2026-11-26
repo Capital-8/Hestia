@@ -62,6 +62,7 @@ import { caixaDoCorteComTerreno } from './terrenoVista.ts';
 import { deleteViewAction, renameViewAction, updateViewAction } from './sectionViewActions.ts';
 import { entregarArquivo } from './entregarArquivo.ts';
 import { bibliotecaDoAmbiente, type Biblioteca } from './biblioteca/biblioteca.ts';
+import type { PastaProjeto } from '../render/captura/pasta.ts';
 import type { PastaId } from './biblioteca/tipos.ts';
 import { publicarBiblioteca } from './biblioteca/aoVivo.ts';
 import { capturarMiniatura3d } from './miniatura.ts';
@@ -544,6 +545,20 @@ export class Editor {
   /** Pasta do projeto na biblioteca (a tela inicial e o título mostram isto), ou `null` (também quando está fora da raiz). */
   get pastaNaBiblioteca(): string | null {
     return this.localExterno ? null : this.pastaDaBiblioteca;
+  }
+
+  /**
+   * W35b: raiz + pasta do projeto aberto para a galeria de render. Só no desktop (a raiz é um
+   * caminho real); no navegador a pasta é um id da File System Access API e o render do disco não
+   * existe. Projeto ainda não salvo devolve `null` (a captura usa o fallback de Documentos).
+   */
+  pastaDoProjetoParaRender(): PastaProjeto | null {
+    if (!this.pastaDaBiblioteca) return null;
+    const biblioteca = bibliotecaDoAmbiente();
+    if (!biblioteca || biblioteca.estado.origem !== 'desktop') return null;
+    const raiz = this.localExterno ?? biblioteca.estado.raiz;
+    if (!raiz) return null;
+    return { raiz, pasta: this.pastaDaBiblioteca };
   }
 
   /** Libera os caches de um nível (viewport da planta e resolução). Chamado ao fechar uma aba de planta. */

@@ -20,6 +20,7 @@ import {
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
+import { pastaDeRendersDoProjeto } from '../captura/pasta.ts';
 import {
   perfilDoHost,
   useRenderView,
@@ -37,6 +38,7 @@ import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
+import { gravarMetadadosDoResultado, refazerCaptura, resolverPastaCapturas } from './capturaSessao.ts';
 import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
 import { criarDiagDeSessao, diag } from './diagRender.ts';
@@ -108,6 +110,8 @@ export class IntegracaoRenderView {
   private aberto = false;
   private jaAbriu = false;
   private capturaPendente = false;
+  /** W35b: último job cujo `.json` já foi gravado (evita reescrever a cada snapshot `done`). */
+  private jobMetadadosGravado: string | null = null;
   /** W10: sidecar/cena aquecidos no ocioso e cache da cena (abertura reaproveita em vez de pagar a `ModelScene`). */
   private readonly abertura: AberturaQuente;
   private readonly perfil: RenderPerfil;
@@ -126,7 +130,7 @@ export class IntegracaoRenderView {
         perfil,
         viewId: 'render',
         nomeShm: null,
-        ...(perfil === 'desktop' ? { pastaSaidaPadrao: () => portaRenderDoDesktop().pastaSaidaPadrao() } : {}),
+        ...(perfil === 'desktop' ? { pastaSaidaPadrao: () => resolverPastaCapturas() } : {}),
       }));
     this.intervaloCenaMs = opcoes.intervaloCenaMs ?? INTERVALO_CENA_MS;
     this.intervaloPersistenciaMs = opcoes.intervaloPersistenciaMs ?? 250;
@@ -213,11 +217,20 @@ export class IntegracaoRenderView {
       this.agendarCena();
     });
     this.jaAbriu = true;
+    // W35b: capturas na pasta do projeto (`<projeto>/Renders`); sem projeto salvo, o rascunho do
+    // projeto (ou o fallback de Documentos) decide. A criação/canonicalização é do host: dispara
+    // já, e o primeiro still só acontece depois do handshake e do primeiro frame.
+    const projetoPasta = editor.pastaDoProjetoParaRender();
+    const dirProjeto = pastaDeRendersDoProjeto(projetoPasta);
+    if (dirProjeto && !this.sessaoInjetada && this.perfil === 'desktop') {
+      void portaRenderDoDesktop().pastaCapturas?.(projetoPasta).catch(() => undefined);
+    }
+    const rascunho = rascunhoDeCaptura(editor.project);
     void store.abrir({
       cena: cenaEnviavel(cena),
       settings,
       ...(camera ? { camera } : {}),
-      captureDraft: rascunhoDeCaptura(editor.project),
+      captureDraft: { ...rascunho, ...(dirProjeto ? { dir: dirProjeto } : {}) },
     });
     void this.prepararTexturas(cena);
   }
@@ -416,6 +429,14 @@ export class IntegracaoRenderView {
       fecharGaleria: () => this.store?.fecharGaleria(),
       precisaConfirmacaoFechamento: () => this.store?.precisaConfirmacaoFechamento() ?? false,
       fecharSessao: () => this.fechar(),
+      refazerCaptura: (meta) => refazerCaptura(meta, {
+        definirCamera: (camera) => this.definirCamera(camera),
+        atualizarSettings: () => this.atualizarSettings(),
+        capturar: () => {
+          this.capturaPendente = true;
+          this.acoes().capturar();
+        },
+      }),
     };
   }
 
@@ -535,6 +556,11 @@ export class IntegracaoRenderView {
           }
         : null,
     });
+    // W35b: metadados ao lado do arquivo no terminal `done` (uma vez por job).
+    if (snap.state === 'done' && snap.job && snap.result && snap.job.jobId !== this.jobMetadadosGravado) {
+      this.jobMetadadosGravado = snap.job.jobId;
+      void gravarMetadadosDoResultado(snap);
+    }
     // A galeria pode ter sido aberta antes de a sessão chegar em `preview` (faixa/atalho): aplica a
     // pausa de galeria só agora, sem tocar numa pausa manual (`FLUXO §3.2`).
     if (s.gallery && snap.state === 'preview' && snap.pauseReason === null) this.store?.abrirGaleria();

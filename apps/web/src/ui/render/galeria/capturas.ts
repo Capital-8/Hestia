@@ -8,6 +8,7 @@
  */
 
 import { fmtNum, type Lang } from '../../../editor/i18n.ts';
+import type { MetadadosCaptura } from '../../../render/captura/metadados.ts';
 
 /** Extensões que a galeria aceita (as mesmas de `validar_nome_captura` no host). */
 export type ExtensaoCaptura = 'png' | 'exr';
@@ -17,6 +18,8 @@ export interface Captura {
   nome: string;
   tamanhoBytes: number;
   modificadoEpochMs: number;
+  /** W35b: `<nome>.json` ao lado (pose, sol, nuvens, qualidade); ausente em capturas antigas. */
+  metadados?: MetadadosCaptura | null;
 }
 
 /** Ordem da grade (`UI §8.1`): mais recente (padrão), mais antiga ou nome. */
