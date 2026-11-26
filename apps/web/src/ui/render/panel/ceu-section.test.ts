@@ -64,8 +64,9 @@ const sectionOf = (markup: string, id: string): string => {
   return markup.slice(start, next < 0 ? undefined : next);
 };
 
-/** Os 15 campos da seção, na ordem de renderização. */
+/** Os 16 campos da seção, na ordem de renderização. */
 const CAMPOS = [
+  'rp-sky-cloud-auto',
   'rp-sky-cloud-density',
   'rp-sky-cloud-variety',
   'rp-sky-cloud-cirrus',
@@ -85,6 +86,7 @@ const CAMPOS = [
 
 describe('W20b — patch exato (Project.render.atmosphere)', () => {
   it('cada campo de nuvem grava só a própria chave', () => {
+    expect(atmospherePatch({ clouds: { auto: true } })).toEqual({ atmosphere: { clouds: { auto: true } } });
     expect(atmospherePatch({ clouds: { density: 0.55 } })).toEqual({ atmosphere: { clouds: { density: 0.55 } } });
     expect(atmospherePatch({ clouds: { variety: 0.2 } })).toEqual({ atmosphere: { clouds: { variety: 0.2 } } });
     expect(atmospherePatch({ clouds: { cirrus: 0.8 } })).toEqual({ atmosphere: { clouds: { cirrus: 0.8 } } });
@@ -182,7 +184,7 @@ describe('W20b — restaurar e contagem', () => {
   it('reset da seção volta aos padrões do schema (valores literais)', () => {
     expect(sectionResetPatch('atmosphere')).toEqual({
       atmosphere: {
-        clouds: { density: 0.4, variety: 0.5, cirrus: 0.3, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0 },
+        clouds: { auto: false, density: 0.4, variety: 0.5, cirrus: 0.3, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0 },
         wind: { strength: 0.3, direction: 0 },
         fog: { density: 0, height: 50, steps: 0 },
         sun: { moonIntensity: 1, moonSize: 1, starBrightness: 1 },
@@ -238,7 +240,7 @@ describe('W20b — markup da seção', () => {
       expect(chunk).toContain(`id="${id}-detalhe"`);
     }
     const blocos = chunk.split('data-field="').slice(1);
-    expect(blocos).toHaveLength(15);
+    expect(blocos).toHaveLength(16);
     for (const bloco of blocos) {
       expect(bloco).toContain('class="rp-reset"');
       expect(bloco).toContain('class="rp-hint"');
@@ -246,6 +248,23 @@ describe('W20b — markup da seção', () => {
     for (const grupo of ['clouds', 'wind', 'fog', 'night']) {
       expect(chunk).toContain(`data-group="${grupo}"`);
     }
+  });
+
+  it('o interruptor de clima automático aparece no Básico e reflete o valor do projeto', () => {
+    const basico = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: false, openSections: ['atmosphere'] } }), 'atmosphere');
+    expect(basico).toMatch(/id="rp-sky-cloud-auto"[^>]*type="checkbox"/);
+    expect(basico).not.toMatch(/id="rp-sky-cloud-auto"[^>]*checked/);
+
+    const ligado = sectionOf(
+      html({
+        render: {
+          ...props().render,
+          atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, clouds: { ...DEFAULT_RENDER_ATMOSPHERE.clouds, auto: true } },
+        },
+      }),
+      'atmosphere',
+    );
+    expect(ligado).toMatch(/id="rp-sky-cloud-auto"[^>]*checked/);
   });
 
   it('faixas aparecem no markup e cada campo tem restaurar próprio', () => {
@@ -319,6 +338,8 @@ describe('W20b — chaves i18n nos sete idiomas', () => {
     'render.sky.group.fog',
     'render.sky.group.night',
     'render.sky.summary',
+    'render.sky.clouds.auto',
+    'render.sky.clouds.auto.hint',
     'render.sky.clouds.density',
     'render.sky.clouds.density.hint',
     'render.sky.clouds.variety',
@@ -350,6 +371,8 @@ describe('W20b — chaves i18n nos sete idiomas', () => {
     'render.sky.moon.size.hint',
     'render.sky.stars.brightness',
     'render.sky.stars.brightness.hint',
+    'render.undo.cloudAuto',
+    'render.undo.resetCloudAuto',
     'render.undo.cloudDensity',
     'render.undo.resetCloudDensity',
     'render.undo.cloudVariety',

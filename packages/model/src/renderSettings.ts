@@ -62,6 +62,11 @@ export interface RenderSunSettings {
 }
 
 export interface RenderCloudSettings {
+  /**
+   * Clima automático (W28-N5). Aditivo: ausente = `false`; ligado, `density`/`variety`/`cirrus`
+   * viram a base que hora, data e latitude modulam (o `settingsHash` antigo não muda sem o campo).
+   */
+  auto?: boolean;
   density: number;
   variety: number;
   cirrus: number;
@@ -307,7 +312,7 @@ export const SUPPORTED_RENDER_BLOCK_VERSION = 1;
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const DEFAULT_RENDER_SUN: RenderSunSettings = { intensity: 1, moonIntensity: 1, moonSize: 1, starBrightness: 1 };
-export const DEFAULT_RENDER_CLOUDS: RenderCloudSettings = { density: 0.4, variety: 0.5, cirrus: 0.3, contrails: 0, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0 };
+export const DEFAULT_RENDER_CLOUDS: RenderCloudSettings = { auto: false, density: 0.4, variety: 0.5, cirrus: 0.3, contrails: 0, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0 };
 export const DEFAULT_RENDER_WIND: RenderWindSettings = { strength: 0.3, direction: 0 };
 export const DEFAULT_RENDER_FOG: RenderFogSettings = { density: 0, height: 50, steps: 0 };
 export const DEFAULT_RENDER_SKYBOX: RenderSkybox = { file: null, rotation: 0, brightness: 1, sunFromBrightest: true };
@@ -557,6 +562,7 @@ function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderC
   const s = objectOf(raw, DEFAULT_RENDER_CLOUDS, path, ctx);
   return {
     ...s,
+    auto: boolOf(s.auto, false, `${path}.auto`, ctx),
     density: numOf(s.density, 0.4, 0, 1, `${path}.density`, ctx),
     variety: numOf(s.variety, 0.5, 0, 1, `${path}.variety`, ctx),
     cirrus: numOf(s.cirrus, 0.3, 0, 1, `${path}.cirrus`, ctx),
@@ -1016,6 +1022,8 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
   trueNorthOffset: a.trueNorthOffset,
   sun: { intensity: a.sun.intensity, moonIntensity: a.sun.moonIntensity, moonSize: a.sun.moonSize, starBrightness: a.sun.starBrightness },
   clouds: {
+    // Aditivo: `false` fica fora do fio (o Rust também o omite), preservando o hash anterior.
+    ...(a.clouds.auto === true ? { auto: true } : {}),
     density: a.clouds.density,
     variety: a.clouds.variety,
     cirrus: a.clouds.cirrus,

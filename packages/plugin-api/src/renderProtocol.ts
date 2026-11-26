@@ -222,6 +222,8 @@ export type RenderMaxFps = 0 | 30 | 60;
 
 export interface SunSettings { intensity: number; moonIntensity: number; moonSize: number; starBrightness: number }
 export interface CloudSettings {
+  /** Clima automático (W28-N5); ausente = false e hash antigo preservado. */
+  auto?: boolean;
   density: number; variety: number; cirrus: number; contrails: number;
   baseHeight: number; thickness: number; offsetX: number; offsetZ: number;
 }

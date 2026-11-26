@@ -41,6 +41,11 @@ fn default_layer_format() -> LayerFormat {
     LayerFormat::Exr
 }
 
+/// `skip_serializing_if` do aditivo `clouds.auto` (W28-N5): ausente/false não muda o hash antigo.
+const fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Vetor 3D do fio (metros na cena).
 ///
 /// Dívida declarada de F1.7: este DTO repete `render-core::Camera` em `f64`; o modelo usa `f32`.
@@ -237,6 +242,9 @@ pub struct SunSettings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudSettings {
+    /// Clima automático (W28-N5): aditivo, ausente = false e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto: bool,
     pub density: f64,
     pub variety: f64,
     pub cirrus: f64,

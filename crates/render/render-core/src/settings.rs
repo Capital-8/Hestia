@@ -99,6 +99,11 @@ fn finite(field: &str, value: f64, push: &mut dyn FnMut(&str, String)) {
     }
 }
 
+/// `skip_serializing_if` do campo aditivo `clouds.auto`: ausente/false não entra no JSON canônico.
+const fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Distância de foco usada quando o objeto `lens` existe sem o campo (`SPEC-POST-AA-LENTE §3.2`).
 // spec: SPEC-POST-AA-LENTE §3.2 — `FOCAL_DEPTH` em metros (`strings:252813`).
 pub const DEFAULT_FOCUS_DISTANCE_M: f64 = 10.0;
@@ -273,6 +278,10 @@ impl Sun {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Clouds {
+    /// Clima automático (W28-N5). Aditivo: ausente/false preserva o `settingsHash` anterior; ligado,
+    /// `density`/`variety`/`cirrus` viram a base que hora, data e latitude modulam.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub auto: bool,
     pub density: f64,
     pub variety: f64,
     pub cirrus: f64,
@@ -287,6 +296,7 @@ pub struct Clouds {
 impl Default for Clouds {
     fn default() -> Self {
         Self {
+            auto: false,
             density: 0.4,
             variety: 0.5,
             cirrus: 0.3,
@@ -924,6 +934,36 @@ mod tests {
         assert_eq!(accepted.validate(), Vec::new());
         accepted.lens.as_mut().expect("lens").focus_distance = FOCUS_DISTANCE_MAX_M;
         assert_eq!(accepted.validate(), Vec::new());
+    }
+
+    /// W28-N5: `atmosphere.clouds.auto` é aditivo; ausente/false não muda o hash de ouro e `true`
+    /// entra no canônico de forma determinística.
+    #[test]
+    fn clima_automatico_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert!(!settings.atmosphere.clouds.auto, "ausente = false");
+        assert!(
+            !settings.to_canonical_string().contains("\"clouds\":{\"auto\""),
+            "ausente não entra no canônico"
+        );
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+
+        let mut explicit_false: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        explicit_false["atmosphere"]["clouds"]["auto"] = serde_json::json!(false);
+        let explicit_false = RenderSettings::from_json_str(&explicit_false.to_string()).expect("auto false");
+        assert!(!explicit_false.atmosphere.clouds.auto);
+        assert_eq!(explicit_false.settings_hash(), LEGACY_HASH, "false explícito também não muda o hash");
+
+        let mut auto: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        auto["atmosphere"]["clouds"]["auto"] = serde_json::json!(true);
+        let auto = RenderSettings::from_json_str(&auto.to_string()).expect("auto true");
+        assert!(auto.atmosphere.clouds.auto);
+        assert_eq!(auto.validate(), Vec::new());
+        assert!(auto.to_canonical_string().contains("\"clouds\":{\"auto\":true"), "true entra no canônico");
+        assert_ne!(auto.settings_hash(), LEGACY_HASH, "ligar o clima muda o hash");
+        let reparsed = RenderSettings::from_json_str(&auto.to_wire_value().to_string()).expect("round-trip");
+        assert_eq!(reparsed, auto);
+        assert_eq!(reparsed.settings_hash(), auto.settings_hash());
     }
 
     #[test]

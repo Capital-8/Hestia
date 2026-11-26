@@ -78,6 +78,9 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   inRange('atmosphere.sun.moonIntensity', sun.moonIntensity, 0, 2, out);
   inRange('atmosphere.sun.moonSize', sun.moonSize, 0.5, 5, out);
   inRange('atmosphere.sun.starBrightness', sun.starBrightness, 0, 3, out);
+  if (clouds.auto !== undefined && typeof clouds.auto !== 'boolean') {
+    out.push(issue('invalid_settings', 'atmosphere.clouds.auto', 'atmosphere.clouds.auto deve ser booleano'));
+  }
   inRange('atmosphere.clouds.density', clouds.density, 0, 1, out);
   inRange('atmosphere.clouds.variety', clouds.variety, 0, 1, out);
   inRange('atmosphere.clouds.cirrus', clouds.cirrus, 0, 1, out);

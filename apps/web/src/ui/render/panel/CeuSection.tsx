@@ -21,7 +21,7 @@ import {
 } from '@hestia/model';
 import { t, useI18n, useT } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
-import { NumberField } from './fields.tsx';
+import { NumberField, ToggleField } from './fields.tsx';
 import { fogStepsProblem, SKY_LIMITS } from './limits.ts';
 import { atmospherePatch } from './projectSettings.ts';
 
@@ -64,6 +64,17 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
   return (
     <div className="rp-fields">
       <Group id="clouds" label={tr('render.sky.group.clouds')} />
+      <ToggleField
+        id="rp-sky-cloud-auto"
+        label={tr('render.sky.clouds.auto')}
+        scope="project"
+        checked={clouds.auto === true}
+        hint={tr('render.sky.clouds.auto.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(auto) => onCommit(atmospherePatch({ clouds: { auto } }), 'render.undo.cloudAuto')}
+        onReset={() => onCommit(atmospherePatch({ clouds: { auto: DEFAULT_RENDER_CLOUDS.auto } }), 'render.undo.resetCloudAuto')}
+      />
       <DecimalField
         id="rp-sky-cloud-density"
         label={tr('render.sky.clouds.density')}
