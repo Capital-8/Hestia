@@ -23,7 +23,7 @@
 use bytemuck::{Pod, Zeroable};
 use render_atmosphere::climate::{effective_clouds_for, EffectiveClouds};
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
-use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
+use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
@@ -73,6 +73,29 @@ pub const CLOUD_FLOW_DIRECT_M: f32 = 350.0;
 /// Ciclo periódico (m) do fluxo infinito em dupla fase na composição do céu.
 // fonte: ficha W31 (2026-11-26) — desloca até ±130 m em duas fases suaves sem borda, fantasma nem parada.
 pub const CLOUD_FLOW_CYCLE_M: f32 = 260.0;
+/// Quadros que o modo time-lapse continua depois da última mudança de hora/data (W42): segura o
+/// orçamento rápido até a geração em curso fechar e evita alternar modo a cada quadro do arrasto.
+// fonte: W42 (2026-11-26) — ~0,35 s a 55 fps.
+pub const CLOUD_TIMELAPSE_HOLD_FRAMES: u32 = 20;
+/// Variação do relógio solar (h; data × 24 + hora) que pede uma geração nova do cache (W42): 0,02 h
+/// = 72 s de sol (~0,3°), para a luz das nuvens acompanhar o arrasto sem reiniciar a geração em curso.
+// fonte: W42 (2026-11-26).
+pub const CLOUD_TOD_REBAKE_H: f64 = 0.02;
+/// Orçamento `(nuvem, sombra)` por quadro das gerações rápidas do time-lapse (câmera parada, 1 passada de
+/// acumulação): uma geração inteira fecha em ~16 quadros, rápido o bastante para o cache acompanhar o
+/// vento do arrasto dentro do alcance da reprojeção.
+// fonte: W42 (2026-11-26) — medido no banco de prova (W38).
+pub const CLOUD_TIMELAPSE_BUDGET: (u32, u32) = (6, 1);
+/// Orçamento da geração de qualidade completa que substitui a última geração rápida ao soltar o arrasto.
+// fonte: W42 (2026-11-26).
+pub const CLOUD_REFINE_BUDGET: (u32, u32) = (8, 2);
+/// Divisor dos passos de marcha (nuvem e luz) nas gerações rápidas do time-lapse: com 16 blocos/quadro
+/// e passos cheios o quadro do arrasto levava 70–160 ms (banco de prova W38, RX 580).
+// fonte: W42 (2026-11-26).
+pub const CLOUD_TIMELAPSE_STEP_DIVISOR: u32 = 2;
+/// Passadas de acumulação das gerações rápidas do time-lapse.
+// fonte: W42 (2026-11-26).
+pub const CLOUD_TIMELAPSE_ACCUM: u32 = 1;
 /// Velocidade visual máxima (m/s) do fluxo na composição durante varreduras bruscas de horário.
 // fonte: ficha W31 (2026-11-26) — mantém movimento contínuo e legível em saltos multi-hora por quadro.
 pub const CLOUD_FLOW_MAX_SPEED_M_S: f32 = 1800.0;
@@ -123,6 +146,14 @@ pub fn project_seconds(settings: &RenderSettings) -> f32 {
 /// arrasto 10h→16h desliza ~7 km no total, contínuo quadro a quadro, como um time-lapse.
 // fonte: teste no app (2026-11-26) — arrastar a hora do dia fazia as nuvens tremerem.
 pub const CLOUD_PROJECT_TIME_SCALE: f64 = 1.0 / 60.0;
+
+/// Relógio solar (h) do quadro: dia do ano × 24 + hora local (W42). Muda com o arrasto de hora e de
+/// data; serve para detectar o time-lapse e pedir gerações novas da luz das nuvens.
+#[must_use]
+pub fn sun_clock_hours(settings: &RenderSettings) -> f64 {
+    let a = &settings.atmosphere;
+    f64::from(solar::day_of_year(&a.date).unwrap_or(80)) * 24.0 + a.time_of_day
+}
 
 /// Tempo (s) que desloca as nuvens: still = relógio do projeto em time-lapse
 /// ([`CLOUD_PROJECT_TIME_SCALE`]); prévia = isso + relógio de parede acumulado (se
@@ -370,6 +401,18 @@ pub fn bounded_cloud_shift(delta: [f32; 2]) -> [f32; 2] {
     [delta[0] * scale, delta[1] * scale]
 }
 
+/// Deslocamento linear (W42, time-lapse): segue o vento exatamente e só corta no alcance máximo da
+/// reprojeção — a compressão exponencial de [`bounded_cloud_shift`] fazia a nuvem "frear" no arrasto.
+#[must_use]
+pub fn linear_cloud_shift(delta: [f32; 2]) -> [f32; 2] {
+    let len = delta[0].hypot(delta[1]);
+    if len <= CLOUD_REPROJECT_MAX_M {
+        return delta;
+    }
+    let scale = CLOUD_REPROJECT_MAX_M / len;
+    [delta[0] * scale, delta[1] * scale]
+}
+
 fn hash_bytes(hash: &mut u64, bytes: &[u8]) {
     for &byte in bytes {
         *hash = (*hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
@@ -433,8 +476,9 @@ fn camera_has_moved(prev_pos: Option<[f32; 3]>, pos: [f32; 3], prev_inv_vp: Opti
 fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, shadow_center: [f32; 2]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     let a = &settings.atmosphere;
+    // W42: hora e data NÃO entram — mudar o relógio solar é tratado como deriva contínua (gerações
+    // novas em segundo plano + reprojeção), não como "congelar e reconstruir depois".
     for value in [
-        a.time_of_day,
         f64::from(a.time_zone),
         a.latitude,
         a.longitude,
@@ -452,7 +496,6 @@ fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, sha
     ] {
         hash_bytes(&mut hash, &canonical_f64(value).to_bits().to_le_bytes());
     }
-    hash_bytes(&mut hash, a.date.as_bytes());
     for value in [steps.cloud, steps.cloud_light] {
         hash_bytes(&mut hash, &value.to_le_bytes());
     }
@@ -519,6 +562,13 @@ struct CloudTransitionState {
     target_sig: Option<u64>,
     stable_frames: u32,
     pending_resync: bool,
+    /// Relógio solar corrente e o da geração assada (h; dia do ano × 24 + hora local) — W42.
+    sun_hours: f64,
+    baked_sun_hours: f64,
+    /// Quadros restantes do modo time-lapse (W42).
+    timelapse_frames: u32,
+    /// A geração exibida é rápida (1 passada) e pede refinamento ao fim do arrasto (W42).
+    displayed_fast: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -532,6 +582,12 @@ struct CloudStepDecision {
     flow_param: f32,
     light_scale: f32,
     cloud_live: [f32; 4],
+    /// Relógio solar (h) com que a geração atual deve ser assada (W42).
+    baked_sun_hours: f64,
+    /// Modo time-lapse ativo (hora/data mudando).
+    timelapse: bool,
+    /// A geração exibida é rápida e o arrasto acabou: assar a de qualidade completa.
+    refine: bool,
 }
 
 impl CloudTransitionState {
@@ -552,7 +608,27 @@ impl CloudTransitionState {
             target_sig: Some(sig),
             stable_frames: 0,
             pending_resync: false,
+            sun_hours: 0.0,
+            baked_sun_hours: 0.0,
+            timelapse_frames: 0,
+            displayed_fast: false,
         }
+    }
+
+    /// Registra o relógio solar do quadro (W42). Mudou ⇒ (re)arma o modo time-lapse. A primeira
+    /// chamada só ancora o valor.
+    fn note_sun_hours(&mut self, sun_hours: f64, first: bool) {
+        if first {
+            self.sun_hours = sun_hours;
+            self.baked_sun_hours = sun_hours;
+            return;
+        }
+        if (sun_hours - self.sun_hours).abs() > 1e-9 {
+            self.timelapse_frames = CLOUD_TIMELAPSE_HOLD_FRAMES;
+        } else {
+            self.timelapse_frames = self.timelapse_frames.saturating_sub(1);
+        }
+        self.sun_hours = sun_hours;
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -577,6 +653,7 @@ impl CloudTransitionState {
                 self.baked_time_s = current_time_s;
                 self.baked_effective = target_effective;
                 self.baked_lum = current_lum;
+                self.baked_sun_hours = self.sun_hours;
             }
             self.pending_resync = false;
             true
@@ -595,6 +672,8 @@ impl CloudTransitionState {
                     self.baked_time_s = current_time_s;
                     self.baked_effective = target_effective;
                     self.baked_lum = current_lum;
+                    self.baked_sun_hours = self.sun_hours;
+                    self.baked_sun_hours = self.sun_hours;
                     true
                 } else {
                     false
@@ -602,11 +681,17 @@ impl CloudTransitionState {
             } else {
                 let prev_baked = self.wind.baked;
                 self.wind = self.wind.advance(current_wind, ready);
-                if self.wind.baked != prev_baked || (ready && (current_time_s - self.baked_time_s).abs() >= 120.0) {
+                // W42: o relógio solar andou (arrasto de hora/data) ou o arrasto acabou com uma geração
+                // rápida exibida ⇒ nova geração em segundo plano, sem congelar nem reiniciar a em curso.
+                let sun_due = ready && (self.sun_hours - self.baked_sun_hours).abs() >= CLOUD_TOD_REBAKE_H;
+                let refine_due = ready && self.displayed_fast && self.timelapse_frames == 0;
+                if self.wind.baked != prev_baked || sun_due || refine_due || (ready && (current_time_s - self.baked_time_s).abs() >= 120.0) {
                     self.wind.baked = current_wind;
                     self.baked_time_s = current_time_s;
                     self.baked_effective = target_effective;
                     self.baked_lum = current_lum;
+                    self.baked_sun_hours = self.sun_hours;
+                    self.baked_sun_hours = self.sun_hours;
                 }
                 true
             }
@@ -619,9 +704,16 @@ impl CloudTransitionState {
 
         let raw_delta = [current_wind[0] - self.wind.displayed[0], current_wind[1] - self.wind.displayed[1]];
         let raw_len = raw_delta[0].hypot(raw_delta[1]);
-        let desired_shift = bounded_cloud_shift(raw_delta);
+        let desired_shift = if self.timelapse_frames > 0 {
+            linear_cloud_shift(raw_delta)
+        } else {
+            bounded_cloud_shift(raw_delta)
+        };
         let effective_dt = dt_s.clamp(1.0 / 120.0, 0.25);
-        let alpha = if !has_completed_once {
+        let timelapse = self.timelapse_frames > 0;
+        // W42: no time-lapse o deslocamento segue o vento exatamente (contínuo); a suavização
+        // exponencial só serve para saltos grandes (deslizador pulando horas).
+        let alpha = if !has_completed_once || timelapse {
             1.0
         } else {
             1.0 - (-effective_dt / CLOUD_GLIDE_TAU_S).exp()
@@ -633,7 +725,12 @@ impl CloudTransitionState {
 
         // Se o vento ultrapassar o alcance planar direto OU estiver em movimento contínuo multi-km,
         // entra no fluxo periódico infinito em dupla fase (W31 item 3b).
-        if has_completed_once && (raw_len > CLOUD_FLOW_DIRECT_M && (self.flow_active || step_len > 1.0)) {
+        if timelapse {
+            // W42: sem o fluxo periódico em dupla fase durante o time-lapse — as gerações rápidas
+            // acompanham o vento e a reprojeção mostra o deslocamento real.
+            self.flow_active = false;
+            self.flow_phase = 0.0;
+        } else if has_completed_once && (raw_len > CLOUD_FLOW_DIRECT_M && (self.flow_active || step_len > 1.0)) {
             if !self.flow_active {
                 self.flow_active = true;
                 let dir_src = if step_len > 1e-4 {
@@ -688,6 +785,9 @@ impl CloudTransitionState {
             flow_param: if self.flow_active { 1.0 + self.flow_phase } else { 0.0 },
             light_scale,
             cloud_live,
+            baked_sun_hours: self.baked_sun_hours,
+            timelapse,
+            refine: self.displayed_fast && !timelapse,
         }
     }
 
@@ -699,7 +799,12 @@ impl CloudTransitionState {
         self.flow_active = false;
         self.flow_phase = 0.0;
         let _ = current_time_s;
-        self.glide_shift = bounded_cloud_shift([current_wind[0] - self.wind.displayed[0], current_wind[1] - self.wind.displayed[1]]);
+        let delta = [current_wind[0] - self.wind.displayed[0], current_wind[1] - self.wind.displayed[1]];
+        self.glide_shift = if self.timelapse_frames > 0 {
+            linear_cloud_shift(delta)
+        } else {
+            bounded_cloud_shift(delta)
+        };
     }
 }
 
@@ -859,6 +964,9 @@ pub struct AtmosphereLink {
     texture_bytes: u64,
     /// Estado de transição e reprojeção suave das nuvens (W28-N4 + W31); `None` sem nuvens.
     cloud_transition: Option<CloudTransitionState>,
+    /// Iluminação congelada da geração em curso (W42): a chave do cache não muda no meio da geração
+    /// enquanto a hora é arrastada, senão a geração reiniciaria a cada quadro e nunca fecharia.
+    cloud_bake_lighting: Option<(f64, CloudLighting)>,
     /// Nuvens ativas neste frame (`plan.clouds`). Permite manter o cache aquecido quando a densidade vai a 0.
     clouds_enabled_frame: bool,
     /// Instantâneo do último quadro de prévia com nuvens (W31 item 1).
@@ -1111,6 +1219,7 @@ impl AtmosphereLink {
             dummy_one_view,
             texture_bytes,
             cloud_transition: None,
+            cloud_bake_lighting: None,
             clouds_enabled_frame: false,
             last_preview_cloud: None,
             still_cloud_snapshot: None,
@@ -1373,24 +1482,56 @@ impl AtmosphereLink {
                     let completed_once = clouds.has_completed_once();
                     let current_lum = lighting_luminance(&lighting);
                     let sig = cloud_target_signature(settings, plan.steps, center);
+                    let first = self.cloud_transition.is_none();
                     let mut transition = self
                         .cloud_transition
                         .unwrap_or_else(|| CloudTransitionState::new(current, seconds, target_effective, current_lum, sig));
+                    transition.note_sun_hours(sun_clock_hours(settings), first);
                     let decision = transition.step(sig, current, seconds, target_effective, current_lum, dt_s, ready, completed_once);
                     if decision.cancel_pending {
                         clouds.cancel_pending();
                     }
-                    let (cloud_budget, shadow_budget) = cloud_preview_budget(camera_moving, completed_once);
+                    // W42: gerações rápidas (1 passada, orçamento maior) enquanto a hora é arrastada com a
+                    // câmera parada; ao soltar, uma geração de qualidade completa substitui a rápida.
+                    let (cloud_budget, shadow_budget) = if decision.timelapse && completed_once && !camera_moving {
+                        CLOUD_TIMELAPSE_BUDGET
+                    } else if decision.refine && !camera_moving {
+                        CLOUD_REFINE_BUDGET
+                    } else {
+                        cloud_preview_budget(camera_moving, completed_once)
+                    };
+                    let accum = if decision.timelapse && completed_once {
+                        CLOUD_TIMELAPSE_ACCUM
+                    } else {
+                        CLOUD_CACHE_ACCUM_SAMPLES
+                    };
+                    // A luz da geração é a do relógio solar em que ela começou (fica fixa até fechar).
+                    let bake_lighting = match self.cloud_bake_lighting {
+                        Some((sun, held)) if (sun - decision.baked_sun_hours).abs() < 1e-9 => held,
+                        _ => {
+                            self.cloud_bake_lighting = Some((decision.baked_sun_hours, lighting));
+                            lighting
+                        }
+                    };
+                    let (march, light_march) = if accum < CLOUD_CACHE_ACCUM_SAMPLES {
+                        (
+                            (plan.steps.cloud / CLOUD_TIMELAPSE_STEP_DIVISOR).max(8),
+                            (plan.steps.cloud_light / CLOUD_TIMELAPSE_STEP_DIVISOR).max(2),
+                        )
+                    } else {
+                        (plan.steps.cloud, plan.steps.cloud_light)
+                    };
                     if decision.should_bake && (cloud_budget > 0 || shadow_budget > 0) {
                         let params = params_with_wind_and_time(settings, decision.baked_wind, decision.baked_time_s as f32);
-                        let key = cache_key(&params, &lighting, plan.steps.cloud, plan.steps.cloud_light, center);
-                        let frame = CloudsUniform::new(&params, &lighting)
-                            .with_march(plan.steps.cloud, plan.steps.cloud_light)
+                        let key = cache_key(&params, &bake_lighting, march, light_march, center);
+                        let frame = CloudsUniform::new(&params, &bake_lighting)
+                            .with_march(march, light_march)
                             .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                             .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
-                        let run = clouds.encode_with_budget(queue, encoder, &frame, key, cloud_budget, shadow_budget);
+                        let run = clouds.encode_with_budget_accum(queue, encoder, &frame, key, cloud_budget, shadow_budget, accum);
                         if run.completed {
                             transition.finish_generation(current, seconds);
+                            transition.displayed_fast = accum < CLOUD_CACHE_ACCUM_SAMPLES;
                         }
                         self.cloud_run = run;
                     }
@@ -1880,5 +2021,47 @@ mod tests {
         let st = settings();
         let steps = steps_for_tier(Tier::Medium);
         assert_eq!(cloud_target_signature(&st, steps, [-0.0, 0.0]), cloud_target_signature(&st, steps, [0.0, -0.0]));
+    }
+
+    /// W42: arrastar a hora não congela o cache — a assinatura ignora hora/data, o time-lapse arma
+    /// com a mudança do relógio solar, o deslocamento segue o vento sem suavização nem fluxo falso,
+    /// e cada geração fechada abre outra com o sol novo; ao soltar, pede o refinamento.
+    #[test]
+    fn time_lapse_gera_continuamente_e_desloca_de_verdade() {
+        let mut st = settings();
+        let steps = steps_for_tier(Tier::Medium);
+        let sig = cloud_target_signature(&st, steps, [0.0, 0.0]);
+        st.atmosphere.time_of_day = 15.5;
+        st.atmosphere.date = "2026-07-01".to_owned();
+        assert_eq!(cloud_target_signature(&st, steps, [0.0, 0.0]), sig, "hora/data fora da assinatura");
+        assert!((sun_clock_hours(&st) - (182.0 * 24.0 + 15.5)).abs() < 1e-9);
+
+        let eff = EffectiveClouds {
+            density: 0.4,
+            variety: 0.5,
+            cirrus: 0.3,
+        };
+        let mut tr = CloudTransitionState::new([0.0, 0.0], 600.0, eff, 100.0, sig);
+        tr.note_sun_hours(10.0, true);
+        // Cache já aquecido, câmera parada: a hora passa a mudar a cada quadro.
+        tr.note_sun_hours(10.05, false);
+        assert_eq!(tr.timelapse_frames, CLOUD_TIMELAPSE_HOLD_FRAMES);
+        let d = tr.step(sig, [300.0, 0.0], 630.0, eff, 100.0, 1.0 / 60.0, true, true);
+        assert!(d.timelapse && d.should_bake && !d.cancel_pending, "{d:?}");
+        assert!((d.baked_sun_hours - 10.05).abs() < 1e-9, "geração nova com o sol novo");
+        assert_eq!(d.flow_param, 0.0, "sem fluxo periódico no time-lapse");
+        // Enquanto a geração não fecha (ready = false), o deslocamento acompanha o vento exatamente.
+        tr.note_sun_hours(10.10, false);
+        let d2 = tr.step(sig, [600.0, 0.0], 660.0, eff, 100.0, 1.0 / 60.0, false, true);
+        assert!(d2.should_bake);
+        assert!((d2.compose_shift[0] - 600.0).abs() < 1e-3, "shift {:?}", d2.compose_shift);
+        // Ao fechar uma geração rápida e soltar o arrasto (20 quadros parados), pede o refinamento.
+        tr.finish_generation([600.0, 0.0], 660.0);
+        tr.displayed_fast = true;
+        for _ in 0..CLOUD_TIMELAPSE_HOLD_FRAMES {
+            tr.note_sun_hours(10.10, false);
+        }
+        let d3 = tr.step(sig, [600.0, 0.0], 660.0, eff, 100.0, 1.0 / 60.0, true, true);
+        assert!(!d3.timelapse && d3.refine && d3.should_bake, "{d3:?}");
     }
 }
