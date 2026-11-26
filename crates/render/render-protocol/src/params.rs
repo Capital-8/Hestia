@@ -41,6 +41,8 @@ mod tests {
     fn janela_e_timeout_batem_com_o_protocolo() {
         assert_eq!(NUMBERED_WINDOW, 8);
         assert_eq!(BLOB_ACK_TIMEOUT_MS, 120_000);
-        assert!(CAMERA_MAX_HZ <= SETTINGS_MAX_PER_SECOND * 2);
+        // DV-80: a câmera é aplicada a 60 Hz (meta de fluidez); os settings seguem 20/s.
+        assert_eq!(CAMERA_MAX_HZ, 60);
+        assert_eq!(SETTINGS_MAX_PER_SECOND, 20);
     }
 }

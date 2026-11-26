@@ -103,9 +103,10 @@ pub const MAX_JOB_ID_CHARS: usize = 64;
 // spec: SCHEMAS §2.3/PROTOCOLO §3.6 — basename de 1..120.
 pub const MAX_BASENAME_CHARS: usize = 120;
 
-/// Frequência máxima de `camera.update`.
-// spec: PROTOCOLO §3.4/§6.1 — 30 Hz.
-pub const CAMERA_MAX_HZ: u32 = 30;
+/// Frequência máxima com que o sidecar APLICA `camera.update` (o app já envia a 60 Hz).
+// spec: PROTOCOLO §3.4/§6.1 — 30 Hz na v1; desvio DV-80 (2026-11-26): 60 Hz, meta de fluidez da prévia
+// medida no banco de prova (W38) — com 30 Hz a prévia nunca passava de 30 fps.
+pub const CAMERA_MAX_HZ: u32 = 60;
 
 /// Frequência máxima de `render.settings.set`.
 // spec: PROTOCOLO §3.5/§6.1 — 20/s.

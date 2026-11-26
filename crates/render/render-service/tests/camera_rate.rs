@@ -34,13 +34,13 @@ fn update(revision: u32, x: f64) -> CameraUpdateMsg {
     }
 }
 
-/// `PROTOCOLO §10 #8`: 60 Hz de entrada, no máximo 30 aplicações por segundo e a última pose
-/// vence. O `cameraRev` é monotônico.
+/// `PROTOCOLO §10 #8` com o desvio DV-80: 120 Hz de entrada, no máximo 60 aplicações por segundo
+/// e a última pose vence. O `cameraRev` é monotônico.
 #[test]
-fn sessenta_hz_coalesce_para_trinta_e_ultima_pose_vence() {
+fn cento_e_vinte_hz_coalesce_para_sessenta_e_ultima_pose_vence() {
     let mut dispatch = Dispatch::new(0);
-    for step in 0..60_u32 {
-        let now = u64::from(step) * 16;
+    for step in 0..120_u32 {
+        let now = u64::from(step) * 8;
         let decision = dispatch.on_camera(update(step + 1, f64::from(step)), now);
         if matches!(decision, CameraDecision::Coalesced { .. }) {
             let _ = dispatch.camera.poll(now);
@@ -50,10 +50,10 @@ fn sessenta_hz_coalesce_para_trinta_e_ultima_pose_vence() {
     let _ = dispatch.camera.poll(1_000);
 
     let applied = dispatch.camera.applied_count();
-    assert!(applied <= 30, "60 Hz não pode passar de 30 aplicações/s: {applied}");
-    assert!(applied >= 28, "coalescer não pode perder a cadência: {applied}");
-    assert_eq!(dispatch.camera.last().unwrap().revision, 60);
-    assert_eq!(dispatch.camera.last().unwrap().camera.position.x, 59.0);
+    assert!(applied <= 61, "120 Hz não pode passar de 60 aplicações/s: {applied}");
+    assert!(applied >= 55, "coalescer não pode perder a cadência: {applied}");
+    assert_eq!(dispatch.camera.last().unwrap().revision, 120);
+    assert_eq!(dispatch.camera.last().unwrap().camera.position.x, 119.0);
     assert_eq!(dispatch.stats().camera_ignored, 0, "sem revisões antigas nesta sequência");
     assert!(dispatch.stats().camera_coalesced >= 25);
 }
@@ -154,7 +154,7 @@ fn camera_aplica_imediatamente_apos_a_reconexao() {
     let mut dispatch = Dispatch::new(0);
     // Sessão de 10 min: a última pose foi aplicada em 600 s (relógio da conexão antiga).
     assert_eq!(dispatch.on_camera(update(1, 1.0), 600_000), CameraDecision::Applied { revision: 1 });
-    assert_eq!(dispatch.camera.next_apply_us(), 600_000_000 + 33_333);
+    assert_eq!(dispatch.camera.next_apply_us(), 600_000_000 + 16_666);
 
     // O `Peer` novo recomeça o relógio em 0 (`session.rs`).
     let mut state = common::desktop_state();
@@ -164,9 +164,9 @@ fn camera_aplica_imediatamente_apos_a_reconexao() {
     // A primeira pose da conexão nova aplica na hora...
     assert_eq!(dispatch.on_camera(update(2, 2.0), 16), CameraDecision::Applied { revision: 2 });
     assert_eq!(dispatch.camera.last().unwrap().camera.position.x, 2.0);
-    // ...e o teto de 30 Hz continua valendo depois do rebase.
-    assert_eq!(dispatch.on_camera(update(3, 3.0), 20), CameraDecision::Coalesced { revision: 3 });
-    let pose = dispatch.camera.poll(50).expect("a pendente aplica na janela de 30 Hz");
+    // ...e o teto de 60 Hz (DV-80) continua valendo depois do rebase: 16 ms ainda é a mesma janela.
+    assert_eq!(dispatch.on_camera(update(3, 3.0), 16), CameraDecision::Coalesced { revision: 3 });
+    let pose = dispatch.camera.poll(50).expect("a pendente aplica na janela de 60 Hz");
     assert_eq!(pose.revision, 3);
     assert_eq!(dispatch.camera.applied_count(), 3);
     assert_eq!(dispatch.stats().camera_ignored, 0);

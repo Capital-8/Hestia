@@ -30,8 +30,8 @@ const BASE = { timeOfDay: 14, date: '2026-03-12', trueNorthOffset: 0 } as const;
 describe('ATALHOS_CEU — combinações canônicas', () => {
   it('define as três combinações uma única vez (direito + Shift, +Ctrl, +Alt)', () => {
     expect(ATALHOS_CEU.map((a) => [a.tipo, a.botao, a.shift, a.ctrl, a.alt, a.pxPorVolta])).toEqual([
-      ['hora', 2, true, false, false, 1000],
-      ['data', 2, true, true, false, 1000],
+      ['hora', 2, true, false, false, 4000],
+      ['data', 2, true, true, false, 4000],
       ['norte', 2, true, false, true, 1000],
     ]);
     expect(ATALHOS_CEU.map((a) => a.desfazer)).toEqual([
@@ -52,29 +52,29 @@ describe('ATALHOS_CEU — combinações canônicas', () => {
   });
 });
 
-describe('hora — 1000 px = 24 h com volta', () => {
+describe('hora — 4000 px = 24 h com volta', () => {
   it('+250 px = +6 h', () => {
-    expect(horaDoArrasto(14, 250)).toBe(20);
+    expect(horaDoArrasto(14, 250 * 4)).toBe(20);
   });
 
   it('23:00 + 2 h = 01:00 (volta circular)', () => {
     // 2 h em pixels = 2000/24; o resultado é o literal 1 (25 h → 01:00).
-    expect(horaDoArrasto(23, 2000 / 24)).toBeCloseTo(1, 12);
-    expect(horaDoArrasto(23, 250)).toBe(5);
+    expect(horaDoArrasto(23, 2000 / 24 * 4)).toBeCloseTo(1, 12);
+    expect(horaDoArrasto(23, 250 * 4)).toBe(5);
   });
 
   it('uma volta completa volta à mesma hora', () => {
-    expect(horaDoArrasto(14, 1000)).toBe(14);
-    expect(horaDoArrasto(14, -1000)).toBe(14);
-    expect(horaDoArrasto(0, 500)).toBe(12);
+    expect(horaDoArrasto(14, 1000 * 4)).toBe(14);
+    expect(horaDoArrasto(14, -1000 * 4)).toBe(14);
+    expect(horaDoArrasto(0, 500 * 4)).toBe(12);
   });
 });
 
-describe('data — 1000 px = 365 dias com calendário', () => {
+describe('data — 4000 px = 365 dias com calendário', () => {
   it('31/12 + 1 dia = 01/01 e +1000 px volta ao mesmo dia do ano seguinte', () => {
     expect(dataMaisDias('2026-12-31', 1)).toBe('2027-01-01');
-    expect(dataDoArrasto('2026-12-31', 1000)).toBe('2027-12-31');
-    expect(dataDoArrasto('2026-01-01', -1000)).toBe('2025-01-01');
+    expect(dataDoArrasto('2026-12-31', 1000 * 4)).toBe('2027-12-31');
+    expect(dataDoArrasto('2026-01-01', -1000 * 4)).toBe('2025-01-01');
   });
 
   it('ano bissexto correto: 29/02 existe e 28/02 → 29/02 → 01/03', () => {
@@ -85,7 +85,7 @@ describe('data — 1000 px = 365 dias com calendário', () => {
 
   it('meia volta anda ~182 dias', () => {
     // 182,5 dias arredonda para 183: 12/03/2026 + 183 = 11/09/2026.
-    expect(dataDoArrasto('2026-03-12', 500)).toBe('2026-09-11');
+    expect(dataDoArrasto('2026-03-12', 500 * 4)).toBe('2026-09-11');
   });
 });
 
@@ -101,8 +101,8 @@ describe('norte — 1000 px = 360° em [−180, 180]', () => {
 
 describe('valorDoCeu / patchDoCeu — forma exata enviada ao projeto', () => {
   it('cada tipo devolve só a sua atmosfera', () => {
-    expect(valorDoCeu('hora', BASE, 250)).toBe(20);
-    expect(valorDoCeu('data', BASE, 1000)).toBe('2027-03-12');
+    expect(valorDoCeu('hora', BASE, 250 * 4)).toBe(20);
+    expect(valorDoCeu('data', BASE, 1000 * 4)).toBe('2027-03-12');
     expect(valorDoCeu('norte', BASE, 250)).toBe(90);
     expect(patchDoCeu('hora', 20)).toEqual({ atmosphere: { timeOfDay: 20 } });
     expect(patchDoCeu('data', '2027-03-12')).toEqual({ atmosphere: { date: '2027-03-12' } });
@@ -139,13 +139,13 @@ describe('GestoCeu — teto de 30 Hz e sessão única', () => {
     const gesto = new GestoCeu(acoes);
     expect(CEU_INTERVALO_MIN_MS).toBeCloseTo(33.333333, 5);
     gesto.iniciar('hora');
-    gesto.ajustar(250); // t=0 → 20 (14 + 6)
+    gesto.ajustar(250 * 4); // t=0 → 20 (14 + 6)
     relogio.agora = 10;
-    gesto.ajustar(500); // t=10 → 26 → 02:00, abaixo do teto: não envia
+    gesto.ajustar(500 * 4); // t=10 → 26 → 02:00, abaixo do teto: não envia
     relogio.agora = 40;
-    gesto.ajustar(750); // t=40 → 08:00, envia
+    gesto.ajustar(750 * 4); // t=40 → 08:00, envia
     relogio.agora = 50;
-    gesto.encerrar(1000); // t=50 → 14:00, encerra com o valor final
+    gesto.encerrar(1000 * 4); // t=50 → 14:00, encerra com o valor final
     expect(aplicados.map((a) => a.patch)).toEqual([
       { atmosphere: { timeOfDay: 20 } },
       { atmosphere: { timeOfDay: 8 } },
@@ -164,7 +164,7 @@ describe('GestoCeu — teto de 30 Hz e sessão única', () => {
     const { acoes, aplicados } = dublê();
     const gesto = new GestoCeu(acoes);
     gesto.iniciar('data');
-    gesto.encerrar(1000);
+    gesto.encerrar(1000 * 4);
     gesto.iniciar('norte');
     gesto.encerrar(250);
     expect(aplicados.map((a) => [a.patch, a.rotulo])).toEqual([
@@ -184,11 +184,11 @@ describe('GestoCeu — teto de 30 Hz e sessão única', () => {
       agora: () => relogio.agora,
     });
     gesto.iniciar('hora');
-    gesto.ajustar(250); // 09:00 + 6 h = 15:00
+    gesto.ajustar(250 * 4); // 09:00 + 6 h = 15:00
     relogio.agora = 100;
-    gesto.ajustar(500); // 21:00
+    gesto.ajustar(500 * 4); // 21:00
     relogio.agora = 200;
-    gesto.encerrar(750); // 09:00 + 18 h = 27 h → 03:00
+    gesto.encerrar(750 * 4); // 09:00 + 18 h = 27 h → 03:00
     expect(renderOf(store.project).atmosphere.timeOfDay).toBe(3);
     expect(store.undoLabel).toBe('render.undo.sunTime');
     store.undo();

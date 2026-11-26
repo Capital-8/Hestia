@@ -266,6 +266,10 @@ impl Drop for Sidecar {
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
+        // `HESTIA_BANCO_LOG=<arquivo>`: guarda o log do sidecar para diagnóstico antes de limpar.
+        if let Ok(destino) = std::env::var("HESTIA_BANCO_LOG") {
+            let _ = std::fs::copy(self.dir.join("sidecar.log"), destino);
+        }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -284,12 +288,27 @@ fn definir_timeout(ws: &mut Ws, timeout_ms: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// Como o app (`transport.ts`): responde `ping` com `pong` e confirma toda mensagem numerada do
+/// sidecar (`hello`, `job.*`, `resync`, `error`); sem isso o `ack_timeout` derruba a sessão em 5 s.
+fn responder_ao_sidecar(ws: &mut Ws, value: &Value) -> Result<(), String> {
+    if value["t"] == "ping" {
+        send(ws, &json!({ "t": "pong", "n": value["n"] }))?;
+    }
+    if let Some(seq) = value["seq"].as_u64() {
+        if value["t"] != "ack" && value["t"] != "pong" {
+            send(ws, &json!({ "t": "ack", "ack": seq }))?;
+        }
+    }
+    Ok(())
+}
+
 fn esperar_ack(ws: &mut Ws, seq: u32) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         match ws.read() {
             Ok(WsMessage::Text(texto)) => {
                 let value: Value = serde_json::from_str(&texto).map_err(|error| format!("JSON no fio: {error}"))?;
+                responder_ao_sidecar(ws, &value)?;
                 if value["ack"].as_u64() == Some(u64::from(seq)) {
                     return Ok(());
                 }
@@ -373,7 +392,12 @@ impl Sessao {
         while Instant::now() < deadline {
             match self.ws.read() {
                 Ok(WsMessage::Binary(bytes)) => self.registrar_quadro(&bytes),
-                Ok(WsMessage::Text(_) | WsMessage::Ping(_) | WsMessage::Pong(_) | WsMessage::Frame(_)) => {}
+                Ok(WsMessage::Text(texto)) => {
+                    if let Ok(value) = serde_json::from_str::<Value>(&texto) {
+                        responder_ao_sidecar(&mut self.ws, &value)?;
+                    }
+                }
+                Ok(WsMessage::Ping(_) | WsMessage::Pong(_) | WsMessage::Frame(_)) => {}
                 Ok(WsMessage::Close(frame)) => return Err(format!("sidecar fechou durante a medição: {frame:?}")),
                 Err(WsError::Io(error)) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
                     return Ok(());
@@ -565,6 +589,7 @@ fn executar() -> Result<(), String> {
     if hello["t"] != "hello" {
         return Err(format!("primeira mensagem não é hello: {hello}"));
     }
+    responder_ao_sidecar(&mut ws, &hello)?;
     // Depois do handshake o relógio do laço manda: leituras curtas para enviar a câmera a 60 Hz.
     definir_timeout(&mut ws, 2)?;
     send(
@@ -760,6 +785,7 @@ fn executar() -> Result<(), String> {
         "tremorCeu": {
             "maiorSalto255": numero(f64::from(tremor.maior_salto) * 255.0),
             "quadrosRepetidos": tremor.quadros_repetidos,
+            "serie255": ceu_da_hora.iter().map(|v| (f64::from(*v) * 2550.0).round() / 10.0).collect::<Vec<_>>(),
             "quadros": ceu_da_hora.len(),
         },
         "metas": {

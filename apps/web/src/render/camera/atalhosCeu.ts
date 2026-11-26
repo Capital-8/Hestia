@@ -7,8 +7,9 @@
  * em `input.ts`, a escrita no projeto em `ui/render/RenderView.tsx` e o aviso na HUD do palco.
  *
  * Regras de conversão (ficha W16c):
- * - hora: 1000 px = 24 h, com volta circular em [0, 24);
- * - data: 1000 px = 365 dias sobre a data atual, com volta de calendário (31/12 → 01/01);
+ * - hora: 4000 px = 24 h (1000 px = 6 h; ~170 px por hora), com volta circular em [0, 24);
+ * - data: 4000 px = 365 dias (1000 px ≈ uma estação), com volta de calendário (31/12 → 01/01);
+ *   (teste no app, 2026-11-26: 1000 px por volta inteira passava rápido demais)
  * - norte: 1000 px = 360°, gravado em [−180, 180].
  *
  * Um gesto inteiro é **um** passo de desfazer: o `GestoCeu` entrega cada atualização pelo mesmo
@@ -43,8 +44,8 @@ export interface AtalhoCeu {
 
 /** Tabela canônica das combinações (cada uma definida uma única vez). */
 export const ATALHOS_CEU: readonly AtalhoCeu[] = [
-  { tipo: 'hora', botao: 2, shift: true, ctrl: false, alt: false, pxPorVolta: 1000, rotulo: 'rv_ceu_time', desfazer: 'render.undo.sunTime' },
-  { tipo: 'data', botao: 2, shift: true, ctrl: true, alt: false, pxPorVolta: 1000, rotulo: 'rv_ceu_date', desfazer: 'render.undo.sunDate' },
+  { tipo: 'hora', botao: 2, shift: true, ctrl: false, alt: false, pxPorVolta: 4000, rotulo: 'rv_ceu_time', desfazer: 'render.undo.sunTime' },
+  { tipo: 'data', botao: 2, shift: true, ctrl: true, alt: false, pxPorVolta: 4000, rotulo: 'rv_ceu_date', desfazer: 'render.undo.sunDate' },
   { tipo: 'norte', botao: 2, shift: true, ctrl: false, alt: true, pxPorVolta: 1000, rotulo: 'rv_ceu_north', desfazer: 'render.undo.sunNorth' },
 ];
 
@@ -120,7 +121,7 @@ export function dataMaisDias(dataIso: string, dias: number): string {
   return isoDeData(ms + Math.trunc(dias) * DIA_MS);
 }
 
-/** Data para um arrasto de `px` (1000 px = 365 dias), com volta de calendário. */
+/** Data para um arrasto de `px` (4000 px = 365 dias), com volta de calendário. */
 export function dataDoArrasto(baseIso: string, px: number): string {
   return dataMaisDias(baseIso, Math.round((px / pxPorVolta('data')) * VOLTA_CEU.data));
 }

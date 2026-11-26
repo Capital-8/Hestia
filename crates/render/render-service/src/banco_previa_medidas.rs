@@ -95,7 +95,13 @@ pub fn latencias_ms(posadas: &[PosadaZenite], quadros: &[QuadroMedido], salto: f
         let alvo = posada.lum_antes + salto;
         if let Some(quadro) = quadros
             .iter()
-            .find(|quadro| quadro.t_ms >= posada.t_envio_ms && quadro.t_ms <= posada.t_envio_ms + janela_ms && quadro.lum >= alvo)
+            // O zênite pode ser MAIS ESCURO que a vista de antes (céu azul profundo × horizonte claro):
+            // conta a mudança nos dois sentidos, senão o salto só seria visto na volta (+400 ms).
+            .find(|quadro| {
+                quadro.t_ms >= posada.t_envio_ms
+                    && quadro.t_ms <= posada.t_envio_ms + janela_ms
+                    && (quadro.lum - posada.lum_antes).abs() >= alvo - posada.lum_antes
+            })
         {
             latencias.push(quadro.t_ms - posada.t_envio_ms);
         }

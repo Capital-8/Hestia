@@ -16,7 +16,7 @@
 //! Regras:
 //! - um frame só é produzido em [`crate::dispatch::SessionPhase::Preview`], com cena, câmera e
 //!   settings aplicados (o laço de controle decide; aqui não se inventa estado);
-//! - o pacing é de 30 Hz (`PREVIEW_INTERVAL_MS`) com **último vence**: mudanças dentro da janela
+//! - o pacing é de 60 Hz (`PREVIEW_INTERVAL_MS`) com **último vence**: mudanças dentro da janela
 //!   colapsam numa única renderização da pose/settings/revisão mais recentes, nunca numa fila;
 //! - cena e settings são cacheados por revisão (`SceneSnapshot` é caro: entidades, materiais,
 //!   texturas e malhas). Overrides não mexem na revisão de cena, então a chave inclui o contador
@@ -40,8 +40,9 @@ use crate::preview::header::Geometry;
 use crate::preview::{Frame as PreviewFrame, Sink};
 use crate::state::SceneState;
 
-/// Intervalo do pacing: 30 Hz (`PROTOCOLO §3.4` usa a mesma cadência para a câmera).
-pub const PREVIEW_INTERVAL_MS: u64 = 1_000 / 30;
+/// Intervalo do pacing: 60 Hz, a mesma cadência com que a câmera é aplicada (`CAMERA_MAX_HZ`,
+/// desvio DV-80). Com 30 Hz a prévia nunca passava de 30 fps (banco de prova W38, 2026-11-26).
+pub const PREVIEW_INTERVAL_MS: u64 = 1_000 / 60;
 /// Teto de segurança de quadros **seguidos com a mesma chave** para convergir a prévia (W32).
 /// Uma geração de nuvens gasta 64 quadros; 180 cobre nuvens + exposição + histórico com folga e
 /// impede que uma condição de convergência teimosa mantenha a GPU ocupada com a cena parada.
@@ -57,10 +58,11 @@ pub const PREVIEW_INTERACTION_SCALE: f64 = 0.5;
 pub const PREVIEW_FULL_SCALE: f64 = 1.0;
 /// Histerese para voltar à resolução cheia depois da última interação (ficha W33a).
 pub const PREVIEW_FULL_AFTER_MS: u64 = 250;
-/// Liga a troca de resolução durante a interação. **Desligada de novo** (2026-11-26, `previa_ritmo`
-/// na RX 580): mesmo com a W33c o salto de luminância do céu na troca foi 8,7/255 (limite 3) e o p95
-/// do laço 158 ms. Religar só quando o banco de prova (W38) passar com ela ligada.
-pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = false;
+/// Liga a troca de resolução durante a interação. **Ligada** (2026-11-26, banco de prova W38 no
+/// projeto real, sem nuvens): andar 35→81 fps, orbitar 41→55, latência p50 66→31 ms, maior intervalo
+/// 68→42 ms, e a série de luminância do céu não oscila entre resoluções. As travadas que restam são do
+/// cache das nuvens com a câmera em movimento (frente própria).
+pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = true;
 
 /// Chave de teste do banco de prova (W38): `0`/`1` sobrepõe [`PREVIEW_ADAPTIVE_RESOLUTION`] sem
 /// recompilar. Lida uma única vez na abertura do [`PreviewRenderer`].
@@ -278,7 +280,16 @@ pub struct PreviewInput<'a> {
 }
 
 /// Dono do frame graph e do canal de prévia de uma conexão.
+/// Perfil do último quadro submetido (só leitura; usado com `HESTIA_PREVIEW_PERFIL=1`).
+#[derive(Debug, Clone)]
+pub struct PreviewProfile {
+    pub render_ms: f64,
+    pub settling: bool,
+    pub passes: String,
+}
+
 pub struct PreviewRenderer {
+    last_profile: Option<PreviewProfile>,
     graph: FrameGraph,
     sink: Sink,
     /// Geometria cheia do canal (segmento `shm` ou teto do `ws`).
@@ -322,6 +333,7 @@ impl PreviewRenderer {
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
         Ok(Self {
+            last_profile: None,
             graph,
             sink,
             base,
@@ -334,6 +346,11 @@ impl PreviewRenderer {
             rendered: 0,
             failed: 0,
         })
+    }
+
+    /// Perfil do último quadro submetido, consumido pelo laço de controle.
+    pub fn take_profile(&mut self) -> Option<PreviewProfile> {
+        self.last_profile.take()
     }
 
     /// Geometria cheia do canal (para o log de abertura e diagnóstico).
@@ -429,7 +446,21 @@ impl PreviewRenderer {
             return Ok(sink.take_ws_frame());
         };
 
+        let render_started = std::time::Instant::now();
         let frame: Frame = graph.run_preview_frame(scene, input.camera, settings).map_err(|error| error.to_string())?;
+        // Perfil (banco de prova W38): tempo de CPU para gravar/submeter o quadro e os passes que rodaram.
+        self.last_profile = Some(PreviewProfile {
+            render_ms: render_started.elapsed().as_secs_f64() * 1_000.0,
+            settling: frame.stats.settling,
+            passes: frame
+                .stats
+                .passes
+                .iter()
+                .filter(|pass| matches!(pass.status, crate::frame_graph::PassStatus::Executed))
+                .map(|pass| pass.id)
+                .collect::<Vec<_>>()
+                .join(","),
+        });
         // W32: se o quadro ainda tinha trabalho para convergir (nuvens/exposição/histórico),
         // o gate volta a admitir a **mesma** chave no próximo tique de 30 Hz até `settling = false`
         // ou o teto de `PREVIEW_SETTLE_MAX_FRAMES`.
@@ -498,6 +529,15 @@ pub fn camera_to_core(camera: &render_protocol::Camera) -> Result<CoreCamera, St
 
 #[cfg(test)]
 mod tests {
+    /// Janela fixa dos testes do portão (os literais abaixo foram escritos para 33 ms); a constante
+    /// de produção tem o próprio teste.
+    const JANELA_DOS_TESTES_MS: u64 = 33;
+
+    #[test]
+    fn pacing_de_producao_e_60_hz() {
+        assert_eq!(super::PREVIEW_INTERVAL_MS, 16);
+    }
+
     use super::*;
 
     fn key(scene: u64, camera: u32, settings: u32) -> PreviewKey {
@@ -511,7 +551,7 @@ mod tests {
 
     #[test]
     fn pacing_respeita_33ms_e_nao_duplica_o_mesmo_estado() {
-        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
         assert_eq!(gate.interval(), Duration::from_millis(33));
         assert!(gate.admit(0, key(1, 1, 1)), "primeiro frame sai na hora");
         assert!(!gate.admit(0, key(1, 1, 1)), "mesma chave não re-renderiza");
@@ -523,7 +563,7 @@ mod tests {
 
     #[test]
     fn latest_wins_colapsa_mudancas_da_janela_no_estado_mais_novo() {
-        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
         assert!(gate.admit(0, key(1, 1, 1)));
 
         // 60 Hz chegando: A/B/C dentro da mesma janela. Nenhum é renderizado.
@@ -539,7 +579,7 @@ mod tests {
 
     #[test]
     fn salto_de_relogio_nao_vira_rajada() {
-        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
         assert!(gate.admit(0, key(1, 0, 0)));
         // Um bloqueio de 1 s não deve renderizar 30 frames “atrasados”; o próximo instante é
         // ancorado no relógio corrente, não na dívida acumulada.
@@ -552,7 +592,7 @@ mod tests {
 
     #[test]
     fn settling_continua_admitindo_a_cada_intervalo_e_para_ao_convergir() {
-        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
         let k = key(1, 1, 1);
         assert!(gate.admit(0, k), "primeiro frame sai na hora");
         gate.settle(true);
@@ -625,9 +665,9 @@ mod tests {
         assert_eq!(scaled_side(1_920, 0.5), 960);
         assert_eq!(scaled_side(1_080, 0.5), 540);
         assert_eq!(scaled_side(1, 0.5), 1);
-        // Desligada até o banco de prova (W38) passar com ela ligada (previa_ritmo: salto 8,7/255).
+        // Ligada: o banco de prova (W38) passou com ela (andar 81 fps, latência p50 31 ms).
         let adaptativa = PREVIEW_ADAPTIVE_RESOLUTION;
-        assert!(!adaptativa);
+        assert!(adaptativa);
     }
 
     #[test]
@@ -649,7 +689,7 @@ mod tests {
 
     #[test]
     fn settling_tem_teto_de_180_quadros_seguidos_com_a_mesma_chave() {
-        let mut gate = PreviewGate::new(PREVIEW_INTERVAL_MS);
+        let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
         let k = key(1, 1, 1);
         assert!(gate.admit(0, k));
         gate.settle(true);
@@ -673,8 +713,9 @@ mod tests {
         assert!(adaptive_resolution_override(Some("1")));
         assert!(!adaptive_resolution_override(Some("0")));
         assert!(adaptive_resolution_override(Some(" 1 ")), "espaços em volta não mudam o valor");
-        assert!(!adaptive_resolution_override(None));
-        assert!(!adaptive_resolution_override(Some("")));
-        assert!(!adaptive_resolution_override(Some("ligado")));
+        // Sem a variável (ou com valor que não é 0/1) vale a constante de produção.
+        assert_eq!(adaptive_resolution_override(None), PREVIEW_ADAPTIVE_RESOLUTION);
+        assert_eq!(adaptive_resolution_override(Some("")), PREVIEW_ADAPTIVE_RESOLUTION);
+        assert_eq!(adaptive_resolution_override(Some("ligado")), PREVIEW_ADAPTIVE_RESOLUTION);
     }
 }

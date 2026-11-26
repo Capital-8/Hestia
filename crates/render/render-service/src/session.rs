@@ -460,16 +460,47 @@ fn render_preview(
         settings_revision: applied.revision,
         overrides: dispatch.overrides.applied_count(),
     };
-    match renderer.tick(input) {
+    let tick_started = Instant::now();
+    let result = renderer.tick(input);
+    let tick_ms = tick_started.elapsed().as_secs_f64() * 1_000.0;
+    let perfil = std::env::var_os("HESTIA_PREVIEW_PERFIL").is_some();
+    match result {
         Ok(Some(bytes)) => {
             let len = bytes.len();
+            let send_started = Instant::now();
             if let Err(error) = peer.send_binary(bytes) {
                 return Some(End::Closed(format!("prévia: {error}")));
+            }
+            let send_ms = send_started.elapsed().as_secs_f64() * 1_000.0;
+            if perfil && tick_ms + send_ms > 40.0 {
+                let p = renderer.take_profile();
+                logger.info(
+                    "perfil",
+                    &format!(
+                        "quadro lento: tique {tick_ms:.1} ms (render {:.1} ms, settling {}) envio {send_ms:.1} ms {len} B; passes [{}]",
+                        p.as_ref().map_or(0.0, |p| p.render_ms),
+                        p.as_ref().is_some_and(|p| p.settling),
+                        p.as_ref().map_or("", |p| p.passes.as_str())
+                    ),
+                );
             }
             renderer.note_ws_sent(len);
             *busy = true;
         }
-        Ok(None) => {}
+        Ok(None) => {
+            if perfil && tick_ms > 40.0 {
+                let p = renderer.take_profile();
+                logger.info(
+                    "perfil",
+                    &format!(
+                        "tique lento sem envio: {tick_ms:.1} ms (render {:.1} ms, settling {}); passes [{}]",
+                        p.as_ref().map_or(0.0, |p| p.render_ms),
+                        p.as_ref().is_some_and(|p| p.settling),
+                        p.as_ref().map_or("", |p| p.passes.as_str())
+                    ),
+                );
+            }
+        }
         Err(reason) => {
             *errors = errors.saturating_add(1);
             renderer.note_failure();
