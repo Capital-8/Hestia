@@ -48,6 +48,8 @@ export interface GaleriaHost {
   moverDoPadrao?(): Promise<number>;
   /** Capturas na pasta padrão antiga (para o aviso de mover). */
   listarPadrao?(): Promise<CapturaDoHost[]>;
+  /** Metadados do `.json` ao lado da captura (W35c); host antigo não tem o método. */
+  lerMetadados?(nome: string): Promise<Record<string, unknown> | null>;
 }
 
 type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -106,6 +108,12 @@ function normalizarPreferencias(valor: unknown): PreferenciasSaida {
   return { ...(ultima ? { ultimaPasta: ultima } : {}), salvarSemPerguntar: bruto.salvarSemPerguntar === true };
 }
 
+/** JSON de metadados só vale como objeto; qualquer outra coisa é "sem `.json`". */
+function objetoDe(valor: unknown): Record<string, unknown> | null {
+  if (valor === null || typeof valor !== 'object' || Array.isArray(valor)) return null;
+  return valor as Record<string, unknown>;
+}
+
 /** Porta sobre um `invoke` (o teste passa um dublê; em produção é o do Tauri). */
 export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri(), contexto?: ContextoProjeto): GaleriaHost {
   if (!invoke) {
@@ -154,6 +162,13 @@ export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri(), contex
     },
     async listarPadrao() {
       return normalizarLista(await invoke('render_listar_capturas'));
+    },
+    async lerMetadados(nome) {
+      try {
+        return objetoDe(await invoke('render_ler_metadados', comProjeto({ imagem: nome })));
+      } catch {
+        return null;
+      }
     },
   };
 }

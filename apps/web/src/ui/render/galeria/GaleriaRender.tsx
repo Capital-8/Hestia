@@ -29,6 +29,7 @@ import { useImagemCaptura } from './imagens.ts';
 import { ComparadorLadoALado } from './ComparadorLadoALado.tsx';
 import { filtrarPorVista, vistasDisponiveis } from '../../../render/captura/metadados.ts';
 import { VisualizadorCaptura } from './VisualizadorCaptura.tsx';
+import { abrirVisualizador, itemDeCaptura } from './visualizador/index.ts';
 import './galeria.css';
 
 export interface GaleriaRenderProps {
@@ -68,6 +69,7 @@ export function DetalheCaptura({
   onSalvarSemPerguntar,
   aviso,
   erroAcao,
+  onTelaCheia,
 }: {
   captura: Captura;
   host: GaleriaHost;
@@ -80,6 +82,7 @@ export function DetalheCaptura({
   onSalvarSemPerguntar?: (valor: boolean) => void;
   aviso?: string | null;
   erroAcao?: string | null;
+  onTelaCheia?: () => void;
 }): ReactElement {
   const { t, lang } = useT();
   const exr = extensaoDaCaptura(captura.nome) === 'exr';
@@ -147,6 +150,11 @@ export function DetalheCaptura({
             onClick={onRefazer}
           >
             {t('rv_gallery_refazer')}
+          </button>
+        ) : null}
+        {onTelaCheia && !exr ? (
+          <button type="button" className="rv-btn" onClick={onTelaCheia}>
+            {t('rv_viewer_open')}
           </button>
         ) : null}
         <button type="button" className="rv-btn secondary" onClick={onExcluir}>
@@ -257,10 +265,21 @@ export function GaleriaRender({
   const capturaAberta = aberta ? (capturas.find((captura) => captura.nome === aberta) ?? null) : null;
   const podeComparar = selecionadasCapturas.length === 2 && selecionadasCapturas.every((c) => previsualizavel(c.nome));
 
-  const abrirVisualizador = onAbrirVisualizador ?? ((lista: readonly Captura[], indice: number): void => {
+  /** W35c: a galeria entrega as imagens visíveis e o índice da selecionada ao visualizador. */
+  const abrirTelaCheia = (captura: Captura): void => {
+    const imagens = visiveis.filter((item) => previsualizavel(item.nome)).map((item) => itemDeCaptura(item));
+    const indice = imagens.findIndex((item) => item.nome === captura.nome);
+    if (indice >= 0) abrirVisualizador(imagens, indice, { host, confirmar });
+  };
+  /** W35b: duplo clique na grade abre a captura no visualizador de tela cheia (W35c). */
+  const abrirNaGaleria = (lista: readonly Captura[], indice: number): void => {
+    if (onAbrirVisualizador) {
+      onAbrirVisualizador(lista, indice);
+      return;
+    }
     const captura = lista[indice];
-    if (captura && previsualizavel(captura.nome)) setAberta(captura.nome);
-  });
+    if (captura && previsualizavel(captura.nome)) abrirTelaCheia(captura);
+  };
 
   const excluir = async (captura: Captura): Promise<void> => {
     if (!confirmar(t('rv_gallery_delete_confirm', { nome: captura.nome }))) return;
@@ -393,7 +412,7 @@ export function GaleriaRender({
               onSelecionar={(nome) => setSelecionadas((atual) => alternarSelecao(atual, nome))}
               onAbrir={(nome) => {
                 const indice = visiveis.findIndex((captura) => captura.nome === nome);
-                if (indice >= 0) abrirVisualizador(visiveis, indice);
+                if (indice >= 0) abrirNaGaleria(visiveis, indice);
               }}
             />
             {selecionada ? (
@@ -403,7 +422,7 @@ export function GaleriaRender({
                 erroExclusao={erroExclusao}
                 onAbrir={() => {
                   const indice = visiveis.findIndex((captura) => captura.nome === selecionada.nome);
-                  if (indice >= 0) abrirVisualizador(visiveis, indice);
+                  if (indice >= 0) abrirNaGaleria(visiveis, indice);
                 }}
                 onExcluir={() => void excluir(selecionada)}
                 onSalvarComo={host.salvarComo ? () => void salvarComo(selecionada) : undefined}
@@ -412,6 +431,7 @@ export function GaleriaRender({
                 onSalvarSemPerguntar={host.definirSalvarSemPerguntar ? (valor) => void definirAutoSalvar(valor) : undefined}
                 aviso={aviso}
                 erroAcao={erroAcao}
+                onTelaCheia={() => abrirTelaCheia(selecionada)}
               />
             ) : (
               <p className="rv-gal-dica">{t('rv_gallery_select_hint')}</p>
