@@ -21,7 +21,16 @@ import {
   type SceneSnapshot,
   type StillFormat,
 } from '@hestia/plugin-api';
-import { RENDER_DESKTOP_LIMITS, renderOf, renderSettingsOf, view3dOf, type Project } from '@hestia/model';
+import {
+  applyRender,
+  RENDER_DESKTOP_LIMITS,
+  renderOf,
+  renderSettingsOf,
+  view3dOf,
+  type Project,
+  type ProjectRender,
+  type RenderDeepPartial,
+} from '@hestia/model';
 import { ModelScene } from '@hestia/render';
 import type { Object3D } from 'three';
 import { editor } from '../../editor/controller.ts';
@@ -160,6 +169,21 @@ export function montarSettingsDoProjeto(p: Project, sessao: RenderViewSessionSta
     },
     { limits: RENDER_DESKTOP_LIMITS },
   );
+}
+
+/**
+ * Settings de **prévia** durante o arrasto (W34): aplica o patch numa cópia do projeto, sem tocar no
+ * documento nem criar undo. `applyRender` valida o candidato como o comando faria; valor inválido
+ * lança e a prévia é ignorada (o commit continua sendo a fonte da verdade).
+ */
+export function montarSettingsComPatch(
+  p: Project,
+  sessao: RenderViewSessionState,
+  patch: RenderDeepPartial<ProjectRender>,
+): RenderSettings {
+  const copia: Project = { ...p, render: renderOf(p) };
+  applyRender(copia, patch);
+  return montarSettingsDoProjeto(copia, sessao);
 }
 
 /**

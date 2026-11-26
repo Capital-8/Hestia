@@ -161,6 +161,10 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     editor.store.exec({ type: 'setRender', patch }, label);
     integracao.atualizarSettings();
   };
+  // W34: prévia contínua do deslizador — mesmo patch do commit, mas só na sessão (sem undo).
+  const onPreview = (patch: RenderDeepPartial<ProjectRender>): void => {
+    integracao.previaSettings(patch);
+  };
 
   // W28-C3b: vistas da câmera. Ctrl+1…9 grava no bloco do projeto (fora do contrato do fio) e 1…9
   // devolve a pose; a transição fica com a entrada da câmera, não com o React.
@@ -319,7 +323,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         readOnly={somenteLeitura}
         onProject={onProject}
         onSession={onSession}
-        onPreview={() => undefined}
+        onPreview={onPreview}
         onUi={onUi}
         onResetSection={onResetSection}
         onResetAll={onResetAll}

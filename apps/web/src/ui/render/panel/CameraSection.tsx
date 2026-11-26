@@ -41,9 +41,11 @@ export interface CameraSectionProps {
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
+  /** Prévia contínua do deslizador (nunca grava no projeto). */
+  onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function CameraSection({ atmosphere, lens, advanced, disabled, disabledReason, onCommit }: CameraSectionProps): ReactElement {
+export function CameraSection({ atmosphere, lens, advanced, disabled, disabledReason, onCommit, onPreview }: CameraSectionProps): ReactElement {
   const { t: tr } = useT();
   const { exposure, grade } = atmosphere;
 
@@ -72,6 +74,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
         disabled={disabled}
         disabledReason={disabledReason}
         onCommit={(ev) => onCommit(atmospherePatch({ exposure: { ev } }), 'render.undo.ev')}
+        onPreview={(ev) => onPreview?.(atmospherePatch({ exposure: { ev } }))}
         onReset={() => onCommit(atmospherePatch({ exposure: { ev: DEFAULT_RENDER_EXPOSURE.ev } }), 'render.undo.resetEv')}
       />
       {advanced ? (
@@ -87,6 +90,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(saturation) => onCommit(atmospherePatch({ grade: { saturation } }), 'render.undo.saturation')}
+            onPreview={(saturation) => onPreview?.(atmospherePatch({ grade: { saturation } }))}
             onReset={() => onCommit(atmospherePatch({ grade: { saturation: DEFAULT_RENDER_GRADE.saturation } }), 'render.undo.resetSaturation')}
           />
           <DecimalField
@@ -100,6 +104,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(vignette) => onCommit(atmospherePatch({ grade: { vignette } }), 'render.undo.vignette')}
+            onPreview={(vignette) => onPreview?.(atmospherePatch({ grade: { vignette } }))}
             onReset={() => onCommit(atmospherePatch({ grade: { vignette: DEFAULT_RENDER_GRADE.vignette } }), 'render.undo.resetVignette')}
           />
           <DecimalField
@@ -113,6 +118,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(bloom) => onCommit(atmospherePatch({ grade: { bloom } }), 'render.undo.bloom')}
+            onPreview={(bloom) => onPreview?.(atmospherePatch({ grade: { bloom } }))}
             onReset={() => onCommit(atmospherePatch({ grade: { bloom: DEFAULT_RENDER_GRADE.bloom } }), 'render.undo.resetBloom')}
           />
           <DecimalField
@@ -127,6 +133,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(colorTemperature) => onCommit(atmospherePatch({ grade: { colorTemperature } }), 'render.undo.temperature')}
+            onPreview={(colorTemperature) => onPreview?.(atmospherePatch({ grade: { colorTemperature } }))}
             onReset={() =>
               onCommit(atmospherePatch({ grade: { colorTemperature: DEFAULT_RENDER_GRADE.colorTemperature } }), 'render.undo.resetTemperature')
             }
@@ -143,6 +150,9 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabledReason={disabledReason}
             onCommit={(colorTemperatureStrength) =>
               onCommit(atmospherePatch({ grade: { colorTemperatureStrength } }), 'render.undo.temperatureStrength')
+            }
+            onPreview={(colorTemperatureStrength) =>
+              onPreview?.(atmospherePatch({ grade: { colorTemperatureStrength } }))
             }
             onReset={() =>
               onCommit(
@@ -177,6 +187,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(focusDistance) => onCommit(lensPatch({ ...lens, focusDistance }), 'render.undo.focusDistance')}
+            onPreview={(focusDistance) => onPreview?.(lensPatch({ ...lens, focusDistance }))}
             onReset={() =>
               onCommit(lensPatch({ ...lens, focusDistance: DEFAULT_RENDER_LENS.focusDistance }), 'render.undo.resetFocusDistance')
             }
@@ -194,6 +205,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(aperture) => onCommit(lensPatch({ ...lens, aperture }), 'render.undo.aperture')}
+            onPreview={(aperture) => onPreview?.(lensPatch({ ...lens, aperture }))}
             onReset={() => onCommit(lensPatch({ ...lens, aperture: DEFAULT_RENDER_LENS.aperture }), 'render.undo.resetAperture')}
           />
           <DecimalField
@@ -208,6 +220,7 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
             disabled={disabled}
             disabledReason={disabledReason}
             onCommit={(motionBlur) => onCommit(lensPatch({ ...lens, motionBlur }), 'render.undo.motionBlur')}
+            onPreview={(motionBlur) => onPreview?.(lensPatch({ ...lens, motionBlur }))}
             onReset={() =>
               onCommit(lensPatch({ ...lens, motionBlur: DEFAULT_RENDER_LENS.motionBlur }), 'render.undo.resetMotionBlur')
             }

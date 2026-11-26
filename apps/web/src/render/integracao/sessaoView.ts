@@ -11,7 +11,12 @@
  */
 
 import type { PreviewChannel, RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
-import { RENDER_DESKTOP_LIMITS, RENDER_WEB_LIMITS } from '@hestia/model';
+import {
+  RENDER_DESKTOP_LIMITS,
+  RENDER_WEB_LIMITS,
+  type ProjectRender,
+  type RenderDeepPartial,
+} from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
@@ -35,7 +40,13 @@ import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './ab
 import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
 import { criarDiagDeSessao, diag } from './diagRender.ts';
-import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import {
+  formatosDaCaptura,
+  montarCenaDoProjeto,
+  montarSettingsComPatch,
+  montarSettingsDoProjeto,
+  rascunhoDeCaptura,
+} from './cenaHost.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
 const INTERVALO_CENA_MS = 400;
@@ -313,6 +324,22 @@ export class IntegracaoRenderView {
       store.definirSettings(settings);
     } catch {
       // Bloco de versão mais nova: o painel já está em somente leitura; nada a enviar.
+    }
+  }
+
+  /**
+   * Prévia ao vivo do deslizador (W34): projeta o patch sobre uma cópia e envia à sessão, **sem**
+   * gravar em `Project.render` nem criar passo de desfazer. O commit do gesto vem depois por
+   * `onProject`/`atualizarSettings`, que é quem registra o undo.
+   */
+  previaSettings(patch: RenderDeepPartial<ProjectRender>): void {
+    const store = this.store;
+    if (!store) return;
+    try {
+      const settings = montarSettingsComPatch(editor.project, useRenderView.getState().panelSession, patch);
+      store.definirSettings(settings);
+    } catch {
+      // Valor recusado pela normalização (ou bloco mais novo): a prévia é simplesmente ignorada.
     }
   }
 
