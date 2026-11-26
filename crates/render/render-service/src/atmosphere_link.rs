@@ -1043,6 +1043,62 @@ impl AtmosphereLink {
         self.texture_bytes
     }
 
+    /// Redimensiona **só** os recursos de tela da atmosfera (W33c): o céu bruto, a névoa e a
+    /// cópia do HDR. As tabelas do céu, o cache de nuvens por direção, a transição/vento e o
+    /// relógio da prévia são independentes do tamanho da tela e continuam os mesmos — é isso que
+    /// impede as nuvens de sumirem e voltarem a cada troca de resolução.
+    pub fn resize(&mut self, device: &wgpu::Device, width: u32, height: u32) {
+        let width = width.max(1);
+        let height = height.max(1);
+        if width == self.width && height == self.height {
+            return;
+        }
+        let old_screen = self.screen_texture_bytes();
+        self.width = width;
+        self.height = height;
+        self.sky.resize(width, height);
+        let (sky_raw, sky_raw_view) = texture(
+            device,
+            "hestia.atmosphere.sky.raw",
+            width,
+            height,
+            SKY_RAW_FORMAT,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        self._sky_raw = sky_raw;
+        self.sky_raw_view = sky_raw_view;
+        if self.fog.is_some() {
+            self.fog = Some(FogGpu::new(device, width, height));
+        }
+        if self.fog_temp.is_some() {
+            let (temp, view) = texture(
+                device,
+                "hestia.atmosphere.hdr.temp",
+                width,
+                height,
+                HDR_FORMAT,
+                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            );
+            self.fog_temp = Some((temp, view));
+        }
+        let new_screen = self.screen_texture_bytes();
+        self.texture_bytes = self.texture_bytes.saturating_sub(old_screen).saturating_add(new_screen);
+    }
+
+    /// Bytes das texturas internas que dependem do tamanho da tela (céu bruto, névoa e cópia). O
+    /// cache de nuvens e as tabelas do céu não entram: são independentes da resolução (W33c).
+    fn screen_texture_bytes(&self) -> u64 {
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        let mut bytes = pixels * 16;
+        if self.fog.is_some() {
+            bytes += pixels * 16;
+        }
+        if self.fog_temp.is_some() {
+            bytes += pixels * 8;
+        }
+        bytes
+    }
+
     /// View do mapa 2D da sombra de nuvem (256², só com o passe de nuvens ativo neste frame).
     #[must_use]
     pub fn cloud_shadow_view(&self) -> Option<&wgpu::TextureView> {

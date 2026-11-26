@@ -7,8 +7,11 @@
 //!
 //! Resolução adaptativa (W33a): enquanto a chave de estado muda (câmera/controle) o quadro sai em
 //! 0,5 por eixo (¼ dos pixels); `PREVIEW_FULL_AFTER_MS` depois da última mudança volta a 1,0. A
-//! troca usa [`FrameGraph::resize`] (mesmos pipelines/device) e reinicia o gate para publicar o
-//! quadro da nova escala sem recriar a sessão.
+//! troca usa [`FrameGraph::resize`] (mesmos pipelines/device; W33c preserva atmosfera, IBL e
+//! exposição) e reinicia o gate para publicar o quadro da nova escala sem recriar a sessão.
+//!
+//! Leitura em anel (W33c): o quadro N é submetido e os pixels do N−1 (já mapeados) são publicados
+//! no tique seguinte, sem `poll(wait)` no caminho da prévia. A captura continua síncrona.
 //!
 //! Regras:
 //! - um frame só é produzido em [`crate::dispatch::SessionPhase::Preview`], com cena, câmera e
@@ -31,7 +34,7 @@ use render_core::settings::RenderSettings as CoreSettings;
 use render_core::Camera as CoreCamera;
 use render_protocol::{PreviewChannel, RenderSettings as WireSettings};
 
-use crate::frame_graph::{Frame, FrameGraph};
+use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::preview::header::Geometry;
 use crate::preview::{Frame as PreviewFrame, Sink};
@@ -54,11 +57,11 @@ pub const PREVIEW_INTERACTION_SCALE: f64 = 0.5;
 pub const PREVIEW_FULL_SCALE: f64 = 1.0;
 /// Histerese para voltar à resolução cheia depois da última interação (ficha W33a).
 pub const PREVIEW_FULL_AFTER_MS: u64 = 250;
-/// Liga a troca de resolução durante a interação. **Desligada** (2026-11-26, teste no app): o
-/// `FrameGraph::resize` descarta a ligação da atmosfera (ruído/tabelas/cache das nuvens), o IBL e o
-/// pós a cada troca — nuvens somem e voltam, a exposição pisca e o quadro trava (2–3 fps). Religar só
-/// quando o resize preservar os recursos que não dependem do tamanho da tela.
-pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = false;
+/// Liga a troca de resolução durante a interação. **Religada** pela W33c (2026-11-26): o
+/// `FrameGraph::resize` agora preserva a ligação da atmosfera (ruído/tabelas/cache das nuvens), o
+/// IBL e o EV da exposição automática, então trocar 0,5↔1,0 não faz nuvens sumirem nem a exposição
+/// piscar.
+pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = true;
 
 /// Resolução adaptativa da prévia: meia durante a interação, cheia `PREVIEW_FULL_AFTER_MS`
 /// depois do último quadro diferente (câmera/arrasto de controle/cena/settings).
@@ -339,7 +342,16 @@ impl PreviewRenderer {
     /// Devolve o quadro de fallback WS, já codificado como `HSR1 kind=2`, para o controle enviar
     /// como `WsMessage::Binary` e contabilizar com [`Self::note_ws_sent`]. No canal shm devolve
     /// `None`: os pixels já estão no ring.
+    ///
+    /// W33c: a leitura é assíncrona. Primeiro publica o quadro N−1 que já ficou pronto no anel;
+    /// depois, se a janela admitir, submete o quadro N e volta. Nenhum tique espera o `map_async` do
+    /// frame que acabou de ser enviado (latência de +1 quadro).
     pub fn tick(&mut self, input: PreviewInput<'_>) -> Result<Option<Vec<u8>>, String> {
+        // W33c: o quadro anterior já lido sai antes de qualquer espera/troca de resolução. Ele
+        // viaja com a própria geometria (no `ws` o `payloadLen` carrega a escala).
+        if let Some(ready) = self.graph.poll_preview_readback().map_err(|error| error.to_string())? {
+            self.publish_ready(ready, input.timestamp_ns)?;
+        }
         let key = PreviewKey {
             scene_revision: input.scene.revision(),
             camera_revision: input.camera_revision,
@@ -356,7 +368,8 @@ impl PreviewRenderer {
         };
         let alvo = published_geometry(self.sink.channel(), self.base, desejada);
         if alvo != self.geometry {
-            // `resize` reaproveita device/pipelines e recria só os alvos dependentes do tamanho.
+            // `resize` reaproveita device/pipelines e recria só os alvos dependentes do tamanho
+            // (atmosfera/IBL/exposição são preservados — W33c).
             self.graph.resize(alvo.width, alvo.height);
             self.geometry = alvo;
             // A troca de escala precisa de um quadro mesmo com a mesma chave (ex.: tela parada
@@ -364,7 +377,7 @@ impl PreviewRenderer {
             self.gate.rearm();
         }
         if !self.gate.admit(input.now_ms, key) {
-            return Ok(None);
+            return Ok(self.sink.take_ws_frame());
         }
 
         let scene_key = (input.scene.revision(), input.overrides);
@@ -372,7 +385,7 @@ impl PreviewRenderer {
             let Some(snapshot) = input.scene.render_snapshot() else {
                 // Sem snapshot não há o que desenhar; o próximo tique com cena nova tenta de novo.
                 self.gate.rearm();
-                return Ok(None);
+                return Ok(self.sink.take_ws_frame());
             };
             self.scene_cache = Some((scene_key.0, scene_key.1, snapshot));
         }
@@ -381,9 +394,7 @@ impl PreviewRenderer {
             self.settings_cache = Some((input.settings_revision, core));
         }
 
-        // Borrows disjuntos: o grafo é `&mut`, os caches são `&`, e o frame é emprestado do cache
-        // até o `publish` — nenhum clone de cena por frame.
-        let geometry = self.geometry;
+        // Borrows disjuntos: o grafo é `&mut` e os caches são `&`; nenhum clone de cena por frame.
         let Self {
             graph,
             sink,
@@ -392,21 +403,30 @@ impl PreviewRenderer {
             ..
         } = self;
         let Some((_, _, scene)) = scene_cache.as_ref() else {
-            return Ok(None);
+            return Ok(sink.take_ws_frame());
         };
         let Some((_, settings)) = settings_cache.as_ref() else {
-            return Ok(None);
+            return Ok(sink.take_ws_frame());
         };
 
-        let frame: Frame = graph.run_frame(scene, input.camera, settings).map_err(|error| error.to_string())?;
+        let frame: Frame = graph.run_preview_frame(scene, input.camera, settings).map_err(|error| error.to_string())?;
         // W32: se o quadro ainda tinha trabalho para convergir (nuvens/exposição/histórico),
         // o gate volta a admitir a **mesma** chave no próximo tique de 30 Hz até `settling = false`
         // ou o teto de `PREVIEW_SETTLE_MAX_FRAMES`.
         self.gate.settle(frame.stats.settling);
-        let preview = PreviewFrame::new(geometry, &frame.pixels).map_err(|error| format!("frame {}×{}: {}", frame.width, frame.height, error.detail()))?;
-        let _ = sink.publish(&preview, input.timestamp_ns);
-        self.rendered = self.rendered.saturating_add(1);
+        // Os pixels só existem no próximo poll (W33c): o quadro N sai no tique seguinte.
         Ok(sink.take_ws_frame())
+    }
+
+    /// Publica um quadro do anel já lido, na geometria em que ele foi renderizado. No `ws` o
+    /// `payloadLen` carrega a escala (o app deduz o tamanho); no `shm` a geometria é fixa por
+    /// sessão, então ela sempre coincide.
+    fn publish_ready(&mut self, ready: ReadbackFrame, timestamp_ns: u64) -> Result<(), String> {
+        let geometry = Geometry::with_format(ready.width, ready.height, self.base.format, self.base.color_space).map_err(|error| error.detail().to_owned())?;
+        let preview = PreviewFrame::new(geometry, &ready.pixels).map_err(|error| format!("frame {}×{}: {}", ready.width, ready.height, error.detail()))?;
+        let _ = self.sink.publish(&preview, timestamp_ns);
+        self.rendered = self.rendered.saturating_add(1);
+        Ok(())
     }
 
     /// Publica um quadro acumulado da captura no canal da prévia (W35a), na geometria fixa do
@@ -585,6 +605,9 @@ mod tests {
         assert_eq!(scaled_side(1_920, 0.5), 960);
         assert_eq!(scaled_side(1_080, 0.5), 540);
         assert_eq!(scaled_side(1, 0.5), 1);
+        // W33c: o resize preserva atmosfera/IBL/exposição, então a adaptativa volta a valer.
+        let adaptativa = PREVIEW_ADAPTIVE_RESOLUTION;
+        assert!(adaptativa);
     }
 
     #[test]
