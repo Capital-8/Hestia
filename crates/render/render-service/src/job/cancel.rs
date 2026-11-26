@@ -29,6 +29,28 @@ impl CancelToken {
     }
 }
 
+/// Sinal de "parar e salvar" (W35a): encerra a acumulação no próximo ponto seguro e grava o
+/// still com as amostras já feitas. Separado do [`CancelToken`] porque o terminal é `done`.
+#[derive(Debug, Clone, Default)]
+pub struct StopToken(Arc<AtomicBool>);
+
+impl StopToken {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Marca "parar e salvar". `true` na primeira chamada; `false` nas seguintes (idempotente).
+    pub fn stop(&self) -> bool {
+        !self.0.swap(true, Ordering::SeqCst)
+    }
+
+    #[must_use]
+    pub fn is_stopped(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,5 +64,14 @@ mod tests {
         assert!(token.is_cancelled());
         let clone = token.clone();
         assert!(!clone.cancel(), "o clone vê o mesmo estado");
+    }
+
+    #[test]
+    fn parar_e_salvar_e_idempotente() {
+        let token = StopToken::new();
+        assert!(!token.is_stopped());
+        assert!(token.stop());
+        assert!(!token.stop());
+        assert!(token.clone().is_stopped());
     }
 }

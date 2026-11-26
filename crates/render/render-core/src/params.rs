@@ -101,9 +101,11 @@ pub const TAA_JITTER_SAMPLES: usize = 16;
 pub const OUTPUT_MAX_SIDE_DESKTOP: u32 = 8_192;
 // spec: SCHEMAS §2.3 — lado máximo de saída no web v1.
 pub const OUTPUT_MAX_SIDE_WEB: u32 = 4_096;
-// spec: SCHEMAS §2.3 — amostras válidas do still (1 não é válido, C21).
+// spec: SCHEMAS §2.3 — `0` = auto (legado).
 pub const OUTPUT_SAMPLES_AUTO: u32 = 0;
-// spec: SCHEMAS §2.3 — amostras válidas do still (C21).
+// spec: ficha W35a (2026-11-26) — teto do inteiro livre de amostras da captura.
+pub const MAX_OUTPUT_SAMPLES: u32 = 65_536;
+// spec: SCHEMAS §2.3 — enum antigo, preservado como atalho de UI e contrato legado.
 pub const OUTPUT_SAMPLES_VALID: [u32; 4] = [32, 64, 128, 256];
 
 #[cfg(test)]

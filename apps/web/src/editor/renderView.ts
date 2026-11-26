@@ -34,6 +34,10 @@ export interface RenderViewActions {
   enquadrar(): void;
   reporCamera(): void;
   capturar(): void;
+  /** Cancela a captura em andamento (terminal `cancelled`). */
+  cancelarCaptura?(): void;
+  /** "Parar e salvar" (W35a): encerra a acumulação e grava com a qualidade atual. */
+  pararSalvarCaptura?(): void;
   pausar(): void;
   retomar(): void;
   /** Pausa a prévia pela sessão (motivo `gallery`), sem perder a pausa manual. */
@@ -74,6 +78,18 @@ export interface RenderViewCapacidades {
   webgpu: boolean;
 }
 
+/** Faixa da captura em andamento (W35a): barra, amostras, tempos e botões. */
+export interface RenderViewCaptureState {
+  jobId: string;
+  phase: string;
+  fraction: number;
+  samplesDone: number | null;
+  totalSamples: number | null;
+  etaMs: number | null;
+  startedAt: number;
+  stopRequested: boolean;
+}
+
 export interface RenderViewShellState {
   /** Modo galeria (tela cheia dentro da view; W10c em `ui/render/galeria/`). Abrir pausa a prévia. */
   gallery: boolean;
@@ -83,6 +99,8 @@ export interface RenderViewShellState {
   backend: RenderViewBackendId;
   /** Mensagem curta da barra de status; só erro/estado real, nunca um "pendente" que gruda. */
   message: string | null;
+  /** Captura em andamento (null fora de `rendering-still`). */
+  capture: RenderViewCaptureState | null;
   /** Contagem de elementos do snapshot (null enquanto não houver snapshot). */
   elements: number | null;
   capacidades: RenderViewCapacidades;
@@ -136,6 +154,7 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   state: 'idle',
   backend: 'absent',
   message: null,
+  capture: null,
   elements: null,
   capacidades: capacidadesPadrao(),
   panel: { advanced: false, openSections: ['quality', 'output'], width: LARGURA_PADRAO },

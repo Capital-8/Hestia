@@ -41,6 +41,7 @@ import type { ApresentadorPrevia, CanvasDesenho } from '../../render/present/fra
 import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
 import { useT } from '../../editor/i18n.ts';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
+import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgressBar.tsx';
 import { DicasRender } from './dicas/DicasRender.tsx';
 
 /**
@@ -101,6 +102,9 @@ export interface RenderStageAcoes {
   salvarVista?: (slot: number) => void;
   /** 1…9 no canvas: pose da vista salva (a composição lê o projeto). */
   lerVista?: (slot: number) => RenderCamera | null;
+  /** W35a: faixa da captura em andamento. */
+  aoCancelarCaptura?: () => void;
+  aoPararSalvar?: () => void;
 }
 
 /** Fábrica da entrada de câmera (F1.12); injetável em teste. */
@@ -157,6 +161,8 @@ export interface RenderStageProps {
   /** View dona do supervisor/segmento; default `render` (singleton). */
   viewId?: string;
   deps?: DependenciasStage;
+  /** W35a: captura em andamento (faixa sobre o canvas); `null` = prévia normal. */
+  captura?: CaptureProgressState | null;
   /** Ganchos para F1.13/F1.17; React 19 aceita `ref` como prop comum. */
   ref?: Ref<RenderStageGanchos>;
 }
@@ -204,7 +210,7 @@ export function aplicarVisibilidade(
   efeitos.abaVisivel?.();
 }
 
-export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, ceu, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
+export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, ceu, captura = null, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
   const { t } = useT();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controladorRef = useRef<ControladorApresentacao | null>(null);
@@ -576,6 +582,13 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         tabIndex={0}
         aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
       />
+      {captura ? (
+        <CaptureProgressBar
+          captura={captura}
+          onCancel={acoes?.aoCancelarCaptura ?? (() => undefined)}
+          onStopAndSave={acoes?.aoPararSalvar ?? (() => undefined)}
+        />
+      ) : null}
       {avisoCeu ? (
         <span className="rv-ceu-hint" role="status" aria-live="polite">
           {avisoCeu}

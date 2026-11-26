@@ -10,7 +10,8 @@
 //! A conversão camelCase↔snake_case é do `serde(rename_all = "camelCase")` — não existe tabela de
 //! nomes duplicada em outro lugar.
 
-use crate::params::{OUTPUT_MAX_SIDE_DESKTOP, OUTPUT_MAX_SIDE_WEB, OUTPUT_SAMPLES_AUTO, OUTPUT_SAMPLES_VALID};
+use crate::params::MAX_OUTPUT_SAMPLES;
+use crate::params::{OUTPUT_MAX_SIDE_DESKTOP, OUTPUT_MAX_SIDE_WEB};
 use crate::validate::{Issue, IssueCode};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -757,10 +758,11 @@ pub fn is_valid_date(value: &str) -> bool {
     matches!((year, month, day), (Ok(0..=9999), Ok(1..=12), Ok(1..=31)))
 }
 
-/// Amostras de still válidas (`SCHEMAS §2.3`): `0` (auto) ou `32/64/128/256`; `1` não é válido.
+/// Amostras de still válidas (W35a): `0` (auto) ou inteiro de `1` a `65 536`.
+// spec: ficha W35a (2026-11-26) — 1..=65 536; `0` continua auto e aceita o enum antigo.
 #[must_use]
 pub fn is_valid_samples(samples: u32) -> bool {
-    samples == OUTPUT_SAMPLES_AUTO || OUTPUT_SAMPLES_VALID.contains(&samples)
+    samples <= MAX_OUTPUT_SAMPLES
 }
 
 /// Limite de lado da saída por backend (`SCHEMAS §2.3`).

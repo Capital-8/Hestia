@@ -268,6 +268,25 @@ impl PreviewRenderer {
         Ok(sink.take_ws_frame())
     }
 
+    /// Publica um quadro acumulado da captura no canal da prévia (W35a), na geometria fixa do
+    /// segmento. Devolve o fallback WS quando o canal é `ws`; no `shm` devolve `None`.
+    pub fn publish_capture(&self, width: u32, height: u32, pixels: &[u8], timestamp_ns: u64) -> Result<Option<Vec<u8>>, String> {
+        let geometry = self.geometry;
+        if (width, height) != (geometry.width, geometry.height) {
+            return Err(format!("quadro {width}×{height} fora da prévia {}×{}", geometry.width, geometry.height));
+        }
+        let frame = PreviewFrame::new(geometry, pixels).map_err(|error| error.detail().to_owned())?;
+        let _ = self.sink.publish(&frame, timestamp_ns);
+        Ok(self.sink.take_ws_frame())
+    }
+
+    /// Depois do terminal do still, o próximo tique de 30 Hz precisa publicar a prévia normal
+    /// mesmo com a chave inalterada (o gate rejeitaria a mesma pose/settings).
+    pub fn resume_after_capture(&mut self) {
+        self.gate.settle(false);
+        self.gate.rearm();
+    }
+
     /// Registra os bytes de prévia efetivamente escritos no WebSocket (`ws_preview_bytes`).
     pub fn note_ws_sent(&self, bytes: usize) {
         self.sink.note_ws_sent(bytes);

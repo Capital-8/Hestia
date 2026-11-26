@@ -39,8 +39,13 @@ export type RenderSkyMode = 'cubemap' | 'screen' | 'hq';
 export type RenderHorizonPlate = 'off' | 'white' | 'desert' | 'forest' | 'mountains' | 'site' | 'town' | 'urban' | 'whiteGround';
 export type RenderGroundMode = 'project' | 'plane' | 'none';
 export type RenderFormat = 'png' | 'exr';
-/** 0 = auto; 1 não é válido (`SCHEMAS §2.3`, C21). */
-export type RenderSamples = 0 | 32 | 64 | 128 | 256;
+/**
+ * Amostras da captura (W35a): `0` = auto (legado) ou inteiro de 1 a 65 536. O enum antigo
+ * (`32/64/128/256`) continua válido e é o mesmo campo numérico.
+ */
+export type RenderSamples = number;
+/** Teto literal das amostras (W35a). */
+export const RENDER_MAX_STILL_SAMPLES = 65_536;
 /** Limite de FPS da prévia (sessão); 0 = ilimitado. */
 export type RenderMaxFps = 0 | 30 | 60;
 
@@ -204,6 +209,8 @@ export interface RenderOutputDefaults {
   height: number;
   formats: RenderFormat[];
   samples: RenderSamples;
+  /** "Até eu parar" (W35a): sem alvo; ausente = `false` e o `settingsHash` antigo não muda. */
+  untilStopped?: boolean;
   alpha: boolean;
   /** Pasta de destino; dependente da máquina. Ausente = o host decide. */
   dir?: string;
@@ -774,12 +781,18 @@ function normalizeOutput(raw: unknown, path: string, ctx: NormalizeCtx): RenderO
     formats: normalizeFormats(s.formats, path, ctx),
     samples: (() => {
       const v = s.samples === undefined ? 64 : s.samples;
-      if (typeof v === 'number' && (RENDER_SAMPLES as readonly number[]).includes(v)) return v as RenderSamples;
+      // W35a: 0 = auto (legado) e 1..=65 536 = alvo livre; o enum antigo continua aceito.
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= RENDER_MAX_STILL_SAMPLES) return v;
       markInvalid(ctx, `${path}.samples`);
       return 64;
     })(),
     alpha: boolOf(s.alpha, true, `${path}.alpha`, ctx),
   };
+  delete out.untilStopped;
+  if (s.untilStopped !== undefined) {
+    if (typeof s.untilStopped === 'boolean') out.untilStopped = s.untilStopped;
+    else markInvalid(ctx, `${path}.untilStopped`);
+  }
   // Opcionais: o spread trouxe o cru; só voltam ao resultado se forem válidos.
   delete out.dir;
   delete out.basename;

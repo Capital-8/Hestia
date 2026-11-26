@@ -17,12 +17,11 @@ import {
   type RenderHostLimits,
   type RenderOutputDefaults,
   type RenderQualityPreset,
-  type RenderSamples,
 } from '@hestia/model';
 import { FormatsField, NumberField, SelectField, TextField, ToggleField, DisabledRow } from './fields.tsx';
 import {
   RESOLUTIONS,
-  SAMPLES_F1,
+  SAMPLES_LIMITS,
   announcedFormats,
   formatOptions,
   formatProblem,
@@ -30,7 +29,7 @@ import {
   outputSummary,
   resetFormats,
   resolutionPresetOf,
-  sampleOptions,
+  samplesProblem,
   sideProblem,
   visibleFormats,
   type Choice,
@@ -41,8 +40,6 @@ export interface RenderPanelCapabilities {
   limits: RenderHostLimits;
   /** Formatos aceitos; ausente = todos os da v1. */
   formats?: readonly RenderFormat[];
-  /** Amostras aceitas; ausente = auto/32/64 da F1. */
-  samples?: readonly RenderSamples[];
   /** `false` no web: `output.dir` fica desabilitado com motivo. */
   outputDir: boolean;
 }
@@ -174,17 +171,31 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
         onCommit={commitFormats}
         onReset={onResetField ? () => onResetField({ output: { formats: resetFormats(announced) } }, 'render.undo.resetFormats') : undefined}
       />
-      <SelectField
+      <NumberField
         id="rp-samples"
         label={tr('render.output.samples')}
         scope="project"
-        value={output.samples}
-        options={sampleOptions(capabilities.samples ?? SAMPLES_F1)}
-        hint={tr('render.output.samples.hint')}
+        value={output.samples === 0 ? SAMPLES_LIMITS.padrao : output.samples}
+        min={SAMPLES_LIMITS.min}
+        max={SAMPLES_LIMITS.max}
+        step={1}
+        hint={tr('render.output.samples.hint', { min: SAMPLES_LIMITS.min, max: SAMPLES_LIMITS.max })}
+        disabled={disabled || output.untilStopped === true}
+        disabledReason={output.untilStopped ? tr('render.output.samples.untilStopped.on') : disabledReason}
+        validate={samplesProblem}
+        onCommit={(samples) => onCommit({ output: { samples, untilStopped: false } }, 'render.undo.samples')}
+        onReset={onResetField ? () => onResetField({ output: { samples: DEFAULT_RENDER_OUTPUT.samples } }, 'render.undo.resetSamples') : undefined}
+      />
+      <ToggleField
+        id="rp-samples-until"
+        label={tr('render.output.samples.untilStopped')}
+        scope="project"
+        checked={output.untilStopped === true}
+        hint={tr('render.output.samples.untilStopped.hint')}
         disabled={disabled}
         disabledReason={disabledReason}
-        onCommit={(samples) => onCommit({ output: { samples } }, 'render.undo.samples')}
-        onReset={onResetField ? () => onResetField({ output: { samples: DEFAULT_RENDER_OUTPUT.samples } }, 'render.undo.resetSamples') : undefined}
+        onCommit={(untilStopped) => onCommit({ output: { untilStopped } }, 'render.undo.samples')}
+        onReset={onResetField ? () => onResetField({ output: { untilStopped: false } }, 'render.undo.resetSamples') : undefined}
       />
       {advanced ? (
         <ToggleField

@@ -37,6 +37,7 @@ fn spec(dir: &str, basename: &str) -> OutputSpec {
         height: 1080,
         formats: vec![StillFormat::Png],
         samples: 32,
+        until_stopped: false,
         alpha: false,
         layers: Vec::new(),
         layer_format: render_protocol::LayerFormat::Exr,

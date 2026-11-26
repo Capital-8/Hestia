@@ -158,13 +158,15 @@ fn t_v1_007_validacao_sem_clamp_e_sem_nan() {
 
 #[test]
 fn amostras_e_lado_de_saida() {
-    assert!(is_valid_samples(0));
+    assert!(is_valid_samples(0), "W35a: 0 continua auto (enum legado)");
+    assert!(is_valid_samples(1), "W35a: 1 agora é alvo livre");
+    assert!(is_valid_samples(16));
     assert!(is_valid_samples(32));
     assert!(is_valid_samples(64));
     assert!(is_valid_samples(128));
     assert!(is_valid_samples(256));
-    assert!(!is_valid_samples(1), "C21: 1 não é amostra válida");
-    assert!(!is_valid_samples(16));
+    assert!(is_valid_samples(65_536), "teto literal de W35a");
+    assert!(!is_valid_samples(65_537), "acima do teto de W35a");
     assert_eq!(output_max_side(false), 8192);
     assert_eq!(output_max_side(true), 4096);
 }

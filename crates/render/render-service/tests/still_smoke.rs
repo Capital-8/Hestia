@@ -49,6 +49,7 @@ fn request(dir: &str, basename: &str, camera: WireCamera, settings: RenderSettin
             height: 1080,
             formats: vec![StillFormat::Png],
             samples: 32,
+            until_stopped: false,
             alpha: false,
             layers: Vec::new(),
             layer_format: render_protocol::LayerFormat::Exr,
@@ -101,9 +102,8 @@ fn still_1920x1080_gera_png_real_com_hash_e_sem_pixels_no_done() {
     assert_eq!(done.seed, 42, "seed default vai no done");
     assert_eq!(done.settings_hash, core_settings.settings_hash());
     assert_eq!(done.outputs.len(), 1);
-    // F4.5: o grafo acumula `CAPTURE_JITTER_SAMPLES` (16) frames jitterados e o `done` reporta o
-    // valor efetivo (16 spp), não o eco do pedido (32). `DESVIOS.md` F1.11 registra a decisão.
-    assert_eq!(done.stats.samples, Some(16), "stats.samples precisa ser o efetivo, não o pedido");
+    // W35a: o still usa o número pedido (32); `CAPTURE_JITTER_SAMPLES` (16) é só o default do auto.
+    assert_eq!(done.stats.samples, Some(32), "stats.samples agora é o alvo pedido");
     assert_eq!(done.stats.preset, Some(render_protocol::CapturePreset::Capture));
 
     let output = &done.outputs[0];

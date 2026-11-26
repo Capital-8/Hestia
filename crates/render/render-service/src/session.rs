@@ -187,6 +187,9 @@ fn run_connection_inner(
     let mut preview: Option<PreviewRenderer> = None;
     let mut preview_off = false;
     let mut preview_errors = 0_u64;
+    // W35a: no tique seguinte ao terminal do still, rearma a janela da prévia para o quadro
+    // normal substituir a imagem acumulada (o gate rejeitaria a mesma chave).
+    let mut capture_was_active = false;
     let mut peer = Peer {
         ws,
         started: Instant::now(),
@@ -334,6 +337,14 @@ fn run_connection_inner(
         // Durante um job a prévia é pausada (`ARQUITETURA-RUST §6.1`): o still usa o mesmo device
         // e a thread de controle precisa continuar lendo o socket — é a leitura que percebe a
         // queda da conexão e encerra o job (`A1-RR`).
+        if dispatch.job_active() {
+            capture_was_active = true;
+        } else if capture_was_active {
+            if let Some(renderer) = preview.as_mut() {
+                renderer.resume_after_capture();
+            }
+            capture_was_active = false;
+        }
         if dispatch.phase() == SessionPhase::Preview && !dispatch.job_active() {
             if let Some(end) = render_preview(
                 &mut peer,
@@ -348,7 +359,7 @@ fn run_connection_inner(
                 return end;
             }
         }
-        if let Some(end) = poll_job(&mut peer, scene, dispatch, logger) {
+        if let Some(end) = poll_job(&mut peer, scene, dispatch, logger, &mut preview) {
             return end;
         }
     }
@@ -438,7 +449,31 @@ fn render_preview(
 
 /// Progresso/terminal do job da conexão. O job roda em thread própria; aqui só se escreve
 /// `render.job.progress`/`render.job.done`/`render.job.error` e se libera a sessão (`§5`/`§6.3`).
-fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, logger: &Arc<Logger>) -> Option<End> {
+fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, logger: &Arc<Logger>, preview: &mut Option<PreviewRenderer>) -> Option<End> {
+    // W35a: o still publica o acumulado no canal da prévia (≤4 Hz). O único escritor continua
+    // sendo o laço de controle — o job só deixa o quadro mais novo numa caixa de profundidade 1.
+    let mut lives = Vec::new();
+    if let Some(job) = &peer.job {
+        while let Some(live) = job.take_live_frame() {
+            lives.push(live);
+        }
+    }
+    for live in lives {
+        let Some(renderer) = preview.as_mut() else {
+            continue;
+        };
+        match renderer.publish_capture(live.width, live.height, &live.pixels, peer.now_ns()) {
+            Ok(Some(bytes)) => {
+                let len = bytes.len();
+                if let Err(e) = peer.send_binary(bytes) {
+                    return Some(End::Closed(format!("prévia da captura: {e}")));
+                }
+                renderer.note_ws_sent(len);
+            }
+            Ok(None) => {}
+            Err(reason) => logger.warn("preview", &format!("quadro da captura recusado: {reason}")),
+        }
+    }
     let events = peer.job.as_ref().map(ActiveJob::drain_progress).unwrap_or_default();
     for event in events {
         let value = job_progress_json(&event);
@@ -489,12 +524,26 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
 }
 
 fn job_progress_json(event: &JobProgressEvent) -> Value {
-    json!({
+    let mut value = json!({
         "t": "render.job.progress",
         "jobId": event.job_id,
         "phase": event.phase,
         "fraction": event.fraction
-    })
+    });
+    // W35a: contagem de amostras e ETA; `total` ausente em "até eu parar".
+    if let Some(done) = event.done {
+        value["done"] = Value::from(done);
+    }
+    if let Some(total) = event.total {
+        value["total"] = Value::from(total);
+    }
+    if let Some(eta_ms) = event.eta_ms {
+        value["etaMs"] = Value::from(eta_ms);
+    }
+    if let Some(samples_done) = event.samples_done {
+        value["samplesDone"] = Value::from(samples_done);
+    }
+    value
 }
 
 /// Valida e despacha um quadro de texto.
@@ -829,6 +878,44 @@ fn dispatch_message(
             if let Err(e) = peer.send_numbered(message, dispatch) {
                 return Some(End::Closed(format!("job.error: {e}")));
             }
+        }
+        Message::JobStop(stop) => {
+            // W35a: "Parar e salvar" não é cancelamento — a acumulação termina no próximo ponto
+            // seguro e o job segue para encode/write/done. Idempotente como o `render.cancel`.
+            let Some(active) = peer.job.as_ref() else {
+                if peer.known_jobs.contains(&stop.job_id) {
+                    logger.info("job", &format!("render.job.stop idempotente para o job terminal {}", stop.job_id));
+                    return None;
+                }
+                logger.info("job", &format!("render.job.stop de job inexistente {}", stop.job_id));
+                let error = job_error_json(
+                    &stop.job_id,
+                    stop.envelope.id.as_deref(),
+                    JobErrorCode::UnknownJob,
+                    "no render job is active with this jobId",
+                    None,
+                );
+                if let Err(e) = peer.send_numbered(error, dispatch) {
+                    return Some(End::Closed(format!("job.error: {e}")));
+                }
+                return None;
+            };
+            if active.job_id() != stop.job_id {
+                logger.info("job", &format!("render.job.stop de outro job ({}) ignorado", stop.job_id));
+                let error = job_error_json(
+                    &stop.job_id,
+                    stop.envelope.id.as_deref(),
+                    JobErrorCode::UnknownJob,
+                    "no render job is active with this jobId",
+                    None,
+                );
+                if let Err(e) = peer.send_numbered(error, dispatch) {
+                    return Some(End::Closed(format!("job.error: {e}")));
+                }
+                return None;
+            }
+            active.request_stop_and_save();
+            logger.info("job", &format!("job {}: parar e salvar pedido", stop.job_id));
         }
         Message::StillRequest(request) => {
             // T-V1-008: pins são conferidos antes de qualquer trabalho; T-V1-051: feature não

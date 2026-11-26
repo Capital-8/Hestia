@@ -172,7 +172,12 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     integracao.atualizarSettings();
   };
   const lerVistaSlot = (slot: number): RenderCamera | null => cameraDaVista(renderOf(editor.project).views, slot);
-  const acoesPalco: RenderStageAcoes = { salvarVista: salvarVistaSlot, lerVista: lerVistaSlot };
+  const acoesPalco: RenderStageAcoes = {
+    salvarVista: salvarVistaSlot,
+    lerVista: lerVistaSlot,
+    aoCancelarCaptura: () => acoes.cancelarCaptura?.(),
+    aoPararSalvar: () => acoes.pararSalvarCaptura?.(),
+  };
 
   // W16c: gesto de céu no palco. A base é lida do projeto no pointerdown; cada atualização passa
   // pelo mesmo `setRender` do painel, dentro de uma transação com a sessão do gesto (≈30 Hz), então
@@ -273,6 +278,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           ativa={ativa}
           previa={integracao.previa()}
           ceu={ceu}
+          captura={s.capture}
           acoes={acoesPalco}
           hud={{
             modo: s.navMode,

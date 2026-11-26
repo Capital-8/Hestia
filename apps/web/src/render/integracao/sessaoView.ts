@@ -381,6 +381,8 @@ export class IntegracaoRenderView {
         const limites = this.perfil === 'desktop' ? RENDER_DESKTOP_LIMITS : RENDER_WEB_LIMITS;
         store.iniciarStill({ ...rascunho, formats: formatosDaCaptura(rascunho.formats ?? [], announcedFormats({ limits: limites })) });
       },
+      cancelarCaptura: () => this.store?.cancelarStill(),
+      pararSalvarCaptura: () => this.store?.pararESalvarStill(),
       pausar: () => this.store?.pausar(),
       retomar: () => this.store?.retomar(),
       abrirGaleria: () => this.store?.abrirGaleria(),
@@ -493,6 +495,18 @@ export class IntegracaoRenderView {
       navMode: snap.navMode,
       message: snap.error ? snap.error.message : etapa,
       capacidades: capacidadesDaSessao(snap, this.perfil),
+      capture: snap.job
+        ? {
+            jobId: snap.job.jobId,
+            phase: snap.job.phase,
+            fraction: snap.job.fraction,
+            samplesDone: snap.job.samplesDone,
+            totalSamples: snap.job.totalUnits,
+            etaMs: snap.job.etaMs,
+            startedAt: snap.job.startedAt,
+            stopRequested: snap.job.stopRequested,
+          }
+        : null,
     });
     // A galeria pode ter sido aberta antes de a sessão chegar em `preview` (faixa/atalho): aplica a
     // pausa de galeria só agora, sem tocar numa pausa manual (`FLUXO §3.2`).

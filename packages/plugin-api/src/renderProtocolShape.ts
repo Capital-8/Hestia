@@ -48,7 +48,7 @@ const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture',
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
 const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
-const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
+const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
 const LIMIT_KEYS = ['maxEntities', 'maxTriangles', 'maxVerticesPerMesh', 'maxSnapshotBytes', 'maxDeltaBytes', 'maxTextureDim'] as const;
 const TEXTURE_KEYS = ['maxDimension', 'formats', 'mips', 'compressed', 'decode', 'cache', 'downscale'] as const;
 const WEB_KEYS = ['budget', 'canvas', 'scale', 'fps', 'frameP95Ms', 'memory', 'maxStillDim', 'maxStillMp', 'fallback'] as const;
@@ -237,6 +237,8 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, body);
     }
     case 'render.cancel':
+      return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.job.stop':
       return withEnvelope(raw, pick(raw, ['jobId']));
     case 'render.job.accepted':
       return withEnvelope(raw, pick(raw, ['jobId', 'kind', 'sceneRevision', 'estimatedMs']));

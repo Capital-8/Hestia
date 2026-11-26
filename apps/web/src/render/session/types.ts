@@ -97,6 +97,8 @@ export interface RenderJob {
   accepted: boolean;
   /** Cancelamento pedido; a UI mostra “Cancelando…” até o terminal (`FLUXO §3.5`). */
   cancelRequested: boolean;
+  /** "Parar e salvar" pedido (W35a); o terminal esperado é `done`, não `cancelled`. */
+  stopRequested: boolean;
   terminal: 'done' | 'cancelled' | 'error' | null;
   startedAt: number;
   deadlineMs: number;
@@ -120,7 +122,10 @@ export interface RenderCaptureDraft {
   width: number;
   height: number;
   formats: StillFormat[];
-  samples: 0 | 32 | 64 | 128 | 256;
+  /** 0 = auto (legado) ou inteiro de 1 a 65 536 (W35a). */
+  samples: number;
+  /** "Até eu parar": sem alvo; acumula até o usuário clicar em parar (W35a). */
+  untilStopped?: boolean;
   alpha: boolean;
   /** Desktop; omitido no web (`SCHEMAS §2.3`). */
   dir?: string;

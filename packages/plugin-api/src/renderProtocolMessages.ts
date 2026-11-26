@@ -169,6 +169,9 @@ export function validateMessageShape(
     case 'render.cancel':
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.cancel exige jobId válido'));
       break;
+    case 'render.job.stop':
+      if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.job.stop exige jobId válido'));
+      break;
     case 'render.job.accepted':
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'job.accepted exige jobId válido'));
       if (!['still', 'panorama', 'video'].includes(value.kind as string)) out.push(bad('kind', 'kind fora de still/panorama/video'));

@@ -594,6 +594,10 @@ pub enum LayerFormat {
     Png,
 }
 
+/// Teto das amostras livres da captura (W35a). `0` continua sendo o auto legado.
+// spec: ficha W35a (2026-11-26) — amostras de 1 a 65 536, mais "até eu parar".
+pub const MAX_STILL_SAMPLES: u32 = 65_536;
+
 /// `output` do pedido (`SCHEMAS §2.3`). `outputs[]` só existe no `done`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -608,6 +612,9 @@ pub struct OutputSpec {
     pub formats: Vec<StillFormat>,
     #[serde(default)]
     pub samples: u32,
+    /// "Até eu parar": sem alvo de amostras; acumula até `render.job.stop` (aditivo, W35a).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub until_stopped: bool,
     #[serde(default)]
     pub alpha: bool,
     #[serde(default)]
@@ -656,8 +663,9 @@ impl OutputSpec {
         if self.formats.is_empty() {
             return Err(ProtocolError::invalid_settings("output.formats needs at least one format"));
         }
-        if !matches!(self.samples, 0 | 32 | 64 | 128 | 256) {
-            return Err(ProtocolError::invalid_settings("output.samples must be 0, 32, 64, 128 or 256"));
+        // W35a: 0 = auto (legado) e 1..=65536 = alvo livre; `untilStopped` dispensa o alvo.
+        if self.samples > MAX_STILL_SAMPLES {
+            return Err(ProtocolError::invalid_settings(format!("output.samples must be 0 or 1..={MAX_STILL_SAMPLES}")));
         }
         if !self.layers.is_empty() {
             return Err(ProtocolError::unsupported_feature("output.layers is contract-only in v1 and is refused (C16)"));
@@ -964,6 +972,16 @@ pub struct RenderCancelMsg {
     pub job_id: String,
 }
 
+/// `render.job.stop` (host → plugin): encerra a acumulação e grava o still com as amostras
+/// já feitas (W35a). Aditivo ao 1.2; idempotente como o `render.cancel`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderJobStopMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+}
+
 impl CameraUpdateMsg {
     pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
         self.camera.validate()
@@ -1043,5 +1061,52 @@ impl JobErrorMsg {
 impl RenderCancelMsg {
     pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
         validate_job_id(&self.job_id)
+    }
+}
+
+impl RenderJobStopMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)
+    }
+}
+
+#[cfg(test)]
+mod samples_tests {
+    use super::*;
+
+    fn spec(samples: u32, until_stopped: bool) -> OutputSpec {
+        OutputSpec {
+            dir: Some("/tmp/render".to_owned()),
+            basename: "captura".to_owned(),
+            width: 320,
+            height: 320,
+            formats: vec![StillFormat::Png],
+            samples,
+            until_stopped,
+            alpha: false,
+            layers: Vec::new(),
+            layer_format: LayerFormat::Exr,
+            object_id_map: false,
+        }
+    }
+
+    #[test]
+    fn amostras_aceitam_enum_legado_e_inteiro_livre_ate_65536() {
+        for samples in [0, 1, 16, 32, 64, 128, 256, 1_000, MAX_STILL_SAMPLES] {
+            spec(samples, false).validate().unwrap_or_else(|error| panic!("{samples}: {error}"));
+        }
+        assert_eq!(MAX_STILL_SAMPLES, 65_536);
+        let error = spec(MAX_STILL_SAMPLES + 1, false).validate().expect_err("acima do teto");
+        assert!(error.message.contains("65536"), "{}", error.message);
+    }
+
+    #[test]
+    fn ate_parar_dispensa_o_alvo_mas_o_campo_continua_valido() {
+        spec(1, true).validate().unwrap();
+        // `untilStopped` falso não vai ao fio (contrato antigo preservado).
+        let json = serde_json::to_value(spec(64, false)).unwrap();
+        assert!(json.get("untilStopped").is_none());
+        let json = serde_json::to_value(spec(64, true)).unwrap();
+        assert_eq!(json["untilStopped"], true);
     }
 }

@@ -499,6 +499,7 @@ fn envelope_tem_helpers_estaveis() {
         height: 320,
         formats: vec![StillFormat::Png],
         samples: 0,
+        until_stopped: false,
         alpha: false,
         layers: Vec::new(),
         layer_format: render_protocol::render::LayerFormat::Exr,

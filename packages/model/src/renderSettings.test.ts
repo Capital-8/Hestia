@@ -179,7 +179,7 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(paths.some((m) => m.includes('render.output.samples'))).toBe(true);
 
     const r = renderOf(p, HOST);
-    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 é preservado (aviso render-output-limit); 1 sample → 64.
+    // Sem clamp: 99 → default 14 (não 24); 9 → 0/1; 9000 é preservado (aviso render-output-limit); 65 537 amostras → 64.
     expect(r.atmosphere.timeOfDay).toBe(14);
     expect(r.atmosphere.latitude).toBe(0);
     expect(r.atmosphere.longitude).toBe(0);
