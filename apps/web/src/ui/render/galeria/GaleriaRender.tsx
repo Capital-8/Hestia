@@ -26,6 +26,7 @@ import { hostDaGaleria, type GaleriaHost } from './host.ts';
 import { useImagemCaptura } from './imagens.ts';
 import { ComparadorLadoALado } from './ComparadorLadoALado.tsx';
 import { VisualizadorCaptura } from './VisualizadorCaptura.tsx';
+import { abrirVisualizador, itemDeCaptura } from './visualizador/index.ts';
 import './galeria.css';
 
 export interface GaleriaRenderProps {
@@ -51,12 +52,14 @@ export function DetalheCaptura({
   erroExclusao,
   onAbrir,
   onExcluir,
+  onTelaCheia,
 }: {
   captura: Captura;
   host: GaleriaHost;
   erroExclusao: string | null;
   onAbrir: () => void;
   onExcluir: () => void;
+  onTelaCheia?: () => void;
 }): ReactElement {
   const { t, lang } = useT();
   const exr = extensaoDaCaptura(captura.nome) === 'exr';
@@ -91,6 +94,11 @@ export function DetalheCaptura({
         <button type="button" className="rv-btn rv-btn-primary" disabled={exr} onClick={onAbrir}>
           {t('rv_gallery_view')}
         </button>
+        {onTelaCheia && !exr ? (
+          <button type="button" className="rv-btn" onClick={onTelaCheia}>
+            {t('rv_viewer_open')}
+          </button>
+        ) : null}
         <button type="button" className="rv-btn secondary" onClick={onExcluir}>
           {t('rv_gallery_delete')}
         </button>
@@ -154,6 +162,13 @@ export function GaleriaRender({ host: hostProp, confirmar: confirmarProp, captur
   const selecionada = selecionadasCapturas[selecionadasCapturas.length - 1] ?? null;
   const capturaAberta = aberta ? (capturas.find((captura) => captura.nome === aberta) ?? null) : null;
   const podeComparar = selecionadasCapturas.length === 2 && selecionadasCapturas.every((c) => previsualizavel(c.nome));
+
+  /** W35c: a galeria entrega as imagens visíveis e o índice da selecionada ao visualizador. */
+  const abrirTelaCheia = (captura: Captura): void => {
+    const imagens = ordenadas.filter((item) => previsualizavel(item.nome)).map((item) => itemDeCaptura(item));
+    const indice = imagens.findIndex((item) => item.nome === captura.nome);
+    if (indice >= 0) abrirVisualizador(imagens, indice, { host, confirmar });
+  };
 
   const excluir = async (captura: Captura): Promise<void> => {
     if (!confirmar(t('rv_gallery_delete_confirm', { nome: captura.nome }))) return;
@@ -247,6 +262,7 @@ export function GaleriaRender({ host: hostProp, confirmar: confirmarProp, captur
                   if (previsualizavel(selecionada.nome)) setAberta(selecionada.nome);
                 }}
                 onExcluir={() => void excluir(selecionada)}
+                onTelaCheia={() => abrirTelaCheia(selecionada)}
               />
             ) : (
               <p className="rv-gal-dica">{t('rv_gallery_select_hint')}</p>

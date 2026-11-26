@@ -22,6 +22,10 @@ export interface GaleriaHost {
   /** Bytes crus da captura (`Response` do Tauri chega como `ArrayBuffer`). */
   ler(nome: string): Promise<Uint8Array>;
   excluir(nome: string): Promise<void>;
+  /** Metadados do `.json` ao lado da captura (W35c); host antigo não tem o método. */
+  lerMetadados?(nome: string): Promise<Record<string, unknown> | null>;
+  /** Abre a pasta de saída no gerenciador de arquivos (W35c); host antigo não tem o método. */
+  abrirPasta?(): Promise<void>;
 }
 
 type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -66,6 +70,22 @@ function bytesDe(valor: unknown): Uint8Array | null {
   return null;
 }
 
+/** JSON de metadados só vale como objeto; qualquer outra coisa é "sem `.json`". */
+function objetoDe(valor: unknown): Record<string, unknown> | null {
+  if (valor === null || typeof valor !== 'object' || Array.isArray(valor)) return null;
+  return valor as Record<string, unknown>;
+}
+
+/** Comando ainda não registrado no host antigo: falha silenciosa e devolve `false`. */
+async function tentar(invoke: Invoke, comando: string, args?: Record<string, unknown>): Promise<boolean> {
+  try {
+    await invoke(comando, args);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Porta sobre um `invoke` (o teste passa um dublê; em produção é o do Tauri). */
 export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri()): GaleriaHost {
   if (!invoke) {
@@ -86,6 +106,27 @@ export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri()): Galer
     },
     async excluir(nome) {
       await invoke('render_excluir_captura', { nome });
+    },
+    async lerMetadados(nome) {
+      try {
+        return objetoDe(await invoke('render_ler_metadados', { nome }));
+      } catch {
+        return null;
+      }
+    },
+    async abrirPasta() {
+      // O comando dedicado é o caminho novo; sem ele, tenta o opener/shell com a pasta padrão.
+      if (await tentar(invoke, 'render_abrir_pasta_saida')) return;
+      let pasta: string | null = null;
+      try {
+        const bruto = await invoke('render_pasta_saida_padrao');
+        if (typeof bruto === 'string' && bruto.length > 0) pasta = bruto;
+      } catch {
+        pasta = null;
+      }
+      if (pasta && (await tentar(invoke, 'plugin:opener|open_path', { path: pasta }))) return;
+      if (pasta && (await tentar(invoke, 'plugin:shell|open', { path: pasta }))) return;
+      throw new Error('o host não expôs um comando para abrir a pasta de saída');
     },
   };
 }
