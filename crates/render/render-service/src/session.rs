@@ -54,6 +54,19 @@ pub enum End {
     Closed(String),
 }
 
+/// Espera máxima por mensagem com a prévia ociosa (o mesmo de antes).
+// fonte: teste no app (2026-11-26) — leitura do socket da sessão.
+const SESSION_IDLE_READ_MS: u64 = 30;
+/// Espera por mensagem enquanto a prévia está produzindo quadros: o laço não pode dormir entre
+/// quadros (atrasava a convergência e somava 30 ms por quadro).
+// fonte: teste no app (2026-11-26).
+const SESSION_BUSY_READ_MS: u64 = 1;
+/// Máximo de mensagens drenadas por volta do laço antes de desenhar: as poses de câmera chegam a
+/// 30–60 Hz e o quadro leva 40–100 ms; lendo **uma** por volta a fila crescia sem limite (atraso
+/// crescente ao andar, mudança de direção demorando). A pose aplicada é sempre a mais nova.
+// fonte: teste no app (2026-11-26).
+const SESSION_DRAIN_MAX: u32 = 256;
+
 struct Peer {
     ws: WebSocket<TcpStream>,
     started: Instant,
@@ -191,6 +204,7 @@ fn run_connection_inner(
     // W35a: no tique seguinte ao terminal do still, rearma a janela da prévia para o quadro
     // normal substituir a imagem acumulada (o gate rejeitaria a mesma chave).
     let mut capture_was_active = false;
+    let mut preview_busy = false;
     let mut peer = Peer {
         ws,
         started: Instant::now(),
@@ -250,47 +264,59 @@ fn run_connection_inner(
             return End::Closed("auth_timeout".to_owned());
         }
 
-        match peer.ws.read() {
-            Ok(WsMessage::Text(txt)) => {
-                if peer.authed || !peer.auth_required {
-                    dispatch.heartbeat.note_seen(peer.now_ms());
+        // Drena TODAS as mensagens já recebidas antes de desenhar (a pose mais nova vence); a
+        // primeira leitura espera pouco quando a prévia está produzindo quadros.
+        let wait = if preview_busy { SESSION_BUSY_READ_MS } else { SESSION_IDLE_READ_MS };
+        let _ = peer.ws.get_ref().set_read_timeout(Some(std::time::Duration::from_millis(wait)));
+        let mut drained = 0_u32;
+        loop {
+            match peer.ws.read() {
+                Ok(WsMessage::Text(txt)) => {
+                    if peer.authed || !peer.auth_required {
+                        dispatch.heartbeat.note_seen(peer.now_ms());
+                    }
+                    let result = on_text(
+                        &mut peer,
+                        scene,
+                        dispatch,
+                        session_id,
+                        mode,
+                        lockout,
+                        logger,
+                        &txt,
+                        limits,
+                        &mut channel,
+                        requested_resume,
+                        preview.as_ref().and_then(PreviewRenderer::cloud_snapshot),
+                    );
+                    if let Err(end) = result {
+                        return end;
+                    }
                 }
-                let result = on_text(
-                    &mut peer,
-                    scene,
-                    dispatch,
-                    session_id,
-                    mode,
-                    lockout,
-                    logger,
-                    &txt,
-                    limits,
-                    &mut channel,
-                    requested_resume,
-                    preview.as_ref().and_then(PreviewRenderer::cloud_snapshot),
-                );
-                if let Err(end) = result {
-                    return end;
+                Ok(WsMessage::Binary(frame)) => {
+                    if peer.authed || !peer.auth_required {
+                        dispatch.heartbeat.note_seen(peer.now_ms());
+                    }
+                    if let Err(end) = on_binary(&mut peer, scene, dispatch, logger, &frame, &mut channel) {
+                        return end;
+                    }
+                }
+                Ok(WsMessage::Close(_)) => {
+                    channel.discard_pending();
+                    return End::Closed("fechado pelo host".to_owned());
+                }
+                Ok(_) => {}
+                Err(WsError::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => break,
+                Err(e) => {
+                    channel.discard_pending();
+                    return End::Closed(format!("{e}"));
                 }
             }
-            Ok(WsMessage::Binary(frame)) => {
-                if peer.authed || !peer.auth_required {
-                    dispatch.heartbeat.note_seen(peer.now_ms());
-                }
-                if let Err(end) = on_binary(&mut peer, scene, dispatch, logger, &frame, &mut channel) {
-                    return end;
-                }
+            drained += 1;
+            if drained >= SESSION_DRAIN_MAX {
+                break;
             }
-            Ok(WsMessage::Close(_)) => {
-                channel.discard_pending();
-                return End::Closed("fechado pelo host".to_owned());
-            }
-            Ok(_) => {}
-            Err(WsError::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
-            Err(e) => {
-                channel.discard_pending();
-                return End::Closed(format!("{e}"));
-            }
+            let _ = peer.ws.get_ref().set_read_timeout(Some(std::time::Duration::from_millis(SESSION_BUSY_READ_MS)));
         }
 
         let now = peer.now_ms();
@@ -349,6 +375,7 @@ fn run_connection_inner(
         }
         if dispatch.phase() == SessionPhase::Preview && !dispatch.job_active() {
             if let Some(end) = render_preview(
+                &mut preview_busy,
                 &mut peer,
                 &mut preview,
                 &mut preview_off,
@@ -370,6 +397,7 @@ fn run_connection_inner(
 /// Um tique do loop de prévia: abre o renderer sob demanda, escolhe a câmera corrente e publica.
 #[allow(clippy::too_many_arguments)]
 fn render_preview(
+    busy: &mut bool,
     peer: &mut Peer,
     preview: &mut Option<PreviewRenderer>,
     off: &mut bool,
@@ -379,6 +407,7 @@ fn render_preview(
     logger: &Arc<Logger>,
     announced: PreviewChannel,
 ) -> Option<End> {
+    *busy = false;
     if *off || announced == PreviewChannel::None {
         return None;
     }
@@ -438,6 +467,7 @@ fn render_preview(
                 return Some(End::Closed(format!("prévia: {error}")));
             }
             renderer.note_ws_sent(len);
+            *busy = true;
         }
         Ok(None) => {}
         Err(reason) => {
