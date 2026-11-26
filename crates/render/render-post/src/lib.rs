@@ -33,7 +33,7 @@ pub mod tonemap_cpu;
 pub use denoise::{GiDenoise, GiDenoisePlan};
 pub use encode_png::{encode_png, encode_png_with_alpha, linear_rgba_to_srgb, linear_to_srgb, write_png_atomic, write_png_atomic_overwriting, EncodeError};
 pub use exposure::{ExposureParams, ExposurePass, ExposureReadback, EXPOSURE_SHADER};
-pub use params::{TaaParams, ToneParams, CAPTURE_JITTER_SAMPLES, TAA_HALTON_SAMPLES, TONE_MAP_SCALE_DEFAULT};
+pub use params::{TaaParams, ToneParams, CAPTURE_JITTER_SAMPLES, EXPOSURE_SETTLE_EV, TAA_HALTON_SAMPLES, TONE_MAP_SCALE_DEFAULT};
 pub use taa::{TaaPass, TAA_SHADER};
 pub use tonemap::{TonemapPass, TONEMAP_SHADER};
 pub use tonemap_cpu::aces_hill;

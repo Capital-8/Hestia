@@ -418,4 +418,16 @@ mod tests {
         // Deslocamento nulo é identidade.
         assert_eq!(reproject_uv([0.37, 0.8], [0.0, 0.0], 1600.0), [0.37, 0.8]);
     }
+
+    /// W32: uma geração completa do cache leva 64 quadros (16 blocos/quadro sobre 256 blocos =
+    /// 16 quadros/passada × 4 passadas de acumulação). É o orçamento que a prévia contínua e o
+    /// preparo da captura precisam cobrir.
+    #[test]
+    fn uma_geracao_do_cache_leva_64_quadros() {
+        let blocks = (CLOUD_CACHE_WIDTH / CLOUD_CACHE_BLOCK) * (CLOUD_CACHE_HEIGHT / CLOUD_CACHE_BLOCK);
+        assert_eq!(blocks, 256);
+        let frames_per_pass = blocks.div_ceil(CLOUD_CACHE_BLOCKS_PER_FRAME);
+        assert_eq!(frames_per_pass, 16);
+        assert_eq!(frames_per_pass * CLOUD_CACHE_ACCUM_SAMPLES, 64);
+    }
 }

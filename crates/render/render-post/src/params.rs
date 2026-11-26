@@ -46,6 +46,10 @@ pub const EXPOSURE_ASYMMETRY: f32 = 3.75;
 // spec: PLANO-F2 §2.6 — EV converge em ≤ 60 frames a 60 fps (alvo da prévia).
 pub const EXPOSURE_FRAME_DT_S: f32 = 1.0 / 60.0;
 
+/// Tolerância (EV) para a prévia considerar a auto-exposição convergida e parar de se rearmar.
+// spec: ficha W32 (2026-11-26) — 0,05 EV fica abaixo do degrau visível do tonemap e evita girar a prévia para sempre.
+pub const EXPOSURE_SETTLE_EV: f32 = 0.05;
+
 /// Desvio de calibração do alvo automático, em stops: o alvo efetivo é `target·2^(offset)`.
 /// Fonte: calibração contra a exposição manual EV 0 nas cenas REF-praca sol-baixo (17h30) e sol-alto
 /// (12h), ficha F2.6b. A spec pede alvo 18 % cinza (`SPEC-ATMOSFERA-V2 §5.2`, `SCHEMAS`), que mede a
