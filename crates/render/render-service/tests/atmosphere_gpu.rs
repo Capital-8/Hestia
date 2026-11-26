@@ -270,6 +270,9 @@ fn mudanca_de_densidade_converge_o_cache_novo_sem_mover_a_camera() {
     let mut plan = AtmospherePlan::from_settings(&settings, Tier::High, false);
     let targets = FrameTargets::new(&mut gpu, 1, 1);
     let mut link = AtmosphereLink::new(&gpu.device, &gpu.queue, 1, 1).expect("preflight do céu GPU");
+    // W41: o ruído é carregado/gerado em segundo plano; o teste (fora da prévia) espera aqui para
+    // o laço de quadros medir só a convergência do cache por direção.
+    link.prepare_clouds(&gpu.device, &gpu.queue);
     let camera = [0.0, 0.0, -1.0];
     let encode = |link: &mut AtmosphereLink, gpu: &GpuContext, targets: &FrameTargets, settings: &RenderSettings, plan: &AtmospherePlan| {
         let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -312,6 +315,6 @@ fn mudanca_de_densidade_converge_o_cache_novo_sem_mover_a_camera() {
     }
     assert!(!link.cloud_settling(), "a prévia não convergiu o cache novo em {frames} quadros");
     assert!(link.cloud_cache_ready());
-    // 8 de assentamento + 64 de acumulação, com folga; o teto de 180 do gate nunca é atingido.
+    // 8 de assentamento + 64 de acumulação, com folga; o teto de 300 do gate nunca é atingido.
     assert!(frames <= 80, "convergência levou {frames} quadros (esperado ≤ 80)");
 }

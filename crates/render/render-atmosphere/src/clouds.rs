@@ -12,8 +12,9 @@
 //! canais) no mapa do hemisfério; `shadow` (256², transmitância do sol no chão). Quem liga compõe
 //! `céu · transmitância + radiância`.
 //!
-//! W28-N1: a criação também gera (uma vez) as texturas de ruído `CloudNoise` — forma 128³,
-//! detalhe 32³ e curl 128², periódicas.
+//! W28-N1: a criação também prepara as texturas de ruído `CloudNoise` — forma 128³, detalhe 32³ e
+//! curl 128², periódicas. W41: os volumes vêm do cache em disco (`cloud_noise_cache`) ou de uma
+//! thread, fora do caminho do primeiro quadro da prévia.
 //!
 //! W28-N3: a densidade passou ao modelo Nubis — mapa de clima 2D (cobertura, tipo e precipitação),
 //! perfil vertical por tipo (estrato/cúmulo/cúmulo-nimbo), forma = remap da textura 128³ pela
@@ -34,6 +35,7 @@ use std::num::NonZeroU64;
 use bytemuck::{Pod, Zeroable};
 
 use crate::cloud_noise::CloudNoise;
+use crate::cloud_noise_cpu::CloudNoiseFields;
 use crate::clouds_cache::{
     blocks, cache_key, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH,
     CLOUD_MAX_UNIFORMS_PER_FRAME, CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
@@ -453,10 +455,34 @@ pub struct CloudsGpu {
 impl CloudsGpu {
     /// Cria o duplo buffer, o uniforme dinâmico e os dois pipelines de compute.
     ///
+    /// Gera o ruído em CPU na chamada (custo de boot ~1,8 s). Produção usa [`Self::from_fields`]
+    /// com os campos carregados do cache/thread (W41); esta porta fica para ferramentas e testes.
+    ///
     /// # Panics
     /// Se algum dos lados for zero.
     #[must_use]
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, cache_width: u32, cache_height: u32, shadow_size: u32) -> Self {
+        Self::build(device, queue, cache_width, cache_height, shadow_size, CloudNoise::new(device, queue))
+    }
+
+    /// Igual a [`Self::new`], mas com os volumes de ruído já prontos (W41: cache em disco ou
+    /// geração assíncrona fora do caminho do primeiro quadro).
+    ///
+    /// # Panics
+    /// Se algum dos lados for zero.
+    #[must_use]
+    pub fn from_fields(device: &wgpu::Device, queue: &wgpu::Queue, cache_width: u32, cache_height: u32, shadow_size: u32, fields: &CloudNoiseFields) -> Self {
+        Self::build(
+            device,
+            queue,
+            cache_width,
+            cache_height,
+            shadow_size,
+            CloudNoise::from_fields(device, queue, fields),
+        )
+    }
+
+    fn build(device: &wgpu::Device, queue: &wgpu::Queue, cache_width: u32, cache_height: u32, shadow_size: u32, noise: CloudNoise) -> Self {
         assert!(cache_width > 0 && cache_height > 0 && shadow_size > 0, "CloudsGpu: mapa vazio");
         let compute = wgpu::ShaderStages::COMPUTE;
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -472,9 +498,8 @@ impl CloudsGpu {
                 count: None,
             }],
         });
-        // W28-N3: forma/detalhe/curl gerados uma única vez e ligados no grupo 2 (o 0 é o quadro e o
-        // 1 as saídas); a densidade amostra os três em cada passo da marcha.
-        let noise = CloudNoise::new(device, queue);
+        // W28-N3: forma/detalhe/curl prontos (cache em disco/thread na W41) e ligados no grupo 2
+        // (o 0 é o quadro e o 1 as saídas); a densidade amostra os três em cada passo da marcha.
         let storage = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: compute,
@@ -635,7 +660,7 @@ impl CloudsGpu {
         }
         write_map(queue, &scratch_radiance, cache_width, cache_height, 0.0);
         write_map(queue, &scratch_transmittance, cache_width, cache_height, 1.0);
-        // W28-N1: forma/detalhe/curl gerados uma única vez na criação (a N3 os amostra na densidade).
+        // W28-N1/W41: forma/detalhe/curl prontos antes da criação (cache em disco ou thread).
         Self {
             device: device.clone(),
             cache_width,
