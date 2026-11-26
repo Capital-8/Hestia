@@ -17,13 +17,13 @@ use crate::clouds::{
     CIRRUS_STRETCH, CIRRUS_TEX_FREQ, CIRRUS_TEX_HIGH, CIRRUS_TEX_LOW, CIRRUS_THRESHOLD_HIGH, CIRRUS_THRESHOLD_LOW, CIRRUS_UV_SCALE, CIRRUS_WARP_FREQ,
     CIRRUS_WARP_STRENGTH, CLOUD_AERIAL_EXTINCTION, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN, CLOUD_COVERAGE_EPSILON,
     CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH, CLOUD_DENSITY_BASE,
-    CLOUD_DENSITY_SCALE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_MAX_STEPS,
-    CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN,
-    CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST,
-    CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR,
-    CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R,
-    CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY,
-    CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CLOUD_DENSITY_SCALE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EDGE_POWER, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_HORIZON_FADE_SIN,
+    CLOUD_LIGHT_MAX_STEPS, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN,
+    CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING,
+    CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY,
+    CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G,
+    CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN,
+    CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
 };
 use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
@@ -328,13 +328,13 @@ pub fn type_kind(variety: f32, weather_type: f32) -> f32 {
 /// Erosão da borda (§4.1, modelo Nubis + W31): devolve a cobertura `ratio` depois de comer as
 /// bordas com a textura de detalhe (`detail`, 1 no ponto de feature do Worley) e **mais** no topo.
 ///
-/// A força sobe da base (`CLOUD_EROSION_BASE`) ao topo (`CLOUD_EROSION_TOP`); `sqrt(1 − r)` esculpe
-/// bordas de couve-flor também nos topos espessos mantendo `erode(1, *) = 1` e monotonia em `r`.
+/// A força sobe da base (`CLOUD_EROSION_BASE`) ao topo (`CLOUD_EROSION_TOP`); a borda linear
+/// `(1 − r)` cria transição longa e desfiada nas extremidades mantendo `erode(1, *) = 1`.
 #[must_use]
 pub fn erode_coverage(ratio: f32, detail: f32, h: f32) -> f32 {
     let r = ratio.clamp(0.0, 1.0);
     let strength = lerp(CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, h.clamp(0.0, 1.0));
-    let edge = (1.0 - r).max(0.0).sqrt();
+    let edge = 1.0 - r;
     let k = (strength * (1.0 - detail.clamp(0.0, 1.0)) * edge).clamp(0.0, 0.999);
     ((r - k) / (1.0 - k)).clamp(0.0, 1.0)
 }
@@ -424,11 +424,11 @@ pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFie
     if ratio <= 0.0 {
         return 0.0;
     }
-    // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl.
+    // Erosão das bordas pela textura de detalhe 32³ distorcida pelo curl + degradê longo pow(eroded, 1,55).
     let eroded = erode_coverage(ratio, detail_at(d, noise), h);
     // Base escura: a precipitação adensa a base (1−h) em até `CLOUD_PRECIP_GAIN`.
     let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * w[2].clamp(0.0, 1.0) * (1.0 - h);
-    CLOUD_DENSITY_BASE * precip_gain * (CLOUD_COVERAGE_GAIN * eroded).powf(1.0 - h)
+    CLOUD_DENSITY_BASE * precip_gain * CLOUD_COVERAGE_GAIN * eroded.powf(CLOUD_EDGE_POWER)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -920,22 +920,35 @@ mod tests {
     }
 
     /// Erosão da borda (§4.1 + W31): o miolo (`ratio = 1`) nunca é erodido, a borda rasa é, e o topo é
-    /// mais erodido que a base. Literais: `(r − k)/(1 − k)` com `k = força · (1 − detalhe) · sqrt(1 − r)`.
-    /// W31 (2026-11-25): força base 0,26, topo 0,74 e borda `sqrt(1 − r)` para esculpir topos densos.
+    /// mais erodido que a base. Literais: `(r − k)/(1 − k)` com `k = força · (1 − detalhe) · (1 − r)`.
+    /// W31 (2026-11-25): força base 0,22, topo 0,64 e borda linear `(1 − r)` para bordas suaves e desfiadas.
     #[test]
     fn erosao_diminui_a_cobertura_na_borda_e_mais_no_topo() {
-        // Base em r = 0,7: força 0,26; sqrt(0,3) = 0,54772256 → k = 0,14240787 → 0,55759213/0,85759213.
-        assert!((erode_coverage(0.7, 0.0, 0.0) - 0.650_183_4).abs() < 1e-6);
-        // Topo em r = 0,7: força 0,74 → k = 0,40531469 → 0,29468531/0,59468531.
-        assert!((erode_coverage(0.7, 0.0, 1.0) - 0.495_531_5).abs() < 1e-6);
+        // Base em r = 0,7: força 0,22; edge 0,3 → k = 0,066 → 0,634/0,934 = 0,6788009.
+        assert!((erode_coverage(0.7, 0.0, 0.0) - 0.678_800_9).abs() < 1e-6);
+        // Topo em r = 0,7: força 0,64; edge 0,3 → k = 0,192 → 0,508/0,808 = 0,6287129.
+        assert!((erode_coverage(0.7, 0.0, 1.0) - 0.628_712_9).abs() < 1e-6);
         assert!(erode_coverage(0.7, 0.0, 1.0) < erode_coverage(0.7, 0.0, 0.0), "topo tem de erodir mais");
-        // Base em r = 0,5: força 0,26; sqrt(0,5) = 0,70710678 → k = 0,18384776 → 0,31615224/0,81615224.
-        assert!((erode_coverage(0.5, 0.0, 0.0) - 0.387_369_2).abs() < 1e-6);
-        // r = 0,2 na base: k = 0,26·sqrt(0,8) = 0,23255107 → (0,2−0,2326)/(…) → clamp 0.
-        assert_eq!(erode_coverage(0.2, 0.0, 0.0), 0.0);
+        // Base em r = 0,5: força 0,22; edge 0,5 → k = 0,11 → 0,39/0,89 = 0,43820226.
+        assert!((erode_coverage(0.5, 0.0, 0.0) - 0.438_202_26).abs() < 1e-6);
+        // r = 0,2 na base mantém véu ralo (k = 0,176 → 0,024/0,824); no topo zera (k = 0,512).
+        assert!((erode_coverage(0.2, 0.0, 0.0) - 0.029_126_2).abs() < 1e-6);
+        assert_eq!(erode_coverage(0.2, 0.0, 1.0), 0.0);
         // No ponto de feature do Worley (detalhe = 1) não há erosão; o miolo (r = 1) nunca erode.
         assert_eq!(erode_coverage(0.5, 1.0, 1.0), 0.5);
         assert_eq!(erode_coverage(1.0, 0.0, 1.0), 1.0);
+    }
+
+    /// Bordas finas (`eroded` pequeno) formam um véu ralo (baixa densidade por metro) enquanto o
+    /// miolo (`eroded = 1`) preserva massa volumosa graças ao expoente convexo `CLOUD_EDGE_POWER`.
+    #[test]
+    fn degradê_convexo_suaviza_bordas_e_preserva_miolo() {
+        let density_at_eroded = |e: f32| CLOUD_DENSITY_BASE * CLOUD_COVERAGE_GAIN * e.powf(CLOUD_EDGE_POWER);
+        let rim = density_at_eroded(0.1);
+        let core = density_at_eroded(1.0);
+        assert!(rim < 0.025, "borda rala precisa ficar bem tênue: {rim}");
+        assert!(core > 0.30, "miolo precisa manter volume: {core}");
+        assert!(core / rim > 15.0, "contraste miolo/borda {core}/{rim}");
     }
 
     /// Fim a fim: zerar o detalhe (erosão máxima, `detalhe = 0`) só pode **diminuir** a densidade, e

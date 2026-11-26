@@ -16,9 +16,9 @@
 struct ComposeFrame {
     inv_view_proj: mat4x4<f32>,
     camera_pos: vec4<f32>,
-    // x = escala radiação→raster; y = nuvens (0/1); z = noite (0 de dia, 1 com o sol bem abaixo do horizonte); w livre.
+    // x = escala radiação→raster; y = nuvens (0/1); z = noite (0 de dia, 1 com o sol bem abaixo do horizonte); w = fator de luz das nuvens durante deslizamento.
     params: vec4<f32>,
-    // W28-N4: x/y = vento desde o cache exibido (m); z = altura média da laje (m); w livre.
+    // W28-N4: x/y = deslocamento desde o cache exibido (m); z = altura média da laje (m); w livre.
     cloud_shift: vec4<f32>,
 };
 
@@ -34,6 +34,8 @@ const HALF_PI: f32 = 1.5707964;
 // spec: SPEC-ATMOSFERA-V2 §4.1 — tan 80°: limite da reprojeção no zênite (espelho de
 // `clouds_cache::CLOUD_REPROJECT_MAX_TAN`).
 const CLOUD_REPROJECT_MAX_TAN: f32 = 5.6712815;
+// spec: SPEC-ATMOSFERA-V2 §4.3 + W31 — alcance máximo da reprojeção planar perto do horizonte (30 km).
+const CLOUD_REPROJECT_MAX_DIST_M: f32 = 30000.0;
 // fonte: calibração visual W31 (2026-11-25) — correção espectral do zênite Bruneton 3-bandas
 // para azul cobalto profundo em elevação alta, mantendo o horizonte e o pôr do sol intactos.
 const SKY_ZENITH_MIN_Z: f32 = 0.08;
@@ -79,24 +81,27 @@ fn sky_uv(dir: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(u, sqrt(clamp(dir.z, 0.0, 1.0)));
 }
 
-// W28-N4 + warp W31: desloca a amostra do cache pela paralaxe do vento (`shift_m` desde o cache
-// exibido, laje a `layer_m`): `Δφ = (shift · ê_perp) / r`, com `r = layer / tan(elevação)`.
-// Espelho de `clouds_cache::reproject_uv`.
+// W28-N4 + reprojeção planar 3D W31: projeta o raio no plano `z = layer_m`, soma `shift_m`
+// atenuado no horizonte e reconverte em `(u, v)`. Espelho de `clouds_cache::reproject_uv`.
 fn cloud_uv(dir: vec3<f32>, shift_m: vec2<f32>, layer_m: f32) -> vec2<f32> {
-    var uv = sky_uv(dir);
-    let horizontal = length(dir.xy);
-    if (horizontal > 1e-5) {
-        let e = dir.xy / horizontal;
-        let perp = vec2<f32>(-e.y, e.x);
-        let sin_el = uv.y * uv.y;
-        let cos_el = sqrt(max(0.0, 1.0 - sin_el * sin_el));
-        let tan_elevation = clamp(sin_el / max(cos_el, 1e-4), 0.0, CLOUD_REPROJECT_MAX_TAN);
-        let radius = max(max(layer_m, 1.0) / max(tan_elevation, 1e-3), 1.0);
-        let tangential = dot(shift_m, perp);
-        uv.x = uv.x + tangential / (TAU * radius);
-        uv.x = uv.x - floor(uv.x);
+    let uv = sky_uv(dir);
+    if (dir.z <= 0.0 || dot(shift_m, shift_m) <= 1e-8) {
+        return uv;
     }
-    return uv;
+    let z_clamped = clamp(dir.z, 0.0, 1.0);
+    let horizon_w = smoothstep(0.0, 0.08, z_clamped);
+    let eff_shift = shift_m * horizon_w;
+    if (dot(eff_shift, eff_shift) <= 1e-10) {
+        return uv;
+    }
+    let h_len = length(dir.xy);
+    let layer = max(layer_m, 1.0);
+    let r_slab = layer * h_len / max(z_clamped, 0.02);
+    let dist_xy = min(r_slab, CLOUD_REPROJECT_MAX_DIST_M);
+    let z_coord = select(layer, dist_xy * z_clamped / max(h_len, 1e-4), r_slab > CLOUD_REPROJECT_MAX_DIST_M);
+    let xy_dir = select(vec2<f32>(0.0), dir.xy / max(h_len, 1e-5), h_len > 1e-5);
+    let p_xy = xy_dir * dist_xy + eff_shift;
+    return sky_uv(normalize(vec3<f32>(p_xy.x, p_xy.y, z_coord)));
 }
 
 // Texel com contorno periódico em `x` e borda fixa em `y` (mapa `Rgba32Float`, sem sampler).
@@ -133,7 +138,7 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
     if (compose.params.y > 0.5) {
         let uv = cloud_uv(dir, compose.cloud_shift.xy, compose.cloud_shift.z);
         let transmittance = sample_cloud(cloud_transmittance, uv).r;
-        let radiance = sample_cloud(cloud_radiance, uv).rgb * compose.params.x;
+        let radiance = sample_cloud(cloud_radiance, uv).rgb * compose.params.x * compose.params.w;
         color = color * transmittance + radiance;
     }
     // Céu noturno: piso azul escuro (o céu físico sem lua é preto).

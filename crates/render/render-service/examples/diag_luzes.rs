@@ -84,4 +84,28 @@ fn main() {
             saida.display()
         );
     }
+
+    // W31 item 5: 60 quadros trocando a hora continuamente após estabilizar nuvens em 12h.
+    let mut sweep_settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+    sweep_settings.atmosphere.clouds.density = 0.4;
+    sweep_settings.atmosphere.time_of_day = 12.0;
+    for _ in 0..80 {
+        graph.run_frame(&base, &base.camera, &sweep_settings).expect("warmup");
+    }
+    let mut sweep_ms = Vec::with_capacity(60);
+    for i in 0..60 {
+        sweep_settings.atmosphere.time_of_day = 8.0 + (i as f64 / 59.0) * 9.5;
+        let t = Instant::now();
+        let f = graph.run_frame(&base, &base.camera, &sweep_settings).expect("sweep");
+        sweep_ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        if i == 14 {
+            let out = std::env::temp_dir().join("diag-nuvens_sweep_15.png");
+            render_post::write_png_atomic_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+        } else if i == 44 {
+            let out = std::env::temp_dir().join("diag-nuvens_sweep_45.png");
+            render_post::write_png_atomic_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+        }
+    }
+    sweep_ms.sort_by(f64::total_cmp);
+    println!("nuvens_varredura_60q: mediana_ms={:.1} pior_ms={:.1}", sweep_ms[30], sweep_ms[59]);
 }
