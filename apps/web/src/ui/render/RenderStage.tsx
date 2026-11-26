@@ -37,7 +37,8 @@ import { supervisorDaView } from '../../render/supervisor.ts';
 import { criarApresentacaoDesktop } from '../../render/present/desktop.ts';
 import { criarApresentacaoWeb } from '../../render/present/web.ts';
 import type { ControladorApresentacao } from '../../render/present/controlador.ts';
-import { criarApresentadorCanvas2d, type ApresentadorPrevia, type CanvasDesenho } from '../../render/present/frame.ts';
+import type { ApresentadorPrevia, CanvasDesenho } from '../../render/present/frame.ts';
+import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
 import { useT } from '../../editor/i18n.ts';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
 import { DicasRender } from './dicas/DicasRender.tsx';
@@ -122,7 +123,7 @@ export interface RenderStageGanchos {
 export interface DependenciasStage {
   /** Default: `montarEntradaCamera` de `render/camera/input.ts` (F1.12). */
   montarEntrada?: MontarEntradaCamera;
-  /** Injetável em teste; default Canvas2D sobre o `<canvas>`. */
+  /** Injetável em teste; default WebGL2 → WebGL1 → Canvas2D sobre o `<canvas>` (W33b). */
   criarApresentador?: (canvas: CanvasDesenho) => ApresentadorPrevia | null;
   /** Relógio do medidor de fps (teste). */
   agora?: () => number;
@@ -260,7 +261,7 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
     const depsAtuais = depsRef.current;
     const dimensoes = capacidadesRef.current;
     const criar = (): ApresentadorPrevia | null =>
-      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ?? criarApresentadorCanvas2d(canvas);
+      depsAtuais?.criarApresentador?.(canvas as unknown as CanvasDesenho) ?? criarApresentadorPrevia(canvas);
     const apresentador = apresentadorParaStage(dimensoes, criar);
     if (!apresentador) {
       setApresentadorAusente(true);
