@@ -180,6 +180,82 @@ pub struct Frame {
     pub stats: FrameStats,
 }
 
+/// Estado da acumulação do still (W35a): plano de captura, EV congelado e índice da próxima
+/// amostra. A soma/média fica no job ([`crate::job`]) para o laço ser testável sem GPU.
+pub struct CaptureAccumulation {
+    plan: QualityPlan,
+    frozen_ev: Option<f32>,
+    samples: u32,
+}
+
+impl CaptureAccumulation {
+    #[must_use]
+    pub const fn samples(&self) -> u32 {
+        self.samples
+    }
+}
+
+#[cfg(test)]
+impl Frame {
+    /// Frame sintético para os testes de acumulação (sem GPU).
+    pub fn test(width: u32, height: u32, pixels: Vec<u8>) -> Self {
+        Self {
+            width,
+            height,
+            pixels,
+            stats: FrameStats {
+                width,
+                height,
+                adapter: GpuInfo {
+                    name: "teste".to_owned(),
+                    backend: "vulkan".to_owned(),
+                    device_type: "cpu".to_owned(),
+                    driver: String::new(),
+                    driver_info: String::new(),
+                    is_software: true,
+                },
+                draw_calls: 0,
+                shadow_draw_calls: 0,
+                shadow_rt_rays: 0,
+                culled: 0,
+                vertices: 0,
+                skipped_binary: 0,
+                skipped_meshless: 0,
+                upload_bytes: 0,
+                terrain_missing: false,
+                ao: AoRun {
+                    executed: true,
+                    half_resolution: true,
+                    directions: 1,
+                    steps: 1,
+                    width,
+                    height,
+                },
+                atmosphere: AtmosphereRun {
+                    backend: sky_backend(false),
+                    clouds: PassStatus::NoOp("teste"),
+                    fog: PassStatus::NoOp("teste"),
+                    steps: crate::atmosphere_link::AtmosphereSteps {
+                        cloud: 0,
+                        cloud_light: 0,
+                        fog: 0,
+                    },
+                },
+                taa: false,
+                samples: 1,
+                working_set_mib: 0,
+                within_target: true,
+                within_limit: true,
+                cpu_ms: 0.0,
+                passes: Vec::new(),
+                exposure_ev: None,
+                settling: false,
+                texture_warnings: Vec::new(),
+            },
+        }
+    }
+}
+
 /// Como a exposição automática trata o frame (F2.6b) junto do jitter/TAA (F4.5).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ExposureFrame {
@@ -214,6 +290,8 @@ pub enum FrameError {
     EmptyFrame,
     /// Still cancelado entre amostras jitteradas (`render.cancel` do job, F1.11).
     Cancelled,
+    /// Still sem terminal dentro do `deadlineMs` (inclui "até eu parar" sem clique).
+    Timeout,
 }
 
 impl std::fmt::Display for FrameError {
@@ -223,6 +301,7 @@ impl std::fmt::Display for FrameError {
             Self::InvalidCamera(message) => write!(f, "câmera inválida: {message}"),
             Self::EmptyFrame => write!(f, "frame sem pixels"),
             Self::Cancelled => write!(f, "frame cancelado"),
+            Self::Timeout => write!(f, "captura excedeu o prazo"),
         }
     }
 }
@@ -729,10 +808,9 @@ impl FrameGraph {
         settings: &RenderSettings,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
-        let plan = QualityPlan::for_capture(settings);
         let prev_snapshot = self.capture_cloud_snapshot;
         self.capture_cloud_snapshot = prev_snapshot.or_else(|| self.cloud_preview_snapshot());
-        let result = self.run_capture_frame_inner(scene, camera, settings, &plan, cancel);
+        let result = self.run_capture_frame_inner(scene, camera, settings, cancel);
         self.capture_cloud_snapshot = prev_snapshot;
         result
     }
@@ -742,29 +820,19 @@ impl FrameGraph {
         scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
-        plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
-        // W31/W32: as nuvens vivem num cache por direção; prepara no mesmo estado de tempo/vento
-        // exibido pela prévia no instante do clique (ou no relógio do projeto sem prévia).
-        self.prepare_capture_clouds(scene, camera, settings, plan, cancel)?;
+        // W31/W32: as nuvens vivem num cache por direção; `begin_capture` prepara no mesmo estado de
+        // tempo/vento exibido pela prévia no instante do clique (ou no relógio do projeto sem prévia).
+        let mut state = self.begin_capture(scene, camera, settings, cancel)?;
         let samples = CAPTURE_JITTER_SAMPLES;
         let mut sums: Vec<u32> = Vec::new();
         let mut last = None;
-        let mut frozen_ev = None;
-        for index in 0..samples {
+        for _ in 0..samples {
             if cancel() {
                 return Err(FrameError::Cancelled);
             }
-            let options = FrameOptions {
-                sample: Some(sample_index(index)),
-                taa_on: false,
-                exposure: ExposureFrame::Still { frozen_ev },
-                rt_frame: index + 1,
-                readback: true,
-            };
-            let frame = self.render_once(scene, camera, settings, plan, options)?;
-            frozen_ev = frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
+            let frame = self.capture_sample(scene, camera, settings, &mut state, cancel)?;
             if sums.is_empty() {
                 sums = vec![0; frame.pixels.len()];
             }
@@ -777,6 +845,51 @@ impl FrameGraph {
         // Média por inteiro, arredondada para a metade para cima: exata e determinística.
         frame.pixels = sums.iter().map(|sum| ((sum * 2 + samples) / (2 * samples)) as u8).collect();
         frame.stats.samples = samples;
+        Ok(frame)
+    }
+
+    /// Prepara um still (plano `for_capture`, cache de nuvens) e devolve o estado da acumulação.
+    /// O índice de jitter recomeça em 1 a cada `begin_capture`: o arquivo é determinístico.
+    pub fn begin_capture(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<CaptureAccumulation, FrameError> {
+        let plan = QualityPlan::for_capture(settings);
+        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
+        Ok(CaptureAccumulation {
+            plan,
+            frozen_ev: None,
+            samples: 0,
+        })
+    }
+
+    /// Uma amostra jitterada do still. A exposição automática mede o EV na primeira amostra e o
+    /// reutiliza nas demais, para a média não oscilar com a adaptação de cada quadro.
+    pub fn capture_sample(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        state: &mut CaptureAccumulation,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Frame, FrameError> {
+        if cancel() {
+            return Err(FrameError::Cancelled);
+        }
+        let index = state.samples;
+        let options = FrameOptions {
+            sample: Some(sample_index(index)),
+            taa_on: false,
+            exposure: ExposureFrame::Still { frozen_ev: state.frozen_ev },
+            rt_frame: index + 1,
+            readback: true,
+        };
+        let frame = self.render_once(scene, camera, settings, &state.plan, options)?;
+        state.frozen_ev = state.frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
+        state.samples = state.samples.saturating_add(1);
         Ok(frame)
     }
 

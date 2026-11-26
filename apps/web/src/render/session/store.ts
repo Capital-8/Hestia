@@ -202,6 +202,11 @@ export class RenderSessionStore extends RenderSessionBase {
     this.controle.cancelar();
   }
 
+  /** "Parar e salvar" (W35a): encerra a acumulação e grava com as amostras já feitas. */
+  pararESalvarStill(): void {
+    this.controle.pararESalvar();
+  }
+
   retomarErro(): void {
     const transicao = this.aplicarEvento({ tipo: 'tentar-de-novo' });
     this.limparErroForaDoEstado();

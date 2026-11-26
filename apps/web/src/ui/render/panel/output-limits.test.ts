@@ -27,7 +27,7 @@ import {
   parseOutputSide,
   resetFormats,
   resolutionPresetOf,
-  sampleOptions,
+  samplesProblem,
   sideProblem,
   toggleFormat,
   visibleFormats,
@@ -103,17 +103,18 @@ describe('T-V1-009 — saída inválida não aplica e não faz clamp', () => {
 });
 
 describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () => {
-  it('formato e amostra não anunciados vêm desabilitados com motivo', () => {
+  it('formato não anunciado vem desabilitado com motivo', () => {
     const formats = formatOptions(['png']);
     expect(formats.find((f) => f.value === 'png')?.disabled).toBe(false);
     const exr = formats.find((f) => f.value === 'exr');
     expect(exr?.disabled).toBe(true);
     expect(exr?.reason).toContain('F4');
 
-    const samples = sampleOptions();
-    expect(samples.filter((s) => !s.disabled).map((s) => s.value)).toEqual([0, 32, 64]);
-    expect(samples.find((s) => s.value === 128)?.reason).toContain('F4');
-    expect(samples.find((s) => s.value === 256)?.reason).toContain('F4');
+    // W35a: amostras são inteiro livre de 1 a 65 536 (sem menu de presets).
+    expect(samplesProblem(1)).toBeNull();
+    expect(samplesProblem(65_536)).toBeNull();
+    expect(samplesProblem(0)).toContain('1');
+    expect(samplesProblem(65_537)).toContain('65536');
   });
 
   const props = (over: Partial<RenderPanelProps> = {}): RenderPanelProps => ({
@@ -135,10 +136,11 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     ...over,
   });
 
-  it('o painel desabilita EXR, amostras altas e a pasta sem anunciá-las', () => {
+  it('o painel desabilita EXR e a pasta sem anunciá-los, e mostra o campo livre de amostras', () => {
     const markup = renderToStaticMarkup(createElement(RenderPanel, props()));
     expect(markup).toContain('EXR — F4: formato ainda não produzido nesta fase.');
-    expect(markup).toContain('Amostras altas — F4.');
+    expect(markup).toContain('Até eu parar');
+    expect(markup).toContain('id="rp-samples"');
     expect(markup).toContain('só existe no renderizador desktop.');
     expect(markup).toMatch(/id="rp-folder"[^>]*disabled/);
   });

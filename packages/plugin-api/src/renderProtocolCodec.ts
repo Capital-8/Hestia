@@ -21,6 +21,7 @@ import {
   type RenderCameraUpdateMsg,
   type RenderCancelMsg,
   type RenderErrorCode,
+  type RenderJobStopMsg,
   type RenderHelloMsg,
   type RenderSettingsSetMsg,
   type RenderWelcomeMsg,
@@ -44,14 +45,14 @@ const isInt = (x: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): x is number 
 
 export type RenderMessage =
   | RenderHelloMsg | RenderWelcomeMsg | RenderCameraUpdateMsg | RenderSettingsSetMsg
-  | StillRequest | PanoramaRequest | VideoRequest | RenderCancelMsg
+  | StillRequest | PanoramaRequest | VideoRequest | RenderCancelMsg | RenderJobStopMsg
   | JobAcceptedMsg | JobProgressMsg | JobDoneMsg | JobErrorMsg;
 
 /** Tipos aceitos: o mesmo conjunto de `MessageKind` no Rust (panorama/vídeo são F5). */
 export const RENDER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'hello', 'welcome', 'scene.snapshot', 'scene.delta', 'scene.resync', 'camera.update',
   'render.settings.set', 'render.still.request',
-  'render.cancel', 'render.job.accepted', 'render.job.progress', 'render.job.done', 'render.job.error',
+  'render.cancel', 'render.job.stop', 'render.job.accepted', 'render.job.progress', 'render.job.done', 'render.job.error',
   'ack', 'ping', 'pong', 'bye', 'error',
 ]);
 

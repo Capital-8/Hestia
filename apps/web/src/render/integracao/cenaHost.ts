@@ -205,6 +205,7 @@ export function rascunhoDeCaptura(p: Project): Partial<RenderCaptureDraft> {
     height: output.height,
     formats: output.formats.map((f) => f as StillFormat),
     samples: output.samples,
+    ...(output.untilStopped ? { untilStopped: true } : {}),
     alpha: output.alpha,
     ...(output.dir ? { dir: output.dir } : {}),
     ...(output.basename ? { basename: output.basename } : {}),

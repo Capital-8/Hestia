@@ -14,6 +14,7 @@ import {
   RENDER_MAX_OUTPUT_PIXELS_WEB,
   RENDER_MAX_OUTPUT_SIDE,
   RENDER_MAX_OUTPUT_SIDE_WEB,
+  RENDER_MAX_STILL_SAMPLES,
   RENDER_MIN_OUTPUT_SIDE,
   RENDER_PROTOCOL_VERSION,
   type HelloRender,
@@ -254,7 +255,12 @@ export function validateOutputSpec(value: unknown, profile: 'desktop' | 'web' = 
   else if (o.formats.some((f) => f !== 'png' && f !== 'exr')) out.push(issue('unsupported', 'output.formats', 'formato fora de png/exr (jpeg é v2)'));
   const samples = o.samples === undefined ? 0 : o.samples;
   if (!isU32(samples)) out.push(issue('bad_request', 'output.samples', 'samples deve ser inteiro u32'));
-  else if (![0, 32, 64, 128, 256].includes(samples)) out.push(issue('invalid_settings', 'output.samples', 'samples deve ser 0/32/64/128/256'));
+  else if (samples > RENDER_MAX_STILL_SAMPLES) {
+    out.push(issue('invalid_settings', 'output.samples', `samples deve ser 0 ou 1..=${RENDER_MAX_STILL_SAMPLES}`));
+  }
+  if (o.untilStopped !== undefined && typeof o.untilStopped !== 'boolean') {
+    out.push(issue('bad_request', 'output.untilStopped', 'untilStopped deve ser booleano'));
+  }
   if (o.alpha !== undefined && typeof o.alpha !== 'boolean') out.push(issue('bad_request', 'output.alpha', 'alpha deve ser booleano'));
   if (o.layers !== undefined && !Array.isArray(o.layers)) out.push(issue('bad_request', 'output.layers', 'layers deve ser array'));
   else if (Array.isArray(o.layers) && o.layers.length > 0) out.push(issue('unsupported_feature', 'output.layers', 'layers é contrato-only na v1 (C16)'));

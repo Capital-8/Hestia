@@ -87,6 +87,9 @@ pub struct JobState {
     phase: JobPhase,
     fraction: f64,
     terminal: bool,
+    samples_done: Option<u64>,
+    samples_total: Option<u64>,
+    eta_ms: Option<u64>,
 }
 
 impl JobState {
@@ -97,7 +100,34 @@ impl JobState {
             phase: JobPhase::Preparing,
             fraction: 0.0,
             terminal: false,
+            samples_done: None,
+            samples_total: None,
+            eta_ms: None,
         }
+    }
+
+    /// Amostras já acumuladas (W35a); `None` antes do primeiro quadro da captura.
+    #[must_use]
+    pub const fn samples_done(&self) -> Option<u64> {
+        self.samples_done
+    }
+
+    /// Alvo de amostras; `None` em "até eu parar".
+    #[must_use]
+    pub const fn samples_total(&self) -> Option<u64> {
+        self.samples_total
+    }
+
+    #[must_use]
+    pub const fn eta_ms(&self) -> Option<u64> {
+        self.eta_ms
+    }
+
+    /// Progresso por amostra, dentro da fase `rendering`; não mexe na fase.
+    pub fn set_samples(&mut self, done: u32, total: Option<u32>, eta_ms: Option<u64>) {
+        self.samples_done = Some(u64::from(done));
+        self.samples_total = total.map(u64::from);
+        self.eta_ms = eta_ms;
     }
 
     #[must_use]

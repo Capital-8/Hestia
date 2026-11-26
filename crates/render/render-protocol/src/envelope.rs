@@ -15,7 +15,9 @@ use serde_json::Value;
 use crate::errors::{ErrorCode, ProtocolError};
 use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
-use crate::render::{CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderSettings, SettingsSetMsg, StillRequest};
+use crate::render::{
+    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobStopMsg, RenderSettings, SettingsSetMsg, StillRequest,
+};
 use crate::scene::{SceneDeltaMsg, SceneResyncMsg, SceneSnapshotMsg};
 
 /// Campos de correlação do envelope.
@@ -44,6 +46,7 @@ pub enum MessageKind {
     RenderSettingsSet,
     RenderStillRequest,
     RenderCancel,
+    RenderJobStop,
     JobAccepted,
     JobProgress,
     JobDone,
@@ -67,6 +70,7 @@ impl MessageKind {
             Self::RenderSettingsSet => "render.settings.set",
             Self::RenderStillRequest => "render.still.request",
             Self::RenderCancel => "render.cancel",
+            Self::RenderJobStop => "render.job.stop",
             Self::JobAccepted => "render.job.accepted",
             Self::JobProgress => "render.job.progress",
             Self::JobDone => "render.job.done",
@@ -114,6 +118,7 @@ impl FromStr for MessageKind {
             "render.settings.set" => Self::RenderSettingsSet,
             "render.still.request" => Self::RenderStillRequest,
             "render.cancel" => Self::RenderCancel,
+            "render.job.stop" => Self::RenderJobStop,
             "render.job.accepted" => Self::JobAccepted,
             "render.job.progress" => Self::JobProgress,
             "render.job.done" => Self::JobDone,
@@ -196,6 +201,8 @@ pub enum Message {
     StillRequest(StillRequest),
     #[serde(rename = "render.cancel")]
     RenderCancel(RenderCancelMsg),
+    #[serde(rename = "render.job.stop")]
+    JobStop(RenderJobStopMsg),
     #[serde(rename = "render.job.accepted")]
     JobAccepted(JobAcceptedMsg),
     #[serde(rename = "render.job.progress")]
@@ -228,6 +235,7 @@ impl Message {
             Self::SettingsSet(_) => MessageKind::RenderSettingsSet,
             Self::StillRequest(_) => MessageKind::RenderStillRequest,
             Self::RenderCancel(_) => MessageKind::RenderCancel,
+            Self::JobStop(_) => MessageKind::RenderJobStop,
             Self::JobAccepted(_) => MessageKind::JobAccepted,
             Self::JobProgress(_) => MessageKind::JobProgress,
             Self::JobDone(_) => MessageKind::JobDone,
@@ -251,6 +259,7 @@ impl Message {
             Self::SettingsSet(m) => &m.envelope,
             Self::StillRequest(m) => &m.envelope,
             Self::RenderCancel(m) => &m.envelope,
+            Self::JobStop(m) => &m.envelope,
             Self::JobAccepted(m) => &m.envelope,
             Self::JobProgress(m) => &m.envelope,
             Self::JobDone(m) => &m.envelope,
@@ -274,6 +283,7 @@ impl Message {
             Self::SettingsSet(m) => &mut m.envelope,
             Self::StillRequest(m) => &mut m.envelope,
             Self::RenderCancel(m) => &mut m.envelope,
+            Self::JobStop(m) => &mut m.envelope,
             Self::JobAccepted(m) => &mut m.envelope,
             Self::JobProgress(m) => &mut m.envelope,
             Self::JobDone(m) => &mut m.envelope,
@@ -355,6 +365,7 @@ impl Message {
             Self::SettingsSet(m) => m.validate(),
             Self::StillRequest(m) => m.validate(limits),
             Self::RenderCancel(m) => m.validate(),
+            Self::JobStop(m) => m.validate(),
             Self::JobAccepted(m) => m.validate(),
             Self::JobProgress(m) => m.validate(),
             Self::JobDone(m) => m.validate(),

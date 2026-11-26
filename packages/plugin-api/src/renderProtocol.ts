@@ -37,6 +37,8 @@ export const RENDER_MIN_OUTPUT_SIDE = 320;
 export const RENDER_MAX_OUTPUT_PIXELS = 64_000_000;
 export const RENDER_MAX_OUTPUT_SIDE_WEB = 4096;
 export const RENDER_MAX_OUTPUT_PIXELS_WEB = 32_000_000;
+/** Teto das amostras livres da captura (W35a); `0` continua auto e o enum antigo permanece válido. */
+export const RENDER_MAX_STILL_SAMPLES = 65_536;
 export const RENDER_BLAKE3_RE = /^blake3:[0-9a-f]{64}$/;
 
 /** Códigos de `PROTOCOLO §3.13/§7.1` (protocolo/sessão). Inclui os 1.1 e os novos do 1.2. */
@@ -86,6 +88,7 @@ export const RENDER_REQUIRED_CAPABILITY: Readonly<Record<string, readonly string
   'camera.update': ['camera.read'],
   'render.settings.set': ['render.control'],
   'render.cancel': ['render.control'],
+  'render.job.stop': ['render.control'],
   'render.still.request': ['render.still'],
   'render.panorama.request': ['render.panorama'],
   'render.video.request': ['render.video'],
@@ -305,7 +308,10 @@ export interface OutputSpec {
   width: number;
   height: number;
   formats: StillFormat[];
-  samples: 0 | 32 | 64 | 128 | 256;
+  /** 0 = auto (legado) ou inteiro de 1 a 65 536 (W35a). */
+  samples: number;
+  /** "Até eu parar": sem alvo; acumula até `render.job.stop` (aditivo, W35a). */
+  untilStopped?: boolean;
   alpha: boolean;
   layers: RenderLayer[];
   layerFormat: LayerFormat;
@@ -402,3 +408,5 @@ export interface JobErrorMsg extends Envelope {
   detail?: Record<string, unknown>;
 }
 export interface RenderCancelMsg extends Envelope { t: 'render.cancel'; jobId: string }
+/** W35a: "Parar e salvar" — encerra a acumulação e grava o still com as amostras feitas. */
+export interface RenderJobStopMsg extends Envelope { t: 'render.job.stop'; jobId: string }
