@@ -70,3 +70,40 @@ export function capturaDoSnapshot(
       }
     : null;
 }
+
+/**
+ * `true` quando entre duas versões do projeto só o bloco `render` mudou (hora do dia, nuvens,
+ * deslizadores do painel). O projeto é imutável (Immer): o que não mudou mantém a identidade, então a
+ * comparação é por referência e custa O(chaves). Nesse caso a cena (geometria/materiais/luzes) NÃO
+ * precisa ser remontada — os settings seguem por `atualizarSettings`. Remontar a cada mudança de
+ * settings travava a interface 30–80 ms e reenviava a geometria ao sidecar (teste no app, 2026-11-26).
+ */
+export function soMudouORender(antes: object | null, agora: object): boolean {
+  if (antes === null || antes === agora) return antes !== null;
+  const a = antes as Record<string, unknown>;
+  const b = agora as Record<string, unknown>;
+  for (const chave of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (chave !== 'render' && a[chave] !== b[chave]) return false;
+  }
+  return true;
+}
+
+/**
+ * Assina o projeto para a view Render: mudança só no bloco `render` (inclui desfazer/refazer do
+ * painel e o gesto de céu a ~30 Hz) envia só os settings; qualquer outra remonta a cena.
+ */
+export function assinarProjetoDoRender(
+  store: { subscribe(ouvinte: () => void): () => void },
+  projeto: () => object,
+  remontarCena: () => void,
+  enviarSettings: () => void,
+): () => void {
+  let ultimo: object | null = projeto();
+  return store.subscribe(() => {
+    const agora = projeto();
+    const soRender = soMudouORender(ultimo, agora);
+    ultimo = agora;
+    if (soRender) enviarSettings();
+    else remontarCena();
+  });
+}

@@ -31,7 +31,7 @@ import { lerCascaRender, guardarCascaRender, limparCascaRender } from '../../edi
 import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
 import { RenderSessionStore } from '../session/store.ts';
 import type { RenderSessionSnapshot } from '../session/types.ts';
-import { capturaDoSnapshot, chaveDaVisibilidadeTemporaria3D, janelaPadrao, type JanelaEventos, type OpcoesIntegracao } from './sessaoViewTipos.ts';
+import { capturaDoSnapshot, chaveDaVisibilidadeTemporaria3D, janelaPadrao, assinarProjetoDoRender, type JanelaEventos, type OpcoesIntegracao } from './sessaoViewTipos.ts';
 import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
 import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { supervisorDaView } from '../supervisor.ts';
@@ -163,7 +163,7 @@ export class IntegracaoRenderView {
       projectId: projectIdDoProjeto(editor.project),
     });
     useRenderView.setState({ elements: cena.entities.length });
-    this.assinaturaProjeto = editor.store.subscribe(() => this.agendarCena());
+    this.assinaturaProjeto = assinarProjetoDoRender(editor.store, () => editor.project, () => this.agendarCena(), () => this.atualizarSettings());
     // W8: o catálogo pode chegar depois da abertura; quando chega, a cena é republicada com texturas.
     this.assinaturaCatalogo = aoCarregarCatalogo(() => this.agendarCena());
     // A5: ocultar/isolate/Reveal da vista 3D não mudam o projeto; sem esta assinatura o render só veria a mudança de
