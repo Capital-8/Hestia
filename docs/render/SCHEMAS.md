@@ -121,6 +121,7 @@ canônico (chaves ordenadas, números em forma canônica; ver CONTRATO-CENA §5.
 | `sun.moonIntensity` | number | multiplicador | 0…2 | 1.0 |
 | `sun.moonSize` | number | multiplicador | 0.5…5 | 1.0 |
 | `sun.starBrightness` | number | multiplicador | 0…3 | 1.0 |
+| `clouds.auto` | boolean | — | aditivo (ausente = false) | false |
 | `clouds.density` | number | 0…1 | 0…1 | 0.4 |
 | `clouds.variety` | number | 0…1 | 0…1 | 0.5 |
 | `clouds.cirrus` | number | 0…1 | 0…1 | 0.3 |

@@ -97,9 +97,14 @@ pub fn wind_displacement_m(wind: &Wind, seconds: f32) -> [f32; 2] {
 /// O `offset` do weather vira `offsetX/Z + vento` (metros) e o domínio da forma recebe o mesmo
 /// deslocamento em domínios (`vento ÷ (1,5·thickness)`), para o mapa de clima e o ruído 3D andarem
 /// juntos. O cache por direção assa uma versão deste com o vento do início da geração.
+///
+/// **W28-N5:** cobertura, variedade e cirros vêm de [`crate::climate`]. Com
+/// `atmosphere.clouds.auto = false` (o padrão) são os valores manuais de hoje, sem arredondar; ligado,
+/// a hora, a data e a latitude modulam a base do painel.
 #[must_use]
 pub fn params_with_wind(settings: &RenderSettings, wind_m: [f32; 2]) -> CloudsParams {
     let clouds = &settings.atmosphere.clouds;
+    let effective = crate::climate::effective_clouds_for(settings);
     let thickness = clouds.thickness as f32;
     // `density_at_with` divide o mundo por `thickness · CLOUD_NOISE_DOMAIN`; o vento em metros vira
     // o mesmo deslocamento nesse domínio. O piso de 1 m evita divisão por zero em settings inválidos.
@@ -107,9 +112,9 @@ pub fn params_with_wind(settings: &RenderSettings, wind_m: [f32; 2]) -> CloudsPa
     CloudsParams {
         base_height: clouds.base_height as f32,
         thickness,
-        density: clouds.density as f32,
-        variety: clouds.variety as f32,
-        cirrus: clouds.cirrus as f32,
+        density: effective.density,
+        variety: effective.variety,
+        cirrus: effective.cirrus,
         contrails: clouds.contrails,
         offset: [clouds.offset_x as f32 + wind_m[0], clouds.offset_z as f32 + wind_m[1]],
         wind_offset: [wind_m[0] / domain, wind_m[1] / domain],
@@ -920,6 +925,27 @@ mod tests {
         let east = CloudsParams::from_settings(&east, 21_600.0);
         assert!((east.offset[0] - 100.0).abs() < 0.02, "cos 90° ≈ 0: {}", east.offset[0]);
         assert_eq!(east.offset[1], 215_950.0);
+    }
+
+    /// W28-N5: com `clouds.auto` ligado os parâmetros das nuvens recebem o clima efetivo; desligado,
+    /// a base manual sai exatamente como está no contrato.
+    #[test]
+    fn clima_automatico_alimenta_os_parametros_das_nuvens() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.time_of_day = 15.0;
+        settings.atmosphere.date = "2026-03-21".to_owned();
+        settings.atmosphere.latitude = 0.0;
+        settings.atmosphere.clouds.auto = true;
+        let ligado = params_with_wind(&settings, [0.0, 0.0]);
+        assert!((ligado.density - 0.62).abs() < 1e-6, "{}", ligado.density);
+        assert!((ligado.variety - 0.65).abs() < 1e-6, "{}", ligado.variety);
+        assert!((ligado.cirrus - 0.30).abs() < 1e-6, "{}", ligado.cirrus);
+
+        settings.atmosphere.clouds.auto = false;
+        let manual = params_with_wind(&settings, [0.0, 0.0]);
+        assert_eq!(manual.density, 0.4);
+        assert_eq!(manual.variety, 0.5);
+        assert_eq!(manual.cirrus, 0.3);
     }
 
     /// A densidade é determinística (FNV dos bits em três execuções) e o vento desloca o domínio.

@@ -42,6 +42,7 @@
           "required": ["density", "variety", "cirrus", "contrails", "baseHeight", "thickness", "offsetX", "offsetZ"],
           "additionalProperties": true,
           "properties": {
+            "auto": { "type": "boolean", "default": false },
             "density": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.4 },
             "variety": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
             "cirrus": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.3 },

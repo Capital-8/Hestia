@@ -82,7 +82,7 @@ const LENS_RESET_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'
 const SUN_RESET_KEYS = ['timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset'] as const;
 const SUN_INTENSITY_RESET_KEYS = ['intensity'] as const;
 /** Céu e atmosfera: só o que o painel edita (a sombra de nuvem fica em Sombras). */
-const CLOUD_RESET_KEYS = ['density', 'variety', 'cirrus', 'baseHeight', 'thickness', 'offsetX', 'offsetZ'] as const;
+const CLOUD_RESET_KEYS = ['auto', 'density', 'variety', 'cirrus', 'baseHeight', 'thickness', 'offsetX', 'offsetZ'] as const;
 const WIND_RESET_KEYS = ['strength', 'direction'] as const;
 const FOG_RESET_KEYS = ['density', 'height', 'steps'] as const;
 const SKY_SUN_RESET_KEYS = ['moonIntensity', 'moonSize', 'starBrightness'] as const;
@@ -156,6 +156,7 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
   if (section === 'atmosphere') {
     return atmospherePatch({
       clouds: {
+        auto: DEFAULT_RENDER_CLOUDS.auto,
         density: DEFAULT_RENDER_CLOUDS.density,
         variety: DEFAULT_RENDER_CLOUDS.variety,
         cirrus: DEFAULT_RENDER_CLOUDS.cirrus,

@@ -34,7 +34,7 @@ const ATMOSPHERE_KEYS = [
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade',
 ] as const;
 const SUN_KEYS = ['intensity', 'moonIntensity', 'moonSize', 'starBrightness'] as const;
-const CLOUDS_KEYS = ['density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ'] as const;
+const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ'] as const;
 const WIND_KEYS = ['strength', 'direction'] as const;
 const FOG_KEYS = ['density', 'height', 'steps'] as const;
 const SKY_KEYS = ['mode', 'updateInterval', 'horizonPlate', 'horizonRotation', 'skybox'] as const;
@@ -77,7 +77,12 @@ export function cleanRenderSettings(value: unknown): WireObject {
   if (isObj(out.atmosphere)) {
     const a = pick(out.atmosphere, ATMOSPHERE_KEYS);
     mapChild(a, 'sun', (v) => pick(v, SUN_KEYS));
-    mapChild(a, 'clouds', (v) => pick(v, CLOUDS_KEYS));
+    mapChild(a, 'clouds', (v) => {
+      const clouds = pick(v, CLOUDS_KEYS);
+      // Espelha o `skip_serializing_if`/`serde(default)` do Rust: `false` não entra no fio.
+      if (clouds.auto === false) delete clouds.auto;
+      return clouds;
+    });
     mapChild(a, 'wind', (v) => pick(v, WIND_KEYS));
     mapChild(a, 'fog', (v) => pick(v, FOG_KEYS));
     mapChild(a, 'sky', (v) => {

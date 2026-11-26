@@ -45,6 +45,11 @@ e precipitação) com manchas de 1–3 km, perfil por tipo (estrato/cúmulo/cúm
 volume Perlin-Worley 128³ (ganho 1,25) e erosão pelo detalhe 32³ com curl; a base escura vem do
 ganho de precipitação (o canal R do weather virou o tipo). Detalhes em `W28-N3-tipos.md`.
 
+**W28-N5 (2026-11-25):** `atmosphere.clouds.auto = true` (aditivo; ausente = false) passa a modular
+`density`/`variety`/`cirrus` pela hora, data e latitude em `climate::effective_clouds_for`; com o campo
+desligado os valores manuais e o `settingsHash` continuam exatamente os de antes. A regra e os literais
+estão em `W28-clima.md`.
+
 ## Decisões em aberto (3 linhas)
 1. Laje **horizontal local** em vez de casca esférica: o céu esférico é do `sky_gpu`; nuvens locais
    ficam coerentes com offsets de até ±20 km do contrato e com ray marching barato.
