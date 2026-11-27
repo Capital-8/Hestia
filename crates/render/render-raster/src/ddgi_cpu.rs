@@ -7,8 +7,8 @@
 use std::f32::consts::TAU;
 
 use crate::params::{
-    DDGI_ATLAS_COLS, DDGI_DEPTH_TILE, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z, DDGI_IRRAD_TILE, DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M, DDGI_MULTIBOUNCE_GAIN,
-    DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
+    DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_TILE, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z, DDGI_IRRAD_TILE, DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M,
+    DDGI_MULTIBOUNCE_GAIN, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
 };
 
 /// Grade cartesiana 3D de sondas em espaço de mundo (Z-up).
@@ -34,8 +34,17 @@ impl DdgiGrid {
     #[must_use]
     pub fn from_scene(bounds: ([f32; 3], [f32; 3]), camera_pos: [f32; 3]) -> Self {
         let counts = [DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z];
-        let pads = [DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M];
         let valid_bounds = (0..3).all(|c| bounds.0[c].is_finite() && bounds.1[c].is_finite() && bounds.1[c] > bounds.0[c]);
+        // spec: ficha W64 §volume — folga vertical de pelo menos um passo nas duas pontas (a face de
+        // topo/fundo da cena nunca fica na última camada de sondas). Como o passo é
+        // (extensão + 2·folga)/passos, `folga ≥ passo` tem ponto fixo exato `folga = extensão/(passos−2)`.
+        let z_spans = (counts[2] - 1) as f32;
+        let pad_z = if valid_bounds {
+            DDGI_VOLUME_PAD_Z_M.max((bounds.1[2] - bounds.0[2]) / (z_spans - 2.0).max(1.0))
+        } else {
+            DDGI_VOLUME_PAD_Z_M
+        };
+        let pads = [DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_XY_M, pad_z];
 
         let mut spacing = [DDGI_MIN_SPACING_M; 3];
         let mut origin = [0.0_f32; 3];
@@ -229,6 +238,167 @@ pub const fn multibounce_effective_gain(albedo: f32) -> f32 {
     albedo * DDGI_MULTIBOUNCE_GAIN
 }
 
+/// Sonda de entrada do espelho da composição (`ddgi_composite.wgsl::eval_ddgi`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProbeSample {
+    /// Posição de mundo da sonda (base da grade + deslocamento de realocação).
+    pub position: [f32; 3],
+    /// Irradiância linear `E/π` (já fora da curva γ).
+    pub irradiance: [f32; 3],
+    /// Momentos `E[d], E[d²]` do atlas de profundidade na direção da amostra.
+    pub depth_moments: [f32; 2],
+    /// `probe_offsets.w > 0.5` no shader (só fica `false` a sonda presa que não conseguiu escapar).
+    pub active: bool,
+}
+
+// spec: ficha W37 §composição — piso de variância do teste de Chebyshev (0,012), igual ao WGSL.
+const COMPOSITE_CHEBYSHEV_VARIANCE_FLOOR: f32 = 0.012;
+// spec: ficha W37 §composição — suavização das sondas com pouco peso (0,12), igual ao WGSL.
+const COMPOSITE_CRUSH: f32 = 0.12;
+// spec: ficha W37 §composição — peso abaixo do qual a sonda não entra na soma (1e-5), igual ao WGSL.
+const COMPOSITE_WEIGHT_EPS: f32 = 1e-5;
+
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Espelho da composição de 8 sondas do `ddgi_composite.wgsl` (sem GPU).
+///
+/// `probes` vêm na ordem `i = x + 2y + 4z` da célula que contém `sample_pos` (já com o viés do
+/// shader). Aplica peso trilinear, janela de frente (`plane_gate`), peso de costas, Chebyshev,
+/// `crush` e normalização. Quando o peso final de todas some, usa a média das sondas **de frente**
+/// (sem o Chebyshev, a luz rebatida do lado de dentro da laje); sem nenhuma, devolve `sky_fallback`
+/// (o preenchimento SH de céu) em vez de preto — é a regra que impede a face de baixo de apagar.
+#[must_use]
+pub fn composite_irradiance(
+    sample_pos: [f32; 3],
+    normal: [f32; 3],
+    geom_normal: [f32; 3],
+    grid: &DdgiGrid,
+    probes: &[ProbeSample; 8],
+    sky_fallback: [f32; 3],
+) -> [f32; 3] {
+    let rel: [f32; 3] = std::array::from_fn(|axis| (sample_pos[axis] - grid.origin[axis]) / grid.spacing[axis]);
+    let base: [i32; 3] = std::array::from_fn(|axis| (rel[axis].floor() as i32).clamp(0, grid.counts[axis] as i32 - 2));
+    let alpha: [f32; 3] = std::array::from_fn(|axis| (rel[axis] - base[axis] as f32).clamp(0.0, 1.0));
+    let mut sum = [0.0_f32; 3];
+    let mut sum_w = 0.0_f32;
+    let mut front_sum = [0.0_f32; 3];
+    let mut front_w = 0.0_f32;
+    for (i, probe) in probes.iter().enumerate() {
+        if !probe.active {
+            continue;
+        }
+        let off = [(i & 1) as u32, ((i >> 1) & 1) as u32, ((i >> 2) & 1) as u32];
+        let trilinear = (0..3).map(|axis| if off[axis] == 1 { alpha[axis] } else { 1.0 - alpha[axis] }).product::<f32>();
+        let to_probe = [
+            probe.position[0] - sample_pos[0],
+            probe.position[1] - sample_pos[1],
+            probe.position[2] - sample_pos[2],
+        ];
+        let dist = dot3(to_probe, to_probe).sqrt().max(1e-4);
+        let dir_to_probe = [to_probe[0] / dist, to_probe[1] / dist, to_probe[2] / dist];
+        let front_plane = ((dot3(dir_to_probe, geom_normal) + 0.15) / 0.20).clamp(0.0, 1.0);
+        let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
+        let smooth_back = (dot3(dir_to_probe, normal) * 0.5 + 0.5).max(0.0);
+        let gate = smooth_back * smooth_back * plane_gate;
+        let mut w = gate;
+        let front_weight = gate * trilinear;
+        if front_weight > 1e-6 {
+            for (axis, channel) in front_sum.iter_mut().enumerate() {
+                *channel += probe.irradiance[axis] * front_weight;
+            }
+            front_w += front_weight;
+        }
+        if dist > probe.depth_moments[0] {
+            let variance = (probe.depth_moments[1] - probe.depth_moments[0] * probe.depth_moments[0]).max(COMPOSITE_CHEBYSHEV_VARIANCE_FLOOR);
+            let delta = dist - probe.depth_moments[0];
+            let cheb = variance / (variance + delta * delta);
+            w *= cheb * cheb * cheb;
+        }
+        if w < COMPOSITE_CRUSH {
+            w *= w / COMPOSITE_CRUSH;
+        }
+        w *= trilinear;
+        if w <= COMPOSITE_WEIGHT_EPS {
+            continue;
+        }
+        for (axis, channel) in sum.iter_mut().enumerate() {
+            *channel += probe.irradiance[axis] * w;
+        }
+        sum_w += w;
+    }
+    if sum_w <= 1e-6 {
+        if front_w > 1e-6 {
+            return [front_sum[0] / front_w, front_sum[1] / front_w, front_sum[2] / front_w];
+        }
+        return sky_fallback;
+    }
+    [sum[0] / sum_w, sum[1] / sum_w, sum[2] / sum_w]
+}
+
+/// Resultado da realocação de uma sonda presa em geometria (`ddgi_update.wgsl`, thread 0 do tile).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProbeRelocation {
+    /// Deslocamento somado à posição base da sonda (m).
+    pub offset: [f32; 3],
+    /// `false` só quando a sonda não conseguiu atravessar a face de costas mais próxima.
+    pub active: bool,
+}
+
+/// Espelho da realocação de sonda do `ddgi_update.wgsl`.
+///
+/// `rays` são os acertos do traço no formato `[dir.x, dir.y, dir.z, d]`, com `d < 0` para face de
+/// costas (`d = -0,2 · distância`) como em `ddgi_trace.wgsl`. A sonda com mais de
+/// [`DDGI_BACKFACE_THRESHOLD`] de costas anda na direção da face de costas mais próxima o suficiente
+/// para **atravessá-la** (`distância + min_front`) — o espaço livre fica do outro lado; o passo é
+/// limitado a ±[`DDGI_RELOCATE_MAX_FRAC`] do espaçamento. Se o limite do passo não chega a atravessar
+/// a face, a sonda continua inativa (aí não há substituta confiável).
+#[must_use]
+pub fn relocate_probe(rays: &[[f32; 4]], spacing: [f32; 3]) -> ProbeRelocation {
+    let count = rays.len().max(1) as f32;
+    let mut back_count = 0_u32;
+    let mut closest_back_t = f32::INFINITY;
+    let mut closest_back_dir = [0.0_f32; 3];
+    let mut closest_front_t = f32::INFINITY;
+    let mut closest_front_dir = [0.0_f32; 3];
+    for ray in rays {
+        let d = ray[3];
+        if d < 0.0 {
+            back_count += 1;
+            let bt = -d * 5.0;
+            if bt < closest_back_t {
+                closest_back_t = bt;
+                closest_back_dir = [ray[0], ray[1], ray[2]];
+            }
+        } else if d < closest_front_t {
+            closest_front_t = d;
+            closest_front_dir = [ray[0], ray[1], ray[2]];
+        }
+    }
+    let min_step = spacing[0].min(spacing[1]).min(spacing[2]);
+    let min_front = (min_step * 0.45).clamp(0.28, 0.55);
+    let limit: [f32; 3] = std::array::from_fn(|axis| spacing[axis] * DDGI_RELOCATE_MAX_FRAC);
+    let back_frac = back_count as f32 / count;
+    let mut offset = [0.0_f32; 3];
+    let mut crossed = back_frac <= DDGI_BACKFACE_THRESHOLD;
+    if back_frac > DDGI_BACKFACE_THRESHOLD {
+        let step = closest_back_t + min_front;
+        offset = [closest_back_dir[0] * step, closest_back_dir[1] * step, closest_back_dir[2] * step];
+        for axis in 0..3 {
+            offset[axis] = offset[axis].clamp(-limit[axis], limit[axis]);
+        }
+        crossed = dot3(offset, closest_back_dir) >= closest_back_t + 1e-3;
+    } else if closest_front_t < min_front && back_count == 0 {
+        let step = (min_front - closest_front_t).min(min_step * 0.25);
+        offset = [-closest_front_dir[0] * step, -closest_front_dir[1] * step, -closest_front_dir[2] * step];
+        for axis in 0..3 {
+            offset[axis] = offset[axis].clamp(-limit[axis], limit[axis]);
+        }
+    }
+    ProbeRelocation { offset, active: crossed }
+}
+
 /// Dimensões nominais dos atlas de irradiância e profundidade na GPU.
 #[must_use]
 pub const fn atlas_dimensions() -> ([u32; 2], [u32; 2]) {
@@ -299,6 +469,103 @@ mod tests {
             }
         }
         assert!(mean[0].hypot(mean[1]).hypot(mean[2]) < 0.1, "média esférica enviesada: {mean:?}");
+    }
+
+    #[test]
+    fn volume_cobre_o_telhado_da_cena1_com_folga_vertical() {
+        // cena1 (dono, 27/11/2026): AABB opaco do projeto, z de −0,19 (piso) a 3,673 (cumeeira).
+        // Passo vertical = (3,673 + 1,0 − (−0,19 − 1,0)) / 7 = 5,863 / 7 = 0,837571… (literal).
+        let grid = DdgiGrid::from_scene(([2.35, 0.49, -0.19], [9.87, 5.31, 3.673]), [6.0, 3.0, 1.5]);
+        assert!((grid.spacing[2] - 0.837_571).abs() < 1e-4, "{:?}", grid.spacing);
+        let z_lo = grid.origin[2];
+        let z_hi = z_lo + 7.0 * grid.spacing[2];
+        // Folga mínima de um passo vertical nas duas pontas: nenhuma face de topo/fundo fica no
+        // plano da última camada de sondas (o teto em 2,70–3,67 tem sonda viva abaixo e acima).
+        assert!(z_lo <= -0.19 - 0.837, "sem folga abaixo da cena: {z_lo}");
+        assert!(z_hi >= 3.673 + 0.837, "sem folga acima do telhado: {z_hi}");
+        assert!((z_lo - -1.19).abs() < 1e-4, "{z_lo}");
+        assert!((z_hi - 4.673).abs() < 1e-3, "{z_hi}");
+
+        // Prédio de 12 m: a folga fixa de 1 m não daria um passo; o ponto fixo dá 12/5 = 2,4 m por
+        // ponta (passo vertical de 2,4 m), então topo e base ficam uma camada inteira dentro do volume.
+        let tall = DdgiGrid::from_scene(([0.0, 0.0, 0.0], [10.0, 10.0, 12.0]), [5.0, 5.0, 1.5]);
+        assert!((tall.spacing[2] - 2.4).abs() < 1e-4, "{:?}", tall.spacing);
+        assert!((tall.origin[2] - -2.4).abs() < 1e-4, "{:?}", tall.origin);
+        assert!((tall.origin[2] + 7.0 * tall.spacing[2] - 14.4).abs() < 1e-3);
+    }
+
+    #[test]
+    fn sonda_dentro_da_laje_e_realocada_para_fora() {
+        // Grade da cena1: passo menor 0,588127 → min_front = max(0,588127·0,45; 0,28) = 0,28.
+        let spacing = [0.767_728, 0.588_127, 0.837_612];
+        // Sonda a 1,3 cm da face de costas mais próxima (camada de cima da laje do telhado):
+        // como no `ddgi_trace.wgsl`, d = −0,2·distância ⇒ d = −0,0026.
+        let rays = [[0.0, 0.0, 1.0, -0.0026], [0.0, 0.0, -1.0, -0.2], [1.0, 0.0, 0.0, 200.0], [0.0, 1.0, 0.0, 200.0]];
+        let moved = relocate_probe(&rays, spacing);
+        // offset z = distância + min_front = 0,013 + 0,28 = 0,293; limite z = 0,837612·0,45 = 0,376925.
+        assert!((moved.offset[2] - 0.293).abs() < 1e-4, "{:?}", moved.offset);
+        assert_eq!(moved.offset[0], 0.0);
+        assert!(moved.active, "sonda realocada para fora da laje deve voltar a valer");
+        // Base da camada 2,998 + 0,293 = 3,291: acima do topo da cobertura (3,011 no ponto medido).
+        assert!(2.998 + moved.offset[2] > 3.011);
+
+        // Sólido mais grosso que o limite do passo (60 cm): não atravessa e continua inativa.
+        let thick = [[0.0, 0.0, 1.0, -0.12], [0.0, 0.0, -1.0, -0.2], [1.0, 0.0, 0.0, 200.0], [0.0, 1.0, 0.0, 200.0]];
+        let stuck = relocate_probe(&thick, spacing);
+        assert!((stuck.offset[2] - 0.376_925).abs() < 1e-4, "{:?}", stuck.offset);
+        assert!(!stuck.active);
+    }
+
+    #[test]
+    fn amostra_sob_a_laje_recebe_luz_do_piso() {
+        // Célula 2×2×2 de 1 m: ponto em (0,5; 0,5; 0,5) sob a laje (normal e face para baixo).
+        // Camada de cima inativa (sonda dentro da laje); camada de baixo é o piso iluminado.
+        let grid = DdgiGrid {
+            origin: [0.0, 0.0, 0.0],
+            spacing: [1.0, 1.0, 1.0],
+            counts: [2, 2, 2],
+        };
+        let lit_floor = [0.4, 0.4, 0.4];
+        let mut probes = [ProbeSample {
+            position: [0.0, 0.0, 0.0],
+            irradiance: lit_floor,
+            depth_moments: [10.0, 100.0],
+            active: true,
+        }; 8];
+        for (i, probe) in probes.iter_mut().enumerate() {
+            let off = [(i & 1) as f32, ((i >> 1) & 1) as f32, ((i >> 2) & 1) as f32];
+            probe.position = off;
+            if off[2] > 0.5 {
+                probe.active = false;
+                probe.irradiance = [0.0, 0.0, 0.0];
+                probe.depth_moments = [0.2, 0.04];
+            }
+        }
+        let point = [0.5, 0.5, 0.5];
+        let normal = [0.0, 0.0, -1.0];
+        let fallback = [0.02, 0.03, 0.05];
+        let irr = composite_irradiance(point, normal, normal, &grid, &probes, fallback);
+        // As quatro sondas do piso (E/π = 0,4) normalizam para exatamente 0,4.
+        for axis in 0..3 {
+            assert!((irr[axis] - 0.4).abs() < 1e-5, "amostra sob a laje apagou: {irr:?}");
+        }
+
+        // Sondas do piso ativas, mas com o Chebyshev rejeitando todas (momentos curtos: dist > E[d]):
+        // o piso de emergência das sondas de frente devolve a luz rebatida do piso, não preto.
+        for probe in &mut probes[..4] {
+            probe.depth_moments = [0.05, 0.0025];
+        }
+        let rescued = composite_irradiance(point, normal, normal, &grid, &probes, fallback);
+        for axis in 0..3 {
+            assert!((rescued[axis] - 0.4).abs() < 1e-5, "Chebyshev não pode apagar o piso: {rescued:?}");
+        }
+
+        // Célula inteira inativa: devolve o preenchimento SH de céu, nunca preto.
+        for probe in &mut probes {
+            probe.active = false;
+            probe.irradiance = [0.0, 0.0, 0.0];
+        }
+        assert_eq!(composite_irradiance(point, normal, normal, &grid, &probes, fallback), fallback);
     }
 
     #[test]

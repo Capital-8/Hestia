@@ -188,13 +188,19 @@ fn cs_ddgi_depth(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
         let min_step = min(min(ddgi.grid_spacing.x, ddgi.grid_spacing.y), ddgi.grid_spacing.z);
         let min_front = clamp(min_step * 0.45, 0.28, 0.55);
         if (back_frac > DDGI_BACKFACE_THRESHOLD) {
-            offset = offset + closest_back_dir * min(closest_back_t + min_front, min_step * 0.45);
+            // Atravessa a face de costas mais próxima (o espaço livre fica do outro lado): a sonda
+            // sai de dentro da laje/parede em vez de ficar inativa sem substituta.
+            offset = offset + closest_back_dir * (closest_back_t + min_front);
         } else if (closest_front_t < min_front && back_count == 0u) {
             offset = offset - closest_front_dir * min(min_front - closest_front_t, min_step * 0.25);
         }
         offset = clamp(offset, -limit, limit);
+        // Só fica inativa a sonda que continua presa: o passo limitado não chegou a atravessar a
+        // face de costas (sólido mais grosso que ±0,45 do espaçamento). Uma sonda realocada para
+        // fora volta a valer no mesmo passo, sem célula morta no teto/laje.
+        let crossed = back_frac <= DDGI_BACKFACE_THRESHOLD || dot(offset, closest_back_dir) >= closest_back_t + 1e-3;
         let next_count = min(abs(probe_offsets[probe_idx].w) + 1.0, 48.0);
-        let active_state = select(next_count, -next_count, back_frac > 0.15);
+        let active_state = select(next_count, -next_count, !crossed);
         probe_offsets[probe_idx] = vec4<f32>(offset, active_state);
     }
 }

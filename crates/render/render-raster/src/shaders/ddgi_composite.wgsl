@@ -150,7 +150,11 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     let gy = i32(ddgi.grid_counts.y);
     var sum_irr = vec3<f32>(0.0);
     var sum_w = 0.0;
-    var any_init = false;
+    // Piso de emergência: média das sondas **de frente** (sem o Chebyshev), usada só quando o peso
+    // final de todas some. É o que impede a face de baixo da laje de apagar quando o teste de
+    // profundidade rejeita todas as sondas; a janela de frente continua barrando vazamento pela laje.
+    var front_irr = vec3<f32>(0.0);
+    var front_w = 0.0;
 
     let oct_n = oct_encode_comp(normalize(normal));
     let u_n = 1.0 + (oct_n.x * 0.5 + 0.5) * f32(DDGI_IRRAD_INNER);
@@ -163,9 +167,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let p_coord = base + off;
         let probe_idx = u32((p_coord.z * gy + p_coord.y) * gx + p_coord.x);
         let po = probe_offsets[probe_idx];
-        if (abs(po.w) > 0.5) {
-            any_init = true;
-        }
+        // Sonda inativa (dentro de geometria e sem realocação que a libertasse) não contribui.
         if (po.w <= 0.5) {
             continue;
         }
@@ -183,7 +185,19 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let front_plane = clamp((dot(dir_unbias, geom_n) + 0.15) / 0.20, 0.0, 1.0);
         let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
         let smooth_back = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
-        var w = (smooth_back * smooth_back) * plane_gate;
+        let gate = (smooth_back * smooth_back) * plane_gate;
+        var w = gate;
+
+        let col_i = probe_idx % irrad_cols;
+        let row_i = probe_idx / irrad_cols;
+        let uv_i = vec2<f32>(f32(col_i * ddgi.atlas.z) + u_n, f32(row_i * ddgi.atlas.z) + v_n) * inv_irrad_size;
+        let irr_enc = max(textureSampleLevel(ddgi_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
+        let irr = irr_enc * irr_enc;
+        let front_weight = gate * trilinear;
+        if (front_weight > 1e-6) {
+            front_irr = front_irr + irr * front_weight;
+            front_w = front_w + front_weight;
+        }
 
         let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
         let moments = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0).rg;
@@ -202,18 +216,19 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         if (w <= 1e-5) {
             continue;
         }
-
-        let col_i = probe_idx % irrad_cols;
-        let row_i = probe_idx / irrad_cols;
-        let uv_i = vec2<f32>(f32(col_i * ddgi.atlas.z) + u_n, f32(row_i * ddgi.atlas.z) + v_n) * inv_irrad_size;
-        let irr_enc = max(textureSampleLevel(ddgi_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
-        let irr = irr_enc * irr_enc;
         sum_irr = sum_irr + irr * w;
         sum_w = sum_w + w;
     }
 
     if (sum_w <= 1e-6) {
-        return select(sh9_fallback(bent), vec3<f32>(0.0), any_init);
+        // Nenhuma sonda sobreviveu ao peso final (Chebyshev/crush/inativas): usa a média das sondas
+        // de frente, que é a luz rebatida visível do lado de dentro da laje. Sem nenhuma sonda de
+        // frente, o preenchimento SH de céu no `bent` é o piso — nunca preto numa superfície que
+        // recebe luz. O AO do G-buffer continua multiplicando este valor no fim do passe.
+        if (front_w > 1e-6) {
+            return front_irr / front_w;
+        }
+        return sh9_fallback(bent);
     }
     let ddgi_irr = sum_irr / sum_w;
     if (fade >= 1.0) {

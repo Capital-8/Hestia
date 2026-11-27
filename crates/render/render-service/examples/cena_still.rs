@@ -55,7 +55,12 @@ fn main() {
     let saida = |nome: &str, f: &render_service::frame_graph::Frame| {
         let caminho = pasta.join(nome);
         render_post::write_png_atomic_srgb_overwriting(&caminho, f.width, f.height, &f.pixels).expect("png");
-        println!("{nome}: lum={:.1}/255 ev={:?} -> {}", luminancia(&f.pixels), f.stats.exposure_ev, caminho.display());
+        println!(
+            "{nome}: lum={:.1}/255 ev={:?} -> {}",
+            luminancia(&f.pixels),
+            f.stats.exposure_ev,
+            caminho.display()
+        );
     };
     saida("previa.png", &previa);
     let captura = graph.run_capture_frame(&scene, &scene.camera, &settings).expect("captura");
