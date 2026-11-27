@@ -94,7 +94,7 @@ export function completarMapasDaBiblioteca<T extends SceneContent>(
       repetir: mapeamento.repeat,
     }, opcoes.catalogo, opcoes.base);
     if (!r) return m;
-    const extras = r.campos.textures.filter((t) => t.slot !== 'color' && !existentes.has(t.slot));
+    const extras = (r.campos.textures ?? []).filter((t) => t.slot !== 'color' && !existentes.has(t.slot));
     if (extras.length === 0) return m;
     const usados = new Set(extras.map((t) => t.textureId));
     for (const t of r.texturas) if (usados.has(t.id)) texturas.set(t.id, t);

@@ -169,6 +169,7 @@ class FrotaFalsa {
         largura: 1920,
         altura: 1080,
         webgpu: null,
+        versaoBackend: 'teste',
       },
       get aberto() {
         return aberto;
