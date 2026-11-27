@@ -31,7 +31,7 @@ const VEC3 = ['x', 'y', 'z'] as const;
 const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens'] as const;
 const ATMOSPHERE_KEYS = [
   'timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset',
-  'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade',
+  'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade', 'volumetric',
 ] as const;
 const SUN_KEYS = ['intensity', 'moonIntensity', 'moonSize', 'starBrightness'] as const;
 const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseHeight', 'thickness', 'offsetX', 'offsetZ'] as const;
@@ -48,6 +48,7 @@ const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture',
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
 const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
+const VOLUMETRIC_KEYS = ['enabled', 'intensity'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
 const LIMIT_KEYS = ['maxEntities', 'maxTriangles', 'maxVerticesPerMesh', 'maxSnapshotBytes', 'maxDeltaBytes', 'maxTextureDim'] as const;
 const TEXTURE_KEYS = ['maxDimension', 'formats', 'mips', 'compressed', 'decode', 'cache', 'downscale'] as const;
@@ -92,6 +93,13 @@ export function cleanRenderSettings(value: unknown): WireObject {
     });
     mapChild(a, 'exposure', (v) => pick(v, EXPOSURE_KEYS));
     mapChild(a, 'grade', (v) => pick(v, GRADE_KEYS));
+    // `#[serde(default)]` do bloco de volumétrico: presente, o Rust materializa os dois campos.
+    mapChild(a, 'volumetric', (v) => {
+      const volumetric = pick(v, VOLUMETRIC_KEYS);
+      volumetric.enabled ??= true;
+      volumetric.intensity ??= 0.5;
+      return volumetric;
+    });
     out.atmosphere = a;
   }
   mapChild(out, 'quality', (v) => pick(v, QUALITY_KEYS));

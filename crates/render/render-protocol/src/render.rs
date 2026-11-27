@@ -270,6 +270,27 @@ pub struct FogSettings {
     pub steps: i64,
 }
 
+/// Raios de sol volumétricos (ficha W59). Aditivo ao settings: ausente = ligado com intensidade
+/// `0,5` (densidade padrão da W58) e o hash canônico antigo não muda.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumetricSettings {
+    #[serde(default = "default_volumetric_enabled")]
+    pub enabled: bool,
+    #[serde(default = "default_volumetric_intensity")]
+    pub intensity: f64,
+}
+
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.enabled` (SCHEMAS §1.1).
+const fn default_volumetric_enabled() -> bool {
+    true
+}
+
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
+const fn default_volumetric_intensity() -> f64 {
+    0.5
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkyboxSettings {
@@ -347,6 +368,9 @@ pub struct AtmosphereSettings {
     pub sky: SkySettings,
     pub exposure: ExposureSettings,
     pub grade: GradeSettings,
+    /// Raios de sol (ficha W59): aditivo, ausente = ligado com densidade padrão da W58.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volumetric: Option<VolumetricSettings>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -478,6 +502,10 @@ impl RenderSettings {
         range("fog.height", a.fog.height, 1.0, 500.0)?;
         if a.fog.steps != 0 && !(8..=96).contains(&a.fog.steps) {
             return Err(ProtocolError::invalid_settings("settings.fog.steps must be 0 (auto) or 8..=96"));
+        }
+
+        if let Some(volumetric) = &a.volumetric {
+            range("volumetric.intensity", volumetric.intensity, 0.0, 1.0)?;
         }
 
         range("sky.updateInterval", a.sky.update_interval, 0.0, 2.0)?;

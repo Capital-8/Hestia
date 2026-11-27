@@ -16,6 +16,7 @@ import {
   DEFAULT_RENDER_LENS,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
+  DEFAULT_RENDER_VOLUMETRIC,
   DEFAULT_RENDER_WIND,
   type ProjectRender,
   type RenderCloudSettings,
@@ -27,6 +28,7 @@ import {
   type RenderLensSettings,
   type RenderShadowsSettings,
   type RenderSunSettings,
+  type RenderVolumetricSettings,
   type RenderWindSettings,
 } from '@hestia/model';
 import { countChanged } from './reset.ts';
@@ -64,6 +66,7 @@ export function atmospherePatch(patch: {
   wind?: Partial<RenderWindSettings>;
   fog?: Partial<RenderFogSettings>;
   sun?: Partial<RenderSunSettings>;
+  volumetric?: Partial<RenderVolumetricSettings>;
 }): RenderDeepPartial<ProjectRender> {
   return { atmosphere: patch };
 }
@@ -86,6 +89,7 @@ const CLOUD_RESET_KEYS = ['auto', 'density', 'variety', 'cirrus', 'baseHeight', 
 const WIND_RESET_KEYS = ['strength', 'direction'] as const;
 const FOG_RESET_KEYS = ['density', 'height', 'steps'] as const;
 const SKY_SUN_RESET_KEYS = ['moonIntensity', 'moonSize', 'starBrightness'] as const;
+const VOLUMETRIC_RESET_KEYS = ['enabled', 'intensity'] as const;
 
 interface RenderSectionSlice {
   shadows: RenderShadowsSettings;
@@ -105,6 +109,7 @@ interface RenderSectionSlice {
     | 'clouds'
     | 'wind'
     | 'fog'
+    | 'volumetric'
   >;
 }
 
@@ -123,7 +128,8 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
       countChanged(render.atmosphere.clouds, DEFAULT_RENDER_CLOUDS, CLOUD_RESET_KEYS) +
       countChanged(render.atmosphere.wind, DEFAULT_RENDER_WIND, WIND_RESET_KEYS) +
       countChanged(render.atmosphere.fog, DEFAULT_RENDER_FOG, FOG_RESET_KEYS) +
-      countChanged(render.atmosphere.sun, DEFAULT_RENDER_SUN, SKY_SUN_RESET_KEYS)
+      countChanged(render.atmosphere.sun, DEFAULT_RENDER_SUN, SKY_SUN_RESET_KEYS) +
+      countChanged(render.atmosphere.volumetric ?? DEFAULT_RENDER_VOLUMETRIC, DEFAULT_RENDER_VOLUMETRIC, VOLUMETRIC_RESET_KEYS)
     );
   }
   return (
@@ -172,6 +178,7 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
         moonSize: DEFAULT_RENDER_SUN.moonSize,
         starBrightness: DEFAULT_RENDER_SUN.starBrightness,
       },
+      volumetric: { enabled: DEFAULT_RENDER_VOLUMETRIC.enabled, intensity: DEFAULT_RENDER_VOLUMETRIC.intensity },
     });
   }
   return {

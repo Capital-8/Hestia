@@ -29,6 +29,26 @@ pub const VOLUMETRIC_MAX_DIST_M: f32 = 20.0;
 // fonte: W58 (2026-11-27) — diag `h1730` com véus fortes no padrão de interior.
 pub const VOLUMETRIC_OUTDOOR_FACTOR: f32 = 0.15;
 
+/// Intensidade padrão do setting (`0,5` = densidade padrão da W58).
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
+pub const VOLUMETRIC_INTENSITY_DEFAULT: f32 = 0.5;
+/// Teto da intensidade no contrato (`0..1`).
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
+pub const VOLUMETRIC_INTENSITY_MAX: f32 = 1.0;
+/// Fator de densidade no topo da intensidade: `1,0` = 2× a densidade padrão (mapeamento linear).
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
+pub const VOLUMETRIC_INTENSITY_DENSITY_FACTOR: f32 = 2.0;
+
+/// Densidade efetiva a partir do setting (`0` ⇒ o `record` devolve cedo e o passe não roda).
+#[must_use]
+pub fn density_for_setting(enabled: bool, intensity: f32) -> f32 {
+    if !enabled || !intensity.is_finite() || intensity <= 0.0 {
+        0.0
+    } else {
+        VOLUMETRIC_DENSITY_DEFAULT * VOLUMETRIC_INTENSITY_DENSITY_FACTOR * intensity.min(VOLUMETRIC_INTENSITY_MAX)
+    }
+}
+
 /// `true` quando há uma cobertura (teto/laje) acima da câmera: alguma caixa `[minx,miny,minz,maxx,maxy,maxz]`
 /// cobre o XY da câmera e começa entre 0,3 m e 15 m acima dela.
 #[must_use]
@@ -398,6 +418,21 @@ mod tests {
         assert_eq!(half_size(1281, 721), (641, 361));
         assert_eq!(half_size(1, 1), (1, 1));
         assert_eq!(VolumetricPass::texture_bytes(1920, 1080), 960 * 540 * 8);
+    }
+
+    #[test]
+    fn intensidade_mapeia_linear_para_0_a_2x_e_zero_nao_roda() {
+        // Valores literais: densidade padrão da W58 = 0,012/m; 0,5 = 1×; 1 = 2×; 0,25 = 0,5×.
+        assert_eq!(density_for_setting(true, 0.5), 0.012);
+        assert_eq!(density_for_setting(true, 1.0), 0.024);
+        assert_eq!(density_for_setting(true, 0.25), 0.006);
+        assert_eq!(density_for_setting(true, 0.0), 0.0, "intensidade 0 desliga o passe");
+        assert_eq!(density_for_setting(false, 0.5), 0.0, "interruptor desligado desliga o passe");
+        assert_eq!(density_for_setting(true, 2.0), 0.024, "acima de 1 fica no teto de 2×");
+        assert_eq!(density_for_setting(true, f32::NAN), 0.0, "NaN não liga o passe");
+        assert_eq!(density_for_setting(true, f32::INFINITY), 0.0, "Inf não liga o passe");
+        assert_eq!(VOLUMETRIC_INTENSITY_DEFAULT, 0.5);
+        assert_eq!(VOLUMETRIC_INTENSITY_MAX, 1.0);
     }
 
     #[test]

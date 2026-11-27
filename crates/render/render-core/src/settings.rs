@@ -183,6 +183,59 @@ fn range(field: &str, value: f64, min: f64, max: f64, push: &mut dyn FnMut(&str,
     }
 }
 
+/// Raios de sol volumétricos ligados por padrão quando o bloco está ausente.
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric` (SCHEMAS §1.1); ausente preserva a W58.
+pub const VOLUMETRIC_ENABLED_DEFAULT: bool = true;
+/// Intensidade padrão: `0,5` = densidade padrão da W58 (o eixo 0…1 mapeia para 0…2×).
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
+pub const VOLUMETRIC_INTENSITY_DEFAULT: f64 = 0.5;
+/// Piso da intensidade (`0` desliga o passe no serviço).
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
+pub const VOLUMETRIC_INTENSITY_MIN: f64 = 0.0;
+/// Teto da intensidade (`1` = 2× a densidade padrão).
+// spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
+pub const VOLUMETRIC_INTENSITY_MAX: f64 = 1.0;
+
+/// Raios de sol volumétricos (ficha W59). Aditivo: ausente = ligado com intensidade `0,5` — o
+/// comportamento da W58 — e o JSON canônico (logo o `settingsHash`) antigo não muda.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumetricSettings {
+    #[serde(default = "de_volumetric_enabled_default")]
+    pub enabled: bool,
+    #[serde(default = "de_volumetric_intensity_default")]
+    pub intensity: f64,
+}
+
+const fn de_volumetric_enabled_default() -> bool {
+    VOLUMETRIC_ENABLED_DEFAULT
+}
+
+const fn de_volumetric_intensity_default() -> f64 {
+    VOLUMETRIC_INTENSITY_DEFAULT
+}
+
+impl Default for VolumetricSettings {
+    fn default() -> Self {
+        Self {
+            enabled: VOLUMETRIC_ENABLED_DEFAULT,
+            intensity: VOLUMETRIC_INTENSITY_DEFAULT,
+        }
+    }
+}
+
+impl VolumetricSettings {
+    fn validate(&self, push: &mut dyn FnMut(&str, String)) {
+        range(
+            "atmosphere.volumetric.intensity",
+            self.intensity,
+            VOLUMETRIC_INTENSITY_MIN,
+            VOLUMETRIC_INTENSITY_MAX,
+            push,
+        );
+    }
+}
+
 /// Atmosfera completa (`SCHEMAS §1.1`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,6 +254,9 @@ pub struct Atmosphere {
     pub sky: Sky,
     pub exposure: Exposure,
     pub grade: Grade,
+    /// Raios de sol (ficha W59). Aditivo: ausente = ligado com densidade padrão da W58 e hash antigo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volumetric: Option<VolumetricSettings>,
 }
 
 impl Default for Atmosphere {
@@ -219,6 +275,7 @@ impl Default for Atmosphere {
             sky: Sky::default(),
             exposure: Exposure::default(),
             grade: Grade::default(),
+            volumetric: None,
         }
     }
 }
@@ -242,6 +299,21 @@ impl Atmosphere {
         self.sky.validate(push);
         self.exposure.validate(push);
         self.grade.validate(push);
+        if let Some(volumetric) = &self.volumetric {
+            volumetric.validate(push);
+        }
+    }
+
+    /// Raios de sol efetivamente ligados: o campo aditivo quando presente; senão o padrão da W58.
+    #[must_use]
+    pub fn volumetric_enabled(&self) -> bool {
+        self.volumetric.as_ref().map_or(VOLUMETRIC_ENABLED_DEFAULT, |volumetric| volumetric.enabled)
+    }
+
+    /// Intensidade efetiva (`0,5` = densidade padrão) quando o bloco está ausente.
+    #[must_use]
+    pub fn volumetric_intensity(&self) -> f64 {
+        self.volumetric.as_ref().map_or(VOLUMETRIC_INTENSITY_DEFAULT, |volumetric| volumetric.intensity)
     }
 }
 
@@ -1048,6 +1120,50 @@ mod tests {
         contradictory.atmosphere.exposure.auto = false;
         contradictory.atmosphere.exposure.mode = Some(ExposureMode::Interior);
         assert!(contradictory.validate().iter().any(|issue| issue.field == "atmosphere.exposure.mode"));
+    }
+
+    /// W59: `atmosphere.volumetric` é aditivo; ausente = ligado com intensidade 0,5 (densidade
+    /// padrão da W58) e o hash de ouro continua o mesmo.
+    #[test]
+    fn volumetrico_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.atmosphere.volumetric, None, "ausente no fio");
+        assert!(settings.atmosphere.volumetric_enabled(), "ausente = ligado");
+        assert_eq!(settings.atmosphere.volumetric_intensity(), 0.5, "ausente = densidade padrão");
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "sem volumetric o hash de ouro não muda");
+        assert!(!settings.to_canonical_string().contains("\"volumetric\""), "ausente não entra no canônico");
+        assert_eq!(settings.validate(), Vec::new());
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["atmosphere"]["volumetric"] = serde_json::json!({ "enabled": true, "intensity": 0.25 });
+        let quarter = RenderSettings::from_json_str(&value.to_string()).expect("volumetric presente");
+        let volumetric = quarter.atmosphere.volumetric.clone().expect("bloco presente");
+        assert!(volumetric.enabled);
+        assert_eq!(volumetric.intensity, 0.25);
+        assert_eq!(quarter.validate(), Vec::new());
+        assert!(quarter.to_canonical_string().contains("\"volumetric\":{\"enabled\":true,\"intensity\":0.25}"));
+        assert_ne!(quarter.settings_hash(), LEGACY_HASH, "volumetric presente muda o hash");
+
+        // Objeto presente sem campos usa os defaults do schema (mesmo comportamento da W58).
+        let mut partial: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        partial["atmosphere"]["volumetric"] = serde_json::json!({});
+        let partial = RenderSettings::from_json_str(&partial.to_string()).expect("bloco vazio");
+        assert!(partial.atmosphere.volumetric_enabled());
+        assert_eq!(partial.atmosphere.volumetric_intensity(), 0.5);
+        assert_eq!(partial.validate(), Vec::new());
+
+        // `intensity = 0` é válido e desliga o passe no serviço; 1,5 é recusado sem clamp.
+        let mut zero: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        zero["atmosphere"]["volumetric"] = serde_json::json!({ "enabled": true, "intensity": 0.0 });
+        let zero = RenderSettings::from_json_str(&zero.to_string()).expect("intensity 0");
+        assert_eq!(zero.atmosphere.volumetric_intensity(), 0.0);
+        assert_eq!(zero.validate(), Vec::new());
+
+        let mut out_of_range: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        out_of_range["atmosphere"]["volumetric"] = serde_json::json!({ "enabled": true, "intensity": 1.5 });
+        let out_of_range = RenderSettings::from_json_str(&out_of_range.to_string()).expect("decodifica");
+        assert_eq!(out_of_range.atmosphere.volumetric_intensity(), 1.5, "não há clamp");
+        assert!(out_of_range.validate().iter().any(|issue| issue.field == "atmosphere.volumetric.intensity"));
     }
 
     #[test]
