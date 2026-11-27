@@ -808,7 +808,10 @@ impl CloudsGpu {
     /// quando foram (re)criados — o chamador refaz o quadro inteiro.
     pub fn ensure_live(&mut self, queue: &wgpu::Queue, width: u32, height: u32) -> bool {
         let (width, height) = (width.max(1), height.max(1));
-        if self.live.as_ref().is_some_and(|live| live.width == width && live.height == height) {
+        // Não encolhe: a prévia alterna meia/cheia resolução durante a interação e recriar o alvo
+        // refazia todos os texels de uma vez (travada no início de cada arrasto). A composição lê
+        // por posição na tela, então um alvo maior serve para qualquer resolução menor.
+        if self.live.as_ref().is_some_and(|live| live.width >= width && live.height >= height) {
             return false;
         }
         let device = &self.device;
