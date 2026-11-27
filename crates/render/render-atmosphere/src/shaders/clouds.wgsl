@@ -815,3 +815,123 @@ fn cs_cloud_shadow(@builtin(global_invocation_id) id: vec3<u32>) {
     let value = cloud_shadow_at(world, normalize3(frame.sun_dir.xyz));
     textureStore(shadow_out, vec2<i32>(texel), vec4<f32>(value, value, value, 1.0));
 }
+
+// ---------------------------------------------------------------------------------------------
+// W49 — nuvens vivas na prévia (estilo Nubis/Enscape): traçadas no espaço da TELA em ¼ da
+// resolução, 1 de cada 16 texels por quadro (padrão Bayer 4×4 em rodízio); os outros 15 são
+// reprojetados do quadro anterior pela câmera e pelo vento real. Sem cache de direção: o vento
+// pode andar quilômetros (time-lapse) que a imagem segue contínua.
+struct LiveFrame {
+    inv_view_proj: mat4x4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    // xyz = câmera atual (m).
+    camera_pos: vec4<f32>,
+    // xyz = câmera do quadro anterior (m).
+    prev_camera_pos: vec4<f32>,
+    // xy = deslocamento do vento desde o quadro anterior (m); z = altura média da laje (m); w = 1 refaz tudo.
+    wind_delta: vec4<f32>,
+    // x = índice do quadro; y/z = tamanho do alvo (texels); w = passo do rodízio (16 calmo, 4 rápido).
+    params: vec4<u32>,
+};
+
+@group(3) @binding(0) var<uniform> live: LiveFrame;
+
+// fonte: W49 (2026-11-26) — peso da amostra nova sobre o histórico reprojetado (suaviza o ruído do jitter).
+const LIVE_NEW_WEIGHT: f32 = 0.5;
+// fonte: W49 (2026-11-26) — distância usada para reprojetar a direção (nuvens ≫ paralaxe da câmera).
+const LIVE_REPROJECT_DIST_M: f32 = 1000.0;
+// fonte: W49 (2026-11-26) — teto da distância até a laje na reprojeção perto do horizonte.
+const LIVE_LAYER_MAX_DIST_M: f32 = 30000.0;
+
+fn live_dir(texel: vec2<u32>) -> vec3<f32> {
+    let size = vec2<f32>(f32(live.params.y), f32(live.params.z));
+    let uv = (vec2<f32>(texel) + vec2<f32>(0.5)) / size;
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let world = live.inv_view_proj * vec4<f32>(ndc, 0.5, 1.0);
+    return normalize3(world.xyz / world.w - live.camera_pos.xyz);
+}
+
+// Amostra bilinear do histórico em `uv` (0..1); `w < 0` quando fora da tela.
+fn live_history(uv: vec2<f32>) -> array<vec4<f32>, 2> {
+    let size = vec2<f32>(f32(live.params.y), f32(live.params.z));
+    let x = uv.x * size.x - 0.5;
+    let y = uv.y * size.y - 0.5;
+    let b = vec2<i32>(i32(floor(x)), i32(floor(y)));
+    let f = vec2<f32>(x - floor(x), y - floor(y));
+    let hi = vec2<i32>(i32(size.x) - 1, i32(size.y) - 1);
+    let p00 = clamp(b, vec2<i32>(0), hi);
+    let p10 = clamp(b + vec2<i32>(1, 0), vec2<i32>(0), hi);
+    let p01 = clamp(b + vec2<i32>(0, 1), vec2<i32>(0), hi);
+    let p11 = clamp(b + vec2<i32>(1, 1), vec2<i32>(0), hi);
+    let r = mix(
+        mix(textureLoad(radiance_prev, p00, 0), textureLoad(radiance_prev, p10, 0), f.x),
+        mix(textureLoad(radiance_prev, p01, 0), textureLoad(radiance_prev, p11, 0), f.x),
+        f.y,
+    );
+    let t = mix(
+        mix(textureLoad(transmittance_prev, p00, 0), textureLoad(transmittance_prev, p10, 0), f.x),
+        mix(textureLoad(transmittance_prev, p01, 0), textureLoad(transmittance_prev, p11, 0), f.x),
+        f.y,
+    );
+    return array<vec4<f32>, 2>(r, t);
+}
+
+// Onde esta direção estava no quadro anterior: o ponto da laje recua o vento do quadro e é
+// projetado com a câmera anterior. `(-1, -1)` quando sai da tela anterior.
+fn live_prev_uv(dir: vec3<f32>) -> vec2<f32> {
+    let layer = max(live.wind_delta.z, 1.0);
+    let t = min(layer / max(dir.z, 0.02), LIVE_LAYER_MAX_DIST_M);
+    let p = dir * t - vec3<f32>(live.wind_delta.x, live.wind_delta.y, 0.0);
+    let q = live.prev_camera_pos.xyz + normalize3(p) * LIVE_REPROJECT_DIST_M;
+    let clip = live.prev_view_proj * vec4<f32>(q, 1.0);
+    if (clip.w <= 1e-4) {
+        return vec2<f32>(-1.0);
+    }
+    let ndc = clip.xy / clip.w;
+    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+        return vec2<f32>(-1.0);
+    }
+    return uv;
+}
+
+@compute @workgroup_size(8, 8, 1)
+fn cs_clouds_live(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (id.x >= live.params.y || id.y >= live.params.z) {
+        return;
+    }
+    let texel = id.xy;
+    let coord = vec2<i32>(texel);
+    let dir = live_dir(texel);
+    if (dir.z <= -0.05) {
+        textureStore(radiance_out, coord, vec4<f32>(0.0));
+        textureStore(transmittance_out, coord, vec4<f32>(1.0, 0.0, 0.0, 0.0));
+        return;
+    }
+    // fonte: W49 (2026-11-26) — ordem Bayer 4×4: cada texel é traçado de novo a cada 16 quadros.
+    var bayer = array<u32, 16>(0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u);
+    let slot = bayer[(texel.y % 4u) * 4u + (texel.x % 4u)];
+    let reset = live.wind_delta.w > 0.5;
+    let prev_uv = select(live_prev_uv(dir), vec2<f32>(-1.0), reset);
+    let has_history = prev_uv.x >= 0.0;
+    // W49: com movimento rápido (time-lapse) o rodízio cai para 1/4 dos texels por quadro.
+    let stride = max(live.params.w, 1u);
+    let due = (slot % stride) == (live.params.x % stride);
+    if (has_history && !due) {
+        let h = live_history(prev_uv);
+        textureStore(radiance_out, coord, h[0]);
+        textureStore(transmittance_out, coord, h[1]);
+        return;
+    }
+    let jitter = ign(texel, live.params.x);
+    let s = march_clouds_jitter(frame.camera_pos.xyz, dir, jitter);
+    var out_rad = vec4<f32>(s.radiance, s.ref_lum);
+    var out_tr = vec4<f32>(s.transmittance, s.cumulus_tau, s.cirrus_tau, s.base_cov);
+    if (has_history) {
+        let h = live_history(prev_uv);
+        out_rad = mix(h[0], out_rad, LIVE_NEW_WEIGHT);
+        out_tr = mix(h[1], out_tr, LIVE_NEW_WEIGHT);
+    }
+    textureStore(radiance_out, coord, out_rad);
+    textureStore(transmittance_out, coord, out_tr);
+}

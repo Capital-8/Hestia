@@ -22,7 +22,8 @@ struct ComposeFrame {
     cloud_shift: vec4<f32>,
     // W31 item 4: x = ganho de cúmulos, y = viés de cobertura, z = ganho de cirros, w = modo ativo (>0,5).
     cloud_live: vec4<f32>,
-    // W41: x = fração do fade de abertura das nuvens (0 = céu limpo, 1 = nuvens plenas); yzw livres.
+    // W41: x = fração do fade de abertura das nuvens (0 = céu limpo, 1 = nuvens plenas).
+    // W49: y > 0,5 = nuvens vivas — as texturas são o alvo de tela (¼) e são lidas pela posição do pixel. zw livres.
     cloud_fade: vec4<f32>,
 };
 
@@ -142,7 +143,12 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
         let fade = clamp(compose.cloud_fade.x, 0.0, 1.0);
         var rad_tex: vec4<f32>;
         var tr_tex: vec4<f32>;
-        if (compose.cloud_shift.w > 0.5) {
+        if (compose.cloud_fade.y > 0.5) {
+            // W49: alvo de tela das nuvens vivas, upsample bilinear pela posição do pixel.
+            let screen_uv = in.position.xy / vec2<f32>(dims);
+            rad_tex = sample_cloud(cloud_radiance, screen_uv);
+            tr_tex = sample_cloud(cloud_transmittance, screen_uv);
+        } else if (compose.cloud_shift.w > 0.5) {
             let phase0 = fract(compose.cloud_shift.w - 1.0);
             let phase1 = fract(phase0 + 0.5);
             let s0 = (phase0 - 0.5) * compose.cloud_shift.xy;
