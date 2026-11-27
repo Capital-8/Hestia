@@ -460,6 +460,31 @@ fn run_gi_diag_suite(base: &SceneSnapshot, duas: &[SceneLight]) {
         }
         save(tag, &last.unwrap());
     }
+    // W58: interior à noite só com luminárias (900 lm ≈ 71,6 cd cada, a 2,6 m), GI desligada × ligada.
+    let mut noite = interior.clone();
+    for (id, x, y) in [("lum.a", -1.2_f32, -1.0_f32), ("lum.b", 1.4, 1.2)] {
+        noite.lights.push(SceneLight {
+            id: id.into(),
+            kind: LightKind::Point,
+            position: Vec3::new(x, y, 2.6),
+            direction: None,
+            color: "#ffd8a8".into(),
+            intensity: 71.6,
+            unit: "cd".into(),
+            cast_shadow: true,
+            ..Default::default()
+        });
+    }
+    let mut noite_settings = room_settings.clone();
+    noite_settings.atmosphere.time_of_day = 22.0;
+    for (tag, gi_on) in [("interior_noite_luminarias_gi_off", false), ("interior_noite_luminarias_gi_on", true)] {
+        graph.set_gi_override(Some(gi_on));
+        let mut last = None;
+        for _ in 0..200 {
+            last = Some(graph.run_frame(&noite, &noite.camera, &noite_settings).expect(tag));
+        }
+        save(tag, &last.unwrap());
+    }
     graph.set_gi_override(Some(true));
     let cap = graph
         .run_capture_frame(&interior, &interior.camera, &room_settings)

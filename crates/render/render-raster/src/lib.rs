@@ -65,6 +65,7 @@ pub mod ssr;
 pub mod ssr_cpu;
 pub mod texture_cpu;
 pub mod upload;
+pub mod volumetric;
 
 pub use alpha::{has_transparent_draws, AlphaPipelines, ALPHA_SHADER, ALPHA_SSR_SHADER};
 pub use ao::{AoPass, AoRun, AoUniform, AO_FORMAT};

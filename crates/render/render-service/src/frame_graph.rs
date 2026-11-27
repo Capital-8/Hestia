@@ -937,6 +937,9 @@ pub struct FrameGraph {
     ibl_cloud_patch: u32,
     /// Reflexos da cena (W51): SSR hierárquico e reflexo planar de espelho sob demanda.
     ssr: SsrPass,
+    /// W58: raios de sol volumétricos (CSM na marcha do raio de visão).
+    volumetric: render_raster::volumetric::VolumetricPass,
+    volumetric_frame: u32,
     ssr_bytes: u64,
     ssr_override: Option<bool>,
     ssr_frame: u32,
@@ -1147,6 +1150,7 @@ impl FrameGraph {
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
         let ssr = SsrPass::new(&gpu.device, &pipelines);
+        let volumetric = render_raster::volumetric::VolumetricPass::new(&gpu.device, &pipelines.shadow_sample_layout);
         let alpha = AlphaPipelines::new(&gpu.device, &pipelines, &ssr.glass_layout);
         let ao = AoPass::new(&mut gpu, &pipelines);
         // W21: IBL do céu + captura octaédrica fixa de 128² (não depende do tamanho da tela).
@@ -1249,6 +1253,8 @@ impl FrameGraph {
             ibl_cloud_generation: None,
             ibl_cloud_patch: 0,
             ssr,
+            volumetric,
+            volumetric_frame: 0,
             ssr_bytes: 0,
             ssr_override: None,
             ssr_frame: 0,
@@ -2524,6 +2530,55 @@ impl FrameGraph {
             passes.push(PassRun::new("alpha-pass", PassStatus::NoOp("sem materiais transparentes na cena")));
             0
         };
+
+        // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; somados ao HDR antes do pós/TAA.
+        {
+            use render_raster::volumetric::{
+                camera_under_roof, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_DENSITY_DEFAULT, VOLUMETRIC_MAX_DIST_M,
+                VOLUMETRIC_OUTDOOR_FACTOR,
+            };
+            let base_density = std::env::var("HESTIA_VOLUMETRIC_DENSITY")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .unwrap_or(VOLUMETRIC_DENSITY_DEFAULT);
+            let indoor = camera_under_roof(
+                [camera.position.x, camera.position.y, camera.position.z],
+                // Caixas no mundo calculadas no upload (o app não manda `aabb`); o chão não é cobertura.
+                upload
+                    .entities
+                    .iter()
+                    .filter(|entity| entity.id != GROUND_ENTITY_ID)
+                    .map(|entity| entity.bounds_world),
+            );
+            let density = if indoor { base_density } else { base_density * VOLUMETRIC_OUTDOOR_FACTOR };
+            let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
+            self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
+            let frame = VolumetricUniform {
+                inv_view_proj: mat4_to_uniform(&inv_view_projection),
+                camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
+                sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], if sun_up { 1.0 } else { 0.0 }],
+                sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 0.0],
+                params: [
+                    density,
+                    VOLUMETRIC_ANISOTROPY_DEFAULT,
+                    VOLUMETRIC_MAX_DIST_M,
+                    (self.volumetric_frame % 64) as f32,
+                ],
+                screen: [0.0; 4],
+            };
+            let (w, h) = (self.width, self.height);
+            self.volumetric.record(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &self.targets.gbuffer_depth_view,
+                &self.targets.hdr.view,
+                self.shadow.sample_bind_group(),
+                w,
+                h,
+                frame,
+            );
+        }
 
         // dof (W21b): HDR + profundidade do GBuffer → `hdr.dof`. Foco automático roda no mesmo nó
         // (compute 1×1 dentro do `DofPass`). Desligado, nenhum recurso é alocado nem executado.
