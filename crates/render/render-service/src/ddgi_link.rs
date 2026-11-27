@@ -24,6 +24,18 @@ const DDGI_LIGHT_CHANGE_EPS: f32 = 0.04;
 // fonte: contagem de passes W37 (rodada 2) — converge 6 passadas completas antes de parar `settling` (~576 raios/sonda).
 const DDGI_MIN_SETTLED_PASSES: u32 = 6;
 
+/// Raios por sonda após o divisor do orçamento W60 (`1` mantém, `4` deixa ¼; nunca zero).
+#[must_use]
+pub const fn ddgi_rays_with_divisor(rays: u32, divisor: u32) -> u32 {
+    let divisor = if divisor == 0 { 1 } else { divisor };
+    let rays = rays / divisor;
+    if rays == 0 {
+        1
+    } else {
+        rays
+    }
+}
+
 /// Orçamento `(sondas, raios_por_sonda)` deste frame segundo o preset e o movimento da câmera.
 #[must_use]
 pub const fn ddgi_step_budget(tier: Tier, camera_moving: bool) -> (u32, u32) {
@@ -134,7 +146,17 @@ impl DdgiLink {
     }
 
     /// Prepara o próximo passo de atualização do volume, rastreando grade e histerese.
-    pub fn begin_step(&mut self, queue: &wgpu::Queue, tier: Tier, info: &DdgiSceneLighting<'_>, budget_override: Option<(u32, u32)>) -> DdgiFrameDesc {
+    ///
+    /// `rays_divisor` reduz os raios por sonda: `1` mantém o orçamento do preset e `4` é o traço
+    /// em ¼ do nível 2 do orçamento W60. A captura passa sempre `1`.
+    pub fn begin_step(
+        &mut self,
+        queue: &wgpu::Queue,
+        tier: Tier,
+        info: &DdgiSceneLighting<'_>,
+        budget_override: Option<(u32, u32)>,
+        rays_divisor: u32,
+    ) -> DdgiFrameDesc {
         let moving = self.camera_moving(info.camera_pos);
         self.last_camera_pos = Some(info.camera_pos);
 
@@ -157,6 +179,8 @@ impl DdgiLink {
 
         let (probe_count, rays_per_probe) = budget_override.unwrap_or_else(|| ddgi_step_budget(tier, moving));
         let probe_count = probe_count.clamp(1, total.max(1));
+        // W60: nível 2 do orçamento reduz os raios por sonda (¼); 0/1 não mexem no preset.
+        let rays_per_probe = ddgi_rays_with_divisor(rays_per_probe, rays_divisor);
         let start_probe = self.cursor % total.max(1);
         let hysteresis = if self.fast_adapt_probes > 0 {
             self.fast_adapt_probes = self.fast_adapt_probes.saturating_sub(probe_count);
@@ -280,6 +304,15 @@ mod tests {
         assert_eq!(ddgi_step_budget(Tier::Medium, false), (DDGI_PROBES_STILL, DDGI_RAYS_STILL));
         assert_eq!(ddgi_step_budget(Tier::High, true), (DDGI_PROBES_HIGH, DDGI_RAYS_HIGH));
         assert_eq!(ddgi_step_budget(Tier::Capture, false), (DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE));
+    }
+
+    #[test]
+    fn raios_do_gi_em_quarto_tem_literais() {
+        assert_eq!(ddgi_rays_with_divisor(DDGI_RAYS_MOVING, 1), 48);
+        assert_eq!(ddgi_rays_with_divisor(DDGI_RAYS_MOVING, 4), 12);
+        assert_eq!(ddgi_rays_with_divisor(DDGI_RAYS_STILL, 4), 24);
+        assert_eq!(ddgi_rays_with_divisor(1, 4), 1, "nunca zero");
+        assert_eq!(ddgi_rays_with_divisor(48, 0), 48, "divisor 0 é o preset");
     }
 
     #[test]

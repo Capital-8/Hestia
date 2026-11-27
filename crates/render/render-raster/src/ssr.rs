@@ -13,7 +13,7 @@ use crate::params::{
     SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
 };
 use crate::pipeline::RasterPipelines;
-use crate::ssr_cpu::ssr_trace_dimensions;
+use crate::ssr_cpu::ssr_trace_dimensions_with_downscale;
 
 /// Shader WGSL de pirâmide de cor, Hi-Z, traço SSR e filtro temporal.
 pub const SSR_SHADER: &str = include_str!("shaders/ssr.wgsl");
@@ -61,6 +61,8 @@ pub struct SsrFrameParams {
     pub jitter: [f32; 2],
     pub frame_seed: u32,
     pub full_res: bool,
+    /// Divisor do traço por eixo (`2` na prévia de repouso, `4` no nível 1 do orçamento W60).
+    pub downscale: u32,
     pub camera_moving: bool,
     pub reset_history: bool,
     pub mirror_plane: Option<([f32; 3], [f32; 3])>,
@@ -406,10 +408,10 @@ impl SsrPass {
         self.glass_bind.as_ref()
     }
 
-    fn ensure_targets(&mut self, device: &wgpu::Device, targets: &FrameTargets, full_res: bool) {
+    fn ensure_targets(&mut self, device: &wgpu::Device, targets: &FrameTargets, downscale: u32) {
         let width = targets.width;
         let height = targets.height;
-        let (trace_w, trace_h, scale) = ssr_trace_dimensions(width, height, full_res);
+        let (trace_w, trace_h, scale) = ssr_trace_dimensions_with_downscale(width, height, downscale);
         if let Some(t) = &self.targets {
             if t.full_w == width && t.full_h == height && t.trace_w == trace_w && t.trace_h == trace_h {
                 return;
@@ -718,7 +720,7 @@ impl SsrPass {
     ) {
         let width = targets.width;
         let height = targets.height;
-        self.ensure_targets(device, targets, params.full_res);
+        self.ensure_targets(device, targets, params.downscale);
         let t = self.targets.as_ref().expect("alvos SSR criados acima");
 
         let max_steps = if params.full_res { SSR_MAX_STEPS_CAPTURE } else { SSR_MAX_STEPS_PREVIEW };

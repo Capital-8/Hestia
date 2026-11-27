@@ -27,6 +27,7 @@
 //! `Sink::init` decide o canal pelo ambiente (`HESTIA_PREVIEW`/`HESTIA_PREVIEW_SHM`), exatamente
 //! como o `hello` já anunciou — este módulo não cria um segmento que o app não conheça.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use render_core::scene::SceneSnapshot;
@@ -36,6 +37,7 @@ use render_protocol::{PreviewChannel, RenderSettings as WireSettings};
 
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
+use crate::orcamento_quadro::ControladorOrcamento;
 use crate::preview::header::Geometry;
 use crate::preview::{Frame as PreviewFrame, Sink};
 use crate::state::SceneState;
@@ -71,6 +73,10 @@ pub const PREVIEW_ADAPTIVE_RESOLUTION: bool = true;
 // fonte: ficha W38 (2026-11-26) — A/B da resolução adaptativa no banco de prova.
 pub const ADAPTIVE_ENV: &str = "HESTIA_PREVIEW_ADAPTIVE";
 
+/// Translação/rotação mínima da câmera entre tiques para contá-la como em movimento (W60).
+// fonte: ficha W60 (2026-11-27) — mesmo limiar sub-milimétrico da W37/W58.
+pub const CAMERA_MOVE_EPS_M: f32 = 1e-3;
+
 /// Resolução adaptativa efetiva: `Some("0")` desliga, `Some("1")` liga e qualquer outro valor
 /// (ausente, vazio, lixo) mantém a constante. Pura: o teste cobre a leitura sem ambiente.
 #[must_use]
@@ -91,6 +97,8 @@ pub fn adaptive_resolution_override(valor: Option<&str>) -> bool {
 pub struct AdaptivePreview {
     base: Geometry,
     scale: f64,
+    /// Escala de repouso: 1,0, ou 0,75 no nível 3 do orçamento W60.
+    escala_cheia: f64,
     last_key: Option<PreviewKey>,
     last_interaction_ms: u64,
 }
@@ -101,6 +109,7 @@ impl AdaptivePreview {
         Self {
             base,
             scale: PREVIEW_FULL_SCALE,
+            escala_cheia: PREVIEW_FULL_SCALE,
             last_key: None,
             last_interaction_ms: 0,
         }
@@ -109,6 +118,16 @@ impl AdaptivePreview {
     #[must_use]
     pub fn scale(&self) -> f64 {
         self.scale
+    }
+
+    /// Escala de repouso pedida pelo orçamento W60 (1,0 ou 0,75). Se a prévia já está em repouso,
+    /// a troca vale no próximo `observe` sem esperar a histerese de 250 ms.
+    pub fn set_escala_cheia(&mut self, escala: f64) {
+        let anterior = self.escala_cheia;
+        self.escala_cheia = escala.clamp(PREVIEW_INTERACTION_SCALE, PREVIEW_FULL_SCALE);
+        if (self.scale - anterior).abs() <= f64::EPSILON {
+            self.scale = self.escala_cheia;
+        }
     }
 
     /// Observa o estado corrente e devolve a geometria que deve ser publicada.
@@ -129,7 +148,7 @@ impl AdaptivePreview {
             Some(_) => {}
         }
         if now_ms.saturating_sub(self.last_interaction_ms) >= PREVIEW_FULL_AFTER_MS {
-            self.scale = PREVIEW_FULL_SCALE;
+            self.scale = self.escala_cheia;
         }
         self.last_key = Some(key);
         self.geometry()
@@ -138,11 +157,11 @@ impl AdaptivePreview {
     /// Geometria da escala corrente, limitada à base do canal.
     #[must_use]
     pub fn geometry(&self) -> Geometry {
-        if (self.scale - PREVIEW_INTERACTION_SCALE).abs() > f64::EPSILON {
+        if (self.scale - PREVIEW_FULL_SCALE).abs() <= f64::EPSILON {
             return self.base;
         }
-        let width = scaled_side(self.base.width, PREVIEW_INTERACTION_SCALE);
-        let height = scaled_side(self.base.height, PREVIEW_INTERACTION_SCALE);
+        let width = scaled_side(self.base.width, self.scale);
+        let height = scaled_side(self.base.height, self.scale);
         Geometry::with_format(width, height, self.base.format, self.base.color_space).unwrap_or(self.base)
     }
 }
@@ -301,6 +320,14 @@ pub struct PreviewRenderer {
     /// Liga a troca de resolução nesta sessão (`HESTIA_PREVIEW_ADAPTIVE` vence a constante).
     adaptativa: bool,
     adaptive: AdaptivePreview,
+    /// Orçamento W60: nível 0..3 decidido pelo tempo de GPU dos quadros publicados.
+    orcamento: ControladorOrcamento,
+    /// `(seq, now_ms)` das submissões da prévia ainda não publicadas (para medir o quadro).
+    submissoes: VecDeque<(u64, u64)>,
+    /// Sequência que o anel de leitura vai atribuir à próxima submissão.
+    proxima_seq: u64,
+    /// Pose da câmera do tique anterior `(posição, alvo)`; parada > 0,5 s volta ao nível 0.
+    ultima_pose: Option<([f32; 3], [f32; 3])>,
     gate: PreviewGate,
     scene_cache: Option<(u64, u64, SceneSnapshot)>,
     settings_cache: Option<(u32, CoreSettings)>,
@@ -342,6 +369,10 @@ impl PreviewRenderer {
             geometry: base,
             adaptativa,
             adaptive: AdaptivePreview::new(base),
+            orcamento: ControladorOrcamento::novo(),
+            submissoes: VecDeque::new(),
+            proxima_seq: 0,
+            ultima_pose: None,
             gate: PreviewGate::default(),
             scene_cache: None,
             settings_cache: None,
@@ -376,6 +407,13 @@ impl PreviewRenderer {
         self.failed
     }
 
+    /// Há quadro submetido aguardando leitura pronta. O laço deve acordar em 1 ms para medir o
+    /// tempo de GPU do orçamento W60 sem a quantização do timeout ocioso de 30 ms.
+    #[must_use]
+    pub fn aguardando_leitura(&self) -> bool {
+        !self.submissoes.is_empty()
+    }
+
     /// Renderiza (quando a janela vence e o estado mudou) e publica.
     ///
     /// Devolve o quadro de fallback WS, já codificado como `HSR1 kind=2`, para o controle enviar
@@ -388,8 +426,11 @@ impl PreviewRenderer {
     pub fn tick(&mut self, input: PreviewInput<'_>) -> Result<Option<Vec<u8>>, String> {
         // W33c: o quadro anterior já lido sai antes de qualquer espera/troca de resolução. Ele
         // viaja com a própria geometria (no `ws` o `payloadLen` carrega a escala).
+        let mut pronto = None;
         if let Some(ready) = self.graph.poll_preview_readback().map_err(|error| error.to_string())? {
+            let seq = ready.seq;
             self.publish_ready(ready, input.timestamp_ns)?;
+            pronto = Some(seq);
         }
         let key = PreviewKey {
             scene_revision: input.scene.revision(),
@@ -397,9 +438,24 @@ impl PreviewRenderer {
             settings_revision: input.settings_revision,
             overrides: input.overrides,
         };
+        // W60: o tempo do quadro é a latência entre a submissão e a leitura pronta (tempo de GPU),
+        // não o intervalo de publicação — o pacing de 60 Hz mascararia a folga abaixo de 16,7 ms.
+        let camera_movel = self.camera_movel(input.camera);
+        let amostra = pronto.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
+        let nivel_anterior = self.orcamento.nivel();
+        let nivel = self.orcamento.observar(input.now_ms, amostra, camera_movel);
+        let economia = self.orcamento.economia();
+        if nivel != nivel_anterior {
+            // O nível muda parâmetros que não mexem na chave (SSR/volumétrico/nuvens/GI): força um
+            // quadro para aplicar o novo orçamento mesmo com a pose parada.
+            self.gate.rearm();
+        }
         // Resolução adaptativa (W33a): a chave muda quando câmera/cena/settings/override mudam.
         // No `shm` o segmento tem geometria fixa (`§3.5` #1), então o quadro publicado continua na
         // base; no `ws` o fallback aceita o tamanho corrente do frame.
+        if self.adaptativa {
+            self.adaptive.set_escala_cheia(economia.escala_adaptativa());
+        }
         let desejada = if self.adaptativa {
             self.adaptive.observe(input.now_ms, key)
         } else {
@@ -449,7 +505,12 @@ impl PreviewRenderer {
         };
 
         let render_started = std::time::Instant::now();
-        let frame: Frame = graph.run_preview_frame(scene, input.camera, settings).map_err(|error| error.to_string())?;
+        let seq = self.proxima_seq;
+        let frame: Frame = graph
+            .run_preview_frame_com_economia(scene, input.camera, settings, economia)
+            .map_err(|error| error.to_string())?;
+        self.proxima_seq = self.proxima_seq.wrapping_add(1);
+        self.submissoes.push_back((seq, input.now_ms));
         // Perfil (banco de prova W38): tempo de CPU para gravar/submeter o quadro e os passes que rodaram.
         self.last_profile = Some(PreviewProfile {
             render_ms: render_started.elapsed().as_secs_f64() * 1_000.0,
@@ -469,6 +530,36 @@ impl PreviewRenderer {
         self.gate.settle(frame.stats.settling);
         // Os pixels só existem no próximo poll (W33c): o quadro N sai no tique seguinte.
         Ok(sink.take_ws_frame())
+    }
+
+    /// Detecta translação/rotação acima do epsilon e guarda a pose para o próximo tique.
+    fn camera_movel(&mut self, camera: &CoreCamera) -> bool {
+        let pose = (
+            [camera.position.x, camera.position.y, camera.position.z],
+            [camera.target.x, camera.target.y, camera.target.z],
+        );
+        let moved = self.ultima_pose.is_some_and(|(posicao, alvo)| {
+            let dp = [pose.0[0] - posicao[0], pose.0[1] - posicao[1], pose.0[2] - posicao[2]];
+            let dt = [pose.1[0] - alvo[0], pose.1[1] - alvo[1], pose.1[2] - alvo[2]];
+            dp[0] * dp[0] + dp[1] * dp[1] + dp[2] * dp[2] > CAMERA_MOVE_EPS_M * CAMERA_MOVE_EPS_M
+                || dt[0] * dt[0] + dt[1] * dt[1] + dt[2] * dt[2] > CAMERA_MOVE_EPS_M * CAMERA_MOVE_EPS_M
+        });
+        self.ultima_pose = Some(pose);
+        moved
+    }
+
+    /// Tempo de GPU do quadro `seq` (submissão → leitura pronta). Descarta submissões que o anel
+    /// já jogou fora (latest-wins) e não inventa amostra quando a sequência não casa.
+    fn amostra_quadro(&mut self, seq: u64, agora_ms: u64) -> Option<f64> {
+        while self.submissoes.front().is_some_and(|(submetida, _)| *submetida < seq) {
+            self.submissoes.pop_front();
+        }
+        let (submetida, inicio_ms) = *self.submissoes.front()?;
+        if submetida != seq {
+            return None;
+        }
+        self.submissoes.pop_front();
+        Some(agora_ms.saturating_sub(inicio_ms) as f64)
     }
 
     /// Publica um quadro do anel já lido, na geometria em que ele foi renderizado. No `ws` o
@@ -497,6 +588,10 @@ impl PreviewRenderer {
     /// Depois do terminal do still, o próximo tique de 30 Hz precisa publicar a prévia normal
     /// mesmo com a chave inalterada (o gate rejeitaria a mesma pose/settings).
     pub fn resume_after_capture(&mut self) {
+        // A captura é sempre nível 0 e não deve deixar a prévia economizando ao voltar.
+        self.orcamento.reiniciar();
+        self.submissoes.clear();
+        self.ultima_pose = None;
         self.gate.settle(false);
         self.gate.rearm();
     }
@@ -642,6 +737,23 @@ mod tests {
         assert_eq!(adaptive.scale(), 1.0);
         // Parado depois disso não volta a piscar meia.
         assert_eq!(adaptive.observe(1_000, k2), base);
+    }
+
+    #[test]
+    fn nivel_3_para_a_escala_de_repouso_em_075() {
+        let base = Geometry::preview_1080p();
+        let mut adaptive = AdaptivePreview::new(base);
+        assert_eq!(adaptive.observe(0, key(1, 1, 1)), base);
+        adaptive.set_escala_cheia(0.75);
+        // 300 ms parado (> 250 ms da histerese): repouso do nível 3.
+        assert_eq!(adaptive.observe(300, key(1, 1, 1)), Geometry::new(1_440, 810).unwrap());
+        assert_eq!(adaptive.scale(), 0.75);
+        // A interação continua em 0,5; ao parar, volta a 0,75 (não a 1,0).
+        assert_eq!(adaptive.observe(350, key(1, 2, 1)), Geometry::new(960, 540).unwrap());
+        assert_eq!(adaptive.observe(600, key(1, 2, 1)), Geometry::new(1_440, 810).unwrap());
+        // Nível 0 devolve a escala cheia de 1,0.
+        adaptive.set_escala_cheia(1.0);
+        assert_eq!(adaptive.observe(601, key(1, 2, 1)), base);
     }
 
     #[test]

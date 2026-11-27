@@ -65,6 +65,7 @@ use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, Atmosp
 use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
+use crate::orcamento_quadro::Economia;
 use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
 use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
@@ -554,6 +555,8 @@ struct ExposureSample {
 /// Quadro da leitura assíncrona da prévia, já fora da GPU.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadbackFrame {
+    /// Sequência do anel de prévia (permite casar a submissão com a chegada no orçamento W60).
+    pub seq: u64,
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
@@ -729,7 +732,12 @@ impl PreviewReadback {
             Ok(pixels) => {
                 self.buffers[frame.slot].unmap();
                 self.ring.release(frame.slot);
-                Ok(Some(ReadbackFrame { width, height, pixels }))
+                Ok(Some(ReadbackFrame {
+                    seq: frame.seq,
+                    width,
+                    height,
+                    pixels,
+                }))
             }
             Err(error) => {
                 self.buffers[frame.slot].unmap();
@@ -952,6 +960,8 @@ pub struct FrameGraph {
     ssr_frame: u32,
     planar: Option<PlanarPass>,
     planar_bytes: u64,
+    /// Orçamento W60 do quadro de prévia (nível 0..3); a captura força [`Economia::CHEIO`].
+    economia: Economia,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -1267,6 +1277,7 @@ impl FrameGraph {
             ssr_frame: 0,
             planar: None,
             planar_bytes: 0,
+            economia: Economia::CHEIO,
         }
     }
 
@@ -1525,7 +1536,7 @@ impl FrameGraph {
                 let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("hestia.ddgi.prep"),
                 });
-                let desc = ddgi.begin_step(&self.gpu.queue, Tier::Capture, &info, Some((DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE)));
+                let desc = ddgi.begin_step(&self.gpu.queue, Tier::Capture, &info, Some((DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE)), 1);
                 ddgi.encode_update(
                     &self.gpu.device,
                     &self.gpu.queue,
@@ -1642,6 +1653,19 @@ impl FrameGraph {
     /// no começo do tique). Nunca espera a GPU terminar, exceto quando os três buffers do anel
     /// estão ocupados.
     pub fn run_preview_frame(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) -> Result<Frame, FrameError> {
+        self.run_preview_frame_com_economia(scene, camera, settings, Economia::CHEIO)
+    }
+
+    /// Quadro da prévia com o orçamento W60 (`0..3`). A captura continua usando
+    /// [`Economia::CHEIO`] dentro de [`Self::render_once`], independentemente deste valor.
+    pub fn run_preview_frame_com_economia(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        economia: Economia,
+    ) -> Result<Frame, FrameError> {
+        self.economia = economia;
         let plan = QualityPlan::for_preview(settings);
         self.run_once_with_plan(scene, camera, settings, &plan, Readback::Async)
     }
@@ -1863,6 +1887,8 @@ impl FrameGraph {
         self.taa_camera = Some(camera.position);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         let still = matches!(exposure, ExposureFrame::Still { .. });
+        // W60: a captura (still) é sempre qualidade cheia, mesmo que a prévia esteja no nível 3.
+        let economia = if still { Economia::CHEIO } else { self.economia };
         let frozen_ev = match exposure {
             ExposureFrame::Still { frozen_ev } => frozen_ev,
             ExposureFrame::Preview => None,
@@ -2149,6 +2175,8 @@ impl FrameGraph {
                 settings,
                 &atmosphere_plan,
                 still,
+                // W60: metade dos passos das nuvens vivas a partir do nível 2; captura sempre 1.
+                if still { 1 } else { economia.nuvens_passos_divisor() },
             );
             {
                 let ms = perfil_sky.elapsed().as_secs_f64() * 1e3;
@@ -2354,7 +2382,7 @@ impl FrameGraph {
                     ground_enabled: ground.entity.is_some(),
                     ground_color,
                 };
-                let desc = ddgi.begin_step(&self.gpu.queue, plan.tier, &info, None);
+                let desc = ddgi.begin_step(&self.gpu.queue, plan.tier, &info, None, economia.gi_raios_divisor());
                 ddgi.encode_update(
                     &self.gpu.device,
                     &self.gpu.queue,
@@ -2473,6 +2501,8 @@ impl FrameGraph {
                     jitter,
                     frame_seed: if still { rt_frame } else { self.ssr_frame },
                     full_res: still,
+                    // W60: 2 no repouso, 4 no nível 1; a captura é cheia (`full_res`).
+                    downscale: if still { 1 } else { economia.ssr_downscale() },
                     camera_moving,
                     reset_history: reset || first_still,
                     mirror_plane,
@@ -2591,6 +2621,12 @@ impl FrameGraph {
                 self.shadow.sample_bind_group(),
                 w,
                 h,
+                // W60: 2 no repouso (W58), 4 no nível 1; a captura mantém o repouso.
+                if still {
+                    render_raster::volumetric::VOLUMETRIC_DOWNSCALE
+                } else {
+                    economia.volumetrico_downscale()
+                },
                 frame,
             );
         }

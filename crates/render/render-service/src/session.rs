@@ -266,7 +266,13 @@ fn run_connection_inner(
 
         // Drena TODAS as mensagens já recebidas antes de desenhar (a pose mais nova vence); a
         // primeira leitura espera pouco quando a prévia está produzindo quadros.
-        let wait = if preview_busy { SESSION_BUSY_READ_MS } else { SESSION_IDLE_READ_MS };
+        // W60: com quadro em voo o laço acorda em 1 ms — o orçamento mede submissão → leitura
+        // pronta; o timeout ocioso de 30 ms quantizaria o tempo e degradaria a prévia sem motivo.
+        let wait = if preview_busy || preview.as_ref().is_some_and(PreviewRenderer::aguardando_leitura) {
+            SESSION_BUSY_READ_MS
+        } else {
+            SESSION_IDLE_READ_MS
+        };
         let _ = peer.ws.get_ref().set_read_timeout(Some(std::time::Duration::from_millis(wait)));
         let mut drained = 0_u32;
         loop {

@@ -103,7 +103,9 @@ pub use shadow_denoise::{
 };
 pub use shadow_denoise_cpu::{denoise_frame, temporal_pixel, ShadowDenoiseFrame};
 pub use ssr::{SsrFrameParams, SsrPass, SsrUniform, SSR_COMPOSITE_SHADER, SSR_SHADER};
-pub use ssr_cpu::{scene_has_reflective_materials, ssr_back_fade, ssr_cone_mip, ssr_edge_fade, ssr_roughness_weight, ssr_trace_dimensions};
+pub use ssr_cpu::{
+    scene_has_reflective_materials, ssr_back_fade, ssr_cone_mip, ssr_edge_fade, ssr_roughness_weight, ssr_trace_dimensions, ssr_trace_dimensions_with_downscale,
+};
 pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MaterialDraw, MeshUploader, SceneUpload, UploadedEntity, Vertex};
 

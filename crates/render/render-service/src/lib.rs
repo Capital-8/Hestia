@@ -25,6 +25,7 @@ pub mod gi_plan;
 pub mod ground;
 pub mod heartbeat;
 pub mod orcamento;
+pub mod orcamento_quadro;
 pub mod overrides;
 pub mod params;
 pub mod post_plan;

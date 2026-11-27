@@ -189,6 +189,17 @@ pub const CLOUD_LIVE_SHADOW_BLOCKS: usize = 2;
 // fonte: W49 (2026-11-26).
 pub const CLOUD_LIVE_FAST_WIND_M: f32 = 40.0;
 
+/// Passos da marcha das nuvens vivas com o divisor do orçamento W60 e o modo rápido do time-lapse.
+#[must_use]
+pub const fn cloud_march_steps(cloud: u32, cloud_light: u32, divisor: u32, fast: bool) -> (u32, u32) {
+    let divisor = if divisor == 0 { 1 } else { divisor };
+    let cloud = if fast { cloud / 2 } else { cloud };
+    let cloud_light = if fast { cloud_light / 2 } else { cloud_light };
+    let cloud = cloud / divisor;
+    let cloud_light = cloud_light / divisor;
+    (if cloud < 8 { 8 } else { cloud }, if cloud_light < 2 { 2 } else { cloud_light })
+}
+
 /// Estado do quadro vivo anterior (W49).
 #[derive(Debug, Clone, Copy)]
 struct LiveCloudState {
@@ -1763,6 +1774,8 @@ impl AtmosphereLink {
         settings: &RenderSettings,
         plan: &AtmospherePlan,
         still: bool,
+        // Divisor dos passos das nuvens vivas (W60: `2` no nível 2; `1` no repouso e na captura).
+        cloud_step_divisor: u32,
     ) {
         let perfil_t0 = std::time::Instant::now();
         render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
@@ -1833,11 +1846,8 @@ impl AtmosphereLink {
                     let fast = self
                         .live_clouds
                         .is_some_and(|prev| (current[0] - prev.wind[0]).hypot(current[1] - prev.wind[1]) > CLOUD_LIVE_FAST_WIND_M);
-                    let (march, light_march) = if fast {
-                        ((plan.steps.cloud / 2).max(8), (plan.steps.cloud_light / 2).max(2))
-                    } else {
-                        (plan.steps.cloud, plan.steps.cloud_light)
-                    };
+                    // W60: nível 2 divide os passos por 2 (o modo rápido já usa metade).
+                    let (march, light_march) = cloud_march_steps(plan.steps.cloud, plan.steps.cloud_light, cloud_step_divisor, fast);
                     {
                         let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                         if ms > 50.0 {
@@ -2232,6 +2242,17 @@ mod tests {
 
     fn settings() -> RenderSettings {
         RenderSettings::default()
+    }
+
+    #[test]
+    fn passos_das_nuvens_vivas_usam_o_divisor_do_orcamento() {
+        // Balanced 48/8: repouso, nível 2 e nível 2 no modo rápido (que já usa metade).
+        assert_eq!(cloud_march_steps(48, 8, 1, false), (48, 8));
+        assert_eq!(cloud_march_steps(48, 8, 2, false), (24, 4));
+        assert_eq!(cloud_march_steps(48, 8, 2, true), (12, 2));
+        assert_eq!(cloud_march_steps(24, 4, 2, false), (12, 2));
+        assert_eq!(cloud_march_steps(8, 2, 2, false), (8, 2), "pisos de 8 e 2");
+        assert_eq!(cloud_march_steps(48, 8, 0, false), (48, 8), "divisor 0 é o preset");
     }
 
     #[test]

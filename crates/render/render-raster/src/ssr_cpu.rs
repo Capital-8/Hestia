@@ -54,16 +54,23 @@ pub fn ssr_cone_mip(roughness: f32, hit_dist_m: f32) -> f32 {
     (r.sqrt() * max_mip * dist_scale).clamp(0.0, max_mip)
 }
 
+/// Dimensões e fator de escala do traço SSR com divisor explícito (W60: 4 no nível 1).
+#[must_use]
+pub fn ssr_trace_dimensions_with_downscale(width: u32, height: u32, downscale: u32) -> (u32, u32, u32) {
+    let w = width.max(1);
+    let h = height.max(1);
+    let scale = downscale.max(1);
+    if scale == 1 {
+        (w, h, 1)
+    } else {
+        (w.div_ceil(scale), h.div_ceil(scale), scale)
+    }
+}
+
 /// Dimensões e fator de escala do traço SSR: meia resolução na prévia (`full_res = false`), cheia na captura.
 #[must_use]
 pub fn ssr_trace_dimensions(width: u32, height: u32, full_res: bool) -> (u32, u32, u32) {
-    let w = width.max(1);
-    let h = height.max(1);
-    if full_res {
-        (w, h, 1)
-    } else {
-        (w.div_ceil(2), h.div_ceil(2), 2)
-    }
+    ssr_trace_dimensions_with_downscale(width, height, if full_res { 1 } else { 2 })
 }
 
 fn entity_fallback_material<'a>(scene: &'a SceneSnapshot, entity: &SceneEntity) -> Option<&'a SceneMaterial> {
@@ -144,6 +151,9 @@ mod tests {
     fn resolucao_do_ssr_e_meia_na_previa_e_cheia_na_captura() {
         assert_eq!(ssr_trace_dimensions(1280, 720, false), (640, 360, 2));
         assert_eq!(ssr_trace_dimensions(1280, 720, true), (1280, 720, 1));
+        // W60: nível 1 da prévia em ¼ por eixo (arredonda para cima, nunca zero).
+        assert_eq!(ssr_trace_dimensions_with_downscale(1280, 720, 4), (320, 180, 4));
+        assert_eq!(ssr_trace_dimensions_with_downscale(1, 1, 4), (1, 1, 4));
     }
 
     #[test]
