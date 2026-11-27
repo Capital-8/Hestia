@@ -11,6 +11,7 @@ import { createEmptyProject, type FurnitureAsset, type Material, type Project } 
 import type { SceneContent } from '@hestia/plugin-api';
 import { buildSceneContent, materialDaCena, propriedadesPbr } from './sceneExport.ts';
 import { resolverMaterial, type ContextoMaterial } from './resolverMaterial.ts';
+import { auditarMateriais } from '../render/integracao/auditoriaMateriais.ts';
 
 const aco: Material = { id: 'meu', name: 'Aço escovado', color: '#b9bec4', hatch: 'none', gloss: 0.5, opacity: 1, cost: 0, unit: 'm2' };
 
@@ -62,11 +63,11 @@ describe('W9j — propriedades PBR do material do projeto', () => {
     expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.8, opacity: 1, metalness: 0.9 });
   });
 
-  it('sem aparencia o gloss vai para o contrato como 0,75 × brilho (W9r; o resto igual ao de antes)', () => {
+  it('sem aparencia o gloss vai para o contrato como 0,75 × brilho e o aço vira metalness 1 (W9r/W50)', () => {
     const m = materialDaCena(aco, semCatalogo).material;
     // W9r: 3D `roughness = 1 − 0,5·0,75 = 0,625`; contrato `gloss = 0,75·0,5 = 0,375` ⇒ `1 − 0,375 = 0,625`.
-    expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.375, opacity: 1 });
-    expect('metalness' in m).toBe(false);
+    // W50: "Aço escovado" é categoria metal sem `aparencia.metal` ⇒ `metalness` 1.
+    expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.375, opacity: 1, metalness: 1 });
   });
 
   it('valores fora de 0..1 são grampeados no contrato (gloss e metalness em 0..1)', () => {
@@ -170,5 +171,29 @@ describe('W9r — rugosidade do 3D no contrato (brilho 0,75 ×, literais à mão
     expect(resolverMaterial(semAparencia, { tipo: 'componente', materialId: 'comp_corpo' })!.scene.gloss).toBe(0.1875);
     const comAparencia: ContextoMaterial = { ...semAparencia, materiais: { comp_corpo: { ...semAparencia.componentes.comp_corpo!, aparencia: { rugosidade: 0.35 } } } };
     expect(resolverMaterial(comAparencia, { tipo: 'componente', materialId: 'comp_corpo' })!.scene.gloss).toBe(0.65);
+  });
+});
+
+/**
+ * W50 — os metais da biblioteca chegam ao render com `metalness` 1. Literais de `~/hestia-tools/banco/teste/cena.json`
+ * (gloss do contrato = 0,75 × brilho da biblioteca): `mat_aco` 0,45 e `mat_aluminio` 0,525, cores da biblioteca.
+ */
+describe('W50 — metais do projeto de teste chegam com metalness 1', () => {
+  const cena = buildSceneContent(createEmptyProject(), null);
+  const material = (id: string) => cena.materials.find((m) => m.id === id)!;
+
+  it('mat_aco e mat_aluminio: cor/gloss do cena.json + metalness 1', () => {
+    expect(material('mat_aco')).toEqual({ id: 'mat_aco', name: 'Aço', color: '#7b8189', gloss: 0.45, opacity: 1, metalness: 1 });
+    expect(material('mat_aluminio')).toEqual({ id: 'mat_aluminio', name: 'Alumínio', color: '#b8bdc2', gloss: 0.525, opacity: 1, metalness: 1 });
+  });
+
+  it('tinta e madeira continuam sem metalness; o espelho mantém o 0,95 da biblioteca', () => {
+    expect('metalness' in material('mat_tinta')).toBe(false);
+    expect('metalness' in material('mat_madeira')).toBe(false);
+    expect(material('mat_espelho_prata').metalness).toBe(0.95);
+  });
+
+  it('a auditoria deixa de acusar metal_sem_metalness na cena do projeto', () => {
+    expect(auditarMateriais(cena.materials).resumo.porCodigo.metal_sem_metalness).toBe(0);
   });
 });

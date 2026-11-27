@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './detailLineGeom.ts';
 export * from './materialBlocks.ts';
+export * from './categoriaMaterial.ts';
 export * from './materialUnico.ts';
 export * from './sobreposicoes.ts';
 export * from './sobreposicaoCommands.ts';
