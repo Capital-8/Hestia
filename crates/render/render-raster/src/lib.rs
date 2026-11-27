@@ -63,6 +63,7 @@ pub mod shadow;
 pub mod shadow_bias;
 pub mod shadow_denoise;
 pub mod shadow_denoise_cpu;
+pub mod shadow_receiver_cpu;
 pub mod ssr;
 pub mod ssr_cpu;
 pub mod texture_cpu;
@@ -97,11 +98,13 @@ pub use material_pbr_ext::{
 pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use planar::{PlanarPass, PlanarRenderParams, PlanarUniform, PLANAR_SHADER};
 pub use planar_cpu::{detect_planar_mirror, is_planar_mirror_material, reflect_point, reflection_matrix, PlanarMirror};
-pub use shadow::{build_shadow_frame, light_tan, ShadowFrame, ShadowMap, SHADOW_DEPTH_FORMAT};
+pub use shadow::{build_shadow_frame, light_tan, ShadowFrame, ShadowMap, ShadowPassUniform, SHADOW_DEPTH_FORMAT};
+pub use shadow_bias::{csm_depth_bias_m, csm_normal_offset_m, csm_plane_gap_m, sun_termination};
 pub use shadow_denoise::{
     ShadowDenoise, ShadowDenoiseInputs, ShadowDenoiseOutputs, ShadowDenoiseParams, ShadowDenoiseUniform, SHADOW_DENOISE_FORMAT, SHADOW_DENOISE_SHADER,
 };
 pub use shadow_denoise_cpu::{denoise_frame, temporal_pixel, ShadowDenoiseFrame};
+pub use shadow_receiver_cpu::{cascade_visibility as cascade_visibility_cpu, geom_facing, ReceiverParams};
 pub use ssr::{SsrFrameParams, SsrPass, SsrUniform, SSR_COMPOSITE_SHADER, SSR_SHADER};
 pub use ssr_cpu::{
     scene_has_reflective_materials, ssr_back_fade, ssr_cone_mip, ssr_edge_fade, ssr_roughness_weight, ssr_trace_dimensions, ssr_trace_dimensions_with_downscale,

@@ -203,13 +203,14 @@ fn shadow_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let sun = normalize(rt.sun_axis.xyz);
     if (depth > 0.0) {
         let shade_n = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+        // W63: o gate geométrico da CSM vale também aqui — normal facetada virada para a câmera e para
+        // o sol; se ela aponta para longe do sol, a face vista é o lado de trás e não lança raio.
+        let geom_view = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+        let geom_sun_cos = dot(geom_view, sun);
         // Sem luz direta pela normal de sombreamento o `fs_direct` zera o termo do sol: não há raio.
-        if (dot(shade_n, sun) > 0.0) {
+        if (dot(shade_n, sun) > 0.0 && geom_sun_cos > 0.0) {
             // Origem deslocada pela normal facetada, virada para o sol (bias por normal, como na CSM).
-            var n = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
-            if (dot(n, sun) < 0.0) {
-                n = -n;
-            }
+            let n = geom_view;
             let p = world_from_depth(pixel, depth);
             let z_view = abs(linear_depth(depth));
             // Deslocamento da origem proporcional à inclinação: numa face quase paralela ao sol o raio

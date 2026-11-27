@@ -10,9 +10,13 @@
 //! - `d = (zmax − dist_luz) / (zmax − zmin)`, com `dist_luz` medida ao longo da direção de visada da
 //!   luz; `d = 1` na face do sol e `d = 0` no fundo. Em metros, `Δz = (d_mapa − d_receptor)·depth_range`;
 //! - teste: receptor **iluminado** ⇔ `d_receptor ≥ d_mapa`; bloqueador ⇔ `d_mapa > d_receptor`;
-//! - sem corte de faces no passe de sombra: paredes finas projetam dos dois lados; o acne é tratado
-//!   no shader pelo bias do receptor (normal geométrica + constante + inclinação), pelo gap de plano de
-//!   cada tap do PCSS (`shadow_bias.rs`, W25b) e pela terminação suave em `n·l` pequeno.
+//! - sem corte de faces no passe de sombra: paredes finas projetam dos dois lados e um sólido apoiado
+//!   no piso continua ocluindo; a acne é tratada no shader do receptor (normal geométrica + constante +
+//!   inclinação), no gap de plano de cada tap do PCSS (`shadow_bias.rs`, W25b), na terminação suave em
+//!   `n·l` pequeno e, desde a W63, por dois mecanismos adicionais: o **gate geométrico** em
+//!   `screen.wgsl` (face vista pelo lado de trás não recebe sol direto) e o **bias do caster** gravado
+//!   no próprio mapa (`shadow.wgsl`: `const·texel + slopeScale·|dFdx,dFdy|`), que empurra o plano para
+//!   longe do sol sem deslocar a silhueta nem soltar o contato da sombra.
 //!
 //! **Encaixe de texel:** `texel = 2·raio/resolução`. O centro da esfera é projetado nos eixos da luz
 //! e arredondado a múltiplos de `texel`; assim a translação da matriz é múltipla do texel e a
@@ -24,9 +28,9 @@ use render_core::{Camera, Mat4, Projection, ShadowPlan};
 use crate::culling::{cull, Frustum};
 use crate::gpu::GpuContext;
 use crate::params::{
-    SHADOW_BLEND_FRACTION, SHADOW_BLOCKER_MIN_TEXELS, SHADOW_BLOCKER_SEARCH_DEPTH_M, SHADOW_CASCADE_RANGE_M, SHADOW_CONST_BIAS_TEXELS,
-    SHADOW_CONTACT_HARDENING, SHADOW_DEPTH_PADDING_M, SHADOW_LIGHT_TAN_MAX, SHADOW_LIGHT_TAN_MIN, SHADOW_MAX_CASCADES, SHADOW_NORMAL_OFFSET_TEXELS,
-    SHADOW_PENUMBRA_MAX_TEXELS, SHADOW_SLOPE_BIAS_TEXELS, SHADOW_SPLIT_LAMBDA,
+    SHADOW_BLEND_FRACTION, SHADOW_BLOCKER_MIN_TEXELS, SHADOW_BLOCKER_SEARCH_DEPTH_M, SHADOW_CASCADE_RANGE_M, SHADOW_CASTER_CONST_TEXELS,
+    SHADOW_CASTER_SLOPE_SCALE, SHADOW_CONST_BIAS_TEXELS, SHADOW_CONTACT_HARDENING, SHADOW_DEPTH_PADDING_M, SHADOW_LIGHT_TAN_MAX, SHADOW_LIGHT_TAN_MIN,
+    SHADOW_MAX_CASCADES, SHADOW_NORMAL_OFFSET_TEXELS, SHADOW_PENUMBRA_MAX_TEXELS, SHADOW_SLOPE_BIAS_TEXELS, SHADOW_SPLIT_LAMBDA,
 };
 use crate::pipeline::RasterPipelines;
 use crate::upload::UploadedEntity;
@@ -307,6 +311,33 @@ pub struct ShadowUniform {
     pub cascades: [ShadowCascadeGpu; SHADOW_MAX_CASCADES],
 }
 
+/// Uniform do passe de profundidade de uma cascata (80 bytes, múltiplo de 16). Espelha
+/// `struct ShadowPass` do WGSL: a matriz e o bias do caster calibrável.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct ShadowPassUniform {
+    pub view_proj: [[f32; 4]; 4],
+    /// `(constante em profundidade, slopeScale, 0, 0)`; a constante já está em texel/depth_range.
+    pub bias: [f32; 4],
+}
+
+impl ShadowPassUniform {
+    /// Uniform de uma cascata: `view_proj` e o bias do caster derivado do texel e do alcance em
+    /// profundidade daquela cascata (`SHADOW_CASTER_CONST_TEXELS`/`SHADOW_CASTER_SLOPE_SCALE`).
+    #[must_use]
+    pub fn for_cascade(cascade: &ShadowCascade) -> Self {
+        let texel_over_range = if cascade.depth_range > 0.0 {
+            cascade.texel_world / cascade.depth_range
+        } else {
+            0.0
+        };
+        Self {
+            view_proj: cascade.view_proj,
+            bias: [SHADOW_CASTER_CONST_TEXELS * texel_over_range, SHADOW_CASTER_SLOPE_SCALE, 0.0, 0.0],
+        }
+    }
+}
+
 /// Grupo 2 do `fs_direct`: uniform do CSM, array de profundidade, `shadow.rt` e o mapa 2D da
 /// sombra de nuvem (branco quando as nuvens estão desligadas).
 fn sample_group(
@@ -488,7 +519,7 @@ impl ShadowMap {
         texture_bytes += gpu.account_texture(wgpu::TextureFormat::Rgba32Float, 1, 1);
         let cloud_shadow_white_view = cloud_shadow_white.create_view(&wgpu::TextureViewDescriptor::default());
         let sample_bind = sample_group(&gpu.device, pipelines, &uniform, &sample_view, &rt_white_view, &cloud_shadow_white_view);
-        let pass_size = std::mem::size_of::<[[f32; 4]; 4]>() as u64;
+        let pass_size = std::mem::size_of::<ShadowPassUniform>() as u64;
         let mut pass_uniforms = Vec::with_capacity(cascades as usize);
         let mut pass_binds = Vec::with_capacity(cascades as usize);
         for _ in 0..cascades {
@@ -643,7 +674,8 @@ impl ShadowMap {
 
         let mut draws = 0;
         for (index, cascade) in frame.cascades.iter().enumerate() {
-            gpu.queue.write_buffer(&self.pass_uniforms[index], 0, bytemuck::bytes_of(&cascade.view_proj));
+            let pass_uniform = ShadowPassUniform::for_cascade(cascade);
+            gpu.queue.write_buffer(&self.pass_uniforms[index], 0, bytemuck::bytes_of(&pass_uniform));
             let light_frustum = Frustum::from_view_projection(&Mat4::from_cols_array(flatten(cascade.view_proj)));
             let visible = cull(entities, &light_frustum);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -808,5 +840,24 @@ mod tests {
         // counts (16) + params_a (16) + params_b (16) + 4 × (mat4 64 + vec4 16) = 368.
         assert_eq!(std::mem::size_of::<ShadowUniform>(), 368);
         assert_eq!(std::mem::size_of::<ShadowUniform>() % 16, 0);
+    }
+
+    #[test]
+    fn uniform_do_passe_de_sombra_tem_80_bytes_e_o_bias_do_caster_esperado() {
+        // mat4 (64) + vec4 (16) = 80 B; o WGSL (`struct ShadowPass`) tem o mesmo tamanho.
+        assert_eq!(std::mem::size_of::<ShadowPassUniform>(), 80);
+        let cascade = ShadowCascade {
+            view_proj: [[1.0; 4]; 4],
+            split_far: 10.0,
+            texel_world: 0.01,
+            depth_range: 20.0,
+            blend_start: 9.0,
+        };
+        let pass = ShadowPassUniform::for_cascade(&cascade);
+        // const 0 texel / slopeScale 1: não empurra a silhueta e usa o gradiente do plano.
+        assert_eq!(pass.bias, [0.0, 1.0, 0.0, 0.0]);
+        // Um `depth_range` degenerado não vira NaN (o bias constante fica 0).
+        let degenerate = ShadowCascade { depth_range: 0.0, ..cascade };
+        assert_eq!(ShadowPassUniform::for_cascade(&degenerate).bias, [0.0, 1.0, 0.0, 0.0]);
     }
 }

@@ -33,7 +33,7 @@ use crate::gbuffer::{FrameTargets, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, 
 use crate::gpu::GpuContext;
 use crate::material::{create_gpu_texture, MaterialEntry, MaterialGpu};
 use crate::params::{FLAT_NORMAL_TEXEL, FULLSCREEN_TRIANGLE_VERTICES};
-use crate::shadow::{ShadowUniform, SHADOW_DEPTH_FORMAT};
+use crate::shadow::{ShadowPassUniform, ShadowUniform, SHADOW_DEPTH_FORMAT};
 use crate::texture_cpu::CpuImage;
 use crate::upload::{UploadedEntity, Vertex};
 
@@ -251,11 +251,12 @@ impl RasterPipelines {
             label: Some("hestia.shadow.pass"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
+                // W63: matriz + bias do caster no mesmo uniform; o `fs_shadow` também o lê.
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<[[f32; 4]; 4]>() as u64),
+                    min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<ShadowPassUniform>() as u64),
                 },
                 count: None,
             }],
@@ -460,7 +461,9 @@ impl RasterPipelines {
         let gbuffer_ground_double_sided = gbuffer_pipeline("hestia.gbuffer.ground.double_sided.pipeline", None, &ground_layout, "fs_ground");
 
         // Sombra (F2.4): depth-only, sem corte de faces (paredes finas projetam dos dois lados),
-        // reverse-Z igual ao GBuffer; o bias fica no `fs_direct`.
+        // reverse-Z igual ao GBuffer. W63: o `fs_shadow` grava o bias do caster
+        // (`const·texel + slopeScale·|dFdx,dFdy|`) em `frag_depth`; o bias do receptor fica no
+        // `screen.wgsl`.
         let shadow_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.shadow"),
             source: wgpu::ShaderSource::Wgsl(SHADOW_SHADER.into()),
@@ -491,7 +494,12 @@ impl RasterPipelines {
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState::default(),
-            fragment: None,
+            fragment: Some(wgpu::FragmentState {
+                module: &shadow_module,
+                entry_point: Some("fs_shadow"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[],
+            }),
             multiview_mask: None,
             cache: None,
         });
