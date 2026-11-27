@@ -342,6 +342,13 @@ impl PreviewRenderer {
         self.graph.cloud_preview_snapshot()
     }
 
+    /// EV da auto-exposição que a prévia estava aplicando no último quadro (W65). Vai no pedido do
+    /// still para a captura reproduzir a tonelagem exibida no clique.
+    #[must_use]
+    pub fn exposure_ev(&self) -> Option<f32> {
+        self.graph.preview_exposure_ev()
+    }
+
     /// Abre o mesmo canal que o `hello` anunciou e cria o frame graph na geometria do canal.
     ///
     /// Falha aqui (sem GPU, sem `/dev/shm` para o segmento pedido) **não** derruba a sessão: o

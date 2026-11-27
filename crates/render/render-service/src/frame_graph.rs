@@ -180,6 +180,22 @@ fn exposure_ev_limit_for(mode: render_core::settings::ExposureMode, daylight: f3
     mode_ev_limit(mode, base)
 }
 
+/// W65: EV que a captura congela no primeiro quadro. O EV do pedido vence; sem ele, vale o último
+/// EV da prévia (captura no mesmo grafo). Valores não finitos são ignorados e, no modo manual, não
+/// há EV a congelar (o uniform do tonemap já leva o EV dos settings).
+fn capture_frozen_ev(mode: render_core::settings::ExposureMode, requested: Option<f32>, preview: Option<f32>) -> Option<f32> {
+    if !mode.is_auto() {
+        return None;
+    }
+    requested.filter(|ev| ev.is_finite()).or_else(|| preview.filter(|ev| ev.is_finite()))
+}
+
+/// W65: EV a usar na próxima amostra da captura. O congelado vence; só sem ele o EV medido no
+/// quadro entra (primeira amostra de uma captura sem prévia). Valor não finito nunca é congelado.
+fn next_capture_ev(frozen: Option<f32>, measured: Option<f32>) -> Option<f32> {
+    frozen.filter(|ev| ev.is_finite()).or_else(|| measured.filter(|ev| ev.is_finite()))
+}
+
 /// Frame renderizado: LDR RGBA8 (sRGB codificado pelo tonemap desde a W36) + estatísticas.
 /// `encode` não acontece aqui.
 #[derive(Debug, Clone)]
@@ -923,6 +939,12 @@ pub struct FrameGraph {
     atmosphere_key: Option<SkyTablesKey>,
     /// Instantâneo opcional de tempo/vento das nuvens da prévia fixado para captura still (W31 item 1).
     capture_cloud_snapshot: Option<CloudPreviewSnapshot>,
+    /// W65: EV da exposição automática que a prévia estava aplicando no instante do clique. Vira o
+    /// `frozen_ev` da captura, como o instantâneo das nuvens (W31); `None` mantém a medição da 1ª amostra.
+    capture_exposure_ev: Option<f32>,
+    /// W65: último EV que a **prévia** aplicou neste grafo (auto-exposição já adaptada). Base do
+    /// `frozen_ev` quando a captura roda no mesmo grafo (exemplo `cena_still`).
+    preview_exposure_ev: Option<f32>,
     /// Volume DDGI em espaço de mundo sobre BVH GPU (W37), criado sob demanda pelo preset; `None` = desligado.
     ddgi: Option<DdgiLink>,
     /// Tentativa de criação do DDGI que já falhou neste dispositivo (evita retentar todo frame).
@@ -1254,6 +1276,8 @@ impl FrameGraph {
             atmosphere_bytes: 0,
             atmosphere_key: None,
             capture_cloud_snapshot: None,
+            capture_exposure_ev: None,
+            preview_exposure_ev: None,
             ddgi: None,
             ddgi_failed: false,
             gi_override: None,
@@ -1312,6 +1336,19 @@ impl FrameGraph {
     /// Fixa o estado de nuvens da prévia a ser reproduzido nas capturas still (W31 item 1).
     pub fn set_capture_cloud_snapshot(&mut self, snap: Option<CloudPreviewSnapshot>) {
         self.capture_cloud_snapshot = snap;
+    }
+
+    /// EV da auto-exposição que a prévia aplicou no último quadro lido (W65). É o valor passado ao
+    /// still, como o instantâneo das nuvens (W31): o clique tem de reproduzir a tonelagem exibida.
+    #[must_use]
+    pub const fn preview_exposure_ev(&self) -> Option<f32> {
+        self.preview_exposure_ev
+    }
+
+    /// Fixa o EV da prévia a ser congelado na captura still (W65). `None` volta a medir o EV na
+    /// primeira amostra; valores não finitos são ignorados.
+    pub fn set_capture_exposure_ev(&mut self, ev: Option<f32>) {
+        self.capture_exposure_ev = ev.filter(|value| value.is_finite());
     }
 
     /// Sobrescreve a ativação da GI (depuração, medição e comparação ligada × desligada).
@@ -1557,6 +1594,10 @@ impl FrameGraph {
 
     /// Prepara um still (plano `for_capture`, cache de nuvens) e devolve o estado da acumulação.
     /// O índice de jitter recomeça em 1 a cada `begin_capture`: o arquivo é determinístico.
+    ///
+    /// W65: o EV da auto-exposição vem do pedido (o que a prévia aplicava no clique) ou, no mesmo
+    /// grafo, do último quadro da prévia. Ele fica congelado desde a primeira amostra, então a
+    /// captura reproduz a tonelagem exibida em vez de medir um quadro ainda não convergido.
     pub fn begin_capture(
         &mut self,
         scene: &SceneSnapshot,
@@ -1565,14 +1606,15 @@ impl FrameGraph {
         cancel: &dyn Fn() -> bool,
     ) -> Result<CaptureAccumulation, FrameError> {
         let plan = QualityPlan::for_capture(settings);
+        let frozen_ev = capture_frozen_ev(
+            settings.atmosphere.exposure.effective_mode(),
+            self.capture_exposure_ev,
+            self.preview_exposure_ev,
+        );
         self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
         // W37: o volume DDGI converge antes das amostras (congelado durante a acumulação).
         self.prepare_capture_gi(scene, camera, settings, &plan, cancel)?;
-        Ok(CaptureAccumulation {
-            plan,
-            frozen_ev: None,
-            samples: 0,
-        })
+        Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
     }
 
     /// Uma amostra jitterada do still. A exposição automática mede o EV na primeira amostra e o
@@ -1598,7 +1640,7 @@ impl FrameGraph {
             gi_capture_freeze: true,
         };
         let frame = self.render_once(scene, camera, settings, &state.plan, options)?;
-        state.frozen_ev = state.frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
+        state.frozen_ev = next_capture_ev(state.frozen_ev, frame.stats.exposure_ev.map(|ev| ev as f32));
         state.samples = state.samples.saturating_add(1);
         Ok(frame)
     }
@@ -2806,6 +2848,15 @@ impl FrameGraph {
             Readback::Async => self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean)),
             _ => None,
         };
+        // W65: guarda o EV que a prévia aplicou (já com a adaptação/histórico). A captura lê este
+        // valor no clique e o congela, em vez de medir a primeira amostra ainda não convergida.
+        if !still && auto_exposure {
+            if let Some((ev, _)) = exposure_readback {
+                if ev.is_finite() {
+                    self.preview_exposure_ev = Some(ev);
+                }
+            }
+        }
         let exposure_ev = if still {
             if auto_exposure {
                 Some(match (frozen_ev, exposure_readback) {
@@ -3227,6 +3278,78 @@ mod tests {
         assert_eq!(exposure_ev_limit_for(ExposureMode::Interior, 1.0), 3.0);
         assert_eq!(exposure_ev_limit_for(ExposureMode::Interior, 0.0), 1.0);
         assert_eq!(exposure_ev_limit_for(ExposureMode::Manual, 1.0), 5.0);
+    }
+
+    /// W65: o EV da captura é o do pedido (a prévia no clique); sem ele, o último EV da prévia do
+    /// mesmo grafo. Manual não congela nada e valor inválido nunca vira EV congelado.
+    #[test]
+    fn ev_da_captura_vem_da_previa_e_manual_nao_congela() {
+        use render_core::settings::ExposureMode;
+        // Pedido explícito vence a prévia (literais só para provar a precedência).
+        assert_eq!(capture_frozen_ev(ExposureMode::Auto, Some(1.75), Some(-1.5)), Some(1.75));
+        // Sem pedido: o EV exibido pela prévia (adaptado) é o congelado.
+        assert_eq!(capture_frozen_ev(ExposureMode::Auto, None, Some(-1.5)), Some(-1.5));
+        // Interior também é auto: o viés/teto da W52 já estão no EV medido, não são reaplicados.
+        assert_eq!(capture_frozen_ev(ExposureMode::Interior, None, Some(-2.25)), Some(-2.25));
+        // Modo manual: nada a congelar; o uniform do tonemap leva o EV dos settings.
+        assert_eq!(capture_frozen_ev(ExposureMode::Manual, Some(1.75), Some(-1.5)), None);
+        // Sem prévia e sem pedido: a captura segue medindo a 1ª amostra (comportamento anterior).
+        assert_eq!(capture_frozen_ev(ExposureMode::Auto, None, None), None);
+        // NaN/infinito nunca entram no uniform do tonemap.
+        assert_eq!(capture_frozen_ev(ExposureMode::Auto, Some(f32::NAN), Some(1.5)), Some(1.5));
+        assert_eq!(capture_frozen_ev(ExposureMode::Auto, Some(f32::INFINITY), None), None);
+        // A amostra seguinte ao congelado não o substitui pelo EV medido do quadro.
+        assert_eq!(next_capture_ev(Some(-1.34), Some(-1.09)), Some(-1.34));
+        assert_eq!(next_capture_ev(None, Some(-1.09)), Some(-1.09));
+        assert_eq!(next_capture_ev(Some(f32::NAN), None), None);
+    }
+
+    /// W65 (portão de energia): com o mesmo EV da prévia, a captura reproduz a tonelagem exibida.
+    /// Sem ele, a 1ª amostra medida num quadro ainda não convergido fica fora dos ±3 %.
+    ///
+    /// Valores literais independentes (Python, fórmulas da spec, sem este código). Convenção do
+    /// `exposureEv`: positivo escurece, então a prévia convergida num HDR de 0,18 fica em EV
+    /// **−1,34** (só o `key_offset` de 1,34 stop clareando) ⇒ 0,75150566 em sRGB linear
+    /// (191,63/255). A 1ª amostra mede um HDR 0,25 EV mais claro (0,21405728 = 0,18·2^0,25) ⇒ EV
+    /// **−1,09** ⇒ 0,71001879 (181,05/255), **5,52 %** abaixo da prévia.
+    #[test]
+    fn captura_com_ev_da_previa_fica_a_tres_por_cento_da_previa() {
+        use render_core::settings::{ExposureMode, RenderSettings};
+        use render_post::exposure_cpu::{solve_mode, Histogram};
+        use render_post::tonemap_cpu::{aces_hill, srgb_oetf};
+
+        let settings = RenderSettings::default();
+        assert!(settings.atmosphere.exposure.is_auto());
+        assert_eq!(settings.atmosphere.exposure.target, 0.18);
+
+        let preview = Histogram::from_pixels(&[[0.18; 3]; 64]);
+        let first_sample = Histogram::from_pixels(&[[0.214_057_28; 3]; 64]);
+        // `retention` não participa sem histórico (`previous = None`), como no still (`fresh = 1`).
+        let preview_ev = solve_mode(&preview, 0.18, 0.0, None, 0.9, ExposureMode::Auto, 5.0).ev;
+        let measured_ev = solve_mode(&first_sample, 0.18, 0.0, None, 0.9, ExposureMode::Auto, 5.0).ev;
+        assert!((preview_ev + 1.34).abs() <= 1.0e-4, "EV da prévia: {preview_ev}");
+        assert!((measured_ev + 1.09).abs() <= 1.0e-4, "EV da 1ª amostra: {measured_ev}");
+
+        // Tonelagem que o tonemap entrega para o alvo 0,18 com cada EV (espelho ACES + OETF sRGB).
+        let display = |ev: f32| {
+            let exposure = render_post::ToneParams::from_settings(&settings).with_exposure_ev(ev).exposure;
+            srgb_oetf(aces_hill([0.18 * exposure; 3], 2.0)[0])
+        };
+        let preview_lum = display(preview_ev);
+        let measured_lum = display(measured_ev);
+        assert!((preview_lum - 0.751_505_7).abs() <= 1.0e-5, "prévia: {preview_lum}");
+        assert!((measured_lum - 0.710_018_8).abs() <= 1.0e-5, "1ª amostra: {measured_lum}");
+
+        // O caminho antigo (medir a 1ª amostra) erra 5,52 %: fora do portão de ±3 %.
+        let old_error = (measured_lum - preview_lum).abs() / preview_lum;
+        assert!((old_error - 0.055_205).abs() <= 1.0e-4, "erro antigo: {old_error}");
+        assert!(old_error > 0.03, "o defeito da ficha precisa aparecer no teste");
+
+        // O caminho novo congela o EV da prévia: desvio exatamente zero.
+        let frozen = capture_frozen_ev(ExposureMode::Auto, None, Some(preview_ev)).expect("auto congela o EV");
+        let new_error = (display(frozen) - preview_lum).abs() / preview_lum;
+        assert!(new_error <= 0.03, "captura a {:.2} % da prévia", new_error * 100.0);
+        assert!(new_error <= 1.0e-7, "mesmo EV ⇒ mesma tonelagem (desvio {new_error})");
     }
 
     #[test]

@@ -176,6 +176,18 @@ impl ActiveJob {
         policy: OutputPolicy,
         cloud_snapshot: Option<CloudPreviewSnapshot>,
     ) -> Result<Self, StillError> {
+        Self::start_with_preview(request, scene, policy, cloud_snapshot, None)
+    }
+
+    /// Igual a [`Self::start_with_clouds`], herdando também o EV da auto-exposição que a prévia
+    /// aplicava no clique (W65). A captura congela esse EV e reproduz a tonelagem exibida.
+    pub fn start_with_preview(
+        request: StillRequest,
+        scene: SceneSnapshot,
+        policy: OutputPolicy,
+        cloud_snapshot: Option<CloudPreviewSnapshot>,
+        exposure_ev: Option<f32>,
+    ) -> Result<Self, StillError> {
         preflight(&request, &policy)?;
         let job_id = request.job_id.clone();
         let re = request.envelope.id.clone();
@@ -190,7 +202,7 @@ impl ActiveJob {
         let handle = std::thread::Builder::new()
             .name(format!("hestia-still-{worker_job}"))
             .spawn(move || {
-                let mut renderer = GpuStillRenderer::new(cloud_snapshot);
+                let mut renderer = GpuStillRenderer::new_with_exposure_ev(cloud_snapshot, exposure_ev);
                 run_still_with(
                     &request,
                     &scene,
