@@ -11,10 +11,11 @@ use render_raster::params::{
     CONTACT_SHADOW_FADE_START, CONTACT_SHADOW_LOCAL_SIZE, EMISSIVE_GBUFFER_LOG_MAX, GBUFFER_SPECULAR_UNORM, GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_MAX_RADIANCE,
     GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR,
     GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_DENOISE_FAR_M,
-    SHADOW_DENOISE_LOCAL_SIZE, SHADOW_GRAZING_FADE_COS, SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_SLOPE_TAN_MAX,
+    SHADOW_DENOISE_LOCAL_SIZE, SHADOW_GEOM_FACING_FADE, SHADOW_GRAZING_FADE_COS, SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_SLOPE_TAN_MAX,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
+use render_raster::ShadowPassUniform;
 use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
 use wgpu::naga::{front::wgsl, Module, ShaderStage, TypeInner};
 
@@ -434,4 +435,41 @@ fn constantes_da_sombra_rasante_batem_com_params_rs() {
     // A terminação suave entra no termo do sol e o PCSS usa o gap de plano por tap.
     assert!(SCREEN_SHADER.contains("visibility * cloud_visibility * termination"));
     assert!(SCREEN_SHADER.contains("shadow_plane_gap(length(offset)"));
+}
+
+/// W63: o passe do CSM grava o bias do caster em `frag_depth` (constante + `slopeScale` do
+/// `dFdx/dFdy`), e o `ShadowPass` do WGSL tem o mesmo tamanho do `ShadowPassUniform` do Rust.
+#[test]
+fn passe_de_sombra_grava_bias_do_caster_em_frag_depth() {
+    let (module, _) = validate("shadow", SHADOW_SHADER);
+    let entries: Vec<(&str, ShaderStage)> = module.entry_points.iter().map(|entry| (entry.name.as_str(), entry.stage)).collect();
+    assert_eq!(
+        entries,
+        vec![("vs_shadow", ShaderStage::Vertex), ("fs_shadow", ShaderStage::Fragment)],
+        "{entries:?}"
+    );
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("ShadowPass")).then_some(ty))
+        .expect("struct ShadowPass");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("ShadowPass não é struct");
+    };
+    assert_eq!(*span as usize, std::mem::size_of::<ShadowPassUniform>());
+    assert_eq!(*span, 80);
+    assert_eq!(members.len(), 2, "mat4x4 + vec4 de bias");
+    assert!(SHADOW_SHADER.contains("pass_data.bias.x + pass_data.bias.y * slope"));
+    assert!(SHADOW_SHADER.contains("@builtin(frag_depth)"));
+    assert!(SHADOW_SHADER.contains("max(abs(dpdx(in.depth)), abs(dpdy(in.depth)))"));
+}
+
+/// W63: o gate geométrico (`gn·sol`) esmaece a luz do sol na face vista pelo lado de trás; o mesmo
+/// número vale no Rust (`shadow_receiver_cpu::geom_facing`).
+#[test]
+fn gate_geometrico_da_sombra_bate_com_params_rs() {
+    assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_GEOM_FACING_FADE"), SHADOW_GEOM_FACING_FADE);
+    assert!(SCREEN_SHADER.contains("let facing = smoothstep(0.0, SHADOW_GEOM_FACING_FADE, geom_sun_cos)"));
+    assert!(SCREEN_SHADER.contains("termination * facing"));
+    assert!(include_str!("../src/rt/rt_shadow.wgsl").contains("geom_sun_cos > 0.0"));
 }

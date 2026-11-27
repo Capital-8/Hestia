@@ -109,6 +109,9 @@ const SHADOW_SLOPE_TAN_MAX: f32 = 64.0;
 const SHADOW_NORMAL_OFFSET_MAX_M: f32 = 0.01;
 // spec: SPEC-GI-RT-SOMBRAS §1.2 — `n·l` da terminação suave do sol (`params.rs::SHADOW_GRAZING_FADE_COS`).
 const SHADOW_GRAZING_FADE_COS: f32 = 0.1;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — largura do gate geométrico (`params.rs::SHADOW_GEOM_FACING_FADE`):
+// a normal facetada do GBuffer aponta para a câmera; `gn·sol < 0` ⇒ a face vista é o lado de trás.
+const SHADOW_GEOM_FACING_FADE: f32 = 0.02;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -608,12 +611,19 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // Sombra do sol (F2.4): só multiplica o termo do sol. Sol abaixo do horizonte não é sombreado
     // (o `n·l` já zera a luz direta nesse caso).
     var visibility = 1.0;
-    if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u) {
+    // W63 — gate geométrico: a normal facetada do GBuffer (`gn`) aponta para a câmera. Se `gn` também
+    // não aponta para o sol, a face vista é o lado de trás da superfície e o sol está atrás dela: não
+    // há luz direta. Sem este gate, uma superfície com normal de sombreamento do lado errado (ex.: a
+    // face de baixo da cobertura) consulta o CSM e alterna iluminado/sombreado no tamanho do texel —
+    // o moiré da cena1. O `smoothstep` evita uma linha dura no terminador (π/2).
+    var geom = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+    let geom_sun_cos = dot(geom, sun);
+    let facing = smoothstep(0.0, SHADOW_GEOM_FACING_FADE, geom_sun_cos);
+    if (geom_sun_cos < 0.0) {
         // Normal geométrica voltada para o sol: é ela que dá o bias por normal.
-        var geom = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
-        if (dot(geom, sun) < 0.0) {
-            geom = -geom;
-        }
+        geom = -geom;
+    }
+    if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
     }
     // F4.3 (híbrida): `min(CSM, RT)`. Com o RT desligado a textura é 1, e o `min` devolve a CSM exata.
@@ -630,7 +640,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // A sombra multiplica só este termo do sol. W25a: sombra de nuvem em mapa 2D amostrado pela posição do pixel
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
-    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * termination);
+    let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * termination * facing);
     // A irradiância do céu entra só como preenchimento difuso declarado quando GI está desligada
     // (`lighting.x > 0`); com DDGI ligado, o preenchimento global não vaza para interiores fechados.
     let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * select(0.0, 0.08, frame.lighting.x > 0.0);

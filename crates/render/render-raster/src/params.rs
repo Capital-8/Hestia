@@ -47,6 +47,18 @@ pub const SHADOW_NORMAL_OFFSET_MAX_M: f32 = 0.01;
 // spec: SPEC-GI-RT-SOMBRAS §1.2 — `n·l` até onde o termo do sol entra com terminação suave (`smoothstep`); abaixo
 // disso o auto-sombreamento rasante é esmaecido em vez de aparecer como teste binário (ficha W25b).
 pub const SHADOW_GRAZING_FADE_COS: f32 = 0.1;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — bias constante do passe de profundidade do CSM, em texels da cascata:
+// o caster guarda `q + texel·const` (afastado do sol) antes do teste do receptor; 0 preserva a espessura
+// de um painel de 15 mm em todas as cascatas (ficha W63).
+pub const SHADOW_CASTER_CONST_TEXELS: f32 = 0.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — bias de inclinação do caster: `slopeScale` do `dFdx/dFdy` da profundidade
+// por pixel do mapa (1 pixel = 1 texel), em metros de profundidade por metro de plano; cobre a variação do
+// plano dentro do texel na origem, sem depender da normal do receptor (ficha W63).
+pub const SHADOW_CASTER_SLOPE_SCALE: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — largura do esmaecimento do gate geométrico (`smoothstep(0, f, gn·sol)`):
+// a normal facetada do GBuffer aponta para a câmera; se ela também não aponta para o sol, a face vista é
+// o lado de trás da superfície e não recebe sol direto (ficha W63).
+pub const SHADOW_GEOM_FACING_FADE: f32 = 0.02;
 // spec: PLANO-F2 §2.4 — tan(θ) do tamanho aparente da luz com `shadows.sharpness = 0` (penumbra máxima).
 pub const SHADOW_LIGHT_TAN_MAX: f32 = 0.05;
 // spec: SPEC-GI-RT-SOMBRAS §1.3 — tan(θ) com `shadows.sharpness = 1` (penumbra mínima; disco solar real ≈ 0,0047).
