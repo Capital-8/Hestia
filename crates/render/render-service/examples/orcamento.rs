@@ -266,6 +266,41 @@ fn main() {
         vidro_on_med - vidro_off_med
     );
 
+    // Medição isolada dos reflexos em espaço de tela (SSR, W51) a 1280×720 em balanced.
+    let mut ssr_scene = snapshot.clone();
+    let mut shiny_mat = render_core::scene::SceneMaterial::renderer_default();
+    shiny_mat.id = "w51.orcamento.polido".to_owned();
+    shiny_mat.color = "#323842".to_owned();
+    shiny_mat.gloss = 0.88;
+    shiny_mat.metalness = 0.05;
+    ssr_scene.materials.push(shiny_mat);
+    let cam_t = ssr_scene.camera.target;
+    let mut ssr_floor = render_core::scene::SceneEntity::new("w51.piso.polido", "floor");
+    ssr_floor.material_ids = vec!["w51.orcamento.polido".to_owned()];
+    ssr_floor.mesh = Some(glass_pane_mesh([cam_t.x - 10.0, cam_t.y - 10.0, -0.05], [cam_t.x + 10.0, cam_t.y + 10.0, 0.02]));
+    ssr_scene.entities.push(ssr_floor);
+    let medir_ssr = |graph: &mut FrameGraph, ssr_on: bool| -> (f64, f64) {
+        graph.set_ssr_override(Some(ssr_on));
+        for _ in 0..aquecimento {
+            graph.run_frame(&ssr_scene, &ssr_scene.camera, &settings).expect("aquecimento ssr");
+        }
+        let mut samples = Vec::with_capacity(quadros as usize);
+        for _ in 0..quadros {
+            let started = Instant::now();
+            graph.run_frame(&ssr_scene, &ssr_scene.camera, &settings).expect("medida ssr");
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        (mediana(&samples).expect("amostras"), p95(&samples).expect("amostras"))
+    };
+    let (ssr_off_med, ssr_off_p95) = medir_ssr(&mut graph, false);
+    let (ssr_on_med, ssr_on_p95) = medir_ssr(&mut graph, true);
+    let ssr_delta = ssr_on_med - ssr_off_med;
+    graph.set_ssr_override(None);
+    println!();
+    println!("SSR isolado (balanced @ {LARGURA}×{ALTURA}):");
+    println!("- SSR OFF: mediana {ssr_off_med:.2} ms · p95 {ssr_off_p95:.2} ms");
+    println!("- SSR ON:  mediana {ssr_on_med:.2} ms (delta {ssr_delta:+.2} ms, meta ≤ 2.00 ms) · p95 {ssr_on_p95:.2} ms");
+
     if codigo_saida != 0 {
         std::process::exit(codigo_saida);
     }

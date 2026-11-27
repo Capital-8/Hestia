@@ -397,6 +397,59 @@ pub const GLASS_DIFFUSE_BASE: f32 = 0.04;
 // fonte: calibre visual W47 — piso do atenuador direcional do reflexo IBL no vidro arquitetônico.
 pub const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
 
+// --- Reflexos da cena: SSR hierárquico e reflexo planar (W51) ---------------------------------
+
+// fonte: estrutural W51 (compute 8×8) — lado do grupo de trabalho dos computes de SSR/Hi-Z.
+pub const SSR_LOCAL_SIZE: u32 = 8;
+// fonte: calibre W51 — níveis da pirâmide de cor HDR para reflexo por rugosidade (mip 0..3).
+pub const SSR_COLOR_MIPS: u32 = 4;
+// fonte: calibre W51 — nível máximo do Hi-Z de SSR (6 níveis: 0..5).
+pub const SSR_HIZ_MAX_LEVEL: u32 = 5;
+// fonte: orçamento W51 (≤ 2,0 ms @ 720p) — teto de passos na travessia Hi-Z da prévia em meia resolução.
+pub const SSR_MAX_STEPS_PREVIEW: u32 = 48;
+// fonte: captura still W51 — teto de passos na travessia Hi-Z da captura em resolução cheia.
+pub const SSR_MAX_STEPS_CAPTURE: u32 = 64;
+// fonte: orçamento W51 — passos Hi-Z por fragmento no reflexo de vidro (`alpha-pass`).
+pub const SSR_GLASS_MAX_STEPS: u32 = 24;
+// fonte: calibre arquitetônico W51 — alcance máximo do raio SSR em metros.
+pub const SSR_MAX_DISTANCE_M: f32 = 40.0;
+// fonte: SPEC-GI-RT-SOMBRAS §2 / calibre W51 — espessura mínima de interseção no Hi-Z (m).
+pub const SSR_THICKNESS_BASE_M: f32 = 0.06;
+// fonte: SPEC-GI-RT-SOMBRAS §2 / calibre W51 — espessura proporcional à profundidade linear.
+pub const SSR_THICKNESS_PER_DEPTH: f32 = 0.015;
+// fonte: calibre W51 — deslocamento da origem ao longo da normal (m) para evitar auto-interseção.
+pub const SSR_ORIGIN_OFFSET_M: f32 = 0.008;
+// fonte: calibre W51 — deslocamento adicional proporcional à profundidade linear.
+pub const SSR_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0015;
+// fonte: calibre PBR W51 — rugosidade em que começa a queda suave do SSR para o IBL.
+pub const SSR_ROUGH_FADE_START: f32 = 0.36;
+// fonte: calibre PBR W51 — rugosidade máxima traçada pelo SSR (acima disso cai direto no IBL).
+pub const SSR_MAX_ROUGHNESS: f32 = 0.54;
+// fonte: calibre W51 — margem normalizada da tela (0..1) para fade suave nas bordas.
+pub const SSR_EDGE_FADE: f32 = 0.08;
+// fonte: guarda anti-vagalume W51 — teto de radiância por amostra nos mips do SSR.
+pub const SSR_MAX_RADIANCE: f32 = 32.0;
+// fonte: calibre temporal W51 — peso do quadro atual com câmera parada (acúmulo suave sem cintilar).
+pub const SSR_TEMPORAL_ALPHA_STILL: f32 = 0.14;
+// fonte: calibre temporal W51 — peso do quadro atual com câmera em movimento (sem rastro/fantasma).
+pub const SSR_TEMPORAL_ALPHA_MOVING: f32 = 0.30;
+// fonte: contrato espelho W51 (`mat_espelho_prata`: gloss 0,98 ⇒ r 0,02) — teto de rugosidade do espelho planar.
+pub const PLANAR_MIRROR_MAX_ROUGHNESS: f32 = 0.08;
+// fonte: contrato espelho W51 (`mat_espelho_prata`: metalness 0,95) — piso de metalicidade do espelho planar.
+pub const PLANAR_MIRROR_MIN_METALNESS: f32 = 0.85;
+// fonte: calibre W51 — área mínima (m²) na cena para ativar passe de reflexo planar (ignora maçanetas/frisos).
+pub const PLANAR_MIRROR_MIN_AREA_M2: f32 = 0.15;
+// fonte: calibre W51 — `cos(15°)`: tolerância angular para agrupar faces do plano dominante do espelho.
+pub const PLANAR_MIRROR_ALIGN_COS: f32 = 0.965_925_8;
+// fonte: calibre W51 — fração mínima de área alinhada ao plano dominante (exige geometria planar).
+pub const PLANAR_MIRROR_PLANAR_FRAC: f32 = 0.85;
+// fonte: calibre W51 — folga métrica do plano de corte no passe espelhado (`dot(world - P, N) >= -eps`).
+pub const PLANAR_CLIP_EPS_M: f32 = 0.005;
+// fonte: calibre W51 — distância máxima ao plano (m) para aplicar o alvo planar na composição.
+pub const PLANAR_MATCH_DIST_M: f32 = 0.05;
+// fonte: calibre W51 — cosseno mínimo da normal do pixel com a normal do espelho planar.
+pub const PLANAR_MATCH_NORMAL_COS: f32 = 0.92;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.

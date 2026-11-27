@@ -51,16 +51,20 @@ pub mod octahedral;
 pub mod params;
 pub mod pipeline;
 pub mod pipeline_cache;
+pub mod planar;
+pub mod planar_cpu;
 pub mod readback;
 pub mod rt;
 pub mod shadow;
 pub mod shadow_bias;
 pub mod shadow_denoise;
 pub mod shadow_denoise_cpu;
+pub mod ssr;
+pub mod ssr_cpu;
 pub mod texture_cpu;
 pub mod upload;
 
-pub use alpha::{has_transparent_draws, AlphaPipelines, ALPHA_SHADER};
+pub use alpha::{has_transparent_draws, AlphaPipelines, ALPHA_SHADER, ALPHA_SSR_SHADER};
 pub use ao::{AoPass, AoRun, AoUniform, AO_FORMAT};
 pub use area_shadow_cpu::{area_shadow_visibility, AREA_SHADOW_TAU};
 pub use brdf::{alpha_from_roughness, d_ggx, env_brdf_karis, f0_de, f_schlick, v_smith_ggx_correlated};
@@ -78,11 +82,15 @@ pub use lights::{resolve_lights, GpuLight, LightPack, LightWarning, LightsCount,
 pub use lights_cpu::{illuminance_at, light_incident as light_incident_cpu, range_window, spot_factor, LightSample};
 pub use material::{create_gpu_texture, is_transparent_material, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
 pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
+pub use planar::{PlanarPass, PlanarRenderParams, PlanarUniform, PLANAR_SHADER};
+pub use planar_cpu::{detect_planar_mirror, is_planar_mirror_material, reflect_point, reflection_matrix, PlanarMirror};
 pub use shadow::{build_shadow_frame, light_tan, ShadowFrame, ShadowMap, SHADOW_DEPTH_FORMAT};
 pub use shadow_denoise::{
     ShadowDenoise, ShadowDenoiseInputs, ShadowDenoiseOutputs, ShadowDenoiseParams, ShadowDenoiseUniform, SHADOW_DENOISE_FORMAT, SHADOW_DENOISE_SHADER,
 };
 pub use shadow_denoise_cpu::{denoise_frame, temporal_pixel, ShadowDenoiseFrame};
+pub use ssr::{SsrFrameParams, SsrPass, SsrUniform, SSR_COMPOSITE_SHADER, SSR_SHADER};
+pub use ssr_cpu::{scene_has_reflective_materials, ssr_back_fade, ssr_cone_mip, ssr_edge_fade, ssr_roughness_weight, ssr_trace_dimensions};
 pub use texture_cpu::{decode_jpeg_rgba8, decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 pub use upload::{srgb_hex_to_linear, srgb_to_linear, GpuMesh, MaterialDraw, MeshUploader, SceneUpload, UploadedEntity, Vertex};
 

@@ -55,8 +55,9 @@ use render_raster::rt::{
 };
 use render_raster::shadow::ShadowParams;
 use render_raster::{
-    build_shadow_frame, cull, has_transparent_draws, light_tan, srgb_hex_to_linear, AlphaPipelines, AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms,
-    GpuContext, GpuError, GpuInfo, MeshUploader, RasterPipelines, ShadowMap, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
+    build_shadow_frame, cull, detect_planar_mirror, has_transparent_draws, light_tan, scene_has_reflective_materials, srgb_hex_to_linear, AlphaPipelines,
+    AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, PlanarPass, PlanarRenderParams, RasterPipelines,
+    ShadowMap, SsrFrameParams, SsrPass, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -930,6 +931,13 @@ pub struct FrameGraph {
     ibl_sun: Option<[f32; 3]>,
     ibl_last_sun: Option<[f32; 3]>,
     ibl_stable_frames: u32,
+    /// Reflexos da cena (W51): SSR hierárquico e reflexo planar de espelho sob demanda.
+    ssr: SsrPass,
+    ssr_bytes: u64,
+    ssr_override: Option<bool>,
+    ssr_frame: u32,
+    planar: Option<PlanarPass>,
+    planar_bytes: u64,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -1134,7 +1142,8 @@ impl FrameGraph {
         let height = height.max(1);
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
-        let alpha = AlphaPipelines::new(&gpu.device, &pipelines);
+        let ssr = SsrPass::new(&gpu.device, &pipelines);
+        let alpha = AlphaPipelines::new(&gpu.device, &pipelines, &ssr.glass_layout);
         let ao = AoPass::new(&mut gpu, &pipelines);
         // W21: IBL do céu + captura octaédrica fixa de 128² (não depende do tamanho da tela).
         let ibl = IblGpu::new(&gpu.device, &gpu.queue);
@@ -1233,6 +1242,12 @@ impl FrameGraph {
             ibl_sun: None,
             ibl_last_sun: None,
             ibl_stable_frames: 0,
+            ssr,
+            ssr_bytes: 0,
+            ssr_override: None,
+            ssr_frame: 0,
+            planar: None,
+            planar_bytes: 0,
         }
     }
 
@@ -1272,6 +1287,11 @@ impl FrameGraph {
     /// Sobrescreve a ativação da GI (depuração, medição e comparação ligada × desligada).
     pub fn set_gi_override(&mut self, enabled: Option<bool>) {
         self.gi_override = enabled;
+    }
+
+    /// Sobrescreve os reflexos da cena (W51: `Some(true/false)` força ligar/desligar em benchmarks).
+    pub fn set_ssr_override(&mut self, enabled: Option<bool>) {
+        self.ssr_override = enabled;
     }
 
     /// Bytes de GPU ocupados pelo volume DDGI `(texturas, buffers)`.
@@ -1319,6 +1339,12 @@ impl FrameGraph {
         // o volume DDGI vive em espaço de mundo e preserva a convergência ao redimensionar.
         self.shadow_denoise = None;
         self.shadow_denoise_failed = None;
+        self.ssr.release();
+        self.ssr_bytes = 0;
+        if let Some(planar) = self.planar.as_mut() {
+            planar.release();
+        }
+        self.planar_bytes = 0;
         // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
         self.post = PostPasses::default();
         // A atmosfera guarda ruído, tabelas do céu e o cache das nuvens por direção, que não
@@ -1791,6 +1817,8 @@ impl FrameGraph {
             jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
         };
         // Histórico do TAA: reinicia sem histórico válido, em corte de cena e em salto de câmera.
+        let camera_moving = self.taa_camera.is_some_and(|prev| distance(prev, camera.position) > 0.002)
+            || self.prev_unjittered_vp.is_some_and(|prev_vp| prev_vp != view_projection);
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
         let reset = !self.taa_valid || camera_jump || scene_cut;
@@ -2331,6 +2359,92 @@ impl FrameGraph {
                 );
             }
         }
+        // W51: reflexos da cena (planar em espelhos à vista + SSR hierárquico no G-buffer) sobre `hdr`.
+        let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();
+        let reflective = scene_has_reflective_materials(scene, &visible_ids);
+        let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective);
+        let ssr_glass_bind = if ssr_active {
+            let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do SSR");
+            let mirror = detect_planar_mirror(scene, &visible_ids, camera.position);
+            let mirror_plane = mirror
+                .as_ref()
+                .map(|m| ([m.point.x, m.point.y, m.point.z], [m.normal.x, m.normal.y, m.normal.z]));
+            let planar_view = if let Some(m) = mirror.as_ref() {
+                let planar = self.planar.get_or_insert_with(|| PlanarPass::new(&self.gpu.device, &self.pipelines));
+                let planar_entities: Vec<_> = upload.entities.iter().filter(|entity| entity.id != GROUND_ENTITY_ID).cloned().collect();
+                Some(planar.render(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    m,
+                    &material_set,
+                    ambient_bind,
+                    self.lights.bind_group(),
+                    &planar_entities,
+                    &PlanarRenderParams {
+                        view_proj: view_projection,
+                        camera_pos: [camera.position.x, camera.position.y, camera.position.z],
+                        sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2]],
+                        sun_color: sky.sun_color,
+                        sky_zenith: sky.zenith,
+                        sky_horizon: sky.horizon,
+                        lighting: [AMBIENT_STRENGTH, uniforms.lighting[1], uniforms.lighting[2], uniforms.lighting[3]],
+                        full_width: self.width,
+                        full_height: self.height,
+                        full_res: still,
+                    },
+                ))
+            } else {
+                if let Some(planar) = self.planar.as_mut() {
+                    planar.release();
+                }
+                None
+            };
+            if !still {
+                self.ssr_frame = self.ssr_frame.wrapping_add(1);
+            }
+            self.ssr.encode(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &self.targets,
+                &self.frame_bind,
+                &self.texture_bind,
+                ambient_bind,
+                planar_view,
+                &SsrFrameParams {
+                    view_proj: mat4_to_uniform(&jittered_vp),
+                    inv_view_proj: mat4_to_uniform(&inv_view_projection),
+                    camera_pos: [camera.position.x, camera.position.y, camera.position.z],
+                    depth_ab: [depth_a, depth_b],
+                    near: camera.near,
+                    far: camera.far,
+                    jitter,
+                    frame_seed: if still { rt_frame } else { self.ssr_frame },
+                    full_res: still,
+                    camera_moving,
+                    reset_history: reset || first_still,
+                    mirror_plane,
+                },
+            );
+            self.ssr.glass_bind_group()
+        } else {
+            self.ssr.release();
+            if let Some(planar) = self.planar.as_mut() {
+                planar.release();
+            }
+            None
+        };
+        let new_planar_bytes = self.planar.as_ref().map_or(0, PlanarPass::texture_bytes);
+        if new_planar_bytes != self.planar_bytes {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.planar_bytes) + new_planar_bytes;
+            self.planar_bytes = new_planar_bytes;
+        }
+        let new_ssr_bytes = self.ssr.texture_bytes();
+        if new_ssr_bytes != self.ssr_bytes {
+            self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.ssr_bytes) + new_ssr_bytes;
+            self.ssr_bytes = new_ssr_bytes;
+        }
         // 4c. névoa/perspectiva aérea (W20a): lê a profundidade linear e compõe `hdr = hdr·T + L`
         // antes dos pós. Densidade 0 ⇒ nenhum compute e nenhum passe (NoOp declarado).
         if let Some(link) = self.atmosphere.as_mut() {
@@ -2370,6 +2484,7 @@ impl FrameGraph {
                 &material_set,
                 ambient_bind,
                 self.lights.bind_group(),
+                ssr_glass_bind,
                 &project_draws,
                 [camera.position.x, camera.position.y, camera.position.z],
             );
