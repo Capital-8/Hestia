@@ -8,8 +8,12 @@
 //! *fallback de software* — nesse caso [`GpuInfo::is_software`] fica `true` e o relatório de
 //! performance **declara** o adaptador (nunca mascara llvmpipe como GPU). Backends: Vulkan e
 //! GLES no desktop; WebGPU no worker (`ARQUITETURA-RUST §4.2`).
+//!
+//! W43: pede `Features::PIPELINE_CACHE` só quando o adaptador a oferece e mantém o cache de
+//! pipelines entre execuções (`pipeline_cache`); sem a feature, nada muda.
 
 use crate::params::{PREVIEW_VRAM_LIMIT_MB, PREVIEW_VRAM_TARGET_MB};
+use crate::pipeline_cache::PipelineCacheStore;
 
 /// Falha ao criar o contexto de GPU.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +68,11 @@ impl std::fmt::Display for GpuInfo {
 
 /// Contexto de GPU do renderizador. Um por instância do serviço (`ARQUITETURA-RUST §6.1`).
 pub struct GpuContext {
+    /// W43: cache de pipelines do Vulkan entre execuções (`None` sem a feature ou sem pasta).
+    ///
+    /// Declarado antes de `device`/`instance` para ser gravado (e solto) antes deles no fim da
+    /// sessão; o arquivo é escrito no `Drop` do [`PipelineCacheStore`].
+    pub pipeline_cache: Option<PipelineCacheStore>,
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
     pub device: wgpu::Device,
@@ -100,10 +109,17 @@ impl GpuContext {
         let instance = wgpu::Instance::new(descriptor);
         let adapter = request_adapter(&instance).await?;
         let info = GpuInfo::from_adapter(&adapter.get_info());
+        // W43: pede o cache de pipelines só quando o adaptador oferece (Vulkan). Sem a feature o
+        // dispositivo é exatamente o de antes.
+        let required_features = if adapter.features().contains(wgpu::Features::PIPELINE_CACHE) {
+            wgpu::Features::PIPELINE_CACHE
+        } else {
+            wgpu::Features::empty()
+        };
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("hestia-raster"),
-                required_features: wgpu::Features::empty(),
+                required_features,
                 required_limits: raster_limits(&adapter.limits()),
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 memory_hints: wgpu::MemoryHints::Performance,
@@ -111,7 +127,10 @@ impl GpuContext {
             })
             .await
             .map_err(|error| GpuError::NoDevice(error.to_string()))?;
+        // Lê o arquivo do adaptador/driver (a falha vira cache vazio) e grava no fim da sessão.
+        let pipeline_cache = PipelineCacheStore::create(&device, &info.name, &info.driver, crate::pipeline_cache::default_cache_dir().as_deref());
         Ok(Self {
+            pipeline_cache,
             instance,
             adapter,
             device,
@@ -120,6 +139,15 @@ impl GpuContext {
             texture_bytes: 0,
             buffer_bytes: 0,
         })
+    }
+
+    /// Handle do cache de pipelines para os descritores que aceitam `cache` (W43).
+    ///
+    /// Os pipelines das nuvens e do céu já o usam; os demais passes podem adotá-lo sem mudar o
+    /// contrato. `None` quando o adaptador não oferece `PIPELINE_CACHE`.
+    #[must_use]
+    pub fn pipeline_cache(&self) -> Option<&wgpu::PipelineCache> {
+        self.pipeline_cache.as_ref().map(PipelineCacheStore::handle)
     }
 
     /// Variante bloqueante para o sidecar nativo e para os testes/benchmarks.

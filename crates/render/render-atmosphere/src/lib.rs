@@ -17,6 +17,7 @@
 
 pub mod bruneton_cpu;
 pub mod climate;
+pub mod cloud_gpu_job;
 pub mod cloud_noise;
 pub mod cloud_noise_cache;
 pub mod cloud_noise_cpu;

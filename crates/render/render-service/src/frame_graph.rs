@@ -2071,7 +2071,7 @@ impl FrameGraph {
         }
         if self.atmosphere.is_none() && !self.atmosphere_tried {
             self.atmosphere_tried = true;
-            if let Ok(link) = AtmosphereLink::new(&self.gpu.device, &self.gpu.queue, self.width, self.height) {
+            if let Ok(link) = AtmosphereLink::new_with_pipeline_cache(&self.gpu.device, &self.gpu.queue, self.width, self.height, self.gpu.pipeline_cache()) {
                 self.gpu.texture_bytes += link.texture_bytes();
                 self.atmosphere_bytes = link.texture_bytes();
                 self.atmosphere = Some(link);

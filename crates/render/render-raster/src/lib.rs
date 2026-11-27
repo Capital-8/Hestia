@@ -48,6 +48,7 @@ pub mod material_ext_cpu;
 pub mod octahedral;
 pub mod params;
 pub mod pipeline;
+pub mod pipeline_cache;
 pub mod readback;
 pub mod rt;
 pub mod shadow;

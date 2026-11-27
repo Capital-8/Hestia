@@ -11,6 +11,10 @@
 //! `Rgba16Float`; a irradiância 1×1, consumida pelo `screen.wgsl` na interface antiga, é
 //! `E/π · escala` (`SKY_IRRADIANCE_TO_WORKING`).
 //!
+//! W43: a montagem do `CloudsGpu` (pipelines, bind groups, texturas e upload do ruído) roda numa
+//! thread (`CloudsGpuJob`); a prévia só consulta o canal e segue sem nuvens enquanto não chega — o
+//! primeiro quadro e nenhum quadro da prévia esperam a montagem. A captura still espera (W32).
+//!
 //! Decisões deixadas em aberto pela ficha:
 //! 1. W28-N4: as nuvens andam com o relógio do projeto (`time_of_day × 3600` desde 00:00); a prévia
 //!    soma o relógio de parede (desligável por [`CLOUD_LIVE_ANIMATION`]) e o still congela no
@@ -22,6 +26,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use render_atmosphere::climate::{effective_clouds_for, EffectiveClouds};
+use render_atmosphere::cloud_gpu_job::{plan_cloud_gpu, CloudGpuPoll, CloudJobStatus, CloudsGpuJob};
 use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
@@ -1040,6 +1045,10 @@ pub struct AtmosphereLink {
     noise_fields: Option<CloudNoiseFields>,
     /// W41: carga/geração do ruído em segundo plano (abertura fria).
     noise_job: Option<CloudNoiseJob>,
+    /// W43: montagem do `CloudsGpu` (pipelines/bind groups/texturas/upload) em segundo plano.
+    cloud_gpu_job: Option<CloudsGpuJob>,
+    /// W43: cache de pipelines do Vulkan (clone do handle do `GpuContext`) para o job das nuvens.
+    pipeline_cache: Option<wgpu::PipelineCache>,
     /// W41: fade de entrada das nuvens quando a primeira geração do cache fecha.
     cloud_open_fade: CloudOpenFade,
     /// W41: quadros de prévia já codificados (o passe de nuvens só é instalado a partir do 2º,
@@ -1053,6 +1062,20 @@ impl AtmosphereLink {
     /// # Errors
     /// Falha do preflight (naga/limites) — o chamador cai no gradiente analítico.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32) -> Result<Self, String> {
+        Self::new_with_pipeline_cache(device, queue, width, height, None)
+    }
+
+    /// Igual a [`Self::new`], reaproveitando o cache de pipelines do Vulkan (W43) quando existe.
+    ///
+    /// # Errors
+    /// Falha do preflight (naga/limites) — o chamador cai no gradiente analítico.
+    pub fn new_with_pipeline_cache(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        width: u32,
+        height: u32,
+        pipeline_cache: Option<&wgpu::PipelineCache>,
+    ) -> Result<Self, String> {
         preflight(device)?;
         // W41: abertura morna lê o cache em disco (8,5 MB, rápido) sem gerar; se faltar/for de
         // outra versão, a carga/geração vai para uma thread e o 1º quadro sai sem nuvens.
@@ -1065,7 +1088,7 @@ impl AtmosphereLink {
         } else {
             None
         };
-        let sky = SkyGpu::new(device, queue, width, height, SKY_RAW_FORMAT);
+        let sky = SkyGpu::new_with_cache(device, queue, width, height, SKY_RAW_FORMAT, pipeline_cache);
         let (sky_raw, sky_raw_view) = texture(
             device,
             "hestia.atmosphere.sky.raw",
@@ -1177,7 +1200,7 @@ impl AtmosphereLink {
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache: pipeline_cache,
         });
 
         let fog_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -1208,7 +1231,7 @@ impl AtmosphereLink {
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache: pipeline_cache,
         });
 
         let irradiance_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -1222,7 +1245,7 @@ impl AtmosphereLink {
             module: &irradiance_module,
             entry_point: Some("cs_scale_irradiance"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            cache: None,
+            cache: pipeline_cache,
         });
 
         let (dummy_zero, dummy_zero_view) = texture(
@@ -1305,6 +1328,8 @@ impl AtmosphereLink {
             last_inv_view_proj: None,
             noise_fields,
             noise_job,
+            cloud_gpu_job: None,
+            pipeline_cache: pipeline_cache.cloned(),
             cloud_open_fade: CloudOpenFade::default(),
             preview_frames: 0,
         })
@@ -1437,6 +1462,9 @@ impl AtmosphereLink {
         self.clouds_enabled_frame = plan.clouds;
         let clouds_bytes = CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         if !plan.clouds {
+            // W43: uma montagem em andamento é descartada junto com o passe (o receptor cai e a
+            // thread libera o `CloudsGpu` ao terminar); religar as nuvens recomeça o trabalho.
+            self.cloud_gpu_job = None;
             let keep_warm = self.clouds.as_ref().is_some_and(CloudsGpu::has_completed_once);
             if !keep_warm && self.clouds.take().is_some() {
                 self.texture_bytes = self.texture_bytes.saturating_sub(clouds_bytes);
@@ -1444,13 +1472,62 @@ impl AtmosphereLink {
             }
             return;
         }
-        if self.clouds.is_none() {
-            // W41: na prévia, um resultado ainda pendente não bloqueia o quadro (publica o céu sem
-            // nuvens); no still a captura espera o ruído como espera o cache (W32). O passe só é
-            // instalado a partir do 2º quadro da prévia: o 1º fecha sem upload/compilação das nuvens.
-            if still || self.preview_frames > 0 {
-                if let Some(fields) = self.take_noise_fields(still) {
+        if self.clouds.is_some() {
+            return;
+        }
+
+        // W43: a montagem (pipelines/texturas/bind groups/upload) roda numa thread; aqui só se
+        // consulta o canal. A prévia **nunca** espera — segue publicando o céu sem nuvens.
+        let mut status = CloudJobStatus::None;
+        if let Some(job) = self.cloud_gpu_job.as_mut() {
+            match job.poll() {
+                CloudGpuPoll::Pending => status = CloudJobStatus::Pending,
+                CloudGpuPoll::Ready(clouds) => {
+                    self.cloud_gpu_job = None;
+                    self.install_clouds_gpu(*clouds);
+                    return;
+                }
+                CloudGpuPoll::Failed => {
+                    // A thread caiu sem entregar: a prévia recomeça do ruído no próximo quadro; o
+                    // still cai no caminho síncrono logo abaixo.
+                    self.cloud_gpu_job = None;
+                    status = CloudJobStatus::Failed;
+                }
+            }
+        }
+
+        // W41: o 1º quadro da prévia sai sem nenhuma montagem de nuvens (upload + compilação).
+        if !still && self.preview_frames == 0 {
+            return;
+        }
+
+        // A única espera possível é a captura still (W32/W43); a prévia sai aqui sem bloquear.
+        let step = plan_cloud_gpu(status, false, still);
+        if status == CloudJobStatus::Pending {
+            if step.wait {
+                if let Some(clouds) = self.cloud_gpu_job.take().and_then(CloudsGpuJob::wait) {
+                    self.install_clouds_gpu(clouds);
+                }
+            }
+            return;
+        }
+
+        if let Some(fields) = self.take_noise_fields(still) {
+            let step = plan_cloud_gpu(CloudJobStatus::None, true, still);
+            if step.spawn {
+                if still {
+                    // Captura: monta já (só aqui é permitido bloquear).
                     self.install_clouds(device, queue, &fields);
+                } else {
+                    self.cloud_gpu_job = Some(CloudsGpuJob::spawn(
+                        device,
+                        queue,
+                        self.pipeline_cache.as_ref(),
+                        CLOUD_CACHE_WIDTH,
+                        CLOUD_CACHE_HEIGHT,
+                        CLOUD_SHADOW_SIZE,
+                        fields,
+                    ));
                 }
             }
         }
@@ -1488,14 +1565,22 @@ impl AtmosphereLink {
     }
 
     fn install_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, fields: &CloudNoiseFields) {
-        self.clouds = Some(CloudsGpu::from_fields(
+        let clouds = CloudsGpu::from_fields_cached(
             device,
             queue,
             CLOUD_CACHE_WIDTH,
             CLOUD_CACHE_HEIGHT,
             CLOUD_SHADOW_SIZE,
             fields,
-        ));
+            self.pipeline_cache.as_ref(),
+        );
+        self.install_clouds_gpu(clouds);
+    }
+
+    /// Instala o passe pronto (montado na thread da W43 ou no caminho síncrono do still).
+    fn install_clouds_gpu(&mut self, clouds: CloudsGpu) {
+        debug_assert!(self.clouds.is_none(), "nuvens instaladas duas vezes");
+        self.clouds = Some(clouds);
         self.texture_bytes += CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         self.cloud_transition = None;
         self.cloud_open_fade.reset();

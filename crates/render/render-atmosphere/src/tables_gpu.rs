@@ -156,14 +156,21 @@ fn pipeline_layout(device: &wgpu::Device, label: &str, bind_group_layouts: &[&wg
     })
 }
 
-fn compute(device: &wgpu::Device, label: &str, module: &wgpu::ShaderModule, layout: &wgpu::PipelineLayout, entry: &str) -> wgpu::ComputePipeline {
+fn compute(
+    device: &wgpu::Device,
+    label: &str,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    entry: &str,
+    cache: Option<&wgpu::PipelineCache>,
+) -> wgpu::ComputePipeline {
     device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
         module,
         entry_point: Some(entry),
         compilation_options: wgpu::PipelineCompilationOptions::default(),
-        cache: None,
+        cache,
     })
 }
 
@@ -191,6 +198,15 @@ impl AtmosTables {
     /// Se `p::MULT_*`/dimensões deixarem de caber nos limites de GPU (nunca em `Limits::default`).
     #[must_use]
     pub fn build(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
+        Self::build_with_cache(device, queue, None)
+    }
+
+    /// Igual a [`Self::build`], reaproveitando o cache de pipelines do Vulkan (W43) quando existe.
+    ///
+    /// # Panics
+    /// Se `p::MULT_*`/dimensões deixarem de caber nos limites de GPU (nunca em `Limits::default`).
+    #[must_use]
+    pub fn build_with_cache(device: &wgpu::Device, queue: &wgpu::Queue, cache: Option<&wgpu::PipelineCache>) -> Self {
         let transmittance = tex_2d(
             device,
             "hestia.atmos.transmittance",
@@ -283,7 +299,7 @@ impl AtmosTables {
                 )],
             );
             let pipeline_layout = pipeline_layout(device, "hestia.atmos.transmittance", &[&bind_layout]);
-            let pipeline = compute(device, "hestia.atmos.transmittance", &module, &pipeline_layout, "cs_transmittance");
+            let pipeline = compute(device, "hestia.atmos.transmittance", &module, &pipeline_layout, "cs_transmittance", cache);
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("hestia.atmos.transmittance"),
                 layout: &bind_layout,
@@ -316,7 +332,7 @@ impl AtmosTables {
                 ],
             );
             let pipeline_layout = pipeline_layout(device, "hestia.atmos.scatter", &[&bind_layout]);
-            let pipeline = compute(device, "hestia.atmos.scatter", &module, &pipeline_layout, "cs_inscatter");
+            let pipeline = compute(device, "hestia.atmos.scatter", &module, &pipeline_layout, "cs_inscatter", cache);
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("hestia.atmos.scatter"),
                 layout: &bind_layout,
@@ -408,7 +424,7 @@ impl AtmosTables {
                 ("cs_e4", e_len.div_ceil(64)),
             ];
             for (entry, groups) in passos {
-                let pipeline = compute(device, entry, &module, &pipeline_layout, entry);
+                let pipeline = compute(device, entry, &module, &pipeline_layout, entry, cache);
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some(entry),
                     timestamp_writes: None,
@@ -469,7 +485,7 @@ impl AtmosTables {
                 ("cs_skyview", (p::SCATTER_MU_S * p::SCATTER_MU * p::SCATTER_NU) as u32),
                 ("cs_irradiance", (p::IRRADIANCE_WIDTH * p::IRRADIANCE_HEIGHT) as u32),
             ] {
-                let pipeline = compute(device, entry, &module, &pipeline_layout, entry);
+                let pipeline = compute(device, entry, &module, &pipeline_layout, entry, cache);
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                     label: Some(entry),
                     timestamp_writes: None,
