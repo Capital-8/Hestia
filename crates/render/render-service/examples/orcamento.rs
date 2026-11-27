@@ -224,8 +224,87 @@ fn main() {
         cld_on_med - cld_off_med
     );
 
+    // Medição isolada do vidro arquitetônico (`alpha-pass`, W47) a 1280×720 em balanced.
+    let mut glass_scene = snapshot.clone();
+    let mut glass_mat = render_core::scene::SceneMaterial::renderer_default();
+    glass_mat.id = "w47.orcamento.vidro".to_owned();
+    glass_mat.color = "#a9d6e5".to_owned();
+    glass_mat.opacity = 0.35;
+    glass_mat.gloss = 0.92;
+    glass_mat.alpha_mode = render_core::scene::AlphaMode::Blend;
+    glass_scene.materials.push(glass_mat);
+    let cam_target = glass_scene.camera.target;
+    for i in 0..4 {
+        let offset = (i as f32 - 1.5) * 2.2;
+        let mut pane = render_core::scene::SceneEntity::new(format!("w47.vidro.{i}"), "window");
+        pane.material_ids = vec!["w47.orcamento.vidro".to_owned()];
+        pane.mesh = Some(glass_pane_mesh(
+            [cam_target.x + offset - 0.85, cam_target.y - 2.0, 0.4],
+            [cam_target.x + offset + 0.85, cam_target.y - 1.96, 2.8],
+        ));
+        glass_scene.entities.push(pane);
+    }
+    let medir_vidro = |graph: &mut FrameGraph, cena: &SceneSnapshot| -> (f64, f64) {
+        for _ in 0..aquecimento {
+            graph.run_frame(cena, &cena.camera, &settings).expect("aquecimento vidro");
+        }
+        let mut samples = Vec::with_capacity(quadros as usize);
+        for _ in 0..quadros {
+            let started = Instant::now();
+            graph.run_frame(cena, &cena.camera, &settings).expect("medida vidro");
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        (mediana(&samples).expect("amostras"), p95(&samples).expect("amostras"))
+    };
+    let (vidro_off_med, vidro_off_p95) = medir_vidro(&mut graph, &snapshot);
+    let (vidro_on_med, vidro_on_p95) = medir_vidro(&mut graph, &glass_scene);
+    println!();
+    println!("Vidro arquitetônico isolado (balanced @ {LARGURA}×{ALTURA}):");
+    println!("- sem vidro: mediana {vidro_off_med:.2} ms · p95 {vidro_off_p95:.2} ms");
+    println!(
+        "- com 4 painéis de vidro: mediana {vidro_on_med:.2} ms (delta {:+.2} ms) · p95 {vidro_on_p95:.2} ms",
+        vidro_on_med - vidro_off_med
+    );
+
     if codigo_saida != 0 {
         std::process::exit(codigo_saida);
+    }
+}
+
+fn glass_pane_mesh(lo: [f32; 3], hi: [f32; 3]) -> render_core::scene::SceneMesh {
+    let [x0, y0, z0] = lo;
+    let [x1, y1, z1] = hi;
+    let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
+        ([0.0, 0.0, -1.0], [[x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0]]),
+        ([0.0, 0.0, 1.0], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]),
+        ([0.0, -1.0, 0.0], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]]),
+        ([0.0, 1.0, 0.0], [[x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]]),
+        ([-1.0, 0.0, 0.0], [[x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1]]),
+        ([1.0, 0.0, 0.0], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]]),
+    ];
+    let mut positions = Vec::with_capacity(24 * 3);
+    let mut normals = Vec::with_capacity(24 * 3);
+    let mut uvs = Vec::with_capacity(24 * 2);
+    let mut indices = Vec::with_capacity(36);
+    for (f, (n, corners)) in faces.into_iter().enumerate() {
+        let base = (f * 4) as u32;
+        for c in corners {
+            positions.extend_from_slice(&c);
+            normals.extend_from_slice(&n);
+            uvs.extend_from_slice(&[0.0, 0.0]);
+        }
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    render_core::scene::SceneMesh {
+        hash: "w47.orcamento.pane".to_owned(),
+        vertex_count: 24,
+        index_count: 36,
+        positions,
+        normals,
+        uvs,
+        indices,
+        aabb: Some([x0, y0, z0, x1, y1, z1]),
+        ..render_core::scene::SceneMesh::default()
     }
 }
 

@@ -603,6 +603,22 @@ impl ShadowMap {
         frame: Option<&ShadowFrame>,
         entities: &[UploadedEntity],
     ) -> u32 {
+        self.render_with_materials(gpu, encoder, pipelines, params, frame, entities, &[])
+    }
+
+    /// Como [`Self::render`], pulando grupos cujo material é transparente (`transparent[mat] == true`)
+    /// para que o sol atravessando vidros ilumine o interior, preservando caixilhos opacos.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_materials(
+        &mut self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        pipelines: &RasterPipelines,
+        params: ShadowParams,
+        frame: Option<&ShadowFrame>,
+        entities: &[UploadedEntity],
+        transparent: &[bool],
+    ) -> u32 {
         let Some(frame) = frame.filter(|frame| frame.cascades.len() == self.cascades as usize) else {
             gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&ShadowUniform::zeroed()));
             return 0;
@@ -648,11 +664,31 @@ impl ShadowMap {
             pass.set_pipeline(&pipelines.shadow);
             pass.set_bind_group(0, &self.pass_binds[index], &[]);
             for entity in &visible.visible {
-                pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-                pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
+                let any_transparent = entity
+                    .draws
+                    .iter()
+                    .any(|draw| transparent.get(draw.material as usize).copied().unwrap_or(false));
+                if !any_transparent {
+                    pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
+                    pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..entity.mesh.index_count, 0, 0..1);
+                    draws += 1;
+                } else {
+                    let mut bound = false;
+                    for draw in &entity.draws {
+                        if transparent.get(draw.material as usize).copied().unwrap_or(false) {
+                            continue;
+                        }
+                        if !bound {
+                            pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
+                            pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                            bound = true;
+                        }
+                        pass.draw_indexed(draw.first_index..draw.first_index + draw.index_count, 0, 0..1);
+                        draws += 1;
+                    }
+                }
             }
-            draws += visible.draw_calls();
         }
         draws
     }

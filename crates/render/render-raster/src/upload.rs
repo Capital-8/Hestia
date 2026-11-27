@@ -23,7 +23,7 @@ use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, T
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
-use crate::material::{create_gpu_texture, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
+use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
 use crate::texture_cpu::{decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 
@@ -251,7 +251,9 @@ impl MeshUploader {
         let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Metalness));
         let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Ao));
         let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
-        MaterialEntry::plain(MaterialGpu::from_material(material), material.double_sided).with_textures(color, normal, rough, metal, ao, emissive)
+        MaterialEntry::plain(MaterialGpu::from_material(material), material.double_sided)
+            .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
+            .with_textures(color, normal, rough, metal, ao, emissive)
     }
 
     /// Sobe as malhas visíveis da cena e devolve as entidades com AABB de mundo.
@@ -339,6 +341,7 @@ impl MeshUploader {
                             let mut gpu_material = MaterialGpu::from_material(material);
                             gpu_material.mapping[3] = 0.0;
                             MaterialEntry::plain(gpu_material, material.double_sided)
+                                .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
                         }
                         Some(material) => self.material_entry(gpu, material),
                         None => MaterialEntry::plain(MaterialGpu::neutral(), false),

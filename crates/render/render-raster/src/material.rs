@@ -28,8 +28,8 @@ use render_core::scene::{AlphaMode, SceneMaterial, TextureMapping, UvSource};
 
 use crate::gpu::GpuContext;
 use crate::params::{
-    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, MATERIAL_FLAG_AO_TEXTURE, MATERIAL_FLAG_EMISSIVE_TEXTURE, MATERIAL_FLAG_METALNESS_TEXTURE,
-    MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR,
+    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, GLASS_TRANSPARENT_OPACITY_MAX, MATERIAL_FLAG_AO_TEXTURE, MATERIAL_FLAG_EMISSIVE_TEXTURE,
+    MATERIAL_FLAG_METALNESS_TEXTURE, MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR,
 };
 use crate::texture_cpu::CpuImage;
 use crate::upload::{srgb_hex_to_linear, srgb_to_linear};
@@ -386,12 +386,28 @@ pub fn create_gpu_texture(gpu: &GpuContext, label: &str, chain: &[CpuImage], srg
     GpuTexture { view, bytes, texture }
 }
 
+/// Classifica um material para o passe forward transparente (`alpha-pass`, W47).
+///
+/// `alphaMode = blend` sempre vai para o passe transparente; `opaque` com `opacity < 0,999`
+/// também (materiais de vidro do projeto com `opacity` parcial sem `alphaMode` explícito).
+/// `alphaMode = mask` fica no GBuffer (recorte por cobertura).
+#[must_use]
+pub fn is_transparent_material(alpha_mode: AlphaMode, opacity: f32) -> bool {
+    match alpha_mode {
+        AlphaMode::Blend => true,
+        AlphaMode::Opaque => opacity.is_finite() && opacity < GLASS_TRANSPARENT_OPACITY_MAX,
+        AlphaMode::Mask => false,
+    }
+}
+
 /// Material pronto para o draw: parâmetros e as seis texturas de slot (ausentes ⇒ padrão do pipeline).
 #[derive(Clone)]
 pub struct MaterialEntry {
     pub gpu: MaterialGpu,
     /// `doubleSided`: `true` desenha as faces de trás (pipeline sem corte de faces).
     pub double_sided: bool,
+    /// `true` quando o material sai do GBuffer/sombras opacas e entra no passe transparente (`alpha-pass`).
+    pub transparent: bool,
     pub color: Option<Arc<GpuTexture>>,
     pub normal: Option<Arc<GpuTexture>>,
     pub rough: Option<Arc<GpuTexture>>,
@@ -407,6 +423,7 @@ impl MaterialEntry {
         Self {
             gpu,
             double_sided,
+            transparent: false,
             color: None,
             normal: None,
             rough: None,
@@ -414,6 +431,13 @@ impl MaterialEntry {
             ao: None,
             emissive: None,
         }
+    }
+
+    /// Marca o material como transparente (`alpha-pass`) ou opaco (GBuffer).
+    #[must_use]
+    pub fn with_transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self
     }
 
     /// Liga as texturas e marca no `flags` o que o shader deve aplicar (normal, roughness e W20d).
@@ -761,5 +785,17 @@ mod tests {
             ),
             (255, 18, 128)
         );
+    }
+
+    #[test]
+    fn transparencia_reconhece_blend_e_opaque_com_opacidade_parcial() {
+        assert!(!is_transparent_material(AlphaMode::Opaque, 1.0));
+        assert!(!is_transparent_material(AlphaMode::Opaque, 0.9995));
+        assert!(is_transparent_material(AlphaMode::Opaque, 0.35));
+        assert!(is_transparent_material(AlphaMode::Opaque, 0.0));
+        assert!(!is_transparent_material(AlphaMode::Opaque, f32::NAN));
+        assert!(is_transparent_material(AlphaMode::Blend, 1.0));
+        assert!(is_transparent_material(AlphaMode::Blend, 0.35));
+        assert!(!is_transparent_material(AlphaMode::Mask, 0.3));
     }
 }
