@@ -8,6 +8,10 @@
 // duas em 16F porque é o formato de meia precisão com `STORAGE_BINDING` garantido no wgpu básico
 // (`rg16float` não serve para armazenamento). Nenhum pixel sai do crate.
 //
+// W54: cada amostra do pré-filtro compõe `céu · transmitância + radiância · escala` com o cache de
+// direção hemisférico das nuvens (`clouds_cache`): `cloud_flags = 0` devolve o céu intacto (caminho
+// de hoje) e `origin.xy` desloca o bloco do pré-filtro amortizado (mesma UV do mip inteiro).
+//
 // Desvios declarados: bordas do octaedro suavizadas por 1 texel do sampler bilinear; o 3º canal da
 // LUT do Enscape (Fresnel difuso − 0,5) não existe nesta frente.
 
@@ -27,11 +31,18 @@ struct IblParams {
     sample_count: u32,
     seed: u32,
     source_size: u32,
+    // W54: (origem_x, origem_y, nuvens_ligadas, 0) do bloco amortizado.
+    origin: vec4<u32>,
+    // W54: (escala_radiância→working, fade_de_abertura, 0, 0).
+    cloud: vec4<f32>,
 };
 
 @group(0) @binding(0) var sky_tex: texture_2d<f32>;
 @group(0) @binding(1) var sky_sampler: sampler;
 @group(0) @binding(2) var<uniform> params: IblParams;
+// W54: cache de direção hemisférico das nuvens (`Rgba32Float`, sem filtro).
+@group(0) @binding(3) var cloud_radiance_tex: texture_2d<f32>;
+@group(0) @binding(4) var cloud_transmittance_tex: texture_2d<f32>;
 @group(1) @binding(0) var prefiltered_out: texture_storage_2d<rgba16float, write>;
 @group(1) @binding(1) var brdf_out: texture_storage_2d<rgba16float, write>;
 
@@ -75,6 +86,52 @@ fn uv_from_dir(dir: vec3<f32>) -> vec2<f32> {
 
 fn sample_sky(dir: vec3<f32>) -> vec3<f32> {
     return textureSampleLevel(sky_tex, sky_sampler, uv_from_dir(dir), 0.0).rgb;
+}
+
+// ---------------------------------------------------------------------------------------------
+// W54 — nuvens no mapa do ambiente (espelho de `clouds_cache::direction_to_uv`/`sample_bilinear`)
+// ---------------------------------------------------------------------------------------------
+
+fn cloud_uv(dir: vec3<f32>) -> vec2<f32> {
+    let len = length(dir);
+    let n = select(vec3<f32>(0.0, 0.0, 1.0), dir / max(len, 1e-20), len > 1e-20);
+    let z = max(n.z, 0.0);
+    let sum = max(abs(n.x) + abs(n.y) + z, 1e-6);
+    let ox = n.x / sum;
+    let oy = n.y / sum;
+    return clamp(vec2<f32>(0.5 * (ox + oy) + 0.5, 0.5 * (ox - oy) + 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+fn cloud_texel(tex: texture_2d<f32>, x: i32, y: i32) -> vec4<f32> {
+    let dims = vec2<i32>(textureDimensions(tex));
+    return textureLoad(tex, clamp(vec2<i32>(x, y), vec2<i32>(0), dims - vec2<i32>(1)), 0);
+}
+
+// Bilinear no mapa octaédrico hemisférico com borda fixa (todas as arestas em `dir.z = 0`).
+fn sample_cloud(tex: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
+    let dims = vec2<f32>(textureDimensions(tex));
+    let x = clamp(uv.x, 0.0, 1.0) * dims.x - 0.5;
+    let y = clamp(uv.y, 0.0, 1.0) * dims.y - 0.5;
+    let base = vec2<i32>(floor(vec2<f32>(x, y)));
+    let frac = vec2<f32>(x, y) - floor(vec2<f32>(x, y));
+    let t00 = cloud_texel(tex, base.x, base.y);
+    let t10 = cloud_texel(tex, base.x + 1, base.y);
+    let t01 = cloud_texel(tex, base.x, base.y + 1);
+    let t11 = cloud_texel(tex, base.x + 1, base.y + 1);
+    return mix(mix(t00, t10, frac.x), mix(t01, t11, frac.x), frac.y);
+}
+
+// Composição `céu · T + L · escala` com o fade de abertura. Sem nuvens (`origin.z = 0`) é o céu.
+fn sample_at(dir: vec3<f32>) -> vec3<f32> {
+    let sky = sample_sky(dir);
+    if (params.origin.z == 0u) {
+        return sky;
+    }
+    let uv = cloud_uv(dir);
+    let radiance = sample_cloud(cloud_radiance_tex, uv);
+    let transmittance = sample_cloud(cloud_transmittance_tex, uv);
+    let lit = sky * transmittance.r + radiance.rgb * params.cloud.x;
+    return mix(sky, lit, clamp(params.cloud.y, 0.0, 1.0));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -159,23 +216,25 @@ fn pow5(value: f32) -> f32 {
 @compute @workgroup_size(8, 8, 1)
 fn cs_prefilter(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = textureDimensions(prefiltered_out);
-    if (id.x >= size.x || id.y >= size.y) {
+    // W54: o bloco amortizado soma a origem; a UV continua sendo a do mip inteiro.
+    let texel = vec2<u32>(id.xy) + params.origin.xy;
+    if (texel.x >= size.x || texel.y >= size.y) {
         return;
     }
-    let uv = (vec2<f32>(f32(id.x), f32(id.y)) + vec2<f32>(0.5, 0.5)) / vec2<f32>(f32(size.x), f32(size.y));
+    let uv = (vec2<f32>(f32(texel.x), f32(texel.y)) + vec2<f32>(0.5, 0.5)) / vec2<f32>(f32(size.x), f32(size.y));
     let n = dir_from_uv(uv);
-    let key = params.seed ^ (id.x * 0x9e3779b9u) ^ (id.y * 0x85ebca6bu) ^ (params.mip * 0xc2b2ae3du);
+    let key = params.seed ^ (texel.x * 0x9e3779b9u) ^ (texel.y * 0x85ebca6bu) ^ (params.mip * 0xc2b2ae3du);
     let jitter = vec2<f32>(hash01(key), hash01(key ^ 0x27d4eb2fu));
     var result = vec3<f32>(0.0, 0.0, 0.0);
     if (params.sample_count == 0u) {
         // Desligado: efeito zero, cada mip reproduz o céu na direção do texel.
-        result = sample_sky(n);
+        result = sample_at(n);
     } else if (params.mip > GGX_MIP_MAX) {
         // Mip 6: irradiância difusa por convolução cosseno.
         var sum = vec3<f32>(0.0, 0.0, 0.0);
         for (var i = 0u; i < params.sample_count; i = i + 1u) {
             let xi = hammersley(i, params.sample_count, jitter);
-            sum = sum + sample_sky(importance_sample_cosine(xi, n));
+            sum = sum + sample_at(importance_sample_cosine(xi, n));
         }
         result = sum / f32(params.sample_count);
     } else {
@@ -190,7 +249,7 @@ fn cs_prefilter(@builtin(global_invocation_id) id: vec3<u32>) {
             let light = 2.0 * n_dot_h * half - n;
             let n_dot_l = max(dot(n, light), 0.0);
             if (n_dot_l > 0.0) {
-                sum = sum + sample_sky(light) * n_dot_l;
+                sum = sum + sample_at(light) * n_dot_l;
                 weight = weight + n_dot_l;
             }
         }
@@ -198,7 +257,7 @@ fn cs_prefilter(@builtin(global_invocation_id) id: vec3<u32>) {
             result = sum / weight;
         }
     }
-    textureStore(prefiltered_out, id.xy, vec4<f32>(result, 1.0));
+    textureStore(prefiltered_out, texel, vec4<f32>(result, 1.0));
 }
 
 // ---------------------------------------------------------------------------------------------

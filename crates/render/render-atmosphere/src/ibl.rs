@@ -15,10 +15,17 @@
 //! `Rgba16Float` nas duas saídas porque é o formato de meia precisão com `STORAGE_BINDING` garantido
 //! no wgpu básico (`Rg16Float` não tem storage: a criação da textura é recusada pelo device).
 //!
+//! W54: cada amostra do pré-filtro pode ser composta com o **cache de direção das nuvens**
+//! (`céu · transmitância + radiância · escala`, a mesma composição do `atmosphere_sky_compose`).
+//! A nuvem entra no mip 6 (irradiância difusa) também. Sem nuvens o `origin.z = 0` desvia da
+//! amostragem e a imagem é idêntica à de hoje. A atualização depois de uma nova geração do cache é
+//! amortizada em blocos de [`IBL_CLOUD_TEXELS_PER_FRAME`] texels ([`cloud_patch_plan`]).
+//!
 //! Desvios declarados: o 3º canal da LUT do Enscape (Fresnel difuso − 0,5) não é gerado nesta
 //! frente (só A e B; ver `docs/render/W15-ibl.md`); a captura do céu em si fica com o chamador
 //! (o mapa de entrada é amostrado com bilinear/clamp, então as bordas do octaedro podem suavizar
-//! 1 texel).
+//! 1 texel); as nuvens vêm do cache de direção (válido na captura), não do alvo de tela das nuvens
+//! vivas da prévia.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -89,6 +96,9 @@ pub const BRDF_LUT_SIZE: u32 = 64;
 pub const IBL_SAMPLE_COUNT: u32 = 128;
 // ficha W15c — semente fixa do jitter por texel (determinismo: sem tempo e sem aleatoriedade).
 pub const IBL_SEED: u32 = 0x4845_5354;
+// fonte: ficha W54 — orçamento do pré-filtro amortizado depois de uma geração nova do cache de
+// nuvens: 2048 texels/quadro mantém o custo abaixo de 0,3 ms no pior mip (128²).
+pub const IBL_CLOUD_TEXELS_PER_FRAME: u32 = 2048;
 
 /// Formato do mapa pré-filtrado: meia precisão linear (7 mips, uso como textura e storage).
 pub const PREFILTER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -96,21 +106,27 @@ pub const PREFILTER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Flo
 /// canais livres ficam em 0 e 1) com `STORAGE_BINDING` garantido no wgpu básico.
 pub const BRDF_LUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// Uniforme do passe (16 B), espelho de `IblParams` em `ibl.wgsl`.
+/// Uniforme do passe (48 B), espelho de `IblParams` em `ibl.wgsl`.
 ///
 /// `mip` escolhe o nível de saída, `sample_count` em 0 é o modo **desligado** (cópia do céu),
 /// `seed` fixa o jitter e `source_size` documenta a resolução da captura de entrada.
+/// `origin` = `(origem_x, origem_y, nuvens_ligadas, 0)` do bloco amortizado; `cloud` =
+/// `(escala_radiância→working, fade_de_abertura, 0, 0)`.
 #[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Pod, Zeroable)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct IblParams {
     pub mip: u32,
     pub sample_count: u32,
     pub seed: u32,
     pub source_size: u32,
+    /// `(origem_x, origem_y, nuvens_ligadas, 0)` do bloco de texels deste dispatch.
+    pub origin: [u32; 4],
+    /// `(escala, fade, 0, 0)` da composição das nuvens.
+    pub cloud: [f32; 4],
 }
 
 impl IblParams {
-    /// Uniforme de um mip para as configurações dadas (0 amostras = desligado).
+    /// Uniforme de um mip para as configurações dadas (0 amostras = desligado, sem nuvens).
     #[must_use]
     pub const fn new(mip: u32, settings: &IblSettings) -> Self {
         Self {
@@ -118,8 +134,87 @@ impl IblParams {
             sample_count: settings.effective_samples(),
             seed: settings.seed,
             source_size: PREFILTER_BASE_SIZE,
+            origin: [0; 4],
+            cloud: [0.0; 4],
         }
     }
+
+    /// Origem do bloco no mip (texels) para o pré-filtro amortizado.
+    #[must_use]
+    pub const fn with_patch(mut self, patch: IblPrefilterPatch) -> Self {
+        self.origin[0] = patch.origin[0];
+        self.origin[1] = patch.origin[1];
+        self
+    }
+
+    /// Liga a composição das nuvens com a escala/fade dados (sem as views: testável em CPU).
+    #[must_use]
+    pub const fn with_cloud_values(mut self, scale: f32, fade: f32) -> Self {
+        self.origin[2] = 1;
+        self.cloud[0] = scale;
+        self.cloud[1] = fade;
+        self
+    }
+
+    /// Liga a composição das nuvens (e guarda escala/fade); `None` mantém o caminho sem nuvens.
+    #[must_use]
+    pub fn with_clouds(self, clouds: Option<&IblCloudInputs<'_>>) -> Self {
+        match clouds {
+            Some(clouds) => self.with_cloud_values(clouds.scale, clouds.fade),
+            None => self,
+        }
+    }
+}
+
+/// Entrada da composição céu+nuvem do IBL (W54): o cache de direção corrente e a escala/fade que a
+/// ligação (`SKY_RADIANCE_TO_WORKING`/fade de abertura) entrega por quadro.
+pub struct IblCloudInputs<'a> {
+    /// Radiância das nuvens (`Rgba32Float`, octaedro hemisférico de `clouds_cache`).
+    pub radiance: &'a wgpu::TextureView,
+    /// Transmitância das nuvens (canal R; mesma convenção de `clouds_cache`).
+    pub transmittance: &'a wgpu::TextureView,
+    /// Escala radiância física → working space.
+    pub scale: f32,
+    /// Fade de abertura das nuvens em `[0, 1]`.
+    pub fade: f32,
+}
+
+/// Um bloco retangular de um mip do pré-filtro (W54): origem em texels e número de linhas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IblPrefilterPatch {
+    /// Mip da cadeia (`0..PREFILTER_MIPS`).
+    pub mip: u32,
+    /// Origem `(x, y)` do bloco no mip.
+    pub origin: [u32; 2],
+    /// Linhas do bloco (a largura é sempre a do mip).
+    pub rows: u32,
+}
+
+impl IblPrefilterPatch {
+    /// Texels cobertos pelo bloco (`largura_do_mip · rows`).
+    #[must_use]
+    pub const fn texels(&self) -> u32 {
+        mip_size(self.mip) * self.rows
+    }
+}
+
+/// Plano determinístico da atualização amortizada do pré-filtro depois de uma geração nova das
+/// nuvens: linhas completas do mip 0 em diante, cada bloco com no máximo
+/// [`IBL_CLOUD_TEXELS_PER_FRAME`] texels. A união dos blocos cobre a cadeia inteira uma vez.
+#[must_use]
+pub fn cloud_patch_plan() -> Vec<IblPrefilterPatch> {
+    let mut plan = Vec::new();
+    for mip in 0..PREFILTER_MIPS {
+        let width = mip_size(mip);
+        let rows_per_patch = (IBL_CLOUD_TEXELS_PER_FRAME / width).clamp(1, width);
+        let mut y = 0;
+        while y < width {
+            let rows = rows_per_patch.min(width - y);
+            plan.push(IblPrefilterPatch { mip, origin: [0, y], rows });
+            y += rows;
+        }
+    }
+    plan
 }
 
 /// Entradas do passe: a captura do céu em octaedro (o chamador escolhe o mip 0 dela).
@@ -145,6 +240,10 @@ pub const fn mip_size(mip: u32) -> u32 {
 /// Passe de IBL: pipelines de compute, uniformes por mip e as duas texturas de saída.
 pub struct IblGpu {
     device: wgpu::Device,
+    /// Cópia do handle da fila: os uniformes do bloco amortizado são gravados por `encode_*`.
+    queue: wgpu::Queue,
+    /// Configuração corrente (amostras/semente) para reconstruir os uniformes por bloco.
+    settings: IblSettings,
     frame_layout: wgpu::BindGroupLayout,
     outputs_layout: wgpu::BindGroupLayout,
     prefilter_pipeline: wgpu::ComputePipeline,
@@ -157,6 +256,11 @@ pub struct IblGpu {
     mip_views: Vec<wgpu::TextureView>,
     brdf_lut: wgpu::Texture,
     brdf_lut_view: wgpu::TextureView,
+    /// Texturas neutras da composição sem nuvens (radiância 0, transmitância 1).
+    _cloud_zero: wgpu::Texture,
+    cloud_zero_view: wgpu::TextureView,
+    _cloud_one: wgpu::Texture,
+    cloud_one_view: wgpu::TextureView,
 }
 
 impl IblGpu {
@@ -222,7 +326,55 @@ impl IblGpu {
             ..wgpu::SamplerDescriptor::default()
         });
 
+        // W54: texturas neutras do caminho sem nuvens (o shader não as amostra com `cloud_flags=0`).
+        let cloud_texture = |label: &str| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba32Float,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        };
+        let cloud_zero = cloud_texture("hestia.ibl.cloud.zero");
+        let cloud_one = cloud_texture("hestia.ibl.cloud.one");
+        let cloud_zero_view = cloud_zero.create_view(&wgpu::TextureViewDescriptor::default());
+        let cloud_one_view = cloud_one.create_view(&wgpu::TextureViewDescriptor::default());
+        for (texture, texels) in [(&cloud_zero, [0.0_f32, 0.0, 0.0, 0.0]), (&cloud_one, [1.0_f32, 1.0, 1.0, 1.0])] {
+            queue.write_texture(
+                texture.as_image_copy(),
+                bytemuck::cast_slice::<f32, u8>(&texels),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(16),
+                    rows_per_image: Some(1),
+                },
+                wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+
         let compute = wgpu::ShaderStages::COMPUTE;
+        let cloud_texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: compute,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ibl.frame"),
             entries: &[
@@ -252,6 +404,9 @@ impl IblGpu {
                     },
                     count: None,
                 },
+                // W54: cache de direção das nuvens (radiância e transmitância, `Rgba32Float`).
+                cloud_texture_entry(3),
+                cloud_texture_entry(4),
             ],
         });
         let outputs_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -312,8 +467,10 @@ impl IblGpu {
         let mip_buffers: Vec<wgpu::Buffer> = (0..PREFILTER_MIPS).map(|mip| buffer(&format!("hestia.ibl.mip.{mip}"))).collect();
         let lut_buffer = buffer("hestia.ibl.brdf.params");
 
-        let out = Self {
+        let mut out = Self {
             device: device.clone(),
+            queue: queue.clone(),
+            settings: IblSettings::default(),
             frame_layout,
             outputs_layout,
             prefilter_pipeline,
@@ -326,13 +483,18 @@ impl IblGpu {
             mip_views,
             brdf_lut,
             brdf_lut_view,
+            _cloud_zero: cloud_zero,
+            cloud_zero_view,
+            _cloud_one: cloud_one,
+            cloud_one_view,
         };
         out.set_settings(queue, &IblSettings::default());
         out
     }
 
     /// Grava os uniformes: um por mip da cadeia e o da LUT (esta sempre com 128 amostras).
-    pub fn set_settings(&self, queue: &wgpu::Queue, settings: &IblSettings) {
+    pub fn set_settings(&mut self, queue: &wgpu::Queue, settings: &IblSettings) {
+        self.settings = *settings;
         for (mip, buffer) in self.mip_buffers.iter().enumerate() {
             queue.write_buffer(buffer, 0, bytemuck::bytes_of(&IblParams::new(mip as u32, settings)));
         }
@@ -341,6 +503,8 @@ impl IblGpu {
             sample_count: crate::ibl::IBL_SAMPLE_COUNT,
             seed: settings.seed,
             source_size: BRDF_LUT_SIZE,
+            origin: [0; 4],
+            cloud: [0.0; 4],
         };
         queue.write_buffer(&self.lut_buffer, 0, bytemuck::bytes_of(&lut));
     }
@@ -378,11 +542,12 @@ impl IblGpu {
         &self.brdf_lut_view
     }
 
-    /// Bytes de GPU das duas saídas (cadeia de mips + LUT), para a contabilidade do frame graph.
+    /// Bytes de GPU das duas saídas (cadeia de mips + LUT) e das duas texturas neutras de nuvens,
+    /// para a contabilidade do frame graph.
     #[must_use]
     pub fn texture_bytes(&self) -> u64 {
         let chain: u32 = (0..PREFILTER_MIPS).map(|mip| mip_size(mip) * mip_size(mip)).sum();
-        u64::from(chain) * 8 + u64::from(BRDF_LUT_SIZE) * u64::from(BRDF_LUT_SIZE) * 8
+        u64::from(chain) * 8 + u64::from(BRDF_LUT_SIZE) * u64::from(BRDF_LUT_SIZE) * 8 + 2 * 16
     }
 
     /// Executa os 7 mips do pré-filtro e a LUT de 64² (depois de [`Self::set_settings`]).
@@ -393,41 +558,75 @@ impl IblGpu {
 
     /// Executa apenas os 7 mips do pré-filtro GGX sobre a captura octaédrica do céu.
     pub fn encode_prefilter(&self, encoder: &mut wgpu::CommandEncoder, inputs: &IblInputs<'_>) {
-        for (mip, view) in self.mip_views.iter().enumerate() {
-            let frame = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("hestia.ibl.frame"),
-                layout: &self.frame_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(inputs.sky),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: self.mip_buffers[mip].as_entire_binding(),
-                    },
-                ],
-            });
-            let outputs = self.outputs(view);
-            let size = mip_size(mip as u32);
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("ibl-prefilter"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.prefilter_pipeline);
-            pass.set_bind_group(0, &frame, &[]);
-            pass.set_bind_group(1, &outputs, &[]);
-            pass.dispatch_workgroups(size.div_ceil(8), size.div_ceil(8), 1);
+        self.encode_prefilter_clouds(encoder, inputs, None);
+    }
+
+    /// Executa os 7 mips compondo cada amostra com o cache de nuvens (W54). `None` é o caminho de
+    /// hoje (sem nuvens, bit a bit).
+    pub fn encode_prefilter_clouds(&self, encoder: &mut wgpu::CommandEncoder, inputs: &IblInputs<'_>, clouds: Option<&IblCloudInputs<'_>>) {
+        for mip in 0..PREFILTER_MIPS {
+            self.encode_prefilter_patch(
+                encoder,
+                inputs,
+                clouds,
+                IblPrefilterPatch {
+                    mip,
+                    origin: [0, 0],
+                    rows: mip_size(mip),
+                },
+            );
         }
+    }
+
+    /// Executa **um bloco** de um mip (atualização amortizada, W54). A origem vem do uniforme do mip;
+    /// o shader soma a origem ao `global_invocation_id` e mantém a UV do mip inteiro.
+    ///
+    /// # Panics
+    /// Se `patch.mip` não existir na cadeia (`>= PREFILTER_MIPS`).
+    pub fn encode_prefilter_patch(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        inputs: &IblInputs<'_>,
+        clouds: Option<&IblCloudInputs<'_>>,
+        patch: IblPrefilterPatch,
+    ) {
+        let width = mip_size(patch.mip);
+        let rows = patch.rows.clamp(1, width);
+        let buffer = &self.mip_buffers[patch.mip as usize];
+        let params = IblParams::new(patch.mip, &self.settings).with_patch(patch).with_clouds(clouds);
+        self.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&params));
+        let frame = self.frame_bind(inputs, buffer, clouds);
+        let outputs = self.outputs(&self.mip_views[patch.mip as usize]);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("ibl-prefilter"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.prefilter_pipeline);
+        pass.set_bind_group(0, &frame, &[]);
+        pass.set_bind_group(1, &outputs, &[]);
+        pass.dispatch_workgroups(width.div_ceil(8), rows.div_ceil(8), 1);
     }
 
     /// Executa apenas a LUT de BRDF 64² (constante, independente da posição do sol).
     pub fn encode_brdf_lut(&self, encoder: &mut wgpu::CommandEncoder, inputs: &IblInputs<'_>) {
-        let frame = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let frame = self.frame_bind(inputs, &self.lut_buffer, None);
+        let outputs = self.outputs(&self.mip_views[0]);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("ibl-brdf-lut"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.brdf_pipeline);
+        pass.set_bind_group(0, &frame, &[]);
+        pass.set_bind_group(1, &outputs, &[]);
+        pass.dispatch_workgroups(BRDF_LUT_SIZE.div_ceil(8), BRDF_LUT_SIZE.div_ceil(8), 1);
+    }
+
+    fn frame_bind(&self, inputs: &IblInputs<'_>, uniform: &wgpu::Buffer, clouds: Option<&IblCloudInputs<'_>>) -> wgpu::BindGroup {
+        let (radiance, transmittance) = match clouds {
+            Some(clouds) => (clouds.radiance, clouds.transmittance),
+            None => (&self.cloud_zero_view, &self.cloud_one_view),
+        };
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.ibl.frame"),
             layout: &self.frame_layout,
             entries: &[
@@ -441,19 +640,18 @@ impl IblGpu {
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: self.lut_buffer.as_entire_binding(),
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(radiance),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(transmittance),
                 },
             ],
-        });
-        let outputs = self.outputs(&self.mip_views[0]);
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("ibl-brdf-lut"),
-            timestamp_writes: None,
-        });
-        pass.set_pipeline(&self.brdf_pipeline);
-        pass.set_bind_group(0, &frame, &[]);
-        pass.set_bind_group(1, &outputs, &[]);
-        pass.dispatch_workgroups(BRDF_LUT_SIZE.div_ceil(8), BRDF_LUT_SIZE.div_ceil(8), 1);
+        })
     }
 
     fn outputs(&self, prefiltered_mip: &wgpu::TextureView) -> wgpu::BindGroup {
@@ -486,12 +684,80 @@ mod tests {
     }
 
     #[test]
-    fn uniforme_tem_quatro_campos_de_quatro_bytes() {
-        assert_eq!(std::mem::size_of::<IblParams>(), 16);
-        assert_eq!(IblParams::new(3, &IblSettings::default()).mip, 3);
-        assert_eq!(IblParams::new(3, &IblSettings::default()).sample_count, 128);
+    fn uniforme_tem_doze_campos_e_48_bytes() {
+        assert_eq!(std::mem::size_of::<IblParams>(), 48);
+        let params = IblParams::new(3, &IblSettings::default());
+        assert_eq!(params.mip, 3);
+        assert_eq!(params.sample_count, 128);
         assert_eq!(IblParams::new(3, &IblSettings::disabled()).sample_count, 0);
-        assert_eq!(IblParams::new(3, &IblSettings::default()).source_size, 128);
+        assert_eq!(params.source_size, 128);
+        // Sem nuvens e sem bloco: origem/campos de nuvem zerados (caminho de hoje).
+        assert_eq!(params.origin, [0; 4]);
+        assert_eq!(params.cloud, [0.0; 4]);
+        let patch = IblPrefilterPatch {
+            mip: 1,
+            origin: [0, 32],
+            rows: 16,
+        };
+        let patched = IblParams::new(1, &IblSettings::default()).with_patch(patch);
+        assert_eq!(patched.origin, [0, 32, 0, 0]);
+        let composed = patched.with_cloud_values(7.5e-5, 0.5);
+        assert_eq!(composed.origin, [0, 32, 1, 0]);
+        assert_eq!(composed.cloud, [7.5e-5, 0.5, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn plano_amortizado_cobre_a_cadeia_em_blocos_de_2048_texels() {
+        let plan = cloud_patch_plan();
+        // 128² em 8 blocos de 16 linhas + 64² em 2 de 32 + um por mip menor = 15 blocos.
+        assert_eq!(plan.len(), 15);
+        assert_eq!(
+            plan[0],
+            IblPrefilterPatch {
+                mip: 0,
+                origin: [0, 0],
+                rows: 16
+            }
+        );
+        assert_eq!(
+            plan[7],
+            IblPrefilterPatch {
+                mip: 0,
+                origin: [0, 112],
+                rows: 16
+            }
+        );
+        assert_eq!(
+            plan[8],
+            IblPrefilterPatch {
+                mip: 1,
+                origin: [0, 0],
+                rows: 32
+            }
+        );
+        assert_eq!(
+            plan[14],
+            IblPrefilterPatch {
+                mip: 6,
+                origin: [0, 0],
+                rows: 2
+            }
+        );
+        for patch in &plan {
+            assert!(patch.texels() <= IBL_CLOUD_TEXELS_PER_FRAME, "{patch:?} estoura o orçamento");
+        }
+        // A soma dos blocos é exatamente a área da cadeia (128²+64²+…+2² = 21844).
+        let covered: u32 = plan.iter().map(IblPrefilterPatch::texels).sum();
+        assert_eq!(covered, 21_844);
+        // Cada mip é coberto uma única vez, em linha-maior.
+        for mip in 0..PREFILTER_MIPS {
+            let mut next_y = 0;
+            for patch in plan.iter().filter(|patch| patch.mip == mip) {
+                assert_eq!(patch.origin, [0, next_y]);
+                next_y += patch.rows;
+            }
+            assert_eq!(next_y, mip_size(mip), "mip {mip} incompleto");
+        }
     }
 
     #[test]

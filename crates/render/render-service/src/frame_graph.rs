@@ -29,7 +29,7 @@
 
 use std::time::Instant;
 
-use render_atmosphere::ibl::{IblGpu, IblInputs, IblPlan, SkyIblKey, PREFILTER_BASE_SIZE, PREFILTER_FORMAT};
+use render_atmosphere::ibl::{cloud_patch_plan, IblGpu, IblInputs, IblPlan, SkyIblKey, PREFILTER_BASE_SIZE, PREFILTER_FORMAT};
 use render_atmosphere::{solar, SkyParams};
 use render_core::scene::{SceneHash, SceneSnapshot};
 use render_core::settings::RenderSettings;
@@ -930,6 +930,10 @@ pub struct FrameGraph {
     ibl_sun: Option<[f32; 3]>,
     ibl_last_sun: Option<[f32; 3]>,
     ibl_stable_frames: u32,
+    /// W54: geração das nuvens já composta no pré-filtro (`None` = pré-filtro sem nuvens).
+    ibl_cloud_generation: Option<u64>,
+    /// W54: próximo bloco de [`cloud_patch_plan`] da atualização amortizada.
+    ibl_cloud_patch: u32,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -1233,6 +1237,8 @@ impl FrameGraph {
             ibl_sun: None,
             ibl_last_sun: None,
             ibl_stable_frames: 0,
+            ibl_cloud_generation: None,
+            ibl_cloud_patch: 0,
         }
     }
 
@@ -2187,13 +2193,37 @@ impl FrameGraph {
             let refresh_prefilter = self.ibl_key.is_none()
                 || (still && self.ibl_key != Some(key))
                 || (!still && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
-            if refresh_prefilter || !self.ibl_brdf_ready {
+            // W54: nuvens no mapa do ambiente — o cache de direção corrente (válido na captura)
+            // compõe cada amostra do pré-filtro. A geração muda só quando uma geração fecha.
+            let cloud_inputs = self.atmosphere.as_ref().and_then(AtmosphereLink::ibl_cloud_inputs);
+            let cloud_generation = self.atmosphere.as_ref().map_or(0, AtmosphereLink::cloud_cache_generation);
+            let cloud_target = cloud_inputs.is_some().then_some(cloud_generation);
+            let cloud_changed = self.ibl_cloud_generation != cloud_target;
+            if refresh_prefilter || !self.ibl_brdf_ready || cloud_changed {
                 let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
                 if refresh_prefilter {
                     link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky);
-                    self.ibl.encode_prefilter(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });
-                    self.ibl_key = Some(key);
-                    self.ibl_sun = Some(sun);
+                }
+                let inputs = IblInputs { sky: &self.ibl_capture_view };
+                if refresh_prefilter || (cloud_changed && still) {
+                    // Sol mudou ou é captura: a cadeia inteira sai com a nuvem corrente num quadro.
+                    self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, cloud_inputs.as_ref());
+                    self.ibl_cloud_generation = cloud_target;
+                    self.ibl_cloud_patch = 0;
+                    if refresh_prefilter {
+                        self.ibl_key = Some(key);
+                        self.ibl_sun = Some(sun);
+                    }
+                } else if cloud_changed {
+                    // Prévia: um bloco por quadro (≤ 2048 texels) até a cadeia inteira acompanhar.
+                    let patches = cloud_patch_plan();
+                    let index = (self.ibl_cloud_patch as usize).min(patches.len().saturating_sub(1));
+                    self.ibl.encode_prefilter_patch(&mut encoder, &inputs, cloud_inputs.as_ref(), patches[index]);
+                    self.ibl_cloud_patch += 1;
+                    if self.ibl_cloud_patch as usize >= patches.len() {
+                        self.ibl_cloud_patch = 0;
+                        self.ibl_cloud_generation = cloud_target;
+                    }
                 }
                 if !self.ibl_brdf_ready {
                     self.ibl.encode_brdf_lut(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });

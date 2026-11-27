@@ -12,6 +12,7 @@
 use render_raster::brdf::v_smith_ggx_correlated;
 use render_raster::octahedral::{oct_decode, oct_encode};
 
+use crate::clouds_cache::direction_to_uv;
 use crate::ibl::{GGX_MIP_MAX, IBL_SAMPLE_COUNT, IBL_SEED, PREFILTER_MIPS};
 
 /// Mapa de radiância do céu em octaedro: `size²` texels com a direção do centro de cada um.
@@ -193,23 +194,159 @@ pub fn dir_to_uv(dir: [f32; 3]) -> [f32; 2] {
     [encoded[0] * 0.5 + 0.5, encoded[1] * 0.5 + 0.5]
 }
 
+/// Mapa do **cache de direção** das nuvens (W54) na convenção octaédrica hemisférica de
+/// [`crate::clouds_cache`]: radiância RGB e transmitância por direção, mais a escala
+/// radiância→working space e o fade de abertura. É o que o `cs_prefilter` amostra para compor
+/// `céu · transmitância + radiância · escala` em cada direção do pré-filtro (mip 6 incluso).
+///
+/// Sem nuvens o chamador passa `None` (o caminho de hoje, bit a bit). Com `fade = 0` a composição
+/// devolve o céu intacto; com `fade = 1` é a composição plena do céu.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CloudIblMap {
+    width: u32,
+    height: u32,
+    radiance: Vec<[f32; 3]>,
+    transmittance: Vec<f32>,
+    /// Escala radiância física (cd/m²) → working space (`SKY_RADIANCE_TO_WORKING`).
+    pub scale: f32,
+    /// Fade de abertura das nuvens em `[0, 1]` (0 = céu limpo).
+    pub fade: f32,
+}
+
+impl CloudIblMap {
+    /// Mapa a partir dos texels em ordem de linha (`y·width + x`).
+    ///
+    /// # Panics
+    /// Se `width`/`height` forem zero ou os vetores não tiverem `width·height` texels.
+    #[must_use]
+    pub fn new(width: u32, height: u32, radiance: Vec<[f32; 3]>, transmittance: Vec<f32>, scale: f32, fade: f32) -> Self {
+        assert!(width > 0 && height > 0, "CloudIblMap: resolução zero");
+        assert_eq!(
+            radiance.len(),
+            (width * height) as usize,
+            "CloudIblMap: radiância com {} texels para {width}×{height}",
+            radiance.len()
+        );
+        assert_eq!(
+            transmittance.len(),
+            (width * height) as usize,
+            "CloudIblMap: transmitância com {} texels para {width}×{height}",
+            transmittance.len()
+        );
+        Self {
+            width,
+            height,
+            radiance,
+            transmittance,
+            scale,
+            fade,
+        }
+    }
+
+    /// Mapa uniforme (facilita os testes literais).
+    #[must_use]
+    pub fn uniform(width: u32, height: u32, radiance: [f32; 3], transmittance: f32, scale: f32, fade: f32) -> Self {
+        let count = (width * height) as usize;
+        Self::new(width, height, vec![radiance; count], vec![transmittance; count], scale, fade)
+    }
+
+    /// Resolução do mapa `(largura, altura)`.
+    #[must_use]
+    pub const fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// Amostra bilinear `(radiância, transmitância)` na direção `dir` (espelho de `sample_cloud` do
+    /// WGSL: `direction_to_uv` + bilinear com borda fixa).
+    #[must_use]
+    pub fn sample(&self, dir: [f32; 3]) -> ([f32; 3], f32) {
+        let uv = direction_to_uv(dir);
+        (
+            sample_rgb(&self.radiance, self.width, self.height, uv),
+            sample_scalar(&self.transmittance, self.width, self.height, uv),
+        )
+    }
+
+    /// Compõe `céu · transmitância + radiância · escala`, com o fade de abertura:
+    /// `mix(céu, céu·T + L·escala, fade)`. `fade = 0` devolve `sky` exatamente.
+    #[must_use]
+    pub fn compose(&self, sky: [f32; 3], dir: [f32; 3]) -> [f32; 3] {
+        let (radiance, transmittance) = self.sample(dir);
+        let fade = self.fade.clamp(0.0, 1.0);
+        [0, 1, 2].map(|channel| {
+            let lit = sky[channel] * transmittance + radiance[channel] * self.scale;
+            sky[channel] + (lit - sky[channel]) * fade
+        })
+    }
+}
+
+/// Células do bilinear com borda fixa (mesma conta de `clouds_cache::sample_bilinear`).
+fn bilinear_cells(width: u32, height: u32, uv: [f32; 2]) -> (u32, u32, u32, u32, f32, f32) {
+    let w = i64::from(width);
+    let h = i64::from(height);
+    let x = uv[0].clamp(0.0, 1.0) * width as f32 - 0.5;
+    let y = uv[1].clamp(0.0, 1.0) * height as f32 - 0.5;
+    let x0f = x.floor();
+    let y0f = y.floor();
+    let fx = x - x0f;
+    let fy = y - y0f;
+    let x0 = (x0f as i64).clamp(0, w - 1);
+    let y0 = (y0f as i64).clamp(0, h - 1);
+    let x1 = (x0 + 1).clamp(0, w - 1);
+    let y1 = (y0 + 1).clamp(0, h - 1);
+    (x0 as u32, y0 as u32, x1 as u32, y1 as u32, fx, fy)
+}
+
+fn sample_rgb(map: &[[f32; 3]], width: u32, height: u32, uv: [f32; 2]) -> [f32; 3] {
+    if width == 0 || height == 0 || map.is_empty() {
+        return [0.0; 3];
+    }
+    let (x0, y0, x1, y1, fx, fy) = bilinear_cells(width, height, uv);
+    let at = |x: u32, y: u32| map[(y * width + x) as usize];
+    let top = [0, 1, 2].map(|channel| at(x0, y0)[channel] + (at(x1, y0)[channel] - at(x0, y0)[channel]) * fx);
+    let bottom = [0, 1, 2].map(|channel| at(x0, y1)[channel] + (at(x1, y1)[channel] - at(x0, y1)[channel]) * fx);
+    [0, 1, 2].map(|channel| top[channel] + (bottom[channel] - top[channel]) * fy)
+}
+
+fn sample_scalar(map: &[f32], width: u32, height: u32, uv: [f32; 2]) -> f32 {
+    if width == 0 || height == 0 || map.is_empty() {
+        return 0.0;
+    }
+    let (x0, y0, x1, y1, fx, fy) = bilinear_cells(width, height, uv);
+    let at = |x: u32, y: u32| map[(y * width + x) as usize];
+    let top = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * fx;
+    let bottom = at(x0, y1) + (at(x1, y1) - at(x0, y1)) * fx;
+    top + (bottom - top) * fy
+}
+
 /// Amostra um texel do mip `mip`: GGX importance-sampled (mips 0..5) ou cosseno (mip 6).
 ///
 /// Com `sample_count = 0` devolve a amostra do céu na direção do texel (efeito zero).
 #[must_use]
 pub fn prefilter_texel(sky: &SkyMap, mip: u32, x: u32, y: u32, settings: &IblSettings) -> [f32; 3] {
+    prefilter_texel_composed(sky, None, mip, x, y, settings)
+}
+
+/// Igual a [`prefilter_texel`], mas compõe cada amostra com o cache de nuvens (W54):
+/// `céu(direção) · transmitância + radiância · escala`. `clouds = None` mantém a matemática de hoje.
+#[must_use]
+pub fn prefilter_texel_composed(sky: &SkyMap, clouds: Option<&CloudIblMap>, mip: u32, x: u32, y: u32, settings: &IblSettings) -> [f32; 3] {
     let size = mip_size(sky.size, mip);
     let direction = direction_of_texel(x, y, size);
+    let sample_at = |dir: [f32; 3]| match clouds {
+        Some(map) => map.compose(sky.sample(dir), dir),
+        None => sky.sample(dir),
+    };
     let samples = settings.effective_samples();
     if samples == 0 {
-        return sky.sample(direction);
+        return sample_at(direction);
     }
     let jitter = jitter_for(settings.seed, mip, x, y);
     if mip > GGX_MIP_MAX {
         let mut sum = [0.0; 3];
         for index in 0..samples {
             let xi = hammersley(index, samples, jitter);
-            let sample = sky.sample(importance_sample_cosine(xi, direction));
+            let sample = sample_at(importance_sample_cosine(xi, direction));
             for (accumulated, value) in sum.iter_mut().zip(sample) {
                 *accumulated += value;
             }
@@ -231,7 +368,7 @@ pub fn prefilter_texel(sky: &SkyMap, mip: u32, x: u32, y: u32, settings: &IblSet
         ];
         let n_dot_l = dot(direction, light).max(0.0);
         if n_dot_l > 0.0 {
-            let sample = sky.sample(light);
+            let sample = sample_at(light);
             for (accumulated, value) in sum.iter_mut().zip(sample) {
                 *accumulated += value * n_dot_l;
             }
@@ -248,11 +385,17 @@ pub fn prefilter_texel(sky: &SkyMap, mip: u32, x: u32, y: u32, settings: &IblSet
 /// Um mip completo (`mip_size`² texels em ordem de linha).
 #[must_use]
 pub fn prefilter_mip(sky: &SkyMap, mip: u32, settings: &IblSettings) -> Vec<[f32; 3]> {
+    prefilter_mip_composed(sky, None, mip, settings)
+}
+
+/// Igual a [`prefilter_mip`], compondo cada amostra com o cache de nuvens (W54).
+#[must_use]
+pub fn prefilter_mip_composed(sky: &SkyMap, clouds: Option<&CloudIblMap>, mip: u32, settings: &IblSettings) -> Vec<[f32; 3]> {
     let size = mip_size(sky.size, mip);
     let mut level = Vec::with_capacity((size * size) as usize);
     for y in 0..size {
         for x in 0..size {
-            level.push(prefilter_texel(sky, mip, x, y, settings));
+            level.push(prefilter_texel_composed(sky, clouds, mip, x, y, settings));
         }
     }
     level
@@ -261,7 +404,13 @@ pub fn prefilter_mip(sky: &SkyMap, mip: u32, settings: &IblSettings) -> Vec<[f32
 /// Cadeia completa de [`PREFILTER_MIPS`] mips (índice = mip) a partir do mapa do céu.
 #[must_use]
 pub fn prefilter_chain(sky: &SkyMap, settings: &IblSettings) -> Vec<Vec<[f32; 3]>> {
-    (0..PREFILTER_MIPS).map(|mip| prefilter_mip(sky, mip, settings)).collect()
+    prefilter_chain_composed(sky, None, settings)
+}
+
+/// Igual a [`prefilter_chain`], compondo o céu com as nuvens em todas as direções amostradas (W54).
+#[must_use]
+pub fn prefilter_chain_composed(sky: &SkyMap, clouds: Option<&CloudIblMap>, settings: &IblSettings) -> Vec<Vec<[f32; 3]>> {
+    (0..PREFILTER_MIPS).map(|mip| prefilter_mip_composed(sky, clouds, mip, settings)).collect()
 }
 
 /// Texel da LUT de BRDF: `(A, B)` do split-sum para `NdotV² = (x+0,5)/size` e rugosidade `(y+0,5)/size`.
@@ -638,6 +787,68 @@ mod tests {
         // A direção não muda um céu uniforme; a rugosidade muda o mip (round(√r·5)).
         assert_eq!(mip_from_roughness(0.0), 0);
         assert_eq!(mip_from_roughness(1.0), 5);
+    }
+
+    #[test]
+    fn amostra_do_cache_de_nuvens_bate_com_os_literais_do_octaedro_hemisferico() {
+        // 2×2 em ordem de linha: radiância (1, 2 / 3, 4) e transmitância (0,1; 0,2 / 0,3; 0,4).
+        let radiance = vec![[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0], [4.0, 0.0, 0.0]];
+        let transmittance = vec![0.1, 0.2, 0.3, 0.4];
+        let map = CloudIblMap::new(2, 2, radiance, transmittance, 1.0, 1.0);
+        // +X cai no canto (1,1) do mapa hemisférico (uv = 1,1) ⇒ (4; 0,4).
+        let (east, tr_east) = map.sample([1.0, 0.0, 0.0]);
+        close(east[0], 4.0, 1e-6);
+        close(tr_east, 0.4, 1e-6);
+        // Zênite (0,5; 0,5) fica no centro dos quatro texels ⇒ (2,5; 0,25).
+        let (zenith, tr_zenith) = map.sample([0.0, 0.0, 1.0]);
+        close(zenith[0], 2.5, 1e-6);
+        close(tr_zenith, 0.25, 1e-6);
+        // +Y cai em (uv = 1,0), entre as linhas: (2 + 4)/2 = 3 e (0,2 + 0,4)/2 = 0,3.
+        let (north, tr_north) = map.sample([0.0, 1.0, 0.0]);
+        close(north[0], 3.0, 1e-6);
+        close(tr_north, 0.3, 1e-6);
+    }
+
+    #[test]
+    fn composicao_ceu_nuvem_bate_com_os_literais_do_pre_filtro() {
+        // Céu uniforme 4; nuvem uniforme L = (0,5; 0,25; 0,125) com T = 0,5 e escala 1.
+        let sky = SkyMap::uniform(8, [4.0, 4.0, 4.0]);
+        let clouds = CloudIblMap::uniform(2, 2, [0.5, 0.25, 0.125], 0.5, 1.0, 1.0);
+        let chain = prefilter_chain_composed(&sky, Some(&clouds), &IblSettings::default());
+        // 4·0,5 + 0,5 = 2,5; 4·0,5 + 0,25 = 2,25; 4·0,5 + 0,125 = 2,125.
+        for (mip, level) in chain.iter().enumerate() {
+            for texel in level {
+                level_close(*texel, [2.5, 2.25, 2.125], 1e-5, &format!("mip {mip}"));
+            }
+        }
+        // Fade 0,5: mix(4, 4·0,5 + L, 0,5) = (3,25; 3,125; 3,0625).
+        let half = CloudIblMap::uniform(2, 2, [0.5, 0.25, 0.125], 0.5, 1.0, 0.5);
+        let half_chain = prefilter_chain_composed(&sky, Some(&half), &IblSettings::default());
+        for level in &half_chain {
+            for texel in level {
+                level_close(*texel, [3.25, 3.125, 3.0625], 1e-5, "fade 0,5");
+            }
+        }
+    }
+
+    #[test]
+    fn sem_nuvens_ou_com_fade_zero_a_cadeia_e_identica_a_de_hoje() {
+        let sky = SkyMap::from_direction_fn(8, |dir| [0.25 + 0.5 * dir[2].max(0.0), 0.5 + 0.25 * dir[0].abs(), 1.0]);
+        let base = prefilter_chain(&sky, &IblSettings::default());
+        assert_eq!(
+            prefilter_chain_composed(&sky, None, &IblSettings::default()),
+            base,
+            "None precisa ser o caminho de hoje"
+        );
+        let hidden = CloudIblMap::uniform(4, 4, [9.0, 8.0, 7.0], 0.25, 1.0, 0.0);
+        assert_eq!(
+            prefilter_chain_composed(&sky, Some(&hidden), &IblSettings::default()),
+            base,
+            "fade 0 devolve o céu intacto"
+        );
+        // Sem nuvem no mapa (L = 0, T = 1) a composição também é exatamente o céu.
+        let empty = CloudIblMap::uniform(4, 4, [0.0, 0.0, 0.0], 1.0, 1.0, 1.0);
+        assert_eq!(prefilter_chain_composed(&sky, Some(&empty), &IblSettings::default()), base);
     }
 
     #[test]

@@ -64,9 +64,10 @@ fn uniforme_do_ibl_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
         panic!("IblParams não é struct");
     };
     assert_eq!(*span as usize, std::mem::size_of::<IblParams>());
-    assert_eq!(*span, 16);
+    // W54: quatro u32 do cabeçalho + `origin` (vec4<u32>) + `cloud` (vec4<f32>) = 48 B.
+    assert_eq!(*span, 48);
     let nomes: Vec<&str> = members.iter().map(|member| member.name.as_deref().unwrap_or("")).collect();
-    assert_eq!(nomes, ["mip", "sample_count", "seed", "source_size"]);
+    assert_eq!(nomes, ["mip", "sample_count", "seed", "source_size", "origin", "cloud"]);
 }
 
 #[test]
