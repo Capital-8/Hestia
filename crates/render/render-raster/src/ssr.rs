@@ -9,7 +9,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::gbuffer::{FrameTargets, HDR_FORMAT};
 use crate::gpu::texture_bytes_for;
 use crate::params::{
-    SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
+    SSR_CAPTURE_RAYS, SSR_COLOR_MIPS, SSR_HIZ_MAX_LEVEL, SSR_LOCAL_SIZE, SSR_MAX_DISTANCE_M, SSR_MAX_ROUGHNESS, SSR_MAX_STEPS_CAPTURE, SSR_MAX_STEPS_PREVIEW,
     SSR_TEMPORAL_ALPHA_MOVING, SSR_TEMPORAL_ALPHA_STILL,
 };
 use crate::pipeline::RasterPipelines;
@@ -24,7 +24,7 @@ pub const SSR_COLOR_FORMAT: wgpu::TextureFormat = HDR_FORMAT;
 /// Formato da hierarquia Hi-Z (`r` = mín linear, `g` = máx linear).
 pub const SSR_HIZ_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
-/// Uniform compartilhado pelos computes do SSR, composição e reflexo do vidro (`272` B).
+/// Uniform compartilhado pelos computes do SSR, composição e reflexo do vidro (`288` B).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct SsrUniform {
@@ -41,6 +41,8 @@ pub struct SsrUniform {
     pub jitter: [f32; 4],
     /// `(scale, max_steps, max_hiz_level, frame_seed)`.
     pub counts: [u32; 4],
+    /// `(raios_por_pixel, 0, 0, 0)`: W62, `4` na captura e `1` na prévia (sem mudar a imagem).
+    pub counts2: [u32; 4],
     /// `(max_distance_m, max_roughness, temporal_alpha, max_color_mip)`.
     pub params: [f32; 4],
     /// `(mirror_point.xyz, planar_active)`.
@@ -744,6 +746,9 @@ impl SsrPass {
             trace_screen: [t.trace_w as f32, t.trace_h as f32, 1.0 / t.trace_w as f32, 1.0 / t.trace_h as f32],
             jitter: [params.jitter[0], params.jitter[1], 0.0, 0.0],
             counts: [t.scale, max_steps, t.hiz_levels.saturating_sub(1), params.frame_seed],
+            // W62: a captura lança 4 raios glossy por pixel e por amostra; a prévia continua com 1
+            // (caminho idêntico ao de antes, sem reescrever a saída).
+            counts2: [if params.full_res { SSR_CAPTURE_RAYS } else { 1 }, 0, 0, 0],
             params: [
                 SSR_MAX_DISTANCE_M,
                 SSR_MAX_ROUGHNESS,
