@@ -300,6 +300,45 @@ mod tests {
     }
 
     #[test]
+    fn volumetrico_do_fio_chega_ao_core_muda_o_hash_e_recusa_faixa_sem_clamp() {
+        let mut state = SettingsState::new();
+        let base_hash = state
+            .apply(1, wire(), 0)
+            .map(|change| match change {
+                SettingsChange::Applied { hash, .. } => hash,
+                other => panic!("esperava aplicado, veio {other:?}"),
+            })
+            .unwrap();
+        assert!(
+            state.current().expect("aplicado").settings.atmosphere.volumetric.is_none(),
+            "ausente preserva o fio"
+        );
+
+        let mut value = serde_json::to_value(wire()).expect("wire serializa");
+        value["atmosphere"]["volumetric"] = serde_json::json!({ "enabled": true, "intensity": 0.25 });
+        let with_volumetric: RenderSettings = serde_json::from_value(value.clone()).expect("volumetric decodifica");
+        let volumetric = with_volumetric.atmosphere.volumetric.as_ref().expect("bloco presente");
+        assert!(volumetric.enabled);
+        assert_eq!(volumetric.intensity, 0.25);
+        let hash = state
+            .apply(2, with_volumetric, 1)
+            .map(|change| match change {
+                SettingsChange::Applied { hash, .. } => hash,
+                other => panic!("esperava aplicado, veio {other:?}"),
+            })
+            .unwrap();
+        assert_ne!(hash, base_hash, "volumetric presente entra no hash canônico");
+        assert!(state.current().expect("aplicado").settings.atmosphere.volumetric.is_some());
+
+        let mut bad = value;
+        bad["atmosphere"]["volumetric"] = serde_json::json!({ "enabled": true, "intensity": 1.5 });
+        let settings: RenderSettings = serde_json::from_value(bad).expect("decodifica mesmo inválido");
+        let error = state.apply(3, settings, 2).expect_err("intensity 1,5 é inválido");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+        assert_eq!(state.revision(), Some(2), "o último válido continua aplicado");
+    }
+
+    #[test]
     fn pacer_do_host_respeita_80ms_20_por_segundo_e_consome_a_mudanca() {
         let mut pacer = HostSettingsPacer::new();
         assert_eq!(pacer.debounce_ms(), 80);

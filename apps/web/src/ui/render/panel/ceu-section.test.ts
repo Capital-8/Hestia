@@ -16,7 +16,9 @@ import {
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
+  DEFAULT_RENDER_VOLUMETRIC,
   RENDER_DESKTOP_LIMITS,
+  RENDER_VOLUMETRIC_LIMITS,
 } from '@hestia/model';
 import { t } from '../../../editor/i18n.ts';
 import {
@@ -64,7 +66,7 @@ const sectionOf = (markup: string, id: string): string => {
   return markup.slice(start, next < 0 ? undefined : next);
 };
 
-/** Os 16 campos da seção, na ordem de renderização. */
+/** Os 18 campos da seção, na ordem de renderização. */
 const CAMPOS = [
   'rp-sky-cloud-auto',
   'rp-sky-cloud-density',
@@ -82,6 +84,8 @@ const CAMPOS = [
   'rp-sky-moon-intensity',
   'rp-sky-moon-size',
   'rp-sky-star-brightness',
+  'rp-sky-volumetric-enabled',
+  'rp-sky-volumetric-intensity',
 ] as const;
 
 describe('W20b — patch exato (Project.render.atmosphere)', () => {
@@ -105,6 +109,11 @@ describe('W20b — patch exato (Project.render.atmosphere)', () => {
     expect(atmospherePatch({ sun: { moonIntensity: 1.5 } })).toEqual({ atmosphere: { sun: { moonIntensity: 1.5 } } });
     expect(atmospherePatch({ sun: { moonSize: 2 } })).toEqual({ atmosphere: { sun: { moonSize: 2 } } });
     expect(atmospherePatch({ sun: { starBrightness: 2.5 } })).toEqual({ atmosphere: { sun: { starBrightness: 2.5 } } });
+  });
+
+  it('W59 — raios de sol gravam o bloco aditivo (ligado e intensidade)', () => {
+    expect(atmospherePatch({ volumetric: { enabled: false } })).toEqual({ atmosphere: { volumetric: { enabled: false } } });
+    expect(atmospherePatch({ volumetric: { intensity: 0.25 } })).toEqual({ atmosphere: { volumetric: { intensity: 0.25 } } });
   });
 });
 
@@ -164,6 +173,14 @@ describe('W20b — limites literais do schema (sem clamp)', () => {
     expect(decimalProblem('3,1', SKY_LIMITS.starBrightnessMin, SKY_LIMITS.starBrightnessMax, 'Estrelas').value).toBeNull();
   });
 
+  it('W59 — raios de sol: intensidade 0…1 (0,5 = padrão), sem clamp', () => {
+    expect(RENDER_VOLUMETRIC_LIMITS).toEqual({ intensityMin: 0, intensityMax: 1 });
+    expect(decimalProblem('0', RENDER_VOLUMETRIC_LIMITS.intensityMin, RENDER_VOLUMETRIC_LIMITS.intensityMax, 'Raios').value).toBe(0);
+    expect(decimalProblem('0,5', RENDER_VOLUMETRIC_LIMITS.intensityMin, RENDER_VOLUMETRIC_LIMITS.intensityMax, 'Raios').value).toBe(0.5);
+    expect(decimalProblem('1', RENDER_VOLUMETRIC_LIMITS.intensityMin, RENDER_VOLUMETRIC_LIMITS.intensityMax, 'Raios').value).toBe(1);
+    expect(decimalProblem('1,1', RENDER_VOLUMETRIC_LIMITS.intensityMin, RENDER_VOLUMETRIC_LIMITS.intensityMax, 'Raios').value).toBeNull();
+  });
+
   it('as constantes de faixa são as do schema (valores literais)', () => {
     expect(SKY_LIMITS.cloudBaseHeightMin).toBe(200);
     expect(SKY_LIMITS.cloudBaseHeightMax).toBe(5000);
@@ -188,6 +205,7 @@ describe('W20b — restaurar e contagem', () => {
         wind: { strength: 0.3, direction: 0 },
         fog: { density: 0, height: 50, steps: 0 },
         sun: { moonIntensity: 1, moonSize: 1, starBrightness: 1 },
+        volumetric: { enabled: true, intensity: 0.5 },
       },
     });
   });
@@ -211,6 +229,12 @@ describe('W20b — restaurar e contagem', () => {
     };
     expect(changedInProjectSection(comSol, 'atmosphere')).toBe(0);
     expect(changedInProjectSection(comSol, 'sun')).toBe(1);
+
+    const comVolumetric = {
+      ...props().render,
+      atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, volumetric: { enabled: false, intensity: 0.75 } },
+    };
+    expect(changedInProjectSection(comVolumetric, 'atmosphere'), 'interruptor e intensidade contam').toBe(2);
   });
 
   it('o resumo do cabeçalho mostra nuvens, vento e névoa em %', () => {
@@ -240,14 +264,37 @@ describe('W20b — markup da seção', () => {
       expect(chunk).toContain(`id="${id}-detalhe"`);
     }
     const blocos = chunk.split('data-field="').slice(1);
-    expect(blocos).toHaveLength(16);
+    expect(blocos).toHaveLength(18);
     for (const bloco of blocos) {
       expect(bloco).toContain('class="rp-reset"');
       expect(bloco).toContain('class="rp-hint"');
     }
-    for (const grupo of ['clouds', 'wind', 'fog', 'night']) {
+    for (const grupo of ['clouds', 'wind', 'fog', 'night', 'volumetric']) {
       expect(chunk).toContain(`data-group="${grupo}"`);
     }
+  });
+
+  it('W59 — Raios de sol: interruptor e deslizador com dica; com o efeito desligado o deslizador fica desabilitado', () => {
+    const chunk = sectionOf(html(), 'atmosphere');
+    expect(chunk).toMatch(/id="rp-sky-volumetric-enabled"[^>]*type="checkbox"/);
+    expect(chunk).toMatch(/id="rp-sky-volumetric-enabled"[^>]*checked/);
+    expect(chunk).toMatch(/id="rp-sky-volumetric-intensity"[^>]*value="0.5"/);
+    expect(chunk).toMatch(/id="rp-sky-volumetric-intensity-range"[^>]*type="range"/);
+    expect(chunk).toMatch(/id="rp-sky-volumetric-intensity-range"[^>]*min="0"[^>]*max="1"/);
+    expect(chunk).toContain('50 % usa a densidade padrão; 0 desliga o efeito e 100 % dobra a densidade.');
+
+    const desligado = sectionOf(
+      html({
+        render: {
+          ...props().render,
+          atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, volumetric: { ...DEFAULT_RENDER_VOLUMETRIC, enabled: false } },
+        },
+      }),
+      'atmosphere',
+    );
+    expect(desligado).not.toMatch(/id="rp-sky-volumetric-enabled"[^>]*checked/);
+    expect(desligado).toMatch(/id="rp-sky-volumetric-intensity"[^>]*disabled/);
+    expect(desligado).toContain('Ligue os raios de sol para ajustar a intensidade.');
   });
 
   it('o interruptor de clima automático aparece no Básico e reflete o valor do projeto', () => {
@@ -403,6 +450,16 @@ describe('W20b — chaves i18n nos sete idiomas', () => {
     'render.undo.resetMoonSize',
     'render.undo.starBrightness',
     'render.undo.resetStarBrightness',
+    'render.sky.group.volumetric',
+    'render.sky.volumetric.enabled',
+    'render.sky.volumetric.enabled.hint',
+    'render.sky.volumetric.intensity',
+    'render.sky.volumetric.intensity.hint',
+    'render.sky.volumetric.disabled',
+    'render.undo.volumetricEnabled',
+    'render.undo.resetVolumetricEnabled',
+    'render.undo.volumetricIntensity',
+    'render.undo.resetVolumetricIntensity',
   ];
 
   it('todas as chaves existem e têm valor nos sete idiomas', () => {
@@ -424,5 +481,9 @@ describe('W20b — chaves i18n nos sete idiomas', () => {
     expect(t('pt', 'render.sky.summary', { clouds: '40 %', wind: '30 %', fog: '0 %' })).toBe(
       'nuvens 40 % · vento 30 % · névoa 0 %',
     );
+    expect(t('pt', 'render.sky.group.volumetric')).toBe('Raios de sol');
+    expect(t('en', 'render.sky.group.volumetric')).toBe('Sun rays');
+    expect(t('de', 'render.sky.volumetric.intensity')).toBe('Strahlintensität');
+    expect(t('pl', 'render.undo.resetVolumetricIntensity')).toBe('Przywróć intensywność promieni słońca');
   });
 });

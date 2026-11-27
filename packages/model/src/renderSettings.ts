@@ -95,6 +95,13 @@ export interface RenderFogSettings {
   steps: number;
 }
 
+/** Raios de sol volumétricos (ficha W59); aditivo, ausente = ligado com intensidade 0,5. */
+export interface RenderVolumetricSettings {
+  enabled: boolean;
+  /** 0…1: 0 desliga o passe, 0,5 = densidade padrão da W58 e 1 = 2×. */
+  intensity: number;
+}
+
 export interface RenderSkySettings {
   mode: RenderSkyMode;
   updateInterval: number;
@@ -141,6 +148,11 @@ export interface RenderAtmosphere {
   sky: RenderSkySettings;
   exposure: RenderExposureSettings;
   grade: RenderGradeSettings;
+  /**
+   * Raios de sol volumétricos (W59). Aditivo: ausente = ligado com intensidade 0,5 (comportamento da
+   * W58) e o `settingsHash` antigo não muda.
+   */
+  volumetric?: RenderVolumetricSettings;
 }
 
 /** `settings.quality` completo (fio). */
@@ -328,6 +340,13 @@ export const DEFAULT_RENDER_SUN: RenderSunSettings = { intensity: 1, moonIntensi
 export const DEFAULT_RENDER_CLOUDS: RenderCloudSettings = { auto: false, density: 0.4, variety: 0.5, cirrus: 0.3, contrails: 0, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0 };
 export const DEFAULT_RENDER_WIND: RenderWindSettings = { strength: 0.3, direction: 0 };
 export const DEFAULT_RENDER_FOG: RenderFogSettings = { density: 0, height: 50, steps: 0 };
+/**
+ * Raios de sol volumétricos (W59). `0,5` = densidade padrão da W58; ausentes do arquivo, o efeito
+ * continua ligado com estes valores (o bloco só entra no fio quando o projeto o materializa).
+ */
+export const DEFAULT_RENDER_VOLUMETRIC: RenderVolumetricSettings = { enabled: true, intensity: 0.5 };
+/** Faixa da intensidade (W59; `SCHEMAS §1.1`): 0…1, sem clamp. */
+export const RENDER_VOLUMETRIC_LIMITS = { intensityMin: 0, intensityMax: 1 } as const;
 export const DEFAULT_RENDER_SKYBOX: RenderSkybox = { file: null, rotation: 0, brightness: 1, sunFromBrightest: true };
 export const DEFAULT_RENDER_SKY: RenderSkySettings = { mode: 'cubemap', updateInterval: 0.1, horizonPlate: 'off', horizonRotation: 0, skybox: DEFAULT_RENDER_SKYBOX };
 export const DEFAULT_RENDER_EXPOSURE: RenderExposureSettings = { auto: true, mode: 'auto', target: 0.18, ev: 0, adaptationSpeed: 2 };
@@ -642,6 +661,30 @@ function normalizeFog(raw: unknown, path: string, ctx: NormalizeCtx): RenderFogS
   };
 }
 
+/**
+ * Raios de sol volumétricos (W59). Ausente = `undefined` (não materializa o bloco em arquivos
+ * antigos, preservando o hash); presente e válido vira o objeto completo com os defaults do schema.
+ */
+function normalizeVolumetric(raw: unknown, path: string, ctx: NormalizeCtx): RenderVolumetricSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  return {
+    ...raw,
+    enabled: boolOf(raw.enabled, DEFAULT_RENDER_VOLUMETRIC.enabled, `${path}.enabled`, ctx),
+    intensity: numOf(
+      raw.intensity,
+      DEFAULT_RENDER_VOLUMETRIC.intensity,
+      RENDER_VOLUMETRIC_LIMITS.intensityMin,
+      RENDER_VOLUMETRIC_LIMITS.intensityMax,
+      `${path}.intensity`,
+      ctx,
+    ),
+  };
+}
+
 function normalizeSkybox(raw: unknown, path: string, ctx: NormalizeCtx): RenderSkybox {
   const s = objectOf(raw, DEFAULT_RENDER_SKYBOX, path, ctx);
   const fileRaw = s.file;
@@ -720,7 +763,8 @@ function normalizeAtmosphere(raw: unknown, path: string, ctx: NormalizeCtx, host
   const timeZone = intOf(s.timeZone, host.timeZone ?? systemTimeZone(), -12, 14, `${path}.timeZone`, ctx);
   // W45: latitude/longitude ausentes herdam o padrão do fuso; valores gravados nunca mudam.
   const padrao = localizacaoPadraoDoFuso(timeZone);
-  return {
+  const volumetric = normalizeVolumetric(s.volumetric, `${path}.volumetric`, ctx);
+  const out: RenderAtmosphere = {
     ...s,
     timeOfDay: numOf(s.timeOfDay, 14, 0, 24, `${path}.timeOfDay`, ctx),
     date: dateOf(s.date, host.date ?? todayIso(), `${path}.date`, ctx),
@@ -736,6 +780,10 @@ function normalizeAtmosphere(raw: unknown, path: string, ctx: NormalizeCtx, host
     exposure: normalizeExposure(s.exposure, `${path}.exposure`, ctx),
     grade: normalizeGrade(s.grade, `${path}.grade`, ctx),
   };
+  // Inválido também sai do objeto normalizado; ausente não vira chave (hash antigo preservado).
+  if (volumetric === undefined) delete out.volumetric;
+  else out.volumetric = volumetric;
+  return out;
 }
 
 /** `denoise` é reservado na v1 (`SCHEMAS §1.1`): qualquer valor diferente de `false` avisa e volta a `false`. */
@@ -1139,6 +1187,10 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     lensFlare: a.grade.lensFlare,
     chromaticAberration: a.grade.chromaticAberration,
   },
+  // Aditivo: só entra no fio quando o projeto materializa o bloco; ausente mantém o hash antigo.
+  ...(a.volumetric !== undefined
+    ? { volumetric: { enabled: a.volumetric.enabled, intensity: a.volumetric.intensity } }
+    : {}),
 });
 
 function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPreviewPreset; temporalAA: boolean; maxFps: RenderMaxFps } {

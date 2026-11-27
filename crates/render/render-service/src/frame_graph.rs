@@ -2579,13 +2579,14 @@ impl FrameGraph {
         // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; somados ao HDR antes do pós/TAA.
         {
             use render_raster::volumetric::{
-                camera_under_roof, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_DENSITY_DEFAULT, VOLUMETRIC_MAX_DIST_M,
-                VOLUMETRIC_OUTDOOR_FACTOR,
+                camera_under_roof, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, VOLUMETRIC_OUTDOOR_FACTOR,
             };
+            // W59: o painel manda `atmosphere.volumetric` (ausente = ligado com 0,5). A env var continua
+            // valendo como sobreposição de teste e substitui a densidade calculada do setting.
             let base_density = std::env::var("HESTIA_VOLUMETRIC_DENSITY")
                 .ok()
                 .and_then(|v| v.parse::<f32>().ok())
-                .unwrap_or(VOLUMETRIC_DENSITY_DEFAULT);
+                .unwrap_or_else(|| density_for_setting(settings.atmosphere.volumetric_enabled(), settings.atmosphere.volumetric_intensity() as f32));
             let indoor = camera_under_roof(
                 [camera.position.x, camera.position.y, camera.position.z],
                 // Caixas no mundo calculadas no upload (o app não manda `aabb`); o chão não é cobertura.

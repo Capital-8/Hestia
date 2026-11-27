@@ -14,7 +14,9 @@ import {
   DEFAULT_RENDER_CLOUDS,
   DEFAULT_RENDER_FOG,
   DEFAULT_RENDER_SUN,
+  DEFAULT_RENDER_VOLUMETRIC,
   DEFAULT_RENDER_WIND,
+  RENDER_VOLUMETRIC_LIMITS,
   type ProjectRender,
   type RenderAtmosphere,
   type RenderDeepPartial,
@@ -26,7 +28,7 @@ import { fogStepsProblem, SKY_LIMITS } from './limits.ts';
 import { atmospherePatch } from './projectSettings.ts';
 
 /** Campos da atmosfera usados pela seção (o resto do bloco não é tocado). */
-export type SkyAtmosphere = Pick<RenderAtmosphere, 'clouds' | 'wind' | 'fog' | 'sun'>;
+export type SkyAtmosphere = Pick<RenderAtmosphere, 'clouds' | 'wind' | 'fog' | 'sun' | 'volumetric'>;
 
 const percent = (value: number): string => `${Math.round(value * 100)} %`;
 
@@ -61,7 +63,9 @@ export interface CeuSectionProps {
 
 export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onCommit, onPreview }: CeuSectionProps): ReactElement {
   const { t: tr } = useT();
-  const { clouds, wind, fog, sun } = atmosphere;
+  const { clouds, wind, fog, sun, volumetric } = atmosphere;
+  const volumetricEnabled = volumetric?.enabled ?? DEFAULT_RENDER_VOLUMETRIC.enabled;
+  const volumetricIntensity = volumetric?.intensity ?? DEFAULT_RENDER_VOLUMETRIC.intensity;
 
   return (
     <div className="rp-fields">
@@ -356,6 +360,44 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
           onCommit(
             atmospherePatch({ sun: { starBrightness: DEFAULT_RENDER_SUN.starBrightness } }),
             'render.undo.resetStarBrightness',
+          )
+        }
+      />
+
+      <Group id="volumetric" label={tr('render.sky.group.volumetric')} />
+      <ToggleField
+        id="rp-sky-volumetric-enabled"
+        label={tr('render.sky.volumetric.enabled')}
+        scope="project"
+        checked={volumetricEnabled}
+        hint={tr('render.sky.volumetric.enabled.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(enabled) => onCommit(atmospherePatch({ volumetric: { enabled } }), 'render.undo.volumetricEnabled')}
+        onReset={() =>
+          onCommit(
+            atmospherePatch({ volumetric: { enabled: DEFAULT_RENDER_VOLUMETRIC.enabled } }),
+            'render.undo.resetVolumetricEnabled',
+          )
+        }
+      />
+      <DecimalField
+        id="rp-sky-volumetric-intensity"
+        label={tr('render.sky.volumetric.intensity')}
+        scope="project"
+        value={volumetricIntensity}
+        min={RENDER_VOLUMETRIC_LIMITS.intensityMin}
+        max={RENDER_VOLUMETRIC_LIMITS.intensityMax}
+        step={0.05}
+        hint={tr('render.sky.volumetric.intensity.hint')}
+        disabled={disabled || !volumetricEnabled}
+        disabledReason={!volumetricEnabled ? tr('render.sky.volumetric.disabled') : disabledReason}
+        onCommit={(intensity) => onCommit(atmospherePatch({ volumetric: { intensity } }), 'render.undo.volumetricIntensity')}
+        onPreview={(intensity) => onPreview?.(atmospherePatch({ volumetric: { intensity } }))}
+        onReset={() =>
+          onCommit(
+            atmospherePatch({ volumetric: { intensity: DEFAULT_RENDER_VOLUMETRIC.intensity } }),
+            'render.undo.resetVolumetricIntensity',
           )
         }
       />

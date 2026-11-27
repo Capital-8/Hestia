@@ -97,6 +97,16 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   if (!isInt(fog.steps) || (fog.steps !== 0 && (fog.steps < 8 || fog.steps > 96))) {
     out.push(issue('invalid_settings', 'atmosphere.fog.steps', 'fog.steps deve ser 0 ou 8..96'));
   }
+  if (a.volumetric !== undefined) {
+    if (!isObj(a.volumetric)) {
+      out.push(issue('invalid_settings', 'atmosphere.volumetric', 'volumetric precisa ser objeto'));
+    } else {
+      if (typeof a.volumetric.enabled !== 'boolean') {
+        out.push(issue('invalid_settings', 'atmosphere.volumetric.enabled', 'atmosphere.volumetric.enabled deve ser booleano'));
+      }
+      inRange('atmosphere.volumetric.intensity', a.volumetric.intensity, 0, 1, out);
+    }
+  }
   oneOf('atmosphere.sky.mode', sky.mode, ['cubemap', 'screen', 'hq'], out);
   inRange('atmosphere.sky.updateInterval', sky.updateInterval, 0, 2, out);
   oneOf('atmosphere.sky.horizonPlate', sky.horizonPlate, ['off', 'white', 'desert', 'forest', 'mountains', 'site', 'town', 'urban', 'whiteGround'], out);

@@ -132,6 +132,9 @@ canônico (chaves ordenadas, números em forma canônica; ver CONTRATO-CENA §5.
 | `clouds.offsetZ` | number | m | −20 000…20 000 | 0 |
 | `wind.strength` | number | 0…1 | 0…1 | 0.3 |
 | `wind.direction` | number | ° | 0…360 | 0 |
+| `volumetric` | object | — | aditivo (ausente = ligado, 0,5) | — |
+| `volumetric.enabled` | boolean | — | `true` \| `false` | true |
+| `volumetric.intensity` | number | 0…1 (0,5 = densidade padrão; 1 = 2×) | 0…1 | 0.5 |
 
 #### Atmosfera — névoa e céu
 

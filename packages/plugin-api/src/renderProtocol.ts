@@ -245,7 +245,11 @@ export interface RenderAtmosphere {
   timeOfDay: number; date: string; timeZone: number; latitude: number; longitude: number; trueNorthOffset: number;
   sun: SunSettings; clouds: CloudSettings; wind: WindSettings; fog: FogSettings; sky: SkySettings;
   exposure: ExposureSettings; grade: GradeSettings;
+  /** Raios de sol volumétricos (W59); aditivo, ausente = ligado com intensidade 0,5. */
+  volumetric?: VolumetricSettings;
 }
+/** Raios de sol volumétricos (W59): `intensity` 0…1 com 0,5 = densidade padrão (1 = 2×). */
+export interface VolumetricSettings { enabled: boolean; intensity: number }
 export interface RenderQualitySettings {
   preview: PreviewQuality; atmosphere: QualityLevel; shadows: QualityLevel; textures: TextureQuality;
   capture: CapturePreset; denoise: boolean; temporalAA: boolean; maxFps: RenderMaxFps;
