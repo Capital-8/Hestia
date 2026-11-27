@@ -18,13 +18,17 @@ use crate::clouds::{
     CIRRUS_WARP_STRENGTH, CLOUD_AERIAL_EXTINCTION, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN, CLOUD_COVERAGE_EPSILON,
     CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH, CLOUD_DENSITY_BASE,
     CLOUD_DENSITY_SCALE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EDGE_POWER, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP, CLOUD_EVOLVE_DETAIL_RATE,
-    CLOUD_EVOLVE_SHAPE_Z_RATE, CLOUD_EVOLVE_WEATHER_MIX, CLOUD_EVOLVE_WEATHER_RATE, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_MAX_STEPS, CLOUD_LIGHT_STEPS,
-    CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS,
-    CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN,
-    CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH,
-    CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS,
-    CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT,
-    CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_SPEED_MAX,
+    CLOUD_EVOLVE_LIFE_GAIN, CLOUD_EVOLVE_LIFE_RATE, CLOUD_EVOLVE_LIFE_SCALE, CLOUD_EVOLVE_LIFE_Y_DRIFT, CLOUD_EVOLVE_SHAPE_Z_RATE, CLOUD_EVOLVE_WEATHER_MIX,
+    CLOUD_EVOLVE_WEATHER_RATE, CLOUD_HORIZON_FADE_SIN, CLOUD_LIGHT_MAX_STEPS, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M,
+    CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MACRO_GAIN, CLOUD_MACRO_SCALE, CLOUD_MACRO_SECOND_SCALE,
+    CLOUD_MACRO_SECOND_WEIGHT, CLOUD_MACRO_SHIFT_X, CLOUD_MACRO_SHIFT_Y, CLOUD_MARCH_STEPS, CLOUD_MAX_DISTANCE_M, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION,
+    CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD,
+    CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SEED_CIRRUS, CLOUD_SEED_CIRRUS_TEX,
+    CLOUD_SEED_LIFE, CLOUD_SEED_MACRO, CLOUD_SEED_WEATHER_B, CLOUD_SEED_WEATHER_G, CLOUD_SEED_WEATHER_R, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH,
+    CLOUD_SHAPE_GAIN, CLOUD_SHAPE_OCTAVE_MIX, CLOUD_SHAPE_OCTAVE_ROT_COS, CLOUD_SHAPE_OCTAVE_ROT_SIN, CLOUD_SHAPE_OCTAVE_SCALE, CLOUD_SHAPE_OCTAVE_Z,
+    CLOUD_SHAPE_WARP, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST,
+    CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_ALTOCUMULUS_SCALE, CLOUD_WIND_CIRRUS_ROT_COS, CLOUD_WIND_CIRRUS_ROT_SIN,
+    CLOUD_WIND_CIRRUS_SCALE, CLOUD_WIND_SPEED_MAX,
 };
 use crate::params::ALBEDO_SOLO;
 use crate::SkyParams;
@@ -93,6 +97,27 @@ pub fn wind_displacement_m(wind: &Wind, seconds: f32) -> [f32; 2] {
     let angle = (wind.direction as f32).to_radians();
     let speed = CLOUD_WIND_SPEED_MAX * (wind.strength as f32) * seconds;
     [angle.cos() * speed, angle.sin() * speed]
+}
+
+/// W61: deslocamento de uma camada a partir do vento de superfície (metros): escala o vetor e gira
+/// pela matriz 2D `(cos, sin)`.
+#[must_use]
+pub fn layer_wind_m(wind_m: [f32; 2], scale: f32, rot_cos: f32, rot_sin: f32) -> [f32; 2] {
+    let x = wind_m[0] * scale;
+    let y = wind_m[1] * scale;
+    [x * rot_cos - y * rot_sin, x * rot_sin + y * rot_cos]
+}
+
+/// W61: vento do **topo** da laje (altocúmulos): 1,5× o vento de superfície, em metros.
+#[must_use]
+pub fn top_layer_wind_m(wind_m: [f32; 2]) -> [f32; 2] {
+    layer_wind_m(wind_m, CLOUD_WIND_ALTOCUMULUS_SCALE, 1.0, 0.0)
+}
+
+/// W61: vento dos **cirros**: 2,5× o vento de superfície, com a direção girada +25°, em metros.
+#[must_use]
+pub fn cirrus_layer_wind_m(wind_m: [f32; 2]) -> [f32; 2] {
+    layer_wind_m(wind_m, CLOUD_WIND_CIRRUS_SCALE, CLOUD_WIND_CIRRUS_ROT_COS, CLOUD_WIND_CIRRUS_ROT_SIN)
 }
 
 /// Parâmetros com um deslocamento de vento explícito em metros (o resto vem do contrato).
@@ -302,8 +327,81 @@ pub fn weather(p: [f32; 3], offset: [f32; 2]) -> [f32; 3] {
 }
 
 /// Mapa de clima 2D com evolução temporal determinística `evolution` (W31 item 3c).
+///
+/// W61: a cobertura recebe a modulação macro (células de ~45 km) e o ciclo de vida (nascimento e
+/// dissipação, `t · CLOUD_EVOLVE_LIFE_RATE`); o deslocamento é o do vento **de superfície** — a
+/// variação por altura é aplicada por [`weather_layers`].
 #[must_use]
 pub fn weather_at(p: [f32; 3], offset: [f32; 2], evolution: f32) -> [f32; 3] {
+    let macro_value = macro_value_at(p, offset);
+    weather_core(p, offset, evolution, macro_value)
+}
+
+/// Mapa de clima do modelo (W61): vento de superfície na base e 1,5× no topo da laje, modulação
+/// macro e ciclo de vida. É o que [`density_at_with`] amostra.
+#[must_use]
+pub fn weather_layers(p: [f32; 3], params: &CloudsParams) -> [f32; 3] {
+    let offset = layer_offset(p, params);
+    let macro_value = macro_value_at(p, offset);
+    weather_core(p, offset, params.evolution, macro_value)
+}
+
+/// W61: deslocamento do weather na altura de `p` (m): `offset` de superfície + o extra do topo
+/// (`0,5×` o vento) ponderado por `h` — cisalhamento vertical do vento na laje.
+fn layer_offset(p: [f32; 3], params: &CloudsParams) -> [f32; 2] {
+    let h = if params.thickness > 0.0 {
+        ((p[2] - params.base_height) / params.thickness).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let domain = (params.thickness * CLOUD_NOISE_DOMAIN).max(1.0);
+    let extra = CLOUD_WIND_ALTOCUMULUS_SCALE - 1.0;
+    [
+        params.offset[0] + params.wind_offset[0] * domain * extra * h,
+        params.offset[1] + params.wind_offset[1] * domain * extra * h,
+    ]
+}
+
+/// W61: variação macro do clima em `[0,1]` — ruído por hash em **coordenadas de mundo**, uma célula
+/// a cada ~45 km com uma oitava de ~20 km. Não é periódico no alcance visível (30 km): dá regiões
+/// mais carregadas e mais limpas ao longo de dezenas de quilômetros.
+#[must_use]
+pub fn macro_value_at(p: [f32; 3], offset: [f32; 2]) -> f32 {
+    let q = [(p[0] + offset[0]) * CLOUD_MACRO_SCALE, (p[1] + offset[1]) * CLOUD_MACRO_SCALE];
+    let first = noise2(q, CLOUD_SEED_MACRO);
+    let second = noise2(
+        [
+            q[0] * CLOUD_MACRO_SECOND_SCALE + CLOUD_MACRO_SHIFT_X,
+            q[1] * CLOUD_MACRO_SECOND_SCALE + CLOUD_MACRO_SHIFT_Y,
+        ],
+        CLOUD_SEED_MACRO ^ 0x9e37,
+    );
+    first + (second - first) * CLOUD_MACRO_SECOND_WEIGHT
+}
+
+/// W61: ciclo de vida da cobertura em `[0,1]` — ruído de baixa frequência em `(x, y, t·taxa)`.
+fn life_value_at(p: [f32; 3], offset: [f32; 2], evolution: f32) -> f32 {
+    let evo = evolution * CLOUD_EVOLVE_LIFE_RATE;
+    fbm2(
+        [
+            (p[0] + offset[0]) * CLOUD_EVOLVE_LIFE_SCALE + evo,
+            (p[1] + offset[1]) * CLOUD_EVOLVE_LIFE_SCALE - evo * CLOUD_EVOLVE_LIFE_Y_DRIFT,
+        ],
+        CLOUD_SEED_LIFE,
+        2,
+    )
+}
+
+/// W61: aplica a modulação macro (±35 %) e o ciclo de vida (±35 %) à cobertura do weather.
+fn weather_breath(p: [f32; 3], offset: [f32; 2], evolution: f32, macro_value: f32, coverage: f32) -> f32 {
+    let macro_gain = 1.0 + CLOUD_MACRO_GAIN * (2.0 * macro_value - 1.0);
+    let life = life_value_at(p, offset, evolution);
+    let life_gain = 1.0 + CLOUD_EVOLVE_LIFE_GAIN * (2.0 * life - 1.0);
+    (coverage * macro_gain * life_gain).clamp(0.0, 1.0)
+}
+
+/// Corpo do mapa de clima com o deslocamento já resolvido e a macro escala amostrada uma vez.
+fn weather_core(p: [f32; 3], offset: [f32; 2], evolution: f32, macro_value: f32) -> [f32; 3] {
     let uv = ((p[0] + offset[0]) * CLOUD_WEATHER_SCALE, (p[1] + offset[1]) * CLOUD_WEATHER_SCALE);
     let sample = [uv.0 * CLOUD_WEATHER_FREQ, uv.1 * CLOUD_WEATHER_FREQ];
     let primary_cov = fbm2(sample, CLOUD_SEED_WEATHER_G, CLOUD_WEATHER_OCTAVES);
@@ -316,7 +414,7 @@ pub fn weather_at(p: [f32; 3], offset: [f32; 2], evolution: f32) -> [f32; 3] {
     let cov_fbm = lerp(primary_cov, evo_cov, CLOUD_EVOLVE_WEATHER_MIX);
     [
         weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_R, CLOUD_WEATHER_OCTAVES)),
-        weather_contrast(cov_fbm),
+        weather_breath(p, offset, evolution, macro_value, weather_contrast(cov_fbm)),
         weather_contrast(fbm2(sample, CLOUD_SEED_WEATHER_B, CLOUD_WEATHER_OCTAVES)),
     ]
 }
@@ -364,8 +462,27 @@ pub fn erode_coverage(ratio: f32, detail: f32, h: f32) -> f32 {
 }
 
 /// Forma 128³ combinando R (Perlin-Worley) com os 3 canais Worley G/B/A para esculpir floretes.
-fn shape_value(d: [f32; 3], noise: &CloudNoiseFields) -> f32 {
-    let s = noise.sample_shape(d);
+///
+/// W61: duas oitavas da textura em escala/rotação diferentes — a de 0,47× (girada 37°, deslocada
+/// 0,31 em Z) entra a 45 %; o período de 1 domínio (~1,2 km) deixa de ser reconhecível.
+#[must_use]
+pub fn shape_value(d: [f32; 3], noise: &CloudNoiseFields) -> f32 {
+    let base = shape_octave(d, 1.0, 1.0, 0.0, 0.0, noise);
+    let large = shape_octave(
+        d,
+        CLOUD_SHAPE_OCTAVE_SCALE,
+        CLOUD_SHAPE_OCTAVE_ROT_COS,
+        CLOUD_SHAPE_OCTAVE_ROT_SIN,
+        CLOUD_SHAPE_OCTAVE_Z,
+        noise,
+    );
+    (base + (large - base) * CLOUD_SHAPE_OCTAVE_MIX).clamp(0.0, 1.0)
+}
+
+/// Uma oitava da forma: gira o domínio no plano XY, escala e amostra a textura 128³.
+fn shape_octave(d: [f32; 3], scale: f32, rot_cos: f32, rot_sin: f32, z_offset: f32, noise: &CloudNoiseFields) -> f32 {
+    let r = [d[0] * rot_cos - d[1] * rot_sin, d[0] * rot_sin + d[1] * rot_cos, d[2]];
+    let s = noise.sample_shape([r[0] * scale, r[1] * scale, r[2] * scale + z_offset]);
     let low_fbm = CLOUD_DETAIL_WEIGHTS[0] * s[1] + CLOUD_DETAIL_WEIGHTS[1] * s[2] + CLOUD_DETAIL_WEIGHTS[2] * s[3];
     (s[0] * CLOUD_SHAPE_GAIN - (1.0 - low_fbm) * CLOUD_SHAPE_WORLEY_EROSION).clamp(0.0, 1.0)
 }
@@ -394,7 +511,9 @@ fn density_cheap(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFields) -
     if !(0.0..1.0).contains(&h) {
         return 0.0;
     }
-    let w = weather_at(p, params.offset, params.evolution);
+    let offset = layer_offset(p, params);
+    let macro_value = macro_value_at(p, offset);
+    let w = weather_core(p, offset, params.evolution, macro_value);
     let profile = vertical_profile(h, type_kind(params.variety, w[0]));
     if profile <= 0.0 {
         return 0.0;
@@ -406,7 +525,13 @@ fn density_cheap(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFields) -
     }
     let domain = params.thickness * CLOUD_NOISE_DOMAIN;
     let evo_z = (params.evolution * CLOUD_EVOLVE_SHAPE_Z_RATE).rem_euclid(1.0);
-    let d = [p[0] / domain + params.wind_offset[0], p[1] / domain + params.wind_offset[1], p[2] / domain];
+    let wind_scale = 1.0 + (CLOUD_WIND_ALTOCUMULUS_SCALE - 1.0) * h;
+    let warp = (macro_value - 0.5) * 2.0 * CLOUD_SHAPE_WARP;
+    let d = [
+        p[0] / domain + params.wind_offset[0] * wind_scale + warp,
+        p[1] / domain + params.wind_offset[1] * wind_scale - warp,
+        p[2] / domain,
+    ];
     let n = 1.0 - shape_value([d[0], d[1], d[2] + evo_z], noise);
     ((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n)).clamp(0.0, 1.0)
 }
@@ -430,7 +555,9 @@ pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFie
     if !(0.0..1.0).contains(&h) {
         return 0.0;
     }
-    let w = weather_at(p, params.offset, params.evolution);
+    let offset = layer_offset(p, params);
+    let macro_value = macro_value_at(p, offset);
+    let w = weather_core(p, offset, params.evolution, macro_value);
     let profile = vertical_profile(h, type_kind(params.variety, w[0]));
     if profile <= 0.0 {
         return 0.0;
@@ -442,10 +569,17 @@ pub fn density_at_with(p: [f32; 3], params: &CloudsParams, noise: &CloudNoiseFie
     if cov < CLOUD_COVERAGE_MIN {
         return 0.0;
     }
-    // Domínio da forma: mundo/(1,5·thickness), deslocado pelo vento no plano horizontal (Z-up).
+    // Domínio da forma: mundo/(1,5·thickness), com o vento cisalhado pela altura (W61) e o
+    // deslocamento macro que quebra a repetição da textura 128³.
     let domain = params.thickness * CLOUD_NOISE_DOMAIN;
     let evo_z = (params.evolution * CLOUD_EVOLVE_SHAPE_Z_RATE).rem_euclid(1.0);
-    let d = [p[0] / domain + params.wind_offset[0], p[1] / domain + params.wind_offset[1], p[2] / domain];
+    let wind_scale = 1.0 + (CLOUD_WIND_ALTOCUMULUS_SCALE - 1.0) * h;
+    let warp = (macro_value - 0.5) * 2.0 * CLOUD_SHAPE_WARP;
+    let d = [
+        p[0] / domain + params.wind_offset[0] * wind_scale + warp,
+        p[1] / domain + params.wind_offset[1] * wind_scale - warp,
+        p[2] / domain,
+    ];
     // Forma = remap da textura 128³ (R erodido por G/B/A) pela cobertura (§4.1).
     let n = 1.0 - shape_value([d[0], d[1], d[2] + evo_z], noise);
     let ratio = ((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n)).clamp(0.0, 1.0);
@@ -667,7 +801,13 @@ pub fn cirrus_optical_depth(dir: [f32; 3], params: &CloudsParams) -> f32 {
     if amount <= 0.0 {
         return 0.0;
     }
-    let offset = [params.offset[0] * CIRRUS_OFFSET_SCALE, params.offset[1] * CIRRUS_OFFSET_SCALE];
+    // W61: os cirros têm vento próprio (2,5× o de superfície, direção +25°) — deslocamento extra
+    // somado ao do contrato/vento de superfície que já está em `params.offset`.
+    let domain = (params.thickness * CLOUD_NOISE_DOMAIN).max(1.0);
+    let wind_m = [params.wind_offset[0] * domain, params.wind_offset[1] * domain];
+    let cirrus_m = cirrus_layer_wind_m(wind_m);
+    let offset_m = [params.offset[0] + cirrus_m[0] - wind_m[0], params.offset[1] + cirrus_m[1] - wind_m[1]];
+    let offset = [offset_m[0] * CIRRUS_OFFSET_SCALE, offset_m[1] * CIRRUS_OFFSET_SCALE];
     let denom = dir[2].abs() + CIRRUS_HORIZON_EPS;
     let uv = [dir[0] * CIRRUS_UV_SCALE / denom + offset[0], dir[1] * CIRRUS_UV_SCALE / denom + offset[1]];
     let rot = [uv[0] * CIRRUS_ROT_COS - uv[1] * CIRRUS_ROT_SIN, uv[0] * CIRRUS_ROT_SIN + uv[1] * CIRRUS_ROT_COS];
@@ -1509,5 +1649,98 @@ mod tests {
         assert!(algum, "nenhuma direção teve cirro com amount 0,5");
         let result = march([0.0, 0.0, 0.0], normalize3([0.4, 0.2, 0.8]), &com, &lighting(), 7);
         assert!(result.transmittance <= 1.0);
+    }
+
+    /// W61: o vento por camada — cúmulos = superfície; topo da laje 1,5×; cirros 2,5× girados +25°.
+    /// Literais: 10 m de vento ⇒ topo 15 m; cirros 25·(cos 25°, sin 25°) =
+    /// (22,657695; 10,565457) m, ângulo 25°.
+    #[test]
+    fn vento_por_camada_bate_com_os_literais() {
+        let wind = [10.0, 0.0];
+        assert_eq!(top_layer_wind_m(wind), [15.0, 0.0]);
+        let cirrus = cirrus_layer_wind_m(wind);
+        assert!((cirrus[0] - 22.657_695).abs() < 1e-3, "{cirrus:?}");
+        assert!((cirrus[1] - 10.565_457).abs() < 1e-3, "{cirrus:?}");
+        assert!((cirrus[1].atan2(cirrus[0]).to_degrees() - 25.0).abs() < 1e-3, "giro {cirrus:?}");
+        // A direção +y também escala e as camadas são lineares no vento.
+        assert_eq!(top_layer_wind_m([0.0, 8.0]), [0.0, 12.0]);
+        let dobro = cirrus_layer_wind_m([20.0, 0.0]);
+        assert!((dobro[0] - 2.0 * cirrus[0]).abs() < 1e-4);
+        assert!((dobro[1] - 2.0 * cirrus[1]).abs() < 1e-4);
+        // Vento nulo: nenhuma camada anda.
+        assert_eq!(cirrus_layer_wind_m([0.0, 0.0]), [0.0, 0.0]);
+    }
+
+    /// W61: o clima macro (célula de ~45 km) não se repete em 50 km. Limiares literais: a macro muda
+    /// mais de 0,05 e a cobertura mais de 0,02 entre pontos a 50 km.
+    #[test]
+    fn clima_macro_nao_se_repete_em_50_km() {
+        let z = 1600.0;
+        let offset = [0.0, 0.0];
+        let base = macro_value_at([0.0, 0.0, z], offset);
+        let next = macro_value_at([50_000.0, 0.0, z], offset);
+        assert!((base - next).abs() > 0.05, "macro em 50 km {base} vs {next}");
+        let w0 = weather([0.0, 0.0, z], offset);
+        let w1 = weather([50_000.0, 0.0, z], offset);
+        assert!((w0[1] - w1[1]).abs() > 0.02, "cobertura em 50 km {} vs {}", w0[1], w1[1]);
+        // Nenhum par consecutivo a 50 km coincide (não há um período escondido).
+        for k in 0..6 {
+            let a = macro_value_at([k as f32 * 50_000.0, 0.0, z], offset);
+            let b = macro_value_at([(k + 1) as f32 * 50_000.0, 0.0, z], offset);
+            assert!((a - b).abs() > 0.01, "macro periódica em 50 km: {a} vs {b}");
+        }
+    }
+
+    /// W61: a cobertura média fica estável com o ciclo de vida — o tempo muda **onde** há nuvem, não
+    /// a quantidade média. Literal: |média(t = 0) − média(t = 1 h)| ≤ 0,02.
+    #[test]
+    fn cobertura_media_estavel_no_tempo() {
+        let (mut sum0, mut sum1, mut count) = (0.0_f32, 0.0_f32, 0.0_f32);
+        for iy in 0..24 {
+            for ix in 0..24 {
+                let p = [ix as f32 * 2200.0 - 25_000.0, iy as f32 * 2200.0 - 25_000.0, 1600.0];
+                sum0 += weather_at(p, [0.0, 0.0], 0.0)[1];
+                sum1 += weather_at(p, [0.0, 0.0], 3600.0)[1];
+                count += 1.0;
+            }
+        }
+        let mean0 = sum0 / count;
+        let mean1 = sum1 / count;
+        assert!((0.2..0.8).contains(&mean0), "média fora da faixa: {mean0}");
+        assert!((mean0 - mean1).abs() <= 0.02, "média mudou com o tempo: {mean0} vs {mean1}");
+    }
+
+    /// W61: o ciclo de vida faz nuvens aparecerem e sumirem no lugar (além da advecção): em 2 h de
+    /// time-lapse a cobertura de alguma amostra muda mais de 0,05 e alguma cruza o meio (0,45↔0,55).
+    #[test]
+    fn evolucao_faz_nuvem_nascer_e_dissipar() {
+        let (mut mudou, mut cruzou) = (false, false);
+        for iy in 0..16 {
+            for ix in 0..16 {
+                let p = [ix as f32 * 3000.0 - 24_000.0, iy as f32 * 3000.0 - 24_000.0, 1600.0];
+                let a = weather_at(p, [0.0, 0.0], 0.0)[1];
+                let b = weather_at(p, [0.0, 0.0], 7200.0)[1];
+                mudou |= (a - b).abs() > 0.05;
+                cruzou |= (a < 0.45 && b > 0.55) || (a > 0.55 && b < 0.45);
+            }
+        }
+        assert!(mudou, "a evolução não mudou a cobertura");
+        assert!(cruzou, "nenhuma nuvem nasceu ou se dissipou");
+    }
+
+    /// W61: a segunda oitava da forma (escala 0,47, girada 37°) quebra a repetição de 1 domínio:
+    /// `shape_value(d)` e `shape_value(d + 1 domínio em X)` diferem (com uma oitava seriam iguais).
+    #[test]
+    fn forma_nao_repete_no_proximo_dominio() {
+        let fields = production_fields();
+        let mut diferentes = 0;
+        for k in 0..16 {
+            let d = [0.13 + k as f32 * 0.037, 0.42 - k as f32 * 0.021, 0.27 + k as f32 * 0.013];
+            let a = shape_value(d, fields);
+            let b = shape_value([d[0] + 1.0, d[1], d[2]], fields);
+            assert!((a - b).abs() > 1e-3, "forma repetiu em {d:?}: {a} vs {b}");
+            diferentes += i32::from((a - b).abs() > 0.02);
+        }
+        assert!(diferentes >= 8, "poucas amostras mudaram: {diferentes}/16");
     }
 }
