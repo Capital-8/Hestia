@@ -383,6 +383,37 @@ impl CloudsUniform {
     }
 }
 
+/// Uniforme das nuvens vivas da prévia (W49), espelho de `LiveFrame` em `clouds.wgsl`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct LiveCloudsUniform {
+    pub inv_view_proj: [[f32; 4]; 4],
+    pub prev_view_proj: [[f32; 4]; 4],
+    pub camera_pos: [f32; 4],
+    pub prev_camera_pos: [f32; 4],
+    /// xy = vento do quadro (m), z = altura média da laje (m), w = 1 refaz tudo.
+    pub wind_delta: [f32; 4],
+    /// x = índice do quadro, y/z = tamanho do alvo.
+    pub params: [u32; 4],
+}
+
+/// Alvo pingue-pongue das nuvens vivas (radiância + transmitância) em ¼ da resolução da prévia.
+struct LiveSet {
+    _radiance: wgpu::Texture,
+    radiance_view: wgpu::TextureView,
+    _transmittance: wgpu::Texture,
+    transmittance_view: wgpu::TextureView,
+}
+
+struct LiveTargets {
+    width: u32,
+    height: u32,
+    sets: [LiveSet; 2],
+    /// `binds[i]` escreve em `sets[i]` e lê o histórico de `sets[1 - i]`.
+    binds: [wgpu::BindGroup; 2],
+    current: usize,
+}
+
 /// O que o passe fez neste quadro (vai para o relatório, nunca para o protocolo).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CloudCacheRun {
@@ -450,6 +481,14 @@ pub struct CloudsGpu {
     job_accum: u32,
     has_completed_once: bool,
     job_active: bool,
+    /// W49: nuvens vivas da prévia (pipeline, uniforme, layouts e alvos de tela).
+    outputs_layout: wgpu::BindGroupLayout,
+    live_pipeline: wgpu::ComputePipeline,
+    live_uniform: wgpu::Buffer,
+    live_bind: wgpu::BindGroup,
+    live_dummy_shadow: wgpu::TextureView,
+    live: Option<LiveTargets>,
+    shadow_live_next: usize,
 }
 
 impl CloudsGpu {
@@ -586,6 +625,48 @@ impl CloudsGpu {
         };
         let clouds_pipeline = pipeline("hestia.clouds.cache", "cs_clouds");
         let shadow_pipeline = pipeline("hestia.clouds.shadow", "cs_cloud_shadow");
+        // W49: nuvens vivas (grupo 3 = `LiveFrame`).
+        let live_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.clouds.live.frame"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: compute,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<LiveCloudsUniform>() as u64),
+                },
+                count: None,
+            }],
+        });
+        let live_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.clouds.live.layout"),
+            bind_group_layouts: &[Some(&frame_layout), Some(&outputs_layout), Some(noise.bind_group_layout()), Some(&live_layout)],
+            immediate_size: 0,
+        });
+        let live_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("hestia.clouds.live"),
+            layout: Some(&live_pipeline_layout),
+            module: &module,
+            entry_point: Some("cs_clouds_live"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            cache: None,
+        });
+        let live_uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.clouds.live.uniform"),
+            size: std::mem::size_of::<LiveCloudsUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let live_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.clouds.live.frame"),
+            layout: &live_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: live_uniform.as_entire_binding(),
+            }],
+        });
+        let live_dummy_shadow = texture("hestia.clouds.live.dummy-shadow", 1, 1).create_view(&wgpu::TextureViewDescriptor::default());
 
         let scratch_radiance = texture("hestia.clouds.scratch.radiance", cache_width, cache_height);
         let scratch_transmittance = texture("hestia.clouds.scratch.transmittance", cache_width, cache_height);
@@ -685,6 +766,161 @@ impl CloudsGpu {
             job_accum: CLOUD_CACHE_ACCUM_SAMPLES,
             has_completed_once: false,
             job_active: false,
+            outputs_layout,
+            live_pipeline,
+            live_uniform,
+            live_bind,
+            live_dummy_shadow,
+            live: None,
+            shadow_live_next: 0,
+        }
+    }
+
+    /// W49: garante os alvos das nuvens vivas no tamanho pedido (recria ao mudar). Devolve `true`
+    /// quando foram (re)criados — o chamador refaz o quadro inteiro.
+    pub fn ensure_live(&mut self, queue: &wgpu::Queue, width: u32, height: u32) -> bool {
+        let (width, height) = (width.max(1), height.max(1));
+        if self.live.as_ref().is_some_and(|live| live.width == width && live.height == height) {
+            return false;
+        }
+        let device = &self.device;
+        let make = |index: usize| {
+            let tex = |label: String| {
+                device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(&label),
+                    size: wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: CLOUD_CACHE_FORMAT,
+                    usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                })
+            };
+            let radiance = tex(format!("hestia.clouds.live.radiance.{index}"));
+            let transmittance = tex(format!("hestia.clouds.live.transmittance.{index}"));
+            write_map(queue, &radiance, width, height, 0.0);
+            write_map(queue, &transmittance, width, height, 1.0);
+            LiveSet {
+                radiance_view: radiance.create_view(&wgpu::TextureViewDescriptor::default()),
+                _radiance: radiance,
+                transmittance_view: transmittance.create_view(&wgpu::TextureViewDescriptor::default()),
+                _transmittance: transmittance,
+            }
+        };
+        let sets = [make(0), make(1)];
+        let bind = |out: &LiveSet, hist: &LiveSet| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hestia.clouds.live.io"),
+                layout: &self.outputs_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&out.radiance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&out.transmittance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&self.live_dummy_shadow),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&hist.radiance_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&hist.transmittance_view),
+                    },
+                ],
+            })
+        };
+        let binds = [bind(&sets[0], &sets[1]), bind(&sets[1], &sets[0])];
+        self.live = Some(LiveTargets {
+            width,
+            height,
+            sets,
+            binds,
+            current: 0,
+        });
+        true
+    }
+
+    /// W49: um quadro das nuvens vivas (1/16 dos texels traçados, o resto reprojetado).
+    pub fn encode_live(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, frame: &CloudsUniform, live_frame: &LiveCloudsUniform) {
+        let Some(live) = self.live.as_mut() else {
+            return;
+        };
+        let next = 1 - live.current;
+        let mut raw = vec![0u8; CLOUD_UNIFORM_STRIDE as usize];
+        raw[..std::mem::size_of::<CloudsUniform>()].copy_from_slice(bytemuck::bytes_of(frame));
+        queue.write_buffer(&self.uniform, 0, &raw);
+        let mut value = *live_frame;
+        value.params[1] = live.width;
+        value.params[2] = live.height;
+        queue.write_buffer(&self.live_uniform, 0, bytemuck::bytes_of(&value));
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("clouds-live"),
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.live_pipeline);
+            pass.set_bind_group(0, &self.frame_bind, &[0]);
+            pass.set_bind_group(1, &live.binds[next], &[]);
+            pass.set_bind_group(2, self.noise.bind_group(), &[]);
+            pass.set_bind_group(3, &self.live_bind, &[]);
+            pass.dispatch_workgroups(live.width.div_ceil(8), live.height.div_ceil(8), 1);
+        }
+        live.current = next;
+    }
+
+    /// W49: views do quadro vivo corrente (radiância, transmitância).
+    #[must_use]
+    pub fn live_views(&self) -> Option<(&wgpu::TextureView, &wgpu::TextureView)> {
+        self.live.as_ref().map(|live| {
+            let set = &live.sets[live.current];
+            (&set.radiance_view, &set.transmittance_view)
+        })
+    }
+
+    /// W49: refaz `blocks` blocos do mapa de sombra do conjunto corrente por quadro (em rodízio),
+    /// para a sombra no chão acompanhar as nuvens vivas sem o cache de direção.
+    pub fn encode_shadow_live(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, frame: &CloudsUniform, blocks: usize) {
+        if self.shadow_blocks.is_empty() || blocks == 0 {
+            return;
+        }
+        let blocks = blocks.min(CLOUD_SHADOW_BLOCKS_PER_FRAME as usize);
+        let stride = CLOUD_UNIFORM_STRIDE as usize;
+        let size = std::mem::size_of::<CloudsUniform>();
+        let mut raw = vec![0u8; stride * blocks];
+        let mut batch = Vec::with_capacity(blocks);
+        for index in 0..blocks {
+            let block = self.shadow_blocks[(self.shadow_live_next + index) % self.shadow_blocks.len()];
+            let mut value = *frame;
+            value.block = block;
+            raw[index * stride..index * stride + size].copy_from_slice(bytemuck::bytes_of(&value));
+            batch.push(block);
+        }
+        self.shadow_live_next = (self.shadow_live_next + blocks) % self.shadow_blocks.len();
+        // Usa a 2ª metade do buffer de uniformes para não colidir com o quadro vivo (offset 0).
+        let base = CLOUD_CACHE_BLOCKS_PER_FRAME as usize;
+        queue.write_buffer(&self.uniform, (base * stride) as u64, &raw);
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("clouds-shadow-live"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.shadow_pipeline);
+        pass.set_bind_group(1, &self.sets[self.current].to_set_bind, &[]);
+        pass.set_bind_group(2, self.noise.bind_group(), &[]);
+        for (index, block) in batch.iter().enumerate() {
+            pass.set_bind_group(0, &self.frame_bind, &[((base + index) * stride) as u32]);
+            pass.dispatch_workgroups(block[2].div_ceil(8), block[3].div_ceil(8), 1);
         }
     }
 

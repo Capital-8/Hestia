@@ -24,7 +24,7 @@ use bytemuck::{Pod, Zeroable};
 use render_atmosphere::climate::{effective_clouds_for, EffectiveClouds};
 use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
-use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, CLOUD_SHADOW_EXTENT_M};
+use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, LiveCloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{cache_key, shadow_center, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_SIZE};
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
@@ -164,7 +164,62 @@ pub fn project_seconds(settings: &RenderSettings) -> f32 {
 /// quadro do arrasto mostrava um céu sem relação com o anterior ("nuvem tremendo"). Com 1/60 o
 /// arrasto 10h→16h desliza ~7 km no total, contínuo quadro a quadro, como um time-lapse.
 // fonte: teste no app (2026-11-26) — arrastar a hora do dia fazia as nuvens tremerem.
-pub const CLOUD_PROJECT_TIME_SCALE: f64 = 1.0 / 60.0;
+pub const CLOUD_PROJECT_TIME_SCALE: f64 = 1.0;
+
+/// W49: nuvens vivas na prévia — traçadas no espaço da tela a cada quadro (1/16 dos texels) e
+/// reprojetadas pela câmera e pelo vento, em vez do cache de direção. Permite vento real (escala 1:1)
+/// e time-lapse contínuo. A captura still segue no cache de direção.
+// fonte: W49 (2026-11-26) — reforma das nuvens pedida pelo dono.
+pub const CLOUD_LIVE_PREVIEW: bool = true;
+/// Divisor da resolução do alvo das nuvens vivas em relação à prévia (¼ por eixo).
+// fonte: W49 (2026-11-26) — ~3–4 ms na RX 580 com 1/16 dos texels por quadro.
+pub const CLOUD_LIVE_DOWNSCALE: u32 = 4;
+/// Blocos do mapa de sombra das nuvens refeitos por quadro no modo vivo (rodízio).
+// fonte: W49 (2026-11-26).
+pub const CLOUD_LIVE_SHADOW_BLOCKS: usize = 2;
+/// Deslocamento do vento por quadro (m) acima do qual o céu está "rápido" (time-lapse): o rodízio
+/// passa de 1/16 para 1/4 dos texels e a marcha usa metade dos passos, para o histórico reprojetado
+/// não ficar velho (pontilhado em blocos no banco de prova, 2026-11-26).
+// fonte: W49 (2026-11-26).
+pub const CLOUD_LIVE_FAST_WIND_M: f32 = 40.0;
+
+/// Estado do quadro vivo anterior (W49).
+#[derive(Debug, Clone, Copy)]
+struct LiveCloudState {
+    sig: u64,
+    wind: [f32; 2],
+    view_proj: [[f32; 4]; 4],
+    camera: [f32; 3],
+    frame: u32,
+}
+
+/// Inversa 4×4 (cofatores). `None` quando singular. Vale para qualquer convenção de linha/coluna.
+#[must_use]
+pub fn invert4(m: [[f32; 4]; 4]) -> Option<[[f32; 4]; 4]> {
+    let a: [f64; 16] = std::array::from_fn(|i| f64::from(m[i / 4][i % 4]));
+    let mut inv = [0.0_f64; 16];
+    inv[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+    inv[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+    inv[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+    inv[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+    inv[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+    inv[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+    inv[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+    inv[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+    inv[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+    inv[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+    inv[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+    inv[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+    inv[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+    inv[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+    inv[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+    inv[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+    let det = a[0] * inv[0] + a[1] * inv[4] + a[2] * inv[8] + a[3] * inv[12];
+    if det.abs() < 1e-20 {
+        return None;
+    }
+    Some(std::array::from_fn(|r| std::array::from_fn(|c| (inv[r * 4 + c] / det) as f32)))
+}
 
 /// Relógio solar (h) do quadro: dia do ano × 24 + hora local (W42). Muda com o arrasto de hora e de
 /// data; serve para detectar o time-lapse e pedir gerações novas da luz das nuvens.
@@ -989,6 +1044,8 @@ impl CloudOpenFade {
 
 /// Passeios ligados ao grafo: céu físico, nuvens e névoa (criados sob demanda).
 pub struct AtmosphereLink {
+    /// W49: quadro vivo anterior das nuvens (reprojeção pela câmera e pelo vento).
+    live_clouds: Option<LiveCloudState>,
     width: u32,
     height: u32,
     sky: SkyGpu,
@@ -1294,6 +1351,7 @@ impl AtmosphereLink {
             dummy_one_view,
             texture_bytes,
             cloud_transition: None,
+            live_clouds: None,
             cloud_bake_lighting: None,
             clouds_enabled_frame: false,
             last_preview_cloud: None,
@@ -1619,6 +1677,53 @@ impl AtmosphereLink {
                         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
                     self.cloud_run = clouds.encode(queue, encoder, &frame, key);
                     cloud_layer_m = params.base_height + 0.5 * params.thickness;
+                } else if CLOUD_LIVE_PREVIEW {
+                    // W49: nuvens vivas — vento real, 1/16 dos texels traçados por quadro.
+                    let params = params_with_wind_and_time(settings, current, seconds as f32);
+                    let fast = self.live_clouds.is_some_and(|prev| (current[0] - prev.wind[0]).hypot(current[1] - prev.wind[1]) > CLOUD_LIVE_FAST_WIND_M);
+                    let (march, light_march) = if fast {
+                        ((plan.steps.cloud / 2).max(8), (plan.steps.cloud_light / 2).max(2))
+                    } else {
+                        (plan.steps.cloud, plan.steps.cloud_light)
+                    };
+                    let frame = CloudsUniform::new(&params, &lighting)
+                        .with_march(march, light_march)
+                        .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
+                        .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+                    let recreated = clouds.ensure_live(queue, self.width.div_ceil(CLOUD_LIVE_DOWNSCALE), self.height.div_ceil(CLOUD_LIVE_DOWNSCALE));
+                    let sig = cloud_target_signature(settings, plan.steps, [0.0, 0.0]);
+                    let view_proj = invert4(inv_view_proj).unwrap_or(inv_view_proj);
+                    let layer = params.base_height + 0.5 * params.thickness;
+                    let prev = self.live_clouds.filter(|prev| !recreated && prev.sig == sig);
+                    let reset = prev.is_none();
+                    let wind_delta = prev.map_or([0.0, 0.0], |prev| [current[0] - prev.wind[0], current[1] - prev.wind[1]]);
+                    let frame_index = self.live_clouds.map_or(0, |prev| prev.frame.wrapping_add(1));
+                    let live_frame = LiveCloudsUniform {
+                        inv_view_proj,
+                        prev_view_proj: prev.map_or(view_proj, |prev| prev.view_proj),
+                        camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
+                        prev_camera_pos: prev.map_or([camera_pos[0], camera_pos[1], camera_pos[2], 1.0], |prev| {
+                            [prev.camera[0], prev.camera[1], prev.camera[2], 1.0]
+                        }),
+                        wind_delta: [wind_delta[0], wind_delta[1], layer, if reset { 1.0 } else { 0.0 }],
+                        params: [frame_index, 0, 0, if fast { 4 } else { 16 }],
+                    };
+                    clouds.encode_live(queue, encoder, &frame, &live_frame);
+                    clouds.encode_shadow_live(queue, encoder, &frame, CLOUD_LIVE_SHADOW_BLOCKS);
+                    self.live_clouds = Some(LiveCloudState {
+                        sig,
+                        wind: current,
+                        view_proj,
+                        camera: camera_pos,
+                        frame: frame_index,
+                    });
+                    cloud_layer_m = layer;
+                    self.last_preview_cloud = Some(CloudPreviewSnapshot {
+                        project_seconds: project_s,
+                        time_seconds: seconds,
+                        wind_m: current,
+                    });
+                    self.cloud_open_fade.start();
                 } else {
                     let ready = clouds.ready();
                     let completed_once = clouds.has_completed_once();
@@ -1721,6 +1826,8 @@ impl AtmosphereLink {
         }
 
         let cloud_fade = self.cloud_open_fade.value(still);
+        // W49: a composição lê o alvo de tela das nuvens vivas.
+        let live_on = !still && CLOUD_LIVE_PREVIEW && self.clouds_enabled_frame && self.clouds.as_ref().is_some_and(|clouds| clouds.live_views().is_some());
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
         self.sky.encode(encoder, &self.sky_raw_view);
@@ -1733,10 +1840,11 @@ impl AtmosphereLink {
             params: [SKY_RADIANCE_TO_WORKING, clouds_on, night, cloud_light_scale],
             cloud_shift: [cloud_shift_vec[0], cloud_shift_vec[1], cloud_layer_m, cloud_flow_param],
             cloud_live,
-            cloud_fade: [cloud_fade, 0.0, 0.0, 0.0],
+            cloud_fade: [cloud_fade, if live_on { 1.0 } else { 0.0 }, 0.0, 0.0],
         };
         queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&compose));
         let (radiance, transmittance) = match &self.clouds {
+            Some(clouds) if live_on => clouds.live_views().unwrap_or((clouds.radiance_view(), clouds.transmittance_view())),
             Some(clouds) => (clouds.radiance_view(), clouds.transmittance_view()),
             None => (&self.dummy_zero_view, &self.dummy_one_view),
         };
@@ -2039,19 +2147,20 @@ mod tests {
         let mut settings = settings();
         settings.atmosphere.time_of_day = 6.0;
         assert_eq!(project_seconds(&settings), 21_600.0);
-        // Time-lapse 1/60: 6 h do projeto = 360 s de vento.
-        assert_eq!(cloud_time_seconds(&settings, true, 0.0), 360.0);
-        assert_eq!(cloud_time_seconds(&settings, true, 999.0), 360.0);
-        assert_eq!(cloud_time_seconds(&settings, true, -5.0), 360.0);
+        // W49: vento real (1:1) — 6 h do projeto = 21 600 s de vento.
+        assert_eq!(cloud_time_seconds(&settings, true, 0.0), 21_600.0);
+        assert_eq!(cloud_time_seconds(&settings, true, 999.0), 21_600.0);
+        assert_eq!(cloud_time_seconds(&settings, true, -5.0), 21_600.0);
         let preview = cloud_time_seconds(&settings, false, 12.5);
-        let expected = if CLOUD_LIVE_ANIMATION { 372.5 } else { 360.0 };
+        let expected = if CLOUD_LIVE_ANIMATION { 21_612.5 } else { 21_600.0 };
         assert_eq!(preview, expected);
         settings.atmosphere.time_of_day = 14.0;
         assert_eq!(project_seconds(&settings), 50_400.0);
     }
 
-    /// Arrastar a hora do dia desloca as nuvens de forma contínua: 1 min do projeto (um passo de
-    /// arrasto típico a 30 Hz) move no máximo 20 m com vento cheio (antes: 1 200 m por passo).
+    /// W49: vento real — 1 min do projeto (um passo de arrasto típico) move 1 200 m com vento cheio
+    /// (20 m/s). As nuvens vivas reprojetam esse deslocamento a cada quadro, então o time-lapse é
+    /// contínuo e em 2–3 h as nuvens saem de vista (o dono pediu esse ritmo).
     #[test]
     fn arrastar_a_hora_desliza_as_nuvens_sem_saltar() {
         let mut settings = settings();
@@ -2061,7 +2170,9 @@ mod tests {
         settings.atmosphere.time_of_day = 10.0 + 1.0 / 60.0;
         let b = cloud_time_seconds(&settings, true, 0.0);
         let passo_m = (b - a) * 20.0;
-        assert!((passo_m - 20.0).abs() < 0.01, "passo {passo_m} m");
+        assert!((passo_m - 1_200.0).abs() < 0.5, "passo {passo_m} m");
+        let vivas = CLOUD_LIVE_PREVIEW;
+        assert!(vivas, "o time-lapse real depende das nuvens vivas");
     }
 
     /// Mesmo horário ⇒ mesmo offset e mesma chave de cache, mesmo com relógios de parede
@@ -2073,8 +2184,8 @@ mod tests {
         settings.atmosphere.wind.strength = 0.5;
         settings.atmosphere.wind.direction = 0.0;
         let params = CloudsParams::from_settings(&settings, cloud_time_seconds(&settings, true, 0.0) as f32);
-        // Time-lapse 1/60: 20 · 0,5 · (32 400 / 60) = 5 400 m; offsetX/Z default = 0.
-        assert_eq!(params.offset, [5_400.0, 0.0]);
+        // W49 (vento real): 20 · 0,5 · 32 400 = 324 000 m; offsetX/Z default = 0.
+        assert_eq!(params.offset, [324_000.0, 0.0]);
         let late = CloudsParams::from_settings(&settings, cloud_time_seconds(&settings, true, 42.0) as f32);
         assert_eq!(params, late);
         let lighting = CloudLighting::from_settings(&settings);

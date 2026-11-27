@@ -63,7 +63,10 @@ fn cache_por_direcao_nao_usa_far_clip_nem_escalar_unico() {
     assert!(CLOUDS_WGSL.contains("fn texel_to_direction"), "mapeamento texel→direção ausente");
     assert!(CLOUDS_WGSL.contains("fn horizon_fade"), "fade do horizonte ausente");
     assert!(CLOUDS_WGSL.contains("frame.cache.z"), "limite de distância ausente");
-    assert!(!CLOUDS_WGSL.contains("inv_view_proj"), "a marcha ainda usa a view-projection");
+    // W49: só as nuvens vivas (seção própria, no fim do arquivo) usam a tela; o cache não.
+    let cache_part = CLOUDS_WGSL.split("// W49 — nuvens vivas").next().unwrap_or(CLOUDS_WGSL);
+    assert!(!cache_part.contains("inv_view_proj"), "a marcha do cache ainda usa a view-projection");
+    assert!(CLOUDS_WGSL.contains("fn cs_clouds_live"), "nuvens vivas (W49) ausentes");
     assert!(!CLOUDS_WGSL.contains("fn ray_direction"), "a marcha ainda reconstrói o raio da tela");
     assert!(!CLOUDS_WGSL.contains("shadow_point"), "a sombra ainda é um ponto escalar");
 }
