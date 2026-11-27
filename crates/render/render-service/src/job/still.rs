@@ -111,13 +111,24 @@ pub trait StillRenderer {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GpuStillRenderer {
     cloud_snapshot: Option<CloudPreviewSnapshot>,
+    /// W65: EV da auto-exposição que a prévia aplicava no clique; congelado no still.
+    exposure_ev: Option<f32>,
 }
 
 impl GpuStillRenderer {
     /// Cria o renderer still opcionalmente alinhado ao instante de nuvens da prévia (W31 item 1).
     #[must_use]
     pub const fn new(cloud_snapshot: Option<CloudPreviewSnapshot>) -> Self {
-        Self { cloud_snapshot }
+        Self {
+            cloud_snapshot,
+            exposure_ev: None,
+        }
+    }
+
+    /// Como [`Self::new`], herdando também o EV da auto-exposição da prévia no clique (W65).
+    #[must_use]
+    pub const fn new_with_exposure_ev(cloud_snapshot: Option<CloudPreviewSnapshot>, exposure_ev: Option<f32>) -> Self {
+        Self { cloud_snapshot, exposure_ev }
     }
 }
 
@@ -160,6 +171,8 @@ impl StillRenderer for GpuStillRenderer {
         // W31: a captura usa o mesmo tempo/vento das nuvens exibido pela prévia no clique.
         let snapshot = self.cloud_snapshot.or_else(|| graph.cloud_preview_snapshot());
         graph.set_capture_cloud_snapshot(snapshot);
+        // W65: o EV vem do pedido (prévia no clique); sem ele, o grafo novo mede a 1ª amostra.
+        graph.set_capture_exposure_ev(self.exposure_ev);
         let mut state = graph
             .begin_capture(scene, camera, settings, &|| cancel.is_cancelled())
             .map_err(map_frame_error)?;
