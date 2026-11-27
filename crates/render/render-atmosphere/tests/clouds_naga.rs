@@ -11,15 +11,12 @@ use render_atmosphere::clouds::{
     CIRRUS_WARP_FREQ, CIRRUS_WARP_STRENGTH, CLOUDS_WGSL, CLOUD_AERIAL_EXTINCTION, CLOUD_AMBIENT, CLOUD_AMBIENT_BASE, CLOUD_AMBIENT_BIAS, CLOUD_AMBIENT_GAIN,
     CLOUD_COVERAGE_EPSILON, CLOUD_COVERAGE_GAIN, CLOUD_COVERAGE_HEIGHT, CLOUD_COVERAGE_MIN, CLOUD_COVERAGE_NOISE, CLOUD_CURL_SCALE, CLOUD_CURL_STRENGTH,
     CLOUD_DENSITY_BASE, CLOUD_DENSITY_SCALE, CLOUD_DETAIL_SCALE, CLOUD_DETAIL_WEIGHTS, CLOUD_EDGE_POWER, CLOUD_EROSION_BASE, CLOUD_EROSION_TOP,
-    CLOUD_EVOLVE_DETAIL_RATE, CLOUD_EVOLVE_LIFE_GAIN, CLOUD_EVOLVE_LIFE_RATE, CLOUD_EVOLVE_LIFE_SCALE, CLOUD_EVOLVE_LIFE_Y_DRIFT, CLOUD_EVOLVE_SHAPE_Z_RATE,
-    CLOUD_EVOLVE_WEATHER_MIX, CLOUD_EVOLVE_WEATHER_RATE, CLOUD_LIGHT_MAX_STEPS, CLOUD_LIGHT_STEPS, CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M,
-    CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MACRO_GAIN, CLOUD_MACRO_SCALE, CLOUD_MACRO_SECOND_SCALE,
-    CLOUD_MACRO_SECOND_WEIGHT, CLOUD_MACRO_SHIFT_X, CLOUD_MACRO_SHIFT_Y, CLOUD_MARCH_STEPS, CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES,
-    CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL, CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT,
-    CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN, CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN,
-    CLOUD_SHAPE_OCTAVE_MIX, CLOUD_SHAPE_OCTAVE_ROT_COS, CLOUD_SHAPE_OCTAVE_ROT_SIN, CLOUD_SHAPE_OCTAVE_SCALE, CLOUD_SHAPE_OCTAVE_Z, CLOUD_SHAPE_WARP,
-    CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY, CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ,
-    CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE, CLOUD_WIND_ALTOCUMULUS_SCALE, CLOUD_WIND_CIRRUS_ROT_COS, CLOUD_WIND_CIRRUS_ROT_SIN, CLOUD_WIND_CIRRUS_SCALE,
+    CLOUD_EVOLVE_DETAIL_RATE, CLOUD_EVOLVE_SHAPE_Z_RATE, CLOUD_EVOLVE_WEATHER_MIX, CLOUD_EVOLVE_WEATHER_RATE, CLOUD_LIGHT_MAX_STEPS, CLOUD_LIGHT_STEPS,
+    CLOUD_LIGHT_STEP_GROWTH, CLOUD_LIGHT_STEP_M, CLOUD_LIGHT_VERTICAL_FROM_H, CLOUD_LOW_SUN_FULL_SIN, CLOUD_LOW_SUN_MAX_SIN, CLOUD_MARCH_STEPS,
+    CLOUD_MS_ECCENTRICITY, CLOUD_MS_EXTINCTION, CLOUD_MS_OCTAVES, CLOUD_MS_SCATTERING, CLOUD_NOISE_CONTRAST, CLOUD_NOISE_DOMAIN, CLOUD_PHASE_CHANNEL,
+    CLOUD_PHASE_G_BACK, CLOUD_PHASE_G_FORWARD, CLOUD_PHASE_WEIGHT, CLOUD_POWDER_DENSITY, CLOUD_POWDER_FLOOR, CLOUD_POWDER_STRENGTH, CLOUD_PRECIP_GAIN,
+    CLOUD_SHADOW_STEPS, CLOUD_SHADOW_STRENGTH, CLOUD_SHAPE_GAIN, CLOUD_SHAPE_WORLEY_EROSION, CLOUD_SUN_ATTENUATION, CLOUD_SUN_GAIN, CLOUD_TRANSMITTANCE_EARLY,
+    CLOUD_TYPE_DRIFT, CLOUD_WEATHER_CONTRAST, CLOUD_WEATHER_FREQ, CLOUD_WEATHER_OCTAVES, CLOUD_WEATHER_SCALE,
 };
 use wgpu::naga::front::wgsl;
 use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
@@ -93,11 +90,6 @@ fn densidade_amostra_o_ruido_do_grupo_2_e_os_tipos() {
         "erode_coverage",
         "detail_at",
         "density_at",
-        // W61: vento por camada, clima macro, ciclo de vida e forma em duas oitavas.
-        "weather_offset",
-        "macro_value_at",
-        "life_value_at",
-        "shape_octave",
     ] {
         assert!(
             module.functions.iter().any(|(_, function)| function.name.as_deref() == Some(funcao)),
@@ -118,8 +110,8 @@ fn uniforme_das_nuvens_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
         panic!("CloudsFrame não é struct");
     };
     assert_eq!(*span as usize, std::mem::size_of::<CloudsUniform>());
-    assert_eq!(*span, 240);
-    assert_eq!(members.len(), 15);
+    assert_eq!(*span, 208);
+    assert_eq!(members.len(), 13);
     let nomes: Vec<&str> = members.iter().map(|member| member.name.as_deref().unwrap_or("")).collect();
     assert_eq!(
         nomes,
@@ -136,9 +128,7 @@ fn uniforme_das_nuvens_tem_o_mesmo_tamanho_e_campos_no_wgsl() {
             "march",
             "block",
             "cache",
-            "shadow",
-            "cloud_offset_top",
-            "cloud_offset_cirrus"
+            "shadow"
         ]
     );
 }
@@ -158,7 +148,7 @@ fn uniforme_das_nuvens_tem_offset_e_tamanho_por_membro_no_wgsl() {
         panic!("CloudsFrame não é struct");
     };
     // (membro, offset do campo no `repr(C)`, tamanho em bytes do membro no WGSL).
-    let esperados: [(&str, usize, usize); 15] = [
+    let esperados: [(&str, usize, usize); 13] = [
         ("camera_pos", std::mem::offset_of!(CloudsUniform, camera_pos), 16),
         ("sun_dir", std::mem::offset_of!(CloudsUniform, sun_dir), 16),
         ("sun_light", std::mem::offset_of!(CloudsUniform, sun_light), 16),
@@ -172,8 +162,6 @@ fn uniforme_das_nuvens_tem_offset_e_tamanho_por_membro_no_wgsl() {
         ("block", std::mem::offset_of!(CloudsUniform, block), 16),
         ("cache", std::mem::offset_of!(CloudsUniform, cache), 16),
         ("shadow", std::mem::offset_of!(CloudsUniform, shadow), 16),
-        ("cloud_offset_top", std::mem::offset_of!(CloudsUniform, cloud_offset_top), 16),
-        ("cloud_offset_cirrus", std::mem::offset_of!(CloudsUniform, cloud_offset_cirrus), 16),
     ];
     assert_eq!(members.len(), esperados.len());
     for (index, (member, (nome, offset, tamanho))) in members.iter().zip(esperados).enumerate() {
@@ -187,7 +175,7 @@ fn uniforme_das_nuvens_tem_offset_e_tamanho_por_membro_no_wgsl() {
 
 #[test]
 fn constantes_do_wgsl_batem_com_o_modulo_rust() {
-    let escalares: [(&str, f32); 102] = [
+    let escalares: [(&str, f32); 82] = [
         ("CLOUD_DENSITY_BASE", CLOUD_DENSITY_BASE),
         ("CLOUD_DENSITY_SCALE", CLOUD_DENSITY_SCALE),
         ("CLOUD_EDGE_POWER", CLOUD_EDGE_POWER),
@@ -270,27 +258,6 @@ fn constantes_do_wgsl_batem_com_o_modulo_rust() {
         ("CLOUD_NOISE_CONTRAST", CLOUD_NOISE_CONTRAST),
         ("CIRRUS_NOISE_FREQ", CIRRUS_NOISE_FREQ),
         ("CIRRUS_TEX_FREQ", CIRRUS_TEX_FREQ),
-        // W61 — vento por camada, clima macro e evolução.
-        ("CLOUD_WIND_ALTOCUMULUS_SCALE", CLOUD_WIND_ALTOCUMULUS_SCALE),
-        ("CLOUD_WIND_CIRRUS_SCALE", CLOUD_WIND_CIRRUS_SCALE),
-        ("CLOUD_WIND_CIRRUS_ROT_COS", CLOUD_WIND_CIRRUS_ROT_COS),
-        ("CLOUD_WIND_CIRRUS_ROT_SIN", CLOUD_WIND_CIRRUS_ROT_SIN),
-        ("CLOUD_MACRO_SCALE", CLOUD_MACRO_SCALE),
-        ("CLOUD_MACRO_SECOND_SCALE", CLOUD_MACRO_SECOND_SCALE),
-        ("CLOUD_MACRO_SECOND_WEIGHT", CLOUD_MACRO_SECOND_WEIGHT),
-        ("CLOUD_MACRO_SHIFT_X", CLOUD_MACRO_SHIFT_X),
-        ("CLOUD_MACRO_SHIFT_Y", CLOUD_MACRO_SHIFT_Y),
-        ("CLOUD_MACRO_GAIN", CLOUD_MACRO_GAIN),
-        ("CLOUD_EVOLVE_LIFE_SCALE", CLOUD_EVOLVE_LIFE_SCALE),
-        ("CLOUD_EVOLVE_LIFE_RATE", CLOUD_EVOLVE_LIFE_RATE),
-        ("CLOUD_EVOLVE_LIFE_GAIN", CLOUD_EVOLVE_LIFE_GAIN),
-        ("CLOUD_EVOLVE_LIFE_Y_DRIFT", CLOUD_EVOLVE_LIFE_Y_DRIFT),
-        ("CLOUD_SHAPE_OCTAVE_SCALE", CLOUD_SHAPE_OCTAVE_SCALE),
-        ("CLOUD_SHAPE_OCTAVE_ROT_COS", CLOUD_SHAPE_OCTAVE_ROT_COS),
-        ("CLOUD_SHAPE_OCTAVE_ROT_SIN", CLOUD_SHAPE_OCTAVE_ROT_SIN),
-        ("CLOUD_SHAPE_OCTAVE_MIX", CLOUD_SHAPE_OCTAVE_MIX),
-        ("CLOUD_SHAPE_OCTAVE_Z", CLOUD_SHAPE_OCTAVE_Z),
-        ("CLOUD_SHAPE_WARP", CLOUD_SHAPE_WARP),
     ];
     for (name, esperado) in escalares {
         let valor = const_f32(CLOUDS_WGSL, name);

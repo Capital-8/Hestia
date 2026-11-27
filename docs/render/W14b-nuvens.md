@@ -50,15 +50,6 @@ ganho de precipitação (o canal R do weather virou o tipo). Detalhes em `W28-N3
 desligado os valores manuais e o `settingsHash` continuam exatamente os de antes. A regra e os literais
 estão em `W28-clima.md`.
 
-**W61 (2026-11-27):** vento por camada — cúmulos na superfície, topo da laje a 1,5×
-(`CLOUD_WIND_ALTOCUMULUS_SCALE`) e cirros a 2,5× girados +25° (`CLOUD_WIND_CIRRUS_SCALE`,
-`CLOUD_WIND_CIRRUS_ROT_*`); o `CloudsUniform` ganhou `cloud_offset_top` e `cloud_offset_cirrus`
-(extras aditivos, 240 B). O clima ganhou uma segunda escala de dezenas de km (hash em coordenadas
-de mundo, `CLOUD_MACRO_*`) e o ciclo de vida `(x, y, t·taxa)` (`CLOUD_EVOLVE_LIFE_*`); a forma 128³ é
-amostrada em duas oitavas (escala 0,47 e +37°, `CLOUD_SHAPE_OCTAVE_*`) com deslocamento macro. Cache
-de direção, sombra e prévia compartilham as funções; as nuvens vivas reprojetam pelo vento dos
-cúmulos.
-
 ## Decisões em aberto (3 linhas)
 1. Laje **horizontal local** em vez de casca esférica: o céu esférico é do `sky_gpu`; nuvens locais
    ficam coerentes com offsets de até ±20 km do contrato e com ray marching barato.
