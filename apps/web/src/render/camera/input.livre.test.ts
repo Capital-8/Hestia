@@ -76,6 +76,7 @@ describe('modo livre', () => {
     entrada.aoPonteiroDown({ button: 0, clientX: 960, clientY: 540 });
     entrada.aoPonteiroMove({ button: 0, clientX: 1060, clientY: 540 });
     entrada.aoPonteiroUp();
+    entrada.aoQuadro(16);
     expect(a.camera().position).toEqual(CAMERA.position);
     expect(azimute(a.camera())).toBeCloseTo(Math.PI / 2 - 0.3, 10);
   });

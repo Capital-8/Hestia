@@ -19,6 +19,8 @@ export const TECLAS_FERRAMENTA: ReadonlySet<string> = new Set([
 export interface EventoTecla {
   key: string;
   code?: string;
+  /** `true` quando o SO repete a tecla (auto-repeat): estado, nunca ação de borda. */
+  repeat?: boolean;
   shiftKey?: boolean;
   altKey?: boolean;
   ctrlKey?: boolean;
@@ -89,6 +91,30 @@ export const TECLAS_CTRL_NAVEGACAO: ReadonlySet<string> = new Set([
 export const TECLAS_MOVIMENTO: ReadonlySet<string> = new Set([
   'w', 's', 'a', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
 ]);
+
+/**
+ * Auto-repeat do SO nos modos de estado (`livre`/`caminhada`): a tecla já está (ou passa a estar)
+ * no `Set` e a repetição é **consumida**, sem repetir ação de borda (Espaço alternaria o modo a
+ * cada repetição do SO). Devolve `true` quando a tecla pertence à navegação.
+ */
+export function repeticaoDeEstado(
+  evento: EventoTecla,
+  tecla: string,
+  teclas: Set<string>,
+  acordar?: () => void,
+): boolean {
+  if (TECLAS_MOVIMENTO.has(tecla)) {
+    teclas.add(tecla);
+    acordar?.();
+  }
+  const consumida = TECLAS_NAVEGACAO.has(tecla) || TECLAS_FERRAMENTA.has(tecla);
+  if (consumida) {
+    evento.preventDefault();
+    evento.stopPropagation();
+    evento.stopImmediatePropagation?.();
+  }
+  return consumida;
+}
 
 function texto(valor: unknown): string {
   return typeof valor === 'string' ? valor.toLowerCase() : '';
