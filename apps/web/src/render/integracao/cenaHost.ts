@@ -38,10 +38,11 @@ import { useUi } from '../../editor/state.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
 import { visibilityOf } from '../../editor/viewVisibility.ts';
 import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
-import { baseAtual, carregarCatalogo, catalogoEmCache, PREFIXO_CATALOGO } from '../../editor/texturasOnline.ts';
+import { baseAtual, carregarCatalogo, catalogoEmCache } from '../../editor/texturasOnline.ts';
 import { buildSceneContent } from '../../plugins/sceneExport.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
 import { avisoDeTexturaDeBloco, texturaLocalDeBloco } from './texturasBlocos.ts';
+import { completarMapasDaBiblioteca, imagemUsaCatalogo } from './complementosTextura.ts';
 import { categoriasOcultasDe, type EstadoDaVista } from './sceneVisibilidade.ts';
 import type { RenderCaptureDraft } from '../session/types.ts';
 import type { RenderViewSessionState } from '../../editor/renderView.ts';
@@ -109,7 +110,8 @@ function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCac
   if (!emDesktopComRender()) return { catalogo: null, base: '', procedurais: false };
   const base = baseAtual();
   const catalogo = catalogoEmCache(base);
-  if (!catalogo && Object.values(p.materials).some((m) => m.aparencia?.textura?.imagemId.startsWith(PREFIXO_CATALOGO))) {
+  // W56: `basica:<id>` também usa o catálogo (normal/rugosidade complementares), não só `catalogo:<id>`.
+  if (!catalogo && Object.values(p.materials).some((m) => imagemUsaCatalogo(m.aparencia?.textura?.imagemId))) {
     carregarCatalogo(fetch, base).catch(() => undefined);
   }
   // B3.6: no desktop as procedurais (`comp_*`, `proc:`, `basica:`) entram por padrão e o armazém as grava em PNG.
@@ -125,14 +127,17 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
   const visibilidade = estadoDaVistaDeRender(p);
   const fonte = cenaFonte(p, visibilidade);
   const t1 = agoraMs();
-  const conteudo = buildSceneContent(
+  const texturas = texturasDaCena(p);
+  const bruto = buildSceneContent(
     p,
     fonte,
-    texturasDaCena(p),
+    texturas,
     emDesktopComRender() ? { resolver: texturaLocalDeBloco, aviso: (a) => avisoDeTexturaDeBloco(a) } : false,
     {},
     visibilidade,
   );
+  // W56: `basica:` ganha normal/rugosidade do catálogo homônimo na mesma escala do material (só no desktop).
+  const conteudo = completarMapasDaBiblioteca(bruto, p, texturas);
   const luzes = conteudo.lights ?? [];
   diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length} luzes=${luzes.length}`);
   return {

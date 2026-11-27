@@ -1,5 +1,8 @@
 # W48 — auditoria da biblioteca de materiais → render
 
+> **Continuação:** a W56 (`W56-texturas-biblioteca.md`) estende esta auditoria para os seis slots de mapa (cor, normal,
+> rugosidade, AO, metal e altura), a escala UV em metros e o mapeamento de `basica:<id>` → normal/rugosidade do catálogo.
+
 **Fonte:** `~/hestia-tools/banco/teste/cena.json` (exportado do projeto de teste do dono; contrato `render-scene/1.2`,
 50 materiais, 1 luz, 0 texturas). **Caminho do código:** `migrateProject` → `montarCenaDoProjeto` → `buildSceneContent`
 → `snapshotParaOFio` (`apps/web/src/render/integracao/cenaHost.ts`, `apps/web/src/plugins/sceneExport.ts`) e o resolvedor
