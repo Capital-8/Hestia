@@ -455,38 +455,44 @@ pub const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
 
 // fonte: estrutural W51 (compute 8×8) — lado do grupo de trabalho dos computes de SSR/Hi-Z.
 pub const SSR_LOCAL_SIZE: u32 = 8;
-// fonte: calibre W51 — níveis da pirâmide de cor HDR para reflexo por rugosidade (mip 0..3).
-pub const SSR_COLOR_MIPS: u32 = 4;
+// fonte: calibre W51 / G-reflexos — níveis da pirâmide de cor HDR para reflexo por rugosidade (mip 0..5).
+pub const SSR_COLOR_MIPS: u32 = 6;
 // fonte: calibre W51 — nível máximo do Hi-Z de SSR (6 níveis: 0..5).
 pub const SSR_HIZ_MAX_LEVEL: u32 = 5;
-// fonte: orçamento W51 (≤ 2,0 ms @ 720p) — teto de passos na travessia Hi-Z da prévia em meia resolução.
-pub const SSR_MAX_STEPS_PREVIEW: u32 = 48;
-// fonte: captura still W51 — teto de passos na travessia Hi-Z da captura em resolução cheia.
-pub const SSR_MAX_STEPS_CAPTURE: u32 = 64;
-// fonte: orçamento W51 — passos Hi-Z por fragmento no reflexo de vidro (`alpha-pass`).
-pub const SSR_GLASS_MAX_STEPS: u32 = 24;
+// fonte: orçamento G-reflexos (≤ 1,5 ms @ 720p) — teto de passos na travessia Hi-Z da prévia em meia resolução.
+pub const SSR_MAX_STEPS_PREVIEW: u32 = 64;
+// fonte: captura still G-reflexos — teto de passos na travessia Hi-Z da captura em resolução cheia.
+pub const SSR_MAX_STEPS_CAPTURE: u32 = 128;
+// fonte: orçamento G-reflexos — passos Hi-Z por fragmento no reflexo de vidro (`alpha-pass`).
+pub const SSR_GLASS_MAX_STEPS: u32 = 32;
 // fonte: calibre arquitetônico W51 — alcance máximo do raio SSR em metros.
 pub const SSR_MAX_DISTANCE_M: f32 = 40.0;
-// fonte: SPEC-GI-RT-SOMBRAS §2 / calibre W51 — espessura mínima de interseção no Hi-Z (m).
-pub const SSR_THICKNESS_BASE_M: f32 = 0.06;
-// fonte: SPEC-GI-RT-SOMBRAS §2 / calibre W51 — espessura proporcional à profundidade linear.
-pub const SSR_THICKNESS_PER_DEPTH: f32 = 0.015;
+// fonte: calibre G-reflexos — fração do alcance máximo onde começa o fade de distância do SSR.
+pub const SSR_DIST_FADE_START: f32 = 0.60;
+// fonte: SPEC-GI-RT-SOMBRAS §2 / calibre G-reflexos — espessura mínima de interseção no Hi-Z (m).
+pub const SSR_THICKNESS_BASE_M: f32 = 0.04;
+// fonte: SPEC-GI-RT-SOMBRAS §2 / calibre G-reflexos — espessura proporcional à profundidade linear.
+pub const SSR_THICKNESS_PER_DEPTH: f32 = 0.012;
+// fonte: calibre G-reflexos — fração da espessura onde a confiança do acerto começa a esmaecer suavemente.
+pub const SSR_THICKNESS_FADE_START: f32 = 0.40;
 // fonte: calibre W51 — deslocamento da origem ao longo da normal (m) para evitar auto-interseção.
 pub const SSR_ORIGIN_OFFSET_M: f32 = 0.008;
 // fonte: calibre W51 — deslocamento adicional proporcional à profundidade linear.
 pub const SSR_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0015;
-// fonte: calibre PBR W51 — rugosidade em que começa a queda suave do SSR para o IBL.
-pub const SSR_ROUGH_FADE_START: f32 = 0.36;
-// fonte: calibre PBR W51 — rugosidade máxima traçada pelo SSR (acima disso cai direto no IBL).
-pub const SSR_MAX_ROUGHNESS: f32 = 0.54;
-// fonte: calibre W51 — margem normalizada da tela (0..1) para fade suave nas bordas.
-pub const SSR_EDGE_FADE: f32 = 0.08;
+// fonte: calibre G-reflexos — altura mínima ao longo da normal de origem (m) para rejeitar auto-acerto coplanar no piso.
+pub const SSR_COPLANAR_MIN_HEIGHT_M: f32 = 0.004;
+// fonte: calibre PBR G-reflexos — rugosidade em que começa a queda suave do SSR para o IBL (cobre integralmente < 0,4).
+pub const SSR_ROUGH_FADE_START: f32 = 0.38;
+// fonte: calibre PBR G-reflexos — rugosidade máxima traçada pelo SSR (acima disso cai direto no IBL).
+pub const SSR_MAX_ROUGHNESS: f32 = 0.59;
+// fonte: calibre G-reflexos — margem normalizada da tela (0..1) para fade suave nas bordas.
+pub const SSR_EDGE_FADE: f32 = 0.14;
 // fonte: guarda anti-vagalume W51 — teto de radiância por amostra nos mips do SSR.
 pub const SSR_MAX_RADIANCE: f32 = 32.0;
-// fonte: calibre temporal W51 — peso do quadro atual com câmera parada (acúmulo suave sem cintilar).
-pub const SSR_TEMPORAL_ALPHA_STILL: f32 = 0.14;
-// fonte: calibre temporal W51 — peso do quadro atual com câmera em movimento (sem rastro/fantasma).
-pub const SSR_TEMPORAL_ALPHA_MOVING: f32 = 0.30;
+// fonte: calibre temporal G-reflexos — peso do quadro atual com câmera parada (acúmulo estável sem cintilar).
+pub const SSR_TEMPORAL_ALPHA_STILL: f32 = 0.10;
+// fonte: calibre temporal G-reflexos — peso do quadro atual com câmera em movimento (sem rastro/fantasma).
+pub const SSR_TEMPORAL_ALPHA_MOVING: f32 = 0.25;
 // fonte: contrato espelho W51 (`mat_espelho_prata`: gloss 0,98 ⇒ r 0,02) — teto de rugosidade do espelho planar.
 pub const PLANAR_MIRROR_MAX_ROUGHNESS: f32 = 0.08;
 // fonte: contrato espelho W51 (`mat_espelho_prata`: metalness 0,95) — piso de metalicidade do espelho planar.
