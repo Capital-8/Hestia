@@ -26,9 +26,10 @@
 //!
 //! W61: vento por camada (cúmulos na superfície, topo da laje a 1,5× e cirros a 2,5× com a direção
 //! girada +25°), clima com uma segunda escala de dezenas de km (ruído por hash em coordenadas de
-//! mundo) e forma 128³ em duas oitavas (escala/rotação diferentes) que quebram a repetição, além do
-//! ciclo de vida da cobertura (nascimento e dissipação no tempo). Cache de direção, sombra e prévia
-//! usam as mesmas funções; as nuvens vivas reprojetam pelo vento dos cúmulos (camada dominante).
+//! mundo, deslocamento aditivo de média zero na cobertura) e forma 128³ com uma segunda oitava
+//! (escala/rotação diferentes) usada como *domain warp*, além do ciclo de vida da cobertura
+//! (nascimento e dissipação no tempo). Cache de direção, sombra e prévia usam as mesmas funções; as
+//! nuvens vivas reprojetam pelo vento dos cúmulos (camada dominante).
 //!
 //! Desvios declarados: laje **horizontal local** (mundo Z-up); `weather`/`cirrus` são ruído fBm
 //! **procedural com semente fixa** (§8.1); `contrails` (§4.5) fica como parâmetro desligado; a
@@ -286,6 +287,10 @@ pub const CLOUD_EVOLVE_WEATHER_MIX: f32 = 0.24;
 pub const CLOUD_WIND_ALTOCUMULUS_SCALE: f32 = 1.5;
 // fonte: ficha W61 (2026-11-27) — cirros andam 2,5× o vento de superfície.
 pub const CLOUD_WIND_CIRRUS_SCALE: f32 = 2.5;
+// fonte: calibração W61 (rodada 2, 2026-11-27) — cisalhamento vertical máximo dentro da laje (em
+// domínios): meio tile (~600 m na espessura padrão). Sem o limite, o vento acumulado do time-lapse
+// (~260 km) descorrelacionava o clima ao longo da espessura e o céu virava uma camada contínua.
+pub const CLOUD_WIND_SHEAR_MAX_DOMAIN: f32 = 0.5;
 // fonte: ficha W61 (2026-11-27) — a direção dos cirros é girada +25° em relação ao vento de superfície.
 pub const CLOUD_WIND_CIRRUS_ROT_DEG: f32 = 25.0;
 // fonte: tabela trigonométrica — cos 25° = 0,90630779 e sin 25° = 0,42261826.
@@ -301,31 +306,30 @@ pub const CLOUD_MACRO_SECOND_WEIGHT: f32 = 0.35;
 // fonte: W61 — deslocamento fixo da segunda oitava para ela não coincidir com a primeira.
 pub const CLOUD_MACRO_SHIFT_X: f32 = 11.3;
 pub const CLOUD_MACRO_SHIFT_Y: f32 = -7.7;
-// fonte: calibração W61 (2026-11-27) — a macro escala modula a cobertura em ±35 %.
-pub const CLOUD_MACRO_GAIN: f32 = 0.35;
+// fonte: calibração W61 (rodada 2, 2026-11-27) — a macro escala desloca a cobertura em ±0,06
+// (média zero): modula em torno da cobertura do usuário sem saturar o céu.
+pub const CLOUD_MACRO_GAIN: f32 = 0.06;
 // fonte: ficha W61 — semente fixa do ruído macro (determinismo).
 pub const CLOUD_SEED_MACRO: u32 = 90210;
 
-// fonte: ficha W61 (2026-11-27) — nascimento/dissipação: cobertura local respira ±35 % em células
-// de ~11 km ao longo do tempo simulado (`t · 0,00042`).
-pub const CLOUD_EVOLVE_LIFE_SCALE: f32 = 0.000_09;
+// fonte: ficha W61 (2026-11-27) — nascimento/dissipação: a cobertura local desloca ±0,12 (média
+// zero) em células de ~4 km ao longo do tempo simulado (`t · 0,00042`).
+pub const CLOUD_EVOLVE_LIFE_SCALE: f32 = 0.000_25;
 pub const CLOUD_EVOLVE_LIFE_RATE: f32 = 0.000_42;
-pub const CLOUD_EVOLVE_LIFE_GAIN: f32 = 0.35;
+pub const CLOUD_EVOLVE_LIFE_GAIN: f32 = 0.12;
 pub const CLOUD_EVOLVE_LIFE_Y_DRIFT: f32 = 0.61;
 // fonte: ficha W61 — semente fixa do ciclo de vida (determinismo).
 pub const CLOUD_SEED_LIFE: u32 = 60613;
 
-// fonte: ficha W61 (2026-11-27) — segunda oitava da forma 128³ em escala 0,47, girada 37° e deslocada
-// 0,31 no eixo Z; misturada 45 % para quebrar o período de 1 domínio (~1,2 km na espessura padrão).
+// fonte: ficha W61 (rodada 2) — segunda oitava da forma 128³ em escala 0,47, girada 37° e deslocada
+// 0,31 no eixo Z; ela **desloca** o domínio (domain warp de ±0,08) em vez de ser misturada ao valor
+// (misturar achatava o contraste da forma e cobria o céu).
 pub const CLOUD_SHAPE_OCTAVE_SCALE: f32 = 0.47;
 // fonte: tabela trigonométrica — cos 37° = 0,79863551 e sin 37° = 0,60181502.
 pub const CLOUD_SHAPE_OCTAVE_ROT_COS: f32 = 0.798_635_5;
 pub const CLOUD_SHAPE_OCTAVE_ROT_SIN: f32 = 0.601_815;
-pub const CLOUD_SHAPE_OCTAVE_MIX: f32 = 0.45;
+pub const CLOUD_SHAPE_OCTAVE_WARP: f32 = 0.16;
 pub const CLOUD_SHAPE_OCTAVE_Z: f32 = 0.31;
-// fonte: ficha W61 — o campo macro desloca a forma em até ±0,35 domínio (~420 m) para o mesmo
-// recorte da textura não reaparecer a dezenas de km.
-pub const CLOUD_SHAPE_WARP: f32 = 0.35;
 
 /// Uniforme de um bloco (240 B), espelho de `CloudsFrame` em `clouds.wgsl`.
 ///
@@ -385,7 +389,10 @@ impl CloudsUniform {
         let wind_m = [params.wind_offset[0] * domain, params.wind_offset[1] * domain];
         let top_m = crate::clouds_cpu::top_layer_wind_m(wind_m);
         let cirrus_m = crate::clouds_cpu::cirrus_layer_wind_m(wind_m);
-        let top_extra = [top_m[0] - wind_m[0], top_m[1] - wind_m[1]];
+        // O extra do topo entra limitado a meio domínio: o vento acumulado do time-lapse é de
+        // centenas de km e, sem o limite, cisalharia o clima ao longo da espessura (céu contínuo).
+        let cap_m = domain * CLOUD_WIND_SHEAR_MAX_DOMAIN;
+        let top_extra = [(top_m[0] - wind_m[0]).clamp(-cap_m, cap_m), (top_m[1] - wind_m[1]).clamp(-cap_m, cap_m)];
         let cirrus_extra = [cirrus_m[0] - wind_m[0], cirrus_m[1] - wind_m[1]];
         Self {
             camera_pos: [0.0, 0.0, 0.0, 1.0],
