@@ -2,15 +2,16 @@
 //! parse e a validação completa de cada módulo. Também fixa o contrato do `fs_ground` (F2.8):
 //! o chão lê a profundidade do projeto no grupo 2 e nenhum outro ponto de entrada depende dela.
 
+use render_raster::contact_shadow::{ContactShadowUniform, CONTACT_SHADOW_SHADER};
 use render_raster::gi_trace::{GiUniform, GI_SHADER};
 use render_raster::ground_mask::depth_step_m;
 use render_raster::lights::{GpuLight as GpuLightRecord, LightsCount, LIGHTS_SHADER};
 use render_raster::material::MaterialGpu;
 use render_raster::params::{
-    EMISSIVE_GBUFFER_LOG_MAX, GBUFFER_SPECULAR_UNORM, GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_MAX_RADIANCE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH,
-    GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS,
-    LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE, SHADOW_GRAZING_FADE_COS,
-    SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_SLOPE_TAN_MAX,
+    CONTACT_SHADOW_FADE_START, CONTACT_SHADOW_LOCAL_SIZE, EMISSIVE_GBUFFER_LOG_MAX, GBUFFER_SPECULAR_UNORM, GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_MAX_RADIANCE,
+    GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR,
+    GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_DENOISE_FAR_M,
+    SHADOW_DENOISE_LOCAL_SIZE, SHADOW_GRAZING_FADE_COS, SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_SLOPE_TAN_MAX,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
@@ -35,9 +36,49 @@ fn shaders_do_raster_parseiam_e_validam_na_cpu() {
         ("shadow", SHADOW_SHADER),
         ("ao", AO_SHADER),
         ("shadow_denoise", SHADOW_DENOISE_SHADER),
+        ("contact_shadow", CONTACT_SHADOW_SHADER),
     ] {
         validate(name, source);
     }
+}
+
+// --- Sombra de contato em espaço de tela (W53) ------------------------------------------------
+
+#[test]
+fn contact_shadow_parseia_com_um_compute_e_o_uniform_de_64_bytes() {
+    let (module, _) = validate("contact_shadow", CONTACT_SHADOW_SHADER);
+    let entries: Vec<(&str, ShaderStage)> = module.entry_points.iter().map(|entry| (entry.name.as_str(), entry.stage)).collect();
+    assert_eq!(entries, vec![("cs_contact_shadow", ShaderStage::Compute)], "{entries:?}");
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("ContactShadowParams")).then_some(ty))
+        .expect("struct ContactShadowParams");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("ContactShadowParams não é struct");
+    };
+    // 4 × vec4 = 64 B, mesmo tamanho de `ContactShadowUniform`.
+    assert_eq!(*span as usize, std::mem::size_of::<ContactShadowUniform>());
+    assert_eq!(*span, 64);
+    assert_eq!(members.len(), 4, "ray, counts, depth e sun");
+}
+
+#[test]
+fn constantes_do_contato_no_wgsl_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(CONTACT_SHADOW_SHADER, "CONTACT_SHADOW_FADE_START"), CONTACT_SHADOW_FADE_START);
+    let line = CONTACT_SHADOW_SHADER
+        .lines()
+        .find(|line| line.starts_with("const CONTACT_SHADOW_LOCAL_SIZE: u32 = "))
+        .expect("const CONTACT_SHADOW_LOCAL_SIZE");
+    let valor: u32 = line["const CONTACT_SHADOW_LOCAL_SIZE: u32 = ".len()..]
+        .trim_end_matches(';')
+        .trim_end_matches('u')
+        .parse()
+        .expect("u32");
+    assert_eq!(valor, CONTACT_SHADOW_LOCAL_SIZE);
+    // O compute escreve a textura array e lê o sol na camada 0 (as luzes em `1 + i`).
+    assert!(CONTACT_SHADOW_SHADER.contains("texture_storage_2d_array<r32float, write>"));
+    assert!(CONTACT_SHADOW_SHADER.contains("layer == 0u"));
 }
 
 /// W20d/W24: o `MaterialGpu` do WGSL tem de continuar do mesmo tamanho que o Rust (112 B, com o

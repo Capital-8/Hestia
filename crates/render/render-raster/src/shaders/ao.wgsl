@@ -1,4 +1,6 @@
 // F2.5: GTAO em meia resolução + filtro bilateral 4×4 + upsample 2×2 (SPEC-GI-RT-SOMBRAS §6.1).
+// W53: o GTAO usa raio menor (0,5 m, `params.rs::AO_RADIUS_M`) para cantos e frestas e aplica o
+// multi-bounce de Jimenez no fim (`gtao_multi_bounce`), com a luminância do albedo do receptor.
 //
 // Três passes de tela cheia, todos no nó `ambient-ibl-ssao` (a ordem de `PASS_ORDER` não muda):
 //   1. `fs_gtao`: uma amostra por pixel de meia resolução; D fatias (4 ou 8) com 4 passos por lado.
@@ -113,6 +115,16 @@ fn horizon_cos(q: vec2<i32>, p: vec3<f32>, v: vec3<f32>, radius: f32, falloff: f
     return mix(-1.0, c, w);
 }
 
+// W53: multi-bounce do GTAO (Jimenez 2016, "Practical Strategies for High-Performance SSAO").
+// A cavidade devolve parte do raio que rebate no piso/parede; a curva analítica corrige a visibilidade
+// pelo albedo do receptor. Espelho em `ao_cpu::gtao_multi_bounce` (testes com valores literais).
+fn gtao_multi_bounce(visibility: f32, albedo: f32) -> f32 {
+    let a = 2.0404 * albedo - 0.3324;
+    let b = -4.7951 * albedo + 0.6417;
+    let c = 2.7552 * albedo + 0.6903;
+    return clamp(max(visibility, ((visibility * a + b) * visibility + c) * visibility), 0.0, 1.0);
+}
+
 @fragment
 fn fs_gtao(in: VsOut) -> @location(0) vec4<f32> {
     let ao_px = vec2<u32>(in.position.xy);
@@ -180,7 +192,12 @@ fn fs_gtao(in: VsOut) -> @location(0) vec4<f32> {
         let mid = 0.5 * (h_neg + h_pos);
         bent_sum = bent_sum + weighted * (v * cos(mid) + s * sin(mid));
     }
-    let ao_value = clamp(ao_sum / count, 0.0, 1.0);
+    let visibility = clamp(ao_sum / count, 0.0, 1.0);
+    // W53: a luminância linear (Rec.709) do albedo alimenta o multi-bounce (o `textureLoad` do alvo
+    // `Rgba8UnormSrgb` já devolve o albedo em linear).
+    let albedo = textureLoad(gbuffer_albedo, full, 0).rgb;
+    let albedo_luma = dot(albedo, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let ao_value = gtao_multi_bounce(visibility, albedo_luma);
     let bent_len = length(bent_sum);
     let bent = select(n, bent_sum / bent_len, bent_len > 1e-6);
     return vec4<f32>(bent, ao_value);

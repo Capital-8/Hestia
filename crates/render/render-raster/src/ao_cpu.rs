@@ -115,6 +115,21 @@ pub fn specular_occlusion(n_dot_v: f32, ao: f32, roughness: f32) -> f32 {
     ((n_dot_v + ao).powf(exponent) - 1.0 + ao).clamp(0.0, 1.0)
 }
 
+/// Multi-bounce do GTAO (Jimenez 2016, "Practical Strategies for High-Performance SSAO"): corrige a
+/// visibilidade do ambiente pelo albedo do receptor, devolvendo a luz que volta do segundo rebote.
+///
+/// O sombreamento ambiente de uma cavidade não é `AO` puro: parte do raio que volta do piso/parede
+/// chega ao receptor. A aproximação analítica (`a·v³ + b·v² + c·v`) é limitada por `v` para nunca
+/// escurecer além do GTAO e por 1 (conservação de energia). Espelho de `gtao_multi_bounce` do
+/// `ao.wgsl`; `albedo` é a luminância linear (Rec.709) do albedo.
+#[must_use]
+pub fn gtao_multi_bounce(visibility: f32, albedo: f32) -> f32 {
+    let a = 2.0404 * albedo - 0.3324;
+    let b = -4.7951 * albedo + 0.6417;
+    let c = 2.7552 * albedo + 0.6903;
+    visibility.max(((visibility * a + b) * visibility + c) * visibility).clamp(0.0, 1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,5 +195,37 @@ mod tests {
         assert!((specular_occlusion(0.7, 1.0, 0.5) - 1.0).abs() < 1e-6);
         // ao = 0 em superfície lisa (r = 0): pow(NdotV, 2^-1) − 1 = √0,7 − 1 < 0 ⇒ 0.
         assert!(specular_occlusion(0.49, 0.0, 0.0) < 1e-6);
+    }
+
+    #[test]
+    fn multi_bounce_tem_os_literais_de_jimenez() {
+        // Fórmula literal (a = 2,0404·albedo − 0,3324; b = −4,7951·albedo + 0,6417;
+        // c = 2,7552·albedo + 0,6903), com albedo 0,5 e visibilidade 0,5:
+        // a = 0,6878, b = −1,75585, c = 2,0679 → ((0,5·a + b)·0,5 + c)·0,5 = 0,6809625.
+        assert!((gtao_multi_bounce(0.5, 0.5) - 0.680_962_5).abs() < 1e-6);
+        // Albedo preto (0,0): a = −0,3324, b = 0,6417, c = 0,6903 → 0,464025, que o `max` com a
+        // visibilidade (0,5) mantém em 0,5 (sem luz que volte, o AO puro já é o teto).
+        assert!((gtao_multi_bounce(0.5, 0.0) - 0.5).abs() < 1e-6);
+        // Albedo branco (1,0): a = 1,708, b = −4,1534, c = 3,4455 → 0,8979.
+        assert!((gtao_multi_bounce(0.5, 1.0) - 0.897_9).abs() < 1e-6);
+        // Extremos: sem oclusão devolve 1 (≈ a+b+c 0,9996 arredondado para 1 pelo max com v);
+        // com oclusão total devolve 0 (a curva passa pela origem).
+        assert!((gtao_multi_bounce(1.0, 0.5) - 1.0).abs() < 1e-6);
+        assert!((gtao_multi_bounce(0.0, 0.5) - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn multi_bounce_so_clareia_e_respeita_a_conservacao() {
+        for albedo in [0.0_f32, 0.05, 0.2, 0.5, 0.8, 1.0] {
+            let mut previous = 0.0_f32;
+            for step in 0..=100 {
+                let visibility = step as f32 / 100.0;
+                let value = gtao_multi_bounce(visibility, albedo);
+                assert!(value >= visibility - 1e-6, "albedo {albedo}, vis {visibility}: {value} escureceu o GTAO");
+                assert!(value <= 1.0 + 1e-6, "albedo {albedo}, vis {visibility}: {value} passou de 1");
+                assert!(value >= previous - 1e-6, "albedo {albedo}: multi-bounce não é monótono em {visibility}");
+                previous = value;
+            }
+        }
     }
 }

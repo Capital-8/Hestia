@@ -30,6 +30,8 @@ pub mod area_lights;
 pub mod area_lights_cpu;
 pub mod area_shadow_cpu;
 pub mod brdf;
+pub mod contact_shadow;
+pub mod contact_shadow_cpu;
 pub mod culling;
 pub mod ddgi;
 pub mod ddgi_cpu;
@@ -64,6 +66,10 @@ pub use alpha::{has_transparent_draws, AlphaPipelines, ALPHA_SHADER};
 pub use ao::{AoPass, AoRun, AoUniform, AO_FORMAT};
 pub use area_shadow_cpu::{area_shadow_visibility, AREA_SHADOW_TAU};
 pub use brdf::{alpha_from_roughness, d_ggx, env_brdf_karis, f0_de, f_schlick, v_smith_ggx_correlated};
+pub use contact_shadow::{
+    light_layer, ContactShadowInputs, ContactShadowPass, ContactShadowRun, ContactShadowUniform, CONTACT_SHADOW_FORMAT, CONTACT_SHADOW_SHADER, SUN_LAYER,
+};
+pub use contact_shadow_cpu::{contact_visibility, trace_contact, ContactTrace, Projected};
 pub use culling::{cull, CullResult, Frustum, Plane};
 pub use frame_lights::{select_lights, FrameLightPacks, FrameLights, LightClass, LightSelection, FRAME_LIGHTS_CAPACITY};
 pub use gbuffer::{

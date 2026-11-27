@@ -130,8 +130,9 @@ pub const SKY_IRRADIANCE_SIDE: u32 = 1;
 
 // --- Oclusão de ambiente e luz hemisférica (F2.5: GTAO + SH9 do céu) --------------------------
 
-// spec: SPEC-GI-RT-SOMBRAS §6.1 — raio de alcance do GTAO em metros (calibrado por imagem no F2.5).
-pub const AO_RADIUS_M: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §6.1 — raio de alcance do GTAO em metros (calibrado por imagem no F2.5; W53
+// reduz de 1,0 para 0,5 m para cantos e frestas finos, já que o traço de contato cobre a faixa curta).
+pub const AO_RADIUS_M: f32 = 0.5;
 // spec: SPEC-GI-RT-SOMBRAS §6.1 — faixa de falloff do alcance, como fração do raio (oclusor além disso não conta).
 pub const AO_FALLOFF_FRACTION: f32 = 0.2;
 // spec: SPEC-GI-RT-SOMBRAS §6.1 — teto do raio de busca em pixels de resolução cheia (evita custo perto da câmera).
@@ -158,6 +159,25 @@ pub const SH_BAND_A2: f32 = std::f32::consts::PI / 4.0;
 pub const SKY_GRADIENT_EXPONENT: f32 = 0.65;
 // spec: PLANO-F2 §2.5 — oclusão especular de Lagarde: inclinação de `exp2(−16·r − 1)`.
 pub const LAGARDE_SPEC_OCCLUSION_SLOPE: f32 = 16.0;
+
+// --- Sombras de contato em espaço de tela (W53: `contact_shadow.rs`) ---------------------------
+
+// spec: ficha W53 §Objetivo — traço curto de ~0,3 m na direção da luz (só onde a CSM/o RT não resolvem).
+pub const CONTACT_SHADOW_DISTANCE_M: f32 = 0.3;
+// spec: ficha W53 §Objetivo — 10 passos no depth buffer (a ficha pede 8–12).
+pub const CONTACT_SHADOW_STEPS: u32 = 10;
+// spec: ficha W53 §Objetivo — espessura mínima do oclusor (m); menor que isso é o próprio receptor.
+pub const CONTACT_SHADOW_THICKNESS_M: f32 = 0.02;
+// spec: ficha W53 §Objetivo — espessura proporcional à profundidade linear (m/m), como `GI_THICKNESS_PER_DEPTH`.
+pub const CONTACT_SHADOW_THICKNESS_PER_M: f32 = 0.005;
+// spec: ficha W53 §Objetivo — deslocamento da origem ao longo da normal geométrica (m), evita auto-interseção.
+pub const CONTACT_SHADOW_NORMAL_BIAS_M: f32 = 0.002;
+// spec: ficha W53 §Objetivo — fração do traço em que a oclusão começa a esmaecer (borda suave no fim do raio).
+pub const CONTACT_SHADOW_FADE_START: f32 = 0.8;
+// spec: ficha W53 §Objetivo — orçamento de luzes pontuais/spot por pixel (as mais importantes de `frame_lights`).
+pub const CONTACT_SHADOW_MAX_LIGHTS: u32 = 4;
+// Estrutural (não é orçamento): lado do grupo de trabalho do compute `contact-shadow` (8×8 pixels).
+pub const CONTACT_SHADOW_LOCAL_SIZE: u32 = 8;
 
 // F4.3 (sombra do sol por raio). spec: SPEC-GI-RT-SOMBRAS §7.4 — meio-ângulo do cone solar: 0,2665° (ficha F4.3;
 // 0,0046513 rad é o diâmetro aparente do Sol de 0,533° dividido por dois).
