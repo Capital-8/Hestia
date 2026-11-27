@@ -1680,7 +1680,9 @@ impl AtmosphereLink {
                 } else if CLOUD_LIVE_PREVIEW {
                     // W49: nuvens vivas — vento real, 1/16 dos texels traçados por quadro.
                     let params = params_with_wind_and_time(settings, current, seconds as f32);
-                    let fast = self.live_clouds.is_some_and(|prev| (current[0] - prev.wind[0]).hypot(current[1] - prev.wind[1]) > CLOUD_LIVE_FAST_WIND_M);
+                    let fast = self
+                        .live_clouds
+                        .is_some_and(|prev| (current[0] - prev.wind[0]).hypot(current[1] - prev.wind[1]) > CLOUD_LIVE_FAST_WIND_M);
                     let (march, light_march) = if fast {
                         ((plan.steps.cloud / 2).max(8), (plan.steps.cloud_light / 2).max(2))
                     } else {
