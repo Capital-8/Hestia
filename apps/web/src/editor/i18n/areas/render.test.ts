@@ -52,6 +52,8 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'es/render.ground.mode', // "Terreno"
   'es/render.ground.mode.plane', // "Plano neutro"
   'es/render.camera.exposure.manual', // "Manual"
+  'es/render.camera.exposure.interior', // "Interior" (termo igual ao PT)
+  'en/render.camera.exposure.interior', // "Interior" (termo igual ao PT)
   'es/render.camera.dof.aperture', // "Abertura" (diafragma)
   'pl/render.future.atmosphere.title', // "Atmosfera" (termo igual ao PT)
   'it/render.future.atmosphere.title', // "Atmosfera" (termo igual ao PT)

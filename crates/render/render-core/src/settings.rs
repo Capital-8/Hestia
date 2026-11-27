@@ -85,12 +85,12 @@ impl RenderSettings {
         out
     }
 
-    /// `true` quando a exposição já está fixada (`auto = false`) — a metade estática da regra de
+    /// `true` quando a exposição já está fixada (modo manual) — a metade estática da regra de
     /// still determinístico (`CONTRATO-CENA §4.7 regra 7` / `SCHEMAS §4`). A outra metade (EV
     /// convergido antes do frame 0 e registrado em `exposureEv`) é do job, não do settings.
     #[must_use]
     pub fn exposure_is_fixed(&self) -> bool {
-        !self.atmosphere.exposure.auto
+        !self.atmosphere.exposure.is_auto()
     }
 }
 
@@ -497,6 +497,26 @@ impl Default for Skybox {
     }
 }
 
+/// Modo da exposição automática (ficha W52).
+///
+/// Aditivo ao antigo `auto`: ausente no fio = o legado (`auto` liga/desliga). `Interior` mantém a
+/// medição automática com viés de +1 EV e teto de compensação menor; `Manual` desliga o passe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExposureMode {
+    Auto,
+    Interior,
+    Manual,
+}
+
+impl ExposureMode {
+    /// `true` para os modos que medem a cena (auto e interior).
+    #[must_use]
+    pub fn is_auto(self) -> bool {
+        !matches!(self, Self::Manual)
+    }
+}
+
 /// Exposição (`SCHEMAS §1.1`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -505,6 +525,10 @@ pub struct Exposure {
     pub target: f64,
     pub ev: f64,
     pub adaptation_speed: f64,
+    /// Modo da exposição (ficha W52). Aditivo: ausente = derivado do legado `auto`, então o JSON
+    /// canônico — e o `settingsHash` — dos projetos antigos não muda.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ExposureMode>,
 }
 
 impl Default for Exposure {
@@ -514,15 +538,33 @@ impl Default for Exposure {
             target: 0.18,
             ev: 0.0,
             adaptation_speed: 2.0,
+            mode: None,
         }
     }
 }
 
 impl Exposure {
+    /// Modo efetivo: o campo aditivo quando presente; senão o legado `auto` (ficha W52).
+    #[must_use]
+    pub fn effective_mode(&self) -> ExposureMode {
+        self.mode.unwrap_or(if self.auto { ExposureMode::Auto } else { ExposureMode::Manual })
+    }
+
+    /// `true` enquanto a auto-exposição mede o frame (auto ou interior).
+    #[must_use]
+    pub fn is_auto(&self) -> bool {
+        self.effective_mode().is_auto()
+    }
+
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("atmosphere.exposure.target", self.target, 0.05, 0.95, push);
         range("atmosphere.exposure.ev", self.ev, -5.0, 5.0, push);
         range("atmosphere.exposure.adaptationSpeed", self.adaptation_speed, 0.1, 10.0, push);
+        if let Some(mode) = self.mode {
+            if mode.is_auto() != self.auto {
+                push("atmosphere.exposure.mode", format!("mode = {mode:?} exige auto = {}", mode.is_auto()));
+            }
+        }
     }
 }
 
@@ -966,6 +1008,46 @@ mod tests {
         let reparsed = RenderSettings::from_json_str(&auto.to_wire_value().to_string()).expect("round-trip");
         assert_eq!(reparsed, auto);
         assert_eq!(reparsed.settings_hash(), auto.settings_hash());
+    }
+
+    #[test]
+    fn modo_de_exposicao_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.atmosphere.exposure.mode, None, "ausente no fio");
+        assert_eq!(settings.atmosphere.exposure.effective_mode(), ExposureMode::Auto);
+        assert!(settings.atmosphere.exposure.is_auto());
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "sem mode o hash de ouro não muda");
+        assert!(
+            settings.to_wire_value()["atmosphere"]["exposure"].get("mode").is_none(),
+            "ausente não entra no canônico"
+        );
+
+        // Legado `auto = false` continua manual sem o campo novo.
+        let mut manual = settings.clone();
+        manual.atmosphere.exposure.auto = false;
+        assert_eq!(manual.atmosphere.exposure.effective_mode(), ExposureMode::Manual);
+        assert!(!manual.atmosphere.exposure.is_auto());
+        assert!(
+            manual.to_wire_value()["atmosphere"]["exposure"].get("mode").is_none(),
+            "auto = false antigo não materializa mode"
+        );
+        assert_eq!(manual.validate(), Vec::new());
+
+        // `interior` é aditivo, mede a cena e entra no canônico.
+        let mut interior = settings;
+        interior.atmosphere.exposure.mode = Some(ExposureMode::Interior);
+        assert!(interior.atmosphere.exposure.is_auto());
+        assert_eq!(interior.validate(), Vec::new());
+        assert!(interior.to_canonical_string().contains("\"mode\":\"interior\""), "interior entra no canônico");
+        assert_ne!(interior.settings_hash(), LEGACY_HASH, "interior muda o hash");
+        let reparsed = RenderSettings::from_json_str(&interior.to_wire_value().to_string()).expect("round-trip");
+        assert_eq!(reparsed.atmosphere.exposure.mode, Some(ExposureMode::Interior));
+
+        // `mode = interior` com `auto = false` é contraditório e é recusado sem clamp.
+        let mut contradictory = RenderSettings::from_json_str(LEGACY_JSON).expect("fixture");
+        contradictory.atmosphere.exposure.auto = false;
+        contradictory.atmosphere.exposure.mode = Some(ExposureMode::Interior);
+        assert!(contradictory.validate().iter().any(|issue| issue.field == "atmosphere.exposure.mode"));
     }
 
     #[test]

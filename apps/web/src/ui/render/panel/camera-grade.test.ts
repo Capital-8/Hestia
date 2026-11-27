@@ -69,7 +69,7 @@ describe('W16b — commit de bloom e temperatura de cor', () => {
     expect(DEFAULT_RENDER_GRADE.colorTemperatureStrength).toBe(0);
     expect(sectionResetPatch('camera')).toEqual({
       atmosphere: {
-        exposure: { auto: true, ev: 0 },
+        exposure: { auto: true, mode: 'auto', ev: 0 },
         grade: { saturation: 1, vignette: 0, bloom: 0.1, colorTemperature: 6500, colorTemperatureStrength: 0 },
       },
       lens: { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 },
@@ -87,6 +87,20 @@ describe('W16b — commit de bloom e temperatura de cor', () => {
     };
     expect(changedInProjectSection(slice, 'camera')).toBe(2);
     expect(changedInProjectSection({ ...slice, atmosphere: DEFAULT_RENDER_ATMOSPHERE }, 'camera')).toBe(0);
+  });
+});
+
+describe('W52 — seletor de modo de exposição', () => {
+  it('mostra auto, interior e manual e grava o par auto/mode', () => {
+    const markup = markupOf(false);
+    expect(markup).toContain('data-field="rp-exposure-mode"');
+    for (const label of ['Automática', 'Interior', 'Manual']) expect(markup).toContain(`>${label}</option>`);
+    expect(atmospherePatch({ exposure: { auto: true, mode: 'interior' } })).toEqual({
+      atmosphere: { exposure: { auto: true, mode: 'interior' } },
+    });
+    expect(atmospherePatch({ exposure: { auto: false, mode: 'manual' } })).toEqual({
+      atmosphere: { exposure: { auto: false, mode: 'manual' } },
+    });
   });
 });
 

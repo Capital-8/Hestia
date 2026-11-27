@@ -444,6 +444,34 @@ describe('Project.render — projeção estrita e hash canônico (T-V1-057/T-R14
     expect(renderSettingsHash(settings)).toBe('blake3:59aec54408d46a33605854ebc63dbfc89cf35424b3064639540e4c351b9718f7');
   });
 
+  it('modo de exposição interior é aditivo e o legado preserva o hash', () => {
+    const base = createEmptyProject();
+    const baseHash = renderSettingsHash(renderSettingsOf(base, {}, HOST));
+
+    const p = createEmptyProject();
+    p.render = renderOf(p, HOST);
+    p.render.atmosphere.exposure.mode = 'interior';
+    const interior = renderSettingsOf(p, {}, HOST);
+    expect(interior.atmosphere.exposure).toEqual({ auto: true, mode: 'interior', target: 0.18, ev: 0, adaptationSpeed: 2 });
+    expect(renderSettingsHash(interior)).not.toBe(baseHash);
+
+    // `auto` (padrão) não entra no fio: o hash volta ao antigo.
+    p.render.atmosphere.exposure.mode = 'auto';
+    const automatic = renderSettingsOf(p, {}, HOST);
+    expect(automatic.atmosphere.exposure).not.toHaveProperty('mode');
+    expect(renderSettingsHash(automatic)).toBe(baseHash);
+
+    // Projeto antigo com `auto: false` (sem `mode`) continua manual sem o campo novo.
+    const legacy = createEmptyProject();
+    legacy.render = renderOf(legacy, HOST);
+    legacy.render.atmosphere.exposure = { auto: false, target: 0.18, ev: 0, adaptationSpeed: 2 };
+    const normalized = renderOf(legacy, HOST);
+    expect(normalized.atmosphere.exposure.mode).toBe('manual');
+    const manual = renderSettingsOf(legacy, {}, HOST);
+    expect(manual.atmosphere.exposure).not.toHaveProperty('mode');
+    expect(manual.atmosphere.exposure.auto).toBe(false);
+  });
+
   it('migrar para o esquema atual não muda o schemaVersion (sem bump)', () => {
     expect(SCHEMA_VERSION).toBe(30);
     const p = migrateProject(fixture('fixtures/project.render.full.json'));

@@ -1,13 +1,52 @@
-//! Espelho em CPU da auto-exposição de `shaders/exposure.wgsl` (F2.6b): histograma de 64 bins em
-//! log2(L), percentis 40 %/99,5 %, EV-alvo e adaptação em log2.
+//! Espelho em CPU da auto-exposição de `shaders/exposure.wgsl` (F2.6b + ficha W52): histograma de
+//! 64 bins em log2(L) ponderado por uma gaussiana central, média entre P40 e P90 (rejeita altas
+//! luzes), EV-alvo, viés/teto por modo e adaptação em log2 assimétrica.
 //!
 //! Oráculo dos testes (unitários aqui e `tests/exposure.rs`). Não entra no caminho de render: a
 //! exposição roda na GPU. Qualquer mudança de número aqui exige a mesma mudança no WGSL.
 
+use render_core::settings::ExposureMode;
+
 use crate::params::{
-    EXPOSURE_ASYMMETRY, EXPOSURE_CALIBRATION, EXPOSURE_EV_LIMIT, EXPOSURE_KEY_OFFSET_STOPS, EXPOSURE_PCT_HIGH, EXPOSURE_PCT_LOW, HIST_BINS, HIST_LOG2_OFFSET,
-    HIST_LOG2_SCALE,
+    EXPOSURE_ASYMMETRY, EXPOSURE_CALIBRATION, EXPOSURE_CENTER_SIGMA, EXPOSURE_CENTER_WEIGHT_SCALE, EXPOSURE_EV_LIMIT, EXPOSURE_INTERIOR_BIAS_EV,
+    EXPOSURE_INTERIOR_EV_LIMIT, EXPOSURE_KEY_OFFSET_STOPS, EXPOSURE_PCT_HIGH, EXPOSURE_PCT_LOW, HIST_BINS, HIST_LOG2_OFFSET, HIST_LOG2_SCALE,
 };
+
+/// Peso gaussiano central de um pixel, em inteiro `1…64` (espelho de `center_weight` do WGSL).
+///
+/// Coordenadas normalizadas por meia-largura/altura: o centro pesa a escala cheia e o canto
+/// `exp(−4)` dela. `max(1, …)` mantém a cauda contada, como no shader.
+#[must_use]
+pub fn center_weight(px: u32, py: u32, width: u32, height: u32) -> u32 {
+    let half_w = width.max(1) as f32 * 0.5;
+    let half_h = height.max(1) as f32 * 0.5;
+    let x = (px as f32 + 0.5 - half_w) / half_w;
+    let y = (py as f32 + 0.5 - half_h) / half_h;
+    let r2 = x * x + y * y;
+    let weight = (-r2 / (2.0 * EXPOSURE_CENTER_SIGMA * EXPOSURE_CENTER_SIGMA)).exp() * EXPOSURE_CENTER_WEIGHT_SCALE;
+    (weight + 0.5).floor().max(1.0) as u32
+}
+
+/// Viés de EV do modo (ficha W52): `interior` clareia 1 EV; os demais não desviam.
+#[must_use]
+pub fn mode_bias_ev(mode: ExposureMode) -> f32 {
+    if mode == ExposureMode::Interior {
+        EXPOSURE_INTERIOR_BIAS_EV
+    } else {
+        0.0
+    }
+}
+
+/// Teto de compensação do modo: `interior` usa no máximo `EXPOSURE_INTERIOR_EV_LIMIT`, sem nunca
+/// ultrapassar o limite base (que a noite já reduz).
+#[must_use]
+pub fn mode_ev_limit(mode: ExposureMode, base: f32) -> f32 {
+    if mode == ExposureMode::Interior {
+        base.min(EXPOSURE_INTERIOR_EV_LIMIT)
+    } else {
+        base
+    }
+}
 
 /// Histograma de um frame: contagem por bin e faixa exata de log2(L) observada (mínimo e máximo).
 #[derive(Debug, Clone, PartialEq)]
@@ -24,7 +63,7 @@ pub struct ExposureSolve {
     pub multiplier: f32,
     /// EV efetivo registrado (`exposureEv`), na convenção do manual: `−log2(1,2·multiplicador)`.
     pub ev: f32,
-    /// Média log2 da luminância (entre os percentis 40 % e 99,5 %); `None` sem pixel válido.
+    /// Média log2 da luminância (entre os percentis 40 % e 90 %); `None` sem pixel válido.
     pub log2_mean: Option<f32>,
 }
 
@@ -78,13 +117,38 @@ impl Histogram {
             log2_max: f32::NEG_INFINITY,
         };
         for &rgb in pixels {
-            if let Some(log2_lum) = valid_log2_luminance(rgb) {
-                histogram.bins[bin_of_log2(log2_lum)] += 1;
-                histogram.log2_min = histogram.log2_min.min(log2_lum);
-                histogram.log2_max = histogram.log2_max.max(log2_lum);
-            }
+            histogram.push(rgb, 1);
         }
         histogram
+    }
+
+    /// Histograma de um frame com peso gaussiano central (ficha W52), espelho do `hist_main`.
+    /// `pixels` é lido na ordem de linhas; `width`/`height` dão as coordenadas normalizadas.
+    #[must_use]
+    pub fn from_frame(pixels: &[[f32; 3]], width: u32, height: u32) -> Self {
+        let mut histogram = Self {
+            bins: [0; HIST_BINS],
+            log2_min: f32::INFINITY,
+            log2_max: f32::NEG_INFINITY,
+        };
+        if width == 0 || height == 0 {
+            return Self::from_pixels(pixels);
+        }
+        for (index, &rgb) in pixels.iter().enumerate() {
+            let x = (index as u32) % width;
+            let y = (index as u32) / width;
+            histogram.push(rgb, center_weight(x, y, width, height));
+        }
+        histogram
+    }
+
+    fn push(&mut self, rgb: [f32; 3], weight: u32) {
+        if let Some(log2_lum) = valid_log2_luminance(rgb) {
+            let bin = bin_of_log2(log2_lum);
+            self.bins[bin] = self.bins[bin].saturating_add(weight);
+            self.log2_min = self.log2_min.min(log2_lum);
+            self.log2_max = self.log2_max.max(log2_lum);
+        }
     }
 
     /// Número de pixels válidos.
@@ -103,7 +167,8 @@ impl Histogram {
         Some(value.clamp(self.log2_min, self.log2_max))
     }
 
-    /// Média log2 entre os percentis 40 % e 99,5 % (`None` sem pixel válido).
+    /// Média log2 entre os percentis 40 % e 90 % (`None` sem pixel válido); a cauda acima de P90 é
+    /// descartada para fontes e janelas não dominarem a medição (ficha W52).
     #[must_use]
     pub fn log2_mean(&self) -> Option<f32> {
         let low = self.log2_percentile(EXPOSURE_PCT_LOW)?;
@@ -176,10 +241,16 @@ pub fn calibrated_ev_alvo(log2_mean: Option<f32>, target: f32, ev: f32) -> f32 {
 /// (`log2_mean = None`) a exposição segura o estado anterior e não há o que convergir.
 #[must_use]
 pub fn auto_exposure_adapting(applied_ev: f32, log2_mean: Option<f32>, target: f32, manual_ev: f32, limit: f32, threshold: f32) -> bool {
+    auto_exposure_adapting_mode(applied_ev, log2_mean, target, manual_ev, limit, threshold, 0.0)
+}
+
+/// Como [`auto_exposure_adapting`], somando o viés do modo (`mode_bias_ev`) ao alvo aplicado.
+#[must_use]
+pub fn auto_exposure_adapting_mode(applied_ev: f32, log2_mean: Option<f32>, target: f32, manual_ev: f32, limit: f32, threshold: f32, bias: f32) -> bool {
     if log2_mean.is_none() {
         return false;
     }
-    let target_ev = ev_alvo_limitado(log2_mean, target, manual_ev, limit) + EXPOSURE_KEY_OFFSET_STOPS;
+    let target_ev = ev_alvo_limitado(log2_mean, target, manual_ev, limit) + EXPOSURE_KEY_OFFSET_STOPS + bias;
     (applied_ev + target_ev).abs() > threshold
 }
 
@@ -211,17 +282,32 @@ pub fn adapt(target: f32, previous: Option<f32>, retention: f32) -> f32 {
     }
 }
 
-/// Solução completa de um frame. `previous` é o multiplicador do frame anterior (`None` no
-/// primeiro frame e em still, que mede só o próprio frame). Histograma vazio segura o anterior.
+/// Solução completa de um frame no modo auto (compatível com a API anterior). `previous` é o
+/// multiplicador do frame anterior (`None` no primeiro frame e em still, que mede só o próprio
+/// frame). Histograma vazio segura o anterior.
 #[must_use]
 pub fn solve(histogram: &Histogram, target: f32, ev: f32, previous: Option<f32>, retention: f32) -> ExposureSolve {
+    solve_mode(histogram, target, ev, previous, retention, ExposureMode::Auto, EXPOSURE_EV_LIMIT)
+}
+
+/// Solução de um frame no modo pedido (ficha W52): o viés e o teto vêm de [`mode_bias_ev`] e
+/// [`mode_ev_limit`]. A medição (`Histogram`) já é ponderada ao centro e sem a cauda superior.
+#[must_use]
+pub fn solve_mode(histogram: &Histogram, target: f32, ev: f32, previous: Option<f32>, retention: f32, mode: ExposureMode, limit: f32) -> ExposureSolve {
     let log2_mean = histogram.log2_mean();
+    let bias = mode_bias_ev(mode);
     if histogram.total() == 0 {
-        let held = previous.unwrap_or_else(|| multiplier_of_ev_alvo(calibrated_ev_alvo(None, target, ev)));
+        let held = previous.unwrap_or_else(|| multiplier_of_ev_alvo(calibrated_ev_alvo_mode(None, target, ev, limit, bias)));
         return finish(held, None);
     }
-    let wanted = multiplier_of_ev_alvo(calibrated_ev_alvo(log2_mean, target, ev));
+    let wanted = multiplier_of_ev_alvo(calibrated_ev_alvo_mode(log2_mean, target, ev, limit, bias));
     finish(adapt(wanted, previous, retention), log2_mean)
+}
+
+/// EV-alvo calibrado com limite e viés de modo (o passe aplica esta forma).
+#[must_use]
+pub fn calibrated_ev_alvo_mode(log2_mean: Option<f32>, target: f32, ev: f32, limit: f32, bias: f32) -> f32 {
+    ev_alvo_limitado(log2_mean, target, ev, limit) + EXPOSURE_KEY_OFFSET_STOPS + bias
 }
 
 fn finish(multiplier: f32, log2_mean: Option<f32>) -> ExposureSolve {
@@ -374,6 +460,76 @@ mod tests {
         let solved = solve(&black, 0.18, 0.0, Some(0.5), 0.9);
         assert_eq!(solved.multiplier, 0.5);
         assert_eq!(solved.log2_mean, None);
+    }
+
+    #[test]
+    fn peso_central_gaussiano_tem_literais() {
+        // 5×5: centro (2,2) em r² = 0 ⇒ 64; aresta (2,0) em r² = 0,64 ⇒ exp(−1,28)·64 = 17,79
+        // ⇒ 18; canto (0,0) em r² = 1,28 ⇒ exp(−2,56)·64 = 4,95 ⇒ 5.
+        assert_eq!(center_weight(2, 2, 5, 5), 64);
+        assert_eq!(center_weight(2, 0, 5, 5), 18);
+        assert_eq!(center_weight(0, 0, 5, 5), 5);
+        // A soma dos 25 pesos do frame 5×5 é 580 (literais acima repetidos nas linhas/colunas).
+        let histogram = Histogram::from_frame(&[[0.18, 0.18, 0.18]; 25], 5, 5);
+        assert_eq!(histogram.total(), 580);
+    }
+
+    #[test]
+    fn cinco_por_cento_de_pixels_cem_vezes_mais_brilhantes_nao_movem_o_ev() {
+        // 400 pixels: 380 em 0,18 e 20 (5 %) em 18,0 (100×). P90 continua na faixa normal;
+        // o P99,5 antigo cairia nas altas luzes e deslocaria a média em > 6 stops.
+        let mut pixels = vec![[0.18_f32; 3]; 400];
+        for pixel in pixels.iter_mut().take(20) {
+            *pixel = [18.0, 18.0, 18.0];
+        }
+        let lit = Histogram::from_pixels(&pixels);
+        let clean = Histogram::from_pixels(&vec![[0.18_f32; 3]; 400]);
+        let retention = retention(2.0, EXPOSURE_FRAME_DT_S);
+        let with_lights = solve(&lit, 0.18, 0.0, None, retention);
+        let without = solve(&clean, 0.18, 0.0, None, retention);
+        assert!(
+            (with_lights.ev - without.ev).abs() <= 0.3,
+            "EV com altas luzes {} vs sem {}",
+            with_lights.ev,
+            without.ev
+        );
+        // O frame uniforme 0,18 registra só a calibração: EV = −1,34 (literal).
+        assert!((without.ev + 1.34).abs() <= EPS_EV, "EV {}", without.ev);
+        // Prova da rejeição: P99,5 está ~6,44 stops acima do P90 (log2(100) = 6,64).
+        let p90 = lit.log2_percentile(0.90).expect("P90");
+        let p995 = lit.log2_percentile(0.995).expect("P99,5");
+        assert!(p995 - p90 > 6.0, "P99,5 {p995} vs P90 {p90}");
+        // A média antiga (P40…P99,5) ficaria ~3,32 stops acima da nova (P40…P90): antes, o EV
+        // mudava > 2; a ficha exige ≤ 0,3 com a cauda rejeitada.
+        let media_antiga = (lit.log2_percentile(0.40).expect("P40") + p995) * 0.5;
+        let media_nova = lit.log2_mean().expect("média nova");
+        assert!(media_antiga - media_nova > 2.0, "antiga {media_antiga} vs nova {media_nova}");
+    }
+
+    #[test]
+    fn modos_aplicam_vies_e_teto_com_literais() {
+        let retention = retention(2.0, EXPOSURE_FRAME_DT_S);
+        let histogram = Histogram::from_pixels(&[[0.18, 0.18, 0.18]; 16]);
+        // Interior: viés de +1 EV além da calibração ⇒ EV registrado −2,34.
+        let interior = solve_mode(&histogram, 0.18, 0.0, None, retention, ExposureMode::Interior, 5.0);
+        assert!((interior.ev + 2.34).abs() <= EPS_EV, "EV interior {}", interior.ev);
+        assert_eq!(mode_bias_ev(ExposureMode::Interior), 1.0);
+        assert_eq!(mode_ev_limit(ExposureMode::Interior, 5.0), 3.0);
+
+        // Cena 10,813781 EV abaixo do alvo: auto limita em 5 EV (EV −6,34); interior limita em 3
+        // (EV −5,34), com o viés de +1 e a calibração de +1,34.
+        let dark = Histogram::from_pixels(&[[0.0001, 0.0001, 0.0001]; 16]);
+        let auto = solve_mode(&dark, 0.18, 0.0, None, retention, ExposureMode::Auto, 5.0);
+        let capped = solve_mode(&dark, 0.18, 0.0, None, retention, ExposureMode::Interior, 3.0);
+        assert!((auto.ev + 6.34).abs() <= EPS_EV, "EV auto {}", auto.ev);
+        assert!((capped.ev + 5.34).abs() <= EPS_EV, "EV interior {}", capped.ev);
+
+        // Manual não mede: sem viés e com o teto base (o passe nem roda).
+        assert!(!ExposureMode::Manual.is_auto());
+        assert_eq!(mode_bias_ev(ExposureMode::Manual), 0.0);
+        assert_eq!(mode_ev_limit(ExposureMode::Manual, 5.0), 5.0);
+        // A noite já reduz o limite; o interior nunca o aumenta.
+        assert_eq!(mode_ev_limit(ExposureMode::Interior, 1.0), 1.0);
     }
 
     #[test]

@@ -37,7 +37,7 @@ use render_core::validate::SceneWarning;
 use render_core::{Bvh, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
 use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
-use render_post::exposure_cpu::auto_exposure_adapting;
+use render_post::exposure_cpu::{auto_exposure_adapting_mode, mode_bias_ev, mode_ev_limit};
 use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
 use render_post::motion_blur::{MotionBlurInputs, MotionBlurOutputs, MotionBlurParams, MotionBlurPass};
 use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M, TAA_HALTON_SAMPLES};
@@ -169,6 +169,13 @@ pub struct FrameStats {
 #[must_use]
 pub const fn frame_settling(clouds: bool, exposure: bool, temporal_warmup: u32) -> bool {
     clouds || exposure || temporal_warmup > 0
+}
+
+/// Limite de EV-alvo do frame: interpola do teto noturno ao diurno e, no modo interior, aplica o
+/// teto menor da ficha W52 (`EXPOSURE_INTERIOR_EV_LIMIT`).
+fn exposure_ev_limit_for(mode: render_core::settings::ExposureMode, daylight: f32) -> f32 {
+    let base = EXPOSURE_NIGHT_EV_LIMIT + (EXPOSURE_EV_LIMIT - EXPOSURE_NIGHT_EV_LIMIT) * daylight;
+    mode_ev_limit(mode, base)
 }
 
 /// Frame renderizado: LDR RGBA8 (sRGB codificado pelo tonemap desde a W36) + estatísticas.
@@ -1820,7 +1827,8 @@ impl FrameGraph {
             ExposureFrame::Still { frozen_ev } => frozen_ev,
             ExposureFrame::Preview => None,
         };
-        let auto_exposure = settings.atmosphere.exposure.auto;
+        let exposure_mode = settings.atmosphere.exposure.effective_mode();
+        let auto_exposure = exposure_mode.is_auto();
         // W14a/W21b: decide os nós de pós antes de montar o uniform (a grade assume saturação/vinheta
         // e o DOF/motion blur dependem do preset).
         let pos = passes_de_pos(settings, plan.tier);
@@ -1847,7 +1855,7 @@ impl FrameGraph {
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
-        let exposure_ev_limit = EXPOSURE_NIGHT_EV_LIMIT + (EXPOSURE_EV_LIMIT - EXPOSURE_NIGHT_EV_LIMIT) * daylight;
+        let exposure_ev_limit = exposure_ev_limit_for(exposure_mode, daylight);
         if auto_exposure {
             self.exposure.update(&self.gpu.queue, {
                 let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
@@ -2556,13 +2564,14 @@ impl FrameGraph {
         let exposure_settling = !still
             && auto_exposure
             && exposure_readback.is_none_or(|(ev, log2_mean)| {
-                auto_exposure_adapting(
+                auto_exposure_adapting_mode(
                     ev,
                     log2_mean,
                     settings.atmosphere.exposure.target as f32,
                     settings.atmosphere.exposure.ev as f32,
                     exposure_ev_limit,
                     EXPOSURE_SETTLE_EV,
+                    mode_bias_ev(exposure_mode),
                 )
             });
         let gi_settling = ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling);
@@ -2949,6 +2958,17 @@ mod tests {
         }
         assert_eq!(PASS_ORDER.len(), 18);
         assert_eq!(PASS_ORDER[17], "encode");
+    }
+
+    #[test]
+    fn limite_de_exposicao_interior_tem_literais() {
+        use render_core::settings::ExposureMode;
+        // Dia (daylight 1) e noite (0): auto vai de 1 a 5 EV; interior limita em 3 e nunca aumenta a noite.
+        assert_eq!(exposure_ev_limit_for(ExposureMode::Auto, 1.0), 5.0);
+        assert_eq!(exposure_ev_limit_for(ExposureMode::Auto, 0.0), 1.0);
+        assert_eq!(exposure_ev_limit_for(ExposureMode::Interior, 1.0), 3.0);
+        assert_eq!(exposure_ev_limit_for(ExposureMode::Interior, 0.0), 1.0);
+        assert_eq!(exposure_ev_limit_for(ExposureMode::Manual, 1.0), 5.0);
     }
 
     #[test]

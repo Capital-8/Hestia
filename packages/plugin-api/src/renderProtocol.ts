@@ -236,7 +236,7 @@ export interface SkyboxSettings { file: string | null; rotation: number; brightn
 export interface SkySettings {
   mode: SkyMode; updateInterval: number; horizonPlate: HorizonPlate; horizonRotation: number; skybox: SkyboxSettings;
 }
-export interface ExposureSettings { auto: boolean; target: number; ev: number; adaptationSpeed: number }
+export interface ExposureSettings { auto: boolean; mode?: 'auto' | 'interior' | 'manual'; target: number; ev: number; adaptationSpeed: number }
 export interface GradeSettings {
   autoContrast: boolean; saturation: number; colorTemperature: number; colorTemperatureStrength: number;
   vignette: number; bloom: number; lensFlare: number; chromaticAberration: number;
