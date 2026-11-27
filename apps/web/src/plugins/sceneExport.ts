@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { isComponent, meshHashOf, parseSlot, slotDeComponente, type Material, type Project, type SobreposicoesDe } from '@hestia/model';
+import { isComponent, meshHashOf, metalDoMaterial, parseSlot, slotDeComponente, type Material, type Project, type SobreposicoesDe } from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
@@ -152,9 +152,6 @@ export interface TexturasDaCena {
   procedurais?: boolean;
 }
 
-/** Grampeia em 0..1 (limites do contrato para `gloss` e `metalness`; `aparencia` vem de arquivo do usuário). */
-const entreZeroEUm = (x: number): number => Math.min(1, Math.max(0, x));
-
 /** Número finito da aparência; qualquer outra coisa (ausente, `NaN`, infinito) conta como ausente. */
 const numeroDaAparencia = (x: number | undefined): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
 
@@ -162,17 +159,17 @@ const numeroDaAparencia = (x: number | undefined): number | undefined => (typeof
  * Propriedades PBR do contrato que o 3D usa (`Materiais3D.face`, `materiais3d.ts:135`): `aparencia.rugosidade` é a
  * `roughness` do `MeshStandardMaterial` e o contrato guarda o brilho complemento dela; ausente, a rugosidade do 3D é
  * `1 − gloss·0,75` e o contrato leva `gloss = 0,75·gloss` para o sidecar (`1 − gloss`) igualar o 3D — a regra única é
- * `glossDoContrato` (`resolverMaterial.ts`, W9r). `aparencia.metal` é o `metalness`; a opacidade é a do material, como
- * no 3D. Ausente de aparência = comportamento anterior, exceto o `gloss` (W9r).
+ * `glossDoContrato` (`resolverMaterial.ts`, W9r). `aparencia.metal` é o `metalness`; na falta dela, material da categoria
+ * metal recebe 1 (W50, `metalDoMaterial`); a opacidade é a do material, como no 3D.
  */
 export function propriedadesPbr(m: Material): Pick<SceneMaterial, 'gloss' | 'opacity' | 'metalness' | 'alphaMode'> {
   const a = m.aparencia;
   const rugosidade = numeroDaAparencia(a?.rugosidade);
-  const metal = numeroDaAparencia(a?.metal);
+  const metal = metalDoMaterial(m);
   return {
     gloss: glossDoContrato(m.gloss, rugosidade),
     opacity: m.opacity,
-    ...(metal === undefined ? {} : { metalness: entreZeroEUm(metal) }),
+    ...(metal !== 0 || numeroDaAparencia(a?.metal) !== undefined ? { metalness: metal } : {}),
     // W48: opacidade < 1 é transparência no glTF; o padrão do contrato é `opaque`, então o vidro precisa de `blend`.
     ...(m.opacity < 1 ? { alphaMode: 'blend' as const } : {}),
   };

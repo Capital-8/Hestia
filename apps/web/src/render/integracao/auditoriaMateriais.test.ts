@@ -93,6 +93,28 @@ describe('W48 — vidro: hoje chega opaco (opacity < 1 sem alphaMode)', () => {
   });
 });
 
+describe('W50 — categoria metal chega com metalness 1 e a auditoria passa', () => {
+  it('aço, alumínio, perfil, telha metálica e cobre escovado com metalness 1 não têm achado', () => {
+    const metais: Array<[string, string]> = [
+      ['mat_aco', 'Aço'],
+      ['mat_aluminio', 'Alumínio'],
+      ['mat_perfil', 'Perfil de aço'],
+      ['mat_telha_metalica', 'Telha metálica'],
+      ['comp_aluminio', 'Alumínio Escovado'],
+      ['comp_cobre', 'Bronze / Cobre'],
+    ];
+    for (const [id, name] of metais) {
+      expect(categoriaDeMaterial({ id, name })).toBe('metal');
+      expect(codigos([material(id, name, { metalness: 1 })])).toEqual([]);
+    }
+  });
+
+  it('bronze/cobre é metal pela categoria explícita mesmo com nome neutro', () => {
+    expect(categoriaDeMaterial({ id: 'comp_x', name: 'Acabamento 12', category: 'metal' })).toBe('metal');
+    expect(categoriaDeMaterial({ id: 'comp_y', name: 'Acabamento 13', category: 'other' })).toBe('outro');
+  });
+});
+
 describe('W48 — metal precisa de metalness ~1', () => {
   const aco = material('mat_aco', 'Aço', { color: '#7b8189', gloss: 0.45 });
 

@@ -78,6 +78,25 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
     expect(resolverMaterial(semProjeto, { tipo: 'componente', materialId: 'sumiu' })).toBeNull();
   });
 
+  it('W50: acabamento de metal da biblioteca chega com metalness 1 (alumínio e cobre)', () => {
+    const c = ctx({
+      componentes: {
+        comp_aluminio: matBase('comp_aluminio', '#b9bec4', 0.78, { name: 'Alumínio Escovado' }),
+        comp_cobre: matBase('comp_cobre', '#b47a4c', 0.78, { name: 'Bronze / Cobre' }),
+      },
+    });
+    // Literais do cena.json do projeto de teste (gloss = 0,75 × 0,78 = 0,585) + metalness 1 (W50).
+    expect(resolverMaterial(c, { tipo: 'componente', materialId: 'comp_aluminio' })!.scene).toEqual({
+      id: 'comp_aluminio',
+      name: 'Alumínio Escovado',
+      color: '#b9bec4',
+      gloss: 0.585,
+      opacity: 1,
+      metalness: 1,
+    });
+    expect(resolverMaterial(c, { tipo: 'componente', materialId: 'comp_cobre' })!.scene.metalness).toBe(1);
+  });
+
   it('bloco m1 sem UV e de dois lados: id m1#nu#ds, sem textures e doubleSided', () => {
     const r = resolverMaterial(ctx(), { tipo: 'bloco', assetId: 'fa1', fmIndex: 0, semUv: true, duplaFace: true })!;
     expect(r.id).toBe('m1#nu#ds');

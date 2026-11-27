@@ -1,5 +1,6 @@
 import type { SceneMaterial } from '@hestia/plugin-api';
 import { blake3OfText } from './blake3.ts';
+import { ehMaterialMetal } from './categoriaMaterial.ts';
 import type { FurnitureAsset, FurnitureMaterial } from './furniture/types.ts';
 import type { Material } from './types.ts';
 
@@ -149,6 +150,15 @@ function fonteDaImagem(imagemId: string): FonteTextura {
   return imagemId.startsWith('proc:') || imagemId.startsWith('basica:') ? { tipo: 'procedural', receita: imagemId } : { tipo: 'catalogo', imagemId };
 }
 
+/**
+ * Metal do contrato: `aparencia.metal` explícito manda (mesmo 0); sem ele, material da categoria metal chega ao 3D
+ * como metal e no contrato recebe `metalness` 1 (W50: aço, alumínio, perfil, telha metálica e acabamentos de metal).
+ */
+export function metalDoMaterial(m: Material): number {
+  if (finito(m.aparencia?.metal)) return clamp01(m.aparencia!.metal!);
+  return ehMaterialMetal(m) ? 1 : 0;
+}
+
 /** Texturas e mapeamento de um `Material` do modelo (catálogo/procedural), se ele pede textura. */
 function texturaDoMaterial(m: Material): Pick<MaterialUnico, 'texturas' | 'mapeamento' | 'proveniencia'> {
   const t = m.aparencia?.textura;
@@ -163,7 +173,8 @@ function texturaDoMaterial(m: Material): Pick<MaterialUnico, 'texturas' | 'mapea
 
 /**
  * Adaptador (1): `Material` do projeto. `aparencia.rugosidade` e `aparencia.metal` entram como no 3D/W9j
- * (`roughness` → `rugosidade`; `metalness` → `metal`); a cor continua sendo `m.color` (a cor da aparência é outra ficha).
+ * (`roughness` → `rugosidade`; `metalness` → `metal`); sem elas, a categoria metal define `metal` 1 (W50). A cor
+ * continua sendo `m.color` (a cor da aparência é outra ficha).
  */
 export function deMaterialDoProjeto(m: Material): MaterialUnico {
   const t = texturaDoMaterial(m);
@@ -172,7 +183,7 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
     cor: m.color,
     gloss: m.gloss,
     ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
-    metal: finito(m.aparencia?.metal) ? clamp01(m.aparencia!.metal!) : 0,
+    metal: metalDoMaterial(m),
     opacidade: m.opacity,
     duplaFace: false,
     normalEscala: 1,
@@ -188,7 +199,7 @@ export function deMaterialDeComponente(m: Material): MaterialUnico {
     cor: m.color,
     gloss: m.gloss,
     ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
-    metal: finito(m.aparencia?.metal) ? clamp01(m.aparencia!.metal!) : 0,
+    metal: metalDoMaterial(m),
     opacidade: m.opacity,
     duplaFace: false,
     normalEscala: 1,

@@ -138,16 +138,27 @@ describe('B2.2 — adaptadores', () => {
     expect(deMaterialDoProjeto({ ...aco, aparencia: { textura: { imagemId: 'proc:tijolo', escalaMetros: 1, rotacao: 0, deslocamento: [0, 0], repetir: true } } }).proveniencia).toBe('procedural');
   });
 
-  it('sem aparencia: sem rugosidade, metal 0, sem texturas (comportamento anterior)', () => {
+  it('sem aparencia: sem rugosidade, metal 1 para aço (W50), sem texturas', () => {
     const u = deMaterialDoProjeto(aco);
     expect('rugosidade' in u).toBe(false);
-    expect(u.metal).toBe(0);
+    expect(u.metal).toBe(1);
     expect(u.texturas).toEqual({});
     expect(u.proveniencia).toBe('cor-simples');
   });
 
+  it('W50: categoria metal sem aparencia ⇒ metal 1; dielétrico continua 0; aparencia.metal explícito manda', () => {
+    expect(deMaterialDoProjeto({ ...aco, id: 'mat_aco', name: 'Aço' }).metal).toBe(1);
+    expect(deMaterialDoProjeto({ ...aco, id: 'mat_aluminio', name: 'Alumínio' }).metal).toBe(1);
+    expect(deMaterialDoProjeto({ ...aco, id: 'mat_tinta', name: 'Tinta branca' }).metal).toBe(0);
+    expect(deMaterialDoProjeto({ ...aco, id: 'mat_madeira', name: 'Madeira' }).metal).toBe(0);
+    // Espelho declara 0,95 na biblioteca; o explícito vence o padrão da categoria.
+    expect(deMaterialDoProjeto({ ...aco, id: 'mat_espelho_prata', name: 'Espelho Prata', aparencia: { metal: 0.95 } }).metal).toBe(0.95);
+    // `category` explícita (blocos/biblioteca) também vale, mesmo com nome neutro.
+    expect(deMaterialDoProjeto({ ...aco, id: 'mat_x', name: 'Metal escovado', category: 'metal' }).metal).toBe(1);
+  });
+
   it('componente: mesma leitura, proveniência procedural quando não há textura', () => {
-    const u = deMaterialDeComponente({ ...aco, id: 'comp_corpo', color: '#c9a176', gloss: 0.25 });
+    const u = deMaterialDeComponente({ ...aco, id: 'comp_corpo', name: 'Corpo', color: '#c9a176', gloss: 0.25 });
     expect(u).toMatchObject({ cor: '#c9a176', gloss: 0.25, metal: 0, proveniencia: 'procedural' });
   });
 

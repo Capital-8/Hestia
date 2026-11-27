@@ -3,26 +3,18 @@
  *
  * A cena do app não carrega a classe do material (`identidade.classe`) nem o papel de componente: o contrato só tem
  * `id`, `name`, `color`, `gloss`, `opacity`, `metalness?`, `alphaMode?`, `textures` e `textureMapping`. A categoria é
- * inferida do id/nome com a mesma lista usada no relatório `docs/render/W48-auditoria-materiais.md`; as regras olham
- * só valores físicos do contrato, então rodam em Node sem GPU e sem o projeto aberto.
+ * inferida pelo helper único de `@hestia/model` (`categoriaMaterial.ts`: `Material.category` ou id/nome) com a mesma
+ * lista usada no relatório `docs/render/W48-auditoria-materiais.md`; as regras olham só valores físicos do contrato,
+ * então rodam em Node sem GPU e sem o projeto aberto.
  *
  * Convenções do render: `roughness = 1 − gloss` com piso `2e-4` (`render-raster material.rs`), cor `#rrggbb` sRGB
  * decodificada pela EOTF exata, metal é `metalness` glTF e a transparência de um vidro é `opacity < 1` **com**
  * `alphaMode: blend` (sem o modo, o padrão do contrato é `opaque`).
  */
 import type { SceneMaterial } from '@hestia/plugin-api';
+import { categoriaDeMaterial, type CategoriaMaterial } from '@hestia/model';
 
-/** Categoria inferida do material (não é persistida: o fio perde a classe da biblioteca). */
-export type CategoriaMaterial =
-  | 'vidro'
-  | 'metal'
-  | 'madeira'
-  | 'pedra'
-  | 'concreto'
-  | 'ceramicaPolida'
-  | 'ceramica'
-  | 'tinta'
-  | 'outro';
+export { categoriaDeMaterial, type CategoriaMaterial } from '@hestia/model';
 
 /** Código estável de cada regra (ordem fixa na saída e no resumo). */
 export type CodigoAchado =
@@ -93,32 +85,6 @@ const CODIGOS: readonly CodigoAchado[] = [
   'textura_sem_mapeamento',
   'escala_textura_fora',
 ];
-
-/** Regras de categoria, na ordem: vidro antes de metal (espelho é metal, não vidro) e polido antes de cerâmica. */
-const REGRAS_DE_CATEGORIA: ReadonlyArray<readonly [CategoriaMaterial, RegExp]> = [
-  ['vidro', /vidro|\bglass\b/],
-  ['metal', /(^|[^a-z])aco([^a-z]|$)|aluminio|metal|inox|espelho|perfil/],
-  ['madeira', /madeira|carvalho|freijo|nogueira|cumaru|wood/],
-  ['pedra', /marmore|granito|pedra|stone/],
-  ['concreto', /concreto|concrete/],
-  ['ceramicaPolida', /porcelanato|quartzo|calacatta|polido|polida/],
-  ['ceramica', /ceramic|ceramica|tijolo|tijolinho|bloco/],
-  ['tinta', /(^|[^a-z])laca([^a-z]|$)|tinta|paint/],
-];
-
-/** Minúsculas e sem acento, para casar ids (`mat_aco`) e nomes localizados (`Aço`) com a mesma regra. */
-function normalizar(texto: string): string {
-  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
-
-/** Categoria inferida do id + nome do material do fio. */
-export function categoriaDeMaterial(m: Pick<SceneMaterial, 'id' | 'name'>): CategoriaMaterial {
-  const texto = normalizar(`${m.id} ${m.name}`);
-  for (const [categoria, regra] of REGRAS_DE_CATEGORIA) {
-    if (regra.test(texto)) return categoria;
-  }
-  return 'outro';
-}
 
 /** `roughness` que o raster usa: `1 − gloss` grampeado, com o piso `2e-4`. */
 export function rugosidadeDoContrato(gloss: number): number {
