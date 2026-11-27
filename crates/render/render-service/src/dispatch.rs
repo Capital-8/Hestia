@@ -564,6 +564,19 @@ impl Dispatch {
         outcome
     }
 
+    /// Sessão NOVA na mesma conexão (`welcome` com `resumed: false`, ex.: o app trocou de projeto e
+    /// reabriu o Render sem reconectar). Zera o que é por sessão: a câmera (senão as revisões novas,
+    /// que recomeçam em 1, são ignoradas como antigas), os settings, os overrides e a fase — a cena
+    /// e os settings novos chegam em seguida. Bug do teste no app (2026-11-26): o 1º quadro nunca vinha.
+    pub fn begin_session(&mut self, now_ms: u64) {
+        self.camera = CameraGate::default();
+        self.camera.rebase(now_ms);
+        self.settings = SettingsState::new();
+        self.overrides = OverrideStore::new();
+        self.phase = SessionPhase::AwaitingScene;
+        self.first_scene = false;
+    }
+
     /// Encerra o job quando a conexão cai (`A1-RR`). Mesmo terminal de [`Self::finish_job`]: os
     /// deltas já acked são aplicados; sem peer, um `resync` fica para o próximo `scene.resync`
     /// disparado pela cena (`base_revision_mismatch`), nunca para um job preso.

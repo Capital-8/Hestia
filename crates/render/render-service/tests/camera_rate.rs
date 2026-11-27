@@ -211,3 +211,14 @@ fn delta_bufferizado_nao_antecipa_a_fase() {
     assert_eq!(state.revision(), 2);
     assert_eq!(dispatch.phase(), SessionPhase::Preview);
 }
+
+/// Teste no app (2026-11-26): o Render reaberto em outro projeto na MESMA conexão (welcome novo,
+/// `resumed: false`) ignorava toda câmera nova (revisões recomeçam em 1) e nunca mostrava o 1º quadro.
+#[test]
+fn sessao_nova_na_mesma_conexao_aceita_camera_desde_a_revisao_1() {
+    let mut dispatch = Dispatch::new(0);
+    assert_eq!(dispatch.on_camera(update(500, 1.0), 0), CameraDecision::Applied { revision: 500 });
+    dispatch.begin_session(1_000);
+    assert_eq!(dispatch.phase(), render_service::dispatch::SessionPhase::AwaitingScene);
+    assert_eq!(dispatch.on_camera(update(1, 2.0), 1_000), CameraDecision::Applied { revision: 1 });
+}

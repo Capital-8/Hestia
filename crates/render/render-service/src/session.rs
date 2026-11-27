@@ -805,6 +805,10 @@ fn dispatch_message(
             if !dispatch.heartbeat.set_interval_ms(u64::from(welcome.heartbeat_ms)) {
                 logger.warn("session", "welcome.heartbeatMs fora da faixa; mantendo 5 s");
             }
+            // Sessão nova na mesma conexão: nada da sessão anterior pode valer (câmera, settings, fase).
+            if !welcome.resumed && dispatch.phase() != SessionPhase::AwaitingScene {
+                dispatch.begin_session(now);
+            }
             dispatch.set_camera_mode(welcome.camera_mode);
             logger.info(
                 "session",
