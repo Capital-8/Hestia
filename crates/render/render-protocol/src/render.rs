@@ -290,6 +290,22 @@ pub struct SkySettings {
     pub skybox: SkyboxSettings,
 }
 
+/// Modo da exposição (ficha W52): aditivo ao legado `auto`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExposureMode {
+    Auto,
+    Interior,
+    Manual,
+}
+
+impl ExposureMode {
+    #[must_use]
+    pub fn is_auto(self) -> bool {
+        !matches!(self, Self::Manual)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExposureSettings {
@@ -297,6 +313,9 @@ pub struct ExposureSettings {
     pub target: f64,
     pub ev: f64,
     pub adaptation_speed: f64,
+    /// Aditivo (ficha W52): ausente = derivado de `auto`; o hash antigo não muda.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ExposureMode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -472,6 +491,14 @@ impl RenderSettings {
         range("exposure.target", a.exposure.target, 0.05, 0.95)?;
         range("exposure.ev", a.exposure.ev, -5.0, 5.0)?;
         range("exposure.adaptationSpeed", a.exposure.adaptation_speed, 0.1, 10.0)?;
+        if let Some(mode) = a.exposure.mode {
+            if mode.is_auto() != a.exposure.auto {
+                return Err(ProtocolError::invalid_settings(format!(
+                    "settings.exposure.mode = {mode:?} requires auto = {}",
+                    mode.is_auto()
+                )));
+            }
+        }
 
         range("grade.saturation", a.grade.saturation, 0.0, 2.0)?;
         range("grade.colorTemperature", a.grade.color_temperature, 2000.0, 12_000.0)?;

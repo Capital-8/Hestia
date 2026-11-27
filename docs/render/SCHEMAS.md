@@ -157,6 +157,7 @@ canônico (chaves ordenadas, números em forma canônica; ver CONTRATO-CENA §5.
 | Campo | Tipo | Unidade | Faixa | Default |
 |---|---|---|---:|---:|
 | `exposure.auto` | boolean | — | — | `true` |
+| `exposure.mode` | `auto`/`interior`/`manual` | — | — | `auto` (aditivo; ausente = legado de `auto`) |
 | `exposure.target` | number | luminância alvo | 0.05…0.95 | 0.18 |
 | `exposure.ev` | number | EV | −5…+5 | 0 |
 | `exposure.adaptationSpeed` | number | 1/s | 0.1…10 | 2.0 |

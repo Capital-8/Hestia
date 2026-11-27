@@ -116,6 +116,7 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   inRange('atmosphere.exposure.ev', exp.ev, -5, 5, out);
   inRange('atmosphere.exposure.adaptationSpeed', exp.adaptationSpeed, 0.1, 10, out);
   if (typeof exp.auto !== 'boolean') out.push(issue('invalid_settings', 'atmosphere.exposure.auto', 'booleano'));
+  if (exp.mode !== undefined) oneOf('atmosphere.exposure.mode', exp.mode, ['auto', 'interior', 'manual'], out);
   inRange('atmosphere.grade.saturation', grade.saturation, 0, 2, out);
   inRange('atmosphere.grade.colorTemperature', grade.colorTemperature, 2000, 12000, out);
   inRange('atmosphere.grade.colorTemperatureStrength', grade.colorTemperatureStrength, 0, 1, out);

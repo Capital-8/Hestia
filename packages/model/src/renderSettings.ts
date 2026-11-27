@@ -38,6 +38,7 @@ export type RenderTextureQuality = 'auto' | '2k' | '4k' | '8k';
 export type RenderSkyMode = 'cubemap' | 'screen' | 'hq';
 export type RenderHorizonPlate = 'off' | 'white' | 'desert' | 'forest' | 'mountains' | 'site' | 'town' | 'urban' | 'whiteGround';
 export type RenderGroundMode = 'project' | 'plane' | 'none';
+export type RenderExposureMode = 'auto' | 'interior' | 'manual';
 export type RenderFormat = 'png' | 'exr';
 /**
  * Amostras da captura (W35a): `0` = auto (legado) ou inteiro de 1 a 65 536. O enum antigo
@@ -104,6 +105,11 @@ export interface RenderSkySettings {
 
 export interface RenderExposureSettings {
   auto: boolean;
+  /**
+   * Modo da exposição (ficha W52): `interior` mantém a medição automática com +1 EV e teto menor;
+   * `manual` desliga o passe. Ausente equivale ao legado (`auto` liga/desliga) e não muda o hash.
+   */
+  mode?: RenderExposureMode;
   target: number;
   ev: number;
   adaptationSpeed: number;
@@ -324,7 +330,7 @@ export const DEFAULT_RENDER_WIND: RenderWindSettings = { strength: 0.3, directio
 export const DEFAULT_RENDER_FOG: RenderFogSettings = { density: 0, height: 50, steps: 0 };
 export const DEFAULT_RENDER_SKYBOX: RenderSkybox = { file: null, rotation: 0, brightness: 1, sunFromBrightest: true };
 export const DEFAULT_RENDER_SKY: RenderSkySettings = { mode: 'cubemap', updateInterval: 0.1, horizonPlate: 'off', horizonRotation: 0, skybox: DEFAULT_RENDER_SKYBOX };
-export const DEFAULT_RENDER_EXPOSURE: RenderExposureSettings = { auto: true, target: 0.18, ev: 0, adaptationSpeed: 2 };
+export const DEFAULT_RENDER_EXPOSURE: RenderExposureSettings = { auto: true, mode: 'auto', target: 0.18, ev: 0, adaptationSpeed: 2 };
 export const DEFAULT_RENDER_GRADE: RenderGradeSettings = {
   autoContrast: false,
   saturation: 1,
@@ -411,6 +417,7 @@ export const RENDER_QUALITY_LEVELS: readonly RenderQualityLevel[] = ['draft', 'm
 export const RENDER_PREVIEW_PRESETS: readonly RenderPreviewPreset[] = ['draft', 'balanced', 'high'];
 export const RENDER_TEXTURE_QUALITIES: readonly RenderTextureQuality[] = ['auto', '2k', '4k', '8k'];
 export const RENDER_GROUND_MODES: readonly RenderGroundMode[] = ['project', 'plane', 'none'];
+export const RENDER_EXPOSURE_MODES: readonly RenderExposureMode[] = ['auto', 'interior', 'manual'];
 export const RENDER_SKY_MODES: readonly RenderSkyMode[] = ['cubemap', 'screen', 'hq'];
 export const RENDER_HORIZON_PLATES: readonly RenderHorizonPlate[] = ['off', 'white', 'desert', 'forest', 'mountains', 'site', 'town', 'urban', 'whiteGround'];
 export const RENDER_FORMATS: readonly RenderFormat[] = ['png', 'exr'];
@@ -672,9 +679,20 @@ function normalizeSky(raw: unknown, path: string, ctx: NormalizeCtx): RenderSkyS
 
 function normalizeExposure(raw: unknown, path: string, ctx: NormalizeCtx): RenderExposureSettings {
   const s = objectOf(raw, DEFAULT_RENDER_EXPOSURE, path, ctx);
+  const provided = isObject(raw) ? raw : {};
+  const auto = boolOf(s.auto, true, `${path}.auto`, ctx);
+  // Ficha W52: campo aditivo. Ausente deriva do legado `auto`, então um projeto antigo com
+  // `auto: false` continua manual. Presente manda no `auto` (manual desliga; auto/interior ligam).
+  const mode =
+    provided.mode === undefined
+      ? auto
+        ? 'auto'
+        : 'manual'
+      : enumOf(provided.mode, RENDER_EXPOSURE_MODES, 'auto', `${path}.mode`, ctx);
   return {
     ...s,
-    auto: boolOf(s.auto, true, `${path}.auto`, ctx),
+    auto: mode !== 'manual',
+    mode,
     target: numOf(s.target, 0.18, 0.05, 0.95, `${path}.target`, ctx),
     ev: numOf(s.ev, 0, -5, 5, `${path}.ev`, ctx),
     adaptationSpeed: numOf(s.adaptationSpeed, 2, 0.1, 10, `${path}.adaptationSpeed`, ctx),
@@ -1102,7 +1120,15 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     // `hash` é metadado do projeto, não campo do settings de fio.
     skybox: { file: a.sky.skybox.file, rotation: a.sky.skybox.rotation, brightness: a.sky.skybox.brightness, sunFromBrightest: a.sky.skybox.sunFromBrightest },
   },
-  exposure: { auto: a.exposure.auto, target: a.exposure.target, ev: a.exposure.ev, adaptationSpeed: a.exposure.adaptationSpeed },
+  exposure: {
+    auto: a.exposure.auto,
+    // Ficha W52: `auto` é o padrão e `manual` é o legado (`auto: false`); nenhum dos dois entra no
+    // fio para o hash antigo continuar igual. Só `interior` é aditivo no canônico.
+    ...(a.exposure.mode === 'interior' ? { mode: 'interior' as const } : {}),
+    target: a.exposure.target,
+    ev: a.exposure.ev,
+    adaptationSpeed: a.exposure.adaptationSpeed,
+  },
   grade: {
     autoContrast: a.grade.autoContrast,
     saturation: a.grade.saturation,

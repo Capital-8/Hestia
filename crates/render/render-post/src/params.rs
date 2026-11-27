@@ -30,13 +30,33 @@ pub const HIST_LOG2_SCALE: f32 = 0.03;
 // spec: SPEC-ATMOSFERA-V2 §5.2 — `bin(u)`: offset 0,556.
 pub const HIST_LOG2_OFFSET: f32 = 0.556;
 
-/// Percentil baixo da média log: a média é entre P40 e P99,5 (ficha F2.6b).
-// spec: SPEC-ATMOSFERA-V2 §5.2 — média entre os percentis 0,40 e 0,995 (baixo).
+/// Percentil baixo da média log: a média é entre P40 e P90 (ficha W52).
+// spec: SPEC-ATMOSFERA-V2 §5.2 — média entre os percentis 0,40 e 0,90 (baixo).
 pub const EXPOSURE_PCT_LOW: f32 = 0.40;
 
-/// Percentil alto da média log (ver [`EXPOSURE_PCT_LOW`]).
-// spec: SPEC-ATMOSFERA-V2 §5.2 — média entre os percentis 0,40 e 0,995 (alto).
-pub const EXPOSURE_PCT_HIGH: f32 = 0.995;
+/// Percentil alto da média log: a média é entre P40 e P90, rejeitando as altas luzes (ficha W52).
+/// Fontes e janelas deixam de dominar a medição; o teto anterior (P99,5) era puxado por elas.
+// spec: ficha W52 (2026-11-26) — rejeição do percentil superior (P90) na média log.
+// spec: SPEC-ATMOSFERA-V2 §5.2 — média entre percentis (o alto muda para 0,90 por esta ficha).
+pub const EXPOSURE_PCT_HIGH: f32 = 0.90;
+
+/// Sigma da gaussiana de ponderação central, em coordenadas normalizadas por meia-largura/altura
+/// (`0,5` = o centro pesa 1 e o canto `exp(−4) ≈ 0,018`).
+// spec: ficha W52 (2026-11-26) — medição ponderada ao centro (gaussiana, estilo Enscape).
+pub const EXPOSURE_CENTER_SIGMA: f32 = 0.5;
+
+/// Escala inteira do peso central no histograma (`64` = centro 64, canto 1; o total de um frame de
+/// 64 MP ainda cabe em `u32`).
+// spec: ficha W52 (2026-11-26) — peso fixo em ponto (soma atômica no histórico da GPU).
+pub const EXPOSURE_CENTER_WEIGHT_SCALE: f32 = 64.0;
+
+/// Viés do modo interior, em EV, somado ao EV-alvo (positivo clareia o interior).
+// spec: ficha W52 (2026-11-26) — modo interior = viés de +1 EV.
+pub const EXPOSURE_INTERIOR_BIAS_EV: f32 = 1.0;
+
+/// Teto da compensação automática no modo interior, em módulo (menor que os 5 EV do modo auto).
+// spec: ficha W52 (2026-11-26) — modo interior = teto de compensação menor.
+pub const EXPOSURE_INTERIOR_EV_LIMIT: f32 = 3.0;
 
 /// Assimetria da adaptação: se a cena clareia (exposição-alvo menor), a retenção vira `a^3,75`.
 // spec: SPEC-ATMOSFERA-V2 §5.2 — `a ← a^3,75` quando o alvo escurece a exposição (olho mais lento ao clarear).

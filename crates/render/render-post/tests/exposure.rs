@@ -156,7 +156,13 @@ fn metade_cinza_005_metade_5_bate_com_o_espelho() {
     let bind = pass.texture_bind_group(&gpu.device, &frame.targets);
     let got = measure(&gpu, &pass, &bind, &frame, params(false));
 
-    let mirror = solve(&Histogram::from_pixels(&as_f32(&texels)), 0.18, 0.0, None, retention(2.0, EXPOSURE_FRAME_DT_S));
+    let mirror = solve(
+        &Histogram::from_frame(&as_f32(&texels), 4, 4),
+        0.18,
+        0.0,
+        None,
+        retention(2.0, EXPOSURE_FRAME_DT_S),
+    );
     assert!(
         (got.solve.multiplier / mirror.multiplier - 1.0).abs() <= 0.03,
         "GPU {} vs espelho {}",

@@ -76,7 +76,7 @@ export function lensPatch(patch: Partial<RenderLensSettings>): RenderDeepPartial
 /** Campos editáveis de cada seção, para a confirmação do reset (`UI §7.12`). */
 const SHADOWS_RESET_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_RESET_KEYS = ['mode', 'color', 'roughness'] as const;
-const EXPOSURE_RESET_KEYS = ['auto', 'ev'] as const;
+const EXPOSURE_RESET_KEYS = ['auto', 'mode', 'ev'] as const;
 const GRADE_RESET_KEYS = ['saturation', 'vignette', 'bloom', 'colorTemperature', 'colorTemperatureStrength'] as const;
 const LENS_RESET_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
 const SUN_RESET_KEYS = ['timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset'] as const;
@@ -176,7 +176,11 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
   }
   return {
     ...atmospherePatch({
-      exposure: { auto: DEFAULT_RENDER_EXPOSURE.auto, ev: DEFAULT_RENDER_EXPOSURE.ev },
+      exposure: {
+        auto: DEFAULT_RENDER_EXPOSURE.auto,
+        mode: DEFAULT_RENDER_EXPOSURE.mode,
+        ev: DEFAULT_RENDER_EXPOSURE.ev,
+      },
       grade: {
         saturation: DEFAULT_RENDER_GRADE.saturation,
         vignette: DEFAULT_RENDER_GRADE.vignette,

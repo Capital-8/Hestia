@@ -15,11 +15,12 @@ import {
   type ProjectRender,
   type RenderAtmosphere,
   type RenderDeepPartial,
+  type RenderExposureSettings,
   type RenderLensSettings,
 } from '@hestia/model';
 import { fmtNum, t, useI18n, useT } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
-import { DisabledRow, ToggleField } from './fields.tsx';
+import { DisabledRow, SelectField, ToggleField } from './fields.tsx';
 import { GRADE_LIMITS, LENS_LIMITS } from './limits.ts';
 import { atmospherePatch, lensPatch } from './projectSettings.ts';
 
@@ -27,10 +28,15 @@ const evLabel = (value: number): string =>
   t(useI18n.getState().lang, 'render.camera.evLabel', { v: `${value > 0 ? '+' : ''}${fmtNum(value, 1, useI18n.getState().lang)}` });
 const percent = (value: number): string => `${Math.round(value * 100)} %`;
 
+/** Modo efetivo da exposição: o campo aditivo quando presente, senão o legado `auto` (W52). */
+export function exposureModeOf(exposure: Pick<RenderExposureSettings, 'auto' | 'mode'>): 'auto' | 'interior' | 'manual' {
+  return exposure.mode ?? (exposure.auto ? 'auto' : 'manual');
+}
+
 /** Resumo de uma linha do cabeçalho da seção. */
 export function cameraSummary(atmosphere: Pick<RenderAtmosphere, 'exposure' | 'grade'>): string {
   const lang = useI18n.getState().lang;
-  const mode = t(lang, atmosphere.exposure.auto ? 'render.camera.exposure.auto' : 'render.camera.exposure.manual');
+  const mode = t(lang, `render.camera.exposure.${exposureModeOf(atmosphere.exposure)}`);
   return t(lang, 'render.camera.summary', { mode, ev: evLabel(atmosphere.exposure.ev), sat: percent(atmosphere.grade.saturation) });
 }
 
@@ -48,18 +54,30 @@ export interface CameraSectionProps {
 export function CameraSection({ atmosphere, lens, advanced, disabled, disabledReason, onCommit, onPreview }: CameraSectionProps): ReactElement {
   const { t: tr } = useT();
   const { exposure, grade } = atmosphere;
+  const exposureMode = exposureModeOf(exposure);
 
   return (
     <div className="rp-fields">
-      <ToggleField
-        id="rp-exposure-auto"
-        label={tr('render.camera.auto')}
+      <SelectField
+        id="rp-exposure-mode"
+        label={tr('render.camera.exposure.mode')}
         scope="project"
-        checked={exposure.auto}
+        value={exposureMode}
+        options={[
+          { value: 'auto', label: tr('render.camera.exposure.auto'), disabled: false },
+          { value: 'interior', label: tr('render.camera.exposure.interior'), disabled: false },
+          { value: 'manual', label: tr('render.camera.exposure.manual'), disabled: false },
+        ]}
+        hint={tr('render.camera.exposure.mode.hint')}
         disabled={disabled}
         disabledReason={disabledReason}
-        onCommit={(auto) => onCommit(atmospherePatch({ exposure: { auto } }), 'render.undo.exposureAuto')}
-        onReset={() => onCommit(atmospherePatch({ exposure: { auto: DEFAULT_RENDER_EXPOSURE.auto } }), 'render.undo.resetExposureAuto')}
+        onCommit={(mode) => onCommit(atmospherePatch({ exposure: { auto: mode !== 'manual', mode } }), 'render.undo.exposureMode')}
+        onReset={() =>
+          onCommit(
+            atmospherePatch({ exposure: { auto: DEFAULT_RENDER_EXPOSURE.auto, mode: DEFAULT_RENDER_EXPOSURE.mode } }),
+            'render.undo.resetExposureAuto',
+          )
+        }
       />
       <DecimalField
         id="rp-exposure-ev"

@@ -11,18 +11,18 @@ use render_raster::FrameTargets;
 
 use crate::exposure_cpu::{retention, ExposureSolve};
 use crate::params::{
-    EXPOSURE_ASYMMETRY, EXPOSURE_CALIBRATION, EXPOSURE_EV_LIMIT, EXPOSURE_KEY_OFFSET_STOPS, EXPOSURE_PCT_HIGH, EXPOSURE_PCT_LOW, HIST_LOG2_OFFSET,
-    HIST_LOG2_SCALE,
+    EXPOSURE_ASYMMETRY, EXPOSURE_CALIBRATION, EXPOSURE_CENTER_SIGMA, EXPOSURE_CENTER_WEIGHT_SCALE, EXPOSURE_EV_LIMIT, EXPOSURE_KEY_OFFSET_STOPS,
+    EXPOSURE_PCT_HIGH, EXPOSURE_PCT_LOW, HIST_LOG2_OFFSET, HIST_LOG2_SCALE,
 };
 
 pub const EXPOSURE_SHADER: &str = include_str!("shaders/exposure.wgsl");
 
 /// Grupos de 16×16 pixels no histograma (`@workgroup_size` do WGSL).
 const TILE: u32 = 16;
-/// Entradas do histograma no buffer: 64 bins + mínimo + máximo de chave.
-const HIST_SLOTS: u64 = 66;
+/// Entradas do histograma no buffer: 64 bins + mínimo + máximo de chave + total bruto.
+const HIST_SLOTS: u64 = 67;
 
-/// Uniform do passe (48 bytes, `std140`-compatível). Os números vêm de `params.rs`.
+/// Uniform do passe (64 bytes, `std140`-compatível). Os números vêm de `params.rs`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct ExposureParams {
@@ -34,7 +34,7 @@ pub struct ExposureParams {
     pub retention: f32,
     /// Expoente da assimetria ao clarear (`EXPOSURE_ASYMMETRY`).
     pub asymmetry: f32,
-    /// Limite de EV-alvo, em módulo (`EXPOSURE_EV_LIMIT`).
+    /// Limite de EV-alvo, em módulo (`EXPOSURE_EV_LIMIT` ou o teto do modo interior).
     pub ev_limit: f32,
     pub log2_scale: f32,
     pub log2_offset: f32,
@@ -46,6 +46,14 @@ pub struct ExposureParams {
     pub calibration: f32,
     /// Desvio de calibração do alvo, em stops (`EXPOSURE_KEY_OFFSET_STOPS`).
     pub key_offset: f32,
+    /// Viés do modo interior em EV (`EXPOSURE_INTERIOR_BIAS_EV`; 0 nos demais modos).
+    pub bias: f32,
+    /// Sigma da gaussiana central (`EXPOSURE_CENTER_SIGMA`).
+    pub center_sigma: f32,
+    /// Escala inteira do peso central (`EXPOSURE_CENTER_WEIGHT_SCALE`).
+    pub center_weight_scale: f32,
+    /// Reservado para manter o uniform em 64 B (múltiplo de 16 do `std140`).
+    pub reserved: f32,
 }
 
 impl ExposureParams {
@@ -53,6 +61,7 @@ impl ExposureParams {
     #[must_use]
     pub fn from_settings(settings: &RenderSettings, dt_s: f32, fresh: bool) -> Self {
         let exposure = &settings.atmosphere.exposure;
+        let mode = exposure.effective_mode();
         Self {
             target_lum: exposure.target as f32,
             ev: exposure.ev as f32,
@@ -66,6 +75,10 @@ impl ExposureParams {
             pct_high: EXPOSURE_PCT_HIGH,
             calibration: EXPOSURE_CALIBRATION,
             key_offset: EXPOSURE_KEY_OFFSET_STOPS,
+            bias: crate::exposure_cpu::mode_bias_ev(mode),
+            center_sigma: EXPOSURE_CENTER_SIGMA,
+            center_weight_scale: EXPOSURE_CENTER_WEIGHT_SCALE,
+            reserved: 0.0,
         }
     }
 }
@@ -291,5 +304,38 @@ impl ExposurePass {
             },
             count: words[3] as u32,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::params::{EXPOSURE_INTERIOR_BIAS_EV, EXPOSURE_INTERIOR_EV_LIMIT};
+
+    #[test]
+    fn uniforme_tem_64_bytes_como_o_shader() {
+        // ficha W52: 16 campos f32/u32 = 64 B (múltiplo de 16 do uniform WGSL).
+        assert_eq!(std::mem::size_of::<ExposureParams>(), 64);
+    }
+
+    #[test]
+    fn shader_da_exposicao_parseia_e_valida_na_cpu() {
+        let module = wgpu::naga::front::wgsl::parse_str(EXPOSURE_SHADER).expect("parse WGSL da exposição");
+        wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), wgpu::naga::valid::Capabilities::empty())
+            .validate(&module)
+            .expect("validação naga da exposição");
+    }
+
+    #[test]
+    fn settings_interior_ligam_o_vies_e_o_teto_menor() {
+        let mut settings = RenderSettings::default();
+        settings.atmosphere.exposure.mode = Some(render_core::settings::ExposureMode::Interior);
+        let params = ExposureParams::from_settings(&settings, 1.0 / 60.0, false);
+        assert_eq!(params.bias, EXPOSURE_INTERIOR_BIAS_EV);
+        assert_eq!(params.ev_limit, EXPOSURE_EV_LIMIT, "o frame graph aplica o teto do modo");
+        assert_eq!(
+            crate::exposure_cpu::mode_ev_limit(settings.atmosphere.exposure.effective_mode(), 5.0),
+            EXPOSURE_INTERIOR_EV_LIMIT
+        );
     }
 }

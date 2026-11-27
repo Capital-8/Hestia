@@ -121,7 +121,7 @@ describe('F2.7 — desabilitação com motivo', () => {
 
   it('com exposição automática a compensação em EV continua habilitada', () => {
     const chunk = sectionOf(html(), 'camera');
-    expect(chunk).toContain('Exposição automática');
+    expect(chunk).toContain('Modo de exposição');
     expect(chunk).not.toMatch(/id="rp-exposure-ev"[^>]*disabled/);
     expect(chunk).toContain('Compensação (EV)');
   });
@@ -151,7 +151,7 @@ describe('F2.7 — desabilitação com motivo', () => {
 
   it('readOnly desabilita os campos das três seções', () => {
     const markup = html({ readOnly: true });
-    for (const id of ['rp-shadows-enabled', 'rp-ground-mode', 'rp-exposure-auto', 'rp-exposure-ev']) {
+    for (const id of ['rp-shadows-enabled', 'rp-ground-mode', 'rp-exposure-mode', 'rp-exposure-ev']) {
       expect(markup).toMatch(new RegExp(`id="${id}"[^>]*disabled`));
     }
     expect(markup).toContain('Configuração de uma versão mais nova: somente leitura.');
@@ -164,7 +164,7 @@ describe('F2.7 — reset de seção e ordem', () => {
     expect(sectionResetPatch('ground')).toEqual({ ground: { mode: 'project', color: '#9d9c96', roughness: 0.95 } });
     expect(sectionResetPatch('camera')).toEqual({
       atmosphere: {
-        exposure: { auto: true, ev: 0 },
+        exposure: { auto: true, mode: 'auto', ev: 0 },
         grade: { saturation: 1, vignette: 0, bloom: 0.1, colorTemperature: 6500, colorTemperatureStrength: 0 },
       },
       lens: { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 },
