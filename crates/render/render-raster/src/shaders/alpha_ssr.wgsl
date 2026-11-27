@@ -37,7 +37,6 @@ struct SsrFrame {
     trace_screen: vec4<f32>,
     jitter: vec4<f32>,
     counts: vec4<u32>,
-    counts2: vec4<u32>,
     params: vec4<f32>,
     mirror_point: vec4<f32>,
     mirror_normal: vec4<f32>,

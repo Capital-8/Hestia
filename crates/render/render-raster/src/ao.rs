@@ -213,22 +213,6 @@ impl AoPass {
     ///
     /// `focal_px` é `(altura/2) / tan(fovY/2)`: converte o raio do mundo em pixels.
     pub fn prepare(&mut self, gpu: &mut GpuContext, pipelines: &RasterPipelines, plan: AoPlan, width: u32, height: u32, focal_px: f32) -> AoRun {
-        self.prepare_rotated(gpu, pipelines, plan, width, height, focal_px, 0)
-    }
-
-    /// Como [`Self::prepare`], com a rotação da fatia do GTAO (W62): `0` mantém o padrão 4×4 da
-    /// prévia e cada amostra da captura usa um índice diferente; a média em LDR converge o AO.
-    #[allow(clippy::too_many_arguments)]
-    pub fn prepare_rotated(
-        &mut self,
-        gpu: &mut GpuContext,
-        pipelines: &RasterPipelines,
-        plan: AoPlan,
-        width: u32,
-        height: u32,
-        focal_px: f32,
-        rotation: u32,
-    ) -> AoRun {
         let half = plan.half_resolution;
         let (ao_width, ao_height, scale) = if half {
             (width.div_ceil(2), height.div_ceil(2), 2)
@@ -241,8 +225,7 @@ impl AoPass {
         }
         let uniform = AoUniform {
             geom: [AO_RADIUS_M, AO_FALLOFF_FRACTION, focal_px, AO_RADIUS_MAX_PX],
-            // W62: `w` é a rotação da fatia por amostra (0 = prévia, padrão 4×4 de sempre).
-            counts: [plan.directions, plan.steps, scale, rotation],
+            counts: [plan.directions, plan.steps, scale, 0],
             sizes: [ao_width, ao_height, 0, 0],
         };
         gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));

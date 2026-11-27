@@ -145,10 +145,8 @@ fn fs_gtao(in: VsOut) -> @location(0) vec4<f32> {
     let directions = ao.counts.x;
     let steps = ao.counts.y;
     // Rotação determinística por pixel (padrão 4×4 de 16 valores): o filtro 4×4 faz a média.
-    // W62: na captura `counts.w` = índice da amostra; a rotação áurea descorrelaciona as fatias e a
-    // média em LDR converge o AO. `counts.w == 0` (prévia) mantém o padrão de hoje bit a bit.
     let pattern = f32((ao_px.x & 3u) + 4u * (ao_px.y & 3u));
-    let jitter = fract((pattern + 0.5) / 16.0 + f32(ao.counts.w) * 0.6180339887);
+    let jitter = (pattern + 0.5) / 16.0;
     let count = f32(directions);
     var ao_sum = 0.0;
     var bent_sum = vec3<f32>(0.0);

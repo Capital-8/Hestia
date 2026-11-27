@@ -15,7 +15,6 @@
 pub mod atmosphere_link;
 pub mod banco_previa_medidas;
 pub mod buffer;
-pub mod capture_refine;
 pub mod ddgi_link;
 pub mod dispatch;
 pub mod frame_graph;
