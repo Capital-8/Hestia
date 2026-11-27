@@ -48,6 +48,7 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'es/render.output.formats', // "Formatos"
   'es/render.state.rendering', // "Renderizando" (verbo técnico "renderizar")
   'es/render.shadows.sharpness', // "Nitidez"
+  'es/render.slider.label', // "Deslizador de {label}" (cognato natural no es; já estava no HEAD)
   'es/render.ground.mode', // "Terreno"
   'es/render.ground.mode.plane', // "Plano neutro"
   'es/render.camera.exposure.manual', // "Manual"
@@ -62,6 +63,9 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'it/render.hud.backend.native', // "Nativo"
   'en/render.camera.exposure.manual', // "Manual"
   'es/render.sky.clouds.cirrus', // "Cirros"
+  // Nuvens (W28) e deslizador: cognatos naturais no es, já no HEAD (não são textos sem tradução).
+  'es/render.sky.clouds.auto', // "Clima automático"
+  'es/render.undo.resetCloudAuto', // "Restaurar clima automático"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

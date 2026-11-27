@@ -58,6 +58,8 @@ export interface RenderPanelRender {
   atmosphere: ProjectRender['atmosphere'];
   /** Lente de pós (W20e); ausente = DOF/motion blur desligados. */
   lens?: ProjectRender['lens'];
+  /** Sem localização gravada (W45): a seção Sol mostra a dica e o atalho para definir. */
+  localizacaoNaoDefinida?: boolean;
 }
 
 /** Reset de seção: Qualidade é sessão; as demais gravam em `Project.render`. */
@@ -254,6 +256,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
         >
           <SunSection
             atmosphere={render.atmosphere}
+            localizacaoNaoDefinida={render.localizacaoNaoDefinida}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
