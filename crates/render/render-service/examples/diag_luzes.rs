@@ -92,6 +92,151 @@ fn make_matte_material(id: &str, color: &str, gloss: f32) -> SceneMaterial {
     mat
 }
 
+fn make_glass_material(id: &str, color: &str, opacity: f32, gloss: f32) -> SceneMaterial {
+    let mut mat = SceneMaterial::renderer_default();
+    mat.id = id.to_owned();
+    mat.color = color.to_owned();
+    mat.opacity = opacity;
+    mat.gloss = gloss;
+    mat.metalness = 0.0;
+    mat.alpha_mode = render_core::scene::AlphaMode::Blend;
+    mat
+}
+
+fn build_glass_diag_scene(template: &SceneSnapshot) -> SceneSnapshot {
+    let mut snap = template.clone();
+    snap.scene_hash = SceneHash::sha256("w47-vidro-diag-room-v1".to_owned());
+    snap.lights.clear();
+    snap.overrides.clear();
+    snap.textures.clear();
+    snap.materials = vec![
+        make_matte_material("mat.floor", "#e8e1d5", 0.28),
+        make_matte_material("mat.red", "#c43a2e", 0.22),
+        make_matte_material("mat.white", "#e2e2e2", 0.18),
+        make_matte_material("mat.frame", "#26292e", 0.45),
+        make_matte_material("mat.deck", "#8c694a", 0.25),
+        make_glass_material("mat.glass.clear", "#a9d6e5", 0.35, 0.92),
+        make_glass_material("mat.glass.bronze", "#7a6350", 0.45, 0.94),
+        make_glass_material("mat.glass.frost", "#e6edf2", 0.55, 0.20),
+    ];
+    snap.entities = vec![
+        // Deck externo + piso interno + teto
+        make_box_entity("ext.deck", "mat.deck", [-8.0, -10.0, -0.30], [8.0, 5.0, -0.02]),
+        make_box_entity("room.floor", "mat.floor", [-3.5, -3.5, -0.20], [3.5, 3.5, 0.0]),
+        make_box_entity("room.ceiling", "mat.white", [-3.5, -3.5, 3.1], [3.5, 3.5, 3.35]),
+        // Paredes sólida norte/oeste e móvel interno para dar contraste através do vidro
+        make_box_entity("room.wall.north", "mat.red", [-3.5, 3.25, 0.0], [3.5, 3.5, 3.1]),
+        make_box_entity("room.wall.west", "mat.white", [-3.5, -3.25, 0.0], [-3.25, 3.25, 3.1]),
+        make_box_entity("room.table", "mat.white", [-1.6, 0.8, 0.0], [-0.2, 2.0, 0.95]),
+        make_box_entity("room.pedestal", "mat.red", [1.0, 1.2, 0.0], [2.1, 2.2, 1.25]),
+        // Parede leste com grande vão envidraçado para deixar entrar o sol da tarde no interior
+        make_box_entity("room.east.sill", "mat.white", [3.25, -3.25, 0.0], [3.5, 3.25, 0.6]),
+        make_box_entity("room.east.lintel", "mat.white", [3.25, -3.25, 2.6], [3.5, 3.25, 3.1]),
+        make_box_entity("room.east.s", "mat.white", [3.25, -3.25, 0.6], [3.5, -1.6, 2.6]),
+        make_box_entity("room.east.n", "mat.white", [3.25, 1.6, 0.6], [3.5, 3.25, 2.6]),
+        make_box_entity("win.east.glass", "mat.glass.clear", [3.35, -1.6, 0.6], [3.38, 1.6, 2.6]),
+        // Parede sul (fachada) com grande vitrine dividida por montante opaco
+        make_box_entity("room.south.sill", "mat.white", [-3.5, -3.5, 0.0], [3.5, -3.25, 0.35]),
+        make_box_entity("room.south.lintel", "mat.white", [-3.5, -3.5, 2.65], [3.5, -3.25, 3.1]),
+        make_box_entity("room.south.w", "mat.white", [-3.5, -3.5, 0.35], [-2.5, -3.25, 2.65]),
+        make_box_entity("room.south.e", "mat.white", [2.5, -3.5, 0.35], [3.5, -3.25, 2.65]),
+        make_box_entity("win.south.mullion", "mat.frame", [-0.04, -3.45, 0.35], [0.04, -3.30, 2.65]),
+        make_box_entity("win.south.mullion2", "mat.frame", [1.35, -3.45, 0.35], [1.43, -3.30, 2.65]),
+        make_box_entity("win.south.clear", "mat.glass.clear", [-2.5, -3.39, 0.35], [-0.04, -3.36, 2.65]),
+        make_box_entity("win.south.bronze", "mat.glass.bronze", [0.04, -3.39, 0.35], [1.35, -3.36, 2.65]),
+        make_box_entity("win.south.frost", "mat.glass.frost", [1.43, -3.39, 0.35], [2.5, -3.36, 2.65]),
+    ];
+    snap.camera = Camera {
+        projection: Projection::Perspective,
+        position: Vec3::new(-3.2, -7.8, 1.75),
+        target: Vec3::new(0.2, 0.5, 1.35),
+        up: Vec3::new(0.0, 0.0, 1.0),
+        fov_y: 55.0_f32.to_radians(),
+        ortho_height: 0.0,
+        near: 0.05,
+        far: 200.0,
+    };
+    snap
+}
+
+fn run_vidro_diag_suite(base: &SceneSnapshot) {
+    let default_settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_owned());
+    let out_dir = PathBuf::from(home).join("hestia-tools/w47");
+    std::fs::create_dir_all(&out_dir).expect("criar dir ~/hestia-tools/w47");
+
+    let mut graph = FrameGraph::new(1280, 720).expect("GpuContext vidro");
+    let glass_scene = build_glass_diag_scene(base);
+
+    let save = |name: &str, f: &render_service::frame_graph::Frame| {
+        let out = out_dir.join(format!("{name}.png"));
+        render_post::write_png_atomic_srgb_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+        println!("{name}: lum={:.1}/255 draw_calls={} -> {}", media(&f.pixels), f.stats.draw_calls, out.display());
+    };
+
+    // 1. Exterior -> interior com sol de fim de tarde e nuvens.
+    let mut day_settings = default_settings.clone();
+    day_settings.atmosphere.time_of_day = 16.5;
+    day_settings.atmosphere.clouds.density = 0.4;
+    let mut last_day = None;
+    for _ in 0..160 {
+        last_day = Some(graph.run_frame(&glass_scene, &glass_scene.camera, &day_settings).expect("vidro"));
+    }
+    let f_day = last_day.unwrap();
+    save("vidro", &f_day);
+
+    // Captura still da vista externa de vidro.
+    let f_still = graph.run_capture_frame(&glass_scene, &glass_scene.camera, &day_settings).expect("vidro_still");
+    save("vidro_still", &f_still);
+
+    // 2. Interior -> exterior olhando pela janela.
+    let mut inside_cam = glass_scene.camera;
+    inside_cam.position = Vec3::new(-0.8, 0.2, 1.55);
+    inside_cam.target = Vec3::new(-1.4, -7.5, 2.25);
+    let mut last_inside = None;
+    for _ in 0..160 {
+        last_inside = Some(graph.run_frame(&glass_scene, &inside_cam, &day_settings).expect("vidro_dentro"));
+    }
+    save("vidro_dentro", &last_inside.unwrap());
+
+    // 3. Noite (22h) com luz interna acesa vista de fora pela janela.
+    let mut night_scene = glass_scene.clone();
+    night_scene.lights.push(SceneLight {
+        id: "vidro.interior.lamp".into(),
+        kind: LightKind::Point,
+        position: Vec3::new(-0.4, 0.2, 2.55),
+        direction: None,
+        color: "#ffd6a0".into(),
+        intensity: 450.0,
+        unit: "cd".into(),
+        cast_shadow: true,
+        ..Default::default()
+    });
+    let mut night_settings = default_settings;
+    night_settings.atmosphere.time_of_day = 22.0;
+    night_settings.atmosphere.clouds.density = 0.25;
+    let mut last_night = None;
+    for _ in 0..180 {
+        last_night = Some(graph.run_frame(&night_scene, &night_scene.camera, &night_settings).expect("vidro_noite"));
+    }
+    save("vidro_noite", &last_night.unwrap());
+
+    // 4. Estabilidade TAA andando ao lado da fachada envidraçada (15 quadros).
+    let mut prev_lum = media(&f_day.pixels);
+    let mut max_step_lum = 0.0_f32;
+    let mut walk_cam = glass_scene.camera;
+    for step in 0..15 {
+        walk_cam.position.x = glass_scene.camera.position.x + (step as f32 + 1.0) * 0.14;
+        let f = graph.run_frame(&glass_scene, &walk_cam, &day_settings).expect("vidro_walk");
+        let l = media(&f.pixels);
+        if step > 0 {
+            max_step_lum = max_step_lum.max((l - prev_lum).abs());
+        }
+        prev_lum = l;
+    }
+    println!("vidro_walk(15q): max_step_lum={max_step_lum:.2}/255");
+}
+
 fn build_gi_interior_scene(template: &SceneSnapshot) -> SceneSnapshot {
     let mut snap = template.clone();
     snap.scene_hash = SceneHash::sha256("w37-gi-interior-room-v1".to_owned());
@@ -265,6 +410,10 @@ fn main() {
         l
     };
     let duas = vec![em("a", -4.0, -3.0, 3.0, 64.0), em("b", 4.0, -3.0, 3.0, 64.0)];
+    if std::env::args().any(|a| a == "--vidro") {
+        run_vidro_diag_suite(&base);
+        return;
+    }
     let gi_only = std::env::args().any(|a| a == "--gi");
     if gi_only {
         run_gi_diag_suite(&base, &duas);

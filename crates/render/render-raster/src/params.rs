@@ -380,6 +380,23 @@ pub const DDGI_MAX_AREA_LIGHTS: u32 = 8;
 // fonte: estrutural (wavefront GCN 64) — tamanho do grupo de trabalho do compute de traço do DDGI.
 pub const DDGI_LOCAL_SIZE: u32 = 64;
 
+// --- Vidro arquitetônico e passe transparente (`alpha-pass`, W47) -------------------------------
+
+// spec: CONTRATO-CENA §2.4 / GLTF 2.0 — abaixo desta opacidade material opaco também entra no passe transparente.
+pub const GLASS_TRANSPARENT_OPACITY_MAX: f32 = 0.999;
+// spec: SPEC-MATERIAIS-PBR §2.1 — refletância normal dielétrica do vidro arquitetônico (IOR 1,5 ⇒ F0 = 0,04).
+pub const GLASS_F0_DIELECTRIC: f32 = 0.04;
+// fonte: calibre visual W47 (fosco Enscape) — rugosidade a partir da qual o vidro espalha luz difusa.
+pub const GLASS_FROST_LOW: f32 = 0.35;
+// fonte: calibre visual W47 (fosco Enscape) — rugosidade em que o espalhamento fosco atinge o máximo.
+pub const GLASS_FROST_HIGH: f32 = 0.95;
+// fonte: calibre visual W47 — atenuação máxima da transmissão direta pelo jateamento/fosco.
+pub const GLASS_FROST_TRANSMIT_CUT: f32 = 0.85;
+// fonte: calibre visual W47 — fração mínima de espalhamento difuso no vidro fosco.
+pub const GLASS_DIFFUSE_BASE: f32 = 0.04;
+// fonte: calibre visual W47 — piso do atenuador direcional do reflexo IBL no vidro arquitetônico.
+pub const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.

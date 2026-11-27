@@ -45,6 +45,8 @@ pub struct MaterialSet {
     pub binds: Vec<wgpu::BindGroup>,
     /// `doubleSided` por índice (escolhe o pipeline sem corte de faces).
     pub double_sided: Vec<bool>,
+    /// Materiais transparentes (`alpha-pass`), pulados no GBuffer e nas sombras opacas.
+    pub transparent: Vec<bool>,
 }
 
 pub const GBUFFER_SHADER: &str = include_str!("shaders/gbuffer.wgsl");
@@ -704,7 +706,13 @@ impl RasterPipelines {
             })
             .collect();
         let double_sided = entries.iter().map(|entry| entry.double_sided).collect();
-        MaterialSet { buffer, binds, double_sided }
+        let transparent = entries.iter().map(|entry| entry.transparent).collect();
+        MaterialSet {
+            buffer,
+            binds,
+            double_sided,
+            transparent,
+        }
     }
 
     /// Desenha o GBuffer: um draw por grupo de índices, com o pipeline e o grupo de material do grupo.
@@ -745,10 +753,17 @@ impl RasterPipelines {
     /// Um draw por grupo de índices; `pipelines` = `[face única, dupla face]`.
     fn draw_entities(pass: &mut wgpu::RenderPass<'_>, set: &MaterialSet, entities: &[UploadedEntity], pipelines: [&wgpu::RenderPipeline; 2]) {
         for entity in entities {
-            pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
-            pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+            let mut bound = false;
             for draw in &entity.draws {
                 let material = draw.material as usize;
+                if set.transparent.get(material).copied().unwrap_or(false) {
+                    continue;
+                }
+                if !bound {
+                    pass.set_vertex_buffer(0, entity.mesh.vertex_buffer.slice(..));
+                    pass.set_index_buffer(entity.mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                    bound = true;
+                }
                 let double_sided = set.double_sided.get(material).copied().unwrap_or(false);
                 pass.set_pipeline(pipelines[usize::from(double_sided)]);
                 pass.set_bind_group(1, &set.binds[material], &[]);

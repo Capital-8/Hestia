@@ -22,6 +22,8 @@
 //! moram em `render-post`. Nenhum passe fora do grafo é criado: a irradiância 1×1 do céu vai por
 //! transferência de fila dentro do próprio nó `sky-atmosphere` (M3).
 
+pub mod alpha;
+pub mod alpha_cpu;
 pub mod ao;
 pub mod ao_cpu;
 pub mod area_lights;
@@ -58,6 +60,7 @@ pub mod shadow_denoise_cpu;
 pub mod texture_cpu;
 pub mod upload;
 
+pub use alpha::{has_transparent_draws, AlphaPipelines, ALPHA_SHADER};
 pub use ao::{AoPass, AoRun, AoUniform, AO_FORMAT};
 pub use area_shadow_cpu::{area_shadow_visibility, AREA_SHADOW_TAU};
 pub use brdf::{alpha_from_roughness, d_ggx, env_brdf_karis, f0_de, f_schlick, v_smith_ggx_correlated};
@@ -73,7 +76,7 @@ pub use ies_lights::{f32_para_f16_bits, resolve_ies, IesPack, IesWarning, IES_LA
 pub use light_shadow_cpu::light_visibility as light_shadow_visibility_cpu;
 pub use lights::{resolve_lights, GpuLight, LightPack, LightWarning, LightsCount, LightsGpu};
 pub use lights_cpu::{illuminance_at, light_incident as light_incident_cpu, range_window, spot_factor, LightSample};
-pub use material::{create_gpu_texture, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
+pub use material::{create_gpu_texture, is_transparent_material, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
 pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use shadow::{build_shadow_frame, light_tan, ShadowFrame, ShadowMap, SHADOW_DEPTH_FORMAT};
 pub use shadow_denoise::{

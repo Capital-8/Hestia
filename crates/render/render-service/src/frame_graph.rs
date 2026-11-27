@@ -50,13 +50,13 @@ use render_raster::params::{
     RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
 };
 use render_raster::rt::{
-    cone_cos_for_light_tan, scene_tri_surfaces, scene_triangles, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass,
-    RtShadowInputs, RtShadowParams, RtShadowPass,
+    cone_cos_for_light_tan, scene_opaque_tri_surfaces, scene_opaque_triangles, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams,
+    RtLightShadowPass, RtShadowInputs, RtShadowParams, RtShadowPass,
 };
 use render_raster::shadow::ShadowParams;
 use render_raster::{
-    build_shadow_frame, cull, light_tan, srgb_hex_to_linear, AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo,
-    MeshUploader, RasterPipelines, ShadowMap, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
+    build_shadow_frame, cull, has_transparent_draws, light_tan, srgb_hex_to_linear, AlphaPipelines, AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms,
+    GpuContext, GpuError, GpuInfo, MeshUploader, RasterPipelines, ShadowMap, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -840,6 +840,7 @@ pub struct FrameGraph {
     gpu: GpuContext,
     targets: FrameTargets,
     pipelines: RasterPipelines,
+    alpha: AlphaPipelines,
     uploader: MeshUploader,
     frame_uniform: wgpu::Buffer,
     frame_bind: wgpu::BindGroup,
@@ -1133,6 +1134,7 @@ impl FrameGraph {
         let height = height.max(1);
         let targets = FrameTargets::new(&mut gpu, width, height);
         let pipelines = RasterPipelines::new(&gpu.device);
+        let alpha = AlphaPipelines::new(&gpu.device, &pipelines);
         let ao = AoPass::new(&mut gpu, &pipelines);
         // W21: IBL do céu + captura octaédrica fixa de 128² (não depende do tamanho da tela).
         let ibl = IblGpu::new(&gpu.device, &gpu.queue);
@@ -1179,6 +1181,7 @@ impl FrameGraph {
             gpu,
             targets,
             pipelines,
+            alpha,
             uploader: MeshUploader::new(),
             frame_uniform,
             frame_bind,
@@ -1734,9 +1737,9 @@ impl FrameGraph {
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
-            let world = scene_triangles(scene.entities.iter());
+            let world = scene_opaque_triangles(scene);
             if world.indices.is_empty() {
-                Some("cena sem triângulos para o BVH da sombra RT")
+                Some("cena sem triângulos opacos para o BVH da sombra RT")
             } else {
                 if self.rt_scene.as_ref().is_none_or(|rt_scene| rt_scene.key != world.key) {
                     let built = Bvh::build(&world.positions, &world.indices).ok();
@@ -1752,7 +1755,7 @@ impl FrameGraph {
                 if gi_plan.enabled {
                     if let Some(rt_scene) = self.rt_scene.as_mut() {
                         if rt_scene.tri_surfaces.is_none() {
-                            let surfaces = scene_tri_surfaces(scene);
+                            let surfaces = scene_opaque_tri_surfaces(scene);
                             let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
                             rt_scene.tri_surfaces = Some((buf, bytes));
                         }
@@ -1969,9 +1972,15 @@ impl FrameGraph {
             plan: plan.shadow,
             light_tan: light_tan(settings.shadows.sharpness),
         };
-        let shadow_draw_calls = self
-            .shadow
-            .render(&self.gpu, &mut encoder, &self.pipelines, shadow_params, shadow_frame.as_ref(), &shadow_entities);
+        let shadow_draw_calls = self.shadow.render_with_materials(
+            &self.gpu,
+            &mut encoder,
+            &self.pipelines,
+            shadow_params,
+            shadow_frame.as_ref(),
+            &shadow_entities,
+            &material_set.transparent,
+        );
         let shadow_status = match (shadow_frame.is_some(), shadows_enabled) {
             (true, _) => PassStatus::Executed,
             (false, false) => PassStatus::NoOp("sombras desligadas"),
@@ -2349,8 +2358,27 @@ impl FrameGraph {
             self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.atmosphere_bytes).saturating_add(atmosphere_bytes);
             self.atmosphere_bytes = atmosphere_bytes;
         }
-        // 5b. alpha-pass: no-op declarado (vidro/água/alpha blend ordenados é a etapa E9/F6).
-        passes.push(PassRun::new("alpha-pass", PassStatus::NoOp("vidro, água e alpha blend são a etapa E9 (F6)")));
+        // 5b. alpha-pass (W47): passe forward transparente (vidros e materiais blend) depois da
+        // iluminação opaca + DDGI + névoa e antes do pós/TAA. Cena sem transparência fica NoOp (0 custo).
+        let alpha_draw_calls = if has_transparent_draws(&project_draws, &material_set.transparent) {
+            let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do alpha-pass");
+            let calls = self.alpha.render(
+                &mut encoder,
+                &self.targets.hdr.view,
+                &self.targets.gbuffer_depth_view,
+                &self.frame_bind,
+                &material_set,
+                ambient_bind,
+                self.lights.bind_group(),
+                &project_draws,
+                [camera.position.x, camera.position.y, camera.position.z],
+            );
+            passes.push(PassRun::new("alpha-pass", PassStatus::Executed));
+            calls
+        } else {
+            passes.push(PassRun::new("alpha-pass", PassStatus::NoOp("sem materiais transparentes na cena")));
+            0
+        };
 
         // dof (W21b): HDR + profundidade do GBuffer → `hdr.dof`. Foco automático roda no mesmo nó
         // (compute 1×1 dentro do `DofPass`). Desligado, nenhum recurso é alocado nem executado.
@@ -2554,7 +2582,7 @@ impl FrameGraph {
             width: self.width,
             height: self.height,
             adapter: self.gpu.info.clone(),
-            draw_calls: culling.draw_calls(),
+            draw_calls: culling.draw_calls() + alpha_draw_calls,
             shadow_draw_calls,
             shadow_rt_rays,
             culled: culling.culled,
