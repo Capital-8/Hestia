@@ -189,4 +189,40 @@ describe('W10a — markup da seção', () => {
     expect(p.onProject).not.toHaveBeenCalled();
     expect(p.onSession).not.toHaveBeenCalled();
   });
+
+  it('W45: sem localização, mostra a dica de São Paulo (fuso −3) e o atalho para definir', () => {
+    const markup = html({
+      render: {
+        ...props().render,
+        atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeZone: -3, latitude: -23.55, longitude: -46.63 },
+        localizacaoNaoDefinida: true,
+      },
+    });
+    const chunk = sectionOf(markup, 'sun');
+    expect(chunk).toContain('data-field="rp-sun-location-default"');
+    expect(chunk).toContain('Localização não definida — usando São Paulo.');
+    expect(chunk).toMatch(/<button[^>]*type="button"[^>]*>Definir localização<\/button>/);
+  });
+
+  it('W45: em outro fuso, a dica fala da longitude do fuso (literal)', () => {
+    const markup = html({
+      render: {
+        ...props().render,
+        atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeZone: 1, latitude: 0, longitude: 15 },
+        localizacaoNaoDefinida: true,
+      },
+    });
+    expect(sectionOf(markup, 'sun')).toContain('Localização não definida — usando a longitude do fuso.');
+  });
+
+  it('W45: com localização gravada, a dica não aparece', () => {
+    const markup = html({
+      render: {
+        ...props().render,
+        atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeZone: -3, latitude: -23.55, longitude: -46.63 },
+        localizacaoNaoDefinida: false,
+      },
+    });
+    expect(sectionOf(markup, 'sun')).not.toContain('rp-sun-location-default');
+  });
 });

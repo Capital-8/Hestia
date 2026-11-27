@@ -353,6 +353,32 @@ export const DEFAULT_RENDER_ATMOSPHERE: RenderAtmosphere = {
   grade: DEFAULT_RENDER_GRADE,
 };
 
+/** Localização semeada quando o projeto não gravou latitude/longitude (W45). */
+export interface RenderLocalizacaoPadrao {
+  latitude: number;
+  longitude: number;
+}
+
+/**
+ * Padrão do app em pt: São Paulo (fuso −3). A semeadura usa estas coordenadas quando o fuso é −3 e o
+ * projeto não definiu o local — latitude/longitude 0 com fuso −3 põem o pôr do sol três horas cedo.
+ */
+export const LOCALIZACAO_PADRAO_FUSO_3: RenderLocalizacaoPadrao = { latitude: -23.55, longitude: -46.63 };
+
+/**
+ * Localização padrão coerente com o fuso (W45): fuso −3 ⇒ São Paulo; demais fusos ⇒ latitude 0 e o
+ * meridiano central da faixa (`15° × fuso`, em que o meio-dia local é o meio-dia solar).
+ */
+export function localizacaoPadraoDoFuso(timeZone: number): RenderLocalizacaoPadrao {
+  if (!Number.isFinite(timeZone)) return { latitude: 0, longitude: 0 };
+  if (timeZone === -3) return { ...LOCALIZACAO_PADRAO_FUSO_3 };
+  // Fusos +13/+14 têm meridiano central fora de −180…180 (ex.: +14 ⇒ 210° ⇒ −150°, o equivalente);
+  // o schema recusa longitude fora da faixa, então o valor volta para a faixa canônica.
+  const bruto = 15 * timeZone;
+  const longitude = bruto >= -180 && bruto <= 180 ? bruto : (((bruto + 180) % 360) + 360) % 360 - 180;
+  return { latitude: 0, longitude };
+}
+
 export const DEFAULT_PROJECT_RENDER_QUALITY: ProjectRenderQuality = {
   atmosphere: 'high',
   shadows: 'high',
@@ -427,8 +453,10 @@ function seedAtmosphere(p: Pick<Project, 'localizacao'>, host: RenderSeedHost): 
   const atmosphere = clone(DEFAULT_RENDER_ATMOSPHERE);
   atmosphere.date = host.date ?? todayIso();
   atmosphere.timeZone = host.timeZone ?? systemTimeZone();
-  atmosphere.latitude = host.latitude ?? 0;
-  atmosphere.longitude = host.longitude ?? 0;
+  // W45: sem localização do host, o padrão acompanha o fuso (São Paulo em −3) em vez de 0/0.
+  const padrao = localizacaoPadraoDoFuso(atmosphere.timeZone);
+  atmosphere.latitude = host.latitude ?? padrao.latitude;
+  atmosphere.longitude = host.longitude ?? padrao.longitude;
   atmosphere.trueNorthOffset = trueNorthOffsetSeed(p);
   return atmosphere;
 }
@@ -671,13 +699,16 @@ function normalizeGrade(raw: unknown, path: string, ctx: NormalizeCtx): RenderGr
 function normalizeAtmosphere(raw: unknown, path: string, ctx: NormalizeCtx, host: RenderSeedHost, p: Pick<Project, 'localizacao'>): RenderAtmosphere {
   // Ausente = semeadura do host, nunca a sentinela `2000-01-01`/0/0 (`SPEC §3.2`, `D-R-SEED`).
   const s = objectOf(raw, seedAtmosphere(p, host), path, ctx);
+  const timeZone = intOf(s.timeZone, host.timeZone ?? systemTimeZone(), -12, 14, `${path}.timeZone`, ctx);
+  // W45: latitude/longitude ausentes herdam o padrão do fuso; valores gravados nunca mudam.
+  const padrao = localizacaoPadraoDoFuso(timeZone);
   return {
     ...s,
     timeOfDay: numOf(s.timeOfDay, 14, 0, 24, `${path}.timeOfDay`, ctx),
     date: dateOf(s.date, host.date ?? todayIso(), `${path}.date`, ctx),
-    timeZone: intOf(s.timeZone, host.timeZone ?? systemTimeZone(), -12, 14, `${path}.timeZone`, ctx),
-    latitude: numOf(s.latitude, host.latitude ?? 0, -90, 90, `${path}.latitude`, ctx),
-    longitude: numOf(s.longitude, host.longitude ?? 0, -180, 180, `${path}.longitude`, ctx),
+    timeZone,
+    latitude: numOf(s.latitude, host.latitude ?? padrao.latitude, -90, 90, `${path}.latitude`, ctx),
+    longitude: numOf(s.longitude, host.longitude ?? padrao.longitude, -180, 180, `${path}.longitude`, ctx),
     trueNorthOffset: numOf(s.trueNorthOffset, trueNorthOffsetSeed(p), -180, 180, `${path}.trueNorthOffset`, ctx),
     sun: normalizeSun(s.sun, `${path}.sun`, ctx),
     clouds: normalizeClouds(s.clouds, `${path}.clouds`, ctx),
@@ -1020,6 +1051,21 @@ export function renderOf(p: Pick<Project, 'render' | 'localizacao'>, host: Rende
   if (renderBlockStatus(p) !== 'ok') return seedRender(p, host);
   const raw = p.render as unknown as Record<string, unknown>;
   return normalizeRenderBlock(raw, p, host).render;
+}
+
+/**
+ * O projeto não gravou latitude **e** longitude válidas do render (W45): a localização efetiva vem
+ * (ao menos em parte) da semeadura coerente com o fuso. Bloco ausente/inválido ou atmosfera ausente
+ * também conta como não definida. É só leitura para a UI — não grava nada.
+ */
+export function localizacaoNaoDefinida(p: Pick<Project, 'render'>): boolean {
+  if (renderBlockStatus(p) !== 'ok') return true;
+  const raw = p.render as unknown as Record<string, unknown>;
+  const atmosphere = raw.atmosphere;
+  if (!isObject(atmosphere)) return true;
+  const valida = (v: unknown, min: number, max: number): boolean =>
+    typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+  return !(valida(atmosphere.latitude, -90, 90) && valida(atmosphere.longitude, -180, 180));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

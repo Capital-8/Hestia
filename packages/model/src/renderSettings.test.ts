@@ -8,6 +8,7 @@ import {
   SCHEMA_VERSION,
   canonicalJson,
   createEmptyProject,
+  localizacaoNaoDefinida,
   migrateProject,
   renderBlockStatus,
   renderIssues,
@@ -336,6 +337,61 @@ describe('Project.render — leitura tolerante (T-V1-055/T-V1-056/T-R8/T-R9/T-R1
     expect(codes).toContain('render-override-orphan');
     expect(renderOf(p).ground.mode).toBe('project');
     expect(renderOf(p).materialOverrides.mat_que_sumiu).toEqual({ color: '#ffffff' });
+  });
+});
+
+describe('W45 — localização padrão coerente com o fuso', () => {
+  it('projeto sem localização e fuso −3 semeia São Paulo (−23,55 / −46,63)', () => {
+    const r = renderOf(createEmptyProject(), { date: '2026-03-21', timeZone: -3 });
+    expect(r.atmosphere.timeZone).toBe(-3);
+    expect(r.atmosphere.latitude).toBe(-23.55);
+    expect(r.atmosphere.longitude).toBe(-46.63);
+  });
+
+  it('fuso +1 sem localização usa longitude 15 (15 × fuso) e latitude 0', () => {
+    const r = renderOf(createEmptyProject(), { date: '2026-03-21', timeZone: 1 });
+    expect(r.atmosphere.latitude).toBe(0);
+    expect(r.atmosphere.longitude).toBe(15);
+  });
+
+  it('bloco sem atmosfera também semeia o padrão do fuso; fuso +14 fica na faixa do schema', () => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, atmosphere: {} };
+    const r = renderOf(p, { date: '2026-03-21', timeZone: 14 });
+    // 15 × 14 = 210°; o equivalente canônico em −180…180 é −150°.
+    expect(r.atmosphere.latitude).toBe(0);
+    expect(r.atmosphere.longitude).toBe(-150);
+    expect(schemaErrors(renderSettingsOf(createEmptyProject(), {}, { date: '2026-03-21', timeZone: 14 }))).toEqual([]);
+  });
+
+  it('projeto com localização gravada não muda (literais)', () => {
+    const p = createEmptyProject();
+    const semente = seedRender(p, HOST);
+    p.render = {
+      ...semente,
+      atmosphere: { ...semente.atmosphere, timeZone: 1, latitude: 48.8566, longitude: 2.3522 },
+    };
+    const r = renderOf(p, { date: '2026-03-21', timeZone: -3 });
+    expect(r.atmosphere.timeZone).toBe(1);
+    expect(r.atmosphere.latitude).toBe(48.8566);
+    expect(r.atmosphere.longitude).toBe(2.3522);
+  });
+
+  it('localizacaoNaoDefinida distingue bloco ausente, atmosfera sem local e local gravado', () => {
+    const semBloco = createEmptyProject();
+    expect(localizacaoNaoDefinida(semBloco)).toBe(true);
+
+    const semLocal = createEmptyProject();
+    (semLocal as unknown as Record<string, unknown>).render = { version: 1, atmosphere: { timeZone: -3 } };
+    expect(localizacaoNaoDefinida(semLocal)).toBe(true);
+
+    const comLocal = createEmptyProject();
+    const semente = seedRender(comLocal, HOST);
+    comLocal.render = {
+      ...semente,
+      atmosphere: { ...semente.atmosphere, latitude: -23.55, longitude: -46.63 },
+    };
+    expect(localizacaoNaoDefinida(comLocal)).toBe(false);
   });
 });
 

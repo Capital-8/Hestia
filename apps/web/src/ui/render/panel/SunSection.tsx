@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_ATMOSPHERE,
   DEFAULT_RENDER_SUN,
+  LOCALIZACAO_PADRAO_FUSO_3,
   type ProjectRender,
   type RenderAtmosphere,
   type RenderDeepPartial,
@@ -93,12 +94,22 @@ export interface SunSectionProps {
   atmosphere: SunAtmosphere;
   disabled?: boolean;
   disabledReason?: string;
+  /** Sem localização gravada no projeto: a dica oferece fixar as coordenadas em uso (W45). */
+  localizacaoNaoDefinida?: boolean;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
   /** Prévia contínua do deslizador (nunca grava no projeto). */
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onPreview }: SunSectionProps): ReactElement {
+/** A localização efetiva é exatamente São Paulo (o padrão da semeadura no fuso −3). */
+export function localizacaoEhSaoPaulo(atmosphere: SunAtmosphere): boolean {
+  return (
+    atmosphere.latitude === LOCALIZACAO_PADRAO_FUSO_3.latitude &&
+    atmosphere.longitude === LOCALIZACAO_PADRAO_FUSO_3.longitude
+  );
+}
+
+export function SunSection({ atmosphere, disabled, disabledReason, localizacaoNaoDefinida, onCommit, onPreview }: SunSectionProps): ReactElement {
   const { t: tr } = useT();
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
@@ -301,6 +312,27 @@ export function SunSection({ atmosphere, disabled, disabledReason, onCommit, onP
           onCommit(sunPatch({ longitude: DEFAULT_RENDER_ATMOSPHERE.longitude }), 'render.undo.resetSunLongitude')
         }
       />
+      {localizacaoNaoDefinida ? (
+        <div className="rp-field" data-field="rp-sun-location-default">
+          <p className="rp-hint" role="note">
+            {tr(localizacaoEhSaoPaulo(atmosphere) ? 'render.sun.location.defaultSaoPaulo' : 'render.sun.location.defaultZoned')}
+          </p>
+          <button
+            type="button"
+            className="rp-btn"
+            disabled={disabled}
+            title={disabled ? disabledReason : undefined}
+            onClick={() =>
+              onCommit(
+                sunPatch({ latitude: atmosphere.latitude, longitude: atmosphere.longitude }),
+                'render.undo.sunLocation',
+              )
+            }
+          >
+            {tr('render.sun.location.define')}
+          </button>
+        </div>
+      ) : null}
       {/* units-ok: norte verdadeiro em graus, valor cru do projeto */}
       <DecimalField id="rp-sun-north" unit="°"
         label={tr('render.sun.north')}
