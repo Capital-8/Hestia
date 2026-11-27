@@ -24,6 +24,12 @@
 //! projeto) somado ao offset do weather e, em domínios da forma, ao ruído 3D. A ligação assa o vento
 //! no cache por direção, reprojeta o mapa entre rebases (paralaxe) e mantém a sombra no mesmo offset.
 //!
+//! W61: vento por camada (cúmulos na superfície, topo da laje a 1,5× e cirros a 2,5× com a direção
+//! girada +25°), clima com uma segunda escala de dezenas de km (ruído por hash em coordenadas de
+//! mundo) e forma 128³ em duas oitavas (escala/rotação diferentes) que quebram a repetição, além do
+//! ciclo de vida da cobertura (nascimento e dissipação no tempo). Cache de direção, sombra e prévia
+//! usam as mesmas funções; as nuvens vivas reprojetam pelo vento dos cúmulos (camada dominante).
+//!
 //! Desvios declarados: laje **horizontal local** (mundo Z-up); `weather`/`cirrus` são ruído fBm
 //! **procedural com semente fixa** (§8.1); `contrails` (§4.5) fica como parâmetro desligado; a
 //! translação da câmera é ignorada no cache de direção (o Sol/vento não mudam); a fórmula de §4.1
@@ -272,7 +278,56 @@ pub const CLOUD_EVOLVE_WEATHER_RATE: f32 = 0.000_55;
 // fonte: ficha W31 (2026-11-26) — peso da onda secundária de cobertura no mapa de clima.
 pub const CLOUD_EVOLVE_WEATHER_MIX: f32 = 0.24;
 
-/// Uniforme de um bloco (208 B), espelho de `CloudsFrame` em `clouds.wgsl`.
+// ---------------------------------------------------------------------------------------------
+// W61 — vento por camada, clima macro e evolução (2026-11-27)
+// ---------------------------------------------------------------------------------------------
+
+// fonte: ficha W61 (2026-11-27) — altocúmulos e o topo da laje andam 1,5× o vento de superfície.
+pub const CLOUD_WIND_ALTOCUMULUS_SCALE: f32 = 1.5;
+// fonte: ficha W61 (2026-11-27) — cirros andam 2,5× o vento de superfície.
+pub const CLOUD_WIND_CIRRUS_SCALE: f32 = 2.5;
+// fonte: ficha W61 (2026-11-27) — a direção dos cirros é girada +25° em relação ao vento de superfície.
+pub const CLOUD_WIND_CIRRUS_ROT_DEG: f32 = 25.0;
+// fonte: tabela trigonométrica — cos 25° = 0,90630779 e sin 25° = 0,42261826.
+pub const CLOUD_WIND_CIRRUS_ROT_COS: f32 = 0.906_307_8;
+pub const CLOUD_WIND_CIRRUS_ROT_SIN: f32 = 0.422_618_3;
+
+// fonte: ficha W61 (2026-11-27) — segunda escala do clima: célula a cada 45 km (1/45 000 m) com uma
+// oitava de ~20 km; o mapa de 18,5 células não se repete no alcance visível de 30 km.
+pub const CLOUD_MACRO_SCALE: f32 = 0.000_022_222_2;
+// fonte: ficha W61 — a segunda oitava do clima é 2,2× mais frequente (~20 km) e entra com peso 0,35.
+pub const CLOUD_MACRO_SECOND_SCALE: f32 = 2.2;
+pub const CLOUD_MACRO_SECOND_WEIGHT: f32 = 0.35;
+// fonte: W61 — deslocamento fixo da segunda oitava para ela não coincidir com a primeira.
+pub const CLOUD_MACRO_SHIFT_X: f32 = 11.3;
+pub const CLOUD_MACRO_SHIFT_Y: f32 = -7.7;
+// fonte: calibração W61 (2026-11-27) — a macro escala modula a cobertura em ±35 %.
+pub const CLOUD_MACRO_GAIN: f32 = 0.35;
+// fonte: ficha W61 — semente fixa do ruído macro (determinismo).
+pub const CLOUD_SEED_MACRO: u32 = 90210;
+
+// fonte: ficha W61 (2026-11-27) — nascimento/dissipação: cobertura local respira ±35 % em células
+// de ~11 km ao longo do tempo simulado (`t · 0,00042`).
+pub const CLOUD_EVOLVE_LIFE_SCALE: f32 = 0.000_09;
+pub const CLOUD_EVOLVE_LIFE_RATE: f32 = 0.000_42;
+pub const CLOUD_EVOLVE_LIFE_GAIN: f32 = 0.35;
+pub const CLOUD_EVOLVE_LIFE_Y_DRIFT: f32 = 0.61;
+// fonte: ficha W61 — semente fixa do ciclo de vida (determinismo).
+pub const CLOUD_SEED_LIFE: u32 = 60613;
+
+// fonte: ficha W61 (2026-11-27) — segunda oitava da forma 128³ em escala 0,47, girada 37° e deslocada
+// 0,31 no eixo Z; misturada 45 % para quebrar o período de 1 domínio (~1,2 km na espessura padrão).
+pub const CLOUD_SHAPE_OCTAVE_SCALE: f32 = 0.47;
+// fonte: tabela trigonométrica — cos 37° = 0,79863551 e sin 37° = 0,60181502.
+pub const CLOUD_SHAPE_OCTAVE_ROT_COS: f32 = 0.798_635_5;
+pub const CLOUD_SHAPE_OCTAVE_ROT_SIN: f32 = 0.601_815;
+pub const CLOUD_SHAPE_OCTAVE_MIX: f32 = 0.45;
+pub const CLOUD_SHAPE_OCTAVE_Z: f32 = 0.31;
+// fonte: ficha W61 — o campo macro desloca a forma em até ±0,35 domínio (~420 m) para o mesmo
+// recorte da textura não reaparecer a dezenas de km.
+pub const CLOUD_SHAPE_WARP: f32 = 0.35;
+
+/// Uniforme de um bloco (240 B), espelho de `CloudsFrame` em `clouds.wgsl`.
 ///
 /// `march` guarda `(passos, passos de luz, semente, 0)`, `block` o bloco
 /// `(origem_x, origem_y, largura, altura)`, `cache` `(largura_do_cache, altura, distância_máxima,
@@ -308,6 +363,12 @@ pub struct CloudsUniform {
     pub cache: [f32; 4],
     /// `(centro_x, centro_y, extensão_m, lado_em_texels)` do mapa de sombra.
     pub shadow: [f32; 4],
+    /// W61: `(extra_x_m, extra_y_m, extra_x_domínio, extra_y_domínio)` do **topo** da laje
+    /// (altocúmulos, 1,5× o vento de superfície), somado ao `cloud_offset` conforme a altura `h`.
+    pub cloud_offset_top: [f32; 4],
+    /// W61: `(extra_x_m, extra_y_m, 0, 0)` dos **cirros** (2,5× o vento de superfície e direção
+    /// girada +25°), somado ao `cloud_offset` do mapa de clima deles.
+    pub cloud_offset_cirrus: [f32; 4],
 }
 
 impl CloudsUniform {
@@ -318,6 +379,14 @@ impl CloudsUniform {
     #[must_use]
     pub fn new(params: &CloudsParams, lighting: &CloudLighting) -> Self {
         let sun = crate::clouds_cpu::normalize3(lighting.sun_direction);
+        // W61: o vento de superfície (m) é reconstruído do domínio (`wind_offset` já é
+        // vento ÷ (1,5·espessura)); as camadas de cima são deslocamentos **extras** aditivos.
+        let domain = (params.thickness * CLOUD_NOISE_DOMAIN).max(1.0);
+        let wind_m = [params.wind_offset[0] * domain, params.wind_offset[1] * domain];
+        let top_m = crate::clouds_cpu::top_layer_wind_m(wind_m);
+        let cirrus_m = crate::clouds_cpu::cirrus_layer_wind_m(wind_m);
+        let top_extra = [top_m[0] - wind_m[0], top_m[1] - wind_m[1]];
+        let cirrus_extra = [cirrus_m[0] - wind_m[0], cirrus_m[1] - wind_m[1]];
         Self {
             camera_pos: [0.0, 0.0, 0.0, 1.0],
             sun_dir: [sun[0], sun[1], sun[2], 0.0],
@@ -342,6 +411,8 @@ impl CloudsUniform {
                 CLOUD_HORIZON_FADE_SIN,
             ],
             shadow: [0.0, 0.0, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE as f32],
+            cloud_offset_top: [top_extra[0], top_extra[1], top_extra[0] / domain, top_extra[1] / domain],
+            cloud_offset_cirrus: [cirrus_extra[0], cirrus_extra[1], 0.0, 0.0],
         }
     }
 
@@ -1269,11 +1340,11 @@ mod tests {
         }
     }
 
-    /// O uniforme é `repr(C)` de 208 B: 13 membros `vec4`/`mat4` sem padding extra. O `span` e os
-    /// offsets são conferidos também pelo naga em `tests/clouds_naga.rs`.
+    /// O uniforme é `repr(C)` de 240 B: 15 membros `vec4` sem padding extra. O `span` e os offsets
+    /// são conferidos também pelo naga em `tests/clouds_naga.rs`.
     #[test]
-    fn uniforme_tem_208_bytes_e_treze_membros() {
-        assert_eq!(std::mem::size_of::<CloudsUniform>(), 208);
+    fn uniforme_tem_240_bytes_e_quinze_membros() {
+        assert_eq!(std::mem::size_of::<CloudsUniform>(), 240);
         let frame = CloudsUniform::new(&clouds(), &lighting());
         assert_eq!(frame.cache[0], 1024.0);
         assert_eq!(frame.cache[1], 1024.0);
@@ -1281,6 +1352,15 @@ mod tests {
         assert_eq!(frame.cache[3], 0.052_335_956);
         assert_eq!(frame.shadow[2], 4000.0);
         assert_eq!(frame.shadow[3], 256.0);
+        // W61: domínio 1,5·800 = 1 200 m; vento [0,05; −0,02] domínios = [60; −24] m.
+        // Topo 1,5× ⇒ extra [30; −12] m = [0,025; −0,01] domínio.
+        assert!((frame.cloud_offset_top[0] - 30.0).abs() < 1e-5);
+        assert!((frame.cloud_offset_top[1] + 12.0).abs() < 1e-5);
+        assert!((frame.cloud_offset_top[2] - 0.025).abs() < 1e-6);
+        assert!((frame.cloud_offset_top[3] + 0.01).abs() < 1e-6);
+        // Cirros 2,5× e +25°: [150; −60] m girados ⇒ [161,30327; 9,014277] m, menos o de superfície.
+        assert!((frame.cloud_offset_cirrus[0] - 101.303_27).abs() < 1e-3, "{:?}", frame.cloud_offset_cirrus);
+        assert!((frame.cloud_offset_cirrus[1] - 33.014_28).abs() < 1e-3, "{:?}", frame.cloud_offset_cirrus);
         let block = frame.with_block([64, 128], [64, 64]).with_march(48, 8);
         assert_eq!(block.block, [64, 128, 64, 64]);
         assert_eq!(block.march, [48, 8, 0, 0]);
