@@ -1,4 +1,4 @@
-import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type Parametro, type Peca, type Tipo } from '../tipos.ts';
+import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type MontagemTeto, type Parametro, type Peca, type Tipo } from '../tipos.ts';
 import type { FonteDeLuz } from '../../fonteDeLuz.ts';
 import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosApoio.ts';
 
@@ -10,6 +10,10 @@ import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosAp
  * O motor de famílias NÃO avalia fórmulas dentro de `luz` (o bloco é dado literal; só `Component.values.luz.*`
  * sobrescreve por instância), então fluxo, Kelvin, cones e tamanho ficam fixos no valor de catálogo. Os parâmetros
  * `altura_total` (pendente) e `L` (fita) movem a geometria, mas não a fonte — ver relatório da ficha L3.
+ *
+ * A `posicaoLocalMm` fica sempre na boca da peça e LEVEMENTE PARA FORA do volume dela (z negativo = abaixo do aro/
+ * forro; z acima de A = acima do difusor), para a própria luminária não bloquear a luz (ficha W57). `montagemTeto`
+ * diz como a instância nasce presa ao forro (`packages/model/src/luminaria.ts`).
  */
 
 /** Peça visível de corpo/difusor: `bloco` retangular ou `chapaZ` com contorno circular. */
@@ -27,6 +31,7 @@ interface DadosIluminacao {
   parametros: Parametro[];
   pecas: Peca[];
   luz: FonteDeLuz;
+  montagemTeto?: MontagemTeto;
   tipos?: Tipo[];
   tipoPadrao?: string;
 }
@@ -49,6 +54,7 @@ function familia(d: DadosIluminacao): Familia {
     aninhados: [],
     ferragens: [],
     luz: d.luz,
+    ...(d.montagemTeto ? { montagemTeto: d.montagemTeto } : {}),
     tipos: d.tipos ?? [{ id: 'padrao', nome: 'Padrão', valores: {} }],
     tipoPadrao: d.tipoPadrao ?? 'padrao',
   };
@@ -71,9 +77,11 @@ export const FAMILIA_LUZ_SPOT_EMBUTIR: Familia = familia({
     fluxoLm: 800,
     conesGraus: { interno: 25, externo: 45 },
     projetaSombra: true,
-    posicaoLocalMm: { x: 45, y: 45, z: 0 },
+    // 10 mm abaixo do aro (o corpo sobe para dentro do forro); fora do volume da peça.
+    posicaoLocalMm: { x: 45, y: 45, z: -10 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
   },
+  montagemTeto: { modo: 'embutida', espessuraMm: 5 },
 });
 
 // ───────────────────────── 2. plafon ─────────────────────────
@@ -94,9 +102,11 @@ export const FAMILIA_LUZ_PLAFON: Familia = familia({
     fluxoLm: 1800,
     tamanhoMm: { largura: 400, altura: 400 },
     projetaSombra: true,
-    posicaoLocalMm: { x: 200, y: 200, z: 0 },
+    // 10 mm abaixo do difusor; fora do volume da peça.
+    posicaoLocalMm: { x: 200, y: 200, z: -10 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
   },
+  montagemTeto: { modo: 'sobreposta' },
 });
 
 // ───────────────────────── 3. pendente ─────────────────────────
@@ -120,9 +130,11 @@ export const FAMILIA_LUZ_PENDENTE: Familia = familia({
     fluxoLm: 900,
     tamanhoMm: { largura: 80, raio: 40 },
     projetaSombra: true,
-    posicaoLocalMm: { x: 150, y: 150, z: 0 },
+    // 15 mm abaixo do aro da cúpula (a boca por onde a luz sai); fora do volume da peça.
+    posicaoLocalMm: { x: 150, y: 150, z: -15 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
   },
+  montagemTeto: { modo: 'pendurada' },
   tipos: [
     { id: 'a0600', nome: 'Pendente 600 mm', valores: { A: 600 } },
     { id: 'a1000', nome: 'Pendente 1000 mm', valores: { A: 1000 } },
@@ -155,7 +167,8 @@ export const FAMILIA_LUZ_ARANDELA: Familia = familia({
     fluxoLm: 400,
     conesGraus: { interno: 40, externo: 80 },
     projetaSombra: true,
-    posicaoLocalMm: { x: 60, y: 40, z: 200 },
+    // 10 mm à frente do difusor superior (z = A + 10); fora do volume da peça.
+    posicaoLocalMm: { x: 60, y: 40, z: 210 },
     direcaoLocal: { x: 0, y: 0, z: 1 },
   },
 });
@@ -178,7 +191,8 @@ export const FAMILIA_LUZ_PISO: Familia = familia({
     fluxoLm: 700,
     conesGraus: { interno: 60, externo: 110 },
     projetaSombra: true,
-    posicaoLocalMm: { x: 175, y: 175, z: 1780 },
+    // 10 mm acima do topo da cúpula (z = A + 10); fora do volume da peça.
+    posicaoLocalMm: { x: 175, y: 175, z: 1790 },
     direcaoLocal: { x: 0, y: 0, z: 1 },
   },
 });
@@ -201,9 +215,11 @@ export const FAMILIA_LUZ_PAINEL_LED: Familia = familia({
     fluxoLm: 3200,
     tamanhoMm: { largura: 600, altura: 600 },
     projetaSombra: true,
-    posicaoLocalMm: { x: 300, y: 300, z: 0 },
+    // 10 mm abaixo do difusor; fora do volume da peça.
+    posicaoLocalMm: { x: 300, y: 300, z: -10 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
   },
+  montagemTeto: { modo: 'sobreposta' },
 });
 
 // ───────────────────────── 7. fita LED ─────────────────────────
@@ -221,9 +237,11 @@ export const FAMILIA_LUZ_FITA_LED: Familia = familia({
     fluxoLm: 600,
     tamanhoMm: { largura: 1000 },
     projetaSombra: false,
-    posicaoLocalMm: { x: 500, y: 6, z: 0 },
+    // 10 mm abaixo da fita; fora do volume da peça.
+    posicaoLocalMm: { x: 500, y: 6, z: -10 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
   },
+  montagemTeto: { modo: 'sobreposta' },
   tipos: [
     { id: 'f1000', nome: 'Fita 1000 mm', valores: { L: 1000 } },
     { id: 'f2000', nome: 'Fita 2000 mm', valores: { L: 2000 } },
@@ -263,9 +281,11 @@ export const FAMILIA_LUZ_LUSTRE: Familia = familia({
     fluxoLm: 2400,
     tamanhoMm: { largura: 120, raio: 60 },
     projetaSombra: true,
-    posicaoLocalMm: { x: 300, y: 300, z: 200 },
+    // 15 mm abaixo do difusor mais baixo (z = 0); fora do volume das peças.
+    posicaoLocalMm: { x: 300, y: 300, z: -15 },
     direcaoLocal: { x: 0, y: 0, z: -1 },
   },
+  montagemTeto: { modo: 'pendurada' },
 });
 
 /** As oito famílias padrão da categoria Iluminação, na ordem da `LUMINARIA §4`. */

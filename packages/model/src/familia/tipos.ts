@@ -34,6 +34,17 @@ export type CategoriaFamilia = 'marcenaria' | 'mobiliario' | 'loucas' | 'equipam
 export type Hospedagem = 'nivel' | 'parede';
 export type OrigemFamilia = 'canto' | 'centro';
 
+/**
+ * Fixação da luminária ao teto (só faz sentido em `hospedagem: 'nivel'`): a inserção usa isto para nascer com a peça
+ * presa ao forro. Ausente = piso ou parede. `LUMINARIA §4`.
+ */
+export interface MontagemTeto {
+  /** Pendurada (canopla/cabo no teto), sobreposta (topo no teto) ou embutida (aro abaixo do forro). */
+  modo: 'pendurada' | 'sobreposta' | 'embutida';
+  /** Embutida: espessura (mm) do aro que fica abaixo do forro. Ignorada nas demais. */
+  espessuraMm?: number;
+}
+
 // ───────────────────────── parâmetros ─────────────────────────
 
 export type TipoParametro = 'comprimento' | 'numero' | 'inteiro' | 'booleano' | 'texto' | 'enum' | 'chapa' | 'material';
@@ -220,6 +231,8 @@ export interface Familia {
   escolhas?: Escolha[];
   /** Fonte de luz artificial da família (`LUMINARIA §2`); ausente = família sem luz, como nos arquivos antigos. */
   luz?: FonteDeLuz;
+  /** Como a luminária de teto se apoia no forro; ausente = piso/parede ou família sem luz (`LUMINARIA §4`). */
+  montagemTeto?: MontagemTeto;
   /** Árvore paramétrica de caixaria/vãos (opcional; sincronizada com `pecas` e `ferragens`). */
   caixaria?: Caixaria;
   tipos: Tipo[];

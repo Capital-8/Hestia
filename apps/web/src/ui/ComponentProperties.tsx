@@ -11,6 +11,7 @@ import { ACTIONS } from './ribbon/actions.ts';
 import { useFormat } from './useUnits.ts';
 import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
+import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { tm } from './moveisTextos.ts';
 import {
   aplicarAcabamentoComponentes,
@@ -80,6 +81,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   const [mensagens, setMensagens] = useState<Record<string, string>>({});
   const components = useMemo(() => componentesDaSelecao(p, ids), [p, ids]);
   const resolucoes = new Map(components.map((c) => [c.id, resolverComponente(p, c)] as const));
+  // Luminárias de teto antigas gravadas em z = 0: aviso com botão; instância já movida nunca entra na lista.
+  const noPiso = useMemo(() => luminariasNoPiso(p, components.map((c) => c.id)), [p, components]);
   const conjunto = useMemo(() => {
     const idsUnicos = new Set(components.map((c) => c.groupId));
     if (idsUnicos.size !== 1) return null;
@@ -310,6 +313,24 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
       )}
       {familia && <ComponentPropEscolhas familia={familia} components={components} />}
       {familia && <ComponentFotometria familia={familia} components={components} />}
+      {noPiso.length > 0 && (
+        <Group title={t('mov_luz_no_piso')}>
+          <div className="prow">
+            <span />
+            <button
+              type="button"
+              className="btn small"
+              title={t('mov_luz_ajustar_teto')}
+              onClick={() => {
+                const n = ajustarLuminariasAoTeto(editor.store, noPiso.map((a) => a.id));
+                if (n > 0) useUi.setState({ status: { key: 'mov_status_luz_teto', args: { n } } });
+              }}
+            >
+              {t('mov_luz_ajustar_teto')}
+            </button>
+          </div>
+        </Group>
+      )}
       <Group title={t('mov_grp_acabamentos')}>
         <Row label={t('mov_alinhamento')}>
           <button
