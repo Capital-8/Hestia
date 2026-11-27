@@ -376,52 +376,127 @@ impl MeshUploader {
     }
 }
 
-fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4) -> (GpuMesh, u64) {
+/// Normal plana (unitária) do triângulo `a, b, c` pelo enrolamento; degenerado cai em `+Z`.
+///
+/// É o substituto determinístico das malhas que chegam sem `normals` (blocos de alvenaria,
+/// cobertura e aberturas do exportador). Sem ele o vértice usava `+Z` e a face de baixo da
+/// cobertura era sombreada/amostrada como se olhasse para cima (DDGI lia o hemisfério errado).
+#[must_use]
+pub fn triangle_face_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
+    let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    if len > 1e-12 {
+        [n[0] / len, n[1] / len, n[2] / len]
+    } else {
+        [0.0, 0.0, 1.0]
+    }
+}
+
+/// Expande uma malha **sem `normals`** em vértices por triângulo com a normal plana do triângulo.
+///
+/// A ordem dos vértices de cada triângulo é trocada quando o transform é espelhado (winding
+/// horário → anti-horário), como no caminho que usa as normais declaradas. Devolve `None` quando
+/// os índices não formam triângulos completos ou saem do intervalo de posições: aí o chamador
+/// mantém o caminho antigo (nunca inventa geometria).
+fn expanded_flat_mesh(mesh: &render_core::scene::SceneMesh, model: &Mat4) -> Option<(Vec<Vertex>, Vec<u32>)> {
     let vertex_count = mesh.positions.len() / 3;
-    let mut vertices = Vec::with_capacity(vertex_count);
-    for index in 0..vertex_count {
-        let local = [mesh.positions[index * 3], mesh.positions[index * 3 + 1], mesh.positions[index * 3 + 2]];
-        let local_normal = if mesh.normals.len() >= (index + 1) * 3 {
-            [mesh.normals[index * 3], mesh.normals[index * 3 + 1], mesh.normals[index * 3 + 2]]
-        } else {
-            [0.0, 0.0, 1.0]
-        };
-        let uv = if mesh.uvs.len() >= (index + 1) * 2 {
-            [mesh.uvs[index * 2], mesh.uvs[index * 2 + 1]]
-        } else {
-            [0.0, 0.0]
-        };
-        // Bake em mundo: posição afim e normal por `transform_vector` normalizado. Escala
-        // não-uniforme não é corrigida na F1 (declarado); o contrato usa transform rígido.
-        let world = model.transform_point(Vec3::new(local[0], local[1], local[2]));
+    let tri_count = mesh.indices.len() / 3;
+    if tri_count == 0 || !mesh.indices.len().is_multiple_of(3) || mesh.indices.iter().any(|&i| i as usize >= vertex_count) {
+        return None;
+    }
+    let mirrored = model.determinant() < 0.0;
+    let order = if mirrored { [0_usize, 2, 1] } else { [0_usize, 1, 2] };
+    let mut vertices = Vec::with_capacity(tri_count * 3);
+    let mut indices = Vec::with_capacity(tri_count * 3);
+    for tri in mesh.indices.chunks_exact(3) {
+        let local: [[f32; 3]; 3] = std::array::from_fn(|c| {
+            let i = tri[c] as usize;
+            [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]]
+        });
+        let local_normal = triangle_face_normal(local[0], local[1], local[2]);
+        // Bake em mundo: posição afim e normal por `transform_vector` normalizado (mesmo contrato
+        // do caminho com normais declaradas; escala não uniforme não é corrigida na F1).
         let world_normal = model
             .transform_vector(Vec3::new(local_normal[0], local_normal[1], local_normal[2]))
             .try_normalized()
             .unwrap_or(Vec3::new(0.0, 0.0, 1.0));
-        vertices.push(Vertex {
-            position: [world.x, world.y, world.z],
-            normal: [world_normal.x, world_normal.y, world_normal.z],
-            uv,
-        });
+        for c in order {
+            let i = tri[c] as usize;
+            let uv = if mesh.uvs.len() >= (i + 1) * 2 {
+                [mesh.uvs[i * 2], mesh.uvs[i * 2 + 1]]
+            } else {
+                [0.0, 0.0]
+            };
+            let world = model.transform_point(Vec3::new(local[c][0], local[c][1], local[c][2]));
+            vertices.push(Vertex {
+                position: [world.x, world.y, world.z],
+                normal: [world_normal.x, world_normal.y, world_normal.z],
+                uv,
+            });
+            indices.push((vertices.len() - 1) as u32);
+        }
     }
+    Some((vertices, indices))
+}
 
-    // Transform espelhada (determinante negativo, ex.: bloco espelhado): a ordem dos vértices vira
-    // horária vista de fora; troca dois índices por triângulo para o corte de faces continuar certo (W9).
-    let mirrored = model.determinant() < 0.0;
-    let flipped: Vec<u32>;
-    let indices: &[u32] = if mirrored {
-        flipped = mesh
-            .indices
-            .chunks_exact(3)
-            .flat_map(|tri| [tri[0], tri[2], tri[1]])
-            .chain(mesh.indices.chunks_exact(3).remainder().iter().copied())
-            .collect();
-        &flipped
-    } else {
-        &mesh.indices
+fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Mat4) -> (GpuMesh, u64) {
+    let vertex_count = mesh.positions.len() / 3;
+    // Malha sem `normals` (ou com a contagem incompleta): normais planas do enrolamento. É o caso
+    // dos blocos/cobertura exportados só com posições; o `+Z` fixo anterior deixava o teto com
+    // normal para cima (G-buffer, AO, DDGI e IBL liam o hemisfério errado).
+    let flat = (mesh.normals.len() < vertex_count * 3).then(|| expanded_flat_mesh(mesh, &model)).flatten();
+    let (vertices, indices) = match flat {
+        Some((vertices, indices)) => (vertices, indices),
+        None => {
+            let mut vertices = Vec::with_capacity(vertex_count);
+            for index in 0..vertex_count {
+                let local = [mesh.positions[index * 3], mesh.positions[index * 3 + 1], mesh.positions[index * 3 + 2]];
+                let local_normal = if mesh.normals.len() >= (index + 1) * 3 {
+                    [mesh.normals[index * 3], mesh.normals[index * 3 + 1], mesh.normals[index * 3 + 2]]
+                } else {
+                    [0.0, 0.0, 1.0]
+                };
+                let uv = if mesh.uvs.len() >= (index + 1) * 2 {
+                    [mesh.uvs[index * 2], mesh.uvs[index * 2 + 1]]
+                } else {
+                    [0.0, 0.0]
+                };
+                // Bake em mundo: posição afim e normal por `transform_vector` normalizado. Escala
+                // não-uniforme não é corrigida na F1 (declarado); o contrato usa transform rígido.
+                let world = model.transform_point(Vec3::new(local[0], local[1], local[2]));
+                let world_normal = model
+                    .transform_vector(Vec3::new(local_normal[0], local_normal[1], local_normal[2]))
+                    .try_normalized()
+                    .unwrap_or(Vec3::new(0.0, 0.0, 1.0));
+                vertices.push(Vertex {
+                    position: [world.x, world.y, world.z],
+                    normal: [world_normal.x, world_normal.y, world_normal.z],
+                    uv,
+                });
+            }
+            // Transform espelhada (determinante negativo, ex.: bloco espelhado): a ordem dos vértices vira
+            // horária vista de fora; troca dois índices por triângulo para o corte de faces continuar certo (W9).
+            let mirrored = model.determinant() < 0.0;
+            let flipped: Vec<u32>;
+            let indices: Vec<u32> = if mirrored {
+                flipped = mesh
+                    .indices
+                    .chunks_exact(3)
+                    .flat_map(|tri| [tri[0], tri[2], tri[1]])
+                    .chain(mesh.indices.chunks_exact(3).remainder().iter().copied())
+                    .collect();
+                flipped
+            } else {
+                mesh.indices.clone()
+            };
+            (vertices, indices)
+        }
     };
+    let index_count = indices.len() as u32;
     let vertex_bytes = bytemuck::cast_slice(&vertices);
-    let index_bytes = bytemuck::cast_slice(indices);
+    let index_bytes = bytemuck::cast_slice(&indices);
     let vertex_buffer = create_buffer(gpu, "hestia.vertices", vertex_bytes, wgpu::BufferUsages::VERTEX);
     let index_buffer = create_buffer(gpu, "hestia.indices", index_bytes, wgpu::BufferUsages::INDEX);
     let bytes = (vertex_bytes.len() + index_bytes.len()) as u64;
@@ -435,7 +510,7 @@ fn upload_mesh(gpu: &GpuContext, mesh: &render_core::scene::SceneMesh, model: Ma
         GpuMesh {
             vertex_buffer,
             index_buffer,
-            index_count: mesh.indices.len() as u32,
+            index_count,
             bounds,
             bytes,
         },
@@ -558,6 +633,35 @@ mod tests {
         assert_eq!(layout.array_stride, 32);
         let offsets: Vec<u64> = layout.attributes.iter().map(|attribute| attribute.offset).collect();
         assert_eq!(offsets, vec![0, 12, 24]);
+    }
+
+    #[test]
+    fn normal_plana_do_enrolamento_para_malhas_sem_normais() {
+        // Triângulo CCW no plano XY: +Z. Invertendo dois vértices: −Z (face de baixo).
+        assert_eq!(triangle_face_normal([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), [0.0, 0.0, 1.0]);
+        assert_eq!(triangle_face_normal([0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]), [0.0, 0.0, -1.0]);
+        // Degenerado não produz NaN: cai em +Z.
+        assert_eq!(triangle_face_normal([1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [1.0, 2.0, 3.0]), [0.0, 0.0, 1.0]);
+
+        // Malha de cobertura vista por baixo (1 triângulo, sem normals): os 3 vértices recebem a
+        // normal da face (−Z), não o +Z fixo que fazia o DDGI ler o hemisfério de cima.
+        let mesh = render_core::scene::SceneMesh {
+            positions: vec![0.0, 0.0, 3.0, 0.0, 1.0, 3.0, 1.0, 0.0, 3.0],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
+        let (vertices, indices) = expanded_flat_mesh(&mesh, &Mat4::IDENTITY).expect("triângulo completo");
+        assert_eq!(indices, vec![0, 1, 2]);
+        assert_eq!(vertices.len(), 3);
+        for vertex in &vertices {
+            assert_eq!(vertex.normal, [0.0, 0.0, -1.0]);
+        }
+        // Índice fora do intervalo não inventa geometria: devolve None (o upload mantém o caminho antigo).
+        let broken = render_core::scene::SceneMesh {
+            indices: vec![0, 1, 9],
+            ..mesh
+        };
+        assert!(expanded_flat_mesh(&broken, &Mat4::IDENTITY).is_none());
     }
 
     #[test]

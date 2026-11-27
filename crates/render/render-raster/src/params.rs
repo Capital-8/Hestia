@@ -371,7 +371,8 @@ pub const DDGI_HYSTERESIS_FAST: f32 = 0.25;
 pub const DDGI_MULTIBOUNCE_GAIN: f32 = 0.90;
 // fonte: guarda anti-vagalume (raster units) — teto por amostra de raio de sonda no trace do DDGI.
 pub const DDGI_MAX_RADIANCE: f32 = 12.0;
-// fonte: Majercik et al. (JCGT 2019, DDGI §3.2) — fração de costas acima da qual a sonda é ignorada/realocada.
+// fonte: Majercik et al. (JCGT 2019, DDGI §3.2) — fração de costas acima da qual a sonda é realocada para fora
+// da laje/parede; ela só fica inativa se o passo limitado (±0,45 do espaçamento) não chegar a atravessar a face.
 pub const DDGI_BACKFACE_THRESHOLD: f32 = 0.25;
 // fonte: Majercik et al. (JGT/SIGGRAPH 2020, DDGI relocation) — deslocamento máximo (±0,45 passo) fora de paredes sólidas.
 pub const DDGI_RELOCATE_MAX_FRAC: f32 = 0.45;
