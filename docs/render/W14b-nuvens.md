@@ -51,13 +51,23 @@ desligado os valores manuais e o `settingsHash` continuam exatamente os de antes
 estão em `W28-clima.md`.
 
 **W61 (2026-11-27):** vento por camada — cúmulos na superfície, topo da laje a 1,5×
-(`CLOUD_WIND_ALTOCUMULUS_SCALE`) e cirros a 2,5× girados +25° (`CLOUD_WIND_CIRRUS_SCALE`,
+(`CLOUD_WIND_ALTOCUMULUS_SCALE`, cisalhamento na espessura limitado a meio domínio por
+`CLOUD_WIND_SHEAR_MAX_DOMAIN`) e cirros a 2,5× girados +25° (`CLOUD_WIND_CIRRUS_SCALE`,
 `CLOUD_WIND_CIRRUS_ROT_*`); o `CloudsUniform` ganhou `cloud_offset_top` e `cloud_offset_cirrus`
 (extras aditivos, 240 B). O clima ganhou uma segunda escala de dezenas de km (hash em coordenadas
-de mundo, `CLOUD_MACRO_*`) e o ciclo de vida `(x, y, t·taxa)` (`CLOUD_EVOLVE_LIFE_*`); a forma 128³ é
-amostrada em duas oitavas (escala 0,47 e +37°, `CLOUD_SHAPE_OCTAVE_*`) com deslocamento macro. Cache
-de direção, sombra e prévia compartilham as funções; as nuvens vivas reprojetam pelo vento dos
-cúmulos.
+de mundo, `CLOUD_MACRO_*`) e o ciclo de vida `(x, y, t·taxa)` (`CLOUD_EVOLVE_LIFE_*`), ambos como
+**deslocamento aditivo de média zero** da cobertura; a forma 128³ é amostrada com uma segunda
+oitava (escala 0,47 e +37°, `CLOUD_SHAPE_OCTAVE_*`) usada como *domain warp*. Cache de direção,
+sombra e prévia compartilham as funções; as nuvens vivas reprojetam pelo vento dos cúmulos.
+
+**W61 rodada 2 (2026-11-27):** a primeira rodada cobriu o céu inteiro e criou um padrão de tecido.
+Causas e correções: (a) a macro e o ciclo de vida **multiplicavam** a cobertura e saturavam o céu —
+agora deslocam a cobertura bruta em ±0,06/±0,12, de média zero; (b) misturar a segunda oitava da
+forma achatava o contraste (ratio positivo no céu todo) — agora ela só desloca o domínio (warp de
+±0,08), preservando os floretes de couve-flor; (c) o cisalhamento vertical do vento usava o vento
+**acumulado** do time-lapse (~260 km), descorrelacionando o clima ao longo da espessura e criando a
+camada contínua — agora é limitado a meio domínio (~600 m). O ruído do clima é suave (≤0,02 por
+100 m) e a cobertura do hemisfério ao meio-dia com densidade 0,4 fica em 22,9 % (15–30 %).
 
 ## Decisões em aberto (3 linhas)
 1. Laje **horizontal local** em vez de casca esférica: o céu esférico é do `sky_gpu`; nuvens locais
