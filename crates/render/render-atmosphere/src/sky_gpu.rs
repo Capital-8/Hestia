@@ -47,8 +47,22 @@ impl SkyGpu {
     /// Cria as tabelas (uma vez, custo de boot) e os pipelines para um alvo `target_format`.
     #[must_use]
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, target_format: wgpu::TextureFormat) -> Self {
+        Self::new_with_cache(device, queue, width, height, target_format, None)
+    }
+
+    /// Igual a [`Self::new`], reaproveitando o cache de pipelines do Vulkan (W43) quando existe
+    /// (céu, oclusão do sol, captura do IBL e tabelas do Bruneton).
+    #[must_use]
+    pub fn new_with_cache(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        width: u32,
+        height: u32,
+        target_format: wgpu::TextureFormat,
+        cache: Option<&wgpu::PipelineCache>,
+    ) -> Self {
         assert!(width > 0 && height > 0, "SkyGpu: tela vazia");
-        let tables = AtmosTables::build(device, queue);
+        let tables = AtmosTables::build_with_cache(device, queue, cache);
         let uniform_stage = wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE;
         let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.sky.uniform"),
@@ -268,7 +282,7 @@ impl SkyGpu {
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
         let occlusion_pipeline_layout = pipeline_layout(&[&uniform_layout, &occlusion_layout]);
         let occlusion_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -277,7 +291,7 @@ impl SkyGpu {
             module: &occlusion_module,
             entry_point: Some("cs_sun_occlusion"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            cache: None,
+            cache,
         });
         let capture_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("hestia.sky.capture.pipeline"),
@@ -302,7 +316,7 @@ impl SkyGpu {
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
 
         Self {

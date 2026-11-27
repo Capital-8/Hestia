@@ -501,7 +501,7 @@ impl CloudsGpu {
     /// Se algum dos lados for zero.
     #[must_use]
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, cache_width: u32, cache_height: u32, shadow_size: u32) -> Self {
-        Self::build(device, queue, cache_width, cache_height, shadow_size, CloudNoise::new(device, queue))
+        Self::build(device, queue, cache_width, cache_height, shadow_size, CloudNoise::new(device, queue), None)
     }
 
     /// Igual a [`Self::new`], mas com os volumes de ruído já prontos (W41: cache em disco ou
@@ -511,6 +511,25 @@ impl CloudsGpu {
     /// Se algum dos lados for zero.
     #[must_use]
     pub fn from_fields(device: &wgpu::Device, queue: &wgpu::Queue, cache_width: u32, cache_height: u32, shadow_size: u32, fields: &CloudNoiseFields) -> Self {
+        Self::from_fields_cached(device, queue, cache_width, cache_height, shadow_size, fields, None)
+    }
+
+    /// Igual a [`Self::from_fields`], reaproveitando o cache de pipelines do Vulkan (W43) quando o
+    /// dispositivo o oferece. Também é a porta usada pela montagem em segundo plano (W43), que roda
+    /// numa thread com o `device`/`queue` clonados.
+    ///
+    /// # Panics
+    /// Se algum dos lados for zero.
+    #[must_use]
+    pub fn from_fields_cached(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        cache_width: u32,
+        cache_height: u32,
+        shadow_size: u32,
+        fields: &CloudNoiseFields,
+        cache: Option<&wgpu::PipelineCache>,
+    ) -> Self {
         Self::build(
             device,
             queue,
@@ -518,10 +537,19 @@ impl CloudsGpu {
             cache_height,
             shadow_size,
             CloudNoise::from_fields(device, queue, fields),
+            cache,
         )
     }
 
-    fn build(device: &wgpu::Device, queue: &wgpu::Queue, cache_width: u32, cache_height: u32, shadow_size: u32, noise: CloudNoise) -> Self {
+    fn build(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        cache_width: u32,
+        cache_height: u32,
+        shadow_size: u32,
+        noise: CloudNoise,
+        cache: Option<&wgpu::PipelineCache>,
+    ) -> Self {
         assert!(cache_width > 0 && cache_height > 0 && shadow_size > 0, "CloudsGpu: mapa vazio");
         let compute = wgpu::ShaderStages::COMPUTE;
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -620,7 +648,7 @@ impl CloudsGpu {
                 module: &module,
                 entry_point: Some(entry),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: None,
+                cache,
             })
         };
         let clouds_pipeline = pipeline("hestia.clouds.cache", "cs_clouds");
