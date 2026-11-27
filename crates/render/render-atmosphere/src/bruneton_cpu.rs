@@ -219,6 +219,11 @@ pub fn transmittance_lut() -> Vec<[f32; 3]> {
     lut
 }
 
+/// Força o cálculo da LUT de transmitância (aquecimento em segundo plano).
+pub fn aquecer() {
+    let _ = cached_transmittance();
+}
+
 /// LUT de transmitância compartilhada (calculada uma vez, por `OnceLock`, de forma determinística).
 pub(crate) fn cached_transmittance() -> &'static [[f32; 3]] {
     static LUT: OnceLock<Vec<[f32; 3]>> = OnceLock::new();

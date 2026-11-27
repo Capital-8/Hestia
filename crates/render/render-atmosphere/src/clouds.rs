@@ -678,7 +678,8 @@ impl CloudsGpu {
             module: &module,
             entry_point: Some("cs_clouds_live"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            cache: None,
+            // O shader mais pesado: sem o cache era recompilado a cada abertura (~2,5 s de pausa no RADV).
+            cache,
         });
         let live_uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.clouds.live.uniform"),

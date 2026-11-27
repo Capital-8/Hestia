@@ -102,6 +102,28 @@ impl SkyParams {
     }
 }
 
+static TABELAS_CPU_PRONTAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Calcula as tabelas do céu da CPU (transmitância e espalhamento múltiplo, ~2,5 s na primeira vez)
+/// numa thread, para nenhum quadro da prévia esperar por elas (pausa de 2,5 s logo depois da abertura,
+/// banco de prova 2026-11-27). Chamar cedo (abertura do sidecar). Idempotente.
+pub fn aquecer_tabelas_cpu_em_segundo_plano() {
+    static INICIADO: std::sync::Once = std::sync::Once::new();
+    INICIADO.call_once(|| {
+        let _ = std::thread::Builder::new().name("hestia-tabelas-ceu".to_owned()).spawn(|| {
+            bruneton_cpu::aquecer();
+            multiplo::aquecer();
+            TABELAS_CPU_PRONTAS.store(true, std::sync::atomic::Ordering::Release);
+        });
+    });
+}
+
+/// `true` quando as tabelas do céu da CPU já estão prontas (a prévia não espera por elas).
+#[must_use]
+pub fn tabelas_cpu_prontas() -> bool {
+    TABELAS_CPU_PRONTAS.load(std::sync::atomic::Ordering::Acquire)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

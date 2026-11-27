@@ -2123,6 +2123,7 @@ impl FrameGraph {
         }
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
+            let perfil_sky = std::time::Instant::now();
             link.encode_sky(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -2135,6 +2136,12 @@ impl FrameGraph {
                 &atmosphere_plan,
                 still,
             );
+            {
+                let ms = perfil_sky.elapsed().as_secs_f64() * 1e3;
+                if ms > 50.0 {
+                    crate::atmosphere_link::perfil_log(&format!("frame: encode_sky {ms:.1} ms"));
+                }
+            }
             sky_backend(true)
         } else {
             // Fallback declarado: exatamente o passe analítico da F1 e a transferência da 1×1.
@@ -2651,7 +2658,14 @@ impl FrameGraph {
         // 11. encode: fora do frame time (a chamada é de quem consome o frame).
         passes.push(PassRun::new("encode", PassStatus::OutsideFrame));
 
+        let perfil_sub = std::time::Instant::now();
         self.gpu.queue.submit(Some(encoder.finish()));
+        {
+            let ms = perfil_sub.elapsed().as_secs_f64() * 1e3;
+            if ms > 50.0 {
+                crate::atmosphere_link::perfil_log(&format!("frame: queue.submit {ms:.1} ms"));
+            }
+        }
         self.taa_valid = taa_on;
         // W33c: a prévia enfileira a cópia do `ldr` (e das 16 B da exposição) num anel e devolve os
         // pixels de um quadro anterior; a captura lê de forma síncrona e determinística.
@@ -2659,6 +2673,7 @@ impl FrameGraph {
         let pixels = match readback {
             Readback::Sync => self.read_ldr()?,
             Readback::Async => {
+                let perfil_rb = std::time::Instant::now();
                 self.preview_readback.submit(
                     &self.gpu.device,
                     &self.gpu.queue,
@@ -2667,6 +2682,12 @@ impl FrameGraph {
                     self.height,
                     exposure_copy,
                 )?;
+                {
+                    let ms = perfil_rb.elapsed().as_secs_f64() * 1e3;
+                    if ms > 50.0 {
+                        crate::atmosphere_link::perfil_log(&format!("frame: readback.submit {ms:.1} ms"));
+                    }
+                }
                 // Poll não bloqueante: atualiza a última amostra de exposição; os pixels ficam no anel.
                 self.preview_readback.poll(&self.gpu.device)?;
                 Vec::new()

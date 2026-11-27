@@ -392,6 +392,11 @@ fn gera_todas() -> Tabelas {
     t
 }
 
+/// Força o cálculo das tabelas (aquecimento em segundo plano).
+pub fn aquecer() {
+    let _ = tabelas();
+}
+
 /// Tabelas (calculadas uma vez por processo).
 fn tabelas() -> &'static Tabelas {
     static T: OnceLock<Tabelas> = OnceLock::new();

@@ -227,6 +227,16 @@ pub fn invert4(m: [[f32; 4]; 4]) -> Option<[[f32; 4]; 4]> {
     Some(std::array::from_fn(|r| std::array::from_fn(|c| (inv[r * 4 + c] / det) as f32)))
 }
 
+/// Perfil de diagnóstico: com `HESTIA_PERFIL_ARQ=<arquivo>` acrescenta a linha ao arquivo.
+pub fn perfil_log(linha: &str) {
+    if let Some(caminho) = std::env::var_os("HESTIA_PERFIL_ARQ") {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(caminho) {
+            let _ = writeln!(f, "{linha}");
+        }
+    }
+}
+
 /// Relógio solar (h) do quadro: dia do ano × 24 + hora local (W42). Muda com o arrasto de hora e de
 /// data; serve para detectar o time-lapse e pedir gerações novas da luz das nuvens.
 #[must_use]
@@ -1754,7 +1764,13 @@ impl AtmosphereLink {
         plan: &AtmospherePlan,
         still: bool,
     ) {
+        let perfil_t0 = std::time::Instant::now();
+        render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
         self.ensure_clouds(device, queue, plan, still);
+        let perfil_ensure = perfil_t0.elapsed().as_secs_f64() * 1e3;
+        if perfil_ensure > 50.0 {
+            perfil_log(&format!("encode_sky: ensure_clouds {perfil_ensure:.1} ms (clouds={})", self.clouds.is_some()));
+        }
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
         self.cloud_run = CloudCacheRun::idle();
         let mut cloud_shift_vec = [0.0_f32; 2];
@@ -1768,7 +1784,8 @@ impl AtmosphereLink {
             self.last_camera_pos = Some(camera_pos);
             self.last_inv_view_proj = Some(inv_view_proj);
         }
-        if self.clouds_enabled_frame {
+        // A prévia não espera as tabelas do céu da CPU (aquecidas numa thread); o still espera.
+        if self.clouds_enabled_frame && (still || render_atmosphere::tabelas_cpu_prontas()) {
             if let Some(clouds) = &mut self.clouds {
                 let project_s = project_seconds(settings);
                 let still_snap = if still {
@@ -1786,7 +1803,19 @@ impl AtmosphereLink {
                     Some(snap) => snap.wind_m,
                     None => wind_displacement_m(&settings.atmosphere.wind, seconds as f32),
                 };
+                {
+                    let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
+                    if ms > 50.0 {
+                        perfil_log(&format!("encode_sky: até antes_lighting {ms:.1} ms"));
+                    }
+                }
                 let lighting = CloudLighting::from_settings(settings);
+                {
+                    let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
+                    if ms > 50.0 {
+                        perfil_log(&format!("encode_sky: até depois_lighting {ms:.1} ms"));
+                    }
+                }
                 let center = shadow_center(camera_pos);
                 let target_effective = effective_clouds_for(settings);
                 if still {
@@ -1809,11 +1838,24 @@ impl AtmosphereLink {
                     } else {
                         (plan.steps.cloud, plan.steps.cloud_light)
                     };
+                    {
+                        let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
+                        if ms > 50.0 {
+                            perfil_log(&format!("encode_sky: até antes_uniform_live {ms:.1} ms"));
+                        }
+                    }
                     let frame = CloudsUniform::new(&params, &lighting)
                         .with_march(march, light_march)
                         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
                         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
+                    let perfil_ensure_live = std::time::Instant::now();
                     let recreated = clouds.ensure_live(queue, self.width.div_ceil(CLOUD_LIVE_DOWNSCALE), self.height.div_ceil(CLOUD_LIVE_DOWNSCALE));
+                    {
+                        let ms = perfil_ensure_live.elapsed().as_secs_f64() * 1e3;
+                        if ms > 50.0 {
+                            perfil_log(&format!("encode_sky: ensure_live {ms:.1} ms"));
+                        }
+                    }
                     let sig = cloud_target_signature(settings, plan.steps, [0.0, 0.0]);
                     let view_proj = invert4(inv_view_proj).unwrap_or(inv_view_proj);
                     let layer = params.base_height + 0.5 * params.thickness;
@@ -1831,8 +1873,22 @@ impl AtmosphereLink {
                         wind_delta: [wind_delta[0], wind_delta[1], layer, if reset { 1.0 } else { 0.0 }],
                         params: [frame_index, 0, 0, if fast { 4 } else { 16 }],
                     };
+                    let perfil_encode_live = std::time::Instant::now();
                     clouds.encode_live(queue, encoder, &frame, &live_frame);
+                    {
+                        let ms = perfil_encode_live.elapsed().as_secs_f64() * 1e3;
+                        if ms > 50.0 {
+                            perfil_log(&format!("encode_sky: encode_live {ms:.1} ms"));
+                        }
+                    }
+                    let perfil_shadow_live = std::time::Instant::now();
                     clouds.encode_shadow_live(queue, encoder, &frame, CLOUD_LIVE_SHADOW_BLOCKS);
+                    {
+                        let ms = perfil_shadow_live.elapsed().as_secs_f64() * 1e3;
+                        if ms > 50.0 {
+                            perfil_log(&format!("encode_sky: shadow_live {ms:.1} ms"));
+                        }
+                    }
                     self.live_clouds = Some(LiveCloudState {
                         sig,
                         wind: current,
@@ -1948,6 +2004,12 @@ impl AtmosphereLink {
             self.last_preview_cloud = None;
         }
 
+        {
+            let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
+            if ms > 50.0 {
+                perfil_log(&format!("encode_sky: até nuvens {ms:.1} ms"));
+            }
+        }
         let cloud_fade = self.cloud_open_fade.value(still);
         // W54: uma geração recém-fechada invalida o pré-filtro do IBL composto com as nuvens.
         if self.cloud_run.completed {
@@ -1958,8 +2020,14 @@ impl AtmosphereLink {
         let live_on = !still && CLOUD_LIVE_PREVIEW && self.clouds_enabled_frame && self.clouds.as_ref().is_some_and(|clouds| clouds.live_views().is_some());
 
         // Céu físico em Rgba32Float (o disco solar não cabe no Rgba16Float).
+        let perfil_sky_encode = std::time::Instant::now();
         self.sky.encode(encoder, &self.sky_raw_view);
-
+        {
+            let ms = perfil_sky_encode.elapsed().as_secs_f64() * 1e3;
+            if ms > 50.0 {
+                perfil_log(&format!("encode_sky: sky_encode {ms:.1} ms"));
+            }
+        }
         let clouds_on = if self.clouds_enabled_frame { 1.0_f32 } else { 0.0 };
         let night = 1.0 - solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let compose = SkyComposeUniform {
@@ -1970,6 +2038,12 @@ impl AtmosphereLink {
             cloud_live,
             cloud_fade: [cloud_fade, if live_on { 1.0 } else { 0.0 }, 0.0, 0.0],
         };
+        {
+            let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
+            if ms > 50.0 {
+                perfil_log(&format!("encode_sky: até compose_uniform {ms:.1} ms"));
+            }
+        }
         queue.write_buffer(&self.sky_uniform, 0, bytemuck::bytes_of(&compose));
         let (radiance, transmittance) = match &self.clouds {
             Some(clouds) if live_on => clouds.live_views().unwrap_or((clouds.radiance_view(), clouds.transmittance_view())),
@@ -2048,6 +2122,12 @@ impl AtmosphereLink {
         // W41: conta o quadro de prévia já codificado (o passe de nuvens entra a partir do 2º).
         if !still {
             self.preview_frames = self.preview_frames.saturating_add(1);
+        }
+        {
+            let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
+            if ms > 50.0 {
+                perfil_log(&format!("encode_sky: até fim {ms:.1} ms"));
+            }
         }
     }
 

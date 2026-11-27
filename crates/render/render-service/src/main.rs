@@ -18,6 +18,8 @@ use render_service::{auth, bench, AuthMode};
 use serde_json::json;
 
 fn main() {
+    // Tabelas do céu da CPU (~2,5 s) em segundo plano desde a subida do processo (pré-aquecimento do app).
+    render_atmosphere::aquecer_tabelas_cpu_em_segundo_plano();
     std::process::exit(run());
 }
 
