@@ -61,6 +61,15 @@ export interface ResultadoAndar {
   normal: Vec3 | null;
 }
 
+/** Um quadro da caminhada sem efeito colateral: o dono da entrada decide quando publicar a pose. */
+export interface ResultadoQuadroCaminhada {
+  camera: SceneCamera;
+  /** `true` quando a pose final difere da câmera recebida. */
+  mudou: boolean;
+  /** `true` enquanto há andar, virar ou queda a animar. */
+  continua: boolean;
+}
+
 /** Piso sob um ponto: cota do acerto para baixo ou o `pisoZ` de `piso.ts` (sem raycast). */
 export interface Solo {
   z: number;
@@ -222,18 +231,20 @@ export class NavegacaoCaminhada {
   }
 
   /**
-   * Um quadro: virar (setas ←/→), andar (W/A/S/D e ↑/↓) com parede/degrau e a gravidade. Devolve
-   * `true` enquanto há movimento a animar (tecla pressionada ou queda em andamento).
+   * Um quadro sobre a câmera recebida (o dono da entrada compõe o olhar do rato antes): virar
+   * (setas ←/→), andar (W/A/S/D e ↑/↓) com parede/degrau e a gravidade. Sem `aoCamera`: quem
+   * publica a pose é o chamador, uma única vez por quadro.
    */
-  quadro(
+  avancar(
+    cameraBase: SceneCamera,
     dtMs: number,
     teclas: ReadonlySet<string>,
     modificadores: { shift: boolean; alt: boolean; ctrl: boolean },
     velocidadeBase: number,
-  ): boolean {
-    if (!(dtMs > 0)) return false;
+  ): ResultadoQuadroCaminhada {
+    if (!(dtMs > 0)) return { camera: cameraBase, mudou: false, continua: false };
     const dtSegundos = dtMs / 1000;
-    const original = this.ctx.camera();
+    const original = cameraBase;
     let camera = this.pesZ === null ? this.entrar(original) : original;
     const indice = this.indiceAtual();
 
@@ -287,8 +298,23 @@ export class NavegacaoCaminhada {
       final.position.y !== original.position.y ||
       final.position.z !== original.position.z ||
       comprimento(subtrair(final.target, original.target)) > 1e-9;
-    if (mudou) this.ctx.aoCamera(final);
-    return andou || virar !== 0 || !this.noChao;
+    return { camera: final, mudou, continua: andou || virar !== 0 || !this.noChao };
+  }
+
+  /**
+   * Um quadro que publica a pose final (compatibilidade com os testes e chamadas antigas).
+   * Devolve `true` enquanto há movimento a animar (tecla pressionada ou queda em andamento).
+   */
+  quadro(
+    dtMs: number,
+    teclas: ReadonlySet<string>,
+    modificadores: { shift: boolean; alt: boolean; ctrl: boolean },
+    velocidadeBase: number,
+  ): boolean {
+    const camera = this.ctx.camera();
+    const resultado = this.avancar(camera, dtMs, teclas, modificadores, velocidadeBase);
+    if (resultado.mudou) this.ctx.aoCamera(resultado.camera);
+    return resultado.continua;
   }
 
   /** Pé conhecido; antes do primeiro quadro, o que a câmera atual implica. */

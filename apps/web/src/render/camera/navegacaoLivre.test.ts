@@ -102,6 +102,8 @@ describe('olhar em volta (botão esquerdo)', () => {
     const t = montar();
     t.livre.iniciar(0, 960, 540);
     t.livre.mover(1060, 540);
+    t.livre.soltar();
+    t.livre.quadro(16, new Set(), SEM_MODIFICADORES, 3);
     expect(t.camera().position).toEqual(CAMERA_INICIAL.position);
     expect(direcao(t.camera()).azimute).toBeCloseTo(Math.PI / 2 - 0.3, 10);
     expect(direcao(t.camera()).elevacao).toBeCloseTo(0, 10);
@@ -111,6 +113,8 @@ describe('olhar em volta (botão esquerdo)', () => {
     const t = montar();
     t.livre.iniciar(0, 960, 540);
     t.livre.mover(960, -100_000);
+    t.livre.soltar();
+    t.livre.quadro(16, new Set(), SEM_MODIFICADORES, 3);
     expect(direcao(t.camera()).elevacao).toBeCloseTo((89 * Math.PI) / 180, 8);
   });
 });
@@ -120,6 +124,8 @@ describe('orbitar no ponto sob o mouse (botão direito)', () => {
     const t = montar();
     t.livre.iniciar(2, 960, 540);
     t.livre.mover(960 - 261.79938779914943, 540);
+    t.livre.soltar();
+    t.livre.quadro(16, new Set(), SEM_MODIFICADORES, 3);
     const pivô = { x: 0, y: -1, z: 2 };
     expect(comprimento(subtrair(t.camera().position, pivô))).toBeCloseTo(4, 8);
     expect(t.camera().position.x).toBeCloseTo(4, 8);
@@ -131,6 +137,8 @@ describe('orbitar no ponto sob o mouse (botão direito)', () => {
     const t = montar(null);
     t.livre.iniciar(2, 960, 540);
     t.livre.mover(960 - 261.79938779914943, 540);
+    t.livre.soltar();
+    t.livre.quadro(16, new Set(), SEM_MODIFICADORES, 3);
     expect(t.camera().target).toEqual({ x: 0, y: 5, z: 2 });
     expect(comprimento(subtrair(t.camera().position, { x: 0, y: 5, z: 2 }))).toBeCloseTo(10, 8);
   });
@@ -141,6 +149,8 @@ describe('pan (botão do meio)', () => {
     const t = montar();
     t.livre.iniciar(1, 960, 540);
     t.livre.mover(1060, 540);
+    t.livre.soltar();
+    t.livre.quadro(16, new Set(), SEM_MODIFICADORES, 3);
     expect(t.camera().position.x).toBeCloseTo(-0.3131801620, 8);
     expect(t.camera().position.y).toBeCloseTo(-5, 8);
     expect(t.camera().target.x).toBeCloseTo(-0.3131801620, 8);

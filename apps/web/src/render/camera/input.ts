@@ -39,6 +39,7 @@ import {
   coordenadaDaRoda,
   coordenadaNoBuffer,
   emCampoEditavel,
+  repeticaoDeEstado,
   teclaDe,
   TECLAS_FERRAMENTA,
   TECLAS_NAVEGACAO,
@@ -52,11 +53,7 @@ import {
   type JanelaCamera,
   type RetanguloAlvo,
 } from './eventos.ts';
-import {
-  impulsoOrbita,
-  olharPorTeclaLegado,
-  panPorTeclaLegado,
-} from './legado.ts';
+import { impulsoOrbita, teclaLegada } from './legado.ts';
 import { ExecucaoLegado, type ContextoLegado } from './execucaoLegado.ts';
 import { montarOuvintes, removerOuvintes, type OuvinteCamera } from './montagemEntrada.ts';
 import { NavegacaoLivre } from './navegacaoLivre.ts';
@@ -77,7 +74,6 @@ export type {
 } from './eventos.ts';
 export type { AcoesEntradaCamera, OpcoesEntrada } from './tiposEntrada.ts';
 
-const PASSO_ZOOM = 140;
 const SENSIBILIDADE_VOO = 0.003;
 /** Intervalo nominal entre eventos de ponteiro quando o relógio não avançou (ms). */
 const INTERVALO_NOMINAL_PONTEIRO_MS = 1000 / 60;
@@ -160,16 +156,17 @@ export class EntradaCamera {
     if (modo === this.modoAtual) return;
     if (this.modoAtual !== 'caminhada') this.modoVoo = this.modoAtual;
     this.modoAtual = modo;
-    this.pararGestos();
+    // Trocar de modo (Espaço) não pode perder uma tecla fisicamente pressionada: o `keyup` chega.
+    this.pararGestos(true);
     this.acoes.aoModo(modo);
     // W28-C2: a caminhada mora dentro da navegação livre; entrar já põe os olhos no piso.
     this.livre.definirCaminhada(modo === 'caminhada');
   }
 
-  /** Zera gesto, teclas, inércia e transição sem mexer no modo nem na pose. */
-  private pararGestos(): void {
+  /** Zera gesto, inércia e transição sem mexer no modo nem na pose; `manterTeclas` preserva o estado do teclado. */
+  private pararGestos(manterTeclas = false): void {
     this.encerrarCeu();
-    this.teclas.clear();
+    if (!manterTeclas) this.teclas.clear();
     this.arrastando = null;
     this.instantePonteiro = null;
     this.legadoExec.reiniciar();
@@ -205,6 +202,11 @@ export class EntradaCamera {
     if (emCampoEditavel(evento.target)) return false;
     if (!this.focado) return false;
     const tecla = teclaDe(evento);
+    // Auto-repeat do SO: em livre/caminhada a tecla é estado (Set), então só garante o estado e
+    // consome; nunca repete ação de borda (Espaço alternaria o modo a cada repetição).
+    if (evento.repeat === true && (this.modoAtual === 'livre' || this.modoAtual === 'caminhada')) {
+      return repeticaoDeEstado(evento, tecla, this.teclas, this.acoes.aoAtividade);
+    }
     const ctrl = evento.ctrlKey === true || evento.metaKey === true;
     const slot = slotDeTecla(tecla);
 
@@ -255,17 +257,12 @@ export class EntradaCamera {
       // `+`/`-` continuam consumidos para não vazar para o editor (sem zoom no modo livre).
     } else if (this.modoAtual === 'fly') {
       this.teclas.add(tecla);
-      if (tecla === 'arrowleft' || tecla === 'arrowright' || tecla === 'arrowup' || tecla === 'arrowdown') {
-        this.acoes.aoCamera(olharPorTeclaLegado(this.acoes.camera(), tecla));
-      }
-    } else if (tecla === 'arrowleft' || tecla === 'arrowright' || tecla === 'arrowup' || tecla === 'arrowdown') {
-      this.acoes.aoCamera(panPorTeclaLegado(this.acoes.camera(), tecla, this.alturaViewport, this.piso));
-    } else if (tecla === '+' || tecla === '=') {
-      this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), -PASSO_ZOOM));
-    } else if (tecla === '-' || tecla === '_') {
-      this.acoes.aoCamera(zoomOrbita(this.acoes.camera(), PASSO_ZOOM));
-    } else if (!TECLAS_FERRAMENTA.has(tecla)) {
-      consumida = false;
+      const movida = teclaLegada('fly', this.acoes.camera(), tecla, this.alturaViewport, this.piso);
+      if (movida) this.acoes.aoCamera(movida);
+    } else {
+      const movida = teclaLegada('orbit', this.acoes.camera(), tecla, this.alturaViewport, this.piso);
+      if (movida) this.acoes.aoCamera(movida);
+      else if (!TECLAS_FERRAMENTA.has(tecla)) consumida = false;
     }
 
     if (consumida) {
@@ -292,6 +289,9 @@ export class EntradaCamera {
   aoPonteiroDown(evento: EventoPonteiro): void {
     if (emCampoEditavel(evento.target)) return;
     if (evento.button !== 0 && evento.button !== 1 && evento.button !== 2) return;
+    // O `preventDefault` abaixo impede o foco implícito do clique: sem isto, voltar de um painel
+    // para o canvas deixaria o teclado morto (o rato andaria e o WASD não).
+    this.alvoMontado?.focus?.();
     this.transicao.cancelar();
     this.ultimoX = evento.clientX;
     this.ultimoY = evento.clientY;
@@ -330,6 +330,8 @@ export class EntradaCamera {
     if (this.arrastando === 'livre') {
       const ponto = this.coordenadaBuffer(evento);
       this.livre.mover(ponto.x, ponto.y);
+      // O delta fica pendente até o quadro: acorda o rAF para ele compor com o teclado.
+      this.acoes.aoAtividade?.();
       evento.preventDefault?.();
       return;
     }
@@ -414,19 +416,18 @@ export class EntradaCamera {
 
   /**
    * Um quadro da navegação (a view chama no rAF). Devolve `true` enquanto ainda há movimento para
-   * animar: no livre, tecla pressionada/inércia; no voo/órbita legados, o mesmo critério antigo.
-   * `tauMs = 0` para na hora.
+   * animar: no livre, tecla pressionada/gesto/inércia; no voo/órbita legados, o critério antigo.
+   * `tauMs = 0` para na hora. No livre rato e teclado compõem **na mesma** pose (uma por quadro).
    */
   aoQuadro(dtMs: number): boolean {
-    if (!this.focado || this.arrastando || !(dtMs > 0)) return false;
+    if (!this.focado || !(dtMs > 0)) return false;
     if (this.transicao.ativa()) {
       const pose = this.transicao.aoQuadro(dtMs);
       if (pose) this.acoes.aoCamera(pose);
       return this.transicao.ativa();
     }
-    const camera = this.acoes.camera();
-    const corrigida = elevarAoPiso(camera, { ...this.piso, moverAlvo: this.modoAtual !== 'orbit' });
-    if (corrigida !== camera) this.acoes.aoCamera(corrigida);
+    // O gesto de céu congela a câmera de propósito até soltar (W16c).
+    if (this.arrastando === 'ceu') return false;
     if (this.modoAtual === 'livre' || this.modoAtual === 'caminhada') {
       return this.livre.quadro(
         dtMs,
@@ -435,6 +436,10 @@ export class EntradaCamera {
         this.velocidade,
       );
     }
+    if (this.arrastando) return false;
+    const camera = this.acoes.camera();
+    const corrigida = elevarAoPiso(camera, { ...this.piso, moverAlvo: this.modoAtual !== 'orbit' });
+    if (corrigida !== camera) this.acoes.aoCamera(corrigida);
     if (this.modoAtual === 'fly') return this.legadoExec.voo(this.contextoLegado(), dtMs);
     return this.legadoExec.orbita(this.contextoLegado(), dtMs);
   }
@@ -473,7 +478,7 @@ export class EntradaCamera {
 
   /** Inicia uma transição de pose e liga o rAF da view (a câmera sai por `aoCamera` em `aoQuadro`). */
   private iniciarTransicao(para: SceneCamera): void {
-    this.teclas.clear();
+    // Não limpa `teclas`: se o dono ainda segura W, o andar volta assim que a transição termina.
     this.legadoExec.reiniciar();
     // `reiniciar` também zera o pé da caminhada: o próximo quadro sonda o piso na pose nova.
     this.livre.reiniciar();

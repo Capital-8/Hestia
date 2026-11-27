@@ -6,6 +6,9 @@
  * Os números vêm de `NAVEGACAO_ENSCAPE`; a suavização e a inércia são as de `fly.ts`/`inercia.ts`
  * e o piso é o de `piso.ts` — nada de física nova.
  *
+ * W44: o delta do rato é acumulado e aplicado no `quadro`, junto com o teclado, e a pose sai uma
+ * única vez por quadro (olhar + andar ao mesmo tempo, sem duas revisões que se sobrescrevem).
+ *
  * Coordenadas: pixels do **buffer** da prévia (a entrada converte do CSS). `cena` é opcional: sem
  * snapshot o raio não acerta nada e o pivô cai nos 10 m à frente da câmera.
  */
@@ -14,7 +17,7 @@ import type { SceneCamera, Vec3 } from '@hestia/plugin-api';
 import { comprimento, escalar, normalizar, somar, subtrair, vec3 } from './orbit.ts';
 import { multiplicadorDeVelocidade, olhar, velocidadeSuavizada, voarInercial } from './fly.ts';
 import { inerciaParada, passoInercia, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
-import { deslocarComPiso, type OpcoesPiso } from './piso.ts';
+import { deslocarComPiso, elevarAoPiso, type OpcoesPiso } from './piso.ts';
 import {
   GIRO_SETAS_RAD_S,
   OLHAR,
@@ -62,6 +65,13 @@ export class NavegacaoLivre {
   private pivo: Vec3 | null = null;
   private pivoInercia: Vec3 | null = null;
   private distanciaPan = PIVO_SEM_ACERTO_M;
+  /**
+   * Deslocamento do rato ainda não publicado: `x`/`y` são radianos no olhar/órbita e pixels no
+   * pan. O quadro consome o acumulado junto com o teclado e publica **uma** pose por quadro.
+   */
+  private pendente = vec3();
+  /** `true` quando o botão soltou mas o último delta ainda será aplicado no próximo quadro. */
+  private soltando = false;
   private inerciaAngular: EstadoInercia = inerciaParada();
   private inerciaVoo = vec3();
   private velocidadeAtual = 0;
@@ -103,6 +113,8 @@ export class NavegacaoLivre {
     this.ultimoX = xPx;
     this.ultimoY = yPx;
     this.ultimoInstante = this.ctx.agora();
+    this.pendente = vec3();
+    this.soltando = false;
     this.inerciaAngular = inerciaParada();
     this.pivoInercia = null;
     if (this.caminhando) {
@@ -131,7 +143,11 @@ export class NavegacaoLivre {
     return false;
   }
 
-  /** `pointermove`: aplica o gesto ativo e guarda a velocidade angular para a inércia. */
+  /**
+   * `pointermove`: acumula o delta do gesto (rad no olhar/órbita, px no pan) e a velocidade angular
+   * para a inércia. A câmera **não** é publicada aqui: `quadro` consome o acumulado junto com o
+   * teclado, garantindo uma pose por quadro mesmo com vários eventos de ponteiro no mesmo quadro.
+   */
   mover(xPx: number, yPx: number): void {
     if (this.gesto === null) return;
     const dx = xPx - this.ultimoX;
@@ -145,12 +161,11 @@ export class NavegacaoLivre {
       INTERVALO_NOMINAL_MS / 4,
     );
     this.ultimoInstante = agora;
-    const camera = this.ctx.camera();
     if (this.gesto === 'olhar') {
       const sensibilidade = OLHAR.sensibilidadePx ?? 0.003;
       const dYaw = -dx * sensibilidade;
       const dPitch = -dy * sensibilidade;
-      this.ctx.aoCamera(olhar(camera, dYaw, dPitch));
+      this.pendente = somar(this.pendente, vec3(dYaw, dPitch, 0));
       this.inerciaAngular = {
         velocidade: escalar(vec3(dYaw, dPitch, 0), 1000 / intervalo),
         deslocamento: vec3(),
@@ -161,7 +176,7 @@ export class NavegacaoLivre {
       const sensibilidade = ORBITAR.sensibilidadePx ?? 0.006;
       const dAzimute = -dx * sensibilidade;
       const dElevacao = dy * sensibilidade;
-      this.ctx.aoCamera(orbitarEmTornoDeAngulo(camera, this.pivo, dAzimute, dElevacao, this.ctx.piso));
+      this.pendente = somar(this.pendente, vec3(dAzimute, dElevacao, 0));
       this.inerciaAngular = {
         velocidade: escalar(vec3(dAzimute, dElevacao, 0), 1000 / intervalo),
         deslocamento: vec3(),
@@ -169,25 +184,60 @@ export class NavegacaoLivre {
       this.pivoInercia = this.pivo;
       return;
     }
-    if (this.gesto === 'pan') {
-      this.ctx.aoCamera(panNaTela(camera, dx, dy, this.distanciaPan, this.ctx.altura(), this.ctx.piso));
-    }
+    if (this.gesto === 'pan') this.pendente = somar(this.pendente, vec3(dx, dy, 0));
   }
 
-  /** `pointerup`: encerra o gesto; olhar/orbitar continuam pela inércia angular. */
-  soltar(): void {
-    if (this.gesto === 'pan') this.inerciaAngular = inerciaParada();
-    if (this.gesto === 'olhar') this.pivoInercia = null;
+  /** Aplica o delta acumulado à câmera uma única vez (ou devolve a mesma se não há nada). */
+  private aplicarPendente(camera: SceneCamera): SceneCamera {
+    const p = this.pendente;
+    if (this.gesto === null) return camera;
+    if (p.x === 0 && p.y === 0) {
+      if (this.soltando) this.encerrarGesto();
+      return camera;
+    }
+    this.pendente = vec3();
+    let aplicada = camera;
+    if (this.gesto === 'olhar') aplicada = olhar(camera, p.x, p.y);
+    else if (this.gesto === 'orbitar' && this.pivo) {
+      aplicada = orbitarEmTornoDeAngulo(camera, this.pivo, p.x, p.y, this.ctx.piso);
+    } else if (this.gesto === 'pan') {
+      aplicada = panNaTela(camera, p.x, p.y, this.distanciaPan, this.ctx.altura(), this.ctx.piso);
+    }
+    if (this.soltando) this.encerrarGesto();
+    return aplicada;
+  }
+
+  /** Encerra o gesto (soltou o botão); o delta pendente já foi entregue ao quadro. */
+  private encerrarGesto(): void {
     this.gesto = null;
     this.pivo = null;
-    this.ultimoInstante = null;
+    this.soltando = false;
   }
 
-  /** Perda de foco/modo: descarta gesto, inércia e velocidades sem tocar na pose. */
+  /**
+   * `pointerup`: encerra o gesto; olhar/orbitar continuam pela inércia. Se ainda há delta não
+   * aplicado, ele é entregue no próximo `quadro` (junto com o teclado), nunca como pose extra.
+   */
+  soltar(): void {
+    if (this.gesto === null) {
+      this.pendente = vec3();
+      this.soltando = false;
+      return;
+    }
+    if (this.gesto === 'pan') this.inerciaAngular = inerciaParada();
+    if (this.gesto === 'olhar') this.pivoInercia = null;
+    this.ultimoInstante = null;
+    if (this.pendente.x === 0 && this.pendente.y === 0) this.encerrarGesto();
+    else this.soltando = true;
+  }
+
+  /** Perda de foco/modo: descarta gesto, delta pendente, inércia e velocidades sem tocar na pose. */
   reiniciar(): void {
     this.gesto = null;
     this.pivo = null;
     this.pivoInercia = null;
+    this.pendente = vec3();
+    this.soltando = false;
     this.ultimoInstante = null;
     this.inerciaAngular = inerciaParada();
     this.inerciaVoo = vec3();
@@ -208,8 +258,9 @@ export class NavegacaoLivre {
   }
 
   /**
-   * Um quadro: inércia angular, setas de virar e andar por W/A/S/D + setas/Q/E com a velocidade
-   * suavizada. Devolve `true` enquanto ainda há movimento a animar (o palco decide o rAF).
+   * Um quadro: aplica o delta do rato acumulado, a inércia angular, as setas de virar e o andar por
+   * W/A/S/D + setas/Q/E com a velocidade suavizada — tudo sobre a **mesma** pose, publicada uma
+   * única vez em `aoCamera`. Devolve `true` enquanto ainda há movimento a animar.
    */
   quadro(
     dtMs: number,
@@ -218,19 +269,28 @@ export class NavegacaoLivre {
     velocidadeBase: number,
   ): boolean {
     if (!(dtMs > 0)) return false;
-    if (this.caminhando) return this.caminhada.quadro(dtMs, teclas, modificadores, velocidadeBase);
-    let continua = false;
+    const original = this.ctx.camera();
+    if (this.caminhando) {
+      const olhada = this.aplicarPendente(original);
+      const resultado = this.caminhada.avancar(olhada, dtMs, teclas, modificadores, velocidadeBase);
+      if (olhada !== original || resultado.mudou) this.ctx.aoCamera(resultado.camera);
+      return resultado.continua || this.gesto !== null;
+    }
+    let camera = elevarAoPiso(original, this.ctx.piso);
+    const recemSolto = this.soltando;
+    camera = this.aplicarPendente(camera);
+    let continua = this.gesto !== null;
+    if (comprimento(this.inerciaAngular.velocidade) >= INERCIA_PARADA_RAD) continua = true;
     const dtSegundos = dtMs / 1000;
 
-    if (comprimento(this.inerciaAngular.velocidade) >= INERCIA_PARADA_RAD) {
+    // A inércia só age depois de soltar: durante o arrasto o próprio delta do rato gira a câmera.
+    if (!recemSolto && this.gesto === null && comprimento(this.inerciaAngular.velocidade) >= INERCIA_PARADA_RAD) {
       const passo = passoInercia(this.inerciaAngular, vec3(), dtSegundos, TAU_INERCIA_MS);
       this.inerciaAngular = passo;
       if (comprimento(passo.deslocamento) >= 1e-12) {
-        const camera = this.ctx.camera();
-        const girada = this.pivoInercia
+        camera = this.pivoInercia
           ? orbitarEmTornoDeAngulo(camera, this.pivoInercia, passo.deslocamento.x, passo.deslocamento.y, this.ctx.piso)
           : olhar(camera, passo.deslocamento.x, passo.deslocamento.y);
-        this.ctx.aoCamera(girada);
         continua = true;
       }
       if (comprimento(this.inerciaAngular.velocidade) >= INERCIA_PARADA_RAD) continua = true;
@@ -238,7 +298,7 @@ export class NavegacaoLivre {
 
     const virar = (teclas.has('arrowright') ? 1 : 0) - (teclas.has('arrowleft') ? 1 : 0);
     if (virar !== 0) {
-      this.ctx.aoCamera(olhar(this.ctx.camera(), virar * GIRO_SETAS_RAD_S * dtSegundos, 0));
+      camera = olhar(camera, virar * GIRO_SETAS_RAD_S * dtSegundos, 0);
       continua = true;
     }
 
@@ -253,6 +313,7 @@ export class NavegacaoLivre {
     if (!pressionado && comprimento(this.inerciaVoo) < INERCIA_PARADA_RAD) {
       this.inerciaVoo = vec3();
       this.velocidadeAtual = 0;
+      if (camera !== original) this.ctx.aoCamera(camera);
       return continua;
     }
     if (pressionado) {
@@ -262,7 +323,6 @@ export class NavegacaoLivre {
       );
       this.velocidadeAtual = velocidadeSuavizada(this.velocidadeAtual || alvo, alvo, dtMs);
     }
-    const camera = this.ctx.camera();
     const resultado = voarInercial(
       camera,
       { velocidade: this.inerciaVoo, deslocamento: vec3() },
@@ -273,7 +333,8 @@ export class NavegacaoLivre {
     );
     this.inerciaVoo = resultado.estado.velocidade;
     this.velocidadeAtual = comprimento(this.inerciaVoo);
-    if (resultado.camera !== camera) this.ctx.aoCamera(resultado.camera);
+    camera = resultado.camera;
+    if (camera !== original) this.ctx.aoCamera(camera);
     return true;
   }
 

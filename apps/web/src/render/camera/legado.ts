@@ -8,11 +8,13 @@
 
 import type { SceneCamera, Vec3 } from '@hestia/plugin-api';
 import { comprimento, subtrair, vec3, escalar } from './orbit.ts';
-import { orbitarPorAngulo, panOrbita } from './orbit.ts';
+import { orbitarPorAngulo, panOrbita, zoomOrbita } from './orbit.ts';
 import { olhar, multiplicadorDeVelocidade, velocidadeSuavizada, voarInercial } from './fly.ts';
 import { passoInercia, inerciaParada, TAU_INERCIA_MS, type EstadoInercia } from './inercia.ts';
 import { deslocarComPiso, type OpcoesPiso } from './piso.ts';
 
+/** Passo de zoom das teclas `+`/`-` na órbita legada (px de roda equivalentes). */
+export const PASSO_ZOOM = 140;
 const PASSO_PAN_PX = 28;
 const PASSO_OLHAR = 0.035;
 const INERCIA_PARADA = 1e-4;
@@ -109,6 +111,25 @@ export function olharPorTeclaLegado(camera: SceneCamera, tecla: string): SceneCa
   const dyaw = tecla === 'arrowleft' ? -PASSO_OLHAR : tecla === 'arrowright' ? PASSO_OLHAR : 0;
   const dpitch = tecla === 'arrowup' ? PASSO_OLHAR : tecla === 'arrowdown' ? -PASSO_OLHAR : 0;
   return olhar(camera, dyaw, dpitch);
+}
+
+/**
+ * Tecla de navegação dos modos legados já aplicada à câmera (`null` quando a tecla não move).
+ * No voo as setas olham; na órbita as setas dão pan e `+`/`-` dão zoom.
+ */
+export function teclaLegada(
+  modo: 'fly' | 'orbit',
+  camera: SceneCamera,
+  tecla: string,
+  alturaPx: number,
+  opcoes: OpcoesPiso = {},
+): SceneCamera | null {
+  const seta = tecla === 'arrowleft' || tecla === 'arrowright' || tecla === 'arrowup' || tecla === 'arrowdown';
+  if (modo === 'fly' && seta) return olharPorTeclaLegado(camera, tecla);
+  if (modo === 'orbit' && seta) return panPorTeclaLegado(camera, tecla, alturaPx, opcoes);
+  if (modo === 'orbit' && (tecla === '+' || tecla === '=')) return zoomOrbita(camera, -PASSO_ZOOM);
+  if (modo === 'orbit' && (tecla === '-' || tecla === '_')) return zoomOrbita(camera, PASSO_ZOOM);
+  return null;
 }
 
 /** Impulso angular do arrasto da órbita (`rad/s`), reutilizado pelo `input.ts`. */
