@@ -360,7 +360,9 @@ export class RenderSessionBase {
       },
     });
     // M2: anula o sinal depois de consumido; a próxima entrada em `preparing` cria outro.
-    this.primeiraFrame = null;
+    // W46: um preparo antigo (view fechada durante `Preparando…` e reaberta na mesma volta) não
+    // pode zerar o sinal da preparação nova — sem isto o 1º quadro chega e a view fica em `preparing`.
+    if (this.primeiraFrame === sinal) this.primeiraFrame = null;
   }
 
   private novoSinalPrimeiroFrame(): { promessa: Promise<void>; resolver: () => void } {

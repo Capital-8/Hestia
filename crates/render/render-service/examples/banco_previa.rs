@@ -8,6 +8,10 @@
 //! **Uso (só o coordenador roda — precisa de GPU):**
 //! `cargo run --release -p render-service --example banco_previa -- <pasta exportada> [--sidecar <binário>] [--saida <json>]`
 //!
+//! **Ciclo abrir/fechar (W46):** `... -- <pasta exportada> [--ciclo <N>]` mede N aberturas: uma
+//! conexão nova por processo, uma reconexão no MESMO processo com `hello.resume` (sem reenviar a
+//! cena) e o `bye` de fechar. Falha (código ≠ 0) se algum ciclo não receber quadro em 10 s.
+//!
 //! `<pasta exportada>` é a saída de `HESTIA_EXPORTAR_SAIDA` do vitest (cena/settings/camera/resumo).
 //! O binário padrão é `$CARGO_TARGET_DIR/release/hestia-renderer` (ou `target/release/...`).
 //! `HESTIA_PREVIEW_ADAPTIVE=0|1` é herdado pelo sidecar: A/B da resolução adaptativa sem recompilar.
@@ -87,6 +91,12 @@ const HORA_INICIAL: f64 = 10.0;
 /// Hora final do arrasto.
 // fonte: ficha W38 (2026-11-26) — 10h→16h.
 const HORA_FINAL: f64 = 16.0;
+/// Teto do modo `--ciclo`: sem primeiro quadro neste prazo o ciclo falha.
+// fonte: ficha W46 (2026-11-26) — nenhum ciclo pode passar de 10 s até o primeiro quadro.
+const CICLO_TIMEOUT_MS: u64 = 10_000;
+/// Mesmo `sessionId` entre as conexões do modo `--ciclo`; é o que habilita o `hello.resume`.
+// fonte: ficha W46 (2026-11-26) — reconectar ao mesmo processo quando o protocolo permite resume.
+const CICLO_SESSION_ID: &str = "s_banco_ciclo";
 
 /// Vetor simples: o roteiro só precisa de soma, escala e normalização.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -142,19 +152,25 @@ struct Args {
     pasta: PathBuf,
     sidecar: Option<PathBuf>,
     saida: Option<PathBuf>,
+    ciclo: Option<u32>,
 }
 
 fn ler_args() -> Result<Args, String> {
     let mut pasta = None;
     let mut sidecar = None;
     let mut saida = None;
+    let mut ciclo = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--sidecar" => sidecar = Some(PathBuf::from(args.next().ok_or("--sidecar sem valor")?)),
             "--saida" => saida = Some(PathBuf::from(args.next().ok_or("--saida sem valor")?)),
+            "--ciclo" => {
+                let valor = args.next().ok_or("--ciclo sem valor")?;
+                ciclo = Some(valor.parse::<u32>().map_err(|_| format!("--ciclo inválido: {valor}"))?);
+            }
             "-h" | "--help" => {
-                println!("uso: banco_previa <pasta exportada> [--sidecar <binário>] [--saida <json>]");
+                println!("uso: banco_previa <pasta exportada> [--sidecar <binário>] [--saida <json>] [--ciclo <N>]");
                 std::process::exit(0);
             }
             outro if outro.starts_with("--") => return Err(format!("opção desconhecida: {outro}")),
@@ -166,6 +182,7 @@ fn ler_args() -> Result<Args, String> {
         pasta: pasta.ok_or("falta a pasta exportada")?,
         sidecar,
         saida,
+        ciclo,
     })
 }
 
@@ -615,6 +632,227 @@ fn numero(valor: f64) -> Value {
     }
 }
 
+/// Conexão do modo `--ciclo` já com o `welcome` (e, sem resume, cena/settings) enviados.
+struct ConexaoCiclo {
+    ws: Ws,
+    seq: u32,
+    camera_rev: u32,
+}
+
+impl ConexaoCiclo {
+    fn enviar_camera(&mut self, camera: &Value) -> Result<(), String> {
+        self.seq += 1;
+        self.camera_rev += 1;
+        send(
+            &mut self.ws,
+            &json!({
+                "t": "camera.update",
+                "seq": self.seq,
+                "cameraRev": self.camera_rev,
+                "origin": "hestia",
+                "camera": camera,
+            }),
+        )
+    }
+
+    fn enviar_bye(&mut self) -> Result<(), String> {
+        send(&mut self.ws, &json!({ "t": "bye", "reason": "view_closed" }))
+    }
+
+    /// Lê até o primeiro quadro `HSR1 kind=2`, mandando câmera a 60 Hz como o app.
+    fn esperar_primeiro_quadro(&mut self, camera: &Value, limite: Duration) -> Result<(), String> {
+        let deadline = Instant::now() + limite;
+        let mut proximo_camera = Instant::now();
+        loop {
+            let agora = Instant::now();
+            if agora >= deadline {
+                return Err(format!("nenhum quadro em {} ms", limite.as_millis()));
+            }
+            if agora >= proximo_camera {
+                self.enviar_camera(camera)?;
+                proximo_camera = agora + Duration::from_millis(33);
+            }
+            definir_timeout(&mut self.ws, 16)?;
+            match self.ws.read() {
+                Ok(WsMessage::Binary(bytes)) => {
+                    if bytes.len() >= 32 && &bytes[0..4] == b"HSR1" && bytes[5] == 2 {
+                        return Ok(());
+                    }
+                }
+                Ok(WsMessage::Text(texto)) => {
+                    if let Ok(value) = serde_json::from_str::<Value>(&texto) {
+                        responder_ao_sidecar(&mut self.ws, &value)?;
+                        if value["t"] == "error" {
+                            return Err(format!("sidecar recusou: {value}"));
+                        }
+                    }
+                }
+                Ok(WsMessage::Close(frame)) => return Err(format!("sidecar fechou antes do quadro: {frame:?}")),
+                Ok(_) => {}
+                Err(WsError::Io(error)) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                Err(error) => return Err(format!("erro no fio: {error}")),
+            }
+        }
+    }
+}
+
+/// Lê o `hello` da conexão nova e responde `ack`, como o app.
+fn hello_do_ciclo(ws: &mut Ws) -> Result<Value, String> {
+    definir_timeout(ws, 20_000)?;
+    match ws.read() {
+        Ok(WsMessage::Text(texto)) => {
+            let value: Value = serde_json::from_str(&texto).map_err(|error| format!("hello: {error}"))?;
+            if value["t"] != "hello" {
+                return Err(format!("primeira mensagem não é hello: {value}"));
+            }
+            responder_ao_sidecar(ws, &value)?;
+            Ok(value)
+        }
+        Ok(outro) => Err(format!("esperava hello, veio {outro:?}")),
+        Err(error) => Err(format!("hello: {error}")),
+    }
+}
+
+/// Envia `welcome` (e cena/settings quando não há resume) e a primeira câmera.
+#[allow(clippy::too_many_arguments)]
+fn iniciar_conexao(
+    mut ws: Ws,
+    contrato: &str,
+    resumed: bool,
+    snapshot: Option<&Value>,
+    settings: Option<&Value>,
+    camera: &Value,
+) -> Result<ConexaoCiclo, String> {
+    let mut seq = 1_u32;
+    send(
+        &mut ws,
+        &json!({
+            "t": "welcome",
+            "seq": seq,
+            "protocol": "1.2",
+            "api": "1.0",
+            "sessionId": CICLO_SESSION_ID,
+            "granted": ["scene.read", "events.subscribe", "camera.read", "camera.write", "render.control"],
+            "denied": [],
+            "heartbeatMs": 5000,
+            "cameraMode": "follow-hestia",
+            "render": {
+                "contract": contrato,
+                "sceneRevision": 1,
+                "settingsRev": 1,
+                "outputRoots": [std::env::temp_dir().display().to_string()],
+                "preview": "ws"
+            },
+            "resumed": resumed
+        }),
+    )?;
+    esperar_ack(&mut ws, seq)?;
+    if let Some(snapshot) = snapshot {
+        seq += 1;
+        send(&mut ws, &json!({ "t": "scene.snapshot", "seq": seq, "snapshot": snapshot }))?;
+        esperar_ack(&mut ws, seq)?;
+    }
+    if let Some(settings) = settings {
+        seq += 1;
+        send(
+            &mut ws,
+            &json!({ "t": "render.settings.set", "seq": seq, "settingsRev": 1, "settings": settings }),
+        )?;
+        esperar_ack(&mut ws, seq)?;
+    }
+    let mut conexao = ConexaoCiclo { ws, seq, camera_rev: 1 };
+    conexao.enviar_camera(camera)?;
+    Ok(conexao)
+}
+
+/// Uma volta do `--ciclo`: processo novo (cena completa) ou resume no mesmo processo.
+fn rodar_ciclo(
+    sidecar: &mut Option<Sidecar>,
+    reusa: bool,
+    binario: &Path,
+    contrato: &str,
+    snapshot: &Value,
+    settings: &Value,
+    camera: &Value,
+) -> Result<(bool, f64), String> {
+    let inicio = Instant::now();
+    if !reusa {
+        *sidecar = Some(Sidecar::start(binario)?);
+    }
+    let sc = sidecar.as_mut().ok_or("sem sidecar vivo para a reconexão")?;
+    let mut ws = sc.connect()?;
+    let hello = hello_do_ciclo(&mut ws)?;
+    let oferta_resume = hello.get("resume").is_some_and(|valor| !valor.is_null());
+    let resume = reusa && oferta_resume;
+    let mut conexao = iniciar_conexao(
+        ws,
+        contrato,
+        resume,
+        if resume { None } else { Some(snapshot) },
+        if resume { None } else { Some(settings) },
+        camera,
+    )?;
+    let restante = Duration::from_millis(CICLO_TIMEOUT_MS).saturating_sub(inicio.elapsed());
+    if restante.is_zero() {
+        return Err(format!("handshake passou de {CICLO_TIMEOUT_MS} ms"));
+    }
+    conexao.esperar_primeiro_quadro(camera, restante)?;
+    let ms = inicio.elapsed().as_secs_f64() * 1_000.0;
+    if reusa {
+        // Igual ao app ao fechar a aba: `bye` encerra o processo; a volta seguinte sobe outro.
+        conexao.enviar_bye()?;
+        let _ = conexao.ws.close(None);
+        *sidecar = None;
+    }
+    // Rodada de processo novo: derruba só o socket; o processo fica vivo para o `hello.resume`.
+    Ok((resume, ms))
+}
+
+fn executar_ciclos(args: &Args, n: u32, snapshot: &Value, settings: &Value, camera: &Value, contrato: &str, binario: &Path) -> Result<(), String> {
+    println!("banco_previa --ciclo {n}: {} ({})", args.pasta.display(), binario.display());
+    let mut sidecar: Option<Sidecar> = None;
+    let mut resultados: Vec<Value> = Vec::new();
+    let mut falha: Option<String> = None;
+    for indice in 0..n {
+        let reusa = indice % 2 == 1;
+        let rotulo = if reusa { "reconexão" } else { "processo novo" };
+        match rodar_ciclo(&mut sidecar, reusa, binario, contrato, snapshot, settings, camera) {
+            Ok((resume, ms)) => {
+                println!(
+                    "ciclo {}/{}: {rotulo:<13} 1º quadro {:>7.1} ms  resume: {}",
+                    indice + 1,
+                    n,
+                    ms,
+                    if resume { "sim" } else { "não" }
+                );
+                resultados.push(json!({
+                    "ciclo": indice + 1,
+                    "modo": rotulo,
+                    "resume": resume,
+                    "primeiroQuadroMs": (ms * 10.0).round() / 10.0,
+                    "ok": ms <= CICLO_TIMEOUT_MS as f64,
+                }));
+            }
+            Err(error) => {
+                println!("ciclo {}/{}: {rotulo:<13} FALHOU: {error}", indice + 1, n);
+                resultados.push(json!({ "ciclo": indice + 1, "modo": rotulo, "erro": error, "ok": false }));
+                falha = Some(format!("ciclo {} sem primeiro quadro em {CICLO_TIMEOUT_MS} ms: {error}", indice + 1));
+                break;
+            }
+        }
+    }
+    let json_saida = json!({ "limiteMs": CICLO_TIMEOUT_MS, "ciclos": resultados });
+    if let Some(caminho) = &args.saida {
+        let texto = serde_json::to_string_pretty(&json_saida).map_err(|error| error.to_string())?;
+        std::fs::write(caminho, format!("{texto}\n")).map_err(|error| format!("{}: {error}", caminho.display()))?;
+        println!("json: {}", caminho.display());
+    }
+    if let Some(erro) = falha {
+        return Err(erro);
+    }
+    Ok(())
+}
+
 fn executar() -> Result<(), String> {
     let args = ler_args()?;
     let cena = ler_json(&args.pasta, "cena.json")?;
@@ -627,6 +865,12 @@ fn executar() -> Result<(), String> {
     let contrato = snapshot["contract"].as_str().unwrap_or("render-scene/1.2").to_owned();
 
     let binario = args.sidecar.clone().unwrap_or_else(binario_padrao);
+    if let Some(ciclos) = args.ciclo {
+        if ciclos == 0 {
+            return Err("--ciclo precisa de N maior que zero".to_owned());
+        }
+        return executar_ciclos(&args, ciclos, &snapshot, &settings, &camera_inicial, &contrato, &binario);
+    }
     let mut sidecar = Sidecar::start(&binario)?;
     let mut ws = sidecar.connect()?;
     let hello: Value = match ws.read().map_err(|error| format!("hello: {error}"))? {
