@@ -89,6 +89,18 @@ describe('B2.1 — paraSceneMaterial', () => {
     expect(paraSceneMaterial('m', unico({ rugosidade: 1.5 })).gloss).toBe(0);
   });
 
+  it('W48: opacidade < 1 vira alphaMode blend; opaco não emite a chave', () => {
+    expect(paraSceneMaterial('m', unico({ opacidade: 0.55 }))).toEqual({
+      id: 'm',
+      name: 'Material',
+      color: '#ff0000',
+      gloss: 0.5,
+      opacity: 0.55,
+      alphaMode: 'blend',
+    });
+    expect('alphaMode' in paraSceneMaterial('m', unico())).toBe(false);
+  });
+
   it('duplaFace → doubleSided; normalEscala fora de 1 → normalScale', () => {
     expect(paraSceneMaterial('m', unico({ duplaFace: true, normalEscala: 0.8 }))).toMatchObject({ doubleSided: true, normalScale: 0.8 });
     const s = paraSceneMaterial('m', unico());

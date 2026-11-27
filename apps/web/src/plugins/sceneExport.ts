@@ -165,7 +165,7 @@ const numeroDaAparencia = (x: number | undefined): number | undefined => (typeof
  * `glossDoContrato` (`resolverMaterial.ts`, W9r). `aparencia.metal` é o `metalness`; a opacidade é a do material, como
  * no 3D. Ausente de aparência = comportamento anterior, exceto o `gloss` (W9r).
  */
-export function propriedadesPbr(m: Material): Pick<SceneMaterial, 'gloss' | 'opacity' | 'metalness'> {
+export function propriedadesPbr(m: Material): Pick<SceneMaterial, 'gloss' | 'opacity' | 'metalness' | 'alphaMode'> {
   const a = m.aparencia;
   const rugosidade = numeroDaAparencia(a?.rugosidade);
   const metal = numeroDaAparencia(a?.metal);
@@ -173,6 +173,8 @@ export function propriedadesPbr(m: Material): Pick<SceneMaterial, 'gloss' | 'opa
     gloss: glossDoContrato(m.gloss, rugosidade),
     opacity: m.opacity,
     ...(metal === undefined ? {} : { metalness: entreZeroEUm(metal) }),
+    // W48: opacidade < 1 é transparência no glTF; o padrão do contrato é `opaque`, então o vidro precisa de `blend`.
+    ...(m.opacity < 1 ? { alphaMode: 'blend' as const } : {}),
   };
 }
 

@@ -58,7 +58,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
   it('vidro mat_vidro + smoke: id mat_vidro#smoke, cor #5f6368, opacidade 0.55 e gloss do base', () => {
     const r = resolverMaterial(ctx(), { tipo: 'projeto', materialId: 'mat_vidro', vidro: 'smoke' })!;
     expect(r.id).toBe('mat_vidro#smoke');
-    expect(r.scene).toEqual({ id: 'mat_vidro#smoke', name: 'mat_vidro', color: '#5f6368', gloss: 0.375, opacity: 0.55 });
+    expect(r.scene).toEqual({ id: 'mat_vidro#smoke', name: 'mat_vidro', color: '#5f6368', gloss: 0.375, opacity: 0.55, alphaMode: 'blend' });
   });
 
   it('vidro de tipo desconhecido é ignorado: id mat_vidro, sem sufixo', () => {
@@ -67,7 +67,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
 
   it('vidro frosted usa o gloss do tipo (0,2 ⇒ 0,15 no contrato); o metal do base continua', () => {
     const c = ctx({ materiais: { mat_vidro: matBase('mat_vidro', '#88ccdd', 0.5, { aparencia: { metal: 0.9 } }) } });
-    expect(resolverMaterial(c, { tipo: 'projeto', materialId: 'mat_vidro', vidro: 'frosted' })!.scene).toEqual({ id: 'mat_vidro#frosted', name: 'mat_vidro', color: '#eef2f4', gloss: 0.15, opacity: 0.75, metalness: 0.9 });
+    expect(resolverMaterial(c, { tipo: 'projeto', materialId: 'mat_vidro', vidro: 'frosted' })!.scene).toEqual({ id: 'mat_vidro#frosted', name: 'mat_vidro', color: '#eef2f4', gloss: 0.15, opacity: 0.75, metalness: 0.9, alphaMode: 'blend' });
   });
 
   it('componente usa o material do projeto quando o id coincide e o da biblioteca quando não', () => {
