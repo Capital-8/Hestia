@@ -349,3 +349,66 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     out = min(out, vec3<f32>(HDR_F16_MAX));
     return vec4<f32>(out, 1.0);
 }
+
+// Versão sem o termo de ambiente `env`, usada em par com `alpha_ssr.wgsl::fs_alpha_env_ssr`
+// quando o SSR está ativo para refletir objetos da cena além do IBL no vidro.
+@fragment
+fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let surf = eval_glass_surface(in, front);
+    let alpha = max(surf.r_refl * surf.r_refl, ROUGHNESS_FLOOR * ROUGHNESS_FLOOR);
+    let diffuse_weight = clamp(GLASS_DIFFUSE_BASE + (1.0 - GLASS_DIFFUSE_BASE) * surf.frost, 0.0, 1.0)
+        * surf.opacity * (1.0 - surf.f_slab);
+    let diffuse_color = surf.albedo * (1.0 - surf.metalness) * diffuse_weight;
+
+    var out = vec3<f32>(0.0);
+    let sun = normalize(frame.sun_dir.xyz);
+    let n_dot_l = max(dot(surf.n, sun), 0.0);
+    if (n_dot_l > 0.0) {
+        let half_sun = normalize(sun + surf.view);
+        let n_dot_h = max(dot(surf.n, half_sun), 0.0);
+        let v_dot_h = max(dot(surf.view, half_sun), 0.0);
+        let spec_sun = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, surf.n_dot_v, alpha) * f_schlick(v_dot_h, surf.f0);
+        out = out + frame.sun_color.rgb * n_dot_l * (diffuse_color + PI * spec_sun);
+    }
+
+    let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
+    let amb_scale = max(frame.lighting.x, 0.25);
+    let sky_irrad = max(sh9_irradiance(surf.n) / PI, vec3<f32>(0.0)) * amb_scale + vec3<f32>(0.008, 0.011, 0.018) * night;
+    out = out + diffuse_color * sky_irrad;
+
+    let coord = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), frame.screen.xy - vec2<f32>(1.0)));
+    if (lights_count.count.x > 0u) {
+        for (var i = 0u; i < lights_count.count.x; i = i + 1u) {
+            let sample = light_incident(in.world, lights[i]);
+            if (sample.visible) {
+                let n_dot_ll = max(dot(surf.n, sample.l), 0.0);
+                if (n_dot_ll > 0.0) {
+                    var shadow = 1.0;
+                    let layer = lights[i].info.y;
+                    if (layer != SHADOW_MASK_NONE && layer < lights_count.count.z) {
+                        shadow = textureLoad(light_shadow_mask, coord, i32(layer), 0).r;
+                    }
+                    let half_vec = normalize(sample.l + surf.view);
+                    let n_dot_h_l = max(dot(surf.n, half_vec), 0.0);
+                    let v_dot_h_l = max(dot(surf.view, half_vec), 0.0);
+                    let spec_l = d_ggx(n_dot_h_l, alpha) * v_smith_ggx_correlated(n_dot_ll, surf.n_dot_v, alpha) * f_schlick(v_dot_h_l, surf.f0);
+                    let incident = sample.radiance * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    out = out + diffuse_color * incident + incident * (PI * spec_l);
+                }
+            }
+        }
+    }
+
+    if (area_lights_count.count.x > 0u) {
+        for (var i = 0u; i < area_lights_count.count.x; i = i + 1u) {
+            let sample = area_light_sample(in.world, surf.n, surf.view, diffuse_color, surf.f0, surf.r_refl, area_lights[i]);
+            if (sample.visible) {
+                out = out + (sample.diffuse + sample.specular) * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w);
+            }
+        }
+    }
+
+    out = out + surf.emissive * surf.opacity;
+    out = min(out, vec3<f32>(HDR_F16_MAX));
+    return vec4<f32>(out, 1.0);
+}

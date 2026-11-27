@@ -237,6 +237,171 @@ fn run_vidro_diag_suite(base: &SceneSnapshot) {
     println!("vidro_walk(15q): max_step_lum={max_step_lum:.2}/255");
 }
 
+fn make_reflective_material(id: &str, color: &str, gloss: f32, metalness: f32) -> SceneMaterial {
+    let mut mat = SceneMaterial::renderer_default();
+    mat.id = id.to_owned();
+    mat.color = color.to_owned();
+    mat.gloss = gloss;
+    mat.metalness = metalness;
+    mat
+}
+
+fn build_reflexo_floor_scene(template: &SceneSnapshot, floor_gloss: f32) -> SceneSnapshot {
+    let mut snap = template.clone();
+    snap.scene_hash = SceneHash::sha256(format!("w51-reflexo-piso-v1-{floor_gloss:.2}"));
+    snap.lights.clear();
+    snap.overrides.clear();
+    snap.textures.clear();
+    snap.materials = vec![
+        make_reflective_material("mat.floor.polido", "#22262c", floor_gloss, 0.04),
+        make_reflective_material("mat.brushed.metal", "#b9c2cc", floor_gloss.min(0.72), 0.90),
+        make_matte_material("mat.wall.offwhite", "#e8e4dc", 0.15),
+        make_matte_material("mat.pillar.red", "#d13228", 0.25),
+        make_matte_material("mat.pillar.blue", "#1f68b8", 0.25),
+        make_matte_material("mat.totem.gold", "#ebb236", 0.35),
+    ];
+    snap.entities = vec![
+        make_box_entity("hall.floor", "mat.floor.polido", [-4.5, -4.5, -0.2], [4.5, 4.5, 0.0]),
+        make_box_entity("hall.wall.back", "mat.wall.offwhite", [-4.5, 4.2, 0.0], [4.5, 4.5, 3.6]),
+        make_box_entity("hall.wall.west", "mat.wall.offwhite", [-4.5, -4.5, 0.0], [-4.2, 4.5, 3.6]),
+        // Objetos sobre o piso refletivo e iluminados pelo sol
+        make_box_entity("hall.pillar.red", "mat.pillar.red", [-2.2, 1.4, 0.0], [-1.3, 2.3, 2.8]),
+        make_box_entity("hall.pillar.blue", "mat.pillar.blue", [1.3, 1.6, 0.0], [2.2, 2.5, 2.6]),
+        make_box_entity("hall.totem.gold", "mat.totem.gold", [-0.45, 0.8, 0.0], [0.45, 1.5, 1.4]),
+        make_box_entity("hall.metal.bench", "mat.brushed.metal", [-1.6, -0.4, 0.0], [1.6, 0.2, 0.55]),
+    ];
+    snap.camera = Camera {
+        projection: Projection::Perspective,
+        position: Vec3::new(0.25, -4.1, 1.35),
+        target: Vec3::new(-0.05, 1.6, 0.45),
+        up: Vec3::new(0.0, 0.0, 1.0),
+        fov_y: 60.0_f32.to_radians(),
+        ortho_height: 0.0,
+        near: 0.05,
+        far: 200.0,
+    };
+    snap
+}
+
+fn build_reflexo_espelho_scene(template: &SceneSnapshot) -> SceneSnapshot {
+    let mut snap = template.clone();
+    snap.scene_hash = SceneHash::sha256("w51-reflexo-espelho-v1".to_owned());
+    snap.lights.clear();
+    snap.overrides.clear();
+    snap.textures.clear();
+    snap.materials = vec![
+        make_reflective_material("mat.espelho.prata", "#f5f7fa", 0.99, 0.96),
+        make_reflective_material("mat.piso.acetinado", "#323740", 0.82, 0.02),
+        make_matte_material("mat.wall.warm", "#ded8cd", 0.15),
+        make_matte_material("mat.sofa.coral", "#cf4234", 0.20),
+        make_matte_material("mat.shelf.teal", "#208c99", 0.25),
+        make_matte_material("mat.frame.dark", "#1e2024", 0.50),
+    ];
+    snap.entities = vec![
+        make_box_entity("room.floor", "mat.piso.acetinado", [-3.5, -5.0, -0.2], [3.5, 3.5, 0.0]),
+        make_box_entity("room.wall.north", "mat.wall.warm", [-3.5, 3.0, 0.0], [3.5, 3.3, 3.2]),
+        make_box_entity("room.wall.west", "mat.wall.warm", [-3.5, -5.0, 0.0], [-3.2, 3.3, 3.2]),
+        // Espelho grande plano voltado para a câmera (-Y)
+        make_box_entity("mirror.frame", "mat.frame.dark", [-1.75, 2.91, 0.35], [1.75, 3.02, 2.55]),
+        make_box_entity("mirror.glass", "mat.espelho.prata", [-1.65, 2.86, 0.45], [1.65, 2.93, 2.45]),
+        // Bancada à frente + sofá/totem/parede parcial ATRÁS da câmera para validar reflexo planar do que está atrás!
+        make_box_entity("room.console", "mat.shelf.teal", [-1.1, 2.0, 0.0], [1.1, 2.55, 0.48]),
+        make_box_entity("behind.sofa.coral", "mat.sofa.coral", [-1.45, -3.4, 0.0], [0.75, -2.35, 1.35]),
+        make_box_entity("behind.tower.teal", "mat.shelf.teal", [0.95, -3.55, 0.0], [2.05, -2.45, 2.55]),
+        make_box_entity("behind.wall.south", "mat.wall.warm", [-3.5, -5.0, 0.0], [1.6, -4.65, 2.8]),
+    ];
+    snap.camera = Camera {
+        projection: Projection::Perspective,
+        position: Vec3::new(0.20, -1.75, 1.48),
+        target: Vec3::new(0.0, 2.90, 1.38),
+        up: Vec3::new(0.0, 0.0, 1.0),
+        fov_y: 62.0_f32.to_radians(),
+        ortho_height: 0.0,
+        near: 0.05,
+        far: 200.0,
+    };
+    snap
+}
+
+fn run_reflexos_diag_suite(base: &SceneSnapshot) {
+    let default_settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+    let out_dir = std::env::var_os("HESTIA_REFLEXOS_DIR").map_or_else(
+        || PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("hestia-tools/w51"),
+        PathBuf::from,
+    );
+    std::fs::create_dir_all(&out_dir).expect("criar pasta w51");
+
+    let mut graph = FrameGraph::new(960, 540).expect("GpuContext reflexos");
+    let save = |name: &str, f: &render_service::frame_graph::Frame| {
+        let out = out_dir.join(format!("{name}.png"));
+        render_post::write_png_atomic_overwriting(&out, f.width, f.height, &f.pixels).unwrap();
+        println!("{name}: lum={:.1}/255 -> {}", media(&f.pixels), out.display());
+    };
+
+    let mut day_settings = default_settings;
+    day_settings.atmosphere.time_of_day = 15.5;
+    day_settings.atmosphere.clouds.density = 0.35;
+
+    // 1. Piso polido (prévia + still + caminhada de estabilidade temporal)
+    let floor_scene = build_reflexo_floor_scene(base, 0.90);
+    let mut last_floor = None;
+    for _ in 0..140 {
+        last_floor = Some(graph.run_frame(&floor_scene, &floor_scene.camera, &day_settings).expect("reflexo_piso"));
+    }
+    let f_floor = last_floor.unwrap();
+    save("reflexo_piso", &f_floor);
+    let f_floor_still = graph
+        .run_capture_frame(&floor_scene, &floor_scene.camera, &day_settings)
+        .expect("reflexo_piso_still");
+    save("reflexo_piso_still", &f_floor_still);
+
+    let mut prev_lum = media(&f_floor.pixels);
+    let mut max_step_lum = 0.0_f32;
+    let mut walk_cam = floor_scene.camera;
+    for step in 0..15 {
+        walk_cam.position.x = floor_scene.camera.position.x + (step as f32 + 1.0) * 0.12;
+        let f = graph.run_frame(&floor_scene, &walk_cam, &day_settings).expect("reflexo_walk");
+        let l = media(&f.pixels);
+        if step > 0 {
+            max_step_lum = max_step_lum.max((l - prev_lum).abs());
+        }
+        prev_lum = l;
+    }
+    println!("reflexo_walk(15q): max_step_lum={max_step_lum:.2}/255");
+
+    // 2. Superfície rugosa (gloss 0.65 -> roughness 0.35: cone largo sem ruído/pontilhado)
+    let rough_scene = build_reflexo_floor_scene(base, 0.65);
+    let mut last_rough = None;
+    for _ in 0..140 {
+        last_rough = Some(graph.run_frame(&rough_scene, &rough_scene.camera, &day_settings).expect("reflexo_rugoso"));
+    }
+    save("reflexo_rugoso", &last_rough.unwrap());
+
+    // 3. Espelho plano (reflexo planar incluindo sofá/torre atrás da câmera)
+    let mirror_scene = build_reflexo_espelho_scene(base);
+    let mut last_mirror = None;
+    for _ in 0..140 {
+        last_mirror = Some(graph.run_frame(&mirror_scene, &mirror_scene.camera, &day_settings).expect("reflexo_espelho"));
+    }
+    save("reflexo_espelho", &last_mirror.unwrap());
+
+    // 4. Vidro arquitetônico com SSR da cena exterior/adjacente além do IBL
+    let mut glass_scene = build_glass_diag_scene(base);
+    glass_scene.camera.position = Vec3::new(-4.6, -6.2, 1.55);
+    glass_scene.camera.target = Vec3::new(0.4, -2.2, 1.35);
+    glass_scene
+        .entities
+        .push(make_box_entity("ext.reflect.pillar.red", "mat.red", [1.9, -5.7, 0.0], [3.1, -4.6, 2.8]));
+    glass_scene
+        .entities
+        .push(make_box_entity("ext.reflect.planter", "mat.deck", [0.4, -6.3, 0.0], [1.5, -5.5, 1.5]));
+    let mut last_glass = None;
+    for _ in 0..140 {
+        last_glass = Some(graph.run_frame(&glass_scene, &glass_scene.camera, &day_settings).expect("vidro"));
+    }
+    save("vidro", &last_glass.unwrap());
+}
+
 fn build_gi_interior_scene(template: &SceneSnapshot) -> SceneSnapshot {
     let mut snap = template.clone();
     snap.scene_hash = SceneHash::sha256("w37-gi-interior-room-v1".to_owned());
@@ -410,6 +575,10 @@ fn main() {
         l
     };
     let duas = vec![em("a", -4.0, -3.0, 3.0, 64.0), em("b", 4.0, -3.0, 3.0, 64.0)];
+    if std::env::args().any(|a| a == "--reflexos") {
+        run_reflexos_diag_suite(&base);
+        return;
+    }
     if std::env::args().any(|a| a == "--vidro") {
         run_vidro_diag_suite(&base);
         return;

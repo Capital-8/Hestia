@@ -1,10 +1,10 @@
-//! Passe forward transparente (`alpha-pass`, W47): vidro arquitetônico e materiais `blend`.
+//! Passe forward transparente (`alpha-pass`, W47/W51): vidro arquitetônico e materiais `blend`.
 //!
-//! Executa após `ambient-ibl-ssao` (+ DDGI + névoa) e antes de `dof`/`motion-blur`/`taa`:
+//! Executa após `ambient-ibl-ssao` (+ DDGI + SSR + névoa) e antes de `dof`/`motion-blur`/`taa`:
 //! - Lê `gbuffer_depth` em reverse-Z (`GreaterEqual`, sem escrita de profundidade nem velocidade);
 //! - Ordena os grupos transparentes de trás para frente pelo centro da malha em mundo;
-//! - Compõe transmissão colorida (`Zero, Src`) seguida de reflexo Fresnel + luzes (`One, One`)
-//!   usando os mesmos 4 grupos de bind do raster (`0` frame, `1` material, `2` IBL/SH9, `3` luzes).
+//! - Compõe transmissão colorida (`Zero, Src`) seguida de reflexo (IBL ou SSR Hi-Z + IBL quando o
+//!   SSR da cena está ativo) + sol/luzes/emissivo (`One, One`).
 
 use crate::alpha_cpu::{sort_transparent_draws, TransparentDrawRef};
 use crate::gbuffer::{GBUFFER_DEPTH_FORMAT, HDR_FORMAT};
@@ -20,21 +20,32 @@ pub const ALPHA_SHADER: &str = concat!(
     include_str!("shaders/alpha.wgsl"),
 );
 
+/// Shader WGSL adicional do vidro com reflexo de cena por SSR Hi-Z (W51).
+pub const ALPHA_SSR_SHADER: &str = include_str!("shaders/alpha_ssr.wgsl");
+
 /// Pipelines de transmissão e reflexo do vidro (cull back e double-sided).
 pub struct AlphaPipelines {
     /// `[false = Back cull, true = None]` para transmissão multiplicativa (`Zero, Src`).
     transmit: [wgpu::RenderPipeline; 2],
-    /// `[false = Back cull, true = None]` para reflexo + especular aditivo (`One, One`).
+    /// `[false = Back cull, true = None]` fallback IBL-only (`One, One`) quando SSR está desligado.
     reflect: [wgpu::RenderPipeline; 2],
+    /// `[false = Back cull, true = None]` sol + luzes + SH9 + emissivo sem ambiente (`One, One`).
+    direct: [wgpu::RenderPipeline; 2],
+    /// `[false = Back cull, true = None]` reflexo Fresnel por SSR Hi-Z + IBL (`One, One`).
+    env_ssr: [wgpu::RenderPipeline; 2],
 }
 
 impl AlphaPipelines {
-    /// Cria os pipelines do passe transparente reaproveitando os 4 layouts do `RasterPipelines`.
+    /// Cria os pipelines do passe transparente reaproveitando os layouts do `RasterPipelines` e do `SsrPass`.
     #[must_use]
-    pub fn new(device: &wgpu::Device, raster: &RasterPipelines) -> Self {
+    pub fn new(device: &wgpu::Device, raster: &RasterPipelines, ssr_glass_layout: &wgpu::BindGroupLayout) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.alpha"),
             source: wgpu::ShaderSource::Wgsl(ALPHA_SHADER.into()),
+        });
+        let ssr_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.alpha.ssr"),
+            source: wgpu::ShaderSource::Wgsl(ALPHA_SSR_SHADER.into()),
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.alpha.layout"),
@@ -43,6 +54,16 @@ impl AlphaPipelines {
                 Some(&raster.material_layout),
                 Some(&raster.ambient_sample_layout),
                 Some(&raster.frame_lights_layout),
+            ],
+            immediate_size: 0,
+        });
+        let ssr_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.alpha.ssr.layout"),
+            bind_group_layouts: &[
+                Some(&raster.frame_layout),
+                Some(&raster.material_layout),
+                Some(&raster.ambient_sample_layout),
+                Some(ssr_glass_layout),
             ],
             immediate_size: 0,
         });
@@ -70,13 +91,19 @@ impl AlphaPipelines {
                 operation: wgpu::BlendOperation::Add,
             },
         };
-        let make = |label: &'static str, entry: &'static str, blend: wgpu::BlendState, cull_mode: Option<wgpu::Face>| {
+        let make_on = |mod_ref: &wgpu::ShaderModule,
+                       p_layout: &wgpu::PipelineLayout,
+                       label: &'static str,
+                       vs_entry: &'static str,
+                       fs_entry: &'static str,
+                       blend: wgpu::BlendState,
+                       cull_mode: Option<wgpu::Face>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
-                layout: Some(&layout),
+                layout: Some(p_layout),
                 vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_alpha"),
+                    module: mod_ref,
+                    entry_point: Some(vs_entry),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers: &[Some(Vertex::layout())],
                 },
@@ -98,8 +125,8 @@ impl AlphaPipelines {
                 }),
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some(entry),
+                    module: mod_ref,
+                    entry_point: Some(fs_entry),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: HDR_FORMAT,
@@ -113,18 +140,74 @@ impl AlphaPipelines {
         };
         Self {
             transmit: [
-                make("hestia.alpha.transmit", "fs_alpha_transmit", transmit_blend, Some(wgpu::Face::Back)),
-                make("hestia.alpha.transmit.ds", "fs_alpha_transmit", transmit_blend, None),
+                make_on(
+                    &module,
+                    &layout,
+                    "hestia.alpha.transmit",
+                    "vs_alpha",
+                    "fs_alpha_transmit",
+                    transmit_blend,
+                    Some(wgpu::Face::Back),
+                ),
+                make_on(
+                    &module,
+                    &layout,
+                    "hestia.alpha.transmit.ds",
+                    "vs_alpha",
+                    "fs_alpha_transmit",
+                    transmit_blend,
+                    None,
+                ),
             ],
             reflect: [
-                make("hestia.alpha.reflect", "fs_alpha_reflect", reflect_blend, Some(wgpu::Face::Back)),
-                make("hestia.alpha.reflect.ds", "fs_alpha_reflect", reflect_blend, None),
+                make_on(
+                    &module,
+                    &layout,
+                    "hestia.alpha.reflect",
+                    "vs_alpha",
+                    "fs_alpha_reflect",
+                    reflect_blend,
+                    Some(wgpu::Face::Back),
+                ),
+                make_on(&module, &layout, "hestia.alpha.reflect.ds", "vs_alpha", "fs_alpha_reflect", reflect_blend, None),
+            ],
+            direct: [
+                make_on(
+                    &module,
+                    &layout,
+                    "hestia.alpha.direct",
+                    "vs_alpha",
+                    "fs_alpha_direct",
+                    reflect_blend,
+                    Some(wgpu::Face::Back),
+                ),
+                make_on(&module, &layout, "hestia.alpha.direct.ds", "vs_alpha", "fs_alpha_direct", reflect_blend, None),
+            ],
+            env_ssr: [
+                make_on(
+                    &ssr_module,
+                    &ssr_layout,
+                    "hestia.alpha.env_ssr",
+                    "vs_alpha_ssr",
+                    "fs_alpha_env_ssr",
+                    reflect_blend,
+                    Some(wgpu::Face::Back),
+                ),
+                make_on(
+                    &ssr_module,
+                    &ssr_layout,
+                    "hestia.alpha.env_ssr.ds",
+                    "vs_alpha_ssr",
+                    "fs_alpha_env_ssr",
+                    reflect_blend,
+                    None,
+                ),
             ],
         }
     }
 
     /// Ordena os draws transparentes de trás para frente e os compõe no alvo `hdr_view` usando
-    /// `depth_view` como leitura-only. Devolve o número de draw calls emitidos.
+    /// `depth_view` como leitura-only. Se `ssr_glass_bind` existir, o vidro recebe reflexo SSR da cena.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &self,
@@ -135,6 +218,7 @@ impl AlphaPipelines {
         materials: &MaterialSet,
         ambient_bind: &wgpu::BindGroup,
         lights_bind: &wgpu::BindGroup,
+        ssr_glass_bind: Option<&wgpu::BindGroup>,
         entities: &[UploadedEntity],
         camera_pos: [f32; 3],
     ) -> u32 {
@@ -166,7 +250,6 @@ impl AlphaPipelines {
         });
         pass.set_bind_group(0, frame_bind, &[]);
         pass.set_bind_group(2, ambient_bind, &[]);
-        pass.set_bind_group(3, lights_bind, &[]);
 
         let mut draw_calls = 0_u32;
         let mut last_entity = usize::MAX;
@@ -182,11 +265,21 @@ impl AlphaPipelines {
             let mat_idx = item.material as usize;
             let range = draw.first_index..draw.first_index + draw.index_count;
             pass.set_bind_group(1, &materials.binds[mat_idx], &[]);
+            pass.set_bind_group(3, lights_bind, &[]);
             pass.set_pipeline(&self.transmit[double_idx]);
             pass.draw_indexed(range.clone(), 0, item.material..item.material + 1);
-            pass.set_pipeline(&self.reflect[double_idx]);
-            pass.draw_indexed(range, 0, item.material..item.material + 1);
-            draw_calls += 2;
+            if let Some(glass_bind) = ssr_glass_bind {
+                pass.set_pipeline(&self.direct[double_idx]);
+                pass.draw_indexed(range.clone(), 0, item.material..item.material + 1);
+                pass.set_bind_group(3, glass_bind, &[]);
+                pass.set_pipeline(&self.env_ssr[double_idx]);
+                pass.draw_indexed(range, 0, item.material..item.material + 1);
+                draw_calls += 3;
+            } else {
+                pass.set_pipeline(&self.reflect[double_idx]);
+                pass.draw_indexed(range, 0, item.material..item.material + 1);
+                draw_calls += 2;
+            }
         }
         draw_calls
     }
