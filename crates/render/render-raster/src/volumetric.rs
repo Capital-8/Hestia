@@ -78,8 +78,15 @@ pub const VOLUMETRIC_DOWNSCALE: u32 = 2;
 
 /// Resolução reduzida (arredondada para cima, nunca zero).
 #[must_use]
+pub const fn size_with_downscale(width: u32, height: u32, downscale: u32) -> (u32, u32) {
+    let scale = if downscale == 0 { 1 } else { downscale };
+    (width.div_ceil(scale), height.div_ceil(scale))
+}
+
+/// Resolução reduzida com o divisor padrão da prévia (meia por eixo).
+#[must_use]
 pub const fn half_size(width: u32, height: u32) -> (u32, u32) {
-    (width.div_ceil(VOLUMETRIC_DOWNSCALE), height.div_ceil(VOLUMETRIC_DOWNSCALE))
+    size_with_downscale(width, height, VOLUMETRIC_DOWNSCALE)
 }
 
 impl VolumetricPass {
@@ -247,8 +254,8 @@ impl VolumetricPass {
         }
     }
 
-    fn ensure(&mut self, device: &wgpu::Device, width: u32, height: u32) {
-        let (w, h) = half_size(width, height);
+    fn ensure(&mut self, device: &wgpu::Device, width: u32, height: u32, downscale: u32) {
+        let (w, h) = size_with_downscale(width, height, downscale);
         if self.targets.as_ref().is_some_and(|t| t.width == w && t.height == h) {
             return;
         }
@@ -293,11 +300,18 @@ impl VolumetricPass {
     /// Bytes de textura (meia resolução RGBA16F).
     #[must_use]
     pub fn texture_bytes(width: u32, height: u32) -> u64 {
-        let (w, h) = half_size(width, height);
+        Self::texture_bytes_with_downscale(width, height, VOLUMETRIC_DOWNSCALE)
+    }
+
+    /// Bytes de textura para um divisor explícito (W60: 4 no nível 1 da prévia).
+    #[must_use]
+    pub fn texture_bytes_with_downscale(width: u32, height: u32, downscale: u32) -> u64 {
+        let (w, h) = size_with_downscale(width, height, downscale);
         u64::from(w) * u64::from(h) * 8
     }
 
     /// Grava o compute e a composição sobre `hdr_view`. `frame.params.x <= 0` não grava nada.
+    /// `downscale` é o divisor por eixo do alvo (`2` no repouso, `4` no nível 1 do orçamento W60).
     #[allow(clippy::too_many_arguments)]
     pub fn record(
         &mut self,
@@ -309,12 +323,13 @@ impl VolumetricPass {
         shadow_bind: &wgpu::BindGroup,
         width: u32,
         height: u32,
+        downscale: u32,
         mut frame: VolumetricUniform,
     ) -> bool {
         if frame.params[0] <= 0.0 || frame.sun_dir[3] < 0.5 {
             return false;
         }
-        self.ensure(device, width, height);
+        self.ensure(device, width, height, downscale);
         let Some(targets) = self.targets.as_ref() else {
             return false;
         };
@@ -397,6 +412,9 @@ mod tests {
         assert_eq!(half_size(1920, 1080), (960, 540));
         assert_eq!(half_size(1281, 721), (641, 361));
         assert_eq!(half_size(1, 1), (1, 1));
+        // W60: nível 1 em ¼ por eixo.
+        assert_eq!(size_with_downscale(1920, 1080, 4), (480, 270));
+        assert_eq!(size_with_downscale(1, 1, 4), (1, 1));
         assert_eq!(VolumetricPass::texture_bytes(1920, 1080), 960 * 540 * 8);
     }
 

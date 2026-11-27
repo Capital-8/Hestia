@@ -113,6 +113,7 @@ fn ligacao_do_ceu_bate_com_a_referencia_em_cpu() {
                 &settings,
                 &plan,
                 true,
+                1,
             );
             gpu.queue.submit(Some(encoder.finish()));
         }
@@ -155,6 +156,7 @@ fn ligacao_das_nuvens_bate_com_a_referencia_em_cpu_no_preset_high() {
             &settings,
             &plan,
             true,
+            1,
         );
         gpu.queue.submit(Some(encoder.finish()));
         if link.cloud_cache_ready() {
@@ -289,6 +291,7 @@ fn mudanca_de_densidade_converge_o_cache_novo_sem_mover_a_camera() {
             settings,
             plan,
             false,
+            1,
         );
         gpu.queue.submit(Some(encoder.finish()));
     };
