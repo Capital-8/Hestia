@@ -258,6 +258,10 @@ export const PT_MOVEIS = {
   mov_luz_cone_ordem: 'O ângulo interno do feixe precisa ser menor que o externo.',
   mov_luz_voltar_familia: 'Voltar ao valor da família',
   mov_undo_fotometria: 'Editar fotometria',
+  mov_luz_no_piso: 'Luminária no piso — ajustar ao teto',
+  mov_luz_ajustar_teto: 'Ajustar ao teto',
+  mov_status_luz_teto: '{n} luminária(s) ajustada(s) ao teto.',
+  mov_undo_luz_teto: 'Ajustar luminária ao teto',
 } as const;
 
 type D = Record<keyof typeof PT_MOVEIS, string>;
@@ -498,6 +502,10 @@ export const EN_MOVEIS: D = {
   mov_luz_cone_ordem: 'The inner beam angle must be smaller than the outer angle.',
   mov_luz_voltar_familia: 'Back to the family value',
   mov_undo_fotometria: 'Edit photometry',
+  mov_luz_no_piso: 'Light fixture on the floor — adjust to ceiling',
+  mov_luz_ajustar_teto: 'Adjust to ceiling',
+  mov_status_luz_teto: '{n} light fixture(s) adjusted to the ceiling.',
+  mov_undo_luz_teto: 'Adjust light fixture to ceiling',
 };
 
 export const ES_MOVEIS: D = {
@@ -736,6 +744,10 @@ export const ES_MOVEIS: D = {
   mov_luz_cone_ordem: 'El ángulo interno del haz debe ser menor que el externo.',
   mov_luz_voltar_familia: 'Volver al valor de la familia',
   mov_undo_fotometria: 'Editar fotometría',
+  mov_luz_no_piso: 'Luminaria en el suelo — ajustar al techo',
+  mov_luz_ajustar_teto: 'Ajustar al techo',
+  mov_status_luz_teto: '{n} luminaria(s) ajustada(s) al techo.',
+  mov_undo_luz_teto: 'Ajustar luminaria al techo',
 };
 
 export const DE_MOVEIS: D = {
@@ -974,6 +986,10 @@ export const DE_MOVEIS: D = {
   mov_luz_cone_ordem: 'Der innere Strahlwinkel muss kleiner als der äußere sein.',
   mov_luz_voltar_familia: 'Zum Familienwert zurückkehren',
   mov_undo_fotometria: 'Photometrie bearbeiten',
+  mov_luz_no_piso: 'Leuchte auf dem Boden — an die Decke anpassen',
+  mov_luz_ajustar_teto: 'An die Decke anpassen',
+  mov_status_luz_teto: '{n} Leuchte(n) an die Decke angepasst.',
+  mov_undo_luz_teto: 'Leuchte an die Decke anpassen',
 };
 
 export const FR_MOVEIS: D = {
@@ -1212,6 +1228,10 @@ export const FR_MOVEIS: D = {
   mov_luz_cone_ordem: 'L\'angle interne du faisceau doit être inférieur à l\'angle externe.',
   mov_luz_voltar_familia: 'Revenir à la valeur de la famille',
   mov_undo_fotometria: 'Modifier la photométrie',
+  mov_luz_no_piso: 'Luminaire au sol — ajuster au plafond',
+  mov_luz_ajustar_teto: 'Ajuster au plafond',
+  mov_status_luz_teto: '{n} luminaire(s) ajusté(s) au plafond.',
+  mov_undo_luz_teto: 'Ajuster le luminaire au plafond',
 };
 
 export const IT_MOVEIS: D = {
@@ -1450,6 +1470,10 @@ export const IT_MOVEIS: D = {
   mov_luz_cone_ordem: 'L\'angolo interno del fascio deve essere inferiore a quello esterno.',
   mov_luz_voltar_familia: 'Torna al valore della famiglia',
   mov_undo_fotometria: 'Modifica fotometria',
+  mov_luz_no_piso: 'Lampada a terra — regola al soffitto',
+  mov_luz_ajustar_teto: 'Regola al soffitto',
+  mov_status_luz_teto: '{n} lampada/e regolata/e al soffitto.',
+  mov_undo_luz_teto: 'Regola la lampada al soffitto',
 };
 
 export const PL_MOVEIS: D = {
@@ -1688,4 +1712,8 @@ export const PL_MOVEIS: D = {
   mov_luz_cone_ordem: 'Wewnętrzny kąt wiązki musi być mniejszy niż zewnętrzny.',
   mov_luz_voltar_familia: 'Wróć do wartości rodziny',
   mov_undo_fotometria: 'Edytuj fotometrię',
+  mov_luz_no_piso: 'Oprawa na podłodze — dopasuj do sufitu',
+  mov_luz_ajustar_teto: 'Dopasuj do sufitu',
+  mov_status_luz_teto: 'Dopasowano {n} opraw(y) do sufitu.',
+  mov_undo_luz_teto: 'Dopasuj oprawę do sufitu',
 };

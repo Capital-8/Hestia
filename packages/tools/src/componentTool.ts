@@ -1,5 +1,6 @@
+import { resolverComponente } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { newId, normalizarAngulo, type Component, type Familia } from '@hestia/model';
+import { newId, normalizarAngulo, zInicialNoNivel, type Component, type Familia } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import type { PointerInfo } from './types.ts';
@@ -59,9 +60,12 @@ export class ComponentTool extends ToolBase {
     else if (!this.env.project().componentFamilies?.[id]) this.env.say('mov_familia_nao_encontrada_projeto');
   }
 
-  /** Instância de prévia (id fixo) ou a que será inserida, na posição e com a rotação/espelho correntes. */
+  /**
+   * Instância de prévia (id fixo) ou a que será inserida, na posição e com a rotação/espelho correntes. Luminária de
+   * teto nasce presa ao forro do nível (`zInicialNoNivel`); piso, parede e móveis continuam em z = 0.
+   */
   private draft(familia: Familia, at: Vec2, id: string): Component {
-    return {
+    const base: Component = {
       id,
       kind: 'component',
       familyId: familia.id,
@@ -76,6 +80,8 @@ export class ComponentTool extends ToolBase {
       mark: '',
       order: 0,
     };
+    const z = zInicialNoNivel(this.env.project(), familia, base.levelId, resolverComponente(this.env.project(), base).env);
+    return z === null ? base : { ...base, z };
   }
 
   /** Redesenha a prévia na última posição do ponteiro (depois de girar ou espelhar). */
