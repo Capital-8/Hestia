@@ -67,6 +67,14 @@ pub const LIGHT_CONE_MAX_DEG: f32 = 90.0;
 pub const LIGHT_DIRECTION_UNIT_EPSILON: f32 = 1.0e-3;
 // spec: CONTRATO-CENA §3.4 — intensidade máxima do emissivo do material (multiplicador de `color`).
 pub const EMISSIVE_INTENSITY_MAX: f32 = 1_000.0;
+// spec: W55 §1 — rugosidade default do sheen (glTF direto) quando o material só declara a cor.
+pub const SHEEN_ROUGHNESS_DEFAULT: f32 = 0.5;
+// spec: W55 §1 — teto da força de anisotropia (1 desliga o eixo menor; o shader limita a 0,999).
+pub const ANISOTROPY_STRENGTH_MAX: f32 = 1.0;
+// spec: W55 §1 — rotação da anisotropia no plano tangente, em graus (uma volta completa).
+pub const ANISOTROPY_ROTATION_DEG_MAX: f32 = 360.0;
+// spec: SPEC-MATERIAIS-PBR §5.6 — teto da altura de relevo do POM (20 cm cobre pedra/tijolo sem furar a escala da textura).
+pub const HEIGHT_SCALE_MAX_M: f32 = 0.2;
 // spec: CONTRATO-CENA §3.4 — limiar padrão de `alphaMode: mask` quando `alphaCutoff` está ausente (glTF).
 pub const ALPHA_CUTOFF_DEFAULT: f32 = 0.5;
 // spec: CONTRATO-CENA §6.1 — major suportado; outro major = `unsupported_contract`.

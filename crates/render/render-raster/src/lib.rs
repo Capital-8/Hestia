@@ -49,6 +49,8 @@ pub mod lights_cpu;
 pub mod material;
 pub mod material_ext;
 pub mod material_ext_cpu;
+pub mod material_pbr_ext;
+pub mod material_pbr_ext_cpu;
 pub mod octahedral;
 pub mod params;
 pub mod pipeline;
@@ -87,6 +89,10 @@ pub use light_shadow_cpu::light_visibility as light_shadow_visibility_cpu;
 pub use lights::{resolve_lights, GpuLight, LightPack, LightWarning, LightsCount, LightsGpu};
 pub use lights_cpu::{illuminance_at, light_incident as light_incident_cpu, range_window, spot_factor, LightSample};
 pub use material::{create_gpu_texture, is_transparent_material, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
+pub use material_pbr_ext::{
+    encode_anisotropy, encode_sheen, encode_unit, scene_uses_pbr_ext, MaterialPbrExtUniform, PbrExtParams, PBR_EXT_BYTES_PER_PIXEL, PBR_EXT_GBUFFER_FORMAT,
+    PBR_EXT_GBUFFER_TARGETS, SHEEN_COLOR_GBUFFER_FORMAT,
+};
 pub use pipeline::{FrameUniforms, MaterialSet, RasterPipelines, FULLSCREEN_VERTICES};
 pub use planar::{PlanarPass, PlanarRenderParams, PlanarUniform, PLANAR_SHADER};
 pub use planar_cpu::{detect_planar_mirror, is_planar_mirror_material, reflect_point, reflection_matrix, PlanarMirror};

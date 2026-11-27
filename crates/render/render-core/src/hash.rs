@@ -442,6 +442,28 @@ fn canonical_material(material: &SceneMaterial) -> String {
         out.push_str(&f32_hex(cutoff));
         out.push('\n');
     }
+    // W55: sheen, anisotropia e altura entram no manifesto só quando presentes (mesma regra do 1.3).
+    if let Some(sheen) = &material.sheen {
+        out.push_str("\u{1}sheen\n");
+        write_field(&mut out, &sheen.color);
+        out.push('\n');
+        out.push_str(&f32_hex(sheen.roughness));
+        out.push('\n');
+        out.push_str(&f32_hex(sheen.intensity));
+        out.push('\n');
+    }
+    if let Some(anisotropy) = &material.anisotropy {
+        out.push_str("\u{1}anisotropy\n");
+        out.push_str(&f32_hex(anisotropy.strength));
+        out.push('\n');
+        out.push_str(&f32_hex(anisotropy.rotation_deg));
+        out.push('\n');
+    }
+    if let Some(height_scale) = material.height_scale {
+        out.push_str("\u{1}heightScale\n");
+        out.push_str(&f32_hex(height_scale));
+        out.push('\n');
+    }
     out
 }
 

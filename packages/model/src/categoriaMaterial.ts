@@ -11,6 +11,7 @@
 export type CategoriaMaterial =
   | 'vidro'
   | 'metal'
+  | 'tecido'
   | 'madeira'
   | 'pedra'
   | 'concreto'
@@ -31,6 +32,9 @@ export interface FonteCategoria {
 const REGRAS_DE_CATEGORIA: ReadonlyArray<readonly [CategoriaMaterial, RegExp]> = [
   ['vidro', /vidro|\bglass\b/],
   ['metal', /(^|[^a-z])aco([^a-z]|$)|aluminio|metal|inox|espelho|perfil|bronze|cobre/],
+  // W55: tecido/veludo têm sheen; a regra vem antes de madeira/pedra (nomes compostos de estofado).
+  // Fronteiras de palavra: `linho` não pode casar dentro de "tijolinho" (tijolo é cerâmica, não tecido).
+  ['tecido', /\b(?:tecido|veludo|linho|algodao|cortina|estofad\w*|fabric|textile|suede|leather|couro)\b/],
   ['madeira', /madeira|carvalho|freijo|nogueira|cumaru|wood/],
   ['pedra', /marmore|granito|pedra|stone/],
   ['concreto', /concreto|concrete/],
@@ -68,4 +72,12 @@ export function categoriaDeMaterial(m: FonteCategoria): CategoriaMaterial {
 /** `true` para material da categoria metal (o render o desenha com `metalness` 1 na falta de aparência explícita). */
 export function ehMaterialMetal(m: FonteCategoria): boolean {
   return categoriaDeMaterial(m) === 'metal';
+}
+
+/**
+ * `true` para metal escovado (W55): categoria metal e nome/id com `escovado`/`brushed`. É o caso do
+ * inox escovado, que ganha anisotropia no render; metal polido/especular continua isotrópico.
+ */
+export function ehMetalEscovado(m: FonteCategoria): boolean {
+  return ehMaterialMetal(m) && /escovad|brushed|satinad/.test(normalizar(`${m.id} ${m.name} ${m.category ?? ''}`));
 }

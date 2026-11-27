@@ -400,6 +400,27 @@ pub const DDGI_MAX_AREA_LIGHTS: u32 = 8;
 // fonte: estrutural (wavefront GCN 64) — tamanho do grupo de trabalho do compute de traço do DDGI.
 pub const DDGI_LOCAL_SIZE: u32 = 64;
 
+// --- PBR estendido (W55: sheen, anisotropia e parallax) ---------------------------------------
+
+// spec: W55 §1 — piso de sin²θ no D_Charlie (Filament/glTF, 2⁻⁷) para o polo não zerar/NaN.
+pub const SHEEN_SIN2_FLOOR: f32 = 0.007_812_5;
+// spec: W55 §1 — rugosidade default do sheen quando o material não a declara (`SceneSheen::roughness`).
+pub const SHEEN_ROUGHNESS_DEFAULT: f32 = render_core::params::SHEEN_ROUGHNESS_DEFAULT;
+// spec: W55 §1 — teto da força de anisotropia; em 1 o eixo menor é limitado pelo piso de α.
+pub const ANISOTROPY_STRENGTH_MAX: f32 = render_core::params::ANISOTROPY_STRENGTH_MAX;
+// spec: W55 §1 — piso de α no eixo menor da anisotropia (evita divisão por zero com força 1).
+pub const ANISOTROPY_ALPHA_FLOOR: f32 = 1.0e-4;
+// spec: SPEC-MATERIAIS-PBR §5.6 — pisos do POM: N·V mínimo na projeção do raio (face rasante).
+pub const POM_MIN_NDOTV: f32 = 0.05;
+// spec: SPEC-MATERIAIS-PBR §5.6 — passos lineares da variante barata (16 na spec do Enscape).
+pub const POM_BASE_LAYERS: u32 = 8;
+// spec: SPEC-MATERIAIS-PBR §5.6 — teto de passos da variante quadtree (256 na spec; 32 no raster).
+pub const POM_MAX_LAYERS: u32 = 32;
+// spec: W55 §1 — passos extras por unidade de UV percorrida (adaptativo ao deslocamento).
+pub const POM_LAYERS_PER_UV: f32 = 512.0;
+// spec: SPEC-MATERIAIS-PBR §5.6 — teto da altura de relevo do POM em metros (20 cm).
+pub const HEIGHT_SCALE_MAX_M: f32 = render_core::params::HEIGHT_SCALE_MAX_M;
+
 // --- Vidro arquitetônico e passe transparente (`alpha-pass`, W47) -------------------------------
 
 // spec: CONTRATO-CENA §2.4 / GLTF 2.0 — abaixo desta opacidade material opaco também entra no passe transparente.

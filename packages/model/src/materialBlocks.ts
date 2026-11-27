@@ -52,6 +52,12 @@ export interface MaterialAparencia {
   metal?: number;
   opacidade?: number;
   textura?: MaterialTextura;
+  /** W55: sheen de tecido (aditivo; ausente = a categoria decide). */
+  sheen?: { cor?: string; rugosidade?: number; intensidade?: number };
+  /** W55: anisotropia de metal escovado (aditivo; ausente = a categoria decide). */
+  anisotropia?: { forca?: number; rotacaoGraus?: number };
+  /** W55: relevo do POM em metros (aditivo; sem textura de altura o render não o aplica). */
+  altura?: { escalaMetros?: number };
 }
 
 /** Só dados, para uso futuro. */
@@ -160,6 +166,37 @@ function numeros<K extends string>(raw: unknown, chaves: readonly K[]): Partial<
   return Object.keys(out).length ? out : undefined;
 }
 
+/** W55 — sheen de tecido: cor `#rrggbb` (ausente = cor do material) e pesos grampeados em 0..1. */
+function limpaSheen(raw: unknown): MaterialAparencia['sheen'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const out: NonNullable<MaterialAparencia['sheen']> = {};
+  if (typeof o.cor === 'string' && HEX.test(o.cor)) out.cor = o.cor;
+  if (typeof o.rugosidade === 'number' && Number.isFinite(o.rugosidade)) out.rugosidade = unit(o.rugosidade, 0);
+  if (typeof o.intensidade === 'number' && Number.isFinite(o.intensidade)) out.intensidade = unit(o.intensidade, 0);
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** W55 — anisotropia do metal escovado: força 0..1 e rotação na faixa do contrato (−360..360). */
+function limpaAnisotropia(raw: unknown): MaterialAparencia['anisotropia'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const out: NonNullable<MaterialAparencia['anisotropia']> = {};
+  if (typeof o.forca === 'number' && Number.isFinite(o.forca)) out.forca = unit(o.forca, 0);
+  if (typeof o.rotacaoGraus === 'number' && Number.isFinite(o.rotacaoGraus)) {
+    out.rotacaoGraus = Math.min(360, Math.max(-360, o.rotacaoGraus));
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** W55 — relevo do POM: só escala positiva, no teto do contrato (0,2 m). */
+function limpaAltura(raw: unknown): MaterialAparencia['altura'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.escalaMetros !== 'number' || !Number.isFinite(o.escalaMetros) || o.escalaMetros <= 0) return undefined;
+  return { escalaMetros: Math.min(0.2, o.escalaMetros) };
+}
+
 /**
  * Validação defensiva de um material vindo de arquivo: descarta valores inválidos dos blocos opcionais em vez de
  * rejeitar o projeto. Projeto antigo (sem blocos) passa intacto, mesma referência.
@@ -206,6 +243,13 @@ export function normalizarMaterial(m: Material): Material {
       const d = Array.isArray(t.deslocamento) && t.deslocamento.length === 2 && t.deslocamento.every((x) => typeof x === 'number') ? (t.deslocamento as [number, number]) : ([0, 0] as [number, number]);
       ap.textura = { imagemId: t.imagemId, escalaMetros: t.escalaMetros, rotacao: typeof t.rotacao === 'number' ? t.rotacao : 0, deslocamento: d, repetir: t.repetir !== false };
     }
+    // W55: os blocos aditivos também sobrevivem à carga (dado inválido é descartado, projeto não é recusado).
+    const sheen = limpaSheen(a.sheen);
+    const anisotropia = limpaAnisotropia(a.anisotropia);
+    const altura = limpaAltura(a.altura);
+    if (sheen) ap.sheen = sheen;
+    if (anisotropia) ap.anisotropia = anisotropia;
+    if (altura) ap.altura = altura;
     if (Object.keys(ap).length) out.aparencia = ap;
   }
 

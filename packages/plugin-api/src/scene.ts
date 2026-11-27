@@ -69,8 +69,8 @@ export interface SceneMaterial {
    */
   uvSource?: 'world' | 'mesh';
   /** Texturas referenciadas por id (os bytes não viajam neste contrato; ver docs/plugins). */
-  // spec: CONTRATO-CENA §3.4 (slots metalness/ao/emissive, 1.3: aceitos e guardados; o render ainda não os usa)
-  textures?: Array<{ slot: 'color' | 'normal' | 'roughness' | 'metalness' | 'ao' | 'emissive'; textureId: TextureId }>;
+  // spec: CONTRATO-CENA §3.4 (slots metalness/ao/emissive/height; height = POM da W55, aditivo)
+  textures?: Array<{ slot: 'color' | 'normal' | 'roughness' | 'metalness' | 'ao' | 'emissive' | 'height'; textureId: TextureId }>;
   /** Como a textura cobre a superfície (só com `textures`): escala real, rotação, deslocamento e repetição. */
   textureMapping?: {
     /** Lado de um ladrilho da textura, em metros. */
@@ -90,6 +90,30 @@ export interface SceneMaterial {
   emissive?: { color: string; intensity: number };
   /** Intensidade do mapa de normal (1 = neutro). Ausente = 1. */
   normalScale?: number;
+  /** W55: sheen de tecido (Charlie/Estevez-Kulla). Ausente = sem sheen (imagem de antes). */
+  sheen?: SceneSheen;
+  /** W55: GGX anisotrópico para metal escovado. Ausente = GGX isotrópico. */
+  anisotropy?: SceneAnisotropy;
+  /** W55: altura do relevo em metros (só com textura no slot `height`); ausente = sem POM. */
+  heightScale?: number;
+}
+
+/** Sheen de tecido (W55): cor sRGB, rugosidade e peso próprios. */
+export interface SceneSheen {
+  /** `#rrggbb` sRGB do lóbulo de sheen. */
+  color: string;
+  /** Rugosidade perceptual (glTF direto, `α = r²`); ausente = 0,5. */
+  roughness?: number;
+  /** Peso em 0…1; ausente = 1. */
+  intensity?: number;
+}
+
+/** Anisotropia do GGX (W55): força e direção no plano tangente. */
+export interface SceneAnisotropy {
+  /** 0…1: `at = α(1 + força)`, `ab = α(1 − força)`. */
+  strength: number;
+  /** Rotação em graus a partir da tangente da malha; ausente = 0. */
+  rotationDeg?: number;
 }
 
 export interface SceneTexture {

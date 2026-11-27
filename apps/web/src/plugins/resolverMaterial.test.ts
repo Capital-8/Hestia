@@ -85,7 +85,8 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
         comp_cobre: matBase('comp_cobre', '#b47a4c', 0.78, { name: 'Bronze / Cobre' }),
       },
     });
-    // Literais do cena.json do projeto de teste (gloss = 0,75 × 0,78 = 0,585) + metalness 1 (W50).
+    // Literais do cena.json do projeto de teste (gloss = 0,75 × 0,78 = 0,585) + metalness 1 (W50)
+    // + anisotropia 0,7 do nome "escovado" (W55).
     expect(resolverMaterial(c, { tipo: 'componente', materialId: 'comp_aluminio' })!.scene).toEqual({
       id: 'comp_aluminio',
       name: 'Alumínio Escovado',
@@ -93,6 +94,7 @@ describe('B2.3 — resolverMaterial: projeto, componente, vidro e malha', () => 
       gloss: 0.585,
       opacity: 1,
       metalness: 1,
+      anisotropy: { strength: 0.7, rotationDeg: 0 },
     });
     expect(resolverMaterial(c, { tipo: 'componente', materialId: 'comp_cobre' })!.scene.metalness).toBe(1);
   });

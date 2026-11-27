@@ -60,14 +60,30 @@ describe('W9j — propriedades PBR do material do projeto', () => {
 
   it('rugosidade + metal + opacidade juntos: só entram os campos PBR, sem tocar na cor nem no nome', () => {
     const m = materialDaCena({ ...aco, aparencia: { rugosidade: 0.2, metal: 0.9 } }, semCatalogo).material;
-    expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.8, opacity: 1, metalness: 0.9 });
+    expect(m).toEqual({
+      id: 'meu',
+      name: 'Aço escovado',
+      color: '#b9bec4',
+      gloss: 0.8,
+      opacity: 1,
+      metalness: 0.9,
+      anisotropy: { strength: 0.7, rotationDeg: 0 },
+    });
   });
 
   it('sem aparencia o gloss vai para o contrato como 0,75 × brilho e o aço vira metalness 1 (W9r/W50)', () => {
     const m = materialDaCena(aco, semCatalogo).material;
     // W9r: 3D `roughness = 1 − 0,5·0,75 = 0,625`; contrato `gloss = 0,75·0,5 = 0,375` ⇒ `1 − 0,375 = 0,625`.
-    // W50: "Aço escovado" é categoria metal sem `aparencia.metal` ⇒ `metalness` 1.
-    expect(m).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.375, opacity: 1, metalness: 1 });
+    // W50: "Aço escovado" é categoria metal sem `aparencia.metal` ⇒ `metalness` 1; W55: "escovado" ⇒ anisotropia 0,7.
+    expect(m).toEqual({
+      id: 'meu',
+      name: 'Aço escovado',
+      color: '#b9bec4',
+      gloss: 0.375,
+      opacity: 1,
+      metalness: 1,
+      anisotropy: { strength: 0.7, rotationDeg: 0 },
+    });
   });
 
   it('valores fora de 0..1 são grampeados no contrato (gloss e metalness em 0..1)', () => {
@@ -78,7 +94,15 @@ describe('W9j — propriedades PBR do material do projeto', () => {
 
   it('buildSceneContent leva a aparência ao SceneMaterial do material do projeto', () => {
     const c = contrato(projetoCom({ ...aco, aparencia: { rugosidade: 0.2, metal: 0.9 } }), 'meu');
-    expect(c.materials.find((x) => x.id === 'meu')).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.8, opacity: 1, metalness: 0.9 });
+    expect(c.materials.find((x) => x.id === 'meu')).toEqual({
+      id: 'meu',
+      name: 'Aço escovado',
+      color: '#b9bec4',
+      gloss: 0.8,
+      opacity: 1,
+      metalness: 0.9,
+      anisotropy: { strength: 0.7, rotationDeg: 0 },
+    });
   });
 });
 

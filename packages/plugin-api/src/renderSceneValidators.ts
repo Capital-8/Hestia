@@ -33,6 +33,14 @@ export const LIGHT_CONE_MAX_DEG = 90;
 export const LIGHT_DIRECTION_UNIT_EPSILON = 1.0e-3;
 /** `render-core::params::EMISSIVE_INTENSITY_MAX`. */
 export const EMISSIVE_INTENSITY_MAX = 1000;
+/** `render-core::params::ANISOTROPY_STRENGTH_MAX` (W55). */
+export const ANISOTROPY_STRENGTH_MAX = 1;
+/** `render-core::params::ANISOTROPY_ROTATION_DEG_MAX` (W55). */
+export const ANISOTROPY_ROTATION_DEG_MAX = 360;
+/** `render-core::params::HEIGHT_SCALE_MAX_M` (W55): altura do relevo em metros. */
+export const HEIGHT_SCALE_MAX_M = 0.2;
+/** `render-core::params::SHEEN_ROUGHNESS_DEFAULT` (W55). */
+export const SHEEN_ROUGHNESS_DEFAULT = 0.5;
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const ID_MAX_CHARS = 128;
@@ -197,6 +205,21 @@ export function validateSceneMaterial133(material: SceneMaterial | Record<string
     if (!isHexColor(e.color)) push(out, 'invalid_scene', 'materials.emissive.color', `color = ${JSON.stringify(e.color)} não é #rrggbb`, id);
     checkRange(out, 'materials.emissive.intensity', e.intensity, 0, EMISSIVE_INTENSITY_MAX, id);
   }
+  // W55: sheen, anisotropia e altura do POM — mesmas faixas de `render-core::validate::validate_material`.
+  if (raw.sheen != null) {
+    const sheen = raw.sheen as Record<string, unknown>;
+    if (!isHexColor(sheen.color)) push(out, 'invalid_scene', 'materials.sheen.color', `color = ${JSON.stringify(sheen.color)} não é #rrggbb`, id);
+    if (sheen.roughness != null) checkRange(out, 'materials.sheen.roughness', sheen.roughness, 0, 1, id);
+    if (sheen.intensity != null) checkRange(out, 'materials.sheen.intensity', sheen.intensity, 0, 1, id);
+  }
+  if (raw.anisotropy != null) {
+    const anisotropy = raw.anisotropy as Record<string, unknown>;
+    checkRange(out, 'materials.anisotropy.strength', anisotropy.strength, 0, ANISOTROPY_STRENGTH_MAX, id);
+    if (anisotropy.rotationDeg != null) {
+      checkRange(out, 'materials.anisotropy.rotationDeg', anisotropy.rotationDeg, -ANISOTROPY_ROTATION_DEG_MAX, ANISOTROPY_ROTATION_DEG_MAX, id);
+    }
+  }
+  if (raw.heightScale != null) checkPositive(out, 'materials.heightScale', raw.heightScale, HEIGHT_SCALE_MAX_M, id);
   if (textureIds) {
     const texturas = (Array.isArray(raw.textures) ? raw.textures : []) as Array<Record<string, unknown>>;
     texturas.forEach((t, index) => {
