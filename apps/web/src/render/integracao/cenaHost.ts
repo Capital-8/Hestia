@@ -37,7 +37,6 @@ import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
 import { visibilityOf } from '../../editor/viewVisibility.ts';
-import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
 import { baseAtual, carregarCatalogo, catalogoEmCache } from '../../editor/texturasOnline.ts';
 import { buildSceneContent } from '../../plugins/sceneExport.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
@@ -70,8 +69,9 @@ export function chaveDeVisibilidade(visibilidade?: EstadoDaVista): string {
 }
 
 function cenaFonte(p: Project, visibilidade?: EstadoDaVista): Object3D | null {
-  const viva = lerCena3D()?.scene;
-  if (viva) return viva;
+  // A cena da vista 3D NÃO é usada: ela só é montada quando a vista aparece e fica vazia/desatualizada
+  // enquanto o usuário edita na planta — o render recebia "23 entidades, 0 com malha" e a construção
+  // sumia (teste no app, 2026-11-27). A cena própria do render é montada aqui, a partir do projeto.
   const chave = chaveDeVisibilidade(visibilidade);
   const ocultos = visibilidade?.ocultos;
   try {
