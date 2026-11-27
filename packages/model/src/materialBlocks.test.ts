@@ -144,6 +144,36 @@ describe('normalizarMaterial', () => {
     });
     expect(normalizarMaterial(m)).toEqual(m);
   });
+
+  it('W55: sheen, anisotropia e altura válidos ficam, grampeados nos limites do contrato', () => {
+    const n = normalizarMaterial(
+      sujo({
+        aparencia: {
+          sheen: { cor: '#112233', rugosidade: 0.2, intensidade: 1.4 },
+          anisotropia: { forca: 0.9, rotacaoGraus: 400 },
+          altura: { escalaMetros: 0.4 },
+        },
+      }),
+    );
+    expect(n.aparencia).toEqual({
+      sheen: { cor: '#112233', rugosidade: 0.2, intensidade: 1 },
+      anisotropia: { forca: 0.9, rotacaoGraus: 360 },
+      altura: { escalaMetros: 0.2 },
+    });
+  });
+
+  it('W55: campo inválido é descartado sem recusar o material nem inventar os outros', () => {
+    const n = normalizarMaterial(
+      sujo({
+        aparencia: {
+          sheen: { cor: 'azul', rugosidade: NaN, intensidade: Infinity },
+          anisotropia: { forca: NaN, rotacaoGraus: Infinity },
+          altura: { escalaMetros: 0 },
+        },
+      }),
+    );
+    expect(n.aparencia).toBeUndefined();
+  });
 });
 
 describe('migrateProject com material de blocos inválidos', () => {

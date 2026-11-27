@@ -1,7 +1,8 @@
 import type { SceneMaterial } from '@hestia/plugin-api';
 import { blake3OfText } from './blake3.ts';
-import { ehMaterialMetal } from './categoriaMaterial.ts';
+import { categoriaDeMaterial, ehMaterialMetal, ehMetalEscovado, type FonteCategoria } from './categoriaMaterial.ts';
 import type { FurnitureAsset, FurnitureMaterial } from './furniture/types.ts';
+import type { MaterialAparencia } from './materialBlocks.ts';
 import type { Material } from './types.ts';
 
 /**
@@ -53,6 +54,12 @@ export interface MaterialUnico {
   duplaFace: boolean;
   /** 1 = padrão. */
   normalEscala: number;
+  /** W55: sheen de tecido (cor sRGB, rugosidade e peso); ausente = sem sheen. */
+  sheen?: { cor: string; rugosidade: number; intensidade: number };
+  /** W55: anisotropia de metal escovado; ausente = GGX isotrópico. */
+  anisotropia?: { forca: number; rotacaoGraus: number };
+  /** W55: altura do POM em metros; ausente = sem POM (o slot de textura de altura ainda não existe no app). */
+  alturaEscala?: number;
   texturas: Partial<Record<SlotTextura, TexturaRef>>;
   /** Só vale com textura. */
   mapeamento: Mapeamento;
@@ -102,6 +109,9 @@ export function canonico(m: MaterialUnico): string {
   const o: Record<string, unknown> = { cor: m.cor, gloss: m.gloss, metal: m.metal, opacidade: m.opacidade };
   if (m.duplaFace) o.duplaFace = true;
   if (m.normalEscala !== 1) o.normalEscala = m.normalEscala;
+  if (m.sheen) o.sheen = { ...m.sheen };
+  if (m.anisotropia) o.anisotropia = { ...m.anisotropia };
+  if (m.alturaEscala !== undefined) o.alturaEscala = m.alturaEscala;
   if (m.emissivo) o.emissivo = { cor: m.emissivo.cor, forca: m.emissivo.forca };
   if (m.rugosidade !== undefined) o.rugosidade = m.rugosidade;
   const slots = SLOTS.filter((s) => m.texturas[s] !== undefined);
@@ -138,6 +148,10 @@ export function paraSceneMaterial(id: string, m: MaterialUnico): SceneMaterial {
   if (m.metal !== 0) s.metalness = clamp01(m.metal);
   if (m.duplaFace) s.doubleSided = true;
   if (m.normalEscala !== 1) s.normalScale = m.normalEscala;
+  // W55: campos aditivos; ausentes não entram no fio (imagem e hash de antes).
+  if (m.sheen) s.sheen = { color: m.sheen.cor, roughness: clamp01(m.sheen.rugosidade), intensity: clamp01(m.sheen.intensidade) };
+  if (m.anisotropia) s.anisotropy = { strength: clamp01(m.anisotropia.forca), rotationDeg: m.anisotropia.rotacaoGraus };
+  if (m.alturaEscala !== undefined) s.heightScale = Math.min(0.2, m.alturaEscala);
   if (m.emissivo && HEX.test(m.emissivo.cor) && finito(m.emissivo.forca) && m.emissivo.forca >= 0) {
     s.emissive = { color: m.emissivo.cor, intensity: Math.min(1000, m.emissivo.forca) };
   }
@@ -157,6 +171,51 @@ function fonteDaImagem(imagemId: string): FonteTextura {
 export function metalDoMaterial(m: Material): number {
   if (finito(m.aparencia?.metal)) return clamp01(m.aparencia!.metal!);
   return ehMaterialMetal(m) ? 1 : 0;
+}
+
+/**
+ * W55: campos do PBR estendido a partir da categoria (`id`/`name`/`category`: projeto, componente e bloco)
+ * e da aparência. Dado explícito vence; tecido/veludo ganha sheen e metal escovado ganha anisotropia;
+ * pedra só ganha relevo quando o material traz `aparencia.altura.escalaMetros` (a biblioteca ainda não
+ * tem mapa de altura).
+ */
+function pbrEstendido(fonte: FonteCategoria, cor: string, aparencia?: MaterialAparencia): Pick<MaterialUnico, 'sheen' | 'anisotropia' | 'alturaEscala'> {
+  const out: Pick<MaterialUnico, 'sheen' | 'anisotropia' | 'alturaEscala'> = {};
+  const sheen = aparencia?.sheen;
+  if (sheen) {
+    out.sheen = {
+      cor: sheen.cor !== undefined && HEX.test(sheen.cor) ? sheen.cor : cor,
+      rugosidade: clamp01(finito(sheen.rugosidade) ? sheen.rugosidade : 0.5),
+      intensidade: clamp01(finito(sheen.intensidade) ? sheen.intensidade : 1),
+    };
+  } else if (categoriaDeMaterial(fonte) === 'tecido') {
+    out.sheen = { cor, rugosidade: 0.5, intensidade: 0.7 };
+  }
+  const anisotropia = aparencia?.anisotropia;
+  if (anisotropia) {
+    out.anisotropia = {
+      forca: clamp01(finito(anisotropia.forca) ? anisotropia.forca : 0.7),
+      rotacaoGraus: finito(anisotropia.rotacaoGraus) ? anisotropia.rotacaoGraus : 0,
+    };
+  } else if (ehMetalEscovado(fonte)) {
+    out.anisotropia = { forca: 0.7, rotacaoGraus: 0 };
+  }
+  const altura = aparencia?.altura?.escalaMetros;
+  if (finito(altura) && altura > 0) out.alturaEscala = Math.min(0.2, altura);
+  return out;
+}
+
+/**
+ * Os mesmos campos no vocabulário do contrato (`SceneMaterial`), para os caminhos do app que montam o
+ * material sem passar por `MaterialUnico` (ex.: `sceneExport.materialDaCena`). Fonte única: `pbrEstendido`.
+ */
+export function pbrEstendidoDoContrato(m: Material): Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale'> {
+  const p = pbrEstendido(m, m.color, m.aparencia);
+  const out: Pick<SceneMaterial, 'sheen' | 'anisotropy' | 'heightScale'> = {};
+  if (p.sheen) out.sheen = { color: p.sheen.cor, roughness: clamp01(p.sheen.rugosidade), intensity: clamp01(p.sheen.intensidade) };
+  if (p.anisotropia) out.anisotropy = { strength: clamp01(p.anisotropia.forca), rotationDeg: p.anisotropia.rotacaoGraus };
+  if (p.alturaEscala !== undefined) out.heightScale = Math.min(0.2, p.alturaEscala);
+  return out;
 }
 
 /** Texturas e mapeamento de um `Material` do modelo (catálogo/procedural), se ele pede textura. */
@@ -187,6 +246,7 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
     opacidade: m.opacity,
     duplaFace: false,
     normalEscala: 1,
+    ...pbrEstendido(m, m.color, m.aparencia),
     ...t,
   };
 }
@@ -203,6 +263,7 @@ export function deMaterialDeComponente(m: Material): MaterialUnico {
     opacidade: m.opacity,
     duplaFace: false,
     normalEscala: 1,
+    ...pbrEstendido(m, m.color, m.aparencia),
     ...t,
     proveniencia: t.proveniencia === 'cor-simples' ? 'procedural' : t.proveniencia,
   };
@@ -237,6 +298,7 @@ export function deMaterialDeBloco(asset: FurnitureAsset, fm: FurnitureMaterial):
     ...(fm.emissive ? { emissivo: { cor: fm.emissive.color, forca: fm.emissive.intensity } } : {}),
     duplaFace: false,
     normalEscala: 1,
+    ...pbrEstendido({ id: fm.id, name: fm.name, category: fm.category }, fm.color),
     texturas,
     mapeamento: { modo: 'uv-da-malha', sizeM: finito(fm.sizeM?.[0]) && fm.sizeM![0] > 0 ? fm.sizeM![0] : 1, rotacaoGraus: 0, deslocamentoM: [0, 0], repetir: true },
     proveniencia: 'embutida',

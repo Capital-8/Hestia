@@ -9,8 +9,8 @@
 
 use crate::limits::Limits;
 use crate::params::{
-    EMISSIVE_INTENSITY_MAX, LIGHT_AREA_SIDE_MAX_M, LIGHT_CONE_MAX_DEG, LIGHT_DIRECTION_UNIT_EPSILON, LIGHT_INTENSITY_MAX, LIGHT_RANGE_MAX_M,
-    SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON,
+    ANISOTROPY_ROTATION_DEG_MAX, ANISOTROPY_STRENGTH_MAX, EMISSIVE_INTENSITY_MAX, HEIGHT_SCALE_MAX_M, LIGHT_AREA_SIDE_MAX_M, LIGHT_CONE_MAX_DEG,
+    LIGHT_DIRECTION_UNIT_EPSILON, LIGHT_INTENSITY_MAX, LIGHT_RANGE_MAX_M, SCENE_CONTRACT_MAJOR, TRANSFORM_DETERMINANT_EPSILON,
 };
 use crate::scene::{
     DeltaOp, LightKind, NormalConvention, SceneDelta, SceneEntity, SceneLight, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, TextureSlot, Topology,
@@ -953,6 +953,40 @@ fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, li
             Some(id),
         );
     }
+    // W55: sheen (cor/rugosidade/peso), anisotropia (força/rotação) e altura do POM (metros).
+    if let Some(sheen) = &material.sheen {
+        if !is_hex_color(&sheen.color) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "materials.sheen.color",
+                Some(id.to_owned()),
+                format!("color = {:?} não é #rrggbb", sheen.color),
+            ));
+        }
+        check_range(report, "materials.sheen.roughness", sheen.roughness, 0.0, 1.0, Some(id));
+        check_range(report, "materials.sheen.intensity", sheen.intensity, 0.0, 1.0, Some(id));
+    }
+    if let Some(anisotropy) = &material.anisotropy {
+        check_range(
+            report,
+            "materials.anisotropy.strength",
+            anisotropy.strength,
+            0.0,
+            ANISOTROPY_STRENGTH_MAX,
+            Some(id),
+        );
+        check_range(
+            report,
+            "materials.anisotropy.rotationDeg",
+            anisotropy.rotation_deg,
+            -ANISOTROPY_ROTATION_DEG_MAX,
+            ANISOTROPY_ROTATION_DEG_MAX,
+            Some(id),
+        );
+    }
+    if let Some(height_scale) = material.height_scale {
+        check_positive(report, "materials.heightScale", height_scale, HEIGHT_SCALE_MAX_M, Some(id));
+    }
     let mapping = &material.texture_mapping;
     finite_f32(report, "materials.textureMapping.scaleMeters", mapping.scale_meters, Some(id));
     finite_f32(report, "materials.textureMapping.rotationDeg", mapping.rotation_deg, Some(id));
@@ -1278,7 +1312,8 @@ fn collect_features<'a>(materials: impl Iterator<Item = &'a SceneMaterial>, has_
                     notes.tags.insert("texture.slot.emissive");
                 }
                 TextureSlot::Unsupported => notes.unknown_slot = true,
-                TextureSlot::Color | TextureSlot::Normal | TextureSlot::Roughness => {}
+                // W55: `height` é renderizado pelo POM; não é feature pendente.
+                TextureSlot::Color | TextureSlot::Normal | TextureSlot::Roughness | TextureSlot::Height => {}
             }
         }
     }

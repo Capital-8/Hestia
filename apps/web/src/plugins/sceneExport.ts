@@ -1,5 +1,15 @@
 import * as THREE from 'three';
-import { isComponent, meshHashOf, metalDoMaterial, parseSlot, slotDeComponente, type Material, type Project, type SobreposicoesDe } from '@hestia/model';
+import {
+  isComponent,
+  meshHashOf,
+  metalDoMaterial,
+  parseSlot,
+  pbrEstendidoDoContrato,
+  slotDeComponente,
+  type Material,
+  type Project,
+  type SobreposicoesDe,
+} from '@hestia/model';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
 import type { SceneTexture } from '@hestia/plugin-api';
@@ -181,7 +191,8 @@ export function propriedadesPbr(m: Material): Pick<SceneMaterial, 'gloss' | 'opa
  * material tem `aparencia.textura`, no mesmo mapeamento planar em metros dos materiais do projeto.
  */
 export function materialDaCena(m: Material, texturas: TexturasDaCena): { material: SceneMaterial; texturas: SceneTexture[] } {
-  const base: SceneMaterial = { id: m.id, name: m.name, color: m.color, ...propriedadesPbr(m) };
+  // W55: o caminho legado também leva sheen/anisotropia/altura (mesma fonte do `resolverMaterial`).
+  const base: SceneMaterial = { id: m.id, name: m.name, color: m.color, ...propriedadesPbr(m), ...pbrEstendidoDoContrato(m) };
   const tx = texturasDoMaterial(m, texturas.catalogo, texturas.base);
   if (!tx) return { material: base, texturas: [] };
   return { material: { ...base, ...tx.campos }, texturas: tx.texturas };

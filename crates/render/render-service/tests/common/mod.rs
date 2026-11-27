@@ -79,6 +79,9 @@ pub fn material(id: &str) -> SceneMaterial {
         clearcoat: 0.0,
         clearcoat_roughness: 0.005,
         subsurface: 0.0,
+        sheen: None,
+        anisotropy: None,
+        height_scale: None,
     }
 }
 

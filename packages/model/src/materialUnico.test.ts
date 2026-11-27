@@ -126,8 +126,16 @@ describe('B2.2 — adaptadores', () => {
   it('Material do projeto: cor/gloss/opacidade; aparencia.rugosidade e metal entram como no 3D (W9j)', () => {
     const u = deMaterialDoProjeto({ ...aco, aparencia: { rugosidade: 0.2, metal: 0.9 } });
     expect(u).toMatchObject({ nome: 'Aço escovado', cor: '#b9bec4', gloss: 0.5, rugosidade: 0.2, metal: 0.9, opacidade: 1, duplaFace: false, normalEscala: 1 });
-    // A saída do contrato é a mesma do W9j: gloss = 1 − 0,2 = 0,8 e metalness 0,9.
-    expect(paraSceneMaterial('meu', u)).toEqual({ id: 'meu', name: 'Aço escovado', color: '#b9bec4', gloss: 0.8, opacity: 1, metalness: 0.9 });
+    // Saída do W9j (gloss = 1 − 0,2 = 0,8; metalness 0,9) + W55: aço escovado ganha anisotropia 0,7.
+    expect(paraSceneMaterial('meu', u)).toEqual({
+      id: 'meu',
+      name: 'Aço escovado',
+      color: '#b9bec4',
+      gloss: 0.8,
+      opacity: 1,
+      metalness: 0.9,
+      anisotropy: { strength: 0.7, rotationDeg: 0 },
+    });
   });
 
   it('Material do projeto com textura de catálogo: ref + mapeamento planar em metros e proveniência catálogo', () => {

@@ -503,6 +503,8 @@ pub enum TextureSlot {
     Metalness,
     Ao,
     Emissive,
+    /// Mapa de altura do parallax occlusion mapping (W55); canal R, linear.
+    Height,
     Unsupported,
 }
 
@@ -516,6 +518,7 @@ impl TextureSlot {
             Self::Metalness => "metalness",
             Self::Ao => "ao",
             Self::Emissive => "emissive",
+            Self::Height => "height",
             Self::Unsupported => "unsupported",
         }
     }
@@ -525,7 +528,7 @@ impl TextureSlot {
     pub const fn expected_color_space(self) -> ColorSpace {
         match self {
             Self::Color | Self::Emissive => ColorSpace::Srgb,
-            Self::Normal | Self::Roughness | Self::Metalness | Self::Ao | Self::Unsupported => ColorSpace::Linear,
+            Self::Normal | Self::Roughness | Self::Metalness | Self::Ao | Self::Height | Self::Unsupported => ColorSpace::Linear,
         }
     }
 }
@@ -546,6 +549,7 @@ impl<'de> Deserialize<'de> for TextureSlot {
             "metalness" => Self::Metalness,
             "ao" => Self::Ao,
             "emissive" => Self::Emissive,
+            "height" => Self::Height,
             _ => Self::Unsupported,
         })
     }
@@ -680,6 +684,53 @@ pub struct SceneMaterial {
     // spec: SPEC-MATERIAIS-PBR §5.5 (subsurface, contrato 1.3)
     #[serde(default, skip_serializing_if = "is_zero_f32")]
     pub subsurface: f32,
+    /// Lóbulo de tecido/veludo (Charlie + Estevez-Kulla). Ausente = sem sheen (imagem de antes).
+    // spec: W55 §1 (sheen aditivo, contrato render-scene/1.3)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheen: Option<SceneSheen>,
+    /// GGX anisotrópico para metal escovado. Ausente = GGX isotrópico (imagem de antes).
+    // spec: W55 §1 (anisotropy aditivo, contrato render-scene/1.3)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anisotropy: Option<SceneAnisotropy>,
+    /// Altura do parallax em metros (só vale com uma textura no slot `height`). Ausente = sem POM.
+    // spec: SPEC-MATERIAIS-PBR §5.6 (escala de displacement), W55 §1
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_scale: Option<f32>,
+}
+
+/// Sheen de tecido (`SPEC-MATERIAIS-PBR` estendido, W55): cor, rugosidade e peso.
+// spec: W55 §1 — sheen Charlie/Estevez-Kulla com cor e rugosidade próprias.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneSheen {
+    /// `#rrggbb` sRGB do lóbulo de sheen.
+    pub color: String,
+    /// Rugosidade perceptual do sheen (glTF direto, `α = r²`); ausente = 0,5.
+    #[serde(default = "sheen_roughness_default")]
+    pub roughness: f32,
+    /// Peso do lóbulo em `[0, 1]`; ausente = 1.
+    #[serde(default = "one")]
+    pub intensity: f32,
+}
+
+/// Anisotropia do GGX (W55): intensidade e direção no plano tangente.
+// spec: W55 §1 — direção no plano tangente (rotação em graus a partir da tangente da malha).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneAnisotropy {
+    /// Força em `[0, 1]`: `at = α(1 + força)`, `ab = α(1 − força)`.
+    pub strength: f32,
+    /// Rotação da direção de anisotropia no plano tangente, em graus; ausente = 0.
+    #[serde(default = "anisotropy_rotation_default")]
+    pub rotation_deg: f32,
+}
+
+fn sheen_roughness_default() -> f32 {
+    crate::params::SHEEN_ROUGHNESS_DEFAULT
+}
+
+fn anisotropy_rotation_default() -> f32 {
+    0.0
 }
 
 /// Roughness default do clearcoat (`SPEC-MATERIAIS-PBR §5.4`: 0,005).
@@ -731,6 +782,9 @@ impl SceneMaterial {
             clearcoat: 0.0,
             clearcoat_roughness: CLEARCOAT_ROUGHNESS_DEFAULT,
             subsurface: 0.0,
+            sheen: None,
+            anisotropy: None,
+            height_scale: None,
         }
     }
 }

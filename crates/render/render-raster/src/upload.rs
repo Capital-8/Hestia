@@ -206,7 +206,7 @@ impl MeshUploader {
         let kind = match slot {
             TextureSlot::Color | TextureSlot::Emissive => MipKind::SrgbColor,
             TextureSlot::Normal => MipKind::Normal,
-            TextureSlot::Roughness | TextureSlot::Metalness | TextureSlot::Ao => MipKind::LinearData,
+            TextureSlot::Roughness | TextureSlot::Metalness | TextureSlot::Ao | TextureSlot::Height => MipKind::LinearData,
             TextureSlot::Unsupported => return None,
         };
         // Chave pelo tipo de mip: ORM (roughness/metalness/ao) e cor/emissivo compartilham o upload.
