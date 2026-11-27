@@ -16,6 +16,7 @@ export type CategoriaMaterial =
   | 'concreto'
   | 'ceramicaPolida'
   | 'ceramica'
+  | 'tecido'
   | 'tinta'
   | 'outro';
 
@@ -35,6 +36,8 @@ const REGRAS_DE_CATEGORIA: ReadonlyArray<readonly [CategoriaMaterial, RegExp]> =
   ['concreto', /concreto|concrete/],
   ['ceramicaPolida', /porcelanato|quartzo|calacatta|polido|polida/],
   ['ceramica', /ceramic|ceramica|tijolo|tijolinho|bloco/],
+  // W56: tecido/estofado entra na auditoria de mapas; o contrato não tem slot de tecido, só a rugosidade escalar.
+  ['tecido', /tecido|estofad|fabric|linho|algod/],
   ['tinta', /(^|[^a-z])laca([^a-z]|$)|tinta|paint/],
 ];
 
