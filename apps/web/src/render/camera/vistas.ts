@@ -67,7 +67,7 @@ export function vistasDoProjeto(views: readonly RenderSavedView[] | undefined): 
     if (!vista || !slotDeVistaValido(vista.slot)) continue;
     const pose = poseDeVista(vista.camera);
     if (!pose) continue;
-    porSlot.set(vista.slot, { slot: vista.slot, camera: poseParaVista(pose) });
+    porSlot.set(vista.slot, { ...vista, slot: vista.slot, camera: poseParaVista(pose) });
   }
   return [...porSlot.values()].sort((a, b) => a.slot - b.slot);
 }
@@ -84,10 +84,34 @@ export function salvarVista(
   views: readonly RenderSavedView[] | undefined,
   slot: number,
   camera: SceneCamera,
+  extras: Pick<RenderSavedView, 'name' | 'atmosphere' | 'savedAt'> = {},
 ): RenderSavedView[] {
   if (!slotDeVistaValido(slot)) return vistasDoProjeto(views);
   const porSlot = new Map<number, RenderSavedView>();
   for (const vista of vistasDoProjeto(views)) porSlot.set(vista.slot, vista);
-  porSlot.set(slot, { slot, camera: poseParaVista(camera) });
+  // Regravar mantém o nome que o usuário deu, salvo se vier um novo.
+  const nome = extras.name ?? porSlot.get(slot)?.name;
+  porSlot.set(slot, { ...extras, ...(nome ? { name: nome } : {}), slot, camera: poseParaVista(camera) });
   return [...porSlot.values()].sort((a, b) => a.slot - b.slot);
+}
+
+/** Renomeia a cena do slot N (nome vazio volta ao padrão "Cena N"). */
+export function renomearVista(views: readonly RenderSavedView[] | undefined, slot: number, nome: string): RenderSavedView[] {
+  return vistasDoProjeto(views).map((vista) => {
+    if (vista.slot !== slot) return vista;
+    const { name: _antigo, ...resto } = vista;
+    const limpo = nome.trim().slice(0, 80);
+    return limpo ? { ...resto, name: limpo } : resto;
+  });
+}
+
+/** Remove a cena do slot N. */
+export function removerVista(views: readonly RenderSavedView[] | undefined, slot: number): RenderSavedView[] {
+  return vistasDoProjeto(views).filter((vista) => vista.slot !== slot);
+}
+
+/** Próximo slot livre (1…9), ou `null` quando as nove estão ocupadas. */
+export function slotLivre(views: readonly RenderSavedView[] | undefined): RenderSavedView['slot'] | null {
+  const usados = new Set(vistasDoProjeto(views).map((vista) => vista.slot));
+  return SLOTS_VISTA.find((slot) => !usados.has(slot)) ?? null;
 }

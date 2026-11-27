@@ -756,3 +756,16 @@
   background: var(--accent);
   color: var(--panel);
 }
+
+/* Cenas salvas (câmera + céu): lista recolhível sobre o palco. */
+.rv-cenas { position: absolute; top: 8px; left: 8px; z-index: 5; max-width: 340px; max-height: 60%; overflow: auto;
+  background: var(--panel-bg, rgba(20, 22, 26, 0.88)); color: var(--panel-fg, #eee); border-radius: 8px; padding: 6px; font-size: 12px; }
+.rv-cenas-cab { display: flex; gap: 6px; justify-content: space-between; }
+.rv-cenas-lista { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rv-cenas-item { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.rv-cenas-ir { flex: 1 1 100%; display: grid; grid-template-columns: auto 1fr; gap: 0 6px; text-align: left; background: transparent; color: inherit; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 4px 6px; cursor: pointer; }
+.rv-cenas-ir:hover { background: rgba(255,255,255,0.08); }
+.rv-cenas-slot { grid-row: span 2; font-weight: 700; opacity: 0.7; }
+.rv-cenas-nome { font-weight: 600; }
+.rv-cenas-quando { opacity: 0.75; font-size: 11px; }
+.rv-cenas-vazia { opacity: 0.7; padding: 4px; }

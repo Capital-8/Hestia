@@ -32,7 +32,8 @@ import {
 import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
 import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
 import { cameraInicial } from '../../render/camera/orbit.ts';
-import { cameraDaVista, salvarVista } from '../../render/camera/vistas.ts';
+import { cameraDaVista, removerVista, renomearVista, salvarVista, slotLivre, vistasDoProjeto } from '../../render/camera/vistas.ts';
+import { CenasLista } from './CenasLista.tsx';
 import { RenderStage, type RenderStageAcoes, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
 import { RenderPanel, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
@@ -172,11 +173,21 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const salvarVistaSlot = (slot: number): void => {
     if (renderBlockStatus(editor.project) === 'newer') return;
     const camera = (sessaoEfetiva ?? SESSAO_PENDENTE).cameraAtual();
-    const views = salvarVista(renderOf(editor.project).views, slot, camera);
+    const render = renderOf(editor.project);
+    const views = salvarVista(render.views, slot, camera, { atmosphere: render.atmosphere, savedAt: new Date().toISOString() });
     editor.store.exec({ type: 'setRender', patch: { views } }, 'rv_view_save');
     integracao.atualizarSettings();
   };
-  const lerVistaSlot = (slot: number): RenderCamera | null => cameraDaVista(renderOf(editor.project).views, slot);
+  // Restaurar a cena aplica também o céu guardado (data, hora, nuvens…) além da câmera.
+  const lerVistaSlot = (slot: number): RenderCamera | null => {
+    const views = renderOf(editor.project).views;
+    const ceu = views?.find((vista) => vista.slot === slot)?.atmosphere;
+    if (ceu && renderBlockStatus(editor.project) !== 'newer') {
+      editor.store.exec({ type: 'setRender', patch: { atmosphere: ceu } }, 'rv_view_restore');
+      integracao.atualizarSettings();
+    }
+    return cameraDaVista(views, slot);
+  };
   const acoesPalco: RenderStageAcoes = {
     salvarVista: salvarVistaSlot,
     lerVista: lerVistaSlot,
@@ -277,6 +288,24 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   return (
     <section className="rv-root" style={estiloRaiz} aria-label={t('rv_aria_stage')} role="region">
       <div className="rv-main">
+        <CenasLista
+          cenas={vistasDoProjeto(render.views)}
+          irPara={(slot) => {
+            const camera = lerVistaSlot(slot);
+            if (camera) (sessaoEfetiva ?? SESSAO_PENDENTE).definirCamera(camera);
+          }}
+          salvarNova={() => {
+            const slot = slotLivre(render.views);
+            if (slot) salvarVistaSlot(slot);
+          }}
+          regravar={(slot) => salvarVistaSlot(slot)}
+          renomear={(slot, nome) => {
+            editor.store.exec({ type: 'setRender', patch: { views: renomearVista(renderOf(editor.project).views, slot, nome) } }, 'rv_view_save');
+          }}
+          excluir={(slot) => {
+            editor.store.exec({ type: 'setRender', patch: { views: removerVista(renderOf(editor.project).views, slot) } }, 'rv_view_save');
+          }}
+        />
         <RenderStage
           sessao={sessaoEfetiva ?? SESSAO_PENDENTE}
           capacidades={capacidades}

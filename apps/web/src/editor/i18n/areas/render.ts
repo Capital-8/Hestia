@@ -1,6 +1,18 @@
 /* eslint-disable max-lines -- shard dos textos de render: `rl_*` do protótipo (sai na F1.19) e `rv_*` da view definitiva. */
 /** Textos de `packages/render` (prefixo `rn_`) e do render ao vivo (prefixo `rl_`). */
 export const PT_RENDER = {
+  rv_cenas_titulo: 'Cenas',
+  rv_cena_padrao: 'Cena {n}',
+  rv_cenas_nova: '+ Nova cena',
+  rv_cenas_nova_dica: 'Salva a câmera, a data, a hora e o céu atuais',
+  rv_cenas_vazia: 'Nenhuma cena salva ainda',
+  rv_cenas_ir: 'Ir para a cena',
+  rv_cenas_renomear: 'Renomear',
+  rv_cenas_regravar: 'Regravar',
+  rv_cenas_regravar_dica: 'Substitui pela vista e pelo céu atuais',
+  rv_cenas_excluir: 'Excluir',
+  rv_cenas_so_camera: 'só câmera',
+  rv_view_restore: 'Ir para a cena',
   rl_title: 'Render ao vivo',
   rl_live: 'Ao vivo',
   rl_sun: 'Sol',
@@ -556,6 +568,18 @@ export const PT_RENDER = {
 } as const;
 
 export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rv_cenas_titulo: 'Scenes',
+  rv_cena_padrao: 'Scene {n}',
+  rv_cenas_nova: '+ New scene',
+  rv_cenas_nova_dica: 'Saves the current camera, date, time and sky',
+  rv_cenas_vazia: 'No scenes saved yet',
+  rv_cenas_ir: 'Go to scene',
+  rv_cenas_renomear: 'Rename',
+  rv_cenas_regravar: 'Overwrite',
+  rv_cenas_regravar_dica: 'Replace with the current view and sky',
+  rv_cenas_excluir: 'Delete',
+  rv_cenas_so_camera: 'camera only',
+  rv_view_restore: 'Go to scene',
   rl_title: 'Live render',
   rl_live: 'Live',
   rl_sun: 'Sun',
@@ -1109,6 +1133,18 @@ export const EN_RENDER: Record<keyof typeof PT_RENDER, string> = {
 };
 
 export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rv_cenas_titulo: 'Escenas',
+  rv_cena_padrao: 'Escena {n}',
+  rv_cenas_nova: '+ Nueva escena',
+  rv_cenas_nova_dica: 'Guarda la cámara, la fecha, la hora y el cielo actuales',
+  rv_cenas_vazia: 'Aún no hay escenas guardadas',
+  rv_cenas_ir: 'Ir a la escena',
+  rv_cenas_renomear: 'Renombrar',
+  rv_cenas_regravar: 'Sobrescribir',
+  rv_cenas_regravar_dica: 'Reemplaza por la vista y el cielo actuales',
+  rv_cenas_excluir: 'Eliminar',
+  rv_cenas_so_camera: 'solo cámara',
+  rv_view_restore: 'Ir a la escena',
   rl_title: 'Render en vivo',
   rl_live: 'En vivo',
   rl_sun: 'Sol',
@@ -1662,6 +1698,18 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
 };
 
 export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rv_cenas_titulo: 'Szenen',
+  rv_cena_padrao: 'Szene {n}',
+  rv_cenas_nova: '+ Neue Szene',
+  rv_cenas_nova_dica: 'Speichert Kamera, Datum, Uhrzeit und Himmel',
+  rv_cenas_vazia: 'Noch keine Szenen gespeichert',
+  rv_cenas_ir: 'Zur Szene',
+  rv_cenas_renomear: 'Umbenennen',
+  rv_cenas_regravar: 'Überschreiben',
+  rv_cenas_regravar_dica: 'Durch aktuelle Ansicht und Himmel ersetzen',
+  rv_cenas_excluir: 'Löschen',
+  rv_cenas_so_camera: 'nur Kamera',
+  rv_view_restore: 'Zur Szene',
   rl_title: 'Live-Render',
   rl_live: 'Live',
   rl_sun: 'Sonne',
@@ -2215,6 +2263,18 @@ export const DE_RENDER: Record<keyof typeof PT_RENDER, string> = {
 };
 
 export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rv_cenas_titulo: 'Scènes',
+  rv_cena_padrao: 'Scène {n}',
+  rv_cenas_nova: '+ Nouvelle scène',
+  rv_cenas_nova_dica: 'Enregistre la caméra, la date, l’heure et le ciel actuels',
+  rv_cenas_vazia: 'Aucune scène enregistrée',
+  rv_cenas_ir: 'Aller à la scène',
+  rv_cenas_renomear: 'Renommer',
+  rv_cenas_regravar: 'Remplacer',
+  rv_cenas_regravar_dica: 'Remplace par la vue et le ciel actuels',
+  rv_cenas_excluir: 'Supprimer',
+  rv_cenas_so_camera: 'caméra seule',
+  rv_view_restore: 'Aller à la scène',
   rl_title: 'Rendu en direct',
   rl_live: 'En direct',
   rl_sun: 'Soleil',
@@ -2768,6 +2828,18 @@ export const FR_RENDER: Record<keyof typeof PT_RENDER, string> = {
 };
 
 export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rv_cenas_titulo: 'Scene',
+  rv_cena_padrao: 'Scena {n}',
+  rv_cenas_nova: '+ Nuova scena',
+  rv_cenas_nova_dica: 'Salva fotocamera, data, ora e cielo attuali',
+  rv_cenas_vazia: 'Nessuna scena salvata',
+  rv_cenas_ir: 'Vai alla scena',
+  rv_cenas_renomear: 'Rinomina',
+  rv_cenas_regravar: 'Sovrascrivi',
+  rv_cenas_regravar_dica: 'Sostituisci con la vista e il cielo attuali',
+  rv_cenas_excluir: 'Elimina',
+  rv_cenas_so_camera: 'solo fotocamera',
+  rv_view_restore: 'Vai alla scena',
   rl_title: 'Rendering dal vivo',
   rl_live: 'Dal vivo',
   rl_sun: 'Sole',
@@ -3321,6 +3393,18 @@ export const IT_RENDER: Record<keyof typeof PT_RENDER, string> = {
 };
 
 export const PL_RENDER: Record<keyof typeof PT_RENDER, string> = {
+  rv_cenas_titulo: 'Sceny',
+  rv_cena_padrao: 'Scena {n}',
+  rv_cenas_nova: '+ Nowa scena',
+  rv_cenas_nova_dica: 'Zapisuje bieżącą kamerę, datę, godzinę i niebo',
+  rv_cenas_vazia: 'Brak zapisanych scen',
+  rv_cenas_ir: 'Przejdź do sceny',
+  rv_cenas_renomear: 'Zmień nazwę',
+  rv_cenas_regravar: 'Nadpisz',
+  rv_cenas_regravar_dica: 'Zastąp bieżącym widokiem i niebem',
+  rv_cenas_excluir: 'Usuń',
+  rv_cenas_so_camera: 'tylko kamera',
+  rv_view_restore: 'Przejdź do sceny',
   rl_title: 'Render na żywo',
   rl_live: 'Na żywo',
   rl_sun: 'Słońce',

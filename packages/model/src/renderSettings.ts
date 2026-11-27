@@ -254,6 +254,12 @@ export interface RenderSavedViewPose {
 export interface RenderSavedView {
   slot: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
   camera: RenderSavedViewPose;
+  /** Nome da cena (opcional; ausente = "Cena N"). */
+  name?: string;
+  /** Céu da cena: data, hora, local, nuvens… (opcional; ausente = só a câmera, como antes). */
+  atmosphere?: RenderAtmosphere;
+  /** Quando foi salva (ISO 8601). */
+  savedAt?: string;
 }
 
 /** Bloco persistido do projeto. */
@@ -996,7 +1002,7 @@ function normalizeRender(
   const lens = normalizeLens(raw.lens, 'render.lens', ctx);
   if (lens === undefined) delete out.lens;
   else out.lens = lens;
-  const views = normalizeSavedViews(raw.views, 'render.views', ctx);
+  const views = normalizeSavedViews(raw.views, 'render.views', ctx, host, p);
   if (views === undefined) delete out.views;
   else out.views = views;
   return out;
@@ -1007,7 +1013,7 @@ function normalizeRender(
  * não materializam a chave); cada entrada inválida vira aviso e é descartada. Slots repetidos: vence
  * o último, como um `Ctrl+N` regravando a mesma vista.
  */
-function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx): RenderSavedView[] | undefined {
+function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx, host: RenderSeedHost, p: Pick<Project, 'localizacao'>): RenderSavedView[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw)) {
     markInvalid(ctx, path);
@@ -1056,7 +1062,12 @@ function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx): Ren
       markInvalid(ctx, `${item}.camera.projection`);
       return;
     }
+    const extras: Pick<RenderSavedView, 'name' | 'atmosphere' | 'savedAt'> = {};
+    if (typeof entrada.name === 'string' && entrada.name.trim() !== '') extras.name = entrada.name.trim().slice(0, 80);
+    if (typeof entrada.savedAt === 'string') extras.savedAt = entrada.savedAt;
+    if (isObject(entrada.atmosphere)) extras.atmosphere = normalizeAtmosphere(entrada.atmosphere, `${item}.atmosphere`, ctx, host, p);
     porSlot.set(slot, {
+      ...extras,
       slot: slot as RenderSavedView['slot'],
       camera: {
         projection,
