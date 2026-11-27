@@ -35,6 +35,7 @@ use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
 use render_atmosphere::gpu_params::{SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
+use render_atmosphere::ibl::IblCloudInputs;
 use render_atmosphere::params::{
     CLOUD_STEPS_DRAFT, CLOUD_STEPS_HIGH, CLOUD_STEPS_MAX, CLOUD_STEPS_MEDIUM, FOG_STEPS_DRAFT, FOG_STEPS_HIGH, FOG_STEPS_MAX, FOG_STEPS_MEDIUM,
     LIGHT_STEPS_DRAFT, LIGHT_STEPS_HIGH, LIGHT_STEPS_MAX, LIGHT_STEPS_MEDIUM,
@@ -1058,6 +1059,10 @@ pub struct AtmosphereLink {
     sky_raw_view: wgpu::TextureView,
     clouds: Option<CloudsGpu>,
     cloud_run: CloudCacheRun,
+    /// W54: geração do cache de direção (incrementa quando uma geração completa fecha).
+    cloud_generation: u64,
+    /// W54: fade de abertura exposto ao IBL (0 = céu limpo, 1 = nuvens plenas).
+    cloud_ibl_fade: f32,
     fog: Option<FogGpu>,
     fog_temp: Option<(wgpu::Texture, wgpu::TextureView)>,
     sky_uniform: wgpu::Buffer,
@@ -1354,6 +1359,8 @@ impl AtmosphereLink {
             sky_raw_view,
             clouds: None,
             cloud_run: CloudCacheRun::idle(),
+            cloud_generation: 0,
+            cloud_ibl_fade: 0.0,
             fog: None,
             fog_temp: None,
             sky_uniform,
@@ -1494,6 +1501,35 @@ impl AtmosphereLink {
     #[must_use]
     pub fn cloud_cache_ready(&self) -> bool {
         self.clouds.as_ref().is_some_and(CloudsGpu::ready)
+    }
+
+    /// W54: geração do cache de direção; muda só quando uma geração completa fecha. O frame graph
+    /// usa a mudança para recompôr o pré-filtro do IBL (amortizado) com as nuvens novas.
+    #[must_use]
+    pub const fn cloud_cache_generation(&self) -> u64 {
+        self.cloud_generation
+    }
+
+    /// W54: entrada do IBL com o cache de direção corrente das nuvens.
+    ///
+    /// Devolve `None` sem nuvens ligadas ou antes da primeira geração completa (o IBL fica no céu
+    /// puro, idêntico ao de hoje). Durante uma nova geração o conjunto anterior segue valendo
+    /// (duplo buffer), então o IBL continua coerente até a troca.
+    #[must_use]
+    pub fn ibl_cloud_inputs(&self) -> Option<IblCloudInputs<'_>> {
+        if !self.clouds_enabled_frame {
+            return None;
+        }
+        let clouds = self.clouds.as_ref()?;
+        if !clouds.has_completed_once() {
+            return None;
+        }
+        Some(IblCloudInputs {
+            radiance: clouds.radiance_view(),
+            transmittance: clouds.transmittance_view(),
+            scale: SKY_RADIANCE_TO_WORKING,
+            fade: self.cloud_ibl_fade,
+        })
     }
 
     /// Blocos de nuvem/sombra gravados no último quadro (0 com o cache pronto e parâmetros parados).
@@ -1913,6 +1949,11 @@ impl AtmosphereLink {
         }
 
         let cloud_fade = self.cloud_open_fade.value(still);
+        // W54: uma geração recém-fechada invalida o pré-filtro do IBL composto com as nuvens.
+        if self.cloud_run.completed {
+            self.cloud_generation = self.cloud_generation.wrapping_add(1);
+        }
+        self.cloud_ibl_fade = cloud_fade;
         // W49: a composição lê o alvo de tela das nuvens vivas.
         let live_on = !still && CLOUD_LIVE_PREVIEW && self.clouds_enabled_frame && self.clouds.as_ref().is_some_and(|clouds| clouds.live_views().is_some());
 
