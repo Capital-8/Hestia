@@ -104,7 +104,7 @@ describe('W9j — componente da biblioteca e vidro tingido pelo mesmo caminho', 
     const c = contrato(projetoCom(vidro), 'mat_vidro#smoke');
     const v = c.materials.find((x) => x.id === 'mat_vidro#smoke')!;
     // Cor e opacidade literais de `APARENCIA_VIDRO.smoke` (glassAppearance.ts:20); PBR vem do material base.
-    expect(v).toEqual({ id: 'mat_vidro#smoke', name: 'Vidro', color: '#5f6368', gloss: 0.8, opacity: 0.55, metalness: 0.9 });
+    expect(v).toEqual({ id: 'mat_vidro#smoke', name: 'Vidro', color: '#5f6368', gloss: 0.8, opacity: 0.55, metalness: 0.9, alphaMode: 'blend' });
   });
 
   it('vidro com gloss próprio no tipo (frosted) leva o gloss da tabela pela regra do 3D (0,2 ⇒ 0,15)', () => {
@@ -112,7 +112,7 @@ describe('W9j — componente da biblioteca e vidro tingido pelo mesmo caminho', 
     const c = contrato(projetoCom(vidro), 'mat_vidro#frosted');
     const v = c.materials.find((x) => x.id === 'mat_vidro#frosted')!;
     // W9r: `APARENCIA_VIDRO.frosted.gloss = 0,2` ⇒ 3D `roughness = 1 − 0,2·0,75 = 0,85`; contrato 0,75·0,2 = 0,15.
-    expect(v).toEqual({ id: 'mat_vidro#frosted', name: 'Vidro', color: '#eef2f4', gloss: 0.15, opacity: 0.75 });
+    expect(v).toEqual({ id: 'mat_vidro#frosted', name: 'Vidro', color: '#eef2f4', gloss: 0.15, opacity: 0.75, alphaMode: 'blend' });
   });
 });
 

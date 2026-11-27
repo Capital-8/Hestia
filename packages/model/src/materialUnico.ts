@@ -132,6 +132,8 @@ export function paraSceneMaterial(id: string, m: MaterialUnico): SceneMaterial {
     gloss: m.rugosidade !== undefined ? clamp01(1 - m.rugosidade) : m.gloss,
     opacity: m.opacidade,
   };
+  // W48: opacidade < 1 é transparência no glTF; sem `blend` o padrão do contrato (`opaque`) desenha o vidro opaco.
+  if (m.opacidade < 1) s.alphaMode = 'blend';
   if (m.metal !== 0) s.metalness = clamp01(m.metal);
   if (m.duplaFace) s.doubleSided = true;
   if (m.normalEscala !== 1) s.normalScale = m.normalEscala;
