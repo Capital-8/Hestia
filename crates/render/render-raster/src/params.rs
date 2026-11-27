@@ -389,9 +389,10 @@ pub const DDGI_PROBES_HIGH: u32 = 128;
 pub const DDGI_RAYS_HIGH: u32 = 64;
 // fonte: captura still W37 — 256 sondas × 128 raios por despacho no preparo do still.
 pub const DDGI_PROBES_CAPTURE: u32 = 256;
-// fonte: captura still W37 — 128 raios por sonda no preparo do still.
-pub const DDGI_RAYS_CAPTURE: u32 = 128;
-// fonte: captura still W37 — 8 passadas completas multi-rebote (1 024 raios estratificados/sonda) antes das amostras jitteradas.
+// spec: ficha W62 §2 — captura com mais raios por sonda (256, era 128 na W37): o preparo do still
+// converge o GI antes das amostras e o custo só é pago uma vez por foto.
+pub const DDGI_RAYS_CAPTURE: u32 = 256;
+// spec: ficha W62 §2 — 8 passadas completas multi-rebote (2 048 raios estratificados/sonda) antes das amostras jitteradas.
 pub const DDGI_CAPTURE_PASSES: u32 = 8;
 // fonte: custo limitado por raio no DDGI — até 16 luzes pontuais/spot mais importantes avaliadas por rebote.
 pub const DDGI_MAX_POINT_LIGHTS: u32 = 16;
@@ -448,8 +449,12 @@ pub const SSR_COLOR_MIPS: u32 = 4;
 pub const SSR_HIZ_MAX_LEVEL: u32 = 5;
 // fonte: orçamento W51 (≤ 2,0 ms @ 720p) — teto de passos na travessia Hi-Z da prévia em meia resolução.
 pub const SSR_MAX_STEPS_PREVIEW: u32 = 48;
-// fonte: captura still W51 — teto de passos na travessia Hi-Z da captura em resolução cheia.
-pub const SSR_MAX_STEPS_CAPTURE: u32 = 64;
+// spec: ficha W62 §3 — captura com mais passos na travessia Hi-Z (96) para alcançar reflexos
+// distantes e rasantes que a prévia de 48 passos perde (era 64 na W51).
+pub const SSR_MAX_STEPS_CAPTURE: u32 = 96;
+// spec: ficha W62 §3 — 4 raios glossy por pixel por amostra na captura; a semente muda com o
+// índice da amostra e a média em LDR converge para o reflexo limpo (prévia: 1 raio).
+pub const SSR_CAPTURE_RAYS: u32 = 4;
 // fonte: orçamento W51 — passos Hi-Z por fragmento no reflexo de vidro (`alpha-pass`).
 pub const SSR_GLASS_MAX_STEPS: u32 = 24;
 // fonte: calibre arquitetônico W51 — alcance máximo do raio SSR em metros.

@@ -62,6 +62,7 @@ use render_raster::{
 use wgpu::util::DeviceExt;
 
 use crate::atmosphere_link::{sky_backend, AtmosphereLink, AtmospherePlan, AtmosphereRun, CloudPreviewSnapshot, SkyTablesKey};
+use crate::capture_refine;
 use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
@@ -291,6 +292,9 @@ struct FrameOptions {
     readback: Readback,
     /// Captura still com volume DDGI já convergido: congela o passo de atualização durante as amostras.
     gi_capture_freeze: bool,
+    /// Índice 0-based da amostra da captura refinada (W62): varia as sementes do SSR, do
+    /// volumétrico e do AO e amostra o disco solar. `None` = prévia/preparo (imagem de hoje).
+    capture: Option<u32>,
 }
 
 /// Modo de leitura do `ldr.linear` de um frame (W33c).
@@ -1482,6 +1486,7 @@ impl FrameGraph {
             rt_frame: 1,
             readback: Readback::None,
             gi_capture_freeze: false,
+            capture: None,
         };
         self.render_once(scene, camera, settings, plan, prep)?;
         let sky = SkyParams::from_settings(settings);
@@ -1585,6 +1590,8 @@ impl FrameGraph {
             rt_frame: index + 1,
             readback: Readback::Sync,
             gi_capture_freeze: true,
+            // W62: sementes e disco solar variam com o índice da amostra; a média converge.
+            capture: Some(index),
         };
         let frame = self.render_once(scene, camera, settings, &state.plan, options)?;
         state.frozen_ev = state.frozen_ev.or(frame.stats.exposure_ev.map(|ev| ev as f32));
@@ -1617,6 +1624,7 @@ impl FrameGraph {
                 rt_frame: 1,
                 readback: Readback::None,
                 gi_capture_freeze: false,
+                capture: None,
             };
             self.render_once(scene, camera, settings, plan, options)?;
             let Some(link) = self.atmosphere.as_ref() else {
@@ -1670,6 +1678,7 @@ impl FrameGraph {
             rt_frame: if taa_on { self.jitter_frame.max(1) } else { 1 },
             readback,
             gi_capture_freeze: false,
+            capture: None,
         };
         self.render_once(scene, camera, settings, plan, options)
     }
@@ -1703,6 +1712,7 @@ impl FrameGraph {
             rt_frame,
             readback,
             gi_capture_freeze,
+            capture,
         } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
@@ -1751,6 +1761,14 @@ impl FrameGraph {
         // visibilidade e, a 1 cm do piso, escureceria justamente o que cobre (`ground::casts_shadow`).
         // Ele continua receptor (está no GBuffer), então a sombra de contato do projeto nele fica.
         let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
+        // Sol **central** normalizado: céu, IBL e DDGI usam esta direção (uma única geração por
+        // captura). A captura still desloca a **luz** dentro do disco solar por amostra (W62 §4).
+        let sun_center = {
+            let d = sky.sun_direction;
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
+            [d[0] / len, d[1] / len, d[2] / len]
+        };
+        let sun = capture.map_or(sun_center, |index| capture_refine::sun_disk_direction(sun_center, index));
         let shadow_entities: Vec<UploadedEntity> = upload
             .entities
             .iter()
@@ -1760,7 +1778,9 @@ impl FrameGraph {
         let scene_bounds = shadow_entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
         let shadow_frame = if shadows_enabled {
             self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
-            build_shadow_frame(camera, aspect, sky.sun_direction, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
+            // W62: as cascatas usam a direção amostrada no disco solar; a média em LDR suaviza a
+            // penumbra (a prévia usa a central, exatamente como antes).
+            build_shadow_frame(camera, aspect, sun, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
         } else {
             None
         };
@@ -1768,11 +1788,6 @@ impl FrameGraph {
         // F4.3: BVH de mundo (só o projeto, como a CSM; o chão nunca oclui — `ground::casts_shadow`)
         // só se a geometria mudou.
         let rt_samples = if shadows_enabled { plan.rt_shadow_samples } else { 0 };
-        let sun = {
-            let d = sky.sun_direction;
-            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
-            [d[0] / len, d[1] / len, d[2] / len]
-        };
         // W19a: a sombra das luzes usa o mesmo BVH, então ele também é construído quando há luzes com
         // `castShadow` mesmo em preset sem RT do Sol (interior em prévia). Sem BVH, o passe novo não
         // roda e a máscara fica desligada (comportamento de hoje).
@@ -1820,7 +1835,8 @@ impl FrameGraph {
             view_proj: mat4_to_uniform(&jittered_vp),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
             camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-            sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], 0.0],
+            // W62: na captura a luz direta usa a direção amostrada no disco solar; a prévia, a central.
+            sun_dir: [sun[0], sun[1], sun[2], 0.0],
             sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
             sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
             sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
@@ -2229,16 +2245,18 @@ impl FrameGraph {
         // (`IBL_PREVIEW_MIN_COS`) e só refina ao sol exato depois de estabilizar 4 quadros.
         let ibl_on = IblPlan::from_tier(plan.tier).specular && self.atmosphere.is_some();
         if ibl_on {
-            let key = SkyIblKey::from_sun(sun);
-            if self.ibl_last_sun == Some(sun) {
+            // W62: o ambiente usa o sol **central** (média do disco); a amostra do disco solar vale
+            // só para a luz direta/sombra, senão o pré-filtro do IBL seria refeito a cada amostra.
+            let key = SkyIblKey::from_sun(sun_center);
+            if self.ibl_last_sun == Some(sun_center) {
                 self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
             } else {
-                self.ibl_last_sun = Some(sun);
+                self.ibl_last_sun = Some(sun_center);
                 self.ibl_stable_frames = 0;
             }
             let sun_moved_enough = self
                 .ibl_sun
-                .is_none_or(|baked| sun[0] * baked[0] + sun[1] * baked[1] + sun[2] * baked[2] < IBL_PREVIEW_MIN_COS);
+                .is_none_or(|baked| sun_center[0] * baked[0] + sun_center[1] * baked[1] + sun_center[2] * baked[2] < IBL_PREVIEW_MIN_COS);
             let refresh_prefilter = self.ibl_key.is_none()
                 || (still && self.ibl_key != Some(key))
                 || (!still && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
@@ -2261,7 +2279,7 @@ impl FrameGraph {
                     self.ibl_cloud_patch = 0;
                     if refresh_prefilter {
                         self.ibl_key = Some(key);
-                        self.ibl_sun = Some(sun);
+                        self.ibl_sun = Some(sun_center);
                     }
                 } else if cloud_changed {
                     // Prévia: um bloco por quadro (≤ 2048 texels) até a cadeia inteira acompanhar.
@@ -2292,7 +2310,11 @@ impl FrameGraph {
         // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
         self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
         let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan();
-        let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
+        // W62: a captura gira a fatia do GTAO por amostra; a prévia mantém o padrão 4×4 (rotação 0).
+        let ao_rotation = capture.map_or(0, capture_refine::ao_rotation);
+        let ao_run = self
+            .ao
+            .prepare_rotated(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px, ao_rotation);
         // W21: publica o IBL do céu no grupo 2 do `fs_ambient` (ou volta ao 1×1 neutro no draft).
         if ibl_on {
             self.ao
@@ -2435,7 +2457,7 @@ impl FrameGraph {
                     &PlanarRenderParams {
                         view_proj: view_projection,
                         camera_pos: [camera.position.x, camera.position.y, camera.position.z],
-                        sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2]],
+                        sun_dir: sun,
                         sun_color: sky.sun_color,
                         sky_zenith: sky.zenith,
                         sky_horizon: sky.horizon,
@@ -2471,7 +2493,9 @@ impl FrameGraph {
                     near: camera.near,
                     far: camera.far,
                     jitter,
-                    frame_seed: if still { rt_frame } else { self.ssr_frame },
+                    // W62: a semente da captura vem do índice da amostra (raios glossy variam);
+                    // a prévia mantém o contador de sempre.
+                    frame_seed: capture.map_or(if still { rt_frame } else { self.ssr_frame }, capture_refine::noise_seed),
                     full_res: still,
                     camera_moving,
                     reset_history: reset || first_still,
@@ -2566,19 +2590,17 @@ impl FrameGraph {
                     .map(|entity| entity.bounds_world),
             );
             let density = if indoor { base_density } else { base_density * VOLUMETRIC_OUTDOOR_FACTOR };
-            let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
+            let sun_up = sun[2] > 0.0 && shadows_enabled;
             self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
+            // W62: a captura usa a semente do índice da amostra (jitter do marcha); a prévia mantém
+            // o contador de quadros de sempre.
+            let volumetric_jitter = capture.map_or((self.volumetric_frame % 64) as f32, capture_refine::volumetric_seed);
             let frame = VolumetricUniform {
                 inv_view_proj: mat4_to_uniform(&inv_view_projection),
                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-                sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], if sun_up { 1.0 } else { 0.0 }],
+                sun_dir: [sun[0], sun[1], sun[2], if sun_up { 1.0 } else { 0.0 }],
                 sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 0.0],
-                params: [
-                    density,
-                    VOLUMETRIC_ANISOTROPY_DEFAULT,
-                    VOLUMETRIC_MAX_DIST_M,
-                    (self.volumetric_frame % 64) as f32,
-                ],
+                params: [density, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, volumetric_jitter],
                 screen: [0.0; 4],
             };
             let (w, h) = (self.width, self.height);

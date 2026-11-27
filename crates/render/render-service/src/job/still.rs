@@ -717,6 +717,34 @@ mod tests {
         assert_eq!(frame.pixels[0], 20);
     }
 
+    /// W62: mesma cena/settings/amostras ⇒ mesmos bytes; a sequência de sementes por amostra é
+    /// literal e cada amostra recebe uma semente diferente (SSR/volumétrico/AO/sol).
+    #[test]
+    fn captura_refinada_e_deterministica_e_a_sequencia_de_sementes_e_literal() {
+        let seeds: Vec<u32> = (0..4).map(crate::capture_refine::noise_seed).collect();
+        assert_eq!(seeds, vec![2_654_435_761, 1_013_904_226, 3_668_339_987, 2_027_808_452]);
+
+        let run = || {
+            accumulate_capture(
+                CaptureTarget::Fixed(16),
+                &CancelToken::new(),
+                &StopToken::new(),
+                None,
+                |index| {
+                    // Quadro sintético só com os bytes da semente: duas execuções têm o mesmo hash.
+                    let seed = crate::capture_refine::noise_seed(index).to_le_bytes();
+                    Ok(Frame::test(1, 1, vec![seed[0], seed[1], seed[2], 255]))
+                },
+                |_, _| Ok(()),
+            )
+            .expect("captura sintética")
+        };
+        let first = run();
+        let second = run();
+        assert_eq!(first.pixels, second.pixels, "mesma sequência de sementes ⇒ mesmos bytes");
+        assert_eq!(first.stats.samples, 16);
+    }
+
     #[test]
     fn ate_parar_nao_tem_total_e_termina_no_stop() {
         let stop = StopToken::new();

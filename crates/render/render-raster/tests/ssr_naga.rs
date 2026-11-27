@@ -57,7 +57,8 @@ fn check_struct_size(module: &Module, label: &str, name: &str, expected: usize) 
 fn shaders_ssr_planar_e_vidro_validam_em_naga() {
     let ssr_mod = validate("ssr", SSR_SHADER);
     check_struct_size(&ssr_mod, "ssr", "SsrFrame", std::mem::size_of::<SsrUniform>());
-    assert_eq!(std::mem::size_of::<SsrUniform>(), 272);
+    // W62: `counts2` (raios por pixel na captura) levou o uniform de 272 para 288 B.
+    assert_eq!(std::mem::size_of::<SsrUniform>(), 288);
 
     let comp_mod = validate("ssr_composite", SSR_COMPOSITE_SHADER);
     check_struct_size(&comp_mod, "ssr_composite", "SsrFrame", std::mem::size_of::<SsrUniform>());
