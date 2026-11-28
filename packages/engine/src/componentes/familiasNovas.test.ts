@@ -269,7 +269,7 @@ describe('famílias novas: categorias da paleta', () => {
     const cont: Record<string, number> = {};
     for (const f of BIBLIOTECA_BASE) cont[f.categoria] = (cont[f.categoria] ?? 0) + 1;
     for (const c of ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']) expect(cont[c] ?? 0, c).toBeGreaterThanOrEqual(3);
-    expect(cont.mobiliario).toBe(30);
+    expect(cont.mobiliario).toBe(43);
     expect(cont.equipamento).toBe(11);
     expect(cont.loucas).toBe(7);
   });
