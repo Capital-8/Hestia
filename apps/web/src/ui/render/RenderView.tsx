@@ -14,6 +14,7 @@ import type { RenderCamera } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_OUTPUT,
+  DEFAULT_RENDER_SHARPNESS,
   RENDER_DESKTOP_LIMITS,
   localizacaoNaoDefinida,
   renderBlockStatus,
@@ -254,6 +255,14 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
       const edges = renderOf(editor.project).quality.edges;
       if (edges && (edges.enabled !== DEFAULT_RENDER_EDGES.enabled || edges.radiusMm !== DEFAULT_RENDER_EDGES.radiusMm)) {
         editor.store.exec({ type: 'setRender', patch: { quality: { edges: { ...DEFAULT_RENDER_EDGES } } } }, 'rv_panel_title');
+      }
+      // W76: o ↺ também restaura a nitidez adaptativa; ausente já é o padrão (ligada/0,4).
+      const sharpness = renderOf(editor.project).quality.sharpness;
+      if (
+        sharpness &&
+        (sharpness.enabled !== DEFAULT_RENDER_SHARPNESS.enabled || sharpness.strength !== DEFAULT_RENDER_SHARPNESS.strength)
+      ) {
+        editor.store.exec({ type: 'setRender', patch: { quality: { sharpness: { ...DEFAULT_RENDER_SHARPNESS } } } }, 'rv_panel_title');
       }
       integracao.atualizarSettings();
       return;

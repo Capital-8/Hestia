@@ -58,6 +58,11 @@ fn alta_com_taa_nao_oscila_entre_amostras_de_jitter() {
     let mut settings = RenderSettings::default();
     settings.quality.preview = PreviewQuality::High;
     settings.quality.temporal_aa = true;
+    // W76: isola a regressão do jitter do TAA da nitidez adaptativa (ligada por padrão).
+    settings.quality.sharpness = Some(render_core::settings::SharpnessSettings {
+        enabled: false,
+        strength: f64::from(render_post::params::SHARPEN_STRENGTH_DEFAULT),
+    });
     // EV manual: a luminância média do quadro só varia se a imagem variar.
     settings.atmosphere.exposure.auto = false;
     let camera = Camera {

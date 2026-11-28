@@ -388,7 +388,35 @@ pub struct QualitySettings {
     /// Arestas arredondadas (ficha W69): aditivo, ausente = desligado e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edges: Option<EdgesSettings>,
+    /// Nitidez adaptativa depois do TAA (ficha W76): aditiva, ausente = ligada com força 0,4 e hash
+    /// anterior preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharpness: Option<SharpnessSettings>,
 }
+
+/// Nitidez adaptativa depois do TAA (ficha W76). Campos ausentes dentro do objeto usam o padrão
+/// (ligada, 0,4) para o hash canônico bater entre as bordas.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharpnessSettings {
+    #[serde(default = "default_sharpness_enabled")]
+    pub enabled: bool,
+    #[serde(default = "default_sharpness_strength")]
+    pub strength: f64,
+}
+
+// spec: ficha W76 §Configuração — padrão ligado no subgrupo "Nitidez".
+const fn default_sharpness_enabled() -> bool {
+    true
+}
+
+// spec: ficha W76 §Configuração — força padrão 0,4 (0…1).
+const fn default_sharpness_strength() -> f64 {
+    0.4
+}
+
+// spec: ficha W76 §Configuração — teto da força da nitidez adaptativa (0…1).
+const SHARPNESS_STRENGTH_MAX: f64 = 1.0;
 
 /// Arestas arredondadas no shader (ficha W69). Campos ausentes dentro do objeto usam o padrão
 /// (desligado, 5 mm) para o hash canônico bater entre as bordas.
@@ -606,6 +634,9 @@ impl RenderSettings {
         }
         if let Some(edges) = &self.quality.edges {
             range("quality.edges.radiusMm", edges.radius_mm, 0.0, EDGES_RADIUS_MM_MAX)?;
+        }
+        if let Some(sharpness) = &self.quality.sharpness {
+            range("quality.sharpness.strength", sharpness.strength, 0.0, SHARPNESS_STRENGTH_MAX)?;
         }
 
         range("shadows.sharpness", self.shadows.sharpness, 0.0, 1.0)?;
