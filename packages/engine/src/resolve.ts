@@ -296,9 +296,10 @@ function breakpoints(items: Item[], zr: Map<Id, ZRange>, opens: OpeningGeometry[
 }
 
 /** Perfis derivados da parede (topo e base por trecho), relativos à base, só quando existem (decisão 0023 §6, P9). */
-const perfisDoResolvido = (z: WallZ): Pick<ResolvedWall, 'profileTop' | 'profileBottom'> => ({
+const perfisDoResolvido = (z: WallZ): Pick<ResolvedWall, 'profileTop' | 'profileBottom' | 'profileTopSeal'> => ({
   ...(z.profile ? { profileTop: z.profile } : {}),
   ...(z.bottomProfile ? { profileBottom: z.bottomProfile } : {}),
+  ...(z.profileSeal ? { profileTopSeal: z.profileSeal } : {}),
 });
 
 type Returns = Map<string, Array<{ openingId: Id; poly: MultiPolygon }>>;
@@ -438,9 +439,7 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
       const planCut = opts.cutZ ?? z0 + PLAN_CUT;
       return buildItems(f, estrutura.ends.get(f.wall.id)!, freeOf(f), { z0, z1: z0 + height }, throughIds.has(f.wall.id), planCut, opts.outlineWalls?.has(f.wall.id) === true);
     });
-    items.forEach((it, i) => {
-      it.uid = i;
-    });
+    items.forEach((it, i) => { it.uid = i; });
     const returns: Returns = new Map();
     for (const f of group) {
       for (const o of openingsOfWall(p, f.wall.id)) {
@@ -467,6 +466,9 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
     const cluster: ResolvedCluster = { wallIds: group.map((f) => f.wall.id), regions: core.regions, silhouette: core.silhouette };
     out.clusters.push(cluster);
     for (const f of group) {
+      const z = wz.get(f.wall.id)!;
+      const camadas = core.layers.get(f.wall.id) ?? [];
+      const layers = withProfile(withBottomProfile(camadas, f, z.bottomProfile), f, z.profile);
       const rw: ResolvedWall = {
         wallId: f.wall.id,
         a: f.a,
@@ -475,14 +477,14 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
         length: f.length,
         sHi: f.sHi,
         sLo: f.sLo,
-        baseZ: wz.get(f.wall.id)!.z0,
+        baseZ: z.z0,
         height: heights.get(f.wall.id)!,
         nominalZ0: wallBaseElevation(p, f.wall),
         nominalZ1: wallBaseElevation(p, f.wall) + wallMaxHeight(p, f.wall),
         ...(f.wall.tilt ? { tilt: f.wall.tilt, sag: f.wall.sag } : {}), ...openingTiltCuts(opens, f.wall.id, f.wall.tilt),
-        layers: withProfile(withBottomProfile(core.layers.get(f.wall.id) ?? [], f, wz.get(f.wall.id)!.bottomProfile), f, wz.get(f.wall.id)!.profile),
+        layers,
         membranes: membranesOf(f, estrutura.ends.get(f.wall.id)!),
-        ...perfisDoResolvido(wz.get(f.wall.id)!),
+        ...perfisDoResolvido(z),
       };
       out.walls[f.wall.id] = rw;
     }

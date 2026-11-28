@@ -6,6 +6,7 @@ import { buildPaintedFloorSolids, buildPaintedSlabSolids } from './facePaintPlan
 import { buildPaintedLevelSolids, facePaintWallKey, hasFacePaintIn } from './facePaintSolids.ts';
 import { extrudeLayerTilted, tiltJoinOf, tiltLevelsSignature } from './wallTiltSolid.ts';
 import { splitTJunctions, weldBands } from './layerTopology.ts';
+import { paredesComSeloDeTelhado } from './seloTelhado3d.ts';
 
 /**
  * Faixa de `indices` de um lote que pertence a um elemento: `indices[start .. start + count)`, sempre múltiplo de 3
@@ -438,6 +439,7 @@ export function filtrarParedesDoNivel(lv: ResolvedLevel, manter: (id: Id) => boo
  * conteúdo): ao anexar uma parede ao telhado, só as camadas dela são extrudadas de novo (decisão 0016, desempenho).
  */
 export function buildLevelSolids(r: ResolvedLevel, jl?: JunctionLevel, p?: Project): LevelSolids {
+  r = paredesComSeloDeTelhado(r);
   if (p && hasFacePaintIn(p, Object.keys(r.walls))) return buildPaintedLevelSolids(r, jl, p);
   const byMat = new Map<Id, SolidBatch>();
   for (const rw of Object.values(r.walls)) {

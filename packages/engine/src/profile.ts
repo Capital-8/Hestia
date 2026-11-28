@@ -83,7 +83,7 @@ function segments(pts: ProfilePoint[], lo: number, hi: number, zs: number[]): Se
  * perpendiculares ao eixo nos pontos do perfil (e onde ele cruza z0/z1 da faixa); cada fatia fica inteira,
  * some, tem topo plano mais baixo ou ganha topo inclinado (`slope`).
  */
-export function clipBandsToProfile(bands: LayerBand[], a: Vec2, u: Vec2, length: number, pts: ProfilePoint[]): LayerBand[] {
+export function clipBandsToProfile(bands: LayerBand[], a: Vec2, u: Vec2, length: number, pts: ProfilePoint[], extend = false): LayerBand[] {
   const lo = Math.min(-1, ...pts.map((q) => q.t));
   const hi = Math.max(length + 1, ...pts.map((q) => q.t));
   const out: LayerBand[] = [];
@@ -102,8 +102,17 @@ export function clipBandsToProfile(bands: LayerBand[], a: Vec2, u: Vec2, length:
       const mn = Math.min(s.fa, s.fb);
       const mx = Math.max(s.fa, s.fb);
       if (mn >= band.z1 - EPS) {
-        if (group && Math.abs(group.z1 - band.z1) < EPS && Math.abs(group.tb - s.ta) < EPS) group.tb = s.tb;
-        else {
+        // Modo selo (W73): o perfil é o NOVO topo, não só um corte — o trecho acima da faixa é acrescentado.
+        if (extend && mx > band.z1 + EPS) {
+          flush();
+          const poly = intersection(band.poly, strip(s.ta, s.tb));
+          if (poly.length) {
+            if (mx - mn < EPS) out.push({ z0: band.z0, z1: mx, poly });
+            else out.push({ z0: band.z0, z1: mx, poly, slope: { o: a, d: u, t0: s.ta, t1: s.tb, h0: s.fa, h1: s.fb } });
+          }
+        } else if (group && Math.abs(group.z1 - band.z1) < EPS && Math.abs(group.tb - s.ta) < EPS) {
+          group.tb = s.tb;
+        } else {
           flush();
           group = { ta: s.ta, tb: s.tb, z1: band.z1 };
         }
@@ -124,6 +133,19 @@ export function clipBandsToProfile(bands: LayerBand[], a: Vec2, u: Vec2, length:
     flush();
   }
   return out;
+}
+
+/**
+ * Estende o **topo** de uma camada já recortada até um perfil mais alto (ficha W73), sem tocar nas faixas de baixo.
+ *
+ * Só as faixas que já estão na maior cota da camada (o topo do corte) entram: o perfil de selo (`roofWallSealProfile`)
+ * é a face inferior mais alta da espessura, e o trecho acrescentado fica escondido dentro do telhado. Uma faixa de
+ * topo inclinado é recortada pelo novo perfil como no modo de corte; as demais faixas ficam idênticas.
+ */
+export function extendBandsToProfile(bands: LayerBand[], a: Vec2, u: Vec2, length: number, pts: ProfilePoint[]): LayerBand[] {
+  if (bands.length === 0 || pts.length < 2) return bands;
+  const topo = Math.max(...bands.map((b) => b.z1));
+  return bands.flatMap((b) => (Math.abs(b.z1 - topo) < EPS ? clipBandsToProfile([b], a, u, length, pts, true) : [b]));
 }
 
 /**

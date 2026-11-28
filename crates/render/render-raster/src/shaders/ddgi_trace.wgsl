@@ -54,6 +54,9 @@ const DDGI_DEPTH_INNER: u32 = 14u;
 const DDGI_GROUND_Z_M: f32 = -0.01;
 const DDGI_WORKGROUP_SIZE: u32 = 64u;
 const LIGHT_TO_RASTER_SCALE: f32 = 7.5e-5;
+// spec: ficha W73 §sondas — mesmo teste de lado da composição (`params.rs::DDGI_PROBE_SIDE_EPS`): o rebote
+// entre sondas não pode atravessar uma parede fina por uma direção rasante.
+const DDGI_TRACE_SIDE_EPS: f32 = 0.005;
 
 fn ddgi_fibonacci(index: u32, count: u32, probe_idx: u32) -> vec3<f32> {
     let n = max(f32(count), 1.0);
@@ -131,7 +134,7 @@ fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
         let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
             * select(1.0 - alpha.y, alpha.y, off.y == 1)
             * select(1.0 - alpha.z, alpha.z, off.z == 1);
-        let front_plane = clamp((dot(dir_to_probe, normal) + 0.15) / 0.20, 0.0, 1.0);
+        let front_plane = clamp((dot(dir_to_probe, normal) + DDGI_TRACE_SIDE_EPS) / (2.0 * DDGI_TRACE_SIDE_EPS), 0.0, 1.0);
         let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
         let backface = max(dot(dir_to_probe, normal) * 0.5 + 0.5, 0.0);
         var w = (backface * backface) * plane_gate;

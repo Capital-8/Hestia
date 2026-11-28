@@ -5,6 +5,7 @@ import { arestasDaUniao } from './arestasDaUniao3d.ts';
 import { appendFaceExtrusionSolids } from './facePaintExtrusions.ts';
 import { appendPaintedWallLayer, wallBoundaryLayerIndices, wallLayerHasFacePaint } from './facePaintSolids.ts';
 import { tiltJoinOf } from './wallTiltSolid.ts';
+import { paredesComSeloDeTelhado } from './seloTelhado3d.ts';
 import { appendCunhas, appendSolid, batchOf, wallLayerSolid, type SolidBatch } from './solids.ts';
 
 /**
@@ -82,6 +83,7 @@ export function caixasDaCamada(bands: readonly LayerBand[], baseZ: number, comAr
  * as outras são extrudadas (e entram no cache de camadas).
  */
 export function buildLevelSolidsComCaixas(r: ResolvedLevel, jl: JunctionLevel | undefined, comArestas: boolean, p?: Project): ParedesDoNivel {
+  r = paredesComSeloDeTelhado(r);
   const byMat = new Map<Id, SolidBatch>();
   const caixas: CaixaDeParede[] = [];
   const arestas: number[] = [];

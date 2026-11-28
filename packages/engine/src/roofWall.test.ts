@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, makeRoof, makeWall, type Project, type Roof, type Wall } from '@hestia/model';
-import { quantifyLevel, resolveLevel, wallZRange } from './index.ts';
+import { extendBandsToProfile, quantifyLevel, resolveLevel, wallZRange } from './index.ts';
 
 /**
  * Telhado de 8 x 10 m (x −1..7, y −1..9) com beiral em 3 m (heightOffset 3), 30 %, tipo rt_ceramica (espessura 0,095 m).
@@ -144,5 +144,43 @@ describe('C1 · attachTopRoofFull: topo cortado em toda a espessura', () => {
   it('empena: perfil em V igual ao do eixo (as faces estão à mesma cota ao longo da cumeeira)', () => {
     const p = build([wall({ attachTopRoofFull: true })], [{ dir: { x: 0, y: 1 } }]);
     expect(zOf(p).height).toBeCloseTo(4.2 - T_ROOF, 9);
+  });
+});
+
+describe('W73 · perfil de selo do 3D (face mais alta fecha a cunha da junção)', () => {
+  // Parede paralela à cumeeira em y = 0: a água sobe 0,30 por metro em y. A meia espessura é 0,092 (PA-14 de 0,184 m),
+  // então a face de y = +0,092 fica 0,0276 m acima do eixo e a de y = −0,092, 0,0276 m abaixo.
+  it('parede sem attachTopRoofFull: o corte fica no eixo (3,205) e o selo sobe até a face mais alta (3,2326)', () => {
+    const p = build([wall()]);
+    const z = zOf(p);
+    // Literais: 3,30 − 0,095 = 3,205 no eixo; 3,205 + 0,30 × 0,092 = 3,2326 na face mais alta.
+    expect(z.profile!.every((pt) => Math.abs(pt.h - 3.205) < 1e-9)).toBe(true);
+    expect(z.profileSeal!.every((pt) => Math.abs(pt.h - 3.2326) < 1e-9)).toBe(true);
+    expect(z.height).toBeCloseTo(3.205, 9);
+  });
+
+  it('parede com attachTopRoofFull: o corte já usa a face mais baixa e o selo a mais alta', () => {
+    const p = build([wall({ attachTopRoofFull: true })]);
+    const z = zOf(p);
+    // Literais: 3,205 − 0,0276 = 3,1774 (corte) e 3,205 + 0,0276 = 3,2326 (selo).
+    expect(z.profile!.every((pt) => Math.abs(pt.h - 3.1774) < 1e-9)).toBe(true);
+    expect(z.profileSeal!.every((pt) => Math.abs(pt.h - 3.2326) < 1e-9)).toBe(true);
+  });
+
+  it('o perfil de selo é exposto no nível resolvido e as faixas de topo podem ser estendidas até ele', () => {
+    const p = build([wall()]);
+    const rw = resolveLevel(p, 'lv_0').walls.w1!;
+    expect(rw.profileTopSeal).toBeDefined();
+    const topo = (camadas: typeof rw.layers): number =>
+      Math.max(...camadas.flatMap((l) => l.bands.map((b) => rw.baseZ + b.z1)));
+    expect(topo(rw.layers)).toBeCloseTo(3.205, 9);
+    const seladas = rw.layers.map((l) => ({ ...l, bands: extendBandsToProfile(l.bands, rw.a, rw.u, rw.length, rw.profileTopSeal!) }));
+    expect(topo(seladas)).toBeCloseTo(3.2326, 9);
+  });
+
+  it('parede perpendicular à cumeeira não ganha selo (a face inferior é a mesma nas duas faces)', () => {
+    const p = build([wall()], [{ dir: { x: 0, y: 1 } }]);
+    const z = zOf(p);
+    expect(z.profileSeal).toBeUndefined();
   });
 });
