@@ -16,6 +16,7 @@ export interface OpcaoCategoria {
 export const CATEGORIAS: readonly OpcaoCategoria[] = [
   { id: 'marcenaria', rotulo: 'Marcenaria' },
   { id: 'mobiliario', rotulo: 'Mobiliário' },
+  { id: 'decoracao', rotulo: 'Decoração' },
   { id: 'loucas', rotulo: 'Louças e metais' },
   { id: 'equipamento', rotulo: 'Equipamentos' },
   { id: 'generico', rotulo: 'Genéricos' },

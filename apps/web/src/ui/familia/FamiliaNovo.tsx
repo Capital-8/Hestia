@@ -15,6 +15,7 @@ function contarPorCategoria(familias: readonly Familia[]): Record<CategoriaGaler
     todas: familias.length,
     marcenaria: 0,
     mobiliario: 0,
+    decoracao: 0,
     loucas: 0,
     equipamento: 0,
     generico: 0,
