@@ -10,10 +10,15 @@ import {
   type Familia,
 } from '@hestia/model';
 import {
+  aplicarCorDifusor,
+  aplicarLampadaVisivel,
   aplicarLuzDaInstancia,
+  aplicarPerfilDeLuz,
   aplicarValorDeFotometria,
   camposDaFotometria,
   dimmerEmPorcento,
+  importarArquivoIes,
+  limparArquivoIes,
   luzDaInstanciaDe,
   luzesDosComponentes,
   porcentoParaDimmer,
@@ -231,5 +236,43 @@ describe('liga/desliga e intensidade da instância (W67)', () => {
     store.exec({ type: 'updateComponent', id: 'cm1', patch: { familyId: 'fam_banqueta' } });
     expect(aplicarLuzDaInstancia(store, ['cm1'], 'lightOn', false)).toEqual({ ok: true });
     expect(store.project.elements.cm1).not.toHaveProperty('lightOn');
+  });
+});
+
+describe('G-luminarias — perfil IES, arquivo .ies, lâmpada visível e difusor', () => {
+  const IES_VALIDO = 'IESNA:LM-63-2002\nTILT=NONE\n1 1000 1 2 1 1 1 0 0 0\n1 1 10\n0 90\n0\n1000 100\n';
+
+  it('grava e desfaz perfil embutido, lâmpada visível e cor do difusor', () => {
+    const { store } = projetoCom(spot());
+    expect(aplicarPerfilDeLuz(store, ['cm1'], 'wall_washer')).toEqual({ ok: true });
+    expect(aplicarLampadaVisivel(store, ['cm1'], true)).toEqual({ ok: true });
+    expect(aplicarCorDifusor(store, ['cm1'], '#ffeedd')).toEqual({ ok: true });
+    expect(valuesDe(store)).toMatchObject({
+      'luz.perfil': 'wall_washer',
+      'luz.lampadaVisivel': true,
+      'luz.corDifusor': '#ffeedd',
+    });
+
+    expect(aplicarCorDifusor(store, ['cm1'], 'invalido')).toEqual({ ok: false, motivo: 'invalido' });
+    expect(aplicarPerfilDeLuz(store, ['cm1'], 'inexistente' as never)).toEqual({ ok: false, motivo: 'invalido' });
+
+    store.undo();
+    store.undo();
+    store.undo();
+    expect(valuesDe(store)).toBeUndefined();
+  });
+
+  it('importar .ies válido sobrescreve perfil e limpar restaura; .ies inválido não altera o projeto', () => {
+    const { store } = projetoCom(spot());
+    expect(aplicarPerfilDeLuz(store, ['cm1'], 'spot_fechado')).toEqual({ ok: true });
+    expect(importarArquivoIes(store, ['cm1'], 'spot.ies', 'conteudo-invalido').ok).toBe(false);
+    expect(valuesDe(store)).toMatchObject({ 'luz.perfil': 'spot_fechado' });
+
+    expect(importarArquivoIes(store, ['cm1'], 'custom.ies', IES_VALIDO)).toEqual({ ok: true });
+    expect(valuesDe(store)).toMatchObject({ 'luz.iesNome': 'custom.ies', 'luz.iesTexto': IES_VALIDO });
+    expect(valuesDe(store)?.['luz.perfil']).toBeUndefined();
+
+    limparArquivoIes(store, ['cm1']);
+    expect(valuesDe(store)).toBeUndefined();
   });
 });
