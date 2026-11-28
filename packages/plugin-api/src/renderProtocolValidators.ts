@@ -194,6 +194,8 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       inRange('lighting.giIntensity', lighting.giIntensity ?? 1, 0, 2, out);
       inRange('lighting.skyIntensity', lighting.skyIntensity ?? 1, 0, 2, out);
       inRange('lighting.sunIntensity', lighting.sunIntensity ?? 1, 0, 2, out);
+      if (lighting.lampBrightness !== undefined) inRange('lighting.lampBrightness', lighting.lampBrightness, 0, 4, out);
+      if (lighting.lampHalo !== undefined) inRange('lighting.lampHalo', lighting.lampHalo, 0, 2, out);
     }
   }
   if (s.textures !== undefined) {

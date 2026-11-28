@@ -905,8 +905,29 @@ impl<'de> Deserialize<'de> for LightKind {
     }
 }
 
-/// Luz artificial (`§3.6`, 1.3): aceita e guardada; o render ainda não a usa. Unidades: `cd` (pontual/spot) e
-/// `cd/m2` (área), nunca `lm` no fio (`§8.1` da SPEC-ILUMINACAO).
+/// Perfis fotométricos embutidos para [`SceneLight::ies_profile`] (`G-luminarias`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IesPreset {
+    DownlightOpen,
+    SpotNarrow,
+    WallWasher,
+    Diffuse,
+}
+
+impl IesPreset {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DownlightOpen => "downlight_open",
+            Self::SpotNarrow => "spot_narrow",
+            Self::WallWasher => "wall_washer",
+            Self::Diffuse => "diffuse",
+        }
+    }
+}
+
+/// Luz artificial (`§3.6`, 1.3): unidades `cd` (pontual/spot) e `cd/m2` (área), nunca `lm` no fio (`§8.1` da SPEC-ILUMINACAO).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneLight {
@@ -934,10 +955,25 @@ pub struct SceneLight {
     pub height: Option<f32>,
     #[serde(default)]
     pub cast_shadow: bool,
-    /// Perfil IES **reservado** (`§3.6`, v2): caminho seguro de arquivo; aceito, sem efeito na 1.3.
-    // spec: CONTRATO-CENA §3.6 (ies opcional reservado, 1.3)
+    /// Perfil IES (`§3.6`, opcional): caminho seguro de arquivo no projeto.
+    // spec: CONTRATO-CENA §3.6 (ies opcional, 1.3)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ies: Option<String>,
+    /// Perfil IES embutido selecionado na luminária (`G-luminarias`, aditivo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ies_profile: Option<IesPreset>,
+    /// Conteúdo textual LM-63 importado (`G-luminarias`, aditivo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ies_data: Option<String>,
+    /// Mostra a lâmpada/difusor iluminado em HDR quando acesa (`G-luminarias`, aditivo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_lamp: Option<bool>,
+    /// Raio da lâmpada/difusor em metros (`G-luminarias`, aditivo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lamp_radius: Option<f32>,
+    /// Cor sRGB `#rrggbb` do difusor iluminado (`G-luminarias`, aditivo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diffuser_color: Option<String>,
 }
 
 /// Terreno do projeto (`§3.8`). O **modo** é setting; isto é só a geometria/fallback.

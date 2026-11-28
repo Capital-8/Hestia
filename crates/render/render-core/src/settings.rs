@@ -135,6 +135,23 @@ impl RenderSettings {
         self.lighting.as_ref().map_or(1.0, |lighting| lighting.sun_intensity as f32)
     }
 
+    /// Multiplicador do brilho emissivo das lâmpadas visíveis (padrão 1).
+    // spec: G-luminarias §Objetivo.3 — brilho das lâmpadas visíveis em `lighting.lampBrightness` (0..4).
+    #[must_use]
+    pub fn lamp_brightness(&self) -> f32 {
+        self.lighting
+            .as_ref()
+            .and_then(|lighting| lighting.lamp_brightness)
+            .unwrap_or(LAMP_BRIGHTNESS_DEFAULT) as f32
+    }
+
+    /// Multiplicador do halo/bloom nas luzes visíveis (padrão 1).
+    // spec: G-luminarias §Objetivo.3 — halo em `lighting.lampHalo` (0..2).
+    #[must_use]
+    pub fn lamp_halo(&self) -> f32 {
+        self.lighting.as_ref().and_then(|lighting| lighting.lamp_halo).unwrap_or(LAMP_HALO_DEFAULT) as f32
+    }
+
     /// Ajustes globais efetivos de textura (padrão quando ausente no fio).
     #[must_use]
     pub fn effective_textures(&self) -> TextureSettings {
@@ -256,9 +273,21 @@ pub const SUN_INTENSITY_DEFAULT: f64 = 1.0;
 /// Faixa do multiplicador do termo do sol.
 // spec: ficha W68 §"Campos novos" — `lighting.sunIntensity` (0..2).
 pub const SUN_INTENSITY_MAX: f64 = 2.0;
+/// Multiplicador do brilho das lâmpadas visíveis, padrão `1`.
+// spec: G-luminarias §Objetivo.3 — `lighting.lampBrightness` (0..4).
+pub const LAMP_BRIGHTNESS_DEFAULT: f64 = 1.0;
+/// Teto do brilho das lâmpadas visíveis.
+// spec: G-luminarias §Objetivo.3 — `lighting.lampBrightness` (0..4).
+pub const LAMP_BRIGHTNESS_MAX: f64 = 4.0;
+/// Multiplicador do halo/bloom das luzes, padrão `1`.
+// spec: G-luminarias §Objetivo.3 — `lighting.lampHalo` (0..2).
+pub const LAMP_HALO_DEFAULT: f64 = 1.0;
+/// Teto do halo/bloom das luzes.
+// spec: G-luminarias §Objetivo.3 — `lighting.lampHalo` (0..2).
+pub const LAMP_HALO_MAX: f64 = 2.0;
 
-/// Ajustes gerais de iluminação da cena (ficha W68). Todos os padrões reproduzem o render anterior;
-/// o bloco só existe no fio quando o projeto o materializa, então o `settingsHash` antigo não muda.
+/// Ajustes gerais de iluminação da cena (ficha W68 + G-luminarias). Todos os padrões reproduzem o render anterior;
+/// campos ausentes não entram no `settingsHash` antigo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LightingSettings {
@@ -272,6 +301,10 @@ pub struct LightingSettings {
     pub sky_intensity: f64,
     #[serde(default = "de_sun_intensity_default")]
     pub sun_intensity: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lamp_brightness: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lamp_halo: Option<f64>,
 }
 
 const fn de_artificial_intensity_default() -> f64 {
@@ -302,6 +335,8 @@ impl Default for LightingSettings {
             gi_intensity: GI_INTENSITY_DEFAULT,
             sky_intensity: SKY_INTENSITY_DEFAULT,
             sun_intensity: SUN_INTENSITY_DEFAULT,
+            lamp_brightness: None,
+            lamp_halo: None,
         }
     }
 }
@@ -342,6 +377,12 @@ impl LightingSettings {
         range("lighting.giIntensity", self.gi_intensity, 0.0, GI_INTENSITY_MAX, push);
         range("lighting.skyIntensity", self.sky_intensity, 0.0, SKY_INTENSITY_MAX, push);
         range("lighting.sunIntensity", self.sun_intensity, 0.0, SUN_INTENSITY_MAX, push);
+        if let Some(lamp_brightness) = self.lamp_brightness {
+            range("lighting.lampBrightness", lamp_brightness, 0.0, LAMP_BRIGHTNESS_MAX, push);
+        }
+        if let Some(lamp_halo) = self.lamp_halo {
+            range("lighting.lampHalo", lamp_halo, 0.0, LAMP_HALO_MAX, push);
+        }
     }
 }
 
@@ -1559,5 +1600,19 @@ mod tests {
         let mut bad = partial;
         bad.textures.as_mut().expect("textures").normal_strength = 2.5;
         assert!(bad.validate().iter().any(|issue| issue.field == "textures.normalStrength"));
+
+        let mut bad_lights = RenderSettings::from_json_str(LEGACY_JSON).expect("JSON");
+        assert_eq!(bad_lights.lamp_brightness(), 1.0);
+        assert_eq!(bad_lights.lamp_halo(), 1.0);
+        bad_lights.lighting = Some(LightingSettings {
+            lamp_brightness: Some(5.0),
+            lamp_halo: Some(-0.5),
+            ..LightingSettings::default()
+        });
+        let light_issues = bad_lights.validate();
+        let light_fields: Vec<&str> = light_issues.iter().map(|i| i.field.as_str()).collect();
+        assert!(light_fields.contains(&"lighting.lampBrightness"));
+        assert!(light_fields.contains(&"lighting.lampHalo"));
+        assert_eq!(bad_lights.lamp_brightness(), 5.0);
     }
 }

@@ -139,10 +139,12 @@ export interface Vec3 { x: number; y: number; z: number }
 /** Tipos de `SceneLight` (`CONTRATO-CENA §3.6`, 1.3); `unsupported` é lido do fio, nunca emitido pelo host. */
 export type SceneLightKind = 'point' | 'spot' | 'area' | 'unsupported';
 
+/** Perfis fotométricos embutidos no renderizador (`G-luminarias`). */
+export type SceneIesPreset = 'downlight_open' | 'spot_narrow' | 'wall_washer' | 'diffuse';
+
 /**
  * Luz artificial da cena (`CONTRATO-CENA §3.6`, 1.3): espelho de `render-core::SceneLight` em camelCase.
  * Unidades no fio: `cd` (pontual/spot) e `cd/m2` (área). `lm` nunca vai no fio; a conversão é `luzParaCena`.
- * O sidecar aceita e guarda; o render ainda não usa a luz.
  */
 export interface SceneLight {
   id: string;
@@ -165,8 +167,18 @@ export interface SceneLight {
   width?: number;
   height?: number;
   castShadow: boolean;
-  /** Perfil IES reservado (1.3): caminho seguro dentro do projeto; sem efeito na 1.3. */
+  /** Perfil IES (`1.3`, opcional): caminho relativo dentro do projeto. */
   ies?: string;
+  /** Perfil IES embutido selecionado na família/instância (`G-luminarias`, aditivo). */
+  iesProfile?: SceneIesPreset;
+  /** Conteúdo textual IESNA LM-63 importado (`G-luminarias`, aditivo). */
+  iesData?: string;
+  /** Mostra a lâmpada/difusor luminoso visível no render (`G-luminarias`, aditivo). */
+  visibleLamp?: boolean;
+  /** Raio efetivo da lâmpada/difusor em metros (`G-luminarias`, aditivo). */
+  lampRadius?: number;
+  /** Cor sRGB `#rrggbb` do difusor visível (`G-luminarias`, aditivo). */
+  diffuserColor?: string;
 }
 
 export interface SceneCamera {

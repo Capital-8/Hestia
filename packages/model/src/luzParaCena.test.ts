@@ -209,4 +209,32 @@ describe('liga/desliga e dimmer da instância (W67)', () => {
     const luz = luzDaInstancia(componente({ values: { 'luz.fluxoLm': 1200 }, lightDimmer: 0.25 }), familia(pontual(800)));
     expect(luz?.intensity).toBeCloseTo(23.87324, 4);
   });
+
+  it('perfil IES, lampadaVisivel e corDifusor entram aditivos no SceneLight e respeitam dimmer', () => {
+    const semNovos = luzDaInstancia(componente(), familia(spot(800, 45, 25)))!;
+    expect(semNovos.iesProfile).toBeUndefined();
+    expect(semNovos.visibleLamp).toBeUndefined();
+
+    const comNovos = luzDaInstancia(
+      componente({
+        lightDimmer: 0.5,
+        values: {
+          'luz.perfil': 'wall_washer',
+          'luz.lampadaVisivel': true,
+          'luz.corDifusor': '#ffe2a8',
+        },
+      }),
+      familia(spot(800, 45, 25)),
+    )!;
+    expect(comNovos.iesProfile).toBe('wall_washer');
+    expect(comNovos.visibleLamp).toBe(true);
+    expect(comNovos.lampRadius).toBeCloseTo(0.035, 4);
+    expect(comNovos.diffuserColor).toBe('#ffe2a8');
+
+    const dimmerZero = luzDaInstancia(
+      componente({ lightDimmer: 0, values: { 'luz.lampadaVisivel': true } }),
+      familia(spot(800, 45, 25)),
+    )!;
+    expect(dimmerZero.visibleLamp).toBeUndefined();
+  });
 });

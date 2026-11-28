@@ -155,4 +155,17 @@ describe('W68 — retrocompatibilidade do settingsHash', () => {
     applyRender(project, { lighting: { sunIntensity: 0.25 } });
     expect(project.render?.lighting).toEqual({ ...DEFAULT_RENDER_LIGHTING, artificialEnabled: false, sunIntensity: 0.25 });
   });
+
+  it('lampBrightness e lampHalo são aditivos em lighting sem alterar o hash antigo quando ausentes', () => {
+    const project = projectWithLighting({ lampBrightness: 2.5, lampHalo: 1.5 });
+    const settings = renderSettingsOf(project, {}, HOST);
+    expect(settings.lighting?.lampBrightness).toBe(2.5);
+    expect(settings.lighting?.lampHalo).toBe(1.5);
+    expect(renderSettingsHash(settings)).not.toBe(LEGACY_HASH);
+
+    const invalid = normalizeRenderBlock({ version: 1, lighting: { lampBrightness: 8, lampHalo: -1 } }, createEmptyProject(), HOST);
+    expect(invalid.invalid).toEqual(['render.lighting.lampBrightness', 'render.lighting.lampHalo']);
+    expect(invalid.render.lighting?.lampBrightness).toBe(1);
+    expect(invalid.render.lighting?.lampHalo).toBe(1);
+  });
 });

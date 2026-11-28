@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import {
+  dimmerDaLuzDaInstancia,
+  familiaDoComponente,
   isComponent,
+  luzDaInstancia,
+  luzDaInstanciaAcesa,
   meshHashOf,
   metalDoMaterial,
   parseSlot,
@@ -275,28 +279,51 @@ export function buildSceneContent(
   // `groups` do elemento são remapeados para o id da variante (`<id>~<chave>`), como o `sceneBlocos.ts` faz nos blocos.
   // Sem sobreposição os grupos continuam idênticos e a malha (mesmo objeto/hash) é a compartilhada.
   const variantesDeComponente = new Map<string, { materialId: string; instancia: SobreposicoesDe }>();
+  const difusoresEmissivos = new Map<string, { baseId: string; color: string; intensity: number }>();
   for (const [id, malha] of [...meshes]) {
     const el = project.elements[id];
-    if (!isComponent(el) || !el.sobreposicoes) continue;
+    if (!isComponent(el)) continue;
     // A5: componente oculto na vista não gera material de variante (a entidade não entra na cena).
     if (!blocoVisivel(el, visibilidade)) continue;
+    const fam = familiaDoComponente(project, el);
+    const luzCena = fam?.luz && luzDaInstanciaAcesa(el) ? luzDaInstancia(el, fam) : null;
+    const dimmer = dimmerDaLuzDaInstancia(el);
+    const brilhoDifusor = luzCena?.visibleLamp === true && dimmer > 0 ? Math.round(18 * dimmer * 100) / 100 : 0;
+    const corDifusor = luzCena?.diffuserColor ?? luzCena?.color ?? '#ffffff';
     const instancia = el.sobreposicoes;
+    if (!instancia && !(brilhoDifusor > 0)) continue;
     const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
-    for (const slot of Object.keys(instancia).sort()) {
-      const a = parseSlot(slot);
-      if (a?.tipo === 'componente' && gruposDoElemento.has(a.materialId)) continue;
-      // Slot órfão (material que não está mais nos grupos da família/instância): sem sobreposição + aviso único.
-      avisarSobreposicao({ codigo: 'sobreposicao_orfa', materialId: a?.tipo === 'componente' ? a.materialId : slot, detalhe: `sobreposição ${slot} não existe no componente ${id}` }, sobreposicoes.aviso);
+    if (instancia) {
+      for (const slot of Object.keys(instancia).sort()) {
+        const a = parseSlot(slot);
+        if (a?.tipo === 'componente' && gruposDoElemento.has(a.materialId)) continue;
+        // Slot órfão (material que não está mais nos grupos da família/instância): sem sobreposição + aviso único.
+        avisarSobreposicao({ codigo: 'sobreposicao_orfa', materialId: a?.tipo === 'componente' ? a.materialId : slot, detalhe: `sobreposição ${slot} não existe no componente ${id}` }, sobreposicoes.aviso);
+      }
     }
     let mudou = false;
     const grupos = malha.groups.map((g) => {
-      const materialId = g.materialId;
+      let materialId = g.materialId;
       if (!materialId) return g;
-      const r = resolverMaterial(ctx, { tipo: 'componente', materialId, instancia }, slotDeComponente(materialId));
-      if (!r || r.id === materialId) return g;
-      variantesDeComponente.set(r.id, { materialId, instancia });
-      mudou = true;
-      return { ...g, materialId: r.id };
+      if (instancia) {
+        const r = resolverMaterial(ctx, { tipo: 'componente', materialId, instancia }, slotDeComponente(materialId));
+        if (r && r.id !== materialId) {
+          variantesDeComponente.set(r.id, { materialId, instancia });
+          materialId = r.id;
+          mudou = true;
+        }
+      }
+      const ehDifusor =
+        materialId === 'comp_vidro_incolor' ||
+        materialId === 'mat_vidro_incolor' ||
+        (fam?.id === 'fam_luz_fita_led' && (materialId === 'comp_branco' || materialId === 'mat_eletro'));
+      if (brilhoDifusor > 0 && ehDifusor) {
+        const emissiveId = `${materialId}~lum_${corDifusor.slice(1).toLowerCase()}_${brilhoDifusor.toFixed(2)}`;
+        difusoresEmissivos.set(emissiveId, { baseId: materialId, color: corDifusor, intensity: brilhoDifusor });
+        mudou = true;
+        return { ...g, materialId: emissiveId };
+      }
+      return { ...g, materialId };
     });
     if (mudou) {
       meshes.set(id, { ...malha, groups: grupos, hash: meshHashOf({ positions: malha.positions, indices: malha.indices, groups: grupos }) });
@@ -350,6 +377,22 @@ export function buildSceneContent(
   for (const [id, v] of [...variantesDeComponente].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const r = resolverMaterial(ctx, { tipo: 'componente', materialId: v.materialId, instancia: v.instancia }, slotDeComponente(v.materialId));
     if (r && r.id === id) guardar(r);
+  }
+  // Difusores iluminados por luminárias com `lampadaVisivel: true` (`G-luminarias`).
+  for (const [id, d] of [...difusoresEmissivos].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const base =
+      materiais.get(d.baseId) ??
+      resolverMaterial(ctx, { tipo: 'componente', materialId: d.baseId })?.scene ??
+      resolverMaterial(ctx, { tipo: 'projeto', materialId: d.baseId })?.scene;
+    const sceneMat: SceneMaterial = {
+      ...(base ?? { id, name: id, color: d.color, gloss: 0.3, opacity: 1 }),
+      id,
+      color: d.color,
+      opacity: 1,
+      alphaMode: 'opaque',
+      emissive: { color: d.color, intensity: d.intensity },
+    };
+    materiais.set(id, sceneMat);
   }
   // Variante de vidro tingido (`<base>#<tipo>`, gerada por `materialDoVidro`/`glassAppearance.ts`): o 3D desenha a cor e
   // a opacidade do tipo; o contrato recebe o mesmo material sintetizado sobre o do projeto, uma vez por variante. Tipo
