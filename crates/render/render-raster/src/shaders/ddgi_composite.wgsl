@@ -116,19 +116,19 @@ fn sh9_basis_comp(n: vec3<f32>) -> array<f32, 9> {
     );
 }
 
-// Ficha W66: o piso de preenchimento SH de céu é multiplicado pela **visibilidade do céu** do
-// frame (`frame.lighting.y`): 1 no exterior, 0,12 num interior fechado. Sem isto o céu entrava em
-// todo pixel sem sonda válida e achava a luz ambiente do cômodo (véu leitoso de dia). As sondas já
-// vêm ocluídas pela geometria, então o fator só toca o fallback.
-fn sh9_fallback(bent: vec3<f32>) -> vec3<f32> {
+// O piso de preenchimento SH de céu é multiplicado pela **visibilidade do céu** do pixel. A W66 usava
+// um único fator do frame (`frame.lighting.y` = 0,12), o que apagava também a luz que entra pela
+// janela. A W70 interpola a visibilidade por sonda (alfa do atlas de profundidade) e a usa aqui: a
+// sonda perto da janela vê mais céu que a do fundo do cômodo. Sem sondas ativas o chamador passa o
+// fator do frame, que segue sendo o piso de segurança (1 no exterior; 0,12 no interior fechado).
+fn sh9_fallback(bent: vec3<f32>, sky_visibility: f32) -> vec3<f32> {
     let basis = sh9_basis_comp(bent);
     var out = vec3<f32>(0.0);
     for (var k = 0u; k < 9u; k = k + 1u) {
         out = out + ambient_sh[k].xyz * basis[k];
     }
     let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
-    let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
-    return (max(out, vec3<f32>(0.0)) / PI + vec3<f32>(0.008, 0.011, 0.018) * night) * ddgi.params.w * sky_visibility;
+    return (max(out, vec3<f32>(0.0)) / PI + vec3<f32>(0.008, 0.011, 0.018) * night) * ddgi.params.w * clamp(sky_visibility, 0.0, 1.0);
 }
 
 fn volume_fade(rel: vec3<f32>) -> f32 {
@@ -139,6 +139,7 @@ fn volume_fade(rel: vec3<f32>) -> f32 {
 }
 
 fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: vec3<f32>, bent: vec3<f32>) -> vec3<f32> {
+    let frame_sky = clamp(frame.lighting.y, 0.0, 1.0);
     let min_step = min(min(ddgi.grid_spacing.x, ddgi.grid_spacing.y), ddgi.grid_spacing.z);
     let bias_step = min(min_step, 1.2);
     let bias_vec = (geom_n * ddgi.bias.x + view * ddgi.bias.y) * bias_step;
@@ -146,7 +147,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     let rel = (sample_pos - ddgi.grid_origin.xyz) / ddgi.grid_spacing.xyz;
     let fade = volume_fade(rel);
     if (fade <= 0.0) {
-        return sh9_fallback(bent);
+        return sh9_fallback(bent, frame_sky);
     }
 
     let base = clamp(vec3<i32>(floor(rel)), vec3<i32>(0), vec3<i32>(ddgi.grid_counts.xyz) - vec3<i32>(2));
@@ -160,6 +161,9 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
     // profundidade rejeita todas as sondas; a janela de frente continua barrando vazamento pela laje.
     var front_irr = vec3<f32>(0.0);
     var front_w = 0.0;
+    // Ficha W70: visibilidade do céu por pixel, interpolada das oito sondas com o peso trilinear.
+    var sky_sum = 0.0;
+    var sky_weight = 0.0;
 
     let oct_n = oct_encode_comp(normalize(normal));
     let u_n = 1.0 + (oct_n.x * 0.5 + 0.5) * f32(DDGI_IRRAD_INNER);
@@ -205,7 +209,11 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         }
 
         let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
-        let moments = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0).rg;
+        let depth_sample = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0);
+        let moments = depth_sample.rg;
+        // Alfa do atlas = visibilidade do céu da sonda (`cs_ddgi_depth`, ficha W70).
+        sky_sum = sky_sum + clamp(depth_sample.a, 0.0, 1.0) * trilinear;
+        sky_weight = sky_weight + trilinear;
         if (dist > moments.x) {
             let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;
@@ -225,6 +233,14 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         sum_w = sum_w + w;
     }
 
+    // Só no interior de dia (`frame_sky < 1`) a visibilidade por sonda substitui o fator do frame:
+    // noite e exterior mantêm o caminho anterior bit a bit (as sondas podem ver o céu noturno, mas o
+    // piso da W66 já é 1 e não há o que ocluir). Sem sonda ativa, fica o fator do frame.
+    let pixel_sky = select(
+        frame_sky,
+        clamp(sky_sum / max(sky_weight, 1e-6), 0.0, 1.0),
+        frame_sky < 0.999 && sky_weight > 1e-6,
+    );
     if (sum_w <= 1e-6) {
         // Nenhuma sonda sobreviveu ao peso final (Chebyshev/crush/inativas): usa a média das sondas
         // de frente, que é a luz rebatida visível do lado de dentro da laje. Sem nenhuma sonda de
@@ -233,13 +249,13 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         if (front_w > 1e-6) {
             return front_irr / front_w;
         }
-        return sh9_fallback(bent);
+        return sh9_fallback(bent, pixel_sky);
     }
     let ddgi_irr = sum_irr / sum_w;
     if (fade >= 1.0) {
         return ddgi_irr;
     }
-    return mix(sh9_fallback(bent), ddgi_irr, fade);
+    return mix(sh9_fallback(bent, pixel_sky), ddgi_irr, fade);
 }
 
 @fragment

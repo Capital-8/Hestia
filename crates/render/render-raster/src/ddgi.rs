@@ -2,7 +2,8 @@
 //!
 //! Mantém uma grade `16×16×8` (`2.048` sondas) com dois atlas ping-pong em `Rgba16Float`:
 //! - irradiância octaédrica (`512×256`, tiles `8×8`, miolo `6×6` com borda espelhada, curva γ=2);
-//! - visibilidade radial (`1024×512`, tiles `16×16`, miolo `14×14`, momentos `E[d], E[d²]`).
+//! - visibilidade radial (`1024×512`, tiles `16×16`, miolo `14×14`, momentos `E[d], E[d²]` no rg e
+//!   a visibilidade do céu da sonda no alfa, ficha W70).
 //!
 //! Em cada quadro da prévia apenas uma fatia cíclica de sondas é traçada e integrada; com a
 //! câmera parada e na captura still o volume converge com múltiplas passadas multi-rebote sem

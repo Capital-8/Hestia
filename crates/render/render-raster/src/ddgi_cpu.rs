@@ -245,7 +245,8 @@ pub struct ProbeSample {
     pub position: [f32; 3],
     /// Irradiância linear `E/π` (já fora da curva γ).
     pub irradiance: [f32; 3],
-    /// Momentos `E[d], E[d²]` do atlas de profundidade na direção da amostra.
+    /// Momentos `E[d], E[d²]` do atlas de profundidade na direção da amostra (o alfa do atlas, com a
+    /// visibilidade do céu da sonda — ficha W70 — não entra na composição de irradiância daqui).
     pub depth_moments: [f32; 2],
     /// `probe_offsets.w > 0.5` no shader (só fica `false` a sonda presa que não conseguiu escapar).
     pub active: bool,
@@ -357,6 +358,41 @@ pub fn composite_irradiance_sky(
         return [sky_fallback[0] * visibility, sky_fallback[1] * visibility, sky_fallback[2] * visibility];
     }
     [sum[0] / sum_w, sum[1] / sum_w, sum[2] / sum_w]
+}
+
+/// Visibilidade do céu de **uma sonda** (ficha W70): fração das direções amostradas que escapam para o
+/// céu sem acertar geometria. Espelha a contagem do `cs_ddgi_depth` (`rad_dist.w = DDGI_MAX_DIST_M` no
+/// miss de céu) e é gravada no alfa do atlas de profundidade.
+///
+/// A fração é uniforme na esfera (as direções de Fibonacci são uniformes), então não depende da normal:
+/// uma sonda perto da janela vê o céu por ela em algumas direções e uma sonda no fundo do cômodo quase
+/// nenhuma. É a visibilidade que a W66 tentava aproximar com um único fator de 12 % para o frame todo.
+#[must_use]
+pub fn probe_sky_visibility(sky_rays: u32, total_rays: u32) -> f32 {
+    if total_rays == 0 {
+        return 0.0;
+    }
+    (sky_rays.min(total_rays) as f32 / total_rays as f32).clamp(0.0, 1.0)
+}
+
+/// Visibilidade do céu **por pixel** (ficha W70): média trilinear das oito sondas da célula, com o
+/// mesmo peso geométrico (`trilinear`) e o mesmo descarte de sonda inativa da composição DDGI.
+///
+/// `None` quando nenhuma sonda ativa contribui: aí o chamador usa o fator do frame
+/// (`frame.lighting.y`), que é o piso de segurança da W66 para pixels sem sondas.
+#[must_use]
+pub fn interpolate_probe_sky(probe_visibility: &[f32; 8], trilinear: &[f32; 8], active: &[bool; 8]) -> Option<f32> {
+    let mut sum = 0.0_f32;
+    let mut weight = 0.0_f32;
+    for i in 0..8 {
+        if !active[i] {
+            continue;
+        }
+        let w = trilinear[i].max(0.0);
+        sum += probe_visibility[i].clamp(0.0, 1.0) * w;
+        weight += w;
+    }
+    (weight > 1e-6).then(|| (sum / weight).clamp(0.0, 1.0))
 }
 
 /// Resultado da realocação de uma sonda presa em geometria (`ddgi_update.wgsl`, thread 0 do tile).
@@ -619,6 +655,47 @@ mod tests {
         // Exterior: o atalho sem visibilidade devolve o piso inteiro (comportamento anterior).
         assert_eq!(composite_irradiance_sky(point, normal, normal, &grid, &probes, fallback, 1.0), fallback);
         assert_eq!(composite_irradiance(point, normal, normal, &grid, &probes, fallback), fallback);
+    }
+
+    /// W70: a visibilidade do céu de uma sonda é a fração de direções que escapam sem geometria.
+    #[test]
+    fn visibilidade_do_ceu_por_sonda_tem_literais() {
+        assert_eq!(probe_sky_visibility(0, 128), 0.0);
+        // Literal: 32/128 = 0,25.
+        assert!((probe_sky_visibility(32, 128) - 0.25).abs() < 1e-6);
+        assert_eq!(probe_sky_visibility(128, 128), 1.0);
+        assert_eq!(probe_sky_visibility(5, 0), 0.0, "sonda sem raios não vê céu");
+        assert_eq!(probe_sky_visibility(300, 128), 1.0, "contagem acima do total satura em 1");
+    }
+
+    /// W70: a visibilidade por pixel interpola as oito sondas da célula e ignora as inativas; sem
+    /// nenhuma sonda ativa devolve `None` para o chamador cair no fator do frame.
+    #[test]
+    fn visibilidade_do_ceu_por_pixel_interpola_as_oito_sondas() {
+        let mut visibility = [0.0_f32; 8];
+        let mut trilinear = [0.0_f32; 8];
+        let mut active = [true; 8];
+        visibility[0] = 0.2;
+        visibility[1] = 0.4;
+        trilinear[0] = 0.5;
+        trilinear[1] = 0.5;
+        // Literal: (0,2·0,5 + 0,4·0,5)/(0,5 + 0,5) = 0,3.
+        let both = interpolate_probe_sky(&visibility, &trilinear, &active).expect("duas sondas ativas");
+        assert!((both - 0.3).abs() < 1e-6, "{both}");
+        // Sonda 1 inativa: só a sonda 0 pesa ⇒ 0,2.
+        active[1] = false;
+        let only_first = interpolate_probe_sky(&visibility, &trilinear, &active).expect("uma sonda ativa");
+        assert!((only_first - 0.2).abs() < 1e-6, "{only_first}");
+        // Peso zero em todas: nenhuma contribuição ⇒ `None` (fator do frame).
+        trilinear = [0.0; 8];
+        assert_eq!(interpolate_probe_sky(&visibility, &trilinear, &active), None);
+        // Visibilidade fora da faixa é limitada antes de ponderar: (1,0 + 0,0)/(0,5 + 0,5) = 0,5.
+        visibility[0] = 2.0;
+        visibility[1] = -1.0;
+        active[1] = true;
+        trilinear = [0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let clamped = interpolate_probe_sky(&visibility, &trilinear, &active).expect("duas ativas");
+        assert!((clamped - 0.5).abs() < 1e-6, "{clamped}");
     }
 
     #[test]

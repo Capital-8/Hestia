@@ -57,3 +57,16 @@ escura** que essa previsão; os dois números a calibrar na GPU são o teto (3,0
 (manual −4: a exposição não muda, mas o véu de céu também sai) e `v3-cena2` (noite, inalterada).
 Cena externa padrão: bit a bit igual (`sky_visibility = 1`, `ev_cap = 0`). Se o interior ficar escuro demais, o número a calibrar é
 `EXPOSURE_INTERIOR_APPLIED_EV_LIMIT` (3,0) — e, para o céu, `INTERIOR_SKY_VISIBILITY` (0,12).
+
+## W70 (2026-11-27) — calibração do interior de dia
+
+- A `v3-cena1` saiu com lum 62/255 (alvo 110–135) porque o teto de 3,0 aplicados travava a exposição.
+  A W70 elevou `EXPOSURE_INTERIOR_APPLIED_EV_LIMIT` para **4,5**: +1,5 stop (×2,83 no multiplicador).
+  Na curva ACES sobre a captura atual, a média vai de 63 para ≈118 (p10 ≈ 58, p50 ≈ 113, p90 ≈ 200):
+  dentro da meta, com o contraste preservado — o teto é só exposição e não devolve termos de céu sem
+  oclusão. Noite (`daylight < 0,5`) e exterior seguem sem teto, bit a bit.
+- A visibilidade do céu deixou de ser um fator único do frame no DDGI: cada sonda grava no alfa do
+  atlas de profundidade a fração de raios que escapam para o céu, e o `ddgi_composite` interpola essa
+  visibilidade por pixel (peso trilinear das oito sondas). A sonda perto da janela vê mais céu que a do
+  fundo; sem sonda ativa, o piso de segurança continua sendo os 12 % do frame.
+
