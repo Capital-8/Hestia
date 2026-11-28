@@ -14,6 +14,7 @@
 
 pub mod autofocus;
 pub mod autofocus_cpu;
+pub mod awb;
 pub mod bloom;
 pub mod bloom_cpu;
 pub mod denoise;
@@ -24,9 +25,11 @@ pub mod exposure;
 pub mod exposure_cpu;
 pub mod grade;
 pub mod grade_cpu;
+pub mod local_tonemap;
 pub mod motion_blur;
 pub mod motion_blur_cpu;
 pub mod params;
+pub mod photo_cpu;
 pub mod sharpen;
 pub mod sharpen_cpu;
 pub mod svgf;
@@ -43,6 +46,7 @@ pub use encode_png::{
     write_png_atomic_overwriting, write_png_atomic_srgb, write_png_atomic_srgb_overwriting, EncodeError,
 };
 pub use exposure::{ExposureParams, ExposurePass, ExposureReadback, EXPOSURE_SHADER};
+pub use local_tonemap::{LocalTonemapPass, LOCAL_TONEMAP_SHADER};
 pub use params::{TaaParams, ToneParams, CAPTURE_JITTER_SAMPLES, EXPOSURE_SETTLE_EV, TAA_HALTON_SAMPLES, TONE_MAP_SCALE_DEFAULT};
 pub use sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass, SHARPEN_SHADER};
 pub use svgf::{SvgfPass, SvgfUniform};
