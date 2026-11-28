@@ -20,7 +20,7 @@ struct MaterialGpu {
     mapping: vec4<f32>,
     // xy: offset (m); z: limiar do mask.
     offset: vec4<f32>,
-    // x: mask; y: normal map; z: textura de roughness; w: bitfield (bit 0 repeat, 1 metal, 2 AO, 3 emissivo).
+    // x: mask; y: normal map; z: textura de roughness; w: bitfield (bit 0 repeat, 1 metal, 2 AO, 3 emissivo, 4 anti-tiling).
     flags: vec4<u32>,
     // rgb: cor linear do fator emissivo; a: intensidade (cd/m² = rgb · a · textura). Zero desliga (W20d).
     emissive: vec4<f32>,
@@ -121,6 +121,71 @@ fn vs_gbuffer(in: VsIn, @builtin(instance_index) material: u32) -> VsOut {
     return out;
 }
 
+// Aplica rotação θ, offset e 1/escala ao par planar 2D do material.
+fn apply_uv_xform(p: vec2<f32>, m: MaterialGpu) -> vec2<f32> {
+    let rot = vec2<f32>(p.x * m.mapping.y - p.y * m.mapping.z, p.x * m.mapping.z + p.y * m.mapping.y);
+    return (rot + m.offset.xy) * m.mapping.x;
+}
+
+// Hash determinístico 2D→2D para deslocamento de ladrilhos na malha triangular (espelho CPU em `material.rs`).
+fn hash22_tile(p: vec2<f32>) -> vec2<f32> {
+    let s = vec2<f32>(p.x * 127.1 + p.y * 311.7, p.x * 269.5 + p.y * 183.3);
+    return fract(abs(sin(s) * 43758.547));
+}
+
+// Amostra textura 2D com gradientes explícitos (`textureSampleGrad` válido fora de fluxo uniforme);
+// quando `anti_tiling` está ativo, mistura 3 vértices de malha triangular com deslocamentos aleatórios.
+fn sample_slot(
+    tex: texture_2d<f32>,
+    samp: sampler,
+    uv: vec2<f32>,
+    ddx: vec2<f32>,
+    ddy: vec2<f32>,
+    repeat: bool,
+    anti_tiling: bool,
+) -> vec4<f32> {
+    if (!anti_tiling) {
+        let uv_clamped = select(clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), uv, repeat);
+        return textureSampleGrad(tex, samp, uv_clamped, ddx, ddy);
+    }
+    let p = uv * 3.4641016;
+    let skewed = vec2<f32>(p.x - 0.57735026 * p.y, 1.1547005 * p.y);
+    let i = floor(skewed);
+    let f = skewed - i;
+    let v0 = i;
+    let v1 = select(vec2<f32>(i.x, i.y + 1.0), vec2<f32>(i.x + 1.0, i.y), f.x > f.y);
+    let v2 = i + vec2<f32>(1.0, 1.0);
+    let w1 = abs(f.x - f.y);
+    let w2 = min(f.x, f.y);
+    let w0 = max(0.0, 1.0 - w1 - w2);
+    let b = vec3<f32>(w0 * w0, w1 * w1, w2 * w2);
+    let bw = b / max(b.x + b.y + b.z, 1e-6);
+    let s0 = textureSampleGrad(tex, samp, uv + hash22_tile(v0), ddx, ddy);
+    let s1 = textureSampleGrad(tex, samp, uv + hash22_tile(v1), ddx, ddy);
+    let s2 = textureSampleGrad(tex, samp, uv + hash22_tile(v2), ddx, ddy);
+    return s0 * bw.x + s1 * bw.y + s2 * bw.z;
+}
+
+// Perturba a normal `n` usando T/B resolvidos de derivadas de tela (sistema 2×2 independente do sinal de `dpdy`).
+fn perturb_normal(
+    n: vec3<f32>,
+    normal_s: vec4<f32>,
+    dpx: vec3<f32>,
+    dpy: vec3<f32>,
+    duv_x: vec2<f32>,
+    duv_y: vec2<f32>,
+    strength: f32,
+) -> vec3<f32> {
+    let det = duv_x.x * duv_y.y - duv_y.x * duv_x.y;
+    let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
+    let tangent = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
+    let bitangent = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
+    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let ts = vec3<f32>(nt.xy * strength, nt.z);
+    let raw = tangent * ts.x + bitangent * ts.y + n * ts.z;
+    return select(n, normalize(raw), dot(raw, raw) > 1e-20);
+}
+
 // Coordenada de textura do material: planar pelo eixo dominante da normal, em metros
 // (`uv = (R(θ)·p + offset) / escala`). Espelho CPU: `material::texture_uv`.
 fn material_uv(world: vec3<f32>, n: vec3<f32>, m: MaterialGpu) -> vec2<f32> {
@@ -132,8 +197,7 @@ fn material_uv(world: vec3<f32>, n: vec3<f32>, m: MaterialGpu) -> vec2<f32> {
     let p_z = vec2<f32>(world.x, world.y);
     var p = select(p_y, p_x, use_x);
     p = select(p, p_z, use_z);
-    let rot = vec2<f32>(p.x * m.mapping.y - p.y * m.mapping.z, p.x * m.mapping.z + p.y * m.mapping.y);
-    return (rot + m.offset.xy) * m.mapping.x;
+    return apply_uv_xform(p, m);
 }
 
 struct GBufferOut {
@@ -160,35 +224,80 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     // Normal de sombreamento: face de trás (double-sided) usa a normal invertida.
     let n = select(normalize(in.normal), -normalize(in.normal), !front);
 
-    // Coordenada do material; `repeat = false` grampeia em [0,1] (borda repetida) só no planar em metros.
-    // `mapping.w = 1`: UV da malha (repetições da textura, origem no canto superior esquerdo, como o PNG).
-    // A UV da malha nunca é grampeada: as repetições são dela (W9), `repeat` não se aplica.
+    // Coordenada do material e derivadas em fluxo uniforme: atalho planar 1-tap nas faces ortogonais
+    // (`max(|n|) >= 0,98` ou `mesh_uv`), e projeção triplanar suave em superfícies inclinadas/curvas.
     let mesh_uv = m.mapping.w > 0.5;
-    let uv_raw = select(material_uv(in.world, n, m), in.uv, mesh_uv);
-    let uv = select(uv_raw, clamp(uv_raw, vec2<f32>(0.0), vec2<f32>(1.0)), (m.flags.w & 1u) == 0u && !mesh_uv);
-    let color_s = textureSample(color_tex, material_sampler, uv);
-    let normal_s = textureSample(normal_tex, material_sampler, uv);
-    let rough_s = textureSample(rough_tex, material_sampler, uv);
-    // W20d: as três texturas avançadas são amostradas sempre (uniformidade); o bit do `flags.w` decide
-    // se o valor entra. Sem textura, metal cai no fator e AO em 1,0; o emissivo cai em zero.
-    let metal_s = textureSample(metal_tex, material_sampler, uv);
-    let ao_s = textureSample(ao_tex, material_sampler, uv);
-    let emissive_s = textureSample(emissive_tex, material_sampler, uv);
+    let repeat = (m.flags.w & 1u) != 0u;
+    let anti_tiling = (m.flags.w & 16u) != 0u;
 
-    // Normal map: T = ∂P/∂u e B = ∂P/∂v, resolvidos do sistema 2×2 com as derivadas de tela. Usar
-    // essa forma (e não o cotangent frame com `cross`) deixa a conta independente do sinal de `dpdy`,
-    // que depende da convenção da API. Convenção OpenGL: +Y da textura é +v. Sem normal map (flag 0),
-    // o `select` devolve `n` exato.
-    let duv_x = dpdx(uv);
-    let duv_y = dpdy(uv);
-    let det = duv_x.x * duv_y.y - duv_y.x * duv_x.y;
-    let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
-    let tangent = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
-    let bitangent = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
-    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
-    let ts = vec3<f32>(nt.xy * m.params.w, nt.z);
-    let raw = tangent * ts.x + bitangent * ts.y + n * ts.z;
-    let mapped = select(n, normalize(raw), dot(raw, raw) > 1e-20);
+    let uv_x = apply_uv_xform(vec2<f32>(in.world.y, in.world.z), m);
+    let uv_y = apply_uv_xform(vec2<f32>(in.world.x, in.world.z), m);
+    let uv_z = apply_uv_xform(vec2<f32>(in.world.x, in.world.y), m);
+    let ddx_x = dpdx(uv_x);
+    let ddy_x = dpdy(uv_x);
+    let ddx_y = dpdx(uv_y);
+    let ddy_y = dpdy(uv_y);
+    let ddx_z = dpdx(uv_z);
+    let ddy_z = dpdy(uv_z);
+
+    let uv_single = select(material_uv(in.world, n, m), in.uv, mesh_uv);
+    let uv_grad_in = select(uv_single, clamp(uv_single, vec2<f32>(0.0), vec2<f32>(1.0)), !repeat && !mesh_uv);
+    let ddx_s = dpdx(uv_grad_in);
+    let ddy_s = dpdy(uv_grad_in);
+
+    let an = abs(n);
+    let max_n = max(an.x, max(an.y, an.z));
+    let use_triplanar = !mesh_uv && max_n < 0.98;
+
+    var color_s = vec4<f32>(0.0);
+    var rough_s = vec4<f32>(0.0);
+    var metal_s = vec4<f32>(0.0);
+    var ao_s = vec4<f32>(0.0);
+    var emissive_s = vec4<f32>(0.0);
+    var mapped = n;
+
+    if (!use_triplanar) {
+        let rep = repeat || mesh_uv;
+        color_s = sample_slot(color_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
+        let normal_s = sample_slot(normal_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
+        rough_s = sample_slot(rough_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
+        metal_s = sample_slot(metal_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
+        ao_s = sample_slot(ao_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
+        emissive_s = sample_slot(emissive_tex, material_sampler, uv_single, ddx_s, ddy_s, rep, anti_tiling);
+        mapped = perturb_normal(n, normal_s, dpx, dpy, ddx_s, ddy_s, m.params.w);
+    } else {
+        let w3 = pow(an, vec3<f32>(4.0));
+        let w = w3 / max(w3.x + w3.y + w3.z, 1e-6);
+        var n_acc = vec3<f32>(0.0);
+        if (w.x > 0.01) {
+            color_s += sample_slot(color_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
+            let ns = sample_slot(normal_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling);
+            rough_s += sample_slot(rough_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
+            metal_s += sample_slot(metal_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
+            ao_s += sample_slot(ao_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
+            emissive_s += sample_slot(emissive_tex, material_sampler, uv_x, ddx_x, ddy_x, repeat, anti_tiling) * w.x;
+            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_x, ddy_x, m.params.w) * w.x;
+        }
+        if (w.y > 0.01) {
+            color_s += sample_slot(color_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
+            let ns = sample_slot(normal_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling);
+            rough_s += sample_slot(rough_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
+            metal_s += sample_slot(metal_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
+            ao_s += sample_slot(ao_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
+            emissive_s += sample_slot(emissive_tex, material_sampler, uv_y, ddx_y, ddy_y, repeat, anti_tiling) * w.y;
+            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_y, ddy_y, m.params.w) * w.y;
+        }
+        if (w.z > 0.01) {
+            color_s += sample_slot(color_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
+            let ns = sample_slot(normal_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling);
+            rough_s += sample_slot(rough_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
+            metal_s += sample_slot(metal_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
+            ao_s += sample_slot(ao_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
+            emissive_s += sample_slot(emissive_tex, material_sampler, uv_z, ddx_z, ddy_z, repeat, anti_tiling) * w.z;
+            n_acc += perturb_normal(n, ns, dpx, dpy, ddx_z, ddy_z, m.params.w) * w.z;
+        }
+        mapped = select(n, normalize(n_acc), dot(n_acc, n_acc) > 1e-20);
+    }
     let nf = select(n, mapped, m.flags.y == 1u);
 
     // Roughness: fator × canal G da textura (se houver); piso; filtragem pela variância da normal

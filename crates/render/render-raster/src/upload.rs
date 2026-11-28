@@ -23,9 +23,9 @@ use render_core::scene::{MeshGroup, SceneEntity, SceneMaterial, SceneSnapshot, T
 use render_core::{Mat4, Vec3};
 
 use crate::gpu::GpuContext;
-use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
+use crate::material::{create_gpu_texture, is_transparent_material, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig};
 use crate::params::{TEXTURE_CPU_BUDGET_BYTES, TEXTURE_GPU_BUDGET_BYTES};
-use crate::texture_cpu::{decode_png_rgba8, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
+use crate::texture_cpu::{decode_png_rgba8, downscale_to_max_side, mip_chain, CpuImage, MipKind, TextureCache, TextureError};
 
 /// Vértice do GBuffer: posição, normal e UV, 32 bytes, `repr(C)`, sem padding.
 #[repr(C)]
@@ -117,6 +117,8 @@ pub struct MeshUploader {
     chains: TextureCache,
     /// Texturas da GPU por `id#slot` (LRU por bytes, `TEXTURE_GPU_BUDGET_BYTES`).
     gpu_textures: ByteLru<Arc<GpuTexture>>,
+    /// Último teto de resolução aplicado às texturas; mudar força reupload na nova escala.
+    last_texture_max_side: u32,
 }
 
 impl Default for MeshUploader {
@@ -141,6 +143,7 @@ impl MeshUploader {
             images: HashMap::new(),
             chains: TextureCache::new(cpu_bytes),
             gpu_textures: ByteLru::new(gpu_bytes),
+            last_texture_max_side: u32::MAX,
         }
     }
 
@@ -223,7 +226,8 @@ impl MeshUploader {
         let chain = match self.chains.get(&key) {
             Some(chain) => chain,
             None => {
-                let built = Arc::new(mip_chain(&image, kind));
+                let capped = downscale_to_max_side(&image, self.last_texture_max_side, kind);
+                let built = Arc::new(mip_chain(&capped, kind));
                 // Chain maior que o orçamento inteiro: usada sem cache.
                 self.chains.insert(&key, Arc::clone(&built));
                 built
@@ -235,7 +239,7 @@ impl MeshUploader {
     }
 
     /// Monta a entrada de material (com texturas resolvidas) de um material do contrato.
-    fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial) -> MaterialEntry {
+    fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig) -> MaterialEntry {
         let slot_texture = |slot: TextureSlot| {
             material
                 .textures
@@ -251,7 +255,7 @@ impl MeshUploader {
         let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Metalness));
         let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Ao));
         let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
-        MaterialEntry::plain(MaterialGpu::from_material(material), material.double_sided)
+        MaterialEntry::plain(MaterialGpu::from_material_with_config(material, config), material.double_sided)
             .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
             .with_textures(color, normal, rough, metal, ao, emissive)
     }
@@ -270,6 +274,23 @@ impl MeshUploader {
         extra_entities: &[SceneEntity],
         extra_materials: &[SceneMaterial],
     ) -> SceneUpload {
+        self.upload_scene_with_config(gpu, scene, extra_entities, extra_materials, MaterialUploadConfig::default())
+    }
+
+    /// Upload com configuração global de texturas (teto de resolução, relevo e anti-repetição).
+    pub fn upload_scene_with_config(
+        &mut self,
+        gpu: &mut GpuContext,
+        scene: &SceneSnapshot,
+        extra_entities: &[SceneEntity],
+        extra_materials: &[SceneMaterial],
+        config: MaterialUploadConfig,
+    ) -> SceneUpload {
+        if config.texture_max_side != self.last_texture_max_side {
+            self.chains.clear();
+            self.gpu_textures.clear();
+            self.last_texture_max_side = config.texture_max_side;
+        }
         let mut entities = Vec::new();
         let mut skipped_binary = 0;
         let mut skipped_meshless = 0;
@@ -332,18 +353,18 @@ impl MeshUploader {
                 if uv_fallback {
                     uv_fallback_groups += 1;
                 }
-                let signature = material_signature(material) ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 };
+                let signature = material_signature(material, config) ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 };
                 let index = if let Some(index) = material_index.get(&signature) {
                     *index
                 } else {
                     let entry = match material {
                         Some(material) if uv_fallback => {
-                            let mut gpu_material = MaterialGpu::from_material(material);
+                            let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
                             gpu_material.mapping[3] = 0.0;
                             MaterialEntry::plain(gpu_material, material.double_sided)
                                 .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
                         }
-                        Some(material) => self.material_entry(gpu, material),
+                        Some(material) => self.material_entry(gpu, material, config),
                         None => MaterialEntry::plain(MaterialGpu::neutral(), false),
                     };
                     let index = materials.len() as u32;
@@ -553,10 +574,12 @@ fn material_by_id<'a>(scene: &'a SceneSnapshot, extra: &'a [SceneMaterial], id: 
 /// Inclui **todos** os campos que a entrada da tabela de materiais usa ou que mudariam o resultado visual:
 /// cor, gloss (→ roughness), opacidade, metalness, alpha, `double_sided`, normal scale, texturas
 /// e mapeamento. `None` é o material neutro de fallback.
-fn material_signature(material: Option<&SceneMaterial>) -> u64 {
+fn material_signature(material: Option<&SceneMaterial>, config: MaterialUploadConfig) -> u64 {
     use std::hash::{Hash, Hasher};
 
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    config.normal_strength.to_bits().hash(&mut hasher);
+    config.global_anti_tiling.hash(&mut hasher);
     match material {
         None => 0_u8.hash(&mut hasher),
         Some(material) => {
@@ -579,6 +602,7 @@ fn material_signature(material: Option<&SceneMaterial>) -> u64 {
             material.uv_source.as_str().hash(&mut hasher);
             material.double_sided.hash(&mut hasher);
             material.texture_mapping.repeat.hash(&mut hasher);
+            material.texture_mapping.variation.hash(&mut hasher);
             for texture in &material.textures {
                 texture.slot.as_str().hash(&mut hasher);
                 texture.texture_id.hash(&mut hasher);
@@ -694,29 +718,41 @@ mod tests {
         let mut material = SceneMaterial::renderer_default();
         material.id = "m_teste".to_owned();
         material.color = "#BCBCBC".to_owned();
-        let base = material_signature(Some(&material));
+        let cfg = MaterialUploadConfig::default();
+        let base = material_signature(Some(&material), cfg);
 
         let mut recolor = material.clone();
         recolor.color = "#898989".to_owned();
-        assert_ne!(base, material_signature(Some(&recolor)), "mudar a cor deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&recolor), cfg), "mudar a cor deve mudar a chave");
 
         let mut gloss = material.clone();
         gloss.gloss = 0.9;
-        assert_ne!(base, material_signature(Some(&gloss)), "mudar o gloss deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&gloss), cfg), "mudar o gloss deve mudar a chave");
 
         let mut opacity = material.clone();
         opacity.opacity = 0.5;
-        assert_ne!(base, material_signature(Some(&opacity)), "mudar a opacidade deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&opacity), cfg), "mudar a opacidade deve mudar a chave");
 
         let mut textured = material.clone();
         textured.textures.push(MaterialTexture {
             slot: TextureSlot::Color,
             texture_id: "tex_albedo".to_owned(),
         });
-        assert_ne!(base, material_signature(Some(&textured)), "trocar textura deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&textured), cfg), "trocar textura deve mudar a chave");
+
+        let mut varied = material.clone();
+        varied.texture_mapping.variation = true;
+        assert_ne!(base, material_signature(Some(&varied), cfg), "ligar variacao deve mudar a chave");
+
+        let cfg_anti = MaterialUploadConfig {
+            global_anti_tiling: true,
+            normal_strength: 1.5,
+            ..cfg
+        };
+        assert_ne!(base, material_signature(Some(&material), cfg_anti), "config global deve mudar a chave");
 
         // Sem mudança de campo, a assinatura é estável (cache continua valendo).
-        assert_eq!(base, material_signature(Some(&material.clone())));
-        assert_ne!(base, material_signature(None));
+        assert_eq!(base, material_signature(Some(&material.clone()), cfg));
+        assert_ne!(base, material_signature(None, cfg));
     }
 }

@@ -203,6 +203,58 @@ pub fn decode_jpeg_rgba8(bytes: &[u8]) -> Result<CpuImage, TextureError> {
     Ok(CpuImage { width, height, rgba })
 }
 
+/// Limita a textura a `max_side` px por eixo (proporcional), usando reduções 2× e reamostragem
+/// respeitando `kind` (sRGB linearizado, dado linear ou normal renormalizada). `0` ou imagem já
+/// menor devolve uma cópia inalterada.
+#[must_use]
+pub fn downscale_to_max_side(base: &CpuImage, max_side: u32, kind: MipKind) -> CpuImage {
+    if max_side == 0 || base.width == 0 || base.height == 0 || (base.width <= max_side && base.height <= max_side) {
+        return base.clone();
+    }
+    let mut current = base.clone();
+    while (current.width / 2).max(1) >= max_side || (current.height / 2).max(1) >= max_side {
+        if current.width <= max_side && current.height <= max_side {
+            break;
+        }
+        current = downsample(&current, kind);
+    }
+    if current.width <= max_side && current.height <= max_side {
+        return current;
+    }
+    let (tw, th) = if current.width >= current.height {
+        let th = ((u64::from(current.height) * u64::from(max_side)) / u64::from(current.width)).max(1) as u32;
+        (max_side, th)
+    } else {
+        let tw = ((u64::from(current.width) * u64::from(max_side)) / u64::from(current.height)).max(1) as u32;
+        (tw, max_side)
+    };
+    let mut rgba = vec![0_u8; tw as usize * th as usize * 4];
+    for y in 0..th {
+        let sy = ((f32::from(y as u16) + 0.5) * current.height as f32 / th as f32 - 0.5).clamp(0.0, (current.height - 1) as f32);
+        let y0 = sy.floor() as u32;
+        let y1 = (y0 + 1).min(current.height - 1);
+        for x in 0..tw {
+            let sx = ((f32::from(x as u16) + 0.5) * current.width as f32 / tw as f32 - 0.5).clamp(0.0, (current.width - 1) as f32);
+            let x0 = sx.floor() as u32;
+            let x1 = (x0 + 1).min(current.width - 1);
+            let samples = [
+                texel(&current, x0, y0),
+                texel(&current, x1, y0),
+                texel(&current, x0, y1),
+                texel(&current, x1, y1),
+            ];
+            let out = match kind {
+                MipKind::SrgbColor => mip_srgb(&samples),
+                MipKind::LinearData => mip_linear(&samples),
+                MipKind::Normal => mip_normal(&samples),
+            };
+            let off = (y as usize * tw as usize + x as usize) * 4;
+            rgba[off..off + 4].copy_from_slice(&out);
+        }
+    }
+    CpuImage { width: tw, height: th, rgba }
+}
+
 /// Cadeia de mips; o nível 0 é cópia da base e a cadeia termina em 1×1.
 #[must_use]
 pub fn mip_chain(base: &CpuImage, kind: MipKind) -> Vec<CpuImage> {
@@ -388,6 +440,12 @@ impl TextureCache {
     #[must_use]
     pub fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// Esvazia o cache (ex.: troca do limite máximo de resolução de texturas).
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.bytes = 0;
     }
 
     #[must_use]
@@ -660,5 +718,36 @@ mod tests {
         assert!(cache.insert("A", chain_with_bytes(200)));
         assert_eq!(cache.len(), 2);
         assert_eq!(cache.bytes(), 600);
+    }
+
+    #[test]
+    fn downscale_respeita_teto_e_preserva_proporcao_e_normal() {
+        let small = CpuImage {
+            width: 4,
+            height: 2,
+            rgba: vec![128; 4 * 2 * 4],
+        };
+        assert_eq!(downscale_to_max_side(&small, 8, MipKind::LinearData), small);
+        assert_eq!(downscale_to_max_side(&small, 0, MipKind::LinearData), small);
+
+        // 8x4 com teto 4 -> 4x2 (1 redução 2x exata).
+        let texel_n = [128_u8, 128, 255, 255];
+        let large = CpuImage {
+            width: 8,
+            height: 4,
+            rgba: [texel_n; 32].concat(),
+        };
+        let shrunk = downscale_to_max_side(&large, 4, MipKind::Normal);
+        assert_eq!((shrunk.width, shrunk.height), (4, 2));
+        assert_eq!(&shrunk.rgba[..4], &texel_n);
+
+        // 6x4 com teto 3 -> preserva 3:2.
+        let non_pow2 = CpuImage {
+            width: 6,
+            height: 4,
+            rgba: vec![100; 6 * 4 * 4],
+        };
+        let capped = downscale_to_max_side(&non_pow2, 3, MipKind::LinearData);
+        assert_eq!((capped.width, capped.height), (3, 2));
     }
 }

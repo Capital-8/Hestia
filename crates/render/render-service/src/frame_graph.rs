@@ -1810,9 +1810,15 @@ impl FrameGraph {
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
         let texture_warnings = self.sync_textures(scene);
+        let tex_cfg = settings.effective_textures();
+        let upload_cfg = render_raster::MaterialUploadConfig {
+            texture_max_side: plan.texture_max_side,
+            normal_strength: tex_cfg.normal_strength as f32,
+            global_anti_tiling: tex_cfg.anti_tiling,
+        };
         let upload = self
             .uploader
-            .upload_scene_with(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice());
+            .upload_scene_with_config(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice(), upload_cfg);
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
         // F2.8: separa o chão do mundo dos desenhos do projeto (a CSM, o BVH do RT e a cena seguem com ele).

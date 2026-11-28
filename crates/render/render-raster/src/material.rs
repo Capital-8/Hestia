@@ -28,9 +28,45 @@ use render_core::scene::{AlphaMode, SceneMaterial, TextureMapping, UvSource};
 
 use crate::gpu::GpuContext;
 use crate::params::{
-    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, GLASS_TRANSPARENT_OPACITY_MAX, MATERIAL_FLAG_AO_TEXTURE, MATERIAL_FLAG_EMISSIVE_TEXTURE,
-    MATERIAL_FLAG_METALNESS_TEXTURE, MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR,
+    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, GLASS_TRANSPARENT_OPACITY_MAX, MATERIAL_FLAG_ANTI_TILING, MATERIAL_FLAG_AO_TEXTURE,
+    MATERIAL_FLAG_EMISSIVE_TEXTURE, MATERIAL_FLAG_METALNESS_TEXTURE, MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR,
+    TRIPLANAR_AXIS_ALIGN_COS, TRIPLANAR_BLEND_POWER,
 };
+
+/// Configuração global aplicada ao upload dos materiais (qualidade máxima de textura, relevo e
+/// anti-repetição global da aba Texturas).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialUploadConfig {
+    pub texture_max_side: u32,
+    pub normal_strength: f32,
+    pub global_anti_tiling: bool,
+}
+
+impl Default for MaterialUploadConfig {
+    fn default() -> Self {
+        Self {
+            texture_max_side: u32::MAX,
+            normal_strength: 1.0,
+            global_anti_tiling: false,
+        }
+    }
+}
+
+/// Intensidade efetiva do mapa normal combinando o fator do material e o controle global (0..8).
+#[must_use]
+pub fn effective_normal_scale(material_scale: f32, global_strength: f32) -> f32 {
+    if !material_scale.is_finite() || !global_strength.is_finite() {
+        return 1.0;
+    }
+    (material_scale * global_strength).clamp(0.0, 8.0)
+}
+
+/// Liga anti-repetição estocástica quando há repetição em coordenadas do mundo (`uvSource = world`)
+/// e o material ou o ajuste global pediu variação.
+#[must_use]
+pub fn effective_anti_tiling(repeat: bool, uv_source: UvSource, material_variation: bool, global_anti_tiling: bool) -> bool {
+    repeat && uv_source == UvSource::World && (material_variation || global_anti_tiling)
+}
 use crate::texture_cpu::CpuImage;
 use crate::upload::{srgb_hex_to_linear, srgb_to_linear};
 
@@ -79,6 +115,12 @@ impl MaterialGpu {
     /// Converte um material do contrato (sem texturas; `MaterialEntry::with_textures` as liga).
     #[must_use]
     pub fn from_material(material: &SceneMaterial) -> Self {
+        Self::from_material_with_config(material, MaterialUploadConfig::default())
+    }
+
+    /// Converte um material do contrato aplicando a configuração global da aba Texturas.
+    #[must_use]
+    pub fn from_material_with_config(material: &SceneMaterial, config: MaterialUploadConfig) -> Self {
         let color = srgb_hex_to_linear(&material.color);
         let scale = safe_scale(material.texture_mapping.scale_meters);
         let (sin, cos) = material.texture_mapping.rotation_deg.to_radians().sin_cos();
@@ -94,13 +136,19 @@ impl MaterialGpu {
             }
             None => [0.0; 4],
         };
+        let anti_tiling = effective_anti_tiling(
+            material.texture_mapping.repeat,
+            material.uv_source,
+            material.texture_mapping.variation,
+            config.global_anti_tiling,
+        );
         Self {
             color: [color[0], color[1], color[2], material.opacity.clamp(0.0, 1.0)],
             params: [
                 roughness_from_gloss(material.gloss),
                 material.metalness.clamp(0.0, 1.0),
                 crate::params::GBUFFER_SPECULAR_DEFAULT,
-                material.normal_scale,
+                effective_normal_scale(material.normal_scale, config.normal_strength),
             ],
             mapping: [1.0 / scale, cos, sin, f32::from(u8::from(material.uv_source == UvSource::Mesh))],
             offset: [
@@ -113,7 +161,7 @@ impl MaterialGpu {
                 u32::from(material.alpha_mode == AlphaMode::Mask),
                 0,
                 0,
-                u32::from(material.texture_mapping.repeat),
+                u32::from(material.texture_mapping.repeat) | if anti_tiling { MATERIAL_FLAG_ANTI_TILING } else { 0 },
             ],
             emissive,
             ext: [
@@ -136,11 +184,18 @@ impl MaterialGpu {
 /// (metalness), em 1,0 (AO) ou em zero (emissivo). Normal e roughness continuam em `flags.y`/`flags.z`.
 #[must_use]
 pub fn gbuffer_texture_flags(repeat: bool, metalness: bool, ao: bool, emissive: bool) -> u32 {
+    gbuffer_texture_flags_ext(repeat, metalness, ao, emissive, false)
+}
+
+/// Bitfield completo de `MaterialGpu::flags.w`, incluindo bit 4 (`anti_tiling`).
+#[must_use]
+pub fn gbuffer_texture_flags_ext(repeat: bool, metalness: bool, ao: bool, emissive: bool, anti_tiling: bool) -> u32 {
     let bit = |enabled: bool, flag: u32| if enabled { flag } else { 0 };
     bit(repeat, MATERIAL_FLAG_REPEAT)
         | bit(metalness, MATERIAL_FLAG_METALNESS_TEXTURE)
         | bit(ao, MATERIAL_FLAG_AO_TEXTURE)
         | bit(emissive, MATERIAL_FLAG_EMISSIVE_TEXTURE)
+        | bit(anti_tiling, MATERIAL_FLAG_ANTI_TILING)
 }
 
 /// Metalness do slot (`canal B`; ORM: AO=R, roughness=G, metal=B) ou o fator quando não há textura.
@@ -328,6 +383,69 @@ pub fn texture_uv(world: [f32; 3], normal: [f32; 3], mapping: &TextureMapping) -
     ]
 }
 
+/// Pesos de mistura triplanar suaves (espelho CPU de `gbuffer.wgsl::triplanar_weights`):
+/// faces ortogonais (`max(|n|) >= 0,98`) mantêm peso unitário em um eixo; faces inclinadas/curvas
+/// misturam suavemente por `|n|^4` normalizado.
+#[must_use]
+pub fn triplanar_weights(normal: [f32; 3]) -> [f32; 3] {
+    let len = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    if len <= 1e-12 {
+        return [0.0, 0.0, 1.0];
+    }
+    let ax = (normal[0] / len).abs();
+    let ay = (normal[1] / len).abs();
+    let az = (normal[2] / len).abs();
+    let max_a = ax.max(ay.max(az));
+    if max_a >= TRIPLANAR_AXIS_ALIGN_COS {
+        if az >= ax && az >= ay {
+            return [0.0, 0.0, 1.0];
+        }
+        if ax >= ay {
+            return [1.0, 0.0, 0.0];
+        }
+        return [0.0, 1.0, 0.0];
+    }
+    let wx = ax.powf(TRIPLANAR_BLEND_POWER);
+    let wy = ay.powf(TRIPLANAR_BLEND_POWER);
+    let wz = az.powf(TRIPLANAR_BLEND_POWER);
+    let sum = (wx + wy + wz).max(1e-6);
+    [wx / sum, wy / sum, wz / sum]
+}
+
+/// Hash determinístico 2D→2D para deslocamento de blocos na malha simplex (espelho de `gbuffer.wgsl`).
+fn hash22_tile(p: [f32; 2]) -> [f32; 2] {
+    let s = [p[0] * 127.1 + p[1] * 311.7, p[0] * 269.5 + p[1] * 183.3];
+    [(s[0].sin() * 43758.547).fract().abs(), (s[1].sin() * 43758.547).fract().abs()]
+}
+
+/// Três amostras estocásticas em malha triangular (Delone/Burley-style) e seus pesos normalizados,
+/// espelho CPU de `gbuffer.wgsl::sample_slot`.
+#[must_use]
+pub fn stochastic_simplex_taps(uv: [f32; 2]) -> ([[f32; 2]; 3], [f32; 3]) {
+    // Escala ~3,464 (= 2√3) para ladrilhos ~0,5 do período mantendo variação frequente sem esticar.
+    let p = [uv[0] * 3.464_101_6, uv[1] * 3.464_101_6];
+    let skewed = [p[0] - 0.577_350_26 * p[1], 1.154_700_5 * p[1]];
+    let i = [skewed[0].floor(), skewed[1].floor()];
+    let f = [skewed[0] - i[0], skewed[1] - i[1]];
+    let v0 = i;
+    let v1 = if f[0] > f[1] { [i[0] + 1.0, i[1]] } else { [i[0], i[1] + 1.0] };
+    let v2 = [i[0] + 1.0, i[1] + 1.0];
+    let w1 = (f[0] - f[1]).abs();
+    let w2 = f[0].min(f[1]);
+    let w0 = (1.0 - w1 - w2).max(0.0);
+    // Mistura mais nítida em regiões centrais e transição curta nas emendas.
+    let b0 = w0 * w0;
+    let b1 = w1 * w1;
+    let b2 = w2 * w2;
+    let sum = (b0 + b1 + b2).max(1e-6);
+    let weights = [b0 / sum, b1 / sum, b2 / sum];
+    let o0 = hash22_tile(v0);
+    let o1 = hash22_tile(v1);
+    let o2 = hash22_tile(v2);
+    let taps = [[uv[0] + o0[0], uv[1] + o0[1]], [uv[0] + o1[0], uv[1] + o1[1]], [uv[0] + o2[0], uv[1] + o2[1]]];
+    (taps, weights)
+}
+
 /// Textura residente na GPU, com todos os níveis de mip de uma cadeia.
 pub struct GpuTexture {
     pub view: wgpu::TextureView,
@@ -452,9 +570,10 @@ impl MaterialEntry {
         emissive: Option<Arc<GpuTexture>>,
     ) -> Self {
         let repeat = self.gpu.flags[3] & MATERIAL_FLAG_REPEAT != 0;
+        let anti_tiling = self.gpu.flags[3] & MATERIAL_FLAG_ANTI_TILING != 0;
         self.gpu.flags[1] = u32::from(normal.is_some());
         self.gpu.flags[2] = u32::from(rough.is_some());
-        self.gpu.flags[3] = gbuffer_texture_flags(repeat, metal.is_some(), ao.is_some(), emissive.is_some());
+        self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling);
         self.color = color;
         self.normal = normal;
         self.rough = rough;
@@ -556,6 +675,12 @@ impl<V: Clone> ByteLru<V> {
             }
             None => false,
         }
+    }
+
+    /// Remove todas as entradas residentes no cache GPU.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.bytes = 0;
     }
 
     /// Verdadeiro se a chave está residente (sem marcar como usada).
@@ -799,5 +924,38 @@ mod tests {
         assert!(is_transparent_material(AlphaMode::Blend, 1.0));
         assert!(is_transparent_material(AlphaMode::Blend, 0.35));
         assert!(!is_transparent_material(AlphaMode::Mask, 0.3));
+    }
+
+    #[test]
+    fn normal_strength_e_anti_tiling_efetivos() {
+        assert!((effective_normal_scale(1.0, 1.5) - 1.5).abs() < 1e-6);
+        assert!((effective_normal_scale(2.0, 0.0)).abs() < 1e-6);
+        assert!(!effective_anti_tiling(false, UvSource::World, true, true));
+        assert!(!effective_anti_tiling(true, UvSource::Mesh, true, true));
+        assert!(effective_anti_tiling(true, UvSource::World, true, false));
+        assert!(effective_anti_tiling(true, UvSource::World, false, true));
+    }
+
+    #[test]
+    fn triplanar_preserva_eixos_ortogonais_e_suaviza_obliquos() {
+        assert_eq!(triplanar_weights([0.0, 0.0, 1.0]), [0.0, 0.0, 1.0]);
+        assert_eq!(triplanar_weights([1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
+        assert_eq!(triplanar_weights([0.0, -1.0, 0.0]), [0.0, 1.0, 0.0]);
+        let diag = triplanar_weights([1.0, 1.0, 1.0]);
+        let sum: f32 = diag.iter().sum();
+        assert!((sum - 1.0).abs() < 1e-5);
+        assert!((diag[0] - diag[1]).abs() < 1e-5 && (diag[1] - diag[2]).abs() < 1e-5);
+    }
+
+    #[test]
+    fn stochastic_simplex_soma_um_e_gera_taps_estaveis() {
+        let (taps_a, weights_a) = stochastic_simplex_taps([1.37, 2.84]);
+        let (taps_b, weights_b) = stochastic_simplex_taps([1.37, 2.84]);
+        assert_eq!(taps_a, taps_b);
+        assert_eq!(weights_a, weights_b);
+        let sum: f32 = weights_a.iter().sum();
+        assert!((sum - 1.0).abs() < 1e-5);
+        assert!(weights_a.iter().all(|w| *w >= 0.0 && *w <= 1.0));
+        assert!(taps_a[0] != taps_a[1] || taps_a[1] != taps_a[2]);
     }
 }

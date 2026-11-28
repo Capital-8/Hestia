@@ -117,6 +117,12 @@ pub const MATERIAL_FLAG_REPEAT: u32 = 1;
 pub const MATERIAL_FLAG_METALNESS_TEXTURE: u32 = 2;
 pub const MATERIAL_FLAG_AO_TEXTURE: u32 = 4;
 pub const MATERIAL_FLAG_EMISSIVE_TEXTURE: u32 = 8;
+// spec: ficha G-materiais §Objetivo.1 — bit 4 de MaterialGpu::flags.w liga anti-repetição estocástica no GBuffer.
+pub const MATERIAL_FLAG_ANTI_TILING: u32 = 16;
+// spec: ficha G-materiais §Objetivo.1 — cosseno axial mínimo (>= 0,98) para manter atalho planar 1-tap sem mistura triplanar.
+pub const TRIPLANAR_AXIS_ALIGN_COS: f32 = 0.98;
+// spec: ficha G-materiais §Objetivo.1 — expoente de nitidez da mistura triplanar em faces oblíquas/curvas.
+pub const TRIPLANAR_BLEND_POWER: f32 = 4.0;
 
 // --- PBR direto (F2.3: GGX + Smith + Schlick, metal e reflexo do céu) -------------------------
 
