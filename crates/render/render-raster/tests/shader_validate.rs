@@ -86,7 +86,7 @@ fn constantes_do_contato_no_wgsl_batem_com_params_rs() {
     assert!(CONTACT_SHADOW_SHADER.contains("layer == 0u"));
 }
 
-/// W20d/W24: o `MaterialGpu` do WGSL tem de continuar do mesmo tamanho que o Rust (112 B, com o
+/// W20d/W24/W74: o `MaterialGpu` do WGSL tem de continuar do mesmo tamanho que o Rust (128 B, com o
 /// emissivo da W20d e o `ext` da W21/W24) e o grupo 1 do GBuffer tem de expor as seis texturas
 /// (cor, normal, roughness, metalness, AO, emissivo).
 #[test]
@@ -101,8 +101,8 @@ fn material_gpu_do_gbuffer_bate_com_o_rust_e_tem_as_seis_texturas() {
         panic!("MaterialGpu não é struct");
     };
     assert_eq!(*span as usize, std::mem::size_of::<MaterialGpu>());
-    assert_eq!(*span, 112);
-    assert_eq!(members.len(), 7, "cor, params, mapping, offset, flags, emissivo e ext");
+    assert_eq!(*span, 128, "W74: + extents (vec4) para orientar o veio");
+    assert_eq!(members.len(), 8, "cor, params, mapping, offset, flags, emissivo, ext e extents");
     let mut bindings: Vec<(u32, u32)> = module
         .global_variables
         .iter()

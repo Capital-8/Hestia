@@ -34,6 +34,8 @@ struct MaterialGpu {
     flags: vec4<u32>,
     emissive: vec4<f32>,
     ext: vec4<f32>,
+    // xyz: extensões de mundo da malha (m) para ordenar U/V da projeção planar (W74); w: reservado.
+    extents: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -111,15 +113,26 @@ fn vs_alpha(in: VsIn, @builtin(instance_index) material: u32) -> VsOut {
     return out;
 }
 
+fn world_axis(world: vec3<f32>, axis: u32) -> f32 {
+    return select(select(world.x, world.y, axis == 1u), world.z, axis == 2u);
+}
+
+// W74: U no maior lado da face (a espessura é o eixo da normal). Espelho de `gbuffer.wgsl`.
+fn panel_uv(world: vec3<f32>, extents: vec3<f32>, first: u32, second: u32) -> vec2<f32> {
+    let swap = world_axis(extents, second) > world_axis(extents, first);
+    let a = world_axis(world, first);
+    let b = world_axis(world, second);
+    return vec2<f32>(select(a, b, swap), select(b, a, swap));
+}
+
 fn material_uv(world: vec3<f32>, n: vec3<f32>, m: MaterialGpu) -> vec2<f32> {
     let a = abs(n);
     let use_z = a.z >= a.x && a.z >= a.y;
     let use_x = !use_z && a.x >= a.y;
-    let p_y = vec2<f32>(world.x, world.z);
-    let p_x = vec2<f32>(world.y, world.z);
-    let p_z = vec2<f32>(world.x, world.y);
-    var p = select(p_y, p_x, use_x);
-    p = select(p, p_z, use_z);
+    let e = m.extents.xyz;
+    var p = panel_uv(world, e, 0u, 2u);
+    p = select(p, panel_uv(world, e, 1u, 2u), use_x);
+    p = select(p, panel_uv(world, e, 0u, 1u), use_z);
     let rot = vec2<f32>(p.x * m.mapping.y - p.y * m.mapping.z, p.x * m.mapping.z + p.y * m.mapping.y);
     return (rot + m.offset.xy) * m.mapping.x;
 }

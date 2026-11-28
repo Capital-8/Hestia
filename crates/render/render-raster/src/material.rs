@@ -72,7 +72,7 @@ pub fn effective_anti_tiling(repeat: bool, uv_source: UvSource, material_variati
 use crate::texture_cpu::CpuImage;
 use crate::upload::{srgb_hex_to_linear, srgb_to_linear};
 
-/// Material na GPU: 112 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
+/// Material na GPU: 128 bytes, `repr(C)`, alinhado a 16 (`std430` no WGSL, struct `MaterialGpu`).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct MaterialGpu {
@@ -92,6 +92,9 @@ pub struct MaterialGpu {
     pub emissive: [f32; 4],
     /// `x`: clearcoat; `y`: clearcoatRoughness; `z`: subsurface; `w`: thickness normalizada (W21/W24).
     pub ext: [f32; 4],
+    /// `xyz`: extensões de mundo da malha (m) usadas para ordenar U/V da projeção planar (W74: o veio
+    /// segue o maior lado do painel, nunca a espessura); `w`: reservado (0). Zero/iguais = ordem histórica.
+    pub extents: [f32; 4],
 }
 
 impl MaterialGpu {
@@ -111,6 +114,7 @@ impl MaterialGpu {
                 0.0,
                 crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
             ],
+            extents: [0.0; 4],
         }
     }
 
@@ -181,6 +185,8 @@ impl MaterialGpu {
                 material.subsurface.clamp(0.0, 1.0),
                 crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
             ],
+            // Preenchido pelo upload com o AABB da malha (W74); sem malha, mantém a ordem histórica.
+            extents: [0.0; 4],
         }
     }
 }
@@ -371,15 +377,34 @@ pub fn roughness_from_gloss(gloss: f32) -> f32 {
 
 /// Espelho CPU de `material_uv` do `gbuffer.wgsl`: coordenada de textura (adimensional) do ponto de
 /// mundo `world` com normal `normal`, pelo eixo dominante da normal (planar em metros).
+///
+/// Sem extensões conhecidas, mantém a ordem histórica dos eixos do plano (W74: compatibilidade).
 #[must_use]
 pub fn texture_uv(world: [f32; 3], normal: [f32; 3], mapping: &TextureMapping) -> [f32; 2] {
+    texture_uv_with_extents(world, normal, mapping, [1.0, 1.0, 1.0])
+}
+
+/// Projeção planar com o **veio no maior lado do painel** (ficha W74 §1–§2).
+///
+/// O plano vem do eixo dominante da normal (nunca a espessura, que é o eixo da normal); dentro desse
+/// plano, `U` recebe o eixo de maior extensão da malha (`extents = [sx, sy, sz]`, em metros) e `V` o
+/// outro. Uma tábua de 0,018 × 0,4 × 1,8 m projetada na face de normal X vira `U = z / escala` (veio
+/// ao longo dos 1,8 m). Empate ou extensões desconhecidas (0) preserva a ordem histórica.
+#[must_use]
+pub fn texture_uv_with_extents(world: [f32; 3], normal: [f32; 3], mapping: &TextureMapping, extents: [f32; 3]) -> [f32; 2] {
     let a = [normal[0].abs(), normal[1].abs(), normal[2].abs()];
-    let plane = if a[2] >= a[0] && a[2] >= a[1] {
-        [world[0], world[1]]
+    let (first, second) = if a[2] >= a[0] && a[2] >= a[1] {
+        (0, 1)
     } else if a[0] >= a[1] {
-        [world[1], world[2]]
+        (1, 2)
     } else {
-        [world[0], world[2]]
+        (0, 2)
+    };
+    // W74: o veio (U) segue o maior lado da face; a espessura fica de fora porque é o eixo da normal.
+    let plane = if extents[second] > extents[first] {
+        [world[second], world[first]]
+    } else {
+        [world[first], world[second]]
     };
     let (sin, cos) = mapping.rotation_deg.to_radians().sin_cos();
     let rotated = [plane[0] * cos - plane[1] * sin, plane[0] * sin + plane[1] * cos];
@@ -734,6 +759,20 @@ mod tests {
     }
 
     #[test]
+    fn w74_uv_da_malha_vence_a_projecao_quando_o_material_pede_mesh() {
+        // CONTRATO-CENA §2.4: `uvSource = mesh` usa `mesh.uvs` (mapping.w = 1); `world` projeta em
+        // metros (mapping.w = 0). A escala em metros só vale no caminho planar.
+        let mut m = material("#ffffff", 0.5);
+        m.uv_source = UvSource::Mesh;
+        let mesh = MaterialGpu::from_material(&m);
+        assert_eq!(mesh.mapping[3], 1.0);
+        m.uv_source = UvSource::World;
+        let world = MaterialGpu::from_material(&m);
+        assert_eq!(world.mapping[3], 0.0);
+        assert_eq!(world.extents, [0.0; 4], "sem upload da malha: ordem histórica");
+    }
+
+    #[test]
     fn mapeamento_usa_o_plano_do_eixo_dominante_e_offset_em_metros() {
         // Parede com normal +X: projeção em (y,z). Offset de 0,25 m em u antes da escala de 0,5 m.
         let mapping = TextureMapping {
@@ -750,15 +789,79 @@ mod tests {
     }
 
     #[test]
-    fn material_gpu_tem_112_bytes_e_neutro_da_f1() {
-        // 5 vec4 (color, params, mapping, offset, flags) = 80 B + emissivo (W20d) + ext (W21) = 112 B.
-        assert_eq!(std::mem::size_of::<MaterialGpu>(), 112);
+    fn w74_painel_fino_projeta_o_veio_no_maior_lado_e_na_espessura_nunca() {
+        // Painel de 0,018 × 0,4 × 1,8 m (espessura, profundidade, comprimento), escala 1,2 m.
+        // Face normal +X (a grande, 0,4 × 1,8): U = z = 1,8/1,2 = 1,5; V = y = 0,4/1,2 = 0,333333.
+        let mapping = TextureMapping {
+            scale_meters: 1.2,
+            rotation_deg: 0.0,
+            offset_meters: [0.0, 0.0],
+            repeat: true,
+            ..Default::default()
+        };
+        let extents = [0.018, 0.4, 1.8];
+        let uv = texture_uv_with_extents([0.018, 0.4, 1.8], [1.0, 0.0, 0.0], &mapping, extents);
+        assert!((uv[0] - 1.5).abs() < 1e-6, "u = {} (veio em z)", uv[0]);
+        assert!((uv[1] - 1.0 / 3.0).abs() < 1e-6, "v = {}", uv[1]);
+        // Ponto na espessura (y = 0,018) não muda o veio: U continua z/1,2 e V = y/1,2 = 0,015.
+        let uv_fino = texture_uv_with_extents([0.018, 0.018, 1.8], [1.0, 0.0, 0.0], &mapping, extents);
+        assert!((uv_fino[0] - 1.5).abs() < 1e-6, "u = {}", uv_fino[0]);
+        assert!((uv_fino[1] - 0.015).abs() < 1e-6, "v = {}", uv_fino[1]);
+        // Face normal +Y (0,018 × 1,8): o maior lado no plano é z; U = 1,5, V = 0,015.
+        let uv_y = texture_uv_with_extents([0.018, 0.4, 1.8], [0.0, 1.0, 0.0], &mapping, extents);
+        assert!((uv_y[0] - 1.5).abs() < 1e-6, "u = {}", uv_y[0]);
+        assert!((uv_y[1] - 0.015).abs() < 1e-6, "v = {}", uv_y[1]);
+    }
+
+    #[test]
+    fn w74_prateleira_1_8_por_0_4_por_0_018_projeta_o_veio_no_comprimento() {
+        // Prateleira 1,8 (x) × 0,4 (y) × 0,018 (z), escala 1,2 m. Face de cima (+Z, 1,8 × 0,4):
+        // U = x/1,2 e V = y/1,2 — o veio acompanha o comprimento, não a espessura.
+        let mapping = TextureMapping {
+            scale_meters: 1.2,
+            rotation_deg: 0.0,
+            offset_meters: [0.0, 0.0],
+            repeat: true,
+            ..Default::default()
+        };
+        let extents = [1.8, 0.4, 0.018];
+        let uv = texture_uv_with_extents([1.8, 0.4, 0.018], [0.0, 0.0, 1.0], &mapping, extents);
+        assert!((uv[0] - 1.5).abs() < 1e-6, "u = {}", uv[0]);
+        assert!((uv[1] - 1.0 / 3.0).abs() < 1e-6, "v = {}", uv[1]);
+        // Face da borda (+Y, 1,8 × 0,018): o comprimento continua em U.
+        let uv_borda = texture_uv_with_extents([1.8, 0.4, 0.018], [0.0, 1.0, 0.0], &mapping, extents);
+        assert!((uv_borda[0] - 1.5).abs() < 1e-6, "u = {}", uv_borda[0]);
+        assert!((uv_borda[1] - 0.015).abs() < 1e-6, "v = {}", uv_borda[1]);
+    }
+
+    #[test]
+    fn w74_sem_extensoes_mantem_a_ordem_historica_dos_eixos() {
+        // Extensões iguais/desconhecidas: a face +X continua (y,z) e a face +Y continua (x,z).
+        let mapping = TextureMapping {
+            scale_meters: 1.0,
+            rotation_deg: 0.0,
+            offset_meters: [0.0, 0.0],
+            repeat: true,
+            ..Default::default()
+        };
+        let uv_x = texture_uv_with_extents([0.0, 0.4, 1.8], [1.0, 0.0, 0.0], &mapping, [1.0, 1.0, 1.0]);
+        assert!((uv_x[0] - 0.4).abs() < 1e-6 && (uv_x[1] - 1.8).abs() < 1e-6);
+        let uv_y = texture_uv_with_extents([0.0, 0.4, 1.8], [0.0, 1.0, 0.0], &mapping, [0.0; 3]);
+        assert!(uv_y[0].abs() < 1e-6 && (uv_y[1] - 1.8).abs() < 1e-6);
+    }
+
+    #[test]
+    fn material_gpu_tem_128_bytes_e_neutro_da_f1() {
+        // 5 vec4 (color, params, mapping, offset, flags) = 80 B + emissivo (W20d) + ext (W21) +
+        // extents da malha (W74) = 128 B.
+        assert_eq!(std::mem::size_of::<MaterialGpu>(), 128);
         let neutral = MaterialGpu::neutral();
         assert!((neutral.color[0] - 0.6).abs() < 1e-6);
         assert!((neutral.params[0] - 1.0).abs() < 1e-6);
         assert_eq!(neutral.flags, [0, 0, 0, 1]);
         assert_eq!(neutral.emissive, [0.0; 4], "sem fator emissivo");
         assert_eq!(neutral.ext, [0.0, 0.005, 0.0, 0.5]);
+        assert_eq!(neutral.extents, [0.0; 4], "sem malha: ordem histórica dos eixos");
     }
 
     #[test]
