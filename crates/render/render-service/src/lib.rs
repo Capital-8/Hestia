@@ -33,6 +33,7 @@ pub mod params;
 pub mod post_plan;
 pub mod scene_channel;
 pub mod settings;
+pub mod settings_class;
 pub mod shadow_denoise_link;
 pub mod state;
 
@@ -68,4 +69,5 @@ pub use heartbeat::{Heartbeat, HeartbeatAction};
 pub use overrides::{parse_override, OverrideChange, OverrideStore};
 pub use scene_channel::{resync_message, SceneChannel, SceneResponse};
 pub use settings::{AppliedSettings, HostSettingsPacer, SettingsChange, SettingsState};
+pub use settings_class::{classificar_settings, SettingsClass, SettingsRebuildReason};
 pub use state::{mesh_bytes, used_hashes, web_state, ApplyError, ApplyOutcome, BlobSet, JobOutcome, SceneState};

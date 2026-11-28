@@ -297,6 +297,8 @@ pub struct PreviewInput<'a> {
     pub camera_revision: u32,
     pub settings: &'a WireSettings,
     pub settings_revision: u32,
+    /// W72: classificação da mudança de settings (uniforme × rebuild). `None` antes do primeiro.
+    pub settings_class: Option<&'a crate::settings_class::SettingsClass>,
     pub overrides: u64,
 }
 
@@ -331,6 +333,8 @@ pub struct PreviewRenderer {
     gate: PreviewGate,
     scene_cache: Option<(u64, u64, SceneSnapshot)>,
     settings_cache: Option<(u32, CoreSettings)>,
+    /// W72: mudanças de settings classificadas como rebuild recebidas nesta sessão.
+    rebuilds: u64,
     rendered: u64,
     failed: u64,
 }
@@ -383,6 +387,7 @@ impl PreviewRenderer {
             gate: PreviewGate::default(),
             scene_cache: None,
             settings_cache: None,
+            rebuilds: 0,
             rendered: 0,
             failed: 0,
         })
@@ -412,6 +417,12 @@ impl PreviewRenderer {
     #[must_use]
     pub fn failed(&self) -> u64 {
         self.failed
+    }
+
+    /// W72: mudanças de settings classificadas como rebuild já recebidas (diagnóstico/teste).
+    #[must_use]
+    pub fn rebuilds(&self) -> u64 {
+        self.rebuilds
     }
 
     /// Há quadro submetido aguardando leitura pronta. O laço deve acordar em 1 ms para medir o
@@ -463,8 +474,12 @@ impl PreviewRenderer {
         if self.adaptativa {
             self.adaptive.set_escala_cheia(economia.escala_adaptativa());
         }
+        // W72: a geometria da prévia **não** depende de settings. Antes, cada passo do arraste
+        // (`settingsRev` novo) contava como interação e recriava os alvos de tela (½ e de volta a
+        // 1,0, com reinício do TAA e do denoise da sombra) — o rebuild caro que travava o app.
+        let chave_geometria = PreviewKey { settings_revision: 0, ..key };
         let desejada = if self.adaptativa {
-            self.adaptive.observe(input.now_ms, key)
+            self.adaptive.observe(input.now_ms, chave_geometria)
         } else {
             self.base
         };
@@ -494,6 +509,12 @@ impl PreviewRenderer {
         if self.settings_cache.as_ref().map(|(revision, _)| *revision) != Some(input.settings_revision) {
             let core = to_core_settings(input.settings)?;
             self.settings_cache = Some((input.settings_revision, core));
+            // W72: mudança "rebuild" é contada, mas não vira trabalho síncrono aqui: tabelas do céu
+            // (thread), nuvens (job em thread) e DDGI (fatias por quadro) continuam amortizados e o
+            // quadro anterior segue publicado até o próximo. Mudança uniforme só troca uniformes.
+            if input.settings_class.is_some_and(crate::settings_class::SettingsClass::is_rebuild) {
+                self.rebuilds = self.rebuilds.saturating_add(1);
+            }
         }
 
         // Borrows disjuntos: o grafo é `&mut` e os caches são `&`; nenhum clone de cena por frame.
@@ -710,6 +731,45 @@ mod tests {
         gate.settle(false);
         assert!(!gate.admit(1_000, k), "convergiu: a mesma chave não re-renderiza");
         assert!(!gate.admit(1_033, k));
+    }
+
+    #[test]
+    fn cinquenta_passos_de_settings_nao_recriam_os_alvos_da_previa() {
+        // W72: a geometria não depende de settings. Com a chave de geometria (settings zerados), um
+        // arraste de 50 passos a 16 ms não troca a resolução nenhuma vez.
+        let base = Geometry::preview_1080p();
+        let mut adaptive = AdaptivePreview::new(base);
+        assert_eq!(adaptive.observe(0, key(1, 1, 0)), base, "abertura em 1,0");
+        let mut trocas = 0;
+        let mut geometria = base;
+        for passo in 1..=50_u64 {
+            let atual = adaptive.observe(passo * 16, key(1, 1, 0));
+            if atual != geometria {
+                trocas += 1;
+                geometria = atual;
+            }
+        }
+        assert_eq!(trocas, 0, "50 passos de settings com a chave sem settings: 0 resizes");
+
+        // Comportamento anterior (settingsRev na chave): ½ durante a interação e 1,0 após 250 ms —
+        // dois `FrameGraph::resize` por arraste, cada um recriando alvos, TAA e denoise da sombra.
+        let mut antigo = AdaptivePreview::new(base);
+        assert_eq!(antigo.observe(0, key(1, 1, 0)), base);
+        let mut resizes = 0;
+        let mut geo = base;
+        for passo in 1..=50_u32 {
+            let atual = antigo.observe(u64::from(passo) * 16, key(1, 1, passo));
+            if atual != geo {
+                resizes += 1;
+                geo = atual;
+            }
+        }
+        let voltou = antigo.observe(1_050, key(1, 1, 50));
+        if voltou != geo {
+            resizes += 1;
+        }
+        assert_eq!(resizes, 2, "antes da W72: ½ em 16 ms e 1,0 em 1 050 ms");
+        assert_eq!(voltou, base);
     }
 
     #[test]

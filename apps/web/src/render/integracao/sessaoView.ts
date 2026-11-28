@@ -12,12 +12,8 @@
  */
 
 import type { RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
-import {
-  RENDER_DESKTOP_LIMITS,
-  RENDER_WEB_LIMITS,
-  type ProjectRender,
-  type RenderDeepPartial,
-} from '@hestia/model';
+import { renderSettingsHash } from '@hestia/plugin-api';
+import { RENDER_DESKTOP_LIMITS, RENDER_WEB_LIMITS, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
@@ -29,7 +25,7 @@ import {
   type RenderViewActions,
 } from '../../editor/renderView.ts';
 import { lerCascaRender, guardarCascaRender, limparCascaRender } from '../../editor/renderViewSessao.ts';
-import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
+import { cameraInicial } from '../camera/orbit.ts';
 import { RenderSessionStore } from '../session/store.ts';
 import type { RenderSessionSnapshot } from '../session/types.ts';
 import {
@@ -47,14 +43,17 @@ import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
-import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
-import { gravarMetadadosDoResultado, refazerCaptura, resolverPastaCapturas } from './capturaSessao.ts';
+import { gravarMetadadosDoResultado, resolverPastaCapturas } from './capturaSessao.ts';
 import { capturarComPasta } from './capturaPasta.ts';
 import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel, previaDaSessao } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
+import { criarAcoesDaSessao } from './acoesSessao.ts';
 import { criarDiagDeSessao, diag } from './diagRender.ts';
+import { LimitadorDeEnvio } from './limitadorEnvio.ts';
+import { contarCenaEnviada, contarPreviaCoalescida, contarPreviaEnviada, contarSettingsEnviado } from './metricasRender.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
 const INTERVALO_CENA_MS = 400;
@@ -91,6 +90,8 @@ export class IntegracaoRenderView {
   private readonly abertura: AberturaQuente;
   private readonly perfil: RenderPerfil;
   private readonly criarSessao: (perfil: RenderPerfil) => RenderSessionStore;
+  /** W72: prévia do deslizador limitada a ~10 Hz na borda da sessão. */
+  private readonly limitadorPrevia: LimitadorDeEnvio<RenderDeepPartial<ProjectRender>>;
   private readonly intervaloCenaMs: number;
   private readonly intervaloPersistenciaMs: number;
   private readonly janela: JanelaEventos | null;
@@ -116,6 +117,12 @@ export class IntegracaoRenderView {
       }));
     this.intervaloCenaMs = opcoes.intervaloCenaMs ?? INTERVALO_CENA_MS;
     this.intervaloPersistenciaMs = opcoes.intervaloPersistenciaMs ?? 250;
+    // W72: o limitador projeta o settings só quando o valor realmente vai sair (10 Hz no arraste);
+    // o commit (`atualizarSettings`) descarta o pendente e manda o valor final na hora.
+    this.limitadorPrevia = new LimitadorDeEnvio<RenderDeepPartial<ProjectRender>>(
+      (patch) => this.aplicarPrevia(patch),
+      opcoes.relogioPrevia,
+    );
     this.janela = opcoes.janela === undefined ? janelaPadrao() : opcoes.janela;
     this.sessaoInjetada = opcoes.criarSessao !== undefined;
     this.temWorkerWeb = opcoes.temWorkerWeb === true;
@@ -208,6 +215,7 @@ export class IntegracaoRenderView {
       void portaRenderDoDesktop().pastaCapturas?.(projetoPasta).catch(() => undefined);
     }
     const rascunho = rascunhoDeCaptura(editor.project);
+    contarCenaEnviada();
     void store.abrir({
       cena: cenaEnviavel(cena),
       settings,
@@ -222,6 +230,8 @@ export class IntegracaoRenderView {
     if (!this.aberto) return;
     this.aberto = false;
     this.capturaPendente = false;
+    // W72: nenhum envio de prévia pode sair depois do `bye`.
+    this.limitadorPrevia.descartar();
     // W10: antes do `fechar` da sessão, o pré-aquecimento conta a própria referência; assim o supervisor não manda
     // `bye` na hora e reabrir a aba não paga spawn/handshake de novo.
     this.abertura.aoFecharView();
@@ -319,9 +329,15 @@ export class IntegracaoRenderView {
   atualizarSettings(): void {
     const store = this.store;
     if (!store) return;
+    // W72: o commit é a fonte da verdade — um pendente do arraste não pode chegar depois dele.
+    this.limitadorPrevia.descartar();
     try {
       const settings = montarSettingsDoProjeto(editor.project, useRenderView.getState().panelSession);
+      // Dedupe: o commit e a assinatura do projeto chamam este método no mesmo gesto; o settings
+      // igual (ex.: commit com o mesmo valor da última prévia) não vira outra revisão no fio.
+      if (renderSettingsHash(settings) === store.hashDosSettings()) return;
       store.definirSettings(settings);
+      contarSettingsEnviado();
     } catch {
       // Bloco de versão mais nova: o painel já está em somente leitura; nada a enviar.
     }
@@ -331,13 +347,31 @@ export class IntegracaoRenderView {
    * Prévia ao vivo do deslizador (W34): projeta o patch sobre uma cópia e envia à sessão, **sem**
    * gravar em `Project.render` nem criar passo de desfazer. O commit do gesto vem depois por
    * `onProject`/`atualizarSettings`, que é quem registra o undo.
+   *
+   * W72: o envio é limitado a ~10 Hz (último valor vence); soltar o controle/zera o gesto manda o
+   * valor final pelo commit. A projeção só acontece quando o envio realmente sai.
    */
   previaSettings(patch: RenderDeepPartial<ProjectRender>): void {
+    if (!this.store) return;
+    const antes = this.limitadorPrevia.contadores().enviados;
+    this.limitadorPrevia.empurrar(patch);
+    if (this.limitadorPrevia.contadores().enviados === antes) contarPreviaCoalescida();
+  }
+
+  /** Soltou o deslizador: envia agora o último valor da prévia (o commit manda o mesmo valor). */
+  finalizarPrevia(): void {
+    if (!this.store) return;
+    this.limitadorPrevia.finalizar();
+  }
+
+  private aplicarPrevia(patch: RenderDeepPartial<ProjectRender>): void {
     const store = this.store;
     if (!store) return;
     try {
       const settings = montarSettingsComPatch(editor.project, useRenderView.getState().panelSession, patch);
+      if (renderSettingsHash(settings) === store.hashDosSettings()) return;
       store.definirSettings(settings);
+      contarPreviaEnviada();
     } catch {
       // Valor recusado pela normalização (ou bloco mais novo): a prévia é simplesmente ignorada.
     }
@@ -373,35 +407,20 @@ export class IntegracaoRenderView {
 
   /** Ações da faixa/HUD ligadas à sessão (nenhuma delas grava no projeto). */
   acoes(): RenderViewActions {
-    return {
-      enquadrar: () => {
-        const store = this.store;
-        if (!store) return;
-        const caixa = store.caixaDaCenaAtual();
-        if (!caixa) return;
-        this.definirCamera(enquadrarCaixa(store.cameraAtual(), caixa));
+    return criarAcoesDaSessao({
+      perfil: this.perfil,
+      store: () => this.store,
+      definirCamera: (camera) => this.definirCamera(camera),
+      fechar: () => this.fechar(),
+      atualizarSettings: () => this.atualizarSettings(),
+      marcarCapturaPendente: () => {
+        this.capturaPendente = true;
       },
-      reporCamera: () => this.definirCamera(this.store?.cameraInicialDaSessao() ?? cameraInicial(null)),
+      // W71: a captura passa pela pasta de saída preparada (cria/valida/fallback) antes do pedido.
       capturar: () => {
         void this.capturarComPasta();
       },
-      cancelarCaptura: () => this.store?.cancelarStill(),
-      pararSalvarCaptura: () => this.store?.pararESalvarStill(),
-      pausar: () => this.store?.pausar(),
-      retomar: () => this.store?.retomar(),
-      abrirGaleria: () => this.store?.abrirGaleria(),
-      fecharGaleria: () => this.store?.fecharGaleria(),
-      precisaConfirmacaoFechamento: () => this.store?.precisaConfirmacaoFechamento() ?? false,
-      fecharSessao: () => this.fechar(),
-      refazerCaptura: (meta) => refazerCaptura(meta, {
-        definirCamera: (camera) => this.definirCamera(camera),
-        atualizarSettings: () => this.atualizarSettings(),
-        capturar: () => {
-          this.capturaPendente = true;
-          this.acoes().capturar();
-        },
-      }),
-    };
+    });
   }
 
   /**
@@ -503,7 +522,7 @@ export class IntegracaoRenderView {
       });
       // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
       this.abertura.guardar(projeto, chave, cena);
-      this.store.definirCena(cenaEnviavel(cena));
+      this.publicarCena(cenaEnviavel(cena));
       void this.prepararTexturas(cena);
     }, this.intervaloCenaMs);
   }
@@ -524,7 +543,13 @@ export class IntegracaoRenderView {
     // W10: o cache também passa a ter a cena com as texturas definitivas (a próxima abertura envia direto).
     if (editor.project === projeto) this.abertura.guardar(projeto, chave, pronta);
     this.revisao += 1;
-    this.store.definirCena(cenaEnviavel({ ...pronta, revision: this.revisao }));
+    this.publicarCena(cenaEnviavel({ ...pronta, revision: this.revisao }));
+  }
+
+  /** Publica a cena na sessão contando o envio (W72: mede reenvios por mudança de só `render`). */
+  private publicarCena(cena: SceneSnapshot): void {
+    contarCenaEnviada();
+    this.store?.definirCena(cena);
   }
 
   private espelhar(snap: RenderSessionSnapshot): void {

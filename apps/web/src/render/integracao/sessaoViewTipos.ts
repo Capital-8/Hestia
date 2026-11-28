@@ -14,6 +14,8 @@ import type {
   PastaSaidaPreparada,
 } from "../session/store.ts";
 import type { RenderFailure, RenderSessionSnapshot } from "../session/types.ts";
+import type { RelogioDeEnvio } from "./limitadorEnvio.ts";
+import { projetoIgualSemRender } from "./cacheCena.ts";
 
 /**
  * A5: chave do estado temporário da vista 3D. Hide temporário, isolamento e Reveal vivem no estado de interface (não no
@@ -35,6 +37,8 @@ export interface OpcoesIntegracao {
   intervaloCenaMs?: number;
   /** Debounce da gravação da casca/câmera (default 250 ms; F5 sempre grava na hora). */
   intervaloPersistenciaMs?: number;
+  /** W72: relógio/agendador do limitador da prévia (teste com timers falsos); default `setTimeout`. */
+  relogioPrevia?: RelogioDeEnvio;
   /** Alvo de `pagehide`/`beforeunload` (teste); default = `globalThis` quando tiver ouvintes. */
   janela?: JanelaEventos | null;
   /** F1.17: no web o quadro vem do worker WebGPU; sem ele a sessão não deve esperar 60 s. */
@@ -107,13 +111,7 @@ export function avisoPastaDeFallback(dir: string): string {
  * settings travava a interface 30–80 ms e reenviava a geometria ao sidecar (teste no app, 2026-11-26).
  */
 export function soMudouORender(antes: object | null, agora: object): boolean {
-  if (antes === null || antes === agora) return antes !== null;
-  const a = antes as Record<string, unknown>;
-  const b = agora as Record<string, unknown>;
-  for (const chave of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (chave !== 'render' && a[chave] !== b[chave]) return false;
-  }
-  return true;
+  return projetoIgualSemRender(antes, agora);
 }
 
 /**

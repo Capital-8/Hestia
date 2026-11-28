@@ -139,6 +139,11 @@ export class RenderSessionStore extends RenderSessionBase {
 
   // ── settings, cena e deltas ──────────────────────────────────────────────
 
+  /** Hash do settings corrente (`settingsHash` canônico) — dedupe de envios no host (W72). */
+  hashDosSettings(): string | null {
+    return this.settingsHash;
+  }
+
   /** Aplica settings completos; no still o painel está travado (`FLUXO §3.8`). */
   definirSettings(settings: RenderSettings, revisao?: number): boolean {
     if (this.estadoAtual === 'rendering-still' || !settings) return false;
