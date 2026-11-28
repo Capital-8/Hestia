@@ -138,6 +138,6 @@ fn fs_taa(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     let hist_rgb = catmull_rom(uv_hist).rgb;
-    let clamped = from_ycocg(clamp(ycocg(hist_rgb), box_lo, box_hi));
+    let clamped = select(from_ycocg(clamp(ycocg(hist_rgb), box_lo, box_hi)), hist_rgb, taa.alpha.w >= 16.0);
     return vec4<f32>(mix(clamped, cur, alpha), depth_now);
 }

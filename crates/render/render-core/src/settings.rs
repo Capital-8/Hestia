@@ -1000,6 +1000,42 @@ impl EdgesSettings {
     }
 }
 
+/// Teto do refino progressivo em repouso (`G-repouso`): até prévia cheia, alto ou captura.
+// fonte: ficha G-repouso — três patamares no painel Render › Qualidade (`preview | high | capture`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IdleRefinementLevel {
+    Preview,
+    High,
+    #[default]
+    Capture,
+}
+
+/// Ajuste do refino em repouso (`quality.idleRefinement`, ficha G-repouso).
+///
+/// Aditivo: ausente no arquivo/fio mantém o padrão (ligado até `capture`) sem alterar o hash antigo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdleRefinementSettings {
+    #[serde(default = "de_idle_refinement_enabled_default")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub max_level: IdleRefinementLevel,
+}
+
+const fn de_idle_refinement_enabled_default() -> bool {
+    true
+}
+
+impl Default for IdleRefinementSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_level: IdleRefinementLevel::Capture,
+        }
+    }
+}
+
 /// Qualidade (`SCHEMAS §1.1`). `preview`/`temporalAA`/`maxFps` são de sessão; o resto do projeto.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1018,6 +1054,9 @@ pub struct Quality {
     /// Arestas arredondadas (ficha W69): aditivo, ausente = desligado e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edges: Option<EdgesSettings>,
+    /// Refino em repouso (ficha G-repouso): aditivo, ausente = ligado até `capture` e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_refinement: Option<IdleRefinementSettings>,
 }
 
 impl Default for Quality {
@@ -1032,6 +1071,7 @@ impl Default for Quality {
             temporal_aa: true,
             max_fps: 60,
             edges: None,
+            idle_refinement: None,
         }
     }
 }
@@ -1059,6 +1099,20 @@ impl Quality {
     #[must_use]
     pub fn edges_radius_mm(&self) -> f64 {
         self.edges.as_ref().map_or(EDGES_RADIUS_MM_DEFAULT, |edges| edges.radius_mm)
+    }
+
+    /// Refino em repouso ativo? Ausente no projeto/fio = ligado por padrão (ficha G-repouso).
+    #[must_use]
+    pub fn idle_refinement_enabled(&self) -> bool {
+        self.idle_refinement.as_ref().is_none_or(|refinement| refinement.enabled)
+    }
+
+    /// Patamar máximo do refino em repouso; ausente = `Capture` (ficha G-repouso).
+    #[must_use]
+    pub fn idle_refinement_max_level(&self) -> IdleRefinementLevel {
+        self.idle_refinement
+            .as_ref()
+            .map_or(IdleRefinementLevel::Capture, |refinement| refinement.max_level)
     }
 }
 
@@ -1484,6 +1538,37 @@ mod tests {
         let out_of_range = RenderSettings::from_json_str(&out_of_range.to_string()).expect("decodifica");
         assert_eq!(out_of_range.quality.edges_radius_mm(), 30.5, "não há clamp");
         assert!(out_of_range.validate().iter().any(|issue| issue.field == "quality.edges.radiusMm"));
+    }
+
+    /// G-repouso: `quality.idleRefinement` é aditivo; ausente = ligado até `capture` e preserva o hash antigo.
+    #[test]
+    fn refino_em_repouso_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.quality.idle_refinement, None, "ausente no fio");
+        assert!(settings.quality.idle_refinement_enabled(), "ausente = ligado por padrão");
+        assert_eq!(settings.quality.idle_refinement_max_level(), IdleRefinementLevel::Capture);
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "sem idleRefinement o hash de ouro não muda");
+        assert!(!settings.to_canonical_string().contains("\"idleRefinement\""));
+        assert_eq!(settings.validate(), Vec::new());
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["quality"]["idleRefinement"] = serde_json::json!({ "enabled": false, "maxLevel": "high" });
+        let off = RenderSettings::from_json_str(&value.to_string()).expect("idleRefinement presente");
+        assert!(!off.quality.idle_refinement_enabled());
+        assert_eq!(off.quality.idle_refinement_max_level(), IdleRefinementLevel::High);
+        assert_eq!(off.validate(), Vec::new());
+        assert!(off
+            .to_canonical_string()
+            .contains("\"idleRefinement\":{\"enabled\":false,\"maxLevel\":\"high\"}"));
+        assert_ne!(off.settings_hash(), LEGACY_HASH);
+
+        // Objeto vazio cai nos padrões: ligado + capture.
+        let mut partial: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        partial["quality"]["idleRefinement"] = serde_json::json!({});
+        let partial = RenderSettings::from_json_str(&partial.to_string()).expect("bloco vazio");
+        assert!(partial.quality.idle_refinement_enabled());
+        assert_eq!(partial.quality.idle_refinement_max_level(), IdleRefinementLevel::Capture);
+        assert_eq!(partial.validate(), Vec::new());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! Oráculo dos testes unitários aqui. Não entra no caminho de render: o TAA roda na GPU. Qualquer
 //! mudança de fórmula aqui exige a mesma mudança no WGSL (mesma ordem de operações).
 
-use crate::params::{TAA_ALPHA_MAX, TAA_ALPHA_PER_PX, TAA_ALPHA_STILL, TAA_HALTON_SAMPLES};
+use crate::params::{TAA_ALPHA_MAX, TAA_ALPHA_PER_PX, TAA_ALPHA_STILL, TAA_HALTON_SAMPLES, TAA_PROGRESSIVE_HALTON_SAMPLES};
 
 /// Radical inverso de `index` na base `base` (sequência de Halton, `index ≥ 0`).
 #[must_use]
@@ -23,6 +23,12 @@ pub fn halton(mut index: u32, base: u32) -> f32 {
 #[must_use]
 pub fn sample_index(frame: u32) -> u32 {
     frame % TAA_HALTON_SAMPLES + 1
+}
+
+/// Índice de Halton (1-based) para acumulação progressiva em repouso (64 posições únicas).
+#[must_use]
+pub fn sample_index_progressive(frame: u32) -> u32 {
+    frame % TAA_PROGRESSIVE_HALTON_SAMPLES + 1
 }
 
 /// Jitter em NDC da amostra `index` (Halton(2,3)): `(h − 0,5)·2/lado`, ou seja, ±½ px.
@@ -71,11 +77,21 @@ pub fn variance_box(neighbors: &[[f32; 3]], sigma: f32) -> ([f32; 3], [f32; 3]) 
     (lo, hi)
 }
 
-/// Leva o histórico (RGB) para dentro da caixa em YCoCg e devolve RGB.
+/// Leva o histórico (RGB) para dentro da caixa em YCoCg e devolve RGB (`σ >= 16` pula o clamp).
 #[must_use]
 pub fn clamp_to_box(history: [f32; 3], lo: [f32; 3], hi: [f32; 3]) -> [f32; 3] {
     let c = ycocg(history);
     from_ycocg([c[0].clamp(lo[0], hi[0]), c[1].clamp(lo[1], hi[1]), c[2].clamp(lo[2], hi[2])])
+}
+
+/// Aplica o clamp só fora do modo progressivo (`bb_sigma >= 16` preserva o histórico acumulado).
+#[must_use]
+pub fn history_for_blend(history: [f32; 3], lo: [f32; 3], hi: [f32; 3], bb_sigma: f32) -> [f32; 3] {
+    if bb_sigma >= 16.0 {
+        history
+    } else {
+        clamp_to_box(history, lo, hi)
+    }
 }
 
 /// Peso do frame novo: `α = min(α_max, α_parado + α_px · movimento_px)`.
@@ -264,5 +280,18 @@ mod tests {
         let fetch2 = |x: i32, _: i32| row[x.clamp(0, 1) as usize];
         let mid = catmull_rom_5(&fetch2, 2, 1, [0.5, 0.5]);
         assert!(mid[0] > 0.2 - 1e-5 && mid[0] < 0.6 + 1e-5, "mid = {}", mid[0]);
+    }
+
+    #[test]
+    fn modo_progressivo_pula_clamp_e_percorre_64_amostras() {
+        let mut neighbors = vec![[0.0_f32; 3]; 8];
+        neighbors.push([0.1, 0.1, 0.1]);
+        let (lo, hi) = variance_box(&neighbors, 1.0);
+        // Com σ normal, histórico 0,8 é cortado para a caixa; com σ >= 16 passa direto.
+        assert!(clamp_to_box([0.8; 3], lo, hi)[0] < 0.2);
+        assert_eq!(history_for_blend([0.8; 3], lo, hi, crate::params::TAA_PROGRESSIVE_BB_SIGMA), [0.8; 3]);
+        assert_eq!(sample_index_progressive(0), 1);
+        assert_eq!(sample_index_progressive(63), 64);
+        assert_eq!(sample_index_progressive(64), 1);
     }
 }

@@ -170,6 +170,13 @@ pub const CAPTURE_JITTER_SAMPLES: u32 = 16;
 /// Largura do bounding box do histórico em desvios-padrão (`mean ± σ·stddev`, em YCoCg).
 // spec: SPEC-POST-AA-LENTE §5.2 passo 6 — BB_SIGMA = 1,0 (clamp de variância, não min/max).
 pub const TAA_BB_SIGMA: f32 = 1.0;
+/// σ enviado no modo progressivo em repouso (`>= 16` pula o clamp 3×3 sem desligar a rejeição por
+/// profundidade, para acumular amostras jitteradas sem perder detalhe sub-pixel).
+// fonte: ficha G-repouso — acumulação progressiva da prévia com câmera/cena paradas.
+pub const TAA_PROGRESSIVE_BB_SIGMA: f32 = 32.0;
+/// Quantas amostras únicas da sequência Halton(2,3) o refino em repouso percorre antes de ciclar.
+// fonte: ficha G-repouso — 64 posições sub-pixel distintas na acumulação estacionária.
+pub const TAA_PROGRESSIVE_HALTON_SAMPLES: u32 = 64;
 /// Peso do frame novo quando a câmera está parada (histórico domina; acumula o sub-pixel).
 // spec: SPEC-POST-AA-LENTE §9.7 — peso do frame novo com histórico dominante (ficha F4.5 §2: α = 0,1).
 pub const TAA_ALPHA_STILL: f32 = 0.1;
@@ -212,6 +219,16 @@ impl TaaParams {
             depth: [depth_ab.0, depth_ab.1, TAA_DEPTH_REJECT_REL, if reset { 1.0 } else { 0.0 }],
             reproj,
         }
+    }
+
+    /// Ajusta `α_parado` e `σ` do bounding box para acumulação progressiva em repouso.
+    #[must_use]
+    pub fn with_progressive(mut self, alpha_still: f32, bb_sigma: f32) -> Self {
+        let alpha = alpha_still.clamp(0.0, 1.0);
+        self.alpha[0] = alpha;
+        self.alpha[2] = self.alpha[2].max(alpha);
+        self.alpha[3] = bb_sigma;
+        self
     }
 }
 
