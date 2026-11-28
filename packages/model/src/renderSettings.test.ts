@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PROJECT_RENDER_QUALITY,
   DEFAULT_RENDER_EDGES,
+  DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SESSION_QUALITY,
   RENDER_WEB_LIMITS,
@@ -532,5 +533,46 @@ describe('Project.render.quality.edges — arestas arredondadas (W69)', () => {
     const p = withEdges('on');
     expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.edges'))).toBe(true);
     expect(renderOf(p, HOST).quality).not.toHaveProperty('edges');
+  });
+});
+
+describe('Project.render.quality.idleRefinement — refino em repouso (G-repouso)', () => {
+  const withIdle = (idleRefinement: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { idleRefinement } };
+    return p;
+  };
+
+  it('ausente ou padrão fica fora do fio e preserva o hash antigo', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    expect(base.quality).not.toHaveProperty('idleRefinement');
+    expect(canonicalJson(base)).not.toContain('"idleRefinement"');
+
+    const explicitDefault = withIdle(DEFAULT_RENDER_IDLE_REFINEMENT);
+    expect(renderOf(explicitDefault, HOST).quality.idleRefinement).toEqual(DEFAULT_RENDER_IDLE_REFINEMENT);
+    const settingsDefault = renderSettingsOf(explicitDefault, {}, HOST);
+    expect(settingsDefault.quality).not.toHaveProperty('idleRefinement');
+    expect(renderSettingsHash(settingsDefault)).toBe(renderSettingsHash(base));
+  });
+
+  it('desligado ou limitado a preview/high entra no fio e muda o hash', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const p = withIdle({ enabled: true, maxLevel: 'high' });
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality.idleRefinement).toEqual({ enabled: true, maxLevel: 'high' });
+    expect(canonicalJson(settings)).toContain('"idleRefinement":{"enabled":true,"maxLevel":"high"}');
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+
+    const off = renderSettingsOf(withIdle({ enabled: false, maxLevel: 'capture' }), {}, HOST);
+    expect(off.quality.idleRefinement).toEqual({ enabled: false, maxLevel: 'capture' });
+    expect(renderSettingsHash(off)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('normaliza inválidos com aviso para o padrão', () => {
+    const p = withIdle({ enabled: 'yes', maxLevel: 'ultra' });
+    const msgs = renderIssues(p, HOST).map((i) => i.message);
+    expect(msgs.some((m) => m.includes('render.quality.idleRefinement.enabled'))).toBe(true);
+    expect(msgs.some((m) => m.includes('render.quality.idleRefinement.maxLevel'))).toBe(true);
+    expect(renderOf(p, HOST).quality.idleRefinement).toEqual(DEFAULT_RENDER_IDLE_REFINEMENT);
   });
 });

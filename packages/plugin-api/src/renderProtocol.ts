@@ -250,9 +250,15 @@ export interface RenderAtmosphere {
 }
 /** Raios de sol volumétricos (W59): `intensity` 0…1 com 0,5 = densidade padrão (1 = 2×). */
 export interface VolumetricSettings { enabled: boolean; intensity: number }
+/** Nível máximo do refino progressivo em repouso (G-repouso). */
+export type IdleRefinementMaxLevel = 'preview' | 'high' | 'capture';
+/** Refino em repouso (G-repouso): aditivo; ausente = ligado até `capture`. */
+export interface IdleRefinementSettings { enabled: boolean; maxLevel: IdleRefinementMaxLevel }
 export interface RenderQualitySettings {
   preview: PreviewQuality; atmosphere: QualityLevel; shadows: QualityLevel; textures: TextureQuality;
   capture: CapturePreset; denoise: boolean; temporalAA: boolean; maxFps: RenderMaxFps;
+  /** Refino progressivo em repouso (G-repouso); ausente = ligado até `capture`. */
+  idleRefinement?: IdleRefinementSettings;
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }

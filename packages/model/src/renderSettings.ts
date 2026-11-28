@@ -166,6 +166,15 @@ export interface RenderEdgesSettings {
   radiusMm: number;
 }
 
+/** Nível máximo do refino em repouso (G-repouso). */
+export type RenderIdleRefinementLevel = 'preview' | 'high' | 'capture';
+
+/** Refino progressivo em repouso (G-repouso): aditivo, ausente = ligado até `capture`. */
+export interface RenderIdleRefinementSettings {
+  enabled: boolean;
+  maxLevel: RenderIdleRefinementLevel;
+}
+
 /** `settings.quality` completo (fio). */
 export interface RenderQualitySettings {
   preview: RenderPreviewPreset;
@@ -178,6 +187,8 @@ export interface RenderQualitySettings {
   maxFps: RenderMaxFps;
   /** Arestas arredondadas (W69); ausente = desligado e hash antigo preservado. */
   edges?: RenderEdgesSettings;
+  /** Refino em repouso (G-repouso); ausente = ligado até `capture` e hash antigo preservado. */
+  idleRefinement?: RenderIdleRefinementSettings;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -189,6 +200,8 @@ export interface ProjectRenderQuality {
   denoise: boolean;
   /** Arestas arredondadas (W69); ausente = desligado. */
   edges?: RenderEdgesSettings;
+  /** Refino em repouso (G-repouso); ausente = ligado até `capture`. */
+  idleRefinement?: RenderIdleRefinementSettings;
 }
 
 export interface RenderShadowsSettings {
@@ -527,6 +540,10 @@ export const RENDER_LAMP_LIGHTING_LIMITS = {
 export const DEFAULT_RENDER_EDGES: RenderEdgesSettings = { enabled: false, radiusMm: 5 };
 /** Faixa do raio do chanfro (W69): 0…30 mm, sem clamp na digitação. */
 export const RENDER_EDGES_LIMITS = { radiusMmMin: 0, radiusMmMax: 30 } as const;
+/** Níveis máximos aceitos para refino em repouso (`G-repouso`). */
+export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[] = ['preview', 'high', 'capture'];
+/** Refino em repouso (`G-repouso`): ligado por padrão até `capture`. */
+export const DEFAULT_RENDER_IDLE_REFINEMENT: RenderIdleRefinementSettings = { enabled: true, maxLevel: 'capture' };
 /** Faixas dos ajustes globais de textura (aba Texturas). */
 export const RENDER_TEXTURES_LIMITS = { normalStrengthMin: 0, normalStrengthMax: 2 } as const;
 /** Valores padrão usados ao editar a aba Texturas pela primeira vez (e no reset da seção). */
@@ -916,6 +933,18 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
         ...s.edges,
         enabled: boolOf(s.edges.enabled, DEFAULT_RENDER_EDGES.enabled, `${path}.edges.enabled`, ctx),
         radiusMm: numOf(s.edges.radiusMm, DEFAULT_RENDER_EDGES.radiusMm, RENDER_EDGES_LIMITS.radiusMmMin, RENDER_EDGES_LIMITS.radiusMmMax, `${path}.edges.radiusMm`, ctx),
+      };
+    }
+  }
+  // G-repouso: bloco aditivo; ausente significa ligado até `capture` e fica fora do arquivo antigo.
+  delete out.idleRefinement;
+  if (s.idleRefinement !== undefined) {
+    if (!isObject(s.idleRefinement)) markInvalid(ctx, `${path}.idleRefinement`);
+    else {
+      out.idleRefinement = {
+        ...s.idleRefinement,
+        enabled: boolOf(s.idleRefinement.enabled, DEFAULT_RENDER_IDLE_REFINEMENT.enabled, `${path}.idleRefinement.enabled`, ctx),
+        maxLevel: enumOf(s.idleRefinement.maxLevel, RENDER_IDLE_REFINEMENT_LEVELS, DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel, `${path}.idleRefinement.maxLevel`, ctx),
       };
     }
   }
@@ -1464,6 +1493,11 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   // Aditivo (W69): com o efeito desligado o bloco fica fora do fio, e o hash antigo não muda.
   if (render.quality.edges?.enabled === true) {
     settings.quality.edges = { enabled: true, radiusMm: render.quality.edges.radiusMm };
+  }
+  // Aditivo (G-repouso): no padrão (ligado até `capture`) fica fora do fio e o hash antigo não muda.
+  const idle = render.quality.idleRefinement;
+  if (idle !== undefined && (idle.enabled !== DEFAULT_RENDER_IDLE_REFINEMENT.enabled || idle.maxLevel !== DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel)) {
+    settings.quality.idleRefinement = { enabled: idle.enabled, maxLevel: idle.maxLevel };
   }
   // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
   if (render.lens !== undefined) {

@@ -248,3 +248,29 @@ describe('Qualidade — subgrupo Arestas arredondadas (W69)', () => {
     expect(radius.slice(0, radius.indexOf('rp-unit')).includes('disabled')).toBe(true);
   });
 });
+
+describe('Qualidade — subgrupo Refino em repouso (G-repouso)', () => {
+  const withIdle = (enabled: boolean, maxLevel: 'preview' | 'high' | 'capture'): string =>
+    html({
+      render: {
+        ...props().render,
+        quality: { ...DEFAULT_PROJECT_RENDER_QUALITY, idleRefinement: { enabled, maxLevel } },
+      },
+    });
+
+  it('mostra o subgrupo ligado por padrão até Captura na seção Qualidade', () => {
+    const chunk = sectionOf(html(), 'quality');
+    expect(chunk).toContain('data-group="idle-refinement"');
+    expect(chunk).toContain('Refino em repouso');
+    expect(chunk).toContain('id="rp-idle-refinement-enabled"');
+    expect(chunk).toContain('id="rp-idle-refinement-max-level"');
+    expect(chunk).toContain('Captura');
+  });
+
+  it('com o refino desligado o seletor de nível máximo fica desabilitado com o motivo', () => {
+    const chunk = sectionOf(withIdle(false, 'high'), 'quality');
+    expect(chunk).toContain('Ligue &quot;Refino em repouso&quot; para escolher o nível máximo.');
+    const select = chunk.slice(chunk.indexOf('id="rp-idle-refinement-max-level"'));
+    expect(select.slice(0, select.indexOf('</select>')).includes('disabled')).toBe(true);
+  });
+});

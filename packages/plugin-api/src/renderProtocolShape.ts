@@ -44,7 +44,8 @@ const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
   'vignette', 'bloom', 'lensFlare', 'chromaticAberration',
 ] as const;
-const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps'] as const;
+const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'idleRefinement'] as const;
+const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
 const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
@@ -104,7 +105,16 @@ export function cleanRenderSettings(value: unknown): WireObject {
     });
     out.atmosphere = a;
   }
-  mapChild(out, 'quality', (v) => pick(v, QUALITY_KEYS));
+  mapChild(out, 'quality', (v) => {
+    const q = pick(v, QUALITY_KEYS);
+    if (isObj(q.idleRefinement)) {
+      const idle = pick(q.idleRefinement, IDLE_REFINEMENT_KEYS);
+      idle.enabled ??= true;
+      idle.maxLevel ??= 'capture';
+      q.idleRefinement = idle;
+    }
+    return q;
+  });
   mapChild(out, 'shadows', (v) => pick(v, SHADOW_KEYS));
   mapChild(out, 'ground', (v) => pick(v, GROUND_KEYS));
   // `#[serde(default)]` de cada campo de `LensSettings`: o Rust materializa os defaults dentro do
