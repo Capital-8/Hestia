@@ -84,6 +84,15 @@ const MATERIAL_ESPECIAL: Readonly<Record<string, IdAcabamentoMovel>> = {
   mat_ceramica: 'comp_branco',
   mat_preto: 'comp_grafite',
   mat_espelho: 'comp_aluminio',
+  // Materiais do catálogo (inclusive os texturizados de `catalogoMateriaisExtras.ts`) usados pela Decoração: o id de peça
+  // resolve para o acabamento de cor mais próxima, e o acabamento da instância (`acabCorpo`) continua mandando por cima.
+  mat_carvalho_claro: 'comp_carvalho',
+  mat_tecido_linho: 'comp_offwhite',
+  mat_terracota: 'comp_cobre',
+  mat_azul_petroleo: 'comp_sage',
+  mat_preto_fosco: 'comp_grafite',
+  mat_branco_gelo: 'comp_branco',
+  mat_metal_escovado: 'comp_aluminio',
 };
 
 /** Resolve o material visual de uma peça do componente considerando overrides de instância e material da peça. */

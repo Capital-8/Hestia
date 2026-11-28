@@ -8,6 +8,7 @@ import { FAMILIA_GAVETA } from './gaveta.ts';
 import { ALTO_PADRAO } from './altoPadrao.ts';
 import { NOVAS } from './novas.ts';
 import { ILUMINACAO } from './iluminacao.ts';
+import { DECORACAO } from './decoracao.ts';
 
 /*
  * Biblioteca base de famílias AUTORAIS do Hestia (ADR 0049 §3.3: nenhum ativo de terceiros). Cada grupo vive em seu arquivo; este
@@ -18,6 +19,7 @@ import { ILUMINACAO } from './iluminacao.ts';
 export { FAMILIA_GAVETA };
 export { NOVAS as FAMILIAS_NOVAS };
 export { ILUMINACAO };
+export { DECORACAO };
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */
@@ -27,6 +29,7 @@ export const IDS_OBRIGATORIOS = {
   salaAreas: ['fam_rack', 'fam_estante', 'fam_mesa_gaveteiro', 'fam_gabinete_banheiro', 'fam_armario_lavanderia', 'fam_escrivaninha'],
   geral: ['fam_modulo_branco', 'fam_bloco_livre', 'fam_mesa', 'fam_banco', 'fam_prateleira', 'fam_painel_ripado'],
   iluminacao: ['fam_luz_spot_embutir', 'fam_luz_plafon', 'fam_luz_pendente', 'fam_luz_arandela', 'fam_luz_piso', 'fam_luz_painel_led', 'fam_luz_fita_led', 'fam_luz_lustre'],
+  decoracao: ['fam_planta_vaso', 'fam_quadro', 'fam_tapete', 'fam_almofadas', 'fam_manta', 'fam_livros', 'fam_cortina'],
 } as const;
 
 export function familiaDaBiblioteca(id: string): Familia | undefined {
