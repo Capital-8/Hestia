@@ -62,9 +62,12 @@ const KARIS_EXP: f32 = 9.28;
 const KARIS_AB: vec2<f32> = vec2<f32>(-1.04, 1.04);
 const IBL_GGX_MIP_MAX: f32 = 5.0;
 const HDR_F16_MAX: f32 = 65504.0;
+const CLEARCOAT_F0: f32 = 0.04;
 const PLANAR_MIRROR_MAX_ROUGHNESS: f32 = 0.08;
 const PLANAR_MIRROR_MIN_METALNESS: f32 = 0.85;
 const PLANAR_MATCH_DIST_M: f32 = 0.05;
+const SSR_ROUGH_FADE_START: f32 = 0.38;
+const SSR_MAX_ROUGHNESS: f32 = 0.59;
 
 @vertex
 fn vs_ssr_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -123,7 +126,56 @@ fn linear_depth_px(raw: f32) -> f32 {
     return -frame.depth_ab.x / (raw - frame.depth_ab.y);
 }
 
-fn sample_ssr_bilateral(coord: vec2<i32>, lin: f32, n: vec3<f32>, roughness: f32) -> vec4<f32> {
+fn effective_roughness(nr_w: f32, ext: vec4<f32>) -> f32 {
+    if (ext.r > 0.05) {
+        return min(nr_w, ext.g * ext.g);
+    }
+    return nr_w;
+}
+
+fn ssr_roughness_weight(roughness: f32) -> f32 {
+    if (roughness >= SSR_MAX_ROUGHNESS) {
+        return 0.0;
+    }
+    if (roughness <= SSR_ROUGH_FADE_START) {
+        return 1.0;
+    }
+    return 1.0 - smoothstep(SSR_ROUGH_FADE_START, SSR_MAX_ROUGHNESS, roughness);
+}
+
+fn clearcoat_fresnel(n_dot_v: f32) -> f32 {
+    let x = 1.0 - n_dot_v;
+    let x2 = x * x;
+    return CLEARCOAT_F0 + (1.0 - CLEARCOAT_F0) * (x2 * x2 * x);
+}
+
+fn pick_best_full_pixel(tq: vec2<i32>, scale: i32, full_dims: vec2<i32>) -> vec2<i32> {
+    let base = tq * scale;
+    if (scale <= 1) {
+        return min(base, full_dims);
+    }
+    var best = min(base, full_dims);
+    var best_r = 2.0;
+    for (var dy = 0; dy < scale; dy = dy + 1) {
+        for (var dx = 0; dx < scale; dx = dx + 1) {
+            let c = min(base + vec2<i32>(dx, dy), full_dims);
+            let raw = textureLoad(gbuffer_depth, c, 0);
+            if (raw <= 0.0) {
+                continue;
+            }
+            let nr = textureLoad(gbuffer_normal_rough, c, 0);
+            let ext = textureLoad(gbuffer_ext, c, 0);
+            let r = effective_roughness(nr.w, ext);
+            if (r < best_r) {
+                best_r = r;
+                best = c;
+            }
+        }
+    }
+    return best;
+}
+
+fn sample_ssr_bilateral(coord: vec2<i32>, lin: f32, n: vec3<f32>, eff_rough: f32) -> vec4<f32> {
     let scale = i32(ssr.counts.x);
     if (scale <= 1) {
         let dims = vec2<i32>(textureDimensions(ssr_resolved, 0)) - vec2<i32>(1);
@@ -135,12 +187,14 @@ fn sample_ssr_bilateral(coord: vec2<i32>, lin: f32, n: vec3<f32>, roughness: f32
     let base = vec2<i32>(floor(fcoord));
     let frac = fcoord - floor(fcoord);
 
-    var acc = vec4<f32>(0.0);
-    var wsum = 0.0;
+    var rgb_acc = vec3<f32>(0.0);
+    var rgb_wsum = 0.0;
+    var conf_acc = 0.0;
+    var conf_wsum = 0.0;
     for (var dy = 0; dy <= 1; dy = dy + 1) {
         for (var dx = 0; dx <= 1; dx = dx + 1) {
             let tq = clamp(base + vec2<i32>(dx, dy), vec2<i32>(0), trace_dims);
-            let fc = clamp(tq * scale, vec2<i32>(0), full_dims);
+            let fc = pick_best_full_pixel(tq, scale, full_dims);
             let tap = textureLoad(ssr_resolved, tq, 0);
             let nraw = textureLoad(gbuffer_depth, fc, 0);
             if (nraw <= 0.0) {
@@ -150,18 +204,26 @@ fn sample_ssr_bilateral(coord: vec2<i32>, lin: f32, n: vec3<f32>, roughness: f32
             if (length(nnr.xyz) < 1e-6) {
                 continue;
             }
+            let next = textureLoad(gbuffer_ext, fc, 0);
+            let nr_eff = effective_roughness(nnr.w, next);
             let nlin = linear_depth_px(nraw);
             let dz = abs(nlin - lin) / max(lin, 0.25);
-            let dn = pow(max(dot(n, normalize(nnr.xyz)), 0.0), 8.0);
-            let dr = abs(nnr.w - roughness);
+            let dn = pow(max(dot(n, normalize(nnr.xyz)), 0.0), 12.0);
+            let dr = abs(nr_eff - eff_rough);
             let bw = select(1.0 - frac.x, frac.x, dx == 1) * select(1.0 - frac.y, frac.y, dy == 1);
-            let w = bw * exp(-dz * 10.0 - dr * 8.0) * dn;
-            acc = acc + tap * w;
-            wsum = wsum + w;
+            let w = bw * exp(-dz * 12.0 - dr * 10.0) * dn;
+            conf_acc = conf_acc + tap.a * w;
+            conf_wsum = conf_wsum + w;
+            if (tap.a > 1e-4) {
+                let cw = w * tap.a;
+                rgb_acc = rgb_acc + tap.rgb * cw;
+                rgb_wsum = rgb_wsum + cw;
+            }
         }
     }
-    if (wsum > 1e-5) {
-        return acc / wsum;
+    if (conf_wsum > 1e-5) {
+        let out_rgb = select(vec3<f32>(0.0), rgb_acc / rgb_wsum, rgb_wsum > 1e-5);
+        return vec4<f32>(out_rgb, conf_acc / conf_wsum);
     }
     return textureLoad(ssr_resolved, clamp(coord / scale, vec2<i32>(0), trace_dims), 0);
 }
@@ -176,7 +238,9 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     }
     let nr = textureLoad(gbuffer_normal_rough, coord, 0);
     let roughness = nr.w;
-    if (roughness >= ssr.params.y || length(nr.xyz) < 1e-6) {
+    let ext = textureLoad(gbuffer_ext, coord, 0);
+    let eff_rough = effective_roughness(roughness, ext);
+    if (eff_rough >= ssr.params.y || length(nr.xyz) < 1e-6) {
         discard;
     }
     let normal = normalize(nr.xyz);
@@ -184,13 +248,15 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     let metalness = material.r;
     let material_alpha_bits = u32(round(material.a * 255.0));
     let specular_value = select(GBUFFER_SPECULAR_UNORM, 0.0, (material_alpha_bits & 1u) != 0u);
-    if (specular_value <= 0.0 && metalness <= 0.0) {
+    let coat_weight = clamp(ext.r, 0.0, 1.0);
+    if (specular_value <= 0.0 && metalness <= 0.0 && coat_weight <= 0.0) {
         discard;
     }
 
     // 1. Espelho planar (quando o pixel cai no plano do espelho dominante detectado em CPU).
     var refl_rgb = vec3<f32>(0.0);
     var weight = 0.0;
+    var is_planar = false;
     var world = vec3<f32>(0.0);
     var have_world = false;
     if (ssr.mirror_point.w > 0.5 && metalness >= PLANAR_MIRROR_MIN_METALNESS && roughness <= PLANAR_MIRROR_MAX_ROUGHNESS) {
@@ -204,6 +270,7 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
             if (planar.a > 0.5) {
                 refl_rgb = planar.rgb;
                 weight = 1.0;
+                is_planar = true;
             }
         }
     }
@@ -211,7 +278,7 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     // 2. SSR hierárquico com upsample bilateral para os demais pixels brilhantes.
     if (weight < 0.999) {
         let lin = linear_depth_px(depth);
-        let ssr_sample = sample_ssr_bilateral(coord, lin, normal, roughness);
+        let ssr_sample = sample_ssr_bilateral(coord, lin, normal, eff_rough);
         let ssr_w = clamp(ssr_sample.a, 0.0, 1.0);
         if (ssr_w > weight) {
             refl_rgb = ssr_sample.rgb;
@@ -237,8 +304,7 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     let refl_dir = reflect(-view, normal);
     let f0 = f0_de(albedo, metalness, specular_value);
     let spec_occlusion = specular_occlusion(n_dot_v, ao, roughness);
-    let ext = textureLoad(gbuffer_ext, coord, 0);
-    let coat_weight = clamp(ext.r, 0.0, 1.0);
+    let coat_roughness = ext.g * ext.g;
     let ibl_on = frame.lighting.z > 0.5;
     let ddgi_spec_scale = select(1.0, (1.0 - roughness) * (1.0 - roughness), frame.lighting.x <= 0.0);
 
@@ -255,15 +321,32 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
         brdf_term = env_brdf_karis(f0, roughness, n_dot_v);
         old_spec = sky_radiance_sem_sol(refl_dir) * brdf_term * spec_occlusion * ddgi_spec_scale;
     }
+
+    var old_coat = vec3<f32>(0.0);
+    var coat_brdf = vec3<f32>(0.0);
     if (coat_weight > 0.0) {
-        let c_x = 1.0 - n_dot_v;
-        let coat_fres = 0.04 + 0.96 * c_x * c_x * c_x * c_x * c_x;
-        let atten = clamp(1.0 - coat_weight * coat_fres, 0.0, 1.0);
+        let atten = clamp(1.0 - coat_weight * clearcoat_fresnel(n_dot_v), 0.0, 1.0);
         old_spec = old_spec * atten;
         brdf_term = brdf_term * atten;
+
+        var coat_env = sky_radiance_sem_sol(refl_dir);
+        coat_brdf = env_brdf_karis(vec3<f32>(CLEARCOAT_F0), coat_roughness, n_dot_v);
+        if (ibl_on) {
+            let coat_mip = clamp(round(sqrt(coat_roughness) * IBL_GGX_MIP_MAX), 0.0, IBL_GGX_MIP_MAX);
+            coat_env = textureSampleLevel(ibl_prefiltered, ibl_sampler, dir_to_uv(refl_dir), coat_mip).rgb;
+            let coat_ab = textureSampleLevel(ibl_brdf_lut, ibl_sampler, vec2<f32>(n_dot_v * n_dot_v, coat_roughness), 0.0).rg;
+            coat_brdf = vec3<f32>(CLEARCOAT_F0 * coat_ab.x + coat_ab.y);
+        }
+        old_coat = coat_weight * coat_env * coat_brdf * spec_occlusion;
     }
 
-    let new_spec = refl_rgb * brdf_term * spec_occlusion;
-    let out = min(max(base_hdr - old_spec * weight, vec3<f32>(0.0)) + new_spec * weight, vec3<f32>(HDR_F16_MAX));
+    let eff_rw = max(ssr_roughness_weight(eff_rough), 1e-4);
+    let base_w = select(weight * clamp(ssr_roughness_weight(roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
+    let coat_w = select(weight * clamp(ssr_roughness_weight(coat_roughness) / eff_rw, 0.0, 1.0), weight, is_planar);
+
+    let new_base = refl_rgb * brdf_term * spec_occlusion;
+    let new_coat = coat_weight * refl_rgb * coat_brdf * spec_occlusion;
+    let replaced = (new_base - old_spec) * base_w + (new_coat - old_coat) * coat_w;
+    let out = min(max(base_hdr + replaced, vec3<f32>(0.0)), vec3<f32>(HDR_F16_MAX));
     return vec4<f32>(out, 1.0);
 }

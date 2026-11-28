@@ -65,13 +65,14 @@ const IBL_GGX_MIP_MAX: f32 = 5.0;
 const HDR_F16_MAX: f32 = 65504.0;
 const GLASS_F0_DIELECTRIC: f32 = 0.04;
 const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
-// fonte: orçamento W51 — teto de passos Hi-Z por fragmento no reflexo do vidro (`params.rs::SSR_GLASS_MAX_STEPS`).
-const SSR_GLASS_MAX_STEPS: u32 = 24u;
-const SSR_THICKNESS_BASE_M: f32 = 0.06;
-const SSR_THICKNESS_PER_DEPTH: f32 = 0.015;
+// fonte: orçamento G-reflexos — teto de passos Hi-Z por fragmento no reflexo de vidro (`params.rs::SSR_GLASS_MAX_STEPS`).
+const SSR_GLASS_MAX_STEPS: u32 = 32u;
+const SSR_DIST_FADE_START: f32 = 0.60;
+const SSR_THICKNESS_BASE_M: f32 = 0.04;
+const SSR_THICKNESS_PER_DEPTH: f32 = 0.012;
 const SSR_ORIGIN_OFFSET_M: f32 = 0.008;
 const SSR_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0015;
-const SSR_EDGE_FADE: f32 = 0.08;
+const SSR_EDGE_FADE: f32 = 0.14;
 const SSR_MAX_RADIANCE: f32 = 32.0;
 const SSR_FAR_LINEAR_M: f32 = 1.0e30;
 const SSR_BIG: f32 = 1.0e30;
@@ -156,6 +157,25 @@ fn thickness_at(z: f32) -> f32 {
     return SSR_THICKNESS_BASE_M + SSR_THICKNESS_PER_DEPTH * z;
 }
 
+fn ssr_edge_fade_2d(uv: vec2<f32>) -> f32 {
+    let m = SSR_EDGE_FADE;
+    let fx = smoothstep(0.0, m, min(uv.x, 1.0 - uv.x));
+    let fy = smoothstep(0.0, m, min(uv.y, 1.0 - uv.y));
+    return fx * fy;
+}
+
+fn ssr_distance_fade(hit_dist: f32, max_dist: f32) -> f32 {
+    let start = max_dist * SSR_DIST_FADE_START;
+    return clamp(1.0 - smoothstep(start, max_dist, hit_dist), 0.0, 1.0);
+}
+
+fn ssr_cone_mip(roughness: f32, hit_dist: f32, max_mip: f32) -> f32 {
+    let r = clamp(roughness, 0.0, 1.0);
+    let d = max(hit_dist, 0.0);
+    let lobe = r * r * 14.0 + r * 0.6;
+    return clamp(log2(1.0 + d * lobe), 0.0, max_mip);
+}
+
 fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
     let near_w = max(ssr.depth_ab.z, 1e-3);
     let p1 = origin + dir * ssr.params.x;
@@ -165,7 +185,7 @@ fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
         return vec4<f32>(0.0);
     }
     if (c1.w < near_w) {
-        let t = (c0.w - near_w) / (c0.w - c1.w);
+        let t = (c0.w - near_w) / max(c0.w - c1.w, 1e-6);
         c1 = mix(c0, c1, t);
     }
     let s0 = trace_px(c0);
@@ -173,23 +193,41 @@ fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
     let w0 = c0.w;
     let w1 = c1.w;
     let d = s1 - s0;
+    if (dot(d, d) < 1e-4) {
+        return vec4<f32>(0.0);
+    }
+    let screen_size = ssr.trace_screen.xy;
+    var u_end = 1.0;
+    if (d.x > 1e-6) {
+        u_end = min(u_end, (screen_size.x - s0.x) / d.x);
+    } else if (d.x < -1e-6) {
+        u_end = min(u_end, -s0.x / d.x);
+    }
+    if (d.y > 1e-6) {
+        u_end = min(u_end, (screen_size.y - s0.y) / d.y);
+    } else if (d.y < -1e-6) {
+        u_end = min(u_end, -s0.y / d.y);
+    }
+    if (u_end <= 1e-5) {
+        return vec4<f32>(0.0);
+    }
+
     let start_px = vec2<i32>(floor(s0));
     let max_level = i32(ssr.counts.z);
-    var level = min(2, max_level);
+    var level = 0;
     var u = 0.0;
     var steps = 0u;
-    let screen_size = ssr.trace_screen.xy;
 
     loop {
-        if (steps >= SSR_GLASS_MAX_STEPS || u >= 1.0) {
+        if (steps >= SSR_GLASS_MAX_STEPS || u >= u_end) {
             break;
         }
         steps = steps + 1u;
         let p = s0 + d * u;
-        if (p.x < 0.0 || p.y < 0.0 || p.x >= screen_size.x || p.y >= screen_size.y) {
+        if (p.x < -0.5 || p.y < -0.5 || p.x >= screen_size.x + 0.5 || p.y >= screen_size.y + 0.5) {
             break;
         }
-        let pe = s0 + d * min(u + SSR_EPS_U, 1.0);
+        let pe = s0 + d * min(u + SSR_EPS_U, u_end);
         let cell_px = f32(1u << u32(level));
         let dims = vec2<i32>(textureDimensions(ssr_hiz, level));
         let cc = clamp(vec2<i32>(floor(pe / cell_px)), vec2<i32>(0), dims - vec2<i32>(1));
@@ -206,12 +244,19 @@ fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
         } else if (d.y < 0.0) {
             uy = (ccf.y * cell_px - s0.y) / d.y;
         }
-        let un = min(max(min(min(ux, uy), 1.0), u + SSR_EPS_U), 1.0);
+        let un = min(max(min(min(ux, uy), u_end), u + SSR_EPS_U), u_end);
+        let hz = textureLoad(ssr_hiz, cc, level).rg;
+        if (hz.r >= SSR_FAR_LINEAR_M * 0.5) {
+            u = un;
+            if (level < max_level) {
+                level = level + 1;
+            }
+            continue;
+        }
         let za = depth_at_u(w0, w1, u);
         let zb = depth_at_u(w0, w1, un);
         let zmin = min(za, zb);
         let zmax = max(za, zb);
-        let hz = textureLoad(ssr_hiz, cc, level).rg;
         let overlap = zmax >= hz.r && zmin <= hz.g + thickness_at(hz.g);
         if (overlap) {
             if (level > 0) {
@@ -223,7 +268,8 @@ fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
                 continue;
             }
             let hit_uv = (vec2<f32>(cc) + vec2<f32>(0.5)) * ssr.trace_screen.zw;
-            return vec4<f32>(hit_uv, za, 1.0);
+            let hit_dist = max(za - w0, 0.0);
+            return vec4<f32>(hit_uv, hit_dist, 1.0);
         }
         u = un;
         if (level < max_level) {
@@ -295,10 +341,10 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let origin = in.world + n * (SSR_ORIGIN_OFFSET_M + SSR_ORIGIN_OFFSET_PER_DEPTH * cam_dist);
         let hit = trace_glass_ssr(origin, refl_dir);
         if (hit.w > 0.5) {
-            let min_edge = min(min(hit.x, 1.0 - hit.x), min(hit.y, 1.0 - hit.y));
-            let edge_fade = smoothstep(0.0, SSR_EDGE_FADE, min_edge);
-            let conf = clamp(edge_fade * back_fade, 0.0, 1.0);
-            let mip = clamp(sqrt(r_refl) * ssr.params.w, 0.0, ssr.params.w);
+            let edge_fade = ssr_edge_fade_2d(hit.xy);
+            let dist_fade = ssr_distance_fade(hit.z, ssr.params.x);
+            let conf = clamp(edge_fade * back_fade * dist_fade, 0.0, 1.0);
+            let mip = ssr_cone_mip(r_refl, hit.z, ssr.params.w);
             let ssr_rgb = clamp(
                 textureSampleLevel(ssr_color_pyr, ssr_sampler, hit.xy, mip).rgb,
                 vec3<f32>(0.0),
