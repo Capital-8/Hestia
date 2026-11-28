@@ -222,13 +222,7 @@ impl Default for TextureSettings {
 
 impl TextureSettings {
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
-        range(
-            "textures.normalStrength",
-            self.normal_strength,
-            NORMAL_STRENGTH_MIN,
-            NORMAL_STRENGTH_MAX,
-            push,
-        );
+        range("textures.normalStrength", self.normal_strength, NORMAL_STRENGTH_MIN, NORMAL_STRENGTH_MAX, push);
     }
 }
 
@@ -1239,7 +1233,13 @@ mod tests {
     fn textures_e_aditivo_e_preserva_hash_antigo() {
         let settings = legacy();
         assert_eq!(settings.textures, None);
-        assert_eq!(settings.effective_textures(), TextureSettings { normal_strength: 1.0, anti_tiling: false });
+        assert_eq!(
+            settings.effective_textures(),
+            TextureSettings {
+                normal_strength: 1.0,
+                anti_tiling: false
+            }
+        );
         assert_eq!(settings.settings_hash(), LEGACY_HASH);
         assert!(settings.to_wire_value().get("textures").is_none());
         assert!(!settings.to_canonical_string().contains("\"textures\":{"));
@@ -1247,9 +1247,17 @@ mod tests {
         let mut partial: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
         partial["textures"] = serde_json::json!({ "antiTiling": true });
         let partial = RenderSettings::from_json_str(&partial.to_string()).expect("textures parcial");
-        assert_eq!(partial.textures, Some(TextureSettings { normal_strength: 1.0, anti_tiling: true }));
+        assert_eq!(
+            partial.textures,
+            Some(TextureSettings {
+                normal_strength: 1.0,
+                anti_tiling: true
+            })
+        );
         assert_eq!(partial.validate(), Vec::new());
-        assert!(partial.to_canonical_string().contains("\"textures\":{\"antiTiling\":true,\"normalStrength\":1}"));
+        assert!(partial
+            .to_canonical_string()
+            .contains("\"textures\":{\"antiTiling\":true,\"normalStrength\":1}"));
         assert_ne!(partial.settings_hash(), LEGACY_HASH);
 
         let mut bad = partial;
