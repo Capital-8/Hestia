@@ -68,4 +68,20 @@ describe('provedor de texturas do 3D', () => {
     expect(m.cor?.wrapT).toBe(THREE.RepeatWrapping);
     expect(pedidos.length).toBe(1);
   });
+
+  it('material CC0 curado carrega cor, normal e rugosidade empacotados localmente', async () => {
+    const pedidos: string[] = [];
+    const p = new TexturasApp3D(async (uri) => { pedidos.push(uri); return new THREE.Texture(); });
+    expect(p.obter('basica:Concrete034')).toBeUndefined();
+    await espera(); await espera();
+    expect(pedidos).toEqual([
+      '/texturas-basicas/Concrete034.webp',
+      '/texturas-basicas/Concrete034_NormalGL.webp',
+      '/texturas-basicas/Concrete034_Roughness.webp',
+    ]);
+    const m = p.obter('basica:Concrete034')!;
+    expect(m.cor?.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(m.normal?.colorSpace).toBe(THREE.NoColorSpace);
+    expect(m.rugosidade?.colorSpace).toBe(THREE.NoColorSpace);
+  });
 });

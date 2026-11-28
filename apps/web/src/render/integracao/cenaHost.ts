@@ -140,8 +140,8 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
     {},
     visibilidade,
   );
-  // W56: `basica:` ganha normal/rugosidade do catálogo homônimo na mesma escala do material (só no desktop).
-  const conteudo = completarMapasDaBiblioteca(bruto, p, texturas);
+  // W56: `basica:` ganha normal/rugosidade do catálogo homônimo e dos `.webp` locais empacotados (só no desktop).
+  const conteudo = completarMapasDaBiblioteca(bruto, p, { ...texturas, locais: emDesktopComRender() });
   const luzes = conteudo.lights ?? [];
   diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length} luzes=${luzes.length}`);
   return {

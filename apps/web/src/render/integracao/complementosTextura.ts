@@ -11,9 +11,9 @@
  * de cor no fio (web/WASM com `procedurais: false`) e categorias sem textura de origem (concreto/tecido do projeto).
  */
 import type { TexturasCatalogo } from '@hestia/io';
-import type { Project } from '@hestia/model';
+import { TEXTURAS_BASICAS_MAPAS, type Project } from '@hestia/model';
 import type { SceneContent, SceneMaterial } from '@hestia/plugin-api';
-import { texturasDaImagem } from '../../plugins/sceneTexturas.ts';
+import { idTexturaProcedural, texturaProcedural, texturasDaImagem } from '../../plugins/sceneTexturas.ts';
 
 const PREFIXO_BASICA = 'basica:';
 const PREFIXO_CATALOGO = 'catalogo:';
@@ -26,6 +26,8 @@ export function imagemUsaCatalogo(imagemId: string | undefined): boolean {
 export interface OpcoesComplementosTextura {
   catalogo: TexturasCatalogo | null;
   base: string;
+  /** Em desktop, injeta também mapas locais empacotados (`_NormalGL`/`_Roughness`/`_AO`) quando faltarem no catálogo. */
+  locais?: boolean;
 }
 
 interface DeclaracaoBasica {
@@ -35,6 +37,7 @@ interface DeclaracaoBasica {
   rotacao: number;
   deslocamento: [number, number];
   repetir: boolean;
+  variacao?: boolean;
 }
 
 function declaracoesBasicas(projeto: Project): Map<string, DeclaracaoBasica> {
@@ -48,6 +51,7 @@ function declaracoesBasicas(projeto: Project): Map<string, DeclaracaoBasica> {
       rotacao: t.rotacao,
       deslocamento: [t.deslocamento[0], t.deslocamento[1]],
       repetir: t.repetir,
+      ...(t.variacao === true ? { variacao: true } : {}),
     });
   }
   return out;
@@ -60,15 +64,16 @@ function idBase(id: string): string {
 }
 
 /**
- * Completa os mapas de normal/rugosidade dos materiais `basica:` a partir do catálogo, na escala do material. Devolve o
- * MESMO objeto quando não há o que completar (sem catálogo, sem item, sem mapas extras ou com o slot já preenchido).
+ * Completa os mapas de normal/rugosidade dos materiais `basica:` a partir do catálogo e (quando `locais` está ativo)
+ * dos `.webp` CC0 empacotados em `/texturas-basicas/`, na escala do material. Devolve o MESMO objeto quando não há o
+ * que completar.
  */
 export function completarMapasDaBiblioteca<T extends SceneContent>(
   conteudo: T,
   projeto: Project,
   opcoes: OpcoesComplementosTextura,
 ): T {
-  if (!opcoes.catalogo) return conteudo;
+  if (!opcoes.catalogo && !opcoes.locais) return conteudo;
   const declaracoes = declaracoesBasicas(projeto);
   if (declaracoes.size === 0) return conteudo;
 
@@ -86,18 +91,48 @@ export function completarMapasDaBiblioteca<T extends SceneContent>(
       rotationDeg: decl.rotacao,
       offsetMeters: decl.deslocamento,
       repeat: decl.repetir,
+      ...(decl.variacao ? { variation: true } : {}),
     };
-    const r = texturasDaImagem(`${PREFIXO_CATALOGO}${decl.id}`, {
-      escalaMetros: mapeamento.scaleMeters,
-      rotacao: mapeamento.rotationDeg,
-      deslocamento: [mapeamento.offsetMeters[0], mapeamento.offsetMeters[1]],
-      repetir: mapeamento.repeat,
-    }, opcoes.catalogo, opcoes.base);
-    if (!r) return m;
-    const extras = (r.campos.textures ?? []).filter((t) => t.slot !== 'color' && !existentes.has(t.slot));
+    const extras: Array<{ slot: 'normal' | 'roughness' | 'ao'; textureId: string }> = [];
+    if (opcoes.catalogo) {
+      const r = texturasDaImagem(`${PREFIXO_CATALOGO}${decl.id}`, {
+        escalaMetros: mapeamento.scaleMeters,
+        rotacao: mapeamento.rotationDeg,
+        deslocamento: [mapeamento.offsetMeters[0], mapeamento.offsetMeters[1]],
+        repetir: mapeamento.repeat,
+        variacao: mapeamento.variation,
+      }, opcoes.catalogo, opcoes.base);
+      if (r) {
+        const doCatalogo = (r.campos.textures ?? []).filter(
+          (t): t is { slot: 'normal' | 'roughness' | 'ao'; textureId: string } =>
+            (t.slot === 'normal' || t.slot === 'roughness' || t.slot === 'ao') && !existentes.has(t.slot),
+        );
+        const usados = new Set(doCatalogo.map((t) => t.textureId));
+        for (const t of r.texturas) if (usados.has(t.id)) texturas.set(t.id, t);
+        for (const e of doCatalogo) {
+          existentes.add(e.slot);
+          extras.push(e);
+        }
+      }
+    }
+    if (opcoes.locais) {
+      const local = TEXTURAS_BASICAS_MAPAS[decl.id];
+      if (local) {
+        const candidatos: Array<{ slot: 'normal' | 'roughness' | 'ao'; receita: string; normalConv?: 'gl' }> = [
+          { slot: 'normal', receita: `${PREFIXO_BASICA}${decl.id}_NormalGL`, normalConv: 'gl' },
+          { slot: 'roughness', receita: `${PREFIXO_BASICA}${decl.id}_Roughness` },
+          ...(local.ao ? [{ slot: 'ao' as const, receita: `${PREFIXO_BASICA}${decl.id}_AO` }] : []),
+        ];
+        for (const c of candidatos) {
+          if (existentes.has(c.slot)) continue;
+          const texId = idTexturaProcedural(c.receita);
+          extras.push({ slot: c.slot, textureId: texId });
+          if (!texturas.has(texId)) texturas.set(texId, texturaProcedural(c.receita, 'linear', c.normalConv));
+          existentes.add(c.slot);
+        }
+      }
+    }
     if (extras.length === 0) return m;
-    const usados = new Set(extras.map((t) => t.textureId));
-    for (const t of r.texturas) if (usados.has(t.id)) texturas.set(t.id, t);
     mudou = true;
     return { ...m, textures: [...(m.textures ?? []), ...extras], textureMapping: mapeamento };
   });
