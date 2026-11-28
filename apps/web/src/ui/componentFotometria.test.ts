@@ -10,9 +10,14 @@ import {
   type Familia,
 } from '@hestia/model';
 import {
+  aplicarLuzDaInstancia,
   aplicarValorDeFotometria,
   camposDaFotometria,
+  dimmerEmPorcento,
+  luzDaInstanciaDe,
   luzesDosComponentes,
+  porcentoParaDimmer,
+  validarLuzDaInstancia,
   validarValorDeFotometria,
 } from './componentFotometria.ts';
 
@@ -175,5 +180,56 @@ describe('gravação em Component.values', () => {
       expect(campos[0]?.chave, f.id).toBe('luz.fluxoLm');
       expect(campos.length, f.id).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe('liga/desliga e intensidade da instância (W67)', () => {
+  it('padrão da instância sem os campos: acesa e dimmer 1 (100%)', () => {
+    const { store } = projetoCom(spot());
+    const c = store.project.elements.cm1 as Component;
+    expect(luzDaInstanciaDe(c)).toEqual({ acesa: true, dimmer: 1 });
+  });
+
+  it('porcentagem do deslizador: 0,5 → 50%; 0,354 → 35%; 35 → 0,35; fora da faixa grampeia', () => {
+    expect(dimmerEmPorcento(0.5)).toBe(50);
+    expect(dimmerEmPorcento(0.354)).toBe(35);
+    expect(dimmerEmPorcento(1.5)).toBe(100);
+    expect(dimmerEmPorcento(-1)).toBe(0);
+    expect(porcentoParaDimmer(35)).toBe(0.35);
+    expect(porcentoParaDimmer(100)).toBe(1);
+    expect(porcentoParaDimmer(150)).toBe(1);
+    expect(porcentoParaDimmer(-5)).toBe(0);
+  });
+
+  it('validação: liga/desliga só booleano; dimmer só número finito de 0 a 1', () => {
+    expect(validarLuzDaInstancia('lightOn', false)).toEqual({ ok: true });
+    expect(validarLuzDaInstancia('lightOn', 1 as unknown as boolean)).toEqual({ ok: false, motivo: 'invalido' });
+    expect(validarLuzDaInstancia('lightDimmer', 0)).toEqual({ ok: true });
+    expect(validarLuzDaInstancia('lightDimmer', 1)).toEqual({ ok: true });
+    expect(validarLuzDaInstancia('lightDimmer', 0.5)).toEqual({ ok: true });
+    expect(validarLuzDaInstancia('lightDimmer', -0.1)).toEqual({ ok: false, motivo: 'fora' });
+    expect(validarLuzDaInstancia('lightDimmer', 1.1)).toEqual({ ok: false, motivo: 'fora' });
+    expect(validarLuzDaInstancia('lightDimmer', Number.NaN)).toEqual({ ok: false, motivo: 'invalido' });
+  });
+
+  it('desligar e reduzir a 50% grava na instância e desfazer volta ao padrão', () => {
+    const { store } = projetoCom(spot());
+    expect(aplicarLuzDaInstancia(store, ['cm1'], 'lightOn', false)).toEqual({ ok: true });
+    expect(aplicarLuzDaInstancia(store, ['cm1'], 'lightDimmer', 0.5)).toEqual({ ok: true });
+    expect(store.project.elements.cm1).toMatchObject({ lightOn: false, lightDimmer: 0.5 });
+    store.undo();
+    store.undo();
+    expect(luzDaInstanciaDe(store.project.elements.cm1 as Component)).toEqual({ acesa: true, dimmer: 1 });
+  });
+
+  it('valor recusado não grava e componente sem bloco luz é ignorado', () => {
+    const { store } = projetoCom(spot());
+    expect(aplicarLuzDaInstancia(store, ['cm1'], 'lightDimmer', 1.2)).toEqual({ ok: false, motivo: 'fora' });
+    expect(store.project.elements.cm1).not.toHaveProperty('lightDimmer');
+    // Família de móvel (sem `luz`): a instância não recebe os campos.
+    store.exec({ type: 'upsertFamily', family: structuredClone(familia('fam_banqueta')) });
+    store.exec({ type: 'updateComponent', id: 'cm1', patch: { familyId: 'fam_banqueta' } });
+    expect(aplicarLuzDaInstancia(store, ['cm1'], 'lightOn', false)).toEqual({ ok: true });
+    expect(store.project.elements.cm1).not.toHaveProperty('lightOn');
   });
 });

@@ -182,3 +182,31 @@ describe('ausência, invalidade e overrides', () => {
     expect(JSON.stringify(f)).toBe(antesFamilia);
   });
 });
+
+describe('liga/desliga e dimmer da instância (W67)', () => {
+  it('desligada (lightOn: false) não gera luz de cena; ausente/ligada gera', () => {
+    expect(luzDaInstancia(componente({ lightOn: false }), familia(pontual()))).toBeNull();
+    expect(luzDaInstancia(componente({ lightOn: true }), familia(pontual()))).not.toBeNull();
+    expect(luzDaInstancia(componente(), familia(pontual()))).not.toBeNull();
+  });
+
+  it('dimmer 0,5 reduz a intensidade à metade (800 lm: 63,66198 → 31,83099 cd)', () => {
+    const cheia = luzDaInstancia(componente(), familia(pontual(800)));
+    const meia = luzDaInstancia(componente({ lightDimmer: 0.5 }), familia(pontual(800)));
+    expect(cheia?.intensity).toBeCloseTo(63.66198, 4);
+    expect(meia?.intensity).toBeCloseTo(31.83099, 4);
+  });
+
+  it('dimmer 0 apaga a intensidade sem mudar a posição; valor fora da faixa é grampeado', () => {
+    const zero = luzDaInstancia(componente({ lightDimmer: 0 }), familia(pontual(800)));
+    expect(zero?.intensity).toBe(0);
+    expect(zero?.position).toEqual({ x: 0, y: 0, z: 0 });
+    const acima = luzDaInstancia(componente({ lightDimmer: 1.5 }), familia(pontual(800)));
+    expect(acima?.intensity).toBeCloseTo(63.66198, 4);
+  });
+
+  it('dimmer multiplica o fluxo sobrescrito pela instância (1200 lm a 0,25 = 23,87324 cd)', () => {
+    const luz = luzDaInstancia(componente({ values: { 'luz.fluxoLm': 1200 }, lightDimmer: 0.25 }), familia(pontual(800)));
+    expect(luz?.intensity).toBeCloseTo(23.87324, 4);
+  });
+});

@@ -10,13 +10,17 @@
 
 import type { SceneLight, SceneLightKind, Vec3 } from '@hestia/plugin-api';
 import { resolverFonteDeLuz, validarFonteDeLuz, type FonteDeLuz } from './fonteDeLuz.ts';
+import { dimmerDaLuzDaInstancia, luzDaInstanciaAcesa } from './luzInstancia.ts';
 import type { Component } from './types.ts';
 
 /** O contrato de cena é o formato do fio; o alias existe para o leitor da conversão. */
 export type SceneLightDados = SceneLight;
 
-/** Campos da instância que a conversão usa (posição no plano, altura, rotação, espelho e overrides `luz.*`). */
-export type ComponenteDeLuz = Pick<Component, 'id' | 'x' | 'y' | 'z' | 'rotation' | 'mirrored' | 'values'>;
+/** Campos da instância que a conversão usa (posição no plano, altura, rotação, espelho, overrides `luz.*` e liga/dimmer). */
+export type ComponenteDeLuz = Pick<
+  Component,
+  'id' | 'x' | 'y' | 'z' | 'rotation' | 'mirrored' | 'values' | 'lightOn' | 'lightDimmer'
+>;
 
 export interface CorLinearSrgb { r: number; g: number; b: number }
 
@@ -169,14 +173,16 @@ function tipoDaCena(luz: FonteDeLuz): Exclude<SceneLightKind, 'unsupported'> {
 // ───────────────────────── conversão ─────────────────────────
 
 /**
- * Luz de cena de uma instância de família com `luz`, ou `null` se a família não tem luz ou o bloco resolvido é inválido.
- * Overrides `luz.*` de `Component.values` entram antes da validação; a instância nunca é alterada.
+ * Luz de cena de uma instância de família com `luz`, ou `null` se a família não tem luz, o bloco resolvido é inválido
+ * ou a instância está desligada (`lightOn: false`). Overrides `luz.*` de `Component.values` entram antes da validação e
+ * o dimmer da instância (`lightDimmer`, 0..1) multiplica a intensidade; a instância nunca é alterada.
  */
 export function luzDaInstancia(
   componente: ComponenteDeLuz,
   familia: { luz?: FonteDeLuz },
 ): SceneLightDados | null {
   if (!familia.luz) return null;
+  if (!luzDaInstanciaAcesa(componente)) return null;
   const luz = resolverFonteDeLuz(familia, componente.values);
   if (validarFonteDeLuz(luz).length > 0) return null;
 
@@ -186,7 +192,8 @@ export function luzDaInstancia(
     kind,
     position: posicaoDaFonte(luz, componente),
     color: corDaFonte(luz.cor),
-    intensity: intensidadeNaUnidade(luz),
+    // spec: LUMINARIA §3 — dimmer da instância multiplica a intensidade convertida (ficha W67).
+    intensity: intensidadeNaUnidade(luz) * dimmerDaLuzDaInstancia(componente),
     unit: kind === 'area' ? 'cd/m2' : 'cd',
     castShadow: luz.projetaSombra,
   };

@@ -36,6 +36,9 @@ const NOVAS = [
   'mov_luz_largura',
   'mov_luz_altura',
   'mov_luz_raio',
+  'mov_luz_acesa',
+  'mov_luz_intensidade',
+  'mov_luz_intensidade_dica',
   'mov_luz_sombra',
   'mov_luz_ies',
   'mov_luz_ies_breve',
@@ -86,5 +89,9 @@ describe('painel Fotometria — cobertura nos 7 idiomas', () => {
     expect(t('pl', 'mov_luz_fluxo')).toBe('Strumień świetlny');
     expect(t('pt', 'mov_luz_ies_breve')).toBe('em breve');
     expect(t('en', 'mov_luz_ies_breve')).toBe('coming soon');
+    expect(t('pt', 'mov_luz_acesa')).toBe('Acesa');
+    expect(t('en', 'mov_luz_acesa')).toBe('On');
+    expect(t('de', 'mov_luz_intensidade')).toBe('Intensität (%)');
+    expect(t('pl', 'mov_luz_intensidade')).toBe('Intensywność (%)');
   });
 });

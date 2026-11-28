@@ -887,6 +887,13 @@ export interface Component {
   /** Conjunto ou fila a que o componente pertence (`Project.componentGroups`); ausente = solto. Um componente está em no máximo um. */
   groupId?: Id;
   /**
+   * Liga/desliga a luz DESTA instância (só tem efeito na família com bloco `luz`); ausente = acesa (ficha W67).
+   * Campo aditivo, sem bump de esquema.
+   */
+  lightOn?: boolean;
+  /** Dimmer da luz da instância, 0..1 (0 = apagada, 1 = fluxo da família); ausente = 1. Aditivo, sem bump de esquema. */
+  lightDimmer?: number;
+  /**
    * Sobreposições de material por slot (`docs/render/MATERIAL-UNICO.md §4`), só no render. Slot `c:<material do grupo>`
    * (`comp_corpo`, `comp_nogueira`…); ausente = nenhuma. Campo aditivo, sem bump de esquema.
    */
