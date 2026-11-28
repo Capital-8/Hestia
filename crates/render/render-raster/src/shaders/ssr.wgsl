@@ -681,3 +681,83 @@ fn cs_ssr_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let out_conf = mix(hist_conf, spatial_conf, alpha);
     textureStore(ssr_resolved_dst, q, vec4<f32>(out_rgb, out_conf));
 }
+
+// Filtro à-trous em 3 níveis (passo 1, 2, 4) sobre o SSR em rugosidade média (`0.06..0.40`).
+// Espelhos (`r < 0.06`) e captura (`alpha <= 0`) passam intactos para manter nitidez máxima.
+fn ssr_atrous(gid: vec3<u32>, step_px: i32) {
+    let dims = textureDimensions(ssr_resolved_dst);
+    if (gid.x >= dims.x || gid.y >= dims.y) {
+        return;
+    }
+    let q = vec2<i32>(gid.xy);
+    let max_q = vec2<i32>(dims) - vec2<i32>(1);
+    let center = textureLoad(resolve_raw, q, 0);
+    let full_c = pick_best_resolve_pixel(q);
+    let raw = textureLoad(resolve_depth_full, full_c, 0);
+    let nr = textureLoad(resolve_normal_rough, full_c, 0);
+    let ext = textureLoad(resolve_ext, full_c, 0);
+    let roughness = effective_roughness(nr.w, ext);
+    if (raw <= 0.0 || roughness < 0.06 || roughness >= ssr.params.y || length(nr.xyz) < 1e-6) {
+        textureStore(ssr_resolved_dst, q, center);
+        return;
+    }
+
+    let rough_gain = smoothstep(0.06, 0.24, roughness);
+    let lin = linear_depth(raw);
+    let n = normalize(nr.xyz);
+    let c_luma = dot(center.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let k1d = array<f32, 3>(0.25, 0.5, 0.25);
+
+    var sum = center * 0.25;
+    var wsum = 0.25;
+    let step_f = f32(step_px);
+
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+        for (var dx = -1; dx <= 1; dx = dx + 1) {
+            if (dx == 0 && dy == 0) {
+                continue;
+            }
+            let nq = clamp(q + vec2<i32>(dx * step_px, dy * step_px), vec2<i32>(0), max_q);
+            let nfc = pick_best_resolve_pixel(nq);
+            let nraw = textureLoad(resolve_depth_full, nfc, 0);
+            let nnr = textureLoad(resolve_normal_rough, nfc, 0);
+            if (nraw <= 0.0 || length(nnr.xyz) < 1e-6) {
+                continue;
+            }
+            let w_n = pow(max(dot(n, normalize(nnr.xyz)), 0.0), 16.0);
+            if (w_n < 1e-4) {
+                continue;
+            }
+            let next_ext = textureLoad(resolve_ext, nfc, 0);
+            let nr_eff = effective_roughness(nnr.w, next_ext);
+            let nlin = linear_depth(nraw);
+            let dz = abs(nlin - lin) / max(lin, 0.25);
+            let w_z = exp(-dz * (10.0 + 2.0 * step_f));
+            let w_r = exp(-abs(nr_eff - roughness) * 12.0);
+            let tap = textureLoad(resolve_raw, nq, 0);
+            let t_luma = dot(tap.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let l_sigma = (0.35 * max(c_luma, 0.15) + 0.05) * (0.6 + 0.6 * rough_gain);
+            let w_l = exp(-abs(c_luma - t_luma) / l_sigma);
+            let k = k1d[dx + 1] * k1d[dy + 1] * rough_gain;
+            let w = k * w_n * w_z * w_r * w_l;
+            sum = sum + tap * w;
+            wsum = wsum + w;
+        }
+    }
+    textureStore(ssr_resolved_dst, q, sum / max(wsum, 1e-5));
+}
+
+@compute @workgroup_size(SSR_LOCAL_SIZE, SSR_LOCAL_SIZE)
+fn cs_ssr_atrous_1(@builtin(global_invocation_id) gid: vec3<u32>) {
+    ssr_atrous(gid, 1);
+}
+
+@compute @workgroup_size(SSR_LOCAL_SIZE, SSR_LOCAL_SIZE)
+fn cs_ssr_atrous_2(@builtin(global_invocation_id) gid: vec3<u32>) {
+    ssr_atrous(gid, 2);
+}
+
+@compute @workgroup_size(SSR_LOCAL_SIZE, SSR_LOCAL_SIZE)
+fn cs_ssr_atrous_4(@builtin(global_invocation_id) gid: vec3<u32>) {
+    ssr_atrous(gid, 4);
+}

@@ -45,7 +45,7 @@ use render_post::params::{
     TAA_HALTON_SAMPLES,
 };
 use render_post::taa_cpu::{jitter_ndc, sample_index, sample_index_progressive};
-use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
+use render_post::{ExposureParams, ExposurePass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
@@ -1053,6 +1053,9 @@ pub struct FrameGraph {
     shadow_denoise: Option<ShadowDenoiseLink>,
     /// Tentativa de criação do denoise da sombra que já falhou (mesmo tamanho).
     shadow_denoise_failed: Option<(u32, u32)>,
+    /// Denoiser espaço-temporal estilo SVGF (G-denoise) sobre sombras suaves e GI antes do SSR.
+    svgf: SvgfPass,
+    denoise_override: Option<bool>,
     /// W21: IBL do céu (pré-filtro + LUT) e a captura octaédrica 128² que o alimenta.
     ibl: IblGpu,
     ibl_capture_view: wgpu::TextureView,
@@ -1371,6 +1374,7 @@ impl FrameGraph {
         let rt = RtShadowPass::new(&mut gpu, width, height);
         let light_shadow = RtLightShadowPass::new(&gpu);
         let taa = TaaPass::new(&mut gpu, &targets);
+        let svgf = SvgfPass::new(&gpu.device);
         let frame_uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.frame.uniform"),
             contents: bytemuck::bytes_of(&zero_uniforms(width, height)),
@@ -1453,6 +1457,8 @@ impl FrameGraph {
             gi_override: None,
             shadow_denoise: None,
             shadow_denoise_failed: None,
+            svgf,
+            denoise_override: None,
             ibl,
             _ibl_capture: ibl_capture,
             ibl_capture_view,
@@ -1546,6 +1552,13 @@ impl FrameGraph {
         self.ssr_override = enabled;
     }
 
+    /// Sobrescreve o denoiser espaço-temporal SVGF + à-trous do SSR (benchmark ruído × custo `G-denoise`).
+    pub fn set_denoise_override(&mut self, enabled: Option<bool>) {
+        self.denoise_override = enabled;
+        self.ssr.set_spatial_denoise(enabled.unwrap_or(true));
+        self.svgf.invalidate();
+    }
+
     /// Bytes de GPU ocupados pelo volume DDGI `(texturas, buffers)`.
     #[must_use]
     pub fn ddgi_memory_bytes(&self) -> (u64, u64) {
@@ -1604,6 +1617,7 @@ impl FrameGraph {
         self.taa_custom_input = false;
         self.shadow_denoise = None;
         self.shadow_denoise_failed = None;
+        self.svgf.release();
         self.ssr.release();
         self.ssr_bytes = 0;
         if let Some(planar) = self.planar.as_mut() {
@@ -3025,6 +3039,20 @@ impl FrameGraph {
                     self.ao.sky_sh_buffer(),
                 );
             }
+        }
+        // G-denoise: denoiser espaço-temporal estilo SVGF (3 níveis à-trous por normal/profundidade/albedo)
+        // sobre sombras suaves e GI antes do SSR; desliga no estágio 4/captura para convergência exata.
+        let svgf_allowed = self.denoise_override.unwrap_or(!still && !repouso.use_capture_plan && plan.tier != Tier::Draft);
+        let svgf_strength = if svgf_allowed {
+            render_post::svgf_cpu::svgf_strength_for_frame(still, repouso.use_capture_plan, repouso.acumulando, repouso.amostra_indice)
+        } else {
+            0.0
+        };
+        if svgf_strength > 0.0 {
+            self.svgf
+                .encode(&mut self.gpu, &mut encoder, &self.targets, (depth_a, depth_b), svgf_strength, reset);
+        } else {
+            self.svgf.invalidate();
         }
         // W51: reflexos da cena (planar em espelhos à vista + SSR hierárquico no G-buffer) sobre `hdr`.
         let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();

@@ -84,6 +84,8 @@ struct SsrTargets {
     hiz_full_view: wgpu::TextureView,
     raw: wgpu::Texture,
     raw_view: wgpu::TextureView,
+    scratch: wgpu::Texture,
+    scratch_view: wgpu::TextureView,
     history: [wgpu::Texture; 2],
     history_views: [wgpu::TextureView; 2],
     color_down_binds: Vec<wgpu::BindGroup>,
@@ -91,7 +93,11 @@ struct SsrTargets {
     hiz_down_binds: Vec<wgpu::BindGroup>,
     trace_bind: wgpu::BindGroup,
     resolve_binds: [wgpu::BindGroup; 2],
+    atrous_1_binds: [wgpu::BindGroup; 2],
+    atrous_2_bind: wgpu::BindGroup,
+    atrous_4_bind: wgpu::BindGroup,
     comp_no_planar_binds: [wgpu::BindGroup; 2],
+    comp_raw_no_planar_bind: wgpu::BindGroup,
     bytes: u64,
 }
 
@@ -112,6 +118,9 @@ pub struct SsrPass {
     hiz_down_pipe: wgpu::ComputePipeline,
     trace_pipe: wgpu::ComputePipeline,
     resolve_pipe: wgpu::ComputePipeline,
+    atrous_1_pipe: wgpu::ComputePipeline,
+    atrous_2_pipe: wgpu::ComputePipeline,
+    atrous_4_pipe: wgpu::ComputePipeline,
     composite_pipe: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     _dummy_planar: wgpu::Texture,
@@ -120,6 +129,7 @@ pub struct SsrPass {
     glass_bind: Option<wgpu::BindGroup>,
     history_index: usize,
     last_resolved: usize,
+    spatial_denoise_enabled: bool,
 }
 
 impl SsrPass {
@@ -282,6 +292,9 @@ impl SsrPass {
         let hiz_down_pipe = make_compute("hestia.ssr.hiz_down.pipe", "cs_hiz_down", &hiz_down_layout);
         let trace_pipe = make_compute("hestia.ssr.trace.pipe", "cs_ssr_trace", &trace_layout);
         let resolve_pipe = make_compute("hestia.ssr.resolve.pipe", "cs_ssr_resolve", &resolve_layout);
+        let atrous_1_pipe = make_compute("hestia.ssr.atrous1.pipe", "cs_ssr_atrous_1", &resolve_layout);
+        let atrous_2_pipe = make_compute("hestia.ssr.atrous2.pipe", "cs_ssr_atrous_2", &resolve_layout);
+        let atrous_4_pipe = make_compute("hestia.ssr.atrous4.pipe", "cs_ssr_atrous_4", &resolve_layout);
 
         let comp_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ssr.comp.layout"),
@@ -394,6 +407,9 @@ impl SsrPass {
             hiz_down_pipe,
             trace_pipe,
             resolve_pipe,
+            atrous_1_pipe,
+            atrous_2_pipe,
+            atrous_4_pipe,
             composite_pipe,
             sampler,
             _dummy_planar: dummy_planar,
@@ -402,7 +418,13 @@ impl SsrPass {
             glass_bind: None,
             history_index: 0,
             last_resolved: 0,
+            spatial_denoise_enabled: true,
         }
+    }
+
+    /// Controla o filtro à-trous de 3 níveis para reflexos em rugosidade média (A/B em benchmarks).
+    pub fn set_spatial_denoise(&mut self, enabled: bool) {
+        self.spatial_denoise_enabled = enabled;
     }
 
     /// Bytes de GPU alocados pelas texturas do SSR (0 quando ainda não alocado).
@@ -505,6 +527,8 @@ impl SsrPass {
         };
         let raw = make_trace_tex("hestia.ssr.raw");
         let raw_view = raw.create_view(&wgpu::TextureViewDescriptor::default());
+        let scratch = make_trace_tex("hestia.ssr.scratch");
+        let scratch_view = scratch.create_view(&wgpu::TextureViewDescriptor::default());
         let h0 = make_trace_tex("hestia.ssr.hist0");
         let h1 = make_trace_tex("hestia.ssr.hist1");
         let hv0 = h0.create_view(&wgpu::TextureViewDescriptor::default());
@@ -517,7 +541,7 @@ impl SsrPass {
         for l in 0..hiz_levels {
             bytes += texture_bytes_for(SSR_HIZ_FORMAT, (trace_w >> l).max(1), (trace_h >> l).max(1));
         }
-        bytes += 3 * texture_bytes_for(SSR_COLOR_FORMAT, trace_w, trace_h);
+        bytes += 4 * texture_bytes_for(SSR_COLOR_FORMAT, trace_w, trace_h);
 
         let glass_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.ssr.glass.bind"),
@@ -676,8 +700,54 @@ impl SsrPass {
             })
         };
         let resolve_binds = [make_resolve_bind(0, 1), make_resolve_bind(1, 0)];
+        let make_atrous_bind = |label: &'static str, src: &wgpu::TextureView, dst: &wgpu::TextureView| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout: &self.resolve_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(src),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(src),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&targets.gbuffer_depth_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&targets.gbuffer_normal_rough.view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&targets.gbuffer_velocity.view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::TextureView(dst),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 7,
+                        resource: wgpu::BindingResource::TextureView(&targets.gbuffer_ext.view),
+                    },
+                ],
+            })
+        };
+        let atrous_1_binds = [
+            make_atrous_bind("ssr.atrous1.h0", &history_views[0], &raw_view),
+            make_atrous_bind("ssr.atrous1.h1", &history_views[1], &raw_view),
+        ];
+        let atrous_2_bind = make_atrous_bind("ssr.atrous2", &raw_view, &scratch_view);
+        let atrous_4_bind = make_atrous_bind("ssr.atrous4", &scratch_view, &raw_view);
 
-        let make_comp_bind = |idx: usize| {
+        let make_comp_bind = |view: &wgpu::TextureView| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("hestia.ssr.comp.bind.cached"),
                 layout: &self.comp_layout,
@@ -692,7 +762,7 @@ impl SsrPass {
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&history_views[idx]),
+                        resource: wgpu::BindingResource::TextureView(view),
                     },
                     wgpu::BindGroupEntry {
                         binding: 3,
@@ -705,7 +775,8 @@ impl SsrPass {
                 ],
             })
         };
-        let comp_no_planar_binds = [make_comp_bind(0), make_comp_bind(1)];
+        let comp_no_planar_binds = [make_comp_bind(&history_views[0]), make_comp_bind(&history_views[1])];
+        let comp_raw_no_planar_bind = make_comp_bind(&raw_view);
 
         self.glass_bind = Some(glass_bind);
         self.history_index = 0;
@@ -725,6 +796,8 @@ impl SsrPass {
             hiz_full_view,
             raw,
             raw_view,
+            scratch,
+            scratch_view,
             history: [h0, h1],
             history_views,
             color_down_binds,
@@ -732,7 +805,11 @@ impl SsrPass {
             hiz_down_binds,
             trace_bind,
             resolve_binds,
+            atrous_1_binds,
+            atrous_2_bind,
+            atrous_4_bind,
             comp_no_planar_binds,
+            comp_raw_no_planar_bind,
             bytes,
         });
     }
@@ -808,6 +885,7 @@ impl SsrPass {
                 depth_or_array_layers: 1,
             },
         );
+        let run_atrous = !params.full_res && self.spatial_denoise_enabled;
         {
             let mut cpass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("ssr.color_and_hiz"),
@@ -842,17 +920,33 @@ impl SsrPass {
             cpass.set_bind_group(1, &t.trace_bind, &[]);
             cpass.dispatch_workgroups(t.trace_w.div_ceil(SSR_LOCAL_SIZE), t.trace_h.div_ceil(SSR_LOCAL_SIZE), 1);
 
-            // 4. Filtro bilateral + reprojeção temporal ping-pong.
+            // 4. Filtro bilateral + reprojeção temporal ping-pong + 3 níveis à-trous em rugosidade média.
             let prev_idx = self.history_index;
             let dst_idx = 1 - prev_idx;
             cpass.set_pipeline(&self.resolve_pipe);
             cpass.set_bind_group(1, &t.resolve_binds[prev_idx], &[]);
             cpass.dispatch_workgroups(t.trace_w.div_ceil(SSR_LOCAL_SIZE), t.trace_h.div_ceil(SSR_LOCAL_SIZE), 1);
+            if run_atrous {
+                let wg_x = t.trace_w.div_ceil(SSR_LOCAL_SIZE);
+                let wg_y = t.trace_h.div_ceil(SSR_LOCAL_SIZE);
+                cpass.set_pipeline(&self.atrous_1_pipe);
+                cpass.set_bind_group(1, &t.atrous_1_binds[dst_idx], &[]);
+                cpass.dispatch_workgroups(wg_x, wg_y, 1);
+
+                cpass.set_pipeline(&self.atrous_2_pipe);
+                cpass.set_bind_group(1, &t.atrous_2_bind, &[]);
+                cpass.dispatch_workgroups(wg_x, wg_y, 1);
+
+                cpass.set_pipeline(&self.atrous_4_pipe);
+                cpass.set_bind_group(1, &t.atrous_4_bind, &[]);
+                cpass.dispatch_workgroups(wg_x, wg_y, 1);
+            }
             self.history_index = dst_idx;
             self.last_resolved = dst_idx;
         }
 
         // 5. Composição seletiva (`LoadOp::Load` + `discard` em pixels sem SSR/espelho) sobre `targets.hdr`.
+        let resolved_view = if run_atrous { &t.raw_view } else { &t.history_views[self.last_resolved] };
         let comp_dynamic = planar_view.map(|planar| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("hestia.ssr.comp.bind"),
@@ -868,7 +962,7 @@ impl SsrPass {
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&t.history_views[self.last_resolved]),
+                        resource: wgpu::BindingResource::TextureView(resolved_view),
                     },
                     wgpu::BindGroupEntry {
                         binding: 3,
@@ -881,7 +975,11 @@ impl SsrPass {
                 ],
             })
         });
-        let comp_bind = comp_dynamic.as_ref().unwrap_or(&t.comp_no_planar_binds[self.last_resolved]);
+        let comp_bind = comp_dynamic.as_ref().unwrap_or(if run_atrous {
+            &t.comp_raw_no_planar_bind
+        } else {
+            &t.comp_no_planar_binds[self.last_resolved]
+        });
         let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("ssr-composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
