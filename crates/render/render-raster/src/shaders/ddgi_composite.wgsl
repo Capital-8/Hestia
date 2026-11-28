@@ -116,6 +116,10 @@ fn sh9_basis_comp(n: vec3<f32>) -> array<f32, 9> {
     );
 }
 
+// Ficha W66: o piso de preenchimento SH de céu é multiplicado pela **visibilidade do céu** do
+// frame (`frame.lighting.y`): 1 no exterior, 0,12 num interior fechado. Sem isto o céu entrava em
+// todo pixel sem sonda válida e achava a luz ambiente do cômodo (véu leitoso de dia). As sondas já
+// vêm ocluídas pela geometria, então o fator só toca o fallback.
 fn sh9_fallback(bent: vec3<f32>) -> vec3<f32> {
     let basis = sh9_basis_comp(bent);
     var out = vec3<f32>(0.0);
@@ -123,7 +127,8 @@ fn sh9_fallback(bent: vec3<f32>) -> vec3<f32> {
         out = out + ambient_sh[k].xyz * basis[k];
     }
     let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
-    return (max(out, vec3<f32>(0.0)) / PI + vec3<f32>(0.008, 0.011, 0.018) * night) * ddgi.params.w;
+    let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
+    return (max(out, vec3<f32>(0.0)) / PI + vec3<f32>(0.008, 0.011, 0.018) * night) * ddgi.params.w * sky_visibility;
 }
 
 fn volume_fade(rel: vec3<f32>) -> f32 {

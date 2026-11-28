@@ -37,10 +37,13 @@ use render_core::validate::SceneWarning;
 use render_core::{Bvh, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_post::bloom::{BloomInputs, BloomOutputs, BloomPass, BloomPlan};
 use render_post::dof::{DofInputs, DofOutputs, DofParams, DofPass};
-use render_post::exposure_cpu::{auto_exposure_adapting_mode, mode_bias_ev, mode_ev_limit};
+use render_post::exposure_cpu::{auto_exposure_adapting_mode_capped, mode_bias_ev, mode_ev_limit};
 use render_post::grade::{GradeInputs, GradeOutputs, GradeParams, GradePass};
 use render_post::motion_blur::{MotionBlurInputs, MotionBlurOutputs, MotionBlurParams, MotionBlurPass};
-use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M, TAA_HALTON_SAMPLES};
+use render_post::params::{
+    EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_INTERIOR_APPLIED_EV_LIMIT, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M,
+    TAA_HALTON_SAMPLES,
+};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::ddgi::DdgiTraceInputs;
@@ -180,6 +183,21 @@ pub const fn frame_settling(clouds: bool, exposure: bool, temporal_warmup: u32) 
 fn exposure_ev_limit_for(mode: render_core::settings::ExposureMode, daylight: f32) -> f32 {
     let base = EXPOSURE_NIGHT_EV_LIMIT + (EXPOSURE_EV_LIMIT - EXPOSURE_NIGHT_EV_LIMIT) * daylight;
     mode_ev_limit(mode, base)
+}
+
+/// Elevação de dia (rampa 0–1) a partir da qual um interior fechado recebe o tratamento de céu e o
+/// teto de EV de interior (ficha W66). Abaixo disto a cena é crepúsculo/noite e fica como estava.
+// fonte: ficha W66 (2026-11-27) — `daylight` já interpola do teto noturno ao diurno; 0,5 separa dia de noite.
+const INTERIOR_DAYLIGHT_MIN: f32 = 0.5;
+
+/// Teto de clareamento do EV aplicado num interior fechado de dia; `0` desliga (ficha W66).
+#[must_use]
+fn exposure_ev_cap_for(interior_day: bool) -> f32 {
+    if interior_day {
+        EXPOSURE_INTERIOR_APPLIED_EV_LIMIT
+    } else {
+        0.0
+    }
 }
 
 /// W65: EV que a captura congela no primeiro quadro. O EV do pedido vence; sem ele, vale o último
@@ -1816,6 +1834,28 @@ impl FrameGraph {
         let point_light_count = light_packs.point.lights.len() as u32;
         let shadow_light_count = light_packs.shadow.len() as u32;
 
+        // Ficha W66: a câmera está dentro de um volume fechado? Seis raios de eixo contra as caixas
+        // do projeto (o chão sintético não conta como face). Num cômodo fechado os termos de céu não
+        // podem iluminar como se fossem exterior (véu) e a auto-exposição não clareia além do teto.
+        // Tudo puro e determinístico: `render_raster::interior`.
+        let enclosure_faces = render_raster::interior::enclosure_faces(
+            [camera.position.x, camera.position.y, camera.position.z],
+            upload
+                .entities
+                .iter()
+                .filter(|entity| entity.id != GROUND_ENTITY_ID)
+                .map(|entity| entity.bounds_world),
+        );
+        // Noite: a cena noturna já está calibrada (W46/W52) e não usa o céu — mantém a visibilidade
+        // de céu aberto e não recebe o teto de EV.
+        let interior_day = enclosure_faces >= render_raster::interior::INTERIOR_MIN_FACES && daylight >= INTERIOR_DAYLIGHT_MIN;
+        let sky_visibility_for_frame = if interior_day {
+            render_raster::interior::sky_visibility_factor(enclosure_faces)
+        } else {
+            1.0
+        };
+        let exposure_ev_cap = exposure_ev_cap_for(interior_day);
+
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
         // W26b: o chão sintético não entra como caster nem no AABB do volume: é auxiliar de
@@ -1898,12 +1938,7 @@ impl FrameGraph {
             sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
             sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
             depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
-            lighting: [
-                AMBIENT_STRENGTH,
-                settings.atmosphere.exposure.ev as f32,
-                0.0,
-                (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0),
-            ],
+            lighting: [AMBIENT_STRENGTH, sky_visibility_for_frame, 0.0, (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0)],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
             jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
@@ -1974,6 +2009,8 @@ impl FrameGraph {
             self.exposure.update(&self.gpu.queue, {
                 let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
                 params.ev_limit = exposure_ev_limit;
+                // W66: interior fechado de dia não clareia além do teto do EV aplicado.
+                params.ev_cap = exposure_ev_cap;
                 params
             });
         }
@@ -2888,7 +2925,7 @@ impl FrameGraph {
         let exposure_settling = !still
             && auto_exposure
             && exposure_readback.is_none_or(|(ev, log2_mean)| {
-                auto_exposure_adapting_mode(
+                auto_exposure_adapting_mode_capped(
                     ev,
                     log2_mean,
                     settings.atmosphere.exposure.target as f32,
@@ -2896,6 +2933,7 @@ impl FrameGraph {
                     exposure_ev_limit,
                     EXPOSURE_SETTLE_EV,
                     mode_bias_ev(exposure_mode),
+                    exposure_ev_cap,
                 )
             });
         let gi_settling = ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling);
@@ -3293,6 +3331,17 @@ mod tests {
         assert_eq!(exposure_ev_limit_for(ExposureMode::Interior, 1.0), 3.0);
         assert_eq!(exposure_ev_limit_for(ExposureMode::Interior, 0.0), 1.0);
         assert_eq!(exposure_ev_limit_for(ExposureMode::Manual, 1.0), 5.0);
+    }
+
+    #[test]
+    fn teto_do_ev_aplicado_no_interior_de_dia_tem_literais() {
+        // W66: interior fechado de dia limita o EV aplicado a 3 stops; noite/exterior não têm teto.
+        assert_eq!(exposure_ev_cap_for(true), 3.0);
+        assert_eq!(exposure_ev_cap_for(false), 0.0);
+        assert_eq!(INTERIOR_DAYLIGHT_MIN, 0.5);
+        // O teto de EV aplicado é o mesmo número do teto de compensação do modo interior (W52).
+        assert_eq!(render_post::params::EXPOSURE_INTERIOR_APPLIED_EV_LIMIT, 3.0);
+        assert_eq!(render_post::params::EXPOSURE_INTERIOR_EV_LIMIT, 3.0);
     }
 
     /// W65: o EV da captura é o do pedido (a prévia no clique); sem ele, o último EV da prévia do

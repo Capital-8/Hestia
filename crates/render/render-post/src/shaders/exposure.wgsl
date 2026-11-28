@@ -10,6 +10,7 @@
 // log2 é entre os percentis `pct_low` (0,40) e `pct_high` (0,90 — rejeita altas luzes);
 // `ev_alvo = log2(alvo/L̄) − ev`, limitado e depois somado a `key_offset` e ao viés do modo;
 // multiplicador `2^ev_alvo / calibração` (igual a `1/(1,2·2^EV)` com `EV = −ev_alvo`).
+// Ficha W66: no interior de dia o EV-alvo final é limitado ao teto `ev_cap` (0 desliga).
 // Pixels com canal NaN/inf ou L ≤ 0 não contam.
 
 const BINS: u32 = 64u;
@@ -34,7 +35,8 @@ struct ExParams {
     bias: f32,
     center_sigma: f32,
     center_weight_scale: f32,
-    reserved: f32,
+    // Teto do EV aplicado (magnitude, stops) no interior de dia (W66); 0 = sem teto.
+    ev_cap: f32,
 };
 
 @group(0) @binding(0) var<uniform> ex: ExParams;
@@ -175,7 +177,10 @@ fn solve_main() {
         let p_high = percentile_log2(ex.pct_high, total, lmin, lmax);
         log2_mean = (p_low + p_high) * 0.5;
     }
-    let ev_alvo = clamp(log2(ex.target_lum) - log2_mean - ex.ev, -ex.ev_limit, ex.ev_limit) + ex.key_offset + ex.bias;
+    let ev_alvo_bruto = clamp(log2(ex.target_lum) - log2_mean - ex.ev, -ex.ev_limit, ex.ev_limit) + ex.key_offset + ex.bias;
+    // W66: teto do clareamento do EV **aplicado** no interior de dia (0 = sem teto). Depois do
+    // desvio de calibração e do viés — é o valor final que o tonemap recebe (`EV = −ev_alvo`).
+    let ev_alvo = select(ev_alvo_bruto, min(ev_alvo_bruto, ex.ev_cap), ex.ev_cap > 0.0);
     let wanted = exp2(ev_alvo) / ex.calibration;
 
     var m = wanted;

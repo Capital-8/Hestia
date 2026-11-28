@@ -58,6 +58,17 @@ pub const EXPOSURE_INTERIOR_BIAS_EV: f32 = 1.0;
 // spec: ficha W52 (2026-11-26) — modo interior = teto de compensação menor.
 pub const EXPOSURE_INTERIOR_EV_LIMIT: f32 = 3.0;
 
+/// Teto de **clareamento** do EV aplicado, em stops: a auto-exposição deixa de clarear além disto
+/// quando a câmera está dentro de um volume fechado (ficha W66). Diferente do
+/// [`EXPOSURE_INTERIOR_EV_LIMIT`] (que limita só a compensação da cena e, com o desvio de calibração
+/// de 1,34 e o viés de 1,0, ainda chegava a 5,34 EV aplicados), este vale para o EV final.
+// spec: ficha W66 (2026-11-27) §Causa (exposição) — `v3-cena1` (casa fechada, 14h20) aplicava −5,2 EV e saía como véu;
+// `v3i-cena1` com −4 EV ainda estava chapada. 3,0 = mesmo teto do modo interior (W52), 2,2 stops
+// abaixo do medido e 3,34 abaixo do máximo do auto (+5 de compensação +1,34 de calibração),
+// devolvendo faixa para o gradiente janela→fundo; a oclusão de céu de 12 % já tira o véu.
+// spec: ficha W66 (2026-11-27) §Causa (exposição) — teto de 3,0 EV aplicados no interior fechado.
+pub const EXPOSURE_INTERIOR_APPLIED_EV_LIMIT: f32 = 3.0;
+
 /// Assimetria da adaptação: se a cena clareia (exposição-alvo menor), a retenção vira `a^3,75`.
 // spec: SPEC-ATMOSFERA-V2 §5.2 — `a ← a^3,75` quando o alvo escurece a exposição (olho mais lento ao clarear).
 pub const EXPOSURE_ASYMMETRY: f32 = 3.75;

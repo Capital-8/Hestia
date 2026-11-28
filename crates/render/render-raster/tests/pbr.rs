@@ -263,7 +263,7 @@ impl Rig {
             sky_zenith,
             sky_horizon,
             depth_ab: [depth_a, depth_b, 0.0, 0.0],
-            lighting: [AMBIENT_STRENGTH, 0.0, 0.0, 0.0],
+            lighting: [AMBIENT_STRENGTH, 1.0, 0.0, 0.0],
             screen: [self.width as f32, self.height as f32, 1.0 / self.width as f32, 1.0 / self.height as f32],
             prev_view_proj: uniform_matrix(&view_projection),
             jitter: [0.0; 4],

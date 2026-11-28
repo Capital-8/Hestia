@@ -247,10 +247,28 @@ pub fn auto_exposure_adapting(applied_ev: f32, log2_mean: Option<f32>, target: f
 /// Como [`auto_exposure_adapting`], somando o viés do modo (`mode_bias_ev`) ao alvo aplicado.
 #[must_use]
 pub fn auto_exposure_adapting_mode(applied_ev: f32, log2_mean: Option<f32>, target: f32, manual_ev: f32, limit: f32, threshold: f32, bias: f32) -> bool {
+    auto_exposure_adapting_mode_capped(applied_ev, log2_mean, target, manual_ev, limit, threshold, bias, 0.0)
+}
+
+/// Como [`auto_exposure_adapting_mode`], com o teto do EV aplicado (ficha W66). O sinal de
+/// convergência precisa usar exatamente o mesmo alvo que o passe aplica, senão a prévia nunca assenta
+/// num interior com o teto ativo.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn auto_exposure_adapting_mode_capped(
+    applied_ev: f32,
+    log2_mean: Option<f32>,
+    target: f32,
+    manual_ev: f32,
+    limit: f32,
+    threshold: f32,
+    bias: f32,
+    cap: f32,
+) -> bool {
     if log2_mean.is_none() {
         return false;
     }
-    let target_ev = ev_alvo_limitado(log2_mean, target, manual_ev, limit) + EXPOSURE_KEY_OFFSET_STOPS + bias;
+    let target_ev = calibrated_ev_alvo_mode_capped(log2_mean, target, manual_ev, limit, bias, cap);
     (applied_ev + target_ev).abs() > threshold
 }
 
@@ -294,13 +312,29 @@ pub fn solve(histogram: &Histogram, target: f32, ev: f32, previous: Option<f32>,
 /// [`mode_ev_limit`]. A medição (`Histogram`) já é ponderada ao centro e sem a cauda superior.
 #[must_use]
 pub fn solve_mode(histogram: &Histogram, target: f32, ev: f32, previous: Option<f32>, retention: f32, mode: ExposureMode, limit: f32) -> ExposureSolve {
+    solve_mode_capped(histogram, target, ev, previous, retention, mode, limit, 0.0)
+}
+
+/// Como [`solve_mode`], com o teto do EV aplicado (ficha W66). `cap = 0` mantém o caminho anterior.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn solve_mode_capped(
+    histogram: &Histogram,
+    target: f32,
+    ev: f32,
+    previous: Option<f32>,
+    retention: f32,
+    mode: ExposureMode,
+    limit: f32,
+    cap: f32,
+) -> ExposureSolve {
     let log2_mean = histogram.log2_mean();
     let bias = mode_bias_ev(mode);
     if histogram.total() == 0 {
-        let held = previous.unwrap_or_else(|| multiplier_of_ev_alvo(calibrated_ev_alvo_mode(None, target, ev, limit, bias)));
+        let held = previous.unwrap_or_else(|| multiplier_of_ev_alvo(calibrated_ev_alvo_mode_capped(None, target, ev, limit, bias, cap)));
         return finish(held, None);
     }
-    let wanted = multiplier_of_ev_alvo(calibrated_ev_alvo_mode(log2_mean, target, ev, limit, bias));
+    let wanted = multiplier_of_ev_alvo(calibrated_ev_alvo_mode_capped(log2_mean, target, ev, limit, bias, cap));
     finish(adapt(wanted, previous, retention), log2_mean)
 }
 
@@ -308,6 +342,25 @@ pub fn solve_mode(histogram: &Histogram, target: f32, ev: f32, previous: Option<
 #[must_use]
 pub fn calibrated_ev_alvo_mode(log2_mean: Option<f32>, target: f32, ev: f32, limit: f32, bias: f32) -> f32 {
     ev_alvo_limitado(log2_mean, target, ev, limit) + EXPOSURE_KEY_OFFSET_STOPS + bias
+}
+
+/// Teto de **clareamento** do EV aplicado (ficha W66): limita o EV-alvo final positivo, já com o
+/// desvio de calibração e o viés do modo. `cap <= 0` desliga (caminho anterior, bit a bit). O lado
+/// de escurecer continua livre: `cap = 3` garante `EV aplicado >= −3` (nunca clareia mais de 3
+/// stops), mas uma cena a ponto de estourar ainda pode ser escurecida o quanto precisar.
+#[must_use]
+pub fn apply_ev_cap(ev_alvo: f32, cap: f32) -> f32 {
+    if cap > 0.0 {
+        ev_alvo.min(cap)
+    } else {
+        ev_alvo
+    }
+}
+
+/// Como [`calibrated_ev_alvo_mode`], com o teto do EV aplicado (W66).
+#[must_use]
+pub fn calibrated_ev_alvo_mode_capped(log2_mean: Option<f32>, target: f32, ev: f32, limit: f32, bias: f32, cap: f32) -> f32 {
+    apply_ev_cap(calibrated_ev_alvo_mode(log2_mean, target, ev, limit, bias), cap)
 }
 
 fn finish(multiplier: f32, log2_mean: Option<f32>) -> ExposureSolve {
@@ -530,6 +583,37 @@ mod tests {
         assert_eq!(mode_ev_limit(ExposureMode::Manual, 5.0), 5.0);
         // A noite já reduz o limite; o interior nunca o aumenta.
         assert_eq!(mode_ev_limit(ExposureMode::Interior, 1.0), 1.0);
+    }
+
+    #[test]
+    fn teto_do_ev_aplicado_no_interior_tem_literais() {
+        let retention = retention(2.0, EXPOSURE_FRAME_DT_S);
+        let dark = Histogram::from_pixels(&[[0.0001, 0.0001, 0.0001]; 16]);
+        // Sem teto: 5 EV de compensação + 1,34 de calibração ⇒ EV −6,34 (teste anterior).
+        // Com teto de 3,0 EV no EV aplicado: EV −3,0 e multiplicador 2^3/1,2 = 6,6667 (literais).
+        let capped = solve_mode_capped(&dark, 0.18, 0.0, None, retention, ExposureMode::Auto, 5.0, 3.0);
+        assert!((capped.ev + 3.0).abs() <= EPS_EV, "EV {}", capped.ev);
+        assert!((capped.multiplier - 6.666_667).abs() <= 1e-4, "m {}", capped.multiplier);
+        // O viés do interior (+1) não vence o teto do EV aplicado.
+        let interior = solve_mode_capped(&dark, 0.18, 0.0, None, retention, ExposureMode::Interior, 5.0, 3.0);
+        assert!((interior.ev + 3.0).abs() <= EPS_EV, "EV {}", interior.ev);
+        // Cena no alvo: 1,34 de calibração fica abaixo do teto, nada muda.
+        let neutral = Histogram::from_pixels(&[[0.18, 0.18, 0.18]; 16]);
+        assert!((solve_mode_capped(&neutral, 0.18, 0.0, None, retention, ExposureMode::Auto, 5.0, 3.0).ev + 1.34).abs() <= EPS_EV);
+        // `cap = 0` desliga: comportamento anterior (EV −6,34).
+        assert!((solve_mode_capped(&dark, 0.18, 0.0, None, retention, ExposureMode::Auto, 5.0, 0.0).ev + 6.34).abs() <= EPS_EV);
+
+        // Função pura do teto: só o lado de clarear é limitado; escurecer segue livre.
+        assert_eq!(apply_ev_cap(5.2, 3.0), 3.0);
+        assert_eq!(apply_ev_cap(-9.0, 3.0), -9.0);
+        assert_eq!(apply_ev_cap(1.34, 3.0), 1.34);
+        assert_eq!(apply_ev_cap(5.2, 0.0), 5.2, "cap 0 desliga");
+
+        // Convergência: com o teto, o EV aplicado assenta em −3,0 (não em −6,34).
+        assert!(!auto_exposure_adapting_mode_capped(-3.0, Some(-13.287_712), 0.18, 0.0, 5.0, 0.05, 0.0, 3.0));
+        assert!(auto_exposure_adapting_mode_capped(-3.34, Some(-13.287_712), 0.18, 0.0, 5.0, 0.05, 0.0, 3.0));
+        // Sem o teto, o mesmo quadro continua querendo −6,34.
+        assert!(auto_exposure_adapting_mode_capped(-3.0, Some(-13.287_712), 0.18, 0.0, 5.0, 0.05, 0.0, 0.0));
     }
 
     #[test]

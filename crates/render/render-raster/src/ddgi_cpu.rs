@@ -269,6 +269,9 @@ fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
 /// `crush` e normalização. Quando o peso final de todas some, usa a média das sondas **de frente**
 /// (sem o Chebyshev, a luz rebatida do lado de dentro da laje); sem nenhuma, devolve `sky_fallback`
 /// (o preenchimento SH de céu) em vez de preto — é a regra que impede a face de baixo de apagar.
+///
+/// Atalho com o céu aberto (`sky_visibility = 1`, o mesmo de [`sky_fallback`] sem oclusão): é o
+/// caminho externo e o que os testes de W37/W64 exercitam.
 #[must_use]
 pub fn composite_irradiance(
     sample_pos: [f32; 3],
@@ -277,6 +280,24 @@ pub fn composite_irradiance(
     grid: &DdgiGrid,
     probes: &[ProbeSample; 8],
     sky_fallback: [f32; 3],
+) -> [f32; 3] {
+    composite_irradiance_sky(sample_pos, normal, geom_normal, grid, probes, sky_fallback, 1.0)
+}
+
+/// Como [`composite_irradiance`], com a visibilidade do céu do frame no piso de preenchimento.
+///
+/// Ficha W66: o preenchimento SH de céu entrava **sem oclusão** em todo pixel sem sonda válida; num
+/// interior fechado isso vira luz ambiente constante (véu). `sky_visibility` (1 no exterior, 0,12
+/// num cômodo fechado) multiplica só esse piso — as sondas já vêm ocluídas pela geometria.
+#[must_use]
+pub fn composite_irradiance_sky(
+    sample_pos: [f32; 3],
+    normal: [f32; 3],
+    geom_normal: [f32; 3],
+    grid: &DdgiGrid,
+    probes: &[ProbeSample; 8],
+    sky_fallback: [f32; 3],
+    sky_visibility: f32,
 ) -> [f32; 3] {
     let rel: [f32; 3] = std::array::from_fn(|axis| (sample_pos[axis] - grid.origin[axis]) / grid.spacing[axis]);
     let base: [i32; 3] = std::array::from_fn(|axis| (rel[axis].floor() as i32).clamp(0, grid.counts[axis] as i32 - 2));
@@ -332,7 +353,8 @@ pub fn composite_irradiance(
         if front_w > 1e-6 {
             return [front_sum[0] / front_w, front_sum[1] / front_w, front_sum[2] / front_w];
         }
-        return sky_fallback;
+        let visibility = sky_visibility.clamp(0.0, 1.0);
+        return [sky_fallback[0] * visibility, sky_fallback[1] * visibility, sky_fallback[2] * visibility];
     }
     [sum[0] / sum_w, sum[1] / sum_w, sum[2] / sum_w]
 }
@@ -565,6 +587,37 @@ mod tests {
             probe.active = false;
             probe.irradiance = [0.0, 0.0, 0.0];
         }
+        assert_eq!(composite_irradiance(point, normal, normal, &grid, &probes, fallback), fallback);
+    }
+
+    /// W66: o piso de céu só entra ponderado pela visibilidade do céu. Num interior fechado
+    /// (0,12) ele não vira luz ambiente constante; no exterior (1) o resultado é bit a bit o de
+    /// antes (o atalho `composite_irradiance`).
+    #[test]
+    fn piso_de_ceu_respeita_a_visibilidade_do_ceu() {
+        let grid = DdgiGrid {
+            origin: [0.0, 0.0, 0.0],
+            spacing: [1.0, 1.0, 1.0],
+            counts: [2, 2, 2],
+        };
+        let probes = [ProbeSample {
+            position: [0.0, 0.0, 0.0],
+            irradiance: [0.0, 0.0, 0.0],
+            depth_moments: [10.0, 100.0],
+            active: false,
+        }; 8];
+        let point = [0.5, 0.5, 0.5];
+        let normal = [0.0, 0.0, 1.0];
+        let fallback = [1.0, 2.0, 4.0];
+        // Literais: 1,0·0,12; 2,0·0,12; 4,0·0,12.
+        let interior = composite_irradiance_sky(point, normal, normal, &grid, &probes, fallback, 0.12);
+        assert!((interior[0] - 0.12).abs() < 1e-6, "{interior:?}");
+        assert!((interior[1] - 0.24).abs() < 1e-6, "{interior:?}");
+        assert!((interior[2] - 0.48).abs() < 1e-6, "{interior:?}");
+        // Sem visibilidade de céu (pixel totalmente tapado): nenhum preenchimento.
+        assert_eq!(composite_irradiance_sky(point, normal, normal, &grid, &probes, fallback, 0.0), [0.0, 0.0, 0.0]);
+        // Exterior: o atalho sem visibilidade devolve o piso inteiro (comportamento anterior).
+        assert_eq!(composite_irradiance_sky(point, normal, normal, &grid, &probes, fallback, 1.0), fallback);
         assert_eq!(composite_irradiance(point, normal, normal, &grid, &probes, fallback), fallback);
     }
 
