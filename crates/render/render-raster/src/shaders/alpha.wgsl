@@ -58,6 +58,7 @@ struct MaterialGpu {
 @group(3) @binding(2) var<uniform> area_lights_count: AreaLightsCount;
 @group(3) @binding(3) var<storage, read> area_lights: array<GpuAreaLight>;
 @group(3) @binding(4) var light_shadow_mask: texture_2d_array<f32>;
+@group(3) @binding(6) var ies_profiles: texture_2d_array<f32>;
 
 const PI: f32 = 3.14159265358979;
 // spec: SPEC-MATERIAIS-PBR §2.1 — piso de roughness (`params.rs::ROUGHNESS_FLOOR`).
@@ -324,11 +325,12 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
                     if (layer != SHADOW_MASK_NONE && layer < lights_count.count.z) {
                         shadow = textureLoad(light_shadow_mask, coord, i32(layer), 0).r;
                     }
+                    let ies = ies_profile_factor(ies_profiles, sample.l, lights[i].dir_cone.xyz, lights[i].info.w);
                     let half_vec = normalize(sample.l + surf.view);
                     let n_dot_h_l = max(dot(surf.n, half_vec), 0.0);
                     let v_dot_h_l = max(dot(surf.view, half_vec), 0.0);
                     let spec_l = d_ggx(n_dot_h_l, alpha) * v_smith_ggx_correlated(n_dot_ll, surf.n_dot_v, alpha) * f_schlick(v_dot_h_l, surf.f0);
-                    let incident = sample.radiance * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident = sample.radiance * ies * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
                     out = out + diffuse_color * incident + incident * (PI * spec_l);
                 }
             }
@@ -339,7 +341,8 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         for (var i = 0u; i < area_lights_count.count.x; i = i + 1u) {
             let sample = area_light_sample(in.world, surf.n, surf.view, diffuse_color, surf.f0, surf.r_refl, area_lights[i]);
             if (sample.visible) {
-                out = out + (sample.diffuse + sample.specular) * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w);
+                let ies = ies_profile_factor(ies_profiles, sample.l, area_lights[i].dir_halfh.xyz, area_lights[i].info.w);
+                out = out + (sample.diffuse + sample.specular) * ies * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w);
             }
         }
     }
@@ -388,11 +391,12 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
                     if (layer != SHADOW_MASK_NONE && layer < lights_count.count.z) {
                         shadow = textureLoad(light_shadow_mask, coord, i32(layer), 0).r;
                     }
+                    let ies = ies_profile_factor(ies_profiles, sample.l, lights[i].dir_cone.xyz, lights[i].info.w);
                     let half_vec = normalize(sample.l + surf.view);
                     let n_dot_h_l = max(dot(surf.n, half_vec), 0.0);
                     let v_dot_h_l = max(dot(surf.view, half_vec), 0.0);
                     let spec_l = d_ggx(n_dot_h_l, alpha) * v_smith_ggx_correlated(n_dot_ll, surf.n_dot_v, alpha) * f_schlick(v_dot_h_l, surf.f0);
-                    let incident = sample.radiance * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
+                    let incident = sample.radiance * ies * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
                     out = out + diffuse_color * incident + incident * (PI * spec_l);
                 }
             }
@@ -403,7 +407,8 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
         for (var i = 0u; i < area_lights_count.count.x; i = i + 1u) {
             let sample = area_light_sample(in.world, surf.n, surf.view, diffuse_color, surf.f0, surf.r_refl, area_lights[i]);
             if (sample.visible) {
-                out = out + (sample.diffuse + sample.specular) * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w);
+                let ies = ies_profile_factor(ies_profiles, sample.l, area_lights[i].dir_halfh.xyz, area_lights[i].info.w);
+                out = out + (sample.diffuse + sample.specular) * ies * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w);
             }
         }
     }

@@ -562,16 +562,18 @@ impl FrameLights {
         queue.write_buffer(&self.area_count, 0, bytemuck::bytes_of(&counts));
     }
 
-    /// Envia os perfis IES para a textura e carimba `info.w = camada + 1` nas luzes com perfil
-    /// (`0` = sem perfil). Devolve quantas luzes ganharam perfil.
-    ///
-    /// Reescreve os storages do ponto e da área (e as cópias das camadas de sombra) com os registros
-    /// carimbados. Sem nenhum perfil, **não escreve nada** e a cena fica bit a bit a de hoje.
-    pub fn apply_ies(&self, queue: &wgpu::Queue, packs: &mut FrameLightPacks, ies: &IesPack) -> u32 {
+    /// Envia somente a textura de perfis IES (chamado apenas quando o conjunto de perfis muda).
+    pub fn upload_ies_texture(&self, queue: &wgpu::Queue, ies: &IesPack) {
+        if ies.count() > 0 {
+            write_ies_texture(queue, &self._ies, ies);
+        }
+    }
+
+    /// Carimba `info.w = camada + 1` nas luzes com perfil e reescreve apenas os buffers do frame.
+    pub fn stamp_ies(&self, queue: &wgpu::Queue, packs: &mut FrameLightPacks, ies: &IesPack) -> u32 {
         if ies.count() == 0 {
             return 0;
         }
-        write_ies_texture(queue, &self._ies, ies);
         let point = ies_lights::stamp_point_pack(&mut packs.point, ies);
         let area = ies_lights::stamp_area_pack(&mut packs.area, ies);
         if !packs.point.lights.is_empty() {
@@ -593,6 +595,19 @@ impl FrameLights {
             queue.write_buffer(&self.shadow_storage, 0, bytemuck::cast_slice(&packs.shadow));
         }
         (point + area) as u32
+    }
+
+    /// Envia os perfis IES para a textura e carimba `info.w = camada + 1` nas luzes com perfil
+    /// (`0` = sem perfil). Devolve quantas luzes ganharam perfil.
+    ///
+    /// Reescreve os storages do ponto e da área (e as cópias das camadas de sombra) com os registros
+    /// carimbados. Sem nenhum perfil, **não escreve nada** e a cena fica bit a bit a de hoje.
+    pub fn apply_ies(&self, queue: &wgpu::Queue, packs: &mut FrameLightPacks, ies: &IesPack) -> u32 {
+        if ies.count() == 0 {
+            return 0;
+        }
+        self.upload_ies_texture(queue, ies);
+        self.stamp_ies(queue, packs, ies)
     }
 }
 

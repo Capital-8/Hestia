@@ -42,7 +42,7 @@ const GROUND_NORMAL: [f32; 3] = [0.0, 0.0, 1.0];
 /// não se perde. Mesmo critério da máscara de visão (`F2.8`, `PISO-MASCARA.md`).
 #[must_use]
 pub fn casts_shadow(id: &str) -> bool {
-    id != GROUND_ENTITY_ID
+    id != GROUND_ENTITY_ID && !crate::lamp_mesh::is_lamp_entity(id)
 }
 
 /// Resultado de [`ground_plane`]: o que o frame graph deve somar à cena.
@@ -232,6 +232,7 @@ mod tests {
         assert!(casts_shadow("piso"));
         assert!(casts_shadow("terreno"), "terreno do projeto é geometria comum, continua oclusor");
         assert!(casts_shadow("hestia.ground.ref"), "só o id estável do plano sintético fica de fora");
+        assert!(!casts_shadow("__hestia_lamp_s1"), "malha sintética de lâmpada visível não projeta sombra");
     }
 
     #[test]

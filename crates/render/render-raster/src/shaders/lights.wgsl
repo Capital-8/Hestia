@@ -99,7 +99,7 @@ fn light_incident(world_pos: vec3<f32>, light: GpuLight) -> LightSample {
     }
     let l = to_light / dist;
     var cone = 1.0;
-    if ((light.info.x & LIGHT_FLAG_SPOT) != 0u) {
+    if ((light.info.x & LIGHT_FLAG_SPOT) != 0u && light.info.w == 0u) {
         let cos_angle = dot(light.dir_cone.xyz, -l);
         cone = spot_factor(cos_angle, bitcast<f32>(light.info.z), light.dir_cone.w);
         if (!(cone > 0.0)) {

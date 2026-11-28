@@ -152,6 +152,12 @@ impl RenderSettings {
         self.lighting.as_ref().and_then(|lighting| lighting.lamp_halo).unwrap_or(LAMP_HALO_DEFAULT) as f32
     }
 
+    /// Intensidade efetiva de bloom combinando `atmosphere.grade.bloom` com `lighting.lampHalo`.
+    #[must_use]
+    pub fn effective_bloom(&self) -> f32 {
+        (self.atmosphere.grade.bloom * f64::from(self.lamp_halo())).max(0.0) as f32
+    }
+
     /// Ajustes globais efetivos de textura (padrão quando ausente no fio).
     #[must_use]
     pub fn effective_textures(&self) -> TextureSettings {
@@ -1614,5 +1620,19 @@ mod tests {
         assert!(light_fields.contains(&"lighting.lampBrightness"));
         assert!(light_fields.contains(&"lighting.lampHalo"));
         assert_eq!(bad_lights.lamp_brightness(), 5.0);
+
+        let mut halo = RenderSettings::from_json_str(LEGACY_JSON).expect("JSON");
+        halo.atmosphere.grade.bloom = 0.1;
+        assert!((halo.effective_bloom() - 0.1).abs() < 1e-6);
+        halo.lighting = Some(LightingSettings {
+            lamp_halo: Some(0.0),
+            ..LightingSettings::default()
+        });
+        assert_eq!(halo.effective_bloom(), 0.0);
+        halo.lighting = Some(LightingSettings {
+            lamp_halo: Some(2.0),
+            ..LightingSettings::default()
+        });
+        assert!((halo.effective_bloom() - 0.2).abs() < 1e-6);
     }
 }

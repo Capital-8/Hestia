@@ -132,7 +132,10 @@ impl IesPack {
 /// hoje** (`info.w = 0`); tipo `Unsupported` vira [`IES_KIND_NOT_RENDERED`]. Nada é erro.
 #[must_use]
 pub fn resolve_ies(lights: &[SceneLight], profiles: &BTreeMap<String, IesProfile>) -> IesPack {
-    let mut ordered: Vec<&SceneLight> = lights.iter().filter(|light| light.ies.is_some()).collect();
+    let mut ordered: Vec<&SceneLight> = lights
+        .iter()
+        .filter(|light| light.ies.is_some() || light.ies_data.is_some() || light.ies_profile.is_some())
+        .collect();
     // Estável por bytes do id (determinístico; ids são únicos no contrato).
     ordered.sort_by(|a, b| a.id.cmp(&b.id));
 
@@ -423,5 +426,28 @@ TILT=NONE
         assert_eq!(first.count(), 2);
         assert_eq!(first.warnings.len(), 1);
         assert_eq!(first.warnings[0].light_id, "b");
+    }
+
+    #[test]
+    fn resolve_ies_aceita_ies_profile_e_ies_data_inline() {
+        use render_core::scene::IesPreset;
+
+        let mut com_preset = luz("p", LightKind::Spot, 1000.0);
+        com_preset.ies = None;
+        com_preset.ies_profile = Some(IesPreset::WallWasher);
+
+        let mut com_data = luz("d", LightKind::Point, 800.0);
+        com_data.ies = None;
+        com_data.ies_data = Some("IESNA:LM-63-2002\nTILT=NONE\n1 100 1 2 1 1 1 0 0 0\n1 1 1\n0 90\n0\n1000 100\n".to_owned());
+
+        let mut profiles = BTreeMap::new();
+        profiles.insert("p".to_owned(), IesPreset::WallWasher.profile());
+        profiles.insert("d".to_owned(), perfil(RAMPA));
+
+        let pack = resolve_ies(&[com_preset, com_data], &profiles);
+        assert_eq!(pack.count(), 2);
+        assert!(pack.warnings.is_empty());
+        assert_eq!(pack.layer_plus_one("d"), 1);
+        assert_eq!(pack.layer_plus_one("p"), 2);
     }
 }

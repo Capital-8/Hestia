@@ -13,6 +13,8 @@ use crate::upload::{UploadedEntity, Vertex};
 
 /// Shader WGSL do passe transparente com funções de luzes pontuais/spot/área concatenadas.
 pub const ALPHA_SHADER: &str = concat!(
+    include_str!("shaders/ies.wgsl"),
+    "\n",
     include_str!("shaders/lights.wgsl"),
     "\n",
     include_str!("shaders/area_lights.wgsl"),

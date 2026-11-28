@@ -15,6 +15,8 @@ use crate::upload::{UploadedEntity, Vertex};
 
 /// Shader WGSL da cena espelhada concatenado com luzes pontuais/spot e área.
 pub const PLANAR_SHADER: &str = concat!(
+    include_str!("shaders/ies.wgsl"),
+    "\n",
     include_str!("shaders/lights.wgsl"),
     "\n",
     include_str!("shaders/area_lights.wgsl"),

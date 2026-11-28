@@ -608,6 +608,70 @@ impl<'a> Cursor<'a> {
     }
 }
 
+/// Gera um perfil fotométrico normalizado embutido para [`crate::scene::IesPreset`].
+#[must_use]
+pub fn preset_profile(preset: crate::scene::IesPreset) -> IesProfile {
+    use crate::scene::IesPreset;
+    let (vertical_angles, horizontal_angles, candelas, symmetry) = match preset {
+        IesPreset::DownlightOpen => (
+            vec![0.0, 5.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 85.0, 90.0, 105.0, 180.0],
+            vec![0.0],
+            vec![1.0, 0.99, 0.97, 0.91, 0.80, 0.64, 0.45, 0.25, 0.11, 0.03, 0.008, 0.0, 0.0, 0.0],
+            IesSymmetry::Axial,
+        ),
+        IesPreset::SpotNarrow => (
+            vec![0.0, 3.0, 6.0, 10.0, 15.0, 20.0, 25.0, 32.0, 40.0, 55.0, 90.0, 180.0],
+            vec![0.0],
+            vec![1.0, 0.96, 0.85, 0.62, 0.34, 0.14, 0.04, 0.008, 0.0, 0.0, 0.0, 0.0],
+            IesSymmetry::Axial,
+        ),
+        IesPreset::WallWasher => (
+            vec![0.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 75.0, 90.0, 110.0, 180.0],
+            vec![0.0, 45.0, 90.0, 135.0, 180.0],
+            vec![
+                0.55, 0.78, 0.96, 1.00, 0.92, 0.74, 0.50, 0.18, 0.02, 0.0, 0.0, // C0 (parede)
+                0.55, 0.70, 0.82, 0.84, 0.76, 0.60, 0.39, 0.14, 0.015, 0.0, 0.0, // C45
+                0.55, 0.56, 0.54, 0.48, 0.39, 0.28, 0.17, 0.06, 0.005, 0.0, 0.0, // C90
+                0.55, 0.44, 0.34, 0.25, 0.17, 0.11, 0.06, 0.02, 0.0, 0.0, 0.0, // C135
+                0.55, 0.40, 0.28, 0.20, 0.13, 0.08, 0.04, 0.01, 0.0, 0.0, 0.0, // C180
+            ],
+            IesSymmetry::Bilateral,
+        ),
+        IesPreset::Diffuse => (
+            vec![0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0, 110.0, 135.0, 180.0],
+            vec![0.0],
+            vec![1.0, 0.98, 0.93, 0.85, 0.73, 0.57, 0.35, 0.15, 0.04, 0.0],
+            IesSymmetry::Axial,
+        ),
+    };
+    IesProfile {
+        vertical_angles,
+        horizontal_angles,
+        candelas,
+        max_candela_cd: 1.0,
+        symmetry,
+        photometric_type: IesPhotometricType::TypeC,
+        units: IesUnits::Meters,
+        width_m: 0.0,
+        length_m: 0.0,
+        height_m: 0.0,
+        lamp_count: 1,
+        lumens_per_lamp: -1.0,
+        input_watts: 0.0,
+        ballast_factor: 1.0,
+        ballast_lamp_factor: 1.0,
+        candela_multiplier: 1.0,
+    }
+}
+
+impl crate::scene::IesPreset {
+    /// Devolve o perfil fotométrico embutido deste preset.
+    #[must_use]
+    pub fn profile(self) -> IesProfile {
+        preset_profile(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -829,5 +893,24 @@ TILT=INCLUDE
                 max: TAMANHO_MAXIMO_BYTES
             })
         );
+    }
+
+    #[test]
+    fn presets_embutidos_validos_normalizados_e_assimetrico_em_wall_washer() {
+        use crate::scene::IesPreset;
+        for preset in [IesPreset::DownlightOpen, IesPreset::SpotNarrow, IesPreset::WallWasher, IesPreset::Diffuse] {
+            let p = preset_profile(preset);
+            let grid = p.reamostrar(32, 16);
+            assert_eq!(grid.len(), 32 * 16);
+            assert!(grid.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v)));
+            assert!(p.candelas.iter().copied().fold(0.0_f32, f32::max) >= 0.999);
+        }
+        let open = preset_profile(IesPreset::DownlightOpen);
+        let narrow = preset_profile(IesPreset::SpotNarrow);
+        assert!(open.intensidade(30.0, 0.0) > narrow.intensidade(30.0, 0.0));
+        let washer = preset_profile(IesPreset::WallWasher);
+        assert!(washer.intensidade(30.0, 0.0) > washer.intensidade(30.0, 180.0));
+        let diffuse = preset_profile(IesPreset::Diffuse);
+        assert!(diffuse.intensidade(90.0, 0.0) > 0.3);
     }
 }

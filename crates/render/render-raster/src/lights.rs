@@ -214,7 +214,16 @@ fn pack_light(light: &SceneLight, shadow_slot: u32) -> Option<GpuLight> {
         None => derived_range(light.intensity),
     };
     let (axis, cos_outer, cos_inner) = match light.kind {
-        LightKind::Point => ([0.0, 0.0, -1.0], 0.0, 1.0),
+        LightKind::Point => {
+            let axis = light
+                .direction
+                .and_then(|d| {
+                    let len = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
+                    (len.is_finite() && len > 1.0e-6).then_some([d.x / len, d.y / len, d.z / len])
+                })
+                .unwrap_or([0.0, 0.0, -1.0]);
+            (axis, 0.0, 1.0)
+        }
         LightKind::Spot => {
             let direction = light.direction?;
             let length = (direction.x * direction.x + direction.y * direction.y + direction.z * direction.z).sqrt();

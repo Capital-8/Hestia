@@ -74,7 +74,7 @@ impl PassesDePos {
 /// - Motion blur: `lens.motionBlur > 0` (escala global `r_motionblur` da §4.4).
 #[must_use]
 pub fn passes_de_pos(settings: &RenderSettings, tier: Tier) -> PassesDePos {
-    let bloom = settings.atmosphere.grade.bloom > 0.0;
+    let bloom = settings.effective_bloom() > 0.0;
     PassesDePos {
         bloom_down: bloom,
         bloom_up: bloom,
@@ -381,5 +381,29 @@ mod tests {
         for channel in 0..3 {
             assert!((half[channel] - 0.5 * (warm[channel] + 1.0)).abs() < 1e-6, "{half:?}");
         }
+    }
+
+    #[test]
+    fn halo_das_lampadas_escala_bloom_e_desliga_no_zero() {
+        use render_core::settings::LightingSettings;
+
+        let mut settings = settings_neutro();
+        settings.atmosphere.grade.bloom = 0.1;
+        assert!(passes_de_pos(&settings, Tier::Medium).bloom_up);
+        assert!((bloom_plan(&settings).intensity - 0.1).abs() < 1e-6);
+
+        settings.lighting = Some(LightingSettings {
+            lamp_halo: Some(0.0),
+            ..LightingSettings::default()
+        });
+        assert!(!passes_de_pos(&settings, Tier::Medium).bloom_up);
+        assert_eq!(bloom_plan(&settings).intensity, 0.0);
+
+        settings.lighting = Some(LightingSettings {
+            lamp_halo: Some(2.0),
+            ..LightingSettings::default()
+        });
+        assert!(passes_de_pos(&settings, Tier::Medium).bloom_up);
+        assert!((bloom_plan(&settings).intensity - 0.2).abs() < 1e-6);
     }
 }
