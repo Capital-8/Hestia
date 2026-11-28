@@ -140,7 +140,7 @@ impl Rig {
             sky_zenith: [0.0; 4],
             sky_horizon: [0.0; 4],
             depth_ab: [depth_a, depth_b, 0.0, 0.0],
-            lighting: [0.0; 4],
+            lighting: [0.0, 1.0, 0.0, 0.0],
             screen: [side, side, 1.0 / side, 1.0 / side],
             prev_view_proj: uniform_matrix(&view_projection),
             jitter: [0.0; 4],

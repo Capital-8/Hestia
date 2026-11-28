@@ -76,7 +76,9 @@ pub struct FrameUniforms {
     pub sky_horizon: [f32; 4],
     /// `(a, b)` de `z_view = a/(d−b)`, tolerância base da máscara do chão (m) e passos de profundidade (F2.8).
     pub depth_ab: [f32; 4],
-    /// `(ambiente, ev, 0, 0)`.
+    /// `(ambiente, visibilidade do céu, IBL, noite)`.
+    /// `y` (ficha W66): 1 no exterior; `INTERIOR_SKY_VISIBILITY` num interior fechado, onde pondera
+    /// IBL especular, preenchimento SH, névoa de distância e o fallback do DDGI.
     pub lighting: [f32; 4],
     /// `(largura, altura, 1/largura, 1/altura)`.
     pub screen: [f32; 4],

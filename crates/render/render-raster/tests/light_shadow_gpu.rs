@@ -199,7 +199,7 @@ fn parede_entre_a_luz_e_o_plano_bloqueia_a_pontual() {
         sky_zenith: [0.0; 4],
         sky_horizon: [0.0; 4],
         depth_ab: [depth_a, depth_b, 0.0, 0.0],
-        lighting: [0.0; 4],
+        lighting: [0.0, 1.0, 0.0, 0.0],
         screen: [SIDE as f32, SIDE as f32, 1.0 / SIDE as f32, 1.0 / SIDE as f32],
         prev_view_proj: uniform_matrix(&view_projection),
         jitter: [0.0; 4],

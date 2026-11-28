@@ -8,6 +8,11 @@
 // grupo 2 bindings 2-3), multiplicada pelo AO; o reflexo do céu leva oclusão especular de Lagarde.
 // A luz direta do sol não passa pelo AO.
 //
+// W66 (interior de dia): todo termo de céu (SH9 difuso, IBL/reflexo analítico, preenchimento do
+// direto e névoa de distância) é multiplicado por `frame.lighting.y`, a visibilidade do céu do frame
+// (1 no exterior; 0,12 num cômodo fechado — `render_raster::interior`). O GTAO é só de tela e de
+// raio curto, então não ocluía o céu de um cômodo; sem isso o interior saía lavado.
+//
 // F2.3 (PBR direto): `fs_direct` usa GGX + Smith + Schlick com a difusa `albedo·(1−metal)`; metal
 // não tem difusa e reflete a própria cor. `fs_ambient` soma o reflexo do céu analítico (sem o disco
 // solar) pelo envBRDF de Karis. Espelho CPU em `brdf.rs`; números em `params.rs`.
@@ -641,9 +646,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     // (1,0 sem nuvens; nunca um escalar único aplicado à cena inteira).
     let cloud_visibility = cloud_shadow_vis(world);
     let sun_term = frame.sun_color.rgb * (n_dot_l * visibility * cloud_visibility * termination * facing);
+    // Ficha W66: a visibilidade do céu (1 no exterior, 0,12 num interior fechado) pondera todo
+    // preenchimento de céu. A luz direta do sol e as luzes artificiais não passam por ela.
+    let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
     // A irradiância do céu entra só como preenchimento difuso declarado quando GI está desligada
     // (`lighting.x > 0`); com DDGI ligado, o preenchimento global não vaza para interiores fechados.
-    let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * select(0.0, 0.08, frame.lighting.x > 0.0);
+    let sky_fill = textureLoad(sky_irradiance, vec2<i32>(0, 0), 0).rgb * select(0.0, 0.08, frame.lighting.x > 0.0) * sky_visibility;
     // Realce de superfície quase espelhada limitado ao teto do alvo HDR f16 (sem `inf` no HDR).
     let spec_radiance = min(sun_term * (PI * spec_brdf), vec3<f32>(HDR_F16_MAX));
     // W21/W24: clearcoat/subsurface do material (0 nos dois ⇒ `direct` é a expressão de hoje).
@@ -736,9 +744,12 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         direct = min(direct + emissive, vec3<f32>(HDR_F16_MAX));
     }
     // Atenuação atmosférica mínima por distância, para o horizonte não ficar chapado.
+    // Ficha W66: num interior fechado a visibilidade do céu (`lighting.y`) é < 1; a névoa de
+    // distância mistura a cor do horizonte em TODO pixel e, com a auto-exposição clareando, virava
+    // véu. Ela só entra na proporção do céu que o pixel realmente vê.
     let distance = linear_depth(depth);
     let haze = 1.0 - exp(-distance * 0.0025);
-    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.85) * 0.5);
+    let color = mix(direct, frame.sky_horizon.rgb, clamp(haze, 0.0, 0.85) * 0.5 * sky_visibility);
     return vec4<f32>(color, 1.0);
 }
 
@@ -806,7 +817,11 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     // spec: SPEC-MATERIAIS-PBR §2.2 — 1/π aplicado uma única vez (Lambert: albedo/π · E).
     // Noite (`lighting.w` = noite × (LIGHT_NIGHT_BOOST − 1)): luar/brilho do céu fraco e azulado, para o modelo não virar um vazio preto.
     let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
-    let irradiance = sh9_irradiance(bent) / PI + vec3<f32>(0.008, 0.011, 0.018) * night;
+    // Ficha W66: os termos de céu (SH9 difuso, IBL especular, reflexo analítico) chegam sem a
+    // oclusão do cômodo — o GTAO é só de tela e de raio curto. A visibilidade do céu do frame
+    // (1 no exterior; 0,12 num interior fechado) entra neles e NÃO na luz direta/DDGI.
+    let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
+    let irradiance = sh9_irradiance(bent) / PI * sky_visibility + vec3<f32>(0.008, 0.011, 0.018) * night;
     // Intensidade do ambiente da F1 (`lighting.x`), agora multiplicada pela oclusão do GTAO.
     let diffuse = albedo * (1.0 - metalness) * irradiance * frame.lighting.x * ao;
     // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis, com oclusão especular.
@@ -822,7 +837,7 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     let subsurface_weight = ext_subsurface(ext);
     let ibl_on = frame.lighting.z > 0.5;
     // Com DDGI ativo (lighting.x == 0), atenua o IBL de céu aberto conforme a rugosidade (superfícies foscas não vazam céu azul em salas fechadas).
-    let ddgi_spec_scale = select(1.0, (1.0 - roughness) * (1.0 - roughness), frame.lighting.x <= 0.0);
+    let ddgi_spec_scale = select(1.0, (1.0 - roughness) * (1.0 - roughness), frame.lighting.x <= 0.0) * sky_visibility;
     if (!ibl_on && coat_weight == 0.0 && subsurface_weight == 0.0) {
         let sky_reflection = sky_radiance_sem_sol(reflection_dir);
         let specular = sky_reflection * env_brdf_karis(f0, roughness, n_dot_v) * spec_occlusion * ddgi_spec_scale;
@@ -864,7 +879,8 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
             coat_brdf = vec3<f32>(CLEARCOAT_F0 * coat_ab.x + coat_ab.y);
         }
         let attenuation = clamp(1.0 - coat_weight * clearcoat_fresnel(n_dot_v), 0.0, 1.0);
-        let coat = coat_weight * coat_env * coat_brdf * spec_occlusion;
+        // W66: o lóbulo de clearcoat reflete o céu, não a sala — a visibilidade do céu o pondera.
+        let coat = coat_weight * coat_env * coat_brdf * spec_occlusion * sky_visibility;
         diffuse_term = diffuse_term * attenuation;
         specular = specular * attenuation + coat;
     }

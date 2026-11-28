@@ -240,7 +240,9 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     let ext = textureLoad(gbuffer_ext, coord, 0);
     let coat_weight = clamp(ext.r, 0.0, 1.0);
     let ibl_on = frame.lighting.z > 0.5;
-    let ddgi_spec_scale = select(1.0, (1.0 - roughness) * (1.0 - roughness), frame.lighting.x <= 0.0);
+    // Ficha W66: mesma visibilidade do céu do `screen.wgsl`; só os termos de céu a recebem.
+    let sky_visibility = clamp(frame.lighting.y, 0.0, 1.0);
+    let ddgi_spec_scale = select(1.0, (1.0 - roughness) * (1.0 - roughness), frame.lighting.x <= 0.0) * sky_visibility;
 
     var old_spec = vec3<f32>(0.0);
     var brdf_term = vec3<f32>(0.0);

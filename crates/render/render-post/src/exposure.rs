@@ -52,8 +52,8 @@ pub struct ExposureParams {
     pub center_sigma: f32,
     /// Escala inteira do peso central (`EXPOSURE_CENTER_WEIGHT_SCALE`).
     pub center_weight_scale: f32,
-    /// Reservado para manter o uniform em 64 B (múltiplo de 16 do `std140`).
-    pub reserved: f32,
+    /// Teto de clareamento do EV **aplicado** (stops) no interior de dia (ficha W66). `0` desliga.
+    pub ev_cap: f32,
 }
 
 impl ExposureParams {
@@ -78,7 +78,8 @@ impl ExposureParams {
             bias: crate::exposure_cpu::mode_bias_ev(mode),
             center_sigma: EXPOSURE_CENTER_SIGMA,
             center_weight_scale: EXPOSURE_CENTER_WEIGHT_SCALE,
-            reserved: 0.0,
+            // O frame graph liga o teto só no interior de dia (W66); 0 = sem teto.
+            ev_cap: 0.0,
         }
     }
 }
