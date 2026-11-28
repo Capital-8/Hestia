@@ -49,8 +49,8 @@ pub use scene::{
     TextureMapping, TextureSlot, Topology, Visibility, VisibilityMode,
 };
 pub use settings::{
-    Atmosphere, CaptureQuality, Clouds, Exposure, Fog, Grade, Ground, GroundMode, HorizonPlate, PreviewQuality, Quality, QualityLevel, RenderSettings, Shadows,
-    Sky, SkyMode, Skybox, Sun, TextureQuality, Wind,
+    Atmosphere, CaptureQuality, Clouds, EdgesSettings, Exposure, Fog, Grade, Ground, GroundMode, HorizonPlate, PreviewQuality, Quality, QualityLevel,
+    RenderSettings, Shadows, Sky, SkyMode, Skybox, Sun, TextureQuality, Wind,
 };
 pub use validate::{
     has_valid_blake3, is_safe_texture_uri, validate_delta, validate_delta_bytes, validate_mesh_binary, validate_snapshot, validate_snapshot_bytes,

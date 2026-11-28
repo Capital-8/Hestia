@@ -35,6 +35,8 @@ pub mod contact_shadow_cpu;
 pub mod culling;
 pub mod ddgi;
 pub mod ddgi_cpu;
+pub mod edges;
+pub mod edges_cpu;
 pub mod frame_lights;
 pub mod gbuffer;
 pub mod gi_trace;
@@ -81,6 +83,8 @@ pub use contact_shadow::{
 };
 pub use contact_shadow_cpu::{contact_visibility, trace_contact, ContactTrace, Projected};
 pub use culling::{cull, CullResult, Frustum, Plane};
+pub use edges::{EdgesPass, EdgesPrepare, EdgesRun, EdgesUniform, EDGES_FORMAT, EDGES_SHADER};
+pub use edges_cpu::{blend_normal, depth_gate_m, depth_weight, edge_active, edge_radius_px, is_silhouette, normal_weight, tap_weight};
 pub use frame_lights::{
     light_intersects_frustum, select_lights, select_shadow_lights_ranked, FrameLightPacks, FrameLights, LightClass, LightSelection, FRAME_LIGHTS_CAPACITY,
 };

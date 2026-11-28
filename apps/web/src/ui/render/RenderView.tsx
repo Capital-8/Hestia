@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import type { RenderCamera } from '@hestia/plugin-api';
 import {
+  DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_OUTPUT,
   RENDER_DESKTOP_LIMITS,
   localizacaoNaoDefinida,
@@ -245,6 +246,12 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const onResetSection = (section: RenderPanelResetSectionId): void => {
     if (section === 'quality') {
       useRenderView.setState({ panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 } });
+      // W69: o ↺ da seção também restaura o subgrupo de arestas arredondadas (projeto), sem sujar
+      // o arquivo quando ele já está no padrão.
+      const edges = renderOf(editor.project).quality.edges;
+      if (edges && (edges.enabled !== DEFAULT_RENDER_EDGES.enabled || edges.radiusMm !== DEFAULT_RENDER_EDGES.radiusMm)) {
+        editor.store.exec({ type: 'setRender', patch: { quality: { edges: { ...DEFAULT_RENDER_EDGES } } } }, 'rv_panel_title');
+      }
       integracao.atualizarSettings();
       return;
     }

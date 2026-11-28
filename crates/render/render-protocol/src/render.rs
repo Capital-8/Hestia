@@ -385,7 +385,29 @@ pub struct QualitySettings {
     #[serde(rename = "temporalAA")]
     pub temporal_aa: bool,
     pub max_fps: u32,
+    /// Arestas arredondadas (ficha W69): aditivo, ausente = desligado e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edges: Option<EdgesSettings>,
 }
+
+/// Arestas arredondadas no shader (ficha W69). Campos ausentes dentro do objeto usam o padrão
+/// (desligado, 5 mm) para o hash canônico bater entre as bordas.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgesSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_edges_radius_mm")]
+    pub radius_mm: f64,
+}
+
+// spec: ficha W69 §Configuração — raio de fábrica ao ligar as arestas (5 mm).
+const fn default_edges_radius_mm() -> f64 {
+    5.0
+}
+
+// spec: ficha W69 §Configuração — faixa do raio do chanfro em mm (0…30).
+const EDGES_RADIUS_MM_MAX: f64 = 30.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -541,6 +563,9 @@ impl RenderSettings {
         }
         if !matches!(self.quality.max_fps, 0 | 30 | 60) {
             return Err(ProtocolError::invalid_settings("quality.maxFps must be 0, 30 or 60"));
+        }
+        if let Some(edges) = &self.quality.edges {
+            range("quality.edges.radiusMm", edges.radius_mm, 0.0, EDGES_RADIUS_MM_MAX)?;
         }
 
         range("shadows.sharpness", self.shadows.sharpness, 0.0, 1.0)?;

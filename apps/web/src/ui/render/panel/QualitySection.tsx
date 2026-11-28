@@ -8,13 +8,19 @@
 
 import type { ReactElement } from 'react';
 import {
+  DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_SESSION_QUALITY,
+  RENDER_EDGES_LIMITS,
   RENDER_MAX_FPS,
   RENDER_PREVIEW_PRESETS,
+  type ProjectRender,
+  type RenderDeepPartial,
+  type RenderEdgesSettings,
   type RenderMaxFps,
   type RenderPreviewPreset,
 } from '@hestia/model';
 import { t, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
+import { DecimalField } from './DecimalField.tsx';
 import { DisabledRow, SelectField, ToggleField } from './fields.tsx';
 import type { Choice } from './limits.ts';
 
@@ -57,15 +63,29 @@ export const maxFpsOptions = (): Array<Choice<RenderMaxFps>> => {
   }));
 };
 
+/** Cabeçalho de subgrupo dentro da seção (ex.: Arestas arredondadas, W69). */
+function Group({ id, label }: { id: string; label: string }): ReactElement {
+  return (
+    <div className="rp-field-head" data-group={id}>
+      <span className="rp-label">{label}</span>
+    </div>
+  );
+}
+
 export interface QualitySectionProps {
   session: RenderPanelSession;
   advanced: boolean;
+  /** Arestas arredondadas (W69): campo de projeto, não de sessão. */
+  edges: RenderEdgesSettings;
   disabled?: boolean;
   disabledReason?: string;
   onChange: (patch: Partial<RenderPanelSession>) => void;
+  onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
+  /** Prévia contínua dos deslizadores (nunca grava no projeto). */
+  onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function QualitySection({ session, advanced, disabled, disabledReason, onChange }: QualitySectionProps): ReactElement {
+export function QualitySection({ session, advanced, edges, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
   const { t: tr } = useT();
   return (
     <div className="rp-fields">
@@ -124,6 +144,38 @@ export function QualitySection({ session, advanced, disabled, disabledReason, on
           <DisabledRow id="rp-denoise" label="Denoise" reason={tr('render.reason.qualityF6')} />
         </>
       ) : null}
+      <Group id="edges" label={tr('render.quality.edges.group')} />
+      <ToggleField
+        id="rp-edges-enabled"
+        label={tr('render.quality.edges.enabled')}
+        scope="project"
+        checked={edges.enabled}
+        hint={tr('render.quality.edges.enabled.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(enabled) => onCommit({ quality: { edges: { enabled } } }, 'render.undo.edgesEnabled')}
+        onReset={() =>
+          onCommit({ quality: { edges: { enabled: DEFAULT_RENDER_EDGES.enabled } } }, 'render.undo.resetEdgesEnabled')
+        }
+      />
+      <DecimalField
+        id="rp-edges-radius"
+        label={tr('render.quality.edges.radius')}
+        scope="project"
+        value={edges.radiusMm}
+        min={RENDER_EDGES_LIMITS.radiusMmMin}
+        max={RENDER_EDGES_LIMITS.radiusMmMax}
+        step={0.5}
+        unit="mm"
+        hint={tr('render.quality.edges.radius.hint')}
+        disabled={disabled || !edges.enabled}
+        disabledReason={!edges.enabled ? tr('render.quality.edges.disabled') : disabledReason}
+        onCommit={(radiusMm) => onCommit({ quality: { edges: { radiusMm } } }, 'render.undo.edgesRadius')}
+        onPreview={(radiusMm) => onPreview?.({ quality: { edges: { radiusMm } } })}
+        onReset={() =>
+          onCommit({ quality: { edges: { radiusMm: DEFAULT_RENDER_EDGES.radiusMm } } }, 'render.undo.resetEdgesRadius')
+        }
+      />
     </div>
   );
 }

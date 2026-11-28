@@ -220,3 +220,31 @@ describe('um gesto = um comando', () => {
     }
   });
 });
+
+describe('Qualidade — subgrupo Arestas arredondadas (W69)', () => {
+  const withEdges = (enabled: boolean, radiusMm: number): string =>
+    html({
+      render: {
+        ...props().render,
+        quality: { ...DEFAULT_PROJECT_RENDER_QUALITY, edges: { enabled, radiusMm } },
+      },
+    });
+
+  it('mostra o subgrupo e os dois campos na seção Qualidade', () => {
+    const chunk = sectionOf(withEdges(true, 12), 'quality');
+    expect(chunk).toContain('data-group="edges"');
+    expect(chunk).toContain('Arestas arredondadas');
+    expect(chunk).toContain('id="rp-edges-enabled"');
+    expect(chunk).toContain('id="rp-edges-radius"');
+    expect(chunk).toContain('value="12"');
+  });
+
+  it('com o efeito desligado o raio fica desabilitado com o motivo', () => {
+    const chunk = sectionOf(withEdges(false, 5), 'quality');
+    expect(chunk).toContain('id="rp-edges-enabled"');
+    expect(chunk).toContain('Ligue &quot;Arredondar arestas&quot; para ajustar o raio.');
+    // O trilho e o número do raio nascem desabilitados enquanto o liga/desliga está em falso.
+    const radius = chunk.slice(chunk.indexOf('id="rp-edges-radius"'));
+    expect(radius.slice(0, radius.indexOf('rp-unit')).includes('disabled')).toBe(true);
+  });
+});

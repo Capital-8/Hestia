@@ -155,6 +155,17 @@ export interface RenderAtmosphere {
   volumetric?: RenderVolumetricSettings;
 }
 
+/**
+ * Arestas arredondadas no shader (ficha W69): curva a normal de sombreamento perto de arestas vivas
+ * sem mudar a geometria. Aditivo: ausente no arquivo e no fio = desligado, imagem idêntica à atual e
+ * `settingsHash` antigo preservado.
+ */
+export interface RenderEdgesSettings {
+  enabled: boolean;
+  /** Raio do chanfro simulado, em mm (`0…30`). */
+  radiusMm: number;
+}
+
 /** `settings.quality` completo (fio). */
 export interface RenderQualitySettings {
   preview: RenderPreviewPreset;
@@ -165,6 +176,8 @@ export interface RenderQualitySettings {
   denoise: boolean;
   temporalAA: boolean;
   maxFps: RenderMaxFps;
+  /** Arestas arredondadas (W69); ausente = desligado e hash antigo preservado. */
+  edges?: RenderEdgesSettings;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -174,6 +187,8 @@ export interface ProjectRenderQuality {
   textures: RenderTextureQuality;
   capture: RenderQualityPreset;
   denoise: boolean;
+  /** Arestas arredondadas (W69); ausente = desligado. */
+  edges?: RenderEdgesSettings;
 }
 
 export interface RenderShadowsSettings {
@@ -434,6 +449,13 @@ export const RENDER_LENS_LIMITS = {
 } as const;
 /** Valores usados quando o projeto liga o `lens` pela primeira vez (e pelo reset da Câmera). */
 export const DEFAULT_RENDER_LENS: RenderLensSettings = { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 };
+/**
+ * Arestas arredondadas (ficha W69): padrão **desligado** para a imagem ficar idêntica à atual; ao
+ * ligar, o raio de fábrica é 5 mm (chanfro fino de móvel/parede).
+ */
+export const DEFAULT_RENDER_EDGES: RenderEdgesSettings = { enabled: false, radiusMm: 5 };
+/** Faixa do raio do chanfro (W69): 0…30 mm, sem clamp na digitação. */
+export const RENDER_EDGES_LIMITS = { radiusMmMin: 0, radiusMmMax: 30 } as const;
 export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
 export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
 
@@ -801,7 +823,7 @@ function denoiseOf(raw: unknown, path: string, ctx: NormalizeCtx): boolean {
 
 function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx): ProjectRenderQuality {
   const s = objectOf(raw, DEFAULT_PROJECT_RENDER_QUALITY, path, ctx);
-  return {
+  const out: ProjectRenderQuality = {
     ...s,
     atmosphere: enumOf(s.atmosphere, RENDER_QUALITY_LEVELS, 'high', `${path}.atmosphere`, ctx),
     shadows: enumOf(s.shadows, RENDER_QUALITY_LEVELS, 'high', `${path}.shadows`, ctx),
@@ -809,6 +831,20 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
     capture: enumOf(s.capture, RENDER_QUALITY_PRESETS, 'capture', `${path}.capture`, ctx),
     denoise: denoiseOf(s.denoise, `${path}.denoise`, ctx),
   };
+  // W69: bloco aditivo. Ausente continua ausente (hash antigo preservado); presente inválido vira
+  // aviso e some do objeto normalizado, e cada campo interno cai no default com aviso próprio.
+  delete out.edges;
+  if (s.edges !== undefined) {
+    if (!isObject(s.edges)) markInvalid(ctx, `${path}.edges`);
+    else {
+      out.edges = {
+        ...s.edges,
+        enabled: boolOf(s.edges.enabled, DEFAULT_RENDER_EDGES.enabled, `${path}.edges.enabled`, ctx),
+        radiusMm: numOf(s.edges.radiusMm, DEFAULT_RENDER_EDGES.radiusMm, RENDER_EDGES_LIMITS.radiusMmMin, RENDER_EDGES_LIMITS.radiusMmMax, `${path}.edges.radiusMm`, ctx),
+      };
+    }
+  }
+  return out;
 }
 
 function normalizeShadows(raw: unknown, path: string, ctx: NormalizeCtx): RenderShadowsSettings {
@@ -1249,6 +1285,10 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
     shadows: { enabled: render.shadows.enabled, quality: render.shadows.quality, sharpness: render.shadows.sharpness, cloudShadow: render.shadows.cloudShadow },
     ground: { mode: render.ground.mode, color: render.ground.color, roughness: render.ground.roughness },
   };
+  // Aditivo (W69): com o efeito desligado o bloco fica fora do fio, e o hash antigo não muda.
+  if (render.quality.edges?.enabled === true) {
+    settings.quality.edges = { enabled: true, radiusMm: render.quality.edges.radiusMm };
+  }
   // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
   if (render.lens !== undefined) {
     settings.lens = {

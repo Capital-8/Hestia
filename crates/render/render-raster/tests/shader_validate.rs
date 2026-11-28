@@ -3,16 +3,18 @@
 //! o chão lê a profundidade do projeto no grupo 2 e nenhum outro ponto de entrada depende dela.
 
 use render_raster::contact_shadow::{ContactShadowUniform, CONTACT_SHADOW_SHADER};
+use render_raster::edges::{EdgesUniform, EDGES_SHADER};
 use render_raster::gi_trace::{GiUniform, GI_SHADER};
 use render_raster::ground_mask::depth_step_m;
 use render_raster::lights::{GpuLight as GpuLightRecord, LightsCount, LIGHTS_SHADER};
 use render_raster::material::MaterialGpu;
 use render_raster::params::{
-    CONTACT_SHADOW_FADE_START, CONTACT_SHADOW_LOCAL_SIZE, EMISSIVE_GBUFFER_LOG_MAX, GBUFFER_SPECULAR_UNORM, GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_MAX_RADIANCE,
-    GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH, GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR,
-    GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX, LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_BLOCKER_DIST_WEIGHT,
-    SHADOW_CONTACT_FAST_TEXELS, SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE, SHADOW_GEOM_FACING_FADE, SHADOW_GRAZING_FADE_COS, SHADOW_NORMAL_OFFSET_MAX_M,
-    SHADOW_PENUMBRA_MIN_TEXELS, SHADOW_SLOPE_TAN_MAX,
+    CONTACT_SHADOW_FADE_START, CONTACT_SHADOW_LOCAL_SIZE, EDGES_BLEND_STRENGTH, EDGES_DEPTH_FADE_START, EDGES_DEPTH_RADIUS_FACTOR, EDGES_DEPTH_RELATIVE_EPS,
+    EDGES_LOCAL_SIZE, EDGES_NORMAL_FULL_DN, EDGES_NORMAL_MIN_DN, EDGES_RADIUS_MAX_PX, EDGES_TAPS, EMISSIVE_GBUFFER_LOG_MAX, GBUFFER_SPECULAR_UNORM,
+    GI_FAR_LINEAR_M, GI_LOCAL_SIZE, GI_MAX_RADIANCE, GI_ORIGIN_OFFSET_M, GI_ORIGIN_OFFSET_PER_DEPTH, GI_THICKNESS_BASE_M, GI_THICKNESS_PER_DEPTH,
+    GROUND_MASK_DEPTH_STEPS, GROUND_MASK_RECON_REL_ERROR, GROUND_MASK_TOLERANCE_M, LIGHT_CONE_HARD_EDGE_EPS, LIGHT_DERIVED_RANGE_MIN_LUX,
+    LIGHT_MAX_INCIDENT_LUX, LIGHT_TO_RASTER_SCALE, SHADOW_BLOCKER_DIST_WEIGHT, SHADOW_CONTACT_FAST_TEXELS, SHADOW_DENOISE_FAR_M, SHADOW_DENOISE_LOCAL_SIZE,
+    SHADOW_GEOM_FACING_FADE, SHADOW_GRAZING_FADE_COS, SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_PENUMBRA_MIN_TEXELS, SHADOW_SLOPE_TAN_MAX,
 };
 use render_raster::pipeline::{GBUFFER_SHADER, SCREEN_LIGHTS_SHADER, SCREEN_SHADER, SHADOW_SHADER};
 use render_raster::shadow_denoise::{ShadowDenoiseUniform, SHADOW_DENOISE_SHADER};
@@ -39,6 +41,7 @@ fn shaders_do_raster_parseiam_e_validam_na_cpu() {
         ("ao", AO_SHADER),
         ("shadow_denoise", SHADOW_DENOISE_SHADER),
         ("contact_shadow", CONTACT_SHADOW_SHADER),
+        ("edges", EDGES_SHADER),
     ] {
         validate(name, source);
     }
@@ -480,4 +483,39 @@ fn constantes_do_pcss_contact_hardening_batem_com_params_rs() {
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_PENUMBRA_MIN_TEXELS"), SHADOW_PENUMBRA_MIN_TEXELS);
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_CONTACT_FAST_TEXELS"), SHADOW_CONTACT_FAST_TEXELS);
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_BLOCKER_DIST_WEIGHT"), SHADOW_BLOCKER_DIST_WEIGHT);
+}
+
+// --- Arestas arredondadas (W69) ---------------------------------------------------------------
+
+#[test]
+fn edges_parseia_com_um_compute_e_uniform_de_48_bytes() {
+    let (module, _) = validate("edges", EDGES_SHADER);
+    let entries: Vec<(&str, ShaderStage)> = module.entry_points.iter().map(|entry| (entry.name.as_str(), entry.stage)).collect();
+    assert_eq!(entries, vec![("cs_edges", ShaderStage::Compute)], "{entries:?}");
+    let ty = module
+        .types
+        .iter()
+        .find_map(|(_, ty)| (ty.name.as_deref() == Some("EdgesParams")).then_some(ty))
+        .expect("struct EdgesParams");
+    let TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("EdgesParams não é struct");
+    };
+    // 3 × vec4 = 48 B, mesmo tamanho de `EdgesUniform`.
+    assert_eq!(*span as usize, std::mem::size_of::<EdgesUniform>());
+    assert_eq!(*span, 48);
+    assert_eq!(members.len(), 3, "info, depth e size");
+}
+
+#[test]
+fn constantes_das_arestas_no_wgsl_batem_com_params_rs() {
+    assert_eq!(wgsl_const_f32(EDGES_SHADER, "EDGES_RADIUS_MAX_PX"), EDGES_RADIUS_MAX_PX);
+    assert_eq!(wgsl_const_f32(EDGES_SHADER, "EDGES_DEPTH_RADIUS_FACTOR"), EDGES_DEPTH_RADIUS_FACTOR);
+    assert_eq!(wgsl_const_f32(EDGES_SHADER, "EDGES_DEPTH_RELATIVE_EPS"), EDGES_DEPTH_RELATIVE_EPS);
+    assert_eq!(wgsl_const_f32(EDGES_SHADER, "EDGES_NORMAL_MIN_DN"), EDGES_NORMAL_MIN_DN);
+    assert_eq!(wgsl_const_f32(EDGES_SHADER, "EDGES_NORMAL_FULL_DN"), EDGES_NORMAL_FULL_DN);
+    assert_eq!(wgsl_const_f32(EDGES_SHADER, "EDGES_DEPTH_FADE_START"), EDGES_DEPTH_FADE_START);
+    assert_eq!(wgsl_const_f32(EDGES_SHADER, "EDGES_BLEND_STRENGTH"), EDGES_BLEND_STRENGTH);
+    assert!(EDGES_SHADER.contains("const EDGES_TAPS: u32 = 8u;"));
+    assert!(EDGES_SHADER.contains("const EDGES_LOCAL_SIZE: u32 = 8;"));
+    assert_eq!(EDGES_TAPS, EDGES_LOCAL_SIZE);
 }
