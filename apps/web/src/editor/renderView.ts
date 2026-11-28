@@ -102,6 +102,8 @@ export interface RenderViewShellState {
   backend: RenderViewBackendId;
   /** Mensagem curta da barra de status; só erro/estado real, nunca um "pendente" que gruda. */
   message: string | null;
+  /** W71: aviso traduzido da última captura (falha/fallback de pasta); fica após o diálogo fechar. */
+  captureError: string | null;
   /** Captura em andamento (null fora de `rendering-still`). */
   capture: RenderViewCaptureState | null;
   /** Contagem de elementos do snapshot (null enquanto não houver snapshot). */
@@ -157,6 +159,7 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   state: 'idle',
   backend: 'absent',
   message: null,
+  captureError: null,
   capture: null,
   elements: null,
   capacidades: capacidadesPadrao(),

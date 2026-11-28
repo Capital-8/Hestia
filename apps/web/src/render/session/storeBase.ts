@@ -35,6 +35,13 @@ import {
   type StillResult,
 } from './types.ts';
 
+/** W71: pasta de saída preparada pelo host antes do welcome/still. */
+export interface PastaSaidaPreparada {
+  dir: string;
+  /** `true` quando a pasta pedida não pôde ser usada e o host caiu no padrão. */
+  fallback: boolean;
+}
+
 export interface OpcoesSessaoRender {
   /** Backend injetado (testes/web); ausente = supervisor da view (F1.8). */
   backend?: BackendRender;
@@ -52,6 +59,11 @@ export interface OpcoesSessaoRender {
    * `dir`; devolve um caminho absoluto já criado pelo host, ou `null` quando não há.
    */
   pastaSaidaPadrao?: () => Promise<string | null>;
+  /**
+   * W71: cria/canonicaliza a pasta de saída antes do `welcome` (e do still). Devolve a pasta
+   * utilizável ou `null` quando o host não sabe; `fallback` pede o aviso traduzido na UI.
+   */
+  prepararPastaSaida?: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
 }
 
 export class RenderSessionBase {
@@ -61,6 +73,7 @@ export class RenderSessionBase {
   protected readonly viewId: string;
   protected readonly nomeShm: string | null;
   protected readonly resolverPastaPadrao: (() => Promise<string | null>) | null;
+  protected readonly prepararPastaSaida: ((dir: string | null) => Promise<PastaSaidaPreparada | null>) | null;
   protected readonly controle: ControladorStill;
   protected readonly envioCamera: EnvioCamera;
   protected readonly transporte: TransporteSessao;
@@ -98,6 +111,7 @@ export class RenderSessionBase {
     this.viewId = opcoes.viewId ?? 'render';
     this.nomeShm = opcoes.nomeShm ?? null;
     this.resolverPastaPadrao = opcoes.pastaSaidaPadrao ?? null;
+    this.prepararPastaSaida = opcoes.prepararPastaSaida ?? null;
     this.transporte = new TransporteSessao({
       backend: opcoes.backend ?? null,
       obterPadrao: () => backendDoSupervisor(supervisorDaView(this.viewId)),
@@ -285,7 +299,9 @@ export class RenderSessionBase {
     }
     // R1: a raiz do `welcome` é a pasta atual canonicalizada; caminho relativo/`..` é `bad_output`
     // aqui, antes de subir o backend (o Rust exige absoluto e `dir.starts_with(root)`).
-    await this.aplicarPastaPadrao();
+    // W71: a pasta é criada pelo host antes do welcome — o sidecar canonicaliza as raízes e uma
+    // pasta inexistente deixava a allowlist vazia (o still morria com `bad output`).
+    const avisoPasta = await this.aplicarPastaPadrao();
     let outputRoots: string[];
     try {
       outputRoots = this.raizesSaidaAtuais();
@@ -298,7 +314,7 @@ export class RenderSessionBase {
     this.controle.limpar();
     this.backendInfo = { estado: 'iniciando', protocolo: null, contrato: null, previa: null };
     this.etapa = 'backend';
-    this.erro = null;
+    this.erro = avisoPasta;
     this.notificar();
     // M2: o sinal existe antes de qualquer snapshot `preparing` (inclusive o da transição).
     const sinal = this.primeiraFrame ?? this.novoSinalPrimeiroFrame();
@@ -396,9 +412,35 @@ export class RenderSessionBase {
     });
   }
 
-  /** F1.20/D1: sem pasta no rascunho, o desktop usa a pasta padrão do app (vira a raiz do `welcome`). */
-  private async aplicarPastaPadrao(): Promise<void> {
-    if (this.perfil !== 'desktop' || this.captureDraft.dir || !this.resolverPastaPadrao) return;
+  /**
+   * W71/F1.20-D1: garante a pasta de saída antes do `welcome`. Com o host (`prepararPastaSaida`)
+   * a pasta pedida é criada/canonicalizada e, se não puder ser usada, cai no padrão do app com um
+   * aviso (`fallback`). Sem o host, mantém o caminho antigo (`pastaSaidaPadrao`).
+   */
+  private async aplicarPastaPadrao(): Promise<RenderFailure | null> {
+    if (this.perfil !== 'desktop') return null;
+    if (this.prepararPastaSaida) {
+      try {
+        const preparada = await this.prepararPastaSaida(this.captureDraft.dir ?? null);
+        const normalizado = preparada ? normalizarCaminhoSaida(preparada.dir) : null;
+        if (normalizado) {
+          this.captureDraft.dir = normalizado;
+          if (preparada?.fallback) {
+            return falhaDe(
+              new ErroSessaoRender('bad_output', `a pasta de saída pedida não pôde ser usada; usando ${normalizado}`, false, {
+                fallback: true,
+                dir: normalizado,
+              }),
+              'job',
+            );
+          }
+          return null;
+        }
+      } catch {
+        // Host indisponível: o caminho antigo (`pastaSaidaPadrao`) ainda pode resolver.
+      }
+    }
+    if (this.captureDraft.dir || !this.resolverPastaPadrao) return null;
     try {
       const padrao = await this.resolverPastaPadrao();
       const normalizado = padrao ? normalizarCaminhoSaida(padrao) : null;
@@ -406,6 +448,17 @@ export class RenderSessionBase {
     } catch {
       // Sem pasta padrão a captura avisa (`rejeitarCaptura`); a prévia não depende dela.
     }
+    return null;
+  }
+
+  /** W71: pasta de captura atual (canonicalizada pelo host na abertura/preparação). */
+  pastaDeCaptura(): string | null {
+    return this.captureDraft.dir ?? null;
+  }
+
+  /** W71: a pasta devolvida pelo host pode ser usada agora? (raízes negociadas no `welcome`). */
+  pastaDeCapturaPermitida(dir: string): boolean {
+    return this.pastaSaidaPermitida(dir);
   }
 
   /**

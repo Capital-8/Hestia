@@ -82,6 +82,8 @@ export interface PortaRender {
   pastaSaidaPadrao(): Promise<string | null>;
   /** W35b: pasta de capturas do projeto aberto (`<pasta>/Renders`) ou o padrão, já criada. */
   pastaCapturas?(projeto: import('./captura/pasta.ts').PastaProjeto | null): Promise<string | null>;
+  /** W71: cria/canonicaliza a pasta de saída do still; fallback para a padrão com aviso. */
+  prepararPastaSaida?(dir: string | null): Promise<{ dir: string; fallback: boolean } | null>;
 }
 
 export interface Relogio {

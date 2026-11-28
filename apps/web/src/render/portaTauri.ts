@@ -119,6 +119,19 @@ class PortaTauriRender implements PortaRender {
     }
   }
 
+  /** W71: cria a pasta de saída antes do still; a padrão com `fallback: true` quando a pedida falha. */
+  async prepararPastaSaida(dir: string | null): Promise<{ dir: string; fallback: boolean } | null> {
+    try {
+      const bruto = await this.invoke()('render_preparar_pasta_saida', { dir: dir ?? null });
+      if (bruto === null || typeof bruto !== 'object') return null;
+      const resposta = bruto as Record<string, unknown>;
+      if (typeof resposta.dir !== 'string' || resposta.dir.length === 0) return null;
+      return { dir: resposta.dir, fallback: resposta.fallback === true };
+    } catch {
+      return null;
+    }
+  }
+
   async quadroPrevia(nome: string): Promise<Uint8Array | null> {
     // `tauri::ipc::Response` chega como ArrayBuffer: bytes crus, sem base64/JSON.
     const bruto = await this.invoke()('render_preview_frame', { name: nome });
