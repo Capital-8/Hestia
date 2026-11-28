@@ -465,6 +465,7 @@ fn render_preview(
         camera_revision,
         settings: &applied.settings,
         settings_revision: applied.revision,
+        settings_class: applied.class.as_ref(),
         overrides: dispatch.overrides.applied_count(),
     };
     let tick_started = Instant::now();
