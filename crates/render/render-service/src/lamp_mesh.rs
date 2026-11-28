@@ -32,11 +32,59 @@ pub fn is_lamp_entity(id: &str) -> bool {
     id.starts_with(LAMP_ENTITY_PREFIX)
 }
 
-/// Constrói as entidades e materiais emissivos extras para todas as luzes visíveis e acesas.
+/// Chave determinística para o conjunto de lâmpadas visíveis (`0` quando nenhuma lâmpada pede geometria).
+#[must_use]
+pub fn visible_lamps_cache_key(lights: &[SceneLight]) -> u64 {
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut count = 0_u32;
+    for light in lights {
+        if light.visible_lamp != Some(true) || !light.intensity.is_finite() || light.intensity <= 0.0 {
+            continue;
+        }
+        count += 1;
+        light.id.hash(&mut hasher);
+        light.kind.as_str().hash(&mut hasher);
+        light.position.x.to_bits().hash(&mut hasher);
+        light.position.y.to_bits().hash(&mut hasher);
+        light.position.z.to_bits().hash(&mut hasher);
+        if let Some(d) = light.direction {
+            d.x.to_bits().hash(&mut hasher);
+            d.y.to_bits().hash(&mut hasher);
+            d.z.to_bits().hash(&mut hasher);
+        }
+        light.lamp_radius.map(f32::to_bits).hash(&mut hasher);
+        light.width.map(f32::to_bits).hash(&mut hasher);
+        light.height.map(f32::to_bits).hash(&mut hasher);
+        light.diffuser_color.hash(&mut hasher);
+        light.color.hash(&mut hasher);
+        light.intensity.to_bits().hash(&mut hasher);
+    }
+    if count == 0 {
+        return 0;
+    }
+    count.hash(&mut hasher);
+    hasher.finish().max(1)
+}
+
+/// Constrói as entidades e materiais emissivos extras para todas as luzes visíveis e acesas,
+/// agrupando geometrias de mesmo difusor/emissivo para reduzir draw calls.
 #[must_use]
 pub fn build_visible_lamps(lights: &[SceneLight]) -> (Vec<SceneEntity>, Vec<SceneMaterial>) {
-    let mut entities = Vec::new();
-    let mut materials = Vec::new();
+    use std::collections::BTreeMap;
+
+    struct Bucket {
+        color: String,
+        intensity: f32,
+        positions: Vec<f32>,
+        normals: Vec<f32>,
+        uvs: Vec<f32>,
+        indices: Vec<u32>,
+        hash_seed: String,
+    }
+
+    let mut buckets: BTreeMap<(String, u32), Bucket> = BTreeMap::new();
 
     for light in lights {
         if light.visible_lamp != Some(true) {
@@ -53,10 +101,8 @@ pub fn build_visible_lamps(lights: &[SceneLight]) -> (Vec<SceneEntity>, Vec<Scen
         let dir = normalize_or_default(light.direction, [0.0, 0.0, -1.0]);
         let color = valid_color_or_default(light.diffuser_color.as_deref(), &light.color);
         let emissive_intensity = emissive_for_light(light);
-        let mat_id = format!("{LAMP_MATERIAL_PREFIX}{}", light.id);
-        let entity_id = format!("{LAMP_ENTITY_PREFIX}{}", light.id);
 
-        let (positions, normals, uvs, indices, dim_tag) = match light.kind {
+        let (p, n, uv, idx, dim_tag) = match light.kind {
             LightKind::Spot => {
                 let radius = light
                     .lamp_radius
@@ -82,32 +128,51 @@ pub fn build_visible_lamps(lights: &[SceneLight]) -> (Vec<SceneEntity>, Vec<Scen
             LightKind::Unsupported => continue,
         };
 
-        let hash_input = format!(
-            "{}:{}:{:.4},{:.4},{:.4}:{:.4},{:.4},{:.4}:{:.4},{:.4}",
+        let key = (color.clone(), emissive_intensity.to_bits());
+        let bucket = buckets.entry(key).or_insert_with(|| Bucket {
+            color,
+            intensity: emissive_intensity,
+            positions: Vec::new(),
+            normals: Vec::new(),
+            uvs: Vec::new(),
+            indices: Vec::new(),
+            hash_seed: String::new(),
+        });
+        let base_vertex = (bucket.positions.len() / 3) as u32;
+        bucket.positions.extend_from_slice(&p);
+        bucket.normals.extend_from_slice(&n);
+        bucket.uvs.extend_from_slice(&uv);
+        bucket.indices.extend(idx.into_iter().map(|i| base_vertex + i));
+        bucket.hash_seed.push_str(&format!(
+            "{}:{}:{:.4},{:.4},{:.4}:{:.4},{:.4};",
             light.id,
             light.kind.as_str(),
             pos.x,
             pos.y,
             pos.z,
-            dir[0],
-            dir[1],
-            dir[2],
             dim_tag[0],
             dim_tag[1],
-        );
-        let mesh_hash = blake3_tagged(hash_input.as_bytes());
-        let vertex_count = (positions.len() / 3) as u32;
-        let index_count = indices.len() as u32;
-        let aabb = compute_aabb(&positions);
+        ));
+    }
+
+    let mut entities = Vec::with_capacity(buckets.len());
+    let mut materials = Vec::with_capacity(buckets.len());
+    for (idx_bucket, ((_, _), bucket)) in buckets.into_iter().enumerate() {
+        let mat_id = format!("{LAMP_MATERIAL_PREFIX}{idx_bucket}");
+        let entity_id = format!("{LAMP_ENTITY_PREFIX}{idx_bucket}");
+        let mesh_hash = blake3_tagged(bucket.hash_seed.as_bytes());
+        let vertex_count = (bucket.positions.len() / 3) as u32;
+        let index_count = bucket.indices.len() as u32;
+        let aabb = compute_aabb(&bucket.positions);
 
         let mesh = SceneMesh {
             hash: mesh_hash,
             vertex_count,
             index_count,
-            positions,
-            normals,
-            uvs,
-            indices,
+            positions: bucket.positions,
+            normals: bucket.normals,
+            uvs: bucket.uvs,
+            indices: bucket.indices,
             groups: vec![MeshGroup {
                 start: 0,
                 count: index_count,
@@ -119,7 +184,7 @@ pub fn build_visible_lamps(lights: &[SceneLight]) -> (Vec<SceneEntity>, Vec<Scen
 
         let mut material = SceneMaterial::renderer_default();
         material.id = mat_id.clone();
-        material.color = color.clone();
+        material.color = bucket.color.clone();
         material.gloss = 0.15;
         material.opacity = 1.0;
         material.metalness = 0.0;
@@ -127,8 +192,8 @@ pub fn build_visible_lamps(lights: &[SceneLight]) -> (Vec<SceneEntity>, Vec<Scen
         material.double_sided = true;
         material.uv_source = UvSource::Mesh;
         material.emissive = Some(SceneEmissive {
-            color,
-            intensity: emissive_intensity,
+            color: bucket.color,
+            intensity: bucket.intensity,
         });
         materials.push(material);
 
@@ -363,8 +428,8 @@ mod tests {
         let area = light_base("a1", LightKind::Area);
 
         let (entities, materials) = build_visible_lamps(&[spot, point, area]);
-        assert_eq!(entities.len(), 3);
-        assert_eq!(materials.len(), 3);
+        assert_eq!(entities.len(), 2);
+        assert_eq!(materials.len(), 2);
 
         for (entity, mat) in entities.iter().zip(materials.iter()) {
             assert!(is_lamp_entity(&entity.id));

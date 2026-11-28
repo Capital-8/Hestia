@@ -316,9 +316,9 @@ export function perfilIesEmbutido(tipo: PerfilDeLuz): PerfilIesParseado {
     const cosT = Math.cos((theta * Math.PI) / 180);
     switch (tipo) {
       case 'downlight_aberto': {
-        if (theta >= 85) return 0;
-        const base = Math.pow(Math.max(0, cosT), 1.6);
-        const scall = theta < 30 ? 1 : Math.max(0, 1 - Math.pow((theta - 30) / 55, 2));
+        if (theta >= 55) return 0;
+        const base = Math.pow(Math.max(0, cosT), 2.5);
+        const scall = theta < 20 ? 1 : Math.max(0, 1 - Math.pow((theta - 20) / 35, 2));
         return base * scall;
       }
       case 'spot_fechado': {

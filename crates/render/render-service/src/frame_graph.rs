@@ -911,6 +911,10 @@ pub struct FrameGraph {
     /// Chave de cache e pacote IES ativo na GPU (G-luminarias).
     ies_cache_key: Option<u64>,
     ies_pack: render_raster::ies_lights::IesPack,
+    /// Cache de geometria e materiais de lâmpadas visíveis (G-luminarias).
+    lamp_cache_key: u64,
+    lamp_entities: Vec<render_core::scene::SceneEntity>,
+    lamp_materials: Vec<render_core::scene::SceneMaterial>,
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
     /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
@@ -1282,6 +1286,9 @@ impl FrameGraph {
             lights,
             ies_cache_key: None,
             ies_pack: render_raster::ies_lights::IesPack::default(),
+            lamp_cache_key: 0,
+            lamp_entities: Vec::new(),
+            lamp_materials: Vec::new(),
             tonemap,
             tonemap_uniform_bind,
             exposure,
@@ -1846,17 +1853,28 @@ impl FrameGraph {
             render_core::scene::scale_artificial_lights(&mut scaled_lights, artificial_scale);
             scaled_lights.as_slice()
         };
-        let (lamp_entities, lamp_materials) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
+        if lamp_key != self.lamp_cache_key {
+            if lamp_key == 0 {
+                self.lamp_entities.clear();
+                self.lamp_materials.clear();
+            } else {
+                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+                self.lamp_entities = ents;
+                self.lamp_materials = mats;
+            }
+            self.lamp_cache_key = lamp_key;
+        }
         let (extra_entities_buf, extra_materials_buf): (Vec<_>, Vec<_>);
-        let (extra_entities, extra_materials) = if lamp_entities.is_empty() {
+        let (extra_entities, extra_materials) = if self.lamp_entities.is_empty() {
             (ground.entity.as_slice(), ground.material.as_slice())
         } else {
-            let mut ents = Vec::with_capacity(usize::from(ground.entity.is_some()) + lamp_entities.len());
+            let mut ents = Vec::with_capacity(usize::from(ground.entity.is_some()) + self.lamp_entities.len());
             ents.extend(ground.entity.iter().cloned());
-            ents.extend(lamp_entities);
-            let mut mats = Vec::with_capacity(usize::from(ground.material.is_some()) + lamp_materials.len());
+            ents.extend(self.lamp_entities.iter().cloned());
+            let mut mats = Vec::with_capacity(usize::from(ground.material.is_some()) + self.lamp_materials.len());
             mats.extend(ground.material.iter().cloned());
-            mats.extend(lamp_materials);
+            mats.extend(self.lamp_materials.iter().cloned());
             extra_entities_buf = ents;
             extra_materials_buf = mats;
             (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())

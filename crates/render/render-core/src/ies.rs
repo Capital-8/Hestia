@@ -614,9 +614,9 @@ pub fn preset_profile(preset: crate::scene::IesPreset) -> IesProfile {
     use crate::scene::IesPreset;
     let (vertical_angles, horizontal_angles, candelas, symmetry) = match preset {
         IesPreset::DownlightOpen => (
-            vec![0.0, 5.0, 10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 85.0, 90.0, 105.0, 180.0],
+            vec![0.0, 5.0, 15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 90.0, 180.0],
             vec![0.0],
-            vec![1.0, 0.99, 0.97, 0.91, 0.80, 0.64, 0.45, 0.25, 0.11, 0.03, 0.008, 0.0, 0.0, 0.0],
+            vec![1.0, 0.98, 0.86, 0.58, 0.28, 0.09, 0.02, 0.0, 0.0, 0.0, 0.0],
             IesSymmetry::Axial,
         ),
         IesPreset::SpotNarrow => (
