@@ -54,6 +54,9 @@ const DDGI_DEPTH_INNER: u32 = 14u;
 // spec: ficha W73 §sondas — meia-largura do teste de lado (`params.rs::DDGI_PROBE_SIDE_EPS`, espelho em `ddgi_cpu.rs`).
 // A sonda atrás da face (cos ≤ −EPS) não contribui; a W64 aceitava até ~8,6° atrás pela janela `(cos+0,15)/0,20`.
 const DDGI_PROBE_SIDE_EPS: f32 = 0.005;
+// spec: ficha W73 §sondas (rodada 2) — visibilidade de céu acima da qual a sonda é externa
+// (`params.rs::DDGI_EXTERNAL_PROBE_SKY_MIN`, espelho em `ddgi_cpu.rs::external_probe_blocked`).
+const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.3;
 
 @vertex
 fn vs_ddgi_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -207,16 +210,25 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let uv_i = vec2<f32>(f32(col_i * ddgi.atlas.z) + u_n, f32(row_i * ddgi.atlas.z) + v_n) * inv_irrad_size;
         let irr_enc = max(textureSampleLevel(ddgi_irradiance, atlas_sampler, uv_i, 0.0).rgb, vec3<f32>(0.0));
         let irr = irr_enc * irr_enc;
-        let front_weight = gate * trilinear;
-        if (front_weight > 1e-6) {
-            front_irr = front_irr + irr * front_weight;
-            front_w = front_w + front_weight;
-        }
 
         let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
         let depth_sample = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0);
         let moments = depth_sample.rg;
-        if (dist > moments.x) {
+        // W73 (rodada 2): sonda externa (vê céu) barrada por uma face tem peso zero e não é piso de emergência. A cauda
+        // `cheb³` dela, normalizada, dominava a média onde as sondas internas eram rejeitadas (quina parede/telhado e pé
+        // da parede) e a luz de céu/sol entrava como faixa clara. Sonda interna segue com o Chebyshev suave.
+        let probe_sky = clamp(depth_sample.a, 0.0, 1.0);
+        let blocked = dist > moments.x;
+        let external_blocked = blocked && probe_sky > DDGI_EXTERNAL_PROBE_SKY_MIN;
+        let front_weight = gate * trilinear * select(1.0, 0.0, external_blocked);
+        if (front_weight > 1e-6) {
+            front_irr = front_irr + irr * front_weight;
+            front_w = front_w + front_weight;
+        }
+        if (external_blocked) {
+            continue;
+        }
+        if (blocked) {
             let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;
             let cheb = variance / (variance + delta * delta);

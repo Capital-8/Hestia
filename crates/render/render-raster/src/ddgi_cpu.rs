@@ -7,8 +7,8 @@
 use std::f32::consts::TAU;
 
 use crate::params::{
-    DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_TILE, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z, DDGI_IRRAD_TILE, DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M,
-    DDGI_MULTIBOUNCE_GAIN, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
+    DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_TILE, DDGI_EXTERNAL_PROBE_SKY_MIN, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z, DDGI_IRRAD_TILE,
+    DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M, DDGI_MULTIBOUNCE_GAIN, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
 };
 
 /// Grade cartesiana 3D de sondas em espaço de mundo (Z-up).
@@ -245,11 +245,23 @@ pub struct ProbeSample {
     pub position: [f32; 3],
     /// Irradiância linear `E/π` (já fora da curva γ).
     pub irradiance: [f32; 3],
-    /// Momentos `E[d], E[d²]` do atlas de profundidade na direção da amostra (o alfa do atlas, com a
-    /// visibilidade do céu da sonda — ficha W70 — não entra na composição de irradiância daqui).
+    /// Momentos `E[d], E[d²]` do atlas de profundidade na direção da amostra.
     pub depth_moments: [f32; 2],
+    /// Alfa do atlas de profundidade na direção da amostra: visibilidade do céu da sonda (ficha W70).
+    /// Decide se a sonda é externa (ficha W73 rodada 2, [`external_probe_blocked`]).
+    pub sky_visibility: f32,
     /// `probe_offsets.w > 0.5` no shader (só fica `false` a sonda presa que não conseguiu escapar).
     pub active: bool,
+}
+
+/// Sonda **externa barrada** (ficha W73 rodada 2): vê céu em mais de [`DDGI_EXTERNAL_PROBE_SKY_MIN`] da esfera e a
+/// face entre ela e o ponto a barra (`dist > E[d]`). O Chebyshev deixa uma cauda `cheb³` mesmo para o ponto atrás de
+/// uma face fina (telhado, parede, laje), e a luz de céu/sol é centenas de vezes a do interior: onde as sondas internas
+/// são rejeitadas (quina parede/telhado, pé da parede) a média normalizada ficava toda com a cauda da sonda de fora
+/// (faixa clara). Essa sonda tem peso zero e não entra no piso de emergência.
+#[must_use]
+pub fn external_probe_blocked(dist_to_probe: f32, mean_dist: f32, sky_visibility: f32) -> bool {
+    dist_to_probe > mean_dist && sky_visibility > DDGI_EXTERNAL_PROBE_SKY_MIN
 }
 
 // spec: ficha W37 §composição — piso de variância do teste de Chebyshev (0,012), igual ao WGSL.
@@ -337,12 +349,16 @@ pub fn composite_irradiance_sky(
         let smooth_back = (dot3(dir_to_probe, normal) * 0.5 + 0.5).max(0.0);
         let gate = smooth_back * smooth_back * plane_gate;
         let mut w = gate;
-        let front_weight = gate * trilinear;
+        let external_blocked = external_probe_blocked(dist, probe.depth_moments[0], probe.sky_visibility);
+        let front_weight = if external_blocked { 0.0 } else { gate * trilinear };
         if front_weight > 1e-6 {
             for (axis, channel) in front_sum.iter_mut().enumerate() {
                 *channel += probe.irradiance[axis] * front_weight;
             }
             front_w += front_weight;
+        }
+        if external_blocked {
+            continue;
         }
         if dist > probe.depth_moments[0] {
             let variance = (probe.depth_moments[1] - probe.depth_moments[0] * probe.depth_moments[0]).max(COMPOSITE_CHEBYSHEV_VARIANCE_FLOOR);
@@ -600,6 +616,7 @@ mod tests {
             position: [0.0, 0.0, 0.0],
             irradiance: lit_floor,
             depth_moments: [10.0, 100.0],
+            sky_visibility: 0.0,
             active: true,
         }; 8];
         for (i, probe) in probes.iter_mut().enumerate() {
@@ -652,6 +669,7 @@ mod tests {
             position: [0.0, 0.0, 0.0],
             irradiance: [0.0, 0.0, 0.0],
             depth_moments: [10.0, 100.0],
+            sky_visibility: 0.0,
             active: false,
         }; 8];
         let point = [0.5, 0.5, 0.5];
@@ -735,6 +753,7 @@ mod tests {
             position: [-0.1, 0.995, 0.0],
             irradiance: [1.0, 0.0, 0.0],
             depth_moments: [1.0, 1.0],
+            sky_visibility: 0.0,
             active: true,
         }; 8];
         for probe in &mut probes[1..] {
@@ -762,6 +781,70 @@ mod tests {
         let active = [true; 8];
         let pixel = interpolate_probe_sky(&visibility, &weights, &active).expect("sonda interna ativa");
         assert!((pixel - 0.2).abs() < 1e-6, "{pixel}");
+    }
+
+    /// W73 (rodada 2): fronteira de `external_probe_blocked` com literais — estritamente acima de 0,3 de céu e
+    /// estritamente além da profundidade média.
+    #[test]
+    fn sonda_externa_barrada_tem_fronteira_com_literais() {
+        assert!(!external_probe_blocked(1.0, 0.5, 0.3), "0,3 exato ainda é sonda interna");
+        assert!(external_probe_blocked(1.0, 0.5, 0.31));
+        assert!(!external_probe_blocked(0.4, 0.5, 0.9), "ponto antes da face: não barrada");
+        assert!(!external_probe_blocked(0.5, 0.5, 0.9), "distância igual à média: não barrada");
+        assert!(external_probe_blocked(0.51, 0.5, 0.9));
+    }
+
+    /// W73 (rodada 2): quina parede/telhado do dono. A única sonda interna da célula é quase toda rejeitada pelo
+    /// Chebyshev (peso 1,57e-4) e a sonda de fora do telhado (céu 0,5, irradiância 100× a do interior) tem a cauda
+    /// `cheb³` (4,3e-4): normalizada, a média ficava ~7 (faixa clara). Barrada e externa, ela pesa zero: o pixel fica
+    /// com a luz interna (0,1). Com visibilidade de céu 0,2 (sonda interna) o comportamento anterior é preservado.
+    #[test]
+    fn sonda_externa_barrada_nao_domina_a_media_da_quina() {
+        let grid = DdgiGrid {
+            origin: [0.0, 0.0, 0.0],
+            spacing: [1.0, 1.0, 1.0],
+            counts: [2, 2, 2],
+        };
+        let inactive = ProbeSample {
+            position: [0.0, 0.0, 0.0],
+            irradiance: [0.0, 0.0, 0.0],
+            depth_moments: [10.0, 100.0],
+            sky_visibility: 0.0,
+            active: false,
+        };
+        let mut probes = [inactive; 8];
+        // Interna: a 0,3 m à frente da face, E[d] = 0,1 (barrada pelo cone) ⇒ cheb = 0,012/(0,012+0,04) ⇒ w = 1,57e-4.
+        probes[0] = ProbeSample {
+            position: [0.8, 0.5, 0.5],
+            irradiance: [0.1, 0.1, 0.1],
+            depth_moments: [0.1, 0.0101],
+            sky_visibility: 0.0,
+            active: true,
+        };
+        // Externa: acima do telhado, a 0,566 m, E[d] = 0,4 ⇒ w = 4,3e-4; vê 50 % de céu.
+        probes[1] = ProbeSample {
+            position: [0.9, 0.5, 0.9],
+            irradiance: [10.0, 10.0, 10.0],
+            depth_moments: [0.4, 0.1601],
+            sky_visibility: 0.5,
+            active: true,
+        };
+        let point = [0.5, 0.5, 0.5];
+        let normal = [1.0, 0.0, 0.0];
+        let fallback = [0.02, 0.03, 0.05];
+        let fixed = composite_irradiance(point, normal, normal, &grid, &probes, fallback);
+        for channel in fixed {
+            assert!((channel - 0.1).abs() < 1e-5, "a sonda externa barrada vazou: {fixed:?}");
+        }
+        // Mesma geometria com a sonda de fora contando como interna (céu 0,2): a cauda dela volta a dominar.
+        probes[1].sky_visibility = 0.2;
+        let old = composite_irradiance(point, normal, normal, &grid, &probes, fallback);
+        assert!(old[0] > 5.0, "o caminho de sonda interna mudou: {old:?}");
+        // Sem sonda interna viva, a externa barrada também não é piso de emergência: sai o preenchimento de céu.
+        probes[1].sky_visibility = 0.5;
+        probes[0].active = false;
+        let rescued = composite_irradiance(point, normal, normal, &grid, &probes, fallback);
+        assert_eq!(rescued, fallback, "a sonda externa barrada virou piso de emergência");
     }
 
     #[test]
