@@ -13,8 +13,24 @@
 
 use crate::params::{
     EDGES_BLEND_STRENGTH, EDGES_DEPTH_FADE_START, EDGES_DEPTH_RADIUS_FACTOR, EDGES_DEPTH_RELATIVE_EPS, EDGES_MIN_RADIUS_PX, EDGES_NORMAL_FULL_DN,
-    EDGES_NORMAL_MIN_DN, EDGES_RADIUS_MAX_PX, EDGES_TAPS, EDGES_WEIGHT_EPS,
+    EDGES_NORMAL_MIN_DN, EDGES_RADIUS_MAX_PX, EDGES_RADIUS_MM_MAX, EDGES_TAPS, EDGES_WEIGHT_EPS,
 };
+
+/// Decisão pura da ligação (ficha W69, rodada 2): a passada só curva normais quando
+/// `quality.edges.enabled` e o raio é finito e positivo. Devolve o raio em **metros** (a faixa do
+/// contrato é `0…30` mm; acima disso o pass limita defensivamente). `None` = desligado: o grafo
+/// aponta o grupo 1 binding 8 para a normal do GBuffer e não roda o compute (imagem idêntica).
+#[must_use]
+pub fn edges_radius_m(quality: &render_core::settings::Quality) -> Option<f32> {
+    if !quality.edges_enabled() {
+        return None;
+    }
+    let radius_mm = quality.edges_radius_mm();
+    if !radius_mm.is_finite() || radius_mm <= 0.0 {
+        return None;
+    }
+    Some((radius_mm.min(f64::from(EDGES_RADIUS_MM_MAX))) as f32 * 0.001)
+}
 
 /// `smoothstep` de WGSL/GLSL (Hermite), com o mesmo tratamento de intervalo nulo.
 #[must_use]
@@ -255,5 +271,43 @@ mod tests {
         let (bent, confidence) = blend_normal(center, &[]);
         assert_eq!(bent, center);
         assert_eq!(confidence, 0.0);
+    }
+
+    #[test]
+    fn ligacao_so_roda_com_arestas_ligadas_e_raio_positivo() {
+        use render_core::settings::{EdgesSettings, Quality};
+        // Ausente no projeto/fio = desligado (imagem de hoje; o binding usa a normal do GBuffer).
+        assert_eq!(edges_radius_m(&Quality::default()), None);
+        // 8 mm ligado ⇒ 0,008 m.
+        let on = Quality {
+            edges: Some(EdgesSettings { enabled: true, radius_mm: 8.0 }),
+            ..Quality::default()
+        };
+        assert_eq!(edges_radius_m(&on), Some(0.008));
+        // Desligado mesmo com raio válido não curva nada.
+        let off = Quality {
+            edges: Some(EdgesSettings {
+                enabled: false,
+                radius_mm: 8.0,
+            }),
+            ..Quality::default()
+        };
+        assert_eq!(edges_radius_m(&off), None);
+        // Raio zero: sem footprint, não roda.
+        let zero = Quality {
+            edges: Some(EdgesSettings { enabled: true, radius_mm: 0.0 }),
+            ..Quality::default()
+        };
+        assert_eq!(edges_radius_m(&zero), None);
+        // Acima do teto do contrato o pass limita em 30 mm = 0,03 m.
+        let high = Quality {
+            edges: Some(EdgesSettings {
+                enabled: true,
+                radius_mm: 45.0,
+            }),
+            ..Quality::default()
+        };
+        // 30 mm em metros tem representação f32 um pouco acima de 0,03 (0,030000001).
+        assert!(close(edges_radius_m(&high).expect("ligado"), 0.03));
     }
 }

@@ -195,6 +195,9 @@ impl RasterPipelines {
                 texture_entry(6),
                 // W24: `gbuffer.ext` (clearcoat, √coatRoughness, subsurface) no fim da ordem dos alvos.
                 texture_entry(7),
+                // W69: normal de sombreamento curvada do chanfro (Rgba16Float; `w` = confiança).
+                // O `fs_direct`/`fs_ambient` só a usam quando `w > 0` (desligado = normal do GBuffer).
+                texture_entry(8),
             ],
         });
         let material_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -581,9 +584,10 @@ impl RasterPipelines {
         })
     }
 
-    /// Bind group das texturas de um frame.
+    /// Bind group das texturas de um frame. `bent_normal` é a normal curvada do chanfro de arestas
+    /// (W69, grupo 1 binding 8); sem o efeito o `EdgesPass` ainda a mantém igual à do GBuffer.
     #[must_use]
-    pub fn texture_bind_group(&self, device: &wgpu::Device, targets: &FrameTargets) -> wgpu::BindGroup {
+    pub fn texture_bind_group(&self, device: &wgpu::Device, targets: &FrameTargets, bent_normal: &wgpu::TextureView) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.textures.bind"),
             layout: &self.textures_layout,
@@ -619,6 +623,10 @@ impl RasterPipelines {
                 wgpu::BindGroupEntry {
                     binding: 7,
                     resource: wgpu::BindingResource::TextureView(&targets.gbuffer_ext.view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(bent_normal),
                 },
             ],
         })

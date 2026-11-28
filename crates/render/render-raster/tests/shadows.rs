@@ -16,8 +16,8 @@ use render_raster::frame_lights::{FrameLights, FRAME_LIGHTS_CAPACITY};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
 use render_raster::{
-    build_shadow_frame, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, ShadowMap,
-    UploadedEntity, Vertex,
+    build_shadow_frame, EdgesPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines,
+    ShadowMap, UploadedEntity, Vertex,
 };
 use wgpu::util::DeviceExt;
 
@@ -216,7 +216,8 @@ impl Rig {
             mapped_at_creation: false,
         });
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
-        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        let edges = EdgesPass::new(&mut gpu, SIDE, SIDE);
+        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets, edges.view().expect("alvo do chanfro"));
         let entities = scene_entities(&gpu, scene);
         let scene_bounds = entities
             .iter()

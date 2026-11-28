@@ -519,3 +519,30 @@ fn constantes_das_arestas_no_wgsl_batem_com_params_rs() {
     assert!(EDGES_SHADER.contains("const EDGES_LOCAL_SIZE: u32 = 8;"));
     assert_eq!(EDGES_TAPS, EDGES_LOCAL_SIZE);
 }
+
+/// W69 rodada 2: a iluminação lê a normal curvada da saída do `EdgesPass` no grupo 1 binding 8, e
+/// os dois pontos de entrada (`fs_direct` e `fs_ambient`) realmente a consomem.
+#[test]
+fn screen_le_a_normal_curvada_do_chanfro_no_grupo_1_binding_8() {
+    let (module, info) = validate("screen_lights", SCREEN_LIGHTS_SHADER);
+    let binding = module
+        .global_variables
+        .iter()
+        .find_map(|(_, variable)| (variable.name.as_deref() == Some("gbuffer_bent_normal")).then_some(variable.binding))
+        .flatten()
+        .expect("gbuffer_bent_normal declarado no screen.wgsl");
+    assert_eq!((binding.group, binding.binding), (1, 8));
+    for entry in ["fs_direct", "fs_ambient"] {
+        let index = module.entry_points.iter().position(|e| e.name == entry).expect("ponto de entrada");
+        let function_info = info.get_entry_point(index);
+        let used = module
+            .global_variables
+            .iter()
+            .filter(|(handle, _)| function_info[*handle] != GlobalUse::empty())
+            .any(|(_, variable)| variable.name.as_deref() == Some("gbuffer_bent_normal"));
+        assert!(used, "{entry} precisa ler gbuffer_bent_normal (grupo 1 binding 8)");
+    }
+    // O gate de confiança preserva a normal do GBuffer quando o efeito está desligado.
+    assert!(SCREEN_SHADER.contains("if (edges.w > 0.0)"));
+    assert!(SCREEN_SHADER.contains("normal = normalize(edges.xyz)"));
+}

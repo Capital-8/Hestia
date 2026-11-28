@@ -7,23 +7,24 @@
 //! profundidade rejeita fundo/silhueta e outro objeto (sem halo). A iluminação passa a ler a normal
 //! curvada e o chanfro pega luz como se a geometria tivesse um raio fino.
 //!
-//! ## Ligação no grafo (coordenador)
+//! ## Ligação no grafo (W69, rodada 2)
 //!
-//! Os arquivos quentes (`frame_graph.rs`, `pipeline.rs`, `screen.wgsl`, `gbuffer.wgsl`) não são
-//! tocados aqui. O coordenador liga o passe depois do GBuffer e antes de
-//! `direct-lighting-materials` — dentro do nó `gbuffer-culling` ou como sub-passo de
-//! `direct-lighting-materials`, sem entrada nova em `PASS_ORDER`/JSON — e adiciona a leitura de
-//! [`EdgesPass::view`] no `fs_direct`/`fs_ambient` do `screen.wgsl`:
+//! O `render-service` guarda um [`EdgesPass`] no `FrameGraph` e o executa logo depois do GBuffer
+//! (incluindo o chão), antes de `direct-lighting-materials`, dentro do nó `gbuffer-culling` — sem
+//! entrada nova em `PASS_ORDER`/JSON. A saída entra no grupo 1, binding 8 (`gbuffer_bent_normal`)
+//! do `screen.wgsl`:
 //!
 //! ```wgsl
-//! @group(CN) @binding(BN) var gbuffer_bent_normal: texture_2d<f32>;
+//! @group(1) @binding(8) var gbuffer_bent_normal: texture_2d<f32>;
 //! // ...
 //! let bent = textureLoad(gbuffer_bent_normal, coord, 0);
 //! let shading_normal = select(normal, bent.xyz, bent.w > 0.0);
 //! ```
 //!
-//! O passe é determinístico (direções fixas, sem ruído/tempo) e só depende do GBuffer do frame,
-//! então o TAA acumula o resultado sem cintilar.
+//! Desligado (`info.z = 0`) o compute ainda sabe copiar a normal com confiança 0, mas o grafo
+//! evita o dispatch: o binding do grupo 1 aponta para a própria `gbuffer.normalRough`, então imagem
+//! e custo ficam idênticos ao caminho sem o efeito. O passe é determinístico (direções fixas, sem
+//! ruído/tempo) e só depende do GBuffer do frame, então o TAA acumula o resultado sem cintilar.
 //!
 //! ## Desempenho
 //!
@@ -97,9 +98,12 @@ pub struct EdgesPass {
 }
 
 impl EdgesPass {
-    /// Compila o compute e cria o uniform. A textura nasce no primeiro [`Self::prepare`].
+    /// Compila o compute, cria o uniform e o alvo do tamanho da tela.
+    ///
+    /// O alvo nasce aqui (e não no primeiro `prepare`) porque o `texture_bind` do frame aponta
+    /// para ele desde a criação do grafo; [`Self::resize`] o recria quando a tela muda.
     #[must_use]
-    pub fn new(gpu: &mut GpuContext) -> Self {
+    pub fn new(gpu: &mut GpuContext, width: u32, height: u32) -> Self {
         let device = gpu.device.clone();
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.edges"),
@@ -164,13 +168,24 @@ impl EdgesPass {
             mapped_at_creation: false,
         });
         gpu.account_buffer(uniform_size);
+        let targets = Some(Self::create_targets(gpu, (width.max(1), height.max(1))));
         Self {
             device: device.clone(),
             pipeline,
             bind_layout,
             uniform,
-            targets: None,
+            targets,
             run: None,
+        }
+    }
+
+    /// Recria o alvo quando a tela muda. Chamado pelo `resize` do grafo **antes** de refazer o
+    /// `texture_bind` (o bind group guarda a view).
+    pub fn resize(&mut self, gpu: &mut GpuContext, width: u32, height: u32) {
+        let key = (width.max(1), height.max(1));
+        if self.targets.as_ref().map(|targets| targets.key) != Some(key) {
+            self.targets = Some(Self::create_targets(gpu, key));
+            self.run = None;
         }
     }
 
@@ -190,7 +205,7 @@ impl EdgesPass {
         } = prepare;
         let key = (width.max(1), height.max(1));
         if self.targets.as_ref().map(|targets| targets.key) != Some(key) {
-            self.targets = Some(self.build_targets(gpu, key));
+            self.targets = Some(Self::create_targets(gpu, key));
         }
         let radius_mm = if radius_mm.is_finite() {
             radius_mm.clamp(0.0, EDGES_RADIUS_MM_MAX)
@@ -215,9 +230,8 @@ impl EdgesPass {
         run
     }
 
-    /// Grava o compute no encoder (depois de `prepare`). O dispatch roda **também** com o efeito
-    /// desligado (`executed = false`): o shader copia a normal do GBuffer, então o alvo lido pelo
-    /// `fs_direct`/`fs_ambient` nunca fica sem conteúdo.
+    /// Grava o compute no encoder (depois de `prepare`). O grafo só chama com o efeito ligado;
+    /// desligado, o binding do grupo 1 usa a normal do GBuffer e não há dispatch.
     pub fn record(&self, encoder: &mut wgpu::CommandEncoder, normal_rough: &wgpu::TextureView, geom_normal: &wgpu::TextureView, depth: &wgpu::TextureView) {
         let (Some(targets), Some(run)) = (self.targets.as_ref(), self.run) else {
             return;
@@ -257,7 +271,8 @@ impl EdgesPass {
         pass.dispatch_workgroups(run.width.div_ceil(EDGES_LOCAL_SIZE), run.height.div_ceil(EDGES_LOCAL_SIZE), 1);
     }
 
-    /// Visão da normal curvada (`Rgba16Float`) para o `fs_direct`/`fs_ambient`. Válida depois de [`Self::prepare`].
+    /// Visão da normal curvada (`Rgba16Float`) para o `fs_direct`/`fs_ambient`. Existe desde o
+    /// [`Self::new`]; o conteúdo é atualizado a cada [`Self::prepare`] + [`Self::record`].
     #[must_use]
     pub fn view(&self) -> Option<&wgpu::TextureView> {
         self.targets.as_ref().map(|targets| &targets.view)
@@ -277,7 +292,7 @@ impl EdgesPass {
             .map_or(0, |targets| crate::gpu::texture_bytes_for(EDGES_FORMAT, targets.key.0, targets.key.1))
     }
 
-    fn build_targets(&self, gpu: &mut GpuContext, key: (u32, u32)) -> EdgesTargets {
+    fn create_targets(gpu: &mut GpuContext, key: (u32, u32)) -> EdgesTargets {
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("edges.normal"),
             size: wgpu::Extent3d {
