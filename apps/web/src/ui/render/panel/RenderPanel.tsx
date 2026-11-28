@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
-import { DEFAULT_RENDER_EDGES, DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_TEXTURES, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { DEFAULT_RENDER_EDGES, DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_TEXTURES, RENDER_MOVING_SCALE_LIMITS, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
@@ -105,8 +105,9 @@ export interface RenderPanelProps {
 /** Campos comparados com o padrão para decidir a confirmação do reset (`UI §7.12`). */
 const OUTPUT_RESET_KEYS = ['width', 'height', 'formats', 'samples', 'alpha', 'dir'] as const;
 const SESSION_RESET_KEYS = ['preview', 'previewScale', 'temporalAA', 'maxFps'] as const;
-/** W69: campos de projeto dentro da seção Qualidade (contam para o ↺ da seção). */
+/** W69 + G-repouso: campos de projeto dentro da seção Qualidade (contam para o ↺ da seção). */
 const EDGES_RESET_KEYS = ['enabled', 'radiusMm'] as const;
+const IDLE_REFINEMENT_RESET_KEYS = ['enabled', 'maxLevel'] as const;
 /** W76: campos de projeto da nitidez adaptativa (também contam para o ↺ da seção Qualidade). */
 const SHARPNESS_RESET_KEYS = ['enabled', 'strength'] as const;
 
@@ -164,6 +165,8 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
   const changedBySection: Record<RenderPanelResetSectionId, number> = {
     quality: countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS) +
       countChanged(render.quality.edges ?? DEFAULT_RENDER_EDGES, DEFAULT_RENDER_EDGES, EDGES_RESET_KEYS) +
+      countChanged(render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_IDLE_REFINEMENT, IDLE_REFINEMENT_RESET_KEYS) +
+      ((render.quality.movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct) === RENDER_MOVING_SCALE_LIMITS.defaultPct ? 0 : 1) +
       countChanged(render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_SHARPNESS, SHARPNESS_RESET_KEYS),
     output: countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
     sun: changedInProjectSection(render, 'sun'),
@@ -238,6 +241,8 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             session={session}
             advanced={ui.advanced}
             edges={render.quality.edges ?? DEFAULT_RENDER_EDGES}
+            idleRefinement={render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT}
+            movingRenderScale={render.quality.movingRenderScale}
             sharpness={render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}

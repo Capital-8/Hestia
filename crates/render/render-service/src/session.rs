@@ -22,7 +22,6 @@ use render_protocol::{
 use serde_json::{json, Value};
 use tungstenite::{Error as WsError, Message as WsMessage, WebSocket};
 
-use crate::atmosphere_link::CloudPreviewSnapshot;
 use crate::auth::{self, AuthMode, Lockout};
 use crate::dispatch::{CameraDecision, Dispatch, Inbound, JobPins, LegacyKind, PinError, SessionPhase};
 use crate::heartbeat::HeartbeatAction;
@@ -281,8 +280,6 @@ fn run_connection_inner(
                     if peer.authed || !peer.auth_required {
                         dispatch.heartbeat.note_seen(peer.now_ms());
                     }
-                    let preview_clouds = preview.as_ref().and_then(PreviewRenderer::cloud_snapshot);
-                    let preview_ev = preview.as_ref().and_then(PreviewRenderer::exposure_ev);
                     let result = on_text(
                         &mut peer,
                         scene,
@@ -295,9 +292,7 @@ fn run_connection_inner(
                         limits,
                         &mut channel,
                         requested_resume,
-                        preview_clouds,
-                        preview_ev,
-                        preview.as_mut(),
+                        &mut preview,
                     );
                     if let Err(end) = result {
                         return end;
@@ -564,7 +559,10 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
     }
     let job = peer.job.take()?;
     let job_id = job.job_id().to_owned();
-    let outcome = job.finish();
+    let (outcome, returned_graph) = job.finish_with_graph();
+    if let (Some(graph), Some(renderer)) = (returned_graph, preview.as_mut()) {
+        renderer.restore_capture_graph(graph);
+    }
     let buffered = dispatch.finish_job(scene);
     let mut terminal_error = None;
     if let Some(buffered) = &buffered {
@@ -642,9 +640,7 @@ fn on_text(
     limits: &ProtocolLimits,
     channel: &mut SceneChannel,
     requested_resume: bool,
-    preview_clouds: Option<CloudPreviewSnapshot>,
-    preview_ev: Option<f32>,
-    preview: Option<&mut PreviewRenderer>,
+    preview: &mut Option<PreviewRenderer>,
 ) -> Result<(), End> {
     let Ok(raw) = serde_json::from_str::<Value>(text) else {
         logger.warn("session", "JSON inválido recebido do host");
@@ -775,19 +771,7 @@ fn on_text(
             // O ack da cena é do canal (depois dos blobs); não confirmar aqui.
             return on_scene(peer, scene, dispatch, logger, message, channel);
         }
-        other => dispatch_message(
-            peer,
-            scene,
-            dispatch,
-            session_id,
-            logger,
-            other,
-            now,
-            requested_resume,
-            preview_clouds,
-            preview_ev,
-            preview,
-        ),
+        other => dispatch_message(peer, scene, dispatch, session_id, logger, other, now, requested_resume, preview),
     };
 
     if let Some(seq) = ack_after {
@@ -810,9 +794,7 @@ fn dispatch_message(
     message: Message,
     now: u64,
     requested_resume: bool,
-    preview_clouds: Option<CloudPreviewSnapshot>,
-    preview_ev: Option<f32>,
-    preview: Option<&mut PreviewRenderer>,
+    preview: &mut Option<PreviewRenderer>,
 ) -> Option<End> {
     match message {
         Message::Ack(ack) => {
@@ -1089,15 +1071,29 @@ fn dispatch_message(
             // M3: sem `welcome.render.outputRoots` não há raiz autorizada; `resolve` responde
             // `bad_output`. O fallback de `/tmp` não existe no perfil nativo.
             let policy = OutputPolicy::new(peer.output_roots.clone());
-            // W75: consome o grafo preparado depois da 1ª prévia. Se a thread ainda não terminou,
-            // `None` mantém o caminho antigo (o job cria o grafo na preparação).
-            let warm_graph = preview.and_then(PreviewRenderer::take_capture_warmup);
-            match ActiveJob::start_with_preview_graph(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev, warm_graph) {
+            let preview_clouds = preview.as_ref().and_then(PreviewRenderer::cloud_snapshot);
+            let preview_ev = preview.as_ref().and_then(PreviewRenderer::exposure_ev);
+            // G-repouso: empresta o grafo quente (e a semente acumulada, se câmera/cena/settings
+            // não mudaram) da prévia. W75: sem grafo emprestado, consome o grafo pré-aquecido em
+            // segundo plano (`None` se a thread ainda não terminou: o job cria o grafo na preparação).
+            let handoff = preview
+                .as_mut()
+                .and_then(|renderer| renderer.take_capture_handoff(request.output.width, request.output.height));
+            let warm_graph = if handoff.as_ref().is_some_and(|h| h.graph.is_some()) {
+                None
+            } else {
+                preview.as_mut().and_then(PreviewRenderer::take_capture_warmup)
+            };
+            match ActiveJob::start_with_handoff(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev, handoff, warm_graph) {
                 Ok(job) => {
                     peer.known_jobs.insert(request.job_id.clone());
                     peer.job = Some(job);
                 }
-                Err(error) => {
+                Err(boxed) => {
+                    let (error, returned_graph) = *boxed;
+                    if let (Some(graph), Some(renderer)) = (returned_graph, preview.as_mut()) {
+                        renderer.restore_capture_graph(graph);
+                    }
                     let _ = dispatch.finish_job(scene);
                     logger.warn("job", &format!("job {} recusado: {error}", request.job_id));
                     let message = job_error_json(

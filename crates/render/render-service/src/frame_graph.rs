@@ -23,6 +23,8 @@
 //!   a W76 liga a nitidez adaptativa (`render_post::sharpen`, CAS) no mesmo nó `sharpen`, antes da
 //!   grade. Os alvos intermediários (`hdr.bloom`, `hdr.cas`, `hdr.sharp`) só existem quando o
 //!   controle correspondente está ligado; `tonemap` executa; `encode` é fora do frame time.
+//!   O CAS da W76 só roda com o render na resolução de exibição: com o upscaler temporal ativo
+//!   (escala em movimento < 100 %) o RCAS do upscaler já afia, e o CAS fica de fora (afia uma vez).
 //!
 //! Aliasing declarado: `hdr.direct` e `hdr.ambient` são a mesma alocação com mistura aditiva;
 //! `dof` continua alias. Bloom, nitidez e grade têm textura própria, criada só com o controle
@@ -46,8 +48,8 @@ use render_post::params::{
     TAA_HALTON_SAMPLES,
 };
 use render_post::sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass};
-use render_post::taa_cpu::{jitter_ndc, sample_index};
-use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
+use render_post::taa_cpu::{jitter_ndc, sample_index, sample_index_progressive};
+use render_post::{ExposureParams, ExposurePass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
@@ -56,6 +58,8 @@ use render_raster::params::{
     RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
     SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE,
 };
+use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
+use render_raster::pathtrace_cpu::{pathtrace_denoise_strength, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN};
 use render_raster::rt::{
     cone_cos_for_light_tan, scene_opaque_tri_surfaces, scene_opaque_triangles, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams,
     RtLightShadowPass, RtShadowInputs, RtShadowParams, RtShadowPass,
@@ -74,6 +78,7 @@ use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
 use crate::post_plan::{bloom_plan_for, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
+use crate::repouso::PlanoRepouso;
 use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
@@ -268,9 +273,77 @@ pub struct CaptureAccumulation {
 }
 
 impl CaptureAccumulation {
+    /// Continua a acumulação de `samples` amostras já feitas no repouso (o jitter avança dali).
+    #[must_use]
+    pub const fn seeded(mut self, samples: u32) -> Self {
+        self.samples = samples;
+        self
+    }
+
     #[must_use]
     pub const fn samples(&self) -> u32 {
         self.samples
+    }
+}
+
+impl Frame {
+    /// Constrói um `Frame` mínimo quando todas as amostras já vieram prontas de uma semente de repouso.
+    #[must_use]
+    pub fn from_accumulated(width: u32, height: u32, pixels: Vec<u8>, adapter: Option<GpuInfo>) -> Self {
+        Self {
+            width,
+            height,
+            pixels,
+            stats: FrameStats {
+                width,
+                height,
+                adapter: adapter.unwrap_or_else(|| GpuInfo {
+                    name: "seed".to_owned(),
+                    backend: "vulkan".to_owned(),
+                    device_type: "gpu".to_owned(),
+                    driver: String::new(),
+                    driver_info: String::new(),
+                    is_software: false,
+                }),
+                draw_calls: 0,
+                shadow_draw_calls: 0,
+                shadow_rt_rays: 0,
+                culled: 0,
+                vertices: 0,
+                skipped_binary: 0,
+                skipped_meshless: 0,
+                upload_bytes: 0,
+                terrain_missing: false,
+                ao: AoRun {
+                    executed: false,
+                    half_resolution: false,
+                    directions: 0,
+                    steps: 0,
+                    width: 0,
+                    height: 0,
+                },
+                atmosphere: AtmosphereRun {
+                    backend: sky_backend(true),
+                    clouds: PassStatus::NoOp("seed"),
+                    fog: PassStatus::NoOp("seed"),
+                    steps: crate::atmosphere_link::AtmosphereSteps {
+                        cloud: 0,
+                        cloud_light: 0,
+                        fog: 0,
+                    },
+                },
+                taa: true,
+                samples: 1,
+                working_set_mib: 0,
+                within_target: true,
+                within_limit: true,
+                cpu_ms: 0.0,
+                passes: Vec::new(),
+                exposure_ev: None,
+                settling: false,
+                texture_warnings: Vec::new(),
+            },
+        }
     }
 }
 
@@ -960,6 +1033,8 @@ pub struct FrameGraph {
     generations: ResourceGenerations,
     width: u32,
     height: u32,
+    display_width: u32,
+    display_height: u32,
     /// `view_proj` do frame anterior (velocidade do GBuffer v2); `None` antes do primeiro frame.
     prev_view_proj: Option<Mat4>,
     /// GTAO, filtro, upsample e SH9 do céu (F2.5).
@@ -1022,6 +1097,9 @@ pub struct FrameGraph {
     shadow_denoise: Option<ShadowDenoiseLink>,
     /// Tentativa de criação do denoise da sombra que já falhou (mesmo tamanho).
     shadow_denoise_failed: Option<(u32, u32)>,
+    /// Denoiser espaço-temporal estilo SVGF (G-denoise) sobre sombras suaves e GI antes do SSR.
+    svgf: SvgfPass,
+    denoise_override: Option<bool>,
     /// W21: IBL do céu (pré-filtro + LUT) e a captura octaédrica 128² que o alimenta.
     ibl: IblGpu,
     ibl_capture_view: wgpu::TextureView,
@@ -1051,6 +1129,70 @@ pub struct FrameGraph {
     planar_bytes: u64,
     /// Orçamento W60 do quadro de prévia (nível 0..3); a captura força [`Economia::CHEIO`].
     economia: Economia,
+    /// Ficha G-repouso: plano do estágio estacionário para o quadro de prévia corrente.
+    repouso: PlanoRepouso,
+    /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
+    idle_frozen_ev: Option<f32>,
+    /// Chave da última CSM rasterizada; permite pular draws das cascatas quando tudo está parado.
+    shadow_cache_key: Option<ShadowCacheKey>,
+    /// Estágio 4 (`use_capture_plan`) já travou o DDGI convergido sem misturar amostras antigas.
+    idle_ddgi_frozen: bool,
+    /// Traceador de caminhos GPU progressivo para o estágio 5 de repouso e capturas (`G-pathtrace`).
+    path_tracer: Option<PathTracerPass>,
+    path_tracer_failed: bool,
+    path_tracer_override: Option<bool>,
+    path_tracer_state_key: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ShadowCacheKey {
+    scene_hash_len: usize,
+    scene_hash_fold: u64,
+    ground_enabled: bool,
+    cascades: u32,
+    resolution: u32,
+    aspect_bits: u32,
+    sun_bits: [u32; 3],
+    cam_pos: [u32; 3],
+    cam_target: [u32; 3],
+    cam_up: [u32; 3],
+    cam_lens: [u32; 3],
+    transparent_fold: u64,
+}
+
+impl ShadowCacheKey {
+    fn from_frame(
+        scene_hash: &SceneHash,
+        ground_enabled: bool,
+        shadow_plan: &render_core::ShadowPlan,
+        aspect: f32,
+        sun_direction: [f32; 3],
+        camera: &Camera,
+        transparent: &[bool],
+    ) -> Self {
+        let mut scene_fold = 0xcbf2_9ce4_8422_2325_u64;
+        for byte in scene_hash.value.as_bytes() {
+            scene_fold = (scene_fold ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+        }
+        let mut trans_fold = 0xcbf2_9ce4_8422_2325_u64;
+        for &flag in transparent {
+            trans_fold = (trans_fold ^ u64::from(u8::from(flag))).wrapping_mul(0x100_0000_01b3);
+        }
+        Self {
+            scene_hash_len: scene_hash.value.len(),
+            scene_hash_fold: scene_fold,
+            ground_enabled,
+            cascades: shadow_plan.cascades,
+            resolution: shadow_plan.resolution,
+            aspect_bits: aspect.to_bits(),
+            sun_bits: sun_direction.map(f32::to_bits),
+            cam_pos: [camera.position.x.to_bits(), camera.position.y.to_bits(), camera.position.z.to_bits()],
+            cam_target: [camera.target.x.to_bits(), camera.target.y.to_bits(), camera.target.z.to_bits()],
+            cam_up: [camera.up.x.to_bits(), camera.up.y.to_bits(), camera.up.z.to_bits()],
+            cam_lens: [camera.fov_y.to_bits(), camera.near.to_bits(), camera.far.to_bits()],
+            transparent_fold: trans_fold,
+        }
+    }
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -1315,6 +1457,7 @@ impl FrameGraph {
         let rt = RtShadowPass::new(&mut gpu, width, height);
         let light_shadow = RtLightShadowPass::new(&gpu);
         let taa = TaaPass::new(&mut gpu, &targets);
+        let svgf = SvgfPass::new(&gpu.device);
         let frame_uniform = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.frame.uniform"),
             contents: bytemuck::bytes_of(&zero_uniforms(width, height)),
@@ -1365,6 +1508,8 @@ impl FrameGraph {
             generations: ResourceGenerations::start(),
             width,
             height,
+            display_width: width,
+            display_height: height,
             prev_view_proj: None,
             ao,
             rt,
@@ -1395,6 +1540,8 @@ impl FrameGraph {
             gi_override: None,
             shadow_denoise: None,
             shadow_denoise_failed: None,
+            svgf,
+            denoise_override: None,
             ibl,
             _ibl_capture: ibl_capture,
             ibl_capture_view,
@@ -1414,6 +1561,14 @@ impl FrameGraph {
             planar: None,
             planar_bytes: 0,
             economia: Economia::CHEIO,
+            repouso: PlanoRepouso::inativo(),
+            idle_frozen_ev: None,
+            shadow_cache_key: None,
+            idle_ddgi_frozen: false,
+            path_tracer: None,
+            path_tracer_failed: false,
+            path_tracer_override: None,
+            path_tracer_state_key: None,
         }
     }
 
@@ -1431,7 +1586,18 @@ impl FrameGraph {
 
     #[must_use]
     pub fn dimensions(&self) -> (u32, u32) {
+        (self.display_width, self.display_height)
+    }
+
+    /// Resolução interna atual (antes do upscale temporal `display_width × display_height`).
+    #[must_use]
+    pub fn render_dimensions(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    /// Ajusta só a escala interna (`50..=100 %`) mantendo a resolução de saída atual.
+    pub fn set_render_scale(&mut self, scale_pct: u32) {
+        self.resize_with_render_scale(self.display_width, self.display_height, scale_pct);
     }
 
     #[must_use]
@@ -1473,6 +1639,36 @@ impl FrameGraph {
         self.ssr_override = enabled;
     }
 
+    /// Sobrescreve o denoiser espaço-temporal SVGF + à-trous do SSR (benchmark ruído × custo `G-denoise`).
+    pub fn set_denoise_override(&mut self, enabled: Option<bool>) {
+        self.denoise_override = enabled;
+        self.ssr.set_spatial_denoise(enabled.unwrap_or(true));
+        self.svgf.invalidate();
+    }
+
+    /// Sobrescreve o traceador de caminhos progressivo GPU (benchmark `G-pathtrace`).
+    pub fn set_pathtrace_override(&mut self, enabled: Option<bool>) {
+        self.path_tracer_override = enabled;
+        if let Some(pt) = self.path_tracer.as_mut() {
+            pt.reset();
+        }
+        self.path_tracer_state_key = None;
+    }
+
+    /// Zera o acumulador do traceador de caminhos (chamado ao interromper repouso/movimento).
+    pub fn reset_path_tracer(&mut self) {
+        if let Some(pt) = self.path_tracer.as_mut() {
+            pt.reset();
+        }
+        self.path_tracer_state_key = None;
+    }
+
+    /// Quantas amostras progressivas o traceador de caminhos acumulou no frame atual.
+    #[must_use]
+    pub fn path_tracer_samples(&self) -> u32 {
+        self.path_tracer.as_ref().map_or(0, PathTracerPass::samples)
+    }
+
     /// Bytes de GPU ocupados pelo volume DDGI `(texturas, buffers)`.
     #[must_use]
     pub fn ddgi_memory_bytes(&self) -> (u64, u64) {
@@ -1494,20 +1690,28 @@ impl FrameGraph {
     /// e a exposição automática conserva o EV/histórico — trocar 0,5↔1,0 na prévia não faz as
     /// nuvens sumirem nem a exposição piscar.
     pub fn resize(&mut self, width: u32, height: u32) {
-        let width = width.max(1);
-        let height = height.max(1);
-        if width == self.width && height == self.height {
+        self.resize_with_render_scale(width, height, render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+    }
+
+    /// Redimensiona saída `(display_width, display_height)` e alvos internos conforme `scale_pct`
+    /// (`50..=100 %`), mantendo atmosfera, IBL, DDGI e exposição, e preservando históricos do TAA
+    /// quando somente a escala interna varia.
+    pub fn resize_with_render_scale(&mut self, display_width: u32, display_height: u32, scale_pct: u32) {
+        let display_w = display_width.max(1);
+        let display_h = display_height.max(1);
+        let (width, height) = render_post::upscale_cpu::scaled_dimensions(display_w, display_h, scale_pct);
+        let display_changed = display_w != self.display_width || display_h != self.display_height;
+        if width == self.width && height == self.height && !display_changed {
             return;
         }
         self.gpu.texture_bytes = 0;
-        self.targets = FrameTargets::new(&mut self.gpu, width, height);
+        self.targets = FrameTargets::new_with_display(&mut self.gpu, width, height, display_w, display_h);
         // `texture_bytes` foi zerado: `shadow.csm`, IBL e DDGI (independentes de tela) voltam a ser contados.
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.gpu.texture_bytes += self.ibl.texture_bytes();
         self.gpu.texture_bytes += self.ddgi.as_ref().map_or(0, DdgiLink::texture_bytes);
         self.gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
-        // W69: o alvo do chanfro é do tamanho da tela; recria junto com os alvos. O binding volta à
-        // normal do GBuffer até o próximo frame decidir ligar o efeito (as views mudaram).
+        // W69: o alvo do chanfro é do tamanho interno; recria junto com os alvos.
         self.edges.resize(&mut self.gpu, width, height);
         self.edges_bound = false;
         self.texture_bind = self
@@ -1515,38 +1719,46 @@ impl FrameGraph {
             .texture_bind_group(&self.gpu.device, &self.targets, &self.targets.gbuffer_normal_rough.view);
         self.rt.resize(&mut self.gpu, width, height);
         self.lights.resize(&mut self.gpu, width, height);
-        // Históricos do TAA novos: o próximo frame com TAA reinicia (sem ler histórico velho).
-        self.taa.resize(&mut self.gpu, &self.targets);
-        self.taa_valid = false;
+        self.taa.resize_with_display(&mut self.gpu, &self.targets, display_w, display_h);
+        if display_changed {
+            self.taa_valid = false;
+            self.taa_warmup = 0;
+        }
         self.taa_custom_input = false;
-        self.taa_warmup = 0;
-        // Denoise da sombra tem texturas do tamanho da tela: descartado e recriado sob demanda;
-        // o volume DDGI vive em espaço de mundo e preserva a convergência ao redimensionar.
         self.shadow_denoise = None;
         self.shadow_denoise_failed = None;
+        self.svgf.release();
+        if let Some(pt) = self.path_tracer.as_mut() {
+            pt.resize(&mut self.gpu, width, height);
+        }
+        self.path_tracer_state_key = None;
         self.ssr.release();
         self.ssr_bytes = 0;
         if let Some(planar) = self.planar.as_mut() {
             planar.release();
         }
         self.planar_bytes = 0;
-        // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
-        self.post = PostPasses::default();
-        // A atmosfera guarda ruído, tabelas do céu e o cache das nuvens por direção, que não
-        // dependem da tela: redimensiona só o céu bruto, a névoa e a cópia do HDR (W33c).
+        if display_changed {
+            self.post = PostPasses::default();
+        } else {
+            self.post.dof = None;
+            self.post.motion_blur = None;
+        }
         if let Some(link) = self.atmosphere.as_mut() {
             link.resize(&self.gpu.device, width, height);
             self.atmosphere_bytes = link.texture_bytes();
             self.gpu.texture_bytes += self.atmosphere_bytes;
         }
-        // O pré-filtro do IBL é 128² e a LUT de BRDF é fixa: `ibl_key`/`ibl_sun` continuam válidos.
-        // A exposição automática mantém o histórico; só o bind da textura de tela muda.
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
-        self.readback = create_readback(&self.gpu.device, width, height);
-        self.preview_readback.ensure_capacity(&self.gpu.device, width, height);
+        if display_changed {
+            self.readback = create_readback(&self.gpu.device, display_w, display_h);
+            self.preview_readback.ensure_capacity(&self.gpu.device, display_w, display_h);
+            self.generations.note_screen_resize();
+        }
         self.width = width;
         self.height = height;
-        self.generations.note_screen_resize();
+        self.display_width = display_w;
+        self.display_height = display_h;
     }
 
     /// Contadores de geração dos recursos (W33c). Um `resize` muda só `screen`.
@@ -1625,6 +1837,19 @@ impl FrameGraph {
         Ok(frame)
     }
 
+    /// Verdadeiro se o cache de nuvens e as tabelas físicas do céu já estão quentes para a captura.
+    #[must_use]
+    pub fn is_cloud_cache_warm(&self, settings: &RenderSettings, plan: &QualityPlan) -> bool {
+        if !AtmospherePlan::from_settings(settings, plan.tier, true).for_production().clouds {
+            return true;
+        }
+        let sky = SkyParams::from_settings(settings);
+        if self.atmosphere_key != Some(SkyTablesKey::from_physics(&sky)) {
+            return false;
+        }
+        self.atmosphere.as_ref().is_some_and(|link| !link.clouds_active() || link.cloud_cache_ready())
+    }
+
     /// Garante múltiplos passes completos do DDGI em captura still antes das amostras jitteradas (W37).
     fn prepare_capture_gi(
         &mut self,
@@ -1642,6 +1867,43 @@ impl FrameGraph {
             return Err(FrameError::Cancelled);
         }
         progress(0.0);
+        let sky = SkyParams::from_settings(settings);
+        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let night = 1.0 - daylight;
+        let ground = ground_plane(settings, scene, camera.far);
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
+
+        // Caminho rápido (G-repouso-2): se BVH, superfícies e volume DDGI já convergiram para esta
+        // cena/câmera/iluminação durante o repouso da prévia, pula o preparo bloqueante por completo.
+        let warm_already = if let (Some(rt_scene), Some(ddgi)) = (self.rt_scene.as_ref(), self.ddgi.as_ref()) {
+            if rt_scene.tri_surfaces.is_some() {
+                let info = DdgiSceneLighting {
+                    scene_hash: &scene.scene_hash,
+                    scene_bounds: rt_scene.bounds,
+                    camera_pos: camera.position,
+                    sky: &sky,
+                    night,
+                    ambient_strength: AMBIENT_STRENGTH,
+                    gi_scale: settings.gi_intensity(),
+                    point_light_count: scene.lights.len() as u32,
+                    ground_enabled: ground.entity.is_some(),
+                    ground_color,
+                };
+                ddgi.warm_for_capture(&info)
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if warm_already {
+            progress(1.0);
+            return Ok(());
+        }
+
         // Um quadro inicial garante `rt_scene` (`tri_surfaces`), luzes e volume `ddgi` alocados.
         let prep = FrameOptions {
             sample: None,
@@ -1652,14 +1914,6 @@ impl FrameGraph {
             gi_capture_freeze: false,
         };
         self.render_once(scene, camera, settings, plan, prep)?;
-        let sky = SkyParams::from_settings(settings);
-        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
-        let night = 1.0 - daylight;
-        let ground = ground_plane(settings, scene, camera.far);
-        let ground_color = ground
-            .material
-            .as_ref()
-            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
         let Some(rt_scene) = self.rt_scene.as_ref() else {
             return Ok(());
         };
@@ -1681,6 +1935,10 @@ impl FrameGraph {
             ground_enabled: ground.entity.is_some(),
             ground_color,
         };
+        if ddgi.warm_for_capture(&info) {
+            progress(1.0);
+            return Ok(());
+        }
         let start_passes = ddgi.full_passes_done();
         let dispatches_per_pass = 2048_u32.div_ceil(DDGI_PROBES_CAPTURE).max(1);
         let total_steps = DDGI_CAPTURE_PASSES.saturating_mul(dispatches_per_pass).max(1);
@@ -1748,6 +2006,9 @@ impl FrameGraph {
         cancel: &dyn Fn() -> bool,
         progress: &mut dyn FnMut(CapturePrepStage, f64),
     ) -> Result<CaptureAccumulation, FrameError> {
+        if self.width != self.display_width || self.height != self.display_height {
+            self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+        }
         let plan = QualityPlan::for_capture(settings);
         let frozen_ev = capture_frozen_ev(
             settings.atmosphere.exposure.effective_mode(),
@@ -1757,18 +2018,35 @@ impl FrameGraph {
         self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |fraction| {
             progress(CapturePrepStage::Clouds, fraction);
         })?;
-        // W37: o volume DDGI converge antes das amostras (congelado durante a acumulação).
-        self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |fraction| {
-            progress(CapturePrepStage::IndirectLight, fraction);
-        })?;
+        // W37: o volume DDGI converge antes das amostras; em modo path tracing não é necessário.
+        if !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
+            self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |fraction| {
+                progress(CapturePrepStage::IndirectLight, fraction);
+            })?;
+        }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
+    }
+
+    /// Como [`Self::begin_capture`], mas continuando a partir de `seed_samples` já acumuladas no
+    /// repouso em resolução igual (o índice de jitter avança de `seed_samples` em diante).
+    pub fn begin_capture_with_seed_samples(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        seed_samples: u32,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<CaptureAccumulation, FrameError> {
+        let mut state = self.begin_capture(scene, camera, settings, cancel)?;
+        state.samples = seed_samples;
+        Ok(state)
     }
 
     /// W75: cria em segundo plano, sem renderizar nem convergir, os recursos que **só** a captura
     /// usa: mapa de sombra no plano `for_capture` e o volume DDGI. O grafo em que isto roda é
     /// entregue ao job, de modo que a abertura da captura não recompile pipelines nem realoque
-    /// essas texturas. Reaproveitar o DDGI ou as amostras do repouso da prévia é outra frente
-    /// (Gemini) e **não** acontece aqui: nenhum quadro da prévia é lido ou reaproveitado.
+    /// essas texturas. Nenhum quadro da prévia é lido ou reaproveitado aqui; a semente quente do
+    /// repouso (G-repouso) é outro caminho (`begin_capture_with_seed_samples`).
     pub fn warm_capture_resources(&mut self, settings: &RenderSettings) {
         let plan = QualityPlan::for_capture(settings);
         if plan.shadow.cascades > 0 {
@@ -1817,7 +2095,7 @@ impl FrameGraph {
         cancel: &dyn Fn() -> bool,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
-        if !AtmospherePlan::from_settings(settings, plan.tier, true).for_production().clouds {
+        if self.is_cloud_cache_warm(settings, plan) {
             return Ok(());
         }
         progress(0.0);
@@ -1857,6 +2135,19 @@ impl FrameGraph {
         self.run_once_with_plan(scene, camera, settings, plan, Readback::Sync)
     }
 
+    /// Executa um frame completo na prévia garantindo escala interna explícita (`50..=100 %`),
+    /// usado nos benchmarks e testes de qualidade em movimento (`G-upscale`).
+    pub fn run_frame_with_render_scale(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        scale_pct: u32,
+    ) -> Result<Frame, FrameError> {
+        self.set_render_scale(scale_pct);
+        self.run_once_with_plan(scene, camera, settings, &QualityPlan::for_preview(settings), Readback::Sync)
+    }
+
     /// Quadro da **prévia** com leitura em anel (W33c): submete a cópia do frame N e devolve o
     /// `Frame` com `pixels` vazio (o quadro N−1 é retirado por [`Self::poll_preview_readback`]
     /// no começo do tique). Nunca espera a GPU terminar, exceto quando os três buffers do anel
@@ -1874,9 +2165,33 @@ impl FrameGraph {
         settings: &RenderSettings,
         economia: Economia,
     ) -> Result<Frame, FrameError> {
-        self.economia = economia;
-        let plan = QualityPlan::for_preview(settings);
-        self.run_once_with_plan(scene, camera, settings, &plan, Readback::Async)
+        self.run_preview_frame_com_repouso(scene, camera, settings, economia, &PlanoRepouso::inativo())
+    }
+
+    /// Quadro da prévia com orçamento W60 e escada de refino em repouso (G-repouso).
+    pub fn run_preview_frame_com_repouso(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        economia: Economia,
+        repouso: &PlanoRepouso,
+    ) -> Result<Frame, FrameError> {
+        self.economia = if repouso.forca_resolucao_cheia {
+            repouso.economia_override.unwrap_or(economia)
+        } else {
+            economia
+        };
+        self.repouso = *repouso;
+        if !repouso.congelar_exposicao {
+            self.idle_frozen_ev = None;
+        }
+        let base_plan = QualityPlan::for_preview(settings);
+        let plan = plan_para_repouso(settings, base_plan, repouso);
+        let result = self.run_once_with_plan(scene, camera, settings, &plan, Readback::Async);
+        // Garante que uma chamada subsequente de capture/frame comum não herde estado de repouso.
+        self.repouso = PlanoRepouso::inativo();
+        result
     }
 
     fn run_once_with_plan(
@@ -1887,20 +2202,37 @@ impl FrameGraph {
         plan: &QualityPlan,
         readback: Readback,
     ) -> Result<Frame, FrameError> {
-        let taa_on = taa_enabled(settings, plan);
+        let progressive = self.repouso.acumulando && (settings.quality.temporal_aa || self.repouso.use_path_tracer);
+        let taa_on = taa_enabled(settings, plan) || progressive;
+        let upscaling_moving = taa_on && (self.width < self.display_width || self.height < self.display_height) && !self.repouso.em_repouso();
+        let boosted_plan = crate::repouso::plan_para_upscale_em_movimento(*plan, upscaling_moving);
+        let plan = &boosted_plan;
         let sample = if taa_on {
-            let index = sample_index(self.jitter_frame);
+            let index = if self.repouso.use_capture_plan {
+                sample_index(self.repouso.amostra_indice)
+            } else if progressive {
+                sample_index_progressive(self.repouso.amostra_indice)
+            } else {
+                sample_index(self.jitter_frame)
+            };
             self.jitter_frame = self.jitter_frame.wrapping_add(1);
             Some(index)
         } else {
             None
+        };
+        let rt_frame = if self.repouso.use_capture_plan {
+            self.repouso.amostra_indice.saturating_add(1)
+        } else if taa_on {
+            self.jitter_frame.max(1)
+        } else {
+            1
         };
         // O contador de jitter já foi incrementado: `jitter_frame` vale o índice deste quadro + 1 (≥ 1).
         let options = FrameOptions {
             sample,
             taa_on,
             exposure: ExposureFrame::Preview,
-            rt_frame: if taa_on { self.jitter_frame.max(1) } else { 1 },
+            rt_frame,
             readback,
             gi_capture_freeze: false,
         };
@@ -1939,7 +2271,7 @@ impl FrameGraph {
         } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
-        let aspect = self.width as f32 / self.height as f32;
+        let aspect = self.display_width as f32 / self.display_height as f32;
         let view = camera.view_matrix().ok_or_else(|| FrameError::InvalidCamera("view singular".to_owned()))?;
         let projection = camera
             .projection_matrix(aspect, true)
@@ -1952,10 +2284,19 @@ impl FrameGraph {
         let sky = SkyParams::from_settings(settings);
         // 1 de dia, 0 com o sol bem abaixo do horizonte: limita a auto-exposição e realça as luzes artificiais à noite.
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
-        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, matches!(exposure, ExposureFrame::Still { .. })).for_production();
+        let still = matches!(exposure, ExposureFrame::Still { .. });
+        let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
+        // A partir do estágio 2 (`RefinoMedio`+), aquece e congela o cache estático de nuvens da
+        // captura (fecha os 64 quadros antes do estágio 4 em 3,0 s, com paridade bit-a-bit de céu/sombra/IBL).
+        let cloud_capture_mode = still || repouso.estagio >= crate::repouso::EstagioRepouso::RefinoMedio;
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, cloud_capture_mode).for_production();
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
         // W68: o multiplicador global (0..4, 0 quando desligadas) entra na intensidade antes do upload
         // (e controla também o acendimento das lâmpadas visíveis); com o padrão 1 a lista do projeto é
         // usada sem cópia e a saída é a de antes.
@@ -2069,8 +2410,26 @@ impl FrameGraph {
             .cloned()
             .collect();
         let scene_bounds = shadow_entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
-        let shadow_frame = if shadows_enabled {
+        let shadow_cache_target = if shadows_enabled {
+            let prev_res = self.shadow.resolution();
             self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
+            if self.shadow.resolution() != prev_res {
+                self.shadow_cache_key = None;
+            }
+            Some(ShadowCacheKey::from_frame(
+                &scene.scene_hash,
+                ground.entity.is_some(),
+                &plan.shadow,
+                aspect,
+                sky.sun_direction,
+                camera,
+                &material_set.transparent,
+            ))
+        } else {
+            self.shadow_cache_key = None;
+            None
+        };
+        let shadow_frame = if shadows_enabled {
             build_shadow_frame(camera, aspect, sky.sun_direction, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
         } else {
             None
@@ -2088,8 +2447,15 @@ impl FrameGraph {
         // `castShadow` mesmo em preset sem RT do Sol (interior em prévia). Sem BVH, o passe novo não
         // roda e a máscara fica desligada (comportamento de hoje).
         let gi_plan = self.effective_gi_plan(plan.tier);
-        let light_shadow_wanted = shadows_enabled && shadow_light_count > 0;
-        let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled;
+        let pt_wanted = self.path_tracer_override.unwrap_or_else(|| {
+            if still {
+                settings.quality.pathtrace_enabled()
+            } else {
+                repouso.use_path_tracer
+            }
+        });
+        let light_shadow_wanted = shadows_enabled && shadow_light_count > 0 && !pt_wanted;
+        let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled || pt_wanted;
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
@@ -2108,7 +2474,7 @@ impl FrameGraph {
                         tri_surfaces: None,
                     });
                 }
-                if gi_plan.enabled {
+                if gi_plan.enabled || pt_wanted {
                     if let Some(rt_scene) = self.rt_scene.as_mut() {
                         if rt_scene.tri_surfaces.is_none() {
                             let surfaces = scene_opaque_tri_surfaces(scene);
@@ -2120,10 +2486,50 @@ impl FrameGraph {
                 self.rt_scene.is_none().then_some("BVH da sombra RT não coube (pilha ou limite de compute)")
             }
         };
+        if pt_wanted && self.path_tracer.is_none() && !self.path_tracer_failed {
+            match PathTracerPass::new(&mut self.gpu, self.width, self.height) {
+                Ok(pass) => self.path_tracer = Some(pass),
+                Err(_) => self.path_tracer_failed = true,
+            }
+        }
+        let pt_ready = pt_wanted && self.path_tracer.is_some() && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
+        if !pt_ready {
+            if let Some(pt) = self.path_tracer.as_mut() {
+                pt.reset();
+            }
+            self.path_tracer_state_key = None;
+        }
+        let effective_taa_on = taa_on && !pt_ready;
 
         // Jitter (F4.5) desloca a projeção em NDC; o GBuffer remove esse deslocamento na velocidade.
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
-        let still = matches!(exposure, ExposureFrame::Still { .. });
+        let ddgi_ready = !pt_ready && self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
+        let mut ddgi_just_locked = false;
+        if !still && repouso.use_capture_plan {
+            if !self.idle_ddgi_frozen && ddgi_ready {
+                let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
+                let ddgi = self.ddgi.as_ref().expect("ddgi validado");
+                let info = DdgiSceneLighting {
+                    scene_hash: &scene.scene_hash,
+                    scene_bounds: rt_scene.bounds,
+                    camera_pos: camera.position,
+                    sky: &sky,
+                    night: 1.0 - daylight,
+                    ambient_strength: AMBIENT_STRENGTH,
+                    gi_scale: settings.gi_intensity(),
+                    point_light_count: scene.lights.len() as u32,
+                    ground_enabled: ground.entity.is_some(),
+                    ground_color,
+                };
+                if ddgi.warm_for_capture(&info) {
+                    self.idle_ddgi_frozen = true;
+                    ddgi_just_locked = repouso.amostra_indice > 0;
+                }
+            }
+        } else {
+            self.idle_ddgi_frozen = false;
+        }
+        let gi_capture_freeze = gi_capture_freeze || (!still && repouso.use_capture_plan && self.idle_ddgi_frozen);
         let jitter = sample.map_or([0.0, 0.0], |index| jitter_ndc(index, self.width, self.height));
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
@@ -2143,12 +2549,12 @@ impl FrameGraph {
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
             jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
         };
-        // Histórico do TAA: reinicia sem histórico válido, em corte de cena e em salto de câmera.
+        // Histórico do TAA: reinicia sem histórico válido, em corte de cena, salto ou entrada limpa de estágio.
         let camera_moving = self.taa_camera.is_some_and(|prev| distance(prev, camera.position) > 0.002)
             || self.prev_unjittered_vp.is_some_and(|prev_vp| prev_vp != view_projection);
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
-        let reset = !self.taa_valid || camera_jump || scene_cut;
+        let reset = !self.taa_valid || camera_jump || scene_cut || repouso.limpar_acumulacao || ddgi_just_locked;
         // W32: aquecimento do histórico temporal. Conta o frame do reset como o primeiro de
         // `TAA_HALTON_SAMPLES`; sem TAA (draft/still) não há histórico a aquecer.
         self.taa_warmup = if taa_on {
@@ -2171,10 +2577,23 @@ impl FrameGraph {
         self.taa_camera = Some(camera.position);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         // W60: a captura (still) é sempre qualidade cheia, mesmo que a prévia esteja no nível 3.
-        let economia = if still { Economia::CHEIO } else { self.economia };
+        let economia = if still {
+            Economia::CHEIO
+        } else if repouso.forca_resolucao_cheia {
+            repouso.economia_override.unwrap_or(self.economia)
+        } else {
+            self.economia
+        };
+        if !still && repouso.congelar_exposicao && self.idle_frozen_ev.is_none() {
+            if let Some(ev) = self.preview_exposure_ev.filter(|value| value.is_finite()) {
+                self.idle_frozen_ev = Some(ev);
+            }
+        } else if still || !repouso.congelar_exposicao {
+            self.idle_frozen_ev = None;
+        }
         let frozen_ev = match exposure {
             ExposureFrame::Still { frozen_ev } => frozen_ev,
-            ExposureFrame::Preview => None,
+            ExposureFrame::Preview => self.idle_frozen_ev,
         };
         let exposure_mode = settings.atmosphere.exposure.effective_mode();
         let auto_exposure = exposure_mode.is_auto();
@@ -2189,15 +2608,18 @@ impl FrameGraph {
         };
         // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
-        // W36: o dither sRGB gira com a amostra do still (múltiplos de 4 amostras cancelam o
-        // ruído na média; o jitter usa 8 e o still padrão 16); na prévia fica 0, com o padrão Bayer
-        // fixo e sem cintilar. `sample` é 1-based (Halton).
-        // fonte: ficha W36 (2026-11-26).
-        let tone = if still {
+        // W36: o dither sRGB gira com a amostra do still e também no estágio 4 de repouso (para
+        // cancelar o Bayer pela acumulação e convergir bit-a-bit ao still). Em movimento com escala
+        // reduzida (`upscale`), ativa o RCAS leve direto no tonemap (sem passada extra).
+        // fonte: ficha W36 / ficha G-repouso-2 / ficha G-upscale.
+        let upscaling_hdr = taa_on && (self.width < self.display_width || self.height < self.display_height) && !still && !repouso.acumulando;
+        let tone = if still || repouso.use_capture_plan {
             ToneParams {
                 dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
                 ..tone
             }
+        } else if upscaling_hdr {
+            tone.with_rcas(render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS)
         } else {
             tone
         };
@@ -2222,7 +2644,11 @@ impl FrameGraph {
         if !pos.grade {
             self.post.grade = None;
         }
-        if !pos.sharpen {
+        // Nitidez (W76) × upscaler (G-upscale): o RCAS do upscaler já afia em movimento com escala
+        // interna reduzida. O CAS adaptativo só roda quando o render está na resolução de exibição
+        // (repouso, 100 %, captura) — nunca afia duas vezes e opera no tamanho da saída do TAA.
+        let cas_on = pos.sharpen && self.width == self.display_width && self.height == self.display_height;
+        if !cas_on {
             self.post.sharpen = None;
         }
         if !pos.dof {
@@ -2232,21 +2658,29 @@ impl FrameGraph {
             self.post.motion_blur = None;
         }
         if pos.bloom_down {
-            self.post.ensure_bloom(
-                &self.gpu.device,
-                &self.gpu.queue,
-                self.width,
-                self.height,
-                bloom_plan_for(settings, interior_day),
-            );
+            // Bloom é brilho de baixa frequência: no modo upscale em movimento roda em resolução interna
+            // (`render_size`), e no repouso/100 % roda em resolução cheia (`display_width × display_height`).
+            let (bw, bh) = if upscaling_hdr {
+                (self.width, self.height)
+            } else {
+                (self.display_width, self.display_height)
+            };
+            self.post
+                .ensure_bloom(&self.gpu.device, &self.gpu.queue, bw, bh, bloom_plan_for(settings, interior_day));
         }
         if pos.grade {
-            self.post
-                .ensure_grade(&self.gpu.device, &self.gpu.queue, self.width, self.height, grade_params(settings));
+            self.post.ensure_grade(
+                &self.gpu.device,
+                &self.gpu.queue,
+                self.display_width,
+                self.display_height,
+                grade_params(settings),
+            );
         }
-        if pos.sharpen {
+        if cas_on {
             let params = sharpen_params(settings, still).expect("nitidez decidida como ligada");
-            self.post.ensure_sharpen(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
+            self.post
+                .ensure_sharpen(&self.gpu.device, &self.gpu.queue, self.display_width, self.display_height, params);
         }
         if pos.dof {
             let params = dof_params(settings, plan.tier, [depth_a, depth_b]).expect("DOF decidido como ligado");
@@ -2258,8 +2692,10 @@ impl FrameGraph {
             self.post.ensure_motion_blur(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
         }
 
-        // W37: volume DDGI em espaço de mundo por preset (`draft` desligado; prévia fatia sondas).
-        self.ensure_ddgi(gi_plan.enabled);
+        // W37: volume DDGI em espaço de mundo; mantém os atlas quentes durante o Stage 5 para retorno instantâneo ao mover.
+        if !pt_ready {
+            self.ensure_ddgi(gi_plan.enabled);
+        }
         let first_still = still && rt_frame == 1;
 
         let mut passes = Vec::with_capacity(PASS_ORDER.len());
@@ -2378,111 +2814,129 @@ impl FrameGraph {
             );
         }
 
-        // 2. shadows-csm (F2.4): depth-only por cascata. Sem cascatas, o uniform desliga a sombra.
-        let mut shadow_plan = plan.shadow;
-        if still && shadow_plan.cascades > 0 {
-            shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(SHADOW_PCSS_CAPTURE_BLOCKER_TAPS);
-            shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(SHADOW_PCSS_CAPTURE_FILTER_TAPS);
-        }
-        let shadow_params = ShadowParams {
-            plan: shadow_plan,
-            light_tan: light_tan(settings.shadows.sharpness),
-        };
-        let shadow_draw_calls = self.shadow.render_with_materials(
-            &self.gpu,
-            &mut encoder,
-            &self.pipelines,
-            shadow_params,
-            shadow_frame.as_ref(),
-            &shadow_entities,
-            &material_set.transparent,
-        );
-        let shadow_status = match (shadow_frame.is_some(), shadows_enabled) {
-            (true, _) => PassStatus::Executed,
-            (false, false) => PassStatus::NoOp("sombras desligadas"),
-            (false, true) => PassStatus::NoOp("câmera sem cascatas válidas"),
-        };
-        passes.push(PassRun::new("shadows-csm", shadow_status));
-        // 2b. shadows-rt (F4.3): visibilidade por raio do cone solar sobre o BVH, em resolução cheia.
-        // Sem RT no preset, ou sem BVH, a máscara fica branca e o `fs_direct` usa só a CSM.
-        // W19a: o mesmo nó desenha a máscara das luzes pontual/spot; o nó é `Executed` se qualquer um
-        // dos dois trabalhos rodou (os 18 ids de `PASS_ORDER` não mudam).
+        // 2. shadows-csm (F2.4) e 2b. shadows-rt (F4.3) — omitidos quando o path tracer assume a cena.
         let mut shadow_rt_rays = 0;
-        let rt_status = match (rt_samples, rt_skip) {
-            (0, _) if !settings.shadows.enabled => PassStatus::NoOp("sombras desligadas"),
-            (0, _) => PassStatus::NoOp("RT da sombra só em high e still (preset atual sem RT)"),
-            (_, Some(reason)) => PassStatus::NoOp(reason),
-            (samples, None) => {
-                let rt_scene = self.rt_scene.as_ref().expect("BVH do RT construído antes do passe");
-                let params = RtShadowParams {
-                    scene_min: [rt_scene.bounds.0[0], rt_scene.bounds.0[1], rt_scene.bounds.0[2], 0.0],
-                    scene_max: [rt_scene.bounds.1[0], rt_scene.bounds.1[1], rt_scene.bounds.1[2], 0.0],
-                    sun_axis: [sun[0], sun[1], sun[2], cone_cos_for_light_tan(shadow_params.light_tan)],
-                    counts: [samples, self.width, self.height, rt_frame],
-                    offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
-                    ray: [RT_T_MIN_PER_DEPTH, 0.0, 0.0, 0.0],
-                };
-                let inputs = RtShadowInputs {
-                    frame: &self.frame_uniform,
-                    bvh: &rt_scene.bvh,
-                    depth: &self.targets.gbuffer_depth_view,
-                    geom_normal: &self.targets.gbuffer_geom_normal.view,
-                    normal_rough: &self.targets.gbuffer_normal_rough.view,
-                };
-                shadow_rt_rays = self.rt.record(&self.gpu, &mut encoder, &inputs, &params);
-                PassStatus::Executed
-            }
-        };
-        // W19a: máscara das luzes com `castShadow`, no mesmo nó. Sem BVH ou sem luzes com sombra, o
-        // `count.z` do grupo 3 continua 0 e o `fs_direct` não lê a máscara (comportamento de hoje).
-        let light_samples = light_shadow_samples_for(plan.tier, still);
-        let light_filter_radius = light_shadow_filter_radius(light_samples, still, taa_on);
-        let light_shadow_layers = match (light_shadow_wanted, rt_skip) {
-            (true, None) => {
-                let rt_scene = self.rt_scene.as_ref().expect("BVH das luzes construído antes do passe");
-                let layers = shadow_light_count.min(RT_LIGHT_SHADOW_MAX);
-                let light_frame = if taa_on || still { (rt_frame % 65_536) as f32 } else { 0.0 };
-                let params = RtLightShadowParams {
-                    counts: [layers, self.width, self.height, light_samples],
-                    offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
-                    ray: [RT_T_MIN_PER_DEPTH, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, light_frame, 0.0],
-                };
-                let inputs = RtLightShadowInputs {
-                    frame: &self.frame_uniform,
-                    bvh: &rt_scene.bvh,
-                    depth: &self.targets.gbuffer_depth_view,
-                    geom_normal: &self.targets.gbuffer_geom_normal.view,
-                    normal_rough: &self.targets.gbuffer_normal_rough.view,
-                    shadow_lights: self.lights.shadow_lights(),
-                    mask: self.lights.mask_view(),
-                };
-                self.light_shadow.record(&self.gpu, &mut encoder, &inputs, &params);
-                layers
-            }
-            _ => 0,
-        };
-        self.lights
-            .set_shadow_layers_with_filter(&self.gpu.queue, point_light_count, light_shadow_layers, light_filter_radius);
-        let rt_node_status = if rt_status == PassStatus::Executed || light_shadow_layers > 0 {
-            PassStatus::Executed
+        let shadow_draw_calls = if pt_ready {
+            self.release_shadow_denoise();
+            passes.push(PassRun::new("shadows-csm", PassStatus::NoOp("substituído pelo traçado de caminhos")));
+            passes.push(PassRun::new("shadows-rt", PassStatus::NoOp("substituído pelo traçado de caminhos")));
+            0
         } else {
-            rt_status
+            let mut shadow_plan = plan.shadow;
+            if still && shadow_plan.cascades > 0 {
+                shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(SHADOW_PCSS_CAPTURE_BLOCKER_TAPS);
+                shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(SHADOW_PCSS_CAPTURE_FILTER_TAPS);
+            } else if repouso.pcss_blocker_min > 0 && shadow_plan.cascades > 0 {
+                shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(repouso.pcss_blocker_min);
+                shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(repouso.pcss_filter_min);
+            }
+            let shadow_params = ShadowParams {
+                plan: shadow_plan,
+                light_tan: light_tan(settings.shadows.sharpness),
+            };
+            let shadow_draw_calls = if shadow_cache_target.is_some() && self.shadow_cache_key == shadow_cache_target {
+                let _ = self.shadow.update_uniform_only(&self.gpu, shadow_params, shadow_frame.as_ref());
+                0
+            } else {
+                let calls = self.shadow.render_with_materials(
+                    &self.gpu,
+                    &mut encoder,
+                    &self.pipelines,
+                    shadow_params,
+                    shadow_frame.as_ref(),
+                    &shadow_entities,
+                    &material_set.transparent,
+                );
+                self.shadow_cache_key = shadow_cache_target;
+                calls
+            };
+            let shadow_status = match (shadow_frame.is_some(), shadows_enabled) {
+                (true, _) => PassStatus::Executed,
+                (false, false) => PassStatus::NoOp("sombras desligadas"),
+                (false, true) => PassStatus::NoOp("câmera sem cascatas válidas"),
+            };
+            passes.push(PassRun::new("shadows-csm", shadow_status));
+            // 2b. shadows-rt (F4.3): visibilidade por raio do cone solar sobre o BVH, em resolução cheia.
+            let rt_status = match (rt_samples, rt_skip) {
+                (0, _) if !settings.shadows.enabled => PassStatus::NoOp("sombras desligadas"),
+                (0, _) => PassStatus::NoOp("RT da sombra só em high e still (preset atual sem RT)"),
+                (_, Some(reason)) => PassStatus::NoOp(reason),
+                (samples, None) => {
+                    let rt_scene = self.rt_scene.as_ref().expect("BVH do RT construído antes do passe");
+                    let params = RtShadowParams {
+                        scene_min: [rt_scene.bounds.0[0], rt_scene.bounds.0[1], rt_scene.bounds.0[2], 0.0],
+                        scene_max: [rt_scene.bounds.1[0], rt_scene.bounds.1[1], rt_scene.bounds.1[2], 0.0],
+                        sun_axis: [sun[0], sun[1], sun[2], cone_cos_for_light_tan(shadow_params.light_tan)],
+                        counts: [samples, self.width, self.height, rt_frame],
+                        offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
+                        ray: [RT_T_MIN_PER_DEPTH, 0.0, 0.0, 0.0],
+                    };
+                    let inputs = RtShadowInputs {
+                        frame: &self.frame_uniform,
+                        bvh: &rt_scene.bvh,
+                        depth: &self.targets.gbuffer_depth_view,
+                        geom_normal: &self.targets.gbuffer_geom_normal.view,
+                        normal_rough: &self.targets.gbuffer_normal_rough.view,
+                    };
+                    shadow_rt_rays = self.rt.record(&self.gpu, &mut encoder, &inputs, &params);
+                    PassStatus::Executed
+                }
+            };
+            // W19a: máscara das luzes com `castShadow`, no mesmo nó.
+            let light_samples = if repouso.use_capture_plan && !still {
+                1
+            } else {
+                light_shadow_samples_for(plan.tier, still)
+            };
+            let light_filter_radius = light_shadow_filter_radius(light_samples, still || repouso.use_capture_plan, effective_taa_on);
+            let light_shadow_layers = match (light_shadow_wanted, rt_skip) {
+                (true, None) => {
+                    let rt_scene = self.rt_scene.as_ref().expect("BVH das luzes construído antes do passe");
+                    let layers = shadow_light_count.min(RT_LIGHT_SHADOW_MAX);
+                    let light_frame = if effective_taa_on || still { (rt_frame % 65_536) as f32 } else { 0.0 };
+                    let params = RtLightShadowParams {
+                        counts: [layers, self.width, self.height, light_samples],
+                        offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
+                        ray: [RT_T_MIN_PER_DEPTH, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, light_frame, 0.0],
+                    };
+                    let inputs = RtLightShadowInputs {
+                        frame: &self.frame_uniform,
+                        bvh: &rt_scene.bvh,
+                        depth: &self.targets.gbuffer_depth_view,
+                        geom_normal: &self.targets.gbuffer_geom_normal.view,
+                        normal_rough: &self.targets.gbuffer_normal_rough.view,
+                        shadow_lights: self.lights.shadow_lights(),
+                        mask: self.lights.mask_view(),
+                    };
+                    self.light_shadow.record(&self.gpu, &mut encoder, &inputs, &params);
+                    layers
+                }
+                _ => 0,
+            };
+            self.lights
+                .set_shadow_layers_with_filter(&self.gpu.queue, point_light_count, light_shadow_layers, light_filter_radius);
+            let rt_node_status = if rt_status == PassStatus::Executed || light_shadow_layers > 0 {
+                PassStatus::Executed
+            } else {
+                rt_status
+            };
+            passes.push(PassRun::new("shadows-rt", rt_node_status));
+            shadow_draw_calls
         };
-        passes.push(PassRun::new("shadows-rt", rt_node_status));
         // W22b/F4.4: denoise temporal + à-trous da máscara do sol, **só com o RT ligado**. Sem RT
         // (ou se a ligação não puder ser criada) o `fs_direct` segue lendo a máscara branca/RT crua.
-        let rt_denoised = if shadow_denoise_enabled(rt_status == PassStatus::Executed) && self.ensure_shadow_denoise() {
+        let rt_executed =
+            !pt_ready && passes.last().is_some_and(|p| p.id == "shadows-rt" && p.status == PassStatus::Executed) && rt_samples > 0 && rt_skip.is_none();
+        let rt_denoised = if !pt_ready && shadow_denoise_enabled(rt_executed) && self.ensure_shadow_denoise() {
             let rt_mask = self.rt.output_view();
             let link = self.shadow_denoise.as_mut().expect("denoise criado acima");
-            // W25b: o histórico do denoise reinicia nas mesmas condições do TAA/GI (primeiro quadro, salto
-            // de câmera e corte de cena), não só no primeiro quadro do still; senão a máscara antiga gruda.
             Some(link.encode(&mut encoder, &self.targets, rt_mask, [depth_a, depth_b], reset || first_still))
         } else {
             self.release_shadow_denoise();
             None
         };
         // A híbrida `min(CSM, RT)` lê a máscara denoised quando existe; sem RT, a textura branca.
-        let rt_view = (rt_status == PassStatus::Executed).then(|| self.rt.output_view());
+        let rt_view = rt_executed.then(|| self.rt.output_view());
         let rt_visibility_view = rt_denoised.as_ref().or(rt_view);
 
         // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; sem ligação, o gradiente analítico.
@@ -2520,9 +2974,9 @@ impl FrameGraph {
                 &sky,
                 settings,
                 &atmosphere_plan,
-                still,
-                // W60: metade dos passos das nuvens vivas a partir do nível 2; captura sempre 1.
-                if still { 1 } else { economia.nuvens_passos_divisor() },
+                cloud_capture_mode,
+                // W60: metade dos passos das nuvens vivas a partir do nível 2; captura e repouso alto sempre 1.
+                if cloud_capture_mode { 1 } else { economia.nuvens_passos_divisor() },
             );
             {
                 let ms = perfil_sky.elapsed().as_secs_f64() * 1e3;
@@ -2601,7 +3055,7 @@ impl FrameGraph {
         // W21 + W31: IBL especular do céu (preset ≥ medium e céu GPU disponível). A LUT de BRDF
         // constante roda uma única vez; na prévia o pré-filtro usa histerese angular de 5°
         // (`IBL_PREVIEW_MIN_COS`) e só refina ao sol exato depois de estabilizar 4 quadros.
-        let ibl_on = IblPlan::from_tier(plan.tier).specular && self.atmosphere.is_some();
+        let ibl_on = !pt_ready && IblPlan::from_tier(plan.tier).specular && self.atmosphere.is_some();
         if ibl_on {
             let sky_scale = settings.sky_intensity();
             let key = SkyIblKey::from_sun_scaled(sun, sky_scale);
@@ -2615,8 +3069,8 @@ impl FrameGraph {
                 .ibl_sun
                 .is_none_or(|baked| sun[0] * baked[0] + sun[1] * baked[1] + sun[2] * baked[2] < IBL_PREVIEW_MIN_COS);
             let refresh_prefilter = self.ibl_key.is_none()
-                || (still && self.ibl_key != Some(key))
-                || (!still && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
+                || (cloud_capture_mode && self.ibl_key != Some(key))
+                || (!cloud_capture_mode && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
             // W54: nuvens no mapa do ambiente — o cache de direção corrente (válido na captura)
             // compõe cada amostra do pré-filtro. A geração muda só quando uma geração fecha.
             let cloud_inputs = self.atmosphere.as_ref().and_then(AtmosphereLink::ibl_cloud_inputs);
@@ -2629,7 +3083,7 @@ impl FrameGraph {
                     link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky, sky_scale);
                 }
                 let inputs = IblInputs { sky: &self.ibl_capture_view };
-                if refresh_prefilter || (cloud_changed && still) {
+                if refresh_prefilter || (cloud_changed && cloud_capture_mode) {
                     // Sol mudou ou é captura: a cadeia inteira sai com a nuvem corrente num quadro.
                     self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, cloud_inputs.as_ref());
                     self.ibl_cloud_generation = cloud_target;
@@ -2655,7 +3109,6 @@ impl FrameGraph {
                 }
             }
         }
-        let ddgi_ready = self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
         if ddgi_ready {
             // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto.
             uniforms.lighting[0] = 0.0;
@@ -2663,205 +3116,341 @@ impl FrameGraph {
         uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
 
-        // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
-        // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
-        self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
-        let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
-        // W21: publica o IBL do céu no grupo 2 do `fs_ambient` (ou volta ao 1×1 neutro no draft).
-        if ibl_on {
-            self.ao
-                .set_ibl(&self.gpu.device, &self.pipelines, self.ibl.prefiltered_view(), self.ibl.brdf_lut_view());
-        } else {
-            self.ao.clear_ibl(&self.gpu.device, &self.pipelines);
-        }
-        self.ao.record(&mut encoder, &self.frame_bind, &self.texture_bind);
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("direct-lighting-materials"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.targets.hdr.view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.pipelines.direct);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            pass.set_bind_group(1, &self.texture_bind, &[]);
-            // `shadow.csm` e o uniform de cascatas (grupo 2, F2.4).
-            pass.set_bind_group(2, self.shadow.sample_bind_group(), &[]);
-            // Luzes artificiais (grupo 3, W16a): contagem + storage de pontual/spot e área.
-            pass.set_bind_group(3, self.lights.bind_group(), &[]);
-            pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
-        }
-        passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
-        // 4b. gi-trace e gi-denoise (W37 DDGI): traço de fatia no BVH + integração em atlas octaédricos.
-        let ground_color = ground
-            .material
-            .as_ref()
-            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
-        let gi_reason = if !gi_plan.enabled {
-            "GI desligado no preset"
-        } else {
-            rt_skip.unwrap_or("GI indisponível neste dispositivo")
-        };
-        let (gi_trace_status, gi_denoise_status) = if ddgi_ready {
-            if !gi_capture_freeze {
-                let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
-                let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref().expect("tri_surfaces validado");
-                let ddgi = self.ddgi.as_mut().expect("ddgi validado");
-                let info = DdgiSceneLighting {
-                    scene_hash: &scene.scene_hash,
-                    scene_bounds: rt_scene.bounds,
-                    camera_pos: camera.position,
-                    sky: &sky,
-                    night: 1.0 - daylight,
-                    ambient_strength: AMBIENT_STRENGTH,
-                    gi_scale: settings.gi_intensity(),
-                    point_light_count,
-                    ground_enabled: ground.entity.is_some(),
-                    ground_color,
-                };
-                let desc = ddgi.begin_step(&self.gpu.queue, plan.tier, &info, None, economia.gi_raios_divisor());
-                ddgi.encode_update(
-                    &self.gpu.device,
+        // 4. direct-lighting-materials (+ path tracer em G-pathtrace) e 5. GI/ambient/SVGF/SSR/névoa.
+        let (ao_run, ssr_glass_bind) = if pt_ready {
+            let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
+            let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref().expect("tri_surfaces validado");
+            let pt_key = pt_state_hash(
+                &view_projection,
+                &scene.scene_hash,
+                scene.revision,
+                &sky,
+                ground_color,
+                settings.ground.roughness as f32,
+                settings.shadows.enabled,
+                settings.gi_intensity(),
+                sky_visibility_for_frame,
+                daylight,
+                settings.artificial_light_scale(),
+                settings.lamp_brightness(),
+            );
+            let reset_pt = first_still || repouso.limpar_acumulacao || self.path_tracer_state_key != Some(pt_key);
+            let inv_jittered_vp = jittered_vp.inverse().unwrap_or(inv_view_projection);
+            let bent_normal_view = if edges_active {
+                self.edges.view().expect("alvo do chanfro criado no new")
+            } else {
+                &self.targets.gbuffer_normal_rough.view
+            };
+            let spp = if still { PATHTRACE_CAPTURE_SPP } else { 1 };
+            let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
+            let pt_uniform = PathTraceUniform {
+                inv_view_proj: mat4_to_uniform(&inv_jittered_vp),
+                camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
+                sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
+                sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
+                sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0 - daylight],
+                sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], settings.gi_intensity()],
+                ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
+                lighting: [0.0, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
+                counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
+                flags: [spp, u32::from(reset_pt), u32::from(settings.shadows.enabled), 0],
+            };
+            if let Some(pt) = self.path_tracer.as_mut() {
+                pt.encode(
                     &self.gpu.queue,
                     &mut encoder,
-                    &desc,
-                    &DdgiTraceInputs {
+                    &PathTracerInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
                         lights: &self.lights,
+                        targets: &self.targets,
+                        bent_normal_view,
                     },
+                    pt_uniform,
                 );
             }
-            (PassStatus::Executed, PassStatus::Executed)
+            let accumulated_samples = self.path_tracer.as_ref().map_or(0, PathTracerPass::samples);
+            self.path_tracer_state_key = Some(pt_key);
+            if self.denoise_override != Some(false) {
+                let pt_svgf = pathtrace_denoise_strength(accumulated_samples, still);
+                if pt_svgf > 0.05 {
+                    self.svgf
+                        .encode(&mut self.gpu, &mut encoder, &self.targets, (depth_a, depth_b), pt_svgf, reset_pt);
+                } else {
+                    self.svgf.invalidate();
+                }
+            } else {
+                self.svgf.invalidate();
+            }
+            self.ssr.release();
+            if let Some(planar) = self.planar.as_mut() {
+                planar.release();
+            }
+            passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
+            passes.push(PassRun::new("gi-trace", PassStatus::NoOp("incluído no traçado de caminhos")));
+            passes.push(PassRun::new("gi-denoise", PassStatus::NoOp("incluído no traçado de caminhos")));
+            passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::NoOp("incluído no traçado de caminhos")));
+            if has_transparent_draws(&project_draws, &material_set.transparent) && self.ao.ambient_bind_group().is_none() {
+                let _ = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
+            }
+            (
+                AoRun {
+                    executed: false,
+                    half_resolution: false,
+                    directions: 0,
+                    steps: 0,
+                    width: self.width,
+                    height: self.height,
+                },
+                None,
+            )
         } else {
-            (PassStatus::NoOp(gi_reason), PassStatus::NoOp(gi_reason))
-        };
-        passes.push(PassRun::new("gi-trace", gi_trace_status));
-        passes.push(PassRun::new("gi-denoise", gi_denoise_status));
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("ambient-ibl-ssao"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.targets.hdr.view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.pipelines.ambient);
-            pass.set_bind_group(0, &self.frame_bind, &[]);
-            pass.set_bind_group(1, &self.texture_bind, &[]);
-            pass.set_bind_group(2, self.ao.ambient_bind_group().expect("AO preparado antes do ambiente"), &[]);
-            pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
-        }
-        passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
-        // W37: soma a irradiância difusa indireta das sondas DDGI em resolução cheia no `hdr`.
-        if ddgi_ready {
-            if let (Some(ddgi), Some(ao_view)) = (self.ddgi.as_ref(), self.ao.ao_full_view()) {
-                ddgi.encode_composite(
-                    &self.gpu.device,
-                    &mut encoder,
-                    &self.frame_bind,
-                    &self.targets,
-                    ao_view,
-                    self.ao.sky_sh_buffer(),
-                );
+            // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
+            // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
+            self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
+            let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
+            // W21: publica o IBL do céu no grupo 2 do `fs_ambient` (ou volta ao 1×1 neutro no draft).
+            if ibl_on {
+                self.ao
+                    .set_ibl(&self.gpu.device, &self.pipelines, self.ibl.prefiltered_view(), self.ibl.brdf_lut_view());
+            } else {
+                self.ao.clear_ibl(&self.gpu.device, &self.pipelines);
             }
-        }
-        // W51: reflexos da cena (planar em espelhos à vista + SSR hierárquico no G-buffer) sobre `hdr`.
-        let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();
-        let reflective = scene_has_reflective_materials(scene, &visible_ids);
-        let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective);
-        let ssr_glass_bind = if ssr_active {
-            let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do SSR");
-            let mirror = detect_planar_mirror(scene, &visible_ids, camera.position);
-            let mirror_plane = mirror
-                .as_ref()
-                .map(|m| ([m.point.x, m.point.y, m.point.z], [m.normal.x, m.normal.y, m.normal.z]));
-            let planar_view = if let Some(m) = mirror.as_ref() {
-                let planar = self.planar.get_or_insert_with(|| PlanarPass::new(&self.gpu.device, &self.pipelines));
-                let planar_entities: Vec<_> = upload.entities.iter().filter(|entity| entity.id != GROUND_ENTITY_ID).cloned().collect();
-                Some(planar.render(
+            self.ao.record(&mut encoder, &self.frame_bind, &self.texture_bind);
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("direct-lighting-materials"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &self.targets.hdr.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&self.pipelines.direct);
+                pass.set_bind_group(0, &self.frame_bind, &[]);
+                pass.set_bind_group(1, &self.texture_bind, &[]);
+                // `shadow.csm` e o uniform de cascatas (grupo 2, F2.4).
+                pass.set_bind_group(2, self.shadow.sample_bind_group(), &[]);
+                // Luzes artificiais (grupo 3, W16a): contagem + storage de pontual/spot e área.
+                pass.set_bind_group(3, self.lights.bind_group(), &[]);
+                pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+            }
+            passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
+            // 4b. gi-trace e gi-denoise (W37 DDGI): traço de fatia no BVH + integração em atlas octaédricos.
+            let gi_reason = if !gi_plan.enabled {
+                "GI desligado no preset"
+            } else {
+                rt_skip.unwrap_or("GI indisponível neste dispositivo")
+            };
+            let (gi_trace_status, gi_denoise_status) = if ddgi_ready {
+                if !gi_capture_freeze {
+                    let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
+                    let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref().expect("tri_surfaces validado");
+                    let ddgi = self.ddgi.as_mut().expect("ddgi validado");
+                    let info = DdgiSceneLighting {
+                        scene_hash: &scene.scene_hash,
+                        scene_bounds: rt_scene.bounds,
+                        camera_pos: camera.position,
+                        sky: &sky,
+                        night: 1.0 - daylight,
+                        ambient_strength: AMBIENT_STRENGTH,
+                        gi_scale: settings.gi_intensity(),
+                        point_light_count: scene.lights.len() as u32,
+                        ground_enabled: ground.entity.is_some(),
+                        ground_color,
+                    };
+                    let ddgi_tier = if repouso.use_capture_plan {
+                        Tier::Capture
+                    } else {
+                        repouso.ddgi_boost_tier.map_or(plan.tier, |tier| tier.max(plan.tier))
+                    };
+                    let gi_divisor = if still || repouso.forca_resolucao_cheia {
+                        1
+                    } else {
+                        economia.gi_raios_divisor()
+                    };
+                    let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, None, gi_divisor);
+                    ddgi.encode_update(
+                        &self.gpu.device,
+                        &self.gpu.queue,
+                        &mut encoder,
+                        &desc,
+                        &DdgiTraceInputs {
+                            bvh: &rt_scene.bvh,
+                            tri_surfaces,
+                            lights: &self.lights,
+                        },
+                    );
+                }
+                (PassStatus::Executed, PassStatus::Executed)
+            } else {
+                (PassStatus::NoOp(gi_reason), PassStatus::NoOp(gi_reason))
+            };
+            passes.push(PassRun::new("gi-trace", gi_trace_status));
+            passes.push(PassRun::new("gi-denoise", gi_denoise_status));
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("ambient-ibl-ssao"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &self.targets.hdr.view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&self.pipelines.ambient);
+                pass.set_bind_group(0, &self.frame_bind, &[]);
+                pass.set_bind_group(1, &self.texture_bind, &[]);
+                pass.set_bind_group(2, self.ao.ambient_bind_group().expect("AO preparado antes do ambiente"), &[]);
+                pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
+            }
+            passes.push(PassRun::new("ambient-ibl-ssao", PassStatus::Executed));
+            // W37: soma a irradiância difusa indireta das sondas DDGI em resolução cheia no `hdr`.
+            if ddgi_ready {
+                if let (Some(ddgi), Some(ao_view)) = (self.ddgi.as_ref(), self.ao.ao_full_view()) {
+                    ddgi.encode_composite(
+                        &self.gpu.device,
+                        &mut encoder,
+                        &self.frame_bind,
+                        &self.targets,
+                        ao_view,
+                        self.ao.sky_sh_buffer(),
+                    );
+                }
+            }
+            // G-denoise: denoiser espaço-temporal estilo SVGF (3 níveis à-trous por normal/profundidade/albedo)
+            // sobre sombras suaves e GI antes do SSR; desliga no estágio 4/captura para convergência exata.
+            let svgf_allowed = self.denoise_override.unwrap_or(!still && !repouso.use_capture_plan && plan.tier != Tier::Draft);
+            let svgf_strength = if svgf_allowed {
+                render_post::svgf_cpu::svgf_strength_for_frame(still, repouso.use_capture_plan, repouso.acumulando, repouso.amostra_indice)
+            } else {
+                0.0
+            };
+            if svgf_strength > 0.0 {
+                self.svgf
+                    .encode(&mut self.gpu, &mut encoder, &self.targets, (depth_a, depth_b), svgf_strength, reset);
+            } else {
+                self.svgf.invalidate();
+            }
+            // W51: reflexos da cena (planar em espelhos à vista + SSR hierárquico no G-buffer) sobre `hdr`.
+            let visible_ids: Vec<&str> = project_draws.iter().map(|entity| entity.id.as_str()).collect();
+            let reflective = scene_has_reflective_materials(scene, &visible_ids);
+            let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective);
+            let ssr_glass_bind = if ssr_active {
+                let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do SSR");
+                let mirror = detect_planar_mirror(scene, &visible_ids, camera.position);
+                let mirror_plane = mirror
+                    .as_ref()
+                    .map(|m| ([m.point.x, m.point.y, m.point.z], [m.normal.x, m.normal.y, m.normal.z]));
+                let planar_view = if let Some(m) = mirror.as_ref() {
+                    let planar = self.planar.get_or_insert_with(|| PlanarPass::new(&self.gpu.device, &self.pipelines));
+                    let planar_entities: Vec<_> = upload.entities.iter().filter(|entity| entity.id != GROUND_ENTITY_ID).cloned().collect();
+                    Some(planar.render(
+                        &self.gpu.device,
+                        &self.gpu.queue,
+                        &mut encoder,
+                        m,
+                        &material_set,
+                        ambient_bind,
+                        self.lights.bind_group(),
+                        &planar_entities,
+                        &PlanarRenderParams {
+                            view_proj: view_projection,
+                            camera_pos: [camera.position.x, camera.position.y, camera.position.z],
+                            sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2]],
+                            sun_color: sky.sun_color,
+                            sky_zenith: sky.zenith,
+                            sky_horizon: sky.horizon,
+                            lighting: [AMBIENT_STRENGTH, uniforms.lighting[1], uniforms.lighting[2], uniforms.lighting[3]],
+                            full_width: self.width,
+                            full_height: self.height,
+                            full_res: still || repouso.ssr_full_res,
+                        },
+                    ))
+                } else {
+                    if let Some(planar) = self.planar.as_mut() {
+                        planar.release();
+                    }
+                    None
+                };
+                if !still {
+                    self.ssr_frame = self.ssr_frame.wrapping_add(1);
+                }
+                self.ssr.encode(
                     &self.gpu.device,
                     &self.gpu.queue,
                     &mut encoder,
-                    m,
-                    &material_set,
+                    &self.targets,
+                    &self.frame_bind,
+                    &self.texture_bind,
                     ambient_bind,
-                    self.lights.bind_group(),
-                    &planar_entities,
-                    &PlanarRenderParams {
-                        view_proj: view_projection,
+                    planar_view,
+                    &SsrFrameParams {
+                        view_proj: mat4_to_uniform(&jittered_vp),
+                        inv_view_proj: mat4_to_uniform(&inv_view_projection),
                         camera_pos: [camera.position.x, camera.position.y, camera.position.z],
-                        sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2]],
-                        sun_color: sky.sun_color,
-                        sky_zenith: sky.zenith,
-                        sky_horizon: sky.horizon,
-                        lighting: [AMBIENT_STRENGTH, uniforms.lighting[1], uniforms.lighting[2], uniforms.lighting[3]],
-                        full_width: self.width,
-                        full_height: self.height,
-                        full_res: still,
+                        depth_ab: [depth_a, depth_b],
+                        near: camera.near,
+                        far: camera.far,
+                        jitter,
+                        frame_seed: if still { rt_frame } else { self.ssr_frame },
+                        full_res: still || repouso.ssr_full_res,
+                        // W60: 2 no repouso, 4 no nível 1; a captura (ou repouso cheio) usa 1.
+                        downscale: if still || repouso.forca_resolucao_cheia {
+                            1
+                        } else {
+                            economia.ssr_downscale()
+                        },
+                        camera_moving,
+                        reset_history: reset || first_still,
+                        mirror_plane,
                     },
-                ))
+                );
+                self.ssr.glass_bind_group()
             } else {
+                self.ssr.release();
                 if let Some(planar) = self.planar.as_mut() {
                     planar.release();
                 }
                 None
             };
-            if !still {
-                self.ssr_frame = self.ssr_frame.wrapping_add(1);
+            // 4c. névoa/perspectiva aérea (W20a): lê a profundidade linear e compõe `hdr = hdr·T + L`
+            // antes dos pós. Densidade 0 ⇒ nenhum compute e nenhum passe (NoOp declarado).
+            if let Some(link) = self.atmosphere.as_mut() {
+                link.encode_fog(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &self.targets,
+                    &self.targets.gbuffer_depth_view,
+                    mat4_to_uniform(&inv_view_projection),
+                    [camera.position.x, camera.position.y, camera.position.z],
+                    &sky,
+                    settings,
+                    &atmosphere_plan,
+                );
+                if atmosphere_plan.fog {
+                    atmosphere_run.fog = PassStatus::Executed;
+                }
+            } else if atmosphere_plan.fog {
+                atmosphere_run.fog = PassStatus::NoOp("céu GPU indisponível: névoa no gradiente analítico");
             }
-            self.ssr.encode(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut encoder,
-                &self.targets,
-                &self.frame_bind,
-                &self.texture_bind,
-                ambient_bind,
-                planar_view,
-                &SsrFrameParams {
-                    view_proj: mat4_to_uniform(&jittered_vp),
-                    inv_view_proj: mat4_to_uniform(&inv_view_projection),
-                    camera_pos: [camera.position.x, camera.position.y, camera.position.z],
-                    depth_ab: [depth_a, depth_b],
-                    near: camera.near,
-                    far: camera.far,
-                    jitter,
-                    frame_seed: if still { rt_frame } else { self.ssr_frame },
-                    full_res: still,
-                    // W60: 2 no repouso, 4 no nível 1; a captura é cheia (`full_res`).
-                    downscale: if still { 1 } else { economia.ssr_downscale() },
-                    camera_moving,
-                    reset_history: reset || first_still,
-                    mirror_plane,
-                },
-            );
-            self.ssr.glass_bind_group()
-        } else {
-            self.ssr.release();
-            if let Some(planar) = self.planar.as_mut() {
-                planar.release();
-            }
-            None
+            (ao_run, ssr_glass_bind)
         };
         let new_planar_bytes = self.planar.as_ref().map_or(0, PlanarPass::texture_bytes);
         if new_planar_bytes != self.planar_bytes {
@@ -2872,27 +3461,6 @@ impl FrameGraph {
         if new_ssr_bytes != self.ssr_bytes {
             self.gpu.texture_bytes = self.gpu.texture_bytes.saturating_sub(self.ssr_bytes) + new_ssr_bytes;
             self.ssr_bytes = new_ssr_bytes;
-        }
-        // 4c. névoa/perspectiva aérea (W20a): lê a profundidade linear e compõe `hdr = hdr·T + L`
-        // antes dos pós. Densidade 0 ⇒ nenhum compute e nenhum passe (NoOp declarado).
-        if let Some(link) = self.atmosphere.as_mut() {
-            link.encode_fog(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut encoder,
-                &self.targets,
-                &self.targets.gbuffer_depth_view,
-                mat4_to_uniform(&inv_view_projection),
-                [camera.position.x, camera.position.y, camera.position.z],
-                &sky,
-                settings,
-                &atmosphere_plan,
-            );
-            if atmosphere_plan.fog {
-                atmosphere_run.fog = PassStatus::Executed;
-            }
-        } else if atmosphere_plan.fog {
-            atmosphere_run.fog = PassStatus::NoOp("céu GPU indisponível: névoa no gradiente analítico");
         }
         // Contabilidade das texturas criadas sob demanda (nuvens/névoa).
         let atmosphere_bytes = self.atmosphere.as_ref().map_or(0, AtmosphereLink::texture_bytes);
@@ -2923,8 +3491,8 @@ impl FrameGraph {
             0
         };
 
-        // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; somados ao HDR antes do pós/TAA.
-        {
+        // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; omitidos quando em path tracing.
+        if !pt_ready {
             use render_raster::volumetric::{
                 camera_under_roof, density_for_coverage, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M,
             };
@@ -2969,11 +3537,11 @@ impl FrameGraph {
                 self.shadow.sample_bind_group(),
                 w,
                 h,
-                // W60: 2 no repouso (W58), 4 no nível 1; a captura mantém o repouso.
+                // W60: 2 no repouso (W58), 4 no nível 1; a captura mantém o repouso; G-repouso usa 1 em estágios altos.
                 if still {
                     render_raster::volumetric::VOLUMETRIC_DOWNSCALE
                 } else {
-                    economia.volumetrico_downscale()
+                    repouso.volumetric_downscale.unwrap_or_else(|| economia.volumetrico_downscale())
                 },
                 frame,
             );
@@ -3023,8 +3591,8 @@ impl FrameGraph {
         };
         // Cor HDR que entra no TAA: `hdr.mb` → `hdr.dof` → `hdr` (aliases de antes quando desligados).
         let pre_taa: &wgpu::TextureView = mb_view.or(dof_view).unwrap_or(&self.targets.hdr.view);
-        // taa (F4.5): entre motion-blur e bloom-down; lê o HDR do frame e o histórico, escreve o novo.
-        if taa_on {
+        // taa (F4.5): entre motion-blur e bloom-down; desabilitado quando o path tracer acumula linearmente.
+        if effective_taa_on {
             // O TAA lê a cor que o DOF/motion blur deixou; sem eles, continua lendo `hdr` (bits de hoje).
             if pos.dof || pos.motion_blur {
                 self.taa.set_color(pre_taa);
@@ -3033,17 +3601,24 @@ impl FrameGraph {
                 self.taa.set_color(&self.targets.hdr.view);
                 self.taa_custom_input = false;
             }
-            self.taa.update(
-                &self.gpu.queue,
-                TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj)),
-            );
-            self.taa.render(&mut encoder);
+            let upscaling = self.width < self.display_width || self.height < self.display_height;
+            let mut taa_params = TaaParams::new(self.display_width, self.display_height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj));
+            if upscaling && !repouso.acumulando {
+                taa_params = taa_params.with_upscale(self.width, self.height, jitter, render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS);
+            } else if repouso.acumulando && !reset {
+                taa_params = taa_params.with_progressive(repouso.taa_alpha_still, repouso.taa_bb_sigma);
+            }
+            self.taa.update(&self.gpu.queue, taa_params);
+            self.taa.render_with_upscale(&mut encoder, upscaling && !repouso.acumulando);
             passes.push(PassRun::new("taa", PassStatus::Executed));
         } else {
-            passes.push(PassRun::new("taa", PassStatus::NoOp("AA temporal desligado neste preset (draft ou captura)")));
+            passes.push(PassRun::new(
+                "taa",
+                PassStatus::NoOp("AA temporal desligado neste preset (draft, captura ou path tracing)"),
+            ));
         }
         // Cor HDR que alimenta o bloom e a grade: saída do TAA ou o HDR do frame.
-        let scene_view: &wgpu::TextureView = if taa_on { self.taa.history_views()[self.taa.newest()] } else { pre_taa };
+        let scene_view: &wgpu::TextureView = if effective_taa_on { self.taa.output_view() } else { pre_taa };
         // bloom-down/bloom-up (W14a): pirâmide do bloom na ordem canônica (C14); sem peso, nenhum
         // passe roda e `hdr.bloom` nem é alocado.
         let bloom_active = pos.bloom_down && self.post.bloom.is_some();
@@ -3052,7 +3627,8 @@ impl FrameGraph {
             let PostPass::Bloom(pass) = &target.pass else {
                 unreachable!("alvo de bloom com passe de grade")
             };
-            pass.encode(&mut encoder, &BloomInputs { color: scene_view }, &BloomOutputs { bloom: &target.view });
+            let bloom_input = if upscaling_hdr { &self.targets.hdr.view } else { scene_view };
+            pass.encode(&mut encoder, &BloomInputs { color: bloom_input }, &BloomOutputs { bloom: &target.view });
             passes.push(PassRun::new("bloom-down", PassStatus::Executed));
             passes.push(PassRun::new("bloom-up", PassStatus::Executed));
         } else {
@@ -3062,7 +3638,7 @@ impl FrameGraph {
         // sharpen (W76/W14a): primeiro o CAS adaptativo sobre a saída do TAA (ficha W76) e depois a
         // cadeia do `grade` (cor e vinheta), tudo em HDR linear antes do tonemap. Sem os dois, o
         // tonemap lê a cor original.
-        let cas_view: Option<&wgpu::TextureView> = if pos.sharpen {
+        let cas_view: Option<&wgpu::TextureView> = if cas_on {
             let target = self.post.sharpen.as_ref().expect("nitidez alocada quando pedida");
             let PostPass::Sharpen(pass) = &target.pass else {
                 unreachable!("alvo de nitidez com outro passe")
@@ -3088,7 +3664,7 @@ impl FrameGraph {
         } else {
             None
         };
-        if pos.sharpen || pos.grade {
+        if cas_on || pos.grade {
             passes.push(PassRun::new("sharpen", PassStatus::Executed));
         } else {
             passes.push(PassRun::new("sharpen", PassStatus::NoOp("nitidez adaptativa e grade desligadas")));
@@ -3133,7 +3709,7 @@ impl FrameGraph {
                 crate::atmosphere_link::perfil_log(&format!("frame: queue.submit {ms:.1} ms"));
             }
         }
-        self.taa_valid = taa_on;
+        self.taa_valid = effective_taa_on;
         // W33c: a prévia enfileira a cópia do `ldr` (e das 16 B da exposição) num anel e devolve os
         // pixels de um quadro anterior; a captura lê de forma síncrona e determinística.
         let exposure_copy = auto_exposure.then(|| self.exposure.result_buffer());
@@ -3145,8 +3721,8 @@ impl FrameGraph {
                     &self.gpu.device,
                     &self.gpu.queue,
                     &self.targets.ldr.texture,
-                    self.width,
-                    self.height,
+                    self.display_width,
+                    self.display_height,
                     exposure_copy,
                 )?;
                 {
@@ -3173,9 +3749,9 @@ impl FrameGraph {
             Readback::Async => self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean)),
             _ => None,
         };
-        // W65: guarda o EV que a prévia aplicou (já com a adaptação/histórico). A captura lê este
-        // valor no clique e o congela, em vez de medir a primeira amostra ainda não convergida.
-        if !still && auto_exposure {
+        // W65: guarda o EV que a prévia aplicou (já com a adaptação/histórico). Durante a acumulação
+        // em repouso (`idle_frozen_ev`), congela a leitura para não introduzir degrau de exposição.
+        if !still && auto_exposure && self.idle_frozen_ev.is_none() {
             if let Some((ev, _)) = exposure_readback {
                 if ev.is_finite() {
                     self.preview_exposure_ev = Some(ev);
@@ -3193,9 +3769,10 @@ impl FrameGraph {
                 Some(settings.atmosphere.exposure.ev)
             }
         } else {
-            None
+            self.idle_frozen_ev.map(f64::from)
         };
         let exposure_settling = !still
+            && self.idle_frozen_ev.is_none()
             && auto_exposure
             && exposure_readback.is_none_or(|(ev, log2_mean)| {
                 auto_exposure_adapting_mode_capped(
@@ -3221,10 +3798,11 @@ impl FrameGraph {
             + self.rt_scene.as_ref().map_or(0, |rt_scene| {
                 rt_scene.bvh.upload_bytes + rt_scene.tri_surfaces.as_ref().map_or(0, |(_, bytes)| *bytes)
             })
-            + self.ddgi.as_ref().map_or(0, DdgiLink::buffer_bytes);
+            + self.ddgi.as_ref().map_or(0, DdgiLink::buffer_bytes)
+            + self.path_tracer.as_ref().map_or(0, PathTracerPass::buffer_bytes);
         let stats = FrameStats {
-            width: self.width,
-            height: self.height,
+            width: self.display_width,
+            height: self.display_height,
             adapter: self.gpu.info.clone(),
             draw_calls: culling.draw_calls() + alpha_draw_calls,
             shadow_draw_calls,
@@ -3238,7 +3816,7 @@ impl FrameGraph {
             texture_warnings,
             ao: ao_run,
             atmosphere: atmosphere_run,
-            taa: taa_on,
+            taa: effective_taa_on,
             samples: 1,
             working_set_mib: self.gpu.working_set_mib(),
             within_target: self.gpu.within_target(),
@@ -3249,8 +3827,8 @@ impl FrameGraph {
             settling,
         };
         Ok(Frame {
-            width: self.width,
-            height: self.height,
+            width: self.display_width,
+            height: self.display_height,
             pixels,
             stats,
         })
@@ -3331,7 +3909,9 @@ impl FrameGraph {
     }
 
     fn read_ldr(&self) -> Result<Vec<u8>, FrameError> {
-        let padded = padded_bytes_per_row(self.width);
+        let width = self.display_width;
+        let height = self.display_height;
+        let padded = padded_bytes_per_row(width);
         let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("hestia.readback"),
         });
@@ -3347,12 +3927,12 @@ impl FrameGraph {
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(padded),
-                    rows_per_image: Some(self.height),
+                    rows_per_image: Some(height),
                 },
             },
             wgpu::Extent3d {
-                width: self.width,
-                height: self.height,
+                width,
+                height,
                 depth_or_array_layers: 1,
             },
         );
@@ -3373,10 +3953,10 @@ impl FrameGraph {
             .map_err(|error| FrameError::Gpu(error.to_string()))?;
 
         let data = slice.get_mapped_range().map_err(|error| FrameError::Gpu(error.to_string()))?;
-        let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize * 4);
-        for row in 0..self.height as usize {
+        let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+        for row in 0..height as usize {
             let start = row * padded as usize;
-            pixels.extend_from_slice(&data[start..start + self.width as usize * 4]);
+            pixels.extend_from_slice(&data[start..start + width as usize * 4]);
         }
         drop(data);
         self.readback.unmap();
@@ -3395,7 +3975,62 @@ pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera,
 }
 
 /// Força do ambiente hemisférico (constante da F1, mantida na F2.5; o AO multiplica o termo difuso).
+// Multiplicador base de luz ambiente antes da escala do interior (W66 / DDGI).
 const AMBIENT_STRENGTH: f32 = 0.35;
+/// Amostras por quadro do path tracer em captura still (`G-pathtrace`).
+// spec: ficha G-pathtrace (2026-11-28) — 4 spp por passo na captura linear em HDR.
+const PATHTRACE_CAPTURE_SPP: u32 = 4;
+
+#[allow(clippy::too_many_arguments)]
+fn pt_state_hash(
+    vp: &Mat4,
+    scene_hash: &SceneHash,
+    scene_rev: u64,
+    sky: &SkyParams,
+    ground_color: [f32; 3],
+    ground_rough: f32,
+    shadows_enabled: bool,
+    gi_intensity: f32,
+    sky_vis: f32,
+    daylight: f32,
+    artificial_scale: f32,
+    lamp_brightness: f32,
+) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    let mut mix = |w: u32| {
+        for b in w.to_le_bytes() {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for col in mat4_to_uniform(vp) {
+        for c in col {
+            mix(c.to_bits());
+        }
+    }
+    for b in scene_hash.value.as_bytes() {
+        mix(u32::from(*b));
+    }
+    mix(scene_rev as u32);
+    mix((scene_rev >> 32) as u32);
+    for v in sky
+        .sun_direction
+        .iter()
+        .chain(sky.sun_color.iter())
+        .chain(sky.zenith.iter())
+        .chain(sky.horizon.iter())
+        .chain(ground_color.iter())
+    {
+        mix(v.to_bits());
+    }
+    mix(ground_rough.to_bits());
+    mix(u32::from(shadows_enabled));
+    mix(gi_intensity.to_bits());
+    mix(sky_vis.to_bits());
+    mix(daylight.to_bits());
+    mix(artificial_scale.to_bits());
+    mix(lamp_brightness.to_bits());
+    h
+}
 /// Cosseno do passo mínimo angular do sol (5°) para atualizar o pré-filtro do IBL durante arraste.
 // fonte: ficha W31 (2026-11-25) — evita refazer 7 mips do pré-filtro em todo quadro de slider.
 const IBL_PREVIEW_MIN_COS: f32 = 0.996_194_7;
@@ -3493,6 +4128,53 @@ fn taa_enabled(settings: &RenderSettings, plan: &QualityPlan) -> bool {
     settings.quality.temporal_aa && matches!(plan.tier, Tier::Medium | Tier::High | Tier::Ultra)
 }
 
+/// Eleva o `QualityPlan` da prévia conforme o estágio atual do refino em repouso (G-repouso).
+///
+/// Nunca reduz o plano configurado pelo usuário e preserva `settings.shadows.enabled`.
+#[must_use]
+pub(crate) fn plan_para_repouso(settings: &RenderSettings, base: QualityPlan, repouso: &PlanoRepouso) -> QualityPlan {
+    let mut plan = if repouso.use_capture_plan {
+        let capture = QualityPlan::for_capture(settings);
+        if capture.tier >= base.tier {
+            capture
+        } else {
+            base
+        }
+    } else if let Some(target_tier) = repouso.tier_override {
+        if target_tier > base.tier {
+            QualityPlan::for_settings_tier(settings, target_tier)
+        } else {
+            base
+        }
+    } else {
+        base
+    };
+    if let Some(ao_tier) = repouso.ao_boost_tier {
+        plan.ao = QualityPlan::for_tier(ao_tier).ao;
+    }
+    if repouso.pcss_blocker_min > 0 && plan.shadow.cascades > 0 {
+        plan.shadow.pcss_blocker_taps = plan.shadow.pcss_blocker_taps.max(repouso.pcss_blocker_min);
+        plan.shadow.pcss_filter_taps = plan.shadow.pcss_filter_taps.max(repouso.pcss_filter_min);
+    }
+    if repouso.use_capture_plan {
+        // Estágio 4 (`RefinoCaptura`): mantém cascatas/resolução da captura e amortiza RT para 1 raio/quadro;
+        // mantém o teto de texturas da prévia (`base.texture_max_side`) e AO High em meia resolução para
+        // evitar recompilação/reupload em CPU (> 25 ms) na retomada de movimento.
+        plan.rt_shadow_samples = plan.rt_shadow_samples.min(1);
+        plan.ao = QualityPlan::for_tier(Tier::High).ao;
+        plan.texture_max_side = base.texture_max_side;
+    } else {
+        // Estágios intermediários (1..3): preserva a resolução de cascatas e o teto de texturas
+        // da prévia enquanto aquece DDGI/PCSS/SSR sem trocar alocações pesadas antes do estágio final.
+        if plan.shadow.cascades > 0 && base.shadow.cascades > 0 {
+            plan.shadow.resolution = base.shadow.resolution;
+        }
+        plan.rt_shadow_samples = plan.rt_shadow_samples.min(2);
+        plan.texture_max_side = base.texture_max_side;
+    }
+    plan
+}
+
 /// Desloca a view-projection em NDC: `x_clip += jx·w_clip` (linha 0 += jx·linha 3), ou seja, o NDC
 /// da projeção anda exatamente `jx`. Matriz em coluna-major, como `Mat4`.
 fn apply_jitter(matrix: &Mat4, jitter: [f32; 2]) -> Mat4 {
@@ -3546,6 +4228,22 @@ mod tests {
         // O teto literal da ficha W32.
         assert_eq!(CAPTURE_CLOUD_PREP_MAX_FRAMES, 96);
         assert_eq!(EXPOSURE_SETTLE_EV, 0.05);
+    }
+
+    #[test]
+    fn plano_para_repouso_escala_sem_ativar_sombras_desligadas() {
+        use crate::repouso::{EstagioRepouso, RefinoConfig};
+        let mut settings = RenderSettings::default();
+        settings.shadows.enabled = false;
+        let base = QualityPlan::for_preview(&settings);
+        let cfg = RefinoConfig::default();
+        let stage4 = PlanoRepouso::para_estado(EstagioRepouso::RefinoCaptura, 0, 0, &cfg);
+        let escalated = plan_para_repouso(&settings, base, &stage4);
+        assert_eq!(escalated.tier, Tier::Capture);
+        assert_eq!(escalated.shadow.cascades, 0);
+        assert!(escalated.rt_shadow_samples <= 1);
+        assert_eq!(escalated.texture_max_side, base.texture_max_side);
+        assert_eq!(escalated.ao, QualityPlan::for_tier(Tier::High).ao);
     }
 
     #[test]

@@ -29,10 +29,13 @@ pub mod motion_blur_cpu;
 pub mod params;
 pub mod sharpen;
 pub mod sharpen_cpu;
+pub mod svgf;
+pub mod svgf_cpu;
 pub mod taa;
 pub mod taa_cpu;
 pub mod tonemap;
 pub mod tonemap_cpu;
+pub mod upscale_cpu;
 
 pub use denoise::{GiDenoise, GiDenoisePlan};
 pub use encode_png::{
@@ -42,6 +45,7 @@ pub use encode_png::{
 pub use exposure::{ExposureParams, ExposurePass, ExposureReadback, EXPOSURE_SHADER};
 pub use params::{TaaParams, ToneParams, CAPTURE_JITTER_SAMPLES, EXPOSURE_SETTLE_EV, TAA_HALTON_SAMPLES, TONE_MAP_SCALE_DEFAULT};
 pub use sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass, SHARPEN_SHADER};
+pub use svgf::{SvgfPass, SvgfUniform};
 pub use taa::{TaaPass, TAA_SHADER};
 pub use tonemap::{TonemapPass, TONEMAP_SHADER};
 pub use tonemap_cpu::{aces_hill, dither_lsb, quantize_srgb, srgb_oetf};

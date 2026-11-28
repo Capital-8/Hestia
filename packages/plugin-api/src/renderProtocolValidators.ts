@@ -147,6 +147,18 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   else if (typeof q.denoise !== 'boolean') out.push(issue('invalid_settings', 'quality.denoise', 'booleano'));
   if (typeof q.temporalAA !== 'boolean') out.push(issue('invalid_settings', 'quality.temporalAA', 'booleano'));
   if (!isInt(q.maxFps) || ![0, 30, 60].includes(q.maxFps)) out.push(issue('invalid_settings', 'quality.maxFps', 'maxFps deve ser 0, 30 ou 60'));
+  if (q.idleRefinement !== undefined) {
+    if (!isObj(q.idleRefinement)) {
+      out.push(issue('invalid_settings', 'quality.idleRefinement', 'idleRefinement precisa ser objeto'));
+    } else {
+      if (q.idleRefinement.enabled !== undefined && typeof q.idleRefinement.enabled !== 'boolean') {
+        out.push(issue('invalid_settings', 'quality.idleRefinement.enabled', 'booleano'));
+      }
+      if (q.idleRefinement.maxLevel !== undefined) {
+        oneOf('quality.idleRefinement.maxLevel', q.idleRefinement.maxLevel, ['preview', 'high', 'capture'], out);
+      }
+    }
+  }
 
   const sh = s.shadows;
   if (!isObj(sh)) return [...out, issue('invalid_settings', 'shadows', 'shadows ausente')];

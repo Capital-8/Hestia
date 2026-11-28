@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PROJECT_RENDER_QUALITY,
   DEFAULT_RENDER_EDGES,
+  DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SESSION_QUALITY,
   DEFAULT_RENDER_SHARPNESS,
@@ -533,6 +534,86 @@ describe('Project.render.quality.edges — arestas arredondadas (W69)', () => {
     const p = withEdges('on');
     expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.edges'))).toBe(true);
     expect(renderOf(p, HOST).quality).not.toHaveProperty('edges');
+  });
+});
+
+describe('Project.render.quality.idleRefinement — refino em repouso (G-repouso)', () => {
+  const withIdle = (idleRefinement: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { idleRefinement } };
+    return p;
+  };
+
+  it('ausente ou padrão fica fora do fio e preserva o hash antigo', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    expect(base.quality).not.toHaveProperty('idleRefinement');
+    expect(canonicalJson(base)).not.toContain('"idleRefinement"');
+
+    const explicitDefault = withIdle(DEFAULT_RENDER_IDLE_REFINEMENT);
+    expect(renderOf(explicitDefault, HOST).quality.idleRefinement).toEqual(DEFAULT_RENDER_IDLE_REFINEMENT);
+    const settingsDefault = renderSettingsOf(explicitDefault, {}, HOST);
+    expect(settingsDefault.quality).not.toHaveProperty('idleRefinement');
+    expect(renderSettingsHash(settingsDefault)).toBe(renderSettingsHash(base));
+  });
+
+  it('desligado ou limitado a preview/high entra no fio e muda o hash', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const p = withIdle({ enabled: true, maxLevel: 'high' });
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality.idleRefinement).toEqual({ enabled: true, maxLevel: 'high' });
+    expect(canonicalJson(settings)).toContain('"idleRefinement":{"enabled":true,"maxLevel":"high"}');
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+
+    const off = renderSettingsOf(withIdle({ enabled: false, maxLevel: 'capture' }), {}, HOST);
+    expect(off.quality.idleRefinement).toEqual({ enabled: false, maxLevel: 'capture' });
+    expect(renderSettingsHash(off)).not.toBe(renderSettingsHash(base));
+
+    const pt = renderSettingsOf(withIdle({ enabled: true, maxLevel: 'pathtrace' }), {}, HOST);
+    expect(pt.quality.idleRefinement).toEqual({ enabled: true, maxLevel: 'pathtrace' });
+    expect(canonicalJson(pt)).toContain('"idleRefinement":{"enabled":true,"maxLevel":"pathtrace"}');
+    expect(renderSettingsHash(pt)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('normaliza inválidos com aviso para o padrão', () => {
+    const p = withIdle({ enabled: 'yes', maxLevel: 'ultra' });
+    const msgs = renderIssues(p, HOST).map((i) => i.message);
+    expect(msgs.some((m) => m.includes('render.quality.idleRefinement.enabled'))).toBe(true);
+    expect(msgs.some((m) => m.includes('render.quality.idleRefinement.maxLevel'))).toBe(true);
+    expect(renderOf(p, HOST).quality.idleRefinement).toEqual(DEFAULT_RENDER_IDLE_REFINEMENT);
+  });
+});
+
+describe('Project.render.quality.movingRenderScale — escala em movimento (G-upscale)', () => {
+  const withScale = (movingRenderScale: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { movingRenderScale } };
+    return p;
+  };
+
+  it('ausente ou padrão (67 %) fica fora do fio e preserva o hash antigo', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    expect(base.quality).not.toHaveProperty('movingRenderScale');
+    expect(canonicalJson(base)).not.toContain('"movingRenderScale"');
+
+    const explicitDefault = withScale(67);
+    expect(renderOf(explicitDefault, HOST).quality.movingRenderScale).toBe(67);
+    const settingsDefault = renderSettingsOf(explicitDefault, {}, HOST);
+    expect(settingsDefault.quality).not.toHaveProperty('movingRenderScale');
+    expect(renderSettingsHash(settingsDefault)).toBe(renderSettingsHash(base));
+  });
+
+  it('valor dentro de 50..100 diferente do padrão entra no fio e muda o hash', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const settings = renderSettingsOf(withScale(80), {}, HOST);
+    expect(settings.quality.movingRenderScale).toBe(80);
+    expect(canonicalJson(settings)).toContain('"movingRenderScale":80');
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('fora da faixa cai no padrão (67 %) com aviso', () => {
+    const msgs = renderIssues(withScale(40), HOST).map((i) => i.message);
+    expect(msgs.some((m) => m.includes('render.quality.movingRenderScale'))).toBe(true);
+    expect(renderOf(withScale(40), HOST).quality.movingRenderScale).toBe(67);
   });
 });
 

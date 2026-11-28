@@ -166,6 +166,15 @@ export interface RenderEdgesSettings {
   radiusMm: number;
 }
 
+/** Nível máximo do refino em repouso (G-repouso / G-pathtrace). */
+export type RenderIdleRefinementLevel = 'preview' | 'high' | 'capture' | 'pathtrace';
+
+/** Refino progressivo em repouso (G-repouso): aditivo, ausente = ligado até `capture`. */
+export interface RenderIdleRefinementSettings {
+  enabled: boolean;
+  maxLevel: RenderIdleRefinementLevel;
+}
+
 /**
  * Nitidez adaptativa depois do TAA (ficha W76), no subgrupo "Nitidez" de Render › Qualidade.
  * Aditiva: ausente no arquivo e no fio = **ligada** com força 0,4 (a prévia de hoje sai mais
@@ -189,6 +198,10 @@ export interface RenderQualitySettings {
   maxFps: RenderMaxFps;
   /** Arestas arredondadas (W69); ausente = desligado e hash antigo preservado. */
   edges?: RenderEdgesSettings;
+  /** Refino em repouso (G-repouso); ausente = ligado até `capture` e hash antigo preservado. */
+  idleRefinement?: RenderIdleRefinementSettings;
+  /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
+  movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4 e hash antigo preservado. */
   sharpness?: RenderSharpnessSettings;
 }
@@ -202,6 +215,10 @@ export interface ProjectRenderQuality {
   denoise: boolean;
   /** Arestas arredondadas (W69); ausente = desligado. */
   edges?: RenderEdgesSettings;
+  /** Refino em repouso (G-repouso); ausente = ligado até `capture`. */
+  idleRefinement?: RenderIdleRefinementSettings;
+  /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). */
+  movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4. */
   sharpness?: RenderSharpnessSettings;
 }
@@ -542,6 +559,12 @@ export const RENDER_LAMP_LIGHTING_LIMITS = {
 export const DEFAULT_RENDER_EDGES: RenderEdgesSettings = { enabled: false, radiusMm: 5 };
 /** Faixa do raio do chanfro (W69): 0…30 mm, sem clamp na digitação. */
 export const RENDER_EDGES_LIMITS = { radiusMmMin: 0, radiusMmMax: 30 } as const;
+/** Níveis máximos aceitos para refino em repouso (`G-repouso` / `G-pathtrace`). */
+export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[] = ['preview', 'high', 'capture', 'pathtrace'];
+/** Refino em repouso (`G-repouso`): ligado por padrão até `capture`. */
+export const DEFAULT_RENDER_IDLE_REFINEMENT: RenderIdleRefinementSettings = { enabled: true, maxLevel: 'capture' };
+/** Escala interna de renderização em movimento (`G-upscale`): 50..=100 %, padrão 67 %. */
+export const RENDER_MOVING_SCALE_LIMITS = { min: 50, max: 100, defaultPct: 67 } as const;
 /**
  * Nitidez adaptativa (ficha W76): padrão **ligado** com força 0,4. Ausente no projeto continua
  * ligada com este valor; o bloco só é materializado quando o usuário muda algo.
@@ -940,6 +963,30 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
         radiusMm: numOf(s.edges.radiusMm, DEFAULT_RENDER_EDGES.radiusMm, RENDER_EDGES_LIMITS.radiusMmMin, RENDER_EDGES_LIMITS.radiusMmMax, `${path}.edges.radiusMm`, ctx),
       };
     }
+  }
+  // G-repouso: bloco aditivo; ausente significa ligado até `capture` e fica fora do arquivo antigo.
+  delete out.idleRefinement;
+  if (s.idleRefinement !== undefined) {
+    if (!isObject(s.idleRefinement)) markInvalid(ctx, `${path}.idleRefinement`);
+    else {
+      out.idleRefinement = {
+        ...s.idleRefinement,
+        enabled: boolOf(s.idleRefinement.enabled, DEFAULT_RENDER_IDLE_REFINEMENT.enabled, `${path}.idleRefinement.enabled`, ctx),
+        maxLevel: enumOf(s.idleRefinement.maxLevel, RENDER_IDLE_REFINEMENT_LEVELS, DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel, `${path}.idleRefinement.maxLevel`, ctx),
+      };
+    }
+  }
+  // G-upscale: escala em movimento aditiva (`50..=100`); ausente significa 67 % e não entra no arquivo antigo.
+  delete out.movingRenderScale;
+  if (s.movingRenderScale !== undefined) {
+    out.movingRenderScale = intOf(
+      s.movingRenderScale,
+      RENDER_MOVING_SCALE_LIMITS.defaultPct,
+      RENDER_MOVING_SCALE_LIMITS.min,
+      RENDER_MOVING_SCALE_LIMITS.max,
+      `${path}.movingRenderScale`,
+      ctx,
+    );
   }
   // W76: bloco aditivo da nitidez adaptativa. Ausente continua ausente (hash antigo preservado);
   // presente inválido vira aviso e some do bloco normalizado, e cada campo cai no default.
@@ -1506,6 +1553,16 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   // Aditivo (W69): com o efeito desligado o bloco fica fora do fio, e o hash antigo não muda.
   if (render.quality.edges?.enabled === true) {
     settings.quality.edges = { enabled: true, radiusMm: render.quality.edges.radiusMm };
+  }
+  // Aditivo (G-repouso): no padrão (ligado até `capture`) fica fora do fio e o hash antigo não muda.
+  const idle = render.quality.idleRefinement;
+  if (idle !== undefined && (idle.enabled !== DEFAULT_RENDER_IDLE_REFINEMENT.enabled || idle.maxLevel !== DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel)) {
+    settings.quality.idleRefinement = { enabled: idle.enabled, maxLevel: idle.maxLevel };
+  }
+  // Aditivo (G-upscale): no padrão (67 %) fica fora do fio e o hash antigo não muda.
+  const movingScale = render.quality.movingRenderScale;
+  if (movingScale !== undefined && movingScale !== RENDER_MOVING_SCALE_LIMITS.defaultPct) {
+    settings.quality.movingRenderScale = movingScale;
   }
   // Aditivo (W76): só entra no fio quando difere do padrão ligado/0,4 — o hash antigo não muda e
   // um reset para o padrão volta a omitir o bloco (mesma imagem).

@@ -135,7 +135,12 @@ impl QualityPlan {
     /// Plano de captura: tudo segue `quality.capture`.
     #[must_use]
     pub fn for_capture(settings: &RenderSettings) -> Self {
-        let tier = Tier::from_capture(settings.quality.capture);
+        Self::for_settings_tier(settings, Tier::from_capture(settings.quality.capture))
+    }
+
+    /// Plano para um `Tier` específico respeitando `shadows.enabled` e o teto de texturas do projeto.
+    #[must_use]
+    pub fn for_settings_tier(settings: &RenderSettings, tier: Tier) -> Self {
         Self {
             tier,
             shadow: if settings.shadows.enabled { shadow_plan(tier) } else { SHADOW_OFF },

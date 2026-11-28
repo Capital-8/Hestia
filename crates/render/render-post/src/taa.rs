@@ -1,9 +1,10 @@
-//! Passe `taa` (F4.5): TAA próprio entre `motion-blur` e `bloom-down` do frame graph.
+//! Passe `taa` (F4.5) e upscaler temporal estilo FSR 2 (`G-upscale`).
 //!
 //! Lê a cor HDR do frame (depois da luz direta e do ambiente), a velocidade e a profundidade do
-//! GBuffer, e o histórico. Dois alvos `Rgba16Float` em ping-pong guardam `(cor, profundidade
-//! linear)`: a cor é o histórico; a profundidade serve à rejeição. O resultado vai ao `tonemap`.
-//! Espelho em CPU das fórmulas: [`crate::taa_cpu`].
+//! GBuffer, e o histórico em resolução de saída. Dois alvos `Rgba16Float` em ping-pong guardam
+//! `(cor, profundidade linear)`: a cor é o histórico temporal puro (o RCAS leve roda direto no
+//! `tonemap` para evitar custo de passada extra e manter zero realimentação).
+//! Espelhos em CPU: [`crate::taa_cpu`] e [`crate::upscale_cpu`].
 
 use render_raster::{FrameTargets, GpuContext, HDR_FORMAT};
 use wgpu::util::DeviceExt;
@@ -12,7 +13,7 @@ use crate::params::TaaParams;
 
 pub const TAA_SHADER: &str = include_str!("shaders/taa.wgsl");
 
-/// Pipeline, uniform e histórico ping-pong do TAA.
+/// Pipeline, uniform e histórico ping-pong do TAA/upscaler.
 pub struct TaaPass {
     device: wgpu::Device,
     pipeline: wgpu::RenderPipeline,
@@ -20,10 +21,13 @@ pub struct TaaPass {
     uniform: wgpu::Buffer,
     uniform_bind: wgpu::BindGroup,
     sampler: wgpu::Sampler,
-    /// `gbuffer.velocity` e `gbuffer.depth` do frame (fixos entre resizes).
+    /// `gbuffer.velocity` e `gbuffer.depth` do frame (resolução de render).
     velocity: wgpu::TextureView,
     depth: wgpu::TextureView,
+    /// Históricos na resolução de saída (`display_width × display_height`).
     history: [wgpu::TextureView; 2],
+    display_width: u32,
+    display_height: u32,
     /// `texture_binds[r]` lê a cor de entrada, `history[r]` e o G-buffer.
     texture_binds: [wgpu::BindGroup; 2],
     /// Índice do histórico mais recente (saída do último `render`).
@@ -31,9 +35,18 @@ pub struct TaaPass {
 }
 
 impl TaaPass {
-    /// Cria o passe; os dois históricos e as bindings usam os alvos de `targets`.
+    /// Cria o passe com históricos no tamanho de `targets` (uso padrão 1:1).
     #[must_use]
     pub fn new(gpu: &mut GpuContext, targets: &FrameTargets) -> Self {
+        Self::new_with_display(gpu, targets, targets.width, targets.height)
+    }
+
+    /// Cria o passe com históricos na resolução de saída `(display_width, display_height)` e
+    /// entrada ligada a `targets`.
+    #[must_use]
+    pub fn new_with_display(gpu: &mut GpuContext, targets: &FrameTargets, display_width: u32, display_height: u32) -> Self {
+        let display_width = display_width.max(1);
+        let display_height = display_height.max(1);
         let device = &gpu.device;
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.taa"),
@@ -114,7 +127,7 @@ impl TaaPass {
         });
         let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.taa.params"),
-            contents: bytemuck::bytes_of(&TaaParams::new(targets.width, targets.height, (0.0, 1.0), true, [[0.0; 4]; 4])),
+            contents: bytemuck::bytes_of(&TaaParams::new(display_width, display_height, (0.0, 1.0), true, [[0.0; 4]; 4])),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let uniform_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -135,8 +148,8 @@ impl TaaPass {
             ..Default::default()
         });
         let history = [
-            history_target(gpu, targets.width, targets.height),
-            history_target(gpu, targets.width, targets.height),
+            history_target(gpu, display_width, display_height),
+            history_target(gpu, display_width, display_height),
         ];
         let texture_binds = [
             texture_bind(
@@ -168,41 +181,39 @@ impl TaaPass {
             velocity: targets.gbuffer_velocity.view.clone(),
             depth: targets.gbuffer_depth_view.clone(),
             history,
+            display_width,
+            display_height,
             texture_binds,
             newest: 0,
         }
     }
 
-    /// Recria históricos e bindings para novos alvos (resize). O histórico volta a ser inválido:
-    /// quem chama deve marcar `reset` no próximo uniform.
+    /// Recria históricos e bindings para novos alvos (resize 1:1).
     pub fn resize(&mut self, gpu: &mut GpuContext, targets: &FrameTargets) {
-        self.history = [
-            history_target(gpu, targets.width, targets.height),
-            history_target(gpu, targets.width, targets.height),
-        ];
+        self.resize_with_display(gpu, targets, targets.width, targets.height);
+    }
+
+    /// Recria históricos só quando o tamanho de saída mudou; quando apenas `targets` (escala de
+    /// render) muda, reaproveita `history` trocando apenas as bindings de entrada.
+    pub fn resize_with_display(&mut self, gpu: &mut GpuContext, targets: &FrameTargets, display_width: u32, display_height: u32) {
+        let display_width = display_width.max(1);
+        let display_height = display_height.max(1);
+        let display_changed = display_width != self.display_width || display_height != self.display_height;
+        if display_changed {
+            self.history = [
+                history_target(gpu, display_width, display_height),
+                history_target(gpu, display_width, display_height),
+            ];
+            self.display_width = display_width;
+            self.display_height = display_height;
+            self.newest = 0;
+        } else {
+            gpu.account_texture(HDR_FORMAT, self.display_width, self.display_height);
+            gpu.account_texture(HDR_FORMAT, self.display_width, self.display_height);
+        }
         self.velocity = targets.gbuffer_velocity.view.clone();
         self.depth = targets.gbuffer_depth_view.clone();
-        self.texture_binds = [
-            texture_bind(
-                &gpu.device,
-                &self.texture_layout,
-                &self.sampler,
-                &targets.hdr.view,
-                &self.velocity,
-                &self.depth,
-                &self.history[0],
-            ),
-            texture_bind(
-                &gpu.device,
-                &self.texture_layout,
-                &self.sampler,
-                &targets.hdr.view,
-                &self.velocity,
-                &self.depth,
-                &self.history[1],
-            ),
-        ];
-        self.newest = 0;
+        self.set_color(&targets.hdr.view);
     }
 
     /// Troca a cor de entrada do TAA (W21b): `hdr.mb` (ou `hdr.dof`) quando DOF/motion blur
@@ -230,7 +241,7 @@ impl TaaPass {
         ];
     }
 
-    /// Atualiza o uniform do frame (reprojeção, α, σ, reset).
+    /// Atualiza o uniform do frame (reprojeção, α, σ, upscale, reset).
     pub fn update(&self, queue: &wgpu::Queue, params: TaaParams) {
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&params));
     }
@@ -241,13 +252,19 @@ impl TaaPass {
         [&self.history[0], &self.history[1]]
     }
 
-    /// Índice do histórico com o último resultado (o que o `tonemap` deve ler).
+    /// View final da saída do TAA.
+    #[must_use]
+    pub fn output_view(&self) -> &wgpu::TextureView {
+        &self.history[self.newest]
+    }
+
+    /// Índice do histórico com o último resultado.
     #[must_use]
     pub fn newest(&self) -> usize {
         self.newest
     }
 
-    /// Executa o nó `taa`: lê `history[newest]`, escreve `history[1 − newest]` e vira o ponteiro.
+    /// Executa o nó `taa`.
     pub fn render(&mut self, encoder: &mut wgpu::CommandEncoder) {
         let read = self.newest;
         let write = 1 - read;
@@ -274,6 +291,11 @@ impl TaaPass {
             pass.draw(0..3, 0..1);
         }
         self.newest = write;
+    }
+
+    /// Compatibilidade explícita com chamadas em escala reduzida.
+    pub fn render_with_upscale(&mut self, encoder: &mut wgpu::CommandEncoder, _upscale: bool) {
+        self.render(encoder);
     }
 }
 

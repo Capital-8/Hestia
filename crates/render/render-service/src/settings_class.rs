@@ -213,6 +213,7 @@ mod tests {
         depois.quality.temporal_aa = false;
         depois.quality.max_fps = 30;
         depois.quality.capture = render_core::settings::CaptureQuality::Draft;
+        depois.quality.moving_render_scale = Some(80);
         depois.lens = Some(render_core::settings::LensSettings::default());
         depois.lighting = Some(render_core::settings::LightingSettings::default());
         depois.textures = Some(render_core::settings::TextureSettings::default());

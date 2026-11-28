@@ -145,8 +145,16 @@ pub struct FrameTargets {
 
 impl FrameTargets {
     pub fn new(gpu: &mut GpuContext, width: u32, height: u32) -> Self {
+        Self::new_with_display(gpu, width, height, width, height)
+    }
+
+    /// Aloca o GBuffer e buffers intermediários em `(width, height)` e o destino `ldr` na resolução
+    /// de exibição `(display_width, display_height)` para upscale temporal antes do tonemap.
+    pub fn new_with_display(gpu: &mut GpuContext, width: u32, height: u32, display_width: u32, display_height: u32) -> Self {
         let width = width.max(1);
         let height = height.max(1);
+        let display_width = display_width.max(1);
+        let display_height = display_height.max(1);
         let sample_attachment = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
         let gbuffer_albedo = ColorTarget::new(gpu, "gbuffer.albedo", GBUFFER_ALBEDO_FORMAT, width, height, sample_attachment);
         let gbuffer_normal_rough = ColorTarget::new(gpu, "gbuffer.normalRough", GBUFFER_NORMAL_ROUGH_FORMAT, width, height, sample_attachment);
@@ -165,8 +173,15 @@ impl FrameTargets {
             SKY_IRRADIANCE_SIDE,
             wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::STORAGE_BINDING,
         );
-        let hdr = ColorTarget::new(gpu, "hdr", HDR_FORMAT, width, height, sample_attachment);
-        let ldr = ColorTarget::new(gpu, "ldr.linear", LDR_FORMAT, width, height, sample_attachment);
+        let hdr = ColorTarget::new(
+            gpu,
+            "hdr",
+            HDR_FORMAT,
+            width,
+            height,
+            sample_attachment | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::STORAGE_BINDING,
+        );
+        let ldr = ColorTarget::new(gpu, "ldr.linear", LDR_FORMAT, display_width, display_height, sample_attachment);
         let gbuffer_depth = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("gbuffer.depth"),
             size: wgpu::Extent3d {
@@ -200,11 +215,12 @@ impl FrameTargets {
         gpu.account_texture(GBUFFER_DEPTH_FORMAT, width, height);
         let ground_project_depth_view = ground_project_depth.create_view(&wgpu::TextureViewDescriptor::default());
         let pixels = u64::from(width) * u64::from(height);
+        let display_pixels = u64::from(display_width) * u64::from(display_height);
         // 4 (albedo) + 8 (normalRough) + 4 (material) + 4 (ext) + 4 (geomNormal) + 4 (velocity) = 28 B de cor,
-        // + sky.color e hdr (8 B cada) + ldr (4 B) + profundidade (4 B) + cópia da profundidade do projeto (4 B, F2.8) + irradiância 1×1.
+        // + sky.color e hdr (8 B cada) + ldr na saída (4 B) + profundidade (4 B) + cópia da profundidade do projeto (4 B, F2.8) + irradiância 1×1.
         let bytes = pixels * (4 + 8 + 4 + 4 + 4 + 4)
             + pixels * 8 * 2
-            + pixels * 4
+            + display_pixels * 4
             + u64::from(SKY_IRRADIANCE_SIDE) * u64::from(SKY_IRRADIANCE_SIDE) * 16
             + pixels * 4 * 2;
         Self {

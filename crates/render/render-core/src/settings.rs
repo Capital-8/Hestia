@@ -1000,6 +1000,44 @@ impl EdgesSettings {
     }
 }
 
+/// Teto do refino progressivo em repouso (`G-repouso` / `G-pathtrace`): até prévia cheia, alto,
+/// captura raster ou traçado progressivo (path tracing GPU).
+// fonte: ficha G-repouso + G-pathtrace — quatro patamares no painel Render › Qualidade (`preview | high | capture | pathtrace`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IdleRefinementLevel {
+    Preview,
+    High,
+    #[default]
+    Capture,
+    Pathtrace,
+}
+
+/// Ajuste do refino em repouso (`quality.idleRefinement`, ficha G-repouso).
+///
+/// Aditivo: ausente no arquivo/fio mantém o padrão (ligado até `capture`) sem alterar o hash antigo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdleRefinementSettings {
+    #[serde(default = "de_idle_refinement_enabled_default")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub max_level: IdleRefinementLevel,
+}
+
+const fn de_idle_refinement_enabled_default() -> bool {
+    true
+}
+
+impl Default for IdleRefinementSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            max_level: IdleRefinementLevel::Capture,
+        }
+    }
+}
+
 /// Força padrão da nitidez adaptativa (ficha W76), em `0…1`.
 // spec: ficha W76 §Configuração — força padrão 0,4 no subgrupo "Nitidez".
 pub const SHARPNESS_STRENGTH_DEFAULT: f64 = 0.4;
@@ -1035,6 +1073,15 @@ impl Default for SharpnessSettings {
     }
 }
 
+/// Escala mínima de renderização em movimento (% por eixo).
+// spec: ficha G-upscale (2026-11-28) — faixa 50..=100 %.
+pub const MOVING_RENDER_SCALE_MIN: u32 = 50;
+/// Escala máxima de renderização em movimento (% por eixo).
+// spec: ficha G-upscale (2026-11-28) — 100 % = resolução nativa sem upscale.
+pub const MOVING_RENDER_SCALE_MAX: u32 = 100;
+/// Escala padrão de renderização em movimento (% por eixo).
+// spec: ficha G-upscale (2026-11-28) — padrão de 67 % (estilo Enscape).
+pub const MOVING_RENDER_SCALE_DEFAULT: u32 = 67;
 impl SharpnessSettings {
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("quality.sharpness.strength", self.strength, 0.0, SHARPNESS_STRENGTH_MAX, push);
@@ -1059,6 +1106,12 @@ pub struct Quality {
     /// Arestas arredondadas (ficha W69): aditivo, ausente = desligado e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edges: Option<EdgesSettings>,
+    /// Refino em repouso (ficha G-repouso): aditivo, ausente = ligado até `capture` e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_refinement: Option<IdleRefinementSettings>,
+    /// Escala interna de renderização em movimento (`50..=100 %`, padrão `67 %`; aditivo `G-upscale`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moving_render_scale: Option<u32>,
     /// Nitidez adaptativa depois do TAA (ficha W76): aditiva, ausente = ligada com força 0,4 e
     /// hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1077,6 +1130,8 @@ impl Default for Quality {
             temporal_aa: true,
             max_fps: 60,
             edges: None,
+            idle_refinement: None,
+            moving_render_scale: None,
             sharpness: None,
         }
     }
@@ -1093,6 +1148,14 @@ impl Quality {
         if let Some(edges) = &self.edges {
             edges.validate(push);
         }
+        if let Some(scale) = self.moving_render_scale {
+            if !(MOVING_RENDER_SCALE_MIN..=MOVING_RENDER_SCALE_MAX).contains(&scale) {
+                push(
+                    "quality.movingRenderScale",
+                    format!("movingRenderScale = {scale} fora de {MOVING_RENDER_SCALE_MIN}..={MOVING_RENDER_SCALE_MAX}"),
+                );
+            }
+        }
         if let Some(sharpness) = &self.sharpness {
             sharpness.validate(push);
         }
@@ -1108,6 +1171,34 @@ impl Quality {
     #[must_use]
     pub fn edges_radius_mm(&self) -> f64 {
         self.edges.as_ref().map_or(EDGES_RADIUS_MM_DEFAULT, |edges| edges.radius_mm)
+    }
+
+    /// Refino em repouso ativo? Ausente no projeto/fio = ligado por padrão (ficha G-repouso).
+    #[must_use]
+    pub fn idle_refinement_enabled(&self) -> bool {
+        self.idle_refinement.as_ref().is_none_or(|refinement| refinement.enabled)
+    }
+
+    /// Patamar máximo do refino em repouso; ausente = `Capture` (ficha G-repouso).
+    #[must_use]
+    pub fn idle_refinement_max_level(&self) -> IdleRefinementLevel {
+        self.idle_refinement
+            .as_ref()
+            .map_or(IdleRefinementLevel::Capture, |refinement| refinement.max_level)
+    }
+
+    /// Traceador de caminhos GPU ativo como etapa final/captura (`G-pathtrace`)?
+    #[must_use]
+    pub fn pathtrace_enabled(&self) -> bool {
+        self.idle_refinement_enabled() && self.idle_refinement_max_level() == IdleRefinementLevel::Pathtrace
+    }
+
+    /// Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`).
+    #[must_use]
+    pub fn moving_render_scale_pct(&self) -> u32 {
+        self.moving_render_scale
+            .unwrap_or(MOVING_RENDER_SCALE_DEFAULT)
+            .clamp(MOVING_RENDER_SCALE_MIN, MOVING_RENDER_SCALE_MAX)
     }
 
     /// Nitidez adaptativa ligada? Ausente no projeto/fio = **ligada** (padrão da W76).
@@ -1547,6 +1638,37 @@ mod tests {
         assert!(out_of_range.validate().iter().any(|issue| issue.field == "quality.edges.radiusMm"));
     }
 
+    /// G-repouso: `quality.idleRefinement` é aditivo; ausente = ligado até `capture` e preserva o hash antigo.
+    #[test]
+    fn refino_em_repouso_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.quality.idle_refinement, None, "ausente no fio");
+        assert!(settings.quality.idle_refinement_enabled(), "ausente = ligado por padrão");
+        assert_eq!(settings.quality.idle_refinement_max_level(), IdleRefinementLevel::Capture);
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "sem idleRefinement o hash de ouro não muda");
+        assert!(!settings.to_canonical_string().contains("\"idleRefinement\""));
+        assert_eq!(settings.validate(), Vec::new());
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["quality"]["idleRefinement"] = serde_json::json!({ "enabled": false, "maxLevel": "high" });
+        let off = RenderSettings::from_json_str(&value.to_string()).expect("idleRefinement presente");
+        assert!(!off.quality.idle_refinement_enabled());
+        assert_eq!(off.quality.idle_refinement_max_level(), IdleRefinementLevel::High);
+        assert_eq!(off.validate(), Vec::new());
+        assert!(off
+            .to_canonical_string()
+            .contains("\"idleRefinement\":{\"enabled\":false,\"maxLevel\":\"high\"}"));
+        assert_ne!(off.settings_hash(), LEGACY_HASH);
+
+        // Objeto vazio cai nos padrões: ligado + capture.
+        let mut partial: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        partial["quality"]["idleRefinement"] = serde_json::json!({});
+        let partial = RenderSettings::from_json_str(&partial.to_string()).expect("bloco vazio");
+        assert!(partial.quality.idle_refinement_enabled());
+        assert_eq!(partial.quality.idle_refinement_max_level(), IdleRefinementLevel::Capture);
+        assert_eq!(partial.validate(), Vec::new());
+    }
+
     /// W76: `quality.sharpness` é aditivo e **ausente = ligado** com a força padrão; o hash de ouro
     /// continua o mesmo sem o bloco.
     #[test]
@@ -1733,5 +1855,39 @@ mod tests {
             ..LightingSettings::default()
         });
         assert!((halo.effective_bloom() - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn moving_render_scale_e_aditivo_e_valida_faixa_50_100() {
+        let mut s = legacy();
+        assert_eq!(s.quality.moving_render_scale, None);
+        assert_eq!(s.quality.moving_render_scale_pct(), 67);
+        assert_eq!(s.settings_hash(), LEGACY_HASH);
+
+        s.quality.moving_render_scale = Some(80);
+        assert_eq!(s.quality.moving_render_scale_pct(), 80);
+        assert_eq!(s.validate(), Vec::new());
+        assert_ne!(s.settings_hash(), LEGACY_HASH);
+
+        s.quality.moving_render_scale = Some(40);
+        assert!(s.validate().iter().any(|i| i.field == "quality.movingRenderScale"));
+        assert_eq!(s.quality.moving_render_scale_pct(), 50);
+    }
+
+    #[test]
+    fn pathtrace_max_level_e_aditivo_e_preserva_hash_antigo() {
+        let mut s = legacy();
+        assert!(!s.quality.pathtrace_enabled());
+        assert_eq!(s.settings_hash(), LEGACY_HASH);
+
+        s.quality.idle_refinement = Some(IdleRefinementSettings {
+            enabled: true,
+            max_level: IdleRefinementLevel::Pathtrace,
+        });
+        assert!(s.quality.pathtrace_enabled());
+        assert_eq!(s.validate(), Vec::new());
+        assert!(s.to_canonical_string().contains("\"maxLevel\":\"pathtrace\""));
+        let decoded = RenderSettings::from_json_str(&s.to_canonical_string()).expect("roundtrip pathtrace");
+        assert_eq!(decoded.quality.idle_refinement_max_level(), IdleRefinementLevel::Pathtrace);
     }
 }

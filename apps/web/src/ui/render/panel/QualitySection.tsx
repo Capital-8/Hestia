@@ -9,15 +9,20 @@
 import type { ReactElement } from 'react';
 import {
   DEFAULT_RENDER_EDGES,
+  DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_SESSION_QUALITY,
   DEFAULT_RENDER_SHARPNESS,
   RENDER_EDGES_LIMITS,
+  RENDER_IDLE_REFINEMENT_LEVELS,
   RENDER_MAX_FPS,
+  RENDER_MOVING_SCALE_LIMITS,
   RENDER_PREVIEW_PRESETS,
   RENDER_SHARPNESS_LIMITS,
   type ProjectRender,
   type RenderDeepPartial,
   type RenderEdgesSettings,
+  type RenderIdleRefinementLevel,
+  type RenderIdleRefinementSettings,
   type RenderMaxFps,
   type RenderPreviewPreset,
   type RenderSharpnessSettings,
@@ -46,7 +51,18 @@ export const DEFAULT_PANEL_SESSION: RenderPanelSession = {
 };
 
 const PREVIEW_KEYS: Record<RenderPreviewPreset, keyof Dict> = { draft: 'render.level.draft', balanced: 'render.level.balanced', high: 'render.level.high' };
+const IDLE_LEVEL_KEYS: Record<RenderIdleRefinementLevel, keyof Dict> = {
+  preview: 'render.quality.idleRefinement.level.preview',
+  high: 'render.level.high',
+  capture: 'render.level.capture',
+  pathtrace: 'render.quality.idleRefinement.level.pathtrace',
+};
 const SCALE_LABELS: Record<RenderPreviewScale, string> = { 50: '50 %', 75: '75 %', 100: '100 %' };
+
+export const idleRefinementLevelOptions = (): Array<Choice<RenderIdleRefinementLevel>> => {
+  const lang = useI18n.getState().lang;
+  return RENDER_IDLE_REFINEMENT_LEVELS.map((level) => ({ value: level, label: t(lang, IDLE_LEVEL_KEYS[level]), disabled: false }));
+};
 
 export const previewQualityOptions = (): Array<Choice<RenderPreviewPreset>> => {
   const lang = useI18n.getState().lang;
@@ -80,6 +96,10 @@ export interface QualitySectionProps {
   advanced: boolean;
   /** Arestas arredondadas (W69): campo de projeto, não de sessão. */
   edges: RenderEdgesSettings;
+  /** Refino em repouso (G-repouso): campo de projeto com padrão ligado até captura. */
+  idleRefinement: RenderIdleRefinementSettings;
+  /** Escala interna de render em movimento (`50..=100 %`; padrão `67 %`, `G-upscale`). */
+  movingRenderScale?: number;
   /** Nitidez adaptativa (W76): campo de projeto, default ligado com força 0,4. */
   sharpness: RenderSharpnessSettings;
   disabled?: boolean;
@@ -90,8 +110,9 @@ export interface QualitySectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function QualitySection({ session, advanced, edges, sharpness, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
+export function QualitySection({ session, advanced, edges, idleRefinement, movingRenderScale, sharpness, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
   const { t: tr } = useT();
+  const effectiveMovingScale = movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct;
   return (
     <div className="rp-fields">
       <SelectField
@@ -179,6 +200,61 @@ export function QualitySection({ session, advanced, edges, sharpness, disabled, 
         onPreview={(radiusMm) => onPreview?.({ quality: { edges: { radiusMm } } })}
         onReset={() =>
           onCommit({ quality: { edges: { radiusMm: DEFAULT_RENDER_EDGES.radiusMm } } }, 'render.undo.resetEdgesRadius')
+        }
+      />
+      <DecimalField
+        id="rp-moving-render-scale"
+        label={tr('render.quality.movingRenderScale')}
+        scope="project"
+        value={effectiveMovingScale}
+        min={RENDER_MOVING_SCALE_LIMITS.min}
+        max={RENDER_MOVING_SCALE_LIMITS.max}
+        step={1}
+        unit="%"
+        hint={tr('render.quality.movingRenderScale.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(value) => onCommit({ quality: { movingRenderScale: Math.round(value) } }, 'render.undo.movingRenderScale')}
+        onPreview={(value) => onPreview?.({ quality: { movingRenderScale: Math.round(value) } })}
+        onReset={() =>
+          onCommit(
+            { quality: { movingRenderScale: RENDER_MOVING_SCALE_LIMITS.defaultPct } },
+            'render.undo.resetMovingRenderScale',
+          )
+        }
+      />
+      <Group id="idle-refinement" label={tr('render.quality.idleRefinement.group')} />
+      <ToggleField
+        id="rp-idle-refinement-enabled"
+        label={tr('render.quality.idleRefinement.enabled')}
+        scope="project"
+        checked={idleRefinement.enabled}
+        hint={tr('render.quality.idleRefinement.enabled.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(enabled) => onCommit({ quality: { idleRefinement: { enabled } } }, 'render.undo.idleRefinementEnabled')}
+        onReset={() =>
+          onCommit(
+            { quality: { idleRefinement: { enabled: DEFAULT_RENDER_IDLE_REFINEMENT.enabled } } },
+            'render.undo.resetIdleRefinementEnabled',
+          )
+        }
+      />
+      <SelectField
+        id="rp-idle-refinement-max-level"
+        label={tr('render.quality.idleRefinement.maxLevel')}
+        scope="project"
+        value={idleRefinement.maxLevel}
+        options={idleRefinementLevelOptions()}
+        hint={tr('render.quality.idleRefinement.maxLevel.hint')}
+        disabled={disabled || !idleRefinement.enabled}
+        disabledReason={!idleRefinement.enabled ? tr('render.quality.idleRefinement.disabled') : disabledReason}
+        onCommit={(maxLevel) => onCommit({ quality: { idleRefinement: { maxLevel } } }, 'render.undo.idleRefinementMaxLevel')}
+        onReset={() =>
+          onCommit(
+            { quality: { idleRefinement: { maxLevel: DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel } } },
+            'render.undo.resetIdleRefinementMaxLevel',
+          )
         }
       />
       <Group id="sharpness" label={tr('render.quality.sharpness.group')} />

@@ -23,7 +23,10 @@ use crate::atmosphere_link::CloudPreviewSnapshot;
 pub use cancel::{CancelToken, StopToken};
 pub use output::{remove_part, write_png_cancellable, OutputPolicy, OutputTarget};
 pub use state::{JobPhase, JobState, StateError};
-pub use still::{preflight, prep_fraction, run_still, run_still_with, CapturePrepTick, CaptureTarget, GpuStillRenderer, StillOutcome, StillRenderer};
+pub use still::{
+    preflight, prep_fraction, run_still, run_still_with, CaptureHandoff, CapturePrepTick, CaptureSeed, CaptureTarget, GpuStillRenderer, StillOutcome,
+    StillRenderer,
+};
 
 /// Quadro ao vivo da captura (W35a): acumulado até agora, já reduzido à resolução da prévia.
 /// Trafega **só** no canal da prévia; nunca no protocolo de controle.
@@ -162,7 +165,7 @@ pub struct ActiveJob {
     stop: StopToken,
     live: LiveOutput,
     progress: Receiver<JobProgressEvent>,
-    handle: Option<JoinHandle<StillOutcome>>,
+    handle: Option<JoinHandle<(StillOutcome, Option<crate::frame_graph::FrameGraph>)>>,
 }
 
 impl ActiveJob {
@@ -190,7 +193,7 @@ impl ActiveJob {
         cloud_snapshot: Option<CloudPreviewSnapshot>,
         exposure_ev: Option<f32>,
     ) -> Result<Self, StillError> {
-        Self::start_with_preview_graph(request, scene, policy, cloud_snapshot, exposure_ev, None)
+        Self::start_with_handoff(request, scene, policy, cloud_snapshot, exposure_ev, None, None).map_err(|boxed| boxed.0)
     }
 
     /// W75: como [`Self::start_with_preview`], recebendo o grafo pré-aquecido pela sessão (logo
@@ -203,7 +206,24 @@ impl ActiveJob {
         exposure_ev: Option<f32>,
         warm_graph: Option<crate::frame_graph::FrameGraph>,
     ) -> Result<Self, StillError> {
-        preflight(&request, &policy)?;
+        Self::start_with_handoff(request, scene, policy, cloud_snapshot, exposure_ev, None, warm_graph).map_err(|boxed| boxed.0)
+    }
+
+    /// Como [`Self::start_with_preview`], podendo emprestar o `FrameGraph` quente da prévia e o
+    /// acumulado de repouso (`handoff`) e/ou o grafo pré-aquecido da sessão (`warm_graph`, W75; só
+    /// vale sem `handoff.graph`). Em caso de falha prévia ao spawn, devolve um grafo intacto no erro.
+    pub fn start_with_handoff(
+        request: StillRequest,
+        scene: SceneSnapshot,
+        policy: OutputPolicy,
+        cloud_snapshot: Option<CloudPreviewSnapshot>,
+        exposure_ev: Option<f32>,
+        mut handoff: Option<CaptureHandoff>,
+        warm_graph: Option<crate::frame_graph::FrameGraph>,
+    ) -> Result<Self, Box<(StillError, Option<crate::frame_graph::FrameGraph>)>> {
+        if let Err(error) = preflight(&request, &policy) {
+            return Err(Box::new((error, handoff.and_then(|h| h.graph).or(warm_graph))));
+        }
         let job_id = request.job_id.clone();
         let re = request.envelope.id.clone();
         let cancel = CancelToken::new();
@@ -214,33 +234,41 @@ impl ActiveJob {
         let worker_stop = stop.clone();
         let worker_live = live.clone();
         let worker_job = job_id.clone();
-        let handle = std::thread::Builder::new()
-            .name(format!("hestia-still-{worker_job}"))
-            .spawn(move || {
-                let mut renderer = GpuStillRenderer::new_with_preview_and_graph(cloud_snapshot, exposure_ev, warm_graph);
-                run_still_with(
-                    &request,
-                    &scene,
-                    &policy,
-                    &mut renderer,
-                    &worker_cancel,
-                    &worker_stop,
-                    &worker_live,
-                    &mut |state| {
-                        let _ = sender.send(JobProgressEvent {
-                            job_id: state.job_id().to_owned(),
-                            phase: state.phase().as_str(),
-                            fraction: state.fraction(),
-                            done: state.samples_done(),
-                            total: state.samples_total(),
-                            eta_ms: state.eta_ms(),
-                            samples_done: state.samples_done(),
-                            stage: state.stage(),
-                        });
-                    },
-                )
-            })
-            .map_err(|error| StillError::Internal(format!("não foi possível iniciar a thread do job: {error}")))?;
+        let spawn_handoff = handoff.take();
+        let spawned = std::thread::Builder::new().name(format!("hestia-still-{worker_job}")).spawn(move || {
+            let mut renderer = GpuStillRenderer::new_with_handoff(cloud_snapshot, exposure_ev, spawn_handoff, warm_graph);
+            let outcome = run_still_with(
+                &request,
+                &scene,
+                &policy,
+                &mut renderer,
+                &worker_cancel,
+                &worker_stop,
+                &worker_live,
+                &mut |state| {
+                    let _ = sender.send(JobProgressEvent {
+                        job_id: state.job_id().to_owned(),
+                        phase: state.phase().as_str(),
+                        fraction: state.fraction(),
+                        done: state.samples_done(),
+                        total: state.samples_total(),
+                        eta_ms: state.eta_ms(),
+                        samples_done: state.samples_done(),
+                        stage: state.stage(),
+                    });
+                },
+            );
+            (outcome, renderer.take_graph())
+        });
+        let handle = match spawned {
+            Ok(h) => h,
+            Err(error) => {
+                return Err(Box::new((
+                    StillError::Internal(format!("não foi possível iniciar a thread do job: {error}")),
+                    None,
+                )));
+            }
+        };
         Ok(Self {
             job_id,
             re,
@@ -279,26 +307,32 @@ impl ActiveJob {
         self.live.take()
     }
 
+    /// Aguarda o terminal natural e devolve também o `FrameGraph` quente (se houve handoff).
+    #[must_use]
+    pub fn finish_with_graph(mut self) -> (StillOutcome, Option<crate::frame_graph::FrameGraph>) {
+        self.join_with_graph()
+    }
+
     /// Aguarda o terminal natural.
     #[must_use]
     pub fn finish(mut self) -> StillOutcome {
-        self.join()
+        self.join_with_graph().0
     }
 
     /// Cancela e aguarda a thread (idempotente: cancelar de novo é sucesso).
     #[must_use]
     pub fn cancel(mut self) -> StillOutcome {
         self.cancel.cancel();
-        self.join()
+        self.join_with_graph().0
     }
 
-    fn join(&mut self) -> StillOutcome {
+    fn join_with_graph(&mut self) -> (StillOutcome, Option<crate::frame_graph::FrameGraph>) {
         let Some(handle) = self.handle.take() else {
-            return internal_failure(&self.job_id, self.re.as_deref(), "job sem thread");
+            return (internal_failure(&self.job_id, self.re.as_deref(), "job sem thread"), None);
         };
         match handle.join() {
-            Ok(outcome) => outcome,
-            Err(_) => internal_failure(&self.job_id, self.re.as_deref(), "a thread do job terminou com panic"),
+            Ok((outcome, graph)) => (outcome, graph),
+            Err(_) => (internal_failure(&self.job_id, self.re.as_deref(), "a thread do job terminou com panic"), None),
         }
     }
 }
@@ -307,7 +341,7 @@ impl Drop for ActiveJob {
     fn drop(&mut self) {
         if self.handle.is_some() {
             self.cancel.cancel();
-            let _ = self.join();
+            let _ = self.join_with_graph();
         }
     }
 }

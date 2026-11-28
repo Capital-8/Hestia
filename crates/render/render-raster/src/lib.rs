@@ -56,6 +56,8 @@ pub mod material_pbr_ext;
 pub mod material_pbr_ext_cpu;
 pub mod octahedral;
 pub mod params;
+pub mod pathtrace;
+pub mod pathtrace_cpu;
 pub mod pipeline;
 pub mod pipeline_cache;
 pub mod planar;

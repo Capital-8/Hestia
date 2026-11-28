@@ -142,6 +142,8 @@
         "temporalAA": { "type": "boolean", "default": true },
         "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 },
         "edges": { "$ref": "#/$defs/edges" },
+        "idleRefinement": { "$ref": "#/$defs/idleRefinement" },
+        "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 67 },
         "sharpness": { "$ref": "#/$defs/sharpness" }
       }
     },
@@ -152,6 +154,15 @@
       "properties": {
         "enabled": { "type": "boolean", "default": false },
         "radiusMm": { "type": "number", "minimum": 0, "maximum": 30, "default": 5 }
+      }
+    },
+    "idleRefinement": {
+      "type": "object",
+      "description": "Refino progressivo em repouso (G-repouso): aditivo; ausente = ligado até capture.",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "maxLevel": { "type": "string", "enum": ["preview", "high", "capture", "pathtrace"], "default": "capture" }
       }
     },
     "sharpness": {

@@ -158,6 +158,14 @@ impl ToneParams {
             ..self
         }
     }
+
+    /// Ativa nitidez leve anti-ringing (`tone.dither.y`) direto no passe `tonemap` quando a prévia
+    /// usa escala reduzida (`G-upscale`), evitando uma passada intermediária inteira em VRAM.
+    #[must_use]
+    pub fn with_rcas(mut self, sharpness: f32) -> Self {
+        self.dither[1] = sharpness.clamp(0.0, 1.0);
+        self
+    }
 }
 
 /// Amostras da sequência de jitter do TAA (Halton(2,3), índices `1..=8`, ciclando).
@@ -170,6 +178,13 @@ pub const CAPTURE_JITTER_SAMPLES: u32 = 16;
 /// Largura do bounding box do histórico em desvios-padrão (`mean ± σ·stddev`, em YCoCg).
 // spec: SPEC-POST-AA-LENTE §5.2 passo 6 — BB_SIGMA = 1,0 (clamp de variância, não min/max).
 pub const TAA_BB_SIGMA: f32 = 1.0;
+/// σ enviado no modo progressivo em repouso (`>= 16` pula o clamp 3×3 sem desligar a rejeição por
+/// profundidade, para acumular amostras jitteradas sem perder detalhe sub-pixel).
+// fonte: ficha G-repouso — acumulação progressiva da prévia com câmera/cena paradas.
+pub const TAA_PROGRESSIVE_BB_SIGMA: f32 = 32.0;
+/// Quantas amostras únicas da sequência Halton(2,3) o refino em repouso percorre antes de ciclar.
+// fonte: ficha G-repouso — 64 posições sub-pixel distintas na acumulação estacionária.
+pub const TAA_PROGRESSIVE_HALTON_SAMPLES: u32 = 64;
 /// Peso do frame novo quando a câmera está parada (histórico domina; acumula o sub-pixel).
 // spec: SPEC-POST-AA-LENTE §9.7 — peso do frame novo com histórico dominante (ficha F4.5 §2: α = 0,1).
 pub const TAA_ALPHA_STILL: f32 = 0.1;
@@ -185,6 +200,13 @@ pub const TAA_DEPTH_REJECT_REL: f32 = 0.1;
 /// Salto de câmera (em metros entre frames) que reinicia o histórico.
 // spec: ficha F4.5 §2 — teletransporte de câmera > limiar (2 m por frame; decisão do Hestia).
 pub const TAA_CAMERA_JUMP_M: f32 = 2.0;
+
+/// Tolerância mínima em pixels para considerar o render menor que a exibição (`upscale` ativo).
+// spec: ficha G-upscale (2026-11-28) — limiar de diferença sub-pixel entre entradas e saída.
+const UPSCALE_DIM_EPS_PX: f32 = 0.5;
+/// Metade do espaço NDC (`[-1, 1]` tem amplitude `2`) para converter jitter em texels.
+// spec: SPEC-POST-AA-LENTE §5.2 — fator 0,5 entre coordenada NDC e texels.
+const UPSCALE_NDC_HALF: f32 = 0.5;
 
 /// Força padrão da nitidez adaptativa (Render › Qualidade › Nitidez).
 // spec: ficha W76 §Configuração — força padrão 0,4 na faixa 0…1.
@@ -208,16 +230,20 @@ pub const SHARPEN_CAS_PEAK_STRONG: f32 = 5.0;
 // spec: ficha W76 §força — `mn/mx` do CAS estendido ao HDR (mx pode passar de 1).
 pub const SHARPEN_SIGNAL_EPS: f32 = 1e-6;
 
-/// Uniform do passe `taa` (112 B = 3 × vec4 + mat4, `std140`-compatível).
+/// Uniform do passe `taa` (144 B = 5 × vec4 + mat4, `std140`-compatível).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct TaaParams {
-    /// `(largura, altura, 1/largura, 1/altura)`.
+    /// `(largura_saida, altura_saida, 1/largura_saida, 1/altura_saida)`.
     pub size: [f32; 4],
+    /// `(largura_render, altura_render, 1/largura_render, 1/altura_render)`.
+    pub src_size: [f32; 4],
     /// `(α parado, α por px de movimento, α máximo, σ do bounding box)`.
     pub alpha: [f32; 4],
     /// `(a, b)` de `z = −a/(d − b)`, rejeição relativa de profundidade, `reset` (1 = sem histórico).
     pub depth: [f32; 4],
+    /// `(upscaling 0/1, nitidez RCAS, jitter_x_px, jitter_y_px)` em texels da entrada.
+    pub upscale: [f32; 4],
     /// Reprojeção do céu (profundidade far, sem velocidade do GBuffer): `prev_unj · inv(cur_unj)`.
     pub reproj: [[f32; 4]; 4],
 }
@@ -228,12 +254,51 @@ impl TaaParams {
     pub fn new(width: u32, height: u32, depth_ab: (f32, f32), reset: bool, reproj: [[f32; 4]; 4]) -> Self {
         let w = width.max(1) as f32;
         let h = height.max(1) as f32;
+        let size = [w, h, 1.0 / w, 1.0 / h];
         Self {
-            size: [w, h, 1.0 / w, 1.0 / h],
+            size,
+            src_size: size,
             alpha: [TAA_ALPHA_STILL, TAA_ALPHA_PER_PX, TAA_ALPHA_MAX, TAA_BB_SIGMA],
             depth: [depth_ab.0, depth_ab.1, TAA_DEPTH_REJECT_REL, if reset { 1.0 } else { 0.0 }],
+            upscale: [0.0; 4],
             reproj,
         }
+    }
+
+    /// Configura reconstrução temporal estilo FSR 2 quando o render interno é menor que a saída.
+    #[must_use]
+    pub fn with_upscale(mut self, src_width: u32, src_height: u32, jitter_ndc: [f32; 2], rcas_sharpness: f32) -> Self {
+        let sw = src_width.max(1) as f32;
+        let sh = src_height.max(1) as f32;
+        self.src_size = [sw, sh, 1.0 / sw, 1.0 / sh];
+        let active = if (sw - self.size[0]).abs() > UPSCALE_DIM_EPS_PX || (sh - self.size[1]).abs() > UPSCALE_DIM_EPS_PX {
+            1.0
+        } else {
+            0.0
+        };
+        if active > UPSCALE_DIM_EPS_PX {
+            self.alpha[0] = crate::upscale_cpu::UPSCALE_HISTORY_MIN_ALPHA;
+            self.alpha[1] = crate::upscale_cpu::UPSCALE_HISTORY_MOTION_GAIN;
+            self.depth[2] = crate::upscale_cpu::UPSCALE_DISOCCLUSION_REL;
+        }
+        // Jitter NDC (+x direita, +y cima) convertido para deslocamento em texels de entrada.
+        self.upscale = [
+            active,
+            rcas_sharpness.clamp(0.0, 1.0),
+            jitter_ndc[0] * UPSCALE_NDC_HALF * sw,
+            -jitter_ndc[1] * UPSCALE_NDC_HALF * sh,
+        ];
+        self
+    }
+
+    /// Ajusta `α_parado` e `σ` do bounding box para acumulação progressiva em repouso.
+    #[must_use]
+    pub fn with_progressive(mut self, alpha_still: f32, bb_sigma: f32) -> Self {
+        let alpha = alpha_still.clamp(0.0, 1.0);
+        self.alpha[0] = alpha;
+        self.alpha[2] = self.alpha[2].max(alpha);
+        self.alpha[3] = bb_sigma;
+        self
     }
 }
 
@@ -249,9 +314,9 @@ mod tests {
     }
 
     #[test]
-    fn uniforme_do_taa_tem_112_bytes_como_o_shader() {
-        // spec: ficha F4.5 §2 — uniform do TAA: 3 × vec4 + mat4 (112 B), mesmo layout de `struct Taa`.
-        assert_eq!(std::mem::size_of::<TaaParams>(), 112);
+    fn uniforme_do_taa_tem_144_bytes_como_o_shader() {
+        // spec: ficha F4.5 §2 + G-upscale — uniform do TAA: 5 × vec4 + mat4 (144 B).
+        assert_eq!(std::mem::size_of::<TaaParams>(), 144);
     }
 
     #[test]

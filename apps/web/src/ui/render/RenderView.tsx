@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, type CSSProperties, type PointerEvent as Re
 import type { RenderCamera } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_EDGES,
+  DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHARPNESS,
   RENDER_DESKTOP_LIMITS,
@@ -255,6 +256,10 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
       const edges = renderOf(editor.project).quality.edges;
       if (edges && (edges.enabled !== DEFAULT_RENDER_EDGES.enabled || edges.radiusMm !== DEFAULT_RENDER_EDGES.radiusMm)) {
         editor.store.exec({ type: 'setRender', patch: { quality: { edges: { ...DEFAULT_RENDER_EDGES } } } }, 'rv_panel_title');
+      }
+      const idle = renderOf(editor.project).quality.idleRefinement;
+      if (idle && (idle.enabled !== DEFAULT_RENDER_IDLE_REFINEMENT.enabled || idle.maxLevel !== DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel)) {
+        editor.store.exec({ type: 'setRender', patch: { quality: { idleRefinement: { ...DEFAULT_RENDER_IDLE_REFINEMENT } } } }, 'rv_panel_title');
       }
       // W76: o ↺ também restaura a nitidez adaptativa; ausente já é o padrão (ligada/0,4).
       const sharpness = renderOf(editor.project).quality.sharpness;

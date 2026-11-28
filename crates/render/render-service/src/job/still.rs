@@ -156,17 +156,38 @@ pub trait StillRenderer {
     }
 }
 
-/// Renderer real: um `FrameGraph` novo no tamanho pedido (o framebuffer da prévia nunca é lido).
-/// W75: pode receber um grafo pré-aquecido pela sessão (recursos da captura já alocados), e a
-/// preparação (`prepare_capture`) é separada das amostras para o job publicar as etapas.
+/// Amostras já acumuladas pelo repouso estacionário na mesma resolução do pedido (G-repouso-2).
+#[derive(Debug, Clone)]
+pub struct CaptureSeed {
+    pub width: u32,
+    pub height: u32,
+    pub samples: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// Estado quente da prévia emprestado para a captura still (volta ao `PreviewRenderer` no terminal).
+pub struct CaptureHandoff {
+    pub graph: Option<FrameGraph>,
+    pub seed: Option<CaptureSeed>,
+}
+
+/// Renderer real. Fontes do grafo, por prioridade: (1) o `FrameGraph` quente emprestado pelo
+/// repouso da prévia (BVH, DDGI convergido, cache de nuvens, EV e, se câmera/cena/settings não
+/// mudaram, amostras acumuladas: a captura começa dali); (2) o grafo pré-aquecido em segundo
+/// plano pela sessão (W75: pipelines, sombra e DDGI alocados, sem convergência); (3) um grafo novo.
+/// A preparação (`prepare_capture`) é separada das amostras para o job publicar as etapas.
 #[derive(Default)]
 pub struct GpuStillRenderer {
     cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// W65: EV da auto-exposição que a prévia aplicava no clique; congelado no still.
     exposure_ev: Option<f32>,
+    /// Grafo quente emprestado da prévia (devolvido ao final da captura para reaproveitamento).
+    handoff_graph: Option<FrameGraph>,
+    /// Amostras acumuladas em repouso na resolução exata do still (mesma câmera/cena/settings).
+    seed: Option<CaptureSeed>,
     /// W75: grafo criado em segundo plano na sessão; consumido uma vez na preparação.
     warm_graph: Option<FrameGraph>,
-    /// Grafo em uso pela captura (criado aqui sem aquecimento, ou o pré-aquecido).
+    /// Grafo em uso pela captura (o emprestado, o pré-aquecido ou um criado aqui).
     graph: Option<FrameGraph>,
     /// Acumulação em andamento entre [`StillRenderer::prepare_capture`] e `render_capture`.
     state: Option<CaptureAccumulation>,
@@ -178,6 +199,8 @@ impl std::fmt::Debug for GpuStillRenderer {
             .debug_struct("GpuStillRenderer")
             .field("cloud_snapshot", &self.cloud_snapshot.is_some())
             .field("exposure_ev", &self.exposure_ev)
+            .field("has_handoff_graph", &self.handoff_graph.is_some())
+            .field("seed_samples", &self.seed.as_ref().map(|s| s.samples))
             .field("warm_graph", &self.warm_graph.is_some())
             .finish_non_exhaustive()
     }
@@ -203,10 +226,41 @@ impl GpuStillRenderer {
         Self {
             cloud_snapshot,
             exposure_ev,
+            handoff_graph: None,
+            seed: None,
             warm_graph,
             graph: None,
             state: None,
         }
+    }
+
+    /// Cria o renderer herdando grafo quente e amostras acumuladas do repouso estacionário; sem
+    /// grafo emprestado, usa o pré-aquecido da sessão (`warm_graph`, W75) quando houver.
+    #[must_use]
+    pub fn new_with_handoff(
+        cloud_snapshot: Option<CloudPreviewSnapshot>,
+        exposure_ev: Option<f32>,
+        handoff: Option<CaptureHandoff>,
+        warm_graph: Option<FrameGraph>,
+    ) -> Self {
+        let (handoff_graph, seed) = match handoff {
+            Some(h) => (h.graph, h.seed),
+            None => (None, None),
+        };
+        Self {
+            cloud_snapshot,
+            exposure_ev,
+            handoff_graph,
+            seed,
+            warm_graph,
+            graph: None,
+            state: None,
+        }
+    }
+
+    /// Devolve o grafo (se ainda vivo após a captura) para restaurar a prévia sem rebuild.
+    pub fn take_graph(&mut self) -> Option<FrameGraph> {
+        self.graph.take().or_else(|| self.handoff_graph.take()).or_else(|| self.warm_graph.take())
     }
 }
 
@@ -254,13 +308,25 @@ impl StillRenderer for GpuStillRenderer {
             stage: CapturePrepStage::Pipelines,
             progress: 0.0,
         });
-        let mut graph = match self.warm_graph.take() {
+        // Grafo: o emprestado do repouso (quente) > o pré-aquecido (W75) > um novo.
+        let mut graph = match self.handoff_graph.take().or_else(|| self.warm_graph.take()) {
             Some(mut graph) => {
-                // O grafo aquecido tem o tamanho da prévia; o still usa o do pedido.
-                graph.resize(width, height);
+                // O grafo quente tem o tamanho da prévia; o still usa o do pedido.
+                if graph.dimensions() != (width, height) {
+                    graph.resize(width, height);
+                }
                 graph
             }
             None => FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?,
+        };
+        // Semente do repouso: só vale na resolução exata do pedido e fora do path tracing (que
+        // acumula linearmente na GPU). O repouso já invalida a semente se câmera/cena/settings mudaram.
+        self.seed = if settings.quality.pathtrace_enabled() {
+            None
+        } else {
+            self.seed
+                .take()
+                .filter(|s| s.width == width && s.height == height && s.samples > 0 && s.pixels.len() == (width as usize) * (height as usize) * 4)
         };
         // W31: a captura usa o mesmo tempo/vento das nuvens exibido pela prévia no clique.
         let snapshot = self.cloud_snapshot.or_else(|| graph.cloud_preview_snapshot());
@@ -274,9 +340,15 @@ impl StillRenderer for GpuStillRenderer {
         let mut report = |stage: CapturePrepStage, progress: f64| {
             (control.on_prepare)(CapturePrepTick { stage, progress });
         };
-        let state = graph
-            .begin_capture_with_progress(scene, camera, settings, &|| cancel.is_cancelled(), &mut report)
-            .map_err(map_frame_error)?;
+        let begun = graph.begin_capture_with_progress(scene, camera, settings, &|| cancel.is_cancelled(), &mut report);
+        let state = match begun {
+            Ok(state) => state.seeded(self.seed.as_ref().map_or(0, |seed| seed.samples)),
+            Err(error) => {
+                // O grafo quente volta ao renderer para restaurar a prévia mesmo no erro.
+                self.graph = Some(graph);
+                return Err(map_frame_error(error));
+            }
+        };
         self.graph = Some(graph);
         self.state = Some(state);
         Ok(())
@@ -307,11 +379,16 @@ impl StillRenderer for GpuStillRenderer {
         let mut last_preview: Option<Instant> = None;
         let live = control.live;
         let on_sample = &mut *control.on_sample;
-        let frame = accumulate_capture(
-            control.target,
+        let acc_opts = AccumulateOptions {
+            target: control.target,
             cancel,
-            control.stop,
-            control.deadline_at,
+            stop: control.stop,
+            deadline_at: control.deadline_at,
+            seed: self.seed.as_ref(),
+            progressive_latest: settings.quality.pathtrace_enabled(),
+        };
+        let frame = accumulate_capture_with_options(
+            acc_opts,
             |_index| {
                 graph
                     .capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled())
@@ -372,6 +449,20 @@ impl Accumulator {
         }
     }
 
+    fn from_seed(seed: &CaptureSeed) -> Result<Self, StillError> {
+        let expected = (seed.width as usize) * (seed.height as usize) * 4;
+        if seed.samples == 0 || seed.pixels.len() != expected {
+            return Err(StillError::Internal("seed de captura incompatível".to_owned()));
+        }
+        let sums = seed.pixels.iter().map(|&byte| u32::from(byte).saturating_mul(seed.samples)).collect();
+        Ok(Self {
+            width: seed.width,
+            height: seed.height,
+            sums,
+            count: seed.samples,
+        })
+    }
+
     fn add(&mut self, frame: &Frame) -> Result<(), StillError> {
         if frame.width != self.width || frame.height != self.height || frame.pixels.len() != self.sums.len() {
             return Err(StillError::Internal(format!(
@@ -425,17 +516,73 @@ impl Accumulator {
 
 /// Laço de acumulação do still, independente de GPU (unit testável): pede N quadros (ou até o
 /// stop), soma em LDR e devolve a média. Consulta `cancel`/`stop` **entre** amostras.
+#[cfg(test)]
 pub(crate) fn accumulate_capture(
     target: CaptureTarget,
     cancel: &CancelToken,
     stop: &StopToken,
     deadline_at: Option<Instant>,
+    sample: impl FnMut(u32) -> Result<Frame, StillError>,
+    tick: impl FnMut(&Accumulator, CaptureTick) -> Result<(), StillError>,
+) -> Result<Frame, StillError> {
+    accumulate_capture_with_seed(target, cancel, stop, deadline_at, None, sample, tick)
+}
+
+/// Igual a [`accumulate_capture`], podendo continuar de uma média prévia acumulada no repouso.
+#[cfg(test)]
+pub(crate) fn accumulate_capture_with_seed(
+    target: CaptureTarget,
+    cancel: &CancelToken,
+    stop: &StopToken,
+    deadline_at: Option<Instant>,
+    seed: Option<&CaptureSeed>,
+    sample: impl FnMut(u32) -> Result<Frame, StillError>,
+    tick: impl FnMut(&Accumulator, CaptureTick) -> Result<(), StillError>,
+) -> Result<Frame, StillError> {
+    accumulate_capture_with_options(
+        AccumulateOptions {
+            target,
+            cancel,
+            stop,
+            deadline_at,
+            seed,
+            progressive_latest: false,
+        },
+        sample,
+        tick,
+    )
+}
+
+pub(crate) struct AccumulateOptions<'a> {
+    pub(crate) target: CaptureTarget,
+    pub(crate) cancel: &'a CancelToken,
+    pub(crate) stop: &'a StopToken,
+    pub(crate) deadline_at: Option<Instant>,
+    pub(crate) seed: Option<&'a CaptureSeed>,
+    pub(crate) progressive_latest: bool,
+}
+
+/// Executa a acumulação do still; quando `progressive_latest` está ligado (`G-pathtrace`), cada
+/// amostra já traz a média linear acumulada na GPU, portanto o último quadro é o mais convergido.
+pub(crate) fn accumulate_capture_with_options(
+    opts: AccumulateOptions<'_>,
     mut sample: impl FnMut(u32) -> Result<Frame, StillError>,
     mut tick: impl FnMut(&Accumulator, CaptureTick) -> Result<(), StillError>,
 ) -> Result<Frame, StillError> {
-    let mut accumulated: Option<Accumulator> = None;
+    let AccumulateOptions {
+        target,
+        cancel,
+        stop,
+        deadline_at,
+        seed,
+        progressive_latest,
+    } = opts;
+    let mut accumulated: Option<Accumulator> = match seed {
+        Some(seed) if seed.samples > 0 => Some(Accumulator::from_seed(seed)?),
+        _ => None,
+    };
     let mut last: Option<Frame> = None;
-    let mut done = 0_u32;
+    let mut done = accumulated.as_ref().map_or(0, |acc| acc.count);
     loop {
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
@@ -449,12 +596,22 @@ pub(crate) fn accumulate_capture(
             }
             if let CaptureTarget::Fixed(total) = target {
                 if done >= total {
+                    if let (None, Some(acc)) = (&last, accumulated.as_ref()) {
+                        let report = CaptureTick {
+                            samples_done: done.min(total),
+                            samples_total: Some(total),
+                        };
+                        tick(acc, report)?;
+                    }
                     break;
                 }
             }
         }
         let frame = sample(done)?;
         if accumulated.is_none() {
+            accumulated = Some(Accumulator::new(frame.width, frame.height));
+        }
+        if progressive_latest {
             accumulated = Some(Accumulator::new(frame.width, frame.height));
         }
         let Some(acc) = accumulated.as_mut() else {
@@ -469,10 +626,18 @@ pub(crate) fn accumulate_capture(
         };
         tick(acc, report)?;
     }
-    let mut frame = last.ok_or(FrameError::EmptyFrame).map_err(map_frame_error)?;
     let acc = accumulated.ok_or(FrameError::EmptyFrame).map_err(map_frame_error)?;
-    frame.pixels = acc.average();
-    frame.stats.samples = acc.count;
+    let mut frame = match last {
+        Some(frame) => {
+            let mut f = frame;
+            if !progressive_latest {
+                f.pixels = acc.average();
+            }
+            f
+        }
+        None => Frame::from_accumulated(acc.width, acc.height, acc.average(), None),
+    };
+    frame.stats.samples = done;
     Ok(frame)
 }
 
@@ -1152,6 +1317,58 @@ mod tests {
         assert_eq!(renderer.progresso, vec![(1, Some(5)), (2, Some(5)), (3, Some(5)), (4, Some(5)), (5, Some(5))]);
         assert!(eventos.contains(&(5, Some(5), true)), "progresso final com total e ETA: {eventos:?}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn seed_de_repouso_continua_acumulacao_sem_recalcular_amostras_prontas() {
+        let seed = CaptureSeed {
+            width: 1,
+            height: 1,
+            samples: 2,
+            pixels: vec![15, 0, 0, 255],
+        };
+        let mut pedidos = Vec::new();
+        let frame = accumulate_capture_with_seed(
+            CaptureTarget::Fixed(4),
+            &CancelToken::new(),
+            &StopToken::new(),
+            None,
+            Some(&seed),
+            |index| {
+                pedidos.push(index);
+                Ok(pixel(if index == 2 { 30 } else { 40 }))
+            },
+            |_, _| Ok(()),
+        )
+        .expect("captura com seed");
+        assert_eq!(pedidos, vec![2, 3], "retoma apenas as amostras restantes");
+        assert_eq!(frame.stats.samples, 4);
+        // (15*2 + 30 + 40) / 4 = 25.
+        assert_eq!(frame.pixels[0], 25);
+
+        // Quando o seed já atende o total pedido, termina imediato sem nova amostra na GPU.
+        let full_seed = CaptureSeed {
+            width: 1,
+            height: 1,
+            samples: 4,
+            pixels: vec![42, 0, 0, 255],
+        };
+        let mut called = false;
+        let instant = accumulate_capture_with_seed(
+            CaptureTarget::Fixed(4),
+            &CancelToken::new(),
+            &StopToken::new(),
+            None,
+            Some(&full_seed),
+            |_| {
+                called = true;
+                Ok(pixel(0))
+            },
+            |_, _| Ok(()),
+        )
+        .expect("captura instantânea");
+        assert!(!called);
+        assert_eq!(instant.pixels[0], 42);
     }
 
     #[test]
