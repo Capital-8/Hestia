@@ -1,17 +1,22 @@
 import {
   CHAVES_LUZ,
   LUZ_LIMITES,
+  PERFIS_DE_LUZ,
   dimmerDaLuzDaInstancia,
   luzDaInstanciaAcesa,
+  parsearIes,
   resolverFonteDeLuz,
   type Component,
   type Familia,
   type FonteDeLuz,
   type Id,
+  type PerfilDeLuz,
   type ProjectStore,
 } from '@hestia/model';
 import type { Dict } from '../editor/i18n.ts';
 import { comValorDeParametro } from './componentPropAcoes.ts';
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 /*
  * Apoio puro do painel **Fotometria** das propriedades de uma luminária (ficha L4, `LUMINARIA §4`).
@@ -125,8 +130,13 @@ export function camposDaFotometria(luz: FonteDeLuz): CampoNumericoFotometria[] {
   return campos;
 }
 
-/** Campos numéricos + a sombra (a única chave booleana), na ordem do painel. */
+/** Campos numéricos + a sombra e chaves aditivas G-luminarias. */
 export const CHAVE_SOMBRA = CHAVES_LUZ.sombra;
+export const CHAVE_PERFIL = CHAVES_LUZ.perfil;
+export const CHAVE_IES_NOME = CHAVES_LUZ.iesNome;
+export const CHAVE_IES_TEXTO = CHAVES_LUZ.iesTexto;
+export const CHAVE_LAMPADA_VISIVEL = CHAVES_LUZ.lampadaVisivel;
+export const CHAVE_COR_DIFUSOR = CHAVES_LUZ.corDifusor;
 
 /**
  * Valida um valor da instância contra a fonte JÁ RESOLVIDA (a família com os overrides atuais): as chaves `luz.*` fora
@@ -260,6 +270,118 @@ export function aplicarValorDeFotometria(
   if (candidatos.length === 0) return OK;
   store.transaction(rotulo, () => {
     for (const c of candidatos) store.exec({ type: 'updateComponent', id: c.id, patch: { values: c.values } });
+  });
+  return OK;
+}
+
+function luminariasSelecionadas(p: ProjectStore['project'], ids: readonly Id[]): Component[] {
+  const selecionadas: Component[] = [];
+  for (const id of ids) {
+    const atual = p.elements[id];
+    if (atual?.kind !== 'component') continue;
+    if (p.componentFamilies?.[atual.familyId]?.luz === undefined) continue;
+    selecionadas.push(atual);
+  }
+  return selecionadas;
+}
+
+/** Aplica um perfil fotométrico embutido (`null` volta ao cone da família) e limpa eventual `.ies` importado. */
+export function aplicarPerfilDeLuz(
+  store: ProjectStore,
+  ids: readonly Id[],
+  perfil: PerfilDeLuz | null,
+  rotulo = 'mov_undo_fotometria',
+): ResultadoFotometria {
+  if (perfil !== null && !(PERFIS_DE_LUZ as readonly string[]).includes(perfil)) {
+    return fora('invalido');
+  }
+  const alvos = luminariasSelecionadas(store.project, ids);
+  if (alvos.length === 0) return OK;
+  store.transaction(rotulo, () => {
+    for (const atual of alvos) {
+      let proximo = comValorDeParametro(atual, CHAVE_PERFIL, perfil);
+      proximo = comValorDeParametro(proximo, CHAVE_IES_TEXTO, null);
+      proximo = comValorDeParametro(proximo, CHAVE_IES_NOME, null);
+      store.exec({ type: 'updateComponent', id: proximo.id, patch: { values: proximo.values } });
+    }
+  });
+  return OK;
+}
+
+/** Valida um texto `.ies` (LM-63) pelo parser e grava nas luminárias selecionadas em uma transação. */
+export function importarArquivoIes(
+  store: ProjectStore,
+  ids: readonly Id[],
+  nomeArquivo: string,
+  conteudo: string,
+  rotulo = 'mov_undo_fotometria',
+): { ok: true } | { ok: false; erro: string } {
+  try {
+    parsearIes(conteudo);
+  } catch (err) {
+    return { ok: false, erro: err instanceof Error ? err.message : String(err) };
+  }
+  const alvos = luminariasSelecionadas(store.project, ids);
+  if (alvos.length === 0) return { ok: true };
+  const nome = nomeArquivo.trim() || 'perfil.ies';
+  store.transaction(rotulo, () => {
+    for (const atual of alvos) {
+      let proximo = comValorDeParametro(atual, CHAVE_IES_TEXTO, conteudo);
+      proximo = comValorDeParametro(proximo, CHAVE_IES_NOME, nome);
+      proximo = comValorDeParametro(proximo, CHAVE_PERFIL, null);
+      store.exec({ type: 'updateComponent', id: proximo.id, patch: { values: proximo.values } });
+    }
+  });
+  return { ok: true };
+}
+
+/** Remove o arquivo `.ies` customizado das luminárias selecionadas, voltando ao perfil da família. */
+export function limparArquivoIes(store: ProjectStore, ids: readonly Id[], rotulo = 'mov_undo_fotometria'): void {
+  const alvos = luminariasSelecionadas(store.project, ids);
+  if (alvos.length === 0) return;
+  store.transaction(rotulo, () => {
+    for (const atual of alvos) {
+      let proximo = comValorDeParametro(atual, CHAVE_IES_TEXTO, null);
+      proximo = comValorDeParametro(proximo, CHAVE_IES_NOME, null);
+      store.exec({ type: 'updateComponent', id: proximo.id, patch: { values: proximo.values } });
+    }
+  });
+}
+
+/** Liga/desliga a malha emissiva visível do bulbo/difusor (`null` volta ao valor da família). */
+export function aplicarLampadaVisivel(
+  store: ProjectStore,
+  ids: readonly Id[],
+  visivel: boolean | null,
+  rotulo = 'mov_undo_fotometria',
+): ResultadoFotometria {
+  if (visivel !== null && typeof visivel !== 'boolean') return fora('invalido');
+  const alvos = luminariasSelecionadas(store.project, ids);
+  if (alvos.length === 0) return OK;
+  store.transaction(rotulo, () => {
+    for (const atual of alvos) {
+      const proximo = comValorDeParametro(atual, CHAVE_LAMPADA_VISIVEL, visivel);
+      store.exec({ type: 'updateComponent', id: proximo.id, patch: { values: proximo.values } });
+    }
+  });
+  return OK;
+}
+
+/** Define a cor `#rrggbb` do difusor visível (`null` volta à cor da luz/família). */
+export function aplicarCorDifusor(
+  store: ProjectStore,
+  ids: readonly Id[],
+  cor: string | null,
+  rotulo = 'mov_undo_fotometria',
+): ResultadoFotometria {
+  if (cor !== null && !HEX_COLOR.test(cor)) return fora('invalido');
+  const alvos = luminariasSelecionadas(store.project, ids);
+  if (alvos.length === 0) return OK;
+  store.transaction(rotulo, () => {
+    for (const atual of alvos) {
+      const proximo = comValorDeParametro(atual, CHAVE_COR_DIFUSOR, cor);
+      store.exec({ type: 'updateComponent', id: proximo.id, patch: { values: proximo.values } });
+    }
   });
   return OK;
 }

@@ -50,6 +50,7 @@ struct PlanarFrame {
 @group(3) @binding(1) var<storage, read> lights: array<GpuLight>;
 @group(3) @binding(2) var<uniform> area_lights_count: AreaLightsCount;
 @group(3) @binding(3) var<storage, read> area_lights: array<GpuAreaLight>;
+@group(3) @binding(6) var ies_profiles: texture_2d_array<f32>;
 
 const PI: f32 = 3.14159265358979;
 const ROUGHNESS_FLOOR: f32 = 2e-4;
@@ -260,11 +261,12 @@ fn fs_planar(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4
             if (sample.visible) {
                 let n_dot_ll = max(dot(n, sample.l), 0.0);
                 if (n_dot_ll > 0.0) {
+                    let ies = ies_profile_factor(ies_profiles, sample.l, lights[i].dir_cone.xyz, lights[i].info.w);
                     let half_v = normalize(sample.l + view);
                     let n_dot_hl = max(dot(n, half_v), 0.0);
                     let v_dot_hl = max(dot(view, half_v), 0.0);
                     let spec_l = d_ggx(n_dot_hl, alpha) * v_smith_ggx_correlated(n_dot_ll, n_dot_v, alpha) * f_schlick(v_dot_hl, f0);
-                    let inc = sample.radiance * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + planar.lighting.w);
+                    let inc = sample.radiance * ies * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + planar.lighting.w);
                     out = out + diffuse * inc + inc * (PI * spec_l);
                 }
             }
@@ -275,7 +277,8 @@ fn fs_planar(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4
         for (var i = 0u; i < area_lights_count.count.x; i = i + 1u) {
             let sample = area_light_sample(in.world, n, view, diffuse, f0, roughness, area_lights[i]);
             if (sample.visible) {
-                out = out + (sample.diffuse + sample.specular) * LIGHT_TO_RASTER_SCALE * (1.0 + planar.lighting.w);
+                let ies = ies_profile_factor(ies_profiles, sample.l, area_lights[i].dir_halfh.xyz, area_lights[i].info.w);
+                out = out + (sample.diffuse + sample.specular) * ies * LIGHT_TO_RASTER_SCALE * (1.0 + planar.lighting.w);
             }
         }
     }

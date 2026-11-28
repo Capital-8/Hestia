@@ -15,6 +15,7 @@ import {
   DEFAULT_RENDER_GRADE,
   DEFAULT_RENDER_GROUND,
   DEFAULT_RENDER_LENS,
+  DEFAULT_RENDER_LAMP_LIGHTING,
   DEFAULT_RENDER_LIGHTING,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
@@ -166,7 +167,14 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
     );
   }
   if (section === 'lighting') {
-    return countChanged(render.lighting ?? DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_LIGHTING, LIGHTING_RESET_KEYS);
+    const base = countChanged(render.lighting ?? DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_LIGHTING, LIGHTING_RESET_KEYS);
+    const brightnessChanged =
+      (render.lighting?.lampBrightness ?? DEFAULT_RENDER_LAMP_LIGHTING.lampBrightness) !== DEFAULT_RENDER_LAMP_LIGHTING.lampBrightness
+        ? 1
+        : 0;
+    const haloChanged =
+      (render.lighting?.lampHalo ?? DEFAULT_RENDER_LAMP_LIGHTING.lampHalo) !== DEFAULT_RENDER_LAMP_LIGHTING.lampHalo ? 1 : 0;
+    return base + brightnessChanged + haloChanged;
   }
   return (
     countChanged(render.atmosphere.exposure, DEFAULT_RENDER_EXPOSURE, EXPOSURE_RESET_KEYS) +
@@ -224,7 +232,7 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
     });
   }
   if (section === 'lighting') {
-    return lightingPatch({ ...DEFAULT_RENDER_LIGHTING });
+    return lightingPatch({ ...DEFAULT_RENDER_LIGHTING, ...DEFAULT_RENDER_LAMP_LIGHTING });
   }
   return {
     ...atmospherePatch({

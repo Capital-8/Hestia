@@ -1266,6 +1266,36 @@ fn validate_light(report: &mut ValidationReport, light: &SceneLight, limits: &Li
             ));
         }
     }
+    if let Some(ies_data) = &light.ies_data {
+        if ies_data.len() > 262_144 {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "lights.iesData",
+                Some(id.to_owned()),
+                "iesData excede 256 KiB".to_owned(),
+            ));
+        } else if let Err(err) = crate::ies::parse_str(ies_data) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "lights.iesData",
+                Some(id.to_owned()),
+                format!("iesData inválido: {err}"),
+            ));
+        }
+    }
+    if let Some(radius) = light.lamp_radius {
+        check_positive(report, "lights.lampRadius", radius, LIGHT_AREA_SIDE_MAX_M, Some(id));
+    }
+    if let Some(color) = &light.diffuser_color {
+        if !is_hex_color(color) {
+            report.push(Issue::new(
+                IssueCode::InvalidScene,
+                "lights.diffuserColor",
+                Some(id.to_owned()),
+                format!("diffuserColor = {color:?} não é #rrggbb"),
+            ));
+        }
+    }
 }
 
 /// Valor em `(0, max]` (sem clamp): comprimentos e lados positivos.

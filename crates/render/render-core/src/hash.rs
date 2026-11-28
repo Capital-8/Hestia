@@ -525,6 +525,29 @@ fn canonical_light(light: &SceneLight) -> String {
         }
         None => out.push_str("null\n"),
     }
+    if let Some(preset) = light.ies_profile {
+        out.push_str("iesProfile:");
+        out.push_str(preset.as_str());
+        out.push('\n');
+    }
+    if let Some(ies_data) = &light.ies_data {
+        out.push_str("iesData:");
+        write_field(&mut out, ies_data);
+        out.push('\n');
+    }
+    if let Some(visible) = light.visible_lamp {
+        out.push_str(if visible { "visibleLamp:1\n" } else { "visibleLamp:0\n" });
+    }
+    if let Some(radius) = light.lamp_radius {
+        out.push_str("lampRadius:");
+        out.push_str(&f32_hex(radius));
+        out.push('\n');
+    }
+    if let Some(diffuser_color) = &light.diffuser_color {
+        out.push_str("diffuserColor:");
+        write_field(&mut out, diffuser_color);
+        out.push('\n');
+    }
     out
 }
 

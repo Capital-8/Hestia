@@ -172,6 +172,24 @@ export function validateSceneLight(light: SceneLight | Record<string, unknown>):
   if (raw.ies != null && (typeof raw.ies !== 'string' || !isSafeTextureUri(raw.ies))) {
     push(out, 'invalid_scene', 'lights.ies', `caminho IES ${JSON.stringify(raw.ies)} inseguro`, idOpt);
   }
+  if (
+    raw.iesProfile != null &&
+    (typeof raw.iesProfile !== 'string' || !['downlight_open', 'spot_narrow', 'wall_washer', 'diffuse'].includes(raw.iesProfile))
+  ) {
+    push(out, 'invalid_scene', 'lights.iesProfile', `iesProfile inválido (${String(raw.iesProfile)})`, idOpt);
+  }
+  if (raw.iesData != null && (typeof raw.iesData !== 'string' || raw.iesData.trim() === '' || raw.iesData.length > 262_144)) {
+    push(out, 'invalid_scene', 'lights.iesData', 'iesData inválido ou excede 256 KiB', idOpt);
+  }
+  if (raw.visibleLamp != null && typeof raw.visibleLamp !== 'boolean') {
+    push(out, 'invalid_scene', 'lights.visibleLamp', 'visibleLamp deve ser booleano', idOpt);
+  }
+  if (raw.lampRadius != null) {
+    checkPositive(out, 'lights.lampRadius', raw.lampRadius, LIGHT_AREA_SIDE_MAX_M, idOpt);
+  }
+  if (raw.diffuserColor != null && !isHexColor(raw.diffuserColor)) {
+    push(out, 'invalid_scene', 'lights.diffuserColor', `diffuserColor = ${JSON.stringify(raw.diffuserColor)} não é #rrggbb`, idOpt);
+  }
   return out;
 }
 

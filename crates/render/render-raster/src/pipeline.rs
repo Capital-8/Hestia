@@ -56,6 +56,8 @@ pub const SHADOW_SHADER: &str = include_str!("shaders/shadow.wgsl");
 /// `area_lights.wgsl` (área) concatenados **antes** do passeio de tela, porque o `fs_direct`
 /// chama `light_incident`/`area_light_sample` no grupo 3. Os dois módulos não declaram bindings.
 pub const SCREEN_LIGHTS_SHADER: &str = concat!(
+    include_str!("shaders/ies.wgsl"),
+    "\n",
     include_str!("shaders/lights.wgsl"),
     "\n",
     include_str!("shaders/area_lights.wgsl"),

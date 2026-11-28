@@ -279,6 +279,10 @@ export interface LightingSettings {
   skyIntensity: number;
   /** Multiplicador do termo do sol (`0…2`). */
   sunIntensity: number;
+  /** Brilho das lâmpadas/difusores visíveis (`0…4`; ausente = `1`). Aditivo (`G-luminarias`). */
+  lampBrightness?: number;
+  /** Intensidade/raio do halo de bloom nas luzes (`0…2`; ausente = `1`). Aditivo (`G-luminarias`). */
+  lampHalo?: number;
 }
 
 /** Ajustes globais de textura e relevo (aba Texturas); aditivo, ausente = normal 1 e anti-repetição desligada. */

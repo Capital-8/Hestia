@@ -180,13 +180,12 @@ impl Default for BloomPlan {
 }
 
 impl BloomPlan {
-    /// Plano do projeto: o peso vem de `atmosphere.grade.bloom` (`SCHEMAS §1.1`); o resto mantém os
-    /// padrões do módulo (limiar 0, raio 1, blend 0,5, 6 níveis). O peso default é 0 (desligado) até
-    /// a ligação no grafo calibrar a intensidade.
+    /// Plano do projeto: o peso vem de `atmosphere.grade.bloom * lighting.lampHalo`; o resto mantém os
+    /// padrões do módulo (limiar 0, raio 1, blend 0,5, 6 níveis).
     #[must_use]
     pub fn from_settings(settings: &render_core::settings::RenderSettings) -> Self {
         Self {
-            intensity: settings.atmosphere.grade.bloom as f32,
+            intensity: settings.effective_bloom(),
             ..Self::default()
         }
     }

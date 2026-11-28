@@ -24,6 +24,8 @@ pub mod gi_link;
 pub mod gi_plan;
 pub mod ground;
 pub mod heartbeat;
+pub mod ies_loader;
+pub mod lamp_mesh;
 pub mod orcamento;
 pub mod orcamento_quadro;
 pub mod overrides;

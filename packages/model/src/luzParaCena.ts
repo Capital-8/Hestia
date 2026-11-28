@@ -10,6 +10,7 @@
 
 import type { SceneLight, SceneLightKind, Vec3 } from '@hestia/plugin-api';
 import { resolverFonteDeLuz, validarFonteDeLuz, type FonteDeLuz } from './fonteDeLuz.ts';
+import { perfilDeLuzParaContrato } from './iesParser.ts';
 import { dimmerDaLuzDaInstancia, luzDaInstanciaAcesa } from './luzInstancia.ts';
 import type { Component } from './types.ts';
 
@@ -172,6 +173,15 @@ function tipoDaCena(luz: FonteDeLuz): Exclude<SceneLightKind, 'unsupported'> {
 
 // ───────────────────────── conversão ─────────────────────────
 
+function raioLampadaEmMetros(luz: FonteDeLuz, kind: Exclude<SceneLightKind, 'unsupported'>): number {
+  const tam = luz.tamanhoMm;
+  if (tam?.raio !== undefined && Number.isFinite(tam.raio) && tam.raio > 0) return tam.raio / 1000;
+  if (tam?.largura !== undefined && Number.isFinite(tam.largura) && tam.largura > 0) return tam.largura / 2000;
+  if (kind === 'spot') return 0.035;
+  if (kind === 'area') return 0.05;
+  return 0.04;
+}
+
 /**
  * Luz de cena de uma instância de família com `luz`, ou `null` se a família não tem luz, o bloco resolvido é inválido
  * ou a instância está desligada (`lightOn: false`). Overrides `luz.*` de `Component.values` entram antes da validação e
@@ -187,13 +197,14 @@ export function luzDaInstancia(
   if (validarFonteDeLuz(luz).length > 0) return null;
 
   const kind = tipoDaCena(luz);
+  const dimmer = dimmerDaLuzDaInstancia(componente);
   const dados: SceneLightDados = {
     id: `luz-${componente.id}`,
     kind,
     position: posicaoDaFonte(luz, componente),
     color: corDaFonte(luz.cor),
     // spec: LUMINARIA §3 — dimmer da instância multiplica a intensidade convertida (ficha W67).
-    intensity: intensidadeNaUnidade(luz) * dimmerDaLuzDaInstancia(componente),
+    intensity: intensidadeNaUnidade(luz) * dimmer,
     unit: kind === 'area' ? 'cd/m2' : 'cd',
     castShadow: luz.projetaSombra,
   };
@@ -207,6 +218,14 @@ export function luzDaInstancia(
     const medidas = medidasDeArea(luz);
     dados.width = medidas.width;
     dados.height = medidas.height;
+  }
+  if (luz.ies?.caminho) dados.ies = luz.ies.caminho;
+  if (luz.perfil !== undefined) dados.iesProfile = perfilDeLuzParaContrato(luz.perfil);
+  if (luz.iesTexto !== undefined) dados.iesData = luz.iesTexto;
+  if (luz.lampadaVisivel === true && dimmer > 0) {
+    dados.visibleLamp = true;
+    dados.lampRadius = raioLampadaEmMetros(luz, kind);
+    dados.diffuserColor = luz.corDifusor ?? dados.color;
   }
   return dados;
 }

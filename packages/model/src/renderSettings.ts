@@ -236,6 +236,10 @@ export interface RenderLightingSettings {
   skyIntensity: number;
   /** Multiplicador do termo do sol (0…2). */
   sunIntensity: number;
+  /** Multiplicador do brilho emissivo das lâmpadas visíveis (0…4; ausente = `1`). Aditivo (`G-luminarias`). */
+  lampBrightness?: number;
+  /** Multiplicador do halo/bloom nas luzes visíveis (0…2; ausente = `1`). Aditivo (`G-luminarias`). */
+  lampHalo?: number;
 }
 
 /**
@@ -507,6 +511,14 @@ export const RENDER_LIGHTING_LIMITS = {
   skyIntensityMax: 2,
   sunIntensityMin: 0,
   sunIntensityMax: 2,
+} as const;
+/** Valores padrão e faixas aditivas de lâmpada visível e halo (`G-luminarias`; ausentes do hash antigo). */
+export const DEFAULT_RENDER_LAMP_LIGHTING = { lampBrightness: 1, lampHalo: 1 } as const;
+export const RENDER_LAMP_LIGHTING_LIMITS = {
+  lampBrightnessMin: 0,
+  lampBrightnessMax: 4,
+  lampHaloMin: 0,
+  lampHaloMax: 2,
 } as const;
 /**
  * Arestas arredondadas (ficha W69): padrão **desligado** para a imagem ficar idêntica à atual; ao
@@ -1001,6 +1013,30 @@ function normalizeLighting(raw: unknown, path: string, ctx: NormalizeCtx): Rende
       `${path}.sunIntensity`,
       ctx,
     ),
+    ...(raw.lampBrightness !== undefined
+      ? {
+          lampBrightness: numOf(
+            raw.lampBrightness,
+            DEFAULT_RENDER_LAMP_LIGHTING.lampBrightness,
+            RENDER_LAMP_LIGHTING_LIMITS.lampBrightnessMin,
+            RENDER_LAMP_LIGHTING_LIMITS.lampBrightnessMax,
+            `${path}.lampBrightness`,
+            ctx,
+          ),
+        }
+      : {}),
+    ...(raw.lampHalo !== undefined
+      ? {
+          lampHalo: numOf(
+            raw.lampHalo,
+            DEFAULT_RENDER_LAMP_LIGHTING.lampHalo,
+            RENDER_LAMP_LIGHTING_LIMITS.lampHaloMin,
+            RENDER_LAMP_LIGHTING_LIMITS.lampHaloMax,
+            `${path}.lampHalo`,
+            ctx,
+          ),
+        }
+      : {}),
   };
 }
 
@@ -1446,6 +1482,8 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
       giIntensity: render.lighting.giIntensity,
       skyIntensity: render.lighting.skyIntensity,
       sunIntensity: render.lighting.sunIntensity,
+      ...(render.lighting.lampBrightness !== undefined ? { lampBrightness: render.lighting.lampBrightness } : {}),
+      ...(render.lighting.lampHalo !== undefined ? { lampHalo: render.lighting.lampHalo } : {}),
     };
   }
   // Aditivo: sem `textures` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.

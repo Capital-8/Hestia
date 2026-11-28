@@ -34,12 +34,13 @@ use crate::params::{
 };
 
 /// Configuração global aplicada ao upload dos materiais (qualidade máxima de textura, relevo e
-/// anti-repetição global da aba Texturas).
+/// anti-repetição global da aba Texturas + multiplicador de emissivo das lâmpadas).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialUploadConfig {
     pub texture_max_side: u32,
     pub normal_strength: f32,
     pub global_anti_tiling: bool,
+    pub emissive_scale: f32,
 }
 
 impl Default for MaterialUploadConfig {
@@ -48,6 +49,7 @@ impl Default for MaterialUploadConfig {
             texture_max_side: u32::MAX,
             normal_strength: 1.0,
             global_anti_tiling: false,
+            emissive_scale: 1.0,
         }
     }
 }
@@ -124,6 +126,11 @@ impl MaterialGpu {
         let color = srgb_hex_to_linear(&material.color);
         let scale = safe_scale(material.texture_mapping.scale_meters);
         let (sin, cos) = material.texture_mapping.rotation_deg.to_radians().sin_cos();
+        let emissive_scale = if config.emissive_scale.is_finite() {
+            config.emissive_scale.max(0.0)
+        } else {
+            1.0
+        };
         let emissive = match &material.emissive {
             Some(emissive) => {
                 let linear = srgb_hex_to_linear(&emissive.color);
@@ -131,7 +138,7 @@ impl MaterialGpu {
                     linear[0],
                     linear[1],
                     linear[2],
-                    emissive.intensity.clamp(0.0, render_core::params::EMISSIVE_INTENSITY_MAX),
+                    (emissive.intensity * emissive_scale).clamp(0.0, render_core::params::EMISSIVE_INTENSITY_MAX),
                 ]
             }
             None => [0.0; 4],

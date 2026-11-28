@@ -1,17 +1,27 @@
-import { useState, type ReactElement } from 'react';
-import { type Component, type Familia } from '@hestia/model';
+import { useRef, useState, type ReactElement } from 'react';
+import { PERFIS_DE_LUZ, type Component, type Familia, type PerfilDeLuz } from '@hestia/model';
 import { editor } from '../editor/controller.ts';
 import { fmtNum, useT, type Dict } from '../editor/i18n.ts';
-import { Check, Group, NumField, Row, TextField } from './fields.tsx';
+import { Check, Group, NumField, Row } from './fields.tsx';
 import { comumDe, type Comum } from './componentPropAcoes.ts';
 import {
   CAMPO_ACESA,
   CAMPO_DIMMER,
+  CHAVE_COR_DIFUSOR,
+  CHAVE_IES_NOME,
+  CHAVE_IES_TEXTO,
+  CHAVE_LAMPADA_VISIVEL,
+  CHAVE_PERFIL,
   CHAVE_SOMBRA,
+  aplicarCorDifusor,
+  aplicarLampadaVisivel,
   aplicarLuzDaInstancia,
+  aplicarPerfilDeLuz,
   aplicarValorDeFotometria,
   camposDaFotometria,
   dimmerEmPorcento,
+  importarArquivoIes,
+  limparArquivoIes,
   luzDaInstanciaDe,
   luzesDosComponentes,
   porcentoParaDimmer,
@@ -46,6 +56,8 @@ const SESSAO_DIMMER = { chave: 'luz-instancia-dimmer' } as const;
 export function ComponentFotometria({ familia, components }: PropsFotometria): ReactElement | null {
   const { t, lang } = useT();
   const [mensagens, setMensagens] = useState<Record<string, string>>({});
+  const [iesErro, setIesErro] = useState<string | null>(null);
+  const iesInputRef = useRef<HTMLInputElement>(null);
   const luzBase = familia.luz;
   if (!luzBase) return null;
   if (components.length === 0) return null;
@@ -131,6 +143,22 @@ export function ComponentFotometria({ familia, components }: PropsFotometria): R
   };
 
   const sombra = comumDe(luzes, (l) => l.projetaSombra);
+  const perfilComum = comumDe(luzes, (l) => (l.iesTexto ? 'ies' : (l.perfil ?? '')));
+  const iesNomeComum = comumDe(
+    components,
+    (c) => (typeof c.values?.[CHAVE_IES_NOME] === 'string' ? c.values[CHAVE_IES_NOME] : ''),
+  );
+  const temIesCustom = components.some((c) => typeof c.values?.[CHAVE_IES_TEXTO] === 'string');
+  const lampadaVisivelComum = comumDe(luzes, (l) => Boolean(l.lampadaVisivel));
+  const corDifusorComum = comumDe(luzes, (l) => l.corDifusor ?? (l.cor.modo === 'rgb' && l.cor.rgb ? l.cor.rgb : '#fff4e0'));
+  const ids = components.map((c) => c.id);
+
+  const labelPerfil: Record<PerfilDeLuz, string> = {
+    downlight_aberto: t('mov_luz_perfil_downlight_aberto'),
+    spot_fechado: t('mov_luz_perfil_spot_fechado'),
+    wall_washer: t('mov_luz_perfil_wall_washer'),
+    difuso: t('mov_luz_perfil_difuso'),
+  };
 
   return (
     <Group title={tm('mov_grp_fotometria')} stateKey="fotometria">
@@ -182,8 +210,129 @@ export function ComponentFotometria({ familia, components }: PropsFotometria): R
       {mensagens[CHAVE_SOMBRA] && (
         <div className="hint" role="alert" style={{ color: 'var(--danger, #b42318)' }}>{mensagens[CHAVE_SOMBRA]}</div>
       )}
+      <Row label={t('mov_luz_perfil')} htmlFor="p-luz-perfil">
+        <select
+          id="p-luz-perfil"
+          className="input wide"
+          value={perfilComum.misto ? '' : perfilComum.valor}
+          onChange={(e) => {
+            setIesErro(null);
+            const v = e.target.value;
+            if (v === '') aplicarPerfilDeLuz(editor.store, ids, null);
+            else if (v !== 'ies') aplicarPerfilDeLuz(editor.store, ids, v as PerfilDeLuz);
+          }}
+        >
+          <option value="">{perfilComum.misto ? t('mov_variados') : t('mov_luz_perfil_padrao')}</option>
+          {PERFIS_DE_LUZ.map((perfil) => (
+            <option key={perfil} value={perfil}>
+              {labelPerfil[perfil]}
+            </option>
+          ))}
+          {temIesCustom && (
+            <option value="ies" disabled>
+              {t('mov_luz_perfil_ies')}
+            </option>
+          )}
+        </select>
+        {temSobreposicao(CHAVE_PERFIL) && (
+          <button
+            type="button"
+            className="chiplink"
+            title={tm('mov_luz_voltar_familia')}
+            aria-label={tm('mov_luz_voltar_familia')}
+            onClick={() => aplicarPerfilDeLuz(editor.store, ids, null)}
+          >
+            ↺
+          </button>
+        )}
+      </Row>
       <Row label={t('mov_luz_ies')} htmlFor="p-luz-ies">
-        <TextField id="p-luz-ies" value="" disabled placeholder={tm('mov_luz_ies_breve')} onCommit={() => undefined} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', minWidth: 0 }}>
+          <input
+            ref={iesInputRef}
+            id="p-luz-ies"
+            type="file"
+            accept=".ies"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              void file.text().then((texto) => {
+                const res = importarArquivoIes(editor.store, ids, file.name, texto);
+                setIesErro(res.ok ? null : (res.erro || t('mov_luz_ies_invalido')));
+              });
+            }}
+          />
+          <button type="button" className="chiplink" onClick={() => iesInputRef.current?.click()}>
+            {t('mov_luz_ies_importar')}
+          </button>
+          {temIesCustom && (
+            <>
+              <span className="hint" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {iesNomeComum.misto ? t('mov_variados') : iesNomeComum.valor || 'IES'}
+              </span>
+              <button
+                type="button"
+                className="chiplink"
+                title={t('mov_luz_ies_remover')}
+                aria-label={t('mov_luz_ies_remover')}
+                onClick={() => {
+                  setIesErro(null);
+                  limparArquivoIes(editor.store, ids);
+                }}
+              >
+                ×
+              </button>
+            </>
+          )}
+        </div>
+      </Row>
+      {iesErro && (
+        <div className="hint" role="alert" style={{ color: 'var(--danger, #b42318)' }}>
+          {iesErro}
+        </div>
+      )}
+      <Row label={t('mov_luz_lampada_visivel')} htmlFor="p-luz-lampada-visivel">
+        <Check
+          id="p-luz-lampada-visivel"
+          checked={lampadaVisivelComum.valor}
+          mixed={lampadaVisivelComum.misto}
+          onChange={(v) => aplicarLampadaVisivel(editor.store, ids, v)}
+        />
+        {temSobreposicao(CHAVE_LAMPADA_VISIVEL) && (
+          <button
+            type="button"
+            className="chiplink"
+            title={tm('mov_luz_voltar_familia')}
+            aria-label={tm('mov_luz_voltar_familia')}
+            onClick={() => aplicarLampadaVisivel(editor.store, ids, null)}
+          >
+            ↺
+          </button>
+        )}
+      </Row>
+      <Row label={t('mov_luz_cor_difusor')} htmlFor="p-luz-cor-difusor">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input
+            id="p-luz-cor-difusor"
+            type="color"
+            value={corDifusorComum.valor}
+            onChange={(e) => aplicarCorDifusor(editor.store, ids, e.target.value)}
+          />
+          <span className="hint">{corDifusorComum.misto ? t('mov_variados') : corDifusorComum.valor}</span>
+          {temSobreposicao(CHAVE_COR_DIFUSOR) && (
+            <button
+              type="button"
+              className="chiplink"
+              title={tm('mov_luz_voltar_familia')}
+              aria-label={tm('mov_luz_voltar_familia')}
+              onClick={() => aplicarCorDifusor(editor.store, ids, null)}
+            >
+              ↺
+            </button>
+          )}
+        </div>
       </Row>
     </Group>
   );

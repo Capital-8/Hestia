@@ -11,10 +11,13 @@
  */
 
 import { ehObjeto } from './familia/validarComum.ts';
+import { PERFIS_DE_LUZ, parsearIes, type PerfilDeLuz } from './iesParser.ts';
 
 export type TipoFonteDeLuz = 'pontual' | 'spot' | 'hemisferica' | 'area';
 export type FormaFonteDeLuz = 'retangulo' | 'linha' | 'disco' | 'esfera';
 export type ModoCorFonteDeLuz = 'kelvin' | 'rgb';
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 /** Bloco `luz` da família, exatamente como em `LUMINARIA §2`. */
 export interface FonteDeLuz {
@@ -34,6 +37,14 @@ export interface FonteDeLuz {
   projetaSombra: boolean;
   /** LM-63: caminho relativo + hash (como o HDRI). */
   ies?: { caminho: string; hash: string };
+  /** Perfil fotométrico embutido (`G-luminarias`); ausente = distribuição padrão por tipo/cone. */
+  perfil?: PerfilDeLuz;
+  /** Conteúdo textual `.ies` importado pelo usuário (sobrepõe o perfil embutido quando válido). */
+  iesTexto?: string;
+  /** Mostra a lâmpada/difusor iluminado em HDR quando acesa (`true` = entra no bloom e reflexo). */
+  lampadaVisivel?: boolean;
+  /** Cor sRGB `#rrggbb` do difusor aceso quando diferente da temperatura da luz. */
+  corDifusor?: string;
   /** Origem da luz dentro da família. */
   posicaoLocalMm?: { x: number; y: number; z: number };
   /** Eixo do feixe (padrão −Z: para baixo). */
@@ -59,6 +70,16 @@ export const CHAVES_LUZ = {
   raio: 'luz.raio',
   /** Liga/desliga a sombra da instância (painel Fotometria, L4); só booleano vale. */
   sombra: 'luz.sombra',
+  /** Perfil fotométrico embutido (`downlight_aberto` | `spot_fechado` | `wall_washer` | `difuso`). */
+  perfil: 'luz.perfil',
+  /** Nome de exibição do arquivo `.ies` importado. */
+  iesNome: 'luz.iesNome',
+  /** Texto `.ies` importado (LM-63). */
+  iesTexto: 'luz.iesTexto',
+  /** Liga/desliga o brilho visível da lâmpada/difusor (`true` = entra no bloom e reflexo). */
+  lampadaVisivel: 'luz.lampadaVisivel',
+  /** Cor `#rrggbb` do difusor visível. */
+  corDifusor: 'luz.corDifusor',
 } as const;
 
 export type ValoresDaInstancia = Record<string, number | string | boolean>;
@@ -161,6 +182,26 @@ export function validarFonteDeLuz(luz: FonteDeLuz | undefined): string[] {
       erros.push('O arquivo IES precisa de um hash não vazio.');
     }
   }
+  if (l.perfil !== undefined && (typeof l.perfil !== 'string' || !(PERFIS_DE_LUZ as readonly string[]).includes(l.perfil))) {
+    erros.push(`Perfil de luz inválido (${String(l.perfil)}).`);
+  }
+  if (l.iesTexto !== undefined) {
+    if (typeof l.iesTexto !== 'string') {
+      erros.push('O conteúdo IES precisa ser texto.');
+    } else {
+      try {
+        parsearIes(l.iesTexto);
+      } catch (e) {
+        erros.push(`Conteúdo IES inválido: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+  }
+  if (l.lampadaVisivel !== undefined && typeof l.lampadaVisivel !== 'boolean') {
+    erros.push('lampadaVisivel precisa ser booleano.');
+  }
+  if (l.corDifusor !== undefined && (typeof l.corDifusor !== 'string' || !HEX_COLOR.test(l.corDifusor))) {
+    erros.push(`Cor do difusor inválida (${String(l.corDifusor)}): use o formato #rrggbb.`);
+  }
 
   return erros;
 }
@@ -219,6 +260,31 @@ export function resolverFonteDeLuz(familia: { luz?: FonteDeLuz }, valoresDaInsta
 
   const sombra = valoresDaInstancia?.[CHAVES_LUZ.sombra];
   if (typeof sombra === 'boolean') luz.projetaSombra = sombra;
+
+  const perfil = valoresDaInstancia?.[CHAVES_LUZ.perfil];
+  if (typeof perfil === 'string' && (PERFIS_DE_LUZ as readonly string[]).includes(perfil)) {
+    luz.perfil = perfil as PerfilDeLuz;
+  }
+
+  const iesTexto = valoresDaInstancia?.[CHAVES_LUZ.iesTexto];
+  if (typeof iesTexto === 'string' && iesTexto.trim() !== '') {
+    try {
+      parsearIes(iesTexto);
+      luz.iesTexto = iesTexto;
+      const iesNome = valoresDaInstancia?.[CHAVES_LUZ.iesNome];
+      if (typeof iesNome === 'string' && iesNome.trim() !== '') {
+        luz.ies = { caminho: iesNome.trim(), hash: luz.ies?.hash ?? 'inline' };
+      }
+    } catch {
+      // IES inválido na instância é ignorado; vale o da família.
+    }
+  }
+
+  const lampadaVisivel = valoresDaInstancia?.[CHAVES_LUZ.lampadaVisivel];
+  if (typeof lampadaVisivel === 'boolean') luz.lampadaVisivel = lampadaVisivel;
+
+  const corDifusor = valoresDaInstancia?.[CHAVES_LUZ.corDifusor];
+  if (typeof corDifusor === 'string' && HEX_COLOR.test(corDifusor)) luz.corDifusor = corDifusor;
 
   return luz;
 }

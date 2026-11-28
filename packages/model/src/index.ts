@@ -8,6 +8,7 @@ export * from './sobreposicaoCommands.ts';
 export * from './dxfLayerStyle.ts';
 export * from './cad.ts';
 export * from './componentes.ts';
+export * from './iesParser.ts';
 export * from './fonteDeLuz.ts';
 export * from './luzInstancia.ts';
 export * from './luzParaCena.ts';

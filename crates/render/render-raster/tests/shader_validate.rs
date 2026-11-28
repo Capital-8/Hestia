@@ -414,10 +414,14 @@ fn screen_com_luzes_parseia_e_o_direto_usa_o_grupo_3() {
         .filter(|binding| binding.group == 3)
         .map(|binding| binding.binding)
         .collect();
-    // W19a: binding 4 é a máscara de sombra das luzes pontual/spot (o grupo 3 continua sendo um só).
-    assert_eq!(group_three, vec![0, 1, 2, 3, 4], "contagem/storage de pontual e de área + máscara de sombra");
-    // As funções dos dois módulos continuam disponíveis no mesmo módulo WGSL.
-    for name in ["light_incident", "area_light_sample"] {
+    // W19a + G-luminarias: binding 4 é a máscara de sombra e binding 6 é o array de perfis IES.
+    assert_eq!(
+        group_three,
+        vec![0, 1, 2, 3, 4, 6],
+        "contagem/storage de pontual e de área + máscara de sombra + perfis IES"
+    );
+    // As funções dos três módulos continuam disponíveis no mesmo módulo WGSL.
+    for name in ["light_incident", "area_light_sample", "ies_profile_factor"] {
         assert!(
             module.functions.iter().any(|(_, function)| function.name.as_deref() == Some(name)),
             "função {name} ausente no shader combinado"

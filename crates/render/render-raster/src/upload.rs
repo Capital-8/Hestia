@@ -580,6 +580,7 @@ fn material_signature(material: Option<&SceneMaterial>, config: MaterialUploadCo
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     config.normal_strength.to_bits().hash(&mut hasher);
     config.global_anti_tiling.hash(&mut hasher);
+    config.emissive_scale.to_bits().hash(&mut hasher);
     match material {
         None => 0_u8.hash(&mut hasher),
         Some(material) => {
@@ -750,6 +751,13 @@ mod tests {
             ..cfg
         };
         assert_ne!(base, material_signature(Some(&material), cfg_anti), "config global deve mudar a chave");
+
+        let cfg_emissive = MaterialUploadConfig { emissive_scale: 2.0, ..cfg };
+        assert_ne!(
+            base,
+            material_signature(Some(&material), cfg_emissive),
+            "mudar emissive_scale deve mudar a chave"
+        );
 
         // Sem mudança de campo, a assinatura é estável (cache continua valendo).
         assert_eq!(base, material_signature(Some(&material.clone()), cfg));

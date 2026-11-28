@@ -13,7 +13,9 @@
 
 import type { ReactElement } from 'react';
 import {
+  DEFAULT_RENDER_LAMP_LIGHTING,
   DEFAULT_RENDER_LIGHTING,
+  RENDER_LAMP_LIGHTING_LIMITS,
   RENDER_LIGHTING_LIMITS,
   type Id,
   type ProjectRender,
@@ -168,6 +170,45 @@ export function LightingSection({
         onPreview={(sunIntensity) => onPreview?.(lightingPatch({ sunIntensity }))}
         onReset={() =>
           onCommit(lightingPatch({ sunIntensity: DEFAULT_RENDER_LIGHTING.sunIntensity }), 'render.undo.resetSunIntensity')
+        }
+      />
+      <DecimalField
+        id="rp-lighting-lamp-brightness"
+        label={tr('render.lighting.lampBrightness')}
+        scope="project"
+        value={lighting.lampBrightness ?? DEFAULT_RENDER_LAMP_LIGHTING.lampBrightness}
+        min={RENDER_LAMP_LIGHTING_LIMITS.lampBrightnessMin}
+        max={RENDER_LAMP_LIGHTING_LIMITS.lampBrightnessMax}
+        step={0.1}
+        unit="×"
+        hint={tr('render.lighting.lampBrightness.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(lampBrightness) => onCommit(lightingPatch({ lampBrightness }), 'render.undo.lampBrightness')}
+        onPreview={(lampBrightness) => onPreview?.(lightingPatch({ lampBrightness }))}
+        onReset={() =>
+          onCommit(
+            lightingPatch({ lampBrightness: DEFAULT_RENDER_LAMP_LIGHTING.lampBrightness }),
+            'render.undo.resetLampBrightness',
+          )
+        }
+      />
+      <DecimalField
+        id="rp-lighting-lamp-halo"
+        label={tr('render.lighting.lampHalo')}
+        scope="project"
+        value={lighting.lampHalo ?? DEFAULT_RENDER_LAMP_LIGHTING.lampHalo}
+        min={RENDER_LAMP_LIGHTING_LIMITS.lampHaloMin}
+        max={RENDER_LAMP_LIGHTING_LIMITS.lampHaloMax}
+        step={0.1}
+        unit="×"
+        hint={tr('render.lighting.lampHalo.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(lampHalo) => onCommit(lightingPatch({ lampHalo }), 'render.undo.lampHalo')}
+        onPreview={(lampHalo) => onPreview?.(lightingPatch({ lampHalo }))}
+        onReset={() =>
+          onCommit(lightingPatch({ lampHalo: DEFAULT_RENDER_LAMP_LIGHTING.lampHalo }), 'render.undo.resetLampHalo')
         }
       />
 

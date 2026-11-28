@@ -129,7 +129,7 @@ impl ToneParams {
             vignette: settings.atmosphere.grade.vignette as f32,
             tone_map_scale: TONE_MAP_SCALE_DEFAULT,
             // spec: SPEC-POST-AA-LENTE §2.4 — peso do bloom somado ao HDR antes do tonemap.
-            bloom: [settings.atmosphere.grade.bloom as f32, 0.0, 0.0, 0.0],
+            bloom: [settings.effective_bloom(), 0.0, 0.0, 0.0],
             // W36: a prévia usa a amostra 0 (padrão de dither fixo); o still sobrescreve por quadro.
             // fonte: ficha W36 (2026-11-26).
             dither: [0.0; 4],

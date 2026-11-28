@@ -908,6 +908,13 @@ pub struct FrameGraph {
     shadow: ShadowMap,
     /// Luzes artificiais do `fs_direct` (W16a): grupo 3, contagem + storage de pontual/spot e área.
     lights: FrameLights,
+    /// Chave de cache e pacote IES ativo na GPU (G-luminarias).
+    ies_cache_key: Option<u64>,
+    ies_pack: render_raster::ies_lights::IesPack,
+    /// Cache de geometria e materiais de lâmpadas visíveis (G-luminarias).
+    lamp_cache_key: u64,
+    lamp_entities: Vec<render_core::scene::SceneEntity>,
+    lamp_materials: Vec<render_core::scene::SceneMaterial>,
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
     /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
@@ -1277,6 +1284,11 @@ impl FrameGraph {
             edges_bound,
             shadow,
             lights,
+            ies_cache_key: None,
+            ies_pack: render_raster::ies_lights::IesPack::default(),
+            lamp_cache_key: 0,
+            lamp_entities: Vec::new(),
+            lamp_materials: Vec::new(),
             tonemap,
             tonemap_uniform_bind,
             exposure,
@@ -1829,30 +1841,9 @@ impl FrameGraph {
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
-        let texture_warnings = self.sync_textures(scene);
-        let tex_cfg = settings.effective_textures();
-        let upload_cfg = render_raster::MaterialUploadConfig {
-            texture_max_side: plan.texture_max_side,
-            normal_strength: tex_cfg.normal_strength as f32,
-            global_anti_tiling: tex_cfg.anti_tiling,
-        };
-        let upload = self
-            .uploader
-            .upload_scene_with_config(&mut self.gpu, scene, ground.entity.as_slice(), ground.material.as_slice(), upload_cfg);
-        let frustum = render_raster::Frustum::from_view_projection(&view_projection);
-        let culling = cull(&upload.entities, &frustum);
-        // F2.8: separa o chão do mundo dos desenhos do projeto (a CSM, o BVH do RT e a cena seguem com ele).
-        let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
-            culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
-        } else {
-            (Vec::new(), culling.visible.clone())
-        };
-        let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
-        // W16a: luzes artificiais para o grupo 3 do `fs_direct`. Cena sem luzes ⇒ contagens em 0 e
-        // o storage não é reescrito; o laço do shader executa zero vezes. W19a: o pacote `shadow`
-        // diz quais luzes com `castShadow` ganharam camada (na ordem de `info.y`).
-        // W68: o multiplicador global (0..4, 0 quando desligadas) entra na intensidade antes do upload;
-        // com o padrão 1 a lista do projeto é usada sem cópia e a saída é a de antes.
+        // W68: o multiplicador global (0..4, 0 quando desligadas) entra na intensidade antes do upload
+        // (e controla também o acendimento das lâmpadas visíveis); com o padrão 1 a lista do projeto é
+        // usada sem cópia e a saída é a de antes.
         let artificial_scale = settings.artificial_light_scale();
         let mut scaled_lights = Vec::new();
         let scene_lights = if artificial_scale == 1.0 {
@@ -1862,13 +1853,69 @@ impl FrameGraph {
             render_core::scene::scale_artificial_lights(&mut scaled_lights, artificial_scale);
             scaled_lights.as_slice()
         };
+        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
+        if lamp_key != self.lamp_cache_key {
+            if lamp_key == 0 {
+                self.lamp_entities.clear();
+                self.lamp_materials.clear();
+            } else {
+                let (ents, mats) = crate::lamp_mesh::build_visible_lamps(scene_lights);
+                self.lamp_entities = ents;
+                self.lamp_materials = mats;
+            }
+            self.lamp_cache_key = lamp_key;
+        }
+        let (extra_entities_buf, extra_materials_buf): (Vec<_>, Vec<_>);
+        let (extra_entities, extra_materials) = if self.lamp_entities.is_empty() {
+            (ground.entity.as_slice(), ground.material.as_slice())
+        } else {
+            let mut ents = Vec::with_capacity(usize::from(ground.entity.is_some()) + self.lamp_entities.len());
+            ents.extend(ground.entity.iter().cloned());
+            ents.extend(self.lamp_entities.iter().cloned());
+            let mut mats = Vec::with_capacity(usize::from(ground.material.is_some()) + self.lamp_materials.len());
+            mats.extend(ground.material.iter().cloned());
+            mats.extend(self.lamp_materials.iter().cloned());
+            extra_entities_buf = ents;
+            extra_materials_buf = mats;
+            (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())
+        };
+        let texture_warnings = self.sync_textures(scene);
+        let tex_cfg = settings.effective_textures();
+        let upload_cfg = render_raster::MaterialUploadConfig {
+            texture_max_side: plan.texture_max_side,
+            normal_strength: tex_cfg.normal_strength as f32,
+            global_anti_tiling: tex_cfg.anti_tiling,
+            emissive_scale: settings.lamp_brightness(),
+        };
+        let upload = self
+            .uploader
+            .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
+        let frustum = render_raster::Frustum::from_view_projection(&view_projection);
+        let culling = cull(&upload.entities, &frustum);
+        // F2.8: separa o chão do mundo dos desenhos do projeto (a CSM, o BVH do RT e a cena seguem com ele).
+        let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
+            culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
+        } else {
+            (Vec::new(), culling.visible.clone())
+        };
+        let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
         // G-sombras: seleção das camadas de sombra pelas luzes que tocam o frustum.
-        let light_packs = self.lights.upload_in_frustum(
+        let mut light_packs = self.lights.upload_in_frustum(
             &self.gpu.queue,
             scene_lights,
             [camera.position.x, camera.position.y, camera.position.z],
             &frustum,
         );
+        // G-luminarias: aplica textura e camadas dos perfis IES apenas quando a cena pede IES.
+        let ies_key = crate::ies_loader::ies_cache_key(scene_lights);
+        if ies_key != 0 {
+            if self.ies_cache_key != Some(ies_key) {
+                self.ies_pack = crate::ies_loader::resolve_scene_ies(scene_lights, None).1;
+                self.lights.upload_ies_texture(&self.gpu.queue, &self.ies_pack);
+                self.ies_cache_key = Some(ies_key);
+            }
+            self.lights.stamp_ies(&self.gpu.queue, &mut light_packs, &self.ies_pack);
+        }
         let point_light_count = light_packs.point.lights.len() as u32;
         let shadow_light_count = light_packs.shadow.len() as u32;
 
@@ -1881,7 +1928,7 @@ impl FrameGraph {
             upload
                 .entities
                 .iter()
-                .filter(|entity| entity.id != GROUND_ENTITY_ID)
+                .filter(|entity| crate::ground::casts_shadow(&entity.id))
                 .map(|entity| entity.bounds_world),
         );
         // Noite: a cena noturna já está calibrada (W46/W52) e não usa o céu — mantém a visibilidade
@@ -2766,7 +2813,7 @@ impl FrameGraph {
                 upload
                     .entities
                     .iter()
-                    .filter(|entity| entity.id != GROUND_ENTITY_ID)
+                    .filter(|entity| crate::ground::casts_shadow(&entity.id))
                     .map(|entity| entity.bounds_world),
             );
             let density = if indoor { base_density } else { base_density * VOLUMETRIC_OUTDOOR_FACTOR };
