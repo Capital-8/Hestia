@@ -25,6 +25,10 @@ const NOTAS_DA_VERSAO: Record<string, Partial<Record<Lang, string>>> = {
     pt: 'Marca de corte com bolha, bandeira tangente e número da prancha; novo ícone da ferramenta.',
     en: 'Section mark with bubble, tangent flag and sheet number; new tool icon.',
   },
+  '0.2.7': {
+    pt: 'Render em tempo real muito mais próximo do final: refino quando a câmera para, captura instantânea, sombras suaves, reflexos, texturas com relevo, aba Iluminação com perfis IES e lâmpadas visíveis, e nova biblioteca de Decoração.',
+    en: 'Real-time render much closer to the final image: refinement when the camera stops, instant capture, soft shadows, reflections, textured materials, Lighting tab with IES profiles and visible lamps, and a new Decoration library.',
+  },
 };
 
 export function notasDaVersao(versao: string, lang: Lang): string {

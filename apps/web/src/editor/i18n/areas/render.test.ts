@@ -51,6 +51,7 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'es/render.output.formats', // "Formatos"
   'es/render.state.rendering', // "Renderizando" (verbo técnico "renderizar")
   'es/render.shadows.sharpness', // "Nitidez"
+  'es/render.quality.sharpness.group', // "Nitidez" é a mesma palavra no es
   'es/render.slider.label', // "Deslizador de {label}" (cognato natural no es; já estava no HEAD)
   'es/render.ground.mode', // "Terreno"
   'es/render.ground.mode.plane', // "Plano neutro"
