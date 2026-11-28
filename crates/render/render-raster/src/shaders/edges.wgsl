@@ -9,8 +9,9 @@
 // da aresta.
 //
 // Saída: `Rgba16Float` com a normal de sombreamento curvada em `xyz` e a confiança em `w`
-// (`soma dos pesos / 8`, 0 = normal copiada). O consumidor previsto é o `fs_direct`/`fs_ambient`
-// do `screen.wgsl`; a ligação no grafo e no shader de iluminação é do coordenador (arquivos quentes).
+// (`soma dos pesos / 8`, 0 = normal copiada). O consumidor é o `fs_direct`/`fs_ambient` do
+// `screen.wgsl` (grupo 1, binding 8); o grafo só dispatcha com o efeito ligado — desligado, o
+// binding aponta para a própria `gbuffer.normalRough`.
 //
 // Determinismo/TAA: direções fixas, sem ruído e sem tempo; o mesmo GBuffer produz o mesmo resultado.
 // Custo: um dispatch `ceil(w/8) × ceil(h/8)` com 8 amostras por pixel (orçamento de 0,7 ms a

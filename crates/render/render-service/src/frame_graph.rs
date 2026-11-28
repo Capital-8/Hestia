@@ -61,8 +61,8 @@ use render_raster::rt::{
 use render_raster::shadow::ShadowParams;
 use render_raster::{
     build_shadow_frame, cull, detect_planar_mirror, has_transparent_draws, light_tan, scene_has_reflective_materials, srgb_hex_to_linear, AlphaPipelines,
-    AoPass, AoRun, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, PlanarPass, PlanarRenderParams, RasterPipelines,
-    ShadowMap, SsrFrameParams, SsrPass, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
+    AoPass, AoRun, EdgesPass, EdgesPrepare, FrameLights, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuInfo, MeshUploader, PlanarPass,
+    PlanarRenderParams, RasterPipelines, ShadowMap, SsrFrameParams, SsrPass, UploadedEntity, FRAME_LIGHTS_CAPACITY, HDR_FORMAT, LDR_FORMAT,
 };
 use wgpu::util::DeviceExt;
 
@@ -897,6 +897,13 @@ pub struct FrameGraph {
     frame_uniform: wgpu::Buffer,
     frame_bind: wgpu::BindGroup,
     texture_bind: wgpu::BindGroup,
+    /// W69: chanfro de arestas; roda depois do GBuffer e escreve a normal curvada que a iluminação
+    /// lê no grupo 1 binding 8. Desligado, o binding aponta para a própria `gbuffer.normalRough` e o
+    /// compute não roda: imagem e custo idênticos ao caminho sem o efeito.
+    edges: EdgesPass,
+    /// Estado atual do grupo 1 binding 8: `true` = normal curvada do [`EdgesPass`]; `false` = normal
+    /// do GBuffer. Só muda ao ligar/desligar o efeito (recria o bind group uma vez).
+    edges_bound: bool,
     /// `shadow.csm` (F2.4); recriado só quando resolução ou cascatas mudam.
     shadow: ShadowMap,
     /// Luzes artificiais do `fs_direct` (W16a): grupo 3, contagem + storage de pontual/spot e área.
@@ -1241,7 +1248,11 @@ impl FrameGraph {
         });
         gpu.account_buffer(std::mem::size_of::<FrameUniforms>() as u64);
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &frame_uniform);
-        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        // W69: o chanfro aloca o alvo do tamanho da tela; desligado, o binding do grupo 1 usa a
+        // própria normal do GBuffer (caminho atual, sem dispatch extra).
+        let edges = EdgesPass::new(&mut gpu, width, height);
+        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets, &targets.gbuffer_normal_rough.view);
+        let edges_bound = false;
         // Mapa de sombra mínimo (1 cascata de 1²) só para o grupo 2 existir; com sombra ligada o
         // `ensure` do frame o troca pelo tamanho do plano.
         let shadow = ShadowMap::new(&mut gpu, &pipelines, 1, 1);
@@ -1262,6 +1273,8 @@ impl FrameGraph {
             frame_uniform,
             frame_bind,
             texture_bind,
+            edges,
+            edges_bound,
             shadow,
             lights,
             tonemap,
@@ -1414,7 +1427,13 @@ impl FrameGraph {
         self.gpu.texture_bytes += self.ibl.texture_bytes();
         self.gpu.texture_bytes += self.ddgi.as_ref().map_or(0, DdgiLink::texture_bytes);
         self.gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
-        self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets);
+        // W69: o alvo do chanfro é do tamanho da tela; recria junto com os alvos. O binding volta à
+        // normal do GBuffer até o próximo frame decidir ligar o efeito (as views mudaram).
+        self.edges.resize(&mut self.gpu, width, height);
+        self.edges_bound = false;
+        self.texture_bind = self
+            .pipelines
+            .texture_bind_group(&self.gpu.device, &self.targets, &self.targets.gbuffer_normal_rough.view);
         self.rt.resize(&mut self.gpu, width, height);
         self.lights.resize(&mut self.gpu, width, height);
         // Históricos do TAA novos: o próximo frame com TAA reinicia (sem ler histórico velho).
@@ -2139,6 +2158,46 @@ impl FrameGraph {
                 .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
         }
 
+        // 1b. W69: chanfro de arestas (bevel estilo Enscape) ainda dentro do nó `gbuffer-culling`,
+        // depois do projeto e do chão e antes de qualquer iluminação. Ligado, o compute lê a normal
+        // de sombreamento, a normal geométrica e a profundidade e escreve a normal curvada; o
+        // `fs_direct`/`fs_ambient` a leem no grupo 1 binding 8. Desligado (ou raio 0), o binding
+        // aponta para a própria `gbuffer.normalRough` e o compute nem roda: imagem e custo iguais
+        // aos de antes do efeito.
+        let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan();
+        let edges_radius_m = render_raster::edges_cpu::edges_radius_m(&settings.quality);
+        let edges_active = edges_radius_m.is_some();
+        if edges_active != self.edges_bound {
+            let bent = if edges_active {
+                self.edges.view().expect("alvo do chanfro criado no new")
+            } else {
+                &self.targets.gbuffer_normal_rough.view
+            };
+            self.texture_bind = self.pipelines.texture_bind_group(&self.gpu.device, &self.targets, bent);
+            self.edges_bound = edges_active;
+        }
+        if let Some(radius_m) = edges_radius_m {
+            let edges_run = self.edges.prepare(
+                &mut self.gpu,
+                EdgesPrepare {
+                    width: self.width,
+                    height: self.height,
+                    radius_mm: radius_m * 1_000.0,
+                    enabled: true,
+                    focal_px,
+                    depth_ab: [depth_a, depth_b],
+                },
+            );
+            // O alvo acompanha o tamanho da tela (o `resize` do grafo recria os dois juntos).
+            debug_assert_eq!((edges_run.width, edges_run.height), (self.width, self.height));
+            self.edges.record(
+                &mut encoder,
+                &self.targets.gbuffer_normal_rough.view,
+                &self.targets.gbuffer_geom_normal.view,
+                &self.targets.gbuffer_depth_view,
+            );
+        }
+
         // 2. shadows-csm (F2.4): depth-only por cascata. Sem cascatas, o uniform desliga a sombra.
         let mut shadow_plan = plan.shadow;
         if still && shadow_plan.cascades > 0 {
@@ -2427,7 +2486,6 @@ impl FrameGraph {
         // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
         // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
         self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
-        let focal_px = 0.5 * self.height as f32 / (0.5 * camera.fov_y).tan();
         let ao_run = self.ao.prepare(&mut self.gpu, &self.pipelines, plan.ao, self.width, self.height, focal_px);
         // W21: publica o IBL do céu no grupo 2 do `fs_ambient` (ou volta ao 1×1 neutro no draft).
         if ibl_on {

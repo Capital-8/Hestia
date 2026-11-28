@@ -13,7 +13,8 @@ use render_core::{AoPlan, Camera, Mat4, QualityPlan, Tier, Vec3};
 use render_raster::ao::AoRun;
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::{
-    AoPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, UploadedEntity, Vertex,
+    AoPass, EdgesPass, FrameTargets, FrameUniforms, GpuContext, GpuError, GpuMesh, MaterialDraw, MaterialEntry, MaterialGpu, RasterPipelines, UploadedEntity,
+    Vertex,
 };
 use wgpu::util::DeviceExt;
 
@@ -173,7 +174,8 @@ impl Rig {
             mapped_at_creation: false,
         });
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
-        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        let edges = EdgesPass::new(&mut gpu, SIDE, SIDE);
+        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets, edges.view().expect("alvo do chanfro"));
         let entities = scene_parts(scene)
             .into_iter()
             .map(|(min, max)| {

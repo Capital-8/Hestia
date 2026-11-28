@@ -52,6 +52,9 @@ struct Frame {
 // W24: material estendido — r clearcoat, g √clearcoatRoughness, b subsurface, a 0 no projeto e 1 no
 // chão sintético (W26b; o AO ignora o chão como oclusor do projeto coplanar).
 @group(1) @binding(7) var gbuffer_ext: texture_2d<f32>;
+// W69: normal de sombreamento curvada pelo chanfro de arestas (`edges.wgsl`), `xyz` normal de mundo e
+// `w` = confiança do chanfro. `w = 0` (efeito desligado, céu ou plano) mantém a normal do GBuffer.
+@group(1) @binding(8) var gbuffer_bent_normal: texture_2d<f32>;
 
 struct ShadowCascadeData {
     view_proj: mat4x4<f32>,
@@ -664,8 +667,15 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
     if (depth <= 0.0) {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let normal = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
-    let roughness = textureLoad(gbuffer_normal_rough, coord, 0).w;
+    let normal_sample = textureLoad(gbuffer_normal_rough, coord, 0);
+    var normal = normalize(normal_sample.xyz);
+    // W69: perto de uma aresta viva o chanfro curva a normal de sombreamento; `w = 0` (desligado,
+    // céu ou plano) mantém exatamente a normal do GBuffer (caminho de hoje, bit a bit).
+    let edges = textureLoad(gbuffer_bent_normal, coord, 0);
+    if (edges.w > 0.0) {
+        normal = normalize(edges.xyz);
+    }
+    let roughness = normal_sample.w;
     let albedo = textureLoad(gbuffer_albedo, coord, 0).rgb;
     let material = textureLoad(gbuffer_material, coord, 0);
     let ext = textureLoad(gbuffer_ext, coord, 0);
@@ -868,8 +878,14 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
         // Fundo: a radiação do céu pintada pelo nó sky-atmosphere.
         return vec4<f32>(textureLoad(sky_color, coord, 0).rgb, 1.0);
     }
-    let normal = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
-    let roughness = textureLoad(gbuffer_normal_rough, coord, 0).w;
+    let normal_raw = textureLoad(gbuffer_normal_rough, coord, 0);
+    var normal = normalize(normal_raw.xyz);
+    // W69: mesma troca do `fs_direct` — a normal curvada alimenta o IBL, o reflexo e o `N·V`.
+    let edges = textureLoad(gbuffer_bent_normal, coord, 0);
+    if (edges.w > 0.0) {
+        normal = normalize(edges.xyz);
+    }
+    let roughness = normal_raw.w;
     let albedo_sample = textureLoad(gbuffer_albedo, coord, 0);
     let albedo = albedo_sample.rgb;
     // W20d: o alfa do albedo carrega o AO do material (canal R); sem textura é 1,0 exato.

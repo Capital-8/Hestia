@@ -13,7 +13,7 @@ use render_raster::frame_lights::{FrameLights, FRAME_LIGHTS_CAPACITY};
 use render_raster::readback::{f16_to_f32, read_texture};
 use render_raster::shadow::{light_tan, ShadowParams};
 use render_raster::texture_cpu::CpuImage;
-use render_raster::{FrameTargets, FrameUniforms, GpuContext, GpuError, MeshUploader, RasterPipelines, SceneUpload, ShadowMap};
+use render_raster::{EdgesPass, FrameTargets, FrameUniforms, GpuContext, GpuError, MeshUploader, RasterPipelines, SceneUpload, ShadowMap};
 
 /// Lado do alvo das cenas de medição (pixels; a câmera é quadrada, aspecto 1).
 const SIDE: u32 = 256;
@@ -99,7 +99,8 @@ impl Rig {
             mapped_at_creation: false,
         });
         let frame_bind = pipelines.frame_bind_group(&gpu.device, &uniform);
-        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets);
+        let edges = EdgesPass::new(&mut gpu, side, side);
+        let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets, edges.view().expect("alvo do chanfro"));
         let (width, height) = (targets.gbuffer_albedo.texture.width(), targets.gbuffer_albedo.texture.height());
         let lights = FrameLights::new(&mut gpu, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout, width, height);
         Some(Self {
