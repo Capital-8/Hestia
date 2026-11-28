@@ -101,7 +101,10 @@ pub use light_shadow_cpu::{
 };
 pub use lights::{resolve_lights, GpuLight, LightPack, LightWarning, LightsCount, LightsGpu};
 pub use lights_cpu::{illuminance_at, light_incident as light_incident_cpu, range_window, spot_factor, LightSample};
-pub use material::{create_gpu_texture, is_transparent_material, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
+pub use material::{
+    create_gpu_texture, effective_anti_tiling, effective_normal_scale, is_transparent_material, roughness_from_gloss, stochastic_simplex_taps, texture_uv,
+    triplanar_weights, ByteLru, GpuTexture, MaterialEntry, MaterialGpu, MaterialUploadConfig,
+};
 pub use material_pbr_ext::{
     encode_anisotropy, encode_sheen, encode_unit, scene_uses_pbr_ext, MaterialPbrExtUniform, PbrExtParams, PBR_EXT_BYTES_PER_PIXEL, PBR_EXT_GBUFFER_FORMAT,
     PBR_EXT_GBUFFER_TARGETS, SHEEN_COLOR_GBUFFER_FORMAT,

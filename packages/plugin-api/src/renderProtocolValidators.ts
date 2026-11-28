@@ -196,6 +196,13 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       inRange('lighting.sunIntensity', lighting.sunIntensity ?? 1, 0, 2, out);
     }
   }
+  if (s.textures !== undefined) {
+    if (!isObj(s.textures)) out.push(issue('invalid_settings', 'textures', 'textures precisa ser objeto'));
+    else {
+      inRange('textures.normalStrength', s.textures.normalStrength ?? 1, 0, 2, out);
+      if (s.textures.antiTiling !== undefined && typeof s.textures.antiTiling !== 'boolean') out.push(issue('invalid_settings', 'textures.antiTiling', 'booleano'));
+    }
+  }
   return out;
 }
 

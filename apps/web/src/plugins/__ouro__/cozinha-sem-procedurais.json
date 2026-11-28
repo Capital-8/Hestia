@@ -6,6 +6,7 @@
       "color": "#ffffff",
       "gloss": 0.3,
       "opacity": 1,
+      "uvSource": "mesh",
       "textures": [
         {
           "slot": "color",
@@ -20,8 +21,7 @@
           0
         ],
         "repeat": true
-      },
-      "uvSource": "mesh"
+      }
     },
     {
       "id": "fm_armario_1",
@@ -29,6 +29,7 @@
       "color": "#ffffff",
       "gloss": 0.6,
       "opacity": 1,
+      "uvSource": "mesh",
       "textures": [
         {
           "slot": "color",
@@ -43,8 +44,7 @@
           0
         ],
         "repeat": true
-      },
-      "uvSource": "mesh"
+      }
     },
     {
       "id": "fm_sofa_0",
@@ -52,6 +52,12 @@
       "color": "#ffffff",
       "gloss": 0.225,
       "opacity": 1,
+      "sheen": {
+        "color": "#33664d",
+        "roughness": 0.5,
+        "intensity": 0.7
+      },
+      "uvSource": "mesh",
       "textures": [
         {
           "slot": "color",
@@ -66,8 +72,7 @@
           0
         ],
         "repeat": true
-      },
-      "uvSource": "mesh"
+      }
     },
     {
       "id": "fm_sofa_1",
@@ -89,14 +94,16 @@
       "name": "Aço",
       "color": "#7b8189",
       "gloss": 0.45,
-      "opacity": 1
+      "opacity": 1,
+      "metalness": 1
     },
     {
       "id": "mat_aluminio",
       "name": "Alumínio",
       "color": "#b8bdc2",
       "gloss": 0.525,
-      "opacity": 1
+      "opacity": 1,
+      "metalness": 1
     },
     {
       "id": "mat_areia",
@@ -162,6 +169,13 @@
       "opacity": 1
     },
     {
+      "id": "mat_ceramica_revestimento",
+      "name": "Cerâmica Acetinada",
+      "color": "#c7bfb5",
+      "gloss": 0.62,
+      "opacity": 1
+    },
+    {
       "id": "mat_cinza_chumbo",
       "name": "Tinta Cinza Chumbo",
       "color": "#4a4f55",
@@ -180,6 +194,13 @@
       "name": "Concreto",
       "color": "#8f9296",
       "gloss": 0.075,
+      "opacity": 1
+    },
+    {
+      "id": "mat_concreto_aparente",
+      "name": "Concreto Aparente",
+      "color": "#8d9094",
+      "gloss": 0.19999999999999996,
       "opacity": 1
     },
     {
@@ -247,6 +268,18 @@
       "opacity": 1
     },
     {
+      "id": "mat_metal_escovado",
+      "name": "Metal Escovado",
+      "color": "#b8bdc2",
+      "gloss": 0.7,
+      "opacity": 1,
+      "metalness": 0.95,
+      "anisotropy": {
+        "strength": 0.7,
+        "rotationDeg": 0
+      }
+    },
+    {
       "id": "mat_nogueira",
       "name": "Madeira Nogueira",
       "color": "#41342e",
@@ -258,6 +291,14 @@
       "name": "Perfil de aço",
       "color": "#9aa0a6",
       "gloss": 0.075,
+      "opacity": 1,
+      "metalness": 1
+    },
+    {
+      "id": "mat_pintura_texturizada",
+      "name": "Pintura Texturizada",
+      "color": "#e4e0d8",
+      "gloss": 0.15000000000000002,
       "opacity": 1
     },
     {
@@ -265,6 +306,20 @@
       "name": "Piso de Madeira",
       "color": "#9a7a5d",
       "gloss": 0.55,
+      "opacity": 1
+    },
+    {
+      "id": "mat_piso_vinilico",
+      "name": "Piso Vinílico Amadeirado",
+      "color": "#a58464",
+      "gloss": 0.64,
+      "opacity": 1
+    },
+    {
+      "id": "mat_porcelanato",
+      "name": "Porcelanato Polido",
+      "color": "#e6e2da",
+      "gloss": 0.84,
       "opacity": 1
     },
     {
@@ -289,6 +344,18 @@
       "opacity": 1
     },
     {
+      "id": "mat_tecido_linho",
+      "name": "Tecido Linho",
+      "color": "#bfb7ab",
+      "gloss": 0.12,
+      "opacity": 1,
+      "sheen": {
+        "color": "#bfb7ab",
+        "roughness": 0.5,
+        "intensity": 0.7
+      }
+    },
+    {
       "id": "mat_telha_ceramica",
       "name": "Telha cerâmica",
       "color": "#b5522d",
@@ -300,7 +367,8 @@
       "name": "Telha metálica",
       "color": "#8e99a3",
       "gloss": 0.45,
-      "opacity": 1
+      "opacity": 1,
+      "metalness": 1
     },
     {
       "id": "mat_terracota",
@@ -342,28 +410,32 @@
       "name": "Vidro",
       "color": "#a9d6e5",
       "gloss": 0.675,
-      "opacity": 0.35
+      "opacity": 0.35,
+      "alphaMode": "blend"
     },
     {
       "id": "mat_vidro_bronze",
       "name": "Vidro Bronze",
       "color": "#7a6350",
       "gloss": 0.95,
-      "opacity": 0.45
+      "opacity": 0.45,
+      "alphaMode": "blend"
     },
     {
       "id": "mat_vidro_fume",
       "name": "Vidro Fumê",
       "color": "#4f565c",
       "gloss": 0.95,
-      "opacity": 0.45
+      "opacity": 0.45,
+      "alphaMode": "blend"
     },
     {
       "id": "mat_vidro_verde",
       "name": "Vidro Verde",
       "color": "#7eb0a0",
       "gloss": 0.95,
-      "opacity": 0.4
+      "opacity": 0.4,
+      "alphaMode": "blend"
     }
   ],
   "textures": [

@@ -220,6 +220,12 @@ export function validateSceneMaterial133(material: SceneMaterial | Record<string
     }
   }
   if (raw.heightScale != null) checkPositive(out, 'materials.heightScale', raw.heightScale, HEIGHT_SCALE_MAX_M, id);
+  if (raw.textureMapping != null && typeof raw.textureMapping === 'object' && !Array.isArray(raw.textureMapping)) {
+    const mapping = raw.textureMapping as Record<string, unknown>;
+    if (mapping.variation !== undefined && typeof mapping.variation !== 'boolean') {
+      push(out, 'invalid_scene', 'materials.textureMapping.variation', 'variation deve ser booleano', id);
+    }
+  }
   if (textureIds) {
     const texturas = (Array.isArray(raw.textures) ? raw.textures : []) as Array<Record<string, unknown>>;
     texturas.forEach((t, index) => {

@@ -52,6 +52,11 @@
       "color": "#ffffff",
       "gloss": 0.225,
       "opacity": 1,
+      "sheen": {
+        "color": "#33664d",
+        "roughness": 0.5,
+        "intensity": 0.7
+      },
       "uvSource": "mesh",
       "textures": [
         {
@@ -89,14 +94,16 @@
       "name": "Aço",
       "color": "#7b8189",
       "gloss": 0.45,
-      "opacity": 1
+      "opacity": 1,
+      "metalness": 1
     },
     {
       "id": "mat_aluminio",
       "name": "Alumínio",
       "color": "#b8bdc2",
       "gloss": 0.525,
-      "opacity": 1
+      "opacity": 1,
+      "metalness": 1
     },
     {
       "id": "mat_areia",
@@ -177,6 +184,28 @@
       "opacity": 1
     },
     {
+      "id": "mat_ceramica_revestimento",
+      "name": "Cerâmica Acetinada",
+      "color": "#c7bfb5",
+      "gloss": 0.62,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-b44bd0c5c39317b8"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.9,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
       "id": "mat_cinza_chumbo",
       "name": "Tinta Cinza Chumbo",
       "color": "#4a4f55",
@@ -196,6 +225,28 @@
       "color": "#8f9296",
       "gloss": 0.075,
       "opacity": 1
+    },
+    {
+      "id": "mat_concreto_aparente",
+      "name": "Concreto Aparente",
+      "color": "#8d9094",
+      "gloss": 0.19999999999999996,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-ef034ad9a0e106e7"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_cumaru",
@@ -322,6 +373,33 @@
       }
     },
     {
+      "id": "mat_metal_escovado",
+      "name": "Metal Escovado",
+      "color": "#b8bdc2",
+      "gloss": 0.7,
+      "opacity": 1,
+      "metalness": 0.95,
+      "anisotropy": {
+        "strength": 0.7,
+        "rotationDeg": 0
+      },
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-8180690bdd6f3103"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.6,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
       "id": "mat_nogueira",
       "name": "Madeira Nogueira",
       "color": "#41342e",
@@ -348,7 +426,30 @@
       "name": "Perfil de aço",
       "color": "#9aa0a6",
       "gloss": 0.075,
-      "opacity": 1
+      "opacity": 1,
+      "metalness": 1
+    },
+    {
+      "id": "mat_pintura_texturizada",
+      "name": "Pintura Texturizada",
+      "color": "#e4e0d8",
+      "gloss": 0.15000000000000002,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-92fb64cf2479b54b"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
     },
     {
       "id": "mat_piso_madeira",
@@ -364,6 +465,50 @@
       ],
       "textureMapping": {
         "scaleMeters": 1.5,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
+      "id": "mat_piso_vinilico",
+      "name": "Piso Vinílico Amadeirado",
+      "color": "#a58464",
+      "gloss": 0.64,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-f4b987c3d12f19d4"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.5,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
+      "id": "mat_porcelanato",
+      "name": "Porcelanato Polido",
+      "color": "#e6e2da",
+      "gloss": 0.84,
+      "opacity": 1,
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-804489d595bb9ab5"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 1.2,
         "rotationDeg": 0,
         "offsetMeters": [
           0,
@@ -394,6 +539,33 @@
       "opacity": 1
     },
     {
+      "id": "mat_tecido_linho",
+      "name": "Tecido Linho",
+      "color": "#bfb7ab",
+      "gloss": 0.12,
+      "opacity": 1,
+      "sheen": {
+        "color": "#bfb7ab",
+        "roughness": 0.5,
+        "intensity": 0.7
+      },
+      "textures": [
+        {
+          "slot": "color",
+          "textureId": "proc-90f8f1b04cc84f13"
+        }
+      ],
+      "textureMapping": {
+        "scaleMeters": 0.45,
+        "rotationDeg": 0,
+        "offsetMeters": [
+          0,
+          0
+        ],
+        "repeat": true
+      }
+    },
+    {
       "id": "mat_telha_ceramica",
       "name": "Telha cerâmica",
       "color": "#b5522d",
@@ -405,7 +577,8 @@
       "name": "Telha metálica",
       "color": "#8e99a3",
       "gloss": 0.45,
-      "opacity": 1
+      "opacity": 1,
+      "metalness": 1
     },
     {
       "id": "mat_terracota",
@@ -492,28 +665,32 @@
       "name": "Vidro",
       "color": "#a9d6e5",
       "gloss": 0.675,
-      "opacity": 0.35
+      "opacity": 0.35,
+      "alphaMode": "blend"
     },
     {
       "id": "mat_vidro_bronze",
       "name": "Vidro Bronze",
       "color": "#7a6350",
       "gloss": 0.95,
-      "opacity": 0.45
+      "opacity": 0.45,
+      "alphaMode": "blend"
     },
     {
       "id": "mat_vidro_fume",
       "name": "Vidro Fumê",
       "color": "#4f565c",
       "gloss": 0.95,
-      "opacity": 0.45
+      "opacity": 0.45,
+      "alphaMode": "blend"
     },
     {
       "id": "mat_vidro_verde",
       "name": "Vidro Verde",
       "color": "#7eb0a0",
       "gloss": 0.95,
-      "opacity": 0.4
+      "opacity": 0.4,
+      "alphaMode": "blend"
     }
   ],
   "textures": [
@@ -567,6 +744,20 @@
       "colorSpace": "srgb"
     },
     {
+      "id": "proc-804489d595bb9ab5",
+      "mime": "image/png",
+      "hash": "proc:basica:Tiles074@1",
+      "uri": "proc-804489d595bb9ab5.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-8180690bdd6f3103",
+      "mime": "image/png",
+      "hash": "proc:basica:Metal032@1",
+      "uri": "proc-8180690bdd6f3103.png",
+      "colorSpace": "srgb"
+    },
+    {
       "id": "proc-88372dbde8dca2cc",
       "mime": "image/png",
       "hash": "proc:basica:Bricks060@1",
@@ -578,6 +769,20 @@
       "mime": "image/png",
       "hash": "proc:basica:Wood048@1",
       "uri": "proc-90232e6c7c235a8e.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-90f8f1b04cc84f13",
+      "mime": "image/png",
+      "hash": "proc:basica:Fabric030@1",
+      "uri": "proc-90f8f1b04cc84f13.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-92fb64cf2479b54b",
+      "mime": "image/png",
+      "hash": "proc:basica:Plaster003@1",
+      "uri": "proc-92fb64cf2479b54b.png",
       "colorSpace": "srgb"
     },
     {
@@ -595,6 +800,13 @@
       "colorSpace": "srgb"
     },
     {
+      "id": "proc-b44bd0c5c39317b8",
+      "mime": "image/png",
+      "hash": "proc:basica:Tiles093@1",
+      "uri": "proc-b44bd0c5c39317b8.png",
+      "colorSpace": "srgb"
+    },
+    {
       "id": "proc-c5b2e6056ed93d7b",
       "mime": "image/png",
       "hash": "proc:basica:Granite002A@1",
@@ -606,6 +818,20 @@
       "mime": "image/png",
       "hash": "proc:basica:Bricks051@1",
       "uri": "proc-e0be1ec67bc39e35.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-ef034ad9a0e106e7",
+      "mime": "image/png",
+      "hash": "proc:basica:Concrete034@1",
+      "uri": "proc-ef034ad9a0e106e7.png",
+      "colorSpace": "srgb"
+    },
+    {
+      "id": "proc-f4b987c3d12f19d4",
+      "mime": "image/png",
+      "hash": "proc:basica:WoodFloor043@1",
+      "uri": "proc-f4b987c3d12f19d4.png",
       "colorSpace": "srgb"
     }
   ],

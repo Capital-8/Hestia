@@ -157,6 +157,7 @@ function mapeamentoDoContrato(m: MaterialUnico): NonNullable<SceneMaterial['text
     rotationDeg: m.mapeamento.rotacaoGraus,
     offsetMeters: [m.mapeamento.deslocamentoM[0], m.mapeamento.deslocamentoM[1]],
     repeat: m.mapeamento.repetir,
+    ...(m.mapeamento.variacao ? { variation: true } : {}),
   };
 }
 

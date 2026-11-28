@@ -36,13 +36,15 @@ export interface MaterialGraficos {
   corte?: CamadasGraficas;
 }
 
-/** TODO(etapa futura): textura por imagem no 3D (imagem no zip, UV triplanar, escala real). Só os campos agora. */
+/** Textura de imagem com mapeamento em metros no mundo e opção anti-repetição (`variacao`). */
 export interface MaterialTextura {
   imagemId: string;
   escalaMetros: number;
   rotacao: number;
   deslocamento: [number, number];
   repetir: boolean;
+  /** Anti-repetição (stochastic tiling) no render; ausente/false = tiling regular (imagem de antes). */
+  variacao?: boolean;
 }
 
 export interface MaterialAparencia {
@@ -241,7 +243,14 @@ export function normalizarMaterial(m: Material): Material {
     const t = a.textura as Record<string, unknown> | undefined;
     if (t && typeof t === 'object' && typeof t.imagemId === 'string' && typeof t.escalaMetros === 'number' && t.escalaMetros > 0) {
       const d = Array.isArray(t.deslocamento) && t.deslocamento.length === 2 && t.deslocamento.every((x) => typeof x === 'number') ? (t.deslocamento as [number, number]) : ([0, 0] as [number, number]);
-      ap.textura = { imagemId: t.imagemId, escalaMetros: t.escalaMetros, rotacao: typeof t.rotacao === 'number' ? t.rotacao : 0, deslocamento: d, repetir: t.repetir !== false };
+      ap.textura = {
+        imagemId: t.imagemId,
+        escalaMetros: t.escalaMetros,
+        rotacao: typeof t.rotacao === 'number' && Number.isFinite(t.rotacao) ? t.rotacao : 0,
+        deslocamento: d,
+        repetir: t.repetir !== false,
+        ...(t.variacao === true ? { variacao: true } : {}),
+      };
     }
     // W55: os blocos aditivos também sobrevivem à carga (dado inválido é descartado, projeto não é recusado).
     const sheen = limpaSheen(a.sheen);

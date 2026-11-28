@@ -174,6 +174,17 @@ describe('normalizarMaterial', () => {
     );
     expect(n.aparencia).toBeUndefined();
   });
+
+  it('preserva textura.variacao apenas quando true (padrão ausente = sem impacto legado)', () => {
+    const sem = normalizarMaterial(
+      sujo({ aparencia: { textura: { imagemId: 'basica:Wood022', escalaMetros: 1.2, rotacao: 0, deslocamento: [0, 0], repetir: true, variacao: false } } }),
+    );
+    expect(sem.aparencia?.textura?.variacao).toBeUndefined();
+    const com = normalizarMaterial(
+      sujo({ aparencia: { textura: { imagemId: 'basica:Wood022', escalaMetros: 1.2, rotacao: 0, deslocamento: [0, 0], repetir: true, variacao: true } } }),
+    );
+    expect(com.aparencia?.textura?.variacao).toBe(true);
+  });
 });
 
 describe('migrateProject com material de blocos inválidos', () => {

@@ -7,6 +7,7 @@
  */
 
 import {
+  DEFAULT_PROJECT_RENDER_QUALITY,
   DEFAULT_RENDER_ATMOSPHERE,
   DEFAULT_RENDER_CLOUDS,
   DEFAULT_RENDER_EXPOSURE,
@@ -17,6 +18,7 @@ import {
   DEFAULT_RENDER_LIGHTING,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
+  DEFAULT_RENDER_TEXTURES,
   DEFAULT_RENDER_VOLUMETRIC,
   DEFAULT_RENDER_WIND,
   type ProjectRender,
@@ -30,13 +32,15 @@ import {
   type RenderLightingSettings,
   type RenderShadowsSettings,
   type RenderSunSettings,
+  type RenderTextureQuality,
+  type RenderTexturesSettings,
   type RenderVolumetricSettings,
   type RenderWindSettings,
 } from '@hestia/model';
 import { countChanged } from './reset.ts';
 
-/** Seções que passaram a gravar em `Project.render` (F2.7/W10a/W20b/W68). */
-export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'sun' | 'atmosphere' | 'lighting';
+/** Seções que passaram a gravar em `Project.render` (F2.7/W10a/W20b/W68/G-materiais). */
+export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'sun' | 'atmosphere' | 'lighting' | 'textures';
 
 export function shadowsPatch(patch: Partial<RenderShadowsSettings>): RenderDeepPartial<ProjectRender> {
   return { shadows: patch };
@@ -83,12 +87,23 @@ export function lightingPatch(patch: Partial<RenderLightingSettings>): RenderDee
   return { lighting: patch };
 }
 
+/** Patch da resolução máxima de texturas (`Project.render.quality.textures`). */
+export function qualityTexturesPatch(textures: RenderTextureQuality): RenderDeepPartial<ProjectRender> {
+  return { quality: { textures } };
+}
+
+/** Patch dos ajustes globais de textura (`Project.render.textures`). */
+export function texturesPatch(patch: Partial<RenderTexturesSettings>): RenderDeepPartial<ProjectRender> {
+  return { textures: patch };
+}
+
 /** Campos editáveis de cada seção, para a confirmação do reset (`UI §7.12`). */
 const SHADOWS_RESET_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_RESET_KEYS = ['mode', 'color', 'roughness'] as const;
 const EXPOSURE_RESET_KEYS = ['auto', 'mode', 'ev'] as const;
 const GRADE_RESET_KEYS = ['saturation', 'vignette', 'bloom', 'colorTemperature', 'colorTemperatureStrength'] as const;
 const LENS_RESET_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
+const TEXTURES_RESET_KEYS = ['normalStrength', 'antiTiling'] as const;
 const SUN_RESET_KEYS = ['timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset'] as const;
 const SUN_INTENSITY_RESET_KEYS = ['intensity'] as const;
 /** Céu e atmosfera: só o que o painel edita (a sombra de nuvem fica em Sombras). */
@@ -104,6 +119,8 @@ interface RenderSectionSlice {
   ground: RenderGroundSettings;
   lens?: RenderLensSettings;
   lighting?: RenderLightingSettings;
+  quality?: Pick<ProjectRender['quality'], 'textures'>;
+  textures?: RenderTexturesSettings;
   atmosphere: Pick<
     ProjectRender['atmosphere'],
     | 'exposure'
@@ -126,6 +143,13 @@ interface RenderSectionSlice {
 export function changedInProjectSection(render: RenderSectionSlice, section: RenderProjectSectionId): number {
   if (section === 'shadows') return countChanged(render.shadows, DEFAULT_RENDER_SHADOWS, SHADOWS_RESET_KEYS);
   if (section === 'ground') return countChanged(render.ground, DEFAULT_RENDER_GROUND, GROUND_RESET_KEYS);
+  if (section === 'textures') {
+    const qualityChanged =
+      (render.quality?.textures ?? DEFAULT_PROJECT_RENDER_QUALITY.textures) !== DEFAULT_PROJECT_RENDER_QUALITY.textures
+        ? 1
+        : 0;
+    return qualityChanged + countChanged(render.textures ?? DEFAULT_RENDER_TEXTURES, DEFAULT_RENDER_TEXTURES, TEXTURES_RESET_KEYS);
+  }
   if (section === 'sun') {
     return (
       countChanged(render.atmosphere, DEFAULT_RENDER_ATMOSPHERE, SUN_RESET_KEYS) +
@@ -160,6 +184,12 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
 export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPartial<ProjectRender> {
   if (section === 'shadows') return shadowsPatch({ ...DEFAULT_RENDER_SHADOWS });
   if (section === 'ground') return groundPatch({ ...DEFAULT_RENDER_GROUND });
+  if (section === 'textures') {
+    return {
+      quality: { textures: DEFAULT_PROJECT_RENDER_QUALITY.textures },
+      textures: { ...DEFAULT_RENDER_TEXTURES },
+    };
+  }
   if (section === 'sun') {
     return sunPatch({
       timeOfDay: DEFAULT_RENDER_ATMOSPHERE.timeOfDay,

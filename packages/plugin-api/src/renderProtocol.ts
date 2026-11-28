@@ -281,6 +281,14 @@ export interface LightingSettings {
   sunIntensity: number;
 }
 
+/** Ajustes globais de textura e relevo (aba Texturas); aditivo, ausente = normal 1 e anti-repetição desligada. */
+export interface TexturesSettings {
+  /** Multiplicador global da intensidade do mapa normal (`0…2`, padrão `1`). */
+  normalStrength: number;
+  /** Ativa variação anti-repetição (stochastic tiling) em materiais com textura repetida. */
+  antiTiling: boolean;
+}
+
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */
 export interface RenderSettings {
   version: 1;
@@ -292,6 +300,8 @@ export interface RenderSettings {
   lens?: LensSettings;
   /** Iluminação geral; ausente = padrões e hash anterior ao campo. */
   lighting?: LightingSettings;
+  /** Ajustes globais de textura; ausente = normalStrength 1, antiTiling false e hash anterior ao campo. */
+  textures?: TexturesSettings;
 }
 
 /** `render.settings.set` (host → plugin; `PROTOCOLO §3.5`). */

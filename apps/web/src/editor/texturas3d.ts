@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TEXTURAS_BASICAS_MAPAS } from '@hestia/model';
 import { mapasDaTextura, type MapaResolvido } from '@hestia/io';
 import { prepararMapa, type MapasTextura3D, type TexturasProvedor3D } from '@hestia/render';
 import { aoCarregarCatalogo, baseAtual, carregarCatalogo, catalogoEmCache, itemDoCatalogo } from './texturasOnline.ts';
@@ -41,8 +42,19 @@ export class TexturasApp3D implements TexturasProvedor3D {
       if (!id) return undefined;
       this.estados.set(imagemId, { fase: 'carregando' });
       const baseUrl = typeof import.meta.env?.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/';
-      const uri = `${baseUrl.replace(/\/+$/, '')}/texturas-basicas/${id}.webp`;
-      this.baixar(imagemId, [{ slot: 'color', textureId: `${id}:color`, caminho: uri, uri, mime: 'image/jpeg', hash: id }]);
+      const raiz = `${baseUrl.replace(/\/+$/, '')}/texturas-basicas`;
+      const uriCor = `${raiz}/${id}.webp`;
+      const mapas: MapaResolvido[] = [{ slot: 'color', textureId: `${id}:color`, caminho: uriCor, uri: uriCor, mime: 'image/jpeg', hash: id }];
+      const extras = TEXTURAS_BASICAS_MAPAS[id];
+      if (extras) {
+        const uriNormal = `${raiz}/${id}_NormalGL.webp`;
+        const uriRough = `${raiz}/${id}_Roughness.webp`;
+        mapas.push(
+          { slot: 'normal', textureId: `${id}:normal`, caminho: uriNormal, uri: uriNormal, mime: 'image/jpeg', hash: `${id}:n` },
+          { slot: 'roughness', textureId: `${id}:roughness`, caminho: uriRough, uri: uriRough, mime: 'image/jpeg', hash: `${id}:r` },
+        );
+      }
+      this.baixar(imagemId, mapas);
       return undefined;
     }
     const e = this.estados.get(imagemId);
@@ -92,7 +104,7 @@ export class TexturasApp3D implements TexturasProvedor3D {
           const slot = m.slot === 'color' ? 'cor' : m.slot === 'normal' ? 'normal' : 'rugosidade';
           pronto[slot] = prepararMapa(tex, slot === 'cor');
         } catch {
-          falhou = true;
+          if (m.slot === 'color') falhou = true;
         }
         fim();
       });

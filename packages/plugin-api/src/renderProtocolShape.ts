@@ -28,7 +28,7 @@ function mapArray(value: WireObject, key: string, clean: (child: unknown) => unk
 }
 
 const VEC3 = ['x', 'y', 'z'] as const;
-const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens', 'lighting'] as const;
+const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens', 'lighting', 'textures'] as const;
 const ATMOSPHERE_KEYS = [
   'timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset',
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade', 'volumetric',
@@ -49,6 +49,7 @@ const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
 const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
 const LIGHTING_KEYS = ['artificialIntensity', 'artificialEnabled', 'giIntensity', 'skyIntensity', 'sunIntensity'] as const;
+const TEXTURES_SETTINGS_KEYS = ['normalStrength', 'antiTiling'] as const;
 const VOLUMETRIC_KEYS = ['enabled', 'intensity'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
 const LIMIT_KEYS = ['maxEntities', 'maxTriangles', 'maxVerticesPerMesh', 'maxSnapshotBytes', 'maxDeltaBytes', 'maxTextureDim'] as const;
@@ -125,6 +126,12 @@ export function cleanRenderSettings(value: unknown): WireObject {
     lighting.skyIntensity ??= 1;
     lighting.sunIntensity ??= 1;
     out.lighting = lighting;
+  }
+  if (isObj(out.textures)) {
+    const textures = pick(out.textures, TEXTURES_SETTINGS_KEYS);
+    textures.normalStrength ??= 1;
+    textures.antiTiling ??= false;
+    out.textures = textures;
   }
   return out;
 }

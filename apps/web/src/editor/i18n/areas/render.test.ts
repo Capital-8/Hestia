@@ -37,6 +37,9 @@ const INVARIANTES: ReadonlySet<string> = new Set([
   'Lens flare — F7.',
   'EV {v}',
   '{width}×{height} · {aspect} · {preset} · {formats} · {samples} · {mp} MP',
+  '2K (2048 px)',
+  '4K (4096 px)',
+  '8K (8192 px)',
 ]);
 
 /** Cognatos aprovados (`lang/chave`): o idioma usa naturalmente a mesma palavra que o pt. */
@@ -68,6 +71,9 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   // Nuvens (W28) e deslizador: cognatos naturais no es, já no HEAD (não são textos sem tradução).
   'es/render.sky.clouds.auto', // "Clima automático"
   'es/render.undo.resetCloudAuto', // "Restaurar clima automático"
+  'es/render.section.textures', // "Texturas"
+  'es/render.textures.quality.auto', // "Automática"
+  'es/render.textures.variation.off', // "por material"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

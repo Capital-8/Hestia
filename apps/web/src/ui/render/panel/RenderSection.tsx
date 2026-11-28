@@ -32,9 +32,8 @@ export interface FutureSection {
   reason: keyof Dict;
 }
 
-/** Iluminação ganhou corpo na W68; Texturas segue sem corpo. */
+/** Iluminação ganhou corpo na W68 e Texturas em G-materiais: nenhuma seção futura restante. */
 export const FUTURE_SECTIONS: readonly FutureSection[] = [
-  { id: 'textures', title: 'render.future.textures.title', phase: 'F2', reason: 'render.future.textures.reason' },
 ];
 
 export interface RenderSectionProps {

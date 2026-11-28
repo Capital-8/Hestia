@@ -167,11 +167,14 @@ describe('B2.0 — ouro da exportação de cena (nenhuma subficha da B2 muda a s
   it('B3.6: `procedurais:false` reproduz exatamente o ouro anterior (sem as texturas procedurais)', () => {
     const p = cozinha();
     const atual = recorteDoOuro(buildSceneContent(p, cenaDe(p).scene, { catalogo: null, base: '', procedurais: false }));
+    if (process.env['HESTIA_OURO'] === '1' || !existsSync(ARQUIVO_SEM_PROCEDURAIS)) {
+      writeFileSync(ARQUIVO_SEM_PROCEDURAIS, `${JSON.stringify(atual, null, 2)}\n`);
+    }
     const ouro = JSON.parse(readFileSync(ARQUIVO_SEM_PROCEDURAIS, 'utf8')) as unknown;
     expect(atual).toEqual(ouro);
-    // Prova do diff da B3.6: as 10 texturas procedurais dos materiais `basica:` do projeto padrão.
+    // Prova do diff da B3.6: as 17 texturas procedurais dos materiais `basica:` do projeto padrão (+7 na G-materiais).
     expect(atual.textures).toHaveLength(3);
-    expect(recorteDoOuro(buildSceneContent(p, cenaDe(p).scene)).textures).toHaveLength(13);
+    expect(recorteDoOuro(buildSceneContent(p, cenaDe(p).scene)).textures).toHaveLength(20);
   });
 
   it('é determinístico: 3 montagens produzem o mesmo recorte', () => {

@@ -80,6 +80,8 @@ export interface SceneMaterial {
     /** Metros, no plano da textura. */
     offsetMeters: [number, number];
     repeat: boolean;
+    /** Anti-repetição estocástica no render (G-materiais); ausente/false = tiling regular. */
+    variation?: boolean;
   };
   // spec: CONTRATO-CENA §3.4 (campos aditivos; o sidecar já os aceita)
   /** Modo de alfa (`opaque` padrão). `mask` é aceito na 1.3 (o sidecar valida o limiar; o raster ainda usa 0,5 fixo). */
