@@ -594,6 +594,7 @@ mod tests {
             rotation_deg: 0.0,
             offset_meters: [0.0, 0.0],
             repeat: true,
+            ..Default::default()
         };
         let uv = texture_uv([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &mapping);
         assert!((uv[0] - 2.0).abs() < 1e-6, "u = {}", uv[0]);
@@ -608,6 +609,7 @@ mod tests {
             rotation_deg: 0.0,
             offset_meters: [0.25, 0.0],
             repeat: true,
+            ..Default::default()
         };
         // y = 1 m, z = 0 m: u = (1 + 0,25)·2 = 2,5; v = 0.
         let uv = texture_uv([9.0, 1.0, 0.0], [1.0, 0.0, 0.0], &mapping);

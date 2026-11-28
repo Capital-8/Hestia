@@ -205,6 +205,17 @@ export interface RenderLensSettings {
   motionBlur: number;
 }
 
+/**
+ * Ajustes globais de textura (aba Texturas; G-materiais): força do mapa normal e anti-repetição.
+ * Aditivo — ausente significa `normalStrength: 1`, `antiTiling: false` e `settingsHash` igual ao anterior.
+ */
+export interface RenderTexturesSettings {
+  /** Multiplicador global da intensidade do mapa normal (`0…2`, padrão `1`). */
+  normalStrength: number;
+  /** Variação anti-repetição (stochastic tiling) global para superfícies repetidas. */
+  antiTiling: boolean;
+}
+
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
 export interface RenderTextureMapping {
   scaleMeters: number;
@@ -273,6 +284,8 @@ export interface ProjectRender {
   materialOverrides: Record<Id, RenderMaterialOverride>;
   /** Lente de pós; ausente = desligada (arquivos antigos continuam válidos). */
   lens?: RenderLensSettings;
+  /** Ajustes globais de textura; ausente = normal 1 e anti-repetição desligada. */
+  textures?: RenderTexturesSettings;
   /** Vistas salvas da câmera do render (W28-C3); ausente = nenhuma. Fora do contrato do fio. */
   views?: RenderSavedView[];
 }
@@ -286,6 +299,8 @@ export interface RenderSettings {
   ground: RenderGroundSettings;
   /** Só entra no fio/hash quando o projeto tem `lens` (aditivo e retrocompatível). */
   lens?: RenderLensSettings;
+  /** Só entra no fio/hash quando o projeto tem `textures` (aditivo e retrocompatível). */
+  textures?: RenderTexturesSettings;
 }
 
 /** Qualidade que a sessão fornece (nunca vai para o arquivo). */
@@ -434,6 +449,10 @@ export const RENDER_LENS_LIMITS = {
 } as const;
 /** Valores usados quando o projeto liga o `lens` pela primeira vez (e pelo reset da Câmera). */
 export const DEFAULT_RENDER_LENS: RenderLensSettings = { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 };
+/** Faixas dos ajustes globais de textura (aba Texturas). */
+export const RENDER_TEXTURES_LIMITS = { normalStrengthMin: 0, normalStrengthMax: 2 } as const;
+/** Valores padrão usados ao editar a aba Texturas pela primeira vez (e no reset da seção). */
+export const DEFAULT_RENDER_TEXTURES: RenderTexturesSettings = { normalStrength: 1, antiTiling: false };
 export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
 export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
 
@@ -857,6 +876,28 @@ function normalizeLens(raw: unknown, path: string, ctx: NormalizeCtx): RenderLen
   return { ...raw, dofEnabled, focusDistance, aperture, motionBlur };
 }
 
+/**
+ * Ajustes globais de textura (aba Texturas; G-materiais). Ausente = `undefined` (não materializa
+ * o bloco em projetos antigos); presente e válido vira o objeto completo.
+ */
+function normalizeTextures(raw: unknown, path: string, ctx: NormalizeCtx): RenderTexturesSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  const normalStrength = numOf(
+    raw.normalStrength,
+    DEFAULT_RENDER_TEXTURES.normalStrength,
+    RENDER_TEXTURES_LIMITS.normalStrengthMin,
+    RENDER_TEXTURES_LIMITS.normalStrengthMax,
+    `${path}.normalStrength`,
+    ctx,
+  );
+  const antiTiling = boolOf(raw.antiTiling, DEFAULT_RENDER_TEXTURES.antiTiling, `${path}.antiTiling`, ctx);
+  return { ...raw, normalStrength, antiTiling };
+}
+
 function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): RenderFormat[] {
   if (raw === undefined) return [...DEFAULT_RENDER_OUTPUT.formats];
   if (Array.isArray(raw) && raw.length > 0) {
@@ -1002,6 +1043,9 @@ function normalizeRender(
   const lens = normalizeLens(raw.lens, 'render.lens', ctx);
   if (lens === undefined) delete out.lens;
   else out.lens = lens;
+  const textures = normalizeTextures(raw.textures, 'render.textures', ctx);
+  if (textures === undefined) delete out.textures;
+  else out.textures = textures;
   const views = normalizeSavedViews(raw.views, 'render.views', ctx, host, p);
   if (views === undefined) delete out.views;
   else out.views = views;
@@ -1256,6 +1300,13 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
       focusDistance: render.lens.focusDistance,
       aperture: render.lens.aperture,
       motionBlur: render.lens.motionBlur,
+    };
+  }
+  // Aditivo: sem `textures` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
+  if (render.textures !== undefined) {
+    settings.textures = {
+      normalStrength: render.textures.normalStrength,
+      antiTiling: render.textures.antiTiling,
     };
   }
   return settings;

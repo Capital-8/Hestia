@@ -33,6 +33,8 @@ export interface Mapeamento {
   rotacaoGraus: number;
   deslocamentoM: [number, number];
   repetir: boolean;
+  /** Anti-repetição estocástica por bloco/célula no render; ausente/false = tiling regular. */
+  variacao?: boolean;
 }
 
 export type Proveniencia = 'catalogo' | 'embutida' | 'procedural' | 'usuario' | 'cor-simples';
@@ -225,7 +227,14 @@ function texturaDoMaterial(m: Material): Pick<MaterialUnico, 'texturas' | 'mapea
   const fonte = fonteDaImagem(t.imagemId);
   return {
     texturas: { cor: { fonte } },
-    mapeamento: { modo: 'planar-mundo', sizeM: t.escalaMetros, rotacaoGraus: t.rotacao, deslocamentoM: [t.deslocamento[0], t.deslocamento[1]], repetir: t.repetir },
+    mapeamento: {
+      modo: 'planar-mundo',
+      sizeM: t.escalaMetros,
+      rotacaoGraus: t.rotacao,
+      deslocamentoM: [t.deslocamento[0], t.deslocamento[1]],
+      repetir: t.repetir,
+      ...(t.variacao === true ? { variacao: true } : {}),
+    },
     proveniencia: fonte.tipo === 'procedural' ? 'procedural' : 'catalogo',
   };
 }
@@ -313,6 +322,10 @@ function sobreMapeamento(base: Mapeamento, parcial: Partial<Mapeamento>): Mapeam
   if (finito(parcial.rotacaoGraus)) out.rotacaoGraus = parcial.rotacaoGraus;
   if (Array.isArray(parcial.deslocamentoM) && parcial.deslocamentoM.length === 2 && parcial.deslocamentoM.every(finito)) out.deslocamentoM = [parcial.deslocamentoM[0]!, parcial.deslocamentoM[1]!];
   if (typeof parcial.repetir === 'boolean') out.repetir = parcial.repetir;
+  if (typeof parcial.variacao === 'boolean') {
+    if (parcial.variacao) out.variacao = true;
+    else delete out.variacao;
+  }
   return out;
 }
 

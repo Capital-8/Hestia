@@ -106,6 +106,7 @@ fn with_extra_collections(snapshot: &SceneSnapshot) -> SceneSnapshot {
         rotation_deg: 30.0,
         offset_meters: [1.0, -2.0],
         repeat: false,
+        ..Default::default()
     };
     out.materials.push(material);
 

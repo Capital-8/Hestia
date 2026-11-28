@@ -54,14 +54,19 @@ export function receitaDoHashProvisorio(hash: string): { receita: string; versao
 }
 
 /** `SceneTexture` provisória de uma receita procedural: o armazém troca `uri`/`hash` pelos bytes gravados. */
-export function texturaProcedural(receita: string): SceneTexture {
-  // spec: CONTRATO-CENA §3.5 (a textura procedural é sempre de cor: srgb)
+export function texturaProcedural(
+  receita: string,
+  colorSpace: 'srgb' | 'linear' = 'srgb',
+  normalConvention?: 'gl' | 'dx',
+): SceneTexture {
+  // spec: CONTRATO-CENA §3.5 (cor = srgb; mapas complementares locais = linear)
   return {
     id: idTexturaProcedural(receita),
     mime: 'image/png',
     hash: hashProvisorioDeProcedural(receita),
     uri: nomeTexturaProcedural(receita),
-    colorSpace: 'srgb',
+    colorSpace,
+    ...(normalConvention ? { normalConvention } : {}),
   };
 }
 
@@ -69,7 +74,13 @@ export function texturaProcedural(receita: string): SceneTexture {
 export function camposDaProcedural(receita: string, m: MapeamentoDaTextura): Pick<SceneMaterial, 'textures' | 'textureMapping'> {
   return {
     textures: [{ slot: 'color', textureId: idTexturaProcedural(receita) }],
-    textureMapping: { scaleMeters: m.escalaMetros, rotationDeg: m.rotacao, offsetMeters: [m.deslocamento[0], m.deslocamento[1]], repeat: m.repetir },
+    textureMapping: {
+      scaleMeters: m.escalaMetros,
+      rotationDeg: m.rotacao,
+      offsetMeters: [m.deslocamento[0], m.deslocamento[1]],
+      repeat: m.repetir,
+      ...(m.variacao ? { variation: true } : {}),
+    },
   };
 }
 
@@ -85,6 +96,7 @@ export interface MapeamentoDaTextura {
   rotacao: number;
   deslocamento: [number, number];
   repetir: boolean;
+  variacao?: boolean;
 }
 
 /** Campos de textura do `SceneMaterial` + as `SceneTexture` que eles referenciam. */
@@ -105,7 +117,13 @@ export function texturasDaImagem(imagemId: string, m: MapeamentoDaTextura, catal
   return {
     campos: {
       textures: mapas.map((x) => ({ slot: x.slot, textureId: x.textureId })),
-      textureMapping: { scaleMeters: m.escalaMetros, rotationDeg: m.rotacao, offsetMeters: [m.deslocamento[0], m.deslocamento[1]], repeat: m.repetir },
+      textureMapping: {
+        scaleMeters: m.escalaMetros,
+        rotationDeg: m.rotacao,
+        offsetMeters: [m.deslocamento[0], m.deslocamento[1]],
+        repeat: m.repetir,
+        ...(m.variacao ? { variation: true } : {}),
+      },
     },
     // spec: CONTRATO-CENA §3.5 (cor = srgb; normal e rugosidade = linear; NormalDX = convenção dx)
     texturas: mapas.map(

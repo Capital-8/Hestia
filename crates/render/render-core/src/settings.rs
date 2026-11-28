@@ -31,6 +31,10 @@ pub struct RenderSettings {
     /// o JSON canônico — logo o `settingsHash` — idêntico ao de antes do campo existir.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lens: Option<LensSettings>,
+    /// Ajustes globais de textura (aba Texturas; G-materiais). Aditivo: ausente = normal 1,
+    /// anti-repetição desligada e `settingsHash` idêntico ao de antes do campo existir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub textures: Option<TextureSettings>,
 }
 
 impl Default for RenderSettings {
@@ -42,6 +46,7 @@ impl Default for RenderSettings {
             shadows: Shadows::default(),
             ground: Ground::default(),
             lens: None,
+            textures: None,
         }
     }
 }
@@ -82,7 +87,16 @@ impl RenderSettings {
         if let Some(lens) = &self.lens {
             lens.validate(&mut push);
         }
+        if let Some(textures) = &self.textures {
+            textures.validate(&mut push);
+        }
         out
+    }
+
+    /// Ajustes globais efetivos de textura (padrão quando ausente no fio).
+    #[must_use]
+    pub fn effective_textures(&self) -> TextureSettings {
+        self.textures.clone().unwrap_or_default()
     }
 
     /// `true` quando a exposição já está fixada (modo manual) — a metade estática da regra de
@@ -173,6 +187,48 @@ impl LensSettings {
         }
         range("lens.aperture", self.aperture, APERTURE_MIN, APERTURE_MAX, push);
         range("lens.motionBlur", self.motion_blur, 0.0, 1.0, push);
+    }
+}
+
+/// Faixa de `textures.normalStrength` (0 = sem relevo … 2 = dobro).
+// spec: G-materiais §Objetivo.3 — intensidade global do relevo (normal) em 0..=2.
+pub const NORMAL_STRENGTH_MIN: f64 = 0.0;
+// spec: G-materiais §Objetivo.3 — intensidade máxima global do relevo (normal).
+pub const NORMAL_STRENGTH_MAX: f64 = 2.0;
+
+/// Ajustes globais de textura (aba Texturas; G-materiais). Só existe no fio quando o bloco
+/// `textures` é enviado; ausente = normal 1,0 e anti-repetição desligada.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextureSettings {
+    #[serde(default = "de_one")]
+    pub normal_strength: f64,
+    #[serde(default)]
+    pub anti_tiling: bool,
+}
+
+const fn de_one() -> f64 {
+    1.0
+}
+
+impl Default for TextureSettings {
+    fn default() -> Self {
+        Self {
+            normal_strength: 1.0,
+            anti_tiling: false,
+        }
+    }
+}
+
+impl TextureSettings {
+    fn validate(&self, push: &mut dyn FnMut(&str, String)) {
+        range(
+            "textures.normalStrength",
+            self.normal_strength,
+            NORMAL_STRENGTH_MIN,
+            NORMAL_STRENGTH_MAX,
+            push,
+        );
     }
 }
 
@@ -1177,5 +1233,27 @@ mod tests {
         let first = settings.to_canonical_string();
         assert_eq!(settings.to_canonical_string(), first);
         assert_eq!(settings.to_canonical_string(), first);
+    }
+
+    #[test]
+    fn textures_e_aditivo_e_preserva_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.textures, None);
+        assert_eq!(settings.effective_textures(), TextureSettings { normal_strength: 1.0, anti_tiling: false });
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+        assert!(settings.to_wire_value().get("textures").is_none());
+        assert!(!settings.to_canonical_string().contains("\"textures\":{"));
+
+        let mut partial: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        partial["textures"] = serde_json::json!({ "antiTiling": true });
+        let partial = RenderSettings::from_json_str(&partial.to_string()).expect("textures parcial");
+        assert_eq!(partial.textures, Some(TextureSettings { normal_strength: 1.0, anti_tiling: true }));
+        assert_eq!(partial.validate(), Vec::new());
+        assert!(partial.to_canonical_string().contains("\"textures\":{\"antiTiling\":true,\"normalStrength\":1}"));
+        assert_ne!(partial.settings_hash(), LEGACY_HASH);
+
+        let mut bad = partial;
+        bad.textures.as_mut().expect("textures").normal_strength = 2.5;
+        assert!(bad.validate().iter().any(|issue| issue.field == "textures.normalStrength"));
     }
 }

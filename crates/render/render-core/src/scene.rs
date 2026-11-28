@@ -575,6 +575,13 @@ pub struct TextureMapping {
     pub offset_meters: [f32; 2],
     #[serde(default = "yes")]
     pub repeat: bool,
+    /// Anti-repetição estocástica (G-materiais); ausente/false mantém o fio antigo idêntico.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub variation: bool,
+}
+
+const fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 pub(crate) fn yes() -> bool {
@@ -588,6 +595,7 @@ impl Default for TextureMapping {
             rotation_deg: 0.0,
             offset_meters: [0.0, 0.0],
             repeat: true,
+            variation: false,
         }
     }
 }
