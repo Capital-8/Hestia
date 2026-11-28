@@ -301,6 +301,23 @@ export interface TexturesSettings {
   antiTiling: boolean;
 }
 
+/** Curva de mapeamento tonal (`aces` = atual; `agx` = fílmica AgX). */
+export type ToneCurve = 'aces' | 'agx';
+/** Look 3D LUT embutido (`neutral` = identidade). */
+export type ColorLook = 'neutral' | 'natural' | 'architectural' | 'warm' | 'cool';
+
+/** Aparência de foto (G-foto): aditivo, ausente = tudo desligado / ACES / Neutro e hash anterior preservado. */
+export interface PhotoSettings {
+  localTonemap: number;
+  autoWhiteBalance: boolean;
+  toneCurve: ToneCurve;
+  colorLook: ColorLook;
+  colorLookStrength: number;
+  filmGrain: number;
+  lensFlare: number;
+  chromaticAberration: number;
+}
+
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */
 export interface RenderSettings {
   version: 1;
@@ -314,6 +331,8 @@ export interface RenderSettings {
   lighting?: LightingSettings;
   /** Ajustes globais de textura; ausente = normalStrength 1, antiTiling false e hash anterior ao campo. */
   textures?: TexturesSettings;
+  /** Aparência de foto (G-foto); ausente = desligado/ACES/Neutro e hash anterior ao campo. */
+  photo?: PhotoSettings;
 }
 
 /** `render.settings.set` (host → plugin; `PROTOCOLO §3.5`). */

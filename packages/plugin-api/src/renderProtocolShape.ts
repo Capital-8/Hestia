@@ -28,7 +28,7 @@ function mapArray(value: WireObject, key: string, clean: (child: unknown) => unk
 }
 
 const VEC3 = ['x', 'y', 'z'] as const;
-const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens', 'lighting', 'textures'] as const;
+const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens', 'lighting', 'textures', 'photo'] as const;
 const ATMOSPHERE_KEYS = [
   'timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset',
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade', 'volumetric',
@@ -51,6 +51,16 @@ const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
 const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
 const LIGHTING_KEYS = ['artificialIntensity', 'artificialEnabled', 'giIntensity', 'skyIntensity', 'sunIntensity', 'lampBrightness', 'lampHalo'] as const;
 const TEXTURES_SETTINGS_KEYS = ['normalStrength', 'antiTiling'] as const;
+const PHOTO_KEYS = [
+  'localTonemap',
+  'autoWhiteBalance',
+  'toneCurve',
+  'colorLook',
+  'colorLookStrength',
+  'filmGrain',
+  'lensFlare',
+  'chromaticAberration',
+] as const;
 const VOLUMETRIC_KEYS = ['enabled', 'intensity'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
 const LIMIT_KEYS = ['maxEntities', 'maxTriangles', 'maxVerticesPerMesh', 'maxSnapshotBytes', 'maxDeltaBytes', 'maxTextureDim'] as const;
@@ -142,6 +152,18 @@ export function cleanRenderSettings(value: unknown): WireObject {
     textures.normalStrength ??= 1;
     textures.antiTiling ??= false;
     out.textures = textures;
+  }
+  if (isObj(out.photo)) {
+    const photo = pick(out.photo, PHOTO_KEYS);
+    photo.localTonemap ??= 0;
+    photo.autoWhiteBalance ??= false;
+    photo.toneCurve ??= 'aces';
+    photo.colorLook ??= 'neutral';
+    photo.colorLookStrength ??= 1;
+    photo.filmGrain ??= 0;
+    photo.lensFlare ??= 0;
+    photo.chromaticAberration ??= 0;
+    out.photo = photo;
   }
   return out;
 }

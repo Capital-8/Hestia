@@ -473,6 +473,58 @@ pub struct RenderSettings {
     /// Iluminação geral da cena (W68): ausente = multiplicadores 1 e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lighting: Option<LightingSettings>,
+    /// Aparência de foto (G-foto): tonemap local, AWB, AgX, looks 3D e efeitos de lente.
+    /// Aditivo: ausente = tudo desligado / ACES / Neutro e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoSettings>,
+}
+
+/// Curva de tonemap (`aces` = atual; `agx` = fílmica AgX).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToneCurve {
+    #[default]
+    Aces,
+    Agx,
+}
+
+/// Look 3D LUT embutido (`neutral` = identidade).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorLook {
+    #[default]
+    Neutral,
+    Natural,
+    Architectural,
+    Warm,
+    Cool,
+}
+
+/// Pós-processamento fotorrealista (`G-foto`, aba Imagem).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSettings {
+    #[serde(default)]
+    pub local_tonemap: f64,
+    #[serde(default)]
+    pub auto_white_balance: bool,
+    #[serde(default)]
+    pub tone_curve: ToneCurve,
+    #[serde(default)]
+    pub color_look: ColorLook,
+    #[serde(default = "default_photo_look_strength")]
+    pub color_look_strength: f64,
+    #[serde(default)]
+    pub film_grain: f64,
+    #[serde(default)]
+    pub lens_flare: f64,
+    #[serde(default)]
+    pub chromatic_aberration: f64,
+}
+
+// spec: G-foto §Parte A.3 — intensidade padrão do estilo 3D LUT em 0..=1.
+const fn default_photo_look_strength() -> f64 {
+    1.0
 }
 
 /// Ajustes gerais de iluminação da cena (W68). Os defaults de cada campo reproduzem o render
@@ -656,6 +708,13 @@ impl RenderSettings {
             range("lighting.giIntensity", lighting.gi_intensity, 0.0, 2.0)?;
             range("lighting.skyIntensity", lighting.sky_intensity, 0.0, 2.0)?;
             range("lighting.sunIntensity", lighting.sun_intensity, 0.0, 2.0)?;
+        }
+        if let Some(photo) = &self.photo {
+            range("photo.localTonemap", photo.local_tonemap, 0.0, 1.0)?;
+            range("photo.colorLookStrength", photo.color_look_strength, 0.0, 1.0)?;
+            range("photo.filmGrain", photo.film_grain, 0.0, 1.0)?;
+            range("photo.lensFlare", photo.lens_flare, 0.0, 1.0)?;
+            range("photo.chromaticAberration", photo.chromatic_aberration, 0.0, 1.0)?;
         }
         Ok(())
     }

@@ -5,8 +5,10 @@ import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_OUTPUT,
+  DEFAULT_RENDER_PHOTO,
   DEFAULT_RENDER_SESSION_QUALITY,
   DEFAULT_RENDER_SHARPNESS,
+  RECOMMENDED_RENDER_PHOTO,
   RENDER_WEB_LIMITS,
   SCHEMA_VERSION,
   canonicalJson,
@@ -672,5 +674,64 @@ describe('Project.render.quality.sharpness — nitidez adaptativa (W76)', () => 
     const p = withSharpness('on');
     expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.sharpness'))).toBe(true);
     expect(renderOf(p, HOST).quality).not.toHaveProperty('sharpness');
+  });
+});
+
+describe('Project.render.photo — aparência fotográfica (G-foto)', () => {
+  const withPhoto = (photo: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, photo };
+    return p;
+  };
+
+  it('ausente fica fora do fio e preserva o hash antigo', () => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1 };
+    const r = renderOf(p, HOST);
+    expect(r).not.toHaveProperty('photo');
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings).not.toHaveProperty('photo');
+    expect(canonicalJson(settings)).not.toContain('"photo"');
+    expect(renderSettingsHash(settings)).toBe(renderSettingsHash(base));
+    expect(DEFAULT_RENDER_PHOTO).toEqual({
+      localTonemap: 0,
+      autoWhiteBalance: false,
+      toneCurve: 'aces',
+      colorLook: 'neutral',
+      colorLookStrength: 1,
+      filmGrain: 0,
+      lensFlare: 0,
+      chromaticAberration: 0,
+    });
+  });
+
+  it('presente entra no fio e altera o hash canônico', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const p = withPhoto(RECOMMENDED_RENDER_PHOTO);
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.photo).toEqual(RECOMMENDED_RENDER_PHOTO);
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('normaliza campos inválidos para o padrão com aviso sem clamp', () => {
+    const p = withPhoto({
+      localTonemap: 1.5,
+      autoWhiteBalance: 'yes',
+      toneCurve: 'filmic',
+      colorLook: 'vintage',
+      colorLookStrength: -0.2,
+      filmGrain: 2,
+      lensFlare: -1,
+      chromaticAberration: 5,
+    });
+    const issues = renderIssues(p, HOST)
+      .filter((i) => i.code === 'render-field-invalid')
+      .map((i) => i.message);
+    expect(issues.some((m) => m.includes('render.photo.localTonemap'))).toBe(true);
+    expect(issues.some((m) => m.includes('render.photo.autoWhiteBalance'))).toBe(true);
+    expect(issues.some((m) => m.includes('render.photo.toneCurve'))).toBe(true);
+    expect(issues.some((m) => m.includes('render.photo.colorLook'))).toBe(true);
+    expect(renderOf(p, HOST).photo).toEqual(DEFAULT_RENDER_PHOTO);
   });
 });

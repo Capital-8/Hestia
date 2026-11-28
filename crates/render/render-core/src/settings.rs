@@ -39,6 +39,10 @@ pub struct RenderSettings {
     /// anti-repetição desligada e `settingsHash` idêntico ao de antes do campo existir.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub textures: Option<TextureSettings>,
+    /// Aparência de foto (G-foto): tonemap local, AWB, AgX, looks 3D e efeitos sutis de lente.
+    /// Aditivo: ausente = tudo desligado / ACES / Neutro, imagem idêntica e `settingsHash` antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoSettings>,
 }
 
 impl Default for RenderSettings {
@@ -52,6 +56,7 @@ impl Default for RenderSettings {
             lens: None,
             lighting: None,
             textures: None,
+            photo: None,
         }
     }
 }
@@ -97,6 +102,9 @@ impl RenderSettings {
         }
         if let Some(textures) = &self.textures {
             textures.validate(&mut push);
+        }
+        if let Some(photo) = &self.photo {
+            photo.validate(&mut push);
         }
         out
     }
@@ -162,6 +170,12 @@ impl RenderSettings {
     #[must_use]
     pub fn effective_textures(&self) -> TextureSettings {
         self.textures.clone().unwrap_or_default()
+    }
+
+    /// Ajustes efetivos de aparência fotográfica (padrão desligado/ACES/Neutro quando ausente).
+    #[must_use]
+    pub fn effective_photo(&self) -> PhotoSettings {
+        self.photo.clone().unwrap_or_default()
     }
 
     /// `true` quando a exposição já está fixada (modo manual) — a metade estática da regra de
@@ -389,6 +403,83 @@ impl LightingSettings {
         if let Some(lamp_halo) = self.lamp_halo {
             range("lighting.lampHalo", lamp_halo, 0.0, LAMP_HALO_MAX, push);
         }
+    }
+}
+
+/// Intensidade padrão do estilo 3D LUT (1 = peso cheio quando um look != Neutral é selecionado).
+// spec: G-foto §Parte A.3 — intensidade do look 3D em 0..=1.
+pub const PHOTO_LOOK_STRENGTH_DEFAULT: f64 = 1.0;
+
+/// Valor recomendado de tonemap local no preset fotorrealista (`0,5`).
+// spec: G-foto §Parte A.1 — padrão 0 (desligado) e recomendado 0,5 no preset.
+pub const PHOTO_LOCAL_TONEMAP_PRESET: f64 = 0.5;
+
+/// Curva de mapeamento tonal fílmico (`aces` = Hill atual; `agx` = Troy Sobotka AgX).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToneCurve {
+    #[default]
+    Aces,
+    Agx,
+}
+
+/// Estilo de cor por LUT 3D embutida (`neutral` = identidade).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorLook {
+    #[default]
+    Neutral,
+    Natural,
+    Architectural,
+    Warm,
+    Cool,
+}
+
+/// Pós-processamento fotorrealista (`G-foto`, aba Imagem). Aditivo: ausente = tudo desligado,
+/// `aces`, look `neutral` — saída idêntica bit a bit à anterior e `settingsHash` preservado.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSettings {
+    #[serde(default)]
+    pub local_tonemap: f64,
+    #[serde(default)]
+    pub auto_white_balance: bool,
+    #[serde(default)]
+    pub tone_curve: ToneCurve,
+    #[serde(default)]
+    pub color_look: ColorLook,
+    #[serde(default = "de_one")]
+    pub color_look_strength: f64,
+    #[serde(default)]
+    pub film_grain: f64,
+    #[serde(default)]
+    pub lens_flare: f64,
+    #[serde(default)]
+    pub chromatic_aberration: f64,
+}
+
+impl Default for PhotoSettings {
+    fn default() -> Self {
+        Self {
+            local_tonemap: 0.0,
+            auto_white_balance: false,
+            tone_curve: ToneCurve::Aces,
+            color_look: ColorLook::Neutral,
+            color_look_strength: PHOTO_LOOK_STRENGTH_DEFAULT,
+            film_grain: 0.0,
+            lens_flare: 0.0,
+            chromatic_aberration: 0.0,
+        }
+    }
+}
+
+impl PhotoSettings {
+    fn validate(&self, push: &mut dyn FnMut(&str, String)) {
+        range("photo.localTonemap", self.local_tonemap, 0.0, 1.0, push);
+        range("photo.colorLookStrength", self.color_look_strength, 0.0, 1.0, push);
+        range("photo.filmGrain", self.film_grain, 0.0, 1.0, push);
+        range("photo.lensFlare", self.lens_flare, 0.0, 1.0, push);
+        range("photo.chromaticAberration", self.chromatic_aberration, 0.0, 1.0, push);
     }
 }
 
@@ -1889,5 +1980,62 @@ mod tests {
         assert!(s.to_canonical_string().contains("\"maxLevel\":\"pathtrace\""));
         let decoded = RenderSettings::from_json_str(&s.to_canonical_string()).expect("roundtrip pathtrace");
         assert_eq!(decoded.quality.idle_refinement_max_level(), IdleRefinementLevel::Pathtrace);
+    }
+
+    #[test]
+    fn photo_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.photo, None);
+        assert_eq!(settings.effective_photo(), PhotoSettings::default());
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+        assert!(settings.to_wire_value().get("photo").is_none());
+        assert!(!settings.to_canonical_string().contains("\"photo\":"));
+        assert_eq!(settings.validate(), Vec::new());
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["photo"] = serde_json::json!({
+            "localTonemap": 0.5,
+            "autoWhiteBalance": true,
+            "toneCurve": "agx",
+            "colorLook": "architectural",
+            "colorLookStrength": 0.65,
+            "filmGrain": 0.08,
+            "lensFlare": 0.15,
+            "chromaticAberration": 0.12
+        });
+        let with_photo = RenderSettings::from_json_str(&value.to_string()).expect("photo presente");
+        let photo = with_photo.photo.as_ref().expect("bloco photo presente");
+        assert_eq!(photo.local_tonemap, 0.5);
+        assert!(photo.auto_white_balance);
+        assert_eq!(photo.tone_curve, ToneCurve::Agx);
+        assert_eq!(photo.color_look, ColorLook::Architectural);
+        assert_eq!(photo.color_look_strength, 0.65);
+        assert_eq!(photo.film_grain, 0.08);
+        assert_eq!(photo.lens_flare, 0.15);
+        assert_eq!(photo.chromatic_aberration, 0.12);
+        assert_eq!(with_photo.validate(), Vec::new());
+        assert_ne!(with_photo.settings_hash(), LEGACY_HASH);
+
+        // Objeto vazio completa com padrões seguros (desligado / ACES / Neutro).
+        let mut partial: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        partial["photo"] = serde_json::json!({});
+        let partial = RenderSettings::from_json_str(&partial.to_string()).expect("bloco vazio");
+        assert_eq!(partial.effective_photo(), PhotoSettings::default());
+        assert_eq!(partial.validate(), Vec::new());
+
+        // Faixas 0..1 são recusadas sem clamp.
+        let mut bad = with_photo;
+        bad.photo.as_mut().expect("photo").local_tonemap = 1.5;
+        bad.photo.as_mut().expect("photo").film_grain = -0.1;
+        bad.photo.as_mut().expect("photo").lens_flare = 2.0;
+        bad.photo.as_mut().expect("photo").chromatic_aberration = 1.1;
+        bad.photo.as_mut().expect("photo").color_look_strength = -0.5;
+        let issues = bad.validate();
+        let fields: Vec<&str> = issues.iter().map(|i| i.field.as_str()).collect();
+        assert!(fields.contains(&"photo.localTonemap"));
+        assert!(fields.contains(&"photo.colorLookStrength"));
+        assert!(fields.contains(&"photo.filmGrain"));
+        assert!(fields.contains(&"photo.lensFlare"));
+        assert!(fields.contains(&"photo.chromaticAberration"));
     }
 }

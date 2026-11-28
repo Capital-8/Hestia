@@ -285,6 +285,26 @@ export interface RenderTexturesSettings {
   antiTiling: boolean;
 }
 
+/** Curva de mapeamento tonal (`aces` = atual; `agx` = fílmica AgX). */
+export type RenderToneCurve = 'aces' | 'agx';
+/** Estilo por LUT 3D embutida (`neutral` = identidade). */
+export type RenderColorLook = 'neutral' | 'natural' | 'architectural' | 'warm' | 'cool';
+
+/**
+ * Aparência fotográfica (`G-foto`, aba Imagem): tonemap local HDR, AWB, AgX, looks 3D e lente sutil.
+ * Aditivo — ausente significa tudo desligado / ACES / Neutro, imagem idêntica à anterior e `settingsHash` preservado.
+ */
+export interface RenderPhotoSettings {
+  localTonemap: number;
+  autoWhiteBalance: boolean;
+  toneCurve: RenderToneCurve;
+  colorLook: RenderColorLook;
+  colorLookStrength: number;
+  filmGrain: number;
+  lensFlare: number;
+  chromaticAberration: number;
+}
+
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
 export interface RenderTextureMapping {
   scaleMeters: number;
@@ -357,6 +377,8 @@ export interface ProjectRender {
   lighting?: RenderLightingSettings;
   /** Ajustes globais de textura; ausente = normal 1 e anti-repetição desligada. */
   textures?: RenderTexturesSettings;
+  /** Aparência fotográfica (`G-foto`); ausente = desligado / ACES / Neutro e hash anterior. */
+  photo?: RenderPhotoSettings;
   /** Vistas salvas da câmera do render (W28-C3); ausente = nenhuma. Fora do contrato do fio. */
   views?: RenderSavedView[];
 }
@@ -374,6 +396,8 @@ export interface RenderSettings {
   lighting?: RenderLightingSettings;
   /** Só entra no fio/hash quando o projeto tem `textures` (aditivo e retrocompatível). */
   textures?: RenderTexturesSettings;
+  /** Só entra no fio/hash quando o projeto tem `photo` (aditivo e retrocompatível). */
+  photo?: RenderPhotoSettings;
 }
 
 /** Qualidade que a sessão fornece (nunca vai para o arquivo). */
@@ -576,6 +600,44 @@ export const RENDER_SHARPNESS_LIMITS = { strengthMin: 0, strengthMax: 1 } as con
 export const RENDER_TEXTURES_LIMITS = { normalStrengthMin: 0, normalStrengthMax: 2 } as const;
 /** Valores padrão usados ao editar a aba Texturas pela primeira vez (e no reset da seção). */
 export const DEFAULT_RENDER_TEXTURES: RenderTexturesSettings = { normalStrength: 1, antiTiling: false };
+/** Curvas tonais e estilos 3D LUT suportados na aba Imagem (`G-foto`). */
+export const RENDER_TONE_CURVES: readonly RenderToneCurve[] = ['aces', 'agx'];
+export const RENDER_COLOR_LOOKS: readonly RenderColorLook[] = ['neutral', 'natural', 'architectural', 'warm', 'cool'];
+/** Faixas dos controles da aba Imagem (`G-foto`), em `0…1` sem clamp. */
+export const RENDER_PHOTO_LIMITS = {
+  localTonemapMin: 0,
+  localTonemapMax: 1,
+  lookStrengthMin: 0,
+  lookStrengthMax: 1,
+  filmGrainMin: 0,
+  filmGrainMax: 1,
+  lensFlareMin: 0,
+  lensFlareMax: 1,
+  chromaticAberrationMin: 0,
+  chromaticAberrationMax: 1,
+} as const;
+/** Padrão neutro (`G-foto`): tudo desligado / ACES / Neutro, saída idêntica à anterior. */
+export const DEFAULT_RENDER_PHOTO: RenderPhotoSettings = {
+  localTonemap: 0,
+  autoWhiteBalance: false,
+  toneCurve: 'aces',
+  colorLook: 'neutral',
+  colorLookStrength: 1,
+  filmGrain: 0,
+  lensFlare: 0,
+  chromaticAberration: 0,
+};
+/** Preset fotorrealista recomendado (`G-foto`): tonemap local 0,5, AWB, AgX, estilo Arquitetura e lente sutil. */
+export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
+  localTonemap: 0.5,
+  autoWhiteBalance: true,
+  toneCurve: 'agx',
+  colorLook: 'architectural',
+  colorLookStrength: 0.65,
+  filmGrain: 0.08,
+  lensFlare: 0.15,
+  chromaticAberration: 0.12,
+};
 export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
 export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
 
@@ -1151,6 +1213,64 @@ function normalizeTextures(raw: unknown, path: string, ctx: NormalizeCtx): Rende
   return { ...raw, normalStrength, antiTiling };
 }
 
+/**
+ * Aparência fotográfica (`G-foto`): ausente = `undefined` (não materializa em projetos antigos
+ * e preserva o `settingsHash`).
+ */
+function normalizePhoto(raw: unknown, path: string, ctx: NormalizeCtx): RenderPhotoSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  return {
+    ...raw,
+    localTonemap: numOf(
+      raw.localTonemap,
+      DEFAULT_RENDER_PHOTO.localTonemap,
+      RENDER_PHOTO_LIMITS.localTonemapMin,
+      RENDER_PHOTO_LIMITS.localTonemapMax,
+      `${path}.localTonemap`,
+      ctx,
+    ),
+    autoWhiteBalance: boolOf(raw.autoWhiteBalance, DEFAULT_RENDER_PHOTO.autoWhiteBalance, `${path}.autoWhiteBalance`, ctx),
+    toneCurve: enumOf(raw.toneCurve, RENDER_TONE_CURVES, DEFAULT_RENDER_PHOTO.toneCurve, `${path}.toneCurve`, ctx),
+    colorLook: enumOf(raw.colorLook, RENDER_COLOR_LOOKS, DEFAULT_RENDER_PHOTO.colorLook, `${path}.colorLook`, ctx),
+    colorLookStrength: numOf(
+      raw.colorLookStrength,
+      DEFAULT_RENDER_PHOTO.colorLookStrength,
+      RENDER_PHOTO_LIMITS.lookStrengthMin,
+      RENDER_PHOTO_LIMITS.lookStrengthMax,
+      `${path}.colorLookStrength`,
+      ctx,
+    ),
+    filmGrain: numOf(
+      raw.filmGrain,
+      DEFAULT_RENDER_PHOTO.filmGrain,
+      RENDER_PHOTO_LIMITS.filmGrainMin,
+      RENDER_PHOTO_LIMITS.filmGrainMax,
+      `${path}.filmGrain`,
+      ctx,
+    ),
+    lensFlare: numOf(
+      raw.lensFlare,
+      DEFAULT_RENDER_PHOTO.lensFlare,
+      RENDER_PHOTO_LIMITS.lensFlareMin,
+      RENDER_PHOTO_LIMITS.lensFlareMax,
+      `${path}.lensFlare`,
+      ctx,
+    ),
+    chromaticAberration: numOf(
+      raw.chromaticAberration,
+      DEFAULT_RENDER_PHOTO.chromaticAberration,
+      RENDER_PHOTO_LIMITS.chromaticAberrationMin,
+      RENDER_PHOTO_LIMITS.chromaticAberrationMax,
+      `${path}.chromaticAberration`,
+      ctx,
+    ),
+  };
+}
+
 function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): RenderFormat[] {
   if (raw === undefined) return [...DEFAULT_RENDER_OUTPUT.formats];
   if (Array.isArray(raw) && raw.length > 0) {
@@ -1303,6 +1423,9 @@ function normalizeRender(
   const textures = normalizeTextures(raw.textures, 'render.textures', ctx);
   if (textures === undefined) delete out.textures;
   else out.textures = textures;
+  const photo = normalizePhoto(raw.photo, 'render.photo', ctx);
+  if (photo === undefined) delete out.photo;
+  else out.photo = photo;
   const views = normalizeSavedViews(raw.views, 'render.views', ctx, host, p);
   if (views === undefined) delete out.views;
   else out.views = views;
@@ -1599,6 +1722,19 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
     settings.textures = {
       normalStrength: render.textures.normalStrength,
       antiTiling: render.textures.antiTiling,
+    };
+  }
+  // Aditivo (`G-foto`): sem `photo` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
+  if (render.photo !== undefined) {
+    settings.photo = {
+      localTonemap: render.photo.localTonemap,
+      autoWhiteBalance: render.photo.autoWhiteBalance,
+      toneCurve: render.photo.toneCurve,
+      colorLook: render.photo.colorLook,
+      colorLookStrength: render.photo.colorLookStrength,
+      filmGrain: render.photo.filmGrain,
+      lensFlare: render.photo.lensFlare,
+      chromaticAberration: render.photo.chromaticAberration,
     };
   }
   return settings;
