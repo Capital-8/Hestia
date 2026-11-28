@@ -12,7 +12,8 @@
     "quality": { "$ref": "#/$defs/quality" },
     "shadows": { "$ref": "#/$defs/shadows" },
     "ground": { "$ref": "#/$defs/ground" },
-    "lens": { "$ref": "#/$defs/lens" }
+    "lens": { "$ref": "#/$defs/lens" },
+    "lighting": { "$ref": "#/$defs/lighting" }
   },
   "$defs": {
     "atmosphere": {
@@ -177,6 +178,19 @@
         },
         "aperture": { "type": "number", "minimum": 1, "maximum": 32, "default": 5.6 },
         "motionBlur": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
+      }
+    },
+    "lighting": {
+      "type": "object",
+      "description": "Ajustes gerais de iluminação da cena (W68, aditivo): ausente = multiplicadores 1 e settingsHash inalterado.",
+      "required": ["artificialIntensity", "artificialEnabled", "giIntensity", "skyIntensity", "sunIntensity"],
+      "additionalProperties": true,
+      "properties": {
+        "artificialIntensity": { "type": "number", "minimum": 0, "maximum": 4, "default": 1 },
+        "artificialEnabled": { "type": "boolean", "default": true },
+        "giIntensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 },
+        "skyIntensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 },
+        "sunIntensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 }
       }
     }
   }

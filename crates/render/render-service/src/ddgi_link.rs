@@ -57,6 +57,9 @@ pub struct DdgiSceneLighting<'a> {
     pub sky: &'a SkyParams,
     pub night: f32,
     pub ambient_strength: f32,
+    /// Multiplicador global da luz rebatida (W68; `1` = comportamento anterior).
+    // spec: ficha W68 §"Campos novos" — `lighting.giIntensity`.
+    pub gi_scale: f32,
     pub point_light_count: u32,
     pub ground_enabled: bool,
     pub ground_color: [f32; 3],
@@ -224,6 +227,7 @@ impl DdgiLink {
             ground_enabled: info.ground_enabled,
             ground_color: info.ground_color,
             night_boost: info.night * (LIGHT_NIGHT_BOOST - 1.0),
+            gi_scale: info.gi_scale,
         }
     }
 

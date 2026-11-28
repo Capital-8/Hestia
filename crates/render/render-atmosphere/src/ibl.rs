@@ -59,6 +59,12 @@ impl SkyIblKey {
     /// Assinatura FNV-1a dos bits da direção do sol (normalizada; vetor nulo cai no zênite).
     #[must_use]
     pub fn from_sun(sun_direction: [f32; 3]) -> Self {
+        Self::from_sun_scaled(sun_direction, 1.0)
+    }
+
+    /// Mesma assinatura, incluindo a escala do céu (W68): mudar `skyIntensity` recaptura o IBL.
+    #[must_use]
+    pub fn from_sun_scaled(sun_direction: [f32; 3], sky_scale: f32) -> Self {
         let len = (sun_direction[0] * sun_direction[0] + sun_direction[1] * sun_direction[1] + sun_direction[2] * sun_direction[2]).sqrt();
         let dir = if len > 1e-12 {
             [sun_direction[0] / len, sun_direction[1] / len, sun_direction[2] / len]
@@ -70,6 +76,9 @@ impl SkyIblKey {
             for byte in value.to_bits().to_le_bytes() {
                 hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
             }
+        }
+        for byte in sky_scale.to_bits().to_le_bytes() {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
         }
         Self(hash)
     }
@@ -784,5 +793,8 @@ mod tests {
         // Vetor nulo cai no zênite; a chave é finita e estável.
         assert_eq!(SkyIblKey::from_sun([0.0, 0.0, 0.0]), SkyIblKey::from_sun([0.0, 0.0, 2.0]));
         assert_ne!(a.value(), 0);
+        // W68: a escala do céu entra na chave para o IBL recapturar quando o painel muda.
+        assert_eq!(a, SkyIblKey::from_sun_scaled(sun, 1.0));
+        assert_ne!(a, SkyIblKey::from_sun_scaled(sun, 2.0));
     }
 }

@@ -205,6 +205,24 @@ export interface RenderLensSettings {
   motionBlur: number;
 }
 
+/**
+ * Ajustes GERAIS de iluminação da cena (ficha W68). Aditivo no contrato: o bloco ausente vale os
+ * padrões abaixo (render idêntico ao anterior) e não entra no `settingsHash`; presente, a projeção
+ * leva os cinco campos completos. Não altera o projeto elétrico (tipos/instâncias).
+ */
+export interface RenderLightingSettings {
+  /** Multiplicador global das luminárias (0…4); `1` = fluxo do projeto. */
+  artificialIntensity: number;
+  /** `false` apaga todas as luminárias (equivale ao multiplicador 0). */
+  artificialEnabled: boolean;
+  /** Multiplicador da luz rebatida/DDGI (0…2). */
+  giIntensity: number;
+  /** Multiplicador do céu e do ambiente/IBL (0…2). */
+  skyIntensity: number;
+  /** Multiplicador do termo do sol (0…2). */
+  sunIntensity: number;
+}
+
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
 export interface RenderTextureMapping {
   scaleMeters: number;
@@ -273,6 +291,8 @@ export interface ProjectRender {
   materialOverrides: Record<Id, RenderMaterialOverride>;
   /** Lente de pós; ausente = desligada (arquivos antigos continuam válidos). */
   lens?: RenderLensSettings;
+  /** Ajustes gerais de iluminação (W68); ausente = padrões e hash anterior. */
+  lighting?: RenderLightingSettings;
   /** Vistas salvas da câmera do render (W28-C3); ausente = nenhuma. Fora do contrato do fio. */
   views?: RenderSavedView[];
 }
@@ -286,6 +306,8 @@ export interface RenderSettings {
   ground: RenderGroundSettings;
   /** Só entra no fio/hash quando o projeto tem `lens` (aditivo e retrocompatível). */
   lens?: RenderLensSettings;
+  /** Só entra no fio/hash quando o projeto tem `lighting` (aditivo e retrocompatível). */
+  lighting?: RenderLightingSettings;
 }
 
 /** Qualidade que a sessão fornece (nunca vai para o arquivo). */
@@ -434,6 +456,28 @@ export const RENDER_LENS_LIMITS = {
 } as const;
 /** Valores usados quando o projeto liga o `lens` pela primeira vez (e pelo reset da Câmera). */
 export const DEFAULT_RENDER_LENS: RenderLensSettings = { dofEnabled: false, focusDistance: 10, aperture: 5.6, motionBlur: 0 };
+/**
+ * Ajustes gerais de iluminação (W68): todos em `1` (e artificiais ligadas) reproduzem exatamente o
+ * render anterior. O bloco só é materializado quando o usuário toca num campo ou o reset o grava.
+ */
+export const DEFAULT_RENDER_LIGHTING: RenderLightingSettings = {
+  artificialIntensity: 1,
+  artificialEnabled: true,
+  giIntensity: 1,
+  skyIntensity: 1,
+  sunIntensity: 1,
+};
+/** Faixas da iluminação geral (W68); o painel e a normalização usam as mesmas sem clamp. */
+export const RENDER_LIGHTING_LIMITS = {
+  artificialIntensityMin: 0,
+  artificialIntensityMax: 4,
+  giIntensityMin: 0,
+  giIntensityMax: 2,
+  skyIntensityMin: 0,
+  skyIntensityMax: 2,
+  sunIntensityMin: 0,
+  sunIntensityMax: 2,
+} as const;
 export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
 export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
 
@@ -857,6 +901,54 @@ function normalizeLens(raw: unknown, path: string, ctx: NormalizeCtx): RenderLen
   return { ...raw, dofEnabled, focusDistance, aperture, motionBlur };
 }
 
+/**
+ * Ajustes gerais de iluminação (W68). Ausente = `undefined` (arquivos antigos não materializam o
+ * bloco e o `settingsHash` não muda); presente vira o objeto completo com os padrões do schema.
+ */
+function normalizeLighting(raw: unknown, path: string, ctx: NormalizeCtx): RenderLightingSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  return {
+    ...raw,
+    artificialIntensity: numOf(
+      raw.artificialIntensity,
+      DEFAULT_RENDER_LIGHTING.artificialIntensity,
+      RENDER_LIGHTING_LIMITS.artificialIntensityMin,
+      RENDER_LIGHTING_LIMITS.artificialIntensityMax,
+      `${path}.artificialIntensity`,
+      ctx,
+    ),
+    artificialEnabled: boolOf(raw.artificialEnabled, DEFAULT_RENDER_LIGHTING.artificialEnabled, `${path}.artificialEnabled`, ctx),
+    giIntensity: numOf(
+      raw.giIntensity,
+      DEFAULT_RENDER_LIGHTING.giIntensity,
+      RENDER_LIGHTING_LIMITS.giIntensityMin,
+      RENDER_LIGHTING_LIMITS.giIntensityMax,
+      `${path}.giIntensity`,
+      ctx,
+    ),
+    skyIntensity: numOf(
+      raw.skyIntensity,
+      DEFAULT_RENDER_LIGHTING.skyIntensity,
+      RENDER_LIGHTING_LIMITS.skyIntensityMin,
+      RENDER_LIGHTING_LIMITS.skyIntensityMax,
+      `${path}.skyIntensity`,
+      ctx,
+    ),
+    sunIntensity: numOf(
+      raw.sunIntensity,
+      DEFAULT_RENDER_LIGHTING.sunIntensity,
+      RENDER_LIGHTING_LIMITS.sunIntensityMin,
+      RENDER_LIGHTING_LIMITS.sunIntensityMax,
+      `${path}.sunIntensity`,
+      ctx,
+    ),
+  };
+}
+
 function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): RenderFormat[] {
   if (raw === undefined) return [...DEFAULT_RENDER_OUTPUT.formats];
   if (Array.isArray(raw) && raw.length > 0) {
@@ -1002,6 +1094,10 @@ function normalizeRender(
   const lens = normalizeLens(raw.lens, 'render.lens', ctx);
   if (lens === undefined) delete out.lens;
   else out.lens = lens;
+  // `lighting` segue o mesmo critério aditivo da lente (W68): ausente não vira chave no bloco.
+  const lighting = normalizeLighting(raw.lighting, 'render.lighting', ctx);
+  if (lighting === undefined) delete out.lighting;
+  else out.lighting = lighting;
   const views = normalizeSavedViews(raw.views, 'render.views', ctx, host, p);
   if (views === undefined) delete out.views;
   else out.views = views;
@@ -1256,6 +1352,16 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
       focusDistance: render.lens.focusDistance,
       aperture: render.lens.aperture,
       motionBlur: render.lens.motionBlur,
+    };
+  }
+  // W68: mesmo critério da lente — ausente não entra no fio/hash.
+  if (render.lighting !== undefined) {
+    settings.lighting = {
+      artificialIntensity: render.lighting.artificialIntensity,
+      artificialEnabled: render.lighting.artificialEnabled,
+      giIntensity: render.lighting.giIntensity,
+      skyIntensity: render.lighting.skyIntensity,
+      sunIntensity: render.lighting.sunIntensity,
     };
   }
   return settings;

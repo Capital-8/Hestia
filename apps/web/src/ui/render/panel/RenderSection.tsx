@@ -24,7 +24,7 @@ export type RenderPanelSectionId =
 
 /** Seções que só ganham corpo em fases posteriores (`PLANO-F1 §1.3`). */
 export interface FutureSection {
-  id: Extract<RenderPanelSectionId, 'lighting' | 'textures'>;
+  id: Extract<RenderPanelSectionId, 'textures'>;
   /** Chave i18n do título (`render.future.*.title`). */
   title: keyof Dict;
   phase: 'F2' | 'F3';
@@ -32,9 +32,8 @@ export interface FutureSection {
   reason: keyof Dict;
 }
 
-/** Iluminação e Texturas ainda não têm corpo; Céu e atmosfera chegou na W20b. */
+/** Iluminação ganhou corpo na W68; Texturas segue sem corpo. */
 export const FUTURE_SECTIONS: readonly FutureSection[] = [
-  { id: 'lighting', title: 'render.future.lighting.title', phase: 'F3', reason: 'render.future.lighting.reason' },
   { id: 'textures', title: 'render.future.textures.title', phase: 'F2', reason: 'render.future.textures.reason' },
 ];
 

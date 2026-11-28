@@ -35,9 +35,11 @@ import { cameraInicial } from '../../render/camera/orbit.ts';
 import { cameraDaVista, removerVista, renomearVista, salvarVista, slotLivre, vistasDoProjeto } from '../../render/camera/vistas.ts';
 import { CenasLista } from './CenasLista.tsx';
 import { RenderStage, type RenderStageAcoes, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
-import { RenderPanel, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
+import { RenderPanel, type RenderPanelLuminarias, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
 import { sectionResetPatch } from './panel/projectSettings.ts';
+import { agruparLuminarias } from './panel/luminarias.ts';
+import { aplicarLuzDaInstancia } from '../componentFotometria.ts';
 import type { RenderPanelCapabilities } from './panel/OutputSection.tsx';
 import { GaleriaRender } from './galeria/GaleriaRender.tsx';
 import {
@@ -267,7 +269,15 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     return <GaleriaRender />;
   }
 
-  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere, localizacaoNaoDefinida: localizacaoNaoDefinida(projeto) };
+  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere, lens: render.lens, lighting: render.lighting, localizacaoNaoDefinida: localizacaoNaoDefinida(projeto) };
+  // W68: grupos de luminárias por tipo; o painel só recebe os ids e o chamador grava (W67).
+  const gruposLuminarias = agruparLuminarias(projeto);
+  const luminarias: RenderPanelLuminarias = {
+    grupos: gruposLuminarias,
+    onGrupoLuz: (ids, campo, valor) => {
+      aplicarLuzDaInstancia(editor.store, ids, campo, valor);
+    },
+  };
   const status = painelStatus ?? statusDoPainel(s.state, s.backend, mensagem);
   const capabilities = painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true };
   const ui: RenderPanelUiState = { advanced: s.panel.advanced, openSections: s.panel.openSections };
@@ -357,6 +367,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         capabilities={capabilities}
         ui={ui}
         readOnly={somenteLeitura}
+        luminarias={luminarias}
         onProject={onProject}
         onSession={onSession}
         onPreview={onPreview}

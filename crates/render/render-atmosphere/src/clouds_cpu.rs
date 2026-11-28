@@ -203,12 +203,16 @@ impl CloudLighting {
         let sky_top = crate::multiplo::irradiancia_indireta(top_km.max(0.0), mu_s);
         let sky_ground = crate::multiplo::irradiancia_indireta(0.0, mu_s);
         let direct_ground = crate::bruneton_cpu::direct_irradiance(0.0, mu_s);
+        // W68: o sol que ilumina as nuvens recebe `sunIntensity`; o céu entra pela escala da
+        // composição (`skyIntensity`), sem dupla contagem aqui.
+        // spec: ficha W68 §"Campos novos" — `lighting.sunIntensity`.
+        let sun_scale = f64::from(settings.sun_intensity());
         Self {
             sun_direction: sun,
-            sun_irradiance: direct.map(|value| (value * intensity) as f32),
+            sun_irradiance: direct.map(|value| (value * intensity * sun_scale) as f32),
             sky_irradiance: sky_base.map(|value| value as f32),
             sky_irradiance_top: sky_top.map(|value| value as f32),
-            ground_irradiance: [0, 1, 2].map(|c| (f64::from(ALBEDO_SOLO) * (direct_ground[c] * intensity + sky_ground[c])) as f32),
+            ground_irradiance: [0, 1, 2].map(|c| (f64::from(ALBEDO_SOLO) * (direct_ground[c] * intensity * sun_scale + sky_ground[c])) as f32),
         }
     }
 }

@@ -86,12 +86,31 @@ impl SkyParams {
             horizon[1] * 0.65 + zenith[1] * 0.35,
             horizon[2] * 0.65 + zenith[2] * 0.35,
         ];
-        Self {
+        let mut params = Self {
             sun_direction: [sun_direction.x, sun_direction.y, sun_direction.z],
             sun_color,
             zenith,
             horizon,
             irradiance,
+        };
+        // W68: multiplicadores gerais da cena. Padrão 1 mantém exatamente os valores de antes.
+        params.apply_lighting_scale(settings.sun_intensity(), settings.sky_intensity());
+        params
+    }
+
+    /// Multiplica o termo do sol e o ambiente do céu (IBL) pelos fatores gerais da cena (W68).
+    /// `sun_scale = 0` apaga o sol; `sky_scale = 0` apaga o céu/ambiente; `1` não altera nada.
+    // spec: ficha W68 §"Campos novos" — `lighting.sunIntensity` e `lighting.skyIntensity`.
+    pub fn apply_lighting_scale(&mut self, sun_scale: f32, sky_scale: f32) {
+        if sun_scale != 1.0 {
+            for channel in &mut self.sun_color {
+                *channel *= sun_scale;
+            }
+        }
+        if sky_scale != 1.0 {
+            for value in self.zenith.iter_mut().chain(self.horizon.iter_mut()).chain(self.irradiance.iter_mut()) {
+                *value *= sky_scale;
+            }
         }
     }
 
@@ -146,5 +165,35 @@ mod tests {
             assert!(sky.irradiance[channel] >= sky.zenith[channel]);
             assert!(sky.irradiance[channel] <= sky.horizon[channel]);
         }
+    }
+
+    #[test]
+    fn multiplicadores_de_sol_e_ceu_com_literais() {
+        let base = SkyParams {
+            sun_direction: [0.0, 0.0, 1.0],
+            sun_color: [2.0, 2.4, 2.2],
+            zenith: [0.2, 0.4, 0.8],
+            horizon: [0.6, 0.7, 0.9],
+            irradiance: [0.46, 0.595, 0.835],
+        };
+
+        let mut identidade = base;
+        identidade.apply_lighting_scale(1.0, 1.0);
+        assert_eq!(identidade, base, "padrão 1 = idêntico ao anterior");
+
+        let mut dobro = base;
+        dobro.apply_lighting_scale(2.0, 2.0);
+        assert_eq!(dobro.sun_color, [4.0, 4.8, 4.4], "2 dobra o sol");
+        assert_eq!(dobro.zenith, [0.4, 0.8, 1.6], "2 dobra o zênite");
+        assert_eq!(dobro.horizon, [1.2, 1.4, 1.8], "2 dobra o horizonte");
+        assert_eq!(dobro.irradiance, [0.92, 1.19, 1.67], "2 dobra a irradiância");
+
+        let mut apagado = base;
+        apagado.apply_lighting_scale(0.0, 0.0);
+        assert_eq!(apagado.sun_color, [0.0, 0.0, 0.0], "0 apaga o sol");
+        assert_eq!(apagado.zenith, [0.0, 0.0, 0.0], "0 apaga o céu");
+        assert_eq!(apagado.horizon, [0.0, 0.0, 0.0], "0 apaga o horizonte");
+        assert_eq!(apagado.irradiance, [0.0, 0.0, 0.0], "0 apaga o ambiente");
+        assert_eq!(apagado.sun_direction, base.sun_direction);
     }
 }

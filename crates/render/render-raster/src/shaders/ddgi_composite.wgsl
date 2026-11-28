@@ -271,5 +271,7 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let rough_spec_mix = 1.0 - (1.0 - roughness) * (1.0 - roughness);
     let f0_est = vec3<f32>(0.04) * (1.0 - metalness) + albedo * metalness;
     let rough_spec = f0_est * (0.35 * rough_spec_mix);
-    return vec4<f32>((albedo * (1.0 - metalness) + rough_spec) * irradiance * ao, 0.0);
+    // W68: multiplicador global da luz rebatida (`lighting.giIntensity`); 1 = comportamento anterior.
+    let gi_scale = ddgi.sky_horizon.w;
+    return vec4<f32>((albedo * (1.0 - metalness) + rough_spec) * irradiance * ao * gi_scale, 0.0);
 }
