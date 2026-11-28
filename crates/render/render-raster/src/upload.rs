@@ -808,7 +808,7 @@ mod tests {
         let cfg_emissive = MaterialUploadConfig { emissive_scale: 2.0, ..cfg };
         assert_ne!(
             base,
-            material_signature(Some(&material), cfg_emissive),
+            material_signature(Some(&material), cfg_emissive, ext),
             "mudar emissive_scale deve mudar a chave"
         );
 
