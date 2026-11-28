@@ -90,6 +90,8 @@ pub struct JobState {
     samples_done: Option<u64>,
     samples_total: Option<u64>,
     eta_ms: Option<u64>,
+    /// W75: etapa da preparação (`pipelines`/`clouds`/`gi`), limpa quando as amostras começam.
+    stage: Option<&'static str>,
 }
 
 impl JobState {
@@ -103,7 +105,19 @@ impl JobState {
             samples_done: None,
             samples_total: None,
             eta_ms: None,
+            stage: None,
         }
+    }
+
+    /// W75: etapa da preparação que o front traduz ("Preparando… (nuvens)"); `None` nas amostras.
+    #[must_use]
+    pub const fn stage(&self) -> Option<&'static str> {
+        self.stage
+    }
+
+    /// Troca a etapa sem mexer na fase nem na fração (W75).
+    pub fn set_stage(&mut self, stage: Option<&'static str>) {
+        self.stage = stage;
     }
 
     /// Amostras já acumuladas (W35a); `None` antes do primeiro quadro da captura.

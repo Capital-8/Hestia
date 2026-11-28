@@ -19,7 +19,7 @@ use render_protocol::render::{Backend, CapturePreset, JobDoneMsg, OutputFile, St
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Message, Phase, RenderSettings, StillRequest};
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
-use crate::frame_graph::{Frame, FrameError, FrameGraph};
+use crate::frame_graph::{CaptureAccumulation, CapturePrepStage, Frame, FrameError, FrameGraph};
 use crate::job::output::{write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::{CancelToken, LiveFrame, LiveOutput, StillError, StopToken};
@@ -63,6 +63,14 @@ pub struct CaptureTick {
     pub samples_total: Option<u32>,
 }
 
+/// W75: avanço dentro de uma etapa da preparação (0..1 na própria etapa).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CapturePrepTick {
+    pub stage: CapturePrepStage,
+    /// `0,0` no começo da etapa e `1,0` no fim; valores não finitos viram `0,0`.
+    pub progress: f64,
+}
+
 /// Tudo que a captura precisa além de cena/câmera/settings (W35a).
 pub struct CaptureControl<'a> {
     pub target: CaptureTarget,
@@ -71,6 +79,32 @@ pub struct CaptureControl<'a> {
     pub deadline_at: Option<Instant>,
     pub live: &'a LiveOutput,
     pub on_sample: &'a mut dyn FnMut(CaptureTick),
+    /// W75: etapas da preparação (pipelines, nuvens, luz indireta) antes da 1ª amostra.
+    pub on_prepare: &'a mut dyn FnMut(CapturePrepTick),
+}
+
+/// Faixa da fase `preparing` no still (W75): a preparação ocupa `0,08..0,20` e as amostras
+/// continuam de `0,20` a `0,86` como antes.
+// spec: ficha W75 (2026-11-28) — preparação termina onde a 1ª amostra começa (PROTOCOLO §5.3).
+pub const CAPTURE_PREP_START: f64 = 0.08;
+// spec: ficha W75 (2026-11-28) — pipelines (criação/compilação) ocupam 2 pontos percentuais.
+pub const CAPTURE_PREP_PIPELINES_END: f64 = 0.10;
+// spec: ficha W75 (2026-11-28) — nuvens ocupam 5 pontos percentuais (cache por direção).
+pub const CAPTURE_PREP_CLOUDS_END: f64 = 0.15;
+// spec: ficha W75 (2026-11-28) — luz indireta fecha a preparação em 0,20 (DDGI).
+pub const CAPTURE_PREP_GI_END: f64 = 0.20;
+
+/// Fração global (`JobState`) de um avanço de etapa. Pura: os literais dos testes vêm da tabela
+/// acima, não do código que a consome.
+#[must_use]
+pub fn prep_fraction(stage: CapturePrepStage, progress: f64) -> f64 {
+    let progress = if progress.is_finite() { progress.clamp(0.0, 1.0) } else { 0.0 };
+    let (start, end) = match stage {
+        CapturePrepStage::Pipelines => (CAPTURE_PREP_START, CAPTURE_PREP_PIPELINES_END),
+        CapturePrepStage::Clouds => (CAPTURE_PREP_PIPELINES_END, CAPTURE_PREP_CLOUDS_END),
+        CapturePrepStage::IndirectLight => (CAPTURE_PREP_CLOUDS_END, CAPTURE_PREP_GI_END),
+    };
+    start + (end - start) * progress
 }
 
 /// Intervalo mínimo entre quadros ao vivo no canal da prévia (≤ ~4 Hz, W35a).
@@ -92,6 +126,21 @@ pub trait StillRenderer {
         cancel: &CancelToken,
     ) -> Result<Frame, StillError>;
 
+    /// W75: prepara o grafo e os recursos da captura **antes** das amostras, relatando cada
+    /// etapa por [`CaptureControl::on_prepare`]. O default não faz nada: os dublês de teste que só
+    /// implementam [`Self::render`] continuam funcionando (a 1ª amostra apenas começa antes).
+    fn prepare_capture(
+        &mut self,
+        _width: u32,
+        _height: u32,
+        _scene: &SceneSnapshot,
+        _camera: &CoreCamera,
+        _settings: &CoreSettings,
+        _control: &mut CaptureControl<'_>,
+    ) -> Result<(), StillError> {
+        Ok(())
+    }
+
     /// Captura com alvo livre/até parar, prévia ao vivo e progresso por amostra (W35a).
     /// O default preserva os renderers de teste que só implementam [`Self::render`].
     fn render_capture(
@@ -108,27 +157,56 @@ pub trait StillRenderer {
 }
 
 /// Renderer real: um `FrameGraph` novo no tamanho pedido (o framebuffer da prévia nunca é lido).
-#[derive(Debug, Clone, Copy, Default)]
+/// W75: pode receber um grafo pré-aquecido pela sessão (recursos da captura já alocados), e a
+/// preparação (`prepare_capture`) é separada das amostras para o job publicar as etapas.
+#[derive(Default)]
 pub struct GpuStillRenderer {
     cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// W65: EV da auto-exposição que a prévia aplicava no clique; congelado no still.
     exposure_ev: Option<f32>,
+    /// W75: grafo criado em segundo plano na sessão; consumido uma vez na preparação.
+    warm_graph: Option<FrameGraph>,
+    /// Grafo em uso pela captura (criado aqui sem aquecimento, ou o pré-aquecido).
+    graph: Option<FrameGraph>,
+    /// Acumulação em andamento entre [`StillRenderer::prepare_capture`] e `render_capture`.
+    state: Option<CaptureAccumulation>,
+}
+
+impl std::fmt::Debug for GpuStillRenderer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("GpuStillRenderer")
+            .field("cloud_snapshot", &self.cloud_snapshot.is_some())
+            .field("exposure_ev", &self.exposure_ev)
+            .field("warm_graph", &self.warm_graph.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl GpuStillRenderer {
     /// Cria o renderer still opcionalmente alinhado ao instante de nuvens da prévia (W31 item 1).
     #[must_use]
     pub const fn new(cloud_snapshot: Option<CloudPreviewSnapshot>) -> Self {
-        Self {
-            cloud_snapshot,
-            exposure_ev: None,
-        }
+        Self::new_with_preview_and_graph(cloud_snapshot, None, None)
     }
 
     /// Como [`Self::new`], herdando também o EV da auto-exposição da prévia no clique (W65).
     #[must_use]
     pub const fn new_with_exposure_ev(cloud_snapshot: Option<CloudPreviewSnapshot>, exposure_ev: Option<f32>) -> Self {
-        Self { cloud_snapshot, exposure_ev }
+        Self::new_with_preview_and_graph(cloud_snapshot, exposure_ev, None)
+    }
+
+    /// W75: como [`Self::new_with_exposure_ev`], recebendo o grafo pré-aquecido da sessão. O grafo
+    /// já tem os pipelines compilados e o mapa de sombra/DDGI do plano de captura.
+    #[must_use]
+    pub const fn new_with_preview_and_graph(cloud_snapshot: Option<CloudPreviewSnapshot>, exposure_ev: Option<f32>, warm_graph: Option<FrameGraph>) -> Self {
+        Self {
+            cloud_snapshot,
+            exposure_ev,
+            warm_graph,
+            graph: None,
+            state: None,
+        }
     }
 }
 
@@ -143,6 +221,7 @@ impl StillRenderer for GpuStillRenderer {
         cancel: &CancelToken,
     ) -> Result<Frame, StillError> {
         let mut on_sample = |_tick: CaptureTick| {};
+        let mut on_prepare = |_tick: CapturePrepTick| {};
         let mut control = CaptureControl {
             target: CaptureTarget::Fixed(CAPTURE_JITTER_SAMPLES),
             cancel,
@@ -150,8 +229,57 @@ impl StillRenderer for GpuStillRenderer {
             deadline_at: None,
             live: &LiveOutput::default(),
             on_sample: &mut on_sample,
+            on_prepare: &mut on_prepare,
         };
         self.render_capture(width, height, scene, camera, settings, &mut control)
+    }
+
+    fn prepare_capture(
+        &mut self,
+        width: u32,
+        height: u32,
+        scene: &SceneSnapshot,
+        camera: &CoreCamera,
+        settings: &CoreSettings,
+        control: &mut CaptureControl<'_>,
+    ) -> Result<(), StillError> {
+        if self.state.is_some() {
+            return Ok(());
+        }
+        let cancel = control.cancel;
+        if cancel.is_cancelled() {
+            return Err(StillError::Cancelled);
+        }
+        (control.on_prepare)(CapturePrepTick {
+            stage: CapturePrepStage::Pipelines,
+            progress: 0.0,
+        });
+        let mut graph = match self.warm_graph.take() {
+            Some(mut graph) => {
+                // O grafo aquecido tem o tamanho da prévia; o still usa o do pedido.
+                graph.resize(width, height);
+                graph
+            }
+            None => FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?,
+        };
+        // W31: a captura usa o mesmo tempo/vento das nuvens exibido pela prévia no clique.
+        let snapshot = self.cloud_snapshot.or_else(|| graph.cloud_preview_snapshot());
+        graph.set_capture_cloud_snapshot(snapshot);
+        // W65: o EV vem do pedido (prévia no clique); sem ele, o grafo novo mede a 1ª amostra.
+        graph.set_capture_exposure_ev(self.exposure_ev);
+        (control.on_prepare)(CapturePrepTick {
+            stage: CapturePrepStage::Pipelines,
+            progress: 1.0,
+        });
+        let mut report = |stage: CapturePrepStage, progress: f64| {
+            (control.on_prepare)(CapturePrepTick { stage, progress });
+        };
+        let state = graph
+            .begin_capture_with_progress(scene, camera, settings, &|| cancel.is_cancelled(), &mut report)
+            .map_err(map_frame_error)?;
+        self.graph = Some(graph);
+        self.state = Some(state);
+        Ok(())
     }
 
     fn render_capture(
@@ -167,15 +295,14 @@ impl StillRenderer for GpuStillRenderer {
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
-        let mut graph = FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?;
-        // W31: a captura usa o mesmo tempo/vento das nuvens exibido pela prévia no clique.
-        let snapshot = self.cloud_snapshot.or_else(|| graph.cloud_preview_snapshot());
-        graph.set_capture_cloud_snapshot(snapshot);
-        // W65: o EV vem do pedido (prévia no clique); sem ele, o grafo novo mede a 1ª amostra.
-        graph.set_capture_exposure_ev(self.exposure_ev);
-        let mut state = graph
-            .begin_capture(scene, camera, settings, &|| cancel.is_cancelled())
-            .map_err(map_frame_error)?;
+        if self.state.is_none() {
+            self.prepare_capture(width, height, scene, camera, settings, control)?;
+        }
+        let mut graph = self.graph.take().ok_or_else(|| StillError::Internal("grafo da captura ausente".to_owned()))?;
+        let mut state = self
+            .state
+            .take()
+            .ok_or_else(|| StillError::Internal("acumulação da captura ausente".to_owned()))?;
         let geometry = Geometry::preview_1080p();
         let mut last_preview: Option<Instant> = None;
         let live = control.live;
@@ -204,7 +331,11 @@ impl StillRenderer for GpuStillRenderer {
                 on_sample(tick);
                 Ok(())
             },
-        )?;
+        );
+        // O grafo volta ao renderer (um novo `render` reusa os pipelines); a acumulação não.
+        self.graph = Some(graph);
+        self.state = None;
+        let frame = frame?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
@@ -429,11 +560,39 @@ pub fn run_still_with(
             return Err(StillError::Cancelled);
         }
 
-        // 2. `rendering`: alvo no tamanho do request (nunca o canvas da prévia). O número vem do
-        // pedido (`output.samples`/`untilStopped`); `CAPTURE_JITTER_SAMPLES` é só o default do auto.
-        enter(&mut state, JobPhase::Rendering, 0.20, progress)?;
+        // 2. `preparing` (W75): nuvens, luz indireta e pipelines rodam **antes** das amostras e
+        // relatam a própria fração. O 1º evento já saiu no início de `run_still_with`; a barra
+        // avança dentro de `0,08..0,20` em vez de ficar parada até a 1ª amostra.
+        enter(&mut state, JobPhase::Preparing, CAPTURE_PREP_START, progress)?;
         let capture_target = CaptureTarget::from_output(request.output.samples, request.output.until_stopped);
         let deadline_at = started.checked_add(deadline);
+        {
+            let mut on_prepare = |tick: CapturePrepTick| {
+                let fraction = prep_fraction(tick.stage, tick.progress);
+                let changed = fraction > state.fraction() || state.stage() != Some(tick.stage.as_str());
+                let _ = state.set_fraction(fraction);
+                state.set_stage(Some(tick.stage.as_str()));
+                if changed {
+                    progress(&state);
+                }
+            };
+            let mut nenhuma_amostra = |_tick: CaptureTick| {};
+            let mut control_prep = CaptureControl {
+                target: capture_target,
+                cancel,
+                stop,
+                deadline_at,
+                live,
+                on_sample: &mut nenhuma_amostra,
+                on_prepare: &mut on_prepare,
+            };
+            renderer.prepare_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control_prep)?;
+        }
+        state.set_stage(None);
+
+        // 3. `rendering`: alvo no tamanho do request (nunca o canvas da prévia). O número vem do
+        // pedido (`output.samples`/`untilStopped`); `CAPTURE_JITTER_SAMPLES` é só o default do auto.
+        enter(&mut state, JobPhase::Rendering, CAPTURE_PREP_GI_END, progress)?;
         let mut on_sample = |tick: CaptureTick| {
             let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
             let eta_ms = tick.samples_total.filter(|_| tick.samples_done > 0).map(|total| {
@@ -448,6 +607,7 @@ pub fn run_still_with(
             let _ = state.set_fraction(fraction.min(0.86));
             progress(&state);
         };
+        let mut ignora_preparo = |_tick: CapturePrepTick| {};
         let mut control = CaptureControl {
             target: capture_target,
             cancel,
@@ -455,6 +615,7 @@ pub fn run_still_with(
             deadline_at,
             live,
             on_sample: &mut on_sample,
+            on_prepare: &mut ignora_preparo,
         };
         let frame = renderer.render_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control)?;
         if frame.width != request.output.width || frame.height != request.output.height {
@@ -728,6 +889,130 @@ mod tests {
         assert_eq!(frame.stats.samples, 3);
         // (10+20+30)/3 = 20, sem incluir uma 4ª amostra.
         assert_eq!(frame.pixels[0], 20);
+    }
+
+    /// W75: a preparação ocupa a faixa literal `0,08..0,20`, antes da 1ª amostra.
+    #[test]
+    fn faixas_da_preparacao_sao_literais_e_monotonas() {
+        assert!((prep_fraction(CapturePrepStage::Pipelines, 0.0) - 0.08).abs() < 1e-12);
+        assert!((prep_fraction(CapturePrepStage::Pipelines, 1.0) - 0.10).abs() < 1e-12);
+        assert!((prep_fraction(CapturePrepStage::Clouds, 0.0) - 0.10).abs() < 1e-12);
+        assert!((prep_fraction(CapturePrepStage::Clouds, 0.5) - 0.125).abs() < 1e-12);
+        assert!((prep_fraction(CapturePrepStage::Clouds, 1.0) - 0.15).abs() < 1e-12);
+        assert!((prep_fraction(CapturePrepStage::IndirectLight, 0.5) - 0.175).abs() < 1e-12);
+        assert!((prep_fraction(CapturePrepStage::IndirectLight, 1.0) - 0.20).abs() < 1e-12);
+        // Fora de faixa e não finito não inventam fração acima da etapa.
+        assert!((prep_fraction(CapturePrepStage::Clouds, 2.0) - 0.15).abs() < 1e-12);
+        assert!((prep_fraction(CapturePrepStage::Clouds, f64::NAN) - 0.10).abs() < 1e-12);
+        assert_eq!(CAPTURE_PREP_START, 0.08);
+        assert_eq!(CAPTURE_PREP_GI_END, 0.20);
+    }
+
+    /// W75: com um preparo lento (300 ms) o 1º evento de progresso sai em ≤ 200 ms — antes do
+    /// trabalho pesado — e as etapas aparecem em ordem até a barra entrar nas amostras.
+    struct PreparoLento {
+        atraso: Duration,
+    }
+
+    impl StillRenderer for PreparoLento {
+        fn render(
+            &mut self,
+            _width: u32,
+            _height: u32,
+            _scene: &SceneSnapshot,
+            _camera: &CoreCamera,
+            _settings: &CoreSettings,
+            _cancel: &CancelToken,
+        ) -> Result<Frame, StillError> {
+            unreachable!("o teste usa prepare_capture/render_capture")
+        }
+
+        fn prepare_capture(
+            &mut self,
+            _width: u32,
+            _height: u32,
+            _scene: &SceneSnapshot,
+            _camera: &CoreCamera,
+            _settings: &CoreSettings,
+            control: &mut CaptureControl<'_>,
+        ) -> Result<(), StillError> {
+            std::thread::sleep(self.atraso);
+            for (stage, progress) in [
+                (CapturePrepStage::Pipelines, 0.0),
+                (CapturePrepStage::Pipelines, 1.0),
+                (CapturePrepStage::Clouds, 0.0),
+                (CapturePrepStage::Clouds, 0.5),
+                (CapturePrepStage::IndirectLight, 0.0),
+                (CapturePrepStage::IndirectLight, 1.0),
+            ] {
+                (control.on_prepare)(CapturePrepTick { stage, progress });
+            }
+            Ok(())
+        }
+
+        fn render_capture(
+            &mut self,
+            width: u32,
+            height: u32,
+            _scene: &SceneSnapshot,
+            _camera: &CoreCamera,
+            _settings: &CoreSettings,
+            control: &mut CaptureControl<'_>,
+        ) -> Result<Frame, StillError> {
+            for done in 1..=2 {
+                (control.on_sample)(CaptureTick {
+                    samples_done: done,
+                    samples_total: Some(2),
+                });
+            }
+            Ok(Frame::test(width, height, vec![9; (width as usize) * (height as usize) * 4]))
+        }
+    }
+
+    #[test]
+    fn primeiro_progresso_sai_antes_do_preparo_pesado_e_etapas_avancam() {
+        let (snapshot, _, _) = reference();
+        let dir = temp_dir("primeiro-progresso");
+        let request = request(&dir.display().to_string(), 2, false);
+        let policy = OutputPolicy::new([dir.clone()]);
+        let mut renderer = PreparoLento {
+            atraso: Duration::from_millis(300),
+        };
+        let inicio = Instant::now();
+        let mut primeiro: Option<Duration> = None;
+        let mut eventos: Vec<(String, f64, Option<&'static str>, Option<u64>)> = Vec::new();
+        let outcome = run_still_with(
+            &request,
+            &snapshot,
+            &policy,
+            &mut renderer,
+            &CancelToken::new(),
+            &StopToken::new(),
+            &LiveOutput::default(),
+            &mut |state| {
+                if primeiro.is_none() {
+                    primeiro = Some(inicio.elapsed());
+                }
+                eventos.push((state.phase().as_str().to_owned(), state.fraction(), state.stage(), state.samples_done()));
+            },
+        );
+        assert!(outcome.is_done(), "still grava normalmente");
+        let primeiro = primeiro.expect("ao menos um evento");
+        assert!(
+            primeiro <= Duration::from_millis(200),
+            "o 1º evento saiu em {primeiro:?}, depois do preparo pesado"
+        );
+        let etapas: Vec<&str> = eventos.iter().filter_map(|(_, _, stage, _)| *stage).collect();
+        assert_eq!(etapas, vec!["pipelines", "pipelines", "clouds", "clouds", "gi", "gi"]);
+        // Literais da tabela de faixas: o 1º evento de etapa é 0,08; o fim da preparação é 0,20.
+        let primeiro_stage = eventos.iter().find(|(_, _, stage, _)| stage.is_some()).expect("etapa");
+        assert!((primeiro_stage.1 - 0.08).abs() < 1e-12, "fração inicial da etapa: {}", primeiro_stage.1);
+        let ultimo_preparo = eventos.iter().rev().find(|(phase, _, _, _)| phase == "preparing").expect("preparo");
+        assert!((ultimo_preparo.1 - 0.20).abs() < 1e-12, "fim da preparação: {}", ultimo_preparo.1);
+        let primeira_amostra = eventos.iter().find(|(_, _, _, done)| *done == Some(1)).expect("amostra 1");
+        assert_eq!(primeira_amostra.0, "rendering");
+        assert_eq!(primeira_amostra.2, None, "amostras não carregam etapa");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -963,6 +963,10 @@ pub struct JobProgressMsg {
     pub eta_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub samples_done: Option<u64>,
+    /// W75: etapa da preparação que antecede as amostras (`pipelines | clouds | gi`). Aditivo:
+    /// backend antigo omite o campo e o front mostra só a fase; desconhecida é preservada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1234,5 +1238,45 @@ mod samples_tests {
         assert!(json.get("untilStopped").is_none());
         let json = serde_json::to_value(spec(64, true)).unwrap();
         assert_eq!(json["untilStopped"], true);
+    }
+
+    /// W75: `stage` é aditivo. O backend novo o envia quando presente; o antigo (sem o campo)
+    /// continua desserializando/montando a mesma mensagem.
+    #[test]
+    fn etapa_da_preparacao_e_aditiva_no_progresso() {
+        let envelope = Envelope { seq: None, id: None, re: None };
+        let novo = JobProgressMsg {
+            envelope: envelope.clone(),
+            job_id: "job_w75".to_owned(),
+            phase: Phase::new(Phase::PREPARING),
+            unit: None,
+            done: None,
+            total: None,
+            fraction: Some(0.125),
+            eta_ms: None,
+            samples_done: None,
+            stage: Some("clouds".to_owned()),
+            frame: None,
+            total_frames: None,
+            face: None,
+            strip: None,
+        };
+        novo.validate().unwrap();
+        let json = serde_json::to_value(&novo).unwrap();
+        assert_eq!(json["stage"], "clouds");
+        let voltou: JobProgressMsg = serde_json::from_value(json).unwrap();
+        assert_eq!(voltou.stage.as_deref(), Some("clouds"));
+
+        let antigo: JobProgressMsg = serde_json::from_value(serde_json::json!({
+            "t": "render.job.progress",
+            "jobId": "job_w75",
+            "phase": "rendering",
+            "fraction": 0.53,
+            "samplesDone": 1
+        }))
+        .unwrap();
+        assert_eq!(antigo.stage, None);
+        // Omitido no fio: um consumidor antigo não vê o campo.
+        assert!(serde_json::to_value(&antigo).unwrap().get("stage").is_none());
     }
 }

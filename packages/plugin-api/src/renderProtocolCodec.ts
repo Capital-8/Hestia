@@ -111,7 +111,7 @@ const NULLABLE_OPTIONALS: Record<string, readonly string[]> = {
     // `frame` fica de fora: o scan de pixels do Rust recusa a chave `frame` que não seja
     // numérica (`render.job.progress` só aceita `frame` numérico), então `frame:null` não é
     // ausência — é `image_payload_forbidden` nos dois lados.
-    'unit', 'done', 'total', 'fraction', 'etaMs', 'samplesDone', 'totalFrames', 'face', 'strip',
+    'unit', 'done', 'total', 'fraction', 'etaMs', 'samplesDone', 'stage', 'totalFrames', 'face', 'strip',
   ],
   'render.job.done': [
     'exposureEv',
