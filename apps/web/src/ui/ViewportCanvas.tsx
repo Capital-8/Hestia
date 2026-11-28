@@ -5,7 +5,7 @@ import { corposDoNivel, idDoProjetoDoPick, pegadaDoComponente, lerIdEsquadriaCor
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
 import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, sameView, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt } from '@hestia/render';
-import { findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, type Component, type Id, type Project } from '@hestia/model';
+import { findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project } from '@hestia/model';
 import { useShallow } from 'zustand/react/shallow';
 import { editor } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
@@ -34,7 +34,10 @@ import type { PaneId } from '../editor/panes.ts';
 /** Tolerância (m) para escolher a linha de cortina sob o cursor na 3D (metade de um montante, com folga). */
 const TOLERANCIA_SUB_3D = 0.08;
 import { consumirCameraPendente, registrarCena3D, registrarOrbita3D, registrarPreparoCena3D } from '../editor/vista3dAoVivo.ts';
+import { cameraOrbitaDaSalva, cameraSalvaDaOrbita, view3dViewIdAtivo } from '../editor/vista3dSalva.ts';
+import { gravarCameraDaVista3dAction } from '../editor/vista3dSalvaAcoes.ts';
 import { thinLinesOn } from '../editor/graphicsActions.ts';
+import { planViewIdDe } from '../editor/viewIdentity.ts';
 import { buildSectionFrame } from './SectionCanvas.tsx';
 import { cursorForView } from './cursor.ts';
 import { selecionarNivelNoClique } from './nivelPick3d.ts';
@@ -47,11 +50,14 @@ import { encerrarGesto, iniciarGesto, interacaoAtiva, marcarInteracao, msAteLibe
 import { criarMontagemVista3d, type Montagem3dProgressiva } from './montagem3dProgressiva.ts';
 import { QuadroPlanta } from './quadroPlanta.ts';
 import { medirQuadro, useContarCommitPerf, usePerfDaUrl } from '../debug/perf/index.ts';
+import { iniciarBenchOrbita, type ControleBenchOrbita } from '../debug/perf/bench.ts';
+import { lerModoBench, type ModoBench } from '../debug/perf/opcoes.ts';
 import { eventosDeSolta, gestosComShift, passouDoLimiar } from './planGestos.ts';
 import { Progresso3D } from './Progresso3D.tsx';
 import { ProgressoAbertura } from './ProgressoAbertura.tsx';
 import { registrarPreparo3d } from './preparo3d.ts';
 import { cliqueAdiadoInicial, decidirCliqueAdiado, type EstadoCliqueAdiado } from './cliqueAdiado.ts';
+import { criarCoalescedorDeDeltas, criarPedidoDeQuadro, memoizarVisibilidade, resumoDeVisibilidade, type AgendadorDeQuadro, type CoalescedorDeDeltas, type MemoDeVisibilidade, type PedidoDeQuadro } from './quadroRaf.ts';
 import { armarArrastoNoPonto, cancelarArrasto3d, cancelarArrastoComEsc, girarArrasto3d, girarComponentesSelecionados, moverArrastoNoPonto, ndcDoPonto, type ArrastoComponente3D } from './viewport/arrastoComponente3d.ts';
 import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/modoGizmo.ts';
 import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
@@ -90,6 +96,12 @@ interface DownAdiado {
 
 /** Rótulos vazios com referência fixa: a planta compara por identidade para não atualizar o estado à toa. */
 const NO_LABELS: LabelOp[] = [];
+
+/** Agendador dos gestos da vista: o mesmo `requestAnimationFrame` do desenho (WP-A1, ver `quadroRaf.ts`). */
+const AGENDADOR_RAF: AgendadorDeQuadro = {
+  agendar: (fn) => requestAnimationFrame(fn),
+  cancelar: (id) => cancelAnimationFrame(id),
+};
 
 /**
  * Rótulos do desenho do corte no zoom corrente (mm de papel → px), com cache por lista e zoom. É o equivalente do
@@ -210,6 +222,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
   const montagem = useRef<Montagem3dProgressiva | null>(null);
+  // WP-A0: bench de órbita (`?bench=orbit`, ver debug/perf/bench.ts). O modo é lido uma vez; sem o
+  // parâmetro nada aqui roda — `benchModo` fica null e o caminho de desenho é exatamente o de antes.
+  const benchModo = useRef<ModoBench>(lerModoBench(new URLSearchParams(typeof location === 'undefined' ? '' : location.search)));
+  const bench = useRef<ControleBenchOrbita | null>(null);
   // A prancha lê a câmera da MESMA vista 3D (decisão 0040) por `vista3dAoVivo`.
   useEffect(() => {
     const m = model.current;
@@ -235,6 +251,36 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     };
   }, [pane.isActive]);
   usePaneCameras(pane, model);
+  // Vista 3D salva: ao entrar, aplica a câmera guardada; ao sair (outra vista 3D ou outra aba), grava a câmera viva de
+  // volta na vista com `updateView3d`. Só o painel ativo grava: os demais são retratos da mesma vista.
+  const vista3dEmUso = useRef<{ ativa: boolean; id: Id | null }>({ ativa: false, id: null });
+  // Câmera do 3D padrão enquanto outra vista 3D está aberta (a órbita é uma só e é trocada ao entrar numa salva).
+  const camera3dPadrao = useRef<CameraDaPrevia | null>(null);
+  useEffect(() => {
+    const orbit = model.current.orbit;
+    const campos = pane.fields;
+    const agora = campos.view === '3d';
+    const idAgora = agora ? (campos.view3dViewId ?? null) : null;
+    const antes = vista3dEmUso.current;
+    const entrando = !antes.ativa || antes.id !== idAgora;
+    if (antes.ativa && entrando && isActiveRef.current) {
+      if (antes.id) gravarCameraDaVista3dAction(editor.store, antes.id, cameraSalvaDaOrbita(guardarCamera(orbit)));
+      else camera3dPadrao.current = guardarCamera(orbit);
+    }
+    if (agora && entrando) {
+      if (idAgora) {
+        const salva = view3dViewOf(editor.project, idAgora);
+        if (salva) {
+          restaurarCamera(orbit, cameraOrbitaDaSalva(salva.camera));
+          // A câmera da vista salva substitui o enquadramento automático da primeira abertura do 3D.
+          if (isActiveRef.current && !useUi.getState().seen3d) useUi.setState({ seen3d: true });
+        }
+      } else if (camera3dPadrao.current) {
+        restaurarCamera(orbit, camera3dPadrao.current);
+      }
+    }
+    vista3dEmUso.current = { ativa: agora, id: idAgora };
+  }, [pane.fields, isActiveRef]);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // Rótulos da planta e a vista deles: o estado só troca quando o conteúdo ou a vista muda (`publish`).
   const [labels, setLabels] = useState<LabelOp[]>(NO_LABELS);
@@ -270,6 +316,30 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const quadroRef = useRef<QuadroPlanta | null>(null); // provisório na hora, exato depois da pintura (quadroPlanta.ts)
   const shownLabels = useRef<LabelOp[]>(NO_LABELS);
   const shownView = useRef<Viewport | null>(null);
+  /** Último tamanho entregue à GPU: `setSize` só quando w, h ou dpr mudam (WP-A1). */
+  const ultimoTamanho = useRef({ w: 0, h: 0, dpr: 0 });
+  /** Visibilidade da vista memoizada (projeto + campos + `viewTemp`): fora isso não há o que recalcular (WP-A1). */
+  const visMemo = useRef<MemoDeVisibilidade<ReturnType<typeof visibilityOf>> | null>(null);
+
+  /** `visibilityOf` com memo: identidade do projeto, chave/campos da vista e identidade do `viewTemp` da vista. */
+  const visibilidadeDaVista = useCallback((p: Project, st: ReturnType<typeof useUi.getState>): ReturnType<typeof visibilityOf> => {
+    const key = visibilityKeyOf(st);
+    const memo = memoizarVisibilidade(
+      visMemo.current,
+      { projeto: p, campos: `${key ?? ''}|${resumoDeVisibilidade(st)}`, temp: key ? st.viewTemp[key] : undefined },
+      () => visibilityOf(p, st),
+    );
+    visMemo.current = memo;
+    return memo.valor;
+  }, []);
+
+  /** Entrega w/h/dpr à GPU só quando algum mudou: `setSize` do three.js realoca buffers e não é trabalho de quadro. */
+  const ajustarTamanhoGpu = useCallback((g: { gpu: GpuContext }, w: number, h: number, dpr: number): void => {
+    const u = ultimoTamanho.current;
+    if (u.w === w && u.h === h && u.dpr === dpr) return;
+    g.gpu.setSize(w, h, dpr);
+    ultimoTamanho.current = { w, h, dpr };
+  }, []);
 
   // Instrumentação de desempenho (Fase 0.2): só liga com `?perf=1`; sem o parâmetro não há medição nem overlay.
   // Os hooks rodam antes do boot para que o contexto criado em seguida já saia instrumentado.
@@ -296,6 +366,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       quadroRef.current?.invalidar();
       secDl.current = null;
       secLive.current = false;
+      // Contexto novo: o próximo quadro precisa mandar o tamanho de novo (WP-A1).
+      ultimoTamanho.current = { w: 0, h: 0, dpr: 0 };
     };
     const c = criarControladorGpu({
       host: el,
@@ -369,14 +441,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const darkRef = useRef(dark);
   darkRef.current = dark;
   const iniciarMontagem3d = useCallback((darkAgora: boolean, st: ReturnType<typeof useUi.getState>): boolean => {
-    const p = projetoDoPainel(editor.project, estiloDoPainelAgora(paneId), { kind: '3d' });
-    const vis = visibilityOf(p, st);
-    // Sombras e arestas são da vista 3D no projeto (decisão 0015 §1): a chave inclui a versão do projeto.
+    const p = projetoDoPainel(editor.project, estiloDoPainelAgora(paneId), { kind: '3d', viewId: view3dViewIdAtivo(st) ?? undefined });
+    const vis = visibilidadeDaVista(p, st);
+    // Sombras e arestas são da vista 3D ativa (padrão ou salva; decisão 0015 §1): a chave inclui a versão do projeto.
     const v3 = view3dOf(p);
     // A visibilidade temporária/Reveal não muda a versão do projeto: ela precisa entrar na chave para a cena
     // receber `hidden`/`revealed` (sem isto HH/RH mudavam o estado, mas o modelo continuava na tela).
-    const visKey = `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}`;
-    const key = `${editor.store.version}|${darkAgora}|${v3.shadows}|${v3.edges}|${v3.style}|${v3.background ?? ''}|${v3.openOpenings === true}|${v3.showLevels !== false}|${visKey}|${texturas3d.versao}`;
+    // O tom por categoria (disciplina de trabalho) também muda a cena: entra na chave para o mapa novo chegar à montagem.
+    const tonsKey = Object.entries(vis.toneCategories).sort(([a], [b]) => a.localeCompare(b)).map(([c, tom]) => `${c}:${tom}`).join(',');
+    const apsKey = JSON.stringify(vis.apresentacoes);
+    const visKey = `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}|${tonsKey}|${apsKey}`;
+    const key = `${editor.store.version}|${view3dViewIdAtivo(st) ?? ''}|${darkAgora}|${v3.shadows}|${v3.edges}|${v3.style}|${v3.background ?? ''}|${v3.openOpenings === true}|${v3.showLevels !== false}|${visKey}|${texturas3d.versao}`;
     if (key === modelKey.current) return false;
     modelKey.current = key;
     const m = model.current;
@@ -388,11 +463,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Os níveis entram em fatias (ver montagem3dProgressiva.ts): a tela não espera o projeto inteiro. Depois da
     // primeira montagem, `atualizar` só re-resolve os níveis que a edição alcançou — e nada no tema/visibilidade.
     montagem.current ??= criarMontagemVista3d(m, (id) => editor.resolved(id), (id) => editor.resolucaoPronta(id));
-    // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis.
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { __hestia3dMontagem: montagem.current });
-    montagem.current.atualizar(p, { edges: v3.edges, shadows: v3.shadows, dark: darkAgora, hidden: vis.hidden, revealed: vis.revealed }, st.levelId);
+    // Gancho de depuração (`?debug=1`): o e2e de perf espera `montados` chegar ao total de níveis. O autopreparo do
+    // bench (`?bench=orbit`, WP-A0) observa o mesmo gancho para saber a hora de soltar os 300 quadros.
+    if (typeof location !== 'undefined' && (new URLSearchParams(location.search).has('debug') || benchModo.current === 'orbit')) Object.assign(window, { __hestia3dMontagem: montagem.current });
+    montagem.current.atualizar(p, { edges: v3.edges, shadows: v3.shadows, dark: darkAgora, hidden: vis.hidden, revealed: vis.revealed, toneCategories: vis.toneCategories, apresentacoes: vis.apresentacoes }, st.levelId);
     return true;
-  }, [paneId]);
+  }, [paneId, visibilidadeDaVista]);
   // Kernel Rust carregado depois da primeira montagem: o que foi desenhado sem os guarda-corpos (3D, planta, corte) é invalidado e refeito
   // (mesmo padrão do "calculando…" das paredes). A chave do nível na cena 3D também muda (marca `gc0` -> `gc1`).
   useEffect(
@@ -480,10 +556,18 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     dprRef.current = dpr;
     const g = gpuRef.current;
     const p = editor.project;
-    // Estilo visual do PRÓPRIO painel (`pane.style`) sobre o do projeto; painel sem estilo usa o projeto como sempre.
+    // Estilo visual do PRÓPRIO painel (`pane.style`) sobre o da vista (3D salva ou projeto); painel sem estilo usa a vista como está.
     const estilo = estiloDoPainelAgora(paneId);
-    const pEstilo = projetoDoPainel(p, estilo, st.view === '3d' ? { kind: '3d' } : st.view === 'section' ? { kind: 'section' } : { kind: 'plan', levelId: st.levelId });
-    const vis = visibilityOf(p, st);
+    const pEstilo = projetoDoPainel(
+      p,
+      estilo,
+      st.view === '3d'
+        ? { kind: '3d', viewId: view3dViewIdAtivo(st) ?? undefined }
+        : st.view === 'section'
+          ? { kind: 'section' }
+          : { kind: 'plan', levelId: st.levelId, planId: planViewIdDe(st) },
+    );
+    const vis = visibilidadeDaVista(pEstilo, st);
     const theme = dark ? DARK : LIGHT;
     if (st.view === '3d') {
       secDl.current = null;
@@ -518,6 +602,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         m.fit();
         useUi.setState({ seen3d: true });
       }
+      // WP-A0: cena 3D montada — é aqui (e só com `?bench=orbit`) que o bench começa. Cada passo gira a
+      // câmera com o `orbit.orbit` do arrasto e pede o próximo quadro; o resumo vai para o título da janela.
+      if (benchModo.current === 'orbit' && !bench.current && montagem.current && montagem.current.total > 0 && montagem.current.montados >= montagem.current.total) {
+        bench.current = iniciarBenchOrbita(m.orbit, (titulo) => { document.title = titulo; });
+      }
+      if (bench.current?.passo(performance.now())) useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
       // O nível selecionado no datum (clique no 3D) é aplicado à cena a cada quadro; sem mudança, não refaz nada.
       m.selecionarNivel(p, st.selectedLevel);
         // Realce da seleção, do elemento sob o cursor e do aviso de conflito (decisão 0044, amarelo).
@@ -562,7 +652,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           }
         }
       g.gpu.renderer.shadowMap.enabled = view3dOf(pEstilo).shadows;
-      g.gpu.setSize(w, h, dpr);
+      ajustarTamanhoGpu(g, w, h, dpr);
       // Animação da câmera (ViewCube, Início): avança a cada quadro e pede o próximo enquanto anima.
       if (m.orbit.step(performance.now())) {
         marcarInteracao();
@@ -606,7 +696,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       // Lista BASE do corte: muda só com projeto/vista/tema/seleção/hover/gráficos/anotações/extensões. Fica em `secDl`
       // e só é reenviada quando a referência muda — prévia, inferência e alças vão para as camadas vivas, abaixo.
       vperf?.mark('b_ini');
-      const built = buildSectionFrame(v, dark, vis.hidden, vis.revealed, lang, pEstilo, st, ativo ? undefined : (ownSectionFrame.current ??= new SectionFrame()));
+      const built = buildSectionFrame(v, dark, vis.hidden, vis.revealed, vis.toneCategories, vis.apresentacoes, lang, pEstilo, st, ativo ? undefined : (ownSectionFrame.current ??= new SectionFrame()));
       vperf?.mark('b_fim');
       if (!built && secVazia.current?.bg !== theme.bg) secVazia.current = { bg: theme.bg, dl: { background: theme.bg, fills: [], strokes: [], labels: [] } };
       const baseDl = built ?? secVazia.current!.dl;
@@ -696,7 +786,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const labels = liveLabels.length > 0 ? [...baseLabels, ...liveLabels] : baseLabels;
       const hasLive = liveFills.length > 0 || liveStrokes.length > 0;
       if (g) {
-        g.gpu.setSize(w, h, dpr);
+        ajustarTamanhoGpu(g, w, h, dpr);
         plan.current.setViewport(v);
         if (baseDl !== secDl.current) {
           // A lista base mudou: `setDrawList` limpa TODAS as camadas (inclusive as vivas), que são reaplicadas no mesmo quadro.
@@ -727,7 +817,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Grade visível quando o botão de grade está ligado ou quando a captura por grade está ativa (o que se captura, se vê).
     const gridOn = st.showGrid || (st.options.snap?.enabled !== false && !!st.options.snap?.grid);
     const areaPlan = st.planKind === 'area' && st.areaPlanId ? (p.areaPlans ?? []).find((x) => x.id === st.areaPlanId) : undefined;
-    const visKey = `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}`;
+    const visKey = `${[...vis.hidden].sort().join(',')}|${[...vis.revealed].sort().join(',')}|${[...vis.halftone].sort().join(',')}|${JSON.stringify(vis.apresentacoes)}`;
     const blocoPlan = useInsercaoBloco.getState().ativo;
     const previasBloco = blocoPlan && blocoPlan.ultimoPonto
       ? pegadaDoComponente(blocoPlan.projetoPrevia, blocoPlan.rascunho)
@@ -738,9 +828,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const blocoPlanKey = blocoPlan && blocoPlan.ultimoPonto
       ? `${blocoPlan.familiaId}:${blocoPlan.rascunho.x}:${blocoPlan.rascunho.y}:${blocoPlan.rascunho.rotation}`
       : '';
-    const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId }), selection: st.selection, hover: st.hover, aviso: st.avisoParede, preview: previasBloco.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasBloco] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, revealed: vis.revealed, lang, subelemento: st.subElemento }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, ativo ? edicaoParaAVista(st, editor.activeTool, v) : null), st.showOrigemEixos, v); } });
+    const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, hover: st.hover, aviso: st.avisoParede, preview: previasBloco.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasBloco] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, ativo ? edicaoParaAVista(st, editor.activeTool, v) : null), st.showOrigemEixos, v); } });
     if (g) {
-      g.gpu.setSize(w, h, dpr);
+      ajustarTamanhoGpu(g, w, h, dpr);
       plan.current.setViewport(v);
       safeRender(g, plan.current.scene, plan.current.camera);
     } else if (cpuRef.current) drawPlanOnCanvas(cpuRef.current, QuadroPlanta.comProvisorio(pf.drawList(theme), extra), v, dpr);
@@ -748,7 +838,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Alinha a camada HTML de texto no mesmo requestAnimationFrame do canvas da planta.
     // Isso evita o atraso de um render React entre a câmera e o texto da cota durante pan/zoom.
     labelLayer.current?.syncView(v);
-  }, [size, ready, dark, sketch, paneId, rascunhoDaPrevia, iniciarMontagem3d, t, lang, paneState, isActiveRef, ownCamera, saved2d, clearFaceHighlight]);
+  }, [size, ready, dark, sketch, paneId, rascunhoDaPrevia, iniciarMontagem3d, ajustarTamanhoGpu, visibilidadeDaVista, t, lang, paneState, isActiveRef, ownCamera, saved2d, clearFaceHighlight]);
 
   // Um quadro do rAF: o trabalho de CPU é medido do começo ao fim do desenho; com `?perf=1`, os contadores agrupam
   // draw calls/upload/rebuilds entre estes dois pontos. Sem perf, os métodos são no-op.
@@ -773,6 +863,25 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** `pick`: o ponteiro foi o botão esquerdo sem Espaço, então um clique sem arrasto na vista 3D escolhe um elemento (Shift pode ser pan). */
   /** `shiftPending`: Shift com ferramenta de desenho na planta; sem arrasto é clique com shift (trava ortogonal), com arrasto vira pan. */
   const drag = useRef<{ mode: 'tool' | 'pan' | 'orbit' | 'marquee' | 'componente' | 'gizmo' | 'none'; start: Pt; last: Pt; moved: boolean; pick: boolean; shiftPending?: boolean }>({ mode: 'none', start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, moved: false, pick: false });
+  // ---- gesto coalescido (WP-A1): os deltas do ponteiro viram UM orbit/pan e UM `previewTick` por quadro ----
+  /** Órbita: acumula os deslocamentos e aplica a soma no quadro (nunca um `orbit()` por evento). */
+  const orbitaRaf = useRef<CoalescedorDeDeltas | null>(null);
+  /** Pan da 3D: idem, com o `pan()` da órbita. */
+  const pan3dRaf = useRef<CoalescedorDeDeltas | null>(null);
+  /** Pedido de redesenho adiado: arrasto de componente/gizmo e pinça já aplicam a geometria por evento. */
+  const pedidoDoGesto = useRef<PedidoDeQuadro | null>(null);
+  const redesenharGesto = (): void => { useUi.setState((x) => ({ previewTick: x.previewTick + 1 })); };
+  const coalescedorDaOrbita = (): CoalescedorDeDeltas =>
+    (orbitaRaf.current ??= criarCoalescedorDeDeltas((dx, dy) => model.current.orbit.orbit(dx, dy), AGENDADOR_RAF, redesenharGesto));
+  const coalescedorDoPan3d = (): CoalescedorDeDeltas =>
+    (pan3dRaf.current ??= criarCoalescedorDeDeltas((dx, dy) => model.current.orbit.pan(dx, dy), AGENDADOR_RAF, redesenharGesto));
+  const pedirQuadroDoGesto = (): void => { (pedidoDoGesto.current ??= criarPedidoDeQuadro(AGENDADOR_RAF, redesenharGesto)).pedir(); };
+  /** Fim (ou cancelamento) do gesto: aplica o que faltava e cancela pedidos que ainda não rodaram. */
+  const soltarGestoCoalescido = (): void => {
+    orbitaRaf.current?.soltar();
+    pan3dRaf.current?.soltar();
+    pedidoDoGesto.current?.soltar();
+  };
   /** Arrasto de componente armado no `down` da vista 3D (F3-arrasto3d). */
   const arrastoComp = useRef<ArrastoComponente3D | null>(null);
   /** Arrasto de alça do gizmo 3D do componente selecionado. */
@@ -802,9 +911,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const wa = screenToWorld(v, a);
     const wb = screenToWorld(v, b);
     const view = st.sectionId ? editor.project.views.find((x) => x.id === st.sectionId) : undefined;
-    const hidden = visibilityOf(editor.project, st).hidden;
+    const vis = visibilidadeDaVista(editor.project, st);
+    const hidden = vis.hidden;
     const ids = [
-      ...idsNaCaixaDoCorte(result, wa, wb, hidden),
+      ...idsNaCaixaDoCorte(result, wa, wb, hidden, editor.project),
       // Guarda-corpo é desenhado pelo kernel, fora do resultado do corte: entra pela mesma caixa.
       ...guardaCorposNaCaixaDoCorteDoProjeto(editor.project, result, wa, wb, hidden),
       // Massa também é do kernel (consulta 143), fora do resultado do corte: mesma caixa.
@@ -813,7 +923,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       ...terrenosNaCaixaDoCorteDoProjeto(editor.project, result, wa, wb, hidden, v.zoom),
       // Cotas e demais anotações do corte entram com a mesma regra janela×cruzamento.
       ...anotacoesNaCaixaDoCorte(sectionAnnotationsOf(view), wa, wb, editor.viewScale()),
-    ];
+    ].filter((id) => !vis.bloqueados.has(id));
     useUi.setState({ selection: selecaoComCaixa(st.selection, ids, somar), selectedLevel: null });
   };
   /** Caixa da seleção na 3D (arrasto com Selecionar): pontas da tela viram NDC, como `elementAt3d`; janela ou cruzamento pelo sentido. */
@@ -822,7 +932,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const ndc = (p: Pt): Pt => ({ x: (p.x / r.width) * 2 - 1, y: 1 - (p.y / r.height) * 2 });
     const na = ndc(a);
     const nb = ndc(b);
-    const ids = idsNaCaixaDaTela(model.current.scene, model.current.orbit.camera, { x0: na.x, y0: na.y, x1: nb.x, y1: nb.y }, modoDaCaixa(a, b));
+    const bloqueados = visibilityOf(editor.project, paneState()).bloqueados;
+    const ids = idsNaCaixaDaTela(model.current.scene, model.current.orbit.camera, { x0: na.x, y0: na.y, x1: nb.x, y1: nb.y }, modoDaCaixa(a, b)).filter((id) => !bloqueados.has(id));
     useUi.setState((st) => ({ selection: selecaoComCaixa(st.selection, ids, somar), selectedLevel: null }));
   };
   const gesture = useRef<{ dist: number; mid: Pt } | null>(null);
@@ -964,9 +1075,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** A esquadria virtual da parede cortina (ADR 0056 §7.6) conta como a própria parede para quem só entende elementos do projeto (hover, menu, ferramentas). */
   const comoElementoDoProjeto = <T extends { id: string } | null>(el: T): T => (el && lerIdEsquadriaCortina(el.id) ? { ...el, id: idDoProjetoDoPick(el.id) } : el);
   const elementAt3d = (s: Pt) => comoElementoDoProjeto(elementBrutoAt3d(s));
+  /** Elemento sob o cursor que pode ser alvo na vista (o bloqueado por disciplina continua desenhado, mas não é alvo). */
+  const elementoSelecionavel3d = (s: Pt) => {
+    const el = elementAt3d(s);
+    return el && !editor.bloqueadoNaVista(el.id) ? el : null;
+  };
   /** Ponto (x, y) da parede sob o cursor na vista 3D, para encaixe preciso ao arrastar sobre paredes. */
   const paredeSobCursor3d = (s: Pt): { x: number; y: number } | undefined => {
-    const hit = elementAt3d(s);
+    const hit = elementoSelecionavel3d(s);
     if (hit?.kind === 'wall') return { x: hit.point.x, y: hit.point.y };
     return undefined;
   };
@@ -1021,7 +1137,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         if (useUi.getState().hover !== null) useUi.setState({ hover: null });
         return;
       }
-      const id = elementAt3d(at)?.id ?? null;
+      const id = elementoSelecionavel3d(at)?.id ?? null;
       if (stNow.hover !== id) useUi.setState({ hover: id });
     });
   };
@@ -1032,7 +1148,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // Ferramenta que declara `hover3d` (Porta na cortina) recebe, na 3D, o ponto e a altura da superfície sob o cursor.
   const infoDe = (s: Pt, m: Mods) => {
     if (paneState().view === '3d' && editor.activeTool.hover3d) {
-      const el = elementAt3d(s);
+      const el = elementoSelecionavel3d(s);
       return { raw: el ? { x: el.point.x, y: el.point.y } : { x: 0, y: 0 }, ...m, hit3d: el?.id ?? null, hitZ: el?.point.z };
     }
     return { raw: screenToWorld(editor.viewport() as Viewport, s), ...m };
@@ -1196,7 +1312,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
       // Pressionar sobre um componente arma o arrasto na altura clicada; antes do limiar, soltar ainda é o clique de sempre.
       if (e.button === 0 && !spaceDown.current && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && !emPrevia) {
-        const hit = elementAt3d(s);
+        const hit = elementoSelecionavel3d(s);
         const armado = hit && armarArrastoNoPonto(editor.project, hit.id, model.current.orbit.camera, s, host.current!.getBoundingClientRect(), useUi.getState().selection, hit.point.z);
         if (armado) {
           arrastoComp.current = armado;
@@ -1308,7 +1424,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         marcarInteracao();
         model.current.orbit.zoom(-(d - gesture.current.dist) * 3);
         model.current.orbit.pan(mid.x - gesture.current.mid.x, mid.y - gesture.current.mid.y);
-        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        pedirQuadroDoGesto();
       }
       gesture.current = { dist: d, mid };
       return;
@@ -1441,7 +1557,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             }
           }
           d.last = s;
-          useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+          pedirQuadroDoGesto();
         }
         return;
       }
@@ -1449,7 +1565,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
         if (d.moved) moverArrastoNoPonto(arrastoComp.current, model.current.orbit.camera, s, host.current!.getBoundingClientRect(), e.altKey, paredeSobCursor3d(s));
         d.last = s;
-        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        pedirQuadroDoGesto();
         return;
       }
       if (d.mode === 'marquee') {
@@ -1458,12 +1574,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         d.last = s;
         return;
       }
-      if (d.mode === 'orbit') { marcarInteracao(); model.current.orbit.orbit(s.x - d.last.x, s.y - d.last.y); }
-      else if (d.mode === 'pan') { marcarInteracao(); model.current.orbit.pan(s.x - d.last.x, s.y - d.last.y); }
+      // Órbita e pan: os deltas só viram um `orbit()`/`pan()` + um `previewTick` no próximo quadro (WP-A1).
+      if (d.mode === 'orbit') { marcarInteracao(); coalescedorDaOrbita().acumular(s.x - d.last.x, s.y - d.last.y); }
+      else if (d.mode === 'pan') { marcarInteracao(); coalescedorDoPan3d().acumular(s.x - d.last.x, s.y - d.last.y); }
       if (d.mode !== 'none') {
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
         d.last = s;
-        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       } else if (!paneState().pastePreview) pickHover3d(s);
       return;
     }
@@ -1564,6 +1680,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (ponteiroEmControle(e.target)) return;
     if (!isActiveRef.current) return;
     encerrarGesto();
+    // Aplica os últimos pixels do gesto e cancela o quadro que ainda não rodou (o fim do `up` já pede o desenho).
+    soltarGestoCoalescido();
     const s = local(e);
     pointers.current.delete(e.pointerId);
     if (sectionDimDrag.current) {
@@ -1702,7 +1820,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         const hit = pick3dAt(s);
         const bruto = elementBrutoAt3d(s);
         const el = comoElementoDoProjeto(bruto);
-        if (editor.activeTool.pick3d) {
+        // O bloqueado por disciplina não é alvo: o clique só avisa a quem pertence.
+        if (el && editor.bloqueadoNaVista(el.id)) editor.avisarBloqueado(el.id);
+        else if (editor.activeTool.pick3d) {
           if (hit || el) {
             editor.pointer('click', { raw: hit ?? { x: 0, y: 0 }, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, hit3d: el?.id ?? null, hitZ: el?.point.z });
           } else {
@@ -1716,7 +1836,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           if (el) {
             const antes = paneState().selection;
             const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
-            clickSelect3d(el.id, !comum);
+            editor.selecionarNaVista(el.id, !comum);
             // Esquadria da célula da cortina: o clique nela escolhe a esquadria (subelemento `opening`) de uma vez, sem a parede antes.
             // Parede cortina já selecionada sozinha: o clique sobre a linha ou o painel escolhe o subelemento (sem nada, a parede inteira).
             const daEsquadria = comum && bruto ? subelementoDaEsquadriaCortina(editor.project, bruto.id) : null;
@@ -1727,7 +1847,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
     }
     // Clique sem arrasto no corte ou na elevação: o mesmo caminho da 3D (clickSelect3d, que usa selectionAfterClick).
-    if (!d.moved && d.pick && paneState().view === 'section') clickSelect3d(sectionPickAt(s)?.id ?? null, e.shiftKey || e.ctrlKey || e.metaKey);
+    if (!d.moved && d.pick && paneState().view === 'section') editor.selecionarNaVista(sectionPickAt(s)?.id ?? null, e.shiftKey || e.ctrlKey || e.metaKey);
     // Duplo clique em cota permanente (Selecionar, planta ou corte): abre o editor de valor (dimEditId, frente I3).
     if (!d.moved && e.button === 0 && editor.activeTool.id === 'select' && paneState().view !== '3d') {
       const agora: CliqueAnterior = { t: performance.now(), x: s.x, y: s.y };
@@ -1738,7 +1858,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         if (vv) {
           const alvo = st2.view === 'section'
             ? ({ vista: 'section', sectionId: st2.sectionId, hitId: sectionPickAt(s)?.id ?? null } as const)
-            : ({ vista: 'plan', levelId: st2.levelId, planId: st2.planKind === 'area' ? (st2.areaPlanId ?? undefined) : undefined, mpp: 1 / vv.zoom } as const);
+            : ({ vista: 'plan', levelId: st2.levelId, planId: st2.planKind === 'area' ? (st2.areaPlanId ?? undefined) : planViewIdDe(st2), mpp: 1 / vv.zoom } as const);
           const mundo = screenToWorld(vv, s);
           const id = cotaParaEditar(editor.project, alvo, mundo);
           if (id) useUi.setState({ dimEditId: id });
@@ -1764,6 +1884,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const onCancel = (e: RPointerEvent): void => {
     if (!isActiveRef.current) return;
     encerrarGesto();
+    soltarGestoCoalescido();
     const fim = pointers.current.get(e.pointerId) ?? drag.current.last;
     pointers.current.delete(e.pointerId);
     gesture.current = null;

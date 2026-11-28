@@ -63,11 +63,13 @@ function circulo(cx: number, cy: number, raio: number, layer: string): DxfPolyli
 
 /**
  * Entidades da camada `HESTIA_LUMINARIA`: por luminária, o círculo fechado e oito raios que saem da borda para fora,
- * girados com a instância. Sem luminária no nível: lista vazia (o DXF de antes não muda).
+ * girados com a instância. Sem luminária no nível: lista vazia (o DXF de antes não muda). `hidden` (planta de disciplina,
+ * decisão 0060 §7): os ids ocultos na vista não saem.
  */
-export function dxfLuminariaEntities(p: Project, levelId: Id, layer = DXF_LAYER_LUMINARIA): Array<DxfPolylineEntity | DxfLineEntity> {
+export function dxfLuminariaEntities(p: Project, levelId: Id, layer = DXF_LAYER_LUMINARIA, hidden?: ReadonlySet<Id>): Array<DxfPolylineEntity | DxfLineEntity> {
   const out: Array<DxfPolylineEntity | DxfLineEntity> = [];
   for (const comp of luminariasDoNivel(p, levelId)) {
+    if (hidden?.has(comp.id)) continue;
     const { cx, cy, raio } = simboloDe(p, comp);
     out.push(circulo(cx, cy, raio, layer));
     for (let i = 0; i < RAIOS; i++) {

@@ -87,6 +87,7 @@ export * from './graphics.ts';
 export * from './graphicsCommands.ts';
 export * from './renderSettings.ts';
 export * from './renderCommands.ts';
+export * from './penSets.ts';
 export * from './level.ts';
 export * from './elementLevel.ts';
 export * from './opening.ts';
@@ -126,6 +127,27 @@ export { materialReferences } from './pluginContentCommands.ts'; // SUPLEMENTOS:
 export * from './areaPlan.ts';
 export * from './viewProfile.ts';
 export * from './areaPlanCommands.ts';
+export * from './planView.ts';
+export * from './planViewCommands.ts';
+export * from './view3dViews.ts';
+export * from './view3dViewCommands.ts';
+export * from './discipline.ts';
+// `disciplinaDaCategoria` no barril é a versão por projeto (remapeamento + registro): a do registro puro continua em
+// `registroCategorias.ts` e é re-exportada abaixo; o export explícito aqui resolve o nome ambíguo.
+export {
+  apresentacaoDaCategoria,
+  disciplinaDaCategoria,
+  disciplinaExiste,
+  disciplinasDoProjeto,
+  perfilDaDisciplina,
+  podeEditar,
+  presetApresentacao,
+  tomDaCategoria,
+  type DisciplineProfile,
+  type ProjectDiscipline,
+} from './disciplineProfile.ts';
+export * from './disciplineProfileCommands.ts';
+export * from './registroCategorias.ts';
 export * from './grid.ts';
 export * from './dimensionSettings.ts';
 export * from './units.ts';

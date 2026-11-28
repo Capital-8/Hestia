@@ -133,6 +133,7 @@ export const PT_PROPS_ELEMENTS_C = {
 
   // Gráficos da vista
   prd_pgrp_view_graphics: 'Gráficos da vista',
+  prd_fld_discipline: 'Disciplina',
   prd_aria_plan_scale: 'Escala da planta',
   prd_opt_other_scale: 'Outra',
   prd_fld_detail: 'Detalhe',
@@ -142,6 +143,8 @@ export const PT_PROPS_ELEMENTS_C = {
   prd_msg_plot_keeps_line_weights: 'A plotagem (prancha, PDF e DXF) mantém os pesos de linha reais.',
   prd_btn_visibility_graphics: 'Visibilidade e gráficos…',
   prd_btn_restore_default: 'Restaurar padrão',
+  prd_btn_restore_discipline: 'Restaurar predefinido',
+  prd_discipline_all: 'Todas',
   prd_msg_hidden_in_view: 'Oculto nesta vista: {list}.',
   prd_aria_section_scale: 'Escala do corte',
   prd_pgrp_3d_graphics: 'Gráficos do 3D',
@@ -298,6 +301,7 @@ export const EN_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
 
   // View graphics
   prd_pgrp_view_graphics: 'View Graphics',
+  prd_fld_discipline: 'Discipline',
   prd_aria_plan_scale: 'Plan scale',
   prd_opt_other_scale: 'Other',
   prd_fld_detail: 'Detail Level',
@@ -307,6 +311,8 @@ export const EN_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_msg_plot_keeps_line_weights: 'Plotting (sheet, PDF and DXF) keeps the real line weights.',
   prd_btn_visibility_graphics: 'Visibility/Graphics…',
   prd_btn_restore_default: 'Restore Default',
+  prd_btn_restore_discipline: 'Restore Default',
+  prd_discipline_all: 'All',
   prd_msg_hidden_in_view: 'Hidden in this view: {list}.',
   prd_aria_section_scale: 'Section scale',
   prd_pgrp_3d_graphics: '3D Graphics',
@@ -455,6 +461,7 @@ export const ES_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_btn_zoom_fit: 'Encuadrar',
 
   prd_pgrp_view_graphics: 'Gráficos de la vista',
+  prd_fld_discipline: 'Disciplina',
   prd_aria_plan_scale: 'Escala del plano',
   prd_opt_other_scale: 'Otra',
   prd_fld_detail: 'Nivel de detalle',
@@ -464,6 +471,8 @@ export const ES_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_msg_plot_keeps_line_weights: 'La impresión (plano, PDF y DXF) mantiene los grosores de línea reales.',
   prd_btn_visibility_graphics: 'Visibilidad y gráficos…',
   prd_btn_restore_default: 'Restaurar valores predeterminados',
+  prd_btn_restore_discipline: 'Restaurar predeterminada',
+  prd_discipline_all: 'Todas',
   prd_msg_hidden_in_view: 'Oculto en esta vista: {list}.',
   prd_aria_section_scale: 'Escala de la sección',
   prd_pgrp_3d_graphics: 'Gráficos del 3D',
@@ -611,6 +620,7 @@ export const DE_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_btn_zoom_fit: 'Einpassen',
 
   prd_pgrp_view_graphics: 'Ansichtsgrafik',
+  prd_fld_discipline: 'Disziplin',
   prd_aria_plan_scale: 'Grundrissmaßstab',
   prd_opt_other_scale: 'Andere',
   prd_fld_detail: 'Detailgrad',
@@ -620,6 +630,8 @@ export const DE_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_msg_plot_keeps_line_weights: 'Beim Plotten (Plan, PDF und DXF) bleiben die tatsächlichen Linienstärken erhalten.',
   prd_btn_visibility_graphics: 'Sichtbarkeit/Grafik…',
   prd_btn_restore_default: 'Standard wiederherstellen',
+  prd_btn_restore_discipline: 'Standard wiederherstellen',
+  prd_discipline_all: 'Alle',
   prd_msg_hidden_in_view: 'In dieser Ansicht ausgeblendet: {list}.',
   prd_aria_section_scale: 'Schnittmaßstab',
   prd_pgrp_3d_graphics: '3D-Grafik',
@@ -767,6 +779,7 @@ export const FR_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_btn_zoom_fit: 'Cadrer',
 
   prd_pgrp_view_graphics: 'Graphismes de la vue',
+  prd_fld_discipline: 'Discipline',
   prd_aria_plan_scale: 'Échelle du plan',
   prd_opt_other_scale: 'Autre',
   prd_fld_detail: 'Niveau de détail',
@@ -776,6 +789,8 @@ export const FR_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_msg_plot_keeps_line_weights: 'L\'impression (feuille, PDF et DXF) conserve les épaisseurs de ligne réelles.',
   prd_btn_visibility_graphics: 'Visibilité/Graphismes…',
   prd_btn_restore_default: 'Restaurer les valeurs par défaut',
+  prd_btn_restore_discipline: 'Restaurer la valeur par défaut',
+  prd_discipline_all: 'Toutes',
   prd_msg_hidden_in_view: 'Masqué dans cette vue : {list}.',
   prd_aria_section_scale: 'Échelle de la coupe',
   prd_pgrp_3d_graphics: 'Graphismes 3D',
@@ -923,6 +938,7 @@ export const IT_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_btn_zoom_fit: 'Inquadra',
 
   prd_pgrp_view_graphics: 'Grafica della vista',
+  prd_fld_discipline: 'Disciplina',
   prd_aria_plan_scale: 'Scala della pianta',
   prd_opt_other_scale: 'Altra',
   prd_fld_detail: 'Livello di dettaglio',
@@ -932,6 +948,8 @@ export const IT_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_msg_plot_keeps_line_weights: 'La stampa (foglio, PDF e DXF) mantiene gli spessori di linea reali.',
   prd_btn_visibility_graphics: 'Visibilità e grafica…',
   prd_btn_restore_default: 'Ripristina predefiniti',
+  prd_btn_restore_discipline: 'Ripristina predefinito',
+  prd_discipline_all: 'Tutti',
   prd_msg_hidden_in_view: 'Nascosto in questa vista: {list}.',
   prd_aria_section_scale: 'Scala della sezione',
   prd_pgrp_3d_graphics: 'Grafica 3D',
@@ -1079,6 +1097,7 @@ export const PL_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_btn_zoom_fit: 'Dopasuj',
 
   prd_pgrp_view_graphics: 'Grafika widoku',
+  prd_fld_discipline: 'Dyscyplina',
   prd_aria_plan_scale: 'Skala rzutu',
   prd_opt_other_scale: 'Inna',
   prd_fld_detail: 'Poziom szczegółowości',
@@ -1088,6 +1107,8 @@ export const PL_PROPS_ELEMENTS_C: Record<keyof typeof PT_PROPS_ELEMENTS_C, strin
   prd_msg_plot_keeps_line_weights: 'Drukowanie (arkusz, PDF i DXF) zachowuje rzeczywiste grubości linii.',
   prd_btn_visibility_graphics: 'Widoczność i grafika…',
   prd_btn_restore_default: 'Przywróć domyślne',
+  prd_btn_restore_discipline: 'Przywróć domyślne',
+  prd_discipline_all: 'Wszystkie',
   prd_msg_hidden_in_view: 'Ukryte w tym widoku: {list}.',
   prd_aria_section_scale: 'Skala przekroju',
   prd_pgrp_3d_graphics: 'Grafika 3D',

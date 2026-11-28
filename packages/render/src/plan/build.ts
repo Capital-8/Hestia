@@ -1,15 +1,15 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { levelElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, projectGrids, wallsCrossingCut, type AreaPlan, type DetailLevel, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
+import { levelElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
 import type { Inference, PreviewItem } from '@hestia/tools';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
-import { corPadraoCorte } from './materialPlan.ts';
-import { thinStrokes } from './thin.ts';
+import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura } from './materialPlan.ts';
+import { thinHatches, thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
 import { gridOps } from './grids.ts';
 import { sectionMarksOf } from './sectionMarks.ts';
@@ -21,7 +21,7 @@ import { roofEdgeColor, roofFills, roofFootprint, roofOps } from './roofs.ts';
 import { belowStairOps, stairFills } from './stairs.ts';
 import { belowRampOps, rampFills } from './ramps.ts';
 import { guardaCorpoOps } from './guardaCorpo.ts';
-import { structuralPlanOps } from './structural.ts';
+import { structuralPlanParts } from './structural.ts';
 import { cortinaOps } from './cortina.ts';
 import { ocultosDoGuardaCorpo } from './guardaCorpoCamada.ts';
 import { loteOpsDaPlanta } from './loteCamada.ts';
@@ -39,11 +39,12 @@ import { espessuraDeCorte, espessuraDeProjecao, paintOps, surfaceColor, type Pla
 import { Limiares, type VistaComLimiares } from './limiares.ts';
 import { tracoEm } from './marcadores.ts';
 import { resolverZoom } from './zoomOps.ts';
-import { anotacoesSemOcultos, planContext, semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
+import { anotacoesDePlantaSemOcultos, anotacoesSemOcultos, planContext, semAnotacoesOcultas, semElementosOcultos } from './planContext.ts';
 import { cadPlanOps } from './cad.ts';
 import { componentsPlanOps } from './planComponents.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
 
+import { buildPlanHalftone } from './halftone.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
 import type { Lang } from '../i18n.ts';
 
@@ -75,12 +76,27 @@ export interface PlanInput {
   roofPlanMode?: boolean;
   /** Planta de área: quando presente, o desenho usa o perfil da vista de área. */
   areaPlan?: import('@hestia/model').AreaPlan;
+  /**
+   * Planta de disciplina (`PlanView` adicional do nível, decisão 0060): estilo, escala, detalhe, vista e anotações são os
+   * dela. É planta de PISO (mesmo perfil); ausente, desconhecida ou de outro nível = planta padrão. Ignorado com `areaPlan`.
+   */
+  planId?: Id;
   /** Perfil de desenho; sem ele, a vista de área usa `areaPlanProfile` e a planta de piso usa `FLOOR_PLAN_PROFILE`. */
   profile?: PlanProfile;
   /** Elementos ocultos nesta vista (Hide in View + temporário). */
   hidden?: ReadonlySet<Id>;
+  /**
+   * Elementos em meio-tom nesta vista (tom `halftone` da disciplina, decisão 0060 §4.3). Ausente ou vazio = desenho de
+   * hoje. Eles saem da geometria normal e voltam como contorno atenuado, por baixo do desenho normal; o oculto vence o tom.
+   */
+  halftone?: ReadonlySet<Id>;
   /** Elementos que o modo Reveal mostra com borda azul. */
   revealed?: ReadonlySet<Id>;
+  /**
+   * Apresentação da disciplina de trabalho por categoria (plano de UX de 2026-11-23): tom, clareamento e opacidade.
+   * Ausente = o desenho de hoje. As categorias sem aparição explícita ficam normais.
+   */
+  apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>;
   /**
    * Guarda-corpo (decisão 0055) tem camada própria na planta: `'sem'` tira os guarda-corpos da geometria do nível (o quadro os desenha à parte,
    * ver `buildPlanGuardaCorpo`, em guardaCorpoCamada.ts); sem o campo, eles saem junto da geometria, como antes (impressão, captura e testes).
@@ -144,13 +160,16 @@ const zoomDaEspessura = (emMetros: number, px: number): number => (emMetros > 0 
  * espessura equivalente. Com a hachura procedural, o zoom mínimo vai para o shader (`zoomMin`) e a geometria não muda com
  * o zoom: o fragmento some abaixo dele, e o `resolverZoom` faz o mesmo no caminho CPU.
  */
-function hachuraDaRegiao(padrao: { kind: HatchKind; color: string } | undefined, espessura: number, fine: boolean): FillOp['hatch'] {
+function hachuraDaRegiao(padrao: { kind: HatchKind; color: string } | undefined, espessura: number, fine: boolean, pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escala'>, ink: string, paper: string): FillOp['hatch'] {
   if (!padrao) return undefined;
-  const { kind, color } = padrao;
-  if (fine) return { kind, color };
+  const kind = padrao.kind;
+  const color = corDaHachuraPrancha(padrao.color, pt, ink, paper);
+  const papel = papelDaHachura(pt);
+  const extra = papel ? { papel } : {};
+  if (fine) return { kind, color, ...extra };
   const zoomMin = Math.max(40, zoomDaEspessura(espessura, 5));
   if (!(zoomMin <= ZOOM_MAXIMO)) return undefined;
-  return { kind, color, zoomMin };
+  return { kind, color, zoomMin, ...extra };
 }
 
 /**
@@ -159,7 +178,7 @@ function hachuraDaRegiao(padrao: { kind: HatchKind; color: string } | undefined,
  * depende só desse subconjunto; o resto é da sobreposição. As linhas e regiões de detalhe ficam aqui porque o desenho
  * delas (com o realce 1,7--) é feito por `notes.ts` na geometria -- sem elas, a seleção não chegava ao desenho (achado A2).
  */
-export function planGeometrySelection(p: Project, levelId: Id, selection: readonly Id[], areaPlan?: Pick<AreaPlan, 'annotations'>): Id[] {
+export function planGeometrySelection(p: Project, levelId: Id, selection: readonly Id[], areaPlan?: Pick<AreaPlan, 'annotations'>, planId?: Id): Id[] {
   if (selection.length === 0) return [];
   const level = p.levels.find((l) => l.id === levelId);
   const used = new Set<Id>([
@@ -170,6 +189,8 @@ export function planGeometrySelection(p: Project, levelId: Id, selection: readon
     ...[level?.detailLines, level?.detailRegions, level?.tags, level?.texts, level?.spots, level?.symbols, level?.revisionClouds].flatMap((a) => (a ?? []).map((x) => x.id)),
     // Anotações da planta de área (cotas, textos, detalhes e etiquetas da vista): a seleção chega ao desenho por aqui.
     ...(areaPlan ? planAnnotationIds(areaPlan) : []),
+    // Anotações da planta de disciplina (dona delas): idem.
+    ...(!areaPlan && planViewFor(p, levelId, planId) ? planAnnotationIds(planViewFor(p, levelId, planId)!) : []),
   ]);
   return selection.filter((id) => used.has(id));
 }
@@ -366,6 +387,11 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     }
   }
 
+  // Meio-tom da disciplina (decisão 0060 §4.3): contorno atenuado por baixo de tudo o que é do edifício, acima do
+  // subpavimento de referência. Os elementos dele saíram da geometria normal (o `planContext` os põe em `hidden`).
+  const meioTom = buildPlanHalftone(input);
+  fills.push(...meioTom.fills);
+  strokes.push(...meioTom.strokes);
   // Terreno do nível (ficha V2): regiões, curvas, borda, rótulos e cotas, na categoria `site`; vai atrás de tudo o que é do edifício.
   if (!areaPlan) addOps(terrenoOpsDaPlanta(input, paint.site, scale), paint.site, !rp);
   // Lajes e pisos pela cota da face superior (decisão 0023 §3): o mais alto desenha por último; pisos antes das paredes.
@@ -382,20 +408,29 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   }
   // Escadas do nível: depois dos pisos e lajes, antes das paredes (o degrau não cobre parede).
   if (profile.stairs) addOps(stairFills(p, stairs, theme, input.dark, detail, v, view ? { cutZ: view.cutZ, topZ: view.topZ } : undefined, paint.stair, scale, input.lang), paint.stair, !rp);
-  // Rampas do nível: junto das escadas, com o mesmo estilo da categoria.
-  if (profile.ramps) addOps(rampFills(p, ramps, theme, input.dark, detail, v, view ? { cutZ: view.cutZ, topZ: view.topZ } : undefined, paint.stair, scale), paint.stair, !rp);
+  // Rampas do nível: junto das escadas, com o estilo da categoria própria (padrão igual ao da escada).
+  if (profile.ramps) addOps(rampFills(p, ramps, theme, input.dark, detail, v, view ? { cutZ: view.cutZ, topZ: view.topZ } : undefined, paint.ramp, scale), paint.ramp, !rp);
   // Guarda-corpos (decisao 0055): linhas do kernel Rust, no estilo da categoria de escadas.
-  if (profile.stairs && input.guardaCorpo !== 'sem') addOps(guardaCorpoOps(p, input.levelId, ocultosDoGuardaCorpo(p, input.levelId, input.hidden, input.revealed, paint.railing.visible), theme, input.dark, paint.stair, view?.cutZ), paint.stair, !rp);
+  if (profile.stairs && input.guardaCorpo !== 'sem') addOps(guardaCorpoOps(p, input.levelId, ocultosDoGuardaCorpo(p, input.levelId, hidden, input.revealed, paint.railing.visible), theme, input.dark, paint.stair, view?.cutZ), paint.stair, !rp);
   // Lotes do nível (ficha P2): contorno, área edificável e texto dos lados, no estilo da categoria `lot`; só de planta (não entram em corte nem 3D).
   if (!areaPlan) addOps(loteOpsDaPlanta(input, paint.lot, scale), paint.lot, !rp);
-  // Elementos estruturais do nível (sapatas, vigas, pilares): sapatas antes das paredes, pilares em corte.
-  if (!rp) addOps(structuralPlanOps(p, input.levelId, theme, input.dark, detail, hidden, paint.wall, paint.slab, scale), paint.wall, true);
+  // Elementos estruturais do nível (sapatas, vigas, pilares): sapatas antes das paredes, pilares em corte. Cada um no
+  // estilo da SUA categoria gráfica (adendo 2 do ADR 0060: sapata, viga e pilar não compartilham mais o estilo).
+  if (!rp) {
+    const est = structuralPlanParts(p, input.levelId, theme, input.dark, detail, hidden, paint.column, scale);
+    // Estilo da categoria de cada parte, mas mantendo a ordem de desenho de sempre: todos os preenchimentos, depois
+    // todos os traços e por fim os rótulos (sapata, viga, pilar).
+    const partes = [paintOps(est.footings, paint.footing, fillBase), paintOps(est.beams, paint.beam, fillBase), paintOps(est.columns, paint.column, fillBase)];
+    for (const o of partes) fills.push(...o.fills);
+    for (const o of partes) strokes.push(...o.strokes);
+    for (const o of partes) labels.push(...o.labels);
+  }
   // Massas (plano de massa): linhas do kernel no estilo da categoria `mass`. Pelo quadro saem à parte; aqui só na impressão, captura e testes.
-  if (profile.stairs && input.massa !== 'sem' && !rp) addOps(massaOps(p, input.levelId, ocultosDaMassa(p, input.hidden, input.revealed, paint.mass.visible), theme, input.dark, paint.mass, view?.cutZ), paint.mass, true);
+  if (profile.stairs && input.massa !== 'sem' && !rp) addOps(massaOps(p, input.levelId, ocultosDaMassa(p, hidden, input.revealed, paint.mass.visible), theme, input.dark, paint.mass, view?.cutZ), paint.mass, true);
   // Paredes cortina (decisão 0056): linhas do kernel Rust nos três níveis de detalhe, no estilo da categoria parede; sem kernel, só o eixo.
   if (profile.walls !== 'hidden' && !rp) addOps(cortinaOps(p, input.levelId, hidden, theme, input.dark, paint.wall, view?.cutZ, detail), paint.wall, true);
   // Forros: só na planta de forro (na planta baixa eles estão acima do topo e não saem).
-  if (profile.ceilings && up) addOps(ceilingFills(p, input.levelId, theme, input.dark, detail, v, hidden, paint.floor, style.scale), paint.floor, true);
+  if (profile.ceilings && up) addOps(ceilingFills(p, input.levelId, theme, input.dark, detail, v, hidden, paint.ceiling, style.scale), paint.ceiling, true);
 
   // Paredes: conjuntos (silhueta e regiões por material) e contornos fora do corte, com o estilo da categoria parede.
   // Parede oculta pela categoria: a geometria do nível já sai vazia (ver `planViewOf`), e os conjuntos não entram.
@@ -422,7 +457,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
           const cp = corPadraoCorte(m, { dark: input.dark, detail, paint: paint.wall });
           const polys = r.polygons;
           const thick = Math.max(0, ...polys.map((poly) => espessuraEquivalente(poly)));
-          wallOps.fills.push({ polygons: polys, color: surfaceColor(cp.fundo, fillBase, fillT, paint.wall), alpha: 1, hatch: hachuraDaRegiao(cp.padrao, thick, fine) });
+          wallOps.fills.push({ polygons: polys, color: surfaceColor(cp.fundo, fillBase, fillT, paint.wall), alpha: 1, hatch: hachuraDaRegiao(cp.padrao, thick, fine, paint.wall, theme.ink, fillBase) });
           // Linhas de interface entre materiais: só onde cabem sem virar mancha (fino: sempre). Linhas finas: peso de projeção.
           // O traço leva o zoom a partir do qual cabe (`zoomMin`) e o shader o esconde abaixo dele: a geometria não muda com o zoom.
           for (const poly of polys) {
@@ -522,13 +557,21 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
 
   // Cotas e textos do nível (decisão 0019), com o estilo da categoria 'anotação'. Na planta de área valem as
   // anotações da própria vista (ou o fallback do nível, já filtrado por `drawnAnnotations`).
-  const annotations = areaPlan ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden) : undefined;
+  // Planta de disciplina: só as anotações dela (nunca as do nível), com as mesmas cotas, textos, detalhes, etiquetas,
+  // cotas de ponto, nuvens e símbolos; as linhas de separação de ambiente continuam do nível (dado do modelo).
+  const planView = areaPlan ? undefined : planViewFor(p, input.levelId, input.planId);
+  const annotations = areaPlan
+    ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
+    : planView ? anotacoesDePlantaSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
   const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings) }, scale, v, annotations);
   fills.push(...notes.fills);
   strokes.push(...notes.strokes);
   labels.push(...notes.labels);
 
-  if (profile.elementTags) {
+  // Planta de disciplina: as separações de ambiente vêm do nível, na cor das anotações (como `noteOps` sem vista própria).
+  if (planView) strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, paint.annotation.color ?? theme.ink, new Set(input.selection), theme.select));
+  // As etiquetas de elemento da planta de disciplina já saem em `noteOps` (as dela); as do nível não entram.
+  if (profile.elementTags && !planView) {
     const tagged = elementTagOps(pNotas, input.levelId, paint.annotation, scale, { selection: input.selection, selectColor: theme.select });
     strokes.push(...tagged.strokes);
     labels.push(...tagged.labels);
@@ -538,18 +581,22 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (profile.tags && p.settings.showTags) labels.push(...wallTagLabels(p, input.levelId, paint.annotation, scale, hidden));
   // Etiquetas de portas e janelas (Tag on Placement): desligadas por padrão, ligadas ao inserir.
   // A esquadria que já tem etiqueta própria (elemento arrastável) não repete o rótulo automático.
-  if (profile.tags && p.settings.showOpeningTags) labels.push(...openingTagLabels(p, input.levelId, paint.annotation, scale, hidden, new Set((p.levels.find((l) => l.id === input.levelId)?.tags ?? []).map((tg) => tg.hostId))));
+  if (profile.tags && p.settings.showOpeningTags) labels.push(...openingTagLabels(p, input.levelId, paint.annotation, scale, hidden, new Set((planView ? planAnnotationsOf(planView).tags : (p.levels.find((l) => l.id === input.levelId)?.tags ?? [])).map((tg) => tg.hostId))));
   separateAutoLabels(labels, scale);
   if (!areaPlan && p.settings.debugJoins) labels.push(...joinDebugLabels(p, input.levelId));
   // Objetos importados (viga, pilar, mobiliário...) e componentes (móveis), em planta: leitura fiel ao 3D.
-  if (profile.generic && paint.generic.visible) {
-    for (const e of Object.values(p.elements)) if (isGeneric(e) && e.levelId === input.levelId && !hidden?.has(e.id) && e.outline?.length) strokes.push({ pts: e.outline, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+  if (profile.generic) {
+    if (paint.generic.visible) {
+      for (const e of Object.values(p.elements)) if (isGeneric(e) && e.levelId === input.levelId && !hidden?.has(e.id) && e.outline?.length) strokes.push({ pts: e.outline, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+      // CAD importado (fase 5): os traços e textos do desenho, finos e na cor de cada camada/entidade.
+      const cad = cadPlanOps(semElementosOcultos(p, hidden), input.levelId, theme, style.scale);
+      strokes.push(...cad.strokes);
+      labels.push(...cad.labels);
+    }
+    // Componentes têm categoria própria por disciplina da família (adendo 1 do ADR 0060): o estilo genérico não manda
+    // neles; a ocultação da categoria deles já chega por `hidden`.
     const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire);
     fills.push(...surfaces(comp.fills)); strokes.push(...comp.strokes);
-    // CAD importado (fase 5): os traços e textos do desenho, finos e na cor de cada camada/entidade.
-    const cad = cadPlanOps(semElementosOcultos(p, hidden), input.levelId, theme, style.scale);
-    strokes.push(...cad.strokes);
-    labels.push(...cad.labels);
   }
 
   // Planta de área: separador, etiquetas de ambiente, legenda e quadro por cima de tudo.
@@ -572,7 +619,10 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
 
   // Linhas finas (só na tela): os traços do modelo ficam com 1 px; o que vem depois (seleção, cursor, cotas temporárias,
   // pré-visualização e guias) mantém a largura própria.
-  if (input.thinLines) thinStrokes(strokes);
+  if (input.thinLines) {
+    thinStrokes(strokes);
+    thinHatches(fills);
+  }
   return { fills, strokes, labels, limiares: limiares.lista() };
 }
 

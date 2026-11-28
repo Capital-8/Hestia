@@ -7,7 +7,7 @@ import { useUi } from './editor/state.ts';
 import { chromeDoEditorVisivel, renderViewAtiva, teclaDaViewRender } from './editor/renderView.ts';
 import { useI18n } from './editor/i18n.ts';
 import { atalhoAtual } from './editor/shortcutConfig.ts';
-import { guardarSessao, lerSessao, limparSessao } from './editor/sessao.ts';
+import { guardarSessao, lerSessao, limparSessao, sessaoNoProjeto } from './editor/sessao.ts';
 import { tabOf } from './editor/viewTabActions.ts';
 import type { OpenView, PlanKind } from './editor/openViews.ts';
 import { useCollabIntegration } from './collab/useCollabIntegration.ts';
@@ -83,7 +83,9 @@ import { MassPisosDialog } from './ui/dialogs/MassPisosDialog.tsx';
 import { MassParedesDialog } from './ui/dialogs/MassParedesDialog.tsx';
 import { OpeningScheduleDialog } from './ui/dialogs/OpeningScheduleDialog.tsx';
 import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.tsx';
+import { DisciplineConfigDialog } from './ui/dialogs/DisciplineConfigDialog.tsx';
 import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
+import { PenSetsDialog } from './ui/dialogs/PenSetsDialog.tsx';
 import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
 import { ImportTerrenoDialog } from './ui/dialogs/ImportTerrenoDialog.tsx';
@@ -102,6 +104,8 @@ import { PluginDialog } from './plugins/pluginUi.tsx';
 import { PluginPanels } from './ui/PluginPanel.tsx'; // SUPLEMENTOS (fase H)
 import { SupplementsDialog } from './ui/dialogs/SupplementsDialog.tsx';
 import { isManagerShortcut } from './plugins/supShortcut.ts'; // SUPLEMENTOS: fase J
+import { alternarPerf, isPerfShortcut } from './debug/perf/index.ts'; // WP-A0: diagnóstico 3D (Ctrl+Shift+P)
+import { autoPrepararBenchOrbita } from './debug/perf/benchPreparo.ts'; // WP-A0: autopreparo do `?bench=orbit`
 import { PluginResultDialog } from './ui/dialogs/PluginResultDialog.tsx';
 import { PluginSchedule } from './ui/PluginSchedule.tsx';
 import { startSupplements } from './plugins/supApp.ts';
@@ -238,8 +242,12 @@ function Dialogs(): ReactElement | null {
       return arg ? <RevisionDialog sheetId={arg} /> : null;
     case 'graphicsVisibility':
       return arg ? <GraphicsVisibilityDialog target={arg} /> : null;
+    case 'disciplineConfig':
+      return <DisciplineConfigDialog />;
     case 'lineWeights':
       return <LineWeightsDialog />;
+    case 'penSets':
+      return <PenSetsDialog />;
     case 'dxfLayers':
       return <DxfExportDialog />;
     case 'importCad':
@@ -341,6 +349,7 @@ export function App(): ReactElement {
   const nivelAtivo = useUi((s) => s.levelId);
   const planKind = useUi((s) => s.planKind);
   const areaPlanId = useUi((s) => s.areaPlanId);
+  const planViewId = useUi((s) => s.planViewId);
   const sectionId = useUi((s) => s.sectionId);
   const faceView = useUi((s) => s.faceView);
   const abas = useUi((s) => s.openViews);
@@ -371,6 +380,9 @@ export function App(): ReactElement {
 
   // Plugins que o usuário deixou habilitados reconectam ao abrir o app (nada é iniciado: só se conecta a porta local).
   useEffect(() => { pluginHost().start(); }, []);
+  // WP-A0: `?bench=orbit` sem projeto aberto cria a casa e entra na vista 3D sozinho (medir WebKitGTK ×
+  // Chrome sem automação). O efeito vive na raiz porque na tela de projetos o `ViewportCanvas` nem monta.
+  useEffect(() => { autoPrepararBenchOrbita(); }, []);
   // SUPLEMENTOS: carrega os suplementos habilitados depois da primeira pintura (cada um com try/catch; falha não impede abrir o app).
   useEffect(() => { startSupplements(); }, []);
   useCollabIntegration(vista, nivelAtivo, sectionId);
@@ -393,10 +405,12 @@ export function App(): ReactElement {
           limparSessao();
           return;
         }
+        // Planta de disciplina que não existe mais no projeto aberto vira planta padrão (vista ativa e abas).
+        const s = sessaoNoProjeto(sessao, editor.project);
         useUi.setState({
-          tela: 'editor', view: sessao.view, levelId: sessao.levelId, planKind: sessao.planKind as PlanKind, areaPlanId: sessao.areaPlanId, sectionId: sessao.sectionId,
-          ...(sessao.faceView ? { faceView: sessao.faceView } : {}),
-          ...(sessao.openViews.length ? { openViews: sessao.openViews as OpenView[] } : {}),
+          tela: 'editor', view: s.view, levelId: s.levelId, planKind: s.planKind as PlanKind, areaPlanId: s.areaPlanId, planViewId: s.planViewId ?? null, sectionId: s.sectionId,
+          ...(s.faceView ? { faceView: s.faceView } : {}),
+          ...(s.openViews.length ? { openViews: s.openViews as OpenView[] } : {}),
         });
       } finally {
         // Sucesso ou falha: a tela neutra sai; quem manda daqui em diante é o estado (`editor` ou `home`).
@@ -408,8 +422,8 @@ export function App(): ReactElement {
   // Guarda a sessão a cada mudança de vista/projeto: é o que o F5 reabre.
   useEffect(() => {
     if (tela !== 'editor') return;
-    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, sectionId, ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
-  }, [tela, vista, nivelAtivo, planKind, areaPlanId, sectionId, faceView, abas]);
+    guardarSessao({ pasta: editor.pastaNaBiblioteca, view: vista, levelId: nivelAtivo, planKind, areaPlanId, ...(planViewId ? { planViewId } : {}), sectionId, ...(vista === 'face' && faceView ? { faceView } : {}), openViews: abas });
+  }, [tela, vista, nivelAtivo, planKind, areaPlanId, planViewId, sectionId, faceView, abas]);
 
   // Voltar de propósito para a tela de projetos encerra a sessão da aba: F5 ali continua na tela de projetos. Durante
   // a retomada o estado ainda é `home`, mas a sessão está sendo usada — não pode ser apagada agora.
@@ -442,6 +456,13 @@ export function App(): ReactElement {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      // WP-A0: Ctrl+Shift+P liga/desliga o overlay de desempenho. Vale em qualquer tela e até com
+      // foco em campo — é a única porta do diagnóstico no desktop, onde não há barra de endereço.
+      if (isPerfShortcut(e)) {
+        e.preventDefault();
+        alternarPerf();
+        return;
+      }
       // SUPLEMENTOS (fase J): Alt+Shift+P abre o gerenciador (vale até com o foco num campo, mas não sobre outro diálogo).
       if (isManagerShortcut(e) && useUi.getState().tela !== 'home' && !dialog) {
         e.preventDefault();

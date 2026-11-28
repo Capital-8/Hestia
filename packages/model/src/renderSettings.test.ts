@@ -475,10 +475,9 @@ describe('Project.render — projeção estrita e hash canônico (T-V1-057/T-R14
     expect(manual.atmosphere.exposure.auto).toBe(false);
   });
 
-  it('migrar para o esquema atual não muda o schemaVersion (sem bump)', () => {
-    expect(SCHEMA_VERSION).toBe(30);
+  it('migrar para o esquema atual leva o arquivo à versão corrente; o render não exige bump próprio', () => {
     const p = migrateProject(fixture('fixtures/project.render.full.json'));
-    expect(p.schemaVersion).toBe(30);
+    expect(p.schemaVersion).toBe(SCHEMA_VERSION);
   });
 });
 

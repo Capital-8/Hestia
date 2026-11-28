@@ -18,7 +18,8 @@ import type { ViewRange } from './viewRange.ts';
 import type { Sheet } from './sheet.ts';
 import type { View3DPoint } from './view3dPoints.ts';
 import type { Grid, GridType } from './grid.ts';
-import type { ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
+import type { GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
+import type { UserPenSet } from './penSets.ts';
 import type { SectionAnnotations, SectionDimRef } from './sectionAnnotations.ts';
 import type { Opening, OpeningLineConvention, OpeningType } from './openingTypes.ts';
 import type { ProfilePreset } from './openingComposition.ts';
@@ -28,6 +29,9 @@ import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
 import type { AreaPlan, ColorScheme, RoomCategory } from './areaPlan.ts';
 import type { ProjectRender } from './renderSettings.ts';
+import type { Discipline, PlanView } from './planView.ts';
+import type { View3DView } from './view3dViews.ts';
+import type { DisciplineProfile, ProjectDiscipline } from './disciplineProfile.ts';
 import type { DxfLayerStyle } from './dxfLayerStyle.ts';
 import type { CadDrawing } from './cad.ts';
 import type { CopyLink } from './copyLink.ts';
@@ -41,12 +45,15 @@ import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
 
 export type Id = string;
+/** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
+/** v32: perfis de disciplina (`Project.disciplineProfiles`), disciplinas do projeto (`Project.disciplines`), remapeamento de categoria (`Project.categoryDiscipline`), disciplina da planta padrão (`Level.discipline`) e do 3D (`View3DSettings.discipline`), decisão 0060, adendo 3. A migração 31 → 32 só avança a versão: dados novos são opcionais e ausentes valem predefinido, e assim um programa antigo recusa um arquivo 32 em vez de apagá-los ao salvar. */
+/** v31: `Project.planViews` (plantas de piso adicionais por disciplina, decisão 0060; opcional, ausente = nenhuma): a migração 30 → 31 só avança a versão, e assim um programa antigo recusa um arquivo 31 em vez de apagar a coleção ao salvar. */
 /** v30: campos novos opcionais e aditivos: móveis da Biblioteca (`component`, `Project.componentFamilies`), móveis importados (`Furniture`, `Project.furniture`) e tipo de terreno (`suavizarCurvas`, `toleranciaSuavizacao`). A migração 29 → 30 só avança a versão, e assim um programa antigo recusa um arquivo 30. */
 /** v29: terreno, região de terreno, lote e `localizacao` do projeto: a migração 28 → 29 só avança a versão (terreno virou 29 ao integrar com a main, que usou 26 a 28 para massa, parede inclinada e tríade estrutural). */
 /** v28: tríade estrutural (pilar, viga, sapata): a migração 27 → 28 popula os tipos padrão ausentes. */
 /** v27: `Wall.tilt` (parede inclinada, opcional; ausente = vertical): a migração 26 → 27 só avança a versão. */
 /** v26: massa conceitual (`Mass`, kind 'mass'). Arquivo antigo não tem massas: a migração 25 → 26 só avança a versão. */
-export const SCHEMA_VERSION = 30;
+export const SCHEMA_VERSION = 33;
 
 export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
@@ -62,8 +69,13 @@ export type * from './openingTypes.ts';
 /** Funções de camada, no modelo do Revit (docs/05 §1). */
 export type LayerFunction = 'structure' | 'substrate' | 'thermal' | 'membrane' | 'finish1' | 'finish2';
 
-/** Hachura de superfície. `gesso` é a do forro (tracejado leve), definida no tipo de forro (decisão 0021, D3). */
-export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none';
+/**
+ * Hachura de superfície. `gesso` é a do forro (tracejado leve), definida no tipo de forro (decisão 0021, D3).
+ * Os novos padrões (`brick`, `concrete`, `timber`, `insulation`, `earth` e os por primitivas `cmu`, `exposedBrick`,
+ * `rcConcrete`, `stone`, `gravel`, `sand`, `eps`, `woolZigzag`, `gypsum`, `timberEnd`, `steel`) são aditivos: arquivos antigos
+ * continuam válidos.
+ */
+export type HatchKind = 'solid' | 'diagonal' | 'cross' | 'dots' | 'gesso' | 'none' | 'brick' | 'concrete' | 'timber' | 'insulation' | 'earth' | 'cmu' | 'exposedBrick' | 'rcConcrete' | 'stone' | 'gravel' | 'sand' | 'eps' | 'woolZigzag' | 'gypsum' | 'timberEnd' | 'steel';
 
 export interface Material {
   id: Id;
@@ -225,6 +237,11 @@ export interface Level {
   graphics?: ViewGraphics;
   /** Elementos/categorias ocultos na planta de piso deste nível (Hide in View). */
   hidden?: ViewHidden;
+  /**
+   * Disciplina da planta PADRÃO deste nível (ausente = `DEFAULT_DISCIPLINE`, arquitetura, que é o comportamento de
+   * hoje). Dado inválido é ignorado na leitura (cai na padrão), nunca quebra.
+   */
+  discipline?: Discipline;
   /** Elementos/categorias ocultos na planta de cobertura deste nível (vista separada da planta de piso). */
   roofHidden?: ViewHidden;
   /** Cotas permanentes da planta (decisão 0019); ausente = nenhuma. */
@@ -766,6 +783,12 @@ export interface Roof {
 }
 
 /**
+ * Linha do rótulo de ambiente, na ordem em que aparece no bloco. Compartilhada pela planta de piso, pela planta de
+ * área e pelos cortes; a etiqueta da planta de área (`RoomTag`) pode sobrescrever os campos da vista.
+ */
+export type TagField = 'name' | 'number' | 'area' | 'category' | 'level' | 'perimeter' | 'volume' | 'custom';
+
+/**
  * Ambiente (Revit: Room; ArchiCAD: Zone). Guardado por nível (como os pisos): `levelId` + um `point` interior em
  * planta. O contorno, a área e o volume são DERIVADOS pelo motor a partir do circuito de paredes que contém o ponto
  * (nunca gravados). Os acabamentos são textos livres por instância; `ceilingHeight` é o pé-direito (padrão de leitura:
@@ -794,6 +817,8 @@ export interface Room {
   labelRotation?: number;
   /** Chamada do rótulo: automática (liga ao sair do ambiente), nenhuma, reta, cotovelo ou cruzada. Ausente = automática. */
   labelLeader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed';
+  /** Campos do rótulo compartilhado por todas as vistas. Ausente = ['name']. A planta de área pode sobrescrever via RoomTag. */
+  labelFields?: TagField[];
   /** Categoria do ambiente (Sala, Banho, Circulação…). Ausente = sem categoria. */
   categoryId?: Id;
   /** Deslocamento da base em relação ao nível (m). Ausente = 0. */
@@ -1055,7 +1080,11 @@ export type ViewHiddenTarget =
   | { kind: 'plan'; levelId: Id }
   | { kind: 'roof'; levelId: Id }
   | { kind: 'area'; planId: Id }
+  /** Planta ADICIONAL de piso (decisão 0060): grava em `PlanView.hidden`; a planta padrão é `{ kind: 'plan' }`. */
+  | { kind: 'planView'; planId: Id }
   | { kind: 'section'; viewId: Id }
+  /** Vista 3D salva (`Project.view3dViews`): grava em `View3DView.settings.hidden`; a padrão é `{ kind: '3d' }`. */
+  | { kind: 'view3d'; viewId: Id }
   | { kind: '3d' };
 
 export interface Project {
@@ -1111,6 +1140,10 @@ export interface Project {
   views: SectionView[];
   /** Pesos de linha, estilo por categoria e detalhe por escala (decisão 0015); ausente = padrão. */
   graphics?: ProjectGraphics;
+  /**
+   * Conjuntos de penas do usuário (EP-10). Opcional: ausente = nenhum. Não muda SCHEMA_VERSION.
+   */
+  penSets?: Record<Id, UserPenSet>;
   /** Gráficos do modelo 3D (decisão 0015); ausente = padrão. */
   view3d?: View3DSettings;
   /** ID estável do projeto e substituições de visualização de plugins (pluginData.ts); ausente = nenhum. */
@@ -1139,6 +1172,25 @@ export interface Project {
   gridTypes?: Record<Id, GridType>;
   /** Plantas de área (uma por pavimento); ausente = nenhuma. */
   areaPlans?: AreaPlan[];
+  /** Plantas de piso ADICIONAIS por disciplina (decisão 0060); a planta padrão de cada nível é o próprio `Level`. Ausente = nenhuma. */
+  planViews?: PlanView[];
+  /** Vistas 3D salvas do projeto (plano de UX das disciplinas); a vista 3D padrão é `Project.view3d`. Ausente = nenhuma. */
+  view3dViews?: View3DView[];
+  /**
+   * Disciplinas criadas pelo usuário, além das cinco embutidas (decisão 0060, adendo 3). Ausente = só as embutidas.
+   * Entrada malformada é ignorada na leitura; nunca quebra.
+   */
+  disciplines?: ProjectDiscipline[];
+  /**
+   * Perfil de tom por categoria de cada disciplina (`disciplina → categoria → tom`), adendo 3, decisão 3.
+   * Ausente = predefinido; categoria ou tom inválido é ignorado na leitura, nunca quebra.
+   */
+  disciplineProfiles?: Record<string, DisciplineProfile>;
+  /**
+   * Remapeamento da disciplina de origem de uma categoria (adendo 3, decisão 3). Ausente = origem do registro
+   * (`registroCategorias.ts`); valor inválido é ignorado na leitura, nunca quebra.
+   */
+  categoryDiscipline?: Partial<Record<GraphicsCategory, Discipline>>;
   /** Categorias de ambiente; ausente = as padrão (`DEFAULT_ROOM_CATEGORIES`). */
   roomCategories?: RoomCategory[];
   /** Esquemas de cores das plantas de área; ausente = nenhum. */

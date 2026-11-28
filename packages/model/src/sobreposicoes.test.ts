@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  SCHEMA_VERSION,
   createEmptyProject,
   migrateProject,
   normalizarMapaSobreposicoes,
@@ -72,7 +73,7 @@ describe('W9o — normalização (abre e limpa)', () => {
     const original = JSON.parse(JSON.stringify(p)) as Record<string, unknown>;
     original.schemaVersion = 29;
     const aberto = migrateProject(original);
-    expect(aberto).toEqual({ ...p, schemaVersion: 30 });
+    expect(aberto).toEqual({ ...p, schemaVersion: SCHEMA_VERSION });
     expect(JSON.stringify(aberto)).not.toContain('sobreposicoes');
     expect(migrateProject(JSON.parse(JSON.stringify(aberto)))).toEqual(aberto);
   });
