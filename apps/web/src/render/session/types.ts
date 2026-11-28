@@ -94,6 +94,8 @@ export interface RenderJob {
   samplesDone: number | null;
   doneUnits: number | null;
   totalUnits: number | null;
+  /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` nas amostras. */
+  stage: string | null;
   accepted: boolean;
   /** Cancelamento pedido; a UI mostra “Cancelando…” até o terminal (`FLUXO §3.5`). */
   cancelRequested: boolean;

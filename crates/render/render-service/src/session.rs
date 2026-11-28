@@ -281,6 +281,8 @@ fn run_connection_inner(
                     if peer.authed || !peer.auth_required {
                         dispatch.heartbeat.note_seen(peer.now_ms());
                     }
+                    let preview_clouds = preview.as_ref().and_then(PreviewRenderer::cloud_snapshot);
+                    let preview_ev = preview.as_ref().and_then(PreviewRenderer::exposure_ev);
                     let result = on_text(
                         &mut peer,
                         scene,
@@ -293,8 +295,9 @@ fn run_connection_inner(
                         limits,
                         &mut channel,
                         requested_resume,
-                        preview.as_ref().and_then(PreviewRenderer::cloud_snapshot),
-                        preview.as_ref().and_then(PreviewRenderer::exposure_ev),
+                        preview_clouds,
+                        preview_ev,
+                        preview.as_mut(),
                     );
                     if let Err(end) = result {
                         return end;
@@ -618,6 +621,10 @@ fn job_progress_json(event: &JobProgressEvent) -> Value {
     if let Some(samples_done) = event.samples_done {
         value["samplesDone"] = Value::from(samples_done);
     }
+    // W75: etapa da preparação; campo aditivo, ausente nas amostras e no backend antigo.
+    if let Some(stage) = event.stage {
+        value["stage"] = Value::from(stage);
+    }
     value
 }
 
@@ -637,6 +644,7 @@ fn on_text(
     requested_resume: bool,
     preview_clouds: Option<CloudPreviewSnapshot>,
     preview_ev: Option<f32>,
+    preview: Option<&mut PreviewRenderer>,
 ) -> Result<(), End> {
     let Ok(raw) = serde_json::from_str::<Value>(text) else {
         logger.warn("session", "JSON inválido recebido do host");
@@ -778,6 +786,7 @@ fn on_text(
             requested_resume,
             preview_clouds,
             preview_ev,
+            preview,
         ),
     };
 
@@ -803,6 +812,7 @@ fn dispatch_message(
     requested_resume: bool,
     preview_clouds: Option<CloudPreviewSnapshot>,
     preview_ev: Option<f32>,
+    preview: Option<&mut PreviewRenderer>,
 ) -> Option<End> {
     match message {
         Message::Ack(ack) => {
@@ -1079,7 +1089,10 @@ fn dispatch_message(
             // M3: sem `welcome.render.outputRoots` não há raiz autorizada; `resolve` responde
             // `bad_output`. O fallback de `/tmp` não existe no perfil nativo.
             let policy = OutputPolicy::new(peer.output_roots.clone());
-            match ActiveJob::start_with_preview(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev) {
+            // W75: consome o grafo preparado depois da 1ª prévia. Se a thread ainda não terminou,
+            // `None` mantém o caminho antigo (o job cria o grafo na preparação).
+            let warm_graph = preview.and_then(PreviewRenderer::take_capture_warmup);
+            match ActiveJob::start_with_preview_graph(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev, warm_graph) {
                 Ok(job) => {
                     peer.known_jobs.insert(request.job_id.clone());
                     peer.job = Some(job);

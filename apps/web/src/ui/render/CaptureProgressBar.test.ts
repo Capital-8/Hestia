@@ -14,6 +14,7 @@ const captura = (over: Partial<CaptureProgressState> = {}): CaptureProgressState
   samplesDone: 3,
   totalSamples: 100,
   etaMs: 65_000,
+  stage: null,
   startedAt: 1_000,
   stopRequested: false,
   ...over,
@@ -39,6 +40,18 @@ describe('W35a — faixa de progresso da captura', () => {
     expect(html).toContain('Estimado: —');
     expect(html).toContain('Salvando…');
     expect(html).toMatch(/disabled/);
+  });
+
+  it('W75 — na preparação mostra a etapa; nas amostras a etapa some', () => {
+    const preparando = markup(captura({ phase: 'preparing', fraction: 0.125, samplesDone: null, stage: 'clouds' }));
+    expect(preparando).toContain('Preparando… (nuvens)');
+    expect(preparando).toContain('data-testid="capture-stage"');
+    expect(preparando).toMatch(/<progress[^>]*value="0.125"/);
+    // Backend antigo: fase `preparing` sem `stage` ainda rende a mensagem genérica.
+    expect(markup(captura({ phase: 'preparing', stage: null }))).toContain('Preparando…');
+    // Nas amostras a linha da etapa não existe mais.
+    expect(markup(captura({ stage: null }))).not.toContain('data-testid="capture-stage"');
+    expect(markup(captura({ stage: 'gi' }))).toContain('Preparando… (luz indireta)');
   });
 
   it('formata a duração literal em m:ss', () => {

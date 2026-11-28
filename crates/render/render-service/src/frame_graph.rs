@@ -226,6 +226,37 @@ pub struct Frame {
     pub stats: FrameStats,
 }
 
+/// W75: etapa da preparação do still que ainda não produz amostra. O job publica a fração dentro
+/// da faixa `preparing` antes de entrar em `rendering`; a ordem é a de [`PASS_ORDER`] de fato.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapturePrepStage {
+    /// Criação do grafo e compilação dos pipelines (quando não há grafo pré-aquecido).
+    Pipelines,
+    /// Convergência do cache por direção das nuvens (`prepare_capture_clouds`).
+    Clouds,
+    /// Volume DDGI: quadro inicial + passadas de captura (`prepare_capture_gi`).
+    IndirectLight,
+}
+
+impl CapturePrepStage {
+    /// Nome estável no fio (`render.job.progress.stage`); desconhecido é preservado pelo front.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pipelines => "pipelines",
+            Self::Clouds => "clouds",
+            Self::IndirectLight => "gi",
+        }
+    }
+}
+
+/// Frequência de relato das fases de preparação: um evento a cada `N` quadros/passos evita
+/// inundar o fio em 60 Hz e mantém a barra andando (`PROTOCOLO §3.10`, ≤ 10 Hz aproximado).
+// spec: ficha W75 (2026-11-28) — 8 quadros de nuvem e 4 despachos do DDGI por evento.
+pub const CAPTURE_PREP_CLOUD_REPORT_EVERY: u32 = 8;
+// spec: ficha W75 (2026-11-28) — 4 despachos do DDGI por evento de progresso.
+pub const CAPTURE_PREP_GI_REPORT_EVERY: u32 = 4;
+
 /// Estado da acumulação do still (W35a): plano de captura, EV congelado e índice da próxima
 /// amostra. A soma/média fica no job ([`crate::job`]) para o laço ser testável sem GPU.
 pub struct CaptureAccumulation {
@@ -1566,6 +1597,7 @@ impl FrameGraph {
         settings: &RenderSettings,
         plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if !self.effective_gi_plan(plan.tier).enabled {
             return Ok(());
@@ -1573,6 +1605,7 @@ impl FrameGraph {
         if cancel() {
             return Err(FrameError::Cancelled);
         }
+        progress(0.0);
         // Um quadro inicial garante `rt_scene` (`tri_surfaces`), luzes e volume `ddgi` alocados.
         let prep = FrameOptions {
             sample: None,
@@ -1614,6 +1647,8 @@ impl FrameGraph {
         };
         let start_passes = ddgi.full_passes_done();
         let dispatches_per_pass = 2048_u32.div_ceil(DDGI_PROBES_CAPTURE).max(1);
+        let total_steps = DDGI_CAPTURE_PASSES.saturating_mul(dispatches_per_pass).max(1);
+        let mut steps_done = 0_u32;
         for _ in 0..DDGI_CAPTURE_PASSES {
             if ddgi.capture_passes_done(start_passes) {
                 break;
@@ -1638,9 +1673,15 @@ impl FrameGraph {
                     },
                 );
                 self.gpu.queue.submit(Some(encoder.finish()));
+                steps_done = steps_done.saturating_add(1);
+                if steps_done.is_multiple_of(CAPTURE_PREP_GI_REPORT_EVERY) {
+                    progress(f64::from(steps_done.min(total_steps)) / f64::from(total_steps));
+                }
             }
             let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         }
+        // A última etapa sempre fecha em 1,0 (mesmo quando o cache encerra antes do teto).
+        progress(1.0);
         Ok(())
     }
 
@@ -1657,16 +1698,48 @@ impl FrameGraph {
         settings: &RenderSettings,
         cancel: &dyn Fn() -> bool,
     ) -> Result<CaptureAccumulation, FrameError> {
+        self.begin_capture_with_progress(scene, camera, settings, cancel, &mut |_, _| {})
+    }
+
+    /// Como [`Self::begin_capture`], relatando a fração de cada etapa de preparação (W75). O
+    /// callback roda **antes** da primeira amostra: nuvens (quadros do cache) e luz indireta
+    /// (passadas do DDGI) alimentam a barra em vez de deixá-la parada.
+    pub fn begin_capture_with_progress(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(CapturePrepStage, f64),
+    ) -> Result<CaptureAccumulation, FrameError> {
         let plan = QualityPlan::for_capture(settings);
         let frozen_ev = capture_frozen_ev(
             settings.atmosphere.exposure.effective_mode(),
             self.capture_exposure_ev,
             self.preview_exposure_ev,
         );
-        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
+        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |fraction| {
+            progress(CapturePrepStage::Clouds, fraction);
+        })?;
         // W37: o volume DDGI converge antes das amostras (congelado durante a acumulação).
-        self.prepare_capture_gi(scene, camera, settings, &plan, cancel)?;
+        self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |fraction| {
+            progress(CapturePrepStage::IndirectLight, fraction);
+        })?;
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
+    }
+
+    /// W75: cria em segundo plano, sem renderizar nem convergir, os recursos que **só** a captura
+    /// usa: mapa de sombra no plano `for_capture` e o volume DDGI. O grafo em que isto roda é
+    /// entregue ao job, de modo que a abertura da captura não recompile pipelines nem realoque
+    /// essas texturas. Reaproveitar o DDGI ou as amostras do repouso da prévia é outra frente
+    /// (Gemini) e **não** acontece aqui: nenhum quadro da prévia é lido ou reaproveitado.
+    pub fn warm_capture_resources(&mut self, settings: &RenderSettings) {
+        let plan = QualityPlan::for_capture(settings);
+        if plan.shadow.cascades > 0 {
+            self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
+        }
+        let gi = self.effective_gi_plan(plan.tier);
+        self.ensure_ddgi(gi.enabled);
     }
 
     /// Uma amostra jitterada do still. A exposição automática mede o EV na primeira amostra e o
@@ -1706,11 +1779,13 @@ impl FrameGraph {
         settings: &RenderSettings,
         plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if !AtmospherePlan::from_settings(settings, plan.tier, true).for_production().clouds {
             return Ok(());
         }
-        for _ in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
+        progress(0.0);
+        for frame in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
             if cancel() {
                 return Err(FrameError::Cancelled);
             }
@@ -1731,7 +1806,11 @@ impl FrameGraph {
             if !link.clouds_active() || link.cloud_cache_ready() {
                 break;
             }
+            if (frame + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
+                progress(f64::from(frame + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES));
+            }
         }
+        progress(1.0);
         Ok(())
     }
 

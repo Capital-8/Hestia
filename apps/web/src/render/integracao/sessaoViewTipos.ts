@@ -77,6 +77,7 @@ export function capturaDoSnapshot(
         samplesDone: snap.job.samplesDone,
         totalSamples: snap.job.totalUnits,
         etaMs: snap.job.etaMs,
+        stage: snap.job.stage,
         startedAt: snap.job.startedAt,
         stopRequested: snap.job.stopRequested,
       }

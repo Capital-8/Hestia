@@ -130,6 +130,23 @@ describe('RastreadorProgresso', () => {
     expect(rastreador.valor()!.fraction).toBe(1);
   });
 
+  it('W75 — etapa da preparação é propagada e a troca de etapa fura o limite de 10 Hz', () => {
+    const rastreador = new RastreadorProgresso();
+    expect(rastreador.atualizar(progresso('preparing', { fraction: 0.08 }), 0)).toBe(true);
+    expect(rastreador.valor()!.stage).toBeNull();
+    // Mesma fração, etapa nova: é mudança visível.
+    expect(rastreador.atualizar(progresso('preparing', { fraction: 0.08, stage: 'pipelines' }), 10)).toBe(true);
+    expect(rastreador.valor()).toMatchObject({ stage: 'pipelines', fraction: 0.08 });
+    // Repetição da mesma etapa e fração dentro de 100 ms não redesenha.
+    expect(rastreador.atualizar(progresso('preparing', { fraction: 0.08, stage: 'pipelines' }), 20)).toBe(false);
+    // Nuvens chegam em 30 ms (antes dos 100 ms): a troca de etapa notifica mesmo assim.
+    expect(rastreador.atualizar(progresso('preparing', { fraction: 0.10, stage: 'clouds' }), 30)).toBe(true);
+    expect(rastreador.valor()!.stage).toBe('clouds');
+    // A 1ª amostra limpa a etapa; a UI volta a "Amostras N/M".
+    expect(rastreador.atualizar(progresso('rendering', { fraction: 0.53, samplesDone: 1 }), 40)).toBe(true);
+    expect(rastreador.valor()).toMatchObject({ phase: 'rendering', stage: null, samplesDone: 1 });
+  });
+
   it('ignora fase desconhecida sem progresso anterior', () => {
     const rastreador = new RastreadorProgresso();
     expect(rastreador.atualizar(progresso('fase-nova', {}), 0)).toBe(false);

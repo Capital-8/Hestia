@@ -35,6 +35,7 @@ use render_core::settings::RenderSettings as CoreSettings;
 use render_core::Camera as CoreCamera;
 use render_protocol::{PreviewChannel, RenderSettings as WireSettings};
 
+use crate::capture_warmup::Aquecimento;
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::orcamento_quadro::ControladorOrcamento;
@@ -337,6 +338,11 @@ pub struct PreviewRenderer {
     rebuilds: u64,
     rendered: u64,
     failed: u64,
+    /// W75: grafo da captura criado em segundo plano após a 1ª prévia (não bloqueia o laço).
+    aquecimento: Aquecimento<FrameGraph>,
+    /// W75: o próximo quadro publicado pode armar um novo aquecimento (fica `false` depois de
+    /// armar e volta a `true` quando a captura termina).
+    aquecimento_armado: bool,
 }
 
 impl PreviewRenderer {
@@ -390,7 +396,37 @@ impl PreviewRenderer {
             rebuilds: 0,
             rendered: 0,
             failed: 0,
+            aquecimento: Aquecimento::novo("captura"),
+            aquecimento_armado: true,
         })
+    }
+
+    /// W75: grafo da captura já pré-aquecido (pipelines + mapa de sombra + DDGI), se a thread de
+    /// segundo plano terminou. `None` não é erro: o job cria o grafo no caminho antigo.
+    pub fn take_capture_warmup(&mut self) -> Option<FrameGraph> {
+        self.aquecimento.try_take()
+    }
+
+    /// W75: arma o aquecimento no fim do tique, depois de a 1ª prévia já ter sido publicada. O
+    /// trabalho roda numa thread própria; o laço da prévia nunca espera por ele.
+    fn agendar_aquecimento(&mut self) {
+        if !self.aquecimento_armado || self.rendered == 0 || self.aquecimento.pendente() {
+            return;
+        }
+        let Some(settings) = self.settings_cache.as_ref().map(|(_, settings)| settings.clone()) else {
+            return;
+        };
+        let (width, height) = (self.base.width, self.base.height);
+        let subiu = self.aquecimento.iniciar(move || {
+            let mut graph = FrameGraph::new(width, height).ok()?;
+            // Só recursos: nenhuma amostra da prévia é lida nem o DDGI da prévia é reaproveitado
+            // (reaproveitamento do repouso é outra frente).
+            graph.warm_capture_resources(&settings);
+            Some(graph)
+        });
+        if subiu {
+            self.aquecimento_armado = false;
+        }
     }
 
     /// Perfil do último quadro submetido, consumido pelo laço de controle.
@@ -449,6 +485,10 @@ impl PreviewRenderer {
             let seq = ready.seq;
             self.publish_ready(ready, input.timestamp_ns)?;
             pronto = Some(seq);
+        }
+        // W75: a 1ª prévia já saiu; o grafo da captura começa a ser preparado fora do laço.
+        if self.rendered > 0 {
+            self.agendar_aquecimento();
         }
         let key = PreviewKey {
             scene_revision: input.scene.revision(),
@@ -622,6 +662,8 @@ impl PreviewRenderer {
         self.ultima_pose = None;
         self.gate.settle(false);
         self.gate.rearm();
+        // W75: o grafo pré-aquecido foi consumido pela captura; arma outro para a próxima.
+        self.aquecimento_armado = true;
     }
 
     /// Registra os bytes de prévia efetivamente escritos no WebSocket (`ws_preview_bytes`).

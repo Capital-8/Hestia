@@ -419,7 +419,10 @@ export interface JobAcceptedMsg extends Envelope {
 export interface JobProgressMsg extends Envelope {
   t: 'render.job.progress';
   jobId: string; phase: Phase; unit?: string; done?: number; total?: number; fraction?: number;
-  etaMs?: number; samplesDone?: number; frame?: number; totalFrames?: number; face?: number; strip?: number;
+  etaMs?: number; samplesDone?: number;
+  /** W75: etapa da preparação (`pipelines | clouds | gi`); aditivo, desconhecida é preservada. */
+  stage?: string;
+  frame?: number; totalFrames?: number; face?: number; strip?: number;
 }
 /** Um arquivo de `outputs[]`: caminho/handle + metadados, nunca pixels. */
 export interface OutputFile {
