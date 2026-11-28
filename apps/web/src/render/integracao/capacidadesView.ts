@@ -3,8 +3,15 @@
  * limite de linhas. Nada aqui toca em sessão, DOM ou sidecar: recebem snapshot/plano e devolvem o tipo da UI.
  */
 
-import { webgpuDisponivel, type RenderPerfil, type RenderViewBackendId, type RenderViewCapacidades } from '../../editor/renderView.ts';
-import type { RenderStageCapacidades } from '../../ui/render/RenderStage.tsx';
+import {
+  useRenderView,
+  webgpuDisponivel,
+  type RenderPerfil,
+  type RenderViewBackendId,
+  type RenderViewCapacidades,
+} from '../../editor/renderView.ts';
+import type { PreviewChannel } from '@hestia/plugin-api';
+import type { RenderStageCapacidades, RenderStagePrevia } from '../../ui/render/RenderStage.tsx';
 import type { RenderSessionSnapshot } from '../session/types.ts';
 import { planejarPrevia } from './planoPrevia.ts';
 
@@ -51,6 +58,25 @@ export function capacidadesDoStage(c: RenderViewCapacidades): RenderStageCapacid
     webgpu: c.webgpu,
     motivoPrevia: c.motivoPrevia,
   };
+}
+
+/** Fonte da prévia: sem criador de segmento no app (`DV-71`), o plano é `ws` com motivo. */
+export function previaDaSessao(): RenderStagePrevia {
+  const c = useRenderView.getState().capacidades;
+  return {
+    nomeShm: c.previa === 'shm' ? c.nomeShm : null,
+    aoMudancaCanal: registrarMudancaDeCanal,
+  };
+}
+
+/** DV-71: uma queda de canal precisa deixar rastro (log + `data-motivo-previa`), não sumir. */
+export function registrarMudancaDeCanal(canal: PreviewChannel, motivo: string | null): void {
+  const s = useRenderView.getState();
+  const efetivo = canal === 'none' ? 'ws' : canal;
+  if (s.capacidades.previa !== efetivo || s.capacidades.motivoPrevia !== motivo) {
+    useRenderView.setState({ capacidades: { ...s.capacidades, previa: efetivo, motivoPrevia: motivo } });
+  }
+  if (motivo) globalThis.console?.info?.('[render] prévia em fallback', efetivo, motivo);
 }
 
 /** M4: a galeria não monta palco, então abrir sessão ali só levaria a `preparing` → timeout. */

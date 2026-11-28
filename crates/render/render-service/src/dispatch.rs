@@ -495,6 +495,10 @@ pub struct DispatchStats {
     pub scenes_buffered: u64,
     pub settings_applied: u64,
     pub settings_ignored: u64,
+    /// W72: mudanças aplicadas que só trocaram uniformes (sem rebuild).
+    pub settings_uniform: u64,
+    /// W72: mudanças aplicadas que pediram rebuild (atmosfera, sombra, preset…).
+    pub settings_rebuild: u64,
     pub overrides_applied: u64,
     pub overrides_rejected: u64,
     pub camera_applied: u64,
@@ -660,7 +664,18 @@ impl Dispatch {
     pub fn apply_settings(&mut self, revision: u32, settings: RenderSettings, now_ms: u64) -> Result<SettingsChange, ProtocolError> {
         let change = self.settings.apply(revision, settings, now_ms)?;
         match &change {
-            SettingsChange::Applied { .. } => self.stats.settings_applied = self.stats.settings_applied.saturating_add(1),
+            SettingsChange::Applied { .. } => {
+                self.stats.settings_applied = self.stats.settings_applied.saturating_add(1);
+                // W72: uniforme × rebuild é contado para o diagnóstico; os dois caminhos são
+                // não-bloqueantes (o trabalho caro segue amortizado/interno).
+                if let Some(class) = self.settings.class() {
+                    if class.is_rebuild() {
+                        self.stats.settings_rebuild = self.stats.settings_rebuild.saturating_add(1);
+                    } else {
+                        self.stats.settings_uniform = self.stats.settings_uniform.saturating_add(1);
+                    }
+                }
+            }
             SettingsChange::IgnoredOlder { .. } => self.stats.settings_ignored = self.stats.settings_ignored.saturating_add(1),
         }
         self.refresh_phase();

@@ -66,10 +66,17 @@ export interface ResolvedWall {
   /** Vãos cortados perpendicular às faces (F2.8, modo 'inclinado'); só em parede inclinada, ausente sem eles. */
   tiltCuts?: TiltCut[];
   layers: ResolvedLayer[];
+  /**
+   * Marca de cache do **3D** (ficha W73): quando presente, `layers` já foi estendido ao perfil de selo do telhado
+   * (`paredesComSeloDeTelhado`). O engine não preenche; é o render que grava no clone para não estender duas vezes.
+   */
+  layersSeal?: ResolvedLayer[];
   /** Camadas de espessura zero (membranas, barreiras): linhas no limite entre camadas, em planta e nos quantitativos. */
   membranes: Membrane[];
   /** Topo do perfil (relativo a baseZ) quando o topo vem de telhado ou de piso/laje; ausente nas demais. */
   profileTop?: ProfilePoint[];
+  /** Topo do perfil de **selo** do 3D (ficha W73): face inferior mais alta da espessura; só com anexo a telhado. */
+  profileTopSeal?: ProfilePoint[];
   /** Base por trecho (relativa a baseZ), só quando a base não é uniforme (decisão 0023 §6, P9). */
   profileBottom?: ProfilePoint[];
 }

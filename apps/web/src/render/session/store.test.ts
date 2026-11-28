@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderSettingsHash } from '@hestia/plugin-api';
 import type { BackendRender, RelogioSessao } from './boot.ts';
 import { RenderSessionStore, PAUSA_OCULTA_MS } from './store.ts';
-import { MARGEM_TIMEOUT_JOB_MS } from './jobController.ts';
+import { CANCELAMENTO_SEGURO_MS, MARGEM_TIMEOUT_JOB_MS, PARAR_SALVAR_SEGURO_MS } from './jobController.ts';
 import type { RenderHelloResumo } from './types.ts';
 import { cenaDeTeste, SETTINGS_TESTE } from './testkit.ts';
 import pinsFixture from '../../../../../tests/render/fixtures/job.pins.json';
@@ -407,6 +407,36 @@ describe('RenderSessionStore — still (T-V1-008/T-V1-010)', () => {
     expect(backend.de('render.cancel').length).toBe(1);
   });
 
+  it('W71: cancelar sem resposta encerra no timeout de segurança (8 s) e volta à prévia', async () => {
+    const { store, backend, relogio } = await abrirPronta();
+    expect(CANCELAMENTO_SEGURO_MS).toBe(8_000);
+    store.iniciarStill();
+    store.cancelarStill();
+    expect(store.snapshot().job?.cancelRequested).toBe(true);
+    relogio.avancar(CANCELAMENTO_SEGURO_MS - 1);
+    await assentar();
+    expect(store.estado()).toBe('rendering-still');
+    expect(store.snapshot().job).not.toBeNull();
+    relogio.avancar(1);
+    await assentar();
+    expect(store.estado()).toBe('preview');
+    expect(store.snapshot().job).toBeNull();
+    expect(store.snapshot().error).toBeNull();
+    expect(backend.de('render.cancel')).toHaveLength(1);
+  });
+
+  it('W71: parar e salvar sem resposta encerra a faixa no timeout e reporta timeout', async () => {
+    const { store, relogio } = await abrirPronta();
+    expect(PARAR_SALVAR_SEGURO_MS).toBe(8_000);
+    store.iniciarStill();
+    store.pararESalvarStill();
+    expect(store.snapshot().job?.stopRequested).toBe(true);
+    relogio.avancar(PARAR_SALVAR_SEGURO_MS);
+    await assentar();
+    expect(store.estado()).toBe('error');
+    expect(store.snapshot().error).toMatchObject({ scope: 'job', code: 'timeout' });
+  });
+
   it('fechar com job pede confirmação e só então cancela/encerra (E6)', async () => {
     const { store, backend } = await abrirPronta();
     store.iniciarStill();
@@ -664,6 +694,54 @@ describe('RenderSessionStore — pasta de saída e allowlist (R1)', () => {
     expect(store.snapshot().error).toMatchObject({ scope: 'job', code: 'bad_output' });
     expect(store.snapshot().error!.message).toContain('pasta de saída obrigatória');
     expect(backend.de('render.still.request')).toHaveLength(0);
+  });
+
+  it('W71: cria a pasta pedida antes do welcome e usa o caminho canonicalizado', async () => {
+    const backend = new BackendFalso();
+    const chamadas: Array<string | null> = [];
+    const store = new RenderSessionStore({
+      backend,
+      relogio: new RelogioFalso(),
+      prepararPastaSaida: async (dir) => {
+        chamadas.push(dir);
+        return { dir: '/tmp/projeto-canonico/Renders', fallback: false };
+      },
+    });
+    const abertura = store.abrir({
+      cena: cenaDeTeste(3),
+      settings: SETTINGS_TESTE,
+      captureDraft: { dir: '/tmp/projeto/Renders', basename: 'teste', formats: ['png'], samples: 32 },
+    });
+    await assentar();
+    store.primeiroFrameApresentado();
+    await abertura;
+    await assentar();
+    expect(chamadas).toEqual(['/tmp/projeto/Renders']);
+    expect(backend.de('welcome')[0]).toMatchObject({ render: { outputRoots: ['/tmp/projeto-canonico/Renders'] } });
+    expect(store.snapshot().captureDraft.dir).toBe('/tmp/projeto-canonico/Renders');
+    expect(store.snapshot().error).toBeNull();
+  });
+
+  it('W71: pasta pedida que falha cai na padrão do host e avisa com fallback', async () => {
+    const backend = new BackendFalso();
+    const store = new RenderSessionStore({
+      backend,
+      relogio: new RelogioFalso(),
+      prepararPastaSaida: async () => ({ dir: '/tmp/padrao-renderizacoes', fallback: true }),
+    });
+    const abertura = store.abrir({
+      cena: cenaDeTeste(3),
+      settings: SETTINGS_TESTE,
+      captureDraft: { dir: '/tmp/projeto/Renders', basename: 'teste', formats: ['png'], samples: 32 },
+    });
+    await assentar();
+    store.primeiroFrameApresentado();
+    await abertura;
+    await assentar();
+    expect(backend.de('welcome')[0]).toMatchObject({ render: { outputRoots: ['/tmp/padrao-renderizacoes'] } });
+    expect(store.snapshot().captureDraft.dir).toBe('/tmp/padrao-renderizacoes');
+    expect(store.snapshot().error).toMatchObject({ scope: 'job', code: 'bad_output', detail: { fallback: true, dir: '/tmp/padrao-renderizacoes' } });
+    expect(store.estado()).toBe('preview');
   });
 
   it('troca dentro da raiz é aceita e canonicalizada (`..` não escapa)', async () => {

@@ -53,6 +53,21 @@ describe('cache da cena do render', () => {
     expect(cache.obter(projetoA, oculto)).not.toBeNull();
   });
 
+  it('W72: mudança só de `render` reaproveita a cena; geometria nova invalida', () => {
+    const cache = new CacheDeCena();
+    const chave = chaveDaCena('', false);
+    const geometria = [{ id: 'w1' }];
+    const antes = { elements: geometria, render: { a: 1 } } as unknown as Project;
+    const cena = cenaDeTeste(1);
+    cache.guardar(antes, chave, cena);
+
+    const soRender = { elements: geometria, render: { a: 2, atmosphere: { timeOfDay: 9 } } } as unknown as Project;
+    expect(cache.obter(soRender, chave)).toBe(cena);
+
+    const geometriaNova = { elements: [...geometria, { id: 'w2' }], render: { a: 2 } } as unknown as Project;
+    expect(cache.obter(geometriaNova, chave)).toBeNull();
+  });
+
   it('chaveDaCena é determinística e separa origem e visibilidade', () => {
     expect(chaveDaCena('', false)).toBe('|headless');
     expect(chaveDaCena('w1,c2', true)).toBe('w1,c2|viva');

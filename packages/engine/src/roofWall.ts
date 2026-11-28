@@ -23,6 +23,9 @@ interface AxisRoofs {
   bottomAt: (t: number) => number | null;
 }
 
+/** Como escolher a cota entre as amostras do eixo e das duas faces: face mais baixa (corte) ou mais alta (selo). */
+export type RoofBottomPick = 'min' | 'max';
+
 /**
  * Eixo da parede (reta ou curva) contra os telhados que cobrem o eixo: comprimento, quebras e face inferior.
  * Reta: quebras exatas nas bordas. Curva (sag ≠ 0): o eixo é o arco; quebras por amostragem a cada ARC_STEP e pelos
@@ -32,8 +35,12 @@ interface AxisRoofs {
  * depois, `setElementLevel`), e a parede continua embaixo dele. Vale o telhado que cobre o eixo, de qualquer nível, e a
  * face usada é a mais baixa ACIMA da base `baseZ` da parede (face abaixo da base não daria altura à parede). Com telhado
  * escolhido (`attachTopRoofId`), só ele conta.
+ *
+ * `pick = 'max'` devolve a face MAIS ALTA entre o eixo e as duas faces (ficha W73): é o perfil de selo do 3D, que
+ * sobrepõe a parede à face inferior do telhado em vez de deixar a fresta em cunha na face mais alta. O eixo entra
+ * sempre, então o selo nunca fica abaixo do corte do eixo quando uma face cai fora do telhado.
  */
-function axisRoofs(w: Wall, roofs: ResolvedRoof[], baseZ: number, half = 0): AxisRoofs | null {
+function axisRoofs(w: Wall, roofs: ResolvedRoof[], baseZ: number, half = 0, pick: RoofBottomPick = 'min'): AxisRoofs | null {
   const rs = w.attachTopRoofId ? roofs.filter((r) => r.roofId === w.attachTopRoofId) : roofs;
   const arc = w.sag !== 0 ? arcFromSagitta(w.a, w.b, w.sag) : null;
   if (w.sag !== 0 && !arc) return null;
@@ -44,7 +51,8 @@ function axisRoofs(w: Wall, roofs: ResolvedRoof[], baseZ: number, half = 0): Axi
   const bottomAt = (t: number): number | null => {
     const p = pointAt(t);
     // Cobertura decidida pelo eixo; com `half` (parede anexada em toda a espessura) o topo é o mais baixo entre o eixo
-    // e as duas faces (deslocamento perpendicular ao eixo), nos pontos que o telhado cobre.
+    // e as duas faces (deslocamento perpendicular ao eixo), nos pontos que o telhado cobre. No selo (`max`) é o mais
+    // alto: a parede sobrepõe a face inferior em vez de deixar a cunha aberta na face mais alta.
     const samples = half > 0 ? [p, ...faceSamples(w, arc, t, p, half)] : [p];
     let z: number | null = null;
     let axisCovered = false;
@@ -56,7 +64,8 @@ function axisRoofs(w: Wall, roofs: ResolvedRoof[], baseZ: number, half = 0): Axi
         const bottom = top - roofThickness(r);
         // Face no nível da base ou abaixo dela não serve para o topo: a parede ficaria sem altura.
         if (bottom <= baseZ + MIN_HEIGHT) continue;
-        z = z === null ? bottom : Math.min(z, bottom);
+        if (z === null) z = bottom;
+        else z = pick === 'max' ? Math.max(z, bottom) : Math.min(z, bottom);
       }
     });
     return axisCovered ? z : null;
@@ -122,9 +131,9 @@ function curveBreakpoints(L: number, covered: (t: number) => boolean): number[] 
  * entre o eixo e as duas faces. Nas divisas entre águas o perfil ganha quebra onde o eixo cruza; o corte exato pelas
  * faces é conservador (a parede nunca fura a água; sobra no máximo inclinação × meia espessura na face mais alta).
  */
-export function roofWallProfile(w: Wall, roofs: ResolvedRoof[], baseZ: number, normalTop: number, half = 0): ProfilePoint[] | null {
+export function roofWallProfile(w: Wall, roofs: ResolvedRoof[], baseZ: number, normalTop: number, half = 0, pick: RoofBottomPick = 'min'): ProfilePoint[] | null {
   if (w.sag !== 0) return null;
-  const ax = axisRoofs(w, roofs, baseZ, half);
+  const ax = axisRoofs(w, roofs, baseZ, half, pick);
   if (!ax) return null;
   const { L, bps, bottomAt } = ax;
   const mids = bps.slice(0, -1).map((t, i) => (t + bps[i + 1]!) / 2);
@@ -151,6 +160,20 @@ export function roofWallProfile(w: Wall, roofs: ResolvedRoof[], baseZ: number, n
     }
   }
   return out.length >= 2 ? out : null;
+}
+
+/**
+ * Perfil de **selo** do topo da parede no 3D (ficha W73): como `roofWallProfile`, mas usa a face inferior mais alta
+ * entre o eixo e as duas faces da espessura. O topo do corte (`roofWallProfile`, face mais baixa) deixa uma cunha
+ * aberta na face mais alta — até `inclinação × meia espessura` — por onde a luz de fora vaza na junção parede/telhado.
+ * O selo sobe a parede até a face mais alta e a sobreposição fica escondida dentro da espessura do telhado.
+ *
+ * Só o 3D usa este perfil; quantitativos e planta continuam com o corte (`roofWallProfile`). Parede curva não tem
+ * perfil e devolve null. Sem cobertura, null.
+ */
+export function roofWallSealProfile(w: Wall, roofs: ResolvedRoof[], baseZ: number, normalTop: number, half: number): ProfilePoint[] | null {
+  if (half <= 0) return null;
+  return roofWallProfile(w, roofs, baseZ, normalTop, half, 'max');
 }
 
 /** Cobertura do eixo de uma parede pelos telhados: comprimento, trecho sem telhado e menor face inferior coberta. */

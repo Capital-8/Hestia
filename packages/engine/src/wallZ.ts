@@ -2,7 +2,7 @@ import { profileMax, wallBaseElevation, wallMaxHeight, wallThicknessOf, type Pro
 import { attachSpans, MIN_HEIGHT, type AttachSpan } from './wallAttach.ts';
 import { resolveAllFloors, type ResolvedFloor } from './floors.ts';
 import { resolveAllRoofs, type ResolvedRoof } from './roofs.ts';
-import { roofWallProfile } from './roofWall.ts';
+import { roofWallProfile, roofWallSealProfile } from './roofWall.ts';
 import { resolveAllSlabs, type ResolvedSlab } from './slabs.ts';
 
 /** Cota absoluta da base e altura máxima de uma parede, já com os anexos a piso. */
@@ -13,14 +13,24 @@ export interface WallZ {
   height: number;
   /** Perfil superior (relativo a z0): do telhado (attachTopToRoof) ou do piso/laje do nível de topo. Ausente se reto. */
   profile?: ProfilePoint[];
+  /**
+   * Perfil superior de **selo** do 3D (ficha W73), só para parede anexada ao telhado: a face inferior mais alta
+   * entre o eixo e as duas faces da espessura. O `profile` continua sendo o corte (face mais baixa).
+   */
+  profileSeal?: ProfilePoint[];
   /** Perfil da base (relativo a z0), só quando a base não é uniforme: degraus onde o piso ou laje cobre só parte do eixo. */
   bottomProfile?: ProfilePoint[];
 }
 
+/** Metade da espessura real (m) do tipo da parede; 0 sem tipo. */
+function trueHalfThickness(p: Project, w: Wall): number {
+  const t = p.wallTypes[w.typeId];
+  return t ? wallThicknessOf(t) / 2 : 0;
+}
+
 /** Metade da espessura (m) usada no corte do topo pelo telhado; 0 sem `attachTopRoofFull` ou sem tipo de parede. */
 function halfThickness(p: Project, w: Wall): number {
-  const t = w.attachTopRoofFull === true ? p.wallTypes[w.typeId] : undefined;
-  return t ? wallThicknessOf(t) / 2 : 0;
+  return w.attachTopRoofFull === true ? trueHalfThickness(p, w) : 0;
 }
 
 /**
@@ -83,8 +93,17 @@ export function wallZRange(
   const bottomProfile = stepProfile(spans, (s) => s.bottom, z0, 0);
   const extra = bottomProfile ? { bottomProfile } : {};
   if (wantsRoof) {
-    const profile = roofWallProfile(w, roofs ?? resolveAllRoofs(p), z0, top0, halfThickness(p, w));
-    if (profile) return { z0, height: profileMax(profile), profile, ...extra };
+    const roofList = roofs ?? resolveAllRoofs(p);
+    const cutHalf = halfThickness(p, w);
+    const profile = roofWallProfile(w, roofList, z0, top0, cutHalf);
+    if (profile) {
+      // W73: o 3D usa o perfil de selo (face mais alta da espessura) para não deixar a cunha aberta na
+      // junção parede/telhado; planta e quantitativos continuam com o corte. Perfil igual ao corte (parede
+      // perpendicular à inclinação) não vira selo: evita copiar as camadas sem necessidade.
+      const seal = roofWallSealProfile(w, roofList, z0, top0, trueHalfThickness(p, w));
+      const muda = seal !== null && (seal.length !== profile.length || seal.some((q, i) => Math.abs(q.t - profile[i]!.t) > 1e-9 || Math.abs(q.h - profile[i]!.h) > 1e-9));
+      return { z0, height: profileMax(profile), profile, ...(muda ? { profileSeal: seal } : {}), ...extra };
+    }
   }
   const topProfile = wantsTop ? stepProfile(spans, (s) => s.top, z0, MIN_HEIGHT) : null;
   if (topProfile) return { z0, height: profileMax(topProfile), profile: topProfile, ...extra };

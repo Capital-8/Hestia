@@ -12,6 +12,8 @@
  */
 
 import { agoraMs, diag } from './diagRender.ts';
+import { projetoIgualSemRender } from './cacheCena.ts';
+import { contarCenaMontada } from './metricasRender.ts';
 import {
   RENDER_CONTRACT,
   SCENE_AXES,
@@ -57,8 +59,9 @@ export interface OpcoesCena {
 
 /**
  * Cena de onde o render extrai as malhas: a vista 3D viva quando existe (mais barata) ou uma `ModelScene`
- * headless montada a partir do projeto (abertura fria, DV-72). A headless é cacheada por projeto E pelo estado de
- * visibilidade (A5): a visibilidade não muda o projeto, mas muda o que a cena desenha.
+ * headless montada a partir do projeto (abertura fria, DV-72). A headless é cacheada por conteúdo do projeto
+ * (W72: `render` não conta — mexer num controle do painel não refaz a cena) E pelo estado de visibilidade (A5):
+ * a visibilidade não muda o projeto, mas muda o que a cena desenha.
  */
 let headless: { projeto: Project; visibilidade: string; cena: ModelScene } | null = null;
 
@@ -76,7 +79,7 @@ function cenaFonte(p: Project, visibilidade?: EstadoDaVista): Object3D | null {
   const chave = chaveDeVisibilidade(visibilidade);
   const ocultos = visibilidade?.ocultos;
   try {
-    if (!headless || headless.projeto !== p || headless.visibilidade !== chave) {
+    if (!headless || !projetoIgualSemRender(headless.projeto, p) || headless.visibilidade !== chave) {
       const cena = new ModelScene({ moveis: { sincrono: true } });
       cena.texturas = texturas3d;
       // Níveis resolvidos do PRÓPRIO projeto: o cache do editor só vale quando ele está com este projeto
@@ -124,6 +127,7 @@ function texturasDaCena(p: Project): { catalogo: ReturnType<typeof catalogoEmCac
 
 /** Cena do projeto para `scene.snapshot`/`definirCena`. Nunca lança: projeto vazio vira cena vazia. */
 export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
+  contarCenaMontada();
   const t0 = agoraMs();
   // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
   // W9: os blocos levam a textura embutida só no desktop (o cache de texturas é do app nativo); web/WASM fica congelado.

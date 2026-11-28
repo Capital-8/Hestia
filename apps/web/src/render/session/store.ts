@@ -11,13 +11,13 @@ import { cameraInicial } from '../camera/orbit.ts';
 import { fechamentoPrecisaConfirmacao, PODE_CAPTURAR } from './machine.ts';
 import { cameraValida, copiarCamera, normalizarCaminhoSaida, rascunhoPadrao } from './helpers.ts';
 import { montarOutputSpec } from './job.ts';
-import { RenderSessionBase, type OpcoesSessaoRender } from './storeBase.ts';
+import { RenderSessionBase, type OpcoesSessaoRender, type PastaSaidaPreparada } from './storeBase.ts';
 import { ErroSessaoRender, falhaDe, type RenderCaptureDraft, type RenderNavMode, type RenderSessionState } from './types.ts';
 
 export { PAUSA_OCULTA_MS } from './controlePausas.ts';
 export { INTERVALO_CAMERA_MS } from './cameraSender.ts';
 export { ErroSessaoRender };
-export type { OpcoesSessaoRender };
+export type { OpcoesSessaoRender, PastaSaidaPreparada };
 
 export interface OpcoesAbertura {
   cena: SceneSnapshot;
@@ -138,6 +138,11 @@ export class RenderSessionStore extends RenderSessionBase {
   }
 
   // ── settings, cena e deltas ──────────────────────────────────────────────
+
+  /** Hash do settings corrente (`settingsHash` canônico) — dedupe de envios no host (W72). */
+  hashDosSettings(): string | null {
+    return this.settingsHash;
+  }
 
   /** Aplica settings completos; no still o painel está travado (`FLUXO §3.8`). */
   definirSettings(settings: RenderSettings, revisao?: number): boolean {

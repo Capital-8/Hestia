@@ -14,6 +14,7 @@
 //!   consome a mudança); o backend aplica o último que chegar, porque uma mensagem atrasada não
 //!   pode reaquecer um passe antigo.
 
+use crate::settings_class::{classificar_settings, SettingsClass};
 use render_core::settings::RenderSettings as CoreSettings;
 use render_protocol::limits::{SETTINGS_DEBOUNCE_MS, SETTINGS_MAX_PER_SECOND};
 use render_protocol::{ProtocolError, RenderSettings};
@@ -27,6 +28,9 @@ pub struct AppliedSettings {
     /// Objeto completo, usado pelos pins do job e por quem for montar a cena.
     pub settings: RenderSettings,
     pub applied_at_ms: u64,
+    /// W72: o que a mudança pediu em relação ao settings anterior (`None` no primeiro settings,
+    /// que é a montagem inicial da sessão, não uma mudança).
+    pub class: Option<SettingsClass>,
 }
 
 /// Resultado de um `render.settings.set`.
@@ -44,6 +48,11 @@ pub struct SettingsState {
     applied: Option<AppliedSettings>,
     applied_count: u64,
     ignored_count: u64,
+    /// W72: quantas mudanças aplicadas só trocaram uniformes / exigiram rebuild.
+    uniform_count: u64,
+    rebuild_count: u64,
+    /// Settings do `render-core` da última aplicação: base da classificação sem re-serializar.
+    applied_core: Option<CoreSettings>,
 }
 
 impl SettingsState {
@@ -76,12 +85,21 @@ impl SettingsState {
             return Err(ProtocolError::invalid_settings(format!("{}: {}", issue.field, issue.message)));
         }
         let hash = core.settings_hash();
+        // W72: uniforme × rebuild em relação ao settings anterior (o primeiro é montagem inicial).
+        let class = self.applied_core.as_ref().map(|antes| classificar_settings(antes, &core));
+        match &class {
+            Some(SettingsClass::Uniforme) => self.uniform_count = self.uniform_count.saturating_add(1),
+            Some(SettingsClass::Rebuild { .. }) => self.rebuild_count = self.rebuild_count.saturating_add(1),
+            None => {}
+        }
+        self.applied_core = Some(core);
 
         self.applied = Some(AppliedSettings {
             revision,
             hash: hash.clone(),
             settings,
             applied_at_ms: now_ms,
+            class,
         });
         self.applied_count = self.applied_count.saturating_add(1);
         Ok(SettingsChange::Applied { revision, hash })
@@ -110,6 +128,24 @@ impl SettingsState {
     #[must_use]
     pub fn ignored_count(&self) -> u64 {
         self.ignored_count
+    }
+
+    /// W72: classificação da última mudança aplicada (`None` no primeiro settings da sessão).
+    #[must_use]
+    pub fn class(&self) -> Option<&SettingsClass> {
+        self.applied.as_ref().and_then(|applied| applied.class.as_ref())
+    }
+
+    /// W72: mudanças aplicadas que só trocaram uniformes.
+    #[must_use]
+    pub fn uniform_count(&self) -> u64 {
+        self.uniform_count
+    }
+
+    /// W72: mudanças aplicadas que pediram rebuild (atmosfera, sombra, preset…).
+    #[must_use]
+    pub fn rebuild_count(&self) -> u64 {
+        self.rebuild_count
     }
 }
 
@@ -220,6 +256,36 @@ mod tests {
         assert_eq!(state.applied_count(), 1);
         assert_eq!(state.ignored_count(), 2);
         assert_eq!(state.revision(), Some(7));
+    }
+
+    #[test]
+    fn cinquenta_mudancas_uniformes_nao_contam_rebuild() {
+        // W72: mede o custo classificado de um arraste (50 passos) numa mudança que só troca uniforme.
+        let mut state = SettingsState::new();
+        let mut settings = wire();
+        assert!(state.class().is_none(), "primeiro settings é montagem inicial, não mudança");
+        state.apply(1, settings.clone(), 0).unwrap();
+        for passo in 0..50_u32 {
+            settings.atmosphere.exposure.ev = f64::from(passo) * 0.01;
+            state.apply(2 + passo, settings.clone(), u64::from(passo) + 1).unwrap();
+        }
+        assert_eq!(state.uniform_count(), 50);
+        assert_eq!(state.rebuild_count(), 0);
+        assert_eq!(state.class().map(SettingsClass::resumo), Some("uniforme".to_owned()));
+    }
+
+    #[test]
+    fn hora_do_dia_e_preset_contam_como_rebuild() {
+        let mut state = SettingsState::new();
+        let mut settings = wire();
+        state.apply(1, settings.clone(), 0).unwrap();
+        settings.atmosphere.time_of_day = 9.5;
+        state.apply(2, settings.clone(), 1).unwrap();
+        assert_eq!(state.rebuild_count(), 1);
+        assert_eq!(state.uniform_count(), 0);
+        let motivos = state.class().expect("classe presente").motivos();
+        assert_eq!(motivos.len(), 1);
+        assert_eq!(motivos[0], crate::settings_class::SettingsRebuildReason::Atmosfera);
     }
 
     #[test]

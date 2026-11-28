@@ -13,6 +13,10 @@ import { falhaDe, falhaDeJob, type RenderFailure, type RenderJob, type StillPins
 
 /** Margem local sobre o `deadlineMs` pedido ao backend (o watchdog não preempta o backend). */
 export const MARGEM_TIMEOUT_JOB_MS = 10_000;
+/** W71: se o backend não confirmar o cancelamento, o front encerra o diálogo sozinho. */
+export const CANCELAMENTO_SEGURO_MS = 8_000;
+/** W71: idem para "Parar e salvar" — parar nunca pode deixar a faixa presa. */
+export const PARAR_SALVAR_SEGURO_MS = 8_000;
 
 export interface PinsDoJob extends Omit<StillPins, 'settingsHash'> {
   settingsHash: string;
@@ -39,6 +43,8 @@ export class ControladorStill {
   private job: RenderJob | null = null;
   private rastreador: RastreadorProgresso | null = null;
   private timer: unknown = null;
+  private timerCancelamento: unknown = null;
+  private timerParar: unknown = null;
   private sequencia = 0;
   /** Último job encerrado por `error cancelled`; um `done` seguinte é descartado com registro (R3). */
   private ultimoCancelado: string | null = null;
@@ -104,6 +110,7 @@ export class ControladorStill {
     if (!job || job.terminal || job.cancelRequested) return;
     job.cancelRequested = true;
     this.acoes.enviar({ t: 'render.cancel', jobId: job.jobId });
+    this.agendarCancelamentoSeguro(job.jobId);
     this.acoes.notificar();
   }
 
@@ -116,6 +123,7 @@ export class ControladorStill {
     if (!job || job.terminal || job.stopRequested || job.cancelRequested) return;
     job.stopRequested = true;
     this.acoes.enviar({ t: 'render.job.stop', jobId: job.jobId });
+    this.agendarPararSalvarSeguro(job.jobId);
     this.acoes.notificar();
   }
 
@@ -241,10 +249,62 @@ export class ControladorStill {
     }, job.deadlineMs + MARGEM_TIMEOUT_JOB_MS);
   }
 
+  /**
+   * W71: o backend pode não responder ao `render.cancel` (GPU presa, sidecar morto). O diálogo
+   * não pode ficar preso: sem terminal em N s, o front assume o terminal `cancelled` e volta à
+   * prévia. Um `done` tardio é descartado com registro (`R3`).
+   */
+  private agendarCancelamentoSeguro(jobId: string): void {
+    this.cancelarTimerCancelamento();
+    this.timerCancelamento = this.acoes.relogio.setTimeout(() => {
+      this.timerCancelamento = null;
+      const job = this.job;
+      if (!job || job.terminal || job.jobId !== jobId || !job.cancelRequested) return;
+      this.cancelarTimer();
+      job.terminal = 'cancelled';
+      this.ultimoCancelado = job.jobId;
+      this.job = null;
+      this.rastreador = null;
+      this.acoes.notificar();
+      this.acoes.aoCancelar();
+    }, CANCELAMENTO_SEGURO_MS);
+  }
+
+  /**
+   * W71: "Parar e salvar" sem resposta também encerra a faixa. Pede o cancelamento ao backend e
+   * encerra com `timeout` (a UI mostra a mensagem e volta à prévia); o arquivo não é prometido.
+   */
+  private agendarPararSalvarSeguro(jobId: string): void {
+    this.cancelarTimerParar();
+    this.timerParar = this.acoes.relogio.setTimeout(() => {
+      this.timerParar = null;
+      const job = this.job;
+      if (!job || job.terminal || job.jobId !== jobId || !job.stopRequested) return;
+      this.acoes.enviar({ t: 'render.cancel', jobId: job.jobId });
+      this.encerrarComErro('timeout', 'o renderizador não respondeu a parar e salvar', true);
+    }, PARAR_SALVAR_SEGURO_MS);
+  }
+
   private cancelarTimer(): void {
     if (this.timer !== null) {
       this.acoes.relogio.clearTimeout(this.timer);
       this.timer = null;
+    }
+    this.cancelarTimerCancelamento();
+    this.cancelarTimerParar();
+  }
+
+  private cancelarTimerCancelamento(): void {
+    if (this.timerCancelamento !== null) {
+      this.acoes.relogio.clearTimeout(this.timerCancelamento);
+      this.timerCancelamento = null;
+    }
+  }
+
+  private cancelarTimerParar(): void {
+    if (this.timerParar !== null) {
+      this.acoes.relogio.clearTimeout(this.timerParar);
+      this.timerParar = null;
     }
   }
 }

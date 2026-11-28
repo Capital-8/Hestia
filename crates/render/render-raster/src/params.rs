@@ -395,6 +395,9 @@ pub const DDGI_DEPTH_SHARPNESS: f32 = 32.0;
 pub const DDGI_NORMAL_BIAS: f32 = 0.06;
 // fonte: Majercik et al. (JCGT 2019, DDGI) — viés na direção da câmera (fraç. do menor passo limitado a 1,2 m).
 pub const DDGI_VIEW_BIAS: f32 = 0.14;
+// spec: ficha W73 §sondas — meia-largura do teste de lado da sonda na composição DDGI (≈ 0,3° de tolerância na
+// tangente): `cos ≤ −EPS` é sonda atrás da face e não contribui; sem ela, o céu externo vazava pela quina.
+pub const DDGI_PROBE_SIDE_EPS: f32 = 0.005;
 // fonte: Majercik et al. (JCGT 2019, DDGI) — histerese temporal estável (96 % histórico, convergência lisa sem manchas nem cintilar).
 pub const DDGI_HYSTERESIS_STEADY: f32 = 0.96;
 // fonte: calibre W37 — histerese rápida (25 % histórico) na troca brusca de horário/luz para adaptar sem apagar o brilho.

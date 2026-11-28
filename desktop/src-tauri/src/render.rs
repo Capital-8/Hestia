@@ -754,6 +754,58 @@ fn pasta_capturas_do_projeto_em(raiz: &Path, pasta: &str) -> Result<PathBuf, Str
     std::fs::canonicalize(&renders).map_err(|e| format!("não foi possível resolver {}: {e}", renders.display()))
 }
 
+/// W71: pasta de saída preparada antes do still: a pedida (criada/canonicalizada) ou a padrão.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PastaSaidaPreparada {
+    pub dir: String,
+    /// `true` quando a pasta pedida não pôde ser criada e o host caiu no padrão do app.
+    pub fallback: bool,
+}
+
+/// W71: garante a pasta de saída antes de o front pedir o still. Cria e canonicaliza a pasta
+/// pedida; caminho relativo, criação recusada ou pasta que não resolve caem no padrão do app
+/// (já criado pelo chamador), com `fallback = true` para a UI avisar. Pura: testável em tempdir.
+fn preparar_pasta_saida_em(dir: Option<&Path>, padrao: &Path) -> Result<PastaSaidaPreparada, String> {
+    let pedida = dir.filter(|caminho| !caminho.as_os_str().is_empty());
+    if let Some(preparada) = pedida.and_then(tentar_pasta_pedida) {
+        return Ok(preparada);
+    }
+    let canonica = std::fs::canonicalize(padrao)
+        .map_err(|e| format!("não foi possível resolver a pasta padrão {}: {e}", padrao.display()))?;
+    if !canonica.is_dir() {
+        return Err(format!("a pasta padrão de saída não é um diretório: {}", canonica.display()));
+    }
+    Ok(PastaSaidaPreparada { dir: caminho_utf8(&canonica)?, fallback: pedida.is_some() })
+}
+
+/// W71: tenta usar a pasta pedida (absoluta, criada e canonicalizada). `None` = precisa do padrão.
+fn tentar_pasta_pedida(caminho: &Path) -> Option<PastaSaidaPreparada> {
+    if !caminho.is_absolute() || std::fs::create_dir_all(caminho).is_err() {
+        return None;
+    }
+    let canonica = std::fs::canonicalize(caminho).ok()?;
+    Some(PastaSaidaPreparada { dir: caminho_utf8(&canonica).ok()?, fallback: false })
+}
+
+/// W71: cria a pasta de saída do próximo still e devolve o caminho canonicalizado; se a pasta
+/// pedida não puder ser usada, devolve a padrão do app (`<Documentos>/Hestia/Renderizacoes`) com
+/// `fallback = true`. O front passa o caminho devolvido no `render.still.request`.
+#[tauri::command]
+pub async fn render_preparar_pasta_saida(app: AppHandle, dir: Option<String>) -> Result<PastaSaidaPreparada, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pedida = dir.as_deref().map(Path::new).filter(|caminho| !caminho.as_os_str().is_empty());
+        // A pasta pedida não depende da pasta Documentos: só resolve o padrão quando precisa dele.
+        if let Some(preparada) = pedida.and_then(tentar_pasta_pedida) {
+            return Ok(preparada);
+        }
+        let padrao = pasta_saida_do_app(&app)?;
+        preparar_pasta_saida_em(pedida, &padrao)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao preparar a pasta de saída: {e}"))?
+}
+
 /// Pasta de capturas pedida pela interface: a do projeto quando há uma; senão o padrão do app.
 fn resolver_pasta_capturas(app: &AppHandle, projeto: Option<&PastaProjeto>) -> Result<PathBuf, String> {
     match projeto {
@@ -1765,6 +1817,41 @@ mod tests {
             "raiz relativa é recusada"
         );
         let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn preparar_pasta_de_saida_cria_a_pedida_e_cai_na_padrao_quando_nao_pode() {
+        let base = pasta_temporaria("w71-saida");
+        let padrao = std::fs::canonicalize(pasta_saida_padrao_em(&base).expect("padrão")).expect("padrão canônico");
+        let pedida = base.join("Projeto").join("Renders");
+        assert!(!pedida.exists(), "a pasta ainda não existia");
+
+        // Cria a pasta pedida (inclusive a pasta do projeto) e devolve o caminho canonicalizado.
+        let preparada = preparar_pasta_saida_em(Some(&pedida), &padrao).expect("prepara");
+        assert!(!preparada.fallback);
+        assert!(pedida.is_dir());
+        assert_eq!(PathBuf::from(&preparada.dir), std::fs::canonicalize(&pedida).expect("canônica"));
+        // Idempotente.
+        assert_eq!(preparar_pasta_saida_em(Some(&pedida), &padrao).expect("idempotente"), preparada);
+
+        // Sem pasta pedida: usa a padrão e não é fallback.
+        let sem = preparar_pasta_saida_em(None, &padrao).expect("sem pedido");
+        assert!(!sem.fallback);
+        assert_eq!(PathBuf::from(&sem.dir), padrao);
+
+        // Caminho relativo não é aceito: cai na padrão com aviso.
+        let relativo = preparar_pasta_saida_em(Some(Path::new("Renders")), &padrao).expect("relativo");
+        assert!(relativo.fallback);
+        assert_eq!(PathBuf::from(&relativo.dir), padrao);
+
+        // Pai que é arquivo: a criação falha e cai na padrão com aviso.
+        let bloqueio = base.join("arquivo");
+        std::fs::write(&bloqueio, b"x").expect("arquivo");
+        let impossivel = preparar_pasta_saida_em(Some(&bloqueio.join("Renders")), &padrao).expect("impossível");
+        assert!(impossivel.fallback);
+        assert_eq!(PathBuf::from(&impossivel.dir), padrao);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
