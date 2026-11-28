@@ -69,7 +69,7 @@ describe('exportarCenaDoProjeto', () => {
     expect(e.resumo.entidades).toBe(3);
     expect(e.resumo.luzes).toBe(0);
     expect(e.resumo.materiais).toBe(45);
-    expect(e.resumo.triangulos).toBe(180);
+    expect(e.resumo.triangulos).toBe(240); // a parede tem malha (antes saía vazia: níveis vinham do editor, não do projeto)
     expect(e.resumo.bytes).toBeGreaterThan(0);
     expect(e.cena.revision).toBe(7);
     expect(e.cena.contract).toBe('render-scene/1.2');

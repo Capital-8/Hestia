@@ -31,6 +31,7 @@ import {
   type ProjectRender,
   type RenderDeepPartial,
 } from '@hestia/model';
+import { resolveLevelTs } from '@hestia/engine';
 import { ModelScene } from '@hestia/render';
 import type { Object3D } from 'three';
 import { editor } from '../../editor/controller.ts';
@@ -78,7 +79,10 @@ function cenaFonte(p: Project, visibilidade?: EstadoDaVista): Object3D | null {
     if (!headless || headless.projeto !== p || headless.visibilidade !== chave) {
       const cena = new ModelScene({ moveis: { sincrono: true } });
       cena.texturas = texturas3d;
-      const niveis = p.levels.map((l) => editor.resolved(l.id));
+      // Níveis resolvidos do PRÓPRIO projeto: o cache do editor só vale quando ele está com este projeto
+      // (fora disso — exportador do banco de prova, projeto ainda não carregado — as paredes saíam sem malha).
+      const doEditor = editor.project === p;
+      const niveis = p.levels.map((l) => (doEditor ? editor.resolved(l.id) : resolveLevelTs(p, l.id)));
       cena.update(p, niveis, { edges: false, shadows: true, dark: false, ...(ocultos && ocultos.size > 0 ? { hidden: ocultos } : {}) });
       headless = { projeto: p, visibilidade: chave, cena };
     }
