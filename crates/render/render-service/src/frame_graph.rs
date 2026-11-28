@@ -71,7 +71,7 @@ use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
-use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
+use crate::post_plan::{bloom_plan_for, dof_params, grade_params, motion_blur_settings, passes_de_pos};
 use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
@@ -2067,8 +2067,13 @@ impl FrameGraph {
             self.post.motion_blur = None;
         }
         if pos.bloom_down {
-            self.post
-                .ensure_bloom(&self.gpu.device, &self.gpu.queue, self.width, self.height, bloom_plan(settings));
+            self.post.ensure_bloom(
+                &self.gpu.device,
+                &self.gpu.queue,
+                self.width,
+                self.height,
+                bloom_plan_for(settings, interior_day),
+            );
         }
         if pos.grade {
             self.post
@@ -2752,7 +2757,7 @@ impl FrameGraph {
         // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; somados ao HDR antes do pós/TAA.
         {
             use render_raster::volumetric::{
-                camera_under_roof, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, VOLUMETRIC_OUTDOOR_FACTOR,
+                camera_under_roof, density_for_coverage, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M,
             };
             // W59: o painel manda `atmosphere.volumetric` (ausente = ligado com 0,5). A env var continua
             // valendo como sobreposição de teste e substitui a densidade calculada do setting.
@@ -2769,7 +2774,7 @@ impl FrameGraph {
                     .filter(|entity| entity.id != GROUND_ENTITY_ID)
                     .map(|entity| entity.bounds_world),
             );
-            let density = if indoor { base_density } else { base_density * VOLUMETRIC_OUTDOOR_FACTOR };
+            let density = density_for_coverage(base_density, indoor);
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
             let frame = VolumetricUniform {

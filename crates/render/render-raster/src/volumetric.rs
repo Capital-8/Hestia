@@ -29,6 +29,25 @@ pub const VOLUMETRIC_MAX_DIST_M: f32 = 20.0;
 // fonte: W58 (2026-11-27) — diag `h1730` com véus fortes no padrão de interior.
 pub const VOLUMETRIC_OUTDOOR_FACTOR: f32 = 0.15;
 
+/// Fator da densidade **dentro de casa** (cobertura acima) desde a W74.
+///
+/// O padrão da W58 (densidade cheia) deixava o inscattering do sol lavar a parede ao lado da janela
+/// no interior de dia; à metade os feixes continuam legíveis e o véu some. Fora de casa vale o
+/// [`VOLUMETRIC_OUTDOOR_FACTOR`].
+// spec: ficha W74 §véu — densidade do volumétrico em interior = 0,5 × a densidade do setting.
+pub const VOLUMETRIC_INDOOR_FACTOR: f32 = 0.5;
+
+/// Densidade efetiva conforme a cobertura: `indoor` usa [`VOLUMETRIC_INDOOR_FACTOR`], fora dela o
+/// [`VOLUMETRIC_OUTDOOR_FACTOR`]. Puro (CPU) para o teste literal da W74.
+#[must_use]
+pub fn density_for_coverage(base_density: f32, indoor: bool) -> f32 {
+    if indoor {
+        base_density * VOLUMETRIC_INDOOR_FACTOR
+    } else {
+        base_density * VOLUMETRIC_OUTDOOR_FACTOR
+    }
+}
+
 /// Intensidade padrão do setting (`0,5` = densidade padrão da W58).
 // spec: ficha W59 (2026-11-27) — `atmosphere.volumetric.intensity` (SCHEMAS §1.1).
 pub const VOLUMETRIC_INTENSITY_DEFAULT: f32 = 0.5;
@@ -451,6 +470,16 @@ mod tests {
         assert_eq!(density_for_setting(true, f32::INFINITY), 0.0, "Inf não liga o passe");
         assert_eq!(VOLUMETRIC_INTENSITY_DEFAULT, 0.5);
         assert_eq!(VOLUMETRIC_INTENSITY_MAX, 1.0);
+    }
+
+    #[test]
+    fn w74_cobertura_reduz_a_densidade_do_volumetrico_no_interior() {
+        // Setting padrão (0,5) = 0,012/m. Interior: 0,5 × 0,012 = 0,006; exterior: 0,15 × 0,012 = 0,0018.
+        let base = density_for_setting(true, 0.5);
+        assert_eq!(base, 0.012);
+        assert_eq!(density_for_coverage(base, true), 0.006);
+        assert!((density_for_coverage(base, false) - 0.0018).abs() < 1e-9);
+        assert_eq!(density_for_coverage(0.0, true), 0.0, "sem densidade o passe não roda");
     }
 
     #[test]

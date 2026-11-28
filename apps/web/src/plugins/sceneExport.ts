@@ -25,10 +25,26 @@ import { luzesDaCena, type AvisoDeLuz } from './luzesDaCena.ts';
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
  * hash real `HSM1`/BLAKE3 (`CONTRATO-CENA §5.1`). O renderizador recusa hash fora do formato.
+ * W74: quando a geometria de origem tem `uv`, ela viaja e entra no hash (a UV da família vence a
+ * projeção planar no render); sem UV, a saída é idêntica à de antes.
  */
-function malhaDoContrato(pos: number[], idx: number[], materialId: string | null, grupos?: Array<{ start: number; count: number; materialId: string | null }>): SceneMesh {
+function malhaDoContrato(
+  pos: number[],
+  idx: number[],
+  materialId: string | null,
+  grupos?: Array<{ start: number; count: number; materialId: string | null }>,
+  uvs?: number[],
+): SceneMesh {
   const groups = grupos && grupos.length > 0 ? grupos : [{ start: 0, count: idx.length, materialId }];
-  return { vertexCount: pos.length / 3, indexCount: idx.length, positions: pos, indices: idx, groups, hash: meshHashOf({ positions: pos, indices: idx, groups }) };
+  return {
+    vertexCount: pos.length / 3,
+    indexCount: idx.length,
+    positions: pos,
+    ...(uvs ? { uvs } : {}),
+    indices: idx,
+    groups,
+    hash: meshHashOf({ positions: pos, indices: idx, groups, ...(uvs ? { uvs } : {}) }),
+  };
 }
 
 /** Aparência do tipo de vidro (`smoke`, `bronze`…) da tabela única do 3D; ausente = id não é variante de vidro. */
@@ -39,7 +55,14 @@ function aparenciaDoTipo(tipo: string): AparenciaVidro | undefined {
 interface Range { id: string; start: number; count: number }
 
 /** Acumulador de um elemento: posições do mundo (vértices deduplicados por origem) e um trecho de índices por material. */
-interface Acumulado { pos: number[]; remap: Map<string, number>; segs: Map<string, number[]> }
+interface Acumulado {
+  pos: number[];
+  /** UV da geometria de origem (pares u,v; W74). Só entra no contrato se TODAS as malhas tiverem. */
+  uvs: number[];
+  temUv: boolean;
+  remap: Map<string, number>;
+  segs: Map<string, number[]>;
+}
 
 /**
  * Malhas por elemento, em coordenadas de mundo, lidas da cena 3D viva (as mesmas que a GPU desenha). Entram:
@@ -64,8 +87,11 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
   const adicionar = (id: string, chaveMat: string, origem: string, mesh: THREE.Mesh, m: THREE.Matrix4, desde: number, quantos: number): void => {
     const pos = mesh.geometry.getAttribute('position');
     const index = mesh.geometry.index;
+    // W74: a UV própria da malha de família acompanha a geometria; malhas sem UV mantêm o caminho planar.
+    const uv = mesh.geometry.getAttribute('uv');
     let a = acc.get(id);
-    if (!a) { a = { pos: [], remap: new Map(), segs: new Map() }; acc.set(id, a); }
+    if (!a) { a = { pos: [], uvs: [], temUv: true, remap: new Map(), segs: new Map() }; acc.set(id, a); }
+    a.temUv &&= uv !== undefined;
     let seg = a.segs.get(chaveMat);
     if (!seg) { seg = []; a.segs.set(chaveMat, seg); }
     const inverte = m.determinant() < 0;
@@ -77,6 +103,7 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
         v.fromBufferAttribute(pos, vi).applyMatrix4(m);
         to = a!.pos.length / 3;
         a!.pos.push(v.x, v.y, v.z);
+        a!.uvs.push(uv ? uv.getX(vi) : 0, uv ? uv.getY(vi) : 0);
         a!.remap.set(key, to);
       }
       return to;
@@ -137,7 +164,7 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
       grupos.push({ start: idx.length, count: seg.length, materialId: materialDoGrupo(chave, id) });
       for (const t of seg) idx.push(t);
     }
-    out.set(id, malhaDoContrato(a.pos, idx, materialIdOf(id), grupos));
+    out.set(id, malhaDoContrato(a.pos, idx, materialIdOf(id), grupos, a.temUv ? a.uvs : undefined));
   }
   return out;
 }
@@ -299,7 +326,11 @@ export function buildSceneContent(
       return { ...g, materialId: r.id };
     });
     if (mudou) {
-      meshes.set(id, { ...malha, groups: grupos, hash: meshHashOf({ positions: malha.positions, indices: malha.indices, groups: grupos }) });
+      meshes.set(id, {
+        ...malha,
+        groups: grupos,
+        hash: meshHashOf({ positions: malha.positions, indices: malha.indices, groups: grupos, ...(malha.uvs ? { uvs: malha.uvs } : {}) }),
+      });
     }
   }
 

@@ -26,6 +26,8 @@ struct MaterialGpu {
     emissive: vec4<f32>,
     // x: clearcoat; y: clearcoatRoughness; z: subsurface; w: thickness (W21).
     ext: vec4<f32>,
+    // xyz: extensões de mundo da malha (m) para ordenar U/V da projeção planar (W74); w: reservado (0).
+    extents: vec4<f32>,
 };
 
 @group(1) @binding(0) var<storage, read> materials: array<MaterialGpu>;
@@ -187,16 +189,29 @@ fn perturb_normal(
 }
 
 // Coordenada de textura do material: planar pelo eixo dominante da normal, em metros
-// (`uv = (R(θ)·p + offset) / escala`). Espelho CPU: `material::texture_uv`.
+// (`uv = (R(θ)·p + offset) / escala`). Espelho CPU: `material::texture_uv_with_extents`.
+// W74: dentro do plano da face, U recebe o eixo de maior extensão da malha — o veio acompanha o maior
+// lado do painel e a espessura (eixo da normal) nunca entra no par. Extensões iguais/zero mantêm a
+// ordem histórica (`y,z`; `x,z`; `x,y`).
+fn world_axis(world: vec3<f32>, axis: u32) -> f32 {
+    return select(select(world.x, world.y, axis == 1u), world.z, axis == 2u);
+}
+
+fn panel_uv(world: vec3<f32>, extents: vec3<f32>, first: u32, second: u32) -> vec2<f32> {
+    let swap = world_axis(extents, second) > world_axis(extents, first);
+    let a = world_axis(world, first);
+    let b = world_axis(world, second);
+    return vec2<f32>(select(a, b, swap), select(b, a, swap));
+}
+
 fn material_uv(world: vec3<f32>, n: vec3<f32>, m: MaterialGpu) -> vec2<f32> {
     let a = abs(n);
     let use_z = a.z >= a.x && a.z >= a.y;
     let use_x = !use_z && a.x >= a.y;
-    let p_y = vec2<f32>(world.x, world.z);
-    let p_x = vec2<f32>(world.y, world.z);
-    let p_z = vec2<f32>(world.x, world.y);
-    var p = select(p_y, p_x, use_x);
-    p = select(p, p_z, use_z);
+    let e = m.extents.xyz;
+    var p = panel_uv(world, e, 0u, 2u);
+    p = select(p, panel_uv(world, e, 1u, 2u), use_x);
+    p = select(p, panel_uv(world, e, 0u, 1u), use_z);
     return apply_uv_xform(p, m);
 }
 
@@ -226,13 +241,15 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
 
     // Coordenada do material e derivadas em fluxo uniforme: atalho planar 1-tap nas faces ortogonais
     // (`max(|n|) >= 0,98` ou `mesh_uv`), e projeção triplanar suave em superfícies inclinadas/curvas.
+    // W74: malha com UV próprio vence a projeção (CONTRATO-CENA §2.4); a UV já vem em repetições da
+    // textura, então a escala em metros do `textureMapping` vale só no caminho planar (`world`).
     let mesh_uv = m.mapping.w > 0.5;
     let repeat = (m.flags.w & 1u) != 0u;
     let anti_tiling = (m.flags.w & 16u) != 0u;
 
-    let uv_x = apply_uv_xform(vec2<f32>(in.world.y, in.world.z), m);
-    let uv_y = apply_uv_xform(vec2<f32>(in.world.x, in.world.z), m);
-    let uv_z = apply_uv_xform(vec2<f32>(in.world.x, in.world.y), m);
+    let uv_x = apply_uv_xform(panel_uv(in.world, m.extents.xyz, 1u, 2u), m);
+    let uv_y = apply_uv_xform(panel_uv(in.world, m.extents.xyz, 0u, 2u), m);
+    let uv_z = apply_uv_xform(panel_uv(in.world, m.extents.xyz, 0u, 1u), m);
     let ddx_x = dpdx(uv_x);
     let ddy_x = dpdy(uv_x);
     let ddx_y = dpdx(uv_y);
