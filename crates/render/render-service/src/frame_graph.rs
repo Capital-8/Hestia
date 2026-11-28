@@ -3350,12 +3350,12 @@ mod tests {
 
     #[test]
     fn teto_do_ev_aplicado_no_interior_de_dia_tem_literais() {
-        // W66: interior fechado de dia limita o EV aplicado a 3 stops; noite/exterior não têm teto.
-        assert_eq!(exposure_ev_cap_for(true), 3.0);
+        // W70: interior fechado de dia limita o EV aplicado a 4,5 stops; noite/exterior não têm teto.
+        assert_eq!(exposure_ev_cap_for(true), 4.5);
         assert_eq!(exposure_ev_cap_for(false), 0.0);
         assert_eq!(INTERIOR_DAYLIGHT_MIN, 0.5);
-        // O teto de EV aplicado é o mesmo número do teto de compensação do modo interior (W52).
-        assert_eq!(render_post::params::EXPOSURE_INTERIOR_APPLIED_EV_LIMIT, 3.0);
+        assert_eq!(render_post::params::EXPOSURE_INTERIOR_APPLIED_EV_LIMIT, 4.5);
+        // O teto aplicado fica 1,5 stop acima do teto de compensação do modo interior (W52).
         assert_eq!(render_post::params::EXPOSURE_INTERIOR_EV_LIMIT, 3.0);
     }
 

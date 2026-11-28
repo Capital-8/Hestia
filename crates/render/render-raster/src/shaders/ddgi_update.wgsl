@@ -36,9 +36,14 @@ const DDGI_DEPTH_INNER: u32 = 14u;
 const DDGI_DEPTH_TILE: u32 = 16u;
 const DDGI_BACKFACE_THRESHOLD: f32 = 0.25;
 const DDGI_RELOCATE_MAX_FRAC: f32 = 0.45;
+// Ficha W70: alcance do raio de sonda; o miss de céu do `ddgi_trace.wgsl` grava este valor em
+// `rad_dist.w`, o que permite contar as direções que veem o céu (todas as demais gravam a distância
+// do acerto, e a face de costas grava um valor negativo).
+const DDGI_MAX_DIST: f32 = 200.0;
 
 var<workgroup> tile_irrad: array<vec4<f32>, 64>;
 var<workgroup> tile_depth: array<vec4<f32>, 256>;
+var<workgroup> tile_sky_visibility: f32;
 
 fn oct_sign_nz(v: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
@@ -151,13 +156,27 @@ fn cs_ddgi_depth(@builtin(workgroup_id) wid: vec3<u32>, @builtin(local_invocatio
         let prev = textureLoad(depth_prev, vec2<i32>(texel), 0).rg;
         tile_depth[lid.y * DDGI_DEPTH_TILE + lid.x] = vec4<f32>(mix(curr, prev, hyst), 0.0, 1.0);
     }
+    // Ficha W70: visibilidade do céu desta sonda = fração das direções que escapam sem geometria.
+    // Calculada uma vez por sonda (thread 0 do tile) e gravada no alfa de todos os texels do miolo;
+    // as bordas espelhadas copiam o valor junto. A composição interpola esse alfa por pixel.
+    if (lid.x == 0u && lid.y == 0u) {
+        let ray_base = local_probe * ddgi.dispatch.z;
+        var sky_rays = 0u;
+        for (var r = 0u; r < ddgi.dispatch.z; r = r + 1u) {
+            if (ray_hits[ray_base + r].rad_dist.w >= DDGI_MAX_DIST - 1e-3) {
+                sky_rays = sky_rays + 1u;
+            }
+        }
+        tile_sky_visibility = f32(sky_rays) / max(f32(ddgi.dispatch.z), 1.0);
+    }
     workgroupBarrier();
 
     if (!is_inner) {
         let src = oct_border_source(lid.xy, DDGI_DEPTH_INNER);
         tile_depth[lid.y * DDGI_DEPTH_TILE + lid.x] = tile_depth[src.y * DDGI_DEPTH_TILE + src.x];
     }
-    textureStore(depth_out, vec2<i32>(texel), tile_depth[lid.y * DDGI_DEPTH_TILE + lid.x]);
+    let stored = tile_depth[lid.y * DDGI_DEPTH_TILE + lid.x];
+    textureStore(depth_out, vec2<i32>(texel), vec4<f32>(stored.r, stored.g, 0.0, tile_sky_visibility));
 
     // Realocação gentil de sondas presas em paredes/teto (thread 0 do tile).
     if (lid.x == 0u && lid.y == 0u) {

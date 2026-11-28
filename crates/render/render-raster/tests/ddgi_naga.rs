@@ -2,8 +2,8 @@
 
 use render_raster::ddgi::{DdgiUniform, DDGI_COMPOSITE_WGSL, DDGI_TRACE_WGSL, DDGI_UPDATE_WGSL};
 use render_raster::params::{
-    DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_INNER, DDGI_DEPTH_TILE, DDGI_IRRAD_INNER, DDGI_IRRAD_TILE, DDGI_MAX_AREA_LIGHTS, DDGI_MAX_POINT_LIGHTS,
-    DDGI_RELOCATE_MAX_FRAC,
+    DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_INNER, DDGI_DEPTH_TILE, DDGI_IRRAD_INNER, DDGI_IRRAD_TILE, DDGI_MAX_AREA_LIGHTS, DDGI_MAX_DIST_M,
+    DDGI_MAX_POINT_LIGHTS, DDGI_RELOCATE_MAX_FRAC,
 };
 use render_raster::rt::GpuTriSurface;
 use wgpu::naga::front::wgsl;
@@ -83,6 +83,9 @@ fn constantes_ddgi_batem_entre_rust_e_wgsl() {
     assert_eq!(wgsl_u32(DDGI_UPDATE_WGSL, "DDGI_DEPTH_TILE"), DDGI_DEPTH_TILE);
     assert_eq!(wgsl_f32(DDGI_UPDATE_WGSL, "DDGI_BACKFACE_THRESHOLD"), DDGI_BACKFACE_THRESHOLD);
     assert_eq!(wgsl_f32(DDGI_UPDATE_WGSL, "DDGI_RELOCATE_MAX_FRAC"), DDGI_RELOCATE_MAX_FRAC);
+    // W70: o update conta o miss de céu com o mesmo alcance do traço.
+    assert_eq!(wgsl_f32(DDGI_TRACE_WGSL, "DDGI_MAX_DIST"), DDGI_MAX_DIST_M);
+    assert_eq!(wgsl_f32(DDGI_UPDATE_WGSL, "DDGI_MAX_DIST"), DDGI_MAX_DIST_M);
 
     assert_eq!(wgsl_u32(DDGI_COMPOSITE_WGSL, "DDGI_IRRAD_INNER"), DDGI_IRRAD_INNER);
     assert_eq!(wgsl_u32(DDGI_COMPOSITE_WGSL, "DDGI_DEPTH_INNER"), DDGI_DEPTH_INNER);
