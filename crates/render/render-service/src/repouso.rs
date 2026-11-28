@@ -315,6 +315,33 @@ impl PlanoRepouso {
     }
 }
 
+/// Taps de filtro espiral do PCSS em movimento com upscale (1 degrau acima dos 8 taps padrão).
+// spec: ficha G-upscale (2026-11-28) — penumbra mais suave mantendo >= 60 fps a 720p.
+pub const UPSCALE_PCSS_BLOCKER_TAPS: u32 = 8;
+// spec: ficha G-upscale (2026-11-28) — 12 taps de filtro PCSS suavizam a penumbra sem estourar o orçamento.
+pub const UPSCALE_PCSS_FILTER_TAPS: u32 = 12;
+/// Direções extras de GTAO em movimento com upscale (10 vs 8 padrão, em meia resolução).
+// spec: ficha G-upscale (2026-11-28) — oclusão de contato mais limpa sem custo de full-res.
+pub const UPSCALE_AO_DIRECTIONS: u32 = 10;
+
+/// Eleva o plano de sombreamento/AO em 1 degrau quando o upscale temporal em movimento está
+/// ativo (`render < display`), reinvestindo parte da economia dos pixels em sombras PCSS mais
+/// suaves e oclusão de maior qualidade sem comprometer os 60 fps (`720p`) / 45 fps (`1080p`).
+#[must_use]
+pub fn plan_para_upscale_em_movimento(mut plan: render_core::QualityPlan, upscaling_moving: bool) -> render_core::QualityPlan {
+    if !upscaling_moving {
+        return plan;
+    }
+    if plan.shadow.cascades > 0 {
+        plan.shadow.pcss_blocker_taps = plan.shadow.pcss_blocker_taps.max(UPSCALE_PCSS_BLOCKER_TAPS);
+        plan.shadow.pcss_filter_taps = plan.shadow.pcss_filter_taps.max(UPSCALE_PCSS_FILTER_TAPS);
+    }
+    if plan.tier == Tier::Medium {
+        plan.ao.directions = plan.ao.directions.max(UPSCALE_AO_DIRECTIONS);
+    }
+    plan
+}
+
 /// Resultado de [`RefinoRepouso::observar`] para o loop da prévia.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AcaoRepouso {
@@ -548,5 +575,18 @@ mod tests {
         let parado = r.observar(10_000, false, &cfg);
         assert_eq!(parado.estagio, EstagioRepouso::Movendo);
         assert!(!parado.plano.forca_resolucao_cheia);
+    }
+
+    #[test]
+    fn upscale_em_movimento_promove_pcss_e_ao_em_um_degrau() {
+        let base = render_core::QualityPlan::for_tier(Tier::Medium);
+        let unchanged = plan_para_upscale_em_movimento(base, false);
+        assert_eq!(unchanged.shadow.pcss_blocker_taps, base.shadow.pcss_blocker_taps);
+        assert_eq!(unchanged.ao.directions, base.ao.directions);
+
+        let boosted = plan_para_upscale_em_movimento(base, true);
+        assert!(boosted.shadow.pcss_blocker_taps >= UPSCALE_PCSS_BLOCKER_TAPS);
+        assert!(boosted.shadow.pcss_filter_taps >= UPSCALE_PCSS_FILTER_TAPS);
+        assert!(boosted.ao.directions >= UPSCALE_AO_DIRECTIONS);
     }
 }

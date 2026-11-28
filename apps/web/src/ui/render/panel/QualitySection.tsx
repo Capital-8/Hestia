@@ -14,6 +14,7 @@ import {
   RENDER_EDGES_LIMITS,
   RENDER_IDLE_REFINEMENT_LEVELS,
   RENDER_MAX_FPS,
+  RENDER_MOVING_SCALE_LIMITS,
   RENDER_PREVIEW_PRESETS,
   type ProjectRender,
   type RenderDeepPartial,
@@ -93,6 +94,8 @@ export interface QualitySectionProps {
   edges: RenderEdgesSettings;
   /** Refino em repouso (G-repouso): campo de projeto com padrão ligado até captura. */
   idleRefinement: RenderIdleRefinementSettings;
+  /** Escala interna de render em movimento (`50..=100 %`; padrão `67 %`, `G-upscale`). */
+  movingRenderScale?: number;
   disabled?: boolean;
   disabledReason?: string;
   onChange: (patch: Partial<RenderPanelSession>) => void;
@@ -101,8 +104,9 @@ export interface QualitySectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function QualitySection({ session, advanced, edges, idleRefinement, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
+export function QualitySection({ session, advanced, edges, idleRefinement, movingRenderScale, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
   const { t: tr } = useT();
+  const effectiveMovingScale = movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct;
   return (
     <div className="rp-fields">
       <SelectField
@@ -190,6 +194,27 @@ export function QualitySection({ session, advanced, edges, idleRefinement, disab
         onPreview={(radiusMm) => onPreview?.({ quality: { edges: { radiusMm } } })}
         onReset={() =>
           onCommit({ quality: { edges: { radiusMm: DEFAULT_RENDER_EDGES.radiusMm } } }, 'render.undo.resetEdgesRadius')
+        }
+      />
+      <DecimalField
+        id="rp-moving-render-scale"
+        label={tr('render.quality.movingRenderScale')}
+        scope="project"
+        value={effectiveMovingScale}
+        min={RENDER_MOVING_SCALE_LIMITS.min}
+        max={RENDER_MOVING_SCALE_LIMITS.max}
+        step={1}
+        unit="%"
+        hint={tr('render.quality.movingRenderScale.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(value) => onCommit({ quality: { movingRenderScale: Math.round(value) } }, 'render.undo.movingRenderScale')}
+        onPreview={(value) => onPreview?.({ quality: { movingRenderScale: Math.round(value) } })}
+        onReset={() =>
+          onCommit(
+            { quality: { movingRenderScale: RENDER_MOVING_SCALE_LIMITS.defaultPct } },
+            'render.undo.resetMovingRenderScale',
+          )
         }
       />
       <Group id="idle-refinement" label={tr('render.quality.idleRefinement.group')} />

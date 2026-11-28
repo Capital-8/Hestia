@@ -116,10 +116,40 @@ fn encode_srgb_8(linear: vec3<f32>, dither: f32) -> vec3<f32> {
 fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let coord = vec2<i32>(in.position.xy);
     var color = textureLoad(hdr, coord, 0).rgb;
+    // G-upscale: RCAS leve em movimento quando a escala interna é < 100 % (`dither.y > 0`).
+    // Fica fora do histórico do TAA (sem feedback) e em `[valley, peak]` (zero ringing/halo).
+    if (tone.dither.y > 0.0) {
+        let max_c = vec2<i32>(textureDimensions(hdr)) - 1;
+        let c = max(color, vec3<f32>(0.0));
+        let n = max(textureLoad(hdr, clamp(coord + vec2<i32>(0, -1), vec2<i32>(0), max_c), 0).rgb, vec3<f32>(0.0));
+        let s = max(textureLoad(hdr, clamp(coord + vec2<i32>(0, 1), vec2<i32>(0), max_c), 0).rgb, vec3<f32>(0.0));
+        let e = max(textureLoad(hdr, clamp(coord + vec2<i32>(1, 0), vec2<i32>(0), max_c), 0).rgb, vec3<f32>(0.0));
+        let w = max(textureLoad(hdr, clamp(coord + vec2<i32>(-1, 0), vec2<i32>(0), max_c), 0).rgb, vec3<f32>(0.0));
+        let peak = max(max(n, s), max(max(e, w), c));
+        let valley = min(min(n, s), min(min(e, w), c));
+        let contrast = clamp((peak - valley) / max(peak, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+        let sharp_w = -0.1875 * tone.dither.y * (1.0 - contrast * 0.5);
+        color = clamp((c + sharp_w * (n + s + e + w)) / max(1.0 + 4.0 * sharp_w, vec3<f32>(1e-4)), valley, peak);
+    }
     // spec: SPEC-POST-AA-LENTE §2.4 — peso do bloom somado ao HDR antes do tonemap. Com k = 0 a
     // textura não é lida: o caminho neutro é bit a bit o de antes.
     if (tone.bloom.x > 0.0) {
-        color += textureLoad(bloom, coord, 0).rgb * tone.bloom.x;
+        let bloom_dim = vec2<i32>(textureDimensions(bloom));
+        let hdr_dim = vec2<i32>(textureDimensions(hdr));
+        if (bloom_dim.x == hdr_dim.x && bloom_dim.y == hdr_dim.y) {
+            color += textureLoad(bloom, coord, 0).rgb * tone.bloom.x;
+        } else {
+            let bp = (vec2<f32>(coord) + 0.5) * (vec2<f32>(bloom_dim) / vec2<f32>(hdr_dim)) - 0.5;
+            let b0 = clamp(vec2<i32>(floor(bp)), vec2<i32>(0), bloom_dim - 1);
+            let b1 = clamp(b0 + vec2<i32>(1, 1), vec2<i32>(0), bloom_dim - 1);
+            let f = clamp(bp - vec2<f32>(b0), vec2<f32>(0.0), vec2<f32>(1.0));
+            let c00 = textureLoad(bloom, vec2<i32>(b0.x, b0.y), 0).rgb;
+            let c10 = textureLoad(bloom, vec2<i32>(b1.x, b0.y), 0).rgb;
+            let c01 = textureLoad(bloom, vec2<i32>(b0.x, b1.y), 0).rgb;
+            let c11 = textureLoad(bloom, vec2<i32>(b1.x, b1.y), 0).rgb;
+            let b_rgb = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+            color += b_rgb * tone.bloom.x;
+        }
     }
     color *= tone.exposure;
     // Saturação em linear (Rec.709), antes do ACES.

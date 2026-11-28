@@ -189,6 +189,8 @@ export interface RenderQualitySettings {
   edges?: RenderEdgesSettings;
   /** Refino em repouso (G-repouso); ausente = ligado até `capture` e hash antigo preservado. */
   idleRefinement?: RenderIdleRefinementSettings;
+  /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
+  movingRenderScale?: number;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -202,6 +204,8 @@ export interface ProjectRenderQuality {
   edges?: RenderEdgesSettings;
   /** Refino em repouso (G-repouso); ausente = ligado até `capture`. */
   idleRefinement?: RenderIdleRefinementSettings;
+  /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). */
+  movingRenderScale?: number;
 }
 
 export interface RenderShadowsSettings {
@@ -544,6 +548,8 @@ export const RENDER_EDGES_LIMITS = { radiusMmMin: 0, radiusMmMax: 30 } as const;
 export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[] = ['preview', 'high', 'capture'];
 /** Refino em repouso (`G-repouso`): ligado por padrão até `capture`. */
 export const DEFAULT_RENDER_IDLE_REFINEMENT: RenderIdleRefinementSettings = { enabled: true, maxLevel: 'capture' };
+/** Escala interna de renderização em movimento (`G-upscale`): 50..=100 %, padrão 67 %. */
+export const RENDER_MOVING_SCALE_LIMITS = { min: 50, max: 100, defaultPct: 67 } as const;
 /** Faixas dos ajustes globais de textura (aba Texturas). */
 export const RENDER_TEXTURES_LIMITS = { normalStrengthMin: 0, normalStrengthMax: 2 } as const;
 /** Valores padrão usados ao editar a aba Texturas pela primeira vez (e no reset da seção). */
@@ -947,6 +953,18 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
         maxLevel: enumOf(s.idleRefinement.maxLevel, RENDER_IDLE_REFINEMENT_LEVELS, DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel, `${path}.idleRefinement.maxLevel`, ctx),
       };
     }
+  }
+  // G-upscale: escala em movimento aditiva (`50..=100`); ausente significa 67 % e não entra no arquivo antigo.
+  delete out.movingRenderScale;
+  if (s.movingRenderScale !== undefined) {
+    out.movingRenderScale = intOf(
+      s.movingRenderScale,
+      RENDER_MOVING_SCALE_LIMITS.defaultPct,
+      RENDER_MOVING_SCALE_LIMITS.min,
+      RENDER_MOVING_SCALE_LIMITS.max,
+      `${path}.movingRenderScale`,
+      ctx,
+    );
   }
   return out;
 }
@@ -1498,6 +1516,11 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   const idle = render.quality.idleRefinement;
   if (idle !== undefined && (idle.enabled !== DEFAULT_RENDER_IDLE_REFINEMENT.enabled || idle.maxLevel !== DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel)) {
     settings.quality.idleRefinement = { enabled: idle.enabled, maxLevel: idle.maxLevel };
+  }
+  // Aditivo (G-upscale): no padrão (67 %) fica fora do fio e o hash antigo não muda.
+  const movingScale = render.quality.movingRenderScale;
+  if (movingScale !== undefined && movingScale !== RENDER_MOVING_SCALE_LIMITS.defaultPct) {
+    settings.quality.movingRenderScale = movingScale;
   }
   // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
   if (render.lens !== undefined) {

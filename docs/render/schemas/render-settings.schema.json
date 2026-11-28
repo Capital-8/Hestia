@@ -142,7 +142,8 @@
         "temporalAA": { "type": "boolean", "default": true },
         "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 },
         "edges": { "$ref": "#/$defs/edges" },
-        "idleRefinement": { "$ref": "#/$defs/idleRefinement" }
+        "idleRefinement": { "$ref": "#/$defs/idleRefinement" },
+        "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 67 }
       }
     },
     "edges": {

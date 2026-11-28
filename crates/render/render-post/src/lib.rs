@@ -31,6 +31,7 @@ pub mod taa;
 pub mod taa_cpu;
 pub mod tonemap;
 pub mod tonemap_cpu;
+pub mod upscale_cpu;
 
 pub use denoise::{GiDenoise, GiDenoisePlan};
 pub use encode_png::{

@@ -576,3 +576,37 @@ describe('Project.render.quality.idleRefinement — refino em repouso (G-repouso
     expect(renderOf(p, HOST).quality.idleRefinement).toEqual(DEFAULT_RENDER_IDLE_REFINEMENT);
   });
 });
+
+describe('Project.render.quality.movingRenderScale — escala em movimento (G-upscale)', () => {
+  const withScale = (movingRenderScale: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { movingRenderScale } };
+    return p;
+  };
+
+  it('ausente ou padrão (67 %) fica fora do fio e preserva o hash antigo', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    expect(base.quality).not.toHaveProperty('movingRenderScale');
+    expect(canonicalJson(base)).not.toContain('"movingRenderScale"');
+
+    const explicitDefault = withScale(67);
+    expect(renderOf(explicitDefault, HOST).quality.movingRenderScale).toBe(67);
+    const settingsDefault = renderSettingsOf(explicitDefault, {}, HOST);
+    expect(settingsDefault.quality).not.toHaveProperty('movingRenderScale');
+    expect(renderSettingsHash(settingsDefault)).toBe(renderSettingsHash(base));
+  });
+
+  it('valor dentro de 50..100 diferente do padrão entra no fio e muda o hash', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const settings = renderSettingsOf(withScale(80), {}, HOST);
+    expect(settings.quality.movingRenderScale).toBe(80);
+    expect(canonicalJson(settings)).toContain('"movingRenderScale":80');
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('fora da faixa cai no padrão (67 %) com aviso', () => {
+    const msgs = renderIssues(withScale(40), HOST).map((i) => i.message);
+    expect(msgs.some((m) => m.includes('render.quality.movingRenderScale'))).toBe(true);
+    expect(renderOf(withScale(40), HOST).quality.movingRenderScale).toBe(67);
+  });
+});

@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
-import { DEFAULT_RENDER_EDGES, DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, DEFAULT_RENDER_TEXTURES, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { DEFAULT_RENDER_EDGES, DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, DEFAULT_RENDER_TEXTURES, RENDER_MOVING_SCALE_LIMITS, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
@@ -163,7 +163,8 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
   const changedBySection: Record<RenderPanelResetSectionId, number> = {
     quality: countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS) +
       countChanged(render.quality.edges ?? DEFAULT_RENDER_EDGES, DEFAULT_RENDER_EDGES, EDGES_RESET_KEYS) +
-      countChanged(render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_IDLE_REFINEMENT, IDLE_REFINEMENT_RESET_KEYS),
+      countChanged(render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_IDLE_REFINEMENT, IDLE_REFINEMENT_RESET_KEYS) +
+      ((render.quality.movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct) === RENDER_MOVING_SCALE_LIMITS.defaultPct ? 0 : 1),
     output: countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
     sun: changedInProjectSection(render, 'sun'),
     shadows: changedInProjectSection(render, 'shadows'),
@@ -238,6 +239,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             advanced={ui.advanced}
             edges={render.quality.edges ?? DEFAULT_RENDER_EDGES}
             idleRefinement={render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT}
+            movingRenderScale={render.quality.movingRenderScale}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onChange={onSession}

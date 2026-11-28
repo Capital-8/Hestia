@@ -989,6 +989,8 @@ pub struct FrameGraph {
     generations: ResourceGenerations,
     width: u32,
     height: u32,
+    display_width: u32,
+    display_height: u32,
     /// `view_proj` do frame anterior (velocidade do GBuffer v2); `None` antes do primeiro frame.
     prev_view_proj: Option<Mat4>,
     /// GTAO, filtro, upsample e SH9 do céu (F2.5).
@@ -1419,6 +1421,8 @@ impl FrameGraph {
             generations: ResourceGenerations::start(),
             width,
             height,
+            display_width: width,
+            display_height: height,
             prev_view_proj: None,
             ao,
             rt,
@@ -1489,7 +1493,18 @@ impl FrameGraph {
 
     #[must_use]
     pub fn dimensions(&self) -> (u32, u32) {
+        (self.display_width, self.display_height)
+    }
+
+    /// Resolução interna atual (antes do upscale temporal `display_width × display_height`).
+    #[must_use]
+    pub fn render_dimensions(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    /// Ajusta só a escala interna (`50..=100 %`) mantendo a resolução de saída atual.
+    pub fn set_render_scale(&mut self, scale_pct: u32) {
+        self.resize_with_render_scale(self.display_width, self.display_height, scale_pct);
     }
 
     #[must_use]
@@ -1552,20 +1567,28 @@ impl FrameGraph {
     /// e a exposição automática conserva o EV/histórico — trocar 0,5↔1,0 na prévia não faz as
     /// nuvens sumirem nem a exposição piscar.
     pub fn resize(&mut self, width: u32, height: u32) {
-        let width = width.max(1);
-        let height = height.max(1);
-        if width == self.width && height == self.height {
+        self.resize_with_render_scale(width, height, render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+    }
+
+    /// Redimensiona saída `(display_width, display_height)` e alvos internos conforme `scale_pct`
+    /// (`50..=100 %`), mantendo atmosfera, IBL, DDGI e exposição, e preservando históricos do TAA
+    /// quando somente a escala interna varia.
+    pub fn resize_with_render_scale(&mut self, display_width: u32, display_height: u32, scale_pct: u32) {
+        let display_w = display_width.max(1);
+        let display_h = display_height.max(1);
+        let (width, height) = render_post::upscale_cpu::scaled_dimensions(display_w, display_h, scale_pct);
+        let display_changed = display_w != self.display_width || display_h != self.display_height;
+        if width == self.width && height == self.height && !display_changed {
             return;
         }
         self.gpu.texture_bytes = 0;
-        self.targets = FrameTargets::new(&mut self.gpu, width, height);
+        self.targets = FrameTargets::new_with_display(&mut self.gpu, width, height, display_w, display_h);
         // `texture_bytes` foi zerado: `shadow.csm`, IBL e DDGI (independentes de tela) voltam a ser contados.
         self.gpu.texture_bytes += self.shadow.texture_bytes();
         self.gpu.texture_bytes += self.ibl.texture_bytes();
         self.gpu.texture_bytes += self.ddgi.as_ref().map_or(0, DdgiLink::texture_bytes);
         self.gpu.account_texture(PREFILTER_FORMAT, PREFILTER_BASE_SIZE, PREFILTER_BASE_SIZE);
-        // W69: o alvo do chanfro é do tamanho da tela; recria junto com os alvos. O binding volta à
-        // normal do GBuffer até o próximo frame decidir ligar o efeito (as views mudaram).
+        // W69: o alvo do chanfro é do tamanho interno; recria junto com os alvos.
         self.edges.resize(&mut self.gpu, width, height);
         self.edges_bound = false;
         self.texture_bind = self
@@ -1573,13 +1596,12 @@ impl FrameGraph {
             .texture_bind_group(&self.gpu.device, &self.targets, &self.targets.gbuffer_normal_rough.view);
         self.rt.resize(&mut self.gpu, width, height);
         self.lights.resize(&mut self.gpu, width, height);
-        // Históricos do TAA novos: o próximo frame com TAA reinicia (sem ler histórico velho).
-        self.taa.resize(&mut self.gpu, &self.targets);
-        self.taa_valid = false;
+        self.taa.resize_with_display(&mut self.gpu, &self.targets, display_w, display_h);
+        if display_changed {
+            self.taa_valid = false;
+            self.taa_warmup = 0;
+        }
         self.taa_custom_input = false;
-        self.taa_warmup = 0;
-        // Denoise da sombra tem texturas do tamanho da tela: descartado e recriado sob demanda;
-        // o volume DDGI vive em espaço de mundo e preserva a convergência ao redimensionar.
         self.shadow_denoise = None;
         self.shadow_denoise_failed = None;
         self.ssr.release();
@@ -1588,23 +1610,27 @@ impl FrameGraph {
             planar.release();
         }
         self.planar_bytes = 0;
-        // Texturas do bloom/grade são do tamanho da tela: recriadas sob demanda no próximo frame.
-        self.post = PostPasses::default();
-        // A atmosfera guarda ruído, tabelas do céu e o cache das nuvens por direção, que não
-        // dependem da tela: redimensiona só o céu bruto, a névoa e a cópia do HDR (W33c).
+        if display_changed {
+            self.post = PostPasses::default();
+        } else {
+            self.post.dof = None;
+            self.post.motion_blur = None;
+        }
         if let Some(link) = self.atmosphere.as_mut() {
             link.resize(&self.gpu.device, width, height);
             self.atmosphere_bytes = link.texture_bytes();
             self.gpu.texture_bytes += self.atmosphere_bytes;
         }
-        // O pré-filtro do IBL é 128² e a LUT de BRDF é fixa: `ibl_key`/`ibl_sun` continuam válidos.
-        // A exposição automática mantém o histórico; só o bind da textura de tela muda.
         self.exposure_texture_bind = self.exposure.texture_bind_group(&self.gpu.device, &self.targets);
-        self.readback = create_readback(&self.gpu.device, width, height);
-        self.preview_readback.ensure_capacity(&self.gpu.device, width, height);
+        if display_changed {
+            self.readback = create_readback(&self.gpu.device, display_w, display_h);
+            self.preview_readback.ensure_capacity(&self.gpu.device, display_w, display_h);
+            self.generations.note_screen_resize();
+        }
         self.width = width;
         self.height = height;
-        self.generations.note_screen_resize();
+        self.display_width = display_w;
+        self.display_height = display_h;
     }
 
     /// Contadores de geração dos recursos (W33c). Um `resize` muda só `screen`.
@@ -1826,6 +1852,9 @@ impl FrameGraph {
         settings: &RenderSettings,
         cancel: &dyn Fn() -> bool,
     ) -> Result<CaptureAccumulation, FrameError> {
+        if self.width != self.display_width || self.height != self.display_height {
+            self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+        }
         let plan = QualityPlan::for_capture(settings);
         let frozen_ev = capture_frozen_ev(
             settings.atmosphere.exposure.effective_mode(),
@@ -1926,6 +1955,19 @@ impl FrameGraph {
         self.run_once_with_plan(scene, camera, settings, plan, Readback::Sync)
     }
 
+    /// Executa um frame completo na prévia garantindo escala interna explícita (`50..=100 %`),
+    /// usado nos benchmarks e testes de qualidade em movimento (`G-upscale`).
+    pub fn run_frame_with_render_scale(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        scale_pct: u32,
+    ) -> Result<Frame, FrameError> {
+        self.set_render_scale(scale_pct);
+        self.run_once_with_plan(scene, camera, settings, &QualityPlan::for_preview(settings), Readback::Sync)
+    }
+
     /// Quadro da **prévia** com leitura em anel (W33c): submete a cópia do frame N e devolve o
     /// `Frame` com `pixels` vazio (o quadro N−1 é retirado por [`Self::poll_preview_readback`]
     /// no começo do tique). Nunca espera a GPU terminar, exceto quando os três buffers do anel
@@ -1982,6 +2024,9 @@ impl FrameGraph {
     ) -> Result<Frame, FrameError> {
         let progressive = self.repouso.acumulando && settings.quality.temporal_aa;
         let taa_on = taa_enabled(settings, plan) || progressive;
+        let upscaling_moving = taa_on && (self.width < self.display_width || self.height < self.display_height) && !self.repouso.em_repouso();
+        let boosted_plan = crate::repouso::plan_para_upscale_em_movimento(*plan, upscaling_moving);
+        let plan = &boosted_plan;
         let sample = if taa_on {
             let index = if self.repouso.use_capture_plan {
                 sample_index(self.repouso.amostra_indice)
@@ -2046,7 +2091,7 @@ impl FrameGraph {
         } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
-        let aspect = self.width as f32 / self.height as f32;
+        let aspect = self.display_width as f32 / self.display_height as f32;
         let view = camera.view_matrix().ok_or_else(|| FrameError::InvalidCamera("view singular".to_owned()))?;
         let projection = camera
             .projection_matrix(aspect, true)
@@ -2363,13 +2408,17 @@ impl FrameGraph {
         // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         // W36: o dither sRGB gira com a amostra do still e também no estágio 4 de repouso (para
-        // cancelar o Bayer pela acumulação e convergir bit-a-bit ao still).
-        // fonte: ficha W36 / ficha G-repouso-2.
+        // cancelar o Bayer pela acumulação e convergir bit-a-bit ao still). Em movimento com escala
+        // reduzida (`upscale`), ativa o RCAS leve direto no tonemap (sem passada extra).
+        // fonte: ficha W36 / ficha G-repouso-2 / ficha G-upscale.
+        let upscaling_hdr = taa_on && (self.width < self.display_width || self.height < self.display_height) && !still && !repouso.acumulando;
         let tone = if still || repouso.use_capture_plan {
             ToneParams {
                 dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
                 ..tone
             }
+        } else if upscaling_hdr {
+            tone.with_rcas(render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS)
         } else {
             tone
         };
@@ -2401,12 +2450,23 @@ impl FrameGraph {
             self.post.motion_blur = None;
         }
         if pos.bloom_down {
-            self.post
-                .ensure_bloom(&self.gpu.device, &self.gpu.queue, self.width, self.height, bloom_plan(settings));
+            // Bloom é brilho de baixa frequência: no modo upscale em movimento roda em resolução interna
+            // (`render_size`), e no repouso/100 % roda em resolução cheia (`display_width × display_height`).
+            let (bw, bh) = if upscaling_hdr {
+                (self.width, self.height)
+            } else {
+                (self.display_width, self.display_height)
+            };
+            self.post.ensure_bloom(&self.gpu.device, &self.gpu.queue, bw, bh, bloom_plan(settings));
         }
         if pos.grade {
-            self.post
-                .ensure_grade(&self.gpu.device, &self.gpu.queue, self.width, self.height, grade_params(settings));
+            self.post.ensure_grade(
+                &self.gpu.device,
+                &self.gpu.queue,
+                self.display_width,
+                self.display_height,
+                grade_params(settings),
+            );
         }
         if pos.dof {
             let params = dof_params(settings, plan.tier, [depth_a, depth_b]).expect("DOF decidido como ligado");
@@ -3218,20 +3278,21 @@ impl FrameGraph {
                 self.taa.set_color(&self.targets.hdr.view);
                 self.taa_custom_input = false;
             }
-            let taa_params = if repouso.acumulando && !reset {
-                TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj))
-                    .with_progressive(repouso.taa_alpha_still, repouso.taa_bb_sigma)
-            } else {
-                TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj))
-            };
+            let upscaling = self.width < self.display_width || self.height < self.display_height;
+            let mut taa_params = TaaParams::new(self.display_width, self.display_height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj));
+            if upscaling && !repouso.acumulando {
+                taa_params = taa_params.with_upscale(self.width, self.height, jitter, render_post::upscale_cpu::UPSCALE_RCAS_SHARPNESS);
+            } else if repouso.acumulando && !reset {
+                taa_params = taa_params.with_progressive(repouso.taa_alpha_still, repouso.taa_bb_sigma);
+            }
             self.taa.update(&self.gpu.queue, taa_params);
-            self.taa.render(&mut encoder);
+            self.taa.render_with_upscale(&mut encoder, upscaling && !repouso.acumulando);
             passes.push(PassRun::new("taa", PassStatus::Executed));
         } else {
             passes.push(PassRun::new("taa", PassStatus::NoOp("AA temporal desligado neste preset (draft ou captura)")));
         }
         // Cor HDR que alimenta o bloom e a grade: saída do TAA ou o HDR do frame.
-        let scene_view: &wgpu::TextureView = if taa_on { self.taa.history_views()[self.taa.newest()] } else { pre_taa };
+        let scene_view: &wgpu::TextureView = if taa_on { self.taa.output_view() } else { pre_taa };
         // bloom-down/bloom-up (W14a): pirâmide do bloom na ordem canônica (C14); sem peso, nenhum
         // passe roda e `hdr.bloom` nem é alocado.
         let bloom_active = pos.bloom_down && self.post.bloom.is_some();
@@ -3240,7 +3301,8 @@ impl FrameGraph {
             let PostPass::Bloom(pass) = &target.pass else {
                 unreachable!("alvo de bloom com passe de grade")
             };
-            pass.encode(&mut encoder, &BloomInputs { color: scene_view }, &BloomOutputs { bloom: &target.view });
+            let bloom_input = if upscaling_hdr { &self.targets.hdr.view } else { scene_view };
+            pass.encode(&mut encoder, &BloomInputs { color: bloom_input }, &BloomOutputs { bloom: &target.view });
             passes.push(PassRun::new("bloom-down", PassStatus::Executed));
             passes.push(PassRun::new("bloom-up", PassStatus::Executed));
         } else {
@@ -3313,8 +3375,8 @@ impl FrameGraph {
                     &self.gpu.device,
                     &self.gpu.queue,
                     &self.targets.ldr.texture,
-                    self.width,
-                    self.height,
+                    self.display_width,
+                    self.display_height,
                     exposure_copy,
                 )?;
                 {
@@ -3392,8 +3454,8 @@ impl FrameGraph {
             })
             + self.ddgi.as_ref().map_or(0, DdgiLink::buffer_bytes);
         let stats = FrameStats {
-            width: self.width,
-            height: self.height,
+            width: self.display_width,
+            height: self.display_height,
             adapter: self.gpu.info.clone(),
             draw_calls: culling.draw_calls() + alpha_draw_calls,
             shadow_draw_calls,
@@ -3418,8 +3480,8 @@ impl FrameGraph {
             settling,
         };
         Ok(Frame {
-            width: self.width,
-            height: self.height,
+            width: self.display_width,
+            height: self.display_height,
             pixels,
             stats,
         })
@@ -3500,7 +3562,9 @@ impl FrameGraph {
     }
 
     fn read_ldr(&self) -> Result<Vec<u8>, FrameError> {
-        let padded = padded_bytes_per_row(self.width);
+        let width = self.display_width;
+        let height = self.display_height;
+        let padded = padded_bytes_per_row(width);
         let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("hestia.readback"),
         });
@@ -3516,12 +3580,12 @@ impl FrameGraph {
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(padded),
-                    rows_per_image: Some(self.height),
+                    rows_per_image: Some(height),
                 },
             },
             wgpu::Extent3d {
-                width: self.width,
-                height: self.height,
+                width,
+                height,
                 depth_or_array_layers: 1,
             },
         );
@@ -3542,10 +3606,10 @@ impl FrameGraph {
             .map_err(|error| FrameError::Gpu(error.to_string()))?;
 
         let data = slice.get_mapped_range().map_err(|error| FrameError::Gpu(error.to_string()))?;
-        let mut pixels = Vec::with_capacity(self.width as usize * self.height as usize * 4);
-        for row in 0..self.height as usize {
+        let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+        for row in 0..height as usize {
             let start = row * padded as usize;
-            pixels.extend_from_slice(&data[start..start + self.width as usize * 4]);
+            pixels.extend_from_slice(&data[start..start + width as usize * 4]);
         }
         drop(data);
         self.readback.unmap();

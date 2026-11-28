@@ -1036,6 +1036,16 @@ impl Default for IdleRefinementSettings {
     }
 }
 
+/// Escala mínima de renderização em movimento (% por eixo).
+// spec: ficha G-upscale (2026-11-28) — faixa 50..=100 %.
+pub const MOVING_RENDER_SCALE_MIN: u32 = 50;
+/// Escala máxima de renderização em movimento (% por eixo).
+// spec: ficha G-upscale (2026-11-28) — 100 % = resolução nativa sem upscale.
+pub const MOVING_RENDER_SCALE_MAX: u32 = 100;
+/// Escala padrão de renderização em movimento (% por eixo).
+// spec: ficha G-upscale (2026-11-28) — padrão de 67 % (estilo Enscape).
+pub const MOVING_RENDER_SCALE_DEFAULT: u32 = 67;
+
 /// Qualidade (`SCHEMAS §1.1`). `preview`/`temporalAA`/`maxFps` são de sessão; o resto do projeto.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1057,6 +1067,9 @@ pub struct Quality {
     /// Refino em repouso (ficha G-repouso): aditivo, ausente = ligado até `capture` e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_refinement: Option<IdleRefinementSettings>,
+    /// Escala interna de renderização em movimento (`50..=100 %`, padrão `67 %`; aditivo `G-upscale`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moving_render_scale: Option<u32>,
 }
 
 impl Default for Quality {
@@ -1072,6 +1085,7 @@ impl Default for Quality {
             max_fps: 60,
             edges: None,
             idle_refinement: None,
+            moving_render_scale: None,
         }
     }
 }
@@ -1086,6 +1100,14 @@ impl Quality {
         }
         if let Some(edges) = &self.edges {
             edges.validate(push);
+        }
+        if let Some(scale) = self.moving_render_scale {
+            if !(MOVING_RENDER_SCALE_MIN..=MOVING_RENDER_SCALE_MAX).contains(&scale) {
+                push(
+                    "quality.movingRenderScale",
+                    format!("movingRenderScale = {scale} fora de {MOVING_RENDER_SCALE_MIN}..={MOVING_RENDER_SCALE_MAX}"),
+                );
+            }
         }
     }
 
@@ -1113,6 +1135,14 @@ impl Quality {
         self.idle_refinement
             .as_ref()
             .map_or(IdleRefinementLevel::Capture, |refinement| refinement.max_level)
+    }
+
+    /// Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`).
+    #[must_use]
+    pub fn moving_render_scale_pct(&self) -> u32 {
+        self.moving_render_scale
+            .unwrap_or(MOVING_RENDER_SCALE_DEFAULT)
+            .clamp(MOVING_RENDER_SCALE_MIN, MOVING_RENDER_SCALE_MAX)
     }
 }
 
@@ -1719,5 +1749,22 @@ mod tests {
             ..LightingSettings::default()
         });
         assert!((halo.effective_bloom() - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn moving_render_scale_e_aditivo_e_valida_faixa_50_100() {
+        let mut s = legacy();
+        assert_eq!(s.quality.moving_render_scale, None);
+        assert_eq!(s.quality.moving_render_scale_pct(), 67);
+        assert_eq!(s.settings_hash(), LEGACY_HASH);
+
+        s.quality.moving_render_scale = Some(80);
+        assert_eq!(s.quality.moving_render_scale_pct(), 80);
+        assert_eq!(s.validate(), Vec::new());
+        assert_ne!(s.settings_hash(), LEGACY_HASH);
+
+        s.quality.moving_render_scale = Some(40);
+        assert!(s.validate().iter().any(|i| i.field == "quality.movingRenderScale"));
+        assert_eq!(s.quality.moving_render_scale_pct(), 50);
     }
 }

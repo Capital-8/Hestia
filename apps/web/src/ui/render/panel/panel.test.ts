@@ -273,4 +273,11 @@ describe('Qualidade — subgrupo Refino em repouso (G-repouso)', () => {
     const select = chunk.slice(chunk.indexOf('id="rp-idle-refinement-max-level"'));
     expect(select.slice(0, select.indexOf('</select>')).includes('disabled')).toBe(true);
   });
+
+  it('mostra o controle de resolução de render em movimento (50–100 %, padrão 67 %)', () => {
+    const chunk = sectionOf(html(), 'quality');
+    expect(chunk).toContain('id="rp-moving-render-scale"');
+    expect(chunk).toContain('Resolução de render em movimento');
+    expect(chunk).toContain('value="67"');
+  });
 });

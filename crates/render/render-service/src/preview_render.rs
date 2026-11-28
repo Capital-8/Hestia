@@ -571,33 +571,35 @@ impl PreviewRenderer {
             // quadro para aplicar o novo orçamento mesmo com a pose parada.
             self.gate.rearm();
         }
-        // Resolução adaptativa (W33a): durante o repouso força 1,0; fora dele obedece W33a + W60.
-        if self.adaptativa {
-            self.adaptive.set_escala_cheia(economia.escala_adaptativa());
-        }
-        // W72: a geometria da prévia **não** depende de settings. Durante o repouso força 1,0; fora
-        // dele, só câmera/cena/override reduzem para ½ resolução.
-        let chave_geometria = PreviewKey { settings_revision: 0, ..key };
-        let desejada = if plano_repouso.forca_resolucao_cheia {
-            if self.adaptativa {
-                let _ = self.adaptive.observe(input.now_ms, chave_geometria);
-            }
-            self.base
-        } else if self.adaptativa {
-            self.adaptive.observe(input.now_ms, chave_geometria)
+        // Resolução adaptativa (W33a) + upscale temporal (G-upscale): em movimento mantém o canvas
+        // publicado sempre na resolução cheia (`self.base`) e reduz somente a escala interna do
+        // FrameGraph (`quality.movingRenderScale`, padrão 67 %) quando o TAA temporal está ativo e
+        // o preset não é `draft`; no repouso volta para 100 % nativo.
+        let _ = economia.escala_adaptativa();
+        self.adaptive.set_escala_cheia(economia.escala_adaptativa());
+        let _ = self.adaptive.observe(input.now_ms, PreviewKey { settings_revision: 0, ..key });
+        let alvo = published_geometry(self.sink.channel(), self.base, self.base);
+        let quality = &self.settings_cache.as_ref().expect("settings cacheados").1.quality;
+        let render_scale_pct = if plano_repouso.forca_resolucao_cheia
+            || !self.adaptativa
+            || !quality.temporal_aa
+            || matches!(quality.preview, render_core::settings::PreviewQuality::Draft)
+        {
+            render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT
         } else {
-            self.base
+            let base_pct = quality.moving_render_scale_pct();
+            let scaled = (f64::from(base_pct) * economia.escala_adaptativa()).round() as u32;
+            scaled.clamp(
+                render_post::upscale_cpu::MOVING_RENDER_SCALE_MIN_PCT,
+                render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT,
+            )
         };
-        let alvo = published_geometry(self.sink.channel(), self.base, desejada);
-        if alvo != self.geometry {
-            // `resize` reaproveita device/pipelines e recria só os alvos dependentes do tamanho
-            // (atmosfera/IBL/exposição são preservados — W33c).
+        let desired_render_dims = render_post::upscale_cpu::scaled_dimensions(alvo.width, alvo.height, render_scale_pct);
+        if alvo != self.geometry || self.graph.as_ref().is_some_and(|graph| graph.render_dimensions() != desired_render_dims) {
             if let Some(ref mut graph) = self.graph {
-                graph.resize(alvo.width, alvo.height);
+                graph.resize_with_render_scale(alvo.width, alvo.height, render_scale_pct);
             }
             self.geometry = alvo;
-            // A troca de escala precisa de um quadro mesmo com a mesma chave (ex.: tela parada
-            // voltando a 1,0 após 250 ms).
             self.gate.rearm();
         }
         // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres

@@ -259,6 +259,8 @@ export interface RenderQualitySettings {
   capture: CapturePreset; denoise: boolean; temporalAA: boolean; maxFps: RenderMaxFps;
   /** Refino progressivo em repouso (G-repouso); ausente = ligado até `capture`. */
   idleRefinement?: IdleRefinementSettings;
+  /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
+  movingRenderScale?: number;
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }
