@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FAMILIA_ARMARIO } from '../exemplos.ts';
 import { validarFamilia } from '../validar.ts';
-import { BIBLIOTECA_BASE, FAMILIAS_NOVAS } from './index.ts';
+import { BIBLIOTECA_BASE, DECORACAO, DECORACAO_COZINHA_BANHO, FAMILIAS_NOVAS, ILUMINACAO } from './index.ts';
 
 /*
  * Conectores da biblioteca base (ficha CONECT-biblioteca): todas as famílias ganham os pontos de encaixe laterais e, com
@@ -47,9 +47,10 @@ const ETIQUETAS: Record<string, string> = {
   fam_bancada_cuba: 'base',
 };
 
-/** As famílias novas (ficha "famílias novas") têm teste próprio mais abaixo; a tabela acima cobre as anteriores. */
-const IDS_NOVAS = new Set(FAMILIAS_NOVAS.map((f) => f.id));
-const FAMILIAS = [FAMILIA_ARMARIO, ...BIBLIOTECA_BASE.filter((f) => f.id !== FAMILIA_ARMARIO.id && !IDS_NOVAS.has(f.id))];
+/** As famílias novas (ficha "famílias novas") têm teste próprio mais abaixo; a tabela acima cobre as anteriores.
+ * Iluminação e decoração (fichas de iluminação e W77a/W77b) têm teste próprio e não são módulos de encaixe: ficam fora da tabela. */
+const IDS_FORA_DA_TABELA = new Set([...FAMILIAS_NOVAS, ...ILUMINACAO, ...DECORACAO, ...DECORACAO_COZINHA_BANHO].map((f) => f.id));
+const FAMILIAS = [FAMILIA_ARMARIO, ...BIBLIOTECA_BASE.filter((f) => f.id !== FAMILIA_ARMARIO.id && !IDS_FORA_DA_TABELA.has(f.id))];
 
 describe('conectores da biblioteca', () => {
   it('cobre exatamente as famílias da tabela', () => {
