@@ -207,7 +207,16 @@ impl SsrPass {
 
         let color_down_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ssr.color_down"),
-            entries: &[tex_float(0, false, cs), tex_storage(1, SSR_COLOR_FORMAT)],
+            entries: &[
+                tex_float(0, true, cs),
+                tex_storage(1, SSR_COLOR_FORMAT),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: cs,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
         });
         let hiz_init_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ssr.hiz_init"),
@@ -231,17 +240,25 @@ impl SsrPass {
                     count: None,
                 },
                 tex_storage(5, SSR_COLOR_FORMAT),
+                tex_float(6, false, cs),
             ],
         });
         let resolve_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.ssr.resolve"),
             entries: &[
                 tex_float(0, false, cs),
-                tex_float(1, false, cs),
+                tex_float(1, true, cs),
                 tex_depth(2, cs),
                 tex_float(3, false, cs),
                 tex_float(4, false, cs),
                 tex_storage(5, SSR_COLOR_FORMAT),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: cs,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                tex_float(7, false, cs),
             ],
         });
 
@@ -539,6 +556,10 @@ impl SsrPass {
                             binding: 1,
                             resource: wgpu::BindingResource::TextureView(&color_mip_views[m]),
                         },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
                     ],
                 })
             })
@@ -606,6 +627,10 @@ impl SsrPass {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(&raw_view),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(&targets.gbuffer_ext.view),
+                },
             ],
         });
 
@@ -638,6 +663,14 @@ impl SsrPass {
                     wgpu::BindGroupEntry {
                         binding: 5,
                         resource: wgpu::BindingResource::TextureView(&history_views[dst_idx]),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 6,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 7,
+                        resource: wgpu::BindingResource::TextureView(&targets.gbuffer_ext.view),
                     },
                 ],
             })
