@@ -5,6 +5,7 @@ import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SESSION_QUALITY,
+  DEFAULT_RENDER_SHARPNESS,
   RENDER_WEB_LIMITS,
   SCHEMA_VERSION,
   canonicalJson,
@@ -532,5 +533,63 @@ describe('Project.render.quality.edges — arestas arredondadas (W69)', () => {
     const p = withEdges('on');
     expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.edges'))).toBe(true);
     expect(renderOf(p, HOST).quality).not.toHaveProperty('edges');
+  });
+});
+
+describe('Project.render.quality.sharpness — nitidez adaptativa (W76)', () => {
+  const withSharpness = (sharpness: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { sharpness } };
+    return p;
+  };
+
+  it('ausente continua ausente e não entra no fio (hash antigo preservado)', () => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1 };
+    const r = renderOf(p, HOST);
+    expect(r.quality).not.toHaveProperty('sharpness');
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality).not.toHaveProperty('sharpness');
+    expect(canonicalJson(settings.quality)).not.toContain('"sharpness"');
+    // O padrão efetivo (ligada/0,4) mora no backend; o fio antigo não muda.
+    expect(DEFAULT_RENDER_SHARPNESS).toEqual({ enabled: true, strength: 0.4 });
+  });
+
+  it('desligado explícito fica no arquivo e entra no fio mudando o hash', () => {
+    const p = withSharpness({ enabled: false, strength: 0.4 });
+    expect(renderOf(p, HOST).quality.sharpness).toEqual({ enabled: false, strength: 0.4 });
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality.sharpness).toEqual({ enabled: false, strength: 0.4 });
+    expect(canonicalJson(settings)).toContain('"sharpness":{"enabled":false,"strength":0.4}');
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('força diferente de 0,4 entra no fio; o bloco no padrão é omitido', () => {
+    const custom = renderSettingsOf(withSharpness({ enabled: true, strength: 0.6 }), {}, HOST);
+    expect(custom.quality.sharpness).toEqual({ enabled: true, strength: 0.6 });
+    const padrao = renderSettingsOf(withSharpness({ enabled: true, strength: 0.4 }), {}, HOST);
+    expect(padrao.quality).not.toHaveProperty('sharpness');
+  });
+
+  it('normaliza faixa 0…1 e cai no padrão (ligado/0,4) com aviso nos inválidos', () => {
+    for (const strength of [0, 1]) {
+      const p = withSharpness({ enabled: true, strength });
+      expect(renderIssues(p, HOST).filter((i) => i.code === 'render-field-invalid')).toEqual([]);
+      expect(renderOf(p, HOST).quality.sharpness).toEqual({ enabled: true, strength });
+    }
+    const p = withSharpness({ enabled: 'yes', strength: 1.5 });
+    const invalid = renderIssues(p, HOST)
+      .filter((i) => i.code === 'render-field-invalid')
+      .map((i) => i.message);
+    expect(invalid.some((m) => m.includes('render.quality.sharpness.enabled'))).toBe(true);
+    expect(invalid.some((m) => m.includes('render.quality.sharpness.strength'))).toBe(true);
+    expect(renderOf(p, HOST).quality.sharpness).toEqual(DEFAULT_RENDER_SHARPNESS);
+  });
+
+  it('sharpness que não é objeto vira aviso e sai do bloco normalizado', () => {
+    const p = withSharpness('on');
+    expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.sharpness'))).toBe(true);
+    expect(renderOf(p, HOST).quality).not.toHaveProperty('sharpness');
   });
 });

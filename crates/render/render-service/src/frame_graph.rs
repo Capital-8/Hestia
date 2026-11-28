@@ -19,13 +19,14 @@
 //!   hemisférica SH9 do céu modulada por AO e bent normal; sem IBL/GI (E6/E8). Os três passes do AO
 //!   rodam dentro deste nó: `PASS_ORDER` e o JSON não ganham entrada nova;
 //! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op quando os settings estão no neutro**; a
-//!   W14a liga o bloom (`render_post::bloom`) e a cadeia do grade (`render_post::grade`) sob demanda.
-//!   Os alvos intermediários (`hdr.bloom`, `hdr.sharp`) só existem quando o controle correspondente
-//!   está ligado; `tonemap` executa; `encode` é fora do frame time.
+//!   W14a liga o bloom (`render_post::bloom`) e a cadeia do grade (`render_post::grade`) sob demanda;
+//!   a W76 liga a nitidez adaptativa (`render_post::sharpen`, CAS) no mesmo nó `sharpen`, antes da
+//!   grade. Os alvos intermediários (`hdr.bloom`, `hdr.cas`, `hdr.sharp`) só existem quando o
+//!   controle correspondente está ligado; `tonemap` executa; `encode` é fora do frame time.
 //!
 //! Aliasing declarado: `hdr.direct` e `hdr.ambient` são a mesma alocação com mistura aditiva;
-//! `dof` continua alias. Bloom e grade têm textura própria, criada só com o controle ligado
-//! (`W14a`), então o caminho neutro não paga alocação nem passe.
+//! `dof` continua alias. Bloom, nitidez e grade têm textura própria, criada só com o controle
+//! ligado (`W14a`/`W76`), então o caminho neutro não paga alocação nem passe.
 
 use std::time::Instant;
 
@@ -44,6 +45,7 @@ use render_post::params::{
     EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_INTERIOR_APPLIED_EV_LIMIT, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M,
     TAA_HALTON_SAMPLES,
 };
+use render_post::sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass};
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::ddgi::DdgiTraceInputs;
@@ -71,7 +73,7 @@ use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
-use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
+use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
 use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
@@ -1025,6 +1027,8 @@ pub struct FrameGraph {
 struct PostPasses {
     bloom: Option<PostTarget>,
     grade: Option<PostTarget>,
+    /// Nitidez adaptativa (ficha W76), no mesmo nó `sharpen` e antes da grade.
+    sharpen: Option<PostTarget>,
     dof: Option<PostTarget>,
     motion_blur: Option<PostTarget>,
 }
@@ -1043,6 +1047,7 @@ struct PostTarget {
 enum PostPass {
     Bloom(BloomPass),
     Grade(GradePass),
+    Sharpen(SharpenPass),
     Dof(Box<DofPass>),
     MotionBlur(Box<MotionBlurPass>),
 }
@@ -1077,6 +1082,25 @@ impl PostTarget {
         );
         Self {
             pass: PostPass::Grade(pass),
+            view,
+            width,
+            height,
+            _texture: texture,
+        }
+    }
+
+    /// Alvo da nitidez adaptativa (ficha W76): textura própria `hdr.cas`, antes da grade.
+    fn sharpen(device: &wgpu::Device, width: u32, height: u32) -> Self {
+        let pass = SharpenPass::new(device, width, height);
+        let (texture, view) = post_texture(
+            device,
+            "hdr.cas",
+            width,
+            height,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        Self {
+            pass: PostPass::Sharpen(pass),
             view,
             width,
             height,
@@ -1147,6 +1171,18 @@ impl PostPasses {
         }
         let target = self.grade.as_mut().expect("grade criado acima");
         if let PostPass::Grade(pass) = &mut target.pass {
+            pass.set_params(queue, params);
+        }
+    }
+
+    /// Garante o `SharpenPass` e a textura `hdr.cas` no tamanho atual e grava os parâmetros.
+    fn ensure_sharpen(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, params: SharpenParams) {
+        let recreate = self.sharpen.as_ref().is_none_or(|target| target.size() != (width, height));
+        if recreate {
+            self.sharpen = Some(PostTarget::sharpen(device, width, height));
+        }
+        let target = self.sharpen.as_mut().expect("nitidez criada acima");
+        if let PostPass::Sharpen(pass) = &mut target.pass {
             pass.set_params(queue, params);
         }
     }
@@ -2107,6 +2143,9 @@ impl FrameGraph {
         if !pos.grade {
             self.post.grade = None;
         }
+        if !pos.sharpen {
+            self.post.sharpen = None;
+        }
         if !pos.dof {
             self.post.dof = None;
         }
@@ -2120,6 +2159,10 @@ impl FrameGraph {
         if pos.grade {
             self.post
                 .ensure_grade(&self.gpu.device, &self.gpu.queue, self.width, self.height, grade_params(settings));
+        }
+        if pos.sharpen {
+            let params = sharpen_params(settings, still).expect("nitidez decidida como ligada");
+            self.post.ensure_sharpen(&self.gpu.device, &self.gpu.queue, self.width, self.height, params);
         }
         if pos.dof {
             let params = dof_params(settings, plan.tier, [depth_a, depth_b]).expect("DOF decidido como ligado");
@@ -2932,20 +2975,40 @@ impl FrameGraph {
             passes.push(PassRun::new("bloom-down", PassStatus::NoOp("bloom desligado")));
             passes.push(PassRun::new("bloom-up", PassStatus::NoOp("bloom desligado")));
         }
-        // sharpen (W14a): o nó é a cadeia do `grade` (nitidez → correção de cor → vinheta) sobre o
-        // HDR linear, antes do tonemap; no neutro não executa e o tonemap lê a cor original.
+        // sharpen (W76/W14a): primeiro o CAS adaptativo sobre a saída do TAA (ficha W76) e depois a
+        // cadeia do `grade` (cor e vinheta), tudo em HDR linear antes do tonemap. Sem os dois, o
+        // tonemap lê a cor original.
+        let cas_view: Option<&wgpu::TextureView> = if pos.sharpen {
+            let target = self.post.sharpen.as_ref().expect("nitidez alocada quando pedida");
+            let PostPass::Sharpen(pass) = &target.pass else {
+                unreachable!("alvo de nitidez com outro passe")
+            };
+            let inputs = SharpenInputs {
+                color: scene_view,
+                velocity: &self.targets.gbuffer_velocity.view,
+            };
+            let outputs = SharpenOutputs { color: &target.view };
+            pass.encode(&mut encoder, &inputs, &outputs);
+            Some(&target.view)
+        } else {
+            None
+        };
+        let grade_input = cas_view.unwrap_or(scene_view);
         let grade_view: Option<&wgpu::TextureView> = if pos.grade {
             let target = self.post.grade.as_ref().expect("grade alocado quando pedido");
             let PostPass::Grade(pass) = &target.pass else {
-                unreachable!("alvo de grade com passe de bloom")
+                unreachable!("alvo de grade com passe de nitidez")
             };
-            pass.encode(&mut encoder, &GradeInputs { color: scene_view }, &GradeOutputs { color: &target.view });
-            passes.push(PassRun::new("sharpen", PassStatus::Executed));
+            pass.encode(&mut encoder, &GradeInputs { color: grade_input }, &GradeOutputs { color: &target.view });
             Some(&target.view)
         } else {
-            passes.push(PassRun::new("sharpen", PassStatus::NoOp("grade neutro: nitidez, cor e vinheta desligados")));
             None
         };
+        if pos.sharpen || pos.grade {
+            passes.push(PassRun::new("sharpen", PassStatus::Executed));
+        } else {
+            passes.push(PassRun::new("sharpen", PassStatus::NoOp("nitidez adaptativa e grade desligadas")));
+        }
         // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
         // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
         // Still: o EV do primeiro quadro fica congelado e a cópia é pulada (o uniform já o tem).
@@ -2965,7 +3028,7 @@ impl FrameGraph {
         // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36). Com bloom ligado o uniform
         // soma `bloom·k` ao HDR (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a
         // própria cor (não lida).
-        let color_view = grade_view.unwrap_or(scene_view);
+        let color_view = grade_view.or(cas_view).unwrap_or(scene_view);
         let bloom_view = if bloom_active {
             &self.post.bloom.as_ref().expect("bloom ativo").view
         } else {

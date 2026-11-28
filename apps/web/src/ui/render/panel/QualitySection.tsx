@@ -10,14 +10,17 @@ import type { ReactElement } from 'react';
 import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_SESSION_QUALITY,
+  DEFAULT_RENDER_SHARPNESS,
   RENDER_EDGES_LIMITS,
   RENDER_MAX_FPS,
   RENDER_PREVIEW_PRESETS,
+  RENDER_SHARPNESS_LIMITS,
   type ProjectRender,
   type RenderDeepPartial,
   type RenderEdgesSettings,
   type RenderMaxFps,
   type RenderPreviewPreset,
+  type RenderSharpnessSettings,
 } from '@hestia/model';
 import { t, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import { DecimalField } from './DecimalField.tsx';
@@ -77,6 +80,8 @@ export interface QualitySectionProps {
   advanced: boolean;
   /** Arestas arredondadas (W69): campo de projeto, não de sessão. */
   edges: RenderEdgesSettings;
+  /** Nitidez adaptativa (W76): campo de projeto, default ligado com força 0,4. */
+  sharpness: RenderSharpnessSettings;
   disabled?: boolean;
   disabledReason?: string;
   onChange: (patch: Partial<RenderPanelSession>) => void;
@@ -85,7 +90,7 @@ export interface QualitySectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function QualitySection({ session, advanced, edges, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
+export function QualitySection({ session, advanced, edges, sharpness, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
   const { t: tr } = useT();
   return (
     <div className="rp-fields">
@@ -174,6 +179,37 @@ export function QualitySection({ session, advanced, edges, disabled, disabledRea
         onPreview={(radiusMm) => onPreview?.({ quality: { edges: { radiusMm } } })}
         onReset={() =>
           onCommit({ quality: { edges: { radiusMm: DEFAULT_RENDER_EDGES.radiusMm } } }, 'render.undo.resetEdgesRadius')
+        }
+      />
+      <Group id="sharpness" label={tr('render.quality.sharpness.group')} />
+      <ToggleField
+        id="rp-sharpness-enabled"
+        label={tr('render.quality.sharpness.enabled')}
+        scope="project"
+        checked={sharpness.enabled}
+        hint={tr('render.quality.sharpness.enabled.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(enabled) => onCommit({ quality: { sharpness: { enabled } } }, 'render.undo.sharpnessEnabled')}
+        onReset={() =>
+          onCommit({ quality: { sharpness: { enabled: DEFAULT_RENDER_SHARPNESS.enabled } } }, 'render.undo.resetSharpnessEnabled')
+        }
+      />
+      <DecimalField
+        id="rp-sharpness-strength"
+        label={tr('render.quality.sharpness.strength')}
+        scope="project"
+        value={sharpness.strength}
+        min={RENDER_SHARPNESS_LIMITS.strengthMin}
+        max={RENDER_SHARPNESS_LIMITS.strengthMax}
+        step={0.05}
+        hint={tr('render.quality.sharpness.strength.hint')}
+        disabled={disabled || !sharpness.enabled}
+        disabledReason={!sharpness.enabled ? tr('render.quality.sharpness.disabled') : disabledReason}
+        onCommit={(strength) => onCommit({ quality: { sharpness: { strength } } }, 'render.undo.sharpnessStrength')}
+        onPreview={(strength) => onPreview?.({ quality: { sharpness: { strength } } })}
+        onReset={() =>
+          onCommit({ quality: { sharpness: { strength: DEFAULT_RENDER_SHARPNESS.strength } } }, 'render.undo.resetSharpnessStrength')
         }
       />
     </div>

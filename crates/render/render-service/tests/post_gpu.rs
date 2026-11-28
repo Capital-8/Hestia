@@ -86,6 +86,12 @@ fn neutral_settings() -> RenderSettings {
     settings.atmosphere.grade.color_temperature = 6500.0;
     settings.atmosphere.grade.color_temperature_strength = 0.0;
     settings.atmosphere.grade.auto_contrast = false;
+    // W76: a nitidez adaptativa nasce ligada; o caso "neutro" desta janela é o de antes da ficha
+    // (nenhum passe de pós além do tonemap), então ela é desligada aqui de propósito.
+    settings.quality.sharpness = Some(render_core::settings::SharpnessSettings {
+        enabled: false,
+        strength: f64::from(render_post::params::SHARPEN_STRENGTH_DEFAULT),
+    });
     settings
 }
 

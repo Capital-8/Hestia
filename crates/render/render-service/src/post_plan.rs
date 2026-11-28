@@ -1,14 +1,14 @@
 //! Decisão de pós-processamento ligada aos settings do projeto (W14a/W21b).
 //!
 //! Funções **puras** (sem GPU) que traduzem `atmosphere.grade` em [`BloomPlan`], [`GradeParams`] e
-//! no conjunto [`PassesDePos`] de nós que precisam executar, e `lens` em [`DofParams`] /
-//! [`MotionBlurSettings`] (W21b). O `render_once` só aloca textura e grava passe quando a decisão
-//! manda; com todos os controles no neutro nenhum passe de pós além do tonemap roda (a imagem fica
-//! bit a bit a de antes, regra de ouro da W14a/W21b).
+//! `quality.sharpness` em [`SharpenParams`], além do conjunto [`PassesDePos`] de nós que precisam
+//! executar, e `lens` em [`DofParams`] / [`MotionBlurSettings`] (W21b). O `render_once` só aloca
+//! textura e grava passe quando a decisão manda; com todos os controles no neutro nenhum passe de
+//! pós além do tonemap roda (a imagem fica bit a bit a de antes, regra de ouro da W14a/W21b).
 //!
 //! Campos de `RenderSettings` usados (não há campo novo no contrato):
 //! `grade.bloom`, `grade.vignette`, `grade.saturation`, `grade.color_temperature`,
-//! `grade.color_temperature_strength`, `grade.auto_contrast` e
+//! `grade.color_temperature_strength`, `grade.auto_contrast`, `quality.sharpness` (W76) e
 //! `lens.dofEnabled`, `lens.focusDistance`, `lens.aperture`, `lens.motionBlur`.
 
 use render_core::settings::RenderSettings;
@@ -17,6 +17,7 @@ use render_post::bloom::BloomPlan;
 use render_post::dof::DofParams;
 use render_post::grade::GradeParams;
 use render_post::motion_blur::{MotionBlurSettings, MOTION_BLUR_SCREEN_FRACTION};
+use render_post::sharpen::SharpenParams;
 
 /// Referência do balanço de branco: a 6500 K o ganho é exatamente `(1,1,1)`.
 // spec: SPEC-COLOR-MANAGEMENT §7.2 item 1 — branco de referência D65 (≈6500 K) no espaço de trabalho linear-sRGB.
@@ -43,6 +44,8 @@ pub struct PassesDePos {
     pub bloom_up: bool,
     /// Cadeia do `grade` no nó `sharpen` (nitidez, correção de cor e vinheta).
     pub grade: bool,
+    /// Nitidez adaptativa (CAS) no nó `sharpen`, antes da grade/tonemap (ficha W76).
+    pub sharpen: bool,
     /// `dof` (profundidade de campo + foco automático).
     pub dof: bool,
     /// `motion-blur` (blur por vetor de velocidade).
@@ -57,6 +60,7 @@ impl PassesDePos {
             bloom_down: false,
             bloom_up: false,
             grade: false,
+            sharpen: false,
             dof: false,
             motion_blur: false,
         }
@@ -67,8 +71,8 @@ impl PassesDePos {
 ///
 /// - Bloom: ligado quando `grade.bloom > 0` (peso da composição `c + bloom·k` no tonemap).
 /// - Grade: ligado quando a [`GradeParams`] derivada difere do neutro (saturação, temperatura com
-///   força, auto-contraste ou vinheta). Nitidez não tem campo em `RenderSettings`, então fica em
-///   `k = 0` (o passe de nitidez nunca roda sozinho nesta ficha).
+///   força, auto-contraste ou vinheta). A nitidez do `grade` fica em `k = 0`: o afiamento do nó é a
+///   nitidez adaptativa (`sharpen`, ficha W76).
 /// - DOF: `lens.dofEnabled` com abertura positiva e preset diferente de `draft` (a §7.2 desliga
 ///   `r_dof` no draft); o preset `capture` usa a amostragem máxima disponível.
 /// - Motion blur: `lens.motionBlur > 0` (escala global `r_motionblur` da §4.4).
@@ -79,9 +83,21 @@ pub fn passes_de_pos(settings: &RenderSettings, tier: Tier) -> PassesDePos {
         bloom_down: bloom,
         bloom_up: bloom,
         grade: grade_params(settings) != GradeParams::neutral(),
+        sharpen: settings.quality.sharpness_enabled() && settings.quality.sharpness_strength() > 0.0,
         dof: dof_active(settings, tier),
         motion_blur: motion_blur_active(settings),
     }
+}
+
+/// Parâmetros da nitidez adaptativa do nó `sharpen` (ficha W76); `None` quando desligada ou com
+/// força 0. `still = true` (captura) fixa a força "parado" no uniform.
+#[must_use]
+pub fn sharpen_params(settings: &RenderSettings, still: bool) -> Option<SharpenParams> {
+    if !settings.quality.sharpness_enabled() {
+        return None;
+    }
+    let params = SharpenParams::new(settings.quality.sharpness_strength() as f32, !still);
+    params.enabled().then_some(params)
 }
 
 /// `true` quando o DOF deve executar: lente com `dofEnabled`, abertura positiva e preset ≠ draft.
@@ -217,6 +233,12 @@ mod tests {
         settings.atmosphere.grade.color_temperature = 6500.0;
         settings.atmosphere.grade.color_temperature_strength = 0.0;
         settings.atmosphere.grade.auto_contrast = false;
+        // W76: a nitidez adaptativa nasce **ligada**; o neutro dos testes de pós a desliga para
+        // continuar significando "nenhum passe além do tonemap".
+        settings.quality.sharpness = Some(render_core::settings::SharpnessSettings {
+            enabled: false,
+            strength: f64::from(render_post::params::SHARPEN_STRENGTH_DEFAULT),
+        });
         settings
     }
 
@@ -381,6 +403,34 @@ mod tests {
         for channel in 0..3 {
             assert!((half[channel] - 0.5 * (warm[channel] + 1.0)).abs() < 1e-6, "{half:?}");
         }
+    }
+
+    #[test]
+    fn nitidez_adaptativa_nasce_ligada_sem_ligar_a_grade() {
+        // W76: o padrão do contrato é ligado com 0,4; a captura fixa a força "parado" (w = 0).
+        let settings = RenderSettings::default();
+        let passes = passes_de_pos(&settings, Tier::Medium);
+        assert!(passes.sharpen, "padrão ligado");
+        assert!(!passes.grade, "o CAS não é a grade de cor (saturação/vinheta)");
+        let preview = sharpen_params(&settings, false).expect("ligada na prévia");
+        assert_eq!(preview.strength, [0.4, 0.75, 1.0, 1.0]);
+        let still = sharpen_params(&settings, true).expect("ligada na captura");
+        assert_eq!(still.strength, [0.4, 0.75, 1.0, 0.0], "captura usa a força parado");
+
+        // Desligar ou força 0 remove o nó.
+        let mut off = RenderSettings::default();
+        off.quality.sharpness = Some(render_core::settings::SharpnessSettings { enabled: false, strength: 0.4 });
+        assert!(!passes_de_pos(&off, Tier::Medium).sharpen);
+        assert_eq!(sharpen_params(&off, false), None);
+        let mut zero = RenderSettings::default();
+        zero.quality.sharpness = Some(render_core::settings::SharpnessSettings { enabled: true, strength: 0.0 });
+        assert!(!passes_de_pos(&zero, Tier::Medium).sharpen);
+        assert_eq!(sharpen_params(&zero, false), None);
+
+        // A força do painel chega ao uniform sem escala.
+        let mut strong = RenderSettings::default();
+        strong.quality.sharpness = Some(render_core::settings::SharpnessSettings { enabled: true, strength: 0.9 });
+        assert_eq!(sharpen_params(&strong, false).expect("ligada").strength, [0.9, 0.75, 1.0, 1.0]);
     }
 
     #[test]

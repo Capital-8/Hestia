@@ -166,6 +166,17 @@ export interface RenderEdgesSettings {
   radiusMm: number;
 }
 
+/**
+ * Nitidez adaptativa depois do TAA (ficha W76), no subgrupo "Nitidez" de Render › Qualidade.
+ * Aditiva: ausente no arquivo e no fio = **ligada** com força 0,4 (a prévia de hoje sai mais
+ * nítida) e o `settingsHash` anterior preservado enquanto o bloco não aparece.
+ */
+export interface RenderSharpnessSettings {
+  enabled: boolean;
+  /** Força do afiamento (`0…1`; 0 desliga o passe, 0,4 é o padrão). */
+  strength: number;
+}
+
 /** `settings.quality` completo (fio). */
 export interface RenderQualitySettings {
   preview: RenderPreviewPreset;
@@ -178,6 +189,8 @@ export interface RenderQualitySettings {
   maxFps: RenderMaxFps;
   /** Arestas arredondadas (W69); ausente = desligado e hash antigo preservado. */
   edges?: RenderEdgesSettings;
+  /** Nitidez adaptativa (W76); ausente = ligada com 0,4 e hash antigo preservado. */
+  sharpness?: RenderSharpnessSettings;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -189,6 +202,8 @@ export interface ProjectRenderQuality {
   denoise: boolean;
   /** Arestas arredondadas (W69); ausente = desligado. */
   edges?: RenderEdgesSettings;
+  /** Nitidez adaptativa (W76); ausente = ligada com 0,4. */
+  sharpness?: RenderSharpnessSettings;
 }
 
 export interface RenderShadowsSettings {
@@ -527,6 +542,13 @@ export const RENDER_LAMP_LIGHTING_LIMITS = {
 export const DEFAULT_RENDER_EDGES: RenderEdgesSettings = { enabled: false, radiusMm: 5 };
 /** Faixa do raio do chanfro (W69): 0…30 mm, sem clamp na digitação. */
 export const RENDER_EDGES_LIMITS = { radiusMmMin: 0, radiusMmMax: 30 } as const;
+/**
+ * Nitidez adaptativa (ficha W76): padrão **ligado** com força 0,4. Ausente no projeto continua
+ * ligada com este valor; o bloco só é materializado quando o usuário muda algo.
+ */
+export const DEFAULT_RENDER_SHARPNESS: RenderSharpnessSettings = { enabled: true, strength: 0.4 };
+/** Faixa da força da nitidez (W76): 0…1, sem clamp na digitação. */
+export const RENDER_SHARPNESS_LIMITS = { strengthMin: 0, strengthMax: 1 } as const;
 /** Faixas dos ajustes globais de textura (aba Texturas). */
 export const RENDER_TEXTURES_LIMITS = { normalStrengthMin: 0, normalStrengthMax: 2 } as const;
 /** Valores padrão usados ao editar a aba Texturas pela primeira vez (e no reset da seção). */
@@ -916,6 +938,26 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
         ...s.edges,
         enabled: boolOf(s.edges.enabled, DEFAULT_RENDER_EDGES.enabled, `${path}.edges.enabled`, ctx),
         radiusMm: numOf(s.edges.radiusMm, DEFAULT_RENDER_EDGES.radiusMm, RENDER_EDGES_LIMITS.radiusMmMin, RENDER_EDGES_LIMITS.radiusMmMax, `${path}.edges.radiusMm`, ctx),
+      };
+    }
+  }
+  // W76: bloco aditivo da nitidez adaptativa. Ausente continua ausente (hash antigo preservado);
+  // presente inválido vira aviso e some do bloco normalizado, e cada campo cai no default.
+  delete out.sharpness;
+  if (s.sharpness !== undefined) {
+    if (!isObject(s.sharpness)) markInvalid(ctx, `${path}.sharpness`);
+    else {
+      out.sharpness = {
+        ...s.sharpness,
+        enabled: boolOf(s.sharpness.enabled, DEFAULT_RENDER_SHARPNESS.enabled, `${path}.sharpness.enabled`, ctx),
+        strength: numOf(
+          s.sharpness.strength,
+          DEFAULT_RENDER_SHARPNESS.strength,
+          RENDER_SHARPNESS_LIMITS.strengthMin,
+          RENDER_SHARPNESS_LIMITS.strengthMax,
+          `${path}.sharpness.strength`,
+          ctx,
+        ),
       };
     }
   }
@@ -1464,6 +1506,15 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   // Aditivo (W69): com o efeito desligado o bloco fica fora do fio, e o hash antigo não muda.
   if (render.quality.edges?.enabled === true) {
     settings.quality.edges = { enabled: true, radiusMm: render.quality.edges.radiusMm };
+  }
+  // Aditivo (W76): só entra no fio quando difere do padrão ligado/0,4 — o hash antigo não muda e
+  // um reset para o padrão volta a omitir o bloco (mesma imagem).
+  const sharpness = render.quality.sharpness;
+  if (
+    sharpness !== undefined &&
+    (sharpness.enabled !== DEFAULT_RENDER_SHARPNESS.enabled || sharpness.strength !== DEFAULT_RENDER_SHARPNESS.strength)
+  ) {
+    settings.quality.sharpness = { enabled: sharpness.enabled, strength: sharpness.strength };
   }
   // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
   if (render.lens !== undefined) {

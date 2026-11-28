@@ -7,6 +7,7 @@ mod common;
 use render_core::scene::{MeshArrays, MeshGroup, SceneSnapshot};
 use render_core::settings::{GroundMode, RenderSettings};
 use render_core::{Camera, Vec3};
+use render_post::params::SHARPEN_STRENGTH_DEFAULT;
 use render_service::frame_graph::{Frame, FrameGraph, PassStatus};
 
 /// Os testes criam dispositivos wgpu; criar vários ao mesmo tempo derruba o driver (SIGSEGV). Um por vez.
@@ -93,6 +94,12 @@ fn settings(taa: bool) -> RenderSettings {
     settings.ground.mode = GroundMode::None;
     settings.shadows.enabled = false;
     settings.quality.temporal_aa = taa;
+    // W76: este teste mede a borda do TAA; a nitidez adaptativa (ligada por padrão) mudaria o
+    // gradiente medido, então fica desligada aqui.
+    settings.quality.sharpness = Some(render_core::settings::SharpnessSettings {
+        enabled: false,
+        strength: f64::from(SHARPEN_STRENGTH_DEFAULT),
+    });
     settings
 }
 

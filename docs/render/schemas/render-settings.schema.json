@@ -141,7 +141,8 @@
         "denoise": { "type": "boolean", "default": false },
         "temporalAA": { "type": "boolean", "default": true },
         "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 },
-        "edges": { "$ref": "#/$defs/edges" }
+        "edges": { "$ref": "#/$defs/edges" },
+        "sharpness": { "$ref": "#/$defs/sharpness" }
       }
     },
     "edges": {
@@ -151,6 +152,15 @@
       "properties": {
         "enabled": { "type": "boolean", "default": false },
         "radiusMm": { "type": "number", "minimum": 0, "maximum": 30, "default": 5 }
+      }
+    },
+    "sharpness": {
+      "type": "object",
+      "description": "Nitidez adaptativa depois do TAA (W76): aditiva; ausente = ligada com força 0,4.",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "strength": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.4 }
       }
     },
     "shadows": {
