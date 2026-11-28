@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "npm run dev -w @hestia/web",
     "build": "npm run build -w @hestia/web",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/hestia-tsc.tsbuildinfo",
     "lint": "eslint . && node scripts/check-boundaries.mjs && node scripts/check-parity.mjs && node scripts/check-props-density.mjs && node scripts/check-units.mjs",
     "test": "vitest run",
     "test:ifc-export": "node scripts/test-ifc-export.mjs",
