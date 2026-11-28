@@ -71,6 +71,18 @@ pub const SHADOW_BLOCKER_SEARCH_DEPTH_M: f32 = 8.0;
 pub const SHADOW_PENUMBRA_MAX_TEXELS: f32 = 24.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.3 — contact hardening sem oclusão do céu na F2 (fator neutro 1).
 pub const SHADOW_CONTACT_HARDENING: f32 = 1.0;
+// spec: ficha G-sombras §Objetivo — raio mínimo da penumbra em texels da cascata (preserva contato nítido quando Δz → 0).
+pub const SHADOW_PENUMBRA_MIN_TEXELS: f32 = 0.25;
+// spec: ficha G-sombras §Objetivo — abaixo deste raio (texels) o PCSS usa 1 amostra bilinear direta para contato nítido.
+pub const SHADOW_CONTACT_FAST_TEXELS: f32 = 0.35;
+// spec: ficha G-sombras §Objetivo — decaimento radial k em 1/(1+k·u²) na ponderação dos bloqueadores do PCSS.
+pub const SHADOW_BLOCKER_DIST_WEIGHT: f32 = 3.0;
+// spec: ficha G-sombras §Objetivo — amostras base de busca de bloqueadores do CSM na captura still.
+pub const SHADOW_PCSS_CAPTURE_BLOCKER_TAPS: u32 = 16;
+// spec: ficha G-sombras §Objetivo — amostras base do filtro PCSS do CSM na captura still.
+pub const SHADOW_PCSS_CAPTURE_FILTER_TAPS: u32 = 24;
+// spec: ficha G-sombras §Objetivo — teto de amostras do filtro PCSS do CSM.
+pub const SHADOW_PCSS_MAX_FILTER_TAPS: u32 = 32;
 // spec: SPEC-ATMOSFERA-V2 §2.6 — mapa 2D da sombra de nuvem cobre ±2 km em torno da câmera (W25a).
 pub const CLOUD_SHADOW_EXTENT_M: f32 = 4000.0;
 
@@ -225,12 +237,14 @@ pub const RT_SHADOW_LOCAL_SIZE: u32 = 8;
 pub const RT_LIGHT_SHADOW_MAX: u32 = 8;
 // Estrutural (não é orçamento): lado do grupo de trabalho do compute `light-shadow` (8×8 pixels).
 pub const RT_LIGHT_SHADOW_LOCAL_SIZE: u32 = 8;
-// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — penumbra por amostras no raio da luz; 1 = dura (desligada por
-// padrão, conforme a ficha). O custo é `amostras × pixels × luzes com sombra`.
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — penumbra por amostras no raio da luz; 1 = dura (caso base sem RT multi-amostra).
 pub const RT_LIGHT_SHADOW_PENUMBRA_SAMPLES: u32 = 1;
-// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — raio da fonte para a penumbra (m): a abertura da luminária em que
-// os raios são sorteados. Só entra em uso com `RT_LIGHT_SHADOW_PENUMBRA_SAMPLES > 1`.
-pub const RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M: f32 = 0.05;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — amostras estocásticas sobre o disco emissor na prévia (`balanced`/`high`).
+pub const RT_LIGHT_SHADOW_PREVIEW_SAMPLES: u32 = 2;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — amostras estocásticas sobre o disco emissor na captura still.
+pub const RT_LIGHT_SHADOW_CAPTURE_SAMPLES: u32 = 8;
+// spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — raio físico da luminária para a penumbra das luzes pontual/spot (m, abertura Ø 16 cm).
+pub const RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M: f32 = 0.08;
 
 // --- Máscara do chão do mundo por profundidade (F2.8, `docs/render/PISO-MASCARA.md`) -----------
 

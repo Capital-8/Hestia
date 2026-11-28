@@ -12,9 +12,12 @@
 //!
 //! Módulo puro (sem GPU, rede ou aleatoriedade): o mesmo caso sempre devolve o mesmo valor.
 
-use render_core::Bvh;
+use render_core::{Bvh, Tier};
 
-use crate::params::{RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH};
+use crate::params::{
+    RT_LIGHT_SHADOW_CAPTURE_SAMPLES, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES, RT_LIGHT_SHADOW_PREVIEW_SAMPLES, RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH,
+    RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
+};
 
 fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -57,6 +60,81 @@ pub fn light_visibility(bvh: &Bvh, positions: &[[f32; 3]], indices: &[u32], surf
     } else {
         1.0
     }
+}
+
+/// Quantidade de amostras sobre o disco emissor por pixel de cada luz com sombra.
+#[must_use]
+pub const fn light_shadow_samples_for(tier: Tier, still: bool) -> u32 {
+    if still {
+        return RT_LIGHT_SHADOW_CAPTURE_SAMPLES;
+    }
+    match tier {
+        Tier::Draft => RT_LIGHT_SHADOW_PENUMBRA_SAMPLES,
+        Tier::Medium | Tier::High => RT_LIGHT_SHADOW_PREVIEW_SAMPLES,
+        Tier::Ultra | Tier::Capture => 4,
+    }
+}
+
+/// Raio do filtro bilateral (0 = desligado, 1 = 3×3, 2 = 5×5) aplicado à máscara no `fs_direct`.
+#[must_use]
+pub const fn light_shadow_filter_radius(samples: u32, still: bool, taa_on: bool) -> u32 {
+    if still {
+        return 0;
+    }
+    if samples <= 1 {
+        if taa_on {
+            2
+        } else {
+            0
+        }
+    } else {
+        1
+    }
+}
+
+/// Raio efetivo do disco emissor limitado a 45 % da distância até o receptor (sem artefato dentro da lâmpada).
+#[must_use]
+pub fn effective_emitter_radius_m(base_radius_m: f32, dist_m: f32) -> f32 {
+    if !base_radius_m.is_finite() || !dist_m.is_finite() {
+        return 0.0;
+    }
+    base_radius_m.max(0.0).min(dist_m.max(0.0) * 0.45)
+}
+
+/// Largura física da penumbra (m) de uma luminária esférica/disco:
+/// `r · d_occ_ao_receptor / d_luz_ao_oclusor`, zero no contato e crescente ao afastar o oclusor.
+#[must_use]
+pub fn light_penumbra_width_m(emitter_radius_m: f32, dist_light_m: f32, dist_blocker_to_light_m: f32) -> f32 {
+    if !emitter_radius_m.is_finite() || !dist_light_m.is_finite() || !dist_blocker_to_light_m.is_finite() {
+        return 0.0;
+    }
+    let gap = (dist_light_m - dist_blocker_to_light_m).max(0.0);
+    let denom = dist_blocker_to_light_m.max(1e-4);
+    emitter_radius_m.max(0.0) * (gap / denom)
+}
+
+/// `true` quando o pixel está fora do alcance ou fora do cone externo do spot (pula traço BVH).
+#[must_use]
+pub fn light_pixel_culled(dist_m: f32, range_m: f32, is_spot: bool, cos_angle: f32, cos_outer: f32) -> bool {
+    if !dist_m.is_finite() || !range_m.is_finite() || dist_m <= 0.0 || range_m <= 0.0 || dist_m >= range_m {
+        return true;
+    }
+    is_spot && cos_angle <= cos_outer
+}
+
+/// Peso bilateral edge-preserving no `fs_direct::light_shadow_visibility`.
+#[must_use]
+pub fn bilateral_shadow_weight(plane_dist_m: f32, z_view: f32, normal_dot: f32, dx: i32, dy: i32, radius: i32) -> f32 {
+    if radius <= 0 {
+        return 0.0;
+    }
+    let plane_tolerance = 0.01 + 0.004 * z_view.max(0.0);
+    let w_plane = (-plane_dist_m.abs() / plane_tolerance).exp();
+    let w_normal = normal_dot.clamp(0.0, 1.0).powi(16);
+    let inv_sigma2 = if radius > 1 { 1.0 / 4.5 } else { 1.0 / 1.8 };
+    let d2 = (dx * dx + dy * dy) as f32;
+    let w_space = (-d2 * inv_sigma2).exp();
+    w_plane * w_normal * w_space
 }
 
 #[cfg(test)]
@@ -103,5 +181,49 @@ mod tests {
         // Ponto exatamente em x = 0 com a normal para o lado da luz (luz em +X).
         let visible = light_visibility(&bvh, &positions, &indices, [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], 1.0);
         assert_eq!(visible, 1.0);
+    }
+
+    #[test]
+    fn penumbra_da_luz_cresce_com_distancia_ao_oclusor() {
+        let r = effective_emitter_radius_m(0.08, 3.0);
+        assert!((r - 0.08).abs() < 1e-6);
+        assert!((effective_emitter_radius_m(0.08, 0.10) - 0.045).abs() < 1e-6);
+
+        let no_contato = light_penumbra_width_m(r, 3.0, 3.0);
+        let perto = light_penumbra_width_m(r, 3.0, 2.5);
+        let longe = light_penumbra_width_m(r, 3.0, 1.0);
+        assert!(no_contato.abs() < 1e-6);
+        assert!(no_contato < perto && perto < longe);
+    }
+
+    #[test]
+    fn culling_descarta_fora_do_alcance_e_fora_do_cone() {
+        assert!(light_pixel_culled(6.0, 5.0, false, 1.0, 0.5));
+        assert!(!light_pixel_culled(3.0, 5.0, false, 0.0, 0.5));
+        assert!(light_pixel_culled(3.0, 5.0, true, 0.4, 0.5));
+        assert!(!light_pixel_culled(3.0, 5.0, true, 0.8, 0.5));
+    }
+
+    #[test]
+    fn peso_bilateral_preserva_quinas_e_degraus() {
+        let centro = bilateral_shadow_weight(0.0, 2.0, 1.0, 0, 0, 1);
+        let vizinho_plano = bilateral_shadow_weight(0.002, 2.0, 1.0, 1, 0, 1);
+        let degrau = bilateral_shadow_weight(0.5, 2.0, 1.0, 1, 0, 1);
+        let quina = bilateral_shadow_weight(0.0, 2.0, 0.0, 1, 0, 1);
+        assert!((centro - 1.0).abs() < 1e-6);
+        assert!(vizinho_plano > 0.4);
+        assert!(degrau < 1e-4);
+        assert!(quina < 1e-4);
+    }
+
+    #[test]
+    fn amostras_e_filtro_seguem_tier_e_captura() {
+        assert_eq!(light_shadow_samples_for(Tier::Draft, false), 1);
+        assert_eq!(light_shadow_samples_for(Tier::Medium, false), RT_LIGHT_SHADOW_PREVIEW_SAMPLES);
+        assert_eq!(light_shadow_samples_for(Tier::High, false), RT_LIGHT_SHADOW_PREVIEW_SAMPLES);
+        assert_eq!(light_shadow_samples_for(Tier::Medium, true), RT_LIGHT_SHADOW_CAPTURE_SAMPLES);
+        assert_eq!(light_shadow_filter_radius(8, true, false), 0);
+        assert_eq!(light_shadow_filter_radius(1, false, true), 2);
+        assert_eq!(light_shadow_filter_radius(2, false, true), 1);
     }
 }

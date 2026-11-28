@@ -67,6 +67,7 @@ use render_core::params::{LIGHTS_MAX_DESKTOP, LIGHT_RANGE_MAX_M};
 use render_core::scene::{LightKind, SceneLight};
 
 use crate::area_lights::{resolve_area_lights, AreaLightPack, AreaLightsCount, GpuAreaLight, GPU_AREA_LIGHT_BYTES};
+use crate::culling::{Frustum, CULL_EPSILON};
 use crate::gpu::GpuContext;
 use crate::ies_lights::{self, IesPack};
 use crate::lights::{derived_range, resolve_lights, LightPack, LightsCount, GPU_LIGHT_BYTES};
@@ -481,12 +482,23 @@ impl FrameLights {
     /// relevantes). Cena sem luzes não reescreve os storages: só as contagens vão a zero.
     #[must_use]
     pub fn upload(&self, queue: &wgpu::Queue, lights: &[SceneLight], camera: [f32; 3]) -> FrameLightPacks {
+        self.upload_with_frustum(queue, lights, camera, None)
+    }
+
+    /// Como [`Self::upload`], priorizando para as camadas de sombra as luzes com `castShadow` cujo
+    /// alcance/cone intercepta o `frustum` da câmera antes de eventual sobra fora da tela.
+    #[must_use]
+    pub fn upload_in_frustum(&self, queue: &wgpu::Queue, lights: &[SceneLight], camera: [f32; 3], frustum: &Frustum) -> FrameLightPacks {
+        self.upload_with_frustum(queue, lights, camera, Some(frustum))
+    }
+
+    fn upload_with_frustum(&self, queue: &wgpu::Queue, lights: &[SceneLight], camera: [f32; 3], frustum: Option<&Frustum>) -> FrameLightPacks {
         let point_selection = select_lights(lights, LightClass::PointSpot, self.capacity, camera);
         let point_subset: Vec<SceneLight> = point_selection.indices.iter().map(|&index| lights[index].clone()).collect();
         let mut point = resolve_lights(&point_subset, self.capacity);
-        // W19a: as camadas de sombra são as luzes com `castShadow` mais importantes, não as de menor
-        // `id` que o empacotamento (estável por id) atribuiria. `info.y` é reescrito para 0…n−1.
-        let shadow = assign_shadow_layers(&mut point, &point_subset, camera, RT_LIGHT_SHADOW_MAX);
+        // W19a: as camadas de sombra são as luzes com `castShadow` mais relevantes na tela/importância,
+        // não as de menor `id` que o empacotamento atribuiria. `info.y` é reescrito para 0…n−1.
+        let shadow = assign_shadow_layers_in_frustum(&mut point, &point_subset, camera, frustum, RT_LIGHT_SHADOW_MAX);
         if !point.lights.is_empty() {
             queue.write_buffer(&self.point_storage, 0, bytemuck::cast_slice(&point.lights));
         }
@@ -527,9 +539,15 @@ impl FrameLights {
     /// `layers = 0` desliga a leitura da máscara no `fs_direct` (sem BVH, sem sombras ou cena sem
     /// luzes com `castShadow`) e mantém a saída de hoje. `light_count` é o `x` do uniform.
     pub fn set_shadow_layers(&self, queue: &wgpu::Queue, light_count: u32, layers: u32) {
+        self.set_shadow_layers_with_filter(queue, light_count, layers, 0);
+    }
+
+    /// Como [`Self::set_shadow_layers`], informando também o raio (0, 1 ou 2 texels) do filtro
+    /// bilateral de penumbra das luzes artificiais em `LightsCount.count.w`.
+    pub fn set_shadow_layers_with_filter(&self, queue: &wgpu::Queue, light_count: u32, layers: u32, filter_radius: u32) {
         let layers = layers.min(RT_LIGHT_SHADOW_MAX);
         let counts = LightsCount {
-            count: [light_count, self.capacity, layers, 0],
+            count: [light_count, self.capacity, layers, filter_radius.min(2)],
         };
         queue.write_buffer(&self.point_count, 0, bytemuck::bytes_of(&counts));
     }
@@ -578,15 +596,92 @@ impl FrameLights {
     }
 }
 
+fn intersects_sphere(frustum: &Frustum, center: [f32; 3], radius: f32) -> bool {
+    for plane in &frustum.planes {
+        if plane.distance(center) < -radius - CULL_EPSILON {
+            return false;
+        }
+    }
+    true
+}
+
+/// `true` quando o volume de influência de uma luz pontual/spot intercepta o `frustum` da câmera.
+#[must_use]
+pub fn light_intersects_frustum(light: &SceneLight, frustum: &Frustum) -> bool {
+    let Some(range) = effective_reach(light, LightClass::PointSpot) else {
+        return false;
+    };
+    let pos = [light.position.x, light.position.y, light.position.z];
+    if light.kind == LightKind::Spot {
+        if let Some(dir) = light.direction {
+            let len = (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z).sqrt();
+            if len.is_finite() && len > 1.0e-6 {
+                let outer_deg = light.outer_cone_deg.unwrap_or(180.0);
+                if outer_deg.is_finite() && outer_deg <= 180.0 {
+                    let cos_half = (outer_deg * std::f32::consts::PI / 360.0).cos();
+                    if cos_half > 0.25 {
+                        let axis = [dir.x / len, dir.y / len, dir.z / len];
+                        let center = [
+                            pos[0] + axis[0] * (0.5 * range),
+                            pos[1] + axis[1] * (0.5 * range),
+                            pos[2] + axis[2] * (0.5 * range),
+                        ];
+                        let radius = range * (1.25 - cos_half).max(0.25).sqrt();
+                        return intersects_sphere(frustum, center, radius);
+                    }
+                }
+            }
+        }
+    }
+    intersects_sphere(frustum, pos, range)
+}
+
+/// Índices das até `max` luzes pontuais/spot com `castShadow` selecionadas para sombra.
+///
+/// Quando `frustum` é fornecido, luzes que interceptam o frustum da tela têm prioridade sobre luzes
+/// fora da câmera; dentro de cada grupo, ordena por importância (`I/d²`), empate por `id` e índice.
+#[must_use]
+pub fn select_shadow_lights_ranked(subset: &[SceneLight], camera: [f32; 3], frustum: Option<&Frustum>, max: u32) -> Vec<usize> {
+    if max == 0 {
+        return Vec::new();
+    }
+    let mut ranked: Vec<(usize, bool, f32)> = Vec::new();
+    for (index, light) in subset.iter().enumerate() {
+        if !light.cast_shadow || effective_reach(light, LightClass::PointSpot).is_none() {
+            continue;
+        }
+        let in_frustum = frustum.is_none_or(|f| light_intersects_frustum(light, f));
+        ranked.push((index, in_frustum, importance(light, camera)));
+    }
+    ranked.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| b.2.total_cmp(&a.2))
+            .then_with(|| subset[a.0].id.cmp(&subset[b.0].id))
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    ranked.into_iter().take(max as usize).map(|(index, _, _)| index).collect()
+}
+
 /// Reescreve o `info.y` das luzes com `castShadow` para as camadas 0…n−1 (as `max` mais importantes)
 /// e devolve os registros na ordem das camadas. As demais perdem a flag e ficam sem máscara.
 ///
 /// A importância é a mesma de [`select_lights`] (intensidade / distância à câmera²); empate pelo
 /// `id` e depois pela posição no pacote, então a ordem é total e repetível.
+#[cfg(test)]
 fn assign_shadow_layers(pack: &mut LightPack, subset: &[SceneLight], camera: [f32; 3], max: u32) -> Vec<crate::lights::GpuLight> {
+    assign_shadow_layers_in_frustum(pack, subset, camera, None, max)
+}
+
+fn assign_shadow_layers_in_frustum(
+    pack: &mut LightPack,
+    subset: &[SceneLight],
+    camera: [f32; 3],
+    frustum: Option<&Frustum>,
+    max: u32,
+) -> Vec<crate::lights::GpuLight> {
     use crate::lights::{LIGHT_FLAG_CAST_SHADOW, SHADOW_MASK_NONE};
     let by_id: BTreeMap<&str, &SceneLight> = subset.iter().map(|light| (light.id.as_str(), light)).collect();
-    let mut ranked: Vec<(usize, f32)> = Vec::new();
+    let mut ranked: Vec<(usize, bool, f32)> = Vec::new();
     for (index, record) in pack.lights.iter().enumerate() {
         if record.info[0] & LIGHT_FLAG_CAST_SHADOW == 0 {
             continue;
@@ -594,11 +689,17 @@ fn assign_shadow_layers(pack: &mut LightPack, subset: &[SceneLight], camera: [f3
         let Some(light) = by_id.get(pack.ids[index].as_str()) else {
             continue;
         };
-        ranked.push((index, importance(light, camera)));
+        let in_frustum = frustum.is_none_or(|f| light_intersects_frustum(light, f));
+        ranked.push((index, in_frustum, importance(light, camera)));
     }
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| pack.ids[a.0].cmp(&pack.ids[b.0])).then_with(|| a.0.cmp(&b.0)));
+    ranked.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| b.2.total_cmp(&a.2))
+            .then_with(|| pack.ids[a.0].cmp(&pack.ids[b.0]))
+            .then_with(|| a.0.cmp(&b.0))
+    });
     let mut shadow = Vec::new();
-    for (rank, (index, _)) in ranked.iter().enumerate() {
+    for (rank, (index, _, _)) in ranked.iter().enumerate() {
         if (rank as u32) < max {
             pack.lights[*index].info[1] = rank as u32;
             shadow.push(pack.lights[*index]);
@@ -948,5 +1049,47 @@ mod tests {
         assert!(assign_shadow_layers(&mut pack, std::slice::from_ref(&com), [0.0; 3], 0).is_empty());
         assert_eq!(pack.lights[0].info[1], SHADOW_MASK_NONE, "limite 0 desliga todas");
         assert_eq!(pack.lights[0].info[0] & LIGHT_FLAG_CAST_SHADOW, 0);
+    }
+
+    #[test]
+    fn selecao_de_sombra_prioriza_luz_no_frustum_sobre_luz_atras_da_camera() {
+        use render_core::Camera;
+        // Câmera em (0,0,1.7) olhando para +Y (0,5,1.7).
+        let camera = Camera::look_at(Vec3::new(0.0, 0.0, 1.7), Vec3::new(0.0, 5.0, 1.7), Vec3::new(0.0, 0.0, 1.0));
+        let vp = camera.projection_matrix(16.0 / 9.0, true).unwrap().mul_mat4(&camera.view_matrix().unwrap());
+        let frustum = Frustum::from_view_projection(&vp);
+
+        // Luz atrás da câmera (y = -5) com alcance curto (2 m): mais próxima que a luz visível, mas fora do frustum.
+        let mut atras = point("atras", 0.0, -5.0, 2.0, 800.0, Some(2.0));
+        atras.cast_shadow = true;
+        // Luz à frente no campo de visão (y = 6), com alcance cobrindo a cena visível.
+        let mut visivel = SceneLight {
+            id: "visivel".to_owned(),
+            kind: LightKind::Spot,
+            position: Vec3::new(0.0, 6.0, 2.7),
+            direction: Some(Vec3::new(0.0, 0.0, -1.0)),
+            color: "#ffffff".to_owned(),
+            intensity: 600.0,
+            unit: "cd".to_owned(),
+            range: Some(6.0),
+            inner_cone_deg: Some(35.0),
+            outer_cone_deg: Some(60.0),
+            cast_shadow: true,
+            ..SceneLight::default()
+        };
+        assert!(!light_intersects_frustum(&atras, &frustum));
+        assert!(light_intersects_frustum(&visivel, &frustum));
+
+        let lights = vec![atras.clone(), visivel.clone()];
+        let ranked = select_shadow_lights_ranked(&lights, [0.0, 0.0, 1.7], Some(&frustum), 1);
+        assert_eq!(ranked, vec![1], "spot visível ganha a única vaga de sombra");
+
+        // Com frustum None, a mais próxima (atrás) venceria por I/d².
+        let sem_frustum = select_shadow_lights_ranked(&lights, [0.0, 0.0, 1.7], None, 1);
+        assert_eq!(sem_frustum, vec![0]);
+
+        // Com alcance inválido na visível, só a válida entra.
+        visivel.range = Some(0.0);
+        assert_eq!(select_shadow_lights_ranked(&[atras, visivel], [0.0, 0.0, 1.7], Some(&frustum), 1), vec![0]);
     }
 }

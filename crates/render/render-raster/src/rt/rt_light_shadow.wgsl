@@ -15,6 +15,10 @@ const TAU: f32 = 6.283185307179586;
 const SHADOW_MISS: u32 = 0xffffffffu;
 // spec: SPEC-ILUMINACAO-ARTIFICIAL §6.3 — ângulo áureo da espiral de amostras da penumbra.
 const GOLDEN_ANGLE_RAD: f32 = 2.3999632;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — teto do deslocamento da origem por inclinação (m; `RT_ORIGIN_OFFSET_MAX_M`).
+const RT_ORIGIN_OFFSET_MAX_M: f32 = 0.01;
+// spec: SPEC-GI-RT-SOMBRAS §1.5 — teto do `tan θ` no deslocamento da origem (`RT_SLOPE_TAN_MAX`).
+const RT_SLOPE_TAN_MAX: f32 = 64.0;
 
 struct Frame {
     view_proj: mat4x4<f32>,
@@ -32,11 +36,11 @@ struct Frame {
 };
 
 struct RtLightParams {
-    // x: camadas de máscara a processar; y: largura; z: altura; w: amostras de penumbra (1 = dura).
+    // x: camadas de máscara a processar; y: largura; z: altura; w: amostras de penumbra (1 = dura ou temporal).
     counts: vec4<u32>,
     // x: deslocamento base da normal (m); y: por |p| (m/m); z: por |z_view|; w: t_min base (m).
     offsets: vec4<f32>,
-    // x: t_min por |z_view|; y: raio da fonte para a penumbra (m); zw: 0.
+    // x: t_min por |z_view|; y: raio da fonte para a penumbra (m); z: índice temporal do quadro (0 = determinístico); w: 0.
     ray: vec4<f32>,
 };
 
@@ -97,6 +101,23 @@ fn pixel_hash(p: vec2<u32>) -> f32 {
     return f32(h) * (1.0 / 4294967296.0);
 }
 
+// Ruído de gradiente intercalado (Jimenez) com sequência R2 temporal para TAA limpo sem aglomerados.
+fn interleaved_gradient_noise(p: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+}
+
+fn temporal_hash(p: vec2<u32>, n: u32) -> vec2<f32> {
+    let q = vec2<f32>(p);
+    let base = vec2<f32>(interleaved_gradient_noise(q), interleaved_gradient_noise(q.yx + vec2<f32>(37.0, 91.0)));
+    return fract(base + f32(n % 65536u) * vec2<f32>(0.7548776662, 0.5698402910));
+}
+
+// `tan θ` da normal geométrica à luz, limitado (`rt_shadow.wgsl::grazing_slope_tan`).
+fn grazing_slope_tan(n_dot_l: f32) -> f32 {
+    let c = clamp(n_dot_l, 0.0, 1.0);
+    return min(sqrt(max(1.0 - c * c, 0.0)) / max(c, 1e-3), RT_SLOPE_TAN_MAX);
+}
+
 // Base ortonormal do eixo; mesma escolha de `up` da sombra do Sol.
 fn tangent_basis(axis: vec3<f32>) -> mat3x3<f32> {
     var up = vec3<f32>(0.0, 0.0, 1.0);
@@ -108,15 +129,15 @@ fn tangent_basis(axis: vec3<f32>) -> mat3x3<f32> {
     return mat3x3<f32>(t, b, axis);
 }
 
-// Ponto emissor `i` de `n` sobre um disco de raio `radius` perpendicular à direção da luz. Com
-// `n <= 1` devolve o centro exato (sombra dura, o padrão da ficha).
-fn light_sample(center: vec3<f32>, toward: vec3<f32>, radius: f32, i: u32, n: u32, rot: f32) -> vec3<f32> {
-    if (n <= 1u || !(radius > 0.0)) {
+// Ponto emissor `i` de `n` sobre um disco de raio `radius` perpendicular à direção da luz.
+// Com `n <= 1` e `frame_idx == 0` devolve o centro exato (determinístico). Com `frame_idx > 0`
+// e `radius > 0` estratifica sobre o disco com rotação temporal para convergir no TAA.
+fn light_sample(basis: mat3x3<f32>, center: vec3<f32>, radius: f32, i: u32, n: u32, jitter: vec2<f32>, frame_idx: u32) -> vec3<f32> {
+    if (!(radius > 0.0) || (n <= 1u && frame_idx == 0u)) {
         return center;
     }
-    let basis = tangent_basis(toward);
-    let r = radius * sqrt((f32(i) + 0.5) / f32(n));
-    let phi = rot + GOLDEN_ANGLE_RAD * f32(i);
+    let r = radius * sqrt((f32(i) + jitter.x) / f32(max(n, 1u)));
+    let phi = jitter.y * TAU + GOLDEN_ANGLE_RAD * f32(i);
     return center + basis[0] * (cos(phi) * r) + basis[1] * (sin(phi) * r);
 }
 
@@ -135,11 +156,18 @@ fn occluded(origin: vec3<f32>, light_pos: vec3<f32>, t_min: f32) -> bool {
 }
 
 // Fração de amostras do disco emissor visíveis do ponto (1 = sem oclusão).
-fn light_visibility(origin: vec3<f32>, center: vec3<f32>, samples: u32, radius: f32, rot: f32, t_min: f32) -> f32 {
+fn light_visibility(origin: vec3<f32>, center: vec3<f32>, samples: u32, radius: f32, pixel: vec2<u32>, frame_idx: u32, t_min: f32) -> f32 {
     let toward = normalize(center - origin);
+    let basis = tangent_basis(toward);
+    var jitter = vec2<f32>(0.5, pixel_hash(pixel));
+    if (frame_idx > 0u) {
+        // Descorrelaciona camadas distintas somando um pequeno deslocamento determinístico por pixel/quadro.
+        jitter = temporal_hash(pixel, frame_idx);
+    }
     var blocked = 0u;
     for (var i = 0u; i < samples; i = i + 1u) {
-        if (occluded(origin, light_sample(center, toward, radius, i, samples, rot), t_min)) {
+        let sample_pos = light_sample(basis, center, radius, i, samples, jitter, frame_idx);
+        if (occluded(origin, sample_pos, t_min)) {
             blocked = blocked + 1u;
         }
     }
@@ -159,21 +187,35 @@ fn light_shadow_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let depth = textureLoad(gbuffer_depth, coord, 0);
     var visible = 1.0;
     if (depth > 0.0) {
-        let to_light = center - world_from_depth(pixel, depth);
-        let shade_n = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
-        // Sem N·L a luz não contribui: nenhum raio é necessário (mesma regra do Sol).
-        if (dot(shade_n, normalize(to_light)) > 0.0) {
-            var n = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
-            if (dot(n, to_light) < 0.0) {
-                n = -n;
+        let p = world_from_depth(pixel, depth);
+        let to_light = center - p;
+        let dist2 = dot(to_light, to_light);
+        let intensity = light.color_int.w;
+        let range_m = select(derived_range(intensity), light.pos_range.w, light.pos_range.w > 0.0);
+        if (intensity > 0.0 && dist2 > 0.0 && dist2 < range_m * range_m) {
+            let dist = sqrt(dist2);
+            let l = to_light / dist;
+            var in_cone = true;
+            if ((light.info.x & LIGHT_FLAG_SPOT) != 0u) {
+                in_cone = dot(light.dir_cone.xyz, -l) > light.dir_cone.w;
             }
-            let p = world_from_depth(pixel, depth);
-            let z_view = abs(linear_depth(depth));
-            let offset = lt.offsets.x + length(p) * lt.offsets.y + z_view * lt.offsets.z;
-            let origin = p + n * offset;
-            let t_min = lt.offsets.w + z_view * lt.ray.x;
-            let rot = pixel_hash(gid.xy) * TAU;
-            visible = light_visibility(origin, center, max(lt.counts.w, 1u), lt.ray.y, rot, t_min);
+            if (in_cone) {
+                let shade_n = normalize(textureLoad(gbuffer_normal_rough, coord, 0).xyz);
+                let geom_n = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+                let geom_cos = dot(geom_n, l);
+                // Sem N·L ou quando a face geométrica vista está de costas para a luz (gate W63): pula BVH.
+                if (dot(shade_n, l) > 0.0 && geom_cos > 0.0) {
+                    let z_view = abs(linear_depth(depth));
+                    let slope_excess = max(grazing_slope_tan(geom_cos) - 1.0, 0.0);
+                    let base_offset = lt.offsets.x + length(p) * lt.offsets.y + z_view * lt.offsets.z;
+                    let offset = min(base_offset * (1.0 + slope_excess), RT_ORIGIN_OFFSET_MAX_M);
+                    let origin = p + geom_n * offset;
+                    let t_min = lt.offsets.w + z_view * lt.ray.x;
+                    let eff_radius = min(lt.ray.y, dist * 0.45);
+                    let frame_idx = u32(max(lt.ray.z, 0.0));
+                    visible = light_visibility(origin, center, max(lt.counts.w, 1u), eff_radius, gid.xy + vec2<u32>(layer * 17u, layer * 31u), frame_idx, t_min);
+                }
+            }
         }
     }
     textureStore(light_mask, coord, layer, vec4<f32>(visible, 0.0, 0.0, 0.0));
