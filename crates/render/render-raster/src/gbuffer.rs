@@ -173,7 +173,14 @@ impl FrameTargets {
             SKY_IRRADIANCE_SIDE,
             wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::STORAGE_BINDING,
         );
-        let hdr = ColorTarget::new(gpu, "hdr", HDR_FORMAT, width, height, sample_attachment | wgpu::TextureUsages::COPY_DST);
+        let hdr = ColorTarget::new(
+            gpu,
+            "hdr",
+            HDR_FORMAT,
+            width,
+            height,
+            sample_attachment | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::STORAGE_BINDING,
+        );
         let ldr = ColorTarget::new(gpu, "ldr.linear", LDR_FORMAT, display_width, display_height, sample_attachment);
         let gbuffer_depth = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("gbuffer.depth"),

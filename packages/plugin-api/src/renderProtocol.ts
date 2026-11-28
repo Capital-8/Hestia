@@ -250,8 +250,8 @@ export interface RenderAtmosphere {
 }
 /** Raios de sol volumétricos (W59): `intensity` 0…1 com 0,5 = densidade padrão (1 = 2×). */
 export interface VolumetricSettings { enabled: boolean; intensity: number }
-/** Nível máximo do refino progressivo em repouso (G-repouso). */
-export type IdleRefinementMaxLevel = 'preview' | 'high' | 'capture';
+/** Nível máximo do refino progressivo em repouso (G-repouso / G-pathtrace). */
+export type IdleRefinementMaxLevel = 'preview' | 'high' | 'capture' | 'pathtrace';
 /** Refino em repouso (G-repouso): aditivo; ausente = ligado até `capture`. */
 export interface IdleRefinementSettings { enabled: boolean; maxLevel: IdleRefinementMaxLevel }
 export interface RenderQualitySettings {

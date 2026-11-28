@@ -161,7 +161,7 @@
       "additionalProperties": true,
       "properties": {
         "enabled": { "type": "boolean", "default": true },
-        "maxLevel": { "type": "string", "enum": ["preview", "high", "capture"], "default": "capture" }
+        "maxLevel": { "type": "string", "enum": ["preview", "high", "capture", "pathtrace"], "default": "capture" }
       }
     },
     "shadows": {

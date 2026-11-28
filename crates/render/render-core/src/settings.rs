@@ -1000,8 +1000,9 @@ impl EdgesSettings {
     }
 }
 
-/// Teto do refino progressivo em repouso (`G-repouso`): até prévia cheia, alto ou captura.
-// fonte: ficha G-repouso — três patamares no painel Render › Qualidade (`preview | high | capture`).
+/// Teto do refino progressivo em repouso (`G-repouso` / `G-pathtrace`): até prévia cheia, alto,
+/// captura raster ou traçado progressivo (path tracing GPU).
+// fonte: ficha G-repouso + G-pathtrace — quatro patamares no painel Render › Qualidade (`preview | high | capture | pathtrace`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IdleRefinementLevel {
@@ -1009,6 +1010,7 @@ pub enum IdleRefinementLevel {
     High,
     #[default]
     Capture,
+    Pathtrace,
 }
 
 /// Ajuste do refino em repouso (`quality.idleRefinement`, ficha G-repouso).
@@ -1135,6 +1137,12 @@ impl Quality {
         self.idle_refinement
             .as_ref()
             .map_or(IdleRefinementLevel::Capture, |refinement| refinement.max_level)
+    }
+
+    /// Traceador de caminhos GPU ativo como etapa final/captura (`G-pathtrace`)?
+    #[must_use]
+    pub fn pathtrace_enabled(&self) -> bool {
+        self.idle_refinement_enabled() && self.idle_refinement_max_level() == IdleRefinementLevel::Pathtrace
     }
 
     /// Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`).
@@ -1766,5 +1774,22 @@ mod tests {
         s.quality.moving_render_scale = Some(40);
         assert!(s.validate().iter().any(|i| i.field == "quality.movingRenderScale"));
         assert_eq!(s.quality.moving_render_scale_pct(), 50);
+    }
+
+    #[test]
+    fn pathtrace_max_level_e_aditivo_e_preserva_hash_antigo() {
+        let mut s = legacy();
+        assert!(!s.quality.pathtrace_enabled());
+        assert_eq!(s.settings_hash(), LEGACY_HASH);
+
+        s.quality.idle_refinement = Some(IdleRefinementSettings {
+            enabled: true,
+            max_level: IdleRefinementLevel::Pathtrace,
+        });
+        assert!(s.quality.pathtrace_enabled());
+        assert_eq!(s.validate(), Vec::new());
+        assert!(s.to_canonical_string().contains("\"maxLevel\":\"pathtrace\""));
+        let decoded = RenderSettings::from_json_str(&s.to_canonical_string()).expect("roundtrip pathtrace");
+        assert_eq!(decoded.quality.idle_refinement_max_level(), IdleRefinementLevel::Pathtrace);
     }
 }

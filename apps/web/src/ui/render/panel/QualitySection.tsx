@@ -52,6 +52,7 @@ const IDLE_LEVEL_KEYS: Record<RenderIdleRefinementLevel, keyof Dict> = {
   preview: 'render.quality.idleRefinement.level.preview',
   high: 'render.level.high',
   capture: 'render.level.capture',
+  pathtrace: 'render.quality.idleRefinement.level.pathtrace',
 };
 const SCALE_LABELS: Record<RenderPreviewScale, string> = { 50: '50 %', 75: '75 %', 100: '100 %' };
 

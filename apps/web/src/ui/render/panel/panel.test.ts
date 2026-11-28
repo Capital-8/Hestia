@@ -249,8 +249,8 @@ describe('Qualidade — subgrupo Arestas arredondadas (W69)', () => {
   });
 });
 
-describe('Qualidade — subgrupo Refino em repouso (G-repouso)', () => {
-  const withIdle = (enabled: boolean, maxLevel: 'preview' | 'high' | 'capture'): string =>
+describe('Qualidade — subgrupo Refino em repouso (G-repouso / G-pathtrace)', () => {
+  const withIdle = (enabled: boolean, maxLevel: 'preview' | 'high' | 'capture' | 'pathtrace'): string =>
     html({
       render: {
         ...props().render,
@@ -258,13 +258,16 @@ describe('Qualidade — subgrupo Refino em repouso (G-repouso)', () => {
       },
     });
 
-  it('mostra o subgrupo ligado por padrão até Captura na seção Qualidade', () => {
+  it('mostra o subgrupo ligado por padrão até Captura e oferece a opção Traçado (path tracing)', () => {
     const chunk = sectionOf(html(), 'quality');
     expect(chunk).toContain('data-group="idle-refinement"');
     expect(chunk).toContain('Refino em repouso');
     expect(chunk).toContain('id="rp-idle-refinement-enabled"');
     expect(chunk).toContain('id="rp-idle-refinement-max-level"');
     expect(chunk).toContain('Captura');
+    expect(chunk).toContain('Traçado (path tracing)');
+    const pathtraceHtml = sectionOf(withIdle(true, 'pathtrace'), 'quality');
+    expect(pathtraceHtml).toContain('value="pathtrace"');
   });
 
   it('com o refino desligado o seletor de nível máximo fica desabilitado com o motivo', () => {

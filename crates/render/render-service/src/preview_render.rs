@@ -545,8 +545,9 @@ impl PreviewRenderer {
 
         let pronto_seq = pronto.as_ref().map(|(seq, _, _, _)| *seq);
         let amostra = pronto_seq.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
+        let pathtrace_mode = self.settings_cache.as_ref().is_some_and(|(_, s)| s.quality.pathtrace_enabled());
         if let (Some((_, rw, rh, pixels)), Some((_, _, EstagioRepouso::RefinoCaptura, amostras))) = (pronto, amostra) {
-            if !(camera_movel || mudanca_chave) && self.repouso.estagio() == EstagioRepouso::RefinoCaptura && amostras > 0 {
+            if !pathtrace_mode && !(camera_movel || mudanca_chave) && self.repouso.estagio() == EstagioRepouso::RefinoCaptura && amostras > 0 {
                 self.idle_capture_seed = Some((
                     key,
                     CaptureSeed {

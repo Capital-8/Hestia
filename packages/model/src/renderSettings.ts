@@ -166,8 +166,8 @@ export interface RenderEdgesSettings {
   radiusMm: number;
 }
 
-/** Nível máximo do refino em repouso (G-repouso). */
-export type RenderIdleRefinementLevel = 'preview' | 'high' | 'capture';
+/** Nível máximo do refino em repouso (G-repouso / G-pathtrace). */
+export type RenderIdleRefinementLevel = 'preview' | 'high' | 'capture' | 'pathtrace';
 
 /** Refino progressivo em repouso (G-repouso): aditivo, ausente = ligado até `capture`. */
 export interface RenderIdleRefinementSettings {
@@ -544,8 +544,8 @@ export const RENDER_LAMP_LIGHTING_LIMITS = {
 export const DEFAULT_RENDER_EDGES: RenderEdgesSettings = { enabled: false, radiusMm: 5 };
 /** Faixa do raio do chanfro (W69): 0…30 mm, sem clamp na digitação. */
 export const RENDER_EDGES_LIMITS = { radiusMmMin: 0, radiusMmMax: 30 } as const;
-/** Níveis máximos aceitos para refino em repouso (`G-repouso`). */
-export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[] = ['preview', 'high', 'capture'];
+/** Níveis máximos aceitos para refino em repouso (`G-repouso` / `G-pathtrace`). */
+export const RENDER_IDLE_REFINEMENT_LEVELS: readonly RenderIdleRefinementLevel[] = ['preview', 'high', 'capture', 'pathtrace'];
 /** Refino em repouso (`G-repouso`): ligado por padrão até `capture`. */
 export const DEFAULT_RENDER_IDLE_REFINEMENT: RenderIdleRefinementSettings = { enabled: true, maxLevel: 'capture' };
 /** Escala interna de renderização em movimento (`G-upscale`): 50..=100 %, padrão 67 %. */

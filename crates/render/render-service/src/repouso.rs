@@ -25,6 +25,9 @@ pub const REFINO_ESTAGIO_3_MS: u64 = 1_500;
 /// limpas acumuladas no estágio final (convergência monotônica `0,25 s → 1 s → 3 s → 5 s`).
 // fonte: ficha G-repouso-2 — entrada antecipada no degrau de captura após Stage 3 aquecer nuvens/DDGI.
 pub const REFINO_ESTAGIO_4_MS: u64 = 2_250;
+/// Tempo parado para subir ao estágio 5: traceador de caminhos progressivo GPU (ms).
+// fonte: ficha G-pathtrace — inicia quando `maxLevel = pathtrace` após Stage 4 estabilizarBVH/cena.
+pub const REFINO_ESTAGIO_5_PATHTRACE_MS: u64 = 3_250;
 
 /// Limite de quadros acumulados por estágio intermediário para convergir sem gastar GPU à toa.
 // fonte: ficha G-repouso — janelas progressivas de convergência por estágio.
@@ -36,6 +39,9 @@ pub const REFINO_MAX_QUADROS_ESTAGIO_3: u32 = 32;
 /// Teto padrão de quadros acumulados no estágio final antes de encerrar o `settling`.
 // fonte: ficha G-repouso — teto de acumulação estacionária (64 amostras Halton).
 pub const REFINO_MAX_QUADROS_PADRAO: u32 = 64;
+/// Teto de quadros acumulados no estágio de path tracing progressivo (`128 spp` em repouso).
+// fonte: ficha G-pathtrace — convergência progressiva `1 spp/frame` em repouso até 128 amostras.
+pub const REFINO_MAX_QUADROS_PATHTRACE: u32 = 128;
 
 /// Taps mínimos do PCSS no estágio 2 (acima dos 8 taps padrão de prévia, rumo aos 16/24 da captura).
 // fonte: ficha G-repouso — suavização intermediária de penumbra antes do degrau de captura.
@@ -56,8 +62,10 @@ pub enum EstagioRepouso {
     RefinoMedio = 2,
     /// `≥ 1,5 s`: plano `Tier::High` (CSM 2048², sombra RT, AO/DDGI altos) + PCSS de captura.
     RefinoAlto = 3,
-    /// `≥ 3,0 s`: plano `QualityPlan::for_capture` + SSR/volumétrico/DDGI/AO de captura.
+    /// `≥ 2,25 s`: plano `QualityPlan::for_capture` + SSR/volumétrico/DDGI/AO de captura.
     RefinoCaptura = 4,
+    /// `≥ 3,25 s`: traceador de caminhos progressivo multi-bounce em compute GPU (`maxLevel = pathtrace`).
+    PathTracing = 5,
 }
 
 impl EstagioRepouso {
@@ -83,6 +91,7 @@ pub struct RefinoConfig {
     pub estagio_2_ms: u64,
     pub estagio_3_ms: u64,
     pub estagio_4_ms: u64,
+    pub estagio_5_ms: u64,
     pub max_quadros: u32,
 }
 
@@ -95,6 +104,7 @@ impl Default for RefinoConfig {
             estagio_2_ms: REFINO_ESTAGIO_2_MS,
             estagio_3_ms: REFINO_ESTAGIO_3_MS,
             estagio_4_ms: REFINO_ESTAGIO_4_MS,
+            estagio_5_ms: REFINO_ESTAGIO_5_PATHTRACE_MS,
             max_quadros: REFINO_MAX_QUADROS_PADRAO,
         }
     }
@@ -123,18 +133,20 @@ impl RefinoConfig {
             EstagioRepouso::ResolucaoCheia => Some(self.estagio_2_ms),
             EstagioRepouso::RefinoMedio => Some(self.estagio_3_ms),
             EstagioRepouso::RefinoAlto => Some(self.estagio_4_ms),
-            EstagioRepouso::RefinoCaptura => None,
+            EstagioRepouso::RefinoCaptura => Some(self.estagio_5_ms),
+            EstagioRepouso::PathTracing => None,
         }
     }
 }
 
-/// Estágio máximo permitido pelo patamar escolhido na UI (`Prévia | Alto | Captura`).
+/// Estágio máximo permitido pelo patamar escolhido na UI (`Prévia | Alto | Captura | Traçado`).
 #[must_use]
 pub const fn max_estagio_para(nivel: IdleRefinementLevel) -> EstagioRepouso {
     match nivel {
         IdleRefinementLevel::Preview => EstagioRepouso::ResolucaoCheia,
         IdleRefinementLevel::High => EstagioRepouso::RefinoAlto,
         IdleRefinementLevel::Capture => EstagioRepouso::RefinoCaptura,
+        IdleRefinementLevel::Pathtrace => EstagioRepouso::PathTracing,
     }
 }
 
@@ -144,7 +156,9 @@ pub fn estagio_para_tempo(parado_ms: u64, config: &RefinoConfig) -> EstagioRepou
     if !config.ativo {
         return EstagioRepouso::Movendo;
     }
-    let bruto = if parado_ms >= config.estagio_4_ms {
+    let bruto = if parado_ms >= config.estagio_5_ms {
+        EstagioRepouso::PathTracing
+    } else if parado_ms >= config.estagio_4_ms {
         EstagioRepouso::RefinoCaptura
     } else if parado_ms >= config.estagio_3_ms {
         EstagioRepouso::RefinoAlto
@@ -173,6 +187,7 @@ pub fn limite_quadros_estagio(estagio: EstagioRepouso, max_quadros: u32) -> u32 
         EstagioRepouso::RefinoMedio => teto.min(REFINO_MAX_QUADROS_ESTAGIO_2),
         EstagioRepouso::RefinoAlto => teto.min(REFINO_MAX_QUADROS_ESTAGIO_3),
         EstagioRepouso::RefinoCaptura => teto,
+        EstagioRepouso::PathTracing => teto.max(REFINO_MAX_QUADROS_PATHTRACE),
     }
 }
 
@@ -206,6 +221,7 @@ pub struct PlanoRepouso {
     pub volumetric_downscale: Option<u32>,
     pub ddgi_boost_tier: Option<Tier>,
     pub ao_boost_tier: Option<Tier>,
+    pub use_path_tracer: bool,
     pub amostra_indice: u32,
     pub concluido: bool,
     pub continuar_acumulando: bool,
@@ -232,6 +248,7 @@ impl PlanoRepouso {
             volumetric_downscale: None,
             ddgi_boost_tier: None,
             ao_boost_tier: None,
+            use_path_tracer: false,
             amostra_indice: 0,
             concluido: true,
             continuar_acumulando: false,
@@ -249,6 +266,7 @@ impl PlanoRepouso {
         let concluido = estagio >= teto && quadros_no_estagio >= limite;
         let alpha = peso_acumulacao(quadros_no_estagio, limite);
         let vol_capture = render_raster::volumetric::VOLUMETRIC_DOWNSCALE;
+        let use_path_tracer = matches!(estagio, EstagioRepouso::PathTracing);
         let (tier_override, use_capture_plan, pcss_blocker_min, pcss_filter_min, ssr_full_res, volumetric_downscale, ddgi_boost_tier, ao_boost_tier) =
             match estagio {
                 EstagioRepouso::Movendo => unreachable!(),
@@ -273,7 +291,7 @@ impl PlanoRepouso {
                     Some(Tier::High),
                     Some(Tier::High),
                 ),
-                EstagioRepouso::RefinoCaptura => (
+                EstagioRepouso::RefinoCaptura | EstagioRepouso::PathTracing => (
                     Some(Tier::Capture),
                     true,
                     render_raster::params::SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
@@ -301,6 +319,7 @@ impl PlanoRepouso {
             volumetric_downscale,
             ddgi_boost_tier,
             ao_boost_tier,
+            use_path_tracer,
             amostra_indice: quadros_no_estagio,
             concluido,
             // Enquanto não atingiu o estágio máximo, espera também o tique do próximo limiar.
@@ -588,5 +607,31 @@ mod tests {
         assert!(boosted.shadow.pcss_blocker_taps >= UPSCALE_PCSS_BLOCKER_TAPS);
         assert!(boosted.shadow.pcss_filter_taps >= UPSCALE_PCSS_FILTER_TAPS);
         assert!(boosted.ao.directions >= UPSCALE_AO_DIRECTIONS);
+    }
+
+    #[test]
+    fn pathtrace_entra_no_estagio_5_e_zera_no_mesmo_quadro_ao_mover() {
+        let cfg = RefinoConfig {
+            nivel_maximo: IdleRefinementLevel::Pathtrace,
+            ..RefinoConfig::default()
+        };
+        let mut r = RefinoRepouso::novo();
+        assert_eq!(r.observar(0, false, &cfg).estagio, EstagioRepouso::Movendo);
+        let a4 = r.observar(REFINO_ESTAGIO_4_MS, false, &cfg);
+        assert_eq!(a4.estagio, EstagioRepouso::RefinoCaptura);
+        assert!(!a4.plano.use_path_tracer);
+
+        let a5 = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS, false, &cfg);
+        assert_eq!(a5.estagio, EstagioRepouso::PathTracing);
+        assert!(a5.plano.use_path_tracer);
+        assert!(a5.plano.limpar_acumulacao);
+        assert!(a5.plano.forca_resolucao_cheia);
+        assert!(a5.plano.congelar_exposicao);
+
+        // Movimento zera para Movendo imediatamente sem passar pelos estágios anteriores.
+        let reset = r.observar(REFINO_ESTAGIO_5_PATHTRACE_MS + 16, true, &cfg);
+        assert_eq!(reset.estagio, EstagioRepouso::Movendo);
+        assert!(reset.saiu_do_repouso);
+        assert!(!reset.plano.use_path_tracer);
     }
 }

@@ -22,7 +22,7 @@ pub struct GpuTriSurface {
     pub albedo_metal: [f32; 4],
     /// `rgb` = radiância emissiva linear (`cd/m²`), `a` = `1.0` se `double_sided`.
     pub emissive_flags: [f32; 4],
-    /// `xyz` = normal geométrica unitária da face em mundo, `w` = 0.
+    /// `xyz` = normal geométrica unitária da face em mundo, `w` = rugosidade perceptual (`0..1`).
     pub normal_pad: [f32; 4],
 }
 
@@ -34,7 +34,7 @@ impl GpuTriSurface {
         Self {
             albedo_metal: [m.color[0], m.color[1], m.color[2], m.params[1]],
             emissive_flags: [0.0, 0.0, 0.0, 0.0],
-            normal_pad: [0.0, 0.0, 1.0, 0.0],
+            normal_pad: [0.0, 0.0, 1.0, m.params[0]],
         }
     }
 }
@@ -143,7 +143,7 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
             gpu.emissive[2] * e_scale,
             f32::from(u8::from(mat.double_sided)),
         ],
-        normal_pad: [0.0, 0.0, 1.0, 0.0],
+        normal_pad: [0.0, 0.0, 1.0, gpu.params[0]],
     }
 }
 

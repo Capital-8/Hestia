@@ -566,6 +566,11 @@ describe('Project.render.quality.idleRefinement — refino em repouso (G-repouso
     const off = renderSettingsOf(withIdle({ enabled: false, maxLevel: 'capture' }), {}, HOST);
     expect(off.quality.idleRefinement).toEqual({ enabled: false, maxLevel: 'capture' });
     expect(renderSettingsHash(off)).not.toBe(renderSettingsHash(base));
+
+    const pt = renderSettingsOf(withIdle({ enabled: true, maxLevel: 'pathtrace' }), {}, HOST);
+    expect(pt.quality.idleRefinement).toEqual({ enabled: true, maxLevel: 'pathtrace' });
+    expect(canonicalJson(pt)).toContain('"idleRefinement":{"enabled":true,"maxLevel":"pathtrace"}');
+    expect(renderSettingsHash(pt)).not.toBe(renderSettingsHash(base));
   });
 
   it('normaliza inválidos com aviso para o padrão', () => {

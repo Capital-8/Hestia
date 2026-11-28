@@ -234,11 +234,14 @@ impl StillRenderer for GpuStillRenderer {
             }
             None => FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?,
         };
-        let matching_seed = self
-            .seed
-            .as_ref()
-            .filter(|s| s.width == width && s.height == height && s.samples > 0 && s.pixels.len() == (width as usize) * (height as usize) * 4)
-            .cloned();
+        let matching_seed = if settings.quality.pathtrace_enabled() {
+            None
+        } else {
+            self.seed
+                .as_ref()
+                .filter(|s| s.width == width && s.height == height && s.samples > 0 && s.pixels.len() == (width as usize) * (height as usize) * 4)
+                .cloned()
+        };
         let outcome = (|| -> Result<Frame, StillError> {
             // W31: a captura usa o mesmo tempo/vento das nuvens exibido pela prévia no clique.
             let snapshot = self.cloud_snapshot.or_else(|| graph.cloud_preview_snapshot());
@@ -253,12 +256,17 @@ impl StillRenderer for GpuStillRenderer {
             let mut last_preview: Option<Instant> = None;
             let live = control.live;
             let on_sample = &mut *control.on_sample;
-            let frame = accumulate_capture_with_seed(
-                control.target,
+            let pathtrace_capture = settings.quality.pathtrace_enabled();
+            let acc_opts = AccumulateOptions {
+                target: control.target,
                 cancel,
-                control.stop,
-                control.deadline_at,
-                matching_seed.as_ref(),
+                stop: control.stop,
+                deadline_at: control.deadline_at,
+                seed: matching_seed.as_ref(),
+                progressive_latest: pathtrace_capture,
+            };
+            let frame = accumulate_capture_with_options(
+                acc_opts,
                 |_index| {
                     graph
                         .capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled())
@@ -399,15 +407,54 @@ pub(crate) fn accumulate_capture(
 }
 
 /// Igual a [`accumulate_capture`], podendo continuar de uma média prévia acumulada no repouso.
+#[cfg(test)]
 pub(crate) fn accumulate_capture_with_seed(
     target: CaptureTarget,
     cancel: &CancelToken,
     stop: &StopToken,
     deadline_at: Option<Instant>,
     seed: Option<&CaptureSeed>,
+    sample: impl FnMut(u32) -> Result<Frame, StillError>,
+    tick: impl FnMut(&Accumulator, CaptureTick) -> Result<(), StillError>,
+) -> Result<Frame, StillError> {
+    accumulate_capture_with_options(
+        AccumulateOptions {
+            target,
+            cancel,
+            stop,
+            deadline_at,
+            seed,
+            progressive_latest: false,
+        },
+        sample,
+        tick,
+    )
+}
+
+pub(crate) struct AccumulateOptions<'a> {
+    pub(crate) target: CaptureTarget,
+    pub(crate) cancel: &'a CancelToken,
+    pub(crate) stop: &'a StopToken,
+    pub(crate) deadline_at: Option<Instant>,
+    pub(crate) seed: Option<&'a CaptureSeed>,
+    pub(crate) progressive_latest: bool,
+}
+
+/// Executa a acumulação do still; quando `progressive_latest` está ligado (`G-pathtrace`), cada
+/// amostra já traz a média linear acumulada na GPU, portanto o último quadro é o mais convergido.
+pub(crate) fn accumulate_capture_with_options(
+    opts: AccumulateOptions<'_>,
     mut sample: impl FnMut(u32) -> Result<Frame, StillError>,
     mut tick: impl FnMut(&Accumulator, CaptureTick) -> Result<(), StillError>,
 ) -> Result<Frame, StillError> {
+    let AccumulateOptions {
+        target,
+        cancel,
+        stop,
+        deadline_at,
+        seed,
+        progressive_latest,
+    } = opts;
     let mut accumulated: Option<Accumulator> = match seed {
         Some(seed) if seed.samples > 0 => Some(Accumulator::from_seed(seed)?),
         _ => None,
@@ -442,6 +489,9 @@ pub(crate) fn accumulate_capture_with_seed(
         if accumulated.is_none() {
             accumulated = Some(Accumulator::new(frame.width, frame.height));
         }
+        if progressive_latest {
+            accumulated = Some(Accumulator::new(frame.width, frame.height));
+        }
         let Some(acc) = accumulated.as_mut() else {
             return Err(StillError::Internal("acumulador ausente".to_owned()));
         };
@@ -458,12 +508,14 @@ pub(crate) fn accumulate_capture_with_seed(
     let mut frame = match last {
         Some(frame) => {
             let mut f = frame;
-            f.pixels = acc.average();
+            if !progressive_latest {
+                f.pixels = acc.average();
+            }
             f
         }
         None => Frame::from_accumulated(acc.width, acc.height, acc.average(), None),
     };
-    frame.stats.samples = acc.count;
+    frame.stats.samples = done;
     Ok(frame)
 }
 
