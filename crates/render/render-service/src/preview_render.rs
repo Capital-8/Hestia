@@ -40,6 +40,7 @@ use crate::host::PREVIEW_SHM_ENV;
 use crate::orcamento_quadro::ControladorOrcamento;
 use crate::preview::header::Geometry;
 use crate::preview::{Frame as PreviewFrame, Sink};
+use crate::repouso::{RefinoConfig, RefinoRepouso};
 use crate::state::SceneState;
 
 /// Intervalo do pacing: 60 Hz, a mesma cadência com que a câmera é aplicada (`CAMERA_MAX_HZ`,
@@ -322,10 +323,16 @@ pub struct PreviewRenderer {
     adaptive: AdaptivePreview,
     /// Orçamento W60: nível 0..3 decidido pelo tempo de GPU dos quadros publicados.
     orcamento: ControladorOrcamento,
-    /// `(seq, now_ms)` das submissões da prévia ainda não publicadas (para medir o quadro).
-    submissoes: VecDeque<(u64, u64)>,
+    /// Escada de refino em repouso (ficha G-repouso).
+    repouso: RefinoRepouso,
+    /// `(seq, now_ms, em_repouso)` das submissões ainda não publicadas (evita que quadro pesado contamine W60).
+    submissoes: VecDeque<(u64, u64, bool)>,
     /// Sequência que o anel de leitura vai atribuir à próxima submissão.
     proxima_seq: u64,
+    /// Quadros de repouso com `seq < descartar_antes_seq` serão descartados se uma interação já começou.
+    descartar_antes_seq: u64,
+    /// Chave do tique anterior para detectar no mesmo quadro qualquer mudança de cena/câmera/settings.
+    ultima_chave: Option<PreviewKey>,
     /// Pose da câmera do tique anterior `(posição, alvo)`; parada > 0,5 s volta ao nível 0.
     ultima_pose: Option<([f32; 3], [f32; 3])>,
     gate: PreviewGate,
@@ -377,8 +384,11 @@ impl PreviewRenderer {
             adaptativa,
             adaptive: AdaptivePreview::new(base),
             orcamento: ControladorOrcamento::novo(),
+            repouso: RefinoRepouso::novo(),
             submissoes: VecDeque::new(),
             proxima_seq: 0,
+            descartar_antes_seq: 0,
+            ultima_chave: None,
             ultima_pose: None,
             gate: PreviewGate::default(),
             scene_cache: None,
@@ -436,8 +446,13 @@ impl PreviewRenderer {
         let mut pronto = None;
         if let Some(ready) = self.graph.poll_preview_readback().map_err(|error| error.to_string())? {
             let seq = ready.seq;
-            self.publish_ready(ready, input.timestamp_ns)?;
-            pronto = Some(seq);
+            if seq >= self.descartar_antes_seq {
+                self.publish_ready(ready, input.timestamp_ns)?;
+                pronto = Some(seq);
+            } else {
+                // Descarta amostra antiga da fila sem publicar frame obsoleto após retomar movimento.
+                let _ = self.amostra_quadro(seq, input.now_ms);
+            }
         }
         let key = PreviewKey {
             scene_revision: input.scene.revision(),
@@ -445,25 +460,53 @@ impl PreviewRenderer {
             settings_revision: input.settings_revision,
             overrides: input.overrides,
         };
-        // W60: o tempo do quadro é a latência entre a submissão e a leitura pronta (tempo de GPU),
-        // não o intervalo de publicação — o pacing de 60 Hz mascararia a folga abaixo de 16,7 ms.
+        if self.settings_cache.as_ref().map(|(revision, _)| *revision) != Some(input.settings_revision) {
+            let core = to_core_settings(input.settings)?;
+            self.settings_cache = Some((input.settings_revision, core));
+        }
+        let config_repouso = self
+            .settings_cache
+            .as_ref()
+            .map_or_else(RefinoConfig::default, |(_, s)| RefinoConfig::from_quality(&s.quality));
+
+        // G-repouso + W60: qualquer mudança (câmera, cena, settings ou overrides) zera o repouso no
+        // mesmo quadro e descarta leituras de estágio alto que ainda estejam em voo.
         let camera_movel = self.camera_movel(input.camera);
+        let mudanca_chave = self.ultima_chave.is_some_and(|anterior| anterior != key);
+        self.ultima_chave = Some(key);
+        let acao_repouso = self.repouso.observar(input.now_ms, camera_movel || mudanca_chave, &config_repouso);
+        let plano_repouso = acao_repouso.plano;
+        if acao_repouso.saiu_do_repouso {
+            self.descartar_antes_seq = self.proxima_seq;
+            self.gate.rearm();
+        } else if acao_repouso.estagio_mudou {
+            self.gate.rearm();
+        }
+
         let amostra = pronto.and_then(|seq| self.amostra_quadro(seq, input.now_ms));
+        let amostra_movel = amostra.and_then(|(ms, em_repouso)| (!em_repouso).then_some(ms));
         let nivel_anterior = self.orcamento.nivel();
-        let nivel = self.orcamento.observar(input.now_ms, amostra, camera_movel);
-        let economia = self.orcamento.economia();
+        let nivel = self.orcamento.observar(input.now_ms, amostra_movel, camera_movel);
+        let economia = if plano_repouso.forca_resolucao_cheia {
+            plano_repouso.economia_override.unwrap_or_else(|| self.orcamento.economia())
+        } else {
+            self.orcamento.economia()
+        };
         if nivel != nivel_anterior {
             // O nível muda parâmetros que não mexem na chave (SSR/volumétrico/nuvens/GI): força um
             // quadro para aplicar o novo orçamento mesmo com a pose parada.
             self.gate.rearm();
         }
-        // Resolução adaptativa (W33a): a chave muda quando câmera/cena/settings/override mudam.
-        // No `shm` o segmento tem geometria fixa (`§3.5` #1), então o quadro publicado continua na
-        // base; no `ws` o fallback aceita o tamanho corrente do frame.
+        // Resolução adaptativa (W33a): durante o repouso força 1,0; fora dele obedece W33a + W60.
         if self.adaptativa {
             self.adaptive.set_escala_cheia(economia.escala_adaptativa());
         }
-        let desejada = if self.adaptativa {
+        let desejada = if plano_repouso.forca_resolucao_cheia {
+            if self.adaptativa {
+                let _ = self.adaptive.observe(input.now_ms, key);
+            }
+            self.base
+        } else if self.adaptativa {
             self.adaptive.observe(input.now_ms, key)
         } else {
             self.base
@@ -478,6 +521,12 @@ impl PreviewRenderer {
             // voltando a 1,0 após 250 ms).
             self.gate.rearm();
         }
+        // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
+        // no anel para que retomar movimento nunca bloqueie esperando GPU.
+        if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
+            self.gate.rearm();
+            return Ok(self.sink.take_ws_frame());
+        }
         if !self.gate.admit(input.now_ms, key) {
             return Ok(self.sink.take_ws_frame());
         }
@@ -490,10 +539,6 @@ impl PreviewRenderer {
                 return Ok(self.sink.take_ws_frame());
             };
             self.scene_cache = Some((scene_key.0, scene_key.1, snapshot));
-        }
-        if self.settings_cache.as_ref().map(|(revision, _)| *revision) != Some(input.settings_revision) {
-            let core = to_core_settings(input.settings)?;
-            self.settings_cache = Some((input.settings_revision, core));
         }
 
         // Borrows disjuntos: o grafo é `&mut` e os caches são `&`; nenhum clone de cena por frame.
@@ -514,10 +559,11 @@ impl PreviewRenderer {
         let render_started = std::time::Instant::now();
         let seq = self.proxima_seq;
         let frame: Frame = graph
-            .run_preview_frame_com_economia(scene, input.camera, settings, economia)
+            .run_preview_frame_com_repouso(scene, input.camera, settings, economia, &plano_repouso)
             .map_err(|error| error.to_string())?;
+        self.repouso.registrar_quadro_submetido();
         self.proxima_seq = self.proxima_seq.wrapping_add(1);
-        self.submissoes.push_back((seq, input.now_ms));
+        self.submissoes.push_back((seq, input.now_ms, plano_repouso.em_repouso()));
         // Perfil (banco de prova W38): tempo de CPU para gravar/submeter o quadro e os passes que rodaram.
         self.last_profile = Some(PreviewProfile {
             render_ms: render_started.elapsed().as_secs_f64() * 1_000.0,
@@ -531,10 +577,8 @@ impl PreviewRenderer {
                 .collect::<Vec<_>>()
                 .join(","),
         });
-        // W32: se o quadro ainda tinha trabalho para convergir (nuvens/exposição/histórico),
-        // o gate volta a admitir a **mesma** chave no próximo tique de 30 Hz até `settling = false`
-        // ou o teto de `PREVIEW_SETTLE_MAX_FRAMES`.
-        self.gate.settle(frame.stats.settling);
+        // W32 + G-repouso: continua admitindo a mesma chave até convergir nuvens/exposição/GI e amostras em repouso.
+        self.gate.settle(frame.stats.settling || plano_repouso.continuar_acumulando);
         // Os pixels só existem no próximo poll (W33c): o quadro N sai no tique seguinte.
         Ok(sink.take_ws_frame())
     }
@@ -557,16 +601,16 @@ impl PreviewRenderer {
 
     /// Tempo de GPU do quadro `seq` (submissão → leitura pronta). Descarta submissões que o anel
     /// já jogou fora (latest-wins) e não inventa amostra quando a sequência não casa.
-    fn amostra_quadro(&mut self, seq: u64, agora_ms: u64) -> Option<f64> {
-        while self.submissoes.front().is_some_and(|(submetida, _)| *submetida < seq) {
+    fn amostra_quadro(&mut self, seq: u64, agora_ms: u64) -> Option<(f64, bool)> {
+        while self.submissoes.front().is_some_and(|(submetida, _, _)| *submetida < seq) {
             self.submissoes.pop_front();
         }
-        let (submetida, inicio_ms) = *self.submissoes.front()?;
+        let (submetida, inicio_ms, em_repouso) = *self.submissoes.front()?;
         if submetida != seq {
             return None;
         }
         self.submissoes.pop_front();
-        Some(agora_ms.saturating_sub(inicio_ms) as f64)
+        Some((agora_ms.saturating_sub(inicio_ms) as f64, em_repouso))
     }
 
     /// Publica um quadro do anel já lido, na geometria em que ele foi renderizado. No `ws` o
@@ -597,7 +641,10 @@ impl PreviewRenderer {
     pub fn resume_after_capture(&mut self) {
         // A captura é sempre nível 0 e não deve deixar a prévia economizando ao voltar.
         self.orcamento.reiniciar();
+        self.repouso.reiniciar();
         self.submissoes.clear();
+        self.descartar_antes_seq = self.proxima_seq;
+        self.ultima_chave = None;
         self.ultima_pose = None;
         self.gate.settle(false);
         self.gate.rearm();

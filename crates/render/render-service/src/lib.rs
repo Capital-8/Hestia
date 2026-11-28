@@ -31,6 +31,7 @@ pub mod orcamento_quadro;
 pub mod overrides;
 pub mod params;
 pub mod post_plan;
+pub mod repouso;
 pub mod scene_channel;
 pub mod settings;
 pub mod shadow_denoise_link;

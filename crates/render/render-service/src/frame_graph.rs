@@ -44,7 +44,7 @@ use render_post::params::{
     EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_INTERIOR_APPLIED_EV_LIMIT, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M,
     TAA_HALTON_SAMPLES,
 };
-use render_post::taa_cpu::{jitter_ndc, sample_index};
+use render_post::taa_cpu::{jitter_ndc, sample_index, sample_index_progressive};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
@@ -72,6 +72,7 @@ use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
 use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
+use crate::repouso::PlanoRepouso;
 use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
@@ -1018,6 +1019,10 @@ pub struct FrameGraph {
     planar_bytes: u64,
     /// Orçamento W60 do quadro de prévia (nível 0..3); a captura força [`Economia::CHEIO`].
     economia: Economia,
+    /// Ficha G-repouso: plano do estágio estacionário para o quadro de prévia corrente.
+    repouso: PlanoRepouso,
+    /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
+    idle_frozen_ev: Option<f32>,
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -1347,6 +1352,8 @@ impl FrameGraph {
             planar: None,
             planar_bytes: 0,
             economia: Economia::CHEIO,
+            repouso: PlanoRepouso::inativo(),
+            idle_frozen_ev: None,
         }
     }
 
@@ -1759,9 +1766,33 @@ impl FrameGraph {
         settings: &RenderSettings,
         economia: Economia,
     ) -> Result<Frame, FrameError> {
-        self.economia = economia;
-        let plan = QualityPlan::for_preview(settings);
-        self.run_once_with_plan(scene, camera, settings, &plan, Readback::Async)
+        self.run_preview_frame_com_repouso(scene, camera, settings, economia, &PlanoRepouso::inativo())
+    }
+
+    /// Quadro da prévia com orçamento W60 e escada de refino em repouso (G-repouso).
+    pub fn run_preview_frame_com_repouso(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        economia: Economia,
+        repouso: &PlanoRepouso,
+    ) -> Result<Frame, FrameError> {
+        self.economia = if repouso.forca_resolucao_cheia {
+            repouso.economia_override.unwrap_or(economia)
+        } else {
+            economia
+        };
+        self.repouso = *repouso;
+        if !repouso.congelar_exposicao {
+            self.idle_frozen_ev = None;
+        }
+        let base_plan = QualityPlan::for_preview(settings);
+        let plan = plan_para_repouso(settings, base_plan, repouso);
+        let result = self.run_once_with_plan(scene, camera, settings, &plan, Readback::Async);
+        // Garante que uma chamada subsequente de capture/frame comum não herde estado de repouso.
+        self.repouso = PlanoRepouso::inativo();
+        result
     }
 
     fn run_once_with_plan(
@@ -1772,9 +1803,14 @@ impl FrameGraph {
         plan: &QualityPlan,
         readback: Readback,
     ) -> Result<Frame, FrameError> {
-        let taa_on = taa_enabled(settings, plan);
+        let progressive = self.repouso.acumulando && settings.quality.temporal_aa;
+        let taa_on = taa_enabled(settings, plan) || progressive;
         let sample = if taa_on {
-            let index = sample_index(self.jitter_frame);
+            let index = if progressive {
+                sample_index_progressive(self.repouso.amostra_indice)
+            } else {
+                sample_index(self.jitter_frame)
+            };
             self.jitter_frame = self.jitter_frame.wrapping_add(1);
             Some(index)
         } else {
@@ -2056,10 +2092,24 @@ impl FrameGraph {
         self.taa_camera = Some(camera.position);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         // W60: a captura (still) é sempre qualidade cheia, mesmo que a prévia esteja no nível 3.
-        let economia = if still { Economia::CHEIO } else { self.economia };
+        let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
+        let economia = if still {
+            Economia::CHEIO
+        } else if repouso.forca_resolucao_cheia {
+            repouso.economia_override.unwrap_or(self.economia)
+        } else {
+            self.economia
+        };
+        if !still && repouso.congelar_exposicao && self.idle_frozen_ev.is_none() {
+            if let Some(ev) = self.preview_exposure_ev.filter(|value| value.is_finite()) {
+                self.idle_frozen_ev = Some(ev);
+            }
+        } else if still || !repouso.congelar_exposicao {
+            self.idle_frozen_ev = None;
+        }
         let frozen_ev = match exposure {
             ExposureFrame::Still { frozen_ev } => frozen_ev,
-            ExposureFrame::Preview => None,
+            ExposureFrame::Preview => self.idle_frozen_ev,
         };
         let exposure_mode = settings.atmosphere.exposure.effective_mode();
         let auto_exposure = exposure_mode.is_auto();
@@ -2256,6 +2306,9 @@ impl FrameGraph {
         if still && shadow_plan.cascades > 0 {
             shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(SHADOW_PCSS_CAPTURE_BLOCKER_TAPS);
             shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(SHADOW_PCSS_CAPTURE_FILTER_TAPS);
+        } else if repouso.pcss_blocker_min > 0 && shadow_plan.cascades > 0 {
+            shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(repouso.pcss_blocker_min);
+            shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(repouso.pcss_filter_min);
         }
         let shadow_params = ShadowParams {
             plan: shadow_plan,
@@ -2602,7 +2655,13 @@ impl FrameGraph {
                     ground_enabled: ground.entity.is_some(),
                     ground_color,
                 };
-                let desc = ddgi.begin_step(&self.gpu.queue, plan.tier, &info, None, economia.gi_raios_divisor());
+                let ddgi_tier = repouso.ddgi_boost_tier.map_or(plan.tier, |tier| tier.max(plan.tier));
+                let gi_divisor = if still || repouso.forca_resolucao_cheia {
+                    1
+                } else {
+                    economia.gi_raios_divisor()
+                };
+                let desc = ddgi.begin_step(&self.gpu.queue, ddgi_tier, &info, None, gi_divisor);
                 ddgi.encode_update(
                     &self.gpu.device,
                     &self.gpu.queue,
@@ -2690,7 +2749,7 @@ impl FrameGraph {
                         lighting: [AMBIENT_STRENGTH, uniforms.lighting[1], uniforms.lighting[2], uniforms.lighting[3]],
                         full_width: self.width,
                         full_height: self.height,
-                        full_res: still,
+                        full_res: still || repouso.ssr_full_res,
                     },
                 ))
             } else {
@@ -2720,9 +2779,13 @@ impl FrameGraph {
                     far: camera.far,
                     jitter,
                     frame_seed: if still { rt_frame } else { self.ssr_frame },
-                    full_res: still,
-                    // W60: 2 no repouso, 4 no nível 1; a captura é cheia (`full_res`).
-                    downscale: if still { 1 } else { economia.ssr_downscale() },
+                    full_res: still || repouso.ssr_full_res,
+                    // W60: 2 no repouso, 4 no nível 1; a captura (ou repouso cheio) usa 1.
+                    downscale: if still || repouso.forca_resolucao_cheia {
+                        1
+                    } else {
+                        economia.ssr_downscale()
+                    },
                     camera_moving,
                     reset_history: reset || first_still,
                     mirror_plane,
@@ -2842,11 +2905,11 @@ impl FrameGraph {
                 self.shadow.sample_bind_group(),
                 w,
                 h,
-                // W60: 2 no repouso (W58), 4 no nível 1; a captura mantém o repouso.
+                // W60: 2 no repouso (W58), 4 no nível 1; a captura mantém o repouso; G-repouso usa 1 em estágios altos.
                 if still {
                     render_raster::volumetric::VOLUMETRIC_DOWNSCALE
                 } else {
-                    economia.volumetrico_downscale()
+                    repouso.volumetric_downscale.unwrap_or_else(|| economia.volumetrico_downscale())
                 },
                 frame,
             );
@@ -2906,10 +2969,13 @@ impl FrameGraph {
                 self.taa.set_color(&self.targets.hdr.view);
                 self.taa_custom_input = false;
             }
-            self.taa.update(
-                &self.gpu.queue,
-                TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj)),
-            );
+            let taa_params = if repouso.acumulando && !reset {
+                TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj))
+                    .with_progressive(repouso.taa_alpha_still, repouso.taa_bb_sigma)
+            } else {
+                TaaParams::new(self.width, self.height, (depth_a, depth_b), reset, mat4_to_uniform(&reproj))
+            };
+            self.taa.update(&self.gpu.queue, taa_params);
             self.taa.render(&mut encoder);
             passes.push(PassRun::new("taa", PassStatus::Executed));
         } else {
@@ -3026,9 +3092,9 @@ impl FrameGraph {
             Readback::Async => self.preview_readback.exposure_readback().map(|sample| (sample.ev, sample.log2_mean)),
             _ => None,
         };
-        // W65: guarda o EV que a prévia aplicou (já com a adaptação/histórico). A captura lê este
-        // valor no clique e o congela, em vez de medir a primeira amostra ainda não convergida.
-        if !still && auto_exposure {
+        // W65: guarda o EV que a prévia aplicou (já com a adaptação/histórico). Durante a acumulação
+        // em repouso (`idle_frozen_ev`), congela a leitura para não introduzir degrau de exposição.
+        if !still && auto_exposure && self.idle_frozen_ev.is_none() {
             if let Some((ev, _)) = exposure_readback {
                 if ev.is_finite() {
                     self.preview_exposure_ev = Some(ev);
@@ -3046,9 +3112,10 @@ impl FrameGraph {
                 Some(settings.atmosphere.exposure.ev)
             }
         } else {
-            None
+            self.idle_frozen_ev.map(f64::from)
         };
         let exposure_settling = !still
+            && self.idle_frozen_ev.is_none()
             && auto_exposure
             && exposure_readback.is_none_or(|(ev, log2_mean)| {
                 auto_exposure_adapting_mode_capped(
@@ -3346,6 +3413,45 @@ fn taa_enabled(settings: &RenderSettings, plan: &QualityPlan) -> bool {
     settings.quality.temporal_aa && matches!(plan.tier, Tier::Medium | Tier::High | Tier::Ultra)
 }
 
+/// Eleva o `QualityPlan` da prévia conforme o estágio atual do refino em repouso (G-repouso).
+///
+/// Nunca reduz o plano configurado pelo usuário e preserva `settings.shadows.enabled`.
+#[must_use]
+pub(crate) fn plan_para_repouso(settings: &RenderSettings, base: QualityPlan, repouso: &PlanoRepouso) -> QualityPlan {
+    let mut plan = if repouso.use_capture_plan {
+        let capture = QualityPlan::for_capture(settings);
+        if capture.tier >= base.tier {
+            capture
+        } else {
+            base
+        }
+    } else if let Some(target_tier) = repouso.tier_override {
+        if target_tier > base.tier {
+            QualityPlan::for_settings_tier(settings, target_tier)
+        } else {
+            base
+        }
+    } else {
+        base
+    };
+    if let Some(ao_tier) = repouso.ao_boost_tier {
+        plan.ao = QualityPlan::for_tier(ao_tier).ao;
+    }
+    if repouso.pcss_blocker_min > 0 && plan.shadow.cascades > 0 {
+        plan.shadow.pcss_blocker_taps = plan.shadow.pcss_blocker_taps.max(repouso.pcss_blocker_min);
+        plan.shadow.pcss_filter_taps = plan.shadow.pcss_filter_taps.max(repouso.pcss_filter_min);
+    }
+    // Preserva a resolução de cascatas e o teto de texturas da prévia para não realocar 256 MiB de
+    // CSM nem limpar o cache de texturas ao voltar a mexer; o refino vem de PCSS/RT/AO/SSR/DDGI +
+    // acumulação de amostras (2 raios RT × 64 quadros = 128 amostras efetivas, sem travar a fila).
+    if plan.shadow.cascades > 0 && base.shadow.cascades > 0 {
+        plan.shadow.resolution = base.shadow.resolution;
+    }
+    plan.rt_shadow_samples = plan.rt_shadow_samples.min(2);
+    plan.texture_max_side = base.texture_max_side;
+    plan
+}
+
 /// Desloca a view-projection em NDC: `x_clip += jx·w_clip` (linha 0 += jx·linha 3), ou seja, o NDC
 /// da projeção anda exatamente `jx`. Matriz em coluna-major, como `Mat4`.
 fn apply_jitter(matrix: &Mat4, jitter: [f32; 2]) -> Mat4 {
@@ -3399,6 +3505,22 @@ mod tests {
         // O teto literal da ficha W32.
         assert_eq!(CAPTURE_CLOUD_PREP_MAX_FRAMES, 96);
         assert_eq!(EXPOSURE_SETTLE_EV, 0.05);
+    }
+
+    #[test]
+    fn plano_para_repouso_escala_sem_ativar_sombras_desligadas() {
+        use crate::repouso::{EstagioRepouso, RefinoConfig};
+        let mut settings = RenderSettings::default();
+        settings.shadows.enabled = false;
+        let base = QualityPlan::for_preview(&settings);
+        let cfg = RefinoConfig::default();
+        let stage4 = PlanoRepouso::para_estado(EstagioRepouso::RefinoCaptura, 0, 0, &cfg);
+        let escalated = plan_para_repouso(&settings, base, &stage4);
+        assert_eq!(escalated.tier, Tier::Capture);
+        assert_eq!(escalated.shadow.cascades, 0);
+        assert!(escalated.rt_shadow_samples <= 2);
+        assert_eq!(escalated.texture_max_side, base.texture_max_side);
+        assert_eq!(escalated.ao.directions, 8);
     }
 
     #[test]
