@@ -44,10 +44,12 @@ use render_post::params::{EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_NIGHT
 use render_post::taa_cpu::{jitter_ndc, sample_index};
 use render_post::{ExposureParams, ExposurePass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::ddgi::DdgiTraceInputs;
+use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
     DDGI_CAPTURE_PASSES, DDGI_PROBES_CAPTURE, DDGI_RAYS_CAPTURE, DEPTH_CLEAR_REVERSE_Z, FULLSCREEN_TRIANGLE_VERTICES, GROUND_MASK_DEPTH_STEPS,
-    GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES,
-    RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SKY_IRRADIANCE_SIDE,
+    GROUND_MASK_ENABLED, GROUND_MASK_TOLERANCE_M, LIGHT_NIGHT_BOOST, RT_LIGHT_SHADOW_MAX, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, RT_ORIGIN_OFFSET_BASE_M,
+    RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH, SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
+    SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE,
 };
 use render_raster::rt::{
     cone_cos_for_light_tan, scene_opaque_tri_surfaces, scene_opaque_triangles, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams,
@@ -1805,9 +1807,12 @@ impl FrameGraph {
         // W16a: luzes artificiais para o grupo 3 do `fs_direct`. Cena sem luzes ⇒ contagens em 0 e
         // o storage não é reescrito; o laço do shader executa zero vezes. W19a: o pacote `shadow`
         // diz quais luzes com `castShadow` ganharam camada (na ordem de `info.y`).
-        let light_packs = self
-            .lights
-            .upload(&self.gpu.queue, &scene.lights, [camera.position.x, camera.position.y, camera.position.z]);
+        let light_packs = self.lights.upload_in_frustum(
+            &self.gpu.queue,
+            &scene.lights,
+            [camera.position.x, camera.position.y, camera.position.z],
+            &frustum,
+        );
         let point_light_count = light_packs.point.lights.len() as u32;
         let shadow_light_count = light_packs.shadow.len() as u32;
 
@@ -1878,15 +1883,17 @@ impl FrameGraph {
 
         // Jitter (F4.5) desloca a projeção em NDC; o GBuffer remove esse deslocamento na velocidade.
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
+        let still = matches!(exposure, ExposureFrame::Still { .. });
         let jitter = sample.map_or([0.0, 0.0], |index| jitter_ndc(index, self.width, self.height));
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
         let prev_jitter = self.prev_jitter.unwrap_or(jitter);
+        let shadow_temporal_frame = if taa_on || still { (rt_frame % 65_536) as f32 } else { 0.0 };
         let mut uniforms = FrameUniforms {
             view_proj: mat4_to_uniform(&jittered_vp),
             inv_view_proj: mat4_to_uniform(&inv_view_projection),
             camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-            sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], 0.0],
+            sun_dir: [sky.sun_direction[0], sky.sun_direction[1], sky.sun_direction[2], shadow_temporal_frame],
             sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
             sky_zenith: [sky.zenith[0], sky.zenith[1], sky.zenith[2], 1.0],
             sky_horizon: [sky.horizon[0], sky.horizon[1], sky.horizon[2], 1.0],
@@ -1928,7 +1935,6 @@ impl FrameGraph {
         self.taa_scene = Some(scene.scene_hash.clone());
         self.taa_camera = Some(camera.position);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
-        let still = matches!(exposure, ExposureFrame::Still { .. });
         // W60: a captura (still) é sempre qualidade cheia, mesmo que a prévia esteja no nível 3.
         let economia = if still { Economia::CHEIO } else { self.economia };
         let frozen_ev = match exposure {
@@ -2084,8 +2090,13 @@ impl FrameGraph {
         }
 
         // 2. shadows-csm (F2.4): depth-only por cascata. Sem cascatas, o uniform desliga a sombra.
+        let mut shadow_plan = plan.shadow;
+        if still && shadow_plan.cascades > 0 {
+            shadow_plan.pcss_blocker_taps = shadow_plan.pcss_blocker_taps.max(SHADOW_PCSS_CAPTURE_BLOCKER_TAPS);
+            shadow_plan.pcss_filter_taps = shadow_plan.pcss_filter_taps.max(SHADOW_PCSS_CAPTURE_FILTER_TAPS);
+        }
         let shadow_params = ShadowParams {
-            plan: plan.shadow,
+            plan: shadow_plan,
             light_tan: light_tan(settings.shadows.sharpness),
         };
         let shadow_draw_calls = self.shadow.render_with_materials(
@@ -2135,14 +2146,17 @@ impl FrameGraph {
         };
         // W19a: máscara das luzes com `castShadow`, no mesmo nó. Sem BVH ou sem luzes com sombra, o
         // `count.z` do grupo 3 continua 0 e o `fs_direct` não lê a máscara (comportamento de hoje).
+        let light_samples = light_shadow_samples_for(plan.tier, still);
+        let light_filter_radius = light_shadow_filter_radius(light_samples, still, taa_on);
         let light_shadow_layers = match (light_shadow_wanted, rt_skip) {
             (true, None) => {
                 let rt_scene = self.rt_scene.as_ref().expect("BVH das luzes construído antes do passe");
                 let layers = shadow_light_count.min(RT_LIGHT_SHADOW_MAX);
+                let light_frame = if taa_on || still { (rt_frame % 65_536) as f32 } else { 0.0 };
                 let params = RtLightShadowParams {
-                    counts: [layers, self.width, self.height, RT_LIGHT_SHADOW_PENUMBRA_SAMPLES],
+                    counts: [layers, self.width, self.height, light_samples],
                     offsets: [RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DIST, RT_ORIGIN_OFFSET_PER_DEPTH, RT_T_MIN_BASE_M],
-                    ray: [RT_T_MIN_PER_DEPTH, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, 0.0, 0.0],
+                    ray: [RT_T_MIN_PER_DEPTH, RT_LIGHT_SHADOW_PENUMBRA_RADIUS_M, light_frame, 0.0],
                 };
                 let inputs = RtLightShadowInputs {
                     frame: &self.frame_uniform,
@@ -2158,7 +2172,8 @@ impl FrameGraph {
             }
             _ => 0,
         };
-        self.lights.set_shadow_layers(&self.gpu.queue, point_light_count, light_shadow_layers);
+        self.lights
+            .set_shadow_layers_with_filter(&self.gpu.queue, point_light_count, light_shadow_layers, light_filter_radius);
         let rt_node_status = if rt_status == PassStatus::Executed || light_shadow_layers > 0 {
             PassStatus::Executed
         } else {

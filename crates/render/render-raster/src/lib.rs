@@ -63,6 +63,7 @@ pub mod shadow;
 pub mod shadow_bias;
 pub mod shadow_denoise;
 pub mod shadow_denoise_cpu;
+pub mod shadow_pcss_cpu;
 pub mod shadow_receiver_cpu;
 pub mod ssr;
 pub mod ssr_cpu;
@@ -79,7 +80,9 @@ pub use contact_shadow::{
 };
 pub use contact_shadow_cpu::{contact_visibility, trace_contact, ContactTrace, Projected};
 pub use culling::{cull, CullResult, Frustum, Plane};
-pub use frame_lights::{select_lights, FrameLightPacks, FrameLights, LightClass, LightSelection, FRAME_LIGHTS_CAPACITY};
+pub use frame_lights::{
+    light_intersects_frustum, select_lights, select_shadow_lights_ranked, FrameLightPacks, FrameLights, LightClass, LightSelection, FRAME_LIGHTS_CAPACITY,
+};
 pub use gbuffer::{
     ColorTarget, FrameTargets, GBUFFER_ALBEDO_FORMAT, GBUFFER_COLOR_FORMATS, GBUFFER_DEPTH_FORMAT, GBUFFER_EXT_FORMAT, GBUFFER_GEOM_NORMAL_FORMAT,
     GBUFFER_MATERIAL_FORMAT, GBUFFER_NORMAL_ROUGH_FORMAT, GBUFFER_VELOCITY_FORMAT, HDR_FORMAT, LDR_FORMAT, SKY_IRRADIANCE_FORMAT,
@@ -87,7 +90,10 @@ pub use gbuffer::{
 pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use ies_cpu::{apply_ies, ies_factor, IES_RAD_TO_DEG};
 pub use ies_lights::{f32_para_f16_bits, resolve_ies, IesPack, IesWarning, IES_LAYER_NONE};
-pub use light_shadow_cpu::light_visibility as light_shadow_visibility_cpu;
+pub use light_shadow_cpu::{
+    bilateral_shadow_weight, effective_emitter_radius_m, light_penumbra_width_m, light_pixel_culled, light_shadow_filter_radius, light_shadow_samples_for,
+    light_visibility as light_shadow_visibility_cpu,
+};
 pub use lights::{resolve_lights, GpuLight, LightPack, LightWarning, LightsCount, LightsGpu};
 pub use lights_cpu::{illuminance_at, light_incident as light_incident_cpu, range_window, spot_factor, LightSample};
 pub use material::{create_gpu_texture, is_transparent_material, roughness_from_gloss, texture_uv, ByteLru, GpuTexture, MaterialEntry, MaterialGpu};
@@ -104,6 +110,9 @@ pub use shadow_denoise::{
     ShadowDenoise, ShadowDenoiseInputs, ShadowDenoiseOutputs, ShadowDenoiseParams, ShadowDenoiseUniform, SHADOW_DENOISE_FORMAT, SHADOW_DENOISE_SHADER,
 };
 pub use shadow_denoise_cpu::{denoise_frame, temporal_pixel, ShadowDenoiseFrame};
+pub use shadow_pcss_cpu::{
+    blocker_tap_weight, pcss_blocker_steps, pcss_filter_steps, pcss_penumbra_m, pcss_penumbra_texels, sun_angular_tan, temporal_rotation_rad,
+};
 pub use shadow_receiver_cpu::{cascade_visibility as cascade_visibility_cpu, geom_facing, ReceiverParams};
 pub use ssr::{SsrFrameParams, SsrPass, SsrUniform, SSR_COMPOSITE_SHADER, SSR_SHADER};
 pub use ssr_cpu::{

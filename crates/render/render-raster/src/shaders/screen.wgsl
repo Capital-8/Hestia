@@ -112,6 +112,12 @@ const SHADOW_GRAZING_FADE_COS: f32 = 0.1;
 // spec: SPEC-GI-RT-SOMBRAS §1.2 — largura do gate geométrico (`params.rs::SHADOW_GEOM_FACING_FADE`):
 // a normal facetada do GBuffer aponta para a câmera; `gn·sol < 0` ⇒ a face vista é o lado de trás.
 const SHADOW_GEOM_FACING_FADE: f32 = 0.02;
+// spec: ficha G-sombras §Objetivo — espelho de `params.rs::SHADOW_PENUMBRA_MIN_TEXELS`.
+const SHADOW_PENUMBRA_MIN_TEXELS: f32 = 0.25;
+// spec: ficha G-sombras §Objetivo — espelho de `params.rs::SHADOW_CONTACT_FAST_TEXELS`.
+const SHADOW_CONTACT_FAST_TEXELS: f32 = 0.35;
+// spec: ficha G-sombras §Objetivo — espelho de `params.rs::SHADOW_BLOCKER_DIST_WEIGHT`.
+const SHADOW_BLOCKER_DIST_WEIGHT: f32 = 3.0;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -337,10 +343,62 @@ fn rt_visibility(coord: vec2<i32>, depth: f32, normal: vec3<f32>, rt_size: vec2<
     return sum / weight_sum;
 }
 
-// Interleaved Gradient Noise determinístico do pixel (sem tempo nem frame): evita aglomerados de baixa frequência no PCSS.
+// Interleaved Gradient Noise determinístico do pixel: evita aglomerados de baixa frequência no PCSS.
 fn pixel_hash(p: vec2<u32>) -> f32 {
     let fp = vec2<f32>(p);
     return fract(52.9829189 * fract(dot(fp, vec2<f32>(0.06711056, 0.00583715))));
+}
+
+// Rotação angular por pixel e quadro temporal (`frame.sun_dir.w` == 0.0 ⇒ determinístico; > 0 ⇒ avança com TAA).
+fn shadow_pixel_rotation(p: vec2<u32>) -> f32 {
+    let base = pixel_hash(p);
+    let temporal = fract(frame.sun_dir.w * 0.61803398875);
+    return fract(base + temporal) * 6.2831853;
+}
+
+// Filtro bilateral edge-preserving da máscara de sombra das luzes artificiais (`lights_count.count.w` = raio 0/1/2).
+fn light_shadow_visibility(coord: vec2<i32>, layer: i32, depth: f32, normal: vec3<f32>, p_center: vec3<f32>) -> f32 {
+    let center = textureLoad(light_shadow_mask, coord, layer, 0).r;
+    let radius_u = lights_count.count.w;
+    if (radius_u == 0u) {
+        return center;
+    }
+    let r = i32(min(radius_u, 2u));
+    let max_coord = vec2<i32>(frame.screen.xy) - vec2<i32>(1);
+    let c00 = textureLoad(light_shadow_mask, clamp(coord + vec2<i32>(-r, -r), vec2<i32>(0), max_coord), layer, 0).r;
+    let c10 = textureLoad(light_shadow_mask, clamp(coord + vec2<i32>(r, -r), vec2<i32>(0), max_coord), layer, 0).r;
+    let c01 = textureLoad(light_shadow_mask, clamp(coord + vec2<i32>(-r, r), vec2<i32>(0), max_coord), layer, 0).r;
+    let c11 = textureLoad(light_shadow_mask, clamp(coord + vec2<i32>(r, r), vec2<i32>(0), max_coord), layer, 0).r;
+    if (c00 == center && c10 == center && c01 == center && c11 == center) {
+        return center;
+    }
+    let z_view = linear_depth(depth);
+    let plane_tolerance = 0.01 + 0.004 * z_view;
+    let inv_sigma2 = select(1.0 / 1.8, 1.0 / 4.5, r > 1);
+    var sum = 0.0;
+    var weight_sum = 0.0;
+    for (var dy = -r; dy <= r; dy = dy + 1) {
+        for (var dx = -r; dx <= r; dx = dx + 1) {
+            let tap = clamp(coord + vec2<i32>(dx, dy), vec2<i32>(0), max_coord);
+            let tap_depth = textureLoad(gbuffer_depth, tap, 0);
+            if (tap_depth <= 0.0) {
+                continue;
+            }
+            let tap_normal = normalize(textureLoad(gbuffer_normal_rough, tap, 0).xyz);
+            let p_tap = world_from_depth(vec2<f32>(tap) + vec2<f32>(0.5), tap_depth);
+            let plane_distance = abs(dot(normal, p_tap - p_center));
+            let w_plane = exp(-plane_distance / plane_tolerance);
+            let w_normal = pow(max(dot(normal, tap_normal), 0.0), 16.0);
+            let w_space = exp(-f32(dx * dx + dy * dy) * inv_sigma2);
+            let w = w_plane * w_normal * w_space;
+            sum = sum + w * textureLoad(light_shadow_mask, tap, layer, 0).r;
+            weight_sum = weight_sum + w;
+        }
+    }
+    if (weight_sum <= 1e-4) {
+        return center;
+    }
+    return sum / weight_sum;
 }
 
 // Ponto i de um disco espiral de `count` amostras (raio em [0, 1], ângulo áureo), rotacionado.
@@ -414,42 +472,56 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     let bias_m = texel * (shadow.params_b.z + shadow.params_b.w * tan_t);
     let d_r = clip.z + bias_m / depth_range;
 
-    // Busca de bloqueadores: raio = tan θ · profundidade de busca, em texels, limitado. Cada tap
-    // compara contra o plano do receptor NAQUELE tap (gap de inclinação), não contra o centro.
+    // Busca de bloqueadores: raio = tan θ · profundidade de busca, em texels, limitado. Ponderação
+    // radial 1/(1 + k·u²) faz bloqueadores próximos ao receptor prevalecerem (contact hardening).
     let tan_light = shadow.params_a.x;
     let search_texels = clamp(tan_light * shadow.params_a.y / texel, shadow.params_b.x, shadow.params_a.z);
     let blockers = shadow.counts.z;
-    let blocker_steps = select(blockers, max(blockers * 2u, 16u), blockers > 0u && search_texels > 3.0);
+    let blocker_steps = select(blockers, min(blockers + 4u, 16u), blockers > 0u && search_texels > 6.0);
     var blocker_sum = 0.0;
-    var blocker_count = 0.0;
+    var blocker_weight = 0.0;
+    var blocker_hits = 0u;
     for (var i = 0u; i < blocker_steps; i = i + 1u) {
+        let u_norm = sqrt((f32(i) + 0.5) / f32(blocker_steps));
         let offset = spiral_offset(i, blocker_steps, rot) * search_texels;
         let p_t = uv_texel + offset;
         let q = clamp(vec2<i32>(floor(p_t)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
         let d_s = textureLoad(shadow_map, q, i32(c), 0);
         let d_plane = d_r + shadow_plane_gap(length(offset), texel, tan_t, depth_range);
         if (d_s > d_plane) {
-            blocker_sum = blocker_sum + (d_s - d_plane) * depth_range;
-            blocker_count = blocker_count + 1.0;
+            let w = 1.0 / (1.0 + SHADOW_BLOCKER_DIST_WEIGHT * u_norm * u_norm);
+            blocker_sum = blocker_sum + w * (d_s - d_plane) * depth_range;
+            blocker_weight = blocker_weight + w;
+            blocker_hits = blocker_hits + 1u;
         }
     }
-    if (blocker_count < 0.5) {
+    if (blocker_hits == 0u) {
         return 1.0;
     }
 
-    // Penumbra = contato · Δz · tan θ (em m), em texels da cascata, dentro dos limites.
-    let mean_gap_m = blocker_sum / blocker_count;
+    // Penumbra = contato · Δz · tan θ (em m), em texels da cascata; permite contato fino abaixo de 1 texel.
+    let mean_gap_m = blocker_sum / max(blocker_weight, 1e-6);
     let penumbra_m = shadow.params_a.w * mean_gap_m * tan_light;
-    let penumbra_texels = clamp(penumbra_m / texel, 1.0, shadow.params_a.z);
+    let penumbra_texels = clamp(penumbra_m / texel, SHADOW_PENUMBRA_MIN_TEXELS, shadow.params_a.z);
     let filters = shadow.counts.w;
     if (filters == 0u) {
         return 1.0;
     }
-    let long_penumbra = select(max(filters * 4u, 32u), max(filters * 6u, 48u), penumbra_texels > 8.0);
+    if (blocker_hits == blocker_steps && penumbra_texels <= search_texels * 0.75) {
+        return 0.0;
+    }
+    if (penumbra_texels <= SHADOW_CONTACT_FAST_TEXELS) {
+        let d_tap = d_r + shadow_plane_gap(1.0, texel, tan_t, depth_range);
+        return lit_bilinear(c, uv_texel, d_tap);
+    }
+    let mid_steps = min(filters + 4u, 32u);
+    let wide_steps = min(filters + 8u, 32u);
+    let long_penumbra = select(mid_steps, wide_steps, penumbra_texels > 6.0);
     let filter_steps = select(filters, long_penumbra, penumbra_texels > 1.5);
+    let rot_filter = rot + 1.0471975;
     var lit = 0.0;
     for (var i = 0u; i < filter_steps; i = i + 1u) {
-        let offset = spiral_offset(i, filter_steps, rot) * penumbra_texels;
+        let offset = spiral_offset(i, filter_steps, rot_filter) * penumbra_texels;
         // `+1` texel cobre os quatro texels do PCF bilinear ao redor do tap.
         let d_tap = d_r + shadow_plane_gap(length(offset) + 1.0, texel, tan_t, depth_range);
         lit = lit + lit_bilinear(c, uv_texel + offset, d_tap);
@@ -461,7 +533,7 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
 // (`blend_start` até `split_far`) mistura linearmente com a cascata seguinte.
 fn sun_visibility(world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, pixel: vec2<u32>, dist: f32) -> f32 {
     let count = shadow.counts.x;
-    let rot = pixel_hash(pixel) * 6.2831853;
+    let rot = shadow_pixel_rotation(pixel);
     var c = count - 1u;
     for (var i = 0u; i < count; i = i + 1u) {
         if (dist < shadow.cascades[i].info.x) {
@@ -686,7 +758,7 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
                     var shadow = 1.0;
                     let layer = lights[i].info.y;
                     if (layer != SHADOW_MASK_NONE && layer < lights_count.count.z) {
-                        shadow = textureLoad(light_shadow_mask, coord, i32(layer), 0).r;
+                        shadow = light_shadow_visibility(coord, i32(layer), depth, normal, world);
                     }
                     let half_vec = normalize(l + view);
                     let n_dot_h_light = max(dot(normal, half_vec), 0.0);
