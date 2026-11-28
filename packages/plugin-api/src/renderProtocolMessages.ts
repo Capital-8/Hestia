@@ -182,6 +182,8 @@ export function validateMessageShape(
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'job.progress exige jobId válido'));
       if (typeof value.phase !== 'string') out.push(bad('phase', 'job.progress exige phase'));
       if (value.unit !== undefined && typeof value.unit !== 'string') out.push(bad('unit', 'unit deve ser string'));
+      // W75: etapa da preparação; aditiva e extensível (backend antigo omite).
+      if (value.stage !== undefined && typeof value.stage !== 'string') out.push(bad('stage', 'stage deve ser string'));
       for (const field of ['done', 'total', 'etaMs', 'samplesDone', 'frame', 'totalFrames', 'face', 'strip'] as const) {
         if (value[field] !== undefined && !isInt(value[field], 0)) out.push(bad(field, `${field} deve ser u64`));
       }

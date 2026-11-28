@@ -83,6 +83,7 @@ export class ControladorStill {
         samplesDone: null,
         doneUnits: null,
         totalUnits: null,
+        stage: null,
         accepted: false,
         cancelRequested: false,
         stopRequested: false,
@@ -170,6 +171,7 @@ export class ControladorStill {
     job.samplesDone = visivel.samplesDone;
     job.doneUnits = visivel.doneUnits;
     job.totalUnits = visivel.totalUnits;
+    job.stage = visivel.stage;
     this.acoes.notificar();
   }
 

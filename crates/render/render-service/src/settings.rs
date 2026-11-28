@@ -405,6 +405,47 @@ mod tests {
     }
 
     #[test]
+    fn nitidez_do_fio_chega_ao_core_muda_o_hash_e_recusa_faixa_sem_clamp() {
+        let mut state = SettingsState::new();
+        let base_hash = state
+            .apply(1, wire(), 0)
+            .map(|change| match change {
+                SettingsChange::Applied { hash, .. } => hash,
+                other => panic!("esperava aplicado, veio {other:?}"),
+            })
+            .unwrap();
+        let sem_bloco = state.current().expect("aplicado").settings.clone();
+        let core = Core::from_json_str(&serde_json::to_string(&sem_bloco).expect("wire")).expect("core");
+        assert_eq!(core.quality.sharpness, None, "ausente preserva o fio");
+        // Ausente = ligada com 0,4 no core (o padrão da ficha W76).
+        assert!(core.quality.sharpness_enabled());
+        assert_eq!(core.quality.sharpness_strength(), 0.4);
+
+        let mut value = serde_json::to_value(wire()).expect("wire serializa");
+        value["quality"]["sharpness"] = serde_json::json!({ "enabled": false, "strength": 0.8 });
+        let com_nitidez: RenderSettings = serde_json::from_value(value.clone()).expect("sharpness decodifica");
+        let sharpness = com_nitidez.quality.sharpness.as_ref().expect("bloco presente");
+        assert!(!sharpness.enabled);
+        assert_eq!(sharpness.strength, 0.8);
+        let hash = state
+            .apply(2, com_nitidez, 1)
+            .map(|change| match change {
+                SettingsChange::Applied { hash, .. } => hash,
+                other => panic!("esperava aplicado, veio {other:?}"),
+            })
+            .unwrap();
+        assert_ne!(hash, base_hash, "sharpness presente entra no hash canônico");
+        assert!(state.current().expect("aplicado").settings.quality.sharpness.is_some());
+
+        let mut bad = value;
+        bad["quality"]["sharpness"] = serde_json::json!({ "enabled": true, "strength": 1.5 });
+        let settings: RenderSettings = serde_json::from_value(bad).expect("decodifica mesmo inválido");
+        let error = state.apply(3, settings, 2).expect_err("strength 1,5 é inválido");
+        assert_eq!(error.code, render_protocol::ErrorCode::InvalidSettings);
+        assert_eq!(state.revision(), Some(2), "o último válido continua aplicado");
+    }
+
+    #[test]
     fn pacer_do_host_respeita_80ms_20_por_segundo_e_consome_a_mudanca() {
         let mut pacer = HostSettingsPacer::new();
         assert_eq!(pacer.debounce_ms(), 80);

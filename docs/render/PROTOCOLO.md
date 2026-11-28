@@ -744,6 +744,7 @@ O `welcome` do 1.1 é mantido (`protocol`, `api`, `sessionId`, `granted`, `denie
 | `fraction` | 0…1; se presente, a UI usa; senão, pesos por fase |
 | `etaMs` | opcional; se ausente, a UI estima por `done/total` |
 | `samplesDone` | opcional; still |
+| `stage` | opcional e aditivo (W75); still em `preparing`: `pipelines`, `clouds` ou `gi`. Ausente nas amostras e em backend antigo (o front mostra a fase genérica) |
 | `frame`/`totalFrames` | opcional; vídeo (F0.2 §4); espelha `done`/`total` com `unit:"frames"` |
 | `face`/`strip` | opcional; panorama (F0.2 §3) |
 

@@ -43,6 +43,7 @@ const CHAVE_ABA: Record<string, keyof Dict> = {
   todas: 'mov_cat_todas',
   marcenaria: 'mov_cat_marcenaria',
   mobiliario: 'mov_cat_mobiliario',
+  decoracao: 'mov_cat_decoracao',
   loucas: 'mov_cat_loucas',
   equipamento: 'mov_cat_equipamento',
   generico: 'mov_cat_generico',

@@ -17,6 +17,8 @@ export interface CaptureProgressState {
   samplesDone: number | null;
   totalSamples: number | null;
   etaMs: number | null;
+  /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` nas amostras. */
+  stage: string | null;
   startedAt: number;
   stopRequested: boolean;
 }
@@ -51,10 +53,26 @@ export function CaptureProgressBar({ captura, onCancel, onStopAndSave, agora }: 
   const decorrido = Math.max(0, agoraMs - captura.startedAt);
   const total = captura.totalSamples === null ? '—' : String(captura.totalSamples);
   const feitas = captura.samplesDone === null ? '—' : String(captura.samplesDone);
+  // W75: durante a preparação a linha mostra a etapa (nuvens/luz indireta/pipelines); com o
+  // backend antigo, a fase `preparing` ainda rende a mensagem genérica.
+  const preparando = captura.stage !== null || captura.phase === 'preparing';
+  const etapa =
+    captura.stage === 'pipelines'
+      ? t('rv_capture_stage_pipelines')
+      : captura.stage === 'clouds'
+        ? t('rv_capture_stage_clouds')
+        : captura.stage === 'gi'
+          ? t('rv_capture_stage_gi')
+          : t('rv_capture_stage');
   return (
     <div className="rv-capture" role="status" aria-live="polite" data-job={captura.jobId} data-phase={captura.phase}>
       <p className="rv-capture-title">{t('rv_capture_progress_title')}</p>
       <progress className="rv-capture-progress" value={Math.max(0, Math.min(1, captura.fraction))} max={1} />
+      {preparando ? (
+        <p className="rv-capture-line" data-testid="capture-stage" data-stage={captura.stage ?? 'preparing'}>
+          {etapa}
+        </p>
+      ) : null}
       <p className="rv-capture-line" data-testid="capture-samples">
         {t('rv_capture_samples', { done: feitas, total })}
       </p>

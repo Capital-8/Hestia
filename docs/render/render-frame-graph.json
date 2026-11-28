@@ -254,12 +254,14 @@
       "budgetMs": null,
       "reads": [
         "hdr.taa",
-        "hdr.bloom"
+        "hdr.bloom",
+        "gbuffer.velocity"
       ],
       "writes": [
+        "hdr.cas",
         "hdr.sharp"
       ],
-      "note": "Sharpen unsharp de 5 taps sobre o HDR linear (depois do bloom, C14). F7."
+      "note": "Sharpen unsharp de 5 taps sobre o HDR linear (depois do bloom, C14). F7; W76 adiciona a nitidez adaptativa por contraste (CAS) antes da grade, com força modulada pelo movimento do TAA. O CAS escreve hdr.cas e a grade escreve hdr.sharp (quando ligada)."
     },
     {
       "id": "exposure",

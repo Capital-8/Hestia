@@ -239,7 +239,11 @@ impl MeshUploader {
     }
 
     /// Monta a entrada de material (com texturas resolvidas) de um material do contrato.
-    fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig) -> MaterialEntry {
+    ///
+    /// `extents` = extensões de mundo da malha (W74, orientam o veio da projeção planar). O modo da
+    /// coordenada de textura continua vindo do material (`uvSource`: `world` planar em metros, `mesh`
+    /// usa os `uvs` da malha; `CONTRATO-CENA §2.4`).
+    fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig, extents: [f32; 4]) -> MaterialEntry {
         let slot_texture = |slot: TextureSlot| {
             material
                 .textures
@@ -255,7 +259,9 @@ impl MeshUploader {
         let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Metalness));
         let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Ao));
         let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
-        MaterialEntry::plain(MaterialGpu::from_material_with_config(material, config), material.double_sided)
+        let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
+        gpu_material.extents = extents;
+        MaterialEntry::plain(gpu_material, material.double_sided)
             .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
             .with_textures(color, normal, rough, metal, ao, emissive)
     }
@@ -323,6 +329,8 @@ impl MeshUploader {
                 upload_bytes += bytes;
                 created
             };
+            // W74: extensões de mundo da malha (uma por entidade) orientam o veio da projeção planar.
+            let extents = world_extents(gpu_mesh.bounds);
 
             // Um draw por grupo com o material do grupo; sem grupos, um draw com o material da entidade.
             let fallback = effective_material(scene, extra_materials, entity);
@@ -353,7 +361,7 @@ impl MeshUploader {
                 if uv_fallback {
                     uv_fallback_groups += 1;
                 }
-                let signature = material_signature(material, config) ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 };
+                let signature = material_signature(material, config, extents) ^ if uv_fallback { 0x9e37_79b9_7f4a_7c15 } else { 0 };
                 let index = if let Some(index) = material_index.get(&signature) {
                     *index
                 } else {
@@ -361,10 +369,11 @@ impl MeshUploader {
                         Some(material) if uv_fallback => {
                             let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
                             gpu_material.mapping[3] = 0.0;
+                            gpu_material.extents = extents;
                             MaterialEntry::plain(gpu_material, material.double_sided)
                                 .with_transparent(is_transparent_material(material.alpha_mode, material.opacity))
                         }
-                        Some(material) => self.material_entry(gpu, material, config),
+                        Some(material) => self.material_entry(gpu, material, config, extents),
                         None => MaterialEntry::plain(MaterialGpu::neutral(), false),
                     };
                     let index = materials.len() as u32;
@@ -569,18 +578,35 @@ fn material_by_id<'a>(scene: &'a SceneSnapshot, extra: &'a [SceneMaterial], id: 
     scene.materials.iter().chain(extra).find(|material| material.id == id)
 }
 
+/// Extensões de mundo `(sx, sy, sz)` do AABB `[minx,miny,minz,maxx,maxy,maxz]` da malha.
+///
+/// A W74 usa-as para orientar o veio da projeção planar (o maior lado do painel vira U); a espessura
+/// é o eixo da normal e fica fora do par U/V. Sem malha/o AABB degenerado, zero (ordem histórica).
+#[must_use]
+pub fn world_extents(bounds: [f32; 6]) -> [f32; 4] {
+    [(bounds[3] - bounds[0]).abs(), (bounds[4] - bounds[1]).abs(), (bounds[5] - bounds[2]).abs(), 0.0]
+}
+
 /// Assinatura estável do material efetivo para a chave do cache (A1).
 ///
 /// Inclui **todos** os campos que a entrada da tabela de materiais usa ou que mudariam o resultado visual:
-/// cor, gloss (→ roughness), opacidade, metalness, alpha, `double_sided`, normal scale, texturas
-/// e mapeamento. `None` é o material neutro de fallback.
-fn material_signature(material: Option<&SceneMaterial>, config: MaterialUploadConfig) -> u64 {
+/// cor, gloss (→ roughness), opacidade, metalness, alpha, `double_sided`, normal scale, texturas,
+/// mapeamento e (W74) as extensões da malha que orientam o veio da projeção planar.
+fn material_signature(material: Option<&SceneMaterial>, config: MaterialUploadConfig, extents: [f32; 4]) -> u64 {
     use std::hash::{Hash, Hasher};
 
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     config.normal_strength.to_bits().hash(&mut hasher);
     config.global_anti_tiling.hash(&mut hasher);
     config.emissive_scale.to_bits().hash(&mut hasher);
+    // Extensões só mudam o resultado na projeção planar com textura; nos demais casos (material sem
+    // textura ou UV da malha) a entrada é compartilhada como antes.
+    let extents_relevantes = material.is_some_and(|m| m.uv_source == UvSource::World && !m.textures.is_empty());
+    if extents_relevantes {
+        for value in extents {
+            value.to_bits().hash(&mut hasher);
+        }
+    }
     match material {
         None => 0_u8.hash(&mut hasher),
         Some(material) => {
@@ -661,6 +687,18 @@ mod tests {
     }
 
     #[test]
+    fn w74_extensoes_do_painel_saem_do_aabb_de_mundo() {
+        // AABB do painel 0,018 × 0,4 × 1,8 m: extensões literais (w reservado = 0).
+        let a = world_extents([0.0, 0.0, 0.0, 0.018, 0.4, 1.8]);
+        assert!((a[0] - 0.018).abs() < 1e-9 && (a[1] - 0.4).abs() < 1e-9 && (a[2] - 1.8).abs() < 1e-9);
+        assert_eq!(a[3], 0.0);
+        // AABB com origem deslocada usa a diferença (max − min), não a coordenada.
+        let b = world_extents([2.0, 1.0, -0.5, 2.018, 1.4, 1.3]);
+        assert!((b[0] - 0.018).abs() < 1e-6 && (b[1] - 0.4).abs() < 1e-6 && (b[2] - 1.8).abs() < 1e-6);
+        assert_eq!(b[3], 0.0);
+    }
+
+    #[test]
     fn normal_plana_do_enrolamento_para_malhas_sem_normais() {
         // Triângulo CCW no plano XY: +Z. Invertendo dois vértices: −Z (face de baixo).
         assert_eq!(triangle_face_normal([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), [0.0, 0.0, 1.0]);
@@ -720,47 +758,62 @@ mod tests {
         material.id = "m_teste".to_owned();
         material.color = "#BCBCBC".to_owned();
         let cfg = MaterialUploadConfig::default();
-        let base = material_signature(Some(&material), cfg);
+        // Extensões desconhecidas (ordem histórica) e sem UV de malha: o caso de antes da W74.
+        let ext = [0.0; 4];
+        let base = material_signature(Some(&material), cfg, ext);
 
         let mut recolor = material.clone();
         recolor.color = "#898989".to_owned();
-        assert_ne!(base, material_signature(Some(&recolor), cfg), "mudar a cor deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&recolor), cfg, ext), "mudar a cor deve mudar a chave");
 
         let mut gloss = material.clone();
         gloss.gloss = 0.9;
-        assert_ne!(base, material_signature(Some(&gloss), cfg), "mudar o gloss deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&gloss), cfg, ext), "mudar o gloss deve mudar a chave");
 
         let mut opacity = material.clone();
         opacity.opacity = 0.5;
-        assert_ne!(base, material_signature(Some(&opacity), cfg), "mudar a opacidade deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&opacity), cfg, ext), "mudar a opacidade deve mudar a chave");
 
         let mut textured = material.clone();
         textured.textures.push(MaterialTexture {
             slot: TextureSlot::Color,
             texture_id: "tex_albedo".to_owned(),
         });
-        assert_ne!(base, material_signature(Some(&textured), cfg), "trocar textura deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&textured), cfg, ext), "trocar textura deve mudar a chave");
 
         let mut varied = material.clone();
         varied.texture_mapping.variation = true;
-        assert_ne!(base, material_signature(Some(&varied), cfg), "ligar variacao deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&varied), cfg, ext), "ligar variacao deve mudar a chave");
 
         let cfg_anti = MaterialUploadConfig {
             global_anti_tiling: true,
             normal_strength: 1.5,
             ..cfg
         };
-        assert_ne!(base, material_signature(Some(&material), cfg_anti), "config global deve mudar a chave");
+        assert_ne!(base, material_signature(Some(&material), cfg_anti, ext), "config global deve mudar a chave");
+
+        // W74: numa projeção planar com textura as extensões entram na chave (entidades com painéis
+        // de tamanhos diferentes não compartilham a orientação do veio); sem textura, não.
+        assert_ne!(
+            base,
+            material_signature(Some(&textured), cfg, [1.8, 0.4, 0.018, 0.0]),
+            "extensões mudam a chave"
+        );
+        assert_eq!(
+            material_signature(Some(&material), cfg, ext),
+            material_signature(Some(&material), cfg, [1.8, 0.4, 0.018, 0.0]),
+            "sem textura as extensões não mudam o resultado"
+        );
 
         let cfg_emissive = MaterialUploadConfig { emissive_scale: 2.0, ..cfg };
         assert_ne!(
             base,
-            material_signature(Some(&material), cfg_emissive),
+            material_signature(Some(&material), cfg_emissive, ext),
             "mudar emissive_scale deve mudar a chave"
         );
 
         // Sem mudança de campo, a assinatura é estável (cache continua valendo).
-        assert_eq!(base, material_signature(Some(&material.clone()), cfg));
-        assert_ne!(base, material_signature(None, cfg));
+        assert_eq!(base, material_signature(Some(&material.clone()), cfg, ext));
+        assert_ne!(base, material_signature(None, cfg, ext));
     }
 }

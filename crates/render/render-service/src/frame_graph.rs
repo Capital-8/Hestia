@@ -19,13 +19,16 @@
 //!   hemisférica SH9 do céu modulada por AO e bent normal; sem IBL/GI (E6/E8). Os três passes do AO
 //!   rodam dentro deste nó: `PASS_ORDER` e o JSON não ganham entrada nova;
 //! - `dof`, `bloom-down`, `bloom-up`, `sharpen` — **no-op quando os settings estão no neutro**; a
-//!   W14a liga o bloom (`render_post::bloom`) e a cadeia do grade (`render_post::grade`) sob demanda.
-//!   Os alvos intermediários (`hdr.bloom`, `hdr.sharp`) só existem quando o controle correspondente
-//!   está ligado; `tonemap` executa; `encode` é fora do frame time.
+//!   W14a liga o bloom (`render_post::bloom`) e a cadeia do grade (`render_post::grade`) sob demanda;
+//!   a W76 liga a nitidez adaptativa (`render_post::sharpen`, CAS) no mesmo nó `sharpen`, antes da
+//!   grade. Os alvos intermediários (`hdr.bloom`, `hdr.cas`, `hdr.sharp`) só existem quando o
+//!   controle correspondente está ligado; `tonemap` executa; `encode` é fora do frame time.
+//!   O CAS da W76 só roda com o render na resolução de exibição: com o upscaler temporal ativo
+//!   (escala em movimento < 100 %) o RCAS do upscaler já afia, e o CAS fica de fora (afia uma vez).
 //!
 //! Aliasing declarado: `hdr.direct` e `hdr.ambient` são a mesma alocação com mistura aditiva;
-//! `dof` continua alias. Bloom e grade têm textura própria, criada só com o controle ligado
-//! (`W14a`), então o caminho neutro não paga alocação nem passe.
+//! `dof` continua alias. Bloom, nitidez e grade têm textura própria, criada só com o controle
+//! ligado (`W14a`/`W76`), então o caminho neutro não paga alocação nem passe.
 
 use std::time::Instant;
 
@@ -44,6 +47,7 @@ use render_post::params::{
     EXPOSURE_EV_LIMIT, EXPOSURE_FRAME_DT_S, EXPOSURE_INTERIOR_APPLIED_EV_LIMIT, EXPOSURE_NIGHT_EV_LIMIT, EXPOSURE_SETTLE_EV, TAA_CAMERA_JUMP_M,
     TAA_HALTON_SAMPLES,
 };
+use render_post::sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass};
 use render_post::taa_cpu::{jitter_ndc, sample_index, sample_index_progressive};
 use render_post::{ExposureParams, ExposurePass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
 use render_raster::ddgi::DdgiTraceInputs;
@@ -73,7 +77,7 @@ use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
-use crate::post_plan::{bloom_plan, dof_params, grade_params, motion_blur_settings, passes_de_pos};
+use crate::post_plan::{bloom_plan_for, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
 use crate::repouso::PlanoRepouso;
 use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
@@ -229,6 +233,37 @@ pub struct Frame {
     pub stats: FrameStats,
 }
 
+/// W75: etapa da preparação do still que ainda não produz amostra. O job publica a fração dentro
+/// da faixa `preparing` antes de entrar em `rendering`; a ordem é a de [`PASS_ORDER`] de fato.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapturePrepStage {
+    /// Criação do grafo e compilação dos pipelines (quando não há grafo pré-aquecido).
+    Pipelines,
+    /// Convergência do cache por direção das nuvens (`prepare_capture_clouds`).
+    Clouds,
+    /// Volume DDGI: quadro inicial + passadas de captura (`prepare_capture_gi`).
+    IndirectLight,
+}
+
+impl CapturePrepStage {
+    /// Nome estável no fio (`render.job.progress.stage`); desconhecido é preservado pelo front.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pipelines => "pipelines",
+            Self::Clouds => "clouds",
+            Self::IndirectLight => "gi",
+        }
+    }
+}
+
+/// Frequência de relato das fases de preparação: um evento a cada `N` quadros/passos evita
+/// inundar o fio em 60 Hz e mantém a barra andando (`PROTOCOLO §3.10`, ≤ 10 Hz aproximado).
+// spec: ficha W75 (2026-11-28) — 8 quadros de nuvem e 4 despachos do DDGI por evento.
+pub const CAPTURE_PREP_CLOUD_REPORT_EVERY: u32 = 8;
+// spec: ficha W75 (2026-11-28) — 4 despachos do DDGI por evento de progresso.
+pub const CAPTURE_PREP_GI_REPORT_EVERY: u32 = 4;
+
 /// Estado da acumulação do still (W35a): plano de captura, EV congelado e índice da próxima
 /// amostra. A soma/média fica no job ([`crate::job`]) para o laço ser testável sem GPU.
 pub struct CaptureAccumulation {
@@ -238,6 +273,13 @@ pub struct CaptureAccumulation {
 }
 
 impl CaptureAccumulation {
+    /// Continua a acumulação de `samples` amostras já feitas no repouso (o jitter avança dali).
+    #[must_use]
+    pub const fn seeded(mut self, samples: u32) -> Self {
+        self.samples = samples;
+        self
+    }
+
     #[must_use]
     pub const fn samples(&self) -> u32 {
         self.samples
@@ -1158,6 +1200,8 @@ impl ShadowCacheKey {
 struct PostPasses {
     bloom: Option<PostTarget>,
     grade: Option<PostTarget>,
+    /// Nitidez adaptativa (ficha W76), no mesmo nó `sharpen` e antes da grade.
+    sharpen: Option<PostTarget>,
     dof: Option<PostTarget>,
     motion_blur: Option<PostTarget>,
 }
@@ -1176,6 +1220,7 @@ struct PostTarget {
 enum PostPass {
     Bloom(BloomPass),
     Grade(GradePass),
+    Sharpen(SharpenPass),
     Dof(Box<DofPass>),
     MotionBlur(Box<MotionBlurPass>),
 }
@@ -1210,6 +1255,25 @@ impl PostTarget {
         );
         Self {
             pass: PostPass::Grade(pass),
+            view,
+            width,
+            height,
+            _texture: texture,
+        }
+    }
+
+    /// Alvo da nitidez adaptativa (ficha W76): textura própria `hdr.cas`, antes da grade.
+    fn sharpen(device: &wgpu::Device, width: u32, height: u32) -> Self {
+        let pass = SharpenPass::new(device, width, height);
+        let (texture, view) = post_texture(
+            device,
+            "hdr.cas",
+            width,
+            height,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        );
+        Self {
+            pass: PostPass::Sharpen(pass),
             view,
             width,
             height,
@@ -1280,6 +1344,18 @@ impl PostPasses {
         }
         let target = self.grade.as_mut().expect("grade criado acima");
         if let PostPass::Grade(pass) = &mut target.pass {
+            pass.set_params(queue, params);
+        }
+    }
+
+    /// Garante o `SharpenPass` e a textura `hdr.cas` no tamanho atual e grava os parâmetros.
+    fn ensure_sharpen(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, width: u32, height: u32, params: SharpenParams) {
+        let recreate = self.sharpen.as_ref().is_none_or(|target| target.size() != (width, height));
+        if recreate {
+            self.sharpen = Some(PostTarget::sharpen(device, width, height));
+        }
+        let target = self.sharpen.as_mut().expect("nitidez criada acima");
+        if let PostPass::Sharpen(pass) = &mut target.pass {
             pass.set_params(queue, params);
         }
     }
@@ -1782,6 +1858,7 @@ impl FrameGraph {
         settings: &RenderSettings,
         plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if !self.effective_gi_plan(plan.tier).enabled {
             return Ok(());
@@ -1789,6 +1866,7 @@ impl FrameGraph {
         if cancel() {
             return Err(FrameError::Cancelled);
         }
+        progress(0.0);
         let sky = SkyParams::from_settings(settings);
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
         let night = 1.0 - daylight;
@@ -1822,6 +1900,7 @@ impl FrameGraph {
             false
         };
         if warm_already {
+            progress(1.0);
             return Ok(());
         }
 
@@ -1857,10 +1936,13 @@ impl FrameGraph {
             ground_color,
         };
         if ddgi.warm_for_capture(&info) {
+            progress(1.0);
             return Ok(());
         }
         let start_passes = ddgi.full_passes_done();
         let dispatches_per_pass = 2048_u32.div_ceil(DDGI_PROBES_CAPTURE).max(1);
+        let total_steps = DDGI_CAPTURE_PASSES.saturating_mul(dispatches_per_pass).max(1);
+        let mut steps_done = 0_u32;
         for _ in 0..DDGI_CAPTURE_PASSES {
             if ddgi.capture_passes_done(start_passes) {
                 break;
@@ -1885,9 +1967,15 @@ impl FrameGraph {
                     },
                 );
                 self.gpu.queue.submit(Some(encoder.finish()));
+                steps_done = steps_done.saturating_add(1);
+                if steps_done.is_multiple_of(CAPTURE_PREP_GI_REPORT_EVERY) {
+                    progress(f64::from(steps_done.min(total_steps)) / f64::from(total_steps));
+                }
             }
             let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         }
+        // A última etapa sempre fecha em 1,0 (mesmo quando o cache encerra antes do teto).
+        progress(1.0);
         Ok(())
     }
 
@@ -1904,6 +1992,20 @@ impl FrameGraph {
         settings: &RenderSettings,
         cancel: &dyn Fn() -> bool,
     ) -> Result<CaptureAccumulation, FrameError> {
+        self.begin_capture_with_progress(scene, camera, settings, cancel, &mut |_, _| {})
+    }
+
+    /// Como [`Self::begin_capture`], relatando a fração de cada etapa de preparação (W75). O
+    /// callback roda **antes** da primeira amostra: nuvens (quadros do cache) e luz indireta
+    /// (passadas do DDGI) alimentam a barra em vez de deixá-la parada.
+    pub fn begin_capture_with_progress(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(CapturePrepStage, f64),
+    ) -> Result<CaptureAccumulation, FrameError> {
         if self.width != self.display_width || self.height != self.display_height {
             self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
         }
@@ -1913,10 +2015,14 @@ impl FrameGraph {
             self.capture_exposure_ev,
             self.preview_exposure_ev,
         );
-        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel)?;
+        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |fraction| {
+            progress(CapturePrepStage::Clouds, fraction);
+        })?;
         // W37: o volume DDGI converge antes das amostras; em modo path tracing não é necessário.
         if !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-            self.prepare_capture_gi(scene, camera, settings, &plan, cancel)?;
+            self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |fraction| {
+                progress(CapturePrepStage::IndirectLight, fraction);
+            })?;
         }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
     }
@@ -1934,6 +2040,20 @@ impl FrameGraph {
         let mut state = self.begin_capture(scene, camera, settings, cancel)?;
         state.samples = seed_samples;
         Ok(state)
+    }
+
+    /// W75: cria em segundo plano, sem renderizar nem convergir, os recursos que **só** a captura
+    /// usa: mapa de sombra no plano `for_capture` e o volume DDGI. O grafo em que isto roda é
+    /// entregue ao job, de modo que a abertura da captura não recompile pipelines nem realoque
+    /// essas texturas. Nenhum quadro da prévia é lido ou reaproveitado aqui; a semente quente do
+    /// repouso (G-repouso) é outro caminho (`begin_capture_with_seed_samples`).
+    pub fn warm_capture_resources(&mut self, settings: &RenderSettings) {
+        let plan = QualityPlan::for_capture(settings);
+        if plan.shadow.cascades > 0 {
+            self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
+        }
+        let gi = self.effective_gi_plan(plan.tier);
+        self.ensure_ddgi(gi.enabled);
     }
 
     /// Uma amostra jitterada do still. A exposição automática mede o EV na primeira amostra e o
@@ -1973,11 +2093,13 @@ impl FrameGraph {
         settings: &RenderSettings,
         plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if self.is_cloud_cache_warm(settings, plan) {
             return Ok(());
         }
-        for _ in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
+        progress(0.0);
+        for frame in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
             if cancel() {
                 return Err(FrameError::Cancelled);
             }
@@ -1998,7 +2120,11 @@ impl FrameGraph {
             if !link.clouds_active() || link.cloud_cache_ready() {
                 break;
             }
+            if (frame + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
+                progress(f64::from(frame + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES));
+            }
         }
+        progress(1.0);
         Ok(())
     }
 
@@ -2518,6 +2644,13 @@ impl FrameGraph {
         if !pos.grade {
             self.post.grade = None;
         }
+        // Nitidez (W76) × upscaler (G-upscale): o RCAS do upscaler já afia em movimento com escala
+        // interna reduzida. O CAS adaptativo só roda quando o render está na resolução de exibição
+        // (repouso, 100 %, captura) — nunca afia duas vezes e opera no tamanho da saída do TAA.
+        let cas_on = pos.sharpen && self.width == self.display_width && self.height == self.display_height;
+        if !cas_on {
+            self.post.sharpen = None;
+        }
         if !pos.dof {
             self.post.dof = None;
         }
@@ -2532,7 +2665,8 @@ impl FrameGraph {
             } else {
                 (self.display_width, self.display_height)
             };
-            self.post.ensure_bloom(&self.gpu.device, &self.gpu.queue, bw, bh, bloom_plan(settings));
+            self.post
+                .ensure_bloom(&self.gpu.device, &self.gpu.queue, bw, bh, bloom_plan_for(settings, interior_day));
         }
         if pos.grade {
             self.post.ensure_grade(
@@ -2542,6 +2676,11 @@ impl FrameGraph {
                 self.display_height,
                 grade_params(settings),
             );
+        }
+        if cas_on {
+            let params = sharpen_params(settings, still).expect("nitidez decidida como ligada");
+            self.post
+                .ensure_sharpen(&self.gpu.device, &self.gpu.queue, self.display_width, self.display_height, params);
         }
         if pos.dof {
             let params = dof_params(settings, plan.tier, [depth_a, depth_b]).expect("DOF decidido como ligado");
@@ -3355,7 +3494,7 @@ impl FrameGraph {
         // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; omitidos quando em path tracing.
         if !pt_ready {
             use render_raster::volumetric::{
-                camera_under_roof, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M, VOLUMETRIC_OUTDOOR_FACTOR,
+                camera_under_roof, density_for_coverage, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M,
             };
             // W59: o painel manda `atmosphere.volumetric` (ausente = ligado com 0,5). A env var continua
             // valendo como sobreposição de teste e substitui a densidade calculada do setting.
@@ -3372,7 +3511,7 @@ impl FrameGraph {
                     .filter(|entity| crate::ground::casts_shadow(&entity.id))
                     .map(|entity| entity.bounds_world),
             );
-            let density = if indoor { base_density } else { base_density * VOLUMETRIC_OUTDOOR_FACTOR };
+            let density = density_for_coverage(base_density, indoor);
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
             let frame = VolumetricUniform {
@@ -3496,20 +3635,40 @@ impl FrameGraph {
             passes.push(PassRun::new("bloom-down", PassStatus::NoOp("bloom desligado")));
             passes.push(PassRun::new("bloom-up", PassStatus::NoOp("bloom desligado")));
         }
-        // sharpen (W14a): o nó é a cadeia do `grade` (nitidez → correção de cor → vinheta) sobre o
-        // HDR linear, antes do tonemap; no neutro não executa e o tonemap lê a cor original.
+        // sharpen (W76/W14a): primeiro o CAS adaptativo sobre a saída do TAA (ficha W76) e depois a
+        // cadeia do `grade` (cor e vinheta), tudo em HDR linear antes do tonemap. Sem os dois, o
+        // tonemap lê a cor original.
+        let cas_view: Option<&wgpu::TextureView> = if cas_on {
+            let target = self.post.sharpen.as_ref().expect("nitidez alocada quando pedida");
+            let PostPass::Sharpen(pass) = &target.pass else {
+                unreachable!("alvo de nitidez com outro passe")
+            };
+            let inputs = SharpenInputs {
+                color: scene_view,
+                velocity: &self.targets.gbuffer_velocity.view,
+            };
+            let outputs = SharpenOutputs { color: &target.view };
+            pass.encode(&mut encoder, &inputs, &outputs);
+            Some(&target.view)
+        } else {
+            None
+        };
+        let grade_input = cas_view.unwrap_or(scene_view);
         let grade_view: Option<&wgpu::TextureView> = if pos.grade {
             let target = self.post.grade.as_ref().expect("grade alocado quando pedido");
             let PostPass::Grade(pass) = &target.pass else {
-                unreachable!("alvo de grade com passe de bloom")
+                unreachable!("alvo de grade com passe de nitidez")
             };
-            pass.encode(&mut encoder, &GradeInputs { color: scene_view }, &GradeOutputs { color: &target.view });
-            passes.push(PassRun::new("sharpen", PassStatus::Executed));
+            pass.encode(&mut encoder, &GradeInputs { color: grade_input }, &GradeOutputs { color: &target.view });
             Some(&target.view)
         } else {
-            passes.push(PassRun::new("sharpen", PassStatus::NoOp("grade neutro: nitidez, cor e vinheta desligados")));
             None
         };
+        if cas_on || pos.grade {
+            passes.push(PassRun::new("sharpen", PassStatus::Executed));
+        } else {
+            passes.push(PassRun::new("sharpen", PassStatus::NoOp("nitidez adaptativa e grade desligadas")));
+        }
         // 9b. exposure (F2.6b): histograma do HDR e multiplicador; a cópia põe o resultado no uniform
         // do tonemap, no mesmo encoder. Manual: NoOp, a exposição já está no uniform (`ToneParams`).
         // Still: o EV do primeiro quadro fica congelado e a cópia é pulada (o uniform já o tem).
@@ -3529,7 +3688,7 @@ impl FrameGraph {
         // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36). Com bloom ligado o uniform
         // soma `bloom·k` ao HDR (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a
         // própria cor (não lida).
-        let color_view = grade_view.unwrap_or(scene_view);
+        let color_view = grade_view.or(cas_view).unwrap_or(scene_view);
         let bloom_view = if bloom_active {
             &self.post.bloom.as_ref().expect("bloom ativo").view
         } else {

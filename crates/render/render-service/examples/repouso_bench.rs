@@ -375,6 +375,7 @@ fn main() {
             graph: Some(graph),
             seed: Some(seed),
         }),
+        None,
     );
     let mut ctrl_d1 = CaptureControl {
         target: CaptureTarget::Fixed(64),
@@ -383,6 +384,7 @@ fn main() {
         deadline_at: None,
         live: &live,
         on_sample: &mut on_sample_d1,
+        on_prepare: &mut |_| {},
     };
     let res_d1 = renderer
         .render_capture(LARGURA, ALTURA, &scene, &cam_parada, &settings, &mut ctrl_d1)
@@ -397,7 +399,7 @@ fn main() {
     );
     let (w_4k, h_4k) = (3_840, 2_160);
     let warm_graph = renderer.take_graph();
-    let mut renderer_4k = GpuStillRenderer::new_with_handoff(clouds_pos_repouso, ev_pos_repouso, Some(CaptureHandoff { graph: warm_graph, seed: None }));
+    let mut renderer_4k = GpuStillRenderer::new_with_handoff(clouds_pos_repouso, ev_pos_repouso, Some(CaptureHandoff { graph: warm_graph, seed: None }), None);
     let t_d2 = Instant::now();
     let mut first_sample_d2 = None;
     let mut on_sample_d2 = |tick: render_service::job::still::CaptureTick| {
@@ -412,6 +414,7 @@ fn main() {
         deadline_at: None,
         live: &live,
         on_sample: &mut on_sample_d2,
+        on_prepare: &mut |_| {},
     };
     let _ = renderer_4k
         .render_capture(w_4k, h_4k, &scene, &cam_parada, &settings, &mut ctrl_d2)

@@ -84,6 +84,21 @@ const MATERIAL_ESPECIAL: Readonly<Record<string, IdAcabamentoMovel>> = {
   mat_ceramica: 'comp_branco',
   mat_preto: 'comp_grafite',
   mat_espelho: 'comp_aluminio',
+  // Decoração (fichas W77a e W77b): ids texturizados do catálogo de materiais extras ganham um acabamento visual
+  // equivalente, porque o 3D de componentes resolve a cor por `resolverMaterialVisualPeca`. O acabamento da instância
+  // (`acabCorpo`) continua mandando por cima.
+  mat_carvalho_claro: 'comp_carvalho',
+  mat_freijo: 'comp_freijo',
+  mat_nogueira: 'comp_nogueira',
+  mat_porcelanato: 'comp_branco',
+  mat_ceramica_revestimento: 'comp_offwhite',
+  mat_tecido_linho: 'comp_offwhite',
+  mat_terracota: 'comp_cobre',
+  mat_areia: 'comp_madeira_clara',
+  mat_azul_petroleo: 'comp_sage',
+  mat_preto_fosco: 'comp_grafite',
+  mat_branco_gelo: 'comp_branco',
+  mat_metal_escovado: 'comp_aluminio',
 };
 
 /** Resolve o material visual de uma peça do componente considerando overrides de instância e material da peça. */

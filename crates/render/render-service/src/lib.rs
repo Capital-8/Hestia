@@ -15,6 +15,8 @@
 pub mod atmosphere_link;
 pub mod banco_previa_medidas;
 pub mod buffer;
+#[cfg(feature = "native")]
+pub mod capture_warmup;
 pub mod ddgi_link;
 pub mod dispatch;
 pub mod frame_graph;

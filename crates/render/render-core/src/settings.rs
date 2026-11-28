@@ -1038,6 +1038,41 @@ impl Default for IdleRefinementSettings {
     }
 }
 
+/// Força padrão da nitidez adaptativa (ficha W76), em `0…1`.
+// spec: ficha W76 §Configuração — força padrão 0,4 no subgrupo "Nitidez".
+pub const SHARPNESS_STRENGTH_DEFAULT: f64 = 0.4;
+/// Teto da força da nitidez adaptativa (ficha W76): 1 = força cheia do CAS.
+// spec: ficha W76 §Configuração — faixa `0…1`.
+pub const SHARPNESS_STRENGTH_MAX: f64 = 1.0;
+
+/// Nitidez adaptativa depois do TAA (ficha W76). Aditiva: ausente = **ligada** com a força padrão
+/// (a prévia de hoje sai mais nítida) e o JSON canônico antigo preservado, sem o bloco.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharpnessSettings {
+    #[serde(default = "de_sharpness_enabled_default")]
+    pub enabled: bool,
+    #[serde(default = "de_sharpness_strength_default")]
+    pub strength: f64,
+}
+
+const fn de_sharpness_enabled_default() -> bool {
+    true
+}
+
+const fn de_sharpness_strength_default() -> f64 {
+    SHARPNESS_STRENGTH_DEFAULT
+}
+
+impl Default for SharpnessSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            strength: SHARPNESS_STRENGTH_DEFAULT,
+        }
+    }
+}
+
 /// Escala mínima de renderização em movimento (% por eixo).
 // spec: ficha G-upscale (2026-11-28) — faixa 50..=100 %.
 pub const MOVING_RENDER_SCALE_MIN: u32 = 50;
@@ -1047,6 +1082,11 @@ pub const MOVING_RENDER_SCALE_MAX: u32 = 100;
 /// Escala padrão de renderização em movimento (% por eixo).
 // spec: ficha G-upscale (2026-11-28) — padrão de 67 % (estilo Enscape).
 pub const MOVING_RENDER_SCALE_DEFAULT: u32 = 67;
+impl SharpnessSettings {
+    fn validate(&self, push: &mut dyn FnMut(&str, String)) {
+        range("quality.sharpness.strength", self.strength, 0.0, SHARPNESS_STRENGTH_MAX, push);
+    }
+}
 
 /// Qualidade (`SCHEMAS §1.1`). `preview`/`temporalAA`/`maxFps` são de sessão; o resto do projeto.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1072,6 +1112,10 @@ pub struct Quality {
     /// Escala interna de renderização em movimento (`50..=100 %`, padrão `67 %`; aditivo `G-upscale`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving_render_scale: Option<u32>,
+    /// Nitidez adaptativa depois do TAA (ficha W76): aditiva, ausente = ligada com força 0,4 e
+    /// hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sharpness: Option<SharpnessSettings>,
 }
 
 impl Default for Quality {
@@ -1088,6 +1132,7 @@ impl Default for Quality {
             edges: None,
             idle_refinement: None,
             moving_render_scale: None,
+            sharpness: None,
         }
     }
 }
@@ -1110,6 +1155,9 @@ impl Quality {
                     format!("movingRenderScale = {scale} fora de {MOVING_RENDER_SCALE_MIN}..={MOVING_RENDER_SCALE_MAX}"),
                 );
             }
+        }
+        if let Some(sharpness) = &self.sharpness {
+            sharpness.validate(push);
         }
     }
 
@@ -1151,6 +1199,18 @@ impl Quality {
         self.moving_render_scale
             .unwrap_or(MOVING_RENDER_SCALE_DEFAULT)
             .clamp(MOVING_RENDER_SCALE_MIN, MOVING_RENDER_SCALE_MAX)
+    }
+
+    /// Nitidez adaptativa ligada? Ausente no projeto/fio = **ligada** (padrão da W76).
+    #[must_use]
+    pub fn sharpness_enabled(&self) -> bool {
+        self.sharpness.as_ref().is_none_or(|sharpness| sharpness.enabled)
+    }
+
+    /// Força efetiva da nitidez (`0…1`); ausente = o padrão de 0,4.
+    #[must_use]
+    pub fn sharpness_strength(&self) -> f64 {
+        self.sharpness.as_ref().map_or(SHARPNESS_STRENGTH_DEFAULT, |sharpness| sharpness.strength)
     }
 }
 
@@ -1607,6 +1667,44 @@ mod tests {
         assert!(partial.quality.idle_refinement_enabled());
         assert_eq!(partial.quality.idle_refinement_max_level(), IdleRefinementLevel::Capture);
         assert_eq!(partial.validate(), Vec::new());
+    }
+
+    /// W76: `quality.sharpness` é aditivo e **ausente = ligado** com a força padrão; o hash de ouro
+    /// continua o mesmo sem o bloco.
+    #[test]
+    fn nitidez_adaptativa_e_aditiva_ligada_por_padrao() {
+        let settings = legacy();
+        assert_eq!(settings.quality.sharpness, None, "ausente no fio");
+        assert!(settings.quality.sharpness_enabled(), "ausente = ligada");
+        assert_eq!(settings.quality.sharpness_strength(), 0.4, "força padrão da ficha W76");
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "sem sharpness o hash de ouro não muda");
+        assert!(settings.to_wire_value()["quality"].get("sharpness").is_none(), "ausente não entra no canônico");
+        assert_eq!(settings.validate(), Vec::new());
+
+        // Bloco presente sem campos usa o padrão do schema: ligado e 0,4.
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["quality"]["sharpness"] = serde_json::json!({});
+        let partial = RenderSettings::from_json_str(&value.to_string()).expect("bloco vazio");
+        assert!(partial.quality.sharpness_enabled());
+        assert_eq!(partial.quality.sharpness_strength(), 0.4);
+        assert_eq!(partial.validate(), Vec::new());
+        assert!(partial.to_canonical_string().contains("\"sharpness\":{\"enabled\":true,\"strength\":0.4}"));
+
+        // Desligar e a força 0,8 sobrevivem ao round-trip e mudam o hash.
+        let mut off: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        off["quality"]["sharpness"] = serde_json::json!({ "enabled": false, "strength": 0.8 });
+        let off = RenderSettings::from_json_str(&off.to_string()).expect("sharpness presente");
+        assert!(!off.quality.sharpness_enabled());
+        assert_eq!(off.quality.sharpness_strength(), 0.8);
+        assert_eq!(off.validate(), Vec::new());
+        assert_ne!(off.settings_hash(), LEGACY_HASH, "sharpness presente muda o hash");
+
+        // Faixa 0…1: 1,5 é recusado sem clamp.
+        let mut out_of_range: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        out_of_range["quality"]["sharpness"] = serde_json::json!({ "enabled": true, "strength": 1.5 });
+        let out_of_range = RenderSettings::from_json_str(&out_of_range.to_string()).expect("decodifica");
+        assert_eq!(out_of_range.quality.sharpness_strength(), 1.5, "não há clamp");
+        assert!(out_of_range.validate().iter().any(|issue| issue.field == "quality.sharpness.strength"));
     }
 
     #[test]

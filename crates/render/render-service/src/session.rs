@@ -619,6 +619,10 @@ fn job_progress_json(event: &JobProgressEvent) -> Value {
     if let Some(samples_done) = event.samples_done {
         value["samplesDone"] = Value::from(samples_done);
     }
+    // W75: etapa da preparação; campo aditivo, ausente nas amostras e no backend antigo.
+    if let Some(stage) = event.stage {
+        value["stage"] = Value::from(stage);
+    }
     value
 }
 
@@ -1069,10 +1073,18 @@ fn dispatch_message(
             let policy = OutputPolicy::new(peer.output_roots.clone());
             let preview_clouds = preview.as_ref().and_then(PreviewRenderer::cloud_snapshot);
             let preview_ev = preview.as_ref().and_then(PreviewRenderer::exposure_ev);
+            // G-repouso: empresta o grafo quente (e a semente acumulada, se câmera/cena/settings
+            // não mudaram) da prévia. W75: sem grafo emprestado, consome o grafo pré-aquecido em
+            // segundo plano (`None` se a thread ainda não terminou: o job cria o grafo na preparação).
             let handoff = preview
                 .as_mut()
                 .and_then(|renderer| renderer.take_capture_handoff(request.output.width, request.output.height));
-            match ActiveJob::start_with_handoff(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev, handoff) {
+            let warm_graph = if handoff.as_ref().is_some_and(|h| h.graph.is_some()) {
+                None
+            } else {
+                preview.as_mut().and_then(PreviewRenderer::take_capture_warmup)
+            };
+            match ActiveJob::start_with_handoff(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev, handoff, warm_graph) {
                 Ok(job) => {
                     peer.known_jobs.insert(request.job_id.clone());
                     peer.job = Some(job);

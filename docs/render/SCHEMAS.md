@@ -192,6 +192,9 @@ canônico (chaves ordenadas, números em forma canônica; ver CONTRATO-CENA §5.
 | `quality.edges` | object | aditivo (ausente = desligado) | — | projeto |
 | `quality.edges.enabled` | boolean | `true` \| `false` | false | projeto |
 | `quality.edges.radiusMm` | number | 0…30 | 5 | projeto |
+| `quality.sharpness` | object | aditivo (ausente = ligado, 0,4) | — | projeto |
+| `quality.sharpness.enabled` | boolean | `true` \| `false` | true | projeto |
+| `quality.sharpness.strength` | number | 0…1 | 0.4 | projeto |
 | `shadows.enabled` | boolean | — | `true` | projeto |
 | `shadows.quality` | enum | `draft` \| `medium` \| `high` \| `ultra` | `high` | projeto |
 | `shadows.sharpness` | number | 0…1 | 0.5 | projeto |

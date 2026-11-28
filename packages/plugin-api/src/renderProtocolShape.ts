@@ -280,7 +280,7 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, pick(raw, ['jobId', 'kind', 'sceneRevision', 'estimatedMs']));
     case 'render.job.progress':
       return withEnvelope(raw, pick(raw, [
-        'jobId', 'phase', 'unit', 'done', 'total', 'fraction', 'etaMs', 'samplesDone',
+        'jobId', 'phase', 'unit', 'done', 'total', 'fraction', 'etaMs', 'samplesDone', 'stage',
         'frame', 'totalFrames', 'face', 'strip',
       ]));
     case 'render.job.done': {

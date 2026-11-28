@@ -284,3 +284,30 @@ describe('Qualidade — subgrupo Refino em repouso (G-repouso / G-pathtrace)', (
     expect(chunk).toContain('value="67"');
   });
 });
+
+describe('Qualidade — subgrupo Nitidez (W76)', () => {
+  const withSharpness = (enabled: boolean, strength: number): string =>
+    html({
+      render: {
+        ...props().render,
+        quality: { ...DEFAULT_PROJECT_RENDER_QUALITY, sharpness: { enabled, strength } },
+      },
+    });
+
+  it('mostra o subgrupo e os dois campos na seção Qualidade', () => {
+    const chunk = sectionOf(withSharpness(true, 0.6), 'quality');
+    expect(chunk).toContain('data-group="sharpness"');
+    expect(chunk).toContain('Nitidez');
+    expect(chunk).toContain('id="rp-sharpness-enabled"');
+    expect(chunk).toContain('id="rp-sharpness-strength"');
+    expect(chunk).toContain('value="0.6"');
+  });
+
+  it('com o efeito desligado a força fica desabilitada com o motivo', () => {
+    const chunk = sectionOf(withSharpness(false, 0.4), 'quality');
+    expect(chunk).toContain('id="rp-sharpness-enabled"');
+    expect(chunk).toContain('Ligue &quot;Nitidez adaptativa&quot; para ajustar a força.');
+    const strength = chunk.slice(chunk.indexOf('id="rp-sharpness-strength"'));
+    expect(strength.slice(0, strength.indexOf('rp-unit')).includes('disabled')).toBe(true);
+  });
+});

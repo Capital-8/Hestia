@@ -398,6 +398,10 @@ pub const DDGI_VIEW_BIAS: f32 = 0.14;
 // spec: ficha W73 §sondas — meia-largura do teste de lado da sonda na composição DDGI (≈ 0,3° de tolerância na
 // tangente): `cos ≤ −EPS` é sonda atrás da face e não contribui; sem ela, o céu externo vazava pela quina.
 pub const DDGI_PROBE_SIDE_EPS: f32 = 0.005;
+// spec: ficha W73 §sondas (rodada 2) — alfa de céu do atlas acima do qual a sonda é externa (a colada ao telhado ou à
+// parede por fora vê ~45–50 %; janela e fundo do cômodo menos). Externa e barrada pela face: peso zero, sem piso de
+// emergência — a cauda `cheb³` dela, normalizada, dominava a quina quando as sondas internas eram rejeitadas.
+pub const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.3;
 // fonte: Majercik et al. (JCGT 2019, DDGI) — histerese temporal estável (96 % histórico, convergência lisa sem manchas nem cintilar).
 pub const DDGI_HYSTERESIS_STEADY: f32 = 0.96;
 // fonte: calibre W37 — histerese rápida (25 % histórico) na troca brusca de horário/luz para adaptar sem apagar o brilho.

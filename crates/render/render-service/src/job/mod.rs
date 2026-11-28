@@ -23,7 +23,10 @@ use crate::atmosphere_link::CloudPreviewSnapshot;
 pub use cancel::{CancelToken, StopToken};
 pub use output::{remove_part, write_png_cancellable, OutputPolicy, OutputTarget};
 pub use state::{JobPhase, JobState, StateError};
-pub use still::{preflight, run_still, run_still_with, CaptureHandoff, CaptureSeed, CaptureTarget, GpuStillRenderer, StillOutcome, StillRenderer};
+pub use still::{
+    preflight, prep_fraction, run_still, run_still_with, CaptureHandoff, CapturePrepTick, CaptureSeed, CaptureTarget, GpuStillRenderer, StillOutcome,
+    StillRenderer,
+};
 
 /// Quadro ao vivo da captura (W35a): acumulado até agora, já reduzido à resolução da prévia.
 /// Trafega **só** no canal da prévia; nunca no protocolo de controle.
@@ -150,6 +153,8 @@ pub struct JobProgressEvent {
     pub total: Option<u64>,
     pub eta_ms: Option<u64>,
     pub samples_done: Option<u64>,
+    /// W75: etapa da preparação (`pipelines`/`clouds`/`gi`); `None` durante as amostras.
+    pub stage: Option<&'static str>,
 }
 
 /// Job em execução (thread própria) e canal de progresso.
@@ -188,11 +193,25 @@ impl ActiveJob {
         cloud_snapshot: Option<CloudPreviewSnapshot>,
         exposure_ev: Option<f32>,
     ) -> Result<Self, StillError> {
-        Self::start_with_handoff(request, scene, policy, cloud_snapshot, exposure_ev, None).map_err(|boxed| boxed.0)
+        Self::start_with_handoff(request, scene, policy, cloud_snapshot, exposure_ev, None, None).map_err(|boxed| boxed.0)
+    }
+
+    /// W75: como [`Self::start_with_preview`], recebendo o grafo pré-aquecido pela sessão (logo
+    /// após a 1ª prévia). `None` mantém o caminho antigo: o job cria o grafo na preparação.
+    pub fn start_with_preview_graph(
+        request: StillRequest,
+        scene: SceneSnapshot,
+        policy: OutputPolicy,
+        cloud_snapshot: Option<CloudPreviewSnapshot>,
+        exposure_ev: Option<f32>,
+        warm_graph: Option<crate::frame_graph::FrameGraph>,
+    ) -> Result<Self, StillError> {
+        Self::start_with_handoff(request, scene, policy, cloud_snapshot, exposure_ev, None, warm_graph).map_err(|boxed| boxed.0)
     }
 
     /// Como [`Self::start_with_preview`], podendo emprestar o `FrameGraph` quente da prévia e o
-    /// acumulado de repouso; em caso de falha prévia ao spawn, devolve o grafo intacto no erro.
+    /// acumulado de repouso (`handoff`) e/ou o grafo pré-aquecido da sessão (`warm_graph`, W75; só
+    /// vale sem `handoff.graph`). Em caso de falha prévia ao spawn, devolve um grafo intacto no erro.
     pub fn start_with_handoff(
         request: StillRequest,
         scene: SceneSnapshot,
@@ -200,9 +219,10 @@ impl ActiveJob {
         cloud_snapshot: Option<CloudPreviewSnapshot>,
         exposure_ev: Option<f32>,
         mut handoff: Option<CaptureHandoff>,
+        warm_graph: Option<crate::frame_graph::FrameGraph>,
     ) -> Result<Self, Box<(StillError, Option<crate::frame_graph::FrameGraph>)>> {
         if let Err(error) = preflight(&request, &policy) {
-            return Err(Box::new((error, handoff.and_then(|h| h.graph))));
+            return Err(Box::new((error, handoff.and_then(|h| h.graph).or(warm_graph))));
         }
         let job_id = request.job_id.clone();
         let re = request.envelope.id.clone();
@@ -216,7 +236,7 @@ impl ActiveJob {
         let worker_job = job_id.clone();
         let spawn_handoff = handoff.take();
         let spawned = std::thread::Builder::new().name(format!("hestia-still-{worker_job}")).spawn(move || {
-            let mut renderer = GpuStillRenderer::new_with_handoff(cloud_snapshot, exposure_ev, spawn_handoff);
+            let mut renderer = GpuStillRenderer::new_with_handoff(cloud_snapshot, exposure_ev, spawn_handoff, warm_graph);
             let outcome = run_still_with(
                 &request,
                 &scene,
@@ -234,6 +254,7 @@ impl ActiveJob {
                         total: state.samples_total(),
                         eta_ms: state.eta_ms(),
                         samples_done: state.samples_done(),
+                        stage: state.stage(),
                     });
                 },
             );

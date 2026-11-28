@@ -85,6 +85,12 @@ fn render(graph: &mut FrameGraph, preview: PreviewQuality, moving: bool) -> Vec<
     settings.quality.preview = preview;
     settings.atmosphere.exposure.auto = false;
     settings.atmosphere.time_of_day = 14.0;
+    // W76: a nitidez adaptativa (ligada por padrão) realça o grão da penumbra; a régua desta
+    // regressão é a do filtro de sombra, então ela fica desligada aqui.
+    settings.quality.sharpness = Some(render_core::settings::SharpnessSettings {
+        enabled: false,
+        strength: f64::from(render_post::params::SHARPEN_STRENGTH_DEFAULT),
+    });
     let mut last = Vec::new();
     for index in 0..24 {
         let angle = if moving { index as f32 * 0.4_f32.to_radians() } else { 0.0 };

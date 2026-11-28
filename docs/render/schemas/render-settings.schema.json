@@ -143,7 +143,8 @@
         "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 },
         "edges": { "$ref": "#/$defs/edges" },
         "idleRefinement": { "$ref": "#/$defs/idleRefinement" },
-        "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 67 }
+        "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 67 },
+        "sharpness": { "$ref": "#/$defs/sharpness" }
       }
     },
     "edges": {
@@ -162,6 +163,15 @@
       "properties": {
         "enabled": { "type": "boolean", "default": true },
         "maxLevel": { "type": "string", "enum": ["preview", "high", "capture", "pathtrace"], "default": "capture" }
+      }
+    },
+    "sharpness": {
+      "type": "object",
+      "description": "Nitidez adaptativa depois do TAA (W76): aditiva; ausente = ligada com força 0,4.",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "strength": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.4 }
       }
     },
     "shadows": {

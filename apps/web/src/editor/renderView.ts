@@ -89,6 +89,8 @@ export interface RenderViewCaptureState {
   samplesDone: number | null;
   totalSamples: number | null;
   etaMs: number | null;
+  /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` nas amostras. */
+  stage: string | null;
   startedAt: number;
   stopRequested: boolean;
 }

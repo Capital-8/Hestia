@@ -1,14 +1,14 @@
 //! Decisão de pós-processamento ligada aos settings do projeto (W14a/W21b).
 //!
 //! Funções **puras** (sem GPU) que traduzem `atmosphere.grade` em [`BloomPlan`], [`GradeParams`] e
-//! no conjunto [`PassesDePos`] de nós que precisam executar, e `lens` em [`DofParams`] /
-//! [`MotionBlurSettings`] (W21b). O `render_once` só aloca textura e grava passe quando a decisão
-//! manda; com todos os controles no neutro nenhum passe de pós além do tonemap roda (a imagem fica
-//! bit a bit a de antes, regra de ouro da W14a/W21b).
+//! `quality.sharpness` em [`SharpenParams`], além do conjunto [`PassesDePos`] de nós que precisam
+//! executar, e `lens` em [`DofParams`] / [`MotionBlurSettings`] (W21b). O `render_once` só aloca
+//! textura e grava passe quando a decisão manda; com todos os controles no neutro nenhum passe de
+//! pós além do tonemap roda (a imagem fica bit a bit a de antes, regra de ouro da W14a/W21b).
 //!
 //! Campos de `RenderSettings` usados (não há campo novo no contrato):
 //! `grade.bloom`, `grade.vignette`, `grade.saturation`, `grade.color_temperature`,
-//! `grade.color_temperature_strength`, `grade.auto_contrast` e
+//! `grade.color_temperature_strength`, `grade.auto_contrast`, `quality.sharpness` (W76) e
 //! `lens.dofEnabled`, `lens.focusDistance`, `lens.aperture`, `lens.motionBlur`.
 
 use render_core::settings::RenderSettings;
@@ -17,6 +17,8 @@ use render_post::bloom::BloomPlan;
 use render_post::dof::DofParams;
 use render_post::grade::GradeParams;
 use render_post::motion_blur::{MotionBlurSettings, MOTION_BLUR_SCREEN_FRACTION};
+use render_post::params::{EXPOSURE_CALIBRATION, EXPOSURE_INTERIOR_APPLIED_EV_LIMIT};
+use render_post::sharpen::SharpenParams;
 
 /// Referência do balanço de branco: a 6500 K o ganho é exatamente `(1,1,1)`.
 // spec: SPEC-COLOR-MANAGEMENT §7.2 item 1 — branco de referência D65 (≈6500 K) no espaço de trabalho linear-sRGB.
@@ -43,6 +45,8 @@ pub struct PassesDePos {
     pub bloom_up: bool,
     /// Cadeia do `grade` no nó `sharpen` (nitidez, correção de cor e vinheta).
     pub grade: bool,
+    /// Nitidez adaptativa (CAS) no nó `sharpen`, antes da grade/tonemap (ficha W76).
+    pub sharpen: bool,
     /// `dof` (profundidade de campo + foco automático).
     pub dof: bool,
     /// `motion-blur` (blur por vetor de velocidade).
@@ -57,6 +61,7 @@ impl PassesDePos {
             bloom_down: false,
             bloom_up: false,
             grade: false,
+            sharpen: false,
             dof: false,
             motion_blur: false,
         }
@@ -67,8 +72,8 @@ impl PassesDePos {
 ///
 /// - Bloom: ligado quando `grade.bloom > 0` (peso da composição `c + bloom·k` no tonemap).
 /// - Grade: ligado quando a [`GradeParams`] derivada difere do neutro (saturação, temperatura com
-///   força, auto-contraste ou vinheta). Nitidez não tem campo em `RenderSettings`, então fica em
-///   `k = 0` (o passe de nitidez nunca roda sozinho nesta ficha).
+///   força, auto-contraste ou vinheta). A nitidez do `grade` fica em `k = 0`: o afiamento do nó é a
+///   nitidez adaptativa (`sharpen`, ficha W76).
 /// - DOF: `lens.dofEnabled` com abertura positiva e preset diferente de `draft` (a §7.2 desliga
 ///   `r_dof` no draft); o preset `capture` usa a amostragem máxima disponível.
 /// - Motion blur: `lens.motionBlur > 0` (escala global `r_motionblur` da §4.4).
@@ -79,9 +84,21 @@ pub fn passes_de_pos(settings: &RenderSettings, tier: Tier) -> PassesDePos {
         bloom_down: bloom,
         bloom_up: bloom,
         grade: grade_params(settings) != GradeParams::neutral(),
+        sharpen: settings.quality.sharpness_enabled() && settings.quality.sharpness_strength() > 0.0,
         dof: dof_active(settings, tier),
         motion_blur: motion_blur_active(settings),
     }
+}
+
+/// Parâmetros da nitidez adaptativa do nó `sharpen` (ficha W76); `None` quando desligada ou com
+/// força 0. `still = true` (captura) fixa a força "parado" no uniform.
+#[must_use]
+pub fn sharpen_params(settings: &RenderSettings, still: bool) -> Option<SharpenParams> {
+    if !settings.quality.sharpness_enabled() {
+        return None;
+    }
+    let params = SharpenParams::new(settings.quality.sharpness_strength() as f32, !still);
+    params.enabled().then_some(params)
 }
 
 /// `true` quando o DOF deve executar: lente com `dofEnabled`, abertura positiva e preset ≠ draft.
@@ -140,10 +157,62 @@ pub fn motion_blur_settings(settings: &RenderSettings) -> Option<MotionBlurSetti
     })
 }
 
+/// Luminância **exposta** (depois do ganho de exposição do tonemap) onde o realce começa no bloom.
+///
+/// W74: o limiar 0 anterior fazia TODO pixel entrar no bloom; perto da janela o halo do céu lavava a
+/// parede (o véu branco). `1,0` é o branco do espaço exposto; o limiar do HDR pré-exposição é este
+/// valor dividido pelo ganho `1/(1,2·2^EV)` do tonemap.
+// spec: ficha W74 §véu — limiar de realce em luminância exposta, não no HDR cru nem no LDR.
+pub const BLOOM_HIGHLIGHT_LEVEL: f32 = 1.0;
+
+/// Janela do limiar suave do bloom, como fração do limiar (smoothstep); 0 seria degrau.
+// spec: ficha W74 §véu — rampa de meio limiar para o realce não cintilar na parede.
+pub const BLOOM_HIGHLIGHT_KNEE_FRACTION: f32 = 0.5;
+
+/// Fator de intensidade do bloom num interior fechado de dia (W74).
+// spec: ficha W74 §véu — o peso do painel (`grade.bloom`) é reduzido à metade no interior.
+pub const BLOOM_INDOOR_INTENSITY_FACTOR: f32 = 0.5;
+
 /// Plano do bloom do projeto (`grade.bloom` vira o peso; o resto são os padrões do módulo).
 #[must_use]
 pub fn bloom_plan(settings: &RenderSettings) -> BloomPlan {
-    BloomPlan::from_settings(settings)
+    bloom_plan_for(settings, false)
+}
+
+/// Limiar do HDR pré-exposição correspondente a [`BLOOM_HIGHLIGHT_LEVEL`] no EV dado.
+///
+/// O tonemap multiplica o HDR por `1/(EXPOSURE_CALIBRATION·2^EV)` (`SPEC-POST-AA-LENTE §9.3`); logo
+/// o valor de HDR que chega a `1,0` exposto é `EXPOSURE_CALIBRATION·2^EV`. EV não finito cai no
+/// limiar de EV 0 (sem bloom absurdo).
+#[must_use]
+pub fn bloom_threshold_for_ev(exposure_ev: f32) -> f32 {
+    let ev = if exposure_ev.is_finite() { exposure_ev } else { 0.0 };
+    EXPOSURE_CALIBRATION * BLOOM_HIGHLIGHT_LEVEL * ev.exp2()
+}
+
+/// Plano do bloom com o limiar de realce e a moderação de interior (W74).
+///
+/// O bloom é somado ao HDR **antes** da exposição (`SPEC-POST-AA-LENTE §2.4`); o limiar em
+/// luminância escolhe só o que já é realce (céu, sol, emissivos) e deixa as paredes difusas de fora.
+/// Num interior fechado de dia (W66/W70, teto aplicado de 4,5 EV) o limiar sobe para `1,2·2^4,5` e o
+/// peso cai à metade, para o halo da janela não lavar a parede ao lado.
+#[must_use]
+pub fn bloom_plan_for(settings: &RenderSettings, interior_day: bool) -> BloomPlan {
+    let exposure_ev = if interior_day {
+        EXPOSURE_INTERIOR_APPLIED_EV_LIMIT
+    } else {
+        settings.atmosphere.exposure.ev as f32
+    };
+    let threshold = bloom_threshold_for_ev(exposure_ev);
+    let mut plan = BloomPlan {
+        threshold,
+        knee: threshold * BLOOM_HIGHLIGHT_KNEE_FRACTION,
+        ..BloomPlan::from_settings(settings)
+    };
+    if interior_day {
+        plan.intensity *= BLOOM_INDOOR_INTENSITY_FACTOR;
+    }
+    plan
 }
 
 /// Parâmetros da grade derivados do painel. No neutro devolve [`GradeParams::neutral`] bit a bit,
@@ -217,6 +286,12 @@ mod tests {
         settings.atmosphere.grade.color_temperature = 6500.0;
         settings.atmosphere.grade.color_temperature_strength = 0.0;
         settings.atmosphere.grade.auto_contrast = false;
+        // W76: a nitidez adaptativa nasce **ligada**; o neutro dos testes de pós a desliga para
+        // continuar significando "nenhum passe além do tonemap".
+        settings.quality.sharpness = Some(render_core::settings::SharpnessSettings {
+            enabled: false,
+            strength: f64::from(render_post::params::SHARPEN_STRENGTH_DEFAULT),
+        });
         settings
     }
 
@@ -249,6 +324,33 @@ mod tests {
         // O peso da composição é literalmente o do painel.
         let tone = render_post::ToneParams::from_settings(&settings);
         assert_eq!(tone.bloom, [0.5, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn w74_bloom_so_pega_realce_e_metade_do_peso_no_interior() {
+        // Painel 0,1 (default): exterior mantém 0,1; interior de dia cai para 0,05.
+        let mut settings = settings_neutro();
+        settings.atmosphere.grade.bloom = 0.1;
+        // Exterior com EV 0: HDR que chega a 1,0 exposto = 1,2·2^0 = 1,2; knee = 0,6.
+        let externo = bloom_plan_for(&settings, false);
+        assert!((externo.threshold - 1.2).abs() < 1e-6, "limiar = {}", externo.threshold);
+        assert!((externo.knee - 0.6).abs() < 1e-6, "knee = {}", externo.knee);
+        assert!((externo.intensity - 0.1).abs() < 1e-9);
+        // Interior de dia (W70): 1,2·2^4,5 = 27,1529; knee = 13,57645; peso à metade.
+        let interno = bloom_plan_for(&settings, true);
+        assert!((interno.threshold - 27.152_9).abs() < 1e-3, "limiar = {}", interno.threshold);
+        assert!((interno.knee - 13.576_45).abs() < 1e-3, "knee = {}", interno.knee);
+        assert!((interno.intensity - 0.05).abs() < 1e-9, "k = {}", interno.intensity);
+
+        // Critério de luminância: parede difusa do interior (20 cd/m²) fica fora (peso 0); céu/janela
+        // (300 cd/m²) entra inteiro (peso 1); realce quente na rampa (32,808) fica entre 0 e 1.
+        use render_post::bloom_cpu::{luma, threshold_weight};
+        assert_eq!(threshold_weight(luma([20.0, 20.0, 20.0]), interno.threshold, interno.knee), 0.0);
+        assert_eq!(threshold_weight(luma([300.0, 300.0, 300.0]), interno.threshold, interno.knee), 1.0);
+        let quente = threshold_weight(luma([50.0, 30.0, 10.0]), interno.threshold, interno.knee);
+        assert!(quente > 0.0 && quente < 1.0, "peso = {quente}");
+        // EV fora da faixa finita não gera limiar NaN: cai no limiar de EV 0.
+        assert!((bloom_threshold_for_ev(f32::NAN) - 1.2).abs() < 1e-6);
     }
 
     #[test]
@@ -381,6 +483,34 @@ mod tests {
         for channel in 0..3 {
             assert!((half[channel] - 0.5 * (warm[channel] + 1.0)).abs() < 1e-6, "{half:?}");
         }
+    }
+
+    #[test]
+    fn nitidez_adaptativa_nasce_ligada_sem_ligar_a_grade() {
+        // W76: o padrão do contrato é ligado com 0,4; a captura fixa a força "parado" (w = 0).
+        let settings = RenderSettings::default();
+        let passes = passes_de_pos(&settings, Tier::Medium);
+        assert!(passes.sharpen, "padrão ligado");
+        assert!(!passes.grade, "o CAS não é a grade de cor (saturação/vinheta)");
+        let preview = sharpen_params(&settings, false).expect("ligada na prévia");
+        assert_eq!(preview.strength, [0.4, 0.75, 1.0, 1.0]);
+        let still = sharpen_params(&settings, true).expect("ligada na captura");
+        assert_eq!(still.strength, [0.4, 0.75, 1.0, 0.0], "captura usa a força parado");
+
+        // Desligar ou força 0 remove o nó.
+        let mut off = RenderSettings::default();
+        off.quality.sharpness = Some(render_core::settings::SharpnessSettings { enabled: false, strength: 0.4 });
+        assert!(!passes_de_pos(&off, Tier::Medium).sharpen);
+        assert_eq!(sharpen_params(&off, false), None);
+        let mut zero = RenderSettings::default();
+        zero.quality.sharpness = Some(render_core::settings::SharpnessSettings { enabled: true, strength: 0.0 });
+        assert!(!passes_de_pos(&zero, Tier::Medium).sharpen);
+        assert_eq!(sharpen_params(&zero, false), None);
+
+        // A força do painel chega ao uniform sem escala.
+        let mut strong = RenderSettings::default();
+        strong.quality.sharpness = Some(render_core::settings::SharpnessSettings { enabled: true, strength: 0.9 });
+        assert_eq!(sharpen_params(&strong, false).expect("ligada").strength, [0.9, 0.75, 1.0, 1.0]);
     }
 
     #[test]

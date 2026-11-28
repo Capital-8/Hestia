@@ -181,8 +181,8 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     expect(markup).toContain('data-section="camera" data-enabled="true"');
     // W20b: a seção Céu e atmosfera saiu do anúncio F3 e agora está habilitada.
     expect(markup).toContain('data-section="atmosphere" data-enabled="true"');
-    expect(markup).toContain('Iluminação — F3');
-    expect(markup).toContain('Texturas e materiais — F2');
+    expect(markup).toContain('data-section="lighting" data-enabled="true"');
+    expect(markup).toContain('data-section="textures" data-enabled="true"');
   });
 
   it('a seção de saída isola o aviso acima de 32 MP sem bloquear o valor', () => {

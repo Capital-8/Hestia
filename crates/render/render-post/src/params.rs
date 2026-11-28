@@ -208,6 +208,28 @@ const UPSCALE_DIM_EPS_PX: f32 = 0.5;
 // spec: SPEC-POST-AA-LENTE §5.2 — fator 0,5 entre coordenada NDC e texels.
 const UPSCALE_NDC_HALF: f32 = 0.5;
 
+/// Força padrão da nitidez adaptativa (Render › Qualidade › Nitidez).
+// spec: ficha W76 §Configuração — força padrão 0,4 na faixa 0…1.
+pub const SHARPEN_STRENGTH_DEFAULT: f32 = 0.4;
+/// Fator da força com a câmera parada: 75 % da força do painel (o histórico do TAA está cheio).
+// spec: ficha W76 §força — força menor parado.
+pub const SHARPEN_STILL_FACTOR: f32 = 0.75;
+/// Fator da força em movimento rápido (α do TAA no teto): força cheia do painel.
+// spec: ficha W76 §força — força maior em movimento (histórico do TAA com peso menor).
+pub const SHARPEN_MOTION_FACTOR: f32 = 1.0;
+/// Piso de contraste relativo local (2 %): abaixo dele o afiamento é zero (ruído/chapado).
+// spec: ficha W76 §força — nunca afiar ruído/serrilhado: limite por contraste local.
+pub const SHARPEN_NOISE_FLOOR: f32 = 0.02;
+/// Divisor do pico do CAS com a força no mínimo (publicado: `mix(8, 5, força)`).
+// spec: AMD FidelityFX CAS (algoritmo público) — pico = −1/mix(8, 5, força).
+pub const SHARPEN_CAS_PEAK_WEAK: f32 = 8.0;
+/// Divisor do pico do CAS com a força no máximo (peso maior e afiamento mais forte).
+// spec: AMD FidelityFX CAS (algoritmo público) — pico = −1/mix(8, 5, força).
+pub const SHARPEN_CAS_PEAK_STRONG: f32 = 5.0;
+/// Guarda do divisor do contraste local na generalização HDR (evita divisão por zero em preto).
+// spec: ficha W76 §força — `mn/mx` do CAS estendido ao HDR (mx pode passar de 1).
+pub const SHARPEN_SIGNAL_EPS: f32 = 1e-6;
+
 /// Uniform do passe `taa` (144 B = 5 × vec4 + mat4, `std140`-compatível).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]

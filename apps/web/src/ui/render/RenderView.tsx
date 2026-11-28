@@ -15,6 +15,7 @@ import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_OUTPUT,
+  DEFAULT_RENDER_SHARPNESS,
   RENDER_DESKTOP_LIMITS,
   localizacaoNaoDefinida,
   renderBlockStatus,
@@ -259,6 +260,14 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
       const idle = renderOf(editor.project).quality.idleRefinement;
       if (idle && (idle.enabled !== DEFAULT_RENDER_IDLE_REFINEMENT.enabled || idle.maxLevel !== DEFAULT_RENDER_IDLE_REFINEMENT.maxLevel)) {
         editor.store.exec({ type: 'setRender', patch: { quality: { idleRefinement: { ...DEFAULT_RENDER_IDLE_REFINEMENT } } } }, 'rv_panel_title');
+      }
+      // W76: o ↺ também restaura a nitidez adaptativa; ausente já é o padrão (ligada/0,4).
+      const sharpness = renderOf(editor.project).quality.sharpness;
+      if (
+        sharpness &&
+        (sharpness.enabled !== DEFAULT_RENDER_SHARPNESS.enabled || sharpness.strength !== DEFAULT_RENDER_SHARPNESS.strength)
+      ) {
+        editor.store.exec({ type: 'setRender', patch: { quality: { sharpness: { ...DEFAULT_RENDER_SHARPNESS } } } }, 'rv_panel_title');
       }
       integracao.atualizarSettings();
       return;

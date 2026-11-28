@@ -62,6 +62,8 @@ export interface ProgressoVisivel {
   samplesDone: number | null;
   doneUnits: number | null;
   totalUnits: number | null;
+  /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` durante as amostras. */
+  stage: string | null;
 }
 
 function calcularProgresso(msg: JobProgressMsg, anterior: ProgressoVisivel | null): ProgressoVisivel | null {
@@ -93,6 +95,8 @@ function calcularProgresso(msg: JobProgressMsg, anterior: ProgressoVisivel | nul
     samplesDone: typeof msg.samplesDone === 'number' ? msg.samplesDone : (anterior?.samplesDone ?? null),
     doneUnits: typeof msg.done === 'number' ? msg.done : (anterior?.doneUnits ?? null),
     totalUnits: typeof msg.total === 'number' ? msg.total : (anterior?.totalUnits ?? null),
+    // W75: a etapa vem só enquanto o backend prepara; o 1º evento de amostra a limpa.
+    stage: typeof msg.stage === 'string' && msg.stage.length > 0 ? msg.stage : null,
   };
 }
 
@@ -112,11 +116,14 @@ export class RastreadorProgresso {
       this.ultimoAvisoEm = agora;
       return true;
     }
+    // W75: trocar de etapa (pipelines → nuvens → luz indireta) é mudança visível mesmo com a
+    // mesma fração; as demais repetições/regressões continuam sem redesenhar.
+    const mudouEtapa = proximo.stage !== this.visivel.stage;
     // Mesma fase com fração que não avançou é repetição/regressão: não redesenha.
-    if (proximo.phase === this.visivel.phase && proximo.fraction <= this.visivel.fraction) return false;
+    if (!mudouEtapa && proximo.phase === this.visivel.phase && proximo.fraction <= this.visivel.fraction) return false;
     if (proximo.fraction < this.visivel.fraction) return false;
     this.visivel = proximo;
-    if (proximo.phase !== 'done' && agora - this.ultimoAvisoEm < this.intervaloMs) return false;
+    if (proximo.phase !== 'done' && !mudouEtapa && agora - this.ultimoAvisoEm < this.intervaloMs) return false;
     this.ultimoAvisoEm = agora;
     return true;
   }
