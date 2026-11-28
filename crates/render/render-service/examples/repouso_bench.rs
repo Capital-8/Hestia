@@ -111,28 +111,24 @@ fn main() {
     let camera_base: Camera = serde_json::from_value(camera_json.get("camera").cloned().unwrap_or(camera_json)).expect("camera");
     scene.camera = camera_base;
 
-    // 0. Referência still (QualityPlan::for_capture) no mesmo tamanho 1280x720.
-    let mut graph_ref = FrameGraph::new(LARGURA, ALTURA).expect("GPU referência");
-    println!("repouso_bench: adaptador = {} ({})", graph_ref.adapter().name, graph_ref.adapter().backend);
-    let captura = graph_ref.run_capture_frame(&scene, &camera_base, &settings).expect("captura still");
-    render_post::write_png_atomic_srgb_overwriting(&pasta_saida.join("captura.png"), captura.width, captura.height, &captura.pixels)
-        .expect("salvar captura.png");
-    println!(
-        "captura still: {}x{}, lum={:.1}/255 ev={:?}",
-        captura.width,
-        captura.height,
-        luminancia_media(&captura.pixels),
-        captura.stats.exposure_ev
-    );
-    drop(graph_ref);
-
-    // 1. Prévia em movimento (120 quadros com adaptativa + W60).
+    // 0. Primeiro aquece prévia em movimento + pose parada base para capturar o EV real da W65.
     let base_geo = Geometry::with_format(LARGURA, ALTURA, Geometry::preview_1080p().format, Geometry::preview_1080p().color_space).expect("geometria");
     let mut graph = FrameGraph::new(LARGURA, ALTURA).expect("GPU prévia");
+    println!("repouso_bench: adaptador = {} ({})", graph.adapter().name, graph.adapter().backend);
     let mut adaptive = AdaptivePreview::new(base_geo);
     let mut orcamento = ControladorOrcamento::novo();
     let mut repouso = RefinoRepouso::novo();
     let cfg = RefinoConfig::from_quality(&settings.quality);
+
+    // Aquece 60 quadros na pose base para estabilizar nuvens/DDGI/EV antes do comparativo W65.
+    for _ in 0..60 {
+        let _ = graph
+            .run_preview_frame_com_repouso(&scene, &camera_base, &settings, Economia::CHEIO, &PlanoRepouso::inativo())
+            .expect("aquecimento inicial EV");
+        let _ = esperar_readback(&mut graph);
+    }
+
+    // 1. Prévia em movimento (120 quadros com adaptativa + W60).
 
     let mut now_ms = 0_u64;
     let mut tamanho_atual = (LARGURA, ALTURA);
@@ -214,12 +210,23 @@ fn main() {
     }
     if let Some(ref px) = base_pixels {
         render_post::write_png_atomic_srgb_overwriting(&pasta_saida.join("previa_base.png"), LARGURA, ALTURA, px).expect("salvar previa_base.png");
-        println!(
-            "(b0) previa_base.png (prévia normal 1280x720): MAE_RGB={:.2}/255 lum={:.1}/255",
-            mae_rgb(px, &captura.pixels),
-            luminancia_media(px)
-        );
     }
+    // Referência still W65 no instante em que a prévia para (testando também no mesmo grafo depois de convergir).
+    let preview_ev = graph.preview_exposure_ev();
+    let preview_clouds = graph.cloud_preview_snapshot();
+    let mut graph_ref = FrameGraph::new(LARGURA, ALTURA).expect("GPU referência");
+    graph_ref.set_capture_exposure_ev(preview_ev);
+    graph_ref.set_capture_cloud_snapshot(preview_clouds);
+    let t_cold_cap = Instant::now();
+    let captura_pre = graph_ref.run_capture_frame(&scene, &cam_parada, &settings).expect("captura still");
+    let cold_cap_ms = t_cold_cap.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "captura still fria inicial ({cold_cap_ms:.1} ms): {}x{}, lum={:.1}/255 ev={:?} (previa_ev={preview_ev:?})",
+        captura_pre.width,
+        captura_pre.height,
+        luminancia_media(&captura_pre.pixels),
+        captura_pre.stats.exposure_ev
+    );
 
     let inicio_repouso_ms = now_ms + PASSO_TICK_MS;
     let _ = repouso.observar(inicio_repouso_ms, true, &cfg);
@@ -228,7 +235,23 @@ fn main() {
         .expect("pose parada inicial");
     let _ = esperar_readback(&mut graph);
 
+    struct MarcoSalvo {
+        alvo_ms: u64,
+        arquivo: &'static str,
+        estagio: u8,
+        amostra: u32,
+        ev: Option<f64>,
+        frame_ms: f64,
+        pixels: Vec<u8>,
+    }
     let mut marco_idx = 0usize;
+    let mut ultimo_estagio4_pixels: Option<Vec<u8>> = None;
+    let mut ultimo_estagio4_amostras = 0_u32;
+    let mut marcos_salvos: Vec<MarcoSalvo> = Vec::new();
+    let mut ultimo_ready: Option<ReadbackFrame> = None;
+    let mut ultimo_frame_ms = 0.0_f64;
+    let mut ultima_ev: Option<f64> = None;
+    let mut stage4_frame_ms = Vec::new();
     for step in 1_u64..=320 {
         let decorrido_ms = step * PASSO_TICK_MS;
         let tick_ms = inicio_repouso_ms + decorrido_ms;
@@ -238,32 +261,172 @@ fn main() {
             graph.resize(LARGURA, ALTURA);
             tamanho_atual = (LARGURA, ALTURA);
         }
-        let econ = plano.economia_override.unwrap_or(Economia::CHEIO);
-        let frame = graph
-            .run_preview_frame_com_repouso(&scene, &cam_parada, &settings, econ, &plano)
-            .expect("quadro repouso");
-        repouso.registrar_quadro_submetido();
-        let ready = esperar_readback(&mut graph);
+        if !plano.concluido {
+            let econ = plano.economia_override.unwrap_or(Economia::CHEIO);
+            let t_f = Instant::now();
+            let frame = graph
+                .run_preview_frame_com_repouso(&scene, &cam_parada, &settings, econ, &plano)
+                .expect("quadro repouso");
+            repouso.registrar_quadro_submetido();
+            let ready = esperar_readback(&mut graph);
+            let frame_ms = t_f.elapsed().as_secs_f64() * 1000.0;
+            ultimo_frame_ms = frame_ms;
+            ultima_ev = frame.stats.exposure_ev;
+            if plano.estagio == EstagioRepouso::RefinoCaptura {
+                stage4_frame_ms.push(frame_ms);
+                ultimo_estagio4_pixels = Some(ready.pixels.clone());
+                ultimo_estagio4_amostras = plano.amostra_indice.saturating_add(1);
+            }
+            ultimo_ready = Some(ready);
+        }
 
         while marco_idx < marcos.len() && decorrido_ms >= marcos[marco_idx].0 {
-            let (alvo_ms, arquivo) = marcos[marco_idx];
-            render_post::write_png_atomic_srgb_overwriting(&pasta_saida.join(arquivo), ready.width, ready.height, &ready.pixels).expect("salvar marco png");
-            let mae = mae_rgb(&ready.pixels, &captura.pixels);
-            let lum = luminancia_media(&ready.pixels);
-            println!(
-                "(b) {arquivo} (t={alvo_ms} ms, estagio={}, amostra={}, ev={:?}): MAE_RGB={mae:.2}/255 lum={lum:.1}/255",
-                plano.estagio.nivel(),
-                plano.amostra_indice,
-                frame.stats.exposure_ev
-            );
+            if let Some(ref ready) = ultimo_ready {
+                let (alvo_ms, arquivo) = marcos[marco_idx];
+                render_post::write_png_atomic_srgb_overwriting(&pasta_saida.join(arquivo), ready.width, ready.height, &ready.pixels).expect("salvar marco png");
+                marcos_salvos.push(MarcoSalvo {
+                    alvo_ms,
+                    arquivo,
+                    estagio: plano.estagio.nivel(),
+                    amostra: ultimo_estagio4_amostras.max(plano.amostra_indice),
+                    ev: ultima_ev,
+                    frame_ms: ultimo_frame_ms,
+                    pixels: ready.pixels.clone(),
+                });
+            }
             marco_idx += 1;
         }
         if plano.concluido && marco_idx >= marcos.len() {
             break;
         }
     }
+    if let Some(med_s4) = mediana(&stage4_frame_ms) {
+        println!(
+            "(b+) Estágio 4 frame_ms mediana={med_s4:.2} ms (razão sobre movimento={:.2}x)",
+            med_s4 / med_mov.max(0.01)
+        );
+    }
 
-    // 3. Retomada de movimento imediata após um quadro caro de estágio 4 sem bloquear esperando GPU.
+    // Referência canônica do clique em Capturar (G-repouso-2): mesmo grafo quente (DDGI/nuvens/EV já
+    // convergidos no repouso), como ocorre no app via `CaptureHandoff`; também registra `captura_fria`.
+    let clouds_pos_repouso = graph.cloud_preview_snapshot();
+    let ev_pos_repouso = graph.preview_exposure_ev();
+    graph.set_capture_exposure_ev(ev_pos_repouso);
+    graph.set_capture_cloud_snapshot(clouds_pos_repouso);
+    let cap_plan = render_core::QualityPlan::for_capture(&settings);
+    let clouds_warm = graph.is_cloud_cache_warm(&settings, &cap_plan);
+    let t_same = Instant::now();
+    let captura = graph
+        .run_capture_frame(&scene, &cam_parada, &settings)
+        .expect("captura ref no instante do clique");
+    let cap_same_ms = t_same.elapsed().as_secs_f64() * 1000.0;
+    render_post::write_png_atomic_srgb_overwriting(&pasta_saida.join("captura.png"), captura.width, captura.height, &captura.pixels)
+        .expect("salvar captura.png");
+    println!(
+        "captura still no clique ({cap_same_ms:.1} ms, clouds_warm={clouds_warm}): lum={:.1}/255 ev={:?} | mae_vs_fria_inicial={:.2}/255",
+        luminancia_media(&captura.pixels),
+        captura.stats.exposure_ev,
+        mae_rgb(&captura.pixels, &captura_pre.pixels),
+    );
+    drop(graph_ref);
+
+    if let Some(ref px) = base_pixels {
+        println!(
+            "(b0) previa_base.png (prévia normal 1280x720): MAE_RGB={:.2}/255 lum={:.1}/255",
+            mae_rgb(px, &captura.pixels),
+            luminancia_media(px)
+        );
+    }
+    for marco in &marcos_salvos {
+        let mae = mae_rgb(&marco.pixels, &captura.pixels);
+        let lum = luminancia_media(&marco.pixels);
+        println!(
+            "(b) {} (t={} ms, estagio={}, amostra={}, ev={:?}, frame_ms={:.2}): MAE_RGB={mae:.2}/255 lum={lum:.1}/255",
+            marco.arquivo, marco.alvo_ms, marco.estagio, marco.amostra, marco.ev, marco.frame_ms
+        );
+    }
+
+    // 3. Captura instantânea direto do repouso convergido (cenário real do usuário clicando Capturar enquanto está parado).
+    use render_service::job::{
+        still::{CaptureControl, CaptureHandoff, CaptureSeed, CaptureTarget, GpuStillRenderer, StillRenderer},
+        CancelToken, LiveOutput, StopToken,
+    };
+    let seed_pixels = ultimo_estagio4_pixels.unwrap_or_else(|| vec![0; (LARGURA as usize) * (ALTURA as usize) * 4]);
+    let seed = CaptureSeed {
+        width: LARGURA,
+        height: ALTURA,
+        samples: ultimo_estagio4_amostras.max(1),
+        pixels: seed_pixels,
+    };
+    let cancel = CancelToken::new();
+    let stop = StopToken::new();
+    let live = LiveOutput::default();
+    let t_d1 = Instant::now();
+    let mut first_sample_d1 = None;
+    let mut on_sample_d1 = |tick: render_service::job::still::CaptureTick| {
+        if first_sample_d1.is_none() && tick.samples_done >= 1 {
+            first_sample_d1 = Some(t_d1.elapsed().as_secs_f64() * 1000.0);
+        }
+    };
+    let mut renderer = GpuStillRenderer::new_with_handoff(
+        clouds_pos_repouso,
+        ev_pos_repouso,
+        Some(CaptureHandoff {
+            graph: Some(graph),
+            seed: Some(seed),
+        }),
+    );
+    let mut ctrl_d1 = CaptureControl {
+        target: CaptureTarget::Fixed(64),
+        cancel: &cancel,
+        stop: &stop,
+        deadline_at: None,
+        live: &live,
+        on_sample: &mut on_sample_d1,
+    };
+    let res_d1 = renderer
+        .render_capture(LARGURA, ALTURA, &scene, &cam_parada, &settings, &mut ctrl_d1)
+        .expect("captura d1");
+    let total_d1_ms = t_d1.elapsed().as_secs_f64() * 1000.0;
+    println!(
+        "(d1) Captura quente mesma res ({}x{}, 64a): 1a_amostra={:.1} ms, total={total_d1_ms:.1} ms, mae={:.2}/255",
+        res_d1.width,
+        res_d1.height,
+        first_sample_d1.unwrap_or(total_d1_ms),
+        mae_rgb(&res_d1.pixels, &captura.pixels)
+    );
+    let (w_4k, h_4k) = (3_840, 2_160);
+    let warm_graph = renderer.take_graph();
+    let mut renderer_4k = GpuStillRenderer::new_with_handoff(clouds_pos_repouso, ev_pos_repouso, Some(CaptureHandoff { graph: warm_graph, seed: None }));
+    let t_d2 = Instant::now();
+    let mut first_sample_d2 = None;
+    let mut on_sample_d2 = |tick: render_service::job::still::CaptureTick| {
+        if first_sample_d2.is_none() && tick.samples_done >= 1 {
+            first_sample_d2 = Some(t_d2.elapsed().as_secs_f64() * 1000.0);
+        }
+    };
+    let mut ctrl_d2 = CaptureControl {
+        target: CaptureTarget::Fixed(4),
+        cancel: &cancel,
+        stop: &stop,
+        deadline_at: None,
+        live: &live,
+        on_sample: &mut on_sample_d2,
+    };
+    let _ = renderer_4k
+        .render_capture(w_4k, h_4k, &scene, &cam_parada, &settings, &mut ctrl_d2)
+        .expect("captura 4K quente");
+    let four_ms = t_d2.elapsed().as_secs_f64() * 1000.0;
+    let first_4k_ms = first_sample_d2.unwrap_or(four_ms);
+    let est_64_4k_ms = first_4k_ms + (four_ms - first_4k_ms) * (63.0 / 3.0);
+    println!(
+        "(d2) Captura quente 4K ({}x{}): clique->1a_amostra={first_4k_ms:.1} ms, 4a={four_ms:.1} ms, est_64a={est_64_4k_ms:.0} ms",
+        w_4k, h_4k
+    );
+    let mut graph = renderer_4k.take_graph().expect("devolve grafo quente");
+    graph.resize(LARGURA, ALTURA);
+
+    // 4. Retomada de movimento imediata após um quadro caro de estágio 4 sem bloquear esperando GPU.
     let tick_estagio4 = inicio_repouso_ms + 5_500;
     let acao_est4 = repouso.observar(tick_estagio4, false, &cfg);
     assert_eq!(acao_est4.estagio, EstagioRepouso::RefinoCaptura);

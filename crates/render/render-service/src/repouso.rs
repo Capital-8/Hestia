@@ -21,8 +21,10 @@ pub const REFINO_ESTAGIO_2_MS: u64 = 750;
 // fonte: ficha G-repouso — degrau alto em 1,5 s.
 pub const REFINO_ESTAGIO_3_MS: u64 = 1_500;
 /// Tempo parado para subir ao estágio 4: aproximação do `QualityPlan::for_capture` (ms).
-// fonte: ficha G-repouso — degrau de captura em 3,0 s.
-pub const REFINO_ESTAGIO_4_MS: u64 = 3_000;
+/// Começa em `2,25 s` para que, ao atingir a marca de `3,0 s`, já existam dezenas de amostras
+/// limpas acumuladas no estágio final (convergência monotônica `0,25 s → 1 s → 3 s → 5 s`).
+// fonte: ficha G-repouso-2 — entrada antecipada no degrau de captura após Stage 3 aquecer nuvens/DDGI.
+pub const REFINO_ESTAGIO_4_MS: u64 = 2_250;
 
 /// Limite de quadros acumulados por estágio intermediário para convergir sem gastar GPU à toa.
 // fonte: ficha G-repouso — janelas progressivas de convergência por estágio.
@@ -176,13 +178,13 @@ pub fn limite_quadros_estagio(estagio: EstagioRepouso, max_quadros: u32) -> u32 
 
 /// Peso do quadro atual (`alpha`) na média progressiva em repouso.
 ///
-/// Começa em `1/2` quando há histórico prévio e converge até `1/limite_estagio` sem zerar de vez,
-/// para a entrada de um estágio melhor (PCSS/SSR/DDGI) substituir ruído antigo sem flash de brilho.
+/// No quadro `0` de um estágio (acompanhado de `limpar_acumulacao = true`), vale `1.0`; a seguir
+/// usa a média aritmética exata `1/(k + 1)` até o piso `1/limite_estagio`, evitando mistura de
+/// histórico de estágios inferiores e mantendo paridade exata com a acumulação still.
 #[must_use]
 pub fn peso_acumulacao(quadro_no_estagio: u32, limite_estagio: u32) -> f32 {
-    let denom = quadro_no_estagio.saturating_add(2) as f32;
-    let floor = 1.0 / limite_estagio.max(2) as f32;
-    (1.0 / denom).max(floor).clamp(0.0, 1.0)
+    let denom = quadro_no_estagio.saturating_add(1).min(limite_estagio.max(1)) as f32;
+    (1.0 / denom).clamp(0.0, 1.0)
 }
 
 /// Parâmetros aplicados ao [`crate::frame_graph::FrameGraph`] no quadro atual.
@@ -192,6 +194,7 @@ pub struct PlanoRepouso {
     pub forca_resolucao_cheia: bool,
     pub economia_override: Option<Economia>,
     pub acumulando: bool,
+    pub limpar_acumulacao: bool,
     pub taa_alpha_still: f32,
     pub taa_bb_sigma: f32,
     pub congelar_exposicao: bool,
@@ -217,6 +220,7 @@ impl PlanoRepouso {
             forca_resolucao_cheia: false,
             economia_override: None,
             acumulando: false,
+            limpar_acumulacao: false,
             taa_alpha_still: render_post::params::TAA_ALPHA_STILL,
             taa_bb_sigma: render_post::params::TAA_BB_SIGMA,
             congelar_exposicao: false,
@@ -236,7 +240,7 @@ impl PlanoRepouso {
 
     /// Monta o plano para o estágio e os contadores atuais.
     #[must_use]
-    pub fn para_estado(estagio: EstagioRepouso, quadros_no_estagio: u32, amostras_totais: u32, config: &RefinoConfig) -> Self {
+    pub fn para_estado(estagio: EstagioRepouso, quadros_no_estagio: u32, _amostras_totais: u32, config: &RefinoConfig) -> Self {
         if estagio == EstagioRepouso::Movendo || !config.ativo {
             return Self::inativo();
         }
@@ -244,17 +248,18 @@ impl PlanoRepouso {
         let teto = max_estagio_para(config.nivel_maximo);
         let concluido = estagio >= teto && quadros_no_estagio >= limite;
         let alpha = peso_acumulacao(quadros_no_estagio, limite);
+        let vol_capture = render_raster::volumetric::VOLUMETRIC_DOWNSCALE;
         let (tier_override, use_capture_plan, pcss_blocker_min, pcss_filter_min, ssr_full_res, volumetric_downscale, ddgi_boost_tier, ao_boost_tier) =
             match estagio {
                 EstagioRepouso::Movendo => unreachable!(),
-                EstagioRepouso::ResolucaoCheia => (None, false, 0, 0, false, None, None, None),
+                EstagioRepouso::ResolucaoCheia => (None, false, 0, 0, false, Some(vol_capture), None, None),
                 EstagioRepouso::RefinoMedio => (
                     None,
                     false,
                     REFINO_PCSS_ESTAGIO_2_BLOCKER_TAPS,
                     REFINO_PCSS_ESTAGIO_2_FILTER_TAPS,
                     true,
-                    Some(1),
+                    Some(vol_capture),
                     Some(Tier::High),
                     Some(Tier::High),
                 ),
@@ -264,7 +269,7 @@ impl PlanoRepouso {
                     render_raster::params::SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
                     render_raster::params::SHADOW_PCSS_CAPTURE_FILTER_TAPS,
                     true,
-                    Some(1),
+                    Some(vol_capture),
                     Some(Tier::High),
                     Some(Tier::High),
                 ),
@@ -274,11 +279,9 @@ impl PlanoRepouso {
                     render_raster::params::SHADOW_PCSS_CAPTURE_BLOCKER_TAPS,
                     render_raster::params::SHADOW_PCSS_CAPTURE_FILTER_TAPS,
                     true,
-                    Some(1),
-                    // Fatia cíclica `High` no DDGI e GTAO `High` evitam realocar atlas/alvos ao
-                    // entrar e sair do repouso; as 64 amostras Halton suavizam o AO no TAA.
-                    Some(Tier::High),
-                    Some(Tier::High),
+                    Some(vol_capture),
+                    None,
+                    None,
                 ),
             };
         Self {
@@ -286,6 +289,7 @@ impl PlanoRepouso {
             forca_resolucao_cheia: true,
             economia_override: Some(Economia::CHEIO),
             acumulando: true,
+            limpar_acumulacao: quadros_no_estagio == 0,
             taa_alpha_still: alpha,
             taa_bb_sigma: TAA_PROGRESSIVE_BB_SIGMA,
             congelar_exposicao: true,
@@ -297,7 +301,7 @@ impl PlanoRepouso {
             volumetric_downscale,
             ddgi_boost_tier,
             ao_boost_tier,
-            amostra_indice: amostras_totais,
+            amostra_indice: quadros_no_estagio,
             concluido,
             // Enquanto não atingiu o estágio máximo, espera também o tique do próximo limiar.
             continuar_acumulando: !concluido && quadros_no_estagio < limite,
@@ -451,12 +455,13 @@ mod tests {
         assert!(a1.plano.acumulando);
         assert!(!a1.plano.ssr_full_res);
 
-        // 0,75 s -> estágio 2 (SSR cheio + volumétrico 1:1 + mais PCSS).
+        // 0,75 s -> estágio 2 (SSR cheio + volumétrico de captura + mais PCSS).
         let a2 = r.observar(750, false, &cfg);
         assert_eq!(a2.estagio, EstagioRepouso::RefinoMedio);
         assert!(a2.estagio_mudou);
         assert!(a2.plano.ssr_full_res);
-        assert_eq!(a2.plano.volumetric_downscale, Some(1));
+        assert!(a2.plano.limpar_acumulacao);
+        assert_eq!(a2.plano.volumetric_downscale, Some(render_raster::volumetric::VOLUMETRIC_DOWNSCALE));
         assert_eq!(a2.plano.pcss_blocker_min, REFINO_PCSS_ESTAGIO_2_BLOCKER_TAPS);
 
         // 1,5 s -> estágio 3 (High).
@@ -470,6 +475,9 @@ mod tests {
         assert_eq!(a4.estagio, EstagioRepouso::RefinoCaptura);
         assert_eq!(a4.plano.tier_override, Some(Tier::Capture));
         assert!(a4.plano.use_capture_plan);
+        assert!(a4.plano.limpar_acumulacao);
+        assert!(a4.plano.ddgi_boost_tier.is_none());
+        assert!(a4.plano.ao_boost_tier.is_none());
     }
 
     #[test]
@@ -505,11 +513,17 @@ mod tests {
         r.observar(0, false, &cfg);
         let a = r.observar(3_200, false, &cfg);
         assert_eq!(a.estagio, EstagioRepouso::RefinoCaptura);
-        assert!((a.plano.taa_alpha_still - 0.5).abs() < 1e-6);
+        assert!(a.plano.limpar_acumulacao);
+        assert!((a.plano.taa_alpha_still - 1.0).abs() < 1e-6);
 
         r.registrar_quadro_submetido();
         let b = r.observar(3_216, false, &cfg);
-        assert!((b.plano.taa_alpha_still - (1.0 / 3.0)).abs() < 1e-6);
+        assert!(!b.plano.limpar_acumulacao);
+        assert!((b.plano.taa_alpha_still - 0.5).abs() < 1e-6);
+
+        r.registrar_quadro_submetido();
+        let c = r.observar(3_232, false, &cfg);
+        assert!((c.plano.taa_alpha_still - (1.0 / 3.0)).abs() < 1e-6);
 
         // Piso 1/64 no final da convergência.
         assert!((peso_acumulacao(100, 64) - (1.0 / 64.0)).abs() < 1e-6);

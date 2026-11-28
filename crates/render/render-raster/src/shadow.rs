@@ -637,22 +637,10 @@ impl ShadowMap {
         self.render_with_materials(gpu, encoder, pipelines, params, frame, entities, &[])
     }
 
-    /// Como [`Self::render`], pulando grupos cujo material é transparente (`transparent[mat] == true`)
-    /// para que o sol atravessando vidros ilumine o interior, preservando caixilhos opacos.
-    #[allow(clippy::too_many_arguments)]
-    pub fn render_with_materials(
-        &mut self,
-        gpu: &GpuContext,
-        encoder: &mut wgpu::CommandEncoder,
-        pipelines: &RasterPipelines,
-        params: ShadowParams,
-        frame: Option<&ShadowFrame>,
-        entities: &[UploadedEntity],
-        transparent: &[bool],
-    ) -> u32 {
+    fn write_uniform(&self, gpu: &GpuContext, params: ShadowParams, frame: Option<&ShadowFrame>) -> bool {
         let Some(frame) = frame.filter(|frame| frame.cascades.len() == self.cascades as usize) else {
             gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&ShadowUniform::zeroed()));
-            return 0;
+            return false;
         };
         let ShadowParams { plan, light_tan } = params;
         let mut uniform = ShadowUniform::zeroed();
@@ -671,6 +659,33 @@ impl ShadowMap {
             };
         }
         gpu.queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        true
+    }
+
+    /// Atualiza apenas o uniforme da CSM sem redesenhar as cascatas (uso em cache estacionário).
+    pub fn update_uniform_only(&self, gpu: &GpuContext, params: ShadowParams, frame: Option<&ShadowFrame>) -> bool {
+        self.write_uniform(gpu, params, frame)
+    }
+
+    /// Como [`Self::render`], pulando grupos cujo material é transparente (`transparent[mat] == true`)
+    /// para que o sol atravessando vidros ilumine o interior, preservando caixilhos opacos.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_materials(
+        &mut self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        pipelines: &RasterPipelines,
+        params: ShadowParams,
+        frame: Option<&ShadowFrame>,
+        entities: &[UploadedEntity],
+        transparent: &[bool],
+    ) -> u32 {
+        if !self.write_uniform(gpu, params, frame) {
+            return 0;
+        }
+        let Some(frame) = frame else {
+            return 0;
+        };
 
         let mut draws = 0;
         for (index, cascade) in frame.cascades.iter().enumerate() {

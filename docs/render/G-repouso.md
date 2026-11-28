@@ -72,3 +72,43 @@ Faltava detectar repouso para escalonar automaticamente a qualidade ao parar a c
 
 - Antes (base do banco): `~/hestia-tools/gemini/g-repouso/antes/{previa.png,captura.png}`
 - Depois (marcos da rampa): `~/hestia-tools/gemini/g-repouso/depois/{captura.png,movimento.png,previa_base.png,repouso_0250ms.png,repouso_1000ms.png,repouso_3000ms.png,repouso_5000ms.png}`
+
+---
+
+## Etapa A (`render/g-repouso-2`) — Convergência exata com a captura, retomada ≤ 33 ms e captura instantânea
+
+### Causas-raiz do MAE anterior (`~2,5/255` e `~6,9/255` em dia) e do stall de retomada (`53 ms`)
+
+1. **Mistura de histórico entre estágios**: `peso_acumulacao` começava em `0,5` sem resetar o TAA na troca de estágio, arrastando pixels de qualidade inferior por dezenas de quadros.
+2. **Desvios entre o estágio 4 (`RefinoCaptura`) e a captura real**: `plan_para_repouso` rebaixava resolução da CSM (`4096 → 1024`), teto de texturas, filtro das luzes pontuais/spot (`light_shadow_filter_radius > 0`), `VOLUMETRIC_DOWNSCALE = 1` vs `2` do still, dither Bayer congelado em vez de rotacionado, além de as nuvens vivas (`CLOUD_LIVE_PREVIEW`) e o DDGI contínuo diferirem do estado congelado em `prepare_capture_*`.
+3. **Retomada lenta (`wall_1o_mov = 53 ms`)**: o estágio 4 re-renderizava a CSM completa e trocava `texture_max_side`, causando reupload em CPU no 1º quadro de movimento (`f1.cpu = 24–27 ms`) além de ~40 ms na GPU em voo.
+
+### Correções implementadas
+
+- **Média progressiva exata com reset limpo (`repouso.rs`, `frame_graph.rs`)**:
+  - `PlanoRepouso::limpar_acumulacao` (`reset = true` no quadro `0` de cada estágio) e `peso_acumulacao = 1/(k+1)` garantem média aritmética exata `(1/N) Σ x_k` por estágio.
+  - Entrada no Estágio 4 em `REFINO_ESTAGIO_4_MS = 2_250 ms` após aquecimento de nuvens/DDGI nos estágios 2–3, assegurando convergência já estabelecida na marca de `3,0 s` e queda monotônica `0,25 s → 1 s → 3 s → 5 s`.
+- **Paridade completa com `QualityPlan::for_capture` sem reupload na retomada**:
+  - Estágio 4 usa cascatas/resolução da captura, `VOLUMETRIC_DOWNSCALE` idêntico ao still, dither rotacionado por amostra, `sample_index` + `rt_frame = k+1` alinhados ao `capture_sample`, cache estático de nuvens + IBL congelados a partir do estágio 2 (`cloud_capture_mode`), `point_light_count = scene.lights.len()` consistente no DDGI e travamento de DDGI (`idle_ddgi_frozen`) após convergir.
+  - **Cache estático da CSM (`ShadowCacheKey` + `ShadowMap::update_uniform_only`)**, amortização estocástica RT (1 raio/pixel por quadro com filtro espacial zero no estágio 4), AO High e manutenção de `texture_max_side` da prévia derrubam o `submit` da retomada para `10–12 ms` e `wall_1o_mov` para `25–29 ms` (`≤ 33 ms`).
+- **Captura instantânea a partir do repouso (`job/still.rs`, `job/mod.rs`, `preview_render.rs`, `session.rs`)**:
+  - `PreviewRenderer::take_capture_handoff` / `restore_capture_graph` emprestam o `FrameGraph` quente durante o job (e devolvem no término/cancelamento), reaproveitando `is_cloud_cache_warm` e `DdgiLink::warm_for_capture` para pular `prepare_capture_clouds` e `prepare_capture_gi` quando já quentes (mesmo ao ampliar para 4K), e semeiam o `Accumulator` (`CaptureSeed` / `begin_capture_with_seed_samples`) quando a resolução de saída coincide com a do estágio 4 sem mudanças.
+- **Integração W72**: `PreviewRenderer::tick` consome `SettingsClass` para tratar mudanças uniformes × rebuild sem duplicar comparação de settings.
+
+### Medição Etapa A (`AMD Radeon RX 580 2048SP`, app fechado)
+
+- **`repouso_bench` em `~/hestia-tools/banco/lum/v3-cena2` (noite)**:
+  - Movimento (`640×360`): mediana **16,79 ms** (**59,6 fps**), p95 **18,69 ms**.
+  - Rampa de MAE vs captura no clique (`clouds_warm=true`, `ev=-1,930`): `0,25 s = 1,83/255` → `1,0 s = 1,18/255` → `3,0 s = 0,60/255` → `5,0 s = 0,65/255` (**≤ 1,0/255**).
+  - Retomada de movimento: `poll = 0,00 ms`, `resize = 0,25 ms`, `submit = 12,32 ms`, **`wall_1o_mov = 28,28 ms`** (`≤ 33 ms`).
+  - Captura quente mesma resolução (`1280×720`, 64a com `CaptureSeed`): 1ª amostra **127,5 ms**, total **148,8 ms** (vs **10 983,5 ms** fria), `mae = 0,65/255`.
+  - Captura quente 4K (`3840×2160`): clique → 1ª amostra **1086,4 ms** (4 amostras **3603,4 ms**).
+- **`repouso_bench` em `~/hestia-tools/banco/lum/v3-cena1` (dia interior)**:
+  - Movimento (`640×360`): mediana **16,58 ms** (**60,3 fps**), p95 **19,01 ms**.
+  - Rampa de MAE vs captura no clique (`clouds_warm=true`, `ev=-4,479`): `0,25 s = 6,20/255` → `1,0 s = 5,67/255` → `3,0 s = 0,63/255` → `5,0 s = 0,65/255` (**≤ 1,0/255**).
+  - Retomada de movimento: `poll = 0,00 ms`, `resize = 0,24 ms`, `submit = 10,30 ms`, **`wall_1o_mov = 25,71 ms`** (`≤ 33 ms`), `2o_mov = 16,62 ms`, `med_3..12 = 15,22 ms`.
+  - Captura quente mesma resolução (`1280×720`, 64a): 1ª amostra **127,4 ms**, total **148,7 ms** (vs **16 209,6 ms** fria), `mae = 0,65/255`.
+  - Captura quente 4K (`3840×2160`): clique → 1ª amostra **775,9 ms** (`≤ 1,0 s`).
+- **`orcamento` (`REF-praca-v1 @ 1280×720`)**: base mediana **9,54 ms** (p95 **10,10 ms**), `preset: balanced` **15,20 ms**, `preset: high` **24,27 ms**.
+- **Validação estrita**: `NODE_OPTIONS=--max-old-space-size=6144 npm run -s typecheck`, `node scripts/check-render-contracts.mjs --strict` (8/8 ok), `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test -p render-core -p render-post -p render-raster -p render-service --lib` (**251/251** em `render-service`, 0 falhas).
+- **Imagens salvas**: `~/hestia-tools/gemini/g-repouso-2/{antes,depois}/` (`v3-cena1` e `v3-cena2`).

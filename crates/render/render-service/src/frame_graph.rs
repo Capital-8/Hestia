@@ -242,6 +242,67 @@ impl CaptureAccumulation {
     }
 }
 
+impl Frame {
+    /// Constrói um `Frame` mínimo quando todas as amostras já vieram prontas de uma semente de repouso.
+    #[must_use]
+    pub fn from_accumulated(width: u32, height: u32, pixels: Vec<u8>, adapter: Option<GpuInfo>) -> Self {
+        Self {
+            width,
+            height,
+            pixels,
+            stats: FrameStats {
+                width,
+                height,
+                adapter: adapter.unwrap_or_else(|| GpuInfo {
+                    name: "seed".to_owned(),
+                    backend: "vulkan".to_owned(),
+                    device_type: "gpu".to_owned(),
+                    driver: String::new(),
+                    driver_info: String::new(),
+                    is_software: false,
+                }),
+                draw_calls: 0,
+                shadow_draw_calls: 0,
+                shadow_rt_rays: 0,
+                culled: 0,
+                vertices: 0,
+                skipped_binary: 0,
+                skipped_meshless: 0,
+                upload_bytes: 0,
+                terrain_missing: false,
+                ao: AoRun {
+                    executed: false,
+                    half_resolution: false,
+                    directions: 0,
+                    steps: 0,
+                    width: 0,
+                    height: 0,
+                },
+                atmosphere: AtmosphereRun {
+                    backend: sky_backend(true),
+                    clouds: PassStatus::NoOp("seed"),
+                    fog: PassStatus::NoOp("seed"),
+                    steps: crate::atmosphere_link::AtmosphereSteps {
+                        cloud: 0,
+                        cloud_light: 0,
+                        fog: 0,
+                    },
+                },
+                taa: true,
+                samples: 1,
+                working_set_mib: 0,
+                within_target: true,
+                within_limit: true,
+                cpu_ms: 0.0,
+                passes: Vec::new(),
+                exposure_ev: None,
+                settling: false,
+                texture_warnings: Vec::new(),
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 impl Frame {
     /// Frame sintético para os testes de acumulação (sem GPU).
@@ -1023,6 +1084,61 @@ pub struct FrameGraph {
     repouso: PlanoRepouso,
     /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
     idle_frozen_ev: Option<f32>,
+    /// Chave da última CSM rasterizada; permite pular draws das cascatas quando tudo está parado.
+    shadow_cache_key: Option<ShadowCacheKey>,
+    /// Estágio 4 (`use_capture_plan`) já travou o DDGI convergido sem misturar amostras antigas.
+    idle_ddgi_frozen: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ShadowCacheKey {
+    scene_hash_len: usize,
+    scene_hash_fold: u64,
+    ground_enabled: bool,
+    cascades: u32,
+    resolution: u32,
+    aspect_bits: u32,
+    sun_bits: [u32; 3],
+    cam_pos: [u32; 3],
+    cam_target: [u32; 3],
+    cam_up: [u32; 3],
+    cam_lens: [u32; 3],
+    transparent_fold: u64,
+}
+
+impl ShadowCacheKey {
+    fn from_frame(
+        scene_hash: &SceneHash,
+        ground_enabled: bool,
+        shadow_plan: &render_core::ShadowPlan,
+        aspect: f32,
+        sun_direction: [f32; 3],
+        camera: &Camera,
+        transparent: &[bool],
+    ) -> Self {
+        let mut scene_fold = 0xcbf2_9ce4_8422_2325_u64;
+        for byte in scene_hash.value.as_bytes() {
+            scene_fold = (scene_fold ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+        }
+        let mut trans_fold = 0xcbf2_9ce4_8422_2325_u64;
+        for &flag in transparent {
+            trans_fold = (trans_fold ^ u64::from(u8::from(flag))).wrapping_mul(0x100_0000_01b3);
+        }
+        Self {
+            scene_hash_len: scene_hash.value.len(),
+            scene_hash_fold: scene_fold,
+            ground_enabled,
+            cascades: shadow_plan.cascades,
+            resolution: shadow_plan.resolution,
+            aspect_bits: aspect.to_bits(),
+            sun_bits: sun_direction.map(f32::to_bits),
+            cam_pos: [camera.position.x.to_bits(), camera.position.y.to_bits(), camera.position.z.to_bits()],
+            cam_target: [camera.target.x.to_bits(), camera.target.y.to_bits(), camera.target.z.to_bits()],
+            cam_up: [camera.up.x.to_bits(), camera.up.y.to_bits(), camera.up.z.to_bits()],
+            cam_lens: [camera.fov_y.to_bits(), camera.near.to_bits(), camera.far.to_bits()],
+            transparent_fold: trans_fold,
+        }
+    }
 }
 
 /// Alvos de pós-processamento criados só quando os settings os ligam (W14a/W21b).
@@ -1354,6 +1470,8 @@ impl FrameGraph {
             economia: Economia::CHEIO,
             repouso: PlanoRepouso::inativo(),
             idle_frozen_ev: None,
+            shadow_cache_key: None,
+            idle_ddgi_frozen: false,
         }
     }
 
@@ -1565,6 +1683,19 @@ impl FrameGraph {
         Ok(frame)
     }
 
+    /// Verdadeiro se o cache de nuvens e as tabelas físicas do céu já estão quentes para a captura.
+    #[must_use]
+    pub fn is_cloud_cache_warm(&self, settings: &RenderSettings, plan: &QualityPlan) -> bool {
+        if !AtmospherePlan::from_settings(settings, plan.tier, true).for_production().clouds {
+            return true;
+        }
+        let sky = SkyParams::from_settings(settings);
+        if self.atmosphere_key != Some(SkyTablesKey::from_physics(&sky)) {
+            return false;
+        }
+        self.atmosphere.as_ref().is_some_and(|link| !link.clouds_active() || link.cloud_cache_ready())
+    }
+
     /// Garante múltiplos passes completos do DDGI em captura still antes das amostras jitteradas (W37).
     fn prepare_capture_gi(
         &mut self,
@@ -1580,6 +1711,42 @@ impl FrameGraph {
         if cancel() {
             return Err(FrameError::Cancelled);
         }
+        let sky = SkyParams::from_settings(settings);
+        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let night = 1.0 - daylight;
+        let ground = ground_plane(settings, scene, camera.far);
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
+
+        // Caminho rápido (G-repouso-2): se BVH, superfícies e volume DDGI já convergiram para esta
+        // cena/câmera/iluminação durante o repouso da prévia, pula o preparo bloqueante por completo.
+        let warm_already = if let (Some(rt_scene), Some(ddgi)) = (self.rt_scene.as_ref(), self.ddgi.as_ref()) {
+            if rt_scene.tri_surfaces.is_some() {
+                let info = DdgiSceneLighting {
+                    scene_hash: &scene.scene_hash,
+                    scene_bounds: rt_scene.bounds,
+                    camera_pos: camera.position,
+                    sky: &sky,
+                    night,
+                    ambient_strength: AMBIENT_STRENGTH,
+                    gi_scale: settings.gi_intensity(),
+                    point_light_count: scene.lights.len() as u32,
+                    ground_enabled: ground.entity.is_some(),
+                    ground_color,
+                };
+                ddgi.warm_for_capture(&info)
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if warm_already {
+            return Ok(());
+        }
+
         // Um quadro inicial garante `rt_scene` (`tri_surfaces`), luzes e volume `ddgi` alocados.
         let prep = FrameOptions {
             sample: None,
@@ -1590,14 +1757,6 @@ impl FrameGraph {
             gi_capture_freeze: false,
         };
         self.render_once(scene, camera, settings, plan, prep)?;
-        let sky = SkyParams::from_settings(settings);
-        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
-        let night = 1.0 - daylight;
-        let ground = ground_plane(settings, scene, camera.far);
-        let ground_color = ground
-            .material
-            .as_ref()
-            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
         let Some(rt_scene) = self.rt_scene.as_ref() else {
             return Ok(());
         };
@@ -1619,6 +1778,9 @@ impl FrameGraph {
             ground_enabled: ground.entity.is_some(),
             ground_color,
         };
+        if ddgi.warm_for_capture(&info) {
+            return Ok(());
+        }
         let start_passes = ddgi.full_passes_done();
         let dispatches_per_pass = 2048_u32.div_ceil(DDGI_PROBES_CAPTURE).max(1);
         for _ in 0..DDGI_CAPTURE_PASSES {
@@ -1676,6 +1838,21 @@ impl FrameGraph {
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
     }
 
+    /// Como [`Self::begin_capture`], mas continuando a partir de `seed_samples` já acumuladas no
+    /// repouso em resolução igual (o índice de jitter avança de `seed_samples` em diante).
+    pub fn begin_capture_with_seed_samples(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        seed_samples: u32,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<CaptureAccumulation, FrameError> {
+        let mut state = self.begin_capture(scene, camera, settings, cancel)?;
+        state.samples = seed_samples;
+        Ok(state)
+    }
+
     /// Uma amostra jitterada do still. A exposição automática mede o EV na primeira amostra e o
     /// reutiliza nas demais, para a média não oscilar com a adaptação de cada quadro.
     pub fn capture_sample(
@@ -1714,7 +1891,7 @@ impl FrameGraph {
         plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
     ) -> Result<(), FrameError> {
-        if !AtmospherePlan::from_settings(settings, plan.tier, true).for_production().clouds {
+        if self.is_cloud_cache_warm(settings, plan) {
             return Ok(());
         }
         for _ in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
@@ -1806,7 +1983,9 @@ impl FrameGraph {
         let progressive = self.repouso.acumulando && settings.quality.temporal_aa;
         let taa_on = taa_enabled(settings, plan) || progressive;
         let sample = if taa_on {
-            let index = if progressive {
+            let index = if self.repouso.use_capture_plan {
+                sample_index(self.repouso.amostra_indice)
+            } else if progressive {
                 sample_index_progressive(self.repouso.amostra_indice)
             } else {
                 sample_index(self.jitter_frame)
@@ -1816,12 +1995,19 @@ impl FrameGraph {
         } else {
             None
         };
+        let rt_frame = if self.repouso.use_capture_plan {
+            self.repouso.amostra_indice.saturating_add(1)
+        } else if taa_on {
+            self.jitter_frame.max(1)
+        } else {
+            1
+        };
         // O contador de jitter já foi incrementado: `jitter_frame` vale o índice deste quadro + 1 (≥ 1).
         let options = FrameOptions {
             sample,
             taa_on,
             exposure: ExposureFrame::Preview,
-            rt_frame: if taa_on { self.jitter_frame.max(1) } else { 1 },
+            rt_frame,
             readback,
             gi_capture_freeze: false,
         };
@@ -1873,10 +2059,19 @@ impl FrameGraph {
         let sky = SkyParams::from_settings(settings);
         // 1 de dia, 0 com o sol bem abaixo do horizonte: limita a auto-exposição e realça as luzes artificiais à noite.
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
-        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, matches!(exposure, ExposureFrame::Still { .. })).for_production();
+        let still = matches!(exposure, ExposureFrame::Still { .. });
+        let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
+        // A partir do estágio 2 (`RefinoMedio`+), aquece e congela o cache estático de nuvens da
+        // captura (fecha os 64 quadros antes do estágio 4 em 3,0 s, com paridade bit-a-bit de céu/sombra/IBL).
+        let cloud_capture_mode = still || repouso.estagio >= crate::repouso::EstagioRepouso::RefinoMedio;
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, cloud_capture_mode).for_production();
 
         // F2.8 (gancho do chão): entidade e material sintéticos sobem com a cena; a cena não muda.
         let ground = ground_plane(settings, scene, camera.far);
+        let ground_color = ground
+            .material
+            .as_ref()
+            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
         // W68: o multiplicador global (0..4, 0 quando desligadas) entra na intensidade antes do upload
         // (e controla também o acendimento das lâmpadas visíveis); com o padrão 1 a lista do projeto é
         // usada sem cópia e a saída é a de antes.
@@ -1990,8 +2185,26 @@ impl FrameGraph {
             .cloned()
             .collect();
         let scene_bounds = shadow_entities.iter().map(|entity| entity.bounds_world).reduce(union_bounds);
-        let shadow_frame = if shadows_enabled {
+        let shadow_cache_target = if shadows_enabled {
+            let prev_res = self.shadow.resolution();
             self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
+            if self.shadow.resolution() != prev_res {
+                self.shadow_cache_key = None;
+            }
+            Some(ShadowCacheKey::from_frame(
+                &scene.scene_hash,
+                ground.entity.is_some(),
+                &plan.shadow,
+                aspect,
+                sky.sun_direction,
+                camera,
+                &material_set.transparent,
+            ))
+        } else {
+            self.shadow_cache_key = None;
+            None
+        };
+        let shadow_frame = if shadows_enabled {
             build_shadow_frame(camera, aspect, sky.sun_direction, plan.shadow.resolution, plan.shadow.cascades, scene_bounds)
         } else {
             None
@@ -2044,7 +2257,33 @@ impl FrameGraph {
 
         // Jitter (F4.5) desloca a projeção em NDC; o GBuffer remove esse deslocamento na velocidade.
         // Primeiro frame: a anterior é a atual ⇒ velocidade zero.
-        let still = matches!(exposure, ExposureFrame::Still { .. });
+        let ddgi_ready = self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
+        let mut ddgi_just_locked = false;
+        if !still && repouso.use_capture_plan {
+            if !self.idle_ddgi_frozen && ddgi_ready {
+                let rt_scene = self.rt_scene.as_ref().expect("rt_scene validado");
+                let ddgi = self.ddgi.as_ref().expect("ddgi validado");
+                let info = DdgiSceneLighting {
+                    scene_hash: &scene.scene_hash,
+                    scene_bounds: rt_scene.bounds,
+                    camera_pos: camera.position,
+                    sky: &sky,
+                    night: 1.0 - daylight,
+                    ambient_strength: AMBIENT_STRENGTH,
+                    gi_scale: settings.gi_intensity(),
+                    point_light_count: scene.lights.len() as u32,
+                    ground_enabled: ground.entity.is_some(),
+                    ground_color,
+                };
+                if ddgi.warm_for_capture(&info) {
+                    self.idle_ddgi_frozen = true;
+                    ddgi_just_locked = repouso.amostra_indice > 0;
+                }
+            }
+        } else {
+            self.idle_ddgi_frozen = false;
+        }
+        let gi_capture_freeze = gi_capture_freeze || (!still && repouso.use_capture_plan && self.idle_ddgi_frozen);
         let jitter = sample.map_or([0.0, 0.0], |index| jitter_ndc(index, self.width, self.height));
         let jittered_vp = apply_jitter(&view_projection, jitter);
         let prev_jittered_vp = self.prev_view_proj.unwrap_or(jittered_vp);
@@ -2064,12 +2303,12 @@ impl FrameGraph {
             prev_view_proj: mat4_to_uniform(&prev_jittered_vp),
             jitter: [jitter[0], jitter[1], prev_jitter[0], prev_jitter[1]],
         };
-        // Histórico do TAA: reinicia sem histórico válido, em corte de cena e em salto de câmera.
+        // Histórico do TAA: reinicia sem histórico válido, em corte de cena, salto ou entrada limpa de estágio.
         let camera_moving = self.taa_camera.is_some_and(|prev| distance(prev, camera.position) > 0.002)
             || self.prev_unjittered_vp.is_some_and(|prev_vp| prev_vp != view_projection);
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
-        let reset = !self.taa_valid || camera_jump || scene_cut;
+        let reset = !self.taa_valid || camera_jump || scene_cut || repouso.limpar_acumulacao || ddgi_just_locked;
         // W32: aquecimento do histórico temporal. Conta o frame do reset como o primeiro de
         // `TAA_HALTON_SAMPLES`; sem TAA (draft/still) não há histórico a aquecer.
         self.taa_warmup = if taa_on {
@@ -2092,7 +2331,6 @@ impl FrameGraph {
         self.taa_camera = Some(camera.position);
         self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&uniforms));
         // W60: a captura (still) é sempre qualidade cheia, mesmo que a prévia esteja no nível 3.
-        let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
         let economia = if still {
             Economia::CHEIO
         } else if repouso.forca_resolucao_cheia {
@@ -2124,11 +2362,10 @@ impl FrameGraph {
         };
         // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
-        // W36: o dither sRGB gira com a amostra do still (múltiplos de 4 amostras cancelam o
-        // ruído na média; o jitter usa 8 e o still padrão 16); na prévia fica 0, com o padrão Bayer
-        // fixo e sem cintilar. `sample` é 1-based (Halton).
-        // fonte: ficha W36 (2026-11-26).
-        let tone = if still {
+        // W36: o dither sRGB gira com a amostra do still e também no estágio 4 de repouso (para
+        // cancelar o Bayer pela acumulação e convergir bit-a-bit ao still).
+        // fonte: ficha W36 / ficha G-repouso-2.
+        let tone = if still || repouso.use_capture_plan {
             ToneParams {
                 dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
                 ..tone
@@ -2314,15 +2551,22 @@ impl FrameGraph {
             plan: shadow_plan,
             light_tan: light_tan(settings.shadows.sharpness),
         };
-        let shadow_draw_calls = self.shadow.render_with_materials(
-            &self.gpu,
-            &mut encoder,
-            &self.pipelines,
-            shadow_params,
-            shadow_frame.as_ref(),
-            &shadow_entities,
-            &material_set.transparent,
-        );
+        let shadow_draw_calls = if shadow_cache_target.is_some() && self.shadow_cache_key == shadow_cache_target {
+            let _ = self.shadow.update_uniform_only(&self.gpu, shadow_params, shadow_frame.as_ref());
+            0
+        } else {
+            let calls = self.shadow.render_with_materials(
+                &self.gpu,
+                &mut encoder,
+                &self.pipelines,
+                shadow_params,
+                shadow_frame.as_ref(),
+                &shadow_entities,
+                &material_set.transparent,
+            );
+            self.shadow_cache_key = shadow_cache_target;
+            calls
+        };
         let shadow_status = match (shadow_frame.is_some(), shadows_enabled) {
             (true, _) => PassStatus::Executed,
             (false, false) => PassStatus::NoOp("sombras desligadas"),
@@ -2361,8 +2605,14 @@ impl FrameGraph {
         };
         // W19a: máscara das luzes com `castShadow`, no mesmo nó. Sem BVH ou sem luzes com sombra, o
         // `count.z` do grupo 3 continua 0 e o `fs_direct` não lê a máscara (comportamento de hoje).
-        let light_samples = light_shadow_samples_for(plan.tier, still);
-        let light_filter_radius = light_shadow_filter_radius(light_samples, still, taa_on);
+        // No estágio 4 de repouso (`use_capture_plan`), 1 amostra estocástica por quadro sem filtro
+        // espacial acumulada em 64 quadros converge à média exata da captura sem custo por frame alto.
+        let light_samples = if repouso.use_capture_plan && !still {
+            1
+        } else {
+            light_shadow_samples_for(plan.tier, still)
+        };
+        let light_filter_radius = light_shadow_filter_radius(light_samples, still || repouso.use_capture_plan, taa_on);
         let light_shadow_layers = match (light_shadow_wanted, rt_skip) {
             (true, None) => {
                 let rt_scene = self.rt_scene.as_ref().expect("BVH das luzes construído antes do passe");
@@ -2446,9 +2696,9 @@ impl FrameGraph {
                 &sky,
                 settings,
                 &atmosphere_plan,
-                still,
-                // W60: metade dos passos das nuvens vivas a partir do nível 2; captura sempre 1.
-                if still { 1 } else { economia.nuvens_passos_divisor() },
+                cloud_capture_mode,
+                // W60: metade dos passos das nuvens vivas a partir do nível 2; captura e repouso alto sempre 1.
+                if cloud_capture_mode { 1 } else { economia.nuvens_passos_divisor() },
             );
             {
                 let ms = perfil_sky.elapsed().as_secs_f64() * 1e3;
@@ -2541,8 +2791,8 @@ impl FrameGraph {
                 .ibl_sun
                 .is_none_or(|baked| sun[0] * baked[0] + sun[1] * baked[1] + sun[2] * baked[2] < IBL_PREVIEW_MIN_COS);
             let refresh_prefilter = self.ibl_key.is_none()
-                || (still && self.ibl_key != Some(key))
-                || (!still && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
+                || (cloud_capture_mode && self.ibl_key != Some(key))
+                || (!cloud_capture_mode && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
             // W54: nuvens no mapa do ambiente — o cache de direção corrente (válido na captura)
             // compõe cada amostra do pré-filtro. A geração muda só quando uma geração fecha.
             let cloud_inputs = self.atmosphere.as_ref().and_then(AtmosphereLink::ibl_cloud_inputs);
@@ -2555,7 +2805,7 @@ impl FrameGraph {
                     link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky, sky_scale);
                 }
                 let inputs = IblInputs { sky: &self.ibl_capture_view };
-                if refresh_prefilter || (cloud_changed && still) {
+                if refresh_prefilter || (cloud_changed && cloud_capture_mode) {
                     // Sol mudou ou é captura: a cadeia inteira sai com a nuvem corrente num quadro.
                     self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, cloud_inputs.as_ref());
                     self.ibl_cloud_generation = cloud_target;
@@ -2581,7 +2831,6 @@ impl FrameGraph {
                 }
             }
         }
-        let ddgi_ready = self.ddgi.is_some() && gi_plan.enabled && self.rt_scene.as_ref().is_some_and(|rt_scene| rt_scene.tri_surfaces.is_some());
         if ddgi_ready {
             // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto.
             uniforms.lighting[0] = 0.0;
@@ -2629,10 +2878,6 @@ impl FrameGraph {
         }
         passes.push(PassRun::new("direct-lighting-materials", PassStatus::Executed));
         // 4b. gi-trace e gi-denoise (W37 DDGI): traço de fatia no BVH + integração em atlas octaédricos.
-        let ground_color = ground
-            .material
-            .as_ref()
-            .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
         let gi_reason = if !gi_plan.enabled {
             "GI desligado no preset"
         } else {
@@ -2651,11 +2896,15 @@ impl FrameGraph {
                     night: 1.0 - daylight,
                     ambient_strength: AMBIENT_STRENGTH,
                     gi_scale: settings.gi_intensity(),
-                    point_light_count,
+                    point_light_count: scene.lights.len() as u32,
                     ground_enabled: ground.entity.is_some(),
                     ground_color,
                 };
-                let ddgi_tier = repouso.ddgi_boost_tier.map_or(plan.tier, |tier| tier.max(plan.tier));
+                let ddgi_tier = if repouso.use_capture_plan {
+                    Tier::Capture
+                } else {
+                    repouso.ddgi_boost_tier.map_or(plan.tier, |tier| tier.max(plan.tier))
+                };
                 let gi_divisor = if still || repouso.forca_resolucao_cheia {
                     1
                 } else {
@@ -3441,14 +3690,22 @@ pub(crate) fn plan_para_repouso(settings: &RenderSettings, base: QualityPlan, re
         plan.shadow.pcss_blocker_taps = plan.shadow.pcss_blocker_taps.max(repouso.pcss_blocker_min);
         plan.shadow.pcss_filter_taps = plan.shadow.pcss_filter_taps.max(repouso.pcss_filter_min);
     }
-    // Preserva a resolução de cascatas e o teto de texturas da prévia para não realocar 256 MiB de
-    // CSM nem limpar o cache de texturas ao voltar a mexer; o refino vem de PCSS/RT/AO/SSR/DDGI +
-    // acumulação de amostras (2 raios RT × 64 quadros = 128 amostras efetivas, sem travar a fila).
-    if plan.shadow.cascades > 0 && base.shadow.cascades > 0 {
-        plan.shadow.resolution = base.shadow.resolution;
+    if repouso.use_capture_plan {
+        // Estágio 4 (`RefinoCaptura`): mantém cascatas/resolução da captura e amortiza RT para 1 raio/quadro;
+        // mantém o teto de texturas da prévia (`base.texture_max_side`) e AO High em meia resolução para
+        // evitar recompilação/reupload em CPU (> 25 ms) na retomada de movimento.
+        plan.rt_shadow_samples = plan.rt_shadow_samples.min(1);
+        plan.ao = QualityPlan::for_tier(Tier::High).ao;
+        plan.texture_max_side = base.texture_max_side;
+    } else {
+        // Estágios intermediários (1..3): preserva a resolução de cascatas e o teto de texturas
+        // da prévia enquanto aquece DDGI/PCSS/SSR sem trocar alocações pesadas antes do estágio final.
+        if plan.shadow.cascades > 0 && base.shadow.cascades > 0 {
+            plan.shadow.resolution = base.shadow.resolution;
+        }
+        plan.rt_shadow_samples = plan.rt_shadow_samples.min(2);
+        plan.texture_max_side = base.texture_max_side;
     }
-    plan.rt_shadow_samples = plan.rt_shadow_samples.min(2);
-    plan.texture_max_side = base.texture_max_side;
     plan
 }
 
@@ -3518,9 +3775,9 @@ mod tests {
         let escalated = plan_para_repouso(&settings, base, &stage4);
         assert_eq!(escalated.tier, Tier::Capture);
         assert_eq!(escalated.shadow.cascades, 0);
-        assert!(escalated.rt_shadow_samples <= 2);
+        assert!(escalated.rt_shadow_samples <= 1);
         assert_eq!(escalated.texture_max_side, base.texture_max_side);
-        assert_eq!(escalated.ao.directions, 8);
+        assert_eq!(escalated.ao, QualityPlan::for_tier(Tier::High).ao);
     }
 
     #[test]

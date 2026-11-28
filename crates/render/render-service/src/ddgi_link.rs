@@ -127,6 +127,24 @@ impl DdgiLink {
         self.full_passes_done < DDGI_MIN_SETTLED_PASSES || self.fast_adapt_probes > 0
     }
 
+    /// Verdadeiro quando o volume já convergiu para o mesmo hash/iluminação/posição da captura e
+    /// pode ser reutilizado diretamente no clique sem refazer `prepare_capture_gi` do zero.
+    #[must_use]
+    pub fn warm_for_capture(&self, info: &DdgiSceneLighting<'_>) -> bool {
+        if self.settling() || self.full_passes_done < DDGI_CAPTURE_PASSES {
+            return false;
+        }
+        if self.scene_hash.as_ref() != Some(info.scene_hash) {
+            return false;
+        }
+        let target_grid = DdgiGrid::from_scene(info.scene_bounds, [info.camera_pos.x, info.camera_pos.y, info.camera_pos.z]);
+        if self.grid.is_none_or(|cur| grid_needs_recenter(cur, target_grid)) {
+            return false;
+        }
+        let sig = lighting_signature(info.sky, info.night, info.point_light_count);
+        !self.last_lighting_sig.is_none_or(|prev| sig_delta(prev, sig) > DDGI_LIGHT_CHANGE_EPS)
+    }
+
     /// Já completou as passadas de aquecimento de captura (`DDGI_CAPTURE_PASSES`)?
     #[must_use]
     pub const fn capture_passes_done(&self, start_passes: u32) -> bool {
