@@ -866,6 +866,43 @@ impl TextureQuality {
     }
 }
 
+/// Raio de fábrica do chanfro de arestas (ficha W69), em mm: ao ligar o efeito sem passar raio.
+// spec: ficha W69 §Configuração — padrão de 5 mm para o chanfro fino de móvel/parede.
+pub const EDGES_RADIUS_MM_DEFAULT: f64 = 5.0;
+/// Teto do raio do chanfro (ficha W69): 30 mm; sem clamp, valor fora da faixa é `invalid_settings`.
+// spec: ficha W69 §Configuração — faixa `0…30` mm.
+pub const EDGES_RADIUS_MM_MAX: f64 = 30.0;
+
+/// Arestas arredondadas no shader (ficha W69). Aditivo: ausente = desligado e JSON canônico (logo
+/// o `settingsHash`) idêntico ao de antes do campo existir.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EdgesSettings {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "de_edges_radius_mm_default")]
+    pub radius_mm: f64,
+}
+
+const fn de_edges_radius_mm_default() -> f64 {
+    EDGES_RADIUS_MM_DEFAULT
+}
+
+impl Default for EdgesSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            radius_mm: EDGES_RADIUS_MM_DEFAULT,
+        }
+    }
+}
+
+impl EdgesSettings {
+    fn validate(&self, push: &mut dyn FnMut(&str, String)) {
+        range("quality.edges.radiusMm", self.radius_mm, 0.0, EDGES_RADIUS_MM_MAX, push);
+    }
+}
+
 /// Qualidade (`SCHEMAS §1.1`). `preview`/`temporalAA`/`maxFps` são de sessão; o resto do projeto.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -881,6 +918,9 @@ pub struct Quality {
     pub temporal_aa: bool,
     #[serde(deserialize_with = "de_u32")]
     pub max_fps: u32,
+    /// Arestas arredondadas (ficha W69): aditivo, ausente = desligado e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edges: Option<EdgesSettings>,
 }
 
 impl Default for Quality {
@@ -894,6 +934,7 @@ impl Default for Quality {
             denoise: false,
             temporal_aa: true,
             max_fps: 60,
+            edges: None,
         }
     }
 }
@@ -906,6 +947,21 @@ impl Quality {
         if self.denoise {
             push("quality.denoise", "denoise = true é feature não anunciada na v1 (sempre false)".to_owned());
         }
+        if let Some(edges) = &self.edges {
+            edges.validate(push);
+        }
+    }
+
+    /// Arestas arredondadas ligadas? Ausente no projeto/fio = desligado (imagem de hoje).
+    #[must_use]
+    pub fn edges_enabled(&self) -> bool {
+        self.edges.as_ref().is_some_and(|edges| edges.enabled)
+    }
+
+    /// Raio efetivo do chanfro em mm; ausente = o padrão de 5 mm (só vale quando ligado).
+    #[must_use]
+    pub fn edges_radius_mm(&self) -> f64 {
+        self.edges.as_ref().map_or(EDGES_RADIUS_MM_DEFAULT, |edges| edges.radius_mm)
     }
 }
 
@@ -1289,6 +1345,48 @@ mod tests {
         let out_of_range = RenderSettings::from_json_str(&out_of_range.to_string()).expect("decodifica");
         assert_eq!(out_of_range.atmosphere.volumetric_intensity(), 1.5, "não há clamp");
         assert!(out_of_range.validate().iter().any(|issue| issue.field == "atmosphere.volumetric.intensity"));
+    }
+
+    /// W69: `quality.edges` é aditivo; ausente = desligado e o hash de ouro continua o mesmo.
+    #[test]
+    fn arestas_arredondadas_sao_aditivas_e_preservam_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.quality.edges, None, "ausente no fio");
+        assert!(!settings.quality.edges_enabled(), "ausente = desligado");
+        assert_eq!(settings.quality.edges_radius_mm(), 5.0, "raio padrão só vale quando ligado");
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "sem edges o hash de ouro não muda");
+        assert!(!settings.to_canonical_string().contains("\"edges\""), "ausente não entra no canônico");
+        assert_eq!(settings.validate(), Vec::new());
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["quality"]["edges"] = serde_json::json!({ "enabled": true, "radiusMm": 12.0 });
+        let on = RenderSettings::from_json_str(&value.to_string()).expect("edges presente");
+        assert!(on.quality.edges_enabled());
+        assert_eq!(on.quality.edges_radius_mm(), 12.0);
+        assert_eq!(on.validate(), Vec::new());
+        assert!(on.to_canonical_string().contains("\"edges\":{\"enabled\":true,\"radiusMm\":12}"));
+        assert_ne!(on.settings_hash(), LEGACY_HASH, "edges ligado muda o hash");
+
+        // Objeto presente sem campos usa o padrão do schema: desligado e 5 mm.
+        let mut partial: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        partial["quality"]["edges"] = serde_json::json!({});
+        let partial = RenderSettings::from_json_str(&partial.to_string()).expect("bloco vazio");
+        assert!(!partial.quality.edges_enabled());
+        assert_eq!(partial.quality.edges_radius_mm(), 5.0);
+        assert_eq!(partial.validate(), Vec::new());
+
+        // Faixa 0…30 mm: os extremos valem; 30,5 é recusado sem clamp.
+        let mut high: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        high["quality"]["edges"] = serde_json::json!({ "enabled": true, "radiusMm": 30.0 });
+        let high = RenderSettings::from_json_str(&high.to_string()).expect("30 mm");
+        assert_eq!(high.quality.edges_radius_mm(), 30.0);
+        assert_eq!(high.validate(), Vec::new());
+
+        let mut out_of_range: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        out_of_range["quality"]["edges"] = serde_json::json!({ "enabled": true, "radiusMm": 30.5 });
+        let out_of_range = RenderSettings::from_json_str(&out_of_range.to_string()).expect("decodifica");
+        assert_eq!(out_of_range.quality.edges_radius_mm(), 30.5, "não há clamp");
+        assert!(out_of_range.validate().iter().any(|issue| issue.field == "quality.edges.radiusMm"));
     }
 
     #[test]

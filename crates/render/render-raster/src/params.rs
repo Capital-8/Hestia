@@ -527,6 +527,33 @@ pub const PLANAR_MATCH_DIST_M: f32 = 0.05;
 // fonte: calibre W51 — cosseno mínimo da normal do pixel com a normal do espelho planar.
 pub const PLANAR_MATCH_NORMAL_COS: f32 = 0.92;
 
+// --- Arestas arredondadas no shader (ficha W69) ------------------------------------------------
+
+// spec: ficha W69 §Configuração — teto do raio em mm; o pass recusa o resto da faixa do settings.
+pub const EDGES_RADIUS_MM_MAX: f32 = 30.0;
+// spec: ficha W69 §Objetivo — teto do raio em pixels: geometria colada não gera halo nem custo alto.
+pub const EDGES_RADIUS_MAX_PX: f32 = 24.0;
+// spec: ficha W69 §Objetivo — abaixo de meio pixel o chanfro não tem footprint na tela; copia a normal.
+pub const EDGES_MIN_RADIUS_PX: f32 = 0.5;
+// spec: ficha W69 §Objetivo — 8 direções fixas no anel de vizinhança (determinístico, estável no TAA).
+pub const EDGES_TAPS: u32 = 8;
+// spec: ficha W69 §Objetivo — lado do grupo de trabalho do compute (estrutural).
+pub const EDGES_LOCAL_SIZE: u32 = 8;
+// spec: ficha W69 §Objetivo — limiar de silhueta: o chanfro cruza no máximo 4× o raio; além disso é outro objeto.
+pub const EDGES_DEPTH_RADIUS_FACTOR: f32 = 4.0;
+// spec: ficha W69 §Objetivo — folga relativa de profundidade (0,5 % de z) para superfícies rasantes.
+pub const EDGES_DEPTH_RELATIVE_EPS: f32 = 0.005;
+// spec: ficha W69 §Objetivo — descontinuidade de normal mínima (1 − cos 10°): abaixo disso a superfície é plana.
+pub const EDGES_NORMAL_MIN_DN: f32 = 0.015_192;
+// spec: ficha W69 §Objetivo — descontinuidade de normal saturada (1 − cos 45°): acima disso é aresta viva.
+pub const EDGES_NORMAL_FULL_DN: f32 = 0.292_893;
+// spec: ficha W69 §Objetivo — fração do gate de profundidade em que o peso começa a cair (smoothstep 0,5…1).
+pub const EDGES_DEPTH_FADE_START: f32 = 0.5;
+// spec: ficha W69 §Objetivo — intensidade da mistura no pixel da aresta (1 = média completa da vizinhança).
+pub const EDGES_BLEND_STRENGTH: f32 = 1.0;
+// spec: ficha W69 §Objetivo — soma de pesos abaixo da qual a normal do centro é copiada sem mistura.
+pub const EDGES_WEIGHT_EPS: f32 = 0.0001;
+
 #[cfg(test)]
 mod tests {
     // Os valores são constantes por contrato; o teste é a verificação explícita, não um cálculo.

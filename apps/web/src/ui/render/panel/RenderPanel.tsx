@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
-import { DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { DEFAULT_RENDER_EDGES, DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
@@ -102,6 +102,8 @@ export interface RenderPanelProps {
 /** Campos comparados com o padrão para decidir a confirmação do reset (`UI §7.12`). */
 const OUTPUT_RESET_KEYS = ['width', 'height', 'formats', 'samples', 'alpha', 'dir'] as const;
 const SESSION_RESET_KEYS = ['preview', 'previewScale', 'temporalAA', 'maxFps'] as const;
+/** W69: campos de projeto dentro da seção Qualidade (contam para o ↺ da seção). */
+const EDGES_RESET_KEYS = ['enabled', 'radiusMm'] as const;
 
 /** Sem `confirmReset`, usa o diálogo nativo; fora do browser (SSR/teste) não há o que perguntar. */
 const nativeConfirm = (message: string): boolean =>
@@ -155,7 +157,8 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
 
   // M3: reset total sempre confirma; reset de seção confirma acima de 3 campos alterados.
   const changedBySection: Record<RenderPanelResetSectionId, number> = {
-    quality: countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS),
+    quality: countChanged(session, DEFAULT_PANEL_SESSION, SESSION_RESET_KEYS) +
+      countChanged(render.quality.edges ?? DEFAULT_RENDER_EDGES, DEFAULT_RENDER_EDGES, EDGES_RESET_KEYS),
     output: countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
     sun: changedInProjectSection(render, 'sun'),
     shadows: changedInProjectSection(render, 'shadows'),
@@ -227,9 +230,12 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
           <QualitySection
             session={session}
             advanced={ui.advanced}
+            edges={render.quality.edges ?? DEFAULT_RENDER_EDGES}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onChange={onSession}
+            onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
           />
         </RenderSection>
 

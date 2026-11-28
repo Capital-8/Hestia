@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PROJECT_RENDER_QUALITY,
+  DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SESSION_QUALITY,
   RENDER_WEB_LIMITS,
@@ -476,5 +477,60 @@ describe('Project.render — projeção estrita e hash canônico (T-V1-057/T-R14
     expect(SCHEMA_VERSION).toBe(30);
     const p = migrateProject(fixture('fixtures/project.render.full.json'));
     expect(p.schemaVersion).toBe(30);
+  });
+});
+
+describe('Project.render.quality.edges — arestas arredondadas (W69)', () => {
+  const withEdges = (edges: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { edges } };
+    return p;
+  };
+
+  it('ausente continua ausente e não entra no fio (hash e imagem atuais)', () => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1 };
+    const r = renderOf(p, HOST);
+    expect(r.quality).not.toHaveProperty('edges');
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality).not.toHaveProperty('edges');
+    expect(canonicalJson(settings)).not.toContain('"edges"');
+  });
+
+  it('ligado projeta enabled e radiusMm no fio e muda o hash', () => {
+    const p = withEdges({ enabled: true, radiusMm: 12 });
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality.edges).toEqual({ enabled: true, radiusMm: 12 });
+    expect(canonicalJson(settings)).toContain('"edges":{"enabled":true,"radiusMm":12}');
+    expect(renderSettingsHash(settings)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('desligado explícito fica no arquivo mas não entra no fio (imagem idêntica)', () => {
+    const p = withEdges({ enabled: false, radiusMm: 12 });
+    expect(renderOf(p, HOST).quality.edges).toEqual({ enabled: false, radiusMm: 12 });
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(settings.quality).not.toHaveProperty('edges');
+  });
+
+  it('normaliza faixa 0…30 mm e cai no padrão (5 mm) com aviso nos inválidos', () => {
+    for (const radiusMm of [0, 30]) {
+      const p = withEdges({ enabled: true, radiusMm });
+      expect(renderIssues(p, HOST).filter((i) => i.code === 'render-field-invalid')).toEqual([]);
+      expect(renderOf(p, HOST).quality.edges).toEqual({ enabled: true, radiusMm });
+    }
+    const p = withEdges({ enabled: 'yes', radiusMm: 31 });
+    const invalid = renderIssues(p, HOST)
+      .filter((i) => i.code === 'render-field-invalid')
+      .map((i) => i.message);
+    expect(invalid.some((m) => m.includes('render.quality.edges.enabled'))).toBe(true);
+    expect(invalid.some((m) => m.includes('render.quality.edges.radiusMm'))).toBe(true);
+    expect(renderOf(p, HOST).quality.edges).toEqual(DEFAULT_RENDER_EDGES);
+  });
+
+  it('edges que não é objeto vira aviso e sai do bloco normalizado', () => {
+    const p = withEdges('on');
+    expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.edges'))).toBe(true);
+    expect(renderOf(p, HOST).quality).not.toHaveProperty('edges');
   });
 });

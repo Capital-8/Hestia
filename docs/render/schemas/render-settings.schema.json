@@ -140,7 +140,17 @@
         "capture": { "type": "string", "enum": ["draft", "medium", "high", "ultra", "capture"], "default": "capture" },
         "denoise": { "type": "boolean", "default": false },
         "temporalAA": { "type": "boolean", "default": true },
-        "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 }
+        "maxFps": { "type": "integer", "enum": [0, 30, 60], "default": 60 },
+        "edges": { "$ref": "#/$defs/edges" }
+      }
+    },
+    "edges": {
+      "type": "object",
+      "description": "Arestas arredondadas (W69): aditivo; ausente = desligado.",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "radiusMm": { "type": "number", "minimum": 0, "maximum": 30, "default": 5 }
       }
     },
     "shadows": {
