@@ -119,6 +119,12 @@ describe('luzesDaCena — montagem da luz', () => {
     expect(luz!.intensity).toBeCloseTo(2335.419, 3); // metade de 4670,8379
     expect(luz!.castShadow).toBe(false);
   });
+
+  it('luz desligada na instância não entra na cena e o dimmer de 0,5 entrega metade dos cd', () => {
+    expect(luzesDaCena(projeto(spot(), [componente({ lightOn: false })]))).toEqual([]);
+    const [meia] = luzesDaCena(projeto(spot(), [componente({ lightDimmer: 0.5 })]));
+    expect(meia!.intensity).toBeCloseTo(2335.419, 3); // 4670,8379 / 2
+  });
 });
 
 describe('luzesDaCena — visibilidade da vista (A5)', () => {

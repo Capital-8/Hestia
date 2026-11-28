@@ -1,6 +1,8 @@
 import {
   CHAVES_LUZ,
   LUZ_LIMITES,
+  dimmerDaLuzDaInstancia,
+  luzDaInstanciaAcesa,
   resolverFonteDeLuz,
   type Component,
   type Familia,
@@ -169,6 +171,66 @@ export function validarValorDeFotometria(
 /** Fonte efetiva de cada componente selecionado (família + `values` da instância). */
 export function luzesDosComponentes(familia: Familia, components: readonly Component[]): FonteDeLuz[] {
   return components.map((c) => resolverFonteDeLuz(familia, c.values));
+}
+
+/** Campos de liga/desliga e dimmer da INSTÂNCIA (W67); ao contrário de `luz.*`, não vão em `Component.values`. */
+export const CAMPO_ACESA = 'lightOn';
+export const CAMPO_DIMMER = 'lightDimmer';
+
+export type CampoDeLuzDaInstancia = typeof CAMPO_ACESA | typeof CAMPO_DIMMER;
+
+/** `lightOn` só aceita booleano; `lightDimmer` é fração finita 0..1 (a mesma faixa do modelo). */
+export function validarLuzDaInstancia(campo: CampoDeLuzDaInstancia, valor: number | boolean): ResultadoFotometria {
+  if (campo === CAMPO_ACESA) return typeof valor === 'boolean' ? OK : fora('invalido');
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) return fora('invalido');
+  return valor >= 0 && valor <= 1 ? OK : fora('fora');
+}
+
+/** Dimmer fracionário (0..1) → porcentagem inteira do deslizador (0–100); arredonda só o que a UI mostra. */
+export function dimmerEmPorcento(dimmer: number): number {
+  return Math.round(Math.min(1, Math.max(0, dimmer)) * 100);
+}
+
+/** Porcentagem inteira do deslizador (0–100) → dimmer fracionário. Ex.: 35 → 0,35. */
+export function porcentoParaDimmer(porcento: number): number {
+  return Math.round(Math.min(100, Math.max(0, porcento)) * 10) / 1000;
+}
+
+/**
+ * Liga/desliga (`lightOn`) ou ajusta o dimmer (`lightDimmer`, 0..1) de uma ou várias instâncias, numa única transação
+ * (um passo de desfazer; `session` junta os passos de um mesmo arrasto). Só entram instâncias de família com bloco
+ * `luz`; valor recusado não grava nada.
+ */
+export function aplicarLuzDaInstancia(
+  store: ProjectStore,
+  ids: readonly Id[],
+  campo: CampoDeLuzDaInstancia,
+  valor: number | boolean,
+  rotulo = 'mov_undo_fotometria',
+  session?: object,
+): ResultadoFotometria {
+  const r = validarLuzDaInstancia(campo, valor);
+  if (!r.ok) return r;
+  const p = store.project;
+  const alvos = ids.filter((id) => {
+    const e = p.elements[id];
+    return e?.kind === 'component' && p.componentFamilies?.[e.familyId]?.luz !== undefined;
+  });
+  if (alvos.length === 0) return OK;
+  const patch = campo === CAMPO_ACESA ? { lightOn: valor as boolean } : { lightDimmer: valor as number };
+  store.transaction(
+    rotulo,
+    () => {
+      for (const id of alvos) store.exec({ type: 'updateComponent', id, patch });
+    },
+    session,
+  );
+  return OK;
+}
+
+/** Situação de luz que o painel mostra na seleção (campos ausentes = acesa e dimmer 1). */
+export function luzDaInstanciaDe(c: Component): { acesa: boolean; dimmer: number } {
+  return { acesa: luzDaInstanciaAcesa(c), dimmer: dimmerDaLuzDaInstancia(c) };
 }
 
 /**

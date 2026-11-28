@@ -5,10 +5,16 @@ import { fmtNum, useT, type Dict } from '../editor/i18n.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
 import { comumDe, type Comum } from './componentPropAcoes.ts';
 import {
+  CAMPO_ACESA,
+  CAMPO_DIMMER,
   CHAVE_SOMBRA,
+  aplicarLuzDaInstancia,
   aplicarValorDeFotometria,
   camposDaFotometria,
+  dimmerEmPorcento,
+  luzDaInstanciaDe,
   luzesDosComponentes,
+  porcentoParaDimmer,
   type CampoNumericoFotometria,
   type MotivoRecusaFotometria,
 } from './componentFotometria.ts';
@@ -33,6 +39,9 @@ interface PropsFotometria {
   familia: Familia;
   components: readonly Component[];
 }
+
+/** Passos de um mesmo arrasto do deslizador de intensidade entram no MESMO desfazer (um Ctrl+Z). */
+const SESSAO_DIMMER = { chave: 'luz-instancia-dimmer' } as const;
 
 export function ComponentFotometria({ familia, components }: PropsFotometria): ReactElement | null {
   const { t, lang } = useT();
@@ -69,6 +78,15 @@ export function ComponentFotometria({ familia, components }: PropsFotometria): R
   };
 
   const temSobreposicao = (chave: string): boolean => components.some((c) => c.values?.[chave] !== undefined);
+
+  const luzDaInstancia = components.map(luzDaInstanciaDe);
+  const acesa = comumDe(luzDaInstancia, (l) => l.acesa);
+  const dimmer = comumDe(luzDaInstancia, (l) => l.dimmer);
+  const porcento = dimmerEmPorcento(dimmer.valor);
+
+  const gravarLuz = (campo: typeof CAMPO_ACESA | typeof CAMPO_DIMMER, valor: number | boolean, session?: object): void => {
+    aplicarLuzDaInstancia(editor.store, components.map((c) => c.id), campo, valor, 'mov_undo_fotometria', session);
+  };
 
   const campoNumerico = (campo: CampoNumericoFotometria): ReactElement => {
     const efetivo: Comum<number> = comumDe(luzes, (l) => valorDoCampo(l, campo));
@@ -116,6 +134,26 @@ export function ComponentFotometria({ familia, components }: PropsFotometria): R
 
   return (
     <Group title={tm('mov_grp_fotometria')} stateKey="fotometria">
+      <Row label={t('mov_luz_acesa')} htmlFor="p-luz-acesa">
+        <Check id="p-luz-acesa" checked={acesa.valor} mixed={acesa.misto} onChange={(v) => gravarLuz(CAMPO_ACESA, v)} />
+      </Row>
+      <Row label={t('mov_luz_intensidade')} htmlFor="p-luz-intensidade">
+        <input
+          id="p-luz-intensidade"
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={porcento}
+          aria-label={t('mov_luz_intensidade')}
+          title={t('mov_luz_intensidade_dica')}
+          style={{ flex: 1, minWidth: 0 }}
+          onChange={(e) => gravarLuz(CAMPO_DIMMER, porcentoParaDimmer(Number(e.target.value)), SESSAO_DIMMER)}
+        />
+        <output htmlFor="p-luz-intensidade" style={{ minWidth: 34, textAlign: 'right', fontSize: 11 }}>
+          {dimmer.misto ? t('mov_variados') : `${porcento}%`}
+        </output>
+      </Row>
       {campos.map(campoNumerico)}
       {luzBase.cor.modo === 'rgb' && (
         <Row label={t('mov_luz_cor')} readOnly>
