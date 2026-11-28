@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 
 use crate::params::{
     DDGI_ATLAS_COLS, DDGI_BACKFACE_THRESHOLD, DDGI_DEPTH_TILE, DDGI_GRID_X, DDGI_GRID_Y, DDGI_GRID_Z, DDGI_IRRAD_TILE, DDGI_MAX_SPACING_M, DDGI_MIN_SPACING_M,
-    DDGI_MULTIBOUNCE_GAIN, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
+    DDGI_MULTIBOUNCE_GAIN, DDGI_PROBE_SIDE_EPS, DDGI_RELOCATE_MAX_FRAC, DDGI_VOLUME_PAD_XY_M, DDGI_VOLUME_PAD_Z_M,
 };
 
 /// Grade cartesiana 3D de sondas em espaço de mundo (Z-up).
@@ -263,6 +263,18 @@ fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+/// Peso de lado da sonda (ficha W73): espelho de `ddgi_probe_side` do `ddgi_composite.wgsl`.
+///
+/// `side_cos` é `dot(direção ao ponto → sonda, normal geométrica)`: `≥ +EPS` é a sonda na frente da face (peso 1),
+/// `≤ −EPS` é a sonda atrás (peso 0). A W64/W70 usava `(cos + 0,15)/0,20`, que aceitava a sonda atrás da parede até
+/// ~8,6° e deixava o céu externo vazar pela quina parede/piso e parede/telhado. O `smoothstep` mantém a transição
+/// suave na tangente.
+#[must_use]
+pub fn probe_side_weight(side_cos: f32) -> f32 {
+    let t = ((side_cos + DDGI_PROBE_SIDE_EPS) / (2.0 * DDGI_PROBE_SIDE_EPS)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// Espelho da composição de 8 sondas do `ddgi_composite.wgsl` (sem GPU).
 ///
 /// `probes` vêm na ordem `i = x + 2y + 4z` da célula que contém `sample_pos` (já com o viés do
@@ -320,8 +332,8 @@ pub fn composite_irradiance_sky(
         ];
         let dist = dot3(to_probe, to_probe).sqrt().max(1e-4);
         let dir_to_probe = [to_probe[0] / dist, to_probe[1] / dist, to_probe[2] / dist];
-        let front_plane = ((dot3(dir_to_probe, geom_normal) + 0.15) / 0.20).clamp(0.0, 1.0);
-        let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
+        // W73: sonda do outro lado da face não contribui (a janela de +0,15 da W64 aceitava até ~8,6° atrás).
+        let plane_gate = probe_side_weight(dot3(dir_to_probe, geom_normal));
         let smooth_back = (dot3(dir_to_probe, normal) * 0.5 + 0.5).max(0.0);
         let gate = smooth_back * smooth_back * plane_gate;
         let mut w = gate;
@@ -375,20 +387,20 @@ pub fn probe_sky_visibility(sky_rays: u32, total_rays: u32) -> f32 {
     (sky_rays.min(total_rays) as f32 / total_rays as f32).clamp(0.0, 1.0)
 }
 
-/// Visibilidade do céu **por pixel** (ficha W70): média trilinear das oito sondas da célula, com o
-/// mesmo peso geométrico (`trilinear`) e o mesmo descarte de sonda inativa da composição DDGI.
-///
-/// `None` quando nenhuma sonda ativa contribui: aí o chamador usa o fator do frame
-/// (`frame.lighting.y`), que é o piso de segurança da W66 para pixels sem sondas.
+/// Visibilidade do céu **por pixel** (fichas W70/W73): média das oito sondas da célula com o mesmo peso geométrico
+/// da composição — trilinear × lado × Chebyshev × `crush` — e o mesmo descarte de sonda inativa. A W70 usava só o
+/// trilinear, então uma sonda externa que via céu contaminava a visibilidade de um pixel interno mesmo quando o
+/// Chebyshev já a tinha rejeitado para a irradiância (ficha W73). `None` quando nenhuma sonda contribui: aí o
+/// chamador usa o fator do frame (`frame.lighting.y`), o piso de segurança da W66 para pixels sem sondas.
 #[must_use]
-pub fn interpolate_probe_sky(probe_visibility: &[f32; 8], trilinear: &[f32; 8], active: &[bool; 8]) -> Option<f32> {
+pub fn interpolate_probe_sky(probe_visibility: &[f32; 8], weights: &[f32; 8], active: &[bool; 8]) -> Option<f32> {
     let mut sum = 0.0_f32;
     let mut weight = 0.0_f32;
     for i in 0..8 {
         if !active[i] {
             continue;
         }
-        let w = trilinear[i].max(0.0);
+        let w = weights[i].max(0.0);
         sum += probe_visibility[i].clamp(0.0, 1.0) * w;
         weight += w;
     }
@@ -696,6 +708,60 @@ mod tests {
         trilinear = [0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         let clamped = interpolate_probe_sky(&visibility, &trilinear, &active).expect("duas ativas");
         assert!((clamped - 0.5).abs() < 1e-6, "{clamped}");
+    }
+
+    /// W73: o peso de lado é 0 para a sonda atrás da face. Literais do smoothstep: −EPS ⇒ 0, 0 ⇒ 0,5, +EPS ⇒ 1.
+    #[test]
+    fn peso_de_lado_da_sonda_tem_os_literais() {
+        assert_eq!(probe_side_weight(-1.0), 0.0);
+        assert_eq!(probe_side_weight(-0.006), 0.0);
+        assert!((probe_side_weight(0.0) - 0.5).abs() < 1e-6, "{}", probe_side_weight(0.0));
+        assert!((probe_side_weight(0.005) - 1.0).abs() < 1e-6, "{}", probe_side_weight(0.005));
+        assert_eq!(probe_side_weight(1.0), 1.0);
+    }
+
+    /// W73: uma sonda do outro lado da parede, em ângulo rasante (dot = −0,1), não contribui para o ponto interno.
+    /// A janela antiga `(cos + 0,15)/0,20` dava-lhe ~0,16 de peso e o piso de emergência devolvia a irradiância dela.
+    #[test]
+    fn sonda_do_outro_lado_da_parede_nao_contribui() {
+        let grid = DdgiGrid {
+            origin: [0.0, 0.0, 0.0],
+            spacing: [1.0, 1.0, 1.0],
+            counts: [2, 2, 2],
+        };
+        // Ponto na face interna da parede (normal +x); a sonda está atrás (x = −0,1) e quase tangente (y = 0,995):
+        // dist = 1,0 e cos = −0,1. Momentos folgados (dist ≤ E[d]) isolam o teste de lado.
+        let mut probes = [ProbeSample {
+            position: [-0.1, 0.995, 0.0],
+            irradiance: [1.0, 0.0, 0.0],
+            depth_moments: [1.0, 1.0],
+            active: true,
+        }; 8];
+        for probe in &mut probes[1..] {
+            probe.active = false;
+        }
+        let point = [0.0, 0.0, 0.0];
+        let normal = [1.0, 0.0, 0.0];
+        let fallback = [0.02, 0.03, 0.05];
+        let irr = composite_irradiance_sky(point, normal, normal, &grid, &probes, fallback, 0.12);
+        // Literais: 0,02·0,12 = 0,0024; 0,03·0,12 = 0,0036; 0,05·0,12 = 0,006.
+        assert!((irr[0] - 0.0024).abs() < 1e-6, "{irr:?}");
+        assert!((irr[1] - 0.0036).abs() < 1e-6, "{irr:?}");
+        assert!((irr[2] - 0.006).abs() < 1e-6, "{irr:?}");
+        // E o peso de lado calculado para esse arranjo é exatamente 0.
+        let dist = (0.1_f32 * 0.1 + 0.995 * 0.995).sqrt();
+        assert_eq!(probe_side_weight(-0.1 / dist), 0.0);
+    }
+
+    /// W73: a visibilidade do céu por pixel usa o mesmo peso da irradiância. A sonda externa que vê céu (1,0) mas
+    /// ficou atrás da parede (peso 0) não contamina o pixel interno; só a sonda interna (0,2) conta.
+    #[test]
+    fn visibilidade_do_ceu_ignora_sonda_com_peso_zero() {
+        let visibility = [1.0_f32, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let weights = [0.0_f32, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let active = [true; 8];
+        let pixel = interpolate_probe_sky(&visibility, &weights, &active).expect("sonda interna ativa");
+        assert!((pixel - 0.2).abs() < 1e-6, "{pixel}");
     }
 
     #[test]

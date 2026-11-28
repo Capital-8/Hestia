@@ -2,6 +2,7 @@ import { boxOf, difference, intersection, multiArea, multiPoints, partitionFaceP
 import { bandTopAt, faceEntryToArtItems, frameOfWall, fuseBands, normalAt, openingGeometry, tangentAt, toLocal, unwrapElementFace, wallLayerBandsAfterJunction, type JunctionLevel, type LayerBand, type ResolvedLevel, type ResolvedWall, type WallFrame } from '@hestia/engine';
 import { findExactFacePaint, findFacePaint, isFacePaintableElement, isWall, layerSpans, openingsOfWall, type FacePaintEntry, type FaceSlot, type Id, type Project, type Wall, type WallFaceSlot } from '@hestia/model';
 import { appendFaceExtrusionSolids } from './facePaintExtrusions.ts';
+import { paredesComSeloDeTelhado } from './seloTelhado3d.ts';
 import {
   buildWallGlassPassThrough,
   layerSingleSideGlassCutTV,
@@ -424,6 +425,7 @@ export function appendPaintedWallLayer(
 
 /** Builds level wall solids (with painted layers and extrusions) when any wall on the level has face paints. */
 export function buildPaintedLevelSolids(r: ResolvedLevel, jl: JunctionLevel | undefined, p: Project): LevelSolids {
+  r = paredesComSeloDeTelhado(r);
   const byMat = new Map<Id, SolidBatch>();
   for (const rw of Object.values(r.walls)) {
     const w = p.elements[rw.wallId];

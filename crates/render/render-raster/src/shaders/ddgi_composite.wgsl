@@ -51,6 +51,9 @@ struct DdgiFrame {
 const PI: f32 = 3.14159265358979;
 const DDGI_IRRAD_INNER: u32 = 6u;
 const DDGI_DEPTH_INNER: u32 = 14u;
+// spec: ficha W73 §sondas — meia-largura do teste de lado (`params.rs::DDGI_PROBE_SIDE_EPS`, espelho em `ddgi_cpu.rs`).
+// A sonda atrás da face (cos ≤ −EPS) não contribui; a W64 aceitava até ~8,6° atrás pela janela `(cos+0,15)/0,20`.
+const DDGI_PROBE_SIDE_EPS: f32 = 0.005;
 
 @vertex
 fn vs_ddgi_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -191,8 +194,10 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let trilinear = select(1.0 - alpha.x, alpha.x, off.x == 1)
             * select(1.0 - alpha.y, alpha.y, off.y == 1)
             * select(1.0 - alpha.z, alpha.z, off.z == 1);
-        let front_plane = clamp((dot(dir_unbias, geom_n) + 0.15) / 0.20, 0.0, 1.0);
-        let plane_gate = front_plane * front_plane * (3.0 - 2.0 * front_plane);
+        // W73: só a sonda do lado visível da face contribui. A janela antiga `(cos + 0,15)/0,20` aceitava a sonda
+        // atrás da parede em ângulo rasante — o céu externo vazava para dentro pela quina (parede/piso e parede/telhado).
+        let side_t = clamp((dot(dir_unbias, geom_n) + DDGI_PROBE_SIDE_EPS) / (2.0 * DDGI_PROBE_SIDE_EPS), 0.0, 1.0);
+        let plane_gate = side_t * side_t * (3.0 - 2.0 * side_t);
         let smooth_back = max(dot(dir_unbias, normal) * 0.5 + 0.5, 0.0);
         let gate = (smooth_back * smooth_back) * plane_gate;
         var w = gate;
@@ -211,9 +216,6 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         let uv_d = atlas_uv_comp(probe_idx, dir_bias, DDGI_DEPTH_INNER, ddgi.atlas.w);
         let depth_sample = textureSampleLevel(ddgi_depth, atlas_sampler, uv_d, 0.0);
         let moments = depth_sample.rg;
-        // Alfa do atlas = visibilidade do céu da sonda (`cs_ddgi_depth`, ficha W70).
-        sky_sum = sky_sum + clamp(depth_sample.a, 0.0, 1.0) * trilinear;
-        sky_weight = sky_weight + trilinear;
         if (dist > moments.x) {
             let variance = max(moments.y - moments.x * moments.x, 0.012);
             let delta = dist - moments.x;
@@ -229,6 +231,10 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
         if (w <= 1e-5) {
             continue;
         }
+        // W73: a visibilidade do céu por pixel usa o MESMO peso da irradiância (lado + Chebyshev + crush), não só o
+        // trilinear da W70: uma sonda externa rejeitada para a luz não pode continuar definindo a visibilidade de céu.
+        sky_sum = sky_sum + clamp(depth_sample.a, 0.0, 1.0) * w;
+        sky_weight = sky_weight + w;
         sum_irr = sum_irr + irr * w;
         sum_w = sum_w + w;
     }
