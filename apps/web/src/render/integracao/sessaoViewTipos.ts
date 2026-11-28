@@ -3,6 +3,7 @@
  */
 
 import type { useUi } from "../../editor/state.ts";
+import { t, useI18n } from "../../editor/i18n.ts";
 import type {
   RenderPerfil,
   RenderViewCaptureState,
@@ -10,8 +11,9 @@ import type {
 import type {
   RenderSessionStore,
   OpcoesSessaoRender,
+  PastaSaidaPreparada,
 } from "../session/store.ts";
-import type { RenderSessionSnapshot } from "../session/types.ts";
+import type { RenderFailure, RenderSessionSnapshot } from "../session/types.ts";
 
 /**
  * A5: chave do estado temporário da vista 3D. Hide temporário, isolamento e Reveal vivem no estado de interface (não no
@@ -37,6 +39,8 @@ export interface OpcoesIntegracao {
   janela?: JanelaEventos | null;
   /** F1.17: no web o quadro vem do worker WebGPU; sem ele a sessão não deve esperar 60 s. */
   temWorkerWeb?: boolean;
+  /** W71: prepara/cria a pasta de saída (default = comando Tauri); injetável no teste. */
+  prepararPastaSaida?: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
 }
 
 /** O mínimo de `Window` usado para gravar a casca no F5 (injetável no teste em Node). */
@@ -53,11 +57,15 @@ export function janelaPadrao(): JanelaEventos | null {
     : null;
 }
 
-/** Projeção do job de captura do snapshot para a casca (faixa de progresso, W35a). */
+/**
+ * Projeção do job de captura do snapshot para a casca (faixa de progresso, W35a).
+ * W71: a faixa existe **só** em `rendering-still`; um job terminado em erro não pode deixar o
+ * diálogo "Capturando…" aberto para sempre (o job terminal fica no snapshot para diagnóstico).
+ */
 export function capturaDoSnapshot(
   snap: RenderSessionSnapshot,
 ): RenderViewCaptureState | null {
-  return snap.job
+  return snap.job && snap.state === 'rendering-still'
     ? {
         jobId: snap.job.jobId,
         phase: snap.job.phase,
@@ -69,6 +77,26 @@ export function capturaDoSnapshot(
         stopRequested: snap.job.stopRequested,
       }
     : null;
+}
+
+/**
+ * W71: mensagem traduzida de uma falha de captura. `bad_output`/`timeout` têm texto próprio; o
+ * fallback de pasta usa o aviso com o caminho novo. O detalhe cru do backend entra só no genérico.
+ */
+export function mensagemDeFalhaDeCaptura(falha: RenderFailure): string {
+  const lang = useI18n.getState().lang;
+  if (falha.detail?.fallback === true) {
+    const dir = typeof falha.detail.dir === 'string' ? falha.detail.dir : '';
+    return t(lang, 'rv_capture_dir_fallback', { dir });
+  }
+  if (falha.code === 'bad_output') return t(lang, 'rv_capture_error_bad_output');
+  if (falha.code === 'timeout') return t(lang, 'rv_capture_error_timeout');
+  return t(lang, 'rv_capture_error', { detail: falha.message });
+}
+
+/** W71: aviso de que a pasta pedida não pôde ser usada e a captura irá para `dir`. */
+export function avisoPastaDeFallback(dir: string): string {
+  return t(useI18n.getState().lang, 'rv_capture_dir_fallback', { dir });
 }
 
 /**

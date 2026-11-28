@@ -65,6 +65,7 @@ class BackendFalso implements BackendRender {
   hello(): RenderHelloResumo | null { return this.respostaHello; }
   async fechar(): Promise<void> { this.fecharChamadas += 1; }
 
+  emitir(mensagem: Record<string, unknown>): void { this.mensagens.forEach((ouvinte) => ouvinte(mensagem)); }
   de(tipo: string): Record<string, unknown>[] { return this.enviados.filter((m) => m.t === tipo); }
 }
 
@@ -116,6 +117,7 @@ function reiniciar(): void {
     state: 'idle',
     backend: 'absent',
     message: null,
+    captureError: null,
     elements: null,
     capacidades: capacidadesPadrao('desktop'),
     actions: null,
@@ -189,6 +191,57 @@ describe('view Render — sessão de ponta a ponta', () => {
     a.integracao.fechar();
     await assentar();
     expect(a.backend.fecharChamadas).toBe(1);
+  });
+
+  it('W71: falha do job fecha a faixa de captura, volta à prévia e mostra a mensagem traduzida', async () => {
+    const a = montar(HELLO, 'web');
+    atual = a.integracao;
+    await chegarNaPrevia(a);
+    a.integracao.acoes().capturar();
+    await assentar();
+    expect(useRenderView.getState().state).toBe('rendering-still');
+    expect(useRenderView.getState().capture).not.toBeNull();
+    const jobId = a.store.snapshot().job!.jobId;
+
+    a.backend.emitir({
+      t: 'render.job.error',
+      jobId,
+      code: 'bad_output',
+      message: 'bad output: output.dir does not resolve: /tmp/projeto/Renders: No such file or directory (os error 2)',
+      retryable: false,
+    });
+    await assentar();
+    expect(useRenderView.getState().capture).toBeNull();
+    expect(useRenderView.getState().state).toBe('preview');
+    expect(useRenderView.getState().captureError).toBe(
+      'A captura falhou: a pasta de saída não está disponível. Escolha outra pasta no painel e tente de novo.',
+    );
+    expect(a.store.estado()).toBe('preview');
+    expect(a.store.snapshot().job).toBeNull();
+    // A prévia segue utilizável: uma nova captura abre a faixa de novo.
+    a.integracao.acoes().capturar();
+    await assentar();
+    expect(useRenderView.getState().state).toBe('rendering-still');
+    expect(a.backend.de('render.still.request')).toHaveLength(2);
+  });
+
+  it('W71: sair da view durante a captura cancela o job sem bloquear', async () => {
+    const a = montar(HELLO, 'web');
+    atual = a.integracao;
+    await chegarNaPrevia(a);
+    a.integracao.acoes().capturar();
+    await assentar();
+    expect(a.store.estado()).toBe('rendering-still');
+
+    a.integracao.abaInativa();
+    expect(a.backend.de('render.cancel')).toHaveLength(1);
+    expect(a.store.snapshot().job?.cancelRequested).toBe(true);
+    // O terminal chega normalmente e a sessão pausa por aba inativa, sem travar a UI.
+    a.backend.emitir({ t: 'render.job.error', jobId: a.store.snapshot().job!.jobId, code: 'cancelled', message: 'cancelado', retryable: false });
+    await assentar();
+    expect(useRenderView.getState().capture).toBeNull();
+    expect(a.store.estado()).toBe('paused');
+    expect(useRenderView.getState().state).toBe('paused');
   });
 
   it('capacidades vêm do hello (features/buffer/webgpu) e nunca anunciam none', async () => {

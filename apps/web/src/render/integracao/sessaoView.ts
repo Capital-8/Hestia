@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- ciclo de vida da sessão (abrir/fechar, assinaturas, captura e pré-aquecimento) num único dono; helpers puros já saíram para `sessaoViewTipos`/`capturaPasta`. */
 /**
  * Integração da view Render com a `RenderSession` (F1.13/F1.14; `FLUXO §3.1`, `UI §5`).
  *
@@ -10,7 +11,7 @@
  * estado (`assinar` da sessão), como manda o risco declarado da F1.12.
  */
 
-import type { PreviewChannel, RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
+import type { RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
 import {
   RENDER_DESKTOP_LIMITS,
   RENDER_WEB_LIMITS,
@@ -31,7 +32,16 @@ import { lerCascaRender, guardarCascaRender, limparCascaRender } from '../../edi
 import { cameraInicial, enquadrarCaixa } from '../camera/orbit.ts';
 import { RenderSessionStore } from '../session/store.ts';
 import type { RenderSessionSnapshot } from '../session/types.ts';
-import { capturaDoSnapshot, chaveDaVisibilidadeTemporaria3D, janelaPadrao, assinarProjetoDoRender, type JanelaEventos, type OpcoesIntegracao } from './sessaoViewTipos.ts';
+import {
+  capturaDoSnapshot,
+  chaveDaVisibilidadeTemporaria3D,
+  janelaPadrao,
+  assinarProjetoDoRender,
+  mensagemDeFalhaDeCaptura,
+  type JanelaEventos,
+  type OpcoesIntegracao,
+} from './sessaoViewTipos.ts';
+import type { PastaSaidaPreparada } from '../session/storeBase.ts';
 import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
 import { portaRenderDoDesktop } from '../portaTauri.ts';
 import { supervisorDaView } from '../supervisor.ts';
@@ -40,7 +50,8 @@ import { esquecerUltimoQuadro } from '../present/controlador.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
 import { gravarMetadadosDoResultado, refazerCaptura, resolverPastaCapturas } from './capturaSessao.ts';
-import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel } from './capacidadesView.ts';
+import { capturarComPasta } from './capturaPasta.ts';
+import { backendDaCasca, capacidadesDaSessao, motivoSessaoIndisponivel, previaDaSessao } from './capacidadesView.ts';
 import { cenaEnviavel } from './cenaEnviavel.ts';
 import { criarDiagDeSessao, diag } from './diagRender.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
@@ -69,6 +80,11 @@ export class IntegracaoRenderView {
   private aberto = false;
   private jaAbriu = false;
   private capturaPendente = false;
+  /** W71: um pedido de captura prepara a pasta no host; evita duplicar com duplo clique. */
+  private capturaEmPreparo = false;
+  /** W71: aba Render ativa? Usado para pausar a prévia que volta após cancelar um still. */
+  private viewAtiva = true;
+  private readonly prepararPastaSaida: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
   /** W35b: último job cujo `.json` já foi gravado (evita reescrever a cada snapshot `done`). */
   private jobMetadadosGravado: string | null = null;
   /** W10: sidecar/cena aquecidos no ocioso e cache da cena (abertura reaproveita em vez de pagar a `ModelScene`). */
@@ -84,12 +100,19 @@ export class IntegracaoRenderView {
 
   constructor(opcoes: OpcoesIntegracao = {}) {
     this.perfil = opcoes.perfil ?? perfilDoHost();
+    // W71: a pasta de saída é criada pelo host antes de qualquer still (a do projeto, a escolhida
+    // ou a padrão); sem a pasta, o sidecar recusava o job com `bad output` e o diálogo ficava preso.
+    this.prepararPastaSaida = opcoes.prepararPastaSaida
+      ?? ((dir) => portaRenderDoDesktop().prepararPastaSaida?.(dir) ?? Promise.resolve(null));
     this.criarSessao = opcoes.criarSessao ?? ((perfil) => new RenderSessionStore({
         ...opcoes.opcoesSessao,
         perfil,
         viewId: 'render',
         nomeShm: null,
-        ...(perfil === 'desktop' ? { pastaSaidaPadrao: () => resolverPastaCapturas() } : {}),
+        ...(perfil === 'desktop' ? {
+          pastaSaidaPadrao: () => resolverPastaCapturas(),
+          prepararPastaSaida: this.prepararPastaSaida,
+        } : {}),
       }));
     this.intervaloCenaMs = opcoes.intervaloCenaMs ?? INTERVALO_CENA_MS;
     this.intervaloPersistenciaMs = opcoes.intervaloPersistenciaMs ?? 250;
@@ -248,12 +271,17 @@ export class IntegracaoRenderView {
    */
   abaInativa(): void {
     if (!this.aberto) return;
+    this.viewAtiva = false;
+    // W71: sair da view durante a captura não deixa o job (nem a UI) preso: cancela já e o
+    // timeout de segurança do controlador garante o fim mesmo se o backend não responder.
+    if (this.store?.estado() === 'rendering-still') this.store.cancelarStill();
     this.persistir();
     this.store?.abaInativa();
   }
 
   abaAtiva(): void {
     if (!this.aberto) return;
+    this.viewAtiva = true;
     this.store?.abaAtiva();
   }
 
@@ -340,21 +368,7 @@ export class IntegracaoRenderView {
 
   /** Fonte da prévia: sem criador de segmento no app (`DV-71`), o plano é `ws` com motivo. */
   previa(): RenderStagePrevia {
-    const c = useRenderView.getState().capacidades;
-    return {
-      nomeShm: c.previa === 'shm' ? c.nomeShm : null,
-      aoMudancaCanal: (canal, motivo) => this.registrarMudancaCanal(canal, motivo),
-    };
-  }
-
-  /** DV-71: uma queda de canal precisa deixar rastro (log + `data-motivo-previa`), não sumir. */
-  private registrarMudancaCanal(canal: PreviewChannel, motivo: string | null): void {
-    const s = useRenderView.getState();
-    const efetivo = canal === 'none' ? 'ws' : canal;
-    if (s.capacidades.previa !== efetivo || s.capacidades.motivoPrevia !== motivo) {
-      useRenderView.setState({ capacidades: { ...s.capacidades, previa: efetivo, motivoPrevia: motivo } });
-    }
-    if (motivo) globalThis.console?.info?.('[render] prévia em fallback', efetivo, motivo);
+    return previaDaSessao();
   }
 
   /** Ações da faixa/HUD ligadas à sessão (nenhuma delas grava no projeto). */
@@ -369,16 +383,7 @@ export class IntegracaoRenderView {
       },
       reporCamera: () => this.definirCamera(this.store?.cameraInicialDaSessao() ?? cameraInicial(null)),
       capturar: () => {
-        const store = this.store;
-        // M4: o CTA da galeria chama isto antes de o palco existir; guarda para o primeiro `preview`.
-        if (!store || store.estado() === 'preparing' || store.estado() === 'idle') {
-          this.capturaPendente = true;
-          return;
-        }
-        // F1.20/D3: o painel grava `output` no projeto; a captura usa o valor de agora, não o da abertura.
-        const rascunho = rascunhoDeCaptura(editor.project);
-        const limites = this.perfil === 'desktop' ? RENDER_DESKTOP_LIMITS : RENDER_WEB_LIMITS;
-        store.iniciarStill({ ...rascunho, formats: formatosDaCaptura(rascunho.formats ?? [], announcedFormats({ limits: limites })) });
+        void this.capturarComPasta();
       },
       cancelarCaptura: () => this.store?.cancelarStill(),
       pararSalvarCaptura: () => this.store?.pararESalvarStill(),
@@ -397,6 +402,38 @@ export class IntegracaoRenderView {
         },
       }),
     };
+  }
+
+  /**
+   * W71: prepara a pasta de saída **antes** do still. O host cria/canonicaliza a pasta pedida; se
+   * ela não for utilizável (ou estiver fora das raízes negociadas no `welcome`), a captura usa a
+   * pasta atual da sessão e avisa. Só então o pedido vai para a sessão.
+   */
+  private async capturarComPasta(): Promise<void> {
+    const store = this.store;
+    // M4: o CTA da galeria chama isto antes de o palco existir; guarda para o primeiro `preview`.
+    if (!store || store.estado() === 'preparing' || store.estado() === 'idle') {
+      this.capturaPendente = true;
+      return;
+    }
+    if (this.capturaEmPreparo) return;
+    this.capturaEmPreparo = true;
+    try {
+      // F1.20/D3: o painel grava `output` no projeto; a captura usa o valor de agora, não o da abertura.
+      const rascunho = rascunhoDeCaptura(editor.project);
+      const limites = this.perfil === 'desktop' ? RENDER_DESKTOP_LIMITS : RENDER_WEB_LIMITS;
+      await capturarComPasta({
+        perfil: this.perfil,
+        prepararPastaSaida: this.prepararPastaSaida,
+        store,
+        aberto: () => this.aberto && this.store === store,
+        avisar: (captureError) => useRenderView.setState({ captureError }),
+        rascunho,
+        formats: formatosDaCaptura(rascunho.formats ?? [], announcedFormats({ limits: limites })),
+      });
+    } finally {
+      this.capturaEmPreparo = false;
+    }
   }
 
   /** `true` quando a sessão existe e a captura é permitida (backend pronto, cena/settings pinados). */
@@ -493,6 +530,9 @@ export class IntegracaoRenderView {
   private espelhar(snap: RenderSessionSnapshot): void {
     const s = useRenderView.getState();
     const etapa = snap.state === 'preparing' ? `Preparando: ${snap.etapa ?? '...'}` : null;
+    // W71: falha de captura (`scope === 'job'`) é traduzida; falha de sessão mantém o texto do backend.
+    const falhaDeJob = snap.error?.scope === 'job';
+    const falha = snap.error && falhaDeJob ? mensagemDeFalhaDeCaptura(snap.error) : null;
     useRenderView.setState({
       state: snap.state,
       backend: backendDaCasca(snap.backend.estado),
@@ -500,10 +540,23 @@ export class IntegracaoRenderView {
       // M9: o teclado muda o modo direto na sessão; o snapshot é o único caminho de volta à casca
       // (ribbon/F5), sem notificação por frame — `definirModo` só notifica quando muda.
       navMode: snap.navMode,
-      message: snap.error ? snap.error.message : etapa,
+      message: falha ?? snap.error?.message ?? etapa,
+      // W71: nova abertura/limpeza não herda o aviso da captura anterior; a falha atual vence.
+      ...(snap.state === 'idle' || snap.state === 'preparing' || snap.state === 'done' || snap.error?.scope === 'session'
+        ? { captureError: null }
+        : {}),
+      ...(falhaDeJob && falha ? { captureError: falha } : {}),
       capacidades: capacidadesDaSessao(snap, this.perfil),
       capture: capturaDoSnapshot(snap),
     });
+    // W71: falha de job não é falha de sessão. A prévia retoma e o aviso fica no painel; sem isto
+    // o estado `error` deixava a faixa "Capturando…" e a UI presas.
+    if (snap.state === 'error' && falhaDeJob) {
+      this.store?.dispensarErro();
+    } else if (!this.viewAtiva && snap.state === 'preview' && snap.pauseReason === null) {
+      // Cancelou a captura ao sair da view: a prévia que volta também fica pausada (`inactive`).
+      this.store?.abaInativa();
+    }
     // W35b: metadados ao lado do arquivo no terminal `done` (uma vez por job).
     if (snap.state === 'done' && snap.job && snap.result && snap.job.jobId !== this.jobMetadadosGravado) {
       this.jobMetadadosGravado = snap.job.jobId;
@@ -515,7 +568,7 @@ export class IntegracaoRenderView {
     // M4: captura pedida na galeria (sem palco ainda) dispara quando o backend fica pronto.
     if (this.capturaPendente && snap.state === 'preview' && snap.backend.estado === 'pronta') {
       this.capturaPendente = false;
-      this.store?.iniciarStill();
+      void this.capturarComPasta();
     }
   }
 }

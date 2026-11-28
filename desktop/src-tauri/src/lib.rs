@@ -90,6 +90,8 @@ pub fn run() {
             render::render_auth_proof,
             render::render_preview_frame,
             render::render_pasta_saida_padrao,
+            // W71 — cria/valida a pasta de saída antes do still (fallback para a pasta padrão).
+            render::render_preparar_pasta_saida,
             // W8 — cache local de texturas baixadas pelo front (nunca lê arquivo arbitrário).
             render::render_gravar_textura,
             // W10c — galeria da pasta de saída (só metadados/bytes de .png/.exr dentro da pasta).

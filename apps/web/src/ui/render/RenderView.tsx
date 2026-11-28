@@ -127,7 +127,8 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     return () => useRenderView.getState().registrarAcoes(null);
   }, [acoes, registrarAcoes]);
 
-  const mensagem = s.message
+  const mensagem = s.captureError
+    ?? s.message
     ?? (s.gallery
       ? t('rv_status_gallery')
       : s.state === 'preparing'
