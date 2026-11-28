@@ -267,6 +267,20 @@ export interface LensSettings {
   motionBlur: number;
 }
 
+/** Ajustes gerais de iluminação da cena (W68); aditivo, ausente = padrões e hash anterior. */
+export interface LightingSettings {
+  /** Multiplicador global das luminárias (`0…4`; `1` = fluxo do projeto). */
+  artificialIntensity: number;
+  /** `false` apaga todas as luminárias. */
+  artificialEnabled: boolean;
+  /** Multiplicador da luz rebatida/DDGI (`0…2`). */
+  giIntensity: number;
+  /** Multiplicador do céu/ambiente/IBL (`0…2`). */
+  skyIntensity: number;
+  /** Multiplicador do termo do sol (`0…2`). */
+  sunIntensity: number;
+}
+
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */
 export interface RenderSettings {
   version: 1;
@@ -276,6 +290,8 @@ export interface RenderSettings {
   ground: RenderGroundSettings;
   /** Lente de pós; ausente = DOF/motion blur desligados e hash anterior ao campo. */
   lens?: LensSettings;
+  /** Iluminação geral; ausente = padrões e hash anterior ao campo. */
+  lighting?: LightingSettings;
 }
 
 /** `render.settings.set` (host → plugin; `PROTOCOLO §3.5`). */

@@ -420,6 +420,46 @@ pub struct RenderSettings {
     /// Lente de pós (aditivo no 1.3): ausente = DOF/motion blur desligados e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lens: Option<LensSettings>,
+    /// Iluminação geral da cena (W68): ausente = multiplicadores 1 e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lighting: Option<LightingSettings>,
+}
+
+/// Ajustes gerais de iluminação da cena (W68). Os defaults de cada campo reproduzem o render
+/// anterior; o objeto só entra no fio/hash quando o projeto o materializa.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LightingSettings {
+    #[serde(default = "default_artificial_intensity")]
+    pub artificial_intensity: f64,
+    #[serde(default = "default_true")]
+    pub artificial_enabled: bool,
+    #[serde(default = "default_gi_intensity")]
+    pub gi_intensity: f64,
+    #[serde(default = "default_sky_intensity")]
+    pub sky_intensity: f64,
+    #[serde(default = "default_sun_intensity")]
+    pub sun_intensity: f64,
+}
+
+// spec: ficha W68 §"Campos novos" — `lighting.artificialIntensity` (0..4), padrão 1.
+const fn default_artificial_intensity() -> f64 {
+    1.0
+}
+
+// spec: ficha W68 §"Campos novos" — `lighting.giIntensity` (0..2), padrão 1.
+const fn default_gi_intensity() -> f64 {
+    1.0
+}
+
+// spec: ficha W68 §"Campos novos" — `lighting.skyIntensity` (0..2), padrão 1.
+const fn default_sky_intensity() -> f64 {
+    1.0
+}
+
+// spec: ficha W68 §"Campos novos" — `lighting.sunIntensity` (0..2), padrão 1.
+const fn default_sun_intensity() -> f64 {
+    1.0
 }
 
 /// DOF e motion blur (`SPEC-POST-AA-LENTE §3/§4`). Campos omitidos dentro do objeto usam os
@@ -554,6 +594,12 @@ impl RenderSettings {
             focus_distance(lens.focus_distance)?;
             range("lens.aperture", lens.aperture, 1.0, 32.0)?;
             range("lens.motionBlur", lens.motion_blur, 0.0, 1.0)?;
+        }
+        if let Some(lighting) = &self.lighting {
+            range("lighting.artificialIntensity", lighting.artificial_intensity, 0.0, 4.0)?;
+            range("lighting.giIntensity", lighting.gi_intensity, 0.0, 2.0)?;
+            range("lighting.skyIntensity", lighting.sky_intensity, 0.0, 2.0)?;
+            range("lighting.sunIntensity", lighting.sun_intensity, 0.0, 2.0)?;
         }
         Ok(())
     }

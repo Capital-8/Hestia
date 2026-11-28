@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- validadores de todos os blocos do settings numa só função; a ordem segue o Rust. */
 /**
  * Validadores de forma do perfil 1.2 (`PROTOCOLO §1–§3`, `SCHEMAS §1–§2`).
  *
@@ -177,6 +178,22 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       }
       inRange('lens.aperture', lens.aperture ?? 5.6, 1, 32, out);
       inRange('lens.motionBlur', lens.motionBlur ?? 0, 0, 1, out);
+    }
+  }
+
+  // Iluminação geral (W68, aditiva): ausente = padrões; presente usa os defaults do serde por campo.
+  const lighting = s.lighting;
+  if (lighting !== undefined) {
+    if (!isObj(lighting)) {
+      out.push(issue('invalid_settings', 'lighting', 'lighting precisa ser objeto'));
+    } else {
+      if (lighting.artificialEnabled !== undefined && typeof lighting.artificialEnabled !== 'boolean') {
+        out.push(issue('invalid_settings', 'lighting.artificialEnabled', 'booleano'));
+      }
+      inRange('lighting.artificialIntensity', lighting.artificialIntensity ?? 1, 0, 4, out);
+      inRange('lighting.giIntensity', lighting.giIntensity ?? 1, 0, 2, out);
+      inRange('lighting.skyIntensity', lighting.skyIntensity ?? 1, 0, 2, out);
+      inRange('lighting.sunIntensity', lighting.sunIntensity ?? 1, 0, 2, out);
     }
   }
   return out;

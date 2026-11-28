@@ -1327,3 +1327,48 @@ impl SceneMesh {
         hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())
     }
 }
+
+/// Aplica o multiplicador global das luminárias (ficha W68) às intensidades da cena.
+///
+/// Muta só `intensity`; `0` deixa todas em zero (a seleção do frame descarta as luzes sem
+/// alcance, exatamente como `artificialEnabled = false`). Padrão `1` mantém os valores do projeto.
+// spec: ficha W68 §"Campos novos" — `lighting.artificialIntensity`/`artificialEnabled`.
+pub fn scale_artificial_lights(lights: &mut [SceneLight], scale: f32) {
+    if scale == 1.0 {
+        return;
+    }
+    for light in lights {
+        light.intensity *= scale;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn light(id: &str, intensity: f32) -> SceneLight {
+        SceneLight {
+            id: id.to_owned(),
+            intensity,
+            ..SceneLight::default()
+        }
+    }
+
+    #[test]
+    fn multiplicador_artificial_com_literais() {
+        let mut lights = [light("a", 800.0), light("b", 1200.0)];
+
+        scale_artificial_lights(&mut lights, 1.0);
+        assert_eq!(lights[0].intensity, 800.0);
+        assert_eq!(lights[1].intensity, 1200.0);
+
+        scale_artificial_lights(&mut lights, 2.0);
+        assert_eq!(lights[0].intensity, 1600.0, "2 dobra");
+        assert_eq!(lights[1].intensity, 2400.0, "2 dobra");
+
+        let mut apagadas = [light("a", 800.0), light("b", 1200.0)];
+        scale_artificial_lights(&mut apagadas, 0.0);
+        assert_eq!(apagadas[0].intensity, 0.0, "0 apaga");
+        assert_eq!(apagadas[1].intensity, 0.0, "0 apaga");
+    }
+}

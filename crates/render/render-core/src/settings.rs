@@ -31,6 +31,10 @@ pub struct RenderSettings {
     /// o JSON canônico — logo o `settingsHash` — idêntico ao de antes do campo existir.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lens: Option<LensSettings>,
+    /// Iluminação geral da cena (ficha W68). Aditivo: ausente = todos os multiplicadores em 1 e o
+    /// JSON canônico/hash anterior preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lighting: Option<LightingSettings>,
 }
 
 impl Default for RenderSettings {
@@ -42,6 +46,7 @@ impl Default for RenderSettings {
             shadows: Shadows::default(),
             ground: Ground::default(),
             lens: None,
+            lighting: None,
         }
     }
 }
@@ -82,7 +87,44 @@ impl RenderSettings {
         if let Some(lens) = &self.lens {
             lens.validate(&mut push);
         }
+        if let Some(lighting) = &self.lighting {
+            lighting.validate(&mut push);
+        }
         out
+    }
+
+    /// Multiplicador efetivo das luminárias: `0` quando desligadas, senão o valor (padrão 1).
+    // spec: ficha W68 §"Campos novos" — `lighting.artificialIntensity` 0..4 e `artificialEnabled`.
+    #[must_use]
+    pub fn artificial_light_scale(&self) -> f32 {
+        self.lighting.as_ref().map_or(1.0, |lighting| {
+            if lighting.artificial_enabled {
+                lighting.artificial_intensity as f32
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// Multiplicador da luz rebatida/DDGI (padrão 1).
+    // spec: ficha W68 §"Campos novos" — `lighting.giIntensity` 0..2.
+    #[must_use]
+    pub fn gi_intensity(&self) -> f32 {
+        self.lighting.as_ref().map_or(1.0, |lighting| lighting.gi_intensity as f32)
+    }
+
+    /// Multiplicador do céu/ambiente/IBL (padrão 1).
+    // spec: ficha W68 §"Campos novos" — `lighting.skyIntensity` 0..2.
+    #[must_use]
+    pub fn sky_intensity(&self) -> f32 {
+        self.lighting.as_ref().map_or(1.0, |lighting| lighting.sky_intensity as f32)
+    }
+
+    /// Multiplicador do termo do sol (padrão 1).
+    // spec: ficha W68 §"Campos novos" — `lighting.sunIntensity` 0..2.
+    #[must_use]
+    pub fn sun_intensity(&self) -> f32 {
+        self.lighting.as_ref().map_or(1.0, |lighting| lighting.sun_intensity as f32)
     }
 
     /// `true` quando a exposição já está fixada (modo manual) — a metade estática da regra de
@@ -173,6 +215,89 @@ impl LensSettings {
         }
         range("lens.aperture", self.aperture, APERTURE_MIN, APERTURE_MAX, push);
         range("lens.motionBlur", self.motion_blur, 0.0, 1.0, push);
+    }
+}
+
+/// Multiplicador global das luminárias, padrão `1` (fluxo do projeto).
+// spec: ficha W68 §"Campos novos" — `lighting.artificialIntensity` (0..4).
+pub const ARTIFICIAL_INTENSITY_DEFAULT: f64 = 1.0;
+/// Faixa do multiplicador global das luminárias.
+// spec: ficha W68 §"Campos novos" — `lighting.artificialIntensity` (0..4).
+pub const ARTIFICIAL_INTENSITY_MAX: f64 = 4.0;
+/// Multiplicador da luz rebatida/DDGI, padrão `1`.
+// spec: ficha W68 §"Campos novos" — `lighting.giIntensity` (0..2).
+pub const GI_INTENSITY_DEFAULT: f64 = 1.0;
+/// Faixa do multiplicador da luz rebatida/DDGI.
+// spec: ficha W68 §"Campos novos" — `lighting.giIntensity` (0..2).
+pub const GI_INTENSITY_MAX: f64 = 2.0;
+/// Multiplicador do céu/ambiente/IBL, padrão `1`.
+// spec: ficha W68 §"Campos novos" — `lighting.skyIntensity` (0..2).
+pub const SKY_INTENSITY_DEFAULT: f64 = 1.0;
+/// Faixa do multiplicador do céu/ambiente/IBL.
+// spec: ficha W68 §"Campos novos" — `lighting.skyIntensity` (0..2).
+pub const SKY_INTENSITY_MAX: f64 = 2.0;
+/// Multiplicador do termo do sol, padrão `1`.
+// spec: ficha W68 §"Campos novos" — `lighting.sunIntensity` (0..2).
+pub const SUN_INTENSITY_DEFAULT: f64 = 1.0;
+/// Faixa do multiplicador do termo do sol.
+// spec: ficha W68 §"Campos novos" — `lighting.sunIntensity` (0..2).
+pub const SUN_INTENSITY_MAX: f64 = 2.0;
+
+/// Ajustes gerais de iluminação da cena (ficha W68). Todos os padrões reproduzem o render anterior;
+/// o bloco só existe no fio quando o projeto o materializa, então o `settingsHash` antigo não muda.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LightingSettings {
+    #[serde(default = "de_artificial_intensity_default")]
+    pub artificial_intensity: f64,
+    #[serde(default = "de_true")]
+    pub artificial_enabled: bool,
+    #[serde(default = "de_gi_intensity_default")]
+    pub gi_intensity: f64,
+    #[serde(default = "de_sky_intensity_default")]
+    pub sky_intensity: f64,
+    #[serde(default = "de_sun_intensity_default")]
+    pub sun_intensity: f64,
+}
+
+const fn de_artificial_intensity_default() -> f64 {
+    ARTIFICIAL_INTENSITY_DEFAULT
+}
+
+const fn de_true() -> bool {
+    true
+}
+
+const fn de_gi_intensity_default() -> f64 {
+    GI_INTENSITY_DEFAULT
+}
+
+const fn de_sky_intensity_default() -> f64 {
+    SKY_INTENSITY_DEFAULT
+}
+
+const fn de_sun_intensity_default() -> f64 {
+    SUN_INTENSITY_DEFAULT
+}
+
+impl Default for LightingSettings {
+    fn default() -> Self {
+        Self {
+            artificial_intensity: ARTIFICIAL_INTENSITY_DEFAULT,
+            artificial_enabled: true,
+            gi_intensity: GI_INTENSITY_DEFAULT,
+            sky_intensity: SKY_INTENSITY_DEFAULT,
+            sun_intensity: SUN_INTENSITY_DEFAULT,
+        }
+    }
+}
+
+impl LightingSettings {
+    fn validate(&self, push: &mut dyn FnMut(&str, String)) {
+        range("lighting.artificialIntensity", self.artificial_intensity, 0.0, ARTIFICIAL_INTENSITY_MAX, push);
+        range("lighting.giIntensity", self.gi_intensity, 0.0, GI_INTENSITY_MAX, push);
+        range("lighting.skyIntensity", self.sky_intensity, 0.0, SKY_INTENSITY_MAX, push);
+        range("lighting.sunIntensity", self.sun_intensity, 0.0, SUN_INTENSITY_MAX, push);
     }
 }
 
@@ -1177,5 +1302,78 @@ mod tests {
         let first = settings.to_canonical_string();
         assert_eq!(settings.to_canonical_string(), first);
         assert_eq!(settings.to_canonical_string(), first);
+    }
+
+    /// W68: `lighting` é aditivo; ausente = multiplicadores 1 e hash de ouro preservado.
+    #[test]
+    fn iluminacao_geral_e_aditiva_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.lighting, None);
+        assert_eq!(settings.artificial_light_scale(), 1.0);
+        assert_eq!(settings.gi_intensity(), 1.0);
+        assert_eq!(settings.sky_intensity(), 1.0);
+        assert_eq!(settings.sun_intensity(), 1.0);
+        assert_eq!(settings.settings_hash(), LEGACY_HASH, "sem lighting o hash de ouro não muda");
+        assert!(!settings.to_canonical_string().contains("\"lighting\""));
+        assert_eq!(settings.validate(), Vec::new());
+    }
+
+    #[test]
+    fn iluminacao_geral_multiplica_com_literais() {
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["lighting"] = serde_json::json!({
+            "artificialIntensity": 2.0,
+            "artificialEnabled": true,
+            "giIntensity": 2.0,
+            "skyIntensity": 0.0,
+            "sunIntensity": 0.0
+        });
+        let settings = RenderSettings::from_json_str(&value.to_string()).expect("lighting presente");
+        let lighting = settings.lighting.as_ref().expect("bloco presente");
+        assert_eq!(lighting.artificial_intensity, 2.0);
+        assert!(lighting.artificial_enabled);
+        assert_eq!(settings.artificial_light_scale(), 2.0, "2 dobra");
+        assert_eq!(settings.gi_intensity(), 2.0, "2 dobra");
+        assert_eq!(settings.sky_intensity(), 0.0, "0 apaga");
+        assert_eq!(settings.sun_intensity(), 0.0, "0 apaga");
+        assert_ne!(settings.settings_hash(), LEGACY_HASH, "presente muda o hash");
+        assert_eq!(settings.validate(), Vec::new());
+
+        let reparsed = RenderSettings::from_json_str(&settings.to_wire_value().to_string()).expect("round-trip");
+        assert_eq!(reparsed, settings);
+        assert_eq!(reparsed.settings_hash(), settings.settings_hash());
+    }
+
+    #[test]
+    fn iluminacao_desligada_zera_as_luminarias() {
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["lighting"] = serde_json::json!({ "artificialIntensity": 2.0, "artificialEnabled": false });
+        let settings = RenderSettings::from_json_str(&value.to_string()).expect("lighting");
+        assert_eq!(settings.artificial_light_scale(), 0.0);
+        // Objeto parcial completa com os padrões do schema.
+        let lighting = settings.lighting.as_ref().expect("bloco");
+        assert_eq!(lighting.gi_intensity, 1.0);
+        assert_eq!(lighting.sky_intensity, 1.0);
+        assert_eq!(lighting.sun_intensity, 1.0);
+        assert_eq!(settings.validate(), Vec::new());
+    }
+
+    #[test]
+    fn iluminacao_fora_da_faixa_e_recusada_sem_clamp() {
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["lighting"] = serde_json::json!({
+            "artificialIntensity": 4.5,
+            "giIntensity": 2.5,
+            "skyIntensity": -0.1,
+            "sunIntensity": 3.0
+        });
+        let settings = RenderSettings::from_json_str(&value.to_string()).expect("decodifica");
+        assert_eq!(settings.artificial_light_scale(), 4.5, "não há clamp");
+        let issues = settings.validate();
+        let fields: Vec<&str> = issues.iter().map(|issue| issue.field.as_str()).collect();
+        assert!(fields.contains(&"lighting.artificialIntensity"));
+        assert!(fields.contains(&"lighting.giIntensity"));
+        assert!(fields.contains(&"lighting.skyIntensity"));
+        assert!(fields.contains(&"lighting.sunIntensity"));
     }
 }

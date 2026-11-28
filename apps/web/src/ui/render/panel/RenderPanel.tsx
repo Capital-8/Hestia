@@ -7,14 +7,14 @@
  * todo ajuste de sessão vai por `onSession` (F1.12 envia ao backend). Abrir, navegar ou alternar seção
  * não chama nenhum dos dois — logo não grava `Project.render`.
  *
- * Qualidade (sessão), Saída, Sol e localização (W10a), Sombras, Terreno, Câmera/exposição e Céu e
- * atmosfera (W20b) — nuvens, vento, névoa, lua e estrelas — têm corpo real. Iluminação e Texturas
- * seguem como acordeões desabilitados com motivo e fase (`T-V1-051`).
+ * Qualidade (sessão), Saída, Sol e localização (W10a), Sombras, Terreno, Câmera/exposição, Céu e
+ * atmosfera (W20b) e Iluminação geral (W68) têm corpo real. Texturas segue como acordeão desabilitado
+ * com motivo e fase (`T-V1-051`).
  */
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
-import { DEFAULT_RENDER_LENS, DEFAULT_RENDER_OUTPUT, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
@@ -23,6 +23,8 @@ import { GroundSection, groundSummary } from './GroundSection.tsx';
 import { CameraSection, cameraSummary } from './CameraSection.tsx';
 import { SunSection, sunSummary } from './SunSection.tsx';
 import { CeuSection, skySummary } from './CeuSection.tsx';
+import { LightingSection, lightingSummary, type GrupoLuzCampo } from './LightingSection.tsx';
+import type { LuminariaGrupo } from './luminarias.ts';
 import { changedInProjectSection, type RenderProjectSectionId } from './projectSettings.ts';
 import { FUTURE_SECTIONS, RenderSection, type RenderPanelSectionId } from './RenderSection.tsx';
 import { countChanged, requestReset } from './reset.ts';
@@ -58,8 +60,16 @@ export interface RenderPanelRender {
   atmosphere: ProjectRender['atmosphere'];
   /** Lente de pós (W20e); ausente = DOF/motion blur desligados. */
   lens?: ProjectRender['lens'];
+  /** Iluminação geral (W68); ausente = padrões e render anterior. */
+  lighting?: ProjectRender['lighting'];
   /** Sem localização gravada (W45): a seção Sol mostra a dica e o atalho para definir. */
   localizacaoNaoDefinida?: boolean;
+}
+
+/** Luminárias do projeto e a gravação por grupo (W67/W68). */
+export interface RenderPanelLuminarias {
+  grupos: readonly LuminariaGrupo[];
+  onGrupoLuz: (ids: readonly Id[], campo: GrupoLuzCampo, valor: number | boolean) => void;
 }
 
 /** Reset de seção: Qualidade é sessão; as demais gravam em `Project.render`. */
@@ -74,6 +84,8 @@ export interface RenderPanelProps {
   ui: RenderPanelUiState;
   /** Bloco de versão mais nova: somente leitura, sem escrita (`D-R-SCHEMA-BUMP`). */
   readOnly?: boolean;
+  /** Luminárias do projeto para a seção Iluminação (ausente = lista vazia). */
+  luminarias?: RenderPanelLuminarias;
   /** Um gesto = um patch = um undo (F1.16). */
   onProject: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
   /** Ajuste de sessão; não grava e não envia por aqui (F1.12). */
@@ -124,7 +136,7 @@ export function panelBlockReason(status: RenderPanelStatus, readOnly?: boolean):
 }
 
 export function RenderPanel(props: RenderPanelProps): ReactElement {
-  const { render, session, status, capabilities, ui, readOnly, confirmReset, onProject, onSession, onPreview, onUi, onResetSection, onResetAll } = props;
+  const { render, session, status, capabilities, ui, readOnly, luminarias, confirmReset, onProject, onSession, onPreview, onUi, onResetSection, onResetAll } = props;
   const { t } = useT();
   const blockReason = panelBlockReason(status, readOnly);
   const open = new Set(ui.openSections);
@@ -150,6 +162,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
     ground: changedInProjectSection(render, 'ground'),
     camera: changedInProjectSection(render, 'camera'),
     atmosphere: changedInProjectSection(render, 'atmosphere'),
+    lighting: changedInProjectSection(render, 'lighting'),
   };
   const changedTotal = Object.values(changedBySection).reduce((sum, value) => sum + value, 0);
   const confirm = confirmReset ?? nativeConfirm;
@@ -346,6 +359,28 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
             onPreview={(patch) => scheduler.push(patch)}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="lighting"
+          title={t('render.section.lighting')}
+          summary={lightingSummary(render.lighting ?? DEFAULT_RENDER_LIGHTING)}
+          open={open.has('lighting')}
+          enabled
+          onToggle={() => toggle('lighting')}
+          onReset={() => resetSection('lighting')}
+          resetLabel={t('render.reset.lighting')}
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <LightingSection
+            lighting={render.lighting ?? DEFAULT_RENDER_LIGHTING}
+            luminarias={luminarias?.grupos}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
+            onGrupoLuz={luminarias?.onGrupoLuz}
           />
         </RenderSection>
 

@@ -75,6 +75,9 @@ pub struct DdgiFrameDesc {
     pub ground_enabled: bool,
     pub ground_color: [f32; 3],
     pub night_boost: f32,
+    /// Multiplicador da luz rebatida na composição (W68); `1` = comportamento anterior.
+    // spec: ficha W68 §"Campos novos" — `lighting.giIntensity` (0..2).
+    pub gi_scale: f32,
 }
 
 impl DdgiUniform {
@@ -96,7 +99,8 @@ impl DdgiUniform {
             sun_dir: [desc.sun_dir[0], desc.sun_dir[1], desc.sun_dir[2], f32::from(u8::from(desc.ground_enabled))],
             sun_color: [desc.sun_color[0], desc.sun_color[1], desc.sun_color[2], 0.0],
             sky_zenith: [desc.sky_zenith[0], desc.sky_zenith[1], desc.sky_zenith[2], desc.night],
-            sky_horizon: [desc.sky_horizon[0], desc.sky_horizon[1], desc.sky_horizon[2], 0.0],
+            // W68: o `w` (antes sempre 0) carrega o multiplicador da composição do DDGI.
+            sky_horizon: [desc.sky_horizon[0], desc.sky_horizon[1], desc.sky_horizon[2], desc.gi_scale],
             ground_color: [desc.ground_color[0], desc.ground_color[1], desc.ground_color[2], 1.0 + desc.night_boost],
             rotation: random_rotation_quat(desc.seed),
             atlas: [DDGI_ATLAS_COLS, DDGI_ATLAS_ROWS, DDGI_IRRAD_TILE, DDGI_DEPTH_TILE],
@@ -748,5 +752,52 @@ fn storage_tex_entry(binding: u32, format: wgpu::TextureFormat) -> wgpu::BindGro
             view_dimension: wgpu::TextureViewDimension::D2,
         },
         count: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn desc(gi_scale: f32) -> DdgiFrameDesc {
+        DdgiFrameDesc {
+            grid: DdgiGrid::from_scene(([-1.0, -1.0, 0.0], [1.0, 1.0, 2.0]), [0.0, 0.0, 1.0]),
+            start_probe: 0,
+            probe_count: 1,
+            rays_per_probe: 1,
+            seed: 0,
+            hysteresis: 0.9,
+            ambient_strength: 0.35,
+            sun_dir: [0.0, 0.0, 1.0],
+            sun_color: [2.0, 2.4, 2.2],
+            sky_zenith: [0.2, 0.4, 0.8],
+            sky_horizon: [0.6, 0.7, 0.9],
+            night: 0.0,
+            ground_enabled: false,
+            ground_color: [0.5, 0.5, 0.5],
+            night_boost: 0.0,
+            gi_scale,
+        }
+    }
+
+    #[test]
+    fn multiplicador_do_gi_chega_ao_uniforme_com_literais() {
+        let identidade = DdgiUniform::from_desc(&desc(1.0));
+        assert_eq!(identidade.sky_horizon, [0.6, 0.7, 0.9, 1.0], "1 = comportamento anterior");
+
+        let apagado = DdgiUniform::from_desc(&desc(0.0));
+        assert_eq!(apagado.sky_horizon[3], 0.0, "0 apaga a luz rebatida");
+
+        let dobro = DdgiUniform::from_desc(&desc(2.0));
+        assert_eq!(dobro.sky_horizon[3], 2.0, "2 dobra a luz rebatida");
+    }
+
+    #[test]
+    fn shader_de_composicao_do_gi_valida_no_naga() {
+        let module = wgpu::naga::front::wgsl::parse_str(DDGI_COMPOSITE_WGSL)
+            .unwrap_or_else(|error| panic!("ddgi_composite.wgsl: {}", error.emit_to_string(DDGI_COMPOSITE_WGSL)));
+        wgpu::naga::valid::Validator::new(wgpu::naga::valid::ValidationFlags::all(), wgpu::naga::valid::Capabilities::empty())
+            .validate(&module)
+            .expect("validação naga do ddgi_composite.wgsl");
     }
 }

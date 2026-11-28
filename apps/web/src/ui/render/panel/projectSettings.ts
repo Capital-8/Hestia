@@ -14,6 +14,7 @@ import {
   DEFAULT_RENDER_GRADE,
   DEFAULT_RENDER_GROUND,
   DEFAULT_RENDER_LENS,
+  DEFAULT_RENDER_LIGHTING,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
   DEFAULT_RENDER_VOLUMETRIC,
@@ -26,6 +27,7 @@ import {
   type RenderGradeSettings,
   type RenderGroundSettings,
   type RenderLensSettings,
+  type RenderLightingSettings,
   type RenderShadowsSettings,
   type RenderSunSettings,
   type RenderVolumetricSettings,
@@ -33,8 +35,8 @@ import {
 } from '@hestia/model';
 import { countChanged } from './reset.ts';
 
-/** Seções que passaram a gravar em `Project.render` na F2.7/W10a/W20b. */
-export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'sun' | 'atmosphere';
+/** Seções que passaram a gravar em `Project.render` (F2.7/W10a/W20b/W68). */
+export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'sun' | 'atmosphere' | 'lighting';
 
 export function shadowsPatch(patch: Partial<RenderShadowsSettings>): RenderDeepPartial<ProjectRender> {
   return { shadows: patch };
@@ -76,6 +78,11 @@ export function lensPatch(patch: Partial<RenderLensSettings>): RenderDeepPartial
   return { lens: patch };
 }
 
+/** Patch da iluminação geral (`Project.render.lighting`, W68). */
+export function lightingPatch(patch: Partial<RenderLightingSettings>): RenderDeepPartial<ProjectRender> {
+  return { lighting: patch };
+}
+
 /** Campos editáveis de cada seção, para a confirmação do reset (`UI §7.12`). */
 const SHADOWS_RESET_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_RESET_KEYS = ['mode', 'color', 'roughness'] as const;
@@ -90,11 +97,13 @@ const WIND_RESET_KEYS = ['strength', 'direction'] as const;
 const FOG_RESET_KEYS = ['density', 'height', 'steps'] as const;
 const SKY_SUN_RESET_KEYS = ['moonIntensity', 'moonSize', 'starBrightness'] as const;
 const VOLUMETRIC_RESET_KEYS = ['enabled', 'intensity'] as const;
+const LIGHTING_RESET_KEYS = ['artificialIntensity', 'artificialEnabled', 'giIntensity', 'skyIntensity', 'sunIntensity'] as const;
 
 interface RenderSectionSlice {
   shadows: RenderShadowsSettings;
   ground: RenderGroundSettings;
   lens?: RenderLensSettings;
+  lighting?: RenderLightingSettings;
   atmosphere: Pick<
     ProjectRender['atmosphere'],
     | 'exposure'
@@ -131,6 +140,9 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
       countChanged(render.atmosphere.sun, DEFAULT_RENDER_SUN, SKY_SUN_RESET_KEYS) +
       countChanged(render.atmosphere.volumetric ?? DEFAULT_RENDER_VOLUMETRIC, DEFAULT_RENDER_VOLUMETRIC, VOLUMETRIC_RESET_KEYS)
     );
+  }
+  if (section === 'lighting') {
+    return countChanged(render.lighting ?? DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_LIGHTING, LIGHTING_RESET_KEYS);
   }
   return (
     countChanged(render.atmosphere.exposure, DEFAULT_RENDER_EXPOSURE, EXPOSURE_RESET_KEYS) +
@@ -180,6 +192,9 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
       },
       volumetric: { enabled: DEFAULT_RENDER_VOLUMETRIC.enabled, intensity: DEFAULT_RENDER_VOLUMETRIC.intensity },
     });
+  }
+  if (section === 'lighting') {
+    return lightingPatch({ ...DEFAULT_RENDER_LIGHTING });
   }
   return {
     ...atmospherePatch({

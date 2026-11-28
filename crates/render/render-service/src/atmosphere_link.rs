@@ -1513,9 +1513,17 @@ impl AtmosphereLink {
     /// W21: captura octaédrica do céu para o IBL (mesmo uniforme de sol do frame).
     ///
     /// Chamado pelo frame graph só quando a [`crate::frame_graph`] detecta mudança da direção do
-    /// sol; a escala é `SKY_RADIANCE_TO_WORKING` (a mesma da composição do céu).
-    pub fn encode_ibl_capture(&self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, sky_params: &SkyParams) {
-        self.sky.encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING);
+    /// sol ou da escala do céu; a escala é `SKY_RADIANCE_TO_WORKING × sky_scale` (a mesma da
+    /// composição do céu), com `sky_scale` = `lighting.skyIntensity` (W68).
+    pub fn encode_ibl_capture(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        sky_params: &SkyParams,
+        sky_scale: f32,
+    ) {
+        self.sky.encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING * sky_scale);
     }
 
     /// `true` quando o cache de direção corrente já completou uma geração.
@@ -2043,7 +2051,8 @@ impl AtmosphereLink {
         let compose = SkyComposeUniform {
             inv_view_proj,
             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
-            params: [SKY_RADIANCE_TO_WORKING, clouds_on, night, cloud_light_scale],
+            // W68: `skyIntensity` multiplica o céu visível (a captura do IBL usa a mesma escala).
+            params: [SKY_RADIANCE_TO_WORKING * settings.sky_intensity(), clouds_on, night, cloud_light_scale],
             cloud_shift: [cloud_shift_vec[0], cloud_shift_vec[1], cloud_layer_m, cloud_flow_param],
             cloud_live,
             cloud_fade: [cloud_fade, if live_on { 1.0 } else { 0.0 }, 0.0, 0.0],
@@ -2163,7 +2172,7 @@ impl AtmosphereLink {
         let mut params = FogParams::from_settings(settings);
         params.steps = plan.steps.fog;
         let sun = normalize3(sky_params.sun_direction);
-        let intensity = settings.atmosphere.sun.intensity;
+        let intensity = settings.atmosphere.sun.intensity * f64::from(settings.sun_intensity());
         let direct = render_atmosphere::bruneton_cpu::direct_irradiance(0.0, f64::from(sun[2]));
         let sun_irradiance = [0, 1, 2].map(|channel| (direct[channel] * intensity) as f32);
         let frame = FogUniform::new(self.width, self.height, inv_view_proj, camera_pos, &params, sun, sun_irradiance);

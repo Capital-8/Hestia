@@ -1556,6 +1556,7 @@ impl FrameGraph {
             sky: &sky,
             night,
             ambient_strength: AMBIENT_STRENGTH,
+            gi_scale: settings.gi_intensity(),
             point_light_count: scene.lights.len() as u32,
             ground_enabled: ground.entity.is_some(),
             ground_color,
@@ -1805,9 +1806,20 @@ impl FrameGraph {
         // W16a: luzes artificiais para o grupo 3 do `fs_direct`. Cena sem luzes ⇒ contagens em 0 e
         // o storage não é reescrito; o laço do shader executa zero vezes. W19a: o pacote `shadow`
         // diz quais luzes com `castShadow` ganharam camada (na ordem de `info.y`).
+        // W68: o multiplicador global (0..4, 0 quando desligadas) entra na intensidade antes do upload;
+        // com o padrão 1 a lista do projeto é usada sem cópia e a saída é a de antes.
+        let artificial_scale = settings.artificial_light_scale();
+        let mut scaled_lights = Vec::new();
+        let scene_lights = if artificial_scale == 1.0 {
+            scene.lights.as_slice()
+        } else {
+            scaled_lights.clone_from(&scene.lights);
+            render_core::scene::scale_artificial_lights(&mut scaled_lights, artificial_scale);
+            scaled_lights.as_slice()
+        };
         let light_packs = self
             .lights
-            .upload(&self.gpu.queue, &scene.lights, [camera.position.x, camera.position.y, camera.position.z]);
+            .upload(&self.gpu.queue, scene_lights, [camera.position.x, camera.position.y, camera.position.z]);
         let point_light_count = light_packs.point.lights.len() as u32;
         let shadow_light_count = light_packs.shadow.len() as u32;
 
@@ -2299,7 +2311,8 @@ impl FrameGraph {
         // (`IBL_PREVIEW_MIN_COS`) e só refina ao sol exato depois de estabilizar 4 quadros.
         let ibl_on = IblPlan::from_tier(plan.tier).specular && self.atmosphere.is_some();
         if ibl_on {
-            let key = SkyIblKey::from_sun(sun);
+            let sky_scale = settings.sky_intensity();
+            let key = SkyIblKey::from_sun_scaled(sun, sky_scale);
             if self.ibl_last_sun == Some(sun) {
                 self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
             } else {
@@ -2321,7 +2334,7 @@ impl FrameGraph {
             if refresh_prefilter || !self.ibl_brdf_ready || cloud_changed {
                 let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
                 if refresh_prefilter {
-                    link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky);
+                    link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky, sky_scale);
                 }
                 let inputs = IblInputs { sky: &self.ibl_capture_view };
                 if refresh_prefilter || (cloud_changed && still) {
@@ -2420,6 +2433,7 @@ impl FrameGraph {
                     sky: &sky,
                     night: 1.0 - daylight,
                     ambient_strength: AMBIENT_STRENGTH,
+                    gi_scale: settings.gi_intensity(),
                     point_light_count,
                     ground_enabled: ground.entity.is_some(),
                     ground_color,
