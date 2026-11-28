@@ -267,7 +267,16 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     return <GaleriaRender />;
   }
 
-  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere, localizacaoNaoDefinida: localizacaoNaoDefinida(projeto) };
+  const painelRender: RenderPanelRender = {
+    output: render.output,
+    quality: render.quality,
+    shadows: render.shadows,
+    ground: render.ground,
+    atmosphere: render.atmosphere,
+    lens: render.lens,
+    textures: render.textures,
+    localizacaoNaoDefinida: localizacaoNaoDefinida(projeto),
+  };
   const status = painelStatus ?? statusDoPainel(s.state, s.backend, mensagem);
   const capabilities = painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true };
   const ui: RenderPanelUiState = { advanced: s.panel.advanced, openSections: s.panel.openSections };

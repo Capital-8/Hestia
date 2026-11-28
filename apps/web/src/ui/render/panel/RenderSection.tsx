@@ -32,10 +32,9 @@ export interface FutureSection {
   reason: keyof Dict;
 }
 
-/** Iluminação e Texturas ainda não têm corpo; Céu e atmosfera chegou na W20b. */
+/** Iluminação ainda não tem corpo; Céu e atmosfera chegou na W20b e Texturas em G-materiais. */
 export const FUTURE_SECTIONS: readonly FutureSection[] = [
   { id: 'lighting', title: 'render.future.lighting.title', phase: 'F3', reason: 'render.future.lighting.reason' },
-  { id: 'textures', title: 'render.future.textures.title', phase: 'F2', reason: 'render.future.textures.reason' },
 ];
 
 export interface RenderSectionProps {

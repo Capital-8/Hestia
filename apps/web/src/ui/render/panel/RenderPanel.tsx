@@ -14,7 +14,7 @@
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
-import { DEFAULT_RENDER_LENS, DEFAULT_RENDER_OUTPUT, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { DEFAULT_RENDER_LENS, DEFAULT_RENDER_OUTPUT, DEFAULT_RENDER_TEXTURES, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
@@ -23,6 +23,7 @@ import { GroundSection, groundSummary } from './GroundSection.tsx';
 import { CameraSection, cameraSummary } from './CameraSection.tsx';
 import { SunSection, sunSummary } from './SunSection.tsx';
 import { CeuSection, skySummary } from './CeuSection.tsx';
+import { TexturesSection, texturesSummary } from './TexturesSection.tsx';
 import { changedInProjectSection, type RenderProjectSectionId } from './projectSettings.ts';
 import { FUTURE_SECTIONS, RenderSection, type RenderPanelSectionId } from './RenderSection.tsx';
 import { countChanged, requestReset } from './reset.ts';
@@ -58,6 +59,8 @@ export interface RenderPanelRender {
   atmosphere: ProjectRender['atmosphere'];
   /** Lente de pós (W20e); ausente = DOF/motion blur desligados. */
   lens?: ProjectRender['lens'];
+  /** Ajustes globais de textura (G-materiais); ausente = normal 1 e anti-repetição desligada. */
+  textures?: ProjectRender['textures'];
   /** Sem localização gravada (W45): a seção Sol mostra a dica e o atalho para definir. */
   localizacaoNaoDefinida?: boolean;
 }
@@ -150,6 +153,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
     ground: changedInProjectSection(render, 'ground'),
     camera: changedInProjectSection(render, 'camera'),
     atmosphere: changedInProjectSection(render, 'atmosphere'),
+    textures: changedInProjectSection(render, 'textures'),
   };
   const changedTotal = Object.values(changedBySection).reduce((sum, value) => sum + value, 0);
   const confirm = confirmReset ?? nativeConfirm;
@@ -361,6 +365,27 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             onToggle={() => undefined}
           />
         ))}
+
+        <RenderSection
+          id="textures"
+          title={t('render.section.textures')}
+          summary={texturesSummary(render.quality.textures, render.textures ?? DEFAULT_RENDER_TEXTURES)}
+          open={open.has('textures')}
+          enabled
+          onToggle={() => toggle('textures')}
+          onReset={() => resetSection('textures')}
+          resetLabel={t('render.reset.textures')}
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <TexturesSection
+            textureQuality={render.quality.textures}
+            textures={render.textures ?? DEFAULT_RENDER_TEXTURES}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
+          />
+        </RenderSection>
       </div>
 
       <footer className="rp-status" role="status" aria-live="polite" data-state={status.state} data-backend={status.backend}>
