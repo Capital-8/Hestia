@@ -1,7 +1,8 @@
 import { applyCommand as aplicar, CATALOGO_PADRAO, createEmptyProject, FAMILIA_ARMARIO, type Command, type Component, type Project } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { orcamentoDoProjeto } from './orcamento.ts';
-import { listaDoComponente, listaCorteCsv, multiplicarLinhas, planoDeChapas } from './planoChapas.ts';
+import { listaDoComponente, multiplicarLinhas, planoDeChapas } from './planoChapas.ts';
+import { listaCorteCsv } from './planoChapasExport.ts';
 
 const aplicarCopia = (p: Project, c: Command): Project => { const q = structuredClone(p); aplicar(q, c); return q; };
 

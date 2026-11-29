@@ -3,23 +3,25 @@ import { describe, expect, it } from 'vitest';
 import type { LinhaLista } from './listaPecas.ts';
 import { planoDeCorte, type PecaParaCorte } from './planoCorte.ts';
 import {
-  CABECALHO_PLANO_CSV_PT,
   KERF_PADRAO_MM,
   PRESETS_CHAPA,
   VARIANTES_DE_CORTE,
   configDaChapa,
   erroDaConfig,
-  listaCorteCsv,
   melhorPlanoDeCorte,
   multiplicarLinhas,
-  planoChapasCsv,
   planoDeChapas,
+} from './planoChapas.ts';
+import {
+  CABECALHO_PLANO_CSV_PT,
+  listaCorteCsv,
+  planoChapasCsv,
   svgDaChapa,
   svgDoPlanoCompleto,
   svgsDoPlano,
   tamanhoDaFonte,
   textoQueCabe,
-} from './planoChapas.ts';
+} from './planoChapasExport.ts';
 
 const MDF: Chapa = { id: 'mdf18', nome: 'MDF 18 mm', material: 'MDF', espessura: 18, largura: 2000, altura: 1000, veio: false, refilo: 0 };
 const MDF_VEIO: Chapa = { ...MDF, id: 'mdf15', nome: 'MDF 15 mm', espessura: 15, veio: true };
