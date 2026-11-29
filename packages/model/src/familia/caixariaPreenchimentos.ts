@@ -12,6 +12,7 @@ import {
   type BordasExternas,
   type CaixaAfim,
 } from './caixariaAfim.ts';
+import { compilarGavetasComFrente, compilarGavetasInternas, type ReferenciaMm } from './caixariaGavetasVao.ts';
 import type { Ferragem, Peca } from './tipos.ts';
 import { FOLHAS_GIRO_MAX, FOLHAS_GIRO_MIN, type PreenchimentoVao, type Vao } from './tiposCaixaria.ts';
 
@@ -57,6 +58,7 @@ export function compilarPreenchimento(
   ferragens: Ferragem[],
   pecasUsadas: Set<string>,
   ferragensUsadas: Set<string>,
+  ref?: ReferenciaMm,
 ): void {
   if (p.tipo === 'nenhum') return;
   const vid = limparId(vao.id);
@@ -161,69 +163,12 @@ export function compilarPreenchimento(
     }
 
     case 'gavetas': {
-      const qty = Math.max(1, Math.min(24, Math.round(p.quantidade)));
-      const gavetoes = Math.max(0, Math.min(qty, Math.round(p.gavetoes ?? 0)));
-      const folga = p.folga ?? 3;
-      const fr = bordasDaFrente(caixa, bordas, p.montagem, folga);
-      const pw = subAfim(fr.x1, fr.x0);
-      const ph = subAfim(fr.z1, fr.z0);
-      const wInt = subAfim(caixa.x1, caixa.x0);
-      const profDisp = formatarAfim(subAfim(subAfim(caixa.y1, caixa.y0), afim(0, 0, 50)), 'P');
-      const profCaixa = `min(500, ${profDisp})`;
-      const profCaixaMenosEsp = `min(500, ${profDisp}) - esp`;
-      const xLatE = formatarAfim(addAfim(caixa.x0, afim(0, 0, 13)), 'L');
-      const xLatD = formatarAfim(subAfim(caixa.x1, afim(0, 1, 13)), 'L');
-      const xTras = formatarAfim(addAfim(caixa.x0, afim(0, 1, 13)), 'L');
-      const wCaixa = formatarAfim(subAfim(wInt, afim(0, 2, 26)), 'L');
-
-      if (gavetoes === 0) {
-        const slotH = scaleAfim(ph, 1 / qty);
-        const hFrente = subAfim(slotH, afim(0, 0, folga));
-        const hCaixa = subAfim(hFrente, afim(0, 0, 40));
-        const slotStr = formatarAfim(slotH, 'A');
-        const zBaseFrente = formatarAfim(addAfim(fr.z0, afim(0, 0, folga / 2)), 'A');
-        const zBaseCaixa = formatarAfim(addAfim(fr.z0, afim(0, 0, folga / 2 + 20)), 'A');
-        const zBaseFundo = formatarAfim(addAfim(fr.z0, afim(0, 0, folga / 2 + 28)), 'A');
-        const rep = qty > 1 ? String(qty) : undefined;
-        const zFrente = rep ? `${zBaseFrente} + (i - 1) * (${slotStr})` : zBaseFrente;
-        const zCaixa = rep ? `${zBaseCaixa} + (i - 1) * (${slotStr})` : zBaseCaixa;
-        const zFundo = rep ? `${zBaseFundo} + (i - 1) * (${slotStr})` : zBaseFundo;
-
-        pecas.push(
-          { id: idUnico(`cx_gav_frente_${vid}`, pecasUsadas), nome: 'Frente de gaveta', papel: 'frente_gaveta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, zFrente], tamanho: [formatarAfim(pw, 'L'), formatarAfim(hFrente, 'A')], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
-          { id: idUnico(`cx_gav_latE_${vid}`, pecasUsadas), nome: 'Lateral esquerda gaveta', papel: 'lateral', eixo: 'x', origem: [xLatE, formatarAfim(caixa.y0, 'P'), zCaixa], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
-          { id: idUnico(`cx_gav_latD_${vid}`, pecasUsadas), nome: 'Lateral direita gaveta', papel: 'lateral', eixo: 'x', origem: [xLatD, formatarAfim(caixa.y0, 'P'), zCaixa], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
-          { id: idUnico(`cx_gav_tras_${vid}`, pecasUsadas), nome: 'Traseira gaveta', papel: 'painel', eixo: 'y', origem: [xTras, profCaixaMenosEsp, zCaixa], tamanho: [wCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
-          { id: idUnico(`cx_gav_fundo_${vid}`, pecasUsadas), nome: 'Fundo gaveta', papel: 'fundo', eixo: 'z', origem: [xTras, formatarAfim(caixa.y0, 'P'), zFundo], tamanho: [wCaixa, profCaixaMenosEsp], espessura: '6', material: 'mat_fundo', veio: 'livre', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
-        );
-      } else {
-        const pesoTotal = qty + gavetoes;
-        let offsetPeso = 0;
-        for (let k = 0; k < qty; k++) {
-          const peso = k < gavetoes ? 2 : 1;
-          const zSlot = addAfim(fr.z0, scaleAfim(ph, offsetPeso / pesoTotal));
-          const slotH = scaleAfim(ph, peso / pesoTotal);
-          const hFrente = subAfim(slotH, afim(0, 0, folga));
-          const hCaixa = subAfim(hFrente, afim(0, 0, 40));
-          const zF = addAfim(zSlot, afim(0, 0, folga / 2));
-          const zC = addAfim(zF, afim(0, 0, 20));
-          const zFd = addAfim(zF, afim(0, 0, 28));
-          const sufixo = `${vid}_${k + 1}`;
-          pecas.push(
-            { id: idUnico(`cx_gav_frente_${sufixo}`, pecasUsadas), nome: `Frente gaveta ${k + 1}`, papel: 'frente_gaveta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, formatarAfim(zF, 'A')], tamanho: [formatarAfim(pw, 'L'), formatarAfim(hFrente, 'A')], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'a', grupo: vao.id },
-            { id: idUnico(`cx_gav_latE_${sufixo}`, pecasUsadas), nome: `Lateral esq. gaveta ${k + 1}`, papel: 'lateral', eixo: 'x', origem: [xLatE, formatarAfim(caixa.y0, 'P'), formatarAfim(zC, 'A')], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', grupo: vao.id },
-            { id: idUnico(`cx_gav_latD_${sufixo}`, pecasUsadas), nome: `Lateral dir. gaveta ${k + 1}`, papel: 'lateral', eixo: 'x', origem: [xLatD, formatarAfim(caixa.y0, 'P'), formatarAfim(zC, 'A')], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', grupo: vao.id },
-            { id: idUnico(`cx_gav_tras_${sufixo}`, pecasUsadas), nome: `Traseira gaveta ${k + 1}`, papel: 'painel', eixo: 'y', origem: [xTras, profCaixaMenosEsp, formatarAfim(zC, 'A')], tamanho: [wCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', veio: 'a', grupo: vao.id },
-            { id: idUnico(`cx_gav_fundo_${sufixo}`, pecasUsadas), nome: `Fundo gaveta ${k + 1}`, papel: 'fundo', eixo: 'z', origem: [xTras, formatarAfim(caixa.y0, 'P'), formatarAfim(zFd, 'A')], tamanho: [wCaixa, profCaixaMenosEsp], espessura: '6', material: 'mat_fundo', veio: 'livre', grupo: vao.id },
-          );
-          offsetPeso += peso;
-        }
+      if (p.interna !== undefined) {
+        compilarGavetasInternas(vao, caixa, p, pecas, ferragens, pecasUsadas, ferragensUsadas, ref);
+        break;
       }
-
-      ferragens.push(
-        { id: idUnico(`cx_fer_corredica_${vid}`, ferragensUsadas), nome: 'Corrediça telescópica', quantidade: String(qty) },
-        { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: String(qty) },
-      );
+      const fr = bordasDaFrente(caixa, bordas, p.montagem, p.folga ?? 3);
+      compilarGavetasComFrente(vao, caixa, fr, p, pecas, ferragens, pecasUsadas, ferragensUsadas);
       break;
     }
 

@@ -107,6 +107,12 @@ export type PreenchimentoVao =
       montagem: MontagemFrente;
       gavetoes?: number;
       folga?: number;
+      /**
+       * Gaveta INTERNA sem frente aparente (atrás de porta, inclusive de correr): só caixa e corrediça, recuadas `recuo` mm
+       * (padrão 20) da frente do espaço. `frenteBaixa`: a frente interna da caixa fica baixa (100 mm) em vez de alta.
+       * Ausente = gaveta com frente, como sempre foi.
+       */
+      interna?: { recuo?: number; frenteBaixa?: boolean };
     }
   | { tipo: 'cabideiro'; alturaOffsetTopo?: number }
   | { tipo: 'ripado'; direcao: 'vertical' | 'horizontal'; larguraRipa: number; espacamento: number; profundidadeRipa?: number }

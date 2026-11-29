@@ -1,6 +1,7 @@
 import { garantirCaixaria } from './caixaria.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { LADOS_SAPATA } from './caixariaSapataCompilar.ts';
+import { RECUO_GAVETA_INTERNA_MAX_MM } from './gavetaCaixa.ts';
 import type { Familia } from './tipos.ts';
 import {
   FOLHAS_GIRO_MAX,
@@ -69,6 +70,14 @@ function validarPreenchimento(p: PreenchimentoVao): string | null {
         return 'quantidade de gavetões inválida';
       }
       if (p.folga !== undefined && (!numeroFinito(p.folga) || p.folga < 0)) return 'folga das gavetas inválida';
+      if (p.interna !== undefined) {
+        if (p.interna === null || typeof p.interna !== 'object') return 'gaveta interna inválida';
+        const { recuo, frenteBaixa } = p.interna;
+        if (recuo !== undefined && (!numeroFinito(recuo) || recuo < 0 || recuo > RECUO_GAVETA_INTERNA_MAX_MM)) {
+          return `recuo da gaveta interna de 0 a ${RECUO_GAVETA_INTERNA_MAX_MM} mm`;
+        }
+        if (frenteBaixa !== undefined && typeof frenteBaixa !== 'boolean') return 'frente interna da gaveta inválida';
+      }
       return null;
     }
     case 'cabideiro': {
