@@ -37,7 +37,7 @@ Implementação empilhada na branch `render/g-video` (sobre `render/g-ia-denoise
 ### 3. Gerenciador Unificado de Componentes Opcionais & Codificação MP4 (`desktop/src-tauri`)
 - `optional_components.rs` generaliza o registro de componentes opcionais com máquina de estados independente, verificação SHA-256 obrigatória (recusa hashes zerados de espaço reservado salvo variável de ambiente explícita de desenvolvimento), `StagingGuard` RAII e preservação de arquivos de licença:
   - `oidn`: Intel Open Image Denoise (`Apache-2.0`, ~120 MB).
-  - `ffmpeg`: binário externo FFmpeg LGPL (`LGPL-2.1-or-later`, ~35 MB), permissão `+x` no Linux/macOS e aviso de licença gravado no diretório instalado.
+  - `ffmpeg`: binário externo FFmpeg LGPL (`LGPL-3.0-or-later`, ~47 MB de download), permissão `+x` no Linux/macOS e aviso de licença gravado no diretório instalado.
 - `video_encode.rs`: executa `ffmpeg` **diretamente sem shell** (`std::process::Command::new(bin).args(...)`) com prioridade estrita:
   1. Componente opcional `'ffmpeg'` instalado em Configurações › Componentes opcionais;
   2. Binário `'ffmpeg'` no `PATH` do sistema;
