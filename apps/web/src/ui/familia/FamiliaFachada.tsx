@@ -27,13 +27,19 @@ import { LinhaNumero, LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 import { type MedidasGrade } from './frentesTela.ts';
-import { nomeDoVao } from './FamiliaCaixariaPainel.tsx';
 
 /*
  * Seção FACHADA do painel de propriedades (jeito principal de pôr portas): opções da ferramenta Desenhar porta, da ferramenta
  * Dividir frente, padrão do móvel (sobreposição e folga), linhas de corte, a parte selecionada e a migração das portas por
  * espaço. Cada gravação é um passo de desfazer; a recusa aparece abaixo do campo.
  */
+
+/** Nome do espaço para a tela ("Móvel inteiro" ou "Espaço 4"), nunca o id interno. */
+function nomeDoVao(id: string, t: (k: 'famf_movel_inteiro' | 'famf_espaco_n', args?: Record<string, string | number>) => string): string {
+  if (id === 'raiz') return t('famf_movel_inteiro');
+  const m = /^v(\d+)$/.exec(id);
+  return m ? t('famf_espaco_n', { n: m[1]! }) : id;
+}
 
 const SOBREPOSICOES: SobreposicaoFrente[] = ['sobreposta', 'meia', 'embutida'];
 const CHAVE_SOBRE: Record<SobreposicaoFrente, keyof Dict> = {
