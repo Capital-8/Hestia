@@ -59,6 +59,23 @@ export interface PlanoCorte {
 /** Tolerância para comparar medidas e sobras (mm). */
 const TOL = 1e-9;
 
+/** Ordem em que as peças entram na chapa. `area` é a do método original (a que o Rust reproduz). */
+export type OrdemDeCorte = 'area' | 'comprimento' | 'largura' | 'perimetro';
+
+/**
+ * Como o retângulo livre é dividido depois de colocar a peça (sempre guilhotina, descontando o kerf):
+ * `direita` (original): sobra à direita só com a altura da peça e sobra acima com a largura toda;
+ * `acima`: sobra à direita com a altura toda e sobra acima só com a largura da peça;
+ * `curta`: `direita` quando a sobra de largura é menor que a de altura, senão `acima`; `longa`: o contrário.
+ */
+export type DivisaoDeCorte = 'direita' | 'acima' | 'curta' | 'longa';
+
+/** Variante da heurística. Sem variante vale `{ ordem: 'area', divisao: 'direita' }`, o método original. */
+export interface VarianteCorte {
+  ordem?: OrdemDeCorte;
+  divisao?: DivisaoDeCorte;
+}
+
 interface RetanguloLivre {
   x: number;
   y: number;
@@ -190,6 +207,7 @@ function colocarPeca(
   peca: PecaParaCorte,
   kerf: number,
   contador: ContadorIdade,
+  divisao: DivisaoDeCorte,
 ): number {
   const aberta = chapas[escolha.chapa]!;
   const livre = aberta.livres[escolha.retangulo]!;
@@ -202,30 +220,45 @@ function colocarPeca(
   aberta.areaUsada += w * h;
 
   const sobraW = livre.w - w - kerf;
-  if (sobraW > 0) {
-    aberta.livres.push(novoRetangulo(livre.x + w + kerf, livre.y, sobraW, h, contador));
-  }
   const sobraH = livre.h - h - kerf;
-  if (sobraH > 0) {
-    aberta.livres.push(novoRetangulo(livre.x, livre.y + h + kerf, livre.w, sobraH, contador));
+  const direitaPrimeiro = divisaoDireita(divisao, livre.w - w, livre.h - h);
+  if (direitaPrimeiro) {
+    if (sobraW > 0) aberta.livres.push(novoRetangulo(livre.x + w + kerf, livre.y, sobraW, h, contador));
+    if (sobraH > 0) aberta.livres.push(novoRetangulo(livre.x, livre.y + h + kerf, livre.w, sobraH, contador));
+  } else {
+    if (sobraW > 0) aberta.livres.push(novoRetangulo(livre.x + w + kerf, livre.y, sobraW, livre.h, contador));
+    if (sobraH > 0) aberta.livres.push(novoRetangulo(livre.x, livre.y + h + kerf, w, sobraH, contador));
   }
 
   return w * h;
 }
 
-/** Índices por área decrescente, depois comprimento decrescente, depois índice crescente. */
-function ordemDeCorte(pecas: readonly PecaParaCorte[]): number[] {
-  const ordem = pecas.map((_, indice) => indice);
-  ordem.sort((a, b) => {
-    const pa = pecas[a]!;
-    const pb = pecas[b]!;
-    const areaA = pa.comprimento * pa.largura;
-    const areaB = pb.comprimento * pb.largura;
-    if (Math.abs(areaA - areaB) > TOL) return areaB - areaA;
-    if (Math.abs(pa.comprimento - pb.comprimento) > TOL) return pb.comprimento - pa.comprimento;
+/** `true` quando a sobra da direita fica só com a altura da peça (divisão original). */
+function divisaoDireita(divisao: DivisaoDeCorte, folgaW: number, folgaH: number): boolean {
+  if (divisao === 'direita') return true;
+  if (divisao === 'acima') return false;
+  if (divisao === 'curta') return folgaW < folgaH;
+  return !(folgaW < folgaH);
+}
+
+/** Índices por área decrescente, depois comprimento decrescente, depois índice crescente (ordem `area`); as outras ordens trocam a chave principal. */
+function ordemDeCorte(pecas: readonly PecaParaCorte[], ordem: OrdemDeCorte): number[] {
+  const indices = pecas.map((_, indice) => indice);
+  const chave = (p: PecaParaCorte): number[] => {
+    if (ordem === 'comprimento') return [p.comprimento, p.largura];
+    if (ordem === 'largura') return [p.largura, p.comprimento];
+    if (ordem === 'perimetro') return [p.comprimento + p.largura, p.comprimento * p.largura];
+    return [p.comprimento * p.largura, p.comprimento];
+  };
+  indices.sort((a, b) => {
+    const ka = chave(pecas[a]!);
+    const kb = chave(pecas[b]!);
+    for (let i = 0; i < ka.length; i++) {
+      if (Math.abs(ka[i]! - kb[i]!) > TOL) return kb[i]! - ka[i]!;
+    }
     return a - b;
   });
-  return ordem;
+  return indices;
 }
 
 /**
@@ -251,13 +284,15 @@ export function orientacoesPermitidas(p: PecaParaCorte, chapa: ChapaParaCorte): 
  * maior que 0) e ACIMA = `(x, y + h + kerf, Wlivre, Hlivre − h − kerf)` (se a altura sobrante for maior que 0); a divisão é sempre nesta ordem
  * (primeiro DIREITA, depois ACIMA) e retângulos de largura ou altura ≤ 0 não são criados. O resultado lista as chapas na ordem de abertura e as posições na ordem de colocação.
  */
-export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCorte): PlanoCorte {
+export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCorte, variante: VarianteCorte = {}): PlanoCorte {
+  const ordem = variante.ordem ?? 'area';
+  const divisao = variante.divisao ?? 'direita';
   const chapas: ChapaAberta[] = [];
   const naoCouberam: number[] = [];
   const contador: ContadorIdade = { valor: 0 };
   let areaPecas = 0;
 
-  for (const indice of ordemDeCorte(pecas)) {
+  for (const indice of ordemDeCorte(pecas, ordem)) {
     const peca = pecas[indice]!;
     const orientacoes = orientacoesPermitidas(peca, chapa);
     let escolha = melhorPosicao(peca, chapas, orientacoes);
@@ -282,7 +317,7 @@ export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCo
       };
     }
 
-    areaPecas += colocarPeca(chapas, escolha, indice, peca, chapa.kerf, contador);
+    areaPecas += colocarPeca(chapas, escolha, indice, peca, chapa.kerf, contador, divisao);
   }
 
   const areaUtil = (chapa.largura - 2 * chapa.refilo) * (chapa.altura - 2 * chapa.refilo);
