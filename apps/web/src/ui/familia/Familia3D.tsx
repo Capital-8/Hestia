@@ -25,6 +25,8 @@ import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
+import { usePecaArrasto } from './usePecaArrasto.ts';
+import { Familia3DCota } from './Familia3DCota.tsx';
 import './familia3d.css';
 import './familiaCaixaria.css';
 
@@ -352,6 +354,7 @@ export function Familia3D({
   }, [corteEfetivo]);
 
   const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
+  const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, pecas, vaos, explodir);
 
   const aoVista = (nome: Vista3D): void => {
     visualizadorRef.current?.vista(nome);
@@ -379,6 +382,7 @@ export function Familia3D({
               <span className="fam3d-badge-medida">{arrastoGizmo}</span>
             </div>
           )}
+          <Familia3DCota estado={cotaPeca} />
           {avisoMarcas !== null && (
             <div className="fam3d-badge fam3d-badge-aviso" role="alert">
               <span className="fam3d-badge-medida">{avisoMarcas}</span>

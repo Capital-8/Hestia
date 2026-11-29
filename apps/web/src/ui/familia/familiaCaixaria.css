@@ -193,3 +193,19 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Cota ao vivo do arraste de peça e última medida clicável: acima da etiqueta do espaço. */
+.fam3d-badge-cota {
+  bottom: 44px;
+}
+
+.fam3d-badge-cota input {
+  width: 72px;
+  font: inherit;
+  font-family: var(--font-mono);
+  padding: 1px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: var(--fg);
+}

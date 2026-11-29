@@ -5,7 +5,7 @@ import type { CategoriaFamilia, Familia } from '@hestia/model';
  * nesta sessão. Nada aqui toca o DOM: o contador vive no módulo e os testes podem reiniciá-lo.
  */
 
-export type CategoriaGaleria = 'todas' | CategoriaFamilia | 'meus';
+export type CategoriaGaleria = 'todas' | CategoriaFamilia | 'meus' | 'partida';
 
 export interface OpcaoCategoria {
   id: CategoriaGaleria;
@@ -14,6 +14,7 @@ export interface OpcaoCategoria {
 
 /** Categorias da árvore, na ordem em que aparecem (a "Todas" fica no topo e é montada à parte). */
 export const CATEGORIAS: readonly OpcaoCategoria[] = [
+  { id: 'partida', rotulo: 'Modelos de partida' },
   { id: 'marcenaria', rotulo: 'Marcenaria' },
   { id: 'mobiliario', rotulo: 'Mobiliário' },
   { id: 'decoracao', rotulo: 'Decoração' },
@@ -33,7 +34,7 @@ export function normalizarTexto(texto: string): string {
 export function filtrarFamilias(lista: readonly Familia[], categoria: CategoriaGaleria, busca: string): Familia[] {
   const termo = normalizarTexto(busca);
   return lista.filter((f) => {
-    if (categoria !== 'todas' && categoria !== 'meus' && f.categoria !== categoria) return false;
+    if (categoria !== 'todas' && categoria !== 'meus' && categoria !== 'partida' && f.categoria !== categoria) return false;
     if (termo === '') return true;
     return normalizarTexto(f.nome).includes(termo) || normalizarTexto(f.descricao ?? '').includes(termo);
   });
@@ -80,4 +81,16 @@ export function criarCopiaDeFamilia(familia: Familia): Familia {
   copia.id = id;
   copia.nome = `${familia.nome} (nova)`;
   return copia;
+}
+
+/** Famílias da galeria para a categoria: os modelos de partida (caixaria editável) vêm antes da biblioteca base. */
+export function fonteDaGaleria(categoria: CategoriaGaleria, base: readonly Familia[], partidas: readonly Familia[], meus: readonly Familia[]): readonly Familia[] {
+  if (categoria === 'meus') return meus;
+  if (categoria === 'partida') return partidas;
+  return [...partidas, ...base];
+}
+
+/** Cópia para o editor: modelo de partida (com caixaria) abre no 3D e sem peça selecionada, pronto para dividir espaços. */
+export function ehModeloDeCaixaria(f: Familia): boolean {
+  return f.caixaria !== undefined;
 }
