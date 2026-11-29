@@ -24,7 +24,8 @@ describe('3D: a laje com término por camada não se sobrepõe à parede, reta o
         expect(r.volB, 'a laje tem malha').toBeGreaterThan(1);
         expect(r.volume, `${w}: volume comum`).toBeLessThan(1e-6);
       }
-    });
+      // Tempo medido: 6–12 s no caso reta com a máquina ocupada (o padrão de 5 s estourava; o cálculo não mudou).
+    }, 60_000);
   }
 
   it('a parede anexada perde só o que a laje ocupa: o volume cortado é o da região comum de 2,88 a 3,00 m', () => {
