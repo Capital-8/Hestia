@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
 import { deslocamentoDeExplosao, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
-import { marcadoresVisiveis } from './usinagensMarcadores.ts';
 import type { CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, VaoResolvido } from './tiposVisualizador.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
@@ -28,7 +27,7 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
+import { aplicarSelecaoNasVisuais, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
@@ -65,7 +64,6 @@ export class VisualizadorFamilia {
   private selecionada: number | null = null;
   /** Peças realçadas como grupo (módulo aninhado selecionado), além da `selecionada`. */
   private grupoRealce: ReadonlySet<number> = new Set();
-  /** Peças com alerta de geometria (fora do móvel ou atravessando outra): brilho vermelho no 3D. */
   private alertaPecas: ReadonlySet<number> = new Set();
   private modoInteracao: ModoInteracao3DFamilia = 'selecionar';
   private fatorExplosao = 0;
@@ -154,12 +152,9 @@ export class VisualizadorFamilia {
   }
 
   /** Realça um grupo de peças (índices da lista de `definirPecas`) com o mesmo aspecto da seleção; peças ocultas não entram. `[]` limpa. */
-  /** Destaca em vermelho as peças com alerta de geometria (índices na ordem de `definirPecas`). Vazio limpa. */
+  /** Alerta de geometria: peças em vermelho no 3D (índices de `definirPecas`). */
   definirAlertaPecas(indices: readonly number[]): void {
-    if (this.destruido) return;
-    this.alertaPecas = conjuntoDoRealce(indices, this.visuais.length);
-    this.aplicarSelecao();
-    this.agendarDesenho();
+    if (!this.destruido) { this.alertaPecas = conjuntoDoRealce(indices, this.visuais.length); this.aplicarSelecao(); }
   }
 
   definirRealceGrupo(indices: readonly number[]): void {
@@ -392,14 +387,7 @@ export class VisualizadorFamilia {
 
   /** Liga/desliga as arestas azuis e o brilho conforme a peça selecionada; marcadores somem no detalhe grosso (menos na selecionada). */
   private aplicarSelecao(): void {
-    this.visuais.forEach((visual, indice) => {
-      const ativa = indice === this.selecionada || (this.grupoRealce.has(indice) && visual.mesh.visible);
-      const alerta = this.alertaPecas.has(indice) && visual.mesh.visible;
-      visual.arestas.visible = (ativa || alerta) && visual.mesh.visible;
-      visual.material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0x000000);
-      visual.material.emissiveIntensity = alerta ? 0.8 : ativa ? 0.5 : 0;
-      for (const marcador of visual.marcadores) marcador.visible = marcadoresVisiveis(this.detalhe, ativa);
-    });
+    aplicarSelecaoNasVisuais(this.visuais, { selecionada: this.selecionada, grupo: this.grupoRealce, alerta: this.alertaPecas, detalhe: this.detalhe });
   }
 
   /** Prepara o raycaster a partir da posição do ponteiro em coordenadas CSS; devolve falso se o canvas não tem área. */
