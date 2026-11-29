@@ -22,9 +22,16 @@ import {
   type RenderCancelMsg,
   type RenderErrorCode,
   type RenderJobStopMsg,
+  type RenderJobPauseMsg,
+  type RenderJobResumeMsg,
   type RenderHelloMsg,
+  type RenderMaterialPreviewMsg,
+  type RenderMaterialPreviewResultMsg,
+  type RenderPickMsg,
+  type RenderPickResultMsg,
   type RenderSettingsSetMsg,
   type RenderWelcomeMsg,
+  type SceneMaterialsUpdateMsg,
   type StillRequest,
   type VideoRequest,
 } from './renderProtocol.ts';
@@ -45,14 +52,19 @@ const isInt = (x: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): x is number 
 
 export type RenderMessage =
   | RenderHelloMsg | RenderWelcomeMsg | RenderCameraUpdateMsg | RenderSettingsSetMsg
+  | SceneMaterialsUpdateMsg | RenderPickMsg | RenderPickResultMsg
+  | RenderMaterialPreviewMsg | RenderMaterialPreviewResultMsg
   | StillRequest | PanoramaRequest | VideoRequest | RenderCancelMsg | RenderJobStopMsg
+  | RenderJobPauseMsg | RenderJobResumeMsg
   | JobAcceptedMsg | JobProgressMsg | JobDoneMsg | JobErrorMsg;
 
-/** Tipos aceitos: o mesmo conjunto de `MessageKind` no Rust (panorama/vídeo são F5). */
+/** Tipos aceitos: o mesmo conjunto de `MessageKind` no Rust (panorama é F5). */
 export const RENDER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
-  'hello', 'welcome', 'scene.snapshot', 'scene.delta', 'scene.resync', 'camera.update',
-  'render.settings.set', 'render.still.request',
-  'render.cancel', 'render.job.stop', 'render.job.accepted', 'render.job.progress', 'render.job.done', 'render.job.error',
+  'hello', 'welcome', 'scene.snapshot', 'scene.delta', 'scene.resync', 'scene.materials.update', 'camera.update',
+  'render.settings.set', 'render.still.request', 'render.video.request',
+  'render.cancel', 'render.job.stop', 'render.job.pause', 'render.job.resume',
+  'render.pick', 'render.pick.result', 'render.materialPreview', 'render.materialPreview.result',
+  'render.job.accepted', 'render.job.progress', 'render.job.done', 'render.job.error',
   'ack', 'ping', 'pong', 'bye', 'error',
 ]);
 

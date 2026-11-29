@@ -1568,6 +1568,120 @@ impl VideoRequest {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Conta-gotas não-bloqueante (`render.pick` / `render.pick.result`) & esferas PBR
+// ---------------------------------------------------------------------------
+
+/// `render.pick` (host → plugin, `G-materiais-vivo`): consulta 1 pixel por coordenadas normalizadas `0..1`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPickMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub x: f32,
+    pub y: f32,
+}
+
+impl RenderPickMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if !self.x.is_finite() || !(0.0..=1.0).contains(&self.x) || !self.y.is_finite() || !(0.0..=1.0).contains(&self.y) {
+            return Err(ProtocolError::bad_request("render.pick coordinates x/y must be finite in 0..=1"));
+        }
+        Ok(())
+    }
+}
+
+/// Origem do material retornado pelo pick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PickOrigem {
+    #[default]
+    Projeto,
+    Bloco,
+    Componente,
+}
+
+/// `render.pick.result` (plugin → host, `G-materiais-vivo`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPickResultMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub hit: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origem: Option<PickOrigem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_id: Option<String>,
+}
+
+impl RenderPickResultMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        Ok(())
+    }
+}
+
+/// `render.materialPreview` (host → plugin, `G-materiais-vivo`): renderiza esfera PBR em cena fixa "estúdio".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderMaterialPreviewMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub hash: String,
+    pub size: u32,
+    pub material: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub textures: Option<Vec<serde_json::Value>>,
+}
+
+impl RenderMaterialPreviewMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        let valid_hash = self.hash.len() >= 4
+            && self.hash.len() <= 64
+            && self.hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        if !valid_hash {
+            return Err(ProtocolError::bad_request("render.materialPreview.hash invalid"));
+        }
+        if self.size != 96 && self.size != 256 {
+            return Err(ProtocolError::bad_request("render.materialPreview.size must be 96 or 256"));
+        }
+        if !self.material.is_object() {
+            return Err(ProtocolError::bad_request("render.materialPreview.material must be an object"));
+        }
+        Ok(())
+    }
+}
+
+/// `render.materialPreview.result` (plugin → host, `G-materiais-vivo`).
+/// Carrega `thumbBase64` (PNG sem prefixo `data:image/` para manter o portão anti-imagem dos pedidos).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderMaterialPreviewResultMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub hash: String,
+    pub size: u32,
+    pub mime: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb_base64: Option<String>,
+    #[serde(default)]
+    pub cached: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl RenderMaterialPreviewResultMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if self.hash.is_empty() || self.mime.is_empty() || (self.size != 96 && self.size != 256) {
+            return Err(ProtocolError::bad_request("render.materialPreview.result invalid fields"));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod samples_tests {
     use super::*;
@@ -1730,5 +1844,27 @@ mod samples_tests {
             job_id: "video-1".to_owned(),
         };
         pause.validate().unwrap();
+
+        let pick = RenderPickMsg {
+            envelope: Envelope { seq: Some(6), id: Some("pick-1".to_owned()), re: None },
+            x: 0.5,
+            y: 0.25,
+        };
+        pick.validate().unwrap();
+        let bad_pick = RenderPickMsg {
+            envelope: Envelope { seq: Some(7), id: None, re: None },
+            x: 1.5,
+            y: 0.5,
+        };
+        assert!(bad_pick.validate().is_err());
+
+        let preview = RenderMaterialPreviewMsg {
+            envelope: Envelope { seq: Some(8), id: Some("mp-1".to_owned()), re: None },
+            hash: "0123456789abcdef".to_owned(),
+            size: 256,
+            material: serde_json::json!({ "id": "mat_1", "name": "Carvalho", "color": "#b09065", "gloss": 0.4, "opacity": 1.0 }),
+            textures: None,
+        };
+        preview.validate().unwrap();
     }
 }

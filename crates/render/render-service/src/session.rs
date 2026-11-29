@@ -15,22 +15,28 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use base64::Engine as _;
+use render_core::scene::{SceneMaterial, SceneTexture};
 use render_protocol::{
     decode_str, find_image_payload, Envelope, ErrorCode, HelloRender, JobAcceptedMsg, JobErrorCode, JobKind, Message, PreviewChannel, ProtocolError,
-    ProtocolLimits, ResyncReason,
+    ProtocolLimits, RenderMaterialPreviewResultMsg, RenderPickResultMsg, ResyncReason,
 };
 use serde_json::{json, Value};
 use tungstenite::{Error as WsError, Message as WsMessage, WebSocket};
 
 use crate::auth::{self, AuthMode, Lockout};
 use crate::dispatch::{CameraDecision, Dispatch, Inbound, JobPins, LegacyKind, PinError, SessionPhase};
+use crate::frame_graph::FrameGraph;
 use crate::heartbeat::HeartbeatAction;
 use crate::host::{build_hello, HelloConfig, HostState};
 use crate::job::{ActiveJob, JobProgressEvent, OutputPolicy, StillOutcome};
 use crate::lifecycle::Shutdown;
 use crate::log::Logger;
+use crate::material_preview::{render_studio_sphere_png, MaterialPreviewJob, MaterialPreviewQueue, SphereDiskCache};
 use crate::params::HANDSHAKE_TIMEOUT_MS;
+use crate::pick::{pick_scene_pixel, PickHit};
 use crate::preview_render::{camera_to_core, PreviewInput, PreviewRenderer};
+use crate::settings_class::classificar_atualizacao_material;
 use crate::scene_channel::{SceneChannel, SceneResponse};
 use crate::state::{ApplyError, JobOutcome, SceneState};
 
@@ -84,6 +90,12 @@ struct Peer {
     /// `jobId` já admitidos nesta conexão (inclusive terminais). Um `render.cancel` para um id
     /// daqui é idempotente (`PROTOCOLO §3.12`): só `ack`, sem `unknown_job`.
     known_jobs: BTreeSet<String>,
+    /// Fila de baixa prioridade para esferas PBR (`G-materiais-vivo`).
+    material_queue: MaterialPreviewQueue,
+    /// Grafo leve dedicado às esferas 96/256 px (nunca disputa o canvas principal da prévia).
+    studio_graph: Option<FrameGraph>,
+    /// Cache em disco de esferas renderizadas, quando `HESTIA_SPHERE_CACHE_DIR` está definido.
+    sphere_cache: Option<SphereDiskCache>,
 }
 
 impl Drop for Peer {
@@ -216,6 +228,9 @@ fn run_connection_inner(
         output_roots: Vec::new(),
         job: None,
         known_jobs: BTreeSet::new(),
+        material_queue: MaterialPreviewQueue::new(),
+        studio_graph: None,
+        sphere_cache: std::env::var_os("HESTIA_SPHERE_CACHE_DIR").map(|dir| SphereDiskCache::new(PathBuf::from(dir))),
     };
 
     let resume = session_id.as_deref().map(|id| (id.to_owned(), scene.revision()));
@@ -392,6 +407,13 @@ fn run_connection_inner(
             ) {
                 return end;
             }
+            peer.material_queue
+                .set_camera_moving(preview.as_ref().is_some_and(PreviewRenderer::is_camera_moving));
+            if !preview_busy {
+                if let Some(end) = drain_material_preview_tick(&mut peer, dispatch, logger) {
+                    return end;
+                }
+            }
         }
         if let Some(end) = poll_job(&mut peer, scene, dispatch, logger, &mut preview) {
             return end;
@@ -515,6 +537,107 @@ fn render_preview(
             if *errors <= 3 {
                 logger.warn("preview", &format!("frame da prévia falhou: {reason}"));
             }
+        }
+    }
+    None
+}
+
+/// Drena no máximo 1 esfera PBR enfileirada por tique ocioso da prévia (G-materiais-vivo).
+fn drain_material_preview_tick(peer: &mut Peer, dispatch: &mut Dispatch, logger: &Arc<Logger>) -> Option<End> {
+    let Some(job) = peer.material_queue.pop_next() else {
+        return None;
+    };
+    if let Some(cached) = peer.sphere_cache.as_ref().and_then(|c| c.get(&job.hash, job.size)) {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(cached);
+        let reply = Message::RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg {
+            envelope: Envelope {
+                seq: None,
+                id: None,
+                re: job.reply_id,
+            },
+            hash: job.hash,
+            size: job.size,
+            mime: "image/png".to_owned(),
+            thumb_base64: Some(encoded),
+            cached: true,
+            error: None,
+        });
+        if let Ok(value) = serde_json::to_value(reply) {
+            if let Err(e) = peer.send_numbered(value, dispatch) {
+                return Some(End::Closed(format!("materialPreview.result: {e}")));
+            }
+        }
+        return None;
+    }
+
+    if peer.studio_graph.is_none() {
+        match FrameGraph::new(job.size, job.size) {
+            Ok(graph) => peer.studio_graph = Some(graph),
+            Err(err) => {
+                let reply = Message::RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg {
+                    envelope: Envelope {
+                        seq: None,
+                        id: None,
+                        re: job.reply_id,
+                    },
+                    hash: job.hash,
+                    size: job.size,
+                    mime: "image/png".to_owned(),
+                    thumb_base64: None,
+                    cached: false,
+                    error: Some(format!("studio_graph: {err}")),
+                });
+                if let Ok(value) = serde_json::to_value(reply) {
+                    let _ = peer.send_numbered(value, dispatch);
+                }
+                return None;
+            }
+        }
+    }
+
+    let Some(graph) = peer.studio_graph.as_mut() else {
+        return None;
+    };
+    let reply = match render_studio_sphere_png(graph, job.material, job.textures, job.size) {
+        Ok(png_bytes) => {
+            if let Some(cache) = peer.sphere_cache.as_ref() {
+                let _ = cache.put(&job.hash, job.size, &png_bytes);
+            }
+            let encoded = base64::engine::general_purpose::STANDARD.encode(png_bytes);
+            RenderMaterialPreviewResultMsg {
+                envelope: Envelope {
+                    seq: None,
+                    id: None,
+                    re: job.reply_id,
+                },
+                hash: job.hash,
+                size: job.size,
+                mime: "image/png".to_owned(),
+                thumb_base64: Some(encoded),
+                cached: false,
+                error: None,
+            }
+        }
+        Err(err) => {
+            logger.debug("materialPreview", &format!("esfera {}: {err}", job.hash));
+            RenderMaterialPreviewResultMsg {
+                envelope: Envelope {
+                    seq: None,
+                    id: None,
+                    re: job.reply_id,
+                },
+                hash: job.hash,
+                size: job.size,
+                mime: "image/png".to_owned(),
+                thumb_base64: None,
+                cached: false,
+                error: Some(err),
+            }
+        }
+    };
+    if let Ok(value) = serde_json::to_value(Message::RenderMaterialPreviewResult(reply)) {
+        if let Err(e) = peer.send_numbered(value, dispatch) {
+            return Some(End::Closed(format!("materialPreview.result: {e}")));
         }
     }
     None
@@ -1291,6 +1414,131 @@ fn dispatch_message(
                 logger.info("job", &format!("job {}: retomada pedida", resume.job_id));
             }
         }
+        Message::SceneMaterialsUpdate(upd) => {
+            let materials: Result<Vec<SceneMaterial>, _> = upd
+                .materials
+                .into_iter()
+                .map(serde_json::from_value)
+                .collect();
+            let textures: Result<Vec<SceneTexture>, _> = upd
+                .textures
+                .unwrap_or_default()
+                .into_iter()
+                .map(serde_json::from_value)
+                .collect();
+            match (materials, textures) {
+                (Ok(mats), Ok(texs)) => {
+                    let cls = classificar_atualizacao_material(mats.len());
+                    match scene.update_materials_in_place(mats, texs) {
+                        Ok(count) => {
+                            logger.debug("scene", &format!("scene.materials.update ({}): {} material(is) atualizado(s)", cls.resumo(), count));
+                        }
+                        Err(err) => {
+                            logger.warn("scene", &format!("scene.materials.update recusado: {err:?}"));
+                        }
+                    }
+                }
+                _ => {
+                    let error = ProtocolError::bad_request("scene.materials.update payload inválido");
+                    let _ = peer.send_value(json!({ "t": "error", "error": error }));
+                }
+            }
+        }
+        Message::RenderPick(pick) => {
+            let hit = match scene.render_snapshot() {
+                Some(snap) => {
+                    let cam = dispatch
+                        .camera
+                        .pose()
+                        .and_then(|pose| camera_to_core(&pose.camera).ok())
+                        .or_else(|| scene.camera().copied())
+                        .unwrap_or(snap.camera);
+                    let aspect = preview
+                        .as_ref()
+                        .map(|p| {
+                            let (w, h) = p.base_dimensions();
+                            if h > 0 { w as f32 / h as f32 } else { 16.0 / 9.0 }
+                        })
+                        .unwrap_or(16.0 / 9.0);
+                    pick_scene_pixel(&snap, &cam, pick.x, pick.y, aspect)
+                }
+                None => PickHit::miss(),
+            };
+            let reply = Message::RenderPickResult(RenderPickResultMsg {
+                envelope: Envelope {
+                    seq: None,
+                    id: None,
+                    re: pick.envelope.id,
+                },
+                hit: hit.hit,
+                entity_id: hit.entity_id,
+                material_id: hit.material_id,
+                origem: hit.origem,
+                slot_id: hit.slot_id,
+            });
+            if let Ok(value) = serde_json::to_value(reply) {
+                if let Err(e) = peer.send_numbered(value, dispatch) {
+                    return Some(End::Closed(format!("pick.result: {e}")));
+                }
+            }
+        }
+        Message::RenderMaterialPreview(req) => {
+            if let Some(cached) = peer.sphere_cache.as_ref().and_then(|c| c.get(&req.hash, req.size)) {
+                let encoded = base64::engine::general_purpose::STANDARD.encode(cached);
+                let reply = Message::RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg {
+                    envelope: Envelope {
+                        seq: None,
+                        id: None,
+                        re: req.envelope.id,
+                    },
+                    hash: req.hash,
+                    size: req.size,
+                    mime: "image/png".to_owned(),
+                    thumb_base64: Some(encoded),
+                    cached: true,
+                    error: None,
+                });
+                if let Ok(value) = serde_json::to_value(reply) {
+                    if let Err(e) = peer.send_numbered(value, dispatch) {
+                        return Some(End::Closed(format!("materialPreview.result: {e}")));
+                    }
+                }
+            } else {
+                let mat: Result<SceneMaterial, _> = serde_json::from_value(req.material);
+                let texs: Result<Vec<SceneTexture>, _> = req
+                    .textures
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(serde_json::from_value)
+                    .collect();
+                if let (Ok(material), Ok(textures)) = (mat, texs) {
+                    peer.material_queue.enqueue(MaterialPreviewJob {
+                        hash: req.hash,
+                        size: req.size,
+                        material,
+                        textures,
+                        reply_id: req.envelope.id,
+                    });
+                } else {
+                    let reply = Message::RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg {
+                        envelope: Envelope {
+                            seq: None,
+                            id: None,
+                            re: req.envelope.id,
+                        },
+                        hash: req.hash,
+                        size: req.size,
+                        mime: "image/png".to_owned(),
+                        thumb_base64: None,
+                        cached: false,
+                        error: Some("material inválido para esfera de estúdio".to_owned()),
+                    });
+                    if let Ok(value) = serde_json::to_value(reply) {
+                        let _ = peer.send_numbered(value, dispatch);
+                    }
+                }
+            }
+        }
         Message::Error(error) => {
             logger.warn("session", &format!("erro do host: {} ({})", error.error.code.as_str(), error.error.message));
             if error.error.fatal {
@@ -1301,7 +1549,14 @@ fn dispatch_message(
             logger.info("session", &format!("bye: {}", bye.reason.as_deref().unwrap_or("-")));
             return Some(End::Quit("bye".to_owned()));
         }
-        Message::Hello(_) | Message::JobAccepted(_) | Message::JobProgress(_) | Message::JobDone(_) | Message::JobError(_) | Message::SceneResync(_) => {
+        Message::Hello(_)
+        | Message::JobAccepted(_)
+        | Message::JobProgress(_)
+        | Message::JobDone(_)
+        | Message::JobError(_)
+        | Message::SceneResync(_)
+        | Message::RenderPickResult(_)
+        | Message::RenderMaterialPreviewResult(_) => {
             logger.debug("session", &format!("mensagem fora de contexto ignorada: {}", message.kind()));
         }
         Message::SceneSnapshot(_) | Message::SceneDelta(_) => unreachable!("scene is routed before dispatch_message"),

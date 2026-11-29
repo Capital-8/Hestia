@@ -489,3 +489,47 @@ export interface RenderJobStopMsg extends Envelope { t: 'render.job.stop'; jobId
 /** G-video: pausar e retomar o job de vídeo entre quadros. */
 export interface RenderJobPauseMsg extends Envelope { t: 'render.job.pause'; jobId: string }
 export interface RenderJobResumeMsg extends Envelope { t: 'render.job.resume'; jobId: string }
+
+/** G-materiais-vivo: atualização rápida "uniforme" só de materiais/texturas sem remontar malhas. */
+export interface SceneMaterialsUpdateMsg extends Envelope {
+  t: 'scene.materials.update';
+  materials: Array<Record<string, unknown>>;
+  textures?: Array<Record<string, unknown>>;
+}
+
+/** G-materiais-vivo: conta-gotas/drag não-bloqueante no palco (coordenadas normalizadas `0..1`). */
+export interface RenderPickMsg extends Envelope {
+  t: 'render.pick';
+  x: number;
+  y: number;
+}
+
+export type PickOrigem = 'projeto' | 'bloco' | 'componente';
+
+export interface RenderPickResultMsg extends Envelope {
+  t: 'render.pick.result';
+  hit: boolean;
+  entityId?: string;
+  materialId?: string;
+  origem?: PickOrigem;
+  slotId?: string;
+}
+
+/** G-materiais-vivo: geração em segundo plano da esfera de estúdio PBR (96 px / 256 px). */
+export interface RenderMaterialPreviewMsg extends Envelope {
+  t: 'render.materialPreview';
+  hash: string;
+  size: 96 | 256;
+  material: Record<string, unknown>;
+  textures?: Array<Record<string, unknown>>;
+}
+
+export interface RenderMaterialPreviewResultMsg extends Envelope {
+  t: 'render.materialPreview.result';
+  hash: string;
+  size: number;
+  mime: string;
+  thumbBase64?: string;
+  cached?: boolean;
+  error?: string;
+}

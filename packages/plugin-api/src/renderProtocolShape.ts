@@ -271,6 +271,8 @@ export function projectRenderMessage(raw: unknown): WireObject {
     }
     case 'scene.resync':
       return withEnvelope(raw, pick(raw, ['reason']));
+    case 'scene.materials.update':
+      return withEnvelope(raw, pick(raw, ['materials', 'textures']));
     case 'camera.update': {
       const body = pick(raw, ['camera', 'cameraRev', 'origin']);
       mapChild(body, 'camera', cleanCamera);
@@ -347,6 +349,14 @@ export function projectRenderMessage(raw: unknown): WireObject {
     }
     case 'render.job.error':
       return withEnvelope(raw, pick(raw, ['jobId', 'phase', 'code', 'message', 'retryable', 'detail']));
+    case 'render.pick':
+      return withEnvelope(raw, pick(raw, ['x', 'y']));
+    case 'render.pick.result':
+      return withEnvelope(raw, pick(raw, ['hit', 'entityId', 'materialId', 'origem', 'slotId']));
+    case 'render.materialPreview':
+      return withEnvelope(raw, pick(raw, ['hash', 'size', 'material', 'textures']));
+    case 'render.materialPreview.result':
+      return withEnvelope(raw, pick(raw, ['hash', 'size', 'mime', 'thumbBase64', 'cached', 'error']));
     case 'ack':
       return withEnvelope(raw, pick(raw, ['ack']));
     case 'ping':

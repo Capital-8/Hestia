@@ -1798,6 +1798,16 @@ impl FrameGraph {
         self.generations
     }
 
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
     /// Leitura assíncrona da prévia: devolve o quadro `ldr` já pronto (o mais novo) sem esperar o
     /// próximo; `None` enquanto a GPU não terminou. Só a prévia usa este caminho (W33c).
     pub fn poll_preview_readback(&mut self) -> Result<Option<ReadbackFrame>, FrameError> {

@@ -32,6 +32,7 @@ pub mod orcamento;
 pub mod orcamento_quadro;
 pub mod overrides;
 pub mod params;
+pub mod pick;
 pub mod post_plan;
 pub mod repouso;
 pub mod scene_channel;
@@ -55,6 +56,8 @@ pub mod job;
 pub mod lifecycle;
 #[cfg(feature = "native")]
 pub mod log;
+#[cfg(feature = "native")]
+pub mod material_preview;
 #[cfg(feature = "native")]
 pub mod preview;
 #[cfg(feature = "native")]

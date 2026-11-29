@@ -586,13 +586,15 @@ impl WelcomeRender {
 pub fn required_capabilities(kind: MessageKind) -> &'static [&'static str] {
     match kind {
         MessageKind::SceneDelta => &["scene.read", "events.subscribe"],
-        MessageKind::SceneSnapshot | MessageKind::SceneResync => &["scene.read"],
+        MessageKind::SceneSnapshot | MessageKind::SceneResync | MessageKind::SceneMaterialsUpdate => &["scene.read"],
         MessageKind::CameraUpdate => &["camera.read"],
         MessageKind::RenderSettingsSet
         | MessageKind::RenderCancel
         | MessageKind::RenderJobStop
         | MessageKind::RenderJobPause
-        | MessageKind::RenderJobResume => &["render.control"],
+        | MessageKind::RenderJobResume
+        | MessageKind::RenderPick
+        | MessageKind::RenderMaterialPreview => &["render.control"],
         MessageKind::RenderStillRequest => &["render.still"],
         MessageKind::RenderVideoRequest => &["render.video"],
         _ => &[],
