@@ -3,17 +3,13 @@
  * mantendo a separação entre sessão (`onSession`) e projeto (`onProject` / undo único).
  */
 
-import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_IDLE_REFINEMENT,
-  DEFAULT_RENDER_LENS,
-  DEFAULT_RENDER_LIGHTING,
   DEFAULT_RENDER_OUTPUT,
-  DEFAULT_RENDER_PHOTO,
   DEFAULT_RENDER_SHARPNESS,
-  DEFAULT_RENDER_TEXTURES,
   RENDER_MOVING_SCALE_LIMITS,
   type Id,
   type ProjectRender,
@@ -21,19 +17,13 @@ import {
 } from '@hestia/model';
 import { Icon } from '../../Icon.tsx';
 import { createPreviewScheduler } from './commit.ts';
-import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
-import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
-import { ShadowsSection, shadowsSummary } from './ShadowsSection.tsx';
-import { GroundSection, groundSummary } from './GroundSection.tsx';
-import { CameraSection, cameraSummary } from './CameraSection.tsx';
-import { ImageSection, imageSummary } from './ImageSection.tsx';
-import { SunSection, sunSummary } from './SunSection.tsx';
-import { CeuSection, skySummary } from './CeuSection.tsx';
-import { LightingSection, lightingSummary, type GrupoLuzCampo } from './LightingSection.tsx';
+import { DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
+import type { RenderPanelCapabilities } from './OutputSection.tsx';
+import type { GrupoLuzCampo } from './LightingSection.tsx';
 import type { LuminariaGrupo } from './luminarias.ts';
-import { TexturesSection, texturesSummary } from './TexturesSection.tsx';
-import { MaterialsTab, type RenderPanelMaterialsProps } from './MaterialsTab.tsx';
-import { ScenesPanelSection, type RenderPanelScenesProps } from './ScenesPanelSection.tsx';
+import type { RenderPanelMaterialsProps } from './MaterialsTab.tsx';
+import type { RenderPanelScenesProps } from './ScenesPanelSection.tsx';
+import { RenderPanelTabBody } from './RenderPanelTabBody.tsx';
 import {
   RENDER_PANEL_TAB_SPECS,
   nextTabByArrow,
@@ -153,28 +143,6 @@ export function panelBlockReason(status: RenderPanelStatus, readOnly?: boolean):
   if (status.backend === 'preparing') return status.message || translate(lang, 'render.block.preparing');
   if (status.state === 'rendering-still') return translate(lang, 'render.block.capturing');
   return null;
-}
-
-function TabSubSection({
-  id,
-  title,
-  summary,
-  children,
-}: {
-  id: string;
-  title: string;
-  summary?: string;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <section className="rp-sec is-open" data-section={id} data-enabled="true">
-      <div className="rp-sec-head">
-        <span className="rp-sec-title">{title}</span>
-        {summary ? <span className="rp-sec-summary">{summary}</span> : null}
-      </div>
-      <div className="rp-sec-body">{children}</div>
-    </section>
-  );
 }
 
 export function RenderPanel(props: RenderPanelProps): ReactElement {
@@ -359,200 +327,22 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             ) : null}
           </div>
 
-          <div className="rp-sections">
-            {activeTab === 'quality' ? (
-              <>
-                <TabSubSection id="quality" title={t('render.section.quality')}>
-                  <QualitySection
-                    session={session}
-                    advanced={ui.advanced}
-                    edges={render.quality.edges ?? DEFAULT_RENDER_EDGES}
-                    idleRefinement={render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT}
-                    movingRenderScale={render.quality.movingRenderScale}
-                    sharpness={render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS}
-                    aiDenoise={render.quality.aiDenoise}
-                    aiDenoiseInstalled={aiDenoiseInstalled}
-                    onOpenOptionalComponents={onOpenOptionalComponents}
-                    disabled={!!blockReason}
-                    disabledReason={blockReason ?? undefined}
-                    onChange={onSession}
-                    onCommit={commitProject}
-                    onPreview={(patch) => scheduler.push(patch)}
-                  />
-                </TabSubSection>
-
-                <TabSubSection
-                  id="image"
-                  title={t('render.section.image')}
-                  summary={imageSummary(render.photo ?? DEFAULT_RENDER_PHOTO)}
-                >
-                  <ImageSection
-                    photo={render.photo ?? DEFAULT_RENDER_PHOTO}
-                    grade={render.atmosphere.grade}
-                    disabled={!!blockReason}
-                    disabledReason={blockReason ?? undefined}
-                    onCommit={commitProject}
-                    onPreview={(patch) => scheduler.push(patch)}
-                  />
-                </TabSubSection>
-
-                {ui.advanced ? (
-                  <>
-                    <TabSubSection
-                      id="camera"
-                      title={t('render.section.camera')}
-                      summary={cameraSummary(render.atmosphere)}
-                    >
-                      <CameraSection
-                        atmosphere={render.atmosphere}
-                        lens={render.lens ?? DEFAULT_RENDER_LENS}
-                        advanced={ui.advanced}
-                        disabled={!!blockReason}
-                        disabledReason={blockReason ?? undefined}
-                        onCommit={commitProject}
-                        onPreview={(patch) => scheduler.push(patch)}
-                      />
-                    </TabSubSection>
-
-                    <TabSubSection
-                      id="textures"
-                      title={t('render.section.textures')}
-                      summary={texturesSummary(render.quality.textures, render.textures ?? DEFAULT_RENDER_TEXTURES)}
-                    >
-                      <TexturesSection
-                        textureQuality={render.quality.textures}
-                        textures={render.textures ?? DEFAULT_RENDER_TEXTURES}
-                        disabled={!!blockReason}
-                        disabledReason={blockReason ?? undefined}
-                        onCommit={commitProject}
-                        onPreview={(patch) => scheduler.push(patch)}
-                      />
-                    </TabSubSection>
-                  </>
-                ) : null}
-              </>
-            ) : null}
-
-            {activeTab === 'sky' ? (
-              <>
-                <TabSubSection
-                  id="sun"
-                  title={t('render.section.sun')}
-                  summary={sunSummary(render.atmosphere)}
-                >
-                  <SunSection
-                    atmosphere={render.atmosphere}
-                    localizacaoNaoDefinida={render.localizacaoNaoDefinida}
-                    disabled={!!blockReason}
-                    disabledReason={blockReason ?? undefined}
-                    onCommit={commitProject}
-                    onPreview={(patch) => scheduler.push(patch)}
-                  />
-                </TabSubSection>
-
-                <TabSubSection
-                  id="atmosphere"
-                  title={t('render.section.atmosphere')}
-                  summary={skySummary(render.atmosphere)}
-                >
-                  <CeuSection
-                    atmosphere={render.atmosphere}
-                    advanced={ui.advanced}
-                    disabled={!!blockReason}
-                    disabledReason={blockReason ?? undefined}
-                    onCommit={commitProject}
-                    onPreview={(patch) => scheduler.push(patch)}
-                  />
-                </TabSubSection>
-
-                <TabSubSection
-                  id="shadows"
-                  title={t('render.section.shadows')}
-                  summary={shadowsSummary(render.shadows)}
-                >
-                  <ShadowsSection
-                    shadows={render.shadows}
-                    advanced={ui.advanced}
-                    disabled={!!blockReason}
-                    disabledReason={blockReason ?? undefined}
-                    onCommit={commitProject}
-                    onPreview={(patch) => scheduler.push(patch)}
-                  />
-                </TabSubSection>
-
-                <TabSubSection
-                  id="ground"
-                  title={t('render.section.ground')}
-                  summary={groundSummary(render.ground)}
-                >
-                  <GroundSection
-                    ground={render.ground}
-                    advanced={ui.advanced}
-                    disabled={!!blockReason}
-                    disabledReason={blockReason ?? undefined}
-                    onCommit={commitProject}
-                    onPreview={(patch) => scheduler.push(patch)}
-                  />
-                </TabSubSection>
-              </>
-            ) : null}
-
-            {activeTab === 'lighting' ? (
-              <TabSubSection
-                id="lighting"
-                title={t('render.section.lighting')}
-                summary={lightingSummary(render.lighting ?? DEFAULT_RENDER_LIGHTING)}
-              >
-                <LightingSection
-                  lighting={render.lighting ?? DEFAULT_RENDER_LIGHTING}
-                  luminarias={luminarias?.grupos}
-                  disabled={!!blockReason}
-                  disabledReason={blockReason ?? undefined}
-                  onCommit={commitProject}
-                  onPreview={(patch) => scheduler.push(patch)}
-                  onGrupoLuz={luminarias?.onGrupoLuz}
-                />
-              </TabSubSection>
-            ) : null}
-
-            {activeTab === 'materials' ? (
-              <MaterialsTab {...(materials ?? {
-                materialsMap: {},
-                sceneMaterials: [],
-                sphereUrls: new Map<string, string>(),
-                selectedMaterialId: null,
-                pickedTarget: null,
-                eyedropperActive: false,
-                readOnly: !!blockReason,
-                advanced: ui.advanced,
-                onToggleEyedropper: () => undefined,
-                onSelectMaterial: () => undefined,
-                onLiveChange: () => undefined,
-                onCommit: () => undefined,
-                onMakeUnique: () => undefined,
-              })} />
-            ) : null}
-
-            {activeTab === 'scenes' ? <ScenesPanelSection {...scenes} /> : null}
-
-            {activeTab === 'output' ? (
-              <TabSubSection id="output" title={t('render.section.output')}>
-                <OutputSection
-                  output={render.output}
-                  capture={render.quality.capture}
-                  capabilities={capabilities}
-                  advanced={ui.advanced}
-                  aiDenoiseInstalled={aiDenoiseInstalled}
-                  onOpenOptionalComponents={onOpenOptionalComponents}
-                  disabled={!!blockReason}
-                  disabledReason={blockReason ?? undefined}
-                  onCommit={commitProject}
-                  onPreview={(patch) => scheduler.push(patch)}
-                  onResetField={commitProject}
-                />
-              </TabSubSection>
-            ) : null}
-          </div>
+          <RenderPanelTabBody
+            activeTab={activeTab}
+            render={render}
+            session={session}
+            capabilities={capabilities}
+            ui={ui}
+            blockReason={blockReason}
+            luminarias={luminarias}
+            materials={materials}
+            scenes={scenes}
+            aiDenoiseInstalled={aiDenoiseInstalled}
+            onOpenOptionalComponents={onOpenOptionalComponents}
+            commitProject={commitProject}
+            onSession={onSession}
+            scheduler={scheduler}
+          />
         </div>
       </div>
 

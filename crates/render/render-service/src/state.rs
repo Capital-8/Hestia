@@ -22,8 +22,8 @@ use render_core::cache::MeshCache;
 use render_core::delta::{apply_delta_atomic_with_warnings, DeltaError};
 use render_core::limits::{Backend, Limits};
 use render_core::scene::{
-    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMesh, SceneMirror, SceneSnapshot,
-    SceneMaterial, SceneTexture, SceneUnits, Terrain, Visibility,
+    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot,
+    SceneTexture, SceneUnits, Terrain, Visibility,
 };
 use render_core::validate::{validate_mesh_binary, validate_snapshot, verify_mesh_hash, Issue, IssueCode, SceneWarning, TexturePolicy};
 use render_core::Camera;
@@ -623,11 +623,7 @@ impl SceneState {
 
     /// Atualiza apenas materiais e texturas **no mesmo espelho** (`scene.materials.update`),
     /// sem remontar entidades nem invalidar o cache de malhas (`G-materiais-vivo`).
-    pub fn update_materials_in_place(
-        &mut self,
-        materials: Vec<SceneMaterial>,
-        textures: Vec<SceneTexture>,
-    ) -> Result<usize, ApplyError> {
+    pub fn update_materials_in_place(&mut self, materials: Vec<SceneMaterial>, textures: Vec<SceneTexture>) -> Result<usize, ApplyError> {
         if !self.has_snapshot() {
             return Err(ApplyError::NoSnapshot);
         }

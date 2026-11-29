@@ -839,6 +839,7 @@ mod tests {
     fn key(scene: u64, camera: u32, settings: u32) -> PreviewKey {
         PreviewKey {
             scene_revision: scene,
+            materials_revision: 0,
             camera_revision: camera,
             settings_revision: settings,
             overrides: 0,

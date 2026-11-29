@@ -25,7 +25,6 @@ import {
   type OrigemMaterialElemento,
   type ProjectRender,
   type RenderDeepPartial,
-  type SlotInstanciaMaterial,
 } from '@hestia/model';
 import { t as traduzirI18n, useI18n } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
@@ -89,7 +88,7 @@ export interface PickMaterialResultado {
   entityId: string;
   materialId: string | null;
   origem: OrigemMaterialElemento;
-  resolved: SlotInstanciaMaterial | null;
+  resolved: string | null;
 }
 
 /** Dono do ciclo abrir/fechar da view; uma instância por app (a câmera sobrevive ao fechar a aba). */
@@ -473,7 +472,7 @@ export class IntegracaoRenderView {
     const baseEntity = baseEntityIdDe(entityId);
     const projeto = editor.project;
     const origem = classificarOrigemEntidade(projeto, baseEntity);
-    const resolved = resolverSlotInstancia(projeto, baseEntity, materialId);
+    const resolved = materialId ? (resolverSlotInstancia(projeto, baseEntity, materialId) ?? null) : null;
     return {
       entityId: baseEntity,
       materialId,

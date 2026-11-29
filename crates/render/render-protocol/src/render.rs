@@ -1639,9 +1639,7 @@ pub struct RenderMaterialPreviewMsg {
 
 impl RenderMaterialPreviewMsg {
     pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
-        let valid_hash = self.hash.len() >= 4
-            && self.hash.len() <= 64
-            && self.hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        let valid_hash = self.hash.len() >= 4 && self.hash.len() <= 64 && self.hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
         if !valid_hash {
             return Err(ProtocolError::bad_request("render.materialPreview.hash invalid"));
         }
@@ -1846,20 +1844,32 @@ mod samples_tests {
         pause.validate().unwrap();
 
         let pick = RenderPickMsg {
-            envelope: Envelope { seq: Some(6), id: Some("pick-1".to_owned()), re: None },
+            envelope: Envelope {
+                seq: Some(6),
+                id: Some("pick-1".to_owned()),
+                re: None,
+            },
             x: 0.5,
             y: 0.25,
         };
         pick.validate().unwrap();
         let bad_pick = RenderPickMsg {
-            envelope: Envelope { seq: Some(7), id: None, re: None },
+            envelope: Envelope {
+                seq: Some(7),
+                id: None,
+                re: None,
+            },
             x: 1.5,
             y: 0.5,
         };
         assert!(bad_pick.validate().is_err());
 
         let preview = RenderMaterialPreviewMsg {
-            envelope: Envelope { seq: Some(8), id: Some("mp-1".to_owned()), re: None },
+            envelope: Envelope {
+                seq: Some(8),
+                id: Some("mp-1".to_owned()),
+                re: None,
+            },
             hash: "0123456789abcdef".to_owned(),
             size: 256,
             material: serde_json::json!({ "id": "mat_1", "name": "Carvalho", "color": "#b09065", "gloss": 0.4, "opacity": 1.0 }),

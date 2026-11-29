@@ -123,16 +123,6 @@ export class FilaEsferasMaterial {
     void this.drenar();
   }
 
-  limpar(): void {
-    this.filaAlta.length = 0;
-    this.filaBaixa.length = 0;
-    this.enfileirados.clear();
-    if (this.timerRetomada !== null) {
-      this.relogio.cancelar(this.timerRetomada);
-      this.timerRetomada = null;
-    }
-  }
-
   async drenar(): Promise<void> {
     if (this.processando || this.cameraMovendo) return;
     this.processando = true;

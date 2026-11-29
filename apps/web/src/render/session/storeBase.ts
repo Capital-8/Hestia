@@ -15,14 +15,20 @@ import {
 } from '@hestia/plugin-api';
 import { type Caixa3, cameraInicial } from '../camera/orbit.ts';
 import { supervisorDaView } from '../supervisor.ts';
-import { backendDoSupervisor, relogioSessaoPadrao, type BackendRender, type RelogioSessao } from './boot.ts';
+import { backendDoSupervisor, relogioSessaoPadrao, type RelogioSessao } from './boot.ts';
 import { CanalCena } from './canalCena.ts';
 import { EnvioCamera } from './cameraSender.ts';
 import { ControlePausas } from './controlePausas.ts';
 import { camerasIguais, copiarCamera, normalizarCaminhoSaida, pastaDentroDaRaiz, rascunhoPadrao } from './helpers.ts';
 import { montarOutputSpec } from './job.ts';
 import { ControladorStill } from './jobController.ts';
-import { resolverPastaPadraoCaptura, type PastaSaidaPreparada } from './pastaCaptura.ts';
+import {
+  despacharRespostaRpcMaterial,
+  limparMapaRpcPendentes,
+  resolverPastaPadraoCaptura,
+  type OpcoesSessaoRender,
+  type PastaSaidaPreparada,
+} from './pastaCaptura.ts';
 import { prepararDaSessao } from './preparo.ts';
 import { criarSnapshot } from './snapshot.ts';
 import { TransporteSessao } from './transporteSessao.ts';
@@ -42,31 +48,7 @@ import {
   type StillResult,
 } from './types.ts';
 
-export type { PastaSaidaPreparada };
-
-export interface OpcoesSessaoRender {
-  /** Backend injetado (testes/web); ausente = supervisor da view (F1.8). */
-  backend?: BackendRender;
-  viewId?: string;
-  relogio?: RelogioSessao;
-  perfil?: 'desktop' | 'web';
-  timeoutPreparoMs?: number;
-  /** Override do `deadlineMs` do pedido (default `PROTOCOLO §3.6`). */
-  deadlineMs?: number;
-  criarJobId?: (agora: number, sequencia: number) => string;
-  /** Segmento `HESTIA_PREVIEW_SHM` criado pelo app; `null` = fallback `ws` (`DV-71`). */
-  nomeShm?: string | null;
-  /**
-   * Pasta padrão das capturas no desktop (F1.20/D1). Só é consultada quando o rascunho não traz
-   * `dir`; devolve um caminho absoluto já criado pelo host, ou `null` quando não há.
-   */
-  pastaSaidaPadrao?: () => Promise<string | null>;
-  /**
-   * W71: cria/canonicaliza a pasta de saída antes do `welcome` (e do still). Devolve a pasta
-   * utilizável ou `null` quando o host não sabe; `fallback` pede o aviso traduzido na UI.
-   */
-  prepararPastaSaida?: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
-}
+export type { OpcoesSessaoRender, PastaSaidaPreparada };
 
 export class RenderSessionBase {
   protected readonly relogio: RelogioSessao;
@@ -223,22 +205,7 @@ export class RenderSessionBase {
 
   private aoMensagem(mensagem: Record<string, unknown>): void {
     if (this.controle.aoMensagem(mensagem)) return;
-    if (mensagem.t === 'render.pick.result' && typeof mensagem.re === 'string') {
-      const resolver = this.picksPendentes.get(mensagem.re);
-      if (resolver) {
-        this.picksPendentes.delete(mensagem.re);
-        resolver(mensagem as unknown as RenderPickResultMsg);
-      }
-      return;
-    }
-    if (mensagem.t === 'render.materialPreview.result' && typeof mensagem.re === 'string') {
-      const resolver = this.esferasPendentes.get(mensagem.re);
-      if (resolver) {
-        this.esferasPendentes.delete(mensagem.re);
-        resolver(mensagem as unknown as RenderMaterialPreviewResultMsg);
-      }
-      return;
-    }
+    if (despacharRespostaRpcMaterial(mensagem, this.picksPendentes, this.esferasPendentes)) return;
     if (mensagem.t === 'scene.resync') {
       this.canal.enviarSnapshot();
       return;
@@ -509,10 +476,7 @@ export class RenderSessionBase {
   }
 
   protected limparPendenciasRpc(): void {
-    for (const r of this.picksPendentes.values()) r(null);
-    this.picksPendentes.clear();
-    for (const r of this.esferasPendentes.values()) r(null);
-    this.esferasPendentes.clear();
+    limparMapaRpcPendentes(this.picksPendentes, this.esferasPendentes);
   }
 
   protected limparTimers(): void {

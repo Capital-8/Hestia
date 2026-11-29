@@ -65,7 +65,7 @@ export function converterMaterialParaScene(
 
   const projetoComMaterial = { ...projeto, materials: materiais };
   const completado = completarMapasDaBiblioteca(
-    { entities: [], materials: [res.scene], textures: [...texturasMap.values()] },
+    { projectName: projeto.name || 'Projeto', entities: [], materials: [res.scene], textures: [...texturasMap.values()] },
     projetoComMaterial,
     { catalogo, base, locais: desktop },
   );

@@ -18,7 +18,6 @@ import {
   RENDER_DESKTOP_LIMITS,
 } from '@hestia/model';
 import { RenderPanel, DEFAULT_PANEL_UI, nextOpenSections, panelBlockReason, type RenderPanelProps } from './RenderPanel.tsx';
-import { t, useI18n } from '../../../editor/i18n.ts';
 import { DEFAULT_PANEL_SESSION } from './QualitySection.tsx';
 import { FUTURE_SECTIONS } from './RenderSection.tsx';
 import { createFieldTransaction, createPreviewScheduler, PREVIEW_DEBOUNCE_MS } from './commit.ts';

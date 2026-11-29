@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 
 use render_core::math::{Mat4, Vec3};
-use render_core::scene::{Projection, SceneEntity, SceneSnapshot};
-use render_core::Camera;
+use render_core::scene::{SceneEntity, SceneSnapshot};
+use render_core::{Camera, Projection};
 use render_protocol::PickOrigem;
 
 /// Entrada da tabela de IDs do GBuffer / desenho (índice `1..=N` por pixel).
@@ -150,7 +150,9 @@ pub fn pick_scene_pixel(scene: &SceneSnapshot, camera: &Camera, norm_x: f32, nor
     for entity in &scene.entities {
         let Some(mesh) = &entity.mesh else { continue };
         if !mesh.positions.is_empty() && !mesh.indices.is_empty() {
-            shared_meshes.entry(mesh.hash.as_str()).or_insert((mesh.positions.as_slice(), mesh.indices.as_slice()));
+            shared_meshes
+                .entry(mesh.hash.as_str())
+                .or_insert((mesh.positions.as_slice(), mesh.indices.as_slice()));
         }
     }
 
@@ -178,7 +180,11 @@ pub fn pick_scene_pixel(scene: &SceneSnapshot, camera: &Camera, norm_x: f32, nor
         if mesh.groups.is_empty() {
             let fallback_mat = entity.material_ids.first().cloned();
             for tri in indices.chunks_exact(3) {
-                let (Some(&a), Some(&b), Some(&c)) = (world_verts.get(tri[0] as usize), world_verts.get(tri[1] as usize), world_verts.get(tri[2] as usize)) else {
+                let (Some(&a), Some(&b), Some(&c)) = (
+                    world_verts.get(tri[0] as usize),
+                    world_verts.get(tri[1] as usize),
+                    world_verts.get(tri[2] as usize),
+                ) else {
                     continue;
                 };
                 if let Some(t) = intersect_triangle(origin, dir, a, b, c) {
@@ -195,7 +201,11 @@ pub fn pick_scene_pixel(scene: &SceneSnapshot, camera: &Camera, norm_x: f32, nor
                 let slice = &indices[start..end];
                 let mat = group.material_id.clone().or_else(|| entity.material_ids.first().cloned());
                 for tri in slice.chunks_exact(3) {
-                    let (Some(&a), Some(&b), Some(&c)) = (world_verts.get(tri[0] as usize), world_verts.get(tri[1] as usize), world_verts.get(tri[2] as usize)) else {
+                    let (Some(&a), Some(&b), Some(&c)) = (
+                        world_verts.get(tri[0] as usize),
+                        world_verts.get(tri[1] as usize),
+                        world_verts.get(tri[2] as usize),
+                    ) else {
                         continue;
                     };
                     if let Some(t) = intersect_triangle(origin, dir, a, b, c) {

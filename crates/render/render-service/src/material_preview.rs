@@ -8,15 +8,15 @@
 //! - [`SphereDiskCache`]: cache atômico em disco `<dir>/<hash>_<size>.png`.
 
 use std::collections::{HashSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use render_core::hash::{mesh_hash, scene_hash_field};
 use render_core::math::{Mat4, Vec3};
 use render_core::scene::{
-    GroundMode, LightKind, MeshGroup, MeshParts, PlaneFallback, SceneAxes, SceneEntity, SceneLight, SceneMaterial, SceneMesh, SceneSnapshot,
-    SceneTexture, SceneUnits, Terrain, Visibility,
+    LightKind, MeshGroup, MeshParts, PlaneFallback, SceneAxes, SceneEntity, SceneLight, SceneMaterial, SceneMesh, SceneSnapshot, SceneTexture, SceneUnits,
+    Terrain, Visibility,
 };
-use render_core::settings::RenderSettings;
+use render_core::settings::{GroundMode, RenderSettings};
 use render_core::Camera;
 
 use crate::frame_graph::FrameGraph;
@@ -123,18 +123,19 @@ pub fn build_studio_sphere_scene(material: SceneMaterial, textures: Vec<SceneTex
     let key_light = SceneLight {
         id: "studio_key".to_owned(),
         kind: LightKind::Point,
-        position: [1.4, -1.8, 2.2],
+        position: Vec3::new(1.4, -1.8, 2.2),
         direction: None,
         color: "#fff8ee".to_owned(),
         intensity: 45.0,
-        unit: Some("lm".to_owned()),
-        range: 12.0,
-        inner_cone: 0.0,
-        outer_cone: 0.0,
-        width: 0.3,
-        height: 0.3,
+        unit: "cd".to_owned(),
+        range: Some(12.0),
+        inner_cone_deg: None,
+        outer_cone_deg: None,
+        width: Some(0.3),
+        height: Some(0.3),
         cast_shadow: false,
         ies: None,
+        ..SceneLight::default()
     };
 
     let mut settings = RenderSettings::default();
@@ -175,12 +176,7 @@ pub fn build_studio_sphere_scene(material: SceneMaterial, textures: Vec<SceneTex
 }
 
 /// Renderiza a esfera de estúdio em `size × size` pelo `FrameGraph` e devolve os bytes PNG.
-pub fn render_studio_sphere_png(
-    graph: &mut FrameGraph,
-    material: SceneMaterial,
-    textures: Vec<SceneTexture>,
-    size: u32,
-) -> Result<Vec<u8>, String> {
+pub fn render_studio_sphere_png(graph: &mut FrameGraph, material: SceneMaterial, textures: Vec<SceneTexture>, size: u32) -> Result<Vec<u8>, String> {
     if size != 96 && size != 256 {
         return Err(format!("tamanho de esfera não suportado: {size}"));
     }

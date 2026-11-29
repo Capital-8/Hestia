@@ -2368,7 +2368,7 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.materials.eyedropper': 'Cuentagotas (M)',
   'render.materials.eyedropperOn': 'Clic en escena… (M)',
   'render.materials.eyedropperTip': 'Activar cuentagotas para elegir un material en la vista previa (M)',
-  'render.materials.search': 'Buscar material…',
+  'render.materials.search': 'Buscar materiales…',
   'render.materials.pickHint': 'Haz clic sobre cualquier objeto de la vista previa para editar su material.',
   'render.materials.inScene': 'En escena',
   'render.materials.library': 'Biblioteca',

@@ -36,8 +36,8 @@ use crate::material_preview::{render_studio_sphere_png, MaterialPreviewJob, Mate
 use crate::params::HANDSHAKE_TIMEOUT_MS;
 use crate::pick::{pick_scene_pixel, PickHit};
 use crate::preview_render::{camera_to_core, PreviewInput, PreviewRenderer};
-use crate::settings_class::classificar_atualizacao_material;
 use crate::scene_channel::{SceneChannel, SceneResponse};
+use crate::settings_class::classificar_atualizacao_material;
 use crate::state::{ApplyError, JobOutcome, SceneState};
 
 /// Última sessão conhecida, enviada em `hello.resume` ao reconectar (`ARQUITETURA-RUST §3.7`).
@@ -544,9 +544,7 @@ fn render_preview(
 
 /// Drena no máximo 1 esfera PBR enfileirada por tique ocioso da prévia (G-materiais-vivo).
 fn drain_material_preview_tick(peer: &mut Peer, dispatch: &mut Dispatch, logger: &Arc<Logger>) -> Option<End> {
-    let Some(job) = peer.material_queue.pop_next() else {
-        return None;
-    };
+    let job = peer.material_queue.pop_next()?;
     if let Some(cached) = peer.sphere_cache.as_ref().and_then(|c| c.get(&job.hash, job.size)) {
         let encoded = base64::engine::general_purpose::STANDARD.encode(cached);
         let reply = Message::RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg {
@@ -595,9 +593,7 @@ fn drain_material_preview_tick(peer: &mut Peer, dispatch: &mut Dispatch, logger:
         }
     }
 
-    let Some(graph) = peer.studio_graph.as_mut() else {
-        return None;
-    };
+    let graph = peer.studio_graph.as_mut()?;
     let reply = match render_studio_sphere_png(graph, job.material, job.textures, job.size) {
         Ok(png_bytes) => {
             if let Some(cache) = peer.sphere_cache.as_ref() {
@@ -1415,23 +1411,17 @@ fn dispatch_message(
             }
         }
         Message::SceneMaterialsUpdate(upd) => {
-            let materials: Result<Vec<SceneMaterial>, _> = upd
-                .materials
-                .into_iter()
-                .map(serde_json::from_value)
-                .collect();
-            let textures: Result<Vec<SceneTexture>, _> = upd
-                .textures
-                .unwrap_or_default()
-                .into_iter()
-                .map(serde_json::from_value)
-                .collect();
+            let materials: Result<Vec<SceneMaterial>, _> = upd.materials.into_iter().map(serde_json::from_value).collect();
+            let textures: Result<Vec<SceneTexture>, _> = upd.textures.unwrap_or_default().into_iter().map(serde_json::from_value).collect();
             match (materials, textures) {
                 (Ok(mats), Ok(texs)) => {
                     let cls = classificar_atualizacao_material(mats.len());
                     match scene.update_materials_in_place(mats, texs) {
                         Ok(count) => {
-                            logger.debug("scene", &format!("scene.materials.update ({}): {} material(is) atualizado(s)", cls.resumo(), count));
+                            logger.debug(
+                                "scene",
+                                &format!("scene.materials.update ({}): {} material(is) atualizado(s)", cls.resumo(), count),
+                            );
                         }
                         Err(err) => {
                             logger.warn("scene", &format!("scene.materials.update recusado: {err:?}"));
@@ -1457,7 +1447,11 @@ fn dispatch_message(
                         .as_ref()
                         .map(|p| {
                             let (w, h) = p.base_dimensions();
-                            if h > 0 { w as f32 / h as f32 } else { 16.0 / 9.0 }
+                            if h > 0 {
+                                w as f32 / h as f32
+                            } else {
+                                16.0 / 9.0
+                            }
                         })
                         .unwrap_or(16.0 / 9.0);
                     pick_scene_pixel(&snap, &cam, pick.x, pick.y, aspect)
@@ -1505,12 +1499,7 @@ fn dispatch_message(
                 }
             } else {
                 let mat: Result<SceneMaterial, _> = serde_json::from_value(req.material);
-                let texs: Result<Vec<SceneTexture>, _> = req
-                    .textures
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(serde_json::from_value)
-                    .collect();
+                let texs: Result<Vec<SceneTexture>, _> = req.textures.unwrap_or_default().into_iter().map(serde_json::from_value).collect();
                 if let (Ok(material), Ok(textures)) = (mat, texs) {
                     peer.material_queue.enqueue(MaterialPreviewJob {
                         hash: req.hash,

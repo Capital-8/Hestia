@@ -74,5 +74,10 @@ fn main() {
         println!("sphere {id} ({size}px) -> {} ({ms:.1} ms)", saved.display());
     }
     let avg_ms = (total_t0.elapsed().as_secs_f64() * 1_000.0) / presets.len() as f64;
-    println!("total {} spheres em {:.1} ms (media {:.1} ms/esfera)", presets.len(), total_t0.elapsed().as_secs_f64() * 1_000.0, avg_ms);
+    println!(
+        "total {} spheres em {:.1} ms (media {:.1} ms/esfera)",
+        presets.len(),
+        total_t0.elapsed().as_secs_f64() * 1_000.0,
+        avg_ms
+    );
 }

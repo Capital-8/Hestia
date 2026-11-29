@@ -140,6 +140,7 @@ fn main() {
         let cam = camera_oscilando(camera_base, i, 0.08);
         let key = PreviewKey {
             scene_revision: 1,
+            materials_revision: 0,
             camera_revision: i + 1,
             settings_revision: 1,
             overrides: 0,
@@ -452,6 +453,7 @@ fn main() {
 
     let key_retomada = PreviewKey {
         scene_revision: 1,
+        materials_revision: 0,
         camera_revision: total_mov + 2,
         settings_revision: 1,
         overrides: 0,

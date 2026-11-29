@@ -1,6 +1,12 @@
-import type { IconName } from '../../Icon.tsx';
-
 export type RenderPanelTabId = 'quality' | 'sky' | 'lighting' | 'materials' | 'scenes' | 'output';
+
+export type RenderTabLabelKey =
+  | 'render.tabs.quality'
+  | 'render.tabs.sky'
+  | 'render.tabs.lighting'
+  | 'render.tabs.materials'
+  | 'render.tabs.scenes'
+  | 'render.tabs.output';
 
 export type RenderPanelTabResetSectionId =
   | 'quality'
@@ -16,8 +22,8 @@ export type RenderPanelTabResetSectionId =
 
 export interface RenderPanelTabSpec {
   id: RenderPanelTabId;
-  icon: IconName;
-  labelKey: string;
+  icon: string;
+  labelKey: RenderTabLabelKey;
   shortcut: string;
   resetSections: readonly RenderPanelTabResetSectionId[];
 }

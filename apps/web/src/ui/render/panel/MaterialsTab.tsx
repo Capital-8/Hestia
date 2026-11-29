@@ -34,14 +34,14 @@ export interface RenderPanelMaterialsProps {
   onUserImageFile?: (file: File) => void;
 }
 
-const ORIGIN_FILTERS: readonly { id: FiltroOrigemMaterial; labelKey: string }[] = [
+const ORIGIN_FILTERS = [
   { id: 'todos', labelKey: 'render.materials.filter.all' },
   { id: 'arquitetura', labelKey: 'render.materials.filter.architecture' },
   { id: 'componentes', labelKey: 'render.materials.filter.components' },
   { id: 'blocos', labelKey: 'render.materials.filter.blocks' },
-];
+] as const;
 
-const LIBRARY_CATEGORIES: readonly { id: CategoriaFiltroBiblioteca; labelKey: string }[] = [
+const LIBRARY_CATEGORIES = [
   { id: 'todos', labelKey: 'render.materials.filter.all' },
   { id: 'madeira', labelKey: 'render.materials.cat.wood' },
   { id: 'pedra', labelKey: 'render.materials.cat.stone' },
@@ -50,7 +50,7 @@ const LIBRARY_CATEGORIES: readonly { id: CategoriaFiltroBiblioteca; labelKey: st
   { id: 'metal', labelKey: 'render.materials.cat.metal' },
   { id: 'vidro', labelKey: 'render.materials.cat.glass' },
   { id: 'tinta', labelKey: 'render.materials.cat.paint' },
-];
+] as const;
 
 function fallbackMaterialFor(id: string, name: string, color: string): Material {
   return {
@@ -72,19 +72,19 @@ function fallbackMaterialFor(id: string, name: string, color: string): Material 
  * - "Biblioteca": grade de esferas arrastáveis para o palco;
  * - Editor ao vivo inline (~256 px) ao selecionar/clicar em um material.
  */
-export function MaterialsTab(props?: RenderPanelMaterialsProps): ReactElement {
+export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
   const { t } = useT();
   const [subTab, setSubTab] = useState<'scene' | 'library'>('scene');
   const [search, setSearch] = useState('');
   const [originFilter, setOriginFilter] = useState<FiltroOrigemMaterial>('todos');
   const [catFilter, setCatFilter] = useState<CategoriaFiltroBiblioteca>('todos');
 
-  const materialsMap = props?.materialsMap ?? {};
-  const sceneMaterials = props?.sceneMaterials ?? [];
-  const catalog = props?.catalogMaterials ?? DEFAULT_MATERIALS;
-  const sphereUrls = props?.sphereUrls ?? new Map<string, string>();
-  const selectedId = props?.selectedMaterialId ?? null;
-  const pickedTarget = props?.pickedTarget ?? null;
+  const materialsMap = props.materialsMap;
+  const sceneMaterials = props.sceneMaterials;
+  const catalog = props.catalogMaterials ?? DEFAULT_MATERIALS;
+  const sphereUrls = props.sphereUrls;
+  const selectedId = props.selectedMaterialId;
+  const pickedTarget = props.pickedTarget;
   const query = search.trim().toLowerCase();
 
   const filteredScene = useMemo(

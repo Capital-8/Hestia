@@ -7,6 +7,7 @@ import {
   DEFAULT_RENDER_VIDEO,
   renderOf,
   type ProjectRender,
+  type RenderSavedView,
   type RenderVideoSettings,
 } from '@hestia/model';
 import type { RenderCamera } from '@hestia/plugin-api';
@@ -16,6 +17,7 @@ import {
   definirModoFaixaCenasRender,
   gerarVideoRender,
   limparAvisoVideoRender,
+  type RenderScenesStripMode,
 } from '../../editor/renderView.ts';
 import {
   duplicarVista,
@@ -26,6 +28,41 @@ import {
   vistasDoProjeto,
 } from '../../render/camera/vistas.ts';
 import { CenasLista, type FaixaCenasModo } from './CenasLista.tsx';
+import type { RenderPanelScenesProps } from './panel/ScenesPanelSection.tsx';
+
+export function montarPanelScenesProps(opts: {
+  views: readonly RenderSavedView[] | undefined;
+  stripOpen: boolean;
+  stripMode: RenderScenesStripMode;
+  readOnly: boolean;
+  videoBlocked: boolean;
+  ffmpegAvailable: boolean;
+  lerVistaSlot: (slot: number) => RenderCamera | null;
+  irParaCenaSuave: (camera: RenderCamera) => void;
+  salvarVistaSlot: (slot: number) => void;
+}): RenderPanelScenesProps {
+  const { views, stripOpen, stripMode, readOnly, videoBlocked, ffmpegAvailable, lerVistaSlot, irParaCenaSuave, salvarVistaSlot } = opts;
+  return {
+    cenas: vistasDoProjeto(views),
+    stripOpen,
+    stripMode,
+    readOnly,
+    videoBlocked,
+    ffmpegAvailable,
+    onGoTo: (slot) => {
+      const camera = lerVistaSlot(slot);
+      if (camera) irParaCenaSuave(camera);
+    },
+    onSaveNew: () => {
+      if (readOnly) return;
+      const slot = slotLivre(views);
+      if (slot) salvarVistaSlot(slot);
+    },
+    onToggleStrip: () => alternarFaixaCenasRender(),
+    onSetStripMode: (mode) => definirModoFaixaCenasRender(mode),
+    onGenerateVideo: gerarVideoRender,
+  };
+}
 
 export interface RenderCenasDockProps {
   render: ProjectRender;
