@@ -8,7 +8,9 @@ import {
   DEFAULT_RENDER_PHOTO,
   DEFAULT_RENDER_SESSION_QUALITY,
   DEFAULT_RENDER_SHARPNESS,
+  DEFAULT_RENDER_VIDEO,
   RECOMMENDED_RENDER_PHOTO,
+  RENDER_MAX_SAVED_VIEWS,
   RENDER_WEB_LIMITS,
   SCHEMA_VERSION,
   canonicalJson,
@@ -759,5 +761,81 @@ describe('Project.render.quality.aiDenoise — denoise IA opcional (G-ia-denoise
     const p = withAi('always');
     expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.aiDenoise'))).toBe(true);
     expect(renderOf(p, HOST).quality).not.toHaveProperty('aiDenoise');
+  });
+});
+
+describe('G-video — vistas até 24 slots com thumb/order e bloco video fora do fio', () => {
+  const samplePose = (x: number) => ({
+    projection: 'perspective' as const,
+    position: { x, y: -6, z: 3 },
+    target: { x: 0, y: 0, z: 1 },
+    up: { x: 0, y: 0, z: 1 },
+    fovY: 0.78,
+    orthoHeight: 10,
+    near: 0.1,
+    far: 500,
+  });
+
+  it('aceita até 24 vistas com thumb/order opcionais e mantém projetos antigos sem thumb/order', () => {
+    expect(RENDER_MAX_SAVED_VIEWS).toBe(24);
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = {
+      version: 1,
+      views: [
+        { slot: 1, name: 'Legada', camera: samplePose(2) },
+        { slot: 24, name: 'Fundo', thumb: 'data:image/webp;base64,AAAA', order: 0, camera: samplePose(8) },
+      ],
+      video: {
+        ...DEFAULT_RENDER_VIDEO,
+        width: 1920,
+        height: 1080,
+        fps: 60,
+        quality: 'final',
+        samplesPerFrame: 24,
+        clips: [{ slot: 1, durationS: 5, transition: 'smooth', animateHour: true }],
+      },
+    };
+
+    const r = renderOf(p, HOST);
+    expect(r.views).toHaveLength(2);
+    expect(r.views?.[0]?.thumb).toBeUndefined();
+    expect(r.views?.[1]?.slot).toBe(24);
+    expect(r.views?.[1]?.thumb).toBe('data:image/webp;base64,AAAA');
+    expect(r.views?.[1]?.order).toBe(0);
+    expect(r.video?.fps).toBe(60);
+    expect(r.video?.clips).toHaveLength(1);
+
+    // O hash do fio não depende de views nem de video.
+    const settings = renderSettingsOf(p, {}, HOST);
+    expect(renderSettingsHash(settings)).toBe(renderSettingsHash(base));
+    expect(canonicalJson(settings)).not.toContain('"video"');
+  });
+
+  it('normaliza fps/resolucao/amostras inválidos em render.video sem quebrar o projeto', () => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = {
+      version: 1,
+      video: {
+        name: '  Passeio  ',
+        width: 99999,
+        height: 12,
+        fps: 45,
+        quality: 'ultra',
+        samplesPerFrame: 999,
+        clips: [{ slot: 1, durationS: -2, transition: 'fade', animateHour: 'yes' }],
+      },
+    };
+    const v = renderOf(p, HOST).video;
+    expect(v).toBeDefined();
+    expect(v?.name).toBe('Passeio');
+    expect(v?.width).toBeLessThanOrEqual(3840);
+    expect(v?.height).toBeGreaterThanOrEqual(480);
+    expect([24, 30, 60]).toContain(v?.fps);
+    expect(v?.quality).toBe(DEFAULT_RENDER_VIDEO.quality);
+    expect(v?.samplesPerFrame).toBeLessThanOrEqual(64);
+    expect(v?.clips[0]?.transition).toBe('smooth');
+    expect(v?.clips[0]?.durationS).toBeGreaterThanOrEqual(0.5);
   });
 });

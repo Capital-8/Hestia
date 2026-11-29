@@ -17,6 +17,7 @@ import {
 import { t, useI18n, type Dict } from './i18n.ts';
 import type { Lang } from './i18n/tipos.ts';
 import {
+  DEFAULT_FFMPEG_STATUS,
   DEFAULT_OIDN_STATUS,
   formatComponentMb,
   normalizeOidnStatus,
@@ -40,6 +41,8 @@ const COMP_KEYS: ReadonlyArray<keyof Dict> = [
   'comp_oidn_extracting',
   'comp_oidn_installed',
   'comp_oidn_not_installed',
+  'comp_ffmpeg_name',
+  'comp_ffmpeg_desc',
   'comp_desktop_only',
   'comp_btn_download',
   'comp_btn_cancel',
@@ -59,7 +62,10 @@ const tauriGlobal = globalThis as {
 afterEach(() => {
   delete tauriGlobal.__TAURI__;
   delete tauriGlobal.__TAURI_INTERNALS__;
-  useOptionalComponents.setState({ oidn: { ...DEFAULT_OIDN_STATUS } });
+  useOptionalComponents.setState({
+    oidn: { ...DEFAULT_OIDN_STATUS },
+    ffmpeg: { ...DEFAULT_FFMPEG_STATUS },
+  });
   useI18n.getState().setLang('pt');
 });
 
@@ -126,16 +132,56 @@ describe('estado e IPC dos componentes opcionais (OIDN)', () => {
     await useOptionalComponents.getState().removeOidn();
     expect(useOptionalComponents.getState().oidn.installed).toBe(false);
   });
+
+  it('lista e instala também o componente FFmpeg via optional_components_list/install', async () => {
+    const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'optional_components_list') {
+        return [
+          { id: 'oidn', supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 120 },
+          { id: 'ffmpeg', supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 35 },
+        ];
+      }
+      if (cmd === 'optional_component_install' && args?.id === 'ffmpeg') {
+        return {
+          id: 'ffmpeg',
+          supported: true,
+          installed: true,
+          busy: false,
+          phase: 'installed',
+          version: '7.1',
+          percent: 100,
+          licensePresent: true,
+        };
+      }
+      return undefined;
+    });
+    tauriGlobal.__TAURI_INTERNALS__ = { invoke };
+
+    await useOptionalComponents.getState().refresh();
+    expect(useOptionalComponents.getState().ffmpeg.supported).toBe(true);
+    expect(useOptionalComponents.getState().ffmpeg.installed).toBe(false);
+
+    await useOptionalComponents.getState().installComponent('ffmpeg', 'hestia');
+    expect(invoke).toHaveBeenCalledWith('optional_component_install', {
+      id: 'ffmpeg',
+      source: 'hestia',
+      customUrl: null,
+    });
+    expect(useOptionalComponents.getState().ffmpeg.installed).toBe(true);
+  });
 });
 
 describe('UI do diálogo e do painel Render para remoção de ruído com IA', () => {
   it('renderiza diálogo Componentes opcionais nos estados não instalado, baixando e instalado', () => {
     useOptionalComponents.setState({
       oidn: { ...DEFAULT_OIDN_STATUS, supported: true, installed: false, phase: 'idle' },
+      ffmpeg: { ...DEFAULT_FFMPEG_STATUS, supported: true, installed: false, phase: 'idle' },
     });
     const notInstalled = renderToStaticMarkup(createElement(OptionalComponentsDialog));
     expect(notInstalled).toContain('comp-oidn-download');
     expect(notInstalled).toContain('~120 MB');
+    expect(notInstalled).toContain('comp-ffmpeg-download');
+    expect(notInstalled).toContain('~35 MB');
 
     useOptionalComponents.setState({
       oidn: {
