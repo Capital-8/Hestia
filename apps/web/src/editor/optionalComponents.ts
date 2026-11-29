@@ -78,22 +78,25 @@ export function chaveErroComponenteOpcional(error: string | null | undefined): O
   if (low === 'err:cancelled' || low.includes('cancelad')) return 'comp_err_cancelled';
   if (low === 'err:checksum' || low.includes('sha-256') || low.includes('checksum')) return 'comp_err_checksum';
   if (
+    low === 'err:network' ||
+    low.includes('timeout') ||
+    low.includes('connect') ||
+    low.includes('conectar') ||
+    low.includes('network') ||
+    low.includes('http ')
+  ) {
+    return 'comp_err_network';
+  }
+  if (
     low === 'err:archive' ||
-    low.includes('tar') ||
+    low.includes('tar.gz') ||
+    low.includes('.tar') ||
+    low.includes('.tgz') ||
     low.includes('zip') ||
     low.includes('gzip') ||
     low.includes('extens')
   ) {
     return 'comp_err_archive';
-  }
-  if (
-    low === 'err:network' ||
-    low.includes('timeout') ||
-    low.includes('connect') ||
-    low.includes('network') ||
-    low.includes('http ')
-  ) {
-    return 'comp_err_network';
   }
   return 'comp_err_generic';
 }

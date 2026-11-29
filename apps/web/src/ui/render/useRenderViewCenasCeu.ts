@@ -4,7 +4,7 @@ import { renderBlockStatus, renderOf } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { t as translate, useI18n } from '../../editor/i18n.ts';
 import { capturarMiniaturaDaPrevia } from '../../editor/miniaturaCena.ts';
-import type { RenderViewAcoes } from '../../editor/renderView.ts';
+import type { RenderViewActions } from '../../editor/renderView.ts';
 import {
   aplicarPatchCeu,
   atalhoDoTipo,
@@ -21,7 +21,7 @@ import type { RenderStageAcoes, RenderStageSessao } from './RenderStage.tsx';
 export function useRenderViewCenasCeu(opts: {
   integracao: IntegracaoRenderView;
   sessao: RenderStageSessao;
-  acoes: RenderViewAcoes;
+  acoes: RenderViewActions;
   transicaoSuave: boolean;
 }): {
   salvarVistaSlot: (slot: number) => void;

@@ -429,21 +429,11 @@ pub fn classify_component_error_code(raw: &str) -> &'static str {
     if lower.contains("sha-256") || lower.contains("checksum") || lower.contains("hash") {
         return "err:checksum";
     }
-    if lower.contains("zip")
-        || lower.contains("tar")
-        || lower.contains("gzip")
-        || lower.contains("extens")
-        || lower.contains("ausente")
-        || lower.contains("truncad")
-        || lower.contains("proibido")
-        || lower.contains("arquivo local")
-    {
-        return "err:archive";
-    }
     if lower.contains("dns")
         || lower.contains("timeout")
         || lower.contains("timed out")
         || lower.contains("connect")
+        || lower.contains("conectar")
         || lower.contains("tls")
         || lower.contains("ssl")
         || lower.contains("network")
@@ -452,6 +442,19 @@ pub fn classify_component_error_code(raw: &str) -> &'static str {
         || lower.contains("servidor devolveu http")
     {
         return "err:network";
+    }
+    if lower.contains("zip")
+        || lower.contains("tar.gz")
+        || lower.contains(".tar")
+        || lower.contains(".tgz")
+        || lower.contains("gzip")
+        || lower.contains("extens")
+        || lower.contains("ausente")
+        || lower.contains("truncad")
+        || lower.contains("proibido")
+        || lower.contains("arquivo local")
+    {
+        return "err:archive";
     }
     "err:install_failed"
 }

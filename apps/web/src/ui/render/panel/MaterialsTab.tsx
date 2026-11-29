@@ -80,6 +80,10 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
   const sphereUrls = props.sphereUrls;
   const selectedId = props.selectedMaterialId;
   const pickedTarget = props.pickedTarget;
+  const onSelectMaterial = props.onSelectMaterial;
+  const onApplyCatalogMaterial = props.onApplyCatalogMaterial;
+  const onRequestSphere = props.onRequestSphere;
+  const project = props.project;
   const query = search.trim().toLowerCase();
 
   const filteredScene = useMemo(
@@ -112,7 +116,7 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
         id: u.materialId,
         material:
           resolverMaterialParaEdicao({
-            project: props.project,
+            project,
             materialsMap,
             sceneMaterials,
             catalog,
@@ -122,7 +126,7 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
         name: u.name,
         meta: t('render.materials.usedIn', { n: u.count }),
       })),
-    [filteredScene, props.project, materialsMap, sceneMaterials, catalog, t],
+    [filteredScene, project, materialsMap, sceneMaterials, catalog, t],
   );
 
   const libraryGridItems = useMemo<VirtualMaterialGridItem[]>(
@@ -139,38 +143,37 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
   const selectedMaterial: Material | null = useMemo(
     () =>
       resolverMaterialParaEdicao({
-        project: props.project,
+        project,
         materialsMap,
         sceneMaterials,
         catalog,
         selectedId,
         pickedTarget,
       }),
-    [props.project, materialsMap, sceneMaterials, catalog, selectedId, pickedTarget],
+    [project, materialsMap, sceneMaterials, catalog, selectedId, pickedTarget],
   );
 
   // Solicita apenas a esfera 256 px do material aberto no editor ao vivo, fora do caminho de rolagem.
   useEffect(() => {
-    const req = props?.onRequestSphere;
-    if (!req || !selectedMaterial) return;
-    const timer = setTimeout(() => req(selectedMaterial, 256), 0);
+    if (!onRequestSphere || !selectedMaterial) return;
+    const timer = setTimeout(() => onRequestSphere(selectedMaterial, 256), 0);
     return () => clearTimeout(timer);
-  }, [props?.onRequestSphere, selectedMaterial]);
+  }, [onRequestSphere, selectedMaterial]);
 
   const handleSelectSceneItem = useCallback(
-    (item: VirtualMaterialGridItem) => props?.onSelectMaterial(item.id, null),
-    [props?.onSelectMaterial],
+    (item: VirtualMaterialGridItem) => onSelectMaterial(item.id, null),
+    [onSelectMaterial],
   );
 
   const handleSelectLibraryItem = useCallback(
     (item: VirtualMaterialGridItem) => {
-      if (pickedTarget && props?.onApplyCatalogMaterial) {
-        props.onApplyCatalogMaterial(item.material);
+      if (pickedTarget && onApplyCatalogMaterial) {
+        onApplyCatalogMaterial(item.material);
       } else {
-        props?.onSelectMaterial(item.id, pickedTarget);
+        onSelectMaterial(item.id, pickedTarget);
       }
     },
-    [pickedTarget, props?.onApplyCatalogMaterial, props?.onSelectMaterial],
+    [pickedTarget, onApplyCatalogMaterial, onSelectMaterial],
   );
 
   const selectedUrl256 = selectedMaterial

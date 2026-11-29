@@ -7,8 +7,27 @@ import {
   chaveErroComponenteOpcional,
   useOptionalComponents,
 } from '../../editor/optionalComponents.ts';
-import { DICTIONARIES, useI18n, type Lang } from '../../editor/i18n.ts';
+import { t, useI18n, type Lang } from '../../editor/i18n.ts';
+import {
+  PT_SHELL_CHROME,
+  EN_SHELL_CHROME,
+  ES_SHELL_CHROME,
+  DE_SHELL_CHROME,
+  FR_SHELL_CHROME,
+  IT_SHELL_CHROME,
+  PL_SHELL_CHROME,
+} from '../../editor/i18n/areas/shell-chrome.ts';
 import { OptionalComponentsDialog } from './OptionalComponentsDialog.tsx';
+
+const CHROME_BY_LANG = {
+  pt: PT_SHELL_CHROME,
+  en: EN_SHELL_CHROME,
+  es: ES_SHELL_CHROME,
+  de: DE_SHELL_CHROME,
+  fr: FR_SHELL_CHROME,
+  it: IT_SHELL_CHROME,
+  pl: PL_SHELL_CHROME,
+} as const;
 
 afterEach(() => {
   useI18n.setState({ lang: 'pt' });
@@ -33,7 +52,7 @@ describe('OptionalComponentsDialog (erros amigáveis e instalação local)', () 
     expect(chaveErroComponenteOpcional(null)).toBeNull();
   });
 
-  it('exibe mensagem amigável para HTTP 404 nos 7 idiomas e botão Instalar de arquivo…', () => {
+  it('exibe mensagem amigável para HTTP 404 sem expor código técnico e garante tradução nos 7 idiomas', () => {
     useOptionalComponents.setState({
       oidn: {
         ...DEFAULT_OIDN_STATUS,
@@ -44,14 +63,29 @@ describe('OptionalComponentsDialog (erros amigáveis e instalação local)', () 
       ffmpeg: { ...DEFAULT_FFMPEG_STATUS, supported: true },
     });
 
+    const html = renderToStaticMarkup(createElement(OptionalComponentsDialog));
+    expect(html).not.toContain('HTTP');
+    expect(html).not.toContain('404');
+    expect(html).toContain(CHROME_BY_LANG.pt.comp_err_unavailable);
+    expect(html).toContain(CHROME_BY_LANG.pt.comp_btn_install_file);
+
     const langs: Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
+    const keys = [
+      'comp_btn_install_file',
+      'comp_err_unavailable',
+      'comp_err_network',
+      'comp_err_checksum',
+      'comp_err_archive',
+      'comp_err_cancelled',
+      'comp_err_generic',
+    ] as const;
     for (const lang of langs) {
-      useI18n.setState({ lang });
-      const html = renderToStaticMarkup(createElement(OptionalComponentsDialog));
-      expect(html).not.toContain('HTTP');
-      expect(html).not.toContain('404');
-      expect(html).toContain(DICTIONARIES[lang].comp_err_unavailable);
-      expect(html).toContain(DICTIONARIES[lang].comp_btn_install_file);
+      for (const key of keys) {
+        const localized = t(lang, key);
+        expect(localized).toBe(CHROME_BY_LANG[lang][key]);
+        expect(localized.trim().length).toBeGreaterThan(0);
+        expect(localized).not.toContain('404');
+      }
     }
   });
 

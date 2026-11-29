@@ -166,10 +166,7 @@ impl MaterialGpu {
                 material.texture_mapping.offset_meters[0],
                 material.texture_mapping.offset_meters[1],
                 ALPHA_MASK_CUTOFF_DEFAULT,
-                material
-                    .ior
-                    .filter(|v| v.is_finite() && *v > 0.5)
-                    .map_or(1.5, |v| v.clamp(1.0, 3.0)),
+                material.ior.filter(|v| v.is_finite() && *v > 0.5).map_or(1.5, |v| v.clamp(1.0, 3.0)),
             ],
             flags: [
                 u32::from(material.alpha_mode == AlphaMode::Mask),

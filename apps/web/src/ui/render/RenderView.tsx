@@ -244,7 +244,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   }), [render, projeto]);
   const gruposLuminarias = useMemo(() => agruparLuminarias(projeto), [projeto]);
   const onGrupoLuz = useCallback(
-    (ids: string[], campo: Parameters<typeof aplicarLuzDaInstancia>[2], valor: Parameters<typeof aplicarLuzDaInstancia>[3]) => {
+    (ids: readonly string[], campo: Parameters<typeof aplicarLuzDaInstancia>[2], valor: Parameters<typeof aplicarLuzDaInstancia>[3]) => {
       aplicarLuzDaInstancia(editor.store, ids, campo, valor);
     },
     [],
