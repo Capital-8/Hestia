@@ -12,8 +12,10 @@ import {
   type BordasExternas,
   type CaixaAfim,
 } from './caixariaAfim.ts';
+import { linhaCorredica, linhaPuxador, linhaPuxadorGaveta, pecasCorredica, pecasPuxador, type EscolhaPuxadorTela, type LadoLivre } from './caixariaFerragensCompilar.ts';
+import { ferragensDaGaveta, ferragensDaPorta } from './ferragensMoveis.ts';
 import type { Ferragem, Peca } from './tipos.ts';
-import { FOLHAS_GIRO_MAX, FOLHAS_GIRO_MIN, type PreenchimentoVao, type Vao } from './tiposCaixaria.ts';
+import { FOLHAS_GIRO_MAX, FOLHAS_GIRO_MIN, type FerragensPadraoCaixaria, type PreenchimentoVao, type Vao } from './tiposCaixaria.ts';
 
 function bordasDaFrente(
   caixa: CaixaAfim,
@@ -57,10 +59,15 @@ export function compilarPreenchimento(
   ferragens: Ferragem[],
   pecasUsadas: Set<string>,
   ferragensUsadas: Set<string>,
+  padrao?: FerragensPadraoCaixaria,
 ): void {
   if (p.tipo === 'nenhum') return;
   const vid = limparId(vao.id);
   const fita4 = { n: FITA_CAIXARIA, s: FITA_CAIXARIA, l: FITA_CAIXARIA, o: FITA_CAIXARIA };
+  /** Puxador com forma na frente `rect` (E10); empurra a peça e nada devolve quando é frente lisa. */
+  const porPuxador = (base: string, rect: Parameters<typeof pecasPuxador>[1], escolha: EscolhaPuxadorTela, repetir?: string): void => {
+    pecas.push(...pecasPuxador(base, rect, escolha, repetir, pecasUsadas));
+  };
 
   switch (p.tipo) {
     case 'porta': {
@@ -70,6 +77,10 @@ export function compilarPreenchimento(
       const ph = subAfim(fr.z1, fr.z0);
       const hStr = formatarAfim(ph, 'A');
       const zStr = formatarAfim(fr.z0, 'A');
+      const wFrenteStr = formatarAfim(pw, 'L');
+      const ef = ferragensDaPorta(p, padrao);
+      const sentido = ef.sentido;
+      const distancia = ef.distancia;
 
       if (p.estilo === 'giro_1' || p.estilo === 'basculante') {
         const nome = p.estilo === 'basculante' ? 'Porta basculante' : 'Porta';
@@ -79,7 +90,7 @@ export function compilarPreenchimento(
           papel: 'porta',
           eixo: 'y',
           origem: [formatarAfim(fr.x0, 'L'), fr.y, zStr],
-          tamanho: [formatarAfim(pw, 'L'), hStr],
+          tamanho: [wFrenteStr, hStr],
           espessura: '18',
           material: 'mat_porta',
           fita: fita4,
@@ -89,26 +100,32 @@ export function compilarPreenchimento(
         if (p.estilo === 'basculante') {
           ferragens.push({ id: idUnico(`cx_fer_articulador_${vid}`, ferragensUsadas), nome: 'Articulador', quantidade: '2' });
         } else {
-          ferragens.push({ id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: formulaDobradicasPorAltura(hStr) });
+          ferragens.push({ id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: formulaDobradicasPorAltura(hStr), codigo: ef.dobradica });
         }
-        ferragens.push({ id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: '1' });
+        const ladoLivre: LadoLivre = p.estilo === 'basculante' ? 'centro' : p.dobradicaLado === 'direita' ? 'esquerda' : 'direita';
+        const fer = linhaPuxador(`cx_fer_puxador_${vid}`, '1', p, padrao, ferragensUsadas);
+        if (fer !== null) ferragens.push(fer);
+        porPuxador(`cx_pux_${vid}`, { x: formatarAfim(fr.x0, 'L'), z: zStr, w: wFrenteStr, h: hStr, yFace: fr.y }, { modelo: ef.puxador, sentido, distancia, ladoLivre });
       } else if (p.estilo === 'giro_2') {
         const wFolha = subAfim(scaleAfim(pw, 0.5), afim(0, 0, folga / 2));
         const xDir = addAfim(fr.x0, addAfim(scaleAfim(pw, 0.5), afim(0, 0, folga / 2)));
-        const wStr = formatarAfim(wFolha, 'L');
+        const wFolhaStr = formatarAfim(wFolha, 'L');
         pecas.push(
-          { id: idUnico(`cx_porta_${vid}_1`, pecasUsadas), nome: 'Porta esquerda', papel: 'porta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, zStr], tamanho: [wStr, hStr], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'b', grupo: vao.id },
-          { id: idUnico(`cx_porta_${vid}_2`, pecasUsadas), nome: 'Porta direita', papel: 'porta', eixo: 'y', origem: [formatarAfim(xDir, 'L'), fr.y, zStr], tamanho: [wStr, hStr], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'b', grupo: vao.id },
+          { id: idUnico(`cx_porta_${vid}_1`, pecasUsadas), nome: 'Porta esquerda', papel: 'porta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, zStr], tamanho: [wFolhaStr, hStr], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'b', grupo: vao.id },
+          { id: idUnico(`cx_porta_${vid}_2`, pecasUsadas), nome: 'Porta direita', papel: 'porta', eixo: 'y', origem: [formatarAfim(xDir, 'L'), fr.y, zStr], tamanho: [wFolhaStr, hStr], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'b', grupo: vao.id },
         );
         ferragens.push(
-          { id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: `(${formulaDobradicasPorAltura(hStr)}) * 2` },
-          { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: '2' },
+          { id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: `(${formulaDobradicasPorAltura(hStr)}) * 2`, codigo: ef.dobradica },
         );
+        const fer = linhaPuxador(`cx_fer_puxador_${vid}`, '2', p, padrao, ferragensUsadas);
+        if (fer !== null) ferragens.push(fer);
+        porPuxador(`cx_pux_${vid}_1`, { x: formatarAfim(fr.x0, 'L'), z: zStr, w: wFolhaStr, h: hStr, yFace: fr.y }, { modelo: ef.puxador, sentido, distancia, ladoLivre: 'direita' });
+        porPuxador(`cx_pux_${vid}_2`, { x: formatarAfim(xDir, 'L'), z: zStr, w: wFolhaStr, h: hStr, yFace: fr.y }, { modelo: ef.puxador, sentido, distancia, ladoLivre: 'esquerda' });
       } else if (p.estilo === 'giro_n') {
         // N folhas de giro lado a lado: larguras iguais, com `folga` entre elas (fórmulas em L e esp, como as demais).
         const n = Math.max(FOLHAS_GIRO_MIN, Math.min(FOLHAS_GIRO_MAX, Math.round(p.folhas ?? FOLHAS_GIRO_MIN)));
         const wFolha = subAfim(scaleAfim(pw, 1 / n), afim(0, 0, (folga * (n - 1)) / n));
-        const wStr = formatarAfim(wFolha, 'L');
+        const wFolhaStr = formatarAfim(wFolha, 'L');
         const passo = addAfim(wFolha, afim(0, 0, folga));
         for (let k = 0; k < n; k++) {
           pecas.push({
@@ -117,18 +134,19 @@ export function compilarPreenchimento(
             papel: 'porta',
             eixo: 'y',
             origem: [formatarAfim(addAfim(fr.x0, scaleAfim(passo, k)), 'L'), fr.y, zStr],
-            tamanho: [wStr, hStr],
+            tamanho: [wFolhaStr, hStr],
             espessura: '18',
             material: 'mat_porta',
             fita: fita4,
             veio: 'b',
             grupo: vao.id,
           });
+          // Folhas da metade esquerda giram na divisória da esquerda: puxador na borda direita, e vice-versa.
+          porPuxador(`cx_pux_${vid}_${k + 1}`, { x: formatarAfim(addAfim(fr.x0, scaleAfim(passo, k)), 'L'), z: zStr, w: wFolhaStr, h: hStr, yFace: fr.y }, { modelo: ef.puxador, sentido, distancia, ladoLivre: k < n / 2 ? 'direita' : 'esquerda' });
         }
-        ferragens.push(
-          { id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: `(${formulaDobradicasPorAltura(hStr)}) * ${n}` },
-          { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: String(n) },
-        );
+        ferragens.push({ id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: `(${formulaDobradicasPorAltura(hStr)}) * ${n}`, codigo: ef.dobradica });
+        const fer = linhaPuxador(`cx_fer_puxador_${vid}`, String(n), p, padrao, ferragensUsadas);
+        if (fer !== null) ferragens.push(fer);
       } else {
         const nFolhas = Math.max(2, Math.min(8, Math.round(p.folhasCorrer ?? 2)));
         const passoX = scaleAfim(pw, 1 / nFolhas);
@@ -151,11 +169,13 @@ export function compilarPreenchimento(
             veio: 'b',
             grupo: vao.id,
           });
+          porPuxador(`cx_pux_${vid}_${k + 1}`, { x: formatarAfim(xK, 'L'), z: zStr, w: wStr, h: hStr, yFace: String(yK) }, { modelo: ef.puxador, sentido, distancia, ladoLivre: 'centro' });
         }
         ferragens.push(
           { id: idUnico(`cx_fer_correr_${vid}`, ferragensUsadas), nome: 'Kit porta de correr', quantidade: '1' },
-          { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: String(nFolhas) },
         );
+        const fer = linhaPuxador(`cx_fer_puxador_${vid}`, String(nFolhas), p, padrao, ferragensUsadas);
+        if (fer !== null) ferragens.push(fer);
       }
       break;
     }
@@ -167,6 +187,12 @@ export function compilarPreenchimento(
       const fr = bordasDaFrente(caixa, bordas, p.montagem, folga);
       const pw = subAfim(fr.x1, fr.x0);
       const ph = subAfim(fr.z1, fr.z0);
+      const pwStr = formatarAfim(pw, 'L');
+      const x0Str = formatarAfim(caixa.x0, 'L');
+      const x1Str = formatarAfim(caixa.x1, 'L');
+      const y0Str = formatarAfim(caixa.y0, 'P');
+      const efG = ferragensDaGaveta(p, padrao);
+      const escolhaG: EscolhaPuxadorTela = { modelo: efG.puxador, sentido: efG.sentido, distancia: efG.distancia, ladoLivre: 'centro' };
       const wInt = subAfim(caixa.x1, caixa.x0);
       const profDisp = formatarAfim(subAfim(subAfim(caixa.y1, caixa.y0), afim(0, 0, 50)), 'P');
       const profCaixa = `min(500, ${profDisp})`;
@@ -190,12 +216,15 @@ export function compilarPreenchimento(
         const zFundo = rep ? `${zBaseFundo} + (i - 1) * (${slotStr})` : zBaseFundo;
 
         pecas.push(
-          { id: idUnico(`cx_gav_frente_${vid}`, pecasUsadas), nome: 'Frente de gaveta', papel: 'frente_gaveta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, zFrente], tamanho: [formatarAfim(pw, 'L'), formatarAfim(hFrente, 'A')], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
+          { id: idUnico(`cx_gav_frente_${vid}`, pecasUsadas), nome: 'Frente de gaveta', papel: 'frente_gaveta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, zFrente], tamanho: [pwStr, formatarAfim(hFrente, 'A')], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
           { id: idUnico(`cx_gav_latE_${vid}`, pecasUsadas), nome: 'Lateral esquerda gaveta', papel: 'lateral', eixo: 'x', origem: [xLatE, formatarAfim(caixa.y0, 'P'), zCaixa], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
           { id: idUnico(`cx_gav_latD_${vid}`, pecasUsadas), nome: 'Lateral direita gaveta', papel: 'lateral', eixo: 'x', origem: [xLatD, formatarAfim(caixa.y0, 'P'), zCaixa], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
           { id: idUnico(`cx_gav_tras_${vid}`, pecasUsadas), nome: 'Traseira gaveta', papel: 'painel', eixo: 'y', origem: [xTras, profCaixaMenosEsp, zCaixa], tamanho: [wCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', veio: 'a', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
           { id: idUnico(`cx_gav_fundo_${vid}`, pecasUsadas), nome: 'Fundo gaveta', papel: 'fundo', eixo: 'z', origem: [xTras, formatarAfim(caixa.y0, 'P'), zFundo], tamanho: [wCaixa, profCaixaMenosEsp], espessura: '6', material: 'mat_fundo', veio: 'livre', ...(rep ? { repetir: rep } : {}), grupo: vao.id },
         );
+        // E10: puxador com forma na frente e par de corrediças na folga da caixa.
+        porPuxador(`cx_pux_${vid}`, { x: formatarAfim(fr.x0, 'L'), z: zFrente, w: pwStr, h: formatarAfim(hFrente, 'A'), yFace: fr.y }, escolhaG, rep);
+        pecas.push(...pecasCorredica(`cx_cor_${vid}`, x0Str, x1Str, y0Str, zCaixa, profCaixa, rep, pecasUsadas));
       } else {
         const pesoTotal = qty + gavetoes;
         let offsetPeso = 0;
@@ -210,20 +239,22 @@ export function compilarPreenchimento(
           const zFd = addAfim(zF, afim(0, 0, 28));
           const sufixo = `${vid}_${k + 1}`;
           pecas.push(
-            { id: idUnico(`cx_gav_frente_${sufixo}`, pecasUsadas), nome: `Frente gaveta ${k + 1}`, papel: 'frente_gaveta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, formatarAfim(zF, 'A')], tamanho: [formatarAfim(pw, 'L'), formatarAfim(hFrente, 'A')], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'a', grupo: vao.id },
+            { id: idUnico(`cx_gav_frente_${sufixo}`, pecasUsadas), nome: `Frente gaveta ${k + 1}`, papel: 'frente_gaveta', eixo: 'y', origem: [formatarAfim(fr.x0, 'L'), fr.y, formatarAfim(zF, 'A')], tamanho: [pwStr, formatarAfim(hFrente, 'A')], espessura: '18', material: 'mat_porta', fita: fita4, veio: 'a', grupo: vao.id },
             { id: idUnico(`cx_gav_latE_${sufixo}`, pecasUsadas), nome: `Lateral esq. gaveta ${k + 1}`, papel: 'lateral', eixo: 'x', origem: [xLatE, formatarAfim(caixa.y0, 'P'), formatarAfim(zC, 'A')], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', grupo: vao.id },
             { id: idUnico(`cx_gav_latD_${sufixo}`, pecasUsadas), nome: `Lateral dir. gaveta ${k + 1}`, papel: 'lateral', eixo: 'x', origem: [xLatD, formatarAfim(caixa.y0, 'P'), formatarAfim(zC, 'A')], tamanho: [profCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', grupo: vao.id },
             { id: idUnico(`cx_gav_tras_${sufixo}`, pecasUsadas), nome: `Traseira gaveta ${k + 1}`, papel: 'painel', eixo: 'y', origem: [xTras, profCaixaMenosEsp, formatarAfim(zC, 'A')], tamanho: [wCaixa, formatarAfim(hCaixa, 'A')], espessura: 'esp', material: 'corpo', veio: 'a', grupo: vao.id },
             { id: idUnico(`cx_gav_fundo_${sufixo}`, pecasUsadas), nome: `Fundo gaveta ${k + 1}`, papel: 'fundo', eixo: 'z', origem: [xTras, formatarAfim(caixa.y0, 'P'), formatarAfim(zFd, 'A')], tamanho: [wCaixa, profCaixaMenosEsp], espessura: '6', material: 'mat_fundo', veio: 'livre', grupo: vao.id },
           );
+          // E10: puxador e corrediças por gaveta de altura própria.
+          porPuxador(`cx_pux_${sufixo}`, { x: formatarAfim(fr.x0, 'L'), z: formatarAfim(zF, 'A'), w: pwStr, h: formatarAfim(hFrente, 'A'), yFace: fr.y }, escolhaG);
+          pecas.push(...pecasCorredica(`cx_cor_${sufixo}`, x0Str, x1Str, y0Str, formatarAfim(zC, 'A'), profCaixa, undefined, pecasUsadas));
           offsetPeso += peso;
         }
       }
 
-      ferragens.push(
-        { id: idUnico(`cx_fer_corredica_${vid}`, ferragensUsadas), nome: 'Corrediça telescópica', quantidade: String(qty) },
-        { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: String(qty) },
-      );
+      ferragens.push(linhaCorredica(`cx_fer_corredica_${vid}`, String(qty), p, padrao, ferragensUsadas));
+      const ferG = linhaPuxadorGaveta(`cx_fer_puxador_${vid}`, String(qty), p, padrao, ferragensUsadas);
+      if (ferG !== null) ferragens.push(ferG);
       break;
     }
 

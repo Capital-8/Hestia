@@ -84,6 +84,29 @@ export interface DivisaoItem {
 /** `giro_n`: N folhas de giro lado a lado cobrindo o vão (`folhas`, de 2 a 12). */
 export type EstiloPorta = 'giro_1' | 'giro_2' | 'giro_n' | 'basculante' | 'correr';
 
+/**
+ * Ferragens padrão do móvel (E10): ids de ferragem do catálogo (`puxador`/`dobradica`/`corredica` de
+ * `ferragensMoveis.ts`). Ausente = o padrão embutido do catálogo (barra 160 na vertical da porta, horizontal na
+ * gaveta, dobradiça reta, corrediça telescópica). As escolhas por porta/gaveta (`PreenchimentoVao`, `FrenteModulo`)
+ * sobrepõem-se a este padrão.
+ */
+export interface FerragensPadraoCaixaria {
+  /** Puxador das portas do móvel (id `pux_…`; `pux_nenhum` = frente lisa). */
+  puxadorPorta?: string;
+  /** Puxador das gavetas do móvel. */
+  puxadorGaveta?: string;
+  /** Dobradiça base do móvel (`dob_…`); o tipo reto/curvo/supercurvo ainda sai da vizinhança da folha. */
+  dobradica?: string;
+  /** Corrediça do móvel (`cor_…`). */
+  corredica?: string;
+  /** Sentido do puxador na porta (padrão `'vertical'`). */
+  puxadorSentidoPorta?: 'horizontal' | 'vertical';
+  /** Sentido do puxador na gaveta (padrão `'horizontal'`). */
+  puxadorSentidoGaveta?: 'horizontal' | 'vertical';
+  /** Distância (mm, 0 a 400) do eixo do puxador à borda de referência (padrão 60). */
+  puxadorDistancia?: number;
+}
+
 /** Limites de folhas de giro lado a lado (N portas num vão). */
 export const FOLHAS_GIRO_MIN = 2;
 export const FOLHAS_GIRO_MAX = 12;
@@ -100,6 +123,14 @@ export type PreenchimentoVao =
       folhasCorrer?: number;
       /** Só com `estilo: 'giro_n'`: quantas folhas de giro lado a lado (2 a 12). */
       folhas?: number;
+      /** E10: puxador desta porta (id `pux_…`); ausente = o padrão do móvel. */
+      puxador?: string;
+      /** E10: dobradiça base desta porta (id `dob_…`); ausente = o padrão do móvel. */
+      dobradica?: string;
+      /** E10: sentido do puxador nesta porta; ausente = o padrão do móvel (`vertical`). */
+      puxadorSentido?: 'horizontal' | 'vertical';
+      /** E10: distância (mm, 0 a 400) do puxador à borda livre desta porta; ausente = o padrão do móvel. */
+      puxadorDistancia?: number;
     }
   | {
       tipo: 'gavetas';
@@ -107,6 +138,14 @@ export type PreenchimentoVao =
       montagem: MontagemFrente;
       gavetoes?: number;
       folga?: number;
+      /** E10: puxador destas gavetas (id `pux_…`); ausente = o padrão do móvel. */
+      puxador?: string;
+      /** E10: corrediça destas gavetas (id `cor_…`); ausente = o padrão do móvel. */
+      corredica?: string;
+      /** E10: sentido do puxador nesta gaveta; ausente = o padrão do móvel (`horizontal`). */
+      puxadorSentido?: 'horizontal' | 'vertical';
+      /** E10: distância (mm, 0 a 400) do puxador à borda desta gaveta; ausente = o padrão do móvel. */
+      puxadorDistancia?: number;
     }
   | { tipo: 'cabideiro'; alturaOffsetTopo?: number }
   | { tipo: 'ripado'; direcao: 'vertical' | 'horizontal'; larguraRipa: number; espacamento: number; profundidadeRipa?: number }
@@ -155,6 +194,8 @@ export interface Caixaria {
   ajustes?: Record<string, AjustePecaCaixaria>;
   /** Registro de frentes do módulo (linhas extras da grade e frentes por área). Ausente = sem frentes. */
   frentes?: RegistroFrentes;
+  /** Ferragens padrão do móvel (E10): puxador, dobradiça e corrediça escolhidos por imagem. */
+  ferragens?: FerragensPadraoCaixaria;
 }
 
 /** Caixa resolvida em METROS de cada vão da árvore para picking/destaque 3D no editor. */

@@ -23,6 +23,7 @@ import {
 } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { FerragensDaParte, SecaoFerragensPadrao } from './FamiliaFerragens.tsx';
 import { LinhaNumero, LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -179,6 +180,7 @@ function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: MedidasG
       <>
         <div className="fam-cx-sub">{t('famf_fach_parte_sel')}</div>
         <div className="fam-hint">{frente === undefined ? t('famf_fach_parte_aberta') : t('famf_fach_parte_gavetas', { n: frente.quantidade ?? 3 })}</div>
+        {frente !== undefined && frente.tipo === 'gavetas' && <FerragensDaParte frente={frente} medidas={medidas} rodar={rodar} />}
         {ret !== null && frente === undefined && (
           <div className="fam-cx-acoes-lin">
             <button type="button" className="fam-bt" onClick={() => {
@@ -238,6 +240,7 @@ function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: MedidasG
           <button type="button" className="fam-bt" onClick={() => rodar(t('famf_fach_acao_ajustar'), (c) => ajustarPortaDaFachada(c, id, {}, medidas, ['folga']))}>{t('famf_sobre_padrao')}</button>
         </div>
       )}
+      <FerragensDaParte frente={frente} medidas={medidas} rodar={rodar} />
       <div className="fam-cx-acoes-lin">
         {ret !== null && (
           <>
@@ -273,6 +276,7 @@ export function SecaoFachada({ cx, medidas }: { cx: Caixaria; medidas: MedidasGr
       {modo3d !== 'fachada_porta' && modo3d !== 'fachada_dividir' && <div className="fam-hint">{t('famf_fach_intro')}</div>}
       {parteSel !== null && <ParteSelecionada key={parteSel} cx={cx} medidas={medidas} id={parteSel} />}
       <PadraoDoMovel cx={cx} />
+      <SecaoFerragensPadrao />
       <ListaCortes cx={cx} medidas={medidas} />
       {comPortaPropria.length > 0 && (
         <>

@@ -1,4 +1,6 @@
 import { FITA_CAIXARIA, addAfim, afim, avaliarAfim, formatarAfim, idUnico, limparId, scaleAfim, subAfim, type Afim } from './caixariaAfim.ts';
+import { linhaPuxador, linhaPuxadorGaveta, pecasPuxador, type EscolhaPuxadorTela } from './caixariaFerragensCompilar.ts';
+import { ferragemMovelPorId, ferragensDaGaveta, ferragensDaPorta, itemDobradicaEfetivo } from './ferragensMoveis.ts';
 import {
   FOLGA_CENTRAL_GIRO,
   LIMITE_DOBRADICAS_2,
@@ -14,7 +16,7 @@ import {
   type RetanguloEfetivo,
 } from './frentesModulo.ts';
 import type { Ferragem, Peca } from './tipos.ts';
-import type { Caixaria } from './tiposCaixaria.ts';
+import type { Caixaria, FerragensPadraoCaixaria } from './tiposCaixaria.ts';
 
 /*
  * Compilação das FRENTES do módulo (B2, C e F1): cada `FrenteModulo` de tipo 'porta' ou 'gavetas' vira peças de frente
@@ -30,8 +32,10 @@ import type { Caixaria } from './tiposCaixaria.ts';
  * Porta de correr: `folhas` peças `cx_frente_<id>_<k>` em planos alternados (y = -esp e y = -2·esp), todas DENTRO da luz
  * útil U. Cada folha tem F = (U + (N − 1) × 15) / N; passo entre origens = F − 15; a última termina em U.
  * Gavetas: `quantidade` peças `cx_frente_<id>_<k>` (padrão 3), com a folga entre elas e nas bordas.
- * Ferragens das portas (`cx_fer_*`): dobradiça por folha (tipo pela vizinhança e quantidade pela altura), puxador por
- * folha e kit de correr. Gavetas não têm ferragem. Sem `cx.frentes`, nada é gerado e a família não muda.
+ * Ferragens das portas (`cx_fer_*`): dobradiça por folha (tipo pela vizinhança e quantidade pela altura, código do
+ * catálogo E10), puxador por folha (código do escolhido; `pux_nenhum` tira a linha) e kit de correr. Gavetas de
+ * frente têm puxador (linha + geometria E10); caixa e corrediça vêm com a gaveta por espaço (0.2.8: E4). As peças
+ * `cx_pux_*` são o puxador com forma na face da folha. Sem `cx.frentes`, nada é gerado e a família não muda.
  * P não entra: as frentes ficam no plano y = -esp e a grade só tem divisórias em x e z.
  */
 
@@ -86,8 +90,8 @@ function vizinhancaDaFolha(
   return { mesmo, oposta };
 }
 
-function novaFerragem(base: string, nome: string, quantidade: string, usadas: Set<string>): Ferragem {
-  return { id: idUnico(base, usadas), nome, quantidade };
+function novaFerragem(base: string, nome: string, quantidade: string, usadas: Set<string>, codigo?: string): Ferragem {
+  return codigo === undefined ? { id: idUnico(base, usadas), nome, quantidade } : { id: idUnico(base, usadas), nome, quantidade, codigo };
 }
 
 interface PecaFrente {
@@ -130,6 +134,8 @@ function compilarPorta(
   pecas: Peca[],
   ferragens: Ferragem[],
   yFrente: string,
+  pecasUsadas: Set<string>,
+  padrao: FerragensPadraoCaixaria | undefined,
 ): void {
   const grupo = frente.area.id;
   const x0 = r.x0;
@@ -139,12 +145,20 @@ function compilarPorta(
   const zTexto = texto(r.z0, 'A');
   const hTexto = texto(altura, 'A');
   const folhas = frente.folhas ?? 1;
+  // E10: puxador com forma na folha, dobradiça com código do catálogo (amortecedor acompanha a escolha base).
+  const ef = ferragensDaPorta(frente, padrao);
+  const amort = ferragemMovelPorId(ef.dobradica)?.amortecedor === true;
+  const escolha: EscolhaPuxadorTela = { modelo: ef.puxador, sentido: ef.sentido, distancia: ef.distancia, ladoLivre: 'centro' };
+  const puxadorPecas = (sufixo: string, f: { x: Afim; w: Afim; y: string }, ladoLivre: EscolhaPuxadorTela['ladoLivre']): void => {
+    pecas.push(...pecasPuxador(`cx_pux_${id}${sufixo}`, { x: texto(f.x, 'L'), z: zTexto, w: texto(f.w, 'L'), h: hTexto, yFace: f.y }, { ...escolha, ladoLivre }, undefined, pecasUsadas));
+  };
 
   if (frente.correr === true) {
     const [folha] = larguraDasFolhas(frente, util);
     const passo = subAfim(folha!, afim(0, 0, SOBREPOSICAO_CORRER));
     const w = texto(folha!, 'L');
     for (let k = 0; k < folhas; k++) {
+      const yK = k % 2 === 0 ? '-esp' : '-2 * esp';
       pecas.push(
         pecaDeFrente({
           id: `cx_frente_${id}_${k + 1}`,
@@ -152,18 +166,18 @@ function compilarPorta(
           papel: 'porta',
           grupo,
           x: texto(addAfim(x0, scaleAfim(passo, k)), 'L'),
-          y: k % 2 === 0 ? '-esp' : '-2 * esp',
+          y: yK,
           z: zTexto,
           w,
           h: hTexto,
           veio: 'b',
         }),
       );
+      puxadorPecas(`_${k + 1}`, { x: addAfim(x0, scaleAfim(passo, k)), w: folha!, y: yK }, 'centro');
     }
-    ferragens.push(
-      novaFerragem(`cx_fer_correr_frente_${id}`, 'Kit porta de correr', '1', ferragensUsadas),
-      novaFerragem(`cx_fer_puxador_frente_${id}`, 'Puxador', String(folhas), ferragensUsadas),
-    );
+    ferragens.push(novaFerragem(`cx_fer_correr_frente_${id}`, 'Kit porta de correr', '1', ferragensUsadas));
+    const ferP = linhaPuxador(`cx_fer_puxador_frente_${id}`, String(folhas), frente, padrao, ferragensUsadas);
+    if (ferP !== null) ferragens.push(ferP);
     return;
   }
 
@@ -212,14 +226,32 @@ function compilarPorta(
     }
     const tipo = tipoDeDobradica(vizinhos.mesmo, vizinhos.oposta);
     ferragens.push(
-      novaFerragem(`cx_fer_dobradica_frente_${id}${f.sufixo}`, `Dobradiça ${tipo}`, formulaDobradicas(hTexto), ferragensUsadas),
+      novaFerragem(
+        `cx_fer_dobradica_frente_${id}${f.sufixo}`,
+        `Dobradiça ${tipo}${amort ? ' com amortecedor' : ''}`,
+        formulaDobradicas(hTexto),
+        ferragensUsadas,
+        itemDobradicaEfetivo(tipo, ef.dobradica),
+      ),
     );
+    puxadorPecas(f.sufixo, { x: f.x, w: f.w, y: yFrente }, f.lado === 'esquerda' ? 'direita' : 'esquerda');
   }
-  ferragens.push(novaFerragem(`cx_fer_puxador_frente_${id}`, 'Puxador', String(folhas), ferragensUsadas));
+  const ferP = linhaPuxador(`cx_fer_puxador_frente_${id}`, String(folhas), frente, padrao, ferragensUsadas);
+  if (ferP !== null) ferragens.push(ferP);
 }
 
 /** Gavetas da área `r`: `n` peças empilhadas, com `folga` entre elas e nas bordas (a borda já vem em `r`). */
-function pecasGavetas(id: string, grupo: string, r: RetanguloEfetivo, ref: Referencia, n: number, folga: number, yFrente: string): Peca[] {
+function pecasGavetas(
+  id: string,
+  grupo: string,
+  r: RetanguloEfetivo,
+  ref: Referencia,
+  n: number,
+  folga: number,
+  yFrente: string,
+  escolha: EscolhaPuxadorTela,
+  pecasUsadas: Set<string>,
+): Peca[] {
   const largura = subAfim(r.x1, r.x0);
   // Altura de cada gaveta: (altura útil − (n − 1) folgas) / n. Em fórmula, para acompanhar A e L.
   const espaco = subAfim(subAfim(r.z1, r.z0), afim(0, 0, (n - 1) * folga));
@@ -227,6 +259,8 @@ function pecasGavetas(id: string, grupo: string, r: RetanguloEfetivo, ref: Refer
   const altura = `(${texto(espaco, 'A')}) / ${n}`;
   const passo = `(${entreParenteses(altura)} + ${folga})`;
   const primeira = texto(r.z0, 'A');
+  const wTexto = texto(largura, 'L');
+  const xTexto = texto(r.x0, 'L');
   const pecas: Peca[] = [];
   for (let k = 1; k <= n; k++) {
     const z = k === 1 ? primeira : `${primeira} + ${k - 1} * ${passo}`;
@@ -236,15 +270,18 @@ function pecasGavetas(id: string, grupo: string, r: RetanguloEfetivo, ref: Refer
         nome: `Frente de gaveta ${k}`,
         papel: 'frente_gaveta',
         grupo,
-        x: texto(r.x0, 'L'),
+        x: xTexto,
         y: yFrente,
         z,
-        w: texto(largura, 'L'),
+        w: wTexto,
         h: altura,
         veio: 'a',
       }),
     );
   }
+  // E10: um puxador por frente, horizontal centrado (ou o escolhido), numa peça repetida quando há mais de uma.
+  const zPux = n > 1 ? `${primeira} + (i - 1) * ${passo}` : primeira;
+  pecas.push(...pecasPuxador(`cx_pux_${id}`, { x: xTexto, z: zPux, w: wTexto, h: altura, yFace: yFrente }, escolha, n > 1 ? String(n) : undefined, pecasUsadas));
   return pecas;
 }
 
@@ -270,6 +307,8 @@ export function compilarFrentesCompleto(
   const ref: Referencia = { L, A, esp };
   const grade = gradeAfimDaCaixaria(cx, L, A, esp);
   const portas = registro.frentes.filter((f) => f.tipo === 'porta');
+  const padrao = cx.ferragens;
+  const pecasUsadas = new Set<string>();
   for (const frente of registro.frentes) {
     if (frente.tipo === 'nenhuma') continue;
     const folga = folgaDaFrente(frente, registro);
@@ -280,9 +319,17 @@ export function compilarFrentesCompleto(
     // Embutida: a frente fica dentro do vão, rente à frente do corpo (y = 0); as demais ficam à frente (y = -esp).
     const y = sobreposicao === 'embutida' ? '0' : '-esp';
     if (frente.tipo === 'porta') {
-      compilarPorta(frente, id, r, ref, portas, ferragensUsadas, pecas, ferragens, y);
+      compilarPorta(frente, id, r, ref, portas, ferragensUsadas, pecas, ferragens, y, pecasUsadas, padrao);
     } else {
-      pecas.push(...pecasGavetas(id, frente.area.id, r, ref, frente.quantidade ?? GAVETAS_PADRAO, folga, y));
+      const n = frente.quantidade ?? GAVETAS_PADRAO;
+      const efG = ferragensDaGaveta(frente, padrao);
+      const antes = pecas.length;
+      pecas.push(...pecasGavetas(id, frente.area.id, r, ref, n, folga, y, { modelo: efG.puxador, sentido: efG.sentido, distancia: efG.distancia, ladoLivre: 'centro' }, pecasUsadas));
+      // Só há puxador se a gaveta coube (peças geradas) e a escolha não é frente lisa.
+      if (pecas.length > antes) {
+        const ferG = linhaPuxadorGaveta(`cx_fer_puxador_frente_${id}`, String(n), frente, padrao, ferragensUsadas);
+        if (ferG !== null) ferragens.push(ferG);
+      }
     }
   }
   return { pecas, ferragens };

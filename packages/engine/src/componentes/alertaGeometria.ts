@@ -40,6 +40,8 @@ export const FOLGA_PADRAO_POR_PAPEL: Readonly<Record<string, number>> = Object.f
 });
 /** Folga das laterais de acabamento (tamponamentos), que são peças `painel` com id `cx_tamp_*`. */
 export const FOLGA_ACABAMENTO_MM = 20;
+/** Folga das ferragens com forma (E10): puxadores `cx_pux_*` e corrediças `cx_cor_*` saem à frente por natureza. */
+export const FOLGA_FERRAGEM_MM = 60;
 
 /** Peça resolvida → caixa em mm. Peça sem extensão positiva vira vazia (não entra no alerta). */
 export function caixasDeResolucao(pecas: readonly PecaResolvida[]): CaixaAlerta[] {
@@ -47,7 +49,8 @@ export function caixasDeResolucao(pecas: readonly PecaResolvida[]): CaixaAlerta[
     const min: Vetor3 = [p.origem[0] * 1000, p.origem[1] * 1000, p.origem[2] * 1000];
     const max: Vetor3 = [min[0] + p.extensao[0] * 1000, min[1] + p.extensao[1] * 1000, min[2] + p.extensao[2] * 1000];
     const acabamento = p.id.startsWith('cx_tamp_');
-    const folga = acabamento ? FOLGA_ACABAMENTO_MM : (FOLGA_PADRAO_POR_PAPEL[p.papel] ?? 0);
+    const ferragem = p.id.startsWith('cx_pux_') || p.id.startsWith('cx_cor_');
+    const folga = acabamento ? FOLGA_ACABAMENTO_MM : (FOLGA_PADRAO_POR_PAPEL[p.papel] ?? 0) + (ferragem ? FOLGA_FERRAGEM_MM : 0);
     return {
       id: p.indice > 1 ? `${p.id}#${p.indice}` : p.id,
       nome: p.nome,

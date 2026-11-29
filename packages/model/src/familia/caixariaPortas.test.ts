@@ -70,7 +70,7 @@ describe('compilarFrentesCompleto: portas', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
     expect(definirFrente(cx, frente('p2', 0, 0, 0, 0, { folhas: 2 }), 1, 1)).toBeNull();
     const { pecas } = compilarFrentesCompleto(cx, L, A, P, ESP);
-    expect(pecas.map((p) => p.id)).toEqual(['cx_frente_p2_1', 'cx_frente_p2_2']);
+    expect(pecas.map((p) => p.id)).toEqual(['cx_frente_p2_1', 'cx_pux_p2_1', 'cx_frente_p2_2', 'cx_pux_p2_2']);
     const primeira = peca(pecas, 'cx_frente_p2_1');
     const segunda = peca(pecas, 'cx_frente_p2_2');
     expect(valores(primeira.tamanho, L, A)).toEqual([397.5, 716]);
@@ -80,13 +80,15 @@ describe('compilarFrentesCompleto: portas', () => {
     expect(valores(segunda.origem, L, A)[1]).toBe(-18);
   });
 
-  it('gavetas com quantidade 5 em A 720 (folga 2): altura 141,6; z 2, 145,6, 289,2, 432,8, 576,4', () => {
+  it('gavetas com quantidade 5 em A 720 (folga 2): altura 141,6; z 2, 145,6, 289,2, 432,8, 576,4 (e 1 puxador repetido)', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
     expect(definirFrente(cx, frente('g5', 0, 0, 0, 0, { tipo: 'gavetas', quantidade: 5 }), 1, 1)).toBeNull();
     const { pecas } = compilarFrentesCompleto(cx, L, A, P, ESP);
-    expect(pecas).toHaveLength(5);
-    for (const p of pecas) expect(valores(p.tamanho, L, A)[1]).toBeCloseTo(141.6, 6);
-    const zs = pecas.map((p) => valores(p.origem, L, A)[2]!);
+    expect(pecas).toHaveLength(6);
+    const frentes = pecas.filter((p) => p.id.startsWith('cx_frente_'));
+    expect(frentes).toHaveLength(5);
+    for (const p of frentes) expect(valores(p.tamanho, L, A)[1]).toBeCloseTo(141.6, 6);
+    const zs = frentes.map((p) => valores(p.origem, L, A)[2]!);
     [2, 145.6, 289.2, 432.8, 576.4].forEach((esperado, k) => expect(zs[k]).toBeCloseTo(esperado, 6));
   });
 

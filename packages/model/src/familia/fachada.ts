@@ -146,6 +146,14 @@ export interface OpcoesPorta {
   folga?: number;
   /** Porta de correr: folhas de 2 a 4 em vez de giro. */
   correr?: boolean;
+  /** E10: puxador desta porta (id `pux_…`). */
+  puxador?: string;
+  /** E10: dobradiça base desta porta (id `dob_…`). */
+  dobradica?: string;
+  /** E10: sentido do puxador nesta porta. */
+  puxadorSentido?: 'horizontal' | 'vertical';
+  /** E10: distância (mm) do puxador à borda livre desta porta. */
+  puxadorDistancia?: number;
 }
 
 export interface ResultadoFachada {
@@ -362,6 +370,11 @@ function camposDaPorta(o: OpcoesPorta): Omit<FrenteModulo, 'id' | 'area'> {
   else dados.correr = false;
   if (o.sobreposicao !== undefined) dados.sobreposicao = o.sobreposicao;
   if (o.folga !== undefined) dados.folga = o.folga;
+  // Ferragens por imagem (E10): a porta desenhada já nasce com a escolha feita.
+  if (o.puxador !== undefined) dados.puxador = o.puxador;
+  if (o.dobradica !== undefined) dados.dobradica = o.dobradica;
+  if (o.puxadorSentido !== undefined) dados.puxadorSentido = o.puxadorSentido;
+  if (o.puxadorDistancia !== undefined) dados.puxadorDistancia = o.puxadorDistancia;
   return dados;
 }
 
@@ -399,7 +412,7 @@ export function ajustarPortaDaFachada(
   frenteId: string,
   opcoes: OpcoesPorta,
   medidas: MedidasFrentes,
-  limpar: ReadonlyArray<'sobreposicao' | 'folga'> = [],
+  limpar: ReadonlyArray<'sobreposicao' | 'folga' | 'puxador' | 'dobradica' | 'puxadorSentido' | 'puxadorDistancia'> = [],
 ): string | null {
   const m = medidasDe(medidas);
   const atual = cx.frentes?.frentes.find((f) => f.id === frenteId);
@@ -418,6 +431,15 @@ export function ajustarPortaDaFachada(
   const folga = limpar.includes('folga') ? undefined : (opcoes.folga ?? alvo.folga);
   if (sobreposicao !== undefined) novo.sobreposicao = sobreposicao;
   if (folga !== undefined) novo.folga = folga;
+  // Ferragens da porta (E10): mantidas no ajuste; `limpar` devolve ao padrão do móvel.
+  const puxador = limpar.includes('puxador') ? undefined : (opcoes.puxador ?? alvo.puxador);
+  const dobradica = limpar.includes('dobradica') ? undefined : (opcoes.dobradica ?? alvo.dobradica);
+  const puxadorSentido = limpar.includes('puxadorSentido') ? undefined : (opcoes.puxadorSentido ?? alvo.puxadorSentido);
+  const puxadorDistancia = limpar.includes('puxadorDistancia') ? undefined : (opcoes.puxadorDistancia ?? alvo.puxadorDistancia);
+  if (puxador !== undefined) novo.puxador = puxador;
+  if (dobradica !== undefined) novo.dobradica = dobradica;
+  if (puxadorSentido !== undefined) novo.puxadorSentido = puxadorSentido;
+  if (puxadorDistancia !== undefined) novo.puxadorDistancia = puxadorDistancia;
   const g = gradeMm(trabalho, m);
   const erro = definirFrente(trabalho, novo, g.xs.length - 1, g.zs.length - 1);
   if (erro !== null) return erro;
@@ -601,6 +623,10 @@ export function migrarPortasDosEspacos(cx: Caixaria, medidas: MedidasFrentes): {
     const opcoes: OpcoesPorta = {
       sobreposicao: p.montagem,
       ...(folgaMm !== undefined ? { folga: folgaMm } : {}),
+      ...(p.puxador !== undefined ? { puxador: p.puxador } : {}),
+      ...(p.dobradica !== undefined ? { dobradica: p.dobradica } : {}),
+      ...(p.puxadorSentido !== undefined ? { puxadorSentido: p.puxadorSentido } : {}),
+      ...(p.puxadorDistancia !== undefined ? { puxadorDistancia: p.puxadorDistancia } : {}),
     };
     if (p.estilo === 'correr') {
       opcoes.correr = true;

@@ -20,7 +20,7 @@ import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
 import { compilarFrentesCompleto } from './caixariaFrentesCompilar.ts';
 import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
-import type { Caixaria, Vao } from './tiposCaixaria.ts';
+import type { Caixaria, FerragensPadraoCaixaria, Vao } from './tiposCaixaria.ts';
 
 export {
   CHAPAS_CAIXARIA,
@@ -194,12 +194,13 @@ function compilarVaoRecursivo(
   pecasUsadas: Set<string>,
   ferragensUsadas: Set<string>,
   contagemPrateleiras: { total: number },
+  padraoFerragens?: FerragensPadraoCaixaria,
 ): void {
   // Rede de segurança (A3): em vão dividido só a porta compila; gavetas etc. atravessariam a divisória.
   const preenche = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum'
     && !(estaDividido(vao) && ehPreenchimentoDeFolha(vao.preenchimento));
   if (preenche && vao.preenchimento) {
-    compilarPreenchimento(vao, caixa, bordas, vao.preenchimento, pecas, ferragens, pecasUsadas, ferragensUsadas);
+    compilarPreenchimento(vao, caixa, bordas, vao.preenchimento, pecas, ferragens, pecasUsadas, ferragensUsadas, padraoFerragens);
   }
 
   const div = vao.divisao;
@@ -235,7 +236,7 @@ function compilarVaoRecursivo(
         topo: c === m ? bordas.topo : false,
         topoAberto: c === m ? bordas.topoAberto : false,
       };
-      compilarVaoRecursivo(filho, { ...caixa, z0, z1 }, subBordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras);
+      compilarVaoRecursivo(filho, { ...caixa, z0, z1 }, subBordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras, padraoFerragens);
     });
   } else {
     const { posicoes, intervalos } = dividirIntervaloAfim(caixa.x0, caixa.x1, div.itens);
@@ -264,7 +265,7 @@ function compilarVaoRecursivo(
         esq: c === 0 ? bordas.esq : false,
         dir: c === m ? bordas.dir : false,
       };
-      compilarVaoRecursivo(filho, { ...caixa, x0, x1 }, subBordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras);
+      compilarVaoRecursivo(filho, { ...caixa, x0, x1 }, subBordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras, padraoFerragens);
     });
   }
 }
@@ -296,7 +297,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const ferragensUsadas = new Set<string>();
   const contagemPrateleiras = { total: 0 };
 
-  compilarVaoRecursivo(cx.raiz, info.raiz, info.bordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras);
+  compilarVaoRecursivo(cx.raiz, info.raiz, info.bordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras, cx.ferragens);
   if (cx.frentes) {
     const frentes = compilarFrentesCompleto(cx, ...dimensoesDeFrente(f), ferragensUsadas);
     pecas.push(...frentes.pecas);

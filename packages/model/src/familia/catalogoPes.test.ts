@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOGO_PADRAO, exportarCatalogo, importarCatalogo, validarCatalogo, type Catalogo, type FerragemCatalogo } from './catalogo.ts';
 
-/* Pés de armário, pé com roldana e nivelador (ficha M-C2a). Valores ILUSTRATIVOS escritos à mão: não derivar do código. */
+/* Pés de armário, rodízios, nivelador (ficha M-C2a) e ferragens de móveis com forma (E10). Valores ILUSTRATIVOS
+   escritos à mão: não derivar do código. */
 
 const IDS_ANTIGOS = ['dobradica', 'corredica', 'puxador', 'pino', 'cavilha', 'pe', 'minifix'];
 const IDS_NOVOS = ['pe_armario_100', 'pe_armario_regulavel_100_150', 'pe_armario_regulavel_150_200', 'pe_roldana_75', 'pe_roldana_100_freio', 'pe_nivelador_metal'];
+/** Ferragens de móveis (E10), na ordem de `FERRAGENS_MOVEIS`. */
+const IDS_FERRAGENS = [
+  'pux_barra_160', 'pux_barra_320', 'pux_cava_perfil', 'pux_botao_30', 'pux_embutido_120', 'pux_nenhum',
+  'dob_reta', 'dob_curva', 'dob_supercurva', 'dob_reta_amort', 'dob_curva_amort', 'dob_supercurva_amort',
+  'cor_telescopica_450', 'cor_telescopica_amort_450', 'cor_oculta_450', 'cor_oculta_amort_450',
+];
 
 const porId = (id: string): FerragemCatalogo | undefined => CATALOGO_PADRAO.ferragens.find((f) => f.id === id);
 const novo = (): Catalogo => structuredClone(CATALOGO_PADRAO);
@@ -14,11 +21,11 @@ const soFerragem = (ferragem: Record<string, unknown>): Catalogo => ({
   ferragens: [ferragem as unknown as FerragemCatalogo],
 });
 
-describe('catálogo padrão: pés e nivelador', () => {
-  it('tem exatamente os 6 itens novos, além dos 7 antigos', () => {
+describe('catálogo padrão: pés, nivelador e ferragens de móveis', () => {
+  it('tem exatamente os 6 pés e as 16 ferragens novos, além dos 7 antigos', () => {
     const novos = CATALOGO_PADRAO.ferragens.map((f) => f.id).filter((id) => !IDS_ANTIGOS.includes(id));
-    expect(novos).toEqual(IDS_NOVOS);
-    expect(CATALOGO_PADRAO.ferragens).toHaveLength(13);
+    expect(novos).toEqual([...IDS_NOVOS, ...IDS_FERRAGENS]);
+    expect(CATALOGO_PADRAO.ferragens).toHaveLength(29);
   });
 
   it('cada item novo tem valores literais e está marcado como ilustrativo', () => {
@@ -77,7 +84,7 @@ describe('importar e exportar com os campos novos', () => {
     const ida = JSON.parse(JSON.stringify(exportarCatalogo(CATALOGO_PADRAO)));
     const volta = importarCatalogo(ida);
     expect(volta.ignorados).toEqual([]);
-    for (const id of IDS_NOVOS) expect(volta.catalogo.ferragens.find((f) => f.id === id)).toEqual(porId(id));
+    for (const id of [...IDS_NOVOS, ...IDS_FERRAGENS]) expect(volta.catalogo.ferragens.find((f) => f.id === id)).toEqual(porId(id));
     expect(volta.catalogo).toEqual(CATALOGO_PADRAO);
   });
 

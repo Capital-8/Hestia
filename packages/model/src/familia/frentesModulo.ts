@@ -18,6 +18,7 @@ import {
   type LinhaFrente,
   type PosicaoGrade,
 } from './frentesGrade.ts';
+import { motivoDistanciaPuxador, motivoIdFerragem, motivoSentidoPuxador } from './ferragensMoveis.ts';
 import type { Familia } from './tipos.ts';
 import { FOLHAS_GIRO_MAX, type Caixaria, type Vao } from './tiposCaixaria.ts';
 
@@ -66,6 +67,16 @@ export interface FrenteModulo {
   sobreposicao?: SobreposicaoFrente;
   /** Folga (mm, 0 a 10) desta frente; ausente = a do registro (padrão do móvel). */
   folga?: number;
+  /** E10: puxador desta frente (id `pux_…`); ausente = o padrão do móvel. */
+  puxador?: string;
+  /** E10: dobradiça base desta porta (id `dob_…`); ausente = o padrão do móvel. */
+  dobradica?: string;
+  /** E10: corrediça destas gavetas (id `cor_…`); ausente = o padrão do móvel. */
+  corredica?: string;
+  /** E10: sentido do puxador; ausente = o padrão do móvel. */
+  puxadorSentido?: 'horizontal' | 'vertical';
+  /** E10: distância (mm, 0 a 400) do puxador à borda de referência; ausente = o padrão do móvel. */
+  puxadorDistancia?: number;
 }
 
 /** Tipo de dobradiça, pela vizinhança da porta na divisória. Abre para novos tipos via `tipoDeDobradicaDoRegistro`. */
@@ -262,6 +273,17 @@ const ABERTURAS: readonly AberturaFolha[] = ['esquerda', 'direita', 'ambos'];
 function erroDosCamposDaFrente(frente: FrenteModulo): string | null {
   if (frente.sobreposicao !== undefined && !SOBREPOSICOES.includes(frente.sobreposicao)) return 'sobreposição inválida';
   if (frente.folga !== undefined && !(Number.isFinite(frente.folga) && frente.folga >= 0 && frente.folga <= FOLGA_FRENTES_MAX)) return 'folga inválida';
+  // Ferragens por imagem (E10): ids do catálogo, sentido e distância valem para porta e gaveta.
+  const erroPux = motivoIdFerragem(frente.puxador, 'puxador');
+  if (erroPux !== null) return erroPux;
+  const erroDob = motivoIdFerragem(frente.dobradica, 'dobradiça');
+  if (erroDob !== null) return erroDob;
+  const erroCor = motivoIdFerragem(frente.corredica, 'corrediça');
+  if (erroCor !== null) return erroCor;
+  const erroSentido = motivoSentidoPuxador(frente.puxadorSentido);
+  if (erroSentido !== null) return erroSentido;
+  const erroDist = motivoDistanciaPuxador(frente.puxadorDistancia);
+  if (erroDist !== null) return erroDist;
   if (frente.tipo !== 'porta') {
     if (frente.folhas !== undefined || frente.abre !== undefined || frente.correr !== undefined) {
       return 'folhas, abertura e correr só valem para porta';
@@ -293,6 +315,11 @@ function copiarFrente(frente: FrenteModulo): FrenteModulo {
   if (frente.quantidade !== undefined) nova.quantidade = frente.quantidade;
   if (frente.sobreposicao !== undefined) nova.sobreposicao = frente.sobreposicao;
   if (frente.folga !== undefined) nova.folga = frente.folga;
+  if (frente.puxador !== undefined) nova.puxador = frente.puxador;
+  if (frente.dobradica !== undefined) nova.dobradica = frente.dobradica;
+  if (frente.corredica !== undefined) nova.corredica = frente.corredica;
+  if (frente.puxadorSentido !== undefined) nova.puxadorSentido = frente.puxadorSentido;
+  if (frente.puxadorDistancia !== undefined) nova.puxadorDistancia = frente.puxadorDistancia;
   return nova;
 }
 

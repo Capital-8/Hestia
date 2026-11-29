@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DISCIPLINES } from '../planView.ts';
 import { ARQUIVO_MAX_CARACTERES, ARQUIVO_MAX_FAMILIAS, exportarFamilias, importarFamilias, lerArquivo, serializar } from './arquivo.ts';
+import { criarFamiliaCaixaria } from './caixaria.ts';
+import { preencherVao } from './caixariaEstrutura.ts';
 import { FAMILIA_ARMARIO } from './exemplos.ts';
 import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia } from './tipos.ts';
 
@@ -29,6 +31,17 @@ describe('importarFamilias', () => {
     const r = importarFamilias(JSON.parse(serializar(exportarFamilias([FAMILIA_ARMARIO]))));
     expect(r.ignoradas).toEqual([]);
     expect(r.familias).toEqual([FAMILIA_ARMARIO]);
+  });
+  it('a caixaria (E10: ferragens escolhidas por porta e padrão do móvel) sobrevive ao arquivo', () => {
+    const f = criarFamiliaCaixaria({ L: 800, A: 720, P: 560 });
+    preencherVao(f, 'raiz', { tipo: 'porta', estilo: 'giro_1', montagem: 'sobreposta', puxador: 'pux_botao_30', dobradica: 'dob_curva_amort', puxadorSentido: 'vertical', puxadorDistancia: 70 });
+    f.caixaria!.ferragens = { puxadorGaveta: 'pux_embutido_120', corredica: 'cor_oculta_450' };
+    const r = importarFamilias(JSON.parse(serializar(exportarFamilias([f]))));
+    expect(r.ignoradas).toEqual([]);
+    const volta = r.familias[0]!;
+    expect(volta.caixaria).toEqual(f.caixaria);
+    expect(volta.caixaria!.ferragens).toEqual({ puxadorGaveta: 'pux_embutido_120', corredica: 'cor_oculta_450' });
+    expect(volta.caixaria!.raiz.preenchimento).toMatchObject({ tipo: 'porta', puxador: 'pux_botao_30', dobradica: 'dob_curva_amort', puxadorDistancia: 70 });
   });
   it('lança nos casos fatais', () => {
     for (const ruim of [null, 5, 'texto', [], arquivo([], { formato: 'outro' }), arquivo([], { versao: undefined }), arquivo([], { versao: 1.5 }), arquivo([], { versao: 0 }), arquivo([], { familias: 'x' }), { formato: FAMILIA_FORMATO, versao: 1 }]) {

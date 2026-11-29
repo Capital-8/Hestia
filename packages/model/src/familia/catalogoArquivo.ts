@@ -97,6 +97,14 @@ function copiarFerragem(bruto: Record<string, unknown>): FerragemCatalogo {
   if (bruto['alturaMax'] !== undefined) ferragem.alturaMax = bruto['alturaMax'] as number;
   if (bruto['cargaKg'] !== undefined) ferragem.cargaKg = bruto['cargaKg'] as number;
   if (bruto['ilustrativo'] !== undefined) ferragem.ilustrativo = bruto['ilustrativo'] as boolean;
+  // Ferragem de móvel (E10): família, tipo, amortecedor e medidas da forma.
+  if (bruto['familia'] !== undefined) ferragem.familia = bruto['familia'] as FerragemCatalogo['familia'];
+  if (bruto['tipo'] !== undefined) ferragem.tipo = bruto['tipo'] as string;
+  if (bruto['amortecedor'] !== undefined) ferragem.amortecedor = bruto['amortecedor'] as boolean;
+  if (bruto['comprimento'] !== undefined) ferragem.comprimento = bruto['comprimento'] as number;
+  if (bruto['secao'] !== undefined) ferragem.secao = bruto['secao'] as number;
+  if (bruto['furos'] !== undefined) ferragem.furos = bruto['furos'] as number;
+  if (bruto['saliencia'] !== undefined) ferragem.saliencia = bruto['saliencia'] as number;
   return ferragem;
 }
 
