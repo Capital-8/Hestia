@@ -12,10 +12,14 @@ import { useT } from '../../editor/i18n.ts';
 
 export interface CaptureProgressState {
   jobId: string;
+  kind?: 'still' | 'video';
   phase: string;
   fraction: number;
   samplesDone: number | null;
   totalSamples: number | null;
+  frame?: number | null;
+  totalFrames?: number | null;
+  paused?: boolean;
   etaMs: number | null;
   /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` nas amostras. */
   stage: string | null;
@@ -27,6 +31,8 @@ export interface CaptureProgressBarProps {
   captura: CaptureProgressState;
   onCancel: () => void;
   onStopAndSave: () => void;
+  onPauseVideo?: () => void;
+  onResumeVideo?: () => void;
   /** Relógio injetável no teste. */
   agora?: () => number;
 }
@@ -42,7 +48,14 @@ export function formatarDuracao(ms: number | null): string {
 
 const relogioPadrao = (): number => Date.now();
 
-export function CaptureProgressBar({ captura, onCancel, onStopAndSave, agora }: CaptureProgressBarProps): ReactElement {
+export function CaptureProgressBar({
+  captura,
+  onCancel,
+  onStopAndSave,
+  onPauseVideo,
+  onResumeVideo,
+  agora,
+}: CaptureProgressBarProps): ReactElement {
   const { t } = useT();
   const relogio = agora ?? relogioPadrao;
   const [agoraMs, setAgoraMs] = useState(relogio);
@@ -51,8 +64,11 @@ export function CaptureProgressBar({ captura, onCancel, onStopAndSave, agora }: 
     return () => clearInterval(id);
   }, [relogio]);
   const decorrido = Math.max(0, agoraMs - captura.startedAt);
+  const isVideo = captura.kind === 'video';
   const total = captura.totalSamples === null ? '—' : String(captura.totalSamples);
   const feitas = captura.samplesDone === null ? '—' : String(captura.samplesDone);
+  const quadroFeito = captura.frame ?? 0;
+  const quadroTotal = captura.totalFrames ?? 0;
   // W75: durante a preparação a linha mostra a etapa (nuvens/luz indireta/pipelines); com o
   // backend antigo, a fase `preparing` ainda rende a mensagem genérica.
   const preparando = captura.stage !== null || captura.phase === 'preparing';
@@ -65,17 +81,23 @@ export function CaptureProgressBar({ captura, onCancel, onStopAndSave, agora }: 
           ? t('rv_capture_stage_gi')
           : t('rv_capture_stage');
   return (
-    <div className="rv-capture" role="status" aria-live="polite" data-job={captura.jobId} data-phase={captura.phase}>
-      <p className="rv-capture-title">{t('rv_capture_progress_title')}</p>
+    <div className="rv-capture" role="status" aria-live="polite" data-job={captura.jobId} data-phase={captura.phase} data-kind={captura.kind ?? 'still'}>
+      <p className="rv-capture-title">{t(isVideo ? 'rv_video_progress_title' : 'rv_capture_progress_title')}</p>
       <progress className="rv-capture-progress" value={Math.max(0, Math.min(1, captura.fraction))} max={1} />
       {preparando ? (
         <p className="rv-capture-line" data-testid="capture-stage" data-stage={captura.stage ?? 'preparing'}>
           {etapa}
         </p>
       ) : null}
-      <p className="rv-capture-line" data-testid="capture-samples">
-        {t('rv_capture_samples', { done: feitas, total })}
-      </p>
+      {isVideo ? (
+        <p className="rv-capture-line" data-testid="video-frames">
+          {t('rv_video_progress_frames', { frame: quadroFeito, total: quadroTotal })}
+        </p>
+      ) : (
+        <p className="rv-capture-line" data-testid="capture-samples">
+          {t('rv_capture_samples', { done: feitas, total })}
+        </p>
+      )}
       <p className="rv-capture-line" data-testid="capture-times">
         {t('rv_capture_elapsed', { time: formatarDuracao(decorrido) })} · {t('rv_capture_eta', { time: formatarDuracao(captura.etaMs) })}
       </p>
@@ -83,14 +105,24 @@ export function CaptureProgressBar({ captura, onCancel, onStopAndSave, agora }: 
         <button type="button" className="rv-capture-button" onClick={onCancel} disabled={captura.stopRequested}>
           {t('rv_capture_cancel')}
         </button>
-        <button
-          type="button"
-          className="rv-capture-button rv-capture-button-primary"
-          onClick={onStopAndSave}
-          disabled={captura.stopRequested}
-        >
-          {captura.stopRequested ? t('rv_capture_saving') : t('rv_capture_stop_save')}
-        </button>
+        {isVideo ? (
+          <button
+            type="button"
+            className="rv-capture-button rv-capture-button-primary"
+            onClick={captura.paused ? onResumeVideo : onPauseVideo}
+          >
+            {t(captura.paused ? 'rv_video_resume' : 'rv_video_pause')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="rv-capture-button rv-capture-button-primary"
+            onClick={onStopAndSave}
+            disabled={captura.stopRequested}
+          >
+            {captura.stopRequested ? t('rv_capture_saving') : t('rv_capture_stop_save')}
+          </button>
+        )}
       </div>
     </div>
   );

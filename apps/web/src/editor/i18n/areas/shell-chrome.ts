@@ -225,6 +225,8 @@ export const PT_SHELL_CHROME = {
   comp_btn_download: 'Baixar (~{mb} MB)',
   comp_btn_cancel: 'Cancelar download',
   comp_btn_remove: 'Desinstalar componente',
+  comp_ffmpeg_name: 'Codificador de vídeo FFmpeg LGPL (~{mb} MB)',
+  comp_ffmpeg_desc: 'Codifica as sequências PNG exportadas no Modo vídeo em arquivos MP4 (H.264). Componente externo sob licença LGPL-2.1+ — sem ela, o Hestia ainda grava os quadros PNG.',
 } as const;
 
 export const EN_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -452,6 +454,8 @@ export const EN_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_download: 'Download (~{mb} MB)',
   comp_btn_cancel: 'Cancel download',
   comp_btn_remove: 'Uninstall component',
+  comp_ffmpeg_name: 'FFmpeg LGPL Video Encoder (~{mb} MB)',
+  comp_ffmpeg_desc: 'Encodes exported Video Mode PNG sequences into MP4 (H.264) files. External LGPL-2.1+ component — without it, Hestia still saves the PNG frames.',
 };
 
 export const ES_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -663,6 +667,8 @@ export const ES_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_download: 'Descargar (~{mb} MB)',
   comp_btn_cancel: 'Cancelar descarga',
   comp_btn_remove: 'Desinstalar componente',
+  comp_ffmpeg_name: 'Codificador de vídeo FFmpeg LGPL (~{mb} MB)',
+  comp_ffmpeg_desc: 'Codifica las secuencias PNG exportadas en Modo vídeo a archivos MP4 (H.264). Componente externo bajo licencia LGPL-2.1+ — sin él, Hestia igualmente guarda los fotogramas PNG.',
 };
 
 export const DE_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -874,6 +880,8 @@ export const DE_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_download: 'Herunterladen (~{mb} MB)',
   comp_btn_cancel: 'Download abbrechen',
   comp_btn_remove: 'Komponente deinstallieren',
+  comp_ffmpeg_name: 'FFmpeg-LGPL-Videokodierer (~{mb} MB)',
+  comp_ffmpeg_desc: 'Kodiert exportierte PNG-Sequenzen aus dem Videomodus in MP4-Dateien (H.264). Externe Komponente unter LGPL-2.1+ — ohne sie speichert Hestia weiterhin die PNG-Bilder.',
 };
 
 export const FR_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -1085,6 +1093,8 @@ export const FR_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_download: 'Télécharger (~{mb} Mo)',
   comp_btn_cancel: 'Annuler le téléchargement',
   comp_btn_remove: 'Désinstaller le composant',
+  comp_ffmpeg_name: 'Encodeur vidéo FFmpeg LGPL (~{mb} Mo)',
+  comp_ffmpeg_desc: 'Encode les séquences PNG exportées en Mode vidéo en fichiers MP4 (H.264). Composant externe sous licence LGPL-2.1+ — sans lui, Hestia enregistre tout de même les images PNG.',
 };
 
 export const IT_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -1296,6 +1306,8 @@ export const IT_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_download: 'Scarica (~{mb} MB)',
   comp_btn_cancel: 'Annulla download',
   comp_btn_remove: 'Disinstalla componente',
+  comp_ffmpeg_name: 'Codificatore video FFmpeg LGPL (~{mb} MB)',
+  comp_ffmpeg_desc: 'Codifica le sequenze PNG esportate in Modalità video in file MP4 (H.264). Componente esterno con licenza LGPL-2.1+ — senza di esso, Hestia salva comunque i fotogrammi PNG.',
 };
 
 export const PL_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -1507,4 +1519,6 @@ export const PL_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_download: 'Pobierz (~{mb} MB)',
   comp_btn_cancel: 'Anuluj pobieranie',
   comp_btn_remove: 'Odinstaluj składnik',
+  comp_ffmpeg_name: 'Koder wideo FFmpeg LGPL (~{mb} MB)',
+  comp_ffmpeg_desc: 'Koduje wyeksportowane sekwencje PNG z trybu wideo do plików MP4 (H.264). Zewnętrzny komponent na licencji LGPL-2.1+ — bez niego Hestia nadal zapisuje klatki PNG.',
 };

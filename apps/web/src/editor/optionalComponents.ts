@@ -1,12 +1,15 @@
 /**
- * Estado e ponte desktop dos **Componentes opcionais** (`G-ia-denoise`: Intel OIDN).
+ * Estado e ponte desktop dos **Componentes opcionais** (`oidn` Intel OIDN + `ffmpeg` LGPL).
  *
  * Em ambiente web (sem Tauri) devolve `supported: false` sem lançar erro; no desktop invoca
- * `oidn_component_*` e acompanha o progresso via polling leve durante o download.
+ * `optional_components_list` / `optional_component_*` (com fallback para `oidn_component_status`)
+ * e acompanha o progresso via polling leve durante o download.
  */
 
 import { create } from 'zustand';
 import { fmtNum, type Lang } from './i18n.ts';
+
+export type OptionalComponentId = 'oidn' | 'ffmpeg';
 
 export type OidnComponentPhase =
   | 'not_installed'
@@ -18,11 +21,13 @@ export type OidnComponentPhase =
   | 'error';
 
 export interface OidnComponentStatus {
+  id?: OptionalComponentId;
   supported: boolean;
   installed: boolean;
   busy: boolean;
   version: string | null;
   sizeEstimateMb: number;
+  license?: string;
   phase: OidnComponentPhase;
   downloadedBytes: number;
   totalBytes: number | null;
@@ -32,9 +37,15 @@ export interface OidnComponentStatus {
   error: string | null;
 }
 
+export type OptionalComponentStatus = OidnComponentStatus;
+
 export interface OptionalComponentsState {
   oidn: OidnComponentStatus;
+  ffmpeg: OidnComponentStatus;
   refresh: () => Promise<OidnComponentStatus>;
+  installComponent: (id: OptionalComponentId, source?: 'hestia' | 'intel' | 'alt', customUrl?: string) => Promise<void>;
+  cancelComponent: (id: OptionalComponentId) => Promise<void>;
+  removeComponent: (id: OptionalComponentId) => Promise<void>;
   installOidn: (source?: 'hestia' | 'intel', customUrl?: string) => Promise<void>;
   cancelOidn: () => Promise<void>;
   removeOidn: () => Promise<void>;
@@ -43,11 +54,13 @@ export interface OptionalComponentsState {
 type Invoke = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 
 export const DEFAULT_OIDN_STATUS: OidnComponentStatus = {
+  id: 'oidn',
   supported: false,
   installed: false,
   busy: false,
   version: null,
   sizeEstimateMb: 120,
+  license: 'Apache-2.0',
   phase: 'not_installed',
   downloadedBytes: 0,
   totalBytes: null,
@@ -56,6 +69,27 @@ export const DEFAULT_OIDN_STATUS: OidnComponentStatus = {
   licensePresent: false,
   error: null,
 };
+
+export const DEFAULT_FFMPEG_STATUS: OidnComponentStatus = {
+  id: 'ffmpeg',
+  supported: false,
+  installed: false,
+  busy: false,
+  version: null,
+  sizeEstimateMb: 35,
+  license: 'LGPL-2.1-or-later',
+  phase: 'not_installed',
+  downloadedBytes: 0,
+  totalBytes: null,
+  percent: 0,
+  libDir: null,
+  licensePresent: false,
+  error: null,
+};
+
+function defaultFor(id: OptionalComponentId): OidnComponentStatus {
+  return id === 'ffmpeg' ? DEFAULT_FFMPEG_STATUS : DEFAULT_OIDN_STATUS;
+}
 
 function tauriInvoke(): Invoke | null {
   const w = globalThis as {
@@ -69,15 +103,24 @@ export function isTauriAvailable(): boolean {
   return tauriInvoke() !== null;
 }
 
-/** Normaliza payload devolvido por `oidn_component_status`. */
-export function normalizeOidnStatus(raw: Partial<OidnComponentStatus> | null | undefined): OidnComponentStatus {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_OIDN_STATUS };
+/** Normaliza payload devolvido por `optional_component_status` / `oidn_component_status`. */
+export function normalizeOidnStatus(
+  raw: Partial<OidnComponentStatus> | null | undefined,
+  fallbackId: OptionalComponentId = 'oidn',
+): OidnComponentStatus {
+  const base = defaultFor(raw?.id ?? fallbackId);
+  if (!raw || typeof raw !== 'object') return { ...base };
   return {
+    id: raw.id ?? base.id,
     supported: Boolean(raw.supported),
     installed: Boolean(raw.installed),
     busy: Boolean(raw.busy),
     version: typeof raw.version === 'string' ? raw.version : null,
-    sizeEstimateMb: typeof raw.sizeEstimateMb === 'number' && Number.isFinite(raw.sizeEstimateMb) ? raw.sizeEstimateMb : 120,
+    sizeEstimateMb:
+      typeof raw.sizeEstimateMb === 'number' && Number.isFinite(raw.sizeEstimateMb)
+        ? raw.sizeEstimateMb
+        : base.sizeEstimateMb,
+    license: typeof raw.license === 'string' ? raw.license : base.license,
     phase: (raw.phase as OidnComponentPhase | undefined) ?? (raw.installed ? 'installed' : 'not_installed'),
     downloadedBytes: typeof raw.downloadedBytes === 'number' && Number.isFinite(raw.downloadedBytes) ? raw.downloadedBytes : 0,
     totalBytes: typeof raw.totalBytes === 'number' && Number.isFinite(raw.totalBytes) ? raw.totalBytes : null,
@@ -96,38 +139,57 @@ export function formatComponentMb(bytes: number, lang: Lang): string {
 
 export const useOptionalComponents = create<OptionalComponentsState>((set, get) => ({
   oidn: { ...DEFAULT_OIDN_STATUS },
+  ffmpeg: { ...DEFAULT_FFMPEG_STATUS },
 
   async refresh(): Promise<OidnComponentStatus> {
     const invoke = tauriInvoke();
     if (!invoke) {
-      const next = { ...DEFAULT_OIDN_STATUS, supported: false };
-      set({ oidn: next });
-      return next;
+      const oidn = { ...DEFAULT_OIDN_STATUS, supported: false };
+      const ffmpeg = { ...DEFAULT_FFMPEG_STATUS, supported: false };
+      set({ oidn, ffmpeg });
+      return oidn;
+    }
+    try {
+      const list = await invoke<Array<Partial<OidnComponentStatus>> | undefined>('optional_components_list');
+      if (Array.isArray(list) && list.length > 0) {
+        const oidnRaw = list.find((item) => item?.id === 'oidn');
+        const ffmpegRaw = list.find((item) => item?.id === 'ffmpeg');
+        const oidn = normalizeOidnStatus({ ...oidnRaw, supported: true }, 'oidn');
+        const ffmpeg = normalizeOidnStatus({ ...(ffmpegRaw ?? { supported: true }), supported: true }, 'ffmpeg');
+        set({ oidn, ffmpeg });
+        return oidn;
+      }
+    } catch {
+      // Fallback para ambientes de teste que mockam só `oidn_component_status`.
     }
     try {
       const raw = await invoke<Partial<OidnComponentStatus>>('oidn_component_status');
-      const next = normalizeOidnStatus({ ...raw, supported: true });
-      set({ oidn: next });
-      return next;
+      const oidn = normalizeOidnStatus({ ...raw, supported: true }, 'oidn');
+      const ffmpeg = await invoke<Partial<OidnComponentStatus>>('optional_component_status', { id: 'ffmpeg' })
+        .then((r) => normalizeOidnStatus({ ...r, supported: true }, 'ffmpeg'))
+        .catch(() => ({ ...DEFAULT_FFMPEG_STATUS, supported: true }));
+      set({ oidn, ffmpeg });
+      return oidn;
     } catch (err) {
-      const next: OidnComponentStatus = {
+      const oidn: OidnComponentStatus = {
         ...get().oidn,
         supported: true,
         busy: false,
         phase: 'error',
         error: err instanceof Error ? err.message : String(err),
       };
-      set({ oidn: next });
-      return next;
+      set({ oidn });
+      return oidn;
     }
   },
 
-  async installOidn(source = 'hestia', customUrl?: string): Promise<void> {
+  async installComponent(id, source = 'hestia', customUrl): Promise<void> {
     const invoke = tauriInvoke();
     if (!invoke) return;
     set((s) => ({
-      oidn: {
-        ...s.oidn,
+      [id]: {
+        ...s[id],
+        id,
         supported: true,
         busy: true,
         phase: 'downloading',
@@ -137,20 +199,28 @@ export const useOptionalComponents = create<OptionalComponentsState>((set, get) 
       },
     }));
     const timer = setInterval(() => {
-      void invoke<Partial<OidnComponentStatus>>('oidn_component_status')
-        .then((raw) => set({ oidn: normalizeOidnStatus({ ...raw, supported: true }) }))
+      const cmd = id === 'oidn' ? 'oidn_component_status' : 'optional_component_status';
+      void invoke<Partial<OidnComponentStatus>>(cmd, id === 'oidn' ? undefined : { id })
+        .then((raw) => set({ [id]: normalizeOidnStatus({ ...raw, supported: true }, id) }))
         .catch(() => undefined);
     }, 250);
     try {
-      const raw = await invoke<Partial<OidnComponentStatus>>('oidn_component_install', {
-        source,
-        customUrl: customUrl ?? null,
-      });
-      set({ oidn: normalizeOidnStatus({ ...raw, supported: true }) });
+      const raw =
+        id === 'oidn'
+          ? await invoke<Partial<OidnComponentStatus>>('oidn_component_install', {
+              source,
+              customUrl: customUrl ?? null,
+            })
+          : await invoke<Partial<OidnComponentStatus>>('optional_component_install', {
+              id,
+              source,
+              customUrl: customUrl ?? null,
+            });
+      set({ [id]: normalizeOidnStatus({ ...raw, supported: true }, id) });
     } catch (err) {
       set((s) => ({
-        oidn: {
-          ...s.oidn,
+        [id]: {
+          ...s[id],
           supported: true,
           busy: false,
           phase: 'error',
@@ -162,27 +232,46 @@ export const useOptionalComponents = create<OptionalComponentsState>((set, get) 
     }
   },
 
-  async cancelOidn(): Promise<void> {
+  async cancelComponent(id): Promise<void> {
     const invoke = tauriInvoke();
     if (!invoke) return;
-    await invoke('oidn_component_cancel').catch(() => undefined);
+    if (id === 'oidn') {
+      await invoke('oidn_component_cancel').catch(() => undefined);
+    } else {
+      await invoke('optional_component_cancel', { id }).catch(() => undefined);
+    }
   },
 
-  async removeOidn(): Promise<void> {
+  async removeComponent(id): Promise<void> {
     const invoke = tauriInvoke();
     if (!invoke) return;
     try {
-      const raw = await invoke<Partial<OidnComponentStatus>>('oidn_component_remove');
-      set({ oidn: normalizeOidnStatus({ ...raw, supported: true }) });
+      const raw =
+        id === 'oidn'
+          ? await invoke<Partial<OidnComponentStatus>>('oidn_component_remove')
+          : await invoke<Partial<OidnComponentStatus>>('optional_component_remove', { id });
+      set({ [id]: normalizeOidnStatus({ ...raw, supported: true }, id) });
     } catch (err) {
       set((s) => ({
-        oidn: {
-          ...s.oidn,
+        [id]: {
+          ...s[id],
           busy: false,
           phase: 'error',
           error: err instanceof Error ? err.message : String(err),
         },
       }));
     }
+  },
+
+  async installOidn(source = 'hestia', customUrl): Promise<void> {
+    return get().installComponent('oidn', source, customUrl);
+  },
+
+  async cancelOidn(): Promise<void> {
+    return get().cancelComponent('oidn');
+  },
+
+  async removeOidn(): Promise<void> {
+    return get().removeComponent('oidn');
   },
 }));

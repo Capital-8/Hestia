@@ -13,11 +13,25 @@
 
 import type { RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
 import { renderSettingsHash } from '@hestia/plugin-api';
-import { RENDER_DESKTOP_LIMITS, RENDER_WEB_LIMITS, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import {
+  DEFAULT_RENDER_VIDEO,
+  RENDER_DESKTOP_LIMITS,
+  RENDER_WEB_LIMITS,
+  renderOf,
+  type ProjectRender,
+  type RenderDeepPartial,
+} from '@hestia/model';
+import { t as traduzirI18n, useI18n } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
 import { pastaDeRendersDoProjeto } from '../captura/pasta.ts';
+import { vistasDoProjeto } from '../camera/vistas.ts';
+import {
+  construirKeyframesDeVideo,
+  duracaoTotalVideo,
+  resolverClipesPadrao,
+} from '../video/interpolacao.ts';
 import {
   perfilDoHost,
   useRenderView,
@@ -39,7 +53,7 @@ import {
 } from './sessaoViewTipos.ts';
 import type { PastaSaidaPreparada } from '../session/storeBase.ts';
 import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
-import { portaRenderDoDesktop } from '../portaTauri.ts';
+import { codificarVideoMp4Host, portaRenderDoDesktop } from '../portaTauri.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
@@ -172,7 +186,12 @@ export class IntegracaoRenderView {
     // B1: o painel/navegação não notificam a sessão; assina a casca e grava coalescida.
     this.assinaturaCasca = useRenderView.subscribe((s, antes) => {
       if (!this.aberto) return;
-      if (s.navMode !== antes.navMode || s.panel !== antes.panel || s.panelSession !== antes.panelSession) {
+      if (
+        s.navMode !== antes.navMode ||
+        s.panel !== antes.panel ||
+        s.panelSession !== antes.panelSession ||
+        s.scenesStripOpen !== antes.scenesStripOpen
+      ) {
         this.agendarPersistencia();
       }
     });
@@ -420,6 +439,78 @@ export class IntegracaoRenderView {
       capturar: () => {
         void this.capturarComPasta();
       },
+      gerarVideo: () => {
+        void this.gerarVideoComPasta();
+      },
+    });
+  }
+
+  private async gerarVideoComPasta(): Promise<void> {
+    const store = this.store;
+    if (!store || store.estado() === 'preparing' || store.estado() === 'idle') return;
+    const render = renderOf(editor.project);
+    const views = vistasDoProjeto(render.views);
+    const videoCfg = render.video ?? DEFAULT_RENDER_VIDEO;
+    const clipes = resolverClipesPadrao(views, videoCfg);
+    const keyframes = construirKeyframesDeVideo(views, clipes);
+    if (keyframes.length === 0) return;
+    // Garante pelo menos 2 pontos-chave no fio (`job-request.schema.json` minItems=2).
+    const kfWire = keyframes.map((k) => ({
+      timestampSeconds: k.timestampS,
+      position: { ...k.camera.position },
+      lookAt: { ...k.camera.target },
+      up: { ...k.camera.up },
+      fovY: k.camera.fovY,
+      ...(k.hour !== undefined ? { hour: k.hour } : {}),
+      easing: 'smooth' as const,
+      smoothStartStop: true,
+      transition: k.transition,
+      animateHour: k.animateHour,
+    }));
+    const duracao = Math.max(0.25, duracaoTotalVideo(clipes));
+    if (kfWire.length === 1) {
+      const k0 = kfWire[0]!;
+      kfWire.push({ ...k0, timestampSeconds: duracao });
+    }
+    const rascunho = rascunhoDeCaptura(editor.project);
+    let dir = rascunho.dir ?? store.pastaDeCaptura() ?? undefined;
+    if (this.perfil === 'desktop') {
+      try {
+        const preparada = await this.prepararPastaSaida(dir ?? null);
+        if (preparada) {
+          if (store.pastaDeCapturaPermitida(preparada.dir)) {
+            dir = preparada.dir;
+          } else {
+            dir = store.pastaDeCaptura() ?? undefined;
+          }
+        }
+      } catch {
+        dir = store.pastaDeCaptura() ?? undefined;
+      }
+    }
+    if (!this.aberto || this.store !== store) return;
+    const limpo = (videoCfg.name || 'video').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'video';
+    const samplesPerFrame = videoCfg.quality === 'fast' ? 2 : Math.max(1, videoCfg.samplesPerFrame ?? 16);
+    useRenderView.setState({ videoNotice: null });
+    store.iniciarVideo({
+      path: {
+        fps: videoCfg.fps,
+        durationSeconds: duracao,
+        bitrate: 'maximum',
+        format: 'mp4',
+        codec: 'auto',
+        keyframes: kfWire,
+        qualityMode: videoCfg.quality,
+        samplesPerFrame,
+      },
+      output: {
+        ...(dir ? { dir } : {}),
+        basename: limpo,
+        width: videoCfg.width,
+        height: videoCfg.height,
+        format: 'mp4',
+        alpha: false,
+      },
     });
   }
 
@@ -487,6 +578,7 @@ export class IntegracaoRenderView {
       navMode: casca.navMode,
       panel: { ...casca.panel, openSections: [...casca.panel.openSections] },
       panelSession: { ...casca.panelSession },
+      ...(casca.scenesStripOpen !== undefined ? { scenesStripOpen: casca.scenesStripOpen } : {}),
     });
   }
 
@@ -497,6 +589,7 @@ export class IntegracaoRenderView {
       navMode: s.navMode,
       panel: { ...s.panel, openSections: [...s.panel.openSections] },
       panelSession: { ...s.panelSession },
+      scenesStripOpen: s.scenesStripOpen,
       ...(camera ? { camera } : {}),
     });
   }
@@ -585,7 +678,29 @@ export class IntegracaoRenderView {
     // W35b: metadados ao lado do arquivo no terminal `done` (uma vez por job).
     if (snap.state === 'done' && snap.job && snap.result && snap.job.jobId !== this.jobMetadadosGravado) {
       this.jobMetadadosGravado = snap.job.jobId;
-      void gravarMetadadosDoResultado(snap);
+      if (snap.job.kind === 'video') {
+        const videoCfg = renderOf(editor.project).video ?? DEFAULT_RENDER_VIDEO;
+        const framesDir = snap.result.outputs[0]?.path;
+        const fps = snap.result.outputs[0]?.fps ?? videoCfg.fps;
+        if (framesDir && this.perfil === 'desktop') {
+          const cleanDir = framesDir.replace(/[\\/]+$/, '');
+          const mp4Path = `${cleanDir}.mp4`;
+          void codificarVideoMp4Host(framesDir, mp4Path, fps)
+            .then((res) => {
+              const lang = useI18n.getState().lang;
+              if (res.encoded && res.mp4Path) {
+                useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_mp4', { path: res.mp4Path }) });
+              } else if (res.warning === 'ffmpeg_missing') {
+                useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_no_ffmpeg', { dir: res.framesDir }) });
+              } else {
+                useRenderView.setState({ videoNotice: res.error ?? traduzirI18n(lang, 'rv_video_done_png', { dir: res.framesDir }) });
+              }
+            })
+            .catch(() => undefined);
+        }
+      } else {
+        void gravarMetadadosDoResultado(snap);
+      }
     }
     // A galeria pode ter sido aberta antes de a sessão chegar em `preview` (faixa/atalho): aplica a
     // pausa de galeria só agora, sem tocar numa pausa manual (`FLUXO §3.2`).

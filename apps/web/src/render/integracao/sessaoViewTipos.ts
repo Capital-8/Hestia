@@ -72,10 +72,14 @@ export function capturaDoSnapshot(
   return snap.job && snap.state === 'rendering-still'
     ? {
         jobId: snap.job.jobId,
+        kind: snap.job.kind,
         phase: snap.job.phase,
         fraction: snap.job.fraction,
         samplesDone: snap.job.samplesDone,
         totalSamples: snap.job.totalUnits,
+        frame: snap.job.frame,
+        totalFrames: snap.job.totalFrames,
+        paused: snap.job.paused,
         etaMs: snap.job.etaMs,
         stage: snap.job.stage,
         startedAt: snap.job.startedAt,

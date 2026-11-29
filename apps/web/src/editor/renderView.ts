@@ -36,10 +36,15 @@ export interface RenderViewActions {
   enquadrar(): void;
   reporCamera(): void;
   capturar(): void;
-  /** Cancela a captura em andamento (terminal `cancelled`). */
+  /** G-video: dispara geração offline do vídeo configurado nas cenas do projeto. */
+  gerarVideo?(): void;
+  /** Cancela a captura/vídeo em andamento (terminal `cancelled`). */
   cancelarCaptura?(): void;
   /** "Parar e salvar" (W35a): encerra a acumulação e grava com a qualidade atual. */
   pararSalvarCaptura?(): void;
+  /** G-video: pausa/retoma geração offline de vídeo entre quadros. */
+  pausarVideo?(): void;
+  retomarVideo?(): void;
   pausar(): void;
   retomar(): void;
   /** Pausa a prévia pela sessão (motivo `gallery`), sem perder a pausa manual. */
@@ -82,13 +87,17 @@ export interface RenderViewCapacidades {
   webgpu: boolean;
 }
 
-/** Faixa da captura em andamento (W35a): barra, amostras, tempos e botões. */
+/** Faixa da captura em andamento (W35a + G-video): barra, amostras/quadros, tempos e botões. */
 export interface RenderViewCaptureState {
   jobId: string;
+  kind?: 'still' | 'video';
   phase: string;
   fraction: number;
   samplesDone: number | null;
   totalSamples: number | null;
+  frame?: number | null;
+  totalFrames?: number | null;
+  paused?: boolean;
   etaMs: number | null;
   /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` nas amostras. */
   stage: string | null;
@@ -96,9 +105,17 @@ export interface RenderViewCaptureState {
   stopRequested: boolean;
 }
 
+export type RenderScenesStripMode = 'scenes' | 'video';
+
 export interface RenderViewShellState {
   /** Modo galeria (tela cheia dentro da view; W10c em `ui/render/galeria/`). Abrir pausa a prévia. */
   gallery: boolean;
+  /** G-video: faixa inferior de cenas/vídeo aberta (recolhível pela ribbon e lembrada na sessão). */
+  scenesStripOpen: boolean;
+  /** G-video: alterna entre cartões de cenas (`scenes`) e montagem de vídeo (`video`). */
+  scenesStripMode: RenderScenesStripMode;
+  /** G-video: aviso pós-vídeo (ex.: falta ffmpeg -> só PNGs gravados, ou MP4 pronto). */
+  videoNotice: string | null;
   navMode: RenderNavMode;
   paused: boolean;
   state: RenderViewStateId;
@@ -155,8 +172,32 @@ export function capacidadesPadrao(perfil: RenderPerfil = perfilDoHost()): Render
   };
 }
 
+const SCENES_STRIP_STORAGE_KEY = 'hestia.render.scenesStripOpen';
+
+function readScenesStripOpen(): boolean {
+  try {
+    const raw = globalThis.localStorage?.getItem(SCENES_STRIP_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    if (raw === '1' || raw === 'true') return true;
+  } catch {
+    // SSR ou sandbox sem localStorage.
+  }
+  return true;
+}
+
+function writeScenesStripOpen(open: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(SCENES_STRIP_STORAGE_KEY, open ? '1' : '0');
+  } catch {
+    // Ignora falha de quota/sandbox.
+  }
+}
+
 export const useRenderView = create<RenderViewShellState>((set) => ({
   gallery: false,
+  scenesStripOpen: readScenesStripOpen(),
+  scenesStripMode: 'scenes',
+  videoNotice: null,
   navMode: 'livre',
   paused: false,
   state: 'idle',
@@ -172,6 +213,29 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   definir: (patch) => set(patch),
   registrarAcoes: (actions) => set({ actions }),
 }));
+
+/** G-video: recolhe/expande a faixa inferior de cenas/vídeo (estado lembrado na sessão). */
+export function alternarFaixaCenasRender(forceOpen?: boolean): void {
+  const cur = useRenderView.getState();
+  const nextOpen = forceOpen ?? !cur.scenesStripOpen;
+  writeScenesStripOpen(nextOpen);
+  useRenderView.setState({ scenesStripOpen: nextOpen });
+}
+
+/** G-video: alterna entre `scenes` e `video`, expandindo a faixa ao entrar em modo vídeo. */
+export function definirModoFaixaCenasRender(mode: RenderScenesStripMode): void {
+  writeScenesStripOpen(true);
+  useRenderView.setState({ scenesStripOpen: true, scenesStripMode: mode });
+}
+
+/** G-video: pede a geração offline do vídeo. */
+export function gerarVideoRender(): void {
+  useRenderView.getState().actions?.gerarVideo?.();
+}
+
+export function limparAvisoVideoRender(): void {
+  useRenderView.setState({ videoNotice: null });
+}
 
 /** A view Render é a ativa? Exige a aba aberta: fechar a última aba não pode continuar escondendo o editor. */
 export function renderViewAtiva(s: { view: ViewKind; openViews: readonly OpenView[] }): boolean {

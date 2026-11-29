@@ -1,43 +1,108 @@
 /**
  * Diálogo "Componentes opcionais" (`Configurações › Componentes opcionais`): baixa, verifica por
- * SHA-256 e gerencia componentes pesados mantidos fora do instalador principal (ex.: Intel OIDN).
+ * SHA-256 e gerencia pacotes pesados mantidos fora do instalador principal (`oidn` + `ffmpeg`).
  */
 
 import { useEffect, type ReactElement } from 'react';
-import { formatComponentMb, useOptionalComponents } from '../../editor/optionalComponents.ts';
+import {
+  formatComponentMb,
+  useOptionalComponents,
+  type OidnComponentStatus,
+  type OptionalComponentId,
+} from '../../editor/optionalComponents.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Dialog } from './Dialog.tsx';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
-export function OptionalComponentsDialog(): ReactElement {
+interface CardProps {
+  id: OptionalComponentId;
+  dataAttr: string;
+  domPrefix: string;
+  titleKey: 'comp_oidn_name' | 'comp_ffmpeg_name';
+  descKey: 'comp_oidn_desc' | 'comp_ffmpeg_desc';
+  defaultVersion: string;
+  status: OidnComponentStatus;
+  onInstall: () => void;
+  onCancel: () => void;
+  onRemove: () => void;
+}
+
+function ComponentCard(props: CardProps): ReactElement {
+  const { dataAttr, domPrefix, titleKey, descKey, defaultVersion, status, onInstall, onCancel, onRemove } = props;
   const { t, lang } = useT();
+  const statusText = status.busy
+    ? status.phase === 'verifying'
+      ? t('comp_oidn_verifying')
+      : status.phase === 'extracting'
+        ? t('comp_oidn_extracting')
+        : status.totalBytes
+          ? `${t('comp_oidn_downloading')} (${formatComponentMb(status.downloadedBytes, lang)} / ${formatComponentMb(status.totalBytes, lang)})`
+          : `${t('comp_oidn_downloading')} (${formatComponentMb(status.downloadedBytes, lang)})`
+    : status.installed
+      ? `${t('comp_oidn_installed')} · v${status.version ?? defaultVersion}`
+      : status.supported
+        ? t('comp_oidn_not_installed')
+        : t('comp_desktop_only');
+
+  return (
+    <div className="hint" style={{ marginBottom: 10 }} data-component={dataAttr}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <strong>{t(titleKey, { mb: status.sizeEstimateMb })}</strong>
+        <span className="badge">{statusText}</span>
+      </div>
+      <p style={{ margin: '6px 0' }}>{t(descKey)}</p>
+      {status.busy ? (
+        <div style={{ margin: '8px 0' }}>
+          <progress value={status.percent} max={100} style={{ width: '100%' }} />
+        </div>
+      ) : null}
+      {status.error ? (
+        <p role="alert" style={{ color: '#c62828', margin: '6px 0' }}>
+          {status.error}
+        </p>
+      ) : null}
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        {status.busy ? (
+          <button type="button" id={`${domPrefix}-cancel`} className="btn" onClick={onCancel}>
+            {t('comp_btn_cancel')}
+          </button>
+        ) : status.installed ? (
+          <button type="button" id={`${domPrefix}-remove`} className="btn" onClick={onRemove}>
+            {t('comp_btn_remove')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            id={`${domPrefix}-download`}
+            className="btn primary"
+            disabled={!status.supported}
+            onClick={onInstall}
+          >
+            {t('comp_btn_download', { mb: status.sizeEstimateMb })}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function OptionalComponentsDialog(): ReactElement {
+  const { t } = useT();
   const hookOidn = useOptionalComponents((s) => s.oidn);
+  const hookFfmpeg = useOptionalComponents((s) => s.ffmpeg);
   // Em SSR/vitest Node sem DOM, `renderToStaticMarkup` lê `getServerSnapshot` (`getInitialState`) no hook.
   const oidn = typeof document === 'undefined' ? useOptionalComponents.getState().oidn : hookOidn;
+  const ffmpeg = typeof document === 'undefined' ? useOptionalComponents.getState().ffmpeg : hookFfmpeg;
   const refresh = useOptionalComponents((s) => s.refresh);
-  const installOidn = useOptionalComponents((s) => s.installOidn);
-  const cancelOidn = useOptionalComponents((s) => s.cancelOidn);
-  const removeOidn = useOptionalComponents((s) => s.removeOidn);
+  const installComponent = useOptionalComponents((s) => s.installComponent);
+  const cancelComponent = useOptionalComponents((s) => s.cancelComponent);
+  const removeComponent = useOptionalComponents((s) => s.removeComponent);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  const statusText = oidn.busy
-    ? oidn.phase === 'verifying'
-      ? t('comp_oidn_verifying')
-      : oidn.phase === 'extracting'
-        ? t('comp_oidn_extracting')
-        : oidn.totalBytes
-          ? `${t('comp_oidn_downloading')} (${formatComponentMb(oidn.downloadedBytes, lang)} / ${formatComponentMb(oidn.totalBytes, lang)})`
-          : `${t('comp_oidn_downloading')} (${formatComponentMb(oidn.downloadedBytes, lang)})`
-    : oidn.installed
-      ? `${t('comp_oidn_installed')} · v${oidn.version ?? '2.3.3'}`
-      : oidn.supported
-        ? t('comp_oidn_not_installed')
-        : t('comp_desktop_only');
 
   return (
     <Dialog
@@ -54,44 +119,30 @@ export function OptionalComponentsDialog(): ReactElement {
         </>
       }
     >
-      <div className="hint" style={{ marginBottom: 10 }} data-component="intel-oidn">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <strong>{t('comp_oidn_name', { mb: oidn.sizeEstimateMb })}</strong>
-          <span className="badge">{statusText}</span>
-        </div>
-        <p style={{ margin: '6px 0' }}>{t('comp_oidn_desc')}</p>
-        {oidn.busy ? (
-          <div style={{ margin: '8px 0' }}>
-            <progress value={oidn.percent} max={100} style={{ width: '100%' }} />
-          </div>
-        ) : null}
-        {oidn.error ? (
-          <p role="alert" style={{ color: '#c62828', margin: '6px 0' }}>
-            {oidn.error}
-          </p>
-        ) : null}
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          {oidn.busy ? (
-            <button type="button" id="comp-oidn-cancel" className="btn" onClick={() => void cancelOidn()}>
-              {t('comp_btn_cancel')}
-            </button>
-          ) : oidn.installed ? (
-            <button type="button" id="comp-oidn-remove" className="btn" onClick={() => void removeOidn()}>
-              {t('comp_btn_remove')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              id="comp-oidn-download"
-              className="btn primary"
-              disabled={!oidn.supported}
-              onClick={() => void installOidn('hestia')}
-            >
-              {t('comp_btn_download', { mb: oidn.sizeEstimateMb })}
-            </button>
-          )}
-        </div>
-      </div>
+      <ComponentCard
+        id="oidn"
+        dataAttr="intel-oidn"
+        domPrefix="comp-oidn"
+        titleKey="comp_oidn_name"
+        descKey="comp_oidn_desc"
+        defaultVersion="2.3.3"
+        status={oidn}
+        onInstall={() => void installComponent('oidn', 'hestia')}
+        onCancel={() => void cancelComponent('oidn')}
+        onRemove={() => void removeComponent('oidn')}
+      />
+      <ComponentCard
+        id="ffmpeg"
+        dataAttr="ffmpeg"
+        domPrefix="comp-ffmpeg"
+        titleKey="comp_ffmpeg_name"
+        descKey="comp_ffmpeg_desc"
+        defaultVersion="7.1"
+        status={ffmpeg}
+        onInstall={() => void installComponent('ffmpeg', 'hestia')}
+        onCancel={() => void cancelComponent('ffmpeg')}
+        onRemove={() => void removeComponent('ffmpeg')}
+      />
     </Dialog>
   );
 }

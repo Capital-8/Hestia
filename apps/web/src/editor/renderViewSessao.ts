@@ -23,6 +23,7 @@ export interface CascaRenderSalva {
   navMode: RenderNavMode;
   panel: RenderViewPanelState;
   panelSession: RenderViewSessionState;
+  scenesStripOpen?: boolean;
   camera?: RenderCamera;
 }
 
@@ -107,6 +108,7 @@ export function lerCascaRender(): CascaRenderSalva | null {
       navMode: o.navMode === 'fly' ? 'fly' : o.navMode === 'livre' ? 'livre' : o.navMode === 'caminhada' ? 'caminhada' : 'orbit',
       panel,
       panelSession,
+      ...(typeof o.scenesStripOpen === 'boolean' ? { scenesStripOpen: o.scenesStripOpen } : {}),
       ...(camera ? { camera } : {}),
     };
   } catch {

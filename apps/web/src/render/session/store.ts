@@ -12,7 +12,7 @@ import { fechamentoPrecisaConfirmacao, PODE_CAPTURAR } from './machine.ts';
 import { cameraValida, copiarCamera, normalizarCaminhoSaida, rascunhoPadrao } from './helpers.ts';
 import { montarOutputSpec } from './job.ts';
 import { RenderSessionBase, type OpcoesSessaoRender, type PastaSaidaPreparada } from './storeBase.ts';
-import { ErroSessaoRender, falhaDe, type RenderCaptureDraft, type RenderNavMode, type RenderSessionState } from './types.ts';
+import { ErroSessaoRender, falhaDe, type RenderCaptureDraft, type RenderNavMode, type RenderSessionState, type VideoDraftSpec } from './types.ts';
 
 export { PAUSA_OCULTA_MS } from './controlePausas.ts';
 export { INTERVALO_CAMERA_MS } from './cameraSender.ts';
@@ -193,9 +193,35 @@ export class RenderSessionStore extends RenderSessionBase {
       return this.rejeitarCaptura(falhaDe(erro, 'job'));
     }
     this.captureDraft = rascunho;
+    this.videoDraft = null;
     if (this.erro?.scope === 'job' && this.estadoAtual !== 'error') this.erro = null;
     void this.aplicarEvento({ tipo: 'still-pedido' });
     return this.controle.jobAtual()?.jobId ?? null;
+  }
+
+  /** G-video: inicia geração offline de sequência PNG (`render.video.request`). */
+  iniciarVideo(spec: VideoDraftSpec): string | null {
+    if (!PODE_CAPTURAR.has(this.estadoAtual) || this.controle.jobAtual()) return null;
+    if (spec.output.dir !== undefined) {
+      const normalizado = normalizarCaminhoSaida(spec.output.dir);
+      if (!normalizado) return this.recusarPastaSaida(`pasta de saída precisa ser absoluta e sem '..' acima da raiz: ${spec.output.dir}`);
+      if (!this.pastaSaidaPermitida(normalizado)) {
+        return this.recusarPastaSaida(`pasta de saída fora das raízes da sessão: ${normalizado}`);
+      }
+      spec = { ...spec, output: { ...spec.output, dir: normalizado } };
+    }
+    this.videoDraft = spec;
+    if (this.erro?.scope === 'job' && this.estadoAtual !== 'error') this.erro = null;
+    void this.aplicarEvento({ tipo: 'still-pedido' });
+    return this.controle.jobAtual()?.jobId ?? null;
+  }
+
+  pausarJob(): void {
+    this.controle.pausar();
+  }
+
+  retomarJob(): void {
+    this.controle.retomar();
   }
 
   private recusarPastaSaida(mensagem: string): null {

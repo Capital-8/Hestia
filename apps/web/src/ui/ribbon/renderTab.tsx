@@ -7,9 +7,11 @@
 import type { ReactElement } from 'react';
 import { t, useT, type Lang } from '../../editor/i18n.ts';
 import {
+  alternarFaixaCenasRender,
   alternarGaleriaRender,
   alternarPausaRender,
   capturarRender,
+  definirModoFaixaCenasRender,
   definirModoRender,
   enquadrarRender,
   reporCameraRender,
@@ -54,6 +56,8 @@ export function RenderRibbonPanels(): ReactElement {
   const navMode = useRenderView((s) => s.navMode);
   const paused = useRenderView((s) => s.paused);
   const gallery = useRenderView((s) => s.gallery);
+  const scenesStripOpen = useRenderView((s) => s.scenesStripOpen);
+  const scenesStripMode = useRenderView((s) => s.scenesStripMode);
   const backend = useRenderView((s) => s.backend);
   const state = useRenderView((s) => s.state);
   const capturaBloqueada = backend !== 'ready'
@@ -95,9 +99,15 @@ export function RenderRibbonPanels(): ReactElement {
               <Icon name="cube" size={16} />
               <em className="rb-v2">{tr('rv_badge_v2')}</em>
             </button>
-            <button type="button" className="rb-btn rb-small rb-iconly rb-soon" disabled title={`${tr('rv_capture_video')} — ${tr('rv_badge_v2')}`} aria-label={`${tr('rv_capture_video')} (${tr('rv_badge_v2')})`}>
+            <button
+              type="button"
+              className={`rb-btn rb-small rb-iconly${scenesStripOpen && scenesStripMode === 'video' ? ' on' : ''}`}
+              aria-pressed={scenesStripOpen && scenesStripMode === 'video'}
+              title={tr('rv_video_mode')}
+              aria-label={tr('rv_capture_video')}
+              onClick={() => definirModoFaixaCenasRender('video')}
+            >
               <Icon name="play" size={16} />
-              <em className="rb-v2">{tr('rv_badge_v2')}</em>
             </button>
           </div>
         </div>
@@ -105,10 +115,24 @@ export function RenderRibbonPanels(): ReactElement {
       </div>
 
       <div className="rb-panel" role="group" aria-label={tr('rv_ribbon_gallery')}>
-        <button type="button" className={`rb-btn rb-large${gallery ? ' on' : ''}`} aria-pressed={gallery} title={tr('rv_gallery_open')} aria-label={tr('rv_gallery_open')} onClick={abrirGaleriaDaFaixa}>
-          <Icon name="sheet" size={28} />
-          <span className="rb-lbl">{tr('rv_ribbon_gallery')}</span>
-        </button>
+        <div className="rb-cols">
+          <button type="button" className={`rb-btn rb-large${gallery ? ' on' : ''}`} aria-pressed={gallery} title={tr('rv_gallery_open')} aria-label={tr('rv_gallery_open')} onClick={abrirGaleriaDaFaixa}>
+            <Icon name="sheet" size={28} />
+            <span className="rb-lbl">{tr('rv_ribbon_gallery')}</span>
+          </button>
+          <div className="rb-stack">
+            <button
+              type="button"
+              className={`rb-btn rb-small rb-iconly${scenesStripOpen ? ' on' : ''}`}
+              aria-pressed={scenesStripOpen}
+              title={tr('rv_scenes_strip_toggle')}
+              aria-label={tr('rv_scenes_strip_toggle')}
+              onClick={() => alternarFaixaCenasRender()}
+            >
+              <Icon name="render" size={16} />
+            </button>
+          </div>
+        </div>
         <div className="rb-title">{tr('rv_ribbon_gallery')}</div>
       </div>
 

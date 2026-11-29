@@ -94,6 +94,7 @@ export class RenderSessionBase {
   protected etapa: RenderPrepareStep | null = null;
   protected backendInfo: RenderBackendInfo = { estado: 'ausente', protocolo: null, contrato: null, previa: null };
   protected captureDraft: RenderCaptureDraft = rascunhoPadrao();
+  protected videoDraft: import('./types.ts').VideoDraftSpec | null = null;
   /** Raízes canonicalizadas do `welcome.render.outputRoots` (R1); a troca de pasta confere aqui. */
   protected outputRoots: string[] = [];
   protected frames = 0;
@@ -393,6 +394,22 @@ export class RenderSessionBase {
     const cena = this.canal.cenaAtual();
     const settings = this.settings;
     if (!cena || !settings || !this.settingsHash) return;
+    if (this.videoDraft !== null) {
+      const spec = this.videoDraft;
+      this.videoDraft = null;
+      this.controle.iniciarVideo({
+        sceneRevision: cena.revision,
+        cameraRev: Math.max(this.cameraRev, 1),
+        settingsRev: Math.max(this.settingsRev, 1),
+        settingsHash: this.settingsHash,
+        camera: copiarCamera(this.camera),
+        settings,
+        path: spec.path,
+        output: spec.output,
+        deadlineMs: spec.deadlineMs,
+      });
+      return;
+    }
     let output: ReturnType<typeof montarOutputSpec>;
     try {
       output = montarOutputSpec(this.captureDraft, this.perfil);

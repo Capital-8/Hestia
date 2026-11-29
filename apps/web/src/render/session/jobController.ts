@@ -8,8 +8,8 @@
 
 import type { JobProgressMsg, RenderCamera } from '@hestia/plugin-api';
 import type { RelogioSessao } from './boot.ts';
-import { conferirDone, montarPedidoStill, RastreadorProgresso, JOB_DEADLINE_PADRAO_MS } from './job.ts';
-import { falhaDe, falhaDeJob, type RenderFailure, type RenderJob, type StillPins, type StillResult } from './types.ts';
+import { conferirDone, montarPedidoStill, montarPedidoVideo, RastreadorProgresso, JOB_DEADLINE_PADRAO_MS } from './job.ts';
+import { falhaDe, falhaDeJob, type RenderFailure, type RenderJob, type StillPins, type StillResult, type VideoPins } from './types.ts';
 
 /** Margem local sobre o `deadlineMs` pedido ao backend (o watchdog não preempta o backend). */
 export const MARGEM_TIMEOUT_JOB_MS = 10_000;
@@ -19,6 +19,10 @@ export const CANCELAMENTO_SEGURO_MS = 8_000;
 export const PARAR_SALVAR_SEGURO_MS = 8_000;
 
 export interface PinsDoJob extends Omit<StillPins, 'settingsHash'> {
+  settingsHash: string;
+}
+
+export interface PinsDoVideo extends Omit<VideoPins, 'settingsHash'> {
   settingsHash: string;
 }
 
@@ -84,6 +88,9 @@ export class ControladorStill {
         doneUnits: null,
         totalUnits: null,
         stage: null,
+        frame: null,
+        totalFrames: null,
+        paused: false,
         accepted: false,
         cancelRequested: false,
         stopRequested: false,
@@ -103,6 +110,83 @@ export class ControladorStill {
       this.acoes.aoFalhar(falhaDe(erro, 'job', jobId));
       return null;
     }
+  }
+
+  /** Inicia pedido de vídeo offline (`render.video.request`, `G-video`). */
+  iniciarVideo(pins: PinsDoVideo): string | null {
+    const jobId = (this.acoes.criarJobId ?? ((agora, sequencia) => `video-${agora.toString(36)}-${sequencia.toString(36)}`))(
+      this.acoes.relogio.agora(),
+      (this.sequencia += 1),
+    );
+    try {
+      const pedido = montarPedidoVideo(jobId, pins, this.acoes.perfil);
+      this.ultimoCancelado = null;
+      this.job = {
+        jobId,
+        kind: 'video',
+        sceneRevision: pins.sceneRevision,
+        cameraRev: pins.cameraRev,
+        settingsRev: pins.settingsRev,
+        settingsHash: pins.settingsHash,
+        camera: copiarCamera(pins.camera),
+        output: {
+          ...(pins.output.dir ? { dir: pins.output.dir } : {}),
+          basename: pins.output.basename,
+          width: pins.output.width,
+          height: pins.output.height,
+          formats: ['png'],
+          samples: pins.path.samplesPerFrame ?? 16,
+          alpha: false,
+          layers: [],
+          layerFormat: 'exr',
+          objectIdMap: false,
+        },
+        phase: 'queued',
+        fraction: 0,
+        etaMs: null,
+        samplesDone: null,
+        doneUnits: null,
+        totalUnits: null,
+        stage: null,
+        frame: 0,
+        totalFrames: Math.max(1, Math.round(pins.path.durationSeconds * pins.path.fps)),
+        paused: false,
+        accepted: false,
+        cancelRequested: false,
+        stopRequested: false,
+        terminal: null,
+        startedAt: this.acoes.relogio.agora(),
+        deadlineMs: pins.deadlineMs ?? 1_800_000,
+        estimatedMs: null,
+      };
+      this.rastreador = new RastreadorProgresso();
+      this.agendarWatchdog();
+      this.acoes.enviar(pedido as unknown as Record<string, unknown>);
+      this.acoes.notificar();
+      return jobId;
+    } catch (erro) {
+      this.job = null;
+      this.rastreador = null;
+      this.acoes.aoFalhar(falhaDe(erro, 'job', jobId));
+      return null;
+    }
+  }
+
+  /** Pausa ou retoma um job de vídeo em execução (`render.job.pause` / `render.job.resume`). */
+  pausar(): void {
+    const job = this.job;
+    if (!job || job.terminal || job.paused || job.cancelRequested) return;
+    job.paused = true;
+    this.acoes.enviar({ t: 'render.job.pause', jobId: job.jobId });
+    this.acoes.notificar();
+  }
+
+  retomar(): void {
+    const job = this.job;
+    if (!job || job.terminal || !job.paused || job.cancelRequested) return;
+    job.paused = false;
+    this.acoes.enviar({ t: 'render.job.resume', jobId: job.jobId });
+    this.acoes.notificar();
   }
 
   /** Cancelamento idempotente; a UI só considera concluído no terminal (`FLUXO §3.5`). */
@@ -172,6 +256,8 @@ export class ControladorStill {
     job.doneUnits = visivel.doneUnits;
     job.totalUnits = visivel.totalUnits;
     job.stage = visivel.stage;
+    job.frame = visivel.frame;
+    job.totalFrames = visivel.totalFrames;
     this.acoes.notificar();
   }
 

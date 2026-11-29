@@ -783,15 +783,372 @@
   color: var(--panel);
 }
 
-/* Cenas salvas (câmera + céu): lista recolhível sobre o palco. */
-.rv-cenas { position: absolute; top: 8px; left: 8px; z-index: 5; max-width: 340px; max-height: 60%; overflow: auto;
-  background: var(--panel-bg, rgba(20, 22, 26, 0.88)); color: var(--panel-fg, #eee); border-radius: 8px; padding: 6px; font-size: 12px; }
-.rv-cenas-cab { display: flex; gap: 6px; justify-content: space-between; }
-.rv-cenas-lista { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.rv-cenas-item { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
-.rv-cenas-ir { flex: 1 1 100%; display: grid; grid-template-columns: auto 1fr; gap: 0 6px; text-align: left; background: transparent; color: inherit; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 4px 6px; cursor: pointer; }
-.rv-cenas-ir:hover { background: rgba(255,255,255,0.08); }
-.rv-cenas-slot { grid-row: span 2; font-weight: 700; opacity: 0.7; }
-.rv-cenas-nome { font-weight: 600; }
-.rv-cenas-quando { opacity: 0.75; font-size: 11px; }
-.rv-cenas-vazia { opacity: 0.7; padding: 4px; }
+/* Cenas salvas e Modo vídeo (G-video): faixa recolhível acoplada na base do palco (não sobrepõe HUD/"i"). */
+.rv-cenas-strip {
+  flex-shrink: 0;
+  background: var(--panel, rgba(20, 22, 26, 0.96));
+  color: var(--fg, #eee);
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rv-cenas-strip-collapsed {
+  padding: 4px 10px;
+}
+.rv-cenas-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rv-cenas-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rv-cenas-tab {
+  background: transparent;
+  color: var(--fg, #eee);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rv-cenas-tab.on {
+  background: var(--accent, #2f6feb);
+  border-color: var(--accent, #2f6feb);
+  color: #fff;
+}
+.rv-cenas-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rv-cenas-smooth {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  opacity: 0.9;
+  cursor: pointer;
+}
+.rv-cenas-btn {
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.18));
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.rv-cenas-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+.rv-cenas-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.rv-cenas-btn-primary {
+  background: var(--accent, #2f6feb);
+  border-color: var(--accent, #2f6feb);
+  color: #fff;
+  font-weight: 600;
+}
+.rv-cenas-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.rv-cenas-track {
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+.rv-cenas-add-item {
+  flex: 0 0 auto;
+  display: flex;
+}
+.rv-cenas-add-card {
+  width: 112px;
+  min-height: 102px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  border: 1px dashed var(--border, rgba(255, 255, 255, 0.25));
+  border-radius: 6px;
+  padding: 6px;
+  font-size: 11px;
+  text-align: center;
+  cursor: pointer;
+}
+.rv-cenas-add-card:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+.rv-cenas-add-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.rv-cenas-add-plus {
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 700;
+}
+.rv-cenas-card {
+  position: relative;
+  flex: 0 0 144px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+  border-radius: 6px;
+  overflow: visible;
+}
+.rv-cenas-card.dragging {
+  opacity: 0.55;
+  border-color: var(--accent, #2f6feb);
+}
+.rv-cenas-ir {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px;
+  cursor: pointer;
+}
+.rv-cenas-ir:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.rv-cenas-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #141820;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rv-cenas-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.rv-cenas-thumb-empty {
+  font-size: 14px;
+  opacity: 0.45;
+}
+.rv-cenas-slot {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.rv-cenas-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: 18px;
+}
+.rv-cenas-nome {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rv-cenas-quando {
+  opacity: 0.72;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rv-cenas-more {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.rv-cenas-more:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--border, rgba(255, 255, 255, 0.18));
+}
+.rv-cenas-menu {
+  position: absolute;
+  right: 2px;
+  bottom: calc(100% + 4px);
+  z-index: 20;
+  min-width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--panel, #181c24);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.rv-cenas-menu button {
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.rv-cenas-menu button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.rv-cenas-vazia {
+  opacity: 0.7;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+}
+
+/* Modo vídeo (G-video). */
+.rv-video-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rv-video-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.rv-video-transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rv-video-scrubber {
+  flex: 1 1 180px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+.rv-video-scrubber input[type="range"] {
+  flex: 1;
+}
+.rv-video-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+.rv-video-output {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rv-video-name-input {
+  width: 112px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-size: 11px;
+}
+.rv-video-select {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+  background: var(--panel, #181c24);
+  color: inherit;
+  font-size: 11px;
+}
+.rv-video-ffmpeg-warn,
+.rv-video-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 11px;
+}
+.rv-video-clips {
+  gap: 8px;
+}
+.rv-video-clip {
+  flex: 0 0 184px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+}
+.rv-video-clip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.rv-video-clip-idx {
+  font-weight: 700;
+  opacity: 0.75;
+}
+.rv-video-clip-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  font-size: 11px;
+}
+.rv-video-clip-fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.rv-video-clip-fields input[type="number"],
+.rv-video-clip-fields select {
+  width: 86px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+  background: var(--panel, #181c24);
+  color: inherit;
+  font-size: 11px;
+}

@@ -107,6 +107,9 @@ export interface RenderStageAcoes {
   /** W35a: faixa da captura em andamento. */
   aoCancelarCaptura?: () => void;
   aoPararSalvar?: () => void;
+  /** G-video: pausa/retoma geração offline do vídeo. */
+  aoPausarVideo?: () => void;
+  aoRetomarVideo?: () => void;
 }
 
 /** Fábrica da entrada de câmera (F1.12); injetável em teste. */
@@ -623,6 +626,8 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
           captura={captura}
           onCancel={acoes?.aoCancelarCaptura ?? (() => undefined)}
           onStopAndSave={acoes?.aoPararSalvar ?? (() => undefined)}
+          onPauseVideo={acoes?.aoPausarVideo}
+          onResumeVideo={acoes?.aoRetomarVideo}
         />
       ) : null}
       {avisoCeu ? (
