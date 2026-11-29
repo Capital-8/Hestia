@@ -15,8 +15,12 @@ import { GRAPHICS_CATEGORIES, type GraphicsCategory, type Id, type View3DSetting
  * e os componentes da biblioteca. Ausente o estado, nada é filtrado (a saída é idêntica à anterior à A5).
  */
 
-/** Categoria gráfica em que o 3D desenha móveis e componentes (a chave de `view.overrides` que os esconde). */
-export const CATEGORIA_DE_BLOCO: GraphicsCategory = 'generic';
+/**
+ * Categoria gráfica dos móveis e componentes arquitetônicos (a chave de `view.overrides` que os esconde). É a mesma que
+ * `categoriaDoElemento` dá a `furniture` e a `component`, e a que a `ModelScene` testa com `shown('component')`. Antes
+ * era `generic` (categoria de CAD importado): desligar `generic` sumia com os blocos no render, mas não no 3D.
+ */
+export const CATEGORIA_DE_BLOCO: GraphicsCategory = 'component';
 
 /** Estado de visibilidade de uma vista, o mínimo que o 3D usa para decidir o que desenhar. */
 export interface EstadoDaVista {

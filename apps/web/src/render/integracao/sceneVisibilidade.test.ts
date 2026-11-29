@@ -4,7 +4,7 @@
  * Prova sobre o projeto da cozinha do OURO (`sceneOuro.test.ts`): a fixture é repetida aqui de propósito (importar um
  * arquivo de teste registraria os `describe` dele duas vezes). Cobre:
  *  - a regra única `blocoVisivel` (valores literais);
- *  - a exportação em si: ocultar um móvel por id, desligar a categoria dos móveis (a `generic` do 3D), nível fora da
+ *  - a exportação em si: ocultar um móvel por id, desligar a categoria dos móveis (`component`, a do 3D), nível fora da
  *    vista, reexibir (volta idêntica à original) e estado ausente (saída idêntica à de antes da A5);
  *  - a paridade com o 3D: o conjunto de móveis que a `ModelScene` desenha com `hidden` é o que `blocoVisivel` deixa passar;
  *  - componente da biblioteca (família) com a mesma regra, e o estado que chega ao render (`estadoDaVistaDeRender`).
@@ -177,7 +177,7 @@ describe('A5 — regra única `blocoVisivel`', () => {
     expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, {})).toBe(true);
     expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, { ocultos: new Set(['m1']) })).toBe(false);
     expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, { ocultos: new Set(['m2']) })).toBe(true);
-    expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, { categoriasOcultas: new Set(['generic']) })).toBe(false);
+    expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, { categoriasOcultas: new Set(['component']) })).toBe(false);
     expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, { categoriasOcultas: new Set(['wall']) })).toBe(true);
     expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, { niveisVisiveis: new Set(['lv_1']) })).toBe(false);
     expect(blocoVisivel({ id: 'm1', levelId: 'lv_0' }, { niveisVisiveis: new Set(['lv_0']) })).toBe(true);
@@ -226,8 +226,8 @@ describe('A5 — cozinha do ouro: blocos respeitam a vista', () => {
     expect(c.textures).toEqual(base.textures);
   });
 
-  it('categoria dos móveis (a `generic` do 3D) desligada: nenhuma entidade de bloco; o resto fica', () => {
-    const c = buildSceneContent(p, cenaDe(p).scene, SEM_PROCEDURAIS, {}, {}, { categoriasOcultas: new Set(['generic']) });
+  it('categoria dos móveis (`component`, a do 3D) desligada: nenhuma entidade de bloco; o resto fica', () => {
+    const c = buildSceneContent(p, cenaDe(p).scene, SEM_PROCEDURAIS, {}, {}, { categoriasOcultas: new Set(['component']) });
     expect(idsDeBlocos(c)).toEqual([]);
     expect(c.entities).toEqual(base.entities.filter((e) => e.kind !== 'furniture'));
     expect(c.entities).toHaveLength(base.entities.length - 13);
@@ -284,12 +284,12 @@ describe('A5 — paridade com o 3D (mesma decisão, não uma segunda regra)', ()
     expect(idsDesenhadosNo3D(cenaDe(p, new Set(['arm1', 'arm2', 'arm3', 'sofa1'])))).toEqual([]);
   });
 
-  it('categoria `generic` desligada nos gráficos: o 3D não desenha móvel nenhum', () => {
+  it('categoria `component` desligada nos gráficos: o 3D não desenha móvel nenhum', () => {
     const p = cozinha();
     const overrides = view3dOf(p).overrides;
-    p.view3d = { ...view3dOf(p), overrides: { ...overrides, generic: { ...overrides.generic, visible: false } } };
+    p.view3d = { ...view3dOf(p), overrides: { ...overrides, component: { ...overrides.component, visible: false } } };
     expect(idsDesenhadosNo3D(cenaDe(p))).toEqual([]);
-    expect(categoriasOcultasDe(view3dOf(p)).has('generic')).toBe(true);
+    expect(categoriasOcultasDe(view3dOf(p)).has('component')).toBe(true);
   });
 });
 
@@ -306,7 +306,7 @@ describe('A5 — componente da biblioteca (família) respeita a mesma regra', ()
   it('oculto por id, categoria desligada e nível fora da vista: entidade ausente; o outro componente fica', () => {
     const oculto = buildSceneContent(p, cenaDe(p).scene, SEM_PROCEDURAIS, {}, {}, { ocultos: new Set(['c1']) });
     expect(oculto.entities.map((e) => e.id)).toEqual(['c2']);
-    expect(buildSceneContent(p, cenaDe(p).scene, SEM_PROCEDURAIS, {}, {}, { categoriasOcultas: new Set(['generic']) }).entities).toEqual([]);
+    expect(buildSceneContent(p, cenaDe(p).scene, SEM_PROCEDURAIS, {}, {}, { categoriasOcultas: new Set(['component']) }).entities).toEqual([]);
     expect(buildSceneContent(p, cenaDe(p).scene, SEM_PROCEDURAIS, {}, {}, { niveisVisiveis: new Set(['lv_1']) }).entities).toEqual([]);
     // Reexibir volta à saída original.
     expect(buildSceneContent(p, cenaDe(p).scene, SEM_PROCEDURAIS, {}, {}, { ocultos: new Set() })).toEqual(base);
