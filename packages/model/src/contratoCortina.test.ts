@@ -58,6 +58,10 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/io/src/ifc/ifcExport.ts',
   'packages/io/src/ifc/ifcQuantities.ts',
   'packages/model/src/queries.ts',
+  // Material ao vivo (G-materiais): aplicar o material e contar seu uso percorrem as camadas dos tipos (só `materialId`,
+  // sem depender de espessura); revisado na mescla da pilha do Gemini.
+  'packages/model/src/materialAplicar.ts',
+  'packages/model/src/materialUso.ts',
   'packages/render/src/model3d/x1Medida.ts', // harness de medição do X1 (só usado por testes)
   'packages/render/src/plan/tags.ts',
   'tests/ifc-export/canonical.ts',

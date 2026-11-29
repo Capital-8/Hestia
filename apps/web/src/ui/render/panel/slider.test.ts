@@ -264,7 +264,10 @@ describe('W34 — markup do campo e das seções', () => {
   });
 
   it('as seções com faixa renderizam trilho; hora/data/coordenadas mantêm o campo atual', () => {
-    const markup = html();
+    // O painel é dividido em abas: junta o markup das abas que trazem as seções conferidas.
+    const markup = (['quality', 'sky', 'output'] as const)
+      .map((activeTab) => html({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab, openSections: [] } }))
+      .join('');
     for (const id of [
       'rp-width',
       'rp-exposure-ev',

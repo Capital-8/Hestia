@@ -44,7 +44,7 @@ describe('Project.render.views', () => {
 
   it('entrada inválida não é aproximada: o comando recusa e nada muda', () => {
     const s = new ProjectStore(createEmptyProject());
-    expect(() => s.exec(setViews([{ ...VISTA, slot: 10 as RenderSavedView['slot'] }]))).toThrow(/inválida/);
+    expect(() => s.exec(setViews([{ ...VISTA, slot: 25 as RenderSavedView['slot'] }]))).toThrow(/inválida/);
     expect(renderOf(s.project).views).toBeUndefined();
   });
 });

@@ -365,12 +365,12 @@ describe('B2 — forma obrigatória por mensagem', () => {
     }
   });
 
-  it('panorama/vídeo são unknown_type (F5), como o MessageKind do Rust', () => {
+  it('panorama é unknown_type (F5), como o MessageKind do Rust; vídeo (G-video) é tipo conhecido e mal formado é bad_request', () => {
     const frames = errorCaseFrames();
-    for (const name of ['panoramaRequest', 'videoRequest']) {
-      const result = decodeRenderFrame(frames[name]!);
-      expect(result.ok ? null : result.code, name).toBe('unknown_type');
-    }
+    const panorama = decodeRenderFrame(frames['panoramaRequest']!);
+    expect(panorama.ok ? null : panorama.code, 'panoramaRequest').toBe('unknown_type');
+    const video = decodeRenderFrame(frames['videoRequest']!);
+    expect(video.ok ? null : video.code, 'videoRequest').toBe('bad_request');
   });
 });
 

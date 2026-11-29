@@ -128,7 +128,7 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
     session: { ...DEFAULT_PANEL_SESSION },
     status: { state: 'preview', backend: 'ready', message: 'ok' },
     capabilities: { limits: RENDER_DESKTOP_LIMITS, formats: ['png'], outputDir: false },
-    ui: { ...DEFAULT_PANEL_UI, advanced: true, openSections: ['quality', 'output'] },
+    ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'output', openSections: ['quality', 'output'] },
     onProject: vi.fn(),
     onSession: vi.fn(),
     onPreview: vi.fn(),
@@ -173,7 +173,12 @@ describe('T-V1-051 — feature não anunciada fica desabilitada com motivo', () 
   });
 
   it('só seções da fase atual ficam habilitadas; as demais trazem motivo e fase', () => {
-    const markup = renderToStaticMarkup(createElement(RenderPanel, props()));
+    // O painel é dividido em abas: junta o markup das abas que trazem as seções conferidas.
+    const markup = (['quality', 'sky', 'lighting', 'output'] as const)
+      .map((activeTab) =>
+        renderToStaticMarkup(createElement(RenderPanel, props({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab, openSections: [] } }))),
+      )
+      .join('');
     expect(markup).toContain('data-section="quality" data-enabled="true"');
     expect(markup).toContain('data-section="output" data-enabled="true"');
     expect(markup).toContain('data-section="shadows" data-enabled="true"');
