@@ -148,7 +148,7 @@ function SecaoFechar(): ReactElement {
   );
 }
 
-function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm, espMm }: { vao: Vao; pai: Vao | null; extensaoXMm: number; extensaoZMm: number; espMm: number }): ReactElement {
+function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm, espMm, baseMm }: { vao: Vao; pai: Vao | null; extensaoXMm: number; extensaoZMm: number; espMm: number; baseMm: number }): ReactElement {
   const { t } = useT();
   const preenchimento = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum' ? vao.preenchimento : null;
   const extensaoDiv = vao.divisao?.eixo === 'x' ? extensaoXMm : extensaoZMm;
@@ -172,7 +172,7 @@ function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm, espMm }: { va
           <div className="fam-cx-sub">{vao.divisao.eixo === 'z' ? t('famf_prateleiras') : t('famf_divisorias')}</div>
           {vao.divisao.itens.map((item, idx) => (
             <EditorItemDivisao key={item.id} vaoId={vao.id} indice={idx} itens={vao.divisao!.itens} eixo={vao.divisao!.eixo}
-              spanMm={extensaoDiv} espMm={espMm} />
+              spanMm={extensaoDiv} espMm={espMm} baseMm={baseMm} />
           ))}
           <div className="fam-cx-acoes-lin">
             <button type="button" className="fam-bt" onClick={() => executarPeca('Remover divisão do vão', (f) => removerDivisao(f, vao.id))}>{t('famf_remover_divisao')}</button>
@@ -212,6 +212,8 @@ export function FamiliaCaixariaPainel(): ReactElement {
   const vr = vaoSel !== null ? vaosResolvidos.find((v) => v.id === vaoSel) : undefined;
   const extensaoXMm = vr ? Math.max(10, Math.round((vr.max[0] - vr.min[0]) * 1000)) : 800;
   const extensaoZMm = vr ? Math.max(10, Math.round((vr.max[2] - vr.min[2]) * 1000)) : 700;
+  /** Início do vão acima do chão (mm): a cota "do chão" soma isto ao espaço medido do fundo do vão. */
+  const baseMm = vr ? Math.round(vr.min[2] * 1000 * 10) / 10 : 0;
   const espBruta = res.env['esp'];
   const espMm = typeof espBruta === 'number' && Number.isFinite(espBruta) && espBruta > 0 ? espBruta : 18;
 
@@ -226,7 +228,7 @@ export function FamiliaCaixariaPainel(): ReactElement {
       </details>
       <SecaoFechar />
       {achado ? (
-        <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} espMm={espMm} />
+        <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} espMm={espMm} baseMm={baseMm} />
       ) : (
         <>
           <div className="fam-hint">{t('famf_espaco_dica')}</div>

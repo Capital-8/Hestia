@@ -65,6 +65,8 @@ export class VisualizadorFamilia {
   private selecionada: number | null = null;
   /** Peças realçadas como grupo (módulo aninhado selecionado), além da `selecionada`. */
   private grupoRealce: ReadonlySet<number> = new Set();
+  /** Peças com alerta de geometria (fora do móvel ou atravessando outra): brilho vermelho no 3D. */
+  private alertaPecas: ReadonlySet<number> = new Set();
   private modoInteracao: ModoInteracao3DFamilia = 'selecionar';
   private fatorExplosao = 0;
   private opacidade = 1;
@@ -152,6 +154,14 @@ export class VisualizadorFamilia {
   }
 
   /** Realça um grupo de peças (índices da lista de `definirPecas`) com o mesmo aspecto da seleção; peças ocultas não entram. `[]` limpa. */
+  /** Destaca em vermelho as peças com alerta de geometria (índices na ordem de `definirPecas`). Vazio limpa. */
+  definirAlertaPecas(indices: readonly number[]): void {
+    if (this.destruido) return;
+    this.alertaPecas = conjuntoDoRealce(indices, this.visuais.length);
+    this.aplicarSelecao();
+    this.agendarDesenho();
+  }
+
   definirRealceGrupo(indices: readonly number[]): void {
     if (this.destruido) return;
     this.grupoRealce = conjuntoDoRealce(indices, this.visuais.length);
@@ -384,9 +394,10 @@ export class VisualizadorFamilia {
   private aplicarSelecao(): void {
     this.visuais.forEach((visual, indice) => {
       const ativa = indice === this.selecionada || (this.grupoRealce.has(indice) && visual.mesh.visible);
-      visual.arestas.visible = ativa && visual.mesh.visible;
-      visual.material.emissive.setHex(ativa ? 0x0e2a4a : 0x000000);
-      visual.material.emissiveIntensity = ativa ? 0.5 : 0;
+      const alerta = this.alertaPecas.has(indice) && visual.mesh.visible;
+      visual.arestas.visible = (ativa || alerta) && visual.mesh.visible;
+      visual.material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0x000000);
+      visual.material.emissiveIntensity = alerta ? 0.8 : ativa ? 0.5 : 0;
       for (const marcador of visual.marcadores) marcador.visible = marcadoresVisiveis(this.detalhe, ativa);
     });
   }

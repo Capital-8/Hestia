@@ -1,8 +1,9 @@
+import { caixasDeResolucao, tamanhoTotalDasCaixas } from '@hestia/engine';
 import { definirMedidaFinal, faixaDaMedida } from '@hestia/model';
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { medidasPadraoDe } from './familiaMedidasPadrao.ts';
-import { useFamilia } from './familiaStore.ts';
+import { useFamilia, useResolucao } from './familiaStore.ts';
 
 /** Medidas finais (L, A, P): o `padrao` que o módulo tem ao ser inserido. Cada edição confirmada é um passo de desfazer. */
 
@@ -57,11 +58,15 @@ function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): R
 }
 
 export function FamiliaMedidasFinais(): ReactElement | null {
+  const { t } = useT();
   const temMedidas = useFamilia((s) => CAMPOS.some(([id]) => faixaDaMedida(s.historico.atual, id) !== null));
+  const res = useResolucao();
+  const total = useMemo(() => tamanhoTotalDasCaixas(caixasDeResolucao(res.pecas)), [res.pecas]);
   if (!temMedidas) return null;
   return (
     <div className="fam-grp"><div className="fam-gh">Medidas finais</div>
       {CAMPOS.map(([id, rotulo]) => <CampoMedida key={id} id={id} rotulo={rotulo} />)}
+      {total !== null && <div className="fam-hint">{t('famf_tamanho_total', { l: Math.round(total.x), a: Math.round(total.z), p: Math.round(total.y) })}</div>}
       <div className="fam-hint">Estas medidas são as do módulo ao inserir</div>
     </div>
   );
