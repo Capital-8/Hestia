@@ -1,5 +1,6 @@
 import {
   definirTipoNoVao,
+  portasNoVao,
   preencherVao,
   sincronizarCaixaria,
   tipoDeFrenteDoModo,
@@ -26,6 +27,13 @@ export function tratarCliquePortaGavetas(clique: CliqueVao3D, env: Record<string
   const s = useFamilia.getState();
   if (temFrentesNaFamilia(s.familia())) {
     tratarCliqueComFrentes(clique, env, modo);
+    return;
+  }
+  if (modo === 'porta' && s.estiloPorta === 'giro_n') {
+    const erro = executarPeca(`Inserir ${s.nPortas} portas no espaço`, (f) =>
+      portasNoVao(f, clique.vaoId, s.nPortas, s.montagemFrente),
+    );
+    if (erro === null) s.set({ vaoSel: clique.vaoId });
     return;
   }
   if (modo === 'porta') {

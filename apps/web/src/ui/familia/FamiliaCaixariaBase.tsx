@@ -3,6 +3,7 @@ import {
   alturaPermitidaDoPe,
   cargaTotalKg,
   configDePes,
+  passosParaQuantidadeDePes,
   definirTampoCaixaria,
   definirTamponamentosCaixaria,
   type Caixaria,
@@ -16,8 +17,8 @@ import {
   type TampoCaixa,
   type TamponamentoCaixa,
 } from '@hestia/model';
-import type { ModoInteracao3DFamilia } from '@hestia/render';
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
 import { avisoAlturaPes, comprimentoDaSapata, contagemDePes, itensDePesDoCatalogo, resumoDoPe } from './familiaBasePes.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -36,14 +37,9 @@ const ALTURA_INICIAL_RODAPE: Record<RodapeCaixa['tipo'], number> = { nenhum: 0, 
 const SENTIDOS_SAPATA: Array<[NonNullable<RodapeCaixa['sapataSentido']>, string]> = [['largura', 'Largura'], ['profundidade', 'Profundidade']];
 const LADOS_SAPATA_UI: Array<[LadoSapata, string]> = [['frente', 'Frente'], ['fundo', 'Fundo'], ['esquerda', 'Esquerda'], ['direita', 'Direita']];
 export const FUNDOS: Array<[FundoCaixa['tipo'], string]> = [['encaixado', 'Encaixado'], ['pregado', 'Pregado'], ['espesso', 'Espesso'], ['nenhum', 'Nenhum']];
-export const ESTILOS_PORTA: Array<[EstiloPorta, string]> = [['giro_1', '1 folha'], ['giro_2', '2 folhas'], ['basculante', 'Basculante'], ['correr', 'Correr']];
+export const ESTILOS_PORTA: Array<[EstiloPorta, string]> = [['giro_1', '1 folha'], ['giro_2', '2 folhas'], ['giro_n', 'N folhas lado a lado'], ['basculante', 'Basculante'], ['correr', 'Correr']];
 export const MONTAGENS_FRENTE: Array<[MontagemFrente, string]> = [['sobreposta', 'Sobreposta'], ['embutida', 'Embutida']];
 export const MODOS_DIVISAO: Array<[ModoDivisao, string]> = [['proporcional', '%'], ['fixo_inicio', 'Início (mm)'], ['fixo_fim', 'Fim (mm)']];
-export const ROTULO_MODO_3D: Record<ModoInteracao3DFamilia, string> = {
-  selecionar: 'Selecionar', prateleira: 'Prateleira', divisoria: 'Divisória', frente: 'Frente', porta: 'Porta',
-  gavetas: 'Gavetas', cabideiro: 'Cabideiro', ripado: 'Ripado', sapateira: 'Sapateira',
-  tampo: 'Tampo', tamponamento: 'Tamponamento', recorte: 'Recorte no tampo',
-};
 const TAMPO_PADRAO: TampoCaixa = { espessura: 25, avancoFrente: 20, avancoEsq: 0, avancoDir: 0, avancoFundo: 0 };
 
 /** Campo de um número dos pés: edita um rascunho e confirma no blur ou no Enter; a recusa do modelo fica abaixo do campo. */
@@ -114,6 +110,7 @@ function SeletorModeloPe({ rodape, tipo, quantidade }: { rodape: RodapeCaixa; ti
 
 /** Campos da base com rodape `pes` ou `roldana`: modelo do catálogo, altura, afastamento, passos e lado do pé, com os valores efetivos (padrão quando o campo falta). */
 function BlocoPes({ rodape }: { rodape: RodapeCaixa }): ReactElement {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const cfg = configDePes(rodape);
   const tipo = rodape.tipo === 'roldana' ? 'roldana' : 'pes';
@@ -125,13 +122,50 @@ function BlocoPes({ rodape }: { rodape: RodapeCaixa }): ReactElement {
         aviso={tipo === 'pes' ? avisoAlturaPes(rodape.altura) : null} montar={(altura) => ({ altura })} />
       <CampoPes id="cx-pes-afast" rotulo="Afastamento das bordas (mm)" valor={cfg.afastamento}
         montar={(pesAfastamento) => ({ pesAfastamento })} />
-      <CampoPes id="cx-pes-passo-l" rotulo="Passo na largura (mm)" valor={cfg.passoLargura}
+      <QuantidadeDePes quantidade={quantidade} />
+      <CampoPes id="cx-pes-passo-l" rotulo={t('famf_pes_dist_larg')} valor={cfg.passoLargura}
         montar={(pesPassoLargura) => ({ pesPassoLargura })} />
-      <CampoPes id="cx-pes-passo-p" rotulo="Passo na profundidade (mm)" valor={cfg.passoProfundidade}
+      <CampoPes id="cx-pes-passo-p" rotulo={t('famf_pes_dist_prof')} valor={cfg.passoProfundidade}
         montar={(pesPassoProfundidade) => ({ pesPassoProfundidade })} />
       <CampoPes id="cx-pes-lado" rotulo="Lado do pé (mm)" valor={cfg.lado}
         montar={(pesLado) => ({ pesLado })} />
       <div className="fam-hint">Pés: {quantidade}</div>
+    </>
+  );
+}
+
+/** "Quantidade de pés" (4, 6, 8...): grava a distância máxima entre pés que dá essa quantidade neste tamanho de móvel. */
+function QuantidadeDePes({ quantidade }: { quantidade: number }): ReactElement {
+  const { t } = useT();
+  const familia = useFamilia((s) => s.historico.atual);
+  const [erro, setErro] = useState<string | null>(null);
+  const [texto, setTexto] = useState(String(quantidade));
+  useEffect(() => setTexto(String(quantidade)), [quantidade]);
+  const aplicar = (n: number): void => {
+    const L = Number(familia.parametros.find((p) => p.id === 'L')?.padrao);
+    const P = Number(familia.parametros.find((p) => p.id === 'P')?.padrao);
+    const passos = Number.isInteger(n) ? passosParaQuantidadeDePes(L, P, n) : null;
+    if (passos === null) { setErro(t('famf_pes_impossivel', { n: Number.isFinite(n) ? n : 0 })); setTexto(String(quantidade)); return; }
+    setErro(null);
+    const motivo = executarPeca('Quantidade de pés', (f) => alterarEstruturaCaixaria(f, { rodape: { pesPassoLargura: passos.passoLargura, pesPassoProfundidade: passos.passoProfundidade } }));
+    if (motivo !== null) setErro(motivo);
+  };
+  return (
+    <>
+      <div className="fam-row">
+        <label htmlFor="cx-pes-quantidade">{t('famf_pes_quantidade')}</label>
+        <div className="fam-cx-pills" style={{ padding: 0 }}>
+          {[4, 6, 8].map((n) => (
+            <button key={n} type="button" className={`fam-cx-pill${quantidade === n ? ' on' : ''}`} onClick={() => aplicar(n)}>{n}</button>
+          ))}
+          <input id="cx-pes-quantidade" type="number" min={4} max={32} step={2} className="fam-f mono" style={{ width: 56 }} value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            onBlur={() => { const n = Number(texto); if (texto.trim() !== '' && n !== quantidade) aplicar(n); else setTexto(String(quantidade)); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        </div>
+      </div>
+      <div className="fam-hint">{t('famf_pes_quantidade_dica')}</div>
+      {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
     </>
   );
 }

@@ -3,6 +3,7 @@ import {
   definirTampoCaixaria,
   definirTamponamentosCaixaria,
   dividirVao,
+  dividirVaoNaCota,
   dividirVaoEmIguais,
   gradeDaCaixaria,
   preencherVao,
@@ -11,6 +12,8 @@ import {
 } from '@hestia/model';
 import { VisualizadorFamilia, type CliqueFace3D, type CliqueVao3D, type ModoInteracao3DFamilia } from '@hestia/render';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { chaveDoModo3d } from './modo3dRotulo.ts';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
@@ -29,21 +32,6 @@ import './familiaCaixaria.css';
  * Vista 3D real da família: envolve o `VisualizadorFamilia` de `@hestia/render` (three.js) e o mantém vivo entre
  * renders; o React só repassa as mudanças do editor. Sem WebGL, mostra um aviso e as vistas 2D continuam funcionando.
  */
-
-const ROTULO_MODO_3D: Record<ModoInteracao3DFamilia, string> = {
-  selecionar: 'Selecionar',
-  prateleira: 'Prateleira',
-  divisoria: 'Divisória',
-  frente: 'Frente',
-  porta: 'Porta',
-  gavetas: 'Gavetas',
-  cabideiro: 'Cabideiro',
-  ripado: 'Ripado',
-  sapateira: 'Sapateira',
-  tampo: 'Tampo',
-  tamponamento: 'Tamponamento',
-  recorte: 'Recorte',
-};
 
 function tratarCliqueVao(clique: CliqueVao3D, env: Record<string, unknown>): void {
   const s = useFamilia.getState();
@@ -67,9 +55,7 @@ function tratarCliqueVao(clique: CliqueVao3D, env: Record<string, unknown>): voi
       );
     } else {
       const rotulo = s.modo3d === 'divisoria' ? 'Inserir divisória' : 'Inserir prateleira';
-      executarPeca(rotulo, (f) =>
-        dividirVao(f, clique.vaoId, eixo, 'proporcional', clique.posicaoNormalizada, s.recuoFrentePadrao),
-      );
+      executarPeca(rotulo, (f) => dividirNoClique(f, clique, eixo, env, s.recuoFrentePadrao));
     }
     return;
   }
@@ -106,6 +92,19 @@ function tratarCliqueVao(clique: CliqueVao3D, env: Record<string, unknown>): voi
     );
     if (erro === null) s.set({ vaoSel: clique.vaoId });
   }
+}
+
+/**
+ * Prateleira ou divisória no clique: a cota do início já vem arredondada a 10 mm (ou no meio, pelo imã) e é gravada exata
+ * em mm. Sem as medidas do espaço (caso raro), cai na posição proporcional do clique.
+ */
+function dividirNoClique(f: Familia, clique: CliqueVao3D, eixo: 'x' | 'z', env: Record<string, unknown>, recuo: number): string | null {
+  const vao = resolverVaosCaixaria(f, env).find((v) => v.id === clique.vaoId);
+  const esp = typeof env['esp'] === 'number' && Number.isFinite(env['esp']) && env['esp'] > 0 ? env['esp'] : 18;
+  if (vao === undefined) return dividirVao(f, clique.vaoId, eixo, 'proporcional', clique.posicaoNormalizada, recuo);
+  const idx = eixo === 'x' ? 0 : 2;
+  const spanMm = Math.round((vao.max[idx]! - vao.min[idx]!) * 1e6) / 1e3;
+  return dividirVaoNaCota(f, clique.vaoId, eixo, clique.medidaInicioMm, spanMm, esp, recuo);
 }
 
 function tratarCliqueFace(clique: CliqueFace3D): void {
@@ -176,6 +175,7 @@ export function Familia3D({
   portas,
   detalhe,
 }: Familia3DProps): ReactElement {
+  const { t } = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const visualizadorRef = useRef<VisualizadorFamilia | null>(null);
@@ -386,7 +386,7 @@ export function Familia3D({
           )}
           {hoverVao !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">
-              <span className="fam3d-badge-modo">{ROTULO_MODO_3D[modo3d]}</span>
+              <span className="fam3d-badge-modo">{t(chaveDoModo3d(modo3d) ?? 'famf_rb_selecionar')}</span>
               <span className="fam3d-badge-medida">
                 {Math.round(hoverVao.medidaInicioMm)} mm | {Math.round(hoverVao.medidaFimMm)} mm
               </span>
@@ -396,7 +396,7 @@ export function Familia3D({
                   className="fam3d-badge-voltar"
                   onClick={() => useFamilia.getState().set({ alvoPorta: alvoPorta === 'inteiro' ? 'vao' : 'inteiro' })}
                 >
-                  {alvoPorta === 'inteiro' ? 'Alvo: Módulo inteiro' : 'Alvo: Só este vão'}
+                  {alvoPorta === 'inteiro' ? `${t('famf_onde_porta')}: ${t('famf_movel_inteiro')}` : `${t('famf_onde_porta')}: ${t('famf_so_este_espaco')}`}
                 </button>
               )}
               {modo3d !== 'selecionar' && (
@@ -405,7 +405,7 @@ export function Familia3D({
                   className="fam3d-badge-voltar"
                   onClick={() => useFamilia.getState().set({ modo3d: 'selecionar' })}
                 >
-                  Selecionar
+                  {t('famf_rb_selecionar')}
                 </button>
               )}
             </div>

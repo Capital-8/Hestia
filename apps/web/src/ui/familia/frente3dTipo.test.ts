@@ -114,3 +114,33 @@ describe('Porta no 3D com frentes', () => {
     expect(estado().familia().caixaria?.frentes).toBeUndefined();
   });
 });
+
+describe('N portas no 3D (estilo N folhas lado a lado)', () => {
+  it('sem frentes: o clique põe N folhas de giro no espaço clicado (2 e 3 portas)', () => {
+    const [esq, dir] = folhasEsquerdaDireita(estado().familia());
+    estado().set({ estiloPorta: 'giro_n', nPortas: 3 });
+    tratarCliquePortaGavetas(clique(esq!, 'esquerda'), {}, 'porta');
+    expect(estado().familia().pecas.filter((p) => p.papel === 'porta' && p.grupo === esq)).toHaveLength(3);
+    estado().set({ nPortas: 5 });
+    tratarCliquePortaGavetas(clique(dir!, 'esquerda'), {}, 'porta');
+    expect(estado().familia().pecas.filter((p) => p.papel === 'porta' && p.grupo === dir)).toHaveLength(5);
+    expect(estado().familia().pecas.filter((p) => p.papel === 'porta')).toHaveLength(8);
+  });
+
+  it('é um passo de desfazer', () => {
+    const [esq] = folhasEsquerdaDireita(estado().familia());
+    estado().set({ estiloPorta: 'giro_n', nPortas: 4 });
+    tratarCliquePortaGavetas(clique(esq!, 'esquerda'), {}, 'porta');
+    estado().desfazer();
+    expect(estado().familia().pecas.filter((p) => p.papel === 'porta')).toHaveLength(0);
+  });
+
+  it('com frentes: a frente do espaço ganha N folhas de giro', () => {
+    ativarFrenteDuasColunas();
+    const [esq] = folhasEsquerdaDireita(estado().familia());
+    estado().set({ estiloPorta: 'giro_n', folhasPorta: 4, correrPorta: false });
+    tratarCliquePortaGavetas(clique(esq!, 'esquerda'), {}, 'porta');
+    expect(estado().familia().caixaria!.frentes!.frentes[0]).toMatchObject({ tipo: 'porta', folhas: 4, correr: false });
+    expect(estado().familia().pecas.filter((p) => p.papel === 'porta')).toHaveLength(4);
+  });
+});

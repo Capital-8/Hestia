@@ -33,14 +33,15 @@ export function rotuloDaArea(area: AreaFrente, numCol: number, numLin: number): 
 
 /** Opções do campo Folhas por tipo: só a porta tem (1, 2 ou Correr). Gavetas usam quantidade e nenhuma não tem campos. */
 export function opcoesDoTipo(tipo: TipoFrenteTela): readonly string[] {
-  return tipo === 'porta' ? ['1', '2', 'Correr'] : [];
+  return tipo === 'porta' ? [...Array.from({ length: 12 }, (_, i) => String(i + 1)), 'Correr'] : [];
 }
 
 /** Folhas e correr de uma opção de `opcoesDoTipo` (sem diferenciar maiúsculas). Qualquer outro texto vale 1 folha. */
 export function valorDeFolhas(opcao: string): { folhas: number; correr: boolean } {
   const chave = opcao.trim().toLowerCase();
   if (chave === 'correr') return { correr: true, folhas: 2 };
-  if (chave === '2') return { folhas: 2, correr: false };
+  const n = Number(chave);
+  if (Number.isInteger(n) && n >= 2 && n <= 12) return { folhas: n, correr: false };
   return { folhas: 1, correr: false };
 }
 

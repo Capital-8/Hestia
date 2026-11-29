@@ -1,4 +1,3 @@
-import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useEffect, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -7,6 +6,7 @@ import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaDialogos } from './FamiliaDialogos.tsx';
 import { FamiliaFaixa } from './FamiliaFaixa.tsx';
 import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
+import { chaveDicaDoModo3d } from './modo3dRotulo.ts';
 import { FamiliaVista } from './FamiliaVista.tsx';
 import { confirmarFrente } from './frente3dClique.ts';
 import { resolucaoCorrente, useFamilia, useResolucao, type DetalheFamilia, type VistaFamilia } from './familiaStore.ts';
@@ -20,21 +20,6 @@ import './familia.css';
 
 const VISTAS: Array<[VistaFamilia, string]> = [['3d', 'Vista 3D'], ['frente', 'Frente'], ['lateral', 'Lateral'], ['planta', 'Planta']];
 const DETALHES: DetalheFamilia[] = ['grosso', 'medio', 'fino'];
-
-const DICAS_MODO_3D: Readonly<Record<ModoInteracao3DFamilia, string>> = {
-  selecionar: 'Modo 3D: Selecionar — clique em uma peça ou vão para inspecionar (H = Prateleira, V = Divisória)',
-  prateleira: 'Modo 3D: Prateleira — passe o mouse dentro de um vão e clique para inserir (Esc volta para Selecionar)',
-  divisoria: 'Modo 3D: Divisória — passe o mouse dentro de um vão e clique para inserir (Esc volta para Selecionar)',
-  frente: 'Modo 3D: Frente — clique nos vãos para marcar (clique de novo desmarca); Enter cria a frente; Esc limpa; Alt+clique cria linha',
-  porta: 'Modo 3D: Porta — passe o mouse sobre um vão e clique para preencher (Esc volta para Selecionar)',
-  gavetas: 'Modo 3D: Gavetas — passe o mouse sobre um vão e clique para inserir conjunto de gavetas (Esc volta para Selecionar)',
-  cabideiro: 'Modo 3D: Cabideiro — clique em um vão para inserir cabideiro (Esc volta para Selecionar)',
-  ripado: 'Modo 3D: Ripado — clique em um vão para inserir painel ripado (Esc volta para Selecionar)',
-  sapateira: 'Modo 3D: Sapateira — clique em um vão para inserir prateleiras de sapateira (Esc volta para Selecionar)',
-  tampo: 'Modo 3D: Tampo — clique na face superior do móvel para ativar/remover o tampo (Esc volta para Selecionar)',
-  tamponamento: 'Modo 3D: Tamponamento — clique em uma face externa (esquerda/direita/topo/base) para alternar (Esc volta para Selecionar)',
-  recorte: 'Modo 3D: Recorte — clique no tampo para alternar recorte de pia/cooktop (Esc volta para Selecionar)',
-};
 
 /** Atalhos de teclado no editor (Ctrl+Z/Y e ferramentas 3D Esc/H/V); ignora quando o foco está em campo editável. */
 function useAtalhos(): void {
@@ -132,13 +117,13 @@ export function FamilyEditor(): ReactElement | null {
               ? <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />
               : <FamiliaVista pecas={res.pecas} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
           </div>
-          <div className="fam-vcb"><span>1:10</span><span>Detalhe: {detalhe}</span><span>Estilo: sombreado</span><span style={{ marginLeft: 'auto' }}>Tipo: {tipo?.nome}</span></div>
+          <div className="fam-vcb"><span>Detalhe: {detalhe}</span><span style={{ marginLeft: 'auto' }}>Tipo: {tipo?.nome}</span></div>
         </div>
         <aside className="fam-dock right"><div className="fam-ph">Propriedades</div><div className="fam-pb"><PropriedadesFamilia /></div></aside>
       </div>
       <div className="fam-status">
-        <span><span className="fam-dot" />Motor: TS</span><span>Peças resolvidas: {res.pecas.length}</span><span>arredondado a 1 µm</span>
-        <span>{DICAS_MODO_3D[modo3d]}</span>
+        <span><span className="fam-dot" />Peças: {res.pecas.length}</span>
+        <span>{t(chaveDicaDoModo3d(modo3d) ?? 'famf_rb_selecionar_dica')}</span>
         {ferramenta && <span>Ferramenta: {ferramenta}</span>}
         <span style={{ flex: 1 }} /><span>Alterações não carregadas no projeto</span>
       </div>
