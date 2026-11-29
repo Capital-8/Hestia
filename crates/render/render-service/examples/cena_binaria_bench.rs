@@ -107,8 +107,8 @@ fn make_box_mesh(seed: usize) -> SceneMesh {
         1.0,
         2.5,
     ];
-    let normals = vec![0.0, 0.0, 1.0].repeat(8);
-    let uvs = vec![0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0].repeat(2);
+    let normals = [0.0, 0.0, 1.0].repeat(8);
+    let uvs = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0].repeat(2);
     let indices = vec![
         0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 0, 3, 7, 0, 7, 4,
     ];
@@ -137,6 +137,7 @@ fn make_box_mesh(seed: usize) -> SceneMesh {
         hash,
         shared: false,
         binary: None,
+        ..SceneMesh::default()
     }
 }
 
@@ -157,6 +158,7 @@ fn synthetic_scene(n: usize) -> SceneSnapshot {
                 transform: m,
                 mesh: Some(pool[i % distinct].clone()),
                 visible: true,
+                aabb: None,
             }
         })
         .collect();
@@ -400,7 +402,10 @@ fn main() {
         "WorldTri opacos      : full {:.2} ms | incremental {:.2} ms (hits={}, misses={})",
         wt_full_ms, wt_inc_ms, tri_cache.cache_hits, tri_cache.cache_misses
     );
-    println!("BVH                  : sync {:.2} ms | async submit (bloqueio no fio) {:.3} ms", bvh_sync_ms, bvh_async_submit_ms);
+    println!(
+        "BVH                  : sync {:.2} ms | async submit (bloqueio no fio) {:.3} ms",
+        bvh_sync_ms, bvh_async_submit_ms
+    );
 
     if with_gpu {
         let mut graph = FrameGraph::new(1280, 720).expect("GPU");
@@ -420,7 +425,9 @@ fn main() {
         let _ = graph.run_preview_frame(&snapshot, &snapshot.camera, &settings).expect("preview");
         let fg_ms = t_fg.elapsed().as_secs_f64() * 1000.0;
         let t_fg2 = Instant::now();
-        let _ = graph.run_preview_frame(&edited_for_cache, &edited_for_cache.camera, &settings).expect("preview2");
+        let _ = graph
+            .run_preview_frame(&edited_for_cache, &edited_for_cache.camera, &settings)
+            .expect("preview2");
         let fg2_ms = t_fg2.elapsed().as_secs_f64() * 1000.0;
         println!(
             "GPU Upload           : frio {:.2} ms (up={}, hit={}) | 1-edit {:.2} ms (up={}, hit={})",

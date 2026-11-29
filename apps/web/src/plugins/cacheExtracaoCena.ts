@@ -39,9 +39,11 @@ export function assinaturaContribsEntidade(
       `${e[4]},${e[5]},${e[6]},${e[7]},` +
       `${e[8]},${e[9]},${e[10]},${e[11]},` +
       `${e[12]},${e[13]},${e[14]},${e[15]}`;
+    const posVer = pos && 'version' in pos ? pos.version : -1;
+    const uvVer = uv && 'version' in uv ? uv.version : -1;
     partes.push(
       `${c.chaveMat}|${c.materialGrupo ?? ''}|${c.origem}|${geom.uuid}|` +
-        `${pos?.version ?? -1}|${uv?.version ?? -1}|${idx?.version ?? -1}|` +
+        `${posVer}|${uvVer}|${idx?.version ?? -1}|` +
         `${c.desde}:${c.quantos}|${mat}`,
     );
   }

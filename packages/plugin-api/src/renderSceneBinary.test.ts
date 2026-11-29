@@ -81,7 +81,7 @@ describe('renderSceneBinary (HSR1)', () => {
     expect(rebuilt).toEqual(payload);
 
     const corrupted = new Uint8Array(frames[1]!);
-    corrupted[BLOB_HEADER_LEN + 2] ^= 0xff;
+    corrupted[BLOB_HEADER_LEN + 2] = (corrupted[BLOB_HEADER_LEN + 2] ?? 0) ^ 0xff;
     expect(() => reassembleBinaryBlob([frames[0]!, corrupted, frames[2]!], manifest)).toThrow(/BLAKE3/);
   });
 
@@ -102,7 +102,7 @@ describe('renderSceneBinary (HSR1)', () => {
     const e2 = encoded.message.snapshot.entities[1]!;
     expect(e1.mesh?.positions).toEqual([]);
     expect(e1.mesh?.binary?.blobId).toBe(1);
-    expect((e1.mesh?.binary?.layout.positions.offset ?? -1) % 16).toBe(0);
+    expect((e1.mesh?.binary?.layout?.positions?.offset ?? -1) % 16).toBe(0);
     expect(e2.mesh?.shared).toBe(true);
     expect(e2.mesh?.binary).toBeUndefined();
 

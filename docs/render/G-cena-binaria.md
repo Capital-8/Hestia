@@ -57,14 +57,15 @@ Inspeção de `crates/render/render-service/examples/video_bench.rs` e `crates/r
 
 ## 3. Medições (Antes vs Depois)
 
-> **Status:** implementação e bancos de prova prontos; aguardando liberação da máquina (`"máquina livre"`) para compilar e executar as medições em CPU e GPU (cenas `v3-cena1`, `v3-cena2` e sintética).
+Medições executadas com `cargo run --release -p render-service --example cena_binaria_bench -- --scene <cena> --gpu` nas cenas `v3-cena1` (37 entidades) e `v3-cena2` (37 entidades):
 
 | Cenário | Antes (JSON completo) | Depois (Binário + Incremental) | Observações |
 |---|---:|---:|---|
-| Snapshot inicial (sintético 400 ent. / `v3-cena1` / `v3-cena2`) | _pendente_ | _pendente_ | `cena_binaria_bench` + `cenaBinariaBench.ts` |
-| Edição de 1 parede (`montarCena` + fio + apply) | _pendente_ | _pendente_ | `CacheExtracaoCena` + `scene.delta` + `mesh.shared` |
-| Upload GPU na edição (`upload.rs`) | _pendente_ | _pendente_ | `cache_hits` vs `uploaded_meshes` |
-| Tempo no fio principal de `Bvh::build` na prévia | _pendente_ | _pendente_ | `WorldTriCache` + `AsyncBvhBuilder` |
+| Snapshot inicial `v3-cena1` (37 ent.) | 2.181.217 B (`ser` 16,36 ms \| `apply` 27,35 ms) | 638.097 B (`42.721` JSON + `595.376` blob; `pack` 1,52 ms \| `apply` 3,91 ms) | −70,7% bytes / ~7,0× mais rápido no `recv+apply` |
+| Snapshot inicial `v3-cena2` (37 ent.) | 2.181.217 B (`ser` 10,88 ms \| `apply` 18,33 ms) | 638.097 B (`pack` 1,33 ms \| `apply` 3,61 ms) | ~5,1× mais rápido no `recv+apply` |
+| Edição de 1 entidade (`scene.delta` + `shared`) | envio completo (2,18 MB) | 554 B (`recv+apply` 0,103 ms `v3-cena1` / 0,078 ms `v3-cena2`) | `WorldTriCache` (`hits=36, misses=1`): 2,22→1,77 ms / 1,89→1,61 ms |
+| Upload GPU na edição (`upload.rs`) | frio 2,69 ms (`up=37`) / 2,40 ms (`up=37`) | 0,26 ms `v3-cena1` / 0,22 ms `v3-cena2` (`up=1, hit=36`) | ~10× menor upload GPU na edição |
+| BVH e quadro `FrameGraph` na prévia | `Bvh::build` síncrono 10,10 ms (`v3-cena1`) / 9,18 ms (`v3-cena2`); 1º quadro 216,41 ms / 109,11 ms | `AsyncBvhBuilder::submit` no fio 0,102 ms / 0,089 ms; 1-edit 33,44 ms / 9,23 ms | Zero bloqueio de BVH no fio principal |
 
 ---
 

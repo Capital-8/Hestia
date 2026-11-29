@@ -22,8 +22,8 @@ use render_core::cache::MeshCache;
 use render_core::delta::{apply_delta_atomic_with_warnings, DeltaError};
 use render_core::limits::{Backend, Limits};
 use render_core::scene::{
-    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot,
-    SceneTexture, SceneUnits, Terrain, Visibility,
+    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot, SceneTexture,
+    SceneUnits, Terrain, Visibility,
 };
 use render_core::validate::{validate_mesh_binary, validate_snapshot, verify_mesh_hash, Issue, IssueCode, SceneWarning, TexturePolicy};
 use render_core::Camera;
@@ -131,7 +131,6 @@ struct SnapshotMeta {
     units: SceneUnits,
     axes: SceneAxes,
     scene_hash: SceneHash,
-    lights: Vec<SceneLight>,
 }
 
 /// Estado da cena aplicada no processo.
@@ -581,7 +580,6 @@ impl SceneState {
             units: snapshot.units.clone(),
             axes: snapshot.axes.clone(),
             scene_hash: snapshot.scene_hash.clone(),
-            lights: snapshot.lights.clone(),
         });
         let mut refs: BTreeMap<String, u32> = BTreeMap::new();
         for entity in &snapshot.entities {
@@ -1012,7 +1010,8 @@ mod binary_incremental_tests {
                             "kind": "point",
                             "position": [1.0, 1.0, 2.5],
                             "color": "#fff5e4",
-                            "intensity": 800.0
+                            "intensity": 64.0,
+                            "unit": "cd"
                         }
                     }
                 ]
