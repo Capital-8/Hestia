@@ -17,7 +17,7 @@ use render_protocol::VideoRequest;
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
 use crate::frame_graph::{Frame, FrameError, FrameGraph, OidnRawBuffers};
-use crate::job::output::{OutputPolicy};
+use crate::job::output::OutputPolicy;
 use crate::job::state::JobState;
 use crate::job::still::{accumulate_capture_with_options, AccumulateOptions, CaptureTarget, StillRenderer, CAPTURE_PREVIEW_INTERVAL_MS};
 use crate::job::video_pipeline::{run_video_with_mode, OidnCpuDenoiser, VideoExecutionMode};
@@ -637,7 +637,10 @@ impl VideoFrameRenderer for GpuVideoRenderer {
         locked_ev: Option<f32>,
         awb_bytes: Option<&[u8; 16]>,
     ) -> Result<Vec<u8>, StillError> {
-        let graph = self.graph.as_mut().ok_or_else(|| StillError::Internal("grafo de vídeo ausente no tonemap OIDN".to_owned()))?;
+        let graph = self
+            .graph
+            .as_mut()
+            .ok_or_else(|| StillError::Internal("grafo de vídeo ausente no tonemap OIDN".to_owned()))?;
         graph
             .tonemap_denoised_hdr_to_ldr(packed_hdr, settings, locked_ev, awb_bytes)
             .map_err(|e| StillError::from_gpu(e.to_string()))
@@ -677,6 +680,7 @@ pub fn run_video_with(
 
 #[cfg(test)]
 mod tests {
+    use super::super::output::video_frame_filename;
     use super::*;
     use render_protocol::render::{Vec3, VideoKeyframe, VideoQualityMode, VideoTransition};
 

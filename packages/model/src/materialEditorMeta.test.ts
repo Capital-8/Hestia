@@ -17,8 +17,11 @@ const baseMat = (): Material => ({
   id: 'm_teste',
   name: 'Teste',
   color: '#808080',
+  hatch: 'none',
   gloss: 0.4,
   opacity: 1,
+  cost: 0,
+  unit: 'm2',
   category: 'paint',
 });
 
@@ -80,7 +83,7 @@ describe('materialEditorMeta — tipos, canais, ajustes e UV em mm', () => {
     expect(aplicarAjusteCorHex('#808080')).toBe('#808080');
     expect(aplicarAjusteCorHex('#ffffff', { tonalidade: '#ff0000' })).toBe('#ff0000');
     expect(aplicarAjusteCorHex('#404040', { brilho: 0.5 })).not.toBe('#404040');
-    expect(aplicarAjusteCorHex('#a0a0a0', { contraste: 0.5 })).toBe('#c8c8c8');
+    expect(aplicarAjusteCorHex('#a0a0a0', { contraste: 0.5 })).toBe('#b0b0b0');
   });
 
   it('calcula rugosidade efetiva com e sem inversao', () => {

@@ -216,7 +216,7 @@ describe('MaterialSphereThumb, MaterialsTab e MaterialLiveEditor', () => {
     expect(markup).toContain('data-channel="relief"');
     expect(markup).toContain('data-channel="transparency"');
     expect(markup).toContain('data-channel="emissive"');
-    expect(markup).toContain('data-channel="metal"');
+    expect(markup).toContain('data-channel="reflection"');
     expect(markup).toContain('Vidro');
     expect(markup).toContain('Metal');
   });

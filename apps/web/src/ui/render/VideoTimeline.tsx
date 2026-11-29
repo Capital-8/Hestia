@@ -1,36 +1,25 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import {
-  DEFAULT_RENDER_VIDEO,
-  RENDER_VIDEO_EASINGS,
-  RENDER_VIDEO_FPS,
-  RENDER_VIDEO_LIMITS,
-  RENDER_VIDEO_OUTPUT_FORMATS,
   type RenderSavedView,
-  type RenderVideoEasing,
-  type RenderVideoFps,
   type RenderVideoKeyframe,
   type RenderVideoOutputFormat,
-  type RenderVideoQuality,
   type RenderVideoSettings,
-  type RenderVideoTransition,
 } from '@hestia/model';
 import type { SceneCamera } from '@hestia/plugin-api';
-import { useT, type Dict } from '../../editor/i18n.ts';
+import { useT } from '../../editor/i18n.ts';
 import {
   adicionarKeyframeDaCamera,
-  atualizarDuracaoTrecho,
   converterCenasParaKeyframes,
-  duplicarKeyframe,
   duracaoTotalKeyframes,
   estimarTempoExportacaoVideo,
   interpolarCameraEmTempo,
   moverTempoKeyframe,
-  removerKeyframe,
-  reordenarKeyframe,
   resolverKeyframesAtivos,
   type KeyframeVideo,
 } from '../../render/video/interpolacao.ts';
 import { Icon } from '../Icon.tsx';
+import { VideoExportBar } from './VideoExportBar.tsx';
+import { VideoKeyframeInspector } from './VideoKeyframeInspector.tsx';
 
 export interface VideoTimelineProps {
   cenas: readonly RenderSavedView[];
@@ -48,20 +37,6 @@ export interface VideoTimelineProps {
   onGerarVideo: () => void;
   onOpenOptionalComponents?: () => void;
   onDismissNotice?: () => void;
-}
-
-const EASING_KEYS: Record<RenderVideoEasing, keyof Dict> = {
-  'ease-in-out': 'rv_video_easing_in_out',
-  'ease-in': 'rv_video_easing_in',
-  'ease-out': 'rv_video_easing_out',
-  linear: 'rv_video_easing_linear',
-};
-
-function formatarTempoCurto(segundos: number): string {
-  const s = Math.max(0, Math.round(segundos));
-  const min = Math.floor(s / 60);
-  const rem = s % 60;
-  return min > 0 ? `${min}m ${String(rem).padStart(2, '0')}s` : `${rem}s`;
 }
 
 function formatarHoraDecimal(h: number | undefined): string {
@@ -225,7 +200,6 @@ export const VideoTimeline = memo(function VideoTimeline(props: VideoTimelinePro
     e.currentTarget.releasePointerCapture?.(e.pointerId);
   };
 
-  const resValue = `${video.width}x${video.height}`;
   const podeGerar = !disabled && keyframesResolvidos.length >= 2 && duracaoTotal > 0;
   const totalSpanDisplay = Math.max(0.25, duracaoTotal);
 
@@ -431,330 +405,35 @@ export const VideoTimeline = memo(function VideoTimeline(props: VideoTimelinePro
 
       {/* Inspetor do ponto/trecho selecionado */}
       {selectedKf ? (
-        <div className="rv-tl-inspector" data-testid="video-keyframe-inspector">
-          <div className="rv-tl-insp-title">
-            <strong>{selectedKf.name ?? t('rv_video_keyframe_default', { n: String(selectedIdx + 1) })}</strong>
-            <span className="rv-tl-insp-time">{selectedKf.timeS.toFixed(2)}s</span>
-          </div>
-
-          <div className="rv-tl-insp-fields">
-            {selectedIdx < directKeyframes.length - 1 ? (
-              <label className="rv-video-field">
-                <span>{t('rv_video_duration_s')}</span>
-                <input
-                  type="number"
-                  min={RENDER_VIDEO_LIMITS.minDurationS}
-                  max={RENDER_VIDEO_LIMITS.maxDurationS}
-                  step={0.5}
-                  value={Number((directKeyframes[selectedIdx + 1]!.timeS - selectedKf.timeS).toFixed(2))}
-                  onChange={(e) => {
-                    const dur = Number(e.target.value);
-                    if (Number.isFinite(dur) && dur >= 0.25) {
-                      commitKeyframes(atualizarDuracaoTrecho(directKeyframes, selectedIdx, dur));
-                    }
-                  }}
-                />
-              </label>
-            ) : null}
-
-            <label className="rv-video-field">
-              <span>{t('rv_video_easing')}</span>
-              <select
-                value={selectedKf.easing ?? 'ease-in-out'}
-                onChange={(e) => {
-                  const easing = e.target.value as RenderVideoEasing;
-                  commitKeyframes(directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, easing } : k)));
-                }}
-              >
-                {RENDER_VIDEO_EASINGS.map((ease) => (
-                  <option key={ease} value={ease}>
-                    {t(EASING_KEYS[ease])}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="rv-video-field">
-              <span>{t('rv_video_transition')}</span>
-              <select
-                value={selectedKf.transition ?? 'smooth'}
-                onChange={(e) => {
-                  const transition = e.target.value as RenderVideoTransition;
-                  commitKeyframes(directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, transition } : k)));
-                }}
-              >
-                <option value="smooth">{t('rv_video_trans_smooth')}</option>
-                <option value="cut">{t('rv_video_trans_cut')}</option>
-                <option value="hold">{t('rv_video_trans_hold')}</option>
-              </select>
-            </label>
-
-            {hourTrackEnabled ? (
-              <label className="rv-video-field">
-                <span>{t('rv_video_hour_label')}</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={24}
-                  step={0.25}
-                  value={Number((selectedKf.hour ?? horaAtual).toFixed(2))}
-                  onChange={(e) => {
-                    const h = Math.max(0, Math.min(24, Number(e.target.value) || 0));
-                    commitKeyframes(directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, hour: h } : k)));
-                  }}
-                />
-              </label>
-            ) : null}
-
-            {dofTrackEnabled ? (
-              <label className="rv-video-field">
-                <span>{t('rv_video_focus_m')}</span>
-                <input
-                  type="number"
-                  min={0.1}
-                  max={1000}
-                  step={0.5}
-                  value={Number((selectedKf.focusDistanceM ?? focoAtual).toFixed(1))}
-                  onChange={(e) => {
-                    const dist = Math.max(0.1, Math.min(1000, Number(e.target.value) || 1));
-                    commitKeyframes(
-                      directKeyframes.map((k) => (k.id === selectedKf.id ? { ...k, focusDistanceM: dist } : k)),
-                    );
-                  }}
-                />
-              </label>
-            ) : null}
-          </div>
-
-          <div className="rv-tl-insp-btns">
-            <button
-              type="button"
-              className="rv-cenas-btn"
-              title={t('rv_video_jump_to')}
-              aria-label={t('rv_video_jump_to')}
-              onClick={() =>
-                onPreverFrame(
-                  selectedKf.camera,
-                  selectedKf.hour,
-                  selectedKf.focusDistanceM,
-                  selectedKf.apertureFStop,
-                )
-              }
-            >
-              <Icon name="targetJump" size={14} />
-            </button>
-            {cameraAtual ? (
-              <button
-                type="button"
-                className="rv-cenas-btn"
-                title={t('rv_video_update_keyframe')}
-                aria-label={t('rv_video_update_keyframe')}
-                onClick={() => {
-                  const cam = cameraAtual();
-                  if (!cam) return;
-                  commitKeyframes(
-                    directKeyframes.map((k) =>
-                      k.id === selectedKf.id
-                        ? {
-                            ...k,
-                            camera: {
-                              projection: cam.projection,
-                              position: { ...cam.position },
-                              target: { ...cam.target },
-                              up: { ...cam.up },
-                              fovY: cam.fovY,
-                              orthoHeight: cam.orthoHeight,
-                              near: cam.near,
-                              far: cam.far,
-                            },
-                            hour: horaAtual,
-                          }
-                        : k,
-                    ),
-                  );
-                }}
-              >
-                <Icon name="cameraAdd" size={14} />
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="rv-cenas-btn"
-              disabled={selectedIdx <= 0}
-              title={t('rv_video_move_left')}
-              aria-label={t('rv_video_move_left')}
-              onClick={() => commitKeyframes(reordenarKeyframe(directKeyframes, selectedIdx, selectedIdx - 1))}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              className="rv-cenas-btn"
-              disabled={selectedIdx >= directKeyframes.length - 1}
-              title={t('rv_video_move_right')}
-              aria-label={t('rv_video_move_right')}
-              onClick={() => commitKeyframes(reordenarKeyframe(directKeyframes, selectedIdx, selectedIdx + 1))}
-            >
-              ›
-            </button>
-            <button
-              type="button"
-              className="rv-cenas-btn"
-              title={t('rv_video_duplicate_keyframe')}
-              aria-label={t('rv_video_duplicate_keyframe')}
-              onClick={() => commitKeyframes(duplicarKeyframe(directKeyframes, selectedKf.id))}
-            >
-              <Icon name="duplicate" size={14} />
-            </button>
-            <button
-              type="button"
-              className="rv-cenas-btn"
-              title={t('rv_video_delete_keyframe')}
-              aria-label={t('rv_video_delete_keyframe')}
-              onClick={() => {
-                const next = removerKeyframe(directKeyframes, selectedKf.id);
-                commitKeyframes(next, next[0]?.id ?? null);
-              }}
-            >
-              <Icon name="trash" size={14} />
-            </button>
-          </div>
-        </div>
+        <VideoKeyframeInspector
+          directKeyframes={directKeyframes}
+          selectedKf={selectedKf}
+          selectedIdx={selectedIdx}
+          hourTrackEnabled={hourTrackEnabled}
+          dofTrackEnabled={dofTrackEnabled}
+          horaAtual={horaAtual}
+          focoAtual={focoAtual}
+          cameraAtual={cameraAtual}
+          onCommitKeyframes={commitKeyframes}
+          onPreverFrame={onPreverFrame}
+        />
       ) : null}
 
       {/* Barra de exportação + estimativa */}
-      <div className="rv-video-settings">
-        <label className="rv-video-field">
-          <span>{t('rv_video_name')}</span>
-          <input
-            type="text"
-            id="rv-video-name"
-            value={video.name}
-            maxLength={80}
-            onChange={(e) => onChangeVideo({ ...video, name: e.target.value })}
-          />
-        </label>
-        <label className="rv-video-field">
-          <span>{t('rv_video_resolution')}</span>
-          <select
-            id="rv-video-resolution"
-            value={resValue}
-            onChange={(e) => {
-              const [w, h] = e.target.value.split('x').map(Number);
-              if (w && h) onChangeVideo({ ...video, width: w, height: h });
-            }}
-          >
-            {RENDER_VIDEO_LIMITS.resolutions.map(([w, h]) => (
-              <option key={`${w}x${h}`} value={`${w}x${h}`}>
-                {w}×{h}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="rv-video-field">
-          <span>{t('rv_video_fps')}</span>
-          <select
-            id="rv-video-fps"
-            value={video.fps}
-            onChange={(e) => onChangeVideo({ ...video, fps: Number(e.target.value) as RenderVideoFps })}
-          >
-            {RENDER_VIDEO_FPS.map((f) => (
-              <option key={f} value={f}>
-                {f} fps
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="rv-video-field">
-          <span>{t('rv_video_quality')}</span>
-          <select
-            id="rv-video-quality"
-            value={video.quality}
-            onChange={(e) => onChangeVideo({ ...video, quality: e.target.value as RenderVideoQuality })}
-          >
-            <option value="fast">{t('rv_video_quality_fast')}</option>
-            <option value="final">{t('rv_video_quality_final')}</option>
-          </select>
-        </label>
-        {video.quality === 'final' ? (
-          <label className="rv-video-field">
-            <span>{t('rv_video_samples')}</span>
-            <input
-              type="number"
-              id="rv-video-samples"
-              min={RENDER_VIDEO_LIMITS.minSamples}
-              max={RENDER_VIDEO_LIMITS.maxSamples}
-              value={video.samplesPerFrame ?? DEFAULT_RENDER_VIDEO.samplesPerFrame ?? 16}
-              onChange={(e) => {
-                const n = Math.max(1, Math.min(256, Math.round(Number(e.target.value) || 16)));
-                onChangeVideo({ ...video, samplesPerFrame: n });
-              }}
-            />
-          </label>
-        ) : null}
-        <label className="rv-video-field">
-          <span>{t('rv_video_format')}</span>
-          <select
-            id="rv-video-format"
-            value={outputFormat}
-            onChange={(e) =>
-              onChangeVideo({ ...video, outputFormat: e.target.value as RenderVideoOutputFormat })
-            }
-          >
-            {RENDER_VIDEO_OUTPUT_FORMATS.map((fmt) => (
-              <option key={fmt} value={fmt}>
-                {t(fmt === 'png' ? 'rv_video_format_png' : 'rv_video_format_mp4')}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {estimativa.totalFrames > 0 ? (
-          <span className="rv-tl-estimate">
-            {t('rv_video_estimate', { time: formatarTempoCurto(estimativa.estimatedSeconds) })}
-          </span>
-        ) : null}
-
-        <button
-          type="button"
-          id="rv-video-generate"
-          className="rv-cenas-btn rv-cenas-btn-primary"
-          disabled={!podeGerar}
-          onClick={onGerarVideo}
-        >
-          <Icon name="film" size={14} />
-          <span>{t('rv_video_generate')}</span>
-        </button>
-      </div>
-
-      {!ffmpegAvailable && outputFormat === 'mp4' ? (
-        <div className="rv-video-notice" data-testid="video-ffmpeg-hint">
-          <span>{t('rv_video_missing_ffmpeg_hint')}</span>
-          {onOpenOptionalComponents ? (
-            <button type="button" id="rv-video-install-ffmpeg" className="rv-cenas-btn" onClick={onOpenOptionalComponents}>
-              {t('rv_video_install_ffmpeg')}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {videoNotice ? (
-        <div className="rv-video-notice" role="status">
-          <span>{videoNotice}</span>
-          {onOpenOptionalComponents ? (
-            <button type="button" className="rv-cenas-btn" onClick={onOpenOptionalComponents}>
-              {t('rv_video_install_ffmpeg')}
-            </button>
-          ) : null}
-          {onDismissNotice ? (
-            <button type="button" className="rv-cenas-btn" onClick={onDismissNotice} aria-label={t('dlm_btn_close')}>
-              <Icon name="close" size={12} />
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {keyframesResolvidos.length < 2 ? <p className="rv-cenas-vazia">{t('rv_video_need_scenes')}</p> : null}
+      <VideoExportBar
+        video={video}
+        outputFormat={outputFormat}
+        totalFrames={estimativa.totalFrames}
+        estimatedSeconds={estimativa.estimatedSeconds}
+        podeGerar={podeGerar}
+        ffmpegAvailable={ffmpegAvailable}
+        videoNotice={videoNotice}
+        hasEnoughKeyframes={keyframesResolvidos.length >= 2}
+        onChangeVideo={onChangeVideo}
+        onGerarVideo={onGerarVideo}
+        onOpenOptionalComponents={onOpenOptionalComponents}
+        onDismissNotice={onDismissNotice}
+      />
     </div>
   );
 });

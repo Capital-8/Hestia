@@ -7,8 +7,7 @@
 use std::cmp::Ordering;
 
 use crate::params::{
-    GLASS_F0_DIELECTRIC, GLASS_FROST_HIGH, GLASS_FROST_LOW, GLASS_FROST_TRANSMIT_CUT, GLASS_INTERIOR_IBL_FLOOR, GLASS_SPECULAR_MAX_RADIANCE,
-    ROUGHNESS_FLOOR,
+    GLASS_F0_DIELECTRIC, GLASS_FROST_HIGH, GLASS_FROST_LOW, GLASS_FROST_TRANSMIT_CUT, GLASS_INTERIOR_IBL_FLOOR, GLASS_SPECULAR_MAX_RADIANCE, ROUGHNESS_FLOOR,
 };
 
 /// Um draw transparente pronto para ordenação de trás para frente no passe `alpha-pass`.
@@ -122,24 +121,14 @@ pub fn glass_d_ggx_stable(n_dot_h: f32, alpha: f32) -> f32 {
 /// espelho de `alpha.wgsl`/`alpha_ssr.wgsl::sanitize_hdr`.
 #[must_use]
 pub fn clamp_glass_specular(rgb: [f32; 3]) -> [f32; 3] {
-    rgb.map(|c| {
-        if c.is_nan() {
-            0.0
-        } else {
-            c.clamp(0.0, GLASS_SPECULAR_MAX_RADIANCE)
-        }
-    })
+    rgb.map(|c| if c.is_nan() { 0.0 } else { c.clamp(0.0, GLASS_SPECULAR_MAX_RADIANCE) })
 }
 
 /// Escala de modulação do IBL de céu no vidro por `sky_visibility` (`[GLASS_INTERIOR_IBL_FLOOR, 1]`),
 /// reduzindo o salto binário entre acertos SSR internos e fallback de céu aberto.
 #[must_use]
 pub fn glass_ibl_sky_scale(sky_visibility: f32) -> f32 {
-    let vis = if sky_visibility.is_finite() {
-        sky_visibility.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let vis = if sky_visibility.is_finite() { sky_visibility.clamp(0.0, 1.0) } else { 0.0 };
     GLASS_INTERIOR_IBL_FLOOR + (1.0 - GLASS_INTERIOR_IBL_FLOOR) * vis
 }
 

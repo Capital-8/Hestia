@@ -389,9 +389,7 @@ impl StillRenderer for GpuStillRenderer {
         };
         let preview_oidn_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let mut preview_oidn_handle: Option<std::thread::JoinHandle<()>> = None;
-        let async_preview_oidn = acc_opts.progressive_latest
-            && settings.quality.ai_denoise_enabled()
-            && render_post::oidn::is_oidn_available();
+        let async_preview_oidn = acc_opts.progressive_latest && settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available();
 
         let frame = accumulate_capture_with_options(
             acc_opts,
@@ -400,11 +398,7 @@ impl StillRenderer for GpuStillRenderer {
                     .capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled())
                     .map_err(map_frame_error)?;
                 let done_count = index + 1;
-                if async_preview_oidn
-                    && done_count >= 4
-                    && done_count.is_power_of_two()
-                    && !preview_oidn_busy.swap(true, std::sync::atomic::Ordering::AcqRel)
-                {
+                if async_preview_oidn && done_count >= 4 && done_count.is_power_of_two() && !preview_oidn_busy.swap(true, std::sync::atomic::Ordering::AcqRel) {
                     if let Some(prev) = preview_oidn_handle.take() {
                         let _ = prev.join();
                     }
@@ -493,16 +487,14 @@ fn spawn_async_preview_oidn(
                         pixels[di + 2] = q[2];
                     }
                 }
-                live.store(LiveFrame {
-                    width: tw,
-                    height: th,
-                    pixels,
-                });
+                live.store(LiveFrame { width: tw, height: th, pixels });
             }
         }
         busy.store(false, std::sync::atomic::Ordering::Release);
     })
 }
+
+fn map_frame_error(error: FrameError) -> StillError {
     match error {
         FrameError::Cancelled => StillError::Cancelled,
         FrameError::Timeout => StillError::Timeout,

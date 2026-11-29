@@ -23,12 +23,10 @@ use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Phase, Video
 use crate::frame_graph::{Frame, FrameGraph, OidnRawBuffers};
 use crate::job::output::{remove_part, video_frame_filename, write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
-use crate::job::still::{
-    check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings,
-};
+use crate::job::still::{check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings};
 use crate::job::video::{
-    frame_count, interpolate_video_frame, preflight_video, VideoFrameRenderer, VideoFrameRequest,
-    VIDEO_FAST_DEFAULT_SAMPLES, VIDEO_FINAL_DEFAULT_SAMPLES, VIDEO_RENDER_END_FRAC, VIDEO_RENDER_START_FRAC,
+    frame_count, interpolate_video_frame, preflight_video, VideoFrameRenderer, VideoFrameRequest, VIDEO_FAST_DEFAULT_SAMPLES, VIDEO_FINAL_DEFAULT_SAMPLES,
+    VIDEO_RENDER_END_FRAC, VIDEO_RENDER_START_FRAC,
 };
 use crate::job::{CancelToken, LiveOutput, PauseToken, StillError, StillOutcome};
 
@@ -106,34 +104,25 @@ struct PipelineSummary {
     locked_ev: Option<f32>,
 }
 
-fn prepare_frame_settings(
-    base_settings: &CoreSettings,
-    hour: Option<f64>,
-    focus_distance_m: Option<f64>,
-    aperture_f_stop: Option<f64>,
-) -> CoreSettings {
+fn prepare_frame_settings(base_settings: &CoreSettings, hour: Option<f64>, focus_distance_m: Option<f64>, aperture_f_stop: Option<f64>) -> CoreSettings {
     let mut frame_settings = base_settings.clone();
     if let Some(h) = hour {
         frame_settings.atmosphere.time_of_day = h;
     }
-    if let Some(dist) = focus_distance_m {
-        frame_settings.lens.dof_enabled = true;
-        frame_settings.lens.focus_distance = dist;
-    }
-    if let Some(ap) = aperture_f_stop {
-        frame_settings.lens.dof_enabled = true;
-        frame_settings.lens.aperture = ap;
+    if focus_distance_m.is_some() || aperture_f_stop.is_some() {
+        let lens = frame_settings.lens.get_or_insert_with(Default::default);
+        lens.dof_enabled = true;
+        if let Some(dist) = focus_distance_m {
+            lens.focus_distance = dist;
+        }
+        if let Some(ap) = aperture_f_stop {
+            lens.aperture = ap;
+        }
     }
     frame_settings
 }
 
-fn emit_frame_progress(
-    state: &mut JobState,
-    started: Instant,
-    done_frames: u32,
-    total: u32,
-    progress: &mut dyn FnMut(&JobState),
-) {
+fn emit_frame_progress(state: &mut JobState, started: Instant, done_frames: u32, total: u32, progress: &mut dyn FnMut(&JobState)) {
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let eta_ms = if done_frames == 0 {
@@ -159,8 +148,7 @@ fn encode_and_write_frame(
     if cancel.is_cancelled() {
         return Err(StillError::Cancelled);
     }
-    let png = render_post::encode_png_srgb_with_alpha(width, height, pixels, false)
-        .map_err(|error| StillError::Png(error.to_string()))?;
+    let png = render_post::encode_png_srgb_with_alpha(width, height, pixels, false).map_err(|error| StillError::Png(error.to_string()))?;
     let filename = video_frame_filename(frame_index + 1);
     let path = frames_dir.join(&filename);
     let part = frames_dir.join(format!("{filename}.part"));
@@ -200,9 +188,7 @@ fn run_sequential_loop(
     let mut total_bytes = 0_u64;
     let mut first_hash: Option<String> = None;
     let mut last_frame: Option<Frame> = None;
-    let use_split_oidn = !fast_plan
-        && denoiser.is_enabled()
-        && renderer.supports_async_oidn(fast_plan, base_settings);
+    let use_split_oidn = !fast_plan && denoiser.is_enabled() && renderer.supports_async_oidn(fast_plan, base_settings);
 
     for frame_idx in 0..total {
         if !pause.wait_while_paused(cancel) {
@@ -216,12 +202,7 @@ fn run_sequential_loop(
             (f64::from(frame_idx) / f64::from(request.path.fps)).min(request.path.duration_seconds)
         };
         let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
-        let frame_settings = prepare_frame_settings(
-            base_settings,
-            sample_state.hour,
-            sample_state.focus_distance_m,
-            sample_state.aperture_f_stop,
-        );
+        let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
 
         let mut frame = if use_split_oidn {
             let (mut rendered, raw_opt) = renderer.render_video_frame_for_oidn(
@@ -241,12 +222,7 @@ fn run_sequential_loop(
             )?;
             if let Some(raw) = raw_opt {
                 if let Some(packed) = denoiser.denoise_raw(&raw) {
-                    rendered.pixels = renderer.tonemap_oidn_frame(
-                        &packed,
-                        &frame_settings,
-                        locked_ev,
-                        raw.awb_bytes.as_ref(),
-                    )?;
+                    rendered.pixels = renderer.tonemap_oidn_frame(&packed, &frame_settings, locked_ev, raw.awb_bytes.as_ref())?;
                 }
             }
             rendered
@@ -275,15 +251,7 @@ fn run_sequential_loop(
             )));
         }
 
-        let (bytes, hash) = encode_and_write_frame(
-            frames_dir,
-            frame_idx,
-            frame.width,
-            frame.height,
-            &frame.pixels,
-            cancel,
-            active_part,
-        )?;
+        let (bytes, hash) = encode_and_write_frame(frames_dir, frame_idx, frame.width, frame.height, &frame.pixels, cancel, active_part)?;
         total_bytes = total_bytes.saturating_add(bytes);
         if first_hash.is_none() {
             first_hash = Some(hash);
@@ -327,12 +295,7 @@ fn finalize_oidn_item(
 ) -> Result<(), StillError> {
     let mut frame = item.fallback_frame;
     if let Some(packed) = item.packed_hdr {
-        frame.pixels = renderer.tonemap_oidn_frame(
-            &packed,
-            &item.settings,
-            item.locked_ev,
-            item.awb_bytes.as_ref(),
-        )?;
+        frame.pixels = renderer.tonemap_oidn_frame(&packed, &item.settings, item.locked_ev, item.awb_bytes.as_ref())?;
     }
     let w = frame.width;
     let h = frame.height;
@@ -400,9 +363,7 @@ fn run_parallel_pipeline_loop(
     progress: &mut dyn FnMut(&JobState),
     active_part: &mut Option<PathBuf>,
 ) -> Result<PipelineSummary, StillError> {
-    let use_split_oidn = !fast_plan
-        && denoiser.is_enabled()
-        && renderer.supports_async_oidn(fast_plan, base_settings);
+    let use_split_oidn = !fast_plan && denoiser.is_enabled() && renderer.supports_async_oidn(fast_plan, base_settings);
 
     let mut locked_ev: Option<f32> = None;
     let mut total_bytes = 0_u64;
@@ -538,12 +499,7 @@ fn run_parallel_pipeline_loop(
                     (f64::from(frame_idx) / f64::from(request.path.fps)).min(request.path.duration_seconds)
                 };
                 let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
-                let frame_settings = prepare_frame_settings(
-                    base_settings,
-                    sample_state.hour,
-                    sample_state.focus_distance_m,
-                    sample_state.aperture_f_stop,
-                );
+                let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
 
                 if let Some((ref oidn_tx, _, _)) = oidn_handles {
                     let (mut rendered, raw_opt) = renderer.render_video_frame_for_oidn(
@@ -868,9 +824,9 @@ pub fn run_video_with_mode(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use render_protocol::render::{Camera, Vec3, VideoKeyframe, VideoOutputSpec, VideoPath, VideoTransition};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    use render_protocol::render::{Camera, Vec3, VideoKeyframe, VideoOutputSpec, VideoPath, VideoTransition};
 
     struct MockOidnStageRenderer {
         in_flight: Arc<AtomicUsize>,

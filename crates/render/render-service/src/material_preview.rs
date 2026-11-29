@@ -203,7 +203,8 @@ pub fn build_studio_sphere_scene_with_studio(
             mesh_hash: None,
             plane_fallback: PlaneFallback {
                 color: ground_color.to_owned(),
-                roughness: ground_roughness,
+                #[allow(clippy::cast_possible_truncation)]
+                roughness: ground_roughness as f32,
             },
         },
         visibility: Visibility::default(),

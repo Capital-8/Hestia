@@ -74,26 +74,46 @@ Branch empilhada sobre `render/g-correcoes` contendo as correções visuais (e)/
   - `video`: `easing_curvas_linear_ease_in_out`, `trilha_hora_suave_sem_salto_em_tres_pontos`, `trilha_foco_dof_interpola_suavemente`.
   - `material_preview`: `studio_presets_diferenciam_cenas`.
 
-## Estado da validação (aguardando liberação da máquina)
+- **Refatoração modular para limite de linhas (`max-lines <= 420`) e higiene**:
+  - `interpolacao.ts` dividido em `math3d.ts` + `timelineKeyframes.ts` (reexportados por compatibilidade);
+  - `MaterialLiveEditor.tsx` dividido em `MaterialAlbedoChannel.tsx`, `MaterialRoughnessReliefChannels.tsx`, `MaterialOpticsChannels.tsx` e `materialChannelHelpers.ts`;
+  - `VideoTimeline.tsx` dividido em `VideoKeyframeInspector.tsx` + `VideoExportBar.tsx`; `RenderView.tsx` extrai `useRenderViewVideoPath.ts`.
 
-- Durante a escrita deste branch a máquina esteve ocupada com a integração; **nenhuma compilação (`cargo`), `typecheck`, `vitest`, `eslint` ou execução em GPU foi rodada ainda**.
-- **Checklist de validação ao receber `"máquina livre"`** (um processo pesado por vez, `nice`, `CARGO_TARGET_DIR=$HOME/.cache/hestia-target-gemini`, `HESTIA_VITEST_WORKERS=4`, `NODE_OPTIONS=--max-old-space-size=6144`, app fechado para GPU):
-  1. `nice cargo fmt --all --check`
-  2. `nice cargo clippy -p render-protocol -p render-post -p render-raster -p render-service --all-targets -- -D warnings`
-  3. `nice cargo test -p render-protocol -p render-post -p render-raster -p render-service --lib --tests`
-  4. Tauri check (`cargo check --manifest-path src-tauri/Cargo.toml`)
-  5. `NODE_OPTIONS=--max-old-space-size=6144 npm run typecheck`
-  6. `HESTIA_VITEST_WORKERS=4 npx vitest run packages/model/src/materialBlocks.test.ts packages/model/src/materialEditorMeta.test.ts apps/web/src/render/video/interpolacao.test.ts apps/web/src/ui/render/panel/materials-tab.test.ts apps/web/src/ui/render/panel/panel.test.ts apps/web/src/ui/render/panel/sidebar-memo.test.ts apps/web/src/ui/render/cenas-video.test.ts apps/web/src/ui/dialogs/OptionalComponentsDialog.test.ts`
-  7. `node scripts/check-render-contracts.mjs --strict` e `eslint` nos arquivos alterados
-  8. **Validação GPU (app fechado)**:
-     - `video_bench --compare` (Rápido e Final, com e sem `--no-oidn`) + `--animated-hour` (confirmar hora suave sem piscada)
-     - Re-renderização GPU em `integra-final-cena1` (prévia + captura) para confirmar itens (e) e (f) + prévia de materiais em estúdio (`light`/`neutral`/`dark`) e vidro colorido
+## Resultados da Validação (CPU + GPU)
 
-### Benchmark `video_bench` (a preencher quando a máquina estiver livre)
+### CPU e Qualidade de Código
 
-| Modo / Preset | OIDN | Sequencial (s/quadro) | Pipeline Linha de Montagem (s/quadro) | Ganho | Resultado bit a bit |
-|---|---:|---:|---:|---:|---|
-| Rápido (720p) | Não | _pendente_ | _pendente_ | _pendente_ | _pendente_ |
-| Final (1080p) | Sim | _pendente_ | _pendente_ | _pendente_ | _pendente_ |
-| Final (1080p) | Não | _pendente_ | _pendente_ | _pendente_ | _pendente_ |
-| `--animated-hour` | Sim | _salto luma max:_ _pendente_ | — | — | _pendente_ |
+- `cargo fmt --all --check` (`crates/render`): **aprovado** (0 diferenças)
+- `cargo clippy -p render-protocol -p render-post -p render-raster -p render-service --all-targets -- -D warnings`: **aprovado** (0 avisos)
+- `cargo test -j 1` (um alvo por vez):
+  - `render-protocol` (`--lib --tests`): **72 aprovados**, 0 falhas (`decode.rs` atualizado para o limite W35a de `65_536` amostras)
+  - `render-post --lib`: **154 aprovados**, 0 falhas; `--test shader_validate`: **4 aprovados**, 0 falhas
+  - `render-raster --lib`: **330 aprovados**, 0 falhas (incl. `juncao_parede_telhado_em_previa_1024_nao_vaza_sol` e `ggx_estavel_e_guarda_anti_firefly_do_vidro`); `--test alpha_naga`: **2 aprovados**; `--test ssr_naga`: **2 aprovados**
+  - `render-service --lib`: **284 aprovados**, 0 falhas, 2 ignorados (`gpu: roda só na validação de qualidade`), cobrindo os testes de `video_pipeline`, `video` e `material_preview`
+- `cargo check -j 1 --manifest-path desktop/src-tauri/Cargo.toml`: **aprovado** (0 erros, 0 avisos)
+- `npm run typecheck`: **aprovado** (0 erros em todo o monorepo)
+- `vitest run` (26 arquivos de modelo, protocolo, vídeo, materiais e UI do render): **26/26 arquivos aprovados, 291/291 testes aprovados**
+- `node scripts/check-render-contracts.mjs --strict`: **APROVADO** (8 verificações OK, 0 erros, 0 avisos)
+- `eslint` em todos os `.ts`/`.tsx` modificados e adicionados: **0 erros, 0 avisos**
+
+### GPU — Itens (e) e (f) em `integra-final-cena1` (`cena_still --quadros 120 --ai-denoise`)
+
+- **Item (e) — Faixa branca na junção teto/parede na prévia**:
+  - `previa.png` (`1280×720`, `lum=111.4/255`): na ROI superior teto/parede (`x ∈ [250..1270], y ∈ [0..220]`), pixels brancos puros (`>240`) caíram de **1.723** (referência original) para **0** (pós-correção); na imagem inteira, pixels muito escuros (`<12`) caíram de **193** para **0** e picos isolados (`|Δluma| > 95`) caíram de **211** para **3**.
+- **Item (f) — Pontos de ruído / ringing na borda da janela**:
+  - `previa.png` e `captura.png` (`1280×720`, `lum=118.7/255`, `ev=-4.50`): inspeção visual e métrica na ROI da janela (`x ∈ [0..165], y ∈ [0..560]`) confirmam eliminação do pontilhado escuro/marrons da esquadria esquerda (`win_dark` de **3** na prévia e **2** na captura de referência para **0** e **0**).
+
+### GPU — Benchmark `video_bench` (Linha de Montagem vs Sequencial)
+
+Executado em `integra-final-cena1` com app Hestia fechado (`1280×720 @ 30 fps`, 90 quadros por modo, Intel OIDN 2.3.3 em CPU vs GPU):
+
+| Modo / Preset | OIDN | Sequencial (total / por quadro) | Pipeline Linha de Montagem (total / por quadro) | Ganho | Equivalência / Luma |
+|---|---|---:|---:|---:|---|
+| Rápido (1280×720, 2 spp) | Sim | 23,96 s (**0,266 s/q**) | 19,33 s (**0,215 s/q**) | **-19,2%** | 90/90 PNGs idênticos (SHA-256), `salto_luma_max=39,49` |
+| Final (1280×720, 16 spp) | Sim | 148,26 s (**1,647 s/q**) | 105,53 s (**1,173 s/q**) | **-28,8%** | 90/90 PNGs idênticos (SHA-256), `salto_luma_max=40,51` |
+| Rápido (1280×720, 2 spp) | Não | 23,34 s (**0,259 s/q**) | 19,37 s (**0,215 s/q**) | **-17,0%** | 90/90 PNGs idênticos (SHA-256), `salto_luma_max=39,49` |
+| Final (1280×720, 16 spp) | Não | 87,85 s (**0,976 s/q**) | 88,03 s (**0,978 s/q**) | ~0% (GPU-bound) | 90/90 PNGs idênticos (SHA-256), `salto_luma_max=41,85` |
+| `--animated-hour` (Rápido 2 spp) | Sim | — | 71,31 s (**0,792 s/q**) | — | `salto_luma_max=40,25`*, mediana Δ=0,279/255 |
+| `--animated-hour` (Final 16 spp) | Sim | — | 411,97 s (**4,577 s/q**) | — | `salto_luma_max=41,88`*, mediana Δ=0,306/255 |
+
+*\*Nota sobre `salto_luma_max` no `--animated-hour`*: a exposição permanece travada (`locked_ev`); o pico (~40–42/255) ocorre exclusivamente nos quadros 38→41 (`112 → 154 → 192 → 226`) quando a trajetória sintética de teste atravessa a parede do interior para a luz solar externa, enquanto as demais transições apresentam mediana Δ = 0,279–0,306/255 (p95 = 2,11–3,08/255), sem piscamento de exposição.
