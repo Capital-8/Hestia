@@ -89,6 +89,8 @@ export const RENDER_REQUIRED_CAPABILITY: Readonly<Record<string, readonly string
   'render.settings.set': ['render.control'],
   'render.cancel': ['render.control'],
   'render.job.stop': ['render.control'],
+  'render.job.pause': ['render.control'],
+  'render.job.resume': ['render.control'],
   'render.still.request': ['render.still'],
   'render.panorama.request': ['render.panorama'],
   'render.video.request': ['render.video'],
@@ -261,6 +263,8 @@ export interface RenderQualitySettings {
   idleRefinement?: IdleRefinementSettings;
   /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
   movingRenderScale?: number;
+  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  aiDenoise?: boolean;
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }
@@ -301,6 +305,23 @@ export interface TexturesSettings {
   antiTiling: boolean;
 }
 
+/** Curva de mapeamento tonal (`aces` = atual; `agx` = fílmica AgX). */
+export type ToneCurve = 'aces' | 'agx';
+/** Look 3D LUT embutido (`neutral` = identidade). */
+export type ColorLook = 'neutral' | 'natural' | 'architectural' | 'warm' | 'cool';
+
+/** Aparência de foto (G-foto): aditivo, ausente = tudo desligado / ACES / Neutro e hash anterior preservado. */
+export interface PhotoSettings {
+  localTonemap: number;
+  autoWhiteBalance: boolean;
+  toneCurve: ToneCurve;
+  colorLook: ColorLook;
+  colorLookStrength: number;
+  filmGrain: number;
+  lensFlare: number;
+  chromaticAberration: number;
+}
+
 /** Objeto completo de settings (`SCHEMAS §1`); o mesmo conteúdo de `Project.render` projetado. */
 export interface RenderSettings {
   version: 1;
@@ -314,6 +335,8 @@ export interface RenderSettings {
   lighting?: LightingSettings;
   /** Ajustes globais de textura; ausente = normalStrength 1, antiTiling false e hash anterior ao campo. */
   textures?: TexturesSettings;
+  /** Aparência de foto (G-foto); ausente = desligado/ACES/Neutro e hash anterior ao campo. */
+  photo?: PhotoSettings;
 }
 
 /** `render.settings.set` (host → plugin; `PROTOCOLO §3.5`). */
@@ -391,18 +414,25 @@ export interface PanoramaRequest extends Envelope {
 }
 
 export type VideoBitrate = 'email' | 'web' | 'bluray' | 'maximum' | 'lossless';
+export type VideoTransition = 'smooth' | 'cut' | 'hold';
+export type VideoQualityMode = 'fast' | 'final';
 export interface VideoKeyframe {
   timestampSeconds: number;
   position: { x: number; y: number; z: number };
   lookAt: { x: number; y: number; z: number };
+  up?: { x: number; y: number; z: number };
   fovY: number;
   hour?: number;
   easing: 'linear' | 'smooth';
   smoothStartStop: boolean;
+  transition?: VideoTransition;
+  animateHour?: boolean;
 }
 export interface VideoPath {
   fps: number; durationSeconds: number; bitrate: VideoBitrate;
   format: 'mp4' | 'mov'; codec: 'auto' | 'h264' | 'hevc'; keyframes: VideoKeyframe[];
+  qualityMode?: VideoQualityMode;
+  samplesPerFrame?: number;
 }
 export interface VideoOutputSpec {
   dir?: string; basename: string; width: number; height: number;
@@ -410,7 +440,8 @@ export interface VideoOutputSpec {
 }
 export interface VideoRequest extends Envelope {
   t: 'render.video.request';
-  jobId: string; sceneRevision: number; settingsRev?: number; settings: RenderSettings; settingsHash?: string;
+  jobId: string; sceneRevision: number; cameraRev?: number; camera: RenderCamera;
+  settingsRev?: number; settings: RenderSettings; settingsHash?: string;
   path: VideoPath; output: VideoOutputSpec;
   deterministic: boolean; seed: number; deadlineMs: number;
 }
@@ -455,3 +486,50 @@ export interface JobErrorMsg extends Envelope {
 export interface RenderCancelMsg extends Envelope { t: 'render.cancel'; jobId: string }
 /** W35a: "Parar e salvar" — encerra a acumulação e grava o still com as amostras feitas. */
 export interface RenderJobStopMsg extends Envelope { t: 'render.job.stop'; jobId: string }
+/** G-video: pausar e retomar o job de vídeo entre quadros. */
+export interface RenderJobPauseMsg extends Envelope { t: 'render.job.pause'; jobId: string }
+export interface RenderJobResumeMsg extends Envelope { t: 'render.job.resume'; jobId: string }
+
+/** G-materiais-vivo: atualização rápida "uniforme" só de materiais/texturas sem remontar malhas. */
+export interface SceneMaterialsUpdateMsg extends Envelope {
+  t: 'scene.materials.update';
+  materials: Array<Record<string, unknown>>;
+  textures?: Array<Record<string, unknown>>;
+}
+
+/** G-materiais-vivo: conta-gotas/drag não-bloqueante no palco (coordenadas normalizadas `0..1`). */
+export interface RenderPickMsg extends Envelope {
+  t: 'render.pick';
+  x: number;
+  y: number;
+}
+
+export type PickOrigem = 'projeto' | 'bloco' | 'componente';
+
+export interface RenderPickResultMsg extends Envelope {
+  t: 'render.pick.result';
+  hit: boolean;
+  entityId?: string;
+  materialId?: string;
+  origem?: PickOrigem;
+  slotId?: string;
+}
+
+/** G-materiais-vivo: geração em segundo plano da esfera de estúdio PBR (96 px / 256 px). */
+export interface RenderMaterialPreviewMsg extends Envelope {
+  t: 'render.materialPreview';
+  hash: string;
+  size: 96 | 256;
+  material: Record<string, unknown>;
+  textures?: Array<Record<string, unknown>>;
+}
+
+export interface RenderMaterialPreviewResultMsg extends Envelope {
+  t: 'render.materialPreview.result';
+  hash: string;
+  size: number;
+  mime: string;
+  thumbBase64?: string;
+  cached?: boolean;
+  error?: string;
+}

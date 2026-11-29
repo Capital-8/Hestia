@@ -17,6 +17,7 @@ import {
   DEFAULT_RENDER_LENS,
   DEFAULT_RENDER_LAMP_LIGHTING,
   DEFAULT_RENDER_LIGHTING,
+  DEFAULT_RENDER_PHOTO,
   DEFAULT_RENDER_SHADOWS,
   DEFAULT_RENDER_SUN,
   DEFAULT_RENDER_TEXTURES,
@@ -31,6 +32,7 @@ import {
   type RenderGroundSettings,
   type RenderLensSettings,
   type RenderLightingSettings,
+  type RenderPhotoSettings,
   type RenderShadowsSettings,
   type RenderSunSettings,
   type RenderTextureQuality,
@@ -40,8 +42,8 @@ import {
 } from '@hestia/model';
 import { countChanged } from './reset.ts';
 
-/** Seções que passaram a gravar em `Project.render` (F2.7/W10a/W20b/W68/G-materiais). */
-export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'sun' | 'atmosphere' | 'lighting' | 'textures';
+/** Seções que passaram a gravar em `Project.render` (F2.7/W10a/W20b/W68/G-materiais/G-foto). */
+export type RenderProjectSectionId = 'shadows' | 'ground' | 'camera' | 'image' | 'sun' | 'atmosphere' | 'lighting' | 'textures';
 
 export function shadowsPatch(patch: Partial<RenderShadowsSettings>): RenderDeepPartial<ProjectRender> {
   return { shadows: patch };
@@ -98,6 +100,11 @@ export function texturesPatch(patch: Partial<RenderTexturesSettings>): RenderDee
   return { textures: patch };
 }
 
+/** Patch da aparência fotográfica (`Project.render.photo`, G-foto). */
+export function photoPatch(patch: Partial<RenderPhotoSettings>): RenderDeepPartial<ProjectRender> {
+  return { photo: patch };
+}
+
 /** Campos editáveis de cada seção, para a confirmação do reset (`UI §7.12`). */
 const SHADOWS_RESET_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_RESET_KEYS = ['mode', 'color', 'roughness'] as const;
@@ -105,6 +112,16 @@ const EXPOSURE_RESET_KEYS = ['auto', 'mode', 'ev'] as const;
 const GRADE_RESET_KEYS = ['saturation', 'vignette', 'bloom', 'colorTemperature', 'colorTemperatureStrength'] as const;
 const LENS_RESET_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
 const TEXTURES_RESET_KEYS = ['normalStrength', 'antiTiling'] as const;
+const PHOTO_RESET_KEYS = [
+  'localTonemap',
+  'autoWhiteBalance',
+  'toneCurve',
+  'colorLook',
+  'colorLookStrength',
+  'filmGrain',
+  'lensFlare',
+  'chromaticAberration',
+] as const;
 const SUN_RESET_KEYS = ['timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset'] as const;
 const SUN_INTENSITY_RESET_KEYS = ['intensity'] as const;
 /** Céu e atmosfera: só o que o painel edita (a sombra de nuvem fica em Sombras). */
@@ -122,6 +139,7 @@ interface RenderSectionSlice {
   lighting?: RenderLightingSettings;
   quality?: Pick<ProjectRender['quality'], 'textures'>;
   textures?: RenderTexturesSettings;
+  photo?: RenderPhotoSettings;
   atmosphere: Pick<
     ProjectRender['atmosphere'],
     | 'exposure'
@@ -175,6 +193,9 @@ export function changedInProjectSection(render: RenderSectionSlice, section: Ren
     const haloChanged =
       (render.lighting?.lampHalo ?? DEFAULT_RENDER_LAMP_LIGHTING.lampHalo) !== DEFAULT_RENDER_LAMP_LIGHTING.lampHalo ? 1 : 0;
     return base + brightnessChanged + haloChanged;
+  }
+  if (section === 'image') {
+    return countChanged(render.photo ?? DEFAULT_RENDER_PHOTO, DEFAULT_RENDER_PHOTO, PHOTO_RESET_KEYS);
   }
   return (
     countChanged(render.atmosphere.exposure, DEFAULT_RENDER_EXPOSURE, EXPOSURE_RESET_KEYS) +
@@ -233,6 +254,9 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
   }
   if (section === 'lighting') {
     return lightingPatch({ ...DEFAULT_RENDER_LIGHTING, ...DEFAULT_RENDER_LAMP_LIGHTING });
+  }
+  if (section === 'image') {
+    return photoPatch({ ...DEFAULT_RENDER_PHOTO });
   }
   return {
     ...atmospherePatch({

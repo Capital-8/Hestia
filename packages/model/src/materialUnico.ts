@@ -246,16 +246,23 @@ function texturaDoMaterial(m: Material): Pick<MaterialUnico, 'texturas' | 'mapea
  */
 export function deMaterialDoProjeto(m: Material): MaterialUnico {
   const t = texturaDoMaterial(m);
+  const ap = m.aparencia;
+  const normalEscala = finito(ap?.normalEscala) ? Math.min(4, Math.max(0, ap!.normalEscala!)) : 1;
+  const emissivo =
+    ap?.emissivo && HEX.test(ap.emissivo.cor) && finito(ap.emissivo.forca) && ap.emissivo.forca >= 0
+      ? { cor: ap.emissivo.cor, forca: Math.min(1000, ap.emissivo.forca) }
+      : undefined;
   return {
     nome: m.name,
     cor: m.color,
     gloss: m.gloss,
-    ...(finito(m.aparencia?.rugosidade) ? { rugosidade: m.aparencia!.rugosidade! } : {}),
+    ...(finito(ap?.rugosidade) ? { rugosidade: ap!.rugosidade! } : {}),
     metal: metalDoMaterial(m),
     opacidade: m.opacity,
     duplaFace: false,
-    normalEscala: 1,
-    ...pbrEstendido(m, m.color, m.aparencia),
+    normalEscala,
+    ...(emissivo ? { emissivo } : {}),
+    ...pbrEstendido(m, m.color, ap),
     ...t,
   };
 }

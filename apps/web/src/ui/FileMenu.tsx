@@ -228,6 +228,12 @@ export function FileMenu(): ReactElement | null {
                 </button>
               </div>
               <div className="fm-row">
+                <span>{t('shc_file_optional_components')}</span>
+                <button className="btn" onClick={() => go(() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null }))}>
+                  {t('shc_file_optional_components_open')}
+                </button>
+              </div>
+              <div className="fm-row">
                 <span>{t('shc_file_about')}</span>
                 <button className="btn" onClick={() => go(() => useUi.setState({ dialog: 'about', dialogArg: null }))}>
                   {t('shc_file_about_open')}

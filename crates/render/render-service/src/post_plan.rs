@@ -68,6 +68,13 @@ impl PassesDePos {
     }
 }
 
+/// `true` quando efeitos da seção Imagem (`G-foto`) precisam da pirâmide do bloom pré-filtrada
+/// (atualmente o starburst de lente em fontes muito brilhantes).
+#[must_use]
+pub fn photo_uses_bloom(settings: &RenderSettings) -> bool {
+    settings.effective_photo().lens_flare > 0.0
+}
+
 /// Decide os passes de pós a partir de `atmosphere.grade` e `lens` (função pura, testável em CPU).
 ///
 /// - Bloom: ligado quando `grade.bloom > 0` (peso da composição `c + bloom·k` no tonemap).
@@ -79,7 +86,7 @@ impl PassesDePos {
 /// - Motion blur: `lens.motionBlur > 0` (escala global `r_motionblur` da §4.4).
 #[must_use]
 pub fn passes_de_pos(settings: &RenderSettings, tier: Tier) -> PassesDePos {
-    let bloom = settings.effective_bloom() > 0.0;
+    let bloom = settings.effective_bloom() > 0.0 || photo_uses_bloom(settings);
     PassesDePos {
         bloom_down: bloom,
         bloom_up: bloom,
@@ -535,5 +542,19 @@ mod tests {
         });
         assert!(passes_de_pos(&settings, Tier::Medium).bloom_up);
         assert!((bloom_plan(&settings).intensity - 0.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn photo_neutro_nao_ativa_bloom_e_starburst_prepara_piramide() {
+        let mut settings = settings_neutro();
+        assert_eq!(passes_de_pos(&settings, Tier::Medium), PassesDePos::nenhum());
+        assert!(!photo_uses_bloom(&settings));
+
+        settings.photo = Some(render_core::settings::PhotoSettings {
+            lens_flare: 0.25,
+            ..render_core::settings::PhotoSettings::default()
+        });
+        assert!(photo_uses_bloom(&settings));
+        assert!(passes_de_pos(&settings, Tier::Medium).bloom_down);
     }
 }

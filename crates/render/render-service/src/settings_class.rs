@@ -139,6 +139,29 @@ fn sombra_muda(antes: &RenderSettings, depois: &RenderSettings) -> bool {
     antes.shadows.quality != depois.shadows.quality || antes.quality.shadows != depois.quality.shadows
 }
 
+/// W72 + G-materiais-vivo: atualizações recebidas por `scene.materials.update` alteram apenas o
+/// buffer `MaterialGpu` e as texturas na GPU; malhas, BVH, céu e sombras ficam intactos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaterialUpdateClass {
+    Uniforme,
+}
+
+impl MaterialUpdateClass {
+    #[must_use]
+    pub const fn resumo(self) -> &'static str {
+        match self {
+            Self::Uniforme => "uniforme",
+        }
+    }
+}
+
+/// Classifica uma atualização em lote de materiais (`scene.materials.update`) no modelo W72.
+#[must_use]
+pub const fn classificar_atualizacao_material(quantidade_materiais: usize) -> MaterialUpdateClass {
+    let _ = quantidade_materiais;
+    MaterialUpdateClass::Uniforme
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,10 +237,27 @@ mod tests {
         depois.quality.max_fps = 30;
         depois.quality.capture = render_core::settings::CaptureQuality::Draft;
         depois.quality.moving_render_scale = Some(80);
+        depois.quality.ai_denoise = Some(false);
         depois.lens = Some(render_core::settings::LensSettings::default());
         depois.lighting = Some(render_core::settings::LightingSettings::default());
         depois.textures = Some(render_core::settings::TextureSettings::default());
+        depois.photo = Some(render_core::settings::PhotoSettings {
+            local_tonemap: 0.5,
+            auto_white_balance: true,
+            tone_curve: render_core::settings::ToneCurve::Agx,
+            color_look: render_core::settings::ColorLook::Architectural,
+            color_look_strength: 0.65,
+            film_grain: 0.08,
+            lens_flare: 0.15,
+            chromatic_aberration: 0.12,
+        });
         assert_eq!(classificar_settings(&antes, &depois), SettingsClass::Uniforme);
         assert_eq!(classificar_settings(&antes, &depois).resumo(), "uniforme");
+    }
+
+    #[test]
+    fn atualizacao_material_ao_vivo_eh_sempre_uniforme() {
+        assert_eq!(classificar_atualizacao_material(1), MaterialUpdateClass::Uniforme);
+        assert_eq!(classificar_atualizacao_material(16).resumo(), "uniforme");
     }
 }

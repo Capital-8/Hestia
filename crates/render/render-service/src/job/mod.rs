@@ -10,23 +10,25 @@ pub mod cancel;
 pub mod output;
 pub mod state;
 pub mod still;
+pub mod video;
 
 use std::sync::mpsc::Receiver;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 
 use render_core::scene::SceneSnapshot;
-use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, Phase, StillRequest};
+use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, Phase, StillRequest, VideoRequest};
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
 
-pub use cancel::{CancelToken, StopToken};
-pub use output::{remove_part, write_png_cancellable, OutputPolicy, OutputTarget};
+pub use cancel::{CancelToken, PauseToken, StopToken};
+pub use output::{remove_part, video_frame_filename, write_png_cancellable, OutputPolicy, OutputTarget};
 pub use state::{JobPhase, JobState, StateError};
 pub use still::{
     preflight, prep_fraction, run_still, run_still_with, CaptureHandoff, CapturePrepTick, CaptureSeed, CaptureTarget, GpuStillRenderer, StillOutcome,
     StillRenderer,
 };
+pub use video::{frame_count, interpolate_hour, interpolate_video_frame, preflight_video, run_video_with, GpuVideoRenderer, VideoFrameRenderer};
 
 /// Quadro ao vivo da captura (W35a): acumulado até agora, já reduzido à resolução da prévia.
 /// Trafega **só** no canal da prévia; nunca no protocolo de controle.
@@ -155,6 +157,9 @@ pub struct JobProgressEvent {
     pub samples_done: Option<u64>,
     /// W75: etapa da preparação (`pipelines`/`clouds`/`gi`); `None` durante as amostras.
     pub stage: Option<&'static str>,
+    /// G-video: quadro atual (base 1) e total de quadros quando em vídeo.
+    pub frame: Option<u64>,
+    pub total_frames: Option<u64>,
 }
 
 /// Job em execução (thread própria) e canal de progresso.
@@ -163,6 +168,7 @@ pub struct ActiveJob {
     re: Option<String>,
     cancel: CancelToken,
     stop: StopToken,
+    pause: PauseToken,
     live: LiveOutput,
     progress: Receiver<JobProgressEvent>,
     handle: Option<JoinHandle<(StillOutcome, Option<crate::frame_graph::FrameGraph>)>>,
@@ -228,6 +234,7 @@ impl ActiveJob {
         let re = request.envelope.id.clone();
         let cancel = CancelToken::new();
         let stop = StopToken::new();
+        let pause = PauseToken::new();
         let live = LiveOutput::default();
         let (sender, progress) = mpsc::channel();
         let worker_cancel = cancel.clone();
@@ -255,6 +262,8 @@ impl ActiveJob {
                         eta_ms: state.eta_ms(),
                         samples_done: state.samples_done(),
                         stage: state.stage(),
+                        frame: None,
+                        total_frames: None,
                     });
                 },
             );
@@ -274,6 +283,78 @@ impl ActiveJob {
             re,
             cancel,
             stop,
+            pause,
+            live,
+            progress,
+            handle: Some(handle),
+        })
+    }
+
+    /// Inicia um job offline de vídeo (`render.video.request`, `G-video`).
+    pub fn start_video(
+        request: VideoRequest,
+        scene: SceneSnapshot,
+        policy: OutputPolicy,
+        cloud_snapshot: Option<CloudPreviewSnapshot>,
+        exposure_ev: Option<f32>,
+        handoff_graph: Option<crate::frame_graph::FrameGraph>,
+    ) -> Result<Self, Box<(StillError, Option<crate::frame_graph::FrameGraph>)>> {
+        if let Err(error) = preflight_video(&request, &policy) {
+            return Err(Box::new((error, handoff_graph)));
+        }
+        let job_id = request.job_id.clone();
+        let re = request.envelope.id.clone();
+        let cancel = CancelToken::new();
+        let stop = StopToken::new();
+        let pause = PauseToken::new();
+        let live = LiveOutput::default();
+        let (sender, progress) = mpsc::channel();
+        let worker_cancel = cancel.clone();
+        let worker_pause = pause.clone();
+        let worker_live = live.clone();
+        let worker_job = job_id.clone();
+        let spawned = std::thread::Builder::new().name(format!("hestia-video-{worker_job}")).spawn(move || {
+            let mut renderer = GpuVideoRenderer::new(cloud_snapshot, exposure_ev, handoff_graph);
+            let outcome = run_video_with(
+                &request,
+                &scene,
+                &policy,
+                &mut renderer,
+                &worker_cancel,
+                &worker_pause,
+                &worker_live,
+                &mut |state| {
+                    let _ = sender.send(JobProgressEvent {
+                        job_id: state.job_id().to_owned(),
+                        phase: state.phase().as_str(),
+                        fraction: state.fraction(),
+                        done: state.frame(),
+                        total: state.total_frames(),
+                        eta_ms: state.eta_ms(),
+                        samples_done: None,
+                        stage: state.stage(),
+                        frame: state.frame(),
+                        total_frames: state.total_frames(),
+                    });
+                },
+            );
+            (outcome, renderer.take_graph())
+        });
+        let handle = match spawned {
+            Ok(h) => h,
+            Err(error) => {
+                return Err(Box::new((
+                    StillError::Internal(format!("não foi possível iniciar a thread de vídeo: {error}")),
+                    None,
+                )));
+            }
+        };
+        Ok(Self {
+            job_id,
+            re,
+            cancel,
+            stop,
+            pause,
             live,
             progress,
             handle: Some(handle),
@@ -299,6 +380,15 @@ impl ActiveJob {
     /// "Parar e salvar" (W35a): encerra a acumulação no próximo ponto seguro; o terminal é `done`.
     pub fn request_stop_and_save(&self) {
         self.stop.stop();
+    }
+
+    /// G-video: pausa ou retoma entre quadros do job de vídeo.
+    pub fn request_pause(&self) {
+        self.pause.pause();
+    }
+
+    pub fn request_resume(&self) {
+        self.pause.resume();
     }
 
     /// Retira o quadro acumulado mais recente para o canal da prévia (profundidade 1).

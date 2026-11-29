@@ -13,7 +13,8 @@
     "shadows": { "$ref": "#/$defs/shadows" },
     "ground": { "$ref": "#/$defs/ground" },
     "lens": { "$ref": "#/$defs/lens" },
-    "lighting": { "$ref": "#/$defs/lighting" }
+    "lighting": { "$ref": "#/$defs/lighting" },
+    "photo": { "$ref": "#/$defs/photo" }
   },
   "$defs": {
     "atmosphere": {
@@ -144,7 +145,8 @@
         "edges": { "$ref": "#/$defs/edges" },
         "idleRefinement": { "$ref": "#/$defs/idleRefinement" },
         "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 67 },
-        "sharpness": { "$ref": "#/$defs/sharpness" }
+        "sharpness": { "$ref": "#/$defs/sharpness" },
+        "aiDenoise": { "type": "boolean", "default": true }
       }
     },
     "edges": {
@@ -222,6 +224,21 @@
         "giIntensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 },
         "skyIntensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 },
         "sunIntensity": { "type": "number", "minimum": 0, "maximum": 2, "default": 1 }
+      }
+    },
+    "photo": {
+      "type": "object",
+      "description": "Aparência fotográfica (G-foto, aditivo): ausente = tudo desligado / ACES / Neutro e settingsHash inalterado.",
+      "additionalProperties": true,
+      "properties": {
+        "localTonemap": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "autoWhiteBalance": { "type": "boolean", "default": false },
+        "toneCurve": { "type": "string", "enum": ["aces", "agx"], "default": "aces" },
+        "colorLook": { "type": "string", "enum": ["neutral", "natural", "architectural", "warm", "cool"], "default": "neutral" },
+        "colorLookStrength": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "filmGrain": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "lensFlare": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "chromaticAberration": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 }
       }
     }
   }

@@ -913,6 +913,7 @@ name = "render-post"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "libloading",
  "png",
  "render-core",
  "render-raster",

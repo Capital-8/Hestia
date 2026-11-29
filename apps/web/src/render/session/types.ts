@@ -19,6 +19,8 @@ import type {
   RenderCamera,
   RenderSettings,
   StillFormat,
+  VideoOutputSpec,
+  VideoPath,
 } from '@hestia/plugin-api';
 
 /** Estados da máquina (`FLUXO §3.2`). */
@@ -76,10 +78,10 @@ export interface RenderFailure {
   jobId?: string;
 }
 
-/** Job de still vivo (`FLUXO §3.1`). `terminal` decide a corrida `done` × `cancel`. */
+/** Job de captura/vídeo vivo (`FLUXO §3.1`). `terminal` decide a corrida `done` × `cancel`. */
 export interface RenderJob {
   jobId: string;
-  kind: 'still';
+  kind: 'still' | 'video';
   sceneRevision: number;
   cameraRev: number;
   settingsRev: number;
@@ -96,6 +98,11 @@ export interface RenderJob {
   totalUnits: number | null;
   /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` nas amostras. */
   stage: string | null;
+  /** G-video: quadro atual (base 1) e total de quadros quando `kind === 'video'`. */
+  frame: number | null;
+  totalFrames: number | null;
+  /** G-video: pausa solicitada entre quadros. */
+  paused: boolean;
   accepted: boolean;
   /** Cancelamento pedido; a UI mostra “Cancelando…” até o terminal (`FLUXO §3.5`). */
   cancelRequested: boolean;
@@ -105,6 +112,28 @@ export interface RenderJob {
   startedAt: number;
   deadlineMs: number;
   estimatedMs: number | null;
+}
+
+/** Especificação de rascunho para pedido de vídeo offline (`G-video`). */
+export interface VideoDraftSpec {
+  path: VideoPath;
+  output: VideoOutputSpec;
+  deadlineMs?: number;
+}
+
+/** Pins do pedido de vídeo offline. */
+export interface VideoPins {
+  sceneRevision: number;
+  cameraRev: number;
+  settingsRev: number;
+  settingsHash: string;
+  camera: RenderCamera;
+  settings: RenderSettings;
+  path: VideoPath;
+  output: VideoOutputSpec;
+  deterministic?: boolean;
+  seed?: number;
+  deadlineMs?: number;
 }
 
 /** Saída do último still bem-sucedido (`FLUXO §3.1/§6.7`). */

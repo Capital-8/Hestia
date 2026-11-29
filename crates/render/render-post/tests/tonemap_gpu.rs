@@ -127,6 +127,9 @@ fn neutro() -> ToneParams {
         bloom: [0.0; 4],
         // W36: prévia = amostra 0 (padrão Bayer fixo).
         dither: [0.0; 4],
+        awb_gain: [1.0; 4],
+        photo: [0.0; 4],
+        lens_fx: [0.0; 4],
     }
 }
 

@@ -23,6 +23,8 @@ export interface HostDasAcoes {
   marcarCapturaPendente(): void;
   /** W71: captura com a pasta de saída preparada; ausente = pedido direto à sessão. */
   capturar?(): void;
+  /** G-video: geração offline do vídeo pelas cenas salvas. */
+  gerarVideo?(): void;
 }
 
 /** Monta o contrato `RenderViewActions` do palco a partir da sessão aberta. */
@@ -55,8 +57,11 @@ export function criarAcoesDaSessao(host: HostDasAcoes): RenderViewActions {
     },
     reporCamera: () => host.definirCamera(host.store()?.cameraInicialDaSessao() ?? cameraInicial(null)),
     capturar,
+    gerarVideo: () => host.gerarVideo?.(),
     cancelarCaptura: () => host.store()?.cancelarStill(),
     pararSalvarCaptura: () => host.store()?.pararESalvarStill(),
+    pausarVideo: () => host.store()?.pausarJob(),
+    retomarVideo: () => host.store()?.retomarJob(),
     pausar: () => host.store()?.pausar(),
     retomar: () => host.store()?.retomar(),
     abrirGaleria: () => host.store()?.abrirGaleria(),

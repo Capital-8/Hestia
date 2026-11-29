@@ -23,8 +23,9 @@ import {
   type JobProgressMsg,
   type RenderValidationIssue,
   type StillRequest,
+  type VideoRequest,
 } from '@hestia/plugin-api';
-import { ErroSessaoRender, type RenderCaptureDraft, type StillPins } from './types.ts';
+import { ErroSessaoRender, type RenderCaptureDraft, type StillPins, type VideoPins } from './types.ts';
 
 /** Mesmo teto de `PROTOCOLO §3.6`: job sem terminal vira `timeout`. */
 export const JOB_DEADLINE_PADRAO_MS = 300_000;
@@ -64,6 +65,9 @@ export interface ProgressoVisivel {
   totalUnits: number | null;
   /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` durante as amostras. */
   stage: string | null;
+  /** G-video: quadro atual e total de quadros. */
+  frame: number | null;
+  totalFrames: number | null;
 }
 
 function calcularProgresso(msg: JobProgressMsg, anterior: ProgressoVisivel | null): ProgressoVisivel | null {
@@ -97,6 +101,8 @@ function calcularProgresso(msg: JobProgressMsg, anterior: ProgressoVisivel | nul
     totalUnits: typeof msg.total === 'number' ? msg.total : (anterior?.totalUnits ?? null),
     // W75: a etapa vem só enquanto o backend prepara; o 1º evento de amostra a limpa.
     stage: typeof msg.stage === 'string' && msg.stage.length > 0 ? msg.stage : null,
+    frame: typeof msg.frame === 'number' ? msg.frame : (anterior?.frame ?? null),
+    totalFrames: typeof msg.totalFrames === 'number' ? msg.totalFrames : (anterior?.totalFrames ?? null),
   };
 }
 
@@ -245,4 +251,39 @@ export function conferirDone(msg: Record<string, unknown>, settingsHash: string)
 export function novoJobId(agora: number, sequencia: number): string {
   const base = `still-${agora.toString(36)}-${sequencia.toString(36)}`;
   return base.length <= 64 ? base : base.slice(0, 64);
+}
+
+/** Limite de prazo de vídeo offline (até 2 h, espelhando `MAX_VIDEO_DEADLINE_MS` do Rust). */
+export const VIDEO_DEADLINE_PADRAO_MS = 1_800_000;
+export const VIDEO_DEADLINE_MAX_MS = 7_200_000;
+
+/** Monta e confere `render.video.request` (pins + allowlist + zero pixel). */
+export function montarPedidoVideo(jobId: string, pins: VideoPins, perfil: 'desktop' | 'web' = 'desktop'): VideoRequest {
+  if (!validJobId(jobId)) throw new ErroSessaoRender('bad_request', 'jobId inválido', false);
+  const settingsHash = pins.settingsHash || renderSettingsHash(pins.settings);
+  const deadlineMs = pins.deadlineMs ?? VIDEO_DEADLINE_PADRAO_MS;
+  if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > VIDEO_DEADLINE_MAX_MS) {
+    throw new ErroSessaoRender('invalid_settings', 'deadlineMs do vídeo fora de 1..7200000', false);
+  }
+  const bruto: VideoRequest = {
+    t: 'render.video.request',
+    jobId,
+    sceneRevision: pins.sceneRevision,
+    cameraRev: pins.cameraRev,
+    camera: pins.camera,
+    settingsRev: pins.settingsRev,
+    settings: pins.settings,
+    settingsHash,
+    path: pins.path,
+    output: pins.output,
+    deterministic: pins.deterministic ?? true,
+    seed: pins.seed ?? RENDER_DEFAULT_SEED,
+    deadlineMs,
+  };
+  const fio = projectRenderMessage(bruto);
+  const pixel = contemPixel(fio);
+  if (pixel) throw new ErroSessaoRender('image_payload_forbidden', `pedido de vídeo recusado: ${pixel}`, false);
+  const issues = validateMessageShape('render.video.request', fio, perfil, settingsHash);
+  if (issues.length > 0) lancarIssues(issues);
+  return fio as unknown as VideoRequest;
 }

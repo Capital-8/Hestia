@@ -29,6 +29,10 @@ hmac = "0.12"
 sha2 = "0.10"
 # W8: BLAKE3 dos bytes da textura gravada no cache do app (o mesmo hash do contrato de cena).
 blake3 = { version = "1.8", default-features = false, features = ["std"] }
+# G-ia-denoise: download sob demanda, verificação SHA-256 e extração do componente opcional Intel OIDN.
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
+flate2 = "1"
+tar = "0.4"
 
 [target.'cfg(unix)'.dependencies]
 # SIGTERM antes do kill no encerramento do sidecar (`ARQUITETURA-RUST §3.2`).

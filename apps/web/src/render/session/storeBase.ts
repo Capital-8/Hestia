@@ -6,16 +6,29 @@
  * `UiState` ou `DialogKind`.
  */
 
-import { type RenderCamera, type RenderSettings, type SceneSnapshot } from '@hestia/plugin-api';
+import {
+  type RenderCamera,
+  type RenderMaterialPreviewResultMsg,
+  type RenderPickResultMsg,
+  type RenderSettings,
+  type SceneSnapshot,
+} from '@hestia/plugin-api';
 import { type Caixa3, cameraInicial } from '../camera/orbit.ts';
 import { supervisorDaView } from '../supervisor.ts';
-import { backendDoSupervisor, relogioSessaoPadrao, type BackendRender, type RelogioSessao } from './boot.ts';
+import { backendDoSupervisor, relogioSessaoPadrao, type RelogioSessao } from './boot.ts';
 import { CanalCena } from './canalCena.ts';
 import { EnvioCamera } from './cameraSender.ts';
 import { ControlePausas } from './controlePausas.ts';
 import { camerasIguais, copiarCamera, normalizarCaminhoSaida, pastaDentroDaRaiz, rascunhoPadrao } from './helpers.ts';
 import { montarOutputSpec } from './job.ts';
 import { ControladorStill } from './jobController.ts';
+import {
+  despacharRespostaRpcMaterial,
+  limparMapaRpcPendentes,
+  resolverPastaPadraoCaptura,
+  type OpcoesSessaoRender,
+  type PastaSaidaPreparada,
+} from './pastaCaptura.ts';
 import { prepararDaSessao } from './preparo.ts';
 import { criarSnapshot } from './snapshot.ts';
 import { TransporteSessao } from './transporteSessao.ts';
@@ -35,36 +48,7 @@ import {
   type StillResult,
 } from './types.ts';
 
-/** W71: pasta de saída preparada pelo host antes do welcome/still. */
-export interface PastaSaidaPreparada {
-  dir: string;
-  /** `true` quando a pasta pedida não pôde ser usada e o host caiu no padrão. */
-  fallback: boolean;
-}
-
-export interface OpcoesSessaoRender {
-  /** Backend injetado (testes/web); ausente = supervisor da view (F1.8). */
-  backend?: BackendRender;
-  viewId?: string;
-  relogio?: RelogioSessao;
-  perfil?: 'desktop' | 'web';
-  timeoutPreparoMs?: number;
-  /** Override do `deadlineMs` do pedido (default `PROTOCOLO §3.6`). */
-  deadlineMs?: number;
-  criarJobId?: (agora: number, sequencia: number) => string;
-  /** Segmento `HESTIA_PREVIEW_SHM` criado pelo app; `null` = fallback `ws` (`DV-71`). */
-  nomeShm?: string | null;
-  /**
-   * Pasta padrão das capturas no desktop (F1.20/D1). Só é consultada quando o rascunho não traz
-   * `dir`; devolve um caminho absoluto já criado pelo host, ou `null` quando não há.
-   */
-  pastaSaidaPadrao?: () => Promise<string | null>;
-  /**
-   * W71: cria/canonicaliza a pasta de saída antes do `welcome` (e do still). Devolve a pasta
-   * utilizável ou `null` quando o host não sabe; `fallback` pede o aviso traduzido na UI.
-   */
-  prepararPastaSaida?: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
-}
+export type { OpcoesSessaoRender, PastaSaidaPreparada };
 
 export class RenderSessionBase {
   protected readonly relogio: RelogioSessao;
@@ -94,6 +78,7 @@ export class RenderSessionBase {
   protected etapa: RenderPrepareStep | null = null;
   protected backendInfo: RenderBackendInfo = { estado: 'ausente', protocolo: null, contrato: null, previa: null };
   protected captureDraft: RenderCaptureDraft = rascunhoPadrao();
+  protected videoDraft: import('./types.ts').VideoDraftSpec | null = null;
   /** Raízes canonicalizadas do `welcome.render.outputRoots` (R1); a troca de pasta confere aqui. */
   protected outputRoots: string[] = [];
   protected frames = 0;
@@ -103,6 +88,9 @@ export class RenderSessionBase {
   protected geracao = 0;
   protected primeiraFrame: { promessa: Promise<void>; resolver: () => void } | null = null;
   protected encerrando = false;
+  protected reqSeq = 0;
+  protected picksPendentes = new Map<string, (res: RenderPickResultMsg | null) => void>();
+  protected esferasPendentes = new Map<string, (res: RenderMaterialPreviewResultMsg | null) => void>();
 
   constructor(opcoes: OpcoesSessaoRender = {}) {
     this.relogio = opcoes.relogio ?? relogioSessaoPadrao;
@@ -217,6 +205,7 @@ export class RenderSessionBase {
 
   private aoMensagem(mensagem: Record<string, unknown>): void {
     if (this.controle.aoMensagem(mensagem)) return;
+    if (despacharRespostaRpcMaterial(mensagem, this.picksPendentes, this.esferasPendentes)) return;
     if (mensagem.t === 'scene.resync') {
       this.canal.enviarSnapshot();
       return;
@@ -393,6 +382,22 @@ export class RenderSessionBase {
     const cena = this.canal.cenaAtual();
     const settings = this.settings;
     if (!cena || !settings || !this.settingsHash) return;
+    if (this.videoDraft !== null) {
+      const spec = this.videoDraft;
+      this.videoDraft = null;
+      this.controle.iniciarVideo({
+        sceneRevision: cena.revision,
+        cameraRev: Math.max(this.cameraRev, 1),
+        settingsRev: Math.max(this.settingsRev, 1),
+        settingsHash: this.settingsHash,
+        camera: copiarCamera(this.camera),
+        settings,
+        path: spec.path,
+        output: spec.output,
+        deadlineMs: spec.deadlineMs,
+      });
+      return;
+    }
     let output: ReturnType<typeof montarOutputSpec>;
     try {
       output = montarOutputSpec(this.captureDraft, this.perfil);
@@ -418,37 +423,12 @@ export class RenderSessionBase {
    * aviso (`fallback`). Sem o host, mantém o caminho antigo (`pastaSaidaPadrao`).
    */
   private async aplicarPastaPadrao(): Promise<RenderFailure | null> {
-    if (this.perfil !== 'desktop') return null;
-    if (this.prepararPastaSaida) {
-      try {
-        const preparada = await this.prepararPastaSaida(this.captureDraft.dir ?? null);
-        const normalizado = preparada ? normalizarCaminhoSaida(preparada.dir) : null;
-        if (normalizado) {
-          this.captureDraft.dir = normalizado;
-          if (preparada?.fallback) {
-            return falhaDe(
-              new ErroSessaoRender('bad_output', `a pasta de saída pedida não pôde ser usada; usando ${normalizado}`, false, {
-                fallback: true,
-                dir: normalizado,
-              }),
-              'job',
-            );
-          }
-          return null;
-        }
-      } catch {
-        // Host indisponível: o caminho antigo (`pastaSaidaPadrao`) ainda pode resolver.
-      }
-    }
-    if (this.captureDraft.dir || !this.resolverPastaPadrao) return null;
-    try {
-      const padrao = await this.resolverPastaPadrao();
-      const normalizado = padrao ? normalizarCaminhoSaida(padrao) : null;
-      if (normalizado) this.captureDraft.dir = normalizado;
-    } catch {
-      // Sem pasta padrão a captura avisa (`rejeitarCaptura`); a prévia não depende dela.
-    }
-    return null;
+    return resolverPastaPadraoCaptura({
+      perfil: this.perfil,
+      captureDraft: this.captureDraft,
+      prepararPastaSaida: this.prepararPastaSaida,
+      resolverPastaPadrao: this.resolverPastaPadrao,
+    });
   }
 
   /** W71: pasta de captura atual (canonicalizada pelo host na abertura/preparação). */
@@ -491,7 +471,12 @@ export class RenderSessionBase {
     this.etapa = null;
     this.primeiraFrame?.resolver();
     this.primeiraFrame = null;
+    this.limparPendenciasRpc();
     await this.transporte.desligar();
+  }
+
+  protected limparPendenciasRpc(): void {
+    limparMapaRpcPendentes(this.picksPendentes, this.esferasPendentes);
   }
 
   protected limparTimers(): void {

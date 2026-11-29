@@ -194,6 +194,7 @@ pub fn published_geometry(channel: PreviewChannel, base: Geometry, adaptive: Geo
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PreviewKey {
     pub scene_revision: u64,
+    pub materials_revision: u64,
     pub camera_revision: u32,
     pub settings_revision: u32,
     /// `OverrideStore::applied_count`: override não muda a revisão da cena, mas muda os pixels.
@@ -342,7 +343,7 @@ pub struct PreviewRenderer {
     /// Pose da câmera do tique anterior `(posição, alvo)`; parada > 0,5 s volta ao nível 0.
     ultima_pose: Option<([f32; 3], [f32; 3])>,
     gate: PreviewGate,
-    scene_cache: Option<(u64, u64, SceneSnapshot)>,
+    scene_cache: Option<(u64, u64, u64, SceneSnapshot)>,
     settings_cache: Option<(u32, CoreSettings)>,
     /// W72: mudanças de settings classificadas como rebuild recebidas nesta sessão.
     rebuilds: u64,
@@ -506,6 +507,12 @@ impl PreviewRenderer {
         !self.submissoes.is_empty()
     }
 
+    /// `true` enquanto câmera/cena acabou de se mover (< 0,25 s do último repouso).
+    #[must_use]
+    pub fn is_camera_moving(&self) -> bool {
+        self.repouso.estagio() == EstagioRepouso::Movendo
+    }
+
     /// Renderiza (quando a janela vence e o estado mudou) e publica.
     ///
     /// Devolve o quadro de fallback WS, já codificado como `HSR1 kind=2`, para o controle enviar
@@ -539,6 +546,7 @@ impl PreviewRenderer {
         }
         let key = PreviewKey {
             scene_revision: input.scene.revision(),
+            materials_revision: input.scene.material_revision(),
             camera_revision: input.camera_revision,
             settings_revision: input.settings_revision,
             overrides: input.overrides,
@@ -558,13 +566,13 @@ impl PreviewRenderer {
             .as_ref()
             .map_or_else(RefinoConfig::default, |(_, s)| RefinoConfig::from_quality(&s.quality));
 
-        // G-repouso + W60 + W72: qualquer mudança (câmera, cena, settings ou overrides) zera o repouso no
-        // mesmo quadro e descarta leituras de estágio alto que ainda estejam em voo. Mudanças de
-        // settings reaproveitam a classificação W72 (`Uniforme` × `Rebuild`) em vez de comparar campos.
+        // G-repouso + W60 + W72: qualquer mudança (câmera, cena, material, settings ou overrides) zera
+        // o repouso no mesmo quadro e descarta leituras de estágio alto que ainda estejam em voo.
         let camera_movel = self.camera_movel(input.camera);
         let mudanca_chave = self.ultima_chave.is_some_and(|anterior| anterior != key);
         let settings_mudou_apenas = self.ultima_chave.is_some_and(|anterior| {
             anterior.scene_revision == key.scene_revision
+                && anterior.materials_revision == key.materials_revision
                 && anterior.camera_revision == key.camera_revision
                 && anterior.overrides == key.overrides
                 && anterior.settings_revision != key.settings_revision
@@ -656,14 +664,19 @@ impl PreviewRenderer {
             return Ok(self.sink.take_ws_frame());
         }
 
-        let scene_key = (input.scene.revision(), input.overrides);
-        if self.scene_cache.as_ref().map(|(revision, overrides, _)| (*revision, *overrides)) != Some(scene_key) {
+        let scene_key = (input.scene.revision(), input.overrides, input.scene.material_revision());
+        if self
+            .scene_cache
+            .as_ref()
+            .map(|(revision, overrides, mat_rev, _)| (*revision, *overrides, *mat_rev))
+            != Some(scene_key)
+        {
             let Some(snapshot) = input.scene.render_snapshot() else {
                 // Sem snapshot não há o que desenhar; o próximo tique com cena nova tenta de novo.
                 self.gate.rearm();
                 return Ok(self.sink.take_ws_frame());
             };
-            self.scene_cache = Some((scene_key.0, scene_key.1, snapshot));
+            self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, snapshot));
         }
 
         // Borrows disjuntos: o grafo é `&mut` e os caches são `&`; nenhum clone de cena por frame.
@@ -677,7 +690,7 @@ impl PreviewRenderer {
         let Some(graph) = graph.as_mut() else {
             return Ok(sink.take_ws_frame());
         };
-        let Some((_, _, scene)) = scene_cache.as_ref() else {
+        let Some((_, _, _, scene)) = scene_cache.as_ref() else {
             return Ok(sink.take_ws_frame());
         };
         let Some((_, settings)) = settings_cache.as_ref() else {
@@ -826,6 +839,7 @@ mod tests {
     fn key(scene: u64, camera: u32, settings: u32) -> PreviewKey {
         PreviewKey {
             scene_revision: scene,
+            materials_revision: 0,
             camera_revision: camera,
             settings_revision: settings,
             overrides: 0,

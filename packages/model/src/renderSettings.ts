@@ -204,6 +204,8 @@ export interface RenderQualitySettings {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4 e hash antigo preservado. */
   sharpness?: RenderSharpnessSettings;
+  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  aiDenoise?: boolean;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -221,6 +223,8 @@ export interface ProjectRenderQuality {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4. */
   sharpness?: RenderSharpnessSettings;
+  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  aiDenoise?: boolean;
 }
 
 export interface RenderShadowsSettings {
@@ -285,6 +289,26 @@ export interface RenderTexturesSettings {
   antiTiling: boolean;
 }
 
+/** Curva de mapeamento tonal (`aces` = atual; `agx` = fílmica AgX). */
+export type RenderToneCurve = 'aces' | 'agx';
+/** Estilo por LUT 3D embutida (`neutral` = identidade). */
+export type RenderColorLook = 'neutral' | 'natural' | 'architectural' | 'warm' | 'cool';
+
+/**
+ * Aparência fotográfica (`G-foto`, aba Imagem): tonemap local HDR, AWB, AgX, looks 3D e lente sutil.
+ * Aditivo — ausente significa tudo desligado / ACES / Neutro, imagem idêntica à anterior e `settingsHash` preservado.
+ */
+export interface RenderPhotoSettings {
+  localTonemap: number;
+  autoWhiteBalance: boolean;
+  toneCurve: RenderToneCurve;
+  colorLook: RenderColorLook;
+  colorLookStrength: number;
+  filmGrain: number;
+  lensFlare: number;
+  chromaticAberration: number;
+}
+
 /** Mapeamento de textura do override (`CONTRATO-CENA §3.10`). */
 export interface RenderTextureMapping {
   scaleMeters: number;
@@ -330,9 +354,12 @@ export interface RenderSavedViewPose {
   far: number;
 }
 
-/** Vista salva do render: slot fixo de 1 a 9 (Ctrl+N grava, N restaura). */
+/** Número máximo de cenas/vistas salvas no projeto (`G-video`: expandido de 9 para 24; Ctrl+1…9 continua nos 9 primeiros). */
+export const RENDER_MAX_SAVED_VIEWS = 24;
+
+/** Vista salva do render: slots `1..=24` (`Ctrl+1…9` grava nos 9 primeiros). */
 export interface RenderSavedView {
-  slot: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  slot: number;
   camera: RenderSavedViewPose;
   /** Nome da cena (opcional; ausente = "Cena N"). */
   name?: string;
@@ -340,6 +367,36 @@ export interface RenderSavedView {
   atmosphere?: RenderAtmosphere;
   /** Quando foi salva (ISO 8601). */
   savedAt?: string;
+  /** Miniatura WebP/JPEG compacta (`data:image/...`, ≤ 96 KiB) capturada da prévia ao salvar (`G-video`). */
+  thumb?: string;
+  /** Índice explícito de reordenação na faixa inferior (`G-video`); ausente = ordem por slot. */
+  order?: number;
+}
+
+/** Tipo de transição entre pontos-chave de vídeo (`G-video`). */
+export type RenderVideoTransition = 'smooth' | 'cut' | 'hold';
+/** Modo de qualidade do vídeo (`G-video`): `fast` = prévia (poucas amostras), `final` = captura. */
+export type RenderVideoQuality = 'fast' | 'final';
+/** Taxa de quadros suportada na UI do vídeo por cenas (`G-video`). */
+export type RenderVideoFps = 24 | 30 | 60;
+
+/** Ponto-chave de cena na linha do tempo do vídeo (`G-video`). */
+export interface RenderVideoClip {
+  slot: number;
+  durationS: number;
+  transition: RenderVideoTransition;
+  animateHour?: boolean;
+}
+
+/** Configuração aditiva de vídeo por cenas no projeto (`Project.render.video`, fora do `settingsHash`). */
+export interface RenderVideoSettings {
+  clips: RenderVideoClip[];
+  fps: RenderVideoFps;
+  width: number;
+  height: number;
+  quality: RenderVideoQuality;
+  samplesPerFrame?: number;
+  name: string;
 }
 
 /** Bloco persistido do projeto. */
@@ -357,8 +414,12 @@ export interface ProjectRender {
   lighting?: RenderLightingSettings;
   /** Ajustes globais de textura; ausente = normal 1 e anti-repetição desligada. */
   textures?: RenderTexturesSettings;
-  /** Vistas salvas da câmera do render (W28-C3); ausente = nenhuma. Fora do contrato do fio. */
+  /** Aparência fotográfica (`G-foto`); ausente = desligado / ACES / Neutro e hash anterior. */
+  photo?: RenderPhotoSettings;
+  /** Vistas salvas da câmera do render (W28-C3 / G-video); ausente = nenhuma. Fora do contrato do fio. */
   views?: RenderSavedView[];
+  /** Montagem de vídeo por cenas (`G-video`); ausente = nenhuma. Fora do contrato do fio. */
+  video?: RenderVideoSettings;
 }
 
 /** `settings` canônico projetado para o fio/job. */
@@ -374,6 +435,8 @@ export interface RenderSettings {
   lighting?: RenderLightingSettings;
   /** Só entra no fio/hash quando o projeto tem `textures` (aditivo e retrocompatível). */
   textures?: RenderTexturesSettings;
+  /** Só entra no fio/hash quando o projeto tem `photo` (aditivo e retrocompatível). */
+  photo?: RenderPhotoSettings;
 }
 
 /** Qualidade que a sessão fornece (nunca vai para o arquivo). */
@@ -576,7 +639,73 @@ export const RENDER_SHARPNESS_LIMITS = { strengthMin: 0, strengthMax: 1 } as con
 export const RENDER_TEXTURES_LIMITS = { normalStrengthMin: 0, normalStrengthMax: 2 } as const;
 /** Valores padrão usados ao editar a aba Texturas pela primeira vez (e no reset da seção). */
 export const DEFAULT_RENDER_TEXTURES: RenderTexturesSettings = { normalStrength: 1, antiTiling: false };
+/** Curvas tonais e estilos 3D LUT suportados na aba Imagem (`G-foto`). */
+export const RENDER_TONE_CURVES: readonly RenderToneCurve[] = ['aces', 'agx'];
+export const RENDER_COLOR_LOOKS: readonly RenderColorLook[] = ['neutral', 'natural', 'architectural', 'warm', 'cool'];
+/** Faixas dos controles da aba Imagem (`G-foto`), em `0…1` sem clamp. */
+export const RENDER_PHOTO_LIMITS = {
+  localTonemapMin: 0,
+  localTonemapMax: 1,
+  lookStrengthMin: 0,
+  lookStrengthMax: 1,
+  filmGrainMin: 0,
+  filmGrainMax: 1,
+  lensFlareMin: 0,
+  lensFlareMax: 1,
+  chromaticAberrationMin: 0,
+  chromaticAberrationMax: 1,
+} as const;
+/** Padrão neutro (`G-foto`): tudo desligado / ACES / Neutro, saída idêntica à anterior. */
+export const DEFAULT_RENDER_PHOTO: RenderPhotoSettings = {
+  localTonemap: 0,
+  autoWhiteBalance: false,
+  toneCurve: 'aces',
+  colorLook: 'neutral',
+  colorLookStrength: 1,
+  filmGrain: 0,
+  lensFlare: 0,
+  chromaticAberration: 0,
+};
+/** Preset fotorrealista recomendado (`G-foto`): tonemap local 0,5, AWB, AgX, estilo Arquitetura e lente sutil. */
+export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
+  localTonemap: 0.5,
+  autoWhiteBalance: true,
+  toneCurve: 'agx',
+  colorLook: 'architectural',
+  colorLookStrength: 0.65,
+  filmGrain: 0.08,
+  lensFlare: 0.15,
+  chromaticAberration: 0.12,
+};
 export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
+/** Constantes e padrões aditivos de vídeo por cenas (`G-video`). */
+export const RENDER_VIDEO_TRANSITIONS: readonly RenderVideoTransition[] = ['smooth', 'cut', 'hold'];
+export const RENDER_VIDEO_QUALITIES: readonly RenderVideoQuality[] = ['fast', 'final'];
+export const RENDER_VIDEO_FPS: readonly RenderVideoFps[] = [24, 30, 60];
+export const RENDER_VIDEO_LIMITS = {
+  minDurationS: 0.25,
+  maxDurationS: 120,
+  defaultDurationS: 4,
+  minSamples: 1,
+  maxSamples: 256,
+  defaultSamples: 16,
+  minSide: 320,
+  maxSide: 8192,
+  resolutions: [
+    [1280, 720],
+    [1920, 1080],
+    [3840, 2160],
+  ] as const,
+} as const;
+export const DEFAULT_RENDER_VIDEO: RenderVideoSettings = {
+  clips: [],
+  fps: 30,
+  width: 1920,
+  height: 1080,
+  quality: 'final',
+  samplesPerFrame: 16,
+  name: 'video',
+};
 export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
 
 export const RENDER_QUALITY_PRESETS: readonly RenderQualityPreset[] = ['draft', 'medium', 'high', 'ultra', 'capture'];
@@ -706,8 +835,10 @@ function boolOf(raw: unknown, def: boolean, path: string, ctx: NormalizeCtx): bo
   return def;
 }
 
-function enumOf<T extends string>(raw: unknown, values: readonly T[], def: T, path: string, ctx: NormalizeCtx): T {
-  if (typeof raw === 'string' && (values as readonly string[]).includes(raw)) return raw as T;
+function enumOf<T extends string | number>(raw: unknown, values: readonly T[], def: T, path: string, ctx: NormalizeCtx): T {
+  if ((typeof raw === 'string' || typeof raw === 'number') && (values as readonly (string | number)[]).includes(raw)) {
+    return raw as T;
+  }
   if (raw !== undefined) markInvalid(ctx, path);
   return def;
 }
@@ -1008,6 +1139,12 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
       };
     }
   }
+  // G-ia-denoise: campo booleano aditivo; ausente = ligado quando instalado e hash antigo preservado.
+  delete out.aiDenoise;
+  if (s.aiDenoise !== undefined) {
+    if (typeof s.aiDenoise === 'boolean') out.aiDenoise = s.aiDenoise;
+    else markInvalid(ctx, `${path}.aiDenoise`);
+  }
   return out;
 }
 
@@ -1149,6 +1286,64 @@ function normalizeTextures(raw: unknown, path: string, ctx: NormalizeCtx): Rende
   );
   const antiTiling = boolOf(raw.antiTiling, DEFAULT_RENDER_TEXTURES.antiTiling, `${path}.antiTiling`, ctx);
   return { ...raw, normalStrength, antiTiling };
+}
+
+/**
+ * Aparência fotográfica (`G-foto`): ausente = `undefined` (não materializa em projetos antigos
+ * e preserva o `settingsHash`).
+ */
+function normalizePhoto(raw: unknown, path: string, ctx: NormalizeCtx): RenderPhotoSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  return {
+    ...raw,
+    localTonemap: numOf(
+      raw.localTonemap,
+      DEFAULT_RENDER_PHOTO.localTonemap,
+      RENDER_PHOTO_LIMITS.localTonemapMin,
+      RENDER_PHOTO_LIMITS.localTonemapMax,
+      `${path}.localTonemap`,
+      ctx,
+    ),
+    autoWhiteBalance: boolOf(raw.autoWhiteBalance, DEFAULT_RENDER_PHOTO.autoWhiteBalance, `${path}.autoWhiteBalance`, ctx),
+    toneCurve: enumOf(raw.toneCurve, RENDER_TONE_CURVES, DEFAULT_RENDER_PHOTO.toneCurve, `${path}.toneCurve`, ctx),
+    colorLook: enumOf(raw.colorLook, RENDER_COLOR_LOOKS, DEFAULT_RENDER_PHOTO.colorLook, `${path}.colorLook`, ctx),
+    colorLookStrength: numOf(
+      raw.colorLookStrength,
+      DEFAULT_RENDER_PHOTO.colorLookStrength,
+      RENDER_PHOTO_LIMITS.lookStrengthMin,
+      RENDER_PHOTO_LIMITS.lookStrengthMax,
+      `${path}.colorLookStrength`,
+      ctx,
+    ),
+    filmGrain: numOf(
+      raw.filmGrain,
+      DEFAULT_RENDER_PHOTO.filmGrain,
+      RENDER_PHOTO_LIMITS.filmGrainMin,
+      RENDER_PHOTO_LIMITS.filmGrainMax,
+      `${path}.filmGrain`,
+      ctx,
+    ),
+    lensFlare: numOf(
+      raw.lensFlare,
+      DEFAULT_RENDER_PHOTO.lensFlare,
+      RENDER_PHOTO_LIMITS.lensFlareMin,
+      RENDER_PHOTO_LIMITS.lensFlareMax,
+      `${path}.lensFlare`,
+      ctx,
+    ),
+    chromaticAberration: numOf(
+      raw.chromaticAberration,
+      DEFAULT_RENDER_PHOTO.chromaticAberration,
+      RENDER_PHOTO_LIMITS.chromaticAberrationMin,
+      RENDER_PHOTO_LIMITS.chromaticAberrationMax,
+      `${path}.chromaticAberration`,
+      ctx,
+    ),
+  };
 }
 
 function normalizeFormats(raw: unknown, path: string, ctx: NormalizeCtx): RenderFormat[] {
@@ -1303,16 +1498,24 @@ function normalizeRender(
   const textures = normalizeTextures(raw.textures, 'render.textures', ctx);
   if (textures === undefined) delete out.textures;
   else out.textures = textures;
+  const photo = normalizePhoto(raw.photo, 'render.photo', ctx);
+  if (photo === undefined) delete out.photo;
+  else out.photo = photo;
   const views = normalizeSavedViews(raw.views, 'render.views', ctx, host, p);
   if (views === undefined) delete out.views;
   else out.views = views;
+  const video = normalizeVideo(raw.video, 'render.video', ctx);
+  if (video === undefined) delete out.video;
+  else out.video = video;
   return out;
 }
 
+const SAVED_VIEW_THUMB_RE = /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+const SAVED_VIEW_THUMB_MAX = 131_072;
+
 /**
- * Vistas salvas do render (`Project.render.views`, W28-C3). Ausente = `undefined` (arquivos antigos
- * não materializam a chave); cada entrada inválida vira aviso e é descartada. Slots repetidos: vence
- * o último, como um `Ctrl+N` regravando a mesma vista.
+ * Vistas salvas do render (`Project.render.views`, W28-C3 + G-video). Ausente = `undefined` (arquivos antigos
+ * não materializam a chave); aceita até 24 slots, preservando `thumb` e `order` opcionais.
  */
 function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx, host: RenderSeedHost, p: Pick<Project, 'localizacao'>): RenderSavedView[] | undefined {
   if (raw === undefined) return undefined;
@@ -1328,7 +1531,7 @@ function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx, host
       return;
     }
     const slot = entrada.slot;
-    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1 || slot > 9) {
+    if (typeof slot !== 'number' || !Number.isInteger(slot) || slot < 1 || slot > RENDER_MAX_SAVED_VIEWS) {
       markInvalid(ctx, `${item}.slot`);
       return;
     }
@@ -1363,13 +1566,27 @@ function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx, host
       markInvalid(ctx, `${item}.camera.projection`);
       return;
     }
-    const extras: Pick<RenderSavedView, 'name' | 'atmosphere' | 'savedAt'> = {};
+    const extras: Pick<RenderSavedView, 'name' | 'atmosphere' | 'savedAt' | 'thumb' | 'order'> = {};
     if (typeof entrada.name === 'string' && entrada.name.trim() !== '') extras.name = entrada.name.trim().slice(0, 80);
     if (typeof entrada.savedAt === 'string') extras.savedAt = entrada.savedAt;
     if (isObject(entrada.atmosphere)) extras.atmosphere = normalizeAtmosphere(entrada.atmosphere, `${item}.atmosphere`, ctx, host, p);
+    if (entrada.thumb !== undefined) {
+      if (typeof entrada.thumb === 'string' && entrada.thumb.length <= SAVED_VIEW_THUMB_MAX && SAVED_VIEW_THUMB_RE.test(entrada.thumb)) {
+        extras.thumb = entrada.thumb;
+      } else {
+        markInvalid(ctx, `${item}.thumb`);
+      }
+    }
+    if (entrada.order !== undefined) {
+      if (typeof entrada.order === 'number' && Number.isInteger(entrada.order) && entrada.order >= 0 && entrada.order <= 1000) {
+        extras.order = entrada.order;
+      } else {
+        markInvalid(ctx, `${item}.order`);
+      }
+    }
     porSlot.set(slot, {
       ...extras,
-      slot: slot as RenderSavedView['slot'],
+      slot,
       camera: {
         projection,
         position: { x: position.x, y: position.y, z: position.z },
@@ -1382,7 +1599,84 @@ function normalizeSavedViews(raw: unknown, path: string, ctx: NormalizeCtx, host
       },
     });
   });
-  return [...porSlot.values()].sort((a, b) => a.slot - b.slot);
+  return [...porSlot.values()].sort((a, b) => {
+    const oa = a.order ?? a.slot;
+    const ob = b.order ?? b.slot;
+    return oa !== ob ? oa - ob : a.slot - b.slot;
+  });
+}
+
+/**
+ * Montagem de vídeo por cenas (`Project.render.video`, `G-video`). Aditivo: ausente em projetos
+ * antigos não cria a chave e não altera o `settingsHash`.
+ */
+function normalizeVideo(raw: unknown, path: string, ctx: NormalizeCtx): RenderVideoSettings | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) {
+    markInvalid(ctx, path);
+    return undefined;
+  }
+  const clipsRaw = raw.clips;
+  const clips: RenderVideoClip[] = [];
+  if (clipsRaw !== undefined) {
+    if (!Array.isArray(clipsRaw)) {
+      markInvalid(ctx, `${path}.clips`);
+    } else {
+      clipsRaw.forEach((entrada, indice) => {
+        const cPath = `${path}.clips[${indice}]`;
+        if (!isObject(entrada)) {
+          markInvalid(ctx, cPath);
+          return;
+        }
+        const slot = intOf(entrada.slot, 1, 1, RENDER_MAX_SAVED_VIEWS, `${cPath}.slot`, ctx);
+        const durationS = numOf(
+          entrada.durationS,
+          RENDER_VIDEO_LIMITS.defaultDurationS,
+          RENDER_VIDEO_LIMITS.minDurationS,
+          RENDER_VIDEO_LIMITS.maxDurationS,
+          `${cPath}.durationS`,
+          ctx,
+        );
+        const transition = enumOf(entrada.transition, RENDER_VIDEO_TRANSITIONS, 'smooth', `${cPath}.transition`, ctx);
+        const animateHour = entrada.animateHour === undefined ? undefined : boolOf(entrada.animateHour, false, `${cPath}.animateHour`, ctx);
+        clips.push({ slot, durationS, transition, ...(animateHour !== undefined ? { animateHour } : {}) });
+      });
+    }
+  }
+  const fps = enumOf(raw.fps, RENDER_VIDEO_FPS, DEFAULT_RENDER_VIDEO.fps, `${path}.fps`, ctx);
+  const width = intOf(raw.width, DEFAULT_RENDER_VIDEO.width, RENDER_VIDEO_LIMITS.minSide, RENDER_VIDEO_LIMITS.maxSide, `${path}.width`, ctx);
+  const height = intOf(raw.height, DEFAULT_RENDER_VIDEO.height, RENDER_VIDEO_LIMITS.minSide, RENDER_VIDEO_LIMITS.maxSide, `${path}.height`, ctx);
+  const quality = enumOf(raw.quality, RENDER_VIDEO_QUALITIES, DEFAULT_RENDER_VIDEO.quality, `${path}.quality`, ctx);
+  const samplesPerFrame =
+    raw.samplesPerFrame === undefined
+      ? DEFAULT_RENDER_VIDEO.samplesPerFrame
+      : intOf(
+          raw.samplesPerFrame,
+          RENDER_VIDEO_LIMITS.defaultSamples,
+          RENDER_VIDEO_LIMITS.minSamples,
+          RENDER_VIDEO_LIMITS.maxSamples,
+          `${path}.samplesPerFrame`,
+          ctx,
+        );
+  const nameRaw = raw.name;
+  let name = DEFAULT_RENDER_VIDEO.name;
+  if (nameRaw !== undefined) {
+    if (typeof nameRaw === 'string' && nameRaw.trim().length > 0 && nameRaw.trim().length <= 80) {
+      name = nameRaw.trim();
+    } else {
+      markInvalid(ctx, `${path}.name`);
+    }
+  }
+  return {
+    ...raw,
+    clips,
+    fps,
+    width,
+    height,
+    quality,
+    samplesPerFrame,
+    name,
+  };
 }
 
 /** Resultado da normalização de um bloco cru: o bloco efetivo e os caminhos inválidos (para aviso/recusa). */
@@ -1573,6 +1867,10 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
   ) {
     settings.quality.sharpness = { enabled: sharpness.enabled, strength: sharpness.strength };
   }
+  // Aditivo (`G-ia-denoise`): só entra no fio quando `false` explícito; `undefined`/`true` preserva hash antigo.
+  if (render.quality.aiDenoise === false) {
+    settings.quality.aiDenoise = false;
+  }
   // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
   if (render.lens !== undefined) {
     settings.lens = {
@@ -1599,6 +1897,19 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
     settings.textures = {
       normalStrength: render.textures.normalStrength,
       antiTiling: render.textures.antiTiling,
+    };
+  }
+  // Aditivo (`G-foto`): sem `photo` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
+  if (render.photo !== undefined) {
+    settings.photo = {
+      localTonemap: render.photo.localTonemap,
+      autoWhiteBalance: render.photo.autoWhiteBalance,
+      toneCurve: render.photo.toneCurve,
+      colorLook: render.photo.colorLook,
+      colorLookStrength: render.photo.colorLookStrength,
+      filmGrain: render.photo.filmGrain,
+      lensFlare: render.photo.lensFlare,
+      chromaticAberration: render.photo.chromaticAberration,
     };
   }
   return settings;

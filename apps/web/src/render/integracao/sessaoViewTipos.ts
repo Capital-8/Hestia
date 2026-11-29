@@ -72,10 +72,14 @@ export function capturaDoSnapshot(
   return snap.job && snap.state === 'rendering-still'
     ? {
         jobId: snap.job.jobId,
+        kind: snap.job.kind,
         phase: snap.job.phase,
         fraction: snap.job.fraction,
         samplesDone: snap.job.samplesDone,
         totalSamples: snap.job.totalUnits,
+        frame: snap.job.frame,
+        totalFrames: snap.job.totalFrames,
+        paused: snap.job.paused,
         etaMs: snap.job.etaMs,
         stage: snap.job.stage,
         startedAt: snap.job.startedAt,
@@ -115,22 +119,37 @@ export function soMudouORender(antes: object | null, agora: object): boolean {
   return projetoIgualSemRender(antes, agora);
 }
 
+import type { Material, Project } from "@hestia/model";
+import { materiaisMudaramSomente } from "../materiais/paraSceneMaterial.ts";
+
 /**
  * Assina o projeto para a view Render: mudança só no bloco `render` (inclui desfazer/refazer do
- * painel e o gesto de céu a ~30 Hz) envia só os settings; qualquer outra remonta a cena.
+ * painel e o gesto de céu a ~30 Hz) envia só os settings; mudança apenas nos valores de materiais
+ * já existentes vai pelo caminho rápido uniforme (`aoMudarMateriais`); qualquer outra remonta a cena.
  */
 export function assinarProjetoDoRender(
   store: { subscribe(ouvinte: () => void): () => void },
   projeto: () => object,
   remontarCena: () => void,
   enviarSettings: () => void,
+  aoMudarMateriais?: (materiais: Material[]) => void,
 ): () => void {
   let ultimo: object | null = projeto();
   return store.subscribe(() => {
     const agora = projeto();
-    const soRender = soMudouORender(ultimo, agora);
+    const prev = ultimo;
     ultimo = agora;
-    if (soRender) enviarSettings();
-    else remontarCena();
+    if (soMudouORender(prev, agora)) {
+      enviarSettings();
+      return;
+    }
+    if (aoMudarMateriais) {
+      const mats = materiaisMudaramSomente(prev as Project | null, agora as Project);
+      if (mats) {
+        aoMudarMateriais(mats);
+        return;
+      }
+    }
+    remontarCena();
   });
 }

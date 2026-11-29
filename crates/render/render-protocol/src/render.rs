@@ -58,6 +58,13 @@ pub struct Vec3 {
     pub z: f64,
 }
 
+impl Vec3 {
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
+    }
+}
+
 /// Projeção da câmera. `orthographic` é **[v2]** e é recusada na v1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -392,6 +399,9 @@ pub struct QualitySettings {
     /// anterior preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness: Option<SharpnessSettings>,
+    /// Remoção de ruído com IA opcional (G-ia-denoise): ausente = ligada quando instalada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_denoise: Option<bool>,
 }
 
 /// Nitidez adaptativa depois do TAA (ficha W76). Campos ausentes dentro do objeto usam o padrão
@@ -473,6 +483,58 @@ pub struct RenderSettings {
     /// Iluminação geral da cena (W68): ausente = multiplicadores 1 e hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lighting: Option<LightingSettings>,
+    /// Aparência de foto (G-foto): tonemap local, AWB, AgX, looks 3D e efeitos de lente.
+    /// Aditivo: ausente = tudo desligado / ACES / Neutro e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoSettings>,
+}
+
+/// Curva de tonemap (`aces` = atual; `agx` = fílmica AgX).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToneCurve {
+    #[default]
+    Aces,
+    Agx,
+}
+
+/// Look 3D LUT embutido (`neutral` = identidade).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorLook {
+    #[default]
+    Neutral,
+    Natural,
+    Architectural,
+    Warm,
+    Cool,
+}
+
+/// Pós-processamento fotorrealista (`G-foto`, aba Imagem).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSettings {
+    #[serde(default)]
+    pub local_tonemap: f64,
+    #[serde(default)]
+    pub auto_white_balance: bool,
+    #[serde(default)]
+    pub tone_curve: ToneCurve,
+    #[serde(default)]
+    pub color_look: ColorLook,
+    #[serde(default = "default_photo_look_strength")]
+    pub color_look_strength: f64,
+    #[serde(default)]
+    pub film_grain: f64,
+    #[serde(default)]
+    pub lens_flare: f64,
+    #[serde(default)]
+    pub chromatic_aberration: f64,
+}
+
+// spec: G-foto §Parte A.3 — intensidade padrão do estilo 3D LUT em 0..=1.
+const fn default_photo_look_strength() -> f64 {
+    1.0
 }
 
 /// Ajustes gerais de iluminação da cena (W68). Os defaults de cada campo reproduzem o render
@@ -656,6 +718,13 @@ impl RenderSettings {
             range("lighting.giIntensity", lighting.gi_intensity, 0.0, 2.0)?;
             range("lighting.skyIntensity", lighting.sky_intensity, 0.0, 2.0)?;
             range("lighting.sunIntensity", lighting.sun_intensity, 0.0, 2.0)?;
+        }
+        if let Some(photo) = &self.photo {
+            range("photo.localTonemap", photo.local_tonemap, 0.0, 1.0)?;
+            range("photo.colorLookStrength", photo.color_look_strength, 0.0, 1.0)?;
+            range("photo.filmGrain", photo.film_grain, 0.0, 1.0)?;
+            range("photo.lensFlare", photo.lens_flare, 0.0, 1.0)?;
+            range("photo.chromaticAberration", photo.chromatic_aberration, 0.0, 1.0)?;
         }
         Ok(())
     }
@@ -1231,6 +1300,386 @@ impl RenderJobStopMsg {
     }
 }
 
+/// Pausar o job em execução (vídeo entre quadros, `G-video`). Aditivo; idempotente.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderJobPauseMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+}
+
+impl RenderJobPauseMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)
+    }
+}
+
+/// Retomar o job pausado (`G-video`). Aditivo; idempotente.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderJobResumeMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+}
+
+impl RenderJobResumeMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pedido de vídeo por cenas (`render.video.request`, aditivo, G-video)
+// ---------------------------------------------------------------------------
+
+// spec: G-video — teto de FPS de saída para vídeo.
+const MAX_VIDEO_FPS: u32 = 120;
+// spec: G-video — duração máxima de um vídeo por cenas em segundos (1 hora).
+const MAX_VIDEO_DURATION_S: f64 = 3_600.0;
+// spec: G-video — teto de amostras por quadro do vídeo offline.
+const MAX_VIDEO_SAMPLES_PER_FRAME: u32 = 1_024;
+// spec: G-video — deadline máximo para geração de sequência de quadros de vídeo (2 horas).
+pub const MAX_VIDEO_DEADLINE_MS: u32 = 7_200_000;
+
+fn default_video_codec() -> String {
+    "auto".to_owned()
+}
+
+fn default_video_bitrate() -> String {
+    "maximum".to_owned()
+}
+
+fn default_video_format() -> String {
+    "mp4".to_owned()
+}
+
+/// Tipo de transição entre dois pontos-chave do vídeo (`G-video`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VideoTransition {
+    #[default]
+    Smooth,
+    Cut,
+    Hold,
+}
+
+/// Qualidade por quadro do vídeo offline (`fast` = prévia, `final` = captura).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VideoQualityMode {
+    Fast,
+    #[default]
+    Final,
+}
+
+/// Um ponto-chave na linha do tempo de `render.video.request`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoKeyframe {
+    pub timestamp_seconds: f64,
+    pub position: Vec3,
+    pub look_at: Vec3,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub up: Option<Vec3>,
+    pub fov_y: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hour: Option<f64>,
+    #[serde(default = "default_easing")]
+    pub easing: String,
+    #[serde(default = "default_true")]
+    pub smooth_start_stop: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transition: Option<VideoTransition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animate_hour: Option<bool>,
+}
+
+fn default_easing() -> String {
+    "smooth".to_owned()
+}
+
+/// Linha do tempo do vídeo por cenas.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoPath {
+    pub fps: u32,
+    pub duration_seconds: f64,
+    #[serde(default = "default_video_bitrate")]
+    pub bitrate: String,
+    #[serde(default = "default_video_format")]
+    pub format: String,
+    #[serde(default = "default_video_codec")]
+    pub codec: String,
+    pub keyframes: Vec<VideoKeyframe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_mode: Option<VideoQualityMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub samples_per_frame: Option<u32>,
+}
+
+/// Especificação de saída de vídeo (`<dir>/<basename>/frame_00001.png`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoOutputSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    pub basename: String,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default = "default_video_format")]
+    pub format: String,
+    #[serde(default)]
+    pub alpha: bool,
+}
+
+impl VideoOutputSpec {
+    pub fn validate_for(&self, profile: LimitProfile) -> Result<(), ProtocolError> {
+        if self.basename.is_empty()
+            || self.basename.chars().count() > MAX_BASENAME_CHARS
+            || !self.basename.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            || self.basename.contains("..")
+            || self.basename == "."
+        {
+            return Err(ProtocolError::bad_output("output.basename must match [A-Za-z0-9._-]{1,120} without '..'"));
+        }
+        if !(MIN_OUTPUT_DIM..=MAX_OUTPUT_DIM).contains(&self.width) || !(MIN_OUTPUT_DIM..=MAX_OUTPUT_DIM).contains(&self.height) {
+            return Err(ProtocolError::invalid_settings(format!(
+                "output.width/height outside {MIN_OUTPUT_DIM}..={MAX_OUTPUT_DIM}"
+            )));
+        }
+        let pixels = u64::from(self.width) * u64::from(self.height);
+        if pixels > MAX_OUTPUT_PIXELS {
+            return Err(ProtocolError::invalid_settings("output exceeds 64 MP"));
+        }
+        if profile == LimitProfile::Web && (self.width > MAX_OUTPUT_DIM_WEB || self.height > MAX_OUTPUT_DIM_WEB || pixels > MAX_OUTPUT_PIXELS_WEB) {
+            return Err(ProtocolError::new(
+                crate::errors::ErrorCode::Unsupported,
+                "output resolution is above web limit",
+            ));
+        }
+        if !matches!(self.format.as_str(), "mp4" | "mov" | "png") {
+            return Err(ProtocolError::invalid_settings("video output.format must be mp4, mov or png"));
+        }
+        if self.alpha {
+            return Err(ProtocolError::invalid_settings("video output.alpha must be false"));
+        }
+        if profile == LimitProfile::Desktop && self.dir.is_none() {
+            return Err(ProtocolError::bad_output("output.dir is required on the desktop profile"));
+        }
+        if let Some(dir) = &self.dir {
+            if dir.is_empty() || dir.contains('\0') {
+                return Err(ProtocolError::bad_output("output.dir is empty or has NUL"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Request de vídeo (`render.video.request`, `SCHEMAS §2` + `G-video`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoRequest {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub job_id: String,
+    pub scene_revision: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_rev: Option<u32>,
+    pub camera: Camera,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_rev: Option<u32>,
+    pub settings: RenderSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_hash: Option<String>,
+    pub path: VideoPath,
+    pub output: VideoOutputSpec,
+    #[serde(default = "default_true")]
+    pub deterministic: bool,
+    #[serde(default = "default_seed")]
+    pub seed: u32,
+    #[serde(default = "default_deadline")]
+    pub deadline_ms: u32,
+}
+
+impl VideoRequest {
+    pub(crate) fn validate(&self, limits: &crate::limits::ProtocolLimits) -> Result<(), ProtocolError> {
+        validate_job_id(&self.job_id)?;
+        if let Some(id) = &self.envelope.id {
+            if id != &self.job_id {
+                return Err(ProtocolError::bad_request("jobId must equal the envelope id"));
+            }
+        }
+        if let Some(hash) = &self.settings_hash {
+            if !valid_blake3(hash) {
+                return Err(ProtocolError::bad_request("settingsHash is not blake3:<64 hex>"));
+            }
+            let canonical = self.settings.canonical_hash();
+            if hash != &canonical {
+                return Err(ProtocolError::bad_request(format!(
+                    "settingsHash does not match canonical settings ({canonical})"
+                )));
+            }
+        }
+        self.camera.validate()?;
+        self.settings.validate()?;
+        self.output.validate_for(limits.profile)?;
+        if self.path.fps == 0 || self.path.fps > MAX_VIDEO_FPS {
+            return Err(ProtocolError::invalid_settings(format!("path.fps must be 1..={MAX_VIDEO_FPS}")));
+        }
+        if !self.path.duration_seconds.is_finite() || self.path.duration_seconds <= 0.0 || self.path.duration_seconds > MAX_VIDEO_DURATION_S {
+            return Err(ProtocolError::invalid_settings(format!(
+                "path.durationSeconds must be > 0 and <= {MAX_VIDEO_DURATION_S}"
+            )));
+        }
+        if self.path.keyframes.len() < 2 {
+            return Err(ProtocolError::invalid_settings("path.keyframes needs at least 2 entries"));
+        }
+        let mut last_t = -1.0_f64;
+        for kf in &self.path.keyframes {
+            if !kf.timestamp_seconds.is_finite() || kf.timestamp_seconds < 0.0 || kf.timestamp_seconds < last_t {
+                return Err(ProtocolError::invalid_settings("path.keyframes[].timestampSeconds must be monotonic >= 0"));
+            }
+            last_t = kf.timestamp_seconds;
+            if !kf.position.is_finite() || !kf.look_at.is_finite() || kf.up.as_ref().is_some_and(|u| !u.is_finite()) {
+                return Err(ProtocolError::invalid_settings("path.keyframes[] has non-finite vector"));
+            }
+            if !kf.fov_y.is_finite() || kf.fov_y <= 0.0 || kf.fov_y > std::f64::consts::PI {
+                return Err(ProtocolError::invalid_settings("path.keyframes[].fovY out of range"));
+            }
+            if let Some(h) = kf.hour {
+                if !h.is_finite() || !(0.0..=24.0).contains(&h) {
+                    return Err(ProtocolError::invalid_settings("path.keyframes[].hour must be 0..=24"));
+                }
+            }
+        }
+        if let Some(samples) = self.path.samples_per_frame {
+            if samples == 0 || samples > MAX_VIDEO_SAMPLES_PER_FRAME {
+                return Err(ProtocolError::invalid_settings(format!(
+                    "path.samplesPerFrame must be 1..={MAX_VIDEO_SAMPLES_PER_FRAME}"
+                )));
+            }
+        }
+        if self.deadline_ms == 0 || self.deadline_ms > MAX_VIDEO_DEADLINE_MS {
+            return Err(ProtocolError::invalid_settings(format!("deadlineMs must be 1..={MAX_VIDEO_DEADLINE_MS}")));
+        }
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Conta-gotas não-bloqueante (`render.pick` / `render.pick.result`) & esferas PBR
+// ---------------------------------------------------------------------------
+
+/// `render.pick` (host → plugin, `G-materiais-vivo`): consulta 1 pixel por coordenadas normalizadas `0..1`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPickMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub x: f32,
+    pub y: f32,
+}
+
+impl RenderPickMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if !self.x.is_finite() || !(0.0..=1.0).contains(&self.x) || !self.y.is_finite() || !(0.0..=1.0).contains(&self.y) {
+            return Err(ProtocolError::bad_request("render.pick coordinates x/y must be finite in 0..=1"));
+        }
+        Ok(())
+    }
+}
+
+/// Origem do material retornado pelo pick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PickOrigem {
+    #[default]
+    Projeto,
+    Bloco,
+    Componente,
+}
+
+/// `render.pick.result` (plugin → host, `G-materiais-vivo`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPickResultMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub hit: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origem: Option<PickOrigem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_id: Option<String>,
+}
+
+impl RenderPickResultMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        Ok(())
+    }
+}
+
+/// `render.materialPreview` (host → plugin, `G-materiais-vivo`): renderiza esfera PBR em cena fixa "estúdio".
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderMaterialPreviewMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub hash: String,
+    pub size: u32,
+    pub material: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub textures: Option<Vec<serde_json::Value>>,
+}
+
+impl RenderMaterialPreviewMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        let valid_hash = self.hash.len() >= 4 && self.hash.len() <= 64 && self.hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        if !valid_hash {
+            return Err(ProtocolError::bad_request("render.materialPreview.hash invalid"));
+        }
+        if self.size != 96 && self.size != 256 {
+            return Err(ProtocolError::bad_request("render.materialPreview.size must be 96 or 256"));
+        }
+        if !self.material.is_object() {
+            return Err(ProtocolError::bad_request("render.materialPreview.material must be an object"));
+        }
+        Ok(())
+    }
+}
+
+/// `render.materialPreview.result` (plugin → host, `G-materiais-vivo`).
+/// Carrega `thumbBase64` (PNG sem prefixo `data:image/` para manter o portão anti-imagem dos pedidos).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderMaterialPreviewResultMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub hash: String,
+    pub size: u32,
+    pub mime: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb_base64: Option<String>,
+    #[serde(default)]
+    pub cached: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl RenderMaterialPreviewResultMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if self.hash.is_empty() || self.mime.is_empty() || (self.size != 96 && self.size != 256) {
+            return Err(ProtocolError::bad_request("render.materialPreview.result invalid fields"));
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod samples_tests {
     use super::*;
@@ -1309,5 +1758,123 @@ mod samples_tests {
         assert_eq!(antigo.stage, None);
         // Omitido no fio: um consumidor antigo não vê o campo.
         assert!(serde_json::to_value(&antigo).unwrap().get("stage").is_none());
+    }
+
+    #[test]
+    fn video_request_e_pause_roundtrip_validam() {
+        let limits = crate::limits::ProtocolLimits::desktop();
+        let camera: Camera = serde_json::from_value(serde_json::json!({
+            "projection": "perspective",
+            "position": { "x": 0.0, "y": 2.0, "z": 5.0 },
+            "target": { "x": 0.0, "y": 1.0, "z": 0.0 },
+            "up": { "x": 0.0, "y": 1.0, "z": 0.0 },
+            "fovY": 1.0
+        }))
+        .unwrap();
+        let settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+        let req = VideoRequest {
+            envelope: Envelope {
+                seq: Some(4),
+                id: Some("video-1".to_owned()),
+                re: None,
+            },
+            job_id: "video-1".to_owned(),
+            scene_revision: 1,
+            camera_rev: Some(1),
+            camera,
+            settings_rev: Some(1),
+            settings,
+            settings_hash: None,
+            path: VideoPath {
+                fps: 30,
+                duration_seconds: 4.0,
+                bitrate: "maximum".to_owned(),
+                format: "mp4".to_owned(),
+                codec: "auto".to_owned(),
+                keyframes: vec![
+                    VideoKeyframe {
+                        timestamp_seconds: 0.0,
+                        position: Vec3 { x: 0.0, y: 2.0, z: 5.0 },
+                        look_at: Vec3 { x: 0.0, y: 1.0, z: 0.0 },
+                        up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
+                        fov_y: 1.0,
+                        hour: Some(9.0),
+                        easing: "smooth".to_owned(),
+                        smooth_start_stop: true,
+                        transition: Some(VideoTransition::Smooth),
+                        animate_hour: Some(true),
+                    },
+                    VideoKeyframe {
+                        timestamp_seconds: 4.0,
+                        position: Vec3 { x: 4.0, y: 2.0, z: 5.0 },
+                        look_at: Vec3 { x: 0.0, y: 1.0, z: 0.0 },
+                        up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
+                        fov_y: 1.0,
+                        hour: Some(17.0),
+                        easing: "smooth".to_owned(),
+                        smooth_start_stop: true,
+                        transition: Some(VideoTransition::Smooth),
+                        animate_hour: Some(false),
+                    },
+                ],
+                quality_mode: Some(VideoQualityMode::Final),
+                samples_per_frame: Some(16),
+            },
+            output: VideoOutputSpec {
+                dir: Some("/tmp/render".to_owned()),
+                basename: "tour".to_owned(),
+                width: 1280,
+                height: 720,
+                format: "mp4".to_owned(),
+                alpha: false,
+            },
+            deterministic: true,
+            seed: 42,
+            deadline_ms: 300_000,
+        };
+        req.validate(&limits).unwrap();
+        let pause = RenderJobPauseMsg {
+            envelope: Envelope {
+                seq: Some(5),
+                id: None,
+                re: None,
+            },
+            job_id: "video-1".to_owned(),
+        };
+        pause.validate().unwrap();
+
+        let pick = RenderPickMsg {
+            envelope: Envelope {
+                seq: Some(6),
+                id: Some("pick-1".to_owned()),
+                re: None,
+            },
+            x: 0.5,
+            y: 0.25,
+        };
+        pick.validate().unwrap();
+        let bad_pick = RenderPickMsg {
+            envelope: Envelope {
+                seq: Some(7),
+                id: None,
+                re: None,
+            },
+            x: 1.5,
+            y: 0.5,
+        };
+        assert!(bad_pick.validate().is_err());
+
+        let preview = RenderMaterialPreviewMsg {
+            envelope: Envelope {
+                seq: Some(8),
+                id: Some("mp-1".to_owned()),
+                re: None,
+            },
+            hash: "0123456789abcdef".to_owned(),
+            size: 256,
+            material: serde_json::json!({ "id": "mat_1", "name": "Carvalho", "color": "#b09065", "gloss": 0.4, "opacity": 1.0 }),
+            textures: None,
+        };
+        preview.validate().unwrap();
     }
 }

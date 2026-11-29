@@ -1,20 +1,44 @@
 /**
- * Lista de cenas salvas do Render (vistas com câmera + céu). Fica sobre o palco, recolhível:
- * nome, data e hora de cada cena; clicar vai para a cena; renomear, regravar com a vista atual
- * e excluir. "Nova cena" grava no próximo slot livre (Ctrl+1…9 continua funcionando).
+ * Faixa inferior recolhível de **Cenas salvas** e **Modo vídeo** (`G-video`).
+ *
+ * Acoplada abaixo do `<RenderStage />` dentro de `.rv-main` (não sobrepõe o HUD nem o botão "i").
+ * Mostra miniatura capturada da prévia, nome, data/hora, atalho Ctrl+1…9 nos 9 primeiros slots,
+ * botão `+ Nova cena` no início, arrastar para reordenar e menu de contexto (renomear, regravar,
+ * duplicar, excluir) até 24 cenas.
  */
 
 import { useState, type ReactElement } from 'react';
-import type { RenderSavedView } from '@hestia/model';
+import { DEFAULT_RENDER_VIDEO, RENDER_MAX_SAVED_VIEWS, type RenderSavedView, type RenderVideoSettings } from '@hestia/model';
+import type { SceneCamera } from '@hestia/plugin-api';
 import { useT } from '../../editor/i18n.ts';
+import { VideoStrip } from './VideoStrip.tsx';
+
+export type FaixaCenasModo = 'scenes' | 'video';
 
 export interface CenasListaProps {
   cenas: readonly RenderSavedView[];
+  modo?: FaixaCenasModo;
+  recolhida?: boolean;
+  transicaoSuave?: boolean;
+  video?: RenderVideoSettings;
+  videoBloqueado?: boolean;
+  ffmpegAvailable?: boolean;
+  videoNotice?: string | null;
   irPara: (slot: number) => void;
   salvarNova: () => void;
   regravar: (slot: number) => void;
   renomear: (slot: number, nome: string) => void;
+  duplicar?: (slot: number) => void;
+  reordenar?: (origemSlot: number, destinoSlot: number) => void;
   excluir: (slot: number) => void;
+  aoAlternarModo?: (modo: FaixaCenasModo) => void;
+  aoAlternarRecolhida?: () => void;
+  aoAlternarTransicaoSuave?: (suave: boolean) => void;
+  aoMudarVideo?: (video: RenderVideoSettings) => void;
+  aoPreverFrameVideo?: (camera: SceneCamera, hour?: number) => void;
+  aoGerarVideo?: () => void;
+  aoAbrirComponentes?: () => void;
+  aoLimparAvisoVideo?: () => void;
 }
 
 /** "HH:MM" da hora decimal. */
@@ -31,52 +55,246 @@ export function nomeDaCena(cena: RenderSavedView, padrao: (slot: number) => stri
 }
 
 export function CenasLista(props: CenasListaProps): ReactElement {
-  const { cenas, irPara, salvarNova, regravar, renomear, excluir } = props;
+  const {
+    cenas,
+    modo = 'scenes',
+    recolhida = false,
+    transicaoSuave = true,
+    video,
+    videoBloqueado = false,
+    ffmpegAvailable = false,
+    videoNotice = null,
+    irPara,
+    salvarNova,
+    regravar,
+    renomear,
+    duplicar,
+    reordenar,
+    excluir,
+    aoAlternarModo,
+    aoAlternarRecolhida,
+    aoAlternarTransicaoSuave,
+    aoMudarVideo,
+    aoPreverFrameVideo,
+    aoGerarVideo,
+    aoAbrirComponentes,
+    aoLimparAvisoVideo,
+  } = props;
   const { t } = useT();
-  const [aberta, setAberta] = useState(true);
+  const [menuSlot, setMenuSlot] = useState<number | null>(null);
+  const [dragSlot, setDragSlot] = useState<number | null>(null);
+
   const padrao = (slot: number): string => t('rv_cena_padrao', { n: String(slot) });
+  const podeAdicionar = cenas.length < RENDER_MAX_SAVED_VIEWS;
+
+  const abrirRenomear = (cena: RenderSavedView): void => {
+    setMenuSlot(null);
+    const nome = globalThis.prompt?.(t('rv_cenas_renomear'), nomeDaCena(cena, padrao));
+    if (nome !== null && nome !== undefined) renomear(cena.slot, nome);
+  };
+
+  if (recolhida) {
+    return (
+      <section className="rv-cenas-strip rv-cenas-strip-collapsed" aria-label={t('rv_cenas_titulo')} data-testid="scenes-strip">
+        <div className="rv-cenas-bar">
+          <button type="button" className="rv-cenas-btn" aria-expanded={false} onClick={aoAlternarRecolhida}>
+            {t('rv_cenas_titulo')} ({cenas.length}) ▴
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <aside className="rv-cenas" aria-label={t('rv_cenas_titulo')}>
-      <header className="rv-cenas-cab">
-        <button type="button" className="rv-btn" aria-expanded={aberta} onClick={() => setAberta(!aberta)}>
-          {t('rv_cenas_titulo')} ({cenas.length})
-        </button>
-        <button type="button" className="rv-btn rv-btn-primary" onClick={salvarNova} disabled={cenas.length >= 9} title={t('rv_cenas_nova_dica')}>
-          {t('rv_cenas_nova')}
-        </button>
+    <section className="rv-cenas-strip" aria-label={t('rv_cenas_titulo')} data-testid="scenes-strip" data-mode={modo}>
+      <header className="rv-cenas-bar">
+        <div className="rv-cenas-tabs">
+          <button
+            type="button"
+            className={`rv-cenas-tab${modo === 'scenes' ? ' on' : ''}`}
+            aria-pressed={modo === 'scenes'}
+            onClick={() => aoAlternarModo?.('scenes')}
+          >
+            {t('rv_cenas_titulo')} ({cenas.length})
+          </button>
+          <button
+            type="button"
+            id="rv-tab-video-mode"
+            className={`rv-cenas-tab${modo === 'video' ? ' on' : ''}`}
+            aria-pressed={modo === 'video'}
+            onClick={() => aoAlternarModo?.('video')}
+          >
+            {t('rv_video_mode')}
+          </button>
+        </div>
+
+        <div className="rv-cenas-tools">
+          {modo === 'scenes' && aoAlternarTransicaoSuave ? (
+            <label className="rv-cenas-smooth">
+              <input
+                type="checkbox"
+                checked={transicaoSuave}
+                onChange={(e) => aoAlternarTransicaoSuave(e.target.checked)}
+              />
+              <span>{t('rv_cenas_transicao_suave')}</span>
+            </label>
+          ) : null}
+          {aoAlternarRecolhida ? (
+            <button
+              type="button"
+              className="rv-cenas-btn"
+              aria-expanded
+              title={t('rv_scenes_strip_toggle')}
+              onClick={aoAlternarRecolhida}
+            >
+              ▾
+            </button>
+          ) : null}
+        </div>
       </header>
-      {aberta ? (
-        <ol className="rv-cenas-lista">
+
+      {modo === 'video' ? (
+        <VideoStrip
+          cenas={cenas}
+          video={video ?? DEFAULT_RENDER_VIDEO}
+          disabled={videoBloqueado}
+          ffmpegAvailable={ffmpegAvailable}
+          videoNotice={videoNotice}
+          onChangeVideo={(next) => aoMudarVideo?.(next)}
+          onPreverFrame={(cam, hour) => aoPreverFrameVideo?.(cam, hour)}
+          onGerarVideo={() => aoGerarVideo?.()}
+          onOpenOptionalComponents={aoAbrirComponentes}
+          onDismissNotice={aoLimparAvisoVideo}
+        />
+      ) : (
+        <ol className="rv-cenas-track">
+          <li className="rv-cenas-add-item">
+            <button
+              type="button"
+              id="rv-cenas-add"
+              className="rv-cenas-add-card"
+              onClick={salvarNova}
+              disabled={!podeAdicionar}
+              title={t('rv_cenas_nova_dica')}
+            >
+              <span className="rv-cenas-add-plus">+</span>
+              <span>{t('rv_cenas_nova').replace(/^\+\s*/, '')}</span>
+            </button>
+          </li>
+
           {cenas.length === 0 ? <li className="rv-cenas-vazia">{t('rv_cenas_vazia')}</li> : null}
-          {cenas.map((cena) => (
-            <li key={cena.slot} className="rv-cenas-item">
-              <button type="button" className="rv-cenas-ir" onClick={() => irPara(cena.slot)} title={t('rv_cenas_ir')}>
-                <span className="rv-cenas-slot">{cena.slot}</span>
-                <span className="rv-cenas-nome">{nomeDaCena(cena, padrao)}</span>
-                <span className="rv-cenas-quando">
-                  {cena.atmosphere ? `${cena.atmosphere.date} ${horaDaCena(cena.atmosphere.timeOfDay)}` : t('rv_cenas_so_camera')}
-                </span>
-              </button>
-              <button
-                type="button"
-                className="rv-btn"
-                onClick={() => {
-                  const nome = globalThis.prompt?.(t('rv_cenas_renomear'), nomeDaCena(cena, padrao));
-                  if (nome !== null && nome !== undefined) renomear(cena.slot, nome);
+
+          {cenas.map((cena) => {
+            const titulo = nomeDaCena(cena, padrao);
+            const quando = cena.atmosphere
+              ? `${cena.atmosphere.date} ${horaDaCena(cena.atmosphere.timeOfDay)}`
+              : t('rv_cenas_so_camera');
+            const menuAberto = menuSlot === cena.slot;
+            return (
+              <li
+                key={cena.slot}
+                className={`rv-cenas-card${dragSlot === cena.slot ? ' dragging' : ''}`}
+                data-slot={cena.slot}
+                draggable={Boolean(reordenar)}
+                onDragStart={() => setDragSlot(cena.slot)}
+                onDragOver={(e) => {
+                  if (reordenar) e.preventDefault();
+                }}
+                onDrop={() => {
+                  if (dragSlot !== null && dragSlot !== cena.slot) {
+                    reordenar?.(dragSlot, cena.slot);
+                  }
+                  setDragSlot(null);
+                }}
+                onDragEnd={() => setDragSlot(null)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setMenuSlot(menuAberto ? null : cena.slot);
                 }}
               >
-                {t('rv_cenas_renomear')}
-              </button>
-              <button type="button" className="rv-btn" onClick={() => regravar(cena.slot)} title={t('rv_cenas_regravar_dica')}>
-                {t('rv_cenas_regravar')}
-              </button>
-              <button type="button" className="rv-btn secondary" onClick={() => excluir(cena.slot)}>
-                {t('rv_cenas_excluir')}
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  className="rv-cenas-ir"
+                  onClick={() => {
+                    setMenuSlot(null);
+                    irPara(cena.slot);
+                  }}
+                  title={t('rv_cenas_ir')}
+                >
+                  <div className="rv-cenas-thumb-wrap">
+                    {cena.thumb ? (
+                      <img className="rv-cenas-thumb" src={cena.thumb} alt={titulo} />
+                    ) : (
+                      <span className="rv-cenas-thumb-empty" aria-hidden="true">
+                        {cena.slot}
+                      </span>
+                    )}
+                    <span className="rv-cenas-slot" title={cena.slot <= 9 ? `Ctrl+${cena.slot}` : undefined}>
+                      {cena.slot}
+                    </span>
+                  </div>
+                  <div className="rv-cenas-meta">
+                    <span className="rv-cenas-nome">{titulo}</span>
+                    <span className="rv-cenas-quando">{quando}</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="rv-cenas-more"
+                  aria-label={t('rv_cenas_menu_acoes')}
+                  aria-expanded={menuAberto}
+                  onClick={() => setMenuSlot(menuAberto ? null : cena.slot)}
+                >
+                  ⋯
+                </button>
+
+                {menuAberto ? (
+                  <div className="rv-cenas-menu" role="menu">
+                    <button type="button" role="menuitem" onClick={() => abrirRenomear(cena)}>
+                      {t('rv_cenas_renomear')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuSlot(null);
+                        regravar(cena.slot);
+                      }}
+                    >
+                      {t('rv_cenas_regravar')}
+                    </button>
+                    {duplicar ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={!podeAdicionar}
+                        onClick={() => {
+                          setMenuSlot(null);
+                          duplicar(cena.slot);
+                        }}
+                      >
+                        {t('rv_cenas_duplicar')}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="danger"
+                      onClick={() => {
+                        setMenuSlot(null);
+                        excluir(cena.slot);
+                      }}
+                    >
+                      {t('rv_cenas_excluir')}
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ol>
-      ) : null}
-    </aside>
+      )}
+    </section>
   );
 }

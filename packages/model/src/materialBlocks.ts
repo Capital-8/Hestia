@@ -53,6 +53,12 @@ export interface MaterialAparencia {
   rugosidade?: number;
   metal?: number;
   opacidade?: number;
+  /** Intensidade do mapa normal (0..4; ausente = 1). Aditivo (`G-materiais-vivo`). */
+  normalEscala?: number;
+  /** Índice de refração simples para vidros/transparência (1.0..2.5; ausente = 1.5). Aditivo (`G-materiais-vivo`). */
+  ior?: number;
+  /** Brilho próprio (emissivo): cor `#rrggbb` + força `0..1000`. Ausente = desligado (`G-materiais-vivo`). */
+  emissivo?: { cor: string; forca: number };
   textura?: MaterialTextura;
   /** W55: sheen de tecido (aditivo; ausente = a categoria decide). */
   sheen?: { cor?: string; rugosidade?: number; intensidade?: number };
@@ -259,6 +265,16 @@ export function normalizarMaterial(m: Material): Material {
     if (sheen) ap.sheen = sheen;
     if (anisotropia) ap.anisotropia = anisotropia;
     if (altura) ap.altura = altura;
+    if (typeof a.normalEscala === 'number' && Number.isFinite(a.normalEscala)) {
+      ap.normalEscala = Math.min(4, Math.max(0, a.normalEscala));
+    }
+    if (typeof a.ior === 'number' && Number.isFinite(a.ior)) {
+      ap.ior = Math.min(2.5, Math.max(1, a.ior));
+    }
+    const em = a.emissivo as Record<string, unknown> | undefined;
+    if (em && typeof em === 'object' && typeof em.cor === 'string' && HEX.test(em.cor) && typeof em.forca === 'number' && Number.isFinite(em.forca) && em.forca >= 0) {
+      ap.emissivo = { cor: em.cor, forca: Math.min(1000, em.forca) };
+    }
     if (Object.keys(ap).length) out.aparencia = ap;
   }
 

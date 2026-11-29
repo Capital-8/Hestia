@@ -22,8 +22,8 @@ use render_core::cache::MeshCache;
 use render_core::delta::{apply_delta_atomic_with_warnings, DeltaError};
 use render_core::limits::{Backend, Limits};
 use render_core::scene::{
-    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMesh, SceneMirror, SceneSnapshot, SceneUnits,
-    Terrain, Visibility,
+    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot,
+    SceneTexture, SceneUnits, Terrain, Visibility,
 };
 use render_core::validate::{validate_mesh_binary, validate_snapshot, verify_mesh_hash, Issue, IssueCode, SceneWarning, TexturePolicy};
 use render_core::Camera;
@@ -150,6 +150,9 @@ pub struct SceneState {
     /// aparece sem o host reenviar `overrides.state`).
     snapshot_overrides: BTreeMap<String, MaterialOverride>,
     meta: Option<SnapshotMeta>,
+    /// Revisão exclusiva de atualizações rápidas de materiais (`scene.materials.update`, G-materiais-vivo):
+    /// força atualização do buffer de materiais no próximo quadro sem mexer em `mirror.revision` nem malhas.
+    material_rev: u64,
     job_active: bool,
     buffered: DeltaBuffer<PreparedDelta>,
     post_job_resync: Option<ResyncReason>,
@@ -176,6 +179,7 @@ impl SceneState {
             overrides: BTreeMap::new(),
             snapshot_overrides: BTreeMap::new(),
             meta: None,
+            material_rev: 0,
             job_active: false,
             buffered: DeltaBuffer::new(),
             post_job_resync: None,
@@ -197,6 +201,12 @@ impl SceneState {
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.mirror.revision
+    }
+
+    /// Contador monotônico de atualizações rápidas de material em memória (`scene.materials.update`).
+    #[must_use]
+    pub const fn material_revision(&self) -> u64 {
+        self.material_rev
     }
 
     #[must_use]
@@ -603,7 +613,35 @@ impl SceneState {
         self.buffered.clear();
         // `snapshot.overrides` não apaga um override aplicado pelo host (`M2`,
         // `CONTRATO-CENA §5.3`); a semeadura é feita por `Dispatch::adopt_snapshot_overrides`.
+        self.warning_reset_after_snapshot(warnings);
+    }
+
+    fn warning_reset_after_snapshot(&mut self, warnings: Vec<SceneWarning>) {
+        self.material_rev = 0;
         self.warnings = warnings;
+    }
+
+    /// Atualiza apenas materiais e texturas **no mesmo espelho** (`scene.materials.update`),
+    /// sem remontar entidades nem invalidar o cache de malhas (`G-materiais-vivo`).
+    pub fn update_materials_in_place(&mut self, materials: Vec<SceneMaterial>, textures: Vec<SceneTexture>) -> Result<usize, ApplyError> {
+        if !self.has_snapshot() {
+            return Err(ApplyError::NoSnapshot);
+        }
+        if self.job_active {
+            return Err(ApplyError::JobActive);
+        }
+        let mut updated = 0_usize;
+        for material in materials {
+            self.mirror.materials.insert(material.id.clone(), material);
+            updated += 1;
+        }
+        for texture in textures {
+            self.mirror.textures.insert(texture.id.clone(), texture);
+        }
+        if updated > 0 {
+            self.material_rev = self.material_rev.saturating_add(1);
+        }
+        Ok(updated)
     }
 
     fn recount_refs(&mut self) {
@@ -706,4 +744,47 @@ pub fn used_hashes(snapshot: &SceneSnapshot) -> BTreeSet<String> {
         .iter()
         .filter_map(|entity| entity.mesh.as_ref().map(|mesh| mesh.hash.clone()))
         .collect()
+}
+
+#[cfg(test)]
+mod live_material_tests {
+    use super::*;
+    use render_core::scene::{SceneAxes, SceneHash, SceneUnits, Terrain, Visibility};
+
+    #[test]
+    fn update_materials_in_place_updates_mirror_without_changing_scene_revision() {
+        let mut state = SceneState::default();
+        let snap = SceneSnapshot {
+            contract: "render-scene/1.2".to_owned(),
+            project_id: "p1".to_owned(),
+            project_name: "Teste".to_owned(),
+            revision: 3,
+            units: SceneUnits::default(),
+            axes: SceneAxes::default(),
+            scene_hash: SceneHash::sha256("0".repeat(64)),
+            entities: Vec::new(),
+            materials: Vec::new(),
+            textures: Vec::new(),
+            lights: Vec::new(),
+            camera: Camera::default(),
+            terrain: Terrain::default(),
+            visibility: Visibility::default(),
+            overrides: BTreeMap::new(),
+        };
+        assert_eq!(state.update_materials_in_place(Vec::new(), Vec::new()), Err(ApplyError::NoSnapshot));
+        state.apply_snapshot(snap, &BlobSet::new()).expect("snapshot");
+        let mat: SceneMaterial = serde_json::from_value(serde_json::json!({
+            "id": "mat_tinta",
+            "name": "Tinta",
+            "color": "#ff0000",
+            "gloss": 0.5,
+            "opacity": 1.0
+        }))
+        .expect("mat");
+        let updated = state.update_materials_in_place(vec![mat], Vec::new()).expect("update ok");
+        assert_eq!(updated, 1);
+        assert_eq!(state.revision(), 3);
+        assert_eq!(state.material_revision(), 1);
+        assert_eq!(state.mirror().materials.get("mat_tinta").map(|m| m.color.as_str()), Some("#ff0000"));
+    }
 }

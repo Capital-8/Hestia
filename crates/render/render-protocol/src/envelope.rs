@@ -16,9 +16,10 @@ use crate::errors::{ErrorCode, ProtocolError};
 use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
-    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobStopMsg, RenderSettings, SettingsSetMsg, StillRequest,
+    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
+    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderSettings, SettingsSetMsg, StillRequest, VideoRequest,
 };
-use crate::scene::{SceneDeltaMsg, SceneResyncMsg, SceneSnapshotMsg};
+use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 
 /// Campos de correlação do envelope.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,11 +43,19 @@ pub enum MessageKind {
     SceneSnapshot,
     SceneDelta,
     SceneResync,
+    SceneMaterialsUpdate,
     CameraUpdate,
     RenderSettingsSet,
     RenderStillRequest,
+    RenderVideoRequest,
     RenderCancel,
     RenderJobStop,
+    RenderJobPause,
+    RenderJobResume,
+    RenderPick,
+    RenderPickResult,
+    RenderMaterialPreview,
+    RenderMaterialPreviewResult,
     JobAccepted,
     JobProgress,
     JobDone,
@@ -66,11 +75,19 @@ impl MessageKind {
             Self::SceneSnapshot => "scene.snapshot",
             Self::SceneDelta => "scene.delta",
             Self::SceneResync => "scene.resync",
+            Self::SceneMaterialsUpdate => "scene.materials.update",
             Self::CameraUpdate => "camera.update",
             Self::RenderSettingsSet => "render.settings.set",
             Self::RenderStillRequest => "render.still.request",
+            Self::RenderVideoRequest => "render.video.request",
             Self::RenderCancel => "render.cancel",
             Self::RenderJobStop => "render.job.stop",
+            Self::RenderJobPause => "render.job.pause",
+            Self::RenderJobResume => "render.job.resume",
+            Self::RenderPick => "render.pick",
+            Self::RenderPickResult => "render.pick.result",
+            Self::RenderMaterialPreview => "render.materialPreview",
+            Self::RenderMaterialPreviewResult => "render.materialPreview.result",
             Self::JobAccepted => "render.job.accepted",
             Self::JobProgress => "render.job.progress",
             Self::JobDone => "render.job.done",
@@ -114,11 +131,19 @@ impl FromStr for MessageKind {
             "scene.snapshot" => Self::SceneSnapshot,
             "scene.delta" => Self::SceneDelta,
             "scene.resync" => Self::SceneResync,
+            "scene.materials.update" => Self::SceneMaterialsUpdate,
             "camera.update" => Self::CameraUpdate,
             "render.settings.set" => Self::RenderSettingsSet,
             "render.still.request" => Self::RenderStillRequest,
+            "render.video.request" => Self::RenderVideoRequest,
             "render.cancel" => Self::RenderCancel,
             "render.job.stop" => Self::RenderJobStop,
+            "render.job.pause" => Self::RenderJobPause,
+            "render.job.resume" => Self::RenderJobResume,
+            "render.pick" => Self::RenderPick,
+            "render.pick.result" => Self::RenderPickResult,
+            "render.materialPreview" => Self::RenderMaterialPreview,
+            "render.materialPreview.result" => Self::RenderMaterialPreviewResult,
             "render.job.accepted" => Self::JobAccepted,
             "render.job.progress" => Self::JobProgress,
             "render.job.done" => Self::JobDone,
@@ -193,16 +218,32 @@ pub enum Message {
     SceneDelta(SceneDeltaMsg),
     #[serde(rename = "scene.resync")]
     SceneResync(SceneResyncMsg),
+    #[serde(rename = "scene.materials.update")]
+    SceneMaterialsUpdate(SceneMaterialsUpdateMsg),
     #[serde(rename = "camera.update")]
     CameraUpdate(CameraUpdateMsg),
     #[serde(rename = "render.settings.set")]
     SettingsSet(SettingsSetMsg),
     #[serde(rename = "render.still.request")]
     StillRequest(StillRequest),
+    #[serde(rename = "render.video.request")]
+    VideoRequest(VideoRequest),
     #[serde(rename = "render.cancel")]
     RenderCancel(RenderCancelMsg),
     #[serde(rename = "render.job.stop")]
     JobStop(RenderJobStopMsg),
+    #[serde(rename = "render.job.pause")]
+    JobPause(RenderJobPauseMsg),
+    #[serde(rename = "render.job.resume")]
+    JobResume(RenderJobResumeMsg),
+    #[serde(rename = "render.pick")]
+    RenderPick(RenderPickMsg),
+    #[serde(rename = "render.pick.result")]
+    RenderPickResult(RenderPickResultMsg),
+    #[serde(rename = "render.materialPreview")]
+    RenderMaterialPreview(RenderMaterialPreviewMsg),
+    #[serde(rename = "render.materialPreview.result")]
+    RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg),
     #[serde(rename = "render.job.accepted")]
     JobAccepted(JobAcceptedMsg),
     #[serde(rename = "render.job.progress")]
@@ -231,11 +272,19 @@ impl Message {
             Self::SceneSnapshot(_) => MessageKind::SceneSnapshot,
             Self::SceneDelta(_) => MessageKind::SceneDelta,
             Self::SceneResync(_) => MessageKind::SceneResync,
+            Self::SceneMaterialsUpdate(_) => MessageKind::SceneMaterialsUpdate,
             Self::CameraUpdate(_) => MessageKind::CameraUpdate,
             Self::SettingsSet(_) => MessageKind::RenderSettingsSet,
             Self::StillRequest(_) => MessageKind::RenderStillRequest,
+            Self::VideoRequest(_) => MessageKind::RenderVideoRequest,
             Self::RenderCancel(_) => MessageKind::RenderCancel,
             Self::JobStop(_) => MessageKind::RenderJobStop,
+            Self::JobPause(_) => MessageKind::RenderJobPause,
+            Self::JobResume(_) => MessageKind::RenderJobResume,
+            Self::RenderPick(_) => MessageKind::RenderPick,
+            Self::RenderPickResult(_) => MessageKind::RenderPickResult,
+            Self::RenderMaterialPreview(_) => MessageKind::RenderMaterialPreview,
+            Self::RenderMaterialPreviewResult(_) => MessageKind::RenderMaterialPreviewResult,
             Self::JobAccepted(_) => MessageKind::JobAccepted,
             Self::JobProgress(_) => MessageKind::JobProgress,
             Self::JobDone(_) => MessageKind::JobDone,
@@ -255,11 +304,19 @@ impl Message {
             Self::SceneSnapshot(m) => &m.envelope,
             Self::SceneDelta(m) => &m.envelope,
             Self::SceneResync(m) => &m.envelope,
+            Self::SceneMaterialsUpdate(m) => &m.envelope,
             Self::CameraUpdate(m) => &m.envelope,
             Self::SettingsSet(m) => &m.envelope,
             Self::StillRequest(m) => &m.envelope,
+            Self::VideoRequest(m) => &m.envelope,
             Self::RenderCancel(m) => &m.envelope,
             Self::JobStop(m) => &m.envelope,
+            Self::JobPause(m) => &m.envelope,
+            Self::JobResume(m) => &m.envelope,
+            Self::RenderPick(m) => &m.envelope,
+            Self::RenderPickResult(m) => &m.envelope,
+            Self::RenderMaterialPreview(m) => &m.envelope,
+            Self::RenderMaterialPreviewResult(m) => &m.envelope,
             Self::JobAccepted(m) => &m.envelope,
             Self::JobProgress(m) => &m.envelope,
             Self::JobDone(m) => &m.envelope,
@@ -279,11 +336,19 @@ impl Message {
             Self::SceneSnapshot(m) => &mut m.envelope,
             Self::SceneDelta(m) => &mut m.envelope,
             Self::SceneResync(m) => &mut m.envelope,
+            Self::SceneMaterialsUpdate(m) => &mut m.envelope,
             Self::CameraUpdate(m) => &mut m.envelope,
             Self::SettingsSet(m) => &mut m.envelope,
             Self::StillRequest(m) => &mut m.envelope,
+            Self::VideoRequest(m) => &mut m.envelope,
             Self::RenderCancel(m) => &mut m.envelope,
             Self::JobStop(m) => &mut m.envelope,
+            Self::JobPause(m) => &mut m.envelope,
+            Self::JobResume(m) => &mut m.envelope,
+            Self::RenderPick(m) => &mut m.envelope,
+            Self::RenderPickResult(m) => &mut m.envelope,
+            Self::RenderMaterialPreview(m) => &mut m.envelope,
+            Self::RenderMaterialPreviewResult(m) => &mut m.envelope,
             Self::JobAccepted(m) => &mut m.envelope,
             Self::JobProgress(m) => &mut m.envelope,
             Self::JobDone(m) => &mut m.envelope,
@@ -330,28 +395,48 @@ impl Message {
 
     /// Confere campos que dependem do `hello.render` anunciado (T-V1-051, metade Rust).
     pub fn validate_against_hello(&self, hello: &crate::hello::HelloRender) -> Result<(), ProtocolError> {
-        let Self::StillRequest(request) = self else {
-            return Ok(());
-        };
-        if !request.output.layers.is_empty() {
-            crate::hello::require_feature(hello, "layers", "output.layers")?;
-        }
-        if request.output.object_id_map {
-            crate::hello::require_feature(hello, "objectIdMap", "output.objectIdMap")?;
-        }
-        if request.settings.quality.denoise {
-            crate::hello::require_feature(hello, "quality.denoise", "quality.denoise")?;
-        }
-        if let Some(web) = &hello.web {
-            let pixels = u64::from(request.output.width) * u64::from(request.output.height);
-            if request.output.width > web.max_still_dim || request.output.height > web.max_still_dim || pixels > u64::from(web.max_still_mp) * 1_000_000 {
-                return Err(ProtocolError::new(
-                    ErrorCode::Unsupported,
-                    "still resolution is above hello.render.web.maxStillDim/maxStillMp",
-                ));
+        match self {
+            Self::StillRequest(request) => {
+                if !request.output.layers.is_empty() {
+                    crate::hello::require_feature(hello, "layers", "output.layers")?;
+                }
+                if request.output.object_id_map {
+                    crate::hello::require_feature(hello, "objectIdMap", "output.objectIdMap")?;
+                }
+                if request.settings.quality.denoise {
+                    crate::hello::require_feature(hello, "quality.denoise", "quality.denoise")?;
+                }
+                if let Some(web) = &hello.web {
+                    let pixels = u64::from(request.output.width) * u64::from(request.output.height);
+                    if request.output.width > web.max_still_dim || request.output.height > web.max_still_dim || pixels > u64::from(web.max_still_mp) * 1_000_000
+                    {
+                        return Err(ProtocolError::new(
+                            ErrorCode::Unsupported,
+                            "still resolution is above hello.render.web.maxStillDim/maxStillMp",
+                        ));
+                    }
+                }
+                Ok(())
             }
+            Self::VideoRequest(request) => {
+                crate::hello::require_feature(hello, "video", "render.video.request")?;
+                if request.settings.quality.denoise {
+                    crate::hello::require_feature(hello, "quality.denoise", "quality.denoise")?;
+                }
+                if let Some(web) = &hello.web {
+                    let pixels = u64::from(request.output.width) * u64::from(request.output.height);
+                    if request.output.width > web.max_still_dim || request.output.height > web.max_still_dim || pixels > u64::from(web.max_still_mp) * 1_000_000
+                    {
+                        return Err(ProtocolError::new(
+                            ErrorCode::Unsupported,
+                            "video resolution is above hello.render.web.maxStillDim/maxStillMp",
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn validate(&self, limits: &ProtocolLimits) -> Result<(), ProtocolError> {
@@ -361,11 +446,19 @@ impl Message {
             Self::SceneSnapshot(m) => m.validate(limits).map(|_| ()),
             Self::SceneDelta(m) => m.validate(limits).map(|_| ()),
             Self::SceneResync(m) => m.validate(),
+            Self::SceneMaterialsUpdate(m) => m.validate(),
             Self::CameraUpdate(m) => m.validate(),
             Self::SettingsSet(m) => m.validate(),
             Self::StillRequest(m) => m.validate(limits),
+            Self::VideoRequest(m) => m.validate(limits),
             Self::RenderCancel(m) => m.validate(),
             Self::JobStop(m) => m.validate(),
+            Self::JobPause(m) => m.validate(),
+            Self::JobResume(m) => m.validate(),
+            Self::RenderPick(m) => m.validate(),
+            Self::RenderPickResult(m) => m.validate(),
+            Self::RenderMaterialPreview(m) => m.validate(),
+            Self::RenderMaterialPreviewResult(m) => m.validate(),
             Self::JobAccepted(m) => m.validate(),
             Self::JobProgress(m) => m.validate(),
             Self::JobDone(m) => m.validate(),
@@ -481,8 +574,8 @@ fn decode_value(value: Value, json_len: usize, limits: &ProtocolLimits) -> Resul
     }
 
     // T-V1-006: `output` só no pedido, `outputs[]` só no resultado.
-    if kind == MessageKind::RenderStillRequest && object.contains_key("outputs") {
-        return Err(correlate(ProtocolError::bad_request("render.still.request must not carry outputs[]")));
+    if matches!(kind, MessageKind::RenderStillRequest | MessageKind::RenderVideoRequest) && object.contains_key("outputs") {
+        return Err(correlate(ProtocolError::bad_request(format!("{type_name} must not carry outputs[]"))));
     }
     if kind == MessageKind::JobDone && object.contains_key("output") {
         return Err(correlate(ProtocolError::bad_request("render.job.done must not carry output")));
@@ -498,7 +591,10 @@ fn decode_value(value: Value, json_len: usize, limits: &ProtocolLimits) -> Resul
 
     // Settings são validados como objeto próprio: tipo/faixa/NaN⇒ invalid_settings (T-V1-009),
     // sem contaminar o erro de outros campos do pedido.
-    if matches!(kind, MessageKind::RenderSettingsSet | MessageKind::RenderStillRequest) {
+    if matches!(
+        kind,
+        MessageKind::RenderSettingsSet | MessageKind::RenderStillRequest | MessageKind::RenderVideoRequest
+    ) {
         let Some(settings) = object.get("settings") else {
             return Err(correlate(ProtocolError::bad_request(format!("{type_name} requires settings"))));
         };

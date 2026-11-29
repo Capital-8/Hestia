@@ -96,7 +96,7 @@ pub const EXPOSURE_EV_LIMIT: f32 = 5.0;
 // horizonte o ganho/atenuação automático fica limitado a este valor (interpolado até `EXPOSURE_EV_LIMIT` de dia).
 pub const EXPOSURE_NIGHT_EV_LIMIT: f32 = 1.0;
 
-/// Uniform do passe de tonemap (48 bytes, `std140`-compatível).
+/// Uniform do passe de tonemap (96 bytes = `4 f32` + `5 × vec4`, `std140`-compatível).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct ToneParams {
@@ -112,9 +112,15 @@ pub struct ToneParams {
     /// `yzw` reservado. `x = 0` desliga a soma e o shader não lê a textura de bloom.
     pub bloom: [f32; 4],
     /// W36: `x` = índice da amostra do dither (0 na prévia; 0..N no still, cuja média cancela o
-    /// ruído); `yzw` reservado. O shader desloca a linha do Bayer 4×4 por esse índice.
+    /// ruído); `y` = nitidez RCAS (`G-upscale`); `zw` reservado.
     // fonte: ficha W36 (2026-11-26) — dither determinístico por amostra na captura.
     pub dither: [f32; 4],
+    /// Ganho RGB do balanço de branco automático (`G-foto`, padrão `[1, 1, 1, 1]`).
+    pub awb_gain: [f32; 4],
+    /// Aparência fotográfica (`G-foto`): `[local_tonemap, tone_curve (0=ACES,1=AgX), look_strength, film_grain]`.
+    pub photo: [f32; 4],
+    /// Efeitos físicos de lente (`G-foto`): `[chromatic_aberration, lens_flare, grain_seed, 0.0]`.
+    pub lens_fx: [f32; 4],
 }
 
 impl ToneParams {
@@ -122,6 +128,15 @@ impl ToneParams {
     #[must_use]
     pub fn from_settings(settings: &render_core::settings::RenderSettings) -> Self {
         let ev = settings.atmosphere.exposure.ev as f32;
+        let p = settings.effective_photo();
+        let tone_curve_id = match p.tone_curve {
+            render_core::settings::ToneCurve::Aces => 0.0,
+            render_core::settings::ToneCurve::Agx => 1.0,
+        };
+        let look_strength = match p.color_look {
+            render_core::settings::ColorLook::Neutral => 0.0,
+            _ => p.color_look_strength as f32,
+        };
         Self {
             // spec: SPEC-POST-AA-LENTE §9.3 — multiplicador linear `1/(1,2·2^EV)` (B5).
             exposure: 1.0 / (EXPOSURE_CALIBRATION * ev.exp2()),
@@ -133,7 +148,17 @@ impl ToneParams {
             // W36: a prévia usa a amostra 0 (padrão de dither fixo); o still sobrescreve por quadro.
             // fonte: ficha W36 (2026-11-26).
             dither: [0.0; 4],
+            awb_gain: [1.0, 1.0, 1.0, 1.0],
+            photo: [p.local_tonemap as f32, tone_curve_id, look_strength, p.film_grain as f32],
+            lens_fx: [p.chromatic_aberration as f32, p.lens_flare as f32, 0.0, 0.0],
         }
+    }
+
+    /// Mesmo uniform com a semente do grão de filme atualizada (`G-foto`).
+    #[must_use]
+    pub fn with_grain_seed(mut self, seed: f32) -> Self {
+        self.lens_fx[2] = seed;
+        self
     }
 
     /// Mesmo uniform com o multiplicador de um EV congelado (`EV = −log2(1,2·m)`), mantendo
@@ -307,10 +332,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn uniforme_tem_48_bytes_como_o_shader() {
-        // spec: SPEC-POST-AA-LENTE §9.3 — uniform de 48 B (4 f32 + vec4 do bloom + vec4 do dither,
-        // W36), mesmo layout de `struct Tone` no WGSL.
-        assert_eq!(std::mem::size_of::<ToneParams>(), 48);
+    fn uniforme_tem_96_bytes_como_o_shader() {
+        // spec: SPEC-POST-AA-LENTE §9.3 + G-foto — uniform de 96 B (4 f32 + 5 × vec4),
+        // mesmo layout de `struct Tone` no WGSL.
+        assert_eq!(std::mem::size_of::<ToneParams>(), 96);
     }
 
     #[test]

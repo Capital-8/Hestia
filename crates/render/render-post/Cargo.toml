@@ -15,3 +15,5 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 bytemuck = { version = "1", features = ["derive"] }
 # PNG 8-bit sRGB do still/preview (ARQUITETURA-RUST §3.9).
 png = "0.17"
+# Carregamento dinâmico opcional do Intel OIDN em tempo de execução (G-ia-denoise).
+libloading = "0.8"

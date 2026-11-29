@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { PreviewChannel } from '@hestia/plugin-api';
+import type { AlvoMaterialElemento } from '@hestia/model';
 import type { RenderNavMode } from '../render/session/types.ts';
 import type { MetadadosCaptura } from '../render/captura/metadados.ts';
 import { t, useI18n } from './i18n.ts';
@@ -23,6 +24,7 @@ export type RenderViewSectionId =
   | 'textures'
   | 'ground'
   | 'camera'
+  | 'image'
   | 'quality'
   | 'output';
 
@@ -35,10 +37,15 @@ export interface RenderViewActions {
   enquadrar(): void;
   reporCamera(): void;
   capturar(): void;
-  /** Cancela a captura em andamento (terminal `cancelled`). */
+  /** G-video: dispara geração offline do vídeo configurado nas cenas do projeto. */
+  gerarVideo?(): void;
+  /** Cancela a captura/vídeo em andamento (terminal `cancelled`). */
   cancelarCaptura?(): void;
   /** "Parar e salvar" (W35a): encerra a acumulação e grava com a qualidade atual. */
   pararSalvarCaptura?(): void;
+  /** G-video: pausa/retoma geração offline de vídeo entre quadros. */
+  pausarVideo?(): void;
+  retomarVideo?(): void;
   pausar(): void;
   retomar(): void;
   /** Pausa a prévia pela sessão (motivo `gallery`), sem perder a pausa manual. */
@@ -52,8 +59,13 @@ export interface RenderViewActions {
   refazerCaptura?(metadados: MetadadosCaptura): void;
 }
 
+export type RenderPanelTabId = 'quality' | 'sky' | 'lighting' | 'materials' | 'scenes' | 'output';
+export const RENDER_PANEL_TABS: readonly RenderPanelTabId[] = ['quality', 'sky', 'lighting', 'materials', 'scenes', 'output'];
+
 export interface RenderViewPanelState {
   advanced: boolean;
+  /** Aba ativa na lateral com ícones (lembrada em `localStorage`, G-materiais-vivo). */
+  activeTab?: RenderPanelTabId;
   openSections: RenderViewSectionId[];
   width: number;
 }
@@ -81,13 +93,17 @@ export interface RenderViewCapacidades {
   webgpu: boolean;
 }
 
-/** Faixa da captura em andamento (W35a): barra, amostras, tempos e botões. */
+/** Faixa da captura em andamento (W35a + G-video): barra, amostras/quadros, tempos e botões. */
 export interface RenderViewCaptureState {
   jobId: string;
+  kind?: 'still' | 'video';
   phase: string;
   fraction: number;
   samplesDone: number | null;
   totalSamples: number | null;
+  frame?: number | null;
+  totalFrames?: number | null;
+  paused?: boolean;
   etaMs: number | null;
   /** W75: etapa da preparação (`pipelines | clouds | gi`); `null` nas amostras. */
   stage: string | null;
@@ -95,9 +111,23 @@ export interface RenderViewCaptureState {
   stopRequested: boolean;
 }
 
+export type RenderScenesStripMode = 'scenes' | 'video';
+
 export interface RenderViewShellState {
   /** Modo galeria (tela cheia dentro da view; W10c em `ui/render/galeria/`). Abrir pausa a prévia. */
   gallery: boolean;
+  /** G-video: faixa inferior de cenas/vídeo aberta (recolhível pela ribbon e lembrada na sessão). */
+  scenesStripOpen: boolean;
+  /** G-video: alterna entre cartões de cenas (`scenes`) e montagem de vídeo (`video`). */
+  scenesStripMode: RenderScenesStripMode;
+  /** G-video: aviso pós-vídeo (ex.: falta ffmpeg -> só PNGs gravados, ou MP4 pronto). */
+  videoNotice: string | null;
+  /** G-materiais-vivo: conta-gotas ativo para clicar num objeto do palco. */
+  eyedropperActive: boolean;
+  /** G-materiais-vivo: material selecionado no painel de materiais ao vivo. */
+  selectedMaterialId: string | null;
+  /** G-materiais-vivo: último elemento/slot atingido pelo conta-gotas/drag. */
+  pickedTarget: AlvoMaterialElemento | null;
   navMode: RenderNavMode;
   paused: boolean;
   state: RenderViewStateId;
@@ -154,8 +184,56 @@ export function capacidadesPadrao(perfil: RenderPerfil = perfilDoHost()): Render
   };
 }
 
+const SCENES_STRIP_STORAGE_KEY = 'hestia.render.scenesStripOpen';
+const ACTIVE_TAB_STORAGE_KEY = 'hestia.render.activeTab';
+
+function readActivePanelTab(): RenderPanelTabId {
+  try {
+    const raw = globalThis.localStorage?.getItem(ACTIVE_TAB_STORAGE_KEY);
+    if (raw && (RENDER_PANEL_TABS as readonly string[]).includes(raw)) {
+      return raw as RenderPanelTabId;
+    }
+  } catch {
+    // SSR ou sandbox sem localStorage.
+  }
+  return 'quality';
+}
+
+function writeActivePanelTab(tab: RenderPanelTabId): void {
+  try {
+    globalThis.localStorage?.setItem(ACTIVE_TAB_STORAGE_KEY, tab);
+  } catch {
+    // Ignora falha de quota/sandbox.
+  }
+}
+
+function readScenesStripOpen(): boolean {
+  try {
+    const raw = globalThis.localStorage?.getItem(SCENES_STRIP_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    if (raw === '1' || raw === 'true') return true;
+  } catch {
+    // SSR ou sandbox sem localStorage.
+  }
+  return true;
+}
+
+function writeScenesStripOpen(open: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(SCENES_STRIP_STORAGE_KEY, open ? '1' : '0');
+  } catch {
+    // Ignora falha de quota/sandbox.
+  }
+}
+
 export const useRenderView = create<RenderViewShellState>((set) => ({
   gallery: false,
+  scenesStripOpen: readScenesStripOpen(),
+  scenesStripMode: 'scenes',
+  videoNotice: null,
+  eyedropperActive: false,
+  selectedMaterialId: null,
+  pickedTarget: null,
   navMode: 'livre',
   paused: false,
   state: 'idle',
@@ -165,12 +243,52 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   capture: null,
   elements: null,
   capacidades: capacidadesPadrao(),
-  panel: { advanced: false, openSections: ['quality', 'output'], width: LARGURA_PADRAO },
+  panel: { advanced: false, activeTab: readActivePanelTab(), openSections: ['quality', 'output'], width: LARGURA_PADRAO },
   panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 },
   actions: null,
   definir: (patch) => set(patch),
   registrarAcoes: (actions) => set({ actions }),
 }));
+
+/** G-video: recolhe/expande a faixa inferior de cenas/vídeo (estado lembrado na sessão). */
+export function alternarFaixaCenasRender(forceOpen?: boolean): void {
+  const cur = useRenderView.getState();
+  const nextOpen = forceOpen ?? !cur.scenesStripOpen;
+  writeScenesStripOpen(nextOpen);
+  useRenderView.setState({ scenesStripOpen: nextOpen });
+}
+
+/** G-video: alterna entre `scenes` e `video`, expandindo a faixa ao entrar em modo vídeo. */
+export function definirModoFaixaCenasRender(mode: RenderScenesStripMode): void {
+  writeScenesStripOpen(true);
+  useRenderView.setState({ scenesStripOpen: true, scenesStripMode: mode });
+}
+
+/** G-video: pede a geração offline do vídeo. */
+export function gerarVideoRender(): void {
+  useRenderView.getState().actions?.gerarVideo?.();
+}
+
+export function limparAvisoVideoRender(): void {
+  useRenderView.setState({ videoNotice: null });
+}
+
+/** G-materiais-vivo: seleciona uma aba da lateral do Render e lembra em `localStorage`. */
+export function definirAbaPainelRender(tab: RenderPanelTabId): void {
+  writeActivePanelTab(tab);
+  useRenderView.setState((cur) => ({ panel: { ...cur.panel, activeTab: tab } }));
+}
+
+/** G-materiais-vivo: liga/desliga o conta-gotas de materiais no palco do Render. */
+export function alternarContaGotasRender(force?: boolean): void {
+  const cur = useRenderView.getState();
+  useRenderView.setState({ eyedropperActive: force ?? !cur.eyedropperActive });
+}
+
+/** G-materiais-vivo: seleciona o material (e elemento alvo opcional) no editor ao vivo. */
+export function selecionarMaterialRender(materialId: string | null, pickedTarget: AlvoMaterialElemento | null = null): void {
+  useRenderView.setState({ selectedMaterialId: materialId, pickedTarget });
+}
 
 /** A view Render é a ativa? Exige a aba aberta: fechar a última aba não pode continuar escondendo o editor. */
 export function renderViewAtiva(s: { view: ViewKind; openViews: readonly OpenView[] }): boolean {

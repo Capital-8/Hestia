@@ -28,7 +28,7 @@ function mapArray(value: WireObject, key: string, clean: (child: unknown) => unk
 }
 
 const VEC3 = ['x', 'y', 'z'] as const;
-const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens', 'lighting', 'textures'] as const;
+const SETTINGS_KEYS = ['version', 'atmosphere', 'quality', 'shadows', 'ground', 'lens', 'lighting', 'textures', 'photo'] as const;
 const ATMOSPHERE_KEYS = [
   'timeOfDay', 'date', 'timeZone', 'latitude', 'longitude', 'trueNorthOffset',
   'sun', 'clouds', 'wind', 'fog', 'sky', 'exposure', 'grade', 'volumetric',
@@ -44,13 +44,23 @@ const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
   'vignette', 'bloom', 'lensFlare', 'chromaticAberration',
 ] as const;
-const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale'] as const;
+const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'aiDenoise'] as const;
 const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;
 const GROUND_KEYS = ['mode', 'color', 'roughness'] as const;
 const LENS_KEYS = ['dofEnabled', 'focusDistance', 'aperture', 'motionBlur'] as const;
 const LIGHTING_KEYS = ['artificialIntensity', 'artificialEnabled', 'giIntensity', 'skyIntensity', 'sunIntensity', 'lampBrightness', 'lampHalo'] as const;
 const TEXTURES_SETTINGS_KEYS = ['normalStrength', 'antiTiling'] as const;
+const PHOTO_KEYS = [
+  'localTonemap',
+  'autoWhiteBalance',
+  'toneCurve',
+  'colorLook',
+  'colorLookStrength',
+  'filmGrain',
+  'lensFlare',
+  'chromaticAberration',
+] as const;
 const VOLUMETRIC_KEYS = ['enabled', 'intensity'] as const;
 const OUTPUT_KEYS = ['dir', 'basename', 'width', 'height', 'formats', 'samples', 'untilStopped', 'alpha', 'layers', 'layerFormat', 'objectIdMap'] as const;
 const LIMIT_KEYS = ['maxEntities', 'maxTriangles', 'maxVerticesPerMesh', 'maxSnapshotBytes', 'maxDeltaBytes', 'maxTextureDim'] as const;
@@ -142,6 +152,18 @@ export function cleanRenderSettings(value: unknown): WireObject {
     textures.normalStrength ??= 1;
     textures.antiTiling ??= false;
     out.textures = textures;
+  }
+  if (isObj(out.photo)) {
+    const photo = pick(out.photo, PHOTO_KEYS);
+    photo.localTonemap ??= 0;
+    photo.autoWhiteBalance ??= false;
+    photo.toneCurve ??= 'aces';
+    photo.colorLook ??= 'neutral';
+    photo.colorLookStrength ??= 1;
+    photo.filmGrain ??= 0;
+    photo.lensFlare ??= 0;
+    photo.chromaticAberration ??= 0;
+    out.photo = photo;
   }
   return out;
 }
@@ -249,6 +271,8 @@ export function projectRenderMessage(raw: unknown): WireObject {
     }
     case 'scene.resync':
       return withEnvelope(raw, pick(raw, ['reason']));
+    case 'scene.materials.update':
+      return withEnvelope(raw, pick(raw, ['materials', 'textures']));
     case 'camera.update': {
       const body = pick(raw, ['camera', 'cameraRev', 'origin']);
       mapChild(body, 'camera', cleanCamera);
@@ -276,6 +300,39 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, pick(raw, ['jobId']));
     case 'render.job.stop':
       return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.job.pause':
+      return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.job.resume':
+      return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.video.request': {
+      const body = pick(raw, [
+        'jobId', 'sceneRevision', 'cameraRev', 'camera', 'settingsRev', 'settings', 'settingsHash',
+        'path', 'output', 'deterministic', 'seed', 'deadlineMs',
+      ]);
+      mapChild(body, 'camera', cleanCamera);
+      mapChild(body, 'settings', cleanRenderSettings);
+      if (isObj(body.path)) {
+        const path = pick(body.path, ['fps', 'durationSeconds', 'bitrate', 'format', 'codec', 'keyframes', 'qualityMode', 'samplesPerFrame']);
+        mapArray(path, 'keyframes', (kf) => {
+          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'easing', 'smoothStartStop', 'transition', 'animateHour']);
+          mapChild(item, 'position', cleanVec3);
+          mapChild(item, 'lookAt', cleanVec3);
+          mapChild(item, 'up', cleanVec3);
+          return item;
+        });
+        body.path = path;
+      }
+      if (isObj(body.output)) {
+        const outSpec = pick(body.output, ['dir', 'basename', 'width', 'height', 'format', 'alpha']);
+        outSpec.format ??= 'mp4';
+        outSpec.alpha ??= false;
+        body.output = outSpec;
+      }
+      body.deterministic ??= true;
+      body.seed ??= 42;
+      body.deadlineMs ??= 300_000;
+      return withEnvelope(raw, body);
+    }
     case 'render.job.accepted':
       return withEnvelope(raw, pick(raw, ['jobId', 'kind', 'sceneRevision', 'estimatedMs']));
     case 'render.job.progress':
@@ -292,6 +349,14 @@ export function projectRenderMessage(raw: unknown): WireObject {
     }
     case 'render.job.error':
       return withEnvelope(raw, pick(raw, ['jobId', 'phase', 'code', 'message', 'retryable', 'detail']));
+    case 'render.pick':
+      return withEnvelope(raw, pick(raw, ['x', 'y']));
+    case 'render.pick.result':
+      return withEnvelope(raw, pick(raw, ['hit', 'entityId', 'materialId', 'origem', 'slotId']));
+    case 'render.materialPreview':
+      return withEnvelope(raw, pick(raw, ['hash', 'size', 'material', 'textures']));
+    case 'render.materialPreview.result':
+      return withEnvelope(raw, pick(raw, ['hash', 'size', 'mime', 'thumbBase64', 'cached', 'error']));
     case 'ack':
       return withEnvelope(raw, pick(raw, ['ack']));
     case 'ping':
@@ -324,111 +389,4 @@ export function utf8ByteLength(text: string): number {
   return bytes;
 }
 
-/**
- * Lê o `t` **do topo** do objeto sem materializar o JSON inteiro, como `scan_message_type` do
- * Rust. Devolve `null` quando o prefixo não é um objeto com `t` textual.
- */
-export function scanTopLevelType(frame: string): string | null {
-  let i = 0;
-  const n = frame.length;
-
-  const skipWs = (): void => {
-    while (i < n) {
-      const c = frame[i];
-      if (c === ' ' || c === '\n' || c === '\r' || c === '\t') i++;
-      else break;
-    }
-  };
-
-  const readString = (): string | null => {
-    if (frame[i] !== '"') return null;
-    i++;
-    let out = '';
-    while (i < n) {
-      const c = frame[i];
-      if (c === '"') {
-        i++;
-        return out;
-      }
-      if (c === '\\') {
-        i++;
-        if (i >= n) return null;
-        const esc = frame[i]!;
-        if (esc === 'u') {
-          const hex = frame.slice(i + 1, i + 5);
-          if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
-          out += String.fromCharCode(Number.parseInt(hex, 16));
-          i += 5;
-        } else {
-          const map: Record<string, string> = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' };
-          const decoded = map[esc];
-          if (decoded === undefined) return null;
-          out += decoded;
-          i++;
-        }
-        continue;
-      }
-      out += c;
-      i++;
-    }
-    return null;
-  };
-
-  const skipContainer = (): boolean => {
-    let depth = 0;
-    let inString = false;
-    while (i < n) {
-      const c = frame[i];
-      if (inString) {
-        if (c === '\\') i++;
-        else if (c === '"') inString = false;
-      } else if (c === '"') inString = true;
-      else if (c === '{' || c === '[') depth++;
-      else if (c === '}' || c === ']') {
-        depth--;
-        if (depth === 0) {
-          i++;
-          return true;
-        }
-      }
-      i++;
-    }
-    return false;
-  };
-
-  const skipValue = (): boolean => {
-    skipWs();
-    if (i >= n) return false;
-    const c = frame[i];
-    if (c === '"') return readString() !== null;
-    if (c === '{' || c === '[') return skipContainer();
-    const start = i;
-    while (i < n && !',}] \t\r\n'.includes(frame[i]!)) i++;
-    return i > start;
-  };
-
-  skipWs();
-  if (frame[i] !== '{') return null;
-  i++;
-  while (i < n) {
-    skipWs();
-    if (frame[i] === '}') return null;
-    if (frame[i] !== '"') return null;
-    const key = readString();
-    if (key === null) return null;
-    skipWs();
-    if (frame[i] !== ':') return null;
-    i++;
-    skipWs();
-    if (key === 't') return frame[i] === '"' ? readString() : null;
-    if (!skipValue()) return null;
-    skipWs();
-    if (frame[i] === ',') {
-      i++;
-      continue;
-    }
-    if (frame[i] === '}') return null;
-    return null;
-  }
-  return null;
-}
+export { scanTopLevelType } from './renderProtocolScan.ts';

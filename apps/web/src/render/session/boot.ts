@@ -194,7 +194,16 @@ function novoSessionId(): string {
 
 /** Capacidades que a sessão usa (`PROTOCOLO §2.3`). `render.preview` só no fallback `ws`. */
 function capacidadesDaSessao(previa: PreviewChannel): string[] {
-  const capacidades = ['scene.read', 'events.subscribe', 'camera.read', 'camera.write', 'overrides.write', 'render.control', 'render.still'];
+  const capacidades = [
+    'scene.read',
+    'events.subscribe',
+    'camera.read',
+    'camera.write',
+    'overrides.write',
+    'render.control',
+    'render.still',
+    'render.video',
+  ];
   if (previa === 'ws') capacidades.push('render.preview');
   return capacidades;
 }

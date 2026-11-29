@@ -53,6 +53,45 @@ pub struct SceneResyncMsg {
     pub reason: ResyncReason,
 }
 
+/// `scene.materials.update` (host → plugin, `G-materiais-vivo`): caminho rápido "uniforme" para
+/// edição ao vivo sem reconstruir geometria ou malhas na GPU.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneMaterialsUpdateMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub materials: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub textures: Option<Vec<Value>>,
+}
+
+impl SceneMaterialsUpdateMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if self.materials.is_empty() {
+            return Err(ProtocolError::bad_request("scene.materials.update requires at least one material"));
+        }
+        if self.materials.len() > 256 {
+            return Err(ProtocolError::bad_request("scene.materials.update accepts at most 256 materials per batch"));
+        }
+        for (idx, m) in self.materials.iter().enumerate() {
+            let Some(obj) = m.as_object() else {
+                return Err(ProtocolError::bad_request(format!("scene.materials.update.materials[{idx}] must be an object")));
+            };
+            if !obj.get("id").and_then(Value::as_str).is_some_and(|s| !s.is_empty()) {
+                return Err(ProtocolError::bad_request(format!("scene.materials.update.materials[{idx}].id is required")));
+            }
+        }
+        if let Some(textures) = &self.textures {
+            for (idx, tx) in textures.iter().enumerate() {
+                if !tx.is_object() {
+                    return Err(ProtocolError::bad_request(format!("scene.materials.update.textures[{idx}] must be an object")));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 impl SceneSnapshotMsg {
     /// Manifestos com o `seq` do envelope aplicado, prontos para o reassembler.
     pub fn pending_blobs(&self) -> Vec<BlobManifest> {

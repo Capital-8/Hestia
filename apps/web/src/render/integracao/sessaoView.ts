@@ -11,13 +11,32 @@
  * estado (`assinar` da sessão), como manda o risco declarado da F1.12.
  */
 
-import type { RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
+import type { RenderCamera, SceneMaterial, SceneSnapshot, SceneTexture } from '@hestia/plugin-api';
 import { renderSettingsHash } from '@hestia/plugin-api';
-import { RENDER_DESKTOP_LIMITS, RENDER_WEB_LIMITS, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import {
+  DEFAULT_RENDER_VIDEO,
+  RENDER_DESKTOP_LIMITS,
+  RENDER_WEB_LIMITS,
+  baseEntityIdDe,
+  classificarOrigemEntidade,
+  renderOf,
+  resolverSlotInstancia,
+  type Material,
+  type OrigemMaterialElemento,
+  type ProjectRender,
+  type RenderDeepPartial,
+} from '@hestia/model';
+import { t as traduzirI18n, useI18n } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
 import { pastaDeRendersDoProjeto } from '../captura/pasta.ts';
+import { vistasDoProjeto } from '../camera/vistas.ts';
+import {
+  construirKeyframesDeVideo,
+  duracaoTotalVideo,
+  resolverClipesPadrao,
+} from '../video/interpolacao.ts';
 import {
   perfilDoHost,
   useRenderView,
@@ -39,7 +58,10 @@ import {
 } from './sessaoViewTipos.ts';
 import type { PastaSaidaPreparada } from '../session/storeBase.ts';
 import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/RenderStage.tsx';
-import { portaRenderDoDesktop } from '../portaTauri.ts';
+import { codificarVideoMp4Host, gravarCacheEsferaHost, lerCacheEsferaHost, portaRenderDoDesktop } from '../portaTauri.ts';
+import { IndicePickCena, pontoSobPonteiro } from '../camera/pick.ts';
+import { FilaEsferasMaterial } from '../materiais/filaEsferas.ts';
+import { converterMaterialParaScene, prepararTexturasDeMaterial } from '../materiais/paraSceneMaterial.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
@@ -61,6 +83,13 @@ const INTERVALO_CENA_MS = 400;
 // As projeções casca/palco ficam em `capacidadesView.ts` (limite de linhas); seguem exportadas daqui para quem já importa.
 export { backendDaCasca, capacidadesDaSessao, capacidadesDoStage, deveAbrirSessaoDaView, motivoSessaoIndisponivel } from './capacidadesView.ts';
 export type { JanelaEventos, OpcoesIntegracao } from './sessaoViewTipos.ts';
+
+export interface PickMaterialResultado {
+  entityId: string;
+  materialId: string | null;
+  origem: OrigemMaterialElemento;
+  resolved: string | null;
+}
 
 /** Dono do ciclo abrir/fechar da view; uma instância por app (a câmera sobrevive ao fechar a aba). */
 export class IntegracaoRenderView {
@@ -92,6 +121,10 @@ export class IntegracaoRenderView {
   private readonly criarSessao: (perfil: RenderPerfil) => RenderSessionStore;
   /** W72: prévia do deslizador limitada a ~10 Hz na borda da sessão. */
   private readonly limitadorPrevia: LimitadorDeEnvio<RenderDeepPartial<ProjectRender>>;
+  /** G-materiais-vivo: edição de material limitada a ~10 Hz sem remontar geometria. */
+  private readonly limitadorMaterial: LimitadorDeEnvio<Material>;
+  private readonly indicePick = new IndicePickCena();
+  private readonly esferas: FilaEsferasMaterial;
   private readonly intervaloCenaMs: number;
   private readonly intervaloPersistenciaMs: number;
   private readonly janela: JanelaEventos | null;
@@ -123,6 +156,19 @@ export class IntegracaoRenderView {
       (patch) => this.aplicarPrevia(patch),
       opcoes.relogioPrevia,
     );
+    this.limitadorMaterial = new LimitadorDeEnvio<Material>(
+      (material) => this.enviarMateriaisRapido([material]),
+      opcoes.relogioPrevia,
+    );
+    this.esferas = new FilaEsferasMaterial({
+      lerDisco: (hash, size) => (this.perfil === 'desktop' ? lerCacheEsferaHost(hash, size) : Promise.resolve(null)),
+      gravarDisco: (hash, size, data) =>
+        this.perfil === 'desktop' ? gravarCacheEsferaHost(hash, size, data) : Promise.resolve(false),
+      renderizar: async (pedido) => {
+        const res = await this.store?.pedirEsferaMaterial(pedido.hash, pedido.size, pedido.material, pedido.textures);
+        return res?.thumbBase64 ? `data:image/png;base64,${res.thumbBase64}` : null;
+      },
+    });
     this.janela = opcoes.janela === undefined ? janelaPadrao() : opcoes.janela;
     this.sessaoInjetada = opcoes.criarSessao !== undefined;
     this.temWorkerWeb = opcoes.temWorkerWeb === true;
@@ -172,7 +218,12 @@ export class IntegracaoRenderView {
     // B1: o painel/navegação não notificam a sessão; assina a casca e grava coalescida.
     this.assinaturaCasca = useRenderView.subscribe((s, antes) => {
       if (!this.aberto) return;
-      if (s.navMode !== antes.navMode || s.panel !== antes.panel || s.panelSession !== antes.panelSession) {
+      if (
+        s.navMode !== antes.navMode ||
+        s.panel !== antes.panel ||
+        s.panelSession !== antes.panelSession ||
+        s.scenesStripOpen !== antes.scenesStripOpen
+      ) {
         this.agendarPersistencia();
       }
     });
@@ -193,7 +244,13 @@ export class IntegracaoRenderView {
       projectId: projectIdDoProjeto(editor.project),
     });
     useRenderView.setState({ elements: cena.entities.length });
-    this.assinaturaProjeto = assinarProjetoDoRender(editor.store, () => editor.project, () => this.agendarCena(), () => this.atualizarSettings());
+    this.assinaturaProjeto = assinarProjetoDoRender(
+      editor.store,
+      () => editor.project,
+      () => this.agendarCena(),
+      () => this.atualizarSettings(),
+      (mats) => this.enviarMateriaisRapido(mats),
+    );
     // W8: o catálogo pode chegar depois da abertura; quando chega, a cena é republicada com texturas.
     this.assinaturaCatalogo = aoCarregarCatalogo(() => this.agendarCena());
     // A5: ocultar/isolate/Reveal da vista 3D não mudam o projeto; sem esta assinatura o render só veria a mudança de
@@ -232,6 +289,8 @@ export class IntegracaoRenderView {
     this.capturaPendente = false;
     // W72: nenhum envio de prévia pode sair depois do `bye`.
     this.limitadorPrevia.descartar();
+    this.limitadorMaterial.descartar();
+    this.esferas.limpar();
     // W10: antes do `fechar` da sessão, o pré-aquecimento conta a própria referência; assim o supervisor não manda
     // `bye` na hora e reabrir a aba não paga spawn/handshake de novo.
     this.abertura.aoFecharView();
@@ -364,6 +423,99 @@ export class IntegracaoRenderView {
     this.limitadorPrevia.finalizar();
   }
 
+  /**
+   * G-materiais-vivo: envia alteração de material em-linha (~10 Hz no arraste; imediato ao soltar)
+   * sem mexer em geometria/BVH nem gerar passo extra de undo enquanto arrasta.
+   */
+  atualizarMaterialAoVivo(material: Material, imediato = false): void {
+    if (!this.store) return;
+    if (imediato) {
+      this.limitadorMaterial.descartar();
+      this.enviarMateriaisRapido([material]);
+      return;
+    }
+    this.limitadorMaterial.empurrar(material);
+  }
+
+  finalizarPreviaMaterial(): void {
+    if (!this.store) return;
+    this.limitadorMaterial.finalizar();
+  }
+
+  /** Conta-gotas não bloqueante (G-Buffer / `render.pick`, com fallback BVH CPU). */
+  async escolherMaterialNoPalco(nx: number, ny: number): Promise<PickMaterialResultado | null> {
+    const store = this.store;
+    if (!store) return null;
+    const clampedX = Math.min(1, Math.max(0, nx));
+    const clampedY = Math.min(1, Math.max(0, ny));
+    const res = await store.escolherNoPalco(clampedX, clampedY);
+    let entityId = res?.entityId ?? null;
+    let materialId = res?.materialId ?? null;
+    if (!entityId) {
+      const cena = store.cenaAtual();
+      const hit = pontoSobPonteiro(
+        store.cameraAtual(),
+        cena,
+        this.indicePick,
+        clampedX * 1000,
+        clampedY * 1000,
+        1000,
+        1000,
+      );
+      if (hit) {
+        entityId = hit.entidadeId;
+        const ent = cena?.entities.find((e) => e.id === entityId);
+        materialId = ent?.mesh?.groups?.[0]?.materialId ?? null;
+      }
+    }
+    if (!entityId) return null;
+    const baseEntity = baseEntityIdDe(entityId);
+    const projeto = editor.project;
+    const origem = classificarOrigemEntidade(projeto, baseEntity);
+    const resolved = materialId ? (resolverSlotInstancia(projeto, baseEntity, materialId) ?? null) : null;
+    return {
+      entityId: baseEntity,
+      materialId,
+      origem,
+      resolved,
+    };
+  }
+
+  /** Fila em segundo plano das esferas PBR 96/256 px (pausa ao mover a câmera). */
+  filaEsferas(): FilaEsferasMaterial {
+    return this.esferas;
+  }
+
+  private enviarMateriaisRapido(materiais: Material[]): void {
+    const store = this.store;
+    if (!store || materiais.length === 0) return;
+    const projeto = editor.project;
+    const cenaMats: SceneMaterial[] = [];
+    const texMap = new Map<string, SceneTexture>();
+    const desktop = this.perfil === 'desktop';
+    for (const mat of materiais) {
+      const converted = converterMaterialParaScene(projeto, mat, { desktop });
+      if (!converted) continue;
+      cenaMats.push(converted.material);
+      for (const tex of converted.textures) texMap.set(tex.id, tex);
+    }
+    if (cenaMats.length === 0) return;
+    const texList = [...texMap.values()];
+    store.atualizarMateriaisRapido(
+      cenaMats as unknown as Array<Record<string, unknown>>,
+      texList as unknown as Array<Record<string, unknown>>,
+    );
+    if (desktop && texList.length > 0) {
+      void prepararTexturasDeMaterial(projeto, cenaMats, texList, (mReady, tReady) => {
+        if (!this.aberto || this.store !== store) return;
+        store.atualizarMateriaisRapido(
+          mReady as unknown as Array<Record<string, unknown>>,
+          tReady as unknown as Array<Record<string, unknown>>,
+        );
+      });
+    }
+  }
+
   private aplicarPrevia(patch: RenderDeepPartial<ProjectRender>): void {
     const store = this.store;
     if (!store) return;
@@ -420,6 +572,78 @@ export class IntegracaoRenderView {
       capturar: () => {
         void this.capturarComPasta();
       },
+      gerarVideo: () => {
+        void this.gerarVideoComPasta();
+      },
+    });
+  }
+
+  private async gerarVideoComPasta(): Promise<void> {
+    const store = this.store;
+    if (!store || store.estado() === 'preparing' || store.estado() === 'idle') return;
+    const render = renderOf(editor.project);
+    const views = vistasDoProjeto(render.views);
+    const videoCfg = render.video ?? DEFAULT_RENDER_VIDEO;
+    const clipes = resolverClipesPadrao(views, videoCfg);
+    const keyframes = construirKeyframesDeVideo(views, clipes);
+    if (keyframes.length === 0) return;
+    // Garante pelo menos 2 pontos-chave no fio (`job-request.schema.json` minItems=2).
+    const kfWire = keyframes.map((k) => ({
+      timestampSeconds: k.timestampS,
+      position: { ...k.camera.position },
+      lookAt: { ...k.camera.target },
+      up: { ...k.camera.up },
+      fovY: k.camera.fovY,
+      ...(k.hour !== undefined ? { hour: k.hour } : {}),
+      easing: 'smooth' as const,
+      smoothStartStop: true,
+      transition: k.transition,
+      animateHour: k.animateHour,
+    }));
+    const duracao = Math.max(0.25, duracaoTotalVideo(clipes));
+    if (kfWire.length === 1) {
+      const k0 = kfWire[0]!;
+      kfWire.push({ ...k0, timestampSeconds: duracao });
+    }
+    const rascunho = rascunhoDeCaptura(editor.project);
+    let dir = rascunho.dir ?? store.pastaDeCaptura() ?? undefined;
+    if (this.perfil === 'desktop') {
+      try {
+        const preparada = await this.prepararPastaSaida(dir ?? null);
+        if (preparada) {
+          if (store.pastaDeCapturaPermitida(preparada.dir)) {
+            dir = preparada.dir;
+          } else {
+            dir = store.pastaDeCaptura() ?? undefined;
+          }
+        }
+      } catch {
+        dir = store.pastaDeCaptura() ?? undefined;
+      }
+    }
+    if (!this.aberto || this.store !== store) return;
+    const limpo = (videoCfg.name || 'video').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'video';
+    const samplesPerFrame = videoCfg.quality === 'fast' ? 2 : Math.max(1, videoCfg.samplesPerFrame ?? 16);
+    useRenderView.setState({ videoNotice: null });
+    store.iniciarVideo({
+      path: {
+        fps: videoCfg.fps,
+        durationSeconds: duracao,
+        bitrate: 'maximum',
+        format: 'mp4',
+        codec: 'auto',
+        keyframes: kfWire,
+        qualityMode: videoCfg.quality,
+        samplesPerFrame,
+      },
+      output: {
+        ...(dir ? { dir } : {}),
+        basename: limpo,
+        width: videoCfg.width,
+        height: videoCfg.height,
+        format: 'mp4',
+        alpha: false,
+      },
     });
   }
 
@@ -462,6 +686,7 @@ export class IntegracaoRenderView {
   }
 
   private definirCamera(camera: RenderCamera): void {
+    this.esferas.notificarMovimentoCamera();
     this.store?.definirCamera(camera);
     this.agendarPersistencia();
   }
@@ -487,6 +712,7 @@ export class IntegracaoRenderView {
       navMode: casca.navMode,
       panel: { ...casca.panel, openSections: [...casca.panel.openSections] },
       panelSession: { ...casca.panelSession },
+      ...(casca.scenesStripOpen !== undefined ? { scenesStripOpen: casca.scenesStripOpen } : {}),
     });
   }
 
@@ -497,6 +723,7 @@ export class IntegracaoRenderView {
       navMode: s.navMode,
       panel: { ...s.panel, openSections: [...s.panel.openSections] },
       panelSession: { ...s.panelSession },
+      scenesStripOpen: s.scenesStripOpen,
       ...(camera ? { camera } : {}),
     });
   }
@@ -585,7 +812,29 @@ export class IntegracaoRenderView {
     // W35b: metadados ao lado do arquivo no terminal `done` (uma vez por job).
     if (snap.state === 'done' && snap.job && snap.result && snap.job.jobId !== this.jobMetadadosGravado) {
       this.jobMetadadosGravado = snap.job.jobId;
-      void gravarMetadadosDoResultado(snap);
+      if (snap.job.kind === 'video') {
+        const videoCfg = renderOf(editor.project).video ?? DEFAULT_RENDER_VIDEO;
+        const framesDir = snap.result.outputs[0]?.path;
+        const fps = snap.result.outputs[0]?.fps ?? videoCfg.fps;
+        if (framesDir && this.perfil === 'desktop') {
+          const cleanDir = framesDir.replace(/[\\/]+$/, '');
+          const mp4Path = `${cleanDir}.mp4`;
+          void codificarVideoMp4Host(framesDir, mp4Path, fps)
+            .then((res) => {
+              const lang = useI18n.getState().lang;
+              if (res.encoded && res.mp4Path) {
+                useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_mp4', { path: res.mp4Path }) });
+              } else if (res.warning === 'ffmpeg_missing') {
+                useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_no_ffmpeg', { dir: res.framesDir }) });
+              } else {
+                useRenderView.setState({ videoNotice: res.error ?? traduzirI18n(lang, 'rv_video_done_png', { dir: res.framesDir }) });
+              }
+            })
+            .catch(() => undefined);
+        }
+      } else {
+        void gravarMetadadosDoResultado(snap);
+      }
     }
     // A galeria pode ter sido aberta antes de a sessão chegar em `preview` (faixa/atalho): aplica a
     // pausa de galeria só agora, sem tocar numa pausa manual (`FLUXO §3.2`).

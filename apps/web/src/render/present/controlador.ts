@@ -88,6 +88,11 @@ export function esquecerUltimoQuadro(): void {
   ultimoQuadro = null;
 }
 
+/** Último quadro RGBA já desenhado na prévia (usado para gerar miniaturas de cena sem novo render). */
+export function ultimoQuadroPrevia(): QuadroPrevia | null {
+  return ultimoQuadro ? ultimoQuadro.quadro : null;
+}
+
 export class ControladorApresentacao {
   readonly medidor: MedidorFps;
   private readonly apresentador: ApresentadorPrevia;

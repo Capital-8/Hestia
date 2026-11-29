@@ -49,7 +49,9 @@ use render_post::params::{
 };
 use render_post::sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass};
 use render_post::taa_cpu::{jitter_ndc, sample_index, sample_index_progressive};
-use render_post::{ExposureParams, ExposurePass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
+use render_post::{
+    awb::AwbPass, ExposureParams, ExposurePass, LocalTonemapPass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES,
+};
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
@@ -122,6 +124,10 @@ pub enum PassStatus {
 // fonte: ficha W32 (2026-11-26) — 64 quadros de cache + margem de 32.
 pub const CAPTURE_CLOUD_PREP_MAX_FRAMES: u32 = 96;
 
+/// Amostras mínimas acumuladas no path tracing em repouso antes de rodar o denoiser IA (OIDN).
+// spec: G-ia-denoise §Parte B.2 — marcos do fim do path tracing em repouso (8, 16, 32, 64 spp).
+pub const AI_DENOISE_PT_MILESTONE: u32 = 8;
+
 /// Registro de um nó no frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PassRun {
@@ -133,6 +139,14 @@ impl PassRun {
     const fn new(id: &'static str, status: PassStatus) -> Self {
         Self { id, status }
     }
+}
+
+/// Opções por quadro para vídeo offline (`begin_video_frame`).
+#[derive(Debug, Clone, Copy)]
+pub struct VideoFrameOpts {
+    pub fast_plan: bool,
+    pub warm_resources: bool,
+    pub locked_ev: Option<f32>,
 }
 
 /// Estatísticas do frame (vão para o relatório de benchmark, nunca para o protocolo).
@@ -283,6 +297,11 @@ impl CaptureAccumulation {
     #[must_use]
     pub const fn samples(&self) -> u32 {
         self.samples
+    }
+
+    #[must_use]
+    pub const fn frozen_ev(&self) -> Option<f32> {
+        self.frozen_ev
     }
 }
 
@@ -1023,6 +1042,11 @@ pub struct FrameGraph {
     lamp_materials: Vec<render_core::scene::SceneMaterial>,
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
+    /// Tonemap local HDR em ¼ de resolução (`G-foto`).
+    local_tonemap: LocalTonemapPass,
+    /// Balanço de branco automático gray-world (`G-foto`).
+    awb: AwbPass,
+    awb_has_result: bool,
     /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
     exposure: ExposurePass,
     exposure_texture_bind: wgpu::BindGroup,
@@ -1142,6 +1166,7 @@ pub struct FrameGraph {
     path_tracer_failed: bool,
     path_tracer_override: Option<bool>,
     path_tracer_state_key: Option<u64>,
+    ai_denoised_pt_samples: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1476,6 +1501,8 @@ impl FrameGraph {
         let lights = FrameLights::new(&mut gpu, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout, width, height);
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
+        let local_tonemap = LocalTonemapPass::new(&gpu.device);
+        let awb = AwbPass::new(&gpu.device);
         let exposure = ExposurePass::new(&gpu.device);
         let exposure_texture_bind = exposure.texture_bind_group(&gpu.device, &targets);
         let readback = create_readback(&gpu.device, width, height);
@@ -1501,6 +1528,9 @@ impl FrameGraph {
             lamp_materials: Vec::new(),
             tonemap,
             tonemap_uniform_bind,
+            local_tonemap,
+            awb,
+            awb_has_result: false,
             exposure,
             exposure_texture_bind,
             readback,
@@ -1569,6 +1599,7 @@ impl FrameGraph {
             path_tracer_failed: false,
             path_tracer_override: None,
             path_tracer_state_key: None,
+            ai_denoised_pt_samples: None,
         }
     }
 
@@ -1767,6 +1798,16 @@ impl FrameGraph {
         self.generations
     }
 
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.width
+    }
+
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.height
+    }
+
     /// Leitura assíncrona da prévia: devolve o quadro `ldr` já pronto (o mais novo) sem esperar o
     /// próximo; `None` enquanto a GPU não terminou. Só a prévia usa este caminho (W33c).
     pub fn poll_preview_readback(&mut self) -> Result<Option<ReadbackFrame>, FrameError> {
@@ -1834,6 +1875,9 @@ impl FrameGraph {
         // Média por inteiro, arredondada para a metade para cima: exata e determinística.
         frame.pixels = sums.iter().map(|sum| ((sum * 2 + samples) / (2 * samples)) as u8).collect();
         frame.stats.samples = samples;
+        if let Ok(Some(denoised)) = self.finalize_still_with_ai_denoise(settings, state.frozen_ev()) {
+            frame.pixels = denoised;
+        }
         Ok(frame)
     }
 
@@ -2040,6 +2084,38 @@ impl FrameGraph {
         let mut state = self.begin_capture(scene, camera, settings, cancel)?;
         state.samples = seed_samples;
         Ok(state)
+    }
+
+    /// Inicia um quadro do job de vídeo offline (`G-video`), reaproveitando o mesmo `FrameGraph`
+    /// (BVH, nuvens e DDGI já aquecidos) e travando `locked_ev` por todo o vídeo para não piscar.
+    pub fn begin_video_frame(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        opts: VideoFrameOpts,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<CaptureAccumulation, FrameError> {
+        if self.width != self.display_width || self.height != self.display_height {
+            self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+        }
+        let plan = if opts.fast_plan {
+            QualityPlan::for_preview(settings)
+        } else {
+            QualityPlan::for_capture(settings)
+        };
+        let frozen_ev = capture_frozen_ev(
+            settings.atmosphere.exposure.effective_mode(),
+            opts.locked_ev.or(self.capture_exposure_ev),
+            self.preview_exposure_ev,
+        );
+        if opts.warm_resources {
+            self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |_| {})?;
+            if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
+                self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |_| {})?;
+            }
+        }
+        Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
     }
 
     /// W75: cria em segundo plano, sem renderizar nem convergir, os recursos que **só** a captura
@@ -2613,6 +2689,13 @@ impl FrameGraph {
         // reduzida (`upscale`), ativa o RCAS leve direto no tonemap (sem passada extra).
         // fonte: ficha W36 / ficha G-repouso-2 / ficha G-upscale.
         let upscaling_hdr = taa_on && (self.width < self.display_width || self.height < self.display_height) && !still && !repouso.acumulando;
+        let photo = settings.effective_photo();
+        self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
+        let grain_seed = if still || repouso.use_capture_plan || repouso.acumulando {
+            0.0
+        } else {
+            (self.jitter_frame % 64) as f32
+        };
         let tone = if still || repouso.use_capture_plan {
             ToneParams {
                 dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
@@ -2623,6 +2706,7 @@ impl FrameGraph {
         } else {
             tone
         };
+        let tone = tone.with_grain_seed(grain_seed);
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
@@ -3135,6 +3219,9 @@ impl FrameGraph {
                 settings.lamp_brightness(),
             );
             let reset_pt = first_still || repouso.limpar_acumulacao || self.path_tracer_state_key != Some(pt_key);
+            if reset_pt {
+                self.ai_denoised_pt_samples = None;
+            }
             let inv_jittered_vp = jittered_vp.inverse().unwrap_or(inv_view_projection);
             let bent_normal_view = if edges_active {
                 self.edges.view().expect("alvo do chanfro criado no new")
@@ -3182,6 +3269,21 @@ impl FrameGraph {
             } else {
                 self.svgf.invalidate();
             }
+            if !still
+                && settings.quality.ai_denoise_enabled()
+                && render_post::oidn::is_oidn_available()
+                && accumulated_samples >= AI_DENOISE_PT_MILESTONE
+                && accumulated_samples.is_power_of_two()
+                && self.ai_denoised_pt_samples != Some(accumulated_samples)
+            {
+                self.gpu.queue.submit(Some(encoder.finish()));
+                if matches!(self.apply_ai_denoise_hdr(), Ok(true)) {
+                    self.ai_denoised_pt_samples = Some(accumulated_samples);
+                }
+                encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("hestia.frame.post_oidn"),
+                });
+            }
             self.ssr.release();
             if let Some(planar) = self.planar.as_mut() {
                 planar.release();
@@ -3205,6 +3307,7 @@ impl FrameGraph {
                 None,
             )
         } else {
+            self.ai_denoised_pt_samples = None;
             // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
             // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
             self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
@@ -3685,16 +3788,55 @@ impl FrameGraph {
             ));
         }
 
-        // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36). Com bloom ligado o uniform
-        // soma `bloom·k` ao HDR (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a
-        // própria cor (não lida).
+        // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36 + efeitos G-foto sob demanda).
         let color_view = grade_view.or(cas_view).unwrap_or(scene_view);
+        if photo.auto_white_balance {
+            let freeze_awb = if still {
+                sample.unwrap_or(1) > 1 && self.awb_has_result
+            } else {
+                repouso.congelar_exposicao && self.idle_frozen_ev.is_some() && self.awb_has_result
+            };
+            if !freeze_awb {
+                let fresh = still || !self.awb_has_result;
+                self.awb.encode(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    render_post::awb::AwbInputs {
+                        hdr_view: color_view,
+                        depth_view: &self.targets.gbuffer_depth_view,
+                        width: self.display_width,
+                        height: self.display_height,
+                        fresh,
+                    },
+                );
+                self.awb_has_result = true;
+            }
+            self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
+        } else {
+            self.awb_has_result = false;
+        }
+        let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
+            let _ = self.local_tonemap.encode(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                color_view,
+                self.display_width,
+                self.display_height,
+            );
+            Some(self.local_tonemap.output_view())
+        } else {
+            None
+        };
         let bloom_view = if bloom_active {
             &self.post.bloom.as_ref().expect("bloom ativo").view
         } else {
             color_view
         };
-        let tonemap_input = self.tonemap.texture_bind_group_for_views(&self.gpu.device, color_view, bloom_view);
+        let tonemap_input = self
+            .tonemap
+            .texture_bind_group_for_photo_views(&self.gpu.device, color_view, bloom_view, base_luma_view);
         self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
         passes.push(PassRun::new("tonemap", PassStatus::Executed));
 
@@ -3964,6 +4106,158 @@ impl FrameGraph {
             return Err(FrameError::EmptyFrame);
         }
         Ok(pixels)
+    }
+
+    fn read_texture_tight(&self, texture: &wgpu::Texture, width: u32, height: u32, bpp: u32) -> Result<Vec<u8>, FrameError> {
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let unpadded = width.checked_mul(bpp).ok_or_else(|| FrameError::Gpu("overflow de leitura".to_owned()))?;
+        let padded = unpadded.div_ceil(align) * align;
+        let size = u64::from(padded) * u64::from(height);
+        let staging = create_readback_sized(&self.gpu.device, size, "hestia.oidn.readback");
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.oidn.copy"),
+        });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &staging,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.gpu.queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        self.gpu
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+        receiver
+            .recv()
+            .map_err(|error| FrameError::Gpu(error.to_string()))?
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+
+        let data = slice.get_mapped_range().map_err(|error| FrameError::Gpu(error.to_string()))?;
+        let mut out = Vec::with_capacity(unpadded as usize * height as usize);
+        for row in 0..height as usize {
+            let start = row * padded as usize;
+            out.extend_from_slice(&data[start..start + unpadded as usize]);
+        }
+        drop(data);
+        staging.unmap();
+        Ok(out)
+    }
+
+    /// Aplica Intel OIDN em runtime sobre `targets.hdr` usando `gbuffer.albedo` e `gbuffer.normalRough`
+    /// como guias. Recua silenciosamente (`Ok(false)`) quando a biblioteca opcional não está presente.
+    pub fn apply_ai_denoise_hdr(&mut self) -> Result<bool, FrameError> {
+        if !render_post::oidn::is_oidn_available() {
+            return Ok(false);
+        }
+        let w = self.width;
+        let h = self.height;
+        let hdr_bytes = self.read_texture_tight(&self.targets.hdr.texture, w, h, 8)?;
+        let albedo_bytes = self.read_texture_tight(&self.targets.gbuffer_albedo.texture, w, h, 4)?;
+        let normal_bytes = self.read_texture_tight(&self.targets.gbuffer_normal_rough.texture, w, h, 8)?;
+
+        let color_rgb = match render_post::oidn::unpack_rgba16f_to_rgb32(&hdr_bytes, w, h) {
+            Ok(v) => v,
+            Err(_) => return Ok(false),
+        };
+        let albedo_rgb = render_post::oidn::unpack_rgba8_srgb_to_rgb32(&albedo_bytes, w, h).ok();
+        let normal_rgb = render_post::oidn::unpack_normal_rgba16f_to_rgb32(&normal_bytes, w, h).ok();
+
+        let mut bufs = render_post::oidn::OidnBuffers {
+            width: w,
+            height: h,
+            color_rgb,
+            albedo_rgb,
+            normal_rgb,
+        };
+        let Ok(true) = render_post::oidn::try_denoise_hdr_optional(&mut bufs) else {
+            return Ok(false);
+        };
+        let Ok(packed) = render_post::oidn::pack_rgb32_into_rgba16f(&bufs.color_rgb, &hdr_bytes) else {
+            return Ok(false);
+        };
+        self.gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.targets.hdr.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &packed,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 8),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        Ok(true)
+    }
+
+    /// Pós-passe de captura still com Intel OIDN: executa na imagem final quando instalado e
+    /// habilitado, re-tonemapeando o HDR limpo para LDR RGBA8.
+    pub fn finalize_still_with_ai_denoise(&mut self, settings: &RenderSettings, frozen_ev: Option<f32>) -> Result<Option<Vec<u8>>, FrameError> {
+        if !settings.quality.ai_denoise_enabled() || !render_post::oidn::is_oidn_available() {
+            return Ok(None);
+        }
+        if !self.apply_ai_denoise_hdr()? {
+            return Ok(None);
+        }
+        let exposure_mode = settings.atmosphere.exposure.effective_mode();
+        let auto_exposure = exposure_mode.is_auto();
+        let tone = match frozen_ev {
+            Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
+            _ => ToneParams::from_settings(settings),
+        };
+        let photo = settings.effective_photo();
+        self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
+        self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0));
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.still.oidn_tonemap"),
+        });
+        if photo.auto_white_balance && self.awb_has_result {
+            self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
+        }
+        let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
+            let _ = self
+                .local_tonemap
+                .encode(&self.gpu.device, &self.gpu.queue, &mut encoder, &self.targets.hdr.view, self.width, self.height);
+            Some(self.local_tonemap.output_view())
+        } else {
+            None
+        };
+        let tonemap_input = self
+            .tonemap
+            .texture_bind_group_for_photo_views(&self.gpu.device, &self.targets.hdr.view, &self.targets.hdr.view, base_luma_view);
+        self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
+        self.gpu.queue.submit(Some(encoder.finish()));
+        let pixels = self.read_ldr()?;
+        Ok(Some(pixels))
     }
 }
 

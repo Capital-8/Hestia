@@ -153,6 +153,14 @@ export function validateMessageShape(
     case 'scene.resync':
       if (!RESYNC_REASONS.includes(value.reason as never)) out.push(bad('scene.resync.reason', 'reason fora do enum'));
       break;
+    case 'scene.materials.update':
+      if (!Array.isArray(value.materials) || value.materials.length === 0) {
+        out.push(bad('scene.materials.update.materials', 'scene.materials.update exige materials[] não vazio'));
+      }
+      if (value.textures !== undefined && !Array.isArray(value.textures)) {
+        out.push(bad('scene.materials.update.textures', 'textures deve ser array'));
+      }
+      break;
     case 'camera.update':
       out.push(...validateRenderCamera(value.camera));
       requireU32(value.cameraRev, 'cameraRev', out);
@@ -166,11 +174,52 @@ export function validateMessageShape(
     case 'render.still.request':
       out.push(...validateStillRequest(value, profile, expectedSettingsHash));
       break;
+    case 'render.video.request':
+      if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.video.request exige jobId válido'));
+      requireU32(value.sceneRevision, 'sceneRevision', out);
+      if (value.camera !== undefined) out.push(...validateRenderCamera(value.camera));
+      if (value.settings !== undefined) out.push(...validateRenderSettings(value.settings));
+      if (!isObj(value.path) || !Array.isArray(value.path.keyframes) || value.path.keyframes.length < 2) {
+        out.push(bad('path.keyframes', 'vídeo exige ao menos 2 keyframes'));
+      }
+      if (!isObj(value.output) || typeof value.output.basename !== 'string' || value.output.basename.length === 0) {
+        out.push(bad('output.basename', 'video output.basename obrigatório'));
+      }
+      break;
     case 'render.cancel':
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.cancel exige jobId válido'));
       break;
     case 'render.job.stop':
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.job.stop exige jobId válido'));
+      break;
+    case 'render.job.pause':
+      if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.job.pause exige jobId válido'));
+      break;
+    case 'render.job.resume':
+      if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.job.resume exige jobId válido'));
+      break;
+    case 'render.pick':
+      if (!isNum(value.x) || value.x < 0 || value.x > 1) out.push(bad('x', 'render.pick.x fora de 0..=1'));
+      if (!isNum(value.y) || value.y < 0 || value.y > 1) out.push(bad('y', 'render.pick.y fora de 0..=1'));
+      break;
+    case 'render.pick.result':
+      if (typeof value.hit !== 'boolean') out.push(bad('hit', 'render.pick.result exige hit booleano'));
+      break;
+    case 'render.materialPreview':
+      if (typeof value.hash !== 'string' || value.hash.length < 4 || value.hash.length > 64) {
+        out.push(bad('hash', 'render.materialPreview exige hash válido'));
+      }
+      if (value.size !== 96 && value.size !== 256) {
+        out.push(bad('size', 'render.materialPreview.size deve ser 96 ou 256'));
+      }
+      if (!isObj(value.material)) {
+        out.push(bad('material', 'render.materialPreview exige objeto material'));
+      }
+      break;
+    case 'render.materialPreview.result':
+      if (typeof value.hash !== 'string' || value.hash.length === 0) out.push(bad('hash', 'hash obrigatório'));
+      if (!isU32(value.size)) out.push(bad('size', 'size deve ser u32'));
+      if (typeof value.mime !== 'string' || value.mime.length === 0) out.push(bad('mime', 'mime obrigatório'));
       break;
     case 'render.job.accepted':
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'job.accepted exige jobId válido'));
@@ -236,7 +285,7 @@ export function validateMessageShape(
   return out;
 }
 
-/** `true` para os tipos que o Rust `MessageKind` conhece (panorama/vídeo são F5). */
+/** `true` para os tipos que o Rust `MessageKind` conhece (panorama é F5). */
 export function isKnownRenderMessageType(type: string): boolean {
-  return type !== 'render.panorama.request' && type !== 'render.video.request';
+  return type !== 'render.panorama.request';
 }
