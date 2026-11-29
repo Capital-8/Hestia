@@ -58,7 +58,7 @@ function projeto(vaos: Vao[], tilt: number, sag = 0): Project {
   for (const v of vaos) base.openingTypes[`ot_${v.id}`] = { ...base.openingTypes.ot_j120!, id: `ot_${v.id}`, width: v.w, height: v.h, sill: v.sill, leaves: 0, closure: 'none', ...(v.forma ? { shape: v.forma } : {}) };
   const s = new ProjectStore(base);
   s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: H, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, tilt, ...(sag ? { sag } : {}) }) });
-  for (const v of vaos) s.exec({ type: 'addOpening', opening: { id: `o_${v.id}`, kind: v.kind, typeId: `ot_${v.id}`, hostId: 'w1', offset: v.offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening });
+  for (const v of vaos) s.exec({ type: 'addOpening', opening: { id: `o_${v.id}`, kind: v.kind, typeId: `ot_${v.id}`, hostId: 'w1', offset: v.offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening, legado: true });
   return s.project;
 }
 
@@ -440,7 +440,7 @@ describe.skipIf(!temExportacoes)('parede CURVA inclinada (EV-INCL-3, FURO-INCLIN
       const base = s.project;
       base.openingTypes.ot_c = { ...base.openingTypes.ot_j120!, id: 'ot_c', width: 0.8, height: 0.8, sill: 1.2, leaves: 0, closure: 'none', shape: CIRCULO };
       s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: H, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, tilt: 10, ...(sag ? { sag } : {}) }) });
-      s.exec({ type: 'addOpening', opening: { id: 'o_circ', kind: 'window', typeId: 'ot_c', hostId: 'w1', offset: 1.2, flipHand: false, flipFacing: false, sillOverride: null, mark: '', plano: 'vertical' } as Opening });
+      s.exec({ type: 'addOpening', opening: { id: 'o_circ', kind: 'window', typeId: 'ot_c', hostId: 'w1', offset: 1.2, flipHand: false, flipFacing: false, sillOverride: null, mark: '', plano: 'vertical' } as Opening, legado: true });
       const p = s.project;
       const g = openingGeometry(p, p.elements.o_circ as Opening, frameOfWall(p, 'w1')!);
       expect(rotaDoVao(g, { tilt: 10, planoVertical: true, ...(sag ? { curve: undefined } : {}) })).toEqual({ via: 'retangular', motivo: 'parede-inclinada' });

@@ -26,7 +26,7 @@ function proj(sag: number, tilt: number, tipo: 'janela' | 'arco' | 'porta'): Pro
   const s = new ProjectStore(base);
   const wall = makeWall({ id: 'w1', typeId: 'wt_t', levelId: 'lv_0', height: 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, ...(tilt ? { tilt } : {}), ...(sag ? { sag } : {}) });
   s.exec({ type: 'addWall', wall });
-  s.exec({ type: 'addOpening', opening: { id: 'o1', kind: tipos.kind, typeId: tipos.id, hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening });
+  s.exec({ type: 'addOpening', opening: { id: 'o1', kind: tipos.kind, typeId: tipos.id, hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening, legado: true });
   return s.project;
 }
 

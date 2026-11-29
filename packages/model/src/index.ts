@@ -45,6 +45,7 @@ export * from './meshArrays.ts';
 export * from './templates.ts';
 export * from './wall.ts';
 export * from './wallTilt.ts';
+export * from './paredeEsquadria.ts';
 export * from './openingPlane.ts';
 export * from './wallOverlap.ts';
 export * from './validate.ts';

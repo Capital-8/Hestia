@@ -53,6 +53,7 @@ import {
 import { wallTiltIssue, wallTiltOf } from './wallTilt.ts';
 import { splitWall } from './splitWall.ts';
 import { setOpeningHost } from './openingHost.ts';
+import { paredeAceitaEsquadria } from './paredeEsquadria.ts';
 import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
 import { applyElementLevel, hasLevel, type SetElementLevel } from './elementLevel.ts';
@@ -163,7 +164,11 @@ export type Command =
   | { type: 'updateGeneric'; id: Id; patch: Partial<Omit<Generic, 'id' | 'kind' | 'order'>> }
   | { type: 'addCopyLink'; link: CopyLink }
   | { type: 'deleteCopyLink'; id: Id }
-  | { type: 'addOpening'; opening: Opening }
+  /**
+   * `legado`: recria uma esquadria que já existia (colar nível, fixtures de geometria); aí o bloqueio de parede curva e inclinada
+   * (0.2.7) não vale: a esquadria é mantida e só avisada como "não suportada".
+   */
+  | { type: 'addOpening'; opening: Opening; legado?: boolean }
   | { type: 'addFloor'; floor: Omit<Floor, 'order'> }
   | { type: 'addSlab'; slab: Omit<Slab, 'order'> }
   | { type: 'addRoof'; roof: Omit<Roof, 'order'> }
@@ -624,6 +629,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'addOpening': {
       const host = p.elements[c.opening.hostId];
       if (!isWall(host)) throw new Error(t(lang, 'md_cmd_opening_host_required'));
+      if (!c.legado && !paredeAceitaEsquadria(host)) throw new Error(t(lang, 'md_cmd_opening_host_curved_tilted'));
       p.elements[c.opening.id] = { ...c.opening, offset: clampOffset(p, c.opening, host) };
       break;
     }

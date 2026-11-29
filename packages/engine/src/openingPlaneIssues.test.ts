@@ -9,7 +9,7 @@ function arco(sag: number, tilt: number, plano?: 'vertical' | 'inclinado') {
   const s = new ProjectStore(base);
   s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, sag, tilt }) });
   const o: Opening = { id: 'o1', kind: 'window', typeId: 'ot_jan', hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '', ...(plano ? { plano } : {}) };
-  s.exec({ type: 'addOpening', opening: o });
+  s.exec({ type: 'addOpening', opening: o, legado: true }); // projeto antigo: esquadria já existia na parede curva e inclinada (0.2.7)
   return s.project;
 }
 

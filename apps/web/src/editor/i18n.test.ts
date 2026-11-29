@@ -168,6 +168,14 @@ describe('dicionário dos sete idiomas (forma do vão)', () => {
   });
 });
 
+describe('dicionário dos sete idiomas (esquadria em parede curva e inclinada)', () => {
+  it('o aviso de projeto antigo não está vazio em pt, en, es, de, fr, it e pl', () => {
+    for (const lang of ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const) {
+      expect(I18N[lang].egb_issue_opening_host_curved_tilted, lang).toBeTruthy();
+    }
+  });
+});
+
 describe('conjuntos de penas do usuário', () => {
   it('as chaves novas existem nos sete idiomas', () => {
     const chaves = [

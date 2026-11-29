@@ -21,8 +21,8 @@ function projeto(forma: boolean, wall: { sag?: number; tilt?: number } = {}, clo
   const s = new ProjectStore(base);
   s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: H, a: { x: 0, y: 0 }, b: { x: L, y: 0 }, ...wall }) });
   const mk = (id: string, typeId: string, offset: number): Opening => ({ id, kind: 'door', typeId, hostId: 'w1', offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' });
-  s.exec({ type: 'addOpening', opening: mk('o_porta', 'ot_p80', 1) });
-  s.exec({ type: 'addOpening', opening: mk('o_arco', 'ot_arco', 4) });
+  s.exec({ type: 'addOpening', opening: mk('o_porta', 'ot_p80', 1), legado: true });
+  s.exec({ type: 'addOpening', opening: mk('o_arco', 'ot_arco', 4), legado: true });
   return s.project;
 }
 const geom = (p: Project, id: string) => openingGeometry(p, p.elements[id] as Opening, frameOfWall(p, 'w1')!);

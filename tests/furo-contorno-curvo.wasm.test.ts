@@ -52,7 +52,7 @@ function projeto(vaos: Vao[], sag: number): Project {
   for (const v of vaos) base.openingTypes[`ot_${v.id}`] = { ...base.openingTypes.ot_j120!, id: `ot_${v.id}`, width: v.w, height: v.h, sill: v.sill, leaves: 0, closure: v.closure ?? 'none', ...(v.forma ? { shape: v.forma } : {}) };
   const s = new ProjectStore(base);
   s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: H, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, sag }) });
-  for (const v of vaos) s.exec({ type: 'addOpening', opening: { id: `o_${v.id}`, kind: v.kind, typeId: `ot_${v.id}`, hostId: 'w1', offset: v.offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening });
+  for (const v of vaos) s.exec({ type: 'addOpening', opening: { id: `o_${v.id}`, kind: v.kind, typeId: `ot_${v.id}`, hostId: 'w1', offset: v.offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening, legado: true });
   return s.project;
 }
 

@@ -3,6 +3,7 @@ import { isOpening, isWall } from './types.ts';
 import { wallLength } from './queries.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { t, type Lang } from './i18n.ts';
+import { paredeAceitaEsquadria } from './paredeEsquadria.ts';
 
 /** Largura usada quando o tipo de abertura não existe (mesmo padrão de clampOffset e splitWall). */
 const DEFAULT_WIDTH = 0.8;
@@ -18,6 +19,7 @@ export function setOpeningHost(p: Project, c: { id: Id; hostId: Id; offset: numb
   if (!isOpening(o)) throw new Error(t(lang, 'md_cmd_opening_missing'));
   const host = p.elements[c.hostId];
   if (!isWall(host)) throw new Error(t(lang, 'md_cmd_host_wall_required'));
+  if (host.id !== o.hostId && !paredeAceitaEsquadria(host)) throw new Error(t(lang, 'md_cmd_opening_host_curved_tilted'));
   const current = p.elements[o.hostId];
   if (isWall(current) && current.levelId !== host.levelId) throw new Error(t(lang, 'md_cmd_host_level_mismatch'));
   const width = openingTypeById(p, o.typeId)?.width ?? DEFAULT_WIDTH;

@@ -59,7 +59,7 @@ function projeto({ vaos, height = H, topProfile, vizinha = false }: Opcoes): Pro
   if (vizinha) s.exec({ type: 'addWall', wall: makeWall({ id: 'w2', typeId: 'wt_alv14', levelId: 'lv_0', height, a: { x: L, y: 0 }, b: { x: L, y: 4 } }) });
   for (const v of vaos) {
     const o: Opening = { id: `o_${v.id}`, kind: v.kind, typeId: `ot_${v.id}`, hostId: 'w1', offset: v.offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' };
-    s.exec({ type: 'addOpening', opening: o });
+    s.exec({ type: 'addOpening', opening: o, legado: true });
   }
   return s.project;
 }
@@ -427,7 +427,7 @@ describe.skipIf(!temExportacoes)(`furo por contorno, extensões (doc 33; pulado 
       const st = new ProjectStore(base);
       st.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: H, a: { x: 0, y: 0 }, b: { x: L, y: 0 }, attachBottomToFloor: true }) });
       st.exec({ type: 'addFloor', floor: makeFloor({ id: 'f1', typeId: 'ft_ceram', levelId: 'lv_0', boundary: [{ x: -1, y: -1 }, { x: 3.5, y: -1 }, { x: 3.5, y: 1 }, { x: -1, y: 1 }], heightOffset: 0.05 }) });
-      st.exec({ type: 'addOpening', opening: { id: 'o_arco', kind: 'door', typeId: 'ot_arco', hostId: 'w1', offset: 1.5, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } });
+      st.exec({ type: 'addOpening', opening: { id: 'o_arco', kind: 'door', typeId: 'ot_arco', hostId: 'w1', offset: 1.5, flipHand: false, flipFacing: false, sillOverride: null, mark: '' }, legado: true });
       const p = st.project;
       const rw = lv(p).walls.w1!;
       expect(rw.profileBottom, 'a base da parede é perfilada').toBeDefined();

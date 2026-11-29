@@ -51,7 +51,7 @@ await rep.step('1 · Projeto: três paredes com janela círculo, janela arco aba
     for (const w of paredes) {
       ed.applyCommand({ type: 'addWall', wall: M.makeWall({ id: w.id, typeId: 'wt_alv14', levelId: 'lv_0', height: 3, a: w.a, b: w.b, ...w.extra }) });
       for (const v of vaos) {
-        ed.applyCommand({ type: 'addOpening', opening: { id: `o_${v.id}_${w.nome}`, kind: v.kind, typeId: v.type, hostId: w.id, offset: v.offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } });
+        ed.applyCommand({ type: 'addOpening', opening: { id: `o_${v.id}_${w.nome}`, kind: v.kind, typeId: v.type, hostId: w.id, offset: v.offset, flipHand: false, flipFacing: false, sillOverride: null, mark: '' }, legado: true });
       }
     }
     return out;
