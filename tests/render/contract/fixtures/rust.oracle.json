@@ -1077,7 +1077,7 @@
       "ok": false
     },
     "videoRequest": {
-      "code": "unknown_type",
+      "code": "bad_request",
       "fatal": false,
       "ok": false
     },

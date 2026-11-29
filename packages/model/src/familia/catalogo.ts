@@ -53,6 +53,13 @@ export interface FerragemCatalogo {
   /** reais por unidade. */
   custo?: number;
   unidade: 'un' | 'par' | 'jogo' | 'm';
+  /** Faixa de altura do pé ou acessório regulável (mm), opcional: com as duas, `alturaMin` <= `alturaMax`. */
+  alturaMin?: number;
+  alturaMax?: number;
+  /** Carga máxima por unidade (kg), opcional, > 0. */
+  cargaKg?: number;
+  /** `true`: as medidas e cargas são ILUSTRATIVAS, não de fabricante (a validar com o fornecedor). */
+  ilustrativo?: boolean;
 }
 
 export interface Catalogo {
@@ -84,6 +91,13 @@ export const CATALOGO_PADRAO: Catalogo = {
     { id: 'cavilha', nome: 'Cavilha 8 × 30', unidade: 'un', custo: 0.1 },
     { id: 'pe', nome: 'Pé regulável', unidade: 'un', custo: 4 },
     { id: 'minifix', nome: 'Parafuso minifix', unidade: 'jogo', custo: 2.5 },
+    // Pés e rodízios: medidas e cargas ILUSTRATIVAS (não são de fabricante), marcadas com `ilustrativo: true`.
+    { id: 'pe_armario_100', nome: 'Pé regulável para armário 100 mm', unidade: 'un', custo: 6, alturaMin: 100, alturaMax: 100, cargaKg: 40, ilustrativo: true },
+    { id: 'pe_armario_regulavel_100_150', nome: 'Pé regulável para armário 100–150 mm', unidade: 'un', custo: 9, alturaMin: 100, alturaMax: 150, cargaKg: 50, ilustrativo: true },
+    { id: 'pe_armario_regulavel_150_200', nome: 'Pé regulável para armário 150–200 mm', unidade: 'un', custo: 9, alturaMin: 150, alturaMax: 200, cargaKg: 50, ilustrativo: true },
+    { id: 'pe_roldana_75', nome: 'Pé com roldana (rodízio) de 75 mm', unidade: 'un', custo: 18, alturaMin: 75, alturaMax: 75, cargaKg: 35, ilustrativo: true },
+    { id: 'pe_roldana_100_freio', nome: 'Pé com roldana (rodízio) de 100 mm com freio', unidade: 'un', custo: 28, alturaMin: 100, alturaMax: 100, cargaKg: 60, ilustrativo: true },
+    { id: 'pe_nivelador_metal', nome: 'Pé nivelador de metal', unidade: 'un', custo: 12, alturaMin: 20, alturaMax: 40, cargaKg: 80, ilustrativo: true },
   ],
 };
 

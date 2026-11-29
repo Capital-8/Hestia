@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  SCHEMA_VERSION,
   SchemaError,
   createEmptyProject,
   migrateProject,
@@ -17,15 +18,15 @@ const fixture = (path: string): unknown => JSON.parse(readFileSync(new URL(`../.
 
 const HOST = { date: '2026-03-21', timeZone: -3 } as const;
 
-describe('migração sem bump — v30 continua v30 (T-V1-053/T-V1-054/T-R3/T-R4)', () => {
-  it('arquivo v30 sem render continua 30, sem render e idempotente', () => {
+describe('migração sem bump do render — a versão do arquivo vai ao esquema atual (T-V1-053/T-V1-054/T-R3/T-R4)', () => {
+  it('arquivo v30 sem render migra para o esquema atual, segue sem render e idempotente', () => {
     const p = migrateProject(fixture('fixtures/project.render.legacy-v30.json'));
-    expect(p.schemaVersion).toBe(30);
+    expect(p.schemaVersion).toBe(SCHEMA_VERSION);
     expect(p.render).toBeUndefined();
     expect('render' in p).toBe(false);
     // Idempotente: migrar a saída não muda nada.
     const again = migrateProject(JSON.parse(serializeProject(p)));
-    expect(again.schemaVersion).toBe(30);
+    expect(again.schemaVersion).toBe(SCHEMA_VERSION);
     expect(again.render).toBeUndefined();
     expect(serializeProject(again)).toBe(serializeProject(p));
   });
@@ -60,7 +61,7 @@ describe('round-trip profundo com desconhecidos (T-V1-052/T-R1/T-R2)', () => {
   it('serializeProject → migrateProject preserva o bloco inteiro nos três níveis', () => {
     const p1 = migrateProject(fixture('fixtures/project.render.full.json'));
     const p2 = migrateProject(JSON.parse(serializeProject(p1)));
-    expect(p2.schemaVersion).toBe(30);
+    expect(p2.schemaVersion).toBe(SCHEMA_VERSION);
     expect(p2.render).toEqual(p1.render);
     const r = p1.render as unknown as Record<string, unknown>;
     expect(r.futureBlock).toEqual({ foo: 1 });

@@ -58,9 +58,11 @@ export function tiltFactors(w: Wall, rw: ResolvedWall, H: number, L: number): Ti
   return { volume: c * m, face: c * m, grossFace, layer };
 }
 
-/** O vão é cortado perpendicular às faces (F2.8): plano inclinado efetivo (arco largo cai no vertical e não tem corte). */
+/** O vão é cortado perpendicular às faces (F2.8): plano inclinado efetivo (arco largo cai no vertical e não tem corte). Vão
+ * que fura pela forma (contorno) na inclinada não usa a correção do retângulo: o furo real já é perpendicular. */
 export function openingIsTilted(p: Project, rw: ResolvedWall, o: Opening, width: number): boolean {
   void p;
+  if (rw.furosContorno?.some((f) => f.g.openingId === o.id)) return false;
   return openingPlaneOf(o) === 'inclinado' && !!rw.tiltCuts?.some((c) => Math.abs(2 * c.halfW - width) < 1e-6);
 }
 

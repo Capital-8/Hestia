@@ -30,6 +30,7 @@ import {
   type SlabType,
   type Id,
   type Room,
+  type TagField,
   type Stair,
   type StairLanding,
   type StairRun,
@@ -52,6 +53,7 @@ import {
 import { wallTiltIssue, wallTiltOf } from './wallTilt.ts';
 import { splitWall } from './splitWall.ts';
 import { setOpeningHost } from './openingHost.ts';
+import { paredeAceitaEsquadria } from './paredeEsquadria.ts';
 import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
 import { applyElementLevel, hasLevel, type SetElementLevel } from './elementLevel.ts';
@@ -79,22 +81,27 @@ import {
 } from './terrainLotFamilies.ts';
 import type { MarkAssignment } from './marks.ts';
 import { dimensionFamilyIssue, dimensionFamiliesOf, removeDimensionFamilyFrom, writeDimensionFamily, type DimensionFamily } from './dimensionFamily.ts';
-import type { DeepPartial, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
+import type { DeepPartial, GraphicsCategory, ProjectGraphics, View3DSettings, ViewGraphics, ViewHidden } from './graphics.ts';
 import { applyViewHidden } from './viewHiddenCommands.ts';
 import { applySectionAnnotations } from './sectionAnnotationCommands.ts';
 import type { SectionAnnotations } from './sectionAnnotations.ts';
 import { applySectionLevelExtent, type SectionLevelExtent } from './sectionLevelExtents.ts';
 import {
+  applyLevelDiscipline,
+  applyDeletePenSet,
   applyLevelGraphics,
   applyProjectGraphics,
+  applySavePenSet,
   applySectionGraphics,
   applyView3D,
+  applyView3dDiscipline,
   resetLevelGraphics,
   resetSectionGraphics,
   resetView3D,
 } from './graphicsCommands.ts';
 import { applyRender, resetRender } from './renderCommands.ts';
 import type { ProjectRender, RenderDeepPartial } from './renderSettings.ts';
+import type { UserPenSet } from './penSets.ts';
 
 import { newId } from './ids.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
@@ -136,6 +143,12 @@ import { applySobreposicaoCommand, type SobreposicaoCommand } from './sobreposic
 import { isFurniture, transformFurniture } from './furniture/geometry.ts';
 import { applyFacePaintCommand, type FacePaintCommand } from './facePaint.ts';
 import type { CopyLink } from './copyLink.ts';
+import { applyPlanViewCommand, dropPlanViewsOfLevel, type PlanViewPatch } from './planViewCommands.ts';
+import { applyView3dViewCommand, type View3dViewPatch } from './view3dViewCommands.ts';
+import type { View3DView } from './view3dViews.ts';
+import type { Discipline, PlanView } from './planView.ts';
+import { applyDisciplineProfileCommand } from './disciplineProfileCommands.ts';
+import type { DisciplineProfile, ProjectDiscipline } from './disciplineProfile.ts';
 import { applyAreaPlanCommand, dropAreaPlansOfLevel, dropRoomTags, prunePlanElementTags } from './areaPlanCommands.ts';
 import type { AreaPlan, ColorScheme, RoomCategory, RoomTag } from './areaPlan.ts';
 import type { Lang } from './i18n.ts';
@@ -151,7 +164,11 @@ export type Command =
   | { type: 'updateGeneric'; id: Id; patch: Partial<Omit<Generic, 'id' | 'kind' | 'order'>> }
   | { type: 'addCopyLink'; link: CopyLink }
   | { type: 'deleteCopyLink'; id: Id }
-  | { type: 'addOpening'; opening: Opening }
+  /**
+   * `legado`: recria uma esquadria que já existia (colar nível, fixtures de geometria); aí o bloqueio de parede curva e inclinada
+   * (0.2.7) não vale: a esquadria é mantida e só avisada como "não suportada".
+   */
+  | { type: 'addOpening'; opening: Opening; legado?: boolean }
   | { type: 'addFloor'; floor: Omit<Floor, 'order'> }
   | { type: 'addSlab'; slab: Omit<Slab, 'order'> }
   | { type: 'addRoof'; roof: Omit<Roof, 'order'> }
@@ -258,12 +275,18 @@ export type Command =
   | { type: 'deleteLevel'; id: Id }
   | { type: 'setLevelViewRange'; levelId: Id; patch: Partial<ViewRange> }
   | { type: 'setProjectGraphics'; patch: DeepPartial<ProjectGraphics> }
+  | { type: 'savePenSet'; penSet: UserPenSet }
+  | { type: 'deletePenSet'; id: Id }
   | { type: 'setLevelGraphics'; levelId: Id; patch: DeepPartial<ViewGraphics> }
   | { type: 'resetLevelGraphics'; levelId: Id }
+  /** Disciplina da planta PADRÃO do nível (decisão 0060, adendo 3); `undefined` remove o campo. */
+  | { type: 'setLevelDiscipline'; levelId: Id; discipline?: Discipline }
   | { type: 'setView3D'; patch: DeepPartial<View3DSettings> }
   | { type: 'resetView3D' }
   | { type: 'setRender'; patch: RenderDeepPartial<ProjectRender> }
   | { type: 'resetRender' }
+  /** Disciplina de trabalho da vista 3D; `undefined` volta a "todas" (remove o campo). */
+  | { type: 'setView3dDiscipline'; discipline?: Discipline }
   | { type: 'setViewHidden'; target: ViewHiddenTarget; hidden: ViewHidden | undefined }
   | { type: 'setSectionAnnotations'; sectionId: Id; annotations: SectionAnnotations | undefined }
   | { type: 'setSectionLevelExtent'; sectionId: Id; levelId: Id; extent: SectionLevelExtent | undefined }
@@ -307,11 +330,26 @@ export type Command =
   | { type: 'addAreaPlan'; plan: AreaPlan }
   | { type: 'updateAreaPlan'; id: Id; patch: Partial<Omit<AreaPlan, 'id' | 'tags'>> }
   | { type: 'removeAreaPlan'; id: Id }
+  | { type: 'addPlanView'; plan: PlanView }
+  | { type: 'updatePlanView'; id: Id; patch: PlanViewPatch }
+  | { type: 'duplicatePlanView'; id: Id; withAnnotations?: boolean; newPlanId?: Id }
+  | { type: 'removePlanView'; id: Id }
+  | { type: 'addView3d'; view: View3DView }
+  | { type: 'duplicateView3d'; id: Id; newViewId?: Id }
+  | { type: 'updateView3d'; id: Id; patch: View3dViewPatch }
+  | { type: 'removeView3d'; id: Id }
+  | { type: 'setPlanGraphics'; planId: Id; patch: DeepPartial<ViewGraphics> }
+  | { type: 'resetPlanGraphics'; planId: Id }
+  | { type: 'setDisciplineProfile'; discipline: Discipline; tones: DisciplineProfile | null }
+  | { type: 'setCategoryDiscipline'; category: GraphicsCategory; discipline?: Discipline }
+  | { type: 'addProjectDiscipline'; discipline: ProjectDiscipline }
+  | { type: 'updateProjectDiscipline'; id: Discipline; name?: string; color?: string }
+  | { type: 'removeProjectDiscipline'; id: Discipline }
   | { type: 'addRoomTag'; planId: Id; tag: RoomTag }
   | { type: 'updateRoomTag'; planId: Id; id: Id; patch: Partial<Omit<RoomTag, 'id' | 'planId' | 'roomId'>> }
   | { type: 'removeRoomTag'; planId: Id; id: Id }
   | { type: 'setRoomReference'; id: Id; point: Vec2 | null }
-  | { type: 'setRoomLabel'; id: Id; position: Vec2 | null; rotation?: number; leader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed' }
+  | { type: 'setRoomLabel'; id: Id; position: Vec2 | null; rotation?: number; leader?: 'auto' | 'none' | 'straight' | 'kinked' | 'crossed'; fields?: TagField[] | null }
   | { type: 'upsertRoomCategory'; category: RoomCategory }
   | { type: 'removeRoomCategory'; id: Id }
   | { type: 'upsertColorScheme'; scheme: ColorScheme }
@@ -490,7 +528,7 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
-  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
+  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {
       if (c.wall.tilt !== undefined) {
@@ -591,6 +629,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'addOpening': {
       const host = p.elements[c.opening.hostId];
       if (!isWall(host)) throw new Error(t(lang, 'md_cmd_opening_host_required'));
+      if (!c.legado && !paredeAceitaEsquadria(host)) throw new Error(t(lang, 'md_cmd_opening_host_curved_tilted'));
       p.elements[c.opening.id] = { ...c.opening, offset: clampOffset(p, c.opening, host) };
       break;
     }
@@ -733,6 +772,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       if (Object.values(p.elements).some((e) => (hasLevel(e) && e.levelId === c.id) || (isStair(e) && e.topLevelId === c.id) || (isRamp(e) && e.topLevelId === c.id) || (isColumn(e) && e.topLevelId === c.id))) throw new Error(t(lang, 'md_cmd_level_in_use'));
       p.levels = p.levels.filter((l) => l.id !== c.id);
       dropAreaPlansOfLevel(p, c.id);
+      dropPlanViewsOfLevel(p, c.id);
       dropOrphanViewports(p);
       break;
     }
@@ -803,14 +843,36 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       l.viewRange = next;
       break;
     }
+    case 'setDisciplineProfile':
+    case 'setCategoryDiscipline':
+    case 'addProjectDiscipline':
+    case 'updateProjectDiscipline':
+    case 'removeProjectDiscipline':
+      applyDisciplineProfileCommand(p, c, lang);
+      break;
+    case 'addView3d':
+    case 'duplicateView3d':
+    case 'updateView3d':
+    case 'removeView3d':
+      applyView3dViewCommand(p, c, lang);
+      break;
     case 'setProjectGraphics':
       applyProjectGraphics(p, c.patch, lang);
+      break;
+    case 'savePenSet':
+      applySavePenSet(p, c.penSet, lang);
+      break;
+    case 'deletePenSet':
+      applyDeletePenSet(p, c.id, lang);
       break;
     case 'setLevelGraphics':
       applyLevelGraphics(p, c.levelId, c.patch, lang);
       break;
     case 'resetLevelGraphics':
       resetLevelGraphics(p, c.levelId, lang);
+      break;
+    case 'setLevelDiscipline':
+      applyLevelDiscipline(p, c.levelId, c.discipline, lang);
       break;
     case 'setView3D':
       applyView3D(p, c.patch, lang);
@@ -823,6 +885,9 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'resetRender':
       resetRender(p);
+      break;
+    case 'setView3dDiscipline':
+      applyView3dDiscipline(p, c.discipline, lang);
       break;
     case 'setViewHidden':
       applyViewHidden(p, c.target, c.hidden, lang);

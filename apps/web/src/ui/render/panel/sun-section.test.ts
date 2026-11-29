@@ -34,7 +34,7 @@ const props = (over: Partial<RenderPanelProps> = {}): RenderPanelProps => ({
   session: { ...DEFAULT_PANEL_SESSION },
   status: { state: 'preview', backend: 'ready', message: '' },
   capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
-  ui: { ...DEFAULT_PANEL_UI, advanced: true, openSections: ['sun'] },
+  ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'sky', openSections: ['sun'] },
   onProject: vi.fn(),
   onSession: vi.fn(),
   onPreview: vi.fn(),
@@ -175,9 +175,9 @@ describe('W10a — markup da seção', () => {
     expect(markup).toContain('Configuração de uma versão mais nova: somente leitura.');
   });
 
-  it('a seção fica logo depois da Saída, antes de Sombras', () => {
+  it('a seção abre a aba Céu, antes de Céu e atmosfera, Sombras e Chão', () => {
     const markup = html();
-    const order = ['quality', 'output', 'sun', 'shadows', 'ground', 'camera', 'atmosphere', 'lighting', 'textures'];
+    const order = ['sun', 'atmosphere', 'shadows', 'ground'];
     const positions = order.map((id) => markup.indexOf(`data-section="${id}"`));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);

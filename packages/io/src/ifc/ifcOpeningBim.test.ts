@@ -59,10 +59,12 @@ describe('fabricante e fator solar no IFC: exportação', () => {
     for (const l of tipos) expect(l).toMatch(/,\(#\d+/);
   });
 
-  it('fator solar sai em Pset_WindowCommon da janela como SolarHeatGainTransmittance', () => {
+  it('fator solar sai em Pset_DoorWindowGlazingType da janela, com IfcNormalisedRatioMeasure, e não em Pset_WindowCommon', () => {
     const texto = exportar(casa({ solarFactor: 0.35 }));
-    expect(texto).toContain("IFCPROPERTYSINGLEVALUE('SolarHeatGainTransmittance',$,IFCREAL(0.350000),$)");
-    expect(texto).toContain("'Pset_WindowCommon'");
+    expect(texto).toContain("IFCPROPERTYSINGLEVALUE('SolarHeatGainTransmittance',$,IFCNORMALISEDRATIOMEASURE(0.350000),$)");
+    expect(texto).toContain("'Pset_DoorWindowGlazingType'");
+    const comum = texto.split('\n').filter((l) => l.includes("'Pset_WindowCommon'"));
+    expect(comum.join('\n')).not.toContain('SolarHeatGainTransmittance');
   });
 
   it('porta não recebe fator solar, mesmo informado no tipo', () => {

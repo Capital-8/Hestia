@@ -84,7 +84,8 @@ export function errorCaseFrames(): Record<string, string> {
     stillDeterministicString: stillRequestFrame((v) => (v.deterministic = 'yes')),
     stillCameraRevString: stillRequestFrame((v) => (v.cameraRev = 'x')),
     stillSettingsRevString: stillRequestFrame((v) => (v.settingsRev = '7')),
-    stillSamplesInvalid: stillRequestFrame((v) => ((v.output as Mutable).samples = 1)),
+    // Amostras sem limite (48809d19): 1 é válido; inválido é acima de RENDER_MAX_STILL_SAMPLES (65 536).
+    stillSamplesInvalid: stillRequestFrame((v) => ((v.output as Mutable).samples = 65_537)),
     stillDeadlineZero: stillRequestFrame((v) => (v.deadlineMs = 0)),
     stillFormatsEmpty: stillRequestFrame((v) => ((v.output as Mutable).formats = [])),
     stillNearInvalid: stillRequestFrame((v) => ((v.camera as Mutable).near = 0)),

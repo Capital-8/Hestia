@@ -1,7 +1,7 @@
 //! Carregamento dinâmico em tempo de execução do **Intel Open Image Denoise (OIDN 2.x)**.
 //!
 //! Sem link estático e sem dependência obrigatória de compilação:
-//! - Procura `libOpenImageDenoise.so.2` / `OpenImageDenoise.dll` em `HESTIA_OIDN_DIR` (enviado
+//! - Procura `libOpenImageDenoise.so.2` / `libOpenImageDenoise.2.dylib` / `OpenImageDenoise.dll` em `HESTIA_OIDN_DIR` (enviado
 //!   pelo app desktop quando o componente opcional está instalado) ou na pasta padrão de dados do
 //!   usuário.
 //! - Se ausente ou com falha de carregamento, registra um aviso discreto único e devolve
@@ -175,7 +175,11 @@ pub fn library_filenames() -> &'static [&'static str] {
     {
         &["OpenImageDenoise.dll"]
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        &["libOpenImageDenoise.2.dylib"]
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         &["libOpenImageDenoise.so.2", "libOpenImageDenoise.so"]
     }
@@ -221,10 +225,17 @@ fn load_symbol<T: Copy>(lib: &Library, name: &[u8]) -> Result<T, OidnError> {
 
 fn preload_companions(dir: &Path) -> Vec<Library> {
     let mut loaded = Vec::new();
-    #[cfg(not(target_os = "windows"))]
-    let candidates = ["libtbb.so.12", "libOpenImageDenoise_core.so.2"];
+    // Ordem importa: a dependência (tbb) antes do core, o core antes do device_cpu.
+    // No macOS os binários oficiais referenciam @rpath/<nome de instalação>. A pré-carga pelo caminho
+    // completo registra cada biblioteca com esse nome, e a hipótese é que o dyld reutilize essas
+    // imagens já carregadas (sem reescrever os binários, que têm assinatura de código). A validar em
+    // macOS real (LEIA-ME do componente, pendência G).
+    #[cfg(target_os = "macos")]
+    let candidates = ["libtbb.12.dylib", "libOpenImageDenoise_core.2.3.3.dylib", "libOpenImageDenoise_device_cpu.2.3.3.dylib"];
     #[cfg(target_os = "windows")]
     let candidates = ["tbb12.dll", "OpenImageDenoise_core.dll"];
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let candidates = ["libtbb.so.12", "libOpenImageDenoise_core.so.2"];
     for file in candidates {
         let p = dir.join(file);
         if p.is_file() {

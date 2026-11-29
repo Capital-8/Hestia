@@ -4,19 +4,15 @@ import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.
 
 /** Cartão da galeria: miniatura de frente, nome, descrição curta e a contagem de tipos. */
 
-interface Remocao {
-  confirmando: boolean;
-  onPedir: () => void;
-  onConfirmar: () => void;
-  onCancelar: () => void;
-}
-
 export interface FamiliaNovoCartaoProps {
   familia: Familia;
   selecionada: boolean;
   onSelecionar: () => void;
   onCriar: () => void;
-  remocao?: Remocao;
+  /** Só em "Meus modelos": o × remove direto (sem janela). */
+  onRemover?: () => void;
+  /** Rótulo do × quando a remoção pede um segundo clique (família em uso no projeto). */
+  rotuloRemover?: string;
 }
 
 function corDoRetangulo(r: RetanguloMiniatura): string {
@@ -38,7 +34,7 @@ function Miniatura({ familia }: { familia: Familia }): ReactElement {
   );
 }
 
-export function FamiliaNovoCartao({ familia, selecionada, onSelecionar, onCriar, remocao }: FamiliaNovoCartaoProps): ReactElement {
+export function FamiliaNovoCartao({ familia, selecionada, onSelecionar, onCriar, onRemover, rotuloRemover }: FamiliaNovoCartaoProps): ReactElement {
   return (
     <div className={`fam-novo-card${selecionada ? ' sel' : ''}`}>
       <button type="button" className="fam-tpl" onClick={onSelecionar} onDoubleClick={onCriar} title="Clique para selecionar; duplo clique para criar">
@@ -47,15 +43,17 @@ export function FamiliaNovoCartao({ familia, selecionada, onSelecionar, onCriar,
         <small>{familia.descricao ?? 'Sem descrição.'}</small>
         <span className="fam-tag">{familia.tipos.length} tipos</span>
       </button>
-      {remocao && (remocao.confirmando ? (
-        <span className="fam-novo-conf" role="group" aria-label={`Remover ${familia.nome}`}>
-          Remover?
-          <button type="button" className="fam-bt" onClick={remocao.onConfirmar}>Sim</button>
-          <button type="button" className="fam-bt" onClick={remocao.onCancelar}>Não</button>
-        </span>
-      ) : (
-        <button type="button" className="fam-novo-rem" aria-label={`Remover ${familia.nome}`} title="Remover de Meus modelos" onClick={remocao.onPedir}>×</button>
-      ))}
+      {onRemover && (
+        <button
+          type="button"
+          className={`fam-novo-rem${rotuloRemover ? ' em-uso' : ''}`}
+          aria-label={rotuloRemover ?? `Remover ${familia.nome}`}
+          title="Remover de Meus modelos"
+          onClick={onRemover}
+        >
+          {rotuloRemover ?? '×'}
+        </button>
+      )}
     </div>
   );
 }

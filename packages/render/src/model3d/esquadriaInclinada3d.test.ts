@@ -25,7 +25,7 @@ function proj(tilt: number, tipo: Tipo, plano?: 'vertical' | 'inclinado', radius
   const wall = makeWall({ id: 'w1', typeId: 'wt_t', levelId: 'lv_0', height: 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, ...(tilt ? { tilt } : {}), ...(radius ? { sag: 6 * 6 / 8 / radius } : {}) });
   s.exec({ type: 'addWall', wall });
   const T = TIPOS[tipo];
-  s.exec({ type: 'addOpening', opening: { id: 'o1', kind: T.kind, typeId: T.typeId, hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '', ...(plano ? { plano } : {}) } as Opening });
+  s.exec({ type: 'addOpening', opening: { id: 'o1', kind: T.kind, typeId: T.typeId, hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '', ...(plano ? { plano } : {}) } as Opening, legado: true });
   return s.project;
 }
 

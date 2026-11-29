@@ -98,7 +98,7 @@ describe('estado e IPC dos componentes opcionais (OIDN)', () => {
   it('no desktop chama oidn_component_status/install/cancel/remove via Tauri IPC', async () => {
     const invoke = vi.fn(async (cmd: string) => {
       if (cmd === 'oidn_component_status') {
-        return { supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 120 };
+        return { supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 48 };
       }
       if (cmd === 'oidn_component_install') {
         return {
@@ -137,8 +137,8 @@ describe('estado e IPC dos componentes opcionais (OIDN)', () => {
     const invoke = vi.fn(async (cmd: string, args?: Record<string, unknown>) => {
       if (cmd === 'optional_components_list') {
         return [
-          { id: 'oidn', supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 120 },
-          { id: 'ffmpeg', supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 35 },
+          { id: 'oidn', supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 48 },
+          { id: 'ffmpeg', supported: true, installed: false, busy: false, phase: 'idle', sizeEstimateMb: 47 },
         ];
       }
       if (cmd === 'optional_component_install' && args?.id === 'ffmpeg') {
@@ -179,9 +179,9 @@ describe('UI do diálogo e do painel Render para remoção de ruído com IA', ()
     });
     const notInstalled = renderToStaticMarkup(createElement(OptionalComponentsDialog));
     expect(notInstalled).toContain('comp-oidn-download');
-    expect(notInstalled).toContain('~120 MB');
+    expect(notInstalled).toContain('~48 MB');
     expect(notInstalled).toContain('comp-ffmpeg-download');
-    expect(notInstalled).toContain('~35 MB');
+    expect(notInstalled).toContain('~47 MB');
 
     useOptionalComponents.setState({
       oidn: {

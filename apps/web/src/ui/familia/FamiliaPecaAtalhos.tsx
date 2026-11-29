@@ -1,12 +1,13 @@
 import { duplicarPeca } from '@hestia/model';
 import { useEffect } from 'react';
+import { excluirPecaDoEditor } from './familiaExclusao.ts';
 import { idAdicionado, idsDePecas } from './familiaPeca.ts';
-import { executarPeca, useAvisoPeca } from './familiaPecaAviso.ts';
+import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 
 /*
- * Atalhos das peças (só com o editor aberto e o foco fora de campo de texto): Delete pede a confirmação de exclusão e
- * Ctrl+D duplica a peça selecionada, selecionando a cópia.
+ * Atalhos das peças (só com o editor aberto e o foco fora de campo de texto): Delete exclui direto (com faixa de Ctrl+Z)
+ * e Ctrl+D duplica a peça selecionada, selecionando a cópia.
  */
 
 export function AtalhosPeca(): null {
@@ -19,7 +20,7 @@ export function AtalhosPeca(): null {
       if (digitando) return;
       if (e.key === 'Delete') {
         e.preventDefault();
-        useAvisoPeca.getState().pedirExclusao(estado.sel);
+        excluirPecaDoEditor(estado.sel);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'd') {

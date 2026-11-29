@@ -253,7 +253,7 @@ function arredondar2(v: number): number {
 
 /**
  * Custo estimado em reais. Chapas: área por chapa × (1 + `perdaChapa`) × `custoM2` do catálogo (chapa sem custo ou fora do catálogo não custa). Fitas: metros × (1 + `perdaFita`) × `custoM`.
- * Ferragens: quantidade × (`custo` da própria ferragem, senão `custo` do catálogo com o mesmo id, senão 0). Padrões: perdaChapa 0.15, perdaFita 0.10.
+ * Ferragens: quantidade × (`custo` da própria ferragem, senão `custo` do catálogo com o mesmo id, senão o do catálogo com id igual ao `codigo` da ferragem, senão 0). Padrões: perdaChapa 0.15, perdaFita 0.10.
  * Arredonde cada parcela a 2 casas e some as parcelas arredondadas em `total`.
  */
 export function custoEstimado(resumo: ResumoLista, catalogo: Catalogo, ferragens: readonly FerragemResolvida[], perdas: { perdaChapa?: number; perdaFita?: number } = {}): CustoEstimado {
@@ -274,8 +274,9 @@ export function custoEstimado(resumo: ResumoLista, catalogo: Catalogo, ferragens
   }
   let custoFerragens = 0;
   for (const ferragem of ferragens) {
-    const doCatalogo = catalogo.ferragens.find((f) => f.id === ferragem.id)?.custo ?? 0;
-    custoFerragens += ferragem.quantidade * (ferragem.custo ?? doCatalogo);
+    const doCatalogo = catalogo.ferragens.find((f) => f.id === ferragem.id)
+      ?? (ferragem.codigo === null ? undefined : catalogo.ferragens.find((f) => f.id === ferragem.codigo));
+    custoFerragens += ferragem.quantidade * (ferragem.custo ?? doCatalogo?.custo ?? 0);
   }
   const parcelas = { chapas: arredondar2(chapas), fitas: arredondar2(fitas), ferragens: arredondar2(custoFerragens) };
   return { ...parcelas, total: arredondar2(parcelas.chapas + parcelas.fitas + parcelas.ferragens) };

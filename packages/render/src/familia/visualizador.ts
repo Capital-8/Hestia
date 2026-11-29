@@ -1,24 +1,13 @@
 import { malhaDasPecas, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { liberarAuxiliarLuz, montarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
-import {
-  deslocamentoDeExplosao,
-  distanciaDeEnquadramento,
-  esferaDeEnquadramento,
-  geometriaDaMalha,
-  pecaVisivel,
-  type NivelDetalhe3d,
-} from './logica.ts';
-import { marcadoresVisiveis } from './usinagensMarcadores.ts';
-import type {
-  CliqueFace3D,
-  CliqueVao3D,
-  HoverVao3D,
-  ModoInteracao3DFamilia,
-  VaoResolvido,
-} from './tiposVisualizador.ts';
+import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
+import { deslocamentoDeExplosao, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
+import type { CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, VaoResolvido } from './tiposVisualizador.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
+import { conjuntoDoRealce } from './realceGrupo.ts';
+import { AlcasPeca, type AlvoAlcasPeca, type IdAlcaPeca } from './alcasPeca.ts';
+import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
 
 /*
  * Visualizador 3D da família (three.js). FICHA E3-visual. Não tem teste de unidade (precisa de WebGL): o
@@ -38,15 +27,17 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { DIRECOES_DE_VISTA, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, type PecaNaCena } from './visualizadorPecas.ts';
+import { aplicarSelecaoNasVisuais, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
   private readonly materiais: Readonly<Record<string, string>>;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
+  private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
   private readonly controles: OrbitControls;
+  private readonly gizmoAninhado: GizmoAninhado;
+  private readonly alcasPeca: AlcasPeca;
   private readonly raiz = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
   private readonly geoDisco = new THREE.CylinderGeometry(1, 1, 1, 24);
@@ -60,7 +51,7 @@ export class VisualizadorFamilia {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
-  private readonly ouvintes = new Set<(indice: number | null) => void>();
+  private readonly ouvintes = new Set<(indice: number | null, somar: boolean) => void>();
   private readonly ouvintesPassarVao = new Set<(hover: HoverVao3D | null) => void>();
   private readonly ouvintesClicarVao = new Set<(clique: CliqueVao3D) => void>();
   private readonly ouvintesClicarFace = new Set<(clique: CliqueFace3D) => void>();
@@ -71,6 +62,9 @@ export class VisualizadorFamilia {
   private pecas: readonly PecaResolvida[] = [];
   private esfera: { centro: [number, number, number]; raio: number } = { centro: [0, 0, 0], raio: 1 };
   private selecionada: number | null = null;
+  /** Peças realçadas como grupo (módulo aninhado selecionado), além da `selecionada`. */
+  private grupoRealce: ReadonlySet<number> = new Set();
+  private alertaPecas: ReadonlySet<number> = new Set();
   private modoInteracao: ModoInteracao3DFamilia = 'selecionar';
   private fatorExplosao = 0;
   private opacidade = 1;
@@ -85,14 +79,16 @@ export class VisualizadorFamilia {
   constructor(canvas: HTMLCanvasElement, opcoes: OpcoesVisualizador = {}) {
     this.canvas = canvas;
     this.materiais = opcoes.materiais ?? {};
+    this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
+    this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.localClippingEnabled = true;
     const pixelRatio = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(pixelRatio);
 
-    this.camera.up.set(0, 0, 1);
-    this.controles = new OrbitControls(this.camera, canvas);
+    this.cameraVista.up.set(0, 0, 1);
+    this.controles = new OrbitControls(this.cameraVista, canvas);
     this.controles.enableDamping = false;
     this.controles.addEventListener('change', this.aoMudarControles);
 
@@ -155,8 +151,21 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
-  /** `cb` recebe o índice da peça clicada (clique sem arrasto) ou `null` ao clicar no vazio. Devolve a função que cancela. */
-  aoSelecionar(cb: (indice: number | null) => void): () => void {
+  /** Realça um grupo de peças (índices da lista de `definirPecas`) com o mesmo aspecto da seleção; peças ocultas não entram. `[]` limpa. */
+  /** Alerta de geometria: peças em vermelho no 3D (índices de `definirPecas`). */
+  definirAlertaPecas(indices: readonly number[]): void {
+    if (!this.destruido) { this.alertaPecas = conjuntoDoRealce(indices, this.visuais.length); this.aplicarSelecao(); }
+  }
+
+  definirRealceGrupo(indices: readonly number[]): void {
+    if (this.destruido) return;
+    this.grupoRealce = conjuntoDoRealce(indices, this.visuais.length);
+    this.aplicarSelecao();
+    this.agendarDesenho();
+  }
+
+  /** `cb` recebe o índice da peça clicada (clique sem arrasto) ou `null` ao clicar no vazio, e `somar` (Shift ou Ctrl/Cmd no clique). Devolve a função que cancela. */
+  aoSelecionar(cb: (indice: number | null, somar: boolean) => void): () => void {
     this.ouvintes.add(cb);
     return () => {
       this.ouvintes.delete(cb);
@@ -177,15 +186,7 @@ export class VisualizadorFamilia {
   /** Define o auxiliar 3D da fonte de luz da família (cone/forma/raio) ou `null` para removê-lo. Só do editor. */
   definirAuxiliarLuz(dados: DadosAuxiliarLuz | null): void {
     if (this.destruido) return;
-    if (this.auxiliarLuz !== null) {
-      this.raiz.remove(this.auxiliarLuz);
-      liberarAuxiliarLuz(this.auxiliarLuz);
-      this.auxiliarLuz = null;
-    }
-    if (dados !== null) {
-      this.auxiliarLuz = montarAuxiliarLuz(dados);
-      this.raiz.add(this.auxiliarLuz);
-    }
+    this.auxiliarLuz = trocarAuxiliarLuz(this.raiz, this.auxiliarLuz, dados);
     this.agendarDesenho();
   }
 
@@ -202,10 +203,13 @@ export class VisualizadorFamilia {
   }
 
   /** Define se `porta` no 3D aplica no módulo inteiro (cobrindo divisórias) ou só no sub-vão clicado. */
-  definirAlvoPorta(alvo: 'inteiro' | 'vao'): void {
-    if (this.destruido) return;
-    this.vaosOverlay.definirAlvoPorta(alvo);
-  }
+  definirAlvoPorta(alvo: 'inteiro' | 'vao'): void { if (!this.destruido) this.vaosOverlay.definirAlvoPorta(alvo); }
+
+  /** Grade de frentes (mm) do modo Frente no 3D; usada para desenhar a frente fantasma. */
+  definirGradeFrentes(grade: { xs: number[]; zs: number[] } | null): void { if (!this.destruido) this.vaosOverlay.definirGradeFrentes(grade); }
+
+  /** Vãos marcados no modo Frente (ids na ordem da marcação): realce azul de cada um e a frente que os cobre. */
+  definirVaosMarcados(ids: readonly string[]): void { if (!this.destruido) { this.vaosOverlay.definirVaosMarcados(ids); this.agendarDesenho(); } }
 
   /** Realça o vão com `vaoId` (ou limpa o destaque quando `null`). */
   selecionarVao(vaoId: string | null): void {
@@ -250,16 +254,55 @@ export class VisualizadorFamilia {
   /** Opacidade 0.1..1 das peças sólidas (1 = opaco). */
   definirOpacidade(opacidade: number): void {
     if (this.destruido) return;
-    const valor = Number.isFinite(opacidade) ? opacidade : 1;
-    this.opacidade = Math.max(0.1, Math.min(1, valor));
-    for (const visual of this.visuais) {
-      if (visual.peca.vazio) continue;
-      visual.material.opacity = this.opacidade;
-      visual.material.transparent = this.opacidade < 1;
-      visual.material.depthWrite = this.opacidade >= 1;
-      visual.material.needsUpdate = true;
-    }
+    this.opacidade = Math.max(0.1, Math.min(1, Number.isFinite(opacidade) ? opacidade : 1));
+    aplicarOpacidadeNasPecas(this.visuais, this.opacidade);
     this.agendarDesenho();
+  }
+
+  /** Gizmo de mover do módulo aninhado (só modo mover); `null` oculta. Não inicia arrasto: quem decide é a web. */
+  definirGizmoAninhado(alvo: AlvoComponente3D | null): void { this.gizmoAninhado.definirAlvo(alvo); }
+  /** Id da alça de mover sob o pixel (CSS), ou null. Não altera nada. */
+  pickGizmo(clientX: number, clientY: number): string | null { return this.gizmoAninhado.pick(clientX, clientY); }
+  /** Realça a alça de mover sob o pixel (ou tira o realce). */
+  hoverGizmo(clientX: number, clientY: number): void { this.gizmoAninhado.hover(clientX, clientY); }
+  /** NDC da câmera desta vista para o pixel (CSS). */
+  ndcDoPonteiro(clientX: number, clientY: number): { x: number; y: number } { return this.gizmoAninhado.ndc(clientX, clientY); }
+  camera(): THREE.Camera { return this.cameraVista; }
+  /** Liga/desliga o controle de órbita (desligado durante o arrasto do gizmo). */
+  bloquearOrbita(bloquear: boolean): void { this.controles.enabled = !bloquear; }
+  /** Preview do arrasto: soma `dM` (m) aos meshes de `indices` e ao gizmo. Não grava nada. */
+  transladarGrupoPreview(indices: readonly number[], dM: [number, number, number]): void { this.gizmoAninhado.transladar(indices, dM, (i) => this.visuais[i]?.mesh); }
+  /** Repõe a posição normal (explosão atual) dos meshes e do gizmo. */
+  limparPreview(): void { this.definirExplodir(this.fatorExplosao); this.gizmoAninhado.limparDeslocamento(); }
+  /** Guias do encaixe do arrasto (m) sobre a caixa; `caixa` null ou lista vazia escondem. */
+  definirGuiasEncaixe(guias: readonly GuiaVisual[], caixa: CaixaVisual | null): void { this.gizmoAninhado.definirGuiasEncaixe(guias, caixa); }
+
+  /** Alças de redimensionar da peça selecionada (caixa em metros); `null` esconde. Não inicia arrasto: quem decide é a web. */
+  definirAlcasPeca(alvo: AlvoAlcasPeca | null): void { this.alcasPeca.definirAlvo(alvo); }
+  /** Id da alça da peça sob o pixel (CSS), ou null. Não altera nada. */
+  pickAlcaPeca(clientX: number, clientY: number): IdAlcaPeca | null { return this.alcasPeca.pick(clientX, clientY); }
+  /** Realça a alça da peça sob o pixel e devolve o id dela. */
+  hoverAlcaPeca(clientX: number, clientY: number): IdAlcaPeca | null { return this.alcasPeca.hover(clientX, clientY); }
+  /** Realça a alça `id` (ou nenhuma). */
+  realcarAlcaPeca(id: IdAlcaPeca | null): void { this.alcasPeca.definirRealce(id); }
+  /** Prévia do arrasto de uma face: estica a peça `indice` no `eixo` para [`minM`, `maxM`] (m), face oposta fixa. Só visual. */
+  previewFacePeca(indice: number, eixo: 0 | 1 | 2, minM: number, maxM: number): void {
+    const visual = this.visuais[indice];
+    if (this.destruido || visual === undefined) return;
+    previewFaceDaPeca(visual.mesh, visual.peca, eixo, minM, maxM, deslocamentoDeExplosao(visual.peca, this.fatorExplosao, this.esfera.centro));
+    this.agendarDesenho();
+  }
+  /** Prévia do arrasto de mover: soma `dM` (m) à posição do mesh da peça `indice`. */
+  previewMoverPeca(indice: number, dM: [number, number, number]): void {
+    const visual = this.visuais[indice];
+    if (this.destruido || visual === undefined) return;
+    visual.mesh.position.fromArray(deslocamentoDeExplosao(visual.peca, this.fatorExplosao, this.esfera.centro)).add(new THREE.Vector3(...dM));
+    this.agendarDesenho();
+  }
+  /** Volta escala e posição normais dos meshes (fim ou cancelamento de uma prévia de peça). */
+  limparPreviewPeca(): void {
+    for (const v of this.visuais) v.mesh.scale.set(1, 1, 1);
+    this.definirExplodir(this.fatorExplosao);
   }
 
   definirDetalhe(detalhe: NivelDetalhe3d, portas: boolean): void {
@@ -274,26 +317,14 @@ export class VisualizadorFamilia {
   definirCorte(corte: CortePlano): void {
     if (this.destruido) return;
     this.renderer.localClippingEnabled = true;
-    if (!corte.ativo) {
-      this.renderer.clippingPlanes = [];
-    } else {
-      const normal = new THREE.Vector3(corte.eixo === 'x' ? -1 : 0, corte.eixo === 'y' ? -1 : 0, corte.eixo === 'z' ? -1 : 0);
-      this.renderer.clippingPlanes = [new THREE.Plane(normal, corte.posicao)];
-    }
+    this.renderer.clippingPlanes = planosDeCorte(corte);
     this.agendarDesenho();
   }
 
   /** Vistas rápidas: 'iso' (3/4 frontal), 'frente', 'lateral', 'planta'. Enquadra a esfera das peças. */
   vista(nome: 'iso' | 'frente' | 'lateral' | 'planta'): void {
     if (this.destruido) return;
-    const [x, y, z] = this.esfera.centro;
-    const centro = new THREE.Vector3(x, y, z);
-    const direcao = DIRECOES_DE_VISTA[nome];
-    const distancia = distanciaDeEnquadramento(this.esfera.raio, this.camera.fov, this.camera.aspect);
-    this.camera.up.set(0, nome === 'planta' ? 1 : 0, nome === 'planta' ? 0 : 1);
-    this.camera.position.copy(centro).addScaledVector(direcao, distancia);
-    this.camera.lookAt(centro);
-    this.camera.updateMatrixWorld();
+    const centro = posicionarVista(this.cameraVista, this.esfera, nome);
     this.controles.target.copy(centro);
     this.controles.update();
     this.agendarDesenho();
@@ -304,8 +335,8 @@ export class VisualizadorFamilia {
     const l = Math.max(1, Math.floor(largura));
     const a = Math.max(1, Math.floor(altura));
     this.renderer.setSize(l, a);
-    this.camera.aspect = l / a;
-    this.camera.updateProjectionMatrix();
+    this.cameraVista.aspect = l / a;
+    this.cameraVista.updateProjectionMatrix();
     this.agendarDesenho();
   }
 
@@ -324,14 +355,12 @@ export class VisualizadorFamilia {
     this.canvas.removeEventListener('pointercancel', this.aoPointerCancel);
     this.controles.removeEventListener('change', this.aoMudarControles);
     this.controles.dispose();
+    this.gizmoAninhado.destruir();
+    this.alcasPeca.destruir();
     this.limparPecas();
     this.vaosOverlay.destruir();
     this.raiz.remove(this.vaosOverlay.grupo);
-    if (this.auxiliarLuz !== null) {
-      this.raiz.remove(this.auxiliarLuz);
-      liberarAuxiliarLuz(this.auxiliarLuz);
-      this.auxiliarLuz = null;
-    }
+    this.auxiliarLuz = trocarAuxiliarLuz(this.raiz, this.auxiliarLuz, null);
     this.geoDisco.dispose();
     this.geoCaixa.dispose();
     this.matMarcador.dispose();
@@ -358,13 +387,7 @@ export class VisualizadorFamilia {
 
   /** Liga/desliga as arestas azuis e o brilho conforme a peça selecionada; marcadores somem no detalhe grosso (menos na selecionada). */
   private aplicarSelecao(): void {
-    this.visuais.forEach((visual, indice) => {
-      const ativa = indice === this.selecionada;
-      visual.arestas.visible = ativa && visual.mesh.visible;
-      visual.material.emissive.setHex(ativa ? 0x0e2a4a : 0x000000);
-      visual.material.emissiveIntensity = ativa ? 0.5 : 0;
-      for (const marcador of visual.marcadores) marcador.visible = marcadoresVisiveis(this.detalhe, ativa);
-    });
+    aplicarSelecaoNasVisuais(this.visuais, { selecionada: this.selecionada, grupo: this.grupoRealce, alerta: this.alertaPecas, detalhe: this.detalhe });
   }
 
   /** Prepara o raycaster a partir da posição do ponteiro em coordenadas CSS; devolve falso se o canvas não tem área. */
@@ -375,7 +398,7 @@ export class VisualizadorFamilia {
       ((clientX - retangulo.left) / retangulo.width) * 2 - 1,
       -((clientY - retangulo.top) / retangulo.height) * 2 + 1,
     );
-    this.raycaster.setFromCamera(ndc, this.camera);
+    this.raycaster.setFromCamera(ndc, this.cameraVista);
     return true;
   }
 
@@ -405,11 +428,13 @@ export class VisualizadorFamilia {
     this.quadro = requestAnimationFrame(() => {
       this.quadro = null;
       if (this.destruido) return;
-      this.renderer.render(this.cena, this.camera);
+      this.renderer.render(this.cena, this.cameraVista);
     });
   }
 
   private readonly aoMudarControles = (): void => {
+    this.gizmoAninhado.atualizar();
+    this.alcasPeca.atualizar();
     this.agendarDesenho();
   };
 
@@ -463,7 +488,8 @@ export class VisualizadorFamilia {
     if (this.modoInteracao === 'selecionar') {
       const indice = this.pecaSob(evento.clientX, evento.clientY);
       this.selecionar(indice);
-      for (const cb of Array.from(this.ouvintes)) cb(indice);
+      const somar = evento.shiftKey || evento.ctrlKey || evento.metaKey;
+      for (const cb of Array.from(this.ouvintes)) cb(indice, somar);
       if (indice === null && this.prepararRaycaster(evento.clientX, evento.clientY)) {
         const clique = this.vaosOverlay.clicarVao(this.raycaster, evento.clientX, evento.clientY);
         this.selecionarVao(clique?.vaoId ?? null);
@@ -477,8 +503,9 @@ export class VisualizadorFamilia {
     if (!this.prepararRaycaster(evento.clientX, evento.clientY)) return;
     const clique = this.vaosOverlay.clicarVao(this.raycaster, evento.clientX, evento.clientY);
     if (clique !== null) {
-      this.selecionarVao(clique.vaoId);
-      this.notificarClicarVao(clique);
+      // No modo Frente a marcação (vaosOverlay) é o realce: o vão clicado não vira "selecionado" por cima dela.
+      this.selecionarVao(this.modoInteracao === 'frente' ? null : clique.vaoId);
+      this.notificarClicarVao({ ...clique, alt: evento.altKey });
     }
   };
 

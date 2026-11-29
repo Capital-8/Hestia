@@ -47,7 +47,7 @@ const props = (over: Partial<RenderPanelProps> = {}): RenderPanelProps => ({
   session: { ...DEFAULT_PANEL_SESSION },
   status: { state: 'preview', backend: 'ready', message: '' },
   capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
-  ui: { ...DEFAULT_PANEL_UI, advanced: true, openSections: ['atmosphere'] },
+  ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'sky', openSections: ['atmosphere'] },
   onProject: vi.fn(),
   onSession: vi.fn(),
   onPreview: vi.fn(),
@@ -243,13 +243,13 @@ describe('W20b — restaurar e contagem', () => {
 });
 
 describe('W20b — markup da seção', () => {
-  it('a seção fica habilitada depois de Câmera, antes de Iluminação', () => {
+  it('a seção fica habilitada na aba Céu, depois do Sol e antes das Sombras', () => {
     const markup = html();
     const chunk = sectionOf(markup, 'atmosphere');
     expect(chunk).toContain('data-enabled="true"');
     expect(chunk).toContain('Céu e atmosfera');
     expect(chunk).toContain('nuvens 40 % · vento 30 % · névoa 0 %');
-    const ordem = ['camera', 'atmosphere', 'lighting', 'textures'].map((id) => markup.indexOf(`data-section="${id}"`));
+    const ordem = ['sun', 'atmosphere', 'shadows', 'ground'].map((id) => markup.indexOf(`data-section="${id}"`));
     expect(ordem.every((posicao) => posicao >= 0)).toBe(true);
     expect([...ordem].sort((a, b) => a - b)).toEqual(ordem);
   });
@@ -298,7 +298,7 @@ describe('W20b — markup da seção', () => {
   });
 
   it('o interruptor de clima automático aparece no Básico e reflete o valor do projeto', () => {
-    const basico = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: false, openSections: ['atmosphere'] } }), 'atmosphere');
+    const basico = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: false, activeTab: 'sky', openSections: ['atmosphere'] } }), 'atmosphere');
     expect(basico).toMatch(/id="rp-sky-cloud-auto"[^>]*type="checkbox"/);
     expect(basico).not.toMatch(/id="rp-sky-cloud-auto"[^>]*checked/);
 
@@ -327,7 +327,7 @@ describe('W20b — markup da seção', () => {
   });
 
   it('Básico esconde geometria das nuvens e a névoa; Avançado revela', () => {
-    const basico = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: false, openSections: ['atmosphere'] } }), 'atmosphere');
+    const basico = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: false, activeTab: 'sky', openSections: ['atmosphere'] } }), 'atmosphere');
     for (const id of ['rp-sky-cloud-base-height', 'rp-sky-cloud-offset-x', 'rp-sky-fog-density', 'rp-sky-fog-steps']) {
       expect(basico).not.toContain(id);
     }

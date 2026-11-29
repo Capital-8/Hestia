@@ -1,0 +1,191 @@
+name: build-componentes
+
+# Compila o ffmpeg 7.1 LGPL para macOS (arm64 e x86_64) a partir da fonte oficial, verifica a licença e as
+# dependências e empacota `hestia-ffmpeg-7.1-lgpl-macos-<arch>.tar.gz` com ORIGEM.txt (configuração de build e
+# oferta de fonte). Só módulos LGPL: sem --enable-gpl, sem --enable-nonfree e sem x264 (GPL). O H.264 vem do
+# encoder nativo `h264_videotoolbox` do macOS.
+# Quando publicar (tag `ffmpeg-v*`, ou execução manual com `publicar`), anexa os pacotes e o código-fonte ao release.
+# O SHA-256 impresso no resumo do job é o que vai no registro (optional_components.rs e optionalComponents.ts).
+
+on:
+  push:
+    tags:
+      - "ffmpeg-v*"
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Anexar os pacotes ao release da tag escolhida (a tag precisa ser ffmpeg-v*)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  FFMPEG_VERSAO: "7.1"
+  FFMPEG_FONTE_URL: "https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz"
+  # SHA-256 da fonte oficial ffmpeg-7.1.tar.xz (conferido no download de ffmpeg.org; assinatura .asc disponível ao lado).
+  FFMPEG_FONTE_SHA256: "40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6"
+
+jobs:
+  ffmpeg-macos:
+    name: ffmpeg LGPL macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      # max-parallel: 1 porque os dois jobs publicam no mesmo release (evita corrida na criação).
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+            configure_arch: aarch64
+          # Intel: o runner macos-15-intel pode sair de uso; se faltar, usar cross-compilação em arm64 (-arch x86_64).
+          - arch: x86_64
+            runner: macos-15-intel
+            configure_arch: x86_64
+    steps:
+      - name: Instalar nasm (módulos x86 do ffmpeg)
+        if: matrix.arch == 'x86_64'
+        run: brew install nasm
+
+      - name: Baixar e conferir a fonte oficial do ffmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o ffmpeg-fonte.tar.xz "$FFMPEG_FONTE_URL"
+          echo "$FFMPEG_FONTE_SHA256  ffmpeg-fonte.tar.xz" | shasum -a 256 -c -
+          tar -xJf ffmpeg-fonte.tar.xz
+          mv "ffmpeg-${FFMPEG_VERSAO}" fonte
+
+      - name: Configurar (somente LGPL)
+        working-directory: fonte
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./configure \
+            --prefix="$RUNNER_TEMP/ffmpeg-prefix" \
+            --arch=${{ matrix.configure_arch }} \
+            --enable-version3 \
+            --disable-gpl \
+            --disable-nonfree \
+            --disable-autodetect \
+            --enable-videotoolbox \
+            --enable-ffmpeg \
+            --disable-ffplay \
+            --disable-ffprobe \
+            --disable-doc \
+            --disable-debug \
+            --disable-shared \
+            --enable-static
+
+      - name: Compilar o binário ffmpeg
+        working-directory: fonte
+        run: make -j"$(sysctl -n hw.ncpu)" ffmpeg
+
+      - name: Conferir licença, encoder e dependências
+        working-directory: fonte
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./ffmpeg -hide_banner -version > versao.txt
+          # 1) Configuração sem GPL/nonfree e com LGPL v3.
+          if grep -q -- "--enable-gpl" versao.txt || grep -q -- "--enable-nonfree" versao.txt; then
+            echo "::error::build com --enable-gpl ou --enable-nonfree: não pode ser distribuído como LGPL"
+            exit 1
+          fi
+          grep -q -- "--enable-version3" versao.txt || { echo "::error::build sem --enable-version3"; exit 1; }
+          ./ffmpeg -hide_banner -L > licenca.txt
+          grep -q "Lesser General Public License" licenca.txt || { echo "::error::licença do build não é LGPL"; exit 1; }
+          # 2) Encoder H.264 nativo do macOS presente; x264/x265 ausentes.
+          ./ffmpeg -hide_banner -encoders > encoders.txt
+          grep -q "h264_videotoolbox" encoders.txt || { echo "::error::h264_videotoolbox ausente"; exit 1; }
+          if grep -qE "libx264|libx265" encoders.txt; then
+            echo "::error::encoder GPL (x264/x265) presente no build"
+            exit 1
+          fi
+          # 3) Só bibliotecas do sistema (estático).
+          otool -L ./ffmpeg | tail -n +2 | awk '{print $1}' > libs.txt
+          if grep -vE '^(/usr/lib/|/System/Library/)' libs.txt; then
+            echo "::error::ffmpeg depende de bibliotecas fora do sistema (ver acima)"
+            exit 1
+          fi
+          # 4) Smoke test: codifica 1 s de vídeo com o encoder do macOS.
+          ./ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=640x360:rate=30 -t 1 \
+            -c:v h264_videotoolbox -allow_sw 1 -q:v 65 -pix_fmt yuv420p -movflags +faststart teste.mp4
+          test -s teste.mp4
+
+      - name: Empacotar (binário, licença e ORIGEM)
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/pacote"
+          rm -rf "$pkg"; mkdir -p "$pkg"
+          cp fonte/ffmpeg "$pkg/ffmpeg"
+          strip -x "$pkg/ffmpeg"
+          {
+            cat fonte/COPYING.LGPLv3
+            echo; echo "================ GNU General Public License v3 (referenciada pela LGPL v3) ================"; echo
+            cat fonte/COPYING.GPLv3
+          } > "$pkg/LICENSE.txt"
+          {
+            echo "Hestia - componente opcional FFmpeg ${FFMPEG_VERSAO} LGPL (macOS ${ARCH})"
+            echo
+            echo "Licenca: LGPL-3.0-or-later (texto em LICENSE.txt)."
+            echo "Build: somente modulos LGPL (--enable-version3 --disable-gpl --disable-nonfree), sem x264/x265."
+            echo "Encoder H.264: h264_videotoolbox (nativo do macOS)."
+            echo "Linkagem: estatica para as bibliotecas do ffmpeg; so dependencias do sistema macOS."
+            echo "Fonte oficial: ${FFMPEG_FONTE_URL}"
+            echo "SHA-256 da fonte: ${FFMPEG_FONTE_SHA256}"
+            echo "Codigo-fonte correspondente: ffmpeg-${FFMPEG_VERSAO}.tar.xz anexado ao release desta tag"
+            echo "e disponivel em https://ffmpeg.org/releases/ (commits em https://git.ffmpeg.org/ffmpeg.git)."
+            echo
+            echo "Configuracao de build (ffmpeg -version):"
+            cat fonte/versao.txt
+          } > "$pkg/ORIGEM.txt"
+          out="$RUNNER_TEMP/hestia-ffmpeg-${FFMPEG_VERSAO}-lgpl-macos-${ARCH}.tar.gz"
+          (cd "$pkg" && COPYFILE_DISABLE=1 tar --uid 0 --gid 0 -czf "$out" ffmpeg LICENSE.txt ORIGEM.txt)
+          (cd "$RUNNER_TEMP" && shasum -a 256 "$(basename "$out")" > "$out.sha256")
+          mkdir -p "$GITHUB_WORKSPACE/pacotes"
+          cp "$out" "$out.sha256" "$GITHUB_WORKSPACE/pacotes/"
+          {
+            echo "### ffmpeg LGPL macOS ${ARCH}"
+            echo
+            echo "SHA-256 (preencher no registro): \`$(cut -d' ' -f1 "$out.sha256")\`"
+            echo "Tamanho: $(stat -f %z "$out") bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar pacote como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: hestia-ffmpeg-${{ env.FFMPEG_VERSAO }}-lgpl-macos-${{ matrix.arch }}
+          path: pacotes/
+          if-no-files-found: error
+
+      - name: Publicar no release da tag
+        if: startsWith(github.ref, 'refs/tags/ffmpeg-v') || (github.event_name == 'workflow_dispatch' && inputs.publicar)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^ffmpeg-v[0-9.]+$ ]]; then
+            echo "::error::publicar exige uma tag ffmpeg-vX.Y (ref atual: '$TAG')"
+            exit 1
+          fi
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" \
+            --title "Componentes Hestia: FFmpeg ${FFMPEG_VERSAO} LGPL" \
+            --notes "Componente opcional de codificação de vídeo (FFmpeg ${FFMPEG_VERSAO}, LGPL-3.0-or-later). Fonte oficial e configuração de build em ORIGEM.txt de cada pacote."
+          gh release upload "$TAG" "$GITHUB_WORKSPACE"/pacotes/* --clobber
+          # Oferta de fonte LGPL: o código-fonte correspondente acompanha o release (só pelo job arm64, para não repetir).
+          if [[ "$ARCH" == "arm64" ]]; then
+            cp "$GITHUB_WORKSPACE/ffmpeg-fonte.tar.xz" "$RUNNER_TEMP/ffmpeg-${FFMPEG_VERSAO}.tar.xz"
+            gh release upload "$TAG" "$RUNNER_TEMP/ffmpeg-${FFMPEG_VERSAO}.tar.xz" --clobber
+          fi

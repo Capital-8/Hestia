@@ -11,7 +11,7 @@ describe('planta: símbolo em arco inclinado', () => {
     base.wallTypes.wt_t = { ...base.wallTypes.wt_alv14!, id: 'wt_t', name: 'T', code: 'T', layers: [camada] };
     const s = new ProjectStore(base);
     s.exec({ type: 'addWall', wall: makeWall({ id: 'w', typeId: 'wt_t', levelId: 'lv_0', height: 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, sag: 1.5, tilt: 15 }) as Wall });
-    s.exec({ type: 'addOpening', opening: { id: 'o', kind: 'door', typeId: 'ot_p80', hostId: 'w', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening });
+    s.exec({ type: 'addOpening', opening: { id: 'o', kind: 'door', typeId: 'ot_p80', hostId: 'w', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening, legado: true });
     const p = s.project;
     const f = levelFrames(p, 'lv_0').find((x) => x.wall.id === 'w')!;
     const g = openingGeometry(p, p.elements.o as Opening, f);

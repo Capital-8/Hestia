@@ -1,3 +1,4 @@
+import './polygonClippingLimites.ts';
 import polygonClipping from 'polygon-clipping';
 import * as ClipperLib from 'clipper-lib';
 import { instalarClipperRapido } from './clipperRapido.ts';
@@ -139,17 +140,44 @@ export function union(...ms: MultiPolygon[]): MultiPolygon {
   );
 }
 
+/** Área mínima (m²) a mais no Clipper para trocar o resultado: 1 cm², abaixo do que se vê e acima do ruído de 1 µm. */
+const CONFERE_PERDA_MIN = 1e-4;
+/** Ruído do arredondamento de 1 µm nas bordas: a área que dois planos exatos podem divergir é ~ perímetro × 1 µm. */
+const CONFERE_RUIDO_POR_METRO = 2e-6;
+
+const perimetroDe = (m: MultiPolygon): number =>
+  m.reduce((s, p) => s + p.reduce((t, r) => t + r.reduce((u, v, i) => u + Math.hypot(v.x - r[(i + 1) % r.length]!.x, v.y - r[(i + 1) % r.length]!.y), 0), 0), 0);
+
+/**
+ * O polygon-clipping, em aglomerados de polígonos finos quase coincidentes, às vezes perde área sem lançar: devolve
+ * vazio, ou descarta fatias do resultado (medido: 0,13 m² virando 0 numa camada de parede; 0,2143 m² virando 0,2106).
+ * Ele nunca ganha área indevida, então basta conferir contra o Clipper (inteiro, não perde área): se o Clipper acha
+ * bem mais área que o polygon-clipping, vale o dele. O Clipper custa milissegundos na escala do motor.
+ */
+function conferirDiferenca(a: MultiPolygon, subs: MultiPolygon[], out: MultiPolygon): MultiPolygon {
+  // Com furos (ou polígonos sobrepostos no minuendo) o Clipper, de regra não nula, e o polygon-clipping interpretam o
+  // minuendo de modos diferentes (medido: o Clipper devolvia um furo do piso como se fosse área restante): só se confere
+  // o caso sem furos, o das camadas finas de parede.
+  if (a.some((p) => p.length !== 1)) return out;
+  const areaA = multiArea(a);
+  const areaOut = multiArea(out);
+  if (areaA <= areaOut) return out;
+  const alt = subs.reduce((acc, m) => clipperBinary(acc, m, ClipperLib.ClipType.ctDifference), a);
+  return multiArea(alt) > areaOut + CONFERE_PERDA_MIN + CONFERE_RUIDO_POR_METRO * perimetroDe(a) ? alt : out;
+}
+
 export function difference(a: MultiPolygon, ...bs: MultiPolygon[]): MultiPolygon {
   if (a.length === 0) return [];
   const subs = bs.filter((m) => m.length > 0);
   if (subs.length === 0) return a;
   const pcs = [toPc(a), ...subs.map(toPc)];
-  return robust(
+  const out = robust(
     'difference',
     pcs,
     () => polygonClipping.difference(pcs[0]!, ...pcs.slice(1)),
     () => differenceClipper(a, ...subs),
   );
+  return conferirDiferenca(a, subs, out);
 }
 
 export function intersection(a: MultiPolygon, b: MultiPolygon): MultiPolygon {

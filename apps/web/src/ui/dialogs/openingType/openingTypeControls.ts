@@ -1,4 +1,4 @@
-import { HARDWARE_DEFAULTS, OPENING_SPAN_GAP_DEFAULTS, formatQuantity, openingSpanGap, type OpeningGlassKind, type OpeningType, type ResolvedUnits } from '@hestia/model';
+import { HARDWARE_DEFAULTS, OPENING_SPAN_GAP_DEFAULTS, SETTING_CLEARANCE_DEFAULTS, formatQuantity, openingSpanGap, type OpeningGlassKind, type OpeningSettingSystem, type OpeningType, type ResolvedUnits } from '@hestia/model';
 import type { Dict } from '../../../editor/i18n.ts';
 import { withOpeningField } from './openingTypeFields.ts';
 
@@ -20,6 +20,25 @@ export const setHinges = (t: OpeningType, quantidade: number): OpeningType => fe
 /** Folga do vão (m) de um eixo ('w' ou 'h'); o outro eixo mantém o valor efetivo. Igual ao padrão NBR 15930-2 tira o campo. */
 export function setSpanGap(t: OpeningType, eixo: 'w' | 'h', metros: number): OpeningType {
   return withOpeningField(t, 'spanGap', { ...openingSpanGap(t), [eixo]: arredondaMetros(metros) }, OPENING_SPAN_GAP_DEFAULTS);
+}
+
+/** Sistema de assentamento: vazio tira o campo (sem sistema, a folga é zero, como antes). */
+export function setSettingSystem(t: OpeningType, sistema: OpeningSettingSystem | ''): OpeningType {
+  const next: OpeningType = { ...t };
+  delete next.settingSystem;
+  return sistema === '' ? next : { ...next, settingSystem: sistema };
+}
+
+/**
+ * Folga de assentamento por lado (m). Igual ao padrão do sistema (zero sem sistema) tira o campo, que volta ao padrão por
+ * leitura; outro valor grava no tipo.
+ */
+export function setSettingClearance(t: OpeningType, metros: number): OpeningType {
+  const valor = arredondaMetros(Math.max(0, metros));
+  const next: OpeningType = { ...t };
+  delete next.settingClearance;
+  const padrao = t.settingSystem === undefined ? 0 : SETTING_CLEARANCE_DEFAULTS[t.settingSystem];
+  return valor === padrao ? next : { ...next, settingClearance: valor };
 }
 
 /** Recuo do batente (m): zero tira o campo, que volta ao padrão por leitura (0). Preserva a âncora. */

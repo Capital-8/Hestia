@@ -6,7 +6,9 @@ import { Arrasto3D, type ResultadoMover3D } from '../../editor/arrasto3d.ts';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { opcoesDeEncaixeAtuais } from '../../editor/encaixeComponente.ts';
-import { pontoNoPlanoHorizontal } from './planoHorizontal.ts';
+import { ndcDoPonto, pontoNoPlanoHorizontal } from './planoHorizontal.ts';
+
+export { ndcDoPonto } from './planoHorizontal.ts';
 
 /** Arrasto de componente armado no `down` da vista 3D. */
 export interface ArrastoComponente3D {
@@ -29,11 +31,6 @@ export interface ArmarArrasto3DArgs {
   selecao: readonly Id[];
   /** Altura (m, mundo) do ponto clicado no móvel; evita saltos em móveis altos ao olhar de frente. */
   alturaClique?: number;
-}
-
-/** Converte o ponto local do canvas (px) no NDC da câmera. */
-export function ndcDoPonto(ponto: { x: number; y: number }, tamanho: { width: number; height: number }): { x: number; y: number } {
-  return { x: (ponto.x / tamanho.width) * 2 - 1, y: 1 - (ponto.y / tamanho.height) * 2 };
 }
 
 /** Ids que o arrasto move: o componente clicado ou todos os membros do conjunto dele, com o clicado primeiro. */

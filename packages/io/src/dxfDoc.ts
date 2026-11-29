@@ -51,10 +51,9 @@ export interface DxfPolylineEntity {
   color?: number;
   /** Largura constante (códigos 40 e 41), em unidades do desenho. */
   width?: number;
-  /**
-   * Elevação (m): com ela a entidade sai como LWPOLYLINE com a elevação no código 38 (as curvas de nível do terreno); sem ela, o POLYLINE 2D de sempre.
-   * Não combina com `width`.
-   */
+  /** Arco do segmento que sai de cada vértice (código 42 do VERTEX, `bulge` = tan(θ/4); 0 = reta; positivo = anti-horário); mesmo tamanho de `points`. */
+  bulges?: readonly number[];
+  /** Elevação (m): sai como LWPOLYLINE com a elevação no código 38 (curvas de nível do terreno); sem ela, POLYLINE 2D. Não combina com `width`. */
   elevation?: number;
 }
 
@@ -385,7 +384,8 @@ export function writeDxf2000(doc: DxfDoc): string {
         rec(40, len(e.width));
         rec(41, len(e.width));
       }
-      for (const p of e.points) {
+      for (let i = 0; i < e.points.length; i++) {
+        const p = e.points[i]!;
         rec(0, 'VERTEX');
         rec(5, h());
         rec(330, modelSpace);
@@ -399,6 +399,7 @@ export function writeDxf2000(doc: DxfDoc): string {
         rec(10, len(p.x));
         rec(20, len(p.y));
         rec(30, len(0));
+        if ((e.bulges?.[i] ?? 0) !== 0) rec(42, fmt(e.bulges![i]!));
         rec(70, 0);
       }
       rec(0, 'SEQEND');

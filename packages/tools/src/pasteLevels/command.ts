@@ -304,7 +304,7 @@ function buildLevel(
     sources.openings.push(o.id);
     hostMap.set(o.id, id);
     const opening: Opening = { ...o, id, hostId };
-    commands.push({ type: 'addOpening', opening });
+    commands.push({ type: 'addOpening', opening, legado: true });
   }
 
   const columnMap = new Map<Id, Id>();

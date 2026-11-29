@@ -1,11 +1,14 @@
-import { BIBLIOTECA_BASE, criarFamiliaCaixaria, exportarFamilias, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
+import { BIBLIOTECA_BASE, criarFamiliaCaixaria, exportarFamilias, modelosDePartida, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
 import { useMemo, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaNovoCartao } from './FamiliaNovoCartao.tsx';
-import { CATEGORIAS, criarCopiaDeFamilia, filtrarFamilias, type CategoriaGaleria } from './familiaNovo.ts';
+import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
+import { CATEGORIAS, criarCopiaDeFamilia, ehModeloDeCaixaria, filtrarFamilias, fonteDaGaleria, type CategoriaGaleria } from './familiaNovo.ts';
+import { novoIdDeCaixaria, usosNoProjeto } from './familiaProjeto.ts';
 import { useFamilia } from './familiaStore.ts';
 import { Janela } from './FamiliaJanela.tsx';
-import { armazenamentoDoNavegador, baixarTexto, lerMeusModelos, lerMeusModelosDoNavegador, mesclarMeusModelos, removerModeloDoNavegador } from './meusModelos.ts';
+import { armazenamentoDoNavegador, baixarTexto, guardarModeloNoNavegador, lerMeusModelos, lerMeusModelosDoNavegador, mesclarMeusModelos, removerModeloDoNavegador } from './meusModelos.ts';
 import './familiaNovo.css';
 
 /** Diálogo "Novo módulo": árvore de categorias, busca e galeria da biblioteca base (mais "Meus modelos"). */
@@ -21,6 +24,7 @@ function contarPorCategoria(familias: readonly Familia[]): Record<CategoriaGaler
     generico: 0,
     iluminacao: 0,
     meus: 0,
+    partida: 0,
   };
   for (const f of familias) contagem[f.categoria] += 1;
   return contagem;
@@ -31,19 +35,24 @@ export function FamiliaNovo(): ReactElement {
   const [busca, setBusca] = useState('');
   const [meus, setMeus] = useState<Familia[]>(() => lerMeusModelosDoNavegador());
   const [sel, setSel] = useState<string | null>(null);
-  const [confirmando, setConfirmando] = useState<string | null>(null);
+  /** Remoção de família em uso no projeto: o primeiro clique no × só troca o rótulo; o segundo apaga. */
+  const [pedido, setPedido] = useState<{ id: string; usados: number } | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
   const { t } = useT();
 
-  const contagem = useMemo(() => ({ ...contarPorCategoria(BIBLIOTECA_BASE), meus: meus.length }), [meus.length]);
-  const fonte = categoria === 'meus' ? meus : BIBLIOTECA_BASE;
+  const partidas = useMemo(() => modelosDePartida(), []);
+  const contagem = useMemo(() => {
+    const c = contarPorCategoria(BIBLIOTECA_BASE);
+    return { ...c, todas: c.todas + partidas.length, marcenaria: c.marcenaria + partidas.length, partida: partidas.length, meus: meus.length };
+  }, [meus.length, partidas.length]);
+  const fonte = useMemo(() => fonteDaGaleria(categoria, BIBLIOTECA_BASE, partidas, meus), [categoria, partidas, meus]);
   const lista = useMemo(() => filtrarFamilias(fonte, categoria, busca), [fonte, categoria, busca]);
   const selecionada = lista.find((f) => f.id === sel) ?? null;
 
   const escolherCategoria = (id: CategoriaGaleria): void => {
     setCategoria(id);
     setSel(null);
-    setConfirmando(null);
+    setPedido(null);
     setAviso(null);
   };
 
@@ -100,6 +109,11 @@ export function FamiliaNovo(): ReactElement {
     const nova = criarCopiaDeFamilia(familia);
     const estado = useFamilia.getState();
     estado.novaFamilia(nova);
+    if (ehModeloDeCaixaria(nova)) {
+      estado.selecionarPeca(null);
+      estado.set({ dialogo: null, modo3d: 'selecionar', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
+      return;
+    }
     estado.selecionarPeca(nova.pecas[0]?.id ?? null);
     estado.set({ dialogo: null });
   };
@@ -107,17 +121,30 @@ export function FamiliaNovo(): ReactElement {
   const criar = (): void => criarFamilia(selecionada);
 
   const criarCaixariaDoZero = (): void => {
-    const nova = criarFamiliaCaixaria({ nome: 'Móvel modulado' });
+    const nova = criarFamiliaCaixaria({ nome: 'Móvel modulado', id: novoIdDeCaixaria() });
     const estado = useFamilia.getState();
     estado.novaFamilia(nova);
     estado.selecionarPeca(null);
     estado.set({ dialogo: null, modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
   };
 
-  const remover = (id: string): void => {
-    setMeus(removerModeloDoNavegador(id));
-    setConfirmando(null);
-    if (sel === id) setSel(null);
+  /** Remove direto de "Meus modelos"; a faixa oferece Desfazer por 8 s (a cópia volta ao fim da lista). */
+  const remover = (familia: Familia): void => {
+    const copia = structuredClone(familia);
+    setMeus(removerModeloDoNavegador(copia.id));
+    setPedido(null);
+    if (sel === copia.id) setSel(null);
+    useAvisoDesfazer.getState().mostrar(`Modelo “${copia.nome}” removido.`, () => setMeus(guardarModeloNoNavegador(copia)), 8000);
+  };
+
+  /** × de "Meus modelos": sem uso no projeto remove na hora; em uso, o primeiro clique pede o segundo no próprio botão. */
+  const pedirRemocao = (familia: Familia): void => {
+    const usados = usosNoProjeto(familia.id);
+    if (usados >= 1 && pedido?.id !== familia.id) {
+      setPedido({ id: familia.id, usados });
+      return;
+    }
+    remover(familia);
   };
 
   return (
@@ -128,7 +155,7 @@ export function FamiliaNovo(): ReactElement {
         <>
           <button type="button" className="fam-bt pri" disabled={selecionada === null} onClick={criar}>Criar</button>
           <button type="button" className="fam-bt" onClick={criarCaixariaDoZero}>Criar caixaria do zero</button>
-          <span className="fam-mut">{selecionada === null ? 'Escolha um modelo da galeria' : `Cópia de “${selecionada.nome}”`}</span>
+          <span className="fam-mut">{selecionada === null ? 'Escolha um modelo da galeria' : (selecionada.id.startsWith('fam_partida_') ? t('famf_partida_dica') : `Cópia de “${selecionada.nome}”`)}</span>
         </>
       }
     >
@@ -140,7 +167,7 @@ export function FamiliaNovo(): ReactElement {
           </li>
           {CATEGORIAS.map((c) => (
             <li key={c.id} className={categoria === c.id ? 'sel' : ''}>
-              <button type="button" onClick={() => escolherCategoria(c.id)}>{c.rotulo} <span className="fam-novo-cont">{contagem[c.id]}</span></button>
+              <button type="button" onClick={() => escolherCategoria(c.id)}>{c.id === 'partida' ? t('famf_cat_partida') : c.rotulo} <span className="fam-novo-cont">{contagem[c.id]}</span></button>
             </li>
           ))}
         </ul>
@@ -167,6 +194,7 @@ export function FamiliaNovo(): ReactElement {
               )}
             </div>
           )}
+          <FamiliaAvisoDesfazer />
           <div className="fam-gal-scroll">
             {lista.length === 0 ? (
               <div className="fam-hint">
@@ -183,12 +211,8 @@ export function FamiliaNovo(): ReactElement {
                     selecionada={f.id === sel}
                     onSelecionar={() => setSel(f.id)}
                     onCriar={() => criarFamilia(f)}
-                    remocao={categoria === 'meus' ? {
-                      confirmando: confirmando === f.id,
-                      onPedir: () => setConfirmando(f.id),
-                      onConfirmar: () => remover(f.id),
-                      onCancelar: () => setConfirmando(null),
-                    } : undefined}
+                    onRemover={categoria === 'meus' ? () => pedirRemocao(f) : undefined}
+                    rotuloRemover={categoria === 'meus' && pedido?.id === f.id ? `Excluir (${pedido.usados} em uso)` : undefined}
                   />
                 ))}
               </div>

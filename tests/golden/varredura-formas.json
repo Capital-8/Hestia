@@ -1,0 +1,3764 @@
+[
+  {
+    "forma": "arco abatido",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006574604,
+        "esperado": 0.006575557
+      },
+      {
+        "removido": 0.065604734,
+        "esperado": 0.065613494
+      },
+      {
+        "removido": 0.452001197,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.063538438,
+        "esperado": 0.063546927
+      },
+      {
+        "removido": 0.006339647,
+        "esperado": 0.006340485
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003669406,
+        "esperado": 0.003669957
+      },
+      {
+        "removido": 0.036615404,
+        "esperado": 0.03662027
+      },
+      {
+        "removido": 0.252271465,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.035462138,
+        "esperado": 0.035466876
+      },
+      {
+        "removido": 0.003538303,
+        "esperado": 0.003538758
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001020535,
+        "esperado": 0.001020686
+      },
+      {
+        "removido": 0.010183444,
+        "esperado": 0.010184802
+      },
+      {
+        "removido": 0.070161499,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.009862696,
+        "esperado": 0.009864021
+      },
+      {
+        "removido": 0.000984069,
+        "esperado": 0.000984197
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001342325,
+        "esperado": 0.001342524
+      },
+      {
+        "removido": 0.01339445,
+        "esperado": 0.013396235
+      },
+      {
+        "removido": 0.092284599,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.012972571,
+        "esperado": 0.012974307
+      },
+      {
+        "removido": 0.001294362,
+        "esperado": 0.00129453
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003054153,
+        "esperado": 0.0030546
+      },
+      {
+        "removido": 0.030475959,
+        "esperado": 0.03048
+      },
+      {
+        "removido": 0.209972136,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.029516076,
+        "esperado": 0.02952
+      },
+      {
+        "removido": 0.002945021,
+        "esperado": 0.0029454
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001221657,
+        "esperado": 0.00122184
+      },
+      {
+        "removido": 0.012190365,
+        "esperado": 0.012192
+      },
+      {
+        "removido": 0.08398882,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.011806405,
+        "esperado": 0.011808
+      },
+      {
+        "removido": 0.001178004,
+        "esperado": 0.00117816
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003486159,
+        "esperado": 0.003486682
+      },
+      {
+        "removido": 0.03478684,
+        "esperado": 0.034791481
+      },
+      {
+        "removido": 0.239673089,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.033691166,
+        "esperado": 0.033695687
+      },
+      {
+        "removido": 0.003361602,
+        "esperado": 0.003362035
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001148972,
+        "esperado": 0.001149142
+      },
+      {
+        "removido": 0.011465068,
+        "esperado": 0.011466596
+      },
+      {
+        "removido": 0.078991609,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011103958,
+        "esperado": 0.011105443
+      },
+      {
+        "removido": 0.001107918,
+        "esperado": 0.001108061
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003556594,
+        "esperado": 0.003557127
+      },
+      {
+        "removido": 0.03548969,
+        "esperado": 0.035494407
+      },
+      {
+        "removido": 0.244515561,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.03437188,
+        "esperado": 0.034376473
+      },
+      {
+        "removido": 0.003429521,
+        "esperado": 0.003429961
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002970278,
+        "esperado": 0.002973144
+      },
+      {
+        "removido": 0.02963602,
+        "esperado": 0.0296672
+      },
+      {
+        "removido": 0.204061901,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.028701926,
+        "esperado": 0.0287328
+      },
+      {
+        "removido": 0.002864087,
+        "esperado": 0.002866856
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.001628872,
+        "esperado": 0.00162912
+      },
+      {
+        "removido": 0.016253817,
+        "esperado": 0.016256
+      },
+      {
+        "removido": 0.111984973,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.015741878,
+        "esperado": 0.015744
+      },
+      {
+        "removido": 0.001570672,
+        "esperado": 0.00157088
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000660835,
+        "esperado": 0.000660931
+      },
+      {
+        "removido": 0.006594154,
+        "esperado": 0.006595034
+      },
+      {
+        "removido": 0.045432142,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006386458,
+        "esperado": 0.006387316
+      },
+      {
+        "removido": 0.00063722,
+        "esperado": 0.000637304
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002463682,
+        "esperado": 0.002464044
+      },
+      {
+        "removido": 0.024583943,
+        "esperado": 0.0245872
+      },
+      {
+        "removido": 0.169377404,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.023809638,
+        "esperado": 0.0238128
+      },
+      {
+        "removido": 0.00237565,
+        "esperado": 0.002375956
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "curva +1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002351689,
+        "esperado": 0.002352042
+      },
+      {
+        "removido": 0.023466431,
+        "esperado": 0.0234696
+      },
+      {
+        "removido": 0.161678453,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.022727321,
+        "esperado": 0.0227304
+      },
+      {
+        "removido": 0.00226766,
+        "esperado": 0.002267958
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006532896,
+        "esperado": 0.006528824
+      },
+      {
+        "removido": 0.065243128,
+        "esperado": 0.065203471
+      },
+      {
+        "removido": 0.452227147,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.06395559,
+        "esperado": 0.063945091
+      },
+      {
+        "removido": 0.006386547,
+        "esperado": 0.006385684
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003642535,
+        "esperado": 0.003640693
+      },
+      {
+        "removido": 0.03638144,
+        "esperado": 0.036363527
+      },
+      {
+        "removido": 0.252366583,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.035717712,
+        "esperado": 0.035716017
+      },
+      {
+        "removido": 0.003567109,
+        "esperado": 0.003567038
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001020404,
+        "esperado": 0.001019981
+      },
+      {
+        "removido": 0.010182373,
+        "esperado": 0.010178609
+      },
+      {
+        "removido": 0.070164849,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.0098647,
+        "esperado": 0.009870214
+      },
+      {
+        "removido": 0.000984292,
+        "esperado": 0.000984901
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001342269,
+        "esperado": 0.001341713
+      },
+      {
+        "removido": 0.013394036,
+        "esperado": 0.013389105
+      },
+      {
+        "removido": 0.092288987,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.012974102,
+        "esperado": 0.012981437
+      },
+      {
+        "removido": 0.001294527,
+        "esperado": 0.001295341
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003054226,
+        "esperado": 0.003052615
+      },
+      {
+        "removido": 0.030477243,
+        "esperado": 0.03046255
+      },
+      {
+        "removido": 0.210005836,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.029524193,
+        "esperado": 0.02953745
+      },
+      {
+        "removido": 0.002945876,
+        "esperado": 0.002947385
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00122155,
+        "esperado": 0.001220997
+      },
+      {
+        "removido": 0.012189566,
+        "esperado": 0.012184586
+      },
+      {
+        "removido": 0.083995768,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.011809271,
+        "esperado": 0.011815414
+      },
+      {
+        "removido": 0.001178322,
+        "esperado": 0.001179003
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003460611,
+        "esperado": 0.00345879
+      },
+      {
+        "removido": 0.034564429,
+        "esperado": 0.034546773
+      },
+      {
+        "removido": 0.239765864,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.033934784,
+        "esperado": 0.033933183
+      },
+      {
+        "removido": 0.003389058,
+        "esperado": 0.003388994
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001148308,
+        "esperado": 0.001147863
+      },
+      {
+        "removido": 0.011459289,
+        "esperado": 0.011455345
+      },
+      {
+        "removido": 0.07899444,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011110452,
+        "esperado": 0.011116693
+      },
+      {
+        "removido": 0.001108649,
+        "esperado": 0.001109341
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00353052,
+        "esperado": 0.003528822
+      },
+      {
+        "removido": 0.035262607,
+        "esperado": 0.035246079
+      },
+      {
+        "removido": 0.244603371,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.034618665,
+        "esperado": 0.034617425
+      },
+      {
+        "removido": 0.003457344,
+        "esperado": 0.003457312
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002972942,
+        "esperado": 0.002971315
+      },
+      {
+        "removido": 0.029665992,
+        "esperado": 0.029651121
+      },
+      {
+        "removido": 0.204408356,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.028736461,
+        "esperado": 0.028748879
+      },
+      {
+        "removido": 0.002867265,
+        "esperado": 0.002868685
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.001629049,
+        "esperado": 0.001628241
+      },
+      {
+        "removido": 0.016255599,
+        "esperado": 0.016248275
+      },
+      {
+        "removido": 0.111998953,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.015744058,
+        "esperado": 0.015751725
+      },
+      {
+        "removido": 0.001570887,
+        "esperado": 0.001571759
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000660812,
+        "esperado": 0.000660542
+      },
+      {
+        "removido": 0.006593987,
+        "esperado": 0.006591612
+      },
+      {
+        "removido": 0.045433378,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.00638707,
+        "esperado": 0.006390738
+      },
+      {
+        "removido": 0.000637291,
+        "esperado": 0.000637693
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002463534,
+        "esperado": 0.002462348
+      },
+      {
+        "removido": 0.024583016,
+        "esperado": 0.024572287
+      },
+      {
+        "removido": 0.16939728,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.023815982,
+        "esperado": 0.023827713
+      },
+      {
+        "removido": 0.002376328,
+        "esperado": 0.002377652
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "curva +1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002351708,
+        "esperado": 0.002350571
+      },
+      {
+        "removido": 0.023466929,
+        "esperado": 0.023456668
+      },
+      {
+        "removido": 0.161697249,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.022732077,
+        "esperado": 0.022743332
+      },
+      {
+        "removido": 0.002268162,
+        "esperado": 0.002269429
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006631101,
+        "esperado": 0.006626365
+      },
+      {
+        "removido": 0.066104873,
+        "esperado": 0.066059273
+      },
+      {
+        "removido": 0.45227624,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.063125724,
+        "esperado": 0.063113997
+      },
+      {
+        "removido": 0.006292267,
+        "esperado": 0.00629134
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003703502,
+        "esperado": 0.003701442
+      },
+      {
+        "removido": 0.036916301,
+        "esperado": 0.036896506
+      },
+      {
+        "removido": 0.252388077,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.035200179,
+        "esperado": 0.035198791
+      },
+      {
+        "removido": 0.003508362,
+        "esperado": 0.003508327
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001022594,
+        "esperado": 0.00102207
+      },
+      {
+        "removido": 0.010201592,
+        "esperado": 0.010196976
+      },
+      {
+        "removido": 0.070167761,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.009846081,
+        "esperado": 0.009851847
+      },
+      {
+        "removido": 0.000982169,
+        "esperado": 0.000982812
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001344864,
+        "esperado": 0.001344203
+      },
+      {
+        "removido": 0.013416783,
+        "esperado": 0.013410989
+      },
+      {
+        "removido": 0.092291058,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.012951782,
+        "esperado": 0.012959552
+      },
+      {
+        "removido": 0.001291986,
+        "esperado": 0.001292852
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003060569,
+        "esperado": 0.003058591
+      },
+      {
+        "removido": 0.030532977,
+        "esperado": 0.030515082
+      },
+      {
+        "removido": 0.210019225,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.029471701,
+        "esperado": 0.029484918
+      },
+      {
+        "removido": 0.002939876,
+        "esperado": 0.002941409
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001224195,
+        "esperado": 0.001223498
+      },
+      {
+        "removido": 0.012212824,
+        "esperado": 0.012206573
+      },
+      {
+        "removido": 0.084001724,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.011787224,
+        "esperado": 0.011793427
+      },
+      {
+        "removido": 0.001175801,
+        "esperado": 0.001176502
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003518751,
+        "esperado": 0.0035167
+      },
+      {
+        "removido": 0.035074535,
+        "esperado": 0.035054842
+      },
+      {
+        "removido": 0.239787514,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.033441499,
+        "esperado": 0.033440083
+      },
+      {
+        "removido": 0.003333056,
+        "esperado": 0.003333021
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001151936,
+        "esperado": 0.001151345
+      },
+      {
+        "removido": 0.011491091,
+        "esperado": 0.011485954
+      },
+      {
+        "removido": 0.0789971,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011079217,
+        "esperado": 0.011086084
+      },
+      {
+        "removido": 0.00110509,
+        "esperado": 0.001105859
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003589462,
+        "esperado": 0.003587575
+      },
+      {
+        "removido": 0.035779683,
+        "esperado": 0.035761543
+      },
+      {
+        "removido": 0.244623235,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.034118087,
+        "esperado": 0.034117229
+      },
+      {
+        "removido": 0.003400523,
+        "esperado": 0.003400534
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002978879,
+        "esperado": 0.002976901
+      },
+      {
+        "removido": 0.029718183,
+        "esperado": 0.029700229
+      },
+      {
+        "removido": 0.20442169,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.028687474,
+        "esperado": 0.028699771
+      },
+      {
+        "removido": 0.002861674,
+        "esperado": 0.002863099
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.001632012,
+        "esperado": 0.001631028
+      },
+      {
+        "removido": 0.016281764,
+        "esperado": 0.016272775
+      },
+      {
+        "removido": 0.112007131,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.015719755,
+        "esperado": 0.015727225
+      },
+      {
+        "removido": 0.001568116,
+        "esperado": 0.001568972
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000662088,
+        "esperado": 0.000661745
+      },
+      {
+        "removido": 0.006605239,
+        "esperado": 0.006602189
+      },
+      {
+        "removido": 0.04543725,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006376525,
+        "esperado": 0.006380161
+      },
+      {
+        "removido": 0.00063608,
+        "esperado": 0.00063649
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002468847,
+        "esperado": 0.002467382
+      },
+      {
+        "removido": 0.024629674,
+        "esperado": 0.024616543
+      },
+      {
+        "removido": 0.169406538,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.023771478,
+        "esperado": 0.023783457
+      },
+      {
+        "removido": 0.002371252,
+        "esperado": 0.002372618
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "curva +1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00235643,
+        "esperado": 0.002355044
+      },
+      {
+        "removido": 0.023508402,
+        "esperado": 0.02349599
+      },
+      {
+        "removido": 0.161705741,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.022692546,
+        "esperado": 0.02270401
+      },
+      {
+        "removido": 0.00226365,
+        "esperado": 0.002264956
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006339647,
+        "esperado": 0.006340485
+      },
+      {
+        "removido": 0.063538439,
+        "esperado": 0.063546927
+      },
+      {
+        "removido": 0.4520012,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.065604735,
+        "esperado": 0.065613494
+      },
+      {
+        "removido": 0.006574605,
+        "esperado": 0.006575557
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003538303,
+        "esperado": 0.003538758
+      },
+      {
+        "removido": 0.035462138,
+        "esperado": 0.035466876
+      },
+      {
+        "removido": 0.252271466,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.036615404,
+        "esperado": 0.03662027
+      },
+      {
+        "removido": 0.003669406,
+        "esperado": 0.003669957
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.000984069,
+        "esperado": 0.000984197
+      },
+      {
+        "removido": 0.009862696,
+        "esperado": 0.009864021
+      },
+      {
+        "removido": 0.070161499,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.010183444,
+        "esperado": 0.010184802
+      },
+      {
+        "removido": 0.001020535,
+        "esperado": 0.001020686
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001294362,
+        "esperado": 0.00129453
+      },
+      {
+        "removido": 0.012972571,
+        "esperado": 0.012974307
+      },
+      {
+        "removido": 0.092284599,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.01339445,
+        "esperado": 0.013396235
+      },
+      {
+        "removido": 0.001342325,
+        "esperado": 0.001342524
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002945018,
+        "esperado": 0.0029454
+      },
+      {
+        "removido": 0.029516063,
+        "esperado": 0.02952
+      },
+      {
+        "removido": 0.209972124,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.030475946,
+        "esperado": 0.03048
+      },
+      {
+        "removido": 0.003054151,
+        "esperado": 0.0030546
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001178011,
+        "esperado": 0.00117816
+      },
+      {
+        "removido": 0.011806445,
+        "esperado": 0.011808
+      },
+      {
+        "removido": 0.083988809,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.012190407,
+        "esperado": 0.012192
+      },
+      {
+        "removido": 0.001221665,
+        "esperado": 0.00122184
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003361602,
+        "esperado": 0.003362035
+      },
+      {
+        "removido": 0.033691167,
+        "esperado": 0.033695687
+      },
+      {
+        "removido": 0.23967309,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.034786841,
+        "esperado": 0.034791481
+      },
+      {
+        "removido": 0.003486159,
+        "esperado": 0.003486682
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001107918,
+        "esperado": 0.001108061
+      },
+      {
+        "removido": 0.011103958,
+        "esperado": 0.011105443
+      },
+      {
+        "removido": 0.078991609,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011465068,
+        "esperado": 0.011466596
+      },
+      {
+        "removido": 0.001148972,
+        "esperado": 0.001149142
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003429521,
+        "esperado": 0.003429961
+      },
+      {
+        "removido": 0.03437188,
+        "esperado": 0.034376473
+      },
+      {
+        "removido": 0.244515562,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.03548969,
+        "esperado": 0.035494407
+      },
+      {
+        "removido": 0.003556594,
+        "esperado": 0.003557127
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002868879,
+        "esperado": 0.002866856
+      },
+      {
+        "removido": 0.028755967,
+        "esperado": 0.0287328
+      },
+      {
+        "removido": 0.204683451,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.029690446,
+        "esperado": 0.0296672
+      },
+      {
+        "removido": 0.002975115,
+        "esperado": 0.002973144
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.001570672,
+        "esperado": 0.00157088
+      },
+      {
+        "removido": 0.015741878,
+        "esperado": 0.015744
+      },
+      {
+        "removido": 0.111984973,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.016253817,
+        "esperado": 0.016256
+      },
+      {
+        "removido": 0.001628872,
+        "esperado": 0.00162912
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.00063722,
+        "esperado": 0.000637304
+      },
+      {
+        "removido": 0.00638646,
+        "esperado": 0.006387316
+      },
+      {
+        "removido": 0.045432163,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006594157,
+        "esperado": 0.006595034
+      },
+      {
+        "removido": 0.000660835,
+        "esperado": 0.000660931
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002375645,
+        "esperado": 0.002375956
+      },
+      {
+        "removido": 0.023809594,
+        "esperado": 0.0238128
+      },
+      {
+        "removido": 0.169377421,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.024583899,
+        "esperado": 0.0245872
+      },
+      {
+        "removido": 0.002463677,
+        "esperado": 0.002464044
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "curva -1",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002267666,
+        "esperado": 0.002267958
+      },
+      {
+        "removido": 0.022727383,
+        "esperado": 0.0227304
+      },
+      {
+        "removido": 0.161678372,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.023466493,
+        "esperado": 0.0234696
+      },
+      {
+        "removido": 0.002351696,
+        "esperado": 0.002352042
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.0062922,
+        "esperado": 0.00629134
+      },
+      {
+        "removido": 0.063124958,
+        "esperado": 0.063113997
+      },
+      {
+        "removido": 0.452267078,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.066104082,
+        "esperado": 0.066059273
+      },
+      {
+        "removido": 0.006631031,
+        "esperado": 0.006626365
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00350831,
+        "esperado": 0.003508327
+      },
+      {
+        "removido": 0.035199579,
+        "esperado": 0.035198791
+      },
+      {
+        "removido": 0.252380752,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.036915681,
+        "esperado": 0.036896506
+      },
+      {
+        "removido": 0.003703448,
+        "esperado": 0.003701442
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.000982155,
+        "esperado": 0.000982812
+      },
+      {
+        "removido": 0.009845916,
+        "esperado": 0.009851847
+      },
+      {
+        "removido": 0.070165759,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.010201426,
+        "esperado": 0.010196976
+      },
+      {
+        "removido": 0.00102258,
+        "esperado": 0.00102207
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001291975,
+        "esperado": 0.001292852
+      },
+      {
+        "removido": 0.012951659,
+        "esperado": 0.012959552
+      },
+      {
+        "removido": 0.092289598,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.01341666,
+        "esperado": 0.013410989
+      },
+      {
+        "removido": 0.001344853,
+        "esperado": 0.001344203
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002939837,
+        "esperado": 0.002941409
+      },
+      {
+        "removido": 0.029471255,
+        "esperado": 0.029484918
+      },
+      {
+        "removido": 0.210013922,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.030532526,
+        "esperado": 0.030515082
+      },
+      {
+        "removido": 0.00306053,
+        "esperado": 0.003058591
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001175769,
+        "esperado": 0.001176502
+      },
+      {
+        "removido": 0.01178686,
+        "esperado": 0.011793427
+      },
+      {
+        "removido": 0.083997361,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.012212457,
+        "esperado": 0.012206573
+      },
+      {
+        "removido": 0.001224163,
+        "esperado": 0.001223498
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003333006,
+        "esperado": 0.003333021
+      },
+      {
+        "removido": 0.033440923,
+        "esperado": 0.033440083
+      },
+      {
+        "removido": 0.239780513,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.035073939,
+        "esperado": 0.035054842
+      },
+      {
+        "removido": 0.003518699,
+        "esperado": 0.0035167
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001105077,
+        "esperado": 0.001105859
+      },
+      {
+        "removido": 0.011079069,
+        "esperado": 0.011086084
+      },
+      {
+        "removido": 0.078995347,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011490942,
+        "esperado": 0.011485954
+      },
+      {
+        "removido": 0.001151923,
+        "esperado": 0.001151345
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003400472,
+        "esperado": 0.003400534
+      },
+      {
+        "removido": 0.034117496,
+        "esperado": 0.034117229
+      },
+      {
+        "removido": 0.244616018,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.035779072,
+        "esperado": 0.035761543
+      },
+      {
+        "removido": 0.003589409,
+        "esperado": 0.003587575
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002861665,
+        "esperado": 0.002863099
+      },
+      {
+        "removido": 0.028687369,
+        "esperado": 0.028699771
+      },
+      {
+        "removido": 0.204420433,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.029718077,
+        "esperado": 0.029700229
+      },
+      {
+        "removido": 0.00297887,
+        "esperado": 0.002976901
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.001568084,
+        "esperado": 0.001568972
+      },
+      {
+        "removido": 0.015719389,
+        "esperado": 0.015727225
+      },
+      {
+        "removido": 0.11200278,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.016281395,
+        "esperado": 0.016272775
+      },
+      {
+        "removido": 0.00163198,
+        "esperado": 0.001631028
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000636055,
+        "esperado": 0.00063649
+      },
+      {
+        "removido": 0.006376233,
+        "esperado": 0.006380161
+      },
+      {
+        "removido": 0.045433743,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006604944,
+        "esperado": 0.006602189
+      },
+      {
+        "removido": 0.000662062,
+        "esperado": 0.000661745
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00237122,
+        "esperado": 0.002372618
+      },
+      {
+        "removido": 0.023771108,
+        "esperado": 0.023783457
+      },
+      {
+        "removido": 0.169402163,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.024629301,
+        "esperado": 0.024616543
+      },
+      {
+        "removido": 0.002468815,
+        "esperado": 0.002467382
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "curva -1 inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002263618,
+        "esperado": 0.002264956
+      },
+      {
+        "removido": 0.022692177,
+        "esperado": 0.02270401
+      },
+      {
+        "removido": 0.161701374,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.023508029,
+        "esperado": 0.02349599
+      },
+      {
+        "removido": 0.002356398,
+        "esperado": 0.002355044
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006386611,
+        "esperado": 0.006385684
+      },
+      {
+        "removido": 0.063956312,
+        "esperado": 0.063945091
+      },
+      {
+        "removido": 0.452235567,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.065243838,
+        "esperado": 0.065203471
+      },
+      {
+        "removido": 0.006532959,
+        "esperado": 0.006528824
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003567159,
+        "esperado": 0.003567038
+      },
+      {
+        "removido": 0.035718285,
+        "esperado": 0.035716017
+      },
+      {
+        "removido": 0.25237338,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.036382,
+        "esperado": 0.036363527
+      },
+      {
+        "removido": 0.003642584,
+        "esperado": 0.003640693
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.000984305,
+        "esperado": 0.000984901
+      },
+      {
+        "removido": 0.009864847,
+        "esperado": 0.009870214
+      },
+      {
+        "removido": 0.070166638,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.010182522,
+        "esperado": 0.010178609
+      },
+      {
+        "removido": 0.001020417,
+        "esperado": 0.001019981
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001294537,
+        "esperado": 0.001295341
+      },
+      {
+        "removido": 0.012974214,
+        "esperado": 0.012981437
+      },
+      {
+        "removido": 0.092290318,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.013394149,
+        "esperado": 0.013389105
+      },
+      {
+        "removido": 0.001342278,
+        "esperado": 0.001341713
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002945911,
+        "esperado": 0.002947385
+      },
+      {
+        "removido": 0.029524591,
+        "esperado": 0.02953745
+      },
+      {
+        "removido": 0.210010555,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.030477643,
+        "esperado": 0.03046255
+      },
+      {
+        "removido": 0.003054261,
+        "esperado": 0.003052615
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001178349,
+        "esperado": 0.001179003
+      },
+      {
+        "removido": 0.011809585,
+        "esperado": 0.011815414
+      },
+      {
+        "removido": 0.083999538,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.012189883,
+        "esperado": 0.012184586
+      },
+      {
+        "removido": 0.001221578,
+        "esperado": 0.001220997
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003389106,
+        "esperado": 0.003388994
+      },
+      {
+        "removido": 0.033935338,
+        "esperado": 0.033933183
+      },
+      {
+        "removido": 0.239772409,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.034564971,
+        "esperado": 0.034546773
+      },
+      {
+        "removido": 0.003460658,
+        "esperado": 0.00345879
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00110866,
+        "esperado": 0.001109341
+      },
+      {
+        "removido": 0.011110579,
+        "esperado": 0.011116693
+      },
+      {
+        "removido": 0.078995943,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011459416,
+        "esperado": 0.011455345
+      },
+      {
+        "removido": 0.001148319,
+        "esperado": 0.001147863
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003457393,
+        "esperado": 0.003457312
+      },
+      {
+        "removido": 0.034619228,
+        "esperado": 0.034617425
+      },
+      {
+        "removido": 0.244610064,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.035263158,
+        "esperado": 0.035246079
+      },
+      {
+        "removido": 0.003530568,
+        "esperado": 0.003528822
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002867331,
+        "esperado": 0.002868685
+      },
+      {
+        "removido": 0.028737223,
+        "esperado": 0.028748879
+      },
+      {
+        "removido": 0.20441744,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.029666758,
+        "esperado": 0.029651121
+      },
+      {
+        "removido": 0.002973009,
+        "esperado": 0.002971315
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.001570916,
+        "esperado": 0.001571759
+      },
+      {
+        "removido": 0.015744385,
+        "esperado": 0.015751725
+      },
+      {
+        "removido": 0.112002828,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.016255927,
+        "esperado": 0.016248275
+      },
+      {
+        "removido": 0.001629077,
+        "esperado": 0.001628241
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000637315,
+        "esperado": 0.000637693
+      },
+      {
+        "removido": 0.006387335,
+        "esperado": 0.006390738
+      },
+      {
+        "removido": 0.045436552,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006594254,
+        "esperado": 0.006591612
+      },
+      {
+        "removido": 0.000660835,
+        "esperado": 0.000660542
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002376358,
+        "esperado": 0.002377652
+      },
+      {
+        "removido": 0.023816316,
+        "esperado": 0.023827713
+      },
+      {
+        "removido": 0.169401228,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.024583353,
+        "esperado": 0.024572287
+      },
+      {
+        "removido": 0.002463564,
+        "esperado": 0.002462348
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "curva -1 inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.002268191,
+        "esperado": 0.002269429
+      },
+      {
+        "removido": 0.022732406,
+        "esperado": 0.022743332
+      },
+      {
+        "removido": 0.161701143,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.02346726,
+        "esperado": 0.023456668
+      },
+      {
+        "removido": 0.002351737,
+        "esperado": 0.002350571
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006414844,
+        "esperado": 0.006414844
+      },
+      {
+        "removido": 0.064200636,
+        "esperado": 0.064200636
+      },
+      {
+        "removido": 0.452061472,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.064959785,
+        "esperado": 0.064959785
+      },
+      {
+        "removido": 0.006501198,
+        "esperado": 0.006501198
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003576817,
+        "esperado": 0.003576817
+      },
+      {
+        "removido": 0.03580146,
+        "esperado": 0.03580146
+      },
+      {
+        "removido": 0.252305011,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.036285685,
+        "esperado": 0.036285685
+      },
+      {
+        "removido": 0.003631898,
+        "esperado": 0.003631898
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001002441,
+        "esperado": 0.001002441
+      },
+      {
+        "removido": 0.010024412,
+        "esperado": 0.010024412
+      },
+      {
+        "removido": 0.070170881,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.010024412,
+        "esperado": 0.010024412
+      },
+      {
+        "removido": 0.001002441,
+        "esperado": 0.001002441
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001318527,
+        "esperado": 0.001318527
+      },
+      {
+        "removido": 0.013185271,
+        "esperado": 0.013185271
+      },
+      {
+        "removido": 0.092296896,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.013185271,
+        "esperado": 0.013185271
+      },
+      {
+        "removido": 0.001318527,
+        "esperado": 0.001318527
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003,
+        "esperado": 0.003
+      },
+      {
+        "removido": 0.03,
+        "esperado": 0.03
+      },
+      {
+        "removido": 0.21,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.03,
+        "esperado": 0.03
+      },
+      {
+        "removido": 0.003,
+        "esperado": 0.003
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.0012,
+        "esperado": 0.0012
+      },
+      {
+        "removido": 0.012,
+        "esperado": 0.012
+      },
+      {
+        "removido": 0.084,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.012,
+        "esperado": 0.012
+      },
+      {
+        "removido": 0.0012,
+        "esperado": 0.0012
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003398193,
+        "esperado": 0.003398193
+      },
+      {
+        "removido": 0.034013562,
+        "esperado": 0.034013562
+      },
+      {
+        "removido": 0.239705088,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.034473606,
+        "esperado": 0.034473606
+      },
+      {
+        "removido": 0.003450523,
+        "esperado": 0.003450523
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001128602,
+        "esperado": 0.001128602
+      },
+      {
+        "removido": 0.011286019,
+        "esperado": 0.011286019
+      },
+      {
+        "removido": 0.079002134,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011286019,
+        "esperado": 0.011286019
+      },
+      {
+        "removido": 0.001128602,
+        "esperado": 0.001128602
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00346685,
+        "esperado": 0.00346685
+      },
+      {
+        "removido": 0.034700771,
+        "esperado": 0.034700771
+      },
+      {
+        "removido": 0.24454808,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.035170109,
+        "esperado": 0.035170109
+      },
+      {
+        "removido": 0.003520238,
+        "esperado": 0.003520238
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00292,
+        "esperado": 0.00292
+      },
+      {
+        "removido": 0.0292,
+        "esperado": 0.0292
+      },
+      {
+        "removido": 0.2044,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.0292,
+        "esperado": 0.0292
+      },
+      {
+        "removido": 0.00292,
+        "esperado": 0.00292
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.0016,
+        "esperado": 0.0016
+      },
+      {
+        "removido": 0.016,
+        "esperado": 0.016
+      },
+      {
+        "removido": 0.112,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.016,
+        "esperado": 0.016
+      },
+      {
+        "removido": 0.0016,
+        "esperado": 0.0016
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000649117,
+        "esperado": 0.000649117
+      },
+      {
+        "removido": 0.006491175,
+        "esperado": 0.006491175
+      },
+      {
+        "removido": 0.045438225,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006491175,
+        "esperado": 0.006491175
+      },
+      {
+        "removido": 0.000649117,
+        "esperado": 0.000649117
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00242,
+        "esperado": 0.00242
+      },
+      {
+        "removido": 0.0242,
+        "esperado": 0.0242
+      },
+      {
+        "removido": 0.1694,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.0242,
+        "esperado": 0.0242
+      },
+      {
+        "removido": 0.00242,
+        "esperado": 0.00242
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "inclinada +10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00231,
+        "esperado": 0.00231
+      },
+      {
+        "removido": 0.0231,
+        "esperado": 0.0231
+      },
+      {
+        "removido": 0.1617,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.0231,
+        "esperado": 0.0231
+      },
+      {
+        "removido": 0.00231,
+        "esperado": 0.00231
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006501198,
+        "esperado": 0.006501198
+      },
+      {
+        "removido": 0.064959785,
+        "esperado": 0.064959785
+      },
+      {
+        "removido": 0.452061472,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.064200636,
+        "esperado": 0.064200636
+      },
+      {
+        "removido": 0.006414844,
+        "esperado": 0.006414844
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003631898,
+        "esperado": 0.003631898
+      },
+      {
+        "removido": 0.036285685,
+        "esperado": 0.036285685
+      },
+      {
+        "removido": 0.252305011,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.03580146,
+        "esperado": 0.03580146
+      },
+      {
+        "removido": 0.003576817,
+        "esperado": 0.003576817
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001002441,
+        "esperado": 0.001002441
+      },
+      {
+        "removido": 0.010024412,
+        "esperado": 0.010024412
+      },
+      {
+        "removido": 0.070170881,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.010024412,
+        "esperado": 0.010024412
+      },
+      {
+        "removido": 0.001002441,
+        "esperado": 0.001002441
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001318527,
+        "esperado": 0.001318527
+      },
+      {
+        "removido": 0.013185271,
+        "esperado": 0.013185271
+      },
+      {
+        "removido": 0.092296896,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.013185271,
+        "esperado": 0.013185271
+      },
+      {
+        "removido": 0.001318527,
+        "esperado": 0.001318527
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003,
+        "esperado": 0.003
+      },
+      {
+        "removido": 0.03,
+        "esperado": 0.03
+      },
+      {
+        "removido": 0.21,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.03,
+        "esperado": 0.03
+      },
+      {
+        "removido": 0.003,
+        "esperado": 0.003
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.0012,
+        "esperado": 0.0012
+      },
+      {
+        "removido": 0.012,
+        "esperado": 0.012
+      },
+      {
+        "removido": 0.084,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.012,
+        "esperado": 0.012
+      },
+      {
+        "removido": 0.0012,
+        "esperado": 0.0012
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003450523,
+        "esperado": 0.003450523
+      },
+      {
+        "removido": 0.034473606,
+        "esperado": 0.034473606
+      },
+      {
+        "removido": 0.239705088,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.034013562,
+        "esperado": 0.034013562
+      },
+      {
+        "removido": 0.003398193,
+        "esperado": 0.003398193
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001128602,
+        "esperado": 0.001128602
+      },
+      {
+        "removido": 0.011286019,
+        "esperado": 0.011286019
+      },
+      {
+        "removido": 0.079002134,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011286019,
+        "esperado": 0.011286019
+      },
+      {
+        "removido": 0.001128602,
+        "esperado": 0.001128602
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003520238,
+        "esperado": 0.003520238
+      },
+      {
+        "removido": 0.035170109,
+        "esperado": 0.035170109
+      },
+      {
+        "removido": 0.24454808,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.034700771,
+        "esperado": 0.034700771
+      },
+      {
+        "removido": 0.00346685,
+        "esperado": 0.00346685
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00292,
+        "esperado": 0.00292
+      },
+      {
+        "removido": 0.0292,
+        "esperado": 0.0292
+      },
+      {
+        "removido": 0.2044,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.0292,
+        "esperado": 0.0292
+      },
+      {
+        "removido": 0.00292,
+        "esperado": 0.00292
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.0016,
+        "esperado": 0.0016
+      },
+      {
+        "removido": 0.016,
+        "esperado": 0.016
+      },
+      {
+        "removido": 0.112,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.016,
+        "esperado": 0.016
+      },
+      {
+        "removido": 0.0016,
+        "esperado": 0.0016
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000649117,
+        "esperado": 0.000649117
+      },
+      {
+        "removido": 0.006491175,
+        "esperado": 0.006491175
+      },
+      {
+        "removido": 0.045438225,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006491175,
+        "esperado": 0.006491175
+      },
+      {
+        "removido": 0.000649117,
+        "esperado": 0.000649117
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00242,
+        "esperado": 0.00242
+      },
+      {
+        "removido": 0.0242,
+        "esperado": 0.0242
+      },
+      {
+        "removido": 0.1694,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.0242,
+        "esperado": 0.0242
+      },
+      {
+        "removido": 0.00242,
+        "esperado": 0.00242
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "inclinada -10",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00231,
+        "esperado": 0.00231
+      },
+      {
+        "removido": 0.0231,
+        "esperado": 0.0231
+      },
+      {
+        "removido": 0.1617,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.0231,
+        "esperado": 0.0231
+      },
+      {
+        "removido": 0.00231,
+        "esperado": 0.00231
+      }
+    ]
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.006458021,
+        "esperado": 0.006458021
+      },
+      {
+        "removido": 0.06458021,
+        "esperado": 0.06458021
+      },
+      {
+        "removido": 0.452061472,
+        "esperado": 0.452061472
+      },
+      {
+        "removido": 0.06458021,
+        "esperado": 0.06458021
+      },
+      {
+        "removido": 0.006458021,
+        "esperado": 0.006458021
+      }
+    ]
+  },
+  {
+    "forma": "arco pleno alto",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003604357,
+        "esperado": 0.003604357
+      },
+      {
+        "removido": 0.036043573,
+        "esperado": 0.036043573
+      },
+      {
+        "removido": 0.252305011,
+        "esperado": 0.252305011
+      },
+      {
+        "removido": 0.036043573,
+        "esperado": 0.036043573
+      },
+      {
+        "removido": 0.003604357,
+        "esperado": 0.003604357
+      }
+    ]
+  },
+  {
+    "forma": "controle retangular",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": false,
+    "avisos": [],
+    "camadas": []
+  },
+  {
+    "forma": "círculo",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001002441,
+        "esperado": 0.001002441
+      },
+      {
+        "removido": 0.010024412,
+        "esperado": 0.010024412
+      },
+      {
+        "removido": 0.070170881,
+        "esperado": 0.070170881
+      },
+      {
+        "removido": 0.010024412,
+        "esperado": 0.010024412
+      },
+      {
+        "removido": 0.001002441,
+        "esperado": 0.001002441
+      }
+    ]
+  },
+  {
+    "forma": "elipse",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001318527,
+        "esperado": 0.001318527
+      },
+      {
+        "removido": 0.013185271,
+        "esperado": 0.013185271
+      },
+      {
+        "removido": 0.092296896,
+        "esperado": 0.092296896
+      },
+      {
+        "removido": 0.013185271,
+        "esperado": 0.013185271
+      },
+      {
+        "removido": 0.001318527,
+        "esperado": 0.001318527
+      }
+    ]
+  },
+  {
+    "forma": "empena",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003,
+        "esperado": 0.003
+      },
+      {
+        "removido": 0.03,
+        "esperado": 0.03
+      },
+      {
+        "removido": 0.21,
+        "esperado": 0.21
+      },
+      {
+        "removido": 0.03,
+        "esperado": 0.03
+      },
+      {
+        "removido": 0.003,
+        "esperado": 0.003
+      }
+    ]
+  },
+  {
+    "forma": "empena triangular",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.0012,
+        "esperado": 0.0012
+      },
+      {
+        "removido": 0.012,
+        "esperado": 0.012
+      },
+      {
+        "removido": 0.084,
+        "esperado": 0.084
+      },
+      {
+        "removido": 0.012,
+        "esperado": 0.012
+      },
+      {
+        "removido": 0.0012,
+        "esperado": 0.0012
+      }
+    ]
+  },
+  {
+    "forma": "ferradura",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003424358,
+        "esperado": 0.003424358
+      },
+      {
+        "removido": 0.034243584,
+        "esperado": 0.034243584
+      },
+      {
+        "removido": 0.239705088,
+        "esperado": 0.239705088
+      },
+      {
+        "removido": 0.034243584,
+        "esperado": 0.034243584
+      },
+      {
+        "removido": 0.003424358,
+        "esperado": 0.003424358
+      }
+    ]
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.001128602,
+        "esperado": 0.001128602
+      },
+      {
+        "removido": 0.011286019,
+        "esperado": 0.011286019
+      },
+      {
+        "removido": 0.079002134,
+        "esperado": 0.079002134
+      },
+      {
+        "removido": 0.011286019,
+        "esperado": 0.011286019
+      },
+      {
+        "removido": 0.001128602,
+        "esperado": 0.001128602
+      }
+    ]
+  },
+  {
+    "forma": "ogival",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.003493544,
+        "esperado": 0.003493544
+      },
+      {
+        "removido": 0.03493544,
+        "esperado": 0.03493544
+      },
+      {
+        "removido": 0.24454808,
+        "esperado": 0.24454808
+      },
+      {
+        "removido": 0.03493544,
+        "esperado": 0.03493544
+      },
+      {
+        "removido": 0.003493544,
+        "esperado": 0.003493544
+      }
+    ]
+  },
+  {
+    "forma": "polígono convexo (casinha assimétrica)",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00292,
+        "esperado": 0.00292
+      },
+      {
+        "removido": 0.0292,
+        "esperado": 0.0292
+      },
+      {
+        "removido": 0.2044,
+        "esperado": 0.2044
+      },
+      {
+        "removido": 0.0292,
+        "esperado": 0.0292
+      },
+      {
+        "removido": 0.00292,
+        "esperado": 0.00292
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.0016,
+        "esperado": 0.0016
+      },
+      {
+        "removido": 0.016,
+        "esperado": 0.016
+      },
+      {
+        "removido": 0.112,
+        "esperado": 0.112
+      },
+      {
+        "removido": 0.016,
+        "esperado": 0.016
+      },
+      {
+        "removido": 0.0016,
+        "esperado": 0.0016
+      }
+    ]
+  },
+  {
+    "forma": "polígono côncavo (estrela de 5 pontas)",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [
+      "forma-vao-poligono-concavo"
+    ],
+    "camadas": [
+      {
+        "removido": 0.000649117,
+        "esperado": 0.000649117
+      },
+      {
+        "removido": 0.006491175,
+        "esperado": 0.006491175
+      },
+      {
+        "removido": 0.045438225,
+        "esperado": 0.045438225
+      },
+      {
+        "removido": 0.006491175,
+        "esperado": 0.006491175
+      },
+      {
+        "removido": 0.000649117,
+        "esperado": 0.000649117
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo maior)",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00242,
+        "esperado": 0.00242
+      },
+      {
+        "removido": 0.0242,
+        "esperado": 0.0242
+      },
+      {
+        "removido": 0.1694,
+        "esperado": 0.1694
+      },
+      {
+        "removido": 0.0242,
+        "esperado": 0.0242
+      },
+      {
+        "removido": 0.00242,
+        "esperado": 0.00242
+      }
+    ]
+  },
+  {
+    "forma": "trapézio (topo menor)",
+    "parede": "reta",
+    "veredito": "OK",
+    "cortou": true,
+    "avisos": [],
+    "camadas": [
+      {
+        "removido": 0.00231,
+        "esperado": 0.00231
+      },
+      {
+        "removido": 0.0231,
+        "esperado": 0.0231
+      },
+      {
+        "removido": 0.1617,
+        "esperado": 0.1617
+      },
+      {
+        "removido": 0.0231,
+        "esperado": 0.0231
+      },
+      {
+        "removido": 0.00231,
+        "esperado": 0.00231
+      }
+    ]
+  }
+]

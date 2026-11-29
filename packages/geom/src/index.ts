@@ -33,3 +33,6 @@ export { fonteDeSecoes } from './kernel/v2/quadros.ts';
 export { ErroKernelLeve, ErroKernelGrave } from './kernel/v2/erros.ts';
 export { baixarAsset as baixarAssetDoWasm } from './kernel/carregador.ts';
 export * from './curveFit.ts';
+export { carregarFuroContorno, furarParedePorContorno, furoContornoCarregado, type MalhaCamadaFuro, type ResultadoFuroParede, type VaoContorno } from './furoContorno.ts';
+export { carregarFuroPrisma, furarPrismas, furoPrismaCarregado, furoPrismaCurvoCarregado, furoPrismaExtCarregado, furoPrismaInclinadoCarregado, type CamadaPrisma, type MalhaCamadaPrisma, type OpcoesFuroPrisma, type PoligonoPlanta, type ResultadoPrismas, type TopoInclinado } from './furoPrisma.ts';
+export { carregarFuroQuant, furoQuantCarregado, furoRetornoCurvoCarregado, furoRetornoExtCarregado, quantificarParede, quantificarVao, retornoDoContorno, type EntradaRetornoContorno, type PontoContorno, type QuantidadeCamadaFurada, type QuantidadeParede, type QuantidadeVao, type ResultadoRetornoContorno, type VaoQuant } from './furoQuant.ts';

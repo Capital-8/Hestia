@@ -10,6 +10,7 @@ import { NOVAS } from './novas.ts';
 import { ILUMINACAO } from './iluminacao.ts';
 import { DECORACAO } from './decoracao.ts';
 import { DECORACAO_COZINHA_BANHO } from './decoracaoCozinhaBanho.ts';
+import { DISCIPLINAS_EXEMPLO } from './disciplinasExemplo.ts';
 
 /*
  * Biblioteca base de famílias AUTORAIS do Hestia (ADR 0049 §3.3: nenhum ativo de terceiros). Cada grupo vive em seu arquivo; este
@@ -22,7 +23,8 @@ export { NOVAS as FAMILIAS_NOVAS };
 export { ILUMINACAO };
 export { DECORACAO };
 export { DECORACAO_COZINHA_BANHO };
-export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DECORACAO_COZINHA_BANHO];
+export { DISCIPLINAS_EXEMPLO };
+export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DECORACAO_COZINHA_BANHO, ...DISCIPLINAS_EXEMPLO];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */
 export const IDS_OBRIGATORIOS = {
@@ -36,6 +38,7 @@ export const IDS_OBRIGATORIOS = {
     'fam_tabua_cozinha', 'fam_fruteira', 'fam_porta_temperos', 'fam_chaleira', 'fam_cafeteira', 'fam_pratos_empilhados', 'fam_copos',
     'fam_vaso_erva', 'fam_toalha_dobrada', 'fam_toalha_pendurada', 'fam_tapete_banheiro', 'fam_kit_banheiro', 'fam_cesto',
   ],
+  disciplinasExemplo: ['fam_vaso_sanitario', 'fam_lavatorio', 'fam_ralo', 'fam_tomada', 'fam_interruptor', 'fam_luminaria_teto', 'fam_quadro_distribuicao', 'fam_difusor_teto'],
 } as const;
 
 export function familiaDaBiblioteca(id: string): Familia | undefined {

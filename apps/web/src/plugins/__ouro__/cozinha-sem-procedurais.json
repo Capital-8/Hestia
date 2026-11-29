@@ -113,6 +113,13 @@
       "opacity": 1
     },
     {
+      "id": "mat_areia_solo",
+      "name": "Areia",
+      "color": "#d6c28f",
+      "gloss": 0.075,
+      "opacity": 1
+    },
+    {
       "id": "mat_argamassa",
       "name": "Argamassa",
       "color": "#cdbfa9",
@@ -155,6 +162,20 @@
       "opacity": 1
     },
     {
+      "id": "mat_brita",
+      "name": "Brita",
+      "color": "#9b9a96",
+      "gloss": 0.075,
+      "opacity": 1
+    },
+    {
+      "id": "mat_camara_ar",
+      "name": "Câmara de ar",
+      "color": "#ffffff",
+      "gloss": 0.075,
+      "opacity": 1
+    },
+    {
       "id": "mat_carvalho_claro",
       "name": "Madeira Carvalho Claro",
       "color": "#ceaa74",
@@ -176,6 +197,14 @@
       "opacity": 1
     },
     {
+      "id": "mat_chapa_aco",
+      "name": "Chapa de aço",
+      "color": "#7b8189",
+      "gloss": 0.075,
+      "opacity": 1,
+      "metalness": 1
+    },
+    {
       "id": "mat_cinza_chumbo",
       "name": "Tinta Cinza Chumbo",
       "color": "#4a4f55",
@@ -187,6 +216,13 @@
       "name": "Tinta Cinza Claro",
       "color": "#c8ccd0",
       "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_cmu",
+      "name": "Bloco de concreto",
+      "color": "#9aa0a6",
+      "gloss": 0.075,
       "opacity": 1
     },
     {
@@ -204,10 +240,24 @@
       "opacity": 1
     },
     {
+      "id": "mat_concreto_armado",
+      "name": "Concreto armado",
+      "color": "#7c8085",
+      "gloss": 0.075,
+      "opacity": 1
+    },
+    {
       "id": "mat_cumaru",
       "name": "Madeira Cumaru",
       "color": "#683817",
       "gloss": 0.52,
+      "opacity": 1
+    },
+    {
+      "id": "mat_eps",
+      "name": "EPS (poliestireno expandido)",
+      "color": "#f2f3f5",
+      "gloss": 0.075,
       "opacity": 1
     },
     {
@@ -261,6 +311,13 @@
       "opacity": 1
     },
     {
+      "id": "mat_madeira_topo",
+      "name": "Madeira (corte de topo)",
+      "color": "#a9794a",
+      "gloss": 0.075,
+      "opacity": 1
+    },
+    {
       "id": "mat_marmore_carrara",
       "name": "Mármore Branco Carrara",
       "color": "#dfddd7",
@@ -284,6 +341,13 @@
       "name": "Madeira Nogueira",
       "color": "#41342e",
       "gloss": 0.5,
+      "opacity": 1
+    },
+    {
+      "id": "mat_pedra",
+      "name": "Pedra",
+      "color": "#8a847a",
+      "gloss": 0.075,
       "opacity": 1
     },
     {
@@ -389,6 +453,13 @@
       "name": "Tijolo Aparente Tradicional",
       "color": "#a7705e",
       "gloss": 0.15000000000000002,
+      "opacity": 1
+    },
+    {
+      "id": "mat_tijolo_aparente",
+      "name": "Tijolo aparente",
+      "color": "#b0562f",
+      "gloss": 0.075,
       "opacity": 1
     },
     {

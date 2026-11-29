@@ -8,10 +8,14 @@ import {
   openingRough,
   openingTypeById,
   profileHeightAt,
+  validateOpeningShape,
   type Project,
   type Wall,
   type WallType,
 } from '@hestia/model';
+import { addOpeningProfile } from './ifcOpeningProfile.ts';
+import { addOpeningQto } from './ifcOpeningLining.ts';
+import { openingPartSolid } from './ifcOpeningParts.ts';
 import { addComponents } from './ifcComponentes.ts';
 import { addPlates, addRamps, addRoofs, addStairs } from './ifcElements.ts';
 import { addStructural } from './ifcStructural.ts';
@@ -27,12 +31,12 @@ import { addGrids } from './ifcGrids.ts';
 import { addQuantities } from './ifcQuantities.ts';
 import { addSpaces } from './ifcSpaces.ts';
 import { addItemStyles, addStyles } from './ifcStyles.ts';
-import { addTypeRelations, doorOperation, openingCommonProps, openingTypeEntity, windowOperation, windowPartition } from './ifcOpeningTypes.ts';
-export { doorOperation, glazingAreaFraction, windowOperation, windowPartition } from './ifcOpeningTypes.ts';
+import { addTypeRelations, doorOperationOf, doorPredefinedType, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels, windowPartitionOf } from './ifcOpeningTypes.ts';
+export { doorOperation, doorOperationOf, glazingAreaFraction, windowLeafOperation, windowOperation, windowPartition, windowPartitionOf } from './ifcOpeningTypes.ts';
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { axis3, bodyShape, direction, extrudeSolid, localPlacement, rectOf, tiltBrepSolid, tiltExtrudeSolid } from './ifcSolids.ts';
 import { en, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
-import type { IfcGeometry, IfcOpeningGeo, IfcOpeningPartGeo, IfcPoint, IfcPolygon, IfcWallGeo } from './ifcTypes.ts';
+import type { IfcGeometry, IfcOpeningGeo, IfcPoint, IfcPolygon, IfcWallGeo } from './ifcTypes.ts';
 import { t, type Lang } from '../i18n.ts';
 
 const EPS = 1e-9;
@@ -48,18 +52,6 @@ export interface IfcExportOptions {
 }
 
 /** Retângulo `width` × `thickness` centrado na origem do sistema local (x ao longo do eixo do vão, y na espessura). */
-
-/** Retângulo da peça no plano local do vão (x = `t`, y = `s`), pronto para a extrusão vertical. */
-function rectOfPart(part: IfcOpeningPartGeo): IfcPolygon {
-  return [
-    [
-      { x: part.t0, y: part.s0 },
-      { x: part.t1, y: part.s0 },
-      { x: part.t1, y: part.s1 },
-      { x: part.t0, y: part.s1 },
-    ],
-  ];
-}
 
 /** Direção unitária do eixo da parede (a→b); comprimento zero devolve `null`. */
 function layerSetOf(c: IfcCtx, type: WallType): number | null {
@@ -193,6 +185,16 @@ function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
 }
 
 /**
+ * Vazio retangular do vão bruto (o de sempre): cortador `rough` + 1 cm por face, no vão bruto. `place` é chamado só depois
+ * de o sólido existir, para manter a mesma ordem de entidades (e o mesmo texto STEP) do caminho retangular.
+ */
+function rectVoid(c: IfcCtx, g: IfcOpeningGeo, name: string, place: () => number, roughHeight: number): number {
+  const voidSolid = extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + 0.02), 0, roughHeight);
+  const voidShape = bodyShape(c.w, c.ctx, 'SweptSolid', [voidSolid]);
+  return c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(name), OMIT, OMIT, ref(place()), ref(voidShape), OMIT, en('OPENING')]);
+}
+
+/**
  * Vãos: IFCOPENINGELEMENT (furo do vão bruto, ligado à parede por IFCRELVOIDSELEMENT) e a porta ou janela que o preenche
  * (IFCDOOR/IFCWINDOW por IFCRELFILLSELEMENT). Porta e janela têm placement no vão (eixo X = direção da parede) e um
  * corpo de caixa com a espessura da parede; o furo tem a cota do vão bruto. Cada abertura recebe o tipo do projeto
@@ -214,9 +216,11 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     const roughHeight = openingRough({ ...t, height }).height;
     // O cortador atravessa a parede 1 cm para cada lado: as faces laterais não ficam coplanares com as faces da parede,
     // que é o caso clássico de CSG com arestas soltas no web-ifc. O furo na face continua com o vão bruto.
-    const voidSolid = extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + 0.02), 0, roughHeight);
-    const voidShape = bodyShape(c.w, c.ctx, 'SweptSolid', [voidSolid]);
-    const voidId = c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(t.name), OMIT, OMIT, ref(atZ(g.roughBottomZ - st.elev)), ref(voidShape), OMIT, en('OPENING')]);
+    // Vão com forma (arco, ogival, círculo): o vazio segue o contorno, no peitoril. Forma inválida cai no retângulo.
+    const voidId =
+      g.forma && validateOpeningShape(g.forma).length === 0
+        ? addOpeningProfile(c.w, c.ctx, atZ(g.sillZ - st.elev), `void:${g.openingId}`, t.name, g.forma, { thickness: g.thickness }).opening
+        : rectVoid(c, g, t.name, () => atZ(g.roughBottomZ - st.elev), roughHeight);
     c.w.add('IFCRELVOIDSELEMENT', [gid(`rvoid:${g.openingId}`), OMIT, OMIT, OMIT, ref(wallId), ref(voidId)]);
     // Esquadria detalhada do modelo único (batente, folha, vidro, montante, maçaneta...). Cada peça é um sólido com o
     // seu `IFCSTYLEDITEM`; o vidro usa o material transparente do projeto. Sem `parts` (contrato antigo), mantém o corpo
@@ -226,7 +230,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
       for (const part of g.parts) {
         if (!(part.t1 - part.t0 > EPS && part.s1 - part.s0 > EPS && part.z1 - part.z0 > EPS)) continue;
         materialOf(c, part.materialId);
-        const solid = extrudeSolid(c.w, rectOfPart(part), part.z0, part.z1 - part.z0);
+        const solid = openingPartSolid(c.w, part);
         c.itemStyles?.push({ item: solid, materialId: part.materialId });
         items.push(solid);
       }
@@ -239,29 +243,27 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     const shape = items.length > 0 ? bodyShape(c.w, c.ctx, 'SweptSolid', items) : null;
     const family = stepString(openingFamilyName(t) ?? t.name);
     const name = stepString(t.name);
+    // Porta: operação e `UserDefinedOperationType` (só o `PIVOT`); janela: divisão de painéis e o rótulo `USERDEFINED`.
     const fillId =
       o.kind === 'door'
-        ? c.w.add('IFCDOOR', [gid(`door:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), en('DOOR'), en(doorOperation(t, o.flipHand)), OMIT])
-        : c.w.add('IFCWINDOW', [gid(`window:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), en('WINDOW'), en(windowPartition(t.leaves)), OMIT]);
+        ? (() => {
+            const operation = doorOperationOf(t, o.flipHand);
+            return c.w.add('IFCDOOR', [gid(`door:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), en(doorPredefinedType(t)), en(operation.operation), optStr(operation.userDefined)]);
+          })()
+        : (() => {
+            const partition = windowPartitionOf(t);
+            return c.w.add('IFCWINDOW', [gid(`window:${g.openingId}`), OMIT, name, OMIT, family, ref(atZ(g.sillZ - st.elev)), shape === null ? OMIT : ref(shape), optStr(o.mark), num(height), num(g.width), en('WINDOW'), en(partition.partition), optStr(partition.userDefined)]);
+          })();
     st.contained.push(fillId);
     c.w.add('IFCRELFILLSELEMENT', [gid(`rfill:${g.openingId}`), OMIT, OMIT, OMIT, ref(voidId), ref(fillId)]);
+    addOpeningQto(c, g, t, fillId);
     // Material de fallback na instância: o web-ifc 0.0.78 ainda não propaga a associação do tipo para a ocorrência.
     // As peças com IFCSTYLEDITEM continuam com a cor específica; sem elas, a esquadria sai no material do batente.
     c.w.add('IFCRELASSOCIATESMATERIAL', [gid(`mat:${o.kind}:${g.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(materialOf(c, t.frameMaterialId))]);
     if (o.kind === 'window') {
-      // O atributo Operation do IFC4 fica no IFCWINDOWPANELPROPERTIES, não no IFCWINDOW: um painel por janela.
-      const panel = c.w.add('IFCWINDOWPANELPROPERTIES', [
-        gid(`winpanel:${g.openingId}`),
-        OMIT,
-        name,
-        OMIT,
-        en(windowOperation(t, o.flipHand)),
-        en('NOTDEFINED'),
-        OMIT,
-        OMIT,
-        OMIT,
-      ]);
-      c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${g.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), ref(panel)]);
+      // O atributo Operation do IFC4 fica no IFCWINDOWPANELPROPERTIES, não no IFCWINDOW: um painel por folha.
+      const panels = windowPanels(c, t, o.flipHand, `winpanel:${g.openingId}`);
+      c.w.add('IFCRELDEFINESBYPROPERTIES', [gid(`winpanelrel:${g.openingId}`), OMIT, OMIT, OMIT, list([ref(fillId)]), list(panels.map(ref))]);
     }
     openingTypeEntity(c, t);
     const members = c.openingTypeMembers.get(t.id);
@@ -269,6 +271,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     else c.openingTypeMembers.set(t.id, [fillId]);
     const external = isWall(host) && c.external.has(host.id);
     addPropertySet(c, `pset:${o.kind}:${g.openingId}`, o.kind === 'door' ? 'Pset_DoorCommon' : 'Pset_WindowCommon', openingCommonProps(o, t, external), fillId);
+    addPropertySet(c, `pset:glazing:${g.openingId}`, 'Pset_DoorWindowGlazingType', openingGlazingProps(t), fillId);
   }
   addTypeRelations(c);
 }

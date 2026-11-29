@@ -188,8 +188,8 @@ describe('camposTravadosPelaComposicao', () => {
 });
 
 describe('esquema', () => {
-  it('SCHEMA_VERSION é 30', () => {
-    expect(SCHEMA_VERSION).toBe(30);
-    expect(createEmptyProject().schemaVersion).toBe(30);
+  it('SCHEMA_VERSION é 32', () => {
+    expect(SCHEMA_VERSION).toBe(33);
+    expect(createEmptyProject().schemaVersion).toBe(33);
   });
 });

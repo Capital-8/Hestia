@@ -1,6 +1,6 @@
 import type { Arc, MultiPolygon, Vec2 } from '@hestia/geom';
 import type { TiltCut } from './openingTilt.ts';
-import type { Id, PlanSymbol, ProfilePoint } from '@hestia/model';
+import type { Id, OpeningShape, PlanSymbol, ProfilePoint } from '@hestia/model';
 
 export interface ResolvedLayer {
   layerIndex: number;
@@ -79,6 +79,28 @@ export interface ResolvedWall {
   profileTopSeal?: ProfilePoint[];
   /** Base por trecho (relativa a baseZ), só quando a base não é uniforme (decisão 0023 §6, P9). */
   profileBottom?: ProfilePoint[];
+  /**
+   * Vãos com forma que furam esta parede por contorno (booleana 3D no cliente do furo, docs/estudo-esquadrias/26). As faixas
+   * de `layers` NÃO têm esses vãos (a camada vem inteira); 3D, quantitativo e planta aplicam o furo. Ausente = nenhum.
+   */
+  furosContorno?: FuroContornoDaParede[];
+}
+
+/** Vão com forma que fura a parede por contorno, mais o retorno do acabamento que segue a forma (camadas envolventes). */
+export interface FuroContornoDaParede {
+  g: OpeningGeometry;
+  retornos: Array<{
+    layerIndex: number;
+    espessura: number;
+    recuo: number;
+    y0: number;
+    y1: number;
+    /**
+     * Região do mundo (planta) onde o retorno pode existir: a pegada do retorno menos o pintado das paredes vizinhas (canto, T).
+     * Ausente = a pegada inteira; `[]` = a vizinha cobre tudo (sem retorno). docs/estudo-esquadrias/33 §2.2.
+     */
+    recorte?: MultiPolygon;
+  }>;
 }
 
 export interface Membrane {
@@ -143,4 +165,10 @@ export interface OpeningGeometry {
   curve?: { arc: Arc; sMid: number };
   /** Plano efetivo do vão na parede inclinada (F2.8): presente só quando é 'inclinado' e o vão cabe (arco: w² ≤ 0,4·R). */
   tiltPlane?: 'inclinado';
+  /**
+   * Forma de contorno livre do vão (arco, ogival, círculo...), já dimensionada pelo vão bruto (`openingShapeOf`) e válida.
+   * Ausente = vão retangular (o caso de sempre). Fonte única da forma para 3D, quantitativo, planta e junção; quem decide o
+   * caminho do furo é `rotaDoVao` (`furoContornoDespacho.ts`). Docs/estudo-esquadrias/24.
+   */
+  forma?: OpeningShape;
 }

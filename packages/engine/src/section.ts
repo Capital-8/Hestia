@@ -1,4 +1,4 @@
-import { intersection, machineNumber, orientedRect, unionClipper, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
+import { difference, intersection, machineNumber, orientedRect, unionClipper, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { openingLineConvention, openingType, openingsOfWall, wallsOnLevel, type HatchKind, type Id, type OpeningLineConvention, type Project } from '@hestia/model';
 import { bandTopAt } from './profile.ts';
 import { fuseBands } from './bandFuse.ts';
@@ -27,7 +27,7 @@ import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclu
 import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
 import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
 import { membraneCutsOf, type SectionMembrane } from './sectionMembrane.ts';
-import { openingTiltGeom } from './openingTilt.ts';
+import { contornoDoOpeningNaSecao, faceComFuros, faixasNaVista, faixasSemVazio, geometriaDoVaoNaSecao, intervaloS, mapaDoFuroInclinado, recortaFurosInclinados, vazioDoVaoNaVista, vaosDeContornoDaParede, vaziosDoCorte, type SecaoSegmento } from './vaoContornoVistas.ts';
 import { tiltBandBeyond, tiltBandCut, tiltSectionMap } from './wallTiltSection.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
@@ -127,6 +127,8 @@ export interface SectionOpening {
    * desenhar as peças no referencial inclinado como o 3D. Ausente em parede vertical.
    */
   tiltFrame?: { plane: 'vertical' | 'inclinado'; theta: number; sill: number; thickness: number };
+  /** Vão com contorno (`OpeningShape`) nesta direção: os anéis em segmentos (arcos com `bulge`) para o DXF. Ausente = retângulo. */
+  contorno?: { aneis: SecaoSegmento[][] };
   /** Materiais do tipo, para a cor e a hachura das peças do modelo. */
   frameMaterialId: Id;
   glassMaterialId: Id;
@@ -343,20 +345,22 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
   for (const w of wallsOnLevel(p, levelId)) {
     const rw = resolved.walls[w.id];
     if (!rw) continue;
+    // Vãos com contorno da parede (troca atômica, doc 29): o corte perpendicular abre o perfil; a face além do plano perde o vão.
+    const vaosCont = vaosDeContornoDaParede(rw);
+    const vaziosCorte = vaziosDoCorte(vaosCont, { a: line.a, d });
     for (const layer of rw.layers) {
       // Parede recortada pela junção (0023 §3, regra B): a faixa cortada entra só com as partes que sobram.
       // Faixas fundidas em prismas (bandFuse): sem contorno horizontal falso entre faixas da mesma região.
-      for (const band of fuseBands(wallLayerBandsAfterJunction(jl, rw, layer))) {
+      for (const band of faixasNaVista(fuseBands(wallLayerBandsAfterJunction(jl, rw, layer)), vaosCont, { a: line.a, d })) {
         const z0 = rw.baseZ + band.z0;
         const z1 = rw.baseZ + band.z1;
         // Parede inclinada (F2.6): a seção é o paralelogramo regrado; vertical sem junção inclinada segue o caminho abaixo.
         const tm = band.slope ? undefined : tiltSectionMap(rw, layer.layerIndex, jl.walls.get(w.id)?.tilt);
         for (const poly of band.poly) {
           if (tm) {
-            for (const ring of tiltBandCut(rw, tm, poly, { a: line.a, d, n, length }, band.z0, band.z1)) {
-              addCut(layer.materialId, [ring], { wallId: w.id });
-              grow(z0, z1);
-            }
+            const cortes = recortaFurosInclinados(tiltBandCut(rw, tm, poly, { a: line.a, d, n, length }, band.z0, band.z1), vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), ...intervaloS([poly], rw));
+            for (const pl of cortes) addCut(layer.materialId, pl, { wallId: w.id });
+            if (cortes.length) grow(z0, z1);
             continue;
           }
           for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
@@ -364,13 +368,14 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
             const hi = Math.min(length, t1);
             if (hi - lo < EPS_T) continue;
             const at = (t: number): number => (band.slope ? rw.baseZ + bandTopAt(band, { x: line.a.x + d.x * t, y: line.a.y + d.y * t }) : z1);
-            addCut(layer.materialId, [rect(lo, hi, z0, at(lo), at(hi))], { wallId: w.id });
+            if (vaziosCorte.length > 0 && !band.slope) for (const [a, b] of faixasSemVazio(z0, z1, vaziosCorte)) addCut(layer.materialId, [rect(lo, hi, a, b)], { wallId: w.id });
+            else addCut(layer.materialId, [rect(lo, hi, z0, at(lo), at(hi))], { wallId: w.id });
             grow(z0, z1);
           }
         }
         if (tm) {
           for (const bp of tiltBandBeyond(rw, tm, band.poly, slab, { a: line.a, d, n, length }, band.z0, band.z1)) {
-            beyond.push({ wallId: w.id, materialId: layer.materialId, layerIndex: layer.layerIndex, depth: bp.depth, polygons: bp.polygons });
+            beyond.push({ wallId: w.id, materialId: layer.materialId, layerIndex: layer.layerIndex, depth: bp.depth, polygons: faceComFuros(bp.polygons, vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), intervaloS(band.poly, rw)) });
             grow(z0, z1);
           }
           continue;
@@ -388,7 +393,7 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
             layerIndex: layer.layerIndex,
             depth: Math.max(0, Math.min(...outer.map(dist))),
             // Topo plano: retângulo; topo inclinado: projeção exata do prisma (como as lajes inclinadas).
-            polygons: band.slope ? prismProjection(outer, along, () => z0, (v) => rw.baseZ + bandTopAt(band, v)) : [[rect(tMin, tMax, z0, z1)]],
+            polygons: band.slope ? prismProjection(outer, along, () => z0, (v) => rw.baseZ + bandTopAt(band, v)) : vaosCont.length > 0 ? difference([[rect(tMin, tMax, z0, z1)]], vazioDoVaoNaVista(vaosCont, { a: line.a, d }, tMin, tMax)) : [[rect(tMin, tMax, z0, z1)]],
           });
           grow(z0, z1);
         }
@@ -404,16 +409,11 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
       const t0 = Math.max(0, Math.min(...foot.map(along)));
       const t1 = Math.min(length, Math.max(...foot.map(along)));
       if (t1 - t0 < EPS_T) continue;
-      const z0 = rw.baseZ + g.sill;
-      const model = buildOpeningModel(p, o, g, f);
-      const ot = openingType(p, o);
-      // Parede inclinada (F2.8): 'inclinado' ocupa h·cosθ na vertical e o plano do caixilho desloca (s + h·cosθ/2)·tanθ ao
-      // longo de n; 'vertical' fica a prumo (topo em s + h), ancorado na face. Parede vertical: nada muda.
-      const tg = rw.tilt ? openingTiltGeom({ plane: g.tiltPlane ?? 'vertical', theta: (rw.tilt * Math.PI) / 180, t: g.thickness, w: g.width, h: g.height, s: g.sill }) : undefined;
-      const zTop = tg ? rw.baseZ + tg.topZ : z0 + g.height;
-      const shiftDepth = tg && g.tiltPlane ? tg.frameShift * (g.n.x * n.x + g.n.y * n.y) : 0;
-      const du = d.x * g.u.x + d.y * g.u.y;
-      const dn = d.x * g.n.x + d.y * g.n.y;
+      const model = buildOpeningModel(p, o, g, f), ot = openingType(p, o);
+      // Vão com contorno: o perfil no corte e o contorno na elevação; retangular (ou oblíquo) segue `rect`.
+      const contornoVao = contornoDoOpeningNaSecao(vaosCont, o.id, { a: line.a, d }, t0, t1, rw);
+      // Parede inclinada (F2.8): topo, recuo do caixilho e projeções de `d` (geometriaDoVaoNaSecao). Vertical: nada muda.
+      const { z0, zTop, shiftDepth, du, dn } = geometriaDoVaoNaSecao(rw, g, d, n);
       openings.push({
         openingId: o.id,
         kind: g.kind,
@@ -423,7 +423,8 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
         z1: zTop,
         depth: Math.max(0, Math.min(...foot.map(dist)) + shiftDepth),
         cut: crossing,
-        polygons: [[rect(t0, t1, z0, zTop)]],
+        polygons: contornoVao ? contornoVao.polygons : [[rect(t0, t1, z0, zTop)]],
+        ...(contornoVao ? { contorno: { aneis: contornoVao.aneis } } : {}),
         model,
         openingLine: openingLineConvention(p),
         // A tela cresce no sentido de `d`; `x = −viewSide·t` equivale a `x = sign(d·u)·t`.

@@ -1,7 +1,8 @@
 import { difference, ringArea, triangulate, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
-import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, wallLayerBandsAfterJunction, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
+import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, wallLayerBandsAfterJunction, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
 import type { GraphicsCategory, Id, Project } from '@hestia/model';
 import { cunhasDoNivel3d } from './cunhaSolid.ts';
+import { chaveFuroContorno, emitirCamadaFurada } from './wallContornoSolid.ts';
 import { buildPaintedFloorSolids, buildPaintedSlabSolids } from './facePaintPlanar.ts';
 import { buildPaintedLevelSolids, facePaintWallKey, hasFacePaintIn } from './facePaintSolids.ts';
 import { extrudeLayerTilted, tiltJoinOf, tiltLevelsSignature } from './wallTiltSolid.ts';
@@ -340,12 +341,17 @@ export interface LevelSolids {
   batches: SolidBatch[];
 }
 
-/** Lote do material `m` (e da categoria `cat`) dentro do mapa, criado na primeira vez. */
+/**
+ * Lote do material `m` E da categoria `cat` dentro do mapa, criado na primeira vez. A categoria entra na chave: um mesmo
+ * material pode ter peças de categorias diferentes (pilar/viga/sapata de concreto, componentes de disciplinas distintas)
+ * e cada categoria precisa do seu lote para a visibilidade da vista atingir só ela.
+ */
 export function batchOf(byMat: Map<Id, SolidBatch>, m: Id, cat: GraphicsCategory): SolidBatch {
-  let b = byMat.get(m);
+  const k = `${m}\u0000${cat}`;
+  let b = byMat.get(k);
   if (!b) {
     b = { materialId: m, category: cat, positions: [], normals: [], indices: [], ids: [] };
-    byMat.set(m, b);
+    byMat.set(k, b);
   }
   return b;
 }
@@ -375,7 +381,7 @@ function estimatedCacheEntryBytes(key: string, batch: SolidBatch): number {
 function wallLayerKey(rw: ResolvedWall, l: ResolvedWall['layers'][number], jl?: JunctionLevel, p?: Project): string {
   const tj = tiltJoinOf(rw, l, jl);
   const tilt = (rw.tilt ? `|tilt=${rw.tilt}|${rw.sag ?? 0}` : '') + (tj ? `|tj=${tj.all.H}:${JSON.stringify(tj.layer)}:${tiltLevelsSignature(tj, !!rw.sag)}${tj.all.nodes ? `:n=${JSON.stringify(tj.all.nodes)}` : ''}${tj.all.vizinhas?.length ? `:v=${tj.all.vizinhas.map((nj) => nj.layers.map((nl) => `${nl.raw.length}/${tiltLevelsSignature({ all: nj, layer: nl }, true)}`).join(',')).join(';')}` : ''}` : '') + (rw.tiltCuts ? `|tc=${JSON.stringify(rw.tiltCuts)}` : '');
-  return `${rw.wallId}|${l.materialId}|${rw.baseZ}|${JSON.stringify(wallLayerBandsAfterJunction(jl, rw, l))}${tilt}${facePaintWallKey(p, rw.wallId)}`;
+  return `${rw.wallId}|${l.materialId}|${rw.baseZ}|${JSON.stringify(wallLayerBandsAfterJunction(jl, rw, l))}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
 }
 
 /** Sólido da camada (do cache, ou extrudado agora e guardado). Quem chama copia os dados; o cache não é alterado. */
@@ -393,7 +399,21 @@ export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][numbe
   const fused = fuseBands(wallLayerBandsAfterJunction(jl, rw, l));
   const tj = tiltJoinOf(rw, l, jl);
   const tilted = (!!rw.tilt || !!tj) && !fused.some((x) => x.slope);
-  ofElement(local, rw.wallId, () => (tilted ? extrudeLayerTilted(local, fused, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj) : extrudeLayer(local, fused, rw.baseZ)));
+  // Vão por contorno (docs/estudo-esquadrias/26): a malha furada do cliente no lugar da extrusão com furo retangular em faixas.
+  // Parede inclinada RETA sem junção inclinada: o furo também é por contorno (docs/esquadrias/FURO-INCLINADO §6), com a malha
+  // do pré-mapa levada ao mundo pelo `tiltMap` em `malhaParaMundo`.
+  const contornoInclinado = !!rw.tilt && !tj;
+  const furada = tilted && !contornoInclinado ? null : camadaFurada(rw, l, fused);
+  ofElement(local, rw.wallId, () => {
+    if (!furada) return tilted ? extrudeLayerTilted(local, fused, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj) : extrudeLayer(local, fused, rw.baseZ);
+    if (!furada.malhas) {
+      // Recuo retangular: na inclinada a extrusão é a do sólido inclinado (não a vertical).
+      if (tilted) extrudeLayerTilted(local, furada.bands, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj);
+      else extrudeLayer(local, furada.bands, rw.baseZ);
+      return;
+    }
+    emitirCamadaFurada(local, rw, furada);
+  });
   const bytes = estimatedCacheEntryBytes(key, local);
   if (bytes > WALL_CACHE_BYTES_MAX) return local;
   while (wallLayerCache.size && wallLayerCacheBytes + bytes > WALL_CACHE_BYTES_MAX) {
@@ -484,14 +504,15 @@ export function buildFloorSolids(floors: ResolvedFloor[], jl?: JunctionLevel, p?
 }
 
 /**
- * Sólidos dos forros (decisão 0021): uma extrusão por camada entre as cotas absolutas, com a mesma categoria dos pisos
- * (visibilidade e transparência da vista 3D). Forro é elemento de `elements`, então a seleção no 3D o encontra pelo id.
+ * Sólidos dos forros (decisão 0021): uma extrusão por camada entre as cotas absolutas, com a categoria própria do forro
+ * (`ceiling`; visibilidade e transparência da vista 3D). Forro é elemento de `elements`, então a seleção no 3D o encontra
+ * pelo id, e ocultar `floor` não o leva junto (adendo 2 do ADR 0060).
  */
 export function buildCeilingSolids(ceilings: ResolvedCeiling[]): SolidBatch[] {
   const byMat = new Map<Id, SolidBatch>();
   for (const c of ceilings) {
     for (const l of c.layers) {
-      const b = batchOf(byMat, l.materialId, 'floor');
+      const b = batchOf(byMat, l.materialId, 'ceiling');
       ofElement(b, c.ceilingId, () => {
         for (const poly of c.polygon) extrudePolygon(b, poly, l.z0, l.z1);
       });

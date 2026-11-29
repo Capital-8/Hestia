@@ -20,3 +20,8 @@ export function pontoNoPlanoHorizontal(
   if (!RAIO.ray.intersectPlane(PLANO, PONTO)) return null;
   return { x: PONTO.x, y: PONTO.y };
 }
+
+/** Converte o ponto local do canvas (px) no NDC da câmera. */
+export function ndcDoPonto(ponto: { x: number; y: number }, tamanho: { width: number; height: number }): { x: number; y: number } {
+  return { x: (ponto.x / tamanho.width) * 2 - 1, y: 1 - (ponto.y / tamanho.height) * 2 };
+}

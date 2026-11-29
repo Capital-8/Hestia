@@ -51,6 +51,8 @@ export const COR_FANTASMA = 0x10b981;
 export const COR_FANTASMA_ARESTA = 0x059669;
 export const COR_FANTASMA_IMA = 0x06b6d4;
 export const COR_FANTASMA_IMA_ARESTA = 0x0e7490;
+export const COR_FANTASMA_FRENTE = 0x94a3b8;
+export const COR_FANTASMA_FRENTE_ARESTA = 0x64748b;
 export const COR_FACE_HOVER = 0x0078d4;
 export const COR_SETA_FRENTE = 0x64748b;
 
@@ -59,7 +61,7 @@ export function modoUsaFaceExterna(modo: ModoInteracao3DFamilia): boolean {
 }
 
 export function modoUsaChapaFantasma(modo: ModoInteracao3DFamilia): boolean {
-  return modo === 'prateleira' || modo === 'divisoria';
+  return modo === 'prateleira' || modo === 'divisoria' || modo === 'frente';
 }
 
 export function eixoDoModo(modo: ModoInteracao3DFamilia): 'x' | 'z' {
@@ -148,12 +150,20 @@ export function pontoMedioRaioNaCaixa(
   return raio.at(t, new THREE.Vector3());
 }
 
-/** Calcula posição normalizada (com imã no meio 0.5 ± 3%) e distâncias em mm até início/fim internos do vão. */
+/** Passo (mm) em que a cota do clique é arredondada ao criar prateleira ou divisória. */
+export const PASSO_COTA_CLIQUE_MM = 10;
+
+/**
+ * Calcula a posição normalizada e as distâncias em mm até início/fim internos do vão. O imã do meio (0,5 ± 3%) vence;
+ * fora dele a cota do início arredonda a múltiplo de `PASSO_COTA_CLIQUE_MM` (a chapa fantasma anda em passos de 10 mm
+ * e a posição devolvida já corresponde à cota arredondada). Início + chapa + fim = extensão do vão.
+ */
 export function calcularPosicaoNoVao(
   vao: VaoResolvido,
   pontoLocal: THREE.Vector3,
   eixo: 'x' | 'z',
   espessuraPadraoMm: number,
+  passoMm: number = PASSO_COTA_CLIQUE_MM,
 ): { posicaoNormalizada: number; medidaInicioMm: number; medidaFimMm: number } {
   const idx = eixo === 'x' ? 0 : 2;
   const inicio = vao.min[idx]!;
@@ -161,12 +171,20 @@ export function calcularPosicaoNoVao(
   const extensao = Math.max(0, fim - inicio);
   const coord = eixo === 'x' ? pontoLocal.x : pontoLocal.z;
   const bruto = extensao > 1e-6 ? Math.max(0, Math.min(1, (coord - inicio) / extensao)) : 0.5;
-  const posicaoNormalizada = Math.abs(bruto - 0.5) <= TOLERANCIA_IMA_MEIO ? 0.5 : bruto;
   const extensaoMm = extensao * 1000;
-  const meiaEspMm = Math.min(Math.max(0, espessuraPadraoMm) / 2, extensaoMm / 2);
-  const medidaInicioMm = Math.round(Math.max(0, posicaoNormalizada * extensaoMm - meiaEspMm));
-  const medidaFimMm = Math.round(Math.max(0, (1 - posicaoNormalizada) * extensaoMm - meiaEspMm));
-  return { posicaoNormalizada, medidaInicioMm, medidaFimMm };
+  const espMm = Math.min(Math.max(0, espessuraPadraoMm), extensaoMm);
+  const meiaEspMm = espMm / 2;
+  const noMeio = Math.abs(bruto - 0.5) <= TOLERANCIA_IMA_MEIO;
+  if (noMeio || extensaoMm <= 1e-6) {
+    const medidaInicioMm = Math.round(Math.max(0, extensaoMm / 2 - meiaEspMm));
+    return { posicaoNormalizada: 0.5, medidaInicioMm, medidaFimMm: Math.max(0, Math.round(extensaoMm - espMm) - medidaInicioMm) };
+  }
+  const maximo = Math.max(0, extensaoMm - espMm);
+  const passo = passoMm > 0 ? passoMm : 1;
+  const arredondado = Math.round((bruto * extensaoMm - meiaEspMm) / passo) * passo;
+  const medidaInicioMm = Math.min(maximo, Math.max(0, arredondado));
+  const posicaoNormalizada = (medidaInicioMm + meiaEspMm) / extensaoMm;
+  return { posicaoNormalizada, medidaInicioMm, medidaFimMm: Math.max(0, Math.round(maximo - medidaInicioMm)) };
 }
 
 /** Seta discreta no plano XY apontando para -Y (frente do móvel). */
@@ -328,3 +346,4 @@ export function atualizarBlocoChapaFantasma(
   chapaFantasma.materialArestas.color.setHex(noCentro ? COR_FANTASMA_IMA_ARESTA : COR_FANTASMA_ARESTA);
   chapaFantasma.grupo.visible = true;
 }
+

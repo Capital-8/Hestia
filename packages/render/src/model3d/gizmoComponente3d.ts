@@ -23,6 +23,11 @@ const FOLGA_ANEL = 0.14;
 const ANGULO_PEGADOR = -Math.PI / 4;
 const RENDER_ORDER_GIZMO = 25;
 
+/** Opções do gizmo. `ocultarGiro` (padrão false) não cria o anel `girar` nem a sua hitbox: o projeto não muda. */
+export interface OpcoesGizmoComponente3D {
+  ocultarGiro?: boolean;
+}
+
 function criarGeometriaSetaChao(): THREE.ShapeGeometry {
   const s = new THREE.Shape();
   s.moveTo(0, -0.105);
@@ -109,8 +114,10 @@ export class GizmoComponente3D {
   private alvosPick: THREE.Mesh[] = [];
   private hoverAlca: AlcaGizmoComponente | null = null;
   private destruido = false;
+  private readonly ocultarGiro: boolean;
 
-  constructor() {
+  constructor(opcoes: OpcoesGizmoComponente3D = {}) {
+    this.ocultarGiro = opcoes.ocultarGiro === true;
     this.group.visible = false;
     this.group.userData = { gizmoComponente: true, semPick: true };
   }
@@ -190,39 +197,41 @@ export class GizmoComponente3D {
       this.group.add(hitCentro);
       this.alvosPick.push(hitCentro);
 
-      // 3. Anel de rotação no chão + pegador grande + hitbox larga
-      const raio = Math.max(RAIO_ANEL_MIN, Math.hypot(dx / 2, dy / 2) + FOLGA_ANEL * esc);
-      const { geoAnel, geoHitAnel } = this.garantirGeometriasAnel(raio);
-      const anel = new THREE.Mesh(geoAnel, this.mats.girar);
-      anel.position.set(cxG, cyG, OFFSET_CHAO);
-      anel.renderOrder = RENDER_ORDER_GIZMO;
-      anel.userData = { semPick: true };
-      this.group.add(anel);
-      this.meshAnel = anel;
+      if (!this.ocultarGiro) {
+        // 3. Anel de rotação no chão + pegador grande + hitbox larga
+        const raio = Math.max(RAIO_ANEL_MIN, Math.hypot(dx / 2, dy / 2) + FOLGA_ANEL * esc);
+        const { geoAnel, geoHitAnel } = this.garantirGeometriasAnel(raio);
+        const anel = new THREE.Mesh(geoAnel, this.mats.girar);
+        anel.position.set(cxG, cyG, OFFSET_CHAO);
+        anel.renderOrder = RENDER_ORDER_GIZMO;
+        anel.userData = { semPick: true };
+        this.group.add(anel);
+        this.meshAnel = anel;
 
-      const hitAnel = new THREE.Mesh(geoHitAnel, this.matHit);
-      hitAnel.position.set(cxG, cyG, OFFSET_CHAO);
-      hitAnel.renderOrder = RENDER_ORDER_GIZMO;
-      hitAnel.userData = { semPick: true, gizmoAlca: 'girar' satisfies AlcaGizmoComponente };
-      this.group.add(hitAnel);
-      this.alvosPick.push(hitAnel);
+        const hitAnel = new THREE.Mesh(geoHitAnel, this.matHit);
+        hitAnel.position.set(cxG, cyG, OFFSET_CHAO);
+        hitAnel.renderOrder = RENDER_ORDER_GIZMO;
+        hitAnel.userData = { semPick: true, gizmoAlca: 'girar' satisfies AlcaGizmoComponente };
+        this.group.add(hitAnel);
+        this.alvosPick.push(hitAnel);
 
-      const px = cxG + raio * Math.cos(ANGULO_PEGADOR);
-      const py = cyG + raio * Math.sin(ANGULO_PEGADOR);
-      const pegador = new THREE.Mesh(this.geoPegador, this.mats.girar);
-      pegador.position.set(px, py, OFFSET_CHAO + 0.01);
-      pegador.scale.setScalar(esc);
-      pegador.renderOrder = RENDER_ORDER_GIZMO + 2;
-      pegador.userData = { semPick: true };
-      this.group.add(pegador);
+        const px = cxG + raio * Math.cos(ANGULO_PEGADOR);
+        const py = cyG + raio * Math.sin(ANGULO_PEGADOR);
+        const pegador = new THREE.Mesh(this.geoPegador, this.mats.girar);
+        pegador.position.set(px, py, OFFSET_CHAO + 0.01);
+        pegador.scale.setScalar(esc);
+        pegador.renderOrder = RENDER_ORDER_GIZMO + 2;
+        pegador.userData = { semPick: true };
+        this.group.add(pegador);
 
-      const hitPegador = new THREE.Mesh(this.geoHitPegador, this.matHit);
-      hitPegador.position.set(px, py, OFFSET_CHAO + 0.01);
-      hitPegador.scale.setScalar(esc);
-      hitPegador.renderOrder = RENDER_ORDER_GIZMO + 2;
-      hitPegador.userData = { semPick: true, gizmoAlca: 'girar' satisfies AlcaGizmoComponente };
-      this.group.add(hitPegador);
-      this.alvosPick.push(hitPegador);
+        const hitPegador = new THREE.Mesh(this.geoHitPegador, this.matHit);
+        hitPegador.position.set(px, py, OFFSET_CHAO + 0.01);
+        hitPegador.scale.setScalar(esc);
+        hitPegador.renderOrder = RENDER_ORDER_GIZMO + 2;
+        hitPegador.userData = { semPick: true, gizmoAlca: 'girar' satisfies AlcaGizmoComponente };
+        this.group.add(hitPegador);
+        this.alvosPick.push(hitPegador);
+      }
 
       // 4. Alça de deslize lateral (`mover_x` no lado esquerdo oposto a `dim_L`)
       const dirMovX = espelhaX ? 1 : -1;

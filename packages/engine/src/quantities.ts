@@ -7,6 +7,7 @@ import { despachanteDeQuantidades } from './resolveDespacho.ts';
 import type { QuantidadesRust } from './quantidadesTipos.ts';
 import { applyFacePaintAdjustments } from './facePaintQuantities.ts';
 import { cunhasDoNivel, juncaoInclinadaDaParede } from './junctionLevel.ts';
+import { areaPerimetroDoContorno, camadaFurada } from './furoContornoParede.ts';
 import { openingIsTilted, tiltFactors, tiltJoinLayerVolume } from './wallTiltQuantities.ts';
 
 export interface LayerQuantity {
@@ -49,7 +50,9 @@ export interface Quantities {
  * (decisão 0023 §1, B): quem tem prioridade maior fica com a zona comum, inclusive laje ou piso de outro nível que alcance a parede.
  */
 export function quantifyLevel(p: Project, r: ResolvedLevel): Quantities {
-  return quantifyLevelCom(p, r, despachanteDeQuantidades()?.(p, r.levelId, 'paredes') ?? null);
+  // Nível com vão por contorno: o Rust (cena com vão retangular) não vale; o furo por contorno é medido aqui (docs/estudo-esquadrias/26).
+  const comContorno = Object.values(r.walls).some((w) => w.furosContorno?.length);
+  return quantifyLevelCom(p, r, comContorno ? null : (despachanteDeQuantidades()?.(p, r.levelId, 'paredes') ?? null));
 }
 
 /** Camada que recebe o volume da cunha de transição (a de maior área em planta): quantitativos e 3D usam a mesma. */
@@ -83,12 +86,15 @@ function quantifyLevelCom(p: Project, r: ResolvedLevel, rust: QuantidadesRust | 
     let grossTotal = 0;
     for (const l of rw.layers) {
       const q = rust?.camada(rw.wallId, l.layerIndex);
-      let grossVol = q ? q.bruto : l.bands.reduce((s, b) => s + bandVolume(b), 0);
+      // Vão por contorno: volume = faixas inteiras - o que a malha furada removeu + retorno do acabamento (camada furada).
+      const fc = q ? null : camadaFurada(rw, l, l.bands);
+      let grossVol = q ? q.bruto : fc ? fc.volume : l.bands.reduce((s, b) => s + bandVolume(b), 0);
       let ajusteVao = 0;
       // Junção exata de arco inclinado (J4): o volume é o da malha do 3D (anéis por nível); senão, o fator de sempre.
       const ex = juncao ? tiltJoinLayerVolume(rw, l, juncao) : undefined;
       if (ex && !tf) grossVol *= ex.factor;
-      if (tf) {
+      // Vão por contorno na inclinada já traz o volume no mundo (`camadaFurada`): não aplicar de novo o fator do retângulo.
+      if (tf && !fc) {
         // Furo vertical sai escalado; furo perpendicular (plano inclinado) mantém w·h·t: devolve (f − 1) do furo vertical.
         const wtl = p.wallTypes[w.typeId];
         const esp = (l.layerIndex >= 0 ? wtl?.layers[l.layerIndex]?.thickness : wtl?.strips[-l.layerIndex - 1]?.thickness) ?? 0;
@@ -100,7 +106,7 @@ function quantifyLevelCom(p: Project, r: ResolvedLevel, rust: QuantidadesRust | 
       }
       // Líquido da camada: o corte soma por faixa, e o zero (sem volume negativo) vale uma vez por camada. Com o clamp por faixa,
       // a partição em faixas (que muda entre motores) alterava o resultado: uma faixa fina com corte maior que o bruto criava volume.
-      const cortado = (q ? q.cortado : l.bands.reduce((s, b) => s + cutVolume(bandPiece(rw, b, { priority: l.priority, core: l.core }), 'wall', cutters), 0)) * (ex?.factor ?? (tf ? tf.layer(l.fragment) : 1));
+      const cortado = (q ? q.cortado : (fc?.bands ?? l.bands).reduce((s, b) => s + cutVolume(bandPiece(rw, b, { priority: l.priority, core: l.core }), 'wall', cutters), 0)) * (ex?.factor ?? (tf ? tf.layer(l.fragment) : 1));
       const vol = q ? q.liquido : Math.max(0, grossVol - cortado);
       total += vol;
       grossTotal += grossVol;
@@ -109,7 +115,12 @@ function quantifyLevelCom(p: Project, r: ResolvedLevel, rust: QuantidadesRust | 
       const wt = p.wallTypes[w.typeId];
       const thick = (l.layerIndex >= 0 ? wt?.layers[l.layerIndex]?.thickness : wt?.strips[-l.layerIndex - 1]?.thickness) ?? 0;
       // Com o Rust, a área de face é a dele (volume líquido ÷ espessura da camada).
-      if (thick > 0) faceAreaByMaterial[l.materialId] = (faceAreaByMaterial[l.materialId] ?? 0) + (q ? q.areaDeFace : vol / thick);
+      // Camada com vão por contorno: área de face REAL = faixas inteiras menos o corte de piso/laje, ÷ espessura, menos a área do
+      // contorno na face (`furo_quant_parede`, medida na malha); sem a medição, o que a malha removeu ÷ espessura. O retorno do
+      // acabamento NÃO entra: é a reveal do vão, não a face da parede (volume ÷ espessura somava `retorno ÷ espessura` à face).
+      const faceCorte = fc ? cortado : 0;
+      const areaDeFace = q ? q.areaDeFace : fc && thick > 0 ? Math.max(0, fc.areaFuroNaFace !== null ? (fc.volumeBruto - faceCorte) / thick - fc.areaFuroNaFace : (fc.volumeBruto - fc.removido - faceCorte) / thick) : vol / thick;
+      if (thick > 0) faceAreaByMaterial[l.materialId] = (faceAreaByMaterial[l.materialId] ?? 0) + areaDeFace;
     }
     for (const m of rw.membranes) {
       const len = Math.hypot(m.pts[1]!.x - m.pts[0]!.x, m.pts[1]!.y - m.pts[0]!.y);
@@ -119,6 +130,8 @@ function quantifyLevelCom(p: Project, r: ResolvedLevel, rust: QuantidadesRust | 
     const openings = openingsOfWall(p, w.id).reduce((s, o) => {
       const t = openingType(p, o);
       const top = profiled ? profileHeightAt(profiled, o.offset) : H;
+      const forma = rw.furosContorno?.find((f) => f.g.openingId === o.id)?.g.forma;
+      if (forma) return s + areaPerimetroDoContorno(forma).area; // área REAL do contorno, não W x H
       const clipped = Math.max(0, Math.min(openingHeight(t, o), top - openingSill(t, o)));
       return s + t.width * clipped * (tf && !openingIsTilted(p, rw, o, t.width) ? tf.face : 1);
     }, 0);

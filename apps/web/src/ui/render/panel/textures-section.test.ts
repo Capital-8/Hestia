@@ -32,7 +32,7 @@ const panelProps = (over: Partial<RenderPanelProps> = {}): RenderPanelProps => (
   session: { ...DEFAULT_PANEL_SESSION },
   status: { state: 'preview', backend: 'ready', message: '1080p · 60 fps' },
   capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
-  ui: { ...DEFAULT_PANEL_UI, openSections: ['textures'] },
+  ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'quality', openSections: ['textures'] },
   onProject: vi.fn(),
   onSession: vi.fn(),
   onPreview: vi.fn(),

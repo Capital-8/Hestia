@@ -5,10 +5,11 @@ import { ProjectStore } from './history.ts';
 import type { Opening, Project, Wall } from './types.ts';
 import { DEFAULT_JOIN, makeWall } from './wall.ts';
 import { casaAltoPadrao } from './templateCasaAltoPadrao.ts';
+import { casaDisciplinas } from './templateCasaDisciplinas.ts';
 import { esquadrias } from './templateEsquadrias.ts';
 import { predio10 } from './templatePredio10.ts';
 
-export type TemplateId = 'blank' | 'house2' | 'studio' | 'house-premium' | 'predio10' | 'esquadrias';
+export type TemplateId = 'blank' | 'house2' | 'studio' | 'house-premium' | 'predio10' | 'esquadrias' | 'casa-disciplinas';
 
 /** Modelos oferecidos no diálogo de projeto novo, no idioma pedido. */
 export function templates(lang: Lang = 'pt'): Array<{ id: TemplateId; name: string; description: string; area: string }> {
@@ -26,6 +27,8 @@ export function templates(lang: Lang = 'pt'): Array<{ id: TemplateId; name: stri
     { id: 'house-premium', name: t(lang, 'md_tpl_house_premium'), description: t(lang, 'md_tpl_house_premium_desc'), area: '330 m²' },
     // units-ok: área descritiva do modelo de exemplo (não é medida do projeto)
     { id: 'predio10', name: t(lang, 'md_tpl_building10'), description: t(lang, 'md_tpl_building10_desc'), area: '1.900 m²' },
+    // units-ok: área descritiva do modelo de exemplo (não é medida do projeto)
+    { id: 'casa-disciplinas', name: t(lang, 'md_tpl_casa_disciplinas'), description: t(lang, 'md_tpl_casa_disciplinas_desc'), area: '96 m²' },
     // units-ok: área descritiva do modelo de exemplo (não é medida do projeto)
     { id: 'studio', name: t(lang, 'md_tpl_studio'), description: t(lang, 'md_tpl_studio_desc'), area: '27 m²' },
   ];
@@ -85,7 +88,7 @@ function house2(cmds: Command[]): void {
     opening('h_i3', 'ot_p70', 4.5, 'door'),
     opening('h_n', 'ot_j120', 2.0, 'window'),
     opening('h_n', 'ot_j200', 6.0, 'window'),
-    opening('h_n', 'ot_j150', 8.5, 'window'), // 8,5 + 1,5 = 10,0: no limite do eixo (aviso abertura-fora-da-parede)
+    opening('h_n', 'ot_j150', 8.5, 'window'), // centro em 8,5: vão de 7,75 a 9,25 dentro do eixo de 10 m
     opening('h_w', 'ot_j120', 1.7, 'window'),
     opening('h_w', 'ot_j120', 5.3, 'window'),
     opening('h_e', 'ot_j150', 2.6, 'window'),
@@ -121,7 +124,7 @@ function studio(cmds: Command[]): void {
     opening('s_i2', 'ot_p70', 1.0, 'door'),
     opening('s_n', 'ot_j200', 3.0, 'window'),
     opening('s_w', 'ot_j120', 2.5, 'window'),
-    opening('s_e', 'ot_j60', 4.4, 'window'), // 4,4 + 0,6 = 5,0: no limite do eixo (aviso abertura-fora-da-parede)
+    opening('s_e', 'ot_j60', 4.4, 'window'), // centro em 4,4: vão de 4,1 a 4,7 dentro do eixo de 5 m
   ];
   for (const o of os) cmds.push({ type: 'addOpening', opening: o });
 }
@@ -135,6 +138,7 @@ export function buildTemplate(id: TemplateId, lang: Lang = 'pt'): Project {
   if (id === 'house-premium') casaAltoPadrao(cmds, lang);
   if (id === 'predio10') predio10(cmds, lang);
   if (id === 'esquadrias') esquadrias(cmds);
+  if (id === 'casa-disciplinas') casaDisciplinas(cmds, lang);
   for (const c of cmds) store.exec(c);
   const p = store.project;
   return p;

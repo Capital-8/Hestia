@@ -13,7 +13,12 @@ import {
   type BordasExternas,
   type CaixaAfim,
 } from './caixariaAfim.ts';
+import { aplicarAjustesDePecas } from './caixariaAjustesAplicar.ts';
+import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
+import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
+import { compilarFrentesCompleto } from './caixariaFrentesCompilar.ts';
+import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
 import type { Caixaria, Vao } from './tiposCaixaria.ts';
 
@@ -160,19 +165,19 @@ function compilarCarcaca(cx: Caixaria, info: ReturnType<typeof calcularCaixaRaiz
     const pTam = formatarAfim(afim(1, 0, avF), 'P');
     const hTam = formatarAfim(afim(1, 0, -(tampoEsp + zRodape)), 'A');
     if (tam.esquerda) {
-      pecas.push({ id: 'cx_tamp_esq', nome: 'Tamponamento esquerdo', papel: 'painel', eixo: 'x', origem: [String(-tEsp), String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
+      pecas.push({ id: 'cx_tamp_esq', nome: 'Lateral de acabamento esquerda', papel: 'painel', eixo: 'x', origem: [String(-tEsp), String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
     }
     if (tam.direita) {
-      pecas.push({ id: 'cx_tamp_dir', nome: 'Tamponamento direito', papel: 'painel', eixo: 'x', origem: ['L', String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
+      pecas.push({ id: 'cx_tamp_dir', nome: 'Lateral de acabamento direita', papel: 'painel', eixo: 'x', origem: ['L', String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
     }
     const xTamMin = tam.esquerda ? -tEsp : 0;
     const xTamAdd = (tam.esquerda ? tEsp : 0) + (tam.direita ? tEsp : 0);
     const lTam = formatarAfim(afim(1, 0, xTamAdd), 'L');
     if (tam.topo) {
-      pecas.push({ id: 'cx_tamp_topo', nome: 'Tamponamento superior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), formatarAfim(afim(1, 0, -tampoEsp), 'A')], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
+      pecas.push({ id: 'cx_tamp_topo', nome: 'Lateral de acabamento superior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), formatarAfim(afim(1, 0, -tampoEsp), 'A')], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
     }
     if (tam.base) {
-      pecas.push({ id: 'cx_tamp_base', nome: 'Tamponamento inferior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), String(zRodape - tEsp)], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
+      pecas.push({ id: 'cx_tamp_base', nome: 'Lateral de acabamento inferior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), String(zRodape - tEsp)], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
     }
   }
 
@@ -190,7 +195,10 @@ function compilarVaoRecursivo(
   ferragensUsadas: Set<string>,
   contagemPrateleiras: { total: number },
 ): void {
-  if (vao.preenchimento && vao.preenchimento.tipo !== 'nenhum') {
+  // Rede de segurança (A3): em vão dividido só a porta compila; gavetas etc. atravessariam a divisória.
+  const preenche = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum'
+    && !(estaDividido(vao) && ehPreenchimentoDeFolha(vao.preenchimento));
+  if (preenche && vao.preenchimento) {
     compilarPreenchimento(vao, caixa, bordas, vao.preenchimento, pecas, ferragens, pecasUsadas, ferragensUsadas);
   }
 
@@ -261,12 +269,27 @@ function compilarVaoRecursivo(
   }
 }
 
+/**
+ * Dimensões de referência (mm) de L, A, P e da espessura do corpo, pelos padrões dos parâmetros. As frentes usam só
+ * L, A e esp, e só para a ordem da grade; as posições e tamanhos delas são fórmulas.
+ */
+export function dimensoesDeFrente(f: Familia): [number, number, number, number] {
+  const numero = (id: string, padrao: number): number => {
+    const v = f.parametros.find((p) => p.id === id)?.padrao;
+    return typeof v === 'number' ? v : padrao;
+  };
+  const chapa = String(f.parametros.find((p) => p.id === 'corpo')?.padrao ?? 'mdf18');
+  const esp = CHAPAS_CAIXARIA.find((c) => c.valor === chapa)?.esp ?? 18;
+  return [numero('L', 800), numero('A', 720), numero('P', 560), esp];
+}
+
 /** Compila a árvore de `Caixaria` da família em peças (`cx_*`) e ferragens (`cx_fer_*`). */
 export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferragem[] } {
   if (!f.caixaria?.raiz) return { pecas: [], ferragens: [] };
   const cx = f.caixaria;
   const info = calcularCaixaRaizAfim(cx);
   const pecas = compilarCarcaca(cx, info);
+  pecas.push(...compilarPes(cx), ...compilarSapata(cx));
   const ferragens: Ferragem[] = [];
 
   const pecasUsadas = new Set(pecas.map((p) => p.id));
@@ -274,6 +297,11 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const contagemPrateleiras = { total: 0 };
 
   compilarVaoRecursivo(cx.raiz, info.raiz, info.bordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras);
+  if (cx.frentes) {
+    const frentes = compilarFrentesCompleto(cx, ...dimensoesDeFrente(f), ferragensUsadas);
+    pecas.push(...frentes.pecas);
+    ferragens.push(...frentes.ferragens);
+  }
 
   if (contagemPrateleiras.total > 0) {
     ferragens.push({
@@ -283,13 +311,8 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
     });
   }
 
-  if (cx.rodape.tipo === 'pes' && cx.rodape.altura > 0) {
-    ferragens.push({
-      id: idUnico('cx_fer_pes', ferragensUsadas),
-      nome: 'Pé regulável',
-      quantidade: 'L >= 900 ? 6 : 4',
-    });
-  }
+  const ferPes = ferragemDePes(cx);
+  if (ferPes) ferragens.push({ ...ferPes, id: idUnico(ferPes.id, ferragensUsadas) });
 
   return { pecas, ferragens };
 }
@@ -320,7 +343,9 @@ export function sincronizarCaixaria(f: Familia): void {
   garantirParametro(f, { id: 'mat_tampo', nome: 'Material do tampo', tipo: 'material', escopo: 'tipo', padrao: 'mdf25', grupo: 'Material' });
   garantirParametro(f, { id: 'mat_fundo', nome: 'Material do fundo', tipo: 'material', escopo: 'tipo', padrao: 'mdf6', grupo: 'Material' });
 
-  const { pecas: compiladas, ferragens: ferragensCompiladas } = compilarCaixaria(f);
+  normalizarPreenchimentosDivididos(f.caixaria);
+  const { pecas: compiladasBrutas, ferragens: ferragensCompiladas } = compilarCaixaria(f);
+  const compiladas = aplicarAjustesDePecas(compiladasBrutas, f.caixaria.ajustes);
   const desvinculadas = new Set(f.caixaria.pecasDesvinculadas ?? []);
 
   const existentesDesvinculadas = new Map<string, Peca>();

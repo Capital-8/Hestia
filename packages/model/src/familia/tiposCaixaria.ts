@@ -3,14 +3,34 @@
  * resolução 3D). A árvore compila para `pecas[]` e `ferragens[]` existentes e preserva peças/fórmulas customizadas.
  */
 
+import type { RegistroFrentes } from './frentesModulo.ts';
+
 export type EstruturaCaixa = 'base_topo' | 'laterais_passantes' | 'sem_topo' | 'aberta';
 
+/** Lado da caixaria em que a sapata pode estar (frente, fundo, lateral esquerda ou direita). */
+export type LadoSapata = 'frente' | 'fundo' | 'esquerda' | 'direita';
+
 export interface RodapeCaixa {
-  tipo: 'nenhum' | 'recuado' | 'pes';
-  /** Altura do rodapé ou dos pés (mm). */
+  /** `sapata`: tábua de MDF em peça única sob o corpo; `roldana`: pés com rodízio (mesma geometria de `pes`). */
+  tipo: 'nenhum' | 'recuado' | 'pes' | 'sapata' | 'roldana';
+  /** Altura do rodapé, da sapata ou dos pés (mm). */
   altura: number;
-  /** Recuo frontal (mm) quando `tipo === 'recuado'`. */
+  /** Recuo frontal (mm) quando `tipo === 'recuado'` ou `'sapata'`. */
   recuo: number;
+  /** Só com `tipo === 'pes'` ou `'roldana'` (opcionais; ausentes = padrão de `caixariaPes.ts`): afastamento dos pés das faces externas (mm). */
+  pesAfastamento?: number;
+  /** Só com `tipo === 'pes'` ou `'roldana'`: passo máximo entre pés na largura (mm). */
+  pesPassoLargura?: number;
+  /** Só com `tipo === 'pes'` ou `'roldana'`: passo máximo entre pés na profundidade (mm). */
+  pesPassoProfundidade?: number;
+  /** Só com `tipo === 'pes'` ou `'roldana'`: lado do bloco quadrado de cada pé (mm). */
+  pesLado?: number;
+  /** Só com `tipo === 'sapata'` (padrão `'largura'`): a tábua corre na largura (L) ou na profundidade (P - recuo). Ignorado se houver `sapataLados`. */
+  sapataSentido?: 'largura' | 'profundidade';
+  /** Só com `tipo === 'sapata'`: lados com sapata (uma peça por lado). Ausente = sapata antiga, regida por `sapataSentido`. */
+  sapataLados?: LadoSapata[];
+  /** Só com `tipo === 'pes'` ou `'roldana'`: id de ferragem do catálogo de pés (`codigo` da ferragem; padrão `pe` ou `pe_roldana_75`). */
+  pesModelo?: string;
 }
 
 export interface FundoCaixa {
@@ -61,7 +81,12 @@ export interface DivisaoItem {
   recuoFrente?: number;
 }
 
-export type EstiloPorta = 'giro_1' | 'giro_2' | 'basculante' | 'correr';
+/** `giro_n`: N folhas de giro lado a lado cobrindo o vão (`folhas`, de 2 a 12). */
+export type EstiloPorta = 'giro_1' | 'giro_2' | 'giro_n' | 'basculante' | 'correr';
+
+/** Limites de folhas de giro lado a lado (N portas num vão). */
+export const FOLHAS_GIRO_MIN = 2;
+export const FOLHAS_GIRO_MAX = 12;
 export type MontagemFrente = 'sobreposta' | 'embutida';
 
 export type PreenchimentoVao =
@@ -73,6 +98,8 @@ export type PreenchimentoVao =
       dobradicaLado?: 'esquerda' | 'direita';
       folga?: number;
       folhasCorrer?: number;
+      /** Só com `estilo: 'giro_n'`: quantas folhas de giro lado a lado (2 a 12). */
+      folhas?: number;
     }
   | {
       tipo: 'gavetas';
@@ -98,6 +125,22 @@ export interface Vao {
   preenchimento?: PreenchimentoVao;
 }
 
+/**
+ * Ajuste de uma peça `cx_*` feito ao arrastá-la no 3D (empurrar/puxar uma face). É RELATIVO à medida paramétrica da peça:
+ * os milímetros somam à fórmula gerada, então a peça continua acompanhando o módulo quando L, A ou P mudam. `fixa*`
+ * grava a medida absoluta (substitui a fórmula e o ajuste relativo do eixo). Vetores em ordem X, Y, Z da família.
+ */
+export interface AjustePecaCaixaria {
+  /** Deslocamento (mm) somado à origem (canto mínimo) em X, Y, Z. */
+  origem?: [number, number, number];
+  /** Variação (mm) da extensão da peça em X, Y, Z (soma ao tamanho ou à espessura daquele eixo). */
+  extensao?: [number, number, number];
+  /** Origem absoluta (mm) por eixo; `null` = segue a fórmula (mais o ajuste relativo). */
+  fixaOrigem?: [number | null, number | null, number | null];
+  /** Extensão absoluta (mm) por eixo; `null` = segue a fórmula (mais o ajuste relativo). */
+  fixaExtensao?: [number | null, number | null, number | null];
+}
+
 export interface Caixaria {
   versao: 1;
   estrutura: EstruturaCaixa;
@@ -108,6 +151,10 @@ export interface Caixaria {
   raiz: Vao;
   /** Ids de peças geradas (`cx_*`) cujas fórmulas foram editadas manualmente e não devem ser sobrescritas ao sincronizar. */
   pecasDesvinculadas?: string[];
+  /** Ajustes por peça `cx_*` (id da peça → ajuste). Ausente = nenhuma peça redimensionada à mão. */
+  ajustes?: Record<string, AjustePecaCaixaria>;
+  /** Registro de frentes do módulo (linhas extras da grade e frentes por área). Ausente = sem frentes. */
+  frentes?: RegistroFrentes;
 }
 
 /** Caixa resolvida em METROS de cada vão da árvore para picking/destaque 3D no editor. */

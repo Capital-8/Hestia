@@ -4,6 +4,7 @@ import {
   criarCopiaDeFamilia,
   filtrarFamilias,
   normalizarTexto,
+  proximoIdDeCaixaria,
   proximoIdDeUsuario,
   reiniciarIdsAbertos,
 } from './familiaNovo.ts';
@@ -61,5 +62,37 @@ describe('criarCopiaDeFamilia', () => {
     expect(original).toBeDefined();
     const copia = criarCopiaDeFamilia(original!);
     expect(copia.aninhados.map((a) => a.familiaId)).toEqual(original!.aninhados.map((a) => a.familiaId));
+  });
+});
+
+describe('proximoIdDeCaixaria', () => {
+  it('começa em fam_caixaria_1 e pula os ids já usados', () => {
+    expect(proximoIdDeCaixaria([])).toBe('fam_caixaria_1');
+    expect(proximoIdDeCaixaria(['fam_caixaria_1', 'fam_caixaria_2'])).toBe('fam_caixaria_3');
+    expect(proximoIdDeCaixaria(['fam_caixaria_2'])).toBe('fam_caixaria_1');
+    expect(proximoIdDeCaixaria(['fam_caixaria'])).toBe('fam_caixaria_1');
+  });
+});
+
+describe('modelos de partida na galeria', () => {
+  it('a categoria "partida" lista só os modelos de partida; "todas" os traz antes da biblioteca', async () => {
+    const { modelosDePartida } = await import('@hestia/model');
+    const { fonteDaGaleria } = await import('./familiaNovo.ts');
+    const partidas = modelosDePartida();
+    expect(fonteDaGaleria('partida', BIBLIOTECA_BASE, partidas, [])).toHaveLength(4);
+    const todas = fonteDaGaleria('todas', BIBLIOTECA_BASE, partidas, []);
+    expect(todas).toHaveLength(BIBLIOTECA_BASE.length + 4);
+    expect(todas.slice(0, 4).map((f) => f.id)).toEqual(partidas.map((f) => f.id));
+    expect(filtrarFamilias(partidas, 'partida', '')).toHaveLength(4);
+    expect(filtrarFamilias(todas, 'todas', 'balcao').some((f) => f.id === 'fam_partida_balcao')).toBe(true);
+  });
+
+  it('a cópia de um modelo de partida continua sendo caixaria editável', async () => {
+    const { modelosDePartida, validarFamilia } = await import('@hestia/model');
+    const { ehModeloDeCaixaria } = await import('./familiaNovo.ts');
+    const copia = criarCopiaDeFamilia(modelosDePartida()[2]!);
+    expect(copia.id.startsWith('fam_usuario_')).toBe(true);
+    expect(ehModeloDeCaixaria(copia)).toBe(true);
+    expect(validarFamilia(copia).filter((p) => p.nivel === 'erro')).toEqual([]);
   });
 });
