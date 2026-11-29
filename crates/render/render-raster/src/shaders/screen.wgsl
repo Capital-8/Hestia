@@ -469,6 +469,12 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     let cos_t = clamp(dot(n, sun), 0.0, 1.0);
     // Declive limitado (SPEC-GI-RT-SOMBRAS §1.2): acima de ~0,015 de `n·l` o tan fica abaixo do teto.
     let tan_t = shadow_slope_tan(cos_t);
+    // G-profissional (item e): inclinação direcional do plano receptor nos eixos da cascata; evita
+    // usar o pior caso isotrópico para o lado do bloqueador em cascatas de prévia (1024²), onde a
+    // soma de offsets fazia vazar sol direto na junção fina parede/teto.
+    let light_r = normalize(vec3<f32>(data.view_proj[0].x, data.view_proj[1].x, data.view_proj[2].x));
+    let light_u = normalize(vec3<f32>(data.view_proj[0].y, data.view_proj[1].y, data.view_proj[2].y));
+    let slope_xy = vec2<f32>(-dot(light_r, n), dot(light_u, n)) / max(cos_t, 1e-3);
     // Origem deslocada proporcionalmente à inclinação, limitada em metros para não soltar o contato.
     let normal_offset_m = min(texel * shadow.params_b.y * tan_t, SHADOW_NORMAL_OFFSET_MAX_M);
     let p = world + n * normal_offset_m;
@@ -490,13 +496,24 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     var blocker_sum = 0.0;
     var blocker_weight = 0.0;
     var blocker_hits = 0u;
+    // G-profissional: testa sempre o texel central (offset 0 ⇒ plane_gap = 0) antes dos taps da espiral
+    // para que sombras próximas em cantos finos não dependam da distribuição dos anéis de busca.
+    let q_center = clamp(vec2<i32>(floor(uv_texel)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
+    let d_center = textureLoad(shadow_map, q_center, i32(c), 0);
+    if (d_center > d_r) {
+        blocker_sum = blocker_sum + (d_center - d_r) * depth_range;
+        blocker_weight = blocker_weight + 1.0;
+        blocker_hits = blocker_hits + 1u;
+    }
     for (var i = 0u; i < blocker_steps; i = i + 1u) {
         let u_norm = sqrt((f32(i) + 0.5) / f32(blocker_steps));
         let offset = spiral_offset(i, blocker_steps, rot) * search_texels;
         let p_t = uv_texel + offset;
         let q = clamp(vec2<i32>(floor(p_t)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
         let d_s = textureLoad(shadow_map, q, i32(c), 0);
-        let d_plane = d_r + shadow_plane_gap(length(offset), texel, tan_t, depth_range);
+        let iso_gap = shadow_plane_gap(length(offset), texel, tan_t, depth_range);
+        let dir_gap = clamp(dot(offset, slope_xy) * texel / depth_range, 0.0, iso_gap);
+        let d_plane = d_r + dir_gap;
         if (d_s > d_plane) {
             let w = 1.0 / (1.0 + SHADOW_BLOCKER_DIST_WEIGHT * u_norm * u_norm);
             blocker_sum = blocker_sum + w * (d_s - d_plane) * depth_range;
@@ -516,11 +533,11 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     if (filters == 0u) {
         return 1.0;
     }
-    if (blocker_hits == blocker_steps && penumbra_texels <= search_texels * 0.75) {
+    if (blocker_hits == blocker_steps + 1u && penumbra_texels <= search_texels * 0.75) {
         return 0.0;
     }
     if (penumbra_texels <= SHADOW_CONTACT_FAST_TEXELS) {
-        let d_tap = d_r + shadow_plane_gap(1.0, texel, tan_t, depth_range);
+        let d_tap = d_r + shadow_plane_gap(0.5, texel, tan_t, depth_range);
         return lit_bilinear(c, uv_texel, d_tap);
     }
     let mid_steps = min(filters + 4u, 32u);
@@ -531,8 +548,10 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     var lit = 0.0;
     for (var i = 0u; i < filter_steps; i = i + 1u) {
         let offset = spiral_offset(i, filter_steps, rot_filter) * penumbra_texels;
-        // `+1` texel cobre os quatro texels do PCF bilinear ao redor do tap.
-        let d_tap = d_r + shadow_plane_gap(length(offset) + 1.0, texel, tan_t, depth_range);
+        // `+0,5` texel cobre a vizinhança bilinear sobre a inclinação direcional, limitado pelo gap isotrópico.
+        let iso_gap = shadow_plane_gap(length(offset) + 1.0, texel, tan_t, depth_range);
+        let bil_pad = shadow_plane_gap(0.5, texel, tan_t, depth_range);
+        let d_tap = d_r + clamp(max(dot(offset, slope_xy) * texel / depth_range, 0.0) + bil_pad, 0.0, iso_gap);
         lit = lit + lit_bilinear(c, uv_texel + offset, d_tap);
     }
     return lit / f32(filter_steps);

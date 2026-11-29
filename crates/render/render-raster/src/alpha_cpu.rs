@@ -6,7 +6,10 @@
 
 use std::cmp::Ordering;
 
-use crate::params::{GLASS_F0_DIELECTRIC, GLASS_FROST_HIGH, GLASS_FROST_LOW, GLASS_FROST_TRANSMIT_CUT, ROUGHNESS_FLOOR};
+use crate::params::{
+    GLASS_F0_DIELECTRIC, GLASS_FROST_HIGH, GLASS_FROST_LOW, GLASS_FROST_TRANSMIT_CUT, GLASS_INTERIOR_IBL_FLOOR, GLASS_SPECULAR_MAX_RADIANCE,
+    ROUGHNESS_FLOOR,
+};
 
 /// Um draw transparente pronto para ordenação de trás para frente no passe `alpha-pass`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -105,6 +108,41 @@ pub fn default_glass_normal_fresnel() -> f32 {
     thin_slab_fresnel(1.0, GLASS_F0_DIELECTRIC)
 }
 
+/// `D_GGX` na forma estável (`nh²·α² + (1 − nh²)`), espelho de `alpha.wgsl::d_ggx`.
+/// Evita arredondamento catastrófico em vidros lisos com `alpha` muito pequeno.
+#[must_use]
+pub fn glass_d_ggx_stable(n_dot_h: f32, alpha: f32) -> f32 {
+    let nh = n_dot_h.clamp(0.0, 1.0);
+    let a2 = alpha * alpha;
+    let d = nh * nh * a2 + (1.0 - nh * nh);
+    a2 / (std::f32::consts::PI * d * d).max(1e-12)
+}
+
+/// Sanitiza e limita um termo especular HDR do vidro ao teto [`GLASS_SPECULAR_MAX_RADIANCE`],
+/// espelho de `alpha.wgsl`/`alpha_ssr.wgsl::sanitize_hdr`.
+#[must_use]
+pub fn clamp_glass_specular(rgb: [f32; 3]) -> [f32; 3] {
+    rgb.map(|c| {
+        if c.is_nan() {
+            0.0
+        } else {
+            c.clamp(0.0, GLASS_SPECULAR_MAX_RADIANCE)
+        }
+    })
+}
+
+/// Escala de modulação do IBL de céu no vidro por `sky_visibility` (`[GLASS_INTERIOR_IBL_FLOOR, 1]`),
+/// reduzindo o salto binário entre acertos SSR internos e fallback de céu aberto.
+#[must_use]
+pub fn glass_ibl_sky_scale(sky_visibility: f32) -> f32 {
+    let vis = if sky_visibility.is_finite() {
+        sky_visibility.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    GLASS_INTERIOR_IBL_FLOOR + (1.0 - GLASS_INTERIOR_IBL_FLOOR) * vis
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,5 +233,23 @@ mod tests {
         let d_baixo = glass_diffuse_weight(0.15, 0.0, f_15);
         let d_alto = glass_diffuse_weight(0.85, 0.0, f_15);
         assert!(d_alto > d_baixo * 10.0, "peso difuso deve crescer com opacidade: {d_baixo} vs {d_alto}");
+    }
+
+    #[test]
+    fn ggx_estavel_e_guarda_anti_firefly_do_vidro() {
+        // Vidro bem liso (roughness = 0,05 ⇒ r_refl = 0,0025 ⇒ alpha = 6,25e-6): precisa continuar finito no polo.
+        let r_refl = glass_reflection_roughness(0.05);
+        let alpha = (r_refl * r_refl).max(ROUGHNESS_FLOOR * ROUGHNESS_FLOOR);
+        let peak = glass_d_ggx_stable(1.0, alpha);
+        assert!(peak.is_finite() && peak > 0.0, "D_GGX deve ficar finito no polo: {peak}");
+
+        // Firefly extremo, NaN, negativo e +Inf são saneados no teto anti-vagalume.
+        let clamped = clamp_glass_specular([1200.0, f32::NAN, -3.5]);
+        assert_eq!(clamped, [GLASS_SPECULAR_MAX_RADIANCE, 0.0, 0.0]);
+        assert_eq!(clamp_glass_specular([f32::INFINITY; 3]), [GLASS_SPECULAR_MAX_RADIANCE; 3]);
+
+        // Exterior (sky_visibility = 1) mantém 1,0; interior (0,12) reduz para evitar salto binário SSR × céu.
+        assert!((glass_ibl_sky_scale(1.0) - 1.0).abs() < 1e-6);
+        assert!((glass_ibl_sky_scale(0.12) - 0.428).abs() < 1e-4);
     }
 }

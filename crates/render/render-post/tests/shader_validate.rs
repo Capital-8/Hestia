@@ -4,7 +4,8 @@
 //! grupos de bind (cor + velocidade) e os literais espelhados de `params.rs`.
 
 use render_post::params::{
-    SHARPEN_CAS_PEAK_STRONG, SHARPEN_CAS_PEAK_WEAK, SHARPEN_NOISE_FLOOR, SHARPEN_SIGNAL_EPS, TAA_ALPHA_MAX, TAA_ALPHA_PER_PX, TAA_ALPHA_STILL,
+    SHARPEN_CAS_PEAK_STRONG, SHARPEN_CAS_PEAK_WEAK, SHARPEN_HDR_EDGE_RATIO_END, SHARPEN_HDR_EDGE_RATIO_START, SHARPEN_NOISE_FLOOR,
+    SHARPEN_OVERSHOOT_CEIL, SHARPEN_SIGNAL_EPS, SHARPEN_UNDERSHOOT_FLOOR, TAA_ALPHA_MAX, TAA_ALPHA_PER_PX, TAA_ALPHA_STILL,
 };
 use render_post::sharpen::{SharpenParams, SHARPEN_SHADER};
 use wgpu::naga::valid::{Capabilities, GlobalUse, ModuleInfo, ValidationFlags, Validator};
@@ -83,6 +84,10 @@ fn constantes_do_sharpen_no_wgsl_batem_com_params_rs() {
     assert_eq!(wgsl_const_f32(SHARPEN_SHADER, "CAS_PEAK_WEAK"), SHARPEN_CAS_PEAK_WEAK);
     assert_eq!(wgsl_const_f32(SHARPEN_SHADER, "CAS_PEAK_STRONG"), SHARPEN_CAS_PEAK_STRONG);
     assert_eq!(wgsl_const_f32(SHARPEN_SHADER, "SIGNAL_EPS"), SHARPEN_SIGNAL_EPS);
+    assert_eq!(wgsl_const_f32(SHARPEN_SHADER, "SHARPEN_HDR_EDGE_RATIO_START"), SHARPEN_HDR_EDGE_RATIO_START);
+    assert_eq!(wgsl_const_f32(SHARPEN_SHADER, "SHARPEN_HDR_EDGE_RATIO_END"), SHARPEN_HDR_EDGE_RATIO_END);
+    assert_eq!(wgsl_const_f32(SHARPEN_SHADER, "SHARPEN_UNDERSHOOT_FLOOR"), SHARPEN_UNDERSHOOT_FLOOR);
+    assert_eq!(wgsl_const_f32(SHARPEN_SHADER, "SHARPEN_OVERSHOOT_CEIL"), SHARPEN_OVERSHOOT_CEIL);
     // Os fatores parado/movimento vêm do uniform (`SharpenParams::new`), não de constante WGSL.
     assert!(SHARPEN_SHADER.contains("mix(still_factor, motion_factor, weight)"));
     // A amplitude do CAS e o piso de ruído são o limite de contraste local da ficha W76.

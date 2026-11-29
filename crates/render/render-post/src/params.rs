@@ -254,6 +254,18 @@ pub const SHARPEN_CAS_PEAK_STRONG: f32 = 5.0;
 /// Guarda do divisor do contraste local na generalização HDR (evita divisão por zero em preto).
 // spec: ficha W76 §força — `mn/mx` do CAS estendido ao HDR (mx pode passar de 1).
 pub const SHARPEN_SIGNAL_EPS: f32 = 1e-6;
+/// Razão HDR máxima/mínima na vizinhança em que o CAS começa a recuar em bordas de alto alcance.
+// fonte: ficha G-profissional (item f) — borda janela/céu no HDR linear gerava halo preto e desvio cromático no CAS.
+pub const SHARPEN_HDR_EDGE_RATIO_START: f32 = 4.0;
+/// Razão HDR máxima/mínima a partir da qual o afiamento zera na borda para evitar ringing no HDR.
+// fonte: ficha G-profissional (item f) — desliga CAS em transições bruscas de janela/especular (>= 12×).
+pub const SHARPEN_HDR_EDGE_RATIO_END: f32 = 12.0;
+/// Piso relativo do undershoot permitido pelo CAS sobre o pixel central (evita pontos pretos em bordas).
+// fonte: ficha G-profissional (item f) — limita escurecimento do CAS a 65 % da amostra original.
+pub const SHARPEN_UNDERSHOOT_FLOOR: f32 = 0.65;
+/// Teto relativo do overshoot permitido pelo CAS sobre o pixel central (evita amplificação de fireflies).
+// fonte: ficha G-profissional (item f) — limita realce do CAS a 135 % da amostra original.
+pub const SHARPEN_OVERSHOOT_CEIL: f32 = 1.35;
 
 /// Uniform do passe `taa` (144 B = 5 × vec4 + mat4, `std140`-compatível).
 #[repr(C)]

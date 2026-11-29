@@ -14,7 +14,8 @@
 
 use crate::grade_cpu::smoothstep;
 use crate::params::{
-    SHARPEN_CAS_PEAK_STRONG, SHARPEN_CAS_PEAK_WEAK, SHARPEN_MOTION_FACTOR, SHARPEN_NOISE_FLOOR, SHARPEN_SIGNAL_EPS, SHARPEN_STILL_FACTOR, TAA_ALPHA_MAX,
+    SHARPEN_CAS_PEAK_STRONG, SHARPEN_CAS_PEAK_WEAK, SHARPEN_HDR_EDGE_RATIO_END, SHARPEN_HDR_EDGE_RATIO_START, SHARPEN_MOTION_FACTOR,
+    SHARPEN_NOISE_FLOOR, SHARPEN_OVERSHOOT_CEIL, SHARPEN_SIGNAL_EPS, SHARPEN_STILL_FACTOR, SHARPEN_UNDERSHOOT_FLOOR, TAA_ALPHA_MAX,
     TAA_ALPHA_PER_PX, TAA_ALPHA_STILL,
 };
 
@@ -62,10 +63,11 @@ pub fn effective_strength(strength: f32, motion_px: f32, still: bool) -> f32 {
     strength * (SHARPEN_STILL_FACTOR + (SHARPEN_MOTION_FACTOR - SHARPEN_STILL_FACTOR) * t)
 }
 
-/// Um pixel do CAS: `(w·(n+s+e+w) + c) / (1 + 4w)` com `w = peso·pico` e pico `−1/mix(8, 5, força)`.
-///
-/// Os cinco valores entram no mínimo e no máximo locais: um pico de ruído isolado no centro reduz
-/// o próprio peso (o centro domina o `mx`), então o passe nunca amplifica ruído/serrilhado.
+/// Um pixel do CAS com guarda cromático e teto HDR (`G-profissional`):
+/// - O menor peso entre os três canais governa todo o pixel para não distorcer matizes em bordas.
+/// - Em bordas de alto alcance (`max/min` > [`SHARPEN_HDR_EDGE_RATIO_START`]), o peso cai a zero e a
+///   saída fica limitada a `[SHARPEN_UNDERSHOOT_FLOOR, SHARPEN_OVERSHOOT_CEIL]` vezes o centro,
+///   eliminando halos pretos e pontos de ruído na transição janela/céu.
 #[must_use]
 pub fn sharpen_pixel(center: [f32; 3], north: [f32; 3], south: [f32; 3], east: [f32; 3], west: [f32; 3], amount: f32) -> [f32; 3] {
     if amount <= 0.0 {
@@ -73,11 +75,18 @@ pub fn sharpen_pixel(center: [f32; 3], north: [f32; 3], south: [f32; 3], east: [
     }
     let strength = amount.clamp(0.0, 1.0);
     let peak = -1.0 / (SHARPEN_CAS_PEAK_WEAK + (SHARPEN_CAS_PEAK_STRONG - SHARPEN_CAS_PEAK_WEAK) * strength);
+    let mn = [0, 1, 2].map(|k| center[k].min(north[k].min(south[k]).min(east[k].min(west[k]))));
+    let mx = [0, 1, 2].map(|k| center[k].max(north[k].max(south[k]).max(east[k].max(west[k]))));
+    let w_rgb = [0, 1, 2].map(|k| contrast_weight(mn[k], mx[k]));
+    let max_c = mx[0].max(mx[1].max(mx[2]));
+    let min_c = mn[0].min(mn[1].min(mn[2])).max(SHARPEN_SIGNAL_EPS);
+    let hdr_edge_keep = 1.0 - smoothstep(SHARPEN_HDR_EDGE_RATIO_START, SHARPEN_HDR_EDGE_RATIO_END, max_c / min_c);
+    let w_eff = w_rgb[0].min(w_rgb[1].min(w_rgb[2])) * hdr_edge_keep * peak;
     [0, 1, 2].map(|k| {
-        let minimum = center[k].min(north[k].min(south[k]).min(east[k].min(west[k])));
-        let maximum = center[k].max(north[k].max(south[k]).max(east[k].max(west[k])));
-        let weight = contrast_weight(minimum, maximum) * peak;
-        ((weight * (north[k] + south[k] + east[k] + west[k]) + center[k]) / (1.0 + 4.0 * weight)).max(0.0)
+        let raw = (w_eff * (north[k] + south[k] + east[k] + west[k]) + center[k]) / (1.0 + 4.0 * w_eff);
+        let lo = (center[k] * SHARPEN_UNDERSHOOT_FLOOR).max(0.0);
+        let hi = (center[k] * SHARPEN_OVERSHOOT_CEIL).max(lo);
+        raw.clamp(lo, hi)
     })
 }
 
@@ -188,5 +197,49 @@ mod tests {
         let runs = [0, 1, 2].map(|_| hash(&run()));
         assert_eq!(runs[0], runs[1]);
         assert_eq!(runs[1], runs[2]);
+    }
+
+    #[test]
+    fn borda_hdr_janela_nao_gera_halo_preto_nem_desvio_cromatico() {
+        // Borda extrema entre caixilho/vidro moderado e céu HDR intenso: sem o guarda, o CAS
+        // produzia negativo (clipado para preto 0,0,0) e invertia matizes entre canais.
+        let center = [0.45_f32, 0.50, 0.55];
+        let sky = [12.0_f32, 14.0, 16.0];
+        let dark_out = sharpen_pixel(center, sky, center, sky, center, 1.0);
+        assert_close(dark_out, center, 1e-6);
+
+        // Borda HDR intermediária (razão ~7× dentro da rampa 4..12): nunca afunda abaixo de 65 % e
+        // preserva as razões cromáticas do sinal original.
+        let mid_sky = [3.15_f32, 3.50, 3.85];
+        let mid_out = sharpen_pixel(center, mid_sky, center, mid_sky, center, 1.0);
+        for k in 0..3 {
+            assert!(
+                mid_out[k] >= center[k] * SHARPEN_UNDERSHOOT_FLOOR - 1e-6,
+                "undershoot preto em {k}: {} < {}",
+                mid_out[k],
+                center[k] * SHARPEN_UNDERSHOOT_FLOOR
+            );
+        }
+        let ratio_rg_in = center[0] / center[1];
+        let ratio_rg_out = mid_out[0] / mid_out[1];
+        assert!(
+            (ratio_rg_in - ratio_rg_out).abs() < 1e-4,
+            "desvio cromático: in={ratio_rg_in} out={ratio_rg_out}"
+        );
+    }
+
+    #[test]
+    fn firefly_isolado_nao_e_amplificado_pelo_cas() {
+        let spike = [16.0_f32; 3];
+        let bg = [0.5_f32; 3];
+        let out = sharpen_pixel(spike, bg, bg, bg, bg, 1.0);
+        assert!(out[0] <= spike[0] + 1e-6, "firefly extremo amplificado: {out:?}");
+
+        let mild_spike = [2.5_f32; 3];
+        let out_mild = sharpen_pixel(mild_spike, bg, bg, bg, bg, 1.0);
+        assert!(
+            out_mild[0] <= mild_spike[0] * SHARPEN_OVERSHOOT_CEIL + 1e-6,
+            "overshoot excedeu teto: {out_mild:?}"
+        );
     }
 }

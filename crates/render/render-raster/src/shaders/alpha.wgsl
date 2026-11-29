@@ -87,6 +87,10 @@ const GLASS_FROST_TRANSMIT_CUT: f32 = 0.85;
 const GLASS_DIFFUSE_BASE: f32 = 0.04;
 // fonte: calibre visual W47 — piso da modulação direcional do IBL no vidro.
 const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
+// fonte: ficha G-profissional (item f) — teto por termo especular no vidro (`params.rs::GLASS_SPECULAR_MAX_RADIANCE`).
+const GLASS_SPECULAR_MAX_RADIANCE: f32 = 32.0;
+// fonte: ficha G-profissional (item f) — piso da atenuação do IBL em interiores (`params.rs::GLASS_INTERIOR_IBL_FLOOR`).
+const GLASS_INTERIOR_IBL_FLOOR: f32 = 0.35;
 
 struct VsIn {
     @location(0) position: vec3<f32>,
@@ -183,8 +187,18 @@ fn sh9_irradiance(n: vec3<f32>) -> vec3<f32> {
 
 fn d_ggx(n_dot_h: f32, alpha: f32) -> f32 {
     let a2 = alpha * alpha;
-    let d = n_dot_h * n_dot_h * (a2 - 1.0) + 1.0;
-    return a2 / (PI * d * d);
+    let nh2 = n_dot_h * n_dot_h;
+    let d = nh2 * a2 + (1.0 - nh2);
+    return a2 / max(PI * d * d, 1e-12);
+}
+
+fn sanitize_hdr(c: vec3<f32>, max_val: f32) -> vec3<f32> {
+    let finite = vec3<f32>(
+        select(c.x, 0.0, c.x != c.x),
+        select(c.y, 0.0, c.y != c.y),
+        select(c.z, 0.0, c.z != c.z),
+    );
+    return clamp(finite, vec3<f32>(0.0), vec3<f32>(max_val));
 }
 
 fn v_smith_ggx_correlated(n_dot_l: f32, n_dot_v: f32, alpha: f32) -> f32 {
@@ -308,6 +322,8 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let mip = clamp(sqrt(surf.r_refl) * IBL_GGX_MIP_MAX, 0.0, IBL_GGX_MIP_MAX);
         env = textureSampleLevel(ibl_prefiltered, ibl_sampler, dir_to_uv(refl_dir), mip).rgb;
     }
+    let sky_scale = mix(GLASS_INTERIOR_IBL_FLOOR, 1.0, clamp(frame.lighting.y, 0.0, 1.0));
+    env = sanitize_hdr(env, GLASS_SPECULAR_MAX_RADIANCE) * sky_scale;
     let horizon_weight = mix(GLASS_ENV_HORIZON_MIN, 1.0, smoothstep(-0.25, 0.25, refl_dir.z));
     let env_tint = mix(vec3<f32>(1.0), surf.albedo, surf.metalness);
     var out = env * env_tint * surf.f_slab * horizon_weight;
@@ -325,8 +341,9 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         let half_sun = normalize(sun + surf.view);
         let n_dot_h = max(dot(surf.n, half_sun), 0.0);
         let v_dot_h = max(dot(surf.view, half_sun), 0.0);
-        let spec_sun = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, surf.n_dot_v, alpha) * f_schlick(v_dot_h, surf.f0);
-        out = out + frame.sun_color.rgb * n_dot_l * (diffuse_color + PI * spec_sun);
+        let spec_term = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, surf.n_dot_v, alpha) * f_schlick(v_dot_h, surf.f0);
+        let spec_sun = sanitize_hdr(frame.sun_color.rgb * n_dot_l * (PI * spec_term), GLASS_SPECULAR_MAX_RADIANCE);
+        out = out + frame.sun_color.rgb * n_dot_l * diffuse_color + spec_sun;
     }
 
     // 3. Luz hemisférica ambiente no vidro fosco (SH9 do céu + luar noturno).
@@ -354,7 +371,8 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
                     let v_dot_h_l = max(dot(surf.view, half_vec), 0.0);
                     let spec_l = d_ggx(n_dot_h_l, alpha) * v_smith_ggx_correlated(n_dot_ll, surf.n_dot_v, alpha) * f_schlick(v_dot_h_l, surf.f0);
                     let incident = sample.radiance * ies * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
-                    out = out + diffuse_color * incident + incident * (PI * spec_l);
+                    let spec_rad = sanitize_hdr(incident * (PI * spec_l), GLASS_SPECULAR_MAX_RADIANCE);
+                    out = out + diffuse_color * incident + spec_rad;
                 }
             }
         }
@@ -371,8 +389,7 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     }
 
     // 5. Emissivo próprio do material (ex.: vitral ou painel luminoso translúcido).
-    out = out + surf.emissive * surf.opacity;
-    out = min(out, vec3<f32>(HDR_F16_MAX));
+    out = sanitize_hdr(out + surf.emissive * surf.opacity, HDR_F16_MAX);
     return vec4<f32>(out, 1.0);
 }
 
@@ -394,8 +411,9 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
         let half_sun = normalize(sun + surf.view);
         let n_dot_h = max(dot(surf.n, half_sun), 0.0);
         let v_dot_h = max(dot(surf.view, half_sun), 0.0);
-        let spec_sun = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, surf.n_dot_v, alpha) * f_schlick(v_dot_h, surf.f0);
-        out = out + frame.sun_color.rgb * n_dot_l * (diffuse_color + PI * spec_sun);
+        let spec_term = d_ggx(n_dot_h, alpha) * v_smith_ggx_correlated(n_dot_l, surf.n_dot_v, alpha) * f_schlick(v_dot_h, surf.f0);
+        let spec_sun = sanitize_hdr(frame.sun_color.rgb * n_dot_l * (PI * spec_term), GLASS_SPECULAR_MAX_RADIANCE);
+        out = out + frame.sun_color.rgb * n_dot_l * diffuse_color + spec_sun;
     }
 
     let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
@@ -421,7 +439,8 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
                     let v_dot_h_l = max(dot(surf.view, half_vec), 0.0);
                     let spec_l = d_ggx(n_dot_h_l, alpha) * v_smith_ggx_correlated(n_dot_ll, surf.n_dot_v, alpha) * f_schlick(v_dot_h_l, surf.f0);
                     let incident = sample.radiance * ies * n_dot_ll / PI * LIGHT_TO_RASTER_SCALE * (1.0 + frame.lighting.w) * shadow;
-                    out = out + diffuse_color * incident + incident * (PI * spec_l);
+                    let spec_rad = sanitize_hdr(incident * (PI * spec_l), GLASS_SPECULAR_MAX_RADIANCE);
+                    out = out + diffuse_color * incident + spec_rad;
                 }
             }
         }
@@ -437,7 +456,6 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
         }
     }
 
-    out = out + surf.emissive * surf.opacity;
-    out = min(out, vec3<f32>(HDR_F16_MAX));
+    out = sanitize_hdr(out + surf.emissive * surf.opacity, HDR_F16_MAX);
     return vec4<f32>(out, 1.0);
 }

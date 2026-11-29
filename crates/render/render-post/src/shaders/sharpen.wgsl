@@ -34,6 +34,12 @@ const CAS_PEAK_WEAK: f32 = 8.0;
 const CAS_PEAK_STRONG: f32 = 5.0;
 // spec: ficha W76 §força — guarda do divisor do CAS no HDR.
 const SIGNAL_EPS: f32 = 0.000001;
+// fonte: ficha G-profissional (item f) — rampa de razão HDR para desligar CAS em bordas de janela/especular.
+const SHARPEN_HDR_EDGE_RATIO_START: f32 = 4.0;
+const SHARPEN_HDR_EDGE_RATIO_END: f32 = 12.0;
+// fonte: ficha G-profissional (item f) — limites relativos ao centro para impedir ringing preto e fireflies.
+const SHARPEN_UNDERSHOOT_FLOOR: f32 = 0.65;
+const SHARPEN_OVERSHOOT_CEIL: f32 = 1.35;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -81,7 +87,8 @@ fn motion_strength(base: f32, motion_px: f32, still_factor: f32, motion_factor: 
     return base * mix(still_factor, motion_factor, weight);
 }
 
-// CAS por canal: `(w·(n+s+e+w) + c) / (1 + 4w)`, com pico `−1/mix(8, 5, força)`.
+// CAS com guarda cromático e teto HDR: usa peso único (mínimo entre canais) para não inverter
+// matizes e atenua/limita transições de alto alcance (borda de janela/especular sem halo preto).
 fn sharpen_pixel(center: vec3<f32>, north: vec3<f32>, south: vec3<f32>, east: vec3<f32>, west: vec3<f32>, amount: f32) -> vec3<f32> {
     if (amount <= 0.0) {
         return center;
@@ -90,13 +97,19 @@ fn sharpen_pixel(center: vec3<f32>, north: vec3<f32>, south: vec3<f32>, east: ve
     let peak = -1.0 / mix(CAS_PEAK_WEAK, CAS_PEAK_STRONG, strength);
     let mn = min(min(min(north, south), min(east, west)), center);
     let mx = max(max(max(north, south), max(east, west)), center);
-    let weight = vec3<f32>(
+    let w_rgb = vec3<f32>(
         contrast_weight(mn.r, mx.r),
         contrast_weight(mn.g, mx.g),
         contrast_weight(mn.b, mx.b),
-    ) * peak;
-    let out = (weight * (north + south + east + west) + center) / (vec3<f32>(1.0) + 4.0 * weight);
-    return max(out, vec3<f32>(0.0));
+    );
+    let max_c = max(mx.r, max(mx.g, mx.b));
+    let min_c = max(min(mn.r, min(mn.g, mn.b)), SIGNAL_EPS);
+    let hdr_edge_keep = 1.0 - smoothstep_local(SHARPEN_HDR_EDGE_RATIO_START, SHARPEN_HDR_EDGE_RATIO_END, max_c / min_c);
+    let w_eff = min(w_rgb.r, min(w_rgb.g, w_rgb.b)) * hdr_edge_keep * peak;
+    let raw = (w_eff * (north + south + east + west) + center) / (1.0 + 4.0 * w_eff);
+    let lo = max(center * SHARPEN_UNDERSHOOT_FLOOR, vec3<f32>(0.0));
+    let hi = max(center * SHARPEN_OVERSHOOT_CEIL, lo);
+    return clamp(raw, lo, hi);
 }
 
 // `textureLoad` com borda replicada (a vizinhança não existe fora da tela).
