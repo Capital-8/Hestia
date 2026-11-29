@@ -685,3 +685,21 @@ export function gavetasAtrasDePortas(cx: Caixaria, medidas: MedidasFrentes): str
   }
   return saida;
 }
+
+/**
+ * Apoio interno para `fachadaGaveta.ts` (desenhar gavetas, completar, ajustar): as mesmas rotinas da porta, sem repetir
+ * código. Não faz parte da API pública da fachada.
+ */
+export const fachadaInterno = {
+  medidasDe,
+  gradeMm,
+  copiaDoRegistro,
+  idLivre,
+  areaDoRetangulo,
+  liberarArea,
+  erroDeLargura,
+  inserirCorte,
+  areaDoRetanguloExato,
+  retanguloDaAreaMm,
+  falha,
+};

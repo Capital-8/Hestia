@@ -13,6 +13,7 @@ import {
   type FrenteModulo,
   type RetanguloEfetivo,
 } from './frentesModulo.ts';
+import { arvoreDaCaixaria, compilarCaixasDeGaveta, type ArvoreDaCaixaria } from './gavetaPlano.ts';
 import type { Ferragem, Peca } from './tipos.ts';
 import type { Caixaria } from './tiposCaixaria.ts';
 
@@ -29,10 +30,12 @@ import type { Caixaria } from './tiposCaixaria.ts';
  * Porta de giro duplo (`folhas` 2): duas peças `cx_frente_<id>_1` e `_2`, metade da luz útil menos 1 mm no centro.
  * Porta de correr: `folhas` peças `cx_frente_<id>_<k>` em planos alternados (y = -esp e y = -2·esp), todas DENTRO da luz
  * útil U. Cada folha tem F = (U + (N − 1) × 15) / N; passo entre origens = F − 15; a última termina em U.
- * Gavetas: `quantidade` peças `cx_frente_<id>_<k>` (padrão 3), com a folga entre elas e nas bordas.
+ * Gavetas: `quantidade` peças `cx_frente_<id>_<k>` (padrão 3), com a folga entre elas e nas bordas. Com `caixaGaveta` (E4),
+ * cada gaveta ganha também a caixa (laterais, frente interna, traseira, fundo: `cx_gav_<id>_<k>_*`) e a corrediça e o
+ * puxador na lista de ferragens (`gavetaPlano.ts`); sem `caixaGaveta` é só a frente, como nos projetos antigos.
  * Ferragens das portas (`cx_fer_*`): dobradiça por folha (tipo pela vizinhança e quantidade pela altura), puxador por
- * folha e kit de correr. Gavetas não têm ferragem. Sem `cx.frentes`, nada é gerado e a família não muda.
- * P não entra: as frentes ficam no plano y = -esp e a grade só tem divisórias em x e z.
+ * folha e kit de correr. Sem `cx.frentes`, nada é gerado e a família não muda.
+ * P só entra na caixa da gaveta (corrediça); as frentes ficam no plano y = -esp e a grade só tem divisórias em x e z.
  */
 
 const GAVETAS_PADRAO = 3;
@@ -262,7 +265,6 @@ export function compilarFrentesCompleto(
   esp: number,
   ferragensUsadas: Set<string> = new Set<string>(),
 ): { pecas: Peca[]; ferragens: Ferragem[] } {
-  void P; // Frentes não dependem da profundidade (ver o comentário do módulo).
   const pecas: Peca[] = [];
   const ferragens: Ferragem[] = [];
   const registro = cx.frentes;
@@ -270,6 +272,7 @@ export function compilarFrentesCompleto(
   const ref: Referencia = { L, A, esp };
   const grade = gradeAfimDaCaixaria(cx, L, A, esp);
   const portas = registro.frentes.filter((f) => f.tipo === 'porta');
+  let arvore: ArvoreDaCaixaria | null = null;
   for (const frente of registro.frentes) {
     if (frente.tipo === 'nenhuma') continue;
     const folga = folgaDaFrente(frente, registro);
@@ -282,7 +285,25 @@ export function compilarFrentesCompleto(
     if (frente.tipo === 'porta') {
       compilarPorta(frente, id, r, ref, portas, ferragensUsadas, pecas, ferragens, y);
     } else {
-      pecas.push(...pecasGavetas(id, frente.area.id, r, ref, frente.quantidade ?? GAVETAS_PADRAO, folga, y));
+      const n = frente.quantidade ?? GAVETAS_PADRAO;
+      const frentesDaGaveta = pecasGavetas(id, frente.area.id, r, ref, n, folga, y);
+      pecas.push(...frentesDaGaveta);
+      if (frente.caixaGaveta !== undefined && frentesDaGaveta.length > 0) {
+        arvore ??= arvoreDaCaixaria(cx, { L, A, P, esp });
+        const caixas = compilarCaixasDeGaveta({
+          frenteId: id,
+          grupo: frente.area.id,
+          r,
+          n,
+          folga,
+          embutida: sobreposicao === 'embutida',
+          ...(frente.caixaGaveta.alturaMax !== undefined ? { alturaMaxMm: frente.caixaGaveta.alturaMax } : {}),
+          arvore,
+          ferragensUsadas,
+        });
+        pecas.push(...caixas.pecas);
+        ferragens.push(...caixas.ferragens);
+      }
     }
   }
   return { pecas, ferragens };

@@ -34,3 +34,6 @@ export * from './frenteDoVao.ts';
 export { clonarSeguro, dependenciasDaFamilia } from './dependencias.ts';
 export * from './caixariaNicho.ts';
 export * from './fachada.ts';
+export * from './gavetaCaixa.ts';
+export * from './gavetaPlano.ts';
+export * from './fachadaGaveta.ts';

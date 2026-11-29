@@ -50,6 +50,15 @@ export const SOBREPOSICAO_PADRAO: SobreposicaoFrente = 'sobreposta';
 
 const SOBREPOSICOES: readonly SobreposicaoFrente[] = ['sobreposta', 'meia', 'embutida'];
 
+/**
+ * Caixa e corrediça atrás da frente de gaveta da fachada (E4). Ausente = só a frente (projetos antigos: nada muda sem o
+ * usuário pedir). Presente (mesmo vazio) = cada gaveta da frente ganha caixa, corrediça e puxador (`gavetaPlano.ts`).
+ */
+export interface CaixaGavetaFrente {
+  /** Altura máxima (mm) da caixa, para ficar abaixo de uma prateleira que a atravessaria. Ausente = altura normal. */
+  alturaMax?: number;
+}
+
 export interface FrenteModulo {
   id: string;
   area: AreaFrente;
@@ -66,6 +75,8 @@ export interface FrenteModulo {
   sobreposicao?: SobreposicaoFrente;
   /** Folga (mm, 0 a 10) desta frente; ausente = a do registro (padrão do móvel). */
   folga?: number;
+  /** Só gavetas: caixa e corrediça atrás de cada frente (ver `CaixaGavetaFrente`). */
+  caixaGaveta?: CaixaGavetaFrente;
 }
 
 /** Tipo de dobradiça, pela vizinhança da porta na divisória. Abre para novos tipos via `tipoDeDobradicaDoRegistro`. */
@@ -258,10 +269,22 @@ function arredondarMm(v: number): number {
 
 const ABERTURAS: readonly AberturaFolha[] = ['esquerda', 'direita', 'ambos'];
 
+/** Motivo de recusa de `caixaGaveta` (só vale em gavetas; altura máxima de 40 mm em diante) ou `null`. */
+function erroDaCaixaDaGaveta(frente: FrenteModulo): string | null {
+  const c = frente.caixaGaveta;
+  if (c === undefined) return null;
+  if (frente.tipo !== 'gavetas') return 'caixa de gaveta só vale para gavetas';
+  if (c === null || typeof c !== 'object') return 'caixa de gaveta inválida';
+  if (c.alturaMax !== undefined && !(Number.isFinite(c.alturaMax) && c.alturaMax >= 40)) return 'altura da caixa de gaveta inválida';
+  return null;
+}
+
 /** Motivo de recusa dos campos de porta, gavetas ou nenhuma (null quando válidos). */
 function erroDosCamposDaFrente(frente: FrenteModulo): string | null {
   if (frente.sobreposicao !== undefined && !SOBREPOSICOES.includes(frente.sobreposicao)) return 'sobreposição inválida';
   if (frente.folga !== undefined && !(Number.isFinite(frente.folga) && frente.folga >= 0 && frente.folga <= FOLGA_FRENTES_MAX)) return 'folga inválida';
+  const erroCaixa = erroDaCaixaDaGaveta(frente);
+  if (erroCaixa !== null) return erroCaixa;
   if (frente.tipo !== 'porta') {
     if (frente.folhas !== undefined || frente.abre !== undefined || frente.correr !== undefined) {
       return 'folhas, abertura e correr só valem para porta';
@@ -293,6 +316,7 @@ function copiarFrente(frente: FrenteModulo): FrenteModulo {
   if (frente.quantidade !== undefined) nova.quantidade = frente.quantidade;
   if (frente.sobreposicao !== undefined) nova.sobreposicao = frente.sobreposicao;
   if (frente.folga !== undefined) nova.folga = frente.folga;
+  if (frente.caixaGaveta !== undefined) nova.caixaGaveta = { ...frente.caixaGaveta };
   return nova;
 }
 
