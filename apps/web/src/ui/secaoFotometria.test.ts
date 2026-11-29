@@ -37,8 +37,8 @@ describe('seção Fotometria das propriedades', () => {
     expect(html).toContain('Ângulo externo');
     expect(html).toContain('Projeta sombra');
     expect(html).toContain('Arquivo IES');
-    expect(html).toContain('em breve');
-    expect(html).toMatch(/id="p-luz-ies"[^>]*disabled/);
+    expect(html).toContain('Importar .ies');
+    expect(html).toMatch(/id="p-luz-ies"[^>]*accept="\.ies"/);
     // A faixa do fluxo e a unidade aparecem como no catálogo: 1 a 1.000.000 lm.
     expect(html).toContain('1 a 1.000.000');
     // Spot não tem medida de fonte: nenhuma linha de largura/altura/raio.

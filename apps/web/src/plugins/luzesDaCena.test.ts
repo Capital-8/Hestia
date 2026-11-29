@@ -130,7 +130,7 @@ describe('luzesDaCena — montagem da luz', () => {
 describe('luzesDaCena — visibilidade da vista (A5)', () => {
   it('luminária oculta por id, categoria desligada ou nível fora da vista não exporta luz', () => {
     expect(luzesDaCena(projeto(), { ocultos: new Set(['c1']) })).toEqual([]);
-    expect(luzesDaCena(projeto(), { categoriasOcultas: new Set(['generic']) })).toEqual([]);
+    expect(luzesDaCena(projeto(), { categoriasOcultas: new Set(['component']) })).toEqual([]);
     expect(luzesDaCena(projeto(), { niveisVisiveis: new Set(['lv_1']) })).toEqual([]);
     expect(luzesDaCena(projeto(), { niveisVisiveis: new Set(['lv_0']) })).toHaveLength(1);
   });

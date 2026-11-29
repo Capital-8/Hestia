@@ -18,9 +18,11 @@ describe('Suplementos › Ferramentas externas', () => {
     expect(useUi.getState().dialog).toBe('externalTools');
   });
   it('as demais abas "em breve" continuam desabilitadas e Colaborar expõe ações de sessão', () => {
-    const soon = TABS.filter((t) => t.id === 'sistemas' || t.id === 'analisar')
-      .flatMap((t) => t.panels.flatMap((p) => p.items));
-    expect(soon.every((i) => i.kind === 'soon')).toBe(true);
+    const analisar = TABS.find((t) => t.id === 'analisar')!.panels.flatMap((p) => p.items);
+    expect(analisar.every((i) => i.kind === 'soon')).toBe(true);
+
+    const sistemas = TABS.find((t) => t.id === 'sistemas')!.panels.flatMap((p) => p.items);
+    expect(sistemas.filter((i) => i.kind !== 'soon')).toMatchObject([{ kind: 'action', action: 'lightFixture' }]);
 
     const aco = TABS.find((t) => t.id === 'aco')!.panels.flatMap((p) => p.items)
       .flatMap((i) => (i.kind === 'stack' ? i.items : [i]));

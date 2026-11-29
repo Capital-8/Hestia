@@ -2535,7 +2535,7 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.materials.ior': 'Refracción (IOR)',
   'render.materials.emissive': 'Emisión',
   'render.materials.emissiveColor': 'Color de emisión',
-  'render.materials.reset': 'Restaurar material',
+  'render.materials.reset': 'Restablecer material',
   'render.materials.studioLabel': 'Fondo del estudio de vista previa',
   'render.materials.studioLight': 'Estudio claro',
   'render.materials.studioNeutral': 'Estudio neutro',
