@@ -34,6 +34,7 @@ import {
   type FaceExternaVisual,
   type HitVao,
 } from './vaosOverlayApoio.ts';
+import { MarcasFrenteOverlay } from './vaosMarcadosOverlay.ts';
 
 /**
  * Gerencia overlays 3D interativos para Caixaria por Vãos: caixas de picking de vãos, highlight de hover/seleção,
@@ -79,6 +80,9 @@ export class VaosOverlay {
   private readonly grupoPickingVaos = new THREE.Group();
   private readonly grupoFacesExternas = new THREE.Group();
   private readonly setaFrente: THREE.Mesh;
+  /** Realces e fantasma das marcas do modo Frente (só aparecem nesse modo). */
+  private readonly marcas = new MarcasFrenteOverlay(this.geoCaixa, this.geoArestas);
+  private vaosMarcados: readonly string[] = [];
 
   private readonly highlightHoverVao: BlocoVisual;
   private readonly highlightSelVao: BlocoVisual;
@@ -97,6 +101,7 @@ export class VaosOverlay {
   private modo: ModoInteracao3DFamilia = 'selecionar';
   private alvoPorta: 'inteiro' | 'vao' = 'inteiro';
   private espessuraPadraoMm = 18;
+  private gradeFrentes: { xs: number[]; zs: number[] } | null = null;
   private vaoSelecionadoId: string | null = null;
   private hoverVaoAtual: HoverVao3D | null = null;
   private hoverFaceAtual: FaceExternaCaixa | null = null;
@@ -135,6 +140,7 @@ export class VaosOverlay {
       this.chapaFantasma.grupo,
       this.highlightFaceHover.grupo,
       this.setaFrente,
+      this.marcas.grupo,
     );
   }
 
@@ -143,6 +149,7 @@ export class VaosOverlay {
     if (this.destruido) return;
     this.limitesPecas = limitesDasPecas(pecas);
     this.atualizarFacesESeta();
+    this.atualizarMarcas();
   }
 
   /** Substitui os vãos disponíveis para picking e revalida seleção/hover. */
@@ -182,12 +189,19 @@ export class VaosOverlay {
     if (this.limitesPecas === null) {
       this.atualizarFacesESeta();
     }
+    this.atualizarMarcas();
   }
 
   /** Define se `porta` seleciona o módulo inteiro (`inteiro`) ou o sub-vão sob o cursor (`vao`). */
   definirAlvoPorta(alvo: 'inteiro' | 'vao'): void {
     this.alvoPorta = alvo;
   }
+
+  /** Grade de frentes (mm) usada pelo fantasma do modo Frente; `null` desliga o fantasma. */
+  definirGradeFrentes(grade: { xs: number[]; zs: number[] } | null): void { this.gradeFrentes = grade; this.atualizarMarcas(); }
+
+  /** Vãos marcados no modo Frente, na ordem da marcação: realça cada um e desenha a frente que os cobre. */
+  definirVaosMarcados(ids: readonly string[]): void { this.vaosMarcados = [...ids]; this.atualizarMarcas(); }
 
   /** Configura o modo de interação e a espessura padrão (mm) da chapa fantasma. */
   definirModo(modo: ModoInteracao3DFamilia, espessuraPadraoMm: number): void {
@@ -212,6 +226,7 @@ export class VaosOverlay {
         this.chapaFantasma.grupo.visible = false;
       }
     }
+    this.atualizarMarcas();
   }
 
   /** Seleciona visualmente um vão por id (ou limpa quando `null`). */
@@ -274,17 +289,10 @@ export class VaosOverlay {
     this.posicionarBlocoEmCaixa(this.highlightHoverVao, resultado.vao.min, resultado.vao.max);
     this.highlightHoverVao.grupo.visible = true;
 
-    if (modoUsaChapaFantasma(this.modo)) {
-      atualizarBlocoChapaFantasma(
-        this.chapaFantasma,
-        resultado.vao,
-        resultado.hover.eixo,
-        resultado.hover.posicaoNormalizada,
-        this.espessuraPadraoMm,
-      );
-    } else {
-      this.chapaFantasma.grupo.visible = false;
-    }
+    // No modo Frente, o fantasma do vão sob o cursor e o do conjunto marcado são do MarcasFrenteOverlay.
+    if (this.modo === 'frente') this.marcas.atualizarHover(resultado.vao, this.vaos, this.vaosMarcados, this.gradeFrentes, this.espessuraPadraoMm, this.limitesPecas?.min[1] ?? null);
+    else if (modoUsaChapaFantasma(this.modo)) atualizarBlocoChapaFantasma(this.chapaFantasma, resultado.vao, resultado.hover.eixo, resultado.hover.posicaoNormalizada, this.espessuraPadraoMm);
+    else this.chapaFantasma.grupo.visible = false;
 
     const mudouHoverVao =
       hoverVaoAnterior === null ||
@@ -332,6 +340,7 @@ export class VaosOverlay {
     descartarBlocoVisual(this.highlightSelVao);
     descartarBlocoVisual(this.chapaFantasma);
     descartarBlocoVisual(this.highlightFaceHover);
+    this.marcas.descartar();
     this.geoCaixa.dispose();
     this.geoArestas.dispose();
     this.geoSeta.dispose();
@@ -346,6 +355,12 @@ export class VaosOverlay {
 
   private obterLimitesEfetivos(): CaixaLimites | null {
     return this.limitesPecas ?? limitesDosVaos(this.vaos);
+  }
+
+  /** Recalcula as marcas do modo Frente; fora desse modo o grupo fica escondido. */
+  private atualizarMarcas(): void {
+    this.marcas.grupo.visible = this.modo === 'frente';
+    this.marcas.atualizar(this.vaos, this.vaosMarcados, this.modo === 'frente' ? this.gradeFrentes : null, this.espessuraPadraoMm, this.limitesPecas?.min[1] ?? null);
   }
 
   private atualizarFacesESeta(): void {
@@ -391,6 +406,7 @@ export class VaosOverlay {
     this.hoverVaoAtual = null;
     this.highlightHoverVao.grupo.visible = false;
     this.chapaFantasma.grupo.visible = false;
+    this.marcas.esconderHover();
   }
 
   private aplicarFaceHover(face: FaceExternaCaixa | null): void {

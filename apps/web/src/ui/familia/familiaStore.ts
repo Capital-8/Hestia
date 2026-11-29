@@ -14,6 +14,7 @@ import { resolverFamilia, type ResolucaoFamilia } from '@hestia/engine';
 import type { HoverVao3D, ModoInteracao3DFamilia } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
 import { create } from 'zustand';
+import { marcarOuDesmarcar } from './frenteMarcas.ts';
 
 /**
  * Estado do editor de famílias. Fica FORA do projeto: abrir ou ocultar a aba não mexe no projeto aberto, e a família em
@@ -40,6 +41,8 @@ export interface FamiliaState {
   /** Valores do Flexionar: fora do histórico, um por parâmetro. */
   valores: Record<string, Valor>;
   sel: string | null;
+  /** Ids dos módulos aninhados selecionados (vários com Shift/Ctrl); a seleção de aninhado não usa `sel`. */
+  aninhadosSel: string[];
   vista: VistaFamilia;
   /** 0..1. */
   explodir: number;
@@ -57,9 +60,19 @@ export interface FamiliaState {
   /** Última ação de ferramenta clicada na faixa (a faixa ainda não executa nada). */
   ferramenta: string | null;
   modo3d: ModoInteracao3DFamilia;
+  /** Vãos marcados no modo Frente, na ordem da marcação; Enter cria a frente que os cobre, Escape limpa. */
+  vaosMarcados: string[];
+  /** Marca ou desmarca um vão do modo Frente (acumula). */
+  marcarVao: (id: string) => void;
+  /** Esvazia a marcação do modo Frente. */
+  limparMarcados: () => void;
   vaoSel: string | null;
   hoverVao: HoverVao3D | null;
   estiloPorta: EstiloPorta;
+  /** Folhas da porta que o botão Porta põe na frente (família com frentes): 1, 2 ou 3 (3 só em correr). */
+  folhasPorta: 1 | 2 | 3;
+  /** Porta de correr na frente (família com frentes). */
+  correrPorta: boolean;
   alvoPorta: 'inteiro' | 'vao';
   montagemFrente: MontagemFrente;
   qtdGavetas: number;
@@ -76,6 +89,7 @@ export interface FamiliaState {
   limparValor: (id: string) => void;
   escolherTipo: (id: string) => void;
   selecionarPeca: (id: string | null) => void;
+  selecionarAninhado: (id: string | null, somar?: boolean) => void;
   novaFamilia: (f: Familia) => void;
   setCatalogo: (c: Catalogo) => void;
   set: (patch: Partial<FamiliaState>) => void;
@@ -101,6 +115,21 @@ const vaoValidoNaFamilia = (f: Familia, vaoId: string | null): string | null => 
   return encontrarVao(f.caixaria.raiz, vaoId) !== null ? vaoId : null;
 };
 
+/** Mantém só os vãos marcados que ainda existem na família (devolve a mesma lista quando nada sai). */
+const marcadosValidos = (f: Familia, ids: string[]): string[] => {
+  if (ids.length === 0) return ids;
+  const validos = ids.filter((id) => vaoValidoNaFamilia(f, id) !== null);
+  return validos.length === ids.length ? ids : validos;
+};
+
+/** Mantém só os ids de aninhados que ainda existem na família (devolve a mesma lista quando nada sai). */
+const aninhadosSelValidos = (f: Familia, ids: string[]): string[] => {
+  if (ids.length === 0) return ids;
+  const existentes = new Set(Array.isArray(f.aninhados) ? f.aninhados.map((a) => a.id) : []);
+  const validos = ids.filter((id) => existentes.has(id));
+  return validos.length === ids.length ? ids : validos;
+};
+
 const inicial = structuredClone(FAMILIA_ARMARIO);
 const historicoInicial = new HistoricoFamilia<Familia>(inicial);
 
@@ -114,7 +143,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         historico: h,
         versao: s.versao + 1,
         sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : null,
+        aninhadosSel: aninhadosSelValidos(h.atual, s.aninhadosSel),
         vaoSel: vaoValidoNaFamilia(h.atual, s.vaoSel),
+        vaosMarcados: marcadosValidos(h.atual, s.vaosMarcados),
       }));
     });
   };
@@ -129,6 +160,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     tipoId,
     valores,
     sel: null,
+    aninhadosSel: [],
     vista: '3d',
     explodir: 0,
     portas: true,
@@ -141,9 +173,14 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     cavilhas: false,
     ferramenta: null,
     modo3d: 'selecionar',
+    vaosMarcados: [],
+    marcarVao: (id) => set((s) => ({ vaosMarcados: marcarOuDesmarcar(s.vaosMarcados, id) })),
+    limparMarcados: () => set({ vaosMarcados: [] }),
     vaoSel: null,
     hoverVao: null,
     estiloPorta: 'giro_2',
+    folhasPorta: 1,
+    correrPorta: false,
     alvoPorta: 'inteiro',
     montagemFrente: 'sobreposta',
     qtdGavetas: 1,
@@ -179,7 +216,15 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       if (!get().historico.atual.tipos.some((t) => t.id === id)) return;
       set({ tipoId: id, valores: {} });
     },
-    selecionarPeca: (id) => set({ sel: id }),
+    selecionarPeca: (id) => set({ sel: id, aninhadosSel: [] }),
+    selecionarAninhado: (id, somar = false) => set((s) => {
+      if (id === null) return { aninhadosSel: [] };
+      // Selecionar módulo aninhado tira a peça própria da seleção (o gizmo e o diálogo seguem o módulo).
+      if (!somar) return { sel: null, aninhadosSel: [id] };
+      const presente = s.aninhadosSel.includes(id);
+      const aninhadosSel = presente ? s.aninhadosSel.filter((x) => x !== id) : [...s.aninhadosSel, id];
+      return { sel: null, aninhadosSel };
+    }),
     novaFamilia: (f) => {
       const novo = new HistoricoFamilia<Familia>(structuredClone(f));
       ligar(novo);
@@ -189,6 +234,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         versao: s.versao + 1,
         ...estado,
         sel: null,
+        aninhadosSel: [],
         vaoSel: null,
         hoverVao: null,
         aninhadoEmEdicao: null,

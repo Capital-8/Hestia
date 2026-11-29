@@ -92,6 +92,11 @@ function copiarFerragem(bruto: Record<string, unknown>): FerragemCatalogo {
   };
   if (bruto['codigo'] !== undefined) ferragem.codigo = bruto['codigo'] as string;
   if (bruto['custo'] !== undefined) ferragem.custo = bruto['custo'] as number;
+  // Campos opcionais: copiados como vierem; a validação posterior (motivoDoItem) é que recusa valor inválido.
+  if (bruto['alturaMin'] !== undefined) ferragem.alturaMin = bruto['alturaMin'] as number;
+  if (bruto['alturaMax'] !== undefined) ferragem.alturaMax = bruto['alturaMax'] as number;
+  if (bruto['cargaKg'] !== undefined) ferragem.cargaKg = bruto['cargaKg'] as number;
+  if (bruto['ilustrativo'] !== undefined) ferragem.ilustrativo = bruto['ilustrativo'] as boolean;
   return ferragem;
 }
 

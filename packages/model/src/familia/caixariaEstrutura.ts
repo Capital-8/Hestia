@@ -1,5 +1,6 @@
 import { garantirCaixaria } from './caixaria.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
+import { LADOS_SAPATA } from './caixariaSapataCompilar.ts';
 import type { Familia } from './tipos.ts';
 import type {
   EstruturaCaixa,
@@ -12,11 +13,22 @@ import type {
 } from './tiposCaixaria.ts';
 
 const ESTRUTURAS_VALIDAS: readonly EstruturaCaixa[] = ['base_topo', 'laterais_passantes', 'sem_topo', 'aberta'];
-const RODAPES_VALIDOS: readonly RodapeCaixa['tipo'][] = ['nenhum', 'recuado', 'pes'];
+const RODAPES_VALIDOS: readonly RodapeCaixa['tipo'][] = ['nenhum', 'recuado', 'pes', 'sapata', 'roldana'];
+const SENTIDOS_SAPATA: readonly ('largura' | 'profundidade')[] = ['largura', 'profundidade'];
+const PES_MODELO_VALIDO = /^[a-z0-9_]{1,64}$/;
 const FUNDOS_VALIDOS: readonly FundoCaixa['tipo'][] = ['encaixado', 'pregado', 'espesso', 'nenhum'];
 
 function numeroFinito(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** Lista de lados da sapata: pelo menos um, só lados do conjunto, sem repetição. */
+function validarLadosSapata(lados: unknown): string | null {
+  if (!Array.isArray(lados)) return 'lado da sapata inválido';
+  if (lados.length === 0) return 'escolha pelo menos um lado da sapata';
+  if (!lados.every((lado) => (LADOS_SAPATA as readonly unknown[]).includes(lado))) return 'lado da sapata inválido';
+  if (new Set(lados).size !== lados.length) return 'lado da sapata repetido';
+  return null;
 }
 
 function encontrarVaoLocal(vao: Vao, vaoId: string): { vao: Vao } | null {
@@ -120,6 +132,24 @@ export function alterarEstruturaCaixaria(
   if (!RODAPES_VALIDOS.includes(novoRodape.tipo)) return `tipo de rodapé inválido: “${String(novoRodape.tipo)}”`;
   if (!numeroFinito(novoRodape.altura) || novoRodape.altura < 0) return 'altura do rodapé inválida';
   if (!numeroFinito(novoRodape.recuo) || novoRodape.recuo < 0) return 'recuo do rodapé inválido';
+  const camposPes: Array<[keyof RodapeCaixa, string]> = [
+    ['pesAfastamento', 'afastamento dos pés'],
+    ['pesPassoLargura', 'passo dos pés na largura'],
+    ['pesPassoProfundidade', 'passo dos pés na profundidade'],
+    ['pesLado', 'lado dos pés'],
+  ];
+  for (const [campo, rotulo] of camposPes) {
+    const v = novoRodape[campo];
+    if (v !== undefined && (!numeroFinito(v) || v <= 0)) return `${rotulo} inválido`;
+  }
+  if (novoRodape.sapataSentido !== undefined && !SENTIDOS_SAPATA.includes(novoRodape.sapataSentido)) return 'sentido da sapata inválido';
+  if (novoRodape.sapataLados !== undefined) {
+    const erroLados = validarLadosSapata(novoRodape.sapataLados);
+    if (erroLados !== null) return erroLados;
+  }
+  if (novoRodape.pesModelo !== undefined && (typeof novoRodape.pesModelo !== 'string' || !PES_MODELO_VALIDO.test(novoRodape.pesModelo))) {
+    return 'modelo de pé inválido';
+  }
 
   const novoFundo: FundoCaixa = { ...cx.fundo, ...patch.fundo };
   if (!FUNDOS_VALIDOS.includes(novoFundo.tipo)) return `tipo de fundo inválido: “${String(novoFundo.tipo)}”`;

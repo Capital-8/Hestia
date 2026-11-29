@@ -1,9 +1,12 @@
 import type { Parametro } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { agruparParametros, controlesDeFlex, lerEntrada, rotuloDoValor, valorEfetivo, type TipoControle } from './acoes.ts';
+import { parametrosDaPrevia } from './familiaPrevia.ts';
 import { useFamilia } from './familiaStore.ts';
 
-/** Flexionar gerado dos parâmetros da família: cada mudança vai para o flex (fora do histórico) e reavalia a resolução. */
+/** Prévia gerada dos parâmetros da família: cada mudança vai para `valores` (fora do histórico, não salva) e reavalia a resolução. L, A e P não entram: são editados em Medidas finais. */
+
+const MEDIDAS = ['L', 'A', 'P'] as const;
 
 function ControleFlex({ param, controle }: { param: Parametro; controle: TipoControle }): ReactElement {
   const familia = useFamilia((s) => s.historico.atual);
@@ -72,21 +75,34 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   );
 }
 
-export function Flexionar(): ReactElement {
+export function Flexionar(): ReactElement | null {
   const familia = useFamilia((s) => s.historico.atual);
-  const controles = controlesDeFlex(familia);
+  const editaveis = new Set(parametrosDaPrevia(familia));
+  const controles = controlesDeFlex(familia).filter((c) => editaveis.has(c.param.id));
+  if (controles.length === 0) return null;
   const grupos = agruparParametros(controles.map((c) => c.param));
   const porId = new Map(controles.map((c) => [c.param.id, c.controle]));
+  const medidas = MEDIDAS.map((id) => familia.parametros.find((p) => p.id === id)).filter((p): p is Parametro => p !== undefined);
   return (
-    <div className="fam-grp"><div className="fam-gh">Flexionar (testa a família)</div>
-      {grupos.length === 0
-        ? <div className="fam-hint">Esta família não tem parâmetros livres para flexionar.</div>
-        : grupos.map((g) => (
-          <div key={g.grupo}>
-            <div className="fam-gh">{g.grupo}</div>
-            {g.params.map((p) => <ControleFlex key={p.id} param={p} controle={porId.get(p.id)!} />)}
-          </div>
-        ))}
+    <div className="fam-grp"><div className="fam-gh">Prévia</div>
+      <div className="fam-hint">Valores de teste: não vão para o projeto</div>
+      {medidas.length > 0 && (
+        <div>
+          <div className="fam-gh">Dimensões</div>
+          {medidas.map((p) => (
+            <div key={p.id} className="fam-ctl">
+              <div className="fam-row"><span>{p.nome} (mm)</span><output>{String(p.padrao)}</output></div>
+              <div className="fam-hint">edite em Medidas finais</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {grupos.map((g) => (
+        <div key={g.grupo}>
+          <div className="fam-gh">{g.grupo}</div>
+          {g.params.map((p) => <ControleFlex key={p.id} param={p} controle={porId.get(p.id)!} />)}
+        </div>
+      ))}
       <div className="fam-hint">Cada movimento reavalia as fórmulas e valida: peça fora da caixa, dimensão ≤ 0, atravessamento.</div>
     </div>
   );

@@ -1,17 +1,20 @@
 import {
   alterarDivisaoItem,
+  desfecharFamilia,
   dividirVaoEmIguais,
   encontrarVao,
+  fecharFamilia,
   garantirCaixaria,
   preencherVao,
   removerDivisao,
   resolverVaosCaixaria,
   sincronizarCaixaria,
   type DivisaoItem,
+  type LadoFechamento,
   type ModoDivisao,
   type Vao,
 } from '@hestia/model';
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import {
   ESTILOS_PORTA,
   LinhaNumero,
@@ -22,8 +25,11 @@ import {
   SecaoCaixariaBase,
 } from './FamiliaCaixariaBase.tsx';
 import { EditorPreenchimentoVao } from './FamiliaCaixariaPecaCtrl.tsx';
+import { temFrentesNaFamilia } from './frente3dTipo.ts';
+import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
+import { medidasParaGrade } from './frentesTela.ts';
 import './familiaCaixaria.css';
 
 function OpcoesFerramentaAtiva(): ReactElement | null {
@@ -34,6 +40,8 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const montagemFrente = useFamilia((s) => s.montagemFrente);
   const qtdGavetas = useFamilia((s) => s.qtdGavetas);
+  /** Com frentes, a inclusão é pela faixa: o painel não põe porta no módulo inteiro nem usa o estilo por vão. */
+  const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const set = useFamilia.getState().set;
   if (modo3d === 'selecionar') return null;
 
@@ -64,7 +72,10 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
             onChange={(v) => set({ recuoFrentePadrao: v })} />
         </>
       )}
-      {modo3d === 'porta' && (
+      {modo3d === 'porta' && temFrentes && (
+        <div className="fam-hint">Com frentes, a porta vem da faixa: escolha folhas e correr no botão Porta e clique na frente no 3D.</div>
+      )}
+      {modo3d === 'porta' && !temFrentes && (
         <>
           <LinhaSelect id="cx-tool-porta-est" rotulo="Estilo" valor={estiloPorta} opcoes={ESTILOS_PORTA} onChange={(v) => set({ estiloPorta: v })} />
           <LinhaSelect id="cx-tool-porta-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
@@ -97,7 +108,7 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
           </div>
           <LinhaNumero id="cx-tool-gav-qtd" rotulo="Quantidade" valor={qtdGavetas} min={1} max={24}
             onChange={(v) => Number.isInteger(v) && set({ qtdGavetas: v })} />
-          <LinhaSelect id="cx-tool-gav-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
+          {!temFrentes && <LinhaSelect id="cx-tool-gav-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />}
         </>
       )}
       <div className="fam-cx-acoes-lin">
@@ -156,6 +167,31 @@ function EditorItemDivisao({ vaoId, indice, item, extensaoMm }: { vaoId: string;
   );
 }
 
+const LADOS_FECHAR: [LadoFechamento, string][] = [['esquerda', 'Esquerda'], ['direita', 'Direita'], ['topo', 'Topo'], ['rodape', 'Rodapé']];
+
+/** Fechamento explícito: painéis da própria família nas laterais expostas, topo e rodapé. Nunca roda sozinho. */
+function SecaoFechar(): ReactElement {
+  const [marcados, setMarcados] = useState<LadoFechamento[]>([]);
+  const alternar = (lado: LadoFechamento): void =>
+    setMarcados((atual) => (atual.includes(lado) ? atual.filter((x) => x !== lado) : [...atual, lado]));
+  return (
+    <>
+      <div className="fam-cx-sub">Fechar</div>
+      <div className="fam-cx-pills" style={{ padding: 0 }}>
+        {LADOS_FECHAR.map(([lado, rotulo]) => (
+          <label key={lado} className={`fam-cx-pill${marcados.includes(lado) ? ' on' : ''}`}>
+            <input type="checkbox" checked={marcados.includes(lado)} onChange={() => alternar(lado)} /> {rotulo}
+          </label>
+        ))}
+      </div>
+      <div className="fam-cx-acoes-lin">
+        <button type="button" className="fam-bt" onClick={() => executarPeca('Fechar', (f) => fecharFamilia(f, marcados))}>Aplicar fechamento</button>
+        <button type="button" className="fam-bt" onClick={() => executarPeca('Remover fechamento', (f) => desfecharFamilia(f, marcados))}>Remover fechamento</button>
+      </div>
+    </>
+  );
+}
+
 function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm }: { vao: Vao; pai: Vao | null; extensaoXMm: number; extensaoZMm: number }): ReactElement {
   const preenchimento = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum' ? vao.preenchimento : null;
   const extensaoDiv = vao.divisao?.eixo === 'x' ? extensaoXMm : extensaoZMm;
@@ -211,6 +247,7 @@ export function FamiliaCaixariaPainel(): ReactElement {
   const vaoSel = useFamilia((s) => s.vaoSel);
   const res = useResolucao();
   const vaosResolvidos = useMemo(() => (familia.caixaria ? resolverVaosCaixaria(familia, res.env) : []), [familia, res.env]);
+  const medidasGrade = useMemo(() => medidasParaGrade(res.env, familia.parametros), [res.env, familia.parametros]);
 
   if (!familia.caixaria) {
     return (
@@ -238,6 +275,8 @@ export function FamiliaCaixariaPainel(): ReactElement {
       <div className="fam-gh">Caixaria 3D</div>
       <OpcoesFerramentaAtiva />
       <SecaoCaixariaBase cx={cx} />
+      <SecaoFrentes cx={cx} medidas={medidasGrade} />
+      <SecaoFechar />
       {achado ? (
         <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} />
       ) : (

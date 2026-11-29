@@ -13,7 +13,11 @@ import {
   type BordasExternas,
   type CaixaAfim,
 } from './caixariaAfim.ts';
+import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
+import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
+import { compilarFrentesCompleto } from './caixariaFrentesCompilar.ts';
+import { ehPreenchimentoDeFolha, estaDividido, normalizarPreenchimentosDivididos } from './caixariaNormalizar.ts';
 import type { Familia, Ferragem, Parametro, Peca } from './tipos.ts';
 import type { Caixaria, Vao } from './tiposCaixaria.ts';
 
@@ -190,7 +194,10 @@ function compilarVaoRecursivo(
   ferragensUsadas: Set<string>,
   contagemPrateleiras: { total: number },
 ): void {
-  if (vao.preenchimento && vao.preenchimento.tipo !== 'nenhum') {
+  // Rede de segurança (A3): em vão dividido só a porta compila; gavetas etc. atravessariam a divisória.
+  const preenche = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum'
+    && !(estaDividido(vao) && ehPreenchimentoDeFolha(vao.preenchimento));
+  if (preenche && vao.preenchimento) {
     compilarPreenchimento(vao, caixa, bordas, vao.preenchimento, pecas, ferragens, pecasUsadas, ferragensUsadas);
   }
 
@@ -261,12 +268,27 @@ function compilarVaoRecursivo(
   }
 }
 
+/**
+ * Dimensões de referência (mm) de L, A, P e da espessura do corpo, pelos padrões dos parâmetros. As frentes usam só
+ * L, A e esp, e só para a ordem da grade; as posições e tamanhos delas são fórmulas.
+ */
+export function dimensoesDeFrente(f: Familia): [number, number, number, number] {
+  const numero = (id: string, padrao: number): number => {
+    const v = f.parametros.find((p) => p.id === id)?.padrao;
+    return typeof v === 'number' ? v : padrao;
+  };
+  const chapa = String(f.parametros.find((p) => p.id === 'corpo')?.padrao ?? 'mdf18');
+  const esp = CHAPAS_CAIXARIA.find((c) => c.valor === chapa)?.esp ?? 18;
+  return [numero('L', 800), numero('A', 720), numero('P', 560), esp];
+}
+
 /** Compila a árvore de `Caixaria` da família em peças (`cx_*`) e ferragens (`cx_fer_*`). */
 export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferragem[] } {
   if (!f.caixaria?.raiz) return { pecas: [], ferragens: [] };
   const cx = f.caixaria;
   const info = calcularCaixaRaizAfim(cx);
   const pecas = compilarCarcaca(cx, info);
+  pecas.push(...compilarPes(cx), ...compilarSapata(cx));
   const ferragens: Ferragem[] = [];
 
   const pecasUsadas = new Set(pecas.map((p) => p.id));
@@ -274,6 +296,11 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const contagemPrateleiras = { total: 0 };
 
   compilarVaoRecursivo(cx.raiz, info.raiz, info.bordas, pecas, ferragens, pecasUsadas, ferragensUsadas, contagemPrateleiras);
+  if (cx.frentes) {
+    const frentes = compilarFrentesCompleto(cx, ...dimensoesDeFrente(f), ferragensUsadas);
+    pecas.push(...frentes.pecas);
+    ferragens.push(...frentes.ferragens);
+  }
 
   if (contagemPrateleiras.total > 0) {
     ferragens.push({
@@ -283,13 +310,8 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
     });
   }
 
-  if (cx.rodape.tipo === 'pes' && cx.rodape.altura > 0) {
-    ferragens.push({
-      id: idUnico('cx_fer_pes', ferragensUsadas),
-      nome: 'Pé regulável',
-      quantidade: 'L >= 900 ? 6 : 4',
-    });
-  }
+  const ferPes = ferragemDePes(cx);
+  if (ferPes) ferragens.push({ ...ferPes, id: idUnico(ferPes.id, ferragensUsadas) });
 
   return { pecas, ferragens };
 }
@@ -320,6 +342,7 @@ export function sincronizarCaixaria(f: Familia): void {
   garantirParametro(f, { id: 'mat_tampo', nome: 'Material do tampo', tipo: 'material', escopo: 'tipo', padrao: 'mdf25', grupo: 'Material' });
   garantirParametro(f, { id: 'mat_fundo', nome: 'Material do fundo', tipo: 'material', escopo: 'tipo', padrao: 'mdf6', grupo: 'Material' });
 
+  normalizarPreenchimentosDivididos(f.caixaria);
   const { pecas: compiladas, ferragens: ferragensCompiladas } = compilarCaixaria(f);
   const desvinculadas = new Set(f.caixaria.pecasDesvinculadas ?? []);
 

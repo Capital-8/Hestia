@@ -77,7 +77,7 @@ export const PT_EDITOR_STATUS = {
   eds_msg_area_deleted_tag: 'Etiqueta excluída.',
   eds_msg_area_deleted_annotations: 'Anotações excluídas da planta de área.',
   eds_msg_area_merged_deleted: 'Ambientes menores excluídos; a área maior expandiu. Ctrl+Z desfaz.',
-  eds_msg_selection_deleted: 'Seleção excluída.',
+  eds_msg_selection_deleted: 'Seleção excluída. Ctrl+Z desfaz.',
   eds_msg_selection_deleted_merged: 'Seleção excluída; ambientes menores fundidos. Ctrl+Z desfaz.',
 
   // Níveis
@@ -312,7 +312,7 @@ export const EN_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_deleted_tag: 'Tag deleted.',
   eds_msg_area_deleted_annotations: 'Annotations deleted from the area plan.',
   eds_msg_area_merged_deleted: 'Smaller rooms deleted; the larger area expanded. Ctrl+Z to undo.',
-  eds_msg_selection_deleted: 'Selection deleted.',
+  eds_msg_selection_deleted: 'Selection deleted. Ctrl+Z to undo.',
   eds_msg_selection_deleted_merged: 'Selection deleted; smaller rooms merged. Ctrl+Z to undo.',
 
   // Níveis
@@ -538,7 +538,7 @@ export const ES_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_deleted_tag: 'Etiqueta eliminada.',
   eds_msg_area_deleted_annotations: 'Anotaciones eliminadas de la planta de área.',
   eds_msg_area_merged_deleted: 'Ambientes menores eliminados; el área mayor se expandió. Ctrl+Z deshace.',
-  eds_msg_selection_deleted: 'Selección eliminada.',
+  eds_msg_selection_deleted: 'Selección eliminada. Ctrl+Z deshace.',
   eds_msg_selection_deleted_merged: 'Selección eliminada; ambientes menores fusionados. Ctrl+Z deshace.',
 
   eds_level_keep_elevation: 'Mantener la cota',
@@ -758,7 +758,7 @@ export const DE_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_deleted_tag: 'Beschriftung gelöscht.',
   eds_msg_area_deleted_annotations: 'Anmerkungen aus dem Flächenplan gelöscht.',
   eds_msg_area_merged_deleted: 'Kleinere Räume gelöscht; die größere Fläche wurde erweitert. Ctrl+Z macht rückgängig.',
-  eds_msg_selection_deleted: 'Auswahl gelöscht.',
+  eds_msg_selection_deleted: 'Auswahl gelöscht. Ctrl+Z macht rückgängig.',
   eds_msg_selection_deleted_merged: 'Auswahl gelöscht; kleinere Räume zusammengeführt. Ctrl+Z macht rückgängig.',
 
   eds_level_keep_elevation: 'Höhe beibehalten',
@@ -978,7 +978,7 @@ export const FR_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_deleted_tag: 'Étiquette supprimée.',
   eds_msg_area_deleted_annotations: 'Annotations supprimées du plan de surface.',
   eds_msg_area_merged_deleted: 'Pièces plus petites supprimées ; la plus grande surface s\'est étendue. Ctrl+Z annule.',
-  eds_msg_selection_deleted: 'Sélection supprimée.',
+  eds_msg_selection_deleted: 'Sélection supprimée. Ctrl+Z annule.',
   eds_msg_selection_deleted_merged: 'Sélection supprimée ; pièces plus petites fusionnées. Ctrl+Z annule.',
 
   eds_level_keep_elevation: 'Conserver l\'altitude',
@@ -1198,7 +1198,7 @@ export const IT_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_deleted_tag: 'Etichetta eliminata.',
   eds_msg_area_deleted_annotations: 'Annotazioni eliminate dalla pianta delle aree.',
   eds_msg_area_merged_deleted: 'Locali minori eliminati; l\'area maggiore si è espansa. Ctrl+Z annulla.',
-  eds_msg_selection_deleted: 'Selezione eliminata.',
+  eds_msg_selection_deleted: 'Selezione eliminata. Ctrl+Z annulla.',
   eds_msg_selection_deleted_merged: 'Selezione eliminata; locali minori uniti. Ctrl+Z annulla.',
 
   eds_level_keep_elevation: 'Mantieni la quota',
@@ -1418,7 +1418,7 @@ export const PL_EDITOR_STATUS: Record<keyof typeof PT_EDITOR_STATUS, string> = {
   eds_msg_area_deleted_tag: 'Etykieta usunięta.',
   eds_msg_area_deleted_annotations: 'Adnotacje usunięte z rzutu powierzchni.',
   eds_msg_area_merged_deleted: 'Mniejsze pomieszczenia usunięte; większa powierzchnia została powiększona. Ctrl+Z cofa.',
-  eds_msg_selection_deleted: 'Wybór usunięty.',
+  eds_msg_selection_deleted: 'Wybór usunięty. Ctrl+Z cofa.',
   eds_msg_selection_deleted_merged: 'Wybór usunięty; mniejsze pomieszczenia połączone. Ctrl+Z cofa.',
 
   eds_level_keep_elevation: 'Zachowaj rzędną',

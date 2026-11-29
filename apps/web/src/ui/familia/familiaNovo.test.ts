@@ -4,6 +4,7 @@ import {
   criarCopiaDeFamilia,
   filtrarFamilias,
   normalizarTexto,
+  proximoIdDeCaixaria,
   proximoIdDeUsuario,
   reiniciarIdsAbertos,
 } from './familiaNovo.ts';
@@ -61,5 +62,14 @@ describe('criarCopiaDeFamilia', () => {
     expect(original).toBeDefined();
     const copia = criarCopiaDeFamilia(original!);
     expect(copia.aninhados.map((a) => a.familiaId)).toEqual(original!.aninhados.map((a) => a.familiaId));
+  });
+});
+
+describe('proximoIdDeCaixaria', () => {
+  it('começa em fam_caixaria_1 e pula os ids já usados', () => {
+    expect(proximoIdDeCaixaria([])).toBe('fam_caixaria_1');
+    expect(proximoIdDeCaixaria(['fam_caixaria_1', 'fam_caixaria_2'])).toBe('fam_caixaria_3');
+    expect(proximoIdDeCaixaria(['fam_caixaria_2'])).toBe('fam_caixaria_1');
+    expect(proximoIdDeCaixaria(['fam_caixaria'])).toBe('fam_caixaria_1');
   });
 });

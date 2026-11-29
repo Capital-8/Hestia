@@ -78,6 +78,7 @@ const R: Record<string, string> = {
     p('ac', 'M3 28H22') +
     p('fa', 'M21 25.5L28 28L21 30.5Z'),
   door: p('s3', 'M8 4H24V28H8Z') + p('s2', 'M8 4L19 6.5V30L8 28Z') + '<circle class="ic-fa" cx="16" cy="18" r="1.3"/>',
+  front: p('s2', 'M5 4H27V28H5Z') + p('s1', 'M8 7H24V25H8Z') + p('ln', 'M16 7V25') + p('ac', 'M11 15V17M21 15V17'),
   window: p('s2', 'M5 3H27V26H5Z') + p('gl', 'M8 6H15V13H8Z') + p('gl', 'M17 6H24V13H17Z') + p('gl', 'M8 15H15V22H8Z') + p('gl', 'M17 15H24V22H17Z') + p('s3', 'M3 26H29V29H3Z'),
   floor: p('bl', 'M3 14L16 7L29 14L16 21Z') + p('s2', 'M3 14L16 21V25L3 18Z') + p('s3', 'M16 21L29 14V18L16 25Z'),
   slab: p('s1', 'M3 11L16 4L29 11L16 18Z') + p('s2', 'M3 11L16 18V28L3 21Z') + p('s3', 'M16 18L29 11V21L16 28Z'),

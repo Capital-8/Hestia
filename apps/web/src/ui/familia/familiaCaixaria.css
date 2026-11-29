@@ -19,6 +19,13 @@
   pointer-events: auto;
 }
 
+/* Aviso da marcação do modo Frente: fica no canto superior, longe das outras etiquetas do canto inferior. */
+.fam3d-badge-aviso {
+  top: 10px;
+  bottom: auto;
+  color: #b91c1c;
+}
+
 .fam3d-badge-modo {
   font-weight: 600;
   color: var(--accent);

@@ -51,6 +51,8 @@ export const COR_FANTASMA = 0x10b981;
 export const COR_FANTASMA_ARESTA = 0x059669;
 export const COR_FANTASMA_IMA = 0x06b6d4;
 export const COR_FANTASMA_IMA_ARESTA = 0x0e7490;
+export const COR_FANTASMA_FRENTE = 0x94a3b8;
+export const COR_FANTASMA_FRENTE_ARESTA = 0x64748b;
 export const COR_FACE_HOVER = 0x0078d4;
 export const COR_SETA_FRENTE = 0x64748b;
 
@@ -59,7 +61,7 @@ export function modoUsaFaceExterna(modo: ModoInteracao3DFamilia): boolean {
 }
 
 export function modoUsaChapaFantasma(modo: ModoInteracao3DFamilia): boolean {
-  return modo === 'prateleira' || modo === 'divisoria';
+  return modo === 'prateleira' || modo === 'divisoria' || modo === 'frente';
 }
 
 export function eixoDoModo(modo: ModoInteracao3DFamilia): 'x' | 'z' {
@@ -328,3 +330,4 @@ export function atualizarBlocoChapaFantasma(
   chapaFantasma.materialArestas.color.setHex(noCentro ? COR_FANTASMA_IMA_ARESTA : COR_FANTASMA_ARESTA);
   chapaFantasma.grupo.visible = true;
 }
+

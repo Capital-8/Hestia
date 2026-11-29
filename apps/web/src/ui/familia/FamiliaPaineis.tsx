@@ -14,6 +14,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { familiasParaAninhar, nomeDaFamilia } from './familiaAninhado.ts';
 import { FamiliaCaixariaPainel } from './FamiliaCaixariaPainel.tsx';
+import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
 import { FamiliaCaixariaPecaCtrl } from './FamiliaCaixariaPecaCtrl.tsx';
 import { mm } from './familiaDesenho.ts';
 import { FamiliaFabricacao } from './FamiliaFabricacao.tsx';
@@ -24,6 +25,7 @@ import { AtalhosPeca } from './FamiliaPecaAtalhos.tsx';
 import { PAPEIS, rotuloDoPapel } from './familiaPeca.ts';
 import { executarPeca, useAvisoPeca } from './familiaPecaAviso.ts';
 import { Flexionar } from './FamiliaFlexao.tsx';
+import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { FamiliaPromover } from './FamiliaPromover.tsx';
 import { Validacao } from './FamiliaValidacao.tsx';
 import { useFamilia, useResolucao } from './familiaStore.ts';
@@ -42,6 +44,7 @@ export function NavegadorFamilia(): ReactElement {
   const familia = useFamilia((s) => s.historico.atual);
   const tipoId = useFamilia((s) => s.tipoId);
   const escolherTipo = useFamilia((s) => s.escolherTipo);
+  const aninhadosSel = useFamilia((s) => s.aninhadosSel);
   const projeto = useProject();
   const res = useResolucao();
   const aninhados = Array.isArray(familia.aninhados) ? familia.aninhados : [];
@@ -75,9 +78,10 @@ export function NavegadorFamilia(): ReactElement {
       {aninhados.map((a) => (
         <li
           key={a.id}
-          className="l2 fam-anin-li"
-          title="Editar módulo aninhado"
-          onClick={() => useFamilia.getState().set({ aninhadoEmEdicao: a.id, dialogo: 'aninhado' })}
+          className={`l2 fam-anin-li${aninhadosSel.includes(a.id) ? ' sel' : ''}`}
+          title="Clique: selecionar módulo (Shift ou Ctrl soma). Duplo clique: editar módulo aninhado"
+          onClick={(e) => useFamilia.getState().selecionarAninhado(a.id, e.shiftKey || e.ctrlKey || e.metaKey)}
+          onDoubleClick={() => useFamilia.getState().set({ aninhadoEmEdicao: a.id, dialogo: 'aninhado' })}
         >
           <span>{a.nome}</span>
           <span className="fam-mut">{nomeDaFamilia(familiasVisiveis, a.familiaId)}</span>
@@ -93,6 +97,7 @@ export function NavegadorFamilia(): ReactElement {
           </button>
         </li>
       ))}
+      <FamiliaAlinhar />
       <Li cls="h">▾ Ferragens ({familia.ferragens.length})</Li>
       {familia.ferragens.map((f) => <Li key={f.id} cls="l2">{f.nome}<span className="fam-mut">{f.quantidade}</span></Li>)}
       <Li cls="h">▾ Tipos ({familia.tipos.length})</Li>
@@ -179,6 +184,7 @@ export function PropriedadesFamilia(): ReactElement {
     <>
       <AtalhosPeca />
       {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+      <FamiliaMedidasFinais />
       {!somentePeca && (
         <>
           <Flexionar />

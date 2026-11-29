@@ -184,3 +184,15 @@ export function liberarAuxiliarLuz(grupo: Object3D): void {
   });
   grupo.clear();
 }
+
+/** Tira `atual` de `raiz` (liberando-o) e monta o auxiliar de `dados` nela; devolve o novo grupo, ou `null` sem dados. */
+export function trocarAuxiliarLuz(raiz: Object3D, atual: Group | null, dados: DadosAuxiliarLuz | null): Group | null {
+  if (atual !== null) {
+    raiz.remove(atual);
+    liberarAuxiliarLuz(atual);
+  }
+  if (dados === null) return null;
+  const novo = montarAuxiliarLuz(dados);
+  raiz.add(novo);
+  return novo;
+}

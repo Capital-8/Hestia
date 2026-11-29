@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { pontoNoPlanoHorizontal } from './planoHorizontal.ts';
+import { ndcDoPonto, pontoNoPlanoHorizontal } from './planoHorizontal.ts';
 
 /** Câmera ortográfica olhando para baixo (-Z), com 2 m × 2 m de enquadramento e o centro na origem. */
 function ortograficaDeCima(): THREE.OrthographicCamera {
@@ -52,5 +52,19 @@ describe('pontoNoPlanoHorizontal', () => {
     camera.lookAt(0, 0, 20);
     camera.updateMatrixWorld();
     expect(pontoNoPlanoHorizontal(camera, { x: 0, y: 0 }, 2)).toBeNull();
+  });
+});
+
+describe('ndcDoPonto', () => {
+  it('centro do canvas 800×600 vira NDC (0, 0)', () => {
+    expect(ndcDoPonto({ x: 400, y: 300 }, { width: 800, height: 600 })).toEqual({ x: 0, y: 0 });
+  });
+
+  it('canto superior esquerdo (0, 0) vira NDC (-1, 1): y cresce para baixo na tela e para cima no NDC', () => {
+    expect(ndcDoPonto({ x: 0, y: 0 }, { width: 800, height: 600 })).toEqual({ x: -1, y: 1 });
+  });
+
+  it('canto inferior direito (800, 600) vira NDC (1, -1)', () => {
+    expect(ndcDoPonto({ x: 800, y: 600 }, { width: 800, height: 600 })).toEqual({ x: 1, y: -1 });
   });
 });
