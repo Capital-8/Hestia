@@ -1,12 +1,6 @@
 import {
   cortesDaFachada,
-  desenharPortaNaFachada,
-  dividirFachada,
-  gradeDaCaixaria,
-  moverCorteFachada,
   parteNaPosicao,
-  removerCorteFachada,
-  sincronizarCaixaria,
   type CorteDaFachada,
   type Familia,
   type RetanguloMm,
@@ -14,10 +8,24 @@ import {
 import type { VisualizadorFamilia } from '@hestia/render';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
-import { corteSobPonteiro, cotaDoCorte, cotasDoRetangulo, foiClique, pontoComSnap, posicaoDoCorte, retanguloDoArrasto, type GradeFachadaMm } from './fachadaDesenho.ts';
+import { foiClique, pontoComSnap, posicaoDoCorte, retanguloDoArrasto, type GradeFachadaMm } from './fachadaDesenho.ts';
+import {
+  contextoDaFachada,
+  corteSobPonto,
+  eixoDoCorteNovo,
+  opcoesDaPorta,
+  opcoesDoGesto,
+  receitaCriarCorte,
+  receitaDesenharPorta,
+  receitaMoverCorte,
+  receitaRemoverCorte,
+  retanguloDaPortaNoGesto,
+  textoCotaCorte,
+  textoCotaPorta,
+  type ContextoFachada,
+} from './fachadaGestoNucleo.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
-import { medidasParaGrade } from './frentesTela.ts';
 
 /*
  * Gestos da fachada no 3D, nas ferramentas "Dividir frente" e "Desenhar porta". Tudo em mm no plano da frente.
@@ -48,8 +56,6 @@ export interface EstadoGesto {
 
 const SEM_GESTO: EstadoGesto = { texto: null, invalido: false };
 
-const n1 = (v: number): number => Math.round(v * 10) / 10;
-
 export function useFachadaGesto(
   visualizadorRef: RefObject<VisualizadorFamilia | null>,
   canvasRef: RefObject<HTMLCanvasElement | null>,
@@ -74,34 +80,15 @@ export function useFachadaGesto(
       const m = useFamilia.getState().modo3d;
       return m === 'fachada_porta' || m === 'fachada_dividir' ? m : null;
     };
-    const contexto = (): { cx: NonNullable<Familia['caixaria']>; medidas: { L: number; A: number; esp: number }; grade: GradeFachadaMm } | null => {
-      const f = familiaRef.current;
-      const cx = f.caixaria;
-      if (cx === undefined) return null;
-      const m = medidasParaGrade(envRef.current, f.parametros ?? []);
-      const g = gradeDaCaixaria(cx, m.L, m.A, m.P, m.esp);
-      return { cx, medidas: { L: m.L, A: m.A, esp: m.esp }, grade: g };
-    };
-    const opcoesDoEvento = (e: { altKey: boolean; shiftKey: boolean }, m: 'fachada_porta' | 'fachada_dividir') =>
-      ({ snap: !e.altKey, fino: m === 'fachada_porta' && e.shiftKey });
-    const opcoesDaPorta = () => {
-      const s = useFamilia.getState();
-      return {
-        folhas: s.folhasDesenho,
-        abre: s.ladoDesenho,
-        ...(s.sobreposicaoDesenho !== null ? { sobreposicao: s.sobreposicaoDesenho } : {}),
-        ...(s.folgaDesenho !== null ? { folga: s.folgaDesenho } : {}),
-      };
-    };
+    const contexto = (): ContextoFachada | null => contextoDaFachada(familiaRef.current, envRef.current);
+    const opcoesDoEvento = opcoesDoGesto;
+    const opcoesDaPortaAtual = () => opcoesDaPorta(useFamilia.getState());
 
     /** Retângulo (mm) que a porta vai ocupar para o gesto atual, e o motivo se não vale. */
     const retanguloDaPorta = (g: Gesto, fim: { xMm: number; zMm: number }, e: { altKey: boolean; shiftKey: boolean }): { ret: RetanguloMm; erro: string | null } | null => {
       const c = contexto();
       if (c === null) return null;
-      const ret = retanguloDoArrasto(g.inicio, fim, c.grade, opcoesDoEvento(e, 'fachada_porta'));
-      const copia = structuredClone(c.cx);
-      const r = desenharPortaNaFachada(copia, ret, opcoesDaPorta(), c.medidas);
-      return { ret, erro: r.erro };
+      return retanguloDaPortaNoGesto(c, g.inicio, fim, e, opcoesDaPortaAtual());
     };
 
     const limparVisual = (): void => {
@@ -113,27 +100,14 @@ export function useFachadaGesto(
       setEstado(SEM_GESTO);
     };
 
-    const textoRetangulo = (ret: RetanguloMm, grade: GradeFachadaMm): string => {
-      const c = cotasDoRetangulo(ret, grade);
-      return tt('famf_fach_cota_porta', { l: n1(c.larguraMm), a: n1(c.alturaMm), x: n1(c.daEsquerdaMm), z: n1(c.daBaseMm), d: n1(c.daDireitaMm), tp: n1(c.doTopoMm) });
-    };
+    const textoRetangulo = (ret: RetanguloMm, grade: GradeFachadaMm): string => textoCotaPorta(tt, ret, grade);
 
     const mostrarGuia = (eixo: 'x' | 'z', pos: number, grade: GradeFachadaMm, existente: boolean): void => {
       visualizadorRef.current?.definirGuiaFachada(eixo, pos);
-      const c = cotaDoCorte(eixo, pos, grade);
-      setEstado({
-        texto: tt(eixo === 'z' ? 'famf_fach_cota_corte_z' : 'famf_fach_cota_corte_x', { pos: n1(c.posMm), a: n1(c.antesMm), b: n1(c.depoisMm) })
-          + (existente ? ` · ${tt('famf_fach_arraste_mover')}` : ''),
-        invalido: false,
-      });
+      setEstado({ texto: textoCotaCorte(tt, eixo, pos, grade, existente), invalido: false });
     };
 
-    const corteSob = (cortes: readonly CorteDaFachada[], p: { xMm: number; zMm: number }): CorteDaFachada | null => {
-      const cx = corteSobPonteiro(cortes.filter((c) => c.eixo === 'x'), p.xMm);
-      const cz = corteSobPonteiro(cortes.filter((c) => c.eixo === 'z'), p.zMm);
-      if (cx !== null && cz !== null) return Math.abs(cx.posMm - p.xMm) <= Math.abs(cz.posMm - p.zMm) ? cx : cz;
-      return cx ?? cz;
-    };
+    const corteSob = (cortes: readonly CorteDaFachada[], p: { xMm: number; zMm: number }): CorteDaFachada | null => corteSobPonto(cortes, p);
 
     const aoDescer = (e: PointerEvent): void => {
       const m = modo();
@@ -157,7 +131,7 @@ export function useFachadaGesto(
         gesto = { tipo: 'mover', ...base, inicio: p, corte: sob, eixo: sob.eixo };
         canvas.style.cursor = 'grabbing';
       } else {
-        const eixo = useFamilia.getState().eixoCorte === 'z' ? (e.shiftKey ? 'x' : 'z') : (e.shiftKey ? 'z' : 'x');
+        const eixo = eixoDoCorteNovo(useFamilia.getState().eixoCorte, e.shiftKey);
         gesto = { tipo: 'criar', ...base, inicio: p, eixo };
       }
       aoMover(e);
@@ -204,7 +178,7 @@ export function useFachadaGesto(
         mostrarGuia(sob.eixo, sob.posMm, c.grade, true);
         return;
       }
-      const eixo = useFamilia.getState().eixoCorte === 'z' ? (e.shiftKey ? 'x' : 'z') : (e.shiftKey ? 'z' : 'x');
+      const eixo = eixoDoCorteNovo(useFamilia.getState().eixoCorte, e.shiftKey);
       mostrarGuia(eixo, posicaoDoCorte(eixo, p, c.grade, opcoesDoEvento(e, m)), c.grade, false);
     };
 
@@ -227,14 +201,7 @@ export function useFachadaGesto(
         if (ret === null) return;
         const retFinal = ret;
         let id: string | undefined;
-        const erro = executarPeca(tt('famf_fach_acao_porta'), (f) => {
-          if (f.caixaria === undefined) return 'família sem caixaria';
-          const r = desenharPortaNaFachada(f.caixaria, retFinal, opcoesDaPorta(), c.medidas);
-          if (r.erro !== null) return r.erro;
-          id = r.id;
-          sincronizarCaixaria(f);
-          return null;
-        });
+        const erro = executarPeca(tt('famf_fach_acao_porta'), receitaDesenharPorta(retFinal, opcoesDaPortaAtual(), c.medidas, (novo) => { id = novo; }));
         if (erro === null && id !== undefined) useFamilia.getState().set({ parteSel: id });
         return;
       }
@@ -243,20 +210,10 @@ export function useFachadaGesto(
       if (g.tipo === 'mover' && g.corte !== undefined) {
         const corte = g.corte;
         if (Math.abs(pos - corte.posMm) < 0.05) return;
-        executarPeca(tt('famf_fach_acao_mover'), (f) => {
-          if (f.caixaria === undefined) return 'família sem caixaria';
-          const erro = moverCorteFachada(f.caixaria, corte.id, pos, c.medidas);
-          if (erro === null) sincronizarCaixaria(f);
-          return erro;
-        });
+        executarPeca(tt('famf_fach_acao_mover'), receitaMoverCorte(corte.id, pos, c.medidas));
         return;
       }
-      executarPeca(tt('famf_fach_acao_dividir'), (f) => {
-        if (f.caixaria === undefined) return 'família sem caixaria';
-        const r = dividirFachada(f.caixaria, eixo, pos, c.medidas);
-        if (r.erro === null) sincronizarCaixaria(f);
-        return r.erro;
-      });
+      executarPeca(tt('famf_fach_acao_dividir'), receitaCriarCorte(eixo, pos, c.medidas));
     };
 
     const aoCancelar = (): void => {
@@ -289,12 +246,7 @@ export function useFachadaGesto(
         if (c === null) return;
         e.preventDefault();
         ultimoCorteSob = null;
-        executarPeca(tt('famf_fach_acao_remover_corte'), (f) => {
-          if (f.caixaria === undefined) return 'família sem caixaria';
-          const erro = removerCorteFachada(f.caixaria, corte.id, c.medidas);
-          if (erro === null) sincronizarCaixaria(f);
-          return erro;
-        });
+        executarPeca(tt('famf_fach_acao_remover_corte'), receitaRemoverCorte(corte.id, c.medidas));
         visualizadorRef.current?.definirGuiaFachada(null, null);
         setEstado(SEM_GESTO);
       }
