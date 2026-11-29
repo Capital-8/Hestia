@@ -13,7 +13,9 @@ const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
 export function OptionalComponentsDialog(): ReactElement {
   const { t, lang } = useT();
-  const oidn = useOptionalComponents((s) => s.oidn);
+  const hookOidn = useOptionalComponents((s) => s.oidn);
+  // Em SSR/vitest Node sem DOM, `renderToStaticMarkup` lê `getServerSnapshot` (`getInitialState`) no hook.
+  const oidn = typeof document === 'undefined' ? useOptionalComponents.getState().oidn : hookOidn;
   const refresh = useOptionalComponents((s) => s.refresh);
   const installOidn = useOptionalComponents((s) => s.installOidn);
   const cancelOidn = useOptionalComponents((s) => s.cancelOidn);

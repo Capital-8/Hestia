@@ -207,7 +207,7 @@ describe('UI do diálogo e do painel Render para remoção de ruído com IA', ()
     const outMissing = renderToStaticMarkup(
       createElement(OutputSection, {
         output: { ...DEFAULT_RENDER_OUTPUT },
-        capture: { ...DEFAULT_PROJECT_RENDER_QUALITY.capture },
+        capture: DEFAULT_PROJECT_RENDER_QUALITY.capture,
         capabilities: { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
         advanced: true,
         aiDenoiseInstalled: false,

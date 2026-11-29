@@ -31,10 +31,12 @@ pub const OIDN_PROGRESS_EVENT: &str = "oidn-component-progress";
 /// URL padrão de release do Hestia (asset empacotado por SO) e alternativa oficial da Intel.
 pub const OIDN_URL_HESTIA_LINUX: &str =
     "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-linux-x86_64.tar.gz";
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub const OIDN_URL_HESTIA_WINDOWS: &str =
     "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-windows-x86_64.zip";
 pub const OIDN_URL_INTEL_LINUX: &str =
     "https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.linux.tar.gz";
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub const OIDN_URL_INTEL_WINDOWS: &str =
     "https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.windows.zip";
 
@@ -42,8 +44,10 @@ pub const OIDN_URL_INTEL_WINDOWS: &str =
 /// Substitua os placeholders ao publicar os pacotes da release (`docs/render/G-ia-denoise.md`),
 /// ou sobrescreva via variável de ambiente `HESTIA_OIDN_SHA256` quando usar espelho próprio.
 pub const OIDN_SHA256_HESTIA_LINUX: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub const OIDN_SHA256_HESTIA_WINDOWS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 pub const OIDN_SHA256_INTEL_LINUX: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub const OIDN_SHA256_INTEL_WINDOWS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 const MANIFEST_FILE: &str = "manifest.json";
@@ -267,6 +271,7 @@ impl StagingGuard {
         &self.path
     }
 
+    #[allow(dead_code)]
     pub fn disarm(&mut self) {
         self.armed = false;
     }
@@ -632,7 +637,7 @@ async fn run_install_pipeline(
     emit_status(app, &build_status(root));
 
     let verify_path = archive_path.clone();
-    let verified_sha256 = tokio::task::spawn_blocking(move || verify_sha256_file(&verify_path, &expected_sha256))
+    let verified_sha256 = tauri::async_runtime::spawn_blocking(move || verify_sha256_file(&verify_path, &expected_sha256))
         .await
         .map_err(|e| format!("falha interna na verificação SHA-256: {e}"))??;
 
@@ -643,7 +648,7 @@ async fn run_install_pipeline(
 
     let extract_src = archive_path.clone();
     let extract_dst = unpacked_dir.clone();
-    tokio::task::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         let cancel = cancel_flag();
         if is_zip {
             extract_zip(&extract_src, &extract_dst, cancel)
