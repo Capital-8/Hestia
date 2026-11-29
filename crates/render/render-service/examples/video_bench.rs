@@ -11,11 +11,55 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use render_core::scene::SceneSnapshot;
+use render_core::settings::RenderSettings as CoreSettings;
+use render_core::Camera as CoreCamera;
 use render_protocol::render::{
-    Camera, Envelope, RenderSettings, Vec3, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode, VideoTransition,
+    Camera, RenderSettings, Vec3, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode, VideoTransition,
 };
-use render_protocol::VideoRequest;
-use render_service::job::{run_video_with, CancelToken, GpuVideoRenderer, LiveOutput, OutputPolicy, PauseToken, StillOutcome};
+use render_protocol::{Envelope, VideoRequest};
+use render_service::frame_graph::Frame;
+use render_service::job::{
+    run_video_with, CancelToken, GpuVideoRenderer, LiveOutput, OutputPolicy, PauseToken, StillError, StillOutcome,
+    VideoFrameRenderer,
+};
+
+struct MeasuringRenderer {
+    inner: GpuVideoRenderer,
+    lumas: Vec<f64>,
+}
+
+impl VideoFrameRenderer for MeasuringRenderer {
+    fn render_video_frame(
+        &mut self,
+        width: u32,
+        height: u32,
+        frame_index: u32,
+        samples_per_frame: u32,
+        fast_plan: bool,
+        scene: &SceneSnapshot,
+        camera: &CoreCamera,
+        settings: &CoreSettings,
+        locked_ev: &mut Option<f32>,
+        live: &LiveOutput,
+        cancel: &CancelToken,
+    ) -> Result<Frame, StillError> {
+        let frame = self.inner.render_video_frame(
+            width,
+            height,
+            frame_index,
+            samples_per_frame,
+            fast_plan,
+            scene,
+            camera,
+            settings,
+            locked_ev,
+            live,
+            cancel,
+        )?;
+        self.lumas.push(luma_mean_rgb8(&frame.pixels));
+        Ok(frame)
+    }
+}
 
 fn luma_mean_rgb8(rgba: &[u8]) -> f64 {
     if rgba.len() < 4 {
@@ -128,9 +172,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("rapido", VideoQualityMode::Fast, 2),
         ("final", VideoQualityMode::Final, 16),
     ] {
-        let sub = out_dir.join(label);
-        if sub.exists() {
-            let _ = fs::remove_dir_all(&sub);
+        {
+            let sub = out_dir.join(label);
+            if sub.exists() {
+                let _ = fs::remove_dir_all(&sub);
+            }
         }
         let req = VideoRequest {
             envelope: Envelope::default(),
@@ -154,7 +200,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             seed: 42,
             deadline_ms: 1_800_000,
         };
-        let mut renderer = GpuVideoRenderer::new(None, None, None);
+        let mut renderer = MeasuringRenderer {
+            inner: GpuVideoRenderer::new(None, None, None),
+            lumas: Vec::new(),
+        };
         let t0 = Instant::now();
         let outcome = run_video_with(
             &req,
@@ -171,20 +220,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err(format!("video {label} falhou: {outcome:?}").into());
         };
         let frames = done.outputs.first().and_then(|o| o.frames).unwrap_or(0).max(1);
-        let mut prev_luma: Option<f64> = None;
-        let mut max_jump = 0.0_f64;
-        for f in 1..=frames {
-            let png = sub.join(format!("frame_{f:05}.png"));
-            let dec = png::Decoder::new(fs::File::open(png)?);
-            let mut reader = dec.read_info()?;
-            let mut buf = vec![0; reader.output_buffer_size()];
-            let info = reader.next_frame(&mut buf)?;
-            let luma = luma_mean_rgb8(&buf[..info.buffer_size()]);
-            if let Some(p) = prev_luma {
-                max_jump = max_jump.max((luma - p).abs());
-            }
-            prev_luma = Some(luma);
-        }
+        let max_jump = renderer
+            .lumas
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0_f64, f64::max);
         println!(
             "G-video [{label}]: {frames} quadros 1280x720@30fps ({samples} spp) em {wall_s:.2} s ({:.3} s/quadro), salto_luma_max={max_jump:.2}",
             wall_s / (frames as f64)

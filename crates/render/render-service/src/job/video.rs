@@ -16,15 +16,15 @@ use render_core::{Camera as CoreCamera, Vec3 as CoreVec3};
 use render_protocol::render::{
     JobDoneMsg, OutputFile, Stats, VideoKeyframe, VideoPath, VideoQualityMode, VideoTransition,
 };
-use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Message, Phase, VideoRequest};
+use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Phase, VideoRequest};
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
-use crate::frame_graph::{CapturePrepStage, Frame, FrameError, FrameGraph};
+use crate::frame_graph::{Frame, FrameError, FrameGraph};
 use crate::job::output::{remove_part, video_frame_filename, write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::still::{
     accumulate_capture_with_options, check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings,
-    AccumulateOptions, CaptureTarget, StillRenderer, GpuStillRenderer, CAPTURE_PREVIEW_INTERVAL_MS,
+    AccumulateOptions, CaptureTarget, StillRenderer, CAPTURE_PREVIEW_INTERVAL_MS,
 };
 use crate::job::{CancelToken, LiveFrame, LiveOutput, PauseToken, StillError, StillOutcome, StopToken};
 use crate::preview::header::Geometry;

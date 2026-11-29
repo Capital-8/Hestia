@@ -1,0 +1,834 @@
+//! Registro unificado de **Componentes opcionais** (`G-ia-denoise` + `G-video`):
+//! - `oidn`: Intel Open Image Denoise v2.3.3 (~120 MB, Apache-2.0)
+//! - `ffmpeg`: Codificador de vídeo MP4 · FFmpeg LGPL v7.1 (~35 MB, LGPL-2.1-or-later)
+//!
+//! Todos são baixados sob demanda para `<app_data_dir>/components/<id>` (fora da pasta de
+//! instalação do Hestia, preservados entre atualizações), conferidos por **SHA-256** antes da
+//! extração e limpos atomicamente via [`StagingGuard`] em qualquer falha ou cancelamento.
+
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{self, BufReader, Cursor, Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use flate2::read::{DeflateDecoder, GzDecoder};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tar::Archive;
+use tauri::{AppHandle, Emitter, Manager};
+
+pub const COMPONENT_PROGRESS_EVENT: &str = "optional-component-progress";
+pub const OIDN_LEGACY_PROGRESS_EVENT: &str = "oidn-component-progress";
+pub const PLACEHOLDER_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const MANIFEST_FILE: &str = "manifest.json";
+
+/// Especificação estática de um componente opcional suportado pelo instalador sob demanda.
+#[derive(Debug, Clone, Copy)]
+pub struct ComponentSpec {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub version: &'static str,
+    pub size_estimate_mb: u32,
+    pub license: &'static str,
+    pub subdir: &'static str,
+    pub url_hestia_linux: &'static str,
+    pub url_hestia_windows: &'static str,
+    pub url_alt_linux: &'static str,
+    pub url_alt_windows: &'static str,
+    pub sha256_hestia_linux: &'static str,
+    pub sha256_hestia_windows: &'static str,
+    pub sha256_alt_linux: &'static str,
+    pub sha256_alt_windows: &'static str,
+    pub url_env: &'static str,
+    pub sha256_env: &'static str,
+}
+
+const REGISTRY: &[ComponentSpec] = &[
+    ComponentSpec {
+        id: "oidn",
+        display_name: "Intel Open Image Denoise (OIDN)",
+        version: "2.3.3",
+        size_estimate_mb: 120,
+        license: "Apache-2.0",
+        subdir: "oidn",
+        url_hestia_linux: "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-linux-x86_64.tar.gz",
+        url_hestia_windows: "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-windows-x86_64.zip",
+        url_alt_linux: "https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.linux.tar.gz",
+        url_alt_windows: "https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.windows.zip",
+        sha256_hestia_linux: PLACEHOLDER_SHA256,
+        sha256_hestia_windows: PLACEHOLDER_SHA256,
+        sha256_alt_linux: PLACEHOLDER_SHA256,
+        sha256_alt_windows: PLACEHOLDER_SHA256,
+        url_env: "HESTIA_OIDN_URL",
+        sha256_env: "HESTIA_OIDN_SHA256",
+    },
+    ComponentSpec {
+        id: "ffmpeg",
+        display_name: "Codificador de vídeo MP4 (FFmpeg LGPL)",
+        version: "7.1",
+        size_estimate_mb: 35,
+        license: "LGPL-2.1-or-later",
+        subdir: "ffmpeg",
+        url_hestia_linux: "https://github.com/hestia-bim/hestia/releases/download/ffmpeg-v7.1/hestia-ffmpeg-7.1-lgpl-linux-x86_64.tar.gz",
+        url_hestia_windows: "https://github.com/hestia-bim/hestia/releases/download/ffmpeg-v7.1/hestia-ffmpeg-7.1-lgpl-windows-x86_64.zip",
+        url_alt_linux: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-linux64-lgpl-7.1.tar.xz",
+        url_alt_windows: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-lgpl-7.1.zip",
+        sha256_hestia_linux: PLACEHOLDER_SHA256,
+        sha256_hestia_windows: PLACEHOLDER_SHA256,
+        sha256_alt_linux: PLACEHOLDER_SHA256,
+        sha256_alt_windows: PLACEHOLDER_SHA256,
+        url_env: "HESTIA_FFMPEG_URL",
+        sha256_env: "HESTIA_FFMPEG_SHA256",
+    },
+];
+
+/// Registro completo dos componentes opcionais suportados.
+#[must_use]
+pub fn registry() -> &'static [ComponentSpec] {
+    REGISTRY
+}
+
+/// Busca a definição do componente pelo identificador (`"oidn"`, `"ffmpeg"`).
+#[must_use]
+pub fn find_spec(id: &str) -> Option<&'static ComponentSpec> {
+    REGISTRY.iter().find(|spec| spec.id == id)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComponentSource {
+    HestiaRelease,
+    UpstreamAlt,
+}
+
+impl ComponentSource {
+    fn from_option(raw: Option<&str>) -> Self {
+        match raw {
+            Some("intel") | Some("official") | Some("upstream") | Some("alt") => Self::UpstreamAlt,
+            _ => Self::HestiaRelease,
+        }
+    }
+}
+
+/// Estado persistido em `<app_data_dir>/components/<id>/manifest.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComponentManifest {
+    pub id: String,
+    pub version: String,
+    pub sha256: String,
+    pub main_lib: String,
+    pub license_present: bool,
+    pub installed_at_ms: u128,
+}
+
+/// Estado observável exposto à interface web (`optional_components_list` / `optional_component_status`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptionalComponentStatus {
+    pub id: String,
+    pub supported: bool,
+    pub installed: bool,
+    pub busy: bool,
+    pub version: Option<String>,
+    pub size_estimate_mb: u32,
+    pub license: String,
+    pub phase: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub percent: u8,
+    pub lib_dir: Option<String>,
+    pub license_present: bool,
+    pub error: Option<String>,
+}
+
+/// Estado interno de instalação por componente.
+#[derive(Debug, Clone, Default)]
+pub struct InstallMachine {
+    pub busy: bool,
+    pub phase: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub last_error: Option<String>,
+}
+
+impl InstallMachine {
+    pub fn start(&mut self) {
+        self.busy = true;
+        self.phase = "downloading".to_owned();
+        self.downloaded_bytes = 0;
+        self.total_bytes = None;
+        self.last_error = None;
+    }
+
+    pub fn set_phase(&mut self, phase: &str) {
+        self.phase = phase.to_owned();
+    }
+
+    pub fn fail(&mut self, msg: String) {
+        self.busy = false;
+        self.phase = "error".to_owned();
+        self.last_error = Some(msg);
+    }
+
+    pub fn finish(&mut self) {
+        self.busy = false;
+        self.phase = "installed".to_owned();
+        self.last_error = None;
+    }
+
+    pub fn reset_idle(&mut self) {
+        self.busy = false;
+        self.phase = "idle".to_owned();
+        self.downloaded_bytes = 0;
+        self.total_bytes = None;
+        self.last_error = None;
+    }
+
+    #[must_use]
+    pub fn percent(&self) -> u8 {
+        match (self.downloaded_bytes, self.total_bytes) {
+            (d, Some(t)) if t > 0 => ((d.min(t) * 100) / t) as u8,
+            _ if self.phase == "verifying" => 90,
+            _ if self.phase == "extracting" => 95,
+            _ if self.phase == "installed" => 100,
+            _ => 0,
+        }
+    }
+}
+
+struct ComponentRuntime {
+    machine: Mutex<InstallMachine>,
+    cancel: Arc<AtomicBool>,
+}
+
+fn runtimes() -> &'static Mutex<HashMap<&'static str, Arc<ComponentRuntime>>> {
+    static RUNTIMES: OnceLock<Mutex<HashMap<&'static str, Arc<ComponentRuntime>>>> = OnceLock::new();
+    RUNTIMES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn runtime_for(id: &'static str) -> Arc<ComponentRuntime> {
+    let mut map = runtimes().lock().unwrap_or_else(|e| e.into_inner());
+    map.entry(id)
+        .or_insert_with(|| {
+            Arc::new(ComponentRuntime {
+                machine: Mutex::new(InstallMachine {
+                    phase: "idle".to_owned(),
+                    ..Default::default()
+                }),
+                cancel: Arc::new(AtomicBool::new(false)),
+            })
+        })
+        .clone()
+}
+
+/// Pasta raiz de um componente (`<app_data_dir>/components/<subdir>`), fora do instalador.
+pub fn component_root(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
+    let spec = find_spec(id).ok_or_else(|| format!("componente opcional desconhecido: {id}"))?;
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("pasta de dados do app indisponível: {e}"))?;
+    Ok(base.join("components").join(spec.subdir))
+}
+
+#[must_use]
+pub fn expected_main_filenames(id: &str) -> &'static [&'static str] {
+    match id {
+        "oidn" => {
+            #[cfg(target_os = "windows")]
+            {
+                &["OpenImageDenoise.dll"]
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                &["libOpenImageDenoise.so.2", "libOpenImageDenoise.so"]
+            }
+        }
+        "ffmpeg" => {
+            #[cfg(target_os = "windows")]
+            {
+                &["ffmpeg.exe"]
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                &["ffmpeg"]
+            }
+        }
+        _ => &[],
+    }
+}
+
+fn is_wanted_artifact(id: &str, name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if lower == "license.txt" || lower == "license" || lower.starts_with("copying") || lower == "notice" {
+        return true;
+    }
+    match id {
+        "oidn" => lower.contains("openimagedenoise") || lower.starts_with("libtbb") || lower.starts_with("tbb12"),
+        "ffmpeg" => lower == "ffmpeg" || lower == "ffmpeg.exe" || lower.contains(".so") || lower.ends_with(".dll"),
+        _ => false,
+    }
+}
+
+fn normalize_license_filename(file_name: &str) -> &str {
+    let lower = file_name.to_ascii_lowercase();
+    if lower == "license" || lower.starts_with("copying") {
+        "LICENSE.txt"
+    } else {
+        file_name
+    }
+}
+
+/// Devolve o diretório instalado quando válido (`None` se ausente ou incompleto).
+#[must_use]
+pub fn installed_component_dir(app: &AppHandle, id: &str) -> Option<PathBuf> {
+    let root = component_root(app, id).ok()?;
+    detect_installed_dir(id, &root).map(|_| root)
+}
+
+#[must_use]
+pub fn detect_installed_dir(id: &str, root: &Path) -> Option<ComponentManifest> {
+    let main_lib = expected_main_filenames(id).iter().find(|name| root.join(name).is_file()).copied()?;
+    let manifest_path = root.join(MANIFEST_FILE);
+    if let Ok(raw) = fs::read_to_string(&manifest_path) {
+        if let Ok(parsed) = serde_json::from_str::<ComponentManifest>(&raw) {
+            return Some(parsed);
+        }
+    }
+    let spec = find_spec(id)?;
+    let license_present = root.join("LICENSE.txt").is_file();
+    Some(ComponentManifest {
+        id: spec.id.to_owned(),
+        version: spec.version.to_owned(),
+        sha256: String::new(),
+        main_lib: main_lib.to_owned(),
+        license_present,
+        installed_at_ms: 0,
+    })
+}
+
+#[must_use]
+pub fn build_status(spec: &ComponentSpec, root: &Path) -> OptionalComponentStatus {
+    let rt = runtime_for(spec.id);
+    let m = rt.machine.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let manifest = detect_installed_dir(spec.id, root);
+    let installed = manifest.is_some();
+    let phase = if m.busy || m.last_error.is_some() {
+        m.phase.clone()
+    } else if installed {
+        "installed".to_owned()
+    } else {
+        "not_installed".to_owned()
+    };
+    OptionalComponentStatus {
+        id: spec.id.to_owned(),
+        supported: true,
+        installed,
+        busy: m.busy,
+        version: manifest.as_ref().map(|x| x.version.clone()),
+        size_estimate_mb: spec.size_estimate_mb,
+        license: spec.license.to_owned(),
+        phase,
+        downloaded_bytes: m.downloaded_bytes,
+        total_bytes: m.total_bytes,
+        percent: if installed && !m.busy { 100 } else { m.percent() },
+        lib_dir: installed.then(|| root.to_string_lossy().into_owned()),
+        license_present: manifest.is_some_and(|x| x.license_present),
+        error: m.last_error,
+    }
+}
+
+fn emit_status(app: &AppHandle, spec: &ComponentSpec, status: &OptionalComponentStatus) {
+    let _ = app.emit(COMPONENT_PROGRESS_EVENT, status);
+    if spec.id == "oidn" {
+        let _ = app.emit(OIDN_LEGACY_PROGRESS_EVENT, status);
+    }
+}
+
+/// Guarda RAII para pasta temporária de download/extração: remove tudo no `Drop`.
+pub struct StagingGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl StagingGuard {
+    pub fn new(path: PathBuf) -> io::Result<Self> {
+        fs::create_dir_all(&path)?;
+        Ok(Self { path, armed: true })
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for StagingGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+}
+
+/// Valida hex SHA-256 (64 caracteres hex) e confere o digest do arquivo em streaming.
+pub fn verify_sha256_file(path: &Path, expected_hex: &str) -> Result<String, String> {
+    let clean = expected_hex.trim().to_ascii_lowercase();
+    if clean.len() != 64 || !clean.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("hash SHA-256 esperado inválido (precisa de 64 dígitos hex)".to_owned());
+    }
+    if clean == PLACEHOLDER_SHA256 {
+        return Err("hash SHA-256 oficial ainda não configurado; defina a variável de ambiente de hash ou as constantes de release".to_owned());
+    }
+    let file = File::open(path).map_err(|e| format!("falha ao abrir arquivo para SHA-256: {e}"))?;
+    let mut reader = BufReader::new(file);
+    let mut hasher = Sha256::new();
+    let mut buf = [0_u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| format!("falha de leitura no SHA-256: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if actual != clean {
+        return Err(format!("falha na verificação SHA-256 (esperado {clean}, obtido {actual})"));
+    }
+    Ok(actual)
+}
+
+/// Resolve caminho relativo seguro para extração (bloqueia `..`, raiz e drive).
+pub fn safe_relative_archive_path(raw: &str) -> Result<PathBuf, String> {
+    if raw.is_empty() || raw.contains('\0') {
+        return Err("entrada vazia ou com NUL no pacote".to_owned());
+    }
+    let normalized = raw.replace('\\', "/");
+    if normalized.starts_with('/') || normalized.as_bytes().get(1) == Some(&b':') {
+        return Err(format!("caminho absoluto proibido no pacote: {raw}"));
+    }
+    let mut clean = PathBuf::new();
+    for part in Path::new(&normalized).components() {
+        match part {
+            Component::Normal(seg) => clean.push(seg),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(format!("travessia de diretório proibida no pacote: {raw}"));
+            }
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return Err(format!("caminho vazio após normalização: {raw}"));
+    }
+    Ok(clean)
+}
+
+fn mark_unix_executable_if_needed(dst: &Path, target_name: &str) {
+    #[cfg(unix)]
+    if target_name.contains(".so") || target_name == "ffmpeg" {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(dst, fs::Permissions::from_mode(0o755));
+    }
+    #[cfg(not(unix))]
+    let _ = (dst, target_name);
+}
+
+fn extract_tar_gz(id: &str, archive_path: &Path, staging_extract: &Path, cancel: &AtomicBool) -> Result<(), String> {
+    let file = File::open(archive_path).map_err(|e| format!("falha ao abrir tar.gz: {e}"))?;
+    let gz = GzDecoder::new(BufReader::new(file));
+    let mut tar = Archive::new(gz);
+    let entries = tar.entries().map_err(|e| format!("pacote tar.gz inválido: {e}"))?;
+    for entry in entries {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("instalação cancelada".to_owned());
+        }
+        let mut entry = entry.map_err(|e| format!("entrada tar.gz corrompida: {e}"))?;
+        let raw_path = entry
+            .path()
+            .map_err(|e| format!("caminho tar inválido: {e}"))?
+            .to_string_lossy()
+            .into_owned();
+        let rel = safe_relative_archive_path(&raw_path)?;
+        let Some(file_name) = rel.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !entry.header().entry_type().is_file() || !is_wanted_artifact(id, file_name) {
+            continue;
+        }
+        let target_name = normalize_license_filename(file_name);
+        let dst = staging_extract.join(target_name);
+        let mut out = File::create(&dst).map_err(|e| format!("erro ao gravar {}: {e}", dst.display()))?;
+        io::copy(&mut entry, &mut out).map_err(|e| format!("erro ao extrair {}: {e}", dst.display()))?;
+        mark_unix_executable_if_needed(&dst, target_name);
+    }
+    Ok(())
+}
+
+/// Extrator ZIP enxuto (Stored 0 + Deflate 8 via `flate2`), rejeitando path traversal.
+fn extract_zip(id: &str, archive_path: &Path, staging_extract: &Path, cancel: &AtomicBool) -> Result<(), String> {
+    let bytes = fs::read(archive_path).map_err(|e| format!("falha ao ler zip: {e}"))?;
+    let mut pos = 0_usize;
+    while pos + 4 <= bytes.len() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("instalação cancelada".to_owned());
+        }
+        let sig = u32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
+        if sig != 0x0403_4B50 {
+            break;
+        }
+        if pos + 30 > bytes.len() {
+            return Err("cabeçalho local ZIP truncado".to_owned());
+        }
+        let flags = u16::from_le_bytes([bytes[pos + 6], bytes[pos + 7]]);
+        let method = u16::from_le_bytes([bytes[pos + 8], bytes[pos + 9]]);
+        let comp_size = u32::from_le_bytes([bytes[pos + 18], bytes[pos + 19], bytes[pos + 20], bytes[pos + 21]]) as usize;
+        let name_len = u16::from_le_bytes([bytes[pos + 26], bytes[pos + 27]]) as usize;
+        let extra_len = u16::from_le_bytes([bytes[pos + 28], bytes[pos + 29]]) as usize;
+        if flags & 0x0008 != 0 {
+            return Err("entradas ZIP com data descriptor pós-dados não suportadas".to_owned());
+        }
+        let name_start = pos + 30;
+        let data_start = name_start + name_len + extra_len;
+        let data_end = data_start.saturating_add(comp_size);
+        if data_end > bytes.len() {
+            return Err("entrada ZIP truncada".to_owned());
+        }
+        let raw_name = String::from_utf8_lossy(&bytes[name_start..name_start + name_len]).into_owned();
+        if !raw_name.ends_with('/') {
+            let rel = safe_relative_archive_path(&raw_name)?;
+            if let Some(file_name) = rel.file_name().and_then(|s| s.to_str()) {
+                if is_wanted_artifact(id, file_name) {
+                    let target_name = normalize_license_filename(file_name);
+                    let dst = staging_extract.join(target_name);
+                    let payload = &bytes[data_start..data_end];
+                    let mut out = File::create(&dst).map_err(|e| format!("erro ao gravar {}: {e}", dst.display()))?;
+                    match method {
+                        0 => out.write_all(payload).map_err(|e| format!("erro ZIP stored: {e}"))?,
+                        8 => {
+                            let mut dec = DeflateDecoder::new(Cursor::new(payload));
+                            io::copy(&mut dec, &mut out).map_err(|e| format!("erro ZIP deflate: {e}"))?;
+                        }
+                        other => return Err(format!("método ZIP não suportado: {other}")),
+                    }
+                    mark_unix_executable_if_needed(&dst, target_name);
+                }
+            }
+        }
+        pos = data_end;
+    }
+    Ok(())
+}
+
+fn default_source_spec(spec: &ComponentSpec, source: ComponentSource, custom_url: Option<&str>) -> (String, String) {
+    if let Ok(env_url) = std::env::var(spec.url_env) {
+        if !env_url.trim().is_empty() {
+            let hash = std::env::var(spec.sha256_env).unwrap_or_else(|_| PLACEHOLDER_SHA256.to_owned());
+            return (env_url, hash);
+        }
+    }
+    if let Some(url) = custom_url.filter(|u| !u.trim().is_empty()) {
+        let hash = std::env::var(spec.sha256_env).unwrap_or_else(|_| PLACEHOLDER_SHA256.to_owned());
+        return (url.to_owned(), hash);
+    }
+    #[cfg(target_os = "windows")]
+    let (url, hash) = match source {
+        ComponentSource::HestiaRelease => (spec.url_hestia_windows, spec.sha256_hestia_windows),
+        ComponentSource::UpstreamAlt => (spec.url_alt_windows, spec.sha256_alt_windows),
+    };
+    #[cfg(not(target_os = "windows"))]
+    let (url, hash) = match source {
+        ComponentSource::HestiaRelease => (spec.url_hestia_linux, spec.sha256_hestia_linux),
+        ComponentSource::UpstreamAlt => (spec.url_alt_linux, spec.sha256_alt_linux),
+    };
+    let final_hash = std::env::var(spec.sha256_env)
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| hash.to_owned());
+    (url.to_owned(), final_hash)
+}
+
+pub fn install_staging_atomically(spec: &ComponentSpec, staging_unpacked: &Path, dest_root: &Path, sha256: &str) -> Result<(), String> {
+    let main_lib = expected_main_filenames(spec.id)
+        .iter()
+        .find(|name| staging_unpacked.join(name).is_file())
+        .copied()
+        .ok_or_else(|| format!("artefato principal de {} ausente no pacote extraído", spec.display_name))?;
+    let license_present = staging_unpacked.join("LICENSE.txt").is_file();
+    let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let manifest = ComponentManifest {
+        id: spec.id.to_owned(),
+        version: spec.version.to_owned(),
+        sha256: sha256.to_owned(),
+        main_lib: main_lib.to_owned(),
+        license_present,
+        installed_at_ms: now_ms,
+    };
+    let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| format!("erro ao serializar manifest: {e}"))?;
+    fs::write(staging_unpacked.join(MANIFEST_FILE), manifest_bytes).map_err(|e| format!("erro ao gravar manifest: {e}"))?;
+
+    if let Some(parent) = dest_root.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("erro ao criar pasta de componentes: {e}"))?;
+    }
+    let backup = dest_root.with_extension(format!("bak-{now_ms}"));
+    let had_old = dest_root.exists();
+    if had_old {
+        fs::rename(dest_root, &backup).map_err(|e| format!("erro ao preparar substituição da versão anterior: {e}"))?;
+    }
+    if let Err(err) = fs::rename(staging_unpacked, dest_root) {
+        if had_old {
+            let _ = fs::rename(&backup, dest_root);
+        }
+        return Err(format!("erro ao ativar componente {}: {err}", spec.id));
+    }
+    if had_old {
+        let _ = fs::remove_dir_all(&backup);
+    }
+    Ok(())
+}
+
+async fn run_install_pipeline(
+    app: &AppHandle,
+    spec: &'static ComponentSpec,
+    rt: &Arc<ComponentRuntime>,
+    root: &Path,
+    source: Option<&str>,
+    custom_url: Option<&str>,
+) -> Result<(), String> {
+    let src = ComponentSource::from_option(source);
+    let (url, expected_sha256) = default_source_spec(spec, src, custom_url);
+    let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let staging_dir = root.parent().unwrap_or(root).join(format!(".{}-staging-{now_ms}", spec.subdir));
+    let guard = StagingGuard::new(staging_dir).map_err(|e| format!("erro ao criar pasta temporária: {e}"))?;
+
+    let is_zip = url.to_ascii_lowercase().ends_with(".zip");
+    let archive_path = guard.path().join(if is_zip { "package.zip" } else { "package.tar.gz" });
+    let unpacked_dir = guard.path().join("unpacked");
+    fs::create_dir_all(&unpacked_dir).map_err(|e| format!("erro ao criar pasta de extração: {e}"))?;
+
+    let client = reqwest::Client::builder()
+        .user_agent("Hestia/0.2.7")
+        .build()
+        .map_err(|e| format!("erro ao iniciar cliente HTTP: {e}"))?;
+    let mut resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("falha ao baixar {} de {url}: {e}", spec.id))?;
+    if !resp.status().is_success() {
+        return Err(format!("servidor devolveu HTTP {} para {url}", resp.status()));
+    }
+    let total = resp.content_length();
+    rt.machine.lock().unwrap_or_else(|e| e.into_inner()).total_bytes = total;
+
+    let mut out = File::create(&archive_path).map_err(|e| format!("erro ao criar arquivo temporário: {e}"))?;
+    let mut downloaded = 0_u64;
+    let mut last_emit = 0_u64;
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("erro durante download de {}: {e}", spec.id))? {
+        if rt.cancel.load(Ordering::Relaxed) {
+            return Err("instalação cancelada pelo usuário".to_owned());
+        }
+        out.write_all(&chunk).map_err(|e| format!("erro ao gravar download: {e}"))?;
+        downloaded += chunk.len() as u64;
+        if downloaded.saturating_sub(last_emit) >= 256 * 1024 || total.is_some_and(|t| downloaded >= t) {
+            rt.machine.lock().unwrap_or_else(|e| e.into_inner()).downloaded_bytes = downloaded;
+            emit_status(app, spec, &build_status(spec, root));
+            last_emit = downloaded;
+        }
+    }
+    out.flush().map_err(|e| format!("erro ao finalizar arquivo baixado: {e}"))?;
+    drop(out);
+
+    {
+        let mut m = rt.machine.lock().unwrap_or_else(|e| e.into_inner());
+        m.downloaded_bytes = downloaded;
+        m.set_phase("verifying");
+    }
+    emit_status(app, spec, &build_status(spec, root));
+
+    let verify_path = archive_path.clone();
+    let verified_sha256 = tokio::task::spawn_blocking(move || verify_sha256_file(&verify_path, &expected_sha256))
+        .await
+        .map_err(|e| format!("falha interna na verificação SHA-256: {e}"))??;
+
+    rt.machine.lock().unwrap_or_else(|e| e.into_inner()).set_phase("extracting");
+    emit_status(app, spec, &build_status(spec, root));
+
+    let comp_id = spec.id;
+    let extract_src = archive_path.clone();
+    let extract_dst = unpacked_dir.clone();
+    let cancel = rt.cancel.clone();
+    tokio::task::spawn_blocking(move || {
+        if is_zip {
+            extract_zip(comp_id, &extract_src, &extract_dst, &cancel)
+        } else {
+            extract_tar_gz(comp_id, &extract_src, &extract_dst, &cancel)
+        }
+    })
+    .await
+    .map_err(|e| format!("falha interna na extração do pacote: {e}"))??;
+
+    if rt.cancel.load(Ordering::Relaxed) {
+        return Err("instalação cancelada pelo usuário".to_owned());
+    }
+    install_staging_atomically(spec, &unpacked_dir, root, &verified_sha256)?;
+    let _ = guard;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn optional_components_list(app: AppHandle) -> Result<Vec<OptionalComponentStatus>, String> {
+    registry()
+        .iter()
+        .map(|spec| component_root(&app, spec.id).map(|root| build_status(spec, &root)))
+        .collect()
+}
+
+#[tauri::command]
+pub fn optional_component_status(app: AppHandle, id: String) -> Result<OptionalComponentStatus, String> {
+    let spec = find_spec(&id).ok_or_else(|| format!("componente desconhecido: {id}"))?;
+    let root = component_root(&app, spec.id)?;
+    Ok(build_status(spec, &root))
+}
+
+#[tauri::command]
+pub fn optional_component_cancel(id: String) -> Result<(), String> {
+    let spec = find_spec(&id).ok_or_else(|| format!("componente desconhecido: {id}"))?;
+    runtime_for(spec.id).cancel.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn optional_component_remove(app: AppHandle, id: String) -> Result<OptionalComponentStatus, String> {
+    let spec = find_spec(&id).ok_or_else(|| format!("componente desconhecido: {id}"))?;
+    let rt = runtime_for(spec.id);
+    if rt.machine.lock().unwrap_or_else(|e| e.into_inner()).busy {
+        return Err("aguarde ou cancele o download atual antes de remover".to_owned());
+    }
+    let root = component_root(&app, spec.id)?;
+    if root.exists() {
+        fs::remove_dir_all(&root).map_err(|e| format!("falha ao remover componente {}: {e}", spec.id))?;
+    }
+    rt.machine.lock().unwrap_or_else(|e| e.into_inner()).reset_idle();
+    let status = build_status(spec, &root);
+    emit_status(&app, spec, &status);
+    Ok(status)
+}
+
+#[tauri::command]
+pub async fn optional_component_install(
+    app: AppHandle,
+    id: String,
+    source: Option<String>,
+    custom_url: Option<String>,
+) -> Result<OptionalComponentStatus, String> {
+    let spec = find_spec(&id).ok_or_else(|| format!("componente desconhecido: {id}"))?;
+    let root = component_root(&app, spec.id)?;
+    let rt = runtime_for(spec.id);
+    {
+        let mut m = rt.machine.lock().unwrap_or_else(|e| e.into_inner());
+        if m.busy {
+            return Err(format!("download de {} já está em andamento", spec.id));
+        }
+        rt.cancel.store(false, Ordering::Relaxed);
+        m.start();
+    }
+    emit_status(&app, spec, &build_status(spec, &root));
+
+    match run_install_pipeline(&app, spec, &rt, &root, source.as_deref(), custom_url.as_deref()).await {
+        Ok(()) => {
+            rt.machine.lock().unwrap_or_else(|e| e.into_inner()).finish();
+            let status = build_status(spec, &root);
+            emit_status(&app, spec, &status);
+            Ok(status)
+        }
+        Err(err) => {
+            rt.machine.lock().unwrap_or_else(|e| e.into_inner()).fail(err.clone());
+            let status = build_status(spec, &root);
+            emit_status(&app, spec, &status);
+            Err(err)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unique_tmp(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        std::env::temp_dir().join(format!("hestia_opt_comp_{tag}_{nanos}"))
+    }
+
+    #[test]
+    fn registro_tem_oidn_e_ffmpeg() {
+        let ids: Vec<&str> = registry().iter().map(|s| s.id).collect();
+        assert_eq!(ids, vec!["oidn", "ffmpeg"]);
+        assert_eq!(find_spec("ffmpeg").unwrap().license, "LGPL-2.1-or-later");
+        assert_eq!(find_spec("oidn").unwrap().license, "Apache-2.0");
+    }
+
+    #[test]
+    fn sha256_aceita_e_recusa_hash() {
+        let dir = unique_tmp("sha");
+        fs::create_dir_all(&dir).expect("mkdir");
+        let file = dir.join("blob.bin");
+        fs::write(&file, b"hestia-component-payload").expect("write");
+        let mut hasher = Sha256::new();
+        hasher.update(b"hestia-component-payload");
+        let expected: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+
+        assert_eq!(verify_sha256_file(&file, &expected).expect("hash ok"), expected);
+        assert!(verify_sha256_file(&file, &"a".repeat(64)).is_err());
+        assert!(verify_sha256_file(&file, PLACEHOLDER_SHA256).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn staging_guard_limpa_em_falha() {
+        let dir = unique_tmp("staging");
+        let leaked = dir.join("parcial.tmp");
+        {
+            let _guard = StagingGuard::new(dir.clone()).expect("guard");
+            fs::write(&leaked, b"partial").expect("write");
+            assert!(leaked.exists());
+        }
+        assert!(!dir.exists(), "StagingGuard deve remover tudo ao falhar/sair");
+    }
+
+    #[test]
+    fn safe_rel_path_rejeita_traversal() {
+        assert!(safe_relative_archive_path("ffmpeg/bin/ffmpeg").is_ok());
+        assert!(safe_relative_archive_path("../evil.so").is_err());
+        assert!(safe_relative_archive_path("/etc/passwd").is_err());
+        assert!(safe_relative_archive_path("C:\\Windows\\system32.dll").is_err());
+    }
+
+    #[test]
+    fn manifest_roundtrip_para_oidn_e_ffmpeg() {
+        for id in ["oidn", "ffmpeg"] {
+            let spec = find_spec(id).unwrap();
+            let root = unique_tmp(&format!("manifest_{id}"));
+            fs::create_dir_all(&root).expect("mkdir");
+            assert!(detect_installed_dir(id, &root).is_none());
+
+            let main_name = expected_main_filenames(id)[0];
+            let src_stage = unique_tmp(&format!("stage_{id}"));
+            fs::create_dir_all(&src_stage).expect("mkdir stage");
+            fs::write(src_stage.join(main_name), b"stub").expect("write main");
+            fs::write(src_stage.join("LICENSE.txt"), b"license").expect("write license");
+
+            let sha = "b".repeat(64);
+            install_staging_atomically(spec, &src_stage, &root, &sha).expect("install");
+            let detected = detect_installed_dir(id, &root).expect("detected");
+            assert_eq!(detected.id, id);
+            assert_eq!(detected.sha256, sha);
+            assert!(detected.license_present);
+
+            let _ = fs::remove_dir_all(&root);
+            let _ = fs::remove_dir_all(&src_stage);
+        }
+    }
+}

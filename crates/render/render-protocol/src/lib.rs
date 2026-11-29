@@ -32,7 +32,7 @@ pub use hello::{
 pub use limits::ProtocolLimits;
 pub use render::{
     AtmosphereSettings, Backend, Camera, CameraUpdateMsg, CapturePreset, EdgesSettings, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobKind, JobProgressMsg,
-    LayerFormat, OutputFile, OutputSpec, Phase, RenderCancelMsg, RenderJobStopMsg, RenderSettings, SettingsSetMsg, SharpnessSettings, Stats, StillFormat,
-    StillRequest,
+    LayerFormat, OutputFile, OutputSpec, Phase, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg, RenderSettings, SettingsSetMsg,
+    SharpnessSettings, Stats, StillFormat, StillRequest, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode, VideoRequest, VideoTransition,
 };
 pub use scene::{ResyncReason, SceneDeltaMsg, SceneResyncMsg, SceneSnapshotMsg};

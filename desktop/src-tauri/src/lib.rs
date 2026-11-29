@@ -10,8 +10,12 @@ mod biblioteca;
 mod collab;
 // F1.8: sidecar `hestia-renderer` (spawn sob demanda, token, prévia).
 mod render;
-// G-ia-denoise: gerenciador do componente opcional Intel OIDN (Apache-2.0, download sob demanda).
+// G-ia-denoise + G-video: gerenciador unificado de componentes opcionais (OIDN + FFmpeg LGPL).
+mod optional_components;
+// G-ia-denoise: fachada legada de comandos Intel OIDN sobre `optional_components`.
 mod oidn_component;
+// G-video: codificador MP4 via FFmpeg (componente opcional > PATH > somente PNG).
+mod video_encode;
 // SUPLEMENTOS (Fase D): leitura de pasta de suplemento em desenvolvimento.
 mod suplementos;
 
@@ -110,11 +114,18 @@ pub fn run() {
             render::render_abrir_pasta,
             render::render_mover_capturas_do_padrao,
             render::render_diag,
-            // G-ia-denoise — componente opcional Intel OIDN
+            // G-ia-denoise + G-video — componentes opcionais + codificador MP4
+            optional_components::optional_components_list,
+            optional_components::optional_component_status,
+            optional_components::optional_component_install,
+            optional_components::optional_component_cancel,
+            optional_components::optional_component_remove,
             oidn_component::oidn_component_status,
             oidn_component::oidn_component_install,
             oidn_component::oidn_component_cancel,
             oidn_component::oidn_component_remove,
+            video_encode::render_ffmpeg_status,
+            video_encode::render_encode_video_mp4,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
         ])
