@@ -277,7 +277,7 @@ impl SphereDiskCache {
 
     #[must_use]
     pub fn valid_hash(hash: &str) -> bool {
-        (4..=64).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit() || b == b'_' || b == b'-')
+        (4..=64).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     }
 
     #[must_use]
