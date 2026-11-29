@@ -33,13 +33,15 @@ A biblioteca **Intel Open Image Denoise (OIDN v2.3.3)** ocupa ~120 MB descompact
 - Cada pacote de componente **deve manter o arquivo `LICENSE.txt`** (junto do `NOTICE` / licença do oneTBB quando incluído) na raiz de `<app_data_dir>/components/oidn`.
 - O gerenciador verifica `licensePresent` no `manifest.json` após a extração e exibe a atribuição `(Apache-2.0)` na janela **Configurações › Componentes opcionais**.
 
-## Empacotamento e publicação da release (Linux x86_64 e Windows x86_64)
+## Empacotamento e publicação da release (Linux x86_64, Windows x86_64 e macOS arm64/x86_64)
 
 ### Origens suportadas em `desktop/src-tauri/src/oidn_component.rs`
 
 1. **Release do Hestia (padrão)**:
    - Linux x86_64: `https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-linux-x86_64.tar.gz`
    - Windows x86_64: `https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-windows-x86_64.zip`
+   - macOS arm64: `.../oidn-v2.3.3/hestia-oidn-2.3.3-macos-arm64.tar.gz`; macOS x86_64: `.../oidn-v2.3.3/hestia-oidn-2.3.3-macos-x86_64.tar.gz`
+     (somente CPU; dylibs oficiais sem alteração; ver `componentes-0.2.7/LEIA-ME.md`, seção 1b). A fonte "intel" no macOS usa o pacote Hestia.
 2. **Espelho / URL alternativa oficial Intel (`source: "intel"`)**:
    - Linux x86_64: `https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.linux.tar.gz`
    - Windows x86_64: `https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.windows.zip`
@@ -71,6 +73,8 @@ A biblioteca **Intel Open Image Denoise (OIDN v2.3.3)** ocupa ~120 MB descompact
 | Hestia Windows | `hestia-oidn-2.3.3-windows-x86_64.zip` | `OIDN_SHA256_HESTIA_WINDOWS` | preencher no release (recusa placeholder zeroed) |
 | Intel Linux | `oidn-2.3.3.x86_64.linux.tar.gz` | `OIDN_SHA256_INTEL_LINUX` | preencher com hash oficial v2.3.3 |
 | Intel Windows | `oidn-2.3.3.x86_64.windows.zip` | `OIDN_SHA256_INTEL_WINDOWS` | preencher com hash oficial v2.3.3 |
+| Hestia macOS arm64 | `hestia-oidn-2.3.3-macos-arm64.tar.gz` | `sha256_hestia_macos_arm64` (`optional_components.rs`) | `aae10eb4cb04e16236e2f105c557948da6a22b452f0e654a3111b5a152907ad2` |
+| Hestia macOS x86_64 | `hestia-oidn-2.3.3-macos-x86_64.tar.gz` | `sha256_hestia_macos_x86_64` (`optional_components.rs`) | `a1f3951ba44e43cbd9c850a4601a8483b08b5a2be2a27a27f7130f6fc89ace15` |
 
 > **Nota de segurança**: `verify_sha256_file` recusa explicitamente o digest placeholder (`0000...0000`) a menos que `HESTIA_OIDN_SHA256` seja fornecido; e `StagingGuard` apaga automaticamente qualquer pasta temporária em erro, mismatch de hash ou cancelamento.
 

@@ -47,6 +47,12 @@ pub struct ComponentSpec {
     pub sha256_alt_linux: &'static str,
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub sha256_alt_windows: &'static str,
+    /// Pacotes Hestia para macOS (um por arquitetura). A fonte "upstream" usa o mesmo pacote Hestia
+    /// no macOS: o pacote oficial da Intel tem links simbólicos e não instala (ver LEIA-ME, pendência B).
+    pub url_hestia_macos_arm64: &'static str,
+    pub url_hestia_macos_x86_64: &'static str,
+    pub sha256_hestia_macos_arm64: &'static str,
+    pub sha256_hestia_macos_x86_64: &'static str,
     pub url_env: &'static str,
     pub sha256_env: &'static str,
 }
@@ -67,6 +73,10 @@ const REGISTRY: &[ComponentSpec] = &[
         sha256_hestia_windows: "5afc68b10b54f5e5de6c9813075f0387339e553eb91d73ebb8d82c4144b743ec",
         sha256_alt_linux: "3c385230d9e6f63527ba72f2229594dbac5051674219d72e0044b5d0b841796f",
         sha256_alt_windows: "30e41f6fe648536ef5657b45bccd2b27c6caed6461c832bde4949b0f965be0e0",
+        url_hestia_macos_arm64: "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-macos-arm64.tar.gz",
+        url_hestia_macos_x86_64: "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-macos-x86_64.tar.gz",
+        sha256_hestia_macos_arm64: "aae10eb4cb04e16236e2f105c557948da6a22b452f0e654a3111b5a152907ad2",
+        sha256_hestia_macos_x86_64: "a1f3951ba44e43cbd9c850a4601a8483b08b5a2be2a27a27f7130f6fc89ace15",
         url_env: "HESTIA_OIDN_URL",
         sha256_env: "HESTIA_OIDN_SHA256",
     },
@@ -85,6 +95,12 @@ const REGISTRY: &[ComponentSpec] = &[
         sha256_hestia_windows: "ddbde9038b1240429cf118240bad316e2b78633ef4cfd341b784d5cb6d820922",
         sha256_alt_linux: "58057a52db17bd2fefa87f271956f04aa2277d55efc13f288594cc2c65c59479",
         sha256_alt_windows: "b7c1c846dacca68ee4ebf5c390742c973b3d5d14a6d44b061f500d8e4ac74fc0",
+        url_hestia_macos_arm64: "https://github.com/hestia-bim/hestia/releases/download/ffmpeg-v7.1/hestia-ffmpeg-7.1-lgpl-macos-arm64.tar.gz",
+        url_hestia_macos_x86_64: "https://github.com/hestia-bim/hestia/releases/download/ffmpeg-v7.1/hestia-ffmpeg-7.1-lgpl-macos-x86_64.tar.gz",
+        // PENDENTE: preenchido após o build do CI (.github/workflows/build-componentes.yml). Não é hex:
+        // enquanto estiver assim, a verificação SHA-256 recusa a instalação no macOS (nunca instala sem hash).
+        sha256_hestia_macos_arm64: "PENDENTE: preenchido após o build do CI (ffmpeg macOS arm64)",
+        sha256_hestia_macos_x86_64: "PENDENTE: preenchido após o build do CI (ffmpeg macOS x86_64)",
         url_env: "HESTIA_FFMPEG_URL",
         sha256_env: "HESTIA_FFMPEG_SHA256",
     },
@@ -247,7 +263,11 @@ pub fn expected_main_filenames(id: &str) -> &'static [&'static str] {
             {
                 &["OpenImageDenoise.dll"]
             }
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(target_os = "macos")]
+            {
+                &["libOpenImageDenoise.2.dylib"]
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
             {
                 &["libOpenImageDenoise.so.2", "libOpenImageDenoise.so"]
             }
@@ -486,7 +506,7 @@ pub fn safe_relative_archive_path(raw: &str) -> Result<PathBuf, String> {
 
 fn mark_unix_executable_if_needed(dst: &Path, target_name: &str) {
     #[cfg(unix)]
-    if target_name.contains(".so") || target_name == "ffmpeg" {
+    if target_name.contains(".so") || target_name.ends_with(".dylib") || target_name == "ffmpeg" {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(dst, fs::Permissions::from_mode(0o755));
     }
@@ -580,32 +600,45 @@ fn extract_zip(id: &str, archive_path: &Path, staging_extract: &Path, cancel: &A
     Ok(())
 }
 
-fn default_source_spec(spec: &ComponentSpec, source: ComponentSource, custom_url: Option<&str>) -> (String, String) {
+/// Escolhe o pacote (URL, SHA-256) do componente para o SO e a arquitetura informados.
+/// Função pura (sem estado do processo) para ser testada em qualquer plataforma.
+/// `os` e `arch` seguem `std::env::consts::{OS, ARCH}` (ex.: "macos" / "aarch64").
+pub fn select_package(
+    spec: &ComponentSpec,
+    source: ComponentSource,
+    os: &str,
+    arch: &str,
+) -> Result<(&'static str, &'static str), String> {
+    let hestia = source == ComponentSource::HestiaRelease;
+    match (os, arch) {
+        ("windows", "x86_64") if hestia => Ok((spec.url_hestia_windows, spec.sha256_hestia_windows)),
+        ("windows", "x86_64") => Ok((spec.url_alt_windows, spec.sha256_alt_windows)),
+        ("linux", "x86_64") if hestia => Ok((spec.url_hestia_linux, spec.sha256_hestia_linux)),
+        ("linux", "x86_64") => Ok((spec.url_alt_linux, spec.sha256_alt_linux)),
+        // macOS: sempre o pacote Hestia da arquitetura (o universal do app escolhe a fatia em tempo de execução).
+        ("macos", "aarch64") => Ok((spec.url_hestia_macos_arm64, spec.sha256_hestia_macos_arm64)),
+        ("macos", "x86_64") => Ok((spec.url_hestia_macos_x86_64, spec.sha256_hestia_macos_x86_64)),
+        _ => Err(format!("componente opcional '{}' não tem pacote para {os}/{arch}", spec.id)),
+    }
+}
+
+fn default_source_spec(spec: &ComponentSpec, source: ComponentSource, custom_url: Option<&str>) -> Result<(String, String), String> {
     if let Ok(env_url) = std::env::var(spec.url_env) {
         if !env_url.trim().is_empty() {
             let hash = std::env::var(spec.sha256_env).unwrap_or_else(|_| PLACEHOLDER_SHA256.to_owned());
-            return (env_url, hash);
+            return Ok((env_url, hash));
         }
     }
     if let Some(url) = custom_url.filter(|u| !u.trim().is_empty()) {
         let hash = std::env::var(spec.sha256_env).unwrap_or_else(|_| PLACEHOLDER_SHA256.to_owned());
-        return (url.to_owned(), hash);
+        return Ok((url.to_owned(), hash));
     }
-    #[cfg(target_os = "windows")]
-    let (url, hash) = match source {
-        ComponentSource::HestiaRelease => (spec.url_hestia_windows, spec.sha256_hestia_windows),
-        ComponentSource::UpstreamAlt => (spec.url_alt_windows, spec.sha256_alt_windows),
-    };
-    #[cfg(not(target_os = "windows"))]
-    let (url, hash) = match source {
-        ComponentSource::HestiaRelease => (spec.url_hestia_linux, spec.sha256_hestia_linux),
-        ComponentSource::UpstreamAlt => (spec.url_alt_linux, spec.sha256_alt_linux),
-    };
+    let (url, hash) = select_package(spec, source, std::env::consts::OS, std::env::consts::ARCH)?;
     let final_hash = std::env::var(spec.sha256_env)
         .ok()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| hash.to_owned());
-    (url.to_owned(), final_hash)
+    Ok((url.to_owned(), final_hash))
 }
 
 pub fn install_staging_atomically(spec: &ComponentSpec, staging_unpacked: &Path, dest_root: &Path, sha256: &str) -> Result<(), String> {
@@ -656,7 +689,7 @@ async fn run_install_pipeline(
     custom_url: Option<&str>,
 ) -> Result<(), String> {
     let src = ComponentSource::from_option(source);
-    let (url, expected_sha256) = default_source_spec(spec, src, custom_url);
+    let (url, expected_sha256) = default_source_spec(spec, src, custom_url)?;
     let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     let staging_dir = root.parent().unwrap_or(root).join(format!(".{}-staging-{now_ms}", spec.subdir));
     let guard = StagingGuard::new(staging_dir).map_err(|e| format!("erro ao criar pasta temporária: {e}"))?;
@@ -834,7 +867,7 @@ pub fn install_component_from_local_file(
         return Err("extensão de arquivo inválida (use .tar.gz, .tgz ou .zip)".to_owned());
     }
 
-    let (_, expected_sha256) = default_source_spec(spec, ComponentSource::HestiaRelease, None);
+    let (_, expected_sha256) = default_source_spec(spec, ComponentSource::HestiaRelease, None)?;
     let verified_sha256 = if expected_sha256.trim().eq_ignore_ascii_case(PLACEHOLDER_SHA256) {
         compute_sha256_file(archive_path)?
     } else {
@@ -1104,5 +1137,51 @@ mod tests {
             assert!(dir.join("LICENSE.txt").is_file(), "{id}: LICENSE.txt extraído");
             let _ = fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn pacote_macos_segue_a_arquitetura() {
+        let oidn = find_spec("oidn").unwrap();
+        let (url, sha) = select_package(oidn, ComponentSource::HestiaRelease, "macos", "aarch64").unwrap();
+        assert!(url.ends_with("hestia-oidn-2.3.3-macos-arm64.tar.gz"));
+        assert_eq!(sha, "aae10eb4cb04e16236e2f105c557948da6a22b452f0e654a3111b5a152907ad2");
+        let (url, sha) = select_package(oidn, ComponentSource::HestiaRelease, "macos", "x86_64").unwrap();
+        assert!(url.ends_with("hestia-oidn-2.3.3-macos-x86_64.tar.gz"));
+        assert_eq!(sha, "a1f3951ba44e43cbd9c850a4601a8483b08b5a2be2a27a27f7130f6fc89ace15");
+        // A fonte "intel" no macOS usa o mesmo pacote Hestia (o oficial não instala, pendência B).
+        let (url_intel, _) = select_package(oidn, ComponentSource::UpstreamAlt, "macos", "aarch64").unwrap();
+        assert_eq!(url_intel, select_package(oidn, ComponentSource::HestiaRelease, "macos", "aarch64").unwrap().0);
+    }
+
+    #[test]
+    fn pacote_recusa_plataforma_sem_build() {
+        let oidn = find_spec("oidn").unwrap();
+        assert!(select_package(oidn, ComponentSource::HestiaRelease, "linux", "aarch64").is_err());
+        assert!(select_package(oidn, ComponentSource::HestiaRelease, "macos", "riscv64").is_err());
+        assert!(select_package(oidn, ComponentSource::HestiaRelease, "freebsd", "x86_64").is_err());
+        let (url, _) = select_package(oidn, ComponentSource::HestiaRelease, "linux", "x86_64").unwrap();
+        assert!(url.ends_with("hestia-oidn-2.3.3-linux-x86_64.tar.gz"));
+    }
+
+    #[test]
+    fn hash_ffmpeg_macos_pendente_nunca_e_aceito() {
+        let ffmpeg = find_spec("ffmpeg").unwrap();
+        for sha in [ffmpeg.sha256_hestia_macos_arm64, ffmpeg.sha256_hestia_macos_x86_64] {
+            // Marcador não-hex: verify_sha256_file recusa antes de comparar qualquer arquivo.
+            assert!(sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()), "hash pendente deve ser marcador: {sha}");
+            assert_ne!(sha, PLACEHOLDER_SHA256);
+        }
+        let dir = unique_tmp("ffmpeg_macos_pendente");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("pacote.tar.gz");
+        fs::write(&file, b"qualquer conteudo").unwrap();
+        assert!(verify_sha256_file(&file, ffmpeg.sha256_hestia_macos_arm64).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oidn_macos_mantem_dylib_principal_e_extensao_executavel() {
+        assert_eq!(expected_main_filenames("oidn"), &["libOpenImageDenoise.2.dylib"][..]);
+        assert_eq!(expected_main_filenames("ffmpeg"), &["ffmpeg"][..]);
     }
 }
