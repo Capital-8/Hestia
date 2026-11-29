@@ -28,12 +28,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let pasta = PathBuf::from(args.get(1).expect("uso: cena_still <pasta>"));
     let has_flag = |flag: &str| args.iter().any(|a| a == flag);
-    let str_arg = |nome: &str| -> Option<String> {
-        args.iter().position(|a| a == nome).and_then(|i| args.get(i + 1)).cloned()
-    };
-    let valor = |nome: &str, padrao: u32| {
-        str_arg(nome).and_then(|v| v.parse().ok()).unwrap_or(padrao)
-    };
+    let str_arg = |nome: &str| -> Option<String> { args.iter().position(|a| a == nome).and_then(|i| args.get(i + 1)).cloned() };
+    let valor = |nome: &str, padrao: u32| str_arg(nome).and_then(|v| v.parse().ok()).unwrap_or(padrao);
     let quadros = valor("--quadros", 240);
     let largura = valor("--largura", 1280);
     let altura = valor("--altura", 720);
@@ -80,11 +76,7 @@ fn main() {
     }
     let previa = ultimo.expect("ao menos 1 quadro");
     let saida = |nome: &str, f: &render_service::frame_graph::Frame| {
-        let filename = if prefix.is_empty() {
-            nome.to_owned()
-        } else {
-            format!("{prefix}_{nome}")
-        };
+        let filename = if prefix.is_empty() { nome.to_owned() } else { format!("{prefix}_{nome}") };
         let caminho = out_dir.join(filename);
         render_post::write_png_atomic_srgb_overwriting(&caminho, f.width, f.height, &f.pixels).expect("png");
         println!(

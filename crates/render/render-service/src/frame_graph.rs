@@ -3230,10 +3230,9 @@ impl FrameGraph {
                 if matches!(self.apply_ai_denoise_hdr(), Ok(true)) {
                     self.ai_denoised_pt_samples = Some(accumulated_samples);
                 }
-                encoder = self
-                    .gpu
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("hestia.frame.post_oidn") });
+                encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("hestia.frame.post_oidn"),
+                });
             }
             self.ssr.release();
             if let Some(planar) = self.planar.as_mut() {
@@ -4172,11 +4171,7 @@ impl FrameGraph {
 
     /// Pós-passe de captura still com Intel OIDN: executa na imagem final quando instalado e
     /// habilitado, re-tonemapeando o HDR limpo para LDR RGBA8.
-    pub fn finalize_still_with_ai_denoise(
-        &mut self,
-        settings: &RenderSettings,
-        frozen_ev: Option<f32>,
-    ) -> Result<Option<Vec<u8>>, FrameError> {
+    pub fn finalize_still_with_ai_denoise(&mut self, settings: &RenderSettings, frozen_ev: Option<f32>) -> Result<Option<Vec<u8>>, FrameError> {
         if !settings.quality.ai_denoise_enabled() || !render_post::oidn::is_oidn_available() {
             return Ok(None);
         }
@@ -4192,32 +4187,23 @@ impl FrameGraph {
         let photo = settings.effective_photo();
         self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
         self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0));
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("hestia.still.oidn_tonemap") });
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.still.oidn_tonemap"),
+        });
         if photo.auto_white_balance && self.awb_has_result {
             self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
         }
         let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
-            let _ = self.local_tonemap.encode(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut encoder,
-                &self.targets.hdr.view,
-                self.width,
-                self.height,
-            );
+            let _ = self
+                .local_tonemap
+                .encode(&self.gpu.device, &self.gpu.queue, &mut encoder, &self.targets.hdr.view, self.width, self.height);
             Some(self.local_tonemap.output_view())
         } else {
             None
         };
-        let tonemap_input = self.tonemap.texture_bind_group_for_photo_views(
-            &self.gpu.device,
-            &self.targets.hdr.view,
-            &self.targets.hdr.view,
-            base_luma_view,
-        );
+        let tonemap_input = self
+            .tonemap
+            .texture_bind_group_for_photo_views(&self.gpu.device, &self.targets.hdr.view, &self.targets.hdr.view, base_luma_view);
         self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
         self.gpu.queue.submit(Some(encoder.finish()));
         let pixels = self.read_ldr()?;

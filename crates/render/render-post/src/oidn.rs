@@ -207,14 +207,7 @@ pub fn default_search_dirs(explicit_dir: Option<&Path>) -> Vec<PathBuf> {
         if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
             push_with_subdirs(PathBuf::from(xdg).join("hestia").join("components").join("oidn"));
         } else if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
-            push_with_subdirs(
-                PathBuf::from(home)
-                    .join(".local")
-                    .join("share")
-                    .join("hestia")
-                    .join("components")
-                    .join("oidn"),
-            );
+            push_with_subdirs(PathBuf::from(home).join(".local").join("share").join("hestia").join("components").join("oidn"));
         }
     }
     dirs
@@ -222,8 +215,7 @@ pub fn default_search_dirs(explicit_dir: Option<&Path>) -> Vec<PathBuf> {
 
 fn load_symbol<T: Copy>(lib: &Library, name: &[u8]) -> Result<T, OidnError> {
     // SAFETY: assinaturas correspondem exatamente à ABI C pública do Intel OIDN 2.x.
-    let sym = unsafe { lib.get::<T>(name) }
-        .map_err(|_| OidnError::SymbolMissing(String::from_utf8_lossy(name).trim_end_matches('\0').to_owned()))?;
+    let sym = unsafe { lib.get::<T>(name) }.map_err(|_| OidnError::SymbolMissing(String::from_utf8_lossy(name).trim_end_matches('\0').to_owned()))?;
     Ok(*sym)
 }
 
@@ -639,7 +631,7 @@ mod tests {
             height: 2,
             color_rgb: vec![0.4; 12],
             albedo_rgb: Some(vec![0.5; 12]),
-            normal_rgb: Some(vec![0.0, 0.0, 1.0].repeat(4)),
+            normal_rgb: Some([0.0, 0.0, 1.0].repeat(4)),
         };
         let original = bufs.color_rgb.clone();
         // Caso o sistema não tenha OIDN instalado, devolve Ok(false) e preserva os dados;
