@@ -21,7 +21,7 @@ import { chaveDoModo3d } from './modo3dRotulo.ts';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
-import { acaoDoClique, indicesDoGrupo } from './familiaAninhadoSel.ts';
+import { indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { tratarCliqueFrente } from './frente3dClique.ts';
 import { temFrentesNaFamilia, tratarCliquePortaGavetas } from './frente3dTipo.ts';
 import { medidasParaGrade } from './frentesTela.ts';
@@ -30,6 +30,7 @@ import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import { useFachadaGesto } from './useFachadaGesto.ts';
+import { aplicarDecisaoSelecao } from './selecaoAplicar.ts';
 import { decidirSelecao } from './selecaoClique.ts';
 import { usePecaArrasto } from './usePecaArrasto.ts';
 import { Familia3DCota } from './Familia3DCota.tsx';
@@ -283,24 +284,13 @@ export function Familia3D({
         },
       });
       const vaoClique = sonda.espaco?.vaoId ?? null;
-      if (decisao.tipo === 'peca' && peca !== undefined) {
-        const acao = acaoDoClique(peca, sonda.somar);
-        if (acao.tipo === 'aninhado') st.selecionarAninhado(acao.id, acao.somar);
-        else onSelRef.current(acao.id);
-        st.set({ vaoSel: null, parteSel: decisao.parteId, vaoDoUltimoClique: vaoClique });
-      } else if (decisao.tipo === 'espaco') {
-        onSelRef.current(null);
-        st.selecionarAninhado(null);
-        st.set({ vaoSel: decisao.vaoId, parteSel: null, vaoDoUltimoClique: vaoClique });
-      } else if (decisao.tipo === 'parte') {
-        onSelRef.current(null);
-        st.selecionarAninhado(null);
-        st.set({ vaoSel: null, parteSel: decisao.id, vaoDoUltimoClique: null });
-      } else {
-        onSelRef.current(null);
-        st.selecionarAninhado(null);
-        st.set({ vaoSel: null, parteSel: null, vaoDoUltimoClique: null });
-      }
+      aplicarDecisaoSelecao(
+        { selecionarPeca: (id) => onSelRef.current(id), selecionarAninhado: st.selecionarAninhado, set: st.set },
+        decisao,
+        peca,
+        sonda.somar,
+        vaoClique,
+      );
     });
     const cancelarHoverVao = visualizador.aoPassarVao((hover) => {
       useFamilia.getState().set({ hoverVao: hover });
