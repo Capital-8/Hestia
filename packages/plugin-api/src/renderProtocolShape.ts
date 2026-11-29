@@ -298,6 +298,39 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, pick(raw, ['jobId']));
     case 'render.job.stop':
       return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.job.pause':
+      return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.job.resume':
+      return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.video.request': {
+      const body = pick(raw, [
+        'jobId', 'sceneRevision', 'cameraRev', 'camera', 'settingsRev', 'settings', 'settingsHash',
+        'path', 'output', 'deterministic', 'seed', 'deadlineMs',
+      ]);
+      mapChild(body, 'camera', cleanCamera);
+      mapChild(body, 'settings', cleanRenderSettings);
+      if (isObj(body.path)) {
+        const path = pick(body.path, ['fps', 'durationSeconds', 'bitrate', 'format', 'codec', 'keyframes', 'qualityMode', 'samplesPerFrame']);
+        mapArray(path, 'keyframes', (kf) => {
+          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'easing', 'smoothStartStop', 'transition', 'animateHour']);
+          mapChild(item, 'position', cleanVec3);
+          mapChild(item, 'lookAt', cleanVec3);
+          mapChild(item, 'up', cleanVec3);
+          return item;
+        });
+        body.path = path;
+      }
+      if (isObj(body.output)) {
+        const outSpec = pick(body.output, ['dir', 'basename', 'width', 'height', 'format', 'alpha']);
+        outSpec.format ??= 'mp4';
+        outSpec.alpha ??= false;
+        body.output = outSpec;
+      }
+      body.deterministic ??= true;
+      body.seed ??= 42;
+      body.deadlineMs ??= 300_000;
+      return withEnvelope(raw, body);
+    }
     case 'render.job.accepted':
       return withEnvelope(raw, pick(raw, ['jobId', 'kind', 'sceneRevision', 'estimatedMs']));
     case 'render.job.progress':

@@ -900,7 +900,7 @@ pub fn run_still_with(
     }
 }
 
-fn enter(state: &mut JobState, phase: JobPhase, fraction: f64, progress: &mut dyn FnMut(&JobState)) -> Result<(), StillError> {
+pub(crate) fn enter(state: &mut JobState, phase: JobPhase, fraction: f64, progress: &mut dyn FnMut(&JobState)) -> Result<(), StillError> {
     state.enter(phase, fraction).map_err(StillError::State)?;
     progress(state);
     Ok(())
@@ -932,19 +932,19 @@ fn error_message(request: &StillRequest, code: JobErrorCode, error: &StillError,
     }
 }
 
-fn check_deadline(started: Instant, deadline: Duration) -> Result<(), StillError> {
+pub(crate) fn check_deadline(started: Instant, deadline: Duration) -> Result<(), StillError> {
     if started.elapsed() > deadline {
         return Err(StillError::Timeout);
     }
     Ok(())
 }
 
-fn to_core_settings(settings: &RenderSettings) -> Result<CoreSettings, StillError> {
+pub(crate) fn to_core_settings(settings: &RenderSettings) -> Result<CoreSettings, StillError> {
     let value = serde_json::to_value(settings).map_err(|error| StillError::InvalidSettings(format!("settings: {error}")))?;
     serde_json::from_value(value).map_err(|error| StillError::InvalidSettings(format!("settings: {error}")))
 }
 
-fn to_core_camera(camera: &render_protocol::render::Camera) -> Result<CoreCamera, StillError> {
+pub(crate) fn to_core_camera(camera: &render_protocol::render::Camera) -> Result<CoreCamera, StillError> {
     let value = serde_json::to_value(camera).map_err(|error| StillError::InvalidScene(format!("camera: {error}")))?;
     serde_json::from_value(value).map_err(|error| StillError::InvalidScene(format!("camera: {error}")))
 }
@@ -956,7 +956,7 @@ fn format_still(format: StillFormat) -> String {
     }
 }
 
-fn map_backend(backend: &str) -> Backend {
+pub(crate) fn map_backend(backend: &str) -> Backend {
     match backend {
         "vulkan" => Backend::Vulkan,
         "metal" => Backend::Metal,
@@ -967,7 +967,7 @@ fn map_backend(backend: &str) -> Backend {
     }
 }
 
-fn map_preset(preset: render_core::settings::CaptureQuality) -> CapturePreset {
+pub(crate) fn map_preset(preset: render_core::settings::CaptureQuality) -> CapturePreset {
     use render_core::settings::CaptureQuality;
     match preset {
         CaptureQuality::Draft => CapturePreset::Draft,

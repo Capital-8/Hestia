@@ -147,6 +147,7 @@ pub fn features_efetivas() -> Vec<String> {
         "material.metalness",
         "material.alpha",
         "terrain.plane",
+        "video",
         // 1.3 (aditivo): aceitos e guardados pelo sidecar; o render ainda não os usa (`feature_parsed_not_rendered`).
         "lights",
         "material.emissive",

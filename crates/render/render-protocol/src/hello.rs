@@ -588,8 +588,11 @@ pub fn required_capabilities(kind: MessageKind) -> &'static [&'static str] {
         MessageKind::SceneDelta => &["scene.read", "events.subscribe"],
         MessageKind::SceneSnapshot | MessageKind::SceneResync => &["scene.read"],
         MessageKind::CameraUpdate => &["camera.read"],
-        MessageKind::RenderSettingsSet | MessageKind::RenderCancel | MessageKind::RenderJobStop => &["render.control"],
+        MessageKind::RenderSettingsSet | MessageKind::RenderCancel | MessageKind::RenderJobStop | MessageKind::RenderJobPause | MessageKind::RenderJobResume => {
+            &["render.control"]
+        }
         MessageKind::RenderStillRequest => &["render.still"],
+        MessageKind::RenderVideoRequest => &["render.video"],
         _ => &[],
     }
 }

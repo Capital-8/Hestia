@@ -92,6 +92,39 @@ impl OutputPolicy {
         let part = dir.join(format!("{}.png.part", spec.basename));
         Ok(OutputTarget { dir, path, part })
     }
+
+    /// Resolve e cria a subpasta de quadros de vídeo `<dir>/<basename>/` dentro da allowlist (`G-video`).
+    pub fn resolve_video_dir(&self, dir: Option<&str>, basename: &str) -> Result<PathBuf, StillError> {
+        validate_basename(basename)?;
+        let raw_dir = dir.ok_or_else(|| StillError::BadOutput("output.dir is required on the desktop profile".to_owned()))?;
+        if raw_dir.is_empty() || raw_dir.contains('\0') {
+            return Err(StillError::BadOutput("output.dir is empty or has NUL".to_owned()));
+        }
+        let raw = Path::new(raw_dir);
+        if !raw.is_absolute() {
+            return Err(StillError::BadOutput(format!("output.dir must be absolute: {raw_dir}")));
+        }
+        let parent = std::fs::canonicalize(raw)
+            .map_err(|error| StillError::BadOutput(format!("output.dir does not resolve: {raw_dir}: {error}")))?;
+        if !self.roots.iter().any(|root| parent.starts_with(root)) {
+            return Err(StillError::BadOutput(format!(
+                "output.dir is outside welcome.render.outputRoots: {}",
+                parent.display()
+            )));
+        }
+        if !parent.is_dir() {
+            return Err(StillError::BadOutput(format!("output.dir is not a directory: {}", parent.display())));
+        }
+        let frames_dir = parent.join(basename);
+        std::fs::create_dir_all(&frames_dir).map_err(|e| StillError::Io(format!("falha ao criar pasta do vídeo: {e}")))?;
+        Ok(frames_dir)
+    }
+}
+
+/// Nome numerado de quadro de vídeo em base 1 (`frame_00001.png`, `G-video`).
+#[must_use]
+pub fn video_frame_filename(frame_1based: u32) -> String {
+    format!("frame_{:05}.png", frame_1based.max(1))
 }
 
 fn validate_basename(basename: &str) -> Result<(), StillError> {

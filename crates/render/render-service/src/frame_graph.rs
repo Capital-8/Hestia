@@ -2068,6 +2068,40 @@ impl FrameGraph {
         Ok(state)
     }
 
+    /// Inicia um quadro do job de vídeo offline (`G-video`), reaproveitando o mesmo `FrameGraph`
+    /// (BVH, nuvens e DDGI já aquecidos) e travando `locked_ev` por todo o vídeo para não piscar.
+    pub fn begin_video_frame(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        fast_plan: bool,
+        warm_resources: bool,
+        locked_ev: Option<f32>,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<CaptureAccumulation, FrameError> {
+        if self.width != self.display_width || self.height != self.display_height {
+            self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+        }
+        let plan = if fast_plan {
+            QualityPlan::for_preview(settings)
+        } else {
+            QualityPlan::for_capture(settings)
+        };
+        let frozen_ev = capture_frozen_ev(
+            settings.atmosphere.exposure.effective_mode(),
+            locked_ev.or(self.capture_exposure_ev),
+            self.preview_exposure_ev,
+        );
+        if warm_resources {
+            self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |_| {})?;
+            if !fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
+                self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |_| {})?;
+            }
+        }
+        Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
+    }
+
     /// W75: cria em segundo plano, sem renderizar nem convergir, os recursos que **só** a captura
     /// usa: mapa de sombra no plano `for_capture` e o volume DDGI. O grafo em que isto roda é
     /// entregue ao job, de modo que a abertura da captura não recompile pipelines nem realoque

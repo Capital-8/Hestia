@@ -623,6 +623,12 @@ fn job_progress_json(event: &JobProgressEvent) -> Value {
     if let Some(stage) = event.stage {
         value["stage"] = Value::from(stage);
     }
+    if let Some(frame) = event.frame {
+        value["frame"] = Value::from(frame);
+    }
+    if let Some(total_frames) = event.total_frames {
+        value["totalFrames"] = Value::from(total_frames);
+    }
     value
 }
 
@@ -692,7 +698,7 @@ fn on_text(
             logger.warn("session", &format!("quadro recusado: {} ({})", error.code.as_str(), error.message));
             // Erro de settings/feature dentro de um job é job-scoped (`PROTOCOLO §3.6/§3.13`);
             // o resto continua erro de sessão.
-            let job = (kind == "render.still.request")
+            let job = (kind == "render.still.request" || kind == "render.video.request")
                 .then(|| raw["jobId"].as_str().or_else(|| raw["id"].as_str()).map(str::to_owned))
                 .flatten()
                 .zip(match error.code {
@@ -1142,6 +1148,144 @@ fn dispatch_message(
                 }
                 let _ = dispatch.finish_job(scene);
                 return Some(End::Closed(format!("job.accepted: {e}")));
+            }
+        }
+        Message::VideoRequest(request) => {
+            let pins = JobPins {
+                scene_revision: u64::from(request.scene_revision),
+                camera_rev: request.camera_rev,
+                settings_rev: request.settings_rev,
+                settings_hash: request.settings_hash.as_deref(),
+            };
+            if let Err(error) = dispatch.check_pins(scene, pins) {
+                let message = job_error_json(
+                    &request.job_id,
+                    request.envelope.id.as_deref(),
+                    pin_to_job_error(&error),
+                    "scene/camera/settings pins were checked before any work",
+                    Some(error.detail()),
+                );
+                if let Err(e) = peer.send_numbered(message, dispatch) {
+                    return Some(End::Closed(format!("job.error: {e}")));
+                }
+                return None;
+            }
+            if let Some(hello) = &peer.hello_render {
+                if let Err(problem) = Message::VideoRequest(request.clone()).validate_against_hello(hello) {
+                    let code = match problem.code {
+                        ErrorCode::Unsupported => JobErrorCode::Unsupported,
+                        _ => JobErrorCode::UnsupportedFeature,
+                    };
+                    let message = job_error_json(&request.job_id, request.envelope.id.as_deref(), code, &problem.message, None);
+                    if let Err(e) = peer.send_numbered(message, dispatch) {
+                        return Some(End::Closed(format!("job.error: {e}")));
+                    }
+                    return None;
+                }
+            }
+            if !dispatch.begin_job(request.job_id.clone(), scene) {
+                let message = job_error_json(
+                    &request.job_id,
+                    request.envelope.id.as_deref(),
+                    JobErrorCode::Busy,
+                    "a render job is already active",
+                    Some(json!({ "jobActive": true })),
+                );
+                if let Err(e) = peer.send_numbered(message, dispatch) {
+                    return Some(End::Closed(format!("job.error: {e}")));
+                }
+                return None;
+            }
+            let Some(scene_snapshot) = scene.render_snapshot() else {
+                let _ = dispatch.finish_job(scene);
+                let message = job_error_json(
+                    &request.job_id,
+                    request.envelope.id.as_deref(),
+                    JobErrorCode::InvalidScene,
+                    "scene has no snapshot to render",
+                    None,
+                );
+                if let Err(e) = peer.send_numbered(message, dispatch) {
+                    return Some(End::Closed(format!("job.error: {e}")));
+                }
+                return None;
+            };
+            let policy = OutputPolicy::new(peer.output_roots.clone());
+            let preview_clouds = preview.as_ref().and_then(PreviewRenderer::cloud_snapshot);
+            let preview_ev = preview.as_ref().and_then(PreviewRenderer::exposure_ev);
+            let handoff_graph = preview
+                .as_mut()
+                .and_then(|renderer| renderer.take_capture_handoff(request.output.width, request.output.height))
+                .and_then(|h| h.graph)
+                .or_else(|| preview.as_mut().and_then(PreviewRenderer::take_capture_warmup));
+            match ActiveJob::start_video(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev, handoff_graph) {
+                Ok(job) => {
+                    peer.known_jobs.insert(request.job_id.clone());
+                    peer.job = Some(job);
+                }
+                Err(boxed) => {
+                    let (error, returned_graph) = *boxed;
+                    if let (Some(graph), Some(renderer)) = (returned_graph, preview.as_mut()) {
+                        renderer.restore_capture_graph(graph);
+                    }
+                    let _ = dispatch.finish_job(scene);
+                    logger.warn("job", &format!("video job {} recusado: {error}", request.job_id));
+                    let message = job_error_json(
+                        &request.job_id,
+                        request.envelope.id.as_deref(),
+                        error.code(),
+                        &error.to_string(),
+                        error.detail(),
+                    );
+                    if let Err(e) = peer.send_numbered(message, dispatch) {
+                        return Some(End::Closed(format!("job.error: {e}")));
+                    }
+                    return None;
+                }
+            }
+            logger.info(
+                "job",
+                &format!("job {} admitido (video {}×{} @ {} fps)", request.job_id, request.output.width, request.output.height, request.path.fps),
+            );
+            let accepted = Message::JobAccepted(JobAcceptedMsg {
+                envelope: Envelope {
+                    seq: None,
+                    id: Some(request.job_id.clone()),
+                    re: request.envelope.id.clone(),
+                },
+                job_id: request.job_id.clone(),
+                kind: JobKind::Video,
+                scene_revision: request.scene_revision,
+                estimated_ms: None,
+            });
+            let accepted = match serde_json::to_value(accepted) {
+                Ok(value) => value,
+                Err(error) => {
+                    if let Some(job) = peer.job.take() {
+                        let _ = job.cancel();
+                    }
+                    let _ = dispatch.finish_job(scene);
+                    return Some(End::Closed(format!("job.accepted: {error}")));
+                }
+            };
+            if let Err(e) = peer.send_numbered(accepted, dispatch) {
+                if let Some(job) = peer.job.take() {
+                    let _ = job.cancel();
+                }
+                let _ = dispatch.finish_job(scene);
+                return Some(End::Closed(format!("job.accepted: {e}")));
+            }
+        }
+        Message::JobPause(pause) => {
+            if let Some(active) = peer.job.as_ref().filter(|j| j.job_id() == pause.job_id) {
+                active.request_pause();
+                logger.info("job", &format!("job {}: pausa pedida", pause.job_id));
+            }
+        }
+        Message::JobResume(resume) => {
+            if let Some(active) = peer.job.as_ref().filter(|j| j.job_id() == resume.job_id) {
+                active.request_resume();
+                logger.info("job", &format!("job {}: retomada pedida", resume.job_id));
             }
         }
         Message::Error(error) => {

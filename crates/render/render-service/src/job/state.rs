@@ -92,6 +92,9 @@ pub struct JobState {
     eta_ms: Option<u64>,
     /// W75: etapa da preparação (`pipelines`/`clouds`/`gi`), limpa quando as amostras começam.
     stage: Option<&'static str>,
+    /// G-video: quadro atual (1-based) e total de quadros no job de vídeo.
+    frame: Option<u64>,
+    total_frames: Option<u64>,
 }
 
 impl JobState {
@@ -106,7 +109,28 @@ impl JobState {
             samples_total: None,
             eta_ms: None,
             stage: None,
+            frame: None,
+            total_frames: None,
         }
+    }
+
+    /// G-video: quadro atual (base 1) quando em execução de vídeo.
+    #[must_use]
+    pub const fn frame(&self) -> Option<u64> {
+        self.frame
+    }
+
+    /// G-video: total de quadros do vídeo.
+    #[must_use]
+    pub const fn total_frames(&self) -> Option<u64> {
+        self.total_frames
+    }
+
+    /// G-video: atualiza o quadro atual e total sem regridir a fase.
+    pub fn set_video_frame(&mut self, frame: u32, total_frames: u32, eta_ms: Option<u64>) {
+        self.frame = Some(u64::from(frame));
+        self.total_frames = Some(u64::from(total_frames));
+        self.eta_ms = eta_ms;
     }
 
     /// W75: etapa da preparação que o front traduz ("Preparando… (nuvens)"); `None` nas amostras.

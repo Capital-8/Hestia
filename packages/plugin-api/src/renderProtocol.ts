@@ -89,6 +89,8 @@ export const RENDER_REQUIRED_CAPABILITY: Readonly<Record<string, readonly string
   'render.settings.set': ['render.control'],
   'render.cancel': ['render.control'],
   'render.job.stop': ['render.control'],
+  'render.job.pause': ['render.control'],
+  'render.job.resume': ['render.control'],
   'render.still.request': ['render.still'],
   'render.panorama.request': ['render.panorama'],
   'render.video.request': ['render.video'],
@@ -412,18 +414,25 @@ export interface PanoramaRequest extends Envelope {
 }
 
 export type VideoBitrate = 'email' | 'web' | 'bluray' | 'maximum' | 'lossless';
+export type VideoTransition = 'smooth' | 'cut' | 'hold';
+export type VideoQualityMode = 'fast' | 'final';
 export interface VideoKeyframe {
   timestampSeconds: number;
   position: { x: number; y: number; z: number };
   lookAt: { x: number; y: number; z: number };
+  up?: { x: number; y: number; z: number };
   fovY: number;
   hour?: number;
   easing: 'linear' | 'smooth';
   smoothStartStop: boolean;
+  transition?: VideoTransition;
+  animateHour?: boolean;
 }
 export interface VideoPath {
   fps: number; durationSeconds: number; bitrate: VideoBitrate;
   format: 'mp4' | 'mov'; codec: 'auto' | 'h264' | 'hevc'; keyframes: VideoKeyframe[];
+  qualityMode?: VideoQualityMode;
+  samplesPerFrame?: number;
 }
 export interface VideoOutputSpec {
   dir?: string; basename: string; width: number; height: number;
@@ -431,7 +440,8 @@ export interface VideoOutputSpec {
 }
 export interface VideoRequest extends Envelope {
   t: 'render.video.request';
-  jobId: string; sceneRevision: number; settingsRev?: number; settings: RenderSettings; settingsHash?: string;
+  jobId: string; sceneRevision: number; cameraRev?: number; camera: RenderCamera;
+  settingsRev?: number; settings: RenderSettings; settingsHash?: string;
   path: VideoPath; output: VideoOutputSpec;
   deterministic: boolean; seed: number; deadlineMs: number;
 }
@@ -476,3 +486,6 @@ export interface JobErrorMsg extends Envelope {
 export interface RenderCancelMsg extends Envelope { t: 'render.cancel'; jobId: string }
 /** W35a: "Parar e salvar" — encerra a acumulação e grava o still com as amostras feitas. */
 export interface RenderJobStopMsg extends Envelope { t: 'render.job.stop'; jobId: string }
+/** G-video: pausar e retomar o job de vídeo entre quadros. */
+export interface RenderJobPauseMsg extends Envelope { t: 'render.job.pause'; jobId: string }
+export interface RenderJobResumeMsg extends Envelope { t: 'render.job.resume'; jobId: string }
