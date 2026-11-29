@@ -1,45 +1,31 @@
-import { criarFamiliaCaixaria, type EstiloPorta } from '@hestia/model';
-import type { ModoInteracao3DFamilia } from '@hestia/render';
+import { type EstiloPorta } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import { editor } from '../../editor/controller.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
+import {
+  CAMADAS,
+  ferramentasDaCamada,
+  INFO_CAMADA,
+  selecionarEstaAtivo,
+  type FerramentaCamada,
+} from './camadas.ts';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
 import { familiaComLuzResolvida } from './familiaLuz.ts';
-import { novoIdDeCaixaria } from './familiaProjeto.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
+import { chaveDoModo3d } from './modo3dRotulo.ts';
 import { resolucaoCorrente, useFamilia } from './familiaStore.ts';
-import type { DialogoFamilia } from './familiaStore.ts';
+import './familiaFaixa.css';
 
 /*
- * Faixa do editor de famílias, no mesmo molde da faixa do app (abas → painéis → itens; botão grande, pilha de
- * pequenos, botão dividido). Inclui o painel funcional de Caixaria 3D por vãos e as ações do editor.
+ * Faixa do editor de famílias por CAMADAS (E3): abas das cinco camadas (Caixa, Interior, Fachada, Acabamento, Montagem),
+ * uma barra de ferramentas só de ÍCONES (com dica) da camada ativa e uma barra de contexto com a ferramenta ativa. O que
+ * cada camada tem vem de `camadas.ts` (função pura, testada); aqui só se desenha e se aplica o clique.
  */
-
-interface Item {
-  rotulo: string;
-  icone: string;
-  /** Chave do dicionário para o rótulo visível (itens novos falam os 7 idiomas; os antigos seguem em PT). */
-  chave?: keyof Dict;
-  /** Variantes (botão dividido): só entram 2 ou mais, como manda a decisão 0032. */
-  variantes?: string[];
-  abre?: Exclude<DialogoFamilia, null>;
-  /** Botões de desfazer/refazer, carregar no projeto ou criar nova caixaria. */
-  acao?: 'desfazer' | 'refazer' | 'carregar' | 'nova_caixaria' | 'salvar_modelo';
-  /** Modo de interação 3D ativado por este botão. */
-  modo3d?: ModoInteracao3DFamilia;
-  dica?: string;
-  /** Dica traduzida (tem precedência sobre `dica`). */
-  dicaChave?: keyof Dict;
-}
-type Slot = Item | Item[];
-interface Painel { id: string; titulo: string; /** Chave do título traduzido (tem precedência sobre `titulo`). */ chave?: keyof Dict; itens: Slot[] }
-
-const I = (rotulo: string, icone: string, o: Partial<Item> = {}): Item => ({ rotulo, icone, ...o });
 
 const ESTILOS_PORTA_POR_VARIANTE: Readonly<Record<string, EstiloPorta>> = {
   '1 folha': 'giro_1',
@@ -70,46 +56,6 @@ const ESTILO_DA_VARIANTE_FRENTE: Readonly<Record<string, EstiloPorta>> = {
   'Correr (3 folhas)': 'correr',
 };
 
-const PAINEIS: Painel[] = [
-  {
-    id: 'caixaria',
-    titulo: 'Montar o móvel',
-    chave: 'famf_painel_montar',
-    itens: [
-      I('Novo móvel', 'component', { acao: 'nova_caixaria', chave: 'famf_novo_movel', dicaChave: 'famf_novo_movel_dica' }),
-      I('Selecionar', 'select', { modo3d: 'selecionar', chave: 'famf_rb_selecionar', dicaChave: 'famf_rb_selecionar_dica' }),
-      I('Prateleira', 'beam', { modo3d: 'prateleira', chave: 'famf_rb_prateleira', dicaChave: 'famf_rb_prateleira_dica' }),
-      I('Divisória', 'column', { modo3d: 'divisoria', chave: 'famf_rb_divisoria', dicaChave: 'famf_rb_divisoria_dica' }),
-      I('Gavetas', 'schedule', { modo3d: 'gavetas', chave: 'famf_rb_gavetas', dicaChave: 'famf_rb_gavetas_dica' }),
-      I('Tampo', 'slab', { modo3d: 'tampo', chave: 'famf_rb_tampo', dicaChave: 'famf_rb_tampo_dica' }),
-      I('Lateral de acabamento', 'wall', { modo3d: 'tamponamento', chave: 'famf_rb_acabamento', dicaChave: 'famf_rb_acabamento_dica' }),
-      [
-        I('Cabideiro', 'beam', { modo3d: 'cabideiro', chave: 'famf_rb_cabideiro', dicaChave: 'famf_rb_cabideiro_dica' }),
-        I('Ripado', 'curtain', { modo3d: 'ripado', chave: 'famf_rb_ripado', dicaChave: 'famf_rb_ripado_dica' }),
-      ],
-      [
-        I('Sapateira', 'layers', { modo3d: 'sapateira', chave: 'famf_rb_sapateira', dicaChave: 'famf_rb_sapateira_dica' }),
-        I('Recorte', 'trim', { modo3d: 'recorte', chave: 'famf_rb_recorte', dicaChave: 'famf_rb_recorte_dica' }),
-      ],
-    ],
-  },
-  {
-    id: 'fachada',
-    titulo: 'Fachada',
-    chave: 'famf_painel_fachada',
-    itens: [
-      I('Desenhar porta', 'door', { modo3d: 'fachada_porta', chave: 'famf_rb_fachada_porta', dicaChave: 'famf_rb_fachada_porta_dica' }),
-      I('Dividir frente', 'front', { modo3d: 'fachada_dividir', chave: 'famf_rb_fachada_dividir', dicaChave: 'famf_rb_fachada_dividir_dica' }),
-      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'N folhas', 'Basculante', 'Correr'], chave: 'famf_rb_porta', dicaChave: 'famf_rb_porta_dica' }),
-    ],
-  },
-  { id: 'referencia', titulo: 'Referência', itens: [I('Módulo aninhado', 'component', { dica: 'Família dentro de família (guarda-roupa, cozinha)' })] },
-  { id: 'luz', titulo: 'Luz', itens: [I('Fonte de luz', 'sun', { abre: 'luz', chave: 'fam_luz_ferramenta', dicaChave: 'fam_luz_dica' })] },
-  { id: 'propriedades', titulo: 'Avançado', chave: 'famf_painel_avancado', itens: [I('Frente', 'front', { modo3d: 'frente', chave: 'famf_rb_frente', dicaChave: 'famf_rb_frente_dica' }), I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
-  { id: 'testar', titulo: 'Testar', itens: [I('Lista de peças', 'schedule', { abre: 'pecas' })] },
-  { id: 'editor', titulo: 'Editor de família', itens: [I('Salvar como meu modelo', 'sheet', { acao: 'salvar_modelo', chave: 'famf_salvar_modelo', dicaChave: 'famf_salvar_modelo_dica' }), I('Abrir e salvar', 'sheet', { abre: 'arquivo', dica: 'Abre e salva famílias em arquivo hestia-familia' }), I('Carregar no projeto', 'paste', { acao: 'carregar', dica: 'Grava a família no projeto num único passo de desfazer e abre a ferramenta Componente' }), I('Desfazer', 'undo', { acao: 'desfazer' }), I('Refazer', 'redo', { acao: 'refazer' })] },
-];
-
 function Menu({ ancora, itens, fechar, escolher }: { ancora: DOMRect; itens: string[]; fechar: () => void; escolher: (s: string) => void }): ReactElement {
   return createPortal(
     <>
@@ -136,93 +82,115 @@ function salvarComoMeuModelo(t: (k: keyof Dict, a?: Record<string, string | numb
   aviso.mostrar(guardou ? t('famf_modelo_salvo', { nome: familia.nome }) : t('famf_modelo_erro'), () => { removerModelo(storage, familia.id); }, 8000);
 }
 
-function aplicarFerramenta(it: Item, nomeVariante?: string): void {
+/** Aplica o clique numa ferramenta da camada: modo 3D, diálogo ou ação. `variante` é o estilo escolhido no menu da porta antiga. */
+function aplicarFerramenta(f: FerramentaCamada, variante?: string): void {
   const s = useFamilia.getState();
-  if (it.abre) {
-    s.set({ dialogo: it.abre });
+  if (f.abre !== undefined) {
+    s.set(f.abre === 'aninhado' ? { dialogo: 'aninhado', aninhadoEmEdicao: null } : { dialogo: f.abre });
     return;
   }
-  if (it.modo3d !== undefined) {
-    const patch: {
-      modo3d: ModoInteracao3DFamilia;
-      ferramenta: null;
-      vaosMarcados: never[];
-      estiloPorta?: EstiloPorta;
-      folhasPorta?: number;
-      correrPorta?: boolean;
-    } = {
-      modo3d: it.modo3d,
-      ferramenta: null,
-      vaosMarcados: [],
-    };
-    if (it.modo3d === 'porta' && nomeVariante !== undefined) {
-      const porFrente = VARIANTES_PORTA_FRENTES[nomeVariante];
-      if (porFrente !== undefined) {
-        patch.folhasPorta = porFrente.folhas > 0 ? porFrente.folhas : s.nPortas;
-        patch.correrPorta = porFrente.correr;
-        const estiloFrente = ESTILO_DA_VARIANTE_FRENTE[nomeVariante];
-        if (estiloFrente !== undefined) patch.estiloPorta = estiloFrente;
-      }
-      const estilo = ESTILOS_PORTA_POR_VARIANTE[nomeVariante];
-      if (estilo !== undefined) {
-        patch.estiloPorta = estilo;
-        if (estilo === 'giro_n') patch.folhasPorta = s.nPortas;
-      }
+  if (f.modo3d === undefined) return;
+  const patch: Parameters<typeof s.set>[0] = { modo3d: f.modo3d, ferramenta: null, vaosMarcados: [] };
+  if (f.modo3d === 'selecionar' && f.alvoSelecao !== undefined) patch.alvoSelecao = f.alvoSelecao;
+  if (f.modo3d === 'porta' && variante !== undefined) {
+    const porFrente = VARIANTES_PORTA_FRENTES[variante];
+    if (porFrente !== undefined) {
+      patch.folhasPorta = porFrente.folhas > 0 ? porFrente.folhas : s.nPortas;
+      patch.correrPorta = porFrente.correr;
+      const estiloFrente = ESTILO_DA_VARIANTE_FRENTE[variante];
+      if (estiloFrente !== undefined) patch.estiloPorta = estiloFrente;
     }
-    s.set(patch);
-    return;
+    const estilo = ESTILOS_PORTA_POR_VARIANTE[variante];
+    if (estilo !== undefined) {
+      patch.estiloPorta = estilo;
+      if (estilo === 'giro_n') patch.folhasPorta = s.nPortas;
+    }
   }
-  s.set({ ferramenta: nomeVariante ?? it.rotulo });
+  s.set(patch);
 }
 
-function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarregar?: () => void }): ReactElement {
+function BotaoFerramenta({ f, aoCarregar }: { f: FerramentaCamada; aoCarregar: () => void }): ReactElement {
   const { t } = useT();
-  const ferramenta = useFamilia((s) => s.ferramenta);
   const modo3d = useFamilia((s) => s.modo3d);
   const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
-  const podeDesfazer = useFamilia((s) => s.historico.podeDesfazer);
-  const podeRefazer = useFamilia((s) => s.historico.podeRefazer);
-  const rotuloDesfazer = useFamilia((s) => s.historico.rotuloDesfazer);
-  const rotuloRefazer = useFamilia((s) => s.historico.rotuloRefazer);
   const [ancora, setAncora] = useState<DOMRect | null>(null);
-  /** Porta com frentes mostra os estilos de frente; sem frentes, os de sempre (por vão). */
-  const variantes = it.modo3d === 'porta' && temFrentes ? NOMES_PORTA_FRENTES : it.variantes;
-
-  const on = it.modo3d !== undefined
-    ? modo3d === it.modo3d
-    : ferramenta === it.rotulo || (it.variantes?.includes(ferramenta ?? '') ?? false);
-  const rotuloHistorico = it.acao === 'desfazer' ? rotuloDesfazer : it.acao === 'refazer' ? rotuloRefazer : null;
-  const rotulo = it.chave === undefined ? it.rotulo : t(it.chave);
-  const dica = [rotulo, it.acao === 'desfazer' || it.acao === 'refazer' ? (rotuloHistorico ?? (it.acao === 'desfazer' ? 'Nada para desfazer' : 'Nada para refazer')) : '', it.dicaChave === undefined ? it.dica : t(it.dicaChave)].filter(Boolean).join('\n— ');
-  const desabilitado = (it.acao === 'desfazer' && !podeDesfazer) || (it.acao === 'refazer' && !podeRefazer);
+  /** A porta antiga mostra os estilos de frente quando a família tem frentes; sem frentes, os de sempre (por espaço). */
+  const variantes = f.menuPorta === true ? (temFrentes ? NOMES_PORTA_FRENTES : Object.keys(ESTILOS_PORTA_POR_VARIANTE)) : null;
+  const ligado = f.modo3d === 'selecionar' ? selecionarEstaAtivo(f, modo3d) : f.modo3d !== undefined && modo3d === f.modo3d;
+  const rotulo = t(f.chave);
   const click = (e: React.MouseEvent<HTMLButtonElement>): void => {
-    if (it.acao === 'desfazer') { useFamilia.getState().desfazer(); return; }
-    if (it.acao === 'refazer') { useFamilia.getState().refazer(); return; }
-    if (it.acao === 'carregar') { aoCarregar?.(); return; }
-    if (it.acao === 'salvar_modelo') { salvarComoMeuModelo(t); return; }
-    if (it.acao === 'nova_caixaria') {
-      const nova = criarFamiliaCaixaria({ id: novoIdDeCaixaria() });
-      const estado = useFamilia.getState();
-      estado.novaFamilia(nova);
-      estado.set({ modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null, ferramenta: null });
-      return;
-    }
-    if (variantes) setAncora(e.currentTarget.getBoundingClientRect());
-    else aplicarFerramenta(it);
+    if (f.acao === 'carregar') { aoCarregar(); return; }
+    if (f.acao === 'salvar_modelo') { salvarComoMeuModelo(t); return; }
+    if (variantes !== null) { setAncora(e.currentTarget.getBoundingClientRect()); return; }
+    aplicarFerramenta(f);
   };
   return (
     <>
-      <button className={`rb-btn ${grande ? 'rb-large' : 'rb-small rb-iconly'}${on ? ' on' : ''}`} title={dica} aria-label={rotulo} aria-pressed={on || undefined} disabled={desabilitado} onClick={click}>
-        <Icon name={it.icone} size={grande ? 28 : 16} />
-        {grande && <span className="rb-lbl">{rotulo}{variantes ? ' ▾' : ''}</span>}
+      <button type="button" className={`fam-tb-btn${ligado ? ' on' : ''}`} title={`${rotulo}\n— ${t(f.dicaChave)}`} aria-label={rotulo}
+        aria-pressed={f.modo3d !== undefined ? ligado : undefined} onClick={click}>
+        <Icon name={f.icone} size={22} />
+        {variantes !== null && <span className="fam-tb-seta" aria-hidden="true">▾</span>}
       </button>
-      {ancora && variantes && <Menu ancora={ancora} itens={variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(it, v)} />}
+      {ancora !== null && variantes !== null && <Menu ancora={ancora} itens={variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(f, v)} />}
     </>
+  );
+}
+
+/** Desfazer e Refazer: só ícone, com o nome da ação na dica. */
+function BotaoHistorico({ qual }: { qual: 'desfazer' | 'refazer' }): ReactElement {
+  const { t } = useT();
+  const pode = useFamilia((s) => (qual === 'desfazer' ? s.historico.podeDesfazer : s.historico.podeRefazer));
+  const rotuloAcao = useFamilia((s) => (qual === 'desfazer' ? s.historico.rotuloDesfazer : s.historico.rotuloRefazer));
+  const nome = t(qual === 'desfazer' ? 'famc_desfazer' : 'famc_refazer');
+  const dica = `${nome}\n— ${rotuloAcao ?? t(qual === 'desfazer' ? 'famc_nada_desfazer' : 'famc_nada_refazer')}`;
+  return (
+    <button type="button" className="fam-tb-btn" title={dica} aria-label={nome} disabled={!pode}
+      onClick={() => { if (qual === 'desfazer') useFamilia.getState().desfazer(); else useFamilia.getState().refazer(); }}>
+      <Icon name={qual === 'desfazer' ? 'qundo' : 'qredo'} size={20} />
+    </button>
+  );
+}
+
+/** Interruptor Básico/Avançado (guardado no navegador). */
+function InterruptorNivel(): ReactElement {
+  const { t } = useT();
+  const nivel = useFamilia((s) => s.nivel);
+  const definir = useFamilia((s) => s.definirNivel);
+  return (
+    <div className="fam-nivel" role="group" aria-label={t('famc_nivel_dica')} title={t('famc_nivel_dica')}>
+      {(['basico', 'avancado'] as const).map((n) => (
+        <button key={n} type="button" className={nivel === n ? 'on' : ''} aria-pressed={nivel === n} onClick={() => definir(n)}>
+          {t(n === 'basico' ? 'famc_nivel_basico' : 'famc_nivel_avancado')}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Barra de contexto: o que o clique faz agora (ferramenta ativa ou alvo do Selecionar) e a saída para Selecionar. */
+function BarraContexto(): ReactElement {
+  const { t } = useT();
+  const modo3d = useFamilia((s) => s.modo3d);
+  const alvo = useFamilia((s) => s.alvoSelecao);
+  const chaveNome = chaveDoModo3d(modo3d);
+  const noSelecionar = modo3d === 'selecionar';
+  const dica = noSelecionar ? t(`famf_sel_dica_${alvo}` as keyof Dict) : t(`${chaveNome ?? 'famf_rb_selecionar'}_dica` as keyof Dict);
+  return (
+    <div className="fam-ctxbar" role="status">
+      <strong>{t('famf_ferramenta', { nome: t(chaveNome ?? 'famf_rb_selecionar') })}</strong>
+      <span className="fam-ctxbar-dica">{dica}</span>
+      {!noSelecionar && (
+        <button type="button" className="fam-bt" onClick={() => useFamilia.getState().set({ modo3d: 'selecionar', vaosMarcados: [] })}>{t('famf_voltar_selecionar')}</button>
+      )}
+    </div>
   );
 }
 
 export function FamiliaFaixa(): ReactElement {
   const { t } = useT();
+  const camada = useFamilia((s) => s.camadaAtiva);
+  const nivel = useFamilia((s) => s.nivel);
+  const selecionarCamada = useFamilia((s) => s.selecionarCamada);
   const [mensagem, setMensagem] = useState<string | null>(null);
   /** Recusa por id já usado no projeto por outra família: o botão Substituir repete o carregamento com `substituir`. */
   const [substituivel, setSubstituivel] = useState(false);
@@ -244,6 +212,7 @@ export function FamiliaFaixa(): ReactElement {
     // Depois de ativar a ferramenta: o `start` dela escreve o texto de ajuda, e o sucesso precisa ficar visível.
     useUi.setState({ status: `${r.familia.nome} carregada no projeto.` });
   };
+  const ferramentas = ferramentasDaCamada(camada, nivel);
   return (
     <>
       {mensagem && (
@@ -252,37 +221,30 @@ export function FamiliaFaixa(): ReactElement {
           {substituivel && <button type="button" className="fam-bt" style={{ marginLeft: 8 }} onClick={() => carregar(true)}>Substituir</button>}
         </div>
       )}
-      <div className="ribbon" role="toolbar" aria-label="Ferramentas da família">
-        {PAINEIS.map((p) => (
-          <div key={p.id} className="rb-panel" role="group" aria-label={p.chave === undefined ? p.titulo : t(p.chave)}>
-            <div className="rb-cols">
-              {p.itens.map((slot, i) => Array.isArray(slot)
-                ? <div key={i} className="rb-stack">{slot.map((it) => <PequenoComRotulo key={`${p.id}-${it.rotulo}`} it={it} />)}</div>
-                : <Botao key={`${p.id}-${slot.rotulo}`} it={slot} grande aoCarregar={carregar} />)}
-            </div>
-            <div className="rb-title">{p.chave === undefined ? p.titulo : t(p.chave)}</div>
-          </div>
+      <div className="fam-camadas">
+        <div className="fam-camadas-abas" role="tablist" aria-label={t('famc_camadas_aria')}>
+          {CAMADAS.map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={camada === c} className={`fam-camada${camada === c ? ' on' : ''}`}
+              title={t(INFO_CAMADA[c].dicaChave)} onClick={() => selecionarCamada(c)}>
+              <Icon name={INFO_CAMADA[c].icone} size={18} /><span>{t(INFO_CAMADA[c].chave)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="fam-camadas-dir">
+          <BotaoHistorico qual="desfazer" />
+          <BotaoHistorico qual="refazer" />
+          <InterruptorNivel />
+        </div>
+      </div>
+      <div className="fam-ferrs" role="toolbar" aria-label={t('famc_ferramentas_aria')}>
+        {ferramentas.map((f, i) => (
+          <span key={f.id} className="fam-ferrs-item">
+            {i > 0 && ferramentas[i - 1]!.grupo !== f.grupo && <span className="fam-ferrs-sep" aria-hidden="true" />}
+            <BotaoFerramenta f={f} aoCarregar={() => carregar()} />
+          </span>
         ))}
       </div>
+      <BarraContexto />
     </>
-  );
-}
-
-/** Na pilha o botão pequeno mostra o rótulo ao lado do ícone (a faixa do app mostra só o ícone; aqui ajuda a validar). */
-function PequenoComRotulo({ it }: { it: Item }): ReactElement {
-  const { t } = useT();
-  const ferramenta = useFamilia((s) => s.ferramenta);
-  const modo3d = useFamilia((s) => s.modo3d);
-  const on = it.modo3d !== undefined ? modo3d === it.modo3d : ferramenta === it.rotulo;
-  const rotulo = it.chave === undefined ? it.rotulo : t(it.chave);
-  return (
-    <button
-      className={`rb-btn rb-small fam-pequeno${on ? ' on' : ''}`}
-      title={it.dicaChave === undefined ? (it.dica ?? rotulo) : t(it.dicaChave)}
-      aria-pressed={on || undefined}
-      onClick={() => aplicarFerramenta(it)}
-    >
-      <Icon name={it.icone} size={16} /><span>{rotulo}</span>
-    </button>
   );
 }
