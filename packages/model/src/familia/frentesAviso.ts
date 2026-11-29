@@ -1,9 +1,9 @@
 import type { Caixaria } from './tiposCaixaria.ts';
 
 /*
- * Aviso de gaveta no sistema de frentes: uma frente de gaveta SEM `caixaGaveta` é só a FRENTE (sem caixa, corrediça nem
- * puxador na lista de corte). Desde a E4 a gaveta desenhada na fachada já nasce completa; as antigas continuam só frente
- * até o usuário pedir a caixa (`completarGavetasDaFachada`), para o projeto não mudar sozinho.
+ * Aviso de gaveta no sistema de frentes: uma frente de gaveta SEM `caixaGaveta` é só a FRENTE (sem caixa nem corrediça
+ * na lista de corte; o puxador vem da E10). Desde a E4 a gaveta desenhada na fachada já nasce completa; as antigas
+ * continuam só frente até o usuário pedir a caixa (`completarGavetasDaFachada`), para o projeto não mudar sozinho.
  */
 
 /** Gavetas (peças de frente) que o registro de frentes gera sem caixa nem corrediça; 0 sem frentes. */

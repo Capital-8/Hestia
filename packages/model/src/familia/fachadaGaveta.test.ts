@@ -248,11 +248,11 @@ describe('projetos antigos e migração sob pedido', () => {
     return f;
   }
 
-  it('frente de gaveta antiga abre igual: só as 3 frentes, sem caixa nem ferragem', () => {
+  it('frente de gaveta antiga abre igual: só as 3 frentes, sem caixa nem corrediça', () => {
     const f = antiga();
     expect(f.pecas.filter((p) => p.id.startsWith('cx_frente_')).map((p) => p.id)).toEqual(['cx_frente_g1_1', 'cx_frente_g1_2', 'cx_frente_g1_3']);
     expect(caixas(f)).toEqual([]);
-    expect(f.ferragens.filter((g) => g.id.startsWith('cx_fer_'))).toEqual([]);
+    expect(f.ferragens.filter((g) => g.id.startsWith('cx_fer_corredica'))).toEqual([]);
     expect(gavetasSemCaixaEmFrentes(f.caixaria)).toBe(3);
     expect(gavetasDaFachadaSemCaixa(f.caixaria!).map((x) => x.id)).toEqual(['g1']);
   });

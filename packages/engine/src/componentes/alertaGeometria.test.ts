@@ -94,11 +94,12 @@ describe('caixasDeResolucao', () => {
       id: 'cx_lat', nome: 'Lateral', indice: 1, papel: 'lateral', eixo: 'x', vazio: false, origem: [0, 0, 0],
       tamanho: [0.6, 2.1], espessura: 0.018, extensao: [0.018, 0.6, 2.1], contorno: null, material: null, fita: null, veio: null, ...over,
     } as PecaResolvida);
-    const [lat, tamp, porta, sem] = caixasDeResolucao([
+    const [lat, tamp, porta, sem, pux] = caixasDeResolucao([
       peca({}),
       peca({ id: 'cx_tamp_dir', origem: [1.182, 0, 0] }),
       peca({ id: 'porta', papel: 'porta', indice: 2 }),
       peca({ id: 'x', extensao: [0, 1, 1] }),
+      peca({ id: 'cx_pux_v1', papel: 'generica', origem: [0.7, -0.05, 0.3], extensao: [0.01, 0.03, 0.16] }),
     ]);
     expect(lat!.max).toEqual([18, 600, 2100]);
     expect(lat!.folga).toBe(0);
@@ -106,6 +107,10 @@ describe('caixasDeResolucao', () => {
     expect(porta!.id).toBe('porta#2');
     expect(porta!.folga).toBe(40);
     expect(sem!.vazio).toBe(true);
+    // E10: puxador e corrediça saem à frente da porta e recebem folga própria.
+    expect(pux!.folga).toBe(60);
+    const problemas = problemasDeGeometria([pux!], { min: [0, 0, 0], max: [800, 560, 720] });
+    expect(problemas).toEqual([]);
   });
 });
 

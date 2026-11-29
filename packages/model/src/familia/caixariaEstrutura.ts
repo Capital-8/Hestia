@@ -3,11 +3,13 @@ import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { clonarSeguro } from './dependencias.ts';
 import { LADOS_SAPATA } from './caixariaSapataCompilar.ts';
 import { RECUO_GAVETA_INTERNA_MAX_MM } from './gavetaCaixa.ts';
+import { motivoDistanciaPuxador, motivoIdFerragem, motivoSentidoPuxador } from './ferragensMoveis.ts';
 import type { Familia } from './tipos.ts';
 import {
   FOLHAS_GIRO_MAX,
   FOLHAS_GIRO_MIN,
   type EstruturaCaixa,
+  type FerragensPadraoCaixaria,
   type FundoCaixa,
   type PreenchimentoVao,
   type RodapeCaixa,
@@ -60,7 +62,14 @@ function validarPreenchimento(p: PreenchimentoVao): string | null {
       if (p.folhasCorrer !== undefined && (!Number.isInteger(p.folhasCorrer) || p.folhasCorrer < 2 || p.folhasCorrer > 8)) {
         return 'quantidade de folhas de correr precisa estar entre 2 e 8';
       }
-      return null;
+      // Ferragens por imagem (E10).
+      const erroPux = motivoIdFerragem(p.puxador, 'puxador');
+      if (erroPux !== null) return erroPux;
+      const erroDob = motivoIdFerragem(p.dobradica, 'dobradiça');
+      if (erroDob !== null) return erroDob;
+      const erroSentido = motivoSentidoPuxador(p.puxadorSentido);
+      if (erroSentido !== null) return erroSentido;
+      return motivoDistanciaPuxador(p.puxadorDistancia);
     }
     case 'gavetas': {
       if (!Number.isInteger(p.quantidade) || p.quantidade < 1 || p.quantidade > 24) {
@@ -79,7 +88,14 @@ function validarPreenchimento(p: PreenchimentoVao): string | null {
         }
         if (frenteBaixa !== undefined && typeof frenteBaixa !== 'boolean') return 'frente interna da gaveta inválida';
       }
-      return null;
+      // Ferragens por imagem (E10).
+      const erroPuxG = motivoIdFerragem(p.puxador, 'puxador');
+      if (erroPuxG !== null) return erroPuxG;
+      const erroCor = motivoIdFerragem(p.corredica, 'corrediça');
+      if (erroCor !== null) return erroCor;
+      const erroSentidoG = motivoSentidoPuxador(p.puxadorSentido);
+      if (erroSentidoG !== null) return erroSentidoG;
+      return motivoDistanciaPuxador(p.puxadorDistancia);
     }
     case 'cabideiro': {
       if (p.alturaOffsetTopo !== undefined && (!numeroFinito(p.alturaOffsetTopo) || p.alturaOffsetTopo < 0)) {
@@ -128,13 +144,15 @@ export function preencherVao(f: Familia, vaoId: string, preenchimento: Preenchim
   return null;
 }
 
-/** Altera estrutura, rodapé e/ou fundo da caixaria. */
+/** Altera estrutura, rodapé, fundo e/ou as ferragens padrão do móvel. */
 export function alterarEstruturaCaixaria(
   f: Familia,
   patch: {
     estrutura?: EstruturaCaixa;
     rodape?: Partial<RodapeCaixa>;
     fundo?: Partial<FundoCaixa>;
+    /** E10: `null` limpa o padrão de ferragens do móvel (volta tudo ao catálogo embutido). */
+    ferragens?: FerragensPadraoCaixaria | null;
   },
 ): string | null {
   if (!patch || typeof patch !== 'object') return 'alteração inválida';
@@ -173,9 +191,30 @@ export function alterarEstruturaCaixaria(
   }
   if (!numeroFinito(novoFundo.recuo) || novoFundo.recuo < 0) return 'recuo do fundo inválido';
 
+  // Ferragens padrão do móvel (E10): ids do catálogo, sentido e distância; `null` limpa o bloco inteiro.
+  const patchFer = patch.ferragens;
+  let novasFerragens: FerragensPadraoCaixaria | undefined;
+  if (patchFer === null) novasFerragens = undefined;
+  else if (patchFer !== undefined) {
+    if (!patchFer || typeof patchFer !== 'object') return 'ferragens do móvel inválidas';
+    for (const campo of ['puxadorPorta', 'puxadorGaveta', 'dobradica', 'corredica'] as const) {
+      const motivo = motivoIdFerragem(patchFer[campo], campo === 'dobradica' ? 'dobradiça' : campo === 'corredica' ? 'corrediça' : 'puxador');
+      if (motivo !== null) return motivo;
+    }
+    const motivoSentidoP = motivoSentidoPuxador(patchFer.puxadorSentidoPorta);
+    if (motivoSentidoP !== null) return motivoSentidoP;
+    const motivoSentidoG = motivoSentidoPuxador(patchFer.puxadorSentidoGaveta);
+    if (motivoSentidoG !== null) return motivoSentidoG;
+    const motivoDist = motivoDistanciaPuxador(patchFer.puxadorDistancia);
+    if (motivoDist !== null) return motivoDist;
+    novasFerragens = { ...cx.ferragens, ...patchFer };
+  } else novasFerragens = cx.ferragens;
+
   cx.estrutura = novaEstrutura;
   cx.rodape = novoRodape;
   cx.fundo = novoFundo;
+  if (novasFerragens === undefined) delete cx.ferragens;
+  else cx.ferragens = novasFerragens;
   sincronizarCaixaria(f);
   return null;
 }

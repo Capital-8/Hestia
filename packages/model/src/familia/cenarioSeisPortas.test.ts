@@ -47,8 +47,8 @@ interface LinhaFrente {
 }
 
 /** Avalia uma fórmula das peças com as medidas indicadas. */
-function avaliar(src: string, ref: { L: number; A: number; P: number; esp: number } = REF): number {
-  const r = tentar(src, ref);
+function avaliar(src: string, ref: { L: number; A: number; P: number; esp: number; i?: number } = REF): number {
+  const r = tentar(src, { i: 1, ...ref });
   if (!r.ok) throw new Error(r.erro.message);
   return Number(r.valor);
 }
@@ -117,7 +117,8 @@ describe('cenário de 6 portas em 2 níveis', () => {
 
     preencher(f, cx);
     const pecas = compilarFrentes(cx, L, A, P, ESP);
-    expect(pecas).toHaveLength(12);
+    // 12 frentes + 8 puxadores com forma (E10): 1 por porta de giro (2 nas de 2 folhas), 2 na de correr, 1 repetido por gavetas.
+    expect(pecas).toHaveLength(20);
 
     // Contagem por área (literal da regra): 1 + 3 + 2 + 2 + 1 + 3.
     expect(cx.frentes!.frentes.map((x) => pecas.filter((p) => p.grupo === x.area.id).length)).toEqual([3, 1, 2, 2, 3, 1]);

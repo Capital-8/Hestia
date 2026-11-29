@@ -1,4 +1,5 @@
 import { addAfim, afim, avaliarAfim, calcularCaixaRaizAfim, dividirIntervaloAfim, formatarAfim, idUnico, scaleAfim, subAfim, type Afim, type CaixaAfim } from './caixariaAfim.ts';
+import { ferragensDaGaveta, type EscolhaFerragensMoveis } from './ferragensMoveis.ts';
 import type { ReferenciaMm } from './caixariaGavetasVao.ts';
 import type { RetanguloMm } from './fachada.ts';
 import {
@@ -14,7 +15,7 @@ import {
   type RegraCaixaGaveta,
 } from './gavetaCaixa.ts';
 import type { Ferragem, Peca } from './tipos.ts';
-import type { Caixaria, Vao } from './tiposCaixaria.ts';
+import type { Caixaria, FerragensPadraoCaixaria, Vao } from './tiposCaixaria.ts';
 
 /*
  * PLANO DA CAIXA DE GAVETA DA FACHADA (E4): onde a caixa de uma gaveta desenhada na frente fica no interior, qual é o vão
@@ -246,6 +247,10 @@ export interface EntradaCaixasDaFachada {
   alturaMaxMm?: number;
   arvore: ArvoreDaCaixaria;
   ferragensUsadas: Set<string>;
+  /** E10: escolha por região/padrão do móvel; quando `emitirPuxador === false`, quem chama já emitiu a linha de puxador. */
+  escolhaFerragens?: EscolhaFerragensMoveis;
+  padraoFerragens?: FerragensPadraoCaixaria;
+  emitirPuxador?: boolean;
 }
 
 /** Quanto a caixa gerada é mais baixa que o nominal por causa de `alturaMaxMm`? Usado para decidir fórmula ou constante. */
@@ -308,15 +313,20 @@ export function compilarCaixasDeGaveta(e: EntradaCaixasDaFachada): { pecas: Peca
     corredica ??= plano.dim.corredicaMm;
   }
   if (feitas > 0) {
-    ferragens.push(
-      {
-        id: idUnico(`cx_fer_corredica_frente_${e.frenteId}`, e.ferragensUsadas),
-        nome: corredica === null ? 'Corrediça telescópica' : `Corrediça telescópica ${corredica}`,
-        codigo: 'corredica',
+    const codigoCorredica = ferragensDaGaveta(e.escolhaFerragens, e.padraoFerragens).corredica;
+    ferragens.push({
+      id: idUnico(`cx_fer_corredica_frente_${e.frenteId}`, e.ferragensUsadas),
+      nome: corredica === null ? 'Corrediça telescópica' : `Corrediça telescópica ${corredica}`,
+      codigo: codigoCorredica,
+      quantidade: String(feitas),
+    });
+    if (e.emitirPuxador !== false) {
+      ferragens.push({
+        id: idUnico(`cx_fer_puxador_frente_${e.frenteId}`, e.ferragensUsadas),
+        nome: 'Puxador',
         quantidade: String(feitas),
-      },
-      { id: idUnico(`cx_fer_puxador_frente_${e.frenteId}`, e.ferragensUsadas), nome: 'Puxador', quantidade: String(feitas) },
-    );
+      });
+    }
   }
   return { pecas, ferragens };
 }

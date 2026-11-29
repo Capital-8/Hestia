@@ -231,6 +231,23 @@ export const PT_FAMILIAS_FACIL = {
   famf_conf_gaveta_medida: "Gaveta com {mm} mm de largura (usual: 264 a 1200 mm)",
   famf_conf_porta_cobre: "A porta cobre uma frente de gaveta",
   famf_conf_medida: "Medida inválida: {detalhe}",
+  famf_fer_titulo: "Ferragens (puxadores, dobradiças, corrediças)",
+  famf_fer_dica: "Escolha por imagem. O padrão vale para o móvel inteiro; cada porta ou gaveta pode ter a sua escolha.",
+  famf_fer_puxador_porta: "Puxador das portas",
+  famf_fer_puxador_gaveta: "Puxador das gavetas",
+  famf_fer_dobradica: "Dobradiça",
+  famf_fer_corredica: "Corrediça",
+  famf_fer_padrao: "Padrão do móvel",
+  famf_fer_sentido: "Sentido do puxador",
+  famf_fer_horizontal: "Horizontal",
+  famf_fer_vertical: "Vertical",
+  famf_fer_distancia: "Distância da borda (mm)",
+  famf_fer_distancia_dica: "Do centro do puxador até a borda livre da porta (ou a borda da frente, na gaveta)",
+  famf_fer_este_espaco: "Ferragens deste espaço",
+  famf_fer_desta_porta: "Ferragens desta porta",
+  famf_fer_destas_gavetas: "Ferragens destas gavetas",
+  famf_fer_escolhido: "Escolhido: {nome}",
+  famf_fer_ilustrativo: "medidas ilustrativas: confirme com o fornecedor",
 } as const;
 
 export type DicFamiliasFacil = Record<keyof typeof PT_FAMILIAS_FACIL, string>;

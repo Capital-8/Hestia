@@ -16,6 +16,7 @@ import { Flexionar } from './FamiliaFlexao.tsx';
 import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
 import { Conferencia } from './FamiliaConferencia.tsx';
+import { SecaoFerragensPadrao } from './FamiliaFerragens.tsx';
 import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { PainelEspaco } from './FamiliaPainelEspaco.tsx';
 import { PainelPeca } from './FamiliaPainelPeca.tsx';
@@ -152,7 +153,15 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
             );
           case 'acab_material': return <EmBreve key={id} titulo={t('famc_acab_material')} texto={t('famc_acab_material_dica')} />;
           case 'acab_fita': return <EmBreve key={id} titulo={t('famc_acab_fita')} texto={t('famc_acab_fita_dica')} />;
-          case 'acab_ferragens': return <EmBreve key={id} titulo={t('famc_acab_ferragens')} texto={t('famc_acab_ferragens_dica')} catalogo />;
+          case 'acab_ferragens':
+            return (
+              <div key={id} className="fam-grp">
+                <SecaoFerragensPadrao />
+                <div className="fam-cx-acoes-lin">
+                  <button type="button" className="fam-bt" onClick={() => useFamilia.getState().set({ dialogo: 'catalogo' })}>{t('famc_acab_abrir_catalogo')}</button>
+                </div>
+              </div>
+            );
           case 'acab_fechar': return <SecaoFechar key={id} />;
           case 'conferencia': return <Conferencia key={id} />;
           case 'modulos': return <SecaoModulos key={id} familia={familia} />;

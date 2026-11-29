@@ -31,6 +31,7 @@ import {
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { FerragensDaParte, SecaoFerragensPadrao } from './FamiliaFerragens.tsx';
 import { LinhaNumero, LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
@@ -286,6 +287,7 @@ export function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: M
         <LinhaNumero id="fach-gav-folga-parte" rotulo={`${t('famf_fach_folga')}${frente.folga === undefined ? ` (${t('famf_sobre_padrao')})` : ''}`}
           valor={frente.folga ?? folgaDoRegistro(cx.frentes)} min={0} max={10} step={0.5}
           onChange={(n) => rodar(t('famf_fach_acao_ajustar'), (c) => ajustarGavetaDaFachada(c, id, { folga: n }, medidas))} />
+        <FerragensDaParte frente={frente} medidas={medidas} rodar={rodar} />
         <div className="fam-cx-acoes-lin">
           <button type="button" className="fam-bt"
             onClick={() => rodar(t('famf_fach_acao_ajustar'), (c) => ajustarGavetaDaFachada(c, id, { caixa: !temCaixa }, medidas))}>
@@ -387,6 +389,7 @@ export function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: M
           <button type="button" className="fam-bt" onClick={() => rodar(t('famf_fach_acao_ajustar'), (c) => ajustarPortaDaFachada(c, id, {}, medidas, ['folga']))}>{t('famf_sobre_padrao')}</button>
         </div>
       )}
+      <FerragensDaParte frente={frente} medidas={medidas} rodar={rodar} />
       <div className="fam-cx-acoes-lin">
         {ret !== null && (
           <>
@@ -431,6 +434,7 @@ export function FachadaGeral({ cx }: { cx: Caixaria }): ReactElement {
       <div className="fam-cx-sub">{t('famf_fach_titulo')}</div>
       {modo3d !== 'fachada_porta' && modo3d !== 'fachada_gaveta' && modo3d !== 'fachada_dividir' && <div className="fam-hint">{t('famc_fach_dica_vazio')}</div>}
       <PadraoDoMovel cx={cx} />
+      <SecaoFerragensPadrao />
       {comPortaPropria.length > 0 && (
         <>
           <div className="fam-hint">{t('famf_fach_migrar_dica')}</div>

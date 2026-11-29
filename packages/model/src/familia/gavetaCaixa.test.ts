@@ -205,7 +205,7 @@ describe('gaveta interna sem frente (atrás de porta)', () => {
     // Segunda gaveta: base em 18 + 342 + 1,5 + 10 = 371,5 e topo em 690,5 (abaixo do topo do vão, 702).
     expect(origem(peca(f, 'cx_gav_latE_raiz_2'))[2]).toBe(371.5);
     const ferro = f.ferragens.find((g) => g.id === 'cx_fer_corredica_raiz');
-    expect(ferro).toMatchObject({ nome: 'Corrediça telescópica 450', codigo: 'corredica', quantidade: '2' });
+    expect(ferro).toMatchObject({ nome: 'Corrediça telescópica 450', codigo: 'cor_telescopica_450', quantidade: '2' });
     expect(f.ferragens.some((g) => g.nome === 'Puxador')).toBe(false);
   });
 

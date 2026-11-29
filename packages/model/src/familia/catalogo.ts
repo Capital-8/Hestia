@@ -9,6 +9,7 @@
 
 import { importarCatalogoInterno, mesclarCatalogoInterno } from './catalogoArquivo.ts';
 import { validarCatalogoInterno } from './catalogoValidar.ts';
+import { FERRAGENS_MOVEIS } from './ferragensMoveis.ts';
 
 export const CATALOGO_FORMATO = 'hestia-catalogo';
 export const CATALOGO_VERSAO = 1;
@@ -60,6 +61,20 @@ export interface FerragemCatalogo {
   cargaKg?: number;
   /** `true`: as medidas e cargas são ILUSTRATIVAS, não de fabricante (a validar com o fornecedor). */
   ilustrativo?: boolean;
+  /** E10: família da ferragem de móvel (`puxador`, `dobradica`, `corredica`); ausente = item genérico ou pé. */
+  familia?: 'puxador' | 'dobradica' | 'corredica';
+  /** E10: tipo dentro da família ('barra', 'cava', 'botao', 'embutido', 'nenhum', 'reta', 'curva', 'supercurva', 'telescopica', 'oculta'). */
+  tipo?: string;
+  /** E10: `true` quando o item fecha ou corre com amortecedor. */
+  amortecedor?: boolean;
+  /** E10: comprimento (mm): barra do puxador, diâmetro do botão, comprimento da corrediça. */
+  comprimento?: number;
+  /** E10: seção visível (mm): diâmetro da barra, altura do perfil, largura da corrediça. */
+  secao?: number;
+  /** E10: distância entre furos de fixação (mm), quando o item tem furos. */
+  furos?: number;
+  /** E10: saliência (mm): quanto o item avança para fora da face onde é montado. */
+  saliencia?: number;
 }
 
 export interface Catalogo {
@@ -98,6 +113,8 @@ export const CATALOGO_PADRAO: Catalogo = {
     { id: 'pe_roldana_75', nome: 'Pé com roldana (rodízio) de 75 mm', unidade: 'un', custo: 18, alturaMin: 75, alturaMax: 75, cargaKg: 35, ilustrativo: true },
     { id: 'pe_roldana_100_freio', nome: 'Pé com roldana (rodízio) de 100 mm com freio', unidade: 'un', custo: 28, alturaMin: 100, alturaMax: 100, cargaKg: 60, ilustrativo: true },
     { id: 'pe_nivelador_metal', nome: 'Pé nivelador de metal', unidade: 'un', custo: 12, alturaMin: 20, alturaMax: 40, cargaKg: 80, ilustrativo: true },
+    // Ferragens de móveis (E10): puxadores, dobradiças e corrediças com forma e medida — ver `ferragensMoveis.ts`.
+    ...FERRAGENS_MOVEIS,
   ],
 };
 

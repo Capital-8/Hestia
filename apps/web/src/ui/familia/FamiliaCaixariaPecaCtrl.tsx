@@ -12,6 +12,7 @@ import {
 } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { FerragensDoEspaco } from './FamiliaFerragens.tsx';
 import {
   estilosPortaT,
   LinhaNumero,
@@ -146,6 +147,7 @@ export function EditorPreenchimentoVao({
         <LinhaNumero id="cx-vao-sap-qtd" rotulo="Prateleiras" valor={p.quantidade} min={1} max={32}
           onChange={(quantidade) => Number.isInteger(quantidade) && atualizar({ ...p, quantidade })} />
       )}
+      <FerragensDoEspaco vaoId={vaoId} p={p} />
       <div className="fam-cx-acoes-lin">
         <button type="button" className="fam-bt" title={t('famf_nicho_dica')}
           onClick={() => executarPeca(t('famf_nicho_esvaziar'), (f) => esvaziarNicho(f, vaoId))}>

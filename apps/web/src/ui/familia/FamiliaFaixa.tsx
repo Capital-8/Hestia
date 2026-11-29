@@ -57,50 +57,6 @@ const ESTILO_DA_VARIANTE_FRENTE: Readonly<Record<string, EstiloPorta>> = {
   'Correr (3 folhas)': 'correr',
 };
 
-<<<<<<< HEAD
-=======
-const PAINEIS: Painel[] = [
-  {
-    id: 'caixaria',
-    titulo: 'Montar o móvel',
-    chave: 'famf_painel_montar',
-    itens: [
-      I('Novo móvel', 'component', { acao: 'nova_caixaria', chave: 'famf_novo_movel', dicaChave: 'famf_novo_movel_dica' }),
-      I('Selecionar', 'select', { modo3d: 'selecionar', chave: 'famf_rb_selecionar', dicaChave: 'famf_rb_selecionar_dica' }),
-      I('Prateleira', 'beam', { modo3d: 'prateleira', chave: 'famf_rb_prateleira', dicaChave: 'famf_rb_prateleira_dica' }),
-      I('Divisória', 'column', { modo3d: 'divisoria', chave: 'famf_rb_divisoria', dicaChave: 'famf_rb_divisoria_dica' }),
-      I('Gavetas', 'schedule', { modo3d: 'gavetas', chave: 'famf_rb_gavetas', dicaChave: 'famf_rb_gavetas_dica' }),
-      I('Tampo', 'slab', { modo3d: 'tampo', chave: 'famf_rb_tampo', dicaChave: 'famf_rb_tampo_dica' }),
-      I('Lateral de acabamento', 'wall', { modo3d: 'tamponamento', chave: 'famf_rb_acabamento', dicaChave: 'famf_rb_acabamento_dica' }),
-      [
-        I('Cabideiro', 'beam', { modo3d: 'cabideiro', chave: 'famf_rb_cabideiro', dicaChave: 'famf_rb_cabideiro_dica' }),
-        I('Ripado', 'curtain', { modo3d: 'ripado', chave: 'famf_rb_ripado', dicaChave: 'famf_rb_ripado_dica' }),
-      ],
-      [
-        I('Sapateira', 'layers', { modo3d: 'sapateira', chave: 'famf_rb_sapateira', dicaChave: 'famf_rb_sapateira_dica' }),
-        I('Recorte', 'trim', { modo3d: 'recorte', chave: 'famf_rb_recorte', dicaChave: 'famf_rb_recorte_dica' }),
-      ],
-    ],
-  },
-  {
-    id: 'fachada',
-    titulo: 'Fachada',
-    chave: 'famf_painel_fachada',
-    itens: [
-      I('Desenhar porta', 'door', { modo3d: 'fachada_porta', chave: 'famf_rb_fachada_porta', dicaChave: 'famf_rb_fachada_porta_dica' }),
-      I('Dividir frente', 'front', { modo3d: 'fachada_dividir', chave: 'famf_rb_fachada_dividir', dicaChave: 'famf_rb_fachada_dividir_dica' }),
-      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'N folhas', 'Basculante', 'Correr'], chave: 'famf_rb_porta', dicaChave: 'famf_rb_porta_dica' }),
-    ],
-  },
-  { id: 'referencia', titulo: 'Referência', itens: [I('Módulo aninhado', 'component', { dica: 'Família dentro de família (guarda-roupa, cozinha)' })] },
-  { id: 'luz', titulo: 'Luz', itens: [I('Fonte de luz', 'sun', { abre: 'luz', chave: 'fam_luz_ferramenta', dicaChave: 'fam_luz_dica' })] },
-  { id: 'propriedades', titulo: 'Avançado', chave: 'famf_painel_avancado', itens: [I('Frente', 'front', { modo3d: 'frente', chave: 'famf_rb_frente', dicaChave: 'famf_rb_frente_dica' }), I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
-  { id: 'testar', titulo: 'Testar', itens: [I('Lista de peças', 'schedule', { abre: 'pecas' })] },
-  { id: 'conferencia', titulo: 'Conferência', chave: 'famf_conf_titulo', itens: [] },
-  { id: 'editor', titulo: 'Editor de família', itens: [I('Salvar como meu modelo', 'sheet', { acao: 'salvar_modelo', chave: 'famf_salvar_modelo', dicaChave: 'famf_salvar_modelo_dica' }), I('Abrir e salvar', 'sheet', { abre: 'arquivo', dica: 'Abre e salva famílias em arquivo hestia-familia' }), I('Carregar no projeto', 'paste', { acao: 'carregar', dica: 'Grava a família no projeto num único passo de desfazer e abre a ferramenta Componente' }), I('Desfazer', 'undo', { acao: 'desfazer' }), I('Refazer', 'redo', { acao: 'refazer' })] },
-];
-
->>>>>>> render/moveis-e6e8-conferencia
 function Menu({ ancora, itens, fechar, escolher }: { ancora: DOMRect; itens: string[]; fechar: () => void; escolher: (s: string) => void }): ReactElement {
   return createPortal(
     <>

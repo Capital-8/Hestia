@@ -1,4 +1,6 @@
 import { addAfim, afim, avaliarAfim, formatarAfim, idUnico, limparId, scaleAfim, subAfim, type Afim, type CaixaAfim } from './caixariaAfim.ts';
+import { linhaCorredica, linhaPuxadorGaveta, pecasCorredica, pecasPuxador, type EscolhaPuxadorTela } from './caixariaFerragensCompilar.ts';
+import { ferragensDaGaveta } from './ferragensMoveis.ts';
 import {
   ALTURA_FRENTE_INTERNA_BAIXA_MM,
   RECUO_GAVETA_INTERNA_MAX_MM,
@@ -12,7 +14,7 @@ import {
   profUtilAfim,
 } from './gavetaCaixa.ts';
 import type { Ferragem, Peca } from './tipos.ts';
-import type { PreenchimentoVao, Vao } from './tiposCaixaria.ts';
+import type { FerragensPadraoCaixaria, PreenchimentoVao, Vao } from './tiposCaixaria.ts';
 
 /*
  * Gavetas de um espaço (preenchimento `gavetas`): a gaveta com frente de sempre e a gaveta INTERNA sem frente (E4). As
@@ -56,6 +58,7 @@ export function compilarGavetasComFrente(
   ferragens: Ferragem[],
   pecasUsadas: Set<string>,
   ferragensUsadas: Set<string>,
+  padrao?: FerragensPadraoCaixaria,
 ): void {
   const vid = limparId(vao.id);
   const { qty, gavetoes } = limitarQuantidade(p);
@@ -67,6 +70,11 @@ export function compilarGavetasComFrente(
   const base = { x0: caixa.x0, x1: caixa.x1, y0: caixa.y0, profCaixa };
   const xFrente = formatarAfim(fr.x0, 'L');
   const wFrente = formatarAfim(pw, 'L');
+  const x0Str = formatarAfim(caixa.x0, 'L');
+  const x1Str = formatarAfim(caixa.x1, 'L');
+  const y0Str = formatarAfim(caixa.y0, 'P');
+  const efG = ferragensDaGaveta(p, padrao);
+  const escolhaG: EscolhaPuxadorTela = { modelo: efG.puxador, sentido: efG.sentido, distancia: efG.distancia, ladoLivre: 'centro' };
 
   if (gavetoes === 0) {
     const slotH = scaleAfim(ph, 1 / qty);
@@ -96,6 +104,8 @@ export function compilarGavetasComFrente(
         caixa: { ...base, z: zCaixa, h: formatarAfim(hCaixa, 'A'), zFundo },
       }),
     );
+    pecas.push(...pecasPuxador(`cx_pux_${vid}`, { x: xFrente, z: zFrente, w: wFrente, h: formatarAfim(hFrente, 'A'), yFace: fr.y }, escolhaG, rep, pecasUsadas));
+    pecas.push(...pecasCorredica(`cx_cor_${vid}`, x0Str, x1Str, y0Str, zCaixa, profCaixa, rep, pecasUsadas));
   } else {
     const pesoTotal = qty + gavetoes;
     let offsetPeso = 0;
@@ -130,13 +140,14 @@ export function compilarGavetasComFrente(
           caixa: { ...base, z: formatarAfim(zC, 'A'), h: formatarAfim(hCaixa, 'A'), zFundo: formatarAfim(zFd, 'A') },
         }),
       );
+      pecas.push(...pecasPuxador(`cx_pux_${sufixo}`, { x: xFrente, z: formatarAfim(zF, 'A'), w: wFrente, h: formatarAfim(hFrente, 'A'), yFace: fr.y }, escolhaG, undefined, pecasUsadas));
+      pecas.push(...pecasCorredica(`cx_cor_${sufixo}`, x0Str, x1Str, y0Str, formatarAfim(zC, 'A'), profCaixa, undefined, pecasUsadas));
       offsetPeso += peso;
     }
   }
-  ferragens.push(
-    { id: idUnico(`cx_fer_corredica_${vid}`, ferragensUsadas), nome: 'Corrediça telescópica', quantidade: String(qty) },
-    { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: String(qty) },
-  );
+  ferragens.push(linhaCorredica(`cx_fer_corredica_${vid}`, String(qty), p, padrao, ferragensUsadas));
+  const ferG = linhaPuxadorGaveta(`cx_fer_puxador_${vid}`, String(qty), p, padrao, ferragensUsadas);
+  if (ferG !== null) ferragens.push(ferG);
 }
 
 /** Recuo (mm) da gaveta interna: o pedido, entre 0 e o máximo; sem pedido, o padrão. */
@@ -159,6 +170,7 @@ export function compilarGavetasInternas(
   pecasUsadas: Set<string>,
   ferragensUsadas: Set<string>,
   ref?: ReferenciaMm,
+  padrao?: FerragensPadraoCaixaria,
 ): void {
   const vid = limparId(vao.id);
   const { qty, gavetoes } = limitarQuantidade(p);
@@ -166,7 +178,11 @@ export function compilarGavetasInternas(
   const regra = REGRA_GAVETA_INTERNA;
   const y0 = addAfim(caixa.y0, afim(0, 0, recuoDaGavetaInterna(p.interna?.recuo)));
   const util = profUtilAfim(y0, caixa.y1);
-  const base = { x0: caixa.x0, x1: caixa.x1, y0, profCaixa: profCaixaPorCorredica(util) };
+  const profCaixa = profCaixaPorCorredica(util);
+  const base = { x0: caixa.x0, x1: caixa.x1, y0, profCaixa };
+  const x0Str = formatarAfim(caixa.x0, 'L');
+  const x1Str = formatarAfim(caixa.x1, 'L');
+  const y0Str = formatarAfim(y0, 'P');
   const hVao = subAfim(caixa.z1, caixa.z0);
   const pesoTotal = qty + gavetoes;
   let offsetPeso = 0;
@@ -175,6 +191,7 @@ export function compilarGavetasInternas(
     const zSlot = addAfim(caixa.z0, scaleAfim(hVao, offsetPeso / pesoTotal));
     const hEspaco = subAfim(scaleAfim(hVao, peso / pesoTotal), afim(0, 0, folga));
     const zB = addAfim(zSlot, afim(0, 0, folga / 2));
+    const zCaixa = formatarAfim(addAfim(zB, afim(0, 0, regra.baseCaixaMm)), 'A');
     const hCaixa = formatarAfim(subAfim(hEspaco, afim(0, 0, regra.descontoAlturaMm)), 'A');
     const sufixo = `${vid}_${k + 1}`;
     pecas.push(
@@ -196,20 +213,22 @@ export function compilarGavetasInternas(
         grupo: vao.id,
         caixa: {
           ...base,
-          z: formatarAfim(addAfim(zB, afim(0, 0, regra.baseCaixaMm)), 'A'),
+          z: zCaixa,
           h: hCaixa,
           zFundo: formatarAfim(addAfim(zB, afim(0, 0, regra.baseFundoMm)), 'A'),
           frenteInternaH: p.interna?.frenteBaixa === true ? `min(${ALTURA_FRENTE_INTERNA_BAIXA_MM}, ${hCaixa})` : hCaixa,
         },
       }),
     );
+    pecas.push(...pecasCorredica(`cx_cor_${sufixo}`, x0Str, x1Str, y0Str, zCaixa, profCaixa, undefined, pecasUsadas));
     offsetPeso += peso;
   }
   const comprimento = ref === undefined ? null : corredicaParaProfundidade(avaliarAfim(util, ref.P, ref.esp));
+  const efG = ferragensDaGaveta(p, padrao);
   ferragens.push({
     id: idUnico(`cx_fer_corredica_${vid}`, ferragensUsadas),
     nome: comprimento === null ? 'Corrediça telescópica' : `Corrediça telescópica ${comprimento}`,
-    codigo: 'corredica',
+    codigo: efG.corredica,
     quantidade: String(qty),
   });
 }
