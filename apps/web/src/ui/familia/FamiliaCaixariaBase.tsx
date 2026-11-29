@@ -264,6 +264,7 @@ export function LinhaCheck({ id, rotulo, texto, checked, onChange }: {
 }
 
 export function SecaoCaixariaBase({ cx }: { cx: Caixaria }): ReactElement {
+  const { t } = useT();
   const tampo = cx.tampo;
   const tamp = cx.tamponamentos ?? {};
   const alternarTamp = (face: keyof Pick<TamponamentoCaixa, 'esquerda' | 'direita' | 'topo' | 'base'>): void => {
