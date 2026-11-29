@@ -30,12 +30,13 @@ describe('diálogo Lista de peças', () => {
     expect(linhas).toHaveLength(8);
   });
 
-  it('renderiza as quatro abas e a barra de opções', () => {
+  it('renderiza as cinco abas e a barra de opções', () => {
     const html = renderToStaticMarkup(createElement(FamiliaLista));
     expect(html).toContain('role="tablist"');
     expect(html).toContain('800 × 720 × 560 mm');
     expect(html).toContain('Lista');
-    expect(html).toContain('Plano de corte');
+    expect(html).toContain('Lista de corte');
+    expect(html).toContain('Plano de chapa');
     expect(html).toContain('Custo');
     expect(html).toContain('Etiquetas');
     expect(html).toContain('Cavilhas automáticas');

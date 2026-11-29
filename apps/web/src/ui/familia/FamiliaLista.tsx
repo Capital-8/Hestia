@@ -3,11 +3,13 @@ import { dxfDasPecas } from '@hestia/io';
 import { useMemo, useState, type ReactElement } from 'react';
 import { Janela } from './FamiliaJanela.tsx';
 import { FamiliaListaCorte } from './FamiliaListaCorte.tsx';
+import { FamiliaListaCortePainel } from './FamiliaListaCortePainel.tsx';
 import { FamiliaListaCusto } from './FamiliaListaCusto.tsx';
 import { FamiliaListaEtiquetas } from './FamiliaListaEtiquetas.tsx';
 import { FamiliaListaTabela } from './FamiliaListaTabela.tsx';
 import { nomeDoArquivo, pecasEfetivas, textoDimensoesEnv } from './familiaLista.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
+import { tm } from '../moveisTextos.ts';
 import './familiaLista.css';
 
 /**
@@ -15,13 +17,14 @@ import './familiaLista.css';
  * As peças efetivas incluem as cavilhas automáticas quando a opção está ligada.
  */
 
-type AbaLista = 'lista' | 'corte' | 'custo' | 'etiquetas';
+type AbaLista = 'lista' | 'listacorte' | 'corte' | 'custo' | 'etiquetas';
 
-const ABAS: ReadonlyArray<{ id: AbaLista; rotulo: string }> = [
-  { id: 'lista', rotulo: 'Lista' },
-  { id: 'corte', rotulo: 'Plano de corte' },
-  { id: 'custo', rotulo: 'Custo' },
-  { id: 'etiquetas', rotulo: 'Etiquetas' },
+const ABAS: ReadonlyArray<{ id: AbaLista; rotulo: () => string }> = [
+  { id: 'lista', rotulo: () => 'Lista' },
+  { id: 'listacorte', rotulo: () => tm('famc_aba_lista') },
+  { id: 'corte', rotulo: () => tm('famc_aba_plano') },
+  { id: 'custo', rotulo: () => 'Custo' },
+  { id: 'etiquetas', rotulo: () => 'Etiquetas' },
 ];
 
 function baixarArquivo(nome: string, conteudo: string, tipo: string): void {
@@ -51,6 +54,7 @@ export function FamiliaLista(): ReactElement {
   const linhas = useMemo(() => listaDePecas(efetivas), [efetivas]);
   const resumo = useMemo(() => resumirLista(linhas), [linhas]);
   const tipoDoArquivo = tipoId ?? familia.tipoPadrao ?? 'tipo';
+  const nomeDoCorte = `${familia.id}-${tipoDoArquivo}`;
 
   const copiarCsv = async (): Promise<void> => {
     try {
@@ -88,7 +92,7 @@ export function FamiliaLista(): ReactElement {
               className={aba === opcao.id ? 'on' : ''}
               onClick={() => setAba(opcao.id)}
             >
-              {opcao.rotulo}
+              {opcao.rotulo()}
             </button>
           ))}
         </div>
@@ -114,7 +118,10 @@ export function FamiliaLista(): ReactElement {
           {aba === 'lista' && (
             <FamiliaListaTabela linhas={linhas} resumo={resumo} ferragens={resolucao.ferragens} catalogo={catalogo} />
           )}
-          {aba === 'corte' && <FamiliaListaCorte linhas={linhas} catalogo={catalogo} />}
+          {aba === 'listacorte' && (
+            <FamiliaListaCortePainel linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} aoVerPlano={() => setAba('corte')} />
+          )}
+          {aba === 'corte' && <FamiliaListaCorte linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} />}
           {aba === 'custo' && <FamiliaListaCusto resumo={resumo} catalogo={catalogo} ferragens={resolucao.ferragens} />}
           {aba === 'etiquetas' && <FamiliaListaEtiquetas linhas={linhas} />}
         </div>
