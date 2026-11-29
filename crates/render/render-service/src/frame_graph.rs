@@ -3719,11 +3719,13 @@ impl FrameGraph {
                     &self.gpu.device,
                     &self.gpu.queue,
                     &mut encoder,
-                    color_view,
-                    &self.targets.depth.view,
-                    self.display_width,
-                    self.display_height,
-                    fresh,
+                    render_post::awb::AwbInputs {
+                        hdr_view: color_view,
+                        depth_view: &self.targets.gbuffer_depth_view,
+                        width: self.display_width,
+                        height: self.display_height,
+                        fresh,
+                    },
                 );
                 self.awb_has_result = true;
             }

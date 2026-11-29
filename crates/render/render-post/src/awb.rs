@@ -37,6 +37,16 @@ pub struct AwbPass {
     group0: wgpu::BindGroup,
 }
 
+/// Entradas de uma passada do balanço de branco automático (AWB).
+#[derive(Clone, Copy)]
+pub struct AwbInputs<'a> {
+    pub hdr_view: &'a wgpu::TextureView,
+    pub depth_view: &'a wgpu::TextureView,
+    pub width: u32,
+    pub height: u32,
+    pub fresh: bool,
+}
+
 impl AwbPass {
     #[must_use]
     pub fn new(device: &wgpu::Device) -> Self {
@@ -168,27 +178,12 @@ impl AwbPass {
     }
 
     /// Executa os 3 passes do AWB e grava `[r, g, b, 1]` em [`Self::result_buffer`].
-    pub fn encode(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
-        hdr_view: &wgpu::TextureView,
-        depth_view: &wgpu::TextureView,
-        width: u32,
-        height: u32,
-        fresh: bool,
-    ) {
+    pub fn encode(&self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, inputs: AwbInputs<'_>) {
         queue.write_buffer(
             &self.uniform,
             0,
             bytemuck::bytes_of(&AwbUniform {
-                params: [
-                    AWB_RETENTION_PREVIEW,
-                    if fresh { 1.0 } else { 0.0 },
-                    AWB_LUMA_MAX,
-                    AWB_CHANNEL_MAX,
-                ],
+                params: [AWB_RETENTION_PREVIEW, if inputs.fresh { 1.0 } else { 0.0 }, AWB_LUMA_MAX, AWB_CHANNEL_MAX],
             }),
         );
         let tex_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -197,16 +192,16 @@ impl AwbPass {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(hdr_view),
+                    resource: wgpu::BindingResource::TextureView(inputs.hdr_view),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(depth_view),
+                    resource: wgpu::BindingResource::TextureView(inputs.depth_view),
                 },
             ],
         });
-        let samples_x = width.max(1).div_ceil(AWB_STRIDE);
-        let samples_y = height.max(1).div_ceil(AWB_STRIDE);
+        let samples_x = inputs.width.max(1).div_ceil(AWB_STRIDE);
+        let samples_y = inputs.height.max(1).div_ceil(AWB_STRIDE);
         let gx = samples_x.div_ceil(AWB_WG_SIZE);
         let gy = samples_y.div_ceil(AWB_WG_SIZE);
 

@@ -23,6 +23,7 @@ export type RenderViewSectionId =
   | 'textures'
   | 'ground'
   | 'camera'
+  | 'image'
   | 'quality'
   | 'output';
 

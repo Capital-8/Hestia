@@ -68,6 +68,13 @@ impl PassesDePos {
     }
 }
 
+/// `true` quando efeitos da seção Imagem (`G-foto`) precisam da pirâmide do bloom pré-filtrada
+/// (atualmente o starburst de lente em fontes muito brilhantes).
+#[must_use]
+pub fn photo_uses_bloom(settings: &RenderSettings) -> bool {
+    settings.effective_photo().lens_flare > 0.0
+}
+
 /// Decide os passes de pós a partir de `atmosphere.grade` e `lens` (função pura, testável em CPU).
 ///
 /// - Bloom: ligado quando `grade.bloom > 0` (peso da composição `c + bloom·k` no tonemap).
@@ -77,13 +84,6 @@ impl PassesDePos {
 /// - DOF: `lens.dofEnabled` com abertura positiva e preset diferente de `draft` (a §7.2 desliga
 ///   `r_dof` no draft); o preset `capture` usa a amostragem máxima disponível.
 /// - Motion blur: `lens.motionBlur > 0` (escala global `r_motionblur` da §4.4).
-/// `true` quando efeitos da seção Imagem (`G-foto`) precisam da pirâmide do bloom pré-filtrada
-/// (atualmente o starburst de lente em fontes muito brilhantes).
-#[must_use]
-pub fn photo_uses_bloom(settings: &RenderSettings) -> bool {
-    settings.effective_photo().lens_flare > 0.0
-}
-
 #[must_use]
 pub fn passes_de_pos(settings: &RenderSettings, tier: Tier) -> PassesDePos {
     let bloom = settings.effective_bloom() > 0.0 || photo_uses_bloom(settings);

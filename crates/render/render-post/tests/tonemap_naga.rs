@@ -37,7 +37,11 @@ fn struct_do_uniforme_tem_o_vec4_do_bloom_e_o_do_dither() {
     };
     assert_eq!(*span as usize, std::mem::size_of::<ToneParams>());
     assert_eq!(*span, 96);
-    assert_eq!(members.len(), 9, "exposure, saturation, vignette, tone_map_scale, bloom, dither, awb_gain, photo, lens_fx");
+    assert_eq!(
+        members.len(),
+        9,
+        "exposure, saturation, vignette, tone_map_scale, bloom, dither, awb_gain, photo, lens_fx"
+    );
     assert_eq!(members[4].name.as_deref(), Some("bloom"));
     assert_eq!(members[5].name.as_deref(), Some("dither"));
     assert_eq!(members[6].name.as_deref(), Some("awb_gain"));

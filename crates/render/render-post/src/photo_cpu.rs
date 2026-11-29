@@ -95,9 +95,7 @@ pub fn local_tonemap_gain(luma: f32, base_log_luma: f32, strength: f32) -> f32 {
     let base_out = LOCAL_TONEMAP_MID_LOG2 + (base_log_luma - LOCAL_TONEMAP_MID_LOG2) * compress;
     let detail_out = detail * (1.0 + LOCAL_TONEMAP_DETAIL_BOOST * k);
     let out_log = base_out + detail_out;
-    (out_log - log_l)
-        .exp2()
-        .clamp(LOCAL_TONEMAP_GAIN_MIN, LOCAL_TONEMAP_GAIN_MAX)
+    (out_log - log_l).exp2().clamp(LOCAL_TONEMAP_GAIN_MIN, LOCAL_TONEMAP_GAIN_MAX)
 }
 
 /// Referência CPU do balanço de branco automático gray-world robusto: recebe `(rgb_hdr, depth_raw)`.
@@ -132,11 +130,7 @@ pub fn estimate_awb_gain(samples: &[([f32; 3], f32)]) -> [f32; 3] {
     if sum_w <= 1e-6 {
         return [1.0, 1.0, 1.0];
     }
-    let avg = [
-        (sum_rgb[0] / sum_w) as f32,
-        (sum_rgb[1] / sum_w) as f32,
-        (sum_rgb[2] / sum_w) as f32,
-    ];
+    let avg = [(sum_rgb[0] / sum_w) as f32, (sum_rgb[1] / sum_w) as f32, (sum_rgb[2] / sum_w) as f32];
     let avg_luma = luma_rec709(avg);
     if avg_luma <= 1e-5 {
         return [1.0, 1.0, 1.0];
@@ -288,13 +282,7 @@ pub fn sample_look_lut_cpu(lut: &[[u8; 4]], size: usize, srgb: [f32; 3]) -> [f32
         let p = lut[x + size * (y + size * z)];
         [f32::from(p[0]) / 255.0, f32::from(p[1]) / 255.0, f32::from(p[2]) / 255.0]
     };
-    let lerp3 = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] {
-        [
-            a[0] + (b[0] - a[0]) * t,
-            a[1] + (b[1] - a[1]) * t,
-            a[2] + (b[2] - a[2]) * t,
-        ]
-    };
+    let lerp3 = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
 
     let c00 = lerp3(fetch(x0, y0, z0), fetch(x0 + 1, y0, z0), tx);
     let c10 = lerp3(fetch(x0, y0 + 1, z0), fetch(x0 + 1, y0 + 1, z0), tx);
@@ -356,8 +344,8 @@ mod tests {
     fn local_tonemap_neutro_e_compressao_sem_halos() {
         assert_eq!(local_tonemap_gain(0.18, -2.0, 0.0), 1.0);
         // Interior escuro perto de janela clara é trazido para cima; janela clara é comprimida.
-        let boost_dark = local_tonemap_gain(0.04, -1.0, 0.5);
-        let compress_bright = local_tonemap_gain(2.0, 1.0, 0.5);
+        let boost_dark = local_tonemap_gain(0.04, 0.04_f32.log2(), 0.5);
+        let compress_bright = local_tonemap_gain(2.0, 2.0_f32.log2(), 0.5);
         assert!(boost_dark > 1.0, "interior deve clarear: {boost_dark}");
         assert!(compress_bright < 1.0, "janela deve comprimir: {compress_bright}");
         // Bilateral rejeita bordas com grande salto de EV (prevenção de halo).
