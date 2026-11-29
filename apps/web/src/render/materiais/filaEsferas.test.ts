@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ATRASO_NOTIFICACAO_ESFERAS_MS,
   ATRASO_RETOMADA_ESFERAS_MS,
+  ATRASO_ROLAGEM_ESFERAS_MS,
   CHAVE_ESFERA,
   FilaEsferasMaterial,
   INTERVALO_ESFERA_EDITOR_MS,
@@ -116,5 +118,28 @@ describe('FilaEsferasMaterial (96/256 px, prioridade, pausa em movimento e cache
     lim.finalizar();
     expect(enviado).toEqual(['p1', 'p3', 'p4']);
     lim.descartar();
+  });
+
+  it('notificarRolagem pausa drenagem durante rolagem e coalescimento agrupa múltiplas esferas', async () => {
+    vi.useFakeTimers();
+    const ouvinte = vi.fn();
+    const renderizar = vi.fn(async (p: PedidoEsferaMaterial) => `data:image/png;base64,${p.hash}`);
+    const fila = new FilaEsferasMaterial({ renderizar });
+    fila.assinar(ouvinte);
+
+    fila.notificarRolagem();
+    expect(fila.pausada()).toBe(true);
+    fila.solicitar(pedido('s1', 96));
+    fila.solicitar(pedido('s2', 96));
+    await flushMicrotasks();
+    expect(renderizar).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(ATRASO_ROLAGEM_ESFERAS_MS);
+    await flushMicrotasks();
+    expect(fila.pausada()).toBe(false);
+    expect(renderizar).toHaveBeenCalledTimes(2);
+    // Ambas as notificações são coalescidas em no máximo 1 rajada após a janela
+    vi.advanceTimersByTime(ATRASO_NOTIFICACAO_ESFERAS_MS);
+    expect(ouvinte).toHaveBeenCalledTimes(1);
   });
 });

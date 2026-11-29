@@ -3,7 +3,7 @@
  * mantendo a separação entre sessão (`onSession`) e projeto (`onProject` / undo único).
  */
 
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import {
   DEFAULT_RENDER_EDGES,
@@ -145,7 +145,7 @@ export function panelBlockReason(status: RenderPanelStatus, readOnly?: boolean):
   return null;
 }
 
-export function RenderPanel(props: RenderPanelProps): ReactElement {
+export const RenderPanel = memo(function RenderPanel(props: RenderPanelProps): ReactElement {
   const {
     render,
     session,
@@ -231,10 +231,10 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
     onResetAll?.();
   };
 
-  const commitProject = (patch: RenderDeepPartial<ProjectRender>, label: string): void => {
+  const commitProject = useCallback((patch: RenderDeepPartial<ProjectRender>, label: string): void => {
     scheduler.cancel();
     onProject(patch, label);
-  };
+  }, [scheduler, onProject]);
 
   return (
     <aside className="rp-panel" aria-label={t('rv_panel_aria')}>
@@ -354,7 +354,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
       </footer>
     </aside>
   );
-}
+});
 
 /** Estado inicial de UI para a sessão (F1.13) — exportado para não duplicar o literal. */
 export const PANEL_DEFAULTS = { session: DEFAULT_PANEL_SESSION, ui: DEFAULT_PANEL_UI } as const;

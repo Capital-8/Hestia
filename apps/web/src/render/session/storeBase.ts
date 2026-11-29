@@ -109,6 +109,7 @@ export class RenderSessionBase {
     this.canal = new CanalCena({
       estado: () => this.estadoAtual,
       enviar: (mensagem) => this.transporte.enviar(mensagem),
+      enviarBinario: (dados) => this.transporte.enviarBinario(dados),
       notificar: () => this.notificar(),
     });
     this.pausas = new ControlePausas(this.relogio, {
@@ -206,10 +207,7 @@ export class RenderSessionBase {
   private aoMensagem(mensagem: Record<string, unknown>): void {
     if (this.controle.aoMensagem(mensagem)) return;
     if (despacharRespostaRpcMaterial(mensagem, this.picksPendentes, this.esferasPendentes)) return;
-    if (mensagem.t === 'scene.resync') {
-      this.canal.enviarSnapshot();
-      return;
-    }
+    if (this.canal.consumirMensagem(mensagem)) return;
     if (mensagem.t !== 'error') return; // `stats`/prévia/eco de câmera não mudam a sessão.
     const falha = falhaFatalDeMensagem(mensagem);
     if (falha) this.definirFalha(falha);
@@ -342,6 +340,7 @@ export class RenderSessionBase {
         };
         this.settingsRev = Math.max(this.settingsRev, resultado.settingsRev);
         this.cameraRev = Math.max(this.cameraRev, resultado.cameraRev);
+        this.canal.configurarBinario(Boolean(resultado.binarioAtivo), resultado.hashesEnviados);
         this.etapa = null;
         void this.aplicarEvento({ tipo: 'primeiro-frame' });
         // M4: settings/câmera mudados durante `preparing` não podem ficar só no cliente.

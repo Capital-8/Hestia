@@ -34,13 +34,30 @@ export class TransporteSessao {
     return this.backend;
   }
 
-  enviar(mensagem: Record<string, unknown>): void {
+  enviar(mensagem: Record<string, unknown>): number | undefined {
     try {
       // Fio estrito também fora do boot (b3): `scene.delta`, `camera.update` e snapshot passam
       // pela mesma allowlist do protocolo. A projeção é idempotente.
-      this.backend?.enviar(projectRenderMessage(mensagem));
+      const res = this.backend?.enviar(projectRenderMessage(mensagem));
+      return typeof res === 'number' ? res : undefined;
     } catch {
-      // O supervisor trata reconexão; a sessão não derruba a UI por um envio perdido.
+      return undefined;
+    }
+  }
+
+  suportaBinario(): boolean {
+    if (!this.backend?.enviarBinario) return false;
+    const features = this.backend.hello()?.features ?? [];
+    return features.includes('mesh.blob') && (features.includes('scene.binary') || features.includes('mesh.binary'));
+  }
+
+  enviarBinario(dados: Uint8Array): boolean {
+    if (!this.backend?.enviarBinario) return false;
+    try {
+      this.backend.enviarBinario(dados);
+      return true;
+    } catch {
+      return false;
     }
   }
 

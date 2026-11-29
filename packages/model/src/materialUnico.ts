@@ -51,6 +51,8 @@ export interface MaterialUnico {
   metal: number;
   /** 0..1. */
   opacidade: number;
+  /** Índice de refração (vidro padrão = 1,5); omitido quando padrão. */
+  ior?: number;
   /** Só dado; nada o consome (v2). */
   emissivo?: { cor: string; forca: number };
   duplaFace: boolean;
@@ -114,6 +116,7 @@ export function canonico(m: MaterialUnico): string {
   if (m.sheen) o.sheen = { ...m.sheen };
   if (m.anisotropia) o.anisotropia = { ...m.anisotropia };
   if (m.alturaEscala !== undefined) o.alturaEscala = m.alturaEscala;
+  if (m.ior !== undefined && Math.abs(m.ior - 1.5) > 1e-4) o.ior = m.ior;
   if (m.emissivo) o.emissivo = { cor: m.emissivo.cor, forca: m.emissivo.forca };
   if (m.rugosidade !== undefined) o.rugosidade = m.rugosidade;
   const slots = SLOTS.filter((s) => m.texturas[s] !== undefined);
@@ -147,6 +150,9 @@ export function paraSceneMaterial(id: string, m: MaterialUnico): SceneMaterial {
   };
   // W48: opacidade < 1 é transparência no glTF; sem `blend` o padrão do contrato (`opaque`) desenha o vidro opaco.
   if (m.opacidade < 1) s.alphaMode = 'blend';
+  if (m.ior !== undefined && finito(m.ior) && Math.abs(m.ior - 1.5) > 1e-4) {
+    s.ior = Math.min(3, Math.max(1, m.ior));
+  }
   if (m.metal !== 0) s.metalness = clamp01(m.metal);
   if (m.duplaFace) s.doubleSided = true;
   if (m.normalEscala !== 1) s.normalScale = m.normalEscala;
@@ -248,6 +254,7 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
   const t = texturaDoMaterial(m);
   const ap = m.aparencia;
   const normalEscala = finito(ap?.normalEscala) ? Math.min(4, Math.max(0, ap!.normalEscala!)) : 1;
+  const ior = finito(ap?.ior) ? Math.min(3, Math.max(1, ap!.ior!)) : undefined;
   const emissivo =
     ap?.emissivo && HEX.test(ap.emissivo.cor) && finito(ap.emissivo.forca) && ap.emissivo.forca >= 0
       ? { cor: ap.emissivo.cor, forca: Math.min(1000, ap.emissivo.forca) }
@@ -259,6 +266,7 @@ export function deMaterialDoProjeto(m: Material): MaterialUnico {
     ...(finito(ap?.rugosidade) ? { rugosidade: ap!.rugosidade! } : {}),
     metal: metalDoMaterial(m),
     opacidade: m.opacity,
+    ...(ior !== undefined ? { ior } : {}),
     duplaFace: false,
     normalEscala,
     ...(emissivo ? { emissivo } : {}),

@@ -11,7 +11,7 @@
  * prévia contínua e um commit só ao soltar).
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_LAMP_LIGHTING,
   DEFAULT_RENDER_LIGHTING,
@@ -64,7 +64,7 @@ function Group({ id, label }: { id: string; label: string }): ReactElement {
   );
 }
 
-export function LightingSection({
+export const LightingSection = memo(function LightingSection({
   lighting,
   luminarias = [],
   disabled,
@@ -258,4 +258,4 @@ export function LightingSection({
       )}
     </div>
   );
-}
+});

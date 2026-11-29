@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tar::Archive;
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 pub const COMPONENT_PROGRESS_EVENT: &str = "optional-component-progress";
 pub const OIDN_LEGACY_PROGRESS_EVENT: &str = "oidn-component-progress";
@@ -378,15 +379,7 @@ impl Drop for StagingGuard {
     }
 }
 
-/// Valida hex SHA-256 (64 caracteres hex) e confere o digest do arquivo em streaming.
-pub fn verify_sha256_file(path: &Path, expected_hex: &str) -> Result<String, String> {
-    let clean = expected_hex.trim().to_ascii_lowercase();
-    if clean.len() != 64 || !clean.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("hash SHA-256 esperado inválido (precisa de 64 dígitos hex)".to_owned());
-    }
-    if clean == PLACEHOLDER_SHA256 {
-        return Err("hash SHA-256 oficial ainda não configurado; defina a variável de ambiente de hash ou as constantes de release".to_owned());
-    }
+fn compute_sha256_file(path: &Path) -> Result<String, String> {
     let file = File::open(path).map_err(|e| format!("falha ao abrir arquivo para SHA-256: {e}"))?;
     let mut reader = BufReader::new(file);
     let mut hasher = Sha256::new();
@@ -398,11 +391,72 @@ pub fn verify_sha256_file(path: &Path, expected_hex: &str) -> Result<String, Str
         }
         hasher.update(&buf[..n]);
     }
-    let actual: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Valida hex SHA-256 (64 caracteres hex) e confere o digest do arquivo em streaming.
+pub fn verify_sha256_file(path: &Path, expected_hex: &str) -> Result<String, String> {
+    let clean = expected_hex.trim().to_ascii_lowercase();
+    if clean.len() != 64 || !clean.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("hash SHA-256 esperado inválido (precisa de 64 dígitos hex)".to_owned());
+    }
+    if clean == PLACEHOLDER_SHA256 {
+        return Err("hash SHA-256 oficial ainda não configurado; defina a variável de ambiente de hash ou as constantes de release".to_owned());
+    }
+    let actual = compute_sha256_file(path)?;
     if actual != clean {
         return Err(format!("falha na verificação SHA-256 (esperado {clean}, obtido {actual})"));
     }
     Ok(actual)
+}
+
+/// Mapeia erros técnicos internos para códigos estáveis sem expor status HTTP nem URLs ao usuário.
+#[must_use]
+pub fn classify_component_error_code(raw: &str) -> &'static str {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("cancelad") {
+        return "err:cancelled";
+    }
+    if lower.contains("http 404")
+        || lower.contains("404 not found")
+        || lower.contains("http 410")
+        || lower.contains("http 403")
+        || lower.contains("not found")
+        || lower.contains("indispon")
+    {
+        return "err:unavailable";
+    }
+    if lower.contains("sha-256") || lower.contains("checksum") || lower.contains("hash") {
+        return "err:checksum";
+    }
+    if lower.contains("dns")
+        || lower.contains("timeout")
+        || lower.contains("timed out")
+        || lower.contains("connect")
+        || lower.contains("conectar")
+        || lower.contains("tls")
+        || lower.contains("ssl")
+        || lower.contains("network")
+        || lower.contains("falha ao baixar")
+        || lower.contains("erro durante download")
+        || lower.contains("servidor devolveu http")
+    {
+        return "err:network";
+    }
+    if lower.contains("zip")
+        || lower.contains("tar.gz")
+        || lower.contains(".tar")
+        || lower.contains(".tgz")
+        || lower.contains("gzip")
+        || lower.contains("extens")
+        || lower.contains("ausente")
+        || lower.contains("truncad")
+        || lower.contains("proibido")
+        || lower.contains("arquivo local")
+    {
+        return "err:archive";
+    }
+    "err:install_failed"
 }
 
 /// Resolve caminho relativo seguro para extração (bloqueia `..`, raiz e drive).
@@ -749,10 +803,128 @@ pub async fn optional_component_install(
             Ok(status)
         }
         Err(err) => {
-            rt.machine.lock().unwrap_or_else(|e| e.into_inner()).fail(err.clone());
+            eprintln!("[optional_components] {} install error: {err}", spec.id);
+            let code = classify_component_error_code(&err).to_owned();
+            rt.machine.lock().unwrap_or_else(|e| e.into_inner()).fail(code.clone());
             let status = build_status(spec, &root);
             emit_status(&app, spec, &status);
-            Err(err)
+            Err(code)
+        }
+    }
+}
+
+/// Instala pacote `.tar.gz`/`.tgz`/`.zip` escolhido localmente pelo usuário, validando SHA-256 quando fixado.
+pub fn install_component_from_local_file(
+    spec: &ComponentSpec,
+    archive_path: &Path,
+    dest_root: &Path,
+    cancel: &AtomicBool,
+) -> Result<String, String> {
+    if !archive_path.is_file() {
+        return Err("arquivo local inexistente".to_owned());
+    }
+    let name_lower = archive_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let is_zip = name_lower.ends_with(".zip");
+    let is_tar_gz = name_lower.ends_with(".tar.gz") || name_lower.ends_with(".tgz");
+    if !is_zip && !is_tar_gz {
+        return Err("extensão de arquivo inválida (use .tar.gz, .tgz ou .zip)".to_owned());
+    }
+
+    let (_, expected_sha256) = default_source_spec(spec, ComponentSource::HestiaRelease, None);
+    let verified_sha256 = if expected_sha256.trim().eq_ignore_ascii_case(PLACEHOLDER_SHA256) {
+        compute_sha256_file(archive_path)?
+    } else {
+        verify_sha256_file(archive_path, &expected_sha256)?
+    };
+    if cancel.load(Ordering::Relaxed) {
+        return Err("instalação cancelada pelo usuário".to_owned());
+    }
+
+    let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let staging_dir = dest_root.parent().unwrap_or(dest_root).join(format!(".{}-local-{now_ms}", spec.subdir));
+    let guard = StagingGuard::new(staging_dir).map_err(|e| format!("erro ao criar pasta temporária: {e}"))?;
+    let unpacked_dir = guard.path().join("unpacked");
+    fs::create_dir_all(&unpacked_dir).map_err(|e| format!("erro ao criar pasta de extração: {e}"))?;
+
+    if is_zip {
+        extract_zip(spec.id, archive_path, &unpacked_dir, cancel)?;
+    } else {
+        extract_tar_gz(spec.id, archive_path, &unpacked_dir, cancel)?;
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err("instalação cancelada pelo usuário".to_owned());
+    }
+    install_staging_atomically(spec, &unpacked_dir, dest_root, &verified_sha256)?;
+    let _ = guard;
+    Ok(verified_sha256)
+}
+
+#[tauri::command]
+pub async fn optional_component_install_from_file(
+    app: AppHandle,
+    id: String,
+    path: Option<String>,
+) -> Result<OptionalComponentStatus, String> {
+    let spec = find_spec(&id).ok_or_else(|| format!("componente desconhecido: {id}"))?;
+    let root = component_root(&app, spec.id)?;
+    let archive_path = if let Some(raw_path) = path.filter(|p| !p.trim().is_empty()) {
+        PathBuf::from(raw_path)
+    } else {
+        let picker_app = app.clone();
+        let chosen = tauri::async_runtime::spawn_blocking(move || {
+            picker_app
+                .dialog()
+                .file()
+                .add_filter("Package", &["tar.gz", "tgz", "zip", "gz"])
+                .blocking_pick_file()
+        })
+        .await
+        .map_err(|e| format!("seletor de arquivos falhou: {e}"))?;
+        let Some(file) = chosen else {
+            return Ok(build_status(spec, &root));
+        };
+        file.into_path().map_err(|e| format!("caminho inválido: {e}"))?
+    };
+
+    let rt = runtime_for(spec.id);
+    {
+        let mut m = rt.machine.lock().unwrap_or_else(|e| e.into_inner());
+        if m.busy {
+            return Err(format!("instalação de {} já está em andamento", spec.id));
+        }
+        rt.cancel.store(false, Ordering::Relaxed);
+        m.start();
+        m.set_phase("extracting");
+    }
+    emit_status(&app, spec, &build_status(spec, &root));
+
+    let root_bg = root.clone();
+    let cancel = rt.cancel.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        install_component_from_local_file(spec, &archive_path, &root_bg, &cancel)
+    })
+    .await
+    .map_err(|e| format!("falha interna na instalação local: {e}"))
+    .and_then(|inner| inner);
+
+    match res {
+        Ok(_) => {
+            rt.machine.lock().unwrap_or_else(|e| e.into_inner()).finish();
+            let status = build_status(spec, &root);
+            emit_status(&app, spec, &status);
+            Ok(status)
+        }
+        Err(err) => {
+            eprintln!("[optional_components] {} local install error: {err}", spec.id);
+            let code = classify_component_error_code(&err).to_owned();
+            rt.machine.lock().unwrap_or_else(|e| e.into_inner()).fail(code.clone());
+            let status = build_status(spec, &root);
+            emit_status(&app, spec, &status);
+            Err(code)
         }
     }
 }
@@ -834,5 +1006,59 @@ mod tests {
             let _ = fs::remove_dir_all(&root);
             let _ = fs::remove_dir_all(&src_stage);
         }
+    }
+
+    #[test]
+    fn classificacao_erro_nunca_expoe_http_404() {
+        let code = classify_component_error_code("servidor devolveu HTTP 404 Not Found para https://exemplo.com/oidn.tar.gz");
+        assert_eq!(code, "err:unavailable");
+        assert!(!code.contains("404") && !code.to_ascii_lowercase().contains("http"));
+        assert_eq!(classify_component_error_code("falha na verificação SHA-256"), "err:checksum");
+        assert_eq!(classify_component_error_code("pacote tar.gz inválido"), "err:archive");
+        assert_eq!(classify_component_error_code("instalação cancelada pelo usuário"), "err:cancelled");
+        assert_eq!(classify_component_error_code("timeout DNS ao conectar"), "err:network");
+    }
+
+    #[test]
+    fn instalar_de_arquivo_local_tar_gz_valida_e_rejeita_extensao() {
+        let spec = find_spec("oidn").unwrap();
+        let tmp = unique_tmp("local_pkg");
+        let root = tmp.join("installed");
+        fs::create_dir_all(&tmp).expect("mkdir tmp");
+
+        let archive_path = tmp.join("oidn-local.tar.gz");
+        {
+            let file = File::create(&archive_path).expect("create tgz");
+            let gz = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+            let mut builder = tar::Builder::new(gz);
+            let main_name = expected_main_filenames("oidn")[0];
+            let main_bytes = b"oidn-bin-stub";
+            let mut header = tar::Header::new_gnu();
+            header.set_size(main_bytes.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            builder.append_data(&mut header, format!("oidn/lib/{main_name}"), &main_bytes[..]).expect("append lib");
+
+            let lic_bytes = b"Apache-2.0";
+            let mut lic_hdr = tar::Header::new_gnu();
+            lic_hdr.set_size(lic_bytes.len() as u64);
+            lic_hdr.set_mode(0o644);
+            lic_hdr.set_cksum();
+            builder.append_data(&mut lic_hdr, "oidn/LICENSE.txt", &lic_bytes[..]).expect("append lic");
+            builder.into_inner().expect("finish tar").finish().expect("finish gz");
+        }
+
+        let cancel = AtomicBool::new(false);
+        let sha = install_component_from_local_file(spec, &archive_path, &root, &cancel).expect("local install ok");
+        assert_eq!(sha.len(), 64);
+        let detected = detect_installed_dir("oidn", &root).expect("detected installed");
+        assert!(detected.license_present);
+
+        let bad_file = tmp.join("nao_suportado.txt");
+        fs::write(&bad_file, b"invalid").expect("write txt");
+        let err = install_component_from_local_file(spec, &bad_file, &root, &cancel).unwrap_err();
+        assert_eq!(classify_component_error_code(&err), "err:archive");
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

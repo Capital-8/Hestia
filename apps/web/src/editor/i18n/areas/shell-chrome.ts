@@ -236,6 +236,13 @@ export const PT_SHELL_CHROME = {
   comp_btn_remove: 'Desinstalar componente',
   comp_ffmpeg_name: 'Codificador de vídeo FFmpeg LGPL (~{mb} MB)',
   comp_ffmpeg_desc: 'Codifica as sequências PNG exportadas no Modo vídeo em arquivos MP4 (H.264). Componente externo sob licença LGPL-2.1+ — sem ela, o Hestia ainda grava os quadros PNG.',
+  comp_btn_install_file: 'Instalar de arquivo…',
+  comp_err_unavailable: 'Ainda não disponível para download',
+  comp_err_network: 'Falha de conexão ao baixar o pacote',
+  comp_err_checksum: 'O arquivo baixado falhou na verificação de integridade',
+  comp_err_archive: 'Arquivo inválido ou incompatível (use .tar.gz, .tgz ou .zip)',
+  comp_err_cancelled: 'Instalação cancelada',
+  comp_err_generic: 'Não foi possível concluir a instalação do componente',
 } as const;
 
 export const EN_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -474,6 +481,13 @@ export const EN_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_remove: 'Uninstall component',
   comp_ffmpeg_name: 'FFmpeg LGPL Video Encoder (~{mb} MB)',
   comp_ffmpeg_desc: 'Encodes exported Video Mode PNG sequences into MP4 (H.264) files. External LGPL-2.1+ component — without it, Hestia still saves the PNG frames.',
+  comp_btn_install_file: 'Install from file…',
+  comp_err_unavailable: 'Not yet available for download',
+  comp_err_network: 'Connection failed while downloading the package',
+  comp_err_checksum: 'The package failed the integrity check',
+  comp_err_archive: 'Invalid or unsupported archive (use .tar.gz, .tgz, or .zip)',
+  comp_err_cancelled: 'Installation cancelled',
+  comp_err_generic: 'Could not complete component installation',
 };
 
 export const ES_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -696,6 +710,13 @@ export const ES_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_remove: 'Desinstalar componente',
   comp_ffmpeg_name: 'Codificador de vídeo FFmpeg LGPL (~{mb} MB)',
   comp_ffmpeg_desc: 'Codifica las secuencias PNG exportadas en Modo vídeo a archivos MP4 (H.264). Componente externo bajo licencia LGPL-2.1+ — sin él, Hestia igualmente guarda los fotogramas PNG.',
+  comp_btn_install_file: 'Instalar desde archivo…',
+  comp_err_unavailable: 'Todavía no disponible para descargar',
+  comp_err_network: 'Error de conexión al descargar el paquete',
+  comp_err_checksum: 'El paquete falló la verificación de integridad',
+  comp_err_archive: 'Archivo no válido o incompatible (use .tar.gz, .tgz o .zip)',
+  comp_err_cancelled: 'Instalación cancelada',
+  comp_err_generic: 'No se pudo completar la instalación del componente',
 };
 
 export const DE_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -918,6 +939,13 @@ export const DE_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_remove: 'Komponente deinstallieren',
   comp_ffmpeg_name: 'FFmpeg-LGPL-Videokodierer (~{mb} MB)',
   comp_ffmpeg_desc: 'Kodiert exportierte PNG-Sequenzen aus dem Videomodus in MP4-Dateien (H.264). Externe Komponente unter LGPL-2.1+ — ohne sie speichert Hestia weiterhin die PNG-Bilder.',
+  comp_btn_install_file: 'Aus Datei installieren…',
+  comp_err_unavailable: 'Noch nicht zum Herunterladen verfügbar',
+  comp_err_network: 'Verbindungsfehler beim Herunterladen des Pakets',
+  comp_err_checksum: 'Integritätsprüfung des Pakets fehlgeschlagen',
+  comp_err_archive: 'Ungültiges oder nicht unterstütztes Archiv (.tar.gz, .tgz oder .zip)',
+  comp_err_cancelled: 'Installation abgebrochen',
+  comp_err_generic: 'Installation der Komponente konnte nicht abgeschlossen werden',
 };
 
 export const FR_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -1140,6 +1168,13 @@ export const FR_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_remove: 'Désinstaller le composant',
   comp_ffmpeg_name: 'Encodeur vidéo FFmpeg LGPL (~{mb} Mo)',
   comp_ffmpeg_desc: 'Encode les séquences PNG exportées en Mode vidéo en fichiers MP4 (H.264). Composant externe sous licence LGPL-2.1+ — sans lui, Hestia enregistre tout de même les images PNG.',
+  comp_btn_install_file: 'Installer depuis un fichier…',
+  comp_err_unavailable: 'Pas encore disponible au téléchargement',
+  comp_err_network: 'Échec de connexion lors du téléchargement du paquet',
+  comp_err_checksum: 'Échec de la vérification d’intégrité du paquet',
+  comp_err_archive: 'Archive invalide ou non prise en charge (.tar.gz, .tgz ou .zip)',
+  comp_err_cancelled: 'Installation annulée',
+  comp_err_generic: 'Impossible de terminer l’installation du composant',
 };
 
 export const IT_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -1362,6 +1397,13 @@ export const IT_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_remove: 'Disinstalla componente',
   comp_ffmpeg_name: 'Codificatore video FFmpeg LGPL (~{mb} MB)',
   comp_ffmpeg_desc: 'Codifica le sequenze PNG esportate in Modalità video in file MP4 (H.264). Componente esterno con licenza LGPL-2.1+ — senza di esso, Hestia salva comunque i fotogrammi PNG.',
+  comp_btn_install_file: 'Installa da file…',
+  comp_err_unavailable: 'Non ancora disponibile per il download',
+  comp_err_network: 'Errore di connessione durante il download del pacchetto',
+  comp_err_checksum: 'Verifica dell’integrità del pacchetto non riuscita',
+  comp_err_archive: 'Archivio non valido o non supportato (.tar.gz, .tgz o .zip)',
+  comp_err_cancelled: 'Installazione annullata',
+  comp_err_generic: 'Impossibile completare l’installazione del componente',
 };
 
 export const PL_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
@@ -1584,4 +1626,11 @@ export const PL_SHELL_CHROME: Record<keyof typeof PT_SHELL_CHROME, string> = {
   comp_btn_remove: 'Odinstaluj składnik',
   comp_ffmpeg_name: 'Koder wideo FFmpeg LGPL (~{mb} MB)',
   comp_ffmpeg_desc: 'Koduje wyeksportowane sekwencje PNG z trybu wideo do plików MP4 (H.264). Zewnętrzny komponent na licencji LGPL-2.1+ — bez niego Hestia nadal zapisuje klatki PNG.',
+  comp_btn_install_file: 'Zainstaluj z pliku…',
+  comp_err_unavailable: 'Jeszcze niedostępne do pobrania',
+  comp_err_network: 'Błąd połączenia podczas pobierania pakietu',
+  comp_err_checksum: 'Pakiet nie przeszedł weryfikacji spójności',
+  comp_err_archive: 'Nieprawidłowe lub nieobsługiwane archiwum (.tar.gz, .tgz lub .zip)',
+  comp_err_cancelled: 'Instalacja anulowana',
+  comp_err_generic: 'Nie udało się ukończyć instalacji składnika',
 };

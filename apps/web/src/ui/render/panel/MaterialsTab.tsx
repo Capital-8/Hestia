@@ -1,20 +1,27 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   DEFAULT_MATERIALS,
   categoriaFiltroDoMaterial,
-  hashCacheEsferaMaterial,
   type AlvoMaterialElemento,
   type CategoriaFiltroBiblioteca,
   type FiltroOrigemMaterial,
   type Material,
+  type Project,
   type UsoMaterialCena,
 } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
 import { CHAVE_ESFERA } from '../../../render/materiais/filaEsferas.ts';
+import { Icon } from '../../Icon.tsx';
 import { MaterialLiveEditor } from './MaterialLiveEditor.tsx';
-import { MaterialSphereThumb } from './MaterialSphereThumb.tsx';
+import {
+  VirtualMaterialGrid,
+  hashEsferaMemoizado,
+  type VirtualMaterialGridItem,
+} from './VirtualMaterialGrid.tsx';
+import { fallbackMaterialCena, resolverMaterialParaEdicao } from './materialTarget.ts';
 
 export interface RenderPanelMaterialsProps {
+  project?: Project;
   materialsMap: Readonly<Record<string, Material>>;
   sceneMaterials: readonly UsoMaterialCena[];
   catalogMaterials?: readonly Material[];
@@ -31,6 +38,7 @@ export interface RenderPanelMaterialsProps {
   onMakeUnique: () => void;
   onApplyCatalogMaterial?: (material: Material) => void;
   onRequestSphere?: (material: Material, size: 96 | 256) => void;
+  onScrollActivity?: () => void;
   onUserImageFile?: (file: File) => void;
 }
 
@@ -52,27 +60,14 @@ const LIBRARY_CATEGORIES = [
   { id: 'tinta', labelKey: 'render.materials.cat.paint' },
 ] as const;
 
-function fallbackMaterialFor(id: string, name: string, color: string): Material {
-  return {
-    id,
-    name,
-    color,
-    hatch: 'none',
-    gloss: 0.25,
-    opacity: 1,
-    cost: 0,
-    unit: 'm2',
-  };
-}
-
 /**
  * Aba **Materiais** do painel lateral do Render:
  * - Conta-gotas (`M`) para identificar e editar o material diretamente do palco;
- * - "Na cena": grade de esferas 96 px apenas dos materiais usados + filtro por origem;
- * - "Biblioteca": grade de esferas arrastáveis para o palco;
+ * - "Na cena": grade virtualizada de esferas 96 px apenas dos materiais usados + filtro por origem;
+ * - "Biblioteca": grade virtualizada de esferas arrastáveis para o palco;
  * - Editor ao vivo inline (~256 px) ao selecionar/clicar em um material.
  */
-export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
+export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
   const { t } = useT();
   const [subTab, setSubTab] = useState<'scene' | 'library'>('scene');
   const [search, setSearch] = useState('');
@@ -85,6 +80,10 @@ export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
   const sphereUrls = props.sphereUrls;
   const selectedId = props.selectedMaterialId;
   const pickedTarget = props.pickedTarget;
+  const onSelectMaterial = props.onSelectMaterial;
+  const onApplyCatalogMaterial = props.onApplyCatalogMaterial;
+  const onRequestSphere = props.onRequestSphere;
+  const project = props.project;
   const query = search.trim().toLowerCase();
 
   const filteredScene = useMemo(
@@ -111,34 +110,75 @@ export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
     [catalog, catFilter, query],
   );
 
+  const sceneGridItems = useMemo<VirtualMaterialGridItem[]>(
+    () =>
+      filteredScene.map((u) => ({
+        id: u.materialId,
+        material:
+          resolverMaterialParaEdicao({
+            project,
+            materialsMap,
+            sceneMaterials,
+            catalog,
+            selectedId: u.materialId,
+            pickedTarget: null,
+          }) ?? fallbackMaterialCena(u.materialId, u.name, u.color),
+        name: u.name,
+        meta: t('render.materials.usedIn', { n: u.count }),
+      })),
+    [filteredScene, project, materialsMap, sceneMaterials, catalog, t],
+  );
+
+  const libraryGridItems = useMemo<VirtualMaterialGridItem[]>(
+    () =>
+      filteredLibrary.map((mat) => ({
+        id: mat.id,
+        material: mat,
+        name: mat.name,
+      })),
+    [filteredLibrary],
+  );
+
   const selectedUso = selectedId ? sceneMaterials.find((u) => u.materialId === selectedId) : undefined;
-  const selectedMaterial: Material | null = selectedId
-    ? materialsMap[selectedId]
-      ?? catalog.find((m) => m.id === selectedId)
-      ?? (selectedUso ? fallbackMaterialFor(selectedUso.materialId, selectedUso.name, selectedUso.color) : null)
-    : null;
+  const selectedMaterial: Material | null = useMemo(
+    () =>
+      resolverMaterialParaEdicao({
+        project,
+        materialsMap,
+        sceneMaterials,
+        catalog,
+        selectedId,
+        pickedTarget,
+      }),
+    [project, materialsMap, sceneMaterials, catalog, selectedId, pickedTarget],
+  );
 
-  // Solicita esferas em segundo plano para itens visíveis que ainda estão na esfera CSS.
+  // Solicita apenas a esfera 256 px do material aberto no editor ao vivo, fora do caminho de rolagem.
   useEffect(() => {
-    const req = props?.onRequestSphere;
-    if (!req) return;
-    if (selectedMaterial) {
-      req(selectedMaterial, 256);
-    }
-    if (subTab === 'scene') {
-      for (const u of filteredScene) {
-        const mat = materialsMap[u.materialId] ?? fallbackMaterialFor(u.materialId, u.name, u.color);
-        req(mat, 96);
-      }
-    } else {
-      for (const mat of filteredLibrary) {
-        req(mat, 96);
-      }
-    }
-  }, [props?.onRequestSphere, selectedMaterial, subTab, filteredScene, filteredLibrary, materialsMap]);
+    if (!onRequestSphere || !selectedMaterial) return;
+    const timer = setTimeout(() => onRequestSphere(selectedMaterial, 256), 0);
+    return () => clearTimeout(timer);
+  }, [onRequestSphere, selectedMaterial]);
 
-  const urlOf = (mat: Material, size: 96 | 256): string | null =>
-    sphereUrls.get(CHAVE_ESFERA(hashCacheEsferaMaterial(mat), size)) ?? null;
+  const handleSelectSceneItem = useCallback(
+    (item: VirtualMaterialGridItem) => onSelectMaterial(item.id, null),
+    [onSelectMaterial],
+  );
+
+  const handleSelectLibraryItem = useCallback(
+    (item: VirtualMaterialGridItem) => {
+      if (pickedTarget && onApplyCatalogMaterial) {
+        onApplyCatalogMaterial(item.material);
+      } else {
+        onSelectMaterial(item.id, pickedTarget);
+      }
+    },
+    [pickedTarget, onApplyCatalogMaterial, onSelectMaterial],
+  );
+
+  const selectedUrl256 = selectedMaterial
+    ? (sphereUrls.get(CHAVE_ESFERA(hashEsferaMemoizado(selectedMaterial), 256)) ?? null)
+    : null;
 
   return (
     <div className="rp-sec rp-mat-root" data-section="materials">
@@ -147,11 +187,12 @@ export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
           type="button"
           className="rp-btn rp-mat-eyedropper"
           aria-pressed={props?.eyedropperActive === true}
+          aria-label={props?.eyedropperActive ? t('render.materials.eyedropperOn') : t('render.materials.eyedropper')}
           disabled={!props}
           title={t('render.materials.eyedropperTip')}
           onClick={() => props?.onToggleEyedropper()}
         >
-          {props?.eyedropperActive ? t('render.materials.eyedropperOn') : t('render.materials.eyedropper')}
+          <Icon name="eyedropper" size={16} />
         </button>
 
         <input
@@ -194,7 +235,7 @@ export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
       {selectedMaterial && props ? (
         <MaterialLiveEditor
           material={selectedMaterial}
-          sphereUrl={urlOf(selectedMaterial, 256)}
+          sphereUrl={selectedUrl256}
           usageCount={selectedUso?.count ?? (pickedTarget ? 1 : 0)}
           pickedTarget={pickedTarget}
           readOnly={props.readOnly}
@@ -222,27 +263,17 @@ export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
             ))}
           </div>
 
-          {filteredScene.length === 0 ? (
+          {sceneGridItems.length === 0 ? (
             <p className="rp-empty">{t('render.materials.emptyScene')}</p>
           ) : (
-            <div className="rp-mat-grid">
-              {filteredScene.map((u) => {
-                const mat = materialsMap[u.materialId] ?? fallbackMaterialFor(u.materialId, u.name, u.color);
-                return (
-                  <button
-                    key={u.materialId}
-                    type="button"
-                    className="rp-mat-card"
-                    data-material-id={u.materialId}
-                    onClick={() => props?.onSelectMaterial(u.materialId, null)}
-                  >
-                    <MaterialSphereThumb material={mat} size={96} url={urlOf(mat, 96)} />
-                    <span className="rp-mat-card-name">{u.name}</span>
-                    <span className="rp-mat-card-meta">{t('render.materials.usedIn', { n: u.count })}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <VirtualMaterialGrid
+              items={sceneGridItems}
+              sphereUrls={sphereUrls}
+              rowHeight={122}
+              onSelectItem={handleSelectSceneItem}
+              onRequestSphere={props.onRequestSphere}
+              onScrollActivity={props.onScrollActivity}
+            />
           )}
         </>
       ) : (
@@ -264,34 +295,18 @@ export function MaterialsTab(props: RenderPanelMaterialsProps): ReactElement {
 
           <p className="rp-note">{t('render.materials.dragTip')}</p>
 
-          <div className="rp-mat-grid">
-            {filteredLibrary.map((mat) => (
-              <button
-                key={mat.id}
-                type="button"
-                className="rp-mat-card"
-                data-material-id={mat.id}
-                onClick={() => {
-                  if (pickedTarget && props?.onApplyCatalogMaterial) {
-                    props.onApplyCatalogMaterial(mat);
-                  } else {
-                    props?.onSelectMaterial(mat.id, pickedTarget);
-                  }
-                }}
-              >
-                <MaterialSphereThumb
-                  material={mat}
-                  size={96}
-                  url={urlOf(mat, 96)}
-                  hoverZoom
-                  draggable
-                />
-                <span className="rp-mat-card-name">{mat.name}</span>
-              </button>
-            ))}
-          </div>
+          <VirtualMaterialGrid
+            items={libraryGridItems}
+            sphereUrls={sphereUrls}
+            hoverZoom
+            draggable
+            rowHeight={114}
+            onSelectItem={handleSelectLibraryItem}
+            onRequestSphere={props.onRequestSphere}
+            onScrollActivity={props.onScrollActivity}
+          />
         </>
       )}
     </div>
   );
-}
+});

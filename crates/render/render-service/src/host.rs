@@ -142,6 +142,10 @@ pub fn features_efetivas() -> Vec<String> {
     [
         "mesh.inline",
         "mesh.blob",
+        "mesh.binary",
+        "mesh.shared",
+        "scene.binary",
+        "scene.delta.incremental",
         "mesh.normals",
         "mesh.uvs",
         "material.metalness",

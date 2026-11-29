@@ -336,9 +336,12 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let metalness = select(m.params.y, clamp(metal_s.b, 0.0, 1.0), (m.flags.w & 2u) != 0u);
     let ao_factor = select(1.0, ao_s.r, (m.flags.w & 4u) != 0u);
     let albedo = clamp(color_s.rgb * m.color.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-    let f0 = mix(vec3<f32>(GLASS_F0_DIELECTRIC), albedo, metalness);
-    let f0_scalar = clamp(max(f0.r, max(f0.g, f0.b)), GLASS_F0_DIELECTRIC, 1.0);
-    let f_slab = mix(thin_slab_fresnel(n_dot_v, GLASS_F0_DIELECTRIC), f0_scalar, metalness * 0.5) * ao_factor;
+    let ior = select(1.5, clamp(m.offset.w, 1.0, 3.0), m.offset.w > 0.5);
+    let r_ior = (ior - 1.0) / (ior + 1.0);
+    let f0_diel = clamp(r_ior * r_ior, 0.0, 1.0);
+    let f0 = mix(vec3<f32>(f0_diel), albedo, metalness);
+    let f0_scalar = clamp(max(f0.r, max(f0.g, f0.b)), f0_diel, 1.0);
+    let f_slab = mix(thin_slab_fresnel(n_dot_v, f0_diel), f0_scalar, metalness * 0.5) * ao_factor;
 
     // Fallback IBL/céu do vidro.
     var ibl_env = sky_radiance_sem_sol(refl_dir);

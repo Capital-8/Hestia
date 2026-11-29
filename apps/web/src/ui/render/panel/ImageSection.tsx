@@ -3,7 +3,7 @@
  * curva tonal (ACES / AgX), estilos por LUT 3D e efeitos físicos sutis de lente.
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_GRADE,
   DEFAULT_RENDER_PHOTO,
@@ -81,7 +81,7 @@ export interface ImageSectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function ImageSection({
+export const ImageSection = memo(function ImageSection({
   photo,
   grade,
   disabled,
@@ -277,4 +277,4 @@ export function ImageSection({
       />
     </div>
   );
-}
+});

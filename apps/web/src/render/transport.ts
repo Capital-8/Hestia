@@ -39,7 +39,7 @@ export interface SocketLike {
   binaryType?: string;
   addEventListener(tipo: string, ouvinte: (evento: never) => void): void;
   removeEventListener?(tipo: string, ouvinte: (evento: never) => void): void;
-  send(dados: string): void;
+  send(dados: string | ArrayBufferLike | ArrayBufferView): void;
   close(codigo?: number, motivo?: string): void;
 }
 
@@ -75,6 +75,7 @@ export interface Transporte {
   readonly hello: HelloResumo;
   readonly aberto: boolean;
   enviar(mensagem: Record<string, unknown>): void;
+  enviarBinario?(dados: Uint8Array): void;
   /** `bye` do protocolo e fecha o socket; o supervisor chama isto ao fechar a view. */
   bye(motivo?: string): void;
   fechar(): void;
@@ -213,7 +214,17 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
       try {
         socket.send(JSON.stringify(mensagem));
       } catch (erro) {
-        falhar(new ErroTransporte('envio_falhou', `não foi possível enviar ao sidecar: ${textoDe(erro)}`));
+        const err = new ErroTransporte('envio_falhou', `não foi possível enviar ao sidecar: ${textoDe(erro)}`);
+        falhar(err);
+        if (concluido) throw err;
+      }
+    };
+
+    const enviarBrutoBinario = (dados: Uint8Array): void => {
+      try {
+        socket.send(dados);
+      } catch (erro) {
+        throw new ErroTransporte('envio_falhou', `não foi possível enviar blob ao sidecar: ${textoDe(erro)}`);
       }
     };
 
@@ -227,6 +238,10 @@ export function conectar(opcoes: OpcoesConexao): Promise<Transporte> {
         enviar(mensagem: Record<string, unknown>) {
           if (fechado) throw new ErroTransporte('fechado', 'o transporte já foi fechado');
           enviarBruto(mensagem);
+        },
+        enviarBinario(dados: Uint8Array) {
+          if (fechado) throw new ErroTransporte('fechado', 'o transporte já foi fechado');
+          enviarBrutoBinario(dados);
         },
         bye(motivo?: string) {
           encerrando = true;

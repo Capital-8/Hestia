@@ -44,11 +44,74 @@ export interface OptionalComponentsState {
   ffmpeg: OidnComponentStatus;
   refresh: () => Promise<OidnComponentStatus>;
   installComponent: (id: OptionalComponentId, source?: 'hestia' | 'intel' | 'alt', customUrl?: string) => Promise<void>;
+  installComponentFromFile: (id: OptionalComponentId, path?: string) => Promise<void>;
   cancelComponent: (id: OptionalComponentId) => Promise<void>;
   removeComponent: (id: OptionalComponentId) => Promise<void>;
   installOidn: (source?: 'hestia' | 'intel', customUrl?: string) => Promise<void>;
   cancelOidn: () => Promise<void>;
   removeOidn: () => Promise<void>;
+}
+
+export type OptionalComponentErrorKey =
+  | 'comp_err_unavailable'
+  | 'comp_err_network'
+  | 'comp_err_checksum'
+  | 'comp_err_archive'
+  | 'comp_err_cancelled'
+  | 'comp_err_generic';
+
+/** Classifica erro técnico/código do host em chave i18n amigável (nunca expõe HTTP 404/URL ao usuário). */
+export function chaveErroComponenteOpcional(error: string | null | undefined): OptionalComponentErrorKey | null {
+  if (!error || !error.trim()) return null;
+  const low = error.trim().toLowerCase();
+  if (
+    low === 'err:unavailable' ||
+    low.includes('http 404') ||
+    low.includes('404 not found') ||
+    low.includes('http 410') ||
+    low.includes('http 403') ||
+    low.includes('not found') ||
+    low.includes('indispon')
+  ) {
+    return 'comp_err_unavailable';
+  }
+  if (low === 'err:cancelled' || low.includes('cancelad')) return 'comp_err_cancelled';
+  if (low === 'err:checksum' || low.includes('sha-256') || low.includes('checksum')) return 'comp_err_checksum';
+  if (
+    low === 'err:network' ||
+    low.includes('timeout') ||
+    low.includes('connect') ||
+    low.includes('conectar') ||
+    low.includes('network') ||
+    low.includes('http ')
+  ) {
+    return 'comp_err_network';
+  }
+  if (
+    low === 'err:archive' ||
+    low.includes('tar.gz') ||
+    low.includes('.tar') ||
+    low.includes('.tgz') ||
+    low.includes('zip') ||
+    low.includes('gzip') ||
+    low.includes('extens')
+  ) {
+    return 'comp_err_archive';
+  }
+  return 'comp_err_generic';
+}
+
+function codigoErroSeguro(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (raw.startsWith('err:')) return raw;
+  console.warn('[optionalComponents]', raw);
+  const key = chaveErroComponenteOpcional(raw);
+  if (key === 'comp_err_unavailable') return 'err:unavailable';
+  if (key === 'comp_err_cancelled') return 'err:cancelled';
+  if (key === 'comp_err_checksum') return 'err:checksum';
+  if (key === 'comp_err_archive') return 'err:archive';
+  if (key === 'comp_err_network') return 'err:network';
+  return 'err:install_failed';
 }
 
 type Invoke = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -171,12 +234,13 @@ export const useOptionalComponents = create<OptionalComponentsState>((set, get) 
       set({ oidn, ffmpeg });
       return oidn;
     } catch (err) {
+      const code = codigoErroSeguro(err);
       const oidn: OidnComponentStatus = {
         ...get().oidn,
         supported: true,
         busy: false,
         phase: 'error',
-        error: err instanceof Error ? err.message : String(err),
+        error: code,
       };
       set({ oidn });
       return oidn;
@@ -218,17 +282,49 @@ export const useOptionalComponents = create<OptionalComponentsState>((set, get) 
             });
       set({ [id]: normalizeOidnStatus({ ...raw, supported: true }, id) });
     } catch (err) {
+      const code = codigoErroSeguro(err);
       set((s) => ({
         [id]: {
           ...s[id],
           supported: true,
           busy: false,
           phase: 'error',
-          error: err instanceof Error ? err.message : String(err),
+          error: code,
         },
       }));
     } finally {
       clearInterval(timer);
+    }
+  },
+
+  async installComponentFromFile(id, path): Promise<void> {
+    const invoke = tauriInvoke();
+    if (!invoke) return;
+    set((s) => ({
+      [id]: {
+        ...s[id],
+        id,
+        supported: true,
+        error: null,
+      },
+    }));
+    try {
+      const raw = await invoke<Partial<OidnComponentStatus>>('optional_component_install_from_file', {
+        id,
+        path: path ?? null,
+      });
+      set({ [id]: normalizeOidnStatus({ ...raw, supported: true }, id) });
+    } catch (err) {
+      const code = codigoErroSeguro(err);
+      set((s) => ({
+        [id]: {
+          ...s[id],
+          supported: true,
+          busy: false,
+          phase: 'error',
+          error: code,
+        },
+      }));
     }
   },
 
@@ -252,12 +348,13 @@ export const useOptionalComponents = create<OptionalComponentsState>((set, get) 
           : await invoke<Partial<OidnComponentStatus>>('optional_component_remove', { id });
       set({ [id]: normalizeOidnStatus({ ...raw, supported: true }, id) });
     } catch (err) {
+      const code = codigoErroSeguro(err);
       set((s) => ({
         [id]: {
           ...s[id],
           busy: false,
           phase: 'error',
-          error: err instanceof Error ? err.message : String(err),
+          error: code,
         },
       }));
     }

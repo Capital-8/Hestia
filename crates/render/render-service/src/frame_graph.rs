@@ -63,8 +63,8 @@ use render_raster::params::{
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{pathtrace_denoise_strength, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN};
 use render_raster::rt::{
-    cone_cos_for_light_tan, scene_opaque_tri_surfaces, scene_opaque_triangles, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams,
-    RtLightShadowPass, RtShadowInputs, RtShadowParams, RtShadowPass,
+    cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
+    RtShadowPass, WorldTriCache,
 };
 use render_raster::shadow::ShadowParams;
 use render_raster::{
@@ -81,6 +81,7 @@ use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
 use crate::post_plan::{bloom_plan_for, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
 use crate::repouso::PlanoRepouso;
+use crate::rt_bvh_async::AsyncBvhBuilder;
 use crate::shadow_denoise_link::ShadowDenoiseLink;
 #[cfg(feature = "native")]
 use crate::textures::{texture_roots_from_env, TextureLoader};
@@ -1069,6 +1070,10 @@ pub struct FrameGraph {
     light_shadow: RtLightShadowPass,
     /// BVH da cena para o `shadows-rt`; reconstruído só quando a geometria de mundo muda.
     rt_scene: Option<RtScene>,
+    /// Cache incremental de triângulos/superfícies opacos por entidade.
+    world_cache: WorldTriCache,
+    /// Construtor assíncrono do BVH em segundo plano na prévia ao vivo (`Readback::Async`).
+    rt_async: AsyncBvhBuilder,
     /// Quantas vezes o BVH do `shadows-rt` foi construído (depuração e teste de cache).
     rt_builds: u32,
     /// TAA próprio (F4.5): pipeline, uniform e dois históricos em ping-pong.
@@ -1079,6 +1084,8 @@ pub struct FrameGraph {
     taa_custom_input: bool,
     /// Hash da cena do último frame (corte de cena reinicia o histórico).
     taa_scene: Option<SceneHash>,
+    /// Fold dos materiais ativos em `upload.materials` para detectar edição ao vivo (`scene.materials.update`).
+    last_materials_fold: Option<u64>,
     /// Posição da câmera do último frame (salto maior que `TAA_CAMERA_JUMP_M` reinicia o histórico).
     taa_camera: Option<Vec3>,
     /// Índice de jitter do próximo frame de prévia com TAA (cicla em `TAA_HALTON_SAMPLES`).
@@ -1545,11 +1552,14 @@ impl FrameGraph {
             rt,
             light_shadow,
             rt_scene: None,
+            world_cache: WorldTriCache::new(),
+            rt_async: AsyncBvhBuilder::new(),
             rt_builds: 0,
             taa,
             taa_valid: false,
             taa_custom_input: false,
             taa_scene: None,
+            last_materials_fold: None,
             taa_camera: None,
             jitter_frame: 0,
             taa_warmup: 0,
@@ -2422,6 +2432,26 @@ impl FrameGraph {
         let upload = self
             .uploader
             .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
+        let materials_fold = {
+            let mut h = 0xcbf2_9ce4_8422_2325_u64;
+            for entry in &upload.materials {
+                for &b in bytemuck::bytes_of(&entry.gpu) {
+                    h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                h = (h ^ u64::from(entry.transparent)).wrapping_mul(0x0000_0100_0000_01b3);
+                h = (h ^ u64::from(entry.double_sided)).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            h
+        };
+        let materials_changed = self.last_materials_fold.is_some_and(|prev| prev != materials_fold);
+        self.last_materials_fold = Some(materials_fold);
+        if materials_changed {
+            self.shadow_cache_key = None;
+            if let Some(pt) = self.path_tracer.as_mut() {
+                pt.reset();
+            }
+            self.path_tracer_state_key = None;
+        }
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
         // F2.8: separa o chão do mundo dos desenhos do projeto (a CSM, o BVH do RT e a cena seguem com ele).
@@ -2532,13 +2562,55 @@ impl FrameGraph {
         });
         let light_shadow_wanted = shadows_enabled && shadow_light_count > 0 && !pt_wanted;
         let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled || pt_wanted;
+        let need_surfaces = gi_plan.enabled || pt_wanted;
+        let async_bvh = !still && matches!(readback, Readback::Async);
         let rt_skip = if !rt_bvh_needed {
             None
         } else {
-            let world = scene_opaque_triangles(scene);
+            let (world, surfaces_opt) = self.world_cache.opaque_triangles_and_surfaces(scene, need_surfaces);
             if world.indices.is_empty() {
+                self.rt_scene = None;
+                self.rt_async.clear_in_flight();
                 Some("cena sem triângulos opacos para o BVH da sombra RT")
+            } else if async_bvh {
+                let mut upload_failed = false;
+                if let Some(finished) = self.rt_async.poll() {
+                    if finished.key == world.key {
+                        let uploaded = finished
+                            .bvh
+                            .and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &finished.world.positions, &finished.world.indices).ok());
+                        let tri_surfaces = finished.surfaces.as_ref().map(|s| upload_tri_surfaces(&self.gpu, &s.surfaces));
+                        self.rt_builds += 1;
+                        upload_failed = uploaded.is_none();
+                        self.rt_scene = uploaded.map(|bvh| RtScene {
+                            key: world.key,
+                            bvh,
+                            bounds: finished.world.bounds,
+                            tri_surfaces,
+                        });
+                    }
+                }
+                if self.rt_scene.as_ref().is_none_or(|rt_scene| rt_scene.key != world.key) {
+                    self.rt_scene = None;
+                    if upload_failed {
+                        Some("BVH da sombra RT não coube (pilha ou limite de compute)")
+                    } else {
+                        self.rt_async.submit(world, surfaces_opt);
+                        Some("BVH da sombra RT em construção em segundo plano")
+                    }
+                } else {
+                    if need_surfaces {
+                        if let (Some(rt_scene), Some(surfaces)) = (self.rt_scene.as_mut(), surfaces_opt.as_ref()) {
+                            if rt_scene.tri_surfaces.is_none() {
+                                let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
+                                rt_scene.tri_surfaces = Some((buf, bytes));
+                            }
+                        }
+                    }
+                    None
+                }
             } else {
+                self.rt_async.clear_in_flight();
                 if self.rt_scene.as_ref().is_none_or(|rt_scene| rt_scene.key != world.key) {
                     let built = Bvh::build(&world.positions, &world.indices).ok();
                     let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &world.positions, &world.indices).ok());
@@ -2550,10 +2622,9 @@ impl FrameGraph {
                         tri_surfaces: None,
                     });
                 }
-                if gi_plan.enabled || pt_wanted {
-                    if let Some(rt_scene) = self.rt_scene.as_mut() {
+                if need_surfaces {
+                    if let (Some(rt_scene), Some(surfaces)) = (self.rt_scene.as_mut(), surfaces_opt.as_ref()) {
                         if rt_scene.tri_surfaces.is_none() {
-                            let surfaces = scene_opaque_tri_surfaces(scene);
                             let (buf, bytes) = upload_tri_surfaces(&self.gpu, &surfaces.surfaces);
                             rt_scene.tri_surfaces = Some((buf, bytes));
                         }
@@ -2630,7 +2701,7 @@ impl FrameGraph {
             || self.prev_unjittered_vp.is_some_and(|prev_vp| prev_vp != view_projection);
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
-        let reset = !self.taa_valid || camera_jump || scene_cut || repouso.limpar_acumulacao || ddgi_just_locked;
+        let reset = !self.taa_valid || camera_jump || scene_cut || materials_changed || repouso.limpar_acumulacao || ddgi_just_locked;
         // W32: aquecimento do histórico temporal. Conta o frame do reset como o primeiro de
         // `TAA_HALTON_SAMPLES`; sem TAA (draft/still) não há histórico a aquecer.
         self.taa_warmup = if taa_on {
@@ -3929,7 +4000,8 @@ impl FrameGraph {
                 )
             });
         let gi_settling = ddgi_ready && self.ddgi.as_ref().is_some_and(DdgiLink::settling);
-        let settling = frame_settling(cloud_settling || gi_settling, exposure_settling, self.taa_warmup);
+        let bvh_settling = self.rt_async.is_pending();
+        let settling = frame_settling(cloud_settling || gi_settling || bvh_settling, exposure_settling, self.taa_warmup);
 
         self.gpu.buffer_bytes = self.uploader.resident_bytes()
             + self.readback.size()

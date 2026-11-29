@@ -12,6 +12,8 @@
 
 import {
   RENDER_CONTRACT,
+  encodeSceneSnapshotBinary,
+  patchBlobHeaderSeq,
   projectRenderMessage,
   validateMessageShape,
   type PreviewChannel,
@@ -40,7 +42,8 @@ export const relogioSessaoPadrao: RelogioSessao = {
 /** O mínimo de backend que a sessão conhece (sidecar via supervisor ou worker WASM no web). */
 export interface BackendRender {
   iniciar(): Promise<void>;
-  enviar(mensagem: Record<string, unknown>): void;
+  enviar(mensagem: Record<string, unknown>): number | void;
+  enviarBinario?(dados: Uint8Array): void;
   aoMensagem(ouvinte: (mensagem: Record<string, unknown>) => void): () => void;
   aoFechar(ouvinte: (motivo: string) => void): () => void;
   hello(): RenderHelloResumo | null;
@@ -61,11 +64,13 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
   // `PROTOCOLO §1.2`: welcome/snapshot/delta/settings/câmera/still/cancel/resync são numerados;
   // sem `seq` o sidecar recusa e a sessão não sai de `preparing`.
   let sequencia = 0;
-  const enviar = (mensagem: Record<string, unknown>): void => {
+  const enviar = (mensagem: Record<string, unknown>): number => {
     const tipo = String(mensagem.t);
     const transiente = tipo === 'ack' || tipo === 'pong' || tipo === 'bye';
     const fio = transiente || mensagem.seq !== undefined ? mensagem : { ...mensagem, seq: ++sequencia };
+    const seq = typeof fio.seq === 'number' ? fio.seq : 0;
     supervisor.enviar(fio);
+    return seq;
   };
   // Cada processo/conexão nova do sidecar começa a numeração em 1 (`Sequencer::last_rx = 0`): sem zerar aqui, reabrir
   // a view depois de um `bye` mandava `seq 1022` a um sidecar novo e a sessão morria com `out_of_order`.
@@ -102,6 +107,7 @@ export function backendDoSupervisor(supervisor: SupervisorRender): BackendRender
       else await supervisor.iniciar();
     },
     enviar,
+    enviarBinario: (dados: Uint8Array) => supervisor.enviarBinario(dados),
     aoMensagem: (ouvinte) => supervisor.aoMensagem(ouvinte),
     aoFechar: (ouvinte) => {
       let avisado = false;
@@ -149,6 +155,10 @@ export interface ResultadoPreparo {
   canalPrevia: 'shm' | 'ws' | 'none';
   settingsRev: number;
   cameraRev: number;
+  /** Verdadeiro quando `hello.render.features` habilitou envio binário (`HSR1`). */
+  binarioAtivo?: boolean;
+  /** Hashes (`mesh.hash`) já enviados nesta conexão. */
+  hashesEnviados?: string[];
 }
 
 function comPrazo<T>(promessa: Promise<T>, ms: number, falha: () => ErroSessaoRender, relogio: RelogioSessao): Promise<T> {
@@ -172,7 +182,7 @@ function enviarConferindo(
   mensagem: Record<string, unknown>,
   perfil: 'desktop' | 'web',
   settingsHash?: string,
-): void {
+): number | undefined {
   const tipo = String(mensagem.t);
   const fio = projectRenderMessage(mensagem);
   const issues = validateMessageShape(tipo, fio, perfil, settingsHash);
@@ -182,7 +192,43 @@ function enviarConferindo(
       field: primeiro.field,
     });
   }
-  backend.enviar(fio);
+  const seq = backend.enviar(fio);
+  return typeof seq === 'number' ? seq : undefined;
+}
+
+function backendSuportaBinario(hello: RenderHelloResumo, backend: BackendRender): boolean {
+  if (!backend.enviarBinario) return false;
+  const features = hello.features ?? [];
+  return features.includes('mesh.blob') && (features.includes('scene.binary') || features.includes('mesh.binary'));
+}
+
+function enviarCenaInicial(
+  backend: BackendRender,
+  hello: RenderHelloResumo,
+  cena: SceneSnapshot,
+  perfil: 'desktop' | 'web',
+): { binarioAtivo: boolean; hashesEnviados: string[] } {
+  if (!backendSuportaBinario(hello, backend)) {
+    enviarConferindo(backend, { t: 'scene.snapshot', snapshot: snapshotParaOFio(cena) }, perfil);
+    return { binarioAtivo: false, hashesEnviados: [] };
+  }
+  try {
+    const codificado = encodeSceneSnapshotBinary(cena);
+    if (codificado.frames.length === 0) {
+      enviarConferindo(backend, codificado.message as unknown as Record<string, unknown>, perfil);
+      return { binarioAtivo: true, hashesEnviados: codificado.packedHashes };
+    }
+    const seqMsg = enviarConferindo(backend, codificado.message as unknown as Record<string, unknown>, perfil);
+    const effectiveSeq = typeof seqMsg === 'number' && seqMsg > 0 ? seqMsg : 2;
+    for (const frame of codificado.frames) {
+      patchBlobHeaderSeq(frame, effectiveSeq);
+      backend.enviarBinario!(frame);
+    }
+    return { binarioAtivo: true, hashesEnviados: codificado.packedHashes };
+  } catch {
+    enviarConferindo(backend, { t: 'scene.snapshot', snapshot: snapshotParaOFio(cena) }, perfil);
+    return { binarioAtivo: false, hashesEnviados: [] };
+  }
 }
 
 let sequenciaSessao = 0;
@@ -281,7 +327,7 @@ export async function prepararSessao(opcoes: OpcoesPreparo): Promise<ResultadoPr
     enviarConferindo(backend, welcome as unknown as Record<string, unknown>, perfil);
 
     aoEtapa?.('cena');
-    enviarConferindo(backend, { t: 'scene.snapshot', snapshot: snapshotParaOFio(cena) }, perfil);
+    const cenaInicial = enviarCenaInicial(backend, hello, cena, perfil);
 
     aoEtapa?.('settings');
     enviarConferindo(backend, { t: 'render.settings.set', settingsRev, settings }, perfil);
@@ -296,7 +342,15 @@ export async function prepararSessao(opcoes: OpcoesPreparo): Promise<ResultadoPr
       relogio,
     );
 
-    return { hello, welcome, canalPrevia: previa, settingsRev, cameraRev };
+    return {
+      hello,
+      welcome,
+      canalPrevia: previa,
+      settingsRev,
+      cameraRev,
+      binarioAtivo: cenaInicial.binarioAtivo,
+      hashesEnviados: cenaInicial.hashesEnviados,
+    };
   } finally {
     pararMensagens();
     pararFechamento();

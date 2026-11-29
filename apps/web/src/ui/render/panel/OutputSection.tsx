@@ -7,7 +7,7 @@
  * é um patch de `Project.render` (`setRender`, F1.16); a seção não envia nada por conta própria.
  */
 
-import { useState, type ReactElement } from 'react';
+import { memo, useState, type ReactElement } from 'react';
 import { t, useI18n, useT } from '../../../editor/i18n.ts';
 import {
   DEFAULT_RENDER_OUTPUT,
@@ -73,7 +73,7 @@ const resolutionChoices = (): Array<Choice<string>> => [
   { value: 'custom', label: t(useI18n.getState().lang, 'render.output.resolution.custom'), disabled: false },
 ];
 
-export function OutputSection(props: OutputSectionProps): ReactElement {
+export const OutputSection = memo(function OutputSection(props: OutputSectionProps): ReactElement {
   const { output, capture, capabilities, advanced, aiDenoiseInstalled, onOpenOptionalComponents, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
   const { t: tr } = useT();
   const [formatsError, setFormatsError] = useState<string | null>(null);
@@ -261,4 +261,4 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
       ) : null}
     </div>
   );
-}
+});

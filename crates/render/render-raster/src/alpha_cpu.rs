@@ -28,6 +28,14 @@ pub fn sort_transparent_draws(draws: &mut [TransparentDrawRef]) {
     });
 }
 
+/// Refletância dielétrica normal (`F0 = ((ior - 1)/(ior + 1))^2`; `ior = 1.5` -> `0.04`).
+#[must_use]
+pub fn dielectric_f0_from_ior(ior: f32) -> f32 {
+    let eff = if ior.is_finite() && ior > 0.5 { ior.clamp(1.0, 3.0) } else { 1.5 };
+    let r = (eff - 1.0) / (eff + 1.0);
+    (r * r).clamp(0.0, 1.0)
+}
+
 /// Refletância efetiva de lâmina fina (duas interfaces paralelas ar↔vidro sem absorção múltipla):
 /// `F1 = F0 + (1 − F0)·(1 − N·V)^5`, `F_slab = 2·F1 / (1 + F1)`. Espelho de `alpha.wgsl`.
 #[must_use]
@@ -60,19 +68,35 @@ pub fn glass_frost(roughness: f32) -> f32 {
 }
 
 /// Transmitância espectral (RGB em `[0, 1]`): conserva energia `(1 − F_slab)`, atenua pelo
-/// fosco (`1 − frost·0,85`) e aplica tingimento proporcional à `opacity`:
-/// `T = (1 − F_slab)·(1 − frost·CUT)·mix(1, albedo, opacity)`.
+/// fosco (`1 − frost·0,85`) e pela opacidade acima da base arquitetônica, e aplica tinta responsiva
+/// `tint_mix = opacity^0.65` para tornar mudanças de cor e transparência visíveis ao vivo.
 #[must_use]
 pub fn glass_transmittance(albedo: [f32; 3], opacity: f32, frost: f32, f_slab: f32) -> [f32; 3] {
     let op = opacity.clamp(0.0, 1.0);
     let frost = frost.clamp(0.0, 1.0);
     let f_slab = f_slab.clamp(0.0, 1.0);
-    let pass = (1.0 - f_slab) * (1.0 - frost * GLASS_FROST_TRANSMIT_CUT);
+    let op_t = ((op - 0.35) / 0.65).clamp(0.0, 1.0);
+    let smooth_op = op_t * op_t * (3.0 - 2.0 * op_t);
+    let opacity_pass = 1.0 - smooth_op * 0.94;
+    let pass = (1.0 - f_slab) * (1.0 - frost * GLASS_FROST_TRANSMIT_CUT) * opacity_pass;
+    let tint_mix = op.powf(0.65).clamp(0.0, 1.0);
     [
-        (pass * (1.0 - op + op * albedo[0].clamp(0.0, 1.0))).clamp(0.0, 1.0),
-        (pass * (1.0 - op + op * albedo[1].clamp(0.0, 1.0))).clamp(0.0, 1.0),
-        (pass * (1.0 - op + op * albedo[2].clamp(0.0, 1.0))).clamp(0.0, 1.0),
+        (pass * (1.0 - tint_mix + tint_mix * albedo[0].clamp(0.0, 1.0))).clamp(0.0, 1.0),
+        (pass * (1.0 - tint_mix + tint_mix * albedo[1].clamp(0.0, 1.0))).clamp(0.0, 1.0),
+        (pass * (1.0 - tint_mix + tint_mix * albedo[2].clamp(0.0, 1.0))).clamp(0.0, 1.0),
     ]
+}
+
+/// Peso difuso da cor do vidro (`alpha.wgsl`), amplificado conforme opacidade/fosco sobem.
+#[must_use]
+pub fn glass_diffuse_weight(opacity: f32, frost: f32, f_slab: f32) -> f32 {
+    let op = opacity.clamp(0.0, 1.0);
+    let frost = frost.clamp(0.0, 1.0);
+    let f_slab = f_slab.clamp(0.0, 1.0);
+    let op_t = ((op - 0.35) / 0.63).clamp(0.0, 1.0);
+    let op_diffuse = op_t * op_t * (3.0 - 2.0 * op_t);
+    let spread = (0.04 + 0.96 * frost.max(op_diffuse)).clamp(0.0, 1.0);
+    (spread * op * (1.0 - f_slab)).clamp(0.0, 1.0)
 }
 
 /// Refletância normal padrão de vidro arquitetônico dielétrico em lâmina fina (`F0 = 0,04`).
@@ -150,5 +174,26 @@ mod tests {
         sort_transparent_draws(&mut list);
         let ids: Vec<(usize, usize)> = list.iter().map(|d| (d.entity_index, d.draw_index)).collect();
         assert_eq!(ids, vec![(1, 0), (0, 1), (2, 0), (3, 0)]);
+    }
+
+    #[test]
+    fn ior_controla_f0_e_opacidade_e_cor_respondem_no_vidro() {
+        assert!((dielectric_f0_from_ior(1.0) - 0.0).abs() < 1e-6);
+        assert!((dielectric_f0_from_ior(1.5) - 0.04).abs() < 1e-5);
+        assert!(dielectric_f0_from_ior(2.2) > dielectric_f0_from_ior(1.5));
+
+        let f_15 = thin_slab_fresnel(0.8, dielectric_f0_from_ior(1.5));
+        let f_22 = thin_slab_fresnel(0.8, dielectric_f0_from_ior(2.2));
+        assert!(f_22 > f_15);
+
+        let t_claro = glass_transmittance([0.9, 0.2, 0.2], 0.15, 0.0, f_15);
+        let t_medio = glass_transmittance([0.9, 0.2, 0.2], 0.55, 0.0, f_15);
+        let t_opaco = glass_transmittance([0.9, 0.2, 0.2], 0.95, 0.0, f_15);
+        assert!(t_claro[0] > t_medio[0] && t_medio[0] > t_opaco[0]);
+        assert!(t_medio[0] > t_medio[1] * 1.4, "tinta vermelha deve prevalecer: {t_medio:?}");
+
+        let d_baixo = glass_diffuse_weight(0.15, 0.0, f_15);
+        let d_alto = glass_diffuse_weight(0.85, 0.0, f_15);
+        assert!(d_alto > d_baixo * 10.0, "peso difuso deve crescer com opacidade: {d_baixo} vs {d_alto}");
     }
 }

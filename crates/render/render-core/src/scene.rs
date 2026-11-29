@@ -704,6 +704,9 @@ pub struct SceneMaterial {
     // spec: SPEC-MATERIAIS-PBR §5.6 (escala de displacement), W55 §1
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height_scale: Option<f32>,
+    /// Índice de refração dielétrico (aditivo; ausente = 1,5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ior: Option<f32>,
 }
 
 /// Sheen de tecido (`SPEC-MATERIAIS-PBR` estendido, W55): cor, rugosidade e peso.
@@ -793,6 +796,7 @@ impl SceneMaterial {
             sheen: None,
             anisotropy: None,
             height_scale: None,
+            ior: None,
         }
     }
 }

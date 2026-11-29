@@ -82,6 +82,7 @@ pub fn material(id: &str) -> SceneMaterial {
         sheen: None,
         anisotropy: None,
         height_scale: None,
+        ior: None,
     }
 }
 

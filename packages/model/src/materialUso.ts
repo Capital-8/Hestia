@@ -19,7 +19,11 @@ import {
   type Project,
 } from './types.ts';
 
-export { comandosAplicarMaterialNoElemento, comandosTornarMaterialUnico } from './materialAplicar.ts';
+export {
+  comandosAplicarMaterialNoElemento,
+  comandosEditarMaterialNaInstancia,
+  comandosTornarMaterialUnico,
+} from './materialAplicar.ts';
 
 /**
  * G-materiais-vivo (v0.2.7): análise de uso de materiais na cena, classificação de origem
@@ -59,6 +63,7 @@ export interface UsoMaterialCena {
 export interface AlvoMaterialElemento {
   entityId: string;
   materialId: string;
+  sceneMaterialId?: string;
   origem: OrigemMaterialElemento;
   slotId?: SlotId;
 }
@@ -288,7 +293,9 @@ export function resolverSlotInstancia(
     for (const [slot, sob] of Object.entries(furn.sobreposicoes ?? {})) {
       if (sob.tipo === 'ref' && sob.materialId === baseMat && SLOT_RE.test(slot)) return slot;
     }
-    const idx = asset.materials.findIndex((fm, i) => fm.name === baseMat || slotDeBloco(asset, i) === baseMat);
+    const idx = asset.materials.findIndex(
+      (fm, i) => fm.id === baseMat || fm.name === baseMat || slotDeBloco(asset, i) === baseMat,
+    );
     const slot = slotDeBloco(asset, idx >= 0 ? idx : 0);
     return SLOT_RE.test(slot) ? slot : undefined;
   }

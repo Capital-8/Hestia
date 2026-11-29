@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import type { RenderSavedView } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
 import type { RenderScenesStripMode } from '../../../editor/renderView.ts';
@@ -22,7 +22,7 @@ export interface RenderPanelScenesProps {
  * Aba compacta "Cenas e Vídeo" na lateral do Render.
  * A faixa completa com miniaturas/timeline fica encaixada embaixo do palco (`<CenasLista />`).
  */
-export function ScenesPanelSection(props?: RenderPanelScenesProps): ReactElement {
+export const ScenesPanelSection = memo(function ScenesPanelSection(props?: RenderPanelScenesProps): ReactElement {
   const { t } = useT();
   const cenas = props?.cenas ?? [];
   const stripOpen = props?.stripOpen ?? true;
@@ -125,4 +125,4 @@ export function ScenesPanelSection(props?: RenderPanelScenesProps): ReactElement
       </div>
     </div>
   );
-}
+});

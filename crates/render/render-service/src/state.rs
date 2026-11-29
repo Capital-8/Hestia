@@ -22,8 +22,8 @@ use render_core::cache::MeshCache;
 use render_core::delta::{apply_delta_atomic_with_warnings, DeltaError};
 use render_core::limits::{Backend, Limits};
 use render_core::scene::{
-    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneLight, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot,
-    SceneTexture, SceneUnits, Terrain, Visibility,
+    DeltaOp, MaterialOverride, MeshArrays, SceneAxes, SceneDelta, SceneEntity, SceneHash, SceneMaterial, SceneMesh, SceneMirror, SceneSnapshot, SceneTexture,
+    SceneUnits, Terrain, Visibility,
 };
 use render_core::validate::{validate_mesh_binary, validate_snapshot, verify_mesh_hash, Issue, IssueCode, SceneWarning, TexturePolicy};
 use render_core::Camera;
@@ -131,7 +131,6 @@ struct SnapshotMeta {
     units: SceneUnits,
     axes: SceneAxes,
     scene_hash: SceneHash,
-    lights: Vec<SceneLight>,
 }
 
 /// Estado da cena aplicada no processo.
@@ -297,7 +296,7 @@ impl SceneState {
             entities: self.mirror.entities.values().map(|entity| self.hydrated(entity)).collect(),
             materials: self.mirror.materials.values().cloned().collect(),
             textures: self.mirror.textures.values().cloned().collect(),
-            lights: meta.lights.clone(),
+            lights: self.mirror.lights.values().cloned().collect(),
             camera: self.camera?,
             terrain: self.terrain.clone().unwrap_or_default(),
             visibility: self.visibility.clone().unwrap_or_default(),
@@ -581,7 +580,6 @@ impl SceneState {
             units: snapshot.units.clone(),
             axes: snapshot.axes.clone(),
             scene_hash: snapshot.scene_hash.clone(),
-            lights: snapshot.lights.clone(),
         });
         let mut refs: BTreeMap<String, u32> = BTreeMap::new();
         for entity in &snapshot.entities {
@@ -786,5 +784,269 @@ mod live_material_tests {
         assert_eq!(state.revision(), 3);
         assert_eq!(state.material_revision(), 1);
         assert_eq!(state.mirror().materials.get("mat_tinta").map(|m| m.color.as_str()), Some("#ff0000"));
+    }
+}
+
+#[cfg(test)]
+mod binary_incremental_tests {
+    use super::*;
+    use render_core::hash::mesh_hash;
+    use render_core::scene::{MeshGroup, MeshParts, SceneAxes, SceneHash, SceneUnits, Terrain, Visibility};
+    use render_protocol::blob::{blake3_hex, BlobHeader, BlobKind, FLAG_LAST_CHUNK, HEADER_VERSION};
+    use render_protocol::Message;
+
+    use crate::scene_channel::SceneChannel;
+
+    fn pack_aligned_f32(blob: &mut Vec<u8>, data: &[f32]) -> u64 {
+        while !blob.len().is_multiple_of(16) {
+            blob.push(0);
+        }
+        let off = blob.len() as u64;
+        for v in data {
+            blob.extend_from_slice(&v.to_le_bytes());
+        }
+        off
+    }
+
+    fn pack_aligned_u32(blob: &mut Vec<u8>, data: &[u32]) -> u64 {
+        while !blob.len().is_multiple_of(16) {
+            blob.push(0);
+        }
+        let off = blob.len() as u64;
+        for v in data {
+            blob.extend_from_slice(&v.to_le_bytes());
+        }
+        off
+    }
+
+    fn tri_hash(pos: &[f32], idx: &[u32]) -> String {
+        mesh_hash(&MeshParts {
+            vertex_count: (pos.len() / 3) as u32,
+            index_count: idx.len() as u32,
+            positions: pos,
+            normals: &[],
+            uvs: &[],
+            indices: idx,
+            groups: &[MeshGroup {
+                start: 0,
+                count: idx.len() as u32,
+                material_id: None,
+            }],
+        })
+    }
+
+    fn wrap_hsr1(seq: u32, blob_id: u32, payload: &[u8]) -> Vec<u8> {
+        let header = BlobHeader {
+            version: HEADER_VERSION,
+            kind: BlobKind::Scene,
+            flags: FLAG_LAST_CHUNK,
+            seq,
+            blob_id,
+            chunk_index: 0,
+            chunk_count: 1,
+            payload_len: payload.len() as u32,
+        }
+        .encode();
+        let mut frame = Vec::with_capacity(header.len() + payload.len());
+        frame.extend_from_slice(&header);
+        frame.extend_from_slice(payload);
+        frame
+    }
+
+    #[test]
+    fn multi_mesh_binary_blob_and_shared_incremental_delta_work_end_to_end() {
+        let mut channel = SceneChannel::desktop();
+        let mut state = SceneState::default();
+
+        let p1 = vec![0.0_f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let i1 = vec![0_u32, 1, 2];
+        let h1 = tri_hash(&p1, &i1);
+
+        let p2 = vec![0.0_f32, 0.0, 1.0, 2.0, 0.0, 1.0, 0.0, 2.0, 1.0];
+        let i2 = vec![0_u32, 1, 2];
+        let h2 = tri_hash(&p2, &i2);
+
+        let mut blob = Vec::new();
+        let o1_p = pack_aligned_f32(&mut blob, &p1);
+        let o1_i = pack_aligned_u32(&mut blob, &i1);
+        let o2_p = pack_aligned_f32(&mut blob, &p2);
+        let o2_i = pack_aligned_u32(&mut blob, &i2);
+        while !blob.len().is_multiple_of(16) {
+            blob.push(0);
+        }
+        let blob_hash = format!("blake3:{}", blake3_hex(&blob));
+
+        let snap_msg: Message = serde_json::from_value(serde_json::json!({
+            "t": "scene.snapshot",
+            "seq": 2,
+            "snapshot": {
+                "contract": "render-scene/1.2",
+                "projectId": "proj-bin",
+                "projectName": "Projeto Binario",
+                "revision": 1,
+                "units": SceneUnits::default(),
+                "axes": SceneAxes::default(),
+                "sceneHash": SceneHash::sha256("0".repeat(64)),
+                "entities": [
+                    {
+                        "id": "e1",
+                        "kind": "wall",
+                        "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+                        "visible": true,
+                        "mesh": {
+                            "vertexCount": 3,
+                            "indexCount": 3,
+                            "positions": [],
+                            "indices": [],
+                            "groups": [{ "start": 0, "count": 3, "materialId": null }],
+                            "hash": h1,
+                            "binary": {
+                                "blobId": 1,
+                                "byteLength": blob.len(),
+                                "layout": {
+                                    "positions": { "offset": o1_p, "type": "f32x3" },
+                                    "indices": { "offset": o1_i, "type": "u32" }
+                                }
+                            }
+                        }
+                    },
+                    {
+                        "id": "e2",
+                        "kind": "wall",
+                        "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 5,0,0,1],
+                        "visible": true,
+                        "mesh": {
+                            "vertexCount": 3,
+                            "indexCount": 3,
+                            "positions": [],
+                            "indices": [],
+                            "groups": [{ "start": 0, "count": 3, "materialId": null }],
+                            "hash": h1,
+                            "shared": true
+                        }
+                    },
+                    {
+                        "id": "e3",
+                        "kind": "slab",
+                        "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+                        "visible": true,
+                        "mesh": {
+                            "vertexCount": 3,
+                            "indexCount": 3,
+                            "positions": [],
+                            "indices": [],
+                            "groups": [{ "start": 0, "count": 3, "materialId": null }],
+                            "hash": h2,
+                            "binary": {
+                                "blobId": 1,
+                                "byteLength": blob.len(),
+                                "layout": {
+                                    "positions": { "offset": o2_p, "type": "f32x3" },
+                                    "indices": { "offset": o2_i, "type": "u32" }
+                                }
+                            }
+                        }
+                    }
+                ],
+                "materials": [],
+                "textures": [],
+                "camera": Camera::default(),
+                "terrain": Terrain::default(),
+                "visibility": Visibility::default(),
+                "overrides": BTreeMap::<String, MaterialOverride>::new()
+            },
+            "blobs": [{
+                "id": 1,
+                "kind": "mesh",
+                "byteLength": blob.len(),
+                "chunks": 1,
+                "hash": blob_hash
+            }]
+        }))
+        .expect("valid snapshot message");
+
+        let resp = channel.on_json(snap_msg, &mut state, 0).expect("json accepted");
+        assert_eq!(resp.awaiting_chunks, Some(1));
+        assert!(resp.ack.is_none());
+
+        let frame = wrap_hsr1(2, 1, &blob);
+        let resp = channel.on_binary(&frame, &mut state).expect("binary accepted");
+        assert_eq!(resp.ack, Some(2));
+        assert_eq!(state.revision(), 1);
+        let hydrated = state.render_snapshot().expect("snapshot ready");
+        assert_eq!(hydrated.entities.len(), 3);
+        assert!(hydrated.entities.iter().all(|e| !e.mesh.as_ref().unwrap().positions.is_empty()));
+
+        // Delta incremental usando `mesh.shared` para e4 (reaproveita h1 sem blob) + light.add.
+        let delta_msg: Message = serde_json::from_value(serde_json::json!({
+            "t": "scene.delta",
+            "seq": 3,
+            "delta": {
+                "baseRevision": 1,
+                "revision": 2,
+                "ops": [
+                    {
+                        "op": "entity.add",
+                        "entity": {
+                            "id": "e4",
+                            "kind": "wall",
+                            "transform": [1,0,0,0, 0,1,0,0, 0,0,1,0, 10,0,0,1],
+                            "visible": true,
+                            "mesh": {
+                                "vertexCount": 3,
+                                "indexCount": 3,
+                                "positions": [],
+                                "indices": [],
+                                "groups": [{ "start": 0, "count": 3, "materialId": null }],
+                                "hash": h1,
+                                "shared": true
+                            }
+                        }
+                    },
+                    {
+                        "op": "light.add",
+                        "light": {
+                            "id": "lum-1",
+                            "kind": "point",
+                            "position": [1.0, 1.0, 2.5],
+                            "color": "#fff5e4",
+                            "intensity": 64.0,
+                            "unit": "cd"
+                        }
+                    }
+                ]
+            }
+        }))
+        .expect("valid delta");
+        let resp = channel.on_json(delta_msg, &mut state, 10).expect("delta applied");
+        assert_eq!(resp.ack, Some(3));
+        assert_eq!(state.revision(), 2);
+        let hydrated2 = state.render_snapshot().expect("hydrated after delta");
+        assert_eq!(hydrated2.entities.len(), 4);
+        assert_eq!(hydrated2.lights.len(), 1);
+        assert_eq!(hydrated2.lights[0].id, "lum-1");
+
+        // Blob corrompido gera resync BlobHash e preserva a cena anterior (revisão 2).
+        let bad_snap: Message = serde_json::from_value(serde_json::json!({
+            "t": "scene.snapshot",
+            "seq": 4,
+            "snapshot": hydrated2,
+            "blobs": [{
+                "id": 1,
+                "kind": "mesh",
+                "byteLength": blob.len(),
+                "chunks": 1,
+                "hash": blob_hash
+            }]
+        }))
+        .expect("snap msg");
+        let _ = channel.on_json(bad_snap, &mut state, 20).expect("awaiting");
+        let mut corrupt_blob = blob.clone();
+        corrupt_blob[0] ^= 0xFF;
+        let bad_frame = wrap_hsr1(4, 1, &corrupt_blob);
+        let resp = channel.on_binary(&bad_frame, &mut state).expect("resync instead of panic");
+        assert_eq!(resp.resync, Some(ResyncReason::BlobHash));
+        assert_eq!(state.revision(), 2);
+        assert_eq!(state.render_snapshot().expect("scene kept").entities.len(), 4);
     }
 }

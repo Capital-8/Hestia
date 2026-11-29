@@ -61,7 +61,7 @@ import type { RenderStagePrevia, RenderStageSessao } from '../../ui/render/Rende
 import { codificarVideoMp4Host, gravarCacheEsferaHost, lerCacheEsferaHost, portaRenderDoDesktop } from '../portaTauri.ts';
 import { IndicePickCena, pontoSobPonteiro } from '../camera/pick.ts';
 import { FilaEsferasMaterial } from '../materiais/filaEsferas.ts';
-import { converterMaterialParaScene, prepararTexturasDeMaterial } from '../materiais/paraSceneMaterial.ts';
+import { expandirMateriaisParaScene, prepararTexturasDeMaterial } from '../materiais/paraSceneMaterial.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
 import { esquecerUltimoQuadro } from '../present/controlador.ts';
@@ -87,6 +87,7 @@ export type { JanelaEventos, OpcoesIntegracao } from './sessaoViewTipos.ts';
 export interface PickMaterialResultado {
   entityId: string;
   materialId: string | null;
+  rawMaterialId?: string | null;
   origem: OrigemMaterialElemento;
   resolved: string | null;
 }
@@ -123,6 +124,7 @@ export class IntegracaoRenderView {
   private readonly limitadorPrevia: LimitadorDeEnvio<RenderDeepPartial<ProjectRender>>;
   /** G-materiais-vivo: edição de material limitada a ~10 Hz sem remontar geometria. */
   private readonly limitadorMaterial: LimitadorDeEnvio<Material>;
+  private readonly alvosMateriaisAoVivo = new Map<string, Set<string>>();
   private readonly indicePick = new IndicePickCena();
   private readonly esferas: FilaEsferasMaterial;
   private readonly intervaloCenaMs: number;
@@ -427,8 +429,18 @@ export class IntegracaoRenderView {
    * G-materiais-vivo: envia alteração de material em-linha (~10 Hz no arraste; imediato ao soltar)
    * sem mexer em geometria/BVH nem gerar passo extra de undo enquanto arrasta.
    */
-  atualizarMaterialAoVivo(material: Material, imediato = false): void {
+  atualizarMaterialAoVivo(material: Material, imediato = false, alvosSceneIds?: readonly string[]): void {
     if (!this.store) return;
+    if (alvosSceneIds && alvosSceneIds.length > 0) {
+      let set = this.alvosMateriaisAoVivo.get(material.id);
+      if (!set) {
+        set = new Set<string>();
+        this.alvosMateriaisAoVivo.set(material.id, set);
+      }
+      for (const id of alvosSceneIds) {
+        if (id) set.add(id);
+      }
+    }
     if (imediato) {
       this.limitadorMaterial.descartar();
       this.enviarMateriaisRapido([material]);
@@ -450,6 +462,7 @@ export class IntegracaoRenderView {
     const clampedY = Math.min(1, Math.max(0, ny));
     const res = await store.escolherNoPalco(clampedX, clampedY);
     let entityId = res?.entityId ?? null;
+    let rawMaterialId = res?.rawMaterialId ?? res?.materialId ?? null;
     let materialId = res?.materialId ?? null;
     if (!entityId) {
       const cena = store.cenaAtual();
@@ -465,17 +478,19 @@ export class IntegracaoRenderView {
       if (hit) {
         entityId = hit.entidadeId;
         const ent = cena?.entities.find((e) => e.id === entityId);
-        materialId = ent?.mesh?.groups?.[0]?.materialId ?? null;
+        rawMaterialId = ent?.mesh?.groups?.[0]?.materialId ?? ent?.materialIds?.[0] ?? null;
+        materialId = rawMaterialId;
       }
     }
     if (!entityId) return null;
     const baseEntity = baseEntityIdDe(entityId);
     const projeto = editor.project;
-    const origem = classificarOrigemEntidade(projeto, baseEntity);
-    const resolved = materialId ? (resolverSlotInstancia(projeto, baseEntity, materialId) ?? null) : null;
+    const origem = res?.origem ?? classificarOrigemEntidade(projeto, baseEntity);
+    const resolved = res?.slotId ?? (materialId ? (resolverSlotInstancia(projeto, baseEntity, materialId) ?? null) : null);
     return {
       entityId: baseEntity,
       materialId,
+      rawMaterialId,
       origem,
       resolved,
     };
@@ -490,23 +505,26 @@ export class IntegracaoRenderView {
     const store = this.store;
     if (!store || materiais.length === 0) return;
     const projeto = editor.project;
-    const cenaMats: SceneMaterial[] = [];
+    const cenaAtual = store.cenaAtual();
+    const cenaMats = new Map<string, SceneMaterial>();
     const texMap = new Map<string, SceneTexture>();
     const desktop = this.perfil === 'desktop';
     for (const mat of materiais) {
-      const converted = converterMaterialParaScene(projeto, mat, { desktop });
-      if (!converted) continue;
-      cenaMats.push(converted.material);
-      for (const tex of converted.textures) texMap.set(tex.id, tex);
+      const idsAlvo = this.alvosMateriaisAoVivo.get(mat.id);
+      const batch = expandirMateriaisParaScene(projeto, mat, cenaAtual, { desktop, idsAlvo });
+      if (!batch) continue;
+      for (const sm of batch.materials) cenaMats.set(sm.id, sm);
+      for (const tex of batch.textures) texMap.set(tex.id, tex);
     }
-    if (cenaMats.length === 0) return;
+    const matList = [...cenaMats.values()];
+    if (matList.length === 0) return;
     const texList = [...texMap.values()];
     store.atualizarMateriaisRapido(
-      cenaMats as unknown as Array<Record<string, unknown>>,
+      matList as unknown as Array<Record<string, unknown>>,
       texList as unknown as Array<Record<string, unknown>>,
     );
     if (desktop && texList.length > 0) {
-      void prepararTexturasDeMaterial(projeto, cenaMats, texList, (mReady, tReady) => {
+      void prepararTexturasDeMaterial(projeto, matList, texList, (mReady, tReady) => {
         if (!this.aberto || this.store !== store) return;
         store.atualizarMateriaisRapido(
           mReady as unknown as Array<Record<string, unknown>>,

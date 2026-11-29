@@ -3,11 +3,13 @@ import {
   DEFAULT_MATERIALS,
   ProjectStore,
   comandosAplicarMaterialNoElemento,
+  comandosEditarMaterialNaInstancia,
   comandosTornarMaterialUnico,
   createEmptyProject,
   hashCacheEsferaMaterial,
   listarMateriaisNaCena,
   normalizarMaterial,
+  resolverSlotInstancia,
   slotDeBloco,
   slotDeComponente,
   type Component,
@@ -255,5 +257,79 @@ describe('materialUso (G-materiais-vivo)', () => {
     expect(base.aparencia?.normalEscala).toBeUndefined();
     expect(base.aparencia?.ior).toBeUndefined();
     expect(base.aparencia?.emissivo).toBeUndefined();
+  });
+
+  it('resolverSlotInstancia casa fm.id de bloco e comandosEditarMaterialNaInstancia edita só a instância', () => {
+    const p = createEmptyProject('Edição por Instância');
+    const levelId = Object.keys(p.levels)[0] ?? 'lv_0';
+    const asset = assetBloco();
+    p.furniture = { assets: { [asset.id]: asset } };
+    p.elements.f1 = bloco('f1', 1, asset.id, levelId);
+    p.elements.f2 = bloco('f2', 2, asset.id, levelId);
+    p.elements.c1 = componente('c1', 3, levelId);
+    p.elements.c2 = componente('c2', 4, levelId);
+
+    // Pick pelo id do material do asset (`fm_tampo`) resolve o mesmo slot do asset
+    const slotF = resolverSlotInstancia(p, 'f1#0', 'fm_tampo');
+    expect(slotF).toBe(slotDeBloco(asset, 0));
+
+    const store = new ProjectStore(p);
+    const baseBloco = normalizarMaterial({
+      id: 'fm_tampo',
+      name: 'Tampo Carvalho',
+      color: '#b48a5a',
+      hatch: 'none',
+      gloss: 0.9,
+      opacity: 1,
+      cost: 0,
+      unit: 'm2',
+    });
+    const res1 = comandosEditarMaterialNaInstancia(
+      store.project,
+      { entityId: 'f1#0', materialId: 'fm_tampo', origem: 'bloco', slotId: slotF },
+      { ...baseBloco, color: '#224466' },
+      baseBloco,
+    );
+    expect(res1.commands.length).toBe(2);
+    store.exec({ type: 'batch', commands: res1.commands }, 'editBlock1');
+
+    const f1 = store.project.elements.f1 as Furniture;
+    const f2 = store.project.elements.f2 as Furniture;
+    expect(f1.sobreposicoes?.[slotF!]).toEqual({ tipo: 'ref', materialId: res1.material.id });
+    expect(f2.sobreposicoes).toBeUndefined();
+    expect(store.project.furniture?.assets[asset.id]?.materials[0]?.color).toBe('#b48a5a');
+
+    // Segunda edição na mesma instância reutiliza o mesmo material único sem criar duplicata
+    const res2 = comandosEditarMaterialNaInstancia(
+      store.project,
+      { entityId: 'f1', materialId: res1.material.id, origem: 'bloco', slotId: slotF },
+      { ...res1.material, color: '#883322' },
+    );
+    expect(res2.commands.length).toBe(1);
+    expect(res2.material.id).toBe(res1.material.id);
+
+    // Componente da biblioteca também edita só a instância clicada (c1, sem afetar c2)
+    const slotC = resolverSlotInstancia(store.project, 'c1', 'comp_carvalho');
+    const resComp = comandosEditarMaterialNaInstancia(
+      store.project,
+      { entityId: 'c1', materialId: 'comp_carvalho', origem: 'componente', slotId: slotC },
+      normalizarMaterial({
+        id: 'comp_carvalho',
+        name: 'Carvalho Componente',
+        color: '#112233',
+        hatch: 'none',
+        gloss: 0.4,
+        opacity: 1,
+        cost: 0,
+        unit: 'm2',
+      }),
+    );
+    store.exec({ type: 'batch', commands: resComp.commands }, 'editComp1');
+    expect((store.project.elements.c1 as Component).sobreposicoes?.[slotC!]).toEqual({
+      tipo: 'ref',
+      materialId: resComp.material.id,
+    });
+    expect((store.project.elements.c2 as Component).sobreposicoes).toBeUndefined();
+    expect(store.project.materials.comp_carvalho).toBeUndefined();
   });
 });

@@ -25,6 +25,7 @@ import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
 import { avisarSobreposicao, glossDoContrato, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 import { blocoVisivel, type EstadoDaVista } from '../render/integracao/sceneVisibilidade.ts';
 import { luzesDaCena, type AvisoDeLuz } from './luzesDaCena.ts';
+import { assinaturaContribsEntidade, type CacheExtracaoCena, type ContribExtracao } from './cacheExtracaoCena.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -79,22 +80,21 @@ interface Acumulado {
  * blocos vem do modelo, `sceneBlocos.ts`) e a caixa de picking das cortinas (`semRealce`; vale a geometria das instâncias).
  * Matriz com determinante negativo (pai espelhado) inverte o enrolamento dos triângulos: a posição já está no mundo.
  */
-export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: string) => string | null = () => null, materialIdsValidos?: ReadonlySet<string>): Map<string, SceneMesh> {
+export function extractElementMeshes(
+  root: THREE.Object3D,
+  materialIdOf: (id: string) => string | null = () => null,
+  materialIdsValidos?: ReadonlySet<string>,
+  cache?: CacheExtracaoCena,
+): Map<string, SceneMesh> {
   root.updateMatrixWorld(true);
-  // `segs`: um trecho de índices por material (cada malha do lote 3D traz `userData.materialId`), na ordem em que aparecem.
-  const acc = new Map<string, Acumulado>();
   const v = new THREE.Vector3();
   const instancia = new THREE.Matrix4();
-  const mundo = new THREE.Matrix4();
 
-  /** Acrescenta `quantos` índices da geometria (a partir de `desde`) ao elemento `id`, no mundo por `m`. */
-  const adicionar = (id: string, chaveMat: string, origem: string, mesh: THREE.Mesh, m: THREE.Matrix4, desde: number, quantos: number): void => {
+  const adicionar = (a: Acumulado, chaveMat: string, origem: string, mesh: THREE.Mesh, m: THREE.Matrix4, desde: number, quantos: number): void => {
     const pos = mesh.geometry.getAttribute('position');
     const index = mesh.geometry.index;
     // W74: a UV própria da malha de família acompanha a geometria; malhas sem UV mantêm o caminho planar.
     const uv = mesh.geometry.getAttribute('uv');
-    let a = acc.get(id);
-    if (!a) { a = { pos: [], uvs: [], temUv: true, remap: new Map(), segs: new Map() }; acc.set(id, a); }
     a.temUv &&= uv !== undefined;
     let seg = a.segs.get(chaveMat);
     if (!seg) { seg = []; a.segs.set(chaveMat, seg); }
@@ -102,13 +102,13 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
     const destino = (i: number): number => {
       const vi = index ? index.getX(i) : i;
       const key = `${origem}:${vi}`;
-      let to = a!.remap.get(key);
+      let to = a.remap.get(key);
       if (to === undefined) {
         v.fromBufferAttribute(pos, vi).applyMatrix4(m);
-        to = a!.pos.length / 3;
-        a!.pos.push(v.x, v.y, v.z);
-        a!.uvs.push(uv ? uv.getX(vi) : 0, uv ? uv.getY(vi) : 0);
-        a!.remap.set(key, to);
+        to = a.pos.length / 3;
+        a.pos.push(v.x, v.y, v.z);
+        a.uvs.push(uv ? uv.getX(vi) : 0, uv ? uv.getY(vi) : 0);
+        a.remap.set(key, to);
       }
       return to;
     };
@@ -140,6 +140,13 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
     return materialIdOf(id);
   };
 
+  const contribsPorId = new Map<string, ContribExtracao[]>();
+  const registrar = (id: string, chaveMat: string, origem: string, mesh: THREE.Mesh, matrix: THREE.Matrix4, desde: number, quantos: number): void => {
+    let lista = contribsPorId.get(id);
+    if (!lista) { lista = []; contribsPorId.set(id, lista); }
+    lista.push({ chaveMat, materialGrupo: materialDoGrupo(chaveMat, id), origem, mesh, matrix, desde, quantos });
+  };
+
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || o.userData.ghost || o.userData.moveisPick || o.userData.semRealce || !mesh.geometry.getAttribute('position')) return;
@@ -151,25 +158,40 @@ export function extractElementMeshes(root: THREE.Object3D, materialIdOf: (id: st
       const im = mesh as THREE.InstancedMesh;
       for (let k = 0; k < Math.min(im.count, donos.length); k++) {
         im.getMatrixAt(k, instancia);
-        mundo.multiplyMatrices(mesh.matrixWorld, instancia);
-        adicionar(donos[k]!, matDaMalha, `${o.id}:${k}`, mesh, mundo, 0, total);
+        const mundo = new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, instancia);
+        registrar(donos[k]!, matDaMalha, `${o.id}:${k}`, mesh, mundo, 0, total);
       }
     } else if (typeof mesh.userData.donoCortina === 'string') {
-      adicionar(mesh.userData.donoCortina as string, matDaMalha, `${o.id}`, mesh, mesh.matrixWorld, 0, total);
+      registrar(mesh.userData.donoCortina as string, matDaMalha, `${o.id}`, mesh, mesh.matrixWorld, 0, total);
     } else if (ranges) {
-      for (const r of ranges) adicionar(r.id, matDaMalha, `${o.id}`, mesh, mesh.matrixWorld, r.start, r.count);
+      for (const r of ranges) registrar(r.id, matDaMalha, `${o.id}`, mesh, mesh.matrixWorld, r.start, r.count);
     }
   });
+
   const out = new Map<string, SceneMesh>();
-  for (const [id, a] of acc) {
+  const ativos = new Set<string>();
+  for (const [id, contribs] of contribsPorId) {
+    ativos.add(id);
+    const matPrincipal = materialIdOf(id);
+    const chave = cache ? assinaturaContribsEntidade(matPrincipal, contribs) : '';
+    const emCache = cache ? cache.obter(id, chave) : null;
+    if (emCache) {
+      out.set(id, emCache);
+      continue;
+    }
+    const a: Acumulado = { pos: [], uvs: [], temUv: true, remap: new Map(), segs: new Map() };
+    for (const c of contribs) adicionar(a, c.chaveMat, c.origem, c.mesh, c.matrix, c.desde, c.quantos);
     const idx: number[] = [];
     const grupos: Array<{ start: number; count: number; materialId: string | null }> = [];
-    for (const [chave, seg] of a.segs) {
-      grupos.push({ start: idx.length, count: seg.length, materialId: materialDoGrupo(chave, id) });
+    for (const [chaveMat, seg] of a.segs) {
+      grupos.push({ start: idx.length, count: seg.length, materialId: materialDoGrupo(chaveMat, id) });
       for (const t of seg) idx.push(t);
     }
-    out.set(id, malhaDoContrato(a.pos, idx, materialIdOf(id), grupos, a.temUv ? a.uvs : undefined));
+    const built = malhaDoContrato(a.pos, idx, matPrincipal, grupos, a.temUv ? a.uvs : undefined);
+    if (cache) cache.definir(id, chave, built);
+    out.set(id, built);
   }
+  cache?.podar(ativos);
   return out;
 }
 
@@ -265,6 +287,7 @@ export function buildSceneContent(
   blocos: OpcoesBlocos | false = {},
   sobreposicoes: OpcoesSobreposicoes = {},
   visibilidade?: EstadoDaVista,
+  cacheExtracao?: CacheExtracaoCena,
 ): SceneContentComLuzes {
   const materialPrincipal = new Map<string, string | null>();
   for (const el of Object.values(project.elements)) {
@@ -275,7 +298,9 @@ export function buildSceneContent(
   // estão em `project.materials`: sem eles no conjunto válido o grupo cairia no material principal (null). O `SceneMaterial`
   // de cada um é sintetizado abaixo, uma vez por id, no mesmo formato dos materiais do projeto.
   const materiaisValidos = new Set([...Object.keys(project.materials), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
-  const meshes = root ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos) : new Map<string, SceneMesh>();
+  const meshes = root
+    ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
+    : new Map<string, SceneMesh>();
   const sceneTextures = new Map<string, SceneTexture>();
   const materiais = new Map<string, SceneMaterial>();
   // B3.6 liga as procedurais por padrão; `false` é o caminho de compatibilidade (mesma saída da B2).

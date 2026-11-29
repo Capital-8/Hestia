@@ -120,6 +120,7 @@ pub fn run() {
             optional_components::optional_components_list,
             optional_components::optional_component_status,
             optional_components::optional_component_install,
+            optional_components::optional_component_install_from_file,
             optional_components::optional_component_cancel,
             optional_components::optional_component_remove,
             oidn_component::oidn_component_status,

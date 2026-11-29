@@ -9,8 +9,7 @@
  * Nenhum estilo inline: toda a folha é `renderView.css` (classes `rv-*`/`rp-*`; tokens do app).
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
-import type { RenderCamera } from '@hestia/plugin-api';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import {
   RENDER_DESKTOP_LIMITS,
   localizacaoNaoDefinida,
@@ -20,8 +19,7 @@ import {
   type RenderDeepPartial,
 } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
-import { t as translate, useI18n, useT } from '../../editor/i18n.ts';
-import { capturarMiniaturaDaPrevia } from '../../editor/miniaturaCena.ts';
+import { useI18n, useT } from '../../editor/i18n.ts';
 import { useOptionalComponents } from '../../editor/optionalComponents.ts';
 import { useUi } from '../../editor/state.ts';
 import {
@@ -35,11 +33,9 @@ import {
 import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
 import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
 import { cameraInicial } from '../../render/camera/orbit.ts';
-import { cameraDaVista, salvarVista } from '../../render/camera/vistas.ts';
 import { statusFfmpegHost } from '../../render/portaTauri.ts';
-import { interpolarTransicaoCamera } from '../../render/video/interpolacao.ts';
 import { RenderCenasDock, montarPanelScenesProps } from './RenderCenasDock.tsx';
-import { RenderStage, type RenderStageAcoes, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
+import { RenderStage, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
 import { RenderPanel, type RenderPanelLuminarias, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
 import { agruparLuminarias } from './panel/luminarias.ts';
@@ -47,14 +43,7 @@ import { aplicarLuzDaInstancia } from '../componentFotometria.ts';
 import type { RenderPanelCapabilities } from './panel/OutputSection.tsx';
 import { GaleriaRender } from './galeria/GaleriaRender.tsx';
 import { resetarSecaoRender, useRenderViewAtalhos, useRenderViewMaterials } from './useRenderViewMaterials.ts';
-import {
-  aplicarPatchCeu,
-  atalhoDoTipo,
-  formatarValorCeu,
-  GestoCeu,
-  type AcoesCeuPalco,
-  type TipoCeu,
-} from '../../render/camera/atalhosCeu.ts';
+import { useRenderViewCenasCeu } from './useRenderViewCenasCeu.ts';
 import './renderView.css';
 
 /** O que a composição aceita de fora (teste/override); em produção a integração fornece tudo. */
@@ -91,17 +80,18 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const refreshOptionalComponents = useOptionalComponents((st) => st.refresh);
   const [systemFfmpeg, setSystemFfmpeg] = useState(false);
   const [transicaoSuave, setTransicaoSuave] = useState(true);
-  const animTransicao = useRef<number | null>(null);
   const galeriaAberta = galeria ?? s.gallery;
 
   const integracao = useMemo(() => integracaoRenderView(), []);
   const render = useMemo(() => renderOf(projeto), [projeto]);
   const somenteLeitura = renderBlockStatus(projeto) === 'newer';
+  const activeTab = s.panel.activeTab ?? 'quality';
   const { handlePickPixel, handleDropMaterial, panelMaterials } = useRenderViewMaterials({
     integracao,
     projeto,
     lang,
     s,
+    materialsTabAtiva: activeTab === 'materials',
     somenteLeitura,
   });
 
@@ -121,13 +111,6 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     return () => {
       cancelado = true;
     };
-  }, []);
-
-  useEffect(() => () => {
-    if (animTransicao.current !== null && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(animTransicao.current);
-      animTransicao.current = null;
-    }
   }, []);
 
   const ffmpegAvailable = ffmpegInstalled || systemFfmpeg;
@@ -209,108 +192,21 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     canvas: t('rv_aria_canvas'),
   };
 
-  const onProject = (patch: RenderDeepPartial<ProjectRender>, label: string): void => {
+  const onProject = useCallback((patch: RenderDeepPartial<ProjectRender>, label: string): void => {
     editor.store.exec({ type: 'setRender', patch }, label);
     integracao.atualizarSettings();
-  };
-  // W34: prévia contínua do deslizador — mesmo patch do commit, mas só na sessão (sem undo).
-  const onPreview = (patch: RenderDeepPartial<ProjectRender>): void => {
+  }, [integracao]);
+  const onPreview = useCallback((patch: RenderDeepPartial<ProjectRender>): void => {
     integracao.previaSettings(patch);
-  };
+  }, [integracao]);
 
-  // W28-C3b + G-video: vistas da câmera. Ctrl+1…9 grava no bloco do projeto (fora do contrato do fio),
-  // captura miniatura da prévia e 1…9 devolve a pose; a transição suave interpola câmera via SLERP.
-  const salvarVistaSlot = (slot: number): void => {
-    if (renderBlockStatus(editor.project) === 'newer') return;
-    const camera = (sessaoEfetiva ?? SESSAO_PENDENTE).cameraAtual();
-    const render = renderOf(editor.project);
-    const thumb = capturarMiniaturaDaPrevia();
-    const views = salvarVista(render.views, slot, camera, {
-      atmosphere: render.atmosphere,
-      savedAt: new Date().toISOString(),
-      ...(thumb ? { thumb } : {}),
-    });
-    editor.store.exec({ type: 'setRender', patch: { views } }, 'rv_view_save');
-    integracao.atualizarSettings();
-  };
-  const irParaCenaSuave = (destino: RenderCamera): void => {
-    const alvo = sessaoEfetiva ?? SESSAO_PENDENTE;
-    if (animTransicao.current !== null && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(animTransicao.current);
-      animTransicao.current = null;
-    }
-    if (!transicaoSuave || typeof requestAnimationFrame !== 'function' || typeof performance === 'undefined') {
-      alvo.definirCamera(destino);
-      return;
-    }
-    const origem = alvo.cameraAtual();
-    const inicio = performance.now();
-    const duracaoMs = 450;
-    const passo = (agora: number): void => {
-      const u = Math.min(1, (agora - inicio) / duracaoMs);
-      alvo.definirCamera(interpolarTransicaoCamera(origem, destino, u));
-      if (u < 1) {
-        animTransicao.current = requestAnimationFrame(passo);
-      } else {
-        animTransicao.current = null;
-      }
-    };
-    animTransicao.current = requestAnimationFrame(passo);
-  };
-  // Restaurar a cena aplica também o céu guardado (data, hora, nuvens…) além da câmera.
-  const lerVistaSlot = (slot: number): RenderCamera | null => {
-    const views = renderOf(editor.project).views;
-    const ceu = views?.find((vista) => vista.slot === slot)?.atmosphere;
-    if (ceu && renderBlockStatus(editor.project) !== 'newer') {
-      editor.store.exec({ type: 'setRender', patch: { atmosphere: ceu } }, 'rv_view_restore');
-      integracao.atualizarSettings();
-    }
-    return cameraDaVista(views, slot);
-  };
-  const acoesPalco: RenderStageAcoes = {
-    salvarVista: salvarVistaSlot,
-    lerVista: lerVistaSlot,
-    aoCancelarCaptura: () => acoes.cancelarCaptura?.(),
-    aoPararSalvar: () => acoes.pararSalvarCaptura?.(),
-    aoPausarVideo: () => acoes.pausarVideo?.(),
-    aoRetomarVideo: () => acoes.retomarVideo?.(),
-  };
-
-  // W16c: gesto de céu no palco. A base é lida do projeto no pointerdown; cada atualização passa
-  // pelo mesmo `setRender` do painel, dentro de uma transação com a sessão do gesto (≈30 Hz), então
-  // o gesto inteiro é um único passo de desfazer.
-  const gestoRef = useRef<GestoCeu | null>(null);
-  if (gestoRef.current === null) {
-    gestoRef.current = new GestoCeu({
-      estado: () => renderOf(editor.project).atmosphere,
-      aplicar: (patch, rotulo, sessao) => {
-        // Bloco de versão mais nova: o painel está em somente leitura, nada a gravar.
-        if (renderBlockStatus(editor.project) === 'newer') return;
-        aplicarPatchCeu(editor.store, patch, rotulo, sessao);
-        integracao.atualizarSettings();
-      },
-    });
-  }
-  const rotuloCeu = (tipo: TipoCeu, valor: number | string | null): string => {
-    const chave = atalhoDoTipo(tipo)?.rotulo;
-    if (!chave || valor === null) return '';
-    const lang = useI18n.getState().lang;
-    return translate(lang, chave, { valor: formatarValorCeu(tipo, valor, lang) });
-  };
-  const ceu: AcoesCeuPalco = {
-    iniciar: (tipo) => {
-      gestoRef.current!.iniciar(tipo);
-      return rotuloCeu(tipo, gestoRef.current!.valor());
-    },
-    ajustar: (tipo, px) => {
-      gestoRef.current!.ajustar(px);
-      return rotuloCeu(tipo, gestoRef.current!.valor());
-    },
-    encerrar: (_tipo, px) => {
-      gestoRef.current!.encerrar(px);
-    },
-  };
-  const onUi = (patch: Partial<RenderPanelUiState>): void => {
+  const { salvarVistaSlot, lerVistaSlot, irParaCenaSuave, acoesPalco, ceu } = useRenderViewCenasCeu({
+    integracao,
+    sessao: sessaoEfetiva ?? SESSAO_PENDENTE,
+    acoes,
+    transicaoSuave,
+  });
+  const onUi = useCallback((patch: Partial<RenderPanelUiState>): void => {
     if (patch.activeTab) definirAbaPainelRender(patch.activeTab);
     useRenderView.setState((cur) => ({
       panel: {
@@ -319,52 +215,75 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         openSections: patch.openSections ? [...patch.openSections] : cur.panel.openSections,
       },
     }));
-  };
-  const onSession = (patch: Partial<RenderPanelSession>): void => {
+  }, []);
+  const onSession = useCallback((patch: Partial<RenderPanelSession>): void => {
     useRenderView.setState((cur) => ({ panelSession: { ...cur.panelSession, ...patch } }));
     integracao.atualizarSettings();
-  };
-  const onResetSection = (section: RenderPanelResetSectionId): void => {
+  }, [integracao]);
+  const onResetSection = useCallback((section: RenderPanelResetSectionId): void => {
     resetarSecaoRender(section, integracao);
-  };
-  const onResetAll = (): void => {
+  }, [integracao]);
+  const onResetAll = useCallback((): void => {
     editor.store.exec({ type: 'resetRender' });
     useRenderView.setState({ panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 } });
     integracao.atualizarSettings();
-  };
+  }, [integracao]);
+  const onOpenOptionalComponents = useCallback(() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null }), []);
 
-  if (galeriaAberta) {
-    // W10c: galeria completa (grade da pasta de saída, abrir, excluir e comparar lado a lado).
-    return <GaleriaRender />;
-  }
-
-  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere, lens: render.lens, lighting: render.lighting, textures: render.textures, photo: render.photo, localizacaoNaoDefinida: localizacaoNaoDefinida(projeto) };
-  // W68: grupos de luminárias por tipo; o painel só recebe os ids e o chamador grava (W67).
-  const gruposLuminarias = agruparLuminarias(projeto);
-  const luminarias: RenderPanelLuminarias = {
-    grupos: gruposLuminarias,
-    onGrupoLuz: (ids, campo, valor) => {
+  const painelRender: RenderPanelRender = useMemo(() => ({
+    output: render.output,
+    quality: render.quality,
+    shadows: render.shadows,
+    ground: render.ground,
+    atmosphere: render.atmosphere,
+    lens: render.lens,
+    lighting: render.lighting,
+    textures: render.textures,
+    photo: render.photo,
+    localizacaoNaoDefinida: localizacaoNaoDefinida(projeto),
+  }), [render, projeto]);
+  const gruposLuminarias = useMemo(() => agruparLuminarias(projeto), [projeto]);
+  const onGrupoLuz = useCallback(
+    (ids: readonly string[], campo: Parameters<typeof aplicarLuzDaInstancia>[2], valor: Parameters<typeof aplicarLuzDaInstancia>[3]) => {
       aplicarLuzDaInstancia(editor.store, ids, campo, valor);
     },
-  };
-  const status = painelStatus ?? statusDoPainel(s.state, s.backend, mensagem);
-  const capabilities = painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true };
-  const ui: RenderPanelUiState = {
-    advanced: s.panel.advanced,
-    activeTab: s.panel.activeTab ?? 'quality',
-    openSections: s.panel.openSections,
-  };
-  const panelScenes = montarPanelScenesProps({
-    views: render.views,
-    stripOpen: s.scenesStripOpen,
-    stripMode: s.scenesStripMode,
-    readOnly: somenteLeitura,
-    videoBlocked: somenteLeitura || s.backend !== 'ready' || s.state === 'rendering-still',
-    ffmpegAvailable,
-    lerVistaSlot,
-    irParaCenaSuave,
-    salvarVistaSlot,
-  });
+    [],
+  );
+  const luminarias: RenderPanelLuminarias = useMemo(
+    () => ({ grupos: gruposLuminarias, onGrupoLuz }),
+    [gruposLuminarias, onGrupoLuz],
+  );
+  const status = useMemo(
+    () => painelStatus ?? statusDoPainel(s.state, s.backend, mensagem),
+    [painelStatus, s.state, s.backend, mensagem],
+  );
+  const capabilities = useMemo(
+    () => painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true },
+    [painelCapabilities],
+  );
+  const ui: RenderPanelUiState = useMemo(
+    () => ({ advanced: s.panel.advanced, activeTab, openSections: s.panel.openSections }),
+    [s.panel.advanced, activeTab, s.panel.openSections],
+  );
+  const videoBlocked = somenteLeitura || s.backend !== 'ready' || s.state === 'rendering-still';
+  const panelScenes = useMemo(
+    () => montarPanelScenesProps({
+      views: render.views,
+      stripOpen: s.scenesStripOpen,
+      stripMode: s.scenesStripMode,
+      readOnly: somenteLeitura,
+      videoBlocked,
+      ffmpegAvailable,
+      lerVistaSlot,
+      irParaCenaSuave,
+      salvarVistaSlot,
+    }),
+    [render.views, s.scenesStripOpen, s.scenesStripMode, somenteLeitura, videoBlocked, ffmpegAvailable, lerVistaSlot, irParaCenaSuave, salvarVistaSlot],
+  );
+
+  if (galeriaAberta) {
+    return <GaleriaRender />;
+  }
 
   const dicaModo = { livre: 'rv_hud_tip_livre', fly: 'rv_hud_tip_fly', caminhada: 'rv_hud_tip_caminhada', orbit: 'rv_hud_tip_orbit' } as const;
   const dicas = { contexto: t(dicaModo[s.navMode] ?? 'rv_hud_tip_orbit'), atalhos: t('rv_hud_shortcuts') };
@@ -451,7 +370,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         materials={panelMaterials}
         scenes={panelScenes}
         aiDenoiseInstalled={aiDenoiseInstalled}
-        onOpenOptionalComponents={() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null })}
+        onOpenOptionalComponents={onOpenOptionalComponents}
         onProject={onProject}
         onSession={onSession}
         onPreview={onPreview}

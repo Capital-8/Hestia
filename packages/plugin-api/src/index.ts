@@ -10,6 +10,7 @@ export * from './renderProtocolMessages.ts';
 export * from './renderProtocolShape.ts';
 export * from './renderProtocolCodec.ts';
 export * from './renderHash.ts';
+export * from './renderSceneBinary.ts';
 // 1.3: validação de luzes, emissivo e slots (espelho de render-core::validate; ver CONTRATO-CENA §3.6).
 export * from './renderSceneValidators.ts';
 export * from './transport.ts';

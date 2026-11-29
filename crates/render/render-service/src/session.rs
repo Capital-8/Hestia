@@ -1467,6 +1467,7 @@ fn dispatch_message(
                 hit: hit.hit,
                 entity_id: hit.entity_id,
                 material_id: hit.material_id,
+                raw_material_id: hit.raw_material_id,
                 origem: hit.origem,
                 slot_id: hit.slot_id,
             });
