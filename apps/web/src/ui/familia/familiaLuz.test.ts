@@ -153,7 +153,8 @@ describe('ferramenta Fonte de luz no editor de famílias', () => {
     expect(spot).toBeDefined();
     const dados = dadosAuxiliarLuz(luzDaFamilia(spot!), {}, 2);
     expect(dados).not.toBeNull();
-    expect(dados?.posicao).toEqual([0.045, 0.045, 0]);
+    // z = -10 mm do catálogo (W57: a lâmpada fica 10 mm abaixo do aro, fora do volume da peça).
+    expect(dados?.posicao).toEqual([0.045, 0.045, -0.01]);
     expect(dados?.direcao).toEqual({ x: 0, y: 0, z: -1 });
     expect(dados?.conesGraus).toEqual({ interno: 25, externo: 45 });
   });
