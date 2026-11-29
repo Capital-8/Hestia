@@ -134,8 +134,9 @@ describe('pecasParaCorte', () => {
 });
 
 describe('planoDeCorte: variantes de divisão e ordem', () => {
-  const chapa: ChapaParaCorte = { largura: 1000, altura: 1000, refilo: 0, veio: false, kerf: 0 };
-  const pecas = [p('a', 400, 300), p('b', 700, 300)];
+  // Chapa com veio: a peça `a` fica deitada (400 × 300) e a `b` em pé (300 × 700), sem escolha de rotação.
+  const chapa: ChapaParaCorte = { largura: 1000, altura: 1000, refilo: 0, veio: true, kerf: 0 };
+  const pecas = [p('a', 400, 300, 'comprimento'), p('b', 700, 300, 'largura')];
 
   it('divisão à direita (padrão): a sobra de cima tem a largura toda e recebe a peça menor', () => {
     const plano = planoDeCorte(pecas, chapa, { divisao: 'direita' });
