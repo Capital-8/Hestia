@@ -1,4 +1,4 @@
-import type { PecaResolvida } from '@hestia/engine';
+import { diagnosticoDeGeometria, type PecaResolvida } from '@hestia/engine';
 import {
   definirTampoCaixaria,
   definirTamponamentosCaixaria,
@@ -331,6 +331,12 @@ export function Familia3D({
   useEffect(() => {
     visualizadorRef.current?.selecionar(indiceSel);
   }, [indiceSel, aninhadosSel]);
+
+  // Alerta de geometria: peça fora do móvel ou atravessando outra fica em vermelho (o painel explica).
+  const indicesAlerta = useMemo(() => diagnosticoDeGeometria(pecas, env).indices, [pecas, env]);
+  useEffect(() => {
+    visualizadorRef.current?.definirAlertaPecas(indicesAlerta);
+  }, [indicesAlerta]);
 
   useEffect(() => {
     const indices = Array.from(new Set(aninhadosSel.flatMap((id) => indicesDoGrupo(pecas, id))));

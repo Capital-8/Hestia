@@ -8,15 +8,14 @@ import {
   removerDivisao,
   resolverVaosCaixaria,
   sincronizarCaixaria,
-  type EstiloPorta,
   type LadoFechamento,
   type Vao,
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
-import { useT, type Dict } from '../../editor/i18n.ts';
+import { useT } from '../../editor/i18n.ts';
 import { chaveDoModo3d } from './modo3dRotulo.ts';
 import {
-  ESTILOS_PORTA,
+  estilosPortaT,
   LinhaNumero,
   LinhaSelect,
   MONTAGENS_FRENTE,
@@ -31,9 +30,11 @@ import { useFamilia, useResolucao } from './familiaStore.ts';
 import { medidasParaGrade } from './frentesTela.ts';
 import './familiaCaixaria.css';
 
-/** Estilos de porta com o rótulo de "N folhas" no idioma ativo. */
-function estilosPorta(t: (k: keyof Dict) => string): Array<[EstiloPorta, string]> {
-  return ESTILOS_PORTA.map(([v, r]): [EstiloPorta, string] => [v, v === 'giro_n' ? t('famf_porta_n_folhas') : r]);
+/** Nome do espaço para a tela: "Móvel inteiro" ou "Espaço 4" (nunca o id interno v4). */
+export function nomeDoVao(id: string, t: (k: 'famf_movel_inteiro' | 'famf_espaco_n', args?: Record<string, string | number>) => string): string {
+  if (id === 'raiz') return t('famf_movel_inteiro');
+  const m = /^v(\d+)$/.exec(id);
+  return m ? t('famf_espaco_n', { n: m[1]! }) : id;
 }
 
 function OpcoesFerramentaAtiva(): ReactElement | null {
@@ -56,15 +57,15 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
         <>
           <PartesNoClique />
           <div className="fam-row">
-            <label>Frente (mm)</label>
+            <label>{t('famf_frente_mm')}</label>
             <div className="fam-cx-pills" style={{ padding: 0 }}>
-              {[[-20, 'Avançar 20'], [0, 'Rente'], [20, 'Recuar 20']].map(([val, rot]) => (
+              {[[-20, t('famf_avancar20')], [0, t('famf_rente')], [20, t('famf_recuar20')]].map(([val, rot]) => (
                 <button key={val} type="button" className={`fam-cx-pill${recuoFrentePadrao === val ? ' on' : ''}`}
                   onClick={() => set({ recuoFrentePadrao: Number(val) })}>{rot}</button>
               ))}
             </div>
           </div>
-          <LinhaNumero id="cx-tool-recuo" rotulo="Avanço(-) / Recuo(+)" valor={recuoFrentePadrao} min={-500} max={1000} step={5}
+          <LinhaNumero id="cx-tool-recuo" rotulo={t('famf_avanco_recuo')} valor={recuoFrentePadrao} min={-500} max={1000} step={5}
             onChange={(v) => set({ recuoFrentePadrao: v })} />
         </>
       )}
@@ -76,10 +77,10 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
       )}
       {modo3d === 'porta' && !temFrentes && (
         <>
-          <LinhaSelect id="cx-tool-porta-est" rotulo="Estilo" valor={estiloPorta} opcoes={estilosPorta(t)}
+          <LinhaSelect id="cx-tool-porta-est" rotulo="Estilo" valor={estiloPorta} opcoes={estilosPortaT(t)}
             onChange={(v) => set(v === 'giro_n' ? { estiloPorta: v, folhasPorta: useFamilia.getState().nPortas, correrPorta: false } : { estiloPorta: v })} />
           {estiloPorta === 'giro_n' && <QuantidadeDePortas />}
-          <LinhaSelect id="cx-tool-porta-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
+          <LinhaSelect id="cx-tool-porta-mont" rotulo={t('famf_montagem')} valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
           <div className="fam-row">
             <label>{t('famf_onde_porta')}</label>
             <div className="fam-cx-pills" style={{ padding: 0 }}>
@@ -102,16 +103,16 @@ function OpcoesFerramentaAtiva(): ReactElement | null {
       {modo3d === 'gavetas' && (
         <>
           <div className="fam-row">
-            <label>Qtd. rápida</label>
+            <label>{t('famf_qtd_rapida')}</label>
             <div className="fam-cx-pills" style={{ padding: 0 }}>
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <button key={n} type="button" className={`fam-cx-pill${qtdGavetas === n ? ' on' : ''}`} onClick={() => set({ qtdGavetas: n })}>{n}</button>
               ))}
             </div>
           </div>
-          <LinhaNumero id="cx-tool-gav-qtd" rotulo="Quantidade" valor={qtdGavetas} min={1} max={24}
+          <LinhaNumero id="cx-tool-gav-qtd" rotulo={t('famf_quantidade')} valor={qtdGavetas} min={1} max={24}
             onChange={(v) => Number.isInteger(v) && set({ qtdGavetas: v })} />
-          {!temFrentes && <LinhaSelect id="cx-tool-gav-mont" rotulo="Montagem" valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />}
+          {!temFrentes && <LinhaSelect id="cx-tool-gav-mont" rotulo={t('famf_montagem')} valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />}
           {temFrentes && <AvisoGavetaFrentes quantidade={qtdGavetas} />}
         </>
       )}
@@ -147,20 +148,20 @@ function SecaoFechar(): ReactElement {
   );
 }
 
-function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm, espMm }: { vao: Vao; pai: Vao | null; extensaoXMm: number; extensaoZMm: number; espMm: number }): ReactElement {
+function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm, espMm, baseMm }: { vao: Vao; pai: Vao | null; extensaoXMm: number; extensaoZMm: number; espMm: number; baseMm: number }): ReactElement {
   const { t } = useT();
   const preenchimento = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum' ? vao.preenchimento : null;
   const extensaoDiv = vao.divisao?.eixo === 'x' ? extensaoXMm : extensaoZMm;
   return (
     <>
       <div className="fam-cx-sub" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-        <span>{t('famf_espaco_sel', { id: vao.id })}</span>
+        <span>{t('famf_espaco_sel', { nome: nomeDoVao(vao.id, t) })}</span>
         <div style={{ display: 'flex', gap: 4 }}>
           {vao.id !== 'raiz' && (
             <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: 'raiz' })}>{t('famf_movel_inteiro')}</button>
           )}
           {pai !== null && (
-            <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: pai.id })}>{t('famf_espaco_pai', { id: pai.id })}</button>
+            <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: pai.id })}>{t('famf_espaco_pai', { nome: nomeDoVao(pai.id, t) })}</button>
           )}
         </div>
       </div>
@@ -171,7 +172,7 @@ function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm, espMm }: { va
           <div className="fam-cx-sub">{vao.divisao.eixo === 'z' ? t('famf_prateleiras') : t('famf_divisorias')}</div>
           {vao.divisao.itens.map((item, idx) => (
             <EditorItemDivisao key={item.id} vaoId={vao.id} indice={idx} itens={vao.divisao!.itens} eixo={vao.divisao!.eixo}
-              spanMm={extensaoDiv} espMm={espMm} />
+              spanMm={extensaoDiv} espMm={espMm} baseMm={baseMm} />
           ))}
           <div className="fam-cx-acoes-lin">
             <button type="button" className="fam-bt" onClick={() => executarPeca('Remover divisão do vão', (f) => removerDivisao(f, vao.id))}>{t('famf_remover_divisao')}</button>
@@ -196,11 +197,11 @@ export function FamiliaCaixariaPainel(): ReactElement {
       <div className="fam-grp">
         <div className="fam-gh">{t('famf_painel_montar')}</div>
         <div className="fam-cx-vazio">
-          <span className="fam-hint" style={{ padding: 0 }}>Família sem árvore de caixaria. Inicialize para editar por vãos no 3D.</span>
+          <span className="fam-hint" style={{ padding: 0 }}>{t('famf_sem_caixaria')}</span>
           <button type="button" className="fam-bt" onClick={() => {
             executarPeca('Inicializar caixaria', (f) => { garantirCaixaria(f); sincronizarCaixaria(f); return null; });
             useFamilia.getState().set({ modo3d: 'prateleira', vista: '3d', vaoSel: 'raiz' });
-          }}>Inicializar caixaria</button>
+          }}>{t('famf_preparar')}</button>
         </div>
       </div>
     );
@@ -211,6 +212,8 @@ export function FamiliaCaixariaPainel(): ReactElement {
   const vr = vaoSel !== null ? vaosResolvidos.find((v) => v.id === vaoSel) : undefined;
   const extensaoXMm = vr ? Math.max(10, Math.round((vr.max[0] - vr.min[0]) * 1000)) : 800;
   const extensaoZMm = vr ? Math.max(10, Math.round((vr.max[2] - vr.min[2]) * 1000)) : 700;
+  /** Início do vão acima do chão (mm): a cota "do chão" soma isto ao espaço medido do fundo do vão. */
+  const baseMm = vr ? Math.round(vr.min[2] * 1000 * 10) / 10 : 0;
   const espBruta = res.env['esp'];
   const espMm = typeof espBruta === 'number' && Number.isFinite(espBruta) && espBruta > 0 ? espBruta : 18;
 
@@ -219,10 +222,13 @@ export function FamiliaCaixariaPainel(): ReactElement {
       <div className="fam-gh">{t('famf_painel_montar')}</div>
       <OpcoesFerramentaAtiva />
       <SecaoCaixariaBase cx={cx} />
-      <SecaoFrentes cx={cx} medidas={medidasGrade} />
+      <details className="fam-avancado-frentes" open={cx.frentes !== undefined}>
+        <summary style={{ cursor: 'pointer', fontSize: 11 }}>{t('famf_avancado')}</summary>
+        <SecaoFrentes cx={cx} medidas={medidasGrade} />
+      </details>
       <SecaoFechar />
       {achado ? (
-        <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} espMm={espMm} />
+        <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} espMm={espMm} baseMm={baseMm} />
       ) : (
         <>
           <div className="fam-hint">{t('famf_espaco_dica')}</div>

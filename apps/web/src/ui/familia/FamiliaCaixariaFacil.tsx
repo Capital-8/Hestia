@@ -4,7 +4,10 @@ import {
   dividirVaoEmIguais,
   espacosAntesDasDivisoes,
   moverDivisao,
+  cotaDoChao,
+  espacoDeChao,
   portasNoVao,
+  prateleirasDeNPartes,
   type DivisaoItem,
   type ModoDivisao,
 } from '@hestia/model';
@@ -21,6 +24,13 @@ import { useFamilia } from './familiaStore.ts';
 
 const LIMITE_PARTES = 32;
 const LIMITE_PORTAS = 12;
+/** Quantidades de porta de um toque, ao lado do campo "Quantidade de portas". */
+const ATALHOS_PORTAS = [2, 3, 4, 6];
+/** "N partes (N−1 prateleiras)": o número de prateleiras aparece junto do número de partes. */
+function rotuloDePartes(n: number, t: (k: 'famf_n_partes' | 'famf_n_partes_uma', v: Record<string, number>) => string): string {
+  const m = prateleirasDeNPartes(n);
+  return m === 1 ? t('famf_n_partes_uma', { n }) : t('famf_n_partes', { n, m });
+}
 
 /** Campo numérico inteiro que confirma no Enter ou ao sair; volta ao valor anterior se inválido. */
 function CampoInteiro({ id, rotulo, valor, min, max, onConfirmar }: {
@@ -53,9 +63,9 @@ export function PartesNoClique(): ReactElement {
       <div className="fam-row">
         <label>{t('famf_partes_clique')}</label>
         <div className="fam-cx-pills" style={{ padding: 0 }}>
-          {[1, 2, 3, 4, 6, 8].map((n) => (
+          {[1, 2, 3, 4, 5, 6, 8].map((n) => (
             <button key={n} type="button" className={`fam-cx-pill${partes === n ? ' on' : ''}`}
-              onClick={() => set({ partesDivisao: n })}>{n === 1 ? t('famf_livre') : t('famf_n_iguais', { n })}</button>
+              onClick={() => set({ partesDivisao: n })}>{n === 1 ? t('famf_livre') : rotuloDePartes(n, t)}</button>
           ))}
         </div>
       </div>
@@ -69,12 +79,22 @@ export function PartesNoClique(): ReactElement {
 export function QuantidadeDePortas(): ReactElement {
   const { t } = useT();
   const nPortas = useFamilia((s) => s.nPortas);
+  const gravar = (n: number): void => {
+    const s = useFamilia.getState();
+    s.set(s.estiloPorta === 'giro_n' ? { nPortas: n, folhasPorta: n } : { nPortas: n });
+  };
   return (
-    <CampoInteiro id="cx-tool-portas-n" rotulo={t('famf_porta_quantidade')} valor={nPortas} min={2} max={LIMITE_PORTAS}
-      onConfirmar={(n) => {
-        const s = useFamilia.getState();
-        s.set(s.estiloPorta === 'giro_n' ? { nPortas: n, folhasPorta: n } : { nPortas: n });
-      }} />
+    <>
+      <div className="fam-row">
+        <label>{t('famf_porta_quantidade')}</label>
+        <div className="fam-cx-pills" style={{ padding: 0 }}>
+          {ATALHOS_PORTAS.map((n) => (
+            <button key={n} type="button" className={`fam-cx-pill${nPortas === n ? ' on' : ''}`} onClick={() => gravar(n)}>{n}</button>
+          ))}
+        </div>
+      </div>
+      <CampoInteiro id="cx-tool-portas-n" rotulo={t('famf_outro_numero')} valor={nPortas} min={2} max={LIMITE_PORTAS} onConfirmar={gravar} />
+    </>
   );
 }
 
@@ -152,16 +172,20 @@ export interface PropsEditorDivisao {
   /** Extensão do espaço no eixo da divisão (mm) e espessura da chapa (mm). */
   spanMm: number;
   espMm: number;
+  /** Altura (mm) do início do vão acima do chão: a cota "do chão" é o espaço mais esta altura. */
+  baseMm?: number;
 }
 
 /**
  * Uma prateleira ou divisória já criada: setas de ajuste (10 e 1 mm), cota editável do espaço antes da chapa e, em
  * "Avançado", o modo de posição (proporcional ou fixo) e o avanço/recuo frontal.
  */
-export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm }: PropsEditorDivisao): ReactElement {
+export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm, baseMm = 0 }: PropsEditorDivisao): ReactElement {
   const { t } = useT();
+  const [doChao, setDoChao] = useState(false);
   const item = itens[indice]!;
   const espaco = espacosAntesDasDivisoes(itens, spanMm, espMm)[indice]!;
+  const medirChao = eixo === 'z' && doChao;
   const nome = eixo === 'z' ? t('famf_prateleira_n', { n: indice + 1 }) : t('famf_divisoria_n', { n: indice + 1 });
   const mover = (delta: number): void => {
     executarPeca('Mover divisão', (f) => moverDivisao(f, vaoId, item.id, delta, spanMm, espMm));
@@ -181,8 +205,18 @@ export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm }:
   return (
     <div style={{ padding: '4px 8px', borderTop: '1px solid var(--line)', display: 'grid', gap: 4 }}>
       <strong style={{ fontSize: 11.5 }}>{nome}</strong>
-      <CotaDaDivisao id={`cx-div-cota-${item.id}`} rotulo={eixo === 'z' ? t('famf_espaco_abaixo') : t('famf_espaco_esquerda')} valor={espaco}
-        onConfirmar={(mm) => executarPeca('Mover divisão', (f) => definirEspacoDaDivisao(f, vaoId, item.id, mm, spanMm, espMm))} />
+      {eixo === 'z' && (
+        <div className="fam-row" style={{ padding: 0 }}>
+          <span>{t('famf_medir_de')}</span>
+          <div className="fam-cx-pills" style={{ padding: 0 }}>
+            <button type="button" className={`fam-cx-pill${doChao ? '' : ' on'}`} aria-pressed={!doChao} onClick={() => setDoChao(false)}>{t('famf_medir_fundo')}</button>
+            <button type="button" className={`fam-cx-pill${doChao ? ' on' : ''}`} aria-pressed={doChao} onClick={() => setDoChao(true)}>{t('famf_medir_chao')}</button>
+          </div>
+        </div>
+      )}
+      <CotaDaDivisao id={`cx-div-cota-${item.id}`} rotulo={medirChao ? t('famf_cota_chao') : eixo === 'z' ? t('famf_espaco_abaixo') : t('famf_espaco_esquerda')}
+        valor={medirChao ? cotaDoChao(espaco, baseMm) : espaco}
+        onConfirmar={(mm) => executarPeca('Mover divisão', (f) => definirEspacoDaDivisao(f, vaoId, item.id, medirChao ? espacoDeChao(mm, baseMm) : mm, spanMm, espMm))} />
       <div className="fam-cx-pills" style={{ padding: 0 }}>
         {passos.map(([delta, texto]) => (
           <button key={delta} type="button" className="fam-cx-pill" title={rotuloSeta(delta)} aria-label={rotuloSeta(delta)}
@@ -204,13 +238,13 @@ export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm }:
               {MODOS_DIVISAO.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
             </select>
           </div>
-          <LinhaNumero id={`cx-div-${item.id}`} rotulo={item.modo === 'proporcional' ? 'Proporção (%)' : 'Distância (mm)'} valor={exibido}
+          <LinhaNumero id={`cx-div-${item.id}`} rotulo={item.modo === 'proporcional' ? t('famf_proporcao') : t('famf_distancia_mm')} valor={exibido}
             min={1} max={item.modo === 'proporcional' ? 99 : undefined} step={item.modo === 'proporcional' ? 1 : 5} semPadding
             onChange={(bruto) => {
               const valor = item.modo === 'proporcional' ? Math.min(0.99, Math.max(0.01, bruto / 100)) : bruto;
               executarPeca('Alterar valor da divisão', (f) => alterarDivisaoItem(f, vaoId, item.id, { valor }));
             }} />
-          <LinhaNumero id={`cx-div-recuo-${item.id}`} rotulo="Avanço(-) / Recuo(+)" valor={recuo} min={-500} max={1000} step={5} semPadding
+          <LinhaNumero id={`cx-div-recuo-${item.id}`} rotulo={t('famf_avanco_recuo')} valor={recuo} min={-500} max={1000} step={5} semPadding
             onChange={(recuoFrente) => executarPeca('Alterar recuo frontal', (f) => alterarDivisaoItem(f, vaoId, item.id, { recuoFrente }))} />
         </div>
       </details>

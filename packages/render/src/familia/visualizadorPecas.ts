@@ -1,7 +1,7 @@
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
-import { corDaPeca, distanciaDeEnquadramento } from './logica.ts';
-import { marcadoresDaPeca } from './usinagensMarcadores.ts';
+import { corDaPeca, distanciaDeEnquadramento, type NivelDetalhe3d } from './logica.ts';
+import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
 
 export interface PecaNaCena {
   peca: PecaResolvida;
@@ -134,4 +134,22 @@ export function posicionarVista(
   camera.lookAt(centro);
   camera.updateMatrixWorld();
   return centro;
+}
+
+/**
+ * Brilho da seleção no 3D: azul para a peça selecionada e as do grupo, vermelho para as peças com alerta de geometria
+ * (fora do móvel ou atravessando outra). Arestas aparecem em qualquer das duas.
+ */
+export function aplicarSelecaoNasVisuais(
+  visuais: readonly PecaNaCena[],
+  opcoes: { selecionada: number | null; grupo: ReadonlySet<number>; alerta: ReadonlySet<number>; detalhe: NivelDetalhe3d },
+): void {
+  visuais.forEach((visual, indice) => {
+    const ativa = indice === opcoes.selecionada || (opcoes.grupo.has(indice) && visual.mesh.visible);
+    const alerta = opcoes.alerta.has(indice) && visual.mesh.visible;
+    visual.arestas.visible = (ativa || alerta) && visual.mesh.visible;
+    visual.material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0);
+    visual.material.emissiveIntensity = alerta ? 0.8 : ativa ? 0.5 : 0;
+    for (const marcador of visual.marcadores) marcador.visible = marcadoresVisiveis(opcoes.detalhe, ativa);
+  });
 }

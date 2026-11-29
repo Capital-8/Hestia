@@ -1,6 +1,7 @@
 import {
   alterarDivisaoItem,
   definirTampoCaixaria,
+  esvaziarNicho,
   encontrarDivisaoPorPecaId,
   encontrarVao,
   preencherVao,
@@ -12,7 +13,7 @@ import {
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import {
-  ESTILOS_PORTA,
+  estilosPortaT,
   LinhaNumero,
   LinhaSelect,
   MODOS_DIVISAO,
@@ -48,10 +49,10 @@ export function EditorPreenchimentoVao({
 
   return (
     <>
-      <div className="fam-cx-sub">Preenchimento: {p.tipo} ({vaoId})</div>
+      <div className="fam-cx-sub">{t('famf_preenchimento', { tipo: p.tipo === 'porta' ? t('famf_tipo_porta') : p.tipo === 'gavetas' ? t('famf_tipo_gavetas') : p.tipo })}</div>
       {p.tipo === 'porta' && (
         <>
-          <LinhaSelect id="cx-vao-porta-est" rotulo="Estilo" valor={p.estilo} opcoes={ESTILOS_PORTA.map(([v, r]): [typeof p.estilo, string] => [v, v === 'giro_n' ? t('famf_porta_n_folhas') : r])}
+          <LinhaSelect id="cx-vao-porta-est" rotulo="Estilo" valor={p.estilo} opcoes={estilosPortaT(t)}
             onChange={(estilo) => {
               const { folhas: folhasAntes, ...resto } = p;
               atualizar(estilo === 'giro_n' ? { ...resto, estilo, folhas: folhasAntes ?? 3 } : { ...resto, estilo });
@@ -60,7 +61,7 @@ export function EditorPreenchimentoVao({
             <LinhaNumero id="cx-vao-porta-folhas" rotulo={t('famf_porta_quantidade')} valor={p.folhas ?? 3} min={2} max={12}
               onChange={(folhas) => Number.isInteger(folhas) && atualizar({ ...p, folhas })} />
           )}
-          <LinhaSelect id="cx-vao-porta-mont" rotulo="Montagem" valor={p.montagem} opcoes={MONTAGENS_FRENTE} onChange={(montagem) => atualizar({ ...p, montagem })} />
+          <LinhaSelect id="cx-vao-porta-mont" rotulo={t('famf_montagem')} valor={p.montagem} opcoes={MONTAGENS_FRENTE} onChange={(montagem) => atualizar({ ...p, montagem })} />
           {p.estilo === 'giro_1' && (
             <LinhaSelect
               id="cx-vao-porta-lado"
@@ -122,8 +123,9 @@ export function EditorPreenchimentoVao({
           onChange={(quantidade) => Number.isInteger(quantidade) && atualizar({ ...p, quantidade })} />
       )}
       <div className="fam-cx-acoes-lin">
-        <button type="button" className="fam-bt" onClick={() => executarPeca('Limpar vão', (f) => preencherVao(f, vaoId, { tipo: 'nenhum' }))}>
-          Remover do vão
+        <button type="button" className="fam-bt" title={t('famf_nicho_dica')}
+          onClick={() => executarPeca(t('famf_nicho_esvaziar'), (f) => esvaziarNicho(f, vaoId))}>
+          {t('famf_nicho_esvaziar')}
         </button>
       </div>
     </>
@@ -131,6 +133,7 @@ export function EditorPreenchimentoVao({
 }
 
 export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; peca: Peca }): ReactElement | null {
+  const { t } = useT();
   const cx = familia.caixaria;
   if (!cx) return null;
 
@@ -169,7 +172,7 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
           <span className="mono">+200</span>
         </div>
         <LinhaNumero id="cx-peca-recuo" rotulo="Avanço(-) / Recuo(+)" valor={recuo} min={-500} max={1000} step={5} onChange={setRecuo} />
-        <div className="fam-cx-sub">Posição no vão</div>
+        <div className="fam-cx-sub">{t('famf_posicao_no_espaco')}</div>
         <LinhaSelect
           id="cx-peca-modo"
           rotulo="Referência"
@@ -182,7 +185,7 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
         />
         <LinhaNumero
           id="cx-peca-pos"
-          rotulo={item.modo === 'proporcional' ? 'Proporção (%)' : 'Distância (mm)'}
+          rotulo={item.modo === 'proporcional' ? t('famf_proporcao') : t('famf_distancia_mm')}
           valor={exibido}
           min={1}
           max={item.modo === 'proporcional' ? 99 : undefined}

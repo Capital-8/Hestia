@@ -32,3 +32,4 @@ export * from './selecaoVaos.ts';
 export * from './frenteModoTres.ts';
 export * from './frenteDoVao.ts';
 export { clonarSeguro, dependenciasDaFamilia } from './dependencias.ts';
+export * from './caixariaNicho.ts';
