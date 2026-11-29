@@ -9,10 +9,12 @@
 
 import type { RenderCamera } from '@hestia/plugin-api';
 import type { RenderNavMode } from '../render/session/types.ts';
-import type {
-  RenderViewPanelState,
-  RenderViewSectionId,
-  RenderViewSessionState,
+import {
+  RENDER_PANEL_TABS,
+  type RenderPanelTabId,
+  type RenderViewPanelState,
+  type RenderViewSectionId,
+  type RenderViewSessionState,
 } from './renderView.ts';
 
 const CHAVE = 'hestia.render.casca';
@@ -80,7 +82,10 @@ function painelValido(valor: unknown): RenderViewPanelState | null {
   const abertas = Array.isArray(p.openSections)
     ? p.openSections.filter((s): s is RenderViewSectionId => typeof s === 'string' && SECOES.includes(s as RenderViewSectionId))
     : [];
-  return { advanced: p.advanced === true, openSections: abertas, width };
+  const activeTab = typeof p.activeTab === 'string' && (RENDER_PANEL_TABS as readonly string[]).includes(p.activeTab)
+    ? (p.activeTab as RenderPanelTabId)
+    : undefined;
+  return { advanced: p.advanced === true, ...(activeTab ? { activeTab } : {}), openSections: abertas, width };
 }
 
 function sessaoValida(valor: unknown): RenderViewSessionState | null {

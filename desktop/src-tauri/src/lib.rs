@@ -16,6 +16,8 @@ mod optional_components;
 mod oidn_component;
 // G-video: codificador MP4 via FFmpeg (componente opcional > PATH > somente PNG).
 mod video_encode;
+// G-materiais-vivo: cache em disco das esferas PBR.
+mod material_cache;
 // SUPLEMENTOS (Fase D): leitura de pasta de suplemento em desenvolvimento.
 mod suplementos;
 
@@ -126,6 +128,9 @@ pub fn run() {
             oidn_component::oidn_component_remove,
             video_encode::render_ffmpeg_status,
             video_encode::render_encode_video_mp4,
+            // G-materiais-vivo — cache em disco das esferas PBR
+            material_cache::render_sphere_cache_get,
+            material_cache::render_sphere_cache_put,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
         ])

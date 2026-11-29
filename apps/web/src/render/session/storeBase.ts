@@ -6,7 +6,13 @@
  * `UiState` ou `DialogKind`.
  */
 
-import { type RenderCamera, type RenderSettings, type SceneSnapshot } from '@hestia/plugin-api';
+import {
+  type RenderCamera,
+  type RenderMaterialPreviewResultMsg,
+  type RenderPickResultMsg,
+  type RenderSettings,
+  type SceneSnapshot,
+} from '@hestia/plugin-api';
 import { type Caixa3, cameraInicial } from '../camera/orbit.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { backendDoSupervisor, relogioSessaoPadrao, type BackendRender, type RelogioSessao } from './boot.ts';
@@ -100,6 +106,9 @@ export class RenderSessionBase {
   protected geracao = 0;
   protected primeiraFrame: { promessa: Promise<void>; resolver: () => void } | null = null;
   protected encerrando = false;
+  protected reqSeq = 0;
+  protected picksPendentes = new Map<string, (res: RenderPickResultMsg | null) => void>();
+  protected esferasPendentes = new Map<string, (res: RenderMaterialPreviewResultMsg | null) => void>();
 
   constructor(opcoes: OpcoesSessaoRender = {}) {
     this.relogio = opcoes.relogio ?? relogioSessaoPadrao;
@@ -214,6 +223,22 @@ export class RenderSessionBase {
 
   private aoMensagem(mensagem: Record<string, unknown>): void {
     if (this.controle.aoMensagem(mensagem)) return;
+    if (mensagem.t === 'render.pick.result' && typeof mensagem.re === 'string') {
+      const resolver = this.picksPendentes.get(mensagem.re);
+      if (resolver) {
+        this.picksPendentes.delete(mensagem.re);
+        resolver(mensagem as unknown as RenderPickResultMsg);
+      }
+      return;
+    }
+    if (mensagem.t === 'render.materialPreview.result' && typeof mensagem.re === 'string') {
+      const resolver = this.esferasPendentes.get(mensagem.re);
+      if (resolver) {
+        this.esferasPendentes.delete(mensagem.re);
+        resolver(mensagem as unknown as RenderMaterialPreviewResultMsg);
+      }
+      return;
+    }
     if (mensagem.t === 'scene.resync') {
       this.canal.enviarSnapshot();
       return;
@@ -479,7 +504,15 @@ export class RenderSessionBase {
     this.etapa = null;
     this.primeiraFrame?.resolver();
     this.primeiraFrame = null;
+    this.limparPendenciasRpc();
     await this.transporte.desligar();
+  }
+
+  protected limparPendenciasRpc(): void {
+    for (const r of this.picksPendentes.values()) r(null);
+    this.picksPendentes.clear();
+    for (const r of this.esferasPendentes.values()) r(null);
+    this.esferasPendentes.clear();
   }
 
   protected limparTimers(): void {

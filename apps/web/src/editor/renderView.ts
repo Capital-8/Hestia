@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { PreviewChannel } from '@hestia/plugin-api';
+import type { AlvoMaterialElemento } from '@hestia/model';
 import type { RenderNavMode } from '../render/session/types.ts';
 import type { MetadadosCaptura } from '../render/captura/metadados.ts';
 import { t, useI18n } from './i18n.ts';
@@ -58,8 +59,13 @@ export interface RenderViewActions {
   refazerCaptura?(metadados: MetadadosCaptura): void;
 }
 
+export type RenderPanelTabId = 'quality' | 'sky' | 'lighting' | 'materials' | 'scenes' | 'output';
+export const RENDER_PANEL_TABS: readonly RenderPanelTabId[] = ['quality', 'sky', 'lighting', 'materials', 'scenes', 'output'];
+
 export interface RenderViewPanelState {
   advanced: boolean;
+  /** Aba ativa na lateral com ícones (lembrada em `localStorage`, G-materiais-vivo). */
+  activeTab?: RenderPanelTabId;
   openSections: RenderViewSectionId[];
   width: number;
 }
@@ -116,6 +122,12 @@ export interface RenderViewShellState {
   scenesStripMode: RenderScenesStripMode;
   /** G-video: aviso pós-vídeo (ex.: falta ffmpeg -> só PNGs gravados, ou MP4 pronto). */
   videoNotice: string | null;
+  /** G-materiais-vivo: conta-gotas ativo para clicar num objeto do palco. */
+  eyedropperActive: boolean;
+  /** G-materiais-vivo: material selecionado no painel de materiais ao vivo. */
+  selectedMaterialId: string | null;
+  /** G-materiais-vivo: último elemento/slot atingido pelo conta-gotas/drag. */
+  pickedTarget: AlvoMaterialElemento | null;
   navMode: RenderNavMode;
   paused: boolean;
   state: RenderViewStateId;
@@ -173,6 +185,27 @@ export function capacidadesPadrao(perfil: RenderPerfil = perfilDoHost()): Render
 }
 
 const SCENES_STRIP_STORAGE_KEY = 'hestia.render.scenesStripOpen';
+const ACTIVE_TAB_STORAGE_KEY = 'hestia.render.activeTab';
+
+function readActivePanelTab(): RenderPanelTabId {
+  try {
+    const raw = globalThis.localStorage?.getItem(ACTIVE_TAB_STORAGE_KEY);
+    if (raw && (RENDER_PANEL_TABS as readonly string[]).includes(raw)) {
+      return raw as RenderPanelTabId;
+    }
+  } catch {
+    // SSR ou sandbox sem localStorage.
+  }
+  return 'quality';
+}
+
+function writeActivePanelTab(tab: RenderPanelTabId): void {
+  try {
+    globalThis.localStorage?.setItem(ACTIVE_TAB_STORAGE_KEY, tab);
+  } catch {
+    // Ignora falha de quota/sandbox.
+  }
+}
 
 function readScenesStripOpen(): boolean {
   try {
@@ -198,6 +231,9 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   scenesStripOpen: readScenesStripOpen(),
   scenesStripMode: 'scenes',
   videoNotice: null,
+  eyedropperActive: false,
+  selectedMaterialId: null,
+  pickedTarget: null,
   navMode: 'livre',
   paused: false,
   state: 'idle',
@@ -207,7 +243,7 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   capture: null,
   elements: null,
   capacidades: capacidadesPadrao(),
-  panel: { advanced: false, openSections: ['quality', 'output'], width: LARGURA_PADRAO },
+  panel: { advanced: false, activeTab: readActivePanelTab(), openSections: ['quality', 'output'], width: LARGURA_PADRAO },
   panelSession: { preview: 'balanced', previewScale: 100, temporalAA: true, maxFps: 60 },
   actions: null,
   definir: (patch) => set(patch),
@@ -235,6 +271,23 @@ export function gerarVideoRender(): void {
 
 export function limparAvisoVideoRender(): void {
   useRenderView.setState({ videoNotice: null });
+}
+
+/** G-materiais-vivo: seleciona uma aba da lateral do Render e lembra em `localStorage`. */
+export function definirAbaPainelRender(tab: RenderPanelTabId): void {
+  writeActivePanelTab(tab);
+  useRenderView.setState((cur) => ({ panel: { ...cur.panel, activeTab: tab } }));
+}
+
+/** G-materiais-vivo: liga/desliga o conta-gotas de materiais no palco do Render. */
+export function alternarContaGotasRender(force?: boolean): void {
+  const cur = useRenderView.getState();
+  useRenderView.setState({ eyedropperActive: force ?? !cur.eyedropperActive });
+}
+
+/** G-materiais-vivo: seleciona o material (e elemento alvo opcional) no editor ao vivo. */
+export function selecionarMaterialRender(materialId: string | null, pickedTarget: AlvoMaterialElemento | null = null): void {
+  useRenderView.setState({ selectedMaterialId: materialId, pickedTarget });
 }
 
 /** A view Render é a ativa? Exige a aba aberta: fechar a última aba não pode continuar escondendo o editor. */

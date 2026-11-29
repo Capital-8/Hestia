@@ -212,3 +212,27 @@ export async function codificarVideoMp4Host(
     error: typeof raw?.error === 'string' ? raw.error : null,
   };
 }
+
+/** G-materiais-vivo: lê miniatura PNG da esfera PBR do cache em disco do host (null = não cacheada). */
+export async function lerCacheEsferaHost(hash: string, size: 96 | 256): Promise<string | null> {
+  const invoke = invokeDoTauri();
+  if (!invoke) return null;
+  try {
+    const b64 = (await invoke('render_sphere_cache_get', { hash, size })) as string | null;
+    if (typeof b64 !== 'string' || b64.length === 0) return null;
+    return b64.startsWith('data:image/') ? b64 : `data:image/png;base64,${b64}`;
+  } catch {
+    return null;
+  }
+}
+
+/** G-materiais-vivo: grava miniatura PNG (`data:image/png;base64,...` ou base64 cru) no cache em disco. */
+export async function gravarCacheEsferaHost(hash: string, size: 96 | 256, dataBase64: string): Promise<boolean> {
+  const invoke = invokeDoTauri();
+  if (!invoke) return false;
+  try {
+    return Boolean(await invoke('render_sphere_cache_put', { hash, size, dataBase64 }));
+  } catch {
+    return false;
+  }
+}
