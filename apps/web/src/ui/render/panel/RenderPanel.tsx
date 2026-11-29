@@ -167,7 +167,7 @@ function TabSubSection({
   children: ReactNode;
 }): ReactElement {
   return (
-    <section className="rp-sec is-open" data-section={id}>
+    <section className="rp-sec is-open" data-section={id} data-enabled="true">
       <div className="rp-sec-head">
         <span className="rp-sec-title">{title}</span>
         {summary ? <span className="rp-sec-summary">{summary}</span> : null}
@@ -350,6 +350,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
                 className="rp-sec-reset"
                 aria-label={t('render.tabs.resetTab', { tab: t(tabSpec.labelKey) })}
                 title={blockReason ?? t('render.tabs.resetTab', { tab: t(tabSpec.labelKey) })}
+                aria-disabled={blockReason ? true : undefined}
                 disabled={!!blockReason}
                 onClick={resetActiveTab}
               >

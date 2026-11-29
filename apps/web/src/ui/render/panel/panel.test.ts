@@ -61,26 +61,21 @@ const buttonOf = (markup: string, label: string): string => {
   return markup.slice(start, markup.indexOf('</button>', start));
 };
 
-describe('estrutura e fases do painel', () => {
-  it('abre com Qualidade e Saída habilitadas e as demais seções desabilitadas com fase', () => {
-    const markup = html();
-    expect(markup).toContain('data-section="quality" data-enabled="true"');
-    expect(markup).toContain('data-section="output" data-enabled="true"');
-    expect(markup).toContain('Qualidade');
-    expect(markup).toContain('Saída');
-    for (const section of FUTURE_SECTIONS) {
-      const chunk = sectionOf(markup, section.id);
-      expect(chunk).toContain('data-enabled="false"');
-      expect(chunk).toContain(`aria-disabled="true"`);
-      expect(chunk).toContain('aria-expanded="false"');
-      // W3-I18N: o motivo agora vem do dicionário; o assert continua no texto pt resolvido.
-      expect(chunk).toContain(t(useI18n.getState().lang, section.reason).split(':')[0]);
-      // A fase vem do componente, não de uma lista montada no teste (M4).
-      expect(chunk).toContain(`>${t(useI18n.getState().lang, section.title)}<`);
-      expect(chunk).toContain(`>${section.phase}<`);
-      expect(chunk).not.toContain('aria-controls');
-      expect(chunk).not.toContain('disabled=""');
+describe('estrutura e fases do painel em abas', () => {
+  it('renderiza coluna de 6 abas com ícones, começa em Qualidade e alterna para Saída', () => {
+    const qualityTab = html();
+    expect(qualityTab).toContain('role="tablist"');
+    expect(qualityTab).toContain('aria-orientation="vertical"');
+    for (const id of ['quality', 'sky', 'lighting', 'materials', 'scenes', 'output']) {
+      expect(qualityTab).toContain(`data-tab="${id}"`);
     }
+    expect(qualityTab).toContain('data-section="quality" data-enabled="true"');
+    expect(qualityTab).not.toContain('data-section="output"');
+
+    const outputTab = html({ ui: { ...DEFAULT_PANEL_UI, activeTab: 'output' } });
+    expect(outputTab).toContain('data-section="output" data-enabled="true"');
+    expect(outputTab).not.toContain('data-section="quality"');
+    expect(FUTURE_SECTIONS).toEqual([]);
   });
 
   it('abrir a view não chama escrita de projeto, de sessão nem de prévia', () => {
@@ -92,52 +87,59 @@ describe('estrutura e fases do painel', () => {
     expect(p.onResetAll).not.toHaveBeenCalled();
   });
 
-  it('seção fechada não renderiza campos (e não cria foco escondido)', () => {
-    const markup = html({ ui: { advanced: false, openSections: [] } });
+  it('aba inativa não renderiza suas seções no DOM (somente o tabpanel ativo)', () => {
+    const markup = html({ ui: { advanced: false, activeTab: 'sky', openSections: [] } });
     expect(markup).not.toContain('id="rp-preview"');
     expect(markup).not.toContain('id="rp-width"');
-    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('data-section="sun"');
+    expect(markup).toContain('aria-selected="true"');
   });
 
-  it('seção aberta mostra escopo projeto/sessão e resumo com o preset efetivo', () => {
-    const markup = html();
-    expect(markup).toContain('>sessão<');
-    expect(markup).toContain('>projeto<');
-    expect(markup).toContain('1920×1080 · 16:9 · Captura · PNG · 64 amostras · 2,1 MP');
+  it('aba ativa mostra escopo projeto/sessão e resumo em Saída com o preset efetivo', () => {
+    const q = html();
+    expect(q).toContain('>sessão<');
+    expect(q).toContain('>projeto<');
+    const out = html({ ui: { ...DEFAULT_PANEL_UI, activeTab: 'output' } });
+    expect(out).toContain('1920×1080 · 16:9 · Captura · PNG · 64 amostras · 2,1 MP');
   });
 
   it('Avançado revela escala, TAA, maxFps, alpha e as linhas de F6 sem quebrar Básico', () => {
     const basico = html();
     expect(basico).not.toContain('id="rp-max-fps"');
-    expect(basico).not.toContain('id="rp-alpha"');
-    const avancado = html({ ui: { advanced: true, openSections: ['quality', 'output'] } });
-    expect(avancado).toContain('id="rp-max-fps"');
-    expect(avancado).toContain('id="rp-alpha"');
-    expect(avancado).toContain('data-field="rp-rt-gi"');
-    expect(avancado).toContain('Qualidade alta (F6)');
-    expect(avancado).toContain('aria-pressed="true"');
+    expect(basico).not.toContain('data-section="camera"');
+
+    const avancadoQ = html({ ui: { advanced: true, activeTab: 'quality', openSections: [] } });
+    expect(avancadoQ).toContain('id="rp-max-fps"');
+    expect(avancadoQ).toContain('data-field="rp-rt-gi"');
+    expect(avancadoQ).toContain('Qualidade alta (F6)');
+    expect(avancadoQ).toContain('aria-pressed="true"');
+    expect(avancadoQ).toContain('data-section="camera"');
+
+    const basicoOut = html({ ui: { advanced: false, activeTab: 'output', openSections: [] } });
+    expect(basicoOut).not.toContain('id="rp-alpha"');
+    const avancadoOut = html({ ui: { advanced: true, activeTab: 'output', openSections: [] } });
+    expect(avancadoOut).toContain('id="rp-alpha"');
   });
 });
 
 describe('teclado e estado desabilitado', () => {
-  it('todo controle focável é botão/entrada nativa, sem tabindex negativo e com rótulo', () => {
-    const markup = html({ ui: { advanced: true, openSections: ['quality', 'output'] } });
-    expect(markup).not.toContain('tabindex="-1"');
+  it('todo botão tem type="button", controles do tabpanel sem tabindex=-1 e roving tabindex na lista de abas', () => {
+    const markup = html({ ui: { advanced: true, activeTab: 'quality', openSections: [] } });
     expect(markup).not.toMatch(/<button(?![^>]*type="button")/);
-    expect(markup).toContain('aria-label="Restaurar qualidade"');
-    expect(markup).toContain('aria-label="Restaurar saída"');
-    expect(markup).toContain('aria-label="Restaurar Largura"');
-    expect(markup).toContain('aria-controls="rp-sec-quality"');
-    expect(markup).toContain('id="rp-sec-quality"');
+    const panelStart = markup.indexOf('role="tabpanel"');
+    expect(panelStart).toBeGreaterThan(-1);
+    expect(markup.slice(panelStart)).not.toContain('tabindex="-1"');
+    expect(markup).toContain('aria-label="Restaurar aba Qualidade e Imagem"');
+    const outMarkup = html({ ui: { advanced: true, activeTab: 'output', openSections: [] } });
+    expect(outMarkup).toContain('aria-label="Restaurar Largura"');
   });
 
-  it('backend ausente desabilita campos com motivo, mas os cabeçalhos seguem alcançáveis', () => {
+  it('backend ausente desabilita campos com motivo, mas as abas continuam navegáveis', () => {
     const markup = html({ status: { state: 'idle', backend: 'absent', message: 'Sem sidecar' } });
     expect(markup).toContain('Renderizador indisponível.');
     expect(markup).toContain('id="rp-preview"');
     expect(markup).toMatch(/id="rp-preview"[^>]*disabled/);
     expect(markup).toContain('data-section="quality" data-enabled="true"');
-    expect(markup).toContain('aria-expanded="true"');
   });
 
   it('captura em andamento e versão futura bloqueiam o painel com explicação', () => {
@@ -151,20 +153,20 @@ describe('teclado e estado desabilitado', () => {
     expect(nextOpenSections(['quality'], 'output')).toEqual(['quality', 'output']);
   });
 
-  it('A1 — com painel bloqueado, reset de seção e reset total ficam desabilitados', () => {
+  it('A1 — com painel bloqueado, reset da aba e reset total ficam desabilitados', () => {
     const blocked = [
       html({ readOnly: true }),
       html({ status: { state: 'rendering-still', backend: 'ready', message: 'Captura em andamento.' } }),
     ];
     for (const markup of blocked) {
-      for (const label of ['Restaurar qualidade', 'Restaurar saída', 'Restaurar todos os settings do render']) {
+      for (const label of ['Restaurar aba Qualidade e Imagem', 'Restaurar todos os settings do render']) {
         const button = buttonOf(markup, label);
         expect(button).not.toBe('');
         expect(button).toContain('disabled');
         expect(button).toContain('aria-disabled="true"');
       }
     }
-    const enabled = buttonOf(html(), 'Restaurar qualidade');
+    const enabled = buttonOf(html(), 'Restaurar aba Qualidade e Imagem');
     expect(enabled).not.toBe('');
     expect(enabled).not.toContain('disabled');
   });

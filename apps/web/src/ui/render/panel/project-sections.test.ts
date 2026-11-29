@@ -97,7 +97,13 @@ describe('F2.7 — faixa fora do permitido não vira valor (sem clamp)', () => {
 
 describe('F2.7 — desabilitação com motivo', () => {
   it('sombras desligadas desabilitam qualidade e nitidez com o motivo', () => {
-    const chunk = sectionOf(html({ render: { ...props().render, shadows: { ...DEFAULT_RENDER_SHADOWS, enabled: false } } }), 'shadows');
+    const chunk = sectionOf(
+      html({
+        render: { ...props().render, shadows: { ...DEFAULT_RENDER_SHADOWS, enabled: false } },
+        ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'sky' },
+      }),
+      'shadows',
+    );
     expect(chunk).toMatch(/id="rp-shadow-quality"[^>]*disabled/);
     expect(chunk).toMatch(/id="rp-shadow-sharpness"[^>]*disabled/);
     expect(chunk).toContain('Sombras desligadas');
@@ -106,13 +112,16 @@ describe('F2.7 — desabilitação com motivo', () => {
   });
 
   it('cor do piso só vale com o plano neutro; no modo projeto mostra a nota', () => {
-    const projeto = sectionOf(html(), 'ground');
+    const projeto = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'sky' } }), 'ground');
     expect(projeto).toMatch(/id="rp-ground-color"[^>]*disabled/);
     expect(projeto).toContain('Só vale com o plano neutro');
     expect(projeto).toContain('Sem terreno no projeto, cai no plano neutro');
 
     const plano = sectionOf(
-      html({ render: { ...props().render, ground: { ...DEFAULT_RENDER_GROUND, mode: 'plane' } } }),
+      html({
+        render: { ...props().render, ground: { ...DEFAULT_RENDER_GROUND, mode: 'plane' } },
+        ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'sky' },
+      }),
       'ground',
     );
     expect(plano).not.toMatch(/id="rp-ground-color"[^>]*disabled/);
@@ -120,14 +129,14 @@ describe('F2.7 — desabilitação com motivo', () => {
   });
 
   it('com exposição automática a compensação em EV continua habilitada', () => {
-    const chunk = sectionOf(html(), 'camera');
+    const chunk = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'quality' } }), 'camera');
     expect(chunk).toContain('Modo de exposição');
     expect(chunk).not.toMatch(/id="rp-exposure-ev"[^>]*disabled/);
     expect(chunk).toContain('Compensação (EV)');
   });
 
   it('bloom, temperatura, DOF e motion blur ficam ativos; lente, aberração e FOV seguem com selo F7', () => {
-    const chunk = sectionOf(html(), 'camera');
+    const chunk = sectionOf(html({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'quality' } }), 'camera');
     for (const field of [
       'rp-grade-bloom',
       'rp-grade-temperature',
@@ -149,12 +158,17 @@ describe('F2.7 — desabilitação com motivo', () => {
     expect(chunk).toContain('Lens flare — F7.');
   });
 
-  it('readOnly desabilita os campos das três seções', () => {
-    const markup = html({ readOnly: true });
-    for (const id of ['rp-shadows-enabled', 'rp-ground-mode', 'rp-exposure-mode', 'rp-exposure-ev']) {
-      expect(markup).toMatch(new RegExp(`id="${id}"[^>]*disabled`));
+  it('readOnly desabilita os campos das abas de cena/céu e câmera', () => {
+    const sky = html({ readOnly: true, ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'sky' } });
+    for (const id of ['rp-shadows-enabled', 'rp-ground-mode']) {
+      expect(sky).toMatch(new RegExp(`id="${id}"[^>]*disabled`));
     }
-    expect(markup).toContain('Configuração de uma versão mais nova: somente leitura.');
+    expect(sky).toContain('Configuração de uma versão mais nova: somente leitura.');
+
+    const cam = html({ readOnly: true, ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'quality' } });
+    for (const id of ['rp-exposure-mode', 'rp-exposure-ev']) {
+      expect(cam).toMatch(new RegExp(`id="${id}"[^>]*disabled`));
+    }
   });
 });
 
@@ -180,12 +194,16 @@ describe('F2.7 — reset de seção e ordem', () => {
     expect(changedInProjectSection(props().render, 'ground')).toBe(0);
   });
 
-  it('a ordem é Qualidade, Saída, Sombras, Terreno, Câmera e depois as futuras', () => {
-    const markup = html();
-    const order = ['quality', 'output', 'shadows', 'ground', 'camera', 'atmosphere', 'lighting', 'textures'];
-    const positions = order.map((id) => markup.indexOf(`data-section="${id}"`));
-    expect(positions.every((position) => position >= 0)).toBe(true);
-    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  it('as abas organizam a ordem das seções em Qualidade+Imagem e Céu+Sol', () => {
+    const q = html({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'quality' } });
+    const qOrder = ['quality', 'image', 'camera', 'textures'].map((id) => q.indexOf(`data-section="${id}"`));
+    expect(qOrder.every((pos) => pos >= 0)).toBe(true);
+    expect([...qOrder].sort((a, b) => a - b)).toEqual(qOrder);
+
+    const s = html({ ui: { ...DEFAULT_PANEL_UI, advanced: true, activeTab: 'sky' } });
+    const sOrder = ['sun', 'atmosphere', 'shadows', 'ground'].map((id) => s.indexOf(`data-section="${id}"`));
+    expect(sOrder.every((pos) => pos >= 0)).toBe(true);
+    expect([...sOrder].sort((a, b) => a - b)).toEqual(sOrder);
   });
 
   it('FUTURE_SECTIONS não tem mais as seções entregues', () => {
