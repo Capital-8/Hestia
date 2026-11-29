@@ -168,6 +168,12 @@ export interface RenderStageProps {
   deps?: DependenciasStage;
   /** W35a: captura em andamento (faixa sobre o canvas); `null` = prévia normal. */
   captura?: CaptureProgressState | null;
+  /** G-materiais-vivo: modo conta-gotas ativo para selecionar material direto no palco. */
+  eyedropperActive?: boolean;
+  /** G-materiais-vivo: clique no palco com conta-gotas ativo (coordenadas normalizadas 0..1). */
+  onPickPixel?: (nx: number, ny: number) => void;
+  /** G-materiais-vivo: material arrastado da biblioteca e solto sobre o palco (0..1). */
+  onDropMaterial?: (materialId: string, nx: number, ny: number) => void;
   /** Ganchos para F1.13/F1.17; React 19 aceita `ref` como prop comum. */
   ref?: Ref<RenderStageGanchos>;
 }
@@ -215,8 +221,24 @@ export function aplicarVisibilidade(
   efeitos.abaVisivel?.();
 }
 
-export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, acoes, ceu, captura = null, viewId = 'render', deps, ref }: RenderStageProps): ReactElement {
+export function RenderStage({
+  sessao,
+  capacidades,
+  hud,
+  ativa = true,
+  previa,
+  acoes,
+  ceu,
+  captura = null,
+  eyedropperActive = false,
+  onPickPixel,
+  onDropMaterial,
+  viewId = 'render',
+  deps,
+  ref,
+}: RenderStageProps): ReactElement {
   const { t } = useT();
+  const [matDropHover, setMatDropHover] = useState(false);
   const palcoRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controladorRef = useRef<ControladorApresentacao | null>(null);
@@ -601,6 +623,17 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
   const onGaleria = hud.onGaleria ?? acoes?.aoGaleria;
   const onCapturar = hud.onCapturar ?? acoes?.aoCapturar;
 
+  const normCoords = (clientX: number, clientY: number): { nx: number; ny: number } | null => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) return null;
+    return {
+      nx: Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)),
+      ny: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)),
+    };
+  };
+
   return (
     <section
       ref={palcoRef}
@@ -612,6 +645,32 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
       data-webgpu={capacidades.webgpu === undefined ? undefined : String(capacidades.webgpu)}
       data-motivo-previa={capacidades.motivoPrevia ?? undefined}
       data-ceu={ceuAtivo ?? undefined}
+      data-eyedropper={eyedropperActive ? 'true' : undefined}
+      data-mat-drop={matDropHover ? 'true' : undefined}
+      onDragOver={(e) => {
+        if (!onDropMaterial) return;
+        const types = e.dataTransfer?.types;
+        if (types && (types.includes('application/x-hestia-material') || types.includes('text/plain'))) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (!matDropHover) setMatDropHover(true);
+        }
+      }}
+      onDragLeave={() => {
+        if (matDropHover) setMatDropHover(false);
+      }}
+      onDrop={(e) => {
+        if (!onDropMaterial) return;
+        const id =
+          e.dataTransfer?.getData('application/x-hestia-material') ||
+          e.dataTransfer?.getData('text/plain');
+        setMatDropHover(false);
+        if (!id) return;
+        const coords = normCoords(e.clientX, e.clientY);
+        if (!coords) return;
+        e.preventDefault();
+        onDropMaterial(id, coords.nx, coords.ny);
+      }}
     >
       <canvas
         ref={canvasRef}
@@ -620,6 +679,14 @@ export function RenderStage({ sessao, capacidades, hud, ativa = true, previa, ac
         height={exibicao.altura}
         tabIndex={0}
         aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
+        onPointerDownCapture={(e) => {
+          if (!eyedropperActive || !onPickPixel || e.button !== 0) return;
+          const coords = normCoords(e.clientX, e.clientY);
+          if (!coords) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onPickPixel(coords.nx, coords.ny);
+        }}
       />
       {captura ? (
         <CaptureProgressBar

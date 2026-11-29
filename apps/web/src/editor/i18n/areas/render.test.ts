@@ -88,6 +88,8 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'es/render.image.look.neutral', // "Neutro"
   'it/render.image.look.neutral', // "Neutro"
   'es/render.image.awb.label', // "Automático"
+  'es/render.materials.scale', // "Escala"
+  'es/render.materials.texture', // "Textura"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

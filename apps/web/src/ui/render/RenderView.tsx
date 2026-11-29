@@ -9,7 +9,7 @@
  * Nenhum estilo inline: toda a folha é `renderView.css` (classes `rv-*`/`rp-*`; tokens do app).
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import type { RenderCamera } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_EDGES,
@@ -17,9 +17,17 @@ import {
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHARPNESS,
   RENDER_DESKTOP_LIMITS,
+  comandosAplicarMaterialNoElemento,
+  comandosTornarMaterialUnico,
+  hashCacheEsferaMaterial,
+  listarMateriaisNaCena,
   localizacaoNaoDefinida,
+  materials as catalogMaterialsOf,
+  normalizarMaterial,
   renderBlockStatus,
   renderOf,
+  type AlvoMaterialElemento,
+  type Material,
   type ProjectRender,
   type RenderDeepPartial,
 } from '@hestia/model';
@@ -29,15 +37,21 @@ import { capturarMiniaturaDaPrevia } from '../../editor/miniaturaCena.ts';
 import { useOptionalComponents } from '../../editor/optionalComponents.ts';
 import { useUi } from '../../editor/state.ts';
 import {
+  alternarContaGotasRender,
   alternarGaleriaRender,
   alternarPausaRender,
   capturarRender,
+  definirAbaPainelRender,
   larguraPainel,
+  selecionarMaterialRender,
   useRenderView,
 } from '../../editor/renderView.ts';
 import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
 import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
+import { emCampoEditavel } from '../../render/camera/input.ts';
 import { cameraInicial } from '../../render/camera/orbit.ts';
+import { criarLimitadorEsferaEditor, type PedidoEsferaMaterial } from '../../render/materiais/filaEsferas.ts';
+import { converterMaterialParaScene } from '../../render/materiais/paraSceneMaterial.ts';
 import {
   cameraDaVista,
   salvarVista,
@@ -48,6 +62,9 @@ import { RenderCenasDock } from './RenderCenasDock.tsx';
 import { RenderStage, type RenderStageAcoes, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
 import { RenderPanel, type RenderPanelLuminarias, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
+import type { RenderPanelMaterialsProps } from './panel/MaterialsTab.tsx';
+import type { RenderPanelScenesProps } from './panel/ScenesPanelSection.tsx';
+import { tabFromShortcut } from './panel/panelTabs.ts';
 import { sectionResetPatch } from './panel/projectSettings.ts';
 import { agruparLuminarias } from './panel/luminarias.ts';
 import { aplicarLuzDaInstancia } from '../componentFotometria.ts';
@@ -89,6 +106,7 @@ const SESSAO_PENDENTE: RenderStageSessao = {
 
 export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus, painelCapabilities, ativa = true, galeria }: RenderViewProps): ReactElement {
   const { t } = useT();
+  const lang = useI18n((st) => st.lang);
   const projeto = useProject();
   const s = useRenderView();
   const aiDenoiseInstalled = useOptionalComponents((st) => st.oidn.installed);
@@ -98,6 +116,50 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const [transicaoSuave, setTransicaoSuave] = useState(true);
   const animTransicao = useRef<number | null>(null);
   const galeriaAberta = galeria ?? s.gallery;
+
+  const integracao = useMemo(() => integracaoRenderView(), []);
+  const [sphereUrls, setSphereUrls] = useState<ReadonlyMap<string, string>>(() =>
+    integracao.filaEsferas().snapshotUrls(),
+  );
+  const limitadorEsferaRef = useRef<ReturnType<typeof criarLimitadorEsferaEditor> | null>(null);
+  if (!limitadorEsferaRef.current) {
+    limitadorEsferaRef.current = criarLimitadorEsferaEditor((pedido) =>
+      integracao.filaEsferas().solicitar(pedido),
+    );
+  }
+  useEffect(() => {
+    const fila = integracao.filaEsferas();
+    const unsub = fila.assinar(() => setSphereUrls(fila.snapshotUrls()));
+    return () => {
+      unsub();
+      limitadorEsferaRef.current?.descartar();
+    };
+  }, [integracao]);
+
+  useEffect(() => {
+    if (!ativa) return;
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (emCampoEditavel(e.target)) return;
+      const tab = tabFromShortcut(e);
+      if (tab) {
+        e.preventDefault();
+        definirAbaPainelRender(tab);
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'm' || e.key === 'M')) {
+        e.preventDefault();
+        const next = !useRenderView.getState().eyedropperActive;
+        alternarContaGotasRender(next);
+        if (next) definirAbaPainelRender('materials');
+        return;
+      }
+      if (e.key === 'Escape' && useRenderView.getState().eyedropperActive) {
+        alternarContaGotasRender(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [ativa]);
 
   useEffect(() => {
     void refreshOptionalComponents();
@@ -125,7 +187,6 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const ffmpegAvailable = ffmpegInstalled || systemFfmpeg;
   const render = useMemo(() => renderOf(projeto), [projeto]);
   const somenteLeitura = renderBlockStatus(projeto) === 'newer';
-  const integracao = useMemo(() => integracaoRenderView(), []);
   const capacidades = capacidadesProp ?? capacidadesDoStage(s.capacidades);
   const sessaoEfetiva = sessao ?? integracao.sessaoOuNula();
   // M3: puxador do painel; a largura vive na casca e é salva junto com a sessão (280–420 px).
@@ -306,6 +367,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     },
   };
   const onUi = (patch: Partial<RenderPanelUiState>): void => {
+    if (patch.activeTab) definirAbaPainelRender(patch.activeTab);
     useRenderView.setState((cur) => ({
       panel: {
         ...cur.panel,
@@ -373,9 +435,140 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
       aplicarLuzDaInstancia(editor.store, ids, campo, valor);
     },
   };
+  const sceneMaterials = useMemo(() => listarMateriaisNaCena(projeto), [projeto]);
+  const catalogMaterials = useMemo(() => catalogMaterialsOf(lang), [lang]);
+
+  const requestSphere = useCallback(
+    (mat: Material, size: 96 | 256): void => {
+      const hash = hashCacheEsferaMaterial(mat);
+      const fila = integracao.filaEsferas();
+      if (fila.obterUrl(hash, size)) return;
+      const bundle = converterMaterialParaScene(editor.project, mat);
+      if (!bundle) return;
+      const pedido: PedidoEsferaMaterial = {
+        hash,
+        size,
+        material: bundle.material as unknown as Record<string, unknown>,
+        textures: bundle.textures as unknown as Array<Record<string, unknown>>,
+        catalogPresetId: mat.id,
+      };
+      if (size === 256) limitadorEsferaRef.current?.empurrar(pedido);
+      else fila.solicitar(pedido);
+    },
+    [integracao],
+  );
+
+  const applyMaterialToTarget = (mat: Material, alvo: AlvoMaterialElemento): void => {
+    if (somenteLeitura) return;
+    const cmds = comandosAplicarMaterialNoElemento(editor.project, alvo, mat);
+    if (cmds.length === 0) return;
+    editor.store.exec({ type: 'batch', commands: cmds }, 'render.materials.apply');
+    selecionarMaterialRender(mat.id, { ...alvo, materialId: mat.id });
+    definirAbaPainelRender('materials');
+  };
+
+  const handlePickPixel = async (nx: number, ny: number): Promise<void> => {
+    alternarContaGotasRender(false);
+    const hit = await integracao.escolherMaterialNoPalco(nx, ny);
+    if (!hit) return;
+    const matId = hit.resolved?.materialId ?? hit.materialId;
+    const alvo: AlvoMaterialElemento = {
+      entityId: hit.entityId,
+      materialId: matId ?? '',
+      origem: hit.origem,
+      ...(hit.resolved?.slotId ? { slotId: hit.resolved.slotId } : {}),
+    };
+    definirAbaPainelRender('materials');
+    selecionarMaterialRender(matId, alvo);
+  };
+
+  const handleDropMaterial = async (materialId: string, nx: number, ny: number): Promise<void> => {
+    if (somenteLeitura) return;
+    const mat =
+      editor.project.materials[materialId] ??
+      catalogMaterials.find((m) => m.id === materialId);
+    if (!mat) return;
+    const hit = await integracao.escolherMaterialNoPalco(nx, ny);
+    if (!hit) return;
+    const matId = hit.resolved?.materialId ?? hit.materialId ?? '';
+    const alvo: AlvoMaterialElemento = {
+      entityId: hit.entityId,
+      materialId: matId,
+      origem: hit.origem,
+      ...(hit.resolved?.slotId ? { slotId: hit.resolved.slotId } : {}),
+    };
+    applyMaterialToTarget(mat, alvo);
+  };
+
   const status = painelStatus ?? statusDoPainel(s.state, s.backend, mensagem);
   const capabilities = painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true };
-  const ui: RenderPanelUiState = { advanced: s.panel.advanced, openSections: s.panel.openSections };
+  const ui: RenderPanelUiState = {
+    advanced: s.panel.advanced,
+    activeTab: s.panel.activeTab ?? 'quality',
+    openSections: s.panel.openSections,
+  };
+
+  const panelMaterials: RenderPanelMaterialsProps = {
+    materialsMap: projeto.materials,
+    sceneMaterials,
+    catalogMaterials,
+    sphereUrls,
+    selectedMaterialId: s.selectedMaterialId,
+    pickedTarget: s.pickedTarget,
+    eyedropperActive: s.eyedropperActive,
+    readOnly: somenteLeitura,
+    advanced: s.panel.advanced,
+    onToggleEyedropper: () => alternarContaGotasRender(),
+    onSelectMaterial: (id, target) => selecionarMaterialRender(id, target ?? null),
+    onLiveChange: (mat) => {
+      integracao.atualizarMaterialAoVivo(mat, false);
+      requestSphere(mat, 256);
+    },
+    onCommit: (mat) => {
+      if (somenteLeitura) return;
+      const clean = normalizarMaterial(mat);
+      editor.store.exec({ type: 'upsertMaterial', material: clean }, 'render.materials.edit');
+      integracao.atualizarMaterialAoVivo(clean, true);
+      limitadorEsferaRef.current?.finalizar();
+      requestSphere(clean, 256);
+    },
+    onMakeUnique: () => {
+      if (somenteLeitura || !s.pickedTarget) return;
+      const res = comandosTornarMaterialUnico(editor.project, s.pickedTarget);
+      if (!res) return;
+      editor.store.exec({ type: 'batch', commands: res.commands }, 'render.materials.makeUnique');
+      selecionarMaterialRender(res.novoMaterial.id, {
+        ...s.pickedTarget,
+        materialId: res.novoMaterial.id,
+      });
+    },
+    onApplyCatalogMaterial: (mat) => {
+      if (!s.pickedTarget) return;
+      applyMaterialToTarget(mat, s.pickedTarget);
+    },
+    onRequestSphere: requestSphere,
+  };
+
+  const panelScenes: RenderPanelScenesProps = {
+    cenas: vistasDoProjeto(render.views),
+    stripOpen: s.scenesStripOpen,
+    stripMode: s.scenesStripMode,
+    readOnly: somenteLeitura,
+    videoBlocked: somenteLeitura || s.backend !== 'ready' || s.state === 'rendering-still',
+    ffmpegAvailable,
+    onGoTo: (slot) => {
+      const camera = lerVistaSlot(slot);
+      if (camera) irParaCenaSuave(camera);
+    },
+    onSaveNew: () => {
+      if (somenteLeitura) return;
+      const slot = slotLivre(render.views);
+      if (slot) salvarVistaSlot(slot);
+    },
+    onToggleStrip: () => alternarFaixaCenasRender(),
+    onSetStripMode: (mode) => definirModoFaixaCenasRender(mode),
+    onGenerateVideo: gerarVideoRender,
+  };
 
   const dicaModo = { livre: 'rv_hud_tip_livre', fly: 'rv_hud_tip_fly', caminhada: 'rv_hud_tip_caminhada', orbit: 'rv_hud_tip_orbit' } as const;
   const dicas = { contexto: t(dicaModo[s.navMode] ?? 'rv_hud_tip_orbit'), atalhos: t('rv_hud_shortcuts') };
@@ -390,6 +583,13 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           previa={integracao.previa()}
           ceu={ceu}
           captura={s.capture}
+          eyedropperActive={s.eyedropperActive}
+          onPickPixel={(nx, ny) => {
+            void handlePickPixel(nx, ny);
+          }}
+          onDropMaterial={(materialId, nx, ny) => {
+            void handleDropMaterial(materialId, nx, ny);
+          }}
           acoes={acoesPalco}
           hud={{
             modo: s.navMode,
@@ -452,6 +652,8 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         ui={ui}
         readOnly={somenteLeitura}
         luminarias={luminarias}
+        materials={panelMaterials}
+        scenes={panelScenes}
         aiDenoiseInstalled={aiDenoiseInstalled}
         onOpenOptionalComponents={() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null })}
         onProject={onProject}
