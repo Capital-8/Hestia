@@ -8,6 +8,7 @@ import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
+import { useConferencia } from './FamiliaConferencia.tsx';
 import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
 import { familiaComLuzResolvida } from './familiaLuz.ts';
 import { novoIdDeCaixaria } from './familiaProjeto.ts';
@@ -107,6 +108,7 @@ const PAINEIS: Painel[] = [
   { id: 'luz', titulo: 'Luz', itens: [I('Fonte de luz', 'sun', { abre: 'luz', chave: 'fam_luz_ferramenta', dicaChave: 'fam_luz_dica' })] },
   { id: 'propriedades', titulo: 'Avançado', chave: 'famf_painel_avancado', itens: [I('Frente', 'front', { modo3d: 'frente', chave: 'famf_rb_frente', dicaChave: 'famf_rb_frente_dica' }), I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
   { id: 'testar', titulo: 'Testar', itens: [I('Lista de peças', 'schedule', { abre: 'pecas' })] },
+  { id: 'conferencia', titulo: 'Conferência', chave: 'famf_conf_titulo', itens: [] },
   { id: 'editor', titulo: 'Editor de família', itens: [I('Salvar como meu modelo', 'sheet', { acao: 'salvar_modelo', chave: 'famf_salvar_modelo', dicaChave: 'famf_salvar_modelo_dica' }), I('Abrir e salvar', 'sheet', { abre: 'arquivo', dica: 'Abre e salva famílias em arquivo hestia-familia' }), I('Carregar no projeto', 'paste', { acao: 'carregar', dica: 'Grava a família no projeto num único passo de desfazer e abre a ferramenta Componente' }), I('Desfazer', 'undo', { acao: 'desfazer' }), I('Refazer', 'redo', { acao: 'refazer' })] },
 ];
 
@@ -221,6 +223,30 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
   );
 }
 
+/** Botão da faixa com a contagem da conferência (E6): abre o painel e leva até ele. */
+function BotaoConferencia(): ReactElement {
+  const { t } = useT();
+  const conferencia = useConferencia();
+  const total = conferencia.total;
+  const abrir = (): void => {
+    useFamilia.getState().set({ conferenciaAberta: true });
+    window.setTimeout(() => document.getElementById('fam-conferencia')?.scrollIntoView({ block: 'nearest' }), 0);
+  };
+  return (
+    <button
+      type="button"
+      className={`rb-btn rb-large fam-conf-faixa${total > 0 ? ' on' : ''}`}
+      title={t('famf_conf_faixa_dica')}
+      aria-label={t('famf_conf_faixa', { n: total })}
+      onClick={abrir}
+    >
+      <Icon name="check" size={28} />
+      <span className="rb-lbl">{t('famf_conf_faixa', { n: total })}</span>
+      {total > 0 && <span className="fam-conf-contagem on">{total}</span>}
+    </button>
+  );
+}
+
 export function FamiliaFaixa(): ReactElement {
   const { t } = useT();
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -256,6 +282,7 @@ export function FamiliaFaixa(): ReactElement {
         {PAINEIS.map((p) => (
           <div key={p.id} className="rb-panel" role="group" aria-label={p.chave === undefined ? p.titulo : t(p.chave)}>
             <div className="rb-cols">
+              {p.id === 'conferencia' && <BotaoConferencia />}
               {p.itens.map((slot, i) => Array.isArray(slot)
                 ? <div key={i} className="rb-stack">{slot.map((it) => <PequenoComRotulo key={`${p.id}-${it.rotulo}`} it={it} />)}</div>
                 : <Botao key={`${p.id}-${slot.rotulo}`} it={slot} grande aoCarregar={carregar} />)}

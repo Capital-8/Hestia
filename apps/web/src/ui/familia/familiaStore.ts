@@ -73,6 +73,8 @@ export interface FamiliaState {
   alvoSelecao: AlvoSelecao3D;
   /** Parte da fachada selecionada (id da frente ou da célula aberta). */
   parteSel: string | null;
+  /** Conferência automática aberta na barra lateral (a faixa mostra a contagem). */
+  conferenciaAberta: boolean;
   /** Espaço sob o último clique do Selecionar: para onde a peça selecionada sobe com Esc. */
   vaoDoUltimoClique: string | null;
   /** Desenhar porta: folhas (1 a 12), lado da dobradiça (1 folha), sobreposição e folga; `null` = padrão do móvel. */
@@ -196,6 +198,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     hoverVao: null,
     alvoSelecao: 'peca',
     parteSel: null,
+    conferenciaAberta: true,
     vaoDoUltimoClique: null,
     folhasDesenho: 1,
     ladoDesenho: 'esquerda',

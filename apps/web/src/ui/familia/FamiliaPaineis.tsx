@@ -28,7 +28,7 @@ import { executarPeca, useAvisoPeca } from './familiaPecaAviso.ts';
 import { Flexionar } from './FamiliaFlexao.tsx';
 import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { FamiliaPromover } from './FamiliaPromover.tsx';
-import { Validacao } from './FamiliaValidacao.tsx';
+import { Conferencia } from './FamiliaConferencia.tsx';
 import { useFamilia, useResolucao } from './familiaStore.ts';
 import './familiaPeca.css';
 
@@ -196,7 +196,7 @@ export function PropriedadesFamilia(): ReactElement {
       {!somentePeca && (
         <>
           <Flexionar />
-          <Validacao />
+          <Conferencia />
           <FamiliaCaixariaPainel />
         </>
       )}
