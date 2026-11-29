@@ -4,7 +4,8 @@ import {
   LIMITE_DOBRADICAS_2,
   LIMITE_DOBRADICAS_3,
   SOBREPOSICAO_CORRER,
-  folgaDoRegistro,
+  folgaDaFrente,
+  sobreposicaoDaFrente,
   gradeAfimDaCaixaria,
   larguraDasFolhas,
   retanguloEfetivo,
@@ -128,6 +129,7 @@ function compilarPorta(
   ferragensUsadas: Set<string>,
   pecas: Peca[],
   ferragens: Ferragem[],
+  yFrente: string,
 ): void {
   const grupo = frente.area.id;
   const x0 = r.x0;
@@ -195,7 +197,7 @@ function compilarPorta(
         papel: 'porta',
         grupo,
         x: texto(f.x, 'L'),
-        y: '-esp',
+        y: yFrente,
         z: zTexto,
         w: texto(f.w, 'L'),
         h: hTexto,
@@ -217,7 +219,7 @@ function compilarPorta(
 }
 
 /** Gavetas da área `r`: `n` peças empilhadas, com `folga` entre elas e nas bordas (a borda já vem em `r`). */
-function pecasGavetas(id: string, grupo: string, r: RetanguloEfetivo, ref: Referencia, n: number, folga: number): Peca[] {
+function pecasGavetas(id: string, grupo: string, r: RetanguloEfetivo, ref: Referencia, n: number, folga: number, yFrente: string): Peca[] {
   const largura = subAfim(r.x1, r.x0);
   // Altura de cada gaveta: (altura útil − (n − 1) folgas) / n. Em fórmula, para acompanhar A e L.
   const espaco = subAfim(subAfim(r.z1, r.z0), afim(0, 0, (n - 1) * folga));
@@ -235,7 +237,7 @@ function pecasGavetas(id: string, grupo: string, r: RetanguloEfetivo, ref: Refer
         papel: 'frente_gaveta',
         grupo,
         x: texto(r.x0, 'L'),
-        y: '-esp',
+        y: yFrente,
         z,
         w: texto(largura, 'L'),
         h: altura,
@@ -266,18 +268,21 @@ export function compilarFrentesCompleto(
   const registro = cx.frentes;
   if (!registro || registro.frentes.length === 0) return { pecas, ferragens };
   const ref: Referencia = { L, A, esp };
-  const folga = folgaDoRegistro(registro);
   const grade = gradeAfimDaCaixaria(cx, L, A, esp);
   const portas = registro.frentes.filter((f) => f.tipo === 'porta');
   for (const frente of registro.frentes) {
     if (frente.tipo === 'nenhuma') continue;
-    const r = retanguloEfetivo(frente.area, grade, folga);
+    const folga = folgaDaFrente(frente, registro);
+    const sobreposicao = sobreposicaoDaFrente(frente, registro);
+    const r = retanguloEfetivo(frente.area, grade, folga, sobreposicao);
     if (!r) continue;
     const id = limparId(frente.id);
+    // Embutida: a frente fica dentro do vão, rente à frente do corpo (y = 0); as demais ficam à frente (y = -esp).
+    const y = sobreposicao === 'embutida' ? '0' : '-esp';
     if (frente.tipo === 'porta') {
-      compilarPorta(frente, id, r, ref, portas, ferragensUsadas, pecas, ferragens);
+      compilarPorta(frente, id, r, ref, portas, ferragensUsadas, pecas, ferragens, y);
     } else {
-      pecas.push(...pecasGavetas(id, frente.area.id, r, ref, frente.quantidade ?? GAVETAS_PADRAO, folga));
+      pecas.push(...pecasGavetas(id, frente.area.id, r, ref, frente.quantidade ?? GAVETAS_PADRAO, folga, y));
     }
   }
   return { pecas, ferragens };

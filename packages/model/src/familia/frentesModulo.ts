@@ -38,6 +38,18 @@ export interface GradeAfim {
 /** Lado de abertura de uma folha (dobradiça). `ambos` só vale para giro duplo, que ignora o campo. */
 export type AberturaFolha = 'esquerda' | 'direita' | 'ambos';
 
+/**
+ * Como a frente se apoia no corpo do móvel (marcenaria): `sobreposta` cobre a espessura da lateral (padrão),
+ * `meia` cobre metade da espessura da lateral e `embutida` fica dentro do vão, rente à frente do corpo.
+ * Nas divisórias compartilhadas por duas frentes, sobreposta e meia dividem a espessura ao meio.
+ */
+export type SobreposicaoFrente = 'sobreposta' | 'meia' | 'embutida';
+
+/** Sobreposição padrão do móvel quando nem a frente nem o registro dizem outra. */
+export const SOBREPOSICAO_PADRAO: SobreposicaoFrente = 'sobreposta';
+
+const SOBREPOSICOES: readonly SobreposicaoFrente[] = ['sobreposta', 'meia', 'embutida'];
+
 export interface FrenteModulo {
   id: string;
   area: AreaFrente;
@@ -50,6 +62,10 @@ export interface FrenteModulo {
   correr?: boolean;
   /** Gavetas: quantas gavetas, de 1 a 12 (padrão 3). */
   quantidade?: number;
+  /** Sobreposição desta frente; ausente = a do registro (padrão do móvel). */
+  sobreposicao?: SobreposicaoFrente;
+  /** Folga (mm, 0 a 10) desta frente; ausente = a do registro (padrão do móvel). */
+  folga?: number;
 }
 
 /** Tipo de dobradiça, pela vizinhança da porta na divisória. Abre para novos tipos via `tipoDeDobradicaDoRegistro`. */
@@ -104,6 +120,8 @@ export interface RegistroFrentes {
   frentes: FrenteModulo[];
   /** Folga (mm) entre frentes vizinhas e entre a frente e a face da caixa; 0 a 10, padrão 2. */
   folga?: number;
+  /** Sobreposição padrão do móvel para as frentes que não escolhem a sua. */
+  sobreposicao?: SobreposicaoFrente;
 }
 
 /** Grade em mm: posições de x e z, em ordem crescente. */
@@ -237,6 +255,8 @@ const ABERTURAS: readonly AberturaFolha[] = ['esquerda', 'direita', 'ambos'];
 
 /** Motivo de recusa dos campos de porta, gavetas ou nenhuma (null quando válidos). */
 function erroDosCamposDaFrente(frente: FrenteModulo): string | null {
+  if (frente.sobreposicao !== undefined && !SOBREPOSICOES.includes(frente.sobreposicao)) return 'sobreposição inválida';
+  if (frente.folga !== undefined && !(Number.isFinite(frente.folga) && frente.folga >= 0 && frente.folga <= FOLGA_FRENTES_MAX)) return 'folga inválida';
   if (frente.tipo !== 'porta') {
     if (frente.folhas !== undefined || frente.abre !== undefined || frente.correr !== undefined) {
       return 'folhas, abertura e correr só valem para porta';
@@ -266,6 +286,8 @@ function copiarFrente(frente: FrenteModulo): FrenteModulo {
   if (frente.abre !== undefined) nova.abre = frente.abre;
   if (frente.correr !== undefined) nova.correr = frente.correr;
   if (frente.quantidade !== undefined) nova.quantidade = frente.quantidade;
+  if (frente.sobreposicao !== undefined) nova.sobreposicao = frente.sobreposicao;
+  if (frente.folga !== undefined) nova.folga = frente.folga;
   return nova;
 }
 
@@ -492,9 +514,26 @@ export interface RetanguloEfetivo {
 /** Folga do registro (mm); sem o campo, o padrão de 2 mm. */
 export const folgaDoRegistro = (registro: RegistroFrentes | undefined): number => registro?.folga ?? FOLGA_FRENTES_PADRAO;
 
+/** Folga efetiva de uma frente: a dela, senão a do registro (padrão do móvel). */
+export const folgaDaFrente = (frente: FrenteModulo, registro: RegistroFrentes | undefined): number =>
+  frente.folga ?? folgaDoRegistro(registro);
+
+/** Sobreposição efetiva de uma frente: a dela, senão a do registro, senão a padrão. A porta de correr é sempre sobreposta. */
+export function sobreposicaoDaFrente(frente: FrenteModulo, registro: RegistroFrentes | undefined): SobreposicaoFrente {
+  if (frente.correr === true) return 'sobreposta';
+  return frente.sobreposicao ?? registro?.sobreposicao ?? SOBREPOSICAO_PADRAO;
+}
+
 /** Motivo de recusa da folga (número de 0 a 10 mm) ou `null`. */
 export function validarFolga(folga: number): string | null {
   return folga >= 0 && folga <= FOLGA_FRENTES_MAX ? null : 'folga inválida';
+}
+
+/** Grava a sobreposição padrão do móvel (cria o registro se preciso). Devolve o motivo do erro ou `null`. */
+export function definirSobreposicaoFrentes(cx: Caixaria, sobreposicao: SobreposicaoFrente): string | null {
+  if (!SOBREPOSICOES.includes(sobreposicao)) return 'sobreposição inválida';
+  garantirRegistro(cx).sobreposicao = sobreposicao;
+  return null;
 }
 
 /** Grava a folga do registro de frentes (cria o registro se preciso). Devolve o motivo do erro ou `null`. */
@@ -519,16 +558,33 @@ function tipoBorda(faixas: readonly boolean[], face: number, n: number, ini: boo
   return faixas[ini ? face - 1 : face + 1] ? 'divisoria' : 'linha';
 }
 
-/** Deslocamento (fórmula) de uma borda: `ini` é x0/z0 (sentido +); `fim` é x1/z1 (sentido −). */
-function deslocamentoDaBorda(tipo: TipoBorda, ini: boolean, folga: number): Afim {
+/**
+ * Deslocamento (fórmula) de uma borda: `ini` é x0/z0 (sentido +); `fim` é x1/z1 (sentido −).
+ * - externa (face da caixa): sobreposta recua `folga` da face de fora; meia fica na metade da espessura da lateral;
+ *   embutida fica dentro do vão (espessura da lateral mais `folga`).
+ * - divisória (faixa de `esp` ao lado): sobreposta e meia vão até o meio da faixa e recuam `folga / 2`; embutida para na
+ *   face da divisória, com `folga` de sobra.
+ * - linha extra (sem espessura): recua `folga / 2` em qualquer sobreposição.
+ */
+function deslocamentoDaBorda(tipo: TipoBorda, ini: boolean, folga: number, sobreposicao: SobreposicaoFrente): Afim {
   const s = ini ? 1 : -1;
-  if (tipo === 'externa') return afim(0, 0, s * folga);
   if (tipo === 'linha') return afim(0, 0, (s * folga) / 2);
+  if (tipo === 'externa') {
+    if (sobreposicao === 'embutida') return afim(0, s, s * folga);
+    if (sobreposicao === 'meia') return afim(0, s / 2, 0);
+    return afim(0, 0, s * folga);
+  }
+  if (sobreposicao === 'embutida') return afim(0, 0, s * folga);
   return afim(0, -s / 2, (s * folga) / 2); // divisória: até o meio da faixa (esp / 2) e recua folga / 2
 }
 
 /** Retângulo efetivo (regra da folga) de uma área da grade em fórmulas; `null` se a área sai da grade. */
-export function retanguloEfetivo(area: AreaFrente, grade: GradeAfim, folga: number): RetanguloEfetivo | null {
+export function retanguloEfetivo(
+  area: AreaFrente,
+  grade: GradeAfim,
+  folga: number,
+  sobreposicao: SobreposicaoFrente = SOBREPOSICAO_PADRAO,
+): RetanguloEfetivo | null {
   const r = retanguloDaArea(area, grade);
   if (r === null) return null;
   const fx = celulasDeDivisoria(grade.xs);
@@ -536,10 +592,10 @@ export function retanguloEfetivo(area: AreaFrente, grade: GradeAfim, folga: numb
   const nx = grade.xs.length;
   const nz = grade.zs.length;
   return {
-    x0: addAfim(r.x0, deslocamentoDaBorda(tipoBorda(fx, area.c0, nx, true), true, folga)),
-    x1: addAfim(r.x1, deslocamentoDaBorda(tipoBorda(fx, area.c1, nx, false), false, folga)),
-    z0: addAfim(r.z0, deslocamentoDaBorda(tipoBorda(fz, area.r0, nz, true), true, folga)),
-    z1: addAfim(r.z1, deslocamentoDaBorda(tipoBorda(fz, area.r1, nz, false), false, folga)),
+    x0: addAfim(r.x0, deslocamentoDaBorda(tipoBorda(fx, area.c0, nx, true), true, folga, sobreposicao)),
+    x1: addAfim(r.x1, deslocamentoDaBorda(tipoBorda(fx, area.c1, nx, false), false, folga, sobreposicao)),
+    z0: addAfim(r.z0, deslocamentoDaBorda(tipoBorda(fz, area.r0, nz, true), true, folga, sobreposicao)),
+    z1: addAfim(r.z1, deslocamentoDaBorda(tipoBorda(fz, area.r1, nz, false), false, folga, sobreposicao)),
   };
 }
 
@@ -567,8 +623,7 @@ export function validarMedidaFrentes(f: Familia, id: 'L' | 'A' | 'P', mm: number
   const cx = f.caixaria;
   const registro = cx?.frentes;
   if (cx === undefined || registro === undefined || registro.frentes.length === 0) return null;
-  const folga = folgaDoRegistro(registro);
-  const erroFolga = validarFolga(folga);
+  const erroFolga = validarFolga(folgaDoRegistro(registro));
   if (erroFolga !== null) return erroFolga;
   const [L0, A0, P0, esp] = dimensoesDeFrente(f);
   const medidas = { L: L0, A: A0, P: P0 };
@@ -576,7 +631,7 @@ export function validarMedidaFrentes(f: Familia, id: 'L' | 'A' | 'P', mm: number
   const grade = gradeAfimDaCaixaria(cx, medidas.L, medidas.A, esp);
   for (const frente of registro.frentes) {
     if (frente.tipo === 'nenhuma') continue;
-    const r = retanguloEfetivo(frente.area, grade, folga);
+    const r = retanguloEfetivo(frente.area, grade, folgaDaFrente(frente, registro), sobreposicaoDaFrente(frente, registro));
     if (r === null) continue;
     const minimo = LARGURA_MINIMA_FRENTE[frente.tipo];
     for (const largura of larguraDasFolhas(frente, subAfim(r.x1, r.x0))) {
