@@ -1,7 +1,8 @@
 import type { PecaResolvida } from '@hestia/engine';
-import { ajusteDaPeca, eixosAjustados, eixosFixados, type Familia, type Peca } from '@hestia/model';
-import { useEffect, useState, type ReactElement } from 'react';
+import { ajusteDaPeca, estadoCadeadoDaPeca, eixosAjustados, eixosFixados, type Familia, type Peca } from '@hestia/model';
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { Icon } from '../Icon.tsx';
 import {
   NOME_DO_EIXO,
   eixoDaEspessura,
@@ -10,7 +11,7 @@ import {
   pecaPodeSerArrastada,
   type EixoPeca3,
 } from './pecaArrasto.ts';
-import { gravarFixarMedida, gravarMedidaDaPeca, gravarSoltarAjuste } from './pecaArrastoGravar.ts';
+import { gravarCadeadoDaPeca, gravarFixarMedida, gravarMedidaDaPeca, gravarSoltarAjuste } from './pecaArrastoGravar.ts';
 
 /*
  * Medidas da peça em mm (sem fórmulas): largura, profundidade e altura (ou espessura no eixo da chapa). Digitar grava a
@@ -28,8 +29,8 @@ export function chaveDoEixoDaPeca(peca: Pick<PecaResolvida, 'eixo'>, eixo: EixoP
   return eixoDaEspessura(peca) === eixo ? 'famf_espessura' : CHAVE_DO_EIXO[NOME_DO_EIXO[eixo]];
 }
 
-function CampoMedidaPeca({ id, rotulo, valorMm, editavel, onConfirmar }: {
-  id: string; rotulo: string; valorMm: number; editavel: boolean; onConfirmar: (mm: number) => void;
+function CampoMedidaPeca({ id, rotulo, valorMm, editavel, onConfirmar, cadeado }: {
+  id: string; rotulo: string; valorMm: number; editavel: boolean; onConfirmar: (mm: number) => void; cadeado?: ReactNode;
 }): ReactElement {
   const arred = Math.round(valorMm * 10) / 10;
   const [texto, setTexto] = useState(String(arred));
@@ -42,9 +43,12 @@ function CampoMedidaPeca({ id, rotulo, valorMm, editavel, onConfirmar }: {
   return (
     <div className="fam-row">
       <label htmlFor={id}>{rotulo}</label>
-      <input id={id} className="fam-f mono" value={texto} disabled={!editavel} inputMode="decimal"
-        onChange={(e) => setTexto(e.target.value)} onBlur={confirmar}
-        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      <div className="fam-med-linha">
+        <input id={id} className="fam-f mono" value={texto} disabled={!editavel} inputMode="decimal"
+          onChange={(e) => setTexto(e.target.value)} onBlur={confirmar}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        {cadeado}
+      </div>
     </div>
   );
 }
@@ -72,10 +76,26 @@ export function FamiliaPecaMedidas({ familia, peca, resolvidas }: {
   return (
     <div className="fam-grp">
       <div className="fam-gh">{t('famf_peca_medidas')}</div>
-      {([0, 1, 2] as const).map((eixo) => (
-        <CampoMedidaPeca key={eixo} id={`pm-${peca.id}-${eixo}`} rotulo={nomeDaPeca(eixo)} valorMm={faixaDaPeca(r, eixo).extensaoMm} editavel={arrastavel}
-          onConfirmar={(mm) => gravarMedidaDaPeca(peca.id, eixo, 'max', mm, faixaDaPeca(r, eixo).extensaoMm)} />
-      ))}
+      {([0, 1, 2] as const).map((eixo) => {
+        const fixa = estadoCadeadoDaPeca(familia, peca.id, eixo) === 'fixa';
+        return (
+          <CampoMedidaPeca key={eixo} id={`pm-${peca.id}-${eixo}`} rotulo={nomeDaPeca(eixo)} valorMm={faixaDaPeca(r, eixo).extensaoMm} editavel={arrastavel}
+            cadeado={arrastavel ? (
+              <button
+                type="button"
+                className={`fam-cadeado${fixa ? ' on' : ''}`}
+                aria-pressed={fixa}
+                title={fixa ? t('famf_cadeado_fixa') : t('famf_cadeado_acompanha')}
+                aria-label={fixa ? t('famf_cadeado_fixa') : t('famf_cadeado_acompanha')}
+                onClick={() => gravarCadeadoDaPeca(r, eixo)}
+              >
+                <Icon name="lock" size={13} />
+              </button>
+            ) : undefined}
+            onConfirmar={(mm) => gravarMedidaDaPeca(peca.id, eixo, 'max', mm, faixaDaPeca(r, eixo).extensaoMm)} />
+        );
+      })}
+      {arrastavel && <div className="fam-hint">{t('famf_cadeado_dica')}</div>}
       {relativos.length > 0 && (
         <div className="fam-hint">{t('famf_peca_ajustada', { lista: relativos.map((e) => textoDoEixo(t, r, e, ajuste?.extensao?.[e] ?? 0)).join(', ') })}</div>
       )}

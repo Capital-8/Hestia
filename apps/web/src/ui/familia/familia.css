@@ -107,3 +107,38 @@
 .fam-tpl svg { width: 100%; height: 78px; }
 .fam-tpl small { color: var(--fg-faint); font-size: 11px; }
 .fam-tpl .fam-tag { align-self: flex-start; }
+
+/* E8: cadeado "acompanhar o tamanho" nas medidas da peça e na prateleira/divisória. */
+.fam-med-linha { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.fam-med-linha .fam-f { min-width: 0; }
+.fam-cadeado {
+  font: inherit; line-height: 1; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 22px; padding: 0; border: 1px solid var(--line-strong); border-radius: 3px;
+  background: var(--ribbon); color: var(--fg-faint); cursor: pointer;
+}
+.fam-cadeado:hover { background: var(--accent-soft); color: var(--fg); }
+.fam-cadeado.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.fam-cadeado svg .ic-s2, .fam-cadeado svg .ic-s3 { fill: currentColor; }
+
+/* E6: conferência automática (lista clicável) e a contagem na faixa. */
+.fam-conf-gh {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
+  font: inherit; font-weight: 600; text-align: left; border: 0; cursor: pointer; color: var(--fg);
+}
+.fam-conf-gh:hover { background: var(--accent-soft); }
+.fam-conf-contagem {
+  flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; text-align: center;
+  font-size: 10.5px; font-weight: 700; line-height: 16px; color: var(--fg-faint);
+}
+.fam-conf-contagem.on { background: var(--warn); color: var(--chrome); }
+.fam-conf-faixa { position: relative; }
+.fam-conf-faixa .fam-conf-contagem { position: absolute; top: 1px; right: 2px; }
+.fam-conf-lista { list-style: none; margin: 0; padding: 0 0 4px; max-height: 240px; overflow: auto; }
+.fam-conf-item {
+  font: inherit; font-size: 11.5px; display: flex; align-items: flex-start; gap: 6px; width: 100%;
+  padding: 3px 8px; border: 0; background: transparent; color: var(--fg); text-align: left; cursor: pointer;
+}
+.fam-conf-item:hover { background: var(--accent-soft); }
+.fam-conf-item.erro { color: var(--danger); }
+.fam-conf-ponto { flex: none; width: 7px; height: 7px; margin-top: 4px; border-radius: 50%; background: var(--warn); }
+.fam-conf-ponto.erro { background: var(--danger); }

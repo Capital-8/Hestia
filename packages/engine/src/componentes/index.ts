@@ -25,3 +25,4 @@ export * from './encaixeProjeto.ts';
 export * from './montarFila.ts';
 export * from './projecaoPlanta.ts';
 export * from './alertaGeometria.ts';
+export * from './conferenciaFamilia.ts';

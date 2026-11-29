@@ -15,10 +15,10 @@ import { FachadaAvisos, FachadaGeral, ListaCortes, nomeDoVao, ParteSelecionada, 
 import { Flexionar } from './FamiliaFlexao.tsx';
 import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
+import { Conferencia } from './FamiliaConferencia.tsx';
 import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { PainelEspaco } from './FamiliaPainelEspaco.tsx';
 import { PainelPeca } from './FamiliaPainelPeca.tsx';
-import { Validacao } from './FamiliaValidacao.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 import './familiaCaixaria.css';
@@ -154,7 +154,7 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
           case 'acab_fita': return <EmBreve key={id} titulo={t('famc_acab_fita')} texto={t('famc_acab_fita_dica')} />;
           case 'acab_ferragens': return <EmBreve key={id} titulo={t('famc_acab_ferragens')} texto={t('famc_acab_ferragens_dica')} catalogo />;
           case 'acab_fechar': return <SecaoFechar key={id} />;
-          case 'conferencia': return <Validacao key={id} />;
+          case 'conferencia': return <Conferencia key={id} />;
           case 'modulos': return <SecaoModulos key={id} familia={familia} />;
           case 'previa': return <Grupo key={id} titulo={t('famc_mont_previa')}><Flexionar /></Grupo>;
           default: return null;
