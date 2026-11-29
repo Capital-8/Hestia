@@ -275,6 +275,12 @@ transladada vêm **todas** dessa chamada. Mensagem: `Infinite loop when passing 
 O `SNAP = 1e7` de `toPc` cria o contato vértice-sobre-aresta que o sweep line não resolve. Isso fica como está
 (decisão: não mexer no snap, ver 4.4).
 
+Atualização (paredes novas, EP-14): aglomerados de camadas finas sobrepostas voltaram a laçar no varredor (sementes 44, 55 e 58 dos
+testes de propriedades, 70 a 500 s) e, pior, o polygon-clipping devolvia vazio sem lançar, o que mudava a área ao transladar o
+projeto. O snap segue em 1e-7 (trocar a grade mudou resultados que os testes Rust×TS comparam em m²); a correção foi (i) teto
+de 1e4 segmentos do varredor (`polygonClippingLimites.ts`: o laço morre em ~0,2 s e o Clipper assume) e (ii) conferir cada
+`difference` de minuendo sem furos contra o Clipper (`conferirDiferenca`), ficando com o dele se o polygon-clipping perdeu área.
+
 **Correção de premissa (medida):**
 - O laço aparece só na **transladada**; a semente original não tem nenhuma falha em produção.
 - O limite `POLYGON_CLIPPING_MAX_SWEEPLINE_SEGMENTS=3000` do script rápido **não serve para contar falhas**: com ele,
