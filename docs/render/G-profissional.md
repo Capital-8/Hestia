@@ -1,6 +1,6 @@
-# G-profissional — Junção Teto/Parede na Prévia e Fireflies na Borda da Janela
+# G-profissional — Acabamento Profissional, Correções Visuais e Linha de Montagem (v0.2.7)
 
-Branch empilhada sobre `render/g-correcoes` para corrigir os dois defeitos visuais identificados no benchmark `integra-final-cena1` (v0.2.7).
+Branch empilhada sobre `render/g-correcoes` contendo as correções visuais (e)/(f) em `integra-final-cena1` e os 4 pilares do redesenho profissional da view Render para a versão **0.2.7**.
 
 ## e) Faixa branca fina na junção teto/parede exclusiva da prévia
 
@@ -32,12 +32,68 @@ Branch empilhada sobre `render/g-correcoes` para corrigir os dois defeitos visua
     - `alpha.wgsl`: adota `d_ggx` estável (`nh²·α² + (1−nh²)`), saneamento `sanitize_hdr(..., 32.0)` nos lóbulos especulares de sol/luzes e modulação `sky_scale` no IBL do fallback sem SSR.
     - `alpha_cpu.rs`: adiciona espelhos puros `glass_d_ggx_stable`, `clamp_glass_specular`, `glass_ibl_sky_scale` e teste `ggx_estavel_e_guarda_anti_firefly_do_vidro`; constantes verificadas contra WGSL em `ssr_naga.rs` e `alpha_naga.rs`.
 
+## 1) Editor de Materiais Profissional (estilo Enscape)
+
+- **Modelo e Metadados (`@hestia/model`)**:
+  - `materialBlocks.ts`: campos opcionais aditivos em `MaterialAparencia` (`tipo`, `ajusteCor`, `rugosidadeMapa`, `rugosidadeInverter`, `relevoTipo`, `relevoMapa`, `espessuraMm`, `transparenciaCor`) e `MaterialTextura` (`escalaMetrosY`, `travarEscala`), preservando compatibilidade retroativa no `normalizarMaterial`.
+  - `materialEditorMeta.ts`: 7 tipos semânticos (`generico`, `vidro`, `agua`, `tecido`, `vegetacao`, `emissivo`, `metal`), visibilidade adaptativa entre modos Básico/Avançado (`canaisVisiveisParaTipo`), inferência/aplicação não destrutiva de presets (`aplicarTipoMaterial`), ajustes hex (`aplicarAjusteCorHex`), inversão de rugosidade (`rugosidadeEfetiva`), transformação UV em mm/graus (`transformacaoMapaEmMm`, `atualizarTransformacaoMapaMm`) com trava proporcional e `restaurarMaterialPadrao`.
+- **Conversão para Cena (`paraSceneMaterial.ts`)**:
+  - Aplica tonalidade, brilho e contraste no albedo, atenuação óptica por espessura em vidros, inversão de rugosidade e mapas explícitos (`rugosidadeMapa`, `relevoMapa`).
+- **Prévia em Estúdio e UI (`material_preview.rs`, `MaterialLiveEditor.tsx`, `MaterialChannelAccordion.tsx`, `MaterialImageSlot.tsx`, `SliderNumberField.tsx`)**:
+  - Protocolo aditivo (`StudioPreset`: `neutral` / `light` / `dark`) na esfera 256 px com estúdio alternável e cache isolado em `hashCacheEsferaMaterial`.
+  - Canais recolhíveis (Cor/Albedo, Rugosidade, Relevo, Reflexão/Metal, Transparência/Vidro, Emissão), deslizantes sincronizados com campo numérico, slots com miniatura / biblioteca CC0 / arquivo local / remoção, transformação UV em mm/graus com "travar proporção", restauração de material e preservação de conta-gotas universal, "Tornar único", escopo por instância e 1 passo de desfazer por arraste.
+
+## 2) Editor de Vídeo Profissional (estilo Enscape/Lumion)
+
+- **Modelo e Protocolo Aditivo (`renderSettings.ts`, `render-protocol`, `plugin-api`)**:
+  - `RenderVideoKeyframe`, `RenderVideoEasing` (`ease-in-out`, `ease-in`, `ease-out`, `linear`), `RenderVideoOutputFormat` (`mp4` / `png`), trilhas `hourTrackEnabled`, `dofTrackEnabled` (`focusDistanceM`, `apertureFStop`) e `showCameraPath`.
+  - Cenas salvas existentes continuam suportadas automaticamente e podem ser convertidas em pontos-chave diretos com um clique (`converterCenasParaKeyframes`).
+- **Interpolação Pure & Caminho 3D (`interpolacao.ts`, `cameraPath.ts`, `job/video.rs`)**:
+  - Espelho 1:1 entre TypeScript e Rust: `apply_easing` / `aplicarEasing`, trilha contínua de hora do dia sem cortes bruscos (`interpolate_hour_track` / `interpolarTrilhaHora` com wrap de 24 h), trilha de foco/DoF (`interpolate_optional_scalar` / `interpolarTrilhaFoco`).
+  - Trajetória 3D (`CameraPathOverlay.tsx`) sobre o `<RenderStage />` com pontos numerados arrastáveis no plano da câmera, duplo clique para ir ao ponto e indicador de direção.
+- **Linha do Tempo (`VideoTimeline.tsx`, `VideoStrip.tsx`)**:
+  - Adição da vista atual (`"+ Adicionar ponto de câmera"`), arraste no tempo (respeitando margem de 0,25 s), inspetor por ponto/trecho (duração, suavização, transição, hora, foco, atualizar vista, duplicar, reordenar, excluir), scrub/play/pause/stop, formato MP4/PNG e estimativa de tempo (`estimarTempoExportacaoVideo`).
+
+## 3) Acabamento da Interface do Render
+
+- Ícones SVG consistentes (`Icon.tsx`) + tooltips em botões de ação da aba lateral (`RenderPanel`, `ScenesPanelSection`, `ImageSection`, `MaterialLiveEditor`), faixa de Cenas/Vídeo (`CenasLista`, `VideoTimeline`) e diálogo de Componentes Opcionais (`OptionalComponentsDialog` com classes `.oc-*` sem estilos inline).
+- Hierarquia visual, espaçamentos, estados hover/ativo/desabilitado e campos numéricos compactos alinhados aos tokens do Hestia (`renderView.css`, `styles.css`), preservando a virtualização da grade de esferas e `React.memo` em todas as seções.
+- Cobertura completa nos **7 idiomas** (`pt`, `en`, `es`, `de`, `fr`, `it`, `pl`) em `apps/web/src/editor/i18n/areas/render.ts`.
+
+## 4) Vídeo em Linha de Montagem (Pipeline Paralelo GPU/CPU)
+
+- **Arquitetura (`crates/render/render-service/src/job/video_pipeline.rs`, `frame_graph.rs`, `job/video.rs`, `awb.rs`)**:
+  - Estágio 1 (GPU): renderiza e resolve o quadro `N` em HDR linear (com exposição travada, sem piscada entre quadros) e captura os buffers brutos (`OidnRawBuffers` = beauty/albedo/normal) + ganhos AWB.
+  - Estágio 2 (CPU, paralelo com próximo quadro na GPU): executa Intel OIDN (quando instalado, usando todos os núcleos) sobre o quadro `N−1` e devolve ao estágio de tonemap rápido em GPU mantendo o **mesmo código** (`run_oidn_on_raw_buffers` + `tonemap_denoised_hdr_to_ldr`) do caminho sequencial para equivalência **bit a bit**.
+  - Estágio 3 (CPU, paralelo): codifica/envia para `ffmpeg` ou grava PNG para o quadro `N−2`.
+  - Filas limitadas com `VIDEO_PIPELINE_QUEUE_CAPACITY = 2` para manter o consumo sob controle em máquinas de 7,7 GB RAM, preservando ordem estrita dos quadros, pausa e cancelamento imediato.
+- **Prévia multi-amostra assíncrona (`job/still.rs`)**:
+  - Capturas still com múltiplas amostras disparam limpeza OIDN em CPU nos marcos potência de 2 sem bloquear a acumulação contínua na GPU, sincronizando antes da finalização definitiva.
+- **Testes de CPU criados**:
+  - `video_pipeline`: `pipeline_preserva_ordem_exata_dos_quadros`, `pipeline_respeita_limite_da_fila_em_voo`, `pipeline_cancelamento_no_meio_encerra_imediatamente`, `pipeline_equivalente_bit_a_bit_ao_modo_sequencial`.
+  - `video`: `easing_curvas_linear_ease_in_out`, `trilha_hora_suave_sem_salto_em_tres_pontos`, `trilha_foco_dof_interpola_suavemente`.
+  - `material_preview`: `studio_presets_diferenciam_cenas`.
+
 ## Estado da validação (aguardando liberação da máquina)
 
-- Durante a escrita deste branch a máquina esteve ocupada com a integração em paralelo; nenhuma compilação (`cargo`), validação WGSL (`naga`), `typecheck` ou renderização em GPU foi executada ainda.
-- **Pendente ao liberar a máquina ("máquina livre")**:
-  1. `cargo fmt --all --check`
-  2. `cargo clippy -p render-post -p render-raster -p render-service --all-targets -- -D warnings`
-  3. `cargo test -p render-post -p render-raster --lib --tests` (inclui `shader_validate`, `alpha_naga`, `ssr_naga`, `shadow_receiver_cpu`, `alpha_cpu`, `sharpen_cpu`)
-  4. `node scripts/check-render-contracts.mjs --strict`
-  5. Re-renderização GPU em `integra-final-cena1` (prévia + captura) comparando a junção parede/telhado na prévia e a borda da janela nas duas imagens antes/depois.
+- Durante a escrita deste branch a máquina esteve ocupada com a integração; **nenhuma compilação (`cargo`), `typecheck`, `vitest`, `eslint` ou execução em GPU foi rodada ainda**.
+- **Checklist de validação ao receber `"máquina livre"`** (um processo pesado por vez, `nice`, `CARGO_TARGET_DIR=$HOME/.cache/hestia-target-gemini`, `HESTIA_VITEST_WORKERS=4`, `NODE_OPTIONS=--max-old-space-size=6144`, app fechado para GPU):
+  1. `nice cargo fmt --all --check`
+  2. `nice cargo clippy -p render-protocol -p render-post -p render-raster -p render-service --all-targets -- -D warnings`
+  3. `nice cargo test -p render-protocol -p render-post -p render-raster -p render-service --lib --tests`
+  4. Tauri check (`cargo check --manifest-path src-tauri/Cargo.toml`)
+  5. `NODE_OPTIONS=--max-old-space-size=6144 npm run typecheck`
+  6. `HESTIA_VITEST_WORKERS=4 npx vitest run packages/model/src/materialBlocks.test.ts packages/model/src/materialEditorMeta.test.ts apps/web/src/render/video/interpolacao.test.ts apps/web/src/ui/render/panel/materials-tab.test.ts apps/web/src/ui/render/panel/panel.test.ts apps/web/src/ui/render/panel/sidebar-memo.test.ts apps/web/src/ui/render/cenas-video.test.ts apps/web/src/ui/dialogs/OptionalComponentsDialog.test.ts`
+  7. `node scripts/check-render-contracts.mjs --strict` e `eslint` nos arquivos alterados
+  8. **Validação GPU (app fechado)**:
+     - `video_bench --compare` (Rápido e Final, com e sem `--no-oidn`) + `--animated-hour` (confirmar hora suave sem piscada)
+     - Re-renderização GPU em `integra-final-cena1` (prévia + captura) para confirmar itens (e) e (f) + prévia de materiais em estúdio (`light`/`neutral`/`dark`) e vidro colorido
+
+### Benchmark `video_bench` (a preencher quando a máquina estiver livre)
+
+| Modo / Preset | OIDN | Sequencial (s/quadro) | Pipeline Linha de Montagem (s/quadro) | Ganho | Resultado bit a bit |
+|---|---:|---:|---:|---:|---|
+| Rápido (720p) | Não | _pendente_ | _pendente_ | _pendente_ | _pendente_ |
+| Final (1080p) | Sim | _pendente_ | _pendente_ | _pendente_ | _pendente_ |
+| Final (1080p) | Não | _pendente_ | _pendente_ | _pendente_ | _pendente_ |
+| `--animated-hour` | Sim | _salto luma max:_ _pendente_ | — | — | _pendente_ |

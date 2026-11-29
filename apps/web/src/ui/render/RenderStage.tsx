@@ -44,6 +44,8 @@ import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
 import { useT } from '../../editor/i18n.ts';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
 import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgressBar.tsx';
+import { CameraPathOverlay } from './CameraPathOverlay.tsx';
+import type { KeyframeVideo, Vec3 } from '../../render/video/interpolacao.ts';
 import { DicasRender } from './dicas/DicasRender.tsx';
 
 /**
@@ -174,6 +176,14 @@ export interface RenderStageProps {
   onPickPixel?: (nx: number, ny: number) => void;
   /** G-materiais-vivo: material arrastado da biblioteca e solto sobre o palco (0..1). */
   onDropMaterial?: (materialId: string, nx: number, ny: number) => void;
+  /** G-profissional: caminho da câmera 3D desenhado sobre o palco no modo Vídeo. */
+  cameraPath?: {
+    keyframes: readonly KeyframeVideo[];
+    selectedKeyframeId?: string | null;
+    onSelectKeyframe?: (id: string) => void;
+    onJumpToKeyframe?: (kf: KeyframeVideo) => void;
+    onMoveKeyframePosition?: (id: string, position: Vec3, commit: boolean) => void;
+  } | null;
   /** Ganchos para F1.13/F1.17; React 19 aceita `ref` como prop comum. */
   ref?: Ref<RenderStageGanchos>;
 }
@@ -233,6 +243,7 @@ export function RenderStage({
   eyedropperActive = false,
   onPickPixel,
   onDropMaterial,
+  cameraPath = null,
   viewId = 'render',
   deps,
   ref,
@@ -688,6 +699,18 @@ export function RenderStage({
           onPickPixel(coords.nx, coords.ny);
         }}
       />
+      {cameraPath && cameraPath.keyframes.length > 0 ? (
+        <CameraPathOverlay
+          keyframes={cameraPath.keyframes}
+          selectedKeyframeId={cameraPath.selectedKeyframeId}
+          cameraAtual={() => sessaoRef.current.cameraAtual()}
+          width={larguraHud}
+          height={alturaHud}
+          onSelectKeyframe={cameraPath.onSelectKeyframe}
+          onJumpToKeyframe={cameraPath.onJumpToKeyframe}
+          onMoveKeyframePosition={cameraPath.onMoveKeyframePosition}
+        />
+      ) : null}
       {captura ? (
         <CaptureProgressBar
           captura={captura}

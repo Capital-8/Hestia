@@ -79,6 +79,12 @@ export interface RenderCenasDockProps {
   salvarVistaSlot: (slot: number) => void;
   onDefinirCamera: (camera: RenderCamera) => void;
   onPreverAtmosphereHour: (hour: number) => void;
+  onPreverFocusDof?: (focusDistanceM?: number, apertureFStop?: number) => void;
+  cameraAtual?: () => RenderCamera | null;
+  horaAtual?: number;
+  focoAtual?: number;
+  selectedKeyframeId?: string | null;
+  onSelectKeyframe?: (id: string | null) => void;
   onAbrirComponentes: () => void;
 }
 
@@ -98,6 +104,12 @@ export function RenderCenasDock(props: RenderCenasDockProps): ReactElement {
     salvarVistaSlot,
     onDefinirCamera,
     onPreverAtmosphereHour,
+    onPreverFocusDof,
+    cameraAtual,
+    horaAtual,
+    focoAtual,
+    selectedKeyframeId,
+    onSelectKeyframe,
     onAbrirComponentes,
   } = props;
 
@@ -111,6 +123,11 @@ export function RenderCenasDock(props: RenderCenasDockProps): ReactElement {
       videoBloqueado={videoBloqueado}
       ffmpegAvailable={ffmpegAvailable}
       videoNotice={videoNotice}
+      cameraAtual={cameraAtual}
+      horaAtual={horaAtual}
+      focoAtual={focoAtual}
+      selectedKeyframeId={selectedKeyframeId}
+      onSelectKeyframe={onSelectKeyframe}
       irPara={(slot) => {
         const camera = lerVistaSlot(slot);
         if (camera) irParaCenaSuave(camera);
@@ -144,9 +161,12 @@ export function RenderCenasDock(props: RenderCenasDockProps): ReactElement {
         if (somenteLeitura) return;
         editor.store.exec({ type: 'setRender', patch: { video } }, 'rv_video_mode');
       }}
-      aoPreverFrameVideo={(camera, hour) => {
+      aoPreverFrameVideo={(camera, hour, focusDistanceM, apertureFStop) => {
         onDefinirCamera(camera);
         if (hour !== undefined) onPreverAtmosphereHour(hour);
+        if (focusDistanceM !== undefined || apertureFStop !== undefined) {
+          onPreverFocusDof?.(focusDistanceM, apertureFStop);
+        }
       }}
       aoGerarVideo={gerarVideoRender}
       aoAbrirComponentes={onAbrirComponentes}

@@ -164,8 +164,8 @@ export function useRenderViewMaterials(opts: {
   };
 
   const requestSphere = useCallback(
-    (mat: Material, size: 96 | 256): void => {
-      const hash = hashCacheEsferaMaterial(mat);
+    (mat: Material, size: 96 | 256, studio?: 'neutral' | 'light' | 'dark'): void => {
+      const hash = hashCacheEsferaMaterial(mat, studio);
       const fila = integracao.filaEsferas();
       if (fila.obterUrl(hash, size)) return;
       const bundle = converterMaterialParaScene(editor.project, mat);
@@ -176,6 +176,7 @@ export function useRenderViewMaterials(opts: {
         material: bundle.material as unknown as Record<string, unknown>,
         textures: bundle.textures as unknown as Array<Record<string, unknown>>,
         catalogPresetId: mat.id,
+        ...(studio && studio !== 'neutral' ? { studio } : {}),
       };
       if (size === 256) limitadorEsferaRef.current?.empurrar(pedido);
       else fila.solicitar(pedido);

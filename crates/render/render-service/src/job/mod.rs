@@ -11,6 +11,7 @@ pub mod output;
 pub mod state;
 pub mod still;
 pub mod video;
+pub mod video_pipeline;
 
 use std::sync::mpsc::Receiver;
 use std::sync::{mpsc, Arc, Mutex};
@@ -28,7 +29,12 @@ pub use still::{
     preflight, prep_fraction, run_still, run_still_with, CaptureHandoff, CapturePrepTick, CaptureSeed, CaptureTarget, GpuStillRenderer, StillOutcome,
     StillRenderer,
 };
-pub use video::{frame_count, interpolate_hour, interpolate_video_frame, preflight_video, run_video_with, GpuVideoRenderer, VideoFrameRenderer};
+pub use video::{
+    apply_easing, frame_count, interpolate_hour, interpolate_video_frame, preflight_video, run_video_with, GpuVideoRenderer, VideoFrameRenderer,
+};
+pub use video_pipeline::{
+    run_video_with_mode, OidnCpuDenoiser, VideoExecutionMode, VideoFrameDenoiser, VIDEO_PIPELINE_QUEUE_CAPACITY,
+};
 
 /// Quadro ao vivo da captura (W35a): acumulado até agora, já reduzido à resolução da prévia.
 /// Trafega **só** no canal da prévia; nunca no protocolo de controle.

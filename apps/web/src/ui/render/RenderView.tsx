@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import {
+  DEFAULT_RENDER_VIDEO,
   RENDER_DESKTOP_LIMITS,
   localizacaoNaoDefinida,
   renderBlockStatus,
@@ -33,6 +34,13 @@ import {
 import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
 import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
 import { cameraInicial } from '../../render/camera/orbit.ts';
+import { vistasDoProjeto } from '../../render/camera/vistas.ts';
+import {
+  converterCenasParaKeyframes,
+  resolverKeyframesAtivos,
+  type KeyframeVideo,
+  type Vec3,
+} from '../../render/video/interpolacao.ts';
 import { statusFfmpegHost } from '../../render/portaTauri.ts';
 import { RenderCenasDock, montarPanelScenesProps } from './RenderCenasDock.tsx';
 import { RenderStage, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
@@ -80,6 +88,8 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const refreshOptionalComponents = useOptionalComponents((st) => st.refresh);
   const [systemFfmpeg, setSystemFfmpeg] = useState(false);
   const [transicaoSuave, setTransicaoSuave] = useState(true);
+  const [selectedVideoKfId, setSelectedVideoKfId] = useState<string | null>(null);
+  const [dragVideoKfOverride, setDragVideoKfOverride] = useState<{ id: string; position: Vec3 } | null>(null);
   const galeriaAberta = galeria ?? s.gallery;
 
   const integracao = useMemo(() => integracaoRenderView(), []);
@@ -266,6 +276,87 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     [s.panel.advanced, activeTab, s.panel.openSections],
   );
   const videoBlocked = somenteLeitura || s.backend !== 'ready' || s.state === 'rendering-still';
+  const activeVideoKeyframes = useMemo(() => {
+    const base = resolverKeyframesAtivos(vistasDoProjeto(render.views), render.video ?? DEFAULT_RENDER_VIDEO);
+    if (!dragVideoKfOverride) return base;
+    return base.map((kf, idx) => {
+      const id = kf.id ?? `slot-${idx + 1}`;
+      if (id !== dragVideoKfOverride.id) return kf;
+      return {
+        ...kf,
+        camera: { ...kf.camera, position: dragVideoKfOverride.position },
+      };
+    });
+  }, [render.views, render.video, dragVideoKfOverride]);
+
+  const onMoveVideoKeyframePosition = useCallback(
+    (id: string, position: Vec3, commit: boolean): void => {
+      if (somenteLeitura) return;
+      if (!commit) {
+        setDragVideoKfOverride({ id, position });
+        return;
+      }
+      setDragVideoKfOverride(null);
+      const curRender = renderOf(editor.project);
+      const curVideo = curRender.video ?? DEFAULT_RENDER_VIDEO;
+      const baseKfs =
+        curVideo.keyframes && curVideo.keyframes.length > 0
+          ? curVideo.keyframes
+          : converterCenasParaKeyframes(vistasDoProjeto(curRender.views), 4);
+      const nextKfs = baseKfs.map((kf, idx) => {
+        const match = kf.id === id || `slot-${idx + 1}` === id;
+        if (!match) return kf;
+        return {
+          ...kf,
+          camera: { ...kf.camera, position },
+        };
+      });
+      editor.store.exec({ type: 'setRender', patch: { video: { ...curVideo, keyframes: nextKfs } } }, 'rv_video_mode');
+    },
+    [somenteLeitura],
+  );
+
+  const onJumpToVideoKeyframe = useCallback(
+    (kf: KeyframeVideo): void => {
+      irParaCenaSuave(kf.camera);
+      if (kf.hour !== undefined || kf.focusDistanceM !== undefined || kf.apertureFStop !== undefined) {
+        integracao.previaSettings({
+          ...(kf.hour !== undefined ? { atmosphere: { timeOfDay: kf.hour } } : {}),
+          ...(kf.focusDistanceM !== undefined || kf.apertureFStop !== undefined
+            ? {
+                lens: {
+                  dofEnabled: true,
+                  ...(kf.focusDistanceM !== undefined ? { focusDistance: kf.focusDistanceM } : {}),
+                  ...(kf.apertureFStop !== undefined ? { aperture: kf.apertureFStop } : {}),
+                },
+              }
+            : {}),
+        });
+      }
+    },
+    [irParaCenaSuave, integracao],
+  );
+
+  const stageCameraPath = useMemo(() => {
+    if (!s.scenesStripOpen || s.scenesStripMode !== 'video') return null;
+    if (render.video?.showCameraPath === false || activeVideoKeyframes.length === 0) return null;
+    return {
+      keyframes: activeVideoKeyframes,
+      selectedKeyframeId: selectedVideoKfId,
+      onSelectKeyframe: setSelectedVideoKfId,
+      onJumpToKeyframe: onJumpToVideoKeyframe,
+      onMoveKeyframePosition: onMoveVideoKeyframePosition,
+    };
+  }, [
+    s.scenesStripOpen,
+    s.scenesStripMode,
+    render.video?.showCameraPath,
+    activeVideoKeyframes,
+    selectedVideoKfId,
+    onJumpToVideoKeyframe,
+    onMoveVideoKeyframePosition,
+  ]);
+
   const panelScenes = useMemo(
     () => montarPanelScenesProps({
       views: render.views,
@@ -305,6 +396,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           onDropMaterial={(materialId, nx, ny) => {
             void handleDropMaterial(materialId, nx, ny);
           }}
+          cameraPath={stageCameraPath}
           acoes={acoesPalco}
           hud={{
             modo: s.navMode,
@@ -337,6 +429,20 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           salvarVistaSlot={salvarVistaSlot}
           onDefinirCamera={(camera) => (sessaoEfetiva ?? SESSAO_PENDENTE).definirCamera(camera)}
           onPreverAtmosphereHour={(timeOfDay) => integracao.previaSettings({ atmosphere: { timeOfDay } })}
+          onPreverFocusDof={(focusDistanceM, apertureFStop) =>
+            integracao.previaSettings({
+              lens: {
+                dofEnabled: true,
+                ...(focusDistanceM !== undefined ? { focusDistance: focusDistanceM } : {}),
+                ...(apertureFStop !== undefined ? { aperture: apertureFStop } : {}),
+              },
+            })
+          }
+          cameraAtual={() => (sessaoEfetiva ?? SESSAO_PENDENTE).cameraAtual()}
+          horaAtual={render.atmosphere.timeOfDay}
+          focoAtual={render.lens?.focusDistance ?? 10}
+          selectedKeyframeId={selectedVideoKfId}
+          onSelectKeyframe={setSelectedVideoKfId}
           onAbrirComponentes={() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null })}
         />
       </div>

@@ -49,6 +49,73 @@ const VIDEO_KEYS: ReadonlyArray<keyof Dict> = [
   'rv_video_progress_frames',
   'rv_video_pause',
   'rv_video_resume',
+  // G-profissional: vídeo timeline + editor de materiais
+  'rv_video_add_keyframe',
+  'rv_video_import_scenes',
+  'rv_video_camera_path',
+  'rv_video_track_camera',
+  'rv_video_track_hour',
+  'rv_video_track_dof',
+  'rv_video_easing',
+  'rv_video_easing_in_out',
+  'rv_video_easing_in',
+  'rv_video_easing_out',
+  'rv_video_easing_linear',
+  'rv_video_jump_to',
+  'rv_video_update_keyframe',
+  'rv_video_duplicate_keyframe',
+  'rv_video_delete_keyframe',
+  'rv_video_move_left',
+  'rv_video_move_right',
+  'rv_video_format',
+  'rv_video_format_mp4',
+  'rv_video_format_png',
+  'rv_video_estimate',
+  'rv_video_focus_m',
+  'rv_video_keyframe_default',
+  'rv_video_hour_label',
+  'render.materials.reset',
+  'render.materials.studioLabel',
+  'render.materials.studioLight',
+  'render.materials.studioNeutral',
+  'render.materials.studioDark',
+  'render.materials.type.label',
+  'render.materials.type.generic',
+  'render.materials.type.glass',
+  'render.materials.type.water',
+  'render.materials.type.fabric',
+  'render.materials.type.foliage',
+  'render.materials.type.emissive',
+  'render.materials.type.metal',
+  'render.materials.ch.albedo',
+  'render.materials.ch.roughness',
+  'render.materials.ch.relief',
+  'render.materials.ch.metal',
+  'render.materials.ch.transparency',
+  'render.materials.ch.emissive',
+  'render.materials.tint',
+  'render.materials.brightness',
+  'render.materials.contrast',
+  'render.materials.scaleX',
+  'render.materials.scaleY',
+  'render.materials.lockScale',
+  'render.materials.offsetX',
+  'render.materials.offsetY',
+  'render.materials.invert',
+  'render.materials.roughnessMap',
+  'render.materials.reliefType',
+  'render.materials.reliefNormal',
+  'render.materials.reliefHeight',
+  'render.materials.reliefMap',
+  'render.materials.anisotropy',
+  'render.materials.anisotropyAngle',
+  'render.materials.sheen',
+  'render.materials.glassTint',
+  'render.materials.thicknessMm',
+  'render.materials.mapEmpty',
+  'render.materials.mapLibrary',
+  'render.materials.mapFile',
+  'render.materials.mapRemove',
 ];
 
 const sampleView = (slot: number, withThumb: boolean): RenderSavedView => ({
@@ -160,9 +227,37 @@ describe('G-video UI — CenasLista, VideoStrip e CaptureProgressBar', () => {
     expect(html).not.toMatch(/<button(?![^>]*type="button")/);
   });
 
-  it('cobre todas as 33 chaves novas nos 7 idiomas com os mesmos marcadores do PT', () => {
+  it('renderiza VideoTimeline com keyframes diretos, selecao de formato MP4/PNG, estimativa e trilhas', () => {
+    const html = renderToStaticMarkup(
+      createElement(VideoStrip, {
+        cenas: [sampleView(1, true), sampleView(2, false)],
+        video: {
+          ...DEFAULT_RENDER_VIDEO,
+          outputFormat: 'png',
+          hourTrackEnabled: true,
+          dofTrackEnabled: true,
+          keyframes: [
+            { id: 'kf1', timeS: 0, camera: sampleView(1, true).camera, hour: 9, focusDistanceM: 4, easing: 'ease-in-out' },
+            { id: 'kf2', timeS: 5, camera: sampleView(2, false).camera, hour: 17, focusDistanceM: 12, easing: 'linear' },
+          ],
+        },
+        ffmpegAvailable: true,
+        onChangeVideo: vi.fn(),
+        onPreverFrame: vi.fn(),
+        onGerarVideo: vi.fn(),
+      }),
+    );
+    expect(html).toContain('id="rv-video-add-kf"');
+    expect(html).toContain('id="rv-video-format"');
+    expect(html).toContain('rv-tl-root');
+    expect(html).toContain('data-testid="video-keyframe-inspector"');
+    expect(html).toContain('Est.');
+    expect(html).not.toMatch(/<button(?![^>]*type="button")/);
+  });
+
+  it('cobre todas as chaves de video e materiais nos 7 idiomas com os mesmos marcadores do PT', () => {
     const marcadores = (s: string): string => (s.match(/\{\w+\}/g) ?? []).sort().join(' ');
-    const params = { path: '/tmp/v.mp4', dir: '/tmp/v', frame: 3, total: 90 };
+    const params = { path: '/tmp/v.mp4', dir: '/tmp/v', frame: 3, total: 90, n: 1, time: '12s' };
     for (const lang of LANGS) {
       for (const key of VIDEO_KEYS) {
         const ptRaw = t('pt', key);

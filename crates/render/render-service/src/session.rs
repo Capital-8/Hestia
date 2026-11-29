@@ -32,7 +32,7 @@ use crate::host::{build_hello, HelloConfig, HostState};
 use crate::job::{ActiveJob, JobProgressEvent, OutputPolicy, StillOutcome};
 use crate::lifecycle::Shutdown;
 use crate::log::Logger;
-use crate::material_preview::{render_studio_sphere_png, MaterialPreviewJob, MaterialPreviewQueue, SphereDiskCache};
+use crate::material_preview::{render_studio_sphere_png_with_studio, MaterialPreviewJob, MaterialPreviewQueue, SphereDiskCache};
 use crate::params::HANDSHAKE_TIMEOUT_MS;
 use crate::pick::{pick_scene_pixel, PickHit};
 use crate::preview_render::{camera_to_core, PreviewInput, PreviewRenderer};
@@ -594,7 +594,7 @@ fn drain_material_preview_tick(peer: &mut Peer, dispatch: &mut Dispatch, logger:
     }
 
     let graph = peer.studio_graph.as_mut()?;
-    let reply = match render_studio_sphere_png(graph, job.material, job.textures, job.size) {
+    let reply = match render_studio_sphere_png_with_studio(graph, job.material, job.textures, job.size, job.studio) {
         Ok(png_bytes) => {
             if let Some(cache) = peer.sphere_cache.as_ref() {
                 let _ = cache.put(&job.hash, job.size, &png_bytes);
@@ -1508,6 +1508,7 @@ fn dispatch_message(
                         material,
                         textures,
                         reply_id: req.envelope.id,
+                        studio: req.studio.unwrap_or_default(),
                     });
                 } else {
                     let reply = Message::RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg {

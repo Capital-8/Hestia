@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } fr
 import {
   DEFAULT_MATERIALS,
   categoriaFiltroDoMaterial,
+  hashCacheEsferaMaterial,
   type AlvoMaterialElemento,
   type CategoriaFiltroBiblioteca,
   type FiltroOrigemMaterial,
@@ -12,10 +13,9 @@ import {
 import { useT } from '../../../editor/i18n.ts';
 import { CHAVE_ESFERA } from '../../../render/materiais/filaEsferas.ts';
 import { Icon } from '../../Icon.tsx';
-import { MaterialLiveEditor } from './MaterialLiveEditor.tsx';
+import { MaterialLiveEditor, type StudioPreset } from './MaterialLiveEditor.tsx';
 import {
   VirtualMaterialGrid,
-  hashEsferaMemoizado,
   type VirtualMaterialGridItem,
 } from './VirtualMaterialGrid.tsx';
 import { fallbackMaterialCena, resolverMaterialParaEdicao } from './materialTarget.ts';
@@ -37,7 +37,7 @@ export interface RenderPanelMaterialsProps {
   onCommit: (material: Material) => void;
   onMakeUnique: () => void;
   onApplyCatalogMaterial?: (material: Material) => void;
-  onRequestSphere?: (material: Material, size: 96 | 256) => void;
+  onRequestSphere?: (material: Material, size: 96 | 256, studio?: StudioPreset) => void;
   onScrollActivity?: () => void;
   onUserImageFile?: (file: File) => void;
 }
@@ -73,6 +73,7 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
   const [search, setSearch] = useState('');
   const [originFilter, setOriginFilter] = useState<FiltroOrigemMaterial>('todos');
   const [catFilter, setCatFilter] = useState<CategoriaFiltroBiblioteca>('todos');
+  const [studio, setStudio] = useState<StudioPreset>('neutral');
 
   const materialsMap = props.materialsMap;
   const sceneMaterials = props.sceneMaterials;
@@ -156,9 +157,9 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
   // Solicita apenas a esfera 256 px do material aberto no editor ao vivo, fora do caminho de rolagem.
   useEffect(() => {
     if (!onRequestSphere || !selectedMaterial) return;
-    const timer = setTimeout(() => onRequestSphere(selectedMaterial, 256), 0);
+    const timer = setTimeout(() => onRequestSphere(selectedMaterial, 256, studio), 0);
     return () => clearTimeout(timer);
-  }, [onRequestSphere, selectedMaterial]);
+  }, [onRequestSphere, selectedMaterial, studio]);
 
   const handleSelectSceneItem = useCallback(
     (item: VirtualMaterialGridItem) => onSelectMaterial(item.id, null),
@@ -176,9 +177,11 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
     [pickedTarget, onApplyCatalogMaterial, onSelectMaterial],
   );
 
-  const selectedUrl256 = selectedMaterial
-    ? (sphereUrls.get(CHAVE_ESFERA(hashEsferaMemoizado(selectedMaterial), 256)) ?? null)
-    : null;
+  const selectedHash = useMemo(
+    () => (selectedMaterial ? hashCacheEsferaMaterial(selectedMaterial, studio) : null),
+    [selectedMaterial, studio],
+  );
+  const selectedUrl256 = selectedHash ? (sphereUrls.get(CHAVE_ESFERA(selectedHash, 256)) ?? null) : null;
 
   return (
     <div className="rp-sec rp-mat-root" data-section="materials">
@@ -235,12 +238,18 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
       {selectedMaterial && props ? (
         <MaterialLiveEditor
           material={selectedMaterial}
+          originalMaterial={catalog.find((m) => m.id === selectedMaterial.id)}
           sphereUrl={selectedUrl256}
+          studio={studio}
           usageCount={selectedUso?.count ?? (pickedTarget ? 1 : 0)}
           pickedTarget={pickedTarget}
           readOnly={props.readOnly}
           advanced={props.advanced}
           onBack={() => props.onSelectMaterial(null, null)}
+          onChangeStudio={(nextStudio) => {
+            setStudio(nextStudio);
+            onRequestSphere?.(selectedMaterial, 256, nextStudio);
+          }}
           onLiveChange={props.onLiveChange}
           onCommit={props.onCommit}
           onMakeUnique={props.onMakeUnique}

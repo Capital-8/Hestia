@@ -416,6 +416,7 @@ export interface PanoramaRequest extends Envelope {
 export type VideoBitrate = 'email' | 'web' | 'bluray' | 'maximum' | 'lossless';
 export type VideoTransition = 'smooth' | 'cut' | 'hold';
 export type VideoQualityMode = 'fast' | 'final';
+export type StudioPreset = 'neutral' | 'light' | 'dark';
 export interface VideoKeyframe {
   timestampSeconds: number;
   position: { x: number; y: number; z: number };
@@ -423,20 +424,22 @@ export interface VideoKeyframe {
   up?: { x: number; y: number; z: number };
   fovY: number;
   hour?: number;
-  easing: 'linear' | 'smooth';
+  easing: 'linear' | 'smooth' | 'ease-in-out' | 'ease-in' | 'ease-out';
   smoothStartStop: boolean;
   transition?: VideoTransition;
   animateHour?: boolean;
+  focusDistanceM?: number;
+  apertureFStop?: number;
 }
 export interface VideoPath {
   fps: number; durationSeconds: number; bitrate: VideoBitrate;
-  format: 'mp4' | 'mov'; codec: 'auto' | 'h264' | 'hevc'; keyframes: VideoKeyframe[];
+  format: 'mp4' | 'mov' | 'png'; codec: 'auto' | 'h264' | 'hevc'; keyframes: VideoKeyframe[];
   qualityMode?: VideoQualityMode;
   samplesPerFrame?: number;
 }
 export interface VideoOutputSpec {
   dir?: string; basename: string; width: number; height: number;
-  format: 'mp4' | 'mov'; alpha: false;
+  format: 'mp4' | 'mov' | 'png'; alpha: false;
 }
 export interface VideoRequest extends Envelope {
   t: 'render.video.request';
@@ -523,6 +526,7 @@ export interface RenderMaterialPreviewMsg extends Envelope {
   size: 96 | 256;
   material: Record<string, unknown>;
   textures?: Array<Record<string, unknown>>;
+  studio?: StudioPreset;
 }
 
 export interface RenderMaterialPreviewResultMsg extends Envelope {

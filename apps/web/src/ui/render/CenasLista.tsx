@@ -11,6 +11,7 @@ import { useState, type ReactElement } from 'react';
 import { DEFAULT_RENDER_VIDEO, RENDER_MAX_SAVED_VIEWS, type RenderSavedView, type RenderVideoSettings } from '@hestia/model';
 import type { SceneCamera } from '@hestia/plugin-api';
 import { useT } from '../../editor/i18n.ts';
+import { Icon } from '../Icon.tsx';
 import { VideoStrip } from './VideoStrip.tsx';
 
 export type FaixaCenasModo = 'scenes' | 'video';
@@ -24,6 +25,11 @@ export interface CenasListaProps {
   videoBloqueado?: boolean;
   ffmpegAvailable?: boolean;
   videoNotice?: string | null;
+  cameraAtual?: () => SceneCamera | null;
+  horaAtual?: number;
+  focoAtual?: number;
+  selectedKeyframeId?: string | null;
+  onSelectKeyframe?: (id: string | null) => void;
   irPara: (slot: number) => void;
   salvarNova: () => void;
   regravar: (slot: number) => void;
@@ -35,7 +41,7 @@ export interface CenasListaProps {
   aoAlternarRecolhida?: () => void;
   aoAlternarTransicaoSuave?: (suave: boolean) => void;
   aoMudarVideo?: (video: RenderVideoSettings) => void;
-  aoPreverFrameVideo?: (camera: SceneCamera, hour?: number) => void;
+  aoPreverFrameVideo?: (camera: SceneCamera, hour?: number, focusDistanceM?: number, apertureFStop?: number) => void;
   aoGerarVideo?: () => void;
   aoAbrirComponentes?: () => void;
   aoLimparAvisoVideo?: () => void;
@@ -64,6 +70,11 @@ export function CenasLista(props: CenasListaProps): ReactElement {
     videoBloqueado = false,
     ffmpegAvailable = false,
     videoNotice = null,
+    cameraAtual,
+    horaAtual,
+    focoAtual,
+    selectedKeyframeId,
+    onSelectKeyframe,
     irPara,
     salvarNova,
     regravar,
@@ -98,7 +109,8 @@ export function CenasLista(props: CenasListaProps): ReactElement {
       <section className="rv-cenas-strip rv-cenas-strip-collapsed" aria-label={t('rv_cenas_titulo')} data-testid="scenes-strip">
         <div className="rv-cenas-bar">
           <button type="button" className="rv-cenas-btn" aria-expanded={false} onClick={aoAlternarRecolhida}>
-            {t('rv_cenas_titulo')} ({cenas.length}) ▴
+            <span>{t('rv_cenas_titulo')} ({cenas.length})</span>
+            <Icon name="chevronRight" size={13} />
           </button>
         </div>
       </section>
@@ -124,7 +136,8 @@ export function CenasLista(props: CenasListaProps): ReactElement {
             aria-pressed={modo === 'video'}
             onClick={() => aoAlternarModo?.('video')}
           >
-            {t('rv_video_mode')}
+            <Icon name="film" size={13} />
+            <span>{t('rv_video_mode')}</span>
           </button>
         </div>
 
@@ -145,9 +158,10 @@ export function CenasLista(props: CenasListaProps): ReactElement {
               className="rv-cenas-btn"
               aria-expanded
               title={t('rv_scenes_strip_toggle')}
+              aria-label={t('rv_scenes_strip_toggle')}
               onClick={aoAlternarRecolhida}
             >
-              ▾
+              <Icon name="chevronDown" size={14} />
             </button>
           ) : null}
         </div>
@@ -160,8 +174,15 @@ export function CenasLista(props: CenasListaProps): ReactElement {
           disabled={videoBloqueado}
           ffmpegAvailable={ffmpegAvailable}
           videoNotice={videoNotice}
+          cameraAtual={cameraAtual}
+          horaAtual={horaAtual}
+          focoAtual={focoAtual}
+          selectedKeyframeId={selectedKeyframeId}
+          onSelectKeyframe={onSelectKeyframe}
           onChangeVideo={(next) => aoMudarVideo?.(next)}
-          onPreverFrame={(cam, hour) => aoPreverFrameVideo?.(cam, hour)}
+          onPreverFrame={(cam, hour, focusDistanceM, apertureFStop) =>
+            aoPreverFrameVideo?.(cam, hour, focusDistanceM, apertureFStop)
+          }
           onGerarVideo={() => aoGerarVideo?.()}
           onOpenOptionalComponents={aoAbrirComponentes}
           onDismissNotice={aoLimparAvisoVideo}
@@ -177,7 +198,7 @@ export function CenasLista(props: CenasListaProps): ReactElement {
               disabled={!podeAdicionar}
               title={t('rv_cenas_nova_dica')}
             >
-              <span className="rv-cenas-add-plus">+</span>
+              <span className="rv-cenas-add-plus"><Icon name="plus" size={15} /></span>
               <span>{t('rv_cenas_nova').replace(/^\+\s*/, '')}</span>
             </button>
           </li>

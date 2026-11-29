@@ -5,6 +5,7 @@ export interface MaterialSphereThumbProps {
   material: Material;
   size: 96 | 256;
   url?: string | null;
+  studio?: 'neutral' | 'light' | 'dark';
   hoverZoom?: boolean;
   draggable?: boolean;
   selected?: boolean;
@@ -22,6 +23,7 @@ export const MaterialSphereThumb = memo(function MaterialSphereThumb({
   material,
   size,
   url,
+  studio,
   hoverZoom = false,
   draggable = false,
   selected = false,
@@ -55,6 +57,7 @@ export const MaterialSphereThumb = memo(function MaterialSphereThumb({
     <div
       className={classes}
       style={style}
+      data-studio={studio}
       draggable={draggable}
       onDragStart={(e) => {
         if (!draggable) return;

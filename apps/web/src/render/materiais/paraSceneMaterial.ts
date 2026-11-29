@@ -1,4 +1,14 @@
-import type { Id, Material, Project } from '@hestia/model';
+import {
+  TEXTURAS_BASICAS_MAPAS,
+  aplicarAjusteCorHex,
+  inferirTipoMaterial,
+  normalizarMaterial,
+  rugosidadeEfetiva,
+  type Id,
+  type Material,
+  type MaterialTipoRender,
+  type Project,
+} from '@hestia/model';
 import {
   RENDER_CONTRACT,
   SCENE_AXES,
@@ -14,7 +24,7 @@ import {
 } from '@hestia/render';
 import { baseAtual, catalogoEmCache } from '../../editor/texturasOnline.ts';
 import { resolverMaterial, type ContextoMaterial } from '../../plugins/resolverMaterial.ts';
-import { texturaProceduralDoMaterial, texturasDoMaterial } from '../../plugins/sceneTexturas.ts';
+import { idTexturaProcedural, texturaProcedural, texturaProceduralDoMaterial, texturasDoMaterial } from '../../plugins/sceneTexturas.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
 import { prepararTexturasDaCena } from '../integracao/aberturaQuente.ts';
 import { completarMapasDaBiblioteca } from '../integracao/complementosTextura.ts';
@@ -88,6 +98,119 @@ export function expandirMateriaisParaScene(
   };
 }
 
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+function atenuarVidroPorEspessura(hex: string, espessuraMm: number): string {
+  const power = Math.min(3.0, Math.max(0.4, espessuraMm / 8));
+  const r = Math.pow(parseInt(hex.slice(1, 3), 16) / 255, power);
+  const g = Math.pow(parseInt(hex.slice(3, 5), 16) / 255, power);
+  const b = Math.pow(parseInt(hex.slice(5, 7), 16) / 255, power);
+  const ch = (v: number): string => Math.round(clamp01(v) * 255).toString(16).padStart(2, '0');
+  return `#${ch(r)}${ch(g)}${ch(b)}`;
+}
+
+const CATEGORIA_DO_TIPO: Partial<Record<MaterialTipoRender, Material['category']>> = {
+  vidro: 'glass',
+  agua: 'water',
+  metal: 'metal',
+  tecido: 'fabric',
+  vegetacao: 'foliage',
+};
+
+/**
+ * Projeta os campos do editor profissional (ajuste de albedo, inversão de rugosidade, espessura
+ * óptica do vidro, tipo de relevo e predefinição do tipo) antes da conversão para o contrato.
+ */
+export function aplicarAjustesEditorNoMaterial(material: Material): Material {
+  const ap = material.aparencia;
+  if (!ap) return material;
+  const copy = structuredClone(material);
+  const nextAp = { ...(copy.aparencia ?? {}) };
+  const tipo = inferirTipoMaterial(copy);
+
+  let corEfetiva = aplicarAjusteCorHex(nextAp.cor ?? copy.color, nextAp.ajusteCor);
+  if ((tipo === 'vidro' || tipo === 'agua') && nextAp.transparenciaCor) {
+    corEfetiva = aplicarAjusteCorHex(nextAp.transparenciaCor, nextAp.ajusteCor);
+  }
+  if ((tipo === 'vidro' || tipo === 'agua') && nextAp.espessuraMm !== undefined) {
+    corEfetiva = atenuarVidroPorEspessura(corEfetiva, nextAp.espessuraMm);
+  }
+  copy.color = corEfetiva;
+  nextAp.cor = corEfetiva;
+
+  if (nextAp.rugosidadeInverter || nextAp.rugosidade !== undefined) {
+    const rough = rugosidadeEfetiva(copy);
+    nextAp.rugosidade = rough;
+    copy.gloss = Number(clamp01(1 - rough).toFixed(4));
+  }
+
+  if (nextAp.relevoTipo === 'altura') {
+    nextAp.altura = { escalaMetros: nextAp.altura?.escalaMetros ?? 0.02 };
+  }
+
+  if (tipo === 'tecido' && !nextAp.sheen) {
+    nextAp.sheen = { cor: corEfetiva, rugosidade: 0.65, intensidade: 0.55 };
+  }
+
+  if (nextAp.tipo && CATEGORIA_DO_TIPO[nextAp.tipo]) {
+    copy.category = CATEGORIA_DO_TIPO[nextAp.tipo];
+  }
+
+  copy.aparencia = nextAp;
+  return normalizarMaterial(copy);
+}
+
+function anexarMapasExplicitoBasico(
+  sceneMat: SceneMaterial,
+  texturasMap: Map<string, SceneTexture>,
+  material: Material,
+  desktop: boolean,
+): SceneMaterial {
+  if (!desktop) return sceneMat;
+  const ap = material.aparencia;
+  if (!ap?.rugosidadeMapa && !ap?.relevoMapa) return sceneMat;
+
+  const list = [...(sceneMat.textures ?? [])];
+  const replaceSlot = (
+    slot: 'roughness' | 'normal' | 'height',
+    receita: string,
+    normalConvention?: 'gl',
+  ): void => {
+    const texId = idTexturaProcedural(receita);
+    const filtered = list.filter((t) => t.slot !== slot);
+    list.length = 0;
+    list.push(...filtered, { slot, textureId: texId });
+    if (!texturasMap.has(texId)) {
+      texturasMap.set(texId, texturaProcedural(receita, 'linear', normalConvention));
+    }
+  };
+
+  if (ap.rugosidadeMapa?.startsWith('basica:')) {
+    const baseId = ap.rugosidadeMapa.slice('basica:'.length);
+    if (TEXTURAS_BASICAS_MAPAS[baseId]) {
+      replaceSlot('roughness', `basica:${baseId}_Roughness`);
+    }
+  }
+  if (ap.relevoMapa?.startsWith('basica:')) {
+    const baseId = ap.relevoMapa.slice('basica:'.length);
+    if (TEXTURAS_BASICAS_MAPAS[baseId]) {
+      if (ap.relevoTipo === 'altura') {
+        replaceSlot('height', `basica:${baseId}_Roughness`);
+      } else {
+        replaceSlot('normal', `basica:${baseId}_NormalGL`, 'gl');
+      }
+    }
+  }
+
+  const texMapping = sceneMat.textureMapping ?? {
+    scaleMeters: ap.textura?.escalaMetros ?? 1,
+    rotationDeg: ap.textura?.rotacao ?? 0,
+    offsetMeters: ap.textura?.deslocamento ? [ap.textura.deslocamento[0], ap.textura.deslocamento[1]] : [0, 0],
+    repeat: ap.textura?.repetir ?? true,
+  };
+  return { ...sceneMat, textures: list, textureMapping: texMapping };
+}
+
 /**
  * Converte um `Material` do projeto para `{ material, textures }` do contrato
  * usando o mesmo caminho único de `buildSceneContent` + `completarMapasDaBiblioteca`,
@@ -101,9 +224,10 @@ export function converterMaterialParaScene(
   const desktop = opcoes.desktop ?? emDesktopComRender();
   const base = desktop ? baseAtual() : '';
   const catalogo = desktop ? catalogoEmCache(base) : null;
+  const matEfetivo = aplicarAjustesEditorNoMaterial(material);
   const materiais: Record<Id, Material> = {
     ...projeto.materials,
-    [material.id]: material,
+    [matEfetivo.id]: matEfetivo,
   };
   const ctx: ContextoMaterial = {
     materiais,
@@ -115,25 +239,26 @@ export function converterMaterialParaScene(
     procedurais: desktop,
     acabamentosProcedurais: ACABAMENTOS_PROCEDURAIS,
   };
-  const res = resolverMaterial(ctx, { tipo: 'projeto', materialId: material.id });
+  const res = resolverMaterial(ctx, { tipo: 'projeto', materialId: matEfetivo.id });
   if (!res) return null;
 
   const texturasMap = new Map<string, SceneTexture>();
-  const tx = texturasDoMaterial(material, catalogo, base);
+  const tx = texturasDoMaterial(matEfetivo, catalogo, base);
   if (tx) {
     for (const t of tx.texturas) texturasMap.set(t.id, t);
   }
   const procedural = desktop ? texturaProceduralDoMaterial(res.material) : null;
   if (procedural) texturasMap.set(procedural.id, procedural);
 
+  const sceneWithExplicit = anexarMapasExplicitoBasico(res.scene, texturasMap, matEfetivo, desktop);
   const projetoComMaterial = { ...projeto, materials: materiais };
   const completado = completarMapasDaBiblioteca(
-    { projectName: projeto.name || 'Projeto', entities: [], materials: [res.scene], textures: [...texturasMap.values()] },
+    { projectName: projeto.name || 'Projeto', entities: [], materials: [sceneWithExplicit], textures: [...texturasMap.values()] },
     projetoComMaterial,
     { catalogo, base, locais: desktop },
   );
   return {
-    material: completado.materials[0] ?? res.scene,
+    material: completado.materials[0] ?? sceneWithExplicit,
     textures: completado.textures,
   };
 }

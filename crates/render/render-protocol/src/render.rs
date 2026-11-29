@@ -1394,6 +1394,12 @@ pub struct VideoKeyframe {
     pub transition: Option<VideoTransition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animate_hour: Option<bool>,
+    /// Trilha opcional de foco (m; `0` = auto, `0.1..=1000`). Aditivo (`G-profissional`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_distance_m: Option<f64>,
+    /// Trilha opcional de abertura f-stop (`1..=32`). Aditivo (`G-profissional`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aperture_f_stop: Option<f64>,
 }
 
 fn default_easing() -> String {
@@ -1553,6 +1559,12 @@ impl VideoRequest {
                     return Err(ProtocolError::invalid_settings("path.keyframes[].hour must be 0..=24"));
                 }
             }
+            if let Some(dist) = kf.focus_distance_m {
+                focus_distance(dist)?;
+            }
+            if let Some(aperture) = kf.aperture_f_stop {
+                range("path.keyframes[].apertureFStop", aperture, 1.0, 32.0)?;
+            }
         }
         if let Some(samples) = self.path.samples_per_frame {
             if samples == 0 || samples > MAX_VIDEO_SAMPLES_PER_FRAME {
@@ -1626,6 +1638,16 @@ impl RenderPickResultMsg {
     }
 }
 
+/// Ambiente de iluminação/fundo da esfera de prévia PBR (`G-profissional`, aditivo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StudioPreset {
+    #[default]
+    Neutral,
+    Light,
+    Dark,
+}
+
 /// `render.materialPreview` (host → plugin, `G-materiais-vivo`): renderiza esfera PBR em cena fixa "estúdio".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1637,6 +1659,9 @@ pub struct RenderMaterialPreviewMsg {
     pub material: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub textures: Option<Vec<serde_json::Value>>,
+    /// Fundo/iluminação do estúdio (`neutral` por omissão). Aditivo (`G-profissional`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio: Option<StudioPreset>,
 }
 
 impl RenderMaterialPreviewMsg {
@@ -1801,10 +1826,12 @@ mod samples_tests {
                         up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
                         fov_y: 1.0,
                         hour: Some(9.0),
-                        easing: "smooth".to_owned(),
+                        easing: "ease-in-out".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),
                         animate_hour: Some(true),
+                        focus_distance_m: Some(4.5),
+                        aperture_f_stop: Some(2.8),
                     },
                     VideoKeyframe {
                         timestamp_seconds: 4.0,
@@ -1813,10 +1840,12 @@ mod samples_tests {
                         up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
                         fov_y: 1.0,
                         hour: Some(17.0),
-                        easing: "smooth".to_owned(),
+                        easing: "linear".to_owned(),
                         smooth_start_stop: true,
                         transition: Some(VideoTransition::Smooth),
                         animate_hour: Some(false),
+                        focus_distance_m: Some(10.0),
+                        aperture_f_stop: Some(5.6),
                     },
                 ],
                 quality_mode: Some(VideoQualityMode::Final),
@@ -1876,7 +1905,10 @@ mod samples_tests {
             size: 256,
             material: serde_json::json!({ "id": "mat_1", "name": "Carvalho", "color": "#b09065", "gloss": 0.4, "opacity": 1.0 }),
             textures: None,
+            studio: Some(StudioPreset::Dark),
         };
         preview.validate().unwrap();
+        let preview_json = serde_json::to_value(&preview).unwrap();
+        assert_eq!(preview_json["studio"], "dark");
     }
 }

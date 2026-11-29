@@ -36,10 +36,30 @@ export interface MaterialGraficos {
   corte?: CamadasGraficas;
 }
 
+/** Tipo render do editor profissional de materiais (`G-profissional`). */
+export type MaterialTipoRender = 'generico' | 'vidro' | 'agua' | 'tecido' | 'vegetacao' | 'emissivo' | 'metal';
+
+/** Tipo de mapa de relevo (`G-profissional`). */
+export type MaterialRelevoTipo = 'normal' | 'altura';
+
+/** Ajustes finos no canal de cor/albedo (`G-profissional`, aditivo). */
+export interface MaterialAjusteCor {
+  /** Tonalidade multiplicadora `#rrggbb`. */
+  tonalidade?: string;
+  /** Ajuste de brilho `-1..1` (ausente = `0`). */
+  brilho?: number;
+  /** Ajuste de contraste `-1..1` (ausente = `0`). */
+  contraste?: number;
+}
+
 /** Textura de imagem com mapeamento em metros no mundo e opção anti-repetição (`variacao`). */
 export interface MaterialTextura {
   imagemId: string;
   escalaMetros: number;
+  /** Escala vertical em metros quando destravada (`travarEscala === false`). Aditivo (`G-profissional`). */
+  escalaMetrosY?: number;
+  /** Travar proporção X/Y da escala (`ausente` = `true`). Aditivo (`G-profissional`). */
+  travarEscala?: boolean;
   rotacao: number;
   deslocamento: [number, number];
   repetir: boolean;
@@ -48,15 +68,31 @@ export interface MaterialTextura {
 }
 
 export interface MaterialAparencia {
+  /** Tipo semântico para organização dos canais e predefinições (`G-profissional`, aditivo). */
+  tipo?: MaterialTipoRender;
   cor?: string;
+  /** Ajustes de tonalidade/brilho/contraste no canal Albedo (`G-profissional`, aditivo). */
+  ajusteCor?: MaterialAjusteCor;
   /** 0 liso … 1 áspero. */
   rugosidade?: number;
+  /** Mapa explícito de rugosidade (catálogo `basica:*`, imagem ou usuário). Aditivo (`G-profissional`). */
+  rugosidadeMapa?: string;
+  /** Inverter canal de rugosidade (gloss ↔ roughness). Aditivo (`G-profissional`). */
+  rugosidadeInverter?: boolean;
   metal?: number;
   opacidade?: number;
+  /** Modo de relevo: mapa normal ou mapa de altura (`G-profissional`, aditivo). */
+  relevoTipo?: MaterialRelevoTipo;
+  /** Mapa explícito de relevo (normal ou altura). Aditivo (`G-profissional`). */
+  relevoMapa?: string;
   /** Intensidade do mapa normal (0..4; ausente = 1). Aditivo (`G-materiais-vivo`). */
   normalEscala?: number;
   /** Índice de refração simples para vidros/transparência (1.0..2.5; ausente = 1.5). Aditivo (`G-materiais-vivo`). */
   ior?: number;
+  /** Espessura óptica do vidro/água em milímetros (`0.5..500`). Aditivo (`G-profissional`). */
+  espessuraMm?: number;
+  /** Cor/tinta óptica da transparência/vidro `#rrggbb`. Aditivo (`G-profissional`). */
+  transparenciaCor?: string;
   /** Brilho próprio (emissivo): cor `#rrggbb` + força `0..1000`. Ausente = desligado (`G-materiais-vivo`). */
   emissivo?: { cor: string; forca: number };
   textura?: MaterialTextura;
@@ -197,6 +233,26 @@ function limpaAnisotropia(raw: unknown): MaterialAparencia['anisotropia'] {
   return Object.keys(out).length ? out : undefined;
 }
 
+const TIPOS_RENDER: ReadonlySet<string> = new Set([
+  'generico',
+  'vidro',
+  'agua',
+  'tecido',
+  'vegetacao',
+  'emissivo',
+  'metal',
+]);
+
+function limpaAjusteCor(raw: unknown): MaterialAjusteCor | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const out: MaterialAjusteCor = {};
+  if (typeof o.tonalidade === 'string' && HEX.test(o.tonalidade)) out.tonalidade = o.tonalidade;
+  if (typeof o.brilho === 'number' && Number.isFinite(o.brilho)) out.brilho = Math.min(1, Math.max(-1, o.brilho));
+  if (typeof o.contraste === 'number' && Number.isFinite(o.contraste)) out.contraste = Math.min(1, Math.max(-1, o.contraste));
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** W55 — relevo do POM: só escala positiva, no teto do contrato (0,2 m). */
 function limpaAltura(raw: unknown): MaterialAparencia['altura'] {
   if (!raw || typeof raw !== 'object') return undefined;
@@ -245,13 +301,24 @@ export function normalizarMaterial(m: Material): Material {
   if (a && typeof a === 'object') {
     const ap: MaterialAparencia = { ...(numeros(a, ['rugosidade', 'metal', 'opacidade'] as const) ?? {}) };
     for (const k of ['rugosidade', 'metal', 'opacidade'] as const) if (ap[k] !== undefined) ap[k] = unit(ap[k], 0);
+    if (typeof a.tipo === 'string' && TIPOS_RENDER.has(a.tipo)) ap.tipo = a.tipo as MaterialTipoRender;
     if (typeof a.cor === 'string' && HEX.test(a.cor)) ap.cor = a.cor;
+    const ajusteCor = limpaAjusteCor(a.ajusteCor);
+    if (ajusteCor) ap.ajusteCor = ajusteCor;
+    if (typeof a.rugosidadeMapa === 'string' && a.rugosidadeMapa.trim().length > 0) ap.rugosidadeMapa = a.rugosidadeMapa.trim();
+    if (a.rugosidadeInverter === true) ap.rugosidadeInverter = true;
+    if (a.relevoTipo === 'normal' || a.relevoTipo === 'altura') ap.relevoTipo = a.relevoTipo;
+    if (typeof a.relevoMapa === 'string' && a.relevoMapa.trim().length > 0) ap.relevoMapa = a.relevoMapa.trim();
     const t = a.textura as Record<string, unknown> | undefined;
     if (t && typeof t === 'object' && typeof t.imagemId === 'string' && typeof t.escalaMetros === 'number' && t.escalaMetros > 0) {
       const d = Array.isArray(t.deslocamento) && t.deslocamento.length === 2 && t.deslocamento.every((x) => typeof x === 'number') ? (t.deslocamento as [number, number]) : ([0, 0] as [number, number]);
       ap.textura = {
         imagemId: t.imagemId,
         escalaMetros: t.escalaMetros,
+        ...(typeof t.escalaMetrosY === 'number' && Number.isFinite(t.escalaMetrosY) && t.escalaMetrosY > 0
+          ? { escalaMetrosY: t.escalaMetrosY }
+          : {}),
+        ...(typeof t.travarEscala === 'boolean' ? { travarEscala: t.travarEscala } : {}),
         rotacao: typeof t.rotacao === 'number' && Number.isFinite(t.rotacao) ? t.rotacao : 0,
         deslocamento: d,
         repetir: t.repetir !== false,
@@ -270,6 +337,12 @@ export function normalizarMaterial(m: Material): Material {
     }
     if (typeof a.ior === 'number' && Number.isFinite(a.ior)) {
       ap.ior = Math.min(2.5, Math.max(1, a.ior));
+    }
+    if (typeof a.espessuraMm === 'number' && Number.isFinite(a.espessuraMm)) {
+      ap.espessuraMm = Math.min(500, Math.max(0.5, a.espessuraMm));
+    }
+    if (typeof a.transparenciaCor === 'string' && HEX.test(a.transparenciaCor)) {
+      ap.transparenciaCor = a.transparenciaCor;
     }
     const em = a.emissivo as Record<string, unknown> | undefined;
     if (em && typeof em === 'object' && typeof em.cor === 'string' && HEX.test(em.cor) && typeof em.forca === 'number' && Number.isFinite(em.forca) && em.forca >= 0) {

@@ -314,7 +314,7 @@ export function projectRenderMessage(raw: unknown): WireObject {
       if (isObj(body.path)) {
         const path = pick(body.path, ['fps', 'durationSeconds', 'bitrate', 'format', 'codec', 'keyframes', 'qualityMode', 'samplesPerFrame']);
         mapArray(path, 'keyframes', (kf) => {
-          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'easing', 'smoothStartStop', 'transition', 'animateHour']);
+          const item = pick(kf, ['timestampSeconds', 'position', 'lookAt', 'up', 'fovY', 'hour', 'easing', 'smoothStartStop', 'transition', 'animateHour', 'focusDistanceM', 'apertureFStop']);
           mapChild(item, 'position', cleanVec3);
           mapChild(item, 'lookAt', cleanVec3);
           mapChild(item, 'up', cleanVec3);
@@ -354,7 +354,7 @@ export function projectRenderMessage(raw: unknown): WireObject {
     case 'render.pick.result':
       return withEnvelope(raw, pick(raw, ['hit', 'entityId', 'materialId', 'rawMaterialId', 'origem', 'slotId']));
     case 'render.materialPreview':
-      return withEnvelope(raw, pick(raw, ['hash', 'size', 'material', 'textures']));
+      return withEnvelope(raw, pick(raw, ['hash', 'size', 'material', 'textures', 'studio']));
     case 'render.materialPreview.result':
       return withEnvelope(raw, pick(raw, ['hash', 'size', 'mime', 'thumbBase64', 'cached', 'error']));
     case 'ack':

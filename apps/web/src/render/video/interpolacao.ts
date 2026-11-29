@@ -7,7 +7,15 @@
  * a prévia em tempo real bata com o vídeo offline frame a frame.
  */
 
-import type { RenderSavedView, RenderVideoClip, RenderVideoSettings, RenderVideoTransition } from '@hestia/model';
+import type {
+  RenderSavedView,
+  RenderVideoClip,
+  RenderVideoEasing,
+  RenderVideoKeyframe,
+  RenderVideoQuality,
+  RenderVideoSettings,
+  RenderVideoTransition,
+} from '@hestia/model';
 import type { SceneCamera } from '@hestia/plugin-api';
 
 export interface Vec3 {
@@ -23,20 +31,28 @@ export interface Quat {
   w: number;
 }
 
-/** Ponto-chave resolvido na linha do tempo (cena + instante de início em segundos). */
+/** Ponto-chave resolvido na linha do tempo (cena ou keyframe direto + instante de início em segundos). */
 export interface KeyframeVideo {
+  id?: string;
+  name?: string;
   slot: number;
   timestampS: number;
   durationS: number;
   transition: RenderVideoTransition;
+  easing?: RenderVideoEasing;
   animateHour: boolean;
   camera: SceneCamera;
   hour?: number;
+  focusDistanceM?: number;
+  apertureFStop?: number;
+  thumb?: string;
 }
 
 export interface EstadoFrameVideo {
   camera: SceneCamera;
   hour?: number;
+  focusDistanceM?: number;
+  apertureFStop?: number;
   clipIndex: number;
 }
 
@@ -47,6 +63,25 @@ function clamp(v: number, min: number, max: number): number {
 export function smoothstep(t: number): number {
   const u = clamp(t, 0, 1);
   return u * u * (3 - 2 * u);
+}
+
+/** Curva de suavização idêntica à do backend Rust (`apply_easing`). */
+export function aplicarEasing(u: number, easing: RenderVideoEasing | 'smooth' = 'ease-in-out'): number {
+  const t = clamp(u, 0, 1);
+  switch (easing) {
+    case 'linear':
+      return t;
+    case 'ease-in':
+      return t * t * t;
+    case 'ease-out': {
+      const inv = 1 - t;
+      return 1 - inv * inv * inv;
+    }
+    case 'ease-in-out':
+    case 'smooth':
+    default:
+      return smoothstep(t);
+  }
 }
 
 function sub(a: Vec3, b: Vec3): Vec3 {
@@ -247,6 +282,326 @@ export function construirKeyframesDeVideo(
   return out;
 }
 
+/** Constrói `KeyframeVideo[]` a partir dos keyframes diretos editáveis da timeline (`G-profissional`). */
+export function construirKeyframesDiretos(
+  keyframes: readonly RenderVideoKeyframe[],
+  opts: { hourTrackEnabled?: boolean; dofTrackEnabled?: boolean } = {},
+): KeyframeVideo[] {
+  const sorted = [...keyframes].sort((a, b) => a.timeS - b.timeS);
+  const hourEnabled = opts.hourTrackEnabled !== false;
+  const dofEnabled = opts.dofTrackEnabled === true;
+  return sorted.map((k, idx) => {
+    const next = sorted[idx + 1];
+    const span = next
+      ? Math.max(0.25, next.timeS - k.timeS)
+      : k.transition === 'hold'
+        ? 2
+        : 0;
+    return {
+      id: k.id,
+      ...(k.name ? { name: k.name } : {}),
+      slot: k.sourceSlot ?? idx + 1,
+      timestampS: k.timeS,
+      durationS: span,
+      transition: k.transition ?? 'smooth',
+      easing: k.easing ?? 'ease-in-out',
+      animateHour: hourEnabled,
+      camera: {
+        projection: k.camera.projection,
+        position: { ...k.camera.position },
+        target: { ...k.camera.target },
+        up: { ...k.camera.up },
+        fovY: k.camera.fovY,
+        orthoHeight: k.camera.orthoHeight,
+        near: k.camera.near,
+        far: k.camera.far,
+      },
+      ...(hourEnabled && k.hour !== undefined ? { hour: k.hour } : {}),
+      ...(dofEnabled && k.focusDistanceM !== undefined ? { focusDistanceM: k.focusDistanceM } : {}),
+      ...(dofEnabled && k.apertureFStop !== undefined ? { apertureFStop: k.apertureFStop } : {}),
+      ...(k.thumb ? { thumb: k.thumb } : {}),
+    };
+  });
+}
+
+/** Resolve keyframes ativos do projeto: usa timeline direta quando presente, ou clipes legados por cenas. */
+export function resolverKeyframesAtivos(
+  views: readonly RenderSavedView[],
+  video?: RenderVideoSettings,
+): KeyframeVideo[] {
+  if (video?.keyframes && video.keyframes.length > 0) {
+    return construirKeyframesDiretos(video.keyframes, {
+      hourTrackEnabled: video.hourTrackEnabled,
+      dofTrackEnabled: video.dofTrackEnabled,
+    });
+  }
+  const clipes = resolverClipesPadrao(views, video);
+  return construirKeyframesDeVideo(views, clipes);
+}
+
+/** Duração total de uma lista resolvida de keyframes em segundos. */
+export function duracaoTotalKeyframes(keyframes: readonly KeyframeVideo[]): number {
+  if (keyframes.length === 0) return 0;
+  if (keyframes.length === 1) return Math.max(0.25, keyframes[0]!.durationS || 4);
+  const last = keyframes[keyframes.length - 1]!;
+  return Math.max(0, last.timestampS + (last.transition === 'hold' ? last.durationS : 0));
+}
+
+/** Converte cenas salvas em pontos-chave diretos da timeline com um clique (`G-profissional`). */
+export function converterCenasParaKeyframes(
+  views: readonly RenderSavedView[],
+  duracaoPadraoS = 4,
+): RenderVideoKeyframe[] {
+  const step = Math.max(0.25, duracaoPadraoS);
+  return views.map((v, i) => ({
+    id: `kf-scene-${v.slot}-${i + 1}`,
+    timeS: Number((i * step).toFixed(2)),
+    sourceSlot: v.slot,
+    ...(v.name ? { name: v.name } : {}),
+    easing: 'ease-in-out' as const,
+    transition: 'smooth' as const,
+    camera: {
+      projection: v.camera.projection,
+      position: { ...v.camera.position },
+      target: { ...v.camera.target },
+      up: { ...v.camera.up },
+      fovY: v.camera.fovY,
+      orthoHeight: v.camera.orthoHeight,
+      near: v.camera.near,
+      far: v.camera.far,
+    },
+    ...(v.atmosphere ? { hour: v.atmosphere.timeOfDay } : {}),
+    ...(v.thumb ? { thumb: v.thumb } : {}),
+  }));
+}
+
+/** Adiciona um ponto de câmera ao final da timeline a partir da vista atual do render. */
+export function adicionarKeyframeDaCamera(
+  keyframes: readonly RenderVideoKeyframe[],
+  camera: SceneCamera,
+  opts: {
+    name?: string;
+    hour?: number;
+    focusDistanceM?: number;
+    apertureFStop?: number;
+    duracaoPadraoS?: number;
+    thumb?: string;
+  } = {},
+): RenderVideoKeyframe[] {
+  const sorted = [...keyframes].sort((a, b) => a.timeS - b.timeS);
+  const last = sorted[sorted.length - 1];
+  const step = Math.max(0.25, opts.duracaoPadraoS ?? 4);
+  const nextTime = last ? Number((last.timeS + step).toFixed(2)) : 0;
+  const idx = sorted.length + 1;
+  const novo: RenderVideoKeyframe = {
+    id: `kf-${Date.now().toString(36)}-${idx}`,
+    timeS: nextTime,
+    ...(opts.name ? { name: opts.name } : {}),
+    easing: 'ease-in-out',
+    transition: 'smooth',
+    camera: {
+      projection: camera.projection,
+      position: { ...camera.position },
+      target: { ...camera.target },
+      up: { ...camera.up },
+      fovY: camera.fovY,
+      orthoHeight: camera.orthoHeight,
+      near: camera.near,
+      far: camera.far,
+    },
+    ...(opts.hour !== undefined ? { hour: opts.hour } : {}),
+    ...(opts.focusDistanceM !== undefined ? { focusDistanceM: opts.focusDistanceM } : {}),
+    ...(opts.apertureFStop !== undefined ? { apertureFStop: opts.apertureFStop } : {}),
+    ...(opts.thumb ? { thumb: opts.thumb } : {}),
+  };
+  return [...sorted, novo];
+}
+
+/** Move um keyframe no tempo preservando separação mínima de 0,25 s em relação aos vizinhos. */
+export function moverTempoKeyframe(
+  keyframes: readonly RenderVideoKeyframe[],
+  id: string,
+  novoTempoS: number,
+): RenderVideoKeyframe[] {
+  const sorted = [...keyframes].sort((a, b) => a.timeS - b.timeS);
+  const idx = sorted.findIndex((k) => k.id === id);
+  if (idx < 0) return sorted;
+  const minT = idx === 0 ? 0 : sorted[idx - 1]!.timeS + 0.25;
+  const maxT = idx === sorted.length - 1 ? 3600 : Math.max(minT, sorted[idx + 1]!.timeS - 0.25);
+  const clamped = Number(clamp(novoTempoS, minT, maxT).toFixed(2));
+  return sorted.map((k, i) => (i === idx ? { ...k, timeS: clamped } : k));
+}
+
+/** Altera a duração do trecho `[index -> index + 1]` deslocando os keyframes posteriores. */
+export function atualizarDuracaoTrecho(
+  keyframes: readonly RenderVideoKeyframe[],
+  index: number,
+  duracaoS: number,
+): RenderVideoKeyframe[] {
+  const sorted = [...keyframes].sort((a, b) => a.timeS - b.timeS);
+  if (index < 0 || index >= sorted.length - 1) return sorted;
+  const atual = sorted[index]!;
+  const prox = sorted[index + 1]!;
+  const novaDur = clamp(duracaoS, 0.25, 120);
+  const delta = novaDur - (prox.timeS - atual.timeS);
+  return sorted.map((k, i) => (i > index ? { ...k, timeS: Number(Math.max(0, k.timeS + delta).toFixed(2)) } : k));
+}
+
+/** Duplica um keyframe logo após o original, deslocando os posteriores. */
+export function duplicarKeyframe(keyframes: readonly RenderVideoKeyframe[], id: string): RenderVideoKeyframe[] {
+  const sorted = [...keyframes].sort((a, b) => a.timeS - b.timeS);
+  const idx = sorted.findIndex((k) => k.id === id);
+  if (idx < 0) return sorted;
+  const orig = sorted[idx]!;
+  const step = 2;
+  const clone: RenderVideoKeyframe = {
+    ...structuredClone(orig),
+    id: `${orig.id}-copy-${sorted.length + 1}`,
+    timeS: Number((orig.timeS + step).toFixed(2)),
+    ...(orig.name ? { name: `${orig.name} (2)` } : {}),
+  };
+  const next: RenderVideoKeyframe[] = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const cur = sorted[i]!;
+    if (i <= idx) next.push(cur);
+    if (i === idx) next.push(clone);
+    if (i > idx) next.push({ ...cur, timeS: Number((cur.timeS + step).toFixed(2)) });
+  }
+  return next;
+}
+
+/** Remove um keyframe pelo id (se remover o primeiro, realinha `t = 0` se desejado apenas mantém ordem). */
+export function removerKeyframe(keyframes: readonly RenderVideoKeyframe[], id: string): RenderVideoKeyframe[] {
+  return [...keyframes].filter((k) => k.id !== id).sort((a, b) => a.timeS - b.timeS);
+}
+
+/** Reordena pontos preservando os carimbos de tempo crescentes dos slots. */
+export function reordenarKeyframe(
+  keyframes: readonly RenderVideoKeyframe[],
+  deIndex: number,
+  paraIndex: number,
+): RenderVideoKeyframe[] {
+  const sorted = [...keyframes].sort((a, b) => a.timeS - b.timeS);
+  if (
+    deIndex < 0 ||
+    paraIndex < 0 ||
+    deIndex >= sorted.length ||
+    paraIndex >= sorted.length ||
+    deIndex === paraIndex
+  ) {
+    return sorted;
+  }
+  const times = sorted.map((k) => k.timeS);
+  const reordered = [...sorted];
+  const [moved] = reordered.splice(deIndex, 1);
+  if (!moved) return sorted;
+  reordered.splice(paraIndex, 0, moved);
+  return reordered.map((k, i) => ({ ...k, timeS: times[i]! }));
+}
+
+/** Avalia trilha contínua de hora do dia sem cortes bruscos entre pontos com hora definida. */
+export function interpolarTrilhaHora(
+  keyframes: readonly KeyframeVideo[],
+  timeS: number,
+  idxAtual?: number,
+  sTrecho?: number,
+): number | undefined {
+  if (keyframes.length === 0) return undefined;
+  let idx = idxAtual;
+  if (idx === undefined) {
+    idx = keyframes.length - 1;
+    for (let i = 0; i < keyframes.length - 1; i += 1) {
+      if (timeS < keyframes[i + 1]!.timestampS) {
+        idx = i;
+        break;
+      }
+    }
+  }
+  const k1 = keyframes[idx]!;
+  if ((k1.transition === 'cut' || k1.transition === 'hold') && !k1.animateHour) {
+    return k1.hour;
+  }
+  if (!k1.animateHour && k1.transition === 'smooth') {
+    return k1.hour;
+  }
+  let prev: { t: number; h: number } | null = null;
+  for (let i = 0; i <= idx; i += 1) {
+    const h = keyframes[i]!.hour;
+    if (h !== undefined) prev = { t: keyframes[i]!.timestampS, h };
+  }
+  let next: { t: number; h: number } | null = null;
+  for (let i = idx + 1; i < keyframes.length; i += 1) {
+    const h = keyframes[i]!.hour;
+    if (h !== undefined) {
+      next = { t: keyframes[i]!.timestampS, h };
+      break;
+    }
+  }
+  if (prev && next && next.t > prev.t) {
+    const kNext = keyframes[idx + 1];
+    const u =
+      sTrecho !== undefined &&
+      kNext &&
+      Math.abs(prev.t - k1.timestampS) < 1e-6 &&
+      Math.abs(next.t - kNext.timestampS) < 1e-6
+        ? sTrecho
+        : smoothstep((timeS - prev.t) / (next.t - prev.t));
+    return interpolarHora(prev.h, next.h, u);
+  }
+  return prev?.h ?? next?.h;
+}
+
+/** Avalia trilha opcional de foco/abertura no instante `timeS`. */
+export function interpolarTrilhaFoco(
+  keyframes: readonly KeyframeVideo[],
+  timeS: number,
+): { focusDistanceM?: number; apertureFStop?: number } {
+  const evalScalar = (pick: (k: KeyframeVideo) => number | undefined): number | undefined => {
+    let prev: { t: number; v: number } | null = null;
+    let next: { t: number; v: number } | null = null;
+    for (const k of keyframes) {
+      const v = pick(k);
+      if (v === undefined) continue;
+      if (k.timestampS <= timeS) prev = { t: k.timestampS, v };
+      else if (!next) {
+        next = { t: k.timestampS, v };
+        break;
+      }
+    }
+    if (prev && next && next.t > prev.t) {
+      const u = smoothstep((timeS - prev.t) / (next.t - prev.t));
+      return prev.v + (next.v - prev.v) * u;
+    }
+    return prev?.v ?? next?.v;
+  };
+  const focusDistanceM = evalScalar((k) => k.focusDistanceM);
+  const apertureFStop = evalScalar((k) => k.apertureFStop);
+  return {
+    ...(focusDistanceM !== undefined ? { focusDistanceM } : {}),
+    ...(apertureFStop !== undefined ? { apertureFStop } : {}),
+  };
+}
+
+/** Estima tempo total de exportação em segundos a partir de resolução, fps, qualidade e amostras. */
+export function estimarTempoExportacaoVideo(opts: {
+  width: number;
+  height: number;
+  fps: number;
+  durationS: number;
+  quality: RenderVideoQuality;
+  samplesPerFrame?: number;
+}): { totalFrames: number; estimatedSeconds: number } {
+  const totalFrames = totalQuadrosVideo(opts.durationS, opts.fps);
+  if (totalFrames === 0) return { totalFrames: 0, estimatedSeconds: 0 };
+  const pixelsFactor = Math.max(0.4, (opts.width * opts.height) / (1920 * 1080));
+  const samples = opts.quality === 'fast' ? 2 : Math.max(1, opts.samplesPerFrame ?? 16);
+  const perFrameS = (0.075 * samples + (opts.quality === 'final' ? 0.25 : 0.04)) * pixelsFactor;
+  return {
+    totalFrames,
+    estimatedSeconds: Math.max(1, Math.round(totalFrames * perFrameS)),
+  };
+}
+
 /** Transição suave direta entre duas câmeras `a -> b` em `u ∈ [0, 1]` (para clique em cena). */
 export function interpolarTransicaoCamera(a: SceneCamera, b: SceneCamera, u: number): SceneCamera {
   const s = smoothstep(u);
@@ -268,12 +623,18 @@ export function interpolarTransicaoCamera(a: SceneCamera, b: SceneCamera, u: num
   };
 }
 
-/** Avalia câmera e hora interpoladas no instante `timeS` da sequência de keyframes. */
+/** Avalia câmera, hora e foco interpolados no instante `timeS` da sequência de keyframes. */
 export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], timeS: number): EstadoFrameVideo | null {
   if (keyframes.length === 0) return null;
   if (keyframes.length === 1) {
     const k = keyframes[0]!;
-    return { camera: k.camera, ...(k.hour !== undefined ? { hour: k.hour } : {}), clipIndex: 0 };
+    return {
+      camera: k.camera,
+      ...(k.hour !== undefined ? { hour: k.hour } : {}),
+      ...(k.focusDistanceM !== undefined ? { focusDistanceM: k.focusDistanceM } : {}),
+      ...(k.apertureFStop !== undefined ? { apertureFStop: k.apertureFStop } : {}),
+      clipIndex: 0,
+    };
   }
   const t = Math.max(0, timeS);
   let idx = keyframes.length - 1;
@@ -287,7 +648,13 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
   }
   const k1 = keyframes[idx]!;
   if (idx >= keyframes.length - 1) {
-    return { camera: k1.camera, ...(k1.hour !== undefined ? { hour: k1.hour } : {}), clipIndex: idx };
+    return {
+      camera: k1.camera,
+      ...(k1.hour !== undefined ? { hour: k1.hour } : {}),
+      ...(k1.focusDistanceM !== undefined ? { focusDistanceM: k1.focusDistanceM } : {}),
+      ...(k1.apertureFStop !== undefined ? { apertureFStop: k1.apertureFStop } : {}),
+      clipIndex: idx,
+    };
   }
   const k2 = keyframes[idx + 1]!;
   const span = Math.max(1e-4, k1.durationS);
@@ -295,10 +662,17 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
 
   if (k1.transition === 'cut' || k1.transition === 'hold') {
     const targetKey = k1.transition === 'cut' && u >= 1 ? k2 : k1;
-    return { camera: targetKey.camera, ...(targetKey.hour !== undefined ? { hour: targetKey.hour } : {}), clipIndex: idx };
+    const hour = interpolarTrilhaHora(keyframes, t, idx, u);
+    const foco = interpolarTrilhaFoco(keyframes, t);
+    return {
+      camera: targetKey.camera,
+      ...(hour !== undefined ? { hour } : {}),
+      ...foco,
+      clipIndex: idx,
+    };
   }
 
-  const s = smoothstep(u);
+  const s = aplicarEasing(u, k1.easing ?? 'ease-in-out');
   const k0 = keyframes[Math.max(0, idx - 1)]!;
   const k3 = keyframes[Math.min(keyframes.length - 1, idx + 2)]!;
   const pos = catmullRomVec3(k0.camera.position, k1.camera.position, k2.camera.position, k3.camera.position, s);
@@ -311,10 +685,8 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
   const orthoHeight = k1.camera.orthoHeight + (k2.camera.orthoHeight - k1.camera.orthoHeight) * s;
   const near = k1.camera.near + (k2.camera.near - k1.camera.near) * s;
   const far = k1.camera.far + (k2.camera.far - k1.camera.far) * s;
-  const hour =
-    k1.animateHour && k1.hour !== undefined && k2.hour !== undefined
-      ? interpolarHora(k1.hour, k2.hour, s)
-      : k1.hour;
+  const hour = interpolarTrilhaHora(keyframes, t, idx, s);
+  const foco = interpolarTrilhaFoco(keyframes, t);
 
   return {
     camera: {
@@ -328,6 +700,7 @@ export function interpolarCameraEmTempo(keyframes: readonly KeyframeVideo[], tim
       far,
     },
     ...(hour !== undefined ? { hour } : {}),
+    ...foco,
     clipIndex: idx,
   };
 }
