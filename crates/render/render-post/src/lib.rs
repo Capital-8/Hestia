@@ -28,6 +28,7 @@ pub mod grade_cpu;
 pub mod local_tonemap;
 pub mod motion_blur;
 pub mod motion_blur_cpu;
+pub mod oidn;
 pub mod params;
 pub mod photo_cpu;
 pub mod sharpen;

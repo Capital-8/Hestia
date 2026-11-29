@@ -410,12 +410,23 @@ impl StillRenderer for GpuStillRenderer {
             },
         );
         // O grafo volta ao renderer (um novo `render` reusa os pipelines); a acumulação não.
-        self.graph = Some(graph);
+        let frozen_ev = state.frozen_ev();
         self.state = None;
-        let frame = frame?;
+        let mut frame = match frame {
+            Ok(frame) => frame,
+            Err(err) => {
+                self.graph = Some(graph);
+                return Err(err);
+            }
+        };
         if cancel.is_cancelled() {
+            self.graph = Some(graph);
             return Err(StillError::Cancelled);
         }
+        if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(settings, frozen_ev) {
+            frame.pixels = denoised;
+        }
+        self.graph = Some(graph);
         Ok(frame)
     }
 }
