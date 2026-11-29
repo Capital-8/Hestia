@@ -219,7 +219,10 @@ export function FamiliaCaixariaPainel(): ReactElement {
       <div className="fam-gh">{t('famf_painel_montar')}</div>
       <OpcoesFerramentaAtiva />
       <SecaoCaixariaBase cx={cx} />
-      <SecaoFrentes cx={cx} medidas={medidasGrade} />
+      <details className="fam-avancado-frentes" open={cx.frentes !== undefined}>
+        <summary style={{ cursor: 'pointer', fontSize: 11 }}>{t('famf_avancado')}</summary>
+        <SecaoFrentes cx={cx} medidas={medidasGrade} />
+      </details>
       <SecaoFechar />
       {achado ? (
         <SecaoVaoSelecionado vao={achado.vao} pai={achado.pai} extensaoXMm={extensaoXMm} extensaoZMm={extensaoZMm} espMm={espMm} />

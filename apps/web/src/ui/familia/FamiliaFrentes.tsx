@@ -9,6 +9,7 @@ import {
   type FrenteModulo,
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { AvisoGavetaFrentes } from './FamiliaCaixariaFacil.tsx';
 import { SecaoLinhas, SecaoMesclar } from './FamiliaFrentesGrade.tsx';
@@ -135,24 +136,40 @@ function SecaoFrentesAtivas({ cx, grade, medidas }: {
 
 /** Seção "Frentes": sem registro, o botão ativa uma frente 'nenhuma' por vão (folha); com registro, a edição completa. */
 export function SecaoFrentes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGrade }): ReactElement {
+  const { t } = useT();
   const grade = useMemo(
     () => gradeDaCaixaria(cx, medidas.L, medidas.A, medidas.P, medidas.esp),
     [cx, medidas],
   );
   const [erro, setErro] = useState<string | null>(null);
+  /** Ativar frentes muda o jeito de Porta e Gavetas: pede confirmação antes (um clique a mais, nunca um clique a menos). */
+  const [confirmando, setConfirmando] = useState(false);
   if (cx.frentes === undefined) {
     const numCol = grade.xs.length - 1;
     const numLin = grade.zs.length - 1;
+    const ativar = (): void => {
+      setConfirmando(false);
+      setErro(executarNaCaixaria('Ativar frentes por área', (cxAtiva) => ativarFrentesPorArea(cxAtiva, medidas)));
+    };
     return (
       <>
-        <div className="fam-cx-sub">Frentes</div>
+        <div className="fam-cx-sub">{t('famf_frentes_secao')}</div>
         <CampoFolga cx={cx} />
         <div className="fam-hint">Grade de {numCol} × {numLin} células. Ativar cria uma área por vão, sem frente: a peça não muda.</div>
-        <div className="fam-cx-acoes-lin">
-          <button type="button" className="fam-bt" onClick={() => setErro(executarNaCaixaria(
-            'Ativar frentes por área', (cxAtiva) => ativarFrentesPorArea(cxAtiva, medidas),
-          ))}>Ativar frentes por área</button>
-        </div>
+        {!confirmando && (
+          <div className="fam-cx-acoes-lin">
+            <button type="button" className="fam-bt" onClick={() => setConfirmando(true)}>Ativar frentes por área</button>
+          </div>
+        )}
+        {confirmando && (
+          <div className="fam-msg aviso" role="alertdialog" aria-label={t('famf_frentes_secao')}>
+            <div>{t('famf_frentes_aviso_ativar')}</div>
+            <div className="fam-cx-acoes-lin">
+              <button type="button" className="fam-bt" onClick={ativar}>{t('famf_frentes_ativar_ok')}</button>
+              <button type="button" className="fam-bt" onClick={() => setConfirmando(false)}>{t('famf_cancelar')}</button>
+            </div>
+          </div>
+        )}
         {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
       </>
     );
