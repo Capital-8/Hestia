@@ -100,3 +100,25 @@ const txt = (n: number): string => String(Math.round(n * 1e6) / 1e6);
 export function expressaoQuantidadePes(cfg: ConfigPes = CONFIG_PES_PADRAO): string {
   return `4 + 2 * (ceil(L / ${txt(cfg.passoLargura)}) - 1) + 2 * floor(P / ${txt(cfg.passoProfundidade)})`;
 }
+
+/**
+ * Passos máximos entre pés (mm) que dão exatamente `quantidade` pés (par, de 4 a 32) no módulo `L` × `P`. As estações
+ * extras vão para a largura e a profundidade em proporção às medidas (o lado maior ganha mais). `null` quando a medida
+ * não permite essa quantidade (módulo curto demais para tantas estações).
+ */
+export function passosParaQuantidadeDePes(
+  L: number,
+  P: number,
+  quantidade: number,
+  base: ConfigPes = CONFIG_PES_PADRAO,
+): { passoLargura: number; passoProfundidade: number } | null {
+  if (!Number.isInteger(quantidade) || quantidade < 4 || quantidade > 32 || quantidade % 2 !== 0) return null;
+  if (!(L > 0) || !(P > 0)) return null;
+  const extras = (quantidade - 4) / 2;
+  const nx = Math.round((extras * L) / (L + P));
+  const nz = extras - nx;
+  const passoLargura = nx === 0 ? Math.ceil(L) : Math.ceil(L / (nx + 1));
+  const passoProfundidade = nz === 0 ? Math.floor(P) + 1 : Math.floor(P / nz);
+  const cfg: ConfigPes = { ...base, passoLargura, passoProfundidade };
+  return quantidadeDePes(L, P, cfg) === quantidade ? { passoLargura, passoProfundidade } : null;
+}

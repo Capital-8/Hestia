@@ -6,6 +6,7 @@ import {
   configDePes,
   criarFamiliaCaixaria,
   expressaoQuantidadePes,
+  passosParaQuantidadeDePes,
   quantidadeDePes,
   tentar,
   validarFamilia,
@@ -139,5 +140,38 @@ describe('compilação dos pés', () => {
   it('sem rodape de pés não há peça cx_pe_*', () => {
     const f = criarFamiliaCaixaria();
     expect(f.pecas.some((p) => p.id.startsWith('cx_pe_'))).toBe(false);
+  });
+});
+
+describe('passosParaQuantidadeDePes: quantidade de pés vira passo', () => {
+  it('dá exatamente a quantidade pedida em módulos usuais', () => {
+    const medidas: Array<[number, number]> = [[600, 560], [800, 600], [1200, 600], [1200, 350], [2000, 600], [400, 300], [1800, 900]];
+    for (const [L, P] of medidas) {
+      for (const q of [4, 6, 8, 10, 12]) {
+        const passos = passosParaQuantidadeDePes(L, P, q);
+        if (passos === null) continue;
+        expect(quantidadeDePes(L, P, { ...CONFIG_PES_PADRAO, ...passos }), `${L}x${P} q=${q}`).toBe(q);
+      }
+    }
+  });
+
+  it('balcão 1200 × 600 com 6 pés (o padrão dava 8) e 4 pés em 800 × 600', () => {
+    expect(quantidadeDePes(1200, 600)).toBe(8);
+    const seis = passosParaQuantidadeDePes(1200, 600, 6)!;
+    expect(quantidadeDePes(1200, 600, { ...CONFIG_PES_PADRAO, ...seis })).toBe(6);
+    const quatro = passosParaQuantidadeDePes(800, 600, 4)!;
+    expect(quantidadeDePes(800, 600, { ...CONFIG_PES_PADRAO, ...quatro })).toBe(4);
+  });
+
+  it('o lado maior ganha as estações extras', () => {
+    const p = passosParaQuantidadeDePes(2400, 400, 8)!;
+    expect(Math.ceil(2400 / p.passoLargura) - 1).toBe(2);
+    expect(Math.floor(400 / p.passoProfundidade)).toBe(0);
+  });
+
+  it('recusa quantidade ímpar, menor que 4 ou maior que 32', () => {
+    expect(passosParaQuantidadeDePes(800, 600, 5)).toBeNull();
+    expect(passosParaQuantidadeDePes(800, 600, 2)).toBeNull();
+    expect(passosParaQuantidadeDePes(800, 600, 34)).toBeNull();
   });
 });

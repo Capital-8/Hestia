@@ -6,6 +6,7 @@ export * from './caixariaCompilar.ts';
 export * from './caixariaAjustes.ts';
 export * from './caixariaDivisaoMover.ts';
 export * from './caixariaPortasN.ts';
+export * from './modelosPartida.ts';
 export * from './caixariaBase.ts';
 export * from './caixariaPes.ts';
 export * from './caixariaNormalizar.ts';

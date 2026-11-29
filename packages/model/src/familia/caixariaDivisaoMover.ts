@@ -1,4 +1,4 @@
-import { alterarDivisaoItem, encontrarVao } from './caixaria.ts';
+import { alterarDivisaoItem, dividirVao, encontrarVao } from './caixaria.ts';
 import type { Familia } from './tipos.ts';
 import type { DivisaoItem } from './tiposCaixaria.ts';
 
@@ -83,4 +83,33 @@ export function moverDivisao(
   if (itens === undefined || k < 0) return `item de divisão “${itemId}” não existe`;
   const atual = espacosAntesDasDivisoes(itens, spanMm, espMm)[k]!;
   return definirEspacoDaDivisao(f, vaoId, itemId, atual + deltaMm, spanMm, espMm);
+}
+
+/**
+ * Cria uma prateleira (`eixo` 'z') ou divisória ('x') no vão com `espacoAntesMm` exatos de espaço antes (cota do clique já
+ * arredondada). Nasce proporcional (acompanha o módulo) e é ajustada em seguida para dar exatamente a cota pedida.
+ */
+export function dividirVaoNaCota(
+  f: Familia,
+  vaoId: string,
+  eixo: 'x' | 'z',
+  espacoAntesMm: number,
+  spanMm: number,
+  espMm: number,
+  recuoFrente?: number,
+): string | null {
+  if (!Number.isFinite(espacoAntesMm) || !Number.isFinite(spanMm) || spanMm <= espMm) return 'medida inválida';
+  const itensVivos = encontrarVao(f.caixaria?.raiz ?? { id: '' }, vaoId)?.vao.divisao?.itens ?? [];
+  const posicoes = espacosAntesDasDivisoes(itensVivos, spanMm, espMm);
+  // Cópia: `dividirVao` insere no mesmo array.
+  const itensAntes = itensVivos.map((item, k) => ({ id: item.id, espaco: posicoes[k]! }));
+  const antes = new Set(itensAntes.map((i) => i.id));
+  const fracao = Math.min(0.999, Math.max(0.001, espacoAntesMm / (spanMm - espMm)));
+  const erro = dividirVao(f, vaoId, eixo, 'proporcional', fracao, recuoFrente);
+  if (erro !== null) return erro;
+  const novo = encontrarVao(f.caixaria!.raiz, vaoId)?.vao.divisao?.itens.find((i) => !antes.has(i.id));
+  if (novo === undefined) return null;
+  // Divisão proporcional reparte a luz entre todas: devolve cada divisão antiga à cota em que estava.
+  for (const item of itensAntes) definirEspacoDaDivisao(f, vaoId, item.id, item.espaco, spanMm, espMm);
+  return definirEspacoDaDivisao(f, vaoId, novo.id, espacoAntesMm, spanMm, espMm);
 }

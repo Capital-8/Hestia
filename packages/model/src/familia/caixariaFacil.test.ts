@@ -13,6 +13,7 @@ import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { definirMedidaFinal } from './medidasFinais.ts';
 import {
   definirEspacoDaDivisao,
+  dividirVaoNaCota,
   espacosAntesDasDivisoes,
   faixaDaDivisao,
   limitarEspacoDaDivisao,
@@ -161,6 +162,28 @@ describe('mover divisória ou prateleira já criada', () => {
     expect(limitarEspacoDaDivisao(itens, 1, 0, SPAN, ESP)).toBe(200 + ESP + 20);
     expect(moverDivisao(f, 'raiz', itens[0]!.id, 5000, SPAN, ESP)).toBeNull();
     expect(f.caixaria!.raiz.divisao!.itens[0]!.valor).toBe(max);
+  });
+
+  it('dividirVaoNaCota cria a prateleira com a cota exata (multiplo de 10) e mantém acompanhando o módulo', () => {
+    const f = criarFamiliaCaixaria({ L: 800, A: 720, P: 560 });
+    expect(dividirVaoNaCota(f, 'raiz', 'z', 240, SPAN, ESP)).toBeNull();
+    const itens = f.caixaria!.raiz.divisao!.itens;
+    expect(itens).toHaveLength(1);
+    expect(itens[0]!.modo).toBe('proporcional');
+    expect(espacosAntesDasDivisoes(itens, SPAN, ESP)[0]).toBeCloseTo(240, 6);
+    const prat = f.pecas.find((p) => p.papel === 'prateleira')!;
+    expect(av(prat.origem[2], 800, 720, 560)).toBeCloseTo(18 + 240, 2);
+    // Em módulo mais alto a prateleira sobe proporcionalmente (continua paramétrica).
+    expect(av(prat.origem[2], 800, 1440, 560)).toBeGreaterThan(18 + 240);
+  });
+
+  it('dividirVaoNaCota numa segunda divisão do mesmo vão acerta o item novo', () => {
+    const f = criarFamiliaCaixaria();
+    dividirVaoNaCota(f, 'raiz', 'z', 200, SPAN, ESP);
+    expect(dividirVaoNaCota(f, 'raiz', 'z', 450, SPAN, ESP)).toBeNull();
+    const pos = espacosAntesDasDivisoes(f.caixaria!.raiz.divisao!.itens, SPAN, ESP);
+    expect(pos[0]).toBeCloseTo(200, 6);
+    expect(pos[1]).toBeCloseTo(450, 6);
   });
 
   it('item ou vão inexistente recusa sem alterar', () => {
