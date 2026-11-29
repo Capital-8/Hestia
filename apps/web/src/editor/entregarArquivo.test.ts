@@ -123,6 +123,7 @@ describe('tipoDoArquivo', () => {
     expect(tipoDoArquivo('x-portas.csv')).toBe('text/csv;charset=utf-8');
     expect(tipoDoArquivo('casa.hestia.json')).toBe('application/json');
     expect(tipoDoArquivo('pranchas.PDF')).toBe('application/pdf');
+    expect(tipoDoArquivo('movel-chapa-01.svg')).toBe('image/svg+xml;charset=utf-8');
     expect(tipoDoArquivo('planta.dxf')).toBe('text/plain;charset=utf-8');
     expect(tipoDoArquivo('casa.ifc')).toBe('text/plain;charset=utf-8');
   });

@@ -6,8 +6,17 @@ import { useProject } from '../editor/controller.ts';
 import { SeletorEstavel } from './SeletorEstavel.tsx';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { FamiliaListaCorte } from './familia/FamiliaListaCorte.tsx';
+import { FamiliaListaCortePainel } from './familia/FamiliaListaCortePainel.tsx';
 import { FamiliaListaTabela } from './familia/FamiliaListaTabela.tsx';
 import { textoArea, textoMoeda } from './familia/familiaLista.ts';
+import {
+  ESCOPO_PROJETO,
+  escopoValido,
+  linhasDoEscopo,
+  opcoesDeEscopo,
+  quantidadeDoEscopo,
+  type AjustesPorChapa,
+} from './familia/familiaPlanoChapa.ts';
 import { ferragensParaTabela, mostraSemComponentes, nivelOptions, nomeArquivoOrcamento, rotuloNivel } from './orcamentoProjeto.ts';
 import './familia/familia.css';
 import './familia/familiaLista.css';
@@ -30,12 +39,13 @@ export const useOrcamento = create<OrcamentoState>((set) => ({
   fechar: () => set({ aberta: false }),
 }));
 
-type AbaOrcamento = 'resumo' | 'pecas' | 'corte' | 'ferragens';
+type AbaOrcamento = 'resumo' | 'pecas' | 'listacorte' | 'corte' | 'ferragens';
 
 const ABAS: ReadonlyArray<{ id: AbaOrcamento; rotulo: keyof Dict }> = [
   { id: 'resumo', rotulo: 'mov_orc_resumo' },
   { id: 'pecas', rotulo: 'mov_pecas' },
-  { id: 'corte', rotulo: 'mov_orc_corte' },
+  { id: 'listacorte', rotulo: 'famcorte_aba_lista' },
+  { id: 'corte', rotulo: 'famcorte_aba_plano' },
   { id: 'ferragens', rotulo: 'mov_orc_ferragens' },
 ];
 
@@ -146,9 +156,25 @@ export function OrcamentoProjeto(): ReactElement | null {
   const [aba, setAba] = useState<AbaOrcamento>('resumo');
   const [nivelId, setNivelId] = useState<Id | null>(null);
   const [mensagem, setMensagem] = useState<keyof Dict | null>(null);
+  const [escopoEscolhido, setEscopoEscolhido] = useState(ESCOPO_PROJETO);
+  const [todasUnidades, setTodasUnidades] = useState(false);
+  const [ajustesChapa, setAjustesChapa] = useState<AjustesPorChapa>({});
   const nivelAtual = nivelOptions(p).some((o) => o.id === nivelId) ? nivelId : null;
   const orcamento = useMemo(() => orcamentoDoProjeto(p, { nivel: nivelAtual ?? undefined }), [p, nivelAtual]);
   const catalogo = p.catalog ?? CATALOGO_PADRAO;
+  const escopo = escopoValido(orcamento, escopoEscolhido);
+  const unidadesDoEscopo = quantidadeDoEscopo(orcamento, escopo);
+  const linhasCorte = useMemo(
+    () => linhasDoEscopo(p, orcamento, escopo, todasUnidades),
+    [p, orcamento, escopo, todasUnidades],
+  );
+  const opcoesEscopo = useMemo(
+    () => opcoesDeEscopo(orcamento, t('famcorte_escopo_projeto'), (nome, n) => t('famcorte_escopo_movel', { nome, n })),
+    [orcamento, t],
+  );
+  const nomeCorte = escopo === ESCOPO_PROJETO
+    ? (p.name || 'projeto')
+    : `${p.name || 'projeto'}-${opcoesEscopo.find((o) => o.valor === escopo)?.rotulo ?? 'movel'}`;
   const semComponentes = mostraSemComponentes(orcamento);
 
   if (!aberta) return null;
@@ -202,6 +228,25 @@ export function OrcamentoProjeto(): ReactElement | null {
                   onChange={(v) => setNivelId(v === '' ? null : v)}
                 />
               </label>
+              {(aba === 'listacorte' || aba === 'corte') && (
+                <>
+                  <label>
+                    {t('famcorte_escopo')}
+                    <SeletorEstavel
+                      className="fam-f"
+                      value={escopo}
+                      opcoes={opcoesEscopo.map((o) => ({ valor: o.valor, rotulo: o.rotulo }))}
+                      onChange={setEscopoEscolhido}
+                    />
+                  </label>
+                  {escopo !== ESCOPO_PROJETO && unidadesDoEscopo > 1 && (
+                    <label title={todasUnidades ? t('famcorte_escopo_dica_todas') : t('famcorte_escopo_dica_unidade')}>
+                      <input type="checkbox" checked={todasUnidades} onChange={(e) => setTodasUnidades(e.target.checked)} />
+                      {' '}{t('famcorte_todas_unidades', { n: unidadesDoEscopo })}
+                    </label>
+                  )}
+                </>
+              )}
               <span className="fam-lista-msg" role="status">{mensagem === null ? null : t(mensagem)}</span>
               <span className="fam-lista-espaco" />
               <button type="button" className="fam-bt" disabled={orcamento.linhas.length === 0} onClick={() => { void copiarCsv(); }}>{t('mov_orc_copiar_csv')}</button>
@@ -222,7 +267,18 @@ export function OrcamentoProjeto(): ReactElement | null {
                       catalogo={catalogo}
                     />
                   )}
-                  {aba === 'corte' && <FamiliaListaCorte linhas={orcamento.linhas} catalogo={catalogo} />}
+                  {aba === 'listacorte' && (
+                    <FamiliaListaCortePainel linhas={linhasCorte} catalogo={catalogo} nomeBase={nomeCorte} aoVerPlano={() => setAba('corte')} />
+                  )}
+                  {aba === 'corte' && (
+                    <FamiliaListaCorte
+                      linhas={linhasCorte}
+                      catalogo={catalogo}
+                      nomeBase={nomeCorte}
+                      ajustes={ajustesChapa}
+                      aoMudarAjustes={setAjustesChapa}
+                    />
+                  )}
                   {aba === 'ferragens' && <AbaFerragens orcamento={orcamento} />}
                 </>
               )}
