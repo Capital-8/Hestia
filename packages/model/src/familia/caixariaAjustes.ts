@@ -29,6 +29,16 @@ function vazioTri(v: readonly (number | null)[] | undefined, nulo: number | null
   return v === undefined || v.every((x) => x === nulo);
 }
 
+/** Cópia profunda manual: o ajuste pode ser um rascunho do histórico (immer), que `structuredClone` não aceita. */
+function copiarAjuste(a: AjustePecaCaixaria): AjustePecaCaixaria {
+  const c: AjustePecaCaixaria = {};
+  if (a.origem !== undefined) c.origem = [a.origem[0], a.origem[1], a.origem[2]];
+  if (a.extensao !== undefined) c.extensao = [a.extensao[0], a.extensao[1], a.extensao[2]];
+  if (a.fixaOrigem !== undefined) c.fixaOrigem = [a.fixaOrigem[0], a.fixaOrigem[1], a.fixaOrigem[2]];
+  if (a.fixaExtensao !== undefined) c.fixaExtensao = [a.fixaExtensao[0], a.fixaExtensao[1], a.fixaExtensao[2]];
+  return c;
+}
+
 /** Remove vetores zerados; `true` quando o ajuste ficou vazio. */
 function limpar(a: AjustePecaCaixaria): boolean {
   if (vazioTri(a.origem, 0)) delete a.origem;
@@ -41,7 +51,7 @@ function limpar(a: AjustePecaCaixaria): boolean {
 /** Ajuste atual da peça (cópia), ou `undefined`. */
 export function ajusteDaPeca(f: Familia, pecaId: string): AjustePecaCaixaria | undefined {
   const a = f.caixaria?.ajustes?.[pecaId];
-  return a === undefined ? undefined : structuredClone(a);
+  return a === undefined ? undefined : copiarAjuste(a);
 }
 
 /** Eixos (0..2) com algum ajuste (relativo ou fixo) na peça. */
@@ -97,7 +107,7 @@ export function ajustarPecaCaixaria(
   if (extensaoAtualMm !== undefined && extensaoAtualMm + variacao < EXTENSAO_MINIMA_MM) {
     return `a peça ficaria com menos de ${EXTENSAO_MINIMA_MM} mm`;
   }
-  const a: AjustePecaCaixaria = structuredClone(f.caixaria?.ajustes?.[pecaId] ?? {});
+  const a: AjustePecaCaixaria = copiarAjuste(f.caixaria?.ajustes?.[pecaId] ?? {});
   const origem: Tri = [...(a.origem ?? [0, 0, 0])];
   const extensao: Tri = [...(a.extensao ?? [0, 0, 0])];
   const fixaO: TriNulo = [...(a.fixaOrigem ?? [null, null, null])];
@@ -143,7 +153,7 @@ export function fixarMedidaDaPeca(
 ): string | null {
   const recusa = pecaAjustavel(f, pecaId);
   if (recusa !== null) return recusa;
-  const a: AjustePecaCaixaria = structuredClone(f.caixaria?.ajustes?.[pecaId] ?? {});
+  const a: AjustePecaCaixaria = copiarAjuste(f.caixaria?.ajustes?.[pecaId] ?? {});
   const eixos = so !== undefined ? [so] : eixosAjustados(a);
   if (eixos.length === 0) return 'a peça não tem ajuste para fixar';
   const fixaO: TriNulo = [...(a.fixaOrigem ?? [null, null, null])];
@@ -169,7 +179,7 @@ export function fixarMedidaDaPeca(
 export function soltarAjusteDaPeca(f: Familia, pecaId: string, so?: EixoPeca): string | null {
   const a = f.caixaria?.ajustes?.[pecaId];
   if (a === undefined) return null;
-  const copia: AjustePecaCaixaria = structuredClone(a);
+  const copia: AjustePecaCaixaria = copiarAjuste(a);
   for (const i of so === undefined ? ([0, 1, 2] as const) : [so]) {
     if (copia.origem) copia.origem[i] = 0;
     if (copia.extensao) copia.extensao[i] = 0;
