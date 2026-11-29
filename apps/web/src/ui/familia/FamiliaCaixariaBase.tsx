@@ -38,6 +38,10 @@ const SENTIDOS_SAPATA: Array<[NonNullable<RodapeCaixa['sapataSentido']>, string]
 const LADOS_SAPATA_UI: Array<[LadoSapata, string]> = [['frente', 'Frente'], ['fundo', 'Fundo'], ['esquerda', 'Esquerda'], ['direita', 'Direita']];
 export const FUNDOS: Array<[FundoCaixa['tipo'], string]> = [['encaixado', 'Encaixado'], ['pregado', 'Pregado'], ['espesso', 'Espesso'], ['nenhum', 'Nenhum']];
 export const ESTILOS_PORTA: Array<[EstiloPorta, string]> = [['giro_1', '1 folha'], ['giro_2', '2 folhas'], ['giro_n', 'N folhas lado a lado'], ['basculante', 'Basculante'], ['correr', 'Correr']];
+/** Estilos de porta com rótulos do dicionário (porta, não folha; N portas lado a lado). */
+export function estilosPortaT(t: (k: 'famf_porta_1' | 'famf_porta_2' | 'famf_porta_n_folhas' | 'famf_basculante' | 'famf_correr') => string): Array<[EstiloPorta, string]> {
+  return [['giro_1', t('famf_porta_1')], ['giro_2', t('famf_porta_2')], ['giro_n', t('famf_porta_n_folhas')], ['basculante', t('famf_basculante')], ['correr', t('famf_correr')]];
+}
 export const MONTAGENS_FRENTE: Array<[MontagemFrente, string]> = [['sobreposta', 'Sobreposta'], ['embutida', 'Embutida']];
 export const MODOS_DIVISAO: Array<[ModoDivisao, string]> = [['proporcional', '%'], ['fixo_inicio', 'Início (mm)'], ['fixo_fim', 'Fim (mm)']];
 const TAMPO_PADRAO: TampoCaixa = { espessura: 25, avancoFrente: 20, avancoEsq: 0, avancoDir: 0, avancoFundo: 0 };
@@ -338,7 +342,7 @@ export function SecaoCaixariaBase({ cx }: { cx: Caixaria }): ReactElement {
           )}
         </>
       )}
-      <div className="fam-cx-sub">Tamponamentos</div>
+      <div className="fam-cx-sub">{t('famf_acabamentos')}</div>
       <div className="fam-cx-checks">
         {([['esquerda', 'Esquerda'], ['direita', 'Direita'], ['topo', 'Topo'], ['base', 'Base']] as const).map(([k, r]) => (
           <label key={k} className="fam-cx-check">

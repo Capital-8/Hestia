@@ -165,19 +165,19 @@ function compilarCarcaca(cx: Caixaria, info: ReturnType<typeof calcularCaixaRaiz
     const pTam = formatarAfim(afim(1, 0, avF), 'P');
     const hTam = formatarAfim(afim(1, 0, -(tampoEsp + zRodape)), 'A');
     if (tam.esquerda) {
-      pecas.push({ id: 'cx_tamp_esq', nome: 'Tamponamento esquerdo', papel: 'painel', eixo: 'x', origem: [String(-tEsp), String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
+      pecas.push({ id: 'cx_tamp_esq', nome: 'Lateral de acabamento esquerda', papel: 'painel', eixo: 'x', origem: [String(-tEsp), String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
     }
     if (tam.direita) {
-      pecas.push({ id: 'cx_tamp_dir', nome: 'Tamponamento direito', papel: 'painel', eixo: 'x', origem: ['L', String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
+      pecas.push({ id: 'cx_tamp_dir', nome: 'Lateral de acabamento direita', papel: 'painel', eixo: 'x', origem: ['L', String(-avF), String(zRodape)], tamanho: [pTam, hTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'b' });
     }
     const xTamMin = tam.esquerda ? -tEsp : 0;
     const xTamAdd = (tam.esquerda ? tEsp : 0) + (tam.direita ? tEsp : 0);
     const lTam = formatarAfim(afim(1, 0, xTamAdd), 'L');
     if (tam.topo) {
-      pecas.push({ id: 'cx_tamp_topo', nome: 'Tamponamento superior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), formatarAfim(afim(1, 0, -tampoEsp), 'A')], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
+      pecas.push({ id: 'cx_tamp_topo', nome: 'Lateral de acabamento superior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), formatarAfim(afim(1, 0, -tampoEsp), 'A')], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
     }
     if (tam.base) {
-      pecas.push({ id: 'cx_tamp_base', nome: 'Tamponamento inferior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), String(zRodape - tEsp)], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
+      pecas.push({ id: 'cx_tamp_base', nome: 'Lateral de acabamento inferior', papel: 'painel', eixo: 'z', origem: [String(xTamMin), String(-avF), String(zRodape - tEsp)], tamanho: [lTam, pTam], espessura: String(tEsp), material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a' });
     }
   }
 
