@@ -7,6 +7,7 @@ import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaDialogos } from './FamiliaDialogos.tsx';
 import { FamiliaFaixa } from './FamiliaFaixa.tsx';
 import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
+import { FamiliaFrontal } from './FamiliaFrontal.tsx';
 import { FamiliaVista } from './FamiliaVista.tsx';
 import { confirmarFrente } from './frente3dClique.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -99,6 +100,9 @@ function useAtalhos(): void {
       } else if (e.key === 'Enter' && s.modo3d === 'frente') {
         e.preventDefault();
         confirmarFrente(resolucaoCorrente().env);
+      } else if (tecla === 'f' && !e.ctrlKey && !e.metaKey && (s.vista === '3d' || s.vista === 'frente') && noFoco) {
+        e.preventDefault();
+        s.set({ vista: s.vista === '3d' ? 'frente' : '3d' });
       } else if (tecla === 'p') {
         e.preventDefault();
         s.set({ modo3d: 'fachada_porta', ferramenta: null, vaosMarcados: [] });
@@ -123,6 +127,7 @@ export function FamilyEditor(): ReactElement | null {
   const dialogo = useFamilia((s) => s.dialogo);
   const familia = useFamilia((s) => s.historico.atual);
   const vista = useFamilia((s) => s.vista);
+  const frontalLado = useFamilia((s) => s.frontalLado);
   const explodir = useFamilia((s) => s.explodir);
   const opacidade = useFamilia((s) => s.opacidade);
   const corte = useFamilia((s) => s.corte);
@@ -137,6 +142,9 @@ export function FamilyEditor(): ReactElement | null {
   if (!aberta) return null;
   const set = useFamilia.getState().set;
   const tipo = familia.tipos.find((t) => t.id === tipoId);
+  const dividida = frontalLado && (vista === '3d' || vista === 'frente');
+  const vista3d = <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />;
+  const frontal = <FamiliaFrontal key={familia.id} familia={familia} env={res.env} pecas={res.pecas} portas={portas} />;
   return (
     <div className="fam-root" role="region" aria-label="Editor de família">
       <div className="fam-doctabs">
@@ -150,16 +158,23 @@ export function FamilyEditor(): ReactElement | null {
         <aside className="fam-dock"><div className="fam-ph">{t('famc_nav_titulo')}</div><div className="fam-pb"><NavegadorFamilia /></div></aside>
         <div className="fam-work">
           <div className="fam-vtabs">
-            {VISTAS.map(([v, nome]) => <button key={v} className={vista === v ? 'on' : ''} onClick={() => set({ vista: v })}>{nome}</button>)}
+            {VISTAS.map(([v, nome]) => (
+              <button key={v} className={vista === v ? 'on' : ''} title={v === 'frente' ? t('famv_aba_dica') : v === '3d' ? t('famv_aba_3d_dica') : undefined} onClick={() => set({ vista: v })}>{v === 'frente' ? t('famv_aba') : nome}</button>
+            ))}
             <div className="fam-vopts">
+              {(vista === '3d' || vista === 'frente') && (
+                <label title={t('famv_lado_dica')}><input type="checkbox" checked={frontalLado} onChange={(e) => set({ frontalLado: e.target.checked })} /> {t('famv_lado')}</label>
+              )}
               <label><input type="checkbox" checked={portas} onChange={(e) => set({ portas: e.target.checked })} /> Mostrar portas</label>
               <label>Detalhe <select className="fam-f" value={detalhe} onChange={(e) => set({ detalhe: e.target.value as DetalheFamilia })} style={{ width: 78 }}>{DETALHES.map((d) => <option key={d} value={d}>{d}</option>)}</select></label>
             </div>
           </div>
-          <div className="fam-canvas">
-            {vista === '3d'
-              ? <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />
-              : <FamiliaVista pecas={res.pecas} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
+          <div className={`fam-canvas${dividida ? ' fam-canvas-lado' : ''}`}>
+            {dividida
+              ? <><div className="fam-metade">{vista3d}</div><div className="fam-metade">{frontal}</div></>
+              : vista === '3d' ? vista3d
+                : vista === 'frente' ? frontal
+                  : <FamiliaVista pecas={res.pecas} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
           </div>
           <div className="fam-vcb"><span>Detalhe: {detalhe}</span><span style={{ marginLeft: 'auto' }}>Tipo: {tipo?.nome}</span></div>
         </div>

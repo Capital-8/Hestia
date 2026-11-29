@@ -57,6 +57,8 @@ export interface FamiliaState {
   /** Ids dos módulos aninhados selecionados (vários com Shift/Ctrl); a seleção de aninhado não usa `sel`. */
   aninhadosSel: string[];
   vista: VistaFamilia;
+  /** 3D e Frontal lado a lado (vale com a vista 3D ou a Frontal; a seleção e o desfazer são os mesmos). */
+  frontalLado: boolean;
   /** 0..1. */
   explodir: number;
   portas: boolean;
@@ -198,6 +200,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     sel: null,
     aninhadosSel: [],
     vista: '3d',
+    frontalLado: false,
     explodir: 0,
     portas: true,
     detalhe: 'fino',

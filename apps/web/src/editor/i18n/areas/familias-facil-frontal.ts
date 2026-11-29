@@ -1,0 +1,56 @@
+/*
+ * Textos da etapa E5 do editor de famílias de móveis (0.2.7): vista frontal 2D editável. Chaves `famv_*`. Só português e
+ * inglês por enquanto: os outros cinco idiomas usam o texto em inglês até a etapa de tradução (ver `familias.ts`).
+ */
+
+export const PT_FAMILIAS_FRONTAL = {
+  famv_aba: 'Frontal',
+  famv_aba_dica: 'Vista frontal editável: desenhe a porta, divida a frente e mova prateleiras direto no desenho (F alterna com o 3D)',
+  famv_aba_3d_dica: 'Volta ao 3D com a mesma seleção (F)',
+  famv_lado: '3D e Frontal lado a lado',
+  famv_lado_dica: 'Mostra o 3D e a vista frontal juntos: o que você faz em um aparece no outro',
+  famv_aria: 'Vista frontal do móvel, editável',
+  famv_sem_pecas: 'Sem peças para desenhar: veja os erros na árvore.',
+  famv_legenda: 'vista frontal · medidas em mm · alturas do chão',
+  famv_dica_selecionar: 'Clique numa peça, espaço ou parte da frente (Tab troca o que o clique seleciona; Esc sobe um nível).',
+  famv_dica_selecionar_interior: 'Arraste uma prateleira ou divisória para movê-la (Shift: 1 mm, Alt: sem encaixe). Clique no vazio para selecionar o espaço.',
+  famv_dica_porta: 'Arraste um retângulo sobre a frente para desenhar a porta, cobrindo quantas prateleiras quiser (Shift: 1 mm, Alt: sem encaixe). Um clique põe a porta na parte sob o mouse.',
+  famv_dica_dividir: 'Clique para criar uma linha de corte (Shift troca horizontal e vertical); arraste uma linha para movê-la; Delete apaga a linha sob o mouse.',
+  famv_dica_prateleira: 'Clique num espaço para pôr uma prateleira na altura da guia.',
+  famv_dica_divisoria: 'Clique num espaço para pôr uma divisória na posição da guia.',
+  famv_dica_so_3d: 'Esta ferramenta age no 3D. Volte a Selecionar ou alterne para o 3D (F).',
+  famv_ins_cota_z: 'Espaço: {a} mm abaixo · {b} mm acima',
+  famv_ins_cota_x: 'Espaço: {a} mm à esquerda · {b} mm à direita',
+  famv_rot_porta: 'Porta',
+  famv_rot_porta_folhas: 'Porta · {n} folhas',
+  famv_rot_gavetas: 'Gavetas · {n}',
+  famv_rot_aberto: 'Aberto',
+  famv_cota_l: 'L {mm}',
+  famv_cota_a: 'A {mm}',
+} as const;
+
+export const EN_FAMILIAS_FRONTAL: Record<keyof typeof PT_FAMILIAS_FRONTAL, string> = {
+  famv_aba: 'Front',
+  famv_aba_dica: 'Editable front view: draw the door, split the front and move shelves right on the drawing (F switches with 3D)',
+  famv_aba_3d_dica: 'Back to 3D with the same selection (F)',
+  famv_lado: '3D and Front side by side',
+  famv_lado_dica: 'Shows 3D and the front view together: what you do in one shows up in the other',
+  famv_aria: 'Front view of the cabinet, editable',
+  famv_sem_pecas: 'No parts to draw: see the errors in the tree.',
+  famv_legenda: 'front view · measures in mm · heights from the floor',
+  famv_dica_selecionar: 'Click a part, a compartment or a part of the front (Tab changes what a click selects; Esc goes up one level).',
+  famv_dica_selecionar_interior: 'Drag a shelf or divider to move it (Shift: 1 mm, Alt: no snap). Click the empty area to select the compartment.',
+  famv_dica_porta: 'Drag a rectangle over the front to draw the door, covering as many shelves as you like (Shift: 1 mm, Alt: no snap). A click puts the door on the part under the mouse.',
+  famv_dica_dividir: 'Click to create a cut line (Shift switches horizontal and vertical); drag a line to move it; Delete removes the line under the mouse.',
+  famv_dica_prateleira: 'Click a compartment to put a shelf at the guide height.',
+  famv_dica_divisoria: 'Click a compartment to put a divider at the guide position.',
+  famv_dica_so_3d: 'This tool works in 3D. Go back to Select or switch to 3D (F).',
+  famv_ins_cota_z: 'Space: {a} mm below · {b} mm above',
+  famv_ins_cota_x: 'Space: {a} mm to the left · {b} mm to the right',
+  famv_rot_porta: 'Door',
+  famv_rot_porta_folhas: 'Door · {n} leaves',
+  famv_rot_gavetas: 'Drawers · {n}',
+  famv_rot_aberto: 'Open',
+  famv_cota_l: 'W {mm}',
+  famv_cota_a: 'H {mm}',
+};

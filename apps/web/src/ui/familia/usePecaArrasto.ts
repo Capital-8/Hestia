@@ -125,9 +125,10 @@ export function usePecaArrasto(
   const sel = useFamilia((s) => s.sel);
   const modo3d = useFamilia((s) => s.modo3d);
   const vista = useFamilia((s) => s.vista);
+  const frontalLado = useFamilia((s) => s.frontalLado);
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
   const desvinculadas = useFamilia((s) => s.historico.atual.caixaria?.pecasDesvinculadas);
-  const ativo = vista === '3d' && modo3d === 'selecionar' && explodir === 0 && aninhadosSel.length === 0;
+  const ativo = (vista === '3d' || (frontalLado && vista === 'frente')) && modo3d === 'selecionar' && explodir === 0 && aninhadosSel.length === 0;
   const peca = ativo ? pecaAtiva(pecas, sel, desvinculadas) : null;
   const [texto, setTexto] = useState<string | null>(null);
   const [ultimaSel, setUltimaSel] = useState<{ pecaId: string; eixo: EixoPeca3; face: FaceDoArrasto; mover: boolean } | null>(null);
