@@ -31,3 +31,15 @@ Projetos antigos abrem iguais: nada muda sem a fachada. As portas por espaço co
 
 - Gaveta completa na fachada (caixa e corrediça atrás da frente, evitando colisão com prateleiras).
 - Vista frontal 2D editável; fantasma da fachada com folgas e sobreposição aplicadas; unificar totalmente as portas por espaço com a fachada.
+
+## Camadas e painel contextual (E3)
+
+A faixa do editor tem cinco abas de camada; cada uma mostra só as suas ferramentas, em ícones com dica. Cada ferramenta existe numa só camada (lista pura em `apps/web/src/ui/familia/camadas.ts`).
+
+- **Caixa**: Selecionar (peça), Tampo e Recorte. No painel do móvel: medidas usuais, laterais/base/topo, fundo, tampo e rodapé/pés.
+- **Interior**: Selecionar (espaço), Prateleira, Divisória, Gavetas, Cabideiro, Ripado e Sapateira. Nicho: selecionar o espaço e Esvaziar.
+- **Fachada**: Selecionar (parte da frente), Desenhar porta e Dividir frente. Os modos antigos (Porta por espaço, Frente por espaços) só aparecem no Avançado.
+- **Acabamento**: Lateral de acabamento, Catálogo e Fonte de luz. Material, fita e ferragens por clique ainda são espaços reservados.
+- **Montagem**: Aninhar módulo, Lista de peças, Salvar como meu modelo, Abrir e salvar, Carregar no projeto; no Avançado, Parâmetros, Tipos e Encaixe.
+
+O painel de propriedades responde ao que está selecionado: peça, espaço, parte da frente, módulo aninhado, ou o móvel inteiro (então, o da camada ativa). Com uma ferramenta ativa, as opções dela vêm primeiro. O interruptor **Básico/Avançado** (guardado no navegador) esconde fórmulas, ids, usinagens, vínculo com a caixaria, linhas de corte, registro de frentes, prévia e detalhes dos pés, do fundo e do tampo; o Avançado reabre tudo. Os atalhos H, V, P e D levam a faixa à camada da ferramenta.

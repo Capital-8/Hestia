@@ -21,12 +21,12 @@ import {
   type FrenteModulo,
   type SobreposicaoFrente,
 } from '@hestia/model';
-import { useState, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { LinhaNumero, LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
-import { useFamilia } from './familiaStore.ts';
-import { type MedidasGrade } from './frentesTela.ts';
+import { useFamilia, useResolucao } from './familiaStore.ts';
+import { medidasParaGrade, type MedidasGrade } from './frentesTela.ts';
 
 /*
  * Seção FACHADA do painel de propriedades (jeito principal de pôr portas): opções da ferramenta Desenhar porta, da ferramenta
@@ -35,10 +35,17 @@ import { type MedidasGrade } from './frentesTela.ts';
  */
 
 /** Nome do espaço para a tela ("Móvel inteiro" ou "Espaço 4"), nunca o id interno. */
-function nomeDoVao(id: string, t: (k: 'famf_movel_inteiro' | 'famf_espaco_n', args?: Record<string, string | number>) => string): string {
+export function nomeDoVao(id: string, t: (k: 'famf_movel_inteiro' | 'famf_espaco_n', args?: Record<string, string | number>) => string): string {
   if (id === 'raiz') return t('famf_movel_inteiro');
   const m = /^v(\d+)$/.exec(id);
   return m ? t('famf_espaco_n', { n: m[1]! }) : id;
+}
+
+/** Medidas da grade da frente (L, A, P, espessura), recalculadas só quando a resolução ou os parâmetros mudam. */
+export function useMedidasDaGrade(): MedidasGrade {
+  const parametros = useFamilia((s) => s.historico.atual.parametros);
+  const res = useResolucao();
+  return useMemo(() => medidasParaGrade(res.env, parametros), [res.env, parametros]);
 }
 
 const SOBREPOSICOES: SobreposicaoFrente[] = ['sobreposta', 'meia', 'embutida'];
@@ -133,7 +140,7 @@ function PadraoDoMovel({ cx }: { cx: Caixaria }): ReactElement {
   );
 }
 
-function ListaCortes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGrade }): ReactElement | null {
+export function ListaCortes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGrade }): ReactElement | null {
   const { t } = useT();
   const cortes = cortesDaFachada(cx, medidas);
   if (cortes.length === 0) return null;
@@ -156,7 +163,7 @@ function ListaCortes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGrade }): 
   );
 }
 
-function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: MedidasGrade; id: string }): ReactElement | null {
+export function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: MedidasGrade; id: string }): ReactElement | null {
   const { t } = useT();
   const [erro, setErro] = useState<string | null>(null);
   const frente: FrenteModulo | undefined = cx.frentes?.frentes.find((f) => f.id === id);
@@ -257,23 +264,29 @@ function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: MedidasG
   );
 }
 
-/** Seção Fachada: sempre visível no painel de montagem (não fica em Avançado e não pede confirmação). */
-export function SecaoFachada({ cx, medidas }: { cx: Caixaria; medidas: MedidasGrade }): ReactElement {
+/** Opções da ferramenta de fachada ativa (Desenhar porta ou Dividir frente); nada nas outras ferramentas. */
+export function OpcoesFerramentaFachada(): ReactElement | null {
+  const modo3d = useFamilia((s) => s.modo3d);
+  if (modo3d === 'fachada_porta') return <OpcoesDesenharPorta />;
+  if (modo3d === 'fachada_dividir') return <OpcoesDividir />;
+  return null;
+}
+
+/**
+ * Fachada do móvel (camada Fachada, nada selecionado): a dica de como desenhar, o padrão do móvel (sobreposição e folga)
+ * e a migração das portas por espaço. Linhas de corte e registro de frentes ficam no Avançado, em seções próprias.
+ */
+export function FachadaGeral({ cx }: { cx: Caixaria }): ReactElement {
   const { t } = useT();
   const modo3d = useFamilia((s) => s.modo3d);
-  const parteSel = useFamilia((s) => s.parteSel);
+  const medidas = useMedidasDaGrade();
   const [erro, setErro] = useState<string | null>(null);
   const comPortaPropria = espacosComPortaPropria(cx);
-  const atrasDePorta = gavetasAtrasDePortas(cx, medidas);
   return (
     <>
       <div className="fam-cx-sub">{t('famf_fach_titulo')}</div>
-      {modo3d === 'fachada_porta' && <OpcoesDesenharPorta />}
-      {modo3d === 'fachada_dividir' && <OpcoesDividir />}
-      {modo3d !== 'fachada_porta' && modo3d !== 'fachada_dividir' && <div className="fam-hint">{t('famf_fach_intro')}</div>}
-      {parteSel !== null && <ParteSelecionada key={parteSel} cx={cx} medidas={medidas} id={parteSel} />}
+      {modo3d !== 'fachada_porta' && modo3d !== 'fachada_dividir' && <div className="fam-hint">{t('famc_fach_dica_vazio')}</div>}
       <PadraoDoMovel cx={cx} />
-      <ListaCortes cx={cx} medidas={medidas} />
       {comPortaPropria.length > 0 && (
         <>
           <div className="fam-hint">{t('famf_fach_migrar_dica')}</div>
@@ -288,14 +301,24 @@ export function SecaoFachada({ cx, medidas }: { cx: Caixaria; medidas: MedidasGr
           </div>
         </>
       )}
+      {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
+    </>
+  );
+}
+
+/** Avisos da fachada: gaveta por espaço atrás de uma porta desenhada, e o lembrete da gaveta completa (0.2.8). */
+export function FachadaAvisos({ cx }: { cx: Caixaria }): ReactElement {
+  const { t } = useT();
+  const medidas = useMedidasDaGrade();
+  const atrasDePorta = gavetasAtrasDePortas(cx, medidas);
+  return (
+    <>
       {atrasDePorta.length > 0 && (
         <div className="fam-msg aviso" role="status">
           {t('famf_fach_aviso_gavetas', { nome: atrasDePorta.map((id) => nomeDoVao(id, t)).join(', ') })}
         </div>
       )}
       <div className="fam-hint">{t('famf_fach_gaveta_futuro')}</div>
-      {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
     </>
   );
 }
-

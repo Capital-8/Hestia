@@ -1,13 +1,12 @@
 import { useEffect, type ReactElement } from 'react';
 import { encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
-import { useT, type Dict } from '../../editor/i18n.ts';
+import { useT } from '../../editor/i18n.ts';
 import { Familia3D } from './Familia3D.tsx';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaDialogos } from './FamiliaDialogos.tsx';
 import { FamiliaFaixa } from './FamiliaFaixa.tsx';
 import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
-import { chaveDicaDoModo3d } from './modo3dRotulo.ts';
 import { FamiliaVista } from './FamiliaVista.tsx';
 import { confirmarFrente } from './frente3dClique.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -131,8 +130,6 @@ export function FamilyEditor(): ReactElement | null {
   const detalhe = useFamilia((s) => s.detalhe);
   const sel = useFamilia((s) => s.sel);
   const tipoId = useFamilia((s) => s.tipoId);
-  const alvoSelecao = useFamilia((s) => s.alvoSelecao);
-  const modo3d = useFamilia((s) => s.modo3d);
   const res = useResolucao();
   const projeto = useProject();
   useAtalhos();
@@ -144,13 +141,13 @@ export function FamilyEditor(): ReactElement | null {
     <div className="fam-root" role="region" aria-label="Editor de família">
       <div className="fam-doctabs">
         <button onClick={() => useFamilia.getState().ocultar()} title="Voltar ao projeto (a família fica guardada)">{projeto.name}</button>
-        <button className="fam-novo-btn" onClick={() => set({ dialogo: 'novo' })}>+ Novo módulo…</button>
+        <button className="fam-novo-btn" title={t('famc_novo_dica')} onClick={() => set({ dialogo: 'novo' })}>+ {t('famc_novo')}</button>
         <span className="fam-selo-exp" title={t('fam_exp_dica')}>{t('fam_exp_selo')}</span>
         <span className="fam-aviso">{t('fam_exp_aviso')}</span>
       </div>
       <FamiliaFaixa />
       <div className="fam-body">
-        <aside className="fam-dock"><div className="fam-ph">Navegador da família</div><div className="fam-pb"><NavegadorFamilia /></div></aside>
+        <aside className="fam-dock"><div className="fam-ph">{t('famc_nav_titulo')}</div><div className="fam-pb"><NavegadorFamilia /></div></aside>
         <div className="fam-work">
           <div className="fam-vtabs">
             {VISTAS.map(([v, nome]) => <button key={v} className={vista === v ? 'on' : ''} onClick={() => set({ vista: v })}>{nome}</button>)}
@@ -166,11 +163,10 @@ export function FamilyEditor(): ReactElement | null {
           </div>
           <div className="fam-vcb"><span>Detalhe: {detalhe}</span><span style={{ marginLeft: 'auto' }}>Tipo: {tipo?.nome}</span></div>
         </div>
-        <aside className="fam-dock right"><div className="fam-ph">Propriedades</div><div className="fam-pb"><PropriedadesFamilia /></div></aside>
+        <aside className="fam-dock right"><div className="fam-ph">{t('famc_prop_titulo')}</div><div className="fam-pb"><PropriedadesFamilia /></div></aside>
       </div>
       <div className="fam-status">
         <span><span className="fam-dot" />Peças: {res.pecas.length}</span>
-        <span>{modo3d === 'selecionar' ? t(`famf_sel_dica_${alvoSelecao}` as keyof Dict) : t(chaveDicaDoModo3d(modo3d) ?? 'famf_rb_selecionar_dica')}</span>
       </div>
       {dialogo === null && <FamiliaAvisoDesfazer flutuante />}
       <FamiliaDialogos />

@@ -210,8 +210,8 @@ describe('Básico e Avançado no painel', () => {
     }
   });
 
-  it('a peça esconde usinagens, vínculo, identidade e fórmulas no Básico, e o Avançado as reabre', () => {
-    expect(secoesSoDoAvancado('peca', 'caixa')).toEqual(['peca_usinagens', 'peca_vinculo', 'peca_identidade', 'peca_formulas']);
+  it('a peça esconde usinagens, arranjo, vínculo, identidade e fórmulas no Básico, e o Avançado as reabre', () => {
+    expect(secoesSoDoAvancado('peca', 'caixa')).toEqual(['peca_usinagens', 'peca_arranjo', 'peca_vinculo', 'peca_identidade', 'peca_formulas']);
   });
 
   it('o móvel esconde, no Básico, os cortes e o registro da fachada, a prévia e o "Fechar" duplicado', () => {

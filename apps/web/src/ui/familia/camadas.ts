@@ -177,7 +177,7 @@ export type SecaoPainel =
   | 'conferencia' | 'modulos' | 'previa'
   // peça
   | 'peca_voltar' | 'peca_controles' | 'peca_nome' | 'peca_medidas' | 'peca_fabricacao' | 'peca_acoes'
-  | 'peca_usinagens' | 'peca_identidade' | 'peca_vinculo' | 'peca_formulas'
+  | 'peca_usinagens' | 'peca_arranjo' | 'peca_identidade' | 'peca_vinculo' | 'peca_formulas'
   // espaço
   | 'espaco_cabecalho' | 'espaco_dividir' | 'espaco_esvaziar' | 'espaco_divisorias' | 'espaco_conteudo' | 'espaco_portas'
   // parte da fachada
@@ -204,7 +204,7 @@ const MOVEL_POR_CAMADA: Readonly<Record<CamadaFamilia, readonly EntradaSecao[]>>
 const POR_CONTEXTO: Readonly<Record<Exclude<ContextoPainel, 'movel'>, readonly EntradaSecao[]>> = {
   peca: [
     s('peca_voltar'), s('peca_controles'), s('peca_nome'), s('peca_medidas'), s('peca_fabricacao'), s('peca_acoes'),
-    s('peca_usinagens', true), s('peca_vinculo', true), s('peca_identidade', true), s('peca_formulas', true),
+    s('peca_usinagens', true), s('peca_arranjo', true), s('peca_vinculo', true), s('peca_identidade', true), s('peca_formulas', true),
   ],
   espaco: [
     s('espaco_cabecalho'), s('espaco_dividir'), s('espaco_esvaziar'), s('espaco_divisorias'), s('espaco_conteudo'),
