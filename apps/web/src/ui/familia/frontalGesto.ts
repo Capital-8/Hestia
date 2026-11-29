@@ -70,9 +70,11 @@ export function chaveDaDicaFrontal(f: FerramentaFrontal, camada: CamadaFamilia):
 }
 
 export interface TeclasFrontal {
-  altKey: boolean;
-  shiftKey: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
 }
+
+const teclas = (t: TeclasFrontal): { altKey: boolean; shiftKey: boolean } => ({ altKey: t.altKey === true, shiftKey: t.shiftKey === true });
 
 export interface EntradaFrontal {
   familia: Familia;
@@ -235,7 +237,8 @@ export function retanguloDeslocado(r: RetanguloMm, eixo: 'x' | 'z', deltaMm: num
  * O que um clique seleciona na vista frontal: a MESMA decisão do 3D (`decidirSelecao`), com a "sonda" montada do plano da
  * frente. Peças e espaços só valem na camada ativa (o que se vê é o que se seleciona).
  */
-export function decidirCliqueFrontal(e: EntradaFrontal, p: PontoMm, tec: TeclasFrontal): Extract<EfeitoFrontal, { tipo: 'selecionar' }> {
+export function decidirCliqueFrontal(e: EntradaFrontal, p: PontoMm, teclasIn: TeclasFrontal): Extract<EfeitoFrontal, { tipo: 'selecionar' }> {
+  const tec = teclas(teclasIn);
   const sonda = sondaDoFrontal({ pecasF: e.pecasF, vaos: e.vaos, classes: frontalClassesDaCamada(e.camada), p, tolMm: e.tolMm });
   const cx = e.familia.caixaria;
   const c = contextoDaFachada(e.familia, e.env);
@@ -286,7 +289,8 @@ export class ControleFrontal {
   }
 
   /** Pressionar o botão. Devolve o visual inicial do gesto. */
-  descer(e: EntradaFrontal, p: PontoMm, x: number, y: number, tec: TeclasFrontal): VisualFrontal {
+  descer(e: EntradaFrontal, p: PontoMm, x: number, y: number, tecIn: TeclasFrontal): VisualFrontal {
+    const tec = teclas(tecIn);
     const ferr = ferramentaDoModo(e.modo);
     const t = tela(x, y);
     if (ferr === 'so3d') return { ...VISUAL_VAZIO, cursor: 'not-allowed' };
@@ -323,7 +327,8 @@ export class ControleFrontal {
   }
 
   /** Mover o ponteiro (com ou sem botão pressionado). */
-  mover(e: EntradaFrontal, p: PontoMm, x: number, y: number, tec: TeclasFrontal): VisualFrontal {
+  mover(e: EntradaFrontal, p: PontoMm, x: number, y: number, tecIn: TeclasFrontal): VisualFrontal {
+    const tec = teclas(tecIn);
     const ferr = ferramentaDoModo(e.modo);
     const g = this.gesto;
     if (ferr === 'so3d') return { ...VISUAL_VAZIO, cursor: 'not-allowed' };
@@ -390,7 +395,8 @@ export class ControleFrontal {
   }
 
   /** Soltar o botão: devolve o visual limpo e o efeito a gravar (ou `null`). */
-  soltar(e: EntradaFrontal, p: PontoMm, x: number, y: number, tec: TeclasFrontal): { visual: VisualFrontal; efeito: EfeitoFrontal | null } {
+  soltar(e: EntradaFrontal, p: PontoMm, x: number, y: number, tecIn: TeclasFrontal): { visual: VisualFrontal; efeito: EfeitoFrontal | null } {
+    const tec = teclas(tecIn);
     const g = this.gesto;
     this.gesto = null;
     const vazio = { visual: VISUAL_VAZIO, efeito: null };
