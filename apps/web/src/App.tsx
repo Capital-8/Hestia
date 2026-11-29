@@ -94,6 +94,7 @@ import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
 import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
 import { ExperimentosDialog } from './ui/dialogs/ExperimentosDialog.tsx';
+import { OptionalComponentsDialog } from './ui/dialogs/OptionalComponentsDialog.tsx';
 import { SobreDialog } from './ui/dialogs/SobreDialog.tsx';
 import { pluginHost } from './plugins/appPorts.ts';
 import { PluginBatchPreviewDialog } from './ui/dialogs/PluginBatchPreviewDialog.tsx';
@@ -250,6 +251,8 @@ function Dialogs(): ReactElement | null {
       return <ManageCadDialog />;
     case 'experimentos':
       return <ExperimentosDialog />;
+    case 'optionalComponents':
+      return <OptionalComponentsDialog />;
     case 'about':
       return <SobreDialog />;
     case 'externalTools':

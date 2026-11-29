@@ -49,6 +49,10 @@ export interface OutputSectionProps {
   capture: RenderQualityPreset;
   capabilities: RenderPanelCapabilities;
   advanced: boolean;
+  /** `true` quando Intel OIDN está instalado (`G-ia-denoise`). */
+  aiDenoiseInstalled?: boolean;
+  /** Abre `Configurações › Componentes opcionais` quando o OIDN ainda não está instalado. */
+  onOpenOptionalComponents?: () => void;
   disabled?: boolean;
   disabledReason?: string;
   onCommit: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
@@ -70,7 +74,7 @@ const resolutionChoices = (): Array<Choice<string>> => [
 ];
 
 export function OutputSection(props: OutputSectionProps): ReactElement {
-  const { output, capture, capabilities, advanced, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
+  const { output, capture, capabilities, advanced, aiDenoiseInstalled, onOpenOptionalComponents, disabled, disabledReason, onCommit, onPreview, onResetField } = props;
   const { t: tr } = useT();
   const [formatsError, setFormatsError] = useState<string | null>(null);
   const [custom, setCustom] = useState(false);
@@ -231,8 +235,19 @@ export function OutputSection(props: OutputSectionProps): ReactElement {
         <>
           <DisabledRow id="rp-layers" label={tr('render.output.layers.label')} reason={tr('render.output.layers.reason')} />
           <DisabledRow id="rp-jpeg" label="JPEG" reason={tr('render.output.jpeg.reason')} />
-          <DisabledRow id="rp-denoise-output" label="Denoise" reason={tr('render.reason.qualityF6')} />
         </>
+      ) : null}
+      {!aiDenoiseInstalled && onOpenOptionalComponents ? (
+        <div className="rp-action-row">
+          <button
+            type="button"
+            id="rp-output-ai-denoise-install"
+            className="rp-action-btn"
+            onClick={onOpenOptionalComponents}
+          >
+            {tr('render.quality.aiDenoise.installHint')}
+          </button>
+        </div>
       ) : null}
       <p className="rp-summary" aria-live="polite">
         {outputSummary({ ...output, formats }, capture)}

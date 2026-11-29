@@ -92,6 +92,10 @@ export interface RenderPanelProps {
   readOnly?: boolean;
   /** Luminárias do projeto para a seção Iluminação (ausente = lista vazia). */
   luminarias?: RenderPanelLuminarias;
+  /** `true` quando Intel OIDN está instalado (`G-ia-denoise`). */
+  aiDenoiseInstalled?: boolean;
+  /** Abre `Configurações › Componentes opcionais` pelo painel do render. */
+  onOpenOptionalComponents?: () => void;
   /** Um gesto = um patch = um undo (F1.16). */
   onProject: (patch: RenderDeepPartial<ProjectRender>, label: string) => void;
   /** Ajuste de sessão; não grava e não envia por aqui (F1.12). */
@@ -147,7 +151,7 @@ export function panelBlockReason(status: RenderPanelStatus, readOnly?: boolean):
 }
 
 export function RenderPanel(props: RenderPanelProps): ReactElement {
-  const { render, session, status, capabilities, ui, readOnly, luminarias, confirmReset, onProject, onSession, onPreview, onUi, onResetSection, onResetAll } = props;
+  const { render, session, status, capabilities, ui, readOnly, luminarias, aiDenoiseInstalled, onOpenOptionalComponents, confirmReset, onProject, onSession, onPreview, onUi, onResetSection, onResetAll } = props;
   const { t } = useT();
   const blockReason = panelBlockReason(status, readOnly);
   const open = new Set(ui.openSections);
@@ -170,7 +174,8 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
       countChanged(render.quality.edges ?? DEFAULT_RENDER_EDGES, DEFAULT_RENDER_EDGES, EDGES_RESET_KEYS) +
       countChanged(render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_IDLE_REFINEMENT, IDLE_REFINEMENT_RESET_KEYS) +
       ((render.quality.movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct) === RENDER_MOVING_SCALE_LIMITS.defaultPct ? 0 : 1) +
-      countChanged(render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_SHARPNESS, SHARPNESS_RESET_KEYS),
+      countChanged(render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_SHARPNESS, SHARPNESS_RESET_KEYS) +
+      ((render.quality.aiDenoise ?? true) ? 0 : 1),
     output: countChanged(render.output, DEFAULT_RENDER_OUTPUT, OUTPUT_RESET_KEYS),
     sun: changedInProjectSection(render, 'sun'),
     shadows: changedInProjectSection(render, 'shadows'),
@@ -248,6 +253,9 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             idleRefinement={render.quality.idleRefinement ?? DEFAULT_RENDER_IDLE_REFINEMENT}
             movingRenderScale={render.quality.movingRenderScale}
             sharpness={render.quality.sharpness ?? DEFAULT_RENDER_SHARPNESS}
+            aiDenoise={render.quality.aiDenoise}
+            aiDenoiseInstalled={aiDenoiseInstalled}
+            onOpenOptionalComponents={onOpenOptionalComponents}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onChange={onSession}
@@ -271,6 +279,8 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             capture={render.quality.capture}
             capabilities={capabilities}
             advanced={ui.advanced}
+            aiDenoiseInstalled={aiDenoiseInstalled}
+            onOpenOptionalComponents={onOpenOptionalComponents}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}

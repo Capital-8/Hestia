@@ -25,6 +25,8 @@ import {
 } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { t as translate, useI18n, useT } from '../../editor/i18n.ts';
+import { useOptionalComponents } from '../../editor/optionalComponents.ts';
+import { useUi } from '../../editor/state.ts';
 import {
   alternarGaleriaRender,
   alternarPausaRender,
@@ -83,7 +85,13 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const { t } = useT();
   const projeto = useProject();
   const s = useRenderView();
+  const aiDenoiseInstalled = useOptionalComponents((st) => st.oidn.installed);
+  const refreshOptionalComponents = useOptionalComponents((st) => st.refresh);
   const galeriaAberta = galeria ?? s.gallery;
+
+  useEffect(() => {
+    void refreshOptionalComponents();
+  }, [refreshOptionalComponents]);
   const render = useMemo(() => renderOf(projeto), [projeto]);
   const somenteLeitura = renderBlockStatus(projeto) === 'newer';
   const integracao = useMemo(() => integracaoRenderView(), []);
@@ -269,6 +277,9 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
       ) {
         editor.store.exec({ type: 'setRender', patch: { quality: { sharpness: { ...DEFAULT_RENDER_SHARPNESS } } } }, 'rv_panel_title');
       }
+      if (renderOf(editor.project).quality.aiDenoise === false) {
+        editor.store.exec({ type: 'setRender', patch: { quality: { aiDenoise: true } } }, 'rv_panel_title');
+      }
       integracao.atualizarSettings();
       return;
     }
@@ -390,6 +401,8 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         ui={ui}
         readOnly={somenteLeitura}
         luminarias={luminarias}
+        aiDenoiseInstalled={aiDenoiseInstalled}
+        onOpenOptionalComponents={() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null })}
         onProject={onProject}
         onSession={onSession}
         onPreview={onPreview}

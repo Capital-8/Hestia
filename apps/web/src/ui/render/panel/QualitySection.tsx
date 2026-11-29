@@ -102,6 +102,12 @@ export interface QualitySectionProps {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76): campo de projeto, default ligado com força 0,4. */
   sharpness: RenderSharpnessSettings;
+  /** Remoção de ruído com IA (`G-ia-denoise`): campo de projeto (`undefined` = ligado quando instalado). */
+  aiDenoise?: boolean;
+  /** `true` quando Intel OIDN está instalado no desktop. */
+  aiDenoiseInstalled?: boolean;
+  /** Abre `Configurações › Componentes opcionais` pelo painel do render. */
+  onOpenOptionalComponents?: () => void;
   disabled?: boolean;
   disabledReason?: string;
   onChange: (patch: Partial<RenderPanelSession>) => void;
@@ -110,9 +116,26 @@ export interface QualitySectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function QualitySection({ session, advanced, edges, idleRefinement, movingRenderScale, sharpness, disabled, disabledReason, onChange, onCommit, onPreview }: QualitySectionProps): ReactElement {
+export function QualitySection({
+  session,
+  advanced,
+  edges,
+  idleRefinement,
+  movingRenderScale,
+  sharpness,
+  aiDenoise,
+  aiDenoiseInstalled,
+  onOpenOptionalComponents,
+  disabled,
+  disabledReason,
+  onChange,
+  onCommit,
+  onPreview,
+}: QualitySectionProps): ReactElement {
   const { t: tr } = useT();
   const effectiveMovingScale = movingRenderScale ?? RENDER_MOVING_SCALE_LIMITS.defaultPct;
+  const aiInstalled = Boolean(aiDenoiseInstalled);
+  const aiChecked = aiInstalled && (aiDenoise ?? true);
   return (
     <div className="rp-fields">
       <SelectField
@@ -165,9 +188,8 @@ export function QualitySection({ session, advanced, edges, idleRefinement, movin
       ) : null}
       {advanced ? (
         <>
-          {/* Termos técnicos invariantes: "Ray tracing / GI" e "Denoise". */}
+          {/* Termos técnicos invariantes: "Ray tracing / GI". */}
           <DisabledRow id="rp-rt-gi" label="Ray tracing / GI" reason={tr('render.reason.qualityF6')} />
-          <DisabledRow id="rp-denoise" label="Denoise" reason={tr('render.reason.qualityF6')} />
         </>
       ) : null}
       <Group id="edges" label={tr('render.quality.edges.group')} />
@@ -288,6 +310,29 @@ export function QualitySection({ session, advanced, edges, idleRefinement, movin
           onCommit({ quality: { sharpness: { strength: DEFAULT_RENDER_SHARPNESS.strength } } }, 'render.undo.resetSharpnessStrength')
         }
       />
+      <ToggleField
+        id="rp-ai-denoise"
+        label={tr('render.quality.aiDenoise.label')}
+        scope="project"
+        checked={aiChecked}
+        hint={tr('render.quality.aiDenoise.hint')}
+        disabled={disabled || !aiInstalled}
+        disabledReason={disabledReason ?? (!aiInstalled ? tr('render.quality.aiDenoise.notInstalled') : undefined)}
+        onCommit={(enabled) => onCommit({ quality: { aiDenoise: enabled } }, 'render.undo.aiDenoise')}
+        onReset={() => onCommit({ quality: { aiDenoise: true } }, 'render.undo.aiDenoise')}
+      />
+      {!aiInstalled && onOpenOptionalComponents ? (
+        <div className="rp-action-row">
+          <button
+            type="button"
+            id="rp-ai-denoise-install"
+            className="rp-action-btn"
+            onClick={onOpenOptionalComponents}
+          >
+            {tr('render.quality.aiDenoise.installHint')}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
