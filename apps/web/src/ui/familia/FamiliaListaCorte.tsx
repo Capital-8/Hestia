@@ -1,142 +1,266 @@
-import { pecasParaCorte, planoDeCorte, type LinhaLista, type PecaParaCorte } from '@hestia/engine';
-import { chapaPorId, type Catalogo } from '@hestia/model';
-import { useState, type ReactElement } from 'react';
+import {
+  PRESETS_CHAPA,
+  planoChapasCsv,
+  planoDeChapas,
+  svgDaChapa,
+  svgDoPlanoCompleto,
+  tamanhoDaFonte,
+  textoQueCabe,
+  type LinhaLista,
+  type PlanoDaChapa,
+} from '@hestia/engine';
+import type { Catalogo } from '@hestia/model';
+import { useMemo, useState, type ReactElement } from 'react';
+import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { CampoNumero } from './FamiliaParametrosCampos.tsx';
 import { tm } from '../moveisTextos.ts';
 import { pecasForaDoPlano } from './familiaCorte.ts';
+import { nomeDoArquivo, textoMm, textoPercentual } from './familiaLista.ts';
 import {
-  chapasPresentes,
-  geometriaDaChapa,
-  linhasDaChapa,
-  textoMm,
-  textoPercentual,
-} from './familiaLista.ts';
+  comAjuste,
+  comTamanho,
+  erroDoCampo,
+  linhasSemChapa,
+  rotulosDoCsv,
+  rotulosDoSvg,
+  semAjuste,
+  temAjuste,
+  type AjustesPorChapa,
+} from './familiaPlanoChapa.ts';
 import './familiaCorte.css';
+import './familiaPlanoChapa.css';
 
-/** Aba Plano de corte: escolha da chapa, serra e desenho de cada chapa com as peças posicionadas. */
+/**
+ * Aba "Plano de chapa": uma seção por tipo de chapa usada, com tamanho, refilo, serra e veio editáveis, o desenho de
+ * cada chapa cortada (peças rotuladas) e a exportação em CSV e SVG. Cálculo no motor (`planoDeChapas`).
+ */
 
 interface PropsCorte {
   linhas: readonly LinhaLista[];
   catalogo: Catalogo;
+  /** Base do nome dos arquivos exportados (limpa antes de usar). */
+  nomeBase?: string;
 }
 
-function nomeCurto(peca: PecaParaCorte | undefined, indice: number): string {
-  const nome = peca?.id ?? tm('mov_peca_n', { n: indice + 1 });
-  return nome.length > 18 ? `${nome.slice(0, 17)}…` : nome;
+const ERRO_DA_CONFIG = {
+  tamanho: 'famc_erro_tamanho',
+  refilo: 'famc_erro_refilo',
+  serra: 'famc_erro_serra',
+} as const;
+
+const NOME_DO_PRESET: Record<string, 'famc_preset_mdf' | 'famc_preset_compensado'> = {
+  mdf: 'famc_preset_mdf',
+  compensado: 'famc_preset_compensado',
+};
+
+type CampoNumerico = 'largura' | 'altura' | 'refilo' | 'kerf';
+
+interface PropsConfig {
+  item: PlanoDaChapa;
+  ajustes: AjustesPorChapa;
+  aoMudar: (proximo: (atual: AjustesPorChapa) => AjustesPorChapa) => void;
 }
 
-export function FamiliaListaCorte({ linhas, catalogo }: PropsCorte): ReactElement {
-  const chapas = chapasPresentes(linhas, catalogo);
-  const [sel, setSel] = useState('');
-  const [serra, setSerra] = useState(3);
-  const escolhida = chapas.find((chapa) => chapa.id === sel) ?? chapas[0];
-
-  if (escolhida === undefined) {
-    return <p className="fam-hint">{tm('mov_corte_sem_chapa')}</p>;
-  }
-
-  const chapa = chapaPorId(catalogo, escolhida.id) ?? escolhida;
-  const doPlano = linhasDaChapa(linhas, chapa.id);
-  const pecas = pecasParaCorte(doPlano);
-  const chapaParaCorte = {
-    largura: chapa.largura,
-    altura: chapa.altura,
-    refilo: chapa.refilo,
-    veio: chapa.veio,
-    kerf: serra,
-  };
-  const plano = planoDeCorte(pecas, chapaParaCorte);
-  const geometria = geometriaDaChapa(plano, chapa);
-  const foraDoPlano = pecasForaDoPlano(pecas, plano.naoCouberam, chapaParaCorte);
-  const fora = linhas
-    .filter((linha) => linha.chapa !== chapa.id)
-    .reduce((soma, linha) => soma + linha.quantidade, 0);
-
+function ConfigDaChapa({ item, ajustes, aoMudar }: PropsConfig): ReactElement {
+  const id = item.chapaId;
+  const campo = (chave: CampoNumerico, rotulo: 'famc_largura' | 'famc_altura' | 'famc_refilo' | 'famc_serra'): ReactElement => (
+    <label>
+      {tm(rotulo)}
+      <CampoNumero
+        valor={item.config[chave]}
+        ariaLabel={`${item.nome}: ${tm(rotulo)}`}
+        classe="fam-lista-campo"
+        aoGravar={(n) => {
+          if (n === undefined) {
+            aoMudar((atual) => comAjuste(atual, id, chave, undefined));
+            return true;
+          }
+          const erro = erroDoCampo(chave, n);
+          if (erro !== null) return tm(erro);
+          aoMudar((atual) => comAjuste(atual, id, chave, n));
+          return true;
+        }}
+      />
+    </label>
+  );
   return (
-    <div className="fam-lista-aba-conteudo">
-      {foraDoPlano.length > 0 && (
+    <div className="fam-plano-config">
+      {campo('largura', 'famc_largura')}
+      {campo('altura', 'famc_altura')}
+      {campo('refilo', 'famc_refilo')}
+      {campo('kerf', 'famc_serra')}
+      <label className="fam-plano-check" title={tm('famc_veio_dica')}>
+        <input
+          type="checkbox"
+          checked={item.config.veio}
+          onChange={(e) => aoMudar((atual) => comAjuste(atual, id, 'veio', e.target.checked))}
+        />
+        {tm('famc_veio')}
+      </label>
+      {PRESETS_CHAPA.map((preset) => (
+        <button
+          key={preset.id}
+          type="button"
+          className="fam-bt"
+          title={tm('famc_preset_dica')}
+          onClick={() => aoMudar((atual) => comTamanho(atual, id, preset.largura, preset.altura))}
+        >
+          {tm(NOME_DO_PRESET[preset.id] ?? 'famc_preset_mdf')}
+        </button>
+      ))}
+      <button
+        type="button"
+        className="fam-bt"
+        title={tm('famc_restaurar_dica')}
+        disabled={!temAjuste(ajustes, id)}
+        onClick={() => aoMudar((atual) => semAjuste(atual, id))}
+      >
+        {tm('famc_restaurar')}
+      </button>
+    </div>
+  );
+}
+
+function DesenhoDaChapa({ item, indice }: { item: PlanoDaChapa; indice: number }): ReactElement {
+  const { largura, altura, refilo } = item.config;
+  const cortada = item.plano.chapas[indice]!;
+  return (
+    <svg
+      viewBox={`0 0 ${largura} ${altura}`}
+      preserveAspectRatio="xMidYMid meet"
+      role="img"
+      aria-label={tm('mov_chapa_plano_aria', { n: indice + 1 })}
+    >
+      <rect className="fam-lista-chapa-bruta" x={0} y={0} width={largura} height={altura} />
+      <rect className="fam-lista-chapa-util" x={refilo} y={refilo} width={largura - 2 * refilo} height={altura - 2 * refilo} />
+      {cortada.posicoes.map((posicao) => {
+        const peca = item.pecas[posicao.peca];
+        const nomeCompleto = peca?.id ?? tm('mov_peca_n', { n: posicao.peca + 1 });
+        const medida = `${textoMm(peca?.comprimento ?? posicao.w)} × ${textoMm(peca?.largura ?? posicao.h)}`;
+        const fonte = tamanhoDaFonte(posicao.w, posicao.h);
+        const y = altura - posicao.y - posicao.h;
+        const nome = textoQueCabe(nomeCompleto, posicao.w - 8, fonte);
+        const duasLinhas = nome !== '' && posicao.h >= fonte * 2.6;
+        const cx = posicao.x + posicao.w / 2;
+        const cy = y + posicao.h / 2;
+        return (
+          <g key={posicao.peca} className="fam-lista-peca-g">
+            <title>{`${nomeCompleto} — ${medida} mm`}</title>
+            <rect className="fam-lista-peca" x={posicao.x} y={y} width={posicao.w} height={posicao.h} />
+            {nome !== '' && (
+              <text className="fam-lista-peca-nome" style={{ fontSize: fonte }} x={cx} y={duasLinhas ? cy - fonte * 0.15 : cy + fonte * 0.35} textAnchor="middle">{nome}</text>
+            )}
+            {duasLinhas && (
+              <text className="fam-lista-peca-medida" style={{ fontSize: fonte }} x={cx} y={cy + fonte * 1.05} textAnchor="middle">
+                {textoQueCabe(`${medida}${posicao.girada ? ' ↻' : ''}`, posicao.w - 8, fonte)}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function SecaoDaChapa({ item, ajustes, aoMudar, nomeBase }: PropsConfig & { nomeBase: string }): ReactElement {
+  const fora = pecasForaDoPlano(item.pecas, item.plano.naoCouberam, item.config);
+  const svgRotulos = rotulosDoSvg((k) => tm(k));
+  const total = item.plano.chapas.length;
+  return (
+    <section className="fam-plano-bloco" aria-label={item.nome}>
+      <div className="fam-plano-bloco-titulo">
+        {item.nome} · {textoMm(item.config.largura)} × {textoMm(item.config.altura)} mm
+      </div>
+      <ConfigDaChapa item={item} ajustes={ajustes} aoMudar={aoMudar} />
+      {item.erro !== null && <div className="fam-plano-erro" role="alert">{tm(ERRO_DA_CONFIG[item.erro])}</div>}
+
+      {fora.length > 0 && item.erro === null && (
         <section className="fam-lista-nao-coube" role="alert" aria-label={tm('mov_corte_nao_couberam_aria')}>
-          <div className="fam-lista-nao-coube-titulo">{tm('mov_corte_nao_couberam', { n: foraDoPlano.length })}</div>
+          <div className="fam-lista-nao-coube-titulo">{tm('mov_corte_nao_couberam', { n: fora.length })}</div>
           <ul>
-            {foraDoPlano.map((item, indice) => (
-              <li key={`${item.nome}-${indice}`}>
-                <span className="fam-lista-nao-coube-nome">{item.nome}</span>
-                <span className="fam-lista-nao-coube-medida">{item.medida}</span>
-                <span className="fam-lista-nao-coube-motivo">{item.motivo}</span>
-                <span className="fam-lista-nao-coube-dica">{item.dica}</span>
+            {fora.map((peca, indice) => (
+              <li key={`${peca.nome}-${indice}`}>
+                <span className="fam-lista-nao-coube-nome">{peca.nome}</span>
+                <span className="fam-lista-nao-coube-medida">{peca.medida}</span>
+                <span className="fam-lista-nao-coube-motivo">{peca.motivo}</span>
+                <span className="fam-lista-nao-coube-dica">{peca.dica}</span>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      <div className="fam-lista-barra">
-        <label>
-          {tm('mov_chapa')}
-          <select className="fam-f" value={chapa.id} onChange={(e) => setSel(e.target.value)}>
-            {chapas.map((opcao) => <option key={opcao.id} value={opcao.id}>{opcao.nome}</option>)}
-          </select>
-        </label>
-        <label>
-          {tm('mov_serra')}
-          <CampoNumero
-            valor={serra}
-            ariaLabel={tm('mov_serra')}
-            classe="fam-lista-campo"
-            aoGravar={(n) => {
-              if (n === undefined || n < 0) return false;
-              setSerra(n);
-              return true;
-            }}
-          />
-        </label>
-      </div>
-
       <div className="fam-lista-corte-resumo">
-        <span>{tm('mov_aproveitamento')} <b>{textoPercentual(geometria.aproveitamento)}</b></span>
-        <span>{tm('mov_orc_chapas')}: <b>{geometria.chapas.length}</b></span>
-        <span>{tm('mov_pecas_no_plano')} <b>{pecas.length}</b></span>
+        <span>{tm('mov_aproveitamento')} <b>{textoPercentual(item.plano.aproveitamento)}</b></span>
+        <span>{tm('famc_aprov_bruto')} <b>{textoPercentual(item.aproveitamentoBruto)}</b></span>
+        <span>{tm('mov_orc_chapas')}: <b>{total}</b></span>
       </div>
-
-      {fora > 0 && (
-        <p className="fam-hint">{tm('mov_corte_fora', { n: fora })}</p>
-      )}
 
       <div className="fam-lista-chapas">
-        {geometria.chapas.map((cortada, indice) => (
+        {item.plano.chapas.map((cortada, indice) => (
           <div className="fam-lista-chapa" key={indice}>
-            <div className="fam-lista-chapa-topo">
-              {tm('mov_chapa_n', { n: indice + 1 })} · {textoMm(cortada.largura)} × {textoMm(cortada.altura)} mm
+            <div className="fam-plano-chapa-acoes">
+              <span className="fam-lista-chapa-topo">
+                {tm('famc_chapa_titulo', { nome: item.nome, n: indice + 1, total })}
+                {' · '}
+                {tm('famc_chapa_resumo', {
+                  aprov: textoPercentual(cortada.areaUsada / ((item.config.largura - 2 * item.config.refilo) * (item.config.altura - 2 * item.config.refilo))),
+                  pecas: cortada.posicoes.length,
+                })}
+              </span>
+              <button
+                type="button"
+                className="fam-bt"
+                onClick={() => {
+                  void entregarArquivo({
+                    nome: nomeDoArquivo(nomeBase, `${item.chapaId}-${String(indice + 1).padStart(2, '0')}`, 'svg'),
+                    conteudo: svgDaChapa(item, indice, svgRotulos),
+                  });
+                }}
+              >
+                {tm('famc_baixar_svg')}
+              </button>
             </div>
-            <svg
-              viewBox={`0 0 ${cortada.largura} ${cortada.altura}`}
-              preserveAspectRatio="xMidYMid meet"
-              role="img"
-              aria-label={tm('mov_chapa_plano_aria', { n: indice + 1 })}
-            >
-              <rect className="fam-lista-chapa-bruta" x={0} y={0} width={cortada.largura} height={cortada.altura} />
-              <rect className="fam-lista-chapa-util" x={cortada.util.x} y={cortada.util.y} width={cortada.util.w} height={cortada.util.h} />
-              {cortada.pecas.map((posicao) => {
-                const peca = pecas[posicao.peca];
-                const nome = nomeCurto(peca, posicao.peca);
-                const medida = `${textoMm(posicao.w)} × ${textoMm(posicao.h)}`;
-                const titulo = peca === undefined
-                  ? `${nome} — ${medida} mm`
-                  : `${peca.id} — ${textoMm(peca.comprimento)} × ${textoMm(peca.largura)} mm`;
-                return (
-                  <g key={posicao.peca} className="fam-lista-peca-g">
-                    <title>{titulo}</title>
-                    <rect className="fam-lista-peca" x={posicao.x} y={posicao.y} width={posicao.w} height={posicao.h} />
-                    <text className="fam-lista-peca-nome" x={posicao.x + posicao.w / 2} y={posicao.y + posicao.h / 2 - 6} textAnchor="middle">{nome}</text>
-                    <text className="fam-lista-peca-medida" x={posicao.x + posicao.w / 2} y={posicao.y + posicao.h / 2 + 28} textAnchor="middle">{medida}</text>
-                    {posicao.girada && <text className="fam-lista-peca-girada" x={posicao.x + 18} y={posicao.y + 42}>↻</text>}
-                  </g>
-                );
-              })}
-            </svg>
+            <DesenhoDaChapa item={item} indice={indice} />
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto' }: PropsCorte): ReactElement {
+  const [ajustes, setAjustes] = useState<AjustesPorChapa>({});
+  const plano = useMemo(() => planoDeChapas(linhas, catalogo, ajustes), [linhas, catalogo, ajustes]);
+  const semChapa = linhasSemChapa(linhas, catalogo);
+
+  if (plano.porChapa.length === 0) {
+    return <p className="fam-hint">{tm('mov_corte_sem_chapa')}</p>;
+  }
+
+  const baixarPlanoCsv = (): void => {
+    void entregarArquivo({ nome: nomeDoArquivo(nomeBase, 'plano-chapa', 'csv'), conteudo: planoChapasCsv(plano, rotulosDoCsv((k) => tm(k)).plano) });
+  };
+  const baixarPlanoSvg = (): void => {
+    void entregarArquivo({ nome: nomeDoArquivo(nomeBase, 'plano-chapa', 'svg'), conteudo: svgDoPlanoCompleto(plano, rotulosDoSvg((k) => tm(k))) });
+  };
+
+  return (
+    <div className="fam-lista-aba-conteudo">
+      <div className="fam-plano-geral">
+        <span>{tm('famc_total_chapas')}: <b>{plano.totalChapas}</b></span>
+        <span>{tm('mov_aproveitamento')} <b>{textoPercentual(plano.aproveitamento)}</b></span>
+        <span>{tm('famc_total_pecas')}: <b>{plano.pecasColocadas}</b></span>
+        <span className="fam-lista-espaco" />
+        <button type="button" className="fam-bt" disabled={plano.totalChapas === 0} onClick={baixarPlanoSvg}>{tm('famc_baixar_svg_todas')}</button>
+        <button type="button" className="fam-bt" onClick={baixarPlanoCsv}>{tm('famc_baixar_plano_csv')}</button>
+      </div>
+
+      {semChapa > 0 && <p className="fam-hint">{tm('famc_sem_chapa', { n: semChapa })}</p>}
+
+      {plano.porChapa.map((item) => (
+        <SecaoDaChapa key={item.chapaId} item={item} ajustes={ajustes} aoMudar={(proximo) => setAjustes(proximo)} nomeBase={nomeBase} />
+      ))}
     </div>
   );
 }
