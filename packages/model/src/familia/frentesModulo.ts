@@ -122,6 +122,11 @@ export interface RegistroFrentes {
   folga?: number;
   /** Sobreposição padrão do móvel para as frentes que não escolhem a sua. */
   sobreposicao?: SobreposicaoFrente;
+  /**
+   * `fachada`: registro criado pelas ferramentas da fachada (Dividir frente e Desenhar porta). Nele as ferramentas Porta
+   * e Gavetas por espaço continuam valendo (gaveta completa, com caixa e corrediça). Ausente = ativado pela grade.
+   */
+  origem?: 'fachada';
 }
 
 /** Grade em mm: posições de x e z, em ordem crescente. */

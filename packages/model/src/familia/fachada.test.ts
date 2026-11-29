@@ -11,6 +11,7 @@ import {
   dividirFachada,
   dividirParteFachada,
   espacosComPortaPropria,
+  gavetasAtrasDePortas,
   mesclarPartesFachada,
   migrarPortasDosEspacos,
   moverCorteFachada,
@@ -288,5 +289,19 @@ describe('migração das portas por espaço', () => {
     preencherVao(f, 'raiz', { tipo: 'porta', estilo: 'basculante', montagem: 'sobreposta' });
     expect(migrarPortasDosEspacos(f.caixaria!, { L: 800, A: 720, esp: ESP })).toEqual({ migradas: 0, ignoradas: 1 });
     expect(f.caixaria!.frentes).toBeUndefined();
+  });
+});
+
+describe('gaveta por espaço atrás da porta da fachada', () => {
+  it('avisa em vez de duplicar: a porta alta cobre a gaveta do espaço de baixo', () => {
+    const f = criarFamiliaCaixaria();
+    expect(dividirVaoEmIguais(f, 'raiz', 'z', 2)).toBeNull();
+    const cx = garantirCaixaria(f);
+    const baixo = cx.raiz.filhos![0]!.id;
+    expect(preencherVao(f, baixo, { tipo: 'gavetas', quantidade: 2, montagem: 'sobreposta' })).toBeNull();
+    const m = { L: 800, A: 720, esp: ESP };
+    expect(gavetasAtrasDePortas(cx, m)).toEqual([]);
+    expect(desenharPortaNaFachada(cx, { x0: 0, x1: 800, z0: 0, z1: 720 }, {}, m).erro).toBeNull();
+    expect(gavetasAtrasDePortas(cx, m)).toEqual([baixo]);
   });
 });

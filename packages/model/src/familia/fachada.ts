@@ -167,7 +167,7 @@ function gradeMm(cx: Caixaria, m: Required<MedidasFrentes>): GradeMm {
 
 /** Cópia profunda do que a fachada altera (o registro de frentes), para recusar sem sujar a caixa. */
 function copiaDoRegistro(cx: Caixaria): Caixaria {
-  return { ...cx, frentes: structuredClone(cx.frentes ?? { linhasExtras: [], frentes: [] }) };
+  return { ...cx, frentes: structuredClone(cx.frentes ?? { linhasExtras: [], frentes: [], origem: 'fachada' as const }) };
 }
 
 function idLivre(usados: readonly string[], base: string): string {
@@ -614,3 +614,36 @@ function areaDoRetanguloExato(g: GradeMm, r: RetanguloMm): AreaFrente | null {
   return { id: `area-c${cs[0]}-r${rs[0]}`, c0: cs[0], c1: cs[1], r0: rs[0], r1: rs[1] };
 }
 
+
+/**
+ * Espaços com gaveta completa (por espaço) que ficam atrás de uma porta da fachada. A gaveta continua existindo, mas a
+ * porta a esconde: o editor avisa em vez de duplicar a frente. Ids dos vãos, na ordem da árvore.
+ */
+export function gavetasAtrasDePortas(cx: Caixaria, medidas: MedidasFrentes): string[] {
+  const portas = (cx.frentes?.frentes ?? []).filter((f) => f.tipo === 'porta');
+  if (portas.length === 0) return [];
+  const m = medidasDe(medidas);
+  const g = gradeMm(cx, m);
+  const comGavetas: Vao[] = [];
+  const coleta = (v: Vao): void => {
+    if (v.preenchimento?.tipo === 'gavetas') comGavetas.push(v);
+    for (const f of v.filhos ?? []) coleta(f);
+  };
+  coleta(cx.raiz);
+  const folhas = folhasDaCaixaria(cx, m.L, m.A, m.esp);
+  const saida: string[] = [];
+  for (const v of comGavetas) {
+    const ids: string[] = [];
+    idsDasFolhas(v, ids);
+    const partes = folhas.filter((f) => ids.includes(f.id));
+    if (partes.length === 0) continue;
+    const area = areaDoRetanguloExato(g, {
+      x0: Math.min(...partes.map((f) => f.x0)),
+      x1: Math.max(...partes.map((f) => f.x1)),
+      z0: Math.min(...partes.map((f) => f.z0)),
+      z1: Math.max(...partes.map((f) => f.z1)),
+    });
+    if (area !== null && portas.some((p) => areasSeSobrepoem(p.area, area))) saida.push(v.id);
+  }
+  return saida;
+}
