@@ -1207,6 +1207,10 @@ pub struct Quality {
     /// hash antigo preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness: Option<SharpnessSettings>,
+    /// Remoção de ruído com IA opcional (Intel OIDN, G-ia-denoise): aditivo, ausente = ligado
+    /// quando o componente opcional estiver instalado (fallback silencioso se ausente).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_denoise: Option<bool>,
 }
 
 impl Default for Quality {
@@ -1224,6 +1228,7 @@ impl Default for Quality {
             idle_refinement: None,
             moving_render_scale: None,
             sharpness: None,
+            ai_denoise: None,
         }
     }
 }
@@ -1302,6 +1307,12 @@ impl Quality {
     #[must_use]
     pub fn sharpness_strength(&self) -> f64 {
         self.sharpness.as_ref().map_or(SHARPNESS_STRENGTH_DEFAULT, |sharpness| sharpness.strength)
+    }
+
+    /// Remoção de ruído com IA habilitada? Ausente no projeto/fio = ligada quando instalada.
+    #[must_use]
+    pub fn ai_denoise_enabled(&self) -> bool {
+        self.ai_denoise.unwrap_or(true)
     }
 }
 
@@ -2037,5 +2048,22 @@ mod tests {
         assert!(fields.contains(&"photo.filmGrain"));
         assert!(fields.contains(&"photo.lensFlare"));
         assert!(fields.contains(&"photo.chromaticAberration"));
+    }
+
+    #[test]
+    fn ai_denoise_e_aditivo_e_preserva_o_hash_antigo() {
+        let settings = legacy();
+        assert_eq!(settings.quality.ai_denoise, None);
+        assert!(settings.quality.ai_denoise_enabled());
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+        assert!(!settings.to_canonical_string().contains("\"aiDenoise\""));
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["quality"]["aiDenoise"] = serde_json::json!(false);
+        let off = RenderSettings::from_json_str(&value.to_string()).expect("aiDenoise false");
+        assert_eq!(off.quality.ai_denoise, Some(false));
+        assert!(!off.quality.ai_denoise_enabled());
+        assert_eq!(off.validate(), Vec::new());
+        assert_ne!(off.settings_hash(), LEGACY_HASH);
     }
 }

@@ -145,7 +145,8 @@
         "edges": { "$ref": "#/$defs/edges" },
         "idleRefinement": { "$ref": "#/$defs/idleRefinement" },
         "movingRenderScale": { "type": "integer", "minimum": 50, "maximum": 100, "default": 67 },
-        "sharpness": { "$ref": "#/$defs/sharpness" }
+        "sharpness": { "$ref": "#/$defs/sharpness" },
+        "aiDenoise": { "type": "boolean", "default": true }
       }
     },
     "edges": {

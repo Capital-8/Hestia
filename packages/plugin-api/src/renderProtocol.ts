@@ -261,6 +261,8 @@ export interface RenderQualitySettings {
   idleRefinement?: IdleRefinementSettings;
   /** Escala interna de renderização em movimento (`50..=100 %`; ausente = `67 %`). Aditivo (`G-upscale`). */
   movingRenderScale?: number;
+  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  aiDenoise?: boolean;
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }

@@ -735,3 +735,29 @@ describe('Project.render.photo — aparência fotográfica (G-foto)', () => {
     expect(renderOf(p, HOST).photo).toEqual(DEFAULT_RENDER_PHOTO);
   });
 });
+
+describe('Project.render.quality.aiDenoise — denoise IA opcional (G-ia-denoise)', () => {
+  const withAi = (aiDenoise: unknown): ReturnType<typeof createEmptyProject> => {
+    const p = createEmptyProject();
+    (p as unknown as Record<string, unknown>).render = { version: 1, quality: { aiDenoise } };
+    return p;
+  };
+
+  it('ausente ou true preserva o hash antigo; false entra no fio', () => {
+    const base = renderSettingsOf(createEmptyProject(), {}, HOST);
+    expect(base.quality).not.toHaveProperty('aiDenoise');
+    const onSettings = renderSettingsOf(withAi(true), {}, HOST);
+    expect(onSettings.quality).not.toHaveProperty('aiDenoise');
+    expect(renderSettingsHash(onSettings)).toBe(renderSettingsHash(base));
+
+    const offSettings = renderSettingsOf(withAi(false), {}, HOST);
+    expect(offSettings.quality.aiDenoise).toBe(false);
+    expect(renderSettingsHash(offSettings)).not.toBe(renderSettingsHash(base));
+  });
+
+  it('valor não booleano gera aviso e remove o campo inválido', () => {
+    const p = withAi('always');
+    expect(renderIssues(p, HOST).some((i) => i.message.includes('render.quality.aiDenoise'))).toBe(true);
+    expect(renderOf(p, HOST).quality).not.toHaveProperty('aiDenoise');
+  });
+});

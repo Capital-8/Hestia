@@ -204,6 +204,8 @@ export interface RenderQualitySettings {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4 e hash antigo preservado. */
   sharpness?: RenderSharpnessSettings;
+  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  aiDenoise?: boolean;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -221,6 +223,8 @@ export interface ProjectRenderQuality {
   movingRenderScale?: number;
   /** Nitidez adaptativa (W76); ausente = ligada com 0,4. */
   sharpness?: RenderSharpnessSettings;
+  /** Remoção de ruído com IA opcional (`G-ia-denoise`): ausente = ligada quando instalada. */
+  aiDenoise?: boolean;
 }
 
 export interface RenderShadowsSettings {
@@ -1070,6 +1074,12 @@ function normalizeProjectQuality(raw: unknown, path: string, ctx: NormalizeCtx):
       };
     }
   }
+  // G-ia-denoise: campo booleano aditivo; ausente = ligado quando instalado e hash antigo preservado.
+  delete out.aiDenoise;
+  if (s.aiDenoise !== undefined) {
+    if (typeof s.aiDenoise === 'boolean') out.aiDenoise = s.aiDenoise;
+    else markInvalid(ctx, `${path}.aiDenoise`);
+  }
   return out;
 }
 
@@ -1695,6 +1705,10 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
     (sharpness.enabled !== DEFAULT_RENDER_SHARPNESS.enabled || sharpness.strength !== DEFAULT_RENDER_SHARPNESS.strength)
   ) {
     settings.quality.sharpness = { enabled: sharpness.enabled, strength: sharpness.strength };
+  }
+  // Aditivo (`G-ia-denoise`): só entra no fio quando `false` explícito; `undefined`/`true` preserva hash antigo.
+  if (render.quality.aiDenoise === false) {
+    settings.quality.aiDenoise = false;
   }
   // Aditivo: sem `lens` no projeto o objeto não entra no fio — o `settingsHash` antigo não muda.
   if (render.lens !== undefined) {

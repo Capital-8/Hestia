@@ -392,6 +392,9 @@ pub struct QualitySettings {
     /// anterior preservado.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness: Option<SharpnessSettings>,
+    /// Remoção de ruído com IA opcional (G-ia-denoise): ausente = ligada quando instalada.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai_denoise: Option<bool>,
 }
 
 /// Nitidez adaptativa depois do TAA (ficha W76). Campos ausentes dentro do objeto usam o padrão
