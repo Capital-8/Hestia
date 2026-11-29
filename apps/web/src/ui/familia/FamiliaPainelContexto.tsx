@@ -199,7 +199,7 @@ export function PainelContexto(): ReactElement {
   const camada = useFamilia((s) => s.camadaAtiva);
   const nivel = useFamilia((s) => s.nivel);
   const modo3d = useFamilia((s) => s.modo3d);
-  const contexto = contextoDoPainel({ sel, aninhadosSel, parteSel, vaoSel });
+  const contexto = contextoDoPainel({ sel, aninhadosSel, parteSel, vaoSel }, camada);
   const secoes = secoesDoPainel(contexto, camada, nivel, modo3d);
   const peca = sel === null ? undefined : familia.pecas.find((p) => p.id === sel);
   const nome = contexto === 'peca' ? peca?.nome : contexto === 'espaco' && vaoSel !== null ? nomeDoVao(vaoSel, t) : contexto === 'fachada' ? parteSel ?? undefined : undefined;

@@ -151,14 +151,15 @@ export interface SelecaoDoPainel {
 }
 
 /**
- * Prioridade: módulo aninhado, peça, parte da fachada, espaço; nada selecionado é o móvel inteiro. Selecionar o espaço
- * "raiz" (o móvel inteiro como espaço) abre o painel do espaço, onde se divide o móvel todo.
+ * Prioridade: módulo aninhado, peça, parte da fachada, espaço; nada selecionado é o móvel inteiro. Clicar numa porta
+ * seleciona a peça E a parte da frente dela: na camada Fachada vale a parte da frente (é onde se ajusta a porta); nas
+ * outras, a peça. Selecionar o espaço "raiz" (o móvel inteiro como espaço) abre o painel do espaço, onde se divide o móvel todo.
  */
-export function contextoDoPainel(s: SelecaoDoPainel): ContextoPainel {
-  if (s.aninhadosSel.length > 0) return 'aninhado';
-  if (s.sel !== null) return 'peca';
-  if (s.parteSel !== null) return 'fachada';
-  if (s.vaoSel !== null) return 'espaco';
+export function contextoDoPainel(sel: SelecaoDoPainel, camada: CamadaFamilia = CAMADA_INICIAL): ContextoPainel {
+  if (sel.aninhadosSel.length > 0) return 'aninhado';
+  if (sel.sel !== null) return sel.parteSel !== null && camada === 'fachada' ? 'fachada' : 'peca';
+  if (sel.parteSel !== null) return 'fachada';
+  if (sel.vaoSel !== null) return 'espaco';
   return 'movel';
 }
 

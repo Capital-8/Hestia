@@ -162,6 +162,13 @@ describe('contexto do painel de propriedades', () => {
     expect(contextoDoPainel({ ...tudo, aninhadosSel: [], sel: null, parteSel: null })).toBe('espaco');
   });
 
+  it('clicar numa porta seleciona peça e parte da frente: na camada Fachada vale a parte; nas outras, a peça', () => {
+    const porta = { sel: 'cx_frente_porta-1', aninhadosSel: [], parteSel: 'porta-1', vaoSel: null };
+    expect(contextoDoPainel(porta, 'fachada')).toBe('fachada');
+    for (const c of CAMADAS.filter((x) => x !== 'fachada')) expect(contextoDoPainel(porta, c), c).toBe('peca');
+    expect(contextoDoPainel({ ...porta, parteSel: null }, 'fachada')).toBe('peca');
+  });
+
   it('o móvel mostra, em cada camada, só o conteúdo dela', () => {
     expect(secoesDoPainel('movel', 'caixa', 'basico', 'selecionar')).toEqual(['medidas', 'estrutura', 'fundo', 'tampo', 'rodape']);
     expect(secoesDoPainel('movel', 'interior', 'basico', 'selecionar')).toEqual(['interior_dica']);
