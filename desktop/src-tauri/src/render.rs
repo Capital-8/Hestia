@@ -347,6 +347,10 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     // W8: as texturas do catálogo são baixadas pelo front para `<app_cache_dir>/texturas`; o sidecar
     // só lê arquivos sob as raízes desta variável. Só ambiente: nunca `argv` (visível em `ps`).
     comando.env(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
+    // G-ia-denoise: quando o componente opcional Intel OIDN estiver instalado, entrega o caminho ao sidecar.
+    if let Some(oidn_dir) = crate::oidn_component::installed_lib_dir(app) {
+        comando.env(crate::oidn_component::OIDN_DIR_ENV, oidn_dir);
+    }
 
     garantir_executavel(&binario);
     let mut filho = comando.spawn().map_err(|e| {

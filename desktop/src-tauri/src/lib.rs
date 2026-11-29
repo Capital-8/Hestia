@@ -10,6 +10,8 @@ mod biblioteca;
 mod collab;
 // F1.8: sidecar `hestia-renderer` (spawn sob demanda, token, prévia).
 mod render;
+// G-ia-denoise: gerenciador do componente opcional Intel OIDN (Apache-2.0, download sob demanda).
+mod oidn_component;
 // SUPLEMENTOS (Fase D): leitura de pasta de suplemento em desenvolvimento.
 mod suplementos;
 
@@ -108,6 +110,11 @@ pub fn run() {
             render::render_abrir_pasta,
             render::render_mover_capturas_do_padrao,
             render::render_diag,
+            // G-ia-denoise — componente opcional Intel OIDN
+            oidn_component::oidn_component_status,
+            oidn_component::oidn_component_install,
+            oidn_component::oidn_component_cancel,
+            oidn_component::oidn_component_remove,
             // SUPLEMENTOS (Fase D)
             suplementos::suplementos_ler_pasta
         ])
