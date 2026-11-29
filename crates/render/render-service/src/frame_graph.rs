@@ -141,6 +141,14 @@ impl PassRun {
     }
 }
 
+/// Opções por quadro para vídeo offline (`begin_video_frame`).
+#[derive(Debug, Clone, Copy)]
+pub struct VideoFrameOpts {
+    pub fast_plan: bool,
+    pub warm_resources: bool,
+    pub locked_ev: Option<f32>,
+}
+
 /// Estatísticas do frame (vão para o relatório de benchmark, nunca para o protocolo).
 #[derive(Debug, Clone)]
 pub struct FrameStats {
@@ -2075,27 +2083,25 @@ impl FrameGraph {
         scene: &SceneSnapshot,
         camera: &Camera,
         settings: &RenderSettings,
-        fast_plan: bool,
-        warm_resources: bool,
-        locked_ev: Option<f32>,
+        opts: VideoFrameOpts,
         cancel: &dyn Fn() -> bool,
     ) -> Result<CaptureAccumulation, FrameError> {
         if self.width != self.display_width || self.height != self.display_height {
             self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
         }
-        let plan = if fast_plan {
+        let plan = if opts.fast_plan {
             QualityPlan::for_preview(settings)
         } else {
             QualityPlan::for_capture(settings)
         };
         let frozen_ev = capture_frozen_ev(
             settings.atmosphere.exposure.effective_mode(),
-            locked_ev.or(self.capture_exposure_ev),
+            opts.locked_ev.or(self.capture_exposure_ev),
             self.preview_exposure_ev,
         );
-        if warm_resources {
+        if opts.warm_resources {
             self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |_| {})?;
-            if !fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
+            if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
                 self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |_| {})?;
             }
         }

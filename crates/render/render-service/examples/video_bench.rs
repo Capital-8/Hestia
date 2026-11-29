@@ -11,17 +11,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use render_core::scene::SceneSnapshot;
-use render_core::settings::RenderSettings as CoreSettings;
-use render_core::Camera as CoreCamera;
-use render_protocol::render::{
-    Camera, RenderSettings, Vec3, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode, VideoTransition,
-};
+use render_protocol::render::{Camera, RenderSettings, Vec3, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode, VideoTransition};
 use render_protocol::{Envelope, VideoRequest};
-use render_service::frame_graph::Frame;
-use render_service::job::{
-    run_video_with, CancelToken, GpuVideoRenderer, LiveOutput, OutputPolicy, PauseToken, StillError, StillOutcome,
-    VideoFrameRenderer,
-};
+use render_service::job::{run_video_with, CancelToken, GpuVideoRenderer, LiveOutput, OutputPolicy, PauseToken, StillError, StillOutcome, VideoFrameRenderer};
 
 struct MeasuringRenderer {
     inner: GpuVideoRenderer,
@@ -31,31 +23,12 @@ struct MeasuringRenderer {
 impl VideoFrameRenderer for MeasuringRenderer {
     fn render_video_frame(
         &mut self,
-        width: u32,
-        height: u32,
-        frame_index: u32,
-        samples_per_frame: u32,
-        fast_plan: bool,
-        scene: &SceneSnapshot,
-        camera: &CoreCamera,
-        settings: &CoreSettings,
+        req: render_service::job::video::VideoFrameRequest<'_>,
         locked_ev: &mut Option<f32>,
-        live: &LiveOutput,
-        cancel: &CancelToken,
-    ) -> Result<Frame, StillError> {
-        let frame = self.inner.render_video_frame(
-            width,
-            height,
-            frame_index,
-            samples_per_frame,
-            fast_plan,
-            scene,
-            camera,
-            settings,
-            locked_ev,
-            live,
-            cancel,
-        )?;
+        live: &render_service::job::LiveOutput,
+        cancel: &render_service::job::CancelToken,
+    ) -> Result<render_service::frame_graph::Frame, StillError> {
+        let frame = self.inner.render_video_frame(req, locked_ev, live, cancel)?;
         self.lumas.push(luma_mean_rgb8(&frame.pixels));
         Ok(frame)
     }
@@ -89,7 +62,7 @@ fn build_3_scene_path(fps: u32, mode: VideoQualityMode, samples: u32, cam: &Came
         y: p0.y + 0.5,
         z: p0.z - 2.5,
     };
-    let t = cam.target.clone();
+    let t = cam.target;
     VideoPath {
         fps,
         duration_seconds: 3.0,
@@ -100,8 +73,8 @@ fn build_3_scene_path(fps: u32, mode: VideoQualityMode, samples: u32, cam: &Came
             VideoKeyframe {
                 timestamp_seconds: 0.0,
                 position: p0,
-                look_at: t.clone(),
-                up: Some(cam.up.clone()),
+                look_at: t,
+                up: Some(cam.up),
                 fov_y: cam.fov_y,
                 hour: Some(11.0),
                 easing: "smooth".to_owned(),
@@ -112,8 +85,8 @@ fn build_3_scene_path(fps: u32, mode: VideoQualityMode, samples: u32, cam: &Came
             VideoKeyframe {
                 timestamp_seconds: 1.5,
                 position: p1,
-                look_at: t.clone(),
-                up: Some(cam.up.clone()),
+                look_at: t,
+                up: Some(cam.up),
                 fov_y: cam.fov_y,
                 hour: Some(11.0),
                 easing: "smooth".to_owned(),
@@ -125,7 +98,7 @@ fn build_3_scene_path(fps: u32, mode: VideoQualityMode, samples: u32, cam: &Came
                 timestamp_seconds: 3.0,
                 position: p2,
                 look_at: t,
-                up: Some(cam.up.clone()),
+                up: Some(cam.up),
                 fov_y: cam.fov_y,
                 hour: Some(11.0),
                 easing: "smooth".to_owned(),
@@ -165,13 +138,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let snap_val = val.get("snapshot").cloned().unwrap_or(val);
     let snapshot: SceneSnapshot = serde_json::from_value(snap_val)?;
     let cam: Camera = serde_json::from_value(serde_json::to_value(snapshot.camera)?)?;
-    let settings: RenderSettings = serde_json::from_str(include_str!("../../../tests/render/contract/fixtures/settings.default.json"))?;
+    let settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json"))?;
 
     let policy = OutputPolicy::new(vec![out_dir.clone()]);
-    for (label, mode, samples) in [
-        ("rapido", VideoQualityMode::Fast, 2),
-        ("final", VideoQualityMode::Final, 16),
-    ] {
+    for (label, mode, samples) in [("rapido", VideoQualityMode::Fast, 2), ("final", VideoQualityMode::Final, 16)] {
         {
             let sub = out_dir.join(label);
             if sub.exists() {
@@ -220,11 +190,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err(format!("video {label} falhou: {outcome:?}").into());
         };
         let frames = done.outputs.first().and_then(|o| o.frames).unwrap_or(0).max(1);
-        let max_jump = renderer
-            .lumas
-            .windows(2)
-            .map(|w| (w[1] - w[0]).abs())
-            .fold(0.0_f64, f64::max);
+        let max_jump = renderer.lumas.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0_f64, f64::max);
         println!(
             "G-video [{label}]: {frames} quadros 1280x720@30fps ({samples} spp) em {wall_s:.2} s ({:.3} s/quadro), salto_luma_max={max_jump:.2}",
             wall_s / (frames as f64)

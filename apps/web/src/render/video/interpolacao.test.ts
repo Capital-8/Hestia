@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RENDER_VIDEO, type RenderSavedView } from '@hestia/model';
+import { DEFAULT_RENDER_ATMOSPHERE, DEFAULT_RENDER_VIDEO, type RenderSavedView } from '@hestia/model';
 import type { SceneCamera } from '@hestia/plugin-api';
 import {
   catmullRomVec3,
@@ -59,9 +59,9 @@ describe('video/interpolacao — Catmull-Rom, SLERP, hora e quadros PNG', () => 
 
   it('constrói keyframes, respeita transições cut/hold/smooth, animarHora e formata frame_00001.png', () => {
     const views: RenderSavedView[] = [
-      { slot: 1, camera: cam(0), atmosphere: { hour: 8 } },
-      { slot: 2, camera: cam(10), atmosphere: { hour: 12 } },
-      { slot: 3, camera: cam(20), atmosphere: { hour: 18 } },
+      { slot: 1, camera: cam(0), atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeOfDay: 8 } },
+      { slot: 2, camera: cam(10), atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeOfDay: 12 } },
+      { slot: 3, camera: cam(20), atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeOfDay: 18 } },
     ];
     const video = {
       ...DEFAULT_RENDER_VIDEO,
@@ -72,12 +72,13 @@ describe('video/interpolacao — Catmull-Rom, SLERP, hora e quadros PNG', () => 
         { slot: 3, durationS: 2, transition: 'hold' as const, animateHour: false },
       ],
     };
-    const keys = construirKeyframesDeVideo(views, video);
+    const keys = construirKeyframesDeVideo(views, video.clips);
     expect(keys).toHaveLength(3);
-    expect(duracaoTotalVideo(keys)).toBe(7);
-    expect(totalQuadrosVideo(keys, 30)).toBe(210);
-    expect(nomeQuadroPng(0)).toBe('frame_00001.png');
-    expect(nomeQuadroPng(119)).toBe('frame_00120.png');
+    const dur = duracaoTotalVideo(video.clips);
+    expect(dur).toBe(9);
+    expect(totalQuadrosVideo(dur, 30)).toBe(270);
+    expect(nomeQuadroPng(1)).toBe('frame_00001.png');
+    expect(nomeQuadroPng(120)).toBe('frame_00120.png');
 
     const meio1 = interpolarCameraEmTempo(keys, 2);
     expect(meio1?.camera.position.x).toBeGreaterThan(2);

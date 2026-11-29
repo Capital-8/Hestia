@@ -13,9 +13,7 @@ use render_core::hash::blake3_tagged;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings as CoreSettings;
 use render_core::{Camera as CoreCamera, Vec3 as CoreVec3};
-use render_protocol::render::{
-    JobDoneMsg, OutputFile, Stats, VideoKeyframe, VideoPath, VideoQualityMode, VideoTransition,
-};
+use render_protocol::render::{JobDoneMsg, OutputFile, Stats, VideoKeyframe, VideoPath, VideoQualityMode, VideoTransition};
 use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Phase, VideoRequest};
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
@@ -23,8 +21,8 @@ use crate::frame_graph::{Frame, FrameError, FrameGraph};
 use crate::job::output::{remove_part, video_frame_filename, write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::still::{
-    accumulate_capture_with_options, check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings,
-    AccumulateOptions, CaptureTarget, StillRenderer, CAPTURE_PREVIEW_INTERVAL_MS,
+    accumulate_capture_with_options, check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings, AccumulateOptions, CaptureTarget,
+    StillRenderer, CAPTURE_PREVIEW_INTERVAL_MS,
 };
 use crate::job::{CancelToken, LiveFrame, LiveOutput, PauseToken, StillError, StillOutcome, StopToken};
 use crate::preview::header::Geometry;
@@ -78,11 +76,7 @@ fn mul(a: [f64; 3], s: f64) -> [f64; 3] {
 }
 
 fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 fn len(v: [f64; 3]) -> f64 {
@@ -91,7 +85,11 @@ fn len(v: [f64; 3]) -> f64 {
 
 fn normalize(v: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
     let l = len(v);
-    if l > 1e-6 { mul(v, 1.0 / l) } else { fallback }
+    if l > 1e-6 {
+        mul(v, 1.0 / l)
+    } else {
+        fallback
+    }
 }
 
 fn catmull_rom(p0: [f64; 3], p1: [f64; 3], p2: [f64; 3], p3: [f64; 3], u: f64) -> [f64; 3] {
@@ -101,10 +99,7 @@ fn catmull_rom(p0: [f64; 3], p1: [f64; 3], p2: [f64; 3], p3: [f64; 3], u: f64) -
     let mut out = [0.0_f64; 3];
     for c in 0..3 {
         out[c] = 0.5
-            * (2.0 * p1[c]
-                + (-p0[c] + p2[c]) * t
-                + (2.0 * p0[c] - 5.0 * p1[c] + 4.0 * p2[c] - p3[c]) * t2
-                + (-p0[c] + 3.0 * p1[c] - 3.0 * p2[c] + p3[c]) * t3);
+            * (2.0 * p1[c] + (-p0[c] + p2[c]) * t + (2.0 * p0[c] - 5.0 * p1[c] + 4.0 * p2[c] - p3[c]) * t2 + (-p0[c] + 3.0 * p1[c] - 3.0 * p2[c] + p3[c]) * t3);
     }
     out
 }
@@ -171,12 +166,7 @@ fn slerp_quat(a: [f64; 4], mut b: [f64; 4], t: f64) -> [f64; 4] {
     let sin0 = theta0.sin();
     let s0 = ((1.0 - u) * theta0).sin() / sin0;
     let s1 = (u * theta0).sin() / sin0;
-    [
-        s0 * a[0] + s1 * b[0],
-        s0 * a[1] + s1 * b[1],
-        s0 * a[2] + s1 * b[2],
-        s0 * a[3] + s1 * b[3],
-    ]
+    [s0 * a[0] + s1 * b[0], s0 * a[1] + s1 * b[1], s0 * a[2] + s1 * b[2], s0 * a[3] + s1 * b[3]]
 }
 
 /// Interpola a hora do dia `[0, 24)` pelo menor arco (mesma regra do front em `interpolacao.ts`).
@@ -306,18 +296,23 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
     VideoSampleState { camera: cam, hour }
 }
 
+/// Especificação de um quadro do vídeo offline (`VideoFrameRenderer`).
+pub struct VideoFrameRequest<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub frame_index: u32,
+    pub samples_per_frame: u32,
+    pub fast_plan: bool,
+    pub scene: &'a SceneSnapshot,
+    pub camera: &'a CoreCamera,
+    pub settings: &'a CoreSettings,
+}
+
 /// Renderer por quadro reutilizável para vídeo offline (permite testes sem GPU via [`StillRenderer`]).
 pub trait VideoFrameRenderer {
     fn render_video_frame(
         &mut self,
-        width: u32,
-        height: u32,
-        frame_index: u32,
-        samples_per_frame: u32,
-        fast_plan: bool,
-        scene: &SceneSnapshot,
-        camera: &CoreCamera,
-        settings: &CoreSettings,
+        req: VideoFrameRequest<'_>,
         locked_ev: &mut Option<f32>,
         live: &LiveOutput,
         cancel: &CancelToken,
@@ -327,19 +322,12 @@ pub trait VideoFrameRenderer {
 impl<T: StillRenderer> VideoFrameRenderer for T {
     fn render_video_frame(
         &mut self,
-        width: u32,
-        height: u32,
-        _frame_index: u32,
-        _samples_per_frame: u32,
-        _fast_plan: bool,
-        scene: &SceneSnapshot,
-        camera: &CoreCamera,
-        settings: &CoreSettings,
+        req: VideoFrameRequest<'_>,
         _locked_ev: &mut Option<f32>,
         _live: &LiveOutput,
         cancel: &CancelToken,
     ) -> Result<Frame, StillError> {
-        self.render(width, height, scene, camera, settings, cancel)
+        self.render(req.width, req.height, req.scene, req.camera, req.settings, cancel)
     }
 }
 
@@ -370,18 +358,21 @@ impl GpuVideoRenderer {
 impl VideoFrameRenderer for GpuVideoRenderer {
     fn render_video_frame(
         &mut self,
-        width: u32,
-        height: u32,
-        frame_index: u32,
-        samples_per_frame: u32,
-        fast_plan: bool,
-        scene: &SceneSnapshot,
-        camera: &CoreCamera,
-        settings: &CoreSettings,
+        req: VideoFrameRequest<'_>,
         locked_ev: &mut Option<f32>,
         live: &LiveOutput,
         cancel: &CancelToken,
     ) -> Result<Frame, StillError> {
+        let VideoFrameRequest {
+            width,
+            height,
+            frame_index,
+            samples_per_frame,
+            fast_plan,
+            scene,
+            camera,
+            settings,
+        } = req;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
@@ -408,9 +399,11 @@ impl VideoFrameRenderer for GpuVideoRenderer {
             scene,
             camera,
             settings,
-            fast_plan,
-            is_first,
-            *locked_ev,
+            crate::frame_graph::VideoFrameOpts {
+                fast_plan,
+                warm_resources: is_first,
+                locked_ev: *locked_ev,
+            },
             &|| cancel.is_cancelled(),
         );
         let mut state = match begun {
@@ -438,14 +431,18 @@ impl VideoFrameRenderer for GpuVideoRenderer {
         let frame_res = accumulate_capture_with_options(
             acc_opts,
             |_index| {
-                graph.capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled()).map_err(|e| match e {
-                    FrameError::Cancelled => StillError::Cancelled,
-                    FrameError::Timeout => StillError::Timeout,
-                    other => StillError::from_gpu(other.to_string()),
-                })
+                graph
+                    .capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled())
+                    .map_err(|e| match e {
+                        FrameError::Cancelled => StillError::Cancelled,
+                        FrameError::Timeout => StillError::Timeout,
+                        other => StillError::from_gpu(other.to_string()),
+                    })
             },
             |accumulated, _tick| {
-                let due = self.last_live.is_none_or(|at| at.elapsed() >= Duration::from_millis(CAPTURE_PREVIEW_INTERVAL_MS));
+                let due = self
+                    .last_live
+                    .is_none_or(|at| at.elapsed() >= Duration::from_millis(CAPTURE_PREVIEW_INTERVAL_MS));
                 if due {
                     let pixels = accumulated.downsample(geometry.width, geometry.height);
                     live.store(LiveFrame {
@@ -547,21 +544,20 @@ pub fn run_video_with(
             let sample_state = interpolate_video_frame(&request.path, &base_camera, time_s);
             let mut frame_settings = base_settings.clone();
             if let Some(hour) = sample_state.hour {
-                #[allow(clippy::cast_possible_truncation)]
-                {
-                    frame_settings.atmosphere.time_of_day = hour as f32;
-                }
+                frame_settings.atmosphere.time_of_day = hour;
             }
 
             let frame = renderer.render_video_frame(
-                request.output.width,
-                request.output.height,
-                frame_idx,
-                samples_per_frame,
-                fast_plan,
-                scene,
-                &sample_state.camera,
-                &frame_settings,
+                VideoFrameRequest {
+                    width: request.output.width,
+                    height: request.output.height,
+                    frame_index: frame_idx,
+                    samples_per_frame,
+                    fast_plan,
+                    scene,
+                    camera: &sample_state.camera,
+                    settings: &frame_settings,
+                },
                 &mut locked_ev,
                 live,
                 cancel,
@@ -573,8 +569,8 @@ pub fn run_video_with(
                 )));
             }
 
-            let png = render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, false)
-                .map_err(|error| StillError::Png(error.to_string()))?;
+            let png =
+                render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, false).map_err(|error| StillError::Png(error.to_string()))?;
             let filename = video_frame_filename(frame_idx + 1);
             let path = frames_dir.join(&filename);
             let part = frames_dir.join(format!("{filename}.part"));
@@ -597,8 +593,7 @@ pub fn run_video_with(
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let eta_ms = Some((elapsed_ms * f64::from(total.saturating_sub(done_frames)) / f64::from(done_frames)).round() as u64);
             state.set_video_frame(done_frames, total, eta_ms);
-            let frac = VIDEO_RENDER_START_FRAC
-                + (VIDEO_RENDER_END_FRAC - VIDEO_RENDER_START_FRAC) * (f64::from(done_frames) / f64::from(total));
+            let frac = VIDEO_RENDER_START_FRAC + (VIDEO_RENDER_END_FRAC - VIDEO_RENDER_START_FRAC) * (f64::from(done_frames) / f64::from(total));
             let _ = state.set_fraction(frac.min(VIDEO_RENDER_END_FRAC));
             progress(&state);
         }
@@ -689,8 +684,16 @@ mod tests {
     fn make_key(ts: f64, pos: [f64; 3], target: [f64; 3], hour: f64, animate_hour: bool, transition: VideoTransition) -> VideoKeyframe {
         VideoKeyframe {
             timestamp_seconds: ts,
-            position: Vec3 { x: pos[0], y: pos[1], z: pos[2] },
-            look_at: Vec3 { x: target[0], y: target[1], z: target[2] },
+            position: Vec3 {
+                x: pos[0],
+                y: pos[1],
+                z: pos[2],
+            },
+            look_at: Vec3 {
+                x: target[0],
+                y: target[1],
+                z: target[2],
+            },
             up: Some(Vec3 { x: 0.0, y: 1.0, z: 0.0 }),
             fov_y: 1.0,
             hour: Some(hour),

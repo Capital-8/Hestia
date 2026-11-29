@@ -104,8 +104,7 @@ impl OutputPolicy {
         if !raw.is_absolute() {
             return Err(StillError::BadOutput(format!("output.dir must be absolute: {raw_dir}")));
         }
-        let parent = std::fs::canonicalize(raw)
-            .map_err(|error| StillError::BadOutput(format!("output.dir does not resolve: {raw_dir}: {error}")))?;
+        let parent = std::fs::canonicalize(raw).map_err(|error| StillError::BadOutput(format!("output.dir does not resolve: {raw_dir}: {error}")))?;
         if !self.roots.iter().any(|root| parent.starts_with(root)) {
             return Err(StillError::BadOutput(format!(
                 "output.dir is outside welcome.render.outputRoots: {}",

@@ -35,12 +35,16 @@ pub struct ComponentSpec {
     pub license: &'static str,
     pub subdir: &'static str,
     pub url_hestia_linux: &'static str,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub url_hestia_windows: &'static str,
     pub url_alt_linux: &'static str,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub url_alt_windows: &'static str,
     pub sha256_hestia_linux: &'static str,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub sha256_hestia_windows: &'static str,
     pub sha256_alt_linux: &'static str,
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     pub sha256_alt_windows: &'static str,
     pub url_env: &'static str,
     pub sha256_env: &'static str,
@@ -649,7 +653,7 @@ async fn run_install_pipeline(
     emit_status(app, spec, &build_status(spec, root));
 
     let verify_path = archive_path.clone();
-    let verified_sha256 = tokio::task::spawn_blocking(move || verify_sha256_file(&verify_path, &expected_sha256))
+    let verified_sha256 = tauri::async_runtime::spawn_blocking(move || verify_sha256_file(&verify_path, &expected_sha256))
         .await
         .map_err(|e| format!("falha interna na verificação SHA-256: {e}"))??;
 
@@ -660,7 +664,7 @@ async fn run_install_pipeline(
     let extract_src = archive_path.clone();
     let extract_dst = unpacked_dir.clone();
     let cancel = rt.cancel.clone();
-    tokio::task::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         if is_zip {
             extract_zip(comp_id, &extract_src, &extract_dst, &cancel)
         } else {

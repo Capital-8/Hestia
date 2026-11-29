@@ -16,14 +16,12 @@ import {
   DEFAULT_RENDER_IDLE_REFINEMENT,
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHARPNESS,
-  DEFAULT_RENDER_VIDEO,
   RENDER_DESKTOP_LIMITS,
   localizacaoNaoDefinida,
   renderBlockStatus,
   renderOf,
   type ProjectRender,
   type RenderDeepPartial,
-  type RenderVideoSettings,
 } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { t as translate, useI18n, useT } from '../../editor/i18n.ts';
@@ -31,14 +29,10 @@ import { capturarMiniaturaDaPrevia } from '../../editor/miniaturaCena.ts';
 import { useOptionalComponents } from '../../editor/optionalComponents.ts';
 import { useUi } from '../../editor/state.ts';
 import {
-  alternarFaixaCenasRender,
   alternarGaleriaRender,
   alternarPausaRender,
   capturarRender,
-  definirModoFaixaCenasRender,
-  gerarVideoRender,
   larguraPainel,
-  limparAvisoVideoRender,
   useRenderView,
 } from '../../editor/renderView.ts';
 import { capacidadesDoStage, deveAbrirSessaoDaView, integracaoRenderView } from '../../render/integracao/sessaoView.ts';
@@ -46,17 +40,11 @@ import type { RenderHudBackend, RenderHudTextos } from './RenderHud.tsx';
 import { cameraInicial } from '../../render/camera/orbit.ts';
 import {
   cameraDaVista,
-  duplicarVista,
-  removerVista,
-  renomearVista,
-  reordenarVistas,
   salvarVista,
-  slotLivre,
-  vistasDoProjeto,
 } from '../../render/camera/vistas.ts';
 import { statusFfmpegHost } from '../../render/portaTauri.ts';
 import { interpolarTransicaoCamera } from '../../render/video/interpolacao.ts';
-import { CenasLista } from './CenasLista.tsx';
+import { RenderCenasDock } from './RenderCenasDock.tsx';
 import { RenderStage, type RenderStageAcoes, type RenderStageCapacidades, type RenderStageSessao } from './RenderStage.tsx';
 import { RenderPanel, type RenderPanelLuminarias, type RenderPanelRender, type RenderPanelResetSectionId, type RenderPanelStatus, type RenderPanelUiState } from './panel/RenderPanel.tsx';
 import type { RenderPanelSession } from './panel/QualitySection.tsx';
@@ -389,18 +377,8 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
   const capabilities = painelCapabilities ?? { limits: RENDER_DESKTOP_LIMITS, outputDir: true };
   const ui: RenderPanelUiState = { advanced: s.panel.advanced, openSections: s.panel.openSections };
 
-  const dicas = {
-    contexto: t(
-      s.navMode === 'livre'
-        ? 'rv_hud_tip_livre'
-        : s.navMode === 'fly'
-          ? 'rv_hud_tip_fly'
-          : s.navMode === 'caminhada'
-            ? 'rv_hud_tip_caminhada'
-            : 'rv_hud_tip_orbit',
-    ),
-    atalhos: t('rv_hud_shortcuts'),
-  };
+  const dicaModo = { livre: 'rv_hud_tip_livre', fly: 'rv_hud_tip_fly', caminhada: 'rv_hud_tip_caminhada', orbit: 'rv_hud_tip_orbit' } as const;
+  const dicas = { contexto: t(dicaModo[s.navMode] ?? 'rv_hud_tip_orbit'), atalhos: t('rv_hud_shortcuts') };
 
   return (
     <section className="rv-root" style={estiloRaiz} aria-label={t('rv_aria_stage')} role="region">
@@ -429,55 +407,22 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
             capturaBloqueada,
           }}
         />
-        <CenasLista
-          cenas={vistasDoProjeto(render.views)}
-          modo={s.scenesStripMode}
-          recolhida={!s.scenesStripOpen}
-          transicaoSuave={transicaoSuave}
-          video={render.video ?? DEFAULT_RENDER_VIDEO}
+        <RenderCenasDock
+          render={render}
+          scenesStripMode={s.scenesStripMode}
+          scenesStripOpen={s.scenesStripOpen}
           videoBloqueado={somenteLeitura || s.backend !== 'ready' || s.state === 'rendering-still'}
           ffmpegAvailable={ffmpegAvailable}
           videoNotice={s.videoNotice}
-          irPara={(slot) => {
-            const camera = lerVistaSlot(slot);
-            if (camera) irParaCenaSuave(camera);
-          }}
-          salvarNova={() => {
-            if (somenteLeitura) return;
-            const slot = slotLivre(render.views);
-            if (slot) salvarVistaSlot(slot);
-          }}
-          regravar={(slot) => salvarVistaSlot(slot)}
-          renomear={(slot, nome) => {
-            if (somenteLeitura) return;
-            editor.store.exec({ type: 'setRender', patch: { views: renomearVista(renderOf(editor.project).views, slot, nome) } }, 'rv_view_save');
-          }}
-          duplicar={(slot) => {
-            if (somenteLeitura) return;
-            editor.store.exec({ type: 'setRender', patch: { views: duplicarVista(renderOf(editor.project).views, slot) } }, 'rv_view_save');
-          }}
-          reordenar={(origemSlot, destinoSlot) => {
-            if (somenteLeitura) return;
-            editor.store.exec({ type: 'setRender', patch: { views: reordenarVistas(renderOf(editor.project).views, origemSlot, destinoSlot) } }, 'rv_view_save');
-          }}
-          excluir={(slot) => {
-            if (somenteLeitura) return;
-            editor.store.exec({ type: 'setRender', patch: { views: removerVista(renderOf(editor.project).views, slot) } }, 'rv_view_save');
-          }}
-          aoAlternarModo={(m) => definirModoFaixaCenasRender(m)}
-          aoAlternarRecolhida={() => alternarFaixaCenasRender()}
-          aoAlternarTransicaoSuave={setTransicaoSuave}
-          aoMudarVideo={(video: RenderVideoSettings) => {
-            if (somenteLeitura) return;
-            editor.store.exec({ type: 'setRender', patch: { video } }, 'rv_video_mode');
-          }}
-          aoPreverFrameVideo={(camera, hour) => {
-            (sessaoEfetiva ?? SESSAO_PENDENTE).definirCamera(camera);
-            if (hour !== undefined) integracao.previaSettings({ atmosphere: { hour } });
-          }}
-          aoGerarVideo={gerarVideoRender}
-          aoAbrirComponentes={() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null })}
-          aoLimparAvisoVideo={limparAvisoVideoRender}
+          somenteLeitura={somenteLeitura}
+          transicaoSuave={transicaoSuave}
+          setTransicaoSuave={setTransicaoSuave}
+          lerVistaSlot={lerVistaSlot}
+          irParaCenaSuave={irParaCenaSuave}
+          salvarVistaSlot={salvarVistaSlot}
+          onDefinirCamera={(camera) => (sessaoEfetiva ?? SESSAO_PENDENTE).definirCamera(camera)}
+          onPreverAtmosphereHour={(timeOfDay) => integracao.previaSettings({ atmosphere: { timeOfDay } })}
+          onAbrirComponentes={() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null })}
         />
       </div>
       <div

@@ -1245,7 +1245,10 @@ fn dispatch_message(
             }
             logger.info(
                 "job",
-                &format!("job {} admitido (video {}×{} @ {} fps)", request.job_id, request.output.width, request.output.height, request.path.fps),
+                &format!(
+                    "job {} admitido (video {}×{} @ {} fps)",
+                    request.job_id, request.output.width, request.output.height, request.path.fps
+                ),
             );
             let accepted = Message::JobAccepted(JobAcceptedMsg {
                 envelope: Envelope {

@@ -800,10 +800,11 @@ describe('G-video — vistas até 24 slots com thumb/order e bloco video fora do
 
     const r = renderOf(p, HOST);
     expect(r.views).toHaveLength(2);
-    expect(r.views?.[0]?.thumb).toBeUndefined();
-    expect(r.views?.[1]?.slot).toBe(24);
-    expect(r.views?.[1]?.thumb).toBe('data:image/webp;base64,AAAA');
-    expect(r.views?.[1]?.order).toBe(0);
+    expect(r.views?.[0]?.slot).toBe(24);
+    expect(r.views?.[0]?.thumb).toBe('data:image/webp;base64,AAAA');
+    expect(r.views?.[0]?.order).toBe(0);
+    expect(r.views?.[1]?.slot).toBe(1);
+    expect(r.views?.[1]?.thumb).toBeUndefined();
     expect(r.video?.fps).toBe(60);
     expect(r.video?.clips).toHaveLength(1);
 

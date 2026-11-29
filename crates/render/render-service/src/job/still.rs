@@ -496,7 +496,7 @@ impl Accumulator {
 
     /// Reduz a média acumulada para `dst_w × dst_h` por caixa (média de área, sem amostragem
     /// aleatória): o quadro da prévia é o mesmo ainda que a captura continue.
-    fn downsample(&self, dst_w: u32, dst_h: u32) -> Vec<u8> {
+    pub(super) fn downsample(&self, dst_w: u32, dst_h: u32) -> Vec<u8> {
         let mut out = vec![0u8; (dst_w as usize) * (dst_h as usize) * 4];
         let count = u64::from(self.count.max(1));
         for y in 0..dst_h {

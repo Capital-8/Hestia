@@ -16,6 +16,7 @@ import { ControlePausas } from './controlePausas.ts';
 import { camerasIguais, copiarCamera, normalizarCaminhoSaida, pastaDentroDaRaiz, rascunhoPadrao } from './helpers.ts';
 import { montarOutputSpec } from './job.ts';
 import { ControladorStill } from './jobController.ts';
+import { resolverPastaPadraoCaptura, type PastaSaidaPreparada } from './pastaCaptura.ts';
 import { prepararDaSessao } from './preparo.ts';
 import { criarSnapshot } from './snapshot.ts';
 import { TransporteSessao } from './transporteSessao.ts';
@@ -35,12 +36,7 @@ import {
   type StillResult,
 } from './types.ts';
 
-/** W71: pasta de saída preparada pelo host antes do welcome/still. */
-export interface PastaSaidaPreparada {
-  dir: string;
-  /** `true` quando a pasta pedida não pôde ser usada e o host caiu no padrão. */
-  fallback: boolean;
-}
+export type { PastaSaidaPreparada };
 
 export interface OpcoesSessaoRender {
   /** Backend injetado (testes/web); ausente = supervisor da view (F1.8). */
@@ -435,37 +431,12 @@ export class RenderSessionBase {
    * aviso (`fallback`). Sem o host, mantém o caminho antigo (`pastaSaidaPadrao`).
    */
   private async aplicarPastaPadrao(): Promise<RenderFailure | null> {
-    if (this.perfil !== 'desktop') return null;
-    if (this.prepararPastaSaida) {
-      try {
-        const preparada = await this.prepararPastaSaida(this.captureDraft.dir ?? null);
-        const normalizado = preparada ? normalizarCaminhoSaida(preparada.dir) : null;
-        if (normalizado) {
-          this.captureDraft.dir = normalizado;
-          if (preparada?.fallback) {
-            return falhaDe(
-              new ErroSessaoRender('bad_output', `a pasta de saída pedida não pôde ser usada; usando ${normalizado}`, false, {
-                fallback: true,
-                dir: normalizado,
-              }),
-              'job',
-            );
-          }
-          return null;
-        }
-      } catch {
-        // Host indisponível: o caminho antigo (`pastaSaidaPadrao`) ainda pode resolver.
-      }
-    }
-    if (this.captureDraft.dir || !this.resolverPastaPadrao) return null;
-    try {
-      const padrao = await this.resolverPastaPadrao();
-      const normalizado = padrao ? normalizarCaminhoSaida(padrao) : null;
-      if (normalizado) this.captureDraft.dir = normalizado;
-    } catch {
-      // Sem pasta padrão a captura avisa (`rejeitarCaptura`); a prévia não depende dela.
-    }
-    return null;
+    return resolverPastaPadraoCaptura({
+      perfil: this.perfil,
+      captureDraft: this.captureDraft,
+      prepararPastaSaida: this.prepararPastaSaida,
+      resolverPastaPadrao: this.resolverPastaPadrao,
+    });
   }
 
   /** W71: pasta de captura atual (canonicalizada pelo host na abertura/preparação). */

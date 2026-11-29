@@ -58,6 +58,13 @@ pub struct Vec3 {
     pub z: f64,
 }
 
+impl Vec3 {
+    #[must_use]
+    pub fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
+    }
+}
+
 /// Projeção da câmera. `orthographic` é **[v2]** e é recusada na v1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1522,7 +1529,9 @@ impl VideoRequest {
             return Err(ProtocolError::invalid_settings(format!("path.fps must be 1..={MAX_VIDEO_FPS}")));
         }
         if !self.path.duration_seconds.is_finite() || self.path.duration_seconds <= 0.0 || self.path.duration_seconds > MAX_VIDEO_DURATION_S {
-            return Err(ProtocolError::invalid_settings(format!("path.durationSeconds must be > 0 and <= {MAX_VIDEO_DURATION_S}")));
+            return Err(ProtocolError::invalid_settings(format!(
+                "path.durationSeconds must be > 0 and <= {MAX_VIDEO_DURATION_S}"
+            )));
         }
         if self.path.keyframes.len() < 2 {
             return Err(ProtocolError::invalid_settings("path.keyframes needs at least 2 entries"));
@@ -1553,9 +1562,7 @@ impl VideoRequest {
             }
         }
         if self.deadline_ms == 0 || self.deadline_ms > MAX_VIDEO_DEADLINE_MS {
-            return Err(ProtocolError::invalid_settings(format!(
-                "deadlineMs must be 1..={MAX_VIDEO_DEADLINE_MS}"
-            )));
+            return Err(ProtocolError::invalid_settings(format!("deadlineMs must be 1..={MAX_VIDEO_DEADLINE_MS}")));
         }
         Ok(())
     }
@@ -1652,8 +1659,7 @@ mod samples_tests {
             "fovY": 1.0
         }))
         .unwrap();
-        let settings: RenderSettings =
-            serde_json::from_str(include_str!("../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
+        let settings: RenderSettings = serde_json::from_str(include_str!("../../../../tests/render/contract/fixtures/settings.default.json")).unwrap();
         let req = VideoRequest {
             envelope: Envelope {
                 seq: Some(4),
@@ -1716,7 +1722,11 @@ mod samples_tests {
         };
         req.validate(&limits).unwrap();
         let pause = RenderJobPauseMsg {
-            envelope: Envelope { seq: Some(5), id: None, re: None },
+            envelope: Envelope {
+                seq: Some(5),
+                id: None,
+                re: None,
+            },
             job_id: "video-1".to_owned(),
         };
         pause.validate().unwrap();

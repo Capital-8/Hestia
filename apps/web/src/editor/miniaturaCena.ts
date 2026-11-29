@@ -64,15 +64,22 @@ export function capturarMiniaturaDaPrevia(): string | undefined {
   if (!doc || typeof doc.createElement !== 'function') return undefined;
   const quadro = ultimoQuadroPrevia();
   if (!quadro) return undefined;
-  const pixels = reamostrarRgba(quadro.rgba, quadro.largura, quadro.altura, MINIATURA_CENA_LARGURA, MINIATURA_CENA_ALTURA);
+  const pixels = reamostrarRgba(quadro.pixels, quadro.width, quadro.height, MINIATURA_CENA_LARGURA, MINIATURA_CENA_ALTURA);
   if (!pixels) return undefined;
+  if (quadro.format === 'bgra8') {
+    for (let i = 0; i < pixels.length; i += 4) {
+      const b = pixels[i] ?? 0;
+      pixels[i] = pixels[i + 2] ?? 0;
+      pixels[i + 2] = b;
+    }
+  }
   try {
     const canvas = doc.createElement('canvas');
     canvas.width = MINIATURA_CENA_LARGURA;
     canvas.height = MINIATURA_CENA_ALTURA;
     const ctx = canvas.getContext('2d');
     if (!ctx || typeof ImageData === 'undefined') return undefined;
-    ctx.putImageData(new ImageData(pixels, MINIATURA_CENA_LARGURA, MINIATURA_CENA_ALTURA), 0, 0);
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), MINIATURA_CENA_LARGURA, MINIATURA_CENA_ALTURA), 0, 0);
     const webp = canvas.toDataURL('image/webp', 0.72);
     if (webp.startsWith('data:image/webp')) return webp;
     const jpeg = canvas.toDataURL('image/jpeg', 0.76);

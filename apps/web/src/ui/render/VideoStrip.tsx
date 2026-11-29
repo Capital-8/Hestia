@@ -69,7 +69,7 @@ export function VideoStrip(props: VideoStripProps): ReactElement {
   }, [cursorS, duracaoTotal]);
 
   useEffect(() => {
-    if (!playing || keyframes.length === 0 || duracaoTotal <= 0) return;
+    if (!playing || keyframes.length < 2 || duracaoTotal <= 0) return;
     let last = Date.now();
     const timer = setInterval(() => {
       const now = Date.now();
@@ -104,7 +104,7 @@ export function VideoStrip(props: VideoStripProps): ReactElement {
   };
 
   const resValue = `${video.width}x${video.height}`;
-  const podeGerar = !disabled && keyframes.length >= 1 && duracaoTotal > 0;
+  const podeGerar = !disabled && keyframes.length >= 2 && duracaoTotal > 0;
 
   return (
     <div className="rv-video-body" data-testid="video-strip">
@@ -259,7 +259,7 @@ export function VideoStrip(props: VideoStripProps): ReactElement {
         </div>
       ) : null}
 
-      {keyframes.length === 0 ? (
+      {keyframes.length < 2 ? (
         <p className="rv-cenas-vazia">{t('rv_video_need_scenes')}</p>
       ) : (
         <ol className="rv-cenas-track rv-video-clips">

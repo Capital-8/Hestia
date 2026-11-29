@@ -16,8 +16,8 @@ use crate::errors::{ErrorCode, ProtocolError};
 use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
-    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg,
-    RenderJobStopMsg, RenderSettings, SettingsSetMsg, StillRequest, VideoRequest,
+    CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
+    RenderSettings, SettingsSetMsg, StillRequest, VideoRequest,
 };
 use crate::scene::{SceneDeltaMsg, SceneResyncMsg, SceneSnapshotMsg};
 
@@ -368,9 +368,7 @@ impl Message {
                 }
                 if let Some(web) = &hello.web {
                     let pixels = u64::from(request.output.width) * u64::from(request.output.height);
-                    if request.output.width > web.max_still_dim
-                        || request.output.height > web.max_still_dim
-                        || pixels > u64::from(web.max_still_mp) * 1_000_000
+                    if request.output.width > web.max_still_dim || request.output.height > web.max_still_dim || pixels > u64::from(web.max_still_mp) * 1_000_000
                     {
                         return Err(ProtocolError::new(
                             ErrorCode::Unsupported,
@@ -387,9 +385,7 @@ impl Message {
                 }
                 if let Some(web) = &hello.web {
                     let pixels = u64::from(request.output.width) * u64::from(request.output.height);
-                    if request.output.width > web.max_still_dim
-                        || request.output.height > web.max_still_dim
-                        || pixels > u64::from(web.max_still_mp) * 1_000_000
+                    if request.output.width > web.max_still_dim || request.output.height > web.max_still_dim || pixels > u64::from(web.max_still_mp) * 1_000_000
                     {
                         return Err(ProtocolError::new(
                             ErrorCode::Unsupported,
@@ -550,7 +546,10 @@ fn decode_value(value: Value, json_len: usize, limits: &ProtocolLimits) -> Resul
 
     // Settings são validados como objeto próprio: tipo/faixa/NaN⇒ invalid_settings (T-V1-009),
     // sem contaminar o erro de outros campos do pedido.
-    if matches!(kind, MessageKind::RenderSettingsSet | MessageKind::RenderStillRequest | MessageKind::RenderVideoRequest) {
+    if matches!(
+        kind,
+        MessageKind::RenderSettingsSet | MessageKind::RenderStillRequest | MessageKind::RenderVideoRequest
+    ) {
         let Some(settings) = object.get("settings") else {
             return Err(correlate(ProtocolError::bad_request(format!("{type_name} requires settings"))));
         };

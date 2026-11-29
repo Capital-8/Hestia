@@ -175,7 +175,7 @@ pub async fn render_encode_video_mp4(
     };
     let source = res.source_str();
 
-    tokio::task::spawn_blocking(move || {
+    tauri::async_runtime::spawn_blocking(move || {
         let mut last_err = String::new();
         for encoder in ["libx264", "libopenh264"] {
             let args = build_ffmpeg_mp4_args(&frames_path, &mp4_path, fps, encoder);

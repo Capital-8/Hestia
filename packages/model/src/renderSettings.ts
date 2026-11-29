@@ -835,8 +835,10 @@ function boolOf(raw: unknown, def: boolean, path: string, ctx: NormalizeCtx): bo
   return def;
 }
 
-function enumOf<T extends string>(raw: unknown, values: readonly T[], def: T, path: string, ctx: NormalizeCtx): T {
-  if (typeof raw === 'string' && (values as readonly string[]).includes(raw)) return raw as T;
+function enumOf<T extends string | number>(raw: unknown, values: readonly T[], def: T, path: string, ctx: NormalizeCtx): T {
+  if ((typeof raw === 'string' || typeof raw === 'number') && (values as readonly (string | number)[]).includes(raw)) {
+    return raw as T;
+  }
   if (raw !== undefined) markInvalid(ctx, path);
   return def;
 }
