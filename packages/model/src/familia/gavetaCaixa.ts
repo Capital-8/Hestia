@@ -188,9 +188,13 @@ export function pecasDaGaveta(e: EntradaPecasGaveta): Peca[] {
   if (c.frenteInternaH !== undefined && ids.frenteInterna !== undefined && nomes.frenteInterna !== undefined) {
     pecas.push({ id: ids.frenteInterna, nome: nomes.frenteInterna, papel: 'painel', eixo: 'y', origem: [xTras, yStr, c.z], tamanho: [wCaixa, c.frenteInternaH], espessura: 'esp', material: 'corpo', fita: { n: FITA_CAIXARIA }, veio: 'a', ...rep, grupo });
   }
+  // Com frente interna, o fundo fica entre ela e a traseira (não atravessa a frente interna); sem ela, vai até a frente.
+  const comFrenteInterna = c.frenteInternaH !== undefined && ids.frenteInterna !== undefined;
+  const yFundo = comFrenteInterna ? (ehZero(c.y0) ? 'esp' : `${yStr} + esp`) : yStr;
+  const profFundo = comFrenteInterna ? `${c.profCaixa} - 2 * esp` : profMenosEsp;
   pecas.push(
     { id: ids.tras, nome: nomes.tras, papel: 'painel', eixo: 'y', origem: [xTras, yTras, c.z], tamanho: [wCaixa, c.h], espessura: 'esp', material: 'corpo', veio: 'a', ...rep, grupo },
-    { id: ids.fundo, nome: nomes.fundo, papel: 'fundo', eixo: 'z', origem: [xTras, yStr, c.zFundo], tamanho: [wCaixa, profMenosEsp], espessura: '6', material: 'mat_fundo', veio: 'livre', ...rep, grupo },
+    { id: ids.fundo, nome: nomes.fundo, papel: 'fundo', eixo: 'z', origem: [xTras, yFundo, c.zFundo], tamanho: [wCaixa, profFundo], espessura: '6', material: 'mat_fundo', veio: 'livre', ...rep, grupo },
   );
   return pecas;
 }
