@@ -19,6 +19,7 @@ export type RenderPanelSectionId =
   | 'textures'
   | 'ground'
   | 'camera'
+  | 'image'
   | 'quality'
   | 'output';
 

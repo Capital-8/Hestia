@@ -489,6 +489,32 @@
   opacity: 0.7;
 }
 
+.rp-action-row {
+  display: flex;
+  gap: 6px;
+}
+
+.rp-action-btn {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.rp-action-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.rp-action-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .rp-field-head {
   display: flex;
   align-items: center;

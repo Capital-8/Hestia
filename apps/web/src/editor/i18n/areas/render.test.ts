@@ -40,6 +40,8 @@ const INVARIANTES: ReadonlySet<string> = new Set([
   '2K (2048 px)',
   '4K (4096 px)',
   '8K (8192 px)',
+  'AgX',
+  '{curve} · {look} · HDR {hdr}',
 ]);
 
 /** Cognatos aprovados (`lang/chave`): o idioma usa naturalmente a mesma palavra que o pt. */
@@ -81,6 +83,11 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'es/render.section.textures', // "Texturas"
   'es/render.textures.quality.auto', // "Automática"
   'es/render.textures.variation.off', // "por material"
+  'en/render.image.look.natural', // "Natural"
+  'es/render.image.look.natural', // "Natural"
+  'es/render.image.look.neutral', // "Neutro"
+  'it/render.image.look.neutral', // "Neutro"
+  'es/render.image.awb.label', // "Automático"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

@@ -291,7 +291,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     return <GaleriaRender />;
   }
 
-  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere, lens: render.lens, lighting: render.lighting, textures: render.textures, localizacaoNaoDefinida: localizacaoNaoDefinida(projeto) };
+  const painelRender: RenderPanelRender = { output: render.output, quality: render.quality, shadows: render.shadows, ground: render.ground, atmosphere: render.atmosphere, lens: render.lens, lighting: render.lighting, textures: render.textures, photo: render.photo, localizacaoNaoDefinida: localizacaoNaoDefinida(projeto) };
   // W68: grupos de luminárias por tipo; o painel só recebe os ids e o chamador grava (W67).
   const gruposLuminarias = agruparLuminarias(projeto);
   const luminarias: RenderPanelLuminarias = {

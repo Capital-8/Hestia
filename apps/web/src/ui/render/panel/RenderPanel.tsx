@@ -14,13 +14,14 @@
 
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { t as translate, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
-import { DEFAULT_RENDER_EDGES, DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_TEXTURES, RENDER_MOVING_SCALE_LIMITS, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
+import { DEFAULT_RENDER_EDGES, DEFAULT_RENDER_IDLE_REFINEMENT, DEFAULT_RENDER_LENS, DEFAULT_RENDER_LIGHTING, DEFAULT_RENDER_OUTPUT, DEFAULT_RENDER_PHOTO, DEFAULT_RENDER_SHARPNESS, DEFAULT_RENDER_TEXTURES, RENDER_MOVING_SCALE_LIMITS, type Id, type ProjectRender, type RenderDeepPartial } from '@hestia/model';
 import { createPreviewScheduler } from './commit.ts';
 import { QualitySection, DEFAULT_PANEL_SESSION, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
 import { ShadowsSection, shadowsSummary } from './ShadowsSection.tsx';
 import { GroundSection, groundSummary } from './GroundSection.tsx';
 import { CameraSection, cameraSummary } from './CameraSection.tsx';
+import { ImageSection, imageSummary } from './ImageSection.tsx';
 import { SunSection, sunSummary } from './SunSection.tsx';
 import { CeuSection, skySummary } from './CeuSection.tsx';
 import { LightingSection, lightingSummary, type GrupoLuzCampo } from './LightingSection.tsx';
@@ -65,6 +66,8 @@ export interface RenderPanelRender {
   lighting?: ProjectRender['lighting'];
   /** Ajustes globais de textura (G-materiais); ausente = normal 1 e anti-repetição desligada. */
   textures?: ProjectRender['textures'];
+  /** Aparência fotográfica (`G-foto`); ausente = desligado / ACES / Neutro. */
+  photo?: ProjectRender['photo'];
   /** Sem localização gravada (W45): a seção Sol mostra a dica e o atalho para definir. */
   localizacaoNaoDefinida?: boolean;
 }
@@ -173,6 +176,7 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
     shadows: changedInProjectSection(render, 'shadows'),
     ground: changedInProjectSection(render, 'ground'),
     camera: changedInProjectSection(render, 'camera'),
+    image: changedInProjectSection(render, 'image'),
     atmosphere: changedInProjectSection(render, 'atmosphere'),
     lighting: changedInProjectSection(render, 'lighting'),
     textures: changedInProjectSection(render, 'textures'),
@@ -353,6 +357,27 @@ export function RenderPanel(props: RenderPanelProps): ReactElement {
             atmosphere={render.atmosphere}
             lens={render.lens ?? DEFAULT_RENDER_LENS}
             advanced={ui.advanced}
+            disabled={!!blockReason}
+            disabledReason={blockReason ?? undefined}
+            onCommit={commitProject}
+            onPreview={(patch) => scheduler.push(patch)}
+          />
+        </RenderSection>
+
+        <RenderSection
+          id="image"
+          title={t('render.section.image')}
+          summary={imageSummary(render.photo ?? DEFAULT_RENDER_PHOTO)}
+          open={open.has('image')}
+          enabled
+          onToggle={() => toggle('image')}
+          onReset={() => resetSection('image')}
+          resetLabel={t('render.reset.image')}
+          resetBlockedReason={blockReason ?? undefined}
+        >
+          <ImageSection
+            photo={render.photo ?? DEFAULT_RENDER_PHOTO}
+            grade={render.atmosphere.grade}
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
